@@ -3950,7 +3950,10 @@ export function xaAirLRtBuiltinLo(hn: unknown): unknown {
   } else if (al_equal(hn, "__xa_str_range_eq")) {
     return [4n, 4n, "rt_str_range_eq", null];
   } else {
-    return al_or(xaAirLRtBuiltinEb(hn), () => xaAirLW13FpBuiltin(hn));
+    return al_or(
+      xaAirLRtBuiltinEb(hn),
+      () => al_or(xaAirLW13FpBuiltin(hn), () => xaWordZcFfiLowerBuiltin(hn))
+    );
   }
 }
 

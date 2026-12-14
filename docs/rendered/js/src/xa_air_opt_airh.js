@@ -421,7 +421,8 @@ function xaAirOptHRtProvenFact(rtn) {
     al_equal(rtn, "rt_ffi_write_zigzag_from") ||
     al_equal(rtn, "rt_ffi_write_zigzag_array") ||
     al_equal(rtn, "rt_ffi_write_bytes") ||
-    al_equal(rtn, "rt_ffi_write_i64_dec"))) {
+    al_equal(rtn, "rt_ffi_write_i64_dec") ||
+    al_truthy(xaWordRtZcFfiP(rtn)))) {
     return "fix";
   } else if ((al_equal(rtn, "rt_ffi_write_i64") ||
     al_equal(rtn, "rt_ffi_write_i32") ||

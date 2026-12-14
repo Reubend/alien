@@ -86,6 +86,7 @@ function xavPrintHelp() {
   print("                      (a ';; ct-declassify' docblock line declassifies that def)");
   print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)");
   print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)");
+  print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)");
   print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g");
   print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped");
   print("                      vector registers and stack frame at every ret");
@@ -193,10 +194,11 @@ function xavDefaultCfg() {
   const m_20 = mapPut(m_19, "ct-specs", null);
   const m_21 = mapPut(m_20, "ct-declass", null);
   const m_22 = mapPut(m_21, "ct-level", "both");
-  const m_23 = mapPut(m_22, "ct-leaf", null);
-  const m_24 = mapPut(m_23, "ct-leaf-hex", null);
-  const m_25 = mapPut(m_24, "leaves", null);
-  return m_25;
+  const m_23 = mapPut(m_22, "ct-rt", null);
+  const m_24 = mapPut(m_23, "ct-leaf", null);
+  const m_25 = mapPut(m_24, "ct-leaf-hex", null);
+  const m_26 = mapPut(m_25, "leaves", null);
+  return m_26;
 }
 
 /** Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow. */
@@ -370,6 +372,8 @@ function xavParseArgsLoop(args, cfg) {
       } else {
         return xavParseArgsLoop(tail(rem), mapPut(cfg, "ct-level", head(rem)));
       }
+    } else if (al_equal(a, "--ct-rt")) {
+      return xavParseArgsLoop(rem, mapPut(cfg, "ct-rt", true));
     } else if (al_equal(a, "--ct-leaf")) {
       if ((rem === null)) {
         return cons(null, "missing value for --ct-leaf");
@@ -841,7 +845,17 @@ function xavRunCtMode(cfg0, t0) {
     const dc = (cfg.get("ct-declass") ?? null);
     const isa = (al_equal((cfg.get("arch") ?? null), "aarch64") ? "aarch64" : "x86-64");
     if ((!((cfg.get("air-file") ?? null) === null))) {
-      return xavCtSummary(xcbRunDump((cfg.get("air-file") ?? null), specs, "dump", lvl, dc, xavMakeRtTables()), "from dump", "dump", lvl);
+      return xavCtSummary(xcbRunDumpOpts(
+        (cfg.get("air-file") ?? null),
+        specs,
+        "dump",
+        lvl,
+        dc,
+        xavMakeRtTables(),
+        al_bool((!((cfg.get("ct-rt") ?? null) === null)))
+      ), "from dump", "dump", lvl);
+    } else if (al_truthy((cfg.get("ct-rt") ?? null))) {
+      return xavErr("--ct-rt requires --air-file <runtime-dump>");
     } else if (((cfg.get("file") ?? null) === null)) {
       return xavErr("--ct-check requires --file <aln> or --air-file <dump>");
     } else if ((!(al_truthy(xavFileExistsP((cfg.get("file") ?? null)))))) {

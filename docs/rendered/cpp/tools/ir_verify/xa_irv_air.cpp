@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -539,7 +539,7 @@ inline std::string al_string_downcase(std::string s) {
 template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
 [[nodiscard]] std::unordered_map<K, V> xav_air_init_fp_map(std::vector<std::pair<K, A>> ps, V val, std::unordered_map<K, V> m);
 [[nodiscard]] XaiStrStrMap xav_air_init_fp_ty(XaiStrPairList ps, XaiStrStrMap m);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xav_air_verify_mod_opts(auto mod_form, bool allow_empty);
+[[nodiscard]] AlVal xav_air_verify_mod_opts(auto mod_form, bool allow_empty);
 
 /// Normalize symbol/string identifier to lowercase string (nil for non-ident)
 [[nodiscard]] AlVal xav_air_id(auto x) {
@@ -2578,6 +2578,14 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     "ffi-write-u64-be",
     "ffi-write-u8",
     "ffi-zeroize!",
+    "ffi-aes128-gcm-seal",
+    "ffi-aes128-gcm-open",
+    "ffi-aes256-gcm-seal",
+    "ffi-aes256-gcm-open",
+    "ffi-chacha20-poly1305-seal",
+    "ffi-chacha20-poly1305-open",
+    "ffi-sha256",
+    "ffi-hmac-sha256",
     "force",
     "format-program",
     "format-sexp",
@@ -3816,6 +3824,47 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
         return xav_air_opnd_in_err(a0, "i64", val_ty, "l.i64.to.ptr operand");
       }
     );
+  } else if (al_equal(op, "l.ptr.to.i64")) {
+    return al_or(
+      xav_air_dst1_err(dsts, "i64", op),
+      [&]() -> AlVal {
+        return xav_air_opnd_in_err(a0, "ptr", val_ty, "l.ptr.to.i64 operand");
+      }
+    );
+  } else if (al_equal(op, "l.ptr.add")) {
+    return al_or(
+      xav_air_dst1_err(dsts, "ptr", op),
+      [&]() -> AlVal {
+        return al_or(
+          xav_air_opnd_in_err(a0, "ptr", val_ty, "l.ptr.add base"),
+          [&]() -> AlVal {
+            return xav_air_opnd_in_err(a1, "i64", val_ty, "l.ptr.add offset");
+          }
+        );
+      }
+    );
+  } else if (al_equal(op, "l.alloca")) {
+    return al_or(
+      xav_air_dst1_err(dsts, "ptr", op),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          if (xav_air_int_imm_p(a0) &&
+            (al_nth(int64_t{1}, a0) >= int64_t{1}) &&
+            (al_nth(int64_t{1}, a0) <= int64_t{65536})) {
+            return nullptr;
+          } else {
+            return "l.alloca size must be (i N) in 1..65536";
+          }
+        }();
+      }
+    );
+  } else if (al_equal(op, "l.sym.addr")) {
+    return al_or(
+      xav_air_dst1_err(dsts, "i64", op),
+      [&]() -> AlVal {
+        return al_if(xav_air_sym_opnd_p(a0), [&]() { return nullptr; }, [&]() { return "l.sym.addr expects a (sym NAME)"; });
+      }
+    );
   } else if (al_equal(op, "l.alloc") || al_equal(op, "l.alloc.fill")) {
     return al_or(
       xav_air_dst1_err(dsts, "ptr", op),
@@ -4574,7 +4623,11 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
 [[nodiscard]] bool xav_air_ptr_opnd_pos_ok_p(std::string op, auto args, int64_t i) {
   if (xav_air_mem_base_op_p(op)) {
     return (i == (al_is_null(xav_air_lead_ty(args)) ? int64_t{0} : int64_t{1}));
-  } else if (al_equal(op, "l.tag") || al_equal(op, "l.memset") || al_equal(op, "h.refine")) {
+  } else if (al_equal(op, "l.tag") ||
+    al_equal(op, "l.memset") ||
+    al_equal(op, "h.refine") ||
+    al_equal(op, "l.ptr.to.i64") ||
+    al_equal(op, "l.ptr.add")) {
     return (i == int64_t{0});
   } else if (al_equal(op, "l.memcpy")) {
     return (i < int64_t{2});
@@ -4604,13 +4657,15 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
 
 /// Ops that may define a raw ptr destination: l.addr, l.alloc and l.alloc.fill (the privileged producers never
 /// verify) and a select or refine of ptrs (each typed above). No call may: xav-air-fn-sig-err bars ptr results.
-[[nodiscard]] bool xav_air_ptr_dst_ok_p(std::string op, bool ffi_i2p_p) {
+[[nodiscard]] bool xav_air_ptr_dst_ok_p(std::string op, bool ffi_i2p_p, bool priv_p) {
   return (al_equal(op, "l.addr") ||
     al_equal(op, "l.alloc") ||
     al_equal(op, "l.alloc.fill") ||
     al_equal(op, "l.select") ||
     al_equal(op, "h.refine") ||
-    ffi_i2p_p);
+    ffi_i2p_p ||
+    (priv_p &&
+      (al_equal(op, "l.alloca") || al_equal(op, "l.i64.to.ptr") || al_equal(op, "l.ptr.add"))));
 }
 
 /// True when clause list carries `(cap ffi)` / `(cap "ffi")` / `(attr cap "ffi")` (inline FFI ptr cast).
@@ -4665,6 +4720,7 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   const auto val_ty = al_at_c<2>(env);
   const auto info = al_map_get_or(al_at_c<0>(env), op, nullptr);
   const auto nargs = xav_list_len(args);
+  const auto priv_p = al_and((al_len(env) > int64_t{8}), [&]() -> AlVal { return al_at_c<8>(env); });
   const auto ffi_i2p_p = al_and(
     al_equal(op, "l.i64.to.ptr"),
     [&]() -> AlVal {
@@ -4679,7 +4735,7 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     } else if ((nargs < al_at_c<0>(info)) ||
       ((al_at_c<1>(info) >= int64_t{0}) && (nargs > al_at_c<1>(info)))) {
       return al_cat("AIR op '", op, "' arity mismatch (got ", al_str(nargs), " operands)");
-    } else if (al_truthy(al_at_c<2>(info)) && (!al_truthy(ffi_i2p_p))) {
+    } else if (al_truthy(al_at_c<2>(info)) && (!al_truthy(ffi_i2p_p)) && (!al_truthy(priv_p))) {
       return al_cat("privileged AIR op '", op, "' requires a privileged module");
     } else if (xav_air_has_ptr_type_arg_p(args)) {
       return al_cat(op, " moves a raw ptr through memory or the TC block, which Rule P1 cannot track");
@@ -4696,7 +4752,14 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
                   return al_or(
                     xav_air_ptr_opnds_err(op, args, args, val_ty, int64_t{0}),
                     [&]() -> AlVal {
-                      return al_if((xav_air_has_ptr_dst_p(dsts) && (!(xav_air_ptr_dst_ok_p(op, al_truthy(ffi_i2p_p))))), [&]() { return al_cat(op, " cannot define a ptr destination"); }, [&]() { return nullptr; });
+                      return [&]() -> AlVal {
+                        if (xav_air_has_ptr_dst_p(dsts) &&
+                          (!(xav_air_ptr_dst_ok_p(op, al_truthy(ffi_i2p_p), al_truthy(priv_p))))) {
+                          return al_cat(op, " cannot define a ptr destination");
+                        } else {
+                          return nullptr;
+                        }
+                      }();
                     }
                   );
                 }
@@ -5188,18 +5251,22 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   }
 }
 
-/// Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
-/// pointer: closure and runtime calls are untyped), naming the signature part `what`.
-[[nodiscard]] std::optional<std::string> xav_air_sig_tys_err(XaiStrList tys, std::string what) {
+[[nodiscard]] std::optional<std::string> xav_air_sig_tys_err_opts(XaiStrList tys, std::string what, bool priv_p) {
   if (al_is_null(tys)) {
     return std::nullopt;
   } else if (!xav_air_valid_ty_p(al_head(tys))) {
     return al_cat(what, " has invalid AIR type ", al_head(tys));
-  } else if (al_equal(al_head(tys), "ptr")) {
+  } else if ((!priv_p) && al_equal(al_head(tys), "ptr")) {
     return al_cat(what, " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)");
   } else {
-    return xav_air_sig_tys_err(al_tail(tys), what);
+    return xav_air_sig_tys_err_opts(al_tail(tys), what, priv_p);
   }
+}
+
+/// Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
+/// pointer: closure and runtime calls are untyped), naming the signature part `what`.
+[[nodiscard]] std::optional<std::string> xav_air_sig_tys_err(XaiStrList tys, std::string what) {
+  return xav_air_sig_tys_err_opts(tys, what, false);
 }
 
 /// Error for the first block whose parameter list holds an invalid AIR type, or nil.
@@ -5216,14 +5283,12 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   }
 }
 
-/// Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
-/// the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
-[[nodiscard]] std::optional<std::string> xav_air_fn_sig_err(std::string fn_name, XaiStrList ptys, XaiStrList frets, bool vr_p) {
+[[nodiscard]] std::optional<std::string> xav_air_fn_sig_err_opts(std::string fn_name, XaiStrList ptys, XaiStrList frets, bool vr_p, bool priv_p) {
   const auto e = al_or(
-    xav_air_sig_tys_err(ptys, "function parameter"),
+    xav_air_sig_tys_err_opts(ptys, "function parameter", priv_p),
     [&]() -> AlVal {
       return al_or(
-        xav_air_sig_tys_err(frets, "function result"),
+        xav_air_sig_tys_err_opts(frets, "function result", priv_p),
         [&]() -> AlVal {
           return [&]() -> AlVal {
             if (vr_p &&
@@ -5242,6 +5307,12 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   } else {
     return al_cat(fn_name, ": ", e);
   }
+}
+
+/// Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
+/// the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
+[[nodiscard]] std::optional<std::string> xav_air_fn_sig_err(std::string fn_name, XaiStrList ptys, XaiStrList frets, bool vr_p) {
+  return xav_air_fn_sig_err_opts(fn_name, ptys, frets, vr_p, false);
 }
 
 /// Collect each module function's `(param-types . result-types)` signature, rejecting duplicate function names.
@@ -5376,6 +5447,8 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
                 }();
                 const auto vr_p = xav_air_list_has_id_p(fn_attrs, "var-results");
                 const auto fn_ffi_p = xav_air_fn_has_ffi_cap_p(fn_attrs);
+                const auto priv_p = al_and((al_len(menv) > int64_t{3}), [&]() -> AlVal { return al_at_c<3>(menv); });
+                const auto no_tc_p = al_and(priv_p, [&]() -> AlVal { return xav_air_list_has_id_p(fn_attrs, "no-tc"); });
                 const auto tenv = std::vector<AlVal>{
                   al_at_c<0>(menv),
                   al_at_c<1>(menv),
@@ -5385,14 +5458,21 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
                   vr_p,
                   al_at_c<2>(menv),
                   fn_ffi_p,
+                  priv_p,
                 };
                 const auto ty_err = [&]() -> AlVal {
                   if (al_is_null(dom_err)) {
                     return al_or(
-                      xav_air_fn_priv_attr_err(fn_name, fn_attrs),
+                      al_if(al_truthy(priv_p), [&]() { return nullptr; }, [&]() { return xav_air_fn_priv_attr_err(fn_name, fn_attrs); }),
                       [&]() -> AlVal {
                         return al_or(
-                          xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, nullptr), frets, al_truthy(vr_p)),
+                          xav_air_fn_sig_err_opts(
+                            fn_name,
+                            xav_air_pair_tys(fparams, nullptr),
+                            frets,
+                            al_truthy(vr_p),
+                            al_truthy(priv_p)
+                          ),
                           [&]() -> AlVal {
                             return al_or(
                               xav_air_blk_params_valid_err(blks, fn_name),
@@ -5412,6 +5492,8 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
                   return std::make_tuple(nullptr, dom_err);
                 } else if (!al_is_null(ty_err)) {
                   return std::make_tuple(nullptr, ty_err);
+                } else if (al_truthy(no_tc_p)) {
+                  return std::make_tuple(true, "OK");
                 } else {
                   const auto nptrs = xav_air_count_ptr_vals(val_ty);
                   if (nptrs == int64_t{0}) {
@@ -5645,9 +5727,9 @@ template <typename K, typename A, typename V>
   return xav_air_verify_mod_opts(mod_form, false);
 }
 
-/// Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
-/// macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xav_air_verify_mod_opts(auto mod_form, bool allow_empty) {
+/// Verify a parsed (air-module ...) S-expression; `allow-empty` accepts zero functions and `allow-priv` (strictly
+/// opt-in for `--ct-rt` runtime audits) admits privileged runtime modules while enforcing all CFG/SSA/typing checks.
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xav_air_verify_mod_ex(auto mod_form, bool allow_empty, bool allow_priv) {
   if ((!al_is_pair(mod_form)) ||
     (!(al_equal(xav_air_id(al_head(mod_form)), "air-module"))) ||
     (xav_list_len(mod_form) < int64_t{2})) {
@@ -5656,7 +5738,7 @@ template <typename K, typename A, typename V>
     const auto [ok_s, fns, fn_eff0, err_s] = xav_air_scan_mod_items(al_tail(al_tail(mod_form)), {}, AlMap{});
     if (al_is_null(ok_s)) {
       return std::make_tuple(nullptr, err_s, int64_t{0});
-    } else if (xav_air_mod_privileged_p(mod_form)) {
+    } else if ((!allow_priv) && xav_air_mod_privileged_p(mod_form)) {
       return std::make_tuple(nullptr, "air-module declares the privileged attr: alien-ir-verify checks unprivileged modules only", int64_t{0});
     } else if (al_is_null(fns) && allow_empty) {
       return std::make_tuple(true, "OK", int64_t{0});
@@ -5679,10 +5761,13 @@ template <typename K, typename A, typename V>
               xav_air_build_op_map(xav_air_op_rows(), {}),
               sigm,
               xav_air_build_str_set(xav_air_builtin_clo_names(), AlMap{}),
+              allow_priv,
             }
           );
           if (al_is_null(ok_f)) {
             return std::make_tuple(nullptr, msg_f, nf);
+          } else if (allow_priv) {
+            return std::make_tuple(true, "OK", nf);
           } else {
             const auto [ok_a, msg_a] = xav_t2_check_air_abi_mod(mod_form);
             if (al_is_null(ok_a)) {
@@ -5695,5 +5780,11 @@ template <typename K, typename A, typename V>
       }
     }
   }
+}
+
+/// Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
+/// macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+[[nodiscard]] AlVal xav_air_verify_mod_opts(auto mod_form, bool allow_empty) {
+  return xav_air_verify_mod_ex(mod_form, allow_empty, false);
 }
 

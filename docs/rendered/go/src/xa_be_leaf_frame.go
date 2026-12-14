@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 148 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3527,6 +3527,413 @@ func xaBeX64LeafEpiPopsP(code any, p any, pushes any, alloc any) any {
 		return xaBeX64LeafEpiPopsP(code, alWrap((p - 1)), alTail(pushes), alloc)
 	} else {
 		return nil
+	}
+}
+
+// Map boxed `!ffi` zero-copy crypto runtime label `rtn` (with exact arity `n`) to its `no-tc` kernel label, or nil.
+func xaBeLeafZcRtTarget(rtn any, n any) any {
+	if ((n == 4) && alEqual(rtn, "rt_ffi_zc_sha256")) {
+		return "rt_zc_sha256_raw"
+	} else if ((n == 6) && alEqual(rtn, "rt_ffi_zc_hmac_sha256")) {
+		return "rt_zc_hmac_sha256_raw"
+	} else if ((n == 12) && alEqual(rtn, "rt_ffi_zc_aes128_gcm_seal")) {
+		return "rt_zc_aes128_gcm_seal_ctx"
+	} else if ((n == 12) && alEqual(rtn, "rt_ffi_zc_aes128_gcm_open")) {
+		return "rt_zc_aes128_gcm_open_ctx"
+	} else if ((n == 12) && alEqual(rtn, "rt_ffi_zc_aes256_gcm_seal")) {
+		return "rt_zc_aes256_gcm_seal_ctx"
+	} else if ((n == 12) && alEqual(rtn, "rt_ffi_zc_aes256_gcm_open")) {
+		return "rt_zc_aes256_gcm_open_ctx"
+	} else if ((n == 12) && alEqual(rtn, "rt_ffi_zc_chacha20_poly1305_seal")) {
+		return "rt_zc_chacha20_poly1305_seal_ctx"
+	} else if ((n == 12) && alEqual(rtn, "rt_ffi_zc_chacha20_poly1305_open")) {
+		return "rt_zc_chacha20_poly1305_open_ctx"
+	} else {
+		return nil
+	}
+}
+
+// True when `params` is a non-empty list of alternating `(c-ptr, i64)` pairs.
+// local
+func xaBeLeafZcParamsOkP(params any) any {
+	if (params == nil) {
+		return true
+	} else if (alTail(params) == nil) {
+		return nil
+	} else if (alEqual(xaBeX64ParamFty(alHead(params)), "c-ptr") &&
+		alEqual(xaBeX64ParamFty(alHead(alTail(params))), "i64")) {
+		return xaBeLeafZcParamsOkP(alTail(alTail(params)))
+	} else {
+		return nil
+	}
+}
+
+// Build name -> block map for AIR-L function blocks `blks` from index `i` to `nb`.
+// local
+func xaBeLeafZcBlkMap(blks any, i any, nb any, acc any) any {
+	if (i >= nb) {
+		return acc
+	} else {
+		b := xaAirVBlkAt(blks, i)
+		return xaBeLeafZcBlkMap(blks, alWrap((i + 1)), nb, alPut(acc, alStr(xaAirBlkName(b)), b))
+	}
+}
+
+// Extract SSA variable name from AIR operand `o` (resolved through `alias`), or nil.
+// local
+func xaBeLeafZcVar(o any, alias any) any {
+	if (pairp(o) && alEq(xaAirVOpTag(o), alSym("var"))) {
+		nm := alStr(xaAirVOpArg1(o))
+		hit := alGet(alias, nm)
+		if (hit == nil) {
+			return nm
+		} else {
+			return hit
+		}
+	} else {
+		return nil
+	}
+}
+
+// Extract integer immediate from AIR operand `o`, or nil.
+// local
+func xaBeLeafZcImmi(o any) any {
+	if (pairp(o) && alEq(xaAirVOpTag(o), alSym("imm-i")) && numberp(xaAirVOpArg1(o))) {
+		return xaAirVOpArg1(o)
+	} else {
+		return nil
+	}
+}
+
+// Extract symbol string from an `imm-sym` AIR operand, or nil.
+// local
+func xaBeLeafZcSym(o any) any {
+	if (pairp(o) && alEq(xaAirVOpTag(o), alSym("imm-sym"))) {
+		return alStr(xaAirVOpArg1(o))
+	} else {
+		return nil
+	}
+}
+
+// Extract target block name from a zero-arg `(blk-ref name nil)` terminator operand, or nil.
+// local
+func xaBeLeafZcBref(r any) any {
+	if (pairp(r) && alEq(alHead(r), alSym("blk-ref")) && (nth(2, r) == nil)) {
+		return alStr(nth(1, r))
+	} else {
+		return nil
+	}
+}
+
+// Extract single destination variable name of AIR instruction `ins`, or nil.
+// local
+func xaBeLeafZcDst1(ins any) any {
+	ds := xaAirInstDsts(ins)
+	if (pairp(ds) && (alTail(ds) == nil)) {
+		return alStr(xaAirVParamName(alHead(ds)))
+	} else {
+		return nil
+	}
+}
+
+// True when `cargs` match entry parameter names `pnames` in exact order through `alias`.
+// local
+func xaBeLeafZcArgsOkP(cargs any, pnames any, alias any) any {
+	if ((cargs == nil) && (pnames == nil)) {
+		return true
+	} else if ((cargs == nil) || (pnames == nil)) {
+		return nil
+	} else if alEqual(xaBeLeafZcVar(alHead(cargs), alias), alHead(pnames)) {
+		return xaBeLeafZcArgsOkP(alTail(cargs), alTail(pnames), alias)
+	} else {
+		return nil
+	}
+}
+
+// Consume leading pure alias instructions (`h.refine`/`l.copy`) in `insts` from `i` to `n`; returns `(next-i . alias)`.
+// local
+func xaBeLeafZcSkipAlias(insts any, i any, n any, alias any) any {
+	if (i >= n) {
+		return alCons(i, alias)
+	} else {
+		ins := xaAirVInstAt(insts, i)
+		op := alStr(xaAirInstOp(ins))
+		args := xaAirInstArgs(ins)
+		d := xaBeLeafZcDst1(ins)
+		sv := func() any { if (pairp(args) && (alEqual(op, "h.refine") || alEqual(op, "l.copy"))) { return xaBeLeafZcVar(alHead(args), alias) }; return nil }()
+		if ((!(d == nil)) && (!(sv == nil))) {
+			return xaBeLeafZcSkipAlias(insts, alWrap((i + 1)), n, alPut(alias, d, sv))
+		} else {
+			return alCons(i, alias)
+		}
+	}
+}
+
+// True when `big-b` is the exact BigInt (`tag == 6`) companion block of an `int` guard diamond targeting `ok-nm`.
+// local
+func xaBeLeafZcIntBigOkP(bmap any, bigNm any, okNm any, tgNm any) any {
+	bb := alGet(bmap, bigNm)
+	if ((bb == nil) || (!(xaAirBlkParams(bb) == nil))) {
+		return nil
+	} else {
+		is := xaAirBlkInsts(bb)
+		tm := xaAirBlkTerm(bb)
+		targs := xaAirTermArgs(tm)
+		if (!((xaAirVNinsts(is) == 1) && alEqual(alStr(xaAirTermOp(tm)), "br") && (xaListLen(targs) == 3))) {
+			return nil
+		} else {
+			i0 := xaAirVInstAt(is, 0)
+			d0 := xaBeLeafZcDst1(i0)
+			a0 := xaAirInstArgs(i0)
+			tb := xaBeLeafZcBref(nth(1, targs))
+			fb := xaBeLeafZcBref(nth(2, targs))
+			trp := func() any { if (fb == nil) { return nil }; return alGet(bmap, fb) }()
+			return ((!(d0 == nil)) &&
+				alEqual(alStr(xaAirInstOp(i0)), "l.eq") &&
+				(xaListLen(a0) == 2) &&
+				alEqual(xaBeLeafZcVar(nth(0, a0), map[any]any{}), tgNm) &&
+				alEqual(xaBeLeafZcImmi(nth(1, a0)), 6) &&
+				alEqual(xaBeLeafZcVar(nth(0, targs), map[any]any{}), d0) &&
+				alEqual(tb, okNm) &&
+				(!(trp == nil)) &&
+				(xaAirBlkParams(trp) == nil) &&
+				(xaAirVNinsts(xaAirBlkInsts(trp)) == 0) &&
+				alEqual(alStr(xaAirTermOp(xaAirBlkTerm(trp))), "trap"))
+		}
+	}
+}
+
+// Check whether block `blk` starting at instruction `i` is a sound `int` (`tag == 0 || tag == 6`) parameter guard
+// diamond on a member of `pset`; returns the next block name `ok-nm` or nil.
+// local
+func xaBeLeafZcIntGuardNext(bmap any, blk any, i any, n any, pset any, alias any) any {
+	is := xaAirBlkInsts(blk)
+	tm := xaAirBlkTerm(blk)
+	targs := xaAirTermArgs(tm)
+	if (!((alWrap((n - i)) == 3) && alEqual(alStr(xaAirTermOp(tm)), "br") && (xaListLen(targs) == 3))) {
+		return nil
+	} else {
+		i0 := xaAirVInstAt(is, i)
+		i1 := xaAirVInstAt(is, alWrap((i + 1)))
+		i2 := xaAirVInstAt(is, alWrap((i + 2)))
+		d0 := xaBeLeafZcDst1(i0)
+		d1 := xaBeLeafZcDst1(i1)
+		d2 := xaBeLeafZcDst1(i2)
+		a0 := xaAirInstArgs(i0)
+		a1 := xaAirInstArgs(i1)
+		a2 := xaAirInstArgs(i2)
+		pv := func() any { if (alEqual(alStr(xaAirInstOp(i0)), "l.val.bits") && (xaListLen(a0) == 1)) { return xaBeLeafZcVar(nth(0, a0), alias) }; return nil }()
+		okNm := xaBeLeafZcBref(nth(1, targs))
+		bigNm := xaBeLeafZcBref(nth(2, targs))
+		if ((!(pv == nil)) &&
+			(!(alGet(pset, pv) == nil)) &&
+			(!(d0 == nil)) &&
+			(!(d1 == nil)) &&
+			(!(d2 == nil)) &&
+			alEqual(alStr(xaAirInstOp(i1)), "l.and") &&
+			(xaListLen(a1) == 2) &&
+			alEqual(xaBeLeafZcVar(nth(0, a1), map[any]any{}), d0) &&
+			alEqual(xaBeLeafZcImmi(nth(1, a1)), 7) &&
+			alEqual(alStr(xaAirInstOp(i2)), "l.eq") &&
+			(xaListLen(a2) == 2) &&
+			alEqual(xaBeLeafZcVar(nth(0, a2), map[any]any{}), d1) &&
+			alEqual(xaBeLeafZcImmi(nth(1, a2)), 0) &&
+			alEqual(xaBeLeafZcVar(nth(0, targs), map[any]any{}), d2) &&
+			(!(okNm == nil)) &&
+			(!(bigNm == nil)) &&
+			alTruthy(xaBeLeafZcIntBigOkP(bmap, bigNm, okNm, d1))) {
+			return okNm
+		} else {
+			return nil
+		}
+	}
+}
+
+// Walk `lfn` blocks from `blk` verifying only sound `int` param guards + exact forwarding `call.rt`/`tailcall.rt`
+// to a `rt_ffi_zc_*` kernel; returns `(rt-zc-sym . nparams)` or nil.
+// local
+func xaBeLeafZcWalk(bmap any, blk any, pnames any, pset any, nparams any, alias any, fuel any) any {
+	if ((blk == nil) || (fuel <= 0)) {
+		return nil
+	} else {
+		is := xaAirBlkInsts(blk)
+		n := xaAirVNinsts(is)
+		sk := xaBeLeafZcSkipAlias(is, 0, n, alias)
+		i := alHead(sk)
+		al1 := alTail(sk)
+		tm := xaAirBlkTerm(blk)
+		top := alStr(xaAirTermOp(tm))
+		targs := xaAirTermArgs(tm)
+		if ((i == n) && alEqual(top, "jmp") && (xaListLen(targs) == 1)) {
+			nx := xaBeLeafZcBref(nth(0, targs))
+			nb := func() any { if (nx == nil) { return nil }; return alGet(bmap, nx) }()
+			if ((!(nb == nil)) && (xaAirBlkParams(nb) == nil)) {
+				return xaBeLeafZcWalk(bmap, nb, pnames, pset, nparams, al1, alWrap((fuel - 1)))
+			} else {
+				return nil
+			}
+		} else if ((i == n) && alEqual(top, "tailcall.rt") && pairp(targs)) {
+			tgt := xaBeLeafZcRtTarget(xaBeLeafZcSym(alHead(targs)), nparams)
+			if ((!(tgt == nil)) && alTruthy(xaBeLeafZcArgsOkP(alTail(targs), pnames, al1))) {
+				return alCons(tgt, nparams)
+			} else {
+				return nil
+			}
+		} else if (i < n) {
+			ins := xaAirVInstAt(is, i)
+			iop := alStr(xaAirInstOp(ins))
+			if alEqual(iop, "call.rt") {
+				ia := xaAirInstArgs(ins)
+				rd := xaBeLeafZcDst1(ins)
+				tgt := func() any { if pairp(ia) { return xaBeLeafZcRtTarget(xaBeLeafZcSym(alHead(ia)), nparams) }; return nil }()
+				sk2 := xaBeLeafZcSkipAlias(is, alWrap((i + 1)), n, al1)
+				if ((!(rd == nil)) &&
+					(!(tgt == nil)) &&
+					(alHead(sk2) == n) &&
+					alEqual(top, "ret") &&
+					(xaListLen(targs) == 1) &&
+					alEqual(xaBeLeafZcVar(nth(0, targs), alTail(sk2)), rd) &&
+					alTruthy(xaBeLeafZcArgsOkP(alTail(ia), pnames, al1))) {
+					return alCons(tgt, nparams)
+				} else {
+					return nil
+				}
+			} else {
+				nx := xaBeLeafZcIntGuardNext(bmap, blk, i, n, pset, al1)
+				nb := func() any { if (nx == nil) { return nil }; return alGet(bmap, nx) }()
+				if ((!(nb == nil)) && (xaAirBlkParams(nb) == nil)) {
+					return xaBeLeafZcWalk(bmap, nb, pnames, pset, nparams, al1, alWrap((fuel - 1)))
+				} else {
+					return nil
+				}
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// Collect string names of AIR parameter list `ps` into a list and membership map `(pnames . pset)`.
+// local
+func xaBeLeafZcPnames(ps any, nacc any, macc any) any {
+	if (ps == nil) {
+		return alCons(reverse(nacc), macc)
+	} else {
+		nm := alStr(xaAirVParamName(alHead(ps)))
+		return xaBeLeafZcPnames(alTail(ps), alCons(nm, nacc), alPut(macc, nm, true))
+	}
+}
+
+// Match an `export-c` descriptor `d` whose AIR-L target `flbl` in `idx` is an exact zero-copy crypto forwarder
+// with alternating `(c-ptr, i64)` params returning `i64`; returns `(rt-zc-sym . nparams)` or nil.
+func xaBeLeafZcCryptoMatch(d any, flbl any, idx any) any {
+	hit := func() any { if (idx == nil) { return nil }; return alGet(idx, flbl) }()
+	params := xaFfiExpParams(d)
+	nparams := xaListLen(params)
+	retTy := alStr(xaFfiExpRet(d))
+	if (!(pairp(hit) &&
+		((nparams == 4) || (nparams == 6) || (nparams == 12)) &&
+		(alEqual(retTy, "i64") || alEqual(retTy, "int")) &&
+		alTruthy(xaBeLeafZcParamsOkP(params)) &&
+		alEqual(stringDowncase(alStr(xaAirFnName(alHead(hit)))), stringDowncase(alStr(xaFfiExpAlienFn(d)))))) {
+		return nil
+	} else {
+		lfn := alHead(hit)
+		blks := xaAirFnBlocks(lfn)
+		nb := xaAirVNblks(blks)
+		eblk := func() any { if (nb > 0) { return xaAirVBlkAt(blks, 0) }; return nil }()
+		ep := func() any { if (eblk == nil) { return nil }; return xaAirBlkParams(eblk) }()
+		pm := xaBeLeafZcPnames(ep, nil, map[any]any{})
+		if (!(xaListLen(alHead(pm)) == nparams)) {
+			return nil
+		} else {
+			return xaBeLeafZcWalk(
+				xaBeLeafZcBlkMap(blks, 0, nb, map[any]any{}),
+				eblk,
+				alHead(pm),
+				alTail(pm),
+				nparams,
+				map[any]any{},
+				64,
+			)
+		}
+	}
+}
+
+// Build the SysV x86-64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+// frameless 1-instruction tail jump for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+// local
+func xaBeX64LeafZcFastBody(cSym any, rtZcSym any, nparams any) any {
+	if (nparams <= 6) {
+		return []any{[]any{0, xaBeLeafFastLbl(cSym)}, []any{7, rtZcSym}}
+	} else {
+		d := xaBeLeafMkDesc("x86-64", "sysv", true, nil, nil, 96, nil)
+		return alCons([]any{0, xaBeLeafFastLbl(cSym)}, xaAppendFast(
+			xaBeX64LeafPrologue(d),
+			xaAppendFast(
+				[]any{
+					[]any{3, 5, -96, 7},
+					[]any{3, 5, -88, 6},
+					[]any{3, 5, -80, 2},
+					[]any{3, 5, -72, 1},
+					[]any{3, 5, -64, 8},
+					[]any{3, 5, -56, 9},
+					[]any{2, 0, 5, 16},
+					[]any{2, 10, 5, 24},
+					[]any{3, 5, -48, 0},
+					[]any{3, 5, -40, 10},
+					[]any{2, 0, 5, 32},
+					[]any{2, 10, 5, 40},
+					[]any{3, 5, -32, 0},
+					[]any{3, 5, -24, 10},
+					[]any{2, 0, 5, 48},
+					[]any{2, 10, 5, 56},
+					[]any{3, 5, -16, 0},
+					[]any{3, 5, -8, 10},
+					[]any{1, 7, 4},
+					[]any{9, rtZcSym},
+				},
+				xaBeX64LeafEpilogue(d, []any{21}),
+			),
+		))
+	}
+}
+
+// Emit the 3-symbol TC-free x86-64 SysV leaf trampoline (`--lib-tc=gs` and `--lib-tc=r15`) for a zero-copy crypto
+// forwarder export `d`, or nil on Win64 / non-matching exports (preserving general trampoline fallback).
+func xaBeX64LeafZcTrampTry(d any, flbl any, idx any, td any) any {
+	td0 := func() any { if (td == nil) { return xaTgtLookup("x86-64-linux") }; return td }()
+	m := func() any { if alTruthy(xaTgtWin64AbiP(td0)) { return nil }; return xaBeLeafZcCryptoMatch(d, flbl, idx) }()
+	if (m == nil) {
+		return nil
+	} else {
+		cSym := xaFfiExpCSym(d)
+		params := xaFfiExpParams(d)
+		retTy := alStr(xaFfiExpRet(d))
+		onErr := xaFfiExpOnError(d)
+		tcR15P := xaTgtTcR15P(td0)
+		lSlow := xaBeLeafSlowLbl(cSym)
+		slow0 := xaBeX64EmitExportCTrampSysvV2Err(cSym, flbl, params, retTy, tcR15P, onErr)
+		g1 := func() any {
+			__th_1 := []any{[]any{0, cSym}, []any{51}}
+			__th_2 := alCons([]any{16, 11, "rt_lib_init_state"}, __th_1)
+			__th_3 := alCons([]any{33, 11, 1}, __th_2)
+			__th_4 := alCons([]any{16, 0, "rt_lib_err_active"}, __th_3)
+			__th_5 := alCons([]any{25, 11, 0}, __th_4)
+			__th_6 := alCons([]any{16, 10, "rt_lib_init_errbuf"}, __th_5)
+			__th_7 := alCons([]any{31, 10, 255}, __th_6)
+			__th_8 := alCons([]any{25, 11, 10}, __th_7)
+			return alCons([]any{5, "ne", lSlow}, __th_8)
+		}()
+		fast := xaBeX64LeafZcFastBody(cSym, alHead(m), alTail(m))
+		if alEqual(alHead(slow0), []any{0, cSym}) {
+			return xaRevPrepend(
+				g1,
+				alCons([]any{51}, xaAppendFast(fast, alCons([]any{51}, alCons([]any{0, lSlow}, alTail(slow0))))),
+			)
+		} else {
+			panic(alCat("xa-be-x64-leaf-zc-tramp-try: general trampoline must start at its C symbol: ", cSym))
+		}
 	}
 }
 

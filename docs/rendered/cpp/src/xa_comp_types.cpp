@@ -2652,6 +2652,19 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           } else if (al_equal(argc, int64_t{3}) &&
             al_truthy(xa_str_in(hn, "ffi-f64-dot-ptr", "ffi-f64-dot-norm-ptr"))) {
             return "int";
+          } else if ((al_equal(argc, int64_t{4}) && al_equal(hn, "ffi-sha256")) ||
+            (al_equal(argc, int64_t{6}) && al_equal(hn, "ffi-hmac-sha256")) ||
+            (al_equal(argc, int64_t{12}) &&
+              al_truthy(xa_str_in(
+                hn,
+                "ffi-aes128-gcm-seal",
+                "ffi-aes128-gcm-open",
+                "ffi-aes256-gcm-seal",
+                "ffi-aes256-gcm-open",
+                "ffi-chacha20-poly1305-seal",
+                "ffi-chacha20-poly1305-open"
+              )))) {
+            return "int";
           } else if ((al_equal(hn, "fx-") && (al_equal(argc, int64_t{1}) || al_equal(argc, int64_t{2}))) ||
             (al_equal(argc, int64_t{2}) &&
               al_truthy(xa_str_in(

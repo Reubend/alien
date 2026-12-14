@@ -624,8 +624,7 @@ private fun xaA64aeGcmFinal(acc: Any?, p: Any?): Any? {
     val __th_27 = Pair(listOf("movz", 14L, 0L, 0L), __th_26)
     val __th_28 = Pair(listOf("movz", 17L, 0L, 0L), __th_27)
     val __th_29 = Pair(listOf("add-i", 31L, 31L, 352L), __th_28)
-    val __th_30 = Pair(listOf("str-x", 31L, 28L, 224L), __th_29)
-    return Pair(listOf("ret"), __th_30)
+    return Pair(listOf("ret"), __th_29)
 }
 
 // Emit a complete AES-GCM leaf at label `lbl` for `nr` rounds with local label prefix `p`.
@@ -777,8 +776,7 @@ private fun xaA64aeEcbGenIr(lbl: Any?): Any? {
             val __th_6 = xaA64aeZeroGprs(listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L), __th_5)
             val __th_7 = Pair(listOf("add-i", 31L, 31L, 240L), __th_6)
             val __th_8 = Pair(listOf("movz", 0L, 0L, 0L), __th_7)
-            val __th_9 = Pair(listOf("str-x", 31L, 28L, 224L), __th_8)
-            Pair(listOf("ret"), __th_9)
+            Pair(listOf("ret"), __th_8)
         }
     )
 }
@@ -818,8 +816,7 @@ private fun xaA64aeCbcmacIr(lbl: Any?): Any? {
             val __th_9 = xaA64aeZeroGprs(listOf(1L, 2L, 3L, 4L, 9L), __th_8)
             val __th_10 = Pair(listOf("add-i", 31L, 31L, 176L), __th_9)
             val __th_11 = Pair(listOf("movz", 0L, 0L, 0L), __th_10)
-            val __th_12 = Pair(listOf("str-x", 31L, 28L, 224L), __th_11)
-            Pair(listOf("ret"), __th_12)
+            Pair(listOf("ret"), __th_11)
         }
     )
 }
@@ -904,8 +901,7 @@ private fun xaA64aeCtrIr(lbl: Any?): Any? {
             val __th_17 = xaA64aeZeroGprs(listOf(1L, 2L, 3L, 4L, 9L, 13L, 14L), __th_16)
             val __th_18 = Pair(listOf("add-i", 31L, 31L, 192L), __th_17)
             val __th_19 = Pair(listOf("movz", 0L, 0L, 0L), __th_18)
-            val __th_20 = Pair(listOf("str-x", 31L, 28L, 224L), __th_19)
-            Pair(listOf("ret"), __th_20)
+            Pair(listOf("ret"), __th_19)
         }
     )
 }
@@ -937,8 +933,7 @@ private fun xaA64aeEcbIr(lbl: Any?): Any? {
             val __th_5 = xaA64aeZeroGprs(listOf(1L, 2L, 3L, 4L, 9L), __th_4)
             val __th_6 = Pair(listOf("add-i", 31L, 31L, 176L), __th_5)
             val __th_7 = Pair(listOf("movz", 0L, 0L, 0L), __th_6)
-            val __th_8 = Pair(listOf("str-x", 31L, 28L, 224L), __th_7)
-            Pair(listOf("ret"), __th_8)
+            Pair(listOf("ret"), __th_7)
         }
     )
 }
@@ -1450,8 +1445,7 @@ private fun xaA64ccIr(lbl: Any?): Any? {
                     val __th_1 = a5
                     val __th_2 = Pair(listOf("cmp-i", 0L, 0L), __th_1)
                     val __th_3 = Pair(listOf("add-i", 31L, 31L, 64L), __th_2)
-                    val __th_4 = Pair(listOf("str-x", 31L, 28L, 224L), __th_3)
-                    Pair(listOf("ret"), __th_4)
+                    Pair(listOf("ret"), __th_3)
                 },
                 ".La_cc"
             ),
@@ -1596,8 +1590,7 @@ private fun xaA64aeSha512Ir(lbl: Any?): Any? {
                 )
             )
             val __th_2 = Pair(listOf("movz", 0L, 1L, 0L), __th_1)
-            val __th_3 = Pair(listOf("str-x", 31L, 28L, 224L), __th_2)
-            Pair(listOf("ret"), __th_3)
+            Pair(listOf("ret"), __th_2)
         }
     )
 }
@@ -1615,49 +1608,56 @@ private fun xaA64aeCapFlags(caps: Any?, retLbl: Any?, acc: Any?): Any? {
     }
 }
 
-// Emit a Linux feature probe with an exact environment override. An embedding without saved envp stays portable.
+// Emit a Linux feature probe with an exact environment override.
+// Standalone executables (`rt_cli_envp` != 0) walk envp and auxv; `--lib` builds (`rt_cli_envp` == 0) decode a
+// caller-supplied `(AT_HWCAP << 1) | 1` word in x0 (x0 == 0 returns 1 portable).
 private fun xaA64aeCapProbe(lbl: Any?, env: Any?, caps: Any?): Any? {
     val a0 = xaA64aeStackStr(Pair(listOf("sub-i", 31L, 31L, 32L), listOf(listOf("lbl", lbl))), env, 0L)
     val p = ".La_" + lbl
     val envLbl = p + "_env"
     val cmpLbl = p + "_cmp"
     val auxLbl = p + "_aux"
+    val capLbl = p + "_cap"
     val retLbl = p + "_ret"
     return reverse(
         run {
             val __th_1 = a0
             val __th_2 = Pair(listOf("adr-lbl", 9L, "rt_cli_envp"), __th_1)
             val __th_3 = Pair(listOf("ldr-x", 9L, 9L, 0L), __th_2)
-            val __th_4 = Pair(listOf("movz", 0L, 1L, 0L), __th_3)
-            val __th_5 = Pair(listOf("cbz", 9L, retLbl), __th_4)
-            val __th_6 = Pair(listOf("lbl", envLbl), __th_5)
-            val __th_7 = Pair(listOf("ldr-x", 10L, 9L, 0L), __th_6)
-            val __th_8 = Pair(listOf("add-i", 9L, 9L, 8L), __th_7)
-            val __th_9 = Pair(listOf("cbz", 10L, auxLbl), __th_8)
-            val __th_10 = Pair(listOf("movz", 11L, 0L, 0L), __th_9)
-            val __th_11 = Pair(listOf("lbl", cmpLbl), __th_10)
-            val __th_12 = Pair(listOf("ldr-b", 12L, 10L, 0L), __th_11)
-            val __th_13 = Pair(listOf("ldr-rb", 13L, 31L, 11L, 0L), __th_12)
-            val __th_14 = Pair(listOf("cmp-r", 12L, 13L), __th_13)
-            val __th_15 = Pair(listOf("bcond", "ne", envLbl), __th_14)
-            val __th_16 = Pair(listOf("cbz", 13L, retLbl), __th_15)
-            val __th_17 = Pair(listOf("add-i", 10L, 10L, 1L), __th_16)
-            val __th_18 = Pair(listOf("add-i", 11L, 11L, 1L), __th_17)
-            val __th_19 = Pair(listOf("cmp-i", 11L, 1L + env.size), __th_18)
-            val __th_20 = Pair(listOf("bcond", "lo", cmpLbl), __th_19)
-            val __th_21 = Pair(listOf("b", retLbl), __th_20)
-            val __th_22 = Pair(listOf("lbl", auxLbl), __th_21)
-            val __th_23 = Pair(listOf("ldr-x", 10L, 9L, 0L), __th_22)
-            val __th_24 = Pair(listOf("ldr-x", 11L, 9L, 8L), __th_23)
-            val __th_25 = Pair(listOf("add-i", 9L, 9L, 16L), __th_24)
-            val __th_26 = Pair(listOf("cbz", 10L, retLbl), __th_25)
-            val __th_27 = Pair(listOf("cmp-i", 10L, 16L), __th_26)
-            val __th_28 = Pair(listOf("bcond", "ne", auxLbl), __th_27)
-            val __th_29 = xaA64aeCapFlags(caps, retLbl, __th_28)
-            val __th_30 = Pair(listOf("lbl", retLbl), __th_29)
-            val __th_31 = Pair(listOf("add-i", 31L, 31L, 32L), __th_30)
-            val __th_32 = Pair(listOf("str-x", 31L, 28L, 224L), __th_31)
-            Pair(listOf("ret"), __th_32)
+            val __th_4 = Pair(listOf("mov-rr", 11L, 0L), __th_3)
+            val __th_5 = Pair(listOf("movz", 0L, 1L, 0L), __th_4)
+            val __th_6 = Pair(listOf("cbnz", 9L, envLbl), __th_5)
+            val __th_7 = Pair(listOf("cbz", 11L, retLbl), __th_6)
+            val __th_8 = Pair(listOf("ubfm", 11L, 11L, 1L, 63L), __th_7)
+            val __th_9 = Pair(listOf("b", capLbl), __th_8)
+            val __th_10 = Pair(listOf("lbl", envLbl), __th_9)
+            val __th_11 = Pair(listOf("ldr-x", 10L, 9L, 0L), __th_10)
+            val __th_12 = Pair(listOf("add-i", 9L, 9L, 8L), __th_11)
+            val __th_13 = Pair(listOf("cbz", 10L, auxLbl), __th_12)
+            val __th_14 = Pair(listOf("movz", 11L, 0L, 0L), __th_13)
+            val __th_15 = Pair(listOf("lbl", cmpLbl), __th_14)
+            val __th_16 = Pair(listOf("ldr-b", 12L, 10L, 0L), __th_15)
+            val __th_17 = Pair(listOf("ldr-rb", 13L, 31L, 11L, 0L), __th_16)
+            val __th_18 = Pair(listOf("cmp-r", 12L, 13L), __th_17)
+            val __th_19 = Pair(listOf("bcond", "ne", envLbl), __th_18)
+            val __th_20 = Pair(listOf("cbz", 13L, retLbl), __th_19)
+            val __th_21 = Pair(listOf("add-i", 10L, 10L, 1L), __th_20)
+            val __th_22 = Pair(listOf("add-i", 11L, 11L, 1L), __th_21)
+            val __th_23 = Pair(listOf("cmp-i", 11L, 1L + env.size), __th_22)
+            val __th_24 = Pair(listOf("bcond", "lo", cmpLbl), __th_23)
+            val __th_25 = Pair(listOf("b", retLbl), __th_24)
+            val __th_26 = Pair(listOf("lbl", auxLbl), __th_25)
+            val __th_27 = Pair(listOf("ldr-x", 10L, 9L, 0L), __th_26)
+            val __th_28 = Pair(listOf("ldr-x", 11L, 9L, 8L), __th_27)
+            val __th_29 = Pair(listOf("add-i", 9L, 9L, 16L), __th_28)
+            val __th_30 = Pair(listOf("cbz", 10L, retLbl), __th_29)
+            val __th_31 = Pair(listOf("cmp-i", 10L, 16L), __th_30)
+            val __th_32 = Pair(listOf("bcond", "ne", auxLbl), __th_31)
+            val __th_33 = Pair(listOf("lbl", capLbl), __th_32)
+            val __th_34 = xaA64aeCapFlags(caps, retLbl, __th_33)
+            val __th_35 = Pair(listOf("lbl", retLbl), __th_34)
+            val __th_36 = Pair(listOf("add-i", 31L, 31L, 32L), __th_35)
+            Pair(listOf("ret"), __th_36)
         }
     )
 }
@@ -1792,8 +1792,7 @@ private fun xaA64kkIr(lbl: Any?): Any? {
             val __th_9 = Pair(listOf("str-q", 0L, 31L, 48L), __th_8)
             val __th_10 = Pair(listOf("add-i", 31L, 31L, 64L), __th_9)
             val __th_11 = Pair(listOf("movz", 0L, 1L, 0L), __th_10)
-            val __th_12 = Pair(listOf("str-x", 31L, 28L, 224L), __th_11)
-            Pair(listOf("ret"), __th_12)
+            Pair(listOf("ret"), __th_11)
         }
     )
 }
@@ -2111,8 +2110,7 @@ private fun xaA64pqNttIr(lbl: Any?): Any? {
             val __th_12 = Pair(listOf("lbl", ".La_pqn_done"), __th_11)
             val __th_13 = xaA64pqClear(listOf(0L, 1L, 2L, 16L, 17L, 18L, 19L, 25L), __th_12)
             val __th_14 = Pair(listOf("movz", 0L, 1L, 0L), __th_13)
-            val __th_15 = Pair(listOf("str-x", 31L, 28L, 224L), __th_14)
-            Pair(listOf("ret"), __th_15)
+            Pair(listOf("ret"), __th_14)
         }
     )
 }
@@ -2200,8 +2198,7 @@ private fun xaA64pqMulIr(lbl: Any?): Any? {
             val __th_6 = Pair(listOf("lbl", ".La_pqm_done"), __th_5)
             val __th_7 = xaA64pqClear(listOf(0L, 1L, 2L, 4L, 5L, 16L, 17L, 18L, 19L, 25L), __th_6)
             val __th_8 = Pair(listOf("movz", 0L, 1L, 0L), __th_7)
-            val __th_9 = Pair(listOf("str-x", 31L, 28L, 224L), __th_8)
-            Pair(listOf("ret"), __th_9)
+            Pair(listOf("ret"), __th_8)
         }
     )
 }

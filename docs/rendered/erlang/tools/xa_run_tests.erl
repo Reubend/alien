@@ -1643,6 +1643,7 @@ xrt_compiler_modules() ->
         "src/xa_air_rt_w1_data_hmac.aln",
         "src/xa_air_rt_w1_data_modexp.aln",
         "src/xa_air_rt_w1_data_siv.aln",
+        "src/xa_air_rt_w1_data_zc_crypto.aln",
         "src/xa_air_rt_w1_sys.aln",
         "src/xa_air_rt_w1_sys_gc.aln",
         "src/xa_air_rt_w1_sys_gc_b.aln",
@@ -3160,6 +3161,14 @@ xrt_mt_ml_jobs(Cfg) ->
             Env,
             Wd,
             180
+        ),
+        xrt_cmd_job(
+            "crypto-cabi-zero-copy",
+            "",
+            xrt_aln_script(Repo, "tests/crypto/cabi_zero_copy_test.aln", nil),
+            Env,
+            Wd,
+            240
         ),
         xrt_cmd_job(
             "alien-s-freestanding-core",

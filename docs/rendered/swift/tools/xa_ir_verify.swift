@@ -38,6 +38,7 @@ func xavPrintHelp() -> Any? {
     print("                      (a ';; ct-declassify' docblock line declassifies that def)")
     print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)")
     print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)")
+    print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)")
     print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g")
     print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped")
     print("                      vector registers and stack frame at every ret")
@@ -136,10 +137,11 @@ func xavDefaultCfg() -> XaiCfgMap {
     let m_20 = m_19.merging(["ct-specs": Optional<Any>.none as Any]) { _, new in new }
     let m_21 = m_20.merging(["ct-declass": Optional<Any>.none as Any]) { _, new in new }
     let m_22 = m_21.merging(["ct-level": "both"]) { _, new in new }
-    let m_23 = m_22.merging(["ct-leaf": Optional<Any>.none as Any]) { _, new in new }
-    let m_24 = m_23.merging(["ct-leaf-hex": Optional<Any>.none as Any]) { _, new in new }
-    let m_25 = m_24.merging(["leaves": Optional<Any>.none as Any]) { _, new in new }
-    return m_25
+    let m_23 = m_22.merging(["ct-rt": Optional<Any>.none as Any]) { _, new in new }
+    let m_24 = m_23.merging(["ct-leaf": Optional<Any>.none as Any]) { _, new in new }
+    let m_25 = m_24.merging(["ct-leaf-hex": Optional<Any>.none as Any]) { _, new in new }
+    let m_26 = m_25.merging(["leaves": Optional<Any>.none as Any]) { _, new in new }
+    return m_26
 }
 
 /// Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
@@ -312,6 +314,8 @@ func xavParseArgsLoop(_ args: XaiStrList, _ cfg: XaiCfgMap) -> (Bool, Any) {
             } else {
                 return xavParseArgsLoop(rem.1, cfg.merging(["ct-level": rem.0]) { _, new in new })
             }
+        } else if a == "--ct-rt" {
+            return xavParseArgsLoop(rem, cfg.merging(["ct-rt": true]) { _, new in new })
         } else if a == "--ct-leaf" {
             if rem == nil {
                 return (nil, "missing value for --ct-leaf")
@@ -743,11 +747,13 @@ func xavRunCtMode(_ cfg0: XaiCfgMap, _ t0: Any?) -> Int64 {
         let isa = (cfg["arch"] == "aarch64" ? "aarch64" : "x86-64")
         if cfg["air-file"] != nil {
             return xavCtSummary(
-                xcbRunDump(cfg["air-file"], specs, "dump", lvl, dc, xavMakeRtTables()),
+                xcbRunDumpOpts(cfg["air-file"], specs, "dump", lvl, dc, xavMakeRtTables(), cfg["ct-rt"] != nil),
                 "from dump",
                 "dump",
                 lvl
             )
+        } else if cfg["ct-rt"] != nil {
+            return xavErr("--ct-rt requires --air-file <runtime-dump>")
         } else if cfg["file"] == nil {
             return xavErr("--ct-check requires --file <aln> or --air-file <dump>")
         } else if !(xavFileExistsP(cfg["file"]) != nil) {

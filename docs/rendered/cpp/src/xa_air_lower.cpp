@@ -4876,7 +4876,17 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   } else if (al_equal(hn, "__xa_str_range_eq")) {
     return al_list(int64_t{4}, int64_t{4}, "rt_str_range_eq", nullptr);
   } else {
-    return al_or(xa_air_l_rt_builtin_eb(hn), [&]() -> AlVal { return xa_air_l_w13_fp_builtin(hn); });
+    return al_or(
+      xa_air_l_rt_builtin_eb(hn),
+      [&]() -> AlVal {
+        return al_or(
+          xa_air_l_w13_fp_builtin(hn),
+          [&]() -> AlVal {
+            return xa_word_zc_ffi_lower_builtin(hn);
+          }
+        );
+      }
+    );
   }
 }
 

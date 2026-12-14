@@ -152,7 +152,7 @@ xa_air_rt_w1d_sha1_hash_routines() ->
             [[st, ptr], [blk, i64], [nblks, i64]],
             '->',
             nil,
-            [attrs, noguard, noinline, 'hw-sha1'],
+            [attrs, noguard, 'no-tc', noinline, 'hw-sha1'],
             [ret]
         ],
         [
@@ -182,7 +182,7 @@ xa_air_rt_w1d_sha1_hash_routines() ->
                 'let*',
                 [
                     [iv, ptr, ['i64->ptr', ['val->i64', [data, "rt_d_sha1_iv"]]]],
-                    [shani, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0]],
+                    [shani, i64, [call, "rt_w1d_sha256_hw_flag"]],
                     [scr, ptr, [alloca, 224]],
                     [st, ptr, scr],
                     [wp, ptr, ['ptr+', scr, 24]],
@@ -287,7 +287,7 @@ xa_air_rt_w1d_hmac_sha1_routines() ->
                 [
                     [iv, ptr, ['i64->ptr', ['val->i64', [data, "rt_d_sha1_iv"]]]],
                     [hcp, ptr, ['i64->ptr', ['val->i64', [data, "rt_d_hmac_consts"]]]],
-                    [shani, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0]],
+                    [shani, i64, [call, "rt_w1d_sha256_hw_flag"]],
                     [ip_c, i64, [load, i64, hcp, 0]],
                     [op_c, i64, [load, i64, hcp, 16]],
                     [scr, ptr, [alloca, 408]],
@@ -1176,7 +1176,7 @@ xa_air_rt_w1d_aes_blk_stubs(A64P) ->
                     [[ctx, i64]],
                     '->',
                     [i64],
-                    [attrs, noguard, noinline, 'a64-aead-hw'],
+                    [attrs, noguard, 'no-tc', noinline, 'a64-aead-hw'],
                     [ret, 0]
                 ],
                 [
@@ -1185,7 +1185,7 @@ xa_air_rt_w1d_aes_blk_stubs(A64P) ->
                     [[ctx, i64]],
                     '->',
                     [i64],
-                    [attrs, noguard, noinline, 'a64-aead-hw'],
+                    [attrs, noguard, 'no-tc', noinline, 'a64-aead-hw'],
                     [ret, 0]
                 ],
                 [
@@ -1194,15 +1194,23 @@ xa_air_rt_w1d_aes_blk_stubs(A64P) ->
                     [[ctx, i64]],
                     '->',
                     [i64],
-                    [attrs, noguard, noinline, 'a64-aead-hw'],
+                    [attrs, noguard, 'no-tc', noinline, 'a64-aead-hw'],
                     [ret, 0]
                 ]
             ];
         false ->
             [
-                [routine, "rt_aead_aes_ecb_hw", [[ctx, i64]], '->', [i64], [attrs, noguard], [ret, 0]],
-                [routine, "rt_aead_aes128_cbcmac_hw", [[ctx, i64]], '->', [i64], [attrs, noguard], [ret, 0]],
-                [routine, "rt_aead_aes128_ctr_hw", [[ctx, i64]], '->', [i64], [attrs, noguard], [ret, 0]]
+                [routine, "rt_aead_aes_ecb_hw", [[ctx, i64]], '->', [i64], [attrs, noguard, 'no-tc'], [ret, 0]],
+                [
+                    routine,
+                    "rt_aead_aes128_cbcmac_hw",
+                    [[ctx, i64]],
+                    '->',
+                    [i64],
+                    [attrs, noguard, 'no-tc'],
+                    [ret, 0]
+                ],
+                [routine, "rt_aead_aes128_ctr_hw", [[ctx, i64]], '->', [i64], [attrs, noguard, 'no-tc'], [ret, 0]]
             ]
     end.
 

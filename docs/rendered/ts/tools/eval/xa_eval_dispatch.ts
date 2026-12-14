@@ -310,6 +310,14 @@ function xaeDispatchPureTail(bname: unknown, argVals: unknown, genv: unknown): u
     case sym("ffi-secret-alloc"):
     case sym("ffi-zeroize!"):
     case sym("secret-slot-from-ffi"):
+    case sym("ffi-aes128-gcm-seal"):
+    case sym("ffi-aes128-gcm-open"):
+    case sym("ffi-aes256-gcm-seal"):
+    case sym("ffi-aes256-gcm-open"):
+    case sym("ffi-chacha20-poly1305-seal"):
+    case sym("ffi-chacha20-poly1305-open"):
+    case sym("ffi-sha256"):
+    case sym("ffi-hmac-sha256"):
     {
       return xaeRaise(("FFI error: cannot execute foreign memory builtin '" + al_str(bname) + "' in alien-eval interpreter (compile with --out-obj)"));
     }
@@ -1858,6 +1866,14 @@ export function xaeMakeEnvEx(isChild: boolean): readonly unknown[] {
     sym("ffi-secret-alloc"),
     sym("ffi-zeroize!"),
     sym("secret-slot-from-ffi"),
+    sym("ffi-aes128-gcm-seal"),
+    sym("ffi-aes128-gcm-open"),
+    sym("ffi-aes256-gcm-seal"),
+    sym("ffi-aes256-gcm-open"),
+    sym("ffi-chacha20-poly1305-seal"),
+    sym("ffi-chacha20-poly1305-open"),
+    sym("ffi-sha256"),
+    sym("ffi-hmac-sha256"),
     sym("sys-fd-read-ptr"),
     sym("sys-fd-read-exact-ptr"),
     sym("sys-fd-write-ptr"),
@@ -1991,6 +2007,14 @@ export function xaeMakePureEnv(): readonly unknown[] {
     sym("ffi-secret-alloc"),
     sym("ffi-zeroize!"),
     sym("secret-slot-from-ffi"),
+    sym("ffi-aes128-gcm-seal"),
+    sym("ffi-aes128-gcm-open"),
+    sym("ffi-aes256-gcm-seal"),
+    sym("ffi-aes256-gcm-open"),
+    sym("ffi-chacha20-poly1305-seal"),
+    sym("ffi-chacha20-poly1305-open"),
+    sym("ffi-sha256"),
+    sym("ffi-hmac-sha256"),
     sym("sys-fd-read-ptr"),
     sym("sys-fd-read-exact-ptr"),
     sym("sys-fd-write-ptr"),

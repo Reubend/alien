@@ -366,7 +366,8 @@ func xaAirOptHRtProvenFact(_ rtn: Any?) -> Any? {
         rtn == "rt_ffi_write_zigzag_from" ||
         rtn == "rt_ffi_write_zigzag_array" ||
         rtn == "rt_ffi_write_bytes" ||
-        rtn == "rt_ffi_write_i64_dec") {
+        rtn == "rt_ffi_write_i64_dec" ||
+        xaWordRtZcFfiP(rtn) != nil) {
         return "fix"
     } else if (rtn == "rt_ffi_write_i64" ||
         rtn == "rt_ffi_write_i32" ||

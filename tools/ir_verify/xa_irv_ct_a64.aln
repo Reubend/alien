@@ -260,20 +260,28 @@
              (k (if sub-p (fx- 0 k0) k0))
              (a (xcb-reg st rn))
              (b (xct-const k0))
-             (r (xcb-so-imm (xct-addsub a b sub-p) a k)))
-        (if (and (not fl) (fx= d 31) (not (null (xct-so a))) (null (xct-so r)))
-          (values (xct-viol c (cat (xcb-where c idx) ": sp arithmetic offset overflow (fail closed)")) st 3 nil)
-          (let ((st1 (cond (fl (xca-wz st d r (xcb-fresh idx))) ((fx= d 31) (xcb-set st 31 r))
-                           (t (xcb-off-vn (xcb-set-vn st d r (xcb-fresh idx)) (if (fx= rn 31) nil (xcb-vn st rn)) k idx)))))
-            (if fl
-              (let* ((va0 (if (or (fx= rn 31) (fx= d rn)) nil (xcb-vn st rn)))
-                     (need-vn (and sub-p (not (fx= rn 31)) (not (fx= d rn)) (null va0)))
-                     (va (if need-vn (cat "n" (str idx)) va0))
-                     (st2 (if need-vn (xcb-set-vn st1 rn a va) st1)))
-                (values c (xcb-set-flags-xk st2 (xct-s a) (if sub-p (xcb-cmp-src a b nil) (xcb-arith-src r))
-                                            (if (and sub-p (not (null va))) (cons va (xcb-bnd b)) nil) (if sub-p (xcb-small-k b) nil))
-                        0 nil))
-              (values c st1 0 nil))))))))
+             (iv (get c "iv"))
+             (nx (if (fx< (fx+ idx 1) (vec-len iv)) (at iv (fx+ idx 1)) nil))
+             (defer-al (and (xav-str-ends-with-p s "12") (pairp nx) (fx= (xav-list-len nx) 4)
+                            (or (and sub-p (eq (car nx) 'sub-i)) (and (not sub-p) (eq (car nx) 'add-i)))
+                            (equal (nth 1 nx) d) (equal (nth 2 nx) d))))
+        (bind (c2 alv) (if (or fl (fx= d 31) defer-al) (values c nil) (xcb-try-alloca-mat c a k))
+          (if (not (null alv))
+            (values c2 (xcb-set-vn st d alv (xcb-fresh idx)) 0 nil)
+            (let ((r (xcb-so-imm (xct-addsub a b sub-p) a k)))
+              (if (and (not fl) (fx= d 31) (not (null (xct-so a))) (null (xct-so r)))
+                (values (xct-viol c (cat (xcb-where c idx) ": sp arithmetic offset overflow (fail closed)")) st 3 nil)
+                (let ((st1 (cond (fl (xca-wz st d r (xcb-fresh idx))) ((fx= d 31) (xcb-set st 31 r))
+                                 (t (xcb-off-vn (xcb-set-vn st d r (xcb-fresh idx)) (if (fx= rn 31) nil (xcb-vn st rn)) k idx)))))
+                  (if fl
+                    (let* ((va0 (if (or (fx= rn 31) (fx= d rn)) nil (xcb-vn st rn)))
+                           (need-vn (and sub-p (not (fx= rn 31)) (not (fx= d rn)) (null va0)))
+                           (va (if need-vn (cat "n" (str idx)) va0))
+                           (st2 (if need-vn (xcb-set-vn st1 rn a va) st1)))
+                      (values c (xcb-set-flags-xk st2 (xct-s a) (if sub-p (xcb-cmp-src a b nil) (xcb-arith-src r))
+                                                  (if (and sub-p (not (null va))) (cons va (xcb-bnd b)) nil) (if sub-p (xcb-small-k b) nil))
+                              0 nil))
+                    (values c st1 0 nil)))))))))))
 
 ;; Logical immediates (and/orr/eor with N = 1 or the replicated N = 0 forms). Rd = 31 encodes sp here, so such a
 ;; write replaces the stack pointer with an untracked value (fail closed on later stack accesses).
@@ -593,7 +601,10 @@
        (bind (c1 v) (xcb-tc-load-w c st tco w signed-p (xcb-where c idx))
          (values (xcb-addr-check c1 st b ix idx) (if (fx= dst 31) st (xcb-set-vn st dst v vn)) 0 nil)))
       (t (bind (c2 av) (xcb-load-sc c st b ix sc disp w signed-p idx)
-           (values c2 (if (fx= dst 31) st (xcb-set-vn st dst av vn)) 0 nil))))))
+           (values c2 (cond ((fx= dst 31) st)
+                            ((fx< dst 31) (xcb-bind-stack-ld-vn c2 st dst b ix disp w av vn))
+                            (t (xcb-set-vn st dst av vn)))
+                   0 nil))))))
 
 ;; An exact TCB slot value joined with the taint the "tcb" region record collected from stores through TCB pointers
 ;; (read raw here: xct-rg-get reads the region as fully secret) and with sticky "unkst" for unattributed secret
@@ -904,15 +915,17 @@
 ;; Audited runtime helper call: (values c st-after-or-nil). Unaudited helpers fail closed (no blind whitelist).
 (def xca-rt-call ((c xai-cfg-map) st (name str) (idx i64))
   (let ((where (xcb-where c idx))
-        (args (xca-arg-avs st))
+        (base-args (xca-arg-avs st))
         (site (cat (get c "fn") "@" (str idx))))
-    (bind (c2 r handled) (xct-rt-apply c name args site where)
-      (cond
-        ((not handled) (values (xct-viol c2 (cat where ": call to unaudited runtime helper " name " (fail closed)")) nil))
-        ((null r) (values c2 nil))
-        (t (bind (c3 st3) (xcb-rt-unk-write c2 (xca-clobber st 0) name args where)
-             (bind (c4 st4 r4) (xcb-rt-consume c3 st3 name args r site where)
-               (values c4 (xcb-drop-sv (xcb-kill-below-sp (xcb-drop-tc-words (xcb-set-flags (xcb-set (xcb-set st4 0 r4) 30 (xct-pub)) t nil)) (xca-sp st4)))))))))))
+    (bind (c1 args) (let ((nex (xcb-rt-extra-arg-n name "a64")))
+                      (if (fx> nex 0) (xcb-rt-load-extra c st 0 nex where base-args) (values c base-args)))
+      (bind (c2 r handled) (xct-rt-apply c1 name args site where)
+        (cond
+          ((not handled) (values (xct-viol c2 (cat where ": call to unaudited runtime helper " name " (fail closed)")) nil))
+          ((null r) (values c2 nil))
+          (t (bind (c3 st3) (xcb-rt-unk-write c2 (xca-clobber st 0) name args where)
+               (bind (c4 st4 r4) (xcb-rt-consume c3 st3 name args r site where)
+                 (values c4 (xcb-drop-sv (xcb-kill-below-sp (xcb-drop-tc-words (xcb-set-flags (xcb-set (xcb-set st4 0 r4) 30 (xct-pub)) t nil)) (xca-sp st4))))))))))))
 
 ;; bl: module function (callee entry sp = caller sp, x30 = public return address), audited helper, or fail closed.
 (def xca-step-call ((c xai-cfg-map) st ins (idx i64))
@@ -926,6 +939,9 @@
          (if (null st2) (values c2 st 3 nil) (values c2 (xcb-set st2 30 (xct-pub)) 0 nil))))
       ((and (stringp tgt) (xcb-rt-target-p c tgt))
        (bind (c2 st2) (xca-rt-call c st tgt idx)
+         (if (null st2) (values c2 st 3 nil) (values c2 st2 0 nil))))
+      ((and (stringp tgt) (get c "rt-mode") (or (equal tgt "getenv") (equal tgt "getauxval")))
+       (bind (c2 st2) (xcb-rt-ext-call c st tgt idx t)
          (if (null st2) (values c2 st 3 nil) (values c2 st2 0 nil))))
       (t (values (xct-viol c (cat (xcb-where c idx) ": call to unknown target " (str tgt) " (fail closed)")) st 3 nil)))))
 

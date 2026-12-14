@@ -982,6 +982,8 @@ def xa_be_x64_rt_fixed_arity_1(rt_name):
         return 8
     elif al_truthy(xa_word_rt_arity9_p(rt_name)):
         return 9
+    elif al_truthy(xa_word_rt_arity12_p(rt_name)):
+        return 12
     elif (al_num_eq(al_at(rt_name, 3), 98) and al_num_eq(al_at(rt_name, 4), 95)):
         return xa_be_x64_rt_fixed_arity_b(rt_name)
     else:

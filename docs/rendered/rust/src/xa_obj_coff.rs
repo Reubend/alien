@@ -1531,9 +1531,7 @@ pub fn xa_be_x64_leaf_clone_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
 /// the three-symbol layout; there is no separate int-only path.
 pub fn xa_be_x64_leaf_tramp_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     let u = xa_be_x64_leaf_u_try(d, flbl, idx, td);
-    if u.is_none() {
-        None
-    } else {
+    if (!u.is_none()) {
         xa_be_x64_leaf_emit_tramp3(
             xa_ffi_exp_c_sym(d),
             flbl,
@@ -1544,6 +1542,8 @@ pub fn xa_be_x64_leaf_tramp_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
             td,
             u[4]
         )
+    } else {
+        xa_be_x64_leaf_zc_tramp_try(d, flbl, idx, td)
     }
 }
 

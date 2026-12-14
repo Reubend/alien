@@ -1023,6 +1023,7 @@ func xaAirRtJitSkipKeyP(_ s: Any?) -> Any? {
         ((Int64(s.count) >= 7 && sub(s, 0, 7) == "rt_lib_") ||
             (Int64(s.count) >= 7 && sub(s, 0, 7) == "rt_pal_") ||
             (Int64(s.count) >= 7 && sub(s, 0, 7) == "rt_ffi_") ||
+            (Int64(s.count) >= 6 && sub(s, 0, 6) == "rt_zc_") ||
             (Int64(s.count) >= 12 && sub(s, 0, 12) == "rt_fbip_ffi_") ||
             (Int64(s.count) >= 11 && sub(s, 0, 11) == "rt_clo_ffi_") ||
             xaAirRtRawFdPtrSymP(s) != nil ||

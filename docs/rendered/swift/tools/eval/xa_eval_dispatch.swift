@@ -111,7 +111,7 @@ private func xaeDispatchPureTail(_ bname: Any?, _ argVals: Any?, _ genv: Any?) -
     case "ffi-ptr-null?":
         let p = xaeExpectInt(xaeArity1(argVals, "ffi-ptr-null?"), "ffi-ptr-null?")
         return p == 0
-    case "ffi-ptr-add", "ffi-read-bytes", "ffi-write-bytes", "ffi-read-str", "ffi-read-cstr", "ffi-read-i64", "ffi-read-i64-fx", "ffi-write-i64", "ffi-read-i32", "ffi-read-u32", "ffi-write-i32", "ffi-read-f64", "ffi-write-f64", "ffi-read-f32", "ffi-write-f32", "ffi-read-u32-be", "ffi-write-u32-be", "ffi-read-u64-be", "ffi-write-u64-be", "ffi-find-json-special", "ffi-skip-json-ws", "ffi-read-u8", "ffi-write-u8", "ffi-memcpy", "ffi-memset", "ffi-span-eq", "ffi-memeq", "ffi-copy-at", "ffi-scan-copy-json-str", "ffi-parse-i64-to", "ffi-parse-f64-to", "ffi-read-leb128-to", "ffi-read-zigzag-to", "ffi-read-zigzag-array", "ffi-write-leb128", "ffi-write-zigzag", "ffi-write-zigzag-from", "ffi-write-zigzag-array", "ffi-write-i64-dec", "ffi-read-f64-vec", "ffi-read-f64-vec-into!", "ffi-write-f64-vec", "ffi-read-i64-vec", "ffi-write-i64-vec", "ffi-f64-dot-ptr", "ffi-f64-dot-norm-ptr", "ffi-alloc-buf", "ffi-free-buf", "ffi-state-get", "ffi-state-set", "ffi-secret-alloc", "ffi-zeroize!", "secret-slot-from-ffi":
+    case "ffi-ptr-add", "ffi-read-bytes", "ffi-write-bytes", "ffi-read-str", "ffi-read-cstr", "ffi-read-i64", "ffi-read-i64-fx", "ffi-write-i64", "ffi-read-i32", "ffi-read-u32", "ffi-write-i32", "ffi-read-f64", "ffi-write-f64", "ffi-read-f32", "ffi-write-f32", "ffi-read-u32-be", "ffi-write-u32-be", "ffi-read-u64-be", "ffi-write-u64-be", "ffi-find-json-special", "ffi-skip-json-ws", "ffi-read-u8", "ffi-write-u8", "ffi-memcpy", "ffi-memset", "ffi-span-eq", "ffi-memeq", "ffi-copy-at", "ffi-scan-copy-json-str", "ffi-parse-i64-to", "ffi-parse-f64-to", "ffi-read-leb128-to", "ffi-read-zigzag-to", "ffi-read-zigzag-array", "ffi-write-leb128", "ffi-write-zigzag", "ffi-write-zigzag-from", "ffi-write-zigzag-array", "ffi-write-i64-dec", "ffi-read-f64-vec", "ffi-read-f64-vec-into!", "ffi-write-f64-vec", "ffi-read-i64-vec", "ffi-write-i64-vec", "ffi-f64-dot-ptr", "ffi-f64-dot-norm-ptr", "ffi-alloc-buf", "ffi-free-buf", "ffi-state-get", "ffi-state-set", "ffi-secret-alloc", "ffi-zeroize!", "secret-slot-from-ffi", "ffi-aes128-gcm-seal", "ffi-aes128-gcm-open", "ffi-aes256-gcm-seal", "ffi-aes256-gcm-open", "ffi-chacha20-poly1305-seal", "ffi-chacha20-poly1305-open", "ffi-sha256", "ffi-hmac-sha256":
         return xaeRaise("FFI error: cannot execute foreign memory builtin '" + String(bname) + "' in alien-eval interpreter (compile with --out-obj)")
     case "sys-fd-read-ptr", "sys-fd-read-exact-ptr", "sys-fd-write-ptr", "sys-fd-read-bytes", "sys-fd-write-bytes":
         return xaeRaise("IO error: cannot execute raw-fd I/O builtin '" + String(bname) + "' in alien-eval interpreter (compile with --out-obj)")
@@ -1055,6 +1055,14 @@ func xaeMakeEnvEx(_ isChild: Bool) -> [Any] {
             "ffi-secret-alloc",
             "ffi-zeroize!",
             "secret-slot-from-ffi",
+            "ffi-aes128-gcm-seal",
+            "ffi-aes128-gcm-open",
+            "ffi-aes256-gcm-seal",
+            "ffi-aes256-gcm-open",
+            "ffi-chacha20-poly1305-seal",
+            "ffi-chacha20-poly1305-open",
+            "ffi-sha256",
+            "ffi-hmac-sha256",
             "sys-fd-read-ptr",
             "sys-fd-read-exact-ptr",
             "sys-fd-write-ptr",
@@ -1191,6 +1199,14 @@ func xaeMakePureEnv() -> [Any] {
             "ffi-secret-alloc",
             "ffi-zeroize!",
             "secret-slot-from-ffi",
+            "ffi-aes128-gcm-seal",
+            "ffi-aes128-gcm-open",
+            "ffi-aes256-gcm-seal",
+            "ffi-aes256-gcm-open",
+            "ffi-chacha20-poly1305-seal",
+            "ffi-chacha20-poly1305-open",
+            "ffi-sha256",
+            "ffi-hmac-sha256",
             "sys-fd-read-ptr",
             "sys-fd-read-exact-ptr",
             "sys-fd-write-ptr",

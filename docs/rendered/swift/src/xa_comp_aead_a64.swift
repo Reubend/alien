@@ -595,8 +595,7 @@ private func xaA64aeGcmFinal(_ acc: Any?, _ p: Any?) -> Any? {
     let __th_27 = (["movz", 14, 0, 0], __th_26)
     let __th_28 = (["movz", 17, 0, 0], __th_27)
     let __th_29 = (["add-i", 31, 31, 352], __th_28)
-    let __th_30 = (["str-x", 31, 28, 224], __th_29)
-    return (["ret"], __th_30)
+    return (["ret"], __th_29)
 }
 
 /// Emit a complete AES-GCM leaf at label `lbl` for `nr` rounds with local label prefix `p`.
@@ -775,8 +774,7 @@ private func xaA64aeEcbGenIr(_ lbl: Any?) -> Any? {
             let __th_6 = xaA64aeZeroGprs([1, 2, 3, 4, 5, 6, 7, 8, 9], __th_5)
             let __th_7 = (["add-i", 31, 31, 240], __th_6)
             let __th_8 = (["movz", 0, 0, 0], __th_7)
-            let __th_9 = (["str-x", 31, 28, 224], __th_8)
-            return (["ret"], __th_9)
+            return (["ret"], __th_8)
         }())
     )
 }
@@ -816,8 +814,7 @@ private func xaA64aeCbcmacIr(_ lbl: Any?) -> Any? {
             let __th_9 = xaA64aeZeroGprs([1, 2, 3, 4, 9], __th_8)
             let __th_10 = (["add-i", 31, 31, 176], __th_9)
             let __th_11 = (["movz", 0, 0, 0], __th_10)
-            let __th_12 = (["str-x", 31, 28, 224], __th_11)
-            return (["ret"], __th_12)
+            return (["ret"], __th_11)
         }())
     )
 }
@@ -902,8 +899,7 @@ private func xaA64aeCtrIr(_ lbl: Any?) -> Any? {
             let __th_17 = xaA64aeZeroGprs([1, 2, 3, 4, 9, 13, 14], __th_16)
             let __th_18 = (["add-i", 31, 31, 192], __th_17)
             let __th_19 = (["movz", 0, 0, 0], __th_18)
-            let __th_20 = (["str-x", 31, 28, 224], __th_19)
-            return (["ret"], __th_20)
+            return (["ret"], __th_19)
         }())
     )
 }
@@ -935,8 +931,7 @@ private func xaA64aeEcbIr(_ lbl: Any?) -> Any? {
             let __th_5 = xaA64aeZeroGprs([1, 2, 3, 4, 9], __th_4)
             let __th_6 = (["add-i", 31, 31, 176], __th_5)
             let __th_7 = (["movz", 0, 0, 0], __th_6)
-            let __th_8 = (["str-x", 31, 28, 224], __th_7)
-            return (["ret"], __th_8)
+            return (["ret"], __th_7)
         }())
     )
 }
@@ -1425,8 +1420,7 @@ private func xaA64ccIr(_ lbl: Any?) -> Any? {
                     let __th_1 = a5
                     let __th_2 = (["cmp-i", 0, 0], __th_1)
                     let __th_3 = (["add-i", 31, 31, 64], __th_2)
-                    let __th_4 = (["str-x", 31, 28, 224], __th_3)
-                    return (["ret"], __th_4)
+                    return (["ret"], __th_3)
                 }()),
                 ".La_cc"
             ),
@@ -1562,8 +1556,7 @@ private func xaA64aeSha512Ir(_ lbl: Any?) -> Any? {
                 [0, 1, 2, 3, 4, 5, 6, 7, 16, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
             )
             let __th_2 = (["movz", 0, 1, 0], __th_1)
-            let __th_3 = (["str-x", 31, 28, 224], __th_2)
-            return (["ret"], __th_3)
+            return (["ret"], __th_2)
         }())
     )
 }
@@ -1581,49 +1574,56 @@ private func xaA64aeCapFlags(_ caps: Any?, _ retLbl: Any?, _ acc: Any?) -> Any? 
     }
 }
 
-/// Emit a Linux feature probe with an exact environment override. An embedding without saved envp stays portable.
+/// Emit a Linux feature probe with an exact environment override.
+/// Standalone executables (`rt_cli_envp` != 0) walk envp and auxv; `--lib` builds (`rt_cli_envp` == 0) decode a
+/// caller-supplied `(AT_HWCAP << 1) | 1` word in x0 (x0 == 0 returns 1 portable).
 private func xaA64aeCapProbe(_ lbl: Any?, _ env: Any?, _ caps: Any?) -> Any? {
     let a0 = xaA64aeStackStr((["sub-i", 31, 31, 32], [["lbl", lbl]]), env, 0)
     let p = ".La_" + lbl
     let envLbl = p + "_env"
     let cmpLbl = p + "_cmp"
     let auxLbl = p + "_aux"
+    let capLbl = p + "_cap"
     let retLbl = p + "_ret"
     return reverse(
         ({
             let __th_1 = a0
             let __th_2 = (["adr-lbl", 9, "rt_cli_envp"], __th_1)
             let __th_3 = (["ldr-x", 9, 9, 0], __th_2)
-            let __th_4 = (["movz", 0, 1, 0], __th_3)
-            let __th_5 = (["cbz", 9, retLbl], __th_4)
-            let __th_6 = (["lbl", envLbl], __th_5)
-            let __th_7 = (["ldr-x", 10, 9, 0], __th_6)
-            let __th_8 = (["add-i", 9, 9, 8], __th_7)
-            let __th_9 = (["cbz", 10, auxLbl], __th_8)
-            let __th_10 = (["movz", 11, 0, 0], __th_9)
-            let __th_11 = (["lbl", cmpLbl], __th_10)
-            let __th_12 = (["ldr-b", 12, 10, 0], __th_11)
-            let __th_13 = (["ldr-rb", 13, 31, 11, 0], __th_12)
-            let __th_14 = (["cmp-r", 12, 13], __th_13)
-            let __th_15 = (["bcond", "ne", envLbl], __th_14)
-            let __th_16 = (["cbz", 13, retLbl], __th_15)
-            let __th_17 = (["add-i", 10, 10, 1], __th_16)
-            let __th_18 = (["add-i", 11, 11, 1], __th_17)
-            let __th_19 = (["cmp-i", 11, 1 + Int64(env.count)], __th_18)
-            let __th_20 = (["bcond", "lo", cmpLbl], __th_19)
-            let __th_21 = (["b", retLbl], __th_20)
-            let __th_22 = (["lbl", auxLbl], __th_21)
-            let __th_23 = (["ldr-x", 10, 9, 0], __th_22)
-            let __th_24 = (["ldr-x", 11, 9, 8], __th_23)
-            let __th_25 = (["add-i", 9, 9, 16], __th_24)
-            let __th_26 = (["cbz", 10, retLbl], __th_25)
-            let __th_27 = (["cmp-i", 10, 16], __th_26)
-            let __th_28 = (["bcond", "ne", auxLbl], __th_27)
-            let __th_29 = xaA64aeCapFlags(caps, retLbl, __th_28)
-            let __th_30 = (["lbl", retLbl], __th_29)
-            let __th_31 = (["add-i", 31, 31, 32], __th_30)
-            let __th_32 = (["str-x", 31, 28, 224], __th_31)
-            return (["ret"], __th_32)
+            let __th_4 = (["mov-rr", 11, 0], __th_3)
+            let __th_5 = (["movz", 0, 1, 0], __th_4)
+            let __th_6 = (["cbnz", 9, envLbl], __th_5)
+            let __th_7 = (["cbz", 11, retLbl], __th_6)
+            let __th_8 = (["ubfm", 11, 11, 1, 63], __th_7)
+            let __th_9 = (["b", capLbl], __th_8)
+            let __th_10 = (["lbl", envLbl], __th_9)
+            let __th_11 = (["ldr-x", 10, 9, 0], __th_10)
+            let __th_12 = (["add-i", 9, 9, 8], __th_11)
+            let __th_13 = (["cbz", 10, auxLbl], __th_12)
+            let __th_14 = (["movz", 11, 0, 0], __th_13)
+            let __th_15 = (["lbl", cmpLbl], __th_14)
+            let __th_16 = (["ldr-b", 12, 10, 0], __th_15)
+            let __th_17 = (["ldr-rb", 13, 31, 11, 0], __th_16)
+            let __th_18 = (["cmp-r", 12, 13], __th_17)
+            let __th_19 = (["bcond", "ne", envLbl], __th_18)
+            let __th_20 = (["cbz", 13, retLbl], __th_19)
+            let __th_21 = (["add-i", 10, 10, 1], __th_20)
+            let __th_22 = (["add-i", 11, 11, 1], __th_21)
+            let __th_23 = (["cmp-i", 11, 1 + Int64(env.count)], __th_22)
+            let __th_24 = (["bcond", "lo", cmpLbl], __th_23)
+            let __th_25 = (["b", retLbl], __th_24)
+            let __th_26 = (["lbl", auxLbl], __th_25)
+            let __th_27 = (["ldr-x", 10, 9, 0], __th_26)
+            let __th_28 = (["ldr-x", 11, 9, 8], __th_27)
+            let __th_29 = (["add-i", 9, 9, 16], __th_28)
+            let __th_30 = (["cbz", 10, retLbl], __th_29)
+            let __th_31 = (["cmp-i", 10, 16], __th_30)
+            let __th_32 = (["bcond", "ne", auxLbl], __th_31)
+            let __th_33 = (["lbl", capLbl], __th_32)
+            let __th_34 = xaA64aeCapFlags(caps, retLbl, __th_33)
+            let __th_35 = (["lbl", retLbl], __th_34)
+            let __th_36 = (["add-i", 31, 31, 32], __th_35)
+            return (["ret"], __th_36)
         }())
     )
 }
@@ -1754,8 +1754,7 @@ private func xaA64kkIr(_ lbl: Any?) -> Any? {
             let __th_9 = (["str-q", 0, 31, 48], __th_8)
             let __th_10 = (["add-i", 31, 31, 64], __th_9)
             let __th_11 = (["movz", 0, 1, 0], __th_10)
-            let __th_12 = (["str-x", 31, 28, 224], __th_11)
-            return (["ret"], __th_12)
+            return (["ret"], __th_11)
         }())
     )
 }
@@ -2069,8 +2068,7 @@ private func xaA64pqNttIr(_ lbl: Any?) -> Any? {
             let __th_12 = (["lbl", ".La_pqn_done"], __th_11)
             let __th_13 = xaA64pqClear([0, 1, 2, 16, 17, 18, 19, 25], __th_12)
             let __th_14 = (["movz", 0, 1, 0], __th_13)
-            let __th_15 = (["str-x", 31, 28, 224], __th_14)
-            return (["ret"], __th_15)
+            return (["ret"], __th_14)
         }())
     )
 }
@@ -2158,8 +2156,7 @@ private func xaA64pqMulIr(_ lbl: Any?) -> Any? {
             let __th_6 = (["lbl", ".La_pqm_done"], __th_5)
             let __th_7 = xaA64pqClear([0, 1, 2, 4, 5, 16, 17, 18, 19, 25], __th_6)
             let __th_8 = (["movz", 0, 1, 0], __th_7)
-            let __th_9 = (["str-x", 31, 28, 224], __th_8)
-            return (["ret"], __th_9)
+            return (["ret"], __th_8)
         }())
     )
 }

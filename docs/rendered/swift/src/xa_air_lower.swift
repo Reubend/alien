@@ -3459,7 +3459,9 @@ func xaAirLRtBuiltinLo(_ hn: Any?) -> Any? {
     } else if hn == "__xa_str_range_eq" {
         return [4, 4, "rt_str_range_eq", nil]
     } else {
-        return (xaAirLRtBuiltinEb(hn) != nil || xaAirLW13FpBuiltin(hn) != nil)
+        return (xaAirLRtBuiltinEb(hn) != nil ||
+            xaAirLW13FpBuiltin(hn) != nil ||
+            xaWordZcFfiLowerBuiltin(hn) != nil)
     }
 }
 

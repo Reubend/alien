@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 227 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 230 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -190,16 +190,17 @@ def xcb_flags_k(fl):
     else:
         return None
 
-# Value of b when it is a public scalar known to lie in [0, 2^16), else nil.
+# Upper bound of b when it is a public scalar known to lie in [0, 2^16), else nil.
 def xcb_small_k(b):
-    if ((al_truthy(xct_known_p(b)) or al_truthy(xct_hz(b))) and
-        (not al_truthy(xct_s(b))) and
-        (xct_rs(b) is None) and
-        (xct_so(b) is None)):
+    if ((not al_truthy(xct_s(b))) and (xct_rs(b) is None) and (xct_so(b) is None)):
         if al_truthy(xct_known_p(b)):
             return xct_ko(b)
-        else:
+        elif (al_truthy(xct_nn(b)) and numberp(xct_max_of(b)) and (xct_max_of(b) <= 65535)):
+            return xct_max_of(b)
+        elif al_truthy(xct_hz(b)):
             return 65535
+        else:
+            return None
     else:
         return None
 
@@ -655,8 +656,11 @@ def xcb_load_sc(c: XaiCfgMap, st, b, ix, sc: int, disp, w: int, signed_p: bool, 
         if ((not (so is None)) and (ix < 0)):
             off = xcb_fx_add(so, disp)
             end = (None if (off is None) else xcb_fx_add(off, w))
+            serr = (None if ((off is None) or (end is None)) else xcb_alloca_spill_err(c1, off, w))
             if ((off is None) or (end is None)):
                 return (xct_viol(c1, (xcb_where(c, idx) + ": stack load offset overflow (fail closed)")), xcb_narrow(xct_top(), w, signed_p))
+            elif (not (serr is None)):
+                return (xct_viol(c1, (xcb_where(c, idx) + ": " + serr)), xcb_narrow(xct_top(), w, signed_p))
             else:
                 return (c1, xcb_stack_load(st, xcb_cur_sp(c, st), off, w, signed_p))
         elif ((not (so is None)) or ((ix >= 0) and (not (xct_so(ixv) is None)))):
@@ -667,11 +671,21 @@ def xcb_load_sc(c: XaiCfgMap, st, b, ix, sc: int, disp, w: int, signed_p: bool, 
             return (c1, (xcb_narrow(xct_top(), w, signed_p) if (w < 8) else xct_top()))
         else:
             ab = xcb_access_base(base, ixv)
-            orel = xct_orel_w(xct_objrel(ab, disp, al_bool((ix >= 0)), xcb_scaled_idx_nn_p(st, ix, sc)), w)
-            s, fx = xct_rg_read_word(c1, xct_base_ids(ab), orel, (w if (ix < 0) else 0))
-            v = xcb_loaded_av(s, fx, w, signed_p, xcb_raw_regions_p(c1, ab))
-            fv = (xct_fld_load(c1, xct_base_ids(ab), orel, w) if (ix < 0) else None)
-            return (c1, (fv if (not (fv is None)) else (xct_meta_av(v, orel) if ((ix < 0) and (not al_truthy(signed_p)) and al_truthy(xct_meta_load_p(c1, ab, orel, w))) else v)))
+            ids0 = xct_base_ids(ab)
+            raw_orel = xct_objrel(ab, disp, al_bool((ix >= 0)), xcb_scaled_idx_nn_p(st, ix, sc))
+            orel = xct_orel_w(raw_orel, w)
+            oerr, alw = xcb_alloca_access_check(c1, ids0, ab, ix, ixv, sc, disp, raw_orel, w)
+            c1b = (c1 if (oerr is None) else xct_viol(c1, (xcb_where(c, idx) + ": " + oerr)))
+            rids = (xcb_alloca_all_ids(c1, ids0) if al_truthy(alw) else ids0)
+            rorel = (None if al_truthy(alw) else orel)
+            s0, fx = xct_rg_read_word(c1b, rids, rorel, (w if ((ix < 0) and (not al_truthy(alw))) else 0))
+            s = (s0 if al_truthy(s0) else (xcb_any_stack_sec_p(st) if al_truthy(alw) else None))
+            v = xcb_loaded_av(s, fx, w, signed_p, xcb_raw_regions_p(c1b, ab))
+            fv = (xct_fld_load(c1b, ids0, orel, w) if ((ix < 0) and (not al_truthy(alw))) else None)
+            return (c1b, (fv if (not (fv is None)) else (xct_meta_av(v, orel) if ((ix < 0) and
+                (not al_truthy(alw)) and
+                (not al_truthy(signed_p)) and
+                al_truthy(xct_meta_load_p(c1b, ab, orel, w))) else v)))
 
 # Region-lookup base of an access [b + ix*scale + disp]: the base value itself, or, when the index register may hold a
 # pointer (a pointer difference in ix moves the address into its regions; a rewritten frame address adds "unk"), a
@@ -779,10 +793,13 @@ def xcb_store_vn_sc(c: XaiCfgMap, st, b, ix, sc: int, disp, w: int, v, vn, idx: 
         if ((not (so is None)) and (ix < 0)):
             off = xcb_fx_add(so, disp)
             end = (None if (off is None) else xcb_fx_add(off, w))
+            serr = (None if ((off is None) or (end is None)) else xcb_alloca_spill_err(c1, off, w))
             if ((off is None) or (end is None)):
                 return (xct_viol(c1, (xcb_where(c, idx) + ": stack store offset overflow (fail closed)")), xcb_drop_sv(st))
             elif (end > 0):
                 return (xct_viol(c1, (xcb_where(c, idx) + ": store into the caller frame (unmodeled, fail closed)")), xcb_drop_sv(st))
+            elif (not (serr is None)):
+                return (xct_viol(c1, (xcb_where(c, idx) + ": " + serr)), xcb_drop_sv(st))
             else:
                 return (c1, xcb_stack_store_vn(st, xcb_cur_sp(c, st), off, w, v, vn))
         elif ((not (so is None)) or ((ix >= 0) and (not (xct_so(ixv) is None)))):
@@ -793,16 +810,22 @@ def xcb_store_vn_sc(c: XaiCfgMap, st, b, ix, sc: int, disp, w: int, v, vn, idx: 
             c1b = (xcb_tc_store_check(c1, tco, w, v, xcb_where(c, idx)) if al_truthy(tc_p) else c1)
             ab = xcb_access_base(base, ixv)
             ids0 = xct_base_ids(ab)
-            unk0 = xav_list_any_p((lambda id: al_equal(id, "unk")), ids0)
+            raw_orel = xct_objrel(ab, disp, al_bool((ix >= 0)), xcb_scaled_idx_nn_p(st, ix, sc))
+            orel = xct_orel_w(raw_orel, w)
+            oerr, alw = xcb_alloca_access_check(c1b, ids0, ab, ix, ixv, sc, disp, raw_orel, w)
+            c1c = (c1b if (oerr is None) else xct_viol(c1b, (xcb_where(c, idx) + ": " + oerr)))
+            unk0 = (alw if al_truthy(alw) else xav_list_any_p((lambda id: al_equal(id, "unk")), ids0))
             tcu = ((al_bool((tco is None)) and al_bool((not al_truthy(unk0)))) if al_truthy(tc_p) else None)
-            ids = (cons("unk", ids0) if al_truthy(tcu) else ids0)
+            ids1 = (xcb_alloca_all_ids(c1c, ids0) if al_truthy(alw) else ids0)
+            ids = (cons("unk", ids1) if (al_truthy(tcu) or al_truthy(alw)) else ids1)
+            sorel = (None if al_truthy(alw) else orel)
             c2 = xct_heap_store(
-                c1b,
+                c1c,
                 ids,
-                xct_orel_w(xct_objrel(ab, disp, al_bool((ix >= 0)), xcb_scaled_idx_nn_p(st, ix, sc)), w),
-                (w if (ix < 0) else 0),
+                sorel,
+                (w if ((ix < 0) and (not al_truthy(alw))) else 0),
                 v,
-                xct_store_taint(c1b, v),
+                xct_store_taint(c1c, v),
                 (xct_fx(v) if al_num_eq(w, 8) else None)
             )
             c3 = (xcb_tc_gs_store(c2, tco, w, v) if (not (tco is None)) else c2)
@@ -1285,11 +1308,15 @@ def xcb_step_mov(c: XaiCfgMap, st, ins, idx: int):
             return (xct_viol(c, (xcb_where(c, idx) + ": lea displacement out of x86-64 i32 range (fail closed)")), st, 3, None)
         else:
             a = xcb_reg(st, b)
-            r = xcb_so_imm(xcb_imm_add(a, disp), a, disp)
-            if (al_num_eq(d, 4) and (not (xct_so(a) is None)) and (xct_so(r) is None)):
-                return (xct_viol(c, (xcb_where(c, idx) + ": rsp lea offset overflow (fail closed)")), st, 3, None)
+            c2, alv = ((c, None) if al_num_eq(d, 4) else xcb_try_alloca_mat(c, a, disp))
+            if (not (alv is None)):
+                return (c2, xcb_set_vn(st, d, alv, xcb_fresh(idx)), 0, None)
             else:
-                return (c, xcb_off_vn(xcb_set_vn(st, d, r, xcb_fresh(idx)), xcb_vn(st, b), disp, idx), 0, None)
+                r = xcb_so_imm(xcb_imm_add(a, disp), a, disp)
+                if (al_num_eq(d, 4) and (not (xct_so(a) is None)) and (xct_so(r) is None)):
+                    return (xct_viol(c, (xcb_where(c, idx) + ": rsp lea offset overflow (fail closed)")), st, 3, None)
+                else:
+                    return (c, xcb_off_vn(xcb_set_vn(st, d, r, xcb_fresh(idx)), xcb_vn(st, b), disp, idx), 0, None)
     elif al_num_eq(op, 148):
         d = nth(1, ins)
         b = nth(2, ins)
@@ -1716,6 +1743,26 @@ def xcb_ld_x(c: XaiCfgMap, st, ins, idx: int):
 def xcb_ld_gpr(c: XaiCfgMap, st, idx: int, dst, b, ix, disp, w: int, signed_p: bool):
     return xcb_ld_gpr_sc(c, st, idx, dst, b, ix, 1, disp, w, signed_p)
 
+# Bind `vn` (or an existing block-local VN) for an aligned 8-byte active stack-slot load into GPR `dst`, so
+# subsequent `cmp dst, bound; jcc` refines BOTH `dst` and the spilled slot while keeping pair-load VNs distinct.
+def xcb_bind_stack_ld_vn(c: XaiCfgMap, st, dst, b, ix, disp, w: int, av, vn: str):
+    so = (xct_so(xcb_reg(st, b)) if (al_num_eq(w, 8) and (ix < 0)) else None)
+    off = (None if (so is None) else xcb_fx_add(so, disp))
+    sp = (None if (off is None) else xcb_cur_sp(c, st))
+    if ((not (off is None)) and
+        al_num_eq((off & 7), 0) and
+        al_truthy(xcb_active_slot_p(sp, off)) and
+        (not al_truthy(xct_s(av))) and
+        (xct_rs(av) is None) and
+        (xct_so(av) is None)):
+        ex = (al_at(st, 3)).get(("sv" + str(off)))
+        if (pairp(ex) and (not (tail(ex) is None))):
+            return xcb_set_vn(st, dst, av, tail(ex))
+        else:
+            return xcb_set_vn(xcb_set_slot_vn(st, sp, off, av, vn), dst, av, vn)
+    else:
+        return xcb_set_vn(st, dst, av, vn)
+
 # Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
 # Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 def xcb_ld_gpr_sc(c: XaiCfgMap, st, idx: int, dst, b, ix, sc: int, disp, w: int, signed_p: bool):
@@ -1734,7 +1781,7 @@ def xcb_ld_gpr_sc(c: XaiCfgMap, st, idx: int, dst, b, ix, sc: int, disp, w: int,
             else None
         )
         c2, av = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx)
-        st1 = xcb_set_vn(st, dst, av, xcb_fresh(idx))
+        st1 = xcb_bind_stack_ld_vn(c2, st, dst, b, ix, disp, w, av, xcb_fresh(idx))
         return (c2, (st1 if (jtlbl is None) else xcb_mark_jtt(st1, dst, jtlbl)), 0, None)
 
 # Scaled XMM/YMM load helper: writes into regs[16+xdst] (xdst in 0..15); updates yh[xdst] on VEX.256 or preserves it on legacy SSE.
@@ -1839,8 +1886,11 @@ def xcb_step_stack(c: XaiCfgMap, st, ins, idx: int):
             else:
                 v = (xcb_reg(st, nth(1, ins)) if al_num_eq(op, 18) else xct_const(nth(1, ins)))
                 st1 = xcb_set_sp(st, nsp)
+                serr = xcb_alloca_spill_err(c, nsp, 8)
                 if (sp > 0):
                     return (xct_viol(c, (xcb_where(c, idx) + ": store into the caller frame (unmodeled, fail closed)")), xcb_drop_sv(st1), 0, None)
+                elif (not (serr is None)):
+                    return (xct_viol(c, (xcb_where(c, idx) + ": " + serr)), xcb_drop_sv(st1), 0, None)
                 else:
                     return (c, xcb_stack_store(st1, nsp, nsp, 8, v), 0, None)
     elif al_num_eq(op, 19):
@@ -1855,7 +1905,11 @@ def xcb_step_stack(c: XaiCfgMap, st, ins, idx: int):
                 return (xct_viol(c, (xcb_where(c, idx) + ": pop stack offset overflow (fail closed)")), st, 3, None)
             else:
                 v = xcb_slot(st, sp, sp)
-                return (c, xcb_kill_below_sp(xcb_set(xcb_set_sp(st, nsp), r, v), nsp), 0, None)
+                serr = xcb_alloca_spill_err(c, sp, 8)
+                if (not (serr is None)):
+                    return (xct_viol(c, (xcb_where(c, idx) + ": " + serr)), xcb_kill_below_sp(xcb_set(xcb_set_sp(st, nsp), r, xct_top()), nsp), 0, None)
+                else:
+                    return (c, xcb_kill_below_sp(xcb_set(xcb_set_sp(st, nsp), r, v), nsp), 0, None)
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": unmodeled MIR opcode " + str(op) + " (fail closed)")), st, 3, None)
 
@@ -2479,19 +2533,6 @@ def xcb_clobber(st, mask: int, base: int, r: int):
     else:
         return xcb_clobber(st, mask, base, al_wrap((r + 1)))
 
-# Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
-def xcb_rt_extra_argc(name: str) -> int:
-    kind = xct_rt_kind(name)
-    if al_equal(kind, "sslot-quic-seal"):
-        return 2
-    elif (al_equal(kind, "argon2-fill") or
-        al_equal(kind, "sslot-seal-into") or
-        al_equal(kind, "sslot-open-into") or
-        al_equal(kind, "sslot-quic-open")):
-        return 1
-    else:
-        return 0
-
 # Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
 # local
 def xcb_wr_slow_tc_check(c: XaiCfgMap, st, offs: list[Any], where: str, sec: bool):
@@ -2583,12 +2624,9 @@ def xcb_rt_call(c: XaiCfgMap, st, name: str, idx: int):
         base_args = xcb_arg_avs(st)
         site = (c.get("fn") + "@" + str(idx))
         c1, args = (
-    lambda ec:
-        ((lambda ce, a6: (ce, append(base_args, [a6])))(*(xcb_tc_path_load(c0, st, 512, where))) if al_num_eq(ec, 1) else ((
-            lambda ce1, a6:
-                (lambda ce2, a7: (ce2, append(base_args, [a6, a7])))(*(xcb_tc_path_load(ce1, st, 520, where)))
-        )(*(xcb_tc_path_load(c0, st, 512, where))) if al_num_eq(ec, 2) else (c0, base_args)))
-)(xcb_rt_extra_argc(name))
+    lambda nex:
+        (xcb_rt_load_extra(c0, st, 0, nex, where, base_args) if (nex > 0) else (c0, base_args))
+)(xcb_rt_extra_arg_n(name, "x64"))
         c2, r, handled = xct_rt_apply(c1, name, args, site, where)
         if (not al_truthy(handled)):
             return (xct_viol(c2, (where + ": call to unaudited runtime helper " + name + " (fail closed)")), None)
@@ -2932,6 +2970,14 @@ def xcb_step_call(c: XaiCfgMap, st, ins, idx: int):
             return (c2, st, 3, None)
         else:
             return (c2, st2, 0, None)
+    elif (stringp(tgt) and
+        al_truthy(c.get("rt-mode")) and
+        (al_equal(tgt, "getenv") or al_equal(tgt, "getauxval"))):
+        c2, st2 = xcb_rt_ext_call(c, st, tgt, idx, None)
+        if (st2 is None):
+            return (c2, st, 3, None)
+        else:
+            return (c2, st2, 0, None)
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": call to unknown target " + str(tgt) + " (fail closed)")), st, 3, None)
 
@@ -3035,11 +3081,14 @@ def xcb_step_jcc(c: XaiCfgMap, st, ins, idx: int):
         return xcb_jcc_out(c, c1, xcb_edge_states(st, xcb_sp(st), cc, fl), ins, idx, dec, tgt, local)
 
 # Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
-# compare edge proves 0 <=u x < u (u <= 65536).
+# compare edge proves `0 <=u x < u`, or a signed compare edge proves `x <s u` on an already non-negative `x`.
 def xcb_uub_refine(st, sp, fl, cc: str, taken_p: bool):
     x = al_at(fl, 2)
     k = xcb_flags_k(fl)
-    u = (None if (al_truthy(al_at(fl, 0)) or (not pairp(x)) or (k is None)) else (k if ((not al_truthy(taken_p)) and al_equal(cc, "ae")) else (al_wrap((k + 1)) if ((not al_truthy(taken_p)) and al_equal(cc, "a")) else (k if (al_truthy(taken_p) and al_equal(cc, "b")) else (al_wrap((k + 1)) if (al_truthy(taken_p) and al_equal(cc, "be")) else None)))))
+    uns_u = (None if (al_truthy(al_at(fl, 0)) or (not pairp(x)) or (k is None)) else (k if ((not al_truthy(taken_p)) and al_equal(cc, "ae")) else (al_wrap((k + 1)) if ((not al_truthy(taken_p)) and al_equal(cc, "a")) else (k if (al_truthy(taken_p) and al_equal(cc, "b")) else (al_wrap((k + 1)) if (al_truthy(taken_p) and al_equal(cc, "be")) else None)))))
+    sgn_u = (None if ((not (uns_u is None)) or al_truthy(al_at(fl, 0)) or (not pairp(x)) or (k is None)) else (k if ((not al_truthy(taken_p)) and al_equal(cc, "ge")) else (al_wrap((k + 1)) if ((not al_truthy(taken_p)) and al_equal(cc, "g")) else (k if (al_truthy(taken_p) and al_equal(cc, "l")) else (al_wrap((k + 1)) if (al_truthy(taken_p) and al_equal(cc, "le")) else None)))))
+    u = (uns_u if (not (uns_u is None)) else sgn_u)
+    need_nn = al_bool((uns_u is None))
     if ((u is None) or (u <= 0)):
         return st
     else:
@@ -3048,7 +3097,9 @@ def xcb_uub_refine(st, sp, fl, cc: str, taken_p: bool):
                 lambda old:
                     map_put(xct_with_nn(v), 12, (old if (numberp(old) and (old < u)) else u))
             )(xct_uub(v))
-            if ((not al_truthy(xct_s(v))) and al_truthy(xct_scalar_p(v)))
+            if ((not al_truthy(xct_s(v))) and
+                al_truthy(xct_scalar_p(v)) and
+                ((not al_truthy(need_nn)) or al_truthy(xct_nn(v))))
             else v
         )))
 
@@ -3347,6 +3398,8 @@ def xcb_step(c: XaiCfgMap, st, ins, idx: int):
             return (c, st, 0, None)
         else:
             return (xct_viol(c, (xcb_where(c, idx) + ": malformed align operand (fail closed)")), st, 3, None)
+    elif (al_num_eq(op, 54) or al_num_eq(op, 55) or al_num_eq(op, 73)):
+        return xcb_step_zc_ops(c, st, ins, idx)
     elif al_truthy(xcb_simd_op_p(op)):
         return xcb_step_simd(c, st, ins, idx)
     else:
@@ -3490,14 +3543,30 @@ def xcb_index_labels(iv: Any, i: int, m: XctAmap) -> XctAmap:
 
 # Keys of the per-function Level B frame saved around nested calls.
 def xcb_frame_keys() -> XaiStrList:
-    return ["fn", "fnname", "iv", "lmap", "jtbls", "states", "leq", "work", "exit", "chg", "check", "spmod"]
+    return [
+        "fn",
+        "fnname",
+        "iv",
+        "lmap",
+        "jtbls",
+        "states",
+        "leq",
+        "work",
+        "exit",
+        "chg",
+        "check",
+        "spmod",
+        "almap",
+        "altop"
+    ]
 
 # Analyze MIR function lbl from entry state st and entry rsp mod 16 spmod (nil on AArch64 or unknown): (values c exit-state).
 def xcb_run_fn(c: XaiCfgMap, lbl: str, st, spmod):
     ent = c.get("mfns").get(lbl)
     iv = vec(*(nth(4, ent)))
     c0 = xct_copy_keys({}, c, xcb_frame_keys())
-    c1 = map_put(map_put(map_put(map_put(map_put(c, "fn", lbl), "fnname", al_map_get_or(c.get("mnames"), lbl, lbl)), "iv", iv), "lmap", xcb_index_labels(iv, 0, {})), "spmod", spmod)
+    almap, altop = xcb_build_alloca_map(c, lbl, (nth(2, ent) if numberp(nth(2, ent)) else 0), iv)
+    c1 = map_put(map_put(map_put(map_put(map_put(map_put(map_put(c, "fn", lbl), "fnname", al_map_get_or(c.get("mnames"), lbl, lbl)), "iv", iv), "lmap", xcb_index_labels(iv, 0, {})), "spmod", spmod), "almap", almap), "altop", altop)
     c2 = map_put(map_put(map_put(map_put(map_put(map_put(c1, "jtbls", (nth(5, ent) if (xav_list_len(ent) > 5) else None)), "states", map_put({}, 0, st)), "leq", {}), "work", [0]), "exit", None), "check", None)
     c3 = xcb_work_loop(c2, 0)
     c4 = xcb_check_pass(c3)
@@ -3521,7 +3590,7 @@ def xcb_call_fn(c: XaiCfgMap, lbl: str, st0, spmod0):
         return (c, c.get("memo").get(key0))
     else:
         n = al_map_get_or(c.get("nctx"), lbl, 0)
-        widen_p = al_bool((n >= 16))
+        widen_p = al_bool((n >= (128 if al_truthy(c.get("rt-mode")) else 16)))
         st = (
             [xcb_widen_map(al_at(st0, 0)), al_at(st0, 1), al_at(st0, 2), {}]
             if al_truthy(widen_p)
@@ -4000,7 +4069,7 @@ def xcb_admit_jtbls(jtbls, fn: str, owners: XaiStrStrMap, mlbls: XaiStrSet):
 
 # Validate entry and secondary label definitions across every MIR function in mir: (values ok-p err mlbls).
 # local
-def xcb_admit_mir_loop(mir, arch: str, owners: XaiStrStrMap, mlbls: XaiStrSet):
+def xcb_admit_mir_loop(mir, arch: str, rt_mode: bool, owners: XaiStrStrMap, mlbls: XaiStrSet):
     if (mir is None):
         return (True, None, mlbls)
     else:
@@ -4049,12 +4118,16 @@ def xcb_admit_mir_loop(mir, arch: str, owners: XaiStrStrMap, mlbls: XaiStrSet):
                 if pairp(entry_ins)
                 else None
             )
-            if al_truthy(xav_str_starts_with_p(fn, "rt_")):
+            if ((not al_truthy(rt_mode)) and al_truthy(xav_str_starts_with_p(fn, "rt_"))):
                 return (None, ("forbidden rt_* function label in MIR: " + fn), mlbls)
             elif (al_truthy(xav_amir_rt_reserved_lbl_p(fn)) or al_truthy(xav_amir_rt_tramp_code_lbl_p(fn))):
                 return (None, ("forbidden reserved function label in MIR: " + fn), mlbls)
-            elif (not al_truthy(xav_a64_fn_lbl_ok_p(fn, None))):
+            elif ((not al_truthy(rt_mode)) and (not al_truthy(xav_a64_fn_lbl_ok_p(fn, None)))):
                 return (None, ("forbidden MIR function label outside user code namespaces: " + fn), mlbls)
+            elif (al_truthy(rt_mode) and
+                (not al_truthy(xav_str_starts_with_p(fn, "rt_"))) and
+                (not al_truthy(xav_a64_fn_lbl_ok_p(fn, None)))):
+                return (None, ("forbidden MIR function label outside user/rt_ namespaces: " + fn), mlbls)
             elif (fn in owners):
                 return (None, ("duplicate MIR function label: " + fn), mlbls)
             elif (not al_truthy(entry_ok)):
@@ -4068,21 +4141,23 @@ def xcb_admit_mir_loop(mir, arch: str, owners: XaiStrStrMap, mlbls: XaiStrSet):
                     if (ok2 is None):
                         return (None, err2, mlbls2)
                     else:
-                        return xcb_admit_mir_loop(tail(mir), arch, owners2, mlbls2)
+                        return xcb_admit_mir_loop(tail(mir), arch, rt_mode, owners2, mlbls2)
+
+# Structural-verifier-aligned MIR label admission pre-pass over all functions in mir (`rt-mode` allows `rt_*` entries).
+def xcb_admit_mir_labels_opts(mir, arch: str, rt_mode: bool):
+    if ((not (mir is None)) and (xav_list_len(mir) < 0)):
+        return (None, "malformed MIR function list", {})
+    else:
+        return xcb_admit_mir_loop(mir, arch, rt_mode, {}, {})
 
 # Structural-verifier-aligned MIR label admission pre-pass over all functions in mir: rejects rt_*, reserved,
 # non-local secondary, and duplicate label definitions anywhere in the module, returning (values ok-p err mlbls).
 def xcb_admit_mir_labels(mir, arch: str):
-    if ((not (mir is None)) and (xav_list_len(mir) < 0)):
-        return (None, "malformed MIR function list", {})
-    else:
-        return xcb_admit_mir_loop(mir, arch, {}, {})
+    return xcb_admit_mir_labels_opts(mir, arch, None)
 
-# Level B entry point over a dump's MIR list: (values ok-p message violations). lmod (may be nil) supplies the
-# AIR-L function names and parameter facts; without it want names a MIR label and parameters are scalars. arch is
-# "x64" (six register arguments) or "a64" (AArch64 MIR, eight register arguments x0..x7).
-def xcb_check_mir(lmod, mir: list[Any], want: str, idxs: list[Any], ovr: XctAmap, declass: list[Any], rt_tbls: list[Any], arch: str):
-    okl, lerr, mlbls = xcb_admit_mir_labels(mir, arch)
+# Level B entry point over a dump's MIR list with explicit `rt-mode`: (values ok-p message violations).
+def xcb_check_mir_opts(lmod, mir: list[Any], want: str, idxs: list[Any], ovr: XctAmap, declass: list[Any], rt_tbls: list[Any], arch: str, rt_mode: bool):
+    okl, lerr, mlbls = xcb_admit_mir_labels_opts(mir, arch, rt_mode)
     if (okl is None):
         return (None, lerr, None)
     else:
@@ -4090,7 +4165,7 @@ def xcb_check_mir(lmod, mir: list[Any], want: str, idxs: list[Any], ovr: XctAmap
         mfns, mnames, labels = xcb_index_mir(mir, (lnames if al_truthy(okf) else None), {}, {}, None)
         by_air, rerr = (
     xct_resolve_name(lnames, want)
-    if (al_truthy(okf) and (not (lnames is None)) and (not (want in mfns)))
+    if (al_truthy(okf) and (not (lnames is None)))
     else (None, None)
 )
         lbl = (want if (want in mfns) else (None if (by_air is None) else xav_list_fold((lambda acc, l: (l if al_equal(mnames.get(l), by_air) else acc)), None, labels)))
@@ -4112,13 +4187,17 @@ def xcb_check_mir(lmod, mir: list[Any], want: str, idxs: list[Any], ovr: XctAmap
         elif al_truthy(xav_list_any_p((lambda i: al_bool((i >= xav_list_len(kinds)))), idxs)):
             return (None, (want + ": secret parameter index out of range"), None)
         else:
-            c0 = xct_hp_init(xcb_arch_ctx(map_put(map_put(map_put(map_put(map_put(xct_new_ctx(declass), "mfns", mfns), "mnames", mnames), "mlbls", mlbls), "rt", rt_tbls), "gs", {}), arch))
+            c0 = xct_hp_init(xcb_arch_ctx(map_put(map_put(map_put(map_put(map_put(map_put(map_put(xct_new_ctx(declass), "rt-mode", rt_mode), "afns", (fns if al_truthy(okf) else {})), "mfns", mfns), "mnames", mnames), "mlbls", mlbls), "rt", rt_tbls), "gs", {}), arch))
             ps = (None if (f is None) else nth(2, f))
             c1a, avs = xct_entry_args_loop(c0, kinds, 0, idxs, ovr, None)
             c1 = xcb_seed_extra_args(c1a, avs, 0, xcb_nreg(arch))
             est = (xca_entry_state(avs, ps) if al_equal(arch, "a64") else xcb_entry_state(avs, ps))
             viols = reverse((xcb_rounds(c1, lbl, xcb_seed_tc_args(est, avs, 0, xcb_nreg(arch)), 0)).get("viol"))
             return (al_bool((viols is None)), ("OK" if (viols is None) else head(viols)), viols)
+
+# Level B entry point over a dump's MIR list: (values ok-p message violations).
+def xcb_check_mir(lmod, mir: list[Any], want: str, idxs: list[Any], ovr: XctAmap, declass: list[Any], rt_tbls: list[Any], arch: str):
+    return xcb_check_mir_opts(lmod, mir, want, idxs, ovr, declass, rt_tbls, arch, None)
 
 # Number of register-passed integer arguments: six on x86-64 (rdi..r9), eight on AArch64 (x0..x7).
 def xcb_nreg(arch: str) -> int:
@@ -4220,13 +4299,13 @@ def xcb_split_dump(form):
 # Check one spec against one parsed dump at the requested levels: (values ok-p report-lines). Runs structural AIR
 # type/dominance verification first whenever an AIR-L module is present (unless already verified by xcb-run-dump).
 def xcb_check_form(form, spec: str, tag: str, level: str, declass: list[Any], rt_tbls: list[Any]):
-    return xcb_check_form_pre(form, spec, tag, level, declass, rt_tbls, None, None)
+    return xcb_check_form_pre(form, spec, tag, level, declass, rt_tbls, None, None, None)
 
-# Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-opts run across specs of one dump.
-def xcb_check_form_pre(form, spec: str, tag: str, level: str, declass: list[Any], rt_tbls: list[Any], air_verified_p: bool, air_err):
+# Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-ex run across specs of one dump.
+def xcb_check_form_pre(form, spec: str, tag: str, level: str, declass: list[Any], rt_tbls: list[Any], air_verified_p: bool, air_err, rt_mode: bool):
     oks, fname, idxs, ovr, serr = xct_parse_spec(spec)
     okd, lmod, mir, derr, arch = xcb_split_dump(form)
-    okv, verr, _nfv = ((al_bool((air_err is None)), ("OK" if (air_err is None) else air_err), 0) if al_truthy(air_verified_p) else (xav_air_verify_mod_opts(lmod, None) if (al_truthy(okd) and (not (lmod is None))) else (True, "OK", 0)))
+    okv, verr, _nfv = ((al_bool((air_err is None)), ("OK" if (air_err is None) else air_err), 0) if al_truthy(air_verified_p) else (xav_air_verify_mod_ex(lmod, None, rt_mode) if (al_truthy(okd) and (not (lmod is None))) else (True, "OK", 0)))
     if (oks is None):
         return (None, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: " + serr)])
     elif (okd is None):
@@ -4237,12 +4316,12 @@ def xcb_check_form_pre(form, spec: str, tag: str, level: str, declass: list[Any]
         return (None, [("CT-CHECK FAIL [" + tag + "] " + spec + " " + xcb_level_missing(level, lmod, mir))])
     else:
         oka, msga, va, namea = (
-    xct_check_air(lmod, fname, idxs, ovr, declass)
+    xct_check_air_opts(lmod, fname, idxs, ovr, declass, rt_mode)
     if ((not al_equal(level, "b")) and (not (lmod is None)))
     else (True, "skipped", None, fname)
 )
         okb, msgb, vb = (
-    xcb_check_mir(lmod, mir, fname, idxs, ovr, declass, rt_tbls, arch)
+    xcb_check_mir_opts(lmod, mir, fname, idxs, ovr, declass, rt_tbls, arch, rt_mode)
     if ((not al_equal(level, "a")) and (not (mir is None)))
     else (True, "skipped", None)
 )
@@ -4356,10 +4435,9 @@ def xcb_viol_class(m: str):
     else:
         return ("constant-time violation", "remove the dependency of timing on secret data")
 
-# Run every spec against one dump file; runs structural AIR verification once per dump when AIR-L is present,
-# prints the report and returns (pair passed failed) report counts.
+# Run every spec against one dump file (`rt-mode` permits privileged runtime AIR/MIR); returns `(pair passed failed)`.
 # !caps: (!io !fs-ro !try)
-def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: list[Any], rt_tbls: list[Any]):
+def xcb_run_dump_opts(path: str, specs: list[Any], tag: str, level: str, declass: list[Any], rt_tbls: list[Any], rt_mode: bool):
     ok, form, err = xcb_read_dump(path)
     if (ok is None):
         print(("CT-CHECK FAIL [" + tag + "] " + err))
@@ -4367,7 +4445,7 @@ def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: lis
     else:
         okd, lmod, _mir, _derr, _arch = xcb_split_dump(form)
         okv, verr, _nfv = (
-    xav_air_verify_mod_opts(lmod, None)
+    xav_air_verify_mod_ex(lmod, None, rt_mode)
     if (al_truthy(okd) and (not (lmod is None)))
     else (True, "OK", 0)
 )
@@ -4380,10 +4458,15 @@ def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: lis
                         if al_truthy(okc)
                         else cons(head(acc), al_wrap((tail(acc) + 1)))
                     ))[-1]
-            )(*(xcb_check_form_pre(form, spec, tag, level, declass, rt_tbls, True, aerr)))),
+            )(*(xcb_check_form_pre(form, spec, tag, level, declass, rt_tbls, True, aerr, rt_mode)))),
             cons(0, 0),
             specs
         )
+
+# Run every spec against one unprivileged dump file; returns (pair passed failed) report counts.
+# !caps: (!io !fs-ro !try)
+def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: list[Any], rt_tbls: list[Any]):
+    return xcb_run_dump_opts(path, specs, tag, level, declass, rt_tbls, None)
 
 # CT mode over a source file: dump -O1 and -O2 AIR-L/MIR with the compiler, then check both: (pair passed failed).
 # With a64-p the dumps carry post-RA AArch64 MIR and the report tags are a64-O1 / a64-O2.

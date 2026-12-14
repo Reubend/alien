@@ -329,7 +329,7 @@ func xaAirRtW1dSha1HashRoutines() any {
 			},
 			alSym("->"),
 			nil,
-			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("hw-sha1")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc"), alSym("noinline"), alSym("hw-sha1")},
 			[]any{alSym("ret")},
 		},
 		[]any{
@@ -367,16 +367,7 @@ func xaAirRtW1dSha1HashRoutines() any {
 						alSym("ptr"),
 						[]any{alSym("i64->ptr"), []any{alSym("val->i64"), []any{alSym("data"), "rt_d_sha1_iv"}}},
 					},
-					[]any{
-						alSym("shani"),
-						alSym("i64"),
-						[]any{
-							alSym("load"),
-							alSym("i64"),
-							[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_has_sha_ni"}},
-							0,
-						},
-					},
+					[]any{alSym("shani"), alSym("i64"), []any{alSym("call"), "rt_w1d_sha256_hw_flag"}},
 					[]any{alSym("scr"), alSym("ptr"), []any{alSym("alloca"), 224}},
 					[]any{alSym("st"), alSym("ptr"), alSym("scr")},
 					[]any{alSym("wp"), alSym("ptr"), []any{alSym("ptr+"), alSym("scr"), 24}},
@@ -624,16 +615,7 @@ func xaAirRtW1dHmacSha1Routines() any {
 						alSym("ptr"),
 						[]any{alSym("i64->ptr"), []any{alSym("val->i64"), []any{alSym("data"), "rt_d_hmac_consts"}}},
 					},
-					[]any{
-						alSym("shani"),
-						alSym("i64"),
-						[]any{
-							alSym("load"),
-							alSym("i64"),
-							[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_has_sha_ni"}},
-							0,
-						},
-					},
+					[]any{alSym("shani"), alSym("i64"), []any{alSym("call"), "rt_w1d_sha256_hw_flag"}},
 					[]any{alSym("ip_c"), alSym("i64"), []any{alSym("load"), alSym("i64"), alSym("hcp"), 0}},
 					[]any{alSym("op_c"), alSym("i64"), []any{alSym("load"), alSym("i64"), alSym("hcp"), 16}},
 					[]any{alSym("scr"), alSym("ptr"), []any{alSym("alloca"), 408}},
@@ -2628,7 +2610,7 @@ func xaAirRtW1dAesBlkStubs(a64P any) any {
 				[]any{[]any{alSym("ctx"), alSym("i64")}},
 				alSym("->"),
 				[]any{alSym("i64")},
-				[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-aead-hw")},
+				[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc"), alSym("noinline"), alSym("a64-aead-hw")},
 				[]any{alSym("ret"), 0},
 			},
 			[]any{
@@ -2637,7 +2619,7 @@ func xaAirRtW1dAesBlkStubs(a64P any) any {
 				[]any{[]any{alSym("ctx"), alSym("i64")}},
 				alSym("->"),
 				[]any{alSym("i64")},
-				[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-aead-hw")},
+				[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc"), alSym("noinline"), alSym("a64-aead-hw")},
 				[]any{alSym("ret"), 0},
 			},
 			[]any{
@@ -2646,7 +2628,7 @@ func xaAirRtW1dAesBlkStubs(a64P any) any {
 				[]any{[]any{alSym("ctx"), alSym("i64")}},
 				alSym("->"),
 				[]any{alSym("i64")},
-				[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-aead-hw")},
+				[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc"), alSym("noinline"), alSym("a64-aead-hw")},
 				[]any{alSym("ret"), 0},
 			},
 		}
@@ -2658,7 +2640,7 @@ func xaAirRtW1dAesBlkStubs(a64P any) any {
 				[]any{[]any{alSym("ctx"), alSym("i64")}},
 				alSym("->"),
 				[]any{alSym("i64")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
 				[]any{alSym("ret"), 0},
 			},
 			[]any{
@@ -2667,7 +2649,7 @@ func xaAirRtW1dAesBlkStubs(a64P any) any {
 				[]any{[]any{alSym("ctx"), alSym("i64")}},
 				alSym("->"),
 				[]any{alSym("i64")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
 				[]any{alSym("ret"), 0},
 			},
 			[]any{
@@ -2676,7 +2658,7 @@ func xaAirRtW1dAesBlkStubs(a64P any) any {
 				[]any{[]any{alSym("ctx"), alSym("i64")}},
 				alSym("->"),
 				[]any{alSym("i64")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
 				[]any{alSym("ret"), 0},
 			},
 		}

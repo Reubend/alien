@@ -2328,7 +2328,15 @@ func xaOpRequiredCap(hname0 any) any {
 				alEqual(nm, "ffi-read-i64-vec") ||
 				alEqual(nm, "ffi-write-i64-vec") ||
 				alEqual(nm, "ffi-f64-dot-ptr") ||
-				alEqual(nm, "ffi-f64-dot-norm-ptr")) {
+				alEqual(nm, "ffi-f64-dot-norm-ptr") ||
+				alEqual(nm, "ffi-aes128-gcm-seal") ||
+				alEqual(nm, "ffi-aes128-gcm-open") ||
+				alEqual(nm, "ffi-aes256-gcm-seal") ||
+				alEqual(nm, "ffi-aes256-gcm-open") ||
+				alEqual(nm, "ffi-chacha20-poly1305-seal") ||
+				alEqual(nm, "ffi-chacha20-poly1305-open") ||
+				alEqual(nm, "ffi-sha256") ||
+				alEqual(nm, "ffi-hmac-sha256")) {
 				return "ffi"
 			} else if (alEqual(nm, "fd-pread") ||
 				alEqual(nm, "fd-pread-u8") ||

@@ -3275,7 +3275,10 @@ def xa_air_l_rt_builtin_lo(hn):
     elif al_equal(hn, "__xa_str_range_eq"):
         return [4, 4, "rt_str_range_eq", None]
     else:
-        return al_or(xa_air_l_rt_builtin_eb(hn), lambda: xa_air_l_w13_fp_builtin(hn))
+        return al_or(
+            xa_air_l_rt_builtin_eb(hn),
+            lambda: al_or(xa_air_l_w13_fp_builtin(hn), lambda: xa_word_zc_ffi_lower_builtin(hn))
+        )
 
 # Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
 # local

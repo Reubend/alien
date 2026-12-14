@@ -1498,6 +1498,16 @@
       ((equal op "l.fix.word") (or (xav-air-dst1-err dsts "val" op) (xav-air-opnd-in-err a0 "i64" val-ty "l.fix.word operand")))
       ((equal op "l.addr") (or (xav-air-dst1-err dsts "ptr" op) (xav-air-opnd-in-err a0 "val" val-ty "l.addr operand")))
       ((equal op "l.i64.to.ptr") (or (xav-air-dst1-err dsts "ptr" op) (xav-air-opnd-in-err a0 "i64" val-ty "l.i64.to.ptr operand")))
+      ((equal op "l.ptr.to.i64") (or (xav-air-dst1-err dsts "i64" op) (xav-air-opnd-in-err a0 "ptr" val-ty "l.ptr.to.i64 operand")))
+      ((equal op "l.ptr.add")
+       (or (xav-air-dst1-err dsts "ptr" op)
+           (xav-air-opnd-in-err a0 "ptr" val-ty "l.ptr.add base")
+           (xav-air-opnd-in-err a1 "i64" val-ty "l.ptr.add offset")))
+      ((equal op "l.alloca")
+       (or (xav-air-dst1-err dsts "ptr" op)
+           (if (and (xav-air-int-imm-p a0) (fx>= (nth 1 a0) 1) (fx<= (nth 1 a0) 65536)) nil "l.alloca size must be (i N) in 1..65536")))
+      ((equal op "l.sym.addr")
+       (or (xav-air-dst1-err dsts "i64" op) (if (xav-air-sym-opnd-p a0) nil "l.sym.addr expects a (sym NAME)")))
       ((or (equal op "l.alloc") (equal op "l.alloc.fill"))
        (or (xav-air-dst1-err dsts "ptr" op)
            (xav-air-opnd-in-err a0 "i64" val-ty (cat op " size"))
@@ -1806,7 +1816,7 @@
 (def xav-air-ptr-opnd-pos-ok-p ((op str) args (i i64)) -> bool
   (cond
     ((xav-air-mem-base-op-p op) (fx= i (if (null (xav-air-lead-ty args)) 0 1)))
-    ((or (equal op "l.tag") (equal op "l.memset") (equal op "h.refine")) (fx= i 0))
+    ((or (equal op "l.tag") (equal op "l.memset") (equal op "h.refine") (equal op "l.ptr.to.i64") (equal op "l.ptr.add")) (fx= i 0))
     ((equal op "l.memcpy") (fx< i 2))
     ((xav-air-int-cmp-op-p op) t)
     ((equal op "l.select") (fx> i 0))
@@ -1824,8 +1834,9 @@
 
 ;; Ops that may define a raw ptr destination: l.addr, l.alloc and l.alloc.fill (the privileged producers never
 ;; verify) and a select or refine of ptrs (each typed above). No call may: xav-air-fn-sig-err bars ptr results.
-(def xav-air-ptr-dst-ok-p ((op str) (ffi-i2p-p bool)) -> bool
-  (or (equal op "l.addr") (equal op "l.alloc") (equal op "l.alloc.fill") (equal op "l.select") (equal op "h.refine") ffi-i2p-p))
+(def xav-air-ptr-dst-ok-p ((op str) (ffi-i2p-p bool) (priv-p bool)) -> bool
+  (or (equal op "l.addr") (equal op "l.alloc") (equal op "l.alloc.fill") (equal op "l.select") (equal op "h.refine") ffi-i2p-p
+      (and priv-p (or (equal op "l.alloca") (equal op "l.i64.to.ptr") (equal op "l.ptr.add")))))
 
 ;; True when clause list carries `(cap ffi)` / `(cap "ffi")` / `(attr cap "ffi")` (inline FFI ptr cast).
 (def xav-air-clauses-ffi-cap-p (cls) -> bool
@@ -1862,13 +1873,14 @@
          (val-ty (at env 2))
          (info (get-or (at env 0) op nil))
          (nargs (xav-list-len args))
+         (priv-p (and (fx> (len env) 8) (at env 8)))
          (ffi-i2p-p (and (equal op "l.i64.to.ptr") (at env 7) (xav-air-clauses-ffi-cap-p cls)))
          (e (cond
               ((null info) (cat "unknown AIR op '" op "'"))
               ((xav-air-term-op-p op) (cat "terminator '" op "' used as an instruction"))
               ((or (fx< nargs (at info 0)) (and (fx>= (at info 1) 0) (fx> nargs (at info 1))))
                (cat "AIR op '" op "' arity mismatch (got " (str nargs) " operands)"))
-              ((and (at info 2) (not ffi-i2p-p)) (cat "privileged AIR op '" op "' requires a privileged module"))
+              ((and (at info 2) (not ffi-i2p-p) (not priv-p)) (cat "privileged AIR op '" op "' requires a privileged module"))
               ((xav-air-has-ptr-type-arg-p args)
                (cat op " moves a raw ptr through memory or the TC block, which Rule P1 cannot track"))
               (t
@@ -1877,7 +1889,7 @@
                      (xav-air-fence-order-err op args (xav-air-order-clauses cls nil)) nil)
                    (xav-air-op-typing-err dsts op args val-ty (at env 1) (at env 6))
                    (xav-air-ptr-opnds-err op args args val-ty 0)
-                   (if (and (xav-air-has-ptr-dst-p dsts) (not (xav-air-ptr-dst-ok-p op ffi-i2p-p)))
+                   (if (and (xav-air-has-ptr-dst-p dsts) (not (xav-air-ptr-dst-ok-p op ffi-i2p-p priv-p)))
                      (cat op " cannot define a ptr destination")
                      nil))))))
     (if (null e) nil (cat pfx e))))
@@ -2116,14 +2128,17 @@
 (def xav-air-result-tys (rform (acc xai-str-list)) -> xai-str-list
   (if (pairp rform) (xav-air-result-tys (cdr rform) (cons (xav-air-type-str (car rform)) acc)) (reverse acc)))
 
-;; Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
-;; pointer: closure and runtime calls are untyped), naming the signature part `what`.
-(def xav-air-sig-tys-err ((tys xai-str-list) (what str)) -> (? str)
+(def xav-air-sig-tys-err-opts ((tys xai-str-list) (what str) (priv-p bool)) -> (? str)
   (cond
     ((null tys) nil)
     ((not (xav-air-valid-ty-p (car tys))) (cat what " has invalid AIR type " (car tys)))
-    ((equal (car tys) "ptr") (cat what " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)"))
-    (t (xav-air-sig-tys-err (cdr tys) what))))
+    ((and (not priv-p) (equal (car tys) "ptr")) (cat what " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)"))
+    (t (xav-air-sig-tys-err-opts (cdr tys) what priv-p))))
+
+;; Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
+;; pointer: closure and runtime calls are untyped), naming the signature part `what`.
+(def xav-air-sig-tys-err ((tys xai-str-list) (what str)) -> (? str)
+  (xav-air-sig-tys-err-opts tys what nil))
 
 ;; Error for the first block whose parameter list holds an invalid AIR type, or nil.
 (def xav-air-blk-params-valid-err ((blks list) (fn-name str)) -> (? str)
@@ -2134,15 +2149,18 @@
         (xav-air-blk-params-valid-err (cdr blks) fn-name)
         (cat fn-name "/" (nth 1 (car blks)) ": " e)))))
 
-;; Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
-;; the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
-(def xav-air-fn-sig-err ((fn-name str) (ptys xai-str-list) (frets xai-str-list) (vr-p bool)) -> (? str)
-  (let ((e (or (xav-air-sig-tys-err ptys "function parameter")
-               (xav-air-sig-tys-err frets "function result")
+(def xav-air-fn-sig-err-opts ((fn-name str) (ptys xai-str-list) (frets xai-str-list) (vr-p bool) (priv-p bool)) -> (? str)
+  (let ((e (or (xav-air-sig-tys-err-opts ptys "function parameter" priv-p)
+               (xav-air-sig-tys-err-opts frets "function result" priv-p)
                (if (and vr-p (not (equal frets (list "val" "val" "val" "val" "val" "val" "val" "val"))))
                  "var-results requires eight val result slots"
                  nil))))
     (if (null e) nil (cat fn-name ": " e))))
+
+;; Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
+;; the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
+(def xav-air-fn-sig-err ((fn-name str) (ptys xai-str-list) (frets xai-str-list) (vr-p bool)) -> (? str)
+  (xav-air-fn-sig-err-opts fn-name ptys frets vr-p nil))
 
 ;; Collect each module function's `(param-types . result-types)` signature, rejecting duplicate function names.
 (def xav-air-collect-sigs ((fns list) (m (map str any))) -> (values bool (map str any) (? str))
@@ -2227,17 +2245,20 @@
                                                          (cdr (car body0)) nil))
                                              (vr-p (xav-air-list-has-id-p fn-attrs "var-results"))
                                              (fn-ffi-p (xav-air-fn-has-ffi-cap-p fn-attrs))
+                                             (priv-p (and (fx> (len menv) 3) (at menv 3)))
+                                             (no-tc-p (and priv-p (xav-air-list-has-id-p fn-attrs "no-tc")))
                                              (tenv (vec (at menv 0) (at menv 1) val-ty
-                                                        (xav-air-blk-param-tys blks (map)) frets vr-p (at menv 2) fn-ffi-p))
+                                                        (xav-air-blk-param-tys blks (map)) frets vr-p (at menv 2) fn-ffi-p priv-p))
                                              (ty-err (if (null dom-err)
-                                                       (or (xav-air-fn-priv-attr-err fn-name fn-attrs)
-                                                           (xav-air-fn-sig-err fn-name (xav-air-pair-tys fparams nil) frets vr-p)
+                                                       (or (if priv-p nil (xav-air-fn-priv-attr-err fn-name fn-attrs))
+                                                           (xav-air-fn-sig-err-opts fn-name (xav-air-pair-tys fparams nil) frets vr-p priv-p)
                                                            (xav-air-blk-params-valid-err blks fn-name)
                                                            (xav-air-check-blks-types blks tenv fn-name))
                                                        nil)))
                                         (cond
                                           ((not (null dom-err)) (values nil dom-err))
                                           ((not (null ty-err)) (values nil ty-err))
+                                          (no-tc-p (values t "OK"))
                                           (t
                                            (let ((nptrs (xav-air-count-ptr-vals val-ty)))
                                              (if (fx= nptrs 0)
@@ -2374,25 +2395,27 @@
 (def xav-air-verify-mod (mod-form)
   (xav-air-verify-mod-opts mod-form nil))
 
-;; Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
-;; macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
-(def xav-air-verify-mod-opts (mod-form (allow-empty bool))
+;; Verify a parsed (air-module ...) S-expression; `allow-empty` accepts zero functions and `allow-priv` (strictly
+;; opt-in for `--ct-rt` runtime audits) admits privileged runtime modules while enforcing all CFG/SSA/typing checks.
+(def xav-air-verify-mod-ex (mod-form (allow-empty bool) (allow-priv bool))
   (if (or (not (pairp mod-form))
           (not (equal (xav-air-id (car mod-form)) "air-module"))
           (fx< (xav-list-len mod-form) 2))
     (values nil "expected (air-module <name> ...)" 0)
-    (bind (ok-s fns fn-eff0 err-s) (xav-air-scan-mod-items (cdr (cdr mod-form)) nil (map))
+    (bind (ok-s fns fn-eff0 err-s)
+      (xav-air-scan-mod-items (cdr (cdr mod-form)) nil (map))
       (cond
         ((null ok-s)
          (values nil err-s 0))
-        ((xav-air-mod-privileged-p mod-form)
+        ((and (not allow-priv) (xav-air-mod-privileged-p mod-form))
          (values nil "air-module declares the privileged attr: alien-ir-verify checks unprivileged modules only" 0))
         ((and (null fns) allow-empty)
          (values t "OK" 0))
         ((null fns)
          (values nil "air-module contains zero functions" 0))
         (t
-         (bind (ok-e fn-eff-map err-e) (xav-air-eff-fixpt fns fn-eff0 (fx+ (xav-list-len fns) 4))
+         (bind (ok-e fn-eff-map err-e)
+           (xav-air-eff-fixpt fns fn-eff0 (fx+ (xav-list-len fns) 4))
            (if (null ok-e)
              (values nil err-e 0)
              (bind (ok-g sigm err-g) (xav-air-collect-sigs fns (map))
@@ -2402,8 +2425,16 @@
                    (xav-air-verify-fns-loop fns fn-eff-map 0
                      (vec (xav-air-build-op-map (xav-air-op-rows) (map))
                           sigm
-                          (xav-air-build-str-set (xav-air-builtin-clo-names) (map))))
-                   (if (null ok-f)
-                     (values nil msg-f nf)
-                     (bind (ok-a msg-a) (xav-t2-check-air-abi-mod mod-form)
-                       (if (null ok-a) (values nil msg-a nf) (values t "OK" nf))))))))))))))
+                          (xav-air-build-str-set (xav-air-builtin-clo-names) (map))
+                          allow-priv))
+                   (cond
+                     ((null ok-f) (values nil msg-f nf))
+                     (allow-priv (values t "OK" nf))
+                     (t
+                      (bind (ok-a msg-a) (xav-t2-check-air-abi-mod mod-form)
+                        (if (null ok-a) (values nil msg-a nf) (values t "OK" nf)))))))))))))))
+
+;; Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
+;; macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+(def xav-air-verify-mod-opts (mod-form (allow-empty bool))
+  (xav-air-verify-mod-ex mod-form allow-empty nil))

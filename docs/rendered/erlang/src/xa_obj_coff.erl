@@ -1726,9 +1726,8 @@ xa_be_x64_leaf_clone_try(D, Flbl, Idx, Td) ->
 %% the three-symbol layout; there is no separate int-only path.
 xa_be_x64_leaf_tramp_try(D, Flbl, Idx, Td) ->
     U = xa_be_x64_leaf_u_try(D, Flbl, Idx, Td),
-    case (U =:= nil orelse U =:= []) of
-        true -> nil;
-        false ->
+    case (not (U =:= nil orelse U =:= [])) of
+        true ->
             xa_be_x64_leaf_emit_tramp3(
                 xa_ffi_exp_c_sym(D),
                 Flbl,
@@ -1738,7 +1737,8 @@ xa_be_x64_leaf_tramp_try(D, Flbl, Idx, Td) ->
                 U,
                 Td,
                 al_at(U, 4)
-            )
+            );
+        false -> xa_be_x64_leaf_zc_tramp_try(D, Flbl, Idx, Td)
     end.
 
 %% Compile a unified AIR-L clone with MIR `ret-conv = nil` (the converted value is already in rax/xmm0) and the

@@ -3588,25 +3588,49 @@ xa_air_rt_w1d_keccak_avx512() ->
 %% Portable fallback stubs for the seven x86-64 SIMD leaves (return -1 / 0 -> callers take AVX2/A64/SW paths).
 xa_air_rt_w1d_simd_x64_stubs() ->
     [
-        [routine, "rt_aead_chacha20_avx512", [[ctx, i64]], '->', [i64], [attrs, noguard], [ret, -1]],
+        [
+            routine,
+            "rt_aead_chacha20_avx512",
+            [[ctx, i64]],
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            [ret, -1]
+        ],
         [
             routine,
             "rt_sha512_blocks_avx512",
             [[st, i64], [blk, i64], [n, i64], [kp, i64]],
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [ret, 0]
         ],
-        [routine, "rt_aead_aes256_gcm_siv_hw", [[ctx, i64]], '->', [i64], [attrs, noguard], [ret, -1]],
-        [routine, "rt_keccak1x_avx512", [[stp, i64], [rcp, i64]], '->', [i64], [attrs, noguard], [ret, 0]],
+        [
+            routine,
+            "rt_aead_aes256_gcm_siv_hw",
+            [[ctx, i64]],
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            [ret, -1]
+        ],
+        [
+            routine,
+            "rt_keccak1x_avx512",
+            [[stp, i64], [rcp, i64]],
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            [ret, 0]
+        ],
         [
             routine,
             "rt_keccak1x_absorb_avx512",
             [[stp, i64], [mp, i64], [nblk, i64], [rate, i64], [rcp, i64]],
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [ret, 0]
         ],
         [
@@ -3615,7 +3639,7 @@ xa_air_rt_w1d_simd_x64_stubs() ->
             [[dstp, i64], [prevp, i64], [refp, i64], [xorp, i64]],
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [ret, 0]
         ],
         [
@@ -3624,7 +3648,7 @@ xa_air_rt_w1d_simd_x64_stubs() ->
             [[dstp, i64], [prevp, i64], [refp, i64], [xorp, i64]],
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [ret, 0]
         ]
     ].

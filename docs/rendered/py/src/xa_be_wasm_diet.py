@@ -4146,7 +4146,7 @@ def xa_be_wasm_diet_compact_sha256_routine():
             [[sym("st"), sym("ptr")], [sym("blk"), sym("i64")], [sym("nblks"), sym("i64")]],
             sym("->"),
             None,
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("if"), [sym("<="), sym("nblks"), 0], [sym("ret")]],
             [
                 sym("let"),

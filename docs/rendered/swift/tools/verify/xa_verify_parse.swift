@@ -1042,6 +1042,14 @@ func xanImpureOpP(_ sym: Any?) -> Any? {
             s == "ffi-state-set" ||
             s == "ffi-secret-alloc" ||
             s == "ffi-zeroize!" ||
+            s == "ffi-aes128-gcm-seal" ||
+            s == "ffi-aes128-gcm-open" ||
+            s == "ffi-aes256-gcm-seal" ||
+            s == "ffi-aes256-gcm-open" ||
+            s == "ffi-chacha20-poly1305-seal" ||
+            s == "ffi-chacha20-poly1305-open" ||
+            s == "ffi-sha256" ||
+            s == "ffi-hmac-sha256" ||
             s == "ffi-ext-bytes-wrap" ||
             s == "mut-bytes-set-u8!" ||
             s == "mut-bytes-set-u16!" ||

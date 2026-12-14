@@ -2579,8 +2579,10 @@
 ;; Lower and optimize a module through AIR-H, AIR-L, and AArch64 MIR, serializing all three stages into one
 ;; `(xa-air-a64-mir-dump-v2 <mode> <air-h> <air-l> <mir-fns>)` S-expression for `alien-ir-verify`, returned as its text
 ;; chunks in order (a large module's dump exceeds the single-string limit; xa-dump-air-a64-write writes the chunks).
+;; Keep `shk = nil` (matching x86-64 `xa-dump-air-mir-sexp-chunks`) so `--arch aarch64 --ct-check` and IR-verifier
+;; fixtures keep imported module exports instead of stripping them under whole-program DCE.
 (def xa-dump-air-a64-mir-sexp-core (forms o2) (!jit !io !try)
-  (let* ((cmod0 (xa-air-prep-cmod-opts forms "all" t nil t o2 nil nil t))
+  (let* ((cmod0 (xa-air-prep-cmod-opts forms "all" nil nil t o2 nil nil t))
          (top-fn (xa-air-pick-top-fn (xa-cmod-xcmfuns cmod0) 0))
          (fn-lbl-map0 (xa-air-build-fn-lbl-map cmod0 top-fn))
          (lr (xa-air-l-lower-mod-cmod-opts cmod0 top-fn (list "module" t nil)))

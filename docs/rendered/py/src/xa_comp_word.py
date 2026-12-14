@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1012,6 +1012,14 @@ def xa_word_rt_nogc_p(rtn):
                     "rt_mut_bytes_color_conv",
                     "rt_mut_bytes_png_unfilter",
                     "rt_mut_bytes_yuv420_to_rgba",
+                    "rt_ffi_zc_aes128_gcm_seal",
+                    "rt_ffi_zc_aes128_gcm_open",
+                    "rt_ffi_zc_aes256_gcm_seal",
+                    "rt_ffi_zc_aes256_gcm_open",
+                    "rt_ffi_zc_chacha20_poly1305_seal",
+                    "rt_ffi_zc_chacha20_poly1305_open",
+                    "rt_ffi_zc_sha256",
+                    "rt_ffi_zc_hmac_sha256",
                     "rt_w1d_val_to_low_u64",
                     "rt_b_u64_add_carry",
                     "rt_b_u64_sub_borrow",
@@ -1226,7 +1234,8 @@ def xa_word_rt_arity6_p(rtn):
         "rt_fbip_i32_vec_vp8l_xform",
         "rt_b_u8_vec_vp8_lpf",
         "rt_fbip_u8_vec_vp8_lpf",
-        "rt_mut_bytes_swizzle4"
+        "rt_mut_bytes_swizzle4",
+        "rt_ffi_zc_hmac_sha256"
     )
 
 # Runtime labels taking exactly seven arguments for the backend ABI descriptors: R4/R5 7-arg builtins.
@@ -1313,7 +1322,8 @@ def xa_word_rt_arity4_p(rtn):
         "rt_mut_bytes_fill",
         "rt_r5_vp8l_xform_hw",
         "rt_r5_idct8x8_hw",
-        "rt_r5_vp8_lpf_hw"
+        "rt_r5_vp8_lpf_hw",
+        "rt_ffi_zc_sha256"
     )
 
 # Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
@@ -1332,6 +1342,46 @@ def xa_word_rt_arity9_p(rtn):
         if stringp(rtn)
         else None
     )
+
+# Runtime labels taking exactly twelve arguments: zero-copy borrowed-buffer AEAD `!ffi` wrappers.
+def xa_word_rt_arity12_p(rtn):
+    return xa_str_in(
+        rtn,
+        "rt_ffi_zc_aes128_gcm_seal",
+        "rt_ffi_zc_aes128_gcm_open",
+        "rt_ffi_zc_aes256_gcm_seal",
+        "rt_ffi_zc_aes256_gcm_open",
+        "rt_ffi_zc_chacha20_poly1305_seal",
+        "rt_ffi_zc_chacha20_poly1305_open"
+    )
+
+# True when `rtn` is one of the 8 zero-copy borrowed-buffer crypto `!ffi` wrappers (all nogc, fixnum-returning).
+def xa_word_rt_zc_ffi_p(rtn):
+    return al_or(
+        xa_word_rt_arity12_p(rtn),
+        lambda: (al_equal(rtn, "rt_ffi_zc_sha256") or al_equal(rtn, "rt_ffi_zc_hmac_sha256"))
+    )
+
+# Lowering descriptor `(min max rt-name cap)` for the 8 zero-copy crypto `!ffi` builtins, or nil.
+def xa_word_zc_ffi_lower_builtin(hn):
+    if al_equal(hn, "ffi-aes128-gcm-seal"):
+        return [12, 12, "rt_ffi_zc_aes128_gcm_seal", "ffi"]
+    elif al_equal(hn, "ffi-aes128-gcm-open"):
+        return [12, 12, "rt_ffi_zc_aes128_gcm_open", "ffi"]
+    elif al_equal(hn, "ffi-aes256-gcm-seal"):
+        return [12, 12, "rt_ffi_zc_aes256_gcm_seal", "ffi"]
+    elif al_equal(hn, "ffi-aes256-gcm-open"):
+        return [12, 12, "rt_ffi_zc_aes256_gcm_open", "ffi"]
+    elif al_equal(hn, "ffi-chacha20-poly1305-seal"):
+        return [12, 12, "rt_ffi_zc_chacha20_poly1305_seal", "ffi"]
+    elif al_equal(hn, "ffi-chacha20-poly1305-open"):
+        return [12, 12, "rt_ffi_zc_chacha20_poly1305_open", "ffi"]
+    elif al_equal(hn, "ffi-sha256"):
+        return [4, 4, "rt_ffi_zc_sha256", "ffi"]
+    elif al_equal(hn, "ffi-hmac-sha256"):
+        return [6, 6, "rt_ffi_zc_hmac_sha256", "ffi"]
+    else:
+        return None
 
 # Byte width of an append routine (`rt_b_` or `rt_fbip_strbuf_push_uN`), or 0 for any other label.
 def xa_word_push_rt_width(rtn):

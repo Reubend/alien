@@ -320,23 +320,24 @@ fun xaAirRtW1dSha256BlockRoutine(): Any? {
         listOf(listOf("st", "ptr"), listOf("blk", "i64"), listOf("nblks", "i64")),
         "->",
         null,
-        listOf("attrs", "noguard"),
+        listOf("attrs", "noguard", "no-tc"),
         listOf("if", listOf("<=", "nblks", 0L), listOf("ret")),
         listOf(
             "let",
             listOf(
-                listOf("wbuf", "ptr", listOf("alloca", 264L)),
+                listOf("wbuf", "ptr", listOf("alloca", 256L)),
+                listOf("stslot", "ptr", listOf("alloca", 8L)),
                 listOf("bp", "ptr", listOf("i64->ptr", "blk")),
                 listOf("nrem", "i64", "nblks")
             ),
-            listOf("store", "i64", "wbuf", 256L, listOf("ptr->i64", "st")),
+            listOf("store", "i64", "stslot", 0L, listOf("ptr->i64", "st")),
             listOf(
                 "while",
                 listOf(">", "nrem", 0L),
                 listOf(
                     "let*",
                     listOf(
-                        listOf("stp0", "ptr", listOf("i64->ptr", listOf("load", "i64", "wbuf", 256L))),
+                        listOf("stp0", "ptr", listOf("i64->ptr", listOf("load", "i64", "stslot", 0L))),
                         listOf("kptr", "ptr", listOf("i64->ptr", listOf("val->i64", listOf("data", "rt_d_sha_k64")))),
                         listOf("wp", "ptr", "wbuf"),
                         listOf("a", "i64", listOf("zext", "i64", listOf("load", "i32", "stp0", 0L))),
@@ -347,47 +348,46 @@ fun xaAirRtW1dSha256BlockRoutine(): Any? {
                         listOf("f", "i64", listOf("zext", "i64", listOf("load", "i32", "stp0", 20L))),
                         listOf("g", "i64", listOf("zext", "i64", listOf("load", "i32", "stp0", 24L))),
                         listOf("h", "i64", listOf("zext", "i64", listOf("load", "i32", "stp0", 28L))),
-                        listOf("rem", "i64", 2L)
+                        listOf("woff", "i64", 0L)
                     ),
                     listOf(
                         "progn",
                         listOf(
                             "while",
-                            listOf(">", "rem", 0L),
+                            listOf("<", "woff", 64L),
                             listOf(
                                 "progn",
+                                listOf("set!", "wp", listOf("ptr+", "wbuf", "woff")),
                                 Pair("let", Pair(listOf(
                                     listOf("q01", "i64", listOf("bswap64", listOf("load", "i64", "bp", 0L))),
                                     listOf("q23", "i64", listOf("bswap64", listOf("load", "i64", "bp", 8L)))
                                 ), r0_3)),
-                                listOf("set!", "wp", listOf("ptr+", "wp", 16L)),
+                                listOf("set!", "wp", listOf("ptr+", "wbuf", listOf("+", "woff", 16L))),
                                 listOf("set!", "kptr", listOf("ptr+", "kptr", 32L)),
                                 Pair("let", Pair(listOf(
                                     listOf("q01", "i64", listOf("bswap64", listOf("load", "i64", "bp", 16L))),
                                     listOf("q23", "i64", listOf("bswap64", listOf("load", "i64", "bp", 24L)))
                                 ), r4_7)),
                                 listOf("set!", "bp", listOf("ptr+", "bp", 32L)),
-                                listOf("set!", "wp", listOf("ptr+", "wp", 16L)),
                                 listOf("set!", "kptr", listOf("ptr+", "kptr", 32L)),
-                                listOf("set!", "rem", listOf("-", "rem", 1L))
+                                listOf("set!", "woff", listOf("+", "woff", 32L))
                             )
                         ),
-                        listOf("set!", "rem", 6L),
+                        listOf("set!", "woff", 64L),
                         listOf(
                             "while",
-                            listOf(">", "rem", 0L),
-                            Pair("progn", append(
+                            listOf("<", "woff", 256L),
+                            Pair("progn", Pair(listOf("set!", "wp", listOf("ptr+", "wbuf", "woff")), append(
                                 r_sched8,
                                 listOf(
-                                    listOf("set!", "wp", listOf("ptr+", "wp", 32L)),
                                     listOf("set!", "kptr", listOf("ptr+", "kptr", 64L)),
-                                    listOf("set!", "rem", listOf("-", "rem", 1L))
+                                    listOf("set!", "woff", listOf("+", "woff", 32L))
                                 )
-                            ))
+                            )))
                         ),
                         listOf(
                             "let",
-                            listOf(listOf("stp", "ptr", listOf("i64->ptr", listOf("load", "i64", "wbuf", 256L)))),
+                            listOf(listOf("stp", "ptr", listOf("i64->ptr", listOf("load", "i64", "stslot", 0L)))),
                             listOf(
                                 "store",
                                 "i32",
@@ -486,7 +486,7 @@ fun xaAirRtW1dSha256BlockRoutine(): Any? {
                 listOf(listOf("wbase", "i64", listOf("ptr->i64", "wbuf")), listOf("wi", "i64", 0L)),
                 listOf(
                     "while",
-                    listOf("<", "wi", 264L),
+                    listOf("<", "wi", 256L),
                     listOf("store-rel", "i64", listOf("i64->ptr", listOf("+", "wbase", "wi")), 0L, 0L),
                     listOf("set!", "wi", listOf("+", "wi", 8L))
                 )
@@ -8728,7 +8728,10 @@ fun xaAirRtW1dRoutines(): Any? {
                 xaAirRtW1dHmacRoutines(),
                 xaAppendFast(
                     xaAirRtW1dSha1Routines(),
-                    xaAppendFast(xaAirRtW1dModexpRoutines(), xaAirRtW1dSivRoutines())
+                    xaAppendFast(
+                        xaAirRtW1dModexpRoutines(),
+                        xaAppendFast(xaAirRtW1dSivRoutines(), xaAirRtW1dZcCryptoRoutines())
+                    )
                 )
             )
         ),

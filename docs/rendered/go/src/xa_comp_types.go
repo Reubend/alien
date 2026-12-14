@@ -2121,6 +2121,19 @@ func xaTypBuiltinArgType(hn any, argc any, idx any) any {
 				return 1
 			} else if (alEqual(argc, 3) && alTruthy(xaStrIn(hn, "ffi-f64-dot-ptr", "ffi-f64-dot-norm-ptr"))) {
 				return "int"
+			} else if ((alEqual(argc, 4) && alEqual(hn, "ffi-sha256")) ||
+				(alEqual(argc, 6) && alEqual(hn, "ffi-hmac-sha256")) ||
+				(alEqual(argc, 12) &&
+					alTruthy(xaStrIn(
+						hn,
+						"ffi-aes128-gcm-seal",
+						"ffi-aes128-gcm-open",
+						"ffi-aes256-gcm-seal",
+						"ffi-aes256-gcm-open",
+						"ffi-chacha20-poly1305-seal",
+						"ffi-chacha20-poly1305-open",
+					)))) {
+				return "int"
 			} else if ((alEqual(hn, "fx-") && (alEqual(argc, 1) || alEqual(argc, 2))) ||
 				(alEqual(argc, 2) &&
 					alTruthy(xaStrIn(

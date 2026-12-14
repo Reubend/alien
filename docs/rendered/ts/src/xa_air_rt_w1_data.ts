@@ -343,23 +343,24 @@ export function xaAirRtW1dSha256BlockRoutine(): unknown {
     [[sym("st"), sym("ptr")], [sym("blk"), sym("i64")], [sym("nblks"), sym("i64")]],
     sym("->"),
     null,
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs"), sym("noguard"), sym("no-tc")],
     [sym("if"), [sym("<="), sym("nblks"), 0n], [sym("ret")]],
     [
       sym("let"),
       [
-        [sym("wbuf"), sym("ptr"), [sym("alloca"), 264n]],
+        [sym("wbuf"), sym("ptr"), [sym("alloca"), 256n]],
+        [sym("stslot"), sym("ptr"), [sym("alloca"), 8n]],
         [sym("bp"), sym("ptr"), [sym("i64->ptr"), sym("blk")]],
         [sym("nrem"), sym("i64"), sym("nblks")]
       ],
-      [sym("store"), sym("i64"), sym("wbuf"), 256n, [sym("ptr->i64"), sym("st")]],
+      [sym("store"), sym("i64"), sym("stslot"), 0n, [sym("ptr->i64"), sym("st")]],
       [
         sym("while"),
         [sym(">"), sym("nrem"), 0n],
         [
           sym("let*"),
           [
-            [sym("stp0"), sym("ptr"), [sym("i64->ptr"), [sym("load"), sym("i64"), sym("wbuf"), 256n]]],
+            [sym("stp0"), sym("ptr"), [sym("i64->ptr"), [sym("load"), sym("i64"), sym("stslot"), 0n]]],
             [sym("kptr"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_sha_k64"]]]],
             [sym("wp"), sym("ptr"), sym("wbuf")],
             [sym("a"), sym("i64"), [sym("zext"), sym("i64"), [sym("load"), sym("i32"), sym("stp0"), 0n]]],
@@ -370,15 +371,16 @@ export function xaAirRtW1dSha256BlockRoutine(): unknown {
             [sym("f"), sym("i64"), [sym("zext"), sym("i64"), [sym("load"), sym("i32"), sym("stp0"), 20n]]],
             [sym("g"), sym("i64"), [sym("zext"), sym("i64"), [sym("load"), sym("i32"), sym("stp0"), 24n]]],
             [sym("h"), sym("i64"), [sym("zext"), sym("i64"), [sym("load"), sym("i32"), sym("stp0"), 28n]]],
-            [sym("rem"), sym("i64"), 2n]
+            [sym("woff"), sym("i64"), 0n]
           ],
           [
             sym("progn"),
             [
               sym("while"),
-              [sym(">"), sym("rem"), 0n],
+              [sym("<"), sym("woff"), 64n],
               [
                 sym("progn"),
+                [sym("set!"), sym("wp"), [sym("ptr+"), sym("wbuf"), sym("woff")]],
                 cons(
                   sym("let"),
                   cons(
@@ -389,7 +391,7 @@ export function xaAirRtW1dSha256BlockRoutine(): unknown {
                     r0_3
                   )
                 ),
-                [sym("set!"), sym("wp"), [sym("ptr+"), sym("wp"), 16n]],
+                [sym("set!"), sym("wp"), [sym("ptr+"), sym("wbuf"), [sym("+"), sym("woff"), 16n]]],
                 [sym("set!"), sym("kptr"), [sym("ptr+"), sym("kptr"), 32n]],
                 cons(
                   sym("let"),
@@ -402,30 +404,31 @@ export function xaAirRtW1dSha256BlockRoutine(): unknown {
                   )
                 ),
                 [sym("set!"), sym("bp"), [sym("ptr+"), sym("bp"), 32n]],
-                [sym("set!"), sym("wp"), [sym("ptr+"), sym("wp"), 16n]],
                 [sym("set!"), sym("kptr"), [sym("ptr+"), sym("kptr"), 32n]],
-                [sym("set!"), sym("rem"), [sym("-"), sym("rem"), 1n]]
+                [sym("set!"), sym("woff"), [sym("+"), sym("woff"), 32n]]
               ]
             ],
-            [sym("set!"), sym("rem"), 6n],
+            [sym("set!"), sym("woff"), 64n],
             [
               sym("while"),
-              [sym(">"), sym("rem"), 0n],
+              [sym("<"), sym("woff"), 256n],
               cons(
                 sym("progn"),
-                append(
-                  r_sched8,
-                  [
-                    [sym("set!"), sym("wp"), [sym("ptr+"), sym("wp"), 32n]],
-                    [sym("set!"), sym("kptr"), [sym("ptr+"), sym("kptr"), 64n]],
-                    [sym("set!"), sym("rem"), [sym("-"), sym("rem"), 1n]]
-                  ]
+                cons(
+                  [sym("set!"), sym("wp"), [sym("ptr+"), sym("wbuf"), sym("woff")]],
+                  append(
+                    r_sched8,
+                    [
+                      [sym("set!"), sym("kptr"), [sym("ptr+"), sym("kptr"), 64n]],
+                      [sym("set!"), sym("woff"), [sym("+"), sym("woff"), 32n]]
+                    ]
+                  )
                 )
               )
             ],
             [
               sym("let"),
-              [[sym("stp"), sym("ptr"), [sym("i64->ptr"), [sym("load"), sym("i64"), sym("wbuf"), 256n]]]],
+              [[sym("stp"), sym("ptr"), [sym("i64->ptr"), [sym("load"), sym("i64"), sym("stslot"), 0n]]]],
               [
                 sym("store"),
                 sym("i32"),
@@ -524,7 +527,7 @@ export function xaAirRtW1dSha256BlockRoutine(): unknown {
         [[sym("wbase"), sym("i64"), [sym("ptr->i64"), sym("wbuf")]], [sym("wi"), sym("i64"), 0n]],
         [
           sym("while"),
-          [sym("<"), sym("wi"), 264n],
+          [sym("<"), sym("wi"), 256n],
           [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("wbase"), sym("wi")]], 0n, 0n],
           [sym("set!"), sym("wi"), [sym("+"), sym("wi"), 8n]]
         ]
@@ -9870,7 +9873,10 @@ export function xaAirRtW1dRoutines(): unknown {
         xaAirRtW1dHmacRoutines(),
         xaAppendFast(
           xaAirRtW1dSha1Routines(),
-          xaAppendFast(xaAirRtW1dModexpRoutines(), xaAirRtW1dSivRoutines())
+          xaAppendFast(
+            xaAirRtW1dModexpRoutines(),
+            xaAppendFast(xaAirRtW1dSivRoutines(), xaAirRtW1dZcCryptoRoutines())
+          )
         )
       )
     ),

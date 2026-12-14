@@ -135,7 +135,7 @@ fun xclA64Br(w: Long, addr: Long): Any? {
             )
         }
         (w and 4227858432L) == 2483027968L -> {
-            return xclBad(4L, "bl (leaves must not call out)")
+            return xclIns(4L, 18L, null, null, null, addr + (4L * xclAsx(xclAb(w, 0L, 26L), 26L)), "bl")
         }
         else -> {
             return xclBad(4L, "unmodeled branch/system word 0x" + xclHex(w))
@@ -414,6 +414,9 @@ fun xclAls(ld: Boolean, keys: Any?, mem: Any?, txt: String, sx: Boolean): Any? {
         ld -> {
             return xclIns(4L, 1L, keys, null, mem, -1L, txt)
         }
+        keys == null -> {
+            return vecSet(xclIns(4L, 2L, null, null, mem, -1L, txt), 9L, 0L)
+        }
         xavListLen(keys) == 1L -> {
             return xclIns(4L, 1L, null, keys, mem, -1L, txt)
         }
@@ -469,6 +472,15 @@ fun xclA64Ls(w: Long): Any? {
     val key = if (v == 1L) xclAvk(rt) else rt
     val keys = if (v == 0L && rt == 31L) null else listOf(key)
     when {
+        ((w and 1073740800L) == 148896768L && (size == 0L || size == 3L)) -> {
+            return xclIns(4L, 24L, keys, null, listOf(rn, -1L, 0L, 1L shl size, 1L, 1L), -1L, "ldar")
+        }
+        (w and 4294966272L) == 3361733632L -> {
+            return xclIns(4L, 23L, keys, listOf(rn), null, -1L, "ldaxr")
+        }
+        (w and 4292934656L) == 3355507712L -> {
+            return xclIns(4L, 23L, xclAz(xclAb(w, 16L, 5L)), Pair(rn, keys), null, -1L, "stlxr")
+        }
         (w and 989855744L) == 402653184L -> {
             return xclBad(4L, "pc-relative literal load (inline data in .text)")
         }
@@ -544,18 +556,40 @@ fun xclA64Ls(w: Long): Any? {
             val rt2 = xclAb(w, 10L, 5L)
             val k2 = if (v == 1L) xclAvk(rt2) else rt2
             val ks = xavAppendFast(keys, if (v == 0L && rt2 == 31L) null else listOf(k2))
-            if (m == 1L || m == 3L || o2 == 3L || (v == 0L && o2 == 1L)) {
-                return xclBad(4L, "unmodeled load/store pair (writeback)")
-            } else {
-                return xclIns(
-                    4L,
-                    0L,
-                    if (ld != null) ks else null,
-                    if (ld != null) null else ks,
-                    listOf(rn, -1L, xclAsx(xclAb(w, 15L, 7L), 7L) * wd, 2L * wd, if (ld != null) 1L else 2L, 1L),
-                    -1L,
-                    "ldp/stp"
-                )
+            when {
+                (v == 0L && o2 == 2L && ((m == 3L && !(ld != null)) || (m == 1L && ld != null)) && rn == 31L) -> {
+                    return vecSet(
+                        vecSet(
+                            xclIns(
+                                4L,
+                                22L,
+                                if (ld != null) ks else null,
+                                if (ld != null) null else ks,
+                                listOf(rn, -1L, 0L, 16L, if (ld != null) 1L else 2L, 1L),
+                                -1L,
+                                "ldp/stp-wb"
+                            ),
+                            9L,
+                            xclAsx(xclAb(w, 15L, 7L), 7L) * wd
+                        ),
+                        10L,
+                        listOf(rt, rt2)
+                    )
+                }
+                (m == 1L || m == 3L || o2 == 3L || (v == 0L && o2 == 1L)) -> {
+                    return xclBad(4L, "unmodeled load/store pair (writeback)")
+                }
+                else -> {
+                    return xclIns(
+                        4L,
+                        0L,
+                        if (ld != null) ks else null,
+                        if (ld != null) null else ks,
+                        listOf(rn, -1L, xclAsx(xclAb(w, 15L, 7L), 7L) * wd, 2L * wd, if (ld != null) 1L else 2L, 1L),
+                        -1L,
+                        "ldp/stp"
+                    )
+                }
             }
         }
         else -> {

@@ -5397,7 +5397,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             [[sym("ctx"), sym("i64")]],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), -1]
         ],
         [
@@ -5406,7 +5406,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             [[sym("st"), sym("i64")], [sym("blk"), sym("i64")], [sym("n"), sym("i64")], [sym("kp"), sym("i64")]],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), 0]
         ],
         [
@@ -5415,7 +5415,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             [[sym("ctx"), sym("i64")]],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), -1]
         ],
         [
@@ -5424,7 +5424,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             [[sym("stp"), sym("i64")], [sym("rcp"), sym("i64")]],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), 0]
         ],
         [
@@ -5439,7 +5439,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             ],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), 0]
         ],
         [
@@ -5453,7 +5453,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             ],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), 0]
         ],
         [
@@ -5467,7 +5467,7 @@ def xa_air_rt_w1d_simd_x64_stubs():
             ],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret"), 0]
         ]
     ]

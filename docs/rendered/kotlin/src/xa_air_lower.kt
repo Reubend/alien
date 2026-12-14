@@ -4178,7 +4178,9 @@ fun xaAirLRtBuiltinLo(hn: Any?): Any? {
             return listOf(4L, 4L, "rt_str_range_eq", null)
         }
         else -> {
-            return (xaAirLRtBuiltinEb(hn) != null || xaAirLW13FpBuiltin(hn) != null)
+            return (xaAirLRtBuiltinEb(hn) != null ||
+                xaAirLW13FpBuiltin(hn) != null ||
+                xaWordZcFfiLowerBuiltin(hn) != null)
         }
     }
 }

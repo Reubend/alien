@@ -384,6 +384,8 @@ pub fn xa_be_a64_rt_fixed_arity_1(rt_name: Val) -> Val {
         8
     } else if al_truthy(&(xa_word_rt_arity9_p(rt_name))) {
         9
+    } else if al_truthy(&(xa_word_rt_arity12_p(rt_name))) {
+        12
     } else {
         match rt_name.len() {
             6 => {

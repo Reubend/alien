@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1112,6 +1112,14 @@ function xaWordRtNogcP(rtn) {
             "rt_mut_bytes_color_conv",
             "rt_mut_bytes_png_unfilter",
             "rt_mut_bytes_yuv420_to_rgba",
+            "rt_ffi_zc_aes128_gcm_seal",
+            "rt_ffi_zc_aes128_gcm_open",
+            "rt_ffi_zc_aes256_gcm_seal",
+            "rt_ffi_zc_aes256_gcm_open",
+            "rt_ffi_zc_chacha20_poly1305_seal",
+            "rt_ffi_zc_chacha20_poly1305_open",
+            "rt_ffi_zc_sha256",
+            "rt_ffi_zc_hmac_sha256",
             "rt_w1d_val_to_low_u64",
             "rt_b_u64_add_carry",
             "rt_b_u64_sub_borrow",
@@ -1342,7 +1350,8 @@ function xaWordRtArity6P(rtn) {
     "rt_fbip_i32_vec_vp8l_xform",
     "rt_b_u8_vec_vp8_lpf",
     "rt_fbip_u8_vec_vp8_lpf",
-    "rt_mut_bytes_swizzle4"
+    "rt_mut_bytes_swizzle4",
+    "rt_ffi_zc_hmac_sha256"
   );
 }
 
@@ -1434,7 +1443,8 @@ function xaWordRtArity4P(rtn) {
     "rt_mut_bytes_fill",
     "rt_r5_vp8l_xform_hw",
     "rt_r5_idct8x8_hw",
-    "rt_r5_vp8_lpf_hw"
+    "rt_r5_vp8_lpf_hw",
+    "rt_ffi_zc_sha256"
   );
 }
 
@@ -1454,6 +1464,50 @@ function xaWordRtArity9P(rtn) {
       )
       : null
   );
+}
+
+/** Runtime labels taking exactly twelve arguments: zero-copy borrowed-buffer AEAD `!ffi` wrappers. */
+function xaWordRtArity12P(rtn) {
+  return xaStrIn(
+    rtn,
+    "rt_ffi_zc_aes128_gcm_seal",
+    "rt_ffi_zc_aes128_gcm_open",
+    "rt_ffi_zc_aes256_gcm_seal",
+    "rt_ffi_zc_aes256_gcm_open",
+    "rt_ffi_zc_chacha20_poly1305_seal",
+    "rt_ffi_zc_chacha20_poly1305_open"
+  );
+}
+
+/** True when `rtn` is one of the 8 zero-copy borrowed-buffer crypto `!ffi` wrappers (all nogc, fixnum-returning). */
+function xaWordRtZcFfiP(rtn) {
+  return al_or(
+    xaWordRtArity12P(rtn),
+    () => (al_equal(rtn, "rt_ffi_zc_sha256") || al_equal(rtn, "rt_ffi_zc_hmac_sha256"))
+  );
+}
+
+/** Lowering descriptor `(min max rt-name cap)` for the 8 zero-copy crypto `!ffi` builtins, or nil. */
+function xaWordZcFfiLowerBuiltin(hn) {
+  if (al_equal(hn, "ffi-aes128-gcm-seal")) {
+    return [12n, 12n, "rt_ffi_zc_aes128_gcm_seal", "ffi"];
+  } else if (al_equal(hn, "ffi-aes128-gcm-open")) {
+    return [12n, 12n, "rt_ffi_zc_aes128_gcm_open", "ffi"];
+  } else if (al_equal(hn, "ffi-aes256-gcm-seal")) {
+    return [12n, 12n, "rt_ffi_zc_aes256_gcm_seal", "ffi"];
+  } else if (al_equal(hn, "ffi-aes256-gcm-open")) {
+    return [12n, 12n, "rt_ffi_zc_aes256_gcm_open", "ffi"];
+  } else if (al_equal(hn, "ffi-chacha20-poly1305-seal")) {
+    return [12n, 12n, "rt_ffi_zc_chacha20_poly1305_seal", "ffi"];
+  } else if (al_equal(hn, "ffi-chacha20-poly1305-open")) {
+    return [12n, 12n, "rt_ffi_zc_chacha20_poly1305_open", "ffi"];
+  } else if (al_equal(hn, "ffi-sha256")) {
+    return [4n, 4n, "rt_ffi_zc_sha256", "ffi"];
+  } else if (al_equal(hn, "ffi-hmac-sha256")) {
+    return [6n, 6n, "rt_ffi_zc_hmac_sha256", "ffi"];
+  } else {
+    return null;
+  }
 }
 
 /** Byte width of an append routine (`rt_b_` or `rt_fbip_strbuf_push_uN`), or 0 for any other label. */

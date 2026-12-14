@@ -159,7 +159,15 @@ function xclA64Br(w, addr) {
       "tbz/tbnz"
     );
   } else if (((w & 4227858432n) === 2483027968n)) {
-    return xclBad(4n, "bl (leaves must not call out)");
+    return xclIns(
+      4n,
+      18n,
+      null,
+      null,
+      null,
+      al_wrap((addr + al_wrap((4n * xclAsx(xclAb(w, 0n, 26n), 26n))))),
+      "bl"
+    );
   } else {
     return xclBad(4n, ("unmodeled branch/system word 0x" + xclHex(w)));
   }
@@ -365,6 +373,8 @@ function xclAls(ld, keys, mem, txt, sx) {
     return xclIns(4n, 0n, keys, null, mem, -1n, txt);
   } else if (al_truthy(ld)) {
     return xclIns(4n, 1n, keys, null, mem, -1n, txt);
+  } else if ((keys === null)) {
+    return vecSet(xclIns(4n, 2n, null, null, mem, -1n, txt), 9n, 0n);
   } else if ((xavListLen(keys) === 1n)) {
     return xclIns(4n, 1n, null, keys, mem, -1n, txt);
   } else {
@@ -412,7 +422,13 @@ function xclA64Ls(w) {
   const opc = xclAb(w, 22n, 2n);
   const key = ((v === 1n) ? xclAvk(rt) : rt);
   const keys = (((v === 0n) && (rt === 31n)) ? null : [key]);
-  if (((w & 989855744n) === 402653184n)) {
+  if ((((w & 1073740800n) === 148896768n) && ((size === 0n) || (size === 3n)))) {
+    return xclIns(4n, 24n, keys, null, [rn, -1n, 0n, al_wrap((1n << (size & 63n))), 1n, 1n], -1n, "ldar");
+  } else if (((w & 4294966272n) === 3361733632n)) {
+    return xclIns(4n, 23n, keys, [rn], null, -1n, "ldaxr");
+  } else if (((w & 4292934656n) === 3355507712n)) {
+    return xclIns(4n, 23n, xclAz(xclAb(w, 16n, 5n)), cons(rn, keys), null, -1n, "stlxr");
+  } else if (((w & 989855744n) === 402653184n)) {
     return xclBad(4n, "pc-relative literal load (inline data in .text)");
   } else if (((w & 989855744n) === 956301312n)) {
     const wl = xclAlsWl(size, v, opc);
@@ -460,7 +476,28 @@ function xclA64Ls(w) {
     const rt2 = xclAb(w, 10n, 5n);
     const k2 = ((v === 1n) ? xclAvk(rt2) : rt2);
     const ks = xavAppendFast(keys, (((v === 0n) && (rt2 === 31n)) ? null : [k2]));
-    if (((m === 1n) || (m === 3n) || (o2 === 3n) || ((v === 0n) && (o2 === 1n)))) {
+    if (((v === 0n) &&
+      (o2 === 2n) &&
+      (((m === 3n) && (!al_truthy(ld))) || ((m === 1n) && al_truthy(ld))) &&
+      (rn === 31n))) {
+      return vecSet(
+        vecSet(
+          xclIns(
+            4n,
+            22n,
+            (al_truthy(ld) ? ks : null),
+            (al_truthy(ld) ? null : ks),
+            [rn, -1n, 0n, 16n, (al_truthy(ld) ? 1n : 2n), 1n],
+            -1n,
+            "ldp/stp-wb"
+          ),
+          9n,
+          al_wrap((xclAsx(xclAb(w, 15n, 7n), 7n) * wd))
+        ),
+        10n,
+        [rt, rt2]
+      );
+    } else if (((m === 1n) || (m === 3n) || (o2 === 3n) || ((v === 0n) && (o2 === 1n)))) {
       return xclBad(4n, "unmodeled load/store pair (writeback)");
     } else {
       return xclIns(

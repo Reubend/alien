@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 109 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -231,17 +231,30 @@ pub fn xa_air_rt_target_x64_sysv_p(target: Val) -> Val {
     )
 }
 
-/// True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
-/// AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+/// True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+/// hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
 pub fn xa_air_rt_target_a64_hw_aead_p(target: Val) -> Val {
     let ch = xa_air_rt_target_chain(target);
     (
         (!((xa_air_rt_in_list_p("aarch64", ch)).is_none())) &&
         (
             (xa_air_rt_in_list_p("windows", ch)).is_none() &&
-            (!al_truthy(&(xa_air_rt_target_apple_p(target))))
+            (
+                (xa_air_rt_in_list_p("freestanding", ch)).is_none() &&
+                (!al_truthy(&(xa_air_rt_target_apple_p(target))))
+            )
         )
     )
+}
+
+/// True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD.
+pub fn xa_air_rt_target_apple_a64_p(target: Val) -> Val {
+    let ch = xa_air_rt_target_chain(target);
+    if (!((xa_air_rt_in_list_p("aarch64", ch)).is_none())) {
+        xa_air_rt_target_apple_p(target)
+    } else {
+        None
+    }
 }
 
 /// Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
@@ -282,10 +295,13 @@ pub fn xa_air_rt_full_merged_forms_for(target: Val) -> Val {
         let f1 = (if al_truthy(&(xa_air_rt_target_x64_sysv_p(target))) { f0 } else { (if al_truthy(&(xa_air_rt_target_a64_hw_aead_p(target))) { xa_append_fast(
             xa_append_fast(f0, xa_air_rt_w1d_aead_a64_stubs()),
             xa_air_rt_w1d_modexp_nonx64_stubs()
+        ) } else { (if al_truthy(&(xa_air_rt_target_apple_a64_p(target))) { xa_append_fast(
+            xa_append_fast(f0, xa_air_rt_w1d_aead_apple_stubs()),
+            xa_air_rt_w1d_modexp_nonx64_stubs()
         ) } else { xa_append_fast(
             xa_append_fast(f0, xa_air_rt_w1d_aead_nonx64_stubs()),
             xa_air_rt_w1d_modexp_nonx64_stubs()
-        ) }) });
+        ) }) }) });
         if al_truthy(&(xa_air_rt_target_x64_sysv_p(target))) {
             f1
         } else {
@@ -732,6 +748,14 @@ fn xa_air_rt_bclo_table_b(m1: Val) -> Val {
         vec!["ext_bytes_f32_certify_slab", 5, "rt_b_ext_bytes_f32_certify_slab"],
         vec!["ffi_secret_alloc", 1, "rt_ffi_secret_alloc"],
         vec!["ffi_zeroize", 2, "rt_ffi_zeroize"],
+        vec!["ffi_aes128_gcm_seal", 12, "rt_ffi_zc_aes128_gcm_seal"],
+        vec!["ffi_aes128_gcm_open", 12, "rt_ffi_zc_aes128_gcm_open"],
+        vec!["ffi_aes256_gcm_seal", 12, "rt_ffi_zc_aes256_gcm_seal"],
+        vec!["ffi_aes256_gcm_open", 12, "rt_ffi_zc_aes256_gcm_open"],
+        vec!["ffi_chacha20_poly1305_seal", 12, "rt_ffi_zc_chacha20_poly1305_seal"],
+        vec!["ffi_chacha20_poly1305_open", 12, "rt_ffi_zc_chacha20_poly1305_open"],
+        vec!["ffi_sha256", 4, "rt_ffi_zc_sha256"],
+        vec!["ffi_hmac_sha256", 6, "rt_ffi_zc_hmac_sha256"],
         vec!["sys_fd_read_ptr", 3],
         vec!["sys_fd_read_exact_ptr", 3],
         vec!["sys_fd_write_ptr", 3],

@@ -1080,6 +1080,7 @@ fun xatCompilerModules(): Any? {
         "xa_air_rt_w1_data_hmac",
         "xa_air_rt_w1_data_modexp",
         "xa_air_rt_w1_data_siv",
+        "xa_air_rt_w1_data_zc_crypto",
         "xa_air_rt_w1_sys",
         "xa_air_rt_w1_sys_gc",
         "xa_air_rt_w1_sys_gc_b",

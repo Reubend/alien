@@ -1509,11 +1509,15 @@ def xa_air_rt_jit_skip_key_p(s):
                     if ((al_len(s) >= 7) and al_equal(al_sub(s, 0, 7), "rt_ffi_"))
                     else (
                         True
-                        if ((al_len(s) >= 12) and al_equal(al_sub(s, 0, 12), "rt_fbip_ffi_"))
+                        if ((al_len(s) >= 6) and al_equal(al_sub(s, 0, 6), "rt_zc_"))
                         else (
                             True
-                            if ((al_len(s) >= 11) and al_equal(al_sub(s, 0, 11), "rt_clo_ffi_"))
-                            else al_or(xa_air_rt_raw_fd_ptr_sym_p(s), lambda: al_equal(s, "rt_init_main_tc"))
+                            if ((al_len(s) >= 12) and al_equal(al_sub(s, 0, 12), "rt_fbip_ffi_"))
+                            else (
+                                True
+                                if ((al_len(s) >= 11) and al_equal(al_sub(s, 0, 11), "rt_clo_ffi_"))
+                                else al_or(xa_air_rt_raw_fd_ptr_sym_p(s), lambda: al_equal(s, "rt_init_main_tc"))
+                            )
                         )
                     )
                 )

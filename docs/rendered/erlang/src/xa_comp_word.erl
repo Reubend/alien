@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 177 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 180 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_word_builtin_info/1, xa_word_push_p/1, xa_word_pushf_p/1, xa_word_pure2_p/1, xa_word_f64load_p/1, xa_word_case_p/1, xa_word_xxh_p/1, xa_word_aead4_p/1, xa_word_keccak_p/2, xa_word_sha512_p/1, xa_word_blake2b_p/2, xa_word_sha1_p/2, xa_word_hmac_keyed_p/2, xa_word_modexp_p/2, xa_word_ret_type/2, xa_word_arg_type/3, xa_word_rt_f64_p/1, xa_word_rt_bitop_p/1, xa_word_bitop_lop/1, xa_word_rt_bits_p/1, xa_word_rt_kind/1, xa_word_strbuf_rt_p/1, xa_word_rt_kind_fact/1, xa_word_rt_fix_p/1, xa_word_rt_fixres_p/1, xa_word_rt_nogc_p/1, xa_word_rt_arity2_p/1, xa_word_rt_arity1_p/1, xa_word_ntt_rt_p/1, xa_word_rt_arity3_p/1, xa_word_rt_arity5_p/1, xa_word_rt_arity6_p/1, xa_word_rt_arity7_p/1, xa_word_rt_arity8_p/1, xa_word_rt_arity4_p/1, xa_word_rt_arity9_p/1, xa_word_push_rt_width/1, xa_word_pushf_rt_width/1, xa_word_u8load_width/1, xa_word_u8set_width/1, xa_word_load_rt_kind/1, xa_air_h2l_word_p/7, xa_air_h2l_word_pushf_p/4, xa_air_h2l_word_emit/10, xa_air_h2l_word_emit_mulhi/8, xa_air_h2l_word_owner_guard/4, xa_air_h2l_word_push_store/5, xa_air_h2l_word_emit_push/7, xa_air_h2l_word_push_val/6, xa_air_h2l_word_push_raw/4, xa_air_h2l_word_push_cold/4, xa_air_h2l_word_span/1, xa_air_h2l_word_mem/1, xa_air_h2l_word_value/4, xa_air_h2l_word_str_guards/7, xa_air_h2l_word_fix_check/6, xa_air_h2l_emit_str_word/10, xa_air_h2l_word_emit_wide/10, xa_air_h2l_word_bounds_tr/7, xa_air_h2l_word_guard_trap/8, xa_air_h2l_word_raw_idx/4, xa_air_h2l_word_bounds/7, xa_air_h2l_word_f64_p/3, xa_air_h2l_word_f64_load/5, xa_air_h2l_word_emit_f64/12, xa_air_h2l_word_f2b_p/4, xa_air_h2l_word_emit_f2b/4, xa_air_h2l_word_b2f_p/3, xa_air_h2l_word_b2f_big/5, xa_air_h2l_word_emit_b2f/6, xa_air_h2l_word_bitop_p/4, xa_air_h2l_word_emit_bitop/5, xa_air_h2l_word_u8load_raw/5, xa_air_h2l_word_emit_u8load/9, xa_air_h2l_word_u8set_store/6, xa_air_h2l_word_emit_u8set/8, xa_word_u64_cw_rt_kind/1, xa_word_u64_bclo_specs/0, xa_word_u64_rt1_p/1, xa_word_u64_rt2_p/1, xa_word_u64_rt_p/1, xa_word_u64_canon_rt_p/1, xa_word_u64_bin_lop/1, xa_word_u64_cmp_lop/1, xa_word_u64_norm_i64/1, xa_word_u64_const_i64/4, xa_word_u64_const_canon/4, xa_word_u64_put_map/4, xa_word_u64_lookup/2, xa_word_u64_lookup_canon/2, xa_word_u64_lookup_signed/2, xa_word_u64_has_call_blks/3, xa_word_u64_has_call_insts/3, xa_word_u64_peel_clean_blks/3, xa_word_u64_peel_clean_insts/3, xa_word_u64_peel_edges/5, xa_word_u64_peel_term_edges/3, xa_word_u64_peel_prod_p/3, xa_word_u64_peel_param_ok/7, xa_word_u64_peel_any_param/7, xa_word_u64_peel_sfx/3, xa_word_u64_peel_sfx_free_p/2, xa_word_u64_peel_maps/6, xa_word_u64_peel_add_ps/3, xa_word_u64_peel_add_is/5, xa_word_u64_peel_facts/3, xa_word_u64_peel_vops/3, xa_word_u64_peel_bref/5, xa_word_u64_peel_ops/6, xa_word_u64_peel_ps/3, xa_word_u64_peel_is/6, xa_word_u64_peel_ds/3, xa_word_u64_peel_orig/6, xa_word_u64_peel_clone/6, xa_word_u64_peel_entry/2, xa_word_u64_prod_kind/4, xa_word_u64_scan_prods/10, xa_word_u64_scan_prods_is/11, xa_word_u64_cons_kind/5, xa_word_u64_param_cands/7, xa_word_u64_add_bcands/4, xa_word_u64_edge_ok_p/9, xa_word_u64_edge_prune/11, xa_word_u64_edge_prune_ps/11, xa_word_u64_edges_all_ok/9, xa_word_u64_edge_fix/9, xa_word_u64_mark_box/4, xa_word_u64_scan_puses/14, xa_word_u64_scan_puses_is/8, xa_word_u64_scan_tm_ops/6, xa_word_u64_scan_edge_deps/6, xa_word_u64_filter_umat/4, xa_word_u64_filter_names/3, xa_word_u64_eq_edge_ok_p/8, xa_word_u64_eq_edges_ok/9, xa_word_u64_eq_prune_blks/12, xa_word_u64_eq_prune_ps/12, xa_word_u64_eq_fix/16, xa_word_u64_param_names/3, xa_word_u64_mark_arg/6, xa_word_u64_scan_elide/12, xa_word_u64_scan_elide_is/11, xa_word_u64_ev_bad/12, xa_word_u64_init/11, xa_word_u64_block_params/3, xa_word_u64_blk_setup/9, xa_word_u64_mat_blk/3, xa_word_u64_edge_arg/5, xa_word_u64_edge_args/7, xa_word_u64_term_ops/7, xa_word_u64_close_both/6, xa_word_u64_unbox_op/6, xa_word_u64_as_var/2, xa_word_u64_box_to/5, xa_word_u64_bin_fixsafe_p/3, xa_word_u64_emit_rot/5, xa_word_u64_emit_udiv/5, xa_word_u64_call_p/4, xa_word_u64_emit/8, xa_word_l_cse_addc_fn/1, xa_word_l_sr_umulh/4, xa_word_l_fold_loadx_add/6, xa_word_l_sc_check_imm/4, xa_word_l_sr_umulh_step/29, xa_word_l_sc_resolve_param/13, xa_word_kd_caller_u64_const/3]).
+-export([xa_word_builtin_info/1, xa_word_push_p/1, xa_word_pushf_p/1, xa_word_pure2_p/1, xa_word_f64load_p/1, xa_word_case_p/1, xa_word_xxh_p/1, xa_word_aead4_p/1, xa_word_keccak_p/2, xa_word_sha512_p/1, xa_word_blake2b_p/2, xa_word_sha1_p/2, xa_word_hmac_keyed_p/2, xa_word_modexp_p/2, xa_word_ret_type/2, xa_word_arg_type/3, xa_word_rt_f64_p/1, xa_word_rt_bitop_p/1, xa_word_bitop_lop/1, xa_word_rt_bits_p/1, xa_word_rt_kind/1, xa_word_strbuf_rt_p/1, xa_word_rt_kind_fact/1, xa_word_rt_fix_p/1, xa_word_rt_fixres_p/1, xa_word_rt_nogc_p/1, xa_word_rt_arity2_p/1, xa_word_rt_arity1_p/1, xa_word_ntt_rt_p/1, xa_word_rt_arity3_p/1, xa_word_rt_arity5_p/1, xa_word_rt_arity6_p/1, xa_word_rt_arity7_p/1, xa_word_rt_arity8_p/1, xa_word_rt_arity4_p/1, xa_word_rt_arity9_p/1, xa_word_rt_arity12_p/1, xa_word_rt_zc_ffi_p/1, xa_word_zc_ffi_lower_builtin/1, xa_word_push_rt_width/1, xa_word_pushf_rt_width/1, xa_word_u8load_width/1, xa_word_u8set_width/1, xa_word_load_rt_kind/1, xa_air_h2l_word_p/7, xa_air_h2l_word_pushf_p/4, xa_air_h2l_word_emit/10, xa_air_h2l_word_emit_mulhi/8, xa_air_h2l_word_owner_guard/4, xa_air_h2l_word_push_store/5, xa_air_h2l_word_emit_push/7, xa_air_h2l_word_push_val/6, xa_air_h2l_word_push_raw/4, xa_air_h2l_word_push_cold/4, xa_air_h2l_word_span/1, xa_air_h2l_word_mem/1, xa_air_h2l_word_value/4, xa_air_h2l_word_str_guards/7, xa_air_h2l_word_fix_check/6, xa_air_h2l_emit_str_word/10, xa_air_h2l_word_emit_wide/10, xa_air_h2l_word_bounds_tr/7, xa_air_h2l_word_guard_trap/8, xa_air_h2l_word_raw_idx/4, xa_air_h2l_word_bounds/7, xa_air_h2l_word_f64_p/3, xa_air_h2l_word_f64_load/5, xa_air_h2l_word_emit_f64/12, xa_air_h2l_word_f2b_p/4, xa_air_h2l_word_emit_f2b/4, xa_air_h2l_word_b2f_p/3, xa_air_h2l_word_b2f_big/5, xa_air_h2l_word_emit_b2f/6, xa_air_h2l_word_bitop_p/4, xa_air_h2l_word_emit_bitop/5, xa_air_h2l_word_u8load_raw/5, xa_air_h2l_word_emit_u8load/9, xa_air_h2l_word_u8set_store/6, xa_air_h2l_word_emit_u8set/8, xa_word_u64_cw_rt_kind/1, xa_word_u64_bclo_specs/0, xa_word_u64_rt1_p/1, xa_word_u64_rt2_p/1, xa_word_u64_rt_p/1, xa_word_u64_canon_rt_p/1, xa_word_u64_bin_lop/1, xa_word_u64_cmp_lop/1, xa_word_u64_norm_i64/1, xa_word_u64_const_i64/4, xa_word_u64_const_canon/4, xa_word_u64_put_map/4, xa_word_u64_lookup/2, xa_word_u64_lookup_canon/2, xa_word_u64_lookup_signed/2, xa_word_u64_has_call_blks/3, xa_word_u64_has_call_insts/3, xa_word_u64_peel_clean_blks/3, xa_word_u64_peel_clean_insts/3, xa_word_u64_peel_edges/5, xa_word_u64_peel_term_edges/3, xa_word_u64_peel_prod_p/3, xa_word_u64_peel_param_ok/7, xa_word_u64_peel_any_param/7, xa_word_u64_peel_sfx/3, xa_word_u64_peel_sfx_free_p/2, xa_word_u64_peel_maps/6, xa_word_u64_peel_add_ps/3, xa_word_u64_peel_add_is/5, xa_word_u64_peel_facts/3, xa_word_u64_peel_vops/3, xa_word_u64_peel_bref/5, xa_word_u64_peel_ops/6, xa_word_u64_peel_ps/3, xa_word_u64_peel_is/6, xa_word_u64_peel_ds/3, xa_word_u64_peel_orig/6, xa_word_u64_peel_clone/6, xa_word_u64_peel_entry/2, xa_word_u64_prod_kind/4, xa_word_u64_scan_prods/10, xa_word_u64_scan_prods_is/11, xa_word_u64_cons_kind/5, xa_word_u64_param_cands/7, xa_word_u64_add_bcands/4, xa_word_u64_edge_ok_p/9, xa_word_u64_edge_prune/11, xa_word_u64_edge_prune_ps/11, xa_word_u64_edges_all_ok/9, xa_word_u64_edge_fix/9, xa_word_u64_mark_box/4, xa_word_u64_scan_puses/14, xa_word_u64_scan_puses_is/8, xa_word_u64_scan_tm_ops/6, xa_word_u64_scan_edge_deps/6, xa_word_u64_filter_umat/4, xa_word_u64_filter_names/3, xa_word_u64_eq_edge_ok_p/8, xa_word_u64_eq_edges_ok/9, xa_word_u64_eq_prune_blks/12, xa_word_u64_eq_prune_ps/12, xa_word_u64_eq_fix/16, xa_word_u64_param_names/3, xa_word_u64_mark_arg/6, xa_word_u64_scan_elide/12, xa_word_u64_scan_elide_is/11, xa_word_u64_ev_bad/12, xa_word_u64_init/11, xa_word_u64_block_params/3, xa_word_u64_blk_setup/9, xa_word_u64_mat_blk/3, xa_word_u64_edge_arg/5, xa_word_u64_edge_args/7, xa_word_u64_term_ops/7, xa_word_u64_close_both/6, xa_word_u64_unbox_op/6, xa_word_u64_as_var/2, xa_word_u64_box_to/5, xa_word_u64_bin_fixsafe_p/3, xa_word_u64_emit_rot/5, xa_word_u64_emit_udiv/5, xa_word_u64_call_p/4, xa_word_u64_emit/8, xa_word_l_cse_addc_fn/1, xa_word_l_sr_umulh/4, xa_word_l_fold_loadx_add/6, xa_word_l_sc_check_imm/4, xa_word_l_sr_umulh_step/29, xa_word_l_sc_resolve_param/13, xa_word_kd_caller_u64_const/3]).
 
 %% Builtin table partition for the word builtins, consulted by xa-builtin-info-b, -fx and -st after their own
 %% entries: `(arity direct-rt-label closure-rt-label)`, or nil for any other name.
@@ -1199,6 +1199,14 @@ xa_word_rt_nogc_p(Rtn) ->
                                 "rt_mut_bytes_color_conv",
                                 "rt_mut_bytes_png_unfilter",
                                 "rt_mut_bytes_yuv420_to_rgba",
+                                "rt_ffi_zc_aes128_gcm_seal",
+                                "rt_ffi_zc_aes128_gcm_open",
+                                "rt_ffi_zc_aes256_gcm_seal",
+                                "rt_ffi_zc_aes256_gcm_open",
+                                "rt_ffi_zc_chacha20_poly1305_seal",
+                                "rt_ffi_zc_chacha20_poly1305_open",
+                                "rt_ffi_zc_sha256",
+                                "rt_ffi_zc_hmac_sha256",
                                 "rt_w1d_val_to_low_u64",
                                 "rt_b_u64_add_carry",
                                 "rt_b_u64_sub_borrow",
@@ -1423,7 +1431,8 @@ xa_word_rt_arity6_p(Rtn) ->
         "rt_fbip_i32_vec_vp8l_xform",
         "rt_b_u8_vec_vp8_lpf",
         "rt_fbip_u8_vec_vp8_lpf",
-        "rt_mut_bytes_swizzle4"
+        "rt_mut_bytes_swizzle4",
+        "rt_ffi_zc_hmac_sha256"
     ).
 
 %% Runtime labels taking exactly seven arguments for the backend ABI descriptors: R4/R5 7-arg builtins.
@@ -1510,7 +1519,8 @@ xa_word_rt_arity4_p(Rtn) ->
         "rt_mut_bytes_fill",
         "rt_r5_vp8l_xform_hw",
         "rt_r5_idct8x8_hw",
-        "rt_r5_vp8_lpf_hw"
+        "rt_r5_vp8_lpf_hw",
+        "rt_ffi_zc_sha256"
     ).
 
 %% Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
@@ -1529,6 +1539,54 @@ xa_word_rt_arity9_p(Rtn) ->
                     end
             end;
         false -> nil
+    end.
+
+%% Runtime labels taking exactly twelve arguments: zero-copy borrowed-buffer AEAD `!ffi` wrappers.
+xa_word_rt_arity12_p(Rtn) ->
+    xa_str_in(
+        Rtn,
+        "rt_ffi_zc_aes128_gcm_seal",
+        "rt_ffi_zc_aes128_gcm_open",
+        "rt_ffi_zc_aes256_gcm_seal",
+        "rt_ffi_zc_aes256_gcm_open",
+        "rt_ffi_zc_chacha20_poly1305_seal",
+        "rt_ffi_zc_chacha20_poly1305_open"
+    ).
+
+%% True when `rtn` is one of the 8 zero-copy borrowed-buffer crypto `!ffi` wrappers (all nogc, fixnum-returning).
+xa_word_rt_zc_ffi_p(Rtn) ->
+    case xa_word_rt_arity12_p(Rtn) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            ((Rtn =:= "rt_ffi_zc_sha256") orelse (Rtn =:= "rt_ffi_zc_hmac_sha256"))
+    end.
+
+%% Lowering descriptor `(min max rt-name cap)` for the 8 zero-copy crypto `!ffi` builtins, or nil.
+xa_word_zc_ffi_lower_builtin(Hn) ->
+    case (Hn =:= "ffi-aes128-gcm-seal") of
+        true -> [12, 12, "rt_ffi_zc_aes128_gcm_seal", "ffi"];
+        false -> case (Hn =:= "ffi-aes128-gcm-open") of
+            true -> [12, 12, "rt_ffi_zc_aes128_gcm_open", "ffi"];
+            false -> case (Hn =:= "ffi-aes256-gcm-seal") of
+                true -> [12, 12, "rt_ffi_zc_aes256_gcm_seal", "ffi"];
+                false -> case (Hn =:= "ffi-aes256-gcm-open") of
+                    true -> [12, 12, "rt_ffi_zc_aes256_gcm_open", "ffi"];
+                    false -> case (Hn =:= "ffi-chacha20-poly1305-seal") of
+                        true -> [12, 12, "rt_ffi_zc_chacha20_poly1305_seal", "ffi"];
+                        false -> case (Hn =:= "ffi-chacha20-poly1305-open") of
+                            true -> [12, 12, "rt_ffi_zc_chacha20_poly1305_open", "ffi"];
+                            false -> case (Hn =:= "ffi-sha256") of
+                                true -> [4, 4, "rt_ffi_zc_sha256", "ffi"];
+                                false -> case (Hn =:= "ffi-hmac-sha256") of
+                                    true -> [6, 6, "rt_ffi_zc_hmac_sha256", "ffi"];
+                                    false -> nil
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end.
 
 %% Byte width of an append routine (`rt_b_` or `rt_fbip_strbuf_push_uN`), or 0 for any other label.

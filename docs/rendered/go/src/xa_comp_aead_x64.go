@@ -4386,9 +4386,14 @@ func xaRtAeadNeededP(rtNames any) any {
 																																																																(!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) == nil)),
 																																																																func() any {
 																																																																	return alOr(
-																																																																		(!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) == nil)),
+																																																																		(!(xaSbHasP("rt_w1d_aead_hw_flags", rtNames) == nil)),
 																																																																		func() any {
-																																																																			return xaRtAeadSimdNeededP(rtNames)
+																																																																			return alOr(
+																																																																				(!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) == nil)),
+																																																																				func() any {
+																																																																					return xaRtAeadSimdNeededP(rtNames)
+																																																																				},
+																																																																			)
 																																																																		},
 																																																																	)
 																																																																},

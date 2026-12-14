@@ -1877,6 +1877,9 @@ private fun xaCompRtLiveW1dSubs(visited: Any?, acc: Any?, em: Any?): Any? {
     val s1 = xaCompRtLiveFromForms(
         listOf(
             listOf("data", "rt_d_aead_hw_flags", "raw", listOf(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)),
+            listOf("data", "rt_d_aead_no_hw", "string", "ALIEN_NO_HW_AEAD"),
+            listOf("data", "rt_d_a64_sha2", "string", "ALIEN_A64_SHA2"),
+            listOf("data", "rt_d_sha_hw_probed", "raw", listOf(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)),
             listOf("data", "rt_d_aead_bad_key", "string", "AEAD: invalid key length\n"),
             listOf("data", "rt_d_aead_bad_nonce", "string", "AEAD: invalid nonce length\n"),
             listOf("data", "rt_d_aead_bad_blk", "string", "AES-128-ECB: block must be 16 bytes\n"),

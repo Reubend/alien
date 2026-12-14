@@ -1583,9 +1583,7 @@ function xaBeX64LeafCloneTry(d, flbl, idx, td) {
  */
 function xaBeX64LeafTrampTry(d, flbl, idx, td) {
   const u = xaBeX64LeafUTry(d, flbl, idx, td);
-  if ((u === null)) {
-    return null;
-  } else {
+  if ((!(u === null))) {
     return xaBeX64LeafEmitTramp3(
       xaFfiExpCSym(d),
       flbl,
@@ -1596,6 +1594,8 @@ function xaBeX64LeafTrampTry(d, flbl, idx, td) {
       td,
       al_vec_ref(u, 4n)
     );
+  } else {
+    return xaBeX64LeafZcTrampTry(d, flbl, idx, td);
   }
 }
 

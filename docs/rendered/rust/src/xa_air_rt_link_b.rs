@@ -1556,15 +1556,20 @@ pub fn xa_air_rt_jit_skip_key_p(s: Val) -> Val {
                         ((&s[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_ffi_")) {
                     true
                 } else {
-                    if ((s.len() >= 12) &&
-                            ((&s[0..12] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_fbip_ffi_")) {
+                    if ((s.len() >= 6) &&
+                            ((&s[0..6] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_zc_")) {
                         true
                     } else {
-                        if ((s.len() >= 11) &&
-                                ((&s[0..11] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_clo_ffi_")) {
+                        if ((s.len() >= 12) &&
+                                ((&s[0..12] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_fbip_ffi_")) {
                             true
                         } else {
-                            al_or(xa_air_rt_raw_fd_ptr_sym_p(s), || (s == "rt_init_main_tc"))
+                            if ((s.len() >= 11) &&
+                                    ((&s[0..11] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_clo_ffi_")) {
+                                true
+                            } else {
+                                al_or(xa_air_rt_raw_fd_ptr_sym_p(s), || (s == "rt_init_main_tc"))
+                            }
                         }
                     }
                 }

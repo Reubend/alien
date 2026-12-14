@@ -1841,6 +1841,19 @@ pub fn xa_typ_builtin_arg_type(hn: Val, argc: Val, idx: Val) -> Val {
                     1
                 } else if ((argc == 3) && al_truthy(&(xa_str_in(hn, "ffi-f64-dot-ptr", "ffi-f64-dot-norm-ptr")))) {
                     "int"
+                } else if (((argc == 4) && (hn == "ffi-sha256")) ||
+                    ((argc == 6) && (hn == "ffi-hmac-sha256")) ||
+                    ((argc == 12) &&
+                        al_truthy(&(xa_str_in(
+                            hn,
+                            "ffi-aes128-gcm-seal",
+                            "ffi-aes128-gcm-open",
+                            "ffi-aes256-gcm-seal",
+                            "ffi-aes256-gcm-open",
+                            "ffi-chacha20-poly1305-seal",
+                            "ffi-chacha20-poly1305-open"
+                        ))))) {
+                    "int"
                 } else if (((hn == "fx-") && ((argc == 1) || (argc == 2))) ||
                     ((argc == 2) &&
                         al_truthy(&(xa_str_in(

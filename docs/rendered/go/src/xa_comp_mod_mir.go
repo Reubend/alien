@@ -2197,6 +2197,9 @@ func xaCompRtLiveW1dSubs(visited any, acc any, em any) any {
 	s1 := xaCompRtLiveFromForms(
 		[]any{
 			[]any{alSym("data"), "rt_d_aead_hw_flags", "raw", []any{0, 0, 0, 0, 0, 0, 0, 0}},
+			[]any{alSym("data"), "rt_d_aead_no_hw", "string", "ALIEN_NO_HW_AEAD"},
+			[]any{alSym("data"), "rt_d_a64_sha2", "string", "ALIEN_A64_SHA2"},
+			[]any{alSym("data"), "rt_d_sha_hw_probed", "raw", []any{0, 0, 0, 0, 0, 0, 0, 0}},
 			[]any{alSym("data"), "rt_d_aead_bad_key", "string", "AEAD: invalid key length\n"},
 			[]any{alSym("data"), "rt_d_aead_bad_nonce", "string", "AEAD: invalid nonce length\n"},
 			[]any{alSym("data"), "rt_d_aead_bad_blk", "string", "AES-128-ECB: block must be 16 bytes\n"},

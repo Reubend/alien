@@ -989,46 +989,85 @@ template <typename M> inline auto al_map_keys(const M& m) {
     const auto k = al_if(al_truthy(sub_p), [&]() { return al_fx_sub(int64_t{0}, k0); }, [&]() { return k0; });
     const auto a = xcb_reg(st, rn);
     const auto b = xct_const(k0);
-    const auto r = xcb_so_imm(xct_addsub(a, b, sub_p), a, k);
-    if ((!al_truthy(fl)) &&
-      (d == int64_t{31}) &&
-      (!al_is_null(xct_so(a))) &&
-      al_is_null(xct_so(r))) {
-      return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": sp arithmetic offset overflow (fail closed)")), st, int64_t{3}, nullptr);
-    } else {
-      const auto st1 = [&]() -> AlVal {
-        if (al_truthy(fl)) {
-          return xca_wz(st, d, r, xcb_fresh(idx));
-        } else if (d == int64_t{31}) {
-          return xcb_set(st, int64_t{31}, r);
-        } else {
-          return xcb_off_vn(
-            xcb_set_vn(st, d, r, xcb_fresh(idx)),
-            al_if((rn == int64_t{31}), [&]() { return nullptr; }, [&]() { return xcb_vn(st, rn); }),
-            k,
-            idx
-          );
-        }
-      }();
-      if (al_truthy(fl)) {
-        const auto va0 = al_if(((rn == int64_t{31}) || (d == rn)), [&]() { return nullptr; }, [&]() { return xcb_vn(st, rn); });
-        const auto need_vn = al_and(
-          sub_p,
+    const auto iv = al_get(c, "iv");
+    const auto nx = al_if((al_fx_add(idx, int64_t{1}) < al_len(iv)), [&]() { return al_at(iv, al_fx_add(idx, int64_t{1})); }, [&]() { return nullptr; });
+    const auto defer_al = al_and(
+      xav_str_ends_with_p(s, "12"),
+      [&]() -> AlVal {
+        return al_and(
+          al_is_pair(nx),
           [&]() -> AlVal {
-            return ((!(rn == int64_t{31})) && (!(d == rn)) && al_is_null(va0));
+            return al_and(
+              (xav_list_len(nx) == int64_t{4}),
+              [&]() -> AlVal {
+                return al_and(
+                  al_or(
+                    al_and(sub_p, [&]() -> AlVal { return al_eq(al_head(nx), al_sym("sub-i")); }),
+                    [&]() -> AlVal {
+                      return ((!al_truthy(sub_p)) && al_eq(al_head(nx), al_sym("add-i")));
+                    }
+                  ),
+                  [&]() -> AlVal {
+                    return (al_equal(al_nth(int64_t{1}, nx), d) && al_equal(al_nth(int64_t{2}, nx), d));
+                  }
+                );
+              }
+            );
           }
         );
-        const auto va = al_if(al_truthy(need_vn), [&]() { return al_cat("n", al_str(idx)); }, [&]() { return va0; });
-        const auto st2 = al_if(al_truthy(need_vn), [&]() { return xcb_set_vn(st1, rn, a, va); }, [&]() { return st1; });
-        return std::make_tuple(c, xcb_set_flags_xk(
-          st2,
-          xct_s(a),
-          al_if(al_truthy(sub_p), [&]() { return xcb_cmp_src(a, b, nullptr); }, [&]() { return xcb_arith_src(r); }),
-          al_if((al_truthy(sub_p) && (!al_is_null(va))), [&]() { return al_cons(va, xcb_bnd(b)); }, [&]() { return nullptr; }),
-          al_if(al_truthy(sub_p), [&]() { return xcb_small_k(b); }, [&]() { return nullptr; })
-        ), int64_t{0}, nullptr);
+      }
+    );
+    const auto [c2, alv] = [&]() -> std::tuple<AlVal, AlVal> {
+      if (al_truthy(fl) || (d == int64_t{31}) || al_truthy(defer_al)) {
+        return std::make_tuple(c, nullptr);
       } else {
-        return std::make_tuple(c, st1, int64_t{0}, nullptr);
+        return xcb_try_alloca_mat(c, a, k);
+      }
+    }();
+    if (!al_is_null(alv)) {
+      return std::make_tuple(c2, xcb_set_vn(st, d, alv, xcb_fresh(idx)), int64_t{0}, nullptr);
+    } else {
+      const auto r = xcb_so_imm(xct_addsub(a, b, sub_p), a, k);
+      if ((!al_truthy(fl)) &&
+        (d == int64_t{31}) &&
+        (!al_is_null(xct_so(a))) &&
+        al_is_null(xct_so(r))) {
+        return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": sp arithmetic offset overflow (fail closed)")), st, int64_t{3}, nullptr);
+      } else {
+        const auto st1 = [&]() -> AlVal {
+          if (al_truthy(fl)) {
+            return xca_wz(st, d, r, xcb_fresh(idx));
+          } else if (d == int64_t{31}) {
+            return xcb_set(st, int64_t{31}, r);
+          } else {
+            return xcb_off_vn(
+              xcb_set_vn(st, d, r, xcb_fresh(idx)),
+              al_if((rn == int64_t{31}), [&]() { return nullptr; }, [&]() { return xcb_vn(st, rn); }),
+              k,
+              idx
+            );
+          }
+        }();
+        if (al_truthy(fl)) {
+          const auto va0 = al_if(((rn == int64_t{31}) || (d == rn)), [&]() { return nullptr; }, [&]() { return xcb_vn(st, rn); });
+          const auto need_vn = al_and(
+            sub_p,
+            [&]() -> AlVal {
+              return ((!(rn == int64_t{31})) && (!(d == rn)) && al_is_null(va0));
+            }
+          );
+          const auto va = al_if(al_truthy(need_vn), [&]() { return al_cat("n", al_str(idx)); }, [&]() { return va0; });
+          const auto st2 = al_if(al_truthy(need_vn), [&]() { return xcb_set_vn(st1, rn, a, va); }, [&]() { return st1; });
+          return std::make_tuple(c, xcb_set_flags_xk(
+            st2,
+            xct_s(a),
+            al_if(al_truthy(sub_p), [&]() { return xcb_cmp_src(a, b, nullptr); }, [&]() { return xcb_arith_src(r); }),
+            al_if((al_truthy(sub_p) && (!al_is_null(va))), [&]() { return al_cons(va, xcb_bnd(b)); }, [&]() { return nullptr; }),
+            al_if(al_truthy(sub_p), [&]() { return xcb_small_k(b); }, [&]() { return nullptr; })
+          ), int64_t{0}, nullptr);
+        } else {
+          return std::make_tuple(c, st1, int64_t{0}, nullptr);
+        }
       }
     }
   }
@@ -1732,7 +1771,15 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return std::make_tuple(xcb_addr_check(c1, st, b, ix, idx), al_if((dst == int64_t{31}), [&]() { return st; }, [&]() { return xcb_set_vn(st, dst, v, vn); }), int64_t{0}, nullptr);
   } else {
     const auto [c2, av] = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx);
-    return std::make_tuple(c2, al_if((dst == int64_t{31}), [&]() { return st; }, [&]() { return xcb_set_vn(st, dst, av, vn); }), int64_t{0}, nullptr);
+    return std::make_tuple(c2, [&]() -> AlVal {
+      if (dst == int64_t{31}) {
+        return st;
+      } else if (dst < int64_t{31}) {
+        return xcb_bind_stack_ld_vn(c2, st, dst, b, ix, disp, w, av, vn);
+      } else {
+        return xcb_set_vn(st, dst, av, vn);
+      }
+    }(), int64_t{0}, nullptr);
   }
 }
 
@@ -2409,9 +2456,17 @@ template <typename M> inline auto al_map_keys(const M& m) {
 /// Audited runtime helper call: (values c st-after-or-nil). Unaudited helpers fail closed (no blind whitelist).
 [[nodiscard]] std::tuple<AlVal, AlVal> xca_rt_call(XaiCfgMap c, auto st, std::string name, int64_t idx) {
   const auto where = xcb_where(c, idx);
-  const auto args = xca_arg_avs(st);
+  const auto base_args = xca_arg_avs(st);
   const auto site = al_cat(al_get(c, "fn"), "@", al_str(idx));
-  const auto [c2, r, handled] = xct_rt_apply(c, name, args, site, where);
+  const auto [c1, args] = [&]() -> std::tuple<AlVal, AlVal> {
+    const auto nex = xcb_rt_extra_arg_n(name, "a64");
+    if (nex > int64_t{0}) {
+      return xcb_rt_load_extra(c, st, int64_t{0}, nex, where, base_args);
+    } else {
+      return std::make_tuple(c, base_args);
+    }
+  }();
+  const auto [c2, r, handled] = xct_rt_apply(c1, name, args, site, where);
   if (!al_truthy(handled)) {
     return std::make_tuple(xct_viol(
       c2,
@@ -2457,6 +2512,15 @@ template <typename M> inline auto al_map_keys(const M& m) {
     }
   } else if (al_is_str(tgt) && al_truthy(xcb_rt_target_p(c, tgt))) {
     const auto [c2, st2] = xca_rt_call(c, st, tgt, idx);
+    if (al_is_null(st2)) {
+      return std::make_tuple(c2, st, int64_t{3}, nullptr);
+    } else {
+      return std::make_tuple(c2, st2, int64_t{0}, nullptr);
+    }
+  } else if (al_is_str(tgt) &&
+    al_truthy(al_get(c, "rt-mode")) &&
+    (al_equal(tgt, "getenv") || al_equal(tgt, "getauxval"))) {
+    const auto [c2, st2] = xcb_rt_ext_call(c, st, tgt, idx, true);
     if (al_is_null(st2)) {
       return std::make_tuple(c2, st, int64_t{3}, nullptr);
     } else {

@@ -2471,9 +2471,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// the three-symbol layout; there is no separate int-only path.
 [[nodiscard]] AlVal xa_be_x64_leaf_tramp_try(auto d, auto flbl, auto idx, auto td) {
   const auto u = xa_be_x64_leaf_u_try(d, flbl, idx, td);
-  if (al_is_null(u)) {
-    return nullptr;
-  } else {
+  if (!al_is_null(u)) {
     return xa_be_x64_leaf_emit_tramp3(
       xa_ffi_exp_c_sym(d),
       flbl,
@@ -2484,6 +2482,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       td,
       al_at_c<4>(u)
     );
+  } else {
+    return xa_be_x64_leaf_zc_tramp_try(d, flbl, idx, td);
   }
 }
 

@@ -3042,8 +3042,12 @@ def xa_rt_aead_needed_p(rt_names):
                                                                                                                                     if (not (xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names) is None))
                                                                                                                                     else (
                                                                                                                                         True
-                                                                                                                                        if (not (xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names) is None))
-                                                                                                                                        else xa_rt_aead_simd_needed_p(rt_names)
+                                                                                                                                        if (not (xa_sb_has_p("rt_w1d_aead_hw_flags", rt_names) is None))
+                                                                                                                                        else (
+                                                                                                                                            True
+                                                                                                                                            if (not (xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names) is None))
+                                                                                                                                            else xa_rt_aead_simd_needed_p(rt_names)
+                                                                                                                                        )
                                                                                                                                     )
                                                                                                                                 )
                                                                                                                             )

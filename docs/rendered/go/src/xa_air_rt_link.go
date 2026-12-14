@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 109 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -348,13 +348,25 @@ func xaAirRtTargetX64SysvP(target any) any {
 	return ((!(xaAirRtInListP("x86-64", ch) == nil)) && (xaAirRtInListP("windows", ch) == nil))
 }
 
-// True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
-// AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+// True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+// hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
 func xaAirRtTargetA64HwAeadP(target any) any {
 	ch := xaAirRtTargetChain(target)
 	return ((!(xaAirRtInListP("aarch64", ch) == nil)) &&
 		(xaAirRtInListP("windows", ch) == nil) &&
+		(xaAirRtInListP("freestanding", ch) == nil) &&
 		(!alTruthy(xaAirRtTargetAppleP(target))))
+}
+
+// True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD.
+func xaAirRtTargetAppleA64P(target any) any {
+	ch := xaAirRtTargetChain(target)
+	return alAnd(
+		(!(xaAirRtInListP("aarch64", ch) == nil)),
+		func() any {
+			return xaAirRtTargetAppleP(target)
+		},
+	)
 }
 
 // Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
@@ -397,6 +409,8 @@ func xaAirRtFullMergedFormsFor(target any) any {
 				return f0
 			} else if alTruthy(xaAirRtTargetA64HwAeadP(target)) {
 				return xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadA64Stubs()), xaAirRtW1dModexpNonx64Stubs())
+			} else if alTruthy(xaAirRtTargetAppleA64P(target)) {
+				return xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadAppleStubs()), xaAirRtW1dModexpNonx64Stubs())
 			} else {
 				return xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadNonx64Stubs()), xaAirRtW1dModexpNonx64Stubs())
 			}
@@ -854,6 +868,14 @@ func xaAirRtBcloTableB(m1 any) any {
 			[]any{"ext_bytes_f32_certify_slab", 5, "rt_b_ext_bytes_f32_certify_slab"},
 			[]any{"ffi_secret_alloc", 1, "rt_ffi_secret_alloc"},
 			[]any{"ffi_zeroize", 2, "rt_ffi_zeroize"},
+			[]any{"ffi_aes128_gcm_seal", 12, "rt_ffi_zc_aes128_gcm_seal"},
+			[]any{"ffi_aes128_gcm_open", 12, "rt_ffi_zc_aes128_gcm_open"},
+			[]any{"ffi_aes256_gcm_seal", 12, "rt_ffi_zc_aes256_gcm_seal"},
+			[]any{"ffi_aes256_gcm_open", 12, "rt_ffi_zc_aes256_gcm_open"},
+			[]any{"ffi_chacha20_poly1305_seal", 12, "rt_ffi_zc_chacha20_poly1305_seal"},
+			[]any{"ffi_chacha20_poly1305_open", 12, "rt_ffi_zc_chacha20_poly1305_open"},
+			[]any{"ffi_sha256", 4, "rt_ffi_zc_sha256"},
+			[]any{"ffi_hmac_sha256", 6, "rt_ffi_zc_hmac_sha256"},
 			[]any{"sys_fd_read_ptr", 3},
 			[]any{"sys_fd_read_exact_ptr", 3},
 			[]any{"sys_fd_write_ptr", 3},

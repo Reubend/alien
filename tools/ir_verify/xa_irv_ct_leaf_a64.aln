@@ -49,7 +49,8 @@
        (fx+ (fx+ 10 (xcl-ab w 24 1)) (if (fx= (xcl-ab w 31 1) 1) 0 2))))
     ((and (fx= (fxand w 2113929216) 905969664) (not (fx= (fxand w 31) 31)))
      (xcl-ins 4 4 nil (list (fxand w 31)) nil (fx+ addr (fx* 4 (xcl-asx (xcl-ab w 5 14) 14))) "tbz/tbnz"))
-    ((fx= (fxand w 4227858432) 2483027968) (xcl-bad 4 "bl (leaves must not call out)"))
+    ((fx= (fxand w 4227858432) 2483027968)
+     (xcl-ins 4 18 nil nil nil (fx+ addr (fx* 4 (xcl-asx (xcl-ab w 0 26) 26))) "bl"))
     (t (xcl-bad 4 (cat "unmodeled branch/system word 0x" (xcl-hex w))))))
 
 ;; Data processing (immediate): add/sub (stack and bound tracking), logical, move wide, bitfield, extract, adr.
@@ -156,6 +157,7 @@
   (cond
     ((and ld sx) (xcl-ins 4 0 keys nil mem -1 txt))
     (ld (xcl-ins 4 1 keys nil mem -1 txt))
+    ((null keys) (vec-set (xcl-ins 4 2 nil nil mem -1 txt) 9 0))
     ((fx= (xav-list-len keys) 1) (xcl-ins 4 1 nil keys mem -1 txt))
     (t (xcl-ins 4 0 nil keys mem -1 txt))))
 
@@ -181,6 +183,12 @@
          (key (if (fx= v 1) (xcl-avk rt) rt))
          (keys (if (and (fx= v 0) (fx= rt 31)) nil (list key))))
     (cond
+      ((and (fx= (fxand w 1073740800) 148896768) (or (fx= size 0) (fx= size 3)))
+       (xcl-ins 4 24 keys nil (vec rn -1 0 (fxshl 1 size) 1 1) -1 "ldar"))
+      ((fx= (fxand w 4294966272) 3361733632)
+       (xcl-ins 4 23 keys (list rn) nil -1 "ldaxr"))
+      ((fx= (fxand w 4292934656) 3355507712)
+       (xcl-ins 4 23 (xcl-az (xcl-ab w 16 5)) (cons rn keys) nil -1 "stlxr"))
       ((fx= (fxand w 989855744) 402653184) (xcl-bad 4 "pc-relative literal load (inline data in .text)"))
       ((fx= (fxand w 989855744) 956301312)
        (let ((wl (xcl-als-wl size v opc)))
@@ -207,10 +215,15 @@
               (rt2 (xcl-ab w 10 5))
               (k2 (if (fx= v 1) (xcl-avk rt2) rt2))
               (ks (xav-append-fast keys (if (and (fx= v 0) (fx= rt2 31)) nil (list k2)))))
-         (if (or (fx= m 1) (fx= m 3) (fx= o2 3) (and (fx= v 0) (fx= o2 1)))
-           (xcl-bad 4 "unmodeled load/store pair (writeback)")
-           (xcl-ins 4 0 (if ld ks nil) (if ld nil ks)
-             (vec rn -1 (fx* (xcl-asx (xcl-ab w 15 7) 7) wd) (fx* 2 wd) (if ld 1 2) 1) -1 "ldp/stp"))))
+         (cond
+           ((and (fx= v 0) (fx= o2 2) (or (and (fx= m 3) (not ld)) (and (fx= m 1) ld)) (fx= rn 31))
+            (vec-set (vec-set (xcl-ins 4 22 (if ld ks nil) (if ld nil ks) (vec rn -1 0 16 (if ld 1 2) 1) -1 "ldp/stp-wb")
+                       9 (fx* (xcl-asx (xcl-ab w 15 7) 7) wd))
+              10 (vec rt rt2)))
+           ((or (fx= m 1) (fx= m 3) (fx= o2 3) (and (fx= v 0) (fx= o2 1)))
+            (xcl-bad 4 "unmodeled load/store pair (writeback)"))
+           (t (xcl-ins 4 0 (if ld ks nil) (if ld nil ks)
+                (vec rn -1 (fx* (xcl-asx (xcl-ab w 15 7) 7) wd) (fx* 2 wd) (if ld 1 2) 1) -1 "ldp/stp")))))
       (t (xcl-bad 4 (cat "unmodeled load/store word 0x" (xcl-hex w)))))))
 
 ;; Advanced SIMD and crypto extension instructions.

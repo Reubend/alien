@@ -709,7 +709,6 @@
             (a64-sv-wrap "(add-i 31 31 16) (bl \"xfn_u\") (sub-i 31 31 16) (ret)" "(ret)")
             "call with stack pointer above entry frame"))))
 
-
 ;; P1 conditional external tail-jump regressions on x86-64 and AArch64: taken external tails must receive taken state.
 (def- p1-cond-ext-tail-cases () -> (list (list str))
   (let ((x64-pre "(1 15 7) (1 14 6) (4 7 256) (4 6 0) (9 \"rt_b_i64_vec_make\") (1 3 0) ")
@@ -3351,6 +3350,407 @@
             (check-r1f-declass-fc ivf dir))
       nil 0)))
 
+;; All 10 zero-copy runtime CT-check specs (key/input/plaintext/tag/output buffers secret, pointers/lengths public).
+(def- zc-rt-pos-specs () -> (list str)
+  (list "rt_w1d_aead_tag_eq:0p,1p"
+        "rt_zc_zero_bytes:0p"
+        "rt_zc_sha256_raw:0p,2p"
+        "rt_zc_hmac_sha256_raw:0p,2p,4p"
+        "rt_zc_aes128_gcm_seal_ctx:0c[bpbpbpbpbpbp]"
+        "rt_zc_aes128_gcm_open_ctx:0c[bpbpbpbpbpbp]"
+        "rt_zc_aes256_gcm_seal_ctx:0c[bpbpbpbpbpbp]"
+        "rt_zc_aes256_gcm_open_ctx:0c[bpbpbpbpbpbp]"
+        "rt_zc_chacha20_poly1305_seal_ctx:0c[bpbpbpbpbpbp]"
+        "rt_zc_chacha20_poly1305_open_ctx:0c[bpbpbpbpbpbp]"))
+
+;; Secret-metadata negative specs on all 10 live zero-copy runtime routines (must fail at both Level A and Level B).
+(def- zc-rt-meta-neg-specs () -> (list str)
+  (list "rt_w1d_aead_tag_eq:0,1p"
+        "rt_zc_zero_bytes:0p,1"
+        "rt_zc_sha256_raw:0p,1,2p"
+        "rt_zc_hmac_sha256_raw:0p,1,2p,4p"
+        "rt_zc_aes128_gcm_seal_ctx:0c[bpbpbpbxbpbp]"
+        "rt_zc_aes128_gcm_open_ctx:0c[bpbpbpbxbpbp]"
+        "rt_zc_aes256_gcm_seal_ctx:0c[bpbpbpbxbpbp]"
+        "rt_zc_aes256_gcm_open_ctx:0c[bpbpbpbxbpbp]"
+        "rt_zc_chacha20_poly1305_seal_ctx:0c[bpbpbpbxbpbp]"
+        "rt_zc_chacha20_poly1305_open_ctx:0c[bpbpbpbxbpbp]"))
+
+;; Require `CT-CHECK FAIL [dump] <spec> levelA=fail levelB=fail` in `out` for each spec in `specs`.
+(def- zc-fold-fail-ab ((out str) (specs (list str)) (tag str) (fails (list str))) -> (list str)
+  (if (null specs)
+    fails
+    (let* ((sp (car specs))
+           (ok (str-has out (cat "CT-CHECK FAIL [dump] " sp " levelA=fail levelB=fail"))))
+      (zc-fold-fail-ab out (cdr specs) tag (cli-chk ok (cat tag " " sp " must fail A+B") fails)))))
+
+;; Build one leaking AEAD variant (AIR-L + MIR) calling `callee`, reading `args[off]` buffer byte, and either
+;; branching on it (`idx-p = nil`) or using it as a secret table index (`idx-p = t`).
+(def- zc-leak-aead-pair ((fn str) (callee str) (off i64) (idx-p bool) (a64-p bool)) -> (pair str str)
+  (let* ((os (str off))
+         (air (if idx-p
+                (cat "  (func " fn " ((args ptr)) -> (i64)\n"
+                     "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+                     "    (block entry ((args ptr))\n"
+                     "      (= (r i64) (call (sym " callee ") args))\n"
+                     "      (= (bp i64) (l.load (type i64) args (i " os ")))\n"
+                     "      (= (p ptr) (l.i64.to.ptr bp))\n"
+                     "      (= (b0 i8) (l.load (type i8) p (i 0)))\n"
+                     "      (= (ix i64) (l.zext (type i64) b0))\n"
+                     "      (= (b1 i8) (l.loadx (type i8) p ix (i 1) (i 0)))\n"
+                     "      (= (rv i64) (l.zext (type i64) b1))\n"
+                     "      (ret rv)))\n")
+                (cat "  (func " fn " ((args ptr)) -> (i64)\n"
+                     "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+                     "    (block entry ((args ptr))\n"
+                     "      (= (r i64) (call (sym " callee ") args))\n"
+                     "      (= (bp i64) (l.load (type i64) args (i " os ")))\n"
+                     "      (= (p ptr) (l.i64.to.ptr bp))\n"
+                     "      (= (b0 i8) (l.load (type i8) p (i 0)))\n"
+                     "      (= (z i64) (l.zext (type i64) b0))\n"
+                     "      (= (c b1) (l.ne z (i 0)))\n"
+                     "      (br c t0 f0))\n"
+                     "    (block t0 () (ret (i 1)))\n"
+                     "    (block f0 () (ret (i 0))))\n")))
+         (mir
+           (cond
+             (a64-p
+              (if idx-p
+                (cat "(\"" fn "\" 0 0 t (\n(lbl \"" fn "\") (stp-pre 29 30 31 -2) (stp-pre 19 20 31 -2) "
+                     "(mov-rr 19 0) (bl \"" callee "\") (ldr-x 10 19 " os ") (ldr-b 9 10 0) (ldr-rb 0 10 9 0) "
+                     "(ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"" fn "\")))\n")
+                (cat "(\"" fn "\" 0 0 t (\n(lbl \"" fn "\") (stp-pre 29 30 31 -2) (stp-pre 19 20 31 -2) "
+                     "(mov-rr 19 0) (bl \"" callee "\") (ldr-x 10 19 " os ") (ldr-b 9 10 0) (cbz 9 1) "
+                     "(movz 0 1 0) (ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret) (lbl 1) (movz 0 0 0) "
+                     "(ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"" fn "\")))\n")))
+             (idx-p
+              (cat "(\"" fn "\" 0 0 t (\n(0 \"" fn "\") (18 3) (1 3 7) (9 \"" callee "\") "
+                   "(2 1 3 " os ") (38 0 1 0) (40 0 1 0 0) (19 3) (21)\n) nil (ev 1 (air-fn \"" fn "\")))\n"))
+             (t
+              (cat "(\"" fn "\" 0 0 t (\n(0 \"" fn "\") (18 3) (1 3 7) (9 \"" callee "\") "
+                   "(2 1 3 " os ") (38 0 1 0) (10 0 0) (5 \"e\" 1) (4 0 1) (19 3) (21) (0 1) (4 0 0) (19 3) (21)\n) nil (ev 1 (air-fn \"" fn "\")))\n")))))
+    (cons air mir)))
+
+;; Extra non-AEAD leaking variants (tag-eq, zero-bytes, sha256, hmac-sha256, SW open verdict branch, HW aux fail-closed).
+(def- zc-leak-core-pairs ((a64-p bool)) -> (pair str str)
+  (let* ((air
+           (cat
+             "  (func leak_rt_w1d_aead_tag_eq ((a i64) (b i64)) -> (i64)\n"
+             "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+             "    (block entry ((a i64) (b i64))\n"
+             "      (= (ok i64) (call (sym rt_w1d_aead_tag_eq) a b))\n"
+             "      (= (c b1) (l.ne ok (i 0))) (br c t0 f0))\n"
+             "    (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))\n"
+             "  (func leak_rt_zc_zero_bytes ((p i64) (n i64)) -> (i64)\n"
+             "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+             "    (block entry ((p i64) (n i64))\n"
+             "      (= (pp ptr) (l.i64.to.ptr p))\n"
+             "      (= (b0 i8) (l.load (type i8) pp (i 0)))\n"
+             "      (= (z i64) (l.zext (type i64) b0))\n"
+             "      (= (c b1) (l.ne z (i 0))) (br c t0 f0))\n"
+             "    (block t0 () (call (sym rt_zc_zero_bytes) p n) (ret (i 1))) (block f0 () (ret (i 0))))\n"
+             "  (func leak_rt_zc_sha256_raw ((mp i64) (ml i64) (op i64) (oc i64)) -> (i64)\n"
+             "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+             "    (block entry ((mp i64) (ml i64) (op i64) (oc i64))\n"
+             "      (= (r i64) (call (sym rt_zc_sha256_raw) mp ml op oc))\n"
+             "      (= (pp ptr) (l.i64.to.ptr op))\n"
+             "      (= (b0 i8) (l.load (type i8) pp (i 0)))\n"
+             "      (= (z i64) (l.zext (type i64) b0))\n"
+             "      (= (c b1) (l.ne z (i 0))) (br c t0 f0))\n"
+             "    (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))\n"
+             "  (func leak_rt_zc_hmac_sha256_raw ((kp i64) (kl i64) (mp i64) (ml i64) (op i64) (oc i64)) -> (i64)\n"
+             "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+             "    (block entry ((kp i64) (kl i64) (mp i64) (ml i64) (op i64) (oc i64))\n"
+             "      (= (r i64) (call (sym rt_zc_hmac_sha256_raw) kp kl mp ml op oc))\n"
+             "      (= (pp ptr) (l.i64.to.ptr op))\n"
+             "      (= (b0 i8) (l.load (type i8) pp (i 0)))\n"
+             "      (= (z i64) (l.zext (type i64) b0))\n"
+             "      (= (c b1) (l.ne z (i 0))) (br c t0 f0))\n"
+             "    (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))\n"
+             "  (func leak_rt_zc_sw_open_branch ((args ptr)) -> (i64)\n"
+             "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+             "    (block entry ((args ptr))\n"
+             "      (= (ctx ptr) (l.alloca (i 112)))\n"
+             "      (= (ck i64) (call (sym rt_zc_aead_check_open) args (i 16) ctx))\n"
+             "      (l.store (type i64) ctx (i 64) (i 1)) (l.store (type i64) ctx (i 80) (i 12))\n"
+             "      (= (ok i64) (call (sym rt_w1d_aes_gcm_sw) ctx (i 10)))\n"
+             "      (= (c b1) (l.eq ok (i 1))) (br c t0 f0))\n"
+             "    (block t0 () (ret (i 1))) (block f0 () (ret (i -2))))\n"
+             "  (func leak_rt_zc_hw_aux_nonzero ((args ptr)) -> (i64)\n"
+             "    (attrs (effects read write trap div sync) noguard no-tc)\n"
+             "    (block entry ((args ptr))\n"
+             "      (= (ctx ptr) (l.alloca (i 88)))\n"
+             "      (= (ck i64) (call (sym rt_zc_aead_check_seal) args (i 32) ctx))\n"
+             "      (l.store (type i64) ctx (i 64) (i 0)) (l.store (type i64) ctx (i 72) (i 1))\n"
+             "      (l.store (type i64) ctx (i 80) (i 0))\n"
+             "      (= (pi i64) (l.ptr.to.i64 ctx))\n"
+             "      (= (ok i64) (call.rt (sym rt_aead_chacha20_avx2) pi) (attr nogc t) (eff read write))\n"
+             "      (ret ok)))\n"))
+         (mir
+           (if a64-p
+             (cat
+               "(\"leak_rt_w1d_aead_tag_eq\" 0 0 t (\n(lbl \"leak_rt_w1d_aead_tag_eq\") (stp-pre 29 30 31 -2) (bl \"rt_w1d_aead_tag_eq\") (cbz 0 1) (movz 0 1 0) (ldp-post 29 30 31 2) (ret) (lbl 1) (movz 0 0 0) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"leak_rt_w1d_aead_tag_eq\")))\n"
+               "(\"leak_rt_zc_zero_bytes\" 0 0 t (\n(lbl \"leak_rt_zc_zero_bytes\") (stp-pre 29 30 31 -2) (ldr-b 9 0 0) (cbz 9 1) (bl \"rt_zc_zero_bytes\") (lbl 1) (movz 0 0 0) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"leak_rt_zc_zero_bytes\")))\n"
+               "(\"leak_rt_zc_sha256_raw\" 0 0 t (\n(lbl \"leak_rt_zc_sha256_raw\") (stp-pre 29 30 31 -2) (stp-pre 19 20 31 -2) (mov-rr 19 2) (bl \"rt_zc_sha256_raw\") (ldr-b 9 19 0) (cbz 9 1) (movz 0 1 0) (ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret) (lbl 1) (movz 0 0 0) (ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"leak_rt_zc_sha256_raw\")))\n"
+               "(\"leak_rt_zc_hmac_sha256_raw\" 0 0 t (\n(lbl \"leak_rt_zc_hmac_sha256_raw\") (stp-pre 29 30 31 -2) (stp-pre 19 20 31 -2) (mov-rr 19 4) (bl \"rt_zc_hmac_sha256_raw\") (ldr-b 9 19 0) (cbz 9 1) (movz 0 1 0) (ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret) (lbl 1) (movz 0 0 0) (ldp-post 19 20 31 2) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"leak_rt_zc_hmac_sha256_raw\")))\n"
+               "(\"leak_rt_zc_sw_open_branch\" 0 0 t (\n(lbl \"leak_rt_zc_sw_open_branch\") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 112) (movz 1 16 0) (mov-rr 2 31) (bl \"rt_zc_aead_check_open\") (movz 9 1 0) (str-x 9 31 64) (movz 9 12 0) (str-x 9 31 80) (mov-rr 0 31) (movz 1 10 0) (bl \"rt_w1d_aes_gcm_sw\") (cmp-i 0 1) (bcond \"ne\" 1) (movz 0 1 0) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret) (lbl 1) (movn 0 1 0) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"leak_rt_zc_sw_open_branch\")))\n"
+               "(\"leak_rt_zc_hw_aux_nonzero\" 0 0 t (\n(lbl \"leak_rt_zc_hw_aux_nonzero\") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 96) (movz 1 32 0) (mov-rr 2 31) (bl \"rt_zc_aead_check_seal\") (movz 9 0 0) (str-x 9 31 64) (str-x 9 31 80) (movz 9 1 0) (str-x 9 31 72) (mov-rr 0 31) (bl \"rt_aead_chacha20_avx2\") (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)\n) nil (ev 1 (air-fn \"leak_rt_zc_hw_aux_nonzero\")))\n")
+             (cat
+               "(\"leak_rt_w1d_aead_tag_eq\" 0 0 t (\n(0 \"leak_rt_w1d_aead_tag_eq\") (9 \"rt_w1d_aead_tag_eq\") (10 0 0) (5 \"e\" 1) (4 0 1) (21) (0 1) (4 0 0) (21)\n) nil (ev 1 (air-fn \"leak_rt_w1d_aead_tag_eq\")))\n"
+               "(\"leak_rt_zc_zero_bytes\" 0 0 t (\n(0 \"leak_rt_zc_zero_bytes\") (38 0 7 0) (10 0 0) (5 \"e\" 1) (9 \"rt_zc_zero_bytes\") (0 1) (4 0 0) (21)\n) nil (ev 1 (air-fn \"leak_rt_zc_zero_bytes\")))\n"
+               "(\"leak_rt_zc_sha256_raw\" 0 0 t (\n(0 \"leak_rt_zc_sha256_raw\") (18 3) (1 3 2) (9 \"rt_zc_sha256_raw\") (38 0 3 0) (10 0 0) (5 \"e\" 1) (4 0 1) (19 3) (21) (0 1) (4 0 0) (19 3) (21)\n) nil (ev 1 (air-fn \"leak_rt_zc_sha256_raw\")))\n"
+               "(\"leak_rt_zc_hmac_sha256_raw\" 0 0 t (\n(0 \"leak_rt_zc_hmac_sha256_raw\") (18 3) (1 3 8) (9 \"rt_zc_hmac_sha256_raw\") (38 0 3 0) (10 0 0) (5 \"e\" 1) (4 0 1) (19 3) (21) (0 1) (4 0 0) (19 3) (21)\n) nil (ev 1 (air-fn \"leak_rt_zc_hmac_sha256_raw\")))\n"
+               "(\"leak_rt_zc_sw_open_branch\" 0 0 t (\n(0 \"leak_rt_zc_sw_open_branch\") (18 5) (1 5 4) (12 4 112) (4 6 16) (14 2 5 -112) (9 \"rt_zc_aead_check_open\") (142 5 -48 1) (142 5 -32 12) (14 7 5 -112) (4 6 10) (9 \"rt_w1d_aes_gcm_sw\") (10 0 1) (5 \"ne\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 -2) (1 4 5) (19 5) (21)\n) nil (ev 1 (air-fn \"leak_rt_zc_sw_open_branch\")))\n"
+               "(\"leak_rt_zc_hw_aux_nonzero\" 0 0 t (\n(0 \"leak_rt_zc_hw_aux_nonzero\") (18 5) (1 5 4) (12 4 96) (4 6 32) (14 2 5 -96) (9 \"rt_zc_aead_check_seal\") (142 5 -32 0) (142 5 -24 1) (142 5 -16 0) (14 7 5 -96) (9 \"rt_aead_chacha20_avx2\") (1 4 5) (19 5) (21)\n) nil (ev 1 (air-fn \"leak_rt_zc_hw_aux_nonzero\")))\n"))))
+    (cons air mir)))
+
+;; Splice all 12 leaking runtime variants into a real `rt_{x64,a64}_o2.airdump` text and verify all 12 fail A+B.
+(def- check-zc-rt-leaks ((ivf str) (dir str) (dump-path str) (a64-p bool)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((raw (read-file dump-path))
+         (tag (if a64-p "zc-leak-a64" "zc-leak-x64"))
+         (spl (string-find raw ")\n(\n(" 0))
+         (core (zc-leak-core-pairs a64-p))
+         (p1 (zc-leak-aead-pair "leak_rt_zc_aes128_gcm_seal_ctx" "rt_zc_aes128_gcm_seal_ctx" 80 nil a64-p))
+         (p2 (zc-leak-aead-pair "leak_rt_zc_aes128_gcm_open_ctx" "rt_zc_aes128_gcm_open_ctx" 80 nil a64-p))
+         (p3 (zc-leak-aead-pair "leak_rt_zc_aes256_gcm_seal_ctx" "rt_zc_aes256_gcm_seal_ctx" 0 t a64-p))
+         (p4 (zc-leak-aead-pair "leak_rt_zc_aes256_gcm_open_ctx" "rt_zc_aes256_gcm_open_ctx" 80 nil a64-p))
+         (p5 (zc-leak-aead-pair "leak_rt_zc_chacha20_poly1305_seal_ctx" "rt_zc_chacha20_poly1305_seal_ctx" 80 nil a64-p))
+         (p6 (zc-leak-aead-pair "leak_rt_zc_chacha20_poly1305_open_ctx" "rt_zc_chacha20_poly1305_open_ctx" 80 nil a64-p))
+         (add-air (cat (car core) (car p1) (car p2) (car p3) (car p4) (car p5) (car p6)))
+         (add-mir (cat (cdr core) (cdr p1) (cdr p2) (cdr p3) (cdr p4) (cdr p5) (cdr p6)))
+         (end-idx (fx- (len raw) 3))
+         (mut (if (fx< spl 0) ""
+                (cat (sub raw 0 spl) "\n" add-air (sub raw spl end-idx) "\n" add-mir "))\n")))
+         (mpath (cat dir "/" tag ".airdump"))
+         (_w (write-file mpath mut))
+         (specs (list "leak_rt_w1d_aead_tag_eq:0p,1p"
+                      "leak_rt_zc_zero_bytes:0p"
+                      "leak_rt_zc_sha256_raw:0p,2p"
+                      "leak_rt_zc_hmac_sha256_raw:0p,2p,4p"
+                      "leak_rt_zc_aes128_gcm_seal_ctx:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_aes128_gcm_open_ctx:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_aes256_gcm_seal_ctx:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_aes256_gcm_open_ctx:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_chacha20_poly1305_seal_ctx:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_chacha20_poly1305_open_ctx:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_sw_open_branch:0c[bpbpbpbpbpbp]"
+                      "leak_rt_zc_hw_aux_nonzero:0c[bpbpbpbpbpbp]"))
+         (r (run-verify ivf (ct-args specs (list "--air-file" mpath "--ct-rt"))))
+         (out (car r))
+         (f0 (cli-chk (fx= (cdr r) 1) (cat tag " exit=1") nil))
+         (f1 (cli-chk (str-has out "non-zero auxiliary ctx slot outside exact ZC fast path")
+               (cat tag " hw-aux fail-closed msg") f0))
+         (f2 (zc-fold-fail-ab out specs tag f1)))
+    (cons f2 (fx+ 2 (len specs)))))
+
+;; Dump and audit all 10 live `rt_zc_*` runtime kernels across -O1 and -O2 on one ISA, plus metadata negatives and leaks.
+(def- check-zc-rt-isa ((ivf str) (comp str) (dir str) (a64-p bool)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((tgt (if a64-p "aarch64-linux" "x86-64-linux"))
+         (itag (if a64-p "a64" "x64"))
+         (p1 (cat dir "/rt_zc_" itag "_o1.airdump"))
+         (p2 (cat dir "/rt_zc_" itag "_o2.airdump"))
+         (d1 (sys-exec (list comp "--call" "xa-air-rt-w1d-zc-dump-mir-cli" "--" tgt "-O1" p1) ""))
+         (d2 (sys-exec (list comp "--call" "xa-air-rt-w1d-zc-dump-mir-cli" "--" tgt "-O2" p2) ""))
+         (ps (zc-rt-pos-specs))
+         (ns (zc-rt-meta-neg-specs))
+         (r1 (run-verify ivf (ct-args ps (list "--air-file" p1 "--ct-rt"))))
+         (r2 (run-verify ivf (ct-args ps (list "--air-file" p2 "--ct-rt"))))
+         (rn (run-verify ivf (ct-args ns (list "--air-file" p2 "--ct-rt"))))
+         (f0 (->> nil
+               (cli-chk (fx= (car d1) 0) (cat "dump zc " itag " O1"))
+               (cli-chk (fx= (car d2) 0) (cat "dump zc " itag " O2"))
+               (cli-chk (fx= (cdr r1) 0) (cat "zc rt pos " itag " O1: " (car r1)))
+               (cli-chk (fx= (cdr r2) 0) (cat "zc rt pos " itag " O2: " (car r2)))
+               (cli-chk (fx= (cdr rn) 1) (cat "zc rt meta-neg " itag " exit=1"))))
+         (f1 (fold-specs (car r1) ps "dump" (fold-specs (car r2) ps "dump" f0)))
+         (f2 (zc-fold-fail-ab (car rn) ns (cat "zc-meta-" itag) f1))
+         (lk (check-zc-rt-leaks ivf dir p2 a64-p)))
+    (cons (append f2 (car lk)) (fx+ (fx+ 5 (fx* 3 (len ps))) (cdr lk)))))
+
+;; Positive and negative checks for all 8 boxed `zc-*-raw` (`rt_ffi_zc_*`) builtins on both ISAs (-O1 and -O2).
+(def- check-zc-ffi-wrappers ((ivf str) (comp str) (dir str) (a64-p bool)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((src (cat dir "/ct_zc_ffi.aln"))
+         (_w (write-file src
+               (cat "(def- w-sha ((a i64) (b i64) (c i64) (d i64)) -> i64 !ffi (ffi-sha256 a b c d))\n"
+                    "(def- w-hmac ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64)) -> i64 !ffi (ffi-hmac-sha256 a b c d e f))\n"
+                    "(def- w-g128s ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi (ffi-aes128-gcm-seal a b c d e f g h i j k l))\n"
+                    "(def- w-g128o ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi (ffi-aes128-gcm-open a b c d e f g h i j k l))\n"
+                    "(def- w-g256s ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi (ffi-aes256-gcm-seal a b c d e f g h i j k l))\n"
+                    "(def- w-g256o ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi (ffi-aes256-gcm-open a b c d e f g h i j k l))\n"
+                    "(def- w-ccs ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi (ffi-chacha20-poly1305-seal a b c d e f g h i j k l))\n"
+                    "(def- w-cco ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi (ffi-chacha20-poly1305-open a b c d e f g h i j k l))\n"
+                    "(def xa-cli-main () (!io !ffi)\n"
+                    "  (progn (print (w-sha 0 0 0 0)) (print (w-hmac 0 0 0 0 0 0))\n"
+                    "         (print (w-g128s 0 0 0 0 0 0 0 0 0 0 0 0)) (print (w-g128o 0 0 0 0 0 0 0 0 0 0 0 0))\n"
+                    "         (print (w-g256s 0 0 0 0 0 0 0 0 0 0 0 0)) (print (w-g256o 0 0 0 0 0 0 0 0 0 0 0 0))\n"
+                    "         (print (w-ccs 0 0 0 0 0 0 0 0 0 0 0 0)) (print (w-cco 0 0 0 0 0 0 0 0 0 0 0 0)) 0))\n")))
+         (pos (list "w-sha:" "w-hmac:" "w-g128s:" "w-g128o:" "w-g256s:" "w-g256o:" "w-ccs:" "w-cco:"))
+         (neg (list (list "w-sha:1x" "secret argument #1 passed to rt_ffi_zc_sha256")
+                    (list "w-hmac:5x" "secret argument #5 passed to rt_ffi_zc_hmac_sha256")
+                    (list "w-g128s:7x" "secret argument #7 passed to rt_ffi_zc_aes128_gcm_seal")
+                    (list "w-g128o:11x" "secret argument #11 passed to rt_ffi_zc_aes128_gcm_open")
+                    (list "w-g256s:0x" "secret argument #0 passed to rt_ffi_zc_aes256_gcm_seal")
+                    (list "w-g256o:9x" "secret argument #9 passed to rt_ffi_zc_aes256_gcm_open")
+                    (list "w-ccs:8x" "secret argument #8 passed to rt_ffi_zc_chacha20_poly1305_seal")
+                    (list "w-cco:10x" "secret argument #10 passed to rt_ffi_zc_chacha20_poly1305_open")))
+         (rp (run-verify ivf (ct-args pos (arch-args a64-p (list "--compiler" comp "--file" src)))))
+         (rn (run-verify ivf (ct-args (map-firsts neg) (arch-args a64-p (list "--compiler" comp "--file" src)))))
+         (tg (arch-tags a64-p))
+         (f0 (->> nil
+               (cli-chk (fx= (cdr rp) 0) (cat "zc-ffi pos (" (car tg) "): " (car rp)))
+               (cli-chk (fx= (cdr rn) 1) (cat "zc-ffi neg (" (car tg) ") exit=1"))))
+         (f1 (fold-specs (car rp) pos (car tg) (fold-specs (car rp) pos (nth 1 tg) f0)))
+         (f2 (fold-neg (car rn) neg (car tg) (fold-neg (car rn) neg (nth 1 tg) f1))))
+    (cons f2 (fx+ 2 (fx* 2 (fx+ (len pos) (len neg)))))))
+
+;; Build a minimal synthetic v2 dump containing one AIR-L + MIR function pair and run `--ct-check` (with optional `--ct-rt`).
+(def- zc-run-synth ((ivf str) (dir str) (tag str) (air-fn str) (mir-fn str) (spec str) (rt-p bool) (expect-pass bool) (needle str)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((p (cat dir "/" tag ".airdump"))
+         (a64-p (str-has mir-fn "(lbl "))
+         (root (if a64-p "xa-air-a64-mir-dump" "xa-air-mir-dump"))
+         (hdr (if a64-p "a64-o2" "air-o2"))
+         (mod-attrs (if rt-p "  (attrs privileged)\n" ""))
+         (body (cat "(" root " \"" hdr "\"\nnil\n(air-module xa_test\n" mod-attrs air-fn "\n)\n(\n" mir-fn "\n))\n"))
+         (_w (write-file p body))
+         (args (if rt-p (list "--air-file" p "--ct-rt" "--ct-check" spec) (list "--air-file" p "--ct-check" spec)))
+         (r (run-verify ivf args))
+         (ok (if expect-pass
+               (and (fx= (cdr r) 0) (str-has (car r) "CT-CHECK PASS"))
+               (and (fx= (cdr r) 1) (str-has (car r) "CT-CHECK FAIL") (str-has (car r) needle)))))
+    (cons (cli-chk ok (cat tag ": " (car r)) nil) 1)))
+
+;; Review-1 hardening fixtures (Part A): Level B `l.alloca` OOB (neg/straddle/indexed/dynamic/rep-movs/push/fake-tot)
+;; and x86-64 `rep movs` stale known bits / TCB overwrite + `lock xchg` secret store.
+(def- check-zc-adv-alloca ((ivf str) (dir str)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((al2-air "(func rt_adv_f ((s i64) (off i64)) -> (i64) (attrs (effects read write)) (block entry ((s i64) (off i64)) (= (a ptr) (l.alloca (i 16))) (= (b ptr) (l.alloca (i 16))) (ret (i 0))))")
+         (g1 (zc-run-synth ivf dir "adv-al-neg-oob" al2-air
+               "(\"rt_adv_f\" 0 112 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (14 8 5 -112) (14 9 5 -96) (142 8 0 0) (3 9 -16 7) (2 0 8 0) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "out-of-bounds access"))
+         (g2 (zc-run-synth ivf dir "adv-al-straddle-oob" al2-air
+               "(\"rt_adv_f\" 0 112 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (14 8 5 -112) (14 9 5 -96) (142 9 0 0) (3 8 12 7) (2 0 9 0) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "out-of-bounds access"))
+         (g3 (zc-run-synth ivf dir "adv-al-idx-oob" al2-air
+               "(\"rt_adv_f\" 0 112 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (14 8 5 -112) (14 9 5 -96) (142 9 0 0) (4 1 16) (188 8 1 7) (2 0 9 0) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "out-of-bounds access"))
+         (g4 (zc-run-synth ivf dir "adv-al-dyn-oob" al2-air
+               "(\"rt_adv_f\" 0 112 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (14 8 5 -112) (14 9 5 -96) (142 9 0 0) (23 8 6) (3 8 0 7) (2 0 9 0) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "secret RFLAGS"))
+         (g5 (zc-run-synth ivf dir "adv-al-repmovs-oob" al2-air
+               "(\"rt_adv_f\" 0 112 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (14 8 5 -112) (14 9 5 -96) (142 9 0 0) (1 6 7) (1 7 8) (4 1 32) (54) (2 0 9 0) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0p" t nil "not proven in-bounds in rep movs"))
+         (g6 (zc-run-synth ivf dir "adv-al-push-overlap" al2-air
+               "(\"rt_adv_f\" 0 112 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (14 8 5 -112) (142 8 0 0) (11 4 8) (18 7) (2 0 8 0) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "overlaps l.alloca area"))
+         (g7 (zc-run-synth ivf dir "adv-al-fake-tot" al2-air
+               "(\"rt_adv_f\" 0 10000 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 104) (3 5 -112 7) (2 0 5 -112) (10 0 0) (5 \"e\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "secret RFLAGS"))
+         (g8 (zc-run-synth ivf dir "adv-repmovs-stale-kb"
+               "(func rt_adv_f ((d ptr) (s ptr) (sec i64)) -> (i64) (attrs (effects read write)) (block entry ((d ptr) (s ptr) (sec i64)) (ret (i 0))))"
+               "(\"rt_adv_f\" 0 0 t ((0 \"rt_adv_f\") (31 7 -8) (4 1 1) (54) (31 7 7) (10 7 0) (5 \"e\" 1) (28 2 2) (5 \"ne\" 1) (4 0 1) (21) (0 1) (4 0 0) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0P,1P,2" t nil "secret RFLAGS"))
+         (g9 (zc-run-synth ivf dir "adv-repmovs-tcb"
+               "(func rt_adv_f ((s ptr)) -> (i64) (attrs (effects read write)) (block entry ((s ptr)) (ret (i 0))))"
+               "(\"rt_adv_f\" 0 0 t ((0 \"rt_adv_f\") (1 6 7) (70 7 0) (4 1 16) (54) (4 0 0) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0p" t nil "rep movs through TCB pointer")))
+    (sum-groups (list g1 g2 g3 g4 g5 g6 g7 g8 g9) nil 0)))
+
+;; Review-1 hardening fixtures (Part B): `rt_sha256_blocks_shani` void return, `getenv` stack/unattr,
+;; HW leaf gating outside `--ct-rt`, HW open verdict without `--ct-declassify`, and 32-byte `v.load`/`v.store` straddle.
+(def- check-zc-adv-summaries ((ivf str) (dir str)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((g1 (zc-run-synth ivf dir "adv-shani-x64-rax"
+               "(func rt_adv_f ((st i64) (blk i64) (sec i64)) -> (i64) (attrs (effects read write)) (block entry ((st i64) (blk i64) (sec i64)) (call.rt (sym rt_sha256_blocks_shani) st blk (i 0)) (ret (i 0))))"
+               "(\"rt_adv_f\" 0 0 t ((0 \"rt_adv_f\") (1 0 2) (4 2 0) (9 \"rt_sha256_blocks_shani\") (28 0 0) (5 \"ne\" 1) (4 0 1) (21) (0 1) (4 0 0) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0P,1P,2x" t nil "secret RFLAGS"))
+         (g2 (zc-run-synth ivf dir "adv-shani-a64-deadbr"
+               "(func rt_adv_f ((st i64) (blk i64) (sec i64)) -> (i64) (attrs (effects read write)) (block entry ((st i64) (blk i64) (sec i64)) (call.rt (sym rt_sha256_blocks_shani) st blk (i 0)) (ret (i 0))))"
+               "(\"rt_adv_f\" 0 0 t ((lbl \"rt_adv_f\") (mov-rr 19 2) (movz 2 0 0) (bl \"rt_sha256_blocks_shani\") (cbz 0 1) (cbz 19 1) (movz 0 1 0) (ret) (lbl 1) (movz 0 0 0) (ret)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0P,1P,2x" t nil "cbz on secret register"))
+         (g3 (zc-run-synth ivf dir "adv-getenv-unattr"
+               "(func rt_adv_f ((x i64)) -> (i64) (attrs (effects read)) (block entry ((x i64)) (= (p i64) (call.ext.raw (sym getenv) (i 0) (i 4096))) (ret p)))"
+               "(\"rt_adv_f\" 0 0 t ((0 \"rt_adv_f\") (4 7 4096) (9 \"getenv\") (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:" t nil "unattributed pointer passed to getenv"))
+         (g4 (zc-run-synth ivf dir "adv-getenv-stack"
+               "(func rt_adv_f ((s i64)) -> (i64) (attrs (effects read)) (block entry ((s i64)) (ret (i 0))))"
+               "(\"rt_adv_f\" 0 32 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (20 0) (12 4 24) (3 5 -16 7) (14 7 5 -16) (9 \"getenv\") (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0x" t nil "stack pointer passed to getenv"))
+         (g5 (zc-run-synth ivf dir "adv-ext-unpriv"
+               "(func xfn_adv ((x i64)) -> (i64) (attrs (effects read)) (block entry ((x i64)) (= (r i64) (call.ext.raw (sym getauxval) (i 0) (i 16))) (ret r)))"
+               "(\"xfn_adv\" 0 0 t ((0 \"xfn_adv\") (4 7 16) (9 \"getauxval\") (21)) nil (ev 1 (air-fn \"xfn_adv\")))"
+               "xfn_adv:" nil nil "forbidden outside --ct-rt"))
+         (g6 (zc-run-synth ivf dir "adv-hw-nort"
+               "(func xfn_adv ((ctx val)) -> (i64) (attrs (effects read write)) (block entry ((ctx val)) (= (ci i64) (l.val.bits ctx)) (= (ok i64) (call.rt (sym rt_aead_aes128_gcm_hw) ci) (attr nogc t) (eff read write)) (= (c b1) (l.eq ok (i 1))) (br c t0 f0)) (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))"
+               "(\"xfn_adv\" 0 0 t ((0 \"xfn_adv\") (18 5) (1 5 4) (9 \"rt_aead_aes128_gcm_hw\") (10 0 1) (5 \"ne\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"xfn_adv\")))"
+               "xfn_adv:0c[bbbpbpbb1.0.12.0.0.0]" nil nil "forbidden outside --ct-rt"))
+         (g7 (zc-run-synth ivf dir "adv-hw-open-declass"
+               "(func rt_adv_f ((ctx val)) -> (i64) (attrs (effects read write)) (block entry ((ctx val)) (= (ci i64) (l.val.bits ctx)) (= (ok i64) (call.rt (sym rt_aead_aes128_gcm_hw) ci) (attr nogc t) (eff read write)) (= (c b1) (l.eq ok (i 1))) (br c t0 f0)) (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))"
+               "(\"rt_adv_f\" 0 0 t ((0 \"rt_adv_f\") (18 5) (1 5 4) (9 \"rt_aead_aes128_gcm_hw\") (10 0 1) (5 \"ne\" 1) (4 0 1) (1 4 5) (19 5) (21) (0 1) (4 0 0) (1 4 5) (19 5) (21)) nil (ev 1 (air-fn \"rt_adv_f\")))"
+               "rt_adv_f:0c[bbbpbpbb1.0.12.0.0.0]" t nil "secret"))
+         (g8 (zc-run-synth ivf dir "adv-vload32-straddle"
+               "(func xfn_adv ((s val)) -> (i64) (attrs (effects read write)) (block entry ((s val)) (= (p ptr) (l.addr s)) (= (v (v i64 4)) (v.load (type (v i64 4)) p (i 0))) (= (q ptr) (l.alloc (i 32) (i 0))) (v.store (type (v i64 4)) q (i 0) v) (= (x i64) (l.load (type i64) q (i 16))) (= (c b1) (l.ne x (i 0))) (br c t0 f0)) (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))"
+               "(\"xfn_adv\" 0 0 t ((0 \"xfn_adv\") (4 0 0) (21)) nil (ev 1 (air-fn \"xfn_adv\")))"
+               "xfn_adv:0s" nil nil "secret"))
+         (g9 (zc-run-synth ivf dir "adv-vstore32-straddle"
+               "(func xfn_adv ((s val) (d val)) -> (i64) (attrs (effects read write)) (block entry ((s val) (d val)) (= (p ptr) (l.addr s)) (= (dp ptr) (l.addr d)) (= (v (v i64 4)) (v.load (type (v i64 4)) p (i 16))) (v.store (type (v i64 4)) dp (i 0) v) (= (x i64) (l.load (type i64) dp (i 16))) (= (c b1) (l.ne x (i 0))) (br c t0 f0)) (block t0 () (ret (i 1))) (block f0 () (ret (i 0))))"
+               "(\"xfn_adv\" 0 0 t ((0 \"xfn_adv\") (4 0 0) (21)) nil (ev 1 (air-fn \"xfn_adv\")))"
+               "xfn_adv:0s,1S" nil nil "secret")))
+    (sum-groups (list g1 g2 g3 g4 g5 g6 g7 g8 g9) nil 0)))
+
+;; Review-1 hardening fixtures (Part C): `rt_ffi_zc_*` side effects (`fld` kill + secret buffer laundering + `open`
+;; secret return), `--ct-rt --file` rejection, and high-pressure spilled `l.select` branchless `cmovcc` CT regression.
+(def- check-zc-adv-ffi-and-select ((ivf str) (comp str) (dir str)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((src (cat dir "/ct_zc_adv.aln"))
+         (_w (write-file src
+               (cat "(struct box0 (x i64) (y i64) (z i64) (w i64))\n"
+                    "(def- leak-ffi-fld ((b box0) (sec i64) (p i64)) -> i64 !ffi\n"
+                    "  (let ((_ (ffi-sha256 0 0 p 32))) (if (= (box0-x b) 0) 0 (if (= sec 0) 1 2))))\n"
+                    "(def- leak-ffi-buf ((ps i64) (pp i64) (pub (vec i64))) -> i64 !ffi\n"
+                    "  (let ((_ (ffi-sha256 ps 32 pp 32))) (if (= (at pub 0) 0) 1 0)))\n"
+                    "(def- leak-ffi-open-br ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64) (l i64)) -> i64 !ffi\n"
+                    "  (if (= (ffi-aes128-gcm-open a b c d e f g h i j k l) 0) 1 2))\n"
+                    "(def- spill-sel-ct ((s i64) (a i64) (b i64) (c i64) (d i64) (e i64)) -> i64\n"
+                    "  (let* ((k0 (fx+ a 1)) (k1 (fx+ b 2)) (k2 (fx+ c 3)) (k3 (fx+ d 4)) (k4 (fx+ e 5))\n"
+                    "         (k5 (fx+ a 6)) (k6 (fx+ b 7)) (k7 (fx+ c 8)) (k8 (fx+ d 9)) (k9 (fx+ e 10))\n"
+                    "         (r0 (if (= (fxand s 1) 0) k0 k1)) (r1 (if (= (fxand s 2) 0) k2 k3))\n"
+                    "         (r2 (if (= (fxand s 4) 0) k4 k5)) (r3 (if (= (fxand s 8) 0) k6 k7))\n"
+                    "         (r4 (if (= (fxand s 16) 0) k8 k9)) (r5 (if (= (fxand s 32) 0) r0 r1))\n"
+                    "         (r6 (if (= (fxand s 64) 0) r2 r3)) (r7 (if (= (fxand s 128) 0) r4 r5)))\n"
+                    "    (fx+ (fx+ r6 r7) (fx+ (fx+ k0 k9) (fx+ k4 k5)))))\n"
+                    "(def xa-cli-main () (!io !ffi)\n"
+                    "  (progn (print (leak-ffi-fld (make-box0 0 0 0 0) 0 0)) (print (leak-ffi-buf 0 0 (vec 0)))\n"
+                    "         (print (leak-ffi-open-br 0 0 0 0 0 0 0 0 0 0 0 0))\n"
+                    "         (print (spill-sel-ct 1 2 3 4 5 6)) 0))\n")))
+         (r-f1 (run-verify ivf (list "--compiler" comp "--file" src "--ct-check" "leak-ffi-fld:0r[0.0.0.0],1x")))
+         (r-f2 (run-verify ivf (list "--compiler" comp "--file" src "--ct-check" "leak-ffi-buf:")))
+         (r-f3 (run-verify ivf (list "--compiler" comp "--file" src "--ct-check" "leak-ffi-open-br:")))
+         (r-sel (run-verify ivf (list "--compiler" comp "--file" src "--ct-check" "spill-sel-ct:0x")))
+         (r-bad (run-verify ivf (list "--compiler" comp "--file" src "--ct-rt" "--ct-check" "spill-sel-ct:0x")))
+         (f (->> nil
+              (cli-chk (and (fx= (cdr r-f1) 1) (str-has (car r-f1) "CT-CHECK FAIL")) "ffi-sha256 kills fld constant pruning")
+              (cli-chk (and (fx= (cdr r-f2) 1) (str-has (car r-f2) "CT-CHECK FAIL")) "ffi-sha256 taints unknown buffer reads")
+              (cli-chk (and (fx= (cdr r-f3) 1) (str-has (car r-f3) "CT-CHECK FAIL")) "ffi-aes128-gcm-open verdict secret without declassify")
+              (cli-chk (and (fx= (cdr r-sel) 0) (str-has (car r-sel) "CT-CHECK PASS")) (cat "spilled l.select cmovcc CT: " (car r-sel)))
+              (cli-chk (and (fx= (cdr r-bad) 1) (str-has (car r-bad) "--ct-rt requires --air-file")) "--ct-rt with --file rejected"))))
+    (cons f 5)))
+
+;; Run all Wave 3 zero-copy C-ABI CT taint groups (`rt_zc_*` x64+a64 O1+O2, `--ct-rt` guards, leaks, `rt_ffi_zc_*`,
+;; and all Review-1 adversarial hardening regressions).
+(def- check-zc-cabi-ct ((ivf str) (comp str) (dir str)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((g-x64 (check-zc-rt-isa ivf comp dir nil))
+         (g-a64 (check-zc-rt-isa ivf comp dir t))
+         (g-f1 (check-zc-ffi-wrappers ivf comp dir nil))
+         (g-f2 (check-zc-ffi-wrappers ivf comp dir t))
+         (g-adv1 (check-zc-adv-alloca ivf dir))
+         (g-adv2 (check-zc-adv-summaries ivf dir))
+         (g-adv3 (check-zc-adv-ffi-and-select ivf comp dir))
+         (r-nort (run-verify ivf (list "--air-file" (cat dir "/rt_zc_x64_o2.airdump") "--ct-check" "rt_zc_zero_bytes:0p")))
+         (r-bad (run-verify ivf (list "--ct-rt" "--ct-check" "rt_zc_zero_bytes:0p")))
+         (gf (cons (->> nil
+                     (cli-chk (fx= (cdr r-nort) 1) "rt dump without --ct-rt must fail closed")
+                     (cli-chk (and (fx= (cdr r-bad) 1) (str-has (car r-bad) "--ct-rt requires --air-file"))
+                       "--ct-rt without --air-file must fail closed"))
+                   2)))
+    (sum-groups (list g-x64 g-a64 g-f1 g-f2 g-adv1 g-adv2 g-adv3 gf) nil 0)))
+
 ;; Run every group inside a private temporary directory: (pair fails count).
 (def- run-all ((repo str) (ivf str) (comp str)) -> (pair (list str) i64) (!fs-ro !fs !exec !try)
   (in-temp-dir
@@ -3433,7 +3833,8 @@
               (check-audits ivf comp dir repo nil) (check-audits ivf comp dir repo t)
               (check-cli ivf) (check-levels ivf dir) (check-x64-align ivf dir)
               (check-ct-r1-soundness ivf dir)
-              (check-ct-r1-cert ivf comp dir))
+              (check-ct-r1-cert ivf comp dir)
+              (check-zc-cabi-ct ivf comp dir))
         nil 0))))
 
 ;; Sum a list of (pair fails count) group results.

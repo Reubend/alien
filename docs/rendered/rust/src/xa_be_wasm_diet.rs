@@ -4661,7 +4661,7 @@ fn xa_be_wasm_diet_compact_sha256_routine() -> Val {
             vec![vec![sym("st"), sym("ptr")], vec![sym("blk"), sym("i64")], vec![sym("nblks"), sym("i64")]],
             sym("->"),
             None,
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("if"), vec![sym("<="), sym("nblks"), 0], vec![sym("ret")]],
             vec![
                 sym("let"),

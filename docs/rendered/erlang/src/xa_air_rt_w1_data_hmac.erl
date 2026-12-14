@@ -42,7 +42,7 @@ xa_air_rt_w1d_hmac_init_raw_routine() ->
                 [
                     [scratch, ptr, [alloca, 128]],
                     [opad, ptr, ['ptr+', scratch, 64]],
-                    [shani, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0]]
+                    [shani, i64, [call, "rt_w1d_sha256_hw_flag"]]
                 ],
                 [
                     'if',
@@ -276,7 +276,7 @@ xa_air_rt_w1d_hmac_mac_raw_routine() ->
                     [scratch, ptr, [alloca, 160]],
                     [mblk, ptr, ['ptr+', scratch, 32]],
                     [sptr, ptr, ['i64->ptr', stp]],
-                    [shani, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0]],
+                    [shani, i64, [call, "rt_w1d_sha256_hw_flag"]],
                     [pos, i64, 0]
                 ],
                 [vstore, [vec, i8, 16], scratch, 0, [vload, [vec, i8, 16], sptr, 0]],
@@ -521,7 +521,7 @@ xa_air_rt_w1d_sha256_midstate_routines() ->
                 [
                     [h0p, ptr, ['i64->ptr', ['val->i64', [data, "rt_d_sha_h0"]]]],
                     [op, ptr, ['i64->ptr', ['+', out_obj, 16]]],
-                    [shani, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0]]
+                    [shani, i64, [call, "rt_w1d_sha256_hw_flag"]]
                 ],
                 [vstore, [vec, i8, 16], op, 0, [vload, [vec, i8, 16], h0p, 0]],
                 [vstore, [vec, i8, 16], op, 16, [vload, [vec, i8, 16], h0p, 16]],
@@ -633,7 +633,7 @@ xa_air_rt_w1d_sha256_from_mid_raw_routine() ->
                     [olen, i64, [load, i64, ['i64->ptr', out_obj], 8]],
                     [tot_tail, i64, ['+', hlen, mlen]],
                     [tot_bits_be, i64, [bswap64, [shl, ['+', pfx, tot_tail], 3]]],
-                    [shani, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0]],
+                    [shani, i64, [call, "rt_w1d_sha256_hw_flag"]],
                     [wipe_n, i64, 96]
                 ],
                 [store, i64, scratch, 0, [load, i64, sptr, 0]],

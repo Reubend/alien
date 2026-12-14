@@ -4602,38 +4602,162 @@ func xaAirLIdentData(pfx any, kind any, src any, payload any, st any) any {
 // Classify portable non-allocating FFI runtime helpers shared by x86-64, AArch64, and wasm32 call.rt sites so they
 // omit safepoint flags and avoid forcing counted GC frames.
 func xaAirFfiNogcP(nm any) any {
-	return (alEqual(nm, "rt_ffi_find_json_special") ||
-		alEqual(nm, "rt_ffi_skip_json_ws") ||
-		alEqual(nm, "rt_ffi_span_eq") ||
-		alEqual(nm, "rt_ffi_memeq") ||
-		alEqual(nm, "rt_ffi_copy_at") ||
-		alEqual(nm, "rt_ffi_memcpy") ||
-		alEqual(nm, "rt_ffi_memset") ||
-		alEqual(nm, "rt_ffi_read_u8") ||
-		alEqual(nm, "rt_ffi_write_u8") ||
-		alEqual(nm, "rt_ffi_read_i64_fx") ||
-		alEqual(nm, "rt_ffi_read_i32") ||
-		alEqual(nm, "rt_ffi_read_u32") ||
-		alEqual(nm, "rt_ffi_write_i32") ||
-		alEqual(nm, "rt_ffi_write_i64") ||
-		alEqual(nm, "rt_ffi_write_f64") ||
-		alEqual(nm, "rt_ffi_write_f32") ||
-		alEqual(nm, "rt_ffi_read_u32_be") ||
-		alEqual(nm, "rt_ffi_write_u32_be") ||
-		alEqual(nm, "rt_ffi_write_u64_be") ||
-		alEqual(nm, "rt_ffi_f64_dot_ptr_u") ||
-		alEqual(nm, "rt_ffi_scan_copy_json_str") ||
-		alEqual(nm, "rt_ffi_parse_i64_to") ||
-		alEqual(nm, "rt_ffi_parse_f64_to") ||
-		alEqual(nm, "rt_ffi_read_leb128_to") ||
-		alEqual(nm, "rt_ffi_read_zigzag_to") ||
-		alEqual(nm, "rt_ffi_read_zigzag_array") ||
-		alEqual(nm, "rt_ffi_write_leb128") ||
-		alEqual(nm, "rt_ffi_write_zigzag") ||
-		alEqual(nm, "rt_ffi_write_zigzag_from") ||
-		alEqual(nm, "rt_ffi_write_zigzag_array") ||
-		alEqual(nm, "rt_ffi_write_bytes") ||
-		alEqual(nm, "rt_ffi_write_i64_dec"))
+	return alOr(
+		alEqual(nm, "rt_ffi_find_json_special"),
+		func() any {
+			return alOr(
+				alEqual(nm, "rt_ffi_skip_json_ws"),
+				func() any {
+					return alOr(
+						alEqual(nm, "rt_ffi_span_eq"),
+						func() any {
+							return alOr(
+								alEqual(nm, "rt_ffi_memeq"),
+								func() any {
+									return alOr(
+										alEqual(nm, "rt_ffi_copy_at"),
+										func() any {
+											return alOr(
+												alEqual(nm, "rt_ffi_memcpy"),
+												func() any {
+													return alOr(
+														alEqual(nm, "rt_ffi_memset"),
+														func() any {
+															return alOr(
+																alEqual(nm, "rt_ffi_read_u8"),
+																func() any {
+																	return alOr(
+																		alEqual(nm, "rt_ffi_write_u8"),
+																		func() any {
+																			return alOr(
+																				alEqual(nm, "rt_ffi_read_i64_fx"),
+																				func() any {
+																					return alOr(
+																						alEqual(nm, "rt_ffi_read_i32"),
+																						func() any {
+																							return alOr(
+																								alEqual(nm, "rt_ffi_read_u32"),
+																								func() any {
+																									return alOr(
+																										alEqual(nm, "rt_ffi_write_i32"),
+																										func() any {
+																											return alOr(
+																												alEqual(nm, "rt_ffi_write_i64"),
+																												func() any {
+																													return alOr(
+																														alEqual(nm, "rt_ffi_write_f64"),
+																														func() any {
+																															return alOr(
+																																alEqual(nm, "rt_ffi_write_f32"),
+																																func() any {
+																																	return alOr(
+																																		alEqual(nm, "rt_ffi_read_u32_be"),
+																																		func() any {
+																																			return alOr(
+																																				alEqual(nm, "rt_ffi_write_u32_be"),
+																																				func() any {
+																																					return alOr(
+																																						alEqual(nm, "rt_ffi_write_u64_be"),
+																																						func() any {
+																																							return alOr(
+																																								alEqual(nm, "rt_ffi_f64_dot_ptr_u"),
+																																								func() any {
+																																									return alOr(
+																																										alEqual(nm, "rt_ffi_scan_copy_json_str"),
+																																										func() any {
+																																											return alOr(
+																																												alEqual(nm, "rt_ffi_parse_i64_to"),
+																																												func() any {
+																																													return alOr(
+																																														alEqual(nm, "rt_ffi_parse_f64_to"),
+																																														func() any {
+																																															return alOr(
+																																																alEqual(nm, "rt_ffi_read_leb128_to"),
+																																																func() any {
+																																																	return alOr(
+																																																		alEqual(nm, "rt_ffi_read_zigzag_to"),
+																																																		func() any {
+																																																			return alOr(
+																																																				alEqual(nm, "rt_ffi_read_zigzag_array"),
+																																																				func() any {
+																																																					return alOr(
+																																																						alEqual(nm, "rt_ffi_write_leb128"),
+																																																						func() any {
+																																																							return alOr(
+																																																								alEqual(nm, "rt_ffi_write_zigzag"),
+																																																								func() any {
+																																																									return alOr(
+																																																										alEqual(nm, "rt_ffi_write_zigzag_from"),
+																																																										func() any {
+																																																											return alOr(
+																																																												alEqual(nm, "rt_ffi_write_zigzag_array"),
+																																																												func() any {
+																																																													return alOr(
+																																																														alEqual(nm, "rt_ffi_write_bytes"),
+																																																														func() any {
+																																																															return alOr(alEqual(nm, "rt_ffi_write_i64_dec"), func() any { return xaWordRtZcFfiP(nm) })
+																																																														},
+																																																													)
+																																																												},
+																																																											)
+																																																										},
+																																																									)
+																																																								},
+																																																							)
+																																																						},
+																																																					)
+																																																				},
+																																																			)
+																																																		},
+																																																	)
+																																																},
+																																															)
+																																														},
+																																													)
+																																												},
+																																											)
+																																										},
+																																									)
+																																								},
+																																							)
+																																						},
+																																					)
+																																				},
+																																			)
+																																		},
+																																	)
+																																},
+																															)
+																														},
+																													)
+																												},
+																											)
+																										},
+																									)
+																								},
+																							)
+																						},
+																					)
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
 }
 
 // Returns `(arch nargs ndsts sysreg-dir)` for a known privileged `l.isa` intrinsic kind, or nil when unknown.

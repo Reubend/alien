@@ -4304,9 +4304,11 @@ func xaDumpAirA64FnsEvLoop(funcs any, fnLblMap any, dataMap any, cmod any, targe
 // Lower and optimize a module through AIR-H, AIR-L, and AArch64 MIR, serializing all three stages into one
 // `(xa-air-a64-mir-dump-v2 <mode> <air-h> <air-l> <mir-fns>)` S-expression for `alien-ir-verify`, returned as its text
 // chunks in order (a large module's dump exceeds the single-string limit; xa-dump-air-a64-write writes the chunks).
+// Keep `shk = nil` (matching x86-64 `xa-dump-air-mir-sexp-chunks`) so `--arch aarch64 --ct-check` and IR-verifier
+// fixtures keep imported module exports instead of stripping them under whole-program DCE.
 // !caps: (!jit !io !try)
 func xaDumpAirA64MirSexpCore(forms any, o2 any) any {
-	cmod0 := xaAirPrepCmodOpts(forms, "all", true, nil, true, o2, nil, nil, true)
+	cmod0 := xaAirPrepCmodOpts(forms, "all", nil, nil, true, o2, nil, nil, true)
 	topFn := xaAirPickTopFn(xaCmodXcmfuns(cmod0), 0)
 	fnLblMap0 := xaAirBuildFnLblMap(cmod0, topFn)
 	lr := xaAirLLowerModCmodOpts(cmod0, topFn, []any{"module", true, nil})

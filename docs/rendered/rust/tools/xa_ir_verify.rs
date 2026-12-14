@@ -54,6 +54,7 @@ pub fn xav_print_help() -> Val {
     print("                      (a ';; ct-declassify' docblock line declassifies that def)");
     print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)");
     print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)");
+    print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)");
     print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g");
     print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped");
     print("                      vector registers and stack frame at every ret");
@@ -156,10 +157,11 @@ pub fn xav_default_cfg() -> XaiCfgMap {
     let m_20 = map_put(m_19, "ct-specs", None);
     let m_21 = map_put(m_20, "ct-declass", None);
     let m_22 = map_put(m_21, "ct-level", "both");
-    let m_23 = map_put(m_22, "ct-leaf", None);
-    let m_24 = map_put(m_23, "ct-leaf-hex", None);
-    let m_25 = map_put(m_24, "leaves", None);
-    m_25
+    let m_23 = map_put(m_22, "ct-rt", None);
+    let m_24 = map_put(m_23, "ct-leaf", None);
+    let m_25 = map_put(m_24, "ct-leaf-hex", None);
+    let m_26 = map_put(m_25, "leaves", None);
+    m_26
 }
 
 /// Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
@@ -326,6 +328,8 @@ pub fn xav_parse_args_loop(args: XaiStrList, cfg: XaiCfgMap) -> (bool, Val) {
             } else {
                 xav_parse_args_loop(tail(rem), map_put(cfg, "ct-level", head(rem)))
             }
+        } else if (a == "--ct-rt") {
+            xav_parse_args_loop(rem, map_put(cfg, "ct-rt", true))
         } else if (a == "--ct-leaf") {
             if rem.is_none() {
                 cons(None, "missing value for --ct-leaf")
@@ -782,7 +786,17 @@ pub fn xav_run_ct_mode(cfg0: XaiCfgMap, t0: Val) -> i64 {
         let dc = cfg.get("ct-declass");
         let isa = (if (cfg.get("arch") == "aarch64") { "aarch64" } else { "x86-64" });
         if (!cfg.get("air-file").is_none()) {
-            xav_ct_summary(xcb_run_dump(cfg.get("air-file"), specs, "dump", lvl, dc, xav_make_rt_tables()), "from dump", "dump", lvl)
+            xav_ct_summary(xcb_run_dump_opts(
+                cfg.get("air-file"),
+                specs,
+                "dump",
+                lvl,
+                dc,
+                xav_make_rt_tables(),
+                (!cfg.get("ct-rt").is_none())
+            ), "from dump", "dump", lvl)
+        } else if al_truthy(&(cfg.get("ct-rt"))) {
+            xav_err("--ct-rt requires --air-file <runtime-dump>")
         } else if cfg.get("file").is_none() {
             xav_err("--ct-check requires --file <aln> or --air-file <dump>")
         } else if (!al_truthy(&(xav_file_exists_p(cfg.get("file"))))) {

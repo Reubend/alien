@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 100 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3557,21 +3557,109 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Fallback lowering for l.select using a conditional branch when operands are spilled, XMM, or flag-clobbering.
+/// True when resolved location `xloc` is an 8-byte scalar GPR or stack slot (never an XMM/SIMD vector).
+// local
+[[nodiscard]] AlVal xa_be_x64_sel_scalar_xloc_p(auto xloc) {
+  return (al_is_pair(xloc) &&
+    (al_eq(al_head(xloc), al_sym("gpr")) || al_eq(al_head(xloc), al_sym("mem"))));
+}
+
+/// True when select arm `op` is a scalar constant, GPR, or 8-byte stack slot eligible for branchless `cmovcc`.
+// local
+[[nodiscard]] AlVal xa_be_x64_sel_scalar_op_p(auto op, auto loc_map, auto vmap, auto fr) {
+  return al_or(
+    (!(al_eq(xa_air_v_op_tag(op), al_sym("var")))),
+    [&]() -> AlVal {
+      return xa_be_x64_sel_scalar_xloc_p(xa_be_x64_vreg_loc(xa_air_v_op_arg1(op), loc_map, vmap, fr));
+    }
+  );
+}
+
+/// Branchless `cmovcc` fallback for scalar `l.select` when arms or dst are spilled or constants clobber RFLAGS:
+/// preserves constant-time `l.select` semantics under register pressure (matching AArch64 `csel`).
+// local
+[[nodiscard]] AlVal xa_be_x64_emit_sel_cmov_spill(auto d0_xloc, auto op_c, auto op_t, auto op_f, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
+  const auto dg = xa_be_x64_op_gpr_id(d0_xloc);
+  const auto cg = xa_be_x64_sel_op_gpr(op_c, loc_map, vmap, fr);
+  const auto tg = xa_be_x64_sel_op_gpr(op_t, loc_map, vmap, fr);
+  const auto tmp0 = xa_be_x64_fr_tmp0(fr);
+  const auto tmp1 = xa_be_x64_fr_tmp1(fr);
+  const auto tmp2 = xa_be_x64_fr_tmp2(fr);
+  if ((dg >= int64_t{0}) && (cg >= int64_t{0}) && (!(cg == dg)) && (!(cg == int64_t{11}))) {
+    if (tg == dg) {
+      [[maybe_unused]] const auto _x_th_1 = st;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_x64_load_op_gpr(op_f, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{28}, cg, cg), _x_th_2);
+      return xa_be_x64_emit(al_list(int64_t{76}, "e", dg, int64_t{11}), _x_th_3);
+    } else {
+      [[maybe_unused]] const auto _x_th_1 = st;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_x64_load_op_gpr(op_f, dg, loc_map, vmap, fr, nullptr, data_map, _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_x64_load_op_gpr(op_t, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_2);
+      [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit(al_list(int64_t{28}, cg, cg), _x_th_3);
+      return xa_be_x64_emit(al_list(int64_t{76}, "ne", dg, int64_t{11}), _x_th_4);
+    }
+  } else if (dg >= int64_t{0}) {
+    [[maybe_unused]] const auto _x_th_1 = st;
+    [[maybe_unused]] const auto _x_th_2 = xa_be_x64_load_op_gpr(op_c, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp2, int64_t{11}), _x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_be_x64_load_op_gpr(op_t, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_3);
+    [[maybe_unused]] const auto _x_th_5 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp1, int64_t{11}), _x_th_4);
+    [[maybe_unused]] const auto _x_th_6 = xa_be_x64_load_op_gpr(op_f, dg, loc_map, vmap, fr, nullptr, data_map, _x_th_5);
+    [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{11}, int64_t{5}, tmp2), _x_th_6);
+    [[maybe_unused]] const auto _x_th_8 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{11}, int64_t{11}), _x_th_7);
+    [[maybe_unused]] const auto _x_th_9 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{11}, int64_t{5}, tmp1), _x_th_8);
+    return xa_be_x64_emit(al_list(int64_t{76}, "ne", dg, int64_t{11}), _x_th_9);
+  } else {
+    const auto rd = xa_be_x64_pick_gpr_temp(nullptr);
+    [[maybe_unused]] const auto _x_th_1 = st;
+    [[maybe_unused]] const auto _x_th_2 = xa_be_x64_load_op_gpr(op_c, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp2, int64_t{11}), _x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_be_x64_load_op_gpr(op_t, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_3);
+    [[maybe_unused]] const auto _x_th_5 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp1, int64_t{11}), _x_th_4);
+    [[maybe_unused]] const auto _x_th_6 = xa_be_x64_load_op_gpr(op_f, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_5);
+    [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp0, rd), _x_th_6);
+    [[maybe_unused]] const auto _x_th_8 = xa_be_x64_emit(al_list(int64_t{1}, rd, int64_t{11}), _x_th_7);
+    [[maybe_unused]] const auto _x_th_9 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{11}, int64_t{5}, tmp2), _x_th_8);
+    [[maybe_unused]] const auto _x_th_10 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{11}, int64_t{11}), _x_th_9);
+    [[maybe_unused]] const auto _x_th_11 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{11}, int64_t{5}, tmp1), _x_th_10);
+    [[maybe_unused]] const auto _x_th_12 = xa_be_x64_emit(al_list(int64_t{76}, "ne", rd, int64_t{11}), _x_th_11);
+    [[maybe_unused]] const auto _x_th_13 = xa_be_x64_emit(al_list(int64_t{1}, int64_t{11}, rd), _x_th_12);
+    [[maybe_unused]] const auto _x_th_14 = xa_be_x64_emit(al_list(int64_t{2}, rd, int64_t{5}, tmp0), _x_th_13);
+    return xa_be_x64_store_gpr(d0_xloc, int64_t{11}, _x_th_14);
+  }
+}
+
+/// Fallback lowering for l.select (uses branchless cmovcc for all scalar selects; triggers framed retry when tmp0..2 needed).
 [[nodiscard]] AlVal xa_be_x64_emit_sel_branch(auto d0_xloc, auto op_c, auto op_t, auto op_f, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
-  const auto lf_r = xa_be_x64_new_lbl(".Lself_", st);
-  const auto lf = al_head(lf_r);
-  const auto ldn_r = xa_be_x64_new_lbl(".Lseldn_", al_tail(lf_r));
-  const auto ldn = al_head(ldn_r);
-  [[maybe_unused]] const auto _x_th_1 = al_tail(ldn_r);
-  [[maybe_unused]] const auto _x_th_2 = xa_be_x64_load_op_gpr(op_c, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{11}, int64_t{11}), _x_th_2);
-  [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit(al_list(int64_t{5}, "e", lf), _x_th_3);
-  [[maybe_unused]] const auto _x_th_5 = xa_be_x64_move_op_to_xloc(d0_xloc, op_t, loc_map, vmap, fr, nullptr, data_map, _x_th_4);
-  [[maybe_unused]] const auto _x_th_6 = xa_be_x64_emit(al_list(int64_t{7}, ldn), _x_th_5);
-  [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{0}, lf), _x_th_6);
-  [[maybe_unused]] const auto _x_th_8 = xa_be_x64_move_op_to_xloc(d0_xloc, op_f, loc_map, vmap, fr, nullptr, data_map, _x_th_7);
-  return xa_be_x64_emit(al_list(int64_t{0}, ldn), _x_th_8);
+  if (al_truthy(xa_be_x64_sel_scalar_xloc_p(d0_xloc)) &&
+    al_truthy(xa_be_x64_sel_scalar_op_p(op_t, loc_map, vmap, fr)) &&
+    al_truthy(xa_be_x64_sel_scalar_op_p(op_f, loc_map, vmap, fr))) {
+    return xa_be_x64_emit_sel_cmov_spill(
+      d0_xloc,
+      op_c,
+      op_t,
+      op_f,
+      loc_map,
+      vmap,
+      fr,
+      data_map,
+      st
+    );
+  } else {
+    const auto lf_r = xa_be_x64_new_lbl(".Lself_", st);
+    const auto lf = al_head(lf_r);
+    const auto ldn_r = xa_be_x64_new_lbl(".Lseldn_", al_tail(lf_r));
+    const auto ldn = al_head(ldn_r);
+    [[maybe_unused]] const auto _x_th_1 = al_tail(ldn_r);
+    [[maybe_unused]] const auto _x_th_2 = xa_be_x64_load_op_gpr(op_c, int64_t{11}, loc_map, vmap, fr, nullptr, data_map, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{11}, int64_t{11}), _x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit(al_list(int64_t{5}, "e", lf), _x_th_3);
+    [[maybe_unused]] const auto _x_th_5 = xa_be_x64_move_op_to_xloc(d0_xloc, op_t, loc_map, vmap, fr, nullptr, data_map, _x_th_4);
+    [[maybe_unused]] const auto _x_th_6 = xa_be_x64_emit(al_list(int64_t{7}, ldn), _x_th_5);
+    [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{0}, lf), _x_th_6);
+    [[maybe_unused]] const auto _x_th_8 = xa_be_x64_move_op_to_xloc(d0_xloc, op_f, loc_map, vmap, fr, nullptr, data_map, _x_th_7);
+    return xa_be_x64_emit(al_list(int64_t{0}, ldn), _x_th_8);
+  }
 }
 
 /// Lower l.select: use branchless `test` + `cmovcc` when safe (handling dst==cond/true/false aliases), else branch.

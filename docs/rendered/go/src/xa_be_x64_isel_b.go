@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 100 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2746,21 +2746,98 @@ func xaBeX64EmitSelCmov(dg any, opT any, tg any, opF any, fg any, dataMap any, s
 	}
 }
 
-// Fallback lowering for l.select using a conditional branch when operands are spilled, XMM, or flag-clobbering.
+// True when resolved location `xloc` is an 8-byte scalar GPR or stack slot (never an XMM/SIMD vector).
+// local
+func xaBeX64SelScalarXlocP(xloc any) any {
+	return (pairp(xloc) && (alEq(alHead(xloc), alSym("gpr")) || alEq(alHead(xloc), alSym("mem"))))
+}
+
+// True when select arm `op` is a scalar constant, GPR, or 8-byte stack slot eligible for branchless `cmovcc`.
+// local
+func xaBeX64SelScalarOpP(op any, locMap any, vmap any, fr any) any {
+	return alOr(
+		(!(alEq(xaAirVOpTag(op), alSym("var")))),
+		func() any {
+			return xaBeX64SelScalarXlocP(xaBeX64VregLoc(xaAirVOpArg1(op), locMap, vmap, fr))
+		},
+	)
+}
+
+// Branchless `cmovcc` fallback for scalar `l.select` when arms or dst are spilled or constants clobber RFLAGS:
+// preserves constant-time `l.select` semantics under register pressure (matching AArch64 `csel`).
+// local
+func xaBeX64EmitSelCmovSpill(d0Xloc any, opC any, opT any, opF any, locMap any, vmap any, fr any, dataMap any, st any) any {
+	dg := xaBeX64OpGprId(d0Xloc)
+	cg := xaBeX64SelOpGpr(opC, locMap, vmap, fr)
+	tg := xaBeX64SelOpGpr(opT, locMap, vmap, fr)
+	tmp0 := xaBeX64FrTmp0(fr)
+	tmp1 := xaBeX64FrTmp1(fr)
+	tmp2 := xaBeX64FrTmp2(fr)
+	if ((dg >= 0) && (cg >= 0) && (!(cg == dg)) && (!(cg == 11))) {
+		if (tg == dg) {
+			__th_1 := st
+			__th_2 := xaBeX64LoadOpGpr(opF, 11, locMap, vmap, fr, nil, dataMap, __th_1)
+			__th_3 := xaBeX64Emit([]any{28, cg, cg}, __th_2)
+			return xaBeX64Emit([]any{76, "e", dg, 11}, __th_3)
+		} else {
+			__th_1 := st
+			__th_2 := xaBeX64LoadOpGpr(opF, dg, locMap, vmap, fr, nil, dataMap, __th_1)
+			__th_3 := xaBeX64LoadOpGpr(opT, 11, locMap, vmap, fr, nil, dataMap, __th_2)
+			__th_4 := xaBeX64Emit([]any{28, cg, cg}, __th_3)
+			return xaBeX64Emit([]any{76, "ne", dg, 11}, __th_4)
+		}
+	} else if (dg >= 0) {
+		__th_1 := st
+		__th_2 := xaBeX64LoadOpGpr(opC, 11, locMap, vmap, fr, nil, dataMap, __th_1)
+		__th_3 := xaBeX64Emit([]any{3, 5, tmp2, 11}, __th_2)
+		__th_4 := xaBeX64LoadOpGpr(opT, 11, locMap, vmap, fr, nil, dataMap, __th_3)
+		__th_5 := xaBeX64Emit([]any{3, 5, tmp1, 11}, __th_4)
+		__th_6 := xaBeX64LoadOpGpr(opF, dg, locMap, vmap, fr, nil, dataMap, __th_5)
+		__th_7 := xaBeX64Emit([]any{2, 11, 5, tmp2}, __th_6)
+		__th_8 := xaBeX64Emit([]any{28, 11, 11}, __th_7)
+		__th_9 := xaBeX64Emit([]any{2, 11, 5, tmp1}, __th_8)
+		return xaBeX64Emit([]any{76, "ne", dg, 11}, __th_9)
+	} else {
+		rd := xaBeX64PickGprTemp(nil)
+		__th_1 := st
+		__th_2 := xaBeX64LoadOpGpr(opC, 11, locMap, vmap, fr, nil, dataMap, __th_1)
+		__th_3 := xaBeX64Emit([]any{3, 5, tmp2, 11}, __th_2)
+		__th_4 := xaBeX64LoadOpGpr(opT, 11, locMap, vmap, fr, nil, dataMap, __th_3)
+		__th_5 := xaBeX64Emit([]any{3, 5, tmp1, 11}, __th_4)
+		__th_6 := xaBeX64LoadOpGpr(opF, 11, locMap, vmap, fr, nil, dataMap, __th_5)
+		__th_7 := xaBeX64Emit([]any{3, 5, tmp0, rd}, __th_6)
+		__th_8 := xaBeX64Emit([]any{1, rd, 11}, __th_7)
+		__th_9 := xaBeX64Emit([]any{2, 11, 5, tmp2}, __th_8)
+		__th_10 := xaBeX64Emit([]any{28, 11, 11}, __th_9)
+		__th_11 := xaBeX64Emit([]any{2, 11, 5, tmp1}, __th_10)
+		__th_12 := xaBeX64Emit([]any{76, "ne", rd, 11}, __th_11)
+		__th_13 := xaBeX64Emit([]any{1, 11, rd}, __th_12)
+		__th_14 := xaBeX64Emit([]any{2, rd, 5, tmp0}, __th_13)
+		return xaBeX64StoreGpr(d0Xloc, 11, __th_14)
+	}
+}
+
+// Fallback lowering for l.select (uses branchless cmovcc for all scalar selects; triggers framed retry when tmp0..2 needed).
 func xaBeX64EmitSelBranch(d0Xloc any, opC any, opT any, opF any, locMap any, vmap any, fr any, dataMap any, st any) any {
-	lfR := xaBeX64NewLbl(".Lself_", st)
-	lf := alHead(lfR)
-	ldnR := xaBeX64NewLbl(".Lseldn_", alTail(lfR))
-	ldn := alHead(ldnR)
-	__th_1 := alTail(ldnR)
-	__th_2 := xaBeX64LoadOpGpr(opC, 11, locMap, vmap, fr, nil, dataMap, __th_1)
-	__th_3 := xaBeX64Emit([]any{28, 11, 11}, __th_2)
-	__th_4 := xaBeX64Emit([]any{5, "e", lf}, __th_3)
-	__th_5 := xaBeX64MoveOpToXloc(d0Xloc, opT, locMap, vmap, fr, nil, dataMap, __th_4)
-	__th_6 := xaBeX64Emit([]any{7, ldn}, __th_5)
-	__th_7 := xaBeX64Emit([]any{0, lf}, __th_6)
-	__th_8 := xaBeX64MoveOpToXloc(d0Xloc, opF, locMap, vmap, fr, nil, dataMap, __th_7)
-	return xaBeX64Emit([]any{0, ldn}, __th_8)
+	if (alTruthy(xaBeX64SelScalarXlocP(d0Xloc)) &&
+		alTruthy(xaBeX64SelScalarOpP(opT, locMap, vmap, fr)) &&
+		alTruthy(xaBeX64SelScalarOpP(opF, locMap, vmap, fr))) {
+		return xaBeX64EmitSelCmovSpill(d0Xloc, opC, opT, opF, locMap, vmap, fr, dataMap, st)
+	} else {
+		lfR := xaBeX64NewLbl(".Lself_", st)
+		lf := alHead(lfR)
+		ldnR := xaBeX64NewLbl(".Lseldn_", alTail(lfR))
+		ldn := alHead(ldnR)
+		__th_1 := alTail(ldnR)
+		__th_2 := xaBeX64LoadOpGpr(opC, 11, locMap, vmap, fr, nil, dataMap, __th_1)
+		__th_3 := xaBeX64Emit([]any{28, 11, 11}, __th_2)
+		__th_4 := xaBeX64Emit([]any{5, "e", lf}, __th_3)
+		__th_5 := xaBeX64MoveOpToXloc(d0Xloc, opT, locMap, vmap, fr, nil, dataMap, __th_4)
+		__th_6 := xaBeX64Emit([]any{7, ldn}, __th_5)
+		__th_7 := xaBeX64Emit([]any{0, lf}, __th_6)
+		__th_8 := xaBeX64MoveOpToXloc(d0Xloc, opF, locMap, vmap, fr, nil, dataMap, __th_7)
+		return xaBeX64Emit([]any{0, ldn}, __th_8)
+	}
 }
 
 // Lower l.select: use branchless `test` + `cmovcc` when safe (handling dst==cond/true/false aliases), else branch.

@@ -1825,6 +1825,30 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     return al_list(int64_t{3}, "rt_ffi_f64_dot_ptr", "rt_clo_ffi_f64_dot_ptr");
   } else if (al_equal(name, "ffi-f64-dot-norm-ptr")) {
     return al_list(int64_t{3}, "rt_ffi_f64_dot_norm_ptr", "rt_clo_ffi_f64_dot_norm_ptr");
+  } else if (al_equal(name, "ffi-aes128-gcm-seal")) {
+    return al_list(int64_t{12}, "rt_ffi_zc_aes128_gcm_seal", "rt_clo_ffi_aes128_gcm_seal");
+  } else if (al_equal(name, "ffi-aes128-gcm-open")) {
+    return al_list(int64_t{12}, "rt_ffi_zc_aes128_gcm_open", "rt_clo_ffi_aes128_gcm_open");
+  } else if (al_equal(name, "ffi-aes256-gcm-seal")) {
+    return al_list(int64_t{12}, "rt_ffi_zc_aes256_gcm_seal", "rt_clo_ffi_aes256_gcm_seal");
+  } else if (al_equal(name, "ffi-aes256-gcm-open")) {
+    return al_list(int64_t{12}, "rt_ffi_zc_aes256_gcm_open", "rt_clo_ffi_aes256_gcm_open");
+  } else if (al_equal(name, "ffi-chacha20-poly1305-seal")) {
+    return al_list(
+      int64_t{12},
+      "rt_ffi_zc_chacha20_poly1305_seal",
+      "rt_clo_ffi_chacha20_poly1305_seal"
+    );
+  } else if (al_equal(name, "ffi-chacha20-poly1305-open")) {
+    return al_list(
+      int64_t{12},
+      "rt_ffi_zc_chacha20_poly1305_open",
+      "rt_clo_ffi_chacha20_poly1305_open"
+    );
+  } else if (al_equal(name, "ffi-sha256")) {
+    return al_list(int64_t{4}, "rt_ffi_zc_sha256", "rt_clo_ffi_sha256");
+  } else if (al_equal(name, "ffi-hmac-sha256")) {
+    return al_list(int64_t{6}, "rt_ffi_zc_hmac_sha256", "rt_clo_ffi_hmac_sha256");
   } else {
     return nullptr;
   }
@@ -4978,7 +5002,8 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       "ffi-write-zigzag",
       "ffi-write-i64-dec",
       "ext-bytes-crc32c",
-      "ext-bytes-cmp-str-range"
+      "ext-bytes-cmp-str-range",
+      "ffi-sha256"
     ))) {
       return int64_t{1};
     } else {
@@ -4997,7 +5022,19 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       "ffi-write-zigzag-array"
     ))) {
     return int64_t{1};
-  } else if (al_equal(argc, int64_t{6}) && al_equal(hname, "ffi-scan-copy-json-str")) {
+  } else if (al_equal(argc, int64_t{6}) &&
+    al_truthy(xa_str_in(hname, "ffi-scan-copy-json-str", "ffi-hmac-sha256"))) {
+    return int64_t{1};
+  } else if (al_equal(argc, int64_t{12}) &&
+    al_truthy(xa_str_in(
+      hname,
+      "ffi-aes128-gcm-seal",
+      "ffi-aes128-gcm-open",
+      "ffi-aes256-gcm-seal",
+      "ffi-aes256-gcm-open",
+      "ffi-chacha20-poly1305-seal",
+      "ffi-chacha20-poly1305-open"
+    ))) {
     return int64_t{1};
   } else {
     return int64_t{0};

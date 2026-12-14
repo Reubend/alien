@@ -126,7 +126,15 @@ def xcl_a64_br(w: int, addr: int):
             "tbz/tbnz"
         )
     elif al_num_eq((w & 4227858432), 2483027968):
-        return xcl_bad(4, "bl (leaves must not call out)")
+        return xcl_ins(
+            4,
+            18,
+            None,
+            None,
+            None,
+            al_wrap((addr + al_wrap((4 * xcl_asx(xcl_ab(w, 0, 26), 26))))),
+            "bl"
+        )
     else:
         return xcl_bad(4, ("unmodeled branch/system word 0x" + xcl_hex(w)))
 
@@ -321,6 +329,8 @@ def xcl_als(ld: bool, keys, mem, txt: str, sx: bool):
         return xcl_ins(4, 0, keys, None, mem, -1, txt)
     elif al_truthy(ld):
         return xcl_ins(4, 1, keys, None, mem, -1, txt)
+    elif (keys is None):
+        return vec_set(xcl_ins(4, 2, None, None, mem, -1, txt), 9, 0)
     elif al_num_eq(xav_list_len(keys), 1):
         return xcl_ins(4, 1, None, keys, mem, -1, txt)
     else:
@@ -357,7 +367,13 @@ def xcl_a64_ls(w: int):
     opc = xcl_ab(w, 22, 2)
     key = (xcl_avk(rt) if al_num_eq(v, 1) else rt)
     keys = (None if (al_num_eq(v, 0) and al_num_eq(rt, 31)) else [key])
-    if al_num_eq((w & 989855744), 402653184):
+    if (al_num_eq((w & 1073740800), 148896768) and (al_num_eq(size, 0) or al_num_eq(size, 3))):
+        return xcl_ins(4, 24, keys, None, [rn, -1, 0, al_wrap((1 << (size & 63))), 1, 1], -1, "ldar")
+    elif al_num_eq((w & 4294966272), 3361733632):
+        return xcl_ins(4, 23, keys, [rn], None, -1, "ldaxr")
+    elif al_num_eq((w & 4292934656), 3355507712):
+        return xcl_ins(4, 23, xcl_az(xcl_ab(w, 16, 5)), cons(rn, keys), None, -1, "stlxr")
+    elif al_num_eq((w & 989855744), 402653184):
         return xcl_bad(4, "pc-relative literal load (inline data in .text)")
     elif al_num_eq((w & 989855744), 956301312):
         wl = xcl_als_wl(size, v, opc)
@@ -402,7 +418,28 @@ def xcl_a64_ls(w: int):
         rt2 = xcl_ab(w, 10, 5)
         k2 = (xcl_avk(rt2) if al_num_eq(v, 1) else rt2)
         ks = xav_append_fast(keys, (None if (al_num_eq(v, 0) and al_num_eq(rt2, 31)) else [k2]))
-        if (al_num_eq(m, 1) or
+        if (al_num_eq(v, 0) and
+            al_num_eq(o2, 2) and
+            ((al_num_eq(m, 3) and (not al_truthy(ld))) or (al_num_eq(m, 1) and al_truthy(ld))) and
+            al_num_eq(rn, 31)):
+            return vec_set(
+                vec_set(
+                    xcl_ins(
+                        4,
+                        22,
+                        (ks if al_truthy(ld) else None),
+                        (None if al_truthy(ld) else ks),
+                        [rn, -1, 0, 16, (1 if al_truthy(ld) else 2), 1],
+                        -1,
+                        "ldp/stp-wb"
+                    ),
+                    9,
+                    al_wrap((xcl_asx(xcl_ab(w, 15, 7), 7) * wd))
+                ),
+                10,
+                [rt, rt2]
+            )
+        elif (al_num_eq(m, 1) or
             al_num_eq(m, 3) or
             al_num_eq(o2, 3) or
             (al_num_eq(v, 0) and al_num_eq(o2, 1))):

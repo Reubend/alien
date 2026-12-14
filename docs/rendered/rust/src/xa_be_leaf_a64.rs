@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 88 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2517,17 +2517,80 @@ pub fn xa_be_a64_leaf_emit_tramp3(c_sym: Val, params0: Val, cl: Val, general: Va
     xa_rev_prepend(entry, xa_append_fast(cl[1], cons(vec![sym("lbl"), slow], tail(general))))
 }
 
+/// Build the AArch64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+/// frameless 1-instruction tail branch for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+// local
+fn xa_be_a64_leaf_zc_fast_body(c_sym: Val, rt_zc_sym: Val, nparams: Val) -> Val {
+    if (nparams <= 6) {
+        vec![vec![sym("lbl"), xa_be_leaf_fast_lbl(c_sym)], vec![sym("b"), rt_zc_sym]]
+    } else {
+        let d = xa_be_leaf_mk_desc("aarch64", "aapcs64", true, None, None, 96, None);
+        cons(
+            vec![sym("lbl"), xa_be_leaf_fast_lbl(c_sym)],
+            xa_append_fast(
+                xa_be_a64_leaf_prologue(d),
+                xa_append_fast(
+                    vec![
+                        vec![sym("stp-off"), 0, 1, 31, 0],
+                        vec![sym("stp-off"), 2, 3, 31, 2],
+                        vec![sym("stp-off"), 4, 5, 31, 4],
+                        vec![sym("stp-off"), 6, 7, 31, 6],
+                        vec![sym("ldp-off"), 9, 10, 29, 2],
+                        vec![sym("ldp-off"), 11, 12, 29, 4],
+                        vec![sym("stp-off"), 9, 10, 31, 8],
+                        vec![sym("stp-off"), 11, 12, 31, 10],
+                        vec![sym("mov-rr"), 0, 31],
+                        vec![sym("bl"), rt_zc_sym]
+                    ],
+                    xa_be_a64_leaf_epilogue(d, vec![sym("ret")])
+                )
+            )
+        )
+    }
+}
+
+/// Emit the 3-symbol TC-free AArch64 leaf trampoline (Linux/Android/Apple) for a zero-copy crypto forwarder export `d`,
+/// or keep `general` unchanged when `d` does not match.
+// local
+fn xa_be_a64_leaf_zc_tramp_try(d: Val, flbl: Val, idx: Val, general: Val) -> Val {
+    let m = xa_be_leaf_zc_crypto_match(d, flbl, idx);
+    if m.is_none() {
+        general
+    } else {
+        let c_sym = xa_ffi_exp_c_sym(d);
+        let slow = xa_be_leaf_slow_lbl(c_sym);
+        let guards = {
+            let __th_1 = vec![vec![sym("lbl"), c_sym]];
+            let __th_2 = cons(vec![sym("adr-lbl"), 9, "rt_lib_init_state"], __th_1);
+            let __th_3 = cons(vec![sym("ldar-x"), 9, 9], __th_2);
+            let __th_4 = cons(vec![sym("cmp-i"), 9, 1], __th_3);
+            let __th_5 = cons(vec![sym("bcond"), "ne", slow], __th_4);
+            let __th_6 = cons(vec![sym("adr-lbl"), 9, "rt_lib_err_active"], __th_5);
+            let __th_7 = cons(vec![sym("ldar-x"), 9, 9], __th_6);
+            let __th_8 = cons(vec![sym("cbnz"), 9, slow], __th_7);
+            let __th_9 = cons(vec![sym("adr-lbl"), 9, "rt_lib_init_errbuf"], __th_8);
+            let __th_10 = cons(vec![sym("ldar-b"), 9, 9], __th_9);
+            cons(vec![sym("cbnz"), 9, slow], __th_10)
+        };
+        let fast = xa_be_a64_leaf_zc_fast_body(c_sym, head(m), tail(m));
+        xa_rev_prepend(guards, xa_append_fast(fast, cons(vec![sym("lbl"), slow], tail(general))))
+    }
+}
+
 /// Target-aware AArch64 leaf dispatcher (Wave 4A-3: passes td to `xa-be-a64-classify-args` for Apple packed slots).
 pub fn xa_be_a64_leaf_tramp3_try_td(d: Val, flbl: Val, idx: Val, general: Val, td: Val) -> Val {
+    let ok = (pairp(general) && (head(general) == vec![sym("lbl"), xa_ffi_exp_c_sym(d)]));
     let u = if (pairp(general) && (head(general) == vec![sym("lbl"), xa_ffi_exp_c_sym(d)])) {
         xa_be_a64_leaf_u_try_td(d, flbl, idx, td)
     } else {
         None
     };
-    if u.is_none() {
-        general
-    } else {
+    if (!u.is_none()) {
         xa_be_a64_leaf_emit_tramp3(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), u, general)
+    } else if al_truthy(&(ok)) {
+        xa_be_a64_leaf_zc_tramp_try(d, flbl, idx, general)
+    } else {
+        general
     }
 }
 

@@ -1346,6 +1346,22 @@ export function xaBuiltinInfoFfi(name: unknown): unknown {
     return [3n, "rt_ffi_f64_dot_ptr", "rt_clo_ffi_f64_dot_ptr"];
   } else if (al_equal(name, "ffi-f64-dot-norm-ptr")) {
     return [3n, "rt_ffi_f64_dot_norm_ptr", "rt_clo_ffi_f64_dot_norm_ptr"];
+  } else if (al_equal(name, "ffi-aes128-gcm-seal")) {
+    return [12n, "rt_ffi_zc_aes128_gcm_seal", "rt_clo_ffi_aes128_gcm_seal"];
+  } else if (al_equal(name, "ffi-aes128-gcm-open")) {
+    return [12n, "rt_ffi_zc_aes128_gcm_open", "rt_clo_ffi_aes128_gcm_open"];
+  } else if (al_equal(name, "ffi-aes256-gcm-seal")) {
+    return [12n, "rt_ffi_zc_aes256_gcm_seal", "rt_clo_ffi_aes256_gcm_seal"];
+  } else if (al_equal(name, "ffi-aes256-gcm-open")) {
+    return [12n, "rt_ffi_zc_aes256_gcm_open", "rt_clo_ffi_aes256_gcm_open"];
+  } else if (al_equal(name, "ffi-chacha20-poly1305-seal")) {
+    return [12n, "rt_ffi_zc_chacha20_poly1305_seal", "rt_clo_ffi_chacha20_poly1305_seal"];
+  } else if (al_equal(name, "ffi-chacha20-poly1305-open")) {
+    return [12n, "rt_ffi_zc_chacha20_poly1305_open", "rt_clo_ffi_chacha20_poly1305_open"];
+  } else if (al_equal(name, "ffi-sha256")) {
+    return [4n, "rt_ffi_zc_sha256", "rt_clo_ffi_sha256"];
+  } else if (al_equal(name, "ffi-hmac-sha256")) {
+    return [6n, "rt_ffi_zc_hmac_sha256", "rt_clo_ffi_hmac_sha256"];
   } else {
     return null;
   }
@@ -4058,7 +4074,7 @@ export function xaTypBuiltinRetFix(hname: unknown, argc: unknown): unknown {
       return 0n;
     }
   } else if (al_equal(argc, 4n)) {
-    if (al_truthy(xaStrIn(hname, "bytes-find-byte-in", "sys-fd-write-bytes", "crc32c-u8-vec", "crc32c-str", "crc32-ieee-u8-vec", "crc32-ieee-str", "adler32-update", "ffi-write-leb128", "ffi-write-zigzag", "ffi-write-i64-dec", "ext-bytes-crc32c", "ext-bytes-cmp-str-range"))) {
+    if (al_truthy(xaStrIn(hname, "bytes-find-byte-in", "sys-fd-write-bytes", "crc32c-u8-vec", "crc32c-str", "crc32-ieee-u8-vec", "crc32-ieee-str", "adler32-update", "ffi-write-leb128", "ffi-write-zigzag", "ffi-write-i64-dec", "ext-bytes-crc32c", "ext-bytes-cmp-str-range", "ffi-sha256"))) {
       return 1n;
     } else {
       return 0n;
@@ -4066,7 +4082,10 @@ export function xaTypBuiltinRetFix(hname: unknown, argc: unknown): unknown {
   } else if ((al_equal(argc, 5n) &&
     al_truthy(xaStrIn(hname, "ffi-copy-at", "ffi-parse-i64-to", "ffi-parse-f64-to", "ffi-read-leb128-to", "ffi-read-zigzag-to", "ffi-read-zigzag-array", "ffi-write-zigzag-from", "ffi-write-zigzag-array")))) {
     return 1n;
-  } else if ((al_equal(argc, 6n) && al_equal(hname, "ffi-scan-copy-json-str"))) {
+  } else if ((al_equal(argc, 6n) && al_truthy(xaStrIn(hname, "ffi-scan-copy-json-str", "ffi-hmac-sha256")))) {
+    return 1n;
+  } else if ((al_equal(argc, 12n) &&
+    al_truthy(xaStrIn(hname, "ffi-aes128-gcm-seal", "ffi-aes128-gcm-open", "ffi-aes256-gcm-seal", "ffi-aes256-gcm-open", "ffi-chacha20-poly1305-seal", "ffi-chacha20-poly1305-open")))) {
     return 1n;
   } else {
     return 0n;

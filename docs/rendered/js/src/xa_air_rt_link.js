@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 109 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -265,8 +265,8 @@ function xaAirRtTargetX64SysvP(target) {
 }
 
 /**
- * True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
- * AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+ * True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+ * hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
  */
 function xaAirRtTargetA64HwAeadP(target) {
   const ch = xaAirRtTargetChain(target);
@@ -274,9 +274,18 @@ function xaAirRtTargetA64HwAeadP(target) {
     al_bool((!(xaAirRtInListP("aarch64", ch) === null))) &&
     (
       al_bool((xaAirRtInListP("windows", ch) === null)) &&
-      al_bool((!al_truthy(xaAirRtTargetAppleP(target))))
+      (
+        al_bool((xaAirRtInListP("freestanding", ch) === null)) &&
+        al_bool((!al_truthy(xaAirRtTargetAppleP(target))))
+      )
     )
   );
+}
+
+/** True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD. */
+function xaAirRtTargetAppleA64P(target) {
+  const ch = xaAirRtTargetChain(target);
+  return ((!(xaAirRtInListP("aarch64", ch) === null)) ? xaAirRtTargetAppleP(target) : null);
 }
 
 /** Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs. */
@@ -314,7 +323,7 @@ function xaAirRtFullMergedFormsFor(target) {
     return xaAppendFast(dlist, routines);
   } else {
     const f0 = xaAirRtFullMergedForms();
-    const f1 = (al_truthy(xaAirRtTargetX64SysvP(target)) ? f0 : (al_truthy(xaAirRtTargetA64HwAeadP(target)) ? xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadA64Stubs()), xaAirRtW1dModexpNonx64Stubs()) : xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadNonx64Stubs()), xaAirRtW1dModexpNonx64Stubs())));
+    const f1 = (al_truthy(xaAirRtTargetX64SysvP(target)) ? f0 : (al_truthy(xaAirRtTargetA64HwAeadP(target)) ? xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadA64Stubs()), xaAirRtW1dModexpNonx64Stubs()) : (al_truthy(xaAirRtTargetAppleA64P(target)) ? xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadAppleStubs()), xaAirRtW1dModexpNonx64Stubs()) : xaAppendFast(xaAppendFast(f0, xaAirRtW1dAeadNonx64Stubs()), xaAirRtW1dModexpNonx64Stubs()))));
     if (al_truthy(xaAirRtTargetX64SysvP(target))) {
       return f1;
     } else {
@@ -761,6 +770,14 @@ function xaAirRtBcloTableB(m1) {
     ["ext_bytes_f32_certify_slab", 5n, "rt_b_ext_bytes_f32_certify_slab"],
     ["ffi_secret_alloc", 1n, "rt_ffi_secret_alloc"],
     ["ffi_zeroize", 2n, "rt_ffi_zeroize"],
+    ["ffi_aes128_gcm_seal", 12n, "rt_ffi_zc_aes128_gcm_seal"],
+    ["ffi_aes128_gcm_open", 12n, "rt_ffi_zc_aes128_gcm_open"],
+    ["ffi_aes256_gcm_seal", 12n, "rt_ffi_zc_aes256_gcm_seal"],
+    ["ffi_aes256_gcm_open", 12n, "rt_ffi_zc_aes256_gcm_open"],
+    ["ffi_chacha20_poly1305_seal", 12n, "rt_ffi_zc_chacha20_poly1305_seal"],
+    ["ffi_chacha20_poly1305_open", 12n, "rt_ffi_zc_chacha20_poly1305_open"],
+    ["ffi_sha256", 4n, "rt_ffi_zc_sha256"],
+    ["ffi_hmac_sha256", 6n, "rt_ffi_zc_hmac_sha256"],
     ["sys_fd_read_ptr", 3n],
     ["sys_fd_read_exact_ptr", 3n],
     ["sys_fd_write_ptr", 3n],

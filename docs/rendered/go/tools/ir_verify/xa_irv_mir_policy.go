@@ -930,7 +930,15 @@ func xavAmirRtFfiAllowP(lbl string) bool {
 				alEqual(lbl, "rt_ffi_write_zigzag_array") ||
 				alEqual(lbl, "rt_ffi_write_zigzag_from"))
 		case 122:
-			return alEqual(lbl, "rt_ffi_zeroize")
+			return (alEqual(lbl, "rt_ffi_zeroize") ||
+				alEqual(lbl, "rt_ffi_zc_aes128_gcm_seal") ||
+				alEqual(lbl, "rt_ffi_zc_aes128_gcm_open") ||
+				alEqual(lbl, "rt_ffi_zc_aes256_gcm_seal") ||
+				alEqual(lbl, "rt_ffi_zc_aes256_gcm_open") ||
+				alEqual(lbl, "rt_ffi_zc_chacha20_poly1305_seal") ||
+				alEqual(lbl, "rt_ffi_zc_chacha20_poly1305_open") ||
+				alEqual(lbl, "rt_ffi_zc_sha256") ||
+				alEqual(lbl, "rt_ffi_zc_hmac_sha256"))
 		default:
 			return nil
 		}
@@ -2111,6 +2119,16 @@ func xavAmirRtArityFfi(nm string) int64 {
 		case 122:
 			if alEqual(nm, "rt_ffi_zeroize") {
 				return 2
+			} else if alEqual(nm, "rt_ffi_zc_sha256") {
+				return 4
+			} else if (alEqual(nm, "rt_ffi_zc_hmac_sha256") ||
+				alEqual(nm, "rt_ffi_zc_aes128_gcm_seal") ||
+				alEqual(nm, "rt_ffi_zc_aes128_gcm_open") ||
+				alEqual(nm, "rt_ffi_zc_aes256_gcm_seal") ||
+				alEqual(nm, "rt_ffi_zc_aes256_gcm_open") ||
+				alEqual(nm, "rt_ffi_zc_chacha20_poly1305_seal") ||
+				alEqual(nm, "rt_ffi_zc_chacha20_poly1305_open")) {
+				return 6
 			} else {
 				return -1
 			}

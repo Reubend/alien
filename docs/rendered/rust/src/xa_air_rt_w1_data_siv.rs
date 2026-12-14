@@ -6091,7 +6091,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             vec![vec![sym("ctx"), sym("i64")]],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), -1]
         ],
         vec![
@@ -6105,7 +6105,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             ],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), 0]
         ],
         vec![
@@ -6114,7 +6114,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             vec![vec![sym("ctx"), sym("i64")]],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), -1]
         ],
         vec![
@@ -6123,7 +6123,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             vec![vec![sym("stp"), sym("i64")], vec![sym("rcp"), sym("i64")]],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), 0]
         ],
         vec![
@@ -6138,7 +6138,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             ],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), 0]
         ],
         vec![
@@ -6152,7 +6152,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             ],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), 0]
         ],
         vec![
@@ -6166,7 +6166,7 @@ pub fn xa_air_rt_w1d_simd_x64_stubs() -> Val {
             ],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret"), 0]
         ]
     ]

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 88 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2369,15 +2369,89 @@ def xa_be_a64_leaf_emit_tramp3(c_sym, params0, cl, general):
     entry = (chk if al_truthy(xa_be_leaf_desc_raw_p(cl[2])) else (xa_be_a64_leaf_tag_cls(stk_cls, tags, chk) if (not (stk_cls is None)) else xa_be_a64_leaf_tag_args(params, 0, chk)))
     return xa_rev_prepend(entry, xa_append_fast(cl[1], cons([sym("lbl"), slow], tail(general))))
 
+# Build the AArch64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+# frameless 1-instruction tail branch for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+# local
+def xa_be_a64_leaf_zc_fast_body(c_sym, rt_zc_sym, nparams):
+    if (nparams <= 6):
+        return [[sym("lbl"), xa_be_leaf_fast_lbl(c_sym)], [sym("b"), rt_zc_sym]]
+    else:
+        d = xa_be_leaf_mk_desc("aarch64", "aapcs64", True, None, None, 96, None)
+        return cons(
+            [sym("lbl"), xa_be_leaf_fast_lbl(c_sym)],
+            xa_append_fast(
+                xa_be_a64_leaf_prologue(d),
+                xa_append_fast(
+                    [
+                        [sym("stp-off"), 0, 1, 31, 0],
+                        [sym("stp-off"), 2, 3, 31, 2],
+                        [sym("stp-off"), 4, 5, 31, 4],
+                        [sym("stp-off"), 6, 7, 31, 6],
+                        [sym("ldp-off"), 9, 10, 29, 2],
+                        [sym("ldp-off"), 11, 12, 29, 4],
+                        [sym("stp-off"), 9, 10, 31, 8],
+                        [sym("stp-off"), 11, 12, 31, 10],
+                        [sym("mov-rr"), 0, 31],
+                        [sym("bl"), rt_zc_sym]
+                    ],
+                    xa_be_a64_leaf_epilogue(d, [sym("ret")])
+                )
+            )
+        )
+
+# Emit the 3-symbol TC-free AArch64 leaf trampoline (Linux/Android/Apple) for a zero-copy crypto forwarder export `d`,
+# or keep `general` unchanged when `d` does not match.
+# local
+def xa_be_a64_leaf_zc_tramp_try(d, flbl, idx, general):
+    m = xa_be_leaf_zc_crypto_match(d, flbl, idx)
+    if (m is None):
+        return general
+    else:
+        c_sym = xa_ffi_exp_c_sym(d)
+        slow = xa_be_leaf_slow_lbl(c_sym)
+        guards = (
+            lambda __th_1:
+                (
+                    lambda __th_2:
+                        (
+                            lambda __th_3:
+                                (
+                                    lambda __th_4:
+                                        (
+                                            lambda __th_5:
+                                                (
+                                                    lambda __th_6:
+                                                        (
+                                                            lambda __th_7:
+                                                                (
+                                                                    lambda __th_8:
+                                                                        (
+                                                                            lambda __th_9:
+                                                                                (lambda __th_10: cons([sym("cbnz"), 9, slow], __th_10))(cons([sym("ldar-b"), 9, 9], __th_9))
+                                                                        )(cons([sym("adr-lbl"), 9, "rt_lib_init_errbuf"], __th_8))
+                                                                )(cons([sym("cbnz"), 9, slow], __th_7))
+                                                        )(cons([sym("ldar-x"), 9, 9], __th_6))
+                                                )(cons([sym("adr-lbl"), 9, "rt_lib_err_active"], __th_5))
+                                        )(cons([sym("bcond"), "ne", slow], __th_4))
+                                )(cons([sym("cmp-i"), 9, 1], __th_3))
+                        )(cons([sym("ldar-x"), 9, 9], __th_2))
+                )(cons([sym("adr-lbl"), 9, "rt_lib_init_state"], __th_1))
+        )([[sym("lbl"), c_sym]])
+        fast = xa_be_a64_leaf_zc_fast_body(c_sym, head(m), tail(m))
+        return xa_rev_prepend(guards, xa_append_fast(fast, cons([sym("lbl"), slow], tail(general))))
+
 # Target-aware AArch64 leaf dispatcher (Wave 4A-3: passes td to `xa-be-a64-classify-args` for Apple packed slots).
 def xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, td):
+    ok = (pairp(general) and al_equal(head(general), [sym("lbl"), xa_ffi_exp_c_sym(d)]))
     u = (
         xa_be_a64_leaf_u_try_td(d, flbl, idx, td)
         if (pairp(general) and al_equal(head(general), [sym("lbl"), xa_ffi_exp_c_sym(d)]))
         else None
     )
-    if (u is None):
-        return general
-    else:
+    if (not (u is None)):
         return xa_be_a64_leaf_emit_tramp3(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), u, general)
+    elif al_truthy(ok):
+        return xa_be_a64_leaf_zc_tramp_try(d, flbl, idx, general)
+    else:
+        return general
 

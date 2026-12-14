@@ -534,48 +534,78 @@ xca_step_addi(C, St, Ins, Idx) ->
             end,
             A = xcb_reg(St, Rn),
             B = xct_const(K0),
-            R = xcb_so_imm(xct_addsub(A, B, SubP), A, K),
-            case ((not al_truthy(Fl)) andalso
-                (D =:= 31) andalso
-                (not al_null(xct_so(A))) andalso
-                al_null(xct_so(R))) of
-                true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": sp arithmetic offset overflow (fail closed)")), St, 3, nil};
-                false ->
-                    St1 = case al_truthy(Fl) of
-                        true -> xca_wz(St, D, R, xcb_fresh(Idx));
-                        false -> case (D =:= 31) of
-                            true -> xcb_set(St, 31, R);
-                            false -> xcb_off_vn(
-                                xcb_set_vn(St, D, R, xcb_fresh(Idx)),
-                                case (Rn =:= 31) of
-                                    true -> nil;
-                                    false -> xcb_vn(St, Rn)
-                                end,
-                                K,
-                                Idx
-                            )
-                        end
-                    end,
-                    case al_truthy(Fl) of
+            Iv = maps:get("iv", C, nil),
+            Nx = case (al_wrap((Idx + 1)) < al_len(Iv)) of
+                true -> al_at(Iv, al_wrap((Idx + 1)));
+                false -> nil
+            end,
+            DeferAl = case al_truthy(xav_str_ends_with_p(S, "12")) of
+                true ->
+                    case (is_list(Nx) andalso Nx =/= []) of
                         true ->
-                            Va0 = case ((Rn =:= 31) orelse (D =:= Rn)) of
-                                true -> nil;
-                                false -> xcb_vn(St, Rn)
-                            end,
-                            NeedVn = case al_truthy(SubP) of
+                            case (xav_list_len(Nx) =:= 4) of
                                 true ->
-                                    ((not (Rn =:= 31)) andalso (not (D =:= Rn)) andalso (Va0 =:= nil orelse Va0 =:= []));
+                                    case ((al_truthy(SubP) andalso (al_car(Nx) =:= 'sub-i')) orelse
+                                        ((not al_truthy(SubP)) andalso (al_car(Nx) =:= 'add-i'))) of
+                                        true ->
+                                            ((al_nth(1, Nx) =:= D) andalso (al_nth(2, Nx) =:= D));
+                                        false -> nil
+                                    end;
                                 false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            {values, C2, Alv} = case (al_truthy(Fl) orelse (D =:= 31) orelse al_truthy(DeferAl)) of
+                true -> {values, C, nil};
+                false -> xcb_try_alloca_mat(C, A, K)
+            end,
+            case (not (Alv =:= nil orelse Alv =:= [])) of
+                true -> {values, C2, xcb_set_vn(St, D, Alv, xcb_fresh(Idx)), 0, nil};
+                false ->
+                    R = xcb_so_imm(xct_addsub(A, B, SubP), A, K),
+                    case ((not al_truthy(Fl)) andalso
+                        (D =:= 31) andalso
+                        (not al_null(xct_so(A))) andalso
+                        al_null(xct_so(R))) of
+                        true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": sp arithmetic offset overflow (fail closed)")), St, 3, nil};
+                        false ->
+                            St1 = case al_truthy(Fl) of
+                                true -> xca_wz(St, D, R, xcb_fresh(Idx));
+                                false -> case (D =:= 31) of
+                                    true -> xcb_set(St, 31, R);
+                                    false -> xcb_off_vn(
+                                        xcb_set_vn(St, D, R, xcb_fresh(Idx)),
+                                        case (Rn =:= 31) of
+                                            true -> nil;
+                                            false -> xcb_vn(St, Rn)
+                                        end,
+                                        K,
+                                        Idx
+                                    )
+                                end
                             end,
-                            Va = case al_truthy(NeedVn) of
-                                true -> ("n" ++ al_str(Idx));
-                                false -> Va0
-                            end,
-                            St2 = case al_truthy(NeedVn) of
-                                true -> xcb_set_vn(St1, Rn, A, Va);
-                                false -> St1
-                            end,
-                            {values, C, xcb_set_flags_xk(
+                            case al_truthy(Fl) of
+                                true ->
+                                    Va0 = case ((Rn =:= 31) orelse (D =:= Rn)) of
+                                        true -> nil;
+                                        false -> xcb_vn(St, Rn)
+                                    end,
+                                    NeedVn = case al_truthy(SubP) of
+                                        true ->
+                                            ((not (Rn =:= 31)) andalso (not (D =:= Rn)) andalso (Va0 =:= nil orelse Va0 =:= []));
+                                        false -> nil
+                                    end,
+                                    Va = case al_truthy(NeedVn) of
+                                        true -> ("n" ++ al_str(Idx));
+                                        false -> Va0
+                                    end,
+                                    St2 = case al_truthy(NeedVn) of
+                                        true -> xcb_set_vn(St1, Rn, A, Va);
+                                        false -> St1
+                                    end,
+                                    {values, C, xcb_set_flags_xk(
     St2,
     xct_s(A),
     case al_truthy(SubP) of
@@ -591,7 +621,8 @@ xca_step_addi(C, St, Ins, Idx) ->
         false -> nil
     end
 ), 0, nil};
-                        false -> {values, C, St1, 0, nil}
+                                false -> {values, C, St1, 0, nil}
+                            end
                     end
             end
     end.
@@ -1385,7 +1416,10 @@ end, 0, nil};
         false -> {values, C2, Av} = xcb_load_sc(C, St, B, Ix, Sc, Disp, W, SignedP, Idx),
         {values, C2, case (Dst =:= 31) of
     true -> St;
-    false -> xcb_set_vn(St, Dst, Av, Vn)
+    false -> case (Dst < 31) of
+        true -> xcb_bind_stack_ld_vn(C2, St, Dst, B, Ix, Disp, W, Av, Vn);
+        false -> xcb_set_vn(St, Dst, Av, Vn)
+    end
 end, 0, nil}
     end.
 
@@ -2036,9 +2070,16 @@ xca_clobber(St, K) ->
 % -spec xca_rt_call(xai_cfg_map(), any(), string(), integer()) -> any().
 xca_rt_call(C, St, Name, Idx) ->
     Where = xcb_where(C, Idx),
-    Args = xca_arg_avs(St),
+    BaseArgs = xca_arg_avs(St),
     Site = (maps:get("fn", C, nil) ++ "@" ++ al_str(Idx)),
-    {values, C2, R, Handled} = xct_rt_apply(C, Name, Args, Site, Where),
+    {values, C1, Args} = begin
+        Nex = xcb_rt_extra_arg_n(Name, "a64"),
+        case (Nex > 0) of
+            true -> xcb_rt_load_extra(C, St, 0, Nex, Where, BaseArgs);
+            false -> {values, C, BaseArgs}
+        end
+    end,
+    {values, C2, R, Handled} = xct_rt_apply(C1, Name, Args, Site, Where),
     case (not al_truthy(Handled)) of
         true -> {values, xct_viol(C2, (Where ++ ": call to unaudited runtime helper " ++ Name ++ " (fail closed)")), nil};
         false -> case (R =:= nil orelse R =:= []) of
@@ -2075,7 +2116,16 @@ xca_step_call(C, St, Ins, Idx) ->
                         true -> {values, C2_1, St, 3, nil};
                         false -> {values, C2_1, St2_1, 0, nil}
                     end;
-                    false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": call to unknown target " ++ al_str(Tgt) ++ " (fail closed)")), St, 3, nil}
+                    false -> case (is_list(Tgt) andalso
+                        al_truthy(maps:get("rt-mode", C, nil)) andalso
+                        ((Tgt =:= "getenv") orelse (Tgt =:= "getauxval"))) of
+                        true -> {values, C2_2, St2_2} = xcb_rt_ext_call(C, St, Tgt, Idx, true),
+                        case (St2_2 =:= nil orelse St2_2 =:= []) of
+                            true -> {values, C2_2, St, 3, nil};
+                            false -> {values, C2_2, St2_2, 0, nil}
+                        end;
+                        false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": call to unknown target " ++ al_str(Tgt) ++ " (fail closed)")), St, 3, nil}
+                    end
                 end
             end
         end

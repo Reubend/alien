@@ -1385,7 +1385,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         }
         case int64_t{122}:
         {
-          return al_equal(lbl, "rt_ffi_zeroize");
+          return (al_equal(lbl, "rt_ffi_zeroize") ||
+            al_equal(lbl, "rt_ffi_zc_aes128_gcm_seal") ||
+            al_equal(lbl, "rt_ffi_zc_aes128_gcm_open") ||
+            al_equal(lbl, "rt_ffi_zc_aes256_gcm_seal") ||
+            al_equal(lbl, "rt_ffi_zc_aes256_gcm_open") ||
+            al_equal(lbl, "rt_ffi_zc_chacha20_poly1305_seal") ||
+            al_equal(lbl, "rt_ffi_zc_chacha20_poly1305_open") ||
+            al_equal(lbl, "rt_ffi_zc_sha256") ||
+            al_equal(lbl, "rt_ffi_zc_hmac_sha256"));
         }
         default: break;
       }
@@ -2814,6 +2822,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         {
           if (al_equal(nm, "rt_ffi_zeroize")) {
             return int64_t{2};
+          } else if (al_equal(nm, "rt_ffi_zc_sha256")) {
+            return int64_t{4};
+          } else if (al_equal(nm, "rt_ffi_zc_hmac_sha256") ||
+            al_equal(nm, "rt_ffi_zc_aes128_gcm_seal") ||
+            al_equal(nm, "rt_ffi_zc_aes128_gcm_open") ||
+            al_equal(nm, "rt_ffi_zc_aes256_gcm_seal") ||
+            al_equal(nm, "rt_ffi_zc_aes256_gcm_open") ||
+            al_equal(nm, "rt_ffi_zc_chacha20_poly1305_seal") ||
+            al_equal(nm, "rt_ffi_zc_chacha20_poly1305_open")) {
+            return int64_t{6};
           } else {
             return int64_t{-1};
           }

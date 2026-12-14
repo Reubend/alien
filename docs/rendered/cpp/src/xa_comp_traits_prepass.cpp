@@ -2877,7 +2877,15 @@ inline std::string al_string_downcase(std::string s) {
             al_equal(nm, "ffi-read-i64-vec") ||
             al_equal(nm, "ffi-write-i64-vec") ||
             al_equal(nm, "ffi-f64-dot-ptr") ||
-            al_equal(nm, "ffi-f64-dot-norm-ptr")) {
+            al_equal(nm, "ffi-f64-dot-norm-ptr") ||
+            al_equal(nm, "ffi-aes128-gcm-seal") ||
+            al_equal(nm, "ffi-aes128-gcm-open") ||
+            al_equal(nm, "ffi-aes256-gcm-seal") ||
+            al_equal(nm, "ffi-aes256-gcm-open") ||
+            al_equal(nm, "ffi-chacha20-poly1305-seal") ||
+            al_equal(nm, "ffi-chacha20-poly1305-open") ||
+            al_equal(nm, "ffi-sha256") ||
+            al_equal(nm, "ffi-hmac-sha256")) {
             return "ffi";
           } else if (al_equal(nm, "fd-pread") ||
             al_equal(nm, "fd-pread-u8") ||

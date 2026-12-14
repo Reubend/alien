@@ -1091,7 +1091,28 @@ function xavAmirRtFfiAllowP(lbl) {
       }
       case 122n:
       {
-        return al_equal(lbl, "rt_ffi_zeroize");
+        return (
+          al_equal(lbl, "rt_ffi_zeroize") ||
+          (
+            al_equal(lbl, "rt_ffi_zc_aes128_gcm_seal") ||
+            (
+              al_equal(lbl, "rt_ffi_zc_aes128_gcm_open") ||
+              (
+                al_equal(lbl, "rt_ffi_zc_aes256_gcm_seal") ||
+                (
+                  al_equal(lbl, "rt_ffi_zc_aes256_gcm_open") ||
+                  (
+                    al_equal(lbl, "rt_ffi_zc_chacha20_poly1305_seal") ||
+                    (
+                      al_equal(lbl, "rt_ffi_zc_chacha20_poly1305_open") ||
+                      (al_equal(lbl, "rt_ffi_zc_sha256") || al_equal(lbl, "rt_ffi_zc_hmac_sha256"))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        );
       }
       default:
       {
@@ -2465,6 +2486,16 @@ function xavAmirRtArityFfi(nm) {
       {
         if (al_equal(nm, "rt_ffi_zeroize")) {
           return 2n;
+        } else if (al_equal(nm, "rt_ffi_zc_sha256")) {
+          return 4n;
+        } else if ((al_equal(nm, "rt_ffi_zc_hmac_sha256") ||
+          al_equal(nm, "rt_ffi_zc_aes128_gcm_seal") ||
+          al_equal(nm, "rt_ffi_zc_aes128_gcm_open") ||
+          al_equal(nm, "rt_ffi_zc_aes256_gcm_seal") ||
+          al_equal(nm, "rt_ffi_zc_aes256_gcm_open") ||
+          al_equal(nm, "rt_ffi_zc_chacha20_poly1305_seal") ||
+          al_equal(nm, "rt_ffi_zc_chacha20_poly1305_open"))) {
+          return 6n;
         } else {
           return -1n;
         }

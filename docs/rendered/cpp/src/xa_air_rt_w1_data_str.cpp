@@ -5663,19 +5663,10 @@ template <typename C> inline auto al_tail(const C& xs) {
       sexp(sexp(al_sym("st"), al_sym("ptr")), sexp(al_sym("blk"), al_sym("i64"))),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(
         al_sym("if"),
-        sexp(
-          al_sym("!="),
-          sexp(
-            al_sym("load"),
-            al_sym("i64"),
-            sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_sha_ni")),
-            int64_t{0}
-          ),
-          int64_t{0}
-        ),
+        sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1d_sha256_hw_flag"), int64_t{0}),
         sexp(
           al_sym("tailcall"),
           "rt_sha256_blocks_shani",
@@ -5698,7 +5689,7 @@ template <typename C> inline auto al_tail(const C& xs) {
       sexp(sexp(al_sym("st"), al_sym("ptr"))),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(
         al_sym("memcpy"),
         al_sym("st"),
@@ -5717,7 +5708,7 @@ template <typename C> inline auto al_tail(const C& xs) {
       ),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(
         al_sym("let*"),
         sexp(
@@ -5788,16 +5779,7 @@ template <typename C> inline auto al_tail(const C& xs) {
                 ),
                 sexp(
                   al_sym("if"),
-                  sexp(
-                    al_sym("!="),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_sha_ni")),
-                      int64_t{0}
-                    ),
-                    int64_t{0}
-                  ),
+                  sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1d_sha256_hw_flag"), int64_t{0}),
                   sexp(
                     al_sym("call-void"),
                     "rt_sha256_blocks_shani",
@@ -5840,7 +5822,7 @@ template <typename C> inline auto al_tail(const C& xs) {
       sexp(sexp(al_sym("st"), al_sym("ptr")), sexp(al_sym("out32"), al_sym("i64"))),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(
         al_sym("let*"),
         sexp(
@@ -5982,7 +5964,7 @@ template <typename C> inline auto al_tail(const C& xs) {
       ),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(
         al_sym("let*"),
         sexp(
@@ -5994,16 +5976,7 @@ template <typename C> inline auto al_tail(const C& xs) {
             al_sym("ptr"),
             sexp(al_sym("i64->ptr"), sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_sha_h0")))
           ),
-          sexp(
-            al_sym("shani"),
-            al_sym("i64"),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_sha_ni")),
-              int64_t{0}
-            )
-          ),
+          sexp(al_sym("shani"), al_sym("i64"), sexp(al_sym("call"), "rt_w1d_sha256_hw_flag")),
           sexp(al_sym("pos"), al_sym("i64"), int64_t{0})
         ),
         sexp(
@@ -6060,7 +6033,8 @@ template <typename C> inline auto al_tail(const C& xs) {
         sexp(
           al_sym("let"),
           sexp(
-            sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("-"), al_sym("mlen"), al_sym("pos"))),
+            sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{63})),
+            sexp(al_sym("r8"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{56})),
             sexp(
               al_sym("mptr"),
               al_sym("ptr"),
@@ -6070,7 +6044,7 @@ template <typename C> inline auto al_tail(const C& xs) {
           ),
           sexp(
             al_sym("while"),
-            sexp(al_sym("<="), sexp(al_sym("+"), al_sym("i"), int64_t{8}), al_sym("rem")),
+            sexp(al_sym("<"), al_sym("i"), al_sym("r8")),
             sexp(
               al_sym("store"),
               al_sym("i64"),
@@ -6403,16 +6377,7 @@ template <typename C> inline auto al_tail(const C& xs) {
     al_sym("let*"),
     sexp(
       sexp(al_sym("scratch"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{288})),
-      sexp(
-        al_sym("shani"),
-        al_sym("i64"),
-        sexp(
-          al_sym("load"),
-          al_sym("i64"),
-          sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_sha_ni")),
-          int64_t{0}
-        )
-      )
+      sexp(al_sym("shani"), al_sym("i64"), sexp(al_sym("call"), "rt_w1d_sha256_hw_flag"))
     ),
     sexp(
       al_sym("if"),
@@ -6557,7 +6522,7 @@ template <typename C> inline auto al_tail(const C& xs) {
       ),
       sexp(
         al_sym("if"),
-        sexp(al_sym(">"), al_sym("klen"), int64_t{64}),
+        sexp(al_sym("u>"), al_sym("klen"), int64_t{64}),
         sexp(
           al_sym("progn"),
           sexp(
@@ -6724,11 +6689,12 @@ template <typename C> inline auto al_tail(const C& xs) {
               al_sym("ptr"),
               sexp(al_sym("ptr+"), al_sym("scratch"), int64_t{160})
             ),
+            sexp(al_sym("k8"), al_sym("i64"), sexp(al_sym("and"), al_sym("klen"), int64_t{-8})),
             sexp(al_sym("i"), al_sym("i64"), int64_t{0})
           ),
           sexp(
             al_sym("while"),
-            sexp(al_sym("<="), sexp(al_sym("+"), al_sym("i"), int64_t{8}), al_sym("klen")),
+            sexp(al_sym("<"), al_sym("i"), al_sym("k8")),
             sexp(
               al_sym("store"),
               al_sym("i64"),
@@ -6851,7 +6817,7 @@ template <typename C> inline auto al_tail(const C& xs) {
   return sexp(
     sexp(
       al_sym("if"),
-      sexp(al_sym("<"), al_sym("mlen"), int64_t{56}),
+      sexp(al_sym("u<"), al_sym("mlen"), int64_t{56}),
       sexp(
         al_sym("let"),
         sexp(
@@ -6861,11 +6827,12 @@ template <typename C> inline auto al_tail(const C& xs) {
             al_sym("ptr"),
             sexp(al_sym("ptr+"), al_sym("scratch"), int64_t{96})
           ),
+          sexp(al_sym("m8"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{-8})),
           sexp(al_sym("i"), al_sym("i64"), int64_t{0})
         ),
         sexp(
           al_sym("while"),
-          sexp(al_sym("<="), sexp(al_sym("+"), al_sym("i"), int64_t{8}), al_sym("mlen")),
+          sexp(al_sym("<"), al_sym("i"), al_sym("m8")),
           sexp(
             al_sym("store"),
             al_sym("i64"),
@@ -6986,7 +6953,8 @@ template <typename C> inline auto al_tail(const C& xs) {
           sexp(
             al_sym("let"),
             sexp(
-              sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("-"), al_sym("mlen"), al_sym("pos"))),
+              sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{63})),
+              sexp(al_sym("r8"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{56})),
               sexp(
                 al_sym("mptr"),
                 al_sym("ptr"),
@@ -7001,7 +6969,7 @@ template <typename C> inline auto al_tail(const C& xs) {
             ),
             sexp(
               al_sym("while"),
-              sexp(al_sym("<="), sexp(al_sym("+"), al_sym("i"), int64_t{8}), al_sym("rem")),
+              sexp(al_sym("<"), al_sym("i"), al_sym("r8")),
               sexp(
                 al_sym("store"),
                 al_sym("i64"),
@@ -7416,7 +7384,7 @@ template <typename C> inline auto al_tail(const C& xs) {
         ),
         al_sym("->"),
         nullptr,
-        sexp(al_sym("attrs"), al_sym("noguard"))
+        sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc"))
       ),
       al_list(
         xa_air_rt_w1d_concat(

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 254 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 261 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -325,6 +325,48 @@ func xctUubOf(v any) any {
 	}
 }
 
+// Effective lower bound of a non-negative scalar `v` (from slot 11 or exact known constant), or nil.
+func xctLbOf(v any) any {
+	if numberp(xctLb(v)) {
+		return xctLb(v)
+	} else if alTruthy(xctKnownP(v)) {
+		return xctKo(v)
+	} else {
+		return nil
+	}
+}
+
+// Align an inclusive non-negative bound `m` down using trailing known-zero bits `kz` (up to 64-byte stride).
+// local
+func xctAlignMax(m int64, kz int64) int64 {
+	if ((kz & 63) == 63) {
+		return (m & -64)
+	} else if ((kz & 31) == 31) {
+		return (m & -32)
+	} else if ((kz & 15) == 15) {
+		return (m & -16)
+	} else if ((kz & 7) == 7) {
+		return (m & -8)
+	} else if ((kz & 3) == 3) {
+		return (m & -4)
+	} else if ((kz & 1) == 1) {
+		return (m & -2)
+	} else {
+		return m
+	}
+}
+
+// Inclusive upper bound of a proven non-negative scalar `v` (from exclusive `xct-uub-of` and trailing known-zero
+// alignment bits in `kz`), or nil when unbounded.
+func xctMaxOf(v any) any {
+	u := xctUubOf(v)
+	if ((!numberp(u)) || (u <= 0)) {
+		return nil
+	} else {
+		return xctAlignMax(alWrap((u - 1)), xctKz(v))
+	}
+}
+
 // Copy v with length set ln.
 func xctWithLn(v any, ln any) any {
 	return alPut(v, 9, ln)
@@ -487,6 +529,59 @@ func xctRsJoin(a any, b any) any {
 	}
 }
 
+// Monotonic finite-height upper-bound join for `slot 12` (`uub`): preserves exact `u` when both sides agree or one
+// side is a known constant `< u`, otherwise jumps up through a 9-level power-of-two ladder to guarantee O(1) fixpoint.
+// local
+func xctUubLadder(u int64) any {
+	if (u <= 16) {
+		return 16
+	} else if (u <= 32) {
+		return 32
+	} else if (u <= 64) {
+		return 64
+	} else if (u <= 128) {
+		return 128
+	} else if (u <= 256) {
+		return 256
+	} else if (u <= 512) {
+		return 512
+	} else if (u <= 1024) {
+		return 1024
+	} else if (u <= 4096) {
+		return 4096
+	} else {
+		return nil
+	}
+}
+
+// Join two optional exclusive unsigned upper bounds (`a`/`b` abstract values, `ua`/`ub` effective `xct-uub-of`).
+// Keeps slot 12 nil when neither side carries an explicit bound (known bits already capture `0|k`), adopts an explicit
+// bound `sb`/`sa` verbatim when it covers the other side's known-bit bound, and ladders distinct explicit bounds.
+// local
+func xctUubJoin(a any, b any, ua any, ub any) any {
+	sa := xctUub(a)
+	sb := xctUub(b)
+	if ((!numberp(ua)) || (!numberp(ub))) {
+		return nil
+	} else if ((sa == nil) && (sb == nil)) {
+		return nil
+	} else if (numberp(sa) && ((sb == nil) || (sb <= sa)) && (ub <= sa)) {
+		return sa
+	} else if ((sa == nil) && numberp(sb) && (ua <= sb)) {
+		return sb
+	} else if (numberp(sa) && numberp(sb) && (sa == sb)) {
+		return sa
+	} else if (ua == ub) {
+		return ua
+	} else if (alTruthy(xctKnownP(a)) && (xctKo(a) < ub)) {
+		return ub
+	} else if (alTruthy(xctKnownP(b)) && (xctKo(b) < ua)) {
+		return ua
+	} else {
+		return xctUubLadder(func() any { if (ua > ub) { return ua }; return ub }())
+	}
+}
+
 // Least upper bound of two abstract values (nil is bottom = not yet reached).
 // Joining a heap pointer with the exact tagged nil sentinel (word 7, modeled as "const" at Level A) keeps
 // its region set plus "const" rather than widening to "unk".
@@ -494,6 +589,8 @@ func xctJoin(a any, b any) any {
 	if (a == nil) {
 		return b
 	} else if (b == nil) {
+		return a
+	} else if alTruthy(xctSameP(a, b)) {
 		return a
 	} else {
 		soA := xctSo(a)
@@ -512,6 +609,8 @@ func xctJoin(a any, b any) any {
 			rs2,
 			func() any { if alTruthy(soEq) { return soA }; return nil }(),
 		)
+		la := xctLbOf(a)
+		lb := xctLbOf(b)
 		ua := xctUubOf(a)
 		ub := xctUubOf(b)
 		return alPut(alPut(alPut(xctWithLn(
@@ -520,7 +619,7 @@ func xctJoin(a any, b any) any {
 				xctPoJoin(xctPo(a), xctPo(b)),
 			),
 			xctLnJoin(xctLn(a), xctLn(b)),
-		), 10, alAnd(xctSm(a), func() any { return xctSm(b) })), 11, func() any { if (numberp(xctLb(a)) && numberp(xctLb(b))) { return func() any { if (xctLb(a) < xctLb(b)) { return xctLb(a) }; return xctLb(b) }() }; return nil }()), 12, func() any { if (numberp(ua) && numberp(ub)) { return func() any { if (ua > ub) { return ua }; return ub }() }; return nil }())
+		), 10, alAnd(xctSm(a), func() any { return xctSm(b) })), 11, func() any { if (numberp(la) && numberp(lb) && (numberp(xctLb(a)) || numberp(xctLb(b)) || (!(la == lb)))) { return func() any { if (la < lb) { return la }; return lb }() }; return nil }()), 12, xctUubJoin(a, b, ua, ub))
 	}
 }
 
@@ -535,11 +634,22 @@ func xctPoLb(p any) any {
 	}
 }
 
-// Join of two object positions: equal exact positions stay exact, otherwise the smaller lower bound.
+// Upper bound of an object position (exact integer or `(lo . hi)` finite interval; nil when unbounded/unknown).
+func xctPoUb(p any) any {
+	if numberp(p) {
+		return p
+	} else if (pairp(p) && numberp(alTail(p))) {
+		return alTail(p)
+	} else {
+		return nil
+	}
+}
+
+// Join of two object positions: equal exact or interval positions stay unchanged, otherwise the smaller lower bound.
 func xctPoJoin(a any, b any) any {
 	if ((a == nil) || (b == nil)) {
 		return nil
-	} else if (numberp(a) && numberp(b) && (a == b)) {
+	} else if alEqual(a, b) {
 		return a
 	} else {
 		return []any{func() any { if (xctPoLb(a) < xctPoLb(b)) { return xctPoLb(a) }; return xctPoLb(b) }()}
@@ -561,24 +671,33 @@ func xctPoSum(a int64, b int64) any {
 	}
 }
 
-// Shift an object position by a constant (exactness preserved; drops to nil if the offset leaves [-2^58, 2^58]).
+// Shift an object position by a constant (preserving exact integers and `(lo . hi)` intervals).
 func xctPoAdd(p any, k int64) any {
 	if (p == nil) {
 		return nil
 	} else {
 		s := xctPoSum(xctPoLb(p), k)
+		u := xctPoUb(p)
 		if (s == nil) {
 			return nil
-		} else if pairp(p) {
-			return []any{s}
-		} else {
+		} else if (!pairp(p)) {
 			return s
+		} else if numberp(u) {
+			su := xctPoSum(u, k)
+			if (su == nil) {
+				return []any{s}
+			} else {
+				return alCons(s, su)
+			}
+		} else {
+			return []any{s}
 		}
 	}
 }
 
-// Position of a + b (or a - b): pointer plus a known constant shifts it; an exact pointer position plus one
-// non-negative scalar keeps a lower bound (chaining a second unbounded nn offset fails closed against 2^64 wrap).
+// Position of a + b (or a - b): pointer plus a known constant shifts it; a pointer with a known upper bound plus a
+// bounded non-negative scalar keeps an exact `(lo . hi)` interval; an exact pointer plus an unbounded nn scalar
+// keeps a lower bound `(lo)` (chaining a second unbounded nn offset fails closed against 2^64 wrap).
 func xctPoAddsub(a any, b any, subP bool) any {
 	pa := xctPo(a)
 	pb := xctPo(b)
@@ -587,12 +706,44 @@ func xctPoAddsub(a any, b any, subP bool) any {
 			pa,
 			func() any { if alTruthy(subP) { return alWrap((0 - xctKo(b))) }; return xctKo(b) }(),
 		)
-	} else if (numberp(pa) && (pb == nil) && (!alTruthy(subP)) && alTruthy(xctNn(b)) && (xctRs(b) == nil)) {
-		return []any{pa}
+	} else if ((!(pa == nil)) && (pb == nil) && (!alTruthy(subP)) && alTruthy(xctNn(b)) && (xctRs(b) == nil)) {
+		ua := xctPoUb(pa)
+		mb := xctMaxOf(b)
+		lbb := xctLbOf(b)
+		if (numberp(ua) && numberp(mb) && (mb <= 67108864)) {
+			lo0 := func() any { if (numberp(lbb) && (lbb >= 0)) { return xctPoSum(xctPoLb(pa), lbb) }; return xctPoLb(pa) }()
+			lo := func() any { if (lo0 == nil) { return xctPoLb(pa) }; return lo0 }()
+			hi := xctPoSum(ua, mb)
+			if (hi == nil) {
+				return []any{lo}
+			} else {
+				return alCons(lo, hi)
+			}
+		} else if numberp(pa) {
+			return []any{pa}
+		} else {
+			return nil
+		}
 	} else if ((!alTruthy(subP)) && (!(pb == nil)) && (pa == nil) && alTruthy(xctKnownP(a))) {
 		return xctPoAdd(pb, xctKo(a))
-	} else if ((!alTruthy(subP)) && numberp(pb) && (pa == nil) && alTruthy(xctNn(a)) && (xctRs(a) == nil)) {
-		return []any{pb}
+	} else if ((!alTruthy(subP)) && (!(pb == nil)) && (pa == nil) && alTruthy(xctNn(a)) && (xctRs(a) == nil)) {
+		ub := xctPoUb(pb)
+		ma := xctMaxOf(a)
+		lba := xctLbOf(a)
+		if (numberp(ub) && numberp(ma) && (ma <= 67108864)) {
+			lo0 := func() any { if (numberp(lba) && (lba >= 0)) { return xctPoSum(xctPoLb(pb), lba) }; return xctPoLb(pb) }()
+			lo := func() any { if (lo0 == nil) { return xctPoLb(pb) }; return lo0 }()
+			hi := xctPoSum(ub, ma)
+			if (hi == nil) {
+				return []any{lo}
+			} else {
+				return alCons(lo, hi)
+			}
+		} else if numberp(pb) {
+			return []any{pb}
+		} else {
+			return nil
+		}
 	} else {
 		return nil
 	}
@@ -622,7 +773,8 @@ func xctSameP(a any, b any) bool {
 }
 
 // Bitwise and: a bit is known zero when either side is, known one when both are. Masking with a value known to be
-// a non-negative fixnum m gives a result in [0, m], so it is a non-negative fixnum whatever the other operand.
+// a non-negative fixnum m gives a result in [0, m], and for any non-negative scalar `a` with `0 <= a < u`,
+// `(a & b) <= a < u` preserves the exclusive upper bound `u` (and symmetrically for `b`).
 func xctAnd(a any, b any) any {
 	hz := alOr(xctHz(a), func() any { return xctHz(b) })
 	nfx := alOr(
@@ -645,10 +797,28 @@ func xctAnd(a any, b any) any {
 		xctRsUnion(xctMemRs(a), xctMemRs(b)),
 		nil,
 	)
-	if (alTruthy(xctNn(a)) || alTruthy(xctNn(b))) {
-		return xctWithNn(r)
+	r1 := func() any { if (alTruthy(xctNn(a)) || alTruthy(xctNn(b))) { return xctWithNn(r) }; return r }()
+	ua := func() any { if (alTruthy(xctNn(a)) && alTruthy(xctScalarP(a)) && alTruthy(xctScalarP(b))) { return xctUub(a) }; return nil }()
+	ub := func() any { if (alTruthy(xctNn(b)) && alTruthy(xctScalarP(a)) && alTruthy(xctScalarP(b))) { return xctUub(b) }; return nil }()
+	u := func() any {
+		if (numberp(ua) && numberp(ub)) {
+			if (ua < ub) {
+				return ua
+			} else {
+				return ub
+			}
+		} else if numberp(ua) {
+			return ua
+		} else if numberp(ub) {
+			return ub
+		} else {
+			return nil
+		}
+	}()
+	if (numberp(u) && (!alTruthy(xctKnownP(r1)))) {
+		return alPut(r1, 12, u)
 	} else {
-		return r
+		return r1
 	}
 }
 
@@ -758,13 +928,60 @@ func xctAddsub(a any, b any, subP bool) any {
 	)
 }
 
-// a - k for a non-negative fixnum a with lower bound lb >= k (k a known constant): the result r is a non-negative
-// fixnum with lower bound lb - k.
+// Propagate lower bound (`lb`, slot 11) and exclusive unsigned upper bound (`uub`, slot 12) for pure scalar
+// `a - k` (when `lb(a) >= k >= 0`) and `a + b` (when both `a` and `b` are non-negative with bounded `xct-max-of`).
 func xctLbSub(a any, b any, subP bool, r any) any {
-	if (alTruthy(subP) && alTruthy(xctNfxKP(a, b)) && numberp(xctLb(a)) && (xctLb(a) >= xctKo(b))) {
-		return alPut(xctWithNn(alPut(r, 4, true)), 11, alWrap((xctLb(a) - xctKo(b))))
+	pure := alAnd(xctScalarP(a), func() any { return xctScalarP(b) })
+	la := xctLbOf(a)
+	r1 := func() any {
+		if (alTruthy(subP) && alTruthy(xctNfxKP(a, b)) && numberp(la) && (la >= xctKo(b))) {
+			k := xctKo(b)
+			r0 := alPut(xctWithNn(alPut(r, 4, true)), 11, alWrap((la - k)))
+			ma := xctMaxOf(a)
+			if (numberp(ma) && (ma <= 67108864) && (ma >= k)) {
+				return alPut(r0, 12, alWrap((alWrap((ma - k)) + 1)))
+			} else {
+				return r0
+			}
+		} else if ((!alTruthy(subP)) &&
+			alTruthy(xctNfxKP(a, b)) &&
+			numberp(la) &&
+			(la >= 0) &&
+			(xctKo(b) >= 0) &&
+			(!alTruthy(xctKnownP(r)))) {
+			return alPut(r, 11, la)
+		} else {
+			return r
+		}
+	}()
+	if ((!alTruthy(subP)) &&
+		alTruthy(pure) &&
+		alTruthy(xctNn(a)) &&
+		alTruthy(xctNn(b)) &&
+		(!alTruthy(xctKnownP(r1)))) {
+		ma := xctMaxOf(a)
+		mb := xctMaxOf(b)
+		if (numberp(ma) && numberp(mb) && (ma <= 67108864) && (mb <= 67108864)) {
+			sm := alWrap((ma + mb))
+			r2 := alPut(xctWithNn(r1), 4, true)
+			r3 := func() any { if (sm < 65536) { return alPut(r2, 3, true) }; return r2 }()
+			if ((numberp(xctUub(a)) || numberp(xctUub(b))) && (sm <= 4096)) {
+				ea := func() any { if numberp(xctUub(a)) { return xctAlignMax(alWrap((xctUub(a) - 1)), xctKz(a)) }; return ma }()
+				eb := func() any { if numberp(xctUub(b)) { return xctAlignMax(alWrap((xctUub(b) - 1)), xctKz(b)) }; return mb }()
+				es := alWrap((ea + eb))
+				if (es <= 4096) {
+					return alPut(r3, 12, alWrap((es + 1)))
+				} else {
+					return r3
+				}
+			} else {
+				return r3
+			}
+		} else {
+			return r1
+		}
 	} else {
-		return r
+		return r1
 	}
 }
 
@@ -835,16 +1052,19 @@ func xctShlK(a any, k int64) any {
 			xctMemRs(a),
 			nil,
 		)
-		if (alTruthy(hzNn) || alTruthy(fxNn)) {
-			return xctWithNn(r)
+		ua := func() any { if (alTruthy(xctNn(a)) && (xctRs(a) == nil) && (xctSo(a) == nil)) { return func() any { if numberp(xctUub(a)) { return xctUub(a) }; return xctUubOf(a) }() }; return nil }()
+		nu := func() any { if (numberp(ua) && (ua > 0) && (ua <= 67108864) && (alWrap(alShl(ua, k)) <= 67108864)) { return alWrap(alShl(ua, k)) }; return nil }()
+		r1 := func() any { if (alTruthy(hzNn) || alTruthy(fxNn) || numberp(nu)) { return xctWithNn(r) }; return r }()
+		if numberp(nu) {
+			return alPut(r1, 12, nu)
 		} else {
-			return r
+			return r1
 		}
 	}
 }
 
 // Arithmetic (arith-p) or logical right shift by the constant k; either shift keeps a non-negative value
-// non-negative (the sign bit shifted in by sar is 0).
+// non-negative (the sign bit shifted in by sar is 0) and tightens any proven `uub`.
 func xctShrK(a any, k int64, arithP bool) any {
 	fx := alOr(
 		alAnd(arithP, func() any { return (k >= 3) }),
@@ -858,26 +1078,35 @@ func xctShrK(a any, k int64, arithP bool) any {
 		},
 	)
 	rs := xctMemRs(a)
-	if (k <= 0) {
-		return a
-	} else if ((k >= 16) && alTruthy(xctHz(a))) {
-		return xctWithRs(xctConst(0), rs, nil)
-	} else if (k >= 16) {
-		return xctMk(xctS(a), 0, 0, nil, fx, rs, nil)
-	} else if alTruthy(xctHz(a)) {
-		return xctMk(
-			xctS(a),
-			(alShr(xctKz(a), k) | (65535 ^ alShr(65535, k))),
-			alShr(xctKo(a), k),
-			true,
-			true,
-			rs,
-			nil,
-		)
-	} else if (!alTruthy(xctNn(a))) {
-		return xctMk(xctS(a), alShr(xctKz(a), k), alShr(xctKo(a), k), nil, fx, rs, nil)
+	ua := func() any { if (alTruthy(xctNn(a)) && (xctRs(a) == nil) && (xctSo(a) == nil)) { return xctUubOf(a) }; return nil }()
+	nu := func() any { if (numberp(ua) && (ua > 0) && (k < 16)) { return alWrap((alShr(alWrap((ua - 1)), k) + 1)) }; return nil }()
+	r := func() any {
+		if (k <= 0) {
+			return a
+		} else if ((k >= 16) && alTruthy(xctHz(a))) {
+			return xctWithRs(xctConst(0), rs, nil)
+		} else if (k >= 16) {
+			return xctMk(xctS(a), 0, 0, nil, fx, rs, nil)
+		} else if alTruthy(xctHz(a)) {
+			return xctMk(
+				xctS(a),
+				(alShr(xctKz(a), k) | (65535 ^ alShr(65535, k))),
+				alShr(xctKo(a), k),
+				true,
+				true,
+				rs,
+				nil,
+			)
+		} else if (!alTruthy(xctNn(a))) {
+			return xctMk(xctS(a), alShr(xctKz(a), k), alShr(xctKo(a), k), nil, fx, rs, nil)
+		} else {
+			return xctWithNn(xctMk(xctS(a), alShr(xctKz(a), k), alShr(xctKo(a), k), nil, fx, rs, nil))
+		}
+	}()
+	if ((k > 0) && numberp(nu)) {
+		return alPut(r, 12, nu)
 	} else {
-		return xctWithNn(xctMk(xctS(a), alShr(xctKz(a), k), alShr(xctKo(a), k), nil, fx, rs, nil))
+		return r
 	}
 }
 
@@ -1881,6 +2110,23 @@ func xctRtKind(name string) any {
 		return "unbox"
 	} else if alEqual(name, "rt_i64_to_val") {
 		return "box"
+	} else if alEqual(name, "rt_aead_hw_probe") {
+		return "hw-probe"
+	} else if (alEqual(name, "rt_aead_aes128_gcm_hw") || alEqual(name, "rt_aead_aes256_gcm_hw")) {
+		return "zc-gcm-hw"
+	} else if (alEqual(name, "rt_aead_chacha20_avx2") || alEqual(name, "rt_aead_chacha20_avx512")) {
+		return "zc-cc-hw"
+	} else if alEqual(name, "rt_sha256_blocks_shani") {
+		return "zc-shani"
+	} else if (alEqual(name, "rt_ffi_zc_sha256") || alEqual(name, "rt_ffi_zc_hmac_sha256")) {
+		return "zc-ffi-hash"
+	} else if (alEqual(name, "rt_ffi_zc_aes128_gcm_seal") ||
+		alEqual(name, "rt_ffi_zc_aes128_gcm_open") ||
+		alEqual(name, "rt_ffi_zc_aes256_gcm_seal") ||
+		alEqual(name, "rt_ffi_zc_aes256_gcm_open") ||
+		alEqual(name, "rt_ffi_zc_chacha20_poly1305_seal") ||
+		alEqual(name, "rt_ffi_zc_chacha20_poly1305_open")) {
+		return "zc-ffi-aead"
 	} else if alTruthy(xctRtAbortP(name)) {
 		return "abort"
 	} else {
@@ -3021,6 +3267,38 @@ func xctRtApply(c XaiCfgMap, name string, args []any, site string, where string)
 		return xctRtUnbox(c, xctArg(args, 0), name, where)
 	} else if alEqual(kind, "box") {
 		return xctRtBox(c, xctArg(args, 0), name, where)
+	} else if alEqual(kind, "hw-probe") {
+		if (!(alTruthy(alGet(c, "rt-mode")))) {
+			return alValues(xctViol(
+				c,
+				alCat(where, ": privileged HW probe ", name, " forbidden outside --ct-rt (fail closed)"),
+			), xctTop(), nil)
+		} else {
+			return alValues(xctNeedPub(c, xctArg(args, 0), alCat("argument passed to ", name), where), xctPub(), true)
+		}
+	} else if (alEqual(kind, "zc-gcm-hw") || alEqual(kind, "zc-cc-hw")) {
+		if (!(alTruthy(alGet(c, "rt-mode")))) {
+			return alValues(xctViol(
+				c,
+				alCat(where, ": privileged HW crypto leaf ", name, " forbidden outside --ct-rt (fail closed)"),
+			), xctSec(), nil)
+		} else {
+			c2, r := xctRtZcAeadHw(c, alEqual(kind, "zc-gcm-hw"), name, args, where)
+			return alValues(c2, r, true)
+		}
+	} else if alEqual(kind, "zc-shani") {
+		if (!(alTruthy(alGet(c, "rt-mode")))) {
+			return alValues(xctViol(
+				c,
+				alCat(where, ": privileged HW crypto leaf ", name, " forbidden outside --ct-rt (fail closed)"),
+			), xctSec(), nil)
+		} else {
+			c2, r := xctRtZcShani(c, name, args, where)
+			return alValues(c2, r, true)
+		}
+	} else if (alEqual(kind, "zc-ffi-hash") || alEqual(kind, "zc-ffi-aead")) {
+		c2, r := xctRtZcFfi(c, name, args, where)
+		return alValues(c2, r, true)
 	} else {
 		c2, r := xctRtWrite(c, kind, name, args, site, where)
 		return alValues(c2, r, true)
@@ -3057,7 +3335,7 @@ func xctLastColon(s string, i int64) int64 {
 	}
 }
 
-// Kind named by a spec suffix byte, or nil.
+// Kind named by a spec suffix byte, or nil (`p` = borrowed secret raw buffer, `P` = borrowed public raw buffer).
 func xctSuffixKind(b int64) any {
 	if (b == 115) {
 		return "str"
@@ -3067,6 +3345,10 @@ func xctSuffixKind(b int64) any {
 		return "i64fix"
 	} else if (b == 120) {
 		return "fix"
+	} else if (b == 112) {
+		return "rawbuf-s"
+	} else if (b == 80) {
+		return "rawbuf-p"
 	} else {
 		return nil
 	}
@@ -3114,23 +3396,31 @@ func xctParseIdxList(s string, i int64, acc int64, have bool, out []any, ovr Xct
 	}
 }
 
-// True when a struct field list opens at i: "[" (boxed struct) or "r[" (raw i64 struct).
+// True when a struct field list opens at i: "[" (boxed struct), "r[" (raw Alien struct), or "c[" (raw C-ABI struct).
 func xctStructOpenP(s string, i int64) bool {
 	return ((i < alLen(s)) &&
 		((alAt(s, i) == 91) ||
-			((alAt(s, i) == 114) && (alWrap((i + 1)) < alLen(s)) && (alAt(s, alWrap((i + 1))) == 91))))
+			(((alAt(s, i) == 114) || (alAt(s, i) == 99)) &&
+				(alWrap((i + 1)) < alLen(s)) &&
+				(alAt(s, alWrap((i + 1))) == 91))))
 }
 
-// Parse a struct parameter spec at i into ((list raw-p fields) . next-index) or 'bad. Each field is one kind
-// byte (p public scalar, x secret scalar, P public object, s / S string with secret / public bytes, v / V i64-vec
-// with secret / public elements, n i64-vec with secret fixnum-range elements), a decimal public constant ("."
-// separates adjacent constants) or a nested struct spec.
+// Parse a struct parameter spec at i into ((list mode fields) . next-index) or 'bad, with mode nil (boxed Alien),
+// t (raw Alien `r[...]`), or `'c` (raw C-ABI `c[...]`).
 func xctParseStruct(s string, i int64) any {
-	rawP := (alAt(s, i) == 114)
+	mode := func() any {
+		if (alAt(s, i) == 99) {
+			return alSym("c")
+		} else if (alAt(s, i) == 114) {
+			return true
+		} else {
+			return nil
+		}
+	}()
 	return xctParseFields(
 		s,
-		func() any { if alTruthy(rawP) { return alWrap((i + 2)) }; return alWrap((i + 1)) }(),
-		rawP,
+		func() any { if (mode == nil) { return alWrap((i + 1)) }; return alWrap((i + 2)) }(),
+		mode,
 		nil,
 	)
 }
@@ -3154,24 +3444,26 @@ func xctDigitsVal(s string, i int64, e int64, acc int64) int64 {
 }
 
 // Field-list loop of xct-parse-struct (fields accumulated in reverse).
-func xctParseFields(s string, i int64, rawP bool, acc []any) any {
+func xctParseFields(s string, i int64, mode any, acc []any) any {
+	cP := alEq(mode, alSym("c"))
+	rawP := alEq(mode, true)
 	if (i >= alLen(s)) {
 		return alSym("bad")
 	} else if (alAt(s, i) == 93) {
-		return alCons([]any{rawP, reverse(acc)}, alWrap((i + 1)))
+		return alCons([]any{mode, reverse(acc)}, alWrap((i + 1)))
 	} else if (alAt(s, i) == 46) {
-		return xctParseFields(s, alWrap((i + 1)), rawP, acc)
+		return xctParseFields(s, alWrap((i + 1)), mode, acc)
 	} else if ((alAt(s, i) >= 48) && (alAt(s, i) <= 57)) {
 		e := xctDigitsEnd(s, i)
 		if (alWrap((e - i)) > 6) {
 			return alSym("bad")
 		} else {
-			return xctParseFields(s, e, rawP, alCons(xctDigitsVal(s, i, e, 0), acc))
+			return xctParseFields(s, e, mode, alCons(xctDigitsVal(s, i, e, 0), acc))
 		}
-	} else if ((!alTruthy(rawP)) && alTruthy(xctStructOpenP(s, i))) {
+	} else if ((!alTruthy(rawP)) && alTruthy(xctStructOpenP(s, i)) && ((!alTruthy(cP)) || (alAt(s, i) == 99))) {
 		r := xctParseStruct(s, i)
 		if pairp(r) {
-			return xctParseFields(s, alTail(r), rawP, alCons(alHead(r), acc))
+			return xctParseFields(s, alTail(r), mode, alCons(alHead(r), acc))
 		} else {
 			return alSym("bad")
 		}
@@ -3179,9 +3471,17 @@ func xctParseFields(s string, i int64, rawP bool, acc []any) any {
 		func(b int64) bool {
 			return (b == alAt(s, i))
 		},
-		func() any { if alTruthy(rawP) { return []any{112, 120} }; return []any{112, 120, 80, 115, 83, 118, 86, 110} }(),
+		func() any {
+			if alTruthy(cP) {
+				return []any{112, 120, 98, 66}
+			} else if alTruthy(rawP) {
+				return []any{112, 120}
+			} else {
+				return []any{112, 120, 80, 115, 83, 118, 86, 110}
+			}
+		}(),
 	)) {
-		return xctParseFields(s, alWrap((i + 1)), rawP, alCons(alSub(s, i, alWrap((i + 1))), acc))
+		return xctParseFields(s, alWrap((i + 1)), mode, alCons(alSub(s, i, alWrap((i + 1))), acc))
 	} else {
 		return alSym("bad")
 	}
@@ -3260,22 +3560,27 @@ func xctEntryAv(c XaiCfgMap, kind any, id string, secret bool) any {
 		return alValues(xctRgPut(c, id, nil, secret, nil, "i64vec"), xctPtrAv(id, "i64vec"))
 	} else if alEqual(kind, "i64fix") {
 		return alValues(xctRgPut(c, id, nil, secret, true, "i64vec"), xctPtrAv(id, "i64vec"))
+	} else if alEqual(kind, "rawbuf-s") {
+		return alValues(xctRgPut(c, id, true, true, nil, "obj"), xctWithPo(xctMk(nil, 0, 0, nil, nil, alPut(map[any]any{}, id, true), nil), 0))
+	} else if alEqual(kind, "rawbuf-p") {
+		return alValues(xctRgPut(c, id, nil, nil, nil, "obj"), xctWithPo(xctMk(nil, 0, 0, nil, nil, alPut(map[any]any{}, id, true), nil), 0))
 	} else {
 		return alValues(xctRgPut(c, id, secret, secret, nil, "obj"), xctMk(secret, 0, 0, nil, nil, alPut(map[any]any{}, id, true), nil))
 	}
 }
 
-// Entry struct region id for spec (list raw-p fields), laid out as the compiler allocates it: a raw i64 struct has
-// header ((16 + 8n) << 8) | 152, the type symbol at 8 and fields from 16; a boxed struct header ((24 + 8n) << 8) | 104,
-// length n + 1 at 8, the type symbol at 16 and fields from 24. Every other word reads as secret (fail closed past the
-// declared fields). Returns (values c tagged-pointer).
+// Entry struct region id for spec (list mode fields): mode `'c` builds a raw C-ABI struct (`xct-entry-c-struct`),
+// mode `t` builds a raw Alien struct, and mode `nil` builds a boxed Alien struct.
 func xctEntryStruct(c XaiCfgMap, spec any, id string) (any, any) {
-	rawP := nth(0, spec)
-	n := xavListLen(nth(1, spec))
-	hdr := func() any { if alTruthy(rawP) { return (alWrap(alShl(alWrap((16 + alWrap((8 * n)))), 8)) | 152) }; return (alWrap(alShl(alWrap((24 + alWrap((8 * n)))), 8)) | 104) }()
-	m0 := alPut(alPut(map[any]any{}, 0, xctConst(hdr)), 8, func() any { if alTruthy(rawP) { return xctPtrAv("const", "obj") }; return xctConst(alWrap((n + 1))) }())
-	m1 := func() any { if alTruthy(rawP) { return m0 }; return alPut(m0, 16, xctPtrAv("const", "obj")) }()
-	c2, m := xctEntryFields(
+	if alEq(nth(0, spec), alSym("c")) {
+		return xctEntryCStruct(c, nth(1, spec), id)
+	} else {
+		rawP := nth(0, spec)
+		n := xavListLen(nth(1, spec))
+		hdr := func() any { if alTruthy(rawP) { return (alWrap(alShl(alWrap((16 + alWrap((8 * n)))), 8)) | 152) }; return (alWrap(alShl(alWrap((24 + alWrap((8 * n)))), 8)) | 104) }()
+		m0 := alPut(alPut(map[any]any{}, 0, xctConst(hdr)), 8, func() any { if alTruthy(rawP) { return xctPtrAv("const", "obj") }; return xctConst(alWrap((n + 1))) }())
+		m1 := func() any { if alTruthy(rawP) { return m0 }; return alPut(m0, 16, xctPtrAv("const", "obj")) }()
+		c2, m := xctEntryFields(
 	c,
 	nth(1, spec),
 	id,
@@ -3284,7 +3589,8 @@ func xctEntryStruct(c XaiCfgMap, spec any, id string) (any, any) {
 	0,
 	m1,
 )
-	return xctFldInit(alPut(xctRgPut(c2, id, nil, true, nil, "obj"), "sspec", true), id, m), xctWithPo(xctMk(nil, 2, 5, nil, nil, alPut(map[any]any{}, id, true), nil), 5)
+		return xctFldInit(alPut(xctRgPut(c2, id, nil, true, nil, "obj"), "sspec", true), id, m), xctWithPo(xctMk(nil, 2, 5, nil, nil, alPut(map[any]any{}, id, true), nil), 5)
+	}
 }
 
 // Build the slots of the struct fields from byte offset off: (values c slots).
@@ -4160,7 +4466,10 @@ func xctEvalUnop(c XaiCfgMap, op string, dst string, args []any, cls any) any {
 		narrow := (dw < 64)
 		if (a == nil) {
 			return c
-		} else if (alEqual(op, "l.val.bits") || alEqual(op, "h.refine")) {
+		} else if (alEqual(op, "l.val.bits") ||
+			alEqual(op, "h.refine") ||
+			alEqual(op, "l.i64.to.ptr") ||
+			alEqual(op, "l.ptr.to.i64")) {
 			return xctDef(xctLocAlias(c, dst, xctVn(c, srcOp), xctVnLocalP(c, srcOp)), dst, a)
 		} else if alEqual(op, "l.fix.word") {
 			if (alTruthy(xctFixnumP(a)) || alTruthy(xavAirClausesHasAttrP(cls, "tag0"))) {
@@ -4393,6 +4702,8 @@ func xctUnopP(op string) bool {
 		alEqual(op, "h.refine") ||
 		alEqual(op, "l.addr") ||
 		alEqual(op, "l.bitcast") ||
+		alEqual(op, "l.i64.to.ptr") ||
+		alEqual(op, "l.ptr.to.i64") ||
 		alEqual(op, "l.tag") ||
 		alEqual(op, "l.zext") ||
 		alEqual(op, "l.sext") ||
@@ -4488,6 +4799,14 @@ func xctEvalInst(c XaiCfgMap, ins any) XaiCfgMap {
 		return xctEvalSelect(c_2, dst, args)
 	} else if (alEqual(op, "l.alloc") || alEqual(op, "l.alloc.fill")) {
 		return xctEvalAlloc(c_2, op, dst, args)
+	} else if alEqual(op, "l.alloca") {
+		return xctEvalAlloca(c_2, dst, args)
+	} else if alEqual(op, "v.load") {
+		return xctEvalVload(c_2, dsts, args)
+	} else if alEqual(op, "v.store") {
+		return xctEvalVstore(c_2, args)
+	} else if alEqual(op, "call.ext.raw") {
+		return xctEvalExtRaw(c_2, dsts, args)
 	} else if alTruthy(xctFloatOpP(op)) {
 		return xctEvalFloat(c_2, op, dsts, args)
 	} else if alEqual(op, "l.tc.load") {
@@ -4609,7 +4928,10 @@ func xctDoCall(c XaiCfgMap, op string, args []any, dst string) any {
 		return alValues(c, nil)
 	} else if (name == nil) {
 		return alValues(xctViol(c, alCat(where, ": indirect call (unaudited control transfer)")), xctTop())
-	} else if ((alEqual(op, "call") || alEqual(op, "tailcall")) && alHas(alGet(c, "fns"), name)) {
+	} else if ((alEqual(op, "call") ||
+			alEqual(op, "tailcall") ||
+			(alTruthy(alGet(c, "rt-mode")) && (alEqual(op, "call.rt") || alEqual(op, "tailcall.rt")))) &&
+		alHas(alGet(c, "fns"), name)) {
 		return xctCallFn(c, name, avs)
 	} else if alEqual(name, "rt_x64_wr_slow") {
 		return alValues(xctViol(
@@ -5243,9 +5565,9 @@ func xctNoretCheck(c XaiCfgMap, who string, r any) XaiCfgMap {
 	}
 }
 
-// Level A entry point: check function want of AIR-L module lmod with secret parameter indices idxs.
-// Returns (values ok-p message violations resolved-name).
-func xctCheckAir(lmod any, want string, idxs []any, ovr XctAmap, declass []any) (any, any, any, any) {
+// Level A entry point with explicit `rt-mode` (opt-in privileged runtime checking):
+// returns `(values ok-p message violations resolved-name)`.
+func xctCheckAirOpts(lmod any, want string, idxs []any, ovr XctAmap, declass []any, rtMode bool) (any, any, any, any) {
 	ok, fns, names, err := xctIndexFuncs(
 	func() any { if pairp(lmod) { return alTail(lmod) }; return nil }(),
 	map[any]any{},
@@ -5278,7 +5600,7 @@ func xctCheckAir(lmod any, want string, idxs []any, ovr XctAmap, declass []any) 
 				return nil, alCat(name, ": secret parameter index out of range (arity ", alStr(xavListLen(kinds)), ")"), nil, name
 			} else {
 				c0, avs := xctEntryArgsLoop(
-	alPut(alPut(xctNewCtx(declass), "fns", fns), "pfs", map[any]any{}),
+	alPut(alPut(alPut(xctNewCtx(declass), "rt-mode", rtMode), "fns", fns), "pfs", map[any]any{}),
 	kinds,
 	0,
 	idxs,
@@ -5290,5 +5612,11 @@ func xctCheckAir(lmod any, want string, idxs []any, ovr XctAmap, declass []any) 
 			}
 		}
 	}
+}
+
+// Level A entry point: check function want of AIR-L module lmod with secret parameter indices idxs.
+// Returns (values ok-p message violations resolved-name).
+func xctCheckAir(lmod any, want string, idxs []any, ovr XctAmap, declass []any) any {
+	return xctCheckAirOpts(lmod, want, idxs, ovr, declass, nil)
 }
 

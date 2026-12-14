@@ -262,19 +262,24 @@ xa_air_rt_w1d_sha256_block_routine() ->
         [[st, ptr], [blk, i64], [nblks, i64]],
         '->',
         nil,
-        [attrs, noguard],
+        [attrs, noguard, 'no-tc'],
         ['if', ['<=', nblks, 0], [ret]],
         [
             'let',
-            [[wbuf, ptr, [alloca, 264]], [bp, ptr, ['i64->ptr', blk]], [nrem, i64, nblks]],
-            [store, i64, wbuf, 256, ['ptr->i64', st]],
+            [
+                [wbuf, ptr, [alloca, 256]],
+                [stslot, ptr, [alloca, 8]],
+                [bp, ptr, ['i64->ptr', blk]],
+                [nrem, i64, nblks]
+            ],
+            [store, i64, stslot, 0, ['ptr->i64', st]],
             [
                 while,
                 ['>', nrem, 0],
                 [
                     'let*',
                     [
-                        [stp0, ptr, ['i64->ptr', [load, i64, wbuf, 256]]],
+                        [stp0, ptr, ['i64->ptr', [load, i64, stslot, 0]]],
                         [kptr, ptr, ['i64->ptr', ['val->i64', [data, "rt_d_sha_k64"]]]],
                         [wp, ptr, wbuf],
                         [a, i64, [zext, i64, [load, i32, stp0, 0]]],
@@ -285,38 +290,34 @@ xa_air_rt_w1d_sha256_block_routine() ->
                         [f, i64, [zext, i64, [load, i32, stp0, 20]]],
                         [g, i64, [zext, i64, [load, i32, stp0, 24]]],
                         [h, i64, [zext, i64, [load, i32, stp0, 28]]],
-                        ['rem', i64, 2]
+                        [woff, i64, 0]
                     ],
                     [
                         progn,
                         [
                             while,
-                            ['>', 'rem', 0],
+                            ['<', woff, 64],
                             [
                                 progn,
+                                ['set!', wp, ['ptr+', wbuf, woff]],
                                 ['let' | al_cons([[q01, i64, [bswap64, [load, i64, bp, 0]]], [q23, i64, [bswap64, [load, i64, bp, 8]]]], R03)],
-                                ['set!', wp, ['ptr+', wp, 16]],
+                                ['set!', wp, ['ptr+', wbuf, ['+', woff, 16]]],
                                 ['set!', kptr, ['ptr+', kptr, 32]],
                                 ['let' | al_cons([[q01, i64, [bswap64, [load, i64, bp, 16]]], [q23, i64, [bswap64, [load, i64, bp, 24]]]], R47)],
                                 ['set!', bp, ['ptr+', bp, 32]],
-                                ['set!', wp, ['ptr+', wp, 16]],
                                 ['set!', kptr, ['ptr+', kptr, 32]],
-                                ['set!', 'rem', ['-', 'rem', 1]]
+                                ['set!', woff, ['+', woff, 32]]
                             ]
                         ],
-                        ['set!', 'rem', 6],
+                        ['set!', woff, 64],
                         [
                             while,
-                            ['>', 'rem', 0],
-                            al_cons(progn, (RSched8 ++ [
-                                ['set!', wp, ['ptr+', wp, 32]],
-                                ['set!', kptr, ['ptr+', kptr, 64]],
-                                ['set!', 'rem', ['-', 'rem', 1]]
-                            ]))
+                            ['<', woff, 256],
+                            [progn | al_cons(['set!', wp, ['ptr+', wbuf, woff]], (RSched8 ++ [['set!', kptr, ['ptr+', kptr, 64]], ['set!', woff, ['+', woff, 32]]]))]
                         ],
                         [
                             'let',
-                            [[stp, ptr, ['i64->ptr', [load, i64, wbuf, 256]]]],
+                            [[stp, ptr, ['i64->ptr', [load, i64, stslot, 0]]]],
                             [store, i32, stp, 0, [trunc, i32, ['+', [zext, i64, [load, i32, stp, 0]], a]]],
                             [store, i32, stp, 4, [trunc, i32, ['+', [zext, i64, [load, i32, stp, 4]], b]]],
                             [store, i32, stp, 8, [trunc, i32, ['+', [zext, i64, [load, i32, stp, 8]], c]]],
@@ -335,7 +336,7 @@ xa_air_rt_w1d_sha256_block_routine() ->
                 [[wbase, i64, ['ptr->i64', wbuf]], [wi, i64, 0]],
                 [
                     while,
-                    ['<', wi, 264],
+                    ['<', wi, 256],
                     ['store-rel', i64, ['i64->ptr', ['+', wbase, wi]], 0, 0],
                     ['set!', wi, ['+', wi, 8]]
                 ]
@@ -6110,7 +6111,10 @@ xa_air_rt_w1d_routines() ->
                 xa_air_rt_w1d_hmac_routines(),
                 xa_append_fast(
                     xa_air_rt_w1d_sha1_routines(),
-                    xa_append_fast(xa_air_rt_w1d_modexp_routines(), xa_air_rt_w1d_siv_routines())
+                    xa_append_fast(
+                        xa_air_rt_w1d_modexp_routines(),
+                        xa_append_fast(xa_air_rt_w1d_siv_routines(), xa_air_rt_w1d_zc_crypto_routines())
+                    )
                 )
             )
         ),

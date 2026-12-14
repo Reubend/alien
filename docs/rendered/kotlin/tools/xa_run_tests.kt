@@ -1610,6 +1610,7 @@ fun xrtCompilerModules(): Any? {
         "src/xa_air_rt_w1_data_hmac.aln",
         "src/xa_air_rt_w1_data_modexp.aln",
         "src/xa_air_rt_w1_data_siv.aln",
+        "src/xa_air_rt_w1_data_zc_crypto.aln",
         "src/xa_air_rt_w1_sys.aln",
         "src/xa_air_rt_w1_sys_gc.aln",
         "src/xa_air_rt_w1_sys_gc_b.aln",
@@ -3120,6 +3121,14 @@ fun xrtMtMlJobs(cfg: Any?): Any? {
             env,
             wd,
             180L
+        ),
+        xrtCmdJob(
+            "crypto-cabi-zero-copy",
+            "",
+            xrtAlnScript(repo, "tests/crypto/cabi_zero_copy_test.aln", null),
+            env,
+            wd,
+            240L
         ),
         xrtCmdJob(
             "alien-s-freestanding-core",

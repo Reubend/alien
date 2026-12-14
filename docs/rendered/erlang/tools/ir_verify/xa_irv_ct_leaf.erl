@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 135 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 145 fns, 0 structs | 5 effectful]
 -module(alien_mod).
--export([xcl_pv/1, xcl_k/1, xcl_ub/1, xcl_spv/2, xcl_splo/1, xcl_sphi/1, xcl_stk_p/1, xcl_min/2, xcl_max/2, xcl_join/2, xcl_widen/2, xcl_norm/1, xcl_rv/2, xcl_set/3, xcl_cget/2, xcl_cput/3, xcl_ckey/1, xcl_coff/1, xcl_init_st/2, xcl_set_args/2, xcl_cjoin_keys/5, xcl_rjoin/5, xcl_sjoin/3, xcl_req/3, xcl_ceq/3, xcl_seq/2, xcl_ea/2, xcl_cjoin_range/4, xcl_call_join/3, xcl_load/4, xcl_cell_v/4, xcl_cstore/7, xcl_smear/3, xcl_smear_keys/3, xcl_store/5, xcl_jkeys/3, xcl_wkeys/4, xcl_cmp_slots/3, xcl_finish/5, xcl_mload/3, xcl_saddr_err/2, xcl_addi_v/2, xcl_add2_v/2, xcl_lea_v/2, xcl_step_stack/4, xcl_a64_frame_err/3, xcl_step/3, xcl_refine/3, xcl_err_k/4, xcl_err/3, xcl_errs/3, xcl_prop/3, xcl_verdict_linear/3, xcl_cc_verdict/5, xcl_cond_chk/5, xcl_walk_cbr/5, xcl_zref/3, xcl_kname/2, xcl_sec_keys/3, xcl_ret_ecc/3, xcl_ret/3, xcl_sec_keys_c/3, xcl_cell_span/1, xcl_walk/4, xcl_fix/2, xcl_ins/7, xcl_bad/2, xcl_pub/4, xcl_memw/3, xcl_dec_loop/10, xcl_resolve/7, xcl_x64_ecc_leaves/0, xcl_policy/2, xcl_policy_find/2, xcl_known_leaves/1, xcl_av/2, xcl_mapl/2, xcl_mapl_loop/3, xcl_lmin/2, xcl_print_all/1, xcl_range/3, xcl_unreached/4, xcl_cx_new/2, xcl_audit/7, xcl_s8/2, xcl_s32/2, xcl_disp/9, xcl_sib/7, xcl_modrm/4, xcl_b8/2, xcl_ow/2, xcl_eop/10, xcl_mregs/1, xcl_vd/1, xcl_x86_cls/1, xcl_jcc/4, xcl_x86_pfx/7, xcl_x86_dec/4, xcl_alu_ss/2, xcl_alu_name/1, xcl_x86_alu/7, xcl_x86_grp1/7, xcl_x86_grp2/7, xcl_x86_grp3/7, xcl_x86_grp5/7, xcl_x86_movs/7, xcl_x86_1b/8, xcl_x86_0f/7, xcl_x86_gpr0f/7, xcl_xop/12, xcl_same_rr/3, xcl_x86_sse/7, xcl_x86_adx/6, xcl_x86_0f38/6, xcl_x86_0f3a/6, xcl_x86_vex/4, xcl_vk/2, xcl_vex_form/3, xcl_vex_op/9, xcl_vex_build/8, xcl_x86_evex/4, xcl_evex_form/5, xcl_evex_op/10, xcl_hex/1, xcl_unhex/3, xcl_cstr/2, xcl_shdr/3, xcl_find_symtab/4, xcl_ptload_ok/9, xcl_syms/11, xcl_elf/1, xcl_report/4, xcl_run_syms/7, xcl_run_elf/2, xcl_run_hex/3]).
+-export([xcl_pv/1, xcl_k/1, xcl_ub/1, xcl_spv/2, xcl_splo/1, xcl_sphi/1, xcl_stk_p/1, xcl_min/2, xcl_max/2, xcl_join/2, xcl_widen/2, xcl_norm/1, xcl_rv/2, xcl_set/3, xcl_cget/2, xcl_cput/3, xcl_ckey/1, xcl_coff/1, xcl_init_st/2, xcl_set_args/2, xcl_cjoin_keys/5, xcl_rjoin/5, xcl_sjoin/3, xcl_req/3, xcl_ceq/3, xcl_seq/2, xcl_ea/2, xcl_cjoin_range/4, xcl_call_join/3, xcl_load/4, xcl_load_ex/5, xcl_cell_v/4, xcl_cstore/7, xcl_smear/3, xcl_smear_keys/3, xcl_store/5, xcl_store_ex/6, xcl_jkeys/3, xcl_wkeys/4, xcl_cmp_slots/3, xcl_finish/5, xcl_mload/3, xcl_mload_ex/5, xcl_saddr_err/2, xcl_addi_v/2, xcl_addi_v_ex/3, xcl_add2_v/2, xcl_lea_v/2, xcl_lea_v_ex/3, xcl_step_stack/4, xcl_a64_frame_err/3, xcl_step/3, xcl_refine/3, xcl_err_k/4, xcl_err/3, xcl_errs/3, xcl_prop/3, xcl_verdict_linear/3, xcl_cc_verdict/5, xcl_cond_chk/5, xcl_walk_cbr/5, xcl_zref/3, xcl_kname/2, xcl_sec_keys/3, xcl_ret_ecc/3, xcl_ret_ext/3, xcl_ret/3, xcl_sec_keys_c/3, xcl_cell_span/1, xcl_walk/4, xcl_fix/2, xcl_ins/7, xcl_bad/2, xcl_pub/4, xcl_memw/3, xcl_dec_loop/10, xcl_resolve/7, xcl_resolve_ex/10, xcl_x64_ecc_leaves/0, xcl_policy/2, xcl_policy_find/2, xcl_known_leaves/1, xcl_av/2, xcl_mapl/2, xcl_mapl_loop/3, xcl_lmin/2, xcl_print_all/1, xcl_range/3, xcl_unreached/4, xcl_cx_new/2, xcl_audit/7, xcl_audit_ex/9, xcl_s8/2, xcl_s32/2, xcl_disp/9, xcl_sib/7, xcl_modrm/4, xcl_b8/2, xcl_ow/2, xcl_eop/10, xcl_mregs/1, xcl_vd/1, xcl_x86_cls/1, xcl_jcc/4, xcl_x86_pfx/7, xcl_x86_dec/4, xcl_alu_ss/2, xcl_alu_name/1, xcl_x86_alu/7, xcl_x86_grp1/7, xcl_x86_grp2/7, xcl_x86_grp3/7, xcl_x86_grp5/7, xcl_x86_movs/7, xcl_x86_1b/8, xcl_x86_0f/7, xcl_x86_gpr0f/7, xcl_xop/12, xcl_same_rr/3, xcl_x86_sse/7, xcl_x86_adx/6, xcl_x86_0f38/6, xcl_x86_0f3a/6, xcl_x86_vex/4, xcl_vk/2, xcl_vex_form/3, xcl_vex_op/9, xcl_vex_build/8, xcl_x86_evex/4, xcl_evex_form/5, xcl_evex_op/10, xcl_hex/1, xcl_unhex/3, xcl_cstr/2, xcl_shdr/3, xcl_find_symtab/4, xcl_ptload_ok/9, xcl_syms/11, xcl_elf/1, xcl_report/4, xcl_run_syms/9, xcl_run_elf/2, xcl_run_hex/3]).
 
 %% Public value with unsigned upper bound ub (-1 = unbounded; bounds past 2^32 widen to unbounded).
 % -spec xcl_pv(integer()) -> integer().
@@ -72,14 +72,26 @@ xcl_join(A, B) ->
                 true -> xcl_spv(xcl_min(xcl_splo(A), xcl_splo(B)), xcl_max(xcl_sphi(A), xcl_sphi(B)));
                 false -> case (al_truthy(xcl_stk_p(A)) orelse al_truthy(xcl_stk_p(B)) orelse (A =:= 7) orelse (B =:= 7)) of
                     true -> 4;
-                    false -> case ((A =:= 0) orelse (B =:= 0) orelse (A =:= 3) orelse (B =:= 3)) of
-                        true -> 0;
-                        false -> case ((xcl_k(A) =:= 1) andalso (xcl_k(B) =:= 1)) of
-                            true -> case ((xcl_ub(A) < 0) orelse (xcl_ub(B) < 0)) of
-                                true -> 1;
-                                false -> xcl_pv(xcl_max(xcl_ub(A), xcl_ub(B)))
-                            end;
-                            false -> 1
+                    false -> case (al_truthy(xcl_global_p(A)) andalso al_truthy(xcl_global_p(B))) of
+                        true -> 27;
+                        false -> case ((A =:= 0) orelse (B =:= 0) orelse (xcl_k(A) =:= 3) orelse (xcl_k(B) =:= 3)) of
+                            true -> 0;
+                            false -> case ((xcl_k(A) =:= 6) andalso (xcl_k(B) =:= 6)) of
+                                true -> 6;
+                                false -> case ((A =:= 14) andalso (xcl_k(B) =:= 1)) of
+                                    true -> xcl_join(xcl_pv(1), B);
+                                    false -> case ((B =:= 14) andalso (xcl_k(A) =:= 1)) of
+                                        true -> xcl_join(A, xcl_pv(1));
+                                        false -> case ((xcl_k(A) =:= 1) andalso (xcl_k(B) =:= 1)) of
+                                            true -> case ((xcl_ub(A) < 0) orelse (xcl_ub(B) < 0)) of
+                                                true -> 1;
+                                                false -> xcl_pv(xcl_max(xcl_ub(A), xcl_ub(B)))
+                                            end;
+                                            false -> 1
+                                        end
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -103,14 +115,14 @@ xcl_widen(Old, New) ->
     end.
 
 %% Result of an arithmetic instruction over value v: stack pointers and wide-pointer upper sentinel (7) become X (4),
-%% context/global provenance becomes M (0: may alias context/global -- loads as secret, forbids secret stores).
+%% context/global/TCB provenance (`k == 3` or `M = 0`) becomes M (0: loads as secret, forbids secret stores).
 % -spec xcl_norm(integer()) -> integer().
 xcl_norm(V) ->
     case (V =:= 2) of
         true -> 2;
         false -> case (al_truthy(xcl_stk_p(V)) orelse (V =:= 7)) of
             true -> 4;
-            false -> case ((V =:= 3) orelse (V =:= 0)) of
+            false -> case ((V =:= 0) orelse (xcl_k(V) =:= 3)) of
                 true -> 0;
                 false -> 1
             end
@@ -148,10 +160,11 @@ xcl_coff(C) ->
     al_wrap((al_wrap((C * 4)) - 1048576)).
 
 %% Entry state: every register public, the stack pointer at offset 0, argument registers from `args` (key . value).
+%% Slots 85 (`gs-tcb-active` = 0) and 86 (`active-catch-idx` = -1) track slow-shim %gs and catch-handler state.
 % -spec xcl_init_st(integer(), any()) -> any().
 xcl_init_st(Spk, Args) ->
-    St = xcl_set(al_vec([al_vec(lists:duplicate(85, 1)), #{}]), Spk, xcl_spv(0, 0)),
-    xcl_set(xcl_set(xcl_set_args(St, Args), 81, -1), 84, 0).
+    St = xcl_set(al_vec([al_vec(lists:duplicate(87, 1)), #{}]), Spk, xcl_spv(0, 0)),
+    xcl_set(xcl_set(xcl_set(xcl_set(xcl_set_args(St, Args), 81, -1), 84, 0), 85, 0), 86, -1).
 
 %% State with every (key . value) of args written.
 xcl_set_args(St, Args) ->
@@ -237,6 +250,19 @@ xcl_sjoin(A, B, W) ->
         true -> R1;
         false -> i64_vec_set(R1, 84, Vb)
     end,
+    Ga = al_at(Ra, 85),
+    Gb = al_at(Rb, 85),
+    R3 = i64_vec_set(R2, 85, xcl_min(Ga, Gb)),
+    Ca = al_at(Ra, 86),
+    Cb = al_at(Rb, 86),
+    R4 = i64_vec_set(
+        R3,
+        86,
+        case (Ca =:= Cb) of
+            true -> Ca;
+            false -> -1
+        end
+    ),
     Cs = xcl_cjoin_keys(
         maps:keys(al_at(B, 1)),
         xcl_cjoin_keys(maps:keys(al_at(A, 1)), #{}, al_at(A, 1), al_at(B, 1), W),
@@ -244,12 +270,12 @@ xcl_sjoin(A, B, W) ->
         al_at(B, 1),
         W
     ),
-    al_vec([R2, Cs]).
+    al_vec([R4, Cs]).
 
-%% True when register vectors agree on keys i..84.
+%% True when register vectors agree on keys i..86.
 % -spec xcl_req(any(), any(), integer()) -> boolean().
 xcl_req(Ra, Rb, I) ->
-    case (I > 84) of
+    case (I > 86) of
         true -> true;
         false -> case (al_at(Ra, I) =:= al_at(Rb, I)) of
             true -> xcl_req(Ra, Rb, al_wrap((I + 1)));
@@ -314,10 +340,14 @@ xcl_ea(St, Mem) ->
                     end;
                     false -> case (Bv =:= 4) of
                         true -> al_vec([1, 0, 0]);
-                        false -> case ((Bv =:= 0) orelse (Xv =:= 0) orelse ((Bv =:= 3) andalso (X >= 0)) orelse (Xv =:= 3)) of
+                        false -> case ((Bv =:= 0) orelse
+                            (Xv =:= 0) orelse
+                            (Bv =:= 43) orelse
+                            ((xcl_k(Bv) =:= 3) andalso (X >= 0)) orelse
+                            (xcl_k(Xv) =:= 3)) of
                             true -> al_vec([6, 0, 0]);
-                            false -> case ((Bv =:= 3) andalso (X < 0)) of
-                                true -> al_vec([2, D, D]);
+                            false -> case ((xcl_k(Bv) =:= 3) andalso (X < 0)) of
+                                true -> al_vec([2, D, Bv]);
                                 false -> al_vec([3, 0, 0])
                             end
                         end
@@ -348,6 +378,12 @@ xcl_call_join(St, Ks, Acc) ->
 %% wide-pointer sentinel 7; all other loads normalize SP -> X and C/7 -> P.
 % -spec xcl_load(any(), any(), integer(), boolean()) -> integer().
 xcl_load(St, Ea, W, Pubm) ->
+    xcl_load_ex(St, Ea, W, Pubm, 0).
+
+%% Policy-aware variant of `xcl-load`: enforces exact provenance subkinds for slow trampolines (`pk == 6`) and
+%% AArch64 TC save/restore helpers (`pk == 7`) without changing HW leaf (`pk 0..3`) behavior (`sub == 3`).
+% -spec xcl_load_ex(any(), any(), integer(), boolean(), integer()) -> integer().
+xcl_load_ex(St, Ea, W, Pubm, Pk) ->
     K = al_at(Ea, 0),
     case (K =:= 0) of
         true -> Lo = al_at(Ea, 1),
@@ -359,7 +395,7 @@ xcl_load(St, Ea, W, Pubm) ->
         case (al_truthy(Exact) andalso
             al_truthy(Al) andalso
             (W =:= 8) andalso
-            ((xcl_k(V0) =:= 3) orelse (xcl_k(V0) =:= 5)) andalso
+            ((xcl_k(V0) =:= 3) orelse (xcl_k(V0) =:= 5) orelse (xcl_k(V0) =:= 6)) andalso
             (xcl_cget(St, al_wrap((C0 + 1))) =:= 7)) of
             true -> V0;
             false ->
@@ -383,21 +419,72 @@ xcl_load(St, Ea, W, Pubm) ->
         end;
         false -> case (K =:= 1) of
             true -> 2;
-            false -> case ((K =:= 2) orelse (K =:= 4) orelse al_truthy(Pubm)) of
-                true -> 1;
-                false -> 2
+            false -> case (K =:= 2) of
+                true -> D = al_at(Ea, 1),
+                Sub = al_at(Ea, 2),
+                case (Sub =:= 3) of
+                    true -> 1;
+                    false -> case (Sub =:= 11) of
+                        true -> case (D =:= 0) of
+                            true -> 11;
+                            false -> case (D =:= 208) of
+                                true -> 19;
+                                false -> case (D =:= 344) of
+                                    true -> al_map_get_or(al_at(St, 1), -1, 1);
+                                    false -> case (D =:= 352) of
+                                        true -> al_map_get_or(al_at(St, 1), -2, 1);
+                                        false -> case (D =:= 360) of
+                                            true -> 27;
+                                            false -> case (D =:= 70032) of
+                                                true -> 43;
+                                                false -> 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end;
+                        false -> case (Sub =:= 51) of
+                            true -> 1;
+                            false -> case al_truthy(xcl_global_p(Sub)) of
+                                true -> 1;
+                                false -> case ((Sub =:= 35) andalso (Pk =:= 7) andalso (D >= 0) andalso (al_wrap((D + W)) =< 120)) of
+                                    true -> case (D =:= 0) of
+                                        true -> 19;
+                                        false -> case (D =:= 48) of
+                                            true -> 27;
+                                            false -> 1
+                                        end
+                                    end;
+                                    false -> 2
+                                end
+                            end
+                        end
+                    end
+                end;
+                false -> case ((K =:= 4) orelse al_truthy(Pubm)) of
+                    true -> 1;
+                    false -> 2
+                end
             end
         end
     end.
 
-%% Part of a store of v that lands in the cell at byte o: SP(lo, hi) and C stay only on exact 4-byte-aligned
-%% 8-byte stores (low cell holds v, upper cell holds sentinel 7); bounds below 2^32 stay on the first cell
-%% with P(0) above; unaligned or mismatched-width stores normalize SP -> X and C/bounds -> P.
+%% Part of a store of v that lands in the cell at byte o: SP(lo, hi), C subkinds, and NZ/EXACT1 stay only on exact
+%% 4-byte-aligned 8-byte stores (low cell holds v, upper cell holds sentinel 7); bounds below 2^32 stay on the first
+%% cell with P(0) above; unaligned or mismatched-width stores normalize SP -> X and C/bounds -> P.
 % -spec xcl_cell_v(integer(), integer(), integer(), integer()) -> integer().
 xcl_cell_v(V, O, Lo, W) ->
     K = xcl_k(V),
-    case (V =:= 6) of
-        true -> 1;
+    case (K =:= 6) of
+        true -> case ((W =:= 8) andalso ((Lo band 3) =:= 0)) of
+            true ->
+                case (O =:= Lo) of
+                    true -> V;
+                    false -> 7
+                end;
+            false -> 1
+        end;
         false -> case ((K =:= 3) orelse (K =:= 5)) of
             true -> case ((W =:= 8) andalso ((Lo band 3) =:= 0)) of
                 true ->
@@ -475,32 +562,149 @@ xcl_smear_keys(St, Ks, V) ->
 %% Store v of width w at address class ea: (pair state error-or-nil).
 % -spec xcl_store(any(), any(), integer(), integer(), integer()) -> any().
 xcl_store(St, Ea, W, V, Sp) ->
+    xcl_store_ex(St, Ea, W, V, Sp, 0).
+
+%% Policy-aware variant of `xcl-store`: slow trampolines (`pk == 6`) may save `SP` (rbp/rsp/x29/sp) into TCB (`k == 2`),
+%% remembering TCB_TRAP_FP (344) / TCB_TRAP_SP (352) for catch-handler frame reload, and split `st[84]` on exact
+%% Policy-aware variant of `xcl-store`: enforces strict provenance separation on TCB (`11`), TCB_HI (`51`),
+%% write-only CATCH_REC (`19`), read-only GLOBAL (`27`), and bounded TC_SAVE_BUF (`35`), clears stale trap FP/SP
+%% (`-1`/`-2`) on non-SP stores, and splits `st[84]` ONLY on exact literal `EXACT1 (14)` (never `P(1)`).
+% -spec xcl_store_ex(any(), any(), integer(), integer(), integer(), integer()) -> any().
+xcl_store_ex(St, Ea, W, V, Sp, Pk) ->
     K = al_at(Ea, 0),
+    Vk = xcl_k(V),
     case (K =:= 0) of
         true -> Lo = al_at(Ea, 1),
         End = al_wrap((al_at(Ea, 2) + W)),
         case (End > 0) of
             true -> al_cons(St, "stack store above the entry stack pointer");
-            false -> [xcl_cstore(St, xcl_ckey(Lo), xcl_ckey(al_wrap((End - 1))), Lo, End, V, (Lo =:= al_at(Ea, 2)))]
+            false ->
+                Exact = (Lo =:= al_at(Ea, 2)),
+                IsFlag1 = case (Pk =:= 6) of
+                    true ->
+                        case al_truthy(Exact) of
+                            true ->
+                                ((W =:= 8) andalso (V =:= 14) andalso (xcl_rv(St, 84) =:= 0));
+                            false -> nil
+                        end;
+                    false -> nil
+                end,
+                St1 = xcl_cstore(St, xcl_ckey(Lo), xcl_ckey(al_wrap((End - 1))), Lo, End, V, Exact),
+                [case al_truthy(IsFlag1) of
+    true -> xcl_set(St1, 84, 2);
+    false -> St1
+end]
         end;
         false -> case (K =:= 1) of
             true -> al_cons(xcl_smear(St, Sp, V), case (V =:= 2) of
     true -> "secret stored to the stack at an unbounded offset";
     false -> nil
 end);
-            false -> case al_truthy(xcl_stk_p(V)) of
-                true -> al_cons(St, "stack pointer stored outside the frame");
-                false -> case ((V =:= 2) andalso (K =:= 2)) of
-                    true -> al_cons(St, "secret stored into the public context struct");
-                    false -> case ((V =:= 2) andalso (K =:= 4)) of
-                        true -> al_cons(St, "secret stored to pc-relative global memory");
-                        false -> case ((V =:= 2) andalso (K =:= 6)) of
-                            true -> al_cons(St, "secret stored through a pointer that may alias context or global memory");
-                            false -> case (((V =:= 3) orelse (V =:= 0)) andalso ((K =:= 2) orelse (K =:= 4) orelse (K =:= 6))) of
-                                true -> al_cons(St, "context/global pointer stored into public-read memory");
-                                false -> case (K =:= 5) of
-                                    true -> al_cons(St, "secret-indexed memory access");
-                                    false -> [St]
+            false -> case ((K =:= 2) andalso (not (al_at(Ea, 2) =:= 3))) of
+                true -> D = al_at(Ea, 1),
+                Sub = al_at(Ea, 2),
+                PubSc = ((Vk =:= 1) orelse (Vk =:= 6)),
+                case (V =:= 2) of
+                    true -> al_cons(St, "secret stored into TCB/context memory");
+                    false -> case (Sub =:= 11) of
+                        true -> case (D =:= 0) of
+                            true -> al_cons(St, "TCB self-pointer [TCB+0] is read-only");
+                            false -> case (D =:= 208) of
+                                true -> case ((V =:= 19) orelse (V =:= xcl_pv(0))) of
+                                    true -> [St];
+                                    false -> al_cons(St, "invalid non-CATCH_REC value stored to TCB catch-stack head [TCB+208]")
+                                end;
+                                false -> case ((D =:= 344) orelse (D =:= 352)) of
+                                    true -> Ck = case (D =:= 344) of
+                                        true -> -1;
+                                        false -> -2
+                                    end,
+                                    case ((W =:= 8) andalso (Vk =:= 5)) of
+                                        true -> [xcl_cput(St, Ck, V)];
+                                        false -> case al_truthy(PubSc) of
+                                            true -> [xcl_cput(St, Ck, 1)];
+                                            false -> al_cons(St, "invalid value stored to TCB trap FP/SP")
+                                        end
+                                    end;
+                                    false -> case (D =:= 360) of
+                                        true -> case al_truthy(xcl_global_p(V)) of
+                                            true -> Ci = xcl_global_ci(V),
+                                            [case (Ci >= 0) of
+    true -> xcl_set(St, 86, Ci);
+    false -> St
+end];
+                                            false -> case al_truthy(PubSc) of
+                                                true -> [St];
+                                                false -> al_cons(St, "invalid value stored to TCB trap IP [TCB+360]")
+                                            end
+                                        end;
+                                        false -> case (D =:= 70032) of
+                                            true -> case ((V =:= 43) orelse al_truthy(PubSc)) of
+                                                true -> [St];
+                                                false -> al_cons(St, "invalid value stored to TCB saved gs_base")
+                                            end;
+                                            false -> case al_truthy(PubSc) of
+                                                true -> [St];
+                                                false -> al_cons(St, "pointer/SP value stored to scalar TCB slot")
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end;
+                        false -> case (Sub =:= 51) of
+                            true -> case al_truthy(PubSc) of
+                                true -> [St];
+                                false -> al_cons(St, "non-scalar value stored to shifted TCB slot")
+                            end;
+                            false -> case (Sub =:= 19) of
+                                true -> case ((D =:= 0) andalso ((V =:= 19) orelse (V =:= xcl_pv(0)))) of
+                                    true -> [St];
+                                    false -> case (((D =:= 8) orelse (D =:= 16)) andalso (Vk =:= 5)) of
+                                        true -> [St];
+                                        false -> case ((D =:= 24) andalso al_truthy(xcl_global_p(V))) of
+                                            true -> [St];
+                                            false -> al_cons(St, "invalid offset or value stored to CATCH_REC")
+                                        end
+                                    end
+                                end;
+                                false -> case ((Sub =:= 35) andalso (Pk =:= 7)) of
+                                    true -> case ((D < 0) orelse (al_wrap((D + W)) > 120)) of
+                                        true -> al_cons(St, "TC save buffer store outside [0, 120)");
+                                        false -> case ((D =:= 0) andalso ((V =:= 19) orelse al_truthy(PubSc))) of
+                                            true -> [St];
+                                            false -> case ((D =:= 48) andalso (al_truthy(xcl_global_p(V)) orelse al_truthy(PubSc))) of
+                                                true -> [St];
+                                                false -> case al_truthy(PubSc) of
+                                                    true -> [St];
+                                                    false -> al_cons(St, "invalid value stored to TC save buffer")
+                                                end
+                                            end
+                                        end
+                                    end;
+                                    false -> case al_truthy(xcl_global_p(Sub)) of
+                                        true -> al_cons(St, "plain store to GLOBAL memory forbidden");
+                                        false -> al_cons(St, "store through disallowed context subkind")
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end;
+                false -> case al_truthy(xcl_stk_p(V)) of
+                    true -> al_cons(St, "stack pointer stored outside the frame");
+                    false -> case ((V =:= 2) andalso (K =:= 2)) of
+                        true -> al_cons(St, "secret stored into the public context struct");
+                        false -> case ((V =:= 2) andalso (K =:= 4)) of
+                            true -> al_cons(St, "secret stored to pc-relative global memory");
+                            false -> case ((V =:= 2) andalso (K =:= 6)) of
+                                true -> al_cons(St, "secret stored through a pointer that may alias context or global memory");
+                                false -> case (((Vk =:= 3) orelse (V =:= 0)) andalso ((K =:= 2) orelse (K =:= 4) orelse (K =:= 6))) of
+                                    true -> al_cons(St, "context/global pointer stored into public-read memory");
+                                    false -> case (K =:= 5) of
+                                        true -> al_cons(St, "secret-indexed memory access");
+                                        false -> [St]
+                                    end
                                 end
                             end
                         end
@@ -577,6 +781,10 @@ xcl_cmp_slots(St, Ins, Fk) ->
 % -spec xcl_finish(any(), any(), integer(), any(), any()) -> any().
 xcl_finish(St, Ins, V, Av, Errs) ->
     Fk = al_at(Av, 1),
+    Pk = case (al_len(Av) > 4) of
+        true -> al_at(al_at(Av, 4), 0);
+        false -> 0
+    end,
     St1 = xcl_wkeys(St, al_at(Ins, 2), V, Fk),
     St2 = xcl_wkeys(
         St1,
@@ -589,7 +797,7 @@ xcl_finish(St, Ins, V, Av, Errs) ->
     ),
     Mem = al_at(Ins, 4),
     R = case ((not (Mem =:= nil orelse Mem =:= [])) andalso (al_at(Mem, 4) >= 2)) of
-        true -> xcl_store(St2, xcl_ea(St, Mem), al_at(Mem, 3), V, xcl_rv(St, al_at(Av, 0)));
+        true -> xcl_store_ex(St2, xcl_ea(St, Mem), al_at(Mem, 3), V, xcl_rv(St, al_at(Av, 0)), Pk);
         false -> [St2]
     end,
     al_cons(xcl_cmp_slots(al_car(R), Ins, Fk), case al_null(al_cdr(R)) of
@@ -598,24 +806,49 @@ xcl_finish(St, Ins, V, Av, Errs) ->
 end).
 
 %% Value read through the load operand of ins (or `none` when it has none), failing closed on secret-indexed
-%% addresses and (for secret-bearing leaves, pubm=nil) stack loads at or above the entry stack pointer.
+%% addresses and (for secret-bearing leaves, pubm=nil) stack loads at or above the entry stack pointer
+%% (except exact incoming caller stack-arg slots on 12-arg AEAD C-ABI shims).
 % -spec xcl_mload(any(), any(), boolean()) -> {integer(), any()}.
 xcl_mload(St, Ins, Pubm) ->
+    xcl_mload_ex(St, Ins, Pubm, nil, "").
+
+%% Policy-aware variant of `xcl-mload`.
+% -spec xcl_mload_ex(any(), any(), boolean(), any(), string()) -> {integer(), any()}.
+xcl_mload_ex(St, Ins, Pubm, Pol, Arch) ->
     Mem = al_at(Ins, 4),
     case ((Mem =:= nil orelse Mem =:= []) orelse (al_at(Mem, 4) =:= 2)) of
         true -> [-1];
         false ->
             Ea = xcl_ea(St, Mem),
+            Pk = case (Pol =:= nil orelse Pol =:= []) of
+                true -> 0;
+                false -> al_at(Pol, 0)
+            end,
             case (al_at(Ea, 0) =:= 5) of
                 true -> al_cons(2, "secret-indexed memory access");
-                false -> case ((not al_truthy(Pubm)) andalso
-                    (al_at(Ea, 0) =:= 0) andalso
-                    (al_wrap((al_at(Ea, 2) + al_at(Mem, 3))) > 0)) of
-                    true -> al_cons(2, "stack load above the entry stack pointer");
-                    false -> [case al_truthy(Pubm) of
+                false -> case ((al_at(Ea, 0) =:= 2) andalso (al_at(Ea, 2) =:= 19) andalso (not (al_at(Mem, 4) =:= 0))) of
+                    true -> al_cons(2, "load from write-only CATCH_REC");
+                    false -> case ((al_at(Ea, 0) =:= 2) andalso
+                        (al_at(Ea, 2) =:= 35) andalso
+                        ((not (Pk =:= 7)) orelse
+                            (al_at(Ea, 1) < 0) orelse
+                            (al_wrap((al_at(Ea, 1) + al_at(Mem, 3))) > 120))) of
+                        true -> al_cons(2, "TC save buffer load outside [0, 120)");
+                        false -> case ((not al_truthy(Pubm)) andalso
+                            (al_at(Ea, 0) =:= 0) andalso
+                            (al_wrap((al_at(Ea, 2) + al_at(Mem, 3))) > 0)) of
+                            true -> case ((not (Pol =:= nil orelse Pol =:= [])) andalso
+                                (al_at(Ea, 1) =:= al_at(Ea, 2)) andalso
+                                al_truthy(xcl_shim_stack_arg_ok_p(Arch, Pol, al_at(Ea, 1), al_wrap((al_at(Ea, 2) + al_at(Mem, 3)))))) of
+                                true -> [1];
+                                false -> al_cons(2, "stack load above the entry stack pointer")
+                            end;
+                            false -> [case al_truthy(Pubm) of
     true -> 1;
-    false -> xcl_load(St, Ea, al_at(Mem, 3), Pubm)
+    false -> xcl_load_ex(St, Ea, al_at(Mem, 3), Pubm, Pk)
 end]
+                        end
+                    end
                 end
             end
     end.
@@ -630,20 +863,50 @@ xcl_saddr_err(St, Ins) ->
         false -> nil
     end.
 
-%% Value of an add-immediate: stack offsets shift, context/global pointers downgrade to M (0), bounds grow for imm >= 0.
+%% Value of an add-immediate: stack offsets shift, context/global pointers downgrade to M (0) for HW leaves
+%% (or stay C for slow trampolines/TC helpers `pk >= 6` so TCB+imm accesses remain classified as TCB).
 % -spec xcl_addi_v(integer(), integer()) -> integer().
 xcl_addi_v(V, Imm) ->
+    xcl_addi_v_ex(V, Imm, 0).
+
+%% Policy-aware variant of `xcl-addi-v` with strict provenance transitions for TCB/CATCH_REC/GLOBAL/TCB_HI.
+% -spec xcl_addi_v_ex(integer(), integer(), integer()) -> integer().
+xcl_addi_v_ex(V, Imm, Pk) ->
     case (xcl_k(V) =:= 5) of
         true -> xcl_spv(al_wrap((xcl_splo(V) + Imm)), al_wrap((xcl_sphi(V) + Imm)));
         false -> case (V =:= 2) of
             true -> 2;
             false -> case al_truthy(xcl_stk_p(V)) of
                 true -> 4;
-                false -> case ((V =:= 3) orelse (V =:= 0)) of
-                    true -> 0;
-                    false -> case ((Imm >= 0) andalso (xcl_ub(V) >= 0)) of
-                        true -> xcl_pv(al_wrap((xcl_ub(V) + Imm)));
-                        false -> 1
+                false -> case ((Pk >= 6) andalso (V =:= 11)) of
+                    true -> case ((Imm =:= 8704) orelse (Imm =:= 66624)) of
+                        true -> 19;
+                        false -> case (Imm >= 4096) of
+                            true -> 51;
+                            false -> 0
+                        end
+                    end;
+                    false -> case ((Pk =:= 6) andalso (V =:= 51)) of
+                        true -> case ((Imm =:= 512) orelse (Imm =:= 1088)) of
+                            true -> 19;
+                            false -> case (Imm >= 0) of
+                                true -> 51;
+                                false -> 0
+                            end
+                        end;
+                        false -> case ((Pk =:= 6) andalso (V =:= 19) andalso (Imm =:= 32)) of
+                            true -> 19;
+                            false -> case ((Pk >= 4) andalso al_truthy(xcl_global_p(V)) andalso (Imm >= 0) andalso (Imm < 4096)) of
+                                true -> V;
+                                false -> case ((xcl_k(V) =:= 3) orelse (V =:= 0)) of
+                                    true -> 0;
+                                    false -> case ((Imm >= 0) andalso (xcl_ub(V) >= 0)) of
+                                        true -> xcl_pv(al_wrap((xcl_ub(V) + Imm)));
+                                        false -> 1
+                                    end
+                                end
+                            end
+                        end
                     end
                 end
             end
@@ -667,9 +930,15 @@ xcl_add2_v(A, B) ->
         end
     end.
 
-%% Value of `lea` of mem (materialized RIP-relative or context-derived addresses become M = 0 via xcl-norm/join).
+%% Value of `lea` of mem (materialized RIP-relative or context-derived addresses become M = 0 via xcl-norm/join;
+%% for shims `pk >= 4`, RIP-relative becomes GLOBAL (27), and `[TCB + 0x2200/0x10440]` / `[CATCH_REC + 32]` become CATCH_REC (19)).
 % -spec xcl_lea_v(any(), any()) -> integer().
 xcl_lea_v(St, Mem) ->
+    xcl_lea_v_ex(St, Mem, 0).
+
+%% Policy-aware variant of `xcl-lea-v`.
+% -spec xcl_lea_v_ex(any(), any(), integer()) -> integer().
+xcl_lea_v_ex(St, Mem, Pk) ->
     B = al_at(Mem, 0),
     X = al_at(Mem, 1),
     D = al_at(Mem, 2),
@@ -683,14 +952,29 @@ xcl_lea_v(St, Mem) ->
     end,
     case ((Bv =:= 2) orelse (Xv =:= 2)) of
         true -> 2;
-        false -> case (B =:= -2) of
-            true -> 0;
-            false -> case ((xcl_k(Bv) =:= 5) andalso (xcl_ub(Xv) >= 0)) of
-                true -> xcl_spv(
-                    al_wrap((xcl_splo(Bv) + D)),
-                    al_wrap((al_wrap((xcl_sphi(Bv) + D)) + al_wrap((xcl_ub(Xv) * al_at(Mem, 5)))))
-                );
-                false -> xcl_norm(xcl_join(Bv, Xv))
+        false -> case ((Pk >= 4) andalso (B =:= -2)) of
+            true -> 27;
+            false -> case (B =:= -2) of
+                true -> 0;
+                false -> case ((Pk =:= 6) andalso (Bv =:= 11) andalso (X < 0)) of
+                    true -> case ((D =:= 8704) orelse (D =:= 66624)) of
+                        true -> 19;
+                        false -> case (D >= 4096) of
+                            true -> 51;
+                            false -> 0
+                        end
+                    end;
+                    false -> case ((Pk =:= 6) andalso (Bv =:= 19) andalso (X < 0) andalso (D =:= 32)) of
+                        true -> 19;
+                        false -> case ((xcl_k(Bv) =:= 5) andalso (xcl_ub(Xv) >= 0)) of
+                            true -> xcl_spv(
+                                al_wrap((xcl_splo(Bv) + D)),
+                                al_wrap((al_wrap((xcl_sphi(Bv) + D)) + al_wrap((xcl_ub(Xv) * al_at(Mem, 5)))))
+                            );
+                            false -> xcl_norm(xcl_join(Bv, Xv))
+                        end
+                    end
+                end
             end
         end
     end.
@@ -752,7 +1036,8 @@ end)
         end
     end.
 
-%% AArch64 has no red zone: tracked stack accesses must fit in the currently allocated frame.
+%% AArch64 has no red zone: tracked stack accesses must fit in the currently allocated frame
+%% (except exact incoming caller stack-arg reads on 12-arg AEAD C-ABI shims).
 xcl_a64_frame_err(St, Ins, Av) ->
     Mem = al_at(Ins, 4),
     case ((Mem =:= nil orelse Mem =:= []) orelse (not (al_at(Av, 0) =:= 31))) of
@@ -761,32 +1046,60 @@ xcl_a64_frame_err(St, Ins, Av) ->
             Ea = xcl_ea(St, Mem),
             K = al_at(Ea, 0),
             Sp = xcl_rv(St, 31),
+            Pol = case (al_len(Av) > 4) of
+                true -> al_at(Av, 4);
+                false -> nil
+            end,
             case (K =:= 1) of
                 true -> "unbounded offset in AArch64 stack access";
                 false -> case ((K =:= 0) andalso
-                    ((not (xcl_k(Sp) =:= 5)) orelse
-                        (al_at(Ea, 1) < xcl_sphi(Sp)) orelse
-                        (al_wrap((al_at(Ea, 2) + al_at(Mem, 3))) > 0))) of
-                    true -> "stack access outside the allocated frame";
-                    false -> nil
+                    (al_at(Mem, 4) =:= 1) andalso
+                    (not (Pol =:= nil orelse Pol =:= [])) andalso
+                    (al_at(Ea, 1) =:= al_at(Ea, 2)) andalso
+                    al_truthy(xcl_shim_stack_arg_ok_p("aarch64", Pol, al_at(Ea, 1), al_wrap((al_at(Ea, 2) + al_at(Mem, 3)))))) of
+                    true -> nil;
+                    false -> case ((K =:= 0) andalso
+                        ((not (xcl_k(Sp) =:= 5)) orelse
+                            (al_at(Ea, 1) < xcl_sphi(Sp)) orelse
+                            (al_wrap((al_at(Ea, 2) + al_at(Mem, 3))) > 0))) of
+                        true -> "stack access outside the allocated frame";
+                        false -> nil
+                    end
                 end
             end
     end.
 
-%% Transfer of one non-branch instruction under arch info av (vec spk fk vkeys pubm): (pair state errors).
+%% Transfer of one non-branch instruction under arch info av (vec spk fk vkeys pubm [pol arch]): (pair state errors).
 xcl_step(St, Ins, Av) ->
     Op = al_at(Ins, 1),
     Fk = al_at(Av, 1),
     Pubm = al_at(Av, 3),
-    Ml = xcl_mload(St, Ins, Pubm),
+    Pol = case (al_len(Av) > 4) of
+        true -> al_at(Av, 4);
+        false -> nil
+    end,
+    Pk = case (Pol =:= nil orelse Pol =:= []) of
+        true -> 0;
+        false -> al_at(Pol, 0)
+    end,
+    Arch = case (al_len(Av) > 5) of
+        true -> al_at(Av, 5);
+        false -> ""
+    end,
+    Ml = xcl_mload_ex(St, Ins, Pubm, Pol, Arch),
     Lv = al_car(Ml),
-    Err = case xcl_a64_frame_err(St, Ins, Av) of
+    TcErr = xcl_shim_tc_reg_err(Arch, Pk, Ins),
+    Err = case TcErr of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            case al_cdr(Ml) of
+            case xcl_a64_frame_err(St, Ins, Av) of
                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                 _ ->
-                    xcl_saddr_err(St, Ins)
+                    case al_cdr(Ml) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            xcl_saddr_err(St, Ins)
+                    end
             end
     end,
     E0 = case (Err =:= nil orelse Err =:= []) of
@@ -811,9 +1124,9 @@ xcl_step(St, Ins, Av) ->
             true -> case (Op =< 10) of
                 true -> xcl_step_stack(St, Ins, Op, Av);
                 false -> case (Op =:= 11) of
-                    true -> xcl_finish(St, Ins, xcl_addi_v(xcl_rv(St, al_car(al_at(Ins, 3))), al_at(Ins, 9)), Av, E0);
+                    true -> xcl_finish(St, Ins, xcl_addi_v_ex(xcl_rv(St, al_car(al_at(Ins, 3))), al_at(Ins, 9), Pk), Av, E0);
                     false -> case (Op =:= 12) of
-                        true -> Lv_1 = xcl_lea_v(St, al_at(Ins, 4)),
+                        true -> Lv_1 = xcl_lea_v_ex(St, al_at(Ins, 4), Pk),
                         xcl_finish(
                             St,
                             Ins,
@@ -871,7 +1184,16 @@ xcl_step(St, Ins, Av) ->
                 end
             end;
             false -> case (Op =:= 2) of
-                true -> xcl_finish(St, Ins, xcl_pv(al_at(Ins, 9)), Av, E0);
+                true -> xcl_finish(
+                    St,
+                    Ins,
+                    case ((Pk =:= 6) andalso (al_at(Ins, 9) =:= 1)) of
+                        true -> 14;
+                        false -> xcl_pv(al_at(Ins, 9))
+                    end,
+                    Av,
+                    E0
+                );
                 false -> case (Op =:= 1) of
                     true -> xcl_finish(
                         St,
@@ -881,7 +1203,7 @@ xcl_step(St, Ins, Av) ->
                                 true -> xcl_rv(St, al_car(al_at(Ins, 3)));
                                 false -> Lv
                             end,
-                            case (V =:= 6) of
+                            case ((xcl_k(V) =:= 6) andalso (not (Pk =:= 6))) of
                                 true -> 1;
                                 false -> V
                             end
@@ -1077,7 +1399,7 @@ xcl_cond_chk(Cx, I, Ins, St, Prev) ->
     end.
 
 %% Conditional branch at i: count a verdict on this path (failing when one path takes more than the declared number,
-%% e.g. a verdict inside an early-exit compare loop), then propagate both refined edges.
+%% e.g. a verdict inside an early-exit compare loop), then propagate both refined edges (or check external shim edge).
 % -spec xcl_walk_cbr(any(), integer(), any(), any(), any()) -> any().
 xcl_walk_cbr(Cx, I, Ins, St, Prev) ->
     R = xcl_cond_chk(Cx, I, Ins, St, Prev),
@@ -1087,7 +1409,8 @@ xcl_walk_cbr(Cx, I, Ins, St, Prev) ->
         false -> St
     end,
     Mx = al_at(maps:get("pol", Cx, nil), 1),
-    case (xcl_rv(St1, 84) > Mx) of
+    Tgt = al_at(Ins, 5),
+    case (al_truthy(al_cdr(R)) andalso (xcl_rv(St1, 84) > Mx)) of
         true ->
             xcl_err(
                 Cx1,
@@ -1095,40 +1418,63 @@ xcl_walk_cbr(Cx, I, Ins, St, Prev) ->
                 ("verdict branch inside a loop or taken more than the declared " ++ al_str(Mx) ++ " time(s) on one path")
             );
         false ->
-            xcl_prop(
-                xcl_prop(Cx1, al_at(Ins, 5), xcl_zref(xcl_refine(St1, Ins, true), Ins, true)),
-                al_wrap((I + 1)),
-                xcl_zref(xcl_refine(St1, Ins, nil), Ins, nil)
-            )
+            StT = xcl_zref(xcl_refine(St1, Ins, true), Ins, true),
+            StF = xcl_zref(xcl_refine(St1, Ins, nil), Ins, nil),
+            Cx2 = case (Tgt =:= -2) of
+                true -> case (StT =:= nil orelse StT =:= []) of
+                    true -> Cx1;
+                    false -> xcl_ret_ext(Cx1, I, StT)
+                end;
+                false -> case (Tgt =:= -3) of
+                    true -> Cx1;
+                    false -> xcl_prop(Cx1, Tgt, StT)
+                end
+            end,
+            xcl_prop(Cx2, al_wrap((I + 1)), StF)
     end.
 
-%% Zero/nonzero refinement of a public register on a cbz/cbnz edge (slot 9: 10 cbz, 11 cbnz, 12 / 13 their 32-bit
-%% forms): nil when the edge is infeasible (a known nonzero value on the zero edge, P(0) on the nonzero edge); only
-%% an unbounded public value becomes NZ, so bounds survive.
+%% Zero/nonzero refinement of a public register on a cbz/cbnz edge (slot 9: 10..13) or x86-64 `test r, r; je/jne`
+%% edge (slot 9: 5 je, 6 jne with compare slot `st[83] == -2`): nil when the edge is infeasible.
 % -spec xcl_zref(any(), any(), boolean()) -> any().
 xcl_zref(St, Ins, Taken) ->
     Cls = al_at(Ins, 9),
-    case ((Cls < 10) orelse (Cls > 13)) of
-        true -> St;
-        false ->
-            R = al_car(al_at(Ins, 3)),
-            V = xcl_rv(St, R),
-            Zero = case ((Cls band 1) =:= 0) of
+    case (((Cls =:= 5) orelse (Cls =:= 6)) andalso
+        (xcl_rv(St, 81) >= 0) andalso
+        (xcl_rv(St, 82) =:= -1) andalso
+        (xcl_rv(St, 83) =:= -2)) of
+        true -> R = xcl_rv(St, 81),
+        V = xcl_rv(St, R),
+        Zero = case (Cls =:= 5) of
+            true -> Taken;
+            false -> (not al_truthy(Taken))
+        end,
+        case (al_truthy(Zero) andalso (xcl_k(V) =:= 6)) of
+            true -> nil;
+            false -> case ((not al_truthy(Zero)) andalso (xcl_ub(V) =:= 0)) of
+                true -> nil;
+                false -> St
+            end
+        end;
+        false -> case ((Cls < 10) orelse (Cls > 13)) of
+            true -> St;
+            false -> R_1 = al_car(al_at(Ins, 3)),
+            V_1 = xcl_rv(St, R_1),
+            Zero_1 = case ((Cls band 1) =:= 0) of
                 true -> Taken;
                 false -> (not al_truthy(Taken))
             end,
-            case (al_truthy(Zero) andalso (Cls >= 12)) of
+            case (al_truthy(Zero_1) andalso (Cls >= 12)) of
                 true -> St;
-                false -> case (al_truthy(Zero) andalso (V =:= 6)) of
+                false -> case (al_truthy(Zero_1) andalso (xcl_k(V_1) =:= 6)) of
                     true -> nil;
-                    false -> case (al_truthy(Zero) andalso (xcl_k(V) =:= 1)) of
-                        true -> xcl_set(St, R, xcl_pv(0));
-                        false -> case al_truthy(Zero) of
+                    false -> case (al_truthy(Zero_1) andalso (xcl_k(V_1) =:= 1)) of
+                        true -> xcl_set(St, R_1, xcl_pv(0));
+                        false -> case al_truthy(Zero_1) of
                             true -> St;
-                            false -> case (xcl_ub(V) =:= 0) of
+                            false -> case (xcl_ub(V_1) =:= 0) of
                                 true -> nil;
-                                false -> case (V =:= 1) of
-                                    true -> xcl_set(St, R, 6);
+                                false -> case (V_1 =:= 1) of
+                                    true -> xcl_set(St, R_1, 6);
                                     false -> St
                                 end
                             end
@@ -1136,6 +1482,7 @@ xcl_zref(St, Ins, Taken) ->
                     end
                 end
             end
+        end
     end.
 
 %% Register name of key k for diagnostics.
@@ -1170,21 +1517,49 @@ xcl_sec_keys(St, Ks, Acc) ->
             )
     end.
 
-%% ECC arithmetic leaves must clear scratch registers and flags, or restore their public entry values.
+%% ECC arithmetic leaves (`pk == 3`) and AArch64 TC helpers (`pk == 7`) must leave GPRs and flags free of secrets.
 % -spec xcl_ret_ecc(any(), integer(), any()) -> any().
 xcl_ret_ecc(Cx, I, St) ->
-    case (not (al_at(maps:get("pol", Cx, nil), 0) =:= 3)) of
-        true -> Cx;
-        false ->
-            Lim = case (maps:get("arch", Cx, nil) =:= "aarch64") of
-                true -> 31;
-                false -> 16
-            end,
-            Ks = xcl_sec_keys(St, xcl_range(0, Lim, [80]), nil),
-            case (Ks =:= nil orelse Ks =:= []) of
+    Pk = al_at(maps:get("pol", Cx, nil), 0),
+    case (Pk =:= 3) of
+        true -> Lim = case (maps:get("arch", Cx, nil) =:= "aarch64") of
+            true -> 31;
+            false -> 16
+        end,
+        Ks = xcl_sec_keys(St, xcl_range(0, Lim, [80]), nil),
+        case (Ks =:= nil orelse Ks =:= []) of
+            true -> Cx;
+            false -> xcl_err_k(Cx, I, "gpr", "missing zeroization: secret left in ECC registers or flags at ret")
+        end;
+        false -> case (Pk =:= 7) of
+            true -> Ks_1 = xcl_sec_keys(St, [16, 17, 80], nil),
+            case (Ks_1 =:= nil orelse Ks_1 =:= []) of
                 true -> Cx;
-                false -> xcl_err_k(Cx, I, "gpr", "missing zeroization: secret left in ECC registers or flags at ret")
-            end
+                false ->
+                    xcl_err_k(
+                        Cx,
+                        I,
+                        "gpr",
+                        "missing zeroization: secret left in TC helper scratch registers or flags at ret"
+                    )
+            end;
+            false -> Cx
+        end
+    end.
+
+%% External transfer check (tail-jump `tgt == -2` or `alien_<op>` fallthrough): enforces `xcl-ret` plus zero secrets
+%% in ALL GPRs and flags so a shim can never pass a secret scalar into a public-arg entry point or `rt_zc_*`.
+% -spec xcl_ret_ext(any(), integer(), any()) -> any().
+xcl_ret_ext(Cx, I, St) ->
+    Cx1 = xcl_ret(Cx, I, St),
+    Lim = case (maps:get("arch", Cx, nil) =:= "aarch64") of
+        true -> 31;
+        false -> 16
+    end,
+    Ks = xcl_sec_keys(St, xcl_range(0, Lim, [80]), nil),
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Cx1;
+        false -> xcl_err_k(Cx1, I, "ext-gpr", "secret left in GPR or flags across external shim transfer")
     end.
 
 %% Check stack balance, AArch64 link register taint, and the register and frame wipe requirements at each return.
@@ -1250,25 +1625,67 @@ xcl_cell_span(Cs) ->
 % -spec xcl_walk(any(), integer(), any(), any()) -> any().
 xcl_walk(Cx, I, St, Prev) ->
     case (I >= maps:get("n", Cx, nil)) of
-        true -> xcl_err(Cx, I, "execution falls off the end of the leaf");
+        true ->
+            case al_truthy(xcl_shim_fallthrough_ok_p(Cx)) of
+                true -> xcl_ret_ext(Cx, I, St);
+                false -> xcl_err(Cx, I, "execution falls off the end of the leaf")
+            end;
         false ->
             Ins = maps:get(I, maps:get("ins", Cx, nil), nil),
             Op = al_at(Ins, 1),
-            Cx_1 = al_put(Cx, "seen", al_put(maps:get("seen", Cx, nil), I, true)),
+            Pk = al_at(maps:get("pol", Cx, nil), 0),
+            Arch = maps:get("arch", Cx, nil),
+            TcE = xcl_shim_tc_reg_err(Arch, Pk, Ins),
+            ThE = xcl_shim_tc_helper_err(Pk, Ins),
+            Cx0 = al_put(Cx, "seen", al_put(maps:get("seen", Cx, nil), I, true)),
+            Cx1 = case (TcE =:= nil orelse TcE =:= []) of
+                true -> Cx0;
+                false -> xcl_err(Cx0, I, TcE)
+            end,
+            Cx_1 = case (ThE =:= nil orelse ThE =:= []) of
+                true -> Cx1;
+                false -> xcl_err(Cx1, I, ThE)
+            end,
             case (Op =:= 7) of
                 true -> xcl_err(Cx_1, I, ("forbidden or unmodeled instruction: " ++ al_at(Ins, 6)));
                 false -> case (Op =:= 6) of
                     true -> xcl_ret(Cx_1, I, St);
                     false -> case (Op =:= 5) of
-                        true -> xcl_prop(Cx_1, al_at(Ins, 5), St);
+                        true -> Tgt = al_at(Ins, 5),
+                        case (Tgt =:= -2) of
+                            true -> xcl_ret_ext(Cx_1, I, St);
+                            false -> case (Tgt =:= -3) of
+                                true -> Cx_1;
+                                false -> xcl_prop(Cx_1, Tgt, St)
+                            end
+                        end;
                         false -> case ((Op =:= 3) orelse (Op =:= 4)) of
                             true -> xcl_walk_cbr(Cx_1, I, Ins, St, Prev);
-                            false -> R = xcl_step(St, Ins, maps:get("av", Cx_1, nil)),
-                            Cx1 = xcl_errs(Cx_1, I, al_cdr(R)),
+                            false -> R = case (Op =:= 18) of
+                                true -> xcl_shim_step_call(St, Ins, Cx_1);
+                                false -> case (Op >= 19) of
+                                    true -> xcl_shim_step_op(St, Ins, I, Cx_1);
+                                    false -> xcl_step(St, Ins, maps:get("av", Cx_1, nil))
+                                end
+                            end,
+                            Cm = maps:get("catch-map", Cx_1, nil),
+                            Ci = case (Cm =:= nil orelse Cm =:= []) of
+                                true -> nil;
+                                false -> maps:get(I, Cm, nil)
+                            end,
+                            StNxt = case ((Op =:= 12) andalso (not (Ci =:= nil orelse Ci =:= [])) andalso al_pairp(al_at(Ins, 2))) of
+                                true -> xcl_set(al_car(R), al_car(al_at(Ins, 2)), xcl_global_with_ci(Ci));
+                                false -> al_car(R)
+                            end,
+                            Cx1_1 = xcl_errs(Cx_1, I, al_cdr(R)),
+                            Cx2 = case (Op =:= 18) of
+                                true -> xcl_shim_prop_catch(Cx1_1, I, Ins, StNxt);
+                                false -> Cx1_1
+                            end,
                             J = al_wrap((I + 1)),
-                            case maps:is_key(J, maps:get("lead", Cx_1, nil)) of
-                                true -> xcl_prop(Cx1, J, al_car(R));
-                                false -> xcl_walk(Cx1, J, al_car(R), Ins)
+                            case maps:is_key(J, maps:get("lead", Cx2, nil)) of
+                                true -> xcl_prop(Cx2, J, StNxt);
+                                false -> xcl_walk(Cx2, J, StNxt, Ins)
                             end
                         end
                     end
@@ -1354,13 +1771,20 @@ xcl_dec_loop(Code, P, End, Base, Addr, Arch, I, Im, Om, Errs) ->
     end.
 
 %% Resolve branch targets (absolute addresses -> instruction indices) and the leader set: (vec im lead errs).
+%% For C-ABI shims (`pk >= 4`), also validates exact-allowlisted external branches and direct `call`/`bl` targets.
 % -spec xcl_resolve(any(), any(), integer(), integer(), integer(), any(), any()) -> any().
 xcl_resolve(Im, Om, N, Addr, I, Lead, Errs) ->
+    xcl_resolve_ex(Im, Om, N, Addr, I, Lead, Errs, "", al_vec([2, 0]), nil).
+
+%% Policy- and symbol-aware branch/call resolver.
+% -spec xcl_resolve_ex(any(), any(), integer(), integer(), integer(), any(), any(), string(), any(), any()) -> any().
+xcl_resolve_ex(Im, Om, N, Addr, I, Lead, Errs, Arch, Pol, Asym) ->
     case (I >= N) of
         true -> al_vec([Im, Lead, Errs]);
         false ->
             Ins = maps:get(I, Im, nil),
             Op = al_at(Ins, 1),
+            Pk = al_at(Pol, 0),
             Br = ((Op =:= 3) orelse (Op =:= 4) orelse (Op =:= 5)),
             Ti = case al_truthy(Br) of
                 true -> maps:get(al_wrap((al_at(Ins, 5) - Addr)), Om, nil);
@@ -1370,27 +1794,116 @@ xcl_resolve(Im, Om, N, Addr, I, Lead, Errs) ->
                 true -> al_put(Lead, al_wrap((I + 1)), true);
                 false -> Lead
             end,
-            case (not al_truthy(Br)) of
-                true -> xcl_resolve(Im, Om, N, Addr, al_wrap((I + 1)), Lead1, Errs);
-                false -> case (Ti =:= nil orelse Ti =:= []) of
-                    true -> xcl_resolve(
-                        Im,
-                        Om,
-                        N,
-                        Addr,
-                        al_wrap((I + 1)),
-                        Lead1,
-                        al_cons(("+0x" ++ xcl_hex(al_at(Ins, 11)) ++ " " ++ al_at(Ins, 6) ++ ": branch target outside the leaf or inside an instruction"), Errs)
-                    );
-                    false -> xcl_resolve(
-                        al_put(Im, I, vec_set(Ins, 5, Ti)),
-                        Om,
-                        N,
-                        Addr,
-                        al_wrap((I + 1)),
-                        al_put(Lead1, Ti, true),
-                        Errs
-                    )
+            case ((Pk < 4) andalso (Op >= 19)) of
+                true -> xcl_resolve_ex(
+                    Im,
+                    Om,
+                    N,
+                    Addr,
+                    al_wrap((I + 1)),
+                    Lead1,
+                    al_cons(("+0x" ++ xcl_hex(al_at(Ins, 11)) ++ " " ++ al_at(Ins, 6) ++ ": forbidden or unmodeled instruction"), Errs),
+                    Arch,
+                    Pol,
+                    Asym
+                );
+                false -> case (Op =:= 18) of
+                    true -> Tnm = case (Asym =:= nil orelse Asym =:= []) of
+                        true -> nil;
+                        false -> maps:get(al_at(Ins, 5), Asym, nil)
+                    end,
+                    Ck = case (Pk >= 4) of
+                        true -> xcl_shim_call_kind(Arch, Pol, Tnm);
+                        false -> nil
+                    end,
+                    case (Ck =:= nil orelse Ck =:= []) of
+                        true ->
+                            xcl_resolve_ex(
+                                Im,
+                                Om,
+                                N,
+                                Addr,
+                                al_wrap((I + 1)),
+                                Lead1,
+                                al_cons(("+0x" ++ xcl_hex(al_at(Ins, 11)) ++ " " ++ al_at(Ins, 6) ++ case (Pk < 4) of
+                                    true -> " (leaves must not call out): forbidden or unmodeled instruction";
+                                    false ->
+                                        (": unallowlisted call target " ++ case (Tnm =:= nil orelse Tnm =:= []) of
+                                    true -> ("0x" ++ xcl_hex(al_at(Ins, 5)));
+                                    false -> Tnm
+                                end)
+                                end), Errs),
+                                Arch,
+                                Pol,
+                                Asym
+                            );
+                        false ->
+                            xcl_resolve_ex(
+                                al_put(Im, I, vec_set(Ins, 10, Ck)),
+                                Om,
+                                N,
+                                Addr,
+                                al_wrap((I + 1)),
+                                Lead1,
+                                Errs,
+                                Arch,
+                                Pol,
+                                Asym
+                            )
+                    end;
+                    false -> case (not al_truthy(Br)) of
+                        true -> xcl_resolve_ex(Im, Om, N, Addr, al_wrap((I + 1)), Lead1, Errs, Arch, Pol, Asym);
+                        false -> case (Ti =:= nil orelse Ti =:= []) of
+                            true -> Tnm_1 = case (Asym =:= nil orelse Asym =:= []) of
+                                true -> nil;
+                                false -> maps:get(al_at(Ins, 5), Asym, nil)
+                            end,
+                            Ek = case (Pk >= 4) of
+                                true -> xcl_shim_ext_branch_kind(Pol, Op, Tnm_1);
+                                false -> -1
+                            end,
+                            case (Ek < -1) of
+                                true ->
+                                    xcl_resolve_ex(
+                                        al_put(Im, I, vec_set(Ins, 5, Ek)),
+                                        Om,
+                                        N,
+                                        Addr,
+                                        al_wrap((I + 1)),
+                                        Lead1,
+                                        Errs,
+                                        Arch,
+                                        Pol,
+                                        Asym
+                                    );
+                                false ->
+                                    xcl_resolve_ex(
+                                        Im,
+                                        Om,
+                                        N,
+                                        Addr,
+                                        al_wrap((I + 1)),
+                                        Lead1,
+                                        al_cons(("+0x" ++ xcl_hex(al_at(Ins, 11)) ++ " " ++ al_at(Ins, 6) ++ ": branch target outside the leaf or inside an instruction"), Errs),
+                                        Arch,
+                                        Pol,
+                                        Asym
+                                    )
+                            end;
+                            false -> xcl_resolve_ex(
+                                al_put(Im, I, vec_set(Ins, 5, Ti)),
+                                Om,
+                                N,
+                                Addr,
+                                al_wrap((I + 1)),
+                                al_put(Lead1, Ti, true),
+                                Errs,
+                                Arch,
+                                Pol,
+                                Asym
+                            )
+                        end
+                    end
                 end
             end
     end.
@@ -1480,7 +1993,11 @@ xcl_policy(Arch, Name) ->
         true -> al_vec([0, 0]);
         false -> case ((Arch =:= "x86-64") andalso al_truthy(member(Name, xcl_x64_ecc_leaves()))) of
             true -> al_vec([3, 0]);
-            false -> xcl_policy_find(Tbl, Name)
+            false -> P = xcl_policy_find(Tbl, Name),
+            case (P =:= nil orelse P =:= []) of
+                true -> xcl_shim_policy(Arch, Name);
+                false -> P
+            end
         end
     end.
 
@@ -1499,31 +2016,12 @@ xcl_policy_find(Tbl, Name) ->
         end
     end.
 
-%% Every known leaf name of arch.
+%% Every known leaf (and C-ABI crypto shim) name of arch.
 % -spec xcl_known_leaves(string()) -> any().
 xcl_known_leaves(Arch) ->
-    case (Arch =:= "aarch64") of
-        true ->
-            [
-                "rt_aead_hw_probe",
-                "rt_sha512_hw_probe",
-                "rt_pqc_hw_probe",
-                "rt_aead_aes128_ecb_hw",
-                "rt_aead_aes_ecb_hw",
-                "rt_aead_aes128_cbcmac_hw",
-                "rt_aead_aes128_ctr_hw",
-                "rt_aead_aes128_gcm_hw",
-                "rt_aead_aes256_gcm_hw",
-                "rt_aead_chacha20_avx2",
-                "rt_sha512_blocks_hw",
-                "rt_keccak1x_hw",
-                "rt_sha256_blocks_shani",
-                "rt_sha1_blocks_shani",
-                "rt_ntt_a64",
-                "rt_pqmul_a64"
-            ];
-        false ->
-            xav_append_fast(
+    xav_append_fast(
+        case (Arch =:= "aarch64") of
+            true ->
                 [
                     "rt_aead_hw_probe",
                     "rt_sha512_hw_probe",
@@ -1535,33 +2033,65 @@ xcl_known_leaves(Arch) ->
                     "rt_aead_aes128_gcm_hw",
                     "rt_aead_aes256_gcm_hw",
                     "rt_aead_chacha20_avx2",
-                    "rt_aead_chacha20_avx512",
-                    "rt_aead_aes256_gcm_siv_hw",
-                    "rt_argon2_fill_block_avx512",
-                    "rt_argon2_fill_block_avx2",
                     "rt_sha512_blocks_hw",
-                    "rt_sha512_blocks_avx512",
                     "rt_keccak1x_hw",
-                    "rt_keccak1x_avx512",
-                    "rt_keccak1x_absorb_avx512",
-                    "rt_keccak4x_hw",
-                    "rt_ntt_avx2",
-                    "rt_pqmul_avx2",
                     "rt_sha256_blocks_shani",
                     "rt_sha1_blocks_shani",
-                    "rt_ecc_hw_probe",
-                    "rt_modexp_hw_probe"
-                ],
-                xcl_x64_ecc_leaves()
-            )
-    end.
+                    "rt_ntt_a64",
+                    "rt_pqmul_a64"
+                ];
+            false ->
+                xav_append_fast(
+                    [
+                        "rt_aead_hw_probe",
+                        "rt_sha512_hw_probe",
+                        "rt_pqc_hw_probe",
+                        "rt_aead_aes128_ecb_hw",
+                        "rt_aead_aes_ecb_hw",
+                        "rt_aead_aes128_cbcmac_hw",
+                        "rt_aead_aes128_ctr_hw",
+                        "rt_aead_aes128_gcm_hw",
+                        "rt_aead_aes256_gcm_hw",
+                        "rt_aead_chacha20_avx2",
+                        "rt_aead_chacha20_avx512",
+                        "rt_aead_aes256_gcm_siv_hw",
+                        "rt_argon2_fill_block_avx512",
+                        "rt_argon2_fill_block_avx2",
+                        "rt_sha512_blocks_hw",
+                        "rt_sha512_blocks_avx512",
+                        "rt_keccak1x_hw",
+                        "rt_keccak1x_avx512",
+                        "rt_keccak1x_absorb_avx512",
+                        "rt_keccak4x_hw",
+                        "rt_ntt_avx2",
+                        "rt_pqmul_avx2",
+                        "rt_sha256_blocks_shani",
+                        "rt_sha1_blocks_shani",
+                        "rt_ecc_hw_probe",
+                        "rt_modexp_hw_probe"
+                    ],
+                    xcl_x64_ecc_leaves()
+                )
+        end,
+        xcl_shim_known_names(Arch)
+    ).
 
-%% Arch info (vec sp-key flags-key vector-keys pubm) for policy kind pk.
+%% Arch info (vec sp-key flags-key vector-keys pubm [pol arch]) for policy kind pk.
 % -spec xcl_av(string(), integer()) -> any().
 xcl_av(Arch, Pk) ->
     case (Arch =:= "aarch64") of
         true -> al_vec([31, 80, xcl_range(32, 64, nil), (Pk =:= 0)]);
         false -> al_vec([4, 80, xcl_range(16, 80, nil), (Pk =:= 0)])
+    end.
+
+%% Policy-carrying variant of `xcl-av` used inside `xcl-audit-ex`.
+% local
+% -spec xcl_av_pol(string(), any()) -> any().
+xcl_av_pol(Arch, Pol) ->
+    Pk = al_at(Pol, 0),
+    case (Arch =:= "aarch64") of
+        true -> al_vec([31, 80, xcl_range(32, 64, nil), (Pk =:= 0), Pol, Arch]);
+        false -> al_vec([4, 80, xcl_range(16, 80, nil), (Pk =:= 0), Pol, Arch])
     end.
 
 %% List of (f x) for every x of xs.
@@ -1632,34 +2162,64 @@ xcl_cx_new(Kv, M) ->
         false -> xcl_cx_new(al_cdr(al_cdr(Kv)), al_put(M, al_car(Kv), al_car(al_cdr(Kv))))
     end.
 
+%% Insert every leader index of `xs` into leader map `m`.
+% local
+xcl_add_leaders(M, Xs) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> M;
+        false -> xcl_add_leaders(al_put(M, al_car(Xs), true), al_cdr(Xs))
+    end.
+
 %% Audit the leaf bytes code[p, p + size) at address addr: (vec ok-p errors n-insns n-verdicts).
 % -spec xcl_audit(string(), integer(), integer(), integer(), string(), string(), any()) -> any().
 xcl_audit(Code, P, Size, Addr, Arch, Sym, Pol) ->
+    xcl_audit_ex(Code, P, Size, Addr, Arch, Sym, Pol, nil, nil).
+
+%% Symbol- and relocation-aware leaf/shim audit: `asym` maps address -> ELF symbol name, `relas` carries `.rela.text`.
+% -spec xcl_audit_ex(string(), integer(), integer(), integer(), string(), string(), any(), any(), any()) -> any().
+xcl_audit_ex(Code, P, Size, Addr, Arch, Sym, Pol, Asym, Relas) ->
     D = xcl_dec_loop(Code, P, al_wrap((P + Size)), P, Addr, Arch, 0, #{}, #{}, nil),
     N = al_at(D, 2),
-    R = xcl_resolve(al_at(D, 0), al_at(D, 1), N, Addr, 0, al_put(#{}, 0, true), al_at(D, 3)),
     Pk = al_at(Pol, 0),
-    Av = xcl_av(Arch, Pk),
+    R = xcl_resolve_ex(
+        al_at(D, 0),
+        al_at(D, 1),
+        N,
+        Addr,
+        0,
+        al_put(#{}, 0, true),
+        al_at(D, 3),
+        Arch,
+        Pol,
+        Asym
+    ),
+    Rc = xcl_shim_check_relas(Relas, al_at(R, 0), al_at(D, 1), N, Addr, Size, Arch, Pk, Asym),
+    RErrs = xav_append_fast(al_at(Rc, 2), al_at(R, 2)),
+    Lead = xcl_add_leaders(al_at(R, 1), al_at(Rc, 1)),
+    Av = xcl_av_pol(Arch, Pol),
     Ctxk = case (Arch =:= "aarch64") of
         true -> 0;
         false -> 7
     end,
     InitRegs = case (Pk =:= 1) of
         true -> [al_cons(Ctxk, 3)];
-        false -> case ((Arch =:= "x86-64") andalso
-            ((Sym =:= "rt_p256_madd_hw") orelse
-                (Sym =:= "rt_fe25519_ed_add_hw") orelse
-                (Sym =:= "rt_mont_gather_hw") orelse
-                (Sym =:= "rt_p384_lookup_hw"))) of
-            true -> [al_cons(2, 2)];
-            false -> case ((Arch =:= "x86-64") andalso (Sym =:= "rt_ecc_lookup_hw")) of
-                true -> [al_cons(8, 2)];
-                false -> nil
+        false -> case (Pk =:= 7) of
+            true -> [al_cons(28, 11), al_cons(9, 35)];
+            false -> case ((Arch =:= "x86-64") andalso
+                ((Sym =:= "rt_p256_madd_hw") orelse
+                    (Sym =:= "rt_fe25519_ed_add_hw") orelse
+                    (Sym =:= "rt_mont_gather_hw") orelse
+                    (Sym =:= "rt_p384_lookup_hw"))) of
+                true -> [al_cons(2, 2)];
+                false -> case ((Arch =:= "x86-64") andalso (Sym =:= "rt_ecc_lookup_hw")) of
+                    true -> [al_cons(8, 2)];
+                    false -> nil
+                end
             end
         end
     end,
     St0 = xcl_init_st(al_at(Av, 0), InitRegs),
-    Extra = case (al_len(Pol) > 2) of
+    Extra = case ((Pk < 4) andalso (al_len(Pol) > 2)) of
         true -> al_at(Pol, 2);
         false -> nil
     end,
@@ -1681,12 +2241,18 @@ xcl_audit(Code, P, Size, Addr, Arch, Sym, Pol) ->
             Code,
             "base",
             P,
+            "addr",
+            Addr,
+            "asym",
+            Asym,
+            "catch-map",
+            al_at(Rc, 0),
             "ins",
             al_at(R, 0),
             "n",
             N,
             "lead",
-            al_at(R, 1),
+            Lead,
             "st",
             al_put(#{}, 0, St0),
             "vis",
@@ -1714,11 +2280,11 @@ xcl_audit(Code, P, Size, Addr, Arch, Sym, Pol) ->
         ],
         #{}
     ),
-    Cx = case ((N =:= 0) orelse (not al_null(al_at(R, 2)))) of
+    Cx = case ((N =:= 0) orelse (not (RErrs =:= nil orelse RErrs =:= []))) of
         true -> Cx0;
         false -> xcl_fix(Cx0, 400000)
     end,
-    Cx_1 = case ((N =:= 0) orelse (not al_null(al_at(R, 2)))) of
+    Cx_1 = case ((N =:= 0) orelse (not (RErrs =:= nil orelse RErrs =:= []))) of
         true -> Cx;
         false -> xcl_unreached(Cx, 0, N, nil)
     end,
@@ -1726,7 +2292,7 @@ xcl_audit(Code, P, Size, Addr, Arch, Sym, Pol) ->
     Errs = xcl_mapl(
         fun(E) -> (Sym ++ E) end,
         xav_append_fast(
-            lists:reverse(al_at(R, 2)),
+            lists:reverse(RErrs),
             xcl_mapl(
                 fun(K) -> maps:get(K, maps:get("eset", Cx_1, nil), nil) end,
                 lists:reverse(maps:get("errs", Cx_1, nil))
@@ -1943,7 +2509,7 @@ xcl_x86_cls(Cc) ->
 xcl_jcc(N, Tgt, Cls, Txt) ->
     vec_set(xcl_ins(N, 3, nil, [80], nil, Tgt, Txt), 9, Cls).
 
-%% Prefix scanner: pf bits 1 = 66, 2 = F2, 4 = F3; rex = 256 | REX byte (a later legacy prefix cancels it).
+%% Prefix scanner: pf bits 1 = 66, 2 = F2, 4 = F3, 8 = GS (0x65), 16 = LOCK (0xF0); rex = 256 | REX byte.
 % -spec xcl_x86_pfx(string(), integer(), integer(), integer(), integer(), integer(), integer()) -> any().
 xcl_x86_pfx(Code, P0, Q, End, Addr, Pf, Rex) ->
     case ((Q >= End) orelse (al_wrap((Q - P0)) > 14)) of
@@ -1956,21 +2522,33 @@ xcl_x86_pfx(Code, P0, Q, End, Addr, Pf, Rex) ->
                     true -> xcl_x86_pfx(Code, P0, al_wrap((Q + 1)), End, Addr, (Pf bor 2), 0);
                     false -> case (B =:= 243) of
                         true -> xcl_x86_pfx(Code, P0, al_wrap((Q + 1)), End, Addr, (Pf bor 4), 0);
-                        false -> case ((B >= 64) andalso (B =< 79)) of
-                            true -> xcl_x86_pfx(Code, P0, al_wrap((Q + 1)), End, Addr, Pf, (256 bor B));
-                            false -> case ((B =:= 196) orelse (B =:= 197)) of
-                                true -> case ((not (Pf =:= 0)) orelse (not (Rex =:= 0))) of
-                                    true -> xcl_bad(1, "prefixed VEX");
-                                    false -> xcl_x86_vex(Code, P0, Q, End)
-                                end;
-                                false -> case (B =:= 98) of
-                                    true -> case ((not (Pf =:= 0)) orelse (not (Rex =:= 0))) of
-                                        true -> xcl_bad(1, "prefixed EVEX");
-                                        false -> xcl_x86_evex(Code, P0, Q, End)
-                                    end;
-                                    false -> case (B =:= 15) of
-                                        true -> xcl_x86_0f(Code, P0, al_wrap((Q + 1)), End, Addr, Pf, Rex);
-                                        false -> xcl_x86_1b(Code, P0, Q, End, Addr, Pf, Rex, B)
+                        false -> case (B =:= 101) of
+                            true -> xcl_x86_pfx(Code, P0, al_wrap((Q + 1)), End, Addr, (Pf bor 8), 0);
+                            false -> case (B =:= 240) of
+                                true -> xcl_x86_pfx(Code, P0, al_wrap((Q + 1)), End, Addr, (Pf bor 16), 0);
+                                false -> case ((B >= 64) andalso (B =< 79)) of
+                                    true -> xcl_x86_pfx(Code, P0, al_wrap((Q + 1)), End, Addr, Pf, (256 bor B));
+                                    false -> case (not ((Pf band 8) =:= 0)) of
+                                        true -> xcl_x86_gs_dec(Code, P0, Q, End, Pf, Rex, B);
+                                        false -> case (not ((Pf band 16) =:= 0)) of
+                                            true -> xcl_x86_lock_dec(Code, P0, Q, End, Pf, Rex);
+                                            false -> case ((B =:= 196) orelse (B =:= 197)) of
+                                                true -> case ((not (Pf =:= 0)) orelse (not (Rex =:= 0))) of
+                                                    true -> xcl_bad(1, "prefixed VEX");
+                                                    false -> xcl_x86_vex(Code, P0, Q, End)
+                                                end;
+                                                false -> case (B =:= 98) of
+                                                    true -> case ((not (Pf =:= 0)) orelse (not (Rex =:= 0))) of
+                                                        true -> xcl_bad(1, "prefixed EVEX");
+                                                        false -> xcl_x86_evex(Code, P0, Q, End)
+                                                    end;
+                                                    false -> case (B =:= 15) of
+                                                        true -> xcl_x86_0f(Code, P0, al_wrap((Q + 1)), End, Addr, Pf, Rex);
+                                                        false -> xcl_x86_1b(Code, P0, Q, End, Addr, Pf, Rex, B)
+                                                    end
+                                                end
+                                            end
+                                        end
                                     end
                                 end
                             end
@@ -2360,7 +2938,11 @@ xcl_x86_movs(Code, P0, Q, End, Pf, Rex, B) ->
             case (al_wrap((Ip + Isz)) > End) of
                 true -> xcl_bad(0, "truncated");
                 false -> case (B < 134) of
-                    true -> xcl_eop(N, 0, Mr, Ek, W, true, nil, [80], [Gk], "test");
+                    true -> Ins = xcl_eop(N, 0, Mr, Ek, W, true, nil, [80], [Gk], "test"),
+                    case ((al_at(Mr, 1) =:= 3) andalso (W =:= 8) andalso (Gk =:= al_car(Ek))) of
+                        true -> vec_set(Ins, 10, al_vec([Gk, -1, -2]));
+                        false -> Ins
+                    end;
                     false -> case ((B < 138) andalso (W < 4)) of
                         true -> xcl_eop(N, 0, Mr, Ek, W, true, true, nil, [Gk], "mov");
                         false -> case ((B < 138) andalso (W =:= 8)) of
@@ -2449,126 +3031,156 @@ xcl_x86_1b(Code, P0, Q, End, Addr, Pf, Rex, B) ->
                     true -> xcl_bad(N1, "16-bit pop");
                     false -> xcl_ins(N1, 9, [(al_wrap((B - 88)) bor Bx)], nil, nil, -1, "pop")
                 end;
-                false -> case ((not ((Pf band 1) =:= 0)) andalso
-                    (((B >= 112) andalso (B < 128)) orelse (B =:= 195) orelse (B =:= 233) orelse (B =:= 235))) of
-                    true -> xcl_bad(N1, "operand-size prefixed near branch or return (vendor-dependent width)");
-                    false -> case ((B >= 112) andalso (B < 128)) of
-                        true -> case (al_wrap((Q + 1)) >= End) of
+                false -> case (B =:= 106) of
+                    true -> case (xcl_ow(Pf, Rex) =:= 2) of
+                        true -> xcl_bad(N1, "16-bit push imm8");
+                        false -> case (al_wrap((Q + 1)) >= End) of
                             true -> xcl_bad(0, "truncated");
-                            false ->
-                                xcl_jcc(
-                                    al_wrap((N1 + 1)),
-                                    al_wrap((al_wrap((Addr + al_wrap((N1 + 1)))) + xcl_s8(Code, al_wrap((Q + 1))))),
-                                    xcl_x86_cls(al_wrap((B - 112))),
-                                    "jcc"
-                                )
-                        end;
-                        false -> case ((B >= 128) andalso (B =< 131)) of
-                            true -> xcl_x86_grp1(Code, P0, Q, End, Pf, Rex, B);
-                            false -> case ((B =:= 132) orelse
-                                (B =:= 133) orelse
-                                ((B >= 136) andalso (B =< 139)) orelse
-                                (B =:= 141) orelse
-                                (B =:= 198) orelse
-                                (B =:= 199)) of
-                                true -> xcl_x86_movs(Code, P0, Q, End, Pf, Rex, B);
-                                false -> case ((B =:= 144) andalso (Bx =:= 0)) of
-                                    true -> xcl_ins(N1, 14, nil, nil, nil, -1, "nop");
-                                    false -> case ((B =:= 46) andalso
-                                        (Pf =:= 1) andalso
-                                        (Rex =:= 0) andalso
-                                        (al_wrap((Q + 9)) =< End) andalso
-                                        (al_at(Code, al_wrap((Q + 1))) =:= 15) andalso
-                                        (al_at(Code, al_wrap((Q + 2))) =:= 31) andalso
-                                        (al_at(Code, al_wrap((Q + 3))) =:= 132) andalso
-                                        (al_at(Code, al_wrap((Q + 4))) =:= 0) andalso
-                                        (al_at(Code, al_wrap((Q + 5))) =:= 0) andalso
-                                        (al_at(Code, al_wrap((Q + 6))) =:= 0) andalso
-                                        (al_at(Code, al_wrap((Q + 7))) =:= 0) andalso
-                                        (al_at(Code, al_wrap((Q + 8))) =:= 0)) of
-                                        true -> xcl_ins(al_wrap((N1 + 8)), 14, nil, nil, nil, -1, "nop");
-                                        false -> case (B =:= 168) of
-                                            true -> case (al_wrap((Q + 1)) >= End) of
-                                                true -> xcl_bad(0, "truncated");
-                                                false -> xcl_ins(al_wrap((N1 + 1)), 0, [80], [0], nil, -1, "test")
-                                            end;
-                                            false -> case (B =:= 169) of
-                                                true -> N = al_wrap((N1 + case (xcl_ow(Pf, Rex) =:= 2) of
+                            false -> vec_set(
+                                xcl_ins(al_wrap((N1 + 1)), 19, nil, nil, nil, -1, "push imm8"),
+                                9,
+                                xcl_s8(Code, al_wrap((Q + 1)))
+                            )
+                        end
+                    end;
+                    false -> case ((not ((Pf band 1) =:= 0)) andalso
+                        (((B >= 112) andalso (B < 128)) orelse
+                            (B =:= 195) orelse
+                            (B =:= 232) orelse
+                            (B =:= 233) orelse
+                            (B =:= 235))) of
+                        true -> xcl_bad(N1, "operand-size prefixed near branch or return (vendor-dependent width)");
+                        false -> case ((B >= 112) andalso (B < 128)) of
+                            true -> case (al_wrap((Q + 1)) >= End) of
+                                true -> xcl_bad(0, "truncated");
+                                false ->
+                                    xcl_jcc(
+                                        al_wrap((N1 + 1)),
+                                        al_wrap((al_wrap((Addr + al_wrap((N1 + 1)))) + xcl_s8(Code, al_wrap((Q + 1))))),
+                                        xcl_x86_cls(al_wrap((B - 112))),
+                                        "jcc"
+                                    )
+                            end;
+                            false -> case ((B >= 128) andalso (B =< 131)) of
+                                true -> xcl_x86_grp1(Code, P0, Q, End, Pf, Rex, B);
+                                false -> case ((B =:= 132) orelse
+                                    (B =:= 133) orelse
+                                    ((B >= 136) andalso (B =< 139)) orelse
+                                    (B =:= 141) orelse
+                                    (B =:= 198) orelse
+                                    (B =:= 199)) of
+                                    true -> xcl_x86_movs(Code, P0, Q, End, Pf, Rex, B);
+                                    false -> case ((B =:= 144) andalso (Bx =:= 0)) of
+                                        true -> xcl_ins(N1, 14, nil, nil, nil, -1, "nop");
+                                        false -> case ((B =:= 46) andalso
+                                            (Pf =:= 1) andalso
+                                            (Rex =:= 0) andalso
+                                            (al_wrap((Q + 9)) =< End) andalso
+                                            (al_at(Code, al_wrap((Q + 1))) =:= 15) andalso
+                                            (al_at(Code, al_wrap((Q + 2))) =:= 31) andalso
+                                            (al_at(Code, al_wrap((Q + 3))) =:= 132) andalso
+                                            (al_at(Code, al_wrap((Q + 4))) =:= 0) andalso
+                                            (al_at(Code, al_wrap((Q + 5))) =:= 0) andalso
+                                            (al_at(Code, al_wrap((Q + 6))) =:= 0) andalso
+                                            (al_at(Code, al_wrap((Q + 7))) =:= 0) andalso
+                                            (al_at(Code, al_wrap((Q + 8))) =:= 0)) of
+                                            true -> xcl_ins(al_wrap((N1 + 8)), 14, nil, nil, nil, -1, "nop");
+                                            false -> case (B =:= 168) of
+                                                true -> case (al_wrap((Q + 1)) >= End) of
+                                                    true -> xcl_bad(0, "truncated");
+                                                    false -> xcl_ins(al_wrap((N1 + 1)), 0, [80], [0], nil, -1, "test")
+                                                end;
+                                                false -> case (B =:= 169) of
+                                                    true -> N = al_wrap((N1 + case (xcl_ow(Pf, Rex) =:= 2) of
     true -> 2;
     false -> 4
 end)),
-                                                case (al_wrap((P0 + N)) > End) of
-                                                    true -> xcl_bad(0, "truncated");
-                                                    false -> xcl_ins(N, 0, [80], [0], nil, -1, "test")
-                                                end;
-                                                false -> case (((B =:= 170) orelse (B =:= 171)) andalso ((Pf band 4) =:= 0)) of
-                                                    true -> xcl_bad(N1, "stos without rep (unmodeled)");
-                                                    false -> case ((B =:= 170) orelse (B =:= 171)) of
-                                                        true -> xcl_ins(N1, 10, [7, 1], [0, 7, 1], nil, -1, "rep stos");
-                                                        false -> case ((B >= 176) andalso (B < 184)) of
-                                                            true -> case (al_wrap((Q + 1)) >= End) of
-                                                                true -> xcl_bad(0, "truncated");
-                                                                false ->
-                                                                    R = [xcl_b8((al_wrap((B - 176)) bor Bx), Rex)],
-                                                                    xcl_ins(al_wrap((N1 + 1)), 0, R, R, nil, -1, "mov")
-                                                            end;
-                                                            false -> case ((B >= 184) andalso (B < 192)) of
-                                                                true -> Isz = case (not ((Rex band 8) =:= 0)) of
-                                                                    true -> 8;
-                                                                    false -> case (not ((Pf band 1) =:= 0)) of
-                                                                        true -> 2;
-                                                                        false -> 4
-                                                                    end
-                                                                end,
-                                                                N_1 = al_wrap((N1 + Isz)),
-                                                                case (al_wrap((P0 + N_1)) > End) of
+                                                    case (al_wrap((P0 + N)) > End) of
+                                                        true -> xcl_bad(0, "truncated");
+                                                        false -> xcl_ins(N, 0, [80], [0], nil, -1, "test")
+                                                    end;
+                                                    false -> case (((B =:= 170) orelse (B =:= 171)) andalso ((Pf band 4) =:= 0)) of
+                                                        true -> xcl_bad(N1, "stos without rep (unmodeled)");
+                                                        false -> case ((B =:= 170) orelse (B =:= 171)) of
+                                                            true -> xcl_ins(N1, 10, [7, 1], [0, 7, 1], nil, -1, "rep stos");
+                                                            false -> case ((B >= 176) andalso (B < 184)) of
+                                                                true -> case (al_wrap((Q + 1)) >= End) of
                                                                     true -> xcl_bad(0, "truncated");
-                                                                    false -> case (Isz =:= 2) of
-                                                                        true -> R_1 = [(al_wrap((B - 184)) bor Bx)],
-                                                                        xcl_ins(N_1, 0, R_1, R_1, nil, -1, "mov");
-                                                                        false -> xcl_pub(
-                                                                            N_1,
-                                                                            [(al_wrap((B - 184)) bor Bx)],
-                                                                            case (Isz =:= 4) of
-                                                                                true -> bytes_u32_at(Code, al_wrap((Q + 1)));
-                                                                                false -> -1
-                                                                            end,
-                                                                            "mov"
-                                                                        )
-                                                                    end
+                                                                    false ->
+                                                                        R = [xcl_b8((al_wrap((B - 176)) bor Bx), Rex)],
+                                                                        xcl_ins(al_wrap((N1 + 1)), 0, R, R, nil, -1, "mov")
                                                                 end;
-                                                                false -> case ((B =:= 192) orelse (B =:= 193) orelse ((B >= 208) andalso (B =< 211))) of
-                                                                    true -> xcl_x86_grp2(Code, P0, Q, End, Pf, Rex, B);
-                                                                    false -> case (B =:= 195) of
-                                                                        true -> xcl_ins(N1, 6, nil, nil, nil, -1, "ret");
-                                                                        false -> case ((B =:= 233) orelse (B =:= 235)) of
-                                                                            true -> N_2 = al_wrap((N1 + case (B =:= 233) of
+                                                                false -> case ((B >= 184) andalso (B < 192)) of
+                                                                    true -> Isz = case (not ((Rex band 8) =:= 0)) of
+                                                                        true -> 8;
+                                                                        false -> case (not ((Pf band 1) =:= 0)) of
+                                                                            true -> 2;
+                                                                            false -> 4
+                                                                        end
+                                                                    end,
+                                                                    N_1 = al_wrap((N1 + Isz)),
+                                                                    case (al_wrap((P0 + N_1)) > End) of
+                                                                        true -> xcl_bad(0, "truncated");
+                                                                        false -> case (Isz =:= 2) of
+                                                                            true -> R_1 = [(al_wrap((B - 184)) bor Bx)],
+                                                                            xcl_ins(N_1, 0, R_1, R_1, nil, -1, "mov");
+                                                                            false -> xcl_pub(
+                                                                                N_1,
+                                                                                [(al_wrap((B - 184)) bor Bx)],
+                                                                                case (Isz =:= 4) of
+                                                                                    true -> bytes_u32_at(Code, al_wrap((Q + 1)));
+                                                                                    false -> -1
+                                                                                end,
+                                                                                "mov"
+                                                                            )
+                                                                        end
+                                                                    end;
+                                                                    false -> case ((B =:= 192) orelse (B =:= 193) orelse ((B >= 208) andalso (B =< 211))) of
+                                                                        true -> xcl_x86_grp2(Code, P0, Q, End, Pf, Rex, B);
+                                                                        false -> case (B =:= 195) of
+                                                                            true -> xcl_ins(N1, 6, nil, nil, nil, -1, "ret");
+                                                                            false -> case ((B =:= 233) orelse (B =:= 235)) of
+                                                                                true -> N_2 = al_wrap((N1 + case (B =:= 233) of
     true -> 4;
     false -> 1
 end)),
-                                                                            case (al_wrap((P0 + N_2)) > End) of
-                                                                                true -> xcl_bad(0, "truncated");
-                                                                                false ->
-                                                                                    xcl_ins(
-                                                                                        N_2,
-                                                                                        5,
-                                                                                        nil,
-                                                                                        nil,
-                                                                                        nil,
-                                                                                        al_wrap((al_wrap((Addr + N_2)) + case (B =:= 233) of
-                                                                                            true -> xcl_s32(Code, al_wrap((Q + 1)));
-                                                                                            false -> xcl_s8(Code, al_wrap((Q + 1)))
-                                                                                        end)),
-                                                                                        "jmp"
-                                                                                    )
-                                                                            end;
-                                                                            false -> case ((B =:= 246) orelse (B =:= 247)) of
-                                                                                true -> xcl_x86_grp3(Code, P0, Q, End, Pf, Rex, B);
-                                                                                false -> case ((B =:= 254) orelse (B =:= 255)) of
-                                                                                    true -> xcl_x86_grp5(Code, P0, Q, End, Pf, Rex, B);
-                                                                                    false -> case (B =:= 232) of
-                                                                                        true -> xcl_bad(al_wrap((N1 + 4)), "call (leaves must not call out)");
-                                                                                        false -> xcl_bad(N1, ("unknown opcode 0x" ++ xcl_hex(B)))
+                                                                                case (al_wrap((P0 + N_2)) > End) of
+                                                                                    true -> xcl_bad(0, "truncated");
+                                                                                    false ->
+                                                                                        xcl_ins(
+                                                                                            N_2,
+                                                                                            5,
+                                                                                            nil,
+                                                                                            nil,
+                                                                                            nil,
+                                                                                            al_wrap((al_wrap((Addr + N_2)) + case (B =:= 233) of
+                                                                                                true -> xcl_s32(Code, al_wrap((Q + 1)));
+                                                                                                false -> xcl_s8(Code, al_wrap((Q + 1)))
+                                                                                            end)),
+                                                                                            "jmp"
+                                                                                        )
+                                                                                end;
+                                                                                false -> case ((B =:= 246) orelse (B =:= 247)) of
+                                                                                    true -> xcl_x86_grp3(Code, P0, Q, End, Pf, Rex, B);
+                                                                                    false -> case ((B =:= 254) orelse (B =:= 255)) of
+                                                                                        true -> xcl_x86_grp5(Code, P0, Q, End, Pf, Rex, B);
+                                                                                        false -> case (B =:= 232) of
+                                                                                            true -> N_3 = al_wrap((N1 + 4)),
+                                                                                            case (al_wrap((P0 + N_3)) > End) of
+                                                                                                true -> xcl_bad(0, "truncated");
+                                                                                                false ->
+                                                                                                    xcl_ins(
+                                                                                                        N_3,
+                                                                                                        18,
+                                                                                                        nil,
+                                                                                                        nil,
+                                                                                                        nil,
+                                                                                                        al_wrap((al_wrap((Addr + N_3)) + xcl_s32(Code, al_wrap((Q + 1))))),
+                                                                                                        "call"
+                                                                                                    )
+                                                                                            end;
+                                                                                            false -> xcl_bad(N1, ("unknown opcode 0x" ++ xcl_hex(B)))
+                                                                                        end
                                                                                     end
                                                                                 end
                                                                             end
@@ -2599,40 +3211,61 @@ xcl_x86_0f(Code, P0, Q, End, Addr, Pf, Rex) ->
         false ->
             B = al_at(Code, Q),
             N1 = al_wrap((al_wrap((Q - P0)) + 1)),
-            case (B =:= 31) of
-                true -> Mr = xcl_modrm(Code, al_wrap((Q + 1)), End, Rex),
-                case ((Mr =:= nil orelse Mr =:= []) orelse (not ((al_at(Mr, 2) band 7) =:= 0))) of
-                    true -> xcl_bad(N1, "unmodeled 0x0f 0x1f");
-                    false -> xcl_ins(al_wrap((N1 + al_at(Mr, 0))), 14, nil, nil, nil, -1, "nop")
-                end;
-                false -> case (B =:= 56) of
-                    true -> xcl_x86_0f38(Code, P0, al_wrap((Q + 1)), End, Pf, Rex);
-                    false -> case (B =:= 58) of
-                        true -> xcl_x86_0f3a(Code, P0, al_wrap((Q + 1)), End, Pf, Rex);
-                        false -> case (B =:= 162) of
-                            true -> xcl_ins(N1, 0, [0, 1, 2, 3], [0, 1], nil, -1, "cpuid");
-                            false -> case ((B =:= 1) andalso (al_wrap((Q + 1)) < End) andalso (al_at(Code, al_wrap((Q + 1))) =:= 208)) of
-                                true -> xcl_ins(al_wrap((N1 + 1)), 0, [0, 2], [1], nil, -1, "xgetbv");
-                                false -> case ((B >= 128) andalso (B < 144) andalso (not ((Pf band 1) =:= 0))) of
-                                    true -> xcl_bad(N1, "operand-size prefixed near branch or return (vendor-dependent width)");
-                                    false -> case ((B >= 128) andalso (B < 144)) of
-                                        true -> case (al_wrap((Q + 5)) > End) of
-                                            true -> xcl_bad(0, "truncated");
-                                            false ->
-                                                xcl_jcc(
-                                                    al_wrap((N1 + 4)),
-                                                    al_wrap((al_wrap((Addr + al_wrap((N1 + 4)))) + xcl_s32(Code, al_wrap((Q + 1))))),
-                                                    xcl_x86_cls(al_wrap((B - 128))),
-                                                    "jcc"
-                                                )
-                                        end;
-                                        false -> case ((B >= 200) andalso (B < 208)) of
-                                            true -> R = (al_wrap((B - 200)) bor case ((Rex band 1) =:= 0) of
+            case (B =:= 5) of
+                true -> xcl_ins(N1, 21, [0, 1, 11, 80], [0, 7, 6, 2, 10, 8, 9], nil, -1, "syscall");
+                false -> case ((B =:= 174) andalso
+                    (Pf =:= 4) andalso
+                    (al_wrap((Q + 1)) < End) andalso
+                    al_truthy(begin
+                        Mb = al_at(Code, al_wrap((Q + 1))),
+                        ((Mb >= 192) andalso ((((Mb bsr 3) band 7) =:= 1) orelse (((Mb bsr 3) band 7) =:= 3)))
+                    end)) of
+                    true -> Mb_1 = al_at(Code, al_wrap((Q + 1))),
+                    Rg = ((Mb_1 bsr 3) band 7),
+                    Rm = ((Mb_1 band 7) bor case ((Rex band 1) =:= 0) of
     true -> 0;
     false -> 8
 end),
-                                            xcl_ins(N1, 0, [R], [R], nil, -1, "bswap");
-                                            false -> xcl_x86_gpr0f(Code, P0, Q, End, Pf, Rex, B)
+                    case (Rg =:= 1) of
+                        true -> xcl_ins(al_wrap((N1 + 1)), 21, [Rm], nil, nil, -1, "rdgsbase");
+                        false -> xcl_ins(al_wrap((N1 + 1)), 21, nil, [Rm], nil, -1, "wrgsbase")
+                    end;
+                    false -> case (B =:= 31) of
+                        true -> Mr = xcl_modrm(Code, al_wrap((Q + 1)), End, Rex),
+                        case ((Mr =:= nil orelse Mr =:= []) orelse (not ((al_at(Mr, 2) band 7) =:= 0))) of
+                            true -> xcl_bad(N1, "unmodeled 0x0f 0x1f");
+                            false -> xcl_ins(al_wrap((N1 + al_at(Mr, 0))), 14, nil, nil, nil, -1, "nop")
+                        end;
+                        false -> case (B =:= 56) of
+                            true -> xcl_x86_0f38(Code, P0, al_wrap((Q + 1)), End, Pf, Rex);
+                            false -> case (B =:= 58) of
+                                true -> xcl_x86_0f3a(Code, P0, al_wrap((Q + 1)), End, Pf, Rex);
+                                false -> case (B =:= 162) of
+                                    true -> xcl_ins(N1, 0, [0, 1, 2, 3], [0, 1], nil, -1, "cpuid");
+                                    false -> case ((B =:= 1) andalso (al_wrap((Q + 1)) < End) andalso (al_at(Code, al_wrap((Q + 1))) =:= 208)) of
+                                        true -> xcl_ins(al_wrap((N1 + 1)), 0, [0, 2], [1], nil, -1, "xgetbv");
+                                        false -> case ((B >= 128) andalso (B < 144) andalso (not ((Pf band 1) =:= 0))) of
+                                            true -> xcl_bad(N1, "operand-size prefixed near branch or return (vendor-dependent width)");
+                                            false -> case ((B >= 128) andalso (B < 144)) of
+                                                true -> case (al_wrap((Q + 5)) > End) of
+                                                    true -> xcl_bad(0, "truncated");
+                                                    false ->
+                                                        xcl_jcc(
+                                                            al_wrap((N1 + 4)),
+                                                            al_wrap((al_wrap((Addr + al_wrap((N1 + 4)))) + xcl_s32(Code, al_wrap((Q + 1))))),
+                                                            xcl_x86_cls(al_wrap((B - 128))),
+                                                            "jcc"
+                                                        )
+                                                end;
+                                                false -> case ((B >= 200) andalso (B < 208)) of
+                                                    true -> R = (al_wrap((B - 200)) bor case ((Rex band 1) =:= 0) of
+    true -> 0;
+    false -> 8
+end),
+                                                    xcl_ins(N1, 0, [R], [R], nil, -1, "bswap");
+                                                    false -> xcl_x86_gpr0f(Code, P0, Q, End, Pf, Rex, B)
+                                                end
+                                            end
                                         end
                                     end
                                 end
@@ -3579,7 +4212,7 @@ xcl_syms(S, Shoff, Shnum, So, Stro, Phoff, Phent, Phnum, I, N, Acc) ->
                 false -> ""
             end,
             Rec = case al_truthy(Good) of
-                true -> al_vec([Foff, Val, Sz]);
+                true -> al_vec([Foff, Val, Sz, Shndx]);
                 false -> bad
             end,
             Prev = case al_truthy(Ok) of
@@ -3675,7 +4308,8 @@ xcl_elf(S) ->
                                                     0,
                                                     al_wrap(al_div(al_at(Sh, 4), 24)),
                                                     #{}
-                                                )
+                                                ),
+                                                xcl_elf_text_relas(S, Shoff, Shnum, Etype)
                                             ])
                                     end
                             end
@@ -3699,8 +4333,8 @@ xcl_report(Arch, Sym, R, Size) ->
 
 %% Audit each name of names found in syms; missing names fail when required.
 % !caps: !io
-% -spec xcl_run_syms(string(), string(), any(), any(), boolean(), boolean(), integer()) -> {boolean(), integer()}.
-xcl_run_syms(S, Arch, Syms, Names, Req, Ok, Cnt) ->
+% -spec xcl_run_syms(string(), string(), any(), any(), any(), any(), boolean(), boolean(), integer()) -> {boolean(), integer()}.
+xcl_run_syms(S, Arch, Syms, Asym, Relas, Names, Req, Ok, Cnt) ->
     case (Names =:= nil orelse Names =:= []) of
         true -> al_cons(Ok, Cnt);
         false ->
@@ -3710,15 +4344,15 @@ xcl_run_syms(S, Arch, Syms, Names, Req, Ok, Cnt) ->
                 true -> case al_truthy(Req) of
                     true ->
                         print(("CT-LEAF FAIL " ++ Arch ++ " " ++ Nm ++ ": symbol not found")),
-                        xcl_run_syms(S, Arch, Syms, al_cdr(Names), Req, nil, Cnt);
-                    false -> xcl_run_syms(S, Arch, Syms, al_cdr(Names), Req, Ok, Cnt)
+                        xcl_run_syms(S, Arch, Syms, Asym, Relas, al_cdr(Names), Req, nil, Cnt);
+                    false -> xcl_run_syms(S, Arch, Syms, Asym, Relas, al_cdr(Names), Req, Ok, Cnt)
                 end;
                 false -> case (E =:= dup) of
                     true -> print(("CT-LEAF FAIL " ++ Arch ++ " " ++ Nm ++ ": duplicate executable symbol definitions")),
-                    xcl_run_syms(S, Arch, Syms, al_cdr(Names), Req, nil, al_wrap((Cnt + 1)));
+                    xcl_run_syms(S, Arch, Syms, Asym, Relas, al_cdr(Names), Req, nil, al_wrap((Cnt + 1)));
                     false -> case (E =:= bad) of
                         true -> print(("CT-LEAF FAIL " ++ Arch ++ " " ++ Nm ++ ": symbol failed executable PT_LOAD/section validation")),
-                        xcl_run_syms(S, Arch, Syms, al_cdr(Names), Req, nil, al_wrap((Cnt + 1)));
+                        xcl_run_syms(S, Arch, Syms, Asym, Relas, al_cdr(Names), Req, nil, al_wrap((Cnt + 1)));
                         false -> Pol = begin
                             P = xcl_policy(Arch, Nm),
                             case (P =:= nil orelse P =:= []) of
@@ -3726,11 +4360,13 @@ xcl_run_syms(S, Arch, Syms, Names, Req, Ok, Cnt) ->
                                 false -> P
                             end
                         end,
-                        R = xcl_audit(S, al_at(E, 0), al_at(E, 2), al_at(E, 1), Arch, Nm, Pol),
+                        R = xcl_audit_ex(S, al_at(E, 0), al_at(E, 2), al_at(E, 1), Arch, Nm, Pol, Asym, Relas),
                         xcl_run_syms(
                             S,
                             Arch,
                             Syms,
+                            Asym,
+                            Relas,
                             al_cdr(Names),
                             Req,
                             case al_truthy(xcl_report(Arch, Nm, R, al_at(E, 2))) of true -> Ok; false -> nil end,
@@ -3765,9 +4401,15 @@ xcl_run_elf(Path, Want) ->
                 false ->
                     Arch = al_at(Pe, 0),
                     Syms = al_at(Pe, 1),
+                    Relas = al_at(Pe, 2),
+                    WantSh = case ((is_tuple(Relas) andalso element(1, Relas) =:= al_vec) andalso (al_at(Relas, 0) =:= 1)) of
+                        true -> al_at(Relas, 1);
+                        false -> -1
+                    end,
+                    Asym = xcl_addr_sym_map_sec(Syms, WantSh),
                     R = case (Want =:= nil orelse Want =:= []) of
-                        true -> xcl_run_syms(S, Arch, Syms, xcl_known_leaves(Arch), nil, true, 0);
-                        false -> xcl_run_syms(S, Arch, Syms, Want, true, true, 0)
+                        true -> xcl_run_syms(S, Arch, Syms, Asym, Relas, xcl_known_leaves(Arch), nil, true, 0);
+                        false -> xcl_run_syms(S, Arch, Syms, Asym, Relas, Want, true, true, 0)
                     end,
                     print(
                         ("CT-LEAF SUMMARY " ++ Arch ++ " " ++ Path ++ ": " ++ al_str(al_cdr(R)) ++ " leaves audited, " ++ case al_truthy(al_car(R)) of
@@ -3886,6 +4528,9 @@ al_try(Thunk) ->
     try {al_vec, [ok, Thunk()]}
     catch _:Reason -> {al_vec, [err, Reason]}
     end.
+
+al_pairp([_ | _]) -> true;
+al_pairp(_) -> false.
 
 al_null(nil) -> true;
 al_null([]) -> true;

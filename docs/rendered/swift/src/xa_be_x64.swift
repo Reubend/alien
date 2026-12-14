@@ -846,6 +846,8 @@ func xaBeX64RtFixedArity1(_ rtName: Any?) -> Any? {
         return 8
     } else if xaWordRtArity9P(rtName) != nil {
         return 9
+    } else if xaWordRtArity12P(rtName) != nil {
+        return 12
     } else if (charCodeAt(rtName, 3) == 98 && charCodeAt(rtName, 4) == 95) {
         return xaBeX64RtFixedArityB(rtName)
     } else {

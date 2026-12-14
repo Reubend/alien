@@ -5602,7 +5602,7 @@ func xaBeWasmDietCompactSha256Routine() any {
 			},
 			alSym("->"),
 			nil,
-			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
 			[]any{alSym("if"), []any{alSym("<="), alSym("nblks"), 0}, []any{alSym("ret")}},
 			[]any{
 				alSym("let"),

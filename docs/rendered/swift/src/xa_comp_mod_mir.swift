@@ -1875,6 +1875,9 @@ private func xaCompRtLiveW1dSubs(_ visited: Any?, _ acc: Any?, _ em: Any?) -> An
     let s1 = xaCompRtLiveFromForms(
         [
             ["data", "rt_d_aead_hw_flags", "raw", [0, 0, 0, 0, 0, 0, 0, 0]],
+            ["data", "rt_d_aead_no_hw", "string", "ALIEN_NO_HW_AEAD"],
+            ["data", "rt_d_a64_sha2", "string", "ALIEN_A64_SHA2"],
+            ["data", "rt_d_sha_hw_probed", "raw", [0, 0, 0, 0, 0, 0, 0, 0]],
             ["data", "rt_d_aead_bad_key", "string", "AEAD: invalid key length\n"],
             ["data", "rt_d_aead_bad_nonce", "string", "AEAD: invalid nonce length\n"],
             ["data", "rt_d_aead_bad_blk", "string", "AES-128-ECB: block must be 16 bytes\n"],

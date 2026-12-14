@@ -1316,6 +1316,22 @@ func xaBuiltinInfoFfi(_ name: Any?) -> Any? {
         return [3, "rt_ffi_f64_dot_ptr", "rt_clo_ffi_f64_dot_ptr"]
     } else if name == "ffi-f64-dot-norm-ptr" {
         return [3, "rt_ffi_f64_dot_norm_ptr", "rt_clo_ffi_f64_dot_norm_ptr"]
+    } else if name == "ffi-aes128-gcm-seal" {
+        return [12, "rt_ffi_zc_aes128_gcm_seal", "rt_clo_ffi_aes128_gcm_seal"]
+    } else if name == "ffi-aes128-gcm-open" {
+        return [12, "rt_ffi_zc_aes128_gcm_open", "rt_clo_ffi_aes128_gcm_open"]
+    } else if name == "ffi-aes256-gcm-seal" {
+        return [12, "rt_ffi_zc_aes256_gcm_seal", "rt_clo_ffi_aes256_gcm_seal"]
+    } else if name == "ffi-aes256-gcm-open" {
+        return [12, "rt_ffi_zc_aes256_gcm_open", "rt_clo_ffi_aes256_gcm_open"]
+    } else if name == "ffi-chacha20-poly1305-seal" {
+        return [12, "rt_ffi_zc_chacha20_poly1305_seal", "rt_clo_ffi_chacha20_poly1305_seal"]
+    } else if name == "ffi-chacha20-poly1305-open" {
+        return [12, "rt_ffi_zc_chacha20_poly1305_open", "rt_clo_ffi_chacha20_poly1305_open"]
+    } else if name == "ffi-sha256" {
+        return [4, "rt_ffi_zc_sha256", "rt_clo_ffi_sha256"]
+    } else if name == "ffi-hmac-sha256" {
+        return [6, "rt_ffi_zc_hmac_sha256", "rt_clo_ffi_hmac_sha256"]
     } else {
         return nil
     }
@@ -4120,7 +4136,8 @@ func xaTypBuiltinRetFix(_ hname: Any?, _ argc: Any?) -> Any? {
             "ffi-write-zigzag",
             "ffi-write-i64-dec",
             "ext-bytes-crc32c",
-            "ext-bytes-cmp-str-range"
+            "ext-bytes-cmp-str-range",
+            "ffi-sha256"
         )) != nil {
             return 1
         } else {
@@ -4139,7 +4156,18 @@ func xaTypBuiltinRetFix(_ hname: Any?, _ argc: Any?) -> Any? {
             "ffi-write-zigzag-array"
         )) != nil) {
         return 1
-    } else if (argc == 6 && hname == "ffi-scan-copy-json-str") {
+    } else if (argc == 6 && (xaStrIn(hname, "ffi-scan-copy-json-str", "ffi-hmac-sha256")) != nil) {
+        return 1
+    } else if (argc == 12 &&
+        (xaStrIn(
+            hname,
+            "ffi-aes128-gcm-seal",
+            "ffi-aes128-gcm-open",
+            "ffi-aes256-gcm-seal",
+            "ffi-aes256-gcm-open",
+            "ffi-chacha20-poly1305-seal",
+            "ffi-chacha20-poly1305-open"
+        )) != nil) {
         return 1
     } else {
         return 0

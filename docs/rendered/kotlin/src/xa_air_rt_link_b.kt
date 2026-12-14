@@ -1085,6 +1085,7 @@ fun xaAirRtJitSkipKeyP(s: Any?): Any? {
         ((s.size >= 7L && sub(s, 0L, 7L) == "rt_lib_") ||
             (s.size >= 7L && sub(s, 0L, 7L) == "rt_pal_") ||
             (s.size >= 7L && sub(s, 0L, 7L) == "rt_ffi_") ||
+            (s.size >= 6L && sub(s, 0L, 6L) == "rt_zc_") ||
             (s.size >= 12L && sub(s, 0L, 12L) == "rt_fbip_ffi_") ||
             (s.size >= 11L && sub(s, 0L, 11L) == "rt_clo_ffi_") ||
             xaAirRtRawFdPtrSymP(s) != null ||

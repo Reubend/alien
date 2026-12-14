@@ -46,11 +46,7 @@ fn xa_air_rt_w1d_hmac_init_raw_routine() -> Val {
                 vec![
                     vec![sym("scratch"), sym("ptr"), vec![sym("alloca"), 128]],
                     vec![sym("opad"), sym("ptr"), vec![sym("ptr+"), sym("scratch"), 64]],
-                    vec![
-                        sym("shani"),
-                        sym("i64"),
-                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ]
+                    vec![sym("shani"), sym("i64"), vec![sym("call"), "rt_w1d_sha256_hw_flag"]]
                 ],
                 vec![
                     sym("if"),
@@ -432,11 +428,7 @@ fn xa_air_rt_w1d_hmac_mac_raw_routine() -> Val {
                     vec![sym("scratch"), sym("ptr"), vec![sym("alloca"), 160]],
                     vec![sym("mblk"), sym("ptr"), vec![sym("ptr+"), sym("scratch"), 32]],
                     vec![sym("sptr"), sym("ptr"), vec![sym("i64->ptr"), sym("stp")]],
-                    vec![
-                        sym("shani"),
-                        sym("i64"),
-                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ],
+                    vec![sym("shani"), sym("i64"), vec![sym("call"), "rt_w1d_sha256_hw_flag"]],
                     vec![sym("pos"), sym("i64"), 0]
                 ],
                 vec![
@@ -970,11 +962,7 @@ fn xa_air_rt_w1d_sha256_midstate_routines() -> Val {
                         vec![sym("i64->ptr"), vec![sym("val->i64"), vec![sym("data"), "rt_d_sha_h0"]]]
                     ],
                     vec![sym("op"), sym("ptr"), vec![sym("i64->ptr"), vec![sym("+"), sym("out_obj"), 16]]],
-                    vec![
-                        sym("shani"),
-                        sym("i64"),
-                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ]
+                    vec![sym("shani"), sym("i64"), vec![sym("call"), "rt_w1d_sha256_hw_flag"]]
                 ],
                 vec![
                     sym("vstore"),
@@ -1158,11 +1146,7 @@ fn xa_air_rt_w1d_sha256_from_mid_raw_routine() -> Val {
                         sym("i64"),
                         vec![sym("bswap64"), vec![sym("shl"), vec![sym("+"), sym("pfx"), sym("tot_tail")], 3]]
                     ],
-                    vec![
-                        sym("shani"),
-                        sym("i64"),
-                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ],
+                    vec![sym("shani"), sym("i64"), vec![sym("call"), "rt_w1d_sha256_hw_flag"]],
                     vec![sym("wipe_n"), sym("i64"), 96]
                 ],
                 vec![sym("store"), sym("i64"), sym("scratch"), 0, vec![sym("load"), sym("i64"), sym("sptr"), 0]],

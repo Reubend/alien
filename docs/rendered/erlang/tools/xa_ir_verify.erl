@@ -39,6 +39,7 @@ xav_print_help() ->
     print("                      (a ';; ct-declassify' docblock line declassifies that def)"),
     print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)"),
     print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)"),
+    print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)"),
     print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g"),
     print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped"),
     print("                      vector registers and stack frame at every ret"),
@@ -137,10 +138,11 @@ xav_default_cfg() ->
     M_19 = al_put(M_18, "ct-specs", nil),
     M_20 = al_put(M_19, "ct-declass", nil),
     M_21 = al_put(M_20, "ct-level", "both"),
-    M_22 = al_put(M_21, "ct-leaf", nil),
-    M_23 = al_put(M_22, "ct-leaf-hex", nil),
-    M_24 = al_put(M_23, "leaves", nil),
-    M_24.
+    M_22 = al_put(M_21, "ct-rt", nil),
+    M_23 = al_put(M_22, "ct-leaf", nil),
+    M_24 = al_put(M_23, "ct-leaf-hex", nil),
+    M_25 = al_put(M_24, "leaves", nil),
+    M_25.
 
 %% Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
 % -spec xav_parse_pos_int_loop(string(), integer(), integer(), integer()) -> any().
@@ -324,42 +326,45 @@ xav_parse_args_loop(Args, Cfg) ->
                                                                                         true -> al_cons(nil, "invalid --ct-level value (expected a, b or both)");
                                                                                         false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "ct-level", al_car(Rem)))
                                                                                     end;
-                                                                                    false -> case (A =:= "--ct-leaf") of
-                                                                                        true -> case (Rem =:= nil orelse Rem =:= []) of
-                                                                                            true -> al_cons(nil, "missing value for --ct-leaf");
-                                                                                            false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "ct-leaf", al_car(Rem)))
-                                                                                        end;
-                                                                                        false -> case (A =:= "--ct-leaf-hex") of
+                                                                                    false -> case (A =:= "--ct-rt") of
+                                                                                        true -> xav_parse_args_loop(Rem, al_put(Cfg, "ct-rt", true));
+                                                                                        false -> case (A =:= "--ct-leaf") of
                                                                                             true -> case (Rem =:= nil orelse Rem =:= []) of
-                                                                                                true -> al_cons(nil, "missing value for --ct-leaf-hex");
-                                                                                                false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "ct-leaf-hex", al_car(Rem)))
+                                                                                                true -> al_cons(nil, "missing value for --ct-leaf");
+                                                                                                false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "ct-leaf", al_car(Rem)))
                                                                                             end;
-                                                                                            false -> case (A =:= "--leaf") of
+                                                                                            false -> case (A =:= "--ct-leaf-hex") of
                                                                                                 true -> case (Rem =:= nil orelse Rem =:= []) of
-                                                                                                    true -> al_cons(nil, "missing value for --leaf");
-                                                                                                    false ->
-                                                                                                        xav_parse_args_loop(
-                                                                                                            al_cdr(Rem),
-                                                                                                            al_put(Cfg, "leaves", xav_append_fast(maps:get("leaves", Cfg, nil), [al_car(Rem)]))
-                                                                                                        )
+                                                                                                    true -> al_cons(nil, "missing value for --ct-leaf-hex");
+                                                                                                    false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "ct-leaf-hex", al_car(Rem)))
                                                                                                 end;
-                                                                                                false -> case (A =:= "--compiler") of
+                                                                                                false -> case (A =:= "--leaf") of
                                                                                                     true -> case (Rem =:= nil orelse Rem =:= []) of
-                                                                                                        true -> al_cons(nil, "missing value for --compiler");
-                                                                                                        false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "compiler", al_car(Rem)))
+                                                                                                        true -> al_cons(nil, "missing value for --leaf");
+                                                                                                        false ->
+                                                                                                            xav_parse_args_loop(
+                                                                                                                al_cdr(Rem),
+                                                                                                                al_put(Cfg, "leaves", xav_append_fast(maps:get("leaves", Cfg, nil), [al_car(Rem)]))
+                                                                                                            )
                                                                                                     end;
-                                                                                                    false -> case (A =:= "--legacy-dump") of
-                                                                                                        true -> xav_parse_args_loop(Rem, al_put(Cfg, "legacy-dump", true));
-                                                                                                        false -> case (A =:= "--strict-binding") of
-                                                                                                            true -> xav_parse_args_loop(Rem, al_put(Cfg, "strict-binding", true));
-                                                                                                            false -> case (A =:= "--image") of
-                                                                                                                true -> case ((Rem =:= nil orelse Rem =:= []) orelse al_truthy(maps:get("image", Cfg, nil))) of
-                                                                                                                    true -> al_cons(nil, "expected one --image <exe>");
-                                                                                                                    false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "image", al_car(Rem)))
-                                                                                                                end;
-                                                                                                                false -> case (A =:= "--x64-edge-table") of
-                                                                                                                    true -> xav_parse_args_loop(Rem, al_put(Cfg, "x64-edge-table", true));
-                                                                                                                    false -> al_cons(nil, ("unknown argument: " ++ A))
+                                                                                                    false -> case (A =:= "--compiler") of
+                                                                                                        true -> case (Rem =:= nil orelse Rem =:= []) of
+                                                                                                            true -> al_cons(nil, "missing value for --compiler");
+                                                                                                            false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "compiler", al_car(Rem)))
+                                                                                                        end;
+                                                                                                        false -> case (A =:= "--legacy-dump") of
+                                                                                                            true -> xav_parse_args_loop(Rem, al_put(Cfg, "legacy-dump", true));
+                                                                                                            false -> case (A =:= "--strict-binding") of
+                                                                                                                true -> xav_parse_args_loop(Rem, al_put(Cfg, "strict-binding", true));
+                                                                                                                false -> case (A =:= "--image") of
+                                                                                                                    true -> case ((Rem =:= nil orelse Rem =:= []) orelse al_truthy(maps:get("image", Cfg, nil))) of
+                                                                                                                        true -> al_cons(nil, "expected one --image <exe>");
+                                                                                                                        false -> xav_parse_args_loop(al_cdr(Rem), al_put(Cfg, "image", al_car(Rem)))
+                                                                                                                    end;
+                                                                                                                    false -> case (A =:= "--x64-edge-table") of
+                                                                                                                        true -> xav_parse_args_loop(Rem, al_put(Cfg, "x64-edge-table", true));
+                                                                                                                        false -> al_cons(nil, ("unknown argument: " ++ A))
+                                                                                                                    end
                                                                                                                 end
                                                                                                             end
                                                                                                         end
@@ -841,40 +846,51 @@ xav_run_ct_mode(Cfg0, T0) ->
             end,
             case (not al_null(maps:get("air-file", Cfg, nil))) of
                 true -> xav_ct_summary(
-                    xcb_run_dump(maps:get("air-file", Cfg, nil), Specs, "dump", Lvl, Dc, xav_make_rt_tables()),
+                    xcb_run_dump_opts(
+                        maps:get("air-file", Cfg, nil),
+                        Specs,
+                        "dump",
+                        Lvl,
+                        Dc,
+                        xav_make_rt_tables(),
+                        (not al_null(maps:get("ct-rt", Cfg, nil)))
+                    ),
                     "from dump",
                     "dump",
                     Lvl
                 );
-                false -> case al_null(maps:get("file", Cfg, nil)) of
-                    true -> xav_err("--ct-check requires --file <aln> or --air-file <dump>");
-                    false -> case (not al_truthy(xav_file_exists_p(maps:get("file", Cfg, nil)))) of
-                        true -> xav_err(("source file not found: " ++ maps:get("file", Cfg, nil)));
-                        false -> case (not al_truthy(xav_file_exists_p(maps:get("compiler", Cfg, nil)))) of
-                            true -> xav_err(("compiler not found: " ++ maps:get("compiler", Cfg, nil)));
-                            false -> TdRes = xav_mktemp_dir(),
-                            case al_null(al_car(TdRes)) of
-                                true -> xav_err(al_cdr(TdRes));
-                                false ->
-                                    Rc = xav_resolve_file_cfg(Cfg, al_cdr(TdRes)),
-                                    R = case al_truthy(al_car(Rc)) of
-                                        true ->
-                                            xcb_run_file(
-                                                maps:get("compiler", Cfg, nil),
-                                                maps:get("file", al_cdr(Rc), nil),
-                                                al_cdr(TdRes),
-                                                Specs,
-                                                Lvl,
-                                                Dc,
-                                                (Isa =:= "aarch64")
-                                            );
-                                        false -> nil
-                                    end,
-                                    xav_rm_rf(al_cdr(TdRes)),
-                                    case al_truthy(al_car(Rc)) of
-                                        true -> xav_ct_summary(R, Isa, "-O1 and -O2", Lvl);
-                                        false -> xav_err(al_cdr(Rc))
-                                    end
+                false -> case al_truthy(maps:get("ct-rt", Cfg, nil)) of
+                    true -> xav_err("--ct-rt requires --air-file <runtime-dump>");
+                    false -> case al_null(maps:get("file", Cfg, nil)) of
+                        true -> xav_err("--ct-check requires --file <aln> or --air-file <dump>");
+                        false -> case (not al_truthy(xav_file_exists_p(maps:get("file", Cfg, nil)))) of
+                            true -> xav_err(("source file not found: " ++ maps:get("file", Cfg, nil)));
+                            false -> case (not al_truthy(xav_file_exists_p(maps:get("compiler", Cfg, nil)))) of
+                                true -> xav_err(("compiler not found: " ++ maps:get("compiler", Cfg, nil)));
+                                false -> TdRes = xav_mktemp_dir(),
+                                case al_null(al_car(TdRes)) of
+                                    true -> xav_err(al_cdr(TdRes));
+                                    false ->
+                                        Rc = xav_resolve_file_cfg(Cfg, al_cdr(TdRes)),
+                                        R = case al_truthy(al_car(Rc)) of
+                                            true ->
+                                                xcb_run_file(
+                                                    maps:get("compiler", Cfg, nil),
+                                                    maps:get("file", al_cdr(Rc), nil),
+                                                    al_cdr(TdRes),
+                                                    Specs,
+                                                    Lvl,
+                                                    Dc,
+                                                    (Isa =:= "aarch64")
+                                                );
+                                            false -> nil
+                                        end,
+                                        xav_rm_rf(al_cdr(TdRes)),
+                                        case al_truthy(al_car(Rc)) of
+                                            true -> xav_ct_summary(R, Isa, "-O1 and -O2", Lvl);
+                                            false -> xav_err(al_cdr(Rc))
+                                        end
+                                end
                             end
                         end
                     end

@@ -611,8 +611,7 @@ fn xa_a64ae_gcm_final(acc: Val, p: Val) -> Val {
     let __th_27 = cons(vec![sym("movz"), 14, 0, 0], __th_26);
     let __th_28 = cons(vec![sym("movz"), 17, 0, 0], __th_27);
     let __th_29 = cons(vec![sym("add-i"), 31, 31, 352], __th_28);
-    let __th_30 = cons(vec![sym("str-x"), 31, 28, 224], __th_29);
-    cons(vec![sym("ret")], __th_30)
+    cons(vec![sym("ret")], __th_29)
 }
 
 /// Emit a complete AES-GCM leaf at label `lbl` for `nr` rounds with local label prefix `p`.
@@ -782,8 +781,7 @@ fn xa_a64ae_ecb_gen_ir(lbl: Val) -> Val {
             let __th_6 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 5, 6, 7, 8, 9], __th_5);
             let __th_7 = cons(vec![sym("add-i"), 31, 31, 240], __th_6);
             let __th_8 = cons(vec![sym("movz"), 0, 0, 0], __th_7);
-            let __th_9 = cons(vec![sym("str-x"), 31, 28, 224], __th_8);
-            cons(vec![sym("ret")], __th_9)
+            cons(vec![sym("ret")], __th_8)
         }
     )
 }
@@ -821,8 +819,7 @@ fn xa_a64ae_cbcmac_ir(lbl: Val) -> Val {
             let __th_9 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 9], __th_8);
             let __th_10 = cons(vec![sym("add-i"), 31, 31, 176], __th_9);
             let __th_11 = cons(vec![sym("movz"), 0, 0, 0], __th_10);
-            let __th_12 = cons(vec![sym("str-x"), 31, 28, 224], __th_11);
-            cons(vec![sym("ret")], __th_12)
+            cons(vec![sym("ret")], __th_11)
         }
     )
 }
@@ -905,8 +902,7 @@ fn xa_a64ae_ctr_ir(lbl: Val) -> Val {
             let __th_17 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 9, 13, 14], __th_16);
             let __th_18 = cons(vec![sym("add-i"), 31, 31, 192], __th_17);
             let __th_19 = cons(vec![sym("movz"), 0, 0, 0], __th_18);
-            let __th_20 = cons(vec![sym("str-x"), 31, 28, 224], __th_19);
-            cons(vec![sym("ret")], __th_20)
+            cons(vec![sym("ret")], __th_19)
         }
     )
 }
@@ -932,8 +928,7 @@ fn xa_a64ae_ecb_ir(lbl: Val) -> Val {
             let __th_5 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 9], __th_4);
             let __th_6 = cons(vec![sym("add-i"), 31, 31, 176], __th_5);
             let __th_7 = cons(vec![sym("movz"), 0, 0, 0], __th_6);
-            let __th_8 = cons(vec![sym("str-x"), 31, 28, 224], __th_7);
-            cons(vec![sym("ret")], __th_8)
+            cons(vec![sym("ret")], __th_7)
         }
     )
 }
@@ -1420,8 +1415,7 @@ fn xa_a64cc_ir(lbl: Val) -> Val {
             let __th_1 = a5;
             let __th_2 = cons(vec![sym("cmp-i"), 0, 0], __th_1);
             let __th_3 = cons(vec![sym("add-i"), 31, 31, 64], __th_2);
-            let __th_4 = cons(vec![sym("str-x"), 31, 28, 224], __th_3);
-            cons(vec![sym("ret")], __th_4)
+            cons(vec![sym("ret")], __th_3)
         }, ".La_cc"), ".La_cd")
     )
 }
@@ -1560,8 +1554,7 @@ fn xa_a64ae_sha512_ir(lbl: Val) -> Val {
         {
             let __th_1 = xa_a64ae_zero_vregs(a3, vec![0, 1, 2, 3, 4, 5, 6, 7, 16, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
             let __th_2 = cons(vec![sym("movz"), 0, 1, 0], __th_1);
-            let __th_3 = cons(vec![sym("str-x"), 31, 28, 224], __th_2);
-            cons(vec![sym("ret")], __th_3)
+            cons(vec![sym("ret")], __th_2)
         }
     )
 }
@@ -1579,7 +1572,9 @@ fn xa_a64ae_cap_flags(caps: Val, ret_lbl: Val, acc: Val) -> Val {
     }
 }
 
-/// Emit a Linux feature probe with an exact environment override. An embedding without saved envp stays portable.
+/// Emit a Linux feature probe with an exact environment override.
+/// Standalone executables (`rt_cli_envp` != 0) walk envp and auxv; `--lib` builds (`rt_cli_envp` == 0) decode a
+/// caller-supplied `(AT_HWCAP << 1) | 1` word in x0 (x0 == 0 returns 1 portable).
 // local
 fn xa_a64ae_cap_probe(lbl: Val, env: Val, caps: Val) -> Val {
     let a0 = xa_a64ae_stack_str(cons(vec![sym("sub-i"), 31, 31, 32], vec![vec![sym("lbl"), lbl]]), env, 0);
@@ -1587,42 +1582,47 @@ fn xa_a64ae_cap_probe(lbl: Val, env: Val, caps: Val) -> Val {
     let env_lbl = concat(p, "_env");
     let cmp_lbl = concat(p, "_cmp");
     let aux_lbl = concat(p, "_aux");
+    let cap_lbl = concat(p, "_cap");
     let ret_lbl = concat(p, "_ret");
     reverse(
         {
             let __th_1 = a0;
             let __th_2 = cons(vec![sym("adr-lbl"), 9, "rt_cli_envp"], __th_1);
             let __th_3 = cons(vec![sym("ldr-x"), 9, 9, 0], __th_2);
-            let __th_4 = cons(vec![sym("movz"), 0, 1, 0], __th_3);
-            let __th_5 = cons(vec![sym("cbz"), 9, ret_lbl], __th_4);
-            let __th_6 = cons(vec![sym("lbl"), env_lbl], __th_5);
-            let __th_7 = cons(vec![sym("ldr-x"), 10, 9, 0], __th_6);
-            let __th_8 = cons(vec![sym("add-i"), 9, 9, 8], __th_7);
-            let __th_9 = cons(vec![sym("cbz"), 10, aux_lbl], __th_8);
-            let __th_10 = cons(vec![sym("movz"), 11, 0, 0], __th_9);
-            let __th_11 = cons(vec![sym("lbl"), cmp_lbl], __th_10);
-            let __th_12 = cons(vec![sym("ldr-b"), 12, 10, 0], __th_11);
-            let __th_13 = cons(vec![sym("ldr-rb"), 13, 31, 11, 0], __th_12);
-            let __th_14 = cons(vec![sym("cmp-r"), 12, 13], __th_13);
-            let __th_15 = cons(vec![sym("bcond"), "ne", env_lbl], __th_14);
-            let __th_16 = cons(vec![sym("cbz"), 13, ret_lbl], __th_15);
-            let __th_17 = cons(vec![sym("add-i"), 10, 10, 1], __th_16);
-            let __th_18 = cons(vec![sym("add-i"), 11, 11, 1], __th_17);
-            let __th_19 = cons(vec![sym("cmp-i"), 11, (1 + env.len())], __th_18);
-            let __th_20 = cons(vec![sym("bcond"), "lo", cmp_lbl], __th_19);
-            let __th_21 = cons(vec![sym("b"), ret_lbl], __th_20);
-            let __th_22 = cons(vec![sym("lbl"), aux_lbl], __th_21);
-            let __th_23 = cons(vec![sym("ldr-x"), 10, 9, 0], __th_22);
-            let __th_24 = cons(vec![sym("ldr-x"), 11, 9, 8], __th_23);
-            let __th_25 = cons(vec![sym("add-i"), 9, 9, 16], __th_24);
-            let __th_26 = cons(vec![sym("cbz"), 10, ret_lbl], __th_25);
-            let __th_27 = cons(vec![sym("cmp-i"), 10, 16], __th_26);
-            let __th_28 = cons(vec![sym("bcond"), "ne", aux_lbl], __th_27);
-            let __th_29 = xa_a64ae_cap_flags(caps, ret_lbl, __th_28);
-            let __th_30 = cons(vec![sym("lbl"), ret_lbl], __th_29);
-            let __th_31 = cons(vec![sym("add-i"), 31, 31, 32], __th_30);
-            let __th_32 = cons(vec![sym("str-x"), 31, 28, 224], __th_31);
-            cons(vec![sym("ret")], __th_32)
+            let __th_4 = cons(vec![sym("mov-rr"), 11, 0], __th_3);
+            let __th_5 = cons(vec![sym("movz"), 0, 1, 0], __th_4);
+            let __th_6 = cons(vec![sym("cbnz"), 9, env_lbl], __th_5);
+            let __th_7 = cons(vec![sym("cbz"), 11, ret_lbl], __th_6);
+            let __th_8 = cons(vec![sym("ubfm"), 11, 11, 1, 63], __th_7);
+            let __th_9 = cons(vec![sym("b"), cap_lbl], __th_8);
+            let __th_10 = cons(vec![sym("lbl"), env_lbl], __th_9);
+            let __th_11 = cons(vec![sym("ldr-x"), 10, 9, 0], __th_10);
+            let __th_12 = cons(vec![sym("add-i"), 9, 9, 8], __th_11);
+            let __th_13 = cons(vec![sym("cbz"), 10, aux_lbl], __th_12);
+            let __th_14 = cons(vec![sym("movz"), 11, 0, 0], __th_13);
+            let __th_15 = cons(vec![sym("lbl"), cmp_lbl], __th_14);
+            let __th_16 = cons(vec![sym("ldr-b"), 12, 10, 0], __th_15);
+            let __th_17 = cons(vec![sym("ldr-rb"), 13, 31, 11, 0], __th_16);
+            let __th_18 = cons(vec![sym("cmp-r"), 12, 13], __th_17);
+            let __th_19 = cons(vec![sym("bcond"), "ne", env_lbl], __th_18);
+            let __th_20 = cons(vec![sym("cbz"), 13, ret_lbl], __th_19);
+            let __th_21 = cons(vec![sym("add-i"), 10, 10, 1], __th_20);
+            let __th_22 = cons(vec![sym("add-i"), 11, 11, 1], __th_21);
+            let __th_23 = cons(vec![sym("cmp-i"), 11, (1 + env.len())], __th_22);
+            let __th_24 = cons(vec![sym("bcond"), "lo", cmp_lbl], __th_23);
+            let __th_25 = cons(vec![sym("b"), ret_lbl], __th_24);
+            let __th_26 = cons(vec![sym("lbl"), aux_lbl], __th_25);
+            let __th_27 = cons(vec![sym("ldr-x"), 10, 9, 0], __th_26);
+            let __th_28 = cons(vec![sym("ldr-x"), 11, 9, 8], __th_27);
+            let __th_29 = cons(vec![sym("add-i"), 9, 9, 16], __th_28);
+            let __th_30 = cons(vec![sym("cbz"), 10, ret_lbl], __th_29);
+            let __th_31 = cons(vec![sym("cmp-i"), 10, 16], __th_30);
+            let __th_32 = cons(vec![sym("bcond"), "ne", aux_lbl], __th_31);
+            let __th_33 = cons(vec![sym("lbl"), cap_lbl], __th_32);
+            let __th_34 = xa_a64ae_cap_flags(caps, ret_lbl, __th_33);
+            let __th_35 = cons(vec![sym("lbl"), ret_lbl], __th_34);
+            let __th_36 = cons(vec![sym("add-i"), 31, 31, 32], __th_35);
+            cons(vec![sym("ret")], __th_36)
         }
     )
 }
@@ -1749,8 +1749,7 @@ fn xa_a64kk_ir(lbl: Val) -> Val {
             let __th_9 = cons(vec![sym("str-q"), 0, 31, 48], __th_8);
             let __th_10 = cons(vec![sym("add-i"), 31, 31, 64], __th_9);
             let __th_11 = cons(vec![sym("movz"), 0, 1, 0], __th_10);
-            let __th_12 = cons(vec![sym("str-x"), 31, 28, 224], __th_11);
-            cons(vec![sym("ret")], __th_12)
+            cons(vec![sym("ret")], __th_11)
         }
     )
 }
@@ -2102,8 +2101,7 @@ fn xa_a64pq_ntt_ir(lbl: Val) -> Val {
             let __th_12 = cons(vec![sym("lbl"), ".La_pqn_done"], __th_11);
             let __th_13 = xa_a64pq_clear(vec![0, 1, 2, 16, 17, 18, 19, 25], __th_12);
             let __th_14 = cons(vec![sym("movz"), 0, 1, 0], __th_13);
-            let __th_15 = cons(vec![sym("str-x"), 31, 28, 224], __th_14);
-            cons(vec![sym("ret")], __th_15)
+            cons(vec![sym("ret")], __th_14)
         }
     )
 }
@@ -2194,8 +2192,7 @@ fn xa_a64pq_mul_ir(lbl: Val) -> Val {
             let __th_6 = cons(vec![sym("lbl"), ".La_pqm_done"], __th_5);
             let __th_7 = xa_a64pq_clear(vec![0, 1, 2, 4, 5, 16, 17, 18, 19, 25], __th_6);
             let __th_8 = cons(vec![sym("movz"), 0, 1, 0], __th_7);
-            let __th_9 = cons(vec![sym("str-x"), 31, 28, 224], __th_8);
-            cons(vec![sym("ret")], __th_9)
+            cons(vec![sym("ret")], __th_8)
         }
     )
 }

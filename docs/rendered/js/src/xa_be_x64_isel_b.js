@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 100 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2435,21 +2435,99 @@ function xaBeX64EmitSelCmov(dg, opT, tg, opF, fg, dataMap, st) {
   }
 }
 
-/** Fallback lowering for l.select using a conditional branch when operands are spilled, XMM, or flag-clobbering. */
+/** True when resolved location `xloc` is an 8-byte scalar GPR or stack slot (never an XMM/SIMD vector). */
+// local
+function xaBeX64SelScalarXlocP(xloc) {
+  return (pairp(xloc) && (al_eq(head(xloc), sym("gpr")) || al_eq(head(xloc), sym("mem"))));
+}
+
+/** True when select arm `op` is a scalar constant, GPR, or 8-byte stack slot eligible for branchless `cmovcc`. */
+// local
+function xaBeX64SelScalarOpP(op, locMap, vmap, fr) {
+  return (
+    (!(al_eq(xaAirVOpTag(op), sym("var"))))
+      ? true
+      : xaBeX64SelScalarXlocP(xaBeX64VregLoc(xaAirVOpArg1(op), locMap, vmap, fr))
+  );
+}
+
+/**
+ * Branchless `cmovcc` fallback for scalar `l.select` when arms or dst are spilled or constants clobber RFLAGS:
+ * preserves constant-time `l.select` semantics under register pressure (matching AArch64 `csel`).
+ */
+// local
+function xaBeX64EmitSelCmovSpill(d0Xloc, opC, opT, opF, locMap, vmap, fr, dataMap, st) {
+  const dg = xaBeX64OpGprId(d0Xloc);
+  const cg = xaBeX64SelOpGpr(opC, locMap, vmap, fr);
+  const tg = xaBeX64SelOpGpr(opT, locMap, vmap, fr);
+  const tmp0 = xaBeX64FrTmp0(fr);
+  const tmp1 = xaBeX64FrTmp1(fr);
+  const tmp2 = xaBeX64FrTmp2(fr);
+  if (((dg >= 0n) && (cg >= 0n) && (!(cg === dg)) && (!(cg === 11n)))) {
+    if ((tg === dg)) {
+      const __th_1 = st;
+      const __th_2 = xaBeX64LoadOpGpr(opF, 11n, locMap, vmap, fr, null, dataMap, __th_1);
+      const __th_3 = xaBeX64Emit([28n, cg, cg], __th_2);
+      return xaBeX64Emit([76n, "e", dg, 11n], __th_3);
+    } else {
+      const __th_1 = st;
+      const __th_2 = xaBeX64LoadOpGpr(opF, dg, locMap, vmap, fr, null, dataMap, __th_1);
+      const __th_3 = xaBeX64LoadOpGpr(opT, 11n, locMap, vmap, fr, null, dataMap, __th_2);
+      const __th_4 = xaBeX64Emit([28n, cg, cg], __th_3);
+      return xaBeX64Emit([76n, "ne", dg, 11n], __th_4);
+    }
+  } else if ((dg >= 0n)) {
+    const __th_1 = st;
+    const __th_2 = xaBeX64LoadOpGpr(opC, 11n, locMap, vmap, fr, null, dataMap, __th_1);
+    const __th_3 = xaBeX64Emit([3n, 5n, tmp2, 11n], __th_2);
+    const __th_4 = xaBeX64LoadOpGpr(opT, 11n, locMap, vmap, fr, null, dataMap, __th_3);
+    const __th_5 = xaBeX64Emit([3n, 5n, tmp1, 11n], __th_4);
+    const __th_6 = xaBeX64LoadOpGpr(opF, dg, locMap, vmap, fr, null, dataMap, __th_5);
+    const __th_7 = xaBeX64Emit([2n, 11n, 5n, tmp2], __th_6);
+    const __th_8 = xaBeX64Emit([28n, 11n, 11n], __th_7);
+    const __th_9 = xaBeX64Emit([2n, 11n, 5n, tmp1], __th_8);
+    return xaBeX64Emit([76n, "ne", dg, 11n], __th_9);
+  } else {
+    const rd = xaBeX64PickGprTemp(null);
+    const __th_1 = st;
+    const __th_2 = xaBeX64LoadOpGpr(opC, 11n, locMap, vmap, fr, null, dataMap, __th_1);
+    const __th_3 = xaBeX64Emit([3n, 5n, tmp2, 11n], __th_2);
+    const __th_4 = xaBeX64LoadOpGpr(opT, 11n, locMap, vmap, fr, null, dataMap, __th_3);
+    const __th_5 = xaBeX64Emit([3n, 5n, tmp1, 11n], __th_4);
+    const __th_6 = xaBeX64LoadOpGpr(opF, 11n, locMap, vmap, fr, null, dataMap, __th_5);
+    const __th_7 = xaBeX64Emit([3n, 5n, tmp0, rd], __th_6);
+    const __th_8 = xaBeX64Emit([1n, rd, 11n], __th_7);
+    const __th_9 = xaBeX64Emit([2n, 11n, 5n, tmp2], __th_8);
+    const __th_10 = xaBeX64Emit([28n, 11n, 11n], __th_9);
+    const __th_11 = xaBeX64Emit([2n, 11n, 5n, tmp1], __th_10);
+    const __th_12 = xaBeX64Emit([76n, "ne", rd, 11n], __th_11);
+    const __th_13 = xaBeX64Emit([1n, 11n, rd], __th_12);
+    const __th_14 = xaBeX64Emit([2n, rd, 5n, tmp0], __th_13);
+    return xaBeX64StoreGpr(d0Xloc, 11n, __th_14);
+  }
+}
+
+/** Fallback lowering for l.select (uses branchless cmovcc for all scalar selects; triggers framed retry when tmp0..2 needed). */
 function xaBeX64EmitSelBranch(d0Xloc, opC, opT, opF, locMap, vmap, fr, dataMap, st) {
-  const lfR = xaBeX64NewLbl(".Lself_", st);
-  const lf = head(lfR);
-  const ldnR = xaBeX64NewLbl(".Lseldn_", tail(lfR));
-  const ldn = head(ldnR);
-  const __th_1 = tail(ldnR);
-  const __th_2 = xaBeX64LoadOpGpr(opC, 11n, locMap, vmap, fr, null, dataMap, __th_1);
-  const __th_3 = xaBeX64Emit([28n, 11n, 11n], __th_2);
-  const __th_4 = xaBeX64Emit([5n, "e", lf], __th_3);
-  const __th_5 = xaBeX64MoveOpToXloc(d0Xloc, opT, locMap, vmap, fr, null, dataMap, __th_4);
-  const __th_6 = xaBeX64Emit([7n, ldn], __th_5);
-  const __th_7 = xaBeX64Emit([0n, lf], __th_6);
-  const __th_8 = xaBeX64MoveOpToXloc(d0Xloc, opF, locMap, vmap, fr, null, dataMap, __th_7);
-  return xaBeX64Emit([0n, ldn], __th_8);
+  if ((al_truthy(xaBeX64SelScalarXlocP(d0Xloc)) &&
+    al_truthy(xaBeX64SelScalarOpP(opT, locMap, vmap, fr)) &&
+    al_truthy(xaBeX64SelScalarOpP(opF, locMap, vmap, fr)))) {
+    return xaBeX64EmitSelCmovSpill(d0Xloc, opC, opT, opF, locMap, vmap, fr, dataMap, st);
+  } else {
+    const lfR = xaBeX64NewLbl(".Lself_", st);
+    const lf = head(lfR);
+    const ldnR = xaBeX64NewLbl(".Lseldn_", tail(lfR));
+    const ldn = head(ldnR);
+    const __th_1 = tail(ldnR);
+    const __th_2 = xaBeX64LoadOpGpr(opC, 11n, locMap, vmap, fr, null, dataMap, __th_1);
+    const __th_3 = xaBeX64Emit([28n, 11n, 11n], __th_2);
+    const __th_4 = xaBeX64Emit([5n, "e", lf], __th_3);
+    const __th_5 = xaBeX64MoveOpToXloc(d0Xloc, opT, locMap, vmap, fr, null, dataMap, __th_4);
+    const __th_6 = xaBeX64Emit([7n, ldn], __th_5);
+    const __th_7 = xaBeX64Emit([0n, lf], __th_6);
+    const __th_8 = xaBeX64MoveOpToXloc(d0Xloc, opF, locMap, vmap, fr, null, dataMap, __th_7);
+    return xaBeX64Emit([0n, ldn], __th_8);
+  }
 }
 
 /** Lower l.select: use branchless `test` + `cmovcc` when safe (handling dst==cond/true/false aliases), else branch. */

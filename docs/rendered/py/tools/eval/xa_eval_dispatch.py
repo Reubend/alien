@@ -149,7 +149,7 @@ def xae_dispatch_pure_tail(bname, arg_vals, genv):
     elif al_equal(__xar_case_k, sym("ffi-ptr-null?")):
         p = xae_expect_int(xae_arity1(arg_vals, "ffi-ptr-null?"), "ffi-ptr-null?")
         return al_bool(al_num_eq(p, 0))
-    elif al_equal(__xar_case_k, sym("ffi-ptr-add")) or al_equal(__xar_case_k, sym("ffi-read-bytes")) or al_equal(__xar_case_k, sym("ffi-write-bytes")) or al_equal(__xar_case_k, sym("ffi-read-str")) or al_equal(__xar_case_k, sym("ffi-read-cstr")) or al_equal(__xar_case_k, sym("ffi-read-i64")) or al_equal(__xar_case_k, sym("ffi-read-i64-fx")) or al_equal(__xar_case_k, sym("ffi-write-i64")) or al_equal(__xar_case_k, sym("ffi-read-i32")) or al_equal(__xar_case_k, sym("ffi-read-u32")) or al_equal(__xar_case_k, sym("ffi-write-i32")) or al_equal(__xar_case_k, sym("ffi-read-f64")) or al_equal(__xar_case_k, sym("ffi-write-f64")) or al_equal(__xar_case_k, sym("ffi-read-f32")) or al_equal(__xar_case_k, sym("ffi-write-f32")) or al_equal(__xar_case_k, sym("ffi-read-u32-be")) or al_equal(__xar_case_k, sym("ffi-write-u32-be")) or al_equal(__xar_case_k, sym("ffi-read-u64-be")) or al_equal(__xar_case_k, sym("ffi-write-u64-be")) or al_equal(__xar_case_k, sym("ffi-find-json-special")) or al_equal(__xar_case_k, sym("ffi-skip-json-ws")) or al_equal(__xar_case_k, sym("ffi-read-u8")) or al_equal(__xar_case_k, sym("ffi-write-u8")) or al_equal(__xar_case_k, sym("ffi-memcpy")) or al_equal(__xar_case_k, sym("ffi-memset")) or al_equal(__xar_case_k, sym("ffi-span-eq")) or al_equal(__xar_case_k, sym("ffi-memeq")) or al_equal(__xar_case_k, sym("ffi-copy-at")) or al_equal(__xar_case_k, sym("ffi-scan-copy-json-str")) or al_equal(__xar_case_k, sym("ffi-parse-i64-to")) or al_equal(__xar_case_k, sym("ffi-parse-f64-to")) or al_equal(__xar_case_k, sym("ffi-read-leb128-to")) or al_equal(__xar_case_k, sym("ffi-read-zigzag-to")) or al_equal(__xar_case_k, sym("ffi-read-zigzag-array")) or al_equal(__xar_case_k, sym("ffi-write-leb128")) or al_equal(__xar_case_k, sym("ffi-write-zigzag")) or al_equal(__xar_case_k, sym("ffi-write-zigzag-from")) or al_equal(__xar_case_k, sym("ffi-write-zigzag-array")) or al_equal(__xar_case_k, sym("ffi-write-i64-dec")) or al_equal(__xar_case_k, sym("ffi-read-f64-vec")) or al_equal(__xar_case_k, sym("ffi-read-f64-vec-into!")) or al_equal(__xar_case_k, sym("ffi-write-f64-vec")) or al_equal(__xar_case_k, sym("ffi-read-i64-vec")) or al_equal(__xar_case_k, sym("ffi-write-i64-vec")) or al_equal(__xar_case_k, sym("ffi-f64-dot-ptr")) or al_equal(__xar_case_k, sym("ffi-f64-dot-norm-ptr")) or al_equal(__xar_case_k, sym("ffi-alloc-buf")) or al_equal(__xar_case_k, sym("ffi-free-buf")) or al_equal(__xar_case_k, sym("ffi-state-get")) or al_equal(__xar_case_k, sym("ffi-state-set")) or al_equal(__xar_case_k, sym("ffi-secret-alloc")) or al_equal(__xar_case_k, sym("ffi-zeroize!")) or al_equal(__xar_case_k, sym("secret-slot-from-ffi")):
+    elif al_equal(__xar_case_k, sym("ffi-ptr-add")) or al_equal(__xar_case_k, sym("ffi-read-bytes")) or al_equal(__xar_case_k, sym("ffi-write-bytes")) or al_equal(__xar_case_k, sym("ffi-read-str")) or al_equal(__xar_case_k, sym("ffi-read-cstr")) or al_equal(__xar_case_k, sym("ffi-read-i64")) or al_equal(__xar_case_k, sym("ffi-read-i64-fx")) or al_equal(__xar_case_k, sym("ffi-write-i64")) or al_equal(__xar_case_k, sym("ffi-read-i32")) or al_equal(__xar_case_k, sym("ffi-read-u32")) or al_equal(__xar_case_k, sym("ffi-write-i32")) or al_equal(__xar_case_k, sym("ffi-read-f64")) or al_equal(__xar_case_k, sym("ffi-write-f64")) or al_equal(__xar_case_k, sym("ffi-read-f32")) or al_equal(__xar_case_k, sym("ffi-write-f32")) or al_equal(__xar_case_k, sym("ffi-read-u32-be")) or al_equal(__xar_case_k, sym("ffi-write-u32-be")) or al_equal(__xar_case_k, sym("ffi-read-u64-be")) or al_equal(__xar_case_k, sym("ffi-write-u64-be")) or al_equal(__xar_case_k, sym("ffi-find-json-special")) or al_equal(__xar_case_k, sym("ffi-skip-json-ws")) or al_equal(__xar_case_k, sym("ffi-read-u8")) or al_equal(__xar_case_k, sym("ffi-write-u8")) or al_equal(__xar_case_k, sym("ffi-memcpy")) or al_equal(__xar_case_k, sym("ffi-memset")) or al_equal(__xar_case_k, sym("ffi-span-eq")) or al_equal(__xar_case_k, sym("ffi-memeq")) or al_equal(__xar_case_k, sym("ffi-copy-at")) or al_equal(__xar_case_k, sym("ffi-scan-copy-json-str")) or al_equal(__xar_case_k, sym("ffi-parse-i64-to")) or al_equal(__xar_case_k, sym("ffi-parse-f64-to")) or al_equal(__xar_case_k, sym("ffi-read-leb128-to")) or al_equal(__xar_case_k, sym("ffi-read-zigzag-to")) or al_equal(__xar_case_k, sym("ffi-read-zigzag-array")) or al_equal(__xar_case_k, sym("ffi-write-leb128")) or al_equal(__xar_case_k, sym("ffi-write-zigzag")) or al_equal(__xar_case_k, sym("ffi-write-zigzag-from")) or al_equal(__xar_case_k, sym("ffi-write-zigzag-array")) or al_equal(__xar_case_k, sym("ffi-write-i64-dec")) or al_equal(__xar_case_k, sym("ffi-read-f64-vec")) or al_equal(__xar_case_k, sym("ffi-read-f64-vec-into!")) or al_equal(__xar_case_k, sym("ffi-write-f64-vec")) or al_equal(__xar_case_k, sym("ffi-read-i64-vec")) or al_equal(__xar_case_k, sym("ffi-write-i64-vec")) or al_equal(__xar_case_k, sym("ffi-f64-dot-ptr")) or al_equal(__xar_case_k, sym("ffi-f64-dot-norm-ptr")) or al_equal(__xar_case_k, sym("ffi-alloc-buf")) or al_equal(__xar_case_k, sym("ffi-free-buf")) or al_equal(__xar_case_k, sym("ffi-state-get")) or al_equal(__xar_case_k, sym("ffi-state-set")) or al_equal(__xar_case_k, sym("ffi-secret-alloc")) or al_equal(__xar_case_k, sym("ffi-zeroize!")) or al_equal(__xar_case_k, sym("secret-slot-from-ffi")) or al_equal(__xar_case_k, sym("ffi-aes128-gcm-seal")) or al_equal(__xar_case_k, sym("ffi-aes128-gcm-open")) or al_equal(__xar_case_k, sym("ffi-aes256-gcm-seal")) or al_equal(__xar_case_k, sym("ffi-aes256-gcm-open")) or al_equal(__xar_case_k, sym("ffi-chacha20-poly1305-seal")) or al_equal(__xar_case_k, sym("ffi-chacha20-poly1305-open")) or al_equal(__xar_case_k, sym("ffi-sha256")) or al_equal(__xar_case_k, sym("ffi-hmac-sha256")):
         return xae_raise(("FFI error: cannot execute foreign memory builtin '" + str(bname) + "' in alien-eval interpreter (compile with --out-obj)"))
     elif al_equal(__xar_case_k, sym("sys-fd-read-ptr")) or al_equal(__xar_case_k, sym("sys-fd-read-exact-ptr")) or al_equal(__xar_case_k, sym("sys-fd-write-ptr")) or al_equal(__xar_case_k, sym("sys-fd-read-bytes")) or al_equal(__xar_case_k, sym("sys-fd-write-bytes")):
         return xae_raise(("IO error: cannot execute raw-fd I/O builtin '" + str(bname) + "' in alien-eval interpreter (compile with --out-obj)"))
@@ -1067,6 +1067,14 @@ def xae_make_env_ex(is_child: bool) -> list[Any]:
         sym("ffi-secret-alloc"),
         sym("ffi-zeroize!"),
         sym("secret-slot-from-ffi"),
+        sym("ffi-aes128-gcm-seal"),
+        sym("ffi-aes128-gcm-open"),
+        sym("ffi-aes256-gcm-seal"),
+        sym("ffi-aes256-gcm-open"),
+        sym("ffi-chacha20-poly1305-seal"),
+        sym("ffi-chacha20-poly1305-open"),
+        sym("ffi-sha256"),
+        sym("ffi-hmac-sha256"),
         sym("sys-fd-read-ptr"),
         sym("sys-fd-read-exact-ptr"),
         sym("sys-fd-write-ptr"),
@@ -1197,6 +1205,14 @@ def xae_make_pure_env() -> list[Any]:
         sym("ffi-secret-alloc"),
         sym("ffi-zeroize!"),
         sym("secret-slot-from-ffi"),
+        sym("ffi-aes128-gcm-seal"),
+        sym("ffi-aes128-gcm-open"),
+        sym("ffi-aes256-gcm-seal"),
+        sym("ffi-aes256-gcm-open"),
+        sym("ffi-chacha20-poly1305-seal"),
+        sym("ffi-chacha20-poly1305-open"),
+        sym("ffi-sha256"),
+        sym("ffi-hmac-sha256"),
         sym("sys-fd-read-ptr"),
         sym("sys-fd-read-exact-ptr"),
         sym("sys-fd-write-ptr"),

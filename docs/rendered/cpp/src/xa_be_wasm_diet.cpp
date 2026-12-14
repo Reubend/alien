@@ -6862,7 +6862,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       ),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("if"), sexp(al_sym("<="), al_sym("nblks"), int64_t{0}), sexp(al_sym("ret"))),
       al_list(
         al_sym("let"),

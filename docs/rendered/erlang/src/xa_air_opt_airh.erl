@@ -399,7 +399,8 @@ xa_air_opt_h_rt_proven_fact(Rtn) ->
                     (Rtn =:= "rt_ffi_write_zigzag_from") orelse
                     (Rtn =:= "rt_ffi_write_zigzag_array") orelse
                     (Rtn =:= "rt_ffi_write_bytes") orelse
-                    (Rtn =:= "rt_ffi_write_i64_dec")) of
+                    (Rtn =:= "rt_ffi_write_i64_dec") orelse
+                    al_truthy(xa_word_rt_zc_ffi_p(Rtn))) of
                     true -> "fix";
                     false -> case ((Rtn =:= "rt_ffi_write_i64") orelse
                         (Rtn =:= "rt_ffi_write_i32") orelse

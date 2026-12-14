@@ -3809,6 +3809,7 @@ func xaRtAeadNeededP(_ rtNames: Any?) -> Any? {
         (xaSbHasP("rt_b_bytes_sha384", rtNames)) != nil ||
         (xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames)) != nil ||
         (xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames)) != nil ||
+        (xaSbHasP("rt_w1d_aead_hw_flags", rtNames)) != nil ||
         (xaSbHasP("rt_w1d_pqc_hw_flags", rtNames)) != nil ||
         xaRtAeadSimdNeededP(rtNames) != nil)
 }

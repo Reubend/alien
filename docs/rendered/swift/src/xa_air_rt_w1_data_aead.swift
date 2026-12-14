@@ -7,6 +7,9 @@ func xaAirRtW1dAeadData() -> Any? {
     return xaAppendFast(
         [
             ["data", "rt_d_aead_hw_flags", "raw", [0, 0, 0, 0, 0, 0, 0, 0]],
+            ["data", "rt_d_aead_no_hw", "string", "ALIEN_NO_HW_AEAD"],
+            ["data", "rt_d_a64_sha2", "string", "ALIEN_A64_SHA2"],
+            ["data", "rt_d_sha_hw_probed", "raw", [0, 0, 0, 0, 0, 0, 0, 0]],
             ["data", "rt_d_aead_bad_key", "string", "AEAD: invalid key length\n"],
             ["data", "rt_d_aead_bad_nonce", "string", "AEAD: invalid nonce length\n"],
             ["data", "rt_d_aead_bad_blk", "string", "AES-128-ECB: block must be 16 bytes\n"],
@@ -288,7 +291,7 @@ private func xaAirRtW1dAesSubBytesRoutine() -> Any? {
         [["x", "i64"]],
         "->",
         ["i64"],
-        ["attrs", "noguard"],
+        ["attrs", "noguard", "no-tc"],
         [
             "let*",
             [
@@ -327,7 +330,7 @@ private func xaAirRtW1dAesEncPlanesRoutine() -> Any? {
         [["rkp", "ptr"], ["nr", "i64"], ["pl", "ptr"]],
         "->",
         nil,
-        ["attrs", "noguard"],
+        ["attrs", "noguard", "no-tc"],
         [
             "let",
             [
@@ -493,7 +496,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["z", "ptr"]],
             "->",
             ["i64"],
-            ["attrs", "noguard", "noinline"],
+            ["attrs", "noguard", "no-tc", "noinline"],
             [
                 "let*",
                 [
@@ -532,7 +535,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             nil,
             "->",
             nil,
-            ["attrs", "noguard", "noinline"],
+            ["attrs", "noguard", "no-tc", "noinline"],
             [
                 "let",
                 [["buf", "ptr", ["alloca", 3072]]],
@@ -546,7 +549,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["kp", "i64"], ["rk", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["rc", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_aes_rcon"]]]]],
@@ -619,7 +622,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["kp", "i64"], ["rk", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["rc", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_aes_rcon"]]]]],
@@ -670,7 +673,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["bp", "i64"], ["pl", "ptr"], ["sh", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -722,7 +725,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["pl", "ptr"], ["sh", "i64"], ["op", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [
@@ -763,7 +766,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["rk", "ptr"], ["nr", "i64"], ["rkp", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["r", "i64", 0], ["m", "i64", 16843009]],
@@ -818,7 +821,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["rk", "ptr"], ["nr", "i64"], ["inp", "i64"], ["outp", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["rkp", "ptr", ["alloca", 960]], ["pl", "ptr", ["alloca", 64]]],
@@ -836,7 +839,7 @@ private func xaAirRtW1dAeadAesSw() -> Any? {
             [["kp", "i64"], ["nr", "i64"], ["bp", "i64"], ["op", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard", "noinline"],
+            ["attrs", "noguard", "no-tc", "noinline"],
             [
                 "let",
                 [["rk", "ptr", ["alloca", 240]]],
@@ -862,7 +865,7 @@ private func xaAirRtW1dAeadGhashSw() -> Any? {
             [["x", "ptr"], ["h", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -913,7 +916,7 @@ private func xaAirRtW1dAeadGhashSw() -> Any? {
             [["x", "ptr"], ["h", "ptr"], ["bp", "i64"], ["blen", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["pos", "i64", 0], ["tmp", "ptr", ["alloca", 16]]],
@@ -938,10 +941,19 @@ private func xaAirRtW1dAeadGhashSw() -> Any? {
                     ["<", "pos", "blen"],
                     [
                         "let",
-                        [["rem", "i64", ["-", "blen", "pos"]]],
+                        [
+                            ["rem", "i64", ["and", ["-", "blen", "pos"], 15]],
+                            ["sp", "ptr", ["i64->ptr", ["+", "bp", "pos"]]],
+                            ["i", "i64", 0]
+                        ],
                         ["store", "i64", "tmp", 0, 0],
                         ["store", "i64", "tmp", 8, 0],
-                        ["memcpy", "tmp", ["i64->ptr", ["+", "bp", "pos"]], "rem"],
+                        [
+                            "while",
+                            ["<", "i", "rem"],
+                            ["store", "i8", "tmp", "i", ["load", "i8", "sp", "i"]],
+                            ["set!", "i", ["+", "i", 1]]
+                        ],
                         [
                             "store",
                             "i64",
@@ -967,7 +979,7 @@ private func xaAirRtW1dAeadGhashSw() -> Any? {
             [["x", "ptr"], ["h", "ptr"], ["ej0", "ptr"], ["alen", "i64"], ["ilen", "i64"], ["tp", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             ["store", "i64", "x", 0, ["xor", ["load", "i64", "x", 0], ["shl", "alen", 3]]],
             ["store", "i64", "x", 8, ["xor", ["load", "i64", "x", 8], ["shl", "ilen", 3]]],
             ["call-void", "rt_w1d_ghash_mul_sw", "x", "h"],
@@ -992,7 +1004,7 @@ private func xaAirRtW1dAeadGhashSw() -> Any? {
             [["p", "ptr"], ["n", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["base", "i64", ["ptr->i64", "p"]], ["i", "i64", 0]],
@@ -1017,7 +1029,7 @@ private func xaAirRtW1dAeadGcmSw() -> Any? {
             [["ctx", "ptr"], ["nr", "i64"]],
             "->",
             ["i64"],
-            ["attrs", "noguard", "noinline"],
+            ["attrs", "noguard", "no-tc", "noinline"],
             [
                 "let*",
                 [
@@ -1084,89 +1096,96 @@ private func xaAirRtW1dAeadGcmSw() -> Any? {
                             [["tag", "ptr", ["alloca", 16]]],
                             ["call-void", "rt_w1d_ghash_update_sw", "x", "h", "inp", "ilen"],
                             ["call-void", "rt_w1d_gcm_tag_sw", "x", "h", "ej0", "alen", "ilen", "tag"],
-                            [
-                                "if",
-                                ["!=", ["call", "rt_w1d_aead_tag_eq", ["ptr->i64", "tag"], "tagp"], 1],
-                                ["set!", "ok", 0]
-                            ],
+                            ["set!", "ok", ["call", "rt_w1d_aead_tag_eq", ["ptr->i64", "tag"], "tagp"]],
                             ["call-void", "rt_w1d_aead_zero_buf", "tag", 16]
                         ]
                     ],
                     [
-                        "if",
-                        ["==", "ok", 1],
+                        "let",
                         [
-                            "progn",
+                            ["mask", "i64", ["-", 0, "ok"]],
+                            [
+                                "ctr",
+                                "i64",
+                                ["and", ["+", ["zext", "i64", ["bswap32", ["load", "i32", "j0", 12]]], 1], 4294967295]
+                            ],
+                            ["pos", "i64", 0]
+                        ],
+                        [
+                            "while",
+                            ["<", "pos", "ilen"],
+                            ["store", "i32", "j0", 12, ["bswap32", ["trunc", "i32", "ctr"]]],
+                            ["set!", "ctr", ["and", ["+", "ctr", 1], 4294967295]],
+                            ["call-void", "rt_w1d_aes_enc_sw", "rk", "nr", ["ptr->i64", "j0"], ["ptr->i64", "ks"]],
                             [
                                 "let",
+                                [["rem", "i64", ["-", "ilen", "pos"]]],
                                 [
-                                    [
-                                        "ctr",
-                                        "i64",
-                                        ["and", ["+", ["zext", "i64", ["bswap32", ["load", "i32", "j0", 12]]], 1], 4294967295]
-                                    ],
-                                    ["pos", "i64", 0]
-                                ],
-                                [
-                                    "while",
-                                    ["<", "pos", "ilen"],
-                                    ["store", "i32", "j0", 12, ["bswap32", ["trunc", "i32", "ctr"]]],
-                                    ["set!", "ctr", ["and", ["+", "ctr", 1], 4294967295]],
-                                    ["call-void", "rt_w1d_aes_enc_sw", "rk", "nr", ["ptr->i64", "j0"], ["ptr->i64", "ks"]],
+                                    "if",
+                                    [">=", "rem", 16],
                                     [
                                         "let",
-                                        [["rem", "i64", ["-", "ilen", "pos"]]],
                                         [
-                                            "if",
-                                            [">=", "rem", 16],
+                                            ["ip", "ptr", ["i64->ptr", ["+", "inp", "pos"]]],
+                                            ["op", "ptr", ["i64->ptr", ["+", "outp", "pos"]]]
+                                        ],
+                                        [
+                                            "store",
+                                            "i64",
+                                            "op",
+                                            0,
+                                            ["and", ["xor", ["load", "i64", "ip", 0], ["load", "i64", "ks", 0]], "mask"]
+                                        ],
+                                        [
+                                            "store",
+                                            "i64",
+                                            "op",
+                                            8,
+                                            ["and", ["xor", ["load", "i64", "ip", 8], ["load", "i64", "ks", 8]], "mask"]
+                                        ],
+                                        ["set!", "pos", ["+", "pos", 16]]
+                                    ],
+                                    [
+                                        "let",
+                                        [["k", "i64", 0]],
+                                        [
+                                            "while",
+                                            ["<", "k", "rem"],
                                             [
-                                                "let",
+                                                "store",
+                                                "i8",
+                                                ["i64->ptr", ["+", "outp", ["+", "pos", "k"]]],
+                                                0,
                                                 [
-                                                    ["ip", "ptr", ["i64->ptr", ["+", "inp", "pos"]]],
-                                                    ["op", "ptr", ["i64->ptr", ["+", "outp", "pos"]]]
-                                                ],
-                                                ["store", "i64", "op", 0, ["xor", ["load", "i64", "ip", 0], ["load", "i64", "ks", 0]]],
-                                                ["store", "i64", "op", 8, ["xor", ["load", "i64", "ip", 8], ["load", "i64", "ks", 8]]],
-                                                ["set!", "pos", ["+", "pos", 16]]
-                                            ],
-                                            [
-                                                "let",
-                                                [["k", "i64", 0]],
-                                                [
-                                                    "while",
-                                                    ["<", "k", "rem"],
+                                                    "trunc",
+                                                    "i8",
                                                     [
-                                                        "store",
-                                                        "i8",
-                                                        ["i64->ptr", ["+", "outp", ["+", "pos", "k"]]],
-                                                        0,
+                                                        "and",
                                                         [
-                                                            "trunc",
-                                                            "i8",
-                                                            [
-                                                                "xor",
-                                                                ["zext", "i64", ["load", "i8", ["i64->ptr", ["+", "inp", ["+", "pos", "k"]]], 0]],
-                                                                ["zext", "i64", ["load", "i8", "ks", "k"]]
-                                                            ]
-                                                        ]
-                                                    ],
-                                                    ["set!", "k", ["+", "k", 1]]
-                                                ],
-                                                ["set!", "pos", "ilen"]
-                                            ]
-                                        ]
+                                                            "xor",
+                                                            ["zext", "i64", ["load", "i8", ["i64->ptr", ["+", "inp", ["+", "pos", "k"]]], 0]],
+                                                            ["zext", "i64", ["load", "i8", "ks", "k"]]
+                                                        ],
+                                                        "mask"
+                                                    ]
+                                                ]
+                                            ],
+                                            ["set!", "k", ["+", "k", 1]]
+                                        ],
+                                        ["set!", "pos", "ilen"]
                                     ]
                                 ]
-                            ],
-                            [
-                                "if",
-                                ["==", "isdec", 0],
-                                [
-                                    "progn",
-                                    ["call-void", "rt_w1d_ghash_update_sw", "x", "h", "outp", "ilen"],
-                                    ["call-void", "rt_w1d_gcm_tag_sw", "x", "h", "ej0", "alen", "ilen", ["i64->ptr", "tagp"]]
-                                ]
                             ]
+                        ]
+                    ],
+                    ["if", ["and", ["!=", "isdec", 0], [">", "ilen", 0]], ["fence"]],
+                    [
+                        "if",
+                        ["==", "isdec", 0],
+                        [
+                            "progn",
+                            ["call-void", "rt_w1d_ghash_update_sw", "x", "h", "outp", "ilen"],
+                            ["call-void", "rt_w1d_gcm_tag_sw", "x", "h", "ej0", "alen", "ilen", ["i64->ptr", "tagp"]]
                         ]
                     ],
                     ["call-void", "rt_w1d_aead_zero_buf", "rk", 240],
@@ -1186,7 +1205,7 @@ private func xaAirRtW1dAeadGcmSw() -> Any? {
             [["ctx", "ptr"], ["nr", "i64"]],
             "->",
             ["i64"],
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["ok", "i64", ["call", "rt_w1d_aes_gcm_sw_inner", "ctx", "nr"]]],
@@ -1206,7 +1225,7 @@ private func xaAirRtW1dAeadChachaSw() -> Any? {
             [["kp", "i64"], ["np", "i64"], ["ctr", "i64"], ["out64", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -1339,7 +1358,7 @@ private func xaAirRtW1dAeadChachaSw() -> Any? {
             [["kp", "i64"], ["np", "i64"], ["ctr", "i64"], ["inp", "i64"], ["ilen", "i64"], ["outp", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["ks", "ptr", ["alloca", 64]], ["pos", "i64", 0]],
@@ -1405,6 +1424,95 @@ private func xaAirRtW1dAeadChachaSw() -> Any? {
                     ["call-void", "rt_w1d_aead_zero_buf", "ks", 64]
                 ]
             ]
+        ],
+        [
+            "routine",
+            "rt_w1d_chacha20_xor_open_sw",
+            [
+                ["kp", "i64"],
+                ["np", "i64"],
+                ["inp", "i64"],
+                ["ilen", "i64"],
+                ["outp", "i64"],
+                ["mask", "i64"]
+            ],
+            "->",
+            nil,
+            ["attrs", "noguard", "no-tc"],
+            [
+                "let",
+                [["ks", "ptr", ["alloca", 64]], ["ctr", "i64", 1], ["pos", "i64", 0]],
+                [
+                    "while",
+                    ["<", "pos", "ilen"],
+                    ["call-void", "rt_w1d_chacha20_block_sw", "kp", "np", "ctr", "ks"],
+                    ["set!", "ctr", ["and", ["+", "ctr", 1], 4294967295]],
+                    [
+                        "let",
+                        [["rem", "i64", ["-", "ilen", "pos"]]],
+                        [
+                            "if",
+                            [">=", "rem", 64],
+                            [
+                                "let",
+                                [["j", "i64", 0]],
+                                [
+                                    "while",
+                                    ["<", "j", 64],
+                                    [
+                                        "store",
+                                        "i64",
+                                        ["i64->ptr", ["+", "outp", ["+", "pos", "j"]]],
+                                        0,
+                                        [
+                                            "and",
+                                            [
+                                                "xor",
+                                                ["load", "i64", ["i64->ptr", ["+", "inp", ["+", "pos", "j"]]], 0],
+                                                ["load", "i64", "ks", "j"]
+                                            ],
+                                            "mask"
+                                        ]
+                                    ],
+                                    ["set!", "j", ["+", "j", 8]]
+                                ],
+                                ["set!", "pos", ["+", "pos", 64]]
+                            ],
+                            [
+                                "let",
+                                [["k", "i64", 0]],
+                                [
+                                    "while",
+                                    ["<", "k", "rem"],
+                                    [
+                                        "store",
+                                        "i8",
+                                        ["i64->ptr", ["+", "outp", ["+", "pos", "k"]]],
+                                        0,
+                                        [
+                                            "trunc",
+                                            "i8",
+                                            [
+                                                "and",
+                                                [
+                                                    "xor",
+                                                    ["zext", "i64", ["load", "i8", ["i64->ptr", ["+", "inp", ["+", "pos", "k"]]], 0]],
+                                                    ["zext", "i64", ["load", "i8", "ks", "k"]]
+                                                ],
+                                                "mask"
+                                            ]
+                                        ]
+                                    ],
+                                    ["set!", "k", ["+", "k", 1]]
+                                ],
+                                ["set!", "pos", "ilen"]
+                            ]
+                        ]
+                    ]
+                ],
+                ["if", [">", "ilen", 0], ["fence"]],
+                ["call-void", "rt_w1d_aead_zero_buf", "ks", 64]
+            ]
         ]
     ]
 }
@@ -1418,7 +1526,7 @@ private func xaAirRtW1dAeadPoly1305() -> Any? {
             [["st", "ptr"], ["bp", "i64"], ["hibit", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -1538,7 +1646,7 @@ private func xaAirRtW1dAeadPoly1305() -> Any? {
             [["st", "ptr"], ["bp", "i64"], ["blen", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let",
                 [["pos", "i64", 0], ["tmp", "ptr", ["alloca", 16]]],
@@ -1553,10 +1661,19 @@ private func xaAirRtW1dAeadPoly1305() -> Any? {
                     ["<", "pos", "blen"],
                     [
                         "let",
-                        [["rem", "i64", ["-", "blen", "pos"]]],
+                        [
+                            ["rem", "i64", ["and", ["-", "blen", "pos"], 15]],
+                            ["sp", "ptr", ["i64->ptr", ["+", "bp", "pos"]]],
+                            ["i", "i64", 0]
+                        ],
                         ["store", "i64", "tmp", 0, 0],
                         ["store", "i64", "tmp", 8, 0],
-                        ["memcpy", "tmp", ["i64->ptr", ["+", "bp", "pos"]], "rem"],
+                        [
+                            "while",
+                            ["<", "i", "rem"],
+                            ["store", "i8", "tmp", "i", ["load", "i8", "sp", "i"]],
+                            ["set!", "i", ["+", "i", 1]]
+                        ],
                         ["call-void", "rt_w1d_poly1305_blk", "st", ["ptr->i64", "tmp"], 16777216]
                     ]
                 ]
@@ -1575,7 +1692,7 @@ private func xaAirRtW1dAeadPoly1305() -> Any? {
             ],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -1721,38 +1838,16 @@ private func xaAirRtW1dAeadPoly1305() -> Any? {
     ]
 }
 
-/// Lazy HW capability fetch, CT tag compare, GCM dispatch, and AES-128 ECB builtin entrypoint.
+/// CT tag compare, GCM dispatch, and AES-128 ECB builtin entrypoint (`rt_w1d_aead_hw_flags` lives in `xa_air_rt_w1_data_zc_crypto.aln`).
 private func xaAirRtW1dAeadAesDispatch() -> Any? {
     return [
-        [
-            "routine",
-            "rt_w1d_aead_hw_flags",
-            nil,
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
-            [
-                "let*",
-                [
-                    ["p", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_aead_hw_flags"]]]],
-                    ["f", "i64", ["load", "i64", "p", 0]]
-                ],
-                ["if", ["!=", "f", 0], ["ret", "f"]],
-                [
-                    "let",
-                    [["v", "i64", ["call", "rt_aead_hw_probe", 0]]],
-                    ["store", "i64", "p", 0, "v"],
-                    ["ret", "v"]
-                ]
-            ]
-        ],
         [
             "routine",
             "rt_w1d_aead_tag_eq",
             [["a", "i64"], ["b", "i64"]],
             "->",
             ["i64"],
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -1768,7 +1863,7 @@ private func xaAirRtW1dAeadAesDispatch() -> Any? {
                         ]
                     ]
                 ],
-                ["ret", ["if", ["==", "d", 0], 1, 0]]
+                ["ret", ["select", ["==", "d", 0], 1, 0]]
             ]
         ],
         [
@@ -1777,7 +1872,7 @@ private func xaAirRtW1dAeadAesDispatch() -> Any? {
             [["ctx", "ptr"], ["nr", "i64"]],
             "->",
             ["i64"],
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             ["store", "i64", "ctx", 72, ["call", "rt_w1d_aead_hw_flags"]],
             [
                 "if",
@@ -2141,7 +2236,7 @@ private func xaAirRtW1dAeadCcBuiltins() -> Any? {
             [["ctx", "ptr"], ["inp", "i64"], ["ilen", "i64"], ["outp", "i64"], ["isdec", "i64"]],
             "->",
             ["i64"],
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             ["store", "i64", "ctx", 32, "inp"],
             ["store", "i64", "ctx", 40, "ilen"],
             ["store", "i64", "ctx", 48, "outp"],
@@ -2173,7 +2268,7 @@ private func xaAirRtW1dAeadCcBuiltins() -> Any? {
             [["ctx", "ptr"], ["kp", "i64"], ["np", "i64"], ["ap", "i64"], ["alen", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             ["store", "i64", "ctx", 0, "kp"],
             ["store", "i64", "ctx", 8, "np"],
             ["store", "i64", "ctx", 16, "ap"],
@@ -7218,7 +7313,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["dummy", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 1]
             ],
             [
@@ -7227,7 +7322,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["st", "i64"], ["blk", "i64"], ["n", "i64"], ["kp", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -7236,7 +7331,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["dummy", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 1]
             ],
             [
@@ -7245,7 +7340,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -7254,7 +7349,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -7263,7 +7358,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -7272,7 +7367,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -7463,7 +7558,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["dummy", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 1]
             ],
             [
@@ -7472,7 +7567,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["st", "i64"], ["blk", "i64"], ["n", "i64"], ["kp", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7481,7 +7576,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["dummy", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 1]
             ],
             [
@@ -7490,7 +7585,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7499,7 +7594,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7508,7 +7603,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7517,7 +7612,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7526,7 +7621,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["dummy", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 1]
             ],
             [
@@ -7535,7 +7630,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["stp", "i64"], ["rcp", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -7544,7 +7639,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["stp", "i64"], ["rcp", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7553,7 +7648,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["vp", "i64"], ["mode", "i64"], ["zt", "i64"], ["aux", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -7562,7 +7657,7 @@ func xaAirRtW1dAeadA64Stubs() -> Any? {
                 [["dp", "i64"], ["ap", "i64"], ["bp", "i64"], ["ctl", "i64"], ["asb", "i64"], ["zt", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [

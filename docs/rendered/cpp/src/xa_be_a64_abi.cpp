@@ -772,6 +772,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return int64_t{8};
   } else if (al_truthy(xa_word_rt_arity9_p(rt_name))) {
     return int64_t{9};
+  } else if (al_truthy(xa_word_rt_arity12_p(rt_name))) {
+    return int64_t{12};
   } else {
     const auto xar_case_k = al_len(rt_name);
     if (al_is_int(xar_case_k)) {

@@ -354,16 +354,17 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
         vec![vec![sym("st"), sym("ptr")], vec![sym("blk"), sym("i64")], vec![sym("nblks"), sym("i64")]],
         sym("->"),
         None,
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs"), sym("noguard"), sym("no-tc")],
         vec![sym("if"), vec![sym("<="), sym("nblks"), 0], vec![sym("ret")]],
         vec![
             sym("let"),
             vec![
-                vec![sym("wbuf"), sym("ptr"), vec![sym("alloca"), 264]],
+                vec![sym("wbuf"), sym("ptr"), vec![sym("alloca"), 256]],
+                vec![sym("stslot"), sym("ptr"), vec![sym("alloca"), 8]],
                 vec![sym("bp"), sym("ptr"), vec![sym("i64->ptr"), sym("blk")]],
                 vec![sym("nrem"), sym("i64"), sym("nblks")]
             ],
-            vec![sym("store"), sym("i64"), sym("wbuf"), 256, vec![sym("ptr->i64"), sym("st")]],
+            vec![sym("store"), sym("i64"), sym("stslot"), 0, vec![sym("ptr->i64"), sym("st")]],
             vec![
                 sym("while"),
                 vec![sym(">"), sym("nrem"), 0],
@@ -373,7 +374,7 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
                         vec![
                             sym("stp0"),
                             sym("ptr"),
-                            vec![sym("i64->ptr"), vec![sym("load"), sym("i64"), sym("wbuf"), 256]]
+                            vec![sym("i64->ptr"), vec![sym("load"), sym("i64"), sym("stslot"), 0]]
                         ],
                         vec![
                             sym("kptr"),
@@ -421,15 +422,16 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
                             sym("i64"),
                             vec![sym("zext"), sym("i64"), vec![sym("load"), sym("i32"), sym("stp0"), 28]]
                         ],
-                        vec![sym("rem"), sym("i64"), 2]
+                        vec![sym("woff"), sym("i64"), 0]
                     ],
                     vec![
                         sym("progn"),
                         vec![
                             sym("while"),
-                            vec![sym(">"), sym("rem"), 0],
+                            vec![sym("<"), sym("woff"), 64],
                             vec![
                                 sym("progn"),
+                                vec![sym("set!"), sym("wp"), vec![sym("ptr+"), sym("wbuf"), sym("woff")]],
                                 cons(
                                     sym("let"),
                                     cons(
@@ -440,7 +442,7 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
                                         r0_3
                                     )
                                 ),
-                                vec![sym("set!"), sym("wp"), vec![sym("ptr+"), sym("wp"), 16]],
+                                vec![sym("set!"), sym("wp"), vec![sym("ptr+"), sym("wbuf"), vec![sym("+"), sym("woff"), 16]]],
                                 vec![sym("set!"), sym("kptr"), vec![sym("ptr+"), sym("kptr"), 32]],
                                 cons(
                                     sym("let"),
@@ -453,30 +455,31 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
                                     )
                                 ),
                                 vec![sym("set!"), sym("bp"), vec![sym("ptr+"), sym("bp"), 32]],
-                                vec![sym("set!"), sym("wp"), vec![sym("ptr+"), sym("wp"), 16]],
                                 vec![sym("set!"), sym("kptr"), vec![sym("ptr+"), sym("kptr"), 32]],
-                                vec![sym("set!"), sym("rem"), vec![sym("-"), sym("rem"), 1]]
+                                vec![sym("set!"), sym("woff"), vec![sym("+"), sym("woff"), 32]]
                             ]
                         ],
-                        vec![sym("set!"), sym("rem"), 6],
+                        vec![sym("set!"), sym("woff"), 64],
                         vec![
                             sym("while"),
-                            vec![sym(">"), sym("rem"), 0],
+                            vec![sym("<"), sym("woff"), 256],
                             cons(
                                 sym("progn"),
-                                append(
-                                    r_sched8,
-                                    vec![
-                                        vec![sym("set!"), sym("wp"), vec![sym("ptr+"), sym("wp"), 32]],
-                                        vec![sym("set!"), sym("kptr"), vec![sym("ptr+"), sym("kptr"), 64]],
-                                        vec![sym("set!"), sym("rem"), vec![sym("-"), sym("rem"), 1]]
-                                    ]
+                                cons(
+                                    vec![sym("set!"), sym("wp"), vec![sym("ptr+"), sym("wbuf"), sym("woff")]],
+                                    append(
+                                        r_sched8,
+                                        vec![
+                                            vec![sym("set!"), sym("kptr"), vec![sym("ptr+"), sym("kptr"), 64]],
+                                            vec![sym("set!"), sym("woff"), vec![sym("+"), sym("woff"), 32]]
+                                        ]
+                                    )
                                 )
                             )
                         ],
                         vec![
                             sym("let"),
-                            vec![vec![sym("stp"), sym("ptr"), vec![sym("i64->ptr"), vec![sym("load"), sym("i64"), sym("wbuf"), 256]]]],
+                            vec![vec![sym("stp"), sym("ptr"), vec![sym("i64->ptr"), vec![sym("load"), sym("i64"), sym("stslot"), 0]]]],
                             vec![
                                 sym("store"),
                                 sym("i32"),
@@ -610,7 +613,7 @@ pub fn xa_air_rt_w1d_sha256_block_routine() -> Val {
                 ],
                 vec![
                     sym("while"),
-                    vec![sym("<"), sym("wi"), 264],
+                    vec![sym("<"), sym("wi"), 256],
                     vec![
                         sym("store-rel"),
                         sym("i64"),
@@ -10909,7 +10912,10 @@ pub fn xa_air_rt_w1d_routines() -> Val {
                 xa_air_rt_w1d_hmac_routines(),
                 xa_append_fast(
                     xa_air_rt_w1d_sha1_routines(),
-                    xa_append_fast(xa_air_rt_w1d_modexp_routines(), xa_air_rt_w1d_siv_routines())
+                    xa_append_fast(
+                        xa_air_rt_w1d_modexp_routines(),
+                        xa_append_fast(xa_air_rt_w1d_siv_routines(), xa_air_rt_w1d_zc_crypto_routines())
+                    )
                 )
             )
         ),

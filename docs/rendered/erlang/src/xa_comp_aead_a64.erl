@@ -621,8 +621,7 @@ xa_a64ae_gcm_final(Acc, P) ->
     _Th27 = al_cons([movz, 14, 0, 0], _Th26),
     _Th28 = al_cons([movz, 17, 0, 0], _Th27),
     _Th29 = al_cons(['add-i', 31, 31, 352], _Th28),
-    _Th30 = al_cons(['str-x', 31, 28, 224], _Th29),
-    al_cons([ret], _Th30).
+    al_cons([ret], _Th29).
 
 %% Emit a complete AES-GCM leaf at label `lbl` for `nr` rounds with local label prefix `p`.
 %% Flow: AAD hash; open hashes the ciphertext, verifies, then runs CTR; seal runs CTR + hash, then the tag.
@@ -799,8 +798,7 @@ xa_a64ae_ecb_gen_ir(Lbl) ->
     _Th6_1 = xa_a64ae_zero_gprs([1, 2, 3, 4, 5, 6, 7, 8, 9], _Th5_1),
     _Th7 = al_cons(['add-i', 31, 31, 240], _Th6_1),
     _Th8 = al_cons([movz, 0, 0, 0], _Th7),
-    _Th9 = al_cons(['str-x', 31, 28, 224], _Th8),
-    al_cons([ret], _Th9)
+    al_cons([ret], _Th8)
 end).
 
 %% Emit `rt_aead_aes128_cbcmac_hw(x0 = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
@@ -838,8 +836,7 @@ xa_a64ae_cbcmac_ir(Lbl) ->
     _Th9 = xa_a64ae_zero_gprs([1, 2, 3, 4, 9], _Th8_1),
     _Th10 = al_cons(['add-i', 31, 31, 176], _Th9),
     _Th11 = al_cons([movz, 0, 0, 0], _Th10),
-    _Th12 = al_cons(['str-x', 31, 28, 224], _Th11),
-    al_cons([ret], _Th12)
+    al_cons([ret], _Th11)
 end).
 
 %% Emit `rt_aead_aes128_ctr_hw(x0 = ctx {key, iv, in, in_len, out}) -> 0` (4-block CTR32BE, full wipe).
@@ -922,8 +919,7 @@ xa_a64ae_ctr_ir(Lbl) ->
     _Th17_1 = xa_a64ae_zero_gprs([1, 2, 3, 4, 9, 13, 14], _Th16_1),
     _Th18_1 = al_cons(['add-i', 31, 31, 192], _Th17_1),
     _Th19_1 = al_cons([movz, 0, 0, 0], _Th18_1),
-    _Th20_1 = al_cons(['str-x', 31, 28, 224], _Th19_1),
-    al_cons([ret], _Th20_1)
+    al_cons([ret], _Th19_1)
 end).
 
 %% Emit `rt_aead_aes128_ecb_hw(x0 = ctx {key, in, out}) -> 0`, wiping the scalar and vector schedule and its frame.
@@ -953,8 +949,7 @@ xa_a64ae_ecb_ir(Lbl) ->
     _Th5 = xa_a64ae_zero_gprs([1, 2, 3, 4, 9], _Th4),
     _Th6 = al_cons(['add-i', 31, 31, 176], _Th5),
     _Th7 = al_cons([movz, 0, 0, 0], _Th6),
-    _Th8 = al_cons(['str-x', 31, 28, 224], _Th7),
-    al_cons([ret], _Th8)
+    al_cons([ret], _Th7)
 end).
 
 %% Little-endian 32-bit word of the bytes of `s` at `off..off+3`, zero past the end.
@@ -1463,8 +1458,7 @@ xa_a64cc_ir(Lbl) ->
             _Th1_4 = A5,
             _Th2_4 = al_cons(['cmp-i', 0, 0], _Th1_4),
             _Th3_3 = al_cons(['add-i', 31, 31, 64], _Th2_4),
-            _Th4_3 = al_cons(['str-x', 31, 28, 224], _Th3_3),
-            al_cons([ret], _Th4_3)
+            al_cons([ret], _Th3_3)
         end,
         ".La_cc"
     ),
@@ -1594,8 +1588,7 @@ xa_a64ae_sha512_ir(Lbl) ->
         [0, 1, 2, 3, 4, 5, 6, 7, 16, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
     ),
     _Th2_3 = al_cons([movz, 0, 1, 0], _Th1_3),
-    _Th3_3 = al_cons(['str-x', 31, 28, 224], _Th2_3),
-    al_cons([ret], _Th3_3)
+    al_cons([ret], _Th2_3)
 end).
 
 %% Add flags for each required AT_HWCAP bit, stopping at the first missing bit.
@@ -1611,7 +1604,9 @@ xa_a64ae_cap_flags(Caps, RetLbl, Acc) ->
             )
     end.
 
-%% Emit a Linux feature probe with an exact environment override. An embedding without saved envp stays portable.
+%% Emit a Linux feature probe with an exact environment override.
+%% Standalone executables (`rt_cli_envp` != 0) walk envp and auxv; `--lib` builds (`rt_cli_envp` == 0) decode a
+%% caller-supplied `(AT_HWCAP << 1) | 1` word in x0 (x0 == 0 returns 1 portable).
 % local
 xa_a64ae_cap_probe(Lbl, Env, Caps) ->
     A0 = xa_a64ae_stack_str([['sub-i', 31, 31, 32] | [[lbl, Lbl]]], Env, 0),
@@ -1619,41 +1614,46 @@ xa_a64ae_cap_probe(Lbl, Env, Caps) ->
     EnvLbl = (P ++ "_env"),
     CmpLbl = (P ++ "_cmp"),
     AuxLbl = (P ++ "_aux"),
+    CapLbl = (P ++ "_cap"),
     RetLbl = (P ++ "_ret"),
     lists:reverse(begin
     _Th1 = A0,
     _Th2 = al_cons(['adr-lbl', 9, "rt_cli_envp"], _Th1),
     _Th3 = al_cons(['ldr-x', 9, 9, 0], _Th2),
-    _Th4 = al_cons([movz, 0, 1, 0], _Th3),
-    _Th5 = al_cons([cbz, 9, RetLbl], _Th4),
-    _Th6 = al_cons([lbl, EnvLbl], _Th5),
-    _Th7 = al_cons(['ldr-x', 10, 9, 0], _Th6),
-    _Th8 = al_cons(['add-i', 9, 9, 8], _Th7),
-    _Th9 = al_cons([cbz, 10, AuxLbl], _Th8),
-    _Th10 = al_cons([movz, 11, 0, 0], _Th9),
-    _Th11 = al_cons([lbl, CmpLbl], _Th10),
-    _Th12 = al_cons(['ldr-b', 12, 10, 0], _Th11),
-    _Th13 = al_cons(['ldr-rb', 13, 31, 11, 0], _Th12),
-    _Th14 = al_cons(['cmp-r', 12, 13], _Th13),
-    _Th15 = al_cons([bcond, "ne", EnvLbl], _Th14),
-    _Th16 = al_cons([cbz, 13, RetLbl], _Th15),
-    _Th17 = al_cons(['add-i', 10, 10, 1], _Th16),
-    _Th18 = al_cons(['add-i', 11, 11, 1], _Th17),
-    _Th19 = al_cons(['cmp-i', 11, (1 + al_len(Env))], _Th18),
-    _Th20 = al_cons([bcond, "lo", CmpLbl], _Th19),
-    _Th21 = al_cons([b, RetLbl], _Th20),
-    _Th22 = al_cons([lbl, AuxLbl], _Th21),
-    _Th23 = al_cons(['ldr-x', 10, 9, 0], _Th22),
-    _Th24 = al_cons(['ldr-x', 11, 9, 8], _Th23),
-    _Th25 = al_cons(['add-i', 9, 9, 16], _Th24),
-    _Th26 = al_cons([cbz, 10, RetLbl], _Th25),
-    _Th27 = al_cons(['cmp-i', 10, 16], _Th26),
-    _Th28 = al_cons([bcond, "ne", AuxLbl], _Th27),
-    _Th29 = xa_a64ae_cap_flags(Caps, RetLbl, _Th28),
-    _Th30 = al_cons([lbl, RetLbl], _Th29),
-    _Th31 = al_cons(['add-i', 31, 31, 32], _Th30),
-    _Th32 = al_cons(['str-x', 31, 28, 224], _Th31),
-    al_cons([ret], _Th32)
+    _Th4 = al_cons(['mov-rr', 11, 0], _Th3),
+    _Th5 = al_cons([movz, 0, 1, 0], _Th4),
+    _Th6 = al_cons([cbnz, 9, EnvLbl], _Th5),
+    _Th7 = al_cons([cbz, 11, RetLbl], _Th6),
+    _Th8 = al_cons([ubfm, 11, 11, 1, 63], _Th7),
+    _Th9 = al_cons([b, CapLbl], _Th8),
+    _Th10 = al_cons([lbl, EnvLbl], _Th9),
+    _Th11 = al_cons(['ldr-x', 10, 9, 0], _Th10),
+    _Th12 = al_cons(['add-i', 9, 9, 8], _Th11),
+    _Th13 = al_cons([cbz, 10, AuxLbl], _Th12),
+    _Th14 = al_cons([movz, 11, 0, 0], _Th13),
+    _Th15 = al_cons([lbl, CmpLbl], _Th14),
+    _Th16 = al_cons(['ldr-b', 12, 10, 0], _Th15),
+    _Th17 = al_cons(['ldr-rb', 13, 31, 11, 0], _Th16),
+    _Th18 = al_cons(['cmp-r', 12, 13], _Th17),
+    _Th19 = al_cons([bcond, "ne", EnvLbl], _Th18),
+    _Th20 = al_cons([cbz, 13, RetLbl], _Th19),
+    _Th21 = al_cons(['add-i', 10, 10, 1], _Th20),
+    _Th22 = al_cons(['add-i', 11, 11, 1], _Th21),
+    _Th23 = al_cons(['cmp-i', 11, (1 + al_len(Env))], _Th22),
+    _Th24 = al_cons([bcond, "lo", CmpLbl], _Th23),
+    _Th25 = al_cons([b, RetLbl], _Th24),
+    _Th26 = al_cons([lbl, AuxLbl], _Th25),
+    _Th27 = al_cons(['ldr-x', 10, 9, 0], _Th26),
+    _Th28 = al_cons(['ldr-x', 11, 9, 8], _Th27),
+    _Th29 = al_cons(['add-i', 9, 9, 16], _Th28),
+    _Th30 = al_cons([cbz, 10, RetLbl], _Th29),
+    _Th31 = al_cons(['cmp-i', 10, 16], _Th30),
+    _Th32 = al_cons([bcond, "ne", AuxLbl], _Th31),
+    _Th33 = al_cons([lbl, CapLbl], _Th32),
+    _Th34 = xa_a64ae_cap_flags(Caps, RetLbl, _Th33),
+    _Th35 = al_cons([lbl, RetLbl], _Th34),
+    _Th36 = al_cons(['add-i', 31, 31, 32], _Th35),
+    al_cons([ret], _Th36)
 end).
 
 %% Load or store the 25 lanes as individual 64-bit words, without reaching past the 200-byte state.
@@ -1787,8 +1787,7 @@ xa_a64kk_ir(Lbl) ->
     _Th9 = al_cons(['str-q', 0, 31, 48], _Th8),
     _Th10 = al_cons(['add-i', 31, 31, 64], _Th9),
     _Th11 = al_cons([movz, 0, 1, 0], _Th10),
-    _Th12 = al_cons(['str-x', 31, 28, 224], _Th11),
-    al_cons([ret], _Th12)
+    al_cons([ret], _Th11)
 end).
 
 %% Form the low 64 bits of each product from the low product and the two cross products.
@@ -2196,8 +2195,7 @@ xa_a64pq_ntt_ir(Lbl) ->
     _Th12 = al_cons([lbl, ".La_pqn_done"], _Th11),
     _Th13 = xa_a64pq_clear([0, 1, 2, 16, 17, 18, 19, 25], _Th12),
     _Th14 = al_cons([movz, 0, 1, 0], _Th13),
-    _Th15 = al_cons(['str-x', 31, 28, 224], _Th14),
-    al_cons([ret], _Th15)
+    al_cons([ret], _Th14)
 end).
 
 %% Emit ML-DSA pointwise multiplication, optionally accumulating with reduce32.
@@ -2283,8 +2281,7 @@ xa_a64pq_mul_ir(Lbl) ->
     _Th6 = al_cons([lbl, ".La_pqm_done"], _Th5),
     _Th7 = xa_a64pq_clear([0, 1, 2, 4, 5, 16, 17, 18, 19, 25], _Th6),
     _Th8 = al_cons([movz, 0, 1, 0], _Th7),
-    _Th9 = al_cons(['str-x', 31, 28, 224], _Th8),
-    al_cons([ret], _Th9)
+    al_cons([ret], _Th8)
 end).
 
 %% Hand-written AArch64 IR for the `a64-aead-hw` runtime stub `fname`, labelled `lbl`; raises for unknown names.

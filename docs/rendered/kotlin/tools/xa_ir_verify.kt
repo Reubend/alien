@@ -38,6 +38,7 @@ fun xavPrintHelp(): Any? {
     println("                      (a ';; ct-declassify' docblock line declassifies that def)")
     println("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)")
     println("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)")
+    println("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)")
     println("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g")
     println("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped")
     println("                      vector registers and stack frame at every ret")
@@ -144,10 +145,11 @@ fun xavDefaultCfg(): XaiCfgMap {
     val m_20 = (m_19 + ("ct-specs" to null))
     val m_21 = (m_20 + ("ct-declass" to null))
     val m_22 = (m_21 + ("ct-level" to "both"))
-    val m_23 = (m_22 + ("ct-leaf" to null))
-    val m_24 = (m_23 + ("ct-leaf-hex" to null))
-    val m_25 = (m_24 + ("leaves" to null))
-    return m_25
+    val m_23 = (m_22 + ("ct-rt" to null))
+    val m_24 = (m_23 + ("ct-leaf" to null))
+    val m_25 = (m_24 + ("ct-leaf-hex" to null))
+    val m_26 = (m_25 + ("leaves" to null))
+    return m_26
 }
 
 // Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
@@ -361,6 +363,9 @@ fun xavParseArgsLoop(args: XaiStrList, cfg: XaiCfgMap): Pair<Boolean, Any?> {
                 } else {
                     return xavParseArgsLoop(rem.second, (cfg + ("ct-level" to rem.first)))
                 }
+            }
+            a == "--ct-rt" -> {
+                return xavParseArgsLoop(rem, (cfg + ("ct-rt" to true)))
             }
             a == "--ct-leaf" -> {
                 if (rem == null) {
@@ -859,11 +864,14 @@ fun xavRunCtMode(cfg0: XaiCfgMap, t0: Any?): Long {
         when {
             cfg["air-file"] != null -> {
                 return xavCtSummary(
-                    xcbRunDump(cfg["air-file"], specs, "dump", lvl, dc, xavMakeRtTables()),
+                    xcbRunDumpOpts(cfg["air-file"], specs, "dump", lvl, dc, xavMakeRtTables(), cfg["ct-rt"] != null),
                     "from dump",
                     "dump",
                     lvl
                 )
+            }
+            cfg["ct-rt"] != null -> {
+                return xavErr("--ct-rt requires --air-file <runtime-dump>")
             }
             cfg["file"] == null -> {
                 return xavErr("--ct-check requires --file <aln> or --air-file <dump>")

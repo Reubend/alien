@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 97 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 100 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_emit_scrub_list/3, xa_be_x64_find_scrub_locs/2, xa_be_x64_imm_op_p/2, xa_be_x64_backedge_scrub_locs/3, xa_be_x64_move_stage_to_dsts/7, xa_be_x64_emit_arena_exit/9, xa_be_x64_emit_catch_enter/4, xa_be_x64_emit_clz_clean/7, xa_be_x64_load_op_xmm_typed/8, xa_be_x64_emit_xmm_binop_ex/12, xa_be_x64_emit_fcmp_flags/7, xa_be_x64_emit_fcmp/8, xa_be_x64_emit_cpuid_bit/8, xa_be_x64_emit_cpu_has/4, xa_be_x64_emit_tc_load/8, xa_be_x64_emit_tc_store_direct/7, xa_be_x64_emit_tc_store/6, xa_be_x64_sub64_mask/1, xa_be_x64_emit_sub64_atomic/9, xa_be_x64_vec_info/1, xa_be_x64_emit_v_load/8, xa_be_x64_emit_v_store/7, xa_be_x64_const_bcast_rep64/2, xa_be_x64_emit_v_broadcast/8, xa_be_x64_simd_lane_step/9, xa_be_x64_simd_lane_loop/11, xa_be_x64_emit_v_lane_op/11, xa_be_x64_emit_v_binop/9, xa_be_x64_op_xmm_reg/4, xa_be_x64_emit_f16/7, xa_be_x64_emit_hw_fma_ex/12, xa_be_x64_emit_v_fma/9, xa_be_x64_pack_movemask_loop/6, xa_be_x64_emit_v_movemask/8, xa_be_x64_simd_red_float_step/6, xa_be_x64_simd_red_float_loop/9, xa_be_x64_simd_red_int_loop/8, xa_be_x64_emit_v_reduce/8, xa_be_x64_cmp_op_p/1, xa_be_x64_cmp_op_cc/1, xa_be_x64_sel_op_gpr/4, xa_be_x64_sel_arm_ok_p/4, xa_be_x64_const_flags_safe_p/1, xa_be_x64_emit_sel_load_gpr/5, xa_be_x64_emit_sel_cmov/7, xa_be_x64_emit_sel_branch/9, xa_be_x64_emit_select/9, xa_be_x64_emit_memcpy_imm_qwords/3, xa_be_x64_emit_memcpy_imm_bytes/3, xa_be_x64_emit_memcpy_imm/3, xa_be_x64_v_op_xid/4, xa_be_x64_v_bytes/1, xa_be_x64_v_binop_opc/3, xa_be_x64_v_fast_binop/9, xa_be_x64_v_float_p/1, xa_be_x64_v_fast_fma/7, xa_be_x64_v_fast_broadcast/7, xa_be_x64_emit_v_fast/9, xa_be_x64_v_fast_extract/9, xa_be_x64_v_wide_inst_p/4, xa_be_x64_emit_v_extract_mem/10, xa_be_x64_emit_v_widen_mem/8, xa_be_x64_emit_v_widen_lanes/7]).
 
@@ -2889,21 +2889,96 @@ xa_be_x64_emit_sel_cmov(Dg, OpT, Tg, OpF, Fg, DataMap, St) ->
         end
     end.
 
-%% Fallback lowering for l.select using a conditional branch when operands are spilled, XMM, or flag-clobbering.
+%% True when resolved location `xloc` is an 8-byte scalar GPR or stack slot (never an XMM/SIMD vector).
+% local
+xa_be_x64_sel_scalar_xloc_p(Xloc) ->
+    ((is_list(Xloc) andalso Xloc =/= []) andalso
+        ((al_car(Xloc) =:= gpr) orelse (al_car(Xloc) =:= mem))).
+
+%% True when select arm `op` is a scalar constant, GPR, or 8-byte stack slot eligible for branchless `cmovcc`.
+% local
+xa_be_x64_sel_scalar_op_p(Op, LocMap, Vmap, Fr) ->
+    case (not (xa_air_v_op_tag(Op) =:= var)) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            xa_be_x64_sel_scalar_xloc_p(xa_be_x64_vreg_loc(xa_air_v_op_arg1(Op), LocMap, Vmap, Fr))
+    end.
+
+%% Branchless `cmovcc` fallback for scalar `l.select` when arms or dst are spilled or constants clobber RFLAGS:
+%% preserves constant-time `l.select` semantics under register pressure (matching AArch64 `csel`).
+% local
+xa_be_x64_emit_sel_cmov_spill(D0Xloc, OpC, OpT, OpF, LocMap, Vmap, Fr, DataMap, St) ->
+    Dg = xa_be_x64_op_gpr_id(D0Xloc),
+    Cg = xa_be_x64_sel_op_gpr(OpC, LocMap, Vmap, Fr),
+    Tg = xa_be_x64_sel_op_gpr(OpT, LocMap, Vmap, Fr),
+    Tmp0 = xa_be_x64_fr_tmp0(Fr),
+    Tmp1 = xa_be_x64_fr_tmp1(Fr),
+    Tmp2 = xa_be_x64_fr_tmp2(Fr),
+    case ((Dg >= 0) andalso (Cg >= 0) andalso (not (Cg =:= Dg)) andalso (not (Cg =:= 11))) of
+        true -> case (Tg =:= Dg) of
+            true ->
+                _Th1 = St,
+                _Th2 = xa_be_x64_load_op_gpr(OpF, 11, LocMap, Vmap, Fr, nil, DataMap, _Th1),
+                _Th3 = xa_be_x64_emit([28, Cg, Cg], _Th2),
+                xa_be_x64_emit([76, "e", Dg, 11], _Th3);
+            false ->
+                _Th1_1 = St,
+                _Th2_1 = xa_be_x64_load_op_gpr(OpF, Dg, LocMap, Vmap, Fr, nil, DataMap, _Th1_1),
+                _Th3_1 = xa_be_x64_load_op_gpr(OpT, 11, LocMap, Vmap, Fr, nil, DataMap, _Th2_1),
+                _Th4 = xa_be_x64_emit([28, Cg, Cg], _Th3_1),
+                xa_be_x64_emit([76, "ne", Dg, 11], _Th4)
+        end;
+        false -> case (Dg >= 0) of
+            true -> _Th1_2 = St,
+            _Th2_2 = xa_be_x64_load_op_gpr(OpC, 11, LocMap, Vmap, Fr, nil, DataMap, _Th1_2),
+            _Th3_2 = xa_be_x64_emit([3, 5, Tmp2, 11], _Th2_2),
+            _Th4_1 = xa_be_x64_load_op_gpr(OpT, 11, LocMap, Vmap, Fr, nil, DataMap, _Th3_2),
+            _Th5 = xa_be_x64_emit([3, 5, Tmp1, 11], _Th4_1),
+            _Th6 = xa_be_x64_load_op_gpr(OpF, Dg, LocMap, Vmap, Fr, nil, DataMap, _Th5),
+            _Th7 = xa_be_x64_emit([2, 11, 5, Tmp2], _Th6),
+            _Th8 = xa_be_x64_emit([28, 11, 11], _Th7),
+            _Th9 = xa_be_x64_emit([2, 11, 5, Tmp1], _Th8),
+            xa_be_x64_emit([76, "ne", Dg, 11], _Th9);
+            false -> Rd = xa_be_x64_pick_gpr_temp(nil),
+            _Th1_3 = St,
+            _Th2_3 = xa_be_x64_load_op_gpr(OpC, 11, LocMap, Vmap, Fr, nil, DataMap, _Th1_3),
+            _Th3_3 = xa_be_x64_emit([3, 5, Tmp2, 11], _Th2_3),
+            _Th4_2 = xa_be_x64_load_op_gpr(OpT, 11, LocMap, Vmap, Fr, nil, DataMap, _Th3_3),
+            _Th5_1 = xa_be_x64_emit([3, 5, Tmp1, 11], _Th4_2),
+            _Th6_1 = xa_be_x64_load_op_gpr(OpF, 11, LocMap, Vmap, Fr, nil, DataMap, _Th5_1),
+            _Th7_1 = xa_be_x64_emit([3, 5, Tmp0, Rd], _Th6_1),
+            _Th8_1 = xa_be_x64_emit([1, Rd, 11], _Th7_1),
+            _Th9_1 = xa_be_x64_emit([2, 11, 5, Tmp2], _Th8_1),
+            _Th10 = xa_be_x64_emit([28, 11, 11], _Th9_1),
+            _Th11 = xa_be_x64_emit([2, 11, 5, Tmp1], _Th10),
+            _Th12 = xa_be_x64_emit([76, "ne", Rd, 11], _Th11),
+            _Th13 = xa_be_x64_emit([1, 11, Rd], _Th12),
+            _Th14 = xa_be_x64_emit([2, Rd, 5, Tmp0], _Th13),
+            xa_be_x64_store_gpr(D0Xloc, 11, _Th14)
+        end
+    end.
+
+%% Fallback lowering for l.select (uses branchless cmovcc for all scalar selects; triggers framed retry when tmp0..2 needed).
 xa_be_x64_emit_sel_branch(D0Xloc, OpC, OpT, OpF, LocMap, Vmap, Fr, DataMap, St) ->
-    LfR = xa_be_x64_new_lbl(".Lself_", St),
-    Lf = al_car(LfR),
-    LdnR = xa_be_x64_new_lbl(".Lseldn_", al_cdr(LfR)),
-    Ldn = al_car(LdnR),
-    _Th1 = al_cdr(LdnR),
-    _Th2 = xa_be_x64_load_op_gpr(OpC, 11, LocMap, Vmap, Fr, nil, DataMap, _Th1),
-    _Th3 = xa_be_x64_emit([28, 11, 11], _Th2),
-    _Th4 = xa_be_x64_emit([5, "e", Lf], _Th3),
-    _Th5 = xa_be_x64_move_op_to_xloc(D0Xloc, OpT, LocMap, Vmap, Fr, nil, DataMap, _Th4),
-    _Th6 = xa_be_x64_emit([7, Ldn], _Th5),
-    _Th7 = xa_be_x64_emit([0, Lf], _Th6),
-    _Th8 = xa_be_x64_move_op_to_xloc(D0Xloc, OpF, LocMap, Vmap, Fr, nil, DataMap, _Th7),
-    xa_be_x64_emit([0, Ldn], _Th8).
+    case (al_truthy(xa_be_x64_sel_scalar_xloc_p(D0Xloc)) andalso
+        al_truthy(xa_be_x64_sel_scalar_op_p(OpT, LocMap, Vmap, Fr)) andalso
+        al_truthy(xa_be_x64_sel_scalar_op_p(OpF, LocMap, Vmap, Fr))) of
+        true -> xa_be_x64_emit_sel_cmov_spill(D0Xloc, OpC, OpT, OpF, LocMap, Vmap, Fr, DataMap, St);
+        false ->
+            LfR = xa_be_x64_new_lbl(".Lself_", St),
+            Lf = al_car(LfR),
+            LdnR = xa_be_x64_new_lbl(".Lseldn_", al_cdr(LfR)),
+            Ldn = al_car(LdnR),
+            _Th1 = al_cdr(LdnR),
+            _Th2 = xa_be_x64_load_op_gpr(OpC, 11, LocMap, Vmap, Fr, nil, DataMap, _Th1),
+            _Th3 = xa_be_x64_emit([28, 11, 11], _Th2),
+            _Th4 = xa_be_x64_emit([5, "e", Lf], _Th3),
+            _Th5 = xa_be_x64_move_op_to_xloc(D0Xloc, OpT, LocMap, Vmap, Fr, nil, DataMap, _Th4),
+            _Th6 = xa_be_x64_emit([7, Ldn], _Th5),
+            _Th7 = xa_be_x64_emit([0, Lf], _Th6),
+            _Th8 = xa_be_x64_move_op_to_xloc(D0Xloc, OpF, LocMap, Vmap, Fr, nil, DataMap, _Th7),
+            xa_be_x64_emit([0, Ldn], _Th8)
+    end.
 
 %% Lower l.select: use branchless `test` + `cmovcc` when safe (handling dst==cond/true/false aliases), else branch.
 xa_be_x64_emit_select(D0Xloc, OpC, OpT, OpF, LocMap, Vmap, Fr, DataMap, St) ->

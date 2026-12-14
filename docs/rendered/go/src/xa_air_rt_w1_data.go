@@ -509,16 +509,17 @@ func xaAirRtW1dSha256BlockRoutine() any {
 		},
 		alSym("->"),
 		nil,
-		[]any{alSym("attrs"), alSym("noguard")},
+		[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
 		[]any{alSym("if"), []any{alSym("<="), alSym("nblks"), 0}, []any{alSym("ret")}},
 		[]any{
 			alSym("let"),
 			[]any{
-				[]any{alSym("wbuf"), alSym("ptr"), []any{alSym("alloca"), 264}},
+				[]any{alSym("wbuf"), alSym("ptr"), []any{alSym("alloca"), 256}},
+				[]any{alSym("stslot"), alSym("ptr"), []any{alSym("alloca"), 8}},
 				[]any{alSym("bp"), alSym("ptr"), []any{alSym("i64->ptr"), alSym("blk")}},
 				[]any{alSym("nrem"), alSym("i64"), alSym("nblks")},
 			},
-			[]any{alSym("store"), alSym("i64"), alSym("wbuf"), 256, []any{alSym("ptr->i64"), alSym("st")}},
+			[]any{alSym("store"), alSym("i64"), alSym("stslot"), 0, []any{alSym("ptr->i64"), alSym("st")}},
 			[]any{
 				alSym("while"),
 				[]any{alSym(">"), alSym("nrem"), 0},
@@ -528,7 +529,7 @@ func xaAirRtW1dSha256BlockRoutine() any {
 						[]any{
 							alSym("stp0"),
 							alSym("ptr"),
-							[]any{alSym("i64->ptr"), []any{alSym("load"), alSym("i64"), alSym("wbuf"), 256}},
+							[]any{alSym("i64->ptr"), []any{alSym("load"), alSym("i64"), alSym("stslot"), 0}},
 						},
 						[]any{
 							alSym("kptr"),
@@ -576,15 +577,16 @@ func xaAirRtW1dSha256BlockRoutine() any {
 							alSym("i64"),
 							[]any{alSym("zext"), alSym("i64"), []any{alSym("load"), alSym("i32"), alSym("stp0"), 28}},
 						},
-						[]any{alSym("rem"), alSym("i64"), 2},
+						[]any{alSym("woff"), alSym("i64"), 0},
 					},
 					[]any{
 						alSym("progn"),
 						[]any{
 							alSym("while"),
-							[]any{alSym(">"), alSym("rem"), 0},
+							[]any{alSym("<"), alSym("woff"), 64},
 							[]any{
 								alSym("progn"),
+								[]any{alSym("set!"), alSym("wp"), []any{alSym("ptr+"), alSym("wbuf"), alSym("woff")}},
 								alCons(alSym("let"), alCons([]any{
 									[]any{
 										alSym("q01"),
@@ -597,7 +599,11 @@ func xaAirRtW1dSha256BlockRoutine() any {
 										[]any{alSym("bswap64"), []any{alSym("load"), alSym("i64"), alSym("bp"), 8}},
 									},
 								}, r0_3)),
-								[]any{alSym("set!"), alSym("wp"), []any{alSym("ptr+"), alSym("wp"), 16}},
+								[]any{
+									alSym("set!"),
+									alSym("wp"),
+									[]any{alSym("ptr+"), alSym("wbuf"), []any{alSym("+"), alSym("woff"), 16}},
+								},
 								[]any{alSym("set!"), alSym("kptr"), []any{alSym("ptr+"), alSym("kptr"), 32}},
 								alCons(alSym("let"), alCons([]any{
 									[]any{
@@ -612,23 +618,21 @@ func xaAirRtW1dSha256BlockRoutine() any {
 									},
 								}, r4_7)),
 								[]any{alSym("set!"), alSym("bp"), []any{alSym("ptr+"), alSym("bp"), 32}},
-								[]any{alSym("set!"), alSym("wp"), []any{alSym("ptr+"), alSym("wp"), 16}},
 								[]any{alSym("set!"), alSym("kptr"), []any{alSym("ptr+"), alSym("kptr"), 32}},
-								[]any{alSym("set!"), alSym("rem"), []any{alSym("-"), alSym("rem"), 1}},
+								[]any{alSym("set!"), alSym("woff"), []any{alSym("+"), alSym("woff"), 32}},
 							},
 						},
-						[]any{alSym("set!"), alSym("rem"), 6},
+						[]any{alSym("set!"), alSym("woff"), 64},
 						[]any{
 							alSym("while"),
-							[]any{alSym(">"), alSym("rem"), 0},
-							alCons(alSym("progn"), append(
+							[]any{alSym("<"), alSym("woff"), 256},
+							alCons(alSym("progn"), alCons([]any{alSym("set!"), alSym("wp"), []any{alSym("ptr+"), alSym("wbuf"), alSym("woff")}}, append(
 								r_sched8,
 								[]any{
-									[]any{alSym("set!"), alSym("wp"), []any{alSym("ptr+"), alSym("wp"), 32}},
 									[]any{alSym("set!"), alSym("kptr"), []any{alSym("ptr+"), alSym("kptr"), 64}},
-									[]any{alSym("set!"), alSym("rem"), []any{alSym("-"), alSym("rem"), 1}},
+									[]any{alSym("set!"), alSym("woff"), []any{alSym("+"), alSym("woff"), 32}},
 								},
-							)),
+							))),
 						},
 						[]any{
 							alSym("let"),
@@ -636,7 +640,7 @@ func xaAirRtW1dSha256BlockRoutine() any {
 								[]any{
 									alSym("stp"),
 									alSym("ptr"),
-									[]any{alSym("i64->ptr"), []any{alSym("load"), alSym("i64"), alSym("wbuf"), 256}},
+									[]any{alSym("i64->ptr"), []any{alSym("load"), alSym("i64"), alSym("stslot"), 0}},
 								},
 							},
 							[]any{
@@ -772,7 +776,7 @@ func xaAirRtW1dSha256BlockRoutine() any {
 				},
 				[]any{
 					alSym("while"),
-					[]any{alSym("<"), alSym("wi"), 264},
+					[]any{alSym("<"), alSym("wi"), 256},
 					[]any{
 						alSym("store-rel"),
 						alSym("i64"),
@@ -12565,7 +12569,10 @@ func xaAirRtW1dRoutines() any {
 				xaAirRtW1dHmacRoutines(),
 				xaAppendFast(
 					xaAirRtW1dSha1Routines(),
-					xaAppendFast(xaAirRtW1dModexpRoutines(), xaAirRtW1dSivRoutines()),
+					xaAppendFast(
+						xaAirRtW1dModexpRoutines(),
+						xaAppendFast(xaAirRtW1dSivRoutines(), xaAirRtW1dZcCryptoRoutines()),
+					),
 				),
 			),
 		),

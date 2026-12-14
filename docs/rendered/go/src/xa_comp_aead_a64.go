@@ -788,8 +788,7 @@ func xaA64aeGcmFinal(acc any, p any) any {
 	__th_27 := alCons([]any{alSym("movz"), 14, 0, 0}, __th_26)
 	__th_28 := alCons([]any{alSym("movz"), 17, 0, 0}, __th_27)
 	__th_29 := alCons([]any{alSym("add-i"), 31, 31, 352}, __th_28)
-	__th_30 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_29)
-	return alCons([]any{alSym("ret")}, __th_30)
+	return alCons([]any{alSym("ret")}, __th_29)
 }
 
 // Emit a complete AES-GCM leaf at label `lbl` for `nr` rounds with local label prefix `p`.
@@ -977,8 +976,7 @@ func xaA64aeEcbGenIr(lbl any) any {
 			__th_6 := xaA64aeZeroGprs([]any{1, 2, 3, 4, 5, 6, 7, 8, 9}, __th_5)
 			__th_7 := alCons([]any{alSym("add-i"), 31, 31, 240}, __th_6)
 			__th_8 := alCons([]any{alSym("movz"), 0, 0, 0}, __th_7)
-			__th_9 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_8)
-			return alCons([]any{alSym("ret")}, __th_9)
+			return alCons([]any{alSym("ret")}, __th_8)
 		}(),
 	)
 }
@@ -1019,8 +1017,7 @@ func xaA64aeCbcmacIr(lbl any) any {
 			__th_9 := xaA64aeZeroGprs([]any{1, 2, 3, 4, 9}, __th_8)
 			__th_10 := alCons([]any{alSym("add-i"), 31, 31, 176}, __th_9)
 			__th_11 := alCons([]any{alSym("movz"), 0, 0, 0}, __th_10)
-			__th_12 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_11)
-			return alCons([]any{alSym("ret")}, __th_12)
+			return alCons([]any{alSym("ret")}, __th_11)
 		}(),
 	)
 }
@@ -1106,8 +1103,7 @@ func xaA64aeCtrIr(lbl any) any {
 			__th_17 := xaA64aeZeroGprs([]any{1, 2, 3, 4, 9, 13, 14}, __th_16)
 			__th_18 := alCons([]any{alSym("add-i"), 31, 31, 192}, __th_17)
 			__th_19 := alCons([]any{alSym("movz"), 0, 0, 0}, __th_18)
-			__th_20 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_19)
-			return alCons([]any{alSym("ret")}, __th_20)
+			return alCons([]any{alSym("ret")}, __th_19)
 		}(),
 	)
 }
@@ -1140,8 +1136,7 @@ func xaA64aeEcbIr(lbl any) any {
 			__th_5 := xaA64aeZeroGprs([]any{1, 2, 3, 4, 9}, __th_4)
 			__th_6 := alCons([]any{alSym("add-i"), 31, 31, 176}, __th_5)
 			__th_7 := alCons([]any{alSym("movz"), 0, 0, 0}, __th_6)
-			__th_8 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_7)
-			return alCons([]any{alSym("ret")}, __th_8)
+			return alCons([]any{alSym("ret")}, __th_7)
 		}(),
 	)
 }
@@ -1672,8 +1667,7 @@ func xaA64ccIr(lbl any) any {
 					__th_1 := a5
 					__th_2 := alCons([]any{alSym("cmp-i"), 0, 0}, __th_1)
 					__th_3 := alCons([]any{alSym("add-i"), 31, 31, 64}, __th_2)
-					__th_4 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_3)
-					return alCons([]any{alSym("ret")}, __th_4)
+					return alCons([]any{alSym("ret")}, __th_3)
 				}(),
 				".La_cc",
 			),
@@ -1822,8 +1816,7 @@ func xaA64aeSha512Ir(lbl any) any {
 				[]any{0, 1, 2, 3, 4, 5, 6, 7, 16, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31},
 			)
 			__th_2 := alCons([]any{alSym("movz"), 0, 1, 0}, __th_1)
-			__th_3 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_2)
-			return alCons([]any{alSym("ret")}, __th_3)
+			return alCons([]any{alSym("ret")}, __th_2)
 		}(),
 	)
 }
@@ -1842,7 +1835,9 @@ func xaA64aeCapFlags(caps any, retLbl any, acc any) any {
 	}
 }
 
-// Emit a Linux feature probe with an exact environment override. An embedding without saved envp stays portable.
+// Emit a Linux feature probe with an exact environment override.
+// Standalone executables (`rt_cli_envp` != 0) walk envp and auxv; `--lib` builds (`rt_cli_envp` == 0) decode a
+// caller-supplied `(AT_HWCAP << 1) | 1` word in x0 (x0 == 0 returns 1 portable).
 // local
 func xaA64aeCapProbe(lbl any, env any, caps any) any {
 	a0 := xaA64aeStackStr(
@@ -1854,42 +1849,47 @@ func xaA64aeCapProbe(lbl any, env any, caps any) any {
 	envLbl := alCat(p, "_env")
 	cmpLbl := alCat(p, "_cmp")
 	auxLbl := alCat(p, "_aux")
+	capLbl := alCat(p, "_cap")
 	retLbl := alCat(p, "_ret")
 	return reverse(
 		func() any {
 			__th_1 := a0
 			__th_2 := alCons([]any{alSym("adr-lbl"), 9, "rt_cli_envp"}, __th_1)
 			__th_3 := alCons([]any{alSym("ldr-x"), 9, 9, 0}, __th_2)
-			__th_4 := alCons([]any{alSym("movz"), 0, 1, 0}, __th_3)
-			__th_5 := alCons([]any{alSym("cbz"), 9, retLbl}, __th_4)
-			__th_6 := alCons([]any{alSym("lbl"), envLbl}, __th_5)
-			__th_7 := alCons([]any{alSym("ldr-x"), 10, 9, 0}, __th_6)
-			__th_8 := alCons([]any{alSym("add-i"), 9, 9, 8}, __th_7)
-			__th_9 := alCons([]any{alSym("cbz"), 10, auxLbl}, __th_8)
-			__th_10 := alCons([]any{alSym("movz"), 11, 0, 0}, __th_9)
-			__th_11 := alCons([]any{alSym("lbl"), cmpLbl}, __th_10)
-			__th_12 := alCons([]any{alSym("ldr-b"), 12, 10, 0}, __th_11)
-			__th_13 := alCons([]any{alSym("ldr-rb"), 13, 31, 11, 0}, __th_12)
-			__th_14 := alCons([]any{alSym("cmp-r"), 12, 13}, __th_13)
-			__th_15 := alCons([]any{alSym("bcond"), "ne", envLbl}, __th_14)
-			__th_16 := alCons([]any{alSym("cbz"), 13, retLbl}, __th_15)
-			__th_17 := alCons([]any{alSym("add-i"), 10, 10, 1}, __th_16)
-			__th_18 := alCons([]any{alSym("add-i"), 11, 11, 1}, __th_17)
-			__th_19 := alCons([]any{alSym("cmp-i"), 11, (1 + alLen(env))}, __th_18)
-			__th_20 := alCons([]any{alSym("bcond"), "lo", cmpLbl}, __th_19)
-			__th_21 := alCons([]any{alSym("b"), retLbl}, __th_20)
-			__th_22 := alCons([]any{alSym("lbl"), auxLbl}, __th_21)
-			__th_23 := alCons([]any{alSym("ldr-x"), 10, 9, 0}, __th_22)
-			__th_24 := alCons([]any{alSym("ldr-x"), 11, 9, 8}, __th_23)
-			__th_25 := alCons([]any{alSym("add-i"), 9, 9, 16}, __th_24)
-			__th_26 := alCons([]any{alSym("cbz"), 10, retLbl}, __th_25)
-			__th_27 := alCons([]any{alSym("cmp-i"), 10, 16}, __th_26)
-			__th_28 := alCons([]any{alSym("bcond"), "ne", auxLbl}, __th_27)
-			__th_29 := xaA64aeCapFlags(caps, retLbl, __th_28)
-			__th_30 := alCons([]any{alSym("lbl"), retLbl}, __th_29)
-			__th_31 := alCons([]any{alSym("add-i"), 31, 31, 32}, __th_30)
-			__th_32 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_31)
-			return alCons([]any{alSym("ret")}, __th_32)
+			__th_4 := alCons([]any{alSym("mov-rr"), 11, 0}, __th_3)
+			__th_5 := alCons([]any{alSym("movz"), 0, 1, 0}, __th_4)
+			__th_6 := alCons([]any{alSym("cbnz"), 9, envLbl}, __th_5)
+			__th_7 := alCons([]any{alSym("cbz"), 11, retLbl}, __th_6)
+			__th_8 := alCons([]any{alSym("ubfm"), 11, 11, 1, 63}, __th_7)
+			__th_9 := alCons([]any{alSym("b"), capLbl}, __th_8)
+			__th_10 := alCons([]any{alSym("lbl"), envLbl}, __th_9)
+			__th_11 := alCons([]any{alSym("ldr-x"), 10, 9, 0}, __th_10)
+			__th_12 := alCons([]any{alSym("add-i"), 9, 9, 8}, __th_11)
+			__th_13 := alCons([]any{alSym("cbz"), 10, auxLbl}, __th_12)
+			__th_14 := alCons([]any{alSym("movz"), 11, 0, 0}, __th_13)
+			__th_15 := alCons([]any{alSym("lbl"), cmpLbl}, __th_14)
+			__th_16 := alCons([]any{alSym("ldr-b"), 12, 10, 0}, __th_15)
+			__th_17 := alCons([]any{alSym("ldr-rb"), 13, 31, 11, 0}, __th_16)
+			__th_18 := alCons([]any{alSym("cmp-r"), 12, 13}, __th_17)
+			__th_19 := alCons([]any{alSym("bcond"), "ne", envLbl}, __th_18)
+			__th_20 := alCons([]any{alSym("cbz"), 13, retLbl}, __th_19)
+			__th_21 := alCons([]any{alSym("add-i"), 10, 10, 1}, __th_20)
+			__th_22 := alCons([]any{alSym("add-i"), 11, 11, 1}, __th_21)
+			__th_23 := alCons([]any{alSym("cmp-i"), 11, (1 + alLen(env))}, __th_22)
+			__th_24 := alCons([]any{alSym("bcond"), "lo", cmpLbl}, __th_23)
+			__th_25 := alCons([]any{alSym("b"), retLbl}, __th_24)
+			__th_26 := alCons([]any{alSym("lbl"), auxLbl}, __th_25)
+			__th_27 := alCons([]any{alSym("ldr-x"), 10, 9, 0}, __th_26)
+			__th_28 := alCons([]any{alSym("ldr-x"), 11, 9, 8}, __th_27)
+			__th_29 := alCons([]any{alSym("add-i"), 9, 9, 16}, __th_28)
+			__th_30 := alCons([]any{alSym("cbz"), 10, retLbl}, __th_29)
+			__th_31 := alCons([]any{alSym("cmp-i"), 10, 16}, __th_30)
+			__th_32 := alCons([]any{alSym("bcond"), "ne", auxLbl}, __th_31)
+			__th_33 := alCons([]any{alSym("lbl"), capLbl}, __th_32)
+			__th_34 := xaA64aeCapFlags(caps, retLbl, __th_33)
+			__th_35 := alCons([]any{alSym("lbl"), retLbl}, __th_34)
+			__th_36 := alCons([]any{alSym("add-i"), 31, 31, 32}, __th_35)
+			return alCons([]any{alSym("ret")}, __th_36)
 		}(),
 	)
 }
@@ -2033,8 +2033,7 @@ func xaA64kkIr(lbl any) any {
 			__th_9 := alCons([]any{alSym("str-q"), 0, 31, 48}, __th_8)
 			__th_10 := alCons([]any{alSym("add-i"), 31, 31, 64}, __th_9)
 			__th_11 := alCons([]any{alSym("movz"), 0, 1, 0}, __th_10)
-			__th_12 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_11)
-			return alCons([]any{alSym("ret")}, __th_12)
+			return alCons([]any{alSym("ret")}, __th_11)
 		}(),
 	)
 }
@@ -2377,8 +2376,7 @@ func xaA64pqNttIr(lbl any) any {
 			__th_12 := alCons([]any{alSym("lbl"), ".La_pqn_done"}, __th_11)
 			__th_13 := xaA64pqClear([]any{0, 1, 2, 16, 17, 18, 19, 25}, __th_12)
 			__th_14 := alCons([]any{alSym("movz"), 0, 1, 0}, __th_13)
-			__th_15 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_14)
-			return alCons([]any{alSym("ret")}, __th_15)
+			return alCons([]any{alSym("ret")}, __th_14)
 		}(),
 	)
 }
@@ -2469,8 +2467,7 @@ func xaA64pqMulIr(lbl any) any {
 			__th_6 := alCons([]any{alSym("lbl"), ".La_pqm_done"}, __th_5)
 			__th_7 := xaA64pqClear([]any{0, 1, 2, 4, 5, 16, 17, 18, 19, 25}, __th_6)
 			__th_8 := alCons([]any{alSym("movz"), 0, 1, 0}, __th_7)
-			__th_9 := alCons([]any{alSym("str-x"), 31, 28, 224}, __th_8)
-			return alCons([]any{alSym("ret")}, __th_9)
+			return alCons([]any{alSym("ret")}, __th_8)
 		}(),
 	)
 }

@@ -428,33 +428,46 @@ func xcaStepAddi(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? 
         let k = (subP != nil ? 0 - k0 : k0)
         let a = xcbReg(st, rn)
         let b = xctConst(k0)
-        let r = xcbSoImm(xctAddsub(a, b, subP), a, k)
-        if (!(fl != nil) && d == 31 && xctSo(a) != nil && xctSo(r) == nil) {
-            return (xctViol(c, xcbWhere(c, idx) + ": sp arithmetic offset overflow (fail closed)"), st, 3, nil)
+        let iv = c["iv"]
+        let nx = ((idx + 1) < Int64(iv.count) ? iv[Int(idx + 1)] : nil)
+        let deferAl = ((xavStrEndsWithP(s, "12")) != nil &&
+            pairp(nx) &&
+            xavListLen(nx) == 4 &&
+            ((subP != nil && nx.0 == "sub-i") || (!(subP != nil) && nx.0 == "add-i")) &&
+            nth(1, nx) == d &&
+            nth(2, nx) == d)
+        let (c2, alv) = ((fl != nil || d == 31 || deferAl != nil) ? (c, nil) : xcbTryAllocaMat(c, a, k))
+        if alv != nil {
+            return (c2, xcbSetVn(st, d, alv, xcbFresh(idx)), 0, nil)
         } else {
-            let st1 = ({
-                if fl != nil {
-                    return xcaWz(st, d, r, xcbFresh(idx))
-                } else if d == 31 {
-                    return xcbSet(st, 31, r)
-                } else {
-                    return xcbOffVn(xcbSetVn(st, d, r, xcbFresh(idx)), (rn == 31 ? nil : xcbVn(st, rn)), k, idx)
-                }
-            }())
-            if fl != nil {
-                let va0 = ((rn == 31 || d == rn) ? nil : xcbVn(st, rn))
-                let needVn = (subP != nil && !(rn == 31) && !(d == rn) && va0 == nil)
-                let va = (needVn != nil ? "n" + String(idx) : va0)
-                let st2 = (needVn != nil ? xcbSetVn(st1, rn, a, va) : st1)
-                return (c, xcbSetFlagsXk(
-                    st2,
-                    xctS(a),
-                    (subP != nil ? xcbCmpSrc(a, b, nil) : xcbArithSrc(r)),
-                    ((subP != nil && va != nil) ? (va, xcbBnd(b)) : nil),
-                    (subP != nil ? xcbSmallK(b) : nil)
-                ), 0, nil)
+            let r = xcbSoImm(xctAddsub(a, b, subP), a, k)
+            if (!(fl != nil) && d == 31 && xctSo(a) != nil && xctSo(r) == nil) {
+                return (xctViol(c, xcbWhere(c, idx) + ": sp arithmetic offset overflow (fail closed)"), st, 3, nil)
             } else {
-                return (c, st1, 0, nil)
+                let st1 = ({
+                    if fl != nil {
+                        return xcaWz(st, d, r, xcbFresh(idx))
+                    } else if d == 31 {
+                        return xcbSet(st, 31, r)
+                    } else {
+                        return xcbOffVn(xcbSetVn(st, d, r, xcbFresh(idx)), (rn == 31 ? nil : xcbVn(st, rn)), k, idx)
+                    }
+                }())
+                if fl != nil {
+                    let va0 = ((rn == 31 || d == rn) ? nil : xcbVn(st, rn))
+                    let needVn = (subP != nil && !(rn == 31) && !(d == rn) && va0 == nil)
+                    let va = (needVn != nil ? "n" + String(idx) : va0)
+                    let st2 = (needVn != nil ? xcbSetVn(st1, rn, a, va) : st1)
+                    return (c, xcbSetFlagsXk(
+                        st2,
+                        xctS(a),
+                        (subP != nil ? xcbCmpSrc(a, b, nil) : xcbArithSrc(r)),
+                        ((subP != nil && va != nil) ? (va, xcbBnd(b)) : nil),
+                        (subP != nil ? xcbSmallK(b) : nil)
+                    ), 0, nil)
+                } else {
+                    return (c, st1, 0, nil)
+                }
             }
         }
     }
@@ -1013,7 +1026,15 @@ func xcaLd(_ c: XaiCfgMap, _ st: Any?, _ idx: Int64, _ dst: Int64, _ b: Int64, _
         return (xcbAddrCheck(c1, st, b, ix, idx), (dst == 31 ? st : xcbSetVn(st, dst, v, vn)), 0, nil)
     } else {
         let (c2, av) = xcbLoadSc(c, st, b, ix, sc, disp, w, signedP, idx)
-        return (c2, (dst == 31 ? st : xcbSetVn(st, dst, av, vn)), 0, nil)
+        return (c2, ({
+            if dst == 31 {
+                return st
+            } else if dst < 31 {
+                return xcbBindStackLdVn(c2, st, dst, b, ix, disp, w, av, vn)
+            } else {
+                return xcbSetVn(st, dst, av, vn)
+            }
+        }()), 0, nil)
     }
 }
 
@@ -1498,9 +1519,17 @@ func xcaClobber(_ st: Any?, _ k: Int64) -> Any? {
 /// Audited runtime helper call: (values c st-after-or-nil). Unaudited helpers fail closed (no blind whitelist).
 func xcaRtCall(_ c: XaiCfgMap, _ st: Any?, _ name: String, _ idx: Int64) -> Any? {
     let `where` = xcbWhere(c, idx)
-    let args = xcaArgAvs(st)
+    let baseArgs = xcaArgAvs(st)
     let site = c["fn"] + "@" + String(idx)
-    let (c2, r, handled) = xctRtApply(c, name, args, site, `where`)
+    let (c1, args) = ({
+        let nex = xcbRtExtraArgN(name, "a64")
+        if nex > 0 {
+            return xcbRtLoadExtra(c, st, 0, nex, `where`, baseArgs)
+        } else {
+            return (c, baseArgs)
+        }
+    }())
+    let (c2, r, handled) = xctRtApply(c1, name, args, site, `where`)
     if !(handled != nil) {
         return (xctViol(c2, `where` + ": call to unaudited runtime helper " + name + " (fail closed)"), nil)
     } else if r == nil {
@@ -1534,6 +1563,13 @@ func xcaStepCall(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? 
         }
     } else if (stringp(tgt) && (xcbRtTargetP(c, tgt)) != nil) {
         let (c2, st2) = xcaRtCall(c, st, tgt, idx)
+        if st2 == nil {
+            return (c2, st, 3, nil)
+        } else {
+            return (c2, st2, 0, nil)
+        }
+    } else if (stringp(tgt) && c["rt-mode"] != nil && (tgt == "getenv" || tgt == "getauxval")) {
+        let (c2, st2) = xcbRtExtCall(c, st, tgt, idx, true)
         if st2 == nil {
             return (c2, st, 3, nil)
         } else {

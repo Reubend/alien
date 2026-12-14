@@ -3996,7 +3996,7 @@ private fun xaBeWasmDietCompactSha256Routine(): Any? {
             listOf(listOf("st", "ptr"), listOf("blk", "i64"), listOf("nblks", "i64")),
             "->",
             null,
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("if", listOf("<=", "nblks", 0L), listOf("ret")),
             listOf(
                 "let",

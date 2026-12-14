@@ -549,7 +549,15 @@ inline int64_t al_bytes_u32_at(const std::string& s, int64_t i) {
       "tbz/tbnz"
     );
   } else if ((w & int64_t{4227858432LL}) == int64_t{2483027968LL}) {
-    return xcl_bad(int64_t{4}, "bl (leaves must not call out)");
+    return xcl_ins(
+      int64_t{4},
+      int64_t{18},
+      nullptr,
+      nullptr,
+      nullptr,
+      al_fx_add(addr, al_fx_mul(int64_t{4}, xcl_asx(xcl_ab(w, int64_t{0}, int64_t{26}), int64_t{26}))),
+      "bl"
+    );
   } else {
     return xcl_bad(int64_t{4}, al_cat("unmodeled branch/system word 0x", xcl_hex(w)));
   }
@@ -846,6 +854,8 @@ inline int64_t al_bytes_u32_at(const std::string& s, int64_t i) {
     return xcl_ins(int64_t{4}, int64_t{0}, keys, nullptr, mem, int64_t{-1}, txt);
   } else if (ld) {
     return xcl_ins(int64_t{4}, int64_t{1}, keys, nullptr, mem, int64_t{-1}, txt);
+  } else if (al_is_null(keys)) {
+    return al_vec_set(xcl_ins(int64_t{4}, int64_t{2}, nullptr, nullptr, mem, int64_t{-1}, txt), int64_t{9}, int64_t{0});
   } else if (xav_list_len(keys) == int64_t{1}) {
     return xcl_ins(int64_t{4}, int64_t{1}, nullptr, keys, mem, int64_t{-1}, txt);
   } else {
@@ -887,7 +897,37 @@ inline int64_t al_bytes_u32_at(const std::string& s, int64_t i) {
   const auto opc = xcl_ab(w, int64_t{22}, int64_t{2});
   const auto key = al_if((v == int64_t{1}), [&]() { return xcl_avk(rt); }, [&]() { return rt; });
   const auto keys = al_if(((v == int64_t{0}) && (rt == int64_t{31})), [&]() { return nullptr; }, [&]() { return al_list(key); });
-  if ((w & int64_t{989855744}) == int64_t{402653184}) {
+  if (((w & int64_t{1073740800}) == int64_t{148896768}) &&
+    ((size == int64_t{0}) || (size == int64_t{3}))) {
+    return xcl_ins(
+      int64_t{4},
+      int64_t{24},
+      keys,
+      nullptr,
+      std::vector<AlVal>{
+        rn,
+        int64_t{-1},
+        int64_t{0},
+        al_shl(int64_t{1}, size),
+        int64_t{1},
+        int64_t{1},
+      },
+      int64_t{-1},
+      "ldar"
+    );
+  } else if ((w & int64_t{4294966272LL}) == int64_t{3361733632LL}) {
+    return xcl_ins(int64_t{4}, int64_t{23}, keys, al_list(rn), nullptr, int64_t{-1}, "ldaxr");
+  } else if ((w & int64_t{4292934656LL}) == int64_t{3355507712LL}) {
+    return xcl_ins(
+      int64_t{4},
+      int64_t{23},
+      xcl_az(xcl_ab(w, int64_t{16}, int64_t{5})),
+      al_cons(rn, keys),
+      nullptr,
+      int64_t{-1},
+      "stlxr"
+    );
+  } else if ((w & int64_t{989855744}) == int64_t{402653184}) {
     return xcl_bad(int64_t{4}, "pc-relative literal load (inline data in .text)");
   } else if ((w & int64_t{989855744}) == int64_t{956301312}) {
     const auto wl = xcl_als_wl(size, v, opc);
@@ -971,7 +1011,27 @@ inline int64_t al_bytes_u32_at(const std::string& s, int64_t i) {
       keys,
       al_if(((v == int64_t{0}) && (rt2 == int64_t{31})), [&]() { return nullptr; }, [&]() { return al_list(k2); })
     );
-    if ((m == int64_t{1}) ||
+    if ((v == int64_t{0}) &&
+      (o2 == int64_t{2}) &&
+      (((m == int64_t{3}) && (!al_truthy(ld))) || ((m == int64_t{1}) && al_truthy(ld))) &&
+      (rn == int64_t{31})) {
+      return al_vec_set(al_vec_set(xcl_ins(
+        int64_t{4},
+        int64_t{22},
+        al_if(al_truthy(ld), [&]() { return ks; }, [&]() { return nullptr; }),
+        al_if(al_truthy(ld), [&]() { return nullptr; }, [&]() { return ks; }),
+        std::vector<AlVal>{
+          rn,
+          int64_t{-1},
+          int64_t{0},
+          int64_t{16},
+          (al_truthy(ld) ? int64_t{1} : int64_t{2}),
+          int64_t{1},
+        },
+        int64_t{-1},
+        "ldp/stp-wb"
+      ), int64_t{9}, al_fx_mul(xcl_asx(xcl_ab(w, int64_t{15}, int64_t{7}), int64_t{7}), wd)), int64_t{10}, std::vector<AlVal>{rt, rt2});
+    } else if ((m == int64_t{1}) ||
       (m == int64_t{3}) ||
       (o2 == int64_t{3}) ||
       ((v == int64_t{0}) && (o2 == int64_t{1}))) {

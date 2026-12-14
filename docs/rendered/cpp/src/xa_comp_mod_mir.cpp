@@ -2932,6 +2932,23 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           int64_t{0}
         )
       ),
+      sexp(al_sym("data"), "rt_d_aead_no_hw", "string", "ALIEN_NO_HW_AEAD"),
+      sexp(al_sym("data"), "rt_d_a64_sha2", "string", "ALIEN_A64_SHA2"),
+      sexp(
+        al_sym("data"),
+        "rt_d_sha_hw_probed",
+        "raw",
+        sexp(
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0}
+        )
+      ),
       sexp(al_sym("data"), "rt_d_aead_bad_key", "string", "AEAD: invalid key length\n"),
       sexp(al_sym("data"), "rt_d_aead_bad_nonce", "string", "AEAD: invalid nonce length\n"),
       sexp(

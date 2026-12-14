@@ -782,6 +782,14 @@ func xalImpureOpP(_ sym: Any?) -> Any? {
             s == "ffi-state-set" ||
             s == "ffi-secret-alloc" ||
             s == "ffi-zeroize!" ||
+            s == "ffi-aes128-gcm-seal" ||
+            s == "ffi-aes128-gcm-open" ||
+            s == "ffi-aes256-gcm-seal" ||
+            s == "ffi-aes256-gcm-open" ||
+            s == "ffi-chacha20-poly1305-seal" ||
+            s == "ffi-chacha20-poly1305-open" ||
+            s == "ffi-sha256" ||
+            s == "ffi-hmac-sha256" ||
             s == "sys-fd-read-ptr" ||
             s == "sys-fd-read-exact-ptr" ||
             s == "sys-fd-write-ptr" ||

@@ -1525,12 +1525,16 @@ function xaAirRtJitSkipKeyP(s) {
                 ((al_len(s) >= 7n) && al_equal(al_sub(s, 0n, 7n), "rt_ffi_"))
                   ? true
                   : (
-                    ((al_len(s) >= 12n) && al_equal(al_sub(s, 0n, 12n), "rt_fbip_ffi_"))
+                    ((al_len(s) >= 6n) && al_equal(al_sub(s, 0n, 6n), "rt_zc_"))
                       ? true
                       : (
-                        ((al_len(s) >= 11n) && al_equal(al_sub(s, 0n, 11n), "rt_clo_ffi_"))
+                        ((al_len(s) >= 12n) && al_equal(al_sub(s, 0n, 12n), "rt_fbip_ffi_"))
                           ? true
-                          : al_or(xaAirRtRawFdPtrSymP(s), () => al_equal(s, "rt_init_main_tc"))
+                          : (
+                            ((al_len(s) >= 11n) && al_equal(al_sub(s, 0n, 11n), "rt_clo_ffi_"))
+                              ? true
+                              : al_or(xaAirRtRawFdPtrSymP(s), () => al_equal(s, "rt_init_main_tc"))
+                          )
                       )
                   )
               )

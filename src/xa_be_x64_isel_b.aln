@@ -1647,21 +1647,84 @@
             (st2 (if (fx>= tg 0) st1 (xa-be-x64-load-const-reg op-t 11 nil data-map st1))))
        (xa-be-x64-emit (list 76 "ne" dg (if (fx>= tg 0) tg 11)) st2)))))
 
-;; Fallback lowering for l.select using a conditional branch when operands are spilled, XMM, or flag-clobbering.
+;; True when resolved location `xloc` is an 8-byte scalar GPR or stack slot (never an XMM/SIMD vector).
+(def- xa-be-x64-sel-scalar-xloc-p (xloc)
+  (and (pairp xloc) (or (eq (car xloc) 'gpr) (eq (car xloc) 'mem))))
+
+;; True when select arm `op` is a scalar constant, GPR, or 8-byte stack slot eligible for branchless `cmovcc`.
+(def- xa-be-x64-sel-scalar-op-p (op loc-map vmap fr)
+  (or (not (eq (xa-air-v-op-tag op) 'var))
+      (xa-be-x64-sel-scalar-xloc-p (xa-be-x64-vreg-loc (xa-air-v-op-arg1 op) loc-map vmap fr))))
+
+;; Branchless `cmovcc` fallback for scalar `l.select` when arms or dst are spilled or constants clobber RFLAGS:
+;; preserves constant-time `l.select` semantics under register pressure (matching AArch64 `csel`).
+(def- xa-be-x64-emit-sel-cmov-spill (d0-xloc op-c op-t op-f loc-map vmap fr data-map st)
+  (let ((dg (xa-be-x64-op-gpr-id d0-xloc))
+        (cg (xa-be-x64-sel-op-gpr op-c loc-map vmap fr))
+        (tg (xa-be-x64-sel-op-gpr op-t loc-map vmap fr))
+        (tmp0 (xa-be-x64-fr-tmp0 fr))
+        (tmp1 (xa-be-x64-fr-tmp1 fr))
+        (tmp2 (xa-be-x64-fr-tmp2 fr)))
+    (cond
+      ((and (fx>= dg 0) (fx>= cg 0) (not (fx= cg dg)) (not (fx= cg 11)))
+       (if (fx= tg dg)
+         (->> st
+           (xa-be-x64-load-op-gpr op-f 11 loc-map vmap fr nil data-map)
+           (xa-be-x64-emit (list 28 cg cg))
+           (xa-be-x64-emit (list 76 "e" dg 11)))
+         (->> st
+           (xa-be-x64-load-op-gpr op-f dg loc-map vmap fr nil data-map)
+           (xa-be-x64-load-op-gpr op-t 11 loc-map vmap fr nil data-map)
+           (xa-be-x64-emit (list 28 cg cg))
+           (xa-be-x64-emit (list 76 "ne" dg 11)))))
+      ((fx>= dg 0)
+       (->> st
+         (xa-be-x64-load-op-gpr op-c 11 loc-map vmap fr nil data-map)
+         (xa-be-x64-emit (list 3 5 tmp2 11))
+         (xa-be-x64-load-op-gpr op-t 11 loc-map vmap fr nil data-map)
+         (xa-be-x64-emit (list 3 5 tmp1 11))
+         (xa-be-x64-load-op-gpr op-f dg loc-map vmap fr nil data-map)
+         (xa-be-x64-emit (list 2 11 5 tmp2))
+         (xa-be-x64-emit (list 28 11 11))
+         (xa-be-x64-emit (list 2 11 5 tmp1))
+         (xa-be-x64-emit (list 76 "ne" dg 11))))
+      (t
+       (let ((rd (xa-be-x64-pick-gpr-temp nil)))
+         (->> st
+           (xa-be-x64-load-op-gpr op-c 11 loc-map vmap fr nil data-map)
+           (xa-be-x64-emit (list 3 5 tmp2 11))
+           (xa-be-x64-load-op-gpr op-t 11 loc-map vmap fr nil data-map)
+           (xa-be-x64-emit (list 3 5 tmp1 11))
+           (xa-be-x64-load-op-gpr op-f 11 loc-map vmap fr nil data-map)
+           (xa-be-x64-emit (list 3 5 tmp0 rd))
+           (xa-be-x64-emit (list 1 rd 11))
+           (xa-be-x64-emit (list 2 11 5 tmp2))
+           (xa-be-x64-emit (list 28 11 11))
+           (xa-be-x64-emit (list 2 11 5 tmp1))
+           (xa-be-x64-emit (list 76 "ne" rd 11))
+           (xa-be-x64-emit (list 1 11 rd))
+           (xa-be-x64-emit (list 2 rd 5 tmp0))
+           (xa-be-x64-store-gpr d0-xloc 11)))))))
+
+;; Fallback lowering for l.select (uses branchless cmovcc for all scalar selects; triggers framed retry when tmp0..2 needed).
 (def xa-be-x64-emit-sel-branch (d0-xloc op-c op-t op-f loc-map vmap fr data-map st)
-  (let* ((lf-r (xa-be-x64-new-lbl ".Lself_" st))
-         (lf (car lf-r))
-         (ldn-r (xa-be-x64-new-lbl ".Lseldn_" (cdr lf-r)))
-         (ldn (car ldn-r)))
-    (->> (cdr ldn-r)
-      (xa-be-x64-load-op-gpr op-c 11 loc-map vmap fr nil data-map)
-      (xa-be-x64-emit (list 28 11 11))
-      (xa-be-x64-emit (list 5 "e" lf))
-      (xa-be-x64-move-op-to-xloc d0-xloc op-t loc-map vmap fr nil data-map)
-      (xa-be-x64-emit (list 7 ldn))
-      (xa-be-x64-emit (list 0 lf))
-      (xa-be-x64-move-op-to-xloc d0-xloc op-f loc-map vmap fr nil data-map)
-      (xa-be-x64-emit (list 0 ldn)))))
+  (if (and (xa-be-x64-sel-scalar-xloc-p d0-xloc)
+           (xa-be-x64-sel-scalar-op-p op-t loc-map vmap fr)
+           (xa-be-x64-sel-scalar-op-p op-f loc-map vmap fr))
+    (xa-be-x64-emit-sel-cmov-spill d0-xloc op-c op-t op-f loc-map vmap fr data-map st)
+    (let* ((lf-r (xa-be-x64-new-lbl ".Lself_" st))
+           (lf (car lf-r))
+           (ldn-r (xa-be-x64-new-lbl ".Lseldn_" (cdr lf-r)))
+           (ldn (car ldn-r)))
+      (->> (cdr ldn-r)
+        (xa-be-x64-load-op-gpr op-c 11 loc-map vmap fr nil data-map)
+        (xa-be-x64-emit (list 28 11 11))
+        (xa-be-x64-emit (list 5 "e" lf))
+        (xa-be-x64-move-op-to-xloc d0-xloc op-t loc-map vmap fr nil data-map)
+        (xa-be-x64-emit (list 7 ldn))
+        (xa-be-x64-emit (list 0 lf))
+        (xa-be-x64-move-op-to-xloc d0-xloc op-f loc-map vmap fr nil data-map)
+        (xa-be-x64-emit (list 0 ldn))))))
 
 ;; Lower l.select: use branchless `test` + `cmovcc` when safe (handling dst==cond/true/false aliases), else branch.
 (def xa-be-x64-emit-select (d0-xloc op-c op-t op-f loc-map vmap fr data-map st)

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 173 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2013,6 +2013,14 @@ function xavAirBuiltinCloNames() {
     "ffi-write-u64-be",
     "ffi-write-u8",
     "ffi-zeroize!",
+    "ffi-aes128-gcm-seal",
+    "ffi-aes128-gcm-open",
+    "ffi-aes256-gcm-seal",
+    "ffi-aes256-gcm-open",
+    "ffi-chacha20-poly1305-seal",
+    "ffi-chacha20-poly1305-open",
+    "ffi-sha256",
+    "ffi-hmac-sha256",
     "force",
     "format-program",
     "format-sexp",
@@ -3439,6 +3447,33 @@ function xavAirLMiscTypingErr(dsts, op, args, valTy) {
       xavAirDst1Err(dsts, "ptr", op),
       () => xavAirOpndInErr(a0, "i64", valTy, "l.i64.to.ptr operand")
     );
+  } else if (al_equal(op, "l.ptr.to.i64")) {
+    return al_or(
+      xavAirDst1Err(dsts, "i64", op),
+      () => xavAirOpndInErr(a0, "ptr", valTy, "l.ptr.to.i64 operand")
+    );
+  } else if (al_equal(op, "l.ptr.add")) {
+    return al_or(
+      xavAirDst1Err(dsts, "ptr", op),
+      () => al_or(
+        xavAirOpndInErr(a0, "ptr", valTy, "l.ptr.add base"),
+        () => xavAirOpndInErr(a1, "i64", valTy, "l.ptr.add offset")
+      )
+    );
+  } else if (al_equal(op, "l.alloca")) {
+    return al_or(
+      xavAirDst1Err(dsts, "ptr", op),
+      () => (
+        (al_truthy(xavAirIntImmP(a0)) && (nth(1n, a0) >= 1n) && (nth(1n, a0) <= 65536n))
+          ? null
+          : "l.alloca size must be (i N) in 1..65536"
+      )
+    );
+  } else if (al_equal(op, "l.sym.addr")) {
+    return al_or(
+      xavAirDst1Err(dsts, "i64", op),
+      () => (al_truthy(xavAirSymOpndP(a0)) ? null : "l.sym.addr expects a (sym NAME)")
+    );
   } else if ((al_equal(op, "l.alloc") || al_equal(op, "l.alloc.fill"))) {
     return al_or(
       xavAirDst1Err(dsts, "ptr", op),
@@ -3998,7 +4033,11 @@ function xavAirOpTypingErr(dsts, op, args, valTy, sigm, bclos) {
 function xavAirPtrOpndPosOkP(op, args, i) {
   if (al_truthy(xavAirMemBaseOpP(op))) {
     return al_bool((i === ((xavAirLeadTy(args) === null) ? 0n : 1n)));
-  } else if ((al_equal(op, "l.tag") || al_equal(op, "l.memset") || al_equal(op, "h.refine"))) {
+  } else if ((al_equal(op, "l.tag") ||
+    al_equal(op, "l.memset") ||
+    al_equal(op, "h.refine") ||
+    al_equal(op, "l.ptr.to.i64") ||
+    al_equal(op, "l.ptr.add"))) {
     return al_bool((i === 0n));
   } else if (al_equal(op, "l.memcpy")) {
     return al_bool((i < 2n));
@@ -4031,8 +4070,8 @@ function xavAirPtrOpndsErr(op, args, xs, valTy, i) {
  * Ops that may define a raw ptr destination: l.addr, l.alloc and l.alloc.fill (the privileged producers never
  * verify) and a select or refine of ptrs (each typed above). No call may: xav-air-fn-sig-err bars ptr results.
  */
-/** @param {string} op @param {boolean} ffiI2pP @returns {boolean} */
-function xavAirPtrDstOkP(op, ffiI2pP) {
+/** @param {string} op @param {boolean} ffiI2pP @param {boolean} privP @returns {boolean} */
+function xavAirPtrDstOkP(op, ffiI2pP, privP) {
   return (
     al_equal(op, "l.addr")
       ? true
@@ -4042,7 +4081,23 @@ function xavAirPtrDstOkP(op, ffiI2pP) {
           : (
             al_equal(op, "l.alloc.fill")
               ? true
-              : (al_equal(op, "l.select") ? true : (al_equal(op, "h.refine") ? true : ffiI2pP))
+              : (
+                al_equal(op, "l.select")
+                  ? true
+                  : (
+                    al_equal(op, "h.refine")
+                      ? true
+                      : (
+                        al_truthy(ffiI2pP)
+                          ? ffiI2pP
+                          : (
+                            al_truthy(privP)
+                              ? (al_equal(op, "l.alloca") || (al_equal(op, "l.i64.to.ptr") || al_equal(op, "l.ptr.add")))
+                              : null
+                          )
+                      )
+                  )
+              )
           )
       )
   );
@@ -4103,12 +4158,13 @@ function xavAirCheckInstTypes(ins, env, pfx) {
   const valTy = al_at(env, 2n);
   const info = al_map_get_or(al_at(env, 0n), op, null);
   const nargs = xavListLen(args);
+  const privP = ((al_len(env) > 8n) ? al_at(env, 8n) : null);
   const ffiI2pP = (
     al_equal(op, "l.i64.to.ptr")
       ? (al_truthy(al_at(env, 7n)) ? xavAirClausesFfiCapP(cls) : null)
       : null
   );
-  const e = ((info === null) ? ("unknown AIR op '" + op + "'") : (al_truthy(xavAirTermOpP(op)) ? ("terminator '" + op + "' used as an instruction") : (((nargs < al_at(info, 0n)) || ((al_at(info, 1n) >= 0n) && (nargs > al_at(info, 1n)))) ? ("AIR op '" + op + "' arity mismatch (got " + al_str(nargs) + " operands)") : ((al_truthy(al_at(info, 2n)) && (!al_truthy(ffiI2pP))) ? ("privileged AIR op '" + op + "' requires a privileged module") : (al_truthy(xavAirHasPtrTypeArgP(args)) ? (op + " moves a raw ptr through memory or the TC block, which Rule P1 cannot track") : al_or(
+  const e = ((info === null) ? ("unknown AIR op '" + op + "'") : (al_truthy(xavAirTermOpP(op)) ? ("terminator '" + op + "' used as an instruction") : (((nargs < al_at(info, 0n)) || ((al_at(info, 1n) >= 0n) && (nargs > al_at(info, 1n)))) ? ("AIR op '" + op + "' arity mismatch (got " + al_str(nargs) + " operands)") : ((al_truthy(al_at(info, 2n)) && (!al_truthy(ffiI2pP)) && (!al_truthy(privP))) ? ("privileged AIR op '" + op + "' requires a privileged module") : (al_truthy(xavAirHasPtrTypeArgP(args)) ? (op + " moves a raw ptr through memory or the TC block, which Rule P1 cannot track") : al_or(
     xavAirDstsValidErr(dsts, op),
     () => al_or(
       (
@@ -4121,7 +4177,7 @@ function xavAirCheckInstTypes(ins, env, pfx) {
         () => al_or(
           xavAirPtrOpndsErr(op, args, args, valTy, 0n),
           () => (
-            (al_truthy(xavAirHasPtrDstP(dsts)) && (!(al_truthy(xavAirPtrDstOkP(op, ffiI2pP)))))
+            (al_truthy(xavAirHasPtrDstP(dsts)) && (!(al_truthy(xavAirPtrDstOkP(op, ffiI2pP, privP)))))
               ? (op + " cannot define a ptr destination")
               : null
           )
@@ -4603,21 +4659,26 @@ function xavAirResultTys(rform, acc) {
   }
 }
 
+/** @param {XaiStrList} tys @param {string} what @param {boolean} privP @returns {(string | null)} */
+function xavAirSigTysErrOpts(tys, what, privP) {
+  if ((tys === null)) {
+    return null;
+  } else if ((!al_truthy(xavAirValidTyP(head(tys))))) {
+    return (what + " has invalid AIR type " + head(tys));
+  } else if (((!al_truthy(privP)) && al_equal(head(tys), "ptr"))) {
+    return (what + " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)");
+  } else {
+    return xavAirSigTysErrOpts(tail(tys), what, privP);
+  }
+}
+
 /**
  * Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
  * pointer: closure and runtime calls are untyped), naming the signature part `what`.
  */
 /** @param {XaiStrList} tys @param {string} what @returns {(string | null)} */
 function xavAirSigTysErr(tys, what) {
-  if ((tys === null)) {
-    return null;
-  } else if ((!al_truthy(xavAirValidTyP(head(tys))))) {
-    return (what + " has invalid AIR type " + head(tys));
-  } else if (al_equal(head(tys), "ptr")) {
-    return (what + " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)");
-  } else {
-    return xavAirSigTysErr(tail(tys), what);
-  }
+  return xavAirSigTysErrOpts(tys, what, null);
 }
 
 /** Error for the first block whose parameter list holds an invalid AIR type, or nil. */
@@ -4635,16 +4696,12 @@ function xavAirBlkParamsValidErr(blks, fnName) {
   }
 }
 
-/**
- * Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
- * the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
- */
-/** @param {string} fnName @param {XaiStrList} ptys @param {XaiStrList} frets @param {boolean} vrP @returns {(string | null)} */
-function xavAirFnSigErr(fnName, ptys, frets, vrP) {
+/** @param {string} fnName @param {XaiStrList} ptys @param {XaiStrList} frets @param {boolean} vrP @param {boolean} privP @returns {(string | null)} */
+function xavAirFnSigErrOpts(fnName, ptys, frets, vrP, privP) {
   const e = al_or(
-    xavAirSigTysErr(ptys, "function parameter"),
+    xavAirSigTysErrOpts(ptys, "function parameter", privP),
     () => al_or(
-      xavAirSigTysErr(frets, "function result"),
+      xavAirSigTysErrOpts(frets, "function result", privP),
       () => (
         (al_truthy(vrP) &&
           (!(al_equal(frets, ["val", "val", "val", "val", "val", "val", "val", "val"]))))
@@ -4658,6 +4715,15 @@ function xavAirFnSigErr(fnName, ptys, frets, vrP) {
   } else {
     return (fnName + ": " + e);
   }
+}
+
+/**
+ * Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
+ * the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
+ */
+/** @param {string} fnName @param {XaiStrList} ptys @param {XaiStrList} frets @param {boolean} vrP @returns {(string | null)} */
+function xavAirFnSigErr(fnName, ptys, frets, vrP) {
+  return xavAirFnSigErrOpts(fnName, ptys, frets, vrP, null);
 }
 
 /** Collect each module function's `(param-types . result-types)` signature, rejecting duplicate function names. */
@@ -4767,6 +4833,8 @@ function xavAirVerifyFnForm(fform, fnEffMap, menv) {
                 );
                 const vrP = xavAirListHasIdP(fnAttrs, "var-results");
                 const fnFfiP = xavAirFnHasFfiCapP(fnAttrs);
+                const privP = ((al_len(menv) > 3n) ? al_at(menv, 3n) : null);
+                const noTcP = (al_truthy(privP) ? xavAirListHasIdP(fnAttrs, "no-tc") : null);
                 const tenv = [
                   al_at(menv, 0n),
                   al_at(menv, 1n),
@@ -4775,14 +4843,15 @@ function xavAirVerifyFnForm(fform, fnEffMap, menv) {
                   frets,
                   vrP,
                   al_at(menv, 2n),
-                  fnFfiP
+                  fnFfiP,
+                  privP
                 ];
                 const tyErr = (
                   (domErr === null)
                     ? al_or(
-                      xavAirFnPrivAttrErr(fnName, fnAttrs),
+                      (al_truthy(privP) ? null : xavAirFnPrivAttrErr(fnName, fnAttrs)),
                       () => al_or(
-                        xavAirFnSigErr(fnName, xavAirPairTys(fparams, null), frets, vrP),
+                        xavAirFnSigErrOpts(fnName, xavAirPairTys(fparams, null), frets, vrP, privP),
                         () => al_or(xavAirBlkParamsValidErr(blks, fnName), () => xavAirCheckBlksTypes(blks, tenv, fnName))
                       )
                     )
@@ -4792,6 +4861,8 @@ function xavAirVerifyFnForm(fform, fnEffMap, menv) {
                   return [null, domErr];
                 } else if ((!(tyErr === null))) {
                   return [null, tyErr];
+                } else if (al_truthy(noTcP)) {
+                  return [true, "OK"];
                 } else {
                   const nptrs = xavAirCountPtrVals(valTy);
                   if ((nptrs === 0n)) {
@@ -5018,11 +5089,11 @@ function xavAirVerifyMod(modForm) {
 }
 
 /**
- * Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
- * macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+ * Verify a parsed (air-module ...) S-expression; `allow-empty` accepts zero functions and `allow-priv` (strictly
+ * opt-in for `--ct-rt` runtime audits) admits privileged runtime modules while enforcing all CFG/SSA/typing checks.
  */
-/** @param {boolean} allowEmpty */
-function xavAirVerifyModOpts(modForm, allowEmpty) {
+/** @param {boolean} allowEmpty @param {boolean} allowPriv */
+function xavAirVerifyModEx(modForm, allowEmpty, allowPriv) {
   if (((!pairp(modForm)) ||
     (!(al_equal(xavAirId(head(modForm)), "air-module"))) ||
     (xavListLen(modForm) < 2n))) {
@@ -5031,7 +5102,7 @@ function xavAirVerifyModOpts(modForm, allowEmpty) {
     const [okS, fns, fnEff0, errS] = xavAirScanModItems(tail(tail(modForm)), null, new Map());
     if ((okS === null)) {
       return [null, errS, 0n];
-    } else if (al_truthy(xavAirModPrivilegedP(modForm))) {
+    } else if (((!al_truthy(allowPriv)) && al_truthy(xavAirModPrivilegedP(modForm)))) {
       return [null, "air-module declares the privileged attr: alien-ir-verify checks unprivileged modules only", 0n];
     } else if (((fns === null) && al_truthy(allowEmpty))) {
       return [true, "OK", 0n];
@@ -5049,10 +5120,13 @@ function xavAirVerifyModOpts(modForm, allowEmpty) {
           const [okF, msgF, nf] = xavAirVerifyFnsLoop(fns, fnEffMap, 0n, [
   xavAirBuildOpMap(xavAirOpRows(), new Map()),
   sigm,
-  xavAirBuildStrSet(xavAirBuiltinCloNames(), new Map())
+  xavAirBuildStrSet(xavAirBuiltinCloNames(), new Map()),
+  allowPriv
 ]);
           if ((okF === null)) {
             return [null, msgF, nf];
+          } else if (al_truthy(allowPriv)) {
+            return [true, "OK", nf];
           } else {
             const [okA, msgA] = xavT2CheckAirAbiMod(modForm);
             if ((okA === null)) {
@@ -5065,5 +5139,14 @@ function xavAirVerifyModOpts(modForm, allowEmpty) {
       }
     }
   }
+}
+
+/**
+ * Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
+ * macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+ */
+/** @param {boolean} allowEmpty */
+function xavAirVerifyModOpts(modForm, allowEmpty) {
+  return xavAirVerifyModEx(modForm, allowEmpty, null);
 }
 

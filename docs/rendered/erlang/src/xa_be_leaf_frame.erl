@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 131 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 148 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_bail_lbl/1, xa_be_leaf_fast_lbl/1, xa_be_leaf_slow_lbl/1, xa_be_leaf_ctx_data_map/2, xa_be_leaf_nojt_fn/2, xa_be_leaf_nojt_arms/5, xa_be_leaf_nojt_bmap/3, xa_be_leaf_nojt_succs/1, xa_be_leaf_nojt_reach_p/5, xa_be_leaf_nojt_p/1, xa_be_leaf_nojt_max_arms/0, xa_be_leaf_nojt_jinfo/2, xa_be_leaf_ctx_of/1, xa_be_x64_leaf_bail_lower/2, xa_be_a64_leaf_bail_lower/2, xa_be_leaf_tag_div/7, xa_be_leaf_tag_seg/4, xa_be_leaf_tag_seg_acc/5, xa_be_leaf_op_tag_loc/2, xa_be_x64_leaf_tag_div/9, xa_be_a64_leaf_tag_div/9, xa_be_leaf_div_tag_p/1, xa_be_leaf_keep_div_tag/2, xa_be_leaf_strip_div_tags/2, xa_be_leaf_last/1, xa_be_leaf_butlast/1, xa_be_leaf_mk_desc/7, xa_be_leaf_desc_isa/1, xa_be_leaf_desc_abi/1, xa_be_leaf_desc_framed_p/1, xa_be_leaf_desc_raw_p/1, xa_be_leaf_desc_cs/1, xa_be_leaf_desc_n/1, xa_be_leaf_desc_saves/1, xa_be_leaf_frameless_desc/2, xa_be_leaf_align16/1, xa_be_leaf_save_slots/3, xa_be_leaf_c_abi_plan/1, xa_be_leaf_cls_has_stack_p/1, xa_be_leaf_cls_reg_counts/3, xa_be_x64_leaf_mk_desc_ex/6, xa_be_a64_leaf_mk_desc_ex/5, xa_be_leaf_uniq_p/2, xa_be_leaf_saves_ok_p/5, xa_be_leaf_cs_allowed/2, xa_be_leaf_subset_p/2, xa_be_leaf_desc_ok_p/2, xa_be_x64_leaf_arg_regs/6, xa_be_x64_leaf_slot_moves/3, xa_be_x64_leaf_prologue/1, xa_be_x64_leaf_push_list/2, xa_be_x64_leaf_epilogue/2, xa_be_x64_leaf_pop_rev/2, xa_be_x64_leaf_bail_stub/2, xa_be_x64_leaf_frame_rets/3, xa_be_x64_leaf_fast_body/5, xa_be_x64_leaf_rmask/2, xa_be_x64_leaf_rbit/2, xa_be_x64_leaf_rbits/4, xa_be_x64_leaf_xmms_ok_p/3, xa_be_x64_leaf_i32_p/1, xa_be_x64_leaf_idx_disp/1, xa_be_x64_leaf_idx_ok_p/1, xa_be_x64_leaf_mir_regs/5, xa_be_x64_leaf_spill_p/2, xa_be_x64_leaf_stk_p/3, xa_be_x64_leaf_mir_mem_regs/4, xa_be_x64_leaf_u_succs/4, xa_be_x64_leaf_u_reach/6, xa_be_x64_leaf_u_emit_insts/8, xa_be_x64_leaf_u_emit_blks/8, xa_be_leaf_bail_refs/3, xa_be_leaf_used_cs/3, xa_be_x64_leaf_ra_unframe/1, xa_be_x64_leaf_unframe_exits/2, xa_be_x64_leaf_remap_spills/3, xa_be_x64_leaf_min_neg_rbp/2, xa_be_x64_leaf_uses_rbp_off_p/2, xa_be_leaf_stk_desc_matches_cls_p/3, xa_be_leaf_stk_has_gpr_p/2, xa_be_leaf_promo_find_load/6, xa_be_leaf_promo_skip_conv/4, xa_be_leaf_promo_fp_load_p/2, xa_be_leaf_promo_priv_store_p/2, xa_be_leaf_promo_step/3, xa_be_leaf_promo_walk/8, xa_be_leaf_promo_forwarded_p/7, xa_be_leaf_remap_stk_desc_body_ex/6, xa_be_leaf_remap_stk_desc_loop/10, xa_be_x64_leaf_clone_u_ex/9, xa_be_leaf_c_params_ok_p/1, xa_be_x64_leaf_u_sig_p/3, xa_be_x64_leaf_cabi_split/9, xa_be_x64_leaf_cabi_load_stk/3, xa_be_x64_emit_entry_params_leaf_c_abi/9, xa_be_x64_leaf_param_homes/5, xa_be_x64_leaf_param_homes_loop/8, xa_be_x64_leaf_arg_regs_cls/3, xa_be_x64_leaf_fix_regs_cls/4, xa_be_leaf_cnt_tag61/2, xa_be_x64_leaf_chk_cls/5, xa_be_x64_leaf_chk_cls_loop/6, xa_be_x64_leaf_tag_cls/4, xa_be_x64_leaf_ra_tgt_cs/1, xa_be_x64_leaf_u_compile_plan/6, xa_be_leaf_fn_has_op_p/2, xa_be_leaf_has_op_blks/3, xa_be_leaf_has_op_insts/3, xa_be_leaf_mem_ok_p/2, xa_be_leaf_addr_tag_p/1, xa_be_x64_leaf_u_clone_checked_ex/9, xa_be_x64_leaf_u_try/4, xa_be_x64_leaf_u_try_plain/1, xa_be_x64_leaf_u_try_opt/5, xa_be_leaf_win64_t2_p/1, xa_be_x64_leaf_u_assemble/6, xa_be_x64_leaf_final_ok_p/4, xa_be_leaf_mir_max/0, xa_be_leaf_mir_cap_ok_p/2, xa_be_leaf_prefix_eq_p/3, xa_be_x64_leaf_final_scan/7, xa_be_x64_leaf_emit_tramp3/8, xa_be_x64_leaf_g_early/3, xa_obj_x64_leaf_fast_p/1, xa_obj_x64_unw_has_alloc_p/1, xa_obj_x64_leaf_unw_close/6, xa_be_x64_leaf_code_pushes/3, xa_be_x64_leaf_code_alloc/1, xa_be_x64_leaf_code_alloc_at/2, xa_be_x64_leaf_epi_indep_p/4, xa_be_x64_leaf_epi_pops_p/4]).
+-export([xa_be_leaf_bail_lbl/1, xa_be_leaf_fast_lbl/1, xa_be_leaf_slow_lbl/1, xa_be_leaf_ctx_data_map/2, xa_be_leaf_nojt_fn/2, xa_be_leaf_nojt_arms/5, xa_be_leaf_nojt_bmap/3, xa_be_leaf_nojt_succs/1, xa_be_leaf_nojt_reach_p/5, xa_be_leaf_nojt_p/1, xa_be_leaf_nojt_max_arms/0, xa_be_leaf_nojt_jinfo/2, xa_be_leaf_ctx_of/1, xa_be_x64_leaf_bail_lower/2, xa_be_a64_leaf_bail_lower/2, xa_be_leaf_tag_div/7, xa_be_leaf_tag_seg/4, xa_be_leaf_tag_seg_acc/5, xa_be_leaf_op_tag_loc/2, xa_be_x64_leaf_tag_div/9, xa_be_a64_leaf_tag_div/9, xa_be_leaf_div_tag_p/1, xa_be_leaf_keep_div_tag/2, xa_be_leaf_strip_div_tags/2, xa_be_leaf_last/1, xa_be_leaf_butlast/1, xa_be_leaf_mk_desc/7, xa_be_leaf_desc_isa/1, xa_be_leaf_desc_abi/1, xa_be_leaf_desc_framed_p/1, xa_be_leaf_desc_raw_p/1, xa_be_leaf_desc_cs/1, xa_be_leaf_desc_n/1, xa_be_leaf_desc_saves/1, xa_be_leaf_frameless_desc/2, xa_be_leaf_align16/1, xa_be_leaf_save_slots/3, xa_be_leaf_c_abi_plan/1, xa_be_leaf_cls_has_stack_p/1, xa_be_leaf_cls_reg_counts/3, xa_be_x64_leaf_mk_desc_ex/6, xa_be_a64_leaf_mk_desc_ex/5, xa_be_leaf_uniq_p/2, xa_be_leaf_saves_ok_p/5, xa_be_leaf_cs_allowed/2, xa_be_leaf_subset_p/2, xa_be_leaf_desc_ok_p/2, xa_be_x64_leaf_arg_regs/6, xa_be_x64_leaf_slot_moves/3, xa_be_x64_leaf_prologue/1, xa_be_x64_leaf_push_list/2, xa_be_x64_leaf_epilogue/2, xa_be_x64_leaf_pop_rev/2, xa_be_x64_leaf_bail_stub/2, xa_be_x64_leaf_frame_rets/3, xa_be_x64_leaf_fast_body/5, xa_be_x64_leaf_rmask/2, xa_be_x64_leaf_rbit/2, xa_be_x64_leaf_rbits/4, xa_be_x64_leaf_xmms_ok_p/3, xa_be_x64_leaf_i32_p/1, xa_be_x64_leaf_idx_disp/1, xa_be_x64_leaf_idx_ok_p/1, xa_be_x64_leaf_mir_regs/5, xa_be_x64_leaf_spill_p/2, xa_be_x64_leaf_stk_p/3, xa_be_x64_leaf_mir_mem_regs/4, xa_be_x64_leaf_u_succs/4, xa_be_x64_leaf_u_reach/6, xa_be_x64_leaf_u_emit_insts/8, xa_be_x64_leaf_u_emit_blks/8, xa_be_leaf_bail_refs/3, xa_be_leaf_used_cs/3, xa_be_x64_leaf_ra_unframe/1, xa_be_x64_leaf_unframe_exits/2, xa_be_x64_leaf_remap_spills/3, xa_be_x64_leaf_min_neg_rbp/2, xa_be_x64_leaf_uses_rbp_off_p/2, xa_be_leaf_stk_desc_matches_cls_p/3, xa_be_leaf_stk_has_gpr_p/2, xa_be_leaf_promo_find_load/6, xa_be_leaf_promo_skip_conv/4, xa_be_leaf_promo_fp_load_p/2, xa_be_leaf_promo_priv_store_p/2, xa_be_leaf_promo_step/3, xa_be_leaf_promo_walk/8, xa_be_leaf_promo_forwarded_p/7, xa_be_leaf_remap_stk_desc_body_ex/6, xa_be_leaf_remap_stk_desc_loop/10, xa_be_x64_leaf_clone_u_ex/9, xa_be_leaf_c_params_ok_p/1, xa_be_x64_leaf_u_sig_p/3, xa_be_x64_leaf_cabi_split/9, xa_be_x64_leaf_cabi_load_stk/3, xa_be_x64_emit_entry_params_leaf_c_abi/9, xa_be_x64_leaf_param_homes/5, xa_be_x64_leaf_param_homes_loop/8, xa_be_x64_leaf_arg_regs_cls/3, xa_be_x64_leaf_fix_regs_cls/4, xa_be_leaf_cnt_tag61/2, xa_be_x64_leaf_chk_cls/5, xa_be_x64_leaf_chk_cls_loop/6, xa_be_x64_leaf_tag_cls/4, xa_be_x64_leaf_ra_tgt_cs/1, xa_be_x64_leaf_u_compile_plan/6, xa_be_leaf_fn_has_op_p/2, xa_be_leaf_has_op_blks/3, xa_be_leaf_has_op_insts/3, xa_be_leaf_mem_ok_p/2, xa_be_leaf_addr_tag_p/1, xa_be_x64_leaf_u_clone_checked_ex/9, xa_be_x64_leaf_u_try/4, xa_be_x64_leaf_u_try_plain/1, xa_be_x64_leaf_u_try_opt/5, xa_be_leaf_win64_t2_p/1, xa_be_x64_leaf_u_assemble/6, xa_be_x64_leaf_final_ok_p/4, xa_be_leaf_mir_max/0, xa_be_leaf_mir_cap_ok_p/2, xa_be_leaf_prefix_eq_p/3, xa_be_x64_leaf_final_scan/7, xa_be_x64_leaf_emit_tramp3/8, xa_be_x64_leaf_g_early/3, xa_obj_x64_leaf_fast_p/1, xa_obj_x64_unw_has_alloc_p/1, xa_obj_x64_leaf_unw_close/6, xa_be_x64_leaf_code_pushes/3, xa_be_x64_leaf_code_alloc/1, xa_be_x64_leaf_code_alloc_at/2, xa_be_x64_leaf_epi_indep_p/4, xa_be_x64_leaf_epi_pops_p/4, xa_be_leaf_zc_rt_target/2, xa_be_leaf_zc_crypto_match/3, xa_be_x64_leaf_zc_tramp_try/4]).
 
 %% Private bailout label of export c-sym (a dot label: never a symbol).
 xa_be_leaf_bail_lbl(CSym) ->
@@ -3524,6 +3524,431 @@ xa_be_x64_leaf_epi_pops_p(Code, P, Pushes, Alloc) ->
             true -> xa_be_x64_leaf_epi_pops_p(Code, al_wrap((P - 1)), al_cdr(Pushes), Alloc);
             false -> nil
         end
+    end.
+
+%% Map boxed `!ffi` zero-copy crypto runtime label `rtn` (with exact arity `n`) to its `no-tc` kernel label, or nil.
+xa_be_leaf_zc_rt_target(Rtn, N) ->
+    case ((N =:= 4) andalso (Rtn =:= "rt_ffi_zc_sha256")) of
+        true -> "rt_zc_sha256_raw";
+        false -> case ((N =:= 6) andalso (Rtn =:= "rt_ffi_zc_hmac_sha256")) of
+            true -> "rt_zc_hmac_sha256_raw";
+            false -> case ((N =:= 12) andalso (Rtn =:= "rt_ffi_zc_aes128_gcm_seal")) of
+                true -> "rt_zc_aes128_gcm_seal_ctx";
+                false -> case ((N =:= 12) andalso (Rtn =:= "rt_ffi_zc_aes128_gcm_open")) of
+                    true -> "rt_zc_aes128_gcm_open_ctx";
+                    false -> case ((N =:= 12) andalso (Rtn =:= "rt_ffi_zc_aes256_gcm_seal")) of
+                        true -> "rt_zc_aes256_gcm_seal_ctx";
+                        false -> case ((N =:= 12) andalso (Rtn =:= "rt_ffi_zc_aes256_gcm_open")) of
+                            true -> "rt_zc_aes256_gcm_open_ctx";
+                            false -> case ((N =:= 12) andalso (Rtn =:= "rt_ffi_zc_chacha20_poly1305_seal")) of
+                                true -> "rt_zc_chacha20_poly1305_seal_ctx";
+                                false -> case ((N =:= 12) andalso (Rtn =:= "rt_ffi_zc_chacha20_poly1305_open")) of
+                                    true -> "rt_zc_chacha20_poly1305_open_ctx";
+                                    false -> nil
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% True when `params` is a non-empty list of alternating `(c-ptr, i64)` pairs.
+% local
+xa_be_leaf_zc_params_ok_p(Params) ->
+    case (Params =:= nil orelse Params =:= []) of
+        true -> true;
+        false -> case al_null(al_cdr(Params)) of
+            true -> nil;
+            false -> case ((xa_be_x64_param_fty(al_car(Params)) =:= "c-ptr") andalso
+                (xa_be_x64_param_fty(al_car(al_cdr(Params))) =:= "i64")) of
+                true -> xa_be_leaf_zc_params_ok_p(al_cdr(al_cdr(Params)));
+                false -> nil
+            end
+        end
+    end.
+
+%% Build name -> block map for AIR-L function blocks `blks` from index `i` to `nb`.
+% local
+xa_be_leaf_zc_blk_map(Blks, I, Nb, Acc) ->
+    case (I >= Nb) of
+        true -> Acc;
+        false ->
+            B = xa_air_v_blk_at(Blks, I),
+            xa_be_leaf_zc_blk_map(Blks, al_wrap((I + 1)), Nb, al_put(Acc, al_str(xa_air_blk_name(B)), B))
+    end.
+
+%% Extract SSA variable name from AIR operand `o` (resolved through `alias`), or nil.
+% local
+xa_be_leaf_zc_var(O, Alias) ->
+    case ((is_list(O) andalso O =/= []) andalso (xa_air_v_op_tag(O) =:= var)) of
+        true ->
+            Nm = al_str(xa_air_v_op_arg1(O)),
+            Hit = maps:get(Nm, Alias, nil),
+            case (Hit =:= nil orelse Hit =:= []) of
+                true -> Nm;
+                false -> Hit
+            end;
+        false -> nil
+    end.
+
+%% Extract integer immediate from AIR operand `o`, or nil.
+% local
+xa_be_leaf_zc_immi(O) ->
+    case ((is_list(O) andalso O =/= []) andalso
+        (xa_air_v_op_tag(O) =:= 'imm-i') andalso
+        is_number(xa_air_v_op_arg1(O))) of
+        true -> xa_air_v_op_arg1(O);
+        false -> nil
+    end.
+
+%% Extract symbol string from an `imm-sym` AIR operand, or nil.
+% local
+xa_be_leaf_zc_sym(O) ->
+    case ((is_list(O) andalso O =/= []) andalso (xa_air_v_op_tag(O) =:= 'imm-sym')) of
+        true -> al_str(xa_air_v_op_arg1(O));
+        false -> nil
+    end.
+
+%% Extract target block name from a zero-arg `(blk-ref name nil)` terminator operand, or nil.
+% local
+xa_be_leaf_zc_bref(R) ->
+    case ((is_list(R) andalso R =/= []) andalso (al_car(R) =:= 'blk-ref') andalso al_null(al_nth(2, R))) of
+        true -> al_str(al_nth(1, R));
+        false -> nil
+    end.
+
+%% Extract single destination variable name of AIR instruction `ins`, or nil.
+% local
+xa_be_leaf_zc_dst1(Ins) ->
+    Ds = xa_air_inst_dsts(Ins),
+    case ((is_list(Ds) andalso Ds =/= []) andalso al_null(al_cdr(Ds))) of
+        true -> al_str(xa_air_v_param_name(al_car(Ds)));
+        false -> nil
+    end.
+
+%% True when `cargs` match entry parameter names `pnames` in exact order through `alias`.
+% local
+xa_be_leaf_zc_args_ok_p(Cargs, Pnames, Alias) ->
+    case ((Cargs =:= nil orelse Cargs =:= []) andalso (Pnames =:= nil orelse Pnames =:= [])) of
+        true -> true;
+        false -> case ((Cargs =:= nil orelse Cargs =:= []) orelse (Pnames =:= nil orelse Pnames =:= [])) of
+            true -> nil;
+            false -> case (xa_be_leaf_zc_var(al_car(Cargs), Alias) =:= al_car(Pnames)) of
+                true -> xa_be_leaf_zc_args_ok_p(al_cdr(Cargs), al_cdr(Pnames), Alias);
+                false -> nil
+            end
+        end
+    end.
+
+%% Consume leading pure alias instructions (`h.refine`/`l.copy`) in `insts` from `i` to `n`; returns `(next-i . alias)`.
+% local
+xa_be_leaf_zc_skip_alias(Insts, I, N, Alias) ->
+    case (I >= N) of
+        true -> al_cons(I, Alias);
+        false ->
+            Ins = xa_air_v_inst_at(Insts, I),
+            Op = al_str(xa_air_inst_op(Ins)),
+            Args = xa_air_inst_args(Ins),
+            D = xa_be_leaf_zc_dst1(Ins),
+            Sv = case ((is_list(Args) andalso Args =/= []) andalso ((Op =:= "h.refine") orelse (Op =:= "l.copy"))) of
+                true -> xa_be_leaf_zc_var(al_car(Args), Alias);
+                false -> nil
+            end,
+            case ((not (D =:= nil orelse D =:= [])) andalso (not (Sv =:= nil orelse Sv =:= []))) of
+                true -> xa_be_leaf_zc_skip_alias(Insts, al_wrap((I + 1)), N, al_put(Alias, D, Sv));
+                false -> al_cons(I, Alias)
+            end
+    end.
+
+%% True when `big-b` is the exact BigInt (`tag == 6`) companion block of an `int` guard diamond targeting `ok-nm`.
+% local
+xa_be_leaf_zc_int_big_ok_p(Bmap, BigNm, OkNm, TgNm) ->
+    Bb = maps:get(BigNm, Bmap, nil),
+    case ((Bb =:= nil orelse Bb =:= []) orelse (not al_null(xa_air_blk_params(Bb)))) of
+        true -> nil;
+        false ->
+            Is = xa_air_blk_insts(Bb),
+            Tm = xa_air_blk_term(Bb),
+            Targs = xa_air_term_args(Tm),
+            case (not ((xa_air_v_ninsts(Is) =:= 1) andalso
+                (al_str(xa_air_term_op(Tm)) =:= "br") andalso
+                (xa_list_len(Targs) =:= 3))) of
+                true -> nil;
+                false ->
+                    I0 = xa_air_v_inst_at(Is, 0),
+                    D0 = xa_be_leaf_zc_dst1(I0),
+                    A0 = xa_air_inst_args(I0),
+                    Tb = xa_be_leaf_zc_bref(al_nth(1, Targs)),
+                    Fb = xa_be_leaf_zc_bref(al_nth(2, Targs)),
+                    Trp = case (Fb =:= nil orelse Fb =:= []) of
+                        true -> nil;
+                        false -> maps:get(Fb, Bmap, nil)
+                    end,
+                    ((not (D0 =:= nil orelse D0 =:= [])) andalso
+                        (al_str(xa_air_inst_op(I0)) =:= "l.eq") andalso
+                        (xa_list_len(A0) =:= 2) andalso
+                        (xa_be_leaf_zc_var(al_nth(0, A0), #{}) =:= TgNm) andalso
+                        (xa_be_leaf_zc_immi(al_nth(1, A0)) =:= 6) andalso
+                        (xa_be_leaf_zc_var(al_nth(0, Targs), #{}) =:= D0) andalso
+                        (Tb =:= OkNm) andalso
+                        (not (Trp =:= nil orelse Trp =:= [])) andalso
+                        al_null(xa_air_blk_params(Trp)) andalso
+                        (xa_air_v_ninsts(xa_air_blk_insts(Trp)) =:= 0) andalso
+                        (al_str(xa_air_term_op(xa_air_blk_term(Trp))) =:= "trap"))
+            end
+    end.
+
+%% Check whether block `blk` starting at instruction `i` is a sound `int` (`tag == 0 || tag == 6`) parameter guard
+%% diamond on a member of `pset`; returns the next block name `ok-nm` or nil.
+% local
+xa_be_leaf_zc_int_guard_next(Bmap, Blk, I, N, Pset, Alias) ->
+    Is = xa_air_blk_insts(Blk),
+    Tm = xa_air_blk_term(Blk),
+    Targs = xa_air_term_args(Tm),
+    case (not ((al_wrap((N - I)) =:= 3) andalso
+        (al_str(xa_air_term_op(Tm)) =:= "br") andalso
+        (xa_list_len(Targs) =:= 3))) of
+        true -> nil;
+        false ->
+            I0 = xa_air_v_inst_at(Is, I),
+            I1 = xa_air_v_inst_at(Is, al_wrap((I + 1))),
+            I2 = xa_air_v_inst_at(Is, al_wrap((I + 2))),
+            D0 = xa_be_leaf_zc_dst1(I0),
+            D1 = xa_be_leaf_zc_dst1(I1),
+            D2 = xa_be_leaf_zc_dst1(I2),
+            A0 = xa_air_inst_args(I0),
+            A1 = xa_air_inst_args(I1),
+            A2 = xa_air_inst_args(I2),
+            Pv = case ((al_str(xa_air_inst_op(I0)) =:= "l.val.bits") andalso (xa_list_len(A0) =:= 1)) of
+                true -> xa_be_leaf_zc_var(al_nth(0, A0), Alias);
+                false -> nil
+            end,
+            OkNm = xa_be_leaf_zc_bref(al_nth(1, Targs)),
+            BigNm = xa_be_leaf_zc_bref(al_nth(2, Targs)),
+            case ((not (Pv =:= nil orelse Pv =:= [])) andalso
+                (not al_null(maps:get(Pv, Pset, nil))) andalso
+                (not (D0 =:= nil orelse D0 =:= [])) andalso
+                (not (D1 =:= nil orelse D1 =:= [])) andalso
+                (not (D2 =:= nil orelse D2 =:= [])) andalso
+                (al_str(xa_air_inst_op(I1)) =:= "l.and") andalso
+                (xa_list_len(A1) =:= 2) andalso
+                (xa_be_leaf_zc_var(al_nth(0, A1), #{}) =:= D0) andalso
+                (xa_be_leaf_zc_immi(al_nth(1, A1)) =:= 7) andalso
+                (al_str(xa_air_inst_op(I2)) =:= "l.eq") andalso
+                (xa_list_len(A2) =:= 2) andalso
+                (xa_be_leaf_zc_var(al_nth(0, A2), #{}) =:= D1) andalso
+                (xa_be_leaf_zc_immi(al_nth(1, A2)) =:= 0) andalso
+                (xa_be_leaf_zc_var(al_nth(0, Targs), #{}) =:= D2) andalso
+                (not (OkNm =:= nil orelse OkNm =:= [])) andalso
+                (not (BigNm =:= nil orelse BigNm =:= [])) andalso
+                al_truthy(xa_be_leaf_zc_int_big_ok_p(Bmap, BigNm, OkNm, D1))) of
+                true -> OkNm;
+                false -> nil
+            end
+    end.
+
+%% Walk `lfn` blocks from `blk` verifying only sound `int` param guards + exact forwarding `call.rt`/`tailcall.rt`
+%% to a `rt_ffi_zc_*` kernel; returns `(rt-zc-sym . nparams)` or nil.
+% local
+xa_be_leaf_zc_walk(Bmap, Blk, Pnames, Pset, Nparams, Alias, Fuel) ->
+    case ((Blk =:= nil orelse Blk =:= []) orelse (Fuel =< 0)) of
+        true -> nil;
+        false ->
+            Is = xa_air_blk_insts(Blk),
+            N = xa_air_v_ninsts(Is),
+            Sk = xa_be_leaf_zc_skip_alias(Is, 0, N, Alias),
+            I = al_car(Sk),
+            Al1 = al_cdr(Sk),
+            Tm = xa_air_blk_term(Blk),
+            Top = al_str(xa_air_term_op(Tm)),
+            Targs = xa_air_term_args(Tm),
+            case ((I =:= N) andalso (Top =:= "jmp") andalso (xa_list_len(Targs) =:= 1)) of
+                true -> Nx = xa_be_leaf_zc_bref(al_nth(0, Targs)),
+                Nb = case (Nx =:= nil orelse Nx =:= []) of
+                    true -> nil;
+                    false -> maps:get(Nx, Bmap, nil)
+                end,
+                case ((not (Nb =:= nil orelse Nb =:= [])) andalso al_null(xa_air_blk_params(Nb))) of
+                    true -> xa_be_leaf_zc_walk(Bmap, Nb, Pnames, Pset, Nparams, Al1, al_wrap((Fuel - 1)));
+                    false -> nil
+                end;
+                false -> case ((I =:= N) andalso (Top =:= "tailcall.rt") andalso (is_list(Targs) andalso Targs =/= [])) of
+                    true -> Tgt = xa_be_leaf_zc_rt_target(xa_be_leaf_zc_sym(al_car(Targs)), Nparams),
+                    case ((not (Tgt =:= nil orelse Tgt =:= [])) andalso
+                        al_truthy(xa_be_leaf_zc_args_ok_p(al_cdr(Targs), Pnames, Al1))) of
+                        true -> al_cons(Tgt, Nparams);
+                        false -> nil
+                    end;
+                    false -> case (I < N) of
+                        true -> Ins = xa_air_v_inst_at(Is, I),
+                        Iop = al_str(xa_air_inst_op(Ins)),
+                        case (Iop =:= "call.rt") of
+                            true ->
+                                Ia = xa_air_inst_args(Ins),
+                                Rd = xa_be_leaf_zc_dst1(Ins),
+                                Tgt_1 = case (is_list(Ia) andalso Ia =/= []) of
+                                    true -> xa_be_leaf_zc_rt_target(xa_be_leaf_zc_sym(al_car(Ia)), Nparams);
+                                    false -> nil
+                                end,
+                                Sk2 = xa_be_leaf_zc_skip_alias(Is, al_wrap((I + 1)), N, Al1),
+                                case ((not (Rd =:= nil orelse Rd =:= [])) andalso
+                                    (not (Tgt_1 =:= nil orelse Tgt_1 =:= [])) andalso
+                                    (al_car(Sk2) =:= N) andalso
+                                    (Top =:= "ret") andalso
+                                    (xa_list_len(Targs) =:= 1) andalso
+                                    (xa_be_leaf_zc_var(al_nth(0, Targs), al_cdr(Sk2)) =:= Rd) andalso
+                                    al_truthy(xa_be_leaf_zc_args_ok_p(al_cdr(Ia), Pnames, Al1))) of
+                                    true -> al_cons(Tgt_1, Nparams);
+                                    false -> nil
+                                end;
+                            false ->
+                                Nx_1 = xa_be_leaf_zc_int_guard_next(Bmap, Blk, I, N, Pset, Al1),
+                                Nb_1 = case (Nx_1 =:= nil orelse Nx_1 =:= []) of
+                                    true -> nil;
+                                    false -> maps:get(Nx_1, Bmap, nil)
+                                end,
+                                case ((not (Nb_1 =:= nil orelse Nb_1 =:= [])) andalso al_null(xa_air_blk_params(Nb_1))) of
+                                    true -> xa_be_leaf_zc_walk(Bmap, Nb_1, Pnames, Pset, Nparams, Al1, al_wrap((Fuel - 1)));
+                                    false -> nil
+                                end
+                        end;
+                        false -> nil
+                    end
+                end
+            end
+    end.
+
+%% Collect string names of AIR parameter list `ps` into a list and membership map `(pnames . pset)`.
+% local
+xa_be_leaf_zc_pnames(Ps, Nacc, Macc) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> al_cons(lists:reverse(Nacc), Macc);
+        false ->
+            Nm = al_str(xa_air_v_param_name(al_car(Ps))),
+            xa_be_leaf_zc_pnames(al_cdr(Ps), al_cons(Nm, Nacc), al_put(Macc, Nm, true))
+    end.
+
+%% Match an `export-c` descriptor `d` whose AIR-L target `flbl` in `idx` is an exact zero-copy crypto forwarder
+%% with alternating `(c-ptr, i64)` params returning `i64`; returns `(rt-zc-sym . nparams)` or nil.
+xa_be_leaf_zc_crypto_match(D, Flbl, Idx) ->
+    Hit = case (Idx =:= nil orelse Idx =:= []) of
+        true -> nil;
+        false -> maps:get(Flbl, Idx, nil)
+    end,
+    Params = xa_ffi_exp_params(D),
+    Nparams = xa_list_len(Params),
+    RetTy = al_str(xa_ffi_exp_ret(D)),
+    case (not ((is_list(Hit) andalso Hit =/= []) andalso
+        ((Nparams =:= 4) orelse (Nparams =:= 6) orelse (Nparams =:= 12)) andalso
+        ((RetTy =:= "i64") orelse (RetTy =:= "int")) andalso
+        al_truthy(xa_be_leaf_zc_params_ok_p(Params)) andalso
+        (string:lowercase(al_str(xa_air_fn_name(al_car(Hit)))) =:= string:lowercase(al_str(xa_ffi_exp_alien_fn(D)))))) of
+        true -> nil;
+        false ->
+            Lfn = al_car(Hit),
+            Blks = xa_air_fn_blocks(Lfn),
+            Nb = xa_air_v_nblks(Blks),
+            Eblk = case (Nb > 0) of
+                true -> xa_air_v_blk_at(Blks, 0);
+                false -> nil
+            end,
+            Ep = case (Eblk =:= nil orelse Eblk =:= []) of
+                true -> nil;
+                false -> xa_air_blk_params(Eblk)
+            end,
+            Pm = xa_be_leaf_zc_pnames(Ep, nil, #{}),
+            case (not (xa_list_len(al_car(Pm)) =:= Nparams)) of
+                true -> nil;
+                false ->
+                    xa_be_leaf_zc_walk(
+                        xa_be_leaf_zc_blk_map(Blks, 0, Nb, #{}),
+                        Eblk,
+                        al_car(Pm),
+                        al_cdr(Pm),
+                        Nparams,
+                        #{},
+                        64
+                    )
+            end
+    end.
+
+%% Build the SysV x86-64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+%% frameless 1-instruction tail jump for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+% local
+xa_be_x64_leaf_zc_fast_body(CSym, RtZcSym, Nparams) ->
+    case (Nparams =< 6) of
+        true -> [[0, xa_be_leaf_fast_lbl(CSym)], [7, RtZcSym]];
+        false ->
+            D = xa_be_leaf_mk_desc("x86-64", "sysv", true, nil, nil, 96, nil),
+            al_cons([0, xa_be_leaf_fast_lbl(CSym)], xa_append_fast(
+    xa_be_x64_leaf_prologue(D),
+    xa_append_fast(
+        [
+            [3, 5, -96, 7],
+            [3, 5, -88, 6],
+            [3, 5, -80, 2],
+            [3, 5, -72, 1],
+            [3, 5, -64, 8],
+            [3, 5, -56, 9],
+            [2, 0, 5, 16],
+            [2, 10, 5, 24],
+            [3, 5, -48, 0],
+            [3, 5, -40, 10],
+            [2, 0, 5, 32],
+            [2, 10, 5, 40],
+            [3, 5, -32, 0],
+            [3, 5, -24, 10],
+            [2, 0, 5, 48],
+            [2, 10, 5, 56],
+            [3, 5, -16, 0],
+            [3, 5, -8, 10],
+            [1, 7, 4],
+            [9, RtZcSym]
+        ],
+        xa_be_x64_leaf_epilogue(D, [21])
+    )
+))
+    end.
+
+%% Emit the 3-symbol TC-free x86-64 SysV leaf trampoline (`--lib-tc=gs` and `--lib-tc=r15`) for a zero-copy crypto
+%% forwarder export `d`, or nil on Win64 / non-matching exports (preserving general trampoline fallback).
+xa_be_x64_leaf_zc_tramp_try(D, Flbl, Idx, Td) ->
+    Td0 = case (Td =:= nil orelse Td =:= []) of
+        true -> xa_tgt_lookup("x86-64-linux");
+        false -> Td
+    end,
+    M = case al_truthy(xa_tgt_win64_abi_p(Td0)) of
+        true -> nil;
+        false -> xa_be_leaf_zc_crypto_match(D, Flbl, Idx)
+    end,
+    case (M =:= nil orelse M =:= []) of
+        true -> nil;
+        false ->
+            CSym = xa_ffi_exp_c_sym(D),
+            Params = xa_ffi_exp_params(D),
+            RetTy = al_str(xa_ffi_exp_ret(D)),
+            OnErr = xa_ffi_exp_on_error(D),
+            TcR15P = xa_tgt_tc_r15_p(Td0),
+            LSlow = xa_be_leaf_slow_lbl(CSym),
+            Slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_err(CSym, Flbl, Params, RetTy, TcR15P, OnErr),
+            G1 = begin
+                _Th1 = [[0, CSym], [51]],
+                _Th2 = al_cons([16, 11, "rt_lib_init_state"], _Th1),
+                _Th3 = al_cons([33, 11, 1], _Th2),
+                _Th4 = al_cons([16, 0, "rt_lib_err_active"], _Th3),
+                _Th5 = al_cons([25, 11, 0], _Th4),
+                _Th6 = al_cons([16, 10, "rt_lib_init_errbuf"], _Th5),
+                _Th7 = al_cons([31, 10, 255], _Th6),
+                _Th8 = al_cons([25, 11, 10], _Th7),
+                al_cons([5, "ne", LSlow], _Th8)
+            end,
+            Fast = xa_be_x64_leaf_zc_fast_body(CSym, al_car(M), al_cdr(M)),
+            case (al_car(Slow0) =:= [0, CSym]) of
+                true -> xa_rev_prepend(G1, al_cons([51], xa_append_fast(Fast, [[51] | al_cons([0, LSlow], al_cdr(Slow0))])));
+                false -> error(("xa-be-x64-leaf-zc-tramp-try: general trampoline must start at its C symbol: " ++ CSym))
+            end
     end.
 
 %% Alien semantics helpers

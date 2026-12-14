@@ -1459,9 +1459,7 @@ func xaBeX64LeafCloneTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> An
 /// the three-symbol layout; there is no separate int-only path.
 func xaBeX64LeafTrampTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any? {
     let u = xaBeX64LeafUTry(d, flbl, idx, td)
-    if u == nil {
-        return nil
-    } else {
+    if u != nil {
         return xaBeX64LeafEmitTramp3(
             xaFfiExpCSym(d),
             flbl,
@@ -1472,6 +1470,8 @@ func xaBeX64LeafTrampTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> An
             td,
             u[4]
         )
+    } else {
+        return xaBeX64LeafZcTrampTry(d, flbl, idx, td)
     }
 }
 

@@ -1683,6 +1683,14 @@ template <typename A = AlVal>
       al_equal(s, "ffi-state-set") ||
       al_equal(s, "ffi-secret-alloc") ||
       al_equal(s, "ffi-zeroize!") ||
+      al_equal(s, "ffi-aes128-gcm-seal") ||
+      al_equal(s, "ffi-aes128-gcm-open") ||
+      al_equal(s, "ffi-aes256-gcm-seal") ||
+      al_equal(s, "ffi-aes256-gcm-open") ||
+      al_equal(s, "ffi-chacha20-poly1305-seal") ||
+      al_equal(s, "ffi-chacha20-poly1305-open") ||
+      al_equal(s, "ffi-sha256") ||
+      al_equal(s, "ffi-hmac-sha256") ||
       al_equal(s, "ffi-ext-bytes-wrap") ||
       al_equal(s, "mut-bytes-set-u8!") ||
       al_equal(s, "mut-bytes-set-u16!") ||

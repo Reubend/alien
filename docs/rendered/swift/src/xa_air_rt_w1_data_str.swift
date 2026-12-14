@@ -2380,10 +2380,10 @@ private func xaAirRtW1dCryptoPart01() -> Any? {
             [["st", "ptr"], ["blk", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "if",
-                ["!=", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_sha_ni"]], 0], 0],
+                ["!=", ["call", "rt_w1d_sha256_hw_flag"], 0],
                 ["tailcall", "rt_sha256_blocks_shani", "st", "blk", 1],
                 ["tailcall", "rt_w1d_sha256_blocks_scalar", "st", "blk", 1]
             ]
@@ -2394,7 +2394,7 @@ private func xaAirRtW1dCryptoPart01() -> Any? {
             [["st", "ptr"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             ["memcpy", "st", ["i64->ptr", ["val->i64", ["data", "rt_d_sha_h0"]]], 32],
             ["store", "i64", "st", 32, 0]
         ],
@@ -2404,7 +2404,7 @@ private func xaAirRtW1dCryptoPart01() -> Any? {
             [["st", "ptr"], ["buf", "i64"], ["n", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -2440,7 +2440,7 @@ private func xaAirRtW1dCryptoPart01() -> Any? {
                                 [["end_p", "i64", ["+", "pos", ["shl", "rem_b", 6]]]],
                                 [
                                     "if",
-                                    ["!=", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_sha_ni"]], 0], 0],
+                                    ["!=", ["call", "rt_w1d_sha256_hw_flag"], 0],
                                     ["call-void", "rt_sha256_blocks_shani", "st", ["+", "buf", "pos"], "rem_b"],
                                     ["call-void", "rt_w1d_sha256_blocks_scalar", "st", ["+", "buf", "pos"], "rem_b"]
                                 ],
@@ -2466,7 +2466,7 @@ private func xaAirRtW1dCryptoPart01() -> Any? {
             [["st", "ptr"], ["out32", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -2525,7 +2525,7 @@ private func xaAirRtW1dCryptoPart02() -> Any? {
             [["msg_ptr", "i64"], ["mlen", "i64"], ["out32_ptr", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             [
                 "let*",
                 [
@@ -2533,7 +2533,7 @@ private func xaAirRtW1dCryptoPart02() -> Any? {
                     ["st", "ptr", "scratch"],
                     ["blk", "ptr", ["ptr+", "scratch", 32]],
                     ["h0p", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_sha_h0"]]]],
-                    ["shani", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_sha_ni"]], 0]],
+                    ["shani", "i64", ["call", "rt_w1d_sha256_hw_flag"]],
                     ["pos", "i64", 0]
                 ],
                 ["vstore", ["vec", "i8", 16], "st", 0, ["vload", ["vec", "i8", 16], "h0p", 0]],
@@ -2556,13 +2556,14 @@ private func xaAirRtW1dCryptoPart02() -> Any? {
                 [
                     "let",
                     [
-                        ["rem", "i64", ["-", "mlen", "pos"]],
+                        ["rem", "i64", ["and", "mlen", 63]],
+                        ["r8", "i64", ["and", "mlen", 56]],
                         ["mptr", "ptr", ["i64->ptr", ["+", "msg_ptr", "pos"]]],
                         ["i", "i64", 0]
                     ],
                     [
                         "while",
-                        ["<=", ["+", "i", 8], "rem"],
+                        ["<", "i", "r8"],
                         ["store", "i64", "blk", "i", ["load", "i64", "mptr", "i"]],
                         ["set!", "i", ["+", "i", 8]]
                     ],
@@ -2707,10 +2708,7 @@ private func xaAirRtW1dCryptoPart02() -> Any? {
 private func xaAirRtW1dHmacSha256RawPiece1() -> Any? {
     return [
         "let*",
-        [
-            ["scratch", "ptr", ["alloca", 288]],
-            ["shani", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_sha_ni"]], 0]]
-        ],
+        [["scratch", "ptr", ["alloca", 288]], ["shani", "i64", ["call", "rt_w1d_sha256_hw_flag"]]],
         [
             "if",
             ["==", "klen", 32],
@@ -2741,7 +2739,7 @@ private func xaAirRtW1dHmacSha256RawPiece1() -> Any? {
             ],
             [
                 "if",
-                [">", "klen", 64],
+                ["u>", "klen", 64],
                 [
                     "progn",
                     ["call-void", "rt_sha256_raw", "kp", "klen", ["+", ["ptr->i64", "scratch"], 32]],
@@ -2781,11 +2779,12 @@ private func xaAirRtW1dHmacSha256RawPiece1() -> Any? {
                         ["kptr", "ptr", ["i64->ptr", "kp"]],
                         ["ipad", "ptr", ["ptr+", "scratch", 32]],
                         ["opad", "ptr", ["ptr+", "scratch", 160]],
+                        ["k8", "i64", ["and", "klen", -8]],
                         ["i", "i64", 0]
                     ],
                     [
                         "while",
-                        ["<=", ["+", "i", 8], "klen"],
+                        ["<", "i", "k8"],
                         ["store", "i64", "ipad", "i", ["load", "i64", "kptr", "i"]],
                         ["set!", "i", ["+", "i", 8]]
                     ],
@@ -2833,13 +2832,18 @@ private func xaAirRtW1dHmacSha256RawPiece2() -> Any? {
     return [
         [
             "if",
-            ["<", "mlen", 56],
+            ["u<", "mlen", 56],
             [
                 "let",
-                [["mptr", "ptr", ["i64->ptr", "mp"]], ["mblk", "ptr", ["ptr+", "scratch", 96]], ["i", "i64", 0]],
+                [
+                    ["mptr", "ptr", ["i64->ptr", "mp"]],
+                    ["mblk", "ptr", ["ptr+", "scratch", 96]],
+                    ["m8", "i64", ["and", "mlen", -8]],
+                    ["i", "i64", 0]
+                ],
                 [
                     "while",
-                    ["<=", ["+", "i", 8], "mlen"],
+                    ["<", "i", "m8"],
                     ["store", "i64", "mblk", "i", ["load", "i64", "mptr", "i"]],
                     ["set!", "i", ["+", "i", 8]]
                 ],
@@ -2892,14 +2896,15 @@ private func xaAirRtW1dHmacSha256RawPiece2() -> Any? {
                     [
                         "let",
                         [
-                            ["rem", "i64", ["-", "mlen", "pos"]],
+                            ["rem", "i64", ["and", "mlen", 63]],
+                            ["r8", "i64", ["and", "mlen", 56]],
                             ["mptr", "ptr", ["i64->ptr", ["+", "mp", "pos"]]],
                             ["mblk", "ptr", ["ptr+", "scratch", 96]],
                             ["i", "i64", 0]
                         ],
                         [
                             "while",
-                            ["<=", ["+", "i", 8], "rem"],
+                            ["<", "i", "r8"],
                             ["store", "i64", "mblk", "i", ["load", "i64", "mptr", "i"]],
                             ["set!", "i", ["+", "i", 8]]
                         ],
@@ -3019,7 +3024,7 @@ private func xaAirRtW1dHmacSha256RawForm() -> Any? {
                 [["kp", "i64"], ["klen", "i64"], ["mp", "i64"], ["mlen", "i64"], ["outp", "i64"]],
                 "->",
                 nil,
-                ["attrs", "noguard"]
+                ["attrs", "noguard", "no-tc"]
             ],
             [xaAirRtW1dConcat([xaAirRtW1dHmacSha256RawPiece1(), xaAirRtW1dHmacSha256RawPiece2()])]
         ]

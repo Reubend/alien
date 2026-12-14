@@ -117,7 +117,15 @@ pub fn xcl_a64_br(w: i64, addr: i64) -> Val {
             "tbz/tbnz"
         )
     } else if ((w & 4227858432) == 2483027968) {
-        xcl_bad(4, "bl (leaves must not call out)")
+        xcl_ins(
+            4,
+            18,
+            None,
+            None,
+            None,
+            al_wrap((addr + al_wrap((4 * xcl_asx(xcl_ab(w, 0, 26), 26))))),
+            "bl"
+        )
     } else {
         xcl_bad(4, concat("unmodeled branch/system word 0x", xcl_hex(w)))
     }
@@ -324,6 +332,8 @@ pub fn xcl_als(ld: bool, keys: Val, mem: Val, txt: String, sx: bool) -> Val {
         xcl_ins(4, 0, keys, None, mem, -1, txt)
     } else if al_truthy(&(ld)) {
         xcl_ins(4, 1, keys, None, mem, -1, txt)
+    } else if keys.is_none() {
+        vec_set(xcl_ins(4, 2, None, None, mem, -1, txt), 9, 0)
     } else if (xav_list_len(keys) == 1) {
         xcl_ins(4, 1, None, keys, mem, -1, txt)
     } else {
@@ -365,7 +375,13 @@ pub fn xcl_a64_ls(w: i64) -> Val {
     let opc = xcl_ab(w, 22, 2);
     let key = (if (v == 1) { xcl_avk(rt) } else { rt });
     let keys = (if ((v == 0) && (rt == 31)) { None } else { vec![key] });
-    if ((w & 989855744) == 402653184) {
+    if (((w & 1073740800) == 148896768) && ((size == 0) || (size == 3))) {
+        xcl_ins(4, 24, keys, None, vec![rn, -1, 0, al_wrap((1 << (size & 63))), 1, 1], -1, "ldar")
+    } else if ((w & 4294966272) == 3361733632) {
+        xcl_ins(4, 23, keys, vec![rn], None, -1, "ldaxr")
+    } else if ((w & 4292934656) == 3355507712) {
+        xcl_ins(4, 23, xcl_az(xcl_ab(w, 16, 5)), cons(rn, keys), None, -1, "stlxr")
+    } else if ((w & 989855744) == 402653184) {
         xcl_bad(4, "pc-relative literal load (inline data in .text)")
     } else if ((w & 989855744) == 956301312) {
         let wl = xcl_als_wl(size, v, opc);
@@ -420,7 +436,28 @@ pub fn xcl_a64_ls(w: i64) -> Val {
         let rt2 = xcl_ab(w, 10, 5);
         let k2 = (if (v == 1) { xcl_avk(rt2) } else { rt2 });
         let ks = xav_append_fast(keys, (if ((v == 0) && (rt2 == 31)) { None } else { vec![k2] }));
-        if ((m == 1) || (m == 3) || (o2 == 3) || ((v == 0) && (o2 == 1))) {
+        if ((v == 0) &&
+            (o2 == 2) &&
+            (((m == 3) && (!al_truthy(&(ld)))) || ((m == 1) && al_truthy(&(ld)))) &&
+            (rn == 31)) {
+            vec_set(
+                vec_set(
+                    xcl_ins(
+                        4,
+                        22,
+                        (if al_truthy(&(ld)) { ks } else { None }),
+                        (if al_truthy(&(ld)) { None } else { ks }),
+                        vec![rn, -1, 0, 16, (if al_truthy(&(ld)) { 1 } else { 2 }), 1],
+                        -1,
+                        "ldp/stp-wb"
+                    ),
+                    9,
+                    al_wrap((xcl_asx(xcl_ab(w, 15, 7), 7) * wd))
+                ),
+                10,
+                vec![rt, rt2]
+            )
+        } else if ((m == 1) || (m == 3) || (o2 == 3) || ((v == 0) && (o2 == 1))) {
             xcl_bad(4, "unmodeled load/store pair (writeback)")
         } else {
             xcl_ins(

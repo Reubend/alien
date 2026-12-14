@@ -959,6 +959,14 @@ func xalImpureOpP(sym any) any {
 			alEqual(s, "ffi-state-set") ||
 			alEqual(s, "ffi-secret-alloc") ||
 			alEqual(s, "ffi-zeroize!") ||
+			alEqual(s, "ffi-aes128-gcm-seal") ||
+			alEqual(s, "ffi-aes128-gcm-open") ||
+			alEqual(s, "ffi-aes256-gcm-seal") ||
+			alEqual(s, "ffi-aes256-gcm-open") ||
+			alEqual(s, "ffi-chacha20-poly1305-seal") ||
+			alEqual(s, "ffi-chacha20-poly1305-open") ||
+			alEqual(s, "ffi-sha256") ||
+			alEqual(s, "ffi-hmac-sha256") ||
 			alEqual(s, "sys-fd-read-ptr") ||
 			alEqual(s, "sys-fd-read-exact-ptr") ||
 			alEqual(s, "sys-fd-write-ptr") ||

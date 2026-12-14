@@ -1867,7 +1867,15 @@ def xa_op_required_cap(hname0):
                 al_equal(nm, "ffi-read-i64-vec") or
                 al_equal(nm, "ffi-write-i64-vec") or
                 al_equal(nm, "ffi-f64-dot-ptr") or
-                al_equal(nm, "ffi-f64-dot-norm-ptr")):
+                al_equal(nm, "ffi-f64-dot-norm-ptr") or
+                al_equal(nm, "ffi-aes128-gcm-seal") or
+                al_equal(nm, "ffi-aes128-gcm-open") or
+                al_equal(nm, "ffi-aes256-gcm-seal") or
+                al_equal(nm, "ffi-aes256-gcm-open") or
+                al_equal(nm, "ffi-chacha20-poly1305-seal") or
+                al_equal(nm, "ffi-chacha20-poly1305-open") or
+                al_equal(nm, "ffi-sha256") or
+                al_equal(nm, "ffi-hmac-sha256")):
                 return "ffi"
             elif (al_equal(nm, "fd-pread") or
                 al_equal(nm, "fd-pread-u8") or

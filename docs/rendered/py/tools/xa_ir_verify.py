@@ -74,6 +74,7 @@ def xav_print_help():
     print("                      (a ';; ct-declassify' docblock line declassifies that def)")
     print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)")
     print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)")
+    print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)")
     print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g")
     print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped")
     print("                      vector registers and stack frame at every ret")
@@ -166,10 +167,11 @@ def xav_default_cfg() -> XaiCfgMap:
     m_20 = map_put(m_19, "ct-specs", None)
     m_21 = map_put(m_20, "ct-declass", None)
     m_22 = map_put(m_21, "ct-level", "both")
-    m_23 = map_put(m_22, "ct-leaf", None)
-    m_24 = map_put(m_23, "ct-leaf-hex", None)
-    m_25 = map_put(m_24, "leaves", None)
-    return m_25
+    m_23 = map_put(m_22, "ct-rt", None)
+    m_24 = map_put(m_23, "ct-leaf", None)
+    m_25 = map_put(m_24, "ct-leaf-hex", None)
+    m_26 = map_put(m_25, "leaves", None)
+    return m_26
 
 # Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
 def xav_parse_pos_int_loop(s: str, i: int, n: int, acc: int):
@@ -314,6 +316,8 @@ def xav_parse_args_loop(args: XaiStrList, cfg: XaiCfgMap) -> tuple[bool, Any]:
                 return cons(None, "invalid --ct-level value (expected a, b or both)")
             else:
                 return xav_parse_args_loop(tail(rem), map_put(cfg, "ct-level", head(rem)))
+        elif al_equal(a, "--ct-rt"):
+            return xav_parse_args_loop(rem, map_put(cfg, "ct-rt", True))
         elif al_equal(a, "--ct-leaf"):
             if (rem is None):
                 return cons(None, "missing value for --ct-leaf")
@@ -678,7 +682,17 @@ def xav_run_ct_mode(cfg0: XaiCfgMap, t0) -> int:
         dc = cfg.get("ct-declass")
         isa = ("aarch64" if al_equal(cfg.get("arch"), "aarch64") else "x86-64")
         if (not (cfg.get("air-file") is None)):
-            return xav_ct_summary(xcb_run_dump(cfg.get("air-file"), specs, "dump", lvl, dc, xav_make_rt_tables()), "from dump", "dump", lvl)
+            return xav_ct_summary(xcb_run_dump_opts(
+                cfg.get("air-file"),
+                specs,
+                "dump",
+                lvl,
+                dc,
+                xav_make_rt_tables(),
+                al_bool((not (cfg.get("ct-rt") is None)))
+            ), "from dump", "dump", lvl)
+        elif al_truthy(cfg.get("ct-rt")):
+            return xav_err("--ct-rt requires --air-file <runtime-dump>")
         elif (cfg.get("file") is None):
             return xav_err("--ct-check requires --file <aln> or --air-file <dump>")
         elif (not al_truthy(xav_file_exists_p(cfg.get("file")))):

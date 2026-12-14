@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 227 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 230 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -396,16 +396,17 @@ func xcbFlagsK(fl any) any {
 	}
 }
 
-// Value of b when it is a public scalar known to lie in [0, 2^16), else nil.
+// Upper bound of b when it is a public scalar known to lie in [0, 2^16), else nil.
 func xcbSmallK(b any) any {
-	if ((alTruthy(xctKnownP(b)) || alTruthy(xctHz(b))) &&
-		(!alTruthy(xctS(b))) &&
-		(xctRs(b) == nil) &&
-		(xctSo(b) == nil)) {
+	if ((!alTruthy(xctS(b))) && (xctRs(b) == nil) && (xctSo(b) == nil)) {
 		if alTruthy(xctKnownP(b)) {
 			return xctKo(b)
-		} else {
+		} else if (alTruthy(xctNn(b)) && numberp(xctMaxOf(b)) && (xctMaxOf(b) <= 65535)) {
+			return xctMaxOf(b)
+		} else if alTruthy(xctHz(b)) {
 			return 65535
+		} else {
+			return nil
 		}
 	} else {
 		return nil
@@ -948,8 +949,11 @@ func xcbLoadSc(c XaiCfgMap, st any, b any, ix any, sc int64, disp any, w int64, 
 		if ((!(so == nil)) && (ix < 0)) {
 			off := xcbFxAdd(so, disp)
 			end := func() any { if (off == nil) { return nil }; return xcbFxAdd(off, w) }()
+			serr := func() any { if ((off == nil) || (end == nil)) { return nil }; return xcbAllocaSpillErr(c1, off, w) }()
 			if ((off == nil) || (end == nil)) {
 				return xctViol(c1, alCat(xcbWhere(c, idx), ": stack load offset overflow (fail closed)")), xcbNarrow(xctTop(), w, signedP)
+			} else if (!(serr == nil)) {
+				return xctViol(c1, alCat(xcbWhere(c, idx), ": ", serr)), xcbNarrow(xctTop(), w, signedP)
 			} else {
 				return c1, xcbStackLoad(st, xcbCurSp(c, st), off, w, signedP)
 			}
@@ -961,14 +965,29 @@ func xcbLoadSc(c XaiCfgMap, st any, b any, ix any, sc int64, disp any, w int64, 
 			return c1, func() any { if (w < 8) { return xcbNarrow(xctTop(), w, signedP) }; return xctTop() }()
 		} else {
 			ab := xcbAccessBase(base, ixv)
-			orel := xctOrelW(xctObjrel(ab, disp, (ix >= 0), xcbScaledIdxNnP(st, ix, sc)), w)
-			s, fx_2 := xctRgReadWord(c1, xctBaseIds(ab), orel, func() any { if (ix < 0) { return w }; return 0 }())
-			v := xcbLoadedAv(s, fx_2, w, signedP, xcbRawRegionsP(c1, ab))
-			fv := func() any { if (ix < 0) { return xctFldLoad(c1, xctBaseIds(ab), orel, w) }; return nil }()
-			return c1, func() any {
+			ids0 := xctBaseIds(ab)
+			rawOrel := xctObjrel(ab, disp, (ix >= 0), xcbScaledIdxNnP(st, ix, sc))
+			orel := xctOrelW(rawOrel, w)
+			oerr, alw := xcbAllocaAccessCheck(c1, ids0, ab, ix, ixv, sc, disp, rawOrel, w)
+			c1b := func() any { if (oerr == nil) { return c1 }; return xctViol(c1, alCat(xcbWhere(c, idx), ": ", oerr)) }()
+			rids := func() any { if alTruthy(alw) { return xcbAllocaAllIds(c1, ids0) }; return ids0 }()
+			rorel := func() any { if alTruthy(alw) { return nil }; return orel }()
+			s0, fx_2 := xctRgReadWord(
+	c1b,
+	rids,
+	rorel,
+	func() any { if ((ix < 0) && (!alTruthy(alw))) { return w }; return 0 }(),
+)
+			s := alOr(s0, func() any { return alAnd(alw, func() any { return xcbAnyStackSecP(st) }) })
+			v := xcbLoadedAv(s, fx_2, w, signedP, xcbRawRegionsP(c1b, ab))
+			fv := func() any { if ((ix < 0) && (!alTruthy(alw))) { return xctFldLoad(c1b, ids0, orel, w) }; return nil }()
+			return c1b, func() any {
 				if (!(fv == nil)) {
 					return fv
-				} else if ((ix < 0) && (!alTruthy(signedP)) && alTruthy(xctMetaLoadP(c1, ab, orel, w))) {
+				} else if ((ix < 0) &&
+					(!alTruthy(alw)) &&
+					(!alTruthy(signedP)) &&
+					alTruthy(xctMetaLoadP(c1b, ab, orel, w))) {
 					return xctMetaAv(v, orel)
 				} else {
 					return v
@@ -1111,10 +1130,13 @@ func xcbStoreVnSc(c XaiCfgMap, st any, b any, ix any, sc int64, disp any, w int6
 		if ((!(so == nil)) && (ix < 0)) {
 			off := xcbFxAdd(so, disp)
 			end := func() any { if (off == nil) { return nil }; return xcbFxAdd(off, w) }()
+			serr := func() any { if ((off == nil) || (end == nil)) { return nil }; return xcbAllocaSpillErr(c1, off, w) }()
 			if ((off == nil) || (end == nil)) {
 				return xctViol(c1, alCat(xcbWhere(c, idx), ": stack store offset overflow (fail closed)")), xcbDropSv(st)
 			} else if (end > 0) {
 				return xctViol(c1, alCat(xcbWhere(c, idx), ": store into the caller frame (unmodeled, fail closed)")), xcbDropSv(st)
+			} else if (!(serr == nil)) {
+				return xctViol(c1, alCat(xcbWhere(c, idx), ": ", serr)), xcbDropSv(st)
 			} else {
 				return c1, xcbStackStoreVn(st, xcbCurSp(c, st), off, w, v, vn)
 			}
@@ -1126,21 +1148,32 @@ func xcbStoreVnSc(c XaiCfgMap, st any, b any, ix any, sc int64, disp any, w int6
 			c1b := func() any { if alTruthy(tcP) { return xcbTcStoreCheck(c1, tco, w, v, xcbWhere(c, idx)) }; return c1 }()
 			ab := xcbAccessBase(base, ixv)
 			ids0 := xctBaseIds(ab)
-			unk0 := xavListAnyP(
-				func(id string) bool {
-					return alEqual(id, "unk")
+			rawOrel := xctObjrel(ab, disp, (ix >= 0), xcbScaledIdxNnP(st, ix, sc))
+			orel := xctOrelW(rawOrel, w)
+			oerr, alw := xcbAllocaAccessCheck(c1b, ids0, ab, ix, ixv, sc, disp, rawOrel, w)
+			c1c := func() any { if (oerr == nil) { return c1b }; return xctViol(c1b, alCat(xcbWhere(c, idx), ": ", oerr)) }()
+			unk0 := alOr(
+				alw,
+				func() any {
+					return xavListAnyP(
+						func(id string) bool {
+							return alEqual(id, "unk")
+						},
+						ids0,
+					)
 				},
-				ids0,
 			)
 			tcu := alAnd(tcP, func() any { return ((tco == nil) && (!alTruthy(unk0))) })
-			ids := func() any { if alTruthy(tcu) { return alCons("unk", ids0) }; return ids0 }()
+			ids1 := func() any { if alTruthy(alw) { return xcbAllocaAllIds(c1c, ids0) }; return ids0 }()
+			ids := func() any { if (alTruthy(tcu) || alTruthy(alw)) { return alCons("unk", ids1) }; return ids1 }()
+			sorel := func() any { if alTruthy(alw) { return nil }; return orel }()
 			c2 := xctHeapStore(
-				c1b,
+				c1c,
 				ids,
-				xctOrelW(xctObjrel(ab, disp, (ix >= 0), xcbScaledIdxNnP(st, ix, sc)), w),
-				func() any { if (ix < 0) { return w }; return 0 }(),
+				sorel,
+				func() any { if ((ix < 0) && (!alTruthy(alw))) { return w }; return 0 }(),
 				v,
-				xctStoreTaint(c1b, v),
+				xctStoreTaint(c1c, v),
 				alAnd((w == 8), func() any { return xctFx(v) }),
 			)
 			c3 := func() any { if (!(tco == nil)) { return xcbTcGsStore(c2, tco, w, v) }; return c2 }()
@@ -1727,11 +1760,16 @@ func xcbStepMov(c XaiCfgMap, st any, ins any, idx int64) any {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": lea displacement out of x86-64 i32 range (fail closed)")), st, 3, nil)
 		} else {
 			a := xcbReg(st, b)
-			r := xcbSoImm(xcbImmAdd(a, disp), a, disp)
-			if ((d == 4) && (!(xctSo(a) == nil)) && (xctSo(r) == nil)) {
-				return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": rsp lea offset overflow (fail closed)")), st, 3, nil)
+			c2, alv := func() any { if (d == 4) { return alValues(c, nil) }; return xcbTryAllocaMat(c, a, disp) }()
+			if (!(alv == nil)) {
+				return alValues(c2, xcbSetVn(st, d, alv, xcbFresh(idx)), 0, nil)
 			} else {
-				return alValues(c, xcbOffVn(xcbSetVn(st, d, r, xcbFresh(idx)), xcbVn(st, b), disp, idx), 0, nil)
+				r := xcbSoImm(xcbImmAdd(a, disp), a, disp)
+				if ((d == 4) && (!(xctSo(a) == nil)) && (xctSo(r) == nil)) {
+					return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": rsp lea offset overflow (fail closed)")), st, 3, nil)
+				} else {
+					return alValues(c, xcbOffVn(xcbSetVn(st, d, r, xcbFresh(idx)), xcbVn(st, b), disp, idx), 0, nil)
+				}
 			}
 		}
 	} else if (op == 148) {
@@ -2353,6 +2391,29 @@ func xcbLdGpr(c XaiCfgMap, st any, idx int64, dst any, b any, ix any, disp any, 
 	return xcbLdGprSc(c, st, idx, dst, b, ix, 1, disp, w, signedP)
 }
 
+// Bind `vn` (or an existing block-local VN) for an aligned 8-byte active stack-slot load into GPR `dst`, so
+// subsequent `cmp dst, bound; jcc` refines BOTH `dst` and the spilled slot while keeping pair-load VNs distinct.
+func xcbBindStackLdVn(c XaiCfgMap, st any, dst any, b any, ix any, disp any, w int64, av any, vn string) any {
+	so := func() any { if ((w == 8) && (ix < 0)) { return xctSo(xcbReg(st, b)) }; return nil }()
+	off := func() any { if (so == nil) { return nil }; return xcbFxAdd(so, disp) }()
+	sp := func() any { if (off == nil) { return nil }; return xcbCurSp(c, st) }()
+	if ((!(off == nil)) &&
+		((off & 7) == 0) &&
+		alTruthy(xcbActiveSlotP(sp, off)) &&
+		(!alTruthy(xctS(av))) &&
+		(xctRs(av) == nil) &&
+		(xctSo(av) == nil)) {
+		ex := alGet(alAt(st, 3), alCat("sv", alStr(off)))
+		if (pairp(ex) && (!(alTail(ex) == nil))) {
+			return xcbSetVn(st, dst, av, alTail(ex))
+		} else {
+			return xcbSetVn(xcbSetSlotVn(st, sp, off, av, vn), dst, av, vn)
+		}
+	} else {
+		return xcbSetVn(st, dst, av, vn)
+	}
+}
+
 // Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
 // Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 func xcbLdGprSc(c XaiCfgMap, st any, idx int64, dst any, b any, ix any, sc int64, disp any, w int64, signedP bool) (any, any, any, any) {
@@ -2373,7 +2434,7 @@ func xcbLdGprSc(c XaiCfgMap, st any, idx int64, dst any, b any, ix any, sc int64
 			}
 		}()
 		c2, av := xcbLoadSc(c, st, b, ix, sc, disp, w, signedP, idx)
-		st1 := xcbSetVn(st, dst, av, xcbFresh(idx))
+		st1 := xcbBindStackLdVn(c2, st, dst, b, ix, disp, w, av, xcbFresh(idx))
 		return c2, func() any { if (jtlbl == nil) { return st1 }; return xcbMarkJtt(st1, dst, jtlbl) }(), 0, nil
 	}
 }
@@ -2497,8 +2558,11 @@ func xcbStepStack(c XaiCfgMap, st any, ins any, idx int64) any {
 			} else {
 				v := func() any { if (op == 18) { return xcbReg(st, nth(1, ins)) }; return xctConst(nth(1, ins)) }()
 				st1 := xcbSetSp(st, nsp)
+				serr := xcbAllocaSpillErr(c, nsp, 8)
 				if (sp > 0) {
 					return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": store into the caller frame (unmodeled, fail closed)")), xcbDropSv(st1), 0, nil)
+				} else if (!(serr == nil)) {
+					return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": ", serr)), xcbDropSv(st1), 0, nil)
 				} else {
 					return alValues(c, xcbStackStore(st1, nsp, nsp, 8, v), 0, nil)
 				}
@@ -2516,7 +2580,12 @@ func xcbStepStack(c XaiCfgMap, st any, ins any, idx int64) any {
 				return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": pop stack offset overflow (fail closed)")), st, 3, nil)
 			} else {
 				v := xcbSlot(st, sp, sp)
-				return alValues(c, xcbKillBelowSp(xcbSet(xcbSetSp(st, nsp), r, v), nsp), 0, nil)
+				serr := xcbAllocaSpillErr(c, sp, 8)
+				if (!(serr == nil)) {
+					return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": ", serr)), xcbKillBelowSp(xcbSet(xcbSetSp(st, nsp), r, xctTop()), nsp), 0, nil)
+				} else {
+					return alValues(c, xcbKillBelowSp(xcbSet(xcbSetSp(st, nsp), r, v), nsp), 0, nil)
+				}
 			}
 		}
 	} else {
@@ -3194,21 +3263,6 @@ func xcbClobber(st any, mask int64, base int64, r int64) any {
 	}
 }
 
-// Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
-func xcbRtExtraArgc(name string) int64 {
-	kind := xctRtKind(name)
-	if alEqual(kind, "sslot-quic-seal") {
-		return 2
-	} else if (alEqual(kind, "argon2-fill") ||
-		alEqual(kind, "sslot-seal-into") ||
-		alEqual(kind, "sslot-open-into") ||
-		alEqual(kind, "sslot-quic-open")) {
-		return 1
-	} else {
-		return 0
-	}
-}
-
 // Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
 // local
 func xcbWrSlowTcCheck(c XaiCfgMap, st any, offs []any, where string, sec bool) (any, any) {
@@ -3312,14 +3366,9 @@ func xcbRtCall(c XaiCfgMap, st any, name string, idx int64) any {
 		baseArgs := xcbArgAvs(st)
 		site := alCat(alGet(c, "fn"), "@", alStr(idx))
 		c1, args := func() any {
-	ec := xcbRtExtraArgc(name)
-	if (ec == 1) {
-		ce, a6 := xcbTcPathLoad(c0, st, 512, where)
-		return alValues(ce, append(baseArgs, []any{a6}))
-	} else if (ec == 2) {
-		ce1, a6 := xcbTcPathLoad(c0, st, 512, where)
-		ce2, a7 := xcbTcPathLoad(ce1, st, 520, where)
-		return alValues(ce2, append(baseArgs, []any{a6, a7}))
+	nex := xcbRtExtraArgN(name, "x64")
+	if (nex > 0) {
+		return xcbRtLoadExtra(c0, st, 0, nex, where, baseArgs)
 	} else {
 		return alValues(c0, baseArgs)
 	}
@@ -3770,6 +3819,15 @@ func xcbStepCall(c XaiCfgMap, st any, ins any, idx int64) any {
 		} else {
 			return alValues(c2, st2, 0, nil)
 		}
+	} else if (stringp(tgt) &&
+		alTruthy(alGet(c, "rt-mode")) &&
+		(alEqual(tgt, "getenv") || alEqual(tgt, "getauxval"))) {
+		c2, st2 := xcbRtExtCall(c, st, tgt, idx, nil)
+		if (st2 == nil) {
+			return alValues(c2, st, 3, nil)
+		} else {
+			return alValues(c2, st2, 0, nil)
+		}
 	} else {
 		return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": call to unknown target ", alStr(tgt), " (fail closed)")), st, 3, nil)
 	}
@@ -3885,11 +3943,11 @@ func xcbStepJcc(c XaiCfgMap, st any, ins any, idx int64) (any, any, any, any) {
 }
 
 // Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
-// compare edge proves 0 <=u x < u (u <= 65536).
+// compare edge proves `0 <=u x < u`, or a signed compare edge proves `x <s u` on an already non-negative `x`.
 func xcbUubRefine(st any, sp any, fl any, cc string, takenP bool) any {
 	x := alAt(fl, 2)
 	k := xcbFlagsK(fl)
-	u := func() any {
+	unsU := func() any {
 		if (alTruthy(alAt(fl, 0)) || (!pairp(x)) || (k == nil)) {
 			return nil
 		} else if ((!alTruthy(takenP)) && alEqual(cc, "ae")) {
@@ -3904,6 +3962,23 @@ func xcbUubRefine(st any, sp any, fl any, cc string, takenP bool) any {
 			return nil
 		}
 	}()
+	sgnU := func() any {
+		if ((!(unsU == nil)) || alTruthy(alAt(fl, 0)) || (!pairp(x)) || (k == nil)) {
+			return nil
+		} else if ((!alTruthy(takenP)) && alEqual(cc, "ge")) {
+			return k
+		} else if ((!alTruthy(takenP)) && alEqual(cc, "g")) {
+			return alWrap((k + 1))
+		} else if (alTruthy(takenP) && alEqual(cc, "l")) {
+			return k
+		} else if (alTruthy(takenP) && alEqual(cc, "le")) {
+			return alWrap((k + 1))
+		} else {
+			return nil
+		}
+	}()
+	u := func() any { if (!(unsU == nil)) { return unsU }; return sgnU }()
+	needNn := (unsU == nil)
 	if ((u == nil) || (u <= 0)) {
 		return st
 	} else {
@@ -3912,7 +3987,7 @@ func xcbUubRefine(st any, sp any, fl any, cc string, takenP bool) any {
 			sp,
 			alHead(x),
 			func(v any) any {
-				if ((!alTruthy(xctS(v))) && alTruthy(xctScalarP(v))) {
+				if ((!alTruthy(xctS(v))) && alTruthy(xctScalarP(v)) && ((!alTruthy(needNn)) || alTruthy(xctNn(v)))) {
 					old := xctUub(v)
 					return alPut(xctWithNn(v), 12, func() any { if (numberp(old) && (old < u)) { return old }; return u }())
 				} else {
@@ -4314,6 +4389,8 @@ func xcbStep(c XaiCfgMap, st any, ins any, idx int64) any {
 		} else {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": malformed align operand (fail closed)")), st, 3, nil)
 		}
+	} else if ((op == 54) || (op == 55) || (op == 73)) {
+		return xcbStepZcOps(c, st, ins, idx)
 	} else if alTruthy(xcbSimdOpP(op)) {
 		return xcbStepSimd(c, st, ins, idx)
 	} else {
@@ -4523,6 +4600,8 @@ func xcbFrameKeys() XaiStrList {
 		"chg",
 		"check",
 		"spmod",
+		"almap",
+		"altop",
 	}
 }
 
@@ -4531,7 +4610,13 @@ func xcbRunFn(c XaiCfgMap, lbl string, st any, spmod any) (any, any) {
 	ent := alGet(alGet(c, "mfns"), lbl)
 	iv := alApply(vec, nth(4, ent))
 	c0 := xctCopyKeys(map[any]any{}, c, xcbFrameKeys())
-	c1 := alPut(alPut(alPut(alPut(alPut(c, "fn", lbl), "fnname", alMapGetOr(alGet(c, "mnames"), lbl, lbl)), "iv", iv), "lmap", xcbIndexLabels(iv, 0, map[any]any{})), "spmod", spmod)
+	almap, altop := xcbBuildAllocaMap(
+	c,
+	lbl,
+	func() any { if numberp(nth(2, ent)) { return nth(2, ent) }; return 0 }(),
+	iv,
+)
+	c1 := alPut(alPut(alPut(alPut(alPut(alPut(alPut(c, "fn", lbl), "fnname", alMapGetOr(alGet(c, "mnames"), lbl, lbl)), "iv", iv), "lmap", xcbIndexLabels(iv, 0, map[any]any{})), "spmod", spmod), "almap", almap), "altop", altop)
 	c2 := alPut(alPut(alPut(alPut(alPut(alPut(c1, "jtbls", func() any { if (xavListLen(ent) > 5) { return nth(5, ent) }; return nil }()), "states", alPut(map[any]any{}, 0, st)), "leq", map[any]any{}), "work", []any{0}), "exit", nil), "check", nil)
 	c3 := xcbWorkLoop(c2, 0)
 	c4 := xcbCheckPass(c3)
@@ -4564,7 +4649,7 @@ func xcbCallFn(c XaiCfgMap, lbl string, st0 any, spmod0 any) (any, any) {
 		return c, alGet(alGet(c, "memo"), key0)
 	} else {
 		n := alMapGetOr(alGet(c, "nctx"), lbl, 0)
-		widenP := (n >= 16)
+		widenP := (n >= func() any { if alTruthy(alGet(c, "rt-mode")) { return 128 }; return 16 }())
 		st := func() any { if alTruthy(widenP) { return []any{xcbWidenMap(alAt(st0, 0)), alAt(st0, 1), alAt(st0, 2), map[any]any{}} }; return st0 }()
 		spmod := func() any { if (alTruthy(widenP) && (!(alEqual(spmod0, 8)))) { return nil }; return spmod0 }()
 		key := func() any { if alTruthy(widenP) { return xcbCallKey(lbl, spmod, alAt(st, 0)) }; return key0 }()
@@ -4978,7 +5063,7 @@ func xcbAdmitJtbls(jtbls any, fn string, owners XaiStrStrMap, mlbls XaiStrSet) a
 
 // Validate entry and secondary label definitions across every MIR function in mir: (values ok-p err mlbls).
 // local
-func xcbAdmitMirLoop(mir any, arch string, owners XaiStrStrMap, mlbls XaiStrSet) (any, any, any) {
+func xcbAdmitMirLoop(mir any, arch string, rtMode bool, owners XaiStrStrMap, mlbls XaiStrSet) (any, any, any) {
 	if (mir == nil) {
 		return true, nil, mlbls
 	} else {
@@ -5024,12 +5109,16 @@ func xcbAdmitMirLoop(mir any, arch string, owners XaiStrStrMap, mlbls XaiStrSet)
 					)
 				},
 			)
-			if alTruthy(xavStrStartsWithP(fn, "rt_")) {
+			if ((!alTruthy(rtMode)) && alTruthy(xavStrStartsWithP(fn, "rt_"))) {
 				return nil, alCat("forbidden rt_* function label in MIR: ", fn), mlbls
 			} else if (alTruthy(xavAmirRtReservedLblP(fn)) || alTruthy(xavAmirRtTrampCodeLblP(fn))) {
 				return nil, alCat("forbidden reserved function label in MIR: ", fn), mlbls
-			} else if (!(alTruthy(xavA64FnLblOkP(fn, nil)))) {
+			} else if ((!alTruthy(rtMode)) && (!(alTruthy(xavA64FnLblOkP(fn, nil))))) {
 				return nil, alCat("forbidden MIR function label outside user code namespaces: ", fn), mlbls
+			} else if (alTruthy(rtMode) &&
+				(!(alTruthy(xavStrStartsWithP(fn, "rt_")))) &&
+				(!(alTruthy(xavA64FnLblOkP(fn, nil))))) {
+				return nil, alCat("forbidden MIR function label outside user/rt_ namespaces: ", fn), mlbls
 			} else if alHas(owners, fn) {
 				return nil, alCat("duplicate MIR function label: ", fn), mlbls
 			} else if (!alTruthy(entryOk)) {
@@ -5052,7 +5141,7 @@ func xcbAdmitMirLoop(mir any, arch string, owners XaiStrStrMap, mlbls XaiStrSet)
 					if (ok2 == nil) {
 						return nil, err2, mlbls2
 					} else {
-						return xcbAdmitMirLoop(alTail(mir), arch, owners2, mlbls2)
+						return xcbAdmitMirLoop(alTail(mir), arch, rtMode, owners2, mlbls2)
 					}
 				}
 			}
@@ -5060,21 +5149,24 @@ func xcbAdmitMirLoop(mir any, arch string, owners XaiStrStrMap, mlbls XaiStrSet)
 	}
 }
 
-// Structural-verifier-aligned MIR label admission pre-pass over all functions in mir: rejects rt_*, reserved,
-// non-local secondary, and duplicate label definitions anywhere in the module, returning (values ok-p err mlbls).
-func xcbAdmitMirLabels(mir any, arch string) (any, any, any) {
+// Structural-verifier-aligned MIR label admission pre-pass over all functions in mir (`rt-mode` allows `rt_*` entries).
+func xcbAdmitMirLabelsOpts(mir any, arch string, rtMode bool) (any, any, any) {
 	if ((!(mir == nil)) && (xavListLen(mir) < 0)) {
 		return nil, "malformed MIR function list", map[any]any{}
 	} else {
-		return xcbAdmitMirLoop(mir, arch, map[any]any{}, map[any]any{})
+		return xcbAdmitMirLoop(mir, arch, rtMode, map[any]any{}, map[any]any{})
 	}
 }
 
-// Level B entry point over a dump's MIR list: (values ok-p message violations). lmod (may be nil) supplies the
-// AIR-L function names and parameter facts; without it want names a MIR label and parameters are scalars. arch is
-// "x64" (six register arguments) or "a64" (AArch64 MIR, eight register arguments x0..x7).
-func xcbCheckMir(lmod any, mir []any, want string, idxs []any, ovr XctAmap, declass []any, rtTbls []any, arch string) (any, any, any) {
-	okl, lerr, mlbls := xcbAdmitMirLabels(mir, arch)
+// Structural-verifier-aligned MIR label admission pre-pass over all functions in mir: rejects rt_*, reserved,
+// non-local secondary, and duplicate label definitions anywhere in the module, returning (values ok-p err mlbls).
+func xcbAdmitMirLabels(mir any, arch string) any {
+	return xcbAdmitMirLabelsOpts(mir, arch, nil)
+}
+
+// Level B entry point over a dump's MIR list with explicit `rt-mode`: (values ok-p message violations).
+func xcbCheckMirOpts(lmod any, mir []any, want string, idxs []any, ovr XctAmap, declass []any, rtTbls []any, arch string, rtMode bool) (any, any, any) {
+	okl, lerr, mlbls := xcbAdmitMirLabelsOpts(mir, arch, rtMode)
 	if (okl == nil) {
 		return nil, lerr, nil
 	} else {
@@ -5090,7 +5182,7 @@ func xcbCheckMir(lmod any, mir []any, want string, idxs []any, ovr XctAmap, decl
 	map[any]any{},
 	nil,
 )
-		byAir, rerr := func() any { if (alTruthy(okf) && (!(lnames == nil)) && (!(alHas(mfns, want)))) { return xctResolveName(lnames, want) }; return alValues(nil, nil) }()
+		byAir, rerr := func() any { if (alTruthy(okf) && (!(lnames == nil))) { return xctResolveName(lnames, want) }; return alValues(nil, nil) }()
 		lbl := func() any {
 			if alHas(mfns, want) {
 				return want
@@ -5150,7 +5242,7 @@ func xcbCheckMir(lmod any, mir []any, want string, idxs []any, ovr XctAmap, decl
 		} else {
 			c0 := xctHpInit(
 				xcbArchCtx(
-					alPut(alPut(alPut(alPut(alPut(xctNewCtx(declass), "mfns", mfns), "mnames", mnames), "mlbls", mlbls), "rt", rtTbls), "gs", map[any]any{}),
+					alPut(alPut(alPut(alPut(alPut(alPut(alPut(xctNewCtx(declass), "rt-mode", rtMode), "afns", func() any { if alTruthy(okf) { return fns }; return map[any]any{} }()), "mfns", mfns), "mnames", mnames), "mlbls", mlbls), "rt", rtTbls), "gs", map[any]any{}),
 					arch,
 				),
 			)
@@ -5162,6 +5254,11 @@ func xcbCheckMir(lmod any, mir []any, want string, idxs []any, ovr XctAmap, decl
 			return (viols == nil), func() any { if (viols == nil) { return "OK" }; return alHead(viols) }(), viols
 		}
 	}
+}
+
+// Level B entry point over a dump's MIR list: (values ok-p message violations).
+func xcbCheckMir(lmod any, mir []any, want string, idxs []any, ovr XctAmap, declass []any, rtTbls []any, arch string) any {
+	return xcbCheckMirOpts(lmod, mir, want, idxs, ovr, declass, rtTbls, arch, nil)
 }
 
 // Number of register-passed integer arguments: six on x86-64 (rdi..r9), eight on AArch64 (x0..x7).
@@ -5307,18 +5404,18 @@ func xcbSplitDump(form any) any {
 // Check one spec against one parsed dump at the requested levels: (values ok-p report-lines). Runs structural AIR
 // type/dominance verification first whenever an AIR-L module is present (unless already verified by xcb-run-dump).
 func xcbCheckForm(form any, spec string, tag string, level string, declass []any, rtTbls []any) any {
-	return xcbCheckFormPre(form, spec, tag, level, declass, rtTbls, nil, nil)
+	return xcbCheckFormPre(form, spec, tag, level, declass, rtTbls, nil, nil, nil)
 }
 
-// Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-opts run across specs of one dump.
-func xcbCheckFormPre(form any, spec string, tag string, level string, declass []any, rtTbls []any, airVerifiedP bool, airErr any) any {
+// Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-ex run across specs of one dump.
+func xcbCheckFormPre(form any, spec string, tag string, level string, declass []any, rtTbls []any, airVerifiedP bool, airErr any, rtMode bool) any {
 	oks, fname, idxs, ovr, serr := xctParseSpec(spec)
 	okd, lmod, mir, derr, arch := xcbSplitDump(form)
 	okv, verr, _ := func() any {
 	if alTruthy(airVerifiedP) {
 		return alValues((airErr == nil), func() any { if (airErr == nil) { return "OK" }; return airErr }(), 0)
 	} else if (alTruthy(okd) && (!(lmod == nil))) {
-		return xavAirVerifyModOpts(lmod, nil)
+		return xavAirVerifyModEx(lmod, nil, rtMode)
 	} else {
 		return alValues(true, "OK", 0)
 	}
@@ -5332,8 +5429,8 @@ func xcbCheckFormPre(form any, spec string, tag string, level string, declass []
 	} else if alTruthy(xcbLevelMissing(level, lmod, mir)) {
 		return alValues(nil, []any{alCat("CT-CHECK FAIL [", tag, "] ", spec, " ", xcbLevelMissing(level, lmod, mir))})
 	} else {
-		oka, msga, va, namea := func() any { if ((!(alEqual(level, "b"))) && (!(lmod == nil))) { return xctCheckAir(lmod, fname, idxs, ovr, declass) }; return alValues(true, "skipped", nil, fname) }()
-		okb, msgb, vb := func() any { if ((!(alEqual(level, "a"))) && (!(mir == nil))) { return xcbCheckMir(lmod, mir, fname, idxs, ovr, declass, rtTbls, arch) }; return alValues(true, "skipped", nil) }()
+		oka, msga, va, namea := func() any { if ((!(alEqual(level, "b"))) && (!(lmod == nil))) { return xctCheckAirOpts(lmod, fname, idxs, ovr, declass, rtMode) }; return alValues(true, "skipped", nil, fname) }()
+		okb, msgb, vb := func() any { if ((!(alEqual(level, "a"))) && (!(mir == nil))) { return xcbCheckMirOpts(lmod, mir, fname, idxs, ovr, declass, rtTbls, arch, rtMode) }; return alValues(true, "skipped", nil) }()
 		ok := alAnd(oka, func() any { return okb })
 		head := alCat("CT-CHECK ", func() any { if alTruthy(ok) { return "PASS" }; return "FAIL" }(), " [", tag, "] ", spec, " levelA=", func() any {
 			if (!(alEqual(msga, "skipped"))) {
@@ -5507,21 +5604,20 @@ func xcbViolClass(m string) any {
 	}
 }
 
-// Run every spec against one dump file; runs structural AIR verification once per dump when AIR-L is present,
-// prints the report and returns (pair passed failed) report counts.
+// Run every spec against one dump file (`rt-mode` permits privileged runtime AIR/MIR); returns `(pair passed failed)`.
 // !caps: (!io !fs-ro !try)
-func xcbRunDump(path string, specs []any, tag string, level string, declass []any, rtTbls []any) any {
+func xcbRunDumpOpts(path string, specs []any, tag string, level string, declass []any, rtTbls []any, rtMode bool) any {
 	ok, form, err := xcbReadDump(path)
 	if (ok == nil) {
 		print(alCat("CT-CHECK FAIL [", tag, "] ", err))
 		return alCons(0, 1)
 	} else {
 		okd, lmod, _, _, _ := xcbSplitDump(form)
-		okv, verr, _ := func() any { if (alTruthy(okd) && (!(lmod == nil))) { return xavAirVerifyModOpts(lmod, nil) }; return alValues(true, "OK", 0) }()
+		okv, verr, _ := func() any { if (alTruthy(okd) && (!(lmod == nil))) { return xavAirVerifyModEx(lmod, nil, rtMode) }; return alValues(true, "OK", 0) }()
 		aerr := func() any { if alTruthy(okv) { return nil }; return verr }()
 		return xavListFold(
 			func(acc any, spec any) any {
-				okc, lines := xcbCheckFormPre(form, spec, tag, level, declass, rtTbls, true, aerr)
+				okc, lines := xcbCheckFormPre(form, spec, tag, level, declass, rtTbls, true, aerr, rtMode)
 				xavListFold(
 					func(a any, l any) any {
 						print(l)
@@ -5540,6 +5636,12 @@ func xcbRunDump(path string, specs []any, tag string, level string, declass []an
 			specs,
 		)
 	}
+}
+
+// Run every spec against one unprivileged dump file; returns (pair passed failed) report counts.
+// !caps: (!io !fs-ro !try)
+func xcbRunDump(path string, specs []any, tag string, level string, declass []any, rtTbls []any) any {
+	return xcbRunDumpOpts(path, specs, tag, level, declass, rtTbls, nil)
 }
 
 // CT mode over a source file: dump -O1 and -O2 AIR-L/MIR with the compiler, then check both: (pair passed failed).

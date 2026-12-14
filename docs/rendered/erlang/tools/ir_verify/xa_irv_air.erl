@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 170 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 173 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_air_id/1, xav_air_term_op_p/1, xav_air_tail_clause_p/1, xav_air_clauses_proper_p/1, xav_air_split_clauses_loop/3, xav_air_clauses_has_attr_p/2, xav_air_list_has_id_p/2, xav_air_fn_has_alloc_eff_p/1, xav_air_type_str/1, xav_air_parse_params_loop/2, xav_air_parse_dsts/1, xav_air_check_call_ext_args/2, xav_air_parse_inst/1, xav_air_parse_blk_ref/1, xav_air_opnd_vars/2, xav_air_opnds_vars_loop/2, xav_air_collect_blk_opnds_loop/2, xav_air_parse_sw_arms/2, xav_air_term_info/1, xav_air_collect_tgts_vars/2, xav_air_parse_blk_body/4, xav_air_battrs_has_handler_p/1, xav_air_all_val_params_p/1, xav_air_parse_blocks_loop/7, xav_air_check_tgt_list/8, xav_air_collect_inst_blk_refs/2, xav_air_partition_inst_blk_refs/3, xav_air_build_cfg_loop/7, xav_air_add_preds/3, xav_air_map_inter/2, xav_air_init_dom_loop/3, xav_air_inter_preds/4, xav_air_dom_pass/5, xav_air_rpo_loop/4, xav_air_dom_fixpt/6, xav_air_reg_defs_loop/8, xav_air_reg_insts_defs/7, xav_air_collect_all_defs/6, xav_air_check_uses_list/8, xav_air_check_blk_dom_insts/8, xav_air_check_all_dom/6, xav_air_inst_is_safepoint_p/2, xav_air_is_any_call_p/1, xav_air_p1_check_poisoned/4, xav_air_p1_check_call_args/5, xav_air_p1_add_dsts/4, xav_air_p1_step_insts/7, xav_air_p1_del_dsts/2, xav_air_p1_st_merge/2, xav_air_p1_st_eq_p/2, xav_air_p1_add_param_ptrs/2, xav_air_p1_prop_succs/5, xav_air_term_is_safepoint_p/2, xav_air_p1_step_bound/2, xav_air_p1_wl_loop/7, xav_air_tgts_to_ids/3, xav_air_index_blks_m/2, xav_air_count_ptr_vals/1, xav_air_op_rows/0, xav_air_build_op_map/2, xav_air_tc_slot_rows/0, xav_air_tc_slot_row/2, xav_air_builtin_clo_names/0, xav_air_build_str_set/2, xav_air_bi_alias_p/1, xav_air_var_opnd_p/1, xav_air_valid_ty_p/1, xav_air_raw_int_ty_p/1, xav_air_bitcast_bytes/1, xav_air_ty_in_p/2, xav_air_ty_name/1, xav_air_opnd_ty/2, xav_air_nth_opnd/2, xav_air_opnd_in_err/4, xav_air_opnds_in_err/5, xav_air_dst1_err/3, xav_air_dsts_in_err/3, xav_air_no_dst_err/2, xav_air_dsts_valid_err/2, xav_air_has_ptr_dst_p/1, xav_air_lead_ty/1, xav_air_after_ty/1, xav_air_kind_opnd_p/1, xav_air_struct_kind/2, xav_air_sym_opnd_p/1, xav_air_int_imm_p/1, xav_air_op_family_p/2, xav_air_type0_op_p/1, xav_air_mem_load_op_p/1, xav_air_mem_base_op_p/1, xav_air_raw_int_op_p/1, xav_air_ovf_op_p/1, xav_air_int_cmp_op_p/1, xav_air_h_pred_op_p/1, xav_air_h_val_op_p/1, xav_air_has_ptr_type_arg_p/1, xav_air_mem_value_err/5, xav_air_mem_typing_err/4, xav_air_tc_slot_name/1, xav_air_tc_idx_err/5, xav_air_tc_store_val_err/5, xav_air_tc_typing_err/4, xav_air_conv_typing_err/4, xav_air_l_misc_typing_err/4, xav_air_l_typing_err/4, xav_air_h_typing_err/4, xav_air_v_typing_err/4, xav_air_opnds_match_err/6, xav_air_dsts_match_err/3, xav_air_callee_name/1, xav_air_direct_sig/3, xav_air_all_val_tys_p/1, xav_air_ext_args_err/5, xav_air_ext_call_typing_err/4, xav_air_call_typing_err/5, xav_air_clo_new_err/4, xav_air_op_typing_err/6, xav_air_ptr_opnd_pos_ok_p/3, xav_air_ptr_opnds_err/5, xav_air_ptr_dst_ok_p/2, xav_air_clauses_ffi_cap_p/1, xav_air_fn_has_ffi_cap_p/1, xav_air_check_inst_types/3, xav_air_edges_types_err/5, xav_air_has_ty_p/2, xav_air_ret_guard_kind_p/1, xav_air_clause_attr/2, xav_air_rt_returns_val_p/2, xav_air_tailcall_types_err/4, xav_air_trap_kind_norm/1, xav_air_leaf_bail_err/1, xav_air_fn_priv_attr_err/2, xav_air_check_term_types/3, xav_air_check_blks_types/3, xav_air_check_insts_types/3, xav_air_pair_tys/2, xav_air_blk_param_tys/2, xav_air_result_tys/2, xav_air_sig_tys_err/2, xav_air_blk_params_valid_err/2, xav_air_fn_sig_err/4, xav_air_collect_sigs/2, xav_air_mod_privileged_p/1, xav_air_items_privileged_p/1, xav_air_verify_fn_form/3, xav_air_p1_add_param_ptrs_all/2, xav_air_init_fp_map/3, xav_air_init_fp_ty/2, xav_air_scan_mod_items/3, xav_air_verify_fns_loop/4, xav_air_eff_raw_inst_sp_p/2, xav_air_eff_scan_stmts/2, xav_air_eff_scan_blks/2, xav_air_eff_fn_body_sp_p/2, xav_air_eff_pass/3, xav_air_eff_fixpt/3, xav_air_verify_mod/1, xav_air_verify_mod_opts/2]).
+-export([xav_air_id/1, xav_air_term_op_p/1, xav_air_tail_clause_p/1, xav_air_clauses_proper_p/1, xav_air_split_clauses_loop/3, xav_air_clauses_has_attr_p/2, xav_air_list_has_id_p/2, xav_air_fn_has_alloc_eff_p/1, xav_air_type_str/1, xav_air_parse_params_loop/2, xav_air_parse_dsts/1, xav_air_check_call_ext_args/2, xav_air_parse_inst/1, xav_air_parse_blk_ref/1, xav_air_opnd_vars/2, xav_air_opnds_vars_loop/2, xav_air_collect_blk_opnds_loop/2, xav_air_parse_sw_arms/2, xav_air_term_info/1, xav_air_collect_tgts_vars/2, xav_air_parse_blk_body/4, xav_air_battrs_has_handler_p/1, xav_air_all_val_params_p/1, xav_air_parse_blocks_loop/7, xav_air_check_tgt_list/8, xav_air_collect_inst_blk_refs/2, xav_air_partition_inst_blk_refs/3, xav_air_build_cfg_loop/7, xav_air_add_preds/3, xav_air_map_inter/2, xav_air_init_dom_loop/3, xav_air_inter_preds/4, xav_air_dom_pass/5, xav_air_rpo_loop/4, xav_air_dom_fixpt/6, xav_air_reg_defs_loop/8, xav_air_reg_insts_defs/7, xav_air_collect_all_defs/6, xav_air_check_uses_list/8, xav_air_check_blk_dom_insts/8, xav_air_check_all_dom/6, xav_air_inst_is_safepoint_p/2, xav_air_is_any_call_p/1, xav_air_p1_check_poisoned/4, xav_air_p1_check_call_args/5, xav_air_p1_add_dsts/4, xav_air_p1_step_insts/7, xav_air_p1_del_dsts/2, xav_air_p1_st_merge/2, xav_air_p1_st_eq_p/2, xav_air_p1_add_param_ptrs/2, xav_air_p1_prop_succs/5, xav_air_term_is_safepoint_p/2, xav_air_p1_step_bound/2, xav_air_p1_wl_loop/7, xav_air_tgts_to_ids/3, xav_air_index_blks_m/2, xav_air_count_ptr_vals/1, xav_air_op_rows/0, xav_air_build_op_map/2, xav_air_tc_slot_rows/0, xav_air_tc_slot_row/2, xav_air_builtin_clo_names/0, xav_air_build_str_set/2, xav_air_bi_alias_p/1, xav_air_var_opnd_p/1, xav_air_valid_ty_p/1, xav_air_raw_int_ty_p/1, xav_air_bitcast_bytes/1, xav_air_ty_in_p/2, xav_air_ty_name/1, xav_air_opnd_ty/2, xav_air_nth_opnd/2, xav_air_opnd_in_err/4, xav_air_opnds_in_err/5, xav_air_dst1_err/3, xav_air_dsts_in_err/3, xav_air_no_dst_err/2, xav_air_dsts_valid_err/2, xav_air_has_ptr_dst_p/1, xav_air_lead_ty/1, xav_air_after_ty/1, xav_air_kind_opnd_p/1, xav_air_struct_kind/2, xav_air_sym_opnd_p/1, xav_air_int_imm_p/1, xav_air_op_family_p/2, xav_air_type0_op_p/1, xav_air_mem_load_op_p/1, xav_air_mem_base_op_p/1, xav_air_raw_int_op_p/1, xav_air_ovf_op_p/1, xav_air_int_cmp_op_p/1, xav_air_h_pred_op_p/1, xav_air_h_val_op_p/1, xav_air_has_ptr_type_arg_p/1, xav_air_mem_value_err/5, xav_air_mem_typing_err/4, xav_air_tc_slot_name/1, xav_air_tc_idx_err/5, xav_air_tc_store_val_err/5, xav_air_tc_typing_err/4, xav_air_conv_typing_err/4, xav_air_l_misc_typing_err/4, xav_air_l_typing_err/4, xav_air_h_typing_err/4, xav_air_v_typing_err/4, xav_air_opnds_match_err/6, xav_air_dsts_match_err/3, xav_air_callee_name/1, xav_air_direct_sig/3, xav_air_all_val_tys_p/1, xav_air_ext_args_err/5, xav_air_ext_call_typing_err/4, xav_air_call_typing_err/5, xav_air_clo_new_err/4, xav_air_op_typing_err/6, xav_air_ptr_opnd_pos_ok_p/3, xav_air_ptr_opnds_err/5, xav_air_ptr_dst_ok_p/3, xav_air_clauses_ffi_cap_p/1, xav_air_fn_has_ffi_cap_p/1, xav_air_check_inst_types/3, xav_air_edges_types_err/5, xav_air_has_ty_p/2, xav_air_ret_guard_kind_p/1, xav_air_clause_attr/2, xav_air_rt_returns_val_p/2, xav_air_tailcall_types_err/4, xav_air_trap_kind_norm/1, xav_air_leaf_bail_err/1, xav_air_fn_priv_attr_err/2, xav_air_check_term_types/3, xav_air_check_blks_types/3, xav_air_check_insts_types/3, xav_air_pair_tys/2, xav_air_blk_param_tys/2, xav_air_result_tys/2, xav_air_sig_tys_err_opts/3, xav_air_sig_tys_err/2, xav_air_blk_params_valid_err/2, xav_air_fn_sig_err_opts/5, xav_air_fn_sig_err/4, xav_air_collect_sigs/2, xav_air_mod_privileged_p/1, xav_air_items_privileged_p/1, xav_air_verify_fn_form/3, xav_air_p1_add_param_ptrs_all/2, xav_air_init_fp_map/3, xav_air_init_fp_ty/2, xav_air_scan_mod_items/3, xav_air_verify_fns_loop/4, xav_air_eff_raw_inst_sp_p/2, xav_air_eff_scan_stmts/2, xav_air_eff_scan_blks/2, xav_air_eff_fn_body_sp_p/2, xav_air_eff_pass/3, xav_air_eff_fixpt/3, xav_air_verify_mod/1, xav_air_verify_mod_ex/3, xav_air_verify_mod_opts/2]).
 
 %% Normalize symbol/string identifier to lowercase string (nil for non-ident)
 xav_air_id(X) ->
@@ -1946,6 +1946,14 @@ xav_air_builtin_clo_names() ->
         "ffi-write-u64-be",
         "ffi-write-u8",
         "ffi-zeroize!",
+        "ffi-aes128-gcm-seal",
+        "ffi-aes128-gcm-open",
+        "ffi-aes256-gcm-seal",
+        "ffi-aes256-gcm-open",
+        "ffi-chacha20-poly1305-seal",
+        "ffi-chacha20-poly1305-open",
+        "ffi-sha256",
+        "ffi-hmac-sha256",
         "force",
         "format-program",
         "format-sexp",
@@ -3239,96 +3247,134 @@ xav_air_l_misc_typing_err(Dsts, Op, Args, ValTy) ->
                                                         _ ->
                                                             xav_air_opnd_in_err(A0, "i64", ValTy, "l.i64.to.ptr operand")
                                                     end;
-                                                    false -> case ((Op =:= "l.alloc") orelse (Op =:= "l.alloc.fill")) of
-                                                        true -> case xav_air_dst1_err(Dsts, "ptr", Op) of
+                                                    false -> case (Op =:= "l.ptr.to.i64") of
+                                                        true -> case xav_air_dst1_err(Dsts, "i64", Op) of
                                                             AlOr_13 when AlOr_13 =/= nil, AlOr_13 =/= false -> AlOr_13;
                                                             _ ->
-                                                                case xav_air_opnd_in_err(A0, "i64", ValTy, (Op ++ " size")) of
-                                                                    AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
-                                                                    _ ->
-                                                                        case xav_air_opnd_in_err(A1, "i64", ValTy, (Op ++ " header")) of
-                                                                            AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
-                                                                            _ ->
-                                                                                case ((Op =:= "l.alloc.fill") andalso
-                                                                                    (not (al_truthy(xav_air_ty_in_p(xav_air_opnd_ty(A2, ValTy), "scalar")) orelse
-                                                                                        (xav_air_opnd_ty(A2, ValTy) =:= "val") orelse
-                                                                                        (xav_air_opnd_ty(A2, ValTy) =:= "b1")))) of
-                                                                                    true -> "l.alloc.fill fill operand must be a non-ptr scalar or val";
-                                                                                    false -> nil
-                                                                                end
-                                                                        end
-                                                                end
+                                                                xav_air_opnd_in_err(A0, "ptr", ValTy, "l.ptr.to.i64 operand")
                                                         end;
-                                                        false -> case (Op =:= "l.tag") of
-                                                            true -> case xav_air_dst1_err(Dsts, "val", Op) of
-                                                                AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
+                                                        false -> case (Op =:= "l.ptr.add") of
+                                                            true -> case xav_air_dst1_err(Dsts, "ptr", Op) of
+                                                                AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
                                                                 _ ->
-                                                                    case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.tag operand") of
-                                                                        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
+                                                                    case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.ptr.add base") of
+                                                                        AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
                                                                         _ ->
-                                                                            case (al_truthy(xav_air_int_imm_p(A1)) andalso (al_nth(1, A1) >= 1) andalso (al_nth(1, A1) =< 6)) of
-                                                                                true -> nil;
-                                                                                false -> "l.tag tag must be an (i N) in 1..6"
-                                                                            end
+                                                                            xav_air_opnd_in_err(A1, "i64", ValTy, "l.ptr.add offset")
                                                                     end
                                                             end;
-                                                            false -> case (Op =:= "l.clo.self") of
-                                                                true -> xav_air_dst1_err(Dsts, "val", Op);
-                                                                false -> case (Op =:= "l.cycles") of
-                                                                    true -> xav_air_dst1_err(Dsts, "i64", Op);
-                                                                    false -> case (Op =:= "l.cpu.has") of
-                                                                        true -> case xav_air_dst1_err(Dsts, "b1-or-raw-int", Op) of
+                                                            false -> case (Op =:= "l.alloca") of
+                                                                true -> case xav_air_dst1_err(Dsts, "ptr", Op) of
+                                                                    AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
+                                                                    _ ->
+                                                                        case (al_truthy(xav_air_int_imm_p(A0)) andalso (al_nth(1, A0) >= 1) andalso (al_nth(1, A0) =< 65536)) of
+                                                                            true -> nil;
+                                                                            false -> "l.alloca size must be (i N) in 1..65536"
+                                                                        end
+                                                                end;
+                                                                false -> case (Op =:= "l.sym.addr") of
+                                                                    true -> case xav_air_dst1_err(Dsts, "i64", Op) of
+                                                                        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
+                                                                        _ ->
+                                                                            case al_truthy(xav_air_sym_opnd_p(A0)) of
+                                                                                true -> nil;
+                                                                                false -> "l.sym.addr expects a (sym NAME)"
+                                                                            end
+                                                                    end;
+                                                                    false -> case ((Op =:= "l.alloc") orelse (Op =:= "l.alloc.fill")) of
+                                                                        true -> case xav_air_dst1_err(Dsts, "ptr", Op) of
                                                                             AlOr_18 when AlOr_18 =/= nil, AlOr_18 =/= false -> AlOr_18;
                                                                             _ ->
-                                                                                case al_truthy(xav_air_sym_opnd_p(A0)) of
-                                                                                    true -> nil;
-                                                                                    false -> "l.cpu.has expects a (sym FEATURE)"
-                                                                                end
-                                                                        end;
-                                                                        false -> case (Op =:= "l.sys") of
-                                                                            true -> case xav_air_dst1_err(Dsts, "i64", Op) of
-                                                                                AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
-                                                                                _ ->
-                                                                                    case case al_truthy(xav_air_sym_opnd_p(A0)) of
-                                                                                        true -> nil;
-                                                                                        false -> "l.sys operand 0 must be a (sym SYSCALL)"
-                                                                                    end of
-                                                                                        AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
-                                                                                        _ ->
-                                                                                            xav_air_opnds_in_err(al_cdr(Args), "i64-or-ptr", ValTy, Op, 1)
-                                                                                    end
-                                                                            end;
-                                                                            false -> case (Op =:= "l.memcpy") of
-                                                                                true -> case xav_air_no_dst_err(Dsts, Op) of
-                                                                                    AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
+                                                                                case xav_air_opnd_in_err(A0, "i64", ValTy, (Op ++ " size")) of
+                                                                                    AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
                                                                                     _ ->
-                                                                                        case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.memcpy destination") of
-                                                                                            AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
+                                                                                        case xav_air_opnd_in_err(A1, "i64", ValTy, (Op ++ " header")) of
+                                                                                            AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
                                                                                             _ ->
-                                                                                                case xav_air_opnd_in_err(A1, "ptr", ValTy, "l.memcpy source") of
-                                                                                                    AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
-                                                                                                    _ ->
-                                                                                                        xav_air_opnd_in_err(A2, "i64", ValTy, "l.memcpy size")
+                                                                                                case ((Op =:= "l.alloc.fill") andalso
+                                                                                                    (not (al_truthy(xav_air_ty_in_p(xav_air_opnd_ty(A2, ValTy), "scalar")) orelse
+                                                                                                        (xav_air_opnd_ty(A2, ValTy) =:= "val") orelse
+                                                                                                        (xav_air_opnd_ty(A2, ValTy) =:= "b1")))) of
+                                                                                                    true -> "l.alloc.fill fill operand must be a non-ptr scalar or val";
+                                                                                                    false -> nil
                                                                                                 end
                                                                                         end
-                                                                                end;
-                                                                                false -> case (Op =:= "l.memset") of
-                                                                                    true -> case xav_air_no_dst_err(Dsts, Op) of
-                                                                                        AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
+                                                                                end
+                                                                        end;
+                                                                        false -> case (Op =:= "l.tag") of
+                                                                            true -> case xav_air_dst1_err(Dsts, "val", Op) of
+                                                                                AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
+                                                                                _ ->
+                                                                                    case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.tag operand") of
+                                                                                        AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
                                                                                         _ ->
-                                                                                            case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.memset destination") of
-                                                                                                AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
-                                                                                                _ ->
-                                                                                                    case xav_air_opnd_in_err(A1, "i64-or-i8", ValTy, "l.memset byte") of
-                                                                                                        AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
-                                                                                                        _ ->
-                                                                                                            xav_air_opnd_in_err(A2, "i64", ValTy, "l.memset size")
-                                                                                                    end
+                                                                                            case (al_truthy(xav_air_int_imm_p(A1)) andalso (al_nth(1, A1) >= 1) andalso (al_nth(1, A1) =< 6)) of
+                                                                                                true -> nil;
+                                                                                                false -> "l.tag tag must be an (i N) in 1..6"
                                                                                             end
-                                                                                    end;
-                                                                                    false -> case ((Op =:= "l.fence") orelse (Op =:= "l.spin-hint")) of
-                                                                                        true -> xav_air_no_dst_err(Dsts, Op);
-                                                                                        false -> nil
+                                                                                    end
+                                                                            end;
+                                                                            false -> case (Op =:= "l.clo.self") of
+                                                                                true -> xav_air_dst1_err(Dsts, "val", Op);
+                                                                                false -> case (Op =:= "l.cycles") of
+                                                                                    true -> xav_air_dst1_err(Dsts, "i64", Op);
+                                                                                    false -> case (Op =:= "l.cpu.has") of
+                                                                                        true -> case xav_air_dst1_err(Dsts, "b1-or-raw-int", Op) of
+                                                                                            AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
+                                                                                            _ ->
+                                                                                                case al_truthy(xav_air_sym_opnd_p(A0)) of
+                                                                                                    true -> nil;
+                                                                                                    false -> "l.cpu.has expects a (sym FEATURE)"
+                                                                                                end
+                                                                                        end;
+                                                                                        false -> case (Op =:= "l.sys") of
+                                                                                            true -> case xav_air_dst1_err(Dsts, "i64", Op) of
+                                                                                                AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
+                                                                                                _ ->
+                                                                                                    case case al_truthy(xav_air_sym_opnd_p(A0)) of
+                                                                                                        true -> nil;
+                                                                                                        false -> "l.sys operand 0 must be a (sym SYSCALL)"
+                                                                                                    end of
+                                                                                                        AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
+                                                                                                        _ ->
+                                                                                                            xav_air_opnds_in_err(al_cdr(Args), "i64-or-ptr", ValTy, Op, 1)
+                                                                                                    end
+                                                                                            end;
+                                                                                            false -> case (Op =:= "l.memcpy") of
+                                                                                                true -> case xav_air_no_dst_err(Dsts, Op) of
+                                                                                                    AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
+                                                                                                    _ ->
+                                                                                                        case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.memcpy destination") of
+                                                                                                            AlOr_27 when AlOr_27 =/= nil, AlOr_27 =/= false -> AlOr_27;
+                                                                                                            _ ->
+                                                                                                                case xav_air_opnd_in_err(A1, "ptr", ValTy, "l.memcpy source") of
+                                                                                                                    AlOr_28 when AlOr_28 =/= nil, AlOr_28 =/= false -> AlOr_28;
+                                                                                                                    _ ->
+                                                                                                                        xav_air_opnd_in_err(A2, "i64", ValTy, "l.memcpy size")
+                                                                                                                end
+                                                                                                        end
+                                                                                                end;
+                                                                                                false -> case (Op =:= "l.memset") of
+                                                                                                    true -> case xav_air_no_dst_err(Dsts, Op) of
+                                                                                                        AlOr_29 when AlOr_29 =/= nil, AlOr_29 =/= false -> AlOr_29;
+                                                                                                        _ ->
+                                                                                                            case xav_air_opnd_in_err(A0, "ptr", ValTy, "l.memset destination") of
+                                                                                                                AlOr_30 when AlOr_30 =/= nil, AlOr_30 =/= false -> AlOr_30;
+                                                                                                                _ ->
+                                                                                                                    case xav_air_opnd_in_err(A1, "i64-or-i8", ValTy, "l.memset byte") of
+                                                                                                                        AlOr_31 when AlOr_31 =/= nil, AlOr_31 =/= false -> AlOr_31;
+                                                                                                                        _ ->
+                                                                                                                            xav_air_opnd_in_err(A2, "i64", ValTy, "l.memset size")
+                                                                                                                    end
+                                                                                                            end
+                                                                                                    end;
+                                                                                                    false -> case ((Op =:= "l.fence") orelse (Op =:= "l.spin-hint")) of
+                                                                                                        true -> xav_air_no_dst_err(Dsts, Op);
+                                                                                                        false -> nil
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
                                                                                     end
                                                                                 end
                                                                             end
@@ -3974,7 +4020,11 @@ xav_air_ptr_opnd_pos_ok_p(Op, Args, I) ->
     true -> 0;
     false -> 1
 end);
-        false -> case ((Op =:= "l.tag") orelse (Op =:= "l.memset") orelse (Op =:= "h.refine")) of
+        false -> case ((Op =:= "l.tag") orelse
+            (Op =:= "l.memset") orelse
+            (Op =:= "h.refine") orelse
+            (Op =:= "l.ptr.to.i64") orelse
+            (Op =:= "l.ptr.add")) of
             true -> (I =:= 0);
             false -> case (Op =:= "l.memcpy") of
                 true -> (I < 2);
@@ -4007,8 +4057,8 @@ xav_air_ptr_opnds_err(Op, Args, Xs, ValTy, I) ->
 
 %% Ops that may define a raw ptr destination: l.addr, l.alloc and l.alloc.fill (the privileged producers never
 %% verify) and a select or refine of ptrs (each typed above). No call may: xav-air-fn-sig-err bars ptr results.
-% -spec xav_air_ptr_dst_ok_p(string(), boolean()) -> boolean().
-xav_air_ptr_dst_ok_p(Op, FfiI2pP) ->
+% -spec xav_air_ptr_dst_ok_p(string(), boolean(), boolean()) -> boolean().
+xav_air_ptr_dst_ok_p(Op, FfiI2pP, PrivP) ->
     case (Op =:= "l.addr") of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
@@ -4024,7 +4074,15 @@ xav_air_ptr_dst_ok_p(Op, FfiI2pP) ->
                                     case (Op =:= "h.refine") of
                                         AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
                                         _ ->
-                                            FfiI2pP
+                                            case FfiI2pP of
+                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                _ ->
+                                                    case al_truthy(PrivP) of
+                                                        true ->
+                                                            ((Op =:= "l.alloca") orelse (Op =:= "l.i64.to.ptr") orelse (Op =:= "l.ptr.add"));
+                                                        false -> nil
+                                                    end
+                                            end
                                     end
                             end
                     end
@@ -4090,6 +4148,7 @@ xav_air_check_inst_types(Ins, Env, Pfx) ->
     ValTy = al_at(Env, 2),
     Info = al_map_get_or(al_at(Env, 0), Op, nil),
     Nargs = xav_list_len(Args),
+    PrivP = case (al_len(Env) > 8) of true -> al_at(Env, 8); false -> nil end,
     FfiI2pP = case (Op =:= "l.i64.to.ptr") of
         true ->
             case al_truthy(al_at(Env, 7)) of true -> xav_air_clauses_ffi_cap_p(Cls); false -> nil end;
@@ -4101,7 +4160,7 @@ xav_air_check_inst_types(Ins, Env, Pfx) ->
             true -> ("terminator '" ++ Op ++ "' used as an instruction");
             false -> case ((Nargs < al_at(Info, 0)) orelse ((al_at(Info, 1) >= 0) andalso (Nargs > al_at(Info, 1)))) of
                 true -> ("AIR op '" ++ Op ++ "' arity mismatch (got " ++ al_str(Nargs) ++ " operands)");
-                false -> case (al_truthy(al_at(Info, 2)) andalso (not al_truthy(FfiI2pP))) of
+                false -> case (al_truthy(al_at(Info, 2)) andalso (not al_truthy(FfiI2pP)) andalso (not al_truthy(PrivP))) of
                     true -> ("privileged AIR op '" ++ Op ++ "' requires a privileged module");
                     false -> case al_truthy(xav_air_has_ptr_type_arg_p(Args)) of
                         true -> (Op ++ " moves a raw ptr through memory or the TC block, which Rule P1 cannot track");
@@ -4121,7 +4180,7 @@ xav_air_check_inst_types(Ins, Env, Pfx) ->
                                                     AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                                     _ ->
                                                         case (al_truthy(xav_air_has_ptr_dst_p(Dsts)) andalso
-                                                            (not al_truthy(xav_air_ptr_dst_ok_p(Op, FfiI2pP)))) of
+                                                            (not al_truthy(xav_air_ptr_dst_ok_p(Op, FfiI2pP, PrivP)))) of
                                                             true -> (Op ++ " cannot define a ptr destination");
                                                             false -> nil
                                                         end
@@ -4588,20 +4647,24 @@ xav_air_result_tys(Rform, Acc) ->
         false -> lists:reverse(Acc)
     end.
 
-%% Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
-%% pointer: closure and runtime calls are untyped), naming the signature part `what`.
-% -spec xav_air_sig_tys_err(xai_str_list(), string()) -> string() | nil.
-xav_air_sig_tys_err(Tys, What) ->
+% -spec xav_air_sig_tys_err_opts(xai_str_list(), string(), boolean()) -> string() | nil.
+xav_air_sig_tys_err_opts(Tys, What, PrivP) ->
     case (Tys =:= nil orelse Tys =:= []) of
         true -> nil;
         false -> case (not al_truthy(xav_air_valid_ty_p(al_car(Tys)))) of
             true -> (What ++ " has invalid AIR type " ++ al_car(Tys));
-            false -> case (al_car(Tys) =:= "ptr") of
+            false -> case ((not al_truthy(PrivP)) andalso (al_car(Tys) =:= "ptr")) of
                 true -> (What ++ " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)");
-                false -> xav_air_sig_tys_err(al_cdr(Tys), What)
+                false -> xav_air_sig_tys_err_opts(al_cdr(Tys), What, PrivP)
             end
         end
     end.
+
+%% Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
+%% pointer: closure and runtime calls are untyped), naming the signature part `what`.
+% -spec xav_air_sig_tys_err(xai_str_list(), string()) -> string() | nil.
+xav_air_sig_tys_err(Tys, What) ->
+    xav_air_sig_tys_err_opts(Tys, What, nil).
 
 %% Error for the first block whose parameter list holds an invalid AIR type, or nil.
 % -spec xav_air_blk_params_valid_err(list(), string()) -> string() | nil.
@@ -4616,14 +4679,12 @@ xav_air_blk_params_valid_err(Blks, FnName) ->
             end
     end.
 
-%% Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
-%% the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
-% -spec xav_air_fn_sig_err(string(), xai_str_list(), xai_str_list(), boolean()) -> string() | nil.
-xav_air_fn_sig_err(FnName, Ptys, Frets, VrP) ->
-    E = case xav_air_sig_tys_err(Ptys, "function parameter") of
+% -spec xav_air_fn_sig_err_opts(string(), xai_str_list(), xai_str_list(), boolean(), boolean()) -> string() | nil.
+xav_air_fn_sig_err_opts(FnName, Ptys, Frets, VrP, PrivP) ->
+    E = case xav_air_sig_tys_err_opts(Ptys, "function parameter", PrivP) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            case xav_air_sig_tys_err(Frets, "function result") of
+            case xav_air_sig_tys_err_opts(Frets, "function result", PrivP) of
                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                 _ ->
                     case (al_truthy(VrP) andalso
@@ -4637,6 +4698,12 @@ xav_air_fn_sig_err(FnName, Ptys, Frets, VrP) ->
         true -> nil;
         false -> (FnName ++ ": " ++ E)
     end.
+
+%% Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
+%% the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
+% -spec xav_air_fn_sig_err(string(), xai_str_list(), xai_str_list(), boolean()) -> string() | nil.
+xav_air_fn_sig_err(FnName, Ptys, Frets, VrP) ->
+    xav_air_fn_sig_err_opts(FnName, Ptys, Frets, VrP, nil).
 
 %% Collect each module function's `(param-types . result-types)` signature, rejecting duplicate function names.
 % -spec xav_air_collect_sigs(list(), #{string() => any()}) -> {boolean(), #{string() => any()}, string() | nil}.
@@ -4751,6 +4818,8 @@ xav_air_verify_fn_form(Fform, FnEffMap, Menv) ->
                                                             end,
                                                             VrP = xav_air_list_has_id_p(FnAttrs, "var-results"),
                                                             FnFfiP = xav_air_fn_has_ffi_cap_p(FnAttrs),
+                                                            PrivP = case (al_len(Menv) > 3) of true -> al_at(Menv, 3); false -> nil end,
+                                                            NoTcP = case al_truthy(PrivP) of true -> xav_air_list_has_id_p(FnAttrs, "no-tc"); false -> nil end,
                                                             Tenv = al_vec([
                                                                 al_at(Menv, 0),
                                                                 al_at(Menv, 1),
@@ -4759,14 +4828,18 @@ xav_air_verify_fn_form(Fform, FnEffMap, Menv) ->
                                                                 Frets,
                                                                 VrP,
                                                                 al_at(Menv, 2),
-                                                                FnFfiP
+                                                                FnFfiP,
+                                                                PrivP
                                                             ]),
                                                             TyErr = case (DomErr =:= nil orelse DomErr =:= []) of
                                                                 true ->
-                                                                    case xav_air_fn_priv_attr_err(FnName, FnAttrs) of
+                                                                    case case al_truthy(PrivP) of
+                                                                        true -> nil;
+                                                                        false -> xav_air_fn_priv_attr_err(FnName, FnAttrs)
+                                                                    end of
                                                                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                                                         _ ->
-                                                                            case xav_air_fn_sig_err(FnName, xav_air_pair_tys(Fparams, nil), Frets, VrP) of
+                                                                            case xav_air_fn_sig_err_opts(FnName, xav_air_pair_tys(Fparams, nil), Frets, VrP, PrivP) of
                                                                                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                                                 _ ->
                                                                                     case xav_air_blk_params_valid_err(Blks, FnName) of
@@ -4782,19 +4855,22 @@ xav_air_verify_fn_form(Fform, FnEffMap, Menv) ->
                                                                 true -> {values, nil, DomErr};
                                                                 false -> case (not (TyErr =:= nil orelse TyErr =:= [])) of
                                                                     true -> {values, nil, TyErr};
-                                                                    false -> Nptrs = xav_air_count_ptr_vals(ValTy),
-                                                                    case (Nptrs =:= 0) of
+                                                                    false -> case al_truthy(NoTcP) of
                                                                         true -> {values, true, "OK"};
-                                                                        false ->
-                                                                            BlkM = xav_air_index_blks_m(Blks, #{}),
-                                                                            EDefd = xav_air_p1_add_param_ptrs(Fparams, #{}),
-                                                                            In0 = al_put(#{}, 0, [EDefd, #{}, #{}]),
-                                                                            P1Steps = xav_air_p1_step_bound(xav_list_len(Blks), Nptrs),
-                                                                            P1Err = xav_air_p1_wl_loop([0], BlkM, B2i, FnEffMap, In0, FnName, P1Steps),
-                                                                            case (not (P1Err =:= nil orelse P1Err =:= [])) of
-                                                                                true -> {values, nil, P1Err};
-                                                                                false -> {values, true, "OK"}
-                                                                            end
+                                                                        false -> Nptrs = xav_air_count_ptr_vals(ValTy),
+                                                                        case (Nptrs =:= 0) of
+                                                                            true -> {values, true, "OK"};
+                                                                            false ->
+                                                                                BlkM = xav_air_index_blks_m(Blks, #{}),
+                                                                                EDefd = xav_air_p1_add_param_ptrs(Fparams, #{}),
+                                                                                In0 = al_put(#{}, 0, [EDefd, #{}, #{}]),
+                                                                                P1Steps = xav_air_p1_step_bound(xav_list_len(Blks), Nptrs),
+                                                                                P1Err = xav_air_p1_wl_loop([0], BlkM, B2i, FnEffMap, In0, FnName, P1Steps),
+                                                                                case (not (P1Err =:= nil orelse P1Err =:= [])) of
+                                                                                    true -> {values, nil, P1Err};
+                                                                                    false -> {values, true, "OK"}
+                                                                                end
+                                                                        end
                                                                     end
                                                                 end
                                                             end
@@ -4992,10 +5068,10 @@ xav_air_eff_fixpt(Fns, FnEffMap, Iters) ->
 xav_air_verify_mod(ModForm) ->
     xav_air_verify_mod_opts(ModForm, nil).
 
-%% Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
-%% macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
-% -spec xav_air_verify_mod_opts(any(), boolean()) -> any().
-xav_air_verify_mod_opts(ModForm, AllowEmpty) ->
+%% Verify a parsed (air-module ...) S-expression; `allow-empty` accepts zero functions and `allow-priv` (strictly
+%% opt-in for `--ct-rt` runtime audits) admits privileged runtime modules while enforcing all CFG/SSA/typing checks.
+% -spec xav_air_verify_mod_ex(any(), boolean(), boolean()) -> any().
+xav_air_verify_mod_ex(ModForm, AllowEmpty, AllowPriv) ->
     case ((not (is_list(ModForm) andalso ModForm =/= [])) orelse
         (not (xav_air_id(al_car(ModForm)) =:= "air-module")) orelse
         (xav_list_len(ModForm) < 2)) of
@@ -5004,7 +5080,7 @@ xav_air_verify_mod_opts(ModForm, AllowEmpty) ->
             {values, OkS, Fns, FnEff0, ErrS} = xav_air_scan_mod_items(al_cdr(al_cdr(ModForm)), nil, #{}),
             case (OkS =:= nil orelse OkS =:= []) of
                 true -> {values, nil, ErrS, 0};
-                false -> case al_truthy(xav_air_mod_privileged_p(ModForm)) of
+                false -> case ((not al_truthy(AllowPriv)) andalso al_truthy(xav_air_mod_privileged_p(ModForm))) of
                     true -> {values, nil, "air-module declares the privileged attr: alien-ir-verify checks unprivileged modules only", 0};
                     false -> case ((Fns =:= nil orelse Fns =:= []) andalso al_truthy(AllowEmpty)) of
                         true -> {values, true, "OK", 0};
@@ -5025,17 +5101,20 @@ xav_air_verify_mod_opts(ModForm, AllowEmpty) ->
                                                 al_vec([
                                                     xav_air_build_op_map(xav_air_op_rows(), #{}),
                                                     Sigm,
-                                                    xav_air_build_str_set(xav_air_builtin_clo_names(), #{})
+                                                    xav_air_build_str_set(xav_air_builtin_clo_names(), #{}),
+                                                    AllowPriv
                                                 ])
                                             ),
                                             case (OkF =:= nil orelse OkF =:= []) of
                                                 true -> {values, nil, MsgF, Nf};
-                                                false ->
-                                                    {values, OkA, MsgA} = xav_t2_check_air_abi_mod(ModForm),
+                                                false -> case al_truthy(AllowPriv) of
+                                                    true -> {values, true, "OK", Nf};
+                                                    false -> {values, OkA, MsgA} = xav_t2_check_air_abi_mod(ModForm),
                                                     case (OkA =:= nil orelse OkA =:= []) of
                                                         true -> {values, nil, MsgA, Nf};
                                                         false -> {values, true, "OK", Nf}
                                                     end
+                                                end
                                             end
                                     end
                             end
@@ -5044,6 +5123,12 @@ xav_air_verify_mod_opts(ModForm, AllowEmpty) ->
                 end
             end
     end.
+
+%% Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
+%% macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+% -spec xav_air_verify_mod_opts(any(), boolean()) -> any().
+xav_air_verify_mod_opts(ModForm, AllowEmpty) ->
+    xav_air_verify_mod_ex(ModForm, AllowEmpty, nil).
 
 %% Alien semantics helpers
 

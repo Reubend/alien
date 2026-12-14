@@ -5045,7 +5045,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             listOf(listOf("ctx", "i64")),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", -1L)
         ),
         listOf(
@@ -5054,7 +5054,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             listOf(listOf("st", "i64"), listOf("blk", "i64"), listOf("n", "i64"), listOf("kp", "i64")),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", 0L)
         ),
         listOf(
@@ -5063,7 +5063,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             listOf(listOf("ctx", "i64")),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", -1L)
         ),
         listOf(
@@ -5072,7 +5072,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             listOf(listOf("stp", "i64"), listOf("rcp", "i64")),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", 0L)
         ),
         listOf(
@@ -5087,7 +5087,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             ),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", 0L)
         ),
         listOf(
@@ -5101,7 +5101,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             ),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", 0L)
         ),
         listOf(
@@ -5115,7 +5115,7 @@ fun xaAirRtW1dSimdX64Stubs(): Any? {
             ),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret", 0L)
         )
     )

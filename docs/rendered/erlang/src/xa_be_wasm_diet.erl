@@ -2818,7 +2818,7 @@ xa_be_wasm_diet_compact_sha256_routine() ->
             [[st, ptr], [blk, i64], [nblks, i64]],
             '->',
             nil,
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             ['if', ['<=', nblks, 0], [ret]],
             [
                 'let',

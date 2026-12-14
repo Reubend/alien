@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 108 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 109 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_variadic_rt_p/1, xa_air_rt_reg_entry_aliases/3, xa_air_rt_reg_entry_names/3, xa_air_rt_build_fn_lbl_loop/2, xa_air_rt_full_data_forms/0, xa_air_rt_full_data_forms_pal/1, xa_air_rt_full_merged_forms/0, xa_air_rt_add_tramp_lbls/1, xa_air_rt_target_x64_sysv_p/1, xa_air_rt_target_a64_hw_aead_p/1, xa_air_rt_full_merged_forms_for/1, xa_air_rt_full_mod/1, xa_air_rt_full_mod_and_lbl_map/1, xa_air_rt_hdr_lbl_loop/2, xa_air_rt_full_fn_lbl_map/0, xa_air_rt_bclo_add_specs/2, xa_air_rt_bclo_table/0, xa_air_rt_simd_fact/1, xa_air_rt_new_bclo_p/3, xa_air_rt_resolve_clo_lbl/1, xa_air_rt_push_vec_elems/4, xa_air_rt_air_tag_sym_p/1, xa_air_rt_scan_list_bclos/5, xa_air_rt_scan_sexp_bclos/4, xa_air_rt_collect_insts_bclos/6, xa_air_rt_collect_blks_bclos/6, xa_air_rt_collect_fns_bclos/4, xa_air_rt_collect_bclo_refs/2, xa_air_rt_trap_label/1, xa_air_rt_shake_add_clo_ref/2, xa_air_fpx_soft_helper/3, xa_air_rt_shake_fn_refs_inst/2, xa_air_rt_shake_fn_refs_term/2, xa_air_rt_shake_scan_insts/4, xa_air_rt_shake_scan_blks/4, xa_air_rt_shake_scan_mod_fns/2, xa_air_rt_qval_push_elems/3, xa_air_rt_qflags_to_roots/3, xa_air_rt_scan_quos_roots/3, xa_air_rt_scan_mod_data_roots/3, xa_air_rt_scan_fns_immf_p/1, xa_air_rt_shake_collect_entry_names/3, xa_air_rt_shake_reg_attr_aliases/3, xa_air_rt_raw_push_let_inits/2, xa_air_rt_raw_scan_body/4, xa_air_rt_raw_build_maps_and_lbls/6, xa_air_rt_raw_build_maps/5, xa_air_rt_raw_worklist/6, xa_air_rt_raw_filter_forms/3, xa_air_rt_static_target_p/1, xa_air_rt_pal_data_label_set/2, xa_air_rt_pal_ffi_str_p/1, xa_air_rt_pal_nonffi_label_set/2, xa_air_rt_drop_pal_data/4, xa_air_rt_shake_core_roots/0, xa_air_rt_compact_core_roots/0, xa_air_rt_compact_lib_core_roots/0, xa_air_rt_tramp_deps/2, xa_air_rt_standalone_jit_alts/0, xa_air_rt_nonjit_sb_alts/0, xa_air_rt_compact_nopar_alts/0, xa_air_rt_zero_stub_alts/0, xa_air_rt_refs_use_apply_p/1, xa_air_rt_r5_split_fns/1]).
+-export([xa_air_rt_variadic_rt_p/1, xa_air_rt_reg_entry_aliases/3, xa_air_rt_reg_entry_names/3, xa_air_rt_build_fn_lbl_loop/2, xa_air_rt_full_data_forms/0, xa_air_rt_full_data_forms_pal/1, xa_air_rt_full_merged_forms/0, xa_air_rt_add_tramp_lbls/1, xa_air_rt_target_x64_sysv_p/1, xa_air_rt_target_a64_hw_aead_p/1, xa_air_rt_target_apple_a64_p/1, xa_air_rt_full_merged_forms_for/1, xa_air_rt_full_mod/1, xa_air_rt_full_mod_and_lbl_map/1, xa_air_rt_hdr_lbl_loop/2, xa_air_rt_full_fn_lbl_map/0, xa_air_rt_bclo_add_specs/2, xa_air_rt_bclo_table/0, xa_air_rt_simd_fact/1, xa_air_rt_new_bclo_p/3, xa_air_rt_resolve_clo_lbl/1, xa_air_rt_push_vec_elems/4, xa_air_rt_air_tag_sym_p/1, xa_air_rt_scan_list_bclos/5, xa_air_rt_scan_sexp_bclos/4, xa_air_rt_collect_insts_bclos/6, xa_air_rt_collect_blks_bclos/6, xa_air_rt_collect_fns_bclos/4, xa_air_rt_collect_bclo_refs/2, xa_air_rt_trap_label/1, xa_air_rt_shake_add_clo_ref/2, xa_air_fpx_soft_helper/3, xa_air_rt_shake_fn_refs_inst/2, xa_air_rt_shake_fn_refs_term/2, xa_air_rt_shake_scan_insts/4, xa_air_rt_shake_scan_blks/4, xa_air_rt_shake_scan_mod_fns/2, xa_air_rt_qval_push_elems/3, xa_air_rt_qflags_to_roots/3, xa_air_rt_scan_quos_roots/3, xa_air_rt_scan_mod_data_roots/3, xa_air_rt_scan_fns_immf_p/1, xa_air_rt_shake_collect_entry_names/3, xa_air_rt_shake_reg_attr_aliases/3, xa_air_rt_raw_push_let_inits/2, xa_air_rt_raw_scan_body/4, xa_air_rt_raw_build_maps_and_lbls/6, xa_air_rt_raw_build_maps/5, xa_air_rt_raw_worklist/6, xa_air_rt_raw_filter_forms/3, xa_air_rt_static_target_p/1, xa_air_rt_pal_data_label_set/2, xa_air_rt_pal_ffi_str_p/1, xa_air_rt_pal_nonffi_label_set/2, xa_air_rt_drop_pal_data/4, xa_air_rt_shake_core_roots/0, xa_air_rt_compact_core_roots/0, xa_air_rt_compact_lib_core_roots/0, xa_air_rt_tramp_deps/2, xa_air_rt_standalone_jit_alts/0, xa_air_rt_nonjit_sb_alts/0, xa_air_rt_compact_nopar_alts/0, xa_air_rt_zero_stub_alts/0, xa_air_rt_refs_use_apply_p/1, xa_air_rt_r5_split_fns/1]).
 
 %% Identifies runtime builtins using the variadic ABI (arity = -1) in the function-label table.
 xa_air_rt_variadic_rt_p(Nm) ->
@@ -179,13 +179,23 @@ xa_air_rt_target_x64_sysv_p(Target) ->
     ((not al_null(xa_air_rt_in_list_p("x86-64", Ch))) andalso
         al_null(xa_air_rt_in_list_p("windows", Ch))).
 
-%% True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
-%% AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+%% True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+%% hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
 xa_air_rt_target_a64_hw_aead_p(Target) ->
     Ch = xa_air_rt_target_chain(Target),
     ((not al_null(xa_air_rt_in_list_p("aarch64", Ch))) andalso
         al_null(xa_air_rt_in_list_p("windows", Ch)) andalso
+        al_null(xa_air_rt_in_list_p("freestanding", Ch)) andalso
         (not al_truthy(xa_air_rt_target_apple_p(Target)))).
+
+%% True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD.
+xa_air_rt_target_apple_a64_p(Target) ->
+    Ch = xa_air_rt_target_chain(Target),
+    case (not al_null(xa_air_rt_in_list_p("aarch64", Ch))) of
+        true ->
+            xa_air_rt_target_apple_p(Target);
+        false -> nil
+    end.
 
 %% Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 xa_air_rt_full_merged_forms_for(Target) ->
@@ -228,10 +238,16 @@ xa_air_rt_full_merged_forms_for(Target) ->
                     xa_append_fast(F0, xa_air_rt_w1d_aead_a64_stubs()),
                     xa_air_rt_w1d_modexp_nonx64_stubs()
                 );
-                false -> xa_append_fast(
-                    xa_append_fast(F0, xa_air_rt_w1d_aead_nonx64_stubs()),
-                    xa_air_rt_w1d_modexp_nonx64_stubs()
-                )
+                false -> case al_truthy(xa_air_rt_target_apple_a64_p(Target)) of
+                    true -> xa_append_fast(
+                        xa_append_fast(F0, xa_air_rt_w1d_aead_apple_stubs()),
+                        xa_air_rt_w1d_modexp_nonx64_stubs()
+                    );
+                    false -> xa_append_fast(
+                        xa_append_fast(F0, xa_air_rt_w1d_aead_nonx64_stubs()),
+                        xa_air_rt_w1d_modexp_nonx64_stubs()
+                    )
+                end
             end
         end,
         case al_truthy(xa_air_rt_target_x64_sysv_p(Target)) of
@@ -685,6 +701,14 @@ xa_air_rt_bclo_table_b(M1) ->
             ["ext_bytes_f32_certify_slab", 5, "rt_b_ext_bytes_f32_certify_slab"],
             ["ffi_secret_alloc", 1, "rt_ffi_secret_alloc"],
             ["ffi_zeroize", 2, "rt_ffi_zeroize"],
+            ["ffi_aes128_gcm_seal", 12, "rt_ffi_zc_aes128_gcm_seal"],
+            ["ffi_aes128_gcm_open", 12, "rt_ffi_zc_aes128_gcm_open"],
+            ["ffi_aes256_gcm_seal", 12, "rt_ffi_zc_aes256_gcm_seal"],
+            ["ffi_aes256_gcm_open", 12, "rt_ffi_zc_aes256_gcm_open"],
+            ["ffi_chacha20_poly1305_seal", 12, "rt_ffi_zc_chacha20_poly1305_seal"],
+            ["ffi_chacha20_poly1305_open", 12, "rt_ffi_zc_chacha20_poly1305_open"],
+            ["ffi_sha256", 4, "rt_ffi_zc_sha256"],
+            ["ffi_hmac_sha256", 6, "rt_ffi_zc_hmac_sha256"],
             ["sys_fd_read_ptr", 3],
             ["sys_fd_read_exact_ptr", 3],
             ["sys_fd_write_ptr", 3],

@@ -1501,6 +1501,22 @@ func xaBuiltinInfoFfi(name any) any {
 		return []any{3, "rt_ffi_f64_dot_ptr", "rt_clo_ffi_f64_dot_ptr"}
 	} else if alEqual(name, "ffi-f64-dot-norm-ptr") {
 		return []any{3, "rt_ffi_f64_dot_norm_ptr", "rt_clo_ffi_f64_dot_norm_ptr"}
+	} else if alEqual(name, "ffi-aes128-gcm-seal") {
+		return []any{12, "rt_ffi_zc_aes128_gcm_seal", "rt_clo_ffi_aes128_gcm_seal"}
+	} else if alEqual(name, "ffi-aes128-gcm-open") {
+		return []any{12, "rt_ffi_zc_aes128_gcm_open", "rt_clo_ffi_aes128_gcm_open"}
+	} else if alEqual(name, "ffi-aes256-gcm-seal") {
+		return []any{12, "rt_ffi_zc_aes256_gcm_seal", "rt_clo_ffi_aes256_gcm_seal"}
+	} else if alEqual(name, "ffi-aes256-gcm-open") {
+		return []any{12, "rt_ffi_zc_aes256_gcm_open", "rt_clo_ffi_aes256_gcm_open"}
+	} else if alEqual(name, "ffi-chacha20-poly1305-seal") {
+		return []any{12, "rt_ffi_zc_chacha20_poly1305_seal", "rt_clo_ffi_chacha20_poly1305_seal"}
+	} else if alEqual(name, "ffi-chacha20-poly1305-open") {
+		return []any{12, "rt_ffi_zc_chacha20_poly1305_open", "rt_clo_ffi_chacha20_poly1305_open"}
+	} else if alEqual(name, "ffi-sha256") {
+		return []any{4, "rt_ffi_zc_sha256", "rt_clo_ffi_sha256"}
+	} else if alEqual(name, "ffi-hmac-sha256") {
+		return []any{6, "rt_ffi_zc_hmac_sha256", "rt_clo_ffi_hmac_sha256"}
 	} else {
 		return nil
 	}
@@ -4436,6 +4452,7 @@ func xaTypBuiltinRetFix(hname any, argc any) any {
 			"ffi-write-i64-dec",
 			"ext-bytes-crc32c",
 			"ext-bytes-cmp-str-range",
+			"ffi-sha256",
 		)) {
 			return 1
 		} else {
@@ -4454,7 +4471,18 @@ func xaTypBuiltinRetFix(hname any, argc any) any {
 			"ffi-write-zigzag-array",
 		))) {
 		return 1
-	} else if (alEqual(argc, 6) && alEqual(hname, "ffi-scan-copy-json-str")) {
+	} else if (alEqual(argc, 6) && alTruthy(xaStrIn(hname, "ffi-scan-copy-json-str", "ffi-hmac-sha256"))) {
+		return 1
+	} else if (alEqual(argc, 12) &&
+		alTruthy(xaStrIn(
+			hname,
+			"ffi-aes128-gcm-seal",
+			"ffi-aes128-gcm-open",
+			"ffi-aes256-gcm-seal",
+			"ffi-aes256-gcm-open",
+			"ffi-chacha20-poly1305-seal",
+			"ffi-chacha20-poly1305-open",
+		))) {
 		return 1
 	} else {
 		return 0

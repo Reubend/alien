@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 254 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 261 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -129,6 +129,48 @@ pub fn xct_uub_of(v: Val) -> Val {
         kb
     } else {
         None
+    }
+}
+
+/// Effective lower bound of a non-negative scalar `v` (from slot 11 or exact known constant), or nil.
+pub fn xct_lb_of(v: Val) -> Val {
+    if numberp(xct_lb(v)) {
+        xct_lb(v)
+    } else if al_truthy(&(xct_known_p(v))) {
+        xct_ko(v)
+    } else {
+        None
+    }
+}
+
+/// Align an inclusive non-negative bound `m` down using trailing known-zero bits `kz` (up to 64-byte stride).
+// local
+fn xct_align_max(m: i64, kz: i64) -> i64 {
+    if ((kz & 63) == 63) {
+        (m & -64)
+    } else if ((kz & 31) == 31) {
+        (m & -32)
+    } else if ((kz & 15) == 15) {
+        (m & -16)
+    } else if ((kz & 7) == 7) {
+        (m & -8)
+    } else if ((kz & 3) == 3) {
+        (m & -4)
+    } else if ((kz & 1) == 1) {
+        (m & -2)
+    } else {
+        m
+    }
+}
+
+/// Inclusive upper bound of a proven non-negative scalar `v` (from exclusive `xct-uub-of` and trailing known-zero
+/// alignment bits in `kz`), or nil when unbounded.
+pub fn xct_max_of(v: Val) -> Val {
+    let u = xct_uub_of(v);
+    if ((!numberp(u)) || (u <= 0)) {
+        None
+    } else {
+        xct_align_max(al_wrap((u - 1)), xct_kz(v))
     }
 }
 
@@ -294,6 +336,59 @@ pub fn xct_rs_join(a: Val, b: Val) -> Val {
     }
 }
 
+/// Monotonic finite-height upper-bound join for `slot 12` (`uub`): preserves exact `u` when both sides agree or one
+/// side is a known constant `< u`, otherwise jumps up through a 9-level power-of-two ladder to guarantee O(1) fixpoint.
+// local
+fn xct_uub_ladder(u: i64) -> Val {
+    if (u <= 16) {
+        16
+    } else if (u <= 32) {
+        32
+    } else if (u <= 64) {
+        64
+    } else if (u <= 128) {
+        128
+    } else if (u <= 256) {
+        256
+    } else if (u <= 512) {
+        512
+    } else if (u <= 1024) {
+        1024
+    } else if (u <= 4096) {
+        4096
+    } else {
+        None
+    }
+}
+
+/// Join two optional exclusive unsigned upper bounds (`a`/`b` abstract values, `ua`/`ub` effective `xct-uub-of`).
+/// Keeps slot 12 nil when neither side carries an explicit bound (known bits already capture `0|k`), adopts an explicit
+/// bound `sb`/`sa` verbatim when it covers the other side's known-bit bound, and ladders distinct explicit bounds.
+// local
+fn xct_uub_join(a: Val, b: Val, ua: Val, ub: Val) -> Val {
+    let sa = xct_uub(a);
+    let sb = xct_uub(b);
+    if ((!numberp(ua)) || (!numberp(ub))) {
+        None
+    } else if (sa.is_none() && sb.is_none()) {
+        None
+    } else if (numberp(sa) && (sb.is_none() || (sb <= sa)) && (ub <= sa)) {
+        sa
+    } else if (sa.is_none() && numberp(sb) && (ua <= sb)) {
+        sb
+    } else if (numberp(sa) && numberp(sb) && (sa == sb)) {
+        sa
+    } else if (ua == ub) {
+        ua
+    } else if (al_truthy(&(xct_known_p(a))) && (xct_ko(a) < ub)) {
+        ub
+    } else if (al_truthy(&(xct_known_p(b))) && (xct_ko(b) < ua)) {
+        ua
+    } else {
+        xct_uub_ladder((if (ua > ub) { ua } else { ub }))
+    }
+}
+
 /// Least upper bound of two abstract values (nil is bottom = not yet reached).
 /// Joining a heap pointer with the exact tagged nil sentinel (word 7, modeled as "const" at Level A) keeps
 /// its region set plus "const" rather than widening to "unk".
@@ -301,6 +396,8 @@ pub fn xct_join(a: Val, b: Val) -> Val {
     if a.is_none() {
         b
     } else if b.is_none() {
+        a
+    } else if al_truthy(&(xct_same_p(a, b))) {
         a
     } else {
         let so_a = xct_so(a);
@@ -323,13 +420,15 @@ pub fn xct_join(a: Val, b: Val) -> Val {
             rs
         };
         let r = xct_mk(al_or(xct_s(a), || xct_s(b)), (xct_kz(a) & xct_kz(b)), (xct_ko(a) & xct_ko(b)), (if al_truthy(&(xct_hz(a))) { xct_hz(b) } else { None }), (if al_truthy(&(xct_fx(a))) { xct_fx(b) } else { None }), rs2, (if al_truthy(&(so_eq)) { so_a } else { None }));
+        let la = xct_lb_of(a);
+        let lb = xct_lb_of(b);
         let ua = xct_uub_of(a);
         let ub = xct_uub_of(b);
-        map_put(map_put(map_put(xct_with_ln(xct_with_po((if (al_truthy(&(xct_nn(a))) && al_truthy(&(xct_nn(b)))) { xct_with_nn(r) } else { r }), xct_po_join(xct_po(a), xct_po(b))), xct_ln_join(xct_ln(a), xct_ln(b))), 10, (if al_truthy(&(xct_sm(a))) { xct_sm(b) } else { None })), 11, if (numberp(xct_lb(a)) && numberp(xct_lb(b))) {
-            (if (xct_lb(a) < xct_lb(b)) { xct_lb(a) } else { xct_lb(b) })
+        map_put(map_put(map_put(xct_with_ln(xct_with_po((if (al_truthy(&(xct_nn(a))) && al_truthy(&(xct_nn(b)))) { xct_with_nn(r) } else { r }), xct_po_join(xct_po(a), xct_po(b))), xct_ln_join(xct_ln(a), xct_ln(b))), 10, (if al_truthy(&(xct_sm(a))) { xct_sm(b) } else { None })), 11, if (numberp(la) && numberp(lb) && (numberp(xct_lb(a)) || numberp(xct_lb(b)) || (!(la == lb)))) {
+            (if (la < lb) { la } else { lb })
         } else {
             None
-        }), 12, (if (numberp(ua) && numberp(ub)) { (if (ua > ub) { ua } else { ub }) } else { None }))
+        }), 12, xct_uub_join(a, b, ua, ub))
     }
 }
 
@@ -344,11 +443,22 @@ pub fn xct_po_lb(p: Val) -> Val {
     }
 }
 
-/// Join of two object positions: equal exact positions stay exact, otherwise the smaller lower bound.
+/// Upper bound of an object position (exact integer or `(lo . hi)` finite interval; nil when unbounded/unknown).
+pub fn xct_po_ub(p: Val) -> Val {
+    if numberp(p) {
+        p
+    } else if (pairp(p) && numberp(tail(p))) {
+        tail(p)
+    } else {
+        None
+    }
+}
+
+/// Join of two object positions: equal exact or interval positions stay unchanged, otherwise the smaller lower bound.
 pub fn xct_po_join(a: Val, b: Val) -> Val {
     if (a.is_none() || b.is_none()) {
         None
-    } else if (numberp(a) && numberp(b) && (a == b)) {
+    } else if (a == b) {
         a
     } else {
         vec![(if (xct_po_lb(a) < xct_po_lb(b)) { xct_po_lb(a) } else { xct_po_lb(b) })]
@@ -370,43 +480,84 @@ pub fn xct_po_sum(a: i64, b: i64) -> Val {
     }
 }
 
-/// Shift an object position by a constant (exactness preserved; drops to nil if the offset leaves [-2^58, 2^58]).
+/// Shift an object position by a constant (preserving exact integers and `(lo . hi)` intervals).
 pub fn xct_po_add(p: Val, k: i64) -> Val {
     if p.is_none() {
         None
     } else {
         let s = xct_po_sum(xct_po_lb(p), k);
+        let u = xct_po_ub(p);
         if s.is_none() {
             None
-        } else if pairp(p) {
-            vec![s]
-        } else {
+        } else if (!pairp(p)) {
             s
+        } else if numberp(u) {
+            let su = xct_po_sum(u, k);
+            if su.is_none() {
+                vec![s]
+            } else {
+                cons(s, su)
+            }
+        } else {
+            vec![s]
         }
     }
 }
 
-/// Position of a + b (or a - b): pointer plus a known constant shifts it; an exact pointer position plus one
-/// non-negative scalar keeps a lower bound (chaining a second unbounded nn offset fails closed against 2^64 wrap).
+/// Position of a + b (or a - b): pointer plus a known constant shifts it; a pointer with a known upper bound plus a
+/// bounded non-negative scalar keeps an exact `(lo . hi)` interval; an exact pointer plus an unbounded nn scalar
+/// keeps a lower bound `(lo)` (chaining a second unbounded nn offset fails closed against 2^64 wrap).
 pub fn xct_po_addsub(a: Val, b: Val, sub_p: bool) -> Val {
     let pa = xct_po(a);
     let pb = xct_po(b);
     if ((!pa.is_none()) && pb.is_none() && al_truthy(&(xct_known_p(b)))) {
         xct_po_add(pa, (if al_truthy(&(sub_p)) { al_wrap((0 - xct_ko(b))) } else { xct_ko(b) }))
-    } else if (numberp(pa) &&
+    } else if ((!pa.is_none()) &&
         pb.is_none() &&
         (!al_truthy(&(sub_p))) &&
         al_truthy(&(xct_nn(b))) &&
         xct_rs(b).is_none()) {
-        vec![pa]
+        let ua = xct_po_ub(pa);
+        let mb = xct_max_of(b);
+        let lbb = xct_lb_of(b);
+        if (numberp(ua) && numberp(mb) && (mb <= 67108864)) {
+            let lo0 = (if (numberp(lbb) && (lbb >= 0)) { xct_po_sum(xct_po_lb(pa), lbb) } else { xct_po_lb(pa) });
+            let lo = (if lo0.is_none() { xct_po_lb(pa) } else { lo0 });
+            let hi = xct_po_sum(ua, mb);
+            if hi.is_none() {
+                vec![lo]
+            } else {
+                cons(lo, hi)
+            }
+        } else if numberp(pa) {
+            vec![pa]
+        } else {
+            None
+        }
     } else if ((!al_truthy(&(sub_p))) && (!pb.is_none()) && pa.is_none() && al_truthy(&(xct_known_p(a)))) {
         xct_po_add(pb, xct_ko(a))
     } else if ((!al_truthy(&(sub_p))) &&
-        numberp(pb) &&
+        (!pb.is_none()) &&
         pa.is_none() &&
         al_truthy(&(xct_nn(a))) &&
         xct_rs(a).is_none()) {
-        vec![pb]
+        let ub = xct_po_ub(pb);
+        let ma = xct_max_of(a);
+        let lba = xct_lb_of(a);
+        if (numberp(ub) && numberp(ma) && (ma <= 67108864)) {
+            let lo0 = (if (numberp(lba) && (lba >= 0)) { xct_po_sum(xct_po_lb(pb), lba) } else { xct_po_lb(pb) });
+            let lo = (if lo0.is_none() { xct_po_lb(pb) } else { lo0 });
+            let hi = xct_po_sum(ub, ma);
+            if hi.is_none() {
+                vec![lo]
+            } else {
+                cons(lo, hi)
+            }
+        } else if numberp(pb) {
+            vec![pb]
+        } else {
+            None
+        }
     } else {
         None
     }
@@ -436,7 +587,8 @@ pub fn xct_same_p(a: Val, b: Val) -> bool {
 }
 
 /// Bitwise and: a bit is known zero when either side is, known one when both are. Masking with a value known to be
-/// a non-negative fixnum m gives a result in [0, m], so it is a non-negative fixnum whatever the other operand.
+/// a non-negative fixnum m gives a result in [0, m], and for any non-negative scalar `a` with `0 <= a < u`,
+/// `(a & b) <= a < u` preserves the exclusive upper bound `u` (and symmetrically for `b`).
 pub fn xct_and(a: Val, b: Val) -> Val {
     let hz = al_or(xct_hz(a), || xct_hz(b));
     let nfx = al_or(
@@ -448,10 +600,22 @@ pub fn xct_and(a: Val, b: Val) -> Val {
     } else {
         (if al_truthy(&(nfx)) { nfx } else { (if al_truthy(&(xct_fx(a))) { xct_fx(b) } else { None }) })
     }, xct_rs_union(xct_mem_rs(a), xct_mem_rs(b)), None);
-    if (al_truthy(&(xct_nn(a))) || al_truthy(&(xct_nn(b)))) {
-        xct_with_nn(r)
+    let r1 = (if (al_truthy(&(xct_nn(a))) || al_truthy(&(xct_nn(b)))) { xct_with_nn(r) } else { r });
+    let ua = if (al_truthy(&(xct_nn(a))) && al_truthy(&(xct_scalar_p(a))) && al_truthy(&(xct_scalar_p(b)))) {
+        xct_uub(a)
     } else {
-        r
+        None
+    };
+    let ub = if (al_truthy(&(xct_nn(b))) && al_truthy(&(xct_scalar_p(a))) && al_truthy(&(xct_scalar_p(b)))) {
+        xct_uub(b)
+    } else {
+        None
+    };
+    let u = (if (numberp(ua) && numberp(ub)) { (if (ua < ub) { ua } else { ub }) } else { (if numberp(ua) { ua } else { (if numberp(ub) { ub } else { None }) }) });
+    if (numberp(u) && (!al_truthy(&(xct_known_p(r1))))) {
+        map_put(r1, 12, u)
+    } else {
+        r1
     }
 }
 
@@ -523,16 +687,54 @@ pub fn xct_addsub(a: Val, b: Val, sub_p: bool) -> Val {
         al_truthy(&(xct_fx(b)))) { xct_with_nn(xct_mk(s, kz, r, None, None, None, None)) } else { xct_mk(s, kz, r, None, None, rs2, so) }) }) }) }) }), xct_po_addsub(a, b, sub_p)))
 }
 
-/// a - k for a non-negative fixnum a with lower bound lb >= k (k a known constant): the result r is a non-negative
-/// fixnum with lower bound lb - k.
+/// Propagate lower bound (`lb`, slot 11) and exclusive unsigned upper bound (`uub`, slot 12) for pure scalar
+/// `a - k` (when `lb(a) >= k >= 0`) and `a + b` (when both `a` and `b` are non-negative with bounded `xct-max-of`).
 pub fn xct_lb_sub(a: Val, b: Val, sub_p: bool, r: Val) -> Val {
-    if (al_truthy(&(sub_p)) &&
+    let pure = (if al_truthy(&(xct_scalar_p(a))) { xct_scalar_p(b) } else { None });
+    let la = xct_lb_of(a);
+    let r1 = (if (al_truthy(&(sub_p)) && al_truthy(&(xct_nfx_k_p(a, b))) && numberp(la) && (la >= xct_ko(b))) { {
+        let k = xct_ko(b);
+        let r0 = map_put(xct_with_nn(map_put(r, 4, true)), 11, al_wrap((la - k)));
+        let ma = xct_max_of(a);
+        if (numberp(ma) && (ma <= 67108864) && (ma >= k)) {
+            map_put(r0, 12, al_wrap((al_wrap((ma - k)) + 1)))
+        } else {
+            r0
+        }
+    } } else { (if ((!al_truthy(&(sub_p))) &&
         al_truthy(&(xct_nfx_k_p(a, b))) &&
-        numberp(xct_lb(a)) &&
-        (xct_lb(a) >= xct_ko(b))) {
-        map_put(xct_with_nn(map_put(r, 4, true)), 11, al_wrap((xct_lb(a) - xct_ko(b))))
+        numberp(la) &&
+        (la >= 0) &&
+        (xct_ko(b) >= 0) &&
+        (!al_truthy(&(xct_known_p(r))))) { map_put(r, 11, la) } else { r }) });
+    if ((!al_truthy(&(sub_p))) &&
+        al_truthy(&(pure)) &&
+        al_truthy(&(xct_nn(a))) &&
+        al_truthy(&(xct_nn(b))) &&
+        (!al_truthy(&(xct_known_p(r1))))) {
+        let ma = xct_max_of(a);
+        let mb = xct_max_of(b);
+        if (numberp(ma) && numberp(mb) && (ma <= 67108864) && (mb <= 67108864)) {
+            let sm = al_wrap((ma + mb));
+            let r2 = map_put(xct_with_nn(r1), 4, true);
+            let r3 = (if (sm < 65536) { map_put(r2, 3, true) } else { r2 });
+            if ((numberp(xct_uub(a)) || numberp(xct_uub(b))) && (sm <= 4096)) {
+                let ea = (if numberp(xct_uub(a)) { xct_align_max(al_wrap((xct_uub(a) - 1)), xct_kz(a)) } else { ma });
+                let eb = (if numberp(xct_uub(b)) { xct_align_max(al_wrap((xct_uub(b) - 1)), xct_kz(b)) } else { mb });
+                let es = al_wrap((ea + eb));
+                if (es <= 4096) {
+                    map_put(r3, 12, al_wrap((es + 1)))
+                } else {
+                    r3
+                }
+            } else {
+                r3
+            }
+        } else {
+            r1
+        }
     } else {
-        r
+        r1
     }
 }
 
@@ -607,16 +809,27 @@ pub fn xct_shl_k(a: Val, k: i64) -> Val {
             None
         };
         let r = xct_mk(xct_s(a), ((al_wrap((xct_kz(a) << (k & 63))) | xct_lomask(k)) & 65535), (al_wrap((xct_ko(a) << (k & 63))) & 65535), hz, (if al_truthy(&(hz_nn)) { hz_nn } else { (if al_truthy(&(fx_nn)) { xct_sm(a) } else { None }) }), xct_mem_rs(a), None);
-        if (al_truthy(&(hz_nn)) || al_truthy(&(fx_nn))) {
-            xct_with_nn(r)
+        let ua = if (al_truthy(&(xct_nn(a))) && xct_rs(a).is_none() && xct_so(a).is_none()) {
+            (if numberp(xct_uub(a)) { xct_uub(a) } else { xct_uub_of(a) })
         } else {
-            r
+            None
+        };
+        let nu = if (numberp(ua) && (ua > 0) && (ua <= 67108864) && (al_wrap((ua << (k & 63))) <= 67108864)) {
+            al_wrap((ua << (k & 63)))
+        } else {
+            None
+        };
+        let r1 = (if (al_truthy(&(hz_nn)) || al_truthy(&(fx_nn)) || numberp(nu)) { xct_with_nn(r) } else { r });
+        if numberp(nu) {
+            map_put(r1, 12, nu)
+        } else {
+            r1
         }
     }
 }
 
 /// Arithmetic (arith-p) or logical right shift by the constant k; either shift keeps a non-negative value
-/// non-negative (the sign bit shifted in by sar is 0).
+/// non-negative (the sign bit shifted in by sar is 0) and tightens any proven `uub`.
 pub fn xct_shr_k(a: Val, k: i64, arith_p: bool) -> Val {
     let fx = al_or(
         (if al_truthy(&(arith_p)) { (k >= 3) } else { None }),
@@ -627,18 +840,21 @@ pub fn xct_shr_k(a: Val, k: i64, arith_p: bool) -> Val {
         }
     );
     let rs = xct_mem_rs(a);
-    if (k <= 0) {
-        a
-    } else if ((k >= 16) && al_truthy(&(xct_hz(a)))) {
-        xct_with_rs(xct_const(0), rs, None)
-    } else if (k >= 16) {
-        xct_mk(xct_s(a), 0, 0, None, fx, rs, None)
-    } else if al_truthy(&(xct_hz(a))) {
-        xct_mk(xct_s(a), ((xct_kz(a) >> (k & 63)) | (65535 ^ (65535 >> (k & 63)))), (xct_ko(a) >> (k & 63)), true, true, rs, None)
-    } else if (!al_truthy(&(xct_nn(a)))) {
-        xct_mk(xct_s(a), (xct_kz(a) >> (k & 63)), (xct_ko(a) >> (k & 63)), None, fx, rs, None)
+    let ua = if (al_truthy(&(xct_nn(a))) && xct_rs(a).is_none() && xct_so(a).is_none()) {
+        xct_uub_of(a)
     } else {
-        xct_with_nn(xct_mk(xct_s(a), (xct_kz(a) >> (k & 63)), (xct_ko(a) >> (k & 63)), None, fx, rs, None))
+        None
+    };
+    let nu = if (numberp(ua) && (ua > 0) && (k < 16)) {
+        al_wrap(((al_wrap((ua - 1)) >> (k & 63)) + 1))
+    } else {
+        None
+    };
+    let r = (if (k <= 0) { a } else { (if ((k >= 16) && al_truthy(&(xct_hz(a)))) { xct_with_rs(xct_const(0), rs, None) } else { (if (k >= 16) { xct_mk(xct_s(a), 0, 0, None, fx, rs, None) } else { (if al_truthy(&(xct_hz(a))) { xct_mk(xct_s(a), ((xct_kz(a) >> (k & 63)) | (65535 ^ (65535 >> (k & 63)))), (xct_ko(a) >> (k & 63)), true, true, rs, None) } else { (if (!al_truthy(&(xct_nn(a)))) { xct_mk(xct_s(a), (xct_kz(a) >> (k & 63)), (xct_ko(a) >> (k & 63)), None, fx, rs, None) } else { xct_with_nn(xct_mk(xct_s(a), (xct_kz(a) >> (k & 63)), (xct_ko(a) >> (k & 63)), None, fx, rs, None)) }) }) }) }) });
+    if ((k > 0) && numberp(nu)) {
+        map_put(r, 12, nu)
+    } else {
+        r
     }
 }
 
@@ -1781,6 +1997,23 @@ pub fn xct_rt_kind(name: String) -> Val {
         "unbox"
     } else if (name == "rt_i64_to_val") {
         "box"
+    } else if (name == "rt_aead_hw_probe") {
+        "hw-probe"
+    } else if ((name == "rt_aead_aes128_gcm_hw") || (name == "rt_aead_aes256_gcm_hw")) {
+        "zc-gcm-hw"
+    } else if ((name == "rt_aead_chacha20_avx2") || (name == "rt_aead_chacha20_avx512")) {
+        "zc-cc-hw"
+    } else if (name == "rt_sha256_blocks_shani") {
+        "zc-shani"
+    } else if ((name == "rt_ffi_zc_sha256") || (name == "rt_ffi_zc_hmac_sha256")) {
+        "zc-ffi-hash"
+    } else if ((name == "rt_ffi_zc_aes128_gcm_seal") ||
+        (name == "rt_ffi_zc_aes128_gcm_open") ||
+        (name == "rt_ffi_zc_aes256_gcm_seal") ||
+        (name == "rt_ffi_zc_aes256_gcm_open") ||
+        (name == "rt_ffi_zc_chacha20_poly1305_seal") ||
+        (name == "rt_ffi_zc_chacha20_poly1305_open")) {
+        "zc-ffi-aead"
     } else if al_truthy(&(xct_rt_abort_p(name))) {
         "abort"
     } else {
@@ -2681,6 +2914,29 @@ pub fn xct_rt_apply(c: XaiCfgMap, name: String, args: Vec<Val>, site: String, wh
         xct_rt_unbox(c, xct_arg(args, 0), name, where_)
     } else if (kind == "box") {
         xct_rt_box(c, xct_arg(args, 0), name, where_)
+    } else if (kind == "hw-probe") {
+        if (!al_truthy(&(c.get("rt-mode")))) {
+            (xct_viol(c, concat(where_, ": privileged HW probe ", name, " forbidden outside --ct-rt (fail closed)")), xct_top(), None)
+        } else {
+            (xct_need_pub(c, xct_arg(args, 0), concat("argument passed to ", name), where_), xct_pub(), true)
+        }
+    } else if ((kind == "zc-gcm-hw") || (kind == "zc-cc-hw")) {
+        if (!al_truthy(&(c.get("rt-mode")))) {
+            (xct_viol(c, concat(where_, ": privileged HW crypto leaf ", name, " forbidden outside --ct-rt (fail closed)")), xct_sec(), None)
+        } else {
+            let (c2, r) = xct_rt_zc_aead_hw(c, (kind == "zc-gcm-hw"), name, args, where_);
+            (c2, r, true)
+        }
+    } else if (kind == "zc-shani") {
+        if (!al_truthy(&(c.get("rt-mode")))) {
+            (xct_viol(c, concat(where_, ": privileged HW crypto leaf ", name, " forbidden outside --ct-rt (fail closed)")), xct_sec(), None)
+        } else {
+            let (c2, r) = xct_rt_zc_shani(c, name, args, where_);
+            (c2, r, true)
+        }
+    } else if ((kind == "zc-ffi-hash") || (kind == "zc-ffi-aead")) {
+        let (c2, r) = xct_rt_zc_ffi(c, name, args, where_);
+        (c2, r, true)
     } else {
         let (c2, r) = xct_rt_write(c, kind, name, args, site, where_);
         (c2, r, true)
@@ -2717,7 +2973,7 @@ pub fn xct_last_colon(s: String, i: i64) -> i64 {
     }
 }
 
-/// Kind named by a spec suffix byte, or nil.
+/// Kind named by a spec suffix byte, or nil (`p` = borrowed secret raw buffer, `P` = borrowed public raw buffer).
 pub fn xct_suffix_kind(b: i64) -> Val {
     if (b == 115) {
         "str"
@@ -2727,6 +2983,10 @@ pub fn xct_suffix_kind(b: i64) -> Val {
         "i64fix"
     } else if (b == 120) {
         "fix"
+    } else if (b == 112) {
+        "rawbuf-s"
+    } else if (b == 80) {
+        "rawbuf-p"
     } else {
         None
     }
@@ -2767,24 +3027,25 @@ pub fn xct_parse_idx_list(s: String, i: i64, acc: i64, have: bool, out: Vec<Val>
     }
 }
 
-/// True when a struct field list opens at i: "[" (boxed struct) or "r[" (raw i64 struct).
+/// True when a struct field list opens at i: "[" (boxed struct), "r[" (raw Alien struct), or "c[" (raw C-ABI struct).
 pub fn xct_struct_open_p(s: String, i: i64) -> bool {
     (
         (i < s.len()) &&
         (
             (al_at(s, i) == 91) ||
-            ((al_at(s, i) == 114) && ((al_wrap((i + 1)) < s.len()) && (al_at(s, al_wrap((i + 1))) == 91)))
+            (
+                ((al_at(s, i) == 114) || (al_at(s, i) == 99)) &&
+                ((al_wrap((i + 1)) < s.len()) && (al_at(s, al_wrap((i + 1))) == 91))
+            )
         )
     )
 }
 
-/// Parse a struct parameter spec at i into ((list raw-p fields) . next-index) or 'bad. Each field is one kind
-/// byte (p public scalar, x secret scalar, P public object, s / S string with secret / public bytes, v / V i64-vec
-/// with secret / public elements, n i64-vec with secret fixnum-range elements), a decimal public constant ("."
-/// separates adjacent constants) or a nested struct spec.
+/// Parse a struct parameter spec at i into ((list mode fields) . next-index) or 'bad, with mode nil (boxed Alien),
+/// t (raw Alien `r[...]`), or `'c` (raw C-ABI `c[...]`).
 pub fn xct_parse_struct(s: String, i: i64) -> Val {
-    let raw_p = (al_at(s, i) == 114);
-    xct_parse_fields(s, (if al_truthy(&(raw_p)) { al_wrap((i + 2)) } else { al_wrap((i + 1)) }), raw_p, None)
+    let mode = (if (al_at(s, i) == 99) { sym("c") } else { (if (al_at(s, i) == 114) { true } else { None }) });
+    xct_parse_fields(s, (if mode.is_none() { al_wrap((i + 1)) } else { al_wrap((i + 2)) }), mode, None)
 }
 
 /// Index just past the decimal digit run of s starting at i.
@@ -2806,24 +3067,28 @@ pub fn xct_digits_val(s: String, i: i64, e: i64, acc: i64) -> i64 {
 }
 
 /// Field-list loop of xct-parse-struct (fields accumulated in reverse).
-pub fn xct_parse_fields(s: String, i: i64, raw_p: bool, acc: Vec<Val>) -> Val {
+pub fn xct_parse_fields(s: String, i: i64, mode: Val, acc: Vec<Val>) -> Val {
+    let c_p = al_eq(mode, sym("c"));
+    let raw_p = al_eq(mode, true);
     if (i >= s.len()) {
         sym("bad")
     } else if (al_at(s, i) == 93) {
-        cons(vec![raw_p, reverse(acc)], al_wrap((i + 1)))
+        cons(vec![mode, reverse(acc)], al_wrap((i + 1)))
     } else if (al_at(s, i) == 46) {
-        xct_parse_fields(s, al_wrap((i + 1)), raw_p, acc)
+        xct_parse_fields(s, al_wrap((i + 1)), mode, acc)
     } else if ((al_at(s, i) >= 48) && (al_at(s, i) <= 57)) {
         let e = xct_digits_end(s, i);
         if (al_wrap((e - i)) > 6) {
             sym("bad")
         } else {
-            xct_parse_fields(s, e, raw_p, cons(xct_digits_val(s, i, e, 0), acc))
+            xct_parse_fields(s, e, mode, cons(xct_digits_val(s, i, e, 0), acc))
         }
-    } else if ((!al_truthy(&(raw_p))) && al_truthy(&(xct_struct_open_p(s, i)))) {
+    } else if ((!al_truthy(&(raw_p))) &&
+        al_truthy(&(xct_struct_open_p(s, i))) &&
+        ((!al_truthy(&(c_p))) || (al_at(s, i) == 99))) {
         let r = xct_parse_struct(s, i);
         if pairp(r) {
-            xct_parse_fields(s, tail(r), raw_p, cons(head(r), acc))
+            xct_parse_fields(s, tail(r), mode, cons(head(r), acc))
         } else {
             sym("bad")
         }
@@ -2831,9 +3096,9 @@ pub fn xct_parse_fields(s: String, i: i64, raw_p: bool, acc: Vec<Val>) -> Val {
         (|b: i64| -> bool {
             (b == al_at(s, i))
         }),
-        (if al_truthy(&(raw_p)) { vec![112, 120] } else { vec![112, 120, 80, 115, 83, 118, 86, 110] })
+        (if al_truthy(&(c_p)) { vec![112, 120, 98, 66] } else { (if al_truthy(&(raw_p)) { vec![112, 120] } else { vec![112, 120, 80, 115, 83, 118, 86, 110] }) })
     ))) {
-        xct_parse_fields(s, al_wrap((i + 1)), raw_p, cons((&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc))
+        xct_parse_fields(s, al_wrap((i + 1)), mode, cons((&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc))
     } else {
         sym("bad")
     }
@@ -2918,27 +3183,33 @@ pub fn xct_entry_av(c: XaiCfgMap, kind: Val, id: String, secret: bool) -> Val {
         (xct_rg_put(c, id, None, secret, None, "i64vec"), xct_ptr_av(id, "i64vec"))
     } else if (kind == "i64fix") {
         (xct_rg_put(c, id, None, secret, true, "i64vec"), xct_ptr_av(id, "i64vec"))
+    } else if (kind == "rawbuf-s") {
+        (xct_rg_put(c, id, true, true, None, "obj"), xct_with_po(xct_mk(None, 0, 0, None, None, map_put(HashMap::new(), id, true), None), 0))
+    } else if (kind == "rawbuf-p") {
+        (xct_rg_put(c, id, None, None, None, "obj"), xct_with_po(xct_mk(None, 0, 0, None, None, map_put(HashMap::new(), id, true), None), 0))
     } else {
         (xct_rg_put(c, id, secret, secret, None, "obj"), xct_mk(secret, 0, 0, None, None, map_put(HashMap::new(), id, true), None))
     }
 }
 
-/// Entry struct region id for spec (list raw-p fields), laid out as the compiler allocates it: a raw i64 struct has
-/// header ((16 + 8n) << 8) | 152, the type symbol at 8 and fields from 16; a boxed struct header ((24 + 8n) << 8) | 104,
-/// length n + 1 at 8, the type symbol at 16 and fields from 24. Every other word reads as secret (fail closed past the
-/// declared fields). Returns (values c tagged-pointer).
+/// Entry struct region id for spec (list mode fields): mode `'c` builds a raw C-ABI struct (`xct-entry-c-struct`),
+/// mode `t` builds a raw Alien struct, and mode `nil` builds a boxed Alien struct.
 pub fn xct_entry_struct(c: XaiCfgMap, spec: Val, id: String) -> Val {
-    let raw_p = nth(0, spec);
-    let n = xav_list_len(nth(1, spec));
-    let hdr = if al_truthy(&(raw_p)) {
-        (al_wrap((al_wrap((16 + al_wrap((8 * n)))) << 8)) | 152)
+    if al_eq(nth(0, spec), sym("c")) {
+        xct_entry_c_struct(c, nth(1, spec), id)
     } else {
-        (al_wrap((al_wrap((24 + al_wrap((8 * n)))) << 8)) | 104)
-    };
-    let m0 = map_put(map_put(HashMap::new(), 0, xct_const(hdr)), 8, (if al_truthy(&(raw_p)) { xct_ptr_av("const", "obj") } else { xct_const(al_wrap((n + 1))) }));
-    let m1 = (if al_truthy(&(raw_p)) { m0 } else { map_put(m0, 16, xct_ptr_av("const", "obj")) });
-    let (c2, m) = xct_entry_fields(c, nth(1, spec), id, raw_p, (if al_truthy(&(raw_p)) { 16 } else { 24 }), 0, m1);
-    (xct_fld_init(map_put(xct_rg_put(c2, id, None, true, None, "obj"), "sspec", true), id, m), xct_with_po(xct_mk(None, 2, 5, None, None, map_put(HashMap::new(), id, true), None), 5))
+        let raw_p = nth(0, spec);
+        let n = xav_list_len(nth(1, spec));
+        let hdr = if al_truthy(&(raw_p)) {
+            (al_wrap((al_wrap((16 + al_wrap((8 * n)))) << 8)) | 152)
+        } else {
+            (al_wrap((al_wrap((24 + al_wrap((8 * n)))) << 8)) | 104)
+        };
+        let m0 = map_put(map_put(HashMap::new(), 0, xct_const(hdr)), 8, (if al_truthy(&(raw_p)) { xct_ptr_av("const", "obj") } else { xct_const(al_wrap((n + 1))) }));
+        let m1 = (if al_truthy(&(raw_p)) { m0 } else { map_put(m0, 16, xct_ptr_av("const", "obj")) });
+        let (c2, m) = xct_entry_fields(c, nth(1, spec), id, raw_p, (if al_truthy(&(raw_p)) { 16 } else { 24 }), 0, m1);
+        (xct_fld_init(map_put(xct_rg_put(c2, id, None, true, None, "obj"), "sspec", true), id, m), xct_with_po(xct_mk(None, 2, 5, None, None, map_put(HashMap::new(), id, true), None), 5))
+    }
 }
 
 /// Build the slots of the struct fields from byte offset off: (values c slots).
@@ -3799,7 +4070,7 @@ pub fn xct_eval_unop(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>, cls:
         let narrow = (dw < 64);
         if a.is_none() {
             c
-        } else if ((op == "l.val.bits") || (op == "h.refine")) {
+        } else if ((op == "l.val.bits") || (op == "h.refine") || (op == "l.i64.to.ptr") || (op == "l.ptr.to.i64")) {
             xct_def(xct_loc_alias(c, dst, xct_vn(c, src_op), xct_vn_local_p(c, src_op)), dst, a)
         } else if (op == "l.fix.word") {
             if (al_truthy(&(xct_fixnum_p(a))) || al_truthy(&(xav_air_clauses_has_attr_p(cls, "tag0")))) {
@@ -4036,18 +4307,24 @@ pub fn xct_unop_p(op: String) -> bool {
                     (
                         (op == "l.bitcast") ||
                         (
-                            (op == "l.tag") ||
+                            (op == "l.i64.to.ptr") ||
                             (
-                                (op == "l.zext") ||
+                                (op == "l.ptr.to.i64") ||
                                 (
-                                    (op == "l.sext") ||
+                                    (op == "l.tag") ||
                                     (
-                                        (op == "l.trunc") ||
+                                        (op == "l.zext") ||
                                         (
-                                            (op == "l.not") ||
+                                            (op == "l.sext") ||
                                             (
-                                                (op == "l.neg") ||
-                                                ((op == "l.popcnt") || ((op == "l.clz") || ((op == "l.ctz") || (op == "l.bswap"))))
+                                                (op == "l.trunc") ||
+                                                (
+                                                    (op == "l.not") ||
+                                                    (
+                                                        (op == "l.neg") ||
+                                                        ((op == "l.popcnt") || ((op == "l.clz") || ((op == "l.ctz") || (op == "l.bswap"))))
+                                                    )
+                                                )
                                             )
                                         )
                                     )
@@ -4163,6 +4440,14 @@ pub fn xct_eval_inst(c: XaiCfgMap, ins: Val) -> XaiCfgMap {
         xct_eval_select(c_2, dst, args)
     } else if ((op == "l.alloc") || (op == "l.alloc.fill")) {
         xct_eval_alloc(c_2, op, dst, args)
+    } else if (op == "l.alloca") {
+        xct_eval_alloca(c_2, dst, args)
+    } else if (op == "v.load") {
+        xct_eval_vload(c_2, dsts, args)
+    } else if (op == "v.store") {
+        xct_eval_vstore(c_2, args)
+    } else if (op == "call.ext.raw") {
+        xct_eval_ext_raw(c_2, dsts, args)
     } else if al_truthy(&(xct_float_op_p(op))) {
         xct_eval_float(c_2, op, dsts, args)
     } else if (op == "l.tc.load") {
@@ -4277,7 +4562,10 @@ pub fn xct_do_call(c: XaiCfgMap, op: String, args: Vec<Val>, dst: String) -> Val
         (c, None)
     } else if name.is_none() {
         (xct_viol(c, concat(where_, ": indirect call (unaudited control transfer)")), xct_top())
-    } else if (((op == "call") || (op == "tailcall")) && c.get("fns").contains_key(name)) {
+    } else if (((op == "call") ||
+            (op == "tailcall") ||
+            (al_truthy(&(c.get("rt-mode"))) && ((op == "call.rt") || (op == "tailcall.rt")))) &&
+        c.get("fns").contains_key(name)) {
         xct_call_fn(c, name, avs)
     } else if (name == "rt_x64_wr_slow") {
         (xct_viol(c, concat(where_, ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xct_top())
@@ -4911,9 +5199,9 @@ pub fn xct_noret_check(c: XaiCfgMap, who: String, r: Val) -> XaiCfgMap {
     }
 }
 
-/// Level A entry point: check function want of AIR-L module lmod with secret parameter indices idxs.
-/// Returns (values ok-p message violations resolved-name).
-pub fn xct_check_air(lmod: Val, want: String, idxs: Vec<Val>, ovr: XctAmap, declass: Vec<Val>) -> Val {
+/// Level A entry point with explicit `rt-mode` (opt-in privileged runtime checking):
+/// returns `(values ok-p message violations resolved-name)`.
+pub fn xct_check_air_opts(lmod: Val, want: String, idxs: Vec<Val>, ovr: XctAmap, declass: Vec<Val>, rt_mode: bool) -> Val {
     let (ok, fns, names, err) = xct_index_funcs((if pairp(lmod) { tail(lmod) } else { None }), HashMap::new(), None);
     if ok.is_none() {
         (None, err, None, None)
@@ -4941,11 +5229,17 @@ pub fn xct_check_air(lmod: Val, want: String, idxs: Vec<Val>, ovr: XctAmap, decl
             if al_truthy(&(bad)) {
                 (None, concat(name, ": secret parameter index out of range (arity ", xav_list_len(kinds).to_string(), ")"), None, name)
             } else {
-                let (c0, avs) = xct_entry_args_loop(map_put(map_put(xct_new_ctx(declass), "fns", fns), "pfs", HashMap::new()), kinds, 0, idxs, ovr, None);
+                let (c0, avs) = xct_entry_args_loop(map_put(map_put(map_put(xct_new_ctx(declass), "rt-mode", rt_mode), "fns", fns), "pfs", HashMap::new()), kinds, 0, idxs, ovr, None);
                 let viols = reverse((xct_rounds(c0, name, avs, 0)).get("viol"));
                 (viols.is_none(), (if viols.is_none() { "OK" } else { head(viols) }), viols, name)
             }
         }
     }
+}
+
+/// Level A entry point: check function want of AIR-L module lmod with secret parameter indices idxs.
+/// Returns (values ok-p message violations resolved-name).
+pub fn xct_check_air(lmod: Val, want: String, idxs: Vec<Val>, ovr: XctAmap, declass: Vec<Val>) -> Val {
+    xct_check_air_opts(lmod, want, idxs, ovr, declass, None)
 }
 

@@ -520,6 +520,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   (void)(al_print("                      (a ';; ct-declassify' docblock line declassifies that def)"));
   (void)(al_print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)"));
   (void)(al_print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)"));
+  (void)(al_print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)"));
   (void)(al_print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g"));
   (void)(al_print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped"));
   (void)(al_print("                      vector registers and stack frame at every ret"));
@@ -620,10 +621,11 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   const auto m_20 = al_put(m_19, "ct-specs", nullptr);
   const auto m_21 = al_put(m_20, "ct-declass", nullptr);
   const auto m_22 = al_put(m_21, "ct-level", "both");
-  const auto m_23 = al_put(m_22, "ct-leaf", nullptr);
-  const auto m_24 = al_put(m_23, "ct-leaf-hex", nullptr);
-  const auto m_25 = al_put(m_24, "leaves", nullptr);
-  return m_25;
+  const auto m_23 = al_put(m_22, "ct-rt", nullptr);
+  const auto m_24 = al_put(m_23, "ct-leaf", nullptr);
+  const auto m_25 = al_put(m_24, "ct-leaf-hex", nullptr);
+  const auto m_26 = al_put(m_25, "leaves", nullptr);
+  return m_26;
 }
 
 /// Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
@@ -805,6 +807,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       } else {
         return xav_parse_args_loop(al_tail(rem), al_put(cfg, "ct-level", al_head(rem)));
       }
+    } else if (al_equal(a, "--ct-rt")) {
+      return xav_parse_args_loop(rem, al_put(cfg, "ct-rt", true));
     } else if (al_equal(a, "--ct-leaf")) {
       if (al_is_null(rem)) {
         return std::pair<bool, AlVal>{nullptr, "missing value for --ct-leaf"};
@@ -1283,11 +1287,21 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto isa = (al_equal(al_get(cfg, "arch"), "aarch64") ? "aarch64" : "x86-64");
     if (!(al_is_null(al_get(cfg, "air-file")))) {
       return xav_ct_summary(
-        xcb_run_dump(al_get(cfg, "air-file"), specs, "dump", lvl, dc, xav_make_rt_tables()),
+        xcb_run_dump_opts(
+          al_get(cfg, "air-file"),
+          specs,
+          "dump",
+          lvl,
+          dc,
+          xav_make_rt_tables(),
+          (!(al_is_null(al_get(cfg, "ct-rt"))))
+        ),
         "from dump",
         "dump",
         lvl
       );
+    } else if (al_truthy(al_get(cfg, "ct-rt"))) {
+      return xav_err("--ct-rt requires --air-file <runtime-dump>");
     } else if (al_is_null(al_get(cfg, "file"))) {
       return xav_err("--ct-check requires --file <aln> or --air-file <dump>");
     } else if (!(al_truthy(xav_file_exists_p(al_get(cfg, "file"))))) {

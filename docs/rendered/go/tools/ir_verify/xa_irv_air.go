@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2096,6 +2096,14 @@ func xavAirBuiltinCloNames() XaiStrList {
 		"ffi-write-u64-be",
 		"ffi-write-u8",
 		"ffi-zeroize!",
+		"ffi-aes128-gcm-seal",
+		"ffi-aes128-gcm-open",
+		"ffi-aes256-gcm-seal",
+		"ffi-aes256-gcm-open",
+		"ffi-chacha20-poly1305-seal",
+		"ffi-chacha20-poly1305-open",
+		"ffi-sha256",
+		"ffi-hmac-sha256",
 		"force",
 		"format-program",
 		"format-sexp",
@@ -3276,6 +3284,39 @@ func xavAirLMiscTypingErr(dsts XaiStrPairList, op string, args any, valTy XaiStr
 				return xavAirOpndInErr(a0, "i64", valTy, "l.i64.to.ptr operand")
 			},
 		)
+	} else if alEqual(op, "l.ptr.to.i64") {
+		return alOr(
+			xavAirDst1Err(dsts, "i64", op),
+			func() any {
+				return xavAirOpndInErr(a0, "ptr", valTy, "l.ptr.to.i64 operand")
+			},
+		)
+	} else if alEqual(op, "l.ptr.add") {
+		return alOr(
+			xavAirDst1Err(dsts, "ptr", op),
+			func() any {
+				return alOr(
+					xavAirOpndInErr(a0, "ptr", valTy, "l.ptr.add base"),
+					func() any {
+						return xavAirOpndInErr(a1, "i64", valTy, "l.ptr.add offset")
+					},
+				)
+			},
+		)
+	} else if alEqual(op, "l.alloca") {
+		return alOr(
+			xavAirDst1Err(dsts, "ptr", op),
+			func() any {
+				return func() any { if (alTruthy(xavAirIntImmP(a0)) && (nth(1, a0) >= 1) && (nth(1, a0) <= 65536)) { return nil }; return "l.alloca size must be (i N) in 1..65536" }()
+			},
+		)
+	} else if alEqual(op, "l.sym.addr") {
+		return alOr(
+			xavAirDst1Err(dsts, "i64", op),
+			func() any {
+				return func() any { if alTruthy(xavAirSymOpndP(a0)) { return nil }; return "l.sym.addr expects a (sym NAME)" }()
+			},
+		)
 	} else if (alEqual(op, "l.alloc") || alEqual(op, "l.alloc.fill")) {
 		return alOr(
 			xavAirDst1Err(dsts, "ptr", op),
@@ -3945,7 +3986,11 @@ func xavAirOpTypingErr(dsts XaiStrPairList, op string, args any, valTy XaiStrStr
 func xavAirPtrOpndPosOkP(op string, args any, i int64) bool {
 	if alTruthy(xavAirMemBaseOpP(op)) {
 		return (i == func() any { if (xavAirLeadTy(args) == nil) { return 0 }; return 1 }())
-	} else if (alEqual(op, "l.tag") || alEqual(op, "l.memset") || alEqual(op, "h.refine")) {
+	} else if (alEqual(op, "l.tag") ||
+		alEqual(op, "l.memset") ||
+		alEqual(op, "h.refine") ||
+		alEqual(op, "l.ptr.to.i64") ||
+		alEqual(op, "l.ptr.add")) {
 		return (i == 0)
 	} else if alEqual(op, "l.memcpy") {
 		return (i < 2)
@@ -3975,13 +4020,15 @@ func xavAirPtrOpndsErr(op string, args any, xs any, valTy XaiStrStrMap, i int64)
 
 // Ops that may define a raw ptr destination: l.addr, l.alloc and l.alloc.fill (the privileged producers never
 // verify) and a select or refine of ptrs (each typed above). No call may: xav-air-fn-sig-err bars ptr results.
-func xavAirPtrDstOkP(op string, ffiI2pP bool) bool {
+func xavAirPtrDstOkP(op string, ffiI2pP bool, privP bool) bool {
 	return (alEqual(op, "l.addr") ||
 		alEqual(op, "l.alloc") ||
 		alEqual(op, "l.alloc.fill") ||
 		alEqual(op, "l.select") ||
 		alEqual(op, "h.refine") ||
-		alTruthy(ffiI2pP))
+		alTruthy(ffiI2pP) ||
+		(alTruthy(privP) &&
+			(alEqual(op, "l.alloca") || alEqual(op, "l.i64.to.ptr") || alEqual(op, "l.ptr.add"))))
 }
 
 // True when clause list carries `(cap ffi)` / `(cap "ffi")` / `(attr cap "ffi")` (inline FFI ptr cast).
@@ -4034,6 +4081,7 @@ func xavAirCheckInstTypes(ins any, env []any, pfx string) *string {
 	valTy := alAt(env, 2)
 	info := alMapGetOr(alAt(env, 0), op, nil)
 	nargs := xavListLen(args)
+	privP := alAnd((alLen(env) > 8), func() any { return alAt(env, 8) })
 	ffiI2pP := alAnd(
 		alEqual(op, "l.i64.to.ptr"),
 		func() any {
@@ -4047,7 +4095,7 @@ func xavAirCheckInstTypes(ins any, env []any, pfx string) *string {
 			return alCat("terminator '", op, "' used as an instruction")
 		} else if ((nargs < alAt(info, 0)) || ((alAt(info, 1) >= 0) && (nargs > alAt(info, 1)))) {
 			return alCat("AIR op '", op, "' arity mismatch (got ", alStr(nargs), " operands)")
-		} else if (alTruthy(alAt(info, 2)) && (!alTruthy(ffiI2pP))) {
+		} else if (alTruthy(alAt(info, 2)) && (!alTruthy(ffiI2pP)) && (!alTruthy(privP))) {
 			return alCat("privileged AIR op '", op, "' requires a privileged module")
 		} else if alTruthy(xavAirHasPtrTypeArgP(args)) {
 			return alCat(op, " moves a raw ptr through memory or the TC block, which Rule P1 cannot track")
@@ -4064,7 +4112,7 @@ func xavAirCheckInstTypes(ins any, env []any, pfx string) *string {
 									return alOr(
 										xavAirPtrOpndsErr(op, args, args, valTy, 0),
 										func() any {
-											return func() any { if (alTruthy(xavAirHasPtrDstP(dsts)) && (!(alTruthy(xavAirPtrDstOkP(op, ffiI2pP))))) { return alCat(op, " cannot define a ptr destination") }; return nil }()
+											return func() any { if (alTruthy(xavAirHasPtrDstP(dsts)) && (!(alTruthy(xavAirPtrDstOkP(op, ffiI2pP, privP))))) { return alCat(op, " cannot define a ptr destination") }; return nil }()
 										},
 									)
 								},
@@ -4509,18 +4557,22 @@ func xavAirResultTys(rform any, acc XaiStrList) XaiStrList {
 	}
 }
 
-// Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
-// pointer: closure and runtime calls are untyped), naming the signature part `what`.
-func xavAirSigTysErr(tys XaiStrList, what string) *string {
+func xavAirSigTysErrOpts(tys XaiStrList, what string, privP bool) *string {
 	if (tys == nil) {
 		return nil
 	} else if (!alTruthy(xavAirValidTyP(alHead(tys)))) {
 		return alCat(what, " has invalid AIR type ", alHead(tys))
-	} else if alEqual(alHead(tys), "ptr") {
+	} else if ((!alTruthy(privP)) && alEqual(alHead(tys), "ptr")) {
 		return alCat(what, " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)")
 	} else {
-		return xavAirSigTysErr(alTail(tys), what)
+		return xavAirSigTysErrOpts(alTail(tys), what, privP)
 	}
+}
+
+// Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
+// pointer: closure and runtime calls are untyped), naming the signature part `what`.
+func xavAirSigTysErr(tys XaiStrList, what string) *string {
+	return xavAirSigTysErrOpts(tys, what, nil)
 }
 
 // Error for the first block whose parameter list holds an invalid AIR type, or nil.
@@ -4537,14 +4589,12 @@ func xavAirBlkParamsValidErr(blks []any, fnName string) *string {
 	}
 }
 
-// Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
-// the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
-func xavAirFnSigErr(fnName string, ptys XaiStrList, frets XaiStrList, vrP bool) *string {
+func xavAirFnSigErrOpts(fnName string, ptys XaiStrList, frets XaiStrList, vrP bool, privP bool) *string {
 	e := alOr(
-		xavAirSigTysErr(ptys, "function parameter"),
+		xavAirSigTysErrOpts(ptys, "function parameter", privP),
 		func() any {
 			return alOr(
-				xavAirSigTysErr(frets, "function result"),
+				xavAirSigTysErrOpts(frets, "function result", privP),
 				func() any {
 					return func() any {
 						if (alTruthy(vrP) &&
@@ -4563,6 +4613,12 @@ func xavAirFnSigErr(fnName string, ptys XaiStrList, frets XaiStrList, vrP bool) 
 	} else {
 		return alCat(fnName, ": ", e)
 	}
+}
+
+// Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
+// the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
+func xavAirFnSigErr(fnName string, ptys XaiStrList, frets XaiStrList, vrP bool) *string {
+	return xavAirFnSigErrOpts(fnName, ptys, frets, vrP, nil)
 }
 
 // Collect each module function's `(param-types . result-types)` signature, rejecting duplicate function names.
@@ -4668,6 +4724,8 @@ func xavAirVerifyFnForm(fform any, fnEffMap XaiStrSet, menv []any) (any, any) {
 								fnAttrs := func() any { if (pairp(body0) && pairp(alHead(body0)) && alEqual(xavAirId(alHead(alHead(body0))), "attrs")) { return alTail(alHead(body0)) }; return nil }()
 								vrP := xavAirListHasIdP(fnAttrs, "var-results")
 								fnFfiP := xavAirFnHasFfiCapP(fnAttrs)
+								privP := alAnd((alLen(menv) > 3), func() any { return alAt(menv, 3) })
+								noTcP := alAnd(privP, func() any { return xavAirListHasIdP(fnAttrs, "no-tc") })
 								tenv := []any{
 									alAt(menv, 0),
 									alAt(menv, 1),
@@ -4677,14 +4735,15 @@ func xavAirVerifyFnForm(fform any, fnEffMap XaiStrSet, menv []any) (any, any) {
 									vrP,
 									alAt(menv, 2),
 									fnFfiP,
+									privP,
 								}
 								tyErr := func() any {
 									if (domErr == nil) {
 										return alOr(
-											xavAirFnPrivAttrErr(fnName, fnAttrs),
+											func() any { if alTruthy(privP) { return nil }; return xavAirFnPrivAttrErr(fnName, fnAttrs) }(),
 											func() any {
 												return alOr(
-													xavAirFnSigErr(fnName, xavAirPairTys(fparams, nil), frets, vrP),
+													xavAirFnSigErrOpts(fnName, xavAirPairTys(fparams, nil), frets, vrP, privP),
 													func() any {
 														return alOr(
 															xavAirBlkParamsValidErr(blks, fnName),
@@ -4704,6 +4763,8 @@ func xavAirVerifyFnForm(fform any, fnEffMap XaiStrSet, menv []any) (any, any) {
 									return nil, domErr
 								} else if (!(tyErr == nil)) {
 									return nil, tyErr
+								} else if alTruthy(noTcP) {
+									return true, "OK"
 								} else {
 									nptrs := xavAirCountPtrVals(valTy)
 									if (nptrs == 0) {
@@ -4910,9 +4971,9 @@ func xavAirVerifyMod(modForm any) any {
 	return xavAirVerifyModOpts(modForm, nil)
 }
 
-// Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
-// macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
-func xavAirVerifyModOpts(modForm any, allowEmpty bool) (any, any, any) {
+// Verify a parsed (air-module ...) S-expression; `allow-empty` accepts zero functions and `allow-priv` (strictly
+// opt-in for `--ct-rt` runtime audits) admits privileged runtime modules while enforcing all CFG/SSA/typing checks.
+func xavAirVerifyModEx(modForm any, allowEmpty bool, allowPriv bool) (any, any, any) {
 	if ((!pairp(modForm)) ||
 		(!(alEqual(xavAirId(alHead(modForm)), "air-module"))) ||
 		(xavListLen(modForm) < 2)) {
@@ -4921,7 +4982,7 @@ func xavAirVerifyModOpts(modForm any, allowEmpty bool) (any, any, any) {
 		okS, fns, fnEff0, errS := xavAirScanModItems(alTail(alTail(modForm)), nil, map[any]any{})
 		if (okS == nil) {
 			return nil, errS, 0
-		} else if alTruthy(xavAirModPrivilegedP(modForm)) {
+		} else if ((!alTruthy(allowPriv)) && alTruthy(xavAirModPrivilegedP(modForm))) {
 			return nil, "air-module declares the privileged attr: alien-ir-verify checks unprivileged modules only", 0
 		} else if ((fns == nil) && alTruthy(allowEmpty)) {
 			return true, "OK", 0
@@ -4944,10 +5005,13 @@ func xavAirVerifyModOpts(modForm any, allowEmpty bool) (any, any, any) {
 		xavAirBuildOpMap(xavAirOpRows(), map[any]any{}),
 		sigm,
 		xavAirBuildStrSet(xavAirBuiltinCloNames(), map[any]any{}),
+		allowPriv,
 	},
 )
 					if (okF == nil) {
 						return nil, msgF, nf
+					} else if alTruthy(allowPriv) {
+						return true, "OK", nf
 					} else {
 						okA, msgA := xavT2CheckAirAbiMod(modForm)
 						if (okA == nil) {
@@ -4960,5 +5024,11 @@ func xavAirVerifyModOpts(modForm any, allowEmpty bool) (any, any, any) {
 			}
 		}
 	}
+}
+
+// Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
+// macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+func xavAirVerifyModOpts(modForm any, allowEmpty bool) any {
+	return xavAirVerifyModEx(modForm, allowEmpty, nil)
 }
 

@@ -4213,97 +4213,131 @@ pub fn xa_air_l_ident_data(pfx: Val, kind: Val, src: Val, payload: Val, st: Val)
 /// Classify portable non-allocating FFI runtime helpers shared by x86-64, AArch64, and wasm32 call.rt sites so they
 /// omit safepoint flags and avoid forcing counted GC frames.
 pub fn xa_air_ffi_nogc_p(nm: Val) -> Val {
-    (
-        (nm == "rt_ffi_find_json_special") ||
-        (
-            (nm == "rt_ffi_skip_json_ws") ||
-            (
-                (nm == "rt_ffi_span_eq") ||
-                (
-                    (nm == "rt_ffi_memeq") ||
-                    (
-                        (nm == "rt_ffi_copy_at") ||
-                        (
-                            (nm == "rt_ffi_memcpy") ||
-                            (
-                                (nm == "rt_ffi_memset") ||
-                                (
-                                    (nm == "rt_ffi_read_u8") ||
-                                    (
-                                        (nm == "rt_ffi_write_u8") ||
-                                        (
-                                            (nm == "rt_ffi_read_i64_fx") ||
-                                            (
-                                                (nm == "rt_ffi_read_i32") ||
-                                                (
-                                                    (nm == "rt_ffi_read_u32") ||
-                                                    (
-                                                        (nm == "rt_ffi_write_i32") ||
-                                                        (
-                                                            (nm == "rt_ffi_write_i64") ||
-                                                            (
-                                                                (nm == "rt_ffi_write_f64") ||
-                                                                (
-                                                                    (nm == "rt_ffi_write_f32") ||
-                                                                    (
-                                                                        (nm == "rt_ffi_read_u32_be") ||
-                                                                        (
-                                                                            (nm == "rt_ffi_write_u32_be") ||
-                                                                            (
-                                                                                (nm == "rt_ffi_write_u64_be") ||
-                                                                                (
-                                                                                    (nm == "rt_ffi_f64_dot_ptr_u") ||
-                                                                                    (
-                                                                                        (nm == "rt_ffi_scan_copy_json_str") ||
-                                                                                        (
-                                                                                            (nm == "rt_ffi_parse_i64_to") ||
-                                                                                            (
-                                                                                                (nm == "rt_ffi_parse_f64_to") ||
-                                                                                                (
-                                                                                                    (nm == "rt_ffi_read_leb128_to") ||
-                                                                                                    (
-                                                                                                        (nm == "rt_ffi_read_zigzag_to") ||
-                                                                                                        (
-                                                                                                            (nm == "rt_ffi_read_zigzag_array") ||
-                                                                                                            (
-                                                                                                                (nm == "rt_ffi_write_leb128") ||
-                                                                                                                (
-                                                                                                                    (nm == "rt_ffi_write_zigzag") ||
-                                                                                                                    (
-                                                                                                                        (nm == "rt_ffi_write_zigzag_from") ||
-                                                                                                                        (
-                                                                                                                            (nm == "rt_ffi_write_zigzag_array") ||
-                                                                                                                            ((nm == "rt_ffi_write_bytes") || (nm == "rt_ffi_write_i64_dec"))
-                                                                                                                        )
-                                                                                                                    )
-                                                                                                                )
-                                                                                                            )
-                                                                                                        )
-                                                                                                    )
-                                                                                                )
-                                                                                            )
-                                                                                        )
-                                                                                    )
-                                                                                )
-                                                                            )
-                                                                        )
-                                                                    )
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    )
+    if (nm == "rt_ffi_find_json_special") {
+        true
+    } else {
+        if (nm == "rt_ffi_skip_json_ws") {
+            true
+        } else {
+            if (nm == "rt_ffi_span_eq") {
+                true
+            } else {
+                if (nm == "rt_ffi_memeq") {
+                    true
+                } else {
+                    if (nm == "rt_ffi_copy_at") {
+                        true
+                    } else {
+                        if (nm == "rt_ffi_memcpy") {
+                            true
+                        } else {
+                            if (nm == "rt_ffi_memset") {
+                                true
+                            } else {
+                                if (nm == "rt_ffi_read_u8") {
+                                    true
+                                } else {
+                                    if (nm == "rt_ffi_write_u8") {
+                                        true
+                                    } else {
+                                        if (nm == "rt_ffi_read_i64_fx") {
+                                            true
+                                        } else {
+                                            if (nm == "rt_ffi_read_i32") {
+                                                true
+                                            } else {
+                                                if (nm == "rt_ffi_read_u32") {
+                                                    true
+                                                } else {
+                                                    if (nm == "rt_ffi_write_i32") {
+                                                        true
+                                                    } else {
+                                                        if (nm == "rt_ffi_write_i64") {
+                                                            true
+                                                        } else {
+                                                            if (nm == "rt_ffi_write_f64") {
+                                                                true
+                                                            } else {
+                                                                if (nm == "rt_ffi_write_f32") {
+                                                                    true
+                                                                } else {
+                                                                    if (nm == "rt_ffi_read_u32_be") {
+                                                                        true
+                                                                    } else {
+                                                                        if (nm == "rt_ffi_write_u32_be") {
+                                                                            true
+                                                                        } else {
+                                                                            if (nm == "rt_ffi_write_u64_be") {
+                                                                                true
+                                                                            } else {
+                                                                                if (nm == "rt_ffi_f64_dot_ptr_u") {
+                                                                                    true
+                                                                                } else {
+                                                                                    if (nm == "rt_ffi_scan_copy_json_str") {
+                                                                                        true
+                                                                                    } else {
+                                                                                        if (nm == "rt_ffi_parse_i64_to") {
+                                                                                            true
+                                                                                        } else {
+                                                                                            if (nm == "rt_ffi_parse_f64_to") {
+                                                                                                true
+                                                                                            } else {
+                                                                                                if (nm == "rt_ffi_read_leb128_to") {
+                                                                                                    true
+                                                                                                } else {
+                                                                                                    if (nm == "rt_ffi_read_zigzag_to") {
+                                                                                                        true
+                                                                                                    } else {
+                                                                                                        if (nm == "rt_ffi_read_zigzag_array") {
+                                                                                                            true
+                                                                                                        } else {
+                                                                                                            if (nm == "rt_ffi_write_leb128") {
+                                                                                                                true
+                                                                                                            } else {
+                                                                                                                if (nm == "rt_ffi_write_zigzag") {
+                                                                                                                    true
+                                                                                                                } else {
+                                                                                                                    if (nm == "rt_ffi_write_zigzag_from") {
+                                                                                                                        true
+                                                                                                                    } else {
+                                                                                                                        if (nm == "rt_ffi_write_zigzag_array") {
+                                                                                                                            true
+                                                                                                                        } else {
+                                                                                                                            if (nm == "rt_ffi_write_bytes") {
+                                                                                                                                true
+                                                                                                                            } else {
+                                                                                                                                (if (nm == "rt_ffi_write_i64_dec") { true } else { xa_word_rt_zc_ffi_p(nm) })
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Returns `(arch nargs ndsts sysreg-dir)` for a known privileged `l.isa` intrinsic kind, or nil when unknown.

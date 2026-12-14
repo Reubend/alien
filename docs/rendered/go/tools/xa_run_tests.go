@@ -1813,6 +1813,7 @@ func xrtCompilerModules() any {
 		"src/xa_air_rt_w1_data_hmac.aln",
 		"src/xa_air_rt_w1_data_modexp.aln",
 		"src/xa_air_rt_w1_data_siv.aln",
+		"src/xa_air_rt_w1_data_zc_crypto.aln",
 		"src/xa_air_rt_w1_sys.aln",
 		"src/xa_air_rt_w1_sys_gc.aln",
 		"src/xa_air_rt_w1_sys_gc_b.aln",
@@ -3305,6 +3306,14 @@ func xrtMtMlJobs(cfg any) any {
 			env,
 			wd,
 			180,
+		),
+		xrtCmdJob(
+			"crypto-cabi-zero-copy",
+			"",
+			xrtAlnScript(repo, "tests/crypto/cabi_zero_copy_test.aln", nil),
+			env,
+			wd,
+			240,
 		),
 		xrtCmdJob(
 			"alien-s-freestanding-core",

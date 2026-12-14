@@ -685,7 +685,15 @@ xav_amir_rt_ffi_allow_p(Lbl) ->
                     (Lbl =:= "rt_ffi_write_zigzag") orelse
                     (Lbl =:= "rt_ffi_write_zigzag_array") orelse
                     (Lbl =:= "rt_ffi_write_zigzag_from"));
-                122 -> (Lbl =:= "rt_ffi_zeroize");
+                122 -> ((Lbl =:= "rt_ffi_zeroize") orelse
+                    (Lbl =:= "rt_ffi_zc_aes128_gcm_seal") orelse
+                    (Lbl =:= "rt_ffi_zc_aes128_gcm_open") orelse
+                    (Lbl =:= "rt_ffi_zc_aes256_gcm_seal") orelse
+                    (Lbl =:= "rt_ffi_zc_aes256_gcm_open") orelse
+                    (Lbl =:= "rt_ffi_zc_chacha20_poly1305_seal") orelse
+                    (Lbl =:= "rt_ffi_zc_chacha20_poly1305_open") orelse
+                    (Lbl =:= "rt_ffi_zc_sha256") orelse
+                    (Lbl =:= "rt_ffi_zc_hmac_sha256"));
                 _ -> nil
             end
     end.
@@ -1988,7 +1996,19 @@ xav_amir_rt_arity_ffi(Nm) ->
                 end;
                 122 -> case (Nm =:= "rt_ffi_zeroize") of
                     true -> 2;
-                    false -> -1
+                    false -> case (Nm =:= "rt_ffi_zc_sha256") of
+                        true -> 4;
+                        false -> case ((Nm =:= "rt_ffi_zc_hmac_sha256") orelse
+                            (Nm =:= "rt_ffi_zc_aes128_gcm_seal") orelse
+                            (Nm =:= "rt_ffi_zc_aes128_gcm_open") orelse
+                            (Nm =:= "rt_ffi_zc_aes256_gcm_seal") orelse
+                            (Nm =:= "rt_ffi_zc_aes256_gcm_open") orelse
+                            (Nm =:= "rt_ffi_zc_chacha20_poly1305_seal") orelse
+                            (Nm =:= "rt_ffi_zc_chacha20_poly1305_open")) of
+                            true -> 6;
+                            false -> -1
+                        end
+                    end
                 end;
                 _ -> -1
             end

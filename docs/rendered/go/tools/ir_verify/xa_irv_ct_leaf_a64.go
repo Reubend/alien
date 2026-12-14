@@ -272,7 +272,7 @@ func xclA64Br(w int64, addr int64) any {
 			"tbz/tbnz",
 		)
 	} else if ((w & 4227858432) == 2483027968) {
-		return xclBad(4, "bl (leaves must not call out)")
+		return xclIns(4, 18, nil, nil, nil, alWrap((addr + alWrap((4 * xclAsx(xclAb(w, 0, 26), 26))))), "bl")
 	} else {
 		return xclBad(4, alCat("unmodeled branch/system word 0x", xclHex(w)))
 	}
@@ -507,6 +507,8 @@ func xclAls(ld bool, keys any, mem any, txt string, sx bool) any {
 		return xclIns(4, 0, keys, nil, mem, -1, txt)
 	} else if alTruthy(ld) {
 		return xclIns(4, 1, keys, nil, mem, -1, txt)
+	} else if (keys == nil) {
+		return vecSet(xclIns(4, 2, nil, nil, mem, -1, txt), 9, 0)
 	} else if (xavListLen(keys) == 1) {
 		return xclIns(4, 1, nil, keys, mem, -1, txt)
 	} else {
@@ -548,7 +550,13 @@ func xclA64Ls(w int64) any {
 	opc := xclAb(w, 22, 2)
 	key := func() any { if (v == 1) { return xclAvk(rt) }; return rt }()
 	keys := func() any { if ((v == 0) && (rt == 31)) { return nil }; return []any{key} }()
-	if ((w & 989855744) == 402653184) {
+	if (((w & 1073740800) == 148896768) && ((size == 0) || (size == 3))) {
+		return xclIns(4, 24, keys, nil, []any{rn, -1, 0, alWrap(alShl(1, size)), 1, 1}, -1, "ldar")
+	} else if ((w & 4294966272) == 3361733632) {
+		return xclIns(4, 23, keys, []any{rn}, nil, -1, "ldaxr")
+	} else if ((w & 4292934656) == 3355507712) {
+		return xclIns(4, 23, xclAz(xclAb(w, 16, 5)), alCons(rn, keys), nil, -1, "stlxr")
+	} else if ((w & 989855744) == 402653184) {
 		return xclBad(4, "pc-relative literal load (inline data in .text)")
 	} else if ((w & 989855744) == 956301312) {
 		wl := xclAlsWl(size, v, opc)
@@ -632,7 +640,28 @@ func xclA64Ls(w int64) any {
 			keys,
 			func() any { if ((v == 0) && (rt2 == 31)) { return nil }; return []any{k2} }(),
 		)
-		if ((m == 1) || (m == 3) || (o2 == 3) || ((v == 0) && (o2 == 1))) {
+		if ((v == 0) &&
+			(o2 == 2) &&
+			(((m == 3) && (!alTruthy(ld))) || ((m == 1) && alTruthy(ld))) &&
+			(rn == 31)) {
+			return vecSet(
+				vecSet(
+					xclIns(
+						4,
+						22,
+						func() any { if alTruthy(ld) { return ks }; return nil }(),
+						func() any { if alTruthy(ld) { return nil }; return ks }(),
+						[]any{rn, -1, 0, 16, func() any { if alTruthy(ld) { return 1 }; return 2 }(), 1},
+						-1,
+						"ldp/stp-wb",
+					),
+					9,
+					alWrap((xclAsx(xclAb(w, 15, 7), 7) * wd)),
+				),
+				10,
+				[]any{rt, rt2},
+			)
+		} else if ((m == 1) || (m == 3) || (o2 == 3) || ((v == 0) && (o2 == 1))) {
 			return xclBad(4, "unmodeled load/store pair (writeback)")
 		} else {
 			return xclIns(

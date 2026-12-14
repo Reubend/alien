@@ -1280,6 +1280,14 @@ func xanImpureOpP(sym any) any {
 			alEqual(s, "ffi-state-set") ||
 			alEqual(s, "ffi-secret-alloc") ||
 			alEqual(s, "ffi-zeroize!") ||
+			alEqual(s, "ffi-aes128-gcm-seal") ||
+			alEqual(s, "ffi-aes128-gcm-open") ||
+			alEqual(s, "ffi-aes256-gcm-seal") ||
+			alEqual(s, "ffi-aes256-gcm-open") ||
+			alEqual(s, "ffi-chacha20-poly1305-seal") ||
+			alEqual(s, "ffi-chacha20-poly1305-open") ||
+			alEqual(s, "ffi-sha256") ||
+			alEqual(s, "ffi-hmac-sha256") ||
 			alEqual(s, "ffi-ext-bytes-wrap") ||
 			alEqual(s, "mut-bytes-set-u8!") ||
 			alEqual(s, "mut-bytes-set-u16!") ||

@@ -3158,7 +3158,7 @@ private func xaBeWasmDietCompactSha256Routine() -> Any? {
             [["st", "ptr"], ["blk", "i64"], ["nblks", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard"],
+            ["attrs", "noguard", "no-tc"],
             ["if", ["<=", "nblks", 0], ["ret"]],
             [
                 "let",

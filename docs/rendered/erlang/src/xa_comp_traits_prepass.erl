@@ -2535,7 +2535,15 @@ xa_op_required_cap(Hname0) ->
                     (Nm =:= "ffi-read-i64-vec") orelse
                     (Nm =:= "ffi-write-i64-vec") orelse
                     (Nm =:= "ffi-f64-dot-ptr") orelse
-                    (Nm =:= "ffi-f64-dot-norm-ptr")) of
+                    (Nm =:= "ffi-f64-dot-norm-ptr") orelse
+                    (Nm =:= "ffi-aes128-gcm-seal") orelse
+                    (Nm =:= "ffi-aes128-gcm-open") orelse
+                    (Nm =:= "ffi-aes256-gcm-seal") orelse
+                    (Nm =:= "ffi-aes256-gcm-open") orelse
+                    (Nm =:= "ffi-chacha20-poly1305-seal") orelse
+                    (Nm =:= "ffi-chacha20-poly1305-open") orelse
+                    (Nm =:= "ffi-sha256") orelse
+                    (Nm =:= "ffi-hmac-sha256")) of
                     true -> "ffi";
                     false -> case ((Nm =:= "fd-pread") orelse
                         (Nm =:= "fd-pread-u8") orelse

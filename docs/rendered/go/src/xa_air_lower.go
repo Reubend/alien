@@ -3975,7 +3975,12 @@ func xaAirLRtBuiltinLo(hn any) any {
 	} else if alEqual(hn, "__xa_str_range_eq") {
 		return []any{4, 4, "rt_str_range_eq", nil}
 	} else {
-		return alOr(xaAirLRtBuiltinEb(hn), func() any { return xaAirLW13FpBuiltin(hn) })
+		return alOr(
+			xaAirLRtBuiltinEb(hn),
+			func() any {
+				return alOr(xaAirLW13FpBuiltin(hn), func() any { return xaWordZcFfiLowerBuiltin(hn) })
+			},
+		)
 	}
 }
 

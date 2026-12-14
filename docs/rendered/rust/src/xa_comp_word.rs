@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1043,6 +1043,14 @@ pub fn xa_word_rt_nogc_p(rtn: Val) -> Val {
                     "rt_mut_bytes_color_conv",
                     "rt_mut_bytes_png_unfilter",
                     "rt_mut_bytes_yuv420_to_rgba",
+                    "rt_ffi_zc_aes128_gcm_seal",
+                    "rt_ffi_zc_aes128_gcm_open",
+                    "rt_ffi_zc_aes256_gcm_seal",
+                    "rt_ffi_zc_aes256_gcm_open",
+                    "rt_ffi_zc_chacha20_poly1305_seal",
+                    "rt_ffi_zc_chacha20_poly1305_open",
+                    "rt_ffi_zc_sha256",
+                    "rt_ffi_zc_hmac_sha256",
                     "rt_w1d_val_to_low_u64",
                     "rt_b_u64_add_carry",
                     "rt_b_u64_sub_borrow",
@@ -1263,7 +1271,8 @@ pub fn xa_word_rt_arity6_p(rtn: Val) -> Val {
         "rt_fbip_i32_vec_vp8l_xform",
         "rt_b_u8_vec_vp8_lpf",
         "rt_fbip_u8_vec_vp8_lpf",
-        "rt_mut_bytes_swizzle4"
+        "rt_mut_bytes_swizzle4",
+        "rt_ffi_zc_hmac_sha256"
     )
 }
 
@@ -1353,7 +1362,8 @@ pub fn xa_word_rt_arity4_p(rtn: Val) -> Val {
         "rt_mut_bytes_fill",
         "rt_r5_vp8l_xform_hw",
         "rt_r5_idct8x8_hw",
-        "rt_r5_vp8_lpf_hw"
+        "rt_r5_vp8_lpf_hw",
+        "rt_ffi_zc_sha256"
     )
 }
 
@@ -1370,6 +1380,50 @@ pub fn xa_word_rt_arity9_p(rtn: Val) -> Val {
                 )
             )
         )
+    } else {
+        None
+    }
+}
+
+/// Runtime labels taking exactly twelve arguments: zero-copy borrowed-buffer AEAD `!ffi` wrappers.
+pub fn xa_word_rt_arity12_p(rtn: Val) -> Val {
+    xa_str_in(
+        rtn,
+        "rt_ffi_zc_aes128_gcm_seal",
+        "rt_ffi_zc_aes128_gcm_open",
+        "rt_ffi_zc_aes256_gcm_seal",
+        "rt_ffi_zc_aes256_gcm_open",
+        "rt_ffi_zc_chacha20_poly1305_seal",
+        "rt_ffi_zc_chacha20_poly1305_open"
+    )
+}
+
+/// True when `rtn` is one of the 8 zero-copy borrowed-buffer crypto `!ffi` wrappers (all nogc, fixnum-returning).
+pub fn xa_word_rt_zc_ffi_p(rtn: Val) -> Val {
+    al_or(
+        xa_word_rt_arity12_p(rtn),
+        || ((rtn == "rt_ffi_zc_sha256") || (rtn == "rt_ffi_zc_hmac_sha256"))
+    )
+}
+
+/// Lowering descriptor `(min max rt-name cap)` for the 8 zero-copy crypto `!ffi` builtins, or nil.
+pub fn xa_word_zc_ffi_lower_builtin(hn: Val) -> Val {
+    if (hn == "ffi-aes128-gcm-seal") {
+        vec![12, 12, "rt_ffi_zc_aes128_gcm_seal", "ffi"]
+    } else if (hn == "ffi-aes128-gcm-open") {
+        vec![12, 12, "rt_ffi_zc_aes128_gcm_open", "ffi"]
+    } else if (hn == "ffi-aes256-gcm-seal") {
+        vec![12, 12, "rt_ffi_zc_aes256_gcm_seal", "ffi"]
+    } else if (hn == "ffi-aes256-gcm-open") {
+        vec![12, 12, "rt_ffi_zc_aes256_gcm_open", "ffi"]
+    } else if (hn == "ffi-chacha20-poly1305-seal") {
+        vec![12, 12, "rt_ffi_zc_chacha20_poly1305_seal", "ffi"]
+    } else if (hn == "ffi-chacha20-poly1305-open") {
+        vec![12, 12, "rt_ffi_zc_chacha20_poly1305_open", "ffi"]
+    } else if (hn == "ffi-sha256") {
+        vec![4, 4, "rt_ffi_zc_sha256", "ffi"]
+    } else if (hn == "ffi-hmac-sha256") {
+        vec![6, 6, "rt_ffi_zc_hmac_sha256", "ffi"]
     } else {
         None
     }

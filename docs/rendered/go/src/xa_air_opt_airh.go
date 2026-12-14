@@ -553,7 +553,8 @@ func xaAirOptHRtProvenFact(rtn any) any {
 		alEqual(rtn, "rt_ffi_write_zigzag_from") ||
 		alEqual(rtn, "rt_ffi_write_zigzag_array") ||
 		alEqual(rtn, "rt_ffi_write_bytes") ||
-		alEqual(rtn, "rt_ffi_write_i64_dec")) {
+		alEqual(rtn, "rt_ffi_write_i64_dec") ||
+		alTruthy(xaWordRtZcFfiP(rtn))) {
 		return "fix"
 	} else if (alEqual(rtn, "rt_ffi_write_i64") ||
 		alEqual(rtn, "rt_ffi_write_i32") ||

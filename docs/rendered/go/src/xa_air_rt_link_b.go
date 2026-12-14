@@ -1409,12 +1409,17 @@ func xaAirRtJitSkipKeyP(s any) any {
 								((alLen(s) >= 7) && alEqual(alSub(s, 0, 7), "rt_ffi_")),
 								func() any {
 									return alOr(
-										((alLen(s) >= 12) && alEqual(alSub(s, 0, 12), "rt_fbip_ffi_")),
+										((alLen(s) >= 6) && alEqual(alSub(s, 0, 6), "rt_zc_")),
 										func() any {
 											return alOr(
-												((alLen(s) >= 11) && alEqual(alSub(s, 0, 11), "rt_clo_ffi_")),
+												((alLen(s) >= 12) && alEqual(alSub(s, 0, 12), "rt_fbip_ffi_")),
 												func() any {
-													return alOr(xaAirRtRawFdPtrSymP(s), func() any { return alEqual(s, "rt_init_main_tc") })
+													return alOr(
+														((alLen(s) >= 11) && alEqual(alSub(s, 0, 11), "rt_clo_ffi_")),
+														func() any {
+															return alOr(xaAirRtRawFdPtrSymP(s), func() any { return alEqual(s, "rt_init_main_tc") })
+														},
+													)
 												},
 											)
 										},

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 108 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 109 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -236,16 +236,28 @@ def xa_air_rt_target_x64_sysv_p(target):
         al_bool((xa_air_rt_in_list_p("windows", ch) is None))
     )
 
-# True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
-# AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+# True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+# hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
 def xa_air_rt_target_a64_hw_aead_p(target):
     ch = xa_air_rt_target_chain(target)
     return (
         al_bool((not (xa_air_rt_in_list_p("aarch64", ch) is None))) and
         (
             al_bool((xa_air_rt_in_list_p("windows", ch) is None)) and
-            al_bool((not al_truthy(xa_air_rt_target_apple_p(target))))
+            (
+                al_bool((xa_air_rt_in_list_p("freestanding", ch) is None)) and
+                al_bool((not al_truthy(xa_air_rt_target_apple_p(target))))
+            )
         )
+    )
+
+# True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD.
+def xa_air_rt_target_apple_a64_p(target):
+    ch = xa_air_rt_target_chain(target)
+    return (
+        xa_air_rt_target_apple_p(target)
+        if (not (xa_air_rt_in_list_p("aarch64", ch) is None))
+        else None
     )
 
 # Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
@@ -286,10 +298,13 @@ def xa_air_rt_full_merged_forms_for(target):
         f1 = (f0 if al_truthy(xa_air_rt_target_x64_sysv_p(target)) else (xa_append_fast(
             xa_append_fast(f0, xa_air_rt_w1d_aead_a64_stubs()),
             xa_air_rt_w1d_modexp_nonx64_stubs()
-        ) if al_truthy(xa_air_rt_target_a64_hw_aead_p(target)) else xa_append_fast(
+        ) if al_truthy(xa_air_rt_target_a64_hw_aead_p(target)) else (xa_append_fast(
+            xa_append_fast(f0, xa_air_rt_w1d_aead_apple_stubs()),
+            xa_air_rt_w1d_modexp_nonx64_stubs()
+        ) if al_truthy(xa_air_rt_target_apple_a64_p(target)) else xa_append_fast(
             xa_append_fast(f0, xa_air_rt_w1d_aead_nonx64_stubs()),
             xa_air_rt_w1d_modexp_nonx64_stubs()
-        )))
+        ))))
         if al_truthy(xa_air_rt_target_x64_sysv_p(target)):
             return f1
         else:
@@ -724,6 +739,14 @@ def xa_air_rt_bclo_table_b(m1):
         ["ext_bytes_f32_certify_slab", 5, "rt_b_ext_bytes_f32_certify_slab"],
         ["ffi_secret_alloc", 1, "rt_ffi_secret_alloc"],
         ["ffi_zeroize", 2, "rt_ffi_zeroize"],
+        ["ffi_aes128_gcm_seal", 12, "rt_ffi_zc_aes128_gcm_seal"],
+        ["ffi_aes128_gcm_open", 12, "rt_ffi_zc_aes128_gcm_open"],
+        ["ffi_aes256_gcm_seal", 12, "rt_ffi_zc_aes256_gcm_seal"],
+        ["ffi_aes256_gcm_open", 12, "rt_ffi_zc_aes256_gcm_open"],
+        ["ffi_chacha20_poly1305_seal", 12, "rt_ffi_zc_chacha20_poly1305_seal"],
+        ["ffi_chacha20_poly1305_open", 12, "rt_ffi_zc_chacha20_poly1305_open"],
+        ["ffi_sha256", 4, "rt_ffi_zc_sha256"],
+        ["ffi_hmac_sha256", 6, "rt_ffi_zc_hmac_sha256"],
         ["sys_fd_read_ptr", 3],
         ["sys_fd_read_exact_ptr", 3],
         ["sys_fd_write_ptr", 3],

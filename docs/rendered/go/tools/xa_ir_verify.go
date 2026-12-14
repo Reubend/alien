@@ -227,6 +227,7 @@ func xavPrintHelp() any {
 	print("                      (a ';; ct-declassify' docblock line declassifies that def)")
 	print("  --ct-declassify <fn> Allow secret branches in <fn> that only select its returned value (repeatable)")
 	print("  --ct-level <a|b|both> Restrict --ct-check to one level (default: both)")
+	print("  --ct-rt             With --ct-check --air-file: allow privileged runtime AIR-L/MIR dumps (rt_* entries)")
 	print("  --ct-leaf <elf>     Decode and audit the machine code of every hand-emitted crypto leaf symbol of a -g")
 	print("                      x86-64 or AArch64 ELF: allowlisted opcodes, no secret branches or addresses, wiped")
 	print("                      vector registers and stack frame at every ret")
@@ -325,10 +326,11 @@ func xavDefaultCfg() XaiCfgMap {
 	m_20 := alPut(m_19, "ct-specs", nil)
 	m_21 := alPut(m_20, "ct-declass", nil)
 	m_22 := alPut(m_21, "ct-level", "both")
-	m_23 := alPut(m_22, "ct-leaf", nil)
-	m_24 := alPut(m_23, "ct-leaf-hex", nil)
-	m_25 := alPut(m_24, "leaves", nil)
-	return m_25
+	m_23 := alPut(m_22, "ct-rt", nil)
+	m_24 := alPut(m_23, "ct-leaf", nil)
+	m_25 := alPut(m_24, "ct-leaf-hex", nil)
+	m_26 := alPut(m_25, "leaves", nil)
+	return m_26
 }
 
 // Parse a strictly positive decimal integer string for --jobs (capped at 16 to avoid 61-bit wraparound), returning nil on non-digits or overflow.
@@ -502,6 +504,8 @@ func xavParseArgsLoop(args XaiStrList, cfg XaiCfgMap) struct{ Head bool; Tail an
 			} else {
 				return xavParseArgsLoop(alTail(rem), alPut(cfg, "ct-level", alHead(rem)))
 			}
+		} else if alEqual(a, "--ct-rt") {
+			return xavParseArgsLoop(rem, alPut(cfg, "ct-rt", true))
 		} else if alEqual(a, "--ct-leaf") {
 			if (rem == nil) {
 				return struct{ Head bool; Tail any }{Head: nil, Tail: "missing value for --ct-leaf"}
@@ -971,11 +975,21 @@ func xavRunCtMode(cfg0 XaiCfgMap, t0 any) int64 {
 		isa := func() any { if alEqual(alGet(cfg, "arch"), "aarch64") { return "aarch64" }; return "x86-64" }()
 		if (!(alGet(cfg, "air-file") == nil)) {
 			return xavCtSummary(
-				xcbRunDump(alGet(cfg, "air-file"), specs, "dump", lvl, dc, xavMakeRtTables()),
+				xcbRunDumpOpts(
+					alGet(cfg, "air-file"),
+					specs,
+					"dump",
+					lvl,
+					dc,
+					xavMakeRtTables(),
+					(!(alGet(cfg, "ct-rt") == nil)),
+				),
 				"from dump",
 				"dump",
 				lvl,
 			)
+		} else if alTruthy(alGet(cfg, "ct-rt")) {
+			return xavErr("--ct-rt requires --air-file <runtime-dump>")
 		} else if (alGet(cfg, "file") == nil) {
 			return xavErr("--ct-check requires --file <aln> or --air-file <dump>")
 		} else if (!(alTruthy(xavFileExistsP(alGet(cfg, "file"))))) {

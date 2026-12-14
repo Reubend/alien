@@ -1456,9 +1456,7 @@ def xa_be_x64_leaf_clone_try(d, flbl, idx, td):
 # the three-symbol layout; there is no separate int-only path.
 def xa_be_x64_leaf_tramp_try(d, flbl, idx, td):
     u = xa_be_x64_leaf_u_try(d, flbl, idx, td)
-    if (u is None):
-        return None
-    else:
+    if (not (u is None)):
         return xa_be_x64_leaf_emit_tramp3(
             xa_ffi_exp_c_sym(d),
             flbl,
@@ -1469,6 +1467,8 @@ def xa_be_x64_leaf_tramp_try(d, flbl, idx, td):
             td,
             u[4]
         )
+    else:
+        return xa_be_x64_leaf_zc_tramp_try(d, flbl, idx, td)
 
 # Compile a unified AIR-L clone with MIR `ret-conv = nil` (the converted value is already in rax/xmm0) and the
 # tagged-argument registers taken from the representation tags.

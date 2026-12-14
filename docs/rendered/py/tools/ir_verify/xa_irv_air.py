@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -1706,6 +1706,14 @@ def xav_air_builtin_clo_names() -> XaiStrList:
         "ffi-write-u64-be",
         "ffi-write-u8",
         "ffi-zeroize!",
+        "ffi-aes128-gcm-seal",
+        "ffi-aes128-gcm-open",
+        "ffi-aes256-gcm-seal",
+        "ffi-aes256-gcm-open",
+        "ffi-chacha20-poly1305-seal",
+        "ffi-chacha20-poly1305-open",
+        "ffi-sha256",
+        "ffi-hmac-sha256",
         "force",
         "format-program",
         "format-sexp",
@@ -3010,6 +3018,33 @@ def xav_air_l_misc_typing_err(dsts: XaiStrPairList, op: str, args, val_ty: XaiSt
             xav_air_dst1_err(dsts, "ptr", op),
             lambda: xav_air_opnd_in_err(a0, "i64", val_ty, "l.i64.to.ptr operand")
         )
+    elif al_equal(op, "l.ptr.to.i64"):
+        return al_or(
+            xav_air_dst1_err(dsts, "i64", op),
+            lambda: xav_air_opnd_in_err(a0, "ptr", val_ty, "l.ptr.to.i64 operand")
+        )
+    elif al_equal(op, "l.ptr.add"):
+        return al_or(
+            xav_air_dst1_err(dsts, "ptr", op),
+            lambda: al_or(
+                xav_air_opnd_in_err(a0, "ptr", val_ty, "l.ptr.add base"),
+                lambda: xav_air_opnd_in_err(a1, "i64", val_ty, "l.ptr.add offset")
+            )
+        )
+    elif al_equal(op, "l.alloca"):
+        return al_or(
+            xav_air_dst1_err(dsts, "ptr", op),
+            lambda: (
+                None
+                if (al_truthy(xav_air_int_imm_p(a0)) and (nth(1, a0) >= 1) and (nth(1, a0) <= 65536))
+                else "l.alloca size must be (i N) in 1..65536"
+            )
+        )
+    elif al_equal(op, "l.sym.addr"):
+        return al_or(
+            xav_air_dst1_err(dsts, "i64", op),
+            lambda: (None if al_truthy(xav_air_sym_opnd_p(a0)) else "l.sym.addr expects a (sym NAME)")
+        )
     elif (al_equal(op, "l.alloc") or al_equal(op, "l.alloc.fill")):
         return al_or(
             xav_air_dst1_err(dsts, "ptr", op),
@@ -3521,7 +3556,11 @@ def xav_air_op_typing_err(dsts: XaiStrPairList, op: str, args, val_ty: XaiStrStr
 def xav_air_ptr_opnd_pos_ok_p(op: str, args, i: int) -> bool:
     if al_truthy(xav_air_mem_base_op_p(op)):
         return al_bool(al_num_eq(i, (0 if (xav_air_lead_ty(args) is None) else 1)))
-    elif (al_equal(op, "l.tag") or al_equal(op, "l.memset") or al_equal(op, "h.refine")):
+    elif (al_equal(op, "l.tag") or
+        al_equal(op, "l.memset") or
+        al_equal(op, "h.refine") or
+        al_equal(op, "l.ptr.to.i64") or
+        al_equal(op, "l.ptr.add")):
         return al_bool(al_num_eq(i, 0))
     elif al_equal(op, "l.memcpy"):
         return al_bool((i < 2))
@@ -3547,7 +3586,7 @@ def xav_air_ptr_opnds_err(op: str, args, xs: Any, val_ty: XaiStrStrMap, i: int) 
 
 # Ops that may define a raw ptr destination: l.addr, l.alloc and l.alloc.fill (the privileged producers never
 # verify) and a select or refine of ptrs (each typed above). No call may: xav-air-fn-sig-err bars ptr results.
-def xav_air_ptr_dst_ok_p(op: str, ffi_i2p_p: bool) -> bool:
+def xav_air_ptr_dst_ok_p(op: str, ffi_i2p_p: bool, priv_p: bool) -> bool:
     return (
         True
         if al_equal(op, "l.addr")
@@ -3557,7 +3596,23 @@ def xav_air_ptr_dst_ok_p(op: str, ffi_i2p_p: bool) -> bool:
             else (
                 True
                 if al_equal(op, "l.alloc.fill")
-                else (True if al_equal(op, "l.select") else (True if al_equal(op, "h.refine") else ffi_i2p_p))
+                else (
+                    True
+                    if al_equal(op, "l.select")
+                    else (
+                        True
+                        if al_equal(op, "h.refine")
+                        else (
+                            ffi_i2p_p
+                            if al_truthy(ffi_i2p_p)
+                            else (
+                                (al_equal(op, "l.alloca") or (al_equal(op, "l.i64.to.ptr") or al_equal(op, "l.ptr.add")))
+                                if al_truthy(priv_p)
+                                else None
+                            )
+                        )
+                    )
+                )
             )
         )
     )
@@ -3606,12 +3661,13 @@ def xav_air_check_inst_types(ins, env: list[Any], pfx: str) -> str | None:
     val_ty = al_at(env, 2)
     info = al_map_get_or(al_at(env, 0), op, None)
     nargs = xav_list_len(args)
+    priv_p = (al_at(env, 8) if (al_len(env) > 8) else None)
     ffi_i2p_p = (
         (xav_air_clauses_ffi_cap_p(cls) if al_truthy(al_at(env, 7)) else None)
         if al_equal(op, "l.i64.to.ptr")
         else None
     )
-    e = (("unknown AIR op '" + op + "'") if (info is None) else (("terminator '" + op + "' used as an instruction") if al_truthy(xav_air_term_op_p(op)) else (("AIR op '" + op + "' arity mismatch (got " + str(nargs) + " operands)") if ((nargs < al_at(info, 0)) or ((al_at(info, 1) >= 0) and (nargs > al_at(info, 1)))) else (("privileged AIR op '" + op + "' requires a privileged module") if (al_truthy(al_at(info, 2)) and (not al_truthy(ffi_i2p_p))) else ((op + " moves a raw ptr through memory or the TC block, which Rule P1 cannot track") if al_truthy(xav_air_has_ptr_type_arg_p(args)) else al_or(
+    e = (("unknown AIR op '" + op + "'") if (info is None) else (("terminator '" + op + "' used as an instruction") if al_truthy(xav_air_term_op_p(op)) else (("AIR op '" + op + "' arity mismatch (got " + str(nargs) + " operands)") if ((nargs < al_at(info, 0)) or ((al_at(info, 1) >= 0) and (nargs > al_at(info, 1)))) else (("privileged AIR op '" + op + "' requires a privileged module") if (al_truthy(al_at(info, 2)) and (not al_truthy(ffi_i2p_p)) and (not al_truthy(priv_p))) else ((op + " moves a raw ptr through memory or the TC block, which Rule P1 cannot track") if al_truthy(xav_air_has_ptr_type_arg_p(args)) else al_or(
         xav_air_dsts_valid_err(dsts, op),
         lambda: al_or(
             (
@@ -3626,7 +3682,7 @@ def xav_air_check_inst_types(ins, env: list[Any], pfx: str) -> str | None:
                     lambda: (
                         (op + " cannot define a ptr destination")
                         if (al_truthy(xav_air_has_ptr_dst_p(dsts)) and
-                            (not al_truthy(xav_air_ptr_dst_ok_p(op, ffi_i2p_p))))
+                            (not al_truthy(xav_air_ptr_dst_ok_p(op, ffi_i2p_p, priv_p))))
                         else None
                     )
                 )
@@ -4026,17 +4082,20 @@ def xav_air_result_tys(rform, acc: XaiStrList) -> XaiStrList:
     else:
         return reverse(acc)
 
-# Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
-# pointer: closure and runtime calls are untyped), naming the signature part `what`.
-def xav_air_sig_tys_err(tys: XaiStrList, what: str) -> str | None:
+def xav_air_sig_tys_err_opts(tys: XaiStrList, what: str, priv_p: bool) -> str | None:
     if (tys is None):
         return None
     elif (not al_truthy(xav_air_valid_ty_p(head(tys)))):
         return (what + " has invalid AIR type " + head(tys))
-    elif al_equal(head(tys), "ptr"):
+    elif ((not al_truthy(priv_p)) and al_equal(head(tys), "ptr")):
         return (what + " cannot be a raw ptr (Rule P1 tracks ptrs within one function only)")
     else:
-        return xav_air_sig_tys_err(tail(tys), what)
+        return xav_air_sig_tys_err_opts(tail(tys), what, priv_p)
+
+# Error for the first type of `tys` that is invalid or a raw `ptr` (a function boundary is no place for a derived
+# pointer: closure and runtime calls are untyped), naming the signature part `what`.
+def xav_air_sig_tys_err(tys: XaiStrList, what: str) -> str | None:
+    return xav_air_sig_tys_err_opts(tys, what, None)
 
 # Error for the first block whose parameter list holds an invalid AIR type, or nil.
 def xav_air_blk_params_valid_err(blks: list[Any], fn_name: str) -> str | None:
@@ -4049,13 +4108,11 @@ def xav_air_blk_params_valid_err(blks: list[Any], fn_name: str) -> str | None:
         else:
             return (fn_name + "/" + nth(1, head(blks)) + ": " + e)
 
-# Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
-# the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
-def xav_air_fn_sig_err(fn_name: str, ptys: XaiStrList, frets: XaiStrList, vr_p: bool) -> str | None:
+def xav_air_fn_sig_err_opts(fn_name: str, ptys: XaiStrList, frets: XaiStrList, vr_p: bool, priv_p: bool) -> str | None:
     e = al_or(
-        xav_air_sig_tys_err(ptys, "function parameter"),
+        xav_air_sig_tys_err_opts(ptys, "function parameter", priv_p),
         lambda: al_or(
-            xav_air_sig_tys_err(frets, "function result"),
+            xav_air_sig_tys_err_opts(frets, "function result", priv_p),
             lambda: (
                 "var-results requires eight val result slots"
                 if (al_truthy(vr_p) and
@@ -4068,6 +4125,11 @@ def xav_air_fn_sig_err(fn_name: str, ptys: XaiStrList, frets: XaiStrList, vr_p: 
         return None
     else:
         return (fn_name + ": " + e)
+
+# Signature checks of one function: valid, ptr-free parameter and result types, and a var-results attribute only on
+# the eight-val result signature the multiple-value protocol pads (xa-air-v-verify-fn-opts).
+def xav_air_fn_sig_err(fn_name: str, ptys: XaiStrList, frets: XaiStrList, vr_p: bool) -> str | None:
+    return xav_air_fn_sig_err_opts(fn_name, ptys, frets, vr_p, None)
 
 # Collect each module function's `(param-types . result-types)` signature, rejecting duplicate function names.
 def xav_air_collect_sigs(fns: list[Any], m: dict[str, Any]) -> tuple[bool, dict[str, Any], str | None]:
@@ -4165,6 +4227,8 @@ def xav_air_verify_fn_form(fform, fn_eff_map: XaiStrSet, menv: list[Any]):
                                 )
                                 vr_p = xav_air_list_has_id_p(fn_attrs, "var-results")
                                 fn_ffi_p = xav_air_fn_has_ffi_cap_p(fn_attrs)
+                                priv_p = (al_at(menv, 3) if (al_len(menv) > 3) else None)
+                                no_tc_p = (xav_air_list_has_id_p(fn_attrs, "no-tc") if al_truthy(priv_p) else None)
                                 tenv = [
                                     al_at(menv, 0),
                                     al_at(menv, 1),
@@ -4173,13 +4237,14 @@ def xav_air_verify_fn_form(fform, fn_eff_map: XaiStrSet, menv: list[Any]):
                                     frets,
                                     vr_p,
                                     al_at(menv, 2),
-                                    fn_ffi_p
+                                    fn_ffi_p,
+                                    priv_p
                                 ]
                                 ty_err = (
                                     al_or(
-                                        xav_air_fn_priv_attr_err(fn_name, fn_attrs),
+                                        (None if al_truthy(priv_p) else xav_air_fn_priv_attr_err(fn_name, fn_attrs)),
                                         lambda: al_or(
-                                            xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, None), frets, vr_p),
+                                            xav_air_fn_sig_err_opts(fn_name, xav_air_pair_tys(fparams, None), frets, vr_p, priv_p),
                                             lambda: al_or(
                                                 xav_air_blk_params_valid_err(blks, fn_name),
                                                 lambda: xav_air_check_blks_types(blks, tenv, fn_name)
@@ -4193,6 +4258,8 @@ def xav_air_verify_fn_form(fform, fn_eff_map: XaiStrSet, menv: list[Any]):
                                     return (None, dom_err)
                                 elif (not (ty_err is None)):
                                     return (None, ty_err)
+                                elif al_truthy(no_tc_p):
+                                    return (True, "OK")
                                 else:
                                     nptrs = xav_air_count_ptr_vals(val_ty)
                                     if al_num_eq(nptrs, 0):
@@ -4349,9 +4416,9 @@ def xav_air_eff_fixpt(fns: list[Any], fn_eff_map: XaiStrSet, iters: int):
 def xav_air_verify_mod(mod_form):
     return xav_air_verify_mod_opts(mod_form, None)
 
-# Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
-# macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
-def xav_air_verify_mod_opts(mod_form, allow_empty: bool):
+# Verify a parsed (air-module ...) S-expression; `allow-empty` accepts zero functions and `allow-priv` (strictly
+# opt-in for `--ct-rt` runtime audits) admits privileged runtime modules while enforcing all CFG/SSA/typing checks.
+def xav_air_verify_mod_ex(mod_form, allow_empty: bool, allow_priv: bool):
     if ((not pairp(mod_form)) or
         (not al_equal(xav_air_id(head(mod_form)), "air-module")) or
         (xav_list_len(mod_form) < 2)):
@@ -4360,7 +4427,7 @@ def xav_air_verify_mod_opts(mod_form, allow_empty: bool):
         ok_s, fns, fn_eff0, err_s = xav_air_scan_mod_items(tail(tail(mod_form)), None, {})
         if (ok_s is None):
             return (None, err_s, 0)
-        elif al_truthy(xav_air_mod_privileged_p(mod_form)):
+        elif ((not al_truthy(allow_priv)) and al_truthy(xav_air_mod_privileged_p(mod_form))):
             return (None, "air-module declares the privileged attr: alien-ir-verify checks unprivileged modules only", 0)
         elif ((fns is None) and al_truthy(allow_empty)):
             return (True, "OK", 0)
@@ -4378,14 +4445,22 @@ def xav_air_verify_mod_opts(mod_form, allow_empty: bool):
                     ok_f, msg_f, nf = xav_air_verify_fns_loop(fns, fn_eff_map, 0, [
     xav_air_build_op_map(xav_air_op_rows(), {}),
     sigm,
-    xav_air_build_str_set(xav_air_builtin_clo_names(), {})
+    xav_air_build_str_set(xav_air_builtin_clo_names(), {}),
+    allow_priv
 ])
                     if (ok_f is None):
                         return (None, msg_f, nf)
+                    elif al_truthy(allow_priv):
+                        return (True, "OK", nf)
                     else:
                         ok_a, msg_a = xav_t2_check_air_abi_mod(mod_form)
                         if (ok_a is None):
                             return (None, msg_a, nf)
                         else:
                             return (True, "OK", nf)
+
+# Verify a parsed (air-module ...) S-expression; `allow-empty` accepts a well-formed module with zero functions (a
+# macro-only source whose dump has no MIR either, so nothing is left unverified) instead of rejecting it.
+def xav_air_verify_mod_opts(mod_form, allow_empty: bool):
+    return xav_air_verify_mod_ex(mod_form, allow_empty, None)
 

@@ -535,47 +535,60 @@ fun xcaStepAddi(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         val k = if (subP != null) 0L - k0 else k0
         val a = xcbReg(st, rn)
         val b = xctConst(k0)
-        val r = xcbSoImm(xctAddsub(a, b, subP), a, k)
-        if (!(fl != null) && d == 31L && xctSo(a) != null && xctSo(r) == null) {
-            return listOf(
-                xctViol(c, xcbWhere(c, idx) + ": sp arithmetic offset overflow (fail closed)"),
-                st,
-                3L,
-                null
-            )
+        val iv = c["iv"]
+        val nx = if ((idx + 1L) < iv.size) iv[(idx + 1L).toInt()] else null
+        val deferAl = ((xavStrEndsWithP(s, "12")) != null &&
+            pairp(nx) &&
+            xavListLen(nx) == 4L &&
+            ((subP != null && nx.first == "sub-i") || (!(subP != null) && nx.first == "add-i")) &&
+            nth(1L, nx) == d &&
+            nth(2L, nx) == d)
+        val (c2, alv) = if (fl != null || d == 31L || deferAl != null) Pair(c, null) else xcbTryAllocaMat(c, a, k)
+        if (alv != null) {
+            return listOf(c2, xcbSetVn(st, d, alv, xcbFresh(idx)), 0L, null)
         } else {
-            val st1 = run {
-                when {
-                    fl != null -> {
-                        xcaWz(st, d, r, xcbFresh(idx))
-                    }
-                    d == 31L -> {
-                        xcbSet(st, 31L, r)
-                    }
-                    else -> {
-                        xcbOffVn(xcbSetVn(st, d, r, xcbFresh(idx)), if (rn == 31L) null else xcbVn(st, rn), k, idx)
-                    }
-                }
-            }
-            if (fl != null) {
-                val va0 = if (rn == 31L || d == rn) null else xcbVn(st, rn)
-                val needVn = (subP != null && !(rn == 31L) && !(d == rn) && va0 == null)
-                val va = if (needVn != null) "n" + idx.toString() else va0
-                val st2 = if (needVn != null) xcbSetVn(st1, rn, a, va) else st1
+            val r = xcbSoImm(xctAddsub(a, b, subP), a, k)
+            if (!(fl != null) && d == 31L && xctSo(a) != null && xctSo(r) == null) {
                 return listOf(
-                    c,
-                    xcbSetFlagsXk(
-                        st2,
-                        xctS(a),
-                        if (subP != null) xcbCmpSrc(a, b, null) else xcbArithSrc(r),
-                        if (subP != null && va != null) Pair(va, xcbBnd(b)) else null,
-                        if (subP != null) xcbSmallK(b) else null
-                    ),
-                    0L,
+                    xctViol(c, xcbWhere(c, idx) + ": sp arithmetic offset overflow (fail closed)"),
+                    st,
+                    3L,
                     null
                 )
             } else {
-                return listOf(c, st1, 0L, null)
+                val st1 = run {
+                    when {
+                        fl != null -> {
+                            xcaWz(st, d, r, xcbFresh(idx))
+                        }
+                        d == 31L -> {
+                            xcbSet(st, 31L, r)
+                        }
+                        else -> {
+                            xcbOffVn(xcbSetVn(st, d, r, xcbFresh(idx)), if (rn == 31L) null else xcbVn(st, rn), k, idx)
+                        }
+                    }
+                }
+                if (fl != null) {
+                    val va0 = if (rn == 31L || d == rn) null else xcbVn(st, rn)
+                    val needVn = (subP != null && !(rn == 31L) && !(d == rn) && va0 == null)
+                    val va = if (needVn != null) "n" + idx.toString() else va0
+                    val st2 = if (needVn != null) xcbSetVn(st1, rn, a, va) else st1
+                    return listOf(
+                        c,
+                        xcbSetFlagsXk(
+                            st2,
+                            xctS(a),
+                            if (subP != null) xcbCmpSrc(a, b, null) else xcbArithSrc(r),
+                            if (subP != null && va != null) Pair(va, xcbBnd(b)) else null,
+                            if (subP != null) xcbSmallK(b) else null
+                        ),
+                        0L,
+                        null
+                    )
+                } else {
+                    return listOf(c, st1, 0L, null)
+                }
             }
         }
     }
@@ -1307,7 +1320,24 @@ fun xcaLd(c: XaiCfgMap, st: Any?, idx: Long, dst: Long, b: Long, ix: Long, sc: L
         }
         else -> {
             val (c2, av) = xcbLoadSc(c, st, b, ix, sc, disp, w, signedP, idx)
-            return listOf(c2, if (dst == 31L) st else xcbSetVn(st, dst, av, vn), 0L, null)
+            return listOf(
+                c2,
+                run {
+                    when {
+                        dst == 31L -> {
+                            st
+                        }
+                        dst < 31L -> {
+                            xcbBindStackLdVn(c2, st, dst, b, ix, disp, w, av, vn)
+                        }
+                        else -> {
+                            xcbSetVn(st, dst, av, vn)
+                        }
+                    }
+                },
+                0L,
+                null
+            )
         }
     }
 }
@@ -1936,9 +1966,17 @@ fun xcaClobber(st: Any?, k: Long): Any? {
 // Audited runtime helper call: (values c st-after-or-nil). Unaudited helpers fail closed (no blind whitelist).
 fun xcaRtCall(c: XaiCfgMap, st: Any?, name: String, idx: Long): Any? {
     val where = xcbWhere(c, idx)
-    val args = xcaArgAvs(st)
+    val baseArgs = xcaArgAvs(st)
     val site = c["fn"] + "@" + idx.toString()
-    val (c2, r, handled) = xctRtApply(c, name, args, site, where)
+    val (c1, args) = run {
+        val nex = xcbRtExtraArgN(name, "a64")
+        if (nex > 0L) {
+            xcbRtLoadExtra(c, st, 0L, nex, where, baseArgs)
+        } else {
+            Pair(c, baseArgs)
+        }
+    }
+    val (c2, r, handled) = xctRtApply(c1, name, args, site, where)
     when {
         !(handled != null) -> {
             return Pair(xctViol(c2, where + ": call to unaudited runtime helper " + name + " (fail closed)"), null)
@@ -1985,6 +2023,14 @@ fun xcaStepCall(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         }
         (stringp(tgt) && (xcbRtTargetP(c, tgt)) != null) -> {
             val (c2, st2) = xcaRtCall(c, st, tgt, idx)
+            if (st2 == null) {
+                return listOf(c2, st, 3L, null)
+            } else {
+                return listOf(c2, st2, 0L, null)
+            }
+        }
+        (stringp(tgt) && c["rt-mode"] != null && (tgt == "getenv" || tgt == "getauxval")) -> {
+            val (c2, st2) = xcbRtExtCall(c, st, tgt, idx, true)
             if (st2 == null) {
                 return listOf(c2, st, 3L, null)
             } else {

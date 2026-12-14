@@ -3708,9 +3708,11 @@ pub fn xa_dump_air_a64_fns_ev_loop(funcs: Val, fn_lbl_map: Val, data_map: Val, c
 /// Lower and optimize a module through AIR-H, AIR-L, and AArch64 MIR, serializing all three stages into one
 /// `(xa-air-a64-mir-dump-v2 <mode> <air-h> <air-l> <mir-fns>)` S-expression for `alien-ir-verify`, returned as its text
 /// chunks in order (a large module's dump exceeds the single-string limit; xa-dump-air-a64-write writes the chunks).
+/// Keep `shk = nil` (matching x86-64 `xa-dump-air-mir-sexp-chunks`) so `--arch aarch64 --ct-check` and IR-verifier
+/// fixtures keep imported module exports instead of stripping them under whole-program DCE.
 // !caps: (!jit !io !try)
 pub fn xa_dump_air_a64_mir_sexp_core(forms: Val, o2: Val) -> Val {
-    let cmod0 = xa_air_prep_cmod_opts(forms, "all", true, None, true, o2, None, None, true);
+    let cmod0 = xa_air_prep_cmod_opts(forms, "all", None, None, true, o2, None, None, true);
     let top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod0), 0);
     let fn_lbl_map0 = xa_air_build_fn_lbl_map(cmod0, top_fn);
     let lr = xa_air_l_lower_mod_cmod_opts(cmod0, top_fn, vec!["module", true, None]);

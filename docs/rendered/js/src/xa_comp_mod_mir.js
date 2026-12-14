@@ -1639,6 +1639,9 @@ function xaCompRtLiveW1dSubs(visited, acc, em) {
   );
   const s1 = xaCompRtLiveFromForms([
     [sym("data"), "rt_d_aead_hw_flags", "raw", [0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n]],
+    [sym("data"), "rt_d_aead_no_hw", "string", "ALIEN_NO_HW_AEAD"],
+    [sym("data"), "rt_d_a64_sha2", "string", "ALIEN_A64_SHA2"],
+    [sym("data"), "rt_d_sha_hw_probed", "raw", [0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n]],
     [sym("data"), "rt_d_aead_bad_key", "string", "AEAD: invalid key length\n"],
     [sym("data"), "rt_d_aead_bad_nonce", "string", "AEAD: invalid nonce length\n"],
     [sym("data"), "rt_d_aead_bad_blk", "string", "AES-128-ECB: block must be 16 bytes\n"],

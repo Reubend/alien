@@ -220,7 +220,7 @@ def xa_air_rt_w1d_sha1_hash_routines():
             [[sym("st"), sym("ptr")], [sym("blk"), sym("i64")], [sym("nblks"), sym("i64")]],
             sym("->"),
             None,
-            [sym("attrs"), sym("noguard"), sym("noinline"), sym("hw-sha1")],
+            [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("hw-sha1")],
             [sym("ret")]
         ],
         [
@@ -250,11 +250,7 @@ def xa_air_rt_w1d_sha1_hash_routines():
                 sym("let*"),
                 [
                     [sym("iv"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_sha1_iv"]]]],
-                    [
-                        sym("shani"),
-                        sym("i64"),
-                        [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ],
+                    [sym("shani"), sym("i64"), [sym("call"), "rt_w1d_sha256_hw_flag"]],
                     [sym("scr"), sym("ptr"), [sym("alloca"), 224]],
                     [sym("st"), sym("ptr"), sym("scr")],
                     [sym("wp"), sym("ptr"), [sym("ptr+"), sym("scr"), 24]],
@@ -413,11 +409,7 @@ def xa_air_rt_w1d_hmac_sha1_routines():
                 [
                     [sym("iv"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_sha1_iv"]]]],
                     [sym("hcp"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_hmac_consts"]]]],
-                    [
-                        sym("shani"),
-                        sym("i64"),
-                        [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ],
+                    [sym("shani"), sym("i64"), [sym("call"), "rt_w1d_sha256_hw_flag"]],
                     [sym("ip_c"), sym("i64"), [sym("load"), sym("i64"), sym("hcp"), 0]],
                     [sym("op_c"), sym("i64"), [sym("load"), sym("i64"), sym("hcp"), 16]],
                     [sym("scr"), sym("ptr"), [sym("alloca"), 408]],
@@ -1785,7 +1777,7 @@ def xa_air_rt_w1d_aes_blk_stubs(a64_p):
                 [[sym("ctx"), sym("i64")]],
                 sym("->"),
                 [sym("i64")],
-                [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+                [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
                 [sym("ret"), 0]
             ],
             [
@@ -1794,7 +1786,7 @@ def xa_air_rt_w1d_aes_blk_stubs(a64_p):
                 [[sym("ctx"), sym("i64")]],
                 sym("->"),
                 [sym("i64")],
-                [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+                [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
                 [sym("ret"), 0]
             ],
             [
@@ -1803,7 +1795,7 @@ def xa_air_rt_w1d_aes_blk_stubs(a64_p):
                 [[sym("ctx"), sym("i64")]],
                 sym("->"),
                 [sym("i64")],
-                [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+                [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
                 [sym("ret"), 0]
             ]
         ]
@@ -1815,7 +1807,7 @@ def xa_air_rt_w1d_aes_blk_stubs(a64_p):
                 [[sym("ctx"), sym("i64")]],
                 sym("->"),
                 [sym("i64")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs"), sym("noguard"), sym("no-tc")],
                 [sym("ret"), 0]
             ],
             [
@@ -1824,7 +1816,7 @@ def xa_air_rt_w1d_aes_blk_stubs(a64_p):
                 [[sym("ctx"), sym("i64")]],
                 sym("->"),
                 [sym("i64")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs"), sym("noguard"), sym("no-tc")],
                 [sym("ret"), 0]
             ],
             [
@@ -1833,7 +1825,7 @@ def xa_air_rt_w1d_aes_blk_stubs(a64_p):
                 [[sym("ctx"), sym("i64")]],
                 sym("->"),
                 [sym("i64")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs"), sym("noguard"), sym("no-tc")],
                 [sym("ret"), 0]
             ]
         ]

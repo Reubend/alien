@@ -375,7 +375,8 @@ pub fn xa_air_opt_h_rt_proven_fact(rtn: Val) -> Val {
         (rtn == "rt_ffi_write_zigzag_from") ||
         (rtn == "rt_ffi_write_zigzag_array") ||
         (rtn == "rt_ffi_write_bytes") ||
-        (rtn == "rt_ffi_write_i64_dec")) {
+        (rtn == "rt_ffi_write_i64_dec") ||
+        al_truthy(&(xa_word_rt_zc_ffi_p(rtn)))) {
         "fix"
     } else if ((rtn == "rt_ffi_write_i64") ||
         (rtn == "rt_ffi_write_i32") ||

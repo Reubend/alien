@@ -46,11 +46,7 @@ private fun xaAirRtW1dHmacInitRawRoutine(): Any? {
                 listOf(
                     listOf("scratch", "ptr", listOf("alloca", 128L)),
                     listOf("opad", "ptr", listOf("ptr+", "scratch", 64L)),
-                    listOf(
-                        "shani",
-                        "i64",
-                        listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_sha_ni")), 0L)
-                    )
+                    listOf("shani", "i64", listOf("call", "rt_w1d_sha256_hw_flag"))
                 ),
                 listOf(
                     "if",
@@ -318,11 +314,7 @@ private fun xaAirRtW1dHmacMacRawRoutine(): Any? {
                     listOf("scratch", "ptr", listOf("alloca", 160L)),
                     listOf("mblk", "ptr", listOf("ptr+", "scratch", 32L)),
                     listOf("sptr", "ptr", listOf("i64->ptr", "stp")),
-                    listOf(
-                        "shani",
-                        "i64",
-                        listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_sha_ni")), 0L)
-                    ),
+                    listOf("shani", "i64", listOf("call", "rt_w1d_sha256_hw_flag")),
                     listOf("pos", "i64", 0L)
                 ),
                 listOf(
@@ -713,11 +705,7 @@ private fun xaAirRtW1dSha256MidstateRoutines(): Any? {
                 listOf(
                     listOf("h0p", "ptr", listOf("i64->ptr", listOf("val->i64", listOf("data", "rt_d_sha_h0")))),
                     listOf("op", "ptr", listOf("i64->ptr", listOf("+", "out_obj", 16L))),
-                    listOf(
-                        "shani",
-                        "i64",
-                        listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_sha_ni")), 0L)
-                    )
+                    listOf("shani", "i64", listOf("call", "rt_w1d_sha256_hw_flag"))
                 ),
                 listOf(
                     "vstore",
@@ -873,11 +861,7 @@ private fun xaAirRtW1dSha256FromMidRawRoutine(): Any? {
                         "i64",
                         listOf("bswap64", listOf("shl", listOf("+", "pfx", "tot_tail"), 3L))
                     ),
-                    listOf(
-                        "shani",
-                        "i64",
-                        listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_sha_ni")), 0L)
-                    ),
+                    listOf("shani", "i64", listOf("call", "rt_w1d_sha256_hw_flag")),
                     listOf("wipe_n", "i64", 96L)
                 ),
                 listOf("store", "i64", "scratch", 0L, listOf("load", "i64", "sptr", 0L)),

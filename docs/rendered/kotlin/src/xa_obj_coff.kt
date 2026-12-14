@@ -1591,9 +1591,7 @@ fun xaBeX64LeafCloneTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
 // the three-symbol layout; there is no separate int-only path.
 fun xaBeX64LeafTrampTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
     val u = xaBeX64LeafUTry(d, flbl, idx, td)
-    if (u == null) {
-        return null
-    } else {
+    if (u != null) {
         return xaBeX64LeafEmitTramp3(
             xaFfiExpCSym(d),
             flbl,
@@ -1604,6 +1602,8 @@ fun xaBeX64LeafTrampTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
             td,
             u[4]
         )
+    } else {
+        return xaBeX64LeafZcTrampTry(d, flbl, idx, td)
     }
 }
 

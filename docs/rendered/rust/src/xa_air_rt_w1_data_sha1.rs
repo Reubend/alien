@@ -279,7 +279,7 @@ fn xa_air_rt_w1d_sha1_hash_routines() -> Val {
             vec![vec![sym("st"), sym("ptr")], vec![sym("blk"), sym("i64")], vec![sym("nblks"), sym("i64")]],
             sym("->"),
             None,
-            vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("hw-sha1")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("hw-sha1")],
             vec![sym("ret")]
         ],
         vec![
@@ -313,11 +313,7 @@ fn xa_air_rt_w1d_sha1_hash_routines() -> Val {
                         sym("ptr"),
                         vec![sym("i64->ptr"), vec![sym("val->i64"), vec![sym("data"), "rt_d_sha1_iv"]]]
                     ],
-                    vec![
-                        sym("shani"),
-                        sym("i64"),
-                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ],
+                    vec![sym("shani"), sym("i64"), vec![sym("call"), "rt_w1d_sha256_hw_flag"]],
                     vec![sym("scr"), sym("ptr"), vec![sym("alloca"), 224]],
                     vec![sym("st"), sym("ptr"), sym("scr")],
                     vec![sym("wp"), sym("ptr"), vec![sym("ptr+"), sym("scr"), 24]],
@@ -525,11 +521,7 @@ fn xa_air_rt_w1d_hmac_sha1_routines() -> Val {
                         sym("ptr"),
                         vec![sym("i64->ptr"), vec![sym("val->i64"), vec![sym("data"), "rt_d_hmac_consts"]]]
                     ],
-                    vec![
-                        sym("shani"),
-                        sym("i64"),
-                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_sha_ni"]], 0]
-                    ],
+                    vec![sym("shani"), sym("i64"), vec![sym("call"), "rt_w1d_sha256_hw_flag"]],
                     vec![sym("ip_c"), sym("i64"), vec![sym("load"), sym("i64"), sym("hcp"), 0]],
                     vec![sym("op_c"), sym("i64"), vec![sym("load"), sym("i64"), sym("hcp"), 16]],
                     vec![sym("scr"), sym("ptr"), vec![sym("alloca"), 408]],
@@ -2132,7 +2124,7 @@ pub fn xa_air_rt_w1d_aes_blk_stubs(a64_p: Val) -> Val {
                 vec![vec![sym("ctx"), sym("i64")]],
                 sym("->"),
                 vec![sym("i64")],
-                vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+                vec![sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
                 vec![sym("ret"), 0]
             ],
             vec![
@@ -2141,7 +2133,7 @@ pub fn xa_air_rt_w1d_aes_blk_stubs(a64_p: Val) -> Val {
                 vec![vec![sym("ctx"), sym("i64")]],
                 sym("->"),
                 vec![sym("i64")],
-                vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+                vec![sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
                 vec![sym("ret"), 0]
             ],
             vec![
@@ -2150,7 +2142,7 @@ pub fn xa_air_rt_w1d_aes_blk_stubs(a64_p: Val) -> Val {
                 vec![vec![sym("ctx"), sym("i64")]],
                 sym("->"),
                 vec![sym("i64")],
-                vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+                vec![sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
                 vec![sym("ret"), 0]
             ]
         ]
@@ -2162,7 +2154,7 @@ pub fn xa_air_rt_w1d_aes_blk_stubs(a64_p: Val) -> Val {
                 vec![vec![sym("ctx"), sym("i64")]],
                 sym("->"),
                 vec![sym("i64")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs"), sym("noguard"), sym("no-tc")],
                 vec![sym("ret"), 0]
             ],
             vec![
@@ -2171,7 +2163,7 @@ pub fn xa_air_rt_w1d_aes_blk_stubs(a64_p: Val) -> Val {
                 vec![vec![sym("ctx"), sym("i64")]],
                 sym("->"),
                 vec![sym("i64")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs"), sym("noguard"), sym("no-tc")],
                 vec![sym("ret"), 0]
             ],
             vec![
@@ -2180,7 +2172,7 @@ pub fn xa_air_rt_w1d_aes_blk_stubs(a64_p: Val) -> Val {
                 vec![vec![sym("ctx"), sym("i64")]],
                 sym("->"),
                 vec![sym("i64")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs"), sym("noguard"), sym("no-tc")],
                 vec![sym("ret"), 0]
             ]
         ]

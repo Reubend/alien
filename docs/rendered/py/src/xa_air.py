@@ -3679,66 +3679,100 @@ def xa_air_l_ident_data(pfx, kind, src, payload, st):
 # omit safepoint flags and avoid forcing counted GC frames.
 def xa_air_ffi_nogc_p(nm):
     return (
-        al_equal(nm, "rt_ffi_find_json_special") or
-        (
-            al_equal(nm, "rt_ffi_skip_json_ws") or
-            (
-                al_equal(nm, "rt_ffi_span_eq") or
-                (
-                    al_equal(nm, "rt_ffi_memeq") or
-                    (
-                        al_equal(nm, "rt_ffi_copy_at") or
-                        (
-                            al_equal(nm, "rt_ffi_memcpy") or
-                            (
-                                al_equal(nm, "rt_ffi_memset") or
-                                (
-                                    al_equal(nm, "rt_ffi_read_u8") or
-                                    (
-                                        al_equal(nm, "rt_ffi_write_u8") or
-                                        (
-                                            al_equal(nm, "rt_ffi_read_i64_fx") or
-                                            (
-                                                al_equal(nm, "rt_ffi_read_i32") or
-                                                (
-                                                    al_equal(nm, "rt_ffi_read_u32") or
-                                                    (
-                                                        al_equal(nm, "rt_ffi_write_i32") or
-                                                        (
-                                                            al_equal(nm, "rt_ffi_write_i64") or
-                                                            (
-                                                                al_equal(nm, "rt_ffi_write_f64") or
-                                                                (
-                                                                    al_equal(nm, "rt_ffi_write_f32") or
-                                                                    (
-                                                                        al_equal(nm, "rt_ffi_read_u32_be") or
-                                                                        (
-                                                                            al_equal(nm, "rt_ffi_write_u32_be") or
-                                                                            (
-                                                                                al_equal(nm, "rt_ffi_write_u64_be") or
-                                                                                (
-                                                                                    al_equal(nm, "rt_ffi_f64_dot_ptr_u") or
-                                                                                    (
-                                                                                        al_equal(nm, "rt_ffi_scan_copy_json_str") or
-                                                                                        (
-                                                                                            al_equal(nm, "rt_ffi_parse_i64_to") or
-                                                                                            (
-                                                                                                al_equal(nm, "rt_ffi_parse_f64_to") or
-                                                                                                (
-                                                                                                    al_equal(nm, "rt_ffi_read_leb128_to") or
-                                                                                                    (
-                                                                                                        al_equal(nm, "rt_ffi_read_zigzag_to") or
-                                                                                                        (
-                                                                                                            al_equal(nm, "rt_ffi_read_zigzag_array") or
-                                                                                                            (
-                                                                                                                al_equal(nm, "rt_ffi_write_leb128") or
-                                                                                                                (
-                                                                                                                    al_equal(nm, "rt_ffi_write_zigzag") or
-                                                                                                                    (
-                                                                                                                        al_equal(nm, "rt_ffi_write_zigzag_from") or
-                                                                                                                        (
-                                                                                                                            al_equal(nm, "rt_ffi_write_zigzag_array") or
-                                                                                                                            (al_equal(nm, "rt_ffi_write_bytes") or al_equal(nm, "rt_ffi_write_i64_dec"))
+        True
+        if al_equal(nm, "rt_ffi_find_json_special")
+        else (
+            True
+            if al_equal(nm, "rt_ffi_skip_json_ws")
+            else (
+                True
+                if al_equal(nm, "rt_ffi_span_eq")
+                else (
+                    True
+                    if al_equal(nm, "rt_ffi_memeq")
+                    else (
+                        True
+                        if al_equal(nm, "rt_ffi_copy_at")
+                        else (
+                            True
+                            if al_equal(nm, "rt_ffi_memcpy")
+                            else (
+                                True
+                                if al_equal(nm, "rt_ffi_memset")
+                                else (
+                                    True
+                                    if al_equal(nm, "rt_ffi_read_u8")
+                                    else (
+                                        True
+                                        if al_equal(nm, "rt_ffi_write_u8")
+                                        else (
+                                            True
+                                            if al_equal(nm, "rt_ffi_read_i64_fx")
+                                            else (
+                                                True
+                                                if al_equal(nm, "rt_ffi_read_i32")
+                                                else (
+                                                    True
+                                                    if al_equal(nm, "rt_ffi_read_u32")
+                                                    else (
+                                                        True
+                                                        if al_equal(nm, "rt_ffi_write_i32")
+                                                        else (
+                                                            True
+                                                            if al_equal(nm, "rt_ffi_write_i64")
+                                                            else (
+                                                                True
+                                                                if al_equal(nm, "rt_ffi_write_f64")
+                                                                else (
+                                                                    True
+                                                                    if al_equal(nm, "rt_ffi_write_f32")
+                                                                    else (
+                                                                        True
+                                                                        if al_equal(nm, "rt_ffi_read_u32_be")
+                                                                        else (
+                                                                            True
+                                                                            if al_equal(nm, "rt_ffi_write_u32_be")
+                                                                            else (
+                                                                                True
+                                                                                if al_equal(nm, "rt_ffi_write_u64_be")
+                                                                                else (
+                                                                                    True
+                                                                                    if al_equal(nm, "rt_ffi_f64_dot_ptr_u")
+                                                                                    else (
+                                                                                        True
+                                                                                        if al_equal(nm, "rt_ffi_scan_copy_json_str")
+                                                                                        else (
+                                                                                            True
+                                                                                            if al_equal(nm, "rt_ffi_parse_i64_to")
+                                                                                            else (
+                                                                                                True
+                                                                                                if al_equal(nm, "rt_ffi_parse_f64_to")
+                                                                                                else (
+                                                                                                    True
+                                                                                                    if al_equal(nm, "rt_ffi_read_leb128_to")
+                                                                                                    else (
+                                                                                                        True
+                                                                                                        if al_equal(nm, "rt_ffi_read_zigzag_to")
+                                                                                                        else (
+                                                                                                            True
+                                                                                                            if al_equal(nm, "rt_ffi_read_zigzag_array")
+                                                                                                            else (
+                                                                                                                True
+                                                                                                                if al_equal(nm, "rt_ffi_write_leb128")
+                                                                                                                else (
+                                                                                                                    True
+                                                                                                                    if al_equal(nm, "rt_ffi_write_zigzag")
+                                                                                                                    else (
+                                                                                                                        True
+                                                                                                                        if al_equal(nm, "rt_ffi_write_zigzag_from")
+                                                                                                                        else (
+                                                                                                                            True
+                                                                                                                            if al_equal(nm, "rt_ffi_write_zigzag_array")
+                                                                                                                            else (
+                                                                                                                                True
+                                                                                                                                if al_equal(nm, "rt_ffi_write_bytes")
+                                                                                                                                else (True if al_equal(nm, "rt_ffi_write_i64_dec") else xa_word_rt_zc_ffi_p(nm))
+                                                                                                                            )
                                                                                                                         )
                                                                                                                     )
                                                                                                                 )

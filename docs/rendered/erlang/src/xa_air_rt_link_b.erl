@@ -1375,16 +1375,20 @@ xa_air_rt_jit_skip_key_p(S) ->
                             case ((al_len(S) >= 7) andalso (al_sub(S, 0, 7) =:= "rt_ffi_")) of
                                 AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                 _ ->
-                                    case ((al_len(S) >= 12) andalso (al_sub(S, 0, 12) =:= "rt_fbip_ffi_")) of
+                                    case ((al_len(S) >= 6) andalso (al_sub(S, 0, 6) =:= "rt_zc_")) of
                                         AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                         _ ->
-                                            case ((al_len(S) >= 11) andalso (al_sub(S, 0, 11) =:= "rt_clo_ffi_")) of
+                                            case ((al_len(S) >= 12) andalso (al_sub(S, 0, 12) =:= "rt_fbip_ffi_")) of
                                                 AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
                                                 _ ->
-                                                    case xa_air_rt_raw_fd_ptr_sym_p(S) of
+                                                    case ((al_len(S) >= 11) andalso (al_sub(S, 0, 11) =:= "rt_clo_ffi_")) of
                                                         AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
                                                         _ ->
-                                                            (S =:= "rt_init_main_tc")
+                                                            case xa_air_rt_raw_fd_ptr_sym_p(S) of
+                                                                AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                                _ ->
+                                                                    (S =:= "rt_init_main_tc")
+                                                            end
                                                     end
                                             end
                                     end

@@ -232,7 +232,7 @@ function xaAirRtW1dSha1HashRoutines(): unknown {
       [[sym("st"), sym("ptr")], [sym("blk"), sym("i64")], [sym("nblks"), sym("i64")]],
       sym("->"),
       null,
-      [sym("attrs"), sym("noguard"), sym("noinline"), sym("hw-sha1")],
+      [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("hw-sha1")],
       [sym("ret")]
     ],
     [
@@ -262,11 +262,7 @@ function xaAirRtW1dSha1HashRoutines(): unknown {
         sym("let*"),
         [
           [sym("iv"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_sha1_iv"]]]],
-          [
-            sym("shani"),
-            sym("i64"),
-            [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_sha_ni"]], 0n]
-          ],
+          [sym("shani"), sym("i64"), [sym("call"), "rt_w1d_sha256_hw_flag"]],
           [sym("scr"), sym("ptr"), [sym("alloca"), 224n]],
           [sym("st"), sym("ptr"), sym("scr")],
           [sym("wp"), sym("ptr"), [sym("ptr+"), sym("scr"), 24n]],
@@ -438,11 +434,7 @@ function xaAirRtW1dHmacSha1Routines(): unknown {
         [
           [sym("iv"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_sha1_iv"]]]],
           [sym("hcp"), sym("ptr"), [sym("i64->ptr"), [sym("val->i64"), [sym("data"), "rt_d_hmac_consts"]]]],
-          [
-            sym("shani"),
-            sym("i64"),
-            [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_sha_ni"]], 0n]
-          ],
+          [sym("shani"), sym("i64"), [sym("call"), "rt_w1d_sha256_hw_flag"]],
           [sym("ip_c"), sym("i64"), [sym("load"), sym("i64"), sym("hcp"), 0n]],
           [sym("op_c"), sym("i64"), [sym("load"), sym("i64"), sym("hcp"), 16n]],
           [sym("scr"), sym("ptr"), [sym("alloca"), 408n]],
@@ -1869,7 +1861,7 @@ export function xaAirRtW1dAesBlkStubs(a64P: unknown): unknown {
         [[sym("ctx"), sym("i64")]],
         sym("->"),
         [sym("i64")],
-        [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+        [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
         [sym("ret"), 0n]
       ],
       [
@@ -1878,7 +1870,7 @@ export function xaAirRtW1dAesBlkStubs(a64P: unknown): unknown {
         [[sym("ctx"), sym("i64")]],
         sym("->"),
         [sym("i64")],
-        [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+        [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
         [sym("ret"), 0n]
       ],
       [
@@ -1887,7 +1879,7 @@ export function xaAirRtW1dAesBlkStubs(a64P: unknown): unknown {
         [[sym("ctx"), sym("i64")]],
         sym("->"),
         [sym("i64")],
-        [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-aead-hw")],
+        [sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline"), sym("a64-aead-hw")],
         [sym("ret"), 0n]
       ]
     ];
@@ -1899,7 +1891,7 @@ export function xaAirRtW1dAesBlkStubs(a64P: unknown): unknown {
         [[sym("ctx"), sym("i64")]],
         sym("->"),
         [sym("i64")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs"), sym("noguard"), sym("no-tc")],
         [sym("ret"), 0n]
       ],
       [
@@ -1908,7 +1900,7 @@ export function xaAirRtW1dAesBlkStubs(a64P: unknown): unknown {
         [[sym("ctx"), sym("i64")]],
         sym("->"),
         [sym("i64")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs"), sym("noguard"), sym("no-tc")],
         [sym("ret"), 0n]
       ],
       [
@@ -1917,7 +1909,7 @@ export function xaAirRtW1dAesBlkStubs(a64P: unknown): unknown {
         [[sym("ctx"), sym("i64")]],
         sym("->"),
         [sym("i64")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs"), sym("noguard"), sym("no-tc")],
         [sym("ret"), 0n]
       ]
     ];

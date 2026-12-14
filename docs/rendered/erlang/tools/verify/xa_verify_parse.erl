@@ -1018,6 +1018,14 @@ xan_impure_op_p(Sym) ->
                 (S =:= "ffi-state-set") orelse
                 (S =:= "ffi-secret-alloc") orelse
                 (S =:= "ffi-zeroize!") orelse
+                (S =:= "ffi-aes128-gcm-seal") orelse
+                (S =:= "ffi-aes128-gcm-open") orelse
+                (S =:= "ffi-aes256-gcm-seal") orelse
+                (S =:= "ffi-aes256-gcm-open") orelse
+                (S =:= "ffi-chacha20-poly1305-seal") orelse
+                (S =:= "ffi-chacha20-poly1305-open") orelse
+                (S =:= "ffi-sha256") orelse
+                (S =:= "ffi-hmac-sha256") orelse
                 (S =:= "ffi-ext-bytes-wrap") orelse
                 (S =:= "mut-bytes-set-u8!") orelse
                 (S =:= "mut-bytes-set-u16!") orelse

@@ -1752,15 +1752,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 ((al_len(s) >= int64_t{7}) && al_equal(al_sub(s, int64_t{0}, int64_t{7}), "rt_ffi_")),
                 [&]() -> AlVal {
                   return al_or(
-                    ((al_len(s) >= int64_t{12}) && al_equal(al_sub(s, int64_t{0}, int64_t{12}), "rt_fbip_ffi_")),
+                    ((al_len(s) >= int64_t{6}) && al_equal(al_sub(s, int64_t{0}, int64_t{6}), "rt_zc_")),
                     [&]() -> AlVal {
                       return al_or(
-                        ((al_len(s) >= int64_t{11}) && al_equal(al_sub(s, int64_t{0}, int64_t{11}), "rt_clo_ffi_")),
+                        ((al_len(s) >= int64_t{12}) && al_equal(al_sub(s, int64_t{0}, int64_t{12}), "rt_fbip_ffi_")),
                         [&]() -> AlVal {
                           return al_or(
-                            xa_air_rt_raw_fd_ptr_sym_p(s),
+                            ((al_len(s) >= int64_t{11}) && al_equal(al_sub(s, int64_t{0}, int64_t{11}), "rt_clo_ffi_")),
                             [&]() -> AlVal {
-                              return al_equal(s, "rt_init_main_tc");
+                              return al_or(
+                                xa_air_rt_raw_fd_ptr_sym_p(s),
+                                [&]() -> AlVal {
+                                  return al_equal(s, "rt_init_main_tc");
+                                }
+                              );
                             }
                           );
                         }

@@ -3792,7 +3792,10 @@ pub fn xa_air_l_rt_builtin_lo(hn: Val) -> Val {
     } else if (hn == "__xa_str_range_eq") {
         vec![4, 4, "rt_str_range_eq", None]
     } else {
-        al_or(xa_air_l_rt_builtin_eb(hn), || xa_air_l_w13_fp_builtin(hn))
+        al_or(
+            xa_air_l_rt_builtin_eb(hn),
+            || al_or(xa_air_l_w13_fp_builtin(hn), || xa_word_zc_ffi_lower_builtin(hn))
+        )
     }
 }
 

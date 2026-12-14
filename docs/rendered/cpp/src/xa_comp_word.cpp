@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1623,6 +1623,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 "rt_mut_bytes_color_conv",
                 "rt_mut_bytes_png_unfilter",
                 "rt_mut_bytes_yuv420_to_rgba",
+                "rt_ffi_zc_aes128_gcm_seal",
+                "rt_ffi_zc_aes128_gcm_open",
+                "rt_ffi_zc_aes256_gcm_seal",
+                "rt_ffi_zc_aes256_gcm_open",
+                "rt_ffi_zc_chacha20_poly1305_seal",
+                "rt_ffi_zc_chacha20_poly1305_open",
+                "rt_ffi_zc_sha256",
+                "rt_ffi_zc_hmac_sha256",
                 "rt_w1d_val_to_low_u64",
                 "rt_b_u64_add_carry",
                 "rt_b_u64_sub_borrow",
@@ -1868,7 +1876,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_fbip_i32_vec_vp8l_xform",
     "rt_b_u8_vec_vp8_lpf",
     "rt_fbip_u8_vec_vp8_lpf",
-    "rt_mut_bytes_swizzle4"
+    "rt_mut_bytes_swizzle4",
+    "rt_ffi_zc_hmac_sha256"
   );
 }
 
@@ -1958,7 +1967,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_mut_bytes_fill",
     "rt_r5_vp8l_xform_hw",
     "rt_r5_idct8x8_hw",
-    "rt_r5_vp8_lpf_hw"
+    "rt_r5_vp8_lpf_hw",
+    "rt_ffi_zc_sha256"
   );
 }
 
@@ -1974,6 +1984,52 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(rtn, "rt_mut_bytes_yuv420_to_rgba"));
     }
   );
+}
+
+/// Runtime labels taking exactly twelve arguments: zero-copy borrowed-buffer AEAD `!ffi` wrappers.
+[[nodiscard]] AlVal xa_word_rt_arity12_p(auto rtn) {
+  return xa_str_in(
+    rtn,
+    "rt_ffi_zc_aes128_gcm_seal",
+    "rt_ffi_zc_aes128_gcm_open",
+    "rt_ffi_zc_aes256_gcm_seal",
+    "rt_ffi_zc_aes256_gcm_open",
+    "rt_ffi_zc_chacha20_poly1305_seal",
+    "rt_ffi_zc_chacha20_poly1305_open"
+  );
+}
+
+/// True when `rtn` is one of the 8 zero-copy borrowed-buffer crypto `!ffi` wrappers (all nogc, fixnum-returning).
+[[nodiscard]] AlVal xa_word_rt_zc_ffi_p(auto rtn) {
+  return al_or(
+    xa_word_rt_arity12_p(rtn),
+    [&]() -> AlVal {
+      return (al_equal(rtn, "rt_ffi_zc_sha256") || al_equal(rtn, "rt_ffi_zc_hmac_sha256"));
+    }
+  );
+}
+
+/// Lowering descriptor `(min max rt-name cap)` for the 8 zero-copy crypto `!ffi` builtins, or nil.
+[[nodiscard]] AlVal xa_word_zc_ffi_lower_builtin(auto hn) {
+  if (al_equal(hn, "ffi-aes128-gcm-seal")) {
+    return al_list(int64_t{12}, int64_t{12}, "rt_ffi_zc_aes128_gcm_seal", "ffi");
+  } else if (al_equal(hn, "ffi-aes128-gcm-open")) {
+    return al_list(int64_t{12}, int64_t{12}, "rt_ffi_zc_aes128_gcm_open", "ffi");
+  } else if (al_equal(hn, "ffi-aes256-gcm-seal")) {
+    return al_list(int64_t{12}, int64_t{12}, "rt_ffi_zc_aes256_gcm_seal", "ffi");
+  } else if (al_equal(hn, "ffi-aes256-gcm-open")) {
+    return al_list(int64_t{12}, int64_t{12}, "rt_ffi_zc_aes256_gcm_open", "ffi");
+  } else if (al_equal(hn, "ffi-chacha20-poly1305-seal")) {
+    return al_list(int64_t{12}, int64_t{12}, "rt_ffi_zc_chacha20_poly1305_seal", "ffi");
+  } else if (al_equal(hn, "ffi-chacha20-poly1305-open")) {
+    return al_list(int64_t{12}, int64_t{12}, "rt_ffi_zc_chacha20_poly1305_open", "ffi");
+  } else if (al_equal(hn, "ffi-sha256")) {
+    return al_list(int64_t{4}, int64_t{4}, "rt_ffi_zc_sha256", "ffi");
+  } else if (al_equal(hn, "ffi-hmac-sha256")) {
+    return al_list(int64_t{6}, int64_t{6}, "rt_ffi_zc_hmac_sha256", "ffi");
+  } else {
+    return nullptr;
+  }
 }
 
 /// Byte width of an append routine (`rt_b_` or `rt_fbip_strbuf_push_uN`), or 0 for any other label.

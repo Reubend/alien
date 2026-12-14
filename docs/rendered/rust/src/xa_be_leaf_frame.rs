@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 148 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2937,6 +2937,444 @@ pub fn xa_be_x64_leaf_epi_pops_p(code: Val, p: Val, pushes: Val, alloc: Val) -> 
         xa_be_x64_leaf_epi_pops_p(code, al_wrap((p - 1)), tail(pushes), alloc)
     } else {
         None
+    }
+}
+
+/// Map boxed `!ffi` zero-copy crypto runtime label `rtn` (with exact arity `n`) to its `no-tc` kernel label, or nil.
+pub fn xa_be_leaf_zc_rt_target(rtn: Val, n: Val) -> Val {
+    if ((n == 4) && (rtn == "rt_ffi_zc_sha256")) {
+        "rt_zc_sha256_raw"
+    } else if ((n == 6) && (rtn == "rt_ffi_zc_hmac_sha256")) {
+        "rt_zc_hmac_sha256_raw"
+    } else if ((n == 12) && (rtn == "rt_ffi_zc_aes128_gcm_seal")) {
+        "rt_zc_aes128_gcm_seal_ctx"
+    } else if ((n == 12) && (rtn == "rt_ffi_zc_aes128_gcm_open")) {
+        "rt_zc_aes128_gcm_open_ctx"
+    } else if ((n == 12) && (rtn == "rt_ffi_zc_aes256_gcm_seal")) {
+        "rt_zc_aes256_gcm_seal_ctx"
+    } else if ((n == 12) && (rtn == "rt_ffi_zc_aes256_gcm_open")) {
+        "rt_zc_aes256_gcm_open_ctx"
+    } else if ((n == 12) && (rtn == "rt_ffi_zc_chacha20_poly1305_seal")) {
+        "rt_zc_chacha20_poly1305_seal_ctx"
+    } else if ((n == 12) && (rtn == "rt_ffi_zc_chacha20_poly1305_open")) {
+        "rt_zc_chacha20_poly1305_open_ctx"
+    } else {
+        None
+    }
+}
+
+/// True when `params` is a non-empty list of alternating `(c-ptr, i64)` pairs.
+// local
+fn xa_be_leaf_zc_params_ok_p(params: Val) -> Val {
+    if params.is_none() {
+        true
+    } else if tail(params).is_none() {
+        None
+    } else if ((xa_be_x64_param_fty(head(params)) == "c-ptr") &&
+        (xa_be_x64_param_fty(head(tail(params))) == "i64")) {
+        xa_be_leaf_zc_params_ok_p(tail(tail(params)))
+    } else {
+        None
+    }
+}
+
+/// Build name -> block map for AIR-L function blocks `blks` from index `i` to `nb`.
+// local
+fn xa_be_leaf_zc_blk_map(blks: Val, i: Val, nb: Val, acc: Val) -> Val {
+    if (i >= nb) {
+        acc
+    } else {
+        let b = xa_air_v_blk_at(blks, i);
+        xa_be_leaf_zc_blk_map(blks, al_wrap((i + 1)), nb, map_put(acc, xa_air_blk_name(b).to_string(), b))
+    }
+}
+
+/// Extract SSA variable name from AIR operand `o` (resolved through `alias`), or nil.
+// local
+fn xa_be_leaf_zc_var(o: Val, alias: Val) -> Val {
+    if (pairp(o) && al_eq(xa_air_v_op_tag(o), sym("var"))) {
+        let nm = xa_air_v_op_arg1(o).to_string();
+        let hit = alias.get(nm);
+        if hit.is_none() {
+            nm
+        } else {
+            hit
+        }
+    } else {
+        None
+    }
+}
+
+/// Extract integer immediate from AIR operand `o`, or nil.
+// local
+fn xa_be_leaf_zc_immi(o: Val) -> Val {
+    if (pairp(o) && al_eq(xa_air_v_op_tag(o), sym("imm-i")) && numberp(xa_air_v_op_arg1(o))) {
+        xa_air_v_op_arg1(o)
+    } else {
+        None
+    }
+}
+
+/// Extract symbol string from an `imm-sym` AIR operand, or nil.
+// local
+fn xa_be_leaf_zc_sym(o: Val) -> Val {
+    if (pairp(o) && al_eq(xa_air_v_op_tag(o), sym("imm-sym"))) {
+        xa_air_v_op_arg1(o).to_string()
+    } else {
+        None
+    }
+}
+
+/// Extract target block name from a zero-arg `(blk-ref name nil)` terminator operand, or nil.
+// local
+fn xa_be_leaf_zc_bref(r: Val) -> Val {
+    if (pairp(r) && al_eq(head(r), sym("blk-ref")) && (nth(2, r)).is_none()) {
+        (nth(1, r)).to_string()
+    } else {
+        None
+    }
+}
+
+/// Extract single destination variable name of AIR instruction `ins`, or nil.
+// local
+fn xa_be_leaf_zc_dst1(ins: Val) -> Val {
+    let ds = xa_air_inst_dsts(ins);
+    if (pairp(ds) && tail(ds).is_none()) {
+        xa_air_v_param_name(head(ds)).to_string()
+    } else {
+        None
+    }
+}
+
+/// True when `cargs` match entry parameter names `pnames` in exact order through `alias`.
+// local
+fn xa_be_leaf_zc_args_ok_p(cargs: Val, pnames: Val, alias: Val) -> Val {
+    if (cargs.is_none() && pnames.is_none()) {
+        true
+    } else if (cargs.is_none() || pnames.is_none()) {
+        None
+    } else if (xa_be_leaf_zc_var(head(cargs), alias) == head(pnames)) {
+        xa_be_leaf_zc_args_ok_p(tail(cargs), tail(pnames), alias)
+    } else {
+        None
+    }
+}
+
+/// Consume leading pure alias instructions (`h.refine`/`l.copy`) in `insts` from `i` to `n`; returns `(next-i . alias)`.
+// local
+fn xa_be_leaf_zc_skip_alias(insts: Val, i: Val, n: Val, alias: Val) -> Val {
+    if (i >= n) {
+        cons(i, alias)
+    } else {
+        let ins = xa_air_v_inst_at(insts, i);
+        let op = xa_air_inst_op(ins).to_string();
+        let args = xa_air_inst_args(ins);
+        let d = xa_be_leaf_zc_dst1(ins);
+        let sv = if (pairp(args) && ((op == "h.refine") || (op == "l.copy"))) {
+            xa_be_leaf_zc_var(head(args), alias)
+        } else {
+            None
+        };
+        if ((!d.is_none()) && (!sv.is_none())) {
+            xa_be_leaf_zc_skip_alias(insts, al_wrap((i + 1)), n, map_put(alias, d, sv))
+        } else {
+            cons(i, alias)
+        }
+    }
+}
+
+/// True when `big-b` is the exact BigInt (`tag == 6`) companion block of an `int` guard diamond targeting `ok-nm`.
+// local
+fn xa_be_leaf_zc_int_big_ok_p(bmap: Val, big_nm: Val, ok_nm: Val, tg_nm: Val) -> Val {
+    let bb = bmap.get(big_nm);
+    if (bb.is_none() || (!xa_air_blk_params(bb).is_none())) {
+        None
+    } else {
+        let is = xa_air_blk_insts(bb);
+        let tm = xa_air_blk_term(bb);
+        let targs = xa_air_term_args(tm);
+        if (!((xa_air_v_ninsts(is) == 1) &&
+            (xa_air_term_op(tm).to_string() == "br") &&
+            (xa_list_len(targs) == 3))) {
+            None
+        } else {
+            let i0 = xa_air_v_inst_at(is, 0);
+            let d0 = xa_be_leaf_zc_dst1(i0);
+            let a0 = xa_air_inst_args(i0);
+            let tb = xa_be_leaf_zc_bref(nth(1, targs));
+            let fb = xa_be_leaf_zc_bref(nth(2, targs));
+            let trp = (if fb.is_none() { None } else { bmap.get(fb) });
+            (
+                (!d0.is_none()) &&
+                (
+                    (xa_air_inst_op(i0).to_string() == "l.eq") &&
+                    (
+                        (xa_list_len(a0) == 2) &&
+                        (
+                            (xa_be_leaf_zc_var(nth(0, a0), HashMap::new()) == tg_nm) &&
+                            (
+                                (xa_be_leaf_zc_immi(nth(1, a0)) == 6) &&
+                                (
+                                    (xa_be_leaf_zc_var(nth(0, targs), HashMap::new()) == d0) &&
+                                    (
+                                        (tb == ok_nm) &&
+                                        (
+                                            (!trp.is_none()) &&
+                                            (
+                                                xa_air_blk_params(trp).is_none() &&
+                                                (
+                                                    (xa_air_v_ninsts(xa_air_blk_insts(trp)) == 0) &&
+                                                    (xa_air_term_op(xa_air_blk_term(trp)).to_string() == "trap")
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        }
+    }
+}
+
+/// Check whether block `blk` starting at instruction `i` is a sound `int` (`tag == 0 || tag == 6`) parameter guard
+/// diamond on a member of `pset`; returns the next block name `ok-nm` or nil.
+// local
+fn xa_be_leaf_zc_int_guard_next(bmap: Val, blk: Val, i: Val, n: Val, pset: Val, alias: Val) -> Val {
+    let is = xa_air_blk_insts(blk);
+    let tm = xa_air_blk_term(blk);
+    let targs = xa_air_term_args(tm);
+    if (!((al_wrap((n - i)) == 3) &&
+        (xa_air_term_op(tm).to_string() == "br") &&
+        (xa_list_len(targs) == 3))) {
+        None
+    } else {
+        let i0 = xa_air_v_inst_at(is, i);
+        let i1 = xa_air_v_inst_at(is, al_wrap((i + 1)));
+        let i2 = xa_air_v_inst_at(is, al_wrap((i + 2)));
+        let d0 = xa_be_leaf_zc_dst1(i0);
+        let d1 = xa_be_leaf_zc_dst1(i1);
+        let d2 = xa_be_leaf_zc_dst1(i2);
+        let a0 = xa_air_inst_args(i0);
+        let a1 = xa_air_inst_args(i1);
+        let a2 = xa_air_inst_args(i2);
+        let pv = if ((xa_air_inst_op(i0).to_string() == "l.val.bits") && (xa_list_len(a0) == 1)) {
+            xa_be_leaf_zc_var(nth(0, a0), alias)
+        } else {
+            None
+        };
+        let ok_nm = xa_be_leaf_zc_bref(nth(1, targs));
+        let big_nm = xa_be_leaf_zc_bref(nth(2, targs));
+        if ((!pv.is_none()) &&
+            (!pset.get(pv).is_none()) &&
+            (!d0.is_none()) &&
+            (!d1.is_none()) &&
+            (!d2.is_none()) &&
+            (xa_air_inst_op(i1).to_string() == "l.and") &&
+            (xa_list_len(a1) == 2) &&
+            (xa_be_leaf_zc_var(nth(0, a1), HashMap::new()) == d0) &&
+            (xa_be_leaf_zc_immi(nth(1, a1)) == 7) &&
+            (xa_air_inst_op(i2).to_string() == "l.eq") &&
+            (xa_list_len(a2) == 2) &&
+            (xa_be_leaf_zc_var(nth(0, a2), HashMap::new()) == d1) &&
+            (xa_be_leaf_zc_immi(nth(1, a2)) == 0) &&
+            (xa_be_leaf_zc_var(nth(0, targs), HashMap::new()) == d2) &&
+            (!ok_nm.is_none()) &&
+            (!big_nm.is_none()) &&
+            al_truthy(&(xa_be_leaf_zc_int_big_ok_p(bmap, big_nm, ok_nm, d1)))) {
+            ok_nm
+        } else {
+            None
+        }
+    }
+}
+
+/// Walk `lfn` blocks from `blk` verifying only sound `int` param guards + exact forwarding `call.rt`/`tailcall.rt`
+/// to a `rt_ffi_zc_*` kernel; returns `(rt-zc-sym . nparams)` or nil.
+// local
+fn xa_be_leaf_zc_walk(bmap: Val, blk: Val, pnames: Val, pset: Val, nparams: Val, alias: Val, fuel: Val) -> Val {
+    if (blk.is_none() || (fuel <= 0)) {
+        None
+    } else {
+        let is = xa_air_blk_insts(blk);
+        let n = xa_air_v_ninsts(is);
+        let sk = xa_be_leaf_zc_skip_alias(is, 0, n, alias);
+        let i = head(sk);
+        let al1 = tail(sk);
+        let tm = xa_air_blk_term(blk);
+        let top = xa_air_term_op(tm).to_string();
+        let targs = xa_air_term_args(tm);
+        if ((i == n) && (top == "jmp") && (xa_list_len(targs) == 1)) {
+            let nx = xa_be_leaf_zc_bref(nth(0, targs));
+            let nb = (if nx.is_none() { None } else { bmap.get(nx) });
+            if ((!nb.is_none()) && xa_air_blk_params(nb).is_none()) {
+                xa_be_leaf_zc_walk(bmap, nb, pnames, pset, nparams, al1, al_wrap((fuel - 1)))
+            } else {
+                None
+            }
+        } else if ((i == n) && (top == "tailcall.rt") && pairp(targs)) {
+            let tgt = xa_be_leaf_zc_rt_target(xa_be_leaf_zc_sym(head(targs)), nparams);
+            if ((!tgt.is_none()) && al_truthy(&(xa_be_leaf_zc_args_ok_p(tail(targs), pnames, al1)))) {
+                cons(tgt, nparams)
+            } else {
+                None
+            }
+        } else if (i < n) {
+            let ins = xa_air_v_inst_at(is, i);
+            let iop = xa_air_inst_op(ins).to_string();
+            if (iop == "call.rt") {
+                let ia = xa_air_inst_args(ins);
+                let rd = xa_be_leaf_zc_dst1(ins);
+                let tgt = (if pairp(ia) { xa_be_leaf_zc_rt_target(xa_be_leaf_zc_sym(head(ia)), nparams) } else { None });
+                let sk2 = xa_be_leaf_zc_skip_alias(is, al_wrap((i + 1)), n, al1);
+                if ((!rd.is_none()) &&
+                    (!tgt.is_none()) &&
+                    (head(sk2) == n) &&
+                    (top == "ret") &&
+                    (xa_list_len(targs) == 1) &&
+                    (xa_be_leaf_zc_var(nth(0, targs), tail(sk2)) == rd) &&
+                    al_truthy(&(xa_be_leaf_zc_args_ok_p(tail(ia), pnames, al1)))) {
+                    cons(tgt, nparams)
+                } else {
+                    None
+                }
+            } else {
+                let nx = xa_be_leaf_zc_int_guard_next(bmap, blk, i, n, pset, al1);
+                let nb = (if nx.is_none() { None } else { bmap.get(nx) });
+                if ((!nb.is_none()) && xa_air_blk_params(nb).is_none()) {
+                    xa_be_leaf_zc_walk(bmap, nb, pnames, pset, nparams, al1, al_wrap((fuel - 1)))
+                } else {
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Collect string names of AIR parameter list `ps` into a list and membership map `(pnames . pset)`.
+// local
+fn xa_be_leaf_zc_pnames(ps: Val, nacc: Val, macc: Val) -> Val {
+    if ps.is_none() {
+        cons(reverse(nacc), macc)
+    } else {
+        let nm = xa_air_v_param_name(head(ps)).to_string();
+        xa_be_leaf_zc_pnames(tail(ps), cons(nm, nacc), map_put(macc, nm, true))
+    }
+}
+
+/// Match an `export-c` descriptor `d` whose AIR-L target `flbl` in `idx` is an exact zero-copy crypto forwarder
+/// with alternating `(c-ptr, i64)` params returning `i64`; returns `(rt-zc-sym . nparams)` or nil.
+pub fn xa_be_leaf_zc_crypto_match(d: Val, flbl: Val, idx: Val) -> Val {
+    let hit = (if idx.is_none() { None } else { idx.get(flbl) });
+    let params = xa_ffi_exp_params(d);
+    let nparams = xa_list_len(params);
+    let ret_ty = xa_ffi_exp_ret(d).to_string();
+    if (!(pairp(hit) &&
+        ((nparams == 4) || (nparams == 6) || (nparams == 12)) &&
+        ((ret_ty == "i64") || (ret_ty == "int")) &&
+        al_truthy(&(xa_be_leaf_zc_params_ok_p(params))) &&
+        (string_downcase(xa_air_fn_name(head(hit)).to_string()) == string_downcase(xa_ffi_exp_alien_fn(d).to_string())))) {
+        None
+    } else {
+        let lfn = head(hit);
+        let blks = xa_air_fn_blocks(lfn);
+        let nb = xa_air_v_nblks(blks);
+        let eblk = (if (nb > 0) { xa_air_v_blk_at(blks, 0) } else { None });
+        let ep = (if eblk.is_none() { None } else { xa_air_blk_params(eblk) });
+        let pm = xa_be_leaf_zc_pnames(ep, None, HashMap::new());
+        if (!(xa_list_len(head(pm)) == nparams)) {
+            None
+        } else {
+            xa_be_leaf_zc_walk(xa_be_leaf_zc_blk_map(blks, 0, nb, HashMap::new()), eblk, head(pm), tail(pm), nparams, HashMap::new(), 64)
+        }
+    }
+}
+
+/// Build the SysV x86-64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+/// frameless 1-instruction tail jump for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+// local
+fn xa_be_x64_leaf_zc_fast_body(c_sym: Val, rt_zc_sym: Val, nparams: Val) -> Val {
+    if (nparams <= 6) {
+        vec![vec![0, xa_be_leaf_fast_lbl(c_sym)], vec![7, rt_zc_sym]]
+    } else {
+        let d = xa_be_leaf_mk_desc("x86-64", "sysv", true, None, None, 96, None);
+        cons(
+            vec![0, xa_be_leaf_fast_lbl(c_sym)],
+            xa_append_fast(
+                xa_be_x64_leaf_prologue(d),
+                xa_append_fast(
+                    vec![
+                        vec![3, 5, -96, 7],
+                        vec![3, 5, -88, 6],
+                        vec![3, 5, -80, 2],
+                        vec![3, 5, -72, 1],
+                        vec![3, 5, -64, 8],
+                        vec![3, 5, -56, 9],
+                        vec![2, 0, 5, 16],
+                        vec![2, 10, 5, 24],
+                        vec![3, 5, -48, 0],
+                        vec![3, 5, -40, 10],
+                        vec![2, 0, 5, 32],
+                        vec![2, 10, 5, 40],
+                        vec![3, 5, -32, 0],
+                        vec![3, 5, -24, 10],
+                        vec![2, 0, 5, 48],
+                        vec![2, 10, 5, 56],
+                        vec![3, 5, -16, 0],
+                        vec![3, 5, -8, 10],
+                        vec![1, 7, 4],
+                        vec![9, rt_zc_sym]
+                    ],
+                    xa_be_x64_leaf_epilogue(d, vec![21])
+                )
+            )
+        )
+    }
+}
+
+/// Emit the 3-symbol TC-free x86-64 SysV leaf trampoline (`--lib-tc=gs` and `--lib-tc=r15`) for a zero-copy crypto
+/// forwarder export `d`, or nil on Win64 / non-matching exports (preserving general trampoline fallback).
+pub fn xa_be_x64_leaf_zc_tramp_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
+    let td0 = (if td.is_none() { xa_tgt_lookup("x86-64-linux") } else { td });
+    let m = if al_truthy(&(xa_tgt_win64_abi_p(td0))) {
+        None
+    } else {
+        xa_be_leaf_zc_crypto_match(d, flbl, idx)
+    };
+    if m.is_none() {
+        None
+    } else {
+        let c_sym = xa_ffi_exp_c_sym(d);
+        let params = xa_ffi_exp_params(d);
+        let ret_ty = xa_ffi_exp_ret(d).to_string();
+        let on_err = xa_ffi_exp_on_error(d);
+        let tc_r15_p = xa_tgt_tc_r15_p(td0);
+        let l_slow = xa_be_leaf_slow_lbl(c_sym);
+        let slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, flbl, params, ret_ty, tc_r15_p, on_err);
+        let g1 = {
+            let __th_1 = vec![vec![0, c_sym], vec![51]];
+            let __th_2 = cons(vec![16, 11, "rt_lib_init_state"], __th_1);
+            let __th_3 = cons(vec![33, 11, 1], __th_2);
+            let __th_4 = cons(vec![16, 0, "rt_lib_err_active"], __th_3);
+            let __th_5 = cons(vec![25, 11, 0], __th_4);
+            let __th_6 = cons(vec![16, 10, "rt_lib_init_errbuf"], __th_5);
+            let __th_7 = cons(vec![31, 10, 255], __th_6);
+            let __th_8 = cons(vec![25, 11, 10], __th_7);
+            cons(vec![5, "ne", l_slow], __th_8)
+        };
+        let fast = xa_be_x64_leaf_zc_fast_body(c_sym, head(m), tail(m));
+        if (head(slow0) == vec![0, c_sym]) {
+            xa_rev_prepend(
+                g1,
+                cons(vec![51], xa_append_fast(fast, cons(vec![51], cons(vec![0, l_slow], tail(slow0)))))
+            )
+        } else {
+            panic!("{}", concat("xa-be-x64-leaf-zc-tramp-try: general trampoline must start at its C symbol: ", c_sym));
+        }
     }
 }
 

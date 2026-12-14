@@ -3504,7 +3504,11 @@ export function xaRtAeadNeededP(rtNames: unknown): unknown {
                                                                                                                               : (
                                                                                                                                 (!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) === null))
                                                                                                                                   ? true
-                                                                                                                                  : ((!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) === null)) ? true : xaRtAeadSimdNeededP(rtNames))
+                                                                                                                                  : (
+                                                                                                                                    (!(xaSbHasP("rt_w1d_aead_hw_flags", rtNames) === null))
+                                                                                                                                      ? true
+                                                                                                                                      : ((!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) === null)) ? true : xaRtAeadSimdNeededP(rtNames))
+                                                                                                                                  )
                                                                                                                               )
                                                                                                                           )
                                                                                                                       )

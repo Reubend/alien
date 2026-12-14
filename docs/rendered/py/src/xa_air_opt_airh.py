@@ -349,7 +349,8 @@ def xa_air_opt_h_rt_proven_fact(rtn):
         al_equal(rtn, "rt_ffi_write_zigzag_from") or
         al_equal(rtn, "rt_ffi_write_zigzag_array") or
         al_equal(rtn, "rt_ffi_write_bytes") or
-        al_equal(rtn, "rt_ffi_write_i64_dec")):
+        al_equal(rtn, "rt_ffi_write_i64_dec") or
+        al_truthy(xa_word_rt_zc_ffi_p(rtn))):
         return "fix"
     elif (al_equal(rtn, "rt_ffi_write_i64") or
         al_equal(rtn, "rt_ffi_write_i32") or

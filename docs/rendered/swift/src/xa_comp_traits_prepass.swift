@@ -2029,7 +2029,15 @@ func xaOpRequiredCap(_ hname0: Any?) -> Any? {
                 nm == "ffi-read-i64-vec" ||
                 nm == "ffi-write-i64-vec" ||
                 nm == "ffi-f64-dot-ptr" ||
-                nm == "ffi-f64-dot-norm-ptr") {
+                nm == "ffi-f64-dot-norm-ptr" ||
+                nm == "ffi-aes128-gcm-seal" ||
+                nm == "ffi-aes128-gcm-open" ||
+                nm == "ffi-aes256-gcm-seal" ||
+                nm == "ffi-aes256-gcm-open" ||
+                nm == "ffi-chacha20-poly1305-seal" ||
+                nm == "ffi-chacha20-poly1305-open" ||
+                nm == "ffi-sha256" ||
+                nm == "ffi-hmac-sha256") {
                 return "ffi"
             } else if (nm == "fd-pread" ||
                 nm == "fd-pread-u8" ||

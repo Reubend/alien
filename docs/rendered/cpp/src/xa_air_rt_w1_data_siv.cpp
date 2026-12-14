@@ -8592,7 +8592,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       sexp(sexp(al_sym("ctx"), al_sym("i64"))),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{-1})
     ),
     sexp(
@@ -8606,7 +8606,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       ),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{0})
     ),
     sexp(
@@ -8615,7 +8615,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       sexp(sexp(al_sym("ctx"), al_sym("i64"))),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{-1})
     ),
     sexp(
@@ -8624,7 +8624,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       sexp(sexp(al_sym("stp"), al_sym("i64")), sexp(al_sym("rcp"), al_sym("i64"))),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{0})
     ),
     sexp(
@@ -8639,7 +8639,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       ),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{0})
     ),
     sexp(
@@ -8653,7 +8653,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       ),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{0})
     ),
     sexp(
@@ -8667,7 +8667,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       ),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
       sexp(al_sym("ret"), int64_t{0})
     )
   );

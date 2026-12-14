@@ -196,7 +196,7 @@ private func xaAirRtW1dSha1HashRoutines() -> Any? {
             [["st", "ptr"], ["blk", "i64"], ["nblks", "i64"]],
             "->",
             nil,
-            ["attrs", "noguard", "noinline", "hw-sha1"],
+            ["attrs", "noguard", "no-tc", "noinline", "hw-sha1"],
             ["ret"]
         ],
         [
@@ -226,7 +226,7 @@ private func xaAirRtW1dSha1HashRoutines() -> Any? {
                 "let*",
                 [
                     ["iv", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_sha1_iv"]]]],
-                    ["shani", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_sha_ni"]], 0]],
+                    ["shani", "i64", ["call", "rt_w1d_sha256_hw_flag"]],
                     ["scr", "ptr", ["alloca", 224]],
                     ["st", "ptr", "scr"],
                     ["wp", "ptr", ["ptr+", "scr", 24]],
@@ -345,7 +345,7 @@ private func xaAirRtW1dHmacSha1Routines() -> Any? {
                 [
                     ["iv", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_sha1_iv"]]]],
                     ["hcp", "ptr", ["i64->ptr", ["val->i64", ["data", "rt_d_hmac_consts"]]]],
-                    ["shani", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_sha_ni"]], 0]],
+                    ["shani", "i64", ["call", "rt_w1d_sha256_hw_flag"]],
                     ["ip_c", "i64", ["load", "i64", "hcp", 0]],
                     ["op_c", "i64", ["load", "i64", "hcp", 16]],
                     ["scr", "ptr", ["alloca", 408]],
@@ -1312,7 +1312,7 @@ func xaAirRtW1dAesBlkStubs(_ a64P: Any?) -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -1321,7 +1321,7 @@ func xaAirRtW1dAesBlkStubs(_ a64P: Any?) -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ],
             [
@@ -1330,7 +1330,7 @@ func xaAirRtW1dAesBlkStubs(_ a64P: Any?) -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard", "noinline", "a64-aead-hw"],
+                ["attrs", "noguard", "no-tc", "noinline", "a64-aead-hw"],
                 ["ret", 0]
             ]
         ]
@@ -1342,7 +1342,7 @@ func xaAirRtW1dAesBlkStubs(_ a64P: Any?) -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -1351,7 +1351,7 @@ func xaAirRtW1dAesBlkStubs(_ a64P: Any?) -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ],
             [
@@ -1360,7 +1360,7 @@ func xaAirRtW1dAesBlkStubs(_ a64P: Any?) -> Any? {
                 [["ctx", "i64"]],
                 "->",
                 ["i64"],
-                ["attrs", "noguard"],
+                ["attrs", "noguard", "no-tc"],
                 ["ret", 0]
             ]
         ]

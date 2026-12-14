@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 227 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 230 fns, 0 structs | 4 effectful]
 -module(alien_mod).
--export([xcb_reg/2, xcb_yh_key/1, xcb_yh/2, xcb_ymm/2, xcb_set_yh/3, xcb_set_ymm/4, xcb_vzeroupper/2, xcb_fn_has_jtbl_p/2, xcb_jtbl_span/2, xcb_jtbl_load_lbl/4, xcb_mark_jtb/3, xcb_mark_jtt/3, xcb_jtb_of/2, xcb_jtt_of/2, xcb_set/3, xcb_set_vn/4, xcb_vn/2, xcb_set_sh3/3, xcb_flags/1, xcb_set_flags/3, xcb_set_flags_x/4, xcb_set_flags_xk/5, xcb_flags_k/1, xcb_small_k/1, xcb_ub_refine/4, xcb_sp/1, xcb_cur_sp/2, xcb_active_slot_p/2, xcb_slot/3, xcb_set_slot/4, xcb_set_slot_vn/5, xcb_kill_below_sp/2, xcb_sp_norm/3, xcb_drop_sv/1, xcb_set_sp/2, xcb_join_map/2, xcb_keyset/1, xcb_join/3, xcb_ser_map/1, xcb_ser/1, xcb_where/2, xcb_cc_ok_p/1, xcb_cc/1, xcb_decide/2, xcb_decide_vals/3, xcb_cmp_src/3, xcb_logic_src/1, xcb_arith_src/1, xcb_addr_check/5, xcb_loaded_av/5, xcb_narrow/3, xcb_tc_load_w/6, xcb_tc_self_av/3, xcb_mem_op_err/4, xcb_load/8, xcb_load_sc/9, xcb_access_base/2, xcb_span/2, xcb_span_loop/3, xcb_stack_load/5, xcb_raw_regions_p/2, xcb_idx_nn_p/2, xcb_scaled_idx_nn_p/3, xcb_store/8, xcb_store_sc/9, xcb_store_vn/9, xcb_store_vn_sc/10, xcb_unk_store/3, xcb_sticky/3, xcb_taint_slots/3, xcb_stack_store/5, xcb_stack_store_vn/6, xcb_idx_disp/1, xcb_fresh/1, xcb_so_imm/3, xcb_alu/3, xcb_step_alu/4, xcb_imm_add/2, xcb_off_vn/4, xcb_sgn_refine/3, xcb_vn_map/4, xcb_step_shift_k/4, xcb_step_shift_cl/4, xcb_step_cmp/4, xcb_step_flag_use/4, xcb_step_mov/4, xcb_hp_copy/5, xcb_hp_fresh_norm/5, xcb_movzx8/2, xcb_step_unary/4, xcb_step_rot/4, xcb_step_mem/4, xcb_step_rmw/4, xcb_xmm_load_w/1, xcb_xmm_load_vex256_p/1, xcb_xmm_store_w/1, xcb_ld_x/4, xcb_ld_gpr/9, xcb_ld_gpr_sc/10, xcb_ld_xmm_sc/11, xcb_st/8, xcb_st_sc/9, xcb_st_gpr/8, xcb_st_gpr_sc/9, xcb_st_xmm/8, xcb_st_xmm_sc/9, xcb_st_reg/6, xcb_step_stack/4, xcb_tc_key/1, xcb_tc_path_store/3, xcb_tc_gs_store/4, xct_tc_self_overlap_p/2, xcb_tc_store_check/5, xcb_tc_store_path/4, xcb_tc_path_load/4, xct_tc_widen/1, xcb_seed_tc_args/4, xct_top_like_p/1, xcb_drop_tc/1, xcb_drop_tc_words/1, xcb_step_global/4, xcb_simd_op_err/2, xcb_simd_vex128_p/2, xcb_simd_vex256_p/2, xcb_simd_read/3, xcb_simd_write/5, xcb_step_simd/4, xcb_simd_float_p/1, xcb_fma_p/1, xcb_simd_three_p/1, xcb_simd_op_p/1, xcb_arg_avs/1, xcb_clobber/4, xcb_rt_extra_argc/1, xcb_rt_call/4, xcb_rt_self_check/4, xcb_rt_write_av/2, xcb_rt_unk_write/5, xcb_rt_consume/7, xcb_dangle/2, xcb_dangle_fld/2, xcb_dangle_map/2, xcb_sbfree0/0, xcb_sbfree_ids/1, xcb_sbfree_add/2, xcb_fx_add/2, xcb_fx_sub/2, xcb_rebase/3, xcb_user_call/6, xcb_after_call/2, xcb_add_exit/2, xcb_local_tgt_p/2, xcb_rt_target_p/2, xcb_rt_abort_tgt_p/2, xcb_step_call/4, xcb_tail/4, xcb_pure_tail_p/3, xcb_step_jcc/4, xcb_uub_refine/5, xcb_edge_states/4, xcb_bnd/1, xcb_fall_facts/4, xcb_jcc_out/8, xcb_jtbl_resolve/2, xcb_jtbl_idxs/1, xcb_jtbl_idxs_for/2, xcb_step_jmp/4, xcb_step_rsp/4, xcb_step/4, xcb_loc_eq/4, xcb_loc_eq_loop/7, xcb_eq_rep/2, xcb_eq_inter/3, xcb_eq_inter_loop/6, xcb_ser_eq/1, xcb_propagate/3, xcb_walk/4, xcb_entry_vns/5, xcb_lbl_p/1, xcb_work_loop/2, xcb_check_pass/1, xcb_index_labels/3, xcb_frame_keys/0, xcb_run_fn/4, xcb_widen_map/1, xcb_call_key/3, xcb_call_fn/4, xcb_coord_selftest_ok_p/0, xcb_rounds/4, xcb_fp_param_p/1, xcb_bind_typed_args/5, xcb_mixed_overflow_p/4, xcb_entry_state/2, xcb_entry_yh_loop/2, xcb_bind_arg_regs/3, xcb_index_mir/5, xcb_admit_mir_labels/2, xcb_check_mir/8, xcb_nreg/1, xcb_gpr_params_p/1, xcb_seed_extra_args/4, xcb_arch_ctx/2, xcb_digits/3, xcb_raw_kinds/1, xcb_raw_kinds_loop/2, xcb_read_dump/1, xcb_split_dump/1, xcb_check_form/6, xcb_check_form_pre/8, xcb_opt_of/1, xcb_secret_desc/2, xcb_kind_note/2, xcb_level_missing/3, xcb_viol_lines/1, xcb_has_any/2, xcb_viol_class/1, xcb_run_dump/6, xcb_run_file/7]).
+-export([xcb_reg/2, xcb_yh_key/1, xcb_yh/2, xcb_ymm/2, xcb_set_yh/3, xcb_set_ymm/4, xcb_vzeroupper/2, xcb_fn_has_jtbl_p/2, xcb_jtbl_span/2, xcb_jtbl_load_lbl/4, xcb_mark_jtb/3, xcb_mark_jtt/3, xcb_jtb_of/2, xcb_jtt_of/2, xcb_set/3, xcb_set_vn/4, xcb_vn/2, xcb_set_sh3/3, xcb_flags/1, xcb_set_flags/3, xcb_set_flags_x/4, xcb_set_flags_xk/5, xcb_flags_k/1, xcb_small_k/1, xcb_ub_refine/4, xcb_sp/1, xcb_cur_sp/2, xcb_active_slot_p/2, xcb_slot/3, xcb_set_slot/4, xcb_set_slot_vn/5, xcb_kill_below_sp/2, xcb_sp_norm/3, xcb_drop_sv/1, xcb_set_sp/2, xcb_join_map/2, xcb_keyset/1, xcb_join/3, xcb_ser_map/1, xcb_ser/1, xcb_where/2, xcb_cc_ok_p/1, xcb_cc/1, xcb_decide/2, xcb_decide_vals/3, xcb_cmp_src/3, xcb_logic_src/1, xcb_arith_src/1, xcb_addr_check/5, xcb_loaded_av/5, xcb_narrow/3, xcb_tc_load_w/6, xcb_tc_self_av/3, xcb_mem_op_err/4, xcb_load/8, xcb_load_sc/9, xcb_access_base/2, xcb_span/2, xcb_span_loop/3, xcb_stack_load/5, xcb_raw_regions_p/2, xcb_idx_nn_p/2, xcb_scaled_idx_nn_p/3, xcb_store/8, xcb_store_sc/9, xcb_store_vn/9, xcb_store_vn_sc/10, xcb_unk_store/3, xcb_sticky/3, xcb_taint_slots/3, xcb_stack_store/5, xcb_stack_store_vn/6, xcb_idx_disp/1, xcb_fresh/1, xcb_so_imm/3, xcb_alu/3, xcb_step_alu/4, xcb_imm_add/2, xcb_off_vn/4, xcb_sgn_refine/3, xcb_vn_map/4, xcb_step_shift_k/4, xcb_step_shift_cl/4, xcb_step_cmp/4, xcb_step_flag_use/4, xcb_step_mov/4, xcb_hp_copy/5, xcb_hp_fresh_norm/5, xcb_movzx8/2, xcb_step_unary/4, xcb_step_rot/4, xcb_step_mem/4, xcb_step_rmw/4, xcb_xmm_load_w/1, xcb_xmm_load_vex256_p/1, xcb_xmm_store_w/1, xcb_ld_x/4, xcb_ld_gpr/9, xcb_bind_stack_ld_vn/9, xcb_ld_gpr_sc/10, xcb_ld_xmm_sc/11, xcb_st/8, xcb_st_sc/9, xcb_st_gpr/8, xcb_st_gpr_sc/9, xcb_st_xmm/8, xcb_st_xmm_sc/9, xcb_st_reg/6, xcb_step_stack/4, xcb_tc_key/1, xcb_tc_path_store/3, xcb_tc_gs_store/4, xct_tc_self_overlap_p/2, xcb_tc_store_check/5, xcb_tc_store_path/4, xcb_tc_path_load/4, xct_tc_widen/1, xcb_seed_tc_args/4, xct_top_like_p/1, xcb_drop_tc/1, xcb_drop_tc_words/1, xcb_step_global/4, xcb_simd_op_err/2, xcb_simd_vex128_p/2, xcb_simd_vex256_p/2, xcb_simd_read/3, xcb_simd_write/5, xcb_step_simd/4, xcb_simd_float_p/1, xcb_fma_p/1, xcb_simd_three_p/1, xcb_simd_op_p/1, xcb_arg_avs/1, xcb_clobber/4, xcb_rt_call/4, xcb_rt_self_check/4, xcb_rt_write_av/2, xcb_rt_unk_write/5, xcb_rt_consume/7, xcb_dangle/2, xcb_dangle_fld/2, xcb_dangle_map/2, xcb_sbfree0/0, xcb_sbfree_ids/1, xcb_sbfree_add/2, xcb_fx_add/2, xcb_fx_sub/2, xcb_rebase/3, xcb_user_call/6, xcb_after_call/2, xcb_add_exit/2, xcb_local_tgt_p/2, xcb_rt_target_p/2, xcb_rt_abort_tgt_p/2, xcb_step_call/4, xcb_tail/4, xcb_pure_tail_p/3, xcb_step_jcc/4, xcb_uub_refine/5, xcb_edge_states/4, xcb_bnd/1, xcb_fall_facts/4, xcb_jcc_out/8, xcb_jtbl_resolve/2, xcb_jtbl_idxs/1, xcb_jtbl_idxs_for/2, xcb_step_jmp/4, xcb_step_rsp/4, xcb_step/4, xcb_loc_eq/4, xcb_loc_eq_loop/7, xcb_eq_rep/2, xcb_eq_inter/3, xcb_eq_inter_loop/6, xcb_ser_eq/1, xcb_propagate/3, xcb_walk/4, xcb_entry_vns/5, xcb_lbl_p/1, xcb_work_loop/2, xcb_check_pass/1, xcb_index_labels/3, xcb_frame_keys/0, xcb_run_fn/4, xcb_widen_map/1, xcb_call_key/3, xcb_call_fn/4, xcb_coord_selftest_ok_p/0, xcb_rounds/4, xcb_fp_param_p/1, xcb_bind_typed_args/5, xcb_mixed_overflow_p/4, xcb_entry_state/2, xcb_entry_yh_loop/2, xcb_bind_arg_regs/3, xcb_index_mir/5, xcb_admit_mir_labels_opts/3, xcb_admit_mir_labels/2, xcb_check_mir_opts/9, xcb_check_mir/8, xcb_nreg/1, xcb_gpr_params_p/1, xcb_seed_extra_args/4, xcb_arch_ctx/2, xcb_digits/3, xcb_raw_kinds/1, xcb_raw_kinds_loop/2, xcb_read_dump/1, xcb_split_dump/1, xcb_check_form/6, xcb_check_form_pre/9, xcb_opt_of/1, xcb_secret_desc/2, xcb_kind_note/2, xcb_level_missing/3, xcb_viol_lines/1, xcb_has_any/2, xcb_viol_class/1, xcb_run_dump_opts/7, xcb_run_dump/6, xcb_run_file/7]).
 
 %% Register accessor (an absent register is fail-closed top).
 % -spec xcb_reg(any(), integer()) -> any().
@@ -179,16 +179,19 @@ xcb_flags_k(Fl) ->
         false -> nil
     end.
 
-%% Value of b when it is a public scalar known to lie in [0, 2^16), else nil.
+%% Upper bound of b when it is a public scalar known to lie in [0, 2^16), else nil.
 xcb_small_k(B) ->
-    case ((al_truthy(xct_known_p(B)) orelse al_truthy(xct_hz(B))) andalso
-        (not al_truthy(xct_s(B))) andalso
-        al_null(xct_rs(B)) andalso
-        al_null(xct_so(B))) of
+    case ((not al_truthy(xct_s(B))) andalso al_null(xct_rs(B)) andalso al_null(xct_so(B))) of
         true ->
             case al_truthy(xct_known_p(B)) of
                 true -> xct_ko(B);
-                false -> 65535
+                false -> case (al_truthy(xct_nn(B)) andalso is_number(xct_max_of(B)) andalso (xct_max_of(B) =< 65535)) of
+                    true -> xct_max_of(B);
+                    false -> case al_truthy(xct_hz(B)) of
+                        true -> 65535;
+                        false -> nil
+                    end
+                end
             end;
         false -> nil
     end.
@@ -770,9 +773,16 @@ xcb_load_sc(C, St, B, Ix, Sc, Disp, W, SignedP, Idx) ->
                     true -> nil;
                     false -> xcb_fx_add(Off, W)
                 end,
+                Serr = case ((Off =:= nil orelse Off =:= []) orelse (End =:= nil orelse End =:= [])) of
+                    true -> nil;
+                    false -> xcb_alloca_spill_err(C1, Off, W)
+                end,
                 case ((Off =:= nil orelse Off =:= []) orelse (End =:= nil orelse End =:= [])) of
                     true -> {values, xct_viol(C1, (xcb_where(C, Idx) ++ ": stack load offset overflow (fail closed)")), xcb_narrow(xct_top(), W, SignedP)};
-                    false -> {values, C1, xcb_stack_load(St, xcb_cur_sp(C, St), Off, W, SignedP)}
+                    false -> case (not (Serr =:= nil orelse Serr =:= [])) of
+                        true -> {values, xct_viol(C1, (xcb_where(C, Idx) ++ ": " ++ Serr)), xcb_narrow(xct_top(), W, SignedP)};
+                        false -> {values, C1, xcb_stack_load(St, xcb_cur_sp(C, St), Off, W, SignedP)}
+                    end
                 end;
                 false -> case ((not (So =:= nil orelse So =:= [])) orelse ((Ix >= 0) andalso (not al_null(xct_so(Ixv))))) of
                     true -> {values, C1, xct_top()};
@@ -784,24 +794,47 @@ xcb_load_sc(C, St, B, Ix, Sc, Disp, W, SignedP, Idx) ->
     false -> xct_top()
 end};
                             false -> Ab = xcb_access_base(Base, Ixv),
-                            Orel = xct_orel_w(xct_objrel(Ab, Disp, (Ix >= 0), xcb_scaled_idx_nn_p(St, Ix, Sc)), W),
-                            {values, S, Fx} = xct_rg_read_word(
-                                C1,
-                                xct_base_ids(Ab),
-                                Orel,
-                                case (Ix < 0) of
+                            Ids0 = xct_base_ids(Ab),
+                            RawOrel = xct_objrel(Ab, Disp, (Ix >= 0), xcb_scaled_idx_nn_p(St, Ix, Sc)),
+                            Orel = xct_orel_w(RawOrel, W),
+                            {values, Oerr, Alw} = xcb_alloca_access_check(C1, Ids0, Ab, Ix, Ixv, Sc, Disp, RawOrel, W),
+                            C1b = case (Oerr =:= nil orelse Oerr =:= []) of
+                                true -> C1;
+                                false -> xct_viol(C1, (xcb_where(C, Idx) ++ ": " ++ Oerr))
+                            end,
+                            Rids = case al_truthy(Alw) of
+                                true -> xcb_alloca_all_ids(C1, Ids0);
+                                false -> Ids0
+                            end,
+                            Rorel = case al_truthy(Alw) of
+                                true -> nil;
+                                false -> Orel
+                            end,
+                            {values, S0, Fx} = xct_rg_read_word(
+                                C1b,
+                                Rids,
+                                Rorel,
+                                case ((Ix < 0) andalso (not al_truthy(Alw))) of
                                     true -> W;
                                     false -> 0
                                 end
                             ),
-                            V = xcb_loaded_av(S, Fx, W, SignedP, xcb_raw_regions_p(C1, Ab)),
-                            Fv = case (Ix < 0) of
-                                true -> xct_fld_load(C1, xct_base_ids(Ab), Orel, W);
+                            S = case S0 of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    case al_truthy(Alw) of true -> xcb_any_stack_sec_p(St); false -> nil end
+                            end,
+                            V = xcb_loaded_av(S, Fx, W, SignedP, xcb_raw_regions_p(C1b, Ab)),
+                            Fv = case ((Ix < 0) andalso (not al_truthy(Alw))) of
+                                true -> xct_fld_load(C1b, Ids0, Orel, W);
                                 false -> nil
                             end,
-                            {values, C1, case (not (Fv =:= nil orelse Fv =:= [])) of
+                            {values, C1b, case (not (Fv =:= nil orelse Fv =:= [])) of
     true -> Fv;
-    false -> case ((Ix < 0) andalso (not al_truthy(SignedP)) andalso al_truthy(xct_meta_load_p(C1, Ab, Orel, W))) of
+    false -> case ((Ix < 0) andalso
+        (not al_truthy(Alw)) andalso
+        (not al_truthy(SignedP)) andalso
+        al_truthy(xct_meta_load_p(C1b, Ab, Orel, W))) of
         true -> xct_meta_av(V, Orel);
         false -> V
     end
@@ -948,11 +981,18 @@ xcb_store_vn_sc(C, St, B, Ix, Sc, Disp, W, V, Vn, Idx) ->
                     true -> nil;
                     false -> xcb_fx_add(Off, W)
                 end,
+                Serr = case ((Off =:= nil orelse Off =:= []) orelse (End =:= nil orelse End =:= [])) of
+                    true -> nil;
+                    false -> xcb_alloca_spill_err(C1, Off, W)
+                end,
                 case ((Off =:= nil orelse Off =:= []) orelse (End =:= nil orelse End =:= [])) of
                     true -> {values, xct_viol(C1, (xcb_where(C, Idx) ++ ": stack store offset overflow (fail closed)")), xcb_drop_sv(St)};
                     false -> case (End > 0) of
                         true -> {values, xct_viol(C1, (xcb_where(C, Idx) ++ ": store into the caller frame (unmodeled, fail closed)")), xcb_drop_sv(St)};
-                        false -> {values, C1, xcb_stack_store_vn(St, xcb_cur_sp(C, St), Off, W, V, Vn)}
+                        false -> case (not (Serr =:= nil orelse Serr =:= [])) of
+                            true -> {values, xct_viol(C1, (xcb_where(C, Idx) ++ ": " ++ Serr)), xcb_drop_sv(St)};
+                            false -> {values, C1, xcb_stack_store_vn(St, xcb_cur_sp(C, St), Off, W, V, Vn)}
+                        end
                     end
                 end;
                 false -> case ((not (So =:= nil orelse So =:= [])) orelse ((Ix >= 0) andalso (not al_null(xct_so(Ixv))))) of
@@ -972,26 +1012,45 @@ xcb_store_vn_sc(C, St, B, Ix, Sc, Disp, W, V, Vn, Idx) ->
                     end,
                     Ab = xcb_access_base(Base, Ixv),
                     Ids0 = xct_base_ids(Ab),
-                    Unk0 = xav_list_any_p(fun(Id) -> (Id =:= "unk") end, Ids0),
+                    RawOrel = xct_objrel(Ab, Disp, (Ix >= 0), xcb_scaled_idx_nn_p(St, Ix, Sc)),
+                    Orel = xct_orel_w(RawOrel, W),
+                    {values, Oerr, Alw} = xcb_alloca_access_check(C1b, Ids0, Ab, Ix, Ixv, Sc, Disp, RawOrel, W),
+                    C1c = case (Oerr =:= nil orelse Oerr =:= []) of
+                        true -> C1b;
+                        false -> xct_viol(C1b, (xcb_where(C, Idx) ++ ": " ++ Oerr))
+                    end,
+                    Unk0 = case Alw of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            xav_list_any_p(fun(Id) -> (Id =:= "unk") end, Ids0)
+                    end,
                     Tcu = case al_truthy(TcP) of
                         true ->
                             ((Tco =:= nil orelse Tco =:= []) andalso (not al_truthy(Unk0)));
                         false -> nil
                     end,
-                    Ids = case al_truthy(Tcu) of
-                        true -> al_cons("unk", Ids0);
+                    Ids1 = case al_truthy(Alw) of
+                        true -> xcb_alloca_all_ids(C1c, Ids0);
                         false -> Ids0
                     end,
+                    Ids = case (al_truthy(Tcu) orelse al_truthy(Alw)) of
+                        true -> al_cons("unk", Ids1);
+                        false -> Ids1
+                    end,
+                    Sorel = case al_truthy(Alw) of
+                        true -> nil;
+                        false -> Orel
+                    end,
                     C2 = xct_heap_store(
-                        C1b,
+                        C1c,
                         Ids,
-                        xct_orel_w(xct_objrel(Ab, Disp, (Ix >= 0), xcb_scaled_idx_nn_p(St, Ix, Sc)), W),
-                        case (Ix < 0) of
+                        Sorel,
+                        case ((Ix < 0) andalso (not al_truthy(Alw))) of
                             true -> W;
                             false -> 0
                         end,
                         V,
-                        xct_store_taint(C1b, V),
+                        xct_store_taint(C1c, V),
                         case (W =:= 8) of true -> xct_fx(V); false -> nil end
                     ),
                     C3 = case (not (Tco =:= nil orelse Tco =:= [])) of
@@ -1648,10 +1707,18 @@ xcb_step_mov(C, St, Ins, Idx) ->
                             false -> case (not al_truthy(xav_i32_ok_p(Disp))) of
                                 true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": lea displacement out of x86-64 i32 range (fail closed)")), St, 3, nil};
                                 false -> A = xcb_reg(St, B),
-                                R = xcb_so_imm(xcb_imm_add(A, Disp), A, Disp),
-                                case ((D_1 =:= 4) andalso (not al_null(xct_so(A))) andalso al_null(xct_so(R))) of
-                                    true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": rsp lea offset overflow (fail closed)")), St, 3, nil};
-                                    false -> {values, C, xcb_off_vn(xcb_set_vn(St, D_1, R, xcb_fresh(Idx)), xcb_vn(St, B), Disp, Idx), 0, nil}
+                                {values, C2_1, Alv} = case (D_1 =:= 4) of
+                                    true -> {values, C, nil};
+                                    false -> xcb_try_alloca_mat(C, A, Disp)
+                                end,
+                                case (not (Alv =:= nil orelse Alv =:= [])) of
+                                    true -> {values, C2_1, xcb_set_vn(St, D_1, Alv, xcb_fresh(Idx)), 0, nil};
+                                    false ->
+                                        R = xcb_so_imm(xcb_imm_add(A, Disp), A, Disp),
+                                        case ((D_1 =:= 4) andalso (not al_null(xct_so(A))) andalso al_null(xct_so(R))) of
+                                            true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": rsp lea offset overflow (fail closed)")), St, 3, nil};
+                                            false -> {values, C, xcb_off_vn(xcb_set_vn(St, D_1, R, xcb_fresh(Idx)), xcb_vn(St, B), Disp, Idx), 0, nil}
+                                        end
                                 end
                             end
                         end;
@@ -2386,6 +2453,37 @@ xcb_ld_x(C, St, Ins, Idx) ->
 xcb_ld_gpr(C, St, Idx, Dst, B, Ix, Disp, W, SignedP) ->
     xcb_ld_gpr_sc(C, St, Idx, Dst, B, Ix, 1, Disp, W, SignedP).
 
+%% Bind `vn` (or an existing block-local VN) for an aligned 8-byte active stack-slot load into GPR `dst`, so
+%% subsequent `cmp dst, bound; jcc` refines BOTH `dst` and the spilled slot while keeping pair-load VNs distinct.
+% -spec xcb_bind_stack_ld_vn(xai_cfg_map(), any(), any(), any(), any(), any(), integer(), any(), string()) -> any().
+xcb_bind_stack_ld_vn(C, St, Dst, B, Ix, Disp, W, Av, Vn) ->
+    So = case ((W =:= 8) andalso (Ix < 0)) of
+        true -> xct_so(xcb_reg(St, B));
+        false -> nil
+    end,
+    Off = case (So =:= nil orelse So =:= []) of
+        true -> nil;
+        false -> xcb_fx_add(So, Disp)
+    end,
+    Sp = case (Off =:= nil orelse Off =:= []) of
+        true -> nil;
+        false -> xcb_cur_sp(C, St)
+    end,
+    case ((not (Off =:= nil orelse Off =:= [])) andalso
+        ((Off band 7) =:= 0) andalso
+        al_truthy(xcb_active_slot_p(Sp, Off)) andalso
+        (not al_truthy(xct_s(Av))) andalso
+        al_null(xct_rs(Av)) andalso
+        al_null(xct_so(Av))) of
+        true ->
+            Ex = maps:get(("sv" ++ al_str(Off)), al_at(St, 3), nil),
+            case ((is_list(Ex) andalso Ex =/= []) andalso (not al_null(al_cdr(Ex)))) of
+                true -> xcb_set_vn(St, Dst, Av, al_cdr(Ex));
+                false -> xcb_set_vn(xcb_set_slot_vn(St, Sp, Off, Av, Vn), Dst, Av, Vn)
+            end;
+        false -> xcb_set_vn(St, Dst, Av, Vn)
+    end.
+
 %% Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
 %% Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 % -spec xcb_ld_gpr_sc(xai_cfg_map(), any(), integer(), any(), any(), any(), integer(), any(), integer(), boolean()) -> any().
@@ -2404,7 +2502,7 @@ xcb_ld_gpr_sc(C, St, Idx, Dst, B, Ix, Sc, Disp, W, SignedP) ->
                 false -> nil
             end,
             {values, C2, Av} = xcb_load_sc(C, St, B, Ix, Sc, Disp, W, SignedP, Idx),
-            St1 = xcb_set_vn(St, Dst, Av, xcb_fresh(Idx)),
+            St1 = xcb_bind_stack_ld_vn(C2, St, Dst, B, Ix, Disp, W, Av, xcb_fresh(Idx)),
             {values, C2, case (Jtlbl =:= nil orelse Jtlbl =:= []) of
     true -> St1;
     false -> xcb_mark_jtt(St1, Dst, Jtlbl)
@@ -2554,9 +2652,13 @@ xcb_step_stack(C, St, Ins, Idx) ->
                                     false -> xct_const(al_nth(1, Ins))
                                 end,
                                 St1 = xcb_set_sp(St, Nsp),
+                                Serr = xcb_alloca_spill_err(C, Nsp, 8),
                                 case (Sp > 0) of
                                     true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": store into the caller frame (unmodeled, fail closed)")), xcb_drop_sv(St1), 0, nil};
-                                    false -> {values, C, xcb_stack_store(St1, Nsp, Nsp, 8, V), 0, nil}
+                                    false -> case (not (Serr =:= nil orelse Serr =:= [])) of
+                                        true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": " ++ Serr)), xcb_drop_sv(St1), 0, nil};
+                                        false -> {values, C, xcb_stack_store(St1, Nsp, Nsp, 8, V), 0, nil}
+                                    end
                                 end
                         end
                     end
@@ -2573,7 +2675,11 @@ xcb_step_stack(C, St, Ins, Idx) ->
                             true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": pop stack offset overflow (fail closed)")), St, 3, nil};
                             false ->
                                 V_1 = xcb_slot(St, Sp, Sp),
-                                {values, C, xcb_kill_below_sp(xcb_set(xcb_set_sp(St, Nsp_1), R, V_1), Nsp_1), 0, nil}
+                                Serr_1 = xcb_alloca_spill_err(C, Sp, 8),
+                                case (not (Serr_1 =:= nil orelse Serr_1 =:= [])) of
+                                    true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": " ++ Serr_1)), xcb_kill_below_sp(xcb_set(xcb_set_sp(St, Nsp_1), R, xct_top()), Nsp_1), 0, nil};
+                                    false -> {values, C, xcb_kill_below_sp(xcb_set(xcb_set_sp(St, Nsp_1), R, V_1), Nsp_1), 0, nil}
+                                end
                         end
                     end
                 end;
@@ -3301,21 +3407,6 @@ xcb_clobber(St, Mask, Base, R) ->
         end
     end.
 
-%% Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
-% -spec xcb_rt_extra_argc(string()) -> integer().
-xcb_rt_extra_argc(Name) ->
-    Kind = xct_rt_kind(Name),
-    case (Kind =:= "sslot-quic-seal") of
-        true -> 2;
-        false -> case ((Kind =:= "argon2-fill") orelse
-            (Kind =:= "sslot-seal-into") orelse
-            (Kind =:= "sslot-open-into") orelse
-            (Kind =:= "sslot-quic-open")) of
-            true -> 1;
-            false -> 0
-        end
-    end.
-
 %% Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
 % local
 % -spec xcb_wr_slow_tc_check(xai_cfg_map(), any(), list(), string(), boolean()) -> any().
@@ -3422,16 +3513,10 @@ xcb_rt_call(C, St, Name, Idx) ->
             BaseArgs = xcb_arg_avs(St),
             Site = (maps:get("fn", C, nil) ++ "@" ++ al_str(Idx)),
             {values, C1, Args} = begin
-                Ec = xcb_rt_extra_argc(Name),
-                case (Ec =:= 1) of
-                    true -> {values, Ce, A6} = xcb_tc_path_load(C0, St, 512, Where),
-                    {values, Ce, (BaseArgs ++ [A6])};
-                    false -> case (Ec =:= 2) of
-                        true -> {values, Ce1, A6_1} = xcb_tc_path_load(C0, St, 512, Where),
-                        {values, Ce2, A7} = xcb_tc_path_load(Ce1, St, 520, Where),
-                        {values, Ce2, (BaseArgs ++ [A6_1, A7])};
-                        false -> {values, C0, BaseArgs}
-                    end
+                Nex = xcb_rt_extra_arg_n(Name, "x64"),
+                case (Nex > 0) of
+                    true -> xcb_rt_load_extra(C0, St, 0, Nex, Where, BaseArgs);
+                    false -> {values, C0, BaseArgs}
                 end
             end,
             {values, C2, R, Handled} = xct_rt_apply(C1, Name, Args, Site, Where),
@@ -3853,7 +3938,16 @@ xcb_step_call(C, St, Ins, Idx) ->
                                 true -> {values, C2_1, St, 3, nil};
                                 false -> {values, C2_1, St2_1, 0, nil}
                             end;
-                            false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": call to unknown target " ++ al_str(Tgt) ++ " (fail closed)")), St, 3, nil}
+                            false -> case (is_list(Tgt) andalso
+                                al_truthy(maps:get("rt-mode", C, nil)) andalso
+                                ((Tgt =:= "getenv") orelse (Tgt =:= "getauxval"))) of
+                                true -> {values, C2_2, St2_2} = xcb_rt_ext_call(C, St, Tgt, Idx, nil),
+                                case (St2_2 =:= nil orelse St2_2 =:= []) of
+                                    true -> {values, C2_2, St, 3, nil};
+                                    false -> {values, C2_2, St2_2, 0, nil}
+                                end;
+                                false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": call to unknown target " ++ al_str(Tgt) ++ " (fail closed)")), St, 3, nil}
+                            end
                         end
                     end
                 end
@@ -3985,12 +4079,12 @@ xcb_step_jcc(C, St, Ins, Idx) ->
     end.
 
 %% Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
-%% compare edge proves 0 <=u x < u (u <= 65536).
+%% compare edge proves `0 <=u x < u`, or a signed compare edge proves `x <s u` on an already non-negative `x`.
 % -spec xcb_uub_refine(any(), any(), any(), string(), boolean()) -> any().
 xcb_uub_refine(St, Sp, Fl, Cc, TakenP) ->
     X = al_at(Fl, 2),
     K = xcb_flags_k(Fl),
-    U = case (al_truthy(al_at(Fl, 0)) orelse
+    UnsU = case (al_truthy(al_at(Fl, 0)) orelse
         (not (is_list(X) andalso X =/= [])) orelse
         (K =:= nil orelse K =:= [])) of
         true -> nil;
@@ -4008,6 +4102,30 @@ xcb_uub_refine(St, Sp, Fl, Cc, TakenP) ->
             end
         end
     end,
+    SgnU = case ((not (UnsU =:= nil orelse UnsU =:= [])) orelse
+        al_truthy(al_at(Fl, 0)) orelse
+        (not (is_list(X) andalso X =/= [])) orelse
+        (K =:= nil orelse K =:= [])) of
+        true -> nil;
+        false -> case ((not al_truthy(TakenP)) andalso (Cc =:= "ge")) of
+            true -> K;
+            false -> case ((not al_truthy(TakenP)) andalso (Cc =:= "g")) of
+                true -> al_wrap((K + 1));
+                false -> case (al_truthy(TakenP) andalso (Cc =:= "l")) of
+                    true -> K;
+                    false -> case (al_truthy(TakenP) andalso (Cc =:= "le")) of
+                        true -> al_wrap((K + 1));
+                        false -> nil
+                    end
+                end
+            end
+        end
+    end,
+    U = case (not (UnsU =:= nil orelse UnsU =:= [])) of
+        true -> UnsU;
+        false -> SgnU
+    end,
+    NeedNn = (UnsU =:= nil orelse UnsU =:= []),
     case ((U =:= nil orelse U =:= []) orelse (U =< 0)) of
         true -> St;
         false ->
@@ -4015,7 +4133,9 @@ xcb_uub_refine(St, Sp, Fl, Cc, TakenP) ->
                 St,
                 Sp,
                 al_car(X),
-                fun(V) -> case ((not al_truthy(xct_s(V))) andalso al_truthy(xct_scalar_p(V))) of
+                fun(V) -> case ((not al_truthy(xct_s(V))) andalso
+                        al_truthy(xct_scalar_p(V)) andalso
+                        ((not al_truthy(NeedNn)) orelse al_truthy(xct_nn(V)))) of
                         true ->
                             Old = xct_uub(V),
                             al_put(xct_with_nn(V), 12, case (is_number(Old) andalso (Old < U)) of
@@ -4407,9 +4527,12 @@ xcb_step(C, St, Ins, Idx) ->
                                                                                 true -> {values, C, St, 0, nil};
                                                                                 false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed align operand (fail closed)")), St, 3, nil}
                                                                             end;
-                                                                            false -> case al_truthy(xcb_simd_op_p(Op)) of
-                                                                                true -> xcb_step_simd(C, St, Ins, Idx);
-                                                                                false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": unmodeled MIR opcode " ++ al_str(Op) ++ " (fail closed)")), St, 3, nil}
+                                                                            false -> case ((Op =:= 54) orelse (Op =:= 55) orelse (Op =:= 73)) of
+                                                                                true -> xcb_step_zc_ops(C, St, Ins, Idx);
+                                                                                false -> case al_truthy(xcb_simd_op_p(Op)) of
+                                                                                    true -> xcb_step_simd(C, St, Ins, Idx);
+                                                                                    false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": unmodeled MIR opcode " ++ al_str(Op) ++ " (fail closed)")), St, 3, nil}
+                                                                                end
                                                                             end
                                                                         end
                                                                     end
@@ -4627,7 +4750,22 @@ xcb_index_labels(Iv, I, M) ->
 %% Keys of the per-function Level B frame saved around nested calls.
 % -spec xcb_frame_keys() -> xai_str_list().
 xcb_frame_keys() ->
-    ["fn", "fnname", "iv", "lmap", "jtbls", "states", "leq", "work", "exit", "chg", "check", "spmod"].
+    [
+        "fn",
+        "fnname",
+        "iv",
+        "lmap",
+        "jtbls",
+        "states",
+        "leq",
+        "work",
+        "exit",
+        "chg",
+        "check",
+        "spmod",
+        "almap",
+        "altop"
+    ].
 
 %% Analyze MIR function lbl from entry state st and entry rsp mod 16 spmod (nil on AArch64 or unknown): (values c exit-state).
 % -spec xcb_run_fn(xai_cfg_map(), string(), any(), any()) -> any().
@@ -4635,7 +4773,16 @@ xcb_run_fn(C, Lbl, St, Spmod) ->
     Ent = maps:get(Lbl, maps:get("mfns", C, nil), nil),
     Iv = al_apply(vec, al_nth(4, Ent)),
     C0 = xct_copy_keys(#{}, C, xcb_frame_keys()),
-    C1 = al_put(al_put(al_put(al_put(al_put(C, "fn", Lbl), "fnname", al_map_get_or(maps:get("mnames", C, nil), Lbl, Lbl)), "iv", Iv), "lmap", xcb_index_labels(Iv, 0, #{})), "spmod", Spmod),
+    {values, Almap, Altop} = xcb_build_alloca_map(
+        C,
+        Lbl,
+        case is_number(al_nth(2, Ent)) of
+            true -> al_nth(2, Ent);
+            false -> 0
+        end,
+        Iv
+    ),
+    C1 = al_put(al_put(al_put(al_put(al_put(al_put(al_put(C, "fn", Lbl), "fnname", al_map_get_or(maps:get("mnames", C, nil), Lbl, Lbl)), "iv", Iv), "lmap", xcb_index_labels(Iv, 0, #{})), "spmod", Spmod), "almap", Almap), "altop", Altop),
     C2 = al_put(al_put(al_put(al_put(al_put(al_put(C1, "jtbls", case (xav_list_len(Ent) > 5) of
     true -> al_nth(5, Ent);
     false -> nil
@@ -4669,7 +4816,10 @@ xcb_call_fn(C, Lbl, St0, Spmod0) ->
         true -> {values, C, maps:get(Key0, maps:get("memo", C, nil), nil)};
         false ->
             N = al_map_get_or(maps:get("nctx", C, nil), Lbl, 0),
-            WidenP = (N >= 16),
+            WidenP = (N >= case al_truthy(maps:get("rt-mode", C, nil)) of
+    true -> 128;
+    false -> 16
+end),
             St = case al_truthy(WidenP) of
                 true -> al_vec([xcb_widen_map(al_at(St0, 0)), al_at(St0, 1), al_at(St0, 2), #{}]);
                 false -> St0
@@ -5254,8 +5404,8 @@ xcb_admit_jtbls(Jtbls, Fn, Owners, Mlbls) ->
 
 %% Validate entry and secondary label definitions across every MIR function in mir: (values ok-p err mlbls).
 % local
-% -spec xcb_admit_mir_loop(any(), string(), xai_str_str_map(), xai_str_set()) -> any().
-xcb_admit_mir_loop(Mir, Arch, Owners, Mlbls) ->
+% -spec xcb_admit_mir_loop(any(), string(), boolean(), xai_str_str_map(), xai_str_set()) -> any().
+xcb_admit_mir_loop(Mir, Arch, RtMode, Owners, Mlbls) ->
     case (Mir =:= nil orelse Mir =:= []) of
         true -> {values, true, nil, Mlbls};
         false ->
@@ -5311,34 +5461,39 @@ xcb_admit_mir_loop(Mir, Arch, Owners, Mlbls) ->
                             end;
                         false -> nil
                     end,
-                    case al_truthy(xav_str_starts_with_p(Fn, "rt_")) of
+                    case ((not al_truthy(RtMode)) andalso al_truthy(xav_str_starts_with_p(Fn, "rt_"))) of
                         true -> {values, nil, ("forbidden rt_* function label in MIR: " ++ Fn), Mlbls};
                         false -> case (al_truthy(xav_amir_rt_reserved_lbl_p(Fn)) orelse al_truthy(xav_amir_rt_tramp_code_lbl_p(Fn))) of
                             true -> {values, nil, ("forbidden reserved function label in MIR: " ++ Fn), Mlbls};
-                            false -> case (not al_truthy(xav_a64_fn_lbl_ok_p(Fn, nil))) of
+                            false -> case ((not al_truthy(RtMode)) andalso (not al_truthy(xav_a64_fn_lbl_ok_p(Fn, nil)))) of
                                 true -> {values, nil, ("forbidden MIR function label outside user code namespaces: " ++ Fn), Mlbls};
-                                false -> case maps:is_key(Fn, Owners) of
-                                    true -> {values, nil, ("duplicate MIR function label: " ++ Fn), Mlbls};
-                                    false -> case (not al_truthy(EntryOk)) of
-                                        true -> {values, nil, (Fn ++ ": MIR function must start with its entry label"), Mlbls};
-                                        false -> {values, Ok1, Err1, Owners1, Mlbls1} = xcb_admit_inst_lbls(
-                                            Insts,
-                                            0,
-                                            EntryIdx,
-                                            Fn,
-                                            Arch,
-                                            #{},
-                                            al_put(Owners, Fn, Fn),
-                                            al_put(Mlbls, Fn, true)
-                                        ),
-                                        case (Ok1 =:= nil orelse Ok1 =:= []) of
-                                            true -> {values, nil, Err1, Mlbls1};
-                                            false ->
-                                                {values, Ok2, Err2, Owners2, Mlbls2} = xcb_admit_jtbls(Jtbls, Fn, Owners1, Mlbls1),
-                                                case (Ok2 =:= nil orelse Ok2 =:= []) of
-                                                    true -> {values, nil, Err2, Mlbls2};
-                                                    false -> xcb_admit_mir_loop(al_cdr(Mir), Arch, Owners2, Mlbls2)
-                                                end
+                                false -> case (al_truthy(RtMode) andalso
+                                    (not al_truthy(xav_str_starts_with_p(Fn, "rt_"))) andalso
+                                    (not al_truthy(xav_a64_fn_lbl_ok_p(Fn, nil)))) of
+                                    true -> {values, nil, ("forbidden MIR function label outside user/rt_ namespaces: " ++ Fn), Mlbls};
+                                    false -> case maps:is_key(Fn, Owners) of
+                                        true -> {values, nil, ("duplicate MIR function label: " ++ Fn), Mlbls};
+                                        false -> case (not al_truthy(EntryOk)) of
+                                            true -> {values, nil, (Fn ++ ": MIR function must start with its entry label"), Mlbls};
+                                            false -> {values, Ok1, Err1, Owners1, Mlbls1} = xcb_admit_inst_lbls(
+                                                Insts,
+                                                0,
+                                                EntryIdx,
+                                                Fn,
+                                                Arch,
+                                                #{},
+                                                al_put(Owners, Fn, Fn),
+                                                al_put(Mlbls, Fn, true)
+                                            ),
+                                            case (Ok1 =:= nil orelse Ok1 =:= []) of
+                                                true -> {values, nil, Err1, Mlbls1};
+                                                false ->
+                                                    {values, Ok2, Err2, Owners2, Mlbls2} = xcb_admit_jtbls(Jtbls, Fn, Owners1, Mlbls1),
+                                                    case (Ok2 =:= nil orelse Ok2 =:= []) of
+                                                        true -> {values, nil, Err2, Mlbls2};
+                                                        false -> xcb_admit_mir_loop(al_cdr(Mir), Arch, RtMode, Owners2, Mlbls2)
+                                                    end
+                                            end
                                         end
                                     end
                                 end
@@ -5348,21 +5503,24 @@ xcb_admit_mir_loop(Mir, Arch, Owners, Mlbls) ->
             end
     end.
 
+%% Structural-verifier-aligned MIR label admission pre-pass over all functions in mir (`rt-mode` allows `rt_*` entries).
+% -spec xcb_admit_mir_labels_opts(any(), string(), boolean()) -> any().
+xcb_admit_mir_labels_opts(Mir, Arch, RtMode) ->
+    case ((not (Mir =:= nil orelse Mir =:= [])) andalso (xav_list_len(Mir) < 0)) of
+        true -> {values, nil, "malformed MIR function list", #{}};
+        false -> xcb_admit_mir_loop(Mir, Arch, RtMode, #{}, #{})
+    end.
+
 %% Structural-verifier-aligned MIR label admission pre-pass over all functions in mir: rejects rt_*, reserved,
 %% non-local secondary, and duplicate label definitions anywhere in the module, returning (values ok-p err mlbls).
 % -spec xcb_admit_mir_labels(any(), string()) -> any().
 xcb_admit_mir_labels(Mir, Arch) ->
-    case ((not (Mir =:= nil orelse Mir =:= [])) andalso (xav_list_len(Mir) < 0)) of
-        true -> {values, nil, "malformed MIR function list", #{}};
-        false -> xcb_admit_mir_loop(Mir, Arch, #{}, #{})
-    end.
+    xcb_admit_mir_labels_opts(Mir, Arch, nil).
 
-%% Level B entry point over a dump's MIR list: (values ok-p message violations). lmod (may be nil) supplies the
-%% AIR-L function names and parameter facts; without it want names a MIR label and parameters are scalars. arch is
-%% "x64" (six register arguments) or "a64" (AArch64 MIR, eight register arguments x0..x7).
-% -spec xcb_check_mir(any(), list(), string(), list(), xct_amap(), list(), list(), string()) -> any().
-xcb_check_mir(Lmod, Mir, Want, Idxs, Ovr, Declass, RtTbls, Arch) ->
-    {values, Okl, Lerr, Mlbls} = xcb_admit_mir_labels(Mir, Arch),
+%% Level B entry point over a dump's MIR list with explicit `rt-mode`: (values ok-p message violations).
+% -spec xcb_check_mir_opts(any(), list(), string(), list(), xct_amap(), list(), list(), string(), boolean()) -> any().
+xcb_check_mir_opts(Lmod, Mir, Want, Idxs, Ovr, Declass, RtTbls, Arch, RtMode) ->
+    {values, Okl, Lerr, Mlbls} = xcb_admit_mir_labels_opts(Mir, Arch, RtMode),
     case (Okl =:= nil orelse Okl =:= []) of
         true -> {values, nil, Lerr, nil};
         false ->
@@ -5384,9 +5542,7 @@ xcb_check_mir(Lmod, Mir, Want, Idxs, Ovr, Declass, RtTbls, Arch) ->
                 #{},
                 nil
             ),
-            {values, ByAir, Rerr} = case (al_truthy(Okf) andalso
-                (not (Lnames =:= nil orelse Lnames =:= [])) andalso
-                (not maps:is_key(Want, Mfns))) of
+            {values, ByAir, Rerr} = case (al_truthy(Okf) andalso (not (Lnames =:= nil orelse Lnames =:= []))) of
                 true -> xct_resolve_name(Lnames, Want);
                 false -> {values, nil, nil}
             end,
@@ -5430,7 +5586,10 @@ end, nil};
                                 true -> {values, nil, (Want ++ ": secret parameter index out of range"), nil};
                                 false -> C0 = xct_hp_init(
                                     xcb_arch_ctx(
-                                        al_put(al_put(al_put(al_put(al_put(xct_new_ctx(Declass), "mfns", Mfns), "mnames", Mnames), "mlbls", Mlbls), "rt", RtTbls), "gs", #{}),
+                                        al_put(al_put(al_put(al_put(al_put(al_put(al_put(xct_new_ctx(Declass), "rt-mode", RtMode), "afns", case al_truthy(Okf) of
+                                            true -> Fns;
+                                            false -> #{}
+                                        end), "mfns", Mfns), "mnames", Mnames), "mlbls", Mlbls), "rt", RtTbls), "gs", #{}),
                                         Arch
                                     )
                                 ),
@@ -5455,6 +5614,11 @@ end, Viols}
                 end
             end
     end.
+
+%% Level B entry point over a dump's MIR list: (values ok-p message violations).
+% -spec xcb_check_mir(any(), list(), string(), list(), xct_amap(), list(), list(), string()) -> any().
+xcb_check_mir(Lmod, Mir, Want, Idxs, Ovr, Declass, RtTbls, Arch) ->
+    xcb_check_mir_opts(Lmod, Mir, Want, Idxs, Ovr, Declass, RtTbls, Arch, nil).
 
 %% Number of register-passed integer arguments: six on x86-64 (rdi..r9), eight on AArch64 (x0..x7).
 % -spec xcb_nreg(string()) -> integer().
@@ -5591,11 +5755,11 @@ xcb_split_dump(Form) ->
 %% type/dominance verification first whenever an AIR-L module is present (unless already verified by xcb-run-dump).
 % -spec xcb_check_form(any(), string(), string(), string(), list(), list()) -> any().
 xcb_check_form(Form, Spec, Tag, Level, Declass, RtTbls) ->
-    xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, nil, nil).
+    xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, nil, nil, nil).
 
-%% Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-opts run across specs of one dump.
-% -spec xcb_check_form_pre(any(), string(), string(), string(), list(), list(), boolean(), any()) -> any().
-xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, AirVerifiedP, AirErr) ->
+%% Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-ex run across specs of one dump.
+% -spec xcb_check_form_pre(any(), string(), string(), string(), list(), list(), boolean(), any(), boolean()) -> any().
+xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, AirVerifiedP, AirErr, RtMode) ->
     {values, Oks, Fname, Idxs, Ovr, Serr} = xct_parse_spec(Spec),
     {values, Okd, Lmod, Mir, Derr, Arch} = xcb_split_dump(Form),
     {values, Okv, Verr, _Nfv} = case al_truthy(AirVerifiedP) of
@@ -5604,7 +5768,7 @@ xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, AirVerifiedP, AirErr
     false -> AirErr
 end, 0};
         false -> case (al_truthy(Okd) andalso (not (Lmod =:= nil orelse Lmod =:= []))) of
-            true -> xav_air_verify_mod_opts(Lmod, nil);
+            true -> xav_air_verify_mod_ex(Lmod, nil, RtMode);
             false -> {values, true, "OK", 0}
         end
     end,
@@ -5617,11 +5781,11 @@ end, 0};
                 false -> case al_truthy(xcb_level_missing(Level, Lmod, Mir)) of
                     true -> {values, nil, [("CT-CHECK FAIL [" ++ Tag ++ "] " ++ Spec ++ " " ++ xcb_level_missing(Level, Lmod, Mir))]};
                     false -> {values, Oka, Msga, Va, Namea} = case ((not (Level =:= "b")) andalso (not (Lmod =:= nil orelse Lmod =:= []))) of
-                        true -> xct_check_air(Lmod, Fname, Idxs, Ovr, Declass);
+                        true -> xct_check_air_opts(Lmod, Fname, Idxs, Ovr, Declass, RtMode);
                         false -> {values, true, "skipped", nil, Fname}
                     end,
                     {values, Okb, Msgb, Vb} = case ((not (Level =:= "a")) andalso (not (Mir =:= nil orelse Mir =:= []))) of
-                        true -> xcb_check_mir(Lmod, Mir, Fname, Idxs, Ovr, Declass, RtTbls, Arch);
+                        true -> xcb_check_mir_opts(Lmod, Mir, Fname, Idxs, Ovr, Declass, RtTbls, Arch, RtMode);
                         false -> {values, true, "skipped", nil}
                     end,
                     Ok = case al_truthy(Oka) of true -> Okb; false -> nil end,
@@ -5792,11 +5956,10 @@ xcb_viol_class(M) ->
         end
     end.
 
-%% Run every spec against one dump file; runs structural AIR verification once per dump when AIR-L is present,
-%% prints the report and returns (pair passed failed) report counts.
+%% Run every spec against one dump file (`rt-mode` permits privileged runtime AIR/MIR); returns `(pair passed failed)`.
 % !caps: (!io !fs-ro !try)
-% -spec xcb_run_dump(string(), list(), string(), string(), list(), list()) -> any().
-xcb_run_dump(Path, Specs, Tag, Level, Declass, RtTbls) ->
+% -spec xcb_run_dump_opts(string(), list(), string(), string(), list(), list(), boolean()) -> any().
+xcb_run_dump_opts(Path, Specs, Tag, Level, Declass, RtTbls, RtMode) ->
     {values, Ok, Form, Err} = xcb_read_dump(Path),
     case (Ok =:= nil orelse Ok =:= []) of
         true ->
@@ -5805,7 +5968,7 @@ xcb_run_dump(Path, Specs, Tag, Level, Declass, RtTbls) ->
         false ->
             {values, Okd, Lmod, _Mir, _Derr, _Arch} = xcb_split_dump(Form),
             {values, Okv, Verr, _Nfv} = case (al_truthy(Okd) andalso (not (Lmod =:= nil orelse Lmod =:= []))) of
-                true -> xav_air_verify_mod_opts(Lmod, nil);
+                true -> xav_air_verify_mod_ex(Lmod, nil, RtMode);
                 false -> {values, true, "OK", 0}
             end,
             Aerr = case al_truthy(Okv) of
@@ -5813,7 +5976,7 @@ xcb_run_dump(Path, Specs, Tag, Level, Declass, RtTbls) ->
                 false -> Verr
             end,
             xav_list_fold(
-                fun(Acc, Spec) -> {values, Okc, Lines} = xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, true, Aerr),
+                fun(Acc, Spec) -> {values, Okc, Lines} = xcb_check_form_pre(Form, Spec, Tag, Level, Declass, RtTbls, true, Aerr, RtMode),
                     xav_list_fold(
                         fun(A, L) -> print(L),
                             A end,
@@ -5828,6 +5991,12 @@ xcb_run_dump(Path, Specs, Tag, Level, Declass, RtTbls) ->
                 Specs
             )
     end.
+
+%% Run every spec against one unprivileged dump file; returns (pair passed failed) report counts.
+% !caps: (!io !fs-ro !try)
+% -spec xcb_run_dump(string(), list(), string(), string(), list(), list()) -> any().
+xcb_run_dump(Path, Specs, Tag, Level, Declass, RtTbls) ->
+    xcb_run_dump_opts(Path, Specs, Tag, Level, Declass, RtTbls, nil).
 
 %% CT mode over a source file: dump -O1 and -O2 AIR-L/MIR with the compiler, then check both: (pair passed failed).
 %% With a64-p the dumps carry post-RA AArch64 MIR and the report tags are a64-O1 / a64-O2.

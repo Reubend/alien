@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 109 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -829,13 +829,25 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_is_null(xa_air_rt_in_list_p("windows", ch)));
 }
 
-/// True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
-/// AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+/// True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+/// hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
 [[nodiscard]] AlVal xa_air_rt_target_a64_hw_aead_p(auto target) {
   const auto ch = xa_air_rt_target_chain(target);
   return ((!(al_is_null(xa_air_rt_in_list_p("aarch64", ch)))) &&
     al_is_null(xa_air_rt_in_list_p("windows", ch)) &&
+    al_is_null(xa_air_rt_in_list_p("freestanding", ch)) &&
     (!al_truthy(xa_air_rt_target_apple_p(target))));
+}
+
+/// True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD.
+[[nodiscard]] AlVal xa_air_rt_target_apple_a64_p(auto target) {
+  const auto ch = xa_air_rt_target_chain(target);
+  return al_and(
+    (!(al_is_null(xa_air_rt_in_list_p("aarch64", ch)))),
+    [&]() -> AlVal {
+      return xa_air_rt_target_apple_p(target);
+    }
+  );
 }
 
 /// Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
@@ -879,6 +891,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else if (al_truthy(xa_air_rt_target_a64_hw_aead_p(target))) {
         return xa_append_fast(
           xa_append_fast(f0, xa_air_rt_w1d_aead_a64_stubs()),
+          xa_air_rt_w1d_modexp_nonx64_stubs()
+        );
+      } else if (al_truthy(xa_air_rt_target_apple_a64_p(target))) {
+        return xa_append_fast(
+          xa_append_fast(f0, xa_air_rt_w1d_aead_apple_stubs()),
           xa_air_rt_w1d_modexp_nonx64_stubs()
         );
       } else {
@@ -1346,6 +1363,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       sexp("ext_bytes_f32_certify_slab", int64_t{5}, "rt_b_ext_bytes_f32_certify_slab"),
       sexp("ffi_secret_alloc", int64_t{1}, "rt_ffi_secret_alloc"),
       sexp("ffi_zeroize", int64_t{2}, "rt_ffi_zeroize"),
+      sexp("ffi_aes128_gcm_seal", int64_t{12}, "rt_ffi_zc_aes128_gcm_seal"),
+      sexp("ffi_aes128_gcm_open", int64_t{12}, "rt_ffi_zc_aes128_gcm_open"),
+      sexp("ffi_aes256_gcm_seal", int64_t{12}, "rt_ffi_zc_aes256_gcm_seal"),
+      sexp("ffi_aes256_gcm_open", int64_t{12}, "rt_ffi_zc_aes256_gcm_open"),
+      sexp("ffi_chacha20_poly1305_seal", int64_t{12}, "rt_ffi_zc_chacha20_poly1305_seal"),
+      sexp("ffi_chacha20_poly1305_open", int64_t{12}, "rt_ffi_zc_chacha20_poly1305_open"),
+      sexp("ffi_sha256", int64_t{4}, "rt_ffi_zc_sha256"),
+      sexp("ffi_hmac_sha256", int64_t{6}, "rt_ffi_zc_hmac_sha256"),
       sexp("sys_fd_read_ptr", int64_t{3}),
       sexp("sys_fd_read_exact_ptr", int64_t{3}),
       sexp("sys_fd_write_ptr", int64_t{3}),
