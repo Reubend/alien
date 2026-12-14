@@ -112,8 +112,16 @@
                        ((r/Err why) nil)
                        ((r/Ok st) (r/err-p (ins/gnss-eskf-step st (fv 0.0 0.0 -9.8 0.0 0.0 0.0) 0.01 0.0 0.0
                                              (fv 1.0e-6 1.0e-8 0.0 0.0) fix lim)))))
-         (p-rejected (r/err-p (ins/gnss-eskf-init 9 seed bad-p lim))))
-    (if (and r-rejected p-rejected) "SINGULAR_REJECTED" "SINGULAR_ACCEPTED")))
+         (p-rejected (r/err-p (ins/gnss-eskf-init 9 seed bad-p lim)))
+         (p0-rejected (r/err-p (ins/gnss-eskf-init 9 seed
+                                 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set p9 0 2401.0) 1 49.0) 9 49.0) 10 1.0) lim)))
+         (p6-rejected (r/err-p (ins/gnss-eskf-init 9 seed
+                                 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set p9 60 2401.0) 61 49.0) 69 49.0) 70 1.0) lim)))
+         (sub-off (f64* 49.0 1.5717277847026297e-162))
+         (ps-rejected (r/err-p (ins/gnss-eskf-init 9 seed
+                                 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set p9
+                                   0 2401.0) 1 sub-off) 9 sub-off) 10 5e-324) 20 1e18) lim))))
+    (if (and r-rejected p-rejected p0-rejected p6-rejected ps-rejected) "SINGULAR_REJECTED" "SINGULAR_ACCEPTED")))
 
 ;; Emits a single exact transcript once all the independent regression checks pass.
 (def main () -> str
