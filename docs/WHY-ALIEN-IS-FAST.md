@@ -247,7 +247,7 @@ All core codecs compile under `--caps none --strict-types` using one zero-GC too
 - **Scorecard & audit scope ([`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), [`CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md)):**
   - Faster than OpenSSL 3.5.9 on **15/16** core crypto workloads (**1.06x-3.51x**) with SHA-NI hardware-floor parity on SHA-256 (**1,429** vs `1,425 MB/s`, `1.00x`, Alien faster 11/11 rounds), faster on all **11/11** TLS 1.3 SansIO, QUIC 1-RTT, and Noise AESGCM protocol workloads (**1.02x-2.09x**: `2,161 MB/s` QUIC 1-RTT 1200B `1.13x`, `4,271 MB/s` QUIC 1-RTT 16KiB `1.02x`, `4,231 MB/s` Noise AESGCM `1.07x`, `1,784 ops/s` PQ mTLS `2.09x`), and faster on all **6/6** `bench/crypto_proto` workloads (**1.10x-10.70x** vs C across 4 distinct quiet cores).
   - Faster than Go 1.27.3 on **14/15** Go-supported workloads (**1.18x-4.59x**) and at SHA-NI hardware-floor parity on SHA-256 (**1,429** vs `1,432 MB/s`, `1.00x`, Go faster 10/11 rounds by about 0.2%; `1.471e9` vs `1.476e9` core cycles against a `1.460e9` `sha256rnds2` chain floor, OpenSSL `1.480e9`).
-  - Verified against 86,781+ OpenSSL differential checks, **32** Lean 4.36.0 proof files (**1,440** public theorems with zero unproven gaps), and **7/7** live OpenSSL 3.5.9 `libssl` interop cases; built-in cryptography is new, still hardening, and not yet externally audited or FIPS 140-3 validated.
+  - Verified against 86,781+ OpenSSL differential checks, **32** Lean 4.36.0 proof files (**1,440** public theorems with zero unproven gaps), and **7/7** live OpenSSL 3.5.9 `libssl` interop cases; built-in cryptography is not externally audited or FIPS 140-3 validated.
 
 ---
 
