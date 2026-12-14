@@ -1481,7 +1481,9 @@
            (l (xa-be-x64-r15b-jmp-lbl ins)))
       (cond
         ((or (fx= op 9) (fx= op 59) (fx= op 53) (fx= op 60)) nil)
-        ((and pfx (xa-be-x64-r15b-pfx-ins-p ins) (or (null l) (equal l "rt_sb_stack_err") (has defs l)))
+        ((and pfx (xa-be-x64-r15b-pfx-ins-p ins)
+              (or (null l) (equal l "rt_sb_stack_err")
+                  (and (has defs l) (not (member l bad)) (not (member l pend)))))
          (cond
            ((fx= op 0) (xa-be-x64-r15b-ir-ok-p (cdr ir) t defs bad (cons (nth 1 ins) pend)))
            ((or (xa-be-x64-r15b-tc-op-p op) (equal l "rt_sb_stack_err"))
@@ -1574,6 +1576,10 @@
                  (not (xa-be-x64-r15b-st-ok
                         (list (list 0 "f") (list 70 11 504) (list 22 4 11) (list 0 ".Lg") (list 5 "be" "rt_sb_stack_err")
                               (list 0 ".L1") (list 1 15 7) (list 7 ".Lg") (list 21)))))
+               (cons "r15b-prefix-back-jump-bounce-rejected"
+                 (not (xa-be-x64-r15b-st-ok
+                        (list (list 0 "f") (list 150 224 0) (list 0 ".Lp") (list 5 "e" "f")
+                              (list 0 ".L1") (list 1 15 7) (list 7 ".Lp") (list 21)))))
                (cons "r15b-duplicate-or-missing-sub-rejected"
                  (and (not (xa-be-x64-r15b-frame-ok-p
                              (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 3) (list 3 5 -16 15))))

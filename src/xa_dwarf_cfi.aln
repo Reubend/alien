@@ -840,7 +840,8 @@
          (csr (cond
                 ((not (car dec)) nil)
                 (a64 (if (fx= seed (xa-dwc-st-entry-a64)) (xa-dwa-cs-scan s off fnlen evs1 tgts) nil))
-                (t (xa-dwc-cs-scan evs1 0 0 -1 nil tgts))))
+                ((fx= seed (xa-dwc-st-entry)) (xa-dwc-cs-scan-checked s off fnlen evs1 tgts))
+                (t nil)))
          (evs (cond
                 ((null csr) evs1)
                 (a64 (xa-dwa-cs-mark evs1 (cdr csr) nil))
@@ -864,42 +865,235 @@
 (def xa-dwc-cs-reg-p (r) (or (fx= r 3) (and (fx>= r 12) (fx<= r 15))))
 
 ;; Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
-;; `mov rbp, rsp` (the optional slot-count push allowed), 3 among the register pushes, 4 among a raw frame's
-;; distinct `mov [rbp-d], reg` saves inside its `sub rsp` area (slot `16 + d` below the CFA); `sp` = CFA - rsp after the
-;; previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed `(dwarf-reg . slot)` saves,
-;; `tgts` the internal branch targets (none may land inside the prologue). Returns `(saves . completing-offset)`.
-(def xa-dwc-cs-scan (evs phase sp end acc tgts)
+;; `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
+;; raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
+;; never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
+;; `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
+;; (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+(def xa-dwc-cs-scan-acc (evs phase sp end acc tgts)
   (if (null evs)
-    (xa-dwc-cs-result acc)
+    (if (null acc) nil (cons (fx>= phase 4) acc))
     (let* ((ev (car evs))
            (k (xa-dwc-pk-kind (cdr ev)))
            (a (xa-dwc-pk-arg (cdr ev)))
            (adj (fx= (car ev) end))
            (nend (fx+ (car ev) (xa-dwc-pk-len (cdr ev)))))
       (cond
-        ((and (fx= phase 0) (or (fx= k 10) (fx= k 23))) (xa-dwc-cs-scan (cdr evs) 0 8 -1 nil tgts))
-        ((and (fx= phase 0) (fx= k 1) (fx= a 5)) (xa-dwc-cs-scan (cdr evs) 1 16 nend nil tgts))
+        ((and (fx= phase 0) (or (fx= k 10) (fx= k 23))) (xa-dwc-cs-scan-acc (cdr evs) 0 8 -1 nil tgts))
+        ((and (fx= phase 0) (fx= k 1) (fx= a 5)) (xa-dwc-cs-scan-acc (cdr evs) 1 16 nend nil tgts))
         ((fx= phase 0) nil)
-        ((not adj) (xa-dwc-cs-result acc))
-        ((xa-dwc-cs-target-in-p tgts (car ev)) (if (xa-dwc-cs-consumes-p phase k a sp acc) nil (xa-dwc-cs-result acc)))
-        ((and (fx= phase 1) (fx= k 5)) (xa-dwc-cs-scan (cdr evs) 2 sp nend nil tgts))
-        ((and (fx= phase 2) (fx= k 1) (fx= a 16)) (xa-dwc-cs-scan (cdr evs) 3 (fx+ sp 8) nend nil tgts))
+        ((not adj) (if (null acc) nil (cons (fx>= phase 4) acc)))
+        ((xa-dwc-cs-target-in-p tgts (car ev))
+         (cond
+           ((fx>= phase 4) (if (null acc) nil (cons t acc)))
+           ((xa-dwc-cs-consumes-p phase k a sp acc) nil)
+           (t (if (null acc) nil (cons nil acc)))))
+        ((and (fx= phase 1) (fx= k 5)) (xa-dwc-cs-scan-acc (cdr evs) 2 sp nend nil tgts))
+        ((and (fx= phase 2) (fx= k 1) (fx= a 16)) (xa-dwc-cs-scan-acc (cdr evs) 3 (fx+ sp 8) nend nil tgts))
         ((and (fx>= phase 2) (fx<= phase 3) (fx= k 1) (xa-dwc-cs-reg-p a))
-         (xa-dwc-cs-scan (cdr evs) 3 (fx+ sp 8) nend (cons (vec a (fx+ sp 8) (car ev)) acc) tgts))
-        ((and (fx>= phase 2) (fx<= phase 3) (fx= k 3) (null acc)) (xa-dwc-cs-scan (cdr evs) 4 (fx+ sp a) nend nil tgts))
-        ((and (fx= phase 4) (fx= k 23) (fx<= (fx+ 16 (fxshr a 5)) sp) (not (xa-dwc-cs-has-reg-p acc (fxand a 31)))
-              (not (xa-dwc-cs-has-slot-p acc (fx+ 16 (fxshr a 5)))))
-         (xa-dwc-cs-scan (cdr evs) 4 sp nend (cons (vec (fxand a 31) (fx+ 16 (fxshr a 5)) (car ev)) acc) tgts))
-        (t (xa-dwc-cs-result acc))))))
+         (xa-dwc-cs-scan-acc (cdr evs) 3 (fx+ sp 8) nend (cons (vec a (fx+ sp 8) (car ev)) acc) tgts))
+        ((and (fx>= phase 2) (fx<= phase 3) (fx= k 3) (null acc))
+         (xa-dwc-cs-scan-acc (cdr evs) (if (fx= phase 3) 5 4) (fx+ sp a) nend nil tgts))
+        ((and (fx>= phase 4) (fx= k 23)
+              (let ((slot (fx+ 16 (fxshr a 5)))
+                    (r (fxand a 31)))
+                (and (fx>= slot (if (fx= phase 5) 32 24)) (fx<= slot sp)
+                     (not (xa-dwc-cs-has-reg-p acc r)) (not (xa-dwc-cs-has-slot-p acc slot)))))
+         (xa-dwc-cs-scan-acc (cdr evs) phase sp nend (cons (vec (fxand a 31) (fx+ 16 (fxshr a 5)) (car ev)) acc) tgts))
+        (t (if (null acc) nil (cons (fx>= phase 4) acc)))))))
 
-;; True when xa-dwc-cs-scan would take event kind `k` (arg `a`) into the prologue at `phase`: a branch target there
-;; enters the prologue midway (no rules), while one on the first body instruction keeps the completed saves.
+;; Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+(def xa-dwc-cs-scan (evs phase sp end acc tgts)
+  (let ((r (xa-dwc-cs-scan-acc evs phase sp end acc tgts)))
+    (if (null r) nil (xa-dwc-cs-result (cdr r)))))
+
+;; Scan the prologue of `[off, off+fnlen)` and, for raw-frame `mov [rbp-d], reg` saves, drop any trailing candidate
+;; whose `[rbp-d]` slot is written or address-taken later in the body (such as `l.cpu.has`'s `tmp0` scratch save).
+(def xa-dwc-cs-scan-checked (s off fnlen evs tgts)
+  (let ((r (xa-dwc-cs-scan-acc evs 0 0 -1 nil tgts)))
+    (cond
+      ((null r) nil)
+      ((not (car r)) (xa-dwc-cs-result (cdr r)))
+      (t
+       (let* ((acc (cdr r))
+              (last-off (at (car acc) 2))
+              (pk (xa-dwc-decode s (fx+ off last-off) (fx+ off fnlen)))
+              (start (fx+ (fx+ off last-off) (xa-dwc-pk-len pk)))
+              (saves (xa-dwc-cs-saves acc nil))
+              (bad (xa-dwc-cs-raw-clobbers s start (fx+ off fnlen) saves 0 nil)))
+         (if (eq bad 'all)
+           nil
+           (xa-dwc-cs-result (xa-dwc-cs-keep-clean (reverse acc) bad nil))))))))
+
+;; True when `saves` (`(reg . slot)` list) contains the exact `(r . slot)` pair.
+(def xa-dwc-cs-match-save-p (saves r slot)
+  (cond
+    ((null saves) nil)
+    ((and (fx= (car (car saves)) r) (fx= (cdr (car saves)) slot)) t)
+    (t (xa-dwc-cs-match-save-p (cdr saves) r slot))))
+
+;; True when a write/lea covering `[disp, disp+w)` relative to `rbp` overlaps CFA slot `slot` (`[rbp-(slot-16), +8)`).
+(def xa-dwc-cs-slot-hit-p (slot disp w)
+  (let ((lo (fx- 16 slot)))
+    (and (fx< disp (fx+ lo 8)) (fx> (fx+ disp w) lo))))
+
+;; True when any `(disp . w)` entry in `bad` overlaps CFA slot `slot`.
+(def xa-dwc-cs-slot-clob-p (slot bad)
+  (cond
+    ((null bad) nil)
+    ((xa-dwc-cs-slot-hit-p slot (car (car bad)) (cdr (car bad))) t)
+    (t (xa-dwc-cs-slot-clob-p slot (cdr bad)))))
+
+;; Keep the longest forward prefix of raw-frame save records `fwd` whose slots are never clobbered in `bad`, returned
+;; reversed (matching `xa-dwc-cs-result`).
+(def xa-dwc-cs-keep-clean (fwd bad acc)
+  (cond
+    ((null fwd) acc)
+    ((xa-dwc-cs-slot-clob-p (at (car fwd) 1) bad) acc)
+    (t (xa-dwc-cs-keep-clean (cdr fwd) bad (cons (car fwd) acc)))))
+
+;; True when the ModRM memory operand at `j` is SIB-indexed with base `rbp` (`mod` 1 or 2, `rm=4`, `base=5`, no REX.B).
+(def xa-dwc-mem-rbp-sib-p (s j rex end)
+  (let* ((m (char-code-at s j))
+         (md (fxshr m 6)))
+    (and (or (fx= md 1) (fx= md 2)) (fx= (fxand m 7) 4) (fx= (fxand rex 1) 0) (fx< (fx+ j 1) end)
+         (fx= (fxand (char-code-at s (fx+ j 1)) 7) 5))))
+
+;; Classify the `[rbp + disp]` write/lea range of a memory ModRM at `j` of width `w`: `(disp . w)`, `'all` for an
+;; indexed `rbp` SIB write, or nil when the operand does not address `rbp`.
+(def xa-dwc-rbp-wr-modrm (s j rex end w)
+  (cond
+    ((or (fx<= w 0) (fx>= j end) (fx= (fxshr (char-code-at s j) 6) 3)) nil)
+    ((xa-dwc-mem-rbp-p s j rex) (cons (xa-dwc-mem-disp s j) w))
+    ((xa-dwc-mem-rbp-sib-p s j rex end) 'all)
+    (t nil)))
+
+;; Write width (bytes) of a 1-byte opcode `op` whose ModRM reg field is `reg` when writing to memory (or `lea`), else 0.
+(def xa-dwc-wr-w-1b (op reg)
+  (cond
+    ((and (fx< op 56) (fx<= (fxand op 7) 1)) 8)
+    ((and (fx>= op 128) (fx<= op 131) (not (fx= reg 7))) 8)
+    ((or (fx= op 134) (fx= op 135) (fx= op 136) (fx= op 137) (fx= op 140) (fx= op 141) (fx= op 143)
+         (fx= op 192) (fx= op 193) (fx= op 198) (fx= op 199) (and (fx>= op 208) (fx<= op 211))) 8)
+    ((and (or (fx= op 246) (fx= op 247)) (or (fx= reg 2) (fx= reg 3))) 8)
+    ((and (or (fx= op 254) (fx= op 255)) (fx<= reg 1)) 8)
+    (t 0)))
+
+;; Write width (bytes) of a `0F xx` opcode `op` with prefix flags `fl` and ModRM reg field `reg`, else 0.
+(def xa-dwc-wr-w-0f (op reg fl)
+  (cond
+    ((or (fx= op 17) (fx= op 19) (fx= op 23) (fx= op 41) (fx= op 43) (fx= op 127) (fx= op 214) (fx= op 231)
+         (and (fx= op 126) (fx= (fxand fl 4) 0))) 16)
+    ((or (and (fx>= op 144) (fx<= op 159)) (fx= op 164) (fx= op 165) (fx= op 171) (fx= op 172) (fx= op 173)
+         (fx= op 176) (fx= op 177) (fx= op 179) (fx= op 187) (fx= op 192) (fx= op 193)
+         (and (fx= op 186) (fx>= reg 5))) 8)
+    (t 0)))
+
+;; Write width (bytes) of a VEX/EVEX opcode `op` in map `mp` with pp field `pp`, else 0.
+(def xa-dwc-wr-w-vex (mp op pp)
+  (cond
+    ((and (fx= mp 1)
+          (or (fx= op 17) (fx= op 19) (fx= op 23) (fx= op 41) (fx= op 43) (fx= op 127) (fx= op 214) (fx= op 231)
+              (and (fx= op 126) (not (fx= pp 2))))) 32)
+    ((and (fx= mp 3) (or (and (fx>= op 20) (fx<= op 23)) (fx= op 25) (fx= op 29) (fx= op 57))) 16)
+    (t 0)))
+
+;; `[rbp + disp]` write/lea range `(disp . w)` or `'all` of the instruction starting at `i` (after prefixes `fl`/`rex`),
+;; or nil when it does not write or take the address of an `rbp`-relative stack slot.
+(def xa-dwc-rbp-wr-pfx (s st i end fl rex)
+  (if (or (fx>= i end) (fx> (fx- i st) 14))
+    nil
+    (let ((b (char-code-at s i)))
+      (cond
+        ((xa-dwc-legacy-pfx-p b)
+         (xa-dwc-rbp-wr-pfx s st (fx+ i 1) end
+           (fxor fl (cond ((fx= b 102) 1) ((fx= b 103) 2) ((fx= b 243) 4) ((fx= b 242) 8) (t 0))) 0))
+        ((and (fx>= b 64) (fx<= b 79)) (xa-dwc-rbp-wr-pfx s st (fx+ i 1) end fl b))
+        ((fx= b 15) (xa-dwc-rbp-wr-0f s (fx+ i 1) end fl rex))
+        ((and (fx= rex 0) (or (fx= b 196) (fx= b 197) (fx= b 98))) (xa-dwc-rbp-wr-vex s i end b))
+        (t
+         (let* ((code (fx- (char-code-at (xa-dwc-op1-tbl) b) 48))
+                (j (fx+ i 1)))
+           (if (or (fx= (fxand code 1) 0) (fx>= j end))
+             nil
+             (xa-dwc-rbp-wr-modrm s j rex end (xa-dwc-wr-w-1b b (fxand (fxshr (char-code-at s j) 3) 7))))))))))
+
+;; `[rbp + disp]` write/lea range of a `0F` instruction whose second opcode byte is at `i`.
+(def xa-dwc-rbp-wr-0f (s i end fl rex)
+  (if (fx>= i end)
+    nil
+    (let ((op (char-code-at s i)))
+      (cond
+        ((or (fx= op 56) (fx= op 58))
+         (if (fx>= (fx+ i 2) end)
+           nil
+           (let ((op3 (char-code-at s (fx+ i 1)))
+                 (j (fx+ i 2)))
+             (xa-dwc-rbp-wr-modrm s j rex end
+               (if (or (and (fx= op 56) (fx= op3 241)) (and (fx= op 58) (fx>= op3 20) (fx<= op3 23))) 8 0)))))
+        (t
+         (let* ((code (fx- (char-code-at (xa-dwc-op2-tbl) op) 48))
+                (j (fx+ i 1)))
+           (if (or (fx= (fxand code 1) 0) (fx>= j end))
+             nil
+             (xa-dwc-rbp-wr-modrm s j rex end (xa-dwc-wr-w-0f op (fxand (fxshr (char-code-at s j) 3) 7) fl)))))))))
+
+;; `[rbp + disp]` write/lea range of a VEX/EVEX instruction whose escape byte `b` is at `i`.
+(def xa-dwc-rbp-wr-vex (s i end b)
+  (cond
+    ((and (fx= b 197) (fx< (fx+ i 3) end))
+     (let ((p (char-code-at s (fx+ i 1))))
+       (xa-dwc-rbp-wr-modrm s (fx+ i 3) (if (fx>= p 128) 64 68) end
+         (xa-dwc-wr-w-vex 1 (char-code-at s (fx+ i 2)) (fxand p 3)))))
+    ((and (fx= b 196) (fx< (fx+ i 4) end))
+     (let* ((p0 (char-code-at s (fx+ i 1)))
+            (p1 (char-code-at s (fx+ i 2)))
+            (rex (fxor 64 (fxor (fxxor (fxand (fxshr p0 5) 7) 7) (if (fx>= p1 128) 8 0)))))
+       (xa-dwc-rbp-wr-modrm s (fx+ i 4) rex end
+         (xa-dwc-wr-w-vex (fxand p0 31) (char-code-at s (fx+ i 3)) (fxand p1 3)))))
+    ((and (fx= b 98) (fx< (fx+ i 5) end))
+     (let* ((p0 (char-code-at s (fx+ i 1)))
+            (p1 (char-code-at s (fx+ i 2)))
+            (rex (fxor 64 (fxor (fxxor (fxand (fxshr p0 5) 7) 7) (if (fx>= p1 128) 8 0)))))
+       (xa-dwc-rbp-wr-modrm s (fx+ i 5) rex end
+         (xa-dwc-wr-w-vex (fxand p0 7) (char-code-at s (fx+ i 4)) (fxand p1 3)))))
+    (t nil)))
+
+;; Scan `[i, end)` after the candidate raw-frame prologue saves and collect every `[rbp + disp]` write/lea `(disp . w)`
+;; (or `'all` on an indexed `rbp` write), exempting identical saves inside a shrink-wrapped duplicate prologue (`dup`).
+(def xa-dwc-cs-raw-clobbers (s i end saves dup acc)
+  (if (fx>= i end)
+    acc
+    (let ((pk (xa-dwc-decode s i end)))
+      (if (fx= pk 0)
+        'all
+        (let* ((len (xa-dwc-pk-len pk))
+               (k (xa-dwc-pk-kind pk))
+               (a (xa-dwc-pk-arg pk))
+               (ni (fx+ i len))
+               (dup-save (and (fx= dup 4) (fx= k 23)
+                              (xa-dwc-cs-match-save-p saves (fxand a 31) (fx+ 16 (fxshr a 5)))))
+               (ndup (cond
+                       (dup-save 4)
+                       ((and (fx= k 1) (fx= a 5)) 1)
+                       ((and (fx= dup 1) (fx= k 5)) 2)
+                       ((and (fx= dup 2) (fx= k 1) (fx= a 16)) 3)
+                       ((and (or (fx= dup 2) (fx= dup 3)) (fx= k 3)) 4)
+                       (t 0))))
+          (if dup-save
+            (xa-dwc-cs-raw-clobbers s ni end saves 4 acc)
+            (let ((wr (xa-dwc-rbp-wr-pfx s i i end 0 0)))
+              (cond
+                ((eq wr 'all) 'all)
+                ((null wr) (xa-dwc-cs-raw-clobbers s ni end saves ndup acc))
+                (t (xa-dwc-cs-raw-clobbers s ni end saves ndup (cons wr acc)))))))))))
+
+;; True when xa-dwc-cs-scan-acc would take event kind `k` (arg `a`) into the frame setup at `phase` (1..3): a branch
+;; target there enters the prologue midway (no rules), while one on the first body instruction keeps completed saves.
 (def xa-dwc-cs-consumes-p (phase k a sp acc)
   (or (and (fx= phase 1) (fx= k 5))
       (and (fx= phase 2) (fx= k 1) (fx= a 16))
-      (and (fx>= phase 2) (fx<= phase 3) (or (and (fx= k 1) (xa-dwc-cs-reg-p a)) (and (fx= k 3) (null acc))))
-      (and (fx= phase 4) (fx= k 23) (fx<= (fx+ 16 (fxshr a 5)) sp) (not (xa-dwc-cs-has-reg-p acc (fxand a 31)))
-           (not (xa-dwc-cs-has-slot-p acc (fx+ 16 (fxshr a 5)))))))
+      (and (fx>= phase 2) (fx<= phase 3) (or (and (fx= k 1) (xa-dwc-cs-reg-p a)) (and (fx= k 3) (null acc))))))
 
 ;; True when the reversed save records `acc` already hold register `r` (a second store is not a prologue save).
 (def xa-dwc-cs-has-reg-p (acc r)
