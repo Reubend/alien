@@ -1187,7 +1187,9 @@
          (check-int "mode-5 framer-wanted reports remaining body bytes" 4990 (lsp/framer-wanted fr2))
          (check-int "mode-5 framer-pending reports accumulated body bytes" 10 (lsp/framer-pending fr2))
          (check-int "mode-5 framer joins 500 chunks once into exact body" 5000 (len m1))
-         (check-eq "mode-5 framer preserves trailing next message" "{}" m2))))
+         (check-eq "mode-5 framer preserves trailing next message" "{}" m2)
+         (check "lsp_util split-on empty sep returns single piece without hanging"
+           (equal (lu/split-on "abc" "" 0 nil) (list "abc"))))))
 
 (def main () -> str
   (if (and (test-json) (test-framing) (test-positions) (test-uris) (test-reader) (test-index) (test-protocol) (test-features)

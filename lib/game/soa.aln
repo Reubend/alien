@@ -16,11 +16,22 @@
   (def- abs-f64 ((x f64)) -> f64
     (if (f64< x 0.0) (f64- 0.0 x) x))
 
-  ;; SIMD128 / AVX2 in-place Euler integration: pos[i] += dt * vel[i] (no-op on non-finite dt).
-  (def soa-integrate-axis! ((dt f64) (vel f64-vec) (pos !f64-vec)) -> !f64-vec
-    (if (not (finite-f64? dt))
+  ;; Bounded fallback Euler integration when `vel` and `pos` lengths differ (never traps OOB).
+  (def- integrate-axis-loop ((dt f64) (vel f64-vec) (pos !f64-vec) (i i64) (n i64)) -> !f64-vec
+    (if (fx>= i n)
       pos
-      (f64-vec-axpy dt vel pos)))
+      (let ((cur (f64-vec-ref pos i)))
+        (integrate-axis-loop dt vel (f64-vec-set pos i (f64+ cur (f64* dt (f64-vec-ref vel i))))
+                             (fx+ i 1) n))))
+
+  ;; SIMD128 / AVX2 in-place Euler integration: pos[i] += dt * vel[i] (no-op on non-finite dt; bounds-safe on length mismatch).
+  (def soa-integrate-axis! ((dt f64) (vel f64-vec) (pos !f64-vec)) -> !f64-vec
+    (let ((lv (len vel))
+          (lp (len pos)))
+      (cond
+        ((not (finite-f64? dt)) pos)
+        ((fx= lv lp) (f64-vec-axpy dt vel pos))
+        (t (integrate-axis-loop dt vel pos 0 (min2 lv lp))))))
 
   ;; Deterministic X-axis coordinate seeder over [0, w].
   (def- seed-x-loop ((v !f64-vec) (i i64) (n i64) (rng i64) (w f64)) -> !f64-vec

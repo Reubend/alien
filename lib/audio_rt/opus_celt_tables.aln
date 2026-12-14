@@ -242,9 +242,12 @@
       (let ((bs (fxshr (fx- (rc/ec-ilog val) 1) 1)))
         (isqrt-loop val 0 (fxshl 1 bs) bs))))
 
-  ;; Signed division rounding toward zero (`celt_sudiv`).
+  ;; Signed division rounding toward zero (`celt_sudiv`); returns 0 on zero divisor.
   (def celt-sudiv ((n i64) (d i64)) -> i64
-    (if (fx< n 0) (fx- 0 (fx/ (fx- 0 n) d)) (fx/ n d)))
+    (cond
+      ((fx= d 0) 0)
+      ((fx< n 0) (fx- 0 (fx/ (fx- 0 n) d)))
+      (t (fx/ n d))))
 
   ;; Exact `FRAC_MUL16(a, b) = (16384 + a * b) >> 15` (arithmetic shift right).
   (def celt-frac-mul16 ((a i64) (b i64)) -> i64
@@ -258,12 +261,16 @@
            (res (fx+ (fx- 32767 x2) (celt-frac-mul16 x2 p2))))
       (fx+ 1 res)))
 
-  ;; Exact `bitexact_log2tan(isin, icos)` matching `celt/bands.c`.
+  ;; Shift `v` left by `sh` when `sh >= 0`, or right by `-sh` when `sh < 0` (avoids negative shift amounts).
+  (def- shift-signed ((v i64) (sh i64)) -> i64
+    (if (fx>= sh 0) (fxshl v sh) (fxshr v (fx- 0 sh))))
+
+  ;; Exact `bitexact_log2tan(isin, icos)` matching `celt/bands.c` (safe for non-positive or >15-bit inputs).
   (def celt-bitexact-log2tan ((isin i64) (icos i64)) -> i64
     (let* ((lc (rc/ec-ilog icos))
            (ls (rc/ec-ilog isin))
-           (ic (fxshl icos (fx- 15 lc)))
-           (is (fxshl isin (fx- 15 ls)))
+           (ic (shift-signed icos (fx- 15 lc)))
+           (is (shift-signed isin (fx- 15 ls)))
            (ts (celt-frac-mul16 is (fx+ (celt-frac-mul16 is -2597) 7932)))
            (tc (celt-frac-mul16 ic (fx+ (celt-frac-mul16 ic -2597) 7932))))
       (fx- (fx+ (fxshl (fx- ls lc) 11) ts) tc)))

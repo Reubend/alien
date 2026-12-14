@@ -1370,6 +1370,73 @@
                 (_ nil))))
     (and ok1 ok2)))
 
+;; Append `k` 12-byte benign advancing back-edges (`add ecx,1; cmp ecx,0; jl -12`) onto `sb`.
+(def- push-benign-be ((sb !strbuf) (k i64)) -> !strbuf
+  (if (fx<= k 0) sb
+    (push-benign-be
+      (strbuf-push-u32!
+        (strbuf-push-byte! (strbuf-push-byte!
+          (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte!
+            (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 131) 193) 1)
+            131) 249) 0)
+          15) 140)
+        4294967284)
+      (fx- k 1))))
+
+;; Shift ELF symbol offsets/size after inserting `delta` bytes inside `target` starting at `t-off`.
+(def- shift-be-syms ((ss (list od/DecSym)) (target str) (t-off i64) (delta i64) (acc (list oe/ObjSym))) -> (list oe/ObjSym)
+  (if (null ss) (reverse acc)
+    (let* ((s (car ss)) (nm (od/decsym-name s)) (sh (od/decsym-shndx s))
+           (val (od/decsym-val s)) (sz (od/decsym-size s)) (glob (fx= (od/decsym-bind s) 1)))
+      (cond
+        ((or (fx= sh 0) (equal nm "")) (shift-be-syms (cdr ss) target t-off delta acc))
+        ((equal nm target)
+         (shift-be-syms (cdr ss) target t-off delta (cons (oe/make-objsym nm sh val (fx+ sz delta) glob) acc)))
+        ((and (fx= sh 1) (fx> val t-off))
+         (shift-be-syms (cdr ss) target t-off delta (cons (oe/make-objsym nm sh (fx+ val delta) sz glob) acc)))
+        (t (shift-be-syms (cdr ss) target t-off delta (cons (oe/make-objsym nm sh val sz glob) acc)))))))
+
+;; Shift ELF relocations at or past `ins-at` by `delta`.
+(def- shift-be-rels ((rs (list od/DecReloc)) (ins-at i64) (delta i64) (acc (list oe/ObjReloc))) -> (list oe/ObjReloc)
+  (if (null rs) (reverse acc)
+    (let* ((r (car rs)) (off (od/decreloc-off r)) (no (if (fx>= off ins-at) (fx+ off delta) off)))
+      (shift-be-rels (cdr rs) ins-at delta
+                     (cons (oe/make-objreloc no (od/decreloc-sym-name r) (od/decreloc-rtype r) (od/decreloc-addend r)) acc)))))
+
+;; Return byte offset of the `k`-th decoded instruction in `insns`.
+(def- insn-off-k ((insns (list dec/DecInsn)) (k i64)) -> i64
+  (if (or (null insns) (fx<= k 0))
+    (if (null insns) 0 (dec/decinsn-off (car insns)))
+    (insn-off-k (cdr insns) (fx- k 1))))
+
+;; Verify non-process back-edge cap fails closed (256 benign back-edges + unguarded `jmp self` cannot bypass `audit-x64-elf`).
+(def- t-x64-nonproc-be-cap () -> bool
+  (let ((p (kw1/w1-gain-mix t)))
+    (match (ex64/emit-x64-elf p)
+      ((res/Err _) nil)
+      ((res/Ok bs)
+       (match (od/decode-x64-elf64 bs)
+         ((res/Err _) nil)
+         ((res/Ok obj)
+          (if-some (sym (find-sym (od/decobj-syms obj) "adsp_w1_gain_mix_position"))
+            (let* ((txt (od/decobj-text obj)) (off (od/decsym-val sym)) (sz (od/decsym-size sym)))
+              (match (dec/decode-span txt off (fx+ off sz) 0)
+                ((res/Err _) nil)
+                ((res/Ok insns)
+                 (let* ((ins-at (insn-off-k insns 9))
+                        ((sb0 !strbuf) (push-benign-be (strbuf-new (fx+ (fx* 256 12) 5)) 256))
+                        (pfx (strbuf-to-str (strbuf-push-u32! (strbuf-push-byte! sb0 233) 4294967291)))
+                        (new-txt (cat (sub txt 0 ins-at) (cat pfx (sub txt ins-at (len txt)))))
+                        (new-syms (shift-be-syms (od/decobj-syms obj) "adsp_w1_gain_mix_position" off (len pfx) nil))
+                        (new-rels (shift-be-rels (od/decobj-relocs obj) ins-at (len pfx) nil)))
+                   (match (oe/emit-x64-elf64-reloc new-txt (od/decobj-rodata obj) (od/decobj-rodata-align obj) new-syms new-rels)
+                     ((res/Err _) nil)
+                     ((res/Ok bs2)
+                      (let ((errs (au/audit-x64-elf p bs2)))
+                        (and (not (null errs))
+                             (fx>= (string-find (car errs) "exceeds non-process cap 256" 0) 0)))))))))
+            nil)))))))
+
 ;; Entry point: returns 0 on full pass, or bitmask of failed suites.
 (def main () -> i64
   (let ((r0 (if (t-positive-audits) 0 1))
@@ -1387,5 +1454,6 @@
         (r12 (if (t-ymm-widen-soundness) 0 4096))
         (r13 (if (t-bulk-readout-soundness) 0 8192))
         (r14 (if (t-x64-obj-dec-bomb-guards) 0 16384))
-        (r15 (if (t-x64-audit-linear-guards) 0 32768)))
-    (fxor r0 (fxor r1 (fxor r2 (fxor r3 (fxor r4 (fxor r5 (fxor r6 (fxor r7 (fxor r8 (fxor r9 (fxor r10 (fxor r11 (fxor r12 (fxor r13 (fxor r14 r15)))))))))))))))))
+        (r15 (if (t-x64-audit-linear-guards) 0 32768))
+        (r16 (if (t-x64-nonproc-be-cap) 0 65536)))
+    (fxor r0 (fxor r1 (fxor r2 (fxor r3 (fxor r4 (fxor r5 (fxor r6 (fxor r7 (fxor r8 (fxor r9 (fxor r10 (fxor r11 (fxor r12 (fxor r13 (fxor r14 (fxor r15 r16))))))))))))))))))
