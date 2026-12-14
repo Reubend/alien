@@ -805,7 +805,22 @@
                         (equal (ws18/sseeventv18-id (car sse-st)) "9")
                         (equal (ws18/sseeventv18-data (car sse-st)) "first")
                         (equal (ws18/sseeventv18-id (car (cdr sse-st))) "9")
-                        (equal (ws18/sseeventv18-data (car (cdr sse-st))) "\nsecond")) "r1-sse-bom-sticky-id-empty-data" p)))
+                        (equal (ws18/sseeventv18-data (car (cdr sse-st))) "\nsecond")) "r1-sse-bom-sticky-id-empty-data" p))
+         ;; S6: SSE Content-Length smuggling/garbage/exact, headerless 101/200, and *.localhost SSRF block parity
+         (sse-cl-bad "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: garbage\r\n\r\ndata: hi\n\n")
+         (sse-cl-smug "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 2\r\n\r\ndata: smuggled\n\n")
+         (sse-cl-ok "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 10\r\n\r\ndata: ok\n\n")
+         (p (check (and (res/err-p (ws18/v18-sse-validate-http-resp sse-cl-bad "https://a.test" "https://a.test"))
+                        (res/err-p (ws18/v18-sse-validate-http-resp sse-cl-smug "https://a.test" "https://a.test"))
+                        (res/err-p (ws18/v18-sse-validate-http-resp "HTTP/1.1 200\r\n\r\n" "https://a.test" "https://a.test"))
+                        (res/err-p (ws18/v18-ws-validate-upgrade-resp "HTTP/1.1 101\r\n\r\n" "dGhlIHNhbXBsZSBub25jZQ=="))
+                        (equal (res/ok-val (ws18/v18-sse-validate-http-resp sse-cl-ok "https://a.test" "https://a.test")) "data: ok\n\n"))
+                   "r1103-sse-content-length-smuggle-and-headerless-guards" p))
+         (p (check (and (u/sec-ip-blocked? "evil.localhost")
+                        (u/sec-ip-blocked? "EVIL.LOCALHOST.")
+                        (u/sec-ip-blocked? "sub.localhost.localdomain")
+                        (not (u/sec-ip-blocked? "notlocalhost.example")))
+                   "r1103-sec-ip-blocked-localhost-subdomains" p)))
     p))
 
 ;; Repeat string `s` `n` times into a single string for bounded linear-time DoS regression checks.

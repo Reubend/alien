@@ -59,21 +59,23 @@
   ;; Big-endian fixed-width readers (callers check bounds first)
   ;; ---------------------------------------------------------------------------
 
-  ;; Unsigned 16-bit big-endian value at p.
+  ;; Unsigned 16-bit big-endian value at p, returning -1 if out of bounds.
   (def be16 ((s str) (p i64)) -> i64
-    (bytes-u16be-at s p))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 2))) -1 (bytes-u16be-at s p)))
 
-  ;; Unsigned 24-bit big-endian value at p.
+  ;; Unsigned 24-bit big-endian value at p, returning -1 if out of bounds.
   (def be24 ((s str) (p i64)) -> i64
-    (fxor (fxshl (bytes-u16be-at s p) 8) (byte s (fx+ p 2))))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 3))) -1
+      (fxor (fxshl (bytes-u16be-at s p) 8) (byte s (fx+ p 2)))))
 
-  ;; Unsigned 32-bit big-endian value at p.
+  ;; Unsigned 32-bit big-endian value at p, returning -1 if out of bounds.
   (def be32 ((s str) (p i64)) -> i64
-    (bytes-u32be-at s p))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 4))) -1 (bytes-u32be-at s p)))
 
-  ;; Signed 32-bit big-endian value at p.
+  ;; Signed 32-bit big-endian value at p, returning 0 if out of bounds.
   (def be32s ((s str) (p i64)) -> i64
-    (let ((u (be32 s p))) (if (fx>= u 2147483648) (fx- u 4294967296) u)))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 4))) 0
+      (let ((u (bytes-u32be-at s p))) (if (fx>= u 2147483648) (fx- u 4294967296) u))))
 
   ;; ---------------------------------------------------------------------------
   ;; Varints and exact 64-bit integers

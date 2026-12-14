@@ -366,7 +366,9 @@
       (cond
         ((fx= (len h) 0) t)
         ((or (equal h "localhost") (equal h "localhost.localdomain")
-             (equal h "ip6-localhost") (equal h "ip6-loopback")) t)
+             (equal h "ip6-localhost") (equal h "ip6-loopback")
+             (and (fx>= (len h) 10) (equal (sub h (fx- (len h) 10) (len h)) ".localhost"))
+             (and (fx>= (len h) 22) (equal (sub h (fx- (len h) 22) (len h)) ".localhost.localdomain"))) t)
         ((fx>= (find-byte h 0 (len h) 58) 0)
          (match (parse-strict-ipv6 h)
            ((res/Err _) t)
@@ -454,11 +456,19 @@
            (d2 (fx+ d1 (fx/ d1 numpoints))))
       (puny-adapt-loop d2 0)))
 
-  ;; Insert code point cp at position idx in a list of i64 code points.
-  (def- list-insert-at ((xs (list i64)) (idx i64) (cp i64)) -> (list i64)
+  ;; Prepend reversed prefix onto tail in O(1) stack.
+  (def- rev-onto-i64 ((pre (list i64)) (tail (list i64))) -> (list i64)
+    (if (null pre) tail (rev-onto-i64 (cdr pre) (cons (car pre) tail))))
+
+  ;; Tail-recursive helper for list-insert-at with O(1) stack depth.
+  (def- list-insert-at-go ((xs (list i64)) (idx i64) (cp i64) (pre (list i64))) -> (list i64)
     (if (or (fx<= idx 0) (null xs))
-      (cons cp xs)
-      (cons (car xs) (list-insert-at (cdr xs) (fx- idx 1) cp))))
+      (rev-onto-i64 pre (cons cp xs))
+      (list-insert-at-go (cdr xs) (fx- idx 1) cp (cons (car xs) pre))))
+
+  ;; Insert code point cp at position idx in a list of i64 code points in O(1) stack.
+  (def- list-insert-at ((xs (list i64)) (idx i64) (cp i64)) -> (list i64)
+    (list-insert-at-go xs idx cp nil))
 
   ;; Find last index of '-' (45) in string, or -1.
   (def- find-last-dash ((s str) (i i64)) -> i64

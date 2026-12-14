@@ -349,6 +349,10 @@
     (let ((s1 (fxand (fx+ (fx* (fxand s 16777215) 1103515245) 12345) 2147483647)))
       (rand-blob s1 (fx- n 1) (strbuf-push-byte! sb (fxand (fxshr s1 9) 255))))))
 
+;; Repeat string s n times into sb for UTF-8 RESP_ERR truncation regression tests.
+(def- rep-rpc-str ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-rpc-str s (fx- n 1) (strbuf-push-str! sb s))))
+
 ;; Start the live ALNR server, run all frame fuzzers, then prove the server still answers a real client.
 (def- test-alnr-fuzz () -> bool (!io !fs-ro !actors)
   (let ((svc (match (rpc/rpc-service-build "alien.fuzz.v1" "Calc"
@@ -356,15 +360,27 @@
                               (lambda ((pl str) (env wt/ReqEnv)) -> (res/Result str rpc/RpcErr)
                                 (match (alnr/abv-dec-i61 pl (alnr/abv-budget-new pl))
                                   ((res/Err e) (res/Err (rpc/make-rpcerr (wt/RPC-INVALID-ARGUMENT) e "")))
-                                  ((res/Ok p1) (res/Ok (bytes-u64 (fx* (car p1) 3)))))))))
+                                  ((res/Ok p1)
+                                   (cond
+                                     ;; Return >1024 B error whose byte 1024 splits a 3-byte UTF-8 char (euro U+20AC).
+                                     ((fx= (car p1) 999)
+                                      (let ((euro (cat (bytes-byte 226) (bytes-byte 130) (bytes-byte 172))))
+                                        (res/Err (rpc/make-rpcerr (wt/RPC-INTERNAL) (cat "x" (rep-rpc-str euro 400 (strbuf-new 1200))) ""))))
+                                     ;; Return raw invalid UTF-8 error message; append-resp-err! must fall back without crashing.
+                                     ((fx= (car p1) 998)
+                                      (res/Err (rpc/make-rpcerr (wt/RPC-INTERNAL) (cat "bad" (bytes-byte 255)) "")))
+                                     (t (res/Ok (bytes-u64 (fx* (car p1) 3)))))))))))
                ((res/Ok s) s) ((res/Err e) (error e)))))
     (match (rnet/alnr-server-start 0 2 svc)
       ((res/Err e) (chk (cat "alnr-start " e) nil))
       ((res/Ok rs)
        (let* ((p (rnet/alnr-server-port rs))
               (sh (rpc/rpcservice-schema-hash svc))
+              (utf8-err-rep (probe p (cat (req-open-frame svc 1 sh 999) (req-open-frame svc 3 sh 998) (goaway-frame))))
               (ok (and (test-alnr-headers p svc sh)
                        (test-alnr-streams p svc sh)
+                       (chk "alnr-utf8-split-and-bad-utf8-resp-err-no-crash"
+                         (equal (frame-kinds utf8-err-rep 0 nil) (list 3 3)))
                        (alnr-random-loop p 0 200 424242)
                        (chk "alnr-alive-after-fuzz"
                          (match (rnet/alnr-client-connect "127.0.0.1" p (rpc/rpcservice-id svc) sh 2000)

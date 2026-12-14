@@ -83,13 +83,22 @@
              (xc-decode-loop s j e j (cons rep (cons (sub s seg i) acc)))))))
       (t (xc-decode-loop s (fx+ i 1) e seg acc))))
 
-  ;; True when the value s[a..e) of attribute ln (href, to, from or values: link targets and SVG animation values) holds a
-  ;; javascript: or vbscript: URL once entities are decoded and the tab/LF/CR bytes browsers drop from URLs are removed.
+  ;; True when lowercased URL v contains an executable script scheme (javascript:, vbscript:, or active data: MIME).
+  (def- active-url-scheme-p ((v str)) -> bool
+    (or (has-p v "javascript:") (has-p v "vbscript:")
+        (has-p v "data:text/html") (has-p v "data:image/svg") (has-p v "data:text/javascript")
+        (has-p v "data:text/ecmascript") (has-p v "data:application/javascript")
+        (has-p v "data:application/ecmascript") (has-p v "data:application/xhtml")
+        (has-p v "data:text/xml") (has-p v "data:text/xsl")))
+
+  ;; True when the value s[a..e) of attribute ln holds a javascript:, vbscript:, or active data: URL once entities are
+  ;; decoded and the tab/LF/CR bytes browsers drop from URLs are removed.
   (def- script-url-p ((ln str) (s str) (a i64) (e i64)) -> bool
-    (and (or (equal ln "href") (equal ln "to") (equal ln "from") (equal ln "values"))
+    (and (or (equal ln "href") (equal ln "to") (equal ln "from") (equal ln "values")
+             (equal ln "src") (equal ln "action") (equal ln "formaction"))
          (let* ((v0 (string-join (reverse (xc-decode-loop s a e a nil)) ""))
                 (v (string-downcase (string-join (split-byte (string-join (split-byte (string-join (split-byte v0 9) "") 10) "") 13) ""))))
-           (or (has-p v "javascript:") (has-p v "vbscript:")))))
+           (active-url-scheme-p v))))
 
   ;; True when s[i..) holds only ASCII letters.
   (def- alpha-from-p ((s str) (i i64)) -> bool
@@ -148,8 +157,13 @@
             (t (let ((j (string-find s "?>" te)))
                  (if (fx< j 0) (r/Err "unterminated processing instruction") (r/Ok (fx+ j 2))))))))))
 
-  ;; Scans markup and text from i with the open-element stack; returns (elements . script carriers) at the end.
-  (def xc-loop ((s str) (i i64) (n i64) (stack (list str)) (elems i64) (scripts i64)) -> (r/Result (pair i64 i64) str)
+  ;; True when lowercased local element name carries active script/HTML content in SVG/XML.
+  (def- script-elem-p ((ln str)) -> bool
+    (or (equal ln "script") (equal ln "foreignobject") (equal ln "handler")))
+
+  ;; Scans markup and text from i with bounded open-element stack (depth <= 512); returns (elements . script carriers).
+  (def- xc-loop-d ((s str) (i i64) (n i64) (stack (list str)) (depth i64) (elems i64) (scripts i64))
+      -> (r/Result (pair i64 i64) str)
     (cond
       ((fx>= i n)
        (cond
@@ -164,17 +178,17 @@
             (cond
               ((fx< j 0) (r/Err "unterminated comment"))
               ((fx< dd j) (r/Err (cat "'--' inside a comment at byte " (str dd))))
-              (t (xc-loop s (fx+ j 3) n stack elems scripts)))))
+              (t (xc-loop-d s (fx+ j 3) n stack depth elems scripts)))))
          ((string-eq-at s i "<![CDATA[")
           (let ((j (string-find s "]]>" (fx+ i 9))))
             (cond
               ((null stack) (r/Err "CDATA section outside the root element"))
               ((fx< j 0) (r/Err "unterminated CDATA section"))
-              (t (xc-loop s (fx+ j 3) n stack elems scripts)))))
+              (t (xc-loop-d s (fx+ j 3) n stack depth elems scripts)))))
          ((string-eq-at s i "<?")
           (match (xc-pi s i n)
             ((r/Err e) (r/Err e))
-            ((r/Ok nxt) (xc-loop s nxt n stack elems scripts))))
+            ((r/Ok nxt) (xc-loop-d s nxt n stack depth elems scripts))))
          ((string-eq-at s i "<!DOCTYPE") (r/Err "DOCTYPE declarations are disallowed"))
          ((string-eq-at s i "<!ENTITY") (r/Err "ENTITY declarations are disallowed"))
          ((string-eq-at s i "<!") (r/Err (cat "invalid XML declaration at byte " (str i))))
@@ -188,7 +202,7 @@
                (r/Err (cat "malformed end tag at byte " (str i))))
               ((or (null stack) (not (equal nm (car stack))))
                (r/Err (cat "mismatched end tag </" nm "> at byte " (str i))))
-              (t (xc-loop s (fx+ j 1) n (cdr stack) elems scripts)))))
+              (t (xc-loop-d s (fx+ j 1) n (cdr stack) (fx- depth 1) elems scripts)))))
          (t
           (let* ((ne (xc-name-end s (fx+ i 1) n))
                  (nm (sub s (fx+ i 1) ne)))
@@ -199,21 +213,26 @@
                (match (let (((none (map str bool)) (map))) (xc-attrs s ne n none 0))
                  ((r/Err e) (r/Err (cat e " (in <" nm ">)")))
                  ((r/Ok p)
-                  (let ((sc (fx+ (at p 2) (if (equal (string-downcase (local-name nm)) "script") (fx+ scripts 1) scripts))))
-                    (if (at p 1)
-                      (xc-loop s (at p 0) n stack (fx+ elems 1) sc)
-                      (xc-loop s (at p 0) n (cons nm stack) (fx+ elems 1) sc)))))))))))
+                  (let ((sc (fx+ (at p 2) (if (script-elem-p (string-downcase (local-name nm))) (fx+ scripts 1) scripts))))
+                    (cond
+                      ((at p 1) (xc-loop-d s (at p 0) n stack depth (fx+ elems 1) sc))
+                      ((fx>= depth 512) (r/Err "XML element nesting depth exceeds 512"))
+                      (t (xc-loop-d s (at p 0) n (cons nm stack) (fx+ depth 1) (fx+ elems 1) sc))))))))))))
       ((null stack)
-       (if (ws-p (byte s i)) (xc-loop s (fx+ i 1) n stack elems scripts) (r/Err (cat "text outside the root element at byte " (str i)))))
+       (if (ws-p (byte s i)) (xc-loop-d s (fx+ i 1) n stack depth elems scripts) (r/Err (cat "text outside the root element at byte " (str i)))))
       ((fx= (byte s i) 38)
        (let ((j (xc-entity s i n)))
-         (if (fx< j 0) (r/Err (cat "invalid entity reference at byte " (str i))) (xc-loop s j n stack elems scripts))))
+         (if (fx< j 0) (r/Err (cat "invalid entity reference at byte " (str i))) (xc-loop-d s j n stack depth elems scripts))))
       ((string-eq-at s i "]]>") (r/Err (cat "']]>' in text at byte " (str i))))
       (t
        (let* ((j (bytes-find-byte s i 60))
               (e (if (fx< j 0) n j))
               (err (xc-text-err s i e n)))
-         (if (null err) (xc-loop s e n stack elems scripts) (r/Err err))))))
+         (if (null err) (xc-loop-d s e n stack depth elems scripts) (r/Err err))))))
+
+  ;; Scans markup and text from i with the open-element stack (bounded <= 512 deep); returns (elements . script carriers).
+  (def xc-loop ((s str) (i i64) (n i64) (stack (list str)) (elems i64) (scripts i64)) -> (r/Result (pair i64 i64) str)
+    (xc-loop-d s i n stack (length stack) elems scripts))
 
   ;; Validates a text run s[i..e) (entities and ']]>' checks), returning nil when valid or an error message.
   (def- xc-text-err ((s str) (i i64) (e i64) (n i64)) -> (? str)

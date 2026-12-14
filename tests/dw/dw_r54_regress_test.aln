@@ -648,9 +648,48 @@
          (p/dw-pred-total-p not500)
          opt-ok)))
 
+;; Repeat byte b n times into sb for hostile wire regression tests.
+(def- rep-byte ((b i64) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-byte b (fx- n 1) (strbuf-push-byte! sb b))))
+
+;; Regressions for dw.codec_csv delimiter/stray-quote/col-cap guards, dw.codec_iceberg O(1)-heap skip-jstr & bulk
+;; escape decoding, and dw.schema dw-u56-from-le8 OOB bounds.
+(def- r1103-dw-codec-and-schema-regress () -> bool
+  (let* ((cols2 (s/dw-pvec-from-list (list (s/make-dwcoldef "a" (s/DwI64) t) (s/make-dwcoldef "b" (s/DwI64) t))))
+         (sc2 (match (s/dw-make-schema "t" cols2 (pvec-empty)) ((res/Ok sc) sc) ((res/Err _) (error "sc2"))))
+         (dt2 (c/dw-table-from-stripes sc2 (pvec-empty)))
+         (bad-delims (and (res/err-p (csv/dw-csv-parse-line "a,b" 10))
+                          (res/err-p (csv/dw-csv-parse-line "a,b" 13))
+                          (res/err-p (csv/dw-csv-parse-line "a,b" 34))
+                          (res/err-p (csv/dw-csv-parse-line "a,b" 0))
+                          (res/err-p (csv/dw-csv-parse-line "a,b" -1))
+                          (res/err-p (csv/dw-csv-parse-line "a,b" 300))
+                          (res/err-p (csv/dw-csv-parse-table (s/dw-sbbf-make-table) sc2 "1\n2\n" nil 10))
+                          (equal (csv/dw-csv-emit-table dt2 t 300) "a,b\n")
+                          (equal (csv/dw-csv-emit-table dt2 t -1) "a,b\n")))
+         (stray-q (res/err-p (csv/dw-csv-parse-line "ab\"cd,ef" 44)))
+         (comma-flood (res/err-p (csv/dw-csv-parse-table (s/dw-sbbf-make-table) sc2 (rep-byte 44 5000 (strbuf-new 5000)) nil 44)))
+         ;; Iceberg metadata with large ignored string field (exercises O(1)-heap skip-jstr) + escaped strings.
+         (pad-s (rep-byte 97 4096 (strbuf-new 4096)))
+         (ice-j (cat "{\"format-version\":2,\"ignored\":\"" pad-s "\\\"\\n\\u0041\","
+                     "\"table-uuid\":\"u-1\",\"location\":\"s3://b/t\\u0031\","
+                     "\"last-sequence-number\":1,\"last-updated-ms\":1000,\"current-schema-id\":0,"
+                     "\"schemas\":[{\"type\":\"struct\",\"schema-id\":0,\"fields\":[{\"id\":1,\"name\":\"a\",\"required\":true,\"type\":\"long\"}]}],"
+                     "\"current-snapshot-id\":-1,\"snapshots\":[]}"))
+         (ice-ok (match (ice/dw-iceberg-decode-metadata ice-j "t")
+                   ((res/Ok m) (and (equal (ice/dwicebergmeta-uuid m) "u-1")
+                                    (equal (ice/dwicebergmeta-location m) "s3://b/t1")))
+                   ((res/Err _) nil)))
+         (u56-ok (and (fx= (s/dw-u56-from-le8 "abcdef" 0) -1)
+                      (fx= (s/dw-u56-from-le8 "abcdefg" -1) -1)
+                      (fx= (s/dw-u56-from-le8 (cat (bytes-byte 1) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
+                                                   (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)) 0) 1))))
+    (and bad-delims stray-q comma-flood ice-ok u56-ok)))
+
 (def main () -> str
   (if (and (binder) (joins) (numeric-compare) (zones) (arithmetic) (iceberg-schema-id) (csv-parsing-guards)
            (cd-and-agg-fast-paths) (r615-agg-strdict-regress) (r615-ext-semi-join-regress)
-           (r739-db-dw-audit-regress) (r790-dw-oob-wasm-regress) (r850-dw-plan-render-stack-regress))
+           (r739-db-dw-audit-regress) (r790-dw-oob-wasm-regress) (r850-dw-plan-render-stack-regress)
+           (r1103-dw-codec-and-schema-regress))
     "DW_R54_OK ALL_TESTS_PASSED"
     "FAIL dw r54"))

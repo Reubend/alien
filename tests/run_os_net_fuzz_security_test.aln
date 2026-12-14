@@ -824,6 +824,15 @@
 (def- test-forged-codec-bounds-and-oom ((ok bool)) -> bool (!io)
   (let* ((alnr-buf (alnr/alnrdecoder-buf (alnr/make-alnrdecoder (list "a" "b") 100000000 0)))
          (alnr-feed (alnr/os-net-alnr-decoder-feed (alnr/make-alnrdecoder nil 100 0) ""))
+         (alnr-need-hi (alnr/os-net-alnr-decoder-feed (alnr/make-alnrdecoder nil 0 1000000) "x"))
+         (alnr-need-neg (alnr/os-net-alnr-decoder-feed (alnr/make-alnrdecoder nil 0 -1) "x"))
+         (c1m (repeat-str-sb "0123456789abcdef" 65536 (strbuf-new 1048576)))
+         (c65m (list c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m
+                     c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m
+                     c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m
+                     c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m c1m))
+         (alnr-over64m (alnr/os-net-alnr-decoder-feed (alnr/make-alnrdecoder c65m 16 16) ""))
+         (alnr-buf-over64m (alnr/alnrdecoder-buf (alnr/make-alnrdecoder c65m 16 16)))
          (ws-feed (wsc/os-net-ws-decoder-feed
                     (wsc/make-wsdecoder nil 100 0 nil 0 0 0 nil (wsc/os-net-ws-utf8-init) 65536 nil) ""))
          (ws-oom (wsc/os-net-ws-decoder-feed
@@ -844,6 +853,8 @@
          (hp (h1c/make-http1codecparser nil nil nil 65536 1 0 0 "" (abi/make-netresponsehead 200 nil 10) nil -5 0 nil nil "" 0 0 0 65536 0 0 0))
          (h1-rej (match (h1c/os-net-http1-codec-resp-feed hp "hello") ((h1c/CodecError _ _) t) (_ nil))))
     (chk (and (equal alnr-buf "ba") (res/ok-p alnr-feed)
+              (res/err-p alnr-need-hi) (res/err-p alnr-need-neg)
+              (res/err-p alnr-over64m) (equal alnr-buf-over64m "")
               (res/ok-p ws-feed) (res/err-p ws-oom)
               (res/ok-p h3-oom) (res/err-p h3-neg)
               (equal h2-j "ba") (not h2-ctl) (not h2-ps)

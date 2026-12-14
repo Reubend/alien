@@ -148,26 +148,40 @@
             (t (res/Ok (make-alnrframe ver kind flags rpc-id
                                        (if (fx= plen 0) "" (sub raw 16 n))))))))))
 
-  ;; Sum exact byte lengths of a chunk list so forged cached lengths can never trigger OOM pre-allocation.
-  (def- sum-chunks-len ((xs (list str)) (acc i64)) -> i64
-    (if (null xs) acc (sum-chunks-len (cdr xs) (fx+ acc (len (car xs))))))
+  ;; Maximum total contiguous bytes flattened in one feed step (strictly within Alien's 64 MiB string ceiling).
+  (def- max-flatten-bytes () -> i64 67108864)
+
+  ;; Sum exact byte lengths of a chunk list up to cap+1 so forged cached lengths or >64 MiB feeds never trap or overflow.
+  (def- sum-chunks-len-capped ((xs (list str)) (acc i64) (cap i64)) -> i64
+    (cond
+      ((null xs) acc)
+      ((fx> acc cap) (fx+ cap 1))
+      (t (let ((cl (len (car xs))))
+           (if (fx> cl (fx- cap acc))
+             (fx+ cap 1)
+             (sum-chunks-len-capped (cdr xs) (fx+ acc cl) cap))))))
 
   ;; Append ordered byte chunks into an affine strbuf in one linear pass.
   (def- push-chunks-loop ((sb !strbuf) (xs (list str))) -> str
     (if (null xs) (strbuf-to-str sb) (push-chunks-loop (strbuf-push-str! sb (car xs)) (cdr xs))))
 
-  ;; Flatten a reversed chunk list in one exact-sized O(N) allocation (zero-copy on 0/1 chunk).
-  (def- flatten-rev-chunks ((rev-chunks (list str))) -> str
+  ;; Flatten a reversed chunk list in one exact-sized O(N) allocation, returning Err if total exceeds 64 MiB.
+  (def- flatten-rev-chunks-checked ((rev-chunks (list str))) -> (res/Result str str)
     (cond
-      ((null rev-chunks) "")
-      ((null (cdr rev-chunks)) (car rev-chunks))
+      ((null rev-chunks) (res/Ok ""))
+      ((null (cdr rev-chunks)) (res/Ok (car rev-chunks)))
       (t
-       (let ((actual (sum-chunks-len rev-chunks 0)))
-         (if (fx<= actual 0) "" (push-chunks-loop (strbuf-new actual) (reverse rev-chunks)))))))
+       (let ((actual (sum-chunks-len-capped rev-chunks 0 (max-flatten-bytes))))
+         (cond
+           ((fx<= actual 0) (res/Ok ""))
+           ((fx> actual (max-flatten-bytes)) (res/Err (abi/net-err-proto)))
+           (t (res/Ok (push-chunks-loop (strbuf-new actual) (reverse rev-chunks)))))))))
 
-  ;; Materialize currently buffered unconsumed bytes of dec as a contiguous string.
+  ;; Materialize currently buffered unconsumed bytes of dec as a contiguous string (returns "" if forged > 64 MiB).
   (def alnrdecoder-buf ((dec AlnrDecoder)) -> str
-    (flatten-rev-chunks (alnrdecoder-chunks dec)))
+    (match (flatten-rev-chunks-checked (alnrdecoder-chunks dec))
+      ((res/Ok s) s)
+      ((res/Err _) "")))
 
   ;; Create a fresh incremental ALNR stream decoder.
   (def os-net-alnr-decoder-new () -> AlnrDecoder
@@ -203,12 +217,17 @@
                (decode-stream-loop buf end-off n (cons frame acc-rev)))))))))
 
   ;; Feed decrypted TLS bytes into AlnrDecoder incrementally in O(N) total time across arbitrary chunking.
+  ;; Fails closed on forged need > ALNR-MAX-FRAME-BYTES or flattened total > 64 MiB (zero strbuf-new traps).
   (def os-net-alnr-decoder-feed ((dec AlnrDecoder) (bytes str)) -> (res/Result AlnrDecodeStep str)
-    (let* ((n (len bytes))
-           (blen (fx+ (alnrdecoder-buf-len dec) n))
-           (chunks1 (if (fx= n 0) (alnrdecoder-chunks dec) (cons bytes (alnrdecoder-chunks dec))))
-           (need (alnrdecoder-need dec)))
-      (if (and (fx>= (alnrdecoder-buf-len dec) 0) (fx< blen need))
-        (res/Ok (make-alnrdecodestep (make-alnrdecoder chunks1 blen need) nil))
-        (let ((buf (flatten-rev-chunks chunks1)))
-          (decode-stream-loop buf 0 (len buf) nil))))))
+    (let* ((need (alnrdecoder-need dec))
+           (prev-len (alnrdecoder-buf-len dec))
+           (n (len bytes)))
+      (if (or (fx< need 0) (fx> need (ALNR-MAX-FRAME-BYTES)))
+        (res/Err (abi/net-err-proto))
+        (let* ((blen (if (fx< prev-len 0) n (fx+ prev-len n)))
+               (chunks1 (if (fx= n 0) (alnrdecoder-chunks dec) (cons bytes (alnrdecoder-chunks dec)))))
+          (if (and (fx>= prev-len 0) (fx< blen need))
+            (res/Ok (make-alnrdecodestep (make-alnrdecoder chunks1 blen need) nil))
+            (match (flatten-rev-chunks-checked chunks1)
+              ((res/Err e) (res/Err e))
+              ((res/Ok buf) (decode-stream-loop buf 0 (len buf) nil)))))))))
