@@ -3054,6 +3054,55 @@
                              " uenc1=" (at uenc1 1) " uenc2=" (at uenc2 1) " ufdef=" (at ufdef 1)
                              " ur26=" (at ur26 1) " ulc=" (at ulc-ok 1) "/" (at ulc-w64 1))) 1))))
 
+;; Adversarial regressions for R16 & rt_x64_wr_slow: (1) avx2-divsqrt renames len-of/len-lin facts,
+;; (2) R2-03 adr-cd handles op 261 clean stack spill loads, (3) ccw-cold-gcs rejects uninit op 261/245,
+;; (4) CT verifier audits rt_x64_wr_slow custom r10/r11 ABI (pass public, reject secret r10),
+;; (5) xav-amir-forbid-lrip-p forbids lea-rip of rt_x64_wr_slow.
+(def- run-awfy-r16-redteam-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((ir-fact (cat "(air-module m (func f ((n i64 ((len-of b))) (b val) (i i64) (dt f64)) -> (val) "
+                       "(attrs (effects read write div) loop-opt) "
+                       "(block entry ((n i64 ((len-of b))) (b val) (i i64) (dt f64)) (= (c b1) (l.ge i n)) (br c thn els)) "
+                       "(block thn () (ret b)) "
+                       "(block els () (= (sub val) (l.load (type val) b (i 3))) "
+                       "(= (ln i64) (l.load (type i64) sub (i 3)) (facts (len-of sub))) "
+                       "(= (x1 f64) (l.load (type f64) b (i 11))) (= (s1 f64) (l.fsqrt x1)) (= (p1 f64) (l.fmul x1 s1)) (= (m1 f64) (l.fdiv dt p1)) "
+                       "(= (x2 f64) (l.load (type f64) b (i 19))) (= (s2 f64) (l.fsqrt x2)) (= (p2 f64) (l.fmul x2 s2)) (= (m2 f64) (l.fdiv dt p2)) "
+                       "(= (x3 f64) (l.load (type f64) b (i 27))) (= (s3 f64) (l.fsqrt x3)) (= (p3 f64) (l.fmul x3 s3)) (= (m3 f64) (l.fdiv dt p3)) "
+                       "(= (x4 f64) (l.load (type f64) b (i 35))) (= (s4 f64) (l.fsqrt x4)) (= (p4 f64) (l.fmul x4 s4)) (= (m4 f64) (l.fdiv dt p4)) "
+                       "(= (u1 f64) (l.fadd m1 m2)) (= (u2 f64) (l.fadd m3 m4)) (= (u3 f64) (l.fadd u1 u2)) (l.store (type f64) b (i 43) u3) "
+                       "(= (i1 i64) (l.add i (i 1))) (jump entry ln sub i1 dt))))"))
+         (uf (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r16-f64-divsqrt-slp-text" "--args" (cat "(\"" ir-fact "\")")) ""))
+         (f-ok (and (fx= (at uf 0) 0) (s/contains (at uf 1) "(len-of b_s2_1)") (s/contains (at uf 1) "(len-of b_a4_1)")
+                    (s/contains (at uf 1) "(len-of sub_s2_0)") (s/contains (at uf 1) "(len-of sub_a4_0)")
+                    (not (s/contains (at uf 1) "(len-of sub)"))))
+         (f-m261 (cat work "/r16_op261_pos.mir"))
+         (f-mlr (cat work "/r16_wrs_lrip.mir"))
+         (f-mct (cat work "/r16_wrs_ct_neg.mir"))
+         (f-act (cat work "/r16_wrs_ct_pos.aln"))
+         (_ (write-file f-m261 "(xa-air-mir-dump \"p\" nil nil ((\"xfn_p261\" 1 80 t ((0 \"xfn_p261\") (18 5) (1 5 4) (20 1) (12 4 24) (142 5 -16 7) (142 5 -24 42) (261 0 5 -24) (34 0 3) (3 5 -16 0) (4 7 16) (9 \"rt_alloc\") (2 0 5 -16) (1 4 5) (19 5) (21)))))"))
+         (_ (write-file f-mlr "(xa-air-mir-dump \"p\" nil nil ((\"xfn_wlr\" 0 80 t ((0 \"xfn_wlr\") (15 0 \"rt_x64_wr_slow\") (4 0 7) (21)))))"))
+         (_ (write-file f-mct "(xa-air-mir-dump \"p\" nil nil ((\"xfn_wct\" 0 80 t ((0 \"xfn_wct\") (1 10 7) (9 \"rt_x64_wr_slow\") (4 0 7) (21)))))"))
+         (_ (write-file f-act "(def ct_i64_put ((buf !i64-vec) (k i64)) -> !i64-vec (put buf 0 k))\n(def main () -> i64 (let* (((v !i64-vec) (i64-vec-make 4 0)) ((v2 !i64-vec) (ct_i64_put v 7))) (i64-vec-ref v2 0)))\n"))
+         (r261 (sh/exec-cmd (list "build/alien-ir-verify" "--air-file" f-m261) ""))
+         (rlr (sh/exec-cmd (list "build/alien-ir-verify" "--air-file" f-mlr) ""))
+         (rctp (sh/exec-cmd (list "build/alien-ir-verify" "--file" f-act "--ct-check" "ct_i64_put:0n,1x") ""))
+         (rctn (sh/exec-cmd (list "build/alien-ir-verify" "--air-file" f-mct "--ct-level" "b" "--ct-check" "xfn_wct:0") ""))
+         (uc261 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-ccw-cold-gcs-ok-p" "--args" "(((0 \"L\") (261 0 5 -24) (21)) -32 -16 nil 0 0)") ""))
+         (uc245 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-ccw-cold-gcs-ok-p" "--args" "(((0 \"L\") (245 0 5 -24) (21)) -32 -16 nil 0 0)") ""))
+         (uc261w (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-ccw-cold-gcs-ok-p" "--args" "(((0 \"L\") (142 5 -24 7) (261 0 5 -24) (21)) -32 -16 nil 0 0)") ""))
+         (ok (and f-ok (fx= (at r261 0) 0)
+                  (not (fx= (at rlr 0) 0)) (s/contains (at rlr 2) "forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow")
+                  (fx= (at rctp 0) 0)
+                  (not (fx= (at rctn 0) 0)) (s/contains (at rctn 1) "secret object pointer in r10 passed to rt_x64_wr_slow")
+                  (fx= (at uc261 0) 0) (equal (s/trim (at uc261 1)) "nil")
+                  (fx= (at uc245 0) 0) (equal (s/trim (at uc245 1)) "nil")
+                  (fx= (at uc261w 0) 0) (equal (s/trim (at uc261w 1)) "t"))))
+    (if ok
+      (progn (print "[PASS] AWFY R16 redteam regressions: avx2-divsqrt-facts+op261-r203+ccw-261/245+wrslow-ct-pos/neg+wrslow-lrip") 0)
+      (progn (print-err (cat "[FAIL] AWFY R16 redteam: f=" (str f-ok) " r261=" (str (at r261 0)) "/" (at r261 2)
+                             " rlr=" (str (at rlr 0)) "/" (at rlr 2) " rctp=" (str (at rctp 0)) "/" (at rctp 1)
+                             " rctn=" (str (at rctn 0)) "/" (at rctn 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -3096,7 +3145,8 @@
          (rnnz (run-nnz-regress-tests work))
          (rs41 (run-sse41-f64-round-gate-tests work))
          (raw25 (run-awfy-r17-soundness-tests work))
+         (raw26 (run-awfy-r16-redteam-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 raw25))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 raw26)))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

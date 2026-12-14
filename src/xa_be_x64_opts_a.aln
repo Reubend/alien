@@ -1766,7 +1766,7 @@
       (cond
         ((and (fx= op 3) (fx= (nth 1 x) 5) (fx= (nth 2 x) off) (fx= (nth 3 x) r)) t)
         ((or (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 13) (fx= op 22) (fx= op 28) (fx= op 263)
-             (and (or (fx= op 1) (fx= op 2) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 135)) (not (fx= (nth 1 x) r))))
+             (and (or (fx= op 1) (fx= op 2) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 135) (fx= op 245) (fx= op 261)) (not (fx= (nth 1 x) r))))
          (xa-be-x64-lv-has-prior-spill-p r off (cdr rem) (fx- fuel 1)))
         (t nil)))))
 

@@ -924,7 +924,7 @@
              (fx= op 21) (fx= op 53) (fx= op 59) (fx= op 60)) nil)
         (r11-def-p (xa-be-x64-sw-trap-body-p (cdr xs) (fx- k 1) t))
         ((or (and (or (fx= op 4) (fx= op 15) (fx= op 16) (fx= op 70)) (fx= (nth 1 ins) 11))
-             (and (or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 38) (fx= op 135) (fx= op 143))
+             (and (or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261))
                   (fx= (nth 1 ins) 11) (not (fx= (nth 2 ins) 11)))
              (and (fx= op 163) (fx= (nth 1 ins) 11) (fx= (nth 2 ins) 11)))
          (xa-be-x64-sw-trap-body-p (cdr xs) (fx- k 1) t))
@@ -2182,7 +2182,7 @@
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 ins) 5) (fx>= (nth 2 ins) gc-floor) (fx< (nth 2 ins) extra-hi))
          (let* ((off (nth 2 ins)) (k (fx- (fx/ (fx- 0 off) 8) 1)))
            (xa-be-x64-ccw-cold-gcs-ok-p (cdr xs) gc-floor extra-hi (put wr-m off t) (if (fx> k max-k) k max-k) cur-hdr)))
-        ((and (or (fx= op 2) (fx= op 38) (fx= op 135) (fx= op 143)) (fx= (nth 2 ins) 5) (fx>= (nth 3 ins) gc-floor) (fx< (nth 3 ins) extra-hi))
+        ((and (or (fx= op 2) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261)) (fx= (nth 2 ins) 5) (fx>= (nth 3 ins) gc-floor) (fx< (nth 3 ins) extra-hi))
          (if (has wr-m (nth 3 ins)) (xa-be-x64-ccw-cold-gcs-ok-p (cdr xs) gc-floor extra-hi wr-m max-k cur-hdr) nil))
         ((and (fx= op 9) (fx> max-k 0) (fx< cur-hdr max-k)) nil)
         ((case op
