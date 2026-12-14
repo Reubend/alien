@@ -13,6 +13,11 @@
   (lambda (k nr2 nc2 p2 ix2 d2)
     (putf (putf (putf (putf (putf (funcall g k nr nc p ix d) 2 nr2) 3 nc2) 4 p2) 5 ix2) 6 d2)))
 
+;; Relay closure: forwards a genuine CsrMatrix seal and rebinds the strips slot (slot 7) of CsrProof.
+(def- csr-strip-relay (g bad-st)
+  (lambda (k nr2 nc2 p2 ix2 d2)
+    (putf (funcall g k nr2 nc2 p2 ix2 d2) 7 bad-st)))
+
 ;; Relay closure: forwards a genuine SparseCholFactor seal, then rebinds the proof to forged n/perm/invp/L.
 (def- chol-relay (g n p ip l)
   (lambda (k n2 p2 ip2 l2)
@@ -65,11 +70,41 @@
          (cons (match (sd/sparse-chol-factor fa-nan) ((r/Err _e) nil) ((r/Ok _k) "NaN CSR factored")))
          (cons (match (sp/csr-validate fa-oor) ((r/Err _e) nil) ((r/Ok _k) "out-of-range CSR validated")))
          (cons (match (sp/csr-to-csc fa-oor) ((r/Err _e) nil) ((r/Ok _k) "out-of-range CSR transposed")))
+         (cons (match (sp/csr-spmv fa-oor b) ((r/Err _e) nil) ((r/Ok _v) "out-of-range CSR spmv succeeded")))
+         (cons (if (fx= (f64-vec-len (sp/csr-spmv-into fa-oor b (f64-vec-make 80 0.0))) 80)
+                 "out-of-range CSR spmv-into succeeded"
+                 nil))
          (cons (match (sd/sparse-chol-solve ff b) ((r/Err _e) nil) ((r/Ok _k) "forged L solved")))
          (cons (match (sd/sparse-chol-solve-multi ff (vec b b)) ((r/Err _e) nil) ((r/Ok _k) "forged L multi-solved")))
          (cons (match (sd/sparse-chol-solve-multi fi (vec b b))
                  ((r/Err _e) nil)
                  ((r/Ok xs) (if (bits-eq? (vec-ref xs 1) x 0 80) nil "forged inv-perm changed the multi-RHS answer"))))
+         (funcall (lambda (xs) (drop-nils xs nil))))))))
+
+;; Checks parallel SpMV relay-closure forgeries (OOB column index & OOB strips slot 7) on a >32768-nnz Poisson CSR.
+(def- run-par-spmv-forgeries () -> (list str)
+  (match (sp/csr-poisson-2d 85 85)
+    ((r/Err e) (list (cat "poisson-2d failed: " e)))
+    ((r/Ok a)
+     (let* ((n (sp/csrmatrix-nrows a))
+            (x (f64-vec-make n 1.0))
+            (ref (match (sp/csr-spmv a x) ((r/Ok v) v) ((r/Err _e) (f64-vec-make 0 0.0))))
+            (rel-ix (csr-relay (vec-ref a 6) (vec-ref a 1) (vec-ref a 2) (vec-ref a 3) (vec-ref a 4) (vec-ref a 5)))
+            (fa-ix (putf (putf a 4 (i32-vec-set (i32-copy (sp/csrmatrix-indices a)) 10 9999999)) 6 rel-ix))
+            (bad-st (i32-vec-from-list (list 0 9999999 0 0 0 0 0 0 0 0 0 0 0 0 0 0)))
+            (fa-st (putf a 6 (csr-strip-relay (vec-ref a 6) bad-st))))
+       (->> nil
+         (cons (match (sp/csr-spmv-par fa-ix x) ((r/Err _e) nil) ((r/Ok _v) "out-of-range CSR spmv-par succeeded")))
+         (cons (if (fx= (f64-vec-len (sp/csr-spmv-par-into fa-ix x (f64-vec-make n 0.0))) n)
+                 "out-of-range CSR spmv-par-into succeeded"
+                 nil))
+         (cons (match (sp/csr-spmv-par fa-st x)
+                 ((r/Err _e) "forged strips spmv-par errored on valid matrix")
+                 ((r/Ok v) (if (bits-eq? v ref 0 n) nil "forged strips changed spmv-par answer"))))
+         (cons (let ((v (sp/csr-spmv-par-into fa-st x (f64-vec-make n 0.0))))
+                 (if (and (fx= (f64-vec-len v) n) (bits-eq? v ref 0 n))
+                   nil
+                   "forged strips broke spmv-par-into")))
          (funcall (lambda (xs) (drop-nils xs nil))))))))
 
 ;; Main entrypoint: SPARSE_DIRECT_FORGERY_OK when every forgery fails closed, else the failing cases.
@@ -79,5 +114,5 @@
              (f64-vec-from-list (nth 2 coo)))
       ((r/Err e) (cat "SPARSE_DIRECT_FORGERY_FAIL: " e))
       ((r/Ok a)
-       (let ((bad (run-forgeries a)))
-         (if (null bad) "SPARSE_DIRECT_FORGERY_OK cases=7" (cat "SPARSE_DIRECT_FORGERY_FAIL: " (str bad))))))))
+       (let ((bad (append (run-forgeries a) (run-par-spmv-forgeries))))
+         (if (null bad) "SPARSE_DIRECT_FORGERY_OK cases=13" (cat "SPARSE_DIRECT_FORGERY_FAIL: " (str bad))))))))
