@@ -3904,7 +3904,7 @@ private fun xaAirOptLlFindInst(insts: List<Any?>, i: Long, n: Long, b: Long, cal
                 (xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) != null &&
                 (xaAirOptLlParamsOkP(listOf(listOf(xaAirVDstName(ds.first), xaAirVDstType(ds.first), xaAirInstFacts(ins))))) != null &&
                 (xaAirOptLlArgsOkP(`as`.second, xaAirFnParams(cfn), valtbl, blocks)) != null &&
-                (xaAirOptLlRetsCoverP(cblks, 0L, cblks.size, xaAirFnValtbl(cfn), xaAirInstFacts(ins))) != null) {
+                (xaAirR19llRetsCoverP(cfn, cblks, `as`.second, valtbl, blocks, xaAirInstFacts(ins))) != null) {
                 return listOf("call", b, i, cfn, cent.second)
             } else {
                 return xaAirOptLlFindInst(

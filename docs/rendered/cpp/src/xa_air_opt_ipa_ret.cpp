@@ -5069,11 +5069,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
           )
         )) &&
         al_truthy(xa_air_opt_ll_args_ok_p(al_tail(as), xa_air_fn_params(cfn), valtbl, blocks)) &&
-        al_truthy(xa_air_opt_ll_rets_cover_p(
+        al_truthy(xa_air_r19ll_rets_cover_p(
+          cfn,
           cblks,
-          int64_t{0},
-          al_len(cblks),
-          xa_air_fn_valtbl(cfn),
+          al_tail(as),
+          valtbl,
+          blocks,
           xa_air_inst_facts(ins)
         ))) {
         return al_list(al_sym("call"), b, i, cfn, al_tail(cent));

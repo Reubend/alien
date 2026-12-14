@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 149 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2918,10 +2918,18 @@ fn xa_be_x64_pp_hbm_pro(xs: Val, st: i64, ref_m: Val, pfx: Val, sm: Val, cm: Val
                     (nth(3, ins) == 14) ||
                     (nth(3, ins) == 15))) {
                 xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), map_put(sm, nth(3, ins), nth(2, ins)), cm)
-            } else if ((op == 51) || (op == 191) || ((op == 0) && (!(ref_m.contains_key(nth(1, ins)))))) {
+            } else if ((op == 51) ||
+                (op == 191) ||
+                ((op == 0) && (!(ref_m.contains_key(nth(1, ins))))) ||
+                ((op == 1) &&
+                    (!(sm.contains_key(nth(1, ins)))) &&
+                    (!(cm.contains_key(nth(1, ins)))) &&
+                    (!(nth(1, ins) == 0)) &&
+                    (!(nth(1, ins) == 4)) &&
+                    (!(nth(1, ins) == 5)))) {
                 xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), sm, cm)
             } else if ((op == 4) &&
-                sm.contains_key(nth(1, ins)) &&
+                (sm.contains_key(nth(1, ins)) || (nth(1, ins) == 0)) &&
                 (!(cm.contains_key(nth(1, ins)))) &&
                 numberp(nth(2, ins)) &&
                 (!(nth(2, ins) == 0)) &&
@@ -2933,6 +2941,95 @@ fn xa_be_x64_pp_hbm_pro(xs: Val, st: i64, ref_m: Val, pfx: Val, sm: Val, cm: Val
         } else {
             vec![pfx, sm, xs, cm]
         }
+    }
+}
+
+/// Verified zero-arg `() -> ()` `(attrs noguard noreturn)` Alien runtime trap stubs in `src/xa_air_rt_core.aln` &
+/// `src/xa_air_rt_w1_data.aln` (every one is `(tailcall "rt_fatal_str" (data "..."))` and never reads `%rax`!).
+// local
+fn xa_be_x64_pp_hbm_trap_sym_p(sym_2: Val) -> bool {
+    (
+        stringp(sym_2) &&
+        (
+            (sym_2 == "rt_err_i32_rng") ||
+            (
+                (sym_2 == "rt_err_u8_rng") ||
+                (
+                    (sym_2 == "rt_prim_oob") ||
+                    (
+                        (sym_2 == "rt_div_zero") ||
+                        (
+                            (sym_2 == "rt_err_type") ||
+                            (
+                                (sym_2 == "rt_err_pair") ||
+                                (
+                                    (sym_2 == "rt_err_not_num") ||
+                                    (
+                                        (sym_2 == "rt_err_arity") ||
+                                        (
+                                            (sym_2 == "rt_err_i64raw_ovf") ||
+                                            (
+                                                (sym_2 == "rt_sb_cap_err") ||
+                                                (
+                                                    (sym_2 == "rt_sb_stack_err") ||
+                                                    (
+                                                        (sym_2 == "rt_sandbox_fuel_err") ||
+                                                        ((sym_2 == "rt_gc_oom") || (sym_2 == "rt_err_catch_depth"))
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// True ONLY when `ins` is a verified zero-arg noreturn runtime trap call followed immediately by `op 75` (pause)
+/// + label/end, OR by `(9 trap-sym) (75)` + label/end (`(unreachable)` after `rt_err_i32_rng`), ensuring a returning
+/// user call can NEVER be exempted from `%rax` blocking!
+// local
+fn xa_be_x64_pp_hbm_trap_tail_p(ins: Val, r1: Val) -> bool {
+    if al_truthy(&(xa_be_x64_pp_hbm_trap_sym_p(nth(1, ins)))) {
+        if pairp(r1) {
+            if ((head(head(r1)) == 75) && (tail(r1).is_none() || (head(head(tail(r1))) == 0))) {
+                true
+            } else {
+                if (head(head(r1)) == 9) {
+                    if al_truthy(&(xa_be_x64_pp_hbm_trap_sym_p(nth(1, head(r1))))) {
+                        (
+                            pairp(tail(r1)) &&
+                            ((head(head(tail(r1))) == 75) && (tail(tail(r1)).is_none() || (head(nth(2, r1)) == 0)))
+                        )
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Advance past a verified canonical terminal epilogue ending in `(1 4 5) (19 5) (21)`.
+// local
+fn xa_be_x64_pp_hbm_skip_epi(xs: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if (head(xs) == vec![21]) {
+        tail(xs)
+    } else {
+        xa_be_x64_pp_hbm_skip_epi(tail(xs))
     }
 }
 
@@ -2963,18 +3060,20 @@ fn xa_be_x64_pp_hbm_epi_p(xs: Val, sm: Val, k: i64) -> bool {
 /// Exact intra-block backward liveness at the start of `xs` using precomputed exact CFG `live-in-m` (stops at first
 /// label `(0 L)` or block terminator `5/6/7/8/21`, reading exact `live-in-m` at branch targets!). Returns live-in mask or -1.
 // local
-fn xa_be_x64_pp_hbm_blk_rev(xs: Val, acc: Val, k: i64) -> Val {
+fn xa_be_x64_pp_hbm_blk_rev(xs: Val, lbl_to_bid: Val, acc: Val, k: i64) -> Val {
     if (xs.is_none() || (k <= 0)) {
         None
     } else {
         let ins = head(xs);
         let op = head(ins);
-        if (op == 0) {
+        if ((op == 0) && lbl_to_bid.contains_key(nth(1, ins))) {
             cons(nth(1, ins), acc)
+        } else if (op == 0) {
+            xa_be_x64_pp_hbm_blk_rev(tail(xs), lbl_to_bid, acc, al_wrap((k - 1)))
         } else if ((op == 7) || (op == 8) || (op == 21)) {
             cons(None, cons(ins, acc))
         } else {
-            xa_be_x64_pp_hbm_blk_rev(tail(xs), cons(ins, acc), al_wrap((k - 1)))
+            xa_be_x64_pp_hbm_blk_rev(tail(xs), lbl_to_bid, cons(ins, acc), al_wrap((k - 1)))
         }
     }
 }
@@ -2991,7 +3090,7 @@ fn xa_be_x64_pp_hbm_step_rev(rev: Val, live: i64, lbl_to_bid: Val, live_in_m: Va
 /// Exact live-in bitmask at the head of `xs` (returns -1 on bailout).
 // local
 fn xa_be_x64_pp_hbm_live_at(xs: Val, lbl_to_bid: Val, live_in_m: Val, ret_mask: i64) -> i64 {
-    let br = xa_be_x64_pp_hbm_blk_rev(xs, None, 256);
+    let br = xa_be_x64_pp_hbm_blk_rev(xs, lbl_to_bid, None, 256);
     if br.is_none() {
         -1
     } else {
@@ -3062,15 +3161,23 @@ fn xa_be_x64_pp_hbm_scan(xs: Val, sm: Val, cm: Val, lbl_to_bid: Val, live_in_m: 
         let ins = head(xs);
         let op = head(ins);
         let r1 = tail(xs);
-        if ((op == 60) || (op == 53) || (op == 180)) {
+        if ((op == 59) || (op == 60) || (op == 53) || (op == 180)) {
             None
+        } else if ((op == 1) &&
+            (nth(1, ins) == 0) &&
+            (!(nth(2, ins) == 0)) &&
+            al_truthy(&(xa_be_x64_pp_hbm_epi_p(r1, sm, 0)))) {
+            let smask = al_wrap((1 << (nth(2, ins) & 63)));
+            xa_be_x64_pp_hbm_scan(xa_be_x64_pp_hbm_skip_epi(r1), sm, cm, lbl_to_bid, live_in_m, ret_mask, (um | smask), (bcm | smask), rc, km)
+        } else if ((op == 8) ||
+            (op == 21) ||
+            ((op == 9) && (!(al_truthy(&(xa_be_x64_pp_hbm_trap_tail_p(ins, r1))))))) {
+            xa_be_x64_pp_hbm_scan(r1, sm, cm, lbl_to_bid, live_in_m, ret_mask, um, (bcm | 1), rc, km)
         } else if ((op == 0) ||
             (op == 5) ||
             (op == 6) ||
             (op == 7) ||
-            (op == 8) ||
             (op == 9) ||
-            (op == 21) ||
             (op == 51) ||
             (op == 75) ||
             (op == 191) ||
@@ -3088,7 +3195,7 @@ fn xa_be_x64_pp_hbm_scan(xs: Val, sm: Val, cm: Val, lbl_to_bid: Val, live_in_m: 
                 None
             } else {
                 let um1 = (um | gm);
-                let cr = xa_be_x64_pp_hbm_chk_cm(vec![3, 14, 15], ins, r1, gm, cm, lbl_to_bid, live_in_m, ret_mask, bcm, rc);
+                let cr = xa_be_x64_pp_hbm_chk_cm(vec![3, 14, 15, 12, 13, 0], ins, r1, gm, cm, lbl_to_bid, live_in_m, ret_mask, bcm, rc);
                 let km1 = if ((op == 4) &&
                         numberp(nth(2, ins)) &&
                         (!(al_truthy(&(xa_be_x64_i32_fits(nth(2, ins)))))) &&
@@ -3170,7 +3277,12 @@ fn xa_be_x64_pp_hbm_rw(xs: Val, kreg: i64, kv: Val, cval: Val, lbl_to_bid: Val, 
         } else if ((!cval.is_none()) && (op == 136) && (nth(3, ins) == kreg)) {
             xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons(vec![136, nth(1, ins), nth(2, ins), 11], cons(vec![4, 11, cval], acc)))
         } else if ((!cval.is_none()) && (op == 43) && (nth(3, ins) == kreg)) {
-            xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons(vec![43, nth(1, ins), nth(2, ins), 11, nth(4, ins)], cons(vec![4, 11, cval], acc)))
+            let st43 = if (xa_list_len(ins) == 5) {
+                vec![43, nth(1, ins), nth(2, ins), 11, nth(4, ins)]
+            } else {
+                vec![43, nth(1, ins), nth(2, ins), 11]
+            };
+            xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons(st43, cons(vec![4, 11, cval], acc)))
         } else if ((op == 4) &&
             (nth(2, ins) == kv) &&
             pairp(r1) &&
@@ -3206,68 +3318,129 @@ fn xa_be_x64_pp_hbm_has_bt_p(xs: Val) -> bool {
 }
 
 pub fn xa_be_x64_pp_hoist_bt_mask(ir: Val, no_mv_ret_p: Val) -> Val {
-    if (!al_truthy(&(xa_be_x64_pp_hbm_has_bt_p(ir)))) {
+    xa_be_x64_pp_thread_cmp_jmp(if (!al_truthy(&(xa_be_x64_pp_hbm_has_bt_p(ir)))) {
         ir
     } else {
-        let ref_m = xa_be_x64_collect_ref_lbls(ir, HashMap::new());
-        let pro = xa_be_x64_pp_hbm_pro(ir, 0, ref_m, None, HashMap::new(), HashMap::new());
-        if pro.is_none() {
-            ir
-        } else {
-            let pfx = nth(0, pro);
-            let sm = nth(1, pro);
-            let rest = nth(2, pro);
-            let cm = nth(3, pro);
-            let sp = xa_be_x64_lv_split(
-                ir,
-                ref_m,
-                None,
-                0,
-                None,
-                None,
-                None,
-                (!al_truthy(&(no_mv_ret_p))),
-                None,
-                HashMap::new()
-            );
-            let blks_raw = nth(0, sp);
-            let lbl_to_bid = nth(1, sp);
-            let ret_mask = (if al_truthy(&(nth(2, sp))) { 61759 } else { 61497 });
-            let blks = if blks_raw.is_none() {
-                None
-            } else {
-                xa_be_x64_lv_prep_blks(blks_raw, lbl_to_bid, None, ret_mask, None)
-            };
-            let live_in_m = (if blks.is_none() { None } else { xa_be_x64_lv_solve(blks, blks.len()) });
-            if live_in_m.is_none() {
+        {
+            let ref_m = xa_be_x64_collect_ref_lbls(ir, HashMap::new());
+            let pro = xa_be_x64_pp_hbm_pro(ir, 0, ref_m, None, HashMap::new(), HashMap::new());
+            if pro.is_none() {
                 ir
             } else {
-                let sc = xa_be_x64_pp_hbm_scan(rest, sm, cm, lbl_to_bid, live_in_m, ret_mask, 0, 0, 0, HashMap::new());
-                if (sc.is_none() || ((nth(1, sc)).len() == 0)) {
+                let pfx = nth(0, pro);
+                let sm = nth(1, pro);
+                let rest = nth(2, pro);
+                let cm = nth(3, pro);
+                let sp = xa_be_x64_lv_split(
+                    ir,
+                    ref_m,
+                    None,
+                    0,
+                    None,
+                    None,
+                    None,
+                    (!al_truthy(&(no_mv_ret_p))),
+                    None,
+                    HashMap::new()
+                );
+                let blks_raw = nth(0, sp);
+                let lbl_to_bid = nth(1, sp);
+                let ret_mask = (if al_truthy(&(nth(2, sp))) { 61759 } else { 61497 });
+                let blks = if blks_raw.is_none() {
+                    None
+                } else {
+                    xa_be_x64_lv_prep_blks(blks_raw, lbl_to_bid, None, ret_mask, None)
+                };
+                let live_in_m = (if blks.is_none() { None } else { xa_be_x64_lv_solve(blks, blks.len()) });
+                if live_in_m.is_none() {
                     ir
                 } else {
-                    let bk = xa_be_x64_pp_hbm_best_k(map_keys(nth(1, sc)), nth(1, sc), None, 0);
-                    let kv = (if bk.is_none() { None } else { head(bk) });
-                    let bc = (if bk.is_none() { 0 } else { tail(bk) });
-                    let fr = (if kv.is_none() { -1 } else { xa_be_x64_pp_hbm_pick_reg(vec![14, 15, 3], sm, nth(0, sc)) });
-                    let cr = if ((fr < 0) && (!kv.is_none()) && (bc >= 5) && (al_wrap((2 * bc)) > nth(3, sc))) {
-                        xa_be_x64_pp_hbm_pick_cm(vec![3, 14, 15], cm, nth(2, sc))
-                    } else {
-                        -1
-                    };
-                    let kreg = (if (fr >= 0) { fr } else { cr });
-                    let cval = (if ((fr < 0) && (cr >= 0)) { cm.get(cr) } else { None });
-                    if (kreg < 0) {
+                    let sc = xa_be_x64_pp_hbm_scan(rest, sm, cm, lbl_to_bid, live_in_m, ret_mask, 0, (if al_truthy(&(no_mv_ret_p)) { 0 } else { 1 }), 0, HashMap::new());
+                    if (sc.is_none() || ((nth(1, sc)).len() == 0)) {
                         ir
                     } else {
-                        xa_rev_prepend(
-                            xa_be_x64_pp_hbm_replace_init(pfx, kreg, kv, cval),
-                            xa_be_x64_pp_hbm_rw(rest, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, None)
-                        )
+                        let bk = xa_be_x64_pp_hbm_best_k(map_keys(nth(1, sc)), nth(1, sc), None, 0);
+                        let kv = (if bk.is_none() { None } else { head(bk) });
+                        let bc = (if bk.is_none() { 0 } else { tail(bk) });
+                        let fr = if kv.is_none() {
+                            -1
+                        } else {
+                            xa_be_x64_pp_hbm_pick_reg(vec![14, 15, 3, 12, 13], sm, nth(0, sc))
+                        };
+                        let cr = if ((fr < 0) && (!kv.is_none()) && (bc >= 5) && (al_wrap((2 * bc)) > nth(3, sc))) {
+                            xa_be_x64_pp_hbm_pick_cm(vec![3, 14, 15, 12, 13, 0], cm, nth(2, sc))
+                        } else {
+                            -1
+                        };
+                        let kreg = (if (fr >= 0) { fr } else { cr });
+                        let cval = (if ((fr < 0) && (cr >= 0)) { cm.get(cr) } else { None });
+                        if (kreg < 0) {
+                            ir
+                        } else {
+                            xa_rev_prepend(
+                                xa_be_x64_pp_hbm_replace_init(pfx, kreg, kv, cval),
+                                xa_be_x64_pp_hbm_rw(rest, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, None)
+                            )
+                        }
                     }
                 }
             }
         }
+    })
+}
+
+/// General-purpose 1-test dispatch block jump-threading (`xa-be-x64-pp-thread-cmp-jmp`):
+/// When local label `(0 H)` is immediately `(cmp/test ins) (5 cc T) (7 F)` (`T != H`, `F != H`),
+/// replace unconditional `(7 H)` jumps with `(cmp/test ins) (5 cc T) (7 F)` (up to 32 sites per fn),
+/// eliminating the extra unconditional taken branch on every loop backedge (100% semantically identical!).
+// local
+fn xa_be_x64_pp_tcj_scan(xs: Val, m: Val) -> Val {
+    if (xs.is_none() ||
+        tail(xs).is_none() ||
+        tail(tail(xs)).is_none() ||
+        tail(tail(tail(xs))).is_none()) {
+        m
+    } else {
+        let i0 = head(xs);
+        let i1 = head(tail(xs));
+        let i2 = nth(2, xs);
+        let i3 = nth(3, xs);
+        if ((head(i0) == 0) &&
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, i0)))) &&
+            ((head(i1) == 10) || (head(i1) == 22) || (head(i1) == 28) || (head(i1) == 263)) &&
+            (head(i2) == 5) &&
+            (head(i3) == 7) &&
+            (!(nth(2, i2) == nth(1, i0))) &&
+            (!(nth(1, i3) == nth(1, i0)))) {
+            xa_be_x64_pp_tcj_scan(tail(xs), map_put(m, nth(1, i0), vec![i1, i2, i3]))
+        } else {
+            xa_be_x64_pp_tcj_scan(tail(xs), m)
+        }
+    }
+}
+
+// local
+fn xa_be_x64_pp_tcj_rw(xs: Val, m: Val, rem: i64, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if ((rem > 0) && (op == 7) && m.contains_key(nth(1, ins))) {
+            let tri = m.get(nth(1, ins));
+            xa_be_x64_pp_tcj_rw(tail(xs), m, al_wrap((rem - 1)), cons(nth(2, tri), cons(nth(1, tri), cons(nth(0, tri), acc))))
+        } else {
+            xa_be_x64_pp_tcj_rw(tail(xs), m, rem, cons(ins, acc))
+        }
+    }
+}
+
+pub fn xa_be_x64_pp_thread_cmp_jmp(ir: Val) -> Val {
+    let m = xa_be_x64_pp_tcj_scan(ir, HashMap::new());
+    if (m.len() == 0) {
+        ir
+    } else {
+        xa_be_x64_pp_tcj_rw(ir, m, 32, None)
     }
 }
 

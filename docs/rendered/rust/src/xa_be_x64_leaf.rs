@@ -2381,6 +2381,19 @@ pub fn xa_be_x64_wide_inst_bad_p(ins: Val, valtbl: Val, vmap: Val, loc_map: Val)
             (!pairp(rem)) ||
             ((xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0) || (!((k == 0) || (k == 1))))
         )
+    } else if (opstr == "v.movemask") {
+        if (!pairp(rem)) {
+            true
+        } else {
+            if (xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0) {
+                true
+            } else {
+                {
+                    let ety = nth(0, xa_be_x64_vec_info(xa_air_v_op_type(head(rem), valtbl)));
+                    (!((ety == "i8") || (ety == "i32") || (ety == "f64")))
+                }
+            }
+        }
     } else if (pairp(ds) &&
         (xa_be_x64_ra_op_xmm(vec![sym("var"), xa_air_v_dst_name(head(ds))], vmap, loc_map) == -1)) {
         true
@@ -2400,6 +2413,8 @@ pub fn xa_be_x64_wide_inst_bad_p(ins: Val, valtbl: Val, vmap: Val, loc_map: Val)
         (opstr == "v.sub") ||
         (opstr == "v.mul") ||
         (opstr == "v.div") ||
+        (opstr == "v.cmpeq") ||
+        (opstr == "v.cmpgt") ||
         (opstr == "v.xor") ||
         (opstr == "v.or")) {
         (

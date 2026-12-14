@@ -3395,7 +3395,7 @@ private func xaAirOptLlFindInst(_ insts: [Any], _ i: Int64, _ n: Int64, _ b: Int
                 (xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) != nil &&
                 (xaAirOptLlParamsOkP([[xaAirVDstName(ds.0), xaAirVDstType(ds.0), xaAirInstFacts(ins)]])) != nil &&
                 (xaAirOptLlArgsOkP(`as`.1, xaAirFnParams(cfn), valtbl, blocks)) != nil &&
-                (xaAirOptLlRetsCoverP(cblks, 0, Int64(cblks.count), xaAirFnValtbl(cfn), xaAirInstFacts(ins))) != nil) {
+                (xaAirR19llRetsCoverP(cfn, cblks, `as`.1, valtbl, blocks, xaAirInstFacts(ins))) != nil) {
                 return ["call", b, i, cfn, cent.1]
             } else {
                 return xaAirOptLlFindInst(insts, i + 1, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb)

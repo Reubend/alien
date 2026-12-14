@@ -3508,7 +3508,7 @@ fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: V
                 al_truthy(&(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn)))) &&
                 al_truthy(&(xa_air_opt_ll_params_ok_p(vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]]))) &&
                 al_truthy(&(xa_air_opt_ll_args_ok_p(tail(as_), xa_air_fn_params(cfn), valtbl, blocks))) &&
-                al_truthy(&(xa_air_opt_ll_rets_cover_p(cblks, 0, cblks.len(), xa_air_fn_valtbl(cfn), xa_air_inst_facts(ins))))) {
+                al_truthy(&(xa_air_r19ll_rets_cover_p(cfn, cblks, tail(as_), valtbl, blocks, xa_air_inst_facts(ins))))) {
                 vec![sym("call"), b, i, cfn, tail(cent)]
             } else {
                 xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)

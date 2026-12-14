@@ -3590,7 +3590,7 @@ function xaAirOptLlFindInst(insts: readonly unknown[], i: bigint, n: bigint, b: 
         al_truthy(xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) &&
         al_truthy(xaAirOptLlParamsOkP([[xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), xaAirInstFacts(ins)]])) &&
         al_truthy(xaAirOptLlArgsOkP(tail(as), xaAirFnParams(cfn), valtbl, blocks)) &&
-        al_truthy(xaAirOptLlRetsCoverP(cblks, 0n, al_len(cblks), xaAirFnValtbl(cfn), xaAirInstFacts(ins))))) {
+        al_truthy(xaAirR19llRetsCoverP(cfn, cblks, tail(as), valtbl, blocks, xaAirInstFacts(ins))))) {
         return [sym("call"), b, i, cfn, tail(cent)];
       } else {
         return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb);

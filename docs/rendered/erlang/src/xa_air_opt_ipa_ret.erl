@@ -4185,7 +4185,7 @@ xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, B
                         al_truthy(xa_air_opt_h_inline_dsts_match_p(Ds, xa_air_fn_rets(Cfn))) andalso
                         al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), xa_air_inst_facts(Ins)]])) andalso
                         al_truthy(xa_air_opt_ll_args_ok_p(al_cdr(As), xa_air_fn_params(Cfn), Valtbl, Blocks)) andalso
-                        al_truthy(xa_air_opt_ll_rets_cover_p(Cblks, 0, al_len(Cblks), xa_air_fn_valtbl(Cfn), xa_air_inst_facts(Ins)))) of
+                        al_truthy(xa_air_r19ll_rets_cover_p(Cfn, Cblks, al_cdr(As), Valtbl, Blocks, xa_air_inst_facts(Ins)))) of
                         true -> [call, B, I, Cfn, al_cdr(Cent)];
                         false ->
                             xa_air_opt_ll_find_inst(

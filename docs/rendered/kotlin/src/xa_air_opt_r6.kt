@@ -1782,8 +1782,16 @@ fun xaAirOptR5PostModData(fns: Any?, modData: Any?): Any? {
     val bad0 = (xaAirR3lpScanCFns(fns0, emptyMap(), dref)).second
     val lpM = xaAirR18lpCollect(fns0, ptwM, bad0, emptyMap(), 8L)
     val deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
-    val f1 = if (lpM.size == 0L) fns0 else xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4L)
-    val f2 = xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData)
+    val f1a = if (lpM.size == 0L) fns0 else xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4L)
+    val ptw1 = if (f1a == fns0) ptwM else xaAirR3PtwTwinsMap(f1a)
+    val f1 = xaAirOptR16InlLeafPwfFns(f1a, ptw1)
+    val f2 = xaAirOptR18PropArgLenFnsData(
+        f1,
+        if (f1 == f1a) ptw1 else xaAirR3PtwTwinsMap(f1),
+        lpM,
+        deadM,
+        modData
+    )
     return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, null), modData)
 }
 

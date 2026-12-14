@@ -3010,7 +3010,7 @@ def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm,
                 al_truthy(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn))) and
                 al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]])) and
                 al_truthy(xa_air_opt_ll_args_ok_p(tail(as_), xa_air_fn_params(cfn), valtbl, blocks)) and
-                al_truthy(xa_air_opt_ll_rets_cover_p(cblks, 0, al_len(cblks), xa_air_fn_valtbl(cfn), xa_air_inst_facts(ins)))):
+                al_truthy(xa_air_r19ll_rets_cover_p(cfn, cblks, tail(as_), valtbl, blocks, xa_air_inst_facts(ins)))):
                 return [sym("call"), b, i, cfn, tail(cent)]
             else:
                 return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)

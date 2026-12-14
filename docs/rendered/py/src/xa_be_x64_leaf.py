@@ -2128,6 +2128,19 @@ def xa_be_x64_wide_inst_bad_p(ins, valtbl, vmap, loc_map):
                 al_bool((not (al_equal(k, 0) or al_equal(k, 1))))
             )
         )
+    elif al_equal(opstr, "v.movemask"):
+        return (
+            True
+            if (not pairp(rem))
+            else (
+                True
+                if (xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0)
+                else (
+                    lambda ety:
+                        al_bool((not (al_equal(ety, "i8") or al_equal(ety, "i32") or al_equal(ety, "f64"))))
+                )(nth(0, xa_be_x64_vec_info(xa_air_v_op_type(head(rem), valtbl))))
+            )
+        )
     elif (pairp(ds) and
         al_num_eq(xa_be_x64_ra_op_xmm([sym("var"), xa_air_v_dst_name(head(ds))], vmap, loc_map), -1)):
         return True
@@ -2147,6 +2160,8 @@ def xa_be_x64_wide_inst_bad_p(ins, valtbl, vmap, loc_map):
         al_equal(opstr, "v.sub") or
         al_equal(opstr, "v.mul") or
         al_equal(opstr, "v.div") or
+        al_equal(opstr, "v.cmpeq") or
+        al_equal(opstr, "v.cmpgt") or
         al_equal(opstr, "v.xor") or
         al_equal(opstr, "v.or")):
         return (

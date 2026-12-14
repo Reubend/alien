@@ -251,7 +251,7 @@ private fun xaAirR16ilLoop(fn: Any?, cands: Any?, rem: Long, budget: Long): Any?
     if (rem <= 0L || budget <= 0L || nb > 4800L) {
         return fn
     } else {
-        val hit = xaAirOptLlFindSiteEx(
+        val h1 = xaAirOptLlFindSiteEx(
             0L,
             nb,
             xaAirFnName(fn),
@@ -262,8 +262,27 @@ private fun xaAirR16ilLoop(fn: Any?, cands: Any?, rem: Long, budget: Long): Any?
             cands,
             budget,
             5200L,
-            null
+            true
         )
+        val hit = run {
+            if (h1 != null) {
+                h1
+            } else {
+                xaAirOptLlFindSiteEx(
+                    0L,
+                    nb,
+                    xaAirFnName(fn),
+                    xaAirFnRets(fn),
+                    ceff,
+                    blocks,
+                    xaAirFnValtbl(fn),
+                    cands,
+                    budget,
+                    5200L,
+                    null
+                )
+            }
+        }
         if (hit == null) {
             return fn
         } else {
@@ -2708,7 +2727,7 @@ private fun xaAirR17sfSoleEdgeP(b: Long, tgt: Any?, other: Any?, predsM: Any?): 
 
 // Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 // EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-private fun xaAirR17sfEdgeUltLim(p: Long, tb: Long, xnm: String, blks: List<Any?>, bi: Any?, defM: Any?, m: Any?, idom: Any?, nb: Long): Long {
+fun xaAirR17sfEdgeUltLim(p: Long, tb: Long, xnm: String, blks: List<Any?>, bi: Any?, defM: Any?, m: Any?, idom: Any?, nb: Long): Long {
     val pblk = blks[p.toInt()]
     val tm = xaAirBlkTerm(pblk)
     val tas = if (tm == null) null else xaAirTermArgs(tm)
@@ -2838,7 +2857,7 @@ private fun xaAirR17sfScanNn(blks: List<Any?>, b: Long, nb: Long, bi: Any?, pred
 // `l.ult x C` targeting `b`, add `(cons b max(C_p))` to `nn-m`!
 private fun xaAirR17sfScanNnJoins(blks: List<Any?>, b: Long, nb: Long, bi: Any?, predsM: Any?, defM: Any?, idom: Any?, m: Any?): Any? {
     if (b >= nb) {
-        return m
+        return xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, m, 3L)
     } else {
         val blk = blks[b.toInt()]
         val tm = xaAirBlkTerm(blk)
@@ -4909,7 +4928,7 @@ private fun xaAirR17spRounds(fn: Any?, doneM: Any?, rem: Long): Any? {
 }
 
 fun xaAirOptR17PromEntryLoopFn(fn: Any?): Any? {
-    return xaAirR17spRounds(fn, emptyMap(), 3L)
+    return xaAirR17spRounds(fn, emptyMap(), 6L)
 }
 
 // Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
@@ -5647,7 +5666,7 @@ private fun xaAirR18alApplyFn(fn: Any?, lv: Long, lpM: Any?): Any? {
                 )
                 val nf1 = xaAirOptRebuildFn(nf0, nblks)
                 val nf2 = xaAirOptLFnCore(xaAirOptR6VecLenOptFnEx(nf1, lpM))
-                return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2))
+                return xaAirOptR17PostModFn(xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2)))
             }
         }
     }
@@ -6401,6 +6420,6 @@ private fun xaAirR17MapFns(fns: Any?, acc: Any?): Any? {
 }
 
 fun xaAirOptR17PostModFn(fn: Any?): Any? {
-    return xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))
+    return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))))
 }
 

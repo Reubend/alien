@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 214 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_v_check_pack/9, xa_air_opt_r16_fixword_i32_p/3, xa_air_opt_r16_fixword_tag0_p/1, xa_air_opt_r16_inl_leaf_pwf_fns/2, xa_air_opt_r16_avx2_divsqrt_fn/1, xa_air_opt_r16_f64_divsqrt_slp_fn/1, xa_air_opt_r16_f64_divsqrt_slp_text/1, xa_air_opt_r17_hot_layout_fn/1, xa_air_opt_r17_storex_fwd_fn/1, xa_air_opt_r17_prom_entry_loop_fn/1, xa_air_r18lp_hdr_safe_p_ex/5, xa_air_r18lp_hdr_safe_p/4, xa_air_r18lp_collect/5, xa_air_opt_r18_prop_arg_len_fns_data/5, xa_air_opt_r18_post_r10_len_data/2, xa_air_opt_r18_range_fold_fn/1, xa_air_opt_r18_alg_sel_fn/1, xa_air_opt_r18_prop_len_text/1, xa_air_opt_r17_post_mod_text/1, xa_air_opt_r17_post_mod_fn/1]).
+-export([xa_air_v_check_pack/9, xa_air_opt_r16_fixword_i32_p/3, xa_air_opt_r16_fixword_tag0_p/1, xa_air_opt_r16_inl_leaf_pwf_fns/2, xa_air_opt_r16_avx2_divsqrt_fn/1, xa_air_opt_r16_f64_divsqrt_slp_fn/1, xa_air_opt_r16_f64_divsqrt_slp_text/1, xa_air_opt_r17_hot_layout_fn/1, xa_air_r17sf_edge_ult_lim/9, xa_air_opt_r17_storex_fwd_fn/1, xa_air_opt_r17_prom_entry_loop_fn/1, xa_air_r18lp_hdr_safe_p_ex/5, xa_air_r18lp_hdr_safe_p/4, xa_air_r18lp_collect/5, xa_air_opt_r18_prop_arg_len_fns_data/5, xa_air_opt_r18_post_r10_len_data/2, xa_air_opt_r18_range_fold_fn/1, xa_air_opt_r18_alg_sel_fn/1, xa_air_opt_r18_prop_len_text/1, xa_air_opt_r17_post_mod_text/1, xa_air_opt_r17_post_mod_fn/1]).
 
 %% AIR-L verifier helper for `v.pack` / `v.packh` (hosted in `xa_air_opt_r7` to keep `xa_air_verify` under 3000 LOC).
 % -spec xa_air_v_check_pack(string(), integer(), any(), any(), any(), any(), any(), any(), any()) -> any().
@@ -371,7 +371,7 @@ xa_air_r16il_loop(Fn, Cands, Rem, Budget) ->
     case ((Rem =< 0) orelse (Budget =< 0) orelse (Nb > 4800)) of
         true -> Fn;
         false ->
-            Hit = xa_air_opt_ll_find_site_ex(
+            H1 = xa_air_opt_ll_find_site_ex(
                 0,
                 Nb,
                 xa_air_fn_name(Fn),
@@ -382,8 +382,25 @@ xa_air_r16il_loop(Fn, Cands, Rem, Budget) ->
                 Cands,
                 Budget,
                 5200,
-                nil
+                true
             ),
+            Hit = case (not (H1 =:= nil orelse H1 =:= [])) of
+                true -> H1;
+                false ->
+                    xa_air_opt_ll_find_site_ex(
+                        0,
+                        Nb,
+                        xa_air_fn_name(Fn),
+                        xa_air_fn_rets(Fn),
+                        Ceff,
+                        Blocks,
+                        xa_air_fn_valtbl(Fn),
+                        Cands,
+                        Budget,
+                        5200,
+                        nil
+                    )
+            end,
             case (Hit =:= nil orelse Hit =:= []) of
                 true -> Fn;
                 false ->
@@ -3009,7 +3026,6 @@ xa_air_r17sf_sole_edge_p(B, Tgt, Other, PredsM) ->
 
 %% Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 %% EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-% local
 % -spec xa_air_r17sf_edge_ult_lim(integer(), integer(), string(), list(), any(), any(), any(), any(), integer()) -> integer().
 xa_air_r17sf_edge_ult_lim(P, Tb, Xnm, Blks, Bi, DefM, M, Idom, Nb) ->
     Pblk = al_at(Blks, P),
@@ -3167,7 +3183,7 @@ xa_air_r17sf_scan_nn(Blks, B, Nb, Bi, PredsM, DefM, M) ->
 % -spec xa_air_r17sf_scan_nn_joins(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
 xa_air_r17sf_scan_nn_joins(Blks, B, Nb, Bi, PredsM, DefM, Idom, M) ->
     case (B >= Nb) of
-        true -> M;
+        true -> xa_air_r19_nn_bparams(Blks, Nb, Bi, PredsM, DefM, Idom, M, 3);
         false ->
             Blk = al_at(Blks, B),
             Tm = xa_air_blk_term(Blk),
@@ -5506,7 +5522,7 @@ xa_air_r17sp_rounds(Fn, DoneM, Rem) ->
     end.
 
 xa_air_opt_r17_prom_entry_loop_fn(Fn) ->
-    xa_air_r17sp_rounds(Fn, #{}, 3).
+    xa_air_r17sp_rounds(Fn, #{}, 6).
 
 %% Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
 % local
@@ -6442,7 +6458,7 @@ xa_air_r18al_apply_fn(Fn, Lv, LpM) ->
                             ),
                             Nf1 = xa_air_opt_rebuild_fn(Nf0, Nblks),
                             Nf2 = xa_air_opt_l_fn_core(xa_air_opt_r6_vec_len_opt_fn_ex(Nf1, LpM)),
-                            xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(Nf2))
+                            xa_air_opt_r17_post_mod_fn(xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(Nf2)))
                     end
             end
     end.
@@ -7271,7 +7287,7 @@ xa_air_r17_map_fns(Fns, Acc) ->
     end.
 
 xa_air_opt_r17_post_mod_fn(Fn) ->
-    xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(Fn))))).
+    xa_air_opt_r19_simd_early_exit_fn(xa_air_opt_r19_sentinel_bce_fn(xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(Fn))))))).
 
 %% Alien semantics helpers
 

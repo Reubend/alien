@@ -2575,51 +2575,67 @@ xa_be_x64_wide_inst_bad_p(Ins, Valtbl, Vmap, LocMap) ->
                 ((not (is_list(Rem) andalso Rem =/= [])) orelse
                     (xa_be_x64_ra_op_xmm(al_car(Rem), Vmap, LocMap) < 0) orelse
                     (not ((K =:= 0) orelse (K =:= 1))));
-                false -> case ((is_list(Ds) andalso Ds =/= []) andalso
-                    (xa_be_x64_ra_op_xmm([var, xa_air_v_dst_name(al_car(Ds))], Vmap, LocMap) =:= -1)) of
-                    true -> true;
-                    false -> case (Opstr =:= "v.load") of
-                        true -> xa_be_x64_wide_mem_bad_p(Rem, al_cdr(al_cdr(Rem)), Vmap, LocMap);
-                        false -> case (Opstr =:= "v.store") of
-                            true -> case (not al_pairp(al_cdr(al_cdr(Rem)))) of
-                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                false -> case (Opstr =:= "v.movemask") of
+                    true -> case (not (is_list(Rem) andalso Rem =/= [])) of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            case (xa_be_x64_ra_op_xmm(al_car(Rem), Vmap, LocMap) < 0) of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                 _ ->
-                                    case (xa_be_x64_ra_op_xmm(al_nth(2, Rem), Vmap, LocMap) < 0) of
-                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                                        _ ->
-                                            xa_be_x64_wide_mem_bad_p(Rem, al_cdr(al_cdr(al_cdr(Rem))), Vmap, LocMap)
+                                    begin
+                                        Ety = al_nth(0, xa_be_x64_vec_info(xa_air_v_op_type(al_car(Rem), Valtbl))),
+                                        (not ((Ety =:= "i8") orelse (Ety =:= "i32") orelse (Ety =:= "f64")))
                                     end
-                            end;
-                            false -> case ((Opstr =:= "v.add") orelse
-                                (Opstr =:= "v.sub") orelse
-                                (Opstr =:= "v.mul") orelse
-                                (Opstr =:= "v.div") orelse
-                                (Opstr =:= "v.xor") orelse
-                                (Opstr =:= "v.or")) of
-                                true -> ((not al_pairp(al_cdr(Args))) orelse
-                                    (xa_be_x64_ra_op_xmm(al_nth(0, Args), Vmap, LocMap) < 0) orelse
-                                    (xa_be_x64_ra_op_xmm(al_nth(1, Args), Vmap, LocMap) < 0) orelse
-                                    al_null(xa_be_x64_v_binop_opc(Opstr, al_nth(0, xa_be_x64_vec_info(D0Ty)), 32)));
-                                false -> case (Opstr =:= "v.fma") of
-                                    true -> ((not al_pairp(al_cdr(al_cdr(Args)))) orelse
+                            end
+                    end;
+                    false -> case ((is_list(Ds) andalso Ds =/= []) andalso
+                        (xa_be_x64_ra_op_xmm([var, xa_air_v_dst_name(al_car(Ds))], Vmap, LocMap) =:= -1)) of
+                        true -> true;
+                        false -> case (Opstr =:= "v.load") of
+                            true -> xa_be_x64_wide_mem_bad_p(Rem, al_cdr(al_cdr(Rem)), Vmap, LocMap);
+                            false -> case (Opstr =:= "v.store") of
+                                true -> case (not al_pairp(al_cdr(al_cdr(Rem)))) of
+                                    AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                    _ ->
+                                        case (xa_be_x64_ra_op_xmm(al_nth(2, Rem), Vmap, LocMap) < 0) of
+                                            AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                            _ ->
+                                                xa_be_x64_wide_mem_bad_p(Rem, al_cdr(al_cdr(al_cdr(Rem))), Vmap, LocMap)
+                                        end
+                                end;
+                                false -> case ((Opstr =:= "v.add") orelse
+                                    (Opstr =:= "v.sub") orelse
+                                    (Opstr =:= "v.mul") orelse
+                                    (Opstr =:= "v.div") orelse
+                                    (Opstr =:= "v.cmpeq") orelse
+                                    (Opstr =:= "v.cmpgt") orelse
+                                    (Opstr =:= "v.xor") orelse
+                                    (Opstr =:= "v.or")) of
+                                    true -> ((not al_pairp(al_cdr(Args))) orelse
                                         (xa_be_x64_ra_op_xmm(al_nth(0, Args), Vmap, LocMap) < 0) orelse
                                         (xa_be_x64_ra_op_xmm(al_nth(1, Args), Vmap, LocMap) < 0) orelse
-                                        (xa_be_x64_ra_op_xmm(al_nth(2, Args), Vmap, LocMap) < 0) orelse
-                                        (not ((al_nth(0, xa_be_x64_vec_info(D0Ty)) =:= "f64") orelse
-                                            (al_nth(0, xa_be_x64_vec_info(D0Ty)) =:= "f32"))));
-                                    false -> case (Opstr =:= "v.sqrt") of
-                                        true -> ((not (is_list(Rem) andalso Rem =/= [])) orelse
-                                            (xa_be_x64_ra_op_xmm(al_car(Rem), Vmap, LocMap) < 0));
-                                        false -> case (Opstr =:= "v.pack") of
-                                            true -> ((not al_pairp(al_cdr(Rem))) orelse
-                                                (xa_be_x64_ra_op_xmm(al_nth(0, Rem), Vmap, LocMap) < 0) orelse
-                                                (xa_be_x64_ra_op_xmm(al_nth(1, Rem), Vmap, LocMap) < 0));
-                                            false -> case (Opstr =:= "v.extract") of
-                                                true -> ((not (is_list(Rem) andalso Rem =/= [])) orelse
-                                                    (xa_be_x64_ra_op_xmm(al_car(Rem), Vmap, LocMap) < 0));
-                                                false -> case (Opstr =:= "v.broadcast") of
-                                                    true -> xa_be_x64_wide_bcast_bad_p(Rem, D0Ty, Vmap, LocMap);
-                                                    false -> true
+                                        al_null(xa_be_x64_v_binop_opc(Opstr, al_nth(0, xa_be_x64_vec_info(D0Ty)), 32)));
+                                    false -> case (Opstr =:= "v.fma") of
+                                        true -> ((not al_pairp(al_cdr(al_cdr(Args)))) orelse
+                                            (xa_be_x64_ra_op_xmm(al_nth(0, Args), Vmap, LocMap) < 0) orelse
+                                            (xa_be_x64_ra_op_xmm(al_nth(1, Args), Vmap, LocMap) < 0) orelse
+                                            (xa_be_x64_ra_op_xmm(al_nth(2, Args), Vmap, LocMap) < 0) orelse
+                                            (not ((al_nth(0, xa_be_x64_vec_info(D0Ty)) =:= "f64") orelse
+                                                (al_nth(0, xa_be_x64_vec_info(D0Ty)) =:= "f32"))));
+                                        false -> case (Opstr =:= "v.sqrt") of
+                                            true -> ((not (is_list(Rem) andalso Rem =/= [])) orelse
+                                                (xa_be_x64_ra_op_xmm(al_car(Rem), Vmap, LocMap) < 0));
+                                            false -> case (Opstr =:= "v.pack") of
+                                                true -> ((not al_pairp(al_cdr(Rem))) orelse
+                                                    (xa_be_x64_ra_op_xmm(al_nth(0, Rem), Vmap, LocMap) < 0) orelse
+                                                    (xa_be_x64_ra_op_xmm(al_nth(1, Rem), Vmap, LocMap) < 0));
+                                                false -> case (Opstr =:= "v.extract") of
+                                                    true -> ((not (is_list(Rem) andalso Rem =/= [])) orelse
+                                                        (xa_be_x64_ra_op_xmm(al_car(Rem), Vmap, LocMap) < 0));
+                                                    false -> case (Opstr =:= "v.broadcast") of
+                                                        true -> xa_be_x64_wide_bcast_bad_p(Rem, D0Ty, Vmap, LocMap);
+                                                        false -> true
+                                                    end
                                                 end
                                             end
                                         end

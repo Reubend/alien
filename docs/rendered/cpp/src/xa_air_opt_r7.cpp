@@ -811,7 +811,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if ((rem <= int64_t{0}) || (budget <= int64_t{0}) || (nb > int64_t{4800})) {
     return fn;
   } else {
-    const auto hit = xa_air_opt_ll_find_site_ex(
+    const auto h1 = xa_air_opt_ll_find_site_ex(
       int64_t{0},
       nb,
       xa_air_fn_name(fn),
@@ -822,8 +822,27 @@ template <typename C> inline auto al_reverse(const C& xs) {
       cands,
       budget,
       int64_t{5200},
-      nullptr
+      true
     );
+    const auto hit = [&]() -> AlVal {
+      if (!al_is_null(h1)) {
+        return h1;
+      } else {
+        return xa_air_opt_ll_find_site_ex(
+          int64_t{0},
+          nb,
+          xa_air_fn_name(fn),
+          xa_air_fn_rets(fn),
+          ceff,
+          blocks,
+          xa_air_fn_valtbl(fn),
+          cands,
+          budget,
+          int64_t{5200},
+          nullptr
+        );
+      }
+    }();
     if (al_is_null(hit)) {
       return fn;
     } else {
@@ -3808,7 +3827,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 /// EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-// local
 [[nodiscard]] int64_t xa_air_r17sf_edge_ult_lim(int64_t p, int64_t tb, std::string xnm, std::vector<AlVal> blks, auto bi, auto def_m, auto m, auto idom, int64_t nb) {
   const auto pblk = al_vec_ref(blks, p);
   const auto tm = xa_air_blk_term(pblk);
@@ -3954,7 +3972,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] AlVal xa_air_r17sf_scan_nn_joins(std::vector<AlVal> blks, int64_t b, int64_t nb, auto bi, auto preds_m, auto def_m, auto idom, auto m) {
   if (b >= nb) {
-    return m;
+    return xa_air_r19_nn_bparams(blks, nb, bi, preds_m, def_m, idom, m, int64_t{3});
   } else {
     const auto blk = al_vec_ref(blks, b);
     const auto tm = xa_air_blk_term(blk);
@@ -6581,7 +6599,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_air_opt_r17_prom_entry_loop_fn(auto fn) {
-  return xa_air_r17sp_rounds(fn, AlMap{}, int64_t{3});
+  return xa_air_r17sp_rounds(fn, AlMap{}, int64_t{6});
 }
 
 /// Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
@@ -7595,7 +7613,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         );
         const auto nf1 = xa_air_opt_rebuild_fn(nf0, nblks);
         const auto nf2 = xa_air_opt_l_fn_core(xa_air_opt_r6_vec_len_opt_fn_ex(nf1, lp_m));
-        return xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(nf2));
+        return xa_air_opt_r17_post_mod_fn(xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(nf2)));
       }
     }
   }
@@ -8453,6 +8471,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_air_opt_r17_post_mod_fn(auto fn) {
-  return xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(fn)))));
+  return xa_air_opt_r19_simd_early_exit_fn(xa_air_opt_r19_sentinel_bce_fn(xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(fn)))))));
 }
 

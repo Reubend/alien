@@ -2802,6 +2802,14 @@ fun xaBeX64WideInstBadP(ins: Any?, valtbl: Any?, vmap: Any?, locMap: Any?): Any?
             val k = if (pairp(rem) && pairp(rem.second)) xaAirVOpArg1(nth(1L, rem)) else -1L
             return (!pairp(rem) || xaBeX64RaOpXmm(rem.first, vmap, locMap) < 0L || !(k == 0L || k == 1L))
         }
+        opstr == "v.movemask" -> {
+            return (!pairp(rem) ||
+                xaBeX64RaOpXmm(rem.first, vmap, locMap) < 0L ||
+                run {
+                    val ety = nth(0L, xaBeX64VecInfo(xaAirVOpType(rem.first, valtbl)))
+                    !(ety == "i8" || ety == "i32" || ety == "f64")
+                })
+        }
         (pairp(ds) && xaBeX64RaOpXmm(listOf("var", xaAirVDstName(ds.first)), vmap, locMap) == -1L) -> {
             return true
         }
@@ -2817,6 +2825,8 @@ fun xaBeX64WideInstBadP(ins: Any?, valtbl: Any?, vmap: Any?, locMap: Any?): Any?
             opstr == "v.sub" ||
             opstr == "v.mul" ||
             opstr == "v.div" ||
+            opstr == "v.cmpeq" ||
+            opstr == "v.cmpgt" ||
             opstr == "v.xor" ||
             opstr == "v.or") -> {
             return (!pairp(args.second) ||

@@ -4165,7 +4165,7 @@ func xaAirOptLlFindInst(insts []any, i int64, n int64, b int64, callerNm any, ce
 				alTruthy(xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) &&
 				alTruthy(xaAirOptLlParamsOkP([]any{[]any{xaAirVDstName(alHead(ds)), xaAirVDstType(alHead(ds)), xaAirInstFacts(ins)}})) &&
 				alTruthy(xaAirOptLlArgsOkP(alTail(as), xaAirFnParams(cfn), valtbl, blocks)) &&
-				alTruthy(xaAirOptLlRetsCoverP(cblks, 0, alLen(cblks), xaAirFnValtbl(cfn), xaAirInstFacts(ins)))) {
+				alTruthy(xaAirR19llRetsCoverP(cfn, cblks, alTail(as), valtbl, blocks, xaAirInstFacts(ins)))) {
 				return []any{alSym("call"), b, i, cfn, alTail(cent)}
 			} else {
 				return xaAirOptLlFindInst(

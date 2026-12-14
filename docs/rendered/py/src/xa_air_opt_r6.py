@@ -1743,12 +1743,20 @@ def xa_air_opt_r5_post_mod_data(fns, mod_data):
     bad0 = tail(xa_air_r3lp_scan_c_fns(fns0, {}, dref))
     lp_m = xa_air_r18lp_collect(fns0, ptw_m, bad0, {}, 8)
     dead_m = xa_air_r7m_dead_ptw_map_data(fns0, ptw_m, mod_data)
-    f1 = (
+    f1a = (
         fns0
         if al_num_eq(al_len(lp_m), 0)
         else xa_air_r6m_rounds_data(fns0, ptw_m, lp_m, dead_m, dref, 4)
     )
-    f2 = xa_air_opt_r18_prop_arg_len_fns_data(f1, ptw_m, lp_m, dead_m, mod_data)
+    ptw_1 = (ptw_m if al_eq(f1a, fns0) else xa_air_r3_ptw_twins_map(f1a))
+    f1 = xa_air_opt_r16_inl_leaf_pwf_fns(f1a, ptw_1)
+    f2 = xa_air_opt_r18_prop_arg_len_fns_data(
+        f1,
+        (ptw_1 if al_eq(f1, f1a) else xa_air_r3_ptw_twins_map(f1)),
+        lp_m,
+        dead_m,
+        mod_data
+    )
     return xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, None), mod_data)
 
 # Legacy 1-arg wrapper forwarding `nil` `mod-data`.

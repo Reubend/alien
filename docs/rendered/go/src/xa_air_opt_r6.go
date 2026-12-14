@@ -2174,8 +2174,16 @@ func xaAirOptR5PostModData(fns any, modData any) any {
 	bad0 := alTail(xaAirR3lpScanCFns(fns0, map[any]any{}, dref))
 	lpM := xaAirR18lpCollect(fns0, ptwM, bad0, map[any]any{}, 8)
 	deadM := xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
-	f1 := func() any { if (alLen(lpM) == 0) { return fns0 }; return xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4) }()
-	f2 := xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData)
+	f1a := func() any { if (alLen(lpM) == 0) { return fns0 }; return xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4) }()
+	ptw1 := func() any { if alEq(f1a, fns0) { return ptwM }; return xaAirR3PtwTwinsMap(f1a) }()
+	f1 := xaAirOptR16InlLeafPwfFns(f1a, ptw1)
+	f2 := xaAirOptR18PropArgLenFnsData(
+		f1,
+		func() any { if alEq(f1, f1a) { return ptw1 }; return xaAirR3PtwTwinsMap(f1) }(),
+		lpM,
+		deadM,
+		modData,
+	)
 	return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, nil), modData)
 }
 

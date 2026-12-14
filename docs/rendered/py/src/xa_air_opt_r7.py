@@ -370,7 +370,7 @@ def xa_air_r16il_loop(fn, cands, rem: int, budget: int):
     if ((rem <= 0) or (budget <= 0) or (nb > 4800)):
         return fn
     else:
-        hit = xa_air_opt_ll_find_site_ex(
+        h1 = xa_air_opt_ll_find_site_ex(
             0,
             nb,
             xa_air_fn_name(fn),
@@ -381,7 +381,24 @@ def xa_air_r16il_loop(fn, cands, rem: int, budget: int):
             cands,
             budget,
             5200,
-            None
+            True
+        )
+        hit = (
+            h1
+            if (not (h1 is None))
+            else xa_air_opt_ll_find_site_ex(
+                0,
+                nb,
+                xa_air_fn_name(fn),
+                xa_air_fn_rets(fn),
+                ceff,
+                blocks,
+                xa_air_fn_valtbl(fn),
+                cands,
+                budget,
+                5200,
+                None
+            )
         )
         if (hit is None):
             return fn
@@ -2560,7 +2577,6 @@ def xa_air_r17sf_sole_edge_p(b: int, tgt, other, preds_m) -> bool:
 
 # Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 # EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-# local
 def xa_air_r17sf_edge_ult_lim(p: int, tb: int, xnm: str, blks: list[Any], bi, def_m, m, idom, nb: int) -> int:
     pblk = al_vec_ref(blks, p)
     tm = xa_air_blk_term(pblk)
@@ -2688,7 +2704,7 @@ def xa_air_r17sf_scan_nn(blks: list[Any], b: int, nb: int, bi, preds_m, def_m, m
 # local
 def xa_air_r17sf_scan_nn_joins(blks: list[Any], b: int, nb: int, bi, preds_m, def_m, idom, m):
     if (b >= nb):
-        return m
+        return xa_air_r19_nn_bparams(blks, nb, bi, preds_m, def_m, idom, m, 3)
     else:
         blk = al_vec_ref(blks, b)
         tm = xa_air_blk_term(blk)
@@ -4343,7 +4359,7 @@ def xa_air_r17sp_rounds(fn, done_m, rem: int):
             return xa_air_r17sp_rounds(head(r), tail(r), al_wrap((rem - 1)))
 
 def xa_air_opt_r17_prom_entry_loop_fn(fn):
-    return xa_air_r17sp_rounds(fn, {}, 3)
+    return xa_air_r17sp_rounds(fn, {}, 6)
 
 # Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
 # local
@@ -4995,7 +5011,7 @@ def xa_air_r18al_apply_fn(fn, lv: int, lp_m):
                 )
                 nf1 = xa_air_opt_rebuild_fn(nf0, nblks)
                 nf2 = xa_air_opt_l_fn_core(xa_air_opt_r6_vec_len_opt_fn_ex(nf1, lp_m))
-                return xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(nf2))
+                return xa_air_opt_r17_post_mod_fn(xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(nf2)))
 
 # local
 def xa_air_r18al_map_fns(fns, pwf_m, lp_m, esc_m, len_m, acc, chg):
@@ -5638,5 +5654,5 @@ def xa_air_r17_map_fns(fns, acc):
         return xa_air_r17_map_fns(tail(fns), cons(xa_air_opt_r17_post_mod_fn(head(fns)), acc))
 
 def xa_air_opt_r17_post_mod_fn(fn):
-    return xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(fn)))))
+    return xa_air_opt_r19_simd_early_exit_fn(xa_air_opt_r19_sentinel_bce_fn(xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(fn)))))))
 

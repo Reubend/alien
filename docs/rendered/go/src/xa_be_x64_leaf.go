@@ -2851,6 +2851,21 @@ func xaBeX64WideInstBadP(ins any, valtbl any, vmap any, locMap any) any {
 		return ((!pairp(rem)) ||
 			(xaBeX64RaOpXmm(alHead(rem), vmap, locMap) < 0) ||
 			(!(alEqual(k, 0) || alEqual(k, 1))))
+	} else if alEqual(opstr, "v.movemask") {
+		return alOr(
+			(!pairp(rem)),
+			func() any {
+				return alOr(
+					(xaBeX64RaOpXmm(alHead(rem), vmap, locMap) < 0),
+					func() any {
+						return func() any {
+							ety := nth(0, xaBeX64VecInfo(xaAirVOpType(alHead(rem), valtbl)))
+							return (!(alEqual(ety, "i8") || alEqual(ety, "i32") || alEqual(ety, "f64")))
+						}()
+					},
+				)
+			},
+		)
 	} else if (pairp(ds) &&
 		(xaBeX64RaOpXmm([]any{alSym("var"), xaAirVDstName(alHead(ds))}, vmap, locMap) == -1)) {
 		return true
@@ -2872,6 +2887,8 @@ func xaBeX64WideInstBadP(ins any, valtbl any, vmap any, locMap any) any {
 		alEqual(opstr, "v.sub") ||
 		alEqual(opstr, "v.mul") ||
 		alEqual(opstr, "v.div") ||
+		alEqual(opstr, "v.cmpeq") ||
+		alEqual(opstr, "v.cmpgt") ||
 		alEqual(opstr, "v.xor") ||
 		alEqual(opstr, "v.or")) {
 		return ((!pairp(alTail(args))) ||

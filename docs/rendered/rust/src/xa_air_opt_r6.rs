@@ -1977,12 +1977,20 @@ pub fn xa_air_opt_r5_post_mod_data(fns: Val, mod_data: Val) -> Val {
     let bad0 = tail(xa_air_r3lp_scan_c_fns(fns0, HashMap::new(), dref));
     let lp_m = xa_air_r18lp_collect(fns0, ptw_m, bad0, HashMap::new(), 8);
     let dead_m = xa_air_r7m_dead_ptw_map_data(fns0, ptw_m, mod_data);
-    let f1 = if (lp_m.len() == 0) {
+    let f1a = if (lp_m.len() == 0) {
         fns0
     } else {
         xa_air_r6m_rounds_data(fns0, ptw_m, lp_m, dead_m, dref, 4)
     };
-    let f2 = xa_air_opt_r18_prop_arg_len_fns_data(f1, ptw_m, lp_m, dead_m, mod_data);
+    let ptw_1 = (if al_eq(f1a, fns0) { ptw_m } else { xa_air_r3_ptw_twins_map(f1a) });
+    let f1 = xa_air_opt_r16_inl_leaf_pwf_fns(f1a, ptw_1);
+    let f2 = xa_air_opt_r18_prop_arg_len_fns_data(
+        f1,
+        (if al_eq(f1, f1a) { ptw_1 } else { xa_air_r3_ptw_twins_map(f1) }),
+        lp_m,
+        dead_m,
+        mod_data
+    );
     xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, None), mod_data)
 }
 

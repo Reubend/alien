@@ -2303,6 +2303,13 @@ func xaBeX64WideInstBadP(_ ins: Any?, _ valtbl: Any?, _ vmap: Any?, _ locMap: An
     } else if (opstr == "v.extract" && pairp(d0Ty) && d0Ty.0 == "vec" && xaBeX64VBytes(d0Ty) == 16) {
         let k = ((pairp(rem) && pairp(rem.1)) ? xaAirVOpArg1(nth(1, rem)) : -1)
         return (!pairp(rem) || xaBeX64RaOpXmm(rem.0, vmap, locMap) < 0 || !(k == 0 || k == 1))
+    } else if opstr == "v.movemask" {
+        return (!pairp(rem) ||
+            xaBeX64RaOpXmm(rem.0, vmap, locMap) < 0 ||
+            ({
+                let ety = nth(0, xaBeX64VecInfo(xaAirVOpType(rem.0, valtbl)))
+                return !(ety == "i8" || ety == "i32" || ety == "f64")
+            }()))
     } else if (pairp(ds) && xaBeX64RaOpXmm(["var", xaAirVDstName(ds.0)], vmap, locMap) == -1) {
         return true
     } else if opstr == "v.load" {
@@ -2315,6 +2322,8 @@ func xaBeX64WideInstBadP(_ ins: Any?, _ valtbl: Any?, _ vmap: Any?, _ locMap: An
         opstr == "v.sub" ||
         opstr == "v.mul" ||
         opstr == "v.div" ||
+        opstr == "v.cmpeq" ||
+        opstr == "v.cmpgt" ||
         opstr == "v.xor" ||
         opstr == "v.or") {
         return (!pairp(args.1) ||

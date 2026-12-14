@@ -229,7 +229,7 @@ private func xaAirR16ilLoop(_ fn: Any?, _ cands: Any?, _ rem: Int64, _ budget: I
     if (rem <= 0 || budget <= 0 || nb > 4800) {
         return fn
     } else {
-        let hit = xaAirOptLlFindSiteEx(
+        let h1 = xaAirOptLlFindSiteEx(
             0,
             nb,
             xaAirFnName(fn),
@@ -240,8 +240,27 @@ private func xaAirR16ilLoop(_ fn: Any?, _ cands: Any?, _ rem: Int64, _ budget: I
             cands,
             budget,
             5200,
-            nil
+            true
         )
+        let hit = ({
+            if h1 != nil {
+                return h1
+            } else {
+                return xaAirOptLlFindSiteEx(
+                    0,
+                    nb,
+                    xaAirFnName(fn),
+                    xaAirFnRets(fn),
+                    ceff,
+                    blocks,
+                    xaAirFnValtbl(fn),
+                    cands,
+                    budget,
+                    5200,
+                    nil
+                )
+            }
+        }())
         if hit == nil {
             return fn
         } else {
@@ -2476,7 +2495,7 @@ private func xaAirR17sfSoleEdgeP(_ b: Int64, _ tgt: Any?, _ other: Any?, _ preds
 
 /// Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 /// EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-private func xaAirR17sfEdgeUltLim(_ p: Int64, _ tb: Int64, _ xnm: String, _ blks: [Any], _ bi: Any?, _ defM: Any?, _ m: Any?, _ idom: Any?, _ nb: Int64) -> Int64 {
+func xaAirR17sfEdgeUltLim(_ p: Int64, _ tb: Int64, _ xnm: String, _ blks: [Any], _ bi: Any?, _ defM: Any?, _ m: Any?, _ idom: Any?, _ nb: Int64) -> Int64 {
     let pblk = blks[Int(p)]
     let tm = xaAirBlkTerm(pblk)
     let tas = (tm == nil ? nil : xaAirTermArgs(tm))
@@ -2606,7 +2625,7 @@ private func xaAirR17sfScanNn(_ blks: [Any], _ b: Int64, _ nb: Int64, _ bi: Any?
 /// `l.ult x C` targeting `b`, add `(cons b max(C_p))` to `nn-m`!
 private func xaAirR17sfScanNnJoins(_ blks: [Any], _ b: Int64, _ nb: Int64, _ bi: Any?, _ predsM: Any?, _ defM: Any?, _ idom: Any?, _ m: Any?) -> Any? {
     if b >= nb {
-        return m
+        return xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, m, 3)
     } else {
         let blk = blks[Int(b)]
         let tm = xaAirBlkTerm(blk)
@@ -4446,7 +4465,7 @@ private func xaAirR17spRounds(_ fn: Any?, _ doneM: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR17PromEntryLoopFn(_ fn: Any?) -> Any? {
-    return xaAirR17spRounds(fn, [:], 3)
+    return xaAirR17spRounds(fn, [:], 6)
 }
 
 /// Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
@@ -5158,7 +5177,7 @@ private func xaAirR18alApplyFn(_ fn: Any?, _ lv: Int64, _ lpM: Any?) -> Any? {
                 )
                 let nf1 = xaAirOptRebuildFn(nf0, nblks)
                 let nf2 = xaAirOptLFnCore(xaAirOptR6VecLenOptFnEx(nf1, lpM))
-                return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2))
+                return xaAirOptR17PostModFn(xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2)))
             }
         }
     }
@@ -5833,6 +5852,6 @@ private func xaAirR17MapFns(_ fns: Any?, _ acc: Any?) -> Any? {
 }
 
 func xaAirOptR17PostModFn(_ fn: Any?) -> Any? {
-    return xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))
+    return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))))
 }
 

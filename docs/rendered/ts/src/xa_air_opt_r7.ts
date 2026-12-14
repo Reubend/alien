@@ -381,7 +381,7 @@ function xaAirR16ilLoop(fn: unknown, cands: unknown, rem: bigint, budget: bigint
   if (((rem <= 0n) || (budget <= 0n) || (nb > 4800n))) {
     return fn;
   } else {
-    const hit = xaAirOptLlFindSiteEx(
+    const h1 = xaAirOptLlFindSiteEx(
       0n,
       nb,
       xaAirFnName(fn),
@@ -392,7 +392,24 @@ function xaAirR16ilLoop(fn: unknown, cands: unknown, rem: bigint, budget: bigint
       cands,
       budget,
       5200n,
-      null
+      true
+    );
+    const hit = (
+      (!(h1 === null))
+        ? h1
+        : xaAirOptLlFindSiteEx(
+          0n,
+          nb,
+          xaAirFnName(fn),
+          xaAirFnRets(fn),
+          ceff,
+          blocks,
+          xaAirFnValtbl(fn),
+          cands,
+          budget,
+          5200n,
+          null
+        )
     );
     if ((hit === null)) {
       return fn;
@@ -2762,8 +2779,7 @@ function xaAirR17sfSoleEdgeP(b: bigint, tgt: unknown, other: unknown, predsM: un
  * Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
  * EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
  */
-// local
-function xaAirR17sfEdgeUltLim(p: bigint, tb: bigint, xnm: string, blks: readonly unknown[], bi: unknown, defM: unknown, m: unknown, idom: unknown, nb: bigint): bigint {
+export function xaAirR17sfEdgeUltLim(p: bigint, tb: bigint, xnm: string, blks: readonly unknown[], bi: unknown, defM: unknown, m: unknown, idom: unknown, nb: bigint): bigint {
   const pblk = al_vec_ref(blks, p);
   const tm = xaAirBlkTerm(pblk);
   const tas = ((tm === null) ? null : xaAirTermArgs(tm));
@@ -2897,7 +2913,7 @@ function xaAirR17sfScanNn(blks: readonly unknown[], b: bigint, nb: bigint, bi: u
 // local
 function xaAirR17sfScanNnJoins(blks: readonly unknown[], b: bigint, nb: bigint, bi: unknown, predsM: unknown, defM: unknown, idom: unknown, m: unknown): unknown {
   if ((b >= nb)) {
-    return m;
+    return xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, m, 3n);
   } else {
     const blk = al_vec_ref(blks, b);
     const tm = xaAirBlkTerm(blk);
@@ -4705,7 +4721,7 @@ function xaAirR17spRounds(fn: unknown, doneM: unknown, rem: bigint): unknown {
 }
 
 export function xaAirOptR17PromEntryLoopFn(fn: unknown): unknown {
-  return xaAirR17spRounds(fn, new Map(), 3n);
+  return xaAirR17spRounds(fn, new Map(), 6n);
 }
 
 /** Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!). */
@@ -5413,7 +5429,7 @@ function xaAirR18alApplyFn(fn: unknown, lv: bigint, lpM: unknown): unknown {
         );
         const nf1 = xaAirOptRebuildFn(nf0, nblks);
         const nf2 = xaAirOptLFnCore(xaAirOptR6VecLenOptFnEx(nf1, lpM));
-        return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2));
+        return xaAirOptR17PostModFn(xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2)));
       }
     }
   }
@@ -6107,6 +6123,6 @@ function xaAirR17MapFns(fns: unknown, acc: unknown): unknown {
 }
 
 export function xaAirOptR17PostModFn(fn: unknown): unknown {
-  return xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))));
+  return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))));
 }
 

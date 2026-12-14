@@ -2474,6 +2474,19 @@ export function xaBeX64WideInstBadP(ins: unknown, valtbl: unknown, vmap: unknown
         al_bool((!(al_equal(k, 0n) || al_equal(k, 1n))))
       )
     );
+  } else if (al_equal(opstr, "v.movemask")) {
+    return (
+      (!pairp(rem))
+        ? true
+        : (
+          (xaBeX64RaOpXmm(head(rem), vmap, locMap) < 0n)
+            ? true
+            : (() => {
+              const ety = nth(0n, xaBeX64VecInfo(xaAirVOpType(head(rem), valtbl)));
+              return al_bool((!(al_equal(ety, "i8") || al_equal(ety, "i32") || al_equal(ety, "f64"))));
+            })()
+        )
+    );
   } else if ((pairp(ds) && (xaBeX64RaOpXmm([sym("var"), xaAirVDstName(head(ds))], vmap, locMap) === -1n))) {
     return true;
   } else if (al_equal(opstr, "v.load")) {
@@ -2492,6 +2505,8 @@ export function xaBeX64WideInstBadP(ins: unknown, valtbl: unknown, vmap: unknown
     al_equal(opstr, "v.sub") ||
     al_equal(opstr, "v.mul") ||
     al_equal(opstr, "v.div") ||
+    al_equal(opstr, "v.cmpeq") ||
+    al_equal(opstr, "v.cmpgt") ||
     al_equal(opstr, "v.xor") ||
     al_equal(opstr, "v.or"))) {
     return (

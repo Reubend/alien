@@ -879,8 +879,8 @@
          (fns0 (xa-air-opt-r16-inl-leaf-pwf-fns fns ptw-m0)) (ptw-m (if (eq fns0 fns) ptw-m0 (xa-air-r3-ptw-twins-map fns0)))
          (bad0 (cdr (xa-air-r3lp-scan-c-fns fns0 (map) dref))) (lp-m (xa-air-r18lp-collect fns0 ptw-m bad0 (map) 8))
          (dead-m (xa-air-r7m-dead-ptw-map-data fns0 ptw-m mod-data))
-         (f1 (if (fx= (map-len lp-m) 0) fns0 (xa-air-r6m-rounds-data fns0 ptw-m lp-m dead-m dref 4)))
-         (f2 (xa-air-opt-r18-prop-arg-len-fns-data f1 ptw-m lp-m dead-m mod-data)))
+         (f1a (if (fx= (map-len lp-m) 0) fns0 (xa-air-r6m-rounds-data fns0 ptw-m lp-m dead-m dref 4))) (ptw-1 (if (eq f1a fns0) ptw-m (xa-air-r3-ptw-twins-map f1a)))
+         (f1 (xa-air-opt-r16-inl-leaf-pwf-fns f1a ptw-1)) (f2 (xa-air-opt-r18-prop-arg-len-fns-data f1 (if (eq f1 f1a) ptw-1 (xa-air-r3-ptw-twins-map f1)) lp-m dead-m mod-data)))
     (xa-air-opt-r18-post-r10-len-data (xa-air-opt-r10-post-mod-fns f2 nil) mod-data)))
 
 ;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.

@@ -459,7 +459,7 @@ fn xa_air_r16il_loop(fn_: Val, cands: Val, rem: i64, budget: i64) -> Val {
     if ((rem <= 0) || (budget <= 0) || (nb > 4800)) {
         fn_
     } else {
-        let hit = xa_air_opt_ll_find_site_ex(
+        let h1 = xa_air_opt_ll_find_site_ex(
             0,
             nb,
             xa_air_fn_name(fn_),
@@ -470,8 +470,25 @@ fn xa_air_r16il_loop(fn_: Val, cands: Val, rem: i64, budget: i64) -> Val {
             cands,
             budget,
             5200,
-            None
+            true
         );
+        let hit = if (!h1.is_none()) {
+            h1
+        } else {
+            xa_air_opt_ll_find_site_ex(
+                0,
+                nb,
+                xa_air_fn_name(fn_),
+                xa_air_fn_rets(fn_),
+                ceff,
+                blocks,
+                xa_air_fn_valtbl(fn_),
+                cands,
+                budget,
+                5200,
+                None
+            )
+        };
         if hit.is_none() {
             fn_
         } else {
@@ -2935,8 +2952,7 @@ fn xa_air_r17sf_sole_edge_p(b: i64, tgt: Val, other: Val, preds_m: Val) -> bool 
 
 /// Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 /// EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-// local
-fn xa_air_r17sf_edge_ult_lim(p: i64, tb: i64, xnm: String, blks: Vec<Val>, bi: Val, def_m: Val, m: Val, idom: Val, nb: i64) -> i64 {
+pub fn xa_air_r17sf_edge_ult_lim(p: i64, tb: i64, xnm: String, blks: Vec<Val>, bi: Val, def_m: Val, m: Val, idom: Val, nb: i64) -> i64 {
     let pblk = al_vec_ref(blks, p);
     let tm = xa_air_blk_term(pblk);
     let tas = (if tm.is_none() { None } else { xa_air_term_args(tm) });
@@ -3072,7 +3088,7 @@ fn xa_air_r17sf_scan_nn(blks: Vec<Val>, b: i64, nb: i64, bi: Val, preds_m: Val, 
 // local
 fn xa_air_r17sf_scan_nn_joins(blks: Vec<Val>, b: i64, nb: i64, bi: Val, preds_m: Val, def_m: Val, idom: Val, m: Val) -> Val {
     if (b >= nb) {
-        m
+        xa_air_r19_nn_bparams(blks, nb, bi, preds_m, def_m, idom, m, 3)
     } else {
         let blk = al_vec_ref(blks, b);
         let tm = xa_air_blk_term(blk);
@@ -4894,7 +4910,7 @@ fn xa_air_r17sp_rounds(fn_: Val, done_m: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r17_prom_entry_loop_fn(fn_: Val) -> Val {
-    xa_air_r17sp_rounds(fn_, HashMap::new(), 3)
+    xa_air_r17sp_rounds(fn_, HashMap::new(), 6)
 }
 
 /// Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
@@ -5637,7 +5653,7 @@ fn xa_air_r18al_apply_fn(fn_: Val, lv: i64, lp_m: Val) -> Val {
                 );
                 let nf1 = xa_air_opt_rebuild_fn(nf0, nblks);
                 let nf2 = xa_air_opt_l_fn_core(xa_air_opt_r6_vec_len_opt_fn_ex(nf1, lp_m));
-                xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(nf2))
+                xa_air_opt_r17_post_mod_fn(xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(nf2)))
             }
         }
     }
@@ -6357,6 +6373,6 @@ fn xa_air_r17_map_fns(fns: Val, acc: Val) -> Val {
 }
 
 pub fn xa_air_opt_r17_post_mod_fn(fn_: Val) -> Val {
-    xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(fn_)))))
+    xa_air_opt_r19_simd_early_exit_fn(xa_air_opt_r19_sentinel_bce_fn(xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_prom_entry_loop_fn(fn_)))))))
 }
 

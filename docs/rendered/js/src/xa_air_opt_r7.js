@@ -391,7 +391,7 @@ function xaAirR16ilLoop(fn, cands, rem, budget) {
   if (((rem <= 0n) || (budget <= 0n) || (nb > 4800n))) {
     return fn;
   } else {
-    const hit = xaAirOptLlFindSiteEx(
+    const h1 = xaAirOptLlFindSiteEx(
       0n,
       nb,
       xaAirFnName(fn),
@@ -402,7 +402,24 @@ function xaAirR16ilLoop(fn, cands, rem, budget) {
       cands,
       budget,
       5200n,
-      null
+      true
+    );
+    const hit = (
+      (!(h1 === null))
+        ? h1
+        : xaAirOptLlFindSiteEx(
+          0n,
+          nb,
+          xaAirFnName(fn),
+          xaAirFnRets(fn),
+          ceff,
+          blocks,
+          xaAirFnValtbl(fn),
+          cands,
+          budget,
+          5200n,
+          null
+        )
     );
     if ((hit === null)) {
       return fn;
@@ -2839,7 +2856,6 @@ function xaAirR17sfSoleEdgeP(b, tgt, other, predsM) {
  * Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
  * EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
  */
-// local
 /** @param {bigint} p @param {bigint} tb @param {string} xnm @param {readonly unknown[]} blks @param {bigint} nb @returns {bigint} */
 function xaAirR17sfEdgeUltLim(p, tb, xnm, blks, bi, defM, m, idom, nb) {
   const pblk = al_vec_ref(blks, p);
@@ -2979,7 +2995,7 @@ function xaAirR17sfScanNn(blks, b, nb, bi, predsM, defM, m) {
 /** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb */
 function xaAirR17sfScanNnJoins(blks, b, nb, bi, predsM, defM, idom, m) {
   if ((b >= nb)) {
-    return m;
+    return xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, m, 3n);
   } else {
     const blk = al_vec_ref(blks, b);
     const tm = xaAirBlkTerm(blk);
@@ -4835,7 +4851,7 @@ function xaAirR17spRounds(fn, doneM, rem) {
 }
 
 function xaAirOptR17PromEntryLoopFn(fn) {
-  return xaAirR17spRounds(fn, new Map(), 3n);
+  return xaAirR17spRounds(fn, new Map(), 6n);
 }
 
 /** Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!). */
@@ -5563,7 +5579,7 @@ function xaAirR18alApplyFn(fn, lv, lpM) {
         );
         const nf1 = xaAirOptRebuildFn(nf0, nblks);
         const nf2 = xaAirOptLFnCore(xaAirOptR6VecLenOptFnEx(nf1, lpM));
-        return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2));
+        return xaAirOptR17PostModFn(xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2)));
       }
     }
   }
@@ -6268,6 +6284,6 @@ function xaAirR17MapFns(fns, acc) {
 }
 
 function xaAirOptR17PostModFn(fn) {
-  return xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))));
+  return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))));
 }
 

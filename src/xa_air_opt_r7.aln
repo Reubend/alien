@@ -129,7 +129,10 @@
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
          (ceff (let ((v (xa-air-fn-effects fn))) (if (numberp v) v 0))))
     (if (or (fx<= rem 0) (fx<= budget 0) (fx> nb 4800)) fn
-      (let ((hit (xa-air-opt-ll-find-site-ex 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget 5200 nil)))
+      ;; Prioritize non-cold hot call sites first so cold slow-path clones never exhaust the site/block budget!
+      (let* ((h1 (xa-air-opt-ll-find-site-ex 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget 5200 t))
+             (hit (if (not (null h1)) h1
+                    (xa-air-opt-ll-find-site-ex 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget 5200 nil))))
         (if (null hit) fn
           (xa-air-r16il-loop (xa-air-opt-ll-apply-pub fn hit) cands (fx- rem 1) (fx- budget (nth 4 hit))))))))
 
@@ -1221,7 +1224,7 @@
 
 ;; Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 ;; EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-(def- xa-air-r17sf-edge-ult-lim ((p i64) (tb i64) (xnm str) (blks vec) bi def-m m idom (nb i64)) -> i64
+(def xa-air-r17sf-edge-ult-lim ((p i64) (tb i64) (xnm str) (blks vec) bi def-m m idom (nb i64)) -> i64
   (let* ((pblk (vec-ref blks p)) (tm (xa-air-blk-term pblk))
          (tas (if (null tm) nil (xa-air-term-args tm)))
          (direct
@@ -1290,7 +1293,7 @@
 ;; Second pass over multi-predecessor join blocks `b`: if EVERY predecessor of `b` proves `x in [0, C_p)` for some
 ;; `l.ult x C` targeting `b`, add `(cons b max(C_p))` to `nn-m`!
 (def- xa-air-r17sf-scan-nn-joins ((blks vec) (b i64) (nb i64) bi preds-m def-m idom m)
-  (if (fx>= b nb) m
+  (if (fx>= b nb) (xa-air-r19-nn-bparams blks nb bi preds-m def-m idom m 3)
     (let* ((blk (vec-ref blks b)) (tm (xa-air-blk-term blk)) (tas (if (null tm) nil (xa-air-term-args tm)))
            (m1 (if (and (not (null tm)) (equal (str (xa-air-term-op tm)) "br") (fx= (xa-list-len tas) 3)
                         (eq (xa-air-v-op-tag (nth 0 tas)) 'var)
@@ -2133,7 +2136,7 @@
       (if (eq (car r) fn) fn (xa-air-r17sp-rounds (car r) (cdr r) (fx- rem 1))))))
 
 (def xa-air-opt-r17-prom-entry-loop-fn (fn)
-  (xa-air-r17sp-rounds fn (map) 3))
+  (xa-air-r17sp-rounds fn (map) 6))
 
 ;; ============================================================================
 ;; R18-1: LP-Aware Interprocedural `(len-is N)` Propagation (`xa-air-opt-r18-prop-arg-len-fns-data`)
@@ -2470,7 +2473,7 @@
                             nblks (map) nil (map) (xa-air-fn-attrs fn)))
                      (nf1 (xa-air-opt-rebuild-fn nf0 nblks))
                      (nf2 (xa-air-opt-l-fn-core (xa-air-opt-r6-vec-len-opt-fn-ex nf1 lp-m))))
-                (xa-air-opt-l-cfg-dce (xa-air-opt-r5-stride-bce-fn nf2))))))))))
+                (xa-air-opt-r17-post-mod-fn (xa-air-opt-l-cfg-dce (xa-air-opt-r5-stride-bce-fn nf2)))))))))))
 
 (def- xa-air-r18al-map-fns (fns pwf-m lp-m esc-m len-m acc chg)
   (if (null fns) (cons (if chg (reverse acc) fns) chg)
@@ -2824,8 +2827,10 @@
     (xa-air-r17-map-fns (cdr fns) (cons (xa-air-opt-r17-post-mod-fn (car fns)) acc))))
 
 (def xa-air-opt-r17-post-mod-fn (fn)
-  (xa-air-opt-r17-hot-layout-fn
-    (xa-air-opt-r17-storex-fwd-fn
-      (xa-air-opt-r18-alg-sel-fn
-        (xa-air-opt-r18-range-fold-fn
-          (xa-air-opt-r17-prom-entry-loop-fn fn))))))
+  (xa-air-opt-r19-simd-early-exit-fn
+    (xa-air-opt-r19-sentinel-bce-fn
+      (xa-air-opt-r17-hot-layout-fn
+        (xa-air-opt-r17-storex-fwd-fn
+          (xa-air-opt-r18-alg-sel-fn
+            (xa-air-opt-r18-range-fold-fn
+              (xa-air-opt-r17-prom-entry-loop-fn fn))))))))

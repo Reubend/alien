@@ -1889,7 +1889,7 @@
                    (xa-air-opt-h-inline-dsts-match-p ds (xa-air-fn-rets cfn))
                    (xa-air-opt-ll-params-ok-p (list (list (xa-air-v-dst-name (car ds)) (xa-air-v-dst-type (car ds)) (xa-air-inst-facts ins))))
                    (xa-air-opt-ll-args-ok-p (cdr as) (xa-air-fn-params cfn) valtbl blocks)
-                   (xa-air-opt-ll-rets-cover-p cblks 0 (vec-len cblks) (xa-air-fn-valtbl cfn) (xa-air-inst-facts ins)))
+                   (xa-air-r19ll-rets-cover-p cfn cblks (cdr as) valtbl blocks (xa-air-inst-facts ins)))
             (list 'call b i cfn (cdr cent))
             (xa-air-opt-ll-find-inst insts (fx+ i 1) n b caller-nm ceff blocks valtbl cands budget nb max-nb)))
         (xa-air-opt-ll-find-inst insts (fx+ i 1) n b caller-nm ceff blocks valtbl cands budget nb max-nb)))))

@@ -1610,8 +1610,16 @@ func xaAirOptR5PostModData(_ fns: Any?, _ modData: Any?) -> Any? {
     let bad0 = (xaAirR3lpScanCFns(fns0, [:], dref)).1
     let lpM = xaAirR18lpCollect(fns0, ptwM, bad0, [:], 8)
     let deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
-    let f1 = (Int64(lpM.count) == 0 ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4))
-    let f2 = xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData)
+    let f1a = (Int64(lpM.count) == 0 ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4))
+    let ptw1 = (f1a == fns0 ? ptwM : xaAirR3PtwTwinsMap(f1a))
+    let f1 = xaAirOptR16InlLeafPwfFns(f1a, ptw1)
+    let f2 = xaAirOptR18PropArgLenFnsData(
+        f1,
+        (f1 == f1a ? ptw1 : xaAirR3PtwTwinsMap(f1)),
+        lpM,
+        deadM,
+        modData
+    )
     return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, nil), modData)
 }
 

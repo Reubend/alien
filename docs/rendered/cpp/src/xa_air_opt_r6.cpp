@@ -2814,8 +2814,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns0, AlMap{}, dref));
   const auto lp_m = xa_air_r18lp_collect(fns0, ptw_m, bad0, AlMap{}, int64_t{8});
   const auto dead_m = xa_air_r7m_dead_ptw_map_data(fns0, ptw_m, mod_data);
-  const auto f1 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns0; }, [&]() { return xa_air_r6m_rounds_data(fns0, ptw_m, lp_m, dead_m, dref, int64_t{4}); });
-  const auto f2 = xa_air_opt_r18_prop_arg_len_fns_data(f1, ptw_m, lp_m, dead_m, mod_data);
+  const auto f1a = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns0; }, [&]() { return xa_air_r6m_rounds_data(fns0, ptw_m, lp_m, dead_m, dref, int64_t{4}); });
+  const auto ptw_1 = al_if(al_eq(f1a, fns0), [&]() { return ptw_m; }, [&]() { return xa_air_r3_ptw_twins_map(f1a); });
+  const auto f1 = xa_air_opt_r16_inl_leaf_pwf_fns(f1a, ptw_1);
+  const auto f2 = xa_air_opt_r18_prop_arg_len_fns_data(
+    f1,
+    al_if(al_eq(f1, f1a), [&]() { return ptw_1; }, [&]() { return xa_air_r3_ptw_twins_map(f1); }),
+    lp_m,
+    dead_m,
+    mod_data
+  );
   return xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, nullptr), mod_data);
 }
 

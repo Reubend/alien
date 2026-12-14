@@ -487,7 +487,7 @@ func xaAirR16ilLoop(fn any, cands any, rem int64, budget int64) any {
 	if ((rem <= 0) || (budget <= 0) || (nb > 4800)) {
 		return fn
 	} else {
-		hit := xaAirOptLlFindSiteEx(
+		h1 := xaAirOptLlFindSiteEx(
 			0,
 			nb,
 			xaAirFnName(fn),
@@ -498,8 +498,27 @@ func xaAirR16ilLoop(fn any, cands any, rem int64, budget int64) any {
 			cands,
 			budget,
 			5200,
-			nil,
+			true,
 		)
+		hit := func() any {
+			if (!(h1 == nil)) {
+				return h1
+			} else {
+				return xaAirOptLlFindSiteEx(
+					0,
+					nb,
+					xaAirFnName(fn),
+					xaAirFnRets(fn),
+					ceff,
+					blocks,
+					xaAirFnValtbl(fn),
+					cands,
+					budget,
+					5200,
+					nil,
+				)
+			}
+		}()
 		if (hit == nil) {
 			return fn
 		} else {
@@ -3056,7 +3075,6 @@ func xaAirR17sfSoleEdgeP(b int64, tgt any, other any, predsM any) bool {
 
 // Collect vars proven in `[0, C)` (`0 <= C <= 2^26`) -- CONVENTION: every `(cons blk C)` in `nn-m` stores an
 // EXCLUSIVE upper bound `C` (`0 <= v < C`, inclusive `[0, C-1]`). `dom-ub` returns inclusive `C-1`; `edge-ult-lim` converts back to `du+1`.
-// local
 func xaAirR17sfEdgeUltLim(p int64, tb int64, xnm string, blks []any, bi any, defM any, m any, idom any, nb int64) int64 {
 	pblk := alVecRef(blks, p)
 	tm := xaAirBlkTerm(pblk)
@@ -3202,7 +3220,7 @@ func xaAirR17sfScanNn(blks []any, b int64, nb int64, bi any, predsM any, defM an
 // local
 func xaAirR17sfScanNnJoins(blks []any, b int64, nb int64, bi any, predsM any, defM any, idom any, m any) any {
 	if (b >= nb) {
-		return m
+		return xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, m, 3)
 	} else {
 		blk := alVecRef(blks, b)
 		tm := xaAirBlkTerm(blk)
@@ -5478,7 +5496,7 @@ func xaAirR17spRounds(fn any, doneM any, rem int64) any {
 }
 
 func xaAirOptR17PromEntryLoopFn(fn any) any {
-	return xaAirR17spRounds(fn, map[any]any{}, 3)
+	return xaAirR17spRounds(fn, map[any]any{}, 6)
 }
 
 // Edge-specific `nn-m` enrichment along `p -> k` (sound for any `pc[k] >= 1` because callers intersect ALL preds!).
@@ -6306,7 +6324,7 @@ func xaAirR18alApplyFn(fn any, lv int64, lpM any) any {
 				)
 				nf1 := xaAirOptRebuildFn(nf0, nblks)
 				nf2 := xaAirOptLFnCore(xaAirOptR6VecLenOptFnEx(nf1, lpM))
-				return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2))
+				return xaAirOptR17PostModFn(xaAirOptLCfgDce(xaAirOptR5StrideBceFn(nf2)))
 			}
 		}
 	}
@@ -7081,6 +7099,6 @@ func xaAirR17MapFns(fns any, acc any) any {
 }
 
 func xaAirOptR17PostModFn(fn any) any {
-	return xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))
+	return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))))
 }
 

@@ -1886,8 +1886,16 @@ export function xaAirOptR5PostModData(fns: unknown, modData: unknown): unknown {
   const bad0 = tail(xaAirR3lpScanCFns(fns0, new Map(), dref));
   const lpM = xaAirR18lpCollect(fns0, ptwM, bad0, new Map(), 8n);
   const deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData);
-  const f1 = ((al_len(lpM) === 0n) ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4n));
-  const f2 = xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData);
+  const f1a = ((al_len(lpM) === 0n) ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4n));
+  const ptw1 = (al_eq(f1a, fns0) ? ptwM : xaAirR3PtwTwinsMap(f1a));
+  const f1 = xaAirOptR16InlLeafPwfFns(f1a, ptw1);
+  const f2 = xaAirOptR18PropArgLenFnsData(
+    f1,
+    (al_eq(f1, f1a) ? ptw1 : xaAirR3PtwTwinsMap(f1)),
+    lpM,
+    deadM,
+    modData
+  );
   return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, null), modData);
 }
 

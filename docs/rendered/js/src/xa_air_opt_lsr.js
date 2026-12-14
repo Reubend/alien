@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 132 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1053,6 +1053,137 @@ function xaAirR3dbScan(blocks, d, nb, bi, acc, chg) {
   }
 }
 
+/**
+ * Propagate `nn-m` exclusive upper bounds `0 <= v < C` into non-entry, non-handler, non-inst-target `i64` block
+ * parameters `p` when EVERY incoming edge `pred -> b` passes either `p` itself (inductive self-copy), an immediate
+ * in `[0, 67108863]`, or a var `v` proven `< C_e` on `pred -> b` (via `xa-air-r17sf-edge-ult-lim`), with >= 1 non-self edge.
+ * Return `-1` on unproven or unrecognized edge, `-2` if all refs to `tbnm` in `ops` were self-copies, or `hi > 0`.
+ * Starts with `best = -3` ("not yet seen") so any listed predecessor with no recognized ref to `tbnm` fails closed (`-1`).
+ */
+// local
+/** @param {bigint} p @param {bigint} tb @param {string} tbnm @param {bigint} j @param {string} pnm @param {readonly unknown[]} blks @param {bigint} nb @returns {bigint} */
+function xaAirR19nnEdgeLim(p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb) {
+  const tm = xaAirBlkTerm(al_vec_ref(blks, p));
+  const tas = ((tm === null) ? null : xaAirTermArgs(tm));
+  return xaAirR19nnOpsLim(tas, p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, -3n);
+}
+
+// local
+/** @param {bigint} p @param {bigint} tb @param {string} tbnm @param {bigint} j @param {string} pnm @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} best @returns {bigint} */
+function xaAirR19nnOpsLim(ops, p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, best) {
+  if ((ops === null)) {
+    if ((best === -3n)) {
+      return -1n;
+    } else {
+      return best;
+    }
+  } else {
+    const a = head(ops);
+    const tg = xaAirVOpTag(a);
+    if ((al_eq(tg, sym("blk-ref")) && al_equal(al_str(xaAirVOpArg1(a)), tbnm))) {
+      const as = xaAirVOpArg2(a);
+      if ((!(j < xaListLen(as)))) {
+        return -1n;
+      } else {
+        const op = nth(j, as);
+        const ot = xaAirVOpTag(op);
+        const el = ((al_eq(ot, sym("var")) && al_equal(xaAirVOpArg1(op), pnm)) ? -2n : ((al_eq(ot, sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(op))) &&
+          (xaAirVOpArg1(op) >= 0n) &&
+          (xaAirVOpArg1(op) < 67108864n)) ? al_wrap((xaAirVOpArg1(op) + 1n)) : (al_eq(ot, sym("var")) ? xaAirR17sfEdgeUltLim(p, tb, xaAirVOpArg1(op), blks, bi, defM, m, idom, nb) : -1n)));
+        if ((el === -1n)) {
+          return -1n;
+        } else if ((el === -2n)) {
+          return xaAirR19nnOpsLim(tail(ops), p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, ((best === -3n) ? -2n : best));
+        } else {
+          return xaAirR19nnOpsLim(tail(ops), p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, ((el > best) ? el : best));
+        }
+      }
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR19nnOpsLim(cons(nth(2n, a), tail(ops)), p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, best);
+    } else {
+      return xaAirR19nnOpsLim(tail(ops), p, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, best);
+    }
+  }
+}
+
+// local
+/** @param {bigint} tb @param {string} tbnm @param {bigint} j @param {string} pnm @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} hi @returns {bigint} */
+function xaAirR19nnPredsLim(ps, tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, hi) {
+  if ((ps === null)) {
+    return hi;
+  } else {
+    const el = xaAirR19nnEdgeLim(head(ps), tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb);
+    if ((el === -1n)) {
+      return -1n;
+    } else if ((el === -2n)) {
+      return xaAirR19nnPredsLim(tail(ps), tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, hi);
+    } else {
+      return xaAirR19nnPredsLim(tail(ps), tb, tbnm, j, pnm, blks, bi, defM, m, idom, nb, ((el > hi) ? el : hi));
+    }
+  }
+}
+
+// local
+/** @param {bigint} j @param {bigint} b @param {string} bnm @param {readonly unknown[]} blks @param {bigint} nb */
+function xaAirR19nnPs(ps, j, b, bnm, preds, blks, bi, defM, idom, nb, m, chg) {
+  if ((ps === null)) {
+    return cons(m, chg);
+  } else {
+    const p = head(ps);
+    const pnm = xaAirVParamName(p);
+    const pty = al_str(xaAirVParamType(p));
+    if (((!(al_equal(pty, "i64"))) || m.has(pnm))) {
+      return xaAirR19nnPs(tail(ps), al_wrap((j + 1n)), b, bnm, preds, blks, bi, defM, idom, nb, m, chg);
+    } else {
+      const hl = xaAirR19nnPredsLim(preds, b, bnm, j, pnm, blks, bi, defM, m, idom, nb, -2n);
+      if ((hl > 0n)) {
+        return xaAirR19nnPs(tail(ps), al_wrap((j + 1n)), b, bnm, preds, blks, bi, defM, idom, nb, mapPut(m, pnm, cons(cons(b, hl), (m.get(pnm) ?? null))), true);
+      } else {
+        return xaAirR19nnPs(tail(ps), al_wrap((j + 1n)), b, bnm, preds, blks, bi, defM, idom, nb, m, chg);
+      }
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb */
+function xaAirR19nnBlks(blks, b, nb, bi, predsM, defM, idom, it, m, chg) {
+  if ((b >= nb)) {
+    return cons(m, chg);
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const bnm = al_str(xaAirBlkName(blk));
+    const ps = xaAirBlkParams(blk);
+    const pr = (predsM.get(b) ?? null);
+    if (((b === 0n) ||
+      (ps === null) ||
+      (pr === null) ||
+      it.has(bnm) ||
+      al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) {
+      return xaAirR19nnBlks(blks, al_wrap((b + 1n)), nb, bi, predsM, defM, idom, it, m, chg);
+    } else {
+      const r = xaAirR19nnPs(ps, 0n, b, bnm, pr, blks, bi, defM, idom, nb, m, chg);
+      return xaAirR19nnBlks(blks, al_wrap((b + 1n)), nb, bi, predsM, defM, idom, it, head(r), tail(r));
+    }
+  }
+}
+
+/** @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} rem */
+function xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, m, rem) {
+  if ((rem <= 0n)) {
+    return m;
+  } else {
+    const it = xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map());
+    const r = xaAirR19nnBlks(blks, 1n, nb, bi, predsM, defM, idom, it, m, null);
+    if (al_truthy(tail(r))) {
+      return xaAirR19NnBparams(blks, nb, bi, predsM, defM, idom, head(r), al_wrap((rem - 1n)));
+    } else {
+      return head(r);
+    }
+  }
+}
+
 /** Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop. */
 function xaAirOptR3DropDupBceFn(fn) {
   const blocks = xaAirFnBlocks(fn);
@@ -1072,6 +1203,2605 @@ function xaAirOptR3DropDupBceFn(fn) {
       } else {
         return fn;
       }
+    }
+  }
+}
+
+// local
+/** @param {bigint} s @param {bigint} n @returns {boolean} */
+function xaAirR19sbU64GeP(s, n) {
+  return (al_bool((n > 0n)) && (al_bool((s < 0n)) || al_bool((s >= n))));
+}
+
+/** Match `(l.eq v (i S))` or `(l.ne v (i S))` (either arg order) -> `(is-ne v-nm S)` or nil. */
+// local
+function xaAirR19sbMatchCmp(ins) {
+  if (((ins === null) || (!(xaAirInstFacts(ins) === null)))) {
+    return null;
+  } else {
+    const op = al_str(xaAirInstOp(ins));
+    const as = xaAirInstArgs(ins);
+    if (((al_equal(op, "l.eq") || al_equal(op, "l.ne")) && (xaListLen(as) === 2n))) {
+      const a0 = nth(0n, as);
+      const a1 = nth(1n, as);
+      const ne = al_equal(op, "l.ne");
+      if ((al_eq(xaAirVOpTag(a0), sym("var")) &&
+        al_eq(xaAirVOpTag(a1), sym("imm-i")) &&
+        al_truthy(xaAirS3FixnumP(xaAirVOpArg1(a1))))) {
+        return [ne, xaAirVOpArg1(a0), xaAirVOpArg1(a1)];
+      } else if ((al_eq(xaAirVOpTag(a1), sym("var")) &&
+        al_eq(xaAirVOpTag(a0), sym("imm-i")) &&
+        al_truthy(xaAirS3FixnumP(xaAirVOpArg1(a0))))) {
+        return [ne, xaAirVOpArg1(a1), xaAirVOpArg1(a0)];
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Check whether all var args in `ops` are strictly defined in blocks dominating `hbid` (`db != hbid`). */
+// local
+/** @param {bigint} hbid @param {bigint} nb @returns {boolean} */
+function xaAirR19sbOpsSdomP(ops, hbid, vt, idom, nb) {
+  if ((ops === null)) {
+    return true;
+  } else {
+    const op = head(ops);
+    const tg = xaAirVOpTag(op);
+    if ((!(al_eq(tg, sym("var"))))) {
+      return xaAirR19sbOpsSdomP(tail(ops), hbid, vt, idom, nb);
+    } else {
+      const ve = (vt.get(xaAirVOpArg1(op)) ?? null);
+      const db = ((ve === null) ? -1n : nth(3n, ve));
+      if ((numberp(db) && (db >= 0n) && (!(db === hbid)) && al_truthy(xaAirR1DomP(db, hbid, idom, nb)))) {
+        return xaAirR19sbOpsSdomP(tail(ops), hbid, vt, idom, nb);
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/** Find param index of `xnm` in `ps` (directly if `i64`, or via `l.val.bits p` if `val`!) -> `(pidx . is-val)` or nil. */
+// local
+/** @param {string} xnm @param {bigint} j */
+function xaAirR19sbFindXp(ps, xnm, defM, j) {
+  const ins = (defM.get(xnm) ?? null);
+  const vbP = (
+    al_bool((!(ins === null))) &&
+    (
+      al_equal(al_str(xaAirInstOp(ins)), "l.val.bits") &&
+      (pairp(xaAirInstArgs(ins)) && al_eq(xaAirVOpTag(head(xaAirInstArgs(ins))), sym("var")))
+    )
+  );
+  const tgt = (al_truthy(vbP) ? xaAirVOpArg1(head(xaAirInstArgs(ins))) : xnm);
+  return xaAirR19sbPidxL(ps, tgt, vbP, j);
+}
+
+// local
+/** @param {string} tgt @param {bigint} j */
+function xaAirR19sbPidxL(ps, tgt, vbP, j) {
+  if ((ps === null)) {
+    return null;
+  } else {
+    const p = head(ps);
+    if ((al_equal(xaAirVParamName(p), tgt) &&
+      al_equal(al_str(xaAirVParamType(p)), (al_truthy(vbP) ? "val" : "i64")))) {
+      return cons(j, vbP);
+    } else {
+      return xaAirR19sbPidxL(tail(ps), tgt, vbP, al_wrap((j + 1n)));
+    }
+  }
+}
+
+/**
+ * Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
+ * or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+ */
+// local
+function xaAirR19sbEdgeVnm(aOp, vbP, defM) {
+  if ((!(al_eq(xaAirVOpTag(aOp), sym("var"))))) {
+    return null;
+  } else {
+    const vn = xaAirVOpArg1(aOp);
+    if ((!al_truthy(vbP))) {
+      return vn;
+    } else {
+      const ins = (defM.get(vn) ?? null);
+      if (((!(ins === null)) &&
+        al_equal(al_str(xaAirInstOp(ins)), "l.fix.word") &&
+        pairp(xaAirInstArgs(ins)) &&
+        al_eq(xaAirVOpTag(head(xaAirInstArgs(ins))), sym("var")))) {
+        return xaAirVOpArg1(head(xaAirInstArgs(ins)));
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/**
+ * Inspect predecessor `pb` of `hnm` (multi-param header, checked arg at `pidx`):
+ * return `('guard pb s e-ref h-ref)` or `('maybe pb a-op vnm)` or nil.
+ */
+// local
+/** @param {bigint} pb @param {readonly unknown[]} blks @param {string} hnm @param {bigint} pidx @param {bigint} n */
+function xaAirR19sbChkPred(pb, blks, hnm, pidx, vbP, n, defM) {
+  const blk = al_vec_ref(blks, pb);
+  const tm = xaAirBlkTerm(blk);
+  const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+  const tas = ((tm === null) ? null : xaAirTermArgs(tm));
+  if ((al_equal(top, "br") &&
+    (xaListLen(tas) === 3n) &&
+    (xaAirTermAttrs(tm) === null) &&
+    al_eq(xaAirVOpTag(nth(0n, tas)), sym("var")))) {
+    const r1 = nth(1n, tas);
+    const r2 = nth(2n, tas);
+    const t1 = (al_eq(xaAirVOpTag(r1), sym("blk-ref")) ? al_str(xaAirVOpArg1(r1)) : "");
+    const t2 = (al_eq(xaAirVOpTag(r2), sym("blk-ref")) ? al_str(xaAirVOpArg1(r2)) : "");
+    const in1 = al_equal(t1, hnm);
+    const in2 = al_equal(t2, hnm);
+    if (((al_truthy(in1) && al_truthy(in2)) || ((!al_truthy(in1)) && (!al_truthy(in2))))) {
+      return null;
+    } else {
+      const href = (al_truthy(in1) ? r1 : r2);
+      const eref = (al_truthy(in1) ? r2 : r1);
+      const has = xaAirVOpArg2(href);
+      const a0 = ((pidx < xaListLen(has)) ? nth(pidx, has) : null);
+      const vnm = ((a0 === null) ? null : xaAirR19sbEdgeVnm(a0, vbP, defM));
+      const cm = xaAirR19sbMatchCmp((defM.get(xaAirVOpArg1(nth(0n, tas))) ?? null));
+      if (((!(vnm === null)) &&
+        (!(cm === null)) &&
+        al_equal(nth(1n, cm), vnm) &&
+        al_eq(nth(0n, cm), in1) &&
+        al_truthy(xaAirR19sbU64GeP(nth(2n, cm), n)))) {
+        return [sym("guard"), pb, nth(2n, cm), eref, href];
+      } else if ((!(a0 === null))) {
+        return [sym("maybe"), pb, a0, vnm];
+      } else {
+        return null;
+      }
+    }
+  } else if ((al_equal(top, "jump") &&
+    (xaListLen(tas) === 1n) &&
+    (xaAirTermAttrs(tm) === null) &&
+    al_eq(xaAirVOpTag(head(tas)), sym("blk-ref")) &&
+    al_equal(al_str(xaAirVOpArg1(head(tas))), hnm))) {
+    const has = xaAirVOpArg2(head(tas));
+    if ((pidx < xaListLen(has))) {
+      const a0 = nth(pidx, has);
+      return [sym("maybe"), pb, a0, xaAirR19sbEdgeVnm(a0, vbP, defM)];
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {string} hnm @param {bigint} pidx @param {bigint} n */
+function xaAirR19sbAllPreds(ps, blks, hnm, pidx, vbP, n, defM, sCur, eCur, gs, ms) {
+  if ((ps === null)) {
+    if (((gs === null) || (eCur === null))) {
+      return null;
+    } else {
+      return [sCur, eCur, gs, ms];
+    }
+  } else {
+    const r = xaAirR19sbChkPred(head(ps), blks, hnm, pidx, vbP, n, defM);
+    if ((r === null)) {
+      return null;
+    } else if (al_eq(head(r), sym("guard"))) {
+      const sv = nth(2n, r);
+      const er = nth(3n, r);
+      if (((eCur === null) || ((sv === sCur) && al_equal(er, eCur)))) {
+        return xaAirR19sbAllPreds(tail(ps), blks, hnm, pidx, vbP, n, defM, sv, er, cons(r, gs), ms);
+      } else {
+        return null;
+      }
+    } else {
+      return xaAirR19sbAllPreds(tail(ps), blks, hnm, pidx, vbP, n, defM, sCur, eCur, gs, cons(r, ms));
+    }
+  }
+}
+
+/** Verify every non-sentinel-guarded predecessor's argument `a0` / `vnm` provably satisfies `!= s`. */
+// local
+/** @param {bigint} s @param {bigint} nb @returns {boolean} */
+function xaAirR19sbMaybesOkP(ms, s, nnM, idom, nb) {
+  if ((ms === null)) {
+    return true;
+  } else {
+    const m = head(ms);
+    const pb = nth(1n, m);
+    const a0 = nth(2n, m);
+    const vnm = nth(3n, m);
+    const tg = xaAirVOpTag(a0);
+    if ((al_eq(tg, sym("imm-i")) &&
+      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(a0))) &&
+      (!(xaAirVOpArg1(a0) === s)))) {
+      return xaAirR19sbMaybesOkP(tail(ms), s, nnM, idom, nb);
+    } else if ((!(vnm === null))) {
+      const du = xaAirR17sfDomUb((nnM.get(vnm) ?? null), pb, idom, nb, -1n);
+      if (((du >= 0n) && ((s < 0n) || (s > du)))) {
+        return xaAirR19sbMaybesOkP(tail(ms), s, nnM, idom, nb);
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks */
+function xaAirR19sbApplyGuards(gs, blks, edits) {
+  if ((gs === null)) {
+    return edits;
+  } else {
+    const g = head(gs);
+    const pb = nth(1n, g);
+    const href = nth(4n, g);
+    const blk = al_vec_ref(blks, pb);
+    const tm = xaAirBlkTerm(blk);
+    return xaAirR19sbApplyGuards(tail(gs), blks, mapPut(edits, pb, xaAirMkBlk(
+      pb,
+      xaAirBlkName(blk),
+      xaAirBlkParams(blk),
+      xaAirBlkInsts(blk),
+      xaAirMkTerm("jump", [href], xaAirTermSrc(tm), null),
+      xaAirBlkAttrs(blk)
+    )));
+  }
+}
+
+/**
+ * True when NO sentinel-guarded predecessor `pb` in `gs` loses dominance over exit block `ebid` when edges
+ * move to `b -> CheckSent -> ebid` (if `pb` already dominates `b`, it still dominates `ebid` through `b`!).
+ */
+// local
+/** @param {bigint} b @param {bigint} ebid @param {bigint} nb @returns {boolean} */
+function xaAirR19sbNoGdomP(gs, b, ebid, idom, nb) {
+  if ((gs === null)) {
+    return true;
+  } else {
+    const pb = nth(1n, head(gs));
+    if ((al_truthy(xaAirR1DomP(pb, ebid, idom, nb)) && (!(al_truthy(xaAirR1DomP(pb, b, idom, nb)))))) {
+      return null;
+    } else {
+      return xaAirR19sbNoGdomP(tail(gs), b, ebid, idom, nb);
+    }
+  }
+}
+
+/** Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!). */
+// local
+/** @param {bigint} b @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} seq */
+function xaAirR19sbTryHdr(b, blks, nb, predsM, vt, bi, defM, nnM, idom, it, seq) {
+  const blk = al_vec_ref(blks, b);
+  const at = xaAirBlkAttrs(blk);
+  const ps = xaAirBlkParams(blk);
+  const iv = xaAirBlkInsts(blk);
+  const k = al_len(iv);
+  const tm = xaAirBlkTerm(blk);
+  const hnm = al_str(xaAirBlkName(blk));
+  const pr = (predsM.get(b) ?? null);
+  if ((!((b > 0n) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "handler")))) &&
+    (!it.has(hnm)) &&
+    pairp(ps) &&
+    pairp(pr) &&
+    pairp(tail(pr)) &&
+    (k >= 1n) &&
+    (k <= 8n) &&
+    al_truthy(xaAirR19sbPurePreP(iv, 0n, al_wrap((k - 1n)))) &&
+    (!(tm === null)) &&
+    al_equal(al_str(xaAirTermOp(tm)), "br") &&
+    (xaAirTermAttrs(tm) === null) &&
+    (xaListLen(xaAirTermArgs(tm)) === 3n)))) {
+    return null;
+  } else {
+    const ins = al_vec_ref(iv, al_wrap((k - 1n)));
+    const op = al_str(xaAirInstOp(ins));
+    const as = xaAirInstArgs(ins);
+    const ds = xaAirInstDsts(ins);
+    const tas = xaAirTermArgs(tm);
+    const cOp = nth(0n, tas);
+    const tRef = nth(1n, tas);
+    const fRef = nth(2n, tas);
+    if ((!(al_equal(op, "l.ult") &&
+      (xaListLen(as) === 2n) &&
+      pairp(ds) &&
+      (tail(ds) === null) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
+      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
+      (xaAirVOpArg1(nth(1n, as)) > 0n) &&
+      al_eq(xaAirVOpTag(cOp), sym("var")) &&
+      al_equal(xaAirVOpArg1(cOp), xaAirVDstName(head(ds))) &&
+      al_eq(xaAirVOpTag(fRef), sym("blk-ref"))))) {
+      return null;
+    } else {
+      const xnm = xaAirVOpArg1(nth(0n, as));
+      const xp = xaAirR19sbFindXp(ps, xnm, defM, 0n);
+      if ((xp === null)) {
+        return null;
+      } else {
+        const pidx = head(xp);
+        const vbP = tail(xp);
+        const n = xaAirVOpArg1(nth(1n, as));
+        const ar = xaAirR19sbAllPreds(pr, blks, hnm, pidx, vbP, n, defM, 0n, null, null, null);
+        const ebid = (
+          ((!(ar === null)) && al_eq(xaAirVOpTag(nth(1n, ar)), sym("blk-ref")))
+            ? (bi.get(al_str(xaAirVOpArg1(nth(1n, ar)))) ?? null)
+            : null
+        );
+        if (((ar === null) ||
+          (ebid === null) ||
+          (!(al_truthy(xaAirR19sbNoGdomP(nth(2n, ar), b, ebid, idom, nb)))) ||
+          (!(al_truthy(xaAirR19sbMaybesOkP(nth(3n, ar), nth(0n, ar), nnM, idom, nb)))) ||
+          (!(al_truthy(xaAirR19sbOpsSdomP(xaAirVOpArg2(nth(1n, ar)), b, vt, idom, nb)))))) {
+          return null;
+        } else {
+          const sv = nth(0n, ar);
+          const eref = nth(1n, ar);
+          const gs = nth(2n, ar);
+          const csBnm = ("_r19sb_chk_" + al_str(seq));
+          const csVnm = ("_r19sb_eq_" + al_str(seq));
+          if ((vt.has(csVnm) || bi.has(csBnm))) {
+            return null;
+          } else {
+            const csBlk = xaAirMkBlk(
+              -1n,
+              csBnm,
+              null,
+              [
+                xaAirMkInst(
+                  [[csVnm, "b1"]],
+                  "l.eq",
+                  [[sym("var"), xnm], [sym("imm-i"), sv]],
+                  null,
+                  xaAirInstSrc(ins),
+                  null
+                )
+              ],
+              xaAirMkTerm("br", [[sym("var"), csVnm], eref, fRef], xaAirTermSrc(tm), null),
+              ["cold"]
+            );
+            const nhBlk = xaAirMkBlk(
+              b,
+              hnm,
+              ps,
+              iv,
+              xaAirMkTerm("br", [cOp, tRef, [sym("blk-ref"), csBnm, null]], xaAirTermSrc(tm), null),
+              at
+            );
+            const ed0 = xaAirR19sbApplyGuards(gs, blks, mapPut(new Map(), b, nhBlk));
+            return cons(ed0, csBlk);
+          }
+        }
+      }
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {boolean} */
+function xaAirR19sbPurePreP(iv, i, n) {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    const ds = xaAirInstDsts(ins);
+    if ((pairp(ds) &&
+      (tail(ds) === null) &&
+      (xaAirInstFacts(ins) === null) &&
+      (al_equal(op, "l.add") ||
+        al_equal(op, "l.sub") ||
+        al_equal(op, "l.shl") ||
+        al_equal(op, "l.sar") ||
+        al_equal(op, "l.shr") ||
+        al_equal(op, "l.and") ||
+        al_equal(op, "l.or") ||
+        al_equal(op, "l.xor") ||
+        al_equal(op, "l.val.bits") ||
+        al_equal(op, "l.fix.word") ||
+        al_equal(op, "h.const")))) {
+      return xaAirR19sbPurePreP(iv, al_wrap((i + 1n)), n);
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Sound return-fact coverage for leaf-loop inlining: if `cfn` is proven header-safe / non-resizing (`allow-fbip-p = t`)
+ * and a `ret` returns param 0 (`p0nm`), its inlined result IS caller's `arg0` with unmodified `(kind K)` & `(len-is N)`!
+ */
+// local
+function xaAirR19llLkFacts(fs, acc) {
+  if ((fs === null)) {
+    return acc;
+  } else {
+    const f = head(fs);
+    return xaAirR19llLkFacts(tail(fs), (
+      (pairp(f) && (al_equal(al_str(head(f)), "kind") || al_equal(al_str(head(f)), "len-is")))
+        ? cons(f, acc)
+        : acc
+    ));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} cblks @param {bigint} b @param {bigint} nb @param {string} p0nm @returns {boolean} */
+function xaAirR19llRetsLoop(cblks, b, nb, cvaltbl, p0nm, a0Lk, needFacts) {
+  if ((b >= nb)) {
+    return true;
+  } else {
+    const tm = xaAirBlkTerm(al_vec_ref(cblks, b));
+    if (((!(tm === null)) && al_equal(xaAirOptLicmOpstr(xaAirTermOp(tm)), "ret"))) {
+      const rv = head(xaAirTermArgs(tm));
+      const hf0 = xaAirOptLlArgFacts(rv, cvaltbl, cblks);
+      const hf = (
+        (pairp(a0Lk) && al_eq(xaAirVOpTag(rv), sym("var")) && al_equal(xaAirVOpArg1(rv), p0nm))
+          ? xaAppendFast(a0Lk, hf0)
+          : hf0
+      );
+      if (al_truthy(xaAirOptLlFactsCoverP(needFacts, hf))) {
+        return xaAirR19llRetsLoop(cblks, al_wrap((b + 1n)), nb, cvaltbl, p0nm, a0Lk, needFacts);
+      } else {
+        return null;
+      }
+    } else {
+      return xaAirR19llRetsLoop(cblks, al_wrap((b + 1n)), nb, cvaltbl, p0nm, a0Lk, needFacts);
+    }
+  }
+}
+
+/** @param {readonly unknown[]} cblks @returns {boolean} */
+function xaAirR19llRetsCoverP(cfn, cblks, cargs, callerVt, callerBlks, needFacts) {
+  if ((needFacts === null)) {
+    return true;
+  } else {
+    const cnb = al_len(cblks);
+    const cps = xaAirFnParams(cfn);
+    const p0nm = (pairp(cps) ? xaAirVParamName(head(cps)) : "");
+    const a0Lk = (
+      (pairp(cargs) &&
+        (al_len(p0nm) > 0n) &&
+        al_truthy(xaAirR18lpHdrSafePEx(cfn, cblks, cnb, new Map(), true)))
+        ? xaAirR19llLkFacts(xaAirOptLlArgFacts(head(cargs), callerVt, callerBlks), null)
+        : null
+    );
+    return xaAirR19llRetsLoop(cblks, 0n, cnb, xaAirFnValtbl(cfn), p0nm, a0Lk, needFacts);
+  }
+}
+
+/** True when no block reachable from `tbid` (without passing through `bid`) references any param name in `bp-m`. */
+// local
+/** @param {bigint} tbid @param {bigint} bid @param {readonly unknown[]} blks @returns {boolean} */
+function xaAirR19sbTbidNoBpsP(tbid, bid, blks, bi, bpM) {
+  return xaAirR19sbBfsNobp([tbid], bid, blks, bi, bpM, new Map());
+}
+
+// local
+/** @param {bigint} bid @param {readonly unknown[]} blks @returns {boolean} */
+function xaAirR19sbBfsNobp(wl, bid, blks, bi, bpM, seen) {
+  if ((wl === null)) {
+    return true;
+  } else {
+    const cur = head(wl);
+    if (((cur === bid) || seen.has(cur))) {
+      return xaAirR19sbBfsNobp(tail(wl), bid, blks, bi, bpM, seen);
+    } else {
+      const blk = al_vec_ref(blks, cur);
+      const iv = xaAirBlkInsts(blk);
+      const tm = xaAirBlkTerm(blk);
+      if ((al_truthy(xaAirR19veIvNoForbP(iv, 0n, al_len(iv), bpM)) &&
+        ((tm === null) || al_truthy(xaAirR19veOpsNoForbP(xaAirTermArgs(tm), bpM))))) {
+        return xaAirR19sbBfsNobp(((tm === null) ? tail(wl) : xaAirR3dbTargs(xaAirTermArgs(tm), bi, tail(wl))), bid, blks, bi, bpM, mapPut(seen, cur, true));
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/** Build `bps[i] -> bargs[i]` substitution map when lengths match, else nil. */
+// local
+function xaAirR19sbBpSm(bps, bargs, sm) {
+  if (((bps === null) && (bargs === null))) {
+    return sm;
+  } else if (((bps === null) || (bargs === null))) {
+    return null;
+  } else {
+    return xaAirR19sbBpSm(tail(bps), tail(bargs), mapPut(sm, xaAirVParamName(head(bps)), head(bargs)));
+  }
+}
+
+/**
+ * Header-first sentinel-fused BCE: `H` checks `(l.eq x (i S)) -> br c E (B bargs...)` (or `l.ne -> B E`),
+ * and `B` (0 or more params, pure ALU prefix + last inst `(l.ult x (i N))`) checks `(l.ult x (i N)) -> br u Body Slow`
+ * with `N > 0 && (S < 0 || S >= N)`.
+ * - If `B` has 0 params and 1 pred (`H`): moves `B`'s prefix + `l.ult` into `H`, moves `l.eq` into cold `B`.
+ * - Otherwise (`bk == 1`, `B` does NOT dominate `Body` when `B` has params so `Body` cannot directly reference
+ *   `B`'s params!): clones `l.ult` into `H` -> `br cu Body[bps->bargs] CheckSent`, where cold `CheckSent` does
+ *   `(l.eq x (i S)) -> br c E (B bargs...)` (preserving `B` & `Slow` dominance 100%!).
+ */
+// local
+/** @param {bigint} b @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} seq */
+function xaAirR19sbTryHfirst(b, blks, nb, predsM, vt, bi, ucM, idom, it, seq) {
+  const blk = al_vec_ref(blks, b);
+  const at = xaAirBlkAttrs(blk);
+  const iv = xaAirBlkInsts(blk);
+  const k = al_len(iv);
+  const tm = xaAirBlkTerm(blk);
+  const hnm = al_str(xaAirBlkName(blk));
+  if ((!(al_truthy(xaAirVHasAttrP(at, "loop-header")) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "handler")))) &&
+    (!it.has(hnm)) &&
+    (k >= 1n) &&
+    (!(tm === null)) &&
+    al_equal(al_str(xaAirTermOp(tm)), "br") &&
+    (xaAirTermAttrs(tm) === null) &&
+    (xaListLen(xaAirTermArgs(tm)) === 3n)))) {
+    return null;
+  } else {
+    const ci = al_vec_ref(iv, al_wrap((k - 1n)));
+    const cds = xaAirInstDsts(ci);
+    const cm = xaAirR19sbMatchCmp(ci);
+    const tas = xaAirTermArgs(tm);
+    const cdnm = ((pairp(cds) && (tail(cds) === null)) ? xaAirVDstName(head(cds)) : "");
+    if ((!((!(cm === null)) &&
+      (al_len(cdnm) > 0n) &&
+      al_equal((ucM.get(cdnm) ?? null), 1n) &&
+      al_eq(xaAirVOpTag(nth(0n, tas)), sym("var")) &&
+      al_equal(xaAirVOpArg1(nth(0n, tas)), cdnm)))) {
+      return null;
+    } else {
+      const isNe = nth(0n, cm);
+      const xnm = nth(1n, cm);
+      const sv = nth(2n, cm);
+      const eref = (al_truthy(isNe) ? nth(2n, tas) : nth(1n, tas));
+      const bref = (al_truthy(isNe) ? nth(1n, tas) : nth(2n, tas));
+      const bnm = (al_eq(xaAirVOpTag(bref), sym("blk-ref")) ? al_str(xaAirVOpArg1(bref)) : "");
+      const bargs = (al_eq(xaAirVOpTag(bref), sym("blk-ref")) ? xaAirVOpArg2(bref) : null);
+      const bid = ((al_len(bnm) > 0n) ? (bi.get(bnm) ?? null) : null);
+      if (((bid === null) ||
+        (bid === b) ||
+        it.has(bnm) ||
+        (al_eq(xaAirVOpTag(eref), sym("blk-ref")) && al_equal(al_str(xaAirVOpArg1(eref)), bnm)))) {
+        return null;
+      } else {
+        const bblk = al_vec_ref(blks, bid);
+        const bat = xaAirBlkAttrs(bblk);
+        const bps = xaAirBlkParams(bblk);
+        const biv = xaAirBlkInsts(bblk);
+        const bk = al_len(biv);
+        const btm = xaAirBlkTerm(bblk);
+        const onePred = (
+          al_bool((bps === null)) &&
+          (
+            al_bool((xaListLen((predsM.get(bid) ?? null)) === 1n)) &&
+            al_bool((!(al_truthy(xaAirVHasAttrP(bat, "loop-header")))))
+          )
+        );
+        const bpSm = ((bps === null) ? new Map() : xaAirR19sbBpSm(bps, bargs, new Map()));
+        if ((!((!(bpSm === null)) &&
+          (!(al_truthy(xaAirVHasAttrP(bat, "handler")))) &&
+          (bk >= 1n) &&
+          (bk <= 8n) &&
+          (al_truthy(onePred) || (bk === 1n)) &&
+          al_truthy(xaAirR19sbPurePreP(biv, 0n, al_wrap((bk - 1n)))) &&
+          (!(btm === null)) &&
+          al_equal(al_str(xaAirTermOp(btm)), "br") &&
+          (xaAirTermAttrs(btm) === null) &&
+          (xaListLen(xaAirTermArgs(btm)) === 3n)))) {
+          return null;
+        } else {
+          const ui = al_vec_ref(biv, al_wrap((bk - 1n)));
+          const uas = xaAirInstArgs(ui);
+          const uds = xaAirInstDsts(ui);
+          const btas = xaAirTermArgs(btm);
+          const tref0 = nth(1n, btas);
+          const tbid = (
+            al_eq(xaAirVOpTag(tref0), sym("blk-ref"))
+              ? (bi.get(al_str(xaAirVOpArg1(tref0))) ?? null)
+              : null
+          );
+          const udnm = ((pairp(uds) && (tail(uds) === null)) ? xaAirVDstName(head(uds)) : "");
+          if ((!(al_equal(al_str(xaAirInstOp(ui)), "l.ult") &&
+            (xaListLen(uas) === 2n) &&
+            (al_len(udnm) > 0n) &&
+            al_equal((ucM.get(udnm) ?? null), 1n) &&
+            al_eq(xaAirVOpTag(nth(0n, uas)), sym("var")) &&
+            al_equal(xaAirVOpArg1(nth(0n, uas)), xnm) &&
+            al_eq(xaAirVOpTag(nth(1n, uas)), sym("imm-i")) &&
+            al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, uas)))) &&
+            al_truthy(xaAirR19sbU64GeP(sv, xaAirVOpArg1(nth(1n, uas)))) &&
+            al_eq(xaAirVOpTag(nth(0n, btas)), sym("var")) &&
+            al_equal(xaAirVOpArg1(nth(0n, btas)), udnm) &&
+            (!(tbid === null)) &&
+            (!(tbid === bid)) &&
+            ((bps === null) ||
+              ((!((xaAirR18alPnames(bps, new Map())).has(xnm))) &&
+                ((!(al_truthy(xaAirR1DomP(bid, tbid, idom, nb)))) ||
+                  al_truthy(xaAirR19sbTbidNoBpsP(tbid, bid, blks, bi, xaAirR18alPnames(bps, new Map()))))))))) {
+            return null;
+          } else if (al_truthy(onePred)) {
+            const hivPre = xaAirOptLlVecSlice(iv, 0n, al_wrap((k - 1n)), null);
+            const nhIv = xaAirOptLicmVecAppend(hivPre, 0n, al_len(hivPre), xaAirVecToList(biv, 0n, bk, null), null);
+            const nhBlk = xaAirMkBlk(
+              b,
+              hnm,
+              xaAirBlkParams(blk),
+              nhIv,
+              xaAirMkTerm("br", [nth(0n, btas), tref0, [sym("blk-ref"), bnm, null]], xaAirTermSrc(tm), null),
+              at
+            );
+            const nbAt = (al_truthy(xaAirVHasAttrP(bat, "cold")) ? bat : cons("cold", bat));
+            const nbBlk = xaAirMkBlk(
+              bid,
+              bnm,
+              null,
+              [ci],
+              xaAirMkTerm(
+                "br",
+                [nth(0n, tas), (al_truthy(isNe) ? nth(2n, btas) : eref), (al_truthy(isNe) ? eref : nth(2n, btas))],
+                xaAirTermSrc(btm),
+                null
+              ),
+              nbAt
+            );
+            return cons(mapPut(mapPut(new Map(), b, nhBlk), bid, nbBlk), null);
+          } else {
+            const csBnm = ("_r19sb_hf_" + al_str(seq));
+            const cuVnm = ("_r19sb_hu_" + al_str(seq));
+            const tref1 = (
+              (bps === null)
+                ? tref0
+                : [sym("blk-ref"), xaAirVOpArg1(tref0), xaAirOptSubstOps(xaAirVOpArg2(tref0), bpSm, null)]
+            );
+            const fTgt = ((bps === null) ? nth(2n, btas) : bref);
+            if ((vt.has(cuVnm) || bi.has(csBnm))) {
+              return null;
+            } else {
+              const nui = xaAirMkInst([[cuVnm, "b1"]], "l.ult", uas, null, xaAirInstSrc(ui), null);
+              const hivPre = xaAirOptLlVecSlice(iv, 0n, al_wrap((k - 1n)), null);
+              const nhIv = xaAirOptLicmVecAppend(hivPre, 0n, al_len(hivPre), [nui], null);
+              const nhBlk = xaAirMkBlk(
+                b,
+                hnm,
+                xaAirBlkParams(blk),
+                nhIv,
+                xaAirMkTerm(
+                  "br",
+                  [[sym("var"), cuVnm], tref1, [sym("blk-ref"), csBnm, null]],
+                  xaAirTermSrc(tm),
+                  null
+                ),
+                at
+              );
+              const csBlk = xaAirMkBlk(
+                -1n,
+                csBnm,
+                null,
+                [ci],
+                xaAirMkTerm(
+                  "br",
+                  [nth(0n, tas), (al_truthy(isNe) ? fTgt : eref), (al_truthy(isNe) ? eref : fTgt)],
+                  xaAirTermSrc(btm),
+                  null
+                ),
+                ["cold"]
+              );
+              return cons(mapPut(new Map(), b, nhBlk), csBlk);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} v @param {bigint} i @param {bigint} n */
+function xaAirVecToList(v, i, n, acc) {
+  if ((i >= n)) {
+    return reverse(acc);
+  } else {
+    return xaAirVecToList(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), acc));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb @param {bigint} seq */
+function xaAirR19sbScan(blks, b, nb, predsM, vt, bi, ucM, defM, nnM, idom, it, seq) {
+  if ((b >= nb)) {
+    return null;
+  } else {
+    const h0 = xaAirR19sbTryHfirst(b, blks, nb, predsM, vt, bi, ucM, idom, it, seq);
+    const hit = (
+      (!(h0 === null))
+        ? h0
+        : xaAirR19sbTryHdr(b, blks, nb, predsM, vt, bi, defM, nnM, idom, it, seq)
+    );
+    if ((!(hit === null))) {
+      return hit;
+    } else {
+      return xaAirR19sbScan(blks, al_wrap((b + 1n)), nb, predsM, vt, bi, ucM, defM, nnM, idom, it, al_wrap((seq + 1n)));
+    }
+  }
+}
+
+// local
+/** @param {bigint} rem */
+function xaAirR19sbRounds(fn, rem) {
+  if ((rem <= 0n)) {
+    return fn;
+  } else {
+    const blks = xaAirFnBlocks(fn);
+    const nb = al_len(blks);
+    const vt = xaAirFnValtbl(fn);
+    const bi = xaAirFnBlkidx(fn);
+    const pri = xaAirOptBlksPri(blks, bi);
+    const predsM = nth(0n, pri);
+    const rpo = nth(1n, pri);
+    const idom = nth(2n, pri);
+    if ((!(xaListLen(rpo) === nb))) {
+      return fn;
+    } else {
+      const defM = nth(0n, xaAirR1ScanBlks(blks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
+      const ucM = xaAirOptCountUsesBlks(blks, 0n, nb, new Map());
+      const nn0 = xaAirR17sfScanNn(blks, 0n, nb, bi, predsM, defM, xaAirR17sfParamNn(xaAirFnParams(fn), new Map()));
+      const nnM = xaAirR17sfScanNnJoins(blks, 0n, nb, bi, predsM, defM, idom, nn0);
+      const it = xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map());
+      const hit = xaAirR19sbScan(blks, 0n, nb, predsM, vt, bi, ucM, defM, nnM, idom, it, 0n);
+      if ((hit === null)) {
+        return fn;
+      } else {
+        const bv1 = xaAirR2ApplyEdits(blks, 0n, nb, head(hit), null);
+        const bv2 = ((tail(hit) === null) ? bv1 : xaAirOptLicmVecAppend(bv1, 0n, al_len(bv1), [tail(hit)], null));
+        const nf = xaAirOptLCfgDce(xaAirOptRebuildFn(fn, bv2));
+        if (al_truthy(xaAirOptLoopFnOkP(nf))) {
+          return xaAirR19sbRounds(nf, al_wrap((rem - 1n)));
+        } else {
+          return fn;
+        }
+      }
+    }
+  }
+}
+
+function xaAirOptR19SentinelBceFn(fn) {
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wproof-body")))) {
+    return fn;
+  } else {
+    return xaAirR19sbRounds(fn, 4n);
+  }
+}
+
+// local
+/** @param {string} op @returns {boolean} */
+function xaAirR19veSeedOpP(op) {
+  return (
+    al_equal(op, "l.sar") ||
+    (
+      al_equal(op, "l.shl") ||
+      (
+        al_equal(op, "l.add") ||
+        (
+          al_equal(op, "l.sub") ||
+          (
+            al_equal(op, "l.mul") ||
+            (
+              al_equal(op, "l.cvt.f64.i64") ||
+              (
+                al_equal(op, "l.fadd") ||
+                (
+                  al_equal(op, "l.fsub") ||
+                  (
+                    al_equal(op, "l.fmul") ||
+                    (
+                      al_equal(op, "l.fdiv") ||
+                      (al_equal(op, "l.bitcast") || (al_equal(op, "h.const") || al_equal(op, "l.val.bits")))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+// local
+/** @param {string} op @returns {boolean} */
+function xaAirR19veInOpP(op) {
+  return (
+    al_equal(op, "l.fadd") ||
+    (al_equal(op, "l.fsub") || (al_equal(op, "l.fmul") || al_equal(op, "l.bitcast")))
+  );
+}
+
+// local
+/** @param {string} op @returns {boolean} */
+function xaAirR19vePostOpP(op) {
+  return (
+    al_equal(op, "l.val.bits") ||
+    (
+      al_equal(op, "l.fix.word") ||
+      (
+        al_equal(op, "l.add") ||
+        (
+          al_equal(op, "l.sub") ||
+          (
+            al_equal(op, "l.mul") ||
+            (
+              al_equal(op, "l.shl") ||
+              (
+                al_equal(op, "l.sar") ||
+                (
+                  al_equal(op, "l.shr") ||
+                  (
+                    al_equal(op, "l.and") ||
+                    (
+                      al_equal(op, "l.or") ||
+                      (
+                        al_equal(op, "l.xor") ||
+                        (
+                          al_equal(op, "l.eq") ||
+                          (
+                            al_equal(op, "l.ne") ||
+                            (
+                              al_equal(op, "l.lt") ||
+                              (
+                                al_equal(op, "l.le") ||
+                                (
+                                  al_equal(op, "l.gt") ||
+                                  (al_equal(op, "l.ge") || (al_equal(op, "l.select") || al_equal(op, "h.const")))
+                                )
+                              )
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {boolean} */
+function xaAirR19veIvOkP(iv, i, n, kind) {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    const ds = xaAirInstDsts(ins);
+    if ((pairp(ds) &&
+      (tail(ds) === null) &&
+      al_truthy((al_eq(kind, sym("seed")) ? xaAirR19veSeedOpP(op) : (al_eq(kind, sym("in")) ? (al_truthy(xaAirR19veInOpP(op)) ? al_equal(al_str(xaAirVDstType(head(ds))), "f64") : null) : xaAirR19vePostOpP(op)))))) {
+      return xaAirR19veIvOkP(iv, al_wrap((i + 1n)), n, kind);
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+function xaAirR19veBlkDefset(blk, m) {
+  const m1 = xaAirR18alPnames(xaAirBlkParams(blk), m);
+  const iv = xaAirBlkInsts(blk);
+  return xaAirR19veIvDefset(iv, 0n, al_len(iv), m1);
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
+function xaAirR19veIvDefset(iv, i, n, m) {
+  if ((i >= n)) {
+    return m;
+  } else {
+    const ds = xaAirInstDsts(al_vec_ref(iv, i));
+    return xaAirR19veIvDefset(iv, al_wrap((i + 1n)), n, (pairp(ds) ? mapPut(m, xaAirVDstName(head(ds)), true) : m));
+  }
+}
+
+/** Match constant-exit block (`lim_exit` or `esc_exit`): returns `(const-inst . arg-op)` or nil. */
+// local
+/** @param {string} postNm */
+function xaAirR19veConstExit(blk, postNm) {
+  const iv = xaAirBlkInsts(blk);
+  const k = al_len(iv);
+  const tm = xaAirBlkTerm(blk);
+  const tas = ((tm === null) ? null : xaAirTermArgs(tm));
+  if ((!((xaAirBlkParams(blk) === null) &&
+    (!(tm === null)) &&
+    al_equal(al_str(xaAirTermOp(tm)), "jump") &&
+    (xaAirTermAttrs(tm) === null) &&
+    (xaListLen(tas) === 1n) &&
+    al_eq(xaAirVOpTag(head(tas)), sym("blk-ref")) &&
+    al_equal(al_str(xaAirVOpArg1(head(tas))), postNm) &&
+    (xaListLen(xaAirVOpArg2(head(tas))) === 1n)))) {
+    return null;
+  } else {
+    const rv = head(xaAirVOpArg2(head(tas)));
+    if (((k === 0n) && al_eq(xaAirVOpTag(rv), sym("imm-i")))) {
+      return cons(null, rv);
+    } else if (((k === 1n) &&
+      al_equal(al_str(xaAirInstOp(al_vec_ref(iv, 0n))), "h.const") &&
+      al_eq(xaAirVOpTag(rv), sym("var")) &&
+      al_equal(xaAirVDstName(head(xaAirInstDsts(al_vec_ref(iv, 0n)))), xaAirVOpArg1(rv)))) {
+      return cons(al_vec_ref(iv, 0n), rv);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Find `iv_idx` (the single `i64` param in `h_in`, with all other params `f64`) -> `iv_idx` or `-1`. */
+// local
+/** @param {bigint} j @param {bigint} ivI @returns {bigint} */
+function xaAirR19veHinIvIdx(ps, j, ivI) {
+  if ((ps === null)) {
+    return ivI;
+  } else {
+    const ty = al_str(xaAirVParamType(head(ps)));
+    if (al_equal(ty, "f64")) {
+      return xaAirR19veHinIvIdx(tail(ps), al_wrap((j + 1n)), ivI);
+    } else if ((al_equal(ty, "i64") && (ivI < 0n))) {
+      return xaAirR19veHinIvIdx(tail(ps), al_wrap((j + 1n)), j);
+    } else {
+      return -1n;
+    }
+  }
+}
+
+/** Collect post-body DAG block indices starting from `wl` (stopping at `h_out`), verifying acyclicity and purity. */
+// local
+/** @param {readonly unknown[]} blks @param {bigint} hOut */
+function xaAirR19vePostDag(wl, blks, bi, hOut, forbM, seen, ord) {
+  if ((wl === null)) {
+    return reverse(ord);
+  } else {
+    const b = head(wl);
+    if ((b === hOut)) {
+      return xaAirR19vePostDag(tail(wl), blks, bi, hOut, forbM, seen, ord);
+    } else if (forbM.has(b)) {
+      return null;
+    } else if (seen.has(b)) {
+      return xaAirR19vePostDag(tail(wl), blks, bi, hOut, forbM, seen, ord);
+    } else if ((xaListLen(ord) >= 16n)) {
+      return null;
+    } else {
+      const blk = al_vec_ref(blks, b);
+      const at = xaAirBlkAttrs(blk);
+      const iv = xaAirBlkInsts(blk);
+      const tm = xaAirBlkTerm(blk);
+      const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+      if ((al_truthy(xaAirVHasAttrP(at, "loop-header")) ||
+        al_truthy(xaAirVHasAttrP(at, "handler")) ||
+        (!(al_truthy(xaAirR19veIvOkP(iv, 0n, al_len(iv), sym("post"))))) ||
+        (!(al_equal(top, "jump") || al_equal(top, "br"))) ||
+        (!(xaAirTermAttrs(tm) === null)))) {
+        return null;
+      } else {
+        const nxt = xaAirR3dbTargs(xaAirTermArgs(tm), bi, tail(wl));
+        return xaAirR19vePostDag(nxt, blks, bi, hOut, forbM, mapPut(seen, b, true), cons(b, ord));
+      }
+    }
+  }
+}
+
+/** Verify post-body DAG has no internal cycles (3-color DFS on small <=16-node DAG) and no extra block params. */
+// local
+/** @param {readonly unknown[]} blks @param {bigint} hOut @param {bigint} postB @returns {boolean} */
+function xaAirR19vePostAcycP(pBlks, blks, bi, hOut, postB) {
+  return xaAirR19vePostAcycL(pBlks, blks, bi, hOut, postB, new Map());
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} hOut @param {bigint} postB @returns {boolean} */
+function xaAirR19vePostAcycL(rem, blks, bi, hOut, postB, st) {
+  if ((rem === null)) {
+    return true;
+  } else {
+    const b = head(rem);
+    if (((!(b === postB)) && pairp(xaAirBlkParams(al_vec_ref(blks, b))))) {
+      return null;
+    } else {
+      const s1 = xaAirR19veDfs(b, blks, bi, hOut, st);
+      if ((s1 === null)) {
+        return null;
+      } else {
+        return xaAirR19vePostAcycL(tail(rem), blks, bi, hOut, postB, s1);
+      }
+    }
+  }
+}
+
+// local
+/** @param {bigint} b @param {readonly unknown[]} blks @param {bigint} hOut */
+function xaAirR19veDfs(b, blks, bi, hOut, st) {
+  if ((b === hOut)) {
+    return st;
+  } else if (al_eq((st.get(b) ?? null), sym("done"))) {
+    return st;
+  } else if (al_eq((st.get(b) ?? null), sym("gray"))) {
+    return null;
+  } else {
+    const tm = xaAirBlkTerm(al_vec_ref(blks, b));
+    const ts = xaAirR3dbTargs(xaAirTermArgs(tm), bi, null);
+    const s1 = xaAirR19veDfsList(ts, blks, bi, hOut, mapPut(st, b, sym("gray")));
+    if ((s1 === null)) {
+      return null;
+    } else {
+      return mapPut(s1, b, sym("done"));
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} hOut */
+function xaAirR19veDfsList(ts, blks, bi, hOut, st) {
+  if ((ts === null)) {
+    return st;
+  } else {
+    const s1 = xaAirR19veDfs(head(ts), blks, bi, hOut, st);
+    if ((s1 === null)) {
+      return null;
+    } else {
+      return xaAirR19veDfsList(tail(ts), blks, bi, hOut, s1);
+    }
+  }
+}
+
+/**
+ * Check whether operand `op` in post-body equals `x_var + step` (or `l.fix.word(x_var + step)` if `x-val-p`).
+ * Returns `step > 0`, `0` if outer-invariant, or `-1` if unknown.
+ */
+// local
+/** @param {string} xnm @returns {bigint} */
+function xaAirR19veNextXStep(op, xnm, xValP, defM, invM) {
+  if ((!(al_eq(xaAirVOpTag(op), sym("var"))))) {
+    return -1n;
+  } else {
+    const vn = xaAirVOpArg1(op);
+    if (invM.has(vn)) {
+      return 0n;
+    } else {
+      const ins0 = (defM.get(vn) ?? null);
+      const ins = (
+        (al_truthy(xValP) &&
+          (!(ins0 === null)) &&
+          al_equal(al_str(xaAirInstOp(ins0)), "l.fix.word") &&
+          pairp(xaAirInstArgs(ins0)) &&
+          al_eq(xaAirVOpTag(head(xaAirInstArgs(ins0))), sym("var")))
+          ? (defM.get(xaAirVOpArg1(head(xaAirInstArgs(ins0)))) ?? null)
+          : ins0
+      );
+      if (((!(ins === null)) &&
+        al_equal(al_str(xaAirInstOp(ins)), "l.add") &&
+        (xaListLen(xaAirInstArgs(ins)) === 2n))) {
+        const a0 = nth(0n, xaAirInstArgs(ins));
+        const a1 = nth(1n, xaAirInstArgs(ins));
+        if ((al_eq(xaAirVOpTag(a0), sym("var")) &&
+          al_equal(xaAirVOpArg1(a0), xnm) &&
+          al_eq(xaAirVOpTag(a1), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(a1))) &&
+          (xaAirVOpArg1(a1) > 0n))) {
+          return xaAirVOpArg1(a1);
+        } else if ((al_eq(xaAirVOpTag(a1), sym("var")) &&
+          al_equal(xaAirVOpArg1(a1), xnm) &&
+          al_eq(xaAirVOpTag(a0), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(a0))) &&
+          (xaAirVOpArg1(a0) > 0n))) {
+          return xaAirVOpArg1(a0);
+        } else {
+          return -1n;
+        }
+      } else {
+        return -1n;
+      }
+    }
+  }
+}
+
+/** Check all `H_out` jump edges from `p-blks`: return uniform `step > 0` or `-1`. */
+// local
+/** @param {readonly unknown[]} blks @param {string} hnm @param {string} xnm @param {bigint} st @returns {bigint} */
+function xaAirR19vePostStep(pBlks, blks, hnm, xnm, xValP, defM, invM, st) {
+  if ((pBlks === null)) {
+    return st;
+  } else {
+    const blk = al_vec_ref(blks, head(pBlks));
+    const tm = xaAirBlkTerm(blk);
+    const top = al_str(xaAirTermOp(tm));
+    const tas = xaAirTermArgs(tm);
+    if ((!(al_equal(top, "jump")))) {
+      if (al_truthy(xaAirR19veBrNoHoutP(tas, hnm))) {
+        return xaAirR19vePostStep(tail(pBlks), blks, hnm, xnm, xValP, defM, invM, st);
+      } else {
+        return -1n;
+      }
+    } else {
+      const ref = head(tas);
+      if ((!(al_equal(al_str(xaAirVOpArg1(ref)), hnm)))) {
+        return xaAirR19vePostStep(tail(pBlks), blks, hnm, xnm, xValP, defM, invM, st);
+      } else {
+        const as = xaAirVOpArg2(ref);
+        const k = (pairp(as) ? xaAirR19veNextXStep(head(as), xnm, xValP, defM, invM) : -1n);
+        if ((k < 0n)) {
+          return -1n;
+        } else if ((k === 0n)) {
+          return xaAirR19vePostStep(tail(pBlks), blks, hnm, xnm, xValP, defM, invM, st);
+        } else if (((st <= 0n) || (st === k))) {
+          return xaAirR19vePostStep(tail(pBlks), blks, hnm, xnm, xValP, defM, invM, k);
+        } else {
+          return -1n;
+        }
+      }
+    }
+  }
+}
+
+// local
+/** @param {string} hnm @returns {boolean} */
+function xaAirR19veBrNoHoutP(tas, hnm) {
+  return (
+    al_bool((!(al_equal(al_str(xaAirVOpArg1(nth(1n, tas))), hnm)))) &&
+    al_bool((!(al_equal(al_str(xaAirVOpArg1(nth(2n, tas))), hnm))))
+  );
+}
+
+/** Verify no block in `p-blks` references any variable in `forb-vars` (inner-loop/seed defs). */
+// local
+/** @returns {boolean} */
+function xaAirR19veOpsNoForbP(ops, forbVars) {
+  if ((ops === null)) {
+    return true;
+  } else {
+    const a = head(ops);
+    const tg = xaAirVOpTag(a);
+    if (al_eq(tg, sym("var"))) {
+      if (forbVars.has(xaAirVOpArg1(a))) {
+        return null;
+      } else {
+        return xaAirR19veOpsNoForbP(tail(ops), forbVars);
+      }
+    } else if (al_eq(tg, sym("blk-ref"))) {
+      return xaAirR19veOpsNoForbP(xaAppendFast(xaAirVOpArg2(a), tail(ops)), forbVars);
+    } else {
+      return xaAirR19veOpsNoForbP(tail(ops), forbVars);
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @returns {boolean} */
+function xaAirR19vePostVarsOkP(pBlks, blks, forbVars) {
+  if ((pBlks === null)) {
+    return true;
+  } else {
+    const blk = al_vec_ref(blks, head(pBlks));
+    const iv = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    if ((al_truthy(xaAirR19veIvNoForbP(iv, 0n, al_len(iv), forbVars)) &&
+      al_truthy(xaAirR19veOpsNoForbP(xaAirTermArgs(tm), forbVars)))) {
+      return xaAirR19vePostVarsOkP(tail(pBlks), blks, forbVars);
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {boolean} */
+function xaAirR19veIvNoForbP(iv, i, n, forbVars) {
+  if ((i >= n)) {
+    return true;
+  } else if (al_truthy(xaAirR19veOpsNoForbP(xaAirInstArgs(al_vec_ref(iv, i)), forbVars))) {
+    return xaAirR19veIvNoForbP(iv, al_wrap((i + 1n)), n, forbVars);
+  } else {
+    return null;
+  }
+}
+
+/** Verify `seed-b` insts depend only on `inv-m` + `xnm` + `seed-b`-local defs; collect x-tainted set. */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {string} xnm */
+function xaAirR19veSeedTaint(iv, i, n, xnm, invM, locM, tntM) {
+  if ((i >= n)) {
+    return tntM;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const as = xaAirInstArgs(ins);
+    const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
+    if ((!(al_truthy(xaAirR19veOpsInP(as, invM, locM, xnm))))) {
+      return null;
+    } else {
+      const tnt = xaAirR19veOpsTntP(as, xnm, tntM);
+      return xaAirR19veSeedTaint(iv, al_wrap((i + 1n)), n, xnm, invM, mapPut(locM, dnm, true), (al_truthy(tnt) ? mapPut(tntM, dnm, true) : tntM));
+    }
+  }
+}
+
+// local
+/** @param {string} xnm @returns {boolean} */
+function xaAirR19veOpsInP(ops, invM, locM, xnm) {
+  if ((ops === null)) {
+    return true;
+  } else {
+    const a = head(ops);
+    if (((!(al_eq(xaAirVOpTag(a), sym("var")))) ||
+      al_truthy((() => {
+        const vn = xaAirVOpArg1(a);
+        return (al_equal(vn, xnm) || (al_bool(invM.has(vn)) || al_bool(locM.has(vn))));
+      })()))) {
+      return xaAirR19veOpsInP(tail(ops), invM, locM, xnm);
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+/** @param {string} xnm @returns {boolean} */
+function xaAirR19veOpsTntP(ops, xnm, tntM) {
+  if ((ops === null)) {
+    return null;
+  } else {
+    const a = head(ops);
+    if ((al_eq(xaAirVOpTag(a), sym("var")) &&
+      al_truthy((() => {
+        const vn = xaAirVOpArg1(a);
+        return (al_equal(vn, xnm) || al_bool(tntM.has(vn)));
+      })()))) {
+      return true;
+    } else {
+      return xaAirR19veOpsTntP(tail(ops), xnm, tntM);
+    }
+  }
+}
+
+/** Collect ALL external `f64` vars referenced by `in-body` & `h-in` init args: `(seed-var . inv-f64-list)` or nil. */
+// local
+function xaAirR19veInExtOps(ops, locM, tntM, vt, sdV, invAcc) {
+  if ((ops === null)) {
+    return cons(sdV, invAcc);
+  } else {
+    const a = head(ops);
+    if ((!(al_eq(xaAirVOpTag(a), sym("var"))))) {
+      return xaAirR19veInExtOps(tail(ops), locM, tntM, vt, sdV, invAcc);
+    } else {
+      const vn = xaAirVOpArg1(a);
+      if (locM.has(vn)) {
+        return xaAirR19veInExtOps(tail(ops), locM, tntM, vt, sdV, invAcc);
+      } else if ((!(al_equal(al_str(xaAirVOpType(a, vt)), "f64")))) {
+        return null;
+      } else if (tntM.has(vn)) {
+        if (((sdV === null) || al_equal(sdV, vn))) {
+          return xaAirR19veInExtOps(tail(ops), locM, tntM, vt, vn, invAcc);
+        } else {
+          return null;
+        }
+      } else {
+        return xaAirR19veInExtOps(tail(ops), locM, tntM, vt, sdV, (al_truthy(xaAirR19veMemStrP(vn, invAcc)) ? invAcc : cons(vn, invAcc)));
+      }
+    }
+  }
+}
+
+// local
+/** @param {string} s @returns {boolean} */
+function xaAirR19veMemStrP(s, xs) {
+  if ((xs === null)) {
+    return null;
+  } else if (al_equal(head(xs), s)) {
+    return true;
+  } else {
+    return xaAirR19veMemStrP(s, tail(xs));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
+function xaAirR19veInExtIv(iv, i, n, locM, tntM, vt, sdV, invAcc) {
+  if ((i >= n)) {
+    return cons(sdV, invAcc);
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
+    const r = xaAirR19veInExtOps(xaAirInstArgs(ins), locM, tntM, vt, sdV, invAcc);
+    if ((r === null)) {
+      return null;
+    } else {
+      return xaAirR19veInExtIv(iv, al_wrap((i + 1n)), n, mapPut(locM, dnm, true), tntM, vt, head(r), tail(r));
+    }
+  }
+}
+
+/** Rename & clone `seed-b` x-tainted insts for lane `j`. */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {string} sfx */
+function xaAirR19veCloneSeed(iv, i, n, sfx, tntM, sm, acc) {
+  if ((i >= n)) {
+    return cons(reverse(acc), sm);
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const d0 = head(xaAirInstDsts(ins));
+    const dnm = xaAirVDstName(d0);
+    if ((!tntM.has(dnm))) {
+      return xaAirR19veCloneSeed(iv, al_wrap((i + 1n)), n, sfx, tntM, sm, acc);
+    } else {
+      const nnm = ("_r19s" + sfx + "_" + dnm);
+      const nas = xaAirOptSubstOps(xaAirInstArgs(ins), sm, null);
+      const ni = xaAirMkInst([[nnm, xaAirVDstType(d0)]], xaAirInstOp(ins), nas, null, xaAirInstSrc(ins), null);
+      return xaAirR19veCloneSeed(iv, al_wrap((i + 1n)), n, sfx, tntM, mapPut(sm, dnm, [sym("var"), nnm]), cons(ni, acc));
+    }
+  }
+}
+
+/** Collect pure constant/bitcast `f64` insts from `seed-b` and optional `in-pre` into `v_pre`. */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
+function xaAirR19veCollectConsts(iv, i, n, tntM, needM, sm, acc) {
+  if ((i >= n)) {
+    return cons(acc, sm);
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const d0 = head(xaAirInstDsts(ins));
+    const dnm = xaAirVDstName(d0);
+    if ((tntM.has(dnm) || (!needM.has(dnm)))) {
+      return xaAirR19veCollectConsts(iv, al_wrap((i + 1n)), n, tntM, needM, sm, acc);
+    } else {
+      const nnm = ("_r19c_" + dnm);
+      const ni = xaAirMkInst(
+        [[nnm, xaAirVDstType(d0)]],
+        xaAirInstOp(ins),
+        xaAirOptSubstOps(xaAirInstArgs(ins), sm, null),
+        null,
+        xaAirInstSrc(ins),
+        null
+      );
+      return xaAirR19veCollectConsts(iv, al_wrap((i + 1n)), n, tntM, needM, mapPut(sm, dnm, [sym("var"), nnm]), cons(ni, acc));
+    }
+  }
+}
+
+/**
+ * Reverse-pass complete transitive backward dependency closure over straight-line block `iv[k..0]`:
+ * any untainted inst whose dst is in `m` pulls ALL its var operands into `m`, preserving exact SSA dominance!
+ */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} k */
+function xaAirR19veNeedClosure(iv, k, tntM, m) {
+  if ((k < 0n)) {
+    return m;
+  } else {
+    const ins = al_vec_ref(iv, k);
+    const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
+    return xaAirR19veNeedClosure(iv, al_wrap((k - 1n)), tntM, ((tntM.has(dnm) || m.has(dnm)) ? xaAirR19veOpsVarset(xaAirInstArgs(ins), m) : m));
+  }
+}
+
+// local
+function xaAirR19veOpsVarset(ops, m) {
+  if ((ops === null)) {
+    return m;
+  } else {
+    const a = head(ops);
+    return xaAirR19veOpsVarset(tail(ops), (al_eq(xaAirVOpTag(a), sym("var")) ? mapPut(m, xaAirVOpArg1(a), true) : m));
+  }
+}
+
+/** Emit `(v.broadcast (type (vec f64 4)) v)` for every var in `inv-f64s` -> `(insts-rev . vmap)`. */
+// local
+function xaAirR19veBcastInvs(invs, csm, vmap, acc) {
+  if ((invs === null)) {
+    return cons(acc, vmap);
+  } else {
+    const vn = head(invs);
+    const srcOp = (() => {
+      const m = (csm.get(vn) ?? null);
+      if ((m === null)) {
+        return [sym("var"), vn];
+      } else {
+        return m;
+      }
+    })();
+    const bnm = ("_r19b_" + vn);
+    const v4 = [sym("vec"), "f64", 4n];
+    const bi = xaAirMkInst([[bnm, v4]], "v.broadcast", [[sym("imm-type"), v4], srcOp], null, null, null);
+    return xaAirR19veBcastInvs(tail(invs), csm, mapPut(vmap, vn, [sym("var"), bnm]), cons(bi, acc));
+  }
+}
+
+/** Vectorize `in-body` insts `0..n-2` (`l.fadd->v.add`, `l.fsub->v.sub`, `l.fmul->v.mul`, `l.bitcast->v.broadcast`). */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
+function xaAirR19veVecBody(iv, i, n, vmap, acc) {
+  if ((i >= n)) {
+    return cons(reverse(acc), vmap);
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
+    const v4 = [sym("vec"), "f64", 4n];
+    const vnm = ("_r19v_" + dnm);
+    if (al_equal(op, "l.bitcast")) {
+      const snm = ("_r19vs_" + dnm);
+      const i0 = xaAirMkInst([[snm, "f64"]], "l.bitcast", xaAirInstArgs(ins), null, xaAirInstSrc(ins), null);
+      const i1 = xaAirMkInst(
+        [[vnm, v4]],
+        "v.broadcast",
+        [[sym("imm-type"), v4], [sym("var"), snm]],
+        null,
+        xaAirInstSrc(ins),
+        null
+      );
+      return xaAirR19veVecBody(iv, al_wrap((i + 1n)), n, mapPut(vmap, dnm, [sym("var"), vnm]), cons(i1, cons(i0, acc)));
+    } else {
+      const vop = (al_equal(op, "l.fadd") ? "v.add" : (al_equal(op, "l.fsub") ? "v.sub" : "v.mul"));
+      const nas = xaAirOptSubstOps(xaAirInstArgs(ins), vmap, null);
+      const vi = xaAirMkInst([[vnm, v4]], vop, nas, null, xaAirInstSrc(ins), null);
+      return xaAirR19veVecBody(iv, al_wrap((i + 1n)), n, mapPut(vmap, dnm, [sym("var"), vnm]), cons(vi, acc));
+    }
+  }
+}
+
+// local
+/** @param {bigint} j @param {bigint} ivI */
+function xaAirR19veHinVparams(ps, inArgs, j, ivI, vmap, pAcc, aAcc) {
+  if ((ps === null)) {
+    return [reverse(pAcc), vmap, reverse(aAcc)];
+  } else if ((j === ivI)) {
+    return xaAirR19veHinVparams(tail(ps), tail(inArgs), al_wrap((j + 1n)), ivI, vmap, pAcc, aAcc);
+  } else {
+    const pnm = xaAirVParamName(head(ps));
+    const vnm = ("_r19vp_" + pnm);
+    const ia = head(inArgs);
+    const iva = (vmap.get(xaAirVOpArg1(ia)) ?? null);
+    return xaAirR19veHinVparams(tail(ps), tail(inArgs), al_wrap((j + 1n)), ivI, mapPut(vmap, pnm, [sym("var"), vnm]), cons([vnm, [sym("vec"), "f64", 4n]], pAcc), cons(iva, aAcc));
+  }
+}
+
+// local
+/** @param {bigint} j @param {bigint} ivI */
+function xaAirR19veLatchVargs(origArgs, j, ivI, vmap, acc) {
+  if ((origArgs === null)) {
+    return reverse(acc);
+  } else if ((j === ivI)) {
+    return xaAirR19veLatchVargs(tail(origArgs), al_wrap((j + 1n)), ivI, vmap, acc);
+  } else {
+    return xaAirR19veLatchVargs(tail(origArgs), al_wrap((j + 1n)), ivI, vmap, cons(head(xaAirOptSubstOps([head(origArgs)], vmap, null)), acc));
+  }
+}
+
+// local
+/** @param {string} sfx */
+function xaAirR19veClonePPs(ps, sfx, sm, acc) {
+  if ((ps === null)) {
+    return cons(reverse(acc), sm);
+  } else {
+    const p = head(ps);
+    const nm = xaAirVParamName(p);
+    const nnm = (sfx + nm);
+    const ty = xaAirVParamType(p);
+    const fs = xaAirVParamFacts(p);
+    const np = ((fs === null) ? [nnm, ty] : [nnm, ty, fs]);
+    return xaAirR19veClonePPs(tail(ps), sfx, mapPut(sm, nm, [sym("var"), nnm]), cons(np, acc));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {string} sfx */
+function xaAirR19veClonePMaps(pBlks, blks, sfx, vren, bren) {
+  if ((pBlks === null)) {
+    return cons(vren, bren);
+  } else {
+    const blk = al_vec_ref(blks, head(pBlks));
+    const bnm = al_str(xaAirBlkName(blk));
+    const iv = xaAirBlkInsts(blk);
+    const v1 = xaAirR19veClonePIvM(iv, 0n, al_len(iv), sfx, vren);
+    return xaAirR19veClonePMaps(tail(pBlks), blks, sfx, v1, mapPut(bren, bnm, (sfx + bnm)));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {string} sfx */
+function xaAirR19veClonePIvM(iv, i, n, sfx, vren) {
+  if ((i >= n)) {
+    return vren;
+  } else {
+    const dnm = xaAirVDstName(head(xaAirInstDsts(al_vec_ref(iv, i))));
+    return xaAirR19veClonePIvM(iv, al_wrap((i + 1n)), n, sfx, mapPut(vren, dnm, [sym("var"), (sfx + dnm)]));
+  }
+}
+
+// local
+/** @param {bigint} pb @param {bigint} postB @param {readonly unknown[]} blks @param {string} hnm @param {string} xnm @param {bigint} j @param {string} nextTgt @param {string} vtosNm */
+function xaAirR19veClonePBlk(pb, postB, blks, hnm, xnm, xValP, defM, invM, j, pEntryPs, vren, bren, nextTgt, vtosNm) {
+  const blk = al_vec_ref(blks, pb);
+  const bnm = al_str(xaAirBlkName(blk));
+  const iv = xaAirBlkInsts(blk);
+  const tm = xaAirBlkTerm(blk);
+  const top = al_str(xaAirTermOp(tm));
+  const tas = xaAirTermArgs(tm);
+  const niv = xaAirOptBwRenInsts(iv, 0n, vren, bren, null);
+  const ntm = (
+    (al_equal(top, "jump") && al_equal(al_str(xaAirVOpArg1(head(tas))), hnm))
+      ? (() => {
+        const oas = xaAirVOpArg2(head(tas));
+        const isStep = al_bool((xaAirR19veNextXStep(head(oas), xnm, xValP, defM, invM) > 0n));
+        const ras = xaAirOptSubstOps(oas, vren, null);
+        if (al_truthy(isStep)) {
+          return xaAirMkTerm(
+            "jump",
+            [[sym("blk-ref"), nextTgt, ((j < 3n) ? tail(ras) : ras)]],
+            xaAirTermSrc(tm),
+            null
+          );
+        } else {
+          return xaAirMkTerm("jump", [[sym("blk-ref"), vtosNm, ras]], xaAirTermSrc(tm), null);
+        }
+      })()
+      : xaAirOptBwRenTerm(tm, vren, bren, "", null)
+  );
+  return xaAirMkBlk(-1n, (bren.get(bnm) ?? null), ((pb === postB) ? pEntryPs : null), niv, ntm, null);
+}
+
+// local
+/** @param {bigint} postB @param {readonly unknown[]} blks @param {string} hnm @param {string} xnm @param {bigint} j @param {string} nextTgt @param {string} vtosNm */
+function xaAirR19veClonePLane(pBlks, postB, blks, hnm, xnm, xValP, defM, invM, j, pEntryPs, vren, bren, nextTgt, vtosNm, acc) {
+  if ((pBlks === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirR19veClonePLane(tail(pBlks), postB, blks, hnm, xnm, xValP, defM, invM, j, pEntryPs, vren, bren, nextTgt, vtosNm, cons(
+      xaAirR19veClonePBlk(head(pBlks), postB, blks, hnm, xnm, xValP, defM, invM, j, pEntryPs, vren, bren, nextTgt, vtosNm),
+      acc
+    ));
+  }
+}
+
+// local
+/** @param {bigint} j @param {string} mfin @param {string} rTy */
+function xaAirR19veEmitLaneRes(j, mfin, rTy, cEsc, cLim, acc) {
+  const sn = ("_r19m_s" + al_str(j));
+  const an = ("_r19m_a" + al_str(j));
+  const cn = ("_r19m_c" + al_str(j));
+  const rn = ("_r19m_r" + al_str(j));
+  const i0 = (
+    (j === 0n)
+      ? null
+      : xaAirMkInst([[sn, "i64"]], "l.shr", [[sym("var"), mfin], [sym("imm-i"), j]], null, null, null)
+  );
+  const a0 = ((j === 0n) ? [sym("var"), mfin] : [sym("var"), sn]);
+  const i1 = xaAirMkInst([[an, "i64"]], "l.and", [a0, [sym("imm-i"), 1n]], null, null, null);
+  const i2 = xaAirMkInst([[cn, "b1"]], "l.ne", [[sym("var"), an], [sym("imm-i"), 0n]], null, null, null);
+  const i3 = xaAirMkInst([[rn, rTy]], "l.select", [[sym("var"), cn], cEsc, cLim], null, null, null);
+  const a1 = ((i0 === null) ? acc : cons(i0, acc));
+  return cons(rn, cons(i3, cons(i2, cons(i1, a1))));
+}
+
+// local
+function xaAirR19veStrset(xs, m) {
+  if ((xs === null)) {
+    return m;
+  } else {
+    return xaAirR19veStrset(tail(xs), mapPut(m, head(xs), true));
+  }
+}
+
+// local
+/** @param {bigint} j @param {bigint} postB @param {readonly unknown[]} blks @param {string} hnm @param {string} xnm @param {string} p0Nm @param {string} pRnm @param {string} xjNm @param {string} xjVnm @param {string} rjNm @param {string} nextTgt @param {string} vtosNm */
+function xaAirR19veBuildPl(j, pBlks, postB, blks, hnm, xnm, p0Nm, pRnm, stPs, xValP, defM, invM, xjNm, xjVnm, rjNm, nextTgt, vtosNm) {
+  const sfx = ("_r19p" + al_str(j) + "_");
+  const pr = xaAirR19veClonePPs(stPs, sfx, new Map(), null);
+  const v0 = mapPut(mapPut(mapPut(tail(pr), xnm, [sym("var"), xjNm]), p0Nm, [sym("var"), xjVnm]), pRnm, [sym("var"), rjNm]);
+  const ms = xaAirR19veClonePMaps(pBlks, blks, sfx, v0, new Map());
+  return xaAirR19veClonePLane(pBlks, postB, blks, hnm, xnm, xValP, defM, invM, j, head(pr), head(ms), tail(ms), nextTgt, vtosNm, null);
+}
+
+// local
+/** @param {readonly unknown[]} blks */
+function xaAirR19veEmitPre(blks, m) {
+  const preB = nth(0n, m);
+  const hOut = nth(1n, m);
+  const seedB = nth(2n, m);
+  const inPre = nth(3n, m);
+  const limV = nth(13n, m);
+  const step = nth(14n, m);
+  const invF64s = nth(23n, m);
+  const tntM = nth(24n, m);
+  const bPre = al_vec_ref(blks, preB);
+  const bHout = al_vec_ref(blks, hOut);
+  const bSeed = al_vec_ref(blks, seedB);
+  const siv = xaAirBlkInsts(bSeed);
+  const sn = al_len(siv);
+  const preRef = head(xaAirTermArgs(xaAirBlkTerm(bPre)));
+  const initArgs = xaAirVOpArg2(preRef);
+  const ipIv = ((inPre >= 0n) ? xaAirBlkInsts(al_vec_ref(blks, inPre)) : null);
+  const need1 = (
+    (ipIv === null)
+      ? xaAirR19veStrset(invF64s, new Map())
+      : xaAirR19veNeedClosure(ipIv, al_wrap((al_len(ipIv) - 1n)), new Map(), xaAirR19veStrset(invF64s, new Map()))
+  );
+  const need0 = xaAirR19veNeedClosure(siv, al_wrap((sn - 1n)), tntM, need1);
+  const c0 = xaAirR19veCollectConsts(siv, 0n, sn, tntM, need0, new Map(), null);
+  const c1 = (
+    (ipIv === null)
+      ? c0
+      : xaAirR19veCollectConsts(ipIv, 0n, al_len(ipIv), new Map(), need0, tail(c0), head(c0))
+  );
+  const bc = xaAirR19veBcastInvs(invF64s, tail(c1), new Map(), head(c1));
+  const step4 = al_wrap((4n * step));
+  const vpreIv = xaAirListToVec(
+    reverse(
+      cons(
+        xaAirMkInst(
+          [["_r19v_lim", "i64"]],
+          "l.sub",
+          [[sym("var"), limV], [sym("imm-i"), step4]],
+          null,
+          null,
+          null
+        ),
+        head(bc)
+      )
+    )
+  );
+  const bVpre = xaAirMkBlk(
+    -1n,
+    "_r19v_pre",
+    null,
+    vpreIv,
+    xaAirMkTerm("jump", [[sym("blk-ref"), "_r19v_hdr", initArgs]], null, null),
+    null
+  );
+  const bSel = xaAirMkBlk(
+    -1n,
+    "_r19v_sel",
+    null,
+    [xaAirMkInst([["_r19v_hx", "b1"]], "l.cpu.has", [[sym("imm-sym"), "avx2-fma"]], null, null, null)],
+    xaAirMkTerm(
+      "br",
+      [[sym("var"), "_r19v_hx"], [sym("blk-ref"), "_r19v_grd", null], preRef],
+      null,
+      null
+    ),
+    ["lv-avx2"]
+  );
+  const bVgrd = xaAirMkBlk(
+    -1n,
+    "_r19v_grd",
+    null,
+    [
+      xaAirMkInst(
+        [["_r19v_gv", "b1"]],
+        "l.ge",
+        [[sym("var"), limV], [sym("imm-i"), step4]],
+        null,
+        null,
+        null
+      )
+    ],
+    xaAirMkTerm(
+      "br",
+      [[sym("var"), "_r19v_gv"], [sym("blk-ref"), "_r19v_pre", null], preRef],
+      null,
+      null
+    ),
+    null
+  );
+  const bPre1 = xaAirMkBlk(
+    preB,
+    xaAirBlkName(bPre),
+    xaAirBlkParams(bPre),
+    xaAirBlkInsts(bPre),
+    xaAirMkTerm("jump", [[sym("blk-ref"), "_r19v_sel", null]], xaAirTermSrc(xaAirBlkTerm(bPre)), null),
+    xaAirBlkAttrs(bPre)
+  );
+  return [bPre1, bSel, bVgrd, bVpre, tail(c1), tail(bc), bHout];
+}
+
+/** Emit the complete `lv-avx2` 4-wide lockstep vectorized function from verified match record `m`. */
+// local
+/** @param {readonly unknown[]} blks @param {bigint} nb */
+function xaAirR19veEmit(fn, blks, nb, m) {
+  const ep = xaAirR19veEmitPre(blks, m);
+  const bPre1 = nth(0n, ep);
+  const bSel = nth(1n, ep);
+  const bVgrd = nth(2n, ep);
+  const bVpre = nth(3n, ep);
+  const csm = nth(4n, ep);
+  const bmap = nth(5n, ep);
+  const bHout = nth(6n, ep);
+  const preB = nth(0n, m);
+  const seedB = nth(2n, m);
+  const inPre = nth(3n, m);
+  const hIn = nth(4n, m);
+  const inBody = nth(5n, m);
+  const inLatch = nth(6n, m);
+  const limEx = nth(7n, m);
+  const escEx = nth(8n, m);
+  const postB = nth(9n, m);
+  const pBlks = nth(10n, m);
+  const xnm = nth(11n, m);
+  const xValP = nth(12n, m);
+  const step = nth(14n, m);
+  const ivI = nth(15n, m);
+  const iv0 = nth(16n, m);
+  const ivLim = nth(17n, m);
+  const ivStep = nth(18n, m);
+  const cmpOp = nth(19n, m);
+  const cmpL = nth(20n, m);
+  const cmpR = nth(21n, m);
+  const sdV = nth(22n, m);
+  const tntM = nth(24n, m);
+  const defM = nth(25n, m);
+  const invM = nth(26n, m);
+  const bSeed = al_vec_ref(blks, seedB);
+  const bHin = al_vec_ref(blks, hIn);
+  const bIb = al_vec_ref(blks, inBody);
+  const bIl = al_vec_ref(blks, inLatch);
+  const bPost = al_vec_ref(blks, postB);
+  const hnm = al_str(xaAirBlkName(bHout));
+  const psOut = xaAirBlkParams(bHout);
+  const p0Nm = xaAirVParamName(head(psOut));
+  const vhPr = xaAirR19veClonePPs(psOut, "_r19vh_", new Map(), null);
+  const vhPs = head(vhPr);
+  const vhP0 = xaAirVParamName(head(vhPs));
+  const vhPvars = xaAirR16a4Pvars(vhPs, null);
+  const vl0Nm = (al_truthy(xValP) ? "_r19vh_l0" : vhP0);
+  const vhIv = (
+    al_truthy(xValP)
+      ? [
+        xaAirMkInst([[vl0Nm, "i64"]], "l.val.bits", [[sym("var"), vhP0]], null, null, null),
+        xaAirMkInst(
+          [["_r19vh_ok", "b1"]],
+          "l.le",
+          [[sym("var"), vl0Nm], [sym("var"), "_r19v_lim"]],
+          null,
+          null,
+          null
+        )
+      ]
+      : [
+        xaAirMkInst(
+          [["_r19vh_ok", "b1"]],
+          "l.le",
+          [[sym("var"), vl0Nm], [sym("var"), "_r19v_lim"]],
+          null,
+          null,
+          null
+        )
+      ]
+  );
+  const bVh = xaAirMkBlk(
+    -1n,
+    "_r19v_hdr",
+    vhPs,
+    vhIv,
+    xaAirMkTerm(
+      "br",
+      [
+        [sym("var"), "_r19vh_ok"],
+        [sym("blk-ref"), "_r19v_bdy", null],
+        [sym("blk-ref"), "_r19v_tos", vhPvars]
+      ],
+      null,
+      null
+    ),
+    ["loop-header"]
+  );
+  const vtPr = xaAirR19veClonePPs(psOut, "_r19vt_", new Map(), null);
+  const bVtos = xaAirMkBlk(
+    -1n,
+    "_r19v_tos",
+    head(vtPr),
+    [xaAirMkInst(null, "v.zeroupper", null, null, null, null)],
+    xaAirMkTerm("jump", [[sym("blk-ref"), hnm, xaAirR16a4Pvars(head(vtPr), null)]], null, null),
+    null
+  );
+  const xi1 = xaAirMkInst(
+    [["_r19v_x1", "i64"]],
+    "l.add",
+    [[sym("var"), vl0Nm], [sym("imm-i"), step]],
+    null,
+    null,
+    null
+  );
+  const xi2 = xaAirMkInst(
+    [["_r19v_x2", "i64"]],
+    "l.add",
+    [[sym("var"), vl0Nm], [sym("imm-i"), al_wrap((2n * step))]],
+    null,
+    null,
+    null
+  );
+  const xi3 = xaAirMkInst(
+    [["_r19v_x3", "i64"]],
+    "l.add",
+    [[sym("var"), vl0Nm], [sym("imm-i"), al_wrap((3n * step))]],
+    null,
+    null,
+    null
+  );
+  const siv = xaAirBlkInsts(bSeed);
+  const sn = al_len(siv);
+  const sd0 = xaAirR19veCloneSeed(siv, 0n, sn, "0", tntM, mapPut(csm, xnm, [sym("var"), vl0Nm]), null);
+  const sd1 = xaAirR19veCloneSeed(siv, 0n, sn, "1", tntM, mapPut(csm, xnm, [sym("var"), "_r19v_x1"]), null);
+  const sd2 = xaAirR19veCloneSeed(siv, 0n, sn, "2", tntM, mapPut(csm, xnm, [sym("var"), "_r19v_x2"]), null);
+  const sd3 = xaAirR19veCloneSeed(siv, 0n, sn, "3", tntM, mapPut(csm, xnm, [sym("var"), "_r19v_x3"]), null);
+  const v2 = [sym("vec"), "f64", 2n];
+  const v4 = [sym("vec"), "f64", 4n];
+  const pkIs = [
+    xaAirMkInst(
+      [["_r19v_plo", v2]],
+      "v.pack",
+      [[sym("imm-type"), v2], (tail(sd0).get(sdV) ?? null), (tail(sd1).get(sdV) ?? null)],
+      null,
+      null,
+      null
+    ),
+    xaAirMkInst(
+      [["_r19v_phi", v2]],
+      "v.pack",
+      [[sym("imm-type"), v2], (tail(sd2).get(sdV) ?? null), (tail(sd3).get(sdV) ?? null)],
+      null,
+      null,
+      null
+    ),
+    xaAirMkInst(
+      [["_r19v_sd", v4]],
+      "v.pack",
+      [[sym("imm-type"), v4], [sym("var"), "_r19v_plo"], [sym("var"), "_r19v_phi"]],
+      null,
+      null,
+      null
+    )
+  ];
+  const inPreBlk = ((inPre >= 0n) ? al_vec_ref(blks, inPre) : bSeed);
+  const hinInitArgs = xaAirVOpArg2(head(xaAirTermArgs(xaAirBlkTerm(inPreBlk))));
+  const vpR = xaAirR19veHinVparams(xaAirBlkParams(bHin), hinInitArgs, 0n, ivI, mapPut(bmap, sdV, [sym("var"), "_r19v_sd"]), null, null);
+  const vbIs = xaAppendFast(
+    [xi1, xi2, xi3],
+    xaAppendFast(
+      head(sd0),
+      xaAppendFast(head(sd1), xaAppendFast(head(sd2), xaAppendFast(head(sd3), pkIs)))
+    )
+  );
+  const bVb = xaAirMkBlk(
+    -1n,
+    "_r19v_bdy",
+    null,
+    xaAirListToVec(vbIs),
+    xaAirMkTerm(
+      "jump",
+      [[sym("blk-ref"), "_r19v_inh", xaAppendFast(nth(2n, vpR), [[sym("imm-i"), iv0], [sym("imm-i"), 0n]])]],
+      null,
+      null
+    ),
+    null
+  );
+  const vinhPs = xaAppendFast(nth(0n, vpR), [["_r19v_iv", "i64"], ["_r19v_mk", "i64"]]);
+  const bVinh = xaAirMkBlk(
+    -1n,
+    "_r19v_inh",
+    vinhPs,
+    [
+      xaAirMkInst(
+        [["_r19v_ic", "b1"]],
+        "l.ge",
+        [[sym("var"), "_r19v_iv"], [sym("imm-i"), ivLim]],
+        null,
+        null,
+        null
+      )
+    ],
+    xaAirMkTerm(
+      "br",
+      [
+        [sym("var"), "_r19v_ic"],
+        [sym("blk-ref"), "_r19v_ind", [[sym("var"), "_r19v_mk"]]],
+        [sym("blk-ref"), "_r19v_inb", null]
+      ],
+      null,
+      null
+    ),
+    ["loop-header"]
+  );
+  const ibIv = xaAirBlkInsts(bIb);
+  const ibN = al_wrap((al_len(ibIv) - 1n));
+  const vbr = xaAirR19veVecBody(ibIv, 0n, ibN, nth(1n, vpR), null);
+  const vm2 = tail(vbr);
+  const vlOp = head(xaAirOptSubstOps([cmpL], vm2, null));
+  const vrOp = head(xaAirOptSubstOps([cmpR], vm2, null));
+  const cmpAs = (al_equal(cmpOp, "ogt") ? [vlOp, vrOp] : [vrOp, vlOp]);
+  const tailIs = [
+    xaAirMkInst([["_r19v_gt", v4]], "v.cmpgt", cmpAs, null, null, null),
+    xaAirMkInst(
+      [["_r19v_cm", "i64"]],
+      "v.movemask",
+      [[sym("imm-type"), v4], [sym("var"), "_r19v_gt"]],
+      null,
+      null,
+      null
+    ),
+    xaAirMkInst(
+      [["_r19v_am", "i64"]],
+      "l.or",
+      [[sym("var"), "_r19v_mk"], [sym("var"), "_r19v_cm"]],
+      null,
+      null,
+      null
+    ),
+    xaAirMkInst(
+      [["_r19v_a15", "b1"]],
+      "l.eq",
+      [[sym("var"), "_r19v_am"], [sym("imm-i"), 15n]],
+      null,
+      null,
+      null
+    )
+  ];
+  const bVinb = xaAirMkBlk(
+    -1n,
+    "_r19v_inb",
+    null,
+    xaAirListToVec(xaAppendFast(head(vbr), tailIs)),
+    xaAirMkTerm(
+      "br",
+      [
+        [sym("var"), "_r19v_a15"],
+        [sym("blk-ref"), "_r19v_ind", [[sym("var"), "_r19v_am"]]],
+        [sym("blk-ref"), "_r19v_inl", null]
+      ],
+      null,
+      null
+    ),
+    null
+  );
+  const ilArgs = xaAirVOpArg2(head(xaAirTermArgs(xaAirBlkTerm(bIl))));
+  const bVinl = xaAirMkBlk(
+    -1n,
+    "_r19v_inl",
+    null,
+    [
+      xaAirMkInst(
+        [["_r19v_iv1", "i64"]],
+        "l.add",
+        [[sym("var"), "_r19v_iv"], [sym("imm-i"), ivStep]],
+        null,
+        null,
+        null
+      )
+    ],
+    xaAirMkTerm(
+      "jump",
+      [
+        [
+          sym("blk-ref"),
+          "_r19v_inh",
+          xaAppendFast(
+            xaAirR19veLatchVargs(ilArgs, 0n, ivI, vm2, null),
+            [[sym("var"), "_r19v_iv1"], [sym("var"), "_r19v_am"]]
+          )
+        ]
+      ],
+      null,
+      null
+    ),
+    null
+  );
+  const pParam = head(xaAirBlkParams(bPost));
+  const pRnm = xaAirVParamName(pParam);
+  const pRty = al_str(xaAirVParamType(pParam));
+  const ceI = head(escEx);
+  const clI = head(limEx);
+  const ceOp = ((ceI === null) ? tail(escEx) : [sym("var"), "_r19v_ce"]);
+  const clOp = ((clI === null) ? tail(limEx) : [sym("var"), "_r19v_cl"]);
+  const di0 = (() => {
+    const a0 = (
+      (ceI === null)
+        ? null
+        : [xaAirMkInst([["_r19v_ce", pRty]], "h.const", xaAirInstArgs(ceI), xaAirInstFacts(ceI), null, null)]
+    );
+    const a1 = (
+      (clI === null)
+        ? a0
+        : cons(
+          xaAirMkInst([["_r19v_cl", pRty]], "h.const", xaAirInstArgs(clI), xaAirInstFacts(clI), null, null),
+          a0
+        )
+    );
+    if (al_truthy(xValP)) {
+      return cons(
+        xaAirMkInst(
+          [["_r19v_x3v", "val"]],
+          "l.fix.word",
+          [[sym("var"), "_r19v_x3"]],
+          null,
+          null,
+          [cons("tag0", true)]
+        ),
+        cons(
+          xaAirMkInst(
+            [["_r19v_x2v", "val"]],
+            "l.fix.word",
+            [[sym("var"), "_r19v_x2"]],
+            null,
+            null,
+            [cons("tag0", true)]
+          ),
+          cons(
+            xaAirMkInst(
+              [["_r19v_x1v", "val"]],
+              "l.fix.word",
+              [[sym("var"), "_r19v_x1"]],
+              null,
+              null,
+              [cons("tag0", true)]
+            ),
+            a1
+          )
+        )
+      );
+    } else {
+      return a1;
+    }
+  })();
+  const lr0 = xaAirR19veEmitLaneRes(0n, "_r19v_mf", pRty, ceOp, clOp, di0);
+  const lr1 = xaAirR19veEmitLaneRes(1n, "_r19v_mf", pRty, ceOp, clOp, tail(lr0));
+  const lr2 = xaAirR19veEmitLaneRes(2n, "_r19v_mf", pRty, ceOp, clOp, tail(lr1));
+  const lr3 = xaAirR19veEmitLaneRes(3n, "_r19v_mf", pRty, ceOp, clOp, tail(lr2));
+  const postNm = al_str(xaAirBlkName(bPost));
+  const bVind = xaAirMkBlk(
+    -1n,
+    "_r19v_ind",
+    [["_r19v_mf", "i64"]],
+    xaAirListToVec(reverse(tail(lr3))),
+    xaAirMkTerm("jump", [[sym("blk-ref"), ("_r19p0_" + postNm), tail(vhPvars)]], null, null),
+    null
+  );
+  const p0Blks = xaAirR19veBuildPl(0n, pBlks, postB, blks, hnm, xnm, p0Nm, pRnm, tail(psOut), xValP, defM, invM, vl0Nm, vhP0, head(lr0), ("_r19p1_" + postNm), "_r19v_tos");
+  const p1Blks = xaAirR19veBuildPl(1n, pBlks, postB, blks, hnm, xnm, p0Nm, pRnm, tail(psOut), xValP, defM, invM, "_r19v_x1", (al_truthy(xValP) ? "_r19v_x1v" : "_r19v_x1"), head(lr1), ("_r19p2_" + postNm), "_r19v_tos");
+  const p2Blks = xaAirR19veBuildPl(2n, pBlks, postB, blks, hnm, xnm, p0Nm, pRnm, tail(psOut), xValP, defM, invM, "_r19v_x2", (al_truthy(xValP) ? "_r19v_x2v" : "_r19v_x2"), head(lr2), ("_r19p3_" + postNm), "_r19v_tos");
+  const p3Blks = xaAirR19veBuildPl(3n, pBlks, postB, blks, hnm, xnm, p0Nm, pRnm, tail(psOut), xValP, defM, invM, "_r19v_x3", (al_truthy(xValP) ? "_r19v_x3v" : "_r19v_x3"), head(lr3), "_r19v_hdr", "_r19v_tos");
+  const bv0 = xaAirR2ApplyEdits(blks, 0n, nb, mapPut(new Map(), preB, bPre1), null);
+  const extra = xaAppendFast(
+    [bSel, bVgrd, bVpre, bVh, bVtos, bVb, bVinh, bVinb, bVinl, bVind],
+    xaAppendFast(p0Blks, xaAppendFast(p1Blks, xaAppendFast(p2Blks, p3Blks)))
+  );
+  const bv1 = xaAirOptLicmVecAppend(bv0, 0n, al_len(bv0), extra, null);
+  return xaAirOptLvAvx2Eff(xaAirOptRebuildFn(fn, bv1));
+}
+
+/** Structural matcher for R19-1 -> match list (27 elems) or nil. */
+// local
+/** @param {readonly unknown[]} blks @param {bigint} nb */
+function xaAirR19veMatch(fn, blks, nb) {
+  const vt = xaAirFnValtbl(fn);
+  const bi = xaAirFnBlkidx(fn);
+  const pri = xaAirOptBlksPri(blks, bi);
+  const predsM = nth(0n, pri);
+  const defM = nth(0n, xaAirR1ScanBlks(blks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
+  const b0 = al_vec_ref(blks, 0n);
+  const t0 = xaAirBlkTerm(b0);
+  if ((!((nb >= 8n) &&
+    (xaListLen(nth(1n, pri)) === nb) &&
+    (!(t0 === null)) &&
+    al_equal(al_str(xaAirTermOp(t0)), "jump") &&
+    (xaAirTermAttrs(t0) === null) &&
+    (xaListLen(xaAirTermArgs(t0)) === 1n) &&
+    al_eq(xaAirVOpTag(head(xaAirTermArgs(t0))), sym("blk-ref"))))) {
+    return null;
+  } else {
+    const hOut = (bi.get(al_str(xaAirVOpArg1(head(xaAirTermArgs(t0))))) ?? null);
+    if (((hOut === null) || (hOut === 0n))) {
+      return null;
+    } else {
+      const bHout = al_vec_ref(blks, hOut);
+      const psOut = xaAirBlkParams(bHout);
+      const ivH = xaAirBlkInsts(bHout);
+      const th = xaAirBlkTerm(bHout);
+      const kh = al_len(ivH);
+      const invM = xaAirR19veBlkDefset(b0, xaAirR18alPnames(xaAirFnParams(fn), new Map()));
+      if ((!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(bHout), "loop-header")) &&
+        pairp(psOut) &&
+        pairp(tail(psOut)) &&
+        (!(th === null)) &&
+        al_equal(al_str(xaAirTermOp(th)), "br") &&
+        (xaAirTermAttrs(th) === null) &&
+        (xaListLen(xaAirTermArgs(th)) === 3n) &&
+        ((kh === 1n) || (kh === 2n))))) {
+        return null;
+      } else {
+        const p0Nm = xaAirVParamName(head(psOut));
+        const p0Ty = al_str(xaAirVParamType(head(psOut)));
+        const xValP = (
+          al_bool((kh === 2n)) &&
+          (
+            al_equal(p0Ty, "val") &&
+            (
+              al_equal(al_str(xaAirInstOp(al_vec_ref(ivH, 0n))), "l.val.bits") &&
+              (
+                al_eq(xaAirVOpTag(head(xaAirInstArgs(al_vec_ref(ivH, 0n)))), sym("var")) &&
+                al_equal(xaAirVOpArg1(head(xaAirInstArgs(al_vec_ref(ivH, 0n)))), p0Nm)
+              )
+            )
+          )
+        );
+        const xnm = (al_truthy(xValP) ? xaAirVDstName(head(xaAirInstDsts(al_vec_ref(ivH, 0n)))) : (((kh === 1n) && al_equal(p0Ty, "i64")) ? p0Nm : ""));
+        const ci = al_vec_ref(ivH, al_wrap((kh - 1n)));
+        const cas = xaAirInstArgs(ci);
+        const thas = xaAirTermArgs(th);
+        const seedRef = nth(2n, thas);
+        const exitRef = nth(1n, thas);
+        if ((!((al_len(xnm) > 0n) &&
+          al_equal(al_str(xaAirInstOp(ci)), "l.ge") &&
+          (xaListLen(cas) === 2n) &&
+          al_eq(xaAirVOpTag(nth(0n, cas)), sym("var")) &&
+          al_equal(xaAirVOpArg1(nth(0n, cas)), xnm) &&
+          al_eq(xaAirVOpTag(nth(1n, cas)), sym("var")) &&
+          invM.has(xaAirVOpArg1(nth(1n, cas))) &&
+          al_eq(xaAirVOpTag(nth(0n, thas)), sym("var")) &&
+          al_equal(xaAirVOpArg1(nth(0n, thas)), xaAirVDstName(head(xaAirInstDsts(ci)))) &&
+          (xaAirVOpArg2(exitRef) === null) &&
+          (xaAirVOpArg2(seedRef) === null)))) {
+          return null;
+        } else {
+          return xaAirR19veMatchInner(fn, blks, nb, vt, bi, predsM, defM, invM, hOut, (bi.get(al_str(xaAirVOpArg1(seedRef))) ?? null), xnm, xValP, xaAirVOpArg1(nth(1n, cas)));
+        }
+      }
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} hOut @param {string} xnm @param {string} limV */
+function xaAirR19veMatchInner(fn, blks, nb, vt, bi, predsM, defM, invM, hOut, seedB, xnm, xValP, limV) {
+  if (((seedB === null) || (!(xaListLen((predsM.get(seedB) ?? null)) === 1n)))) {
+    return null;
+  } else {
+    const bSeed = al_vec_ref(blks, seedB);
+    const siv = xaAirBlkInsts(bSeed);
+    const ts = xaAirBlkTerm(bSeed);
+    if ((!((xaAirBlkParams(bSeed) === null) &&
+      al_truthy(xaAirR19veIvOkP(siv, 0n, al_len(siv), sym("seed"))) &&
+      (!(ts === null)) &&
+      al_equal(al_str(xaAirTermOp(ts)), "jump") &&
+      (xaAirTermAttrs(ts) === null)))) {
+      return null;
+    } else {
+      const tntM = xaAirR19veSeedTaint(siv, 0n, al_len(siv), xnm, invM, new Map(), new Map());
+      const nxt0 = (bi.get(al_str(xaAirVOpArg1(head(xaAirTermArgs(ts))))) ?? null);
+      const isHin0 = (
+        (!(nxt0 === null))
+          ? xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blks, nxt0)), "loop-header")
+          : null
+      );
+      const inPre = (
+        al_truthy(isHin0)
+          ? -1n
+          : (((!(nxt0 === null)) && (xaListLen((predsM.get(nxt0) ?? null)) === 1n)) ? nxt0 : -1n)
+      );
+      const hIn = (al_truthy(isHin0) ? nxt0 : ((inPre >= 0n) ? (() => {
+        const tp = xaAirBlkTerm(al_vec_ref(blks, inPre));
+        if (((!(tp === null)) &&
+          al_equal(al_str(xaAirTermOp(tp)), "jump") &&
+          (xaAirTermAttrs(tp) === null) &&
+          al_truthy(xaAirR19veIvOkP(xaAirBlkInsts(al_vec_ref(blks, inPre)), 0n, al_len(xaAirBlkInsts(al_vec_ref(blks, inPre))), sym("seed"))))) {
+          return (bi.get(al_str(xaAirVOpArg1(head(xaAirTermArgs(tp))))) ?? null);
+        } else {
+          return null;
+        }
+      })() : null));
+      if (((tntM === null) || (hIn === null) || (!(xaListLen((predsM.get(hIn) ?? null)) === 2n)))) {
+        return null;
+      } else {
+        const bHin = al_vec_ref(blks, hIn);
+        const hps = xaAirBlkParams(bHin);
+        const hiv = xaAirBlkInsts(bHin);
+        const th = xaAirBlkTerm(bHin);
+        const ivI = xaAirR19veHinIvIdx(hps, 0n, -1n);
+        const inPreBlk = ((inPre >= 0n) ? al_vec_ref(blks, inPre) : bSeed);
+        const hInits = xaAirVOpArg2(head(xaAirTermArgs(xaAirBlkTerm(inPreBlk))));
+        const iv0Op = (((ivI >= 0n) && (xaListLen(hInits) === xaListLen(hps))) ? nth(ivI, hInits) : null);
+        if ((!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(bHin), "loop-header")) &&
+          (ivI >= 0n) &&
+          (xaListLen(hps) >= 2n) &&
+          (xaListLen(hps) <= 7n) &&
+          (!(iv0Op === null)) &&
+          al_eq(xaAirVOpTag(iv0Op), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(iv0Op))) &&
+          (al_len(hiv) === 1n) &&
+          al_equal(al_str(xaAirInstOp(al_vec_ref(hiv, 0n))), "l.ge") &&
+          (!(th === null)) &&
+          al_equal(al_str(xaAirTermOp(th)), "br") &&
+          (xaAirTermAttrs(th) === null)))) {
+          return null;
+        } else {
+          const ivNm = xaAirVParamName(nth(ivI, hps));
+          const iv0 = xaAirVOpArg1(iv0Op);
+          const hcas = xaAirInstArgs(al_vec_ref(hiv, 0n));
+          const htas = xaAirTermArgs(th);
+          const limExB = (bi.get(al_str(xaAirVOpArg1(nth(1n, htas)))) ?? null);
+          const inBody = (bi.get(al_str(xaAirVOpArg1(nth(2n, htas)))) ?? null);
+          if ((!(al_eq(xaAirVOpTag(nth(0n, hcas)), sym("var")) &&
+            al_equal(xaAirVOpArg1(nth(0n, hcas)), ivNm) &&
+            al_eq(xaAirVOpTag(nth(1n, hcas)), sym("imm-i")) &&
+            al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, hcas)))) &&
+            (xaAirVOpArg1(nth(1n, hcas)) > iv0) &&
+            al_eq(xaAirVOpTag(nth(0n, htas)), sym("var")) &&
+            al_equal(xaAirVOpArg1(nth(0n, htas)), xaAirVDstName(head(xaAirInstDsts(al_vec_ref(hiv, 0n))))) &&
+            (!(limExB === null)) &&
+            (!(inBody === null)) &&
+            (xaListLen((predsM.get(limExB) ?? null)) === 1n) &&
+            (xaListLen((predsM.get(inBody) ?? null)) === 1n)))) {
+            return null;
+          } else {
+            return xaAirR19veMatchBody(fn, blks, nb, vt, bi, predsM, defM, invM, hOut, seedB, inPre, hIn, limExB, inBody, xnm, xValP, limV, ivI, ivNm, iv0, xaAirVOpArg1(nth(1n, hcas)), hInits, tntM);
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Verify every non-`iv` `h-in` init arg is a `'var` and every `in-pre` inst/init-arg avoids `in-pre`'s own params. */
+// local
+/** @returns {boolean} */
+function xaAirR19veAllVarsP(ops) {
+  if ((ops === null)) {
+    return true;
+  } else if (al_eq(xaAirVOpTag(head(ops)), sym("var"))) {
+    return xaAirR19veAllVarsP(tail(ops));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Require every `l.bitcast` inside `in-body` to be strictly a constant `(l.bitcast (type f64) (i K))`
+ * with ZERO variable operands (never lane-varying or referencing non-dominating scalar `H_in` params!).
+ */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {boolean} */
+function xaAirR19veBitcastImmOkP(iv, i, n) {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    const as = xaAirInstArgs(ins);
+    if ((al_equal(op, "l.bitcast") &&
+      (!((xaListLen(as) === 2n) &&
+        al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
+        al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "f64") &&
+        al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")))))) {
+      return null;
+    } else {
+      return xaAirR19veBitcastImmOkP(iv, al_wrap((i + 1n)), n);
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} inPre @returns {boolean} */
+function xaAirR19veInpreCleanP(blks, inPre, hInits, invM, seedUntM) {
+  const ipBlk = ((inPre >= 0n) ? al_vec_ref(blks, inPre) : null);
+  const ipPs = ((ipBlk === null) ? new Map() : xaAirR18alPnames(xaAirBlkParams(ipBlk), new Map()));
+  const iv = ((ipBlk === null) ? null : xaAirBlkInsts(ipBlk));
+  return (
+    al_truthy(((ipBlk === null) ? true : xaAirR19veIvNoForbP(iv, 0n, al_len(iv), ipPs)))
+      ? (
+        al_truthy(xaAirR19veOpsNoForbP(hInits, ipPs))
+          ? ((ipBlk === null) ? true : xaAirR19veUntOpsOkP(iv, 0n, al_len(iv), invM, seedUntM))
+          : null
+      )
+      : null
+  );
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {boolean} */
+function xaAirR19veUntOpsOkP(iv, i, n, invM, locM) {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
+    if (al_truthy(xaAirR19veOpsInP(xaAirInstArgs(ins), invM, locM, ""))) {
+      return xaAirR19veUntOpsOkP(iv, al_wrap((i + 1n)), n, invM, mapPut(locM, dnm, true));
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
+function xaAirR19veUntSet(iv, i, n, tntM, m) {
+  if ((i >= n)) {
+    return m;
+  } else {
+    const dnm = xaAirVDstName(head(xaAirInstDsts(al_vec_ref(iv, i))));
+    return xaAirR19veUntSet(iv, al_wrap((i + 1n)), n, tntM, (tntM.has(dnm) ? m : mapPut(m, dnm, true)));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} hOut @param {bigint} seedB @param {bigint} inPre @param {bigint} hIn @param {bigint} limExB @param {bigint} inBody @param {string} xnm @param {string} limV @param {bigint} ivI @param {string} ivNm @param {bigint} iv0 @param {bigint} ivLim */
+function xaAirR19veMatchBody(fn, blks, nb, vt, bi, predsM, defM, invM, hOut, seedB, inPre, hIn, limExB, inBody, xnm, xValP, limV, ivI, ivNm, iv0, ivLim, hInits, tntM) {
+  const bIb = al_vec_ref(blks, inBody);
+  const ibv = xaAirBlkInsts(bIb);
+  const ibk = al_len(ibv);
+  const tib = xaAirBlkTerm(bIb);
+  if ((!((xaAirBlkParams(bIb) === null) &&
+    (ibk >= 2n) &&
+    (ibk <= 24n) &&
+    al_truthy(xaAirR19veIvOkP(ibv, 0n, al_wrap((ibk - 1n)), sym("in"))) &&
+    al_truthy(xaAirR19veBitcastImmOkP(ibv, 0n, al_wrap((ibk - 1n)))) &&
+    (!(tib === null)) &&
+    al_equal(al_str(xaAirTermOp(tib)), "br") &&
+    (xaAirTermAttrs(tib) === null)))) {
+    return null;
+  } else {
+    const fci = al_vec_ref(ibv, al_wrap((ibk - 1n)));
+    const fcas = xaAirInstArgs(fci);
+    const fcOk = (
+      al_equal(al_str(xaAirInstOp(fci)), "l.fcmp") &&
+      (
+        al_bool((xaListLen(fcas) === 3n)) &&
+        (
+          al_eq(xaAirVOpTag(nth(0n, fcas)), sym("imm-sym")) &&
+          (
+            (
+              al_equal(al_str(xaAirVOpArg1(nth(0n, fcas))), "ogt") ||
+              al_equal(al_str(xaAirVOpArg1(nth(0n, fcas))), "olt")
+            ) &&
+            (
+              al_eq(xaAirVOpTag(nth(1n, fcas)), sym("var")) &&
+              (
+                al_eq(xaAirVOpTag(nth(2n, fcas)), sym("var")) &&
+                (
+                  al_equal(al_str(xaAirVOpType(nth(1n, fcas), vt)), "f64") &&
+                  (
+                    al_equal(al_str(xaAirVOpType(nth(2n, fcas), vt)), "f64") &&
+                    (
+                      al_eq(xaAirVOpTag(nth(0n, xaAirTermArgs(tib))), sym("var")) &&
+                      al_equal(xaAirVOpArg1(nth(0n, xaAirTermArgs(tib))), xaAirVDstName(head(xaAirInstDsts(fci))))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    );
+    const escExB = (al_truthy(fcOk) ? (bi.get(al_str(xaAirVOpArg1(nth(1n, xaAirTermArgs(tib))))) ?? null) : null);
+    const inLatch = (al_truthy(fcOk) ? (bi.get(al_str(xaAirVOpArg1(nth(2n, xaAirTermArgs(tib))))) ?? null) : null);
+    if (((escExB === null) ||
+      (inLatch === null) ||
+      (!(xaListLen((predsM.get(escExB) ?? null)) === 1n)) ||
+      (!(xaListLen((predsM.get(inLatch) ?? null)) === 1n)))) {
+      return null;
+    } else {
+      const bIl = al_vec_ref(blks, inLatch);
+      const ilv = xaAirBlkInsts(bIl);
+      const til = xaAirBlkTerm(bIl);
+      const ilAs = (
+        ((xaAirBlkParams(bIl) === null) &&
+          (al_len(ilv) === 1n) &&
+          (!(til === null)) &&
+          al_equal(al_str(xaAirTermOp(til)), "jump") &&
+          (xaAirTermAttrs(til) === null) &&
+          al_equal(al_str(xaAirVOpArg1(head(xaAirTermArgs(til)))), al_str(xaAirBlkName(al_vec_ref(blks, hIn)))))
+          ? xaAirVOpArg2(head(xaAirTermArgs(til)))
+          : null
+      );
+      const ivStep = (pairp(ilAs) ? xaAirR19veNextXStep(nth(ivI, ilAs), ivNm, null, defM, new Map()) : -1n);
+      const tLex = xaAirBlkTerm(al_vec_ref(blks, limExB));
+      const postB = (
+        ((!(tLex === null)) && al_equal(al_str(xaAirTermOp(tLex)), "jump"))
+          ? (bi.get(al_str(xaAirVOpArg1(head(xaAirTermArgs(tLex))))) ?? null)
+          : null
+      );
+      const postNm = ((postB === null) ? "" : al_str(xaAirBlkName(al_vec_ref(blks, postB))));
+      const limEx = ((postB === null) ? null : xaAirR19veConstExit(al_vec_ref(blks, limExB), postNm));
+      const escEx = ((postB === null) ? null : xaAirR19veConstExit(al_vec_ref(blks, escExB), postNm));
+      if (((ivStep <= 0n) ||
+        (ivStep > 65536n) ||
+        (iv0 < -1048576n) ||
+        (ivLim > 1048576n) ||
+        (limEx === null) ||
+        (escEx === null) ||
+        (!(xaListLen(xaAirBlkParams(al_vec_ref(blks, postB))) === 1n)) ||
+        (!(xaListLen((predsM.get(postB) ?? null)) === 2n)))) {
+        return null;
+      } else {
+        const hinLoc = xaAirR18alPnames(xaAirBlkParams(al_vec_ref(blks, hIn)), new Map());
+        const ibLoc = xaAirR19veIvDefset(ibv, 0n, al_wrap((ibk - 1n)), hinLoc);
+        const sInits = xaAirR19veDropNth(hInits, 0n, ivI, null);
+        const sLatch = xaAirR19veDropNth(ilAs, 0n, ivI, null);
+        const seedUnt = xaAirR19veUntSet(xaAirBlkInsts(al_vec_ref(blks, seedB)), 0n, al_len(xaAirBlkInsts(al_vec_ref(blks, seedB))), tntM, new Map());
+        const e0 = (
+          (al_truthy(xaAirR19veAllVarsP(sInits)) &&
+            al_truthy(xaAirR19veAllVarsP(sLatch)) &&
+            al_truthy(xaAirR19veInpreCleanP(blks, inPre, sInits, invM, seedUnt)))
+            ? xaAirR19veInExtIv(ibv, 0n, al_wrap((ibk - 1n)), hinLoc, tntM, vt, null, null)
+            : null
+        );
+        const e1 = (
+          (e0 === null)
+            ? null
+            : xaAirR19veInExtOps([nth(1n, fcas), nth(2n, fcas)], ibLoc, tntM, vt, head(e0), tail(e0))
+        );
+        const e1b = ((e1 === null) ? null : xaAirR19veInExtOps(sLatch, ibLoc, tntM, vt, head(e1), tail(e1)));
+        const e2 = ((e1b === null) ? null : xaAirR19veInExtOps(sInits, new Map(), tntM, vt, head(e1b), tail(e1b)));
+        const forbB = mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(new Map(), 0n, true), seedB, true), inPre, true), hIn, true), inBody, true), inLatch, true), limExB, true), escExB, true);
+        const pBlks = (
+          ((e2 === null) || (head(e2) === null))
+            ? null
+            : xaAirR19vePostDag([postB], blks, bi, hOut, forbB, new Map(), null)
+        );
+        const forbV = xaAirR19veForbVars(blks, [seedB, hIn, inBody, inLatch, limExB, escExB], ((inPre >= 0n) ? xaAirR19veBlkDefset(al_vec_ref(blks, inPre), new Map()) : new Map()));
+        const p0Fix = (
+          (!al_truthy(xValP))
+            ? true
+            : xaAirVHasFactP(xaAirVParamFacts(head(xaAirBlkParams(al_vec_ref(blks, hOut)))), "fix")
+        );
+        const step = (
+          (al_truthy(p0Fix) &&
+            pairp(pBlks) &&
+            al_truthy(xaAirR19vePostAcycP(pBlks, blks, bi, hOut, postB)) &&
+            al_truthy(xaAirR19vePostVarsOkP(pBlks, blks, forbV)))
+            ? xaAirR19vePostStep(pBlks, blks, al_str(xaAirBlkName(al_vec_ref(blks, hOut))), xnm, xValP, defM, invM, 0n)
+            : -1n
+        );
+        if (((step <= 0n) || (step > 65536n) || (al_truthy(xValP) && (!((step & 7n) === 0n))))) {
+          return null;
+        } else {
+          return [
+            0n,
+            hOut,
+            seedB,
+            inPre,
+            hIn,
+            inBody,
+            inLatch,
+            limEx,
+            escEx,
+            postB,
+            pBlks,
+            xnm,
+            xValP,
+            limV,
+            step,
+            ivI,
+            iv0,
+            ivLim,
+            ivStep,
+            al_str(xaAirVOpArg1(nth(0n, fcas))),
+            nth(1n, fcas),
+            nth(2n, fcas),
+            head(e2),
+            tail(e2),
+            tntM,
+            defM,
+            invM
+          ];
+        }
+      }
+    }
+  }
+}
+
+// local
+/** @param {bigint} j @param {bigint} skip */
+function xaAirR19veDropNth(xs, j, skip, acc) {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirR19veDropNth(tail(xs), al_wrap((j + 1n)), skip, ((j === skip) ? acc : cons(head(xs), acc)));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks */
+function xaAirR19veForbVars(blks, bs, m) {
+  if ((bs === null)) {
+    return m;
+  } else {
+    return xaAirR19veForbVars(blks, tail(bs), xaAirR19veBlkDefset(al_vec_ref(blks, head(bs)), m));
+  }
+}
+
+function xaAirOptR19SimdEarlyExitFn(fn) {
+  const at = xaAirFnAttrs(fn);
+  const blks = xaAirFnBlocks(fn);
+  const nb = al_len(blks);
+  const bi = xaAirFnBlkidx(fn);
+  const vt = xaAirFnValtbl(fn);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    (nb < 8n) ||
+    (nb > 48n) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wproof-body")) ||
+    al_truthy(xaAirVHasAttrP(at, "ffi-export")) ||
+    al_truthy(xaAirOptLvAvx2P(fn)) ||
+    al_truthy(xaAirOptHasHandlerP(blks, 0n, nb)) ||
+    (!(al_truthy(xaAirOptBwPfxFreeP(mapKeys(bi), "_r19")))) ||
+    (!(al_truthy(xaAirOptBwPfxFreeP(mapKeys(vt), "_r19")))))) {
+    return fn;
+  } else {
+    const m = xaAirR19veMatch(fn, blks, nb);
+    if ((m === null)) {
+      return fn;
+    } else {
+      const out = xaAirOptLCfgDce(xaAirR19veEmit(fn, blks, nb, m));
+      if (al_truthy(xaAirOptLoopFnOkP(out))) {
+        return out;
+      } else {
+        return fn;
+      }
+    }
+  }
+}
+
+/** Direct AIR-L text wrapper for `xa-air-opt-r16-inl-leaf-pwf-fns` (tags functions `mod-local` and runs full AIR verifier). */
+/** @param {string} txt @returns {string} */
+function xaAirR19InlPwfText(txt) {
+  const pr = xaAirParseStr(txt);
+  if ((head(pr) === null)) {
+    throw new Error(tail(pr));
+  } else {
+    const m = tail(pr);
+    const fns = xaAirR7mTagMl(xaAirModFuncs(m), null);
+    const out = xaAirOptR16InlLeafPwfFns(fns, xaAirR3PtwTwinsMap(fns));
+    const nm = xaAirMkMod(xaAirModName(m), xaAirModData(m), out, xaAirModAttrs(m));
+    const vr = xaAirVerifyMod(nm);
+    if (al_truthy(head(vr))) {
+      return xaAirPrintMod(nm);
+    } else {
+      throw new Error(xaAirDrvJoinErrs(nth(1n, vr), ""));
+    }
+  }
+}
+
+/** Fail-closed AIR-L module verifier wrapper for unit tests: returns `"OK"` iff `txt` parses and passes `xa-air-verify-mod`. */
+/** @param {string} txt @returns {string} */
+function xaAirR19VerifyText(txt) {
+  const pr = xaAirParseStr(txt);
+  if ((head(pr) === null)) {
+    return ("PARSE-ERR:" + al_str(tail(pr)));
+  } else {
+    const vr = xaAirVerifyMod(tail(pr));
+    if (al_truthy(head(vr))) {
+      return "OK";
+    } else {
+      return ("VERIFY-ERR:" + xaAirDrvJoinErrs(nth(1n, vr), ""));
     }
   }
 }

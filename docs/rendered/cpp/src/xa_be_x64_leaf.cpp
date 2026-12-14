@@ -3861,6 +3861,21 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return ((!al_is_pair(rem)) ||
       (xa_be_x64_ra_op_xmm(al_head(rem), vmap, loc_map) < int64_t{0}) ||
       (!(al_equal(k, int64_t{0}) || al_equal(k, int64_t{1}))));
+  } else if (al_equal(opstr, "v.movemask")) {
+    return al_or(
+      (!al_is_pair(rem)),
+      [&]() -> AlVal {
+        return al_or(
+          (xa_be_x64_ra_op_xmm(al_head(rem), vmap, loc_map) < int64_t{0}),
+          [&]() -> AlVal {
+            return [&]() -> AlVal {
+              const auto ety = al_nth(int64_t{0}, xa_be_x64_vec_info(xa_air_v_op_type(al_head(rem), valtbl)));
+              return (!(al_equal(ety, "i8") || al_equal(ety, "i32") || al_equal(ety, "f64")));
+            }();
+          }
+        );
+      }
+    );
   } else if (al_is_pair(ds) &&
     (xa_be_x64_ra_op_xmm(
       al_list(al_sym("var"), xa_air_v_dst_name(al_head(ds))),
@@ -3886,6 +3901,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     al_equal(opstr, "v.sub") ||
     al_equal(opstr, "v.mul") ||
     al_equal(opstr, "v.div") ||
+    al_equal(opstr, "v.cmpeq") ||
+    al_equal(opstr, "v.cmpgt") ||
     al_equal(opstr, "v.xor") ||
     al_equal(opstr, "v.or")) {
     return ((!al_is_pair(al_tail(args))) ||
