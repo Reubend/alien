@@ -251,6 +251,44 @@
            "sheared 9n+1 rmat box-box-ws preserves exact non-unit SAT depth")
          (check (and (f64> py 1000000.95) (f64< py 1000001.05)) "large-coordinate box-box contact supported"))))
 
+;; Regression for rotated long-beam narrow-du smask clipping parity and fail-closed BoxRmat/box-box-ws bounds guards.
+(def- test-swing205-smask-and-rmat-bounds () -> bool
+  (let* ((q (must (q/axis-angle (q/make-v3 0.0 1.0 0.0) 0.7853981633974483)))
+         (m (q/rotation-matrix q))
+         (mx (q/m3-x m)) (mz (q/m3-z m))
+         (off-u (f64- 0.5e-5 1.5e-11))
+         (cx0 (f64+ (f64* (q/v3-x mz) 9.99e5) (f64* (q/v3-x mx) off-u)))
+         (cz0 (f64+ (f64* (q/v3-z mz) 9.99e5) (f64* (q/v3-z mx) off-u)))
+         (ba (must (p/p3d-static (c/Box (q/make-v3 1.0e-5 0.5 1.0e6)) (q/zero) q 0.0 0.0)))
+         (bb (must (p/p3d-dynamic (c/Box (q/make-v3 0.5e-5 0.5 0.5)) (q/make-v3 cx0 0.999999 cz0) q (q/zero) (q/zero) 1.0 0.0 0.0)))
+         ;; Reference c/collide vs flat p3d-box-box-ws-cert must agree bit-for-bit on witness count and positions.
+         (mref (c/collide (p/body-collider ba) (p/body-collider bb)))
+         (pts (c/manifold-points mref))
+         (bst0 (f64-vec-make 72 0.0))
+         (bst1 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set bst0
+                 3 (q/quat-w q)) 4 (q/quat-x q)) 5 (q/quat-y q)) 6 (q/quat-z q)) 31 1.0e-5) 32 0.5) 33 1.0e6) 36 cx0))
+         (bst2 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set bst1
+                 37 0.999999) 38 cz0) 39 (q/quat-w q)) 40 (q/quat-x q)) 41 (q/quat-y q)) 42 (q/quat-z q)) 67 0.5e-5) 68 0.5) 69 0.5))
+         (rm (c/pack-box-rmat-cert bst2 (i32-vec-from-list '(1 1)) 2))
+         (ws (c/p3d-box-box-ws-cert (f64-vec-make 296 0.0) bst2 rm 0 1))
+         (p0 (c/contact-point (car pts)))
+         ;; Fail-closed bounds guards on box-box-ws, p3d-box-box-ws-cert, pack-box-rmat, pack-box-rmat-cert.
+         (ef (f64-vec-make 0 0.0)) (ei (i32-vec-make 0 0))
+         (rm0 (c/pack-box-rmat-cert ef ei 4))
+         (ws-oob1 (c/p3d-box-box-ws-cert (f64-vec-make 0 0.0) ef rm0 0 1))
+         (ws-oob2 (c/box-box-ws (f64-vec-make 0 0.0) ef ef 0 1))
+         (rm-oob (c/pack-box-rmat (f64-vec-make 0 0.0) ef ei 4)))
+    (and (check (fx= (f64->int (f64-vec-ref ws 216)) (len pts)) "long-beam narrow-du smask witness count matches c/collide")
+         (check (and (f64= (f64-vec-ref ws 200) (q/v3-x p0))
+                     (f64= (f64-vec-ref ws 201) (q/v3-y p0))
+                     (f64= (f64-vec-ref ws 202) (q/v3-z p0)))
+           "long-beam narrow-du smask witness point bit-identical to c/collide")
+         (check (and (fx= (f64-vec-len (c/boxrmat-data rm0)) 0)
+                     (fx= (f64-vec-len ws-oob1) 0)
+                     (fx= (f64-vec-len ws-oob2) 0)
+                     (fx= (f64-vec-len rm-oob) 0))
+           "box-box-ws / BoxRmat entrypoints fail closed on forged bounds"))))
+
 ;; Executes all R79 physics3d regression checks across native modes and AArch64.
 (def main () -> str
   (test-unit-or-extreme)
@@ -265,4 +303,5 @@
   (test-swing154-fastpaths)
   (test-drifted-frame-contacts)
   (test-swing205-sheared-and-large-scale)
+  (test-swing205-smask-and-rmat-bounds)
   "PHYSICS3D_R79_REGRESS_OK")
