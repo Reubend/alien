@@ -561,13 +561,13 @@
         (xa-air-r19sb-pidx-l (cdr ps) tgt vb-p (fx+ j 1))))))
 
 ;; Extract `i64` var compared against `S` corresponding to edge argument `a-op` (either `a-op` itself if `i64`,
-;; or `w` if `a-op = (l.fix.word w)` when `vb-p`!).
+;; or `w` if `a-op = (l.fix.word w)` with explicit `(attr tag0 t)` when `vb-p`!).
 (def- xa-air-r19sb-edge-vnm (a-op vb-p def-m)
   (if (not (eq (xa-air-v-op-tag a-op) 'var)) nil
     (let ((vn (xa-air-v-op-arg1 a-op)))
       (if (not vb-p) vn
         (let ((ins (get def-m vn)))
-          (if (and (not (null ins)) (equal (str (xa-air-inst-op ins)) "l.fix.word")
+          (if (and (not (null ins)) (xa-air-opt-r16-fixword-tag0-p ins)
                    (pairp (xa-air-inst-args ins)) (eq (xa-air-v-op-tag (car (xa-air-inst-args ins))) 'var))
             (xa-air-v-op-arg1 (car (xa-air-inst-args ins))) nil))))))
 
@@ -643,6 +643,16 @@
       (if (and (xa-air-r1-dom-p pb ebid idom nb) (not (xa-air-r1-dom-p pb b idom nb))) nil
         (xa-air-r19sb-no-gdom-p (cdr gs) b ebid idom nb)))))
 
+;; True when `H`'s parameter facts remain sound once sentinel `v == S` enters `H` (forbids facts on `ps[pidx]`
+;; other than `fix` for `vb-p`, and forbids `(range ...)` facts on any other parameter of `H`).
+(def- xa-air-r19sb-ps-safe-p (ps (j i64) (pidx i64) vb-p) -> bool
+  (if (null ps) t
+    (let ((fs (xa-air-v-param-facts (car ps))))
+      (if (if (fx= j pidx)
+            (or (null fs) (and vb-p (null (cdr fs)) (equal (str (car fs)) "fix")))
+            (not (xa-air-v-has-fact-p fs "range")))
+        (xa-air-r19sb-ps-safe-p (cdr ps) (fx+ j 1) pidx vb-p) nil))))
+
 ;; Try sentinel-fused BCE on non-entry multi-pred block `b > 0` (`block 0` receives external caller args!).
 (def- xa-air-r19sb-try-hdr ((b i64) (blks vec) (nb i64) preds-m vt bi def-m nn-m idom it (seq i64))
   (let* ((blk (vec-ref blks b)) (at (xa-air-blk-attrs blk)) (ps (xa-air-blk-params blk))
@@ -671,6 +681,7 @@
                      (ebid (if (and (not (null ar)) (eq (xa-air-v-op-tag (nth 1 ar)) 'blk-ref))
                              (get bi (str (xa-air-v-op-arg1 (nth 1 ar)))) nil)))
                 (if (or (null ar) (null ebid)
+                        (not (xa-air-r19sb-ps-safe-p ps 0 pidx vb-p))
                         (not (xa-air-r19sb-no-gdom-p (nth 2 ar) b ebid idom nb))
                         (not (xa-air-r19sb-maybes-ok-p (nth 3 ar) (nth 0 ar) nn-m idom nb))
                         (not (xa-air-r19sb-ops-sdom-p (xa-air-v-op-arg2 (nth 1 ar)) b vt idom nb)))
@@ -718,11 +729,20 @@
             (xa-air-r19ll-rets-loop cblks (fx+ b 1) nb cvaltbl p0nm a0-lk need-facts) nil))
         (xa-air-r19ll-rets-loop cblks (fx+ b 1) nb cvaltbl p0nm a0-lk need-facts)))))
 
+;; True when every incoming edge to callee block 0 passes param 0 (`p0nm`) unchanged.
+(def- xa-air-r19ll-p0-edges-self-p (eds (p0nm str)) -> bool
+  (if (null eds) t
+    (let ((op (cdr (car eds))))
+      (if (and (eq (xa-air-v-op-tag op) 'var) (equal (xa-air-v-op-arg1 op) p0nm))
+        (xa-air-r19ll-p0-edges-self-p (cdr eds) p0nm) nil))))
+
 (def xa-air-r19ll-rets-cover-p (cfn (cblks vec) cargs caller-vt caller-blks need-facts) -> bool
   (if (null need-facts) t
     (let* ((cnb (vec-len cblks)) (cps (xa-air-fn-params cfn))
            (p0nm (if (pairp cps) (xa-air-v-param-name (car cps)) ""))
            (a0-lk (if (and (pairp cargs) (fx> (len p0nm) 0)
+                           (xa-air-r19ll-p0-edges-self-p
+                             (xa-air-uiv-in-edges cblks 0 cnb (str (xa-air-blk-name (vec-ref cblks 0))) 0 nil) p0nm)
                            (xa-air-r18lp-hdr-safe-p-ex cfn cblks cnb (map) t))
                     (xa-air-r19ll-lk-facts (xa-air-opt-ll-arg-facts (car cargs) caller-vt caller-blks) nil) nil)))
       (xa-air-r19ll-rets-loop cblks 0 cnb (xa-air-fn-valtbl cfn) p0nm a0-lk need-facts))))
@@ -1046,6 +1066,7 @@
       (cond
         ((eq tg 'var) (if (has forb-vars (xa-air-v-op-arg1 a)) nil (xa-air-r19ve-ops-no-forb-p (cdr ops) forb-vars)))
         ((eq tg 'blk-ref) (xa-air-r19ve-ops-no-forb-p (xa-append-fast (xa-air-v-op-arg2 a) (cdr ops)) forb-vars))
+        ((eq tg 'sw-arm) (xa-air-r19ve-ops-no-forb-p (cons (nth 2 a) (cdr ops)) forb-vars))
         (t (xa-air-r19ve-ops-no-forb-p (cdr ops) forb-vars))))))
 
 (def- xa-air-r19ve-post-vars-ok-p (p-blks (blks vec) forb-vars) -> bool
@@ -1353,9 +1374,9 @@
          (di0 (let* ((a0 (if (null ce-i) nil (list (xa-air-mk-inst (list (list "_r19v_ce" p-rty)) "h.const" (xa-air-inst-args ce-i) (xa-air-inst-facts ce-i) nil nil))))
                      (a1 (if (null cl-i) a0 (cons (xa-air-mk-inst (list (list "_r19v_cl" p-rty)) "h.const" (xa-air-inst-args cl-i) (xa-air-inst-facts cl-i) nil nil) a0))))
                 (if x-val-p
-                  (cons (xa-air-mk-inst (list (list "_r19v_x3v" "val")) "l.fix.word" (list '(var "_r19v_x3")) nil nil (list (cons "tag0" t)))
-                    (cons (xa-air-mk-inst (list (list "_r19v_x2v" "val")) "l.fix.word" (list '(var "_r19v_x2")) nil nil (list (cons "tag0" t)))
-                      (cons (xa-air-mk-inst (list (list "_r19v_x1v" "val")) "l.fix.word" (list '(var "_r19v_x1")) nil nil (list (cons "tag0" t))) a1)))
+                  (cons (xa-air-mk-inst (list (list "_r19v_x3v" "val")) "l.fix.word" (list '(var "_r19v_x3")) nil nil (list (list "tag0" t)))
+                    (cons (xa-air-mk-inst (list (list "_r19v_x2v" "val")) "l.fix.word" (list '(var "_r19v_x2")) nil nil (list (list "tag0" t)))
+                      (cons (xa-air-mk-inst (list (list "_r19v_x1v" "val")) "l.fix.word" (list '(var "_r19v_x1")) nil nil (list (list "tag0" t))) a1)))
                   a1)))
          (lr0 (xa-air-r19ve-emit-lane-res 0 "_r19v_mf" p-rty ce-op cl-op di0))
          (lr1 (xa-air-r19ve-emit-lane-res 1 "_r19v_mf" p-rty ce-op cl-op (cdr lr0)))
