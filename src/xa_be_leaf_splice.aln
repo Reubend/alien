@@ -2,12 +2,12 @@
 ;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.1 Step 2 and 3.7).
 ;;; Splices acyclic module-local helper DAGs (`call`, `tailcall`, `call.u`, `tailcall.u`) bottom-up in reverse
 ;;; topological order into an `export-c` candidate BEFORE sort/interval/effect proofs (`fn-pre`). Uses entry
-;;; reachability and bottom-up callee may-return summaries for both O(V+E) transitive size accounting (`<= 96`
-;;; blocks, `<= 640` AIR-L insts) and construction without expanding the DAG up front, preserves self-loop backedges
-;;; to `entry` / `body_0`, inherits enclosing non-tail continuations across `call -> tailcall` chains, omits dead
-;;; joins and unreachable suffixes of non-returning callees, enforces capability/effect containment, single-value
-;;; returns, zero `(ret-guard ...)`, exact AIR param/return type matching, globally disjoint `_li<k>_` prefixes,
-;;; and independent complete post-splice correspondence verification against the original caller and splice records.
+;;; reachability and bottom-up callee may-return summaries for both O(V+E) transitive size accounting (`<= 768` blocks,
+;;; `<= 4096` AIR-L insts pre-unbox) and construction without expanding the DAG up front, preserves self-loop backedges
+;;; to `entry` / `body_0`, inherits enclosing non-tail continuations across `call -> tailcall` chains, omits dead joins
+;;; and unreachable suffixes of non-returning callees, enforces capability/effect containment, single-value returns,
+;;; zero `(ret-guard ...)`, exact AIR param/return type matching, globally disjoint `_li<k>_` prefixes, and independent
+;;; complete post-splice correspondence verification against the original caller and splice records.
 ;;; Pure Stage-0, xa-be-leaf-sp- namespace.
 
 ;;; ============================================================================
@@ -270,8 +270,8 @@
 
 ;; Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 ;; exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-;; stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
-;; (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
+;; stays within the pre-unbox admission caps (`<= 768` blocks, `<= 4096` insts); the emitted-clone cap
+;; (`<= 384` blocks, `<= 3072` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 (def xa-be-leaf-sp-size-ok-p (topo sm rm bm-r fm)
   (xa-be-leaf-sp-size-dp topo sm rm bm-r fm (map) (map)))
 (def xa-be-leaf-sp-size-dp (topo sm rm bm-r fm bm im)

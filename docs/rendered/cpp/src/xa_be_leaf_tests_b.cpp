@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 35 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 36 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4748,6 +4748,87 @@ inline std::string al_read_file(const std::string&) { return {}; }
   );
 }
 
+/// Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks.
+[[nodiscard]] AlVal xa_be_leaf_st_spill142_cases() {
+  const auto mo = std::vector<AlVal>{true, int64_t{-32}, int64_t{0}};
+  const auto rm = xa_be_x64_leaf_rmask(nullptr, nullptr);
+  const auto ok = sexp(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{704});
+  const auto bad_pos = sexp(int64_t{142}, int64_t{5}, int64_t{16}, int64_t{704});
+  const auto bad_align = sexp(int64_t{142}, int64_t{5}, int64_t{-12}, int64_t{704});
+  const auto bad_oob = sexp(int64_t{142}, int64_t{5}, int64_t{-40}, int64_t{704});
+  const auto stk_ok = xa_be_leaf_x64_stk_at(
+    std::vector<AlVal>{ok},
+    int64_t{0},
+    nullptr,
+    int64_t{-32},
+    int64_t{0},
+    nullptr,
+    AlMap{}
+  );
+  const auto stk_pos = xa_be_leaf_x64_stk_at(
+    std::vector<AlVal>{bad_pos},
+    int64_t{0},
+    nullptr,
+    int64_t{-32},
+    int64_t{0},
+    nullptr,
+    AlMap{}
+  );
+  const auto stk_align = xa_be_leaf_x64_stk_at(
+    std::vector<AlVal>{bad_align},
+    int64_t{0},
+    nullptr,
+    int64_t{-32},
+    int64_t{0},
+    nullptr,
+    AlMap{}
+  );
+  const auto stk_oob = xa_be_leaf_x64_stk_at(
+    std::vector<AlVal>{bad_oob},
+    int64_t{0},
+    nullptr,
+    int64_t{-32},
+    int64_t{0},
+    nullptr,
+    AlMap{}
+  );
+  return al_list(
+    al_list("spill142-spill-p-ok", xa_be_x64_leaf_spill_p(ok, mo), true),
+    al_list(
+      "spill142-mir-regs-ok",
+      xa_be_x64_leaf_mir_regs(ok, AlMap{}, rm, nullptr, mo),
+      int64_t{0}
+    ),
+    al_list(
+      "spill142-pre-ins-ok",
+      xa_be_x64_leaf_pre_ins_ex_p(ok, int64_t{-32}, int64_t{0}),
+      true
+    ),
+    al_list("spill142-stk-at-ok", stk_ok, int64_t{0}),
+    al_list(
+      "spill142-remap-spills",
+      xa_be_x64_leaf_remap_spills(al_list(ok), int64_t{-16}, nullptr),
+      sexp(sexp(int64_t{142}, int64_t{5}, int64_t{-32}, int64_t{704}))
+    ),
+    al_list(
+      "spill142-min-neg-rbp",
+      xa_be_x64_leaf_min_neg_rbp(al_list(ok), int64_t{0}),
+      int64_t{-16}
+    ),
+    al_list(
+      "spill142-uses-rbp-off",
+      xa_be_x64_leaf_uses_rbp_off_p(al_list(ok), int64_t{-16}),
+      true
+    ),
+    al_list("spill142-rejects-pos-slot", xa_be_x64_leaf_spill_p(bad_pos, mo), nullptr),
+    al_list("spill142-rejects-misaligned", xa_be_x64_leaf_spill_p(bad_align, mo), nullptr),
+    al_list("spill142-rejects-oob", xa_be_x64_leaf_spill_p(bad_oob, mo), nullptr),
+    al_list("spill142-stk-rejects-pos", stk_pos, al_sym("bad")),
+    al_list("spill142-stk-rejects-align", stk_align, al_sym("bad")),
+    al_list("spill142-stk-rejects-oob", stk_oob, al_sym("bad"))
+  );
+}
+
 /// Part B backend self-test entry: "OK <n>" or raises.
 [[nodiscard]] AlVal xa_be_leaf_backend_selftest() {
   const auto n = xa_be_leaf_st_loop(
@@ -4770,7 +4851,10 @@ inline std::string al_read_file(const std::string&) { return {}; }
                     xa_be_leaf_st_div_r2_cases(),
                     xa_append_fast(
                       xa_be_leaf_st_div_r3_cases(),
-                      xa_append_fast(xa_be_leaf_st_cap_cases(), xa_be_leaf_st_misc_cases())
+                      xa_append_fast(
+                        xa_be_leaf_st_cap_cases(),
+                        xa_append_fast(xa_be_leaf_st_misc_cases(), xa_be_leaf_st_spill142_cases())
+                      )
                     )
                   )
                 )

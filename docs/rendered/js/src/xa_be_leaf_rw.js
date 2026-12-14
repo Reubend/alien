@@ -131,6 +131,10 @@ function xaBeLeafRwOfFnEx(fn, cps, cret, bigs) {
       null,
       "an",
       null,
+      "r6-an",
+      null,
+      "r6-tch",
+      null,
       "dirty",
       true,
       "cps",
@@ -378,7 +382,10 @@ function xaBeLeafRwDelBlk(ref, bn) {
 
 /** Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof). */
 function xaBeLeafRwDirty(ref) {
-  return xaBeLeafIvPuts(ref, ["dirty", true, "an", null, "tch", null, "tch-stale", null]);
+  return xaBeLeafIvPuts(
+    ref,
+    ["dirty", true, "an", null, "r6-an", null, "r6-tch", null, "tch", null, "tch-stale", null]
+  );
 }
 
 /** Append a deletion/rewrite record to the accounting log. */

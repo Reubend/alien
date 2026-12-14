@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 35 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 36 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2336,6 +2336,35 @@ function xaBeLeafStCapCases() {
   ];
 }
 
+/** Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks. */
+function xaBeLeafStSpill142Cases() {
+  const mo = [true, -32n, 0n];
+  const rm = xaBeX64LeafRmask(null, null);
+  const ok = [142n, 5n, -16n, 704n];
+  const badPos = [142n, 5n, 16n, 704n];
+  const badAlign = [142n, 5n, -12n, 704n];
+  const badOob = [142n, 5n, -40n, 704n];
+  const stkOk = xaBeLeafX64StkAt([ok], 0n, null, -32n, 0n, null, new Map());
+  const stkPos = xaBeLeafX64StkAt([badPos], 0n, null, -32n, 0n, null, new Map());
+  const stkAlign = xaBeLeafX64StkAt([badAlign], 0n, null, -32n, 0n, null, new Map());
+  const stkOob = xaBeLeafX64StkAt([badOob], 0n, null, -32n, 0n, null, new Map());
+  return [
+    ["spill142-spill-p-ok", xaBeX64LeafSpillP(ok, mo), true],
+    ["spill142-mir-regs-ok", xaBeX64LeafMirRegs(ok, new Map(), rm, null, mo), 0n],
+    ["spill142-pre-ins-ok", xaBeX64LeafPreInsExP(ok, -32n, 0n), true],
+    ["spill142-stk-at-ok", stkOk, 0n],
+    ["spill142-remap-spills", xaBeX64LeafRemapSpills([ok], -16n, null), [[142n, 5n, -32n, 704n]]],
+    ["spill142-min-neg-rbp", xaBeX64LeafMinNegRbp([ok], 0n), -16n],
+    ["spill142-uses-rbp-off", xaBeX64LeafUsesRbpOffP([ok], -16n), true],
+    ["spill142-rejects-pos-slot", xaBeX64LeafSpillP(badPos, mo), null],
+    ["spill142-rejects-misaligned", xaBeX64LeafSpillP(badAlign, mo), null],
+    ["spill142-rejects-oob", xaBeX64LeafSpillP(badOob, mo), null],
+    ["spill142-stk-rejects-pos", stkPos, sym("bad")],
+    ["spill142-stk-rejects-align", stkAlign, sym("bad")],
+    ["spill142-stk-rejects-oob", stkOob, sym("bad")]
+  ];
+}
+
 /** Part B backend self-test entry: "OK <n>" or raises. */
 function xaBeLeafBackendSelftest() {
   const n = xaBeLeafStLoop(
@@ -2356,7 +2385,10 @@ function xaBeLeafBackendSelftest() {
                   xaBeLeafStDivCases(),
                   xaAppendFast(
                     xaBeLeafStDivR2Cases(),
-                    xaAppendFast(xaBeLeafStDivR3Cases(), xaAppendFast(xaBeLeafStCapCases(), xaBeLeafStMiscCases()))
+                    xaAppendFast(
+                      xaBeLeafStDivR3Cases(),
+                      xaAppendFast(xaBeLeafStCapCases(), xaAppendFast(xaBeLeafStMiscCases(), xaBeLeafStSpill142Cases()))
+                    )
                   )
                 )
               )

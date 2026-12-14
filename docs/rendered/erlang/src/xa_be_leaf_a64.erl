@@ -2751,17 +2751,17 @@ xa_be_a64_leaf_u_try_td(D, Flbl, Idx, Td) ->
             Lfn = al_nth(0, U),
             Tags = al_nth(1, U),
             Wits = al_nth(2, U),
+            Fplan = al_vec([
+                'leaf-c-abi',
+                ClsList,
+                Tags,
+                case (Td =:= nil orelse Td =:= []) of
+                    true -> xa_tgt_lookup("aarch64-linux");
+                    false -> Td
+                end
+            ]),
             Plan = case al_truthy(HasStkP) of
-                true ->
-                    al_vec([
-                        'leaf-c-abi',
-                        ClsList,
-                        Tags,
-                        case (Td =:= nil orelse Td =:= []) of
-                            true -> xa_tgt_lookup("aarch64-linux");
-                            false -> Td
-                        end
-                    ]);
+                true -> Fplan;
                 false -> nil
             end,
             Eps = xa_be_leaf_entry_params(Ps, Tags),
@@ -2791,7 +2791,7 @@ xa_be_a64_leaf_u_try_td(D, Flbl, Idx, Td) ->
             R1 = case (R0 =:= nil orelse R0 =:= []) of
                 true ->
                     xa_be_a64_leaf_u_clone_checked_ex(
-                        xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, xa_be_a64_leaf_ra_tgt_cs(), Plan),
+                        xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, xa_be_a64_leaf_ra_tgt_cs(), Fplan),
                         Flbl,
                         CSym,
                         Fixr,
@@ -2805,10 +2805,10 @@ xa_be_a64_leaf_u_try_td(D, Flbl, Idx, Td) ->
                     );
                 false -> R0
             end,
-            R = case ((R1 =:= nil orelse R1 =:= []) andalso al_truthy(HasStkP)) of
+            R = case (R1 =:= nil orelse R1 =:= []) of
                 true ->
                     xa_be_a64_leaf_u_clone_checked_ex(
-                        xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, xa_be_a64_leaf_ra_tgt(), Plan),
+                        xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, xa_be_a64_leaf_ra_tgt(), Fplan),
                         Flbl,
                         CSym,
                         Fixr,

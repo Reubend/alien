@@ -200,10 +200,64 @@
       (list "unmatched-loop-widens-top-s"
         (xa-be-leaf-iv-hi (xa-be-leaf-iv-base (xa-be-leaf-st-an (xa-be-leaf-st-mul-loop-src) '(("n" . "tagged-61-signed"))) "x")) (xa-be-leaf-iv-smax)))))
 
+;; Item 1 (ctz/clz/popcnt bounds) and Item 2 (l.sar/l.shr 3 back-propagation under Z=true) unit cases.
+(def xa-be-leaf-st-p2b-iv-cases ()
+  (let* ((top (xa-be-leaf-iv-top))
+         (z0 (xa-be-leaf-iv-const 0))
+         (pos (xa-be-leaf-iv-norm 1 100 1 100 nil))
+         (neg (xa-be-leaf-iv-norm -10 -1 0 (xa-be-leaf-iv-umax) nil))
+         (sar-src (cat "(air-module m (func f ((p val)) -> (val)"
+                       " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.sar w (i 3))) (jump j s))"
+                       " (block j ((u i64)) (= (c b1) (l.eq u (i 0))) (br c tz nz))"
+                       " (block tz () (ret p)) (block nz () (ret p))))"))
+         (shr-src (cat "(air-module m (func f ((p val)) -> (val)"
+                       " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.shr w (i 3)))"
+                       " (= (c b1) (l.eq s (i 0))) (br c tz nz))"
+                       " (block tz () (ret p)) (block nz () (ret p))))"))
+         (noz-src (cat "(air-module m (func f ((w i64)) -> (i64)"
+                       " (block entry ((w i64)) (= (s i64) (l.sar w (i 3))) (= (c b1) (l.eq s (i 0))) (br c tz nz))"
+                       " (block tz () (ret w)) (block nz () (ret w))))"))
+         (st-sar (xa-be-leaf-st-an sar-src '(("p" . "tagged-56-ptr"))))
+         (st-shr (xa-be-leaf-st-an shr-src '(("p" . "tagged-56-ptr"))))
+         (st-noz (xa-be-leaf-st-an noz-src '(("w" . "raw-u64-mod"))))
+         (ctz-top (xa-be-leaf-iv-xfer "l.ctz" top nil '(var "x") nil "i64"))
+         (ctz-z0 (xa-be-leaf-iv-xfer "l.ctz" z0 nil '(var "x") nil "i64"))
+         (ctz-pos (xa-be-leaf-iv-xfer "l.ctz" pos nil '(var "x") nil "i64"))
+         (ctz-neg (xa-be-leaf-iv-xfer "l.ctz" neg nil '(var "x") nil "i64"))
+         (clz-top (xa-be-leaf-iv-xfer "l.clz" top nil '(var "x") nil "i64"))
+         (clz-z0 (xa-be-leaf-iv-xfer "l.clz" z0 nil '(var "x") nil "i64"))
+         (clz-pos (xa-be-leaf-iv-xfer "l.clz" pos nil '(var "x") nil "i64"))
+         (pop-top (xa-be-leaf-iv-xfer "l.popcnt" top nil '(var "x") nil "i64"))
+         (pop-z0 (xa-be-leaf-iv-xfer "l.popcnt" z0 nil '(var "x") nil "i64"))
+         (pop-pos (xa-be-leaf-iv-xfer "l.popcnt" pos nil '(var "x") nil "i64"))
+         (pop-neg (xa-be-leaf-iv-xfer "l.popcnt" neg nil '(var "x") nil "i64")))
+    (list
+      (list "ctz-top-0-64" (list (xa-be-leaf-iv-lo ctz-top) (xa-be-leaf-iv-hi ctz-top) (xa-be-leaf-iv-uhi ctz-top)) (list 0 64 64))
+      (list "ctz-zero-64" (list (xa-be-leaf-iv-lo ctz-z0) (xa-be-leaf-iv-hi ctz-z0) (xa-be-leaf-iv-z ctz-z0)) (list 64 64 t))
+      (list "ctz-pos-0-63" (list (xa-be-leaf-iv-lo ctz-pos) (xa-be-leaf-iv-hi ctz-pos)) (list 0 63))
+      (list "ctz-neg-0-63" (list (xa-be-leaf-iv-lo ctz-neg) (xa-be-leaf-iv-hi ctz-neg)) (list 0 63))
+      (list "ctz-i32-top" (xa-be-leaf-iv-top-p (xa-be-leaf-iv-xfer "l.ctz" top nil '(var "x") nil "i32")) t)
+      (list "clz-top-0-64" (list (xa-be-leaf-iv-lo clz-top) (xa-be-leaf-iv-hi clz-top)) (list 0 64))
+      (list "clz-zero-64" (list (xa-be-leaf-iv-lo clz-z0) (xa-be-leaf-iv-hi clz-z0)) (list 64 64))
+      (list "clz-pos-0-63" (list (xa-be-leaf-iv-lo clz-pos) (xa-be-leaf-iv-hi clz-pos)) (list 0 63))
+      (list "clz-i32-top" (xa-be-leaf-iv-top-p (xa-be-leaf-iv-xfer "l.clz" top nil '(var "x") nil "i32")) t)
+      (list "popcnt-top-0-64" (list (xa-be-leaf-iv-lo pop-top) (xa-be-leaf-iv-hi pop-top)) (list 0 64))
+      (list "popcnt-zero-0" (list (xa-be-leaf-iv-lo pop-z0) (xa-be-leaf-iv-hi pop-z0)) (list 0 0))
+      (list "popcnt-pos-1-64" (list (xa-be-leaf-iv-lo pop-pos) (xa-be-leaf-iv-hi pop-pos)) (list 1 64))
+      (list "popcnt-neg-1-64" (list (xa-be-leaf-iv-lo pop-neg) (xa-be-leaf-iv-hi pop-neg)) (list 1 64))
+      (list "popcnt-i32-top" (xa-be-leaf-iv-top-p (xa-be-leaf-iv-xfer "l.popcnt" top nil '(var "x") nil "i32")) t)
+      (list "sar3-join-nz-refines-ptr" (xa-be-leaf-iv-lo (xa-be-leaf-iv-at st-sar (xa-be-leaf-iv-bidx st-sar "nz") '(var "p"))) 8)
+      (list "sar3-join-tz-refines-zero" (xa-be-leaf-st-av st-sar "tz" "p") (list 0 0 t))
+      (list "shr3-nz-refines-ptr" (xa-be-leaf-iv-lo (xa-be-leaf-iv-at st-shr (xa-be-leaf-iv-bidx st-shr "nz") '(var "p"))) 8)
+      (list "sar3-without-z-does-not-refine"
+        (xa-be-leaf-iv-top-p (xa-be-leaf-iv-at st-noz (xa-be-leaf-iv-bidx st-noz "tz") '(var "w"))) t))))
+
 ;; Interval-domain self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-iv-selftest ()
   (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-iv-selftest"
-                    (xa-append-fast (xa-be-leaf-st-iv-cases-a) (xa-append-fast (xa-be-leaf-st-iv-cases-b) (xa-be-leaf-st-r2-iv-cases))) 0))))
+                    (xa-append-fast (xa-be-leaf-st-iv-cases-a)
+                      (xa-append-fast (xa-be-leaf-st-iv-cases-b)
+                        (xa-append-fast (xa-be-leaf-st-r2-iv-cases) (xa-be-leaf-st-p2b-iv-cases)))) 0))))
 
 ;;; ============================================================================
 ;;; B. Unified Pipeline Positives and Fail-Closed Declines (real -O2 kernel shapes)
@@ -683,7 +737,7 @@
     (xa-be-leaf-st-live-adds (fx+ i 1) n (cat acc " (= (a" (str i) " i64) (l.add a" (str (fx- i 1)) " (i 8)))"))))
 
 (def xa-be-leaf-st-size-cases ()
-  (let* ((c96 (xa-be-leaf-st-chain 96 0)) (f193 (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 193 0) ""))
+  (let* ((c96 (xa-be-leaf-st-chain 96 0)) (f385 (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 385 0) ""))
          (f769 (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 769 0) ""))
          (md-str-mod (cdr (xa-air-parse-str "(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")))
          (md-str-fn (car (xa-air-mod-funcs md-str-mod)))
@@ -701,20 +755,44 @@
       (list "w4e-cap-pre-769-blocks-declines" (xa-be-leaf-st-chain 769 0) nil)
       (list "w4e-cap-pre-4096-insts-dce-accepted" (pairp (xa-be-leaf-st-chain 2 4095)) t)
       (list "w4e-cap-pre-4097-insts-declines" (xa-be-leaf-st-chain 2 4096) nil)
-      (list "w4d-cap-post-191-live-blocks-accepted" (pairp (xa-be-leaf-st-unify (xa-be-leaf-st-brchain-src 95) '(("x" . "i64")) "i64")) t)
-      (list "w4d-cap-post-193-live-blocks-declines" (xa-be-leaf-st-unify (xa-be-leaf-st-brchain-src 96) '(("x" . "i64")) "i64") nil)
-      (list "w4d-cap-post-1500-live-insts-accepted" (pairp (xa-be-leaf-st-unify (xa-be-leaf-st-liveinst-src 1500) '(("x" . "i64")) "i64")) t)
-      (list "w4d-cap-post-1537-live-insts-declines" (xa-be-leaf-st-unify (xa-be-leaf-st-liveinst-src 1537) '(("x" . "i64")) "i64") nil)
+      (list "w4d-cap-post-383-live-blocks-accepted" (pairp (xa-be-leaf-st-unify (xa-be-leaf-st-brchain-src 191) '(("x" . "i64")) "i64")) t)
+      (list "w4d-cap-post-385-live-blocks-declines" (xa-be-leaf-st-unify (xa-be-leaf-st-brchain-src 192) '(("x" . "i64")) "i64") nil)
+      (list "w4d-cap-post-3000-live-insts-accepted" (pairp (xa-be-leaf-st-unify (xa-be-leaf-st-liveinst-src 3000) '(("x" . "i64")) "i64")) t)
+      (list "w4d-cap-post-3073-live-insts-declines" (xa-be-leaf-st-unify (xa-be-leaf-st-liveinst-src 3073) '(("x" . "i64")) "i64") nil)
       (list "w4c-r3-dead-nonbigint-data-accepted" (pairp (xa-be-leaf-unify-data md-str-fn '(("x" . "i64")) "i64" md-str-md)) t)
       (list "w4c-r3-live-nonbigint-data-declines" (xa-be-leaf-unify-data md-live-fn '(("x" . "i64")) "i64" md-live-md) nil)
-      (list "r2-cap-size-ok-193-blocks" (xa-be-leaf-ub-size-ok-p f193) nil)
+      (list "r2-cap-size-ok-385-blocks" (xa-be-leaf-ub-size-ok-p f385) nil)
       (list "w4e-cap-pre-size-ok-769-blocks" (xa-be-leaf-ub-pre-size-ok-p f769) nil)
       (list "r2-cap-validator-rejects-oversize-fn-pre"
         (if (pairp c96) (xa-be-leaf-ub-verify-fn f769 (nth 1 c96) '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) nil)
       (list "w4c-cap-validator-rejects-oversize-lfn"
-        (if (pairp c96) (xa-be-leaf-ub-verify-fn (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 96 0) "") f193 '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) nil)
+        (if (pairp c96) (xa-be-leaf-ub-verify-fn (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 96 0) "") f385 '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) nil)
       (list "r2-cap-validator-accepts-96"
         (if (pairp c96) (xa-be-leaf-ub-verify-fn (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 96 0) "") (nth 1 c96) '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) t))))
+
+;; Scaling guards: linear iv visits on a 301-block multi-`l.val.bits` DAG, and `"r6-an"` invalidation on non-R6 steps.
+(def xa-be-leaf-st-alias-dag-blks (i k acc)
+  (if (fx>= i k)
+    (cat acc " (block b" (str i) " () (ret x))")
+    (xa-be-leaf-st-alias-dag-blks (fx+ i 1) k
+      (cat acc " (block b" (str i) " () (= (w" (str i) " i64) (l.val.bits x)) (= (c" (str i) " b1) (l.eq w" (str i) " (i " (str (fx* (fx+ i 1) 8)) ")))"
+           " (br c" (str i) " t" (str i) " b" (str (fx+ i 1)) "))"
+           " (block t" (str i) " () (= (r" (str i) " val) (h.const (i " (str i) "))) (ret r" (str i) "))"))))
+(def xa-be-leaf-st-scale-cases ()
+  (let* ((dag-src (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b0))"
+                       (xa-be-leaf-st-alias-dag-blks 0 150 "") "))"))
+         (dag-fn (xa-be-leaf-st-fn dag-src ""))
+         (dag-an (xa-be-leaf-iv-analyze dag-fn (put (map) "x" (xa-be-leaf-iv-seed "tagged-61-signed"))))
+         (r6-src "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (dead i64) (l.add w (i 8))) (= (c b1) (l.eq w (i 8))) (br c t0 b1)) (block t0 () (= (r0 val) (h.const (i 1))) (ret r0)) (block b1 () (ret x))))")
+         (r0 (xa-be-leaf-rw-of-fn (xa-be-leaf-st-fn r6-src "") '(("x" . "i64")) "i64"))
+         (r1 (xa-be-leaf-ub-step r0 '(1 R6 "t0")))
+         (r2 (if (eq r1 'fail) 'fail (xa-be-leaf-ub-step r1 '(1 R10 "dead"))))
+         (r3 (if (eq r2 'fail) 'fail (xa-be-leaf-ub-step r2 '(1 R6 "b1")))))
+    (list
+      (list "iv-dependents-ck-301-lvalbits-dag-succeeds" (and (not (eq dag-an 'fail)) (mapp dag-an)) t)
+      (list "r6-an-cached-after-inplace-r6" (and (not (eq r1 'fail)) (not (null (get r1 "r6-an")))) t)
+      (list "r6-an-cleared-by-non-r6-step" (and (not (eq r2 'fail)) (null (get r2 "r6-an"))) t)
+      (list "r6-after-non-r6-step-reproves" (and (not (eq r3 'fail)) (not (null (get r3 "r6-an")))) t))))
 
 ;; Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
 (def xa-be-leaf-st-r735-cases ()
@@ -842,7 +920,8 @@
       (xa-append-fast (xa-be-leaf-st-eff-cases (xa-be-leaf-st-eff-insts) nil)
         (xa-append-fast (xa-be-leaf-st-r8-cases)
           (xa-append-fast (xa-be-leaf-st-size-cases)
-            (xa-append-fast (xa-be-leaf-st-r735-cases) (xa-be-leaf-st-w4e-rt-cases))))))))
+            (xa-append-fast (xa-be-leaf-st-scale-cases)
+              (xa-append-fast (xa-be-leaf-st-r735-cases) (xa-be-leaf-st-w4e-rt-cases)))))))))
 
 ;; All Part A and Part B self-tests: "OK <n>" or raises.
 (def xa-be-leaf-selftest-all ()

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 35 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 36 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3064,6 +3064,39 @@ func xaBeLeafStCapCases() any {
 	}
 }
 
+// Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks.
+func xaBeLeafStSpill142Cases() any {
+	mo := []any{true, -32, 0}
+	rm := xaBeX64LeafRmask(nil, nil)
+	ok := []any{142, 5, -16, 704}
+	badPos := []any{142, 5, 16, 704}
+	badAlign := []any{142, 5, -12, 704}
+	badOob := []any{142, 5, -40, 704}
+	stkOk := xaBeLeafX64StkAt([]any{ok}, 0, nil, -32, 0, nil, map[any]any{})
+	stkPos := xaBeLeafX64StkAt([]any{badPos}, 0, nil, -32, 0, nil, map[any]any{})
+	stkAlign := xaBeLeafX64StkAt([]any{badAlign}, 0, nil, -32, 0, nil, map[any]any{})
+	stkOob := xaBeLeafX64StkAt([]any{badOob}, 0, nil, -32, 0, nil, map[any]any{})
+	return []any{
+		[]any{"spill142-spill-p-ok", xaBeX64LeafSpillP(ok, mo), true},
+		[]any{"spill142-mir-regs-ok", xaBeX64LeafMirRegs(ok, map[any]any{}, rm, nil, mo), 0},
+		[]any{"spill142-pre-ins-ok", xaBeX64LeafPreInsExP(ok, -32, 0), true},
+		[]any{"spill142-stk-at-ok", stkOk, 0},
+		[]any{
+			"spill142-remap-spills",
+			xaBeX64LeafRemapSpills([]any{ok}, -16, nil),
+			[]any{[]any{142, 5, -32, 704}},
+		},
+		[]any{"spill142-min-neg-rbp", xaBeX64LeafMinNegRbp([]any{ok}, 0), -16},
+		[]any{"spill142-uses-rbp-off", xaBeX64LeafUsesRbpOffP([]any{ok}, -16), true},
+		[]any{"spill142-rejects-pos-slot", xaBeX64LeafSpillP(badPos, mo), nil},
+		[]any{"spill142-rejects-misaligned", xaBeX64LeafSpillP(badAlign, mo), nil},
+		[]any{"spill142-rejects-oob", xaBeX64LeafSpillP(badOob, mo), nil},
+		[]any{"spill142-stk-rejects-pos", stkPos, alSym("bad")},
+		[]any{"spill142-stk-rejects-align", stkAlign, alSym("bad")},
+		[]any{"spill142-stk-rejects-oob", stkOob, alSym("bad")},
+	}
+}
+
 // Part B backend self-test entry: "OK <n>" or raises.
 func xaBeLeafBackendSelftest() any {
 	n := xaBeLeafStLoop(
@@ -3084,7 +3117,13 @@ func xaBeLeafBackendSelftest() any {
 									xaBeLeafStDivCases(),
 									xaAppendFast(
 										xaBeLeafStDivR2Cases(),
-										xaAppendFast(xaBeLeafStDivR3Cases(), xaAppendFast(xaBeLeafStCapCases(), xaBeLeafStMiscCases())),
+										xaAppendFast(
+											xaBeLeafStDivR3Cases(),
+											xaAppendFast(
+												xaBeLeafStCapCases(),
+												xaAppendFast(xaBeLeafStMiscCases(), xaBeLeafStSpill142Cases()),
+											),
+										),
 									),
 								),
 							),

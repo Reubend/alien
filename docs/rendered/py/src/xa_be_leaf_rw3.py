@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3498,7 +3498,9 @@ def xa_be_leaf_rw_chk_insts(ref, base, x, lo, hi):
 # an unproven range inserts a `PRE` range check whose failure edge enters a fresh cold `(trap "leaf_bail")` block
 # (the R0 bail block), legal only at `touched-effect == false`.
 def xa_be_leaf_rw_r6(ref, bn):
-    ra = xa_be_leaf_rw_an(ref)
+    cached = ref.get("r6-an")
+    ctch = (ref.get("r6-tch") if (not (cached is None)) else None)
+    ra = (cons(ref, cached) if (not (cached is None)) else xa_be_leaf_rw_an(ref))
     ref1 = head(ra)
     an = tail(ra)
     b = xa_be_leaf_rw_blk(ref1, bn)
@@ -3511,20 +3513,39 @@ def xa_be_leaf_rw_r6(ref, bn):
     done = al_bool((bn in ({} if (ref1.get("conv") is None) else ref1.get("conv"))))
     cret = ref1.get("cret")
     plan = (xa_be_leaf_rw_r6_plan(xa_be_leaf_rw_ret_class(ref1, an, bn, v), cret) if (al_truthy(v) and (not al_truthy(done)) and (not al_eq(an, sym("fail")))) else ([sym("imm"), 0] if (al_truthy(ta) and (not al_truthy(done)) and al_equal(cret, "void")) else None))
+    chk_p = (
+        (al_bool((al_len(str(head(plan))) >= 3)) and al_equal(al_sub(str(head(plan)), 0, 3), "chk"))
+        if al_truthy(plan)
+        else None
+    )
+    tm = (None if (not al_truthy(chk_p)) else (ctch if (not (ctch is None)) else xa_be_leaf_rw_touched(ref1)))
     if (plan is None):
         return sym("fail")
-    elif ((al_len(str(head(plan))) >= 3) and
-        al_equal(al_sub(str(head(plan)), 0, 3), "chk") and
-        ((bn in xa_be_leaf_rw_touched(ref1)) or
-            al_truthy(xa_be_leaf_rw_nonpre_blk_at_p(ref1, an, bn, b)))):
+    elif (al_truthy(chk_p) and ((bn in tm) or al_truthy(xa_be_leaf_rw_nonpre_blk_at_p(ref1, an, bn, b)))):
         return sym("fail")
     else:
-        return xa_be_leaf_rw_dirty(
+        r2 = xa_be_leaf_rw_dirty(
             xa_be_leaf_rw_log(
                 xa_be_leaf_rw_conv_add(xa_be_leaf_rw_r6_apply(ref1, bn, b, v, plan), bn),
                 [sym("r6"), bn, head(plan)]
             )
         )
+        if al_eq(an, sym("fail")):
+            return r2
+        else:
+            return map_put(map_put(r2, "r6-an", an), "r6-tch", (ctch if (tm is None) else tm))
+
+# Seed the R6 caches of ref once before a run of R6 attempts: the interval analysis and the touched-effect map of the
+# current CFG, so attempts the gate rejects (which keep the previous state) do not recompute them.
+def xa_be_leaf_rw_r6_seed(ref):
+    ra = xa_be_leaf_rw_an(ref)
+    r1 = head(ra)
+    an = tail(ra)
+    if al_eq(an, sym("fail")):
+        return r1
+    else:
+        tr = xa_be_leaf_rw_touched_res(r1)
+        return map_put(map_put(head(tr), "r6-an", an), "r6-tch", tail(tr))
 
 # Apply conversion plan to ret block bn returning v.
 def xa_be_leaf_rw_r6_apply(ref, bn, b, v, plan):

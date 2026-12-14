@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 35 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 36 fns, 0 structs | 1 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2306,6 +2306,34 @@ def xa_be_leaf_st_cap_cases():
         ]
     ]
 
+# Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks.
+def xa_be_leaf_st_spill142_cases():
+    mo = [True, -32, 0]
+    rm = xa_be_x64_leaf_rmask(None, None)
+    ok = [142, 5, -16, 704]
+    bad_pos = [142, 5, 16, 704]
+    bad_align = [142, 5, -12, 704]
+    bad_oob = [142, 5, -40, 704]
+    stk_ok = xa_be_leaf_x64_stk_at([ok], 0, None, -32, 0, None, {})
+    stk_pos = xa_be_leaf_x64_stk_at([bad_pos], 0, None, -32, 0, None, {})
+    stk_align = xa_be_leaf_x64_stk_at([bad_align], 0, None, -32, 0, None, {})
+    stk_oob = xa_be_leaf_x64_stk_at([bad_oob], 0, None, -32, 0, None, {})
+    return [
+        ["spill142-spill-p-ok", xa_be_x64_leaf_spill_p(ok, mo), True],
+        ["spill142-mir-regs-ok", xa_be_x64_leaf_mir_regs(ok, {}, rm, None, mo), 0],
+        ["spill142-pre-ins-ok", xa_be_x64_leaf_pre_ins_ex_p(ok, -32, 0), True],
+        ["spill142-stk-at-ok", stk_ok, 0],
+        ["spill142-remap-spills", xa_be_x64_leaf_remap_spills([ok], -16, None), [[142, 5, -32, 704]]],
+        ["spill142-min-neg-rbp", xa_be_x64_leaf_min_neg_rbp([ok], 0), -16],
+        ["spill142-uses-rbp-off", xa_be_x64_leaf_uses_rbp_off_p([ok], -16), True],
+        ["spill142-rejects-pos-slot", xa_be_x64_leaf_spill_p(bad_pos, mo), None],
+        ["spill142-rejects-misaligned", xa_be_x64_leaf_spill_p(bad_align, mo), None],
+        ["spill142-rejects-oob", xa_be_x64_leaf_spill_p(bad_oob, mo), None],
+        ["spill142-stk-rejects-pos", stk_pos, sym("bad")],
+        ["spill142-stk-rejects-align", stk_align, sym("bad")],
+        ["spill142-stk-rejects-oob", stk_oob, sym("bad")]
+    ]
+
 # Part B backend self-test entry: "OK <n>" or raises.
 def xa_be_leaf_backend_selftest():
     n = xa_be_leaf_st_loop(
@@ -2328,7 +2356,10 @@ def xa_be_leaf_backend_selftest():
                                         xa_be_leaf_st_div_r2_cases(),
                                         xa_append_fast(
                                             xa_be_leaf_st_div_r3_cases(),
-                                            xa_append_fast(xa_be_leaf_st_cap_cases(), xa_be_leaf_st_misc_cases())
+                                            xa_append_fast(
+                                                xa_be_leaf_st_cap_cases(),
+                                                xa_append_fast(xa_be_leaf_st_misc_cases(), xa_be_leaf_st_spill142_cases())
+                                            )
                                         )
                                     )
                                 )

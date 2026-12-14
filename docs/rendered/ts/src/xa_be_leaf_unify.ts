@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 160 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -54,7 +54,14 @@ export function xaBeLeafUbStep(ref: unknown, step: unknown): unknown {
   const rule = nth(1n, step);
   const a = nth(2n, step);
   const b = nth(3n, step);
-  const ref0 = ((rnd > (ref.get("round") ?? null)) ? xaBeLeafRwDirty(mapPut(ref, "round", rnd)) : ref);
+  const ref0 = (() => {
+    const r0 = ((rnd > (ref.get("round") ?? null)) ? xaBeLeafRwDirty(mapPut(ref, "round", rnd)) : ref);
+    if ((al_eq(rule, sym("r6")) || ((r0.get("r6-an") ?? null) === null))) {
+      return r0;
+    } else {
+      return mapPut(mapPut(r0, "r6-an", null), "r6-tch", null);
+    }
+  })();
   if ((rnd < (ref.get("round") ?? null))) {
     return sym("fail");
   } else if (al_eq(rule, sym("r0"))) {
@@ -143,6 +150,20 @@ export function xaBeLeafUbTryEach(s: unknown, rnd: unknown, rule: unknown, xs: u
     return s;
   } else {
     return xaBeLeafUbTryEach(xaBeLeafUbTry(s, [rnd, rule, head(xs)]), rnd, rule, tail(xs));
+  }
+}
+
+/**
+ * xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+ * blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+ */
+export function xaBeLeafUbTryEachCapped(s: unknown, rnd: unknown, rule: unknown, xs: unknown): unknown {
+  if (((xs === null) ||
+    (nth(3n, s) <= 0n) ||
+    (xaListLen(((nth(0n, s)).get("order") ?? null)) > xaBeLeafUbMaxBlks()))) {
+    return s;
+  } else {
+    return xaBeLeafUbTryEachCapped(xaBeLeafUbTry(s, [rnd, rule, head(xs)]), rnd, rule, tail(xs));
   }
 }
 
@@ -323,7 +344,7 @@ export function xaBeLeafUbBailFix(s: unknown, r: unknown, fuel: unknown, didNond
     } else {
       const s1 = xaBeLeafUbTryEach([ref1, nth(1n, s), null, nth(3n, s)], r, sym("r8"), cs);
       const s2 = [nth(0n, s1), nth(1n, s1), al_or(nth(2n, s), () => nth(2n, s1)), nth(3n, s1)];
-      const over = al_bool((xaBeLeafUbCountBails(nth(0n, s2), ((nth(0n, s2)).get("order") ?? null), 0n) >= xaBeLeafUbMaxBlks()));
+      const over = al_bool((xaBeLeafUbCountBails(nth(0n, s2), ((nth(0n, s2)).get("order") ?? null), 0n) >= 96n));
       if (((!(al_truthy(nth(2n, s1)))) ||
         al_truthy(over) ||
         (!(al_truthy(((nth(0n, s2)).get("tch-stale") ?? null)))))) {
@@ -878,7 +899,7 @@ export function xaBeLeafUbIcLoop(ref: unknown, ns: unknown, entry: unknown, pc: 
 /**
  * Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
  * batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
- * non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+ * non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
  * Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
  * cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
  */
@@ -899,7 +920,7 @@ export function xaBeLeafUbRounds(s: unknown, r: unknown, cap: unknown, prevIr: u
   const stalled = (
     al_bool((r >= 3n)) &&
     (
-      al_bool((curIr > al_wrap((2n * maxb)))) &&
+      al_bool((curIr > maxb)) &&
       al_bool((al_wrap((4n * al_wrap((prevIr - curIr)))) < al_wrap((prevIr - maxb))))
     )
   );
@@ -924,7 +945,8 @@ export function xaBeLeafUbFinish(s: unknown, f: unknown): unknown {
       : s
   );
   const s0 = xaBeLeafUbWarm([xaBeLeafRwDirty(mapPut(nth(0n, sm), "round", f)), nth(1n, sm), null, nth(3n, sm)]);
-  const s1 = xaBeLeafUbTryEach(s0, f, sym("r6"), xaBeLeafUbBlksByTop(nth(0n, s0), ((nth(0n, s0)).get("order") ?? null), "ret"));
+  const s0r = [xaBeLeafRwR6Seed(nth(0n, s0)), nth(1n, s0), nth(2n, s0), nth(3n, s0)];
+  const s1 = xaBeLeafUbTryEachCapped(s0r, f, sym("r6"), xaBeLeafUbBlksByTop(nth(0n, s0r), ((nth(0n, s0r)).get("order") ?? null), "ret"));
   const s2 = xaBeLeafUbTry(s1, [f, sym("r6final")]);
   const s2g = xaBeLeafUbTryEach(xaBeLeafUbWarm(s2), f, sym("r9g"), xaBeLeafUbInstsWhere(nth(0n, s2), ((nth(0n, s2)).get("order") ?? null), ["l.sdiv", "l.srem", "l.udiv", "l.urem"], null, null));
   const s2w = xaBeLeafUbWarm(s2g);
@@ -1456,7 +1478,7 @@ export function xaBeLeafUbEffR0(orig: unknown, copies: unknown, base: unknown, e
 /**
  * Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
  * (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
- * entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+ * entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
  * ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
  * returns 'fail if any merge or deletion misses a block/effect.
  */
@@ -1887,11 +1909,11 @@ export function xaBeLeafUbPreMaxInsts(): unknown {
 }
 
 export function xaBeLeafUbMaxBlks(): unknown {
-  return 192n;
+  return 384n;
 }
 
 export function xaBeLeafUbMaxInsts(): unknown {
-  return 1536n;
+  return 3072n;
 }
 
 export function xaBeLeafUbNinsts(bs: unknown, i: unknown, n: unknown, acc: unknown): unknown {

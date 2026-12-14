@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 35 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 36 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2497,6 +2497,39 @@ pub fn xa_be_leaf_st_cap_cases() -> Val {
     ]
 }
 
+/// Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks.
+pub fn xa_be_leaf_st_spill142_cases() -> Val {
+    let mo = vec![true, -32, 0];
+    let rm = xa_be_x64_leaf_rmask(None, None);
+    let ok = vec![142, 5, -16, 704];
+    let bad_pos = vec![142, 5, 16, 704];
+    let bad_align = vec![142, 5, -12, 704];
+    let bad_oob = vec![142, 5, -40, 704];
+    let stk_ok = xa_be_leaf_x64_stk_at(vec![ok], 0, None, -32, 0, None, HashMap::new());
+    let stk_pos = xa_be_leaf_x64_stk_at(vec![bad_pos], 0, None, -32, 0, None, HashMap::new());
+    let stk_align = xa_be_leaf_x64_stk_at(vec![bad_align], 0, None, -32, 0, None, HashMap::new());
+    let stk_oob = xa_be_leaf_x64_stk_at(vec![bad_oob], 0, None, -32, 0, None, HashMap::new());
+    vec![
+        vec!["spill142-spill-p-ok", xa_be_x64_leaf_spill_p(ok, mo), true],
+        vec!["spill142-mir-regs-ok", xa_be_x64_leaf_mir_regs(ok, HashMap::new(), rm, None, mo), 0],
+        vec!["spill142-pre-ins-ok", xa_be_x64_leaf_pre_ins_ex_p(ok, -32, 0), true],
+        vec!["spill142-stk-at-ok", stk_ok, 0],
+        vec![
+            "spill142-remap-spills",
+            xa_be_x64_leaf_remap_spills(vec![ok], -16, None),
+            vec![vec![142, 5, -32, 704]]
+        ],
+        vec!["spill142-min-neg-rbp", xa_be_x64_leaf_min_neg_rbp(vec![ok], 0), -16],
+        vec!["spill142-uses-rbp-off", xa_be_x64_leaf_uses_rbp_off_p(vec![ok], -16), true],
+        vec!["spill142-rejects-pos-slot", xa_be_x64_leaf_spill_p(bad_pos, mo), None],
+        vec!["spill142-rejects-misaligned", xa_be_x64_leaf_spill_p(bad_align, mo), None],
+        vec!["spill142-rejects-oob", xa_be_x64_leaf_spill_p(bad_oob, mo), None],
+        vec!["spill142-stk-rejects-pos", stk_pos, sym("bad")],
+        vec!["spill142-stk-rejects-align", stk_align, sym("bad")],
+        vec!["spill142-stk-rejects-oob", stk_oob, sym("bad")]
+    ]
+}
+
 /// Part B backend self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_backend_selftest() -> Val {
     let n = xa_be_leaf_st_loop(
@@ -2519,7 +2552,10 @@ pub fn xa_be_leaf_backend_selftest() -> Val {
                                         xa_be_leaf_st_div_r2_cases(),
                                         xa_append_fast(
                                             xa_be_leaf_st_div_r3_cases(),
-                                            xa_append_fast(xa_be_leaf_st_cap_cases(), xa_be_leaf_st_misc_cases())
+                                            xa_append_fast(
+                                                xa_be_leaf_st_cap_cases(),
+                                                xa_append_fast(xa_be_leaf_st_misc_cases(), xa_be_leaf_st_spill142_cases())
+                                            )
                                         )
                                     )
                                 )

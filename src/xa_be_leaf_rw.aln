@@ -47,7 +47,7 @@
                      "order" (car ob) "blk" (cdr ob) "tags" (xa-be-leaf-rw-init-tags (xa-air-fn-params fn) cps (map))
                      "rp" (map) "nz" (map) "bigs" (if (mapp bigs) bigs (map))
                      "defm" (map) "uc" (map) "useb" (map) "pc" (map) "preds" (map) "tch" nil "tch-stale" nil
-                     "log" nil "an" nil "dirty" t "cps" cps "cret" cret "round" 0 "fresh" 0))))
+                     "log" nil "an" nil "r6-an" nil "r6-tch" nil "dirty" t "cps" cps "cret" cret "round" 0 "fresh" 0))))
     (xa-be-leaf-rw-idx-init r0 (car ob))))
 
 ;; Populate incremental def/use/pred indexes across initial block list ns in O(N).
@@ -181,7 +181,7 @@
     (if (null old) ref (put (xa-be-leaf-rw-idx-blk-delta ref old -1) "blk" (del (get ref "blk") bn)))))
 
 ;; Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
-(def xa-be-leaf-rw-dirty (ref) (xa-be-leaf-iv-puts ref (list "dirty" t "an" nil "tch" nil "tch-stale" nil)))
+(def xa-be-leaf-rw-dirty (ref) (xa-be-leaf-iv-puts ref (list "dirty" t "an" nil "r6-an" nil "r6-tch" nil "tch" nil "tch-stale" nil)))
 
 ;; Append a deletion/rewrite record to the accounting log.
 (def xa-be-leaf-rw-log (ref e) (put ref "log" (cons e (get ref "log"))))

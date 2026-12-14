@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3716,7 +3716,9 @@ function xaBeLeafRwChkInsts(ref, base, x, lo, hi) {
  * (the R0 bail block), legal only at `touched-effect == false`.
  */
 function xaBeLeafRwR6(ref, bn) {
-  const ra = xaBeLeafRwAn(ref);
+  const cached = (ref.get("r6-an") ?? null);
+  const ctch = ((!(cached === null)) ? (ref.get("r6-tch") ?? null) : null);
+  const ra = ((!(cached === null)) ? cons(ref, cached) : xaBeLeafRwAn(ref));
   const ref1 = head(ra);
   const an = tail(ra);
   const b = xaBeLeafRwBlk(ref1, bn);
@@ -3725,19 +3727,47 @@ function xaBeLeafRwR6(ref, bn) {
   const done = al_bool((((ref1.get("conv") ?? null) === null) ? new Map() : (ref1.get("conv") ?? null)).has(bn));
   const cret = (ref1.get("cret") ?? null);
   const plan = ((al_truthy(v) && (!al_truthy(done)) && (!(al_eq(an, sym("fail"))))) ? xaBeLeafRwR6Plan(xaBeLeafRwRetClass(ref1, an, bn, v), cret) : ((al_truthy(ta) && (!al_truthy(done)) && al_equal(cret, "void")) ? [sym("imm"), 0n] : null));
+  const chkP = (
+    al_truthy(plan)
+      ? (
+        al_bool((al_len(al_str(head(plan))) >= 3n)) &&
+        al_equal(al_sub(al_str(head(plan)), 0n, 3n), "chk")
+      )
+      : null
+  );
+  const tm = ((!al_truthy(chkP)) ? null : ((!(ctch === null)) ? ctch : xaBeLeafRwTouched(ref1)));
   if ((plan === null)) {
     return sym("fail");
-  } else if (((al_len(al_str(head(plan))) >= 3n) &&
-    al_equal(al_sub(al_str(head(plan)), 0n, 3n), "chk") &&
-    (xaBeLeafRwTouched(ref1).has(bn) || al_truthy(xaBeLeafRwNonpreBlkAtP(ref1, an, bn, b))))) {
+  } else if ((al_truthy(chkP) && (tm.has(bn) || al_truthy(xaBeLeafRwNonpreBlkAtP(ref1, an, bn, b))))) {
     return sym("fail");
   } else {
-    return xaBeLeafRwDirty(
+    const r2 = xaBeLeafRwDirty(
       xaBeLeafRwLog(
         xaBeLeafRwConvAdd(xaBeLeafRwR6Apply(ref1, bn, b, v, plan), bn),
         [sym("r6"), bn, head(plan)]
       )
     );
+    if (al_eq(an, sym("fail"))) {
+      return r2;
+    } else {
+      return mapPut(mapPut(r2, "r6-an", an), "r6-tch", ((tm === null) ? ctch : tm));
+    }
+  }
+}
+
+/**
+ * Seed the R6 caches of ref once before a run of R6 attempts: the interval analysis and the touched-effect map of the
+ * current CFG, so attempts the gate rejects (which keep the previous state) do not recompute them.
+ */
+function xaBeLeafRwR6Seed(ref) {
+  const ra = xaBeLeafRwAn(ref);
+  const r1 = head(ra);
+  const an = tail(ra);
+  if (al_eq(an, sym("fail"))) {
+    return r1;
+  } else {
+    const tr = xaBeLeafRwTouchedRes(r1);
+    return mapPut(mapPut(head(tr), "r6-an", an), "r6-tch", tail(tr));
   }
 }
 

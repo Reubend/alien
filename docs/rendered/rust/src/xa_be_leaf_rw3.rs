@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3868,7 +3868,9 @@ pub fn xa_be_leaf_rw_chk_insts(ref_: Val, base: Val, x: Val, lo: Val, hi: Val) -
 /// an unproven range inserts a `PRE` range check whose failure edge enters a fresh cold `(trap "leaf_bail")` block
 /// (the R0 bail block), legal only at `touched-effect == false`.
 pub fn xa_be_leaf_rw_r6(ref_: Val, bn: Val) -> Val {
-    let ra = xa_be_leaf_rw_an(ref_);
+    let cached = ref_.get("r6-an");
+    let ctch = (if (!cached.is_none()) { ref_.get("r6-tch") } else { None });
+    let ra = (if (!cached.is_none()) { cons(ref_, cached) } else { xa_be_leaf_rw_an(ref_) });
     let ref1 = head(ra);
     let an = tail(ra);
     let b = xa_be_leaf_rw_blk(ref1, bn);
@@ -3881,20 +3883,46 @@ pub fn xa_be_leaf_rw_r6(ref_: Val, bn: Val) -> Val {
     let done = (if ref1.get("conv").is_none() { HashMap::new() } else { ref1.get("conv") }).contains_key(bn);
     let cret = ref1.get("cret");
     let plan = (if (al_truthy(&(v)) && (!al_truthy(&(done))) && (!(al_eq(an, sym("fail"))))) { xa_be_leaf_rw_r6_plan(xa_be_leaf_rw_ret_class(ref1, an, bn, v), cret) } else { (if (al_truthy(&(ta)) && (!al_truthy(&(done))) && (cret == "void")) { vec![sym("imm"), 0] } else { None }) });
+    let chk_p = if al_truthy(&(plan)) {
+        (
+            (head(plan).to_string().len() >= 3) &&
+            ((&head(plan).to_string()[0..3] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "chk")
+        )
+    } else {
+        None
+    };
+    let tm = (if (!al_truthy(&(chk_p))) { None } else { (if (!ctch.is_none()) { ctch } else { xa_be_leaf_rw_touched(ref1) }) });
     if plan.is_none() {
         sym("fail")
-    } else if ((head(plan).to_string().len() >= 3) &&
-        ((&head(plan).to_string()[0..3] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "chk") &&
-        (xa_be_leaf_rw_touched(ref1).contains_key(bn) ||
-            al_truthy(&(xa_be_leaf_rw_nonpre_blk_at_p(ref1, an, bn, b))))) {
+    } else if (al_truthy(&(chk_p)) &&
+        (tm.contains_key(bn) || al_truthy(&(xa_be_leaf_rw_nonpre_blk_at_p(ref1, an, bn, b))))) {
         sym("fail")
     } else {
-        xa_be_leaf_rw_dirty(
+        let r2 = xa_be_leaf_rw_dirty(
             xa_be_leaf_rw_log(
                 xa_be_leaf_rw_conv_add(xa_be_leaf_rw_r6_apply(ref1, bn, b, v, plan), bn),
                 vec![sym("r6"), bn, head(plan)]
             )
-        )
+        );
+        if al_eq(an, sym("fail")) {
+            r2
+        } else {
+            map_put(map_put(r2, "r6-an", an), "r6-tch", (if tm.is_none() { ctch } else { tm }))
+        }
+    }
+}
+
+/// Seed the R6 caches of ref once before a run of R6 attempts: the interval analysis and the touched-effect map of the
+/// current CFG, so attempts the gate rejects (which keep the previous state) do not recompute them.
+pub fn xa_be_leaf_rw_r6_seed(ref_: Val) -> Val {
+    let ra = xa_be_leaf_rw_an(ref_);
+    let r1 = head(ra);
+    let an = tail(ra);
+    if al_eq(an, sym("fail")) {
+        r1
+    } else {
+        let tr = xa_be_leaf_rw_touched_res(r1);
+        map_put(map_put(head(tr), "r6-an", an), "r6-tch", tail(tr))
     }
 }
 

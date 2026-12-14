@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 254 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 257 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -538,6 +538,26 @@ def xa_be_leaf_iv_xfer(op, a, b, oa, ob, sty):
             return xa_be_leaf_iv_top()
     elif al_equal(op, "l.umulh"):
         return xa_be_leaf_iv_norm(xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), 0, xa_be_leaf_iv_fdiv((xa_be_leaf_iv_uhi(a) * xa_be_leaf_iv_uhi(b)), xa_be_leaf_iv_p64()), None)
+    elif (al_equal(op, "l.ctz") or al_equal(op, "l.clz")):
+        if (not (al_equal(sty, "i64") and vecp(a))):
+            return xa_be_leaf_iv_top()
+        else:
+            if (al_num_eq(xa_be_leaf_iv_ulo(a), 0) and al_num_eq(xa_be_leaf_iv_uhi(a), 0)):
+                return xa_be_leaf_iv_const(64)
+            elif ((xa_be_leaf_iv_ulo(a) >= 1) or (xa_be_leaf_iv_hi(a) < 0)):
+                return xa_be_leaf_iv_norm(0, 63, 0, 63, None)
+            else:
+                return xa_be_leaf_iv_norm(0, 64, 0, 64, None)
+    elif al_equal(op, "l.popcnt"):
+        if (not (al_equal(sty, "i64") and vecp(a))):
+            return xa_be_leaf_iv_top()
+        else:
+            if (al_num_eq(xa_be_leaf_iv_ulo(a), 0) and al_num_eq(xa_be_leaf_iv_uhi(a), 0)):
+                return xa_be_leaf_iv_const(0)
+            elif ((xa_be_leaf_iv_ulo(a) >= 1) or (xa_be_leaf_iv_hi(a) < 0)):
+                return xa_be_leaf_iv_norm(1, 64, 1, 64, None)
+            else:
+                return xa_be_leaf_iv_norm(0, 64, 0, 64, None)
     elif al_equal(op, "l.zext"):
         w = xa_be_leaf_iv_width(sty)
         if (w is None):
@@ -884,14 +904,68 @@ def xa_be_leaf_iv_xuses_op(o, b, um):
     else:
         return um
 
-# Add compare operands of condition operand oc (when defined by a compare instruction) to block b's reader map.
+# Unwrap up to `fuel` single-predecessor non-entry block parameters (fuel is charged per parameter followed) to reach
+# `(l.sar|l.shr (var w) (i 3))`: returns `(cons op wop)` or nil.
+def xa_be_leaf_iv_sar3_src(cfg, vn, fuel):
+    if (vn is None):
+        return None
+    else:
+        ins = xa_be_leaf_iv_def(cfg, vn)
+        if al_truthy(ins):
+            op = str(xa_air_inst_op(ins))
+            as_ = (xa_be_leaf_iv_vargs(ins) if (al_equal(op, "l.sar") or al_equal(op, "l.shr")) else None)
+            if (pairp(as_) and
+                pairp(tail(as_)) and
+                al_equal(xa_be_leaf_iv_shcnt(nth(1, as_)), 3) and
+                pairp(head(as_)) and
+                al_eq(head(head(as_)), sym("var")) and
+                al_equal(xa_be_leaf_iv_oty(cfg, head(as_)), "i64")):
+                return cons(op, head(as_))
+            else:
+                return None
+        else:
+            pb = xa_be_leaf_iv_def_blk(cfg, vn)
+            prs = (xa_be_leaf_iv_preds(cfg, pb) if (pb > 0) else None)
+            if (pairp(prs) and (tail(prs) is None) and (fuel > 0)):
+                bps = xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), pb))
+                j = xa_be_leaf_iv_pidx(bps, vn, 0)
+                a = (nth(j, nth(2, head(prs))) if (al_truthy(j) and (j < xa_list_len(nth(2, head(prs))))) else None)
+                if (pairp(a) and al_eq(head(a), sym("var"))):
+                    return xa_be_leaf_iv_sar3_src(cfg, nth(1, a), al_wrap((fuel - 1)))
+                else:
+                    return None
+            else:
+                return None
+
+def xa_be_leaf_iv_pidx(ps, vn, i):
+    if (ps is None):
+        return None
+    elif al_equal(xa_air_v_param_name(head(ps)), vn):
+        return i
+    else:
+        return xa_be_leaf_iv_pidx(tail(ps), vn, al_wrap((i + 1)))
+
+# Add compare operands of condition operand oc (when defined by a compare instruction) to block b's reader map,
+# including the base word of `(l.sar|l.shr w 3)` so back-propagated refinements revisit b if `w` widens.
+def xa_be_leaf_iv_xuses_cmp_op(cfg, o, b, um):
+    u1 = xa_be_leaf_iv_xuses_op(o, b, um)
+    sr = (
+        xa_be_leaf_iv_sar3_src(cfg, nth(1, o), 4)
+        if (pairp(o) and al_eq(head(o), sym("var")))
+        else None
+    )
+    if al_truthy(sr):
+        return xa_be_leaf_iv_xuses_op(tail(sr), b, u1)
+    else:
+        return u1
+
 def xa_be_leaf_iv_xuses_cmp(cfg, oc, b, um):
     cv = (nth(1, oc) if (pairp(oc) and al_eq(head(oc), sym("var"))) else None)
     ci = (xa_be_leaf_iv_def(cfg, cv) if al_truthy(cv) else None)
     cop = (str(xa_air_inst_op(ci)) if al_truthy(ci) else "")
     cas = (xa_be_leaf_iv_vargs(ci) if al_truthy(ci) else None)
     if (al_truthy(ci) and al_truthy(xa_be_leaf_iv_cmp_op_p(cop)) and pairp(cas) and pairp(tail(cas))):
-        return xa_be_leaf_iv_xuses_op(nth(1, cas), b, xa_be_leaf_iv_xuses_op(head(cas), b, um))
+        return xa_be_leaf_iv_xuses_cmp_op(cfg, nth(1, cas), b, xa_be_leaf_iv_xuses_cmp_op(cfg, head(cas), b, um))
     else:
         return um
 
@@ -1417,12 +1491,12 @@ def xa_be_leaf_iv_select_eval(st, env, cfg, oc, ox, oy):
         rt = (
             sym("bot")
             if (al_eq(xv, sym("bot")) or al_eq(yv, sym("bot")))
-            else xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, True))
+            else xa_be_leaf_iv_rf_map(st, env, cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, True))
         )
         rf = (
             sym("bot")
             if (al_eq(xv, sym("bot")) or al_eq(yv, sym("bot")))
-            else xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, None))
+            else xa_be_leaf_iv_rf_map(st, env, cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, None))
         )
         et = (sym("bot") if al_eq(rt, sym("bot")) else xa_be_leaf_iv_env_merge(env, rt))
         ef = (sym("bot") if al_eq(rf, sym("bot")) else xa_be_leaf_iv_env_merge(env, rf))
@@ -1977,12 +2051,12 @@ def xa_be_leaf_iv_br_info(st, p):
     xv = (xa_be_leaf_iv_opv_env(st, env, head(as_)) if al_truthy(cmp_p) else None)
     yv = (xa_be_leaf_iv_opv_env(st, env, nth(1, as_)) if al_truthy(cmp_p) else None)
     rt = (
-        xa_be_leaf_iv_rf_map(cfg, as_, xa_be_leaf_iv_refine(op, xv, yv, True))
+        xa_be_leaf_iv_rf_map(st, env, cfg, as_, xa_be_leaf_iv_refine(op, xv, yv, True))
         if al_truthy(cmp_p)
         else {}
     )
     rf = (
-        xa_be_leaf_iv_rf_map(cfg, as_, xa_be_leaf_iv_refine(op, xv, yv, None))
+        xa_be_leaf_iv_rf_map(st, env, cfg, as_, xa_be_leaf_iv_refine(op, xv, yv, None))
         if al_truthy(cmp_p)
         else {}
     )
@@ -1999,28 +2073,47 @@ def xa_be_leaf_iv_br_info(st, p):
         rf1
     ]
 
+# Add `(ckey o) -> av` to refinement map `m`; when `o = (var vn)` is `(l.sar|l.shr (var w) (i 3))` with `Z(w) = true`
+# under `(st, env)`, also back-propagate the exact 8x word bounds onto `ckey(w)`.
+def xa_be_leaf_iv_rf_add(st, env, cfg, m, o, av):
+    if (al_eq(m, sym("bot")) or al_eq(av, sym("bot"))):
+        return sym("bot")
+    elif (not (pairp(o) and al_eq(head(o), sym("var")))):
+        return m
+    else:
+        vn = nth(1, o)
+        k = xa_be_leaf_iv_ckey(cfg, vn)
+        m1 = xa_be_leaf_iv_env_add(m, k, av)
+        if al_eq(m1.get(k), sym("bot")):
+            return sym("bot")
+        else:
+            sr = xa_be_leaf_iv_sar3_src(cfg, vn, 4)
+            op = (head(sr) if al_truthy(sr) else "")
+            wop = (tail(sr) if al_truthy(sr) else None)
+            wv = (xa_be_leaf_iv_opv_env(st, env, wop) if al_truthy(wop) else None)
+            if (vecp(wv) and al_truthy(xa_be_leaf_iv_z(wv))):
+                wav = (
+                    xa_be_leaf_iv_norm((8 * xa_be_leaf_iv_lo(av)), (8 * xa_be_leaf_iv_hi(av)), 0, xa_be_leaf_iv_umax(), True)
+                    if al_equal(op, "l.sar")
+                    else xa_be_leaf_iv_norm(xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), (8 * xa_be_leaf_iv_ulo(av)), (8 * xa_be_leaf_iv_uhi(av)), True)
+                )
+                wk = xa_be_leaf_iv_ckey(cfg, nth(1, wop))
+                m2 = (sym("bot") if al_eq(wav, sym("bot")) else xa_be_leaf_iv_env_add(m1, wk, wav))
+                if (al_eq(m2, sym("bot")) or al_eq(m2.get(wk), sym("bot"))):
+                    return sym("bot")
+                else:
+                    return m2
+            else:
+                return m1
+
 # Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
-def xa_be_leaf_iv_rf_map(cfg, as_, pr):
+def xa_be_leaf_iv_rf_map(st, env, cfg, as_, pr):
     if al_eq(pr, sym("bot")):
         return sym("bot")
     elif (pr is None):
         return {}
     else:
-        m1 = (
-            map_put({}, xa_be_leaf_iv_ckey(cfg, nth(1, head(as_))), head(pr))
-            if al_eq(head(head(as_)), sym("var"))
-            else {}
-        )
-        o2 = nth(1, as_)
-        if al_eq(head(o2), sym("var")):
-            k2 = xa_be_leaf_iv_ckey(cfg, nth(1, o2))
-            m2 = xa_be_leaf_iv_env_add(m1, k2, tail(pr))
-            if al_eq(m2.get(k2), sym("bot")):
-                return sym("bot")
-            else:
-                return m2
-        else:
-            return m1
+        return xa_be_leaf_iv_rf_add(st, env, cfg, xa_be_leaf_iv_rf_add(st, env, cfg, {}, head(as_), head(pr)), nth(1, as_), tail(pr))
 
 # Refinement map of edge (p, slot), or 'bot when p is unreached or the edge is proven never taken.
 def xa_be_leaf_iv_edge_rf(st, p, slot):
@@ -3365,15 +3458,15 @@ def xa_be_leaf_iv_put_param(st, pe):
             al_bool((not ((not al_eq(old, sym("bot"))) and al_truthy(xa_be_leaf_iv_eqv(v, old)))))
         )
 
-# Store all parameter results; `(st . changed-p)`.
+# Store all parameter results; `(st . changed-keys)`.
 def xa_be_leaf_iv_put_params(st, pl, chg):
     if (pl is None):
         return cons(st, chg)
     else:
         r = xa_be_leaf_iv_put_param(st, head(pl))
-        return xa_be_leaf_iv_put_params(head(r), tail(pl), (chg if al_truthy(chg) else tail(r)))
+        return xa_be_leaf_iv_put_params(head(r), tail(pl), (cons(nth(0, head(pl)), chg) if al_truthy(tail(r)) else chg))
 
-# Store instruction facts monotonically (AVs join, a b1 constant that changes becomes unknown); `(st . changed-p)`.
+# Store instruction facts monotonically (AVs join, a b1 constant that changes becomes unknown); `(st . changed-keys)`.
 def xa_be_leaf_iv_put_facts(st, fs, chg):
     if (fs is None):
         return cons(st, chg)
@@ -3383,24 +3476,24 @@ def xa_be_leaf_iv_put_facts(st, fs, chg):
             bc = st.get("bc")
             old = (bc.get(nth(1, f)) if (nth(1, f) in bc) else sym("none"))
             v = (nth(2, f) if al_eq(old, sym("none")) else (old if al_eq(old, nth(2, f)) else None))
-            return xa_be_leaf_iv_put_facts(map_put(st, "bc", map_put(bc, nth(1, f), v)), tail(fs), (chg if al_truthy(chg) else al_bool((not al_eq(old, v)))))
+            return xa_be_leaf_iv_put_facts(map_put(st, "bc", map_put(bc, nth(1, f), v)), tail(fs), (cons(nth(1, f), chg) if (not al_eq(old, v)) else chg))
         else:
             vals = st.get("vals")
             old = (vals.get(nth(1, f)) if (nth(1, f) in vals) else sym("bot"))
             v = xa_be_leaf_iv_join(old, nth(2, f))
             return xa_be_leaf_iv_put_facts(map_put(st, "vals", map_put(vals, nth(1, f), v)), tail(fs), (
-                chg
-                if al_truthy(chg)
-                else (al_eq(old, sym("bot")) or al_bool((not al_truthy(xa_be_leaf_iv_eqv(v, old)))))
+                cons(nth(1, f), chg)
+                if (al_eq(old, sym("bot")) or (not al_truthy(xa_be_leaf_iv_eqv(v, old))))
+                else chg
             ))
 
-# Evaluate and store instructions i..n-1 of a block under env; `(st . changed-p)`.
+# Evaluate and store instructions i..n-1 of a block under env; `(st . changed-keys)`.
 def xa_be_leaf_iv_put_insts(st, env, insts, i, n, chg):
     if (i >= n):
         return cons(st, chg)
     else:
-        r = xa_be_leaf_iv_put_facts(st, xa_be_leaf_iv_inst_eval(st, env, xa_air_v_inst_at(insts, i)), None)
-        return xa_be_leaf_iv_put_insts(head(r), env, insts, al_wrap((i + 1)), n, (chg if al_truthy(chg) else tail(r)))
+        r = xa_be_leaf_iv_put_facts(st, xa_be_leaf_iv_inst_eval(st, env, xa_air_v_inst_at(insts, i)), chg)
+        return xa_be_leaf_iv_put_insts(head(r), env, insts, al_wrap((i + 1)), n, tail(r))
 
 # Equality of two refinement maps (or 'bot).
 def xa_be_leaf_iv_env_eq(a, b):
@@ -3494,14 +3587,14 @@ def xa_be_leaf_iv_visit(st, b):
             else (al_bool((not (b in eem))) or al_bool((not al_truthy(xa_be_leaf_iv_eenvs_eq(ee, eem.get(b))))))
         )
         st5 = (map_put(st4, "eenv", map_put(eem, b, ee)) if al_truthy(ee_chg) else st4)
+        ck = xa_append_fast(tail(r2), tail(r4))
         if (al_truthy(first) or
             al_truthy(env_chg) or
             al_truthy(imp_chg) or
-            al_truthy(tail(r2)) or
             al_truthy(ef_chg) or
-            al_truthy(tail(r4)) or
-            al_truthy(ee_chg)):
-            return cons(st5, xa_be_leaf_iv_dependents(st5, b, insts))
+            al_truthy(ee_chg) or
+            pairp(ck)):
+            return cons(st5, xa_be_leaf_iv_dependents_ck(st5, b, ck))
         else:
             return cons(st5, None)
 
@@ -3522,13 +3615,13 @@ def xa_be_leaf_iv_ef_drop(ef, ks):
     else:
         return xa_be_leaf_iv_ef_drop(map_del(ef, head(ks)), tail(ks))
 
-# Blocks to revisit after block b changed: CFG successors, readers of b's parameters and definitions, dominator
-# children (their env may inherit from b).
-def xa_be_leaf_iv_dependents(st, b, insts):
+# Blocks to revisit after block b changed: CFG successors, dominator children (inheriting env/imp from b), and
+# readers of only the keys `ck` whose stored `vals`/`bc` entry actually changed (preventing O(V^2) wakeups from
+# unchanged `l.val.bits`/`h.refine` aliases).
+def xa_be_leaf_iv_dependents_ck(st, b, ck):
     cfg = st.get("cfg")
     s1 = xa_be_leaf_iv_ref_tgts(xa_be_leaf_iv_succs(cfg, b), None)
-    nms = xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b)), None)
-    s2 = xa_be_leaf_iv_readers(st, xa_be_leaf_iv_inst_names(insts, 0, xa_air_v_ninsts(insts), nms), s1)
+    s2 = (s1 if (ck is None) else xa_be_leaf_iv_readers(st, ck, s1))
     kids = st.get("kids")
     return xa_append_fast((kids.get(b) if (b in kids) else None), s2)
 
@@ -3538,13 +3631,6 @@ def xa_be_leaf_iv_ref_tgts(rs, acc):
         return acc
     else:
         return xa_be_leaf_iv_ref_tgts(tail(rs), cons(nth(1, head(rs)), acc))
-
-# Destination names of instructions i..n-1 prepended onto acc.
-def xa_be_leaf_iv_inst_names(insts, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_be_leaf_iv_inst_names(insts, al_wrap((i + 1)), n, xa_rev_prepend(xa_be_x64_leaf_names(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), None), acc))
 
 # Blocks reading any name congruent (same key) to a name of nms (including blocks whose `imp` map mentions key k).
 def xa_be_leaf_iv_readers(st, nms, acc):

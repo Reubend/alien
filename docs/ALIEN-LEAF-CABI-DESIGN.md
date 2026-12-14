@@ -295,6 +295,7 @@ trusts AIR `facts` or attributes (`tag0`, `fix`, `range`, `k0`, `k1`).
   - `l.urem` (Wave 4A-1b B0, when `ulo_2 >= 1`): `[0, min(uhi_1, uhi_2 - 1)]` (then bridged), `Z = false`.
   - `l.udiv` (Wave 4A-1b B0, when `ulo_2 >= 1`): `[floor(ulo_1 / uhi_2), floor(uhi_1 / ulo_2)]` (then bridged), `Z = false`.
   - `l.umulh x y`: `[0, floor(uhi_1 * uhi_2 / 2^64)]`. `l.zext` from width `w`: `[0, 2^w - 1]` (for `b1` proven `'true` -> `[1, 1]`, `'false` -> `[0, 0]`).
+  - `l.ctz` / `l.clz` / `l.popcnt` on `i64`: `[0, 64]` on both views (`{64}` / `{64}` / `{0}` when proven zero, `[0, 63]` / `[0, 63]` / `[1, 64]` when proven nonzero; `top` for narrow source widths).
   - **Verified Granlund-Montgomery constant-divisor `u64-rem` (`xa-be-leaf-iv-gm-rem`, Wave 4A-1b B0):** on `l.sub x (l.mul q d)` with immediate `d >= 2` (or its strength-reduced forms `(l.add (l.shl q k) q)`, either order, for `d = 2^k + 1` and `(l.sub (l.shl q k) q)` for `d = 2^k - 1`, `1 <= k <= 62`; every matched product and quotient instruction must have a single `i64` destination), verify `q` computes exact `floor(x / d)` for every unsigned `x <= xhi` (`xhi = min(uhi(x), 2^64 - 1)`, this analysis's own bound on `x`, so the fixup-free bounded-dividend magics `xa-air-opt-kd-div-rw` emits for range-proven dividends also qualify) via either `(l.umulh x m) >> sh` (`M = m`,
     `P = 2^(64 + sh)`) or `(t1 + ((x - t1) >> 1)) >> sh` with `t1 = (l.umulh x m)` (`M = 2^64 + m`, `P = 2^(65 + sh)`), checking the exact arbitrary-precision sufficient inequality `M * d >= P` and `floor(xhi / d) * (M * d - P) + (d - 1) * M < P` (which guarantees
     `0 <= x * M / P - floor(x / d) < 1` for all `x in [0, xhi]`). When verified, meet with `U = [0, min(uhi(x), d - 1)]`.
@@ -337,7 +338,7 @@ trusts AIR `facts` or attributes (`tag0`, `fix`, `range`, `k0`, `k1`).
   - **`buf_diff_32` at `-O2`:** `lv_q_0`, `lv_q_1`, and `lv_q_3` enter at `0` and step `c = 32` in lockstep with `X` (`s = 8`, `ilo = 0`, `xmax = 524280`), so `T = 65535` and each lies in `[0, 2097120]` on the continuation edge (Section 6.1).
 - **Edge-sensitive dominated refinement:**
   - A branch `(br (l.gt x c) bt bf)` refines `x` to `[max(lo, c + 1), hi]` strictly inside blocks dominated by edge `b -> bt` (never across merge joins where another predecessor lacks the fact).
-  - Analogous exact refinements apply for `l.ge`, `l.lt`, `l.le`, `l.eq`, `l.ne` (signed view) and `l.ult`/`l.ule`/`l.ugt`/`l.uge` (unsigned view). A compare of two SSA values refines each operand against the other's bound (`x < y` gives `hi(x) <= hi(y) - 1` and `lo(y) >= lo(x) + 1`).
+  - Analogous exact refinements apply for `l.ge`, `l.lt`, `l.le`, `l.eq`, `l.ne` (signed view) and `l.ult`/`l.ule`/`l.ugt`/`l.uge` (unsigned view). A compare of two SSA values refines each operand against the other's bound (`x < y` gives `hi(x) <= hi(y) - 1` and `lo(y) >= lo(x) + 1`). When a refined operand is `(l.sar|l.shr w 3)` (directly or through single-predecessor non-entry block parameters) and `Z(w) = true`, the exact `8x` scaled bound also refines `ckey(w)`.
 - **Round structure, bounded convergence, and soundness (Sol R3-5):**
   - **Reducibility gate:** before each round, compute Tarjan SCCs of the reachable CFG. Every cyclic SCC MUST have a single header `H` that dominates every node of the SCC, or cloning declines.
     - The check recurses into each SCC with `H`'s incoming backedges removed, so a nested irreducible region is also caught (equivalently, every RPO-retreating edge must target a dominator of its source).
@@ -769,7 +770,7 @@ We therefore use a **positive replayable-prefix whitelist** over real `src/xa_ai
   - **Exact frame/arg-move exception (Sol R2-6):** the blanket FPR/memory ban in prefix ranges has ONE whitelisted class: bit-exact register-to-private-slot moves of the verified frame-layout descriptor (Section 3.6) inside the leaf's own frame. Nothing else that touches an FPR or memory is legal in a prefix range.
     - Tier-2 `arg_save` stores of incoming GPR/XMM/FPR arguments to their descriptor slots, and the bailout restores from those slots, with base `rbp`/`x29` (x86-64 `mov-mr` (3) / `mov-rm` (2), `movsd-mx` (96) / `movsd-xm` (95); AArch64 `str`/`ldr`/`stp-off`/`ldp-off` on `x`/`d` registers via `[x29, #-off]`).
     - `<cs>` saves and restores (`push`/`pop`, AArch64 `stp-off`/`ldp-off` via `[x29, #-off]`).
-    - Private register-allocator spills and reloads of GPRs to descriptor-recorded slots inside `N`.
+    - Private register-allocator spills and reloads of GPRs to descriptor-recorded slots inside `N` (including x86-64 `mov-mi64` op `142`, `mov qword [rbp+off], imm32`; AArch64 uses the framed `"leaf-c-abi"` plan on callee-saved/spill fallbacks so RA spills stay in canonical un-paired `ldur-x`/`stur-x` form).
     - Each whitelisted move is checked against the descriptor: exact register, exact slot offset, `int32`/`imm` range, and slot disjointness. These moves change no MXCSR/FPSR state and touch no foreign memory, so they replay exactly.
   - **Second exception: Wave 4A-3 caller-stack argument loads (Sol R2-6).** A Tier-2 stack-arg leaf (Tests #10/#11) reads its `7..10`th arguments from the caller's ABI slots above the frame. Those reads are legal in a prefix range ONLY when ALL of the following hold:
     - Each is a read-only load at exactly `[rbp + 16 + slot]` (x86-64 SysV/Android and Win64) or `[x29 + 16 + slot]` (AArch64), where `slot` and width `sz` are the parameter's `xa-ffi-classify-args` / `xa-be-a64-classify-args` tuple (Section 3.8), and the frameless `c-sym` entry check reads `[rsp + 8 + slot]` / `[sp + slot]` likewise.
@@ -1733,7 +1734,7 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
 - **AIR & binary size budget:**
   - AIR-H / AIR-L opcodes (`src/xa_air.aln`): **`+0` / `+0`** (`+0.00%`; `"leaf_bail"` is accepted only by the threaded verifier flag, not added to `xa-air-trap-valid-p`).
   - Estimated hand-authored compiler LOC delta: `~1,300-1,900` net LOC (`< +1.0%` of baseline `src/xa_air*.aln` + backend LOC, well within `<= +20%`).
-  - Binary size: `+0 B` on non-`--lib` executables; pre-unbox admission and helper-splice DP accept up to `<= 512` blocks / `<= 2560` AIR-L insts, while emitted leaf clones (`lfn-unpriv`) stay strictly capped post-unbox at `<= 96` blocks / `<= 640` AIR-L insts / `<= 2048` MIR insts per export (Wave 4C).
+  - Binary size: `+0 B` on non-`--lib` executables; pre-unbox admission and helper-splice DP accept up to `<= 768` blocks / `<= 4096` AIR-L insts, while emitted leaf clones (`lfn-unpriv`) stay capped post-unbox at `<= 384` blocks / `<= 3072` AIR-L insts / `<= 2048` MIR insts per export.
 
 ## 7. Phased Implementation Wave Plan and Merge-Blocking Gates
 
@@ -1965,8 +1966,7 @@ git diff --stat origin/main...HEAD
 - **Constant-BigInt tag-6 fold, framed C-stack cap, & x86-64 leaf-clone frame preservation (`src/xa_be_leaf_rw.aln`, `src/xa_be_leaf_frame.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_leaf_unify.aln`, `src/xa_be_x64_api.aln`):**
   - Adds `R1bt` to fold tag-0 fixnum tests on immutable `bigs` BigInt constants `(h.const (data sym))` (tag 6) to the false arm and treats `bigs` `h.const` as side-effect-free
     during `touched` propagation while keeping empty-`data-map` verification on `lfn-unpriv` as the soundness backstop.
-  - Raises the framed C-stack parameter limit from `10` to `16` on x86-64 (SysV and Win64) and AArch64, raises post-unbox clone caps to `192` blocks / `1536` instructions
-    (keeping the `96`-bailout early-cutoff heuristic anchored at `96` and `R10m` merge pass cap at `16`, preserving `< 0.5 s` quiet 500-block stress compiles), and skips
+  - Raises the framed C-stack parameter limit from `10` to `16` on x86-64 (SysV and Win64) and AArch64, raises post-unbox clone caps to `384` blocks / `3072` instructions (with pre-unbox caps `768` blocks / `4096` instructions, changed-key worklist wakeups in `xa-be-leaf-iv-dependents-ck`, `R6` reuse of the interval analysis and touched-effect map (`"r6-an"` / `"r6-tch"`, seeded once before the `R6` pass, kept across in-place conversions, successful checked splits and rejected attempts, cleared on a new round or any applied non-`R6` rule), an `R6` pass that stops once the clone exceeds the block cap, the `96`-bailout early-cutoff heuristic anchored at `96`, `stalled` cutoff triggered above `max-blks`, and `R10m` merge pass cap at `16`, keeping 500-block Tier-0 stress compiles under `1.0 s`), and skips
     `remap-callee-saved` / `cold-call-wrap` / `shrink-wrap` / `compact-raw-frame` for all x86-64 leaf clones (`xa-be-leaf-ctx-of`) so spilling register-arg leaves with
     early-exit guards preserve their canonical entry frame for `xa-be-x64-leaf-ra-unframe`.
 - **Wave 4D verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4d.aln`, `tests/multi_target/leaf_cabi_w4d.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
@@ -2001,7 +2001,7 @@ git diff --stat origin/main...HEAD
     presence) to collapse dead single-predecessor joins exposed by branch pruning, `R9g` to inject explicit W2 `(l.ne d 0)` bail guards before un-witnessed divisions at
     `touched == false`, and `R8nc` to bail non-entry `touched == false` irreducible slow/error blocks (strictly preserving Theorem 2 `NON_PRE` on `l.load` and deferring fast
     `l.alloc`/`R5u64a` blocks ahead of non-deferred slow arms), gated by `xa-be-leaf-ub-r8nc-profitable-p` (`hi(av) >= 0` on `ret (var v)`) so error-only negative-return stubs
-    never emit fake Tier-2 leaves. Pre-unbox admission caps rise to `768` blocks / `4096` insts (`R10m` owner-walk cap `1024`) while post-unbox clone caps remain `192` / `1536`.
+    never emit fake Tier-2 leaves. Pre-unbox admission caps rise to `768` blocks / `4096` insts (`R10m` owner-walk cap `1024`) while post-unbox clone caps remain `192` / `1536` (later raised to `384` / `3072`, Section 6.3).
 - **MIR division verifier upgrades, private spill admission, & 16-byte x86-64 leaf alignment (`src/xa_be_leaf_mir.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_leaf_frame.aln`, `src/xa_be_x64_opts_a.aln`, `src/xa_be_x64_peep.aln`):**
   - Extends `xa-be-x64-leaf-wwalk`/`zwalk` and `xa-be-a64-leaf-wwalk`/`zwalk` with private spill-slot `(cur < 0)` tracking and coinductive loop-invariant backedge closure, fixes
     `xa-be-x64-leaf-div-scan` when the divisor RA home is `rax` (`(gpr . 0)`) via straight-line `'rax` shadow tracking on `b1`, and admits peephole-inverted `je ovf` fallthrough
@@ -2082,7 +2082,7 @@ git diff --stat origin/main...HEAD
   - `tests/multi_target/fixtures/leaf_cabi/pc_w4f3_cap.aln` exercises it end to end.
     - `w4f3_cap_in` needs a 1016 B `UWOP_ALLOC_LARGE` frame. It is Win64 Tier 2 and is run live.
     - `w4f3_cap_out` needs 1032 B. It declines on Win64 even with the opt-in, while staying Tier 2 on the other x86-64 targets.
-  - The leaf clone size caps (192 blocks, 1536 AIR-L and 2048 MIR instructions) keep frames far below the design's former 3968 B bound in practice.
+  - The leaf clone size caps in effect for that evidence (192 blocks, 1536 AIR-L and 2048 MIR instructions; the AIR-L caps are now 384 / 3072, Section 6.3) kept frames far below the design's former 3968 B bound in practice.
   - Other Windows releases are covered by the shared unwinder behavior shown above, not by a live run.
 - **Support policy (per Section 7.6.3):** Win64 Tier 2 stays disabled by default.
   - The `--win64-leaf-tier2` opt-in is qualified for the baseline the live gate covered, Windows 11 23H2 (build 22631).

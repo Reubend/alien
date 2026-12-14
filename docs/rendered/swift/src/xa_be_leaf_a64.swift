@@ -2286,7 +2286,8 @@ func xaBeA64LeafUTryTd(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any?
         let lfn = nth(0, u)
         let tags = nth(1, u)
         let wits = nth(2, u)
-        let plan = (hasStkP != nil ? ["leaf-c-abi", clsList, tags, (td == nil ? xaTgtLookup("aarch64-linux") : td)] : nil)
+        let fplan = ["leaf-c-abi", clsList, tags, (td == nil ? xaTgtLookup("aarch64-linux") : td)]
+        let plan = (hasStkP != nil ? fplan : nil)
         let eps = xaBeLeafEntryParams(ps, tags)
         let fixr = (hasStkP != nil ? xaBeA64LeafFixRegsCls(clsList, tags, nil) : xaBeA64LeafFixRegs(eps, 0, nil))
         let rc = (hasStkP != nil ? xaBeLeafClsRegCounts(clsList, 0, 0) : xaBeLeafCountRegs(ps, 0, 0))
@@ -2308,7 +2309,7 @@ func xaBeA64LeafUTryTd(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any?
         let r1 = ({
             if r0 == nil {
                 return xaBeA64LeafUCloneCheckedEx(
-                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), plan),
+                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), fplan),
                     flbl,
                     cSym,
                     fixr,
@@ -2325,9 +2326,9 @@ func xaBeA64LeafUTryTd(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any?
             }
         }())
         let r = ({
-            if (r1 == nil && hasStkP != nil) {
+            if r1 == nil {
                 return xaBeA64LeafUCloneCheckedEx(
-                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan),
+                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), fplan),
                     flbl,
                     cSym,
                     fixr,

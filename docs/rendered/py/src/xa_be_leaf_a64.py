@@ -2200,11 +2200,8 @@ def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
         lfn = nth(0, u)
         tags = nth(1, u)
         wits = nth(2, u)
-        plan = (
-            [sym("leaf-c-abi"), cls_list, tags, (xa_tgt_lookup("aarch64-linux") if (td is None) else td)]
-            if al_truthy(has_stk_p)
-            else None
-        )
+        fplan = [sym("leaf-c-abi"), cls_list, tags, (xa_tgt_lookup("aarch64-linux") if (td is None) else td)]
+        plan = (fplan if al_truthy(has_stk_p) else None)
         eps = xa_be_leaf_entry_params(ps, tags)
         fixr = (
             xa_be_a64_leaf_fix_regs_cls(cls_list, tags, None)
@@ -2220,13 +2217,13 @@ def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
         mem_p = xa_be_leaf_mem_ok_p(lfn, tags)
         r0 = xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, None, wits)
         r1 = (
-            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, True, mem_p, True, wits)
+            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, True, mem_p, True, wits)
             if (r0 is None)
             else r0
         )
         r = (
-            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, True, wits)
-            if ((r1 is None) and al_truthy(has_stk_p))
+            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, True, wits)
+            if (r1 is None)
             else r1
         )
         if (r is None):

@@ -248,6 +248,10 @@ func xaBeLeafRwOfFnEx(fn any, cps any, cret any, bigs any) any {
 			nil,
 			"an",
 			nil,
+			"r6-an",
+			nil,
+			"r6-tch",
+			nil,
 			"dirty",
 			true,
 			"cps",
@@ -569,7 +573,10 @@ func xaBeLeafRwDelBlk(ref any, bn any) any {
 
 // Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 func xaBeLeafRwDirty(ref any) any {
-	return xaBeLeafIvPuts(ref, []any{"dirty", true, "an", nil, "tch", nil, "tch-stale", nil})
+	return xaBeLeafIvPuts(
+		ref,
+		[]any{"dirty", true, "an", nil, "r6-an", nil, "r6-tch", nil, "tch", nil, "tch-stale", nil},
+	)
 }
 
 // Append a deletion/rewrite record to the accounting log.

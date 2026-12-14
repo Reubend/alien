@@ -1,0 +1,196 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/leaf_large_cap_test.aln -- post-unbox 384-block / 3072-inst leaf clone cap.
+;;;
+;;; Verifies that raising xa-be-leaf-ub-max-blks (192 -> 384) and xa-be-leaf-ub-max-insts (1536 -> 3072) admits large
+;;; pure byte-pattern matchers up to the exact 384-block post-unbox cap while declining matchers above the cap:
+;;;   1. Structural (llvm-nm or nm): `xa_lf_fast_match_45` (203 post-unbox blocks) and `xa_lf_fast_match_384` (384
+;;;      post-unbox blocks) exist on x86-64 Linux (-O2, -O2 --verify-ir), AArch64 Linux (-O2, -O2 --verify-ir),
+;;;      Android x86-64 (-O2), and Windows x64 (-O2); `xa_lf_fast_match_over` (385 post-unbox blocks) never exists.
+;;;   2. Runtime (Linux x86-64 host with gcc): all three exports match the C reference across every pattern arm,
+;;;      near-misses, boundary lengths, and NULL/high pointers; a stack-canary probe proves in-range calls to
+;;;      frameless `match_45` and `match_384` execute the fast clone while noncanonical-pointer calls and `match_over`
+;;;      execute the general path.
+;;; Usage: build/alien-run --lib-dir lib tests/multi_target/leaf_large_cap_test.aln
+
+(import str :as s)
+(import sh :as sh)
+
+;; Generate one cond arm for index k; when extra4 > 0 and k/4 < extra4, shape 0 adds a 4th byte compare (+1 block).
+(def- matcher-arm ((k i64) (extra4 i64)) -> str
+  (let* ((c0 (fx+ 33 (fxmod k 90)))
+         (c1 (fx+ 33 (fxmod (fx+ (fx* k 7) 13) 90)))
+         (c2 (fx+ 33 (fxmod (fx+ (fx* k 11) 29) 90)))
+         (c3 (fx+ 33 (fxmod (fx+ (fx* k 17) 41) 90)))
+         (sh (fxand k 3))
+         (lo (fx+ 33 (fxmod (fx+ (fx* k 5) 11) 60)))
+         (hi (fx+ lo 15))
+         (ret (str (fx+ k 1))))
+    (cond
+      ((and (fx= sh 0) (fx< (fx/ k 4) extra4))
+       (cat "        ((and (fx= b0 " (str c0) ") (fx= b1 " (str c1) ") (fx= b2 " (str c2) ") (fx= b3 " (str c3) ")) " ret ")\n"))
+      ((fx= sh 0)
+       (cat "        ((and (fx= b0 " (str c0) ") (fx= b1 " (str c1) ") (fx= b2 " (str c2) ")) " ret ")\n"))
+      ((fx= sh 1)
+       (cat "        ((and (fx= b0 " (str c0) ") (fx>= b2 " (str lo) ") (fx<= b2 " (str hi) ")) " ret ")\n"))
+      ((fx= sh 2)
+       (cat "        ((and (fx= b0 " (str c0) ") (fx= b1 " (str c1) ") (or (fx= b3 " (str c2) ") (fx= b3 " (str c3) "))) " ret ")\n"))
+      (t
+       (cat "        ((and (fx= b0 " (str c0) ") (fx= b1 " (str c1) ") (fx= b2 " (str c2) ") (fx= b3 " (str c3) ")) " ret ")\n")))))
+
+(def- matcher-arms ((i i64) (n i64) (extra4 i64) (acc str)) -> str
+  (if (fx>= i n) acc (matcher-arms (fx+ i 1) n extra4 (cat acc (matcher-arm i extra4)))))
+
+(def- gen-matcher ((fn-name str) (c-name str) (n-arms i64) (extra4 i64)) -> str
+  (cat "(def " fn-name " ((p int) (n i64)) -> i64 (!ffi)\n"
+       "  (if (or (<= p 0) (fx< n 4) (fx> n 4096))\n"
+       "    -1\n"
+       "    (let ((b0 (ffi-read-u8 p 0)) (b1 (ffi-read-u8 p 1))\n"
+       "          (b2 (ffi-read-u8 p 2)) (b3 (ffi-read-u8 p 3)))\n"
+       "      (cond\n"
+       (matcher-arms 0 n-arms extra4 "")
+       "        (t 0)))))\n"
+       "(export-c \"" c-name "\" " fn-name " ((p c-ptr) (n i32)) -> i64)\n"))
+
+;; Fixture: 203-block matcher (above old 192 cap), 384-block matcher (exact new cap), 385-block matcher (above cap).
+(def- fixture-src () -> str
+  (cat (gen-matcher "match-45" "match_45" 45 0)
+       (gen-matcher "match-384" "match_384" 85 1)
+       (gen-matcher "match-over" "match_over" 85 2)))
+
+;; C host: parity against reference C evaluator across all arms, misses, bounds, and stack-canary fast/slow probe.
+(def- host-c () -> str
+  (cat "#include <stdint.h>\n#include <stdio.h>\n"
+       "int32_t alien_lib_init(void);\n"
+       "int64_t match_45(const uint8_t *, int32_t);\n"
+       "int64_t match_384(const uint8_t *, int32_t);\n"
+       "int64_t match_over(const uint8_t *, int32_t);\n"
+       "extern int64_t probe2(void *fn, uintptr_t p, int32_t n);\n"
+       "__asm__(\".text\\n.globl probe2\\n.type probe2,@function\\nprobe2:\\n  pushq %rbx\\n  movq %rdi, %rax\\n\"\n"
+       "  \"  movq %rsi, %rdi\\n  movl %edx, %esi\\n  movabsq $0x5a5a5a5a5a5a5a5a, %r10\\n\"\n"
+       "  \"  leaq -512(%rsp), %r11\\n  leaq -16(%rsp), %rcx\\n\"\n"
+       "  \"1:\\n  movq %r10, (%r11)\\n  addq $8, %r11\\n  cmpq %rcx, %r11\\n  jbe 1b\\n  callq *%rax\\n\"\n"
+       "  \"  xorl %ebx, %ebx\\n  movabsq $0x5a5a5a5a5a5a5a5a, %r10\\n  leaq -512(%rsp), %r11\\n  leaq -16(%rsp), %rcx\\n\"\n"
+       "  \"2:\\n  cmpq %r10, (%r11)\\n  je 3f\\n  movl $1, %ebx\\n3:\\n  addq $8, %r11\\n  cmpq %rcx, %r11\\n  jbe 2b\\n\"\n"
+       "  \"  movq %rbx, %rax\\n  popq %rbx\\n  ret\\n.size probe2, .-probe2\\n\");\n"
+       "static int64_t ref_match(const uint8_t *p, int32_t n, int n_arms, int extra4) {\n"
+       "  if (!p || n < 4 || n > 4096) return -1;\n"
+       "  int b0 = p[0], b1 = p[1], b2 = p[2], b3 = p[3];\n"
+       "  for (int k = 0; k < n_arms; k++) {\n"
+       "    int c0 = 33 + (k % 90), c1 = 33 + ((k * 7 + 13) % 90);\n"
+       "    int c2 = 33 + ((k * 11 + 29) % 90), c3 = 33 + ((k * 17 + 41) % 90);\n"
+       "    int sh = k & 3, lo = 33 + ((k * 5 + 11) % 60), hi = lo + 15;\n"
+       "    if (sh == 0 && (k / 4) < extra4) { if (b0 == c0 && b1 == c1 && b2 == c2 && b3 == c3) return k + 1; }\n"
+       "    else if (sh == 0) { if (b0 == c0 && b1 == c1 && b2 == c2) return k + 1; }\n"
+       "    else if (sh == 1) { if (b0 == c0 && b2 >= lo && b2 <= hi) return k + 1; }\n"
+       "    else if (sh == 2) { if (b0 == c0 && b1 == c1 && (b3 == c2 || b3 == c3)) return k + 1; }\n"
+       "    else { if (b0 == c0 && b1 == c1 && b2 == c2 && b3 == c3) return k + 1; }\n"
+       "  }\n"
+       "  return 0;\n"
+       "}\n"
+       "int main(void) {\n"
+       "  if (alien_lib_init() != 0) return 2;\n"
+       "  long bad = 0, n = 0;\n"
+       "  uint8_t buf[4];\n"
+       "  for (int k = 0; k < 90; k++) {\n"
+       "    buf[0] = (uint8_t)(33 + (k % 90)); buf[1] = (uint8_t)(33 + ((k * 7 + 13) % 90));\n"
+       "    buf[2] = (uint8_t)(33 + ((k * 11 + 29) % 90)); buf[3] = (uint8_t)(33 + ((k * 17 + 41) % 90));\n"
+       "    n += 3;\n"
+       "    bad += match_45(buf, 4) != ref_match(buf, 4, 45, 0);\n"
+       "    bad += match_384(buf, 4) != ref_match(buf, 4, 85, 1);\n"
+       "    bad += match_over(buf, 4) != ref_match(buf, 4, 85, 2);\n"
+       "    buf[2] = (uint8_t)(33 + ((k * 5 + 11) % 60));\n"
+       "    n += 3;\n"
+       "    bad += match_45(buf, 16) != ref_match(buf, 16, 45, 0);\n"
+       "    bad += match_384(buf, 16) != ref_match(buf, 16, 85, 1);\n"
+       "    bad += match_over(buf, 16) != ref_match(buf, 16, 85, 2);\n"
+       "    buf[3] = 0;\n"
+       "    n += 3;\n"
+       "    bad += match_45(buf, 4096) != ref_match(buf, 4096, 45, 0);\n"
+       "    bad += match_384(buf, 4096) != ref_match(buf, 4096, 85, 1);\n"
+       "    bad += match_over(buf, 4096) != ref_match(buf, 4096, 85, 2);\n"
+       "  }\n"
+       "  int32_t badlens[4] = {-1, 0, 3, 4097};\n"
+       "  buf[0] = 33; buf[1] = 46; buf[2] = 62; buf[3] = 74;\n"
+       "  for (int i = 0; i < 4; i++) {\n"
+       "    n += 3;\n"
+       "    bad += match_45(buf, badlens[i]) != -1;\n"
+       "    bad += match_384(buf, badlens[i]) != -1;\n"
+       "    bad += match_over(buf, badlens[i]) != -1;\n"
+       "  }\n"
+       "  n += 3;\n"
+       "  bad += match_45(NULL, 4) != -1; bad += match_384(NULL, 4) != -1; bad += match_over(NULL, 4) != -1;\n"
+       "  uintptr_t hi = (uintptr_t)1ULL << 56;\n"
+       "  n += 3;\n"
+       "  bad += match_45((const uint8_t *)hi, 0) != -1;\n"
+       "  bad += match_384((const uint8_t *)hi, 0) != -1;\n"
+       "  bad += match_over((const uint8_t *)hi, 0) != -1;\n"
+       "  long fast = (probe2((void *)match_45, (uintptr_t)buf, 4) == 0)\n"
+       "            + (probe2((void *)match_384, (uintptr_t)buf, 4) == 0);\n"
+       "  long slow = (probe2((void *)match_45, hi, 0) == 1)\n"
+       "            + (probe2((void *)match_384, hi, 0) == 1)\n"
+       "            + (probe2((void *)match_over, (uintptr_t)buf, 4) == 1);\n"
+       "  printf(\"FAST %ld/2 SLOW %ld/3 CHECKED %ld BAD %ld\\n\", fast, slow, n, bad);\n"
+       "  return bad != 0 || fast != 2 || slow != 3;\n"
+       "}\n"))
+
+(def- check ((st (pair i64 i64)) (ok bool) (name str) (detail str)) -> (pair i64 i64) !io
+  (if ok
+    (progn (print (cat "[PASS] " name)) (cons (fx+ (car st) 1) (cdr st)))
+    (progn (print-err (cat "[FAIL] " name ": " detail)) (cons (car st) (fx+ (cdr st) 1)))))
+
+(def- syms ((obj str)) -> str (!io !fs-ro !exec)
+  (let* ((ln (or (sh/which "llvm-nm") (if (fx= (at (sh/exec-cmd (list "test" "-x" "/opt/llvm/bin/llvm-nm") "") 0) 0) "/opt/llvm/bin/llvm-nm" nil)))
+         (r (if (null ln) (vec 1 "" "") (sh/exec-cmd (list ln obj) ""))))
+    (if (fx= (at r 0) 0)
+      (at r 1)
+      (let ((nm (sh/which "nm")))
+        (if (null nm) "" (at (sh/exec-cmd (list nm obj) "") 1))))))
+
+(def- obj-case ((wd str) (st (pair i64 i64)) (tag str) (flags (list str))) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((o (sh/path-join wd (cat tag ".o")))
+         (r (sh/exec-cmd (append (list "build/alien" "--lib" "--caps" "ffi" "--strict-types" "--strict-c-abi"
+                                       "--file" (sh/path-join wd "cap.aln") "--out-obj" o) flags) ""))
+         (ls (if (fx= (at r 0) 0) (syms o) "")))
+    (cond
+      ((not (fx= (at r 0) 0)) (check st nil (cat tag " fixture builds") (at r 2)))
+      ((equal ls "") (progn (print (cat "[SKIP] " tag " fast-clone check: no nm tool")) st))
+      (t (check st (and (s/contains ls "xa_lf_fast_match_45")
+                        (s/contains ls "xa_lf_fast_match_384")
+                        (not (s/contains ls "xa_lf_fast_match_over")))
+           (cat tag ": 203-blk and 384-blk matchers emit xa_lf_fast_*; 385-blk matcher declines") ls)))))
+
+(def- run-case ((wd str) (st (pair i64 i64)) (gcc str)) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((o (sh/path-join wd "rt.o"))
+         (exe (sh/path-join wd "rt"))
+         (c1 (sh/exec-cmd (list "build/alien" "-O2" "--lib" "--caps" "ffi" "--strict-types" "--strict-c-abi"
+                                "--file" (sh/path-join wd "cap.aln") "--out-obj" o) ""))
+         (c2 (if (fx= (at c1 0) 0)
+               (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" (sh/path-join wd "host.c") o "-lpthread" "-lm" "-o" exe) "")
+               c1))
+         (r (if (fx= (at c2 0) 0) (sh/exec-cmd (list exe) "") c2)))
+    (check st (and (fx= (at r 0) 0) (s/contains (at r 1) "BAD 0")
+                   (s/contains (at r 1) "FAST 2/2") (s/contains (at r 1) "SLOW 3/3"))
+      "x86-64 -O2: live C parity across all arms/bounds plus fast/slow stack-canary probe"
+      (cat (at r 1) (at r 2)))))
+
+(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
+  (let ((wd (sh/mktemp-dir "leaf_large_cap")))
+    (if (null wd)
+      (error "leaf_large_cap_test: mktemp-dir failed")
+      (let* ((_w1 (write-file (sh/path-join wd "cap.aln") (fixture-src)))
+             (_w2 (write-file (sh/path-join wd "host.c") (host-c)))
+             (st0 (cons 0 0))
+             (st1 (obj-case wd st0 "x86-64-linux -O2" (list "-O2" "--target" "x86-64-linux")))
+             (st2 (obj-case wd st1 "x86-64-linux -O2 --verify-ir" (list "-O2" "--verify-ir" "--target" "x86-64-linux")))
+             (st3 (obj-case wd st2 "aarch64-linux -O2" (list "-O2" "--target" "aarch64-linux")))
+             (st4 (obj-case wd st3 "aarch64-linux -O2 --verify-ir" (list "-O2" "--verify-ir" "--target" "aarch64-linux")))
+             (st5 (obj-case wd st4 "x86-64-linux-android -O2" (list "-O2" "--target" "x86-64-linux-android")))
+             (st6 (obj-case wd st5 "x86-64-pc-windows-msvc -O2" (list "-O2" "--target" "x86-64-pc-windows-msvc")))
+             (gcc (sh/which "gcc"))
+             (arch (s/trim (at (sh/exec-cmd (list "uname" "-m") "") 1)))
+             (st7 (if (or (null gcc) (not (equal arch "x86_64")))
+                    (progn (print "[SKIP] x86-64 runtime parity: needs gcc on a Linux x86-64 host") st6)
+                    (run-case wd st6 gcc)))
+             (_rm (sh/rm-rf wd)))
+        (print (cat "=== leaf_large_cap_test: PASS=" (str (car st7)) " FAIL=" (str (cdr st7)) " ==="))
+        (if (fx= (cdr st7) 0) 0 (error "leaf_large_cap_test failed"))))))

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 159 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 160 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_ub_step/2, xa_be_leaf_ub_try/2, xa_be_leaf_ub_try_each/4, xa_be_leaf_ub_shared_cold/2, xa_be_leaf_ub_shared_cold_acc/4, xa_be_leaf_ub_blks_by_top/3, xa_be_leaf_ub_blks_by_top_acc/4, xa_be_leaf_ub_has_u64_big_p/1, xa_be_leaf_ub_has_u64_big_ks/2, xa_be_leaf_ub_defer_r8_u64_p/2, xa_be_leaf_ub_defer_is_p/3, xa_be_leaf_ub_bail_cands_tch/4, xa_be_leaf_ub_bail_cands_raw/4, xa_be_leaf_ub_bail_step/2, xa_be_leaf_ub_bail_fix/4, xa_be_leaf_ub_has_rtsym_p/3, xa_be_leaf_ub_is_rtsym_p/2, xa_be_leaf_ub_r3_cands/1, xa_be_leaf_ub_r3_cands_acc/4, xa_be_leaf_ub_r3w_cands/1, xa_be_leaf_ub_r3w_cands_acc/4, xa_be_leaf_ub_r5u_cands/3, xa_be_leaf_ub_r5u_is/2, xa_be_leaf_ub_has_bool_seed_p/1, xa_be_leaf_ub_has_bconst_ns/2, xa_be_leaf_ub_has_bconst_is/1, xa_be_leaf_ub_has_f64_box_p/1, xa_be_leaf_ub_has_fbox_ns/2, xa_be_leaf_ub_has_fbox_is/1, xa_be_leaf_ub_insts_where/5, xa_be_leaf_ub_iw/4, xa_be_leaf_ub_dead_params/3, xa_be_leaf_ub_dead_params_uc/4, xa_be_leaf_ub_dp/5, xa_be_leaf_ub_try_dps/3, xa_be_leaf_ub_dead_dsts/1, xa_be_leaf_ub_dd_blks/4, xa_be_leaf_ub_dd_is/3, xa_be_leaf_ub_dd_all_zero_p/2, xa_be_leaf_ub_dce/3, xa_be_leaf_ub_phase0/1, xa_be_leaf_ub_carriers/2, xa_be_leaf_ub_warm/1, xa_be_leaf_ub_keep_w2_map/1, xa_be_leaf_ub_kw2_blks/5, xa_be_leaf_ub_kw2_is/6, xa_be_leaf_ub_kw2_arm_ok_p/2, xa_be_leaf_ub_r1_cands/3, xa_be_leaf_ub_sp_blks/1, xa_be_leaf_ub_sp_loop/4, xa_be_leaf_ub_round/2, xa_be_leaf_ub_merge_cands/1, xa_be_leaf_ub_mc_loop/4, xa_be_leaf_ub_merge/3, xa_be_leaf_ub_count_bails/3, xa_be_leaf_ub_irred_count/1, xa_be_leaf_ub_ic_loop/5, xa_be_leaf_ub_rounds/4, xa_be_leaf_ub_finish/2, xa_be_leaf_ub_op_ok_p/1, xa_be_leaf_ub_ptr_p/2, xa_be_leaf_ub_inst_ok_p/2, xa_be_leaf_ub_insts_ok_p/2, xa_be_leaf_ub_is_ok_p/2, xa_be_leaf_ub_terms_ok_p/3, xa_be_leaf_ub_vals_fx_p/3, xa_be_leaf_ub_blk_vals_fx_p/3, xa_be_leaf_ub_val_names/2, xa_be_leaf_ub_val_dsts/2, xa_be_leaf_ub_names_fx_p/3, xa_be_leaf_ub_tags_ok_p/2, xa_be_leaf_ub_has_bail_p/2, xa_be_leaf_ub_has_i2p_p/1, xa_be_leaf_ub_final_ok_p/1, xa_be_leaf_ub_used_eff/1, xa_be_leaf_ub_retreat_p/3, xa_be_leaf_ub_retreat_rs/3, xa_be_leaf_ub_mk_unpriv/1, xa_be_leaf_ub_inst_key/1, xa_be_leaf_ub_term_key/1, xa_be_leaf_ub_insts_key/4, xa_be_leaf_ub_blk_key/1, xa_be_leaf_ub_blks_key/4, xa_be_leaf_ub_fn_equal_p/2, xa_be_leaf_ub_effects/4, xa_be_leaf_ub_origin/2, xa_be_leaf_ub_deleted/3, xa_be_leaf_ub_r8_p/2, xa_be_leaf_ub_eff_sfx/3, xa_be_leaf_ub_eff_init/4, xa_be_leaf_ub_eff_r0/4, xa_be_leaf_ub_eff_replay/3, xa_be_leaf_ub_effects_ok_p/3, xa_be_leaf_ub_blk_index/3, xa_be_leaf_ub_effects_chk/5, xa_be_leaf_ub_eff_split/3, xa_be_leaf_ub_exit_maps/5, xa_be_leaf_ub_owner_memo/3, xa_be_leaf_ub_owner_walk/5, xa_be_leaf_ub_memo_fill/3, xa_be_leaf_ub_exits_ok_p/3, xa_be_leaf_ub_exits_blks/8, xa_be_leaf_ub_replay/2, xa_be_leaf_mod_data_pack/1, xa_be_leaf_mod_bigs/2, xa_be_leaf_md_vdm/1, xa_be_leaf_md_bigs/1, xa_be_leaf_idx_mod_data/1, xa_be_leaf_ub_verify_fn/5, xa_be_leaf_ub_verify_fn_ref/5, xa_be_leaf_ub_verify_fn_ref_data/6, xa_be_leaf_ub_wits/2, xa_be_leaf_ub_wits_b/4, xa_be_leaf_ub_wits_is/4, xa_be_leaf_ub_verify_air_dm_p/3, xa_be_leaf_ub_verify_air_p/2, xa_be_leaf_ub_pre_max_blks/0, xa_be_leaf_ub_pre_max_insts/0, xa_be_leaf_ub_max_blks/0, xa_be_leaf_ub_max_insts/0, xa_be_leaf_ub_ninsts/4, xa_be_leaf_ub_pre_size_ok_p/1, xa_be_leaf_ub_size_ok_p/1, xa_be_leaf_ub_sig_p/2, xa_be_leaf_ub_cps_ok_p/1, xa_be_leaf_ub_r8nc_idom_scan/6, xa_be_leaf_ub_dom_any_tch_p/6, xa_be_leaf_ub_r8nc_cands/1, xa_be_leaf_ub_r8nc_nondef/3, xa_be_leaf_ub_r8nc_scan/4, xa_be_leaf_ub_irred_bidxs/4, xa_be_leaf_ub_dom_any_p/3, xa_be_leaf_ub_r8nc_dom_scan/6, xa_be_leaf_ub_r8nc_phase/5, xa_be_leaf_ub_r8nc_profitable_p/1, xa_be_leaf_ub_has_mem_op_p/2, xa_be_leaf_ub_is_mem_p/1, xa_be_leaf_ub_has_good_ret_p/4, xa_be_leaf_ub_search_data/4, xa_be_leaf_ub_search/3, xa_be_leaf_unify_data/4, xa_be_leaf_unify/3, xa_be_leaf_ub_attrs_delta_p/2, xa_be_leaf_fn_has_bail_p/1, xa_be_leaf_fn_bail_blks/2, xa_be_leaf_ub_tag_list/2, xa_be_leaf_ub_tag_list_acc/3, xa_be_leaf_unbox_air_tags/3, xa_be_leaf_unify_mod_data/5, xa_be_leaf_unify_mod/4, xa_be_leaf_unbox_air_wits_mod_data/5, xa_be_leaf_unbox_air_wits_mod/4, xa_be_leaf_unbox_air_wits/3, xa_be_leaf_unbox_air/3, xa_be_leaf_legacy_tags_p/1, xa_be_leaf_entry_params/2, xa_be_leaf_entry_params_acc/3, xa_be_leaf_tagged_fty_p/1, xa_be_leaf_clone_ret_ty/1]).
+-export([xa_be_leaf_ub_step/2, xa_be_leaf_ub_try/2, xa_be_leaf_ub_try_each/4, xa_be_leaf_ub_try_each_capped/4, xa_be_leaf_ub_shared_cold/2, xa_be_leaf_ub_shared_cold_acc/4, xa_be_leaf_ub_blks_by_top/3, xa_be_leaf_ub_blks_by_top_acc/4, xa_be_leaf_ub_has_u64_big_p/1, xa_be_leaf_ub_has_u64_big_ks/2, xa_be_leaf_ub_defer_r8_u64_p/2, xa_be_leaf_ub_defer_is_p/3, xa_be_leaf_ub_bail_cands_tch/4, xa_be_leaf_ub_bail_cands_raw/4, xa_be_leaf_ub_bail_step/2, xa_be_leaf_ub_bail_fix/4, xa_be_leaf_ub_has_rtsym_p/3, xa_be_leaf_ub_is_rtsym_p/2, xa_be_leaf_ub_r3_cands/1, xa_be_leaf_ub_r3_cands_acc/4, xa_be_leaf_ub_r3w_cands/1, xa_be_leaf_ub_r3w_cands_acc/4, xa_be_leaf_ub_r5u_cands/3, xa_be_leaf_ub_r5u_is/2, xa_be_leaf_ub_has_bool_seed_p/1, xa_be_leaf_ub_has_bconst_ns/2, xa_be_leaf_ub_has_bconst_is/1, xa_be_leaf_ub_has_f64_box_p/1, xa_be_leaf_ub_has_fbox_ns/2, xa_be_leaf_ub_has_fbox_is/1, xa_be_leaf_ub_insts_where/5, xa_be_leaf_ub_iw/4, xa_be_leaf_ub_dead_params/3, xa_be_leaf_ub_dead_params_uc/4, xa_be_leaf_ub_dp/5, xa_be_leaf_ub_try_dps/3, xa_be_leaf_ub_dead_dsts/1, xa_be_leaf_ub_dd_blks/4, xa_be_leaf_ub_dd_is/3, xa_be_leaf_ub_dd_all_zero_p/2, xa_be_leaf_ub_dce/3, xa_be_leaf_ub_phase0/1, xa_be_leaf_ub_carriers/2, xa_be_leaf_ub_warm/1, xa_be_leaf_ub_keep_w2_map/1, xa_be_leaf_ub_kw2_blks/5, xa_be_leaf_ub_kw2_is/6, xa_be_leaf_ub_kw2_arm_ok_p/2, xa_be_leaf_ub_r1_cands/3, xa_be_leaf_ub_sp_blks/1, xa_be_leaf_ub_sp_loop/4, xa_be_leaf_ub_round/2, xa_be_leaf_ub_merge_cands/1, xa_be_leaf_ub_mc_loop/4, xa_be_leaf_ub_merge/3, xa_be_leaf_ub_count_bails/3, xa_be_leaf_ub_irred_count/1, xa_be_leaf_ub_ic_loop/5, xa_be_leaf_ub_rounds/4, xa_be_leaf_ub_finish/2, xa_be_leaf_ub_op_ok_p/1, xa_be_leaf_ub_ptr_p/2, xa_be_leaf_ub_inst_ok_p/2, xa_be_leaf_ub_insts_ok_p/2, xa_be_leaf_ub_is_ok_p/2, xa_be_leaf_ub_terms_ok_p/3, xa_be_leaf_ub_vals_fx_p/3, xa_be_leaf_ub_blk_vals_fx_p/3, xa_be_leaf_ub_val_names/2, xa_be_leaf_ub_val_dsts/2, xa_be_leaf_ub_names_fx_p/3, xa_be_leaf_ub_tags_ok_p/2, xa_be_leaf_ub_has_bail_p/2, xa_be_leaf_ub_has_i2p_p/1, xa_be_leaf_ub_final_ok_p/1, xa_be_leaf_ub_used_eff/1, xa_be_leaf_ub_retreat_p/3, xa_be_leaf_ub_retreat_rs/3, xa_be_leaf_ub_mk_unpriv/1, xa_be_leaf_ub_inst_key/1, xa_be_leaf_ub_term_key/1, xa_be_leaf_ub_insts_key/4, xa_be_leaf_ub_blk_key/1, xa_be_leaf_ub_blks_key/4, xa_be_leaf_ub_fn_equal_p/2, xa_be_leaf_ub_effects/4, xa_be_leaf_ub_origin/2, xa_be_leaf_ub_deleted/3, xa_be_leaf_ub_r8_p/2, xa_be_leaf_ub_eff_sfx/3, xa_be_leaf_ub_eff_init/4, xa_be_leaf_ub_eff_r0/4, xa_be_leaf_ub_eff_replay/3, xa_be_leaf_ub_effects_ok_p/3, xa_be_leaf_ub_blk_index/3, xa_be_leaf_ub_effects_chk/5, xa_be_leaf_ub_eff_split/3, xa_be_leaf_ub_exit_maps/5, xa_be_leaf_ub_owner_memo/3, xa_be_leaf_ub_owner_walk/5, xa_be_leaf_ub_memo_fill/3, xa_be_leaf_ub_exits_ok_p/3, xa_be_leaf_ub_exits_blks/8, xa_be_leaf_ub_replay/2, xa_be_leaf_mod_data_pack/1, xa_be_leaf_mod_bigs/2, xa_be_leaf_md_vdm/1, xa_be_leaf_md_bigs/1, xa_be_leaf_idx_mod_data/1, xa_be_leaf_ub_verify_fn/5, xa_be_leaf_ub_verify_fn_ref/5, xa_be_leaf_ub_verify_fn_ref_data/6, xa_be_leaf_ub_wits/2, xa_be_leaf_ub_wits_b/4, xa_be_leaf_ub_wits_is/4, xa_be_leaf_ub_verify_air_dm_p/3, xa_be_leaf_ub_verify_air_p/2, xa_be_leaf_ub_pre_max_blks/0, xa_be_leaf_ub_pre_max_insts/0, xa_be_leaf_ub_max_blks/0, xa_be_leaf_ub_max_insts/0, xa_be_leaf_ub_ninsts/4, xa_be_leaf_ub_pre_size_ok_p/1, xa_be_leaf_ub_size_ok_p/1, xa_be_leaf_ub_sig_p/2, xa_be_leaf_ub_cps_ok_p/1, xa_be_leaf_ub_r8nc_idom_scan/6, xa_be_leaf_ub_dom_any_tch_p/6, xa_be_leaf_ub_r8nc_cands/1, xa_be_leaf_ub_r8nc_nondef/3, xa_be_leaf_ub_r8nc_scan/4, xa_be_leaf_ub_irred_bidxs/4, xa_be_leaf_ub_dom_any_p/3, xa_be_leaf_ub_r8nc_dom_scan/6, xa_be_leaf_ub_r8nc_phase/5, xa_be_leaf_ub_r8nc_profitable_p/1, xa_be_leaf_ub_has_mem_op_p/2, xa_be_leaf_ub_is_mem_p/1, xa_be_leaf_ub_has_good_ret_p/4, xa_be_leaf_ub_search_data/4, xa_be_leaf_ub_search/3, xa_be_leaf_unify_data/4, xa_be_leaf_unify/3, xa_be_leaf_ub_attrs_delta_p/2, xa_be_leaf_fn_has_bail_p/1, xa_be_leaf_fn_bail_blks/2, xa_be_leaf_ub_tag_list/2, xa_be_leaf_ub_tag_list_acc/3, xa_be_leaf_unbox_air_tags/3, xa_be_leaf_unify_mod_data/5, xa_be_leaf_unify_mod/4, xa_be_leaf_unbox_air_wits_mod_data/5, xa_be_leaf_unbox_air_wits_mod/4, xa_be_leaf_unbox_air_wits/3, xa_be_leaf_unbox_air/3, xa_be_leaf_legacy_tags_p/1, xa_be_leaf_entry_params/2, xa_be_leaf_entry_params_acc/3, xa_be_leaf_tagged_fty_p/1, xa_be_leaf_clone_ret_ty/1]).
 
 %% Apply one script step `(round rule a b)` to ref through its checked applier, returning the new ref or 'fail. A step
 %% of a later round first discards the cached analysis, so every round re-proves on a fresh post-fixpoint.
@@ -9,9 +9,15 @@ xa_be_leaf_ub_step(Ref, Step) ->
     Rule = al_nth(1, Step),
     A = al_nth(2, Step),
     B = al_nth(3, Step),
-    Ref0 = case (Rnd > maps:get("round", Ref, nil)) of
-        true -> xa_be_leaf_rw_dirty(al_put(Ref, "round", Rnd));
-        false -> Ref
+    Ref0 = begin
+        R0 = case (Rnd > maps:get("round", Ref, nil)) of
+            true -> xa_be_leaf_rw_dirty(al_put(Ref, "round", Rnd));
+            false -> Ref
+        end,
+        case ((Rule =:= r6) orelse al_null(maps:get("r6-an", R0, nil))) of
+            true -> R0;
+            false -> al_put(al_put(R0, "r6-an", nil), "r6-tch", nil)
+        end
     end,
     case (Rnd < maps:get("round", Ref, nil)) of
         true -> fail;
@@ -126,6 +132,16 @@ xa_be_leaf_ub_try_each(S, Rnd, Rule, Xs) ->
     case ((Xs =:= nil orelse Xs =:= []) orelse (al_nth(3, S) =< 0)) of
         true -> S;
         false -> xa_be_leaf_ub_try_each(xa_be_leaf_ub_try(S, [Rnd, Rule, al_car(Xs)]), Rnd, Rule, al_cdr(Xs))
+    end.
+
+%% xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+%% blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+xa_be_leaf_ub_try_each_capped(S, Rnd, Rule, Xs) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse
+        (al_nth(3, S) =< 0) orelse
+        (xa_list_len(maps:get("order", al_nth(0, S), nil)) > xa_be_leaf_ub_max_blks())) of
+        true -> S;
+        false -> xa_be_leaf_ub_try_each_capped(xa_be_leaf_ub_try(S, [Rnd, Rule, al_car(Xs)]), Rnd, Rule, al_cdr(Xs))
     end.
 
 %% Blocks of ref carrying `cold` with at least two incoming references (Step 3b candidates; O(N) via `pc`).
@@ -296,7 +312,7 @@ xa_be_leaf_ub_bail_fix(S, R, Fuel, DidNondef) ->
                         end,
                         al_nth(3, S1)
                     ],
-                    Over = (xa_be_leaf_ub_count_bails(al_nth(0, S2), maps:get("order", al_nth(0, S2), nil), 0) >= xa_be_leaf_ub_max_blks()),
+                    Over = (xa_be_leaf_ub_count_bails(al_nth(0, S2), maps:get("order", al_nth(0, S2), nil), 0) >= 96),
                     case ((not al_truthy(al_nth(2, S1))) orelse
                         al_truthy(Over) orelse
                         (not al_truthy(maps:get("tch-stale", al_nth(0, S2), nil)))) of
@@ -1012,7 +1028,7 @@ xa_be_leaf_ub_ic_loop(Ref, Ns, Entry, Pc, Acc) ->
 
 %% Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
 %% batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
-%% non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+%% non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
 %% Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
 %% cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 xa_be_leaf_ub_rounds(S, R, Cap, PrevIr) ->
@@ -1029,7 +1045,7 @@ xa_be_leaf_ub_rounds(S, R, Cap, PrevIr) ->
     Maxb = xa_be_leaf_ub_max_blks(),
     OverBail = (xa_be_leaf_ub_count_bails(Ref2, maps:get("order", Ref2, nil), 0) >= 96),
     Stalled = ((R >= 3) andalso
-        (CurIr > al_wrap((2 * Maxb))) andalso
+        (CurIr > Maxb) andalso
         (al_wrap((4 * al_wrap((PrevIr - CurIr)))) < al_wrap((PrevIr - Maxb)))),
     case (al_truthy(OverBail) orelse al_truthy(Stalled)) of
         true -> al_cons([Ref2, al_nth(1, S2), al_nth(2, S2), 0], R);
@@ -1049,11 +1065,12 @@ xa_be_leaf_ub_finish(S, F) ->
         false -> S
     end,
     S0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(al_put(al_nth(0, Sm), "round", F)), al_nth(1, Sm), nil, al_nth(3, Sm)]),
-    S1 = xa_be_leaf_ub_try_each(
-        S0,
+    S0r = [xa_be_leaf_rw_r6_seed(al_nth(0, S0)), al_nth(1, S0), al_nth(2, S0), al_nth(3, S0)],
+    S1 = xa_be_leaf_ub_try_each_capped(
+        S0r,
         F,
         r6,
-        xa_be_leaf_ub_blks_by_top(al_nth(0, S0), maps:get("order", al_nth(0, S0), nil), "ret")
+        xa_be_leaf_ub_blks_by_top(al_nth(0, S0r), maps:get("order", al_nth(0, S0r), nil), "ret")
     ),
     S2 = xa_be_leaf_ub_try(S1, [F, r6final]),
     S2g = xa_be_leaf_ub_try_each(
@@ -1620,7 +1637,7 @@ xa_be_leaf_ub_eff_r0(Orig, Copies, Base, Em) ->
 
 %% Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
 %% (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
-%% entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+%% entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
 %% ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
 %% returns 'fail if any merge or deletion misses a block/effect.
 xa_be_leaf_ub_eff_replay(Es, Em, R8) ->
@@ -2111,10 +2128,10 @@ xa_be_leaf_ub_pre_max_insts() ->
     4096.
 
 xa_be_leaf_ub_max_blks() ->
-    192.
+    384.
 
 xa_be_leaf_ub_max_insts() ->
-    1536.
+    3072.
 
 xa_be_leaf_ub_ninsts(Bs, I, N, Acc) ->
     case (I >= N) of

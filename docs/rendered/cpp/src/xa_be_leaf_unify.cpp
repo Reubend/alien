@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 160 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -536,7 +536,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto rule = al_nth(int64_t{1}, step);
   const auto a = al_nth(int64_t{2}, step);
   const auto b = al_nth(int64_t{3}, step);
-  const auto ref0 = al_if((rnd > al_get(ref, "round")), [&]() { return xa_be_leaf_rw_dirty(al_put(ref, "round", rnd)); }, [&]() { return ref; });
+  const auto ref0 = [&]() -> AlVal {
+    const auto r0 = al_if((rnd > al_get(ref, "round")), [&]() { return xa_be_leaf_rw_dirty(al_put(ref, "round", rnd)); }, [&]() { return ref; });
+    if (al_eq(rule, al_sym("r6")) || al_is_null(al_get(r0, "r6-an"))) {
+      return r0;
+    } else {
+      return al_put(al_put(r0, "r6-an", nullptr), "r6-tch", nullptr);
+    }
+  }();
   if (rnd < al_get(ref, "round")) {
     return al_sym("fail");
   } else if (al_eq(rule, al_sym("r0"))) {
@@ -630,6 +637,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return s;
   } else {
     return xa_be_leaf_ub_try_each(
+      xa_be_leaf_ub_try(s, al_list(rnd, rule, al_head(xs))),
+      rnd,
+      rule,
+      al_tail(xs)
+    );
+  }
+}
+
+/// xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+/// blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+[[nodiscard]] AlVal xa_be_leaf_ub_try_each_capped(auto s, auto rnd, auto rule, auto xs) {
+  if (al_is_null(xs) ||
+    (al_nth(int64_t{3}, s) <= int64_t{0}) ||
+    (xa_list_len(al_get(al_nth(int64_t{0}, s), "order")) > xa_be_leaf_ub_max_blks())) {
+    return s;
+  } else {
+    return xa_be_leaf_ub_try_each_capped(
       xa_be_leaf_ub_try(s, al_list(rnd, rule, al_head(xs))),
       rnd,
       rule,
@@ -837,7 +861,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_nth(int64_t{0}, s2),
         al_get(al_nth(int64_t{0}, s2), "order"),
         int64_t{0}
-      ) >= xa_be_leaf_ub_max_blks());
+      ) >= int64_t{96});
       if ((!(al_truthy(al_nth(int64_t{2}, s1)))) ||
         al_truthy(over) ||
         (!(al_truthy(al_get(al_nth(int64_t{0}, s2), "tch-stale"))))) {
@@ -1725,7 +1749,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
 /// batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
-/// non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+/// non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
 /// Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
 /// cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 [[nodiscard]] AlVal xa_be_leaf_ub_rounds(auto s, auto r, auto cap, auto prev_ir) {
@@ -1745,7 +1769,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto maxb = xa_be_leaf_ub_max_blks();
   const auto over_bail = (xa_be_leaf_ub_count_bails(ref2, al_get(ref2, "order"), int64_t{0}) >= int64_t{96});
   const auto stalled = ((r >= int64_t{3}) &&
-    (cur_ir > al_fx_mul(int64_t{2}, maxb)) &&
+    (cur_ir > maxb) &&
     (al_fx_mul(int64_t{4}, al_fx_sub(prev_ir, cur_ir)) < al_fx_sub(prev_ir, maxb)));
   if (al_truthy(over_bail) || al_truthy(stalled)) {
     return al_cons(al_list(ref2, al_nth(int64_t{1}, s2), al_nth(int64_t{2}, s2), int64_t{0}), r);
@@ -1778,13 +1802,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_nth(int64_t{3}, sm)
     )
   );
-  const auto s1 = xa_be_leaf_ub_try_each(
-    s0,
+  const auto s0r = al_list(
+    xa_be_leaf_rw_r6_seed(al_nth(int64_t{0}, s0)),
+    al_nth(int64_t{1}, s0),
+    al_nth(int64_t{2}, s0),
+    al_nth(int64_t{3}, s0)
+  );
+  const auto s1 = xa_be_leaf_ub_try_each_capped(
+    s0r,
     f,
     al_sym("r6"),
     xa_be_leaf_ub_blks_by_top(
-      al_nth(int64_t{0}, s0),
-      al_get(al_nth(int64_t{0}, s0), "order"),
+      al_nth(int64_t{0}, s0r),
+      al_get(al_nth(int64_t{0}, s0r), "order"),
       "ret"
     )
   );
@@ -2446,7 +2476,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
 /// (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
-/// entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+/// entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
 /// ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
 /// returns 'fail if any merge or deletion misses a block/effect.
 [[nodiscard]] AlVal xa_be_leaf_ub_eff_replay(auto es, auto em, auto r8) {
@@ -3009,11 +3039,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_max_blks() {
-  return int64_t{192};
+  return int64_t{384};
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_max_insts() {
-  return int64_t{1536};
+  return int64_t{3072};
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_ninsts(auto bs, auto i, auto n, auto acc) {

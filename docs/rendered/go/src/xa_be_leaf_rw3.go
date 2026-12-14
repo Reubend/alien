@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4193,7 +4193,9 @@ func xaBeLeafRwChkInsts(ref any, base any, x any, lo any, hi any) any {
 // an unproven range inserts a `PRE` range check whose failure edge enters a fresh cold `(trap "leaf_bail")` block
 // (the R0 bail block), legal only at `touched-effect == false`.
 func xaBeLeafRwR6(ref any, bn any) any {
-	ra := xaBeLeafRwAn(ref)
+	cached := alGet(ref, "r6-an")
+	ctch := func() any { if (!(cached == nil)) { return alGet(ref, "r6-tch") }; return nil }()
+	ra := func() any { if (!(cached == nil)) { return alCons(ref, cached) }; return xaBeLeafRwAn(ref) }()
 	ref1 := alHead(ra)
 	an := alTail(ra)
 	b := xaBeLeafRwBlk(ref1, bn)
@@ -4210,19 +4212,51 @@ func xaBeLeafRwR6(ref any, bn any) any {
 			return nil
 		}
 	}()
+	chkP := alAnd(
+		plan,
+		func() any {
+			return ((alLen(alStr(alHead(plan))) >= 3) && alEqual(alSub(alStr(alHead(plan)), 0, 3), "chk"))
+		},
+	)
+	tm := func() any {
+		if (!alTruthy(chkP)) {
+			return nil
+		} else if (!(ctch == nil)) {
+			return ctch
+		} else {
+			return xaBeLeafRwTouched(ref1)
+		}
+	}()
 	if (plan == nil) {
 		return alSym("fail")
-	} else if ((alLen(alStr(alHead(plan))) >= 3) &&
-		alEqual(alSub(alStr(alHead(plan)), 0, 3), "chk") &&
-		(alHas(xaBeLeafRwTouched(ref1), bn) || alTruthy(xaBeLeafRwNonpreBlkAtP(ref1, an, bn, b)))) {
+	} else if (alTruthy(chkP) && (alHas(tm, bn) || alTruthy(xaBeLeafRwNonpreBlkAtP(ref1, an, bn, b)))) {
 		return alSym("fail")
 	} else {
-		return xaBeLeafRwDirty(
+		r2 := xaBeLeafRwDirty(
 			xaBeLeafRwLog(
 				xaBeLeafRwConvAdd(xaBeLeafRwR6Apply(ref1, bn, b, v, plan), bn),
 				[]any{alSym("r6"), bn, alHead(plan)},
 			),
 		)
+		if alEq(an, alSym("fail")) {
+			return r2
+		} else {
+			return alPut(alPut(r2, "r6-an", an), "r6-tch", func() any { if (tm == nil) { return ctch }; return tm }())
+		}
+	}
+}
+
+// Seed the R6 caches of ref once before a run of R6 attempts: the interval analysis and the touched-effect map of the
+// current CFG, so attempts the gate rejects (which keep the previous state) do not recompute them.
+func xaBeLeafRwR6Seed(ref any) any {
+	ra := xaBeLeafRwAn(ref)
+	r1 := alHead(ra)
+	an := alTail(ra)
+	if alEq(an, alSym("fail")) {
+		return r1
+	} else {
+		tr := xaBeLeafRwTouchedRes(r1)
+		return alPut(alPut(alHead(tr), "r6-an", an), "r6-tch", alTail(tr))
 	}
 }
 

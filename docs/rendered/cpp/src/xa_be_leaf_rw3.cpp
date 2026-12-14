@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5179,7 +5179,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// an unproven range inserts a `PRE` range check whose failure edge enters a fresh cold `(trap "leaf_bail")` block
 /// (the R0 bail block), legal only at `touched-effect == false`.
 [[nodiscard]] AlVal xa_be_leaf_rw_r6(auto ref, auto bn) {
-  const auto ra = xa_be_leaf_rw_an(ref);
+  const auto cached = al_get(ref, "r6-an");
+  const auto ctch = al_if((!al_is_null(cached)), [&]() { return al_get(ref, "r6-tch"); }, [&]() { return nullptr; });
+  const auto ra = al_if((!al_is_null(cached)), [&]() { return al_cons(ref, cached); }, [&]() { return xa_be_leaf_rw_an(ref); });
   const auto ref1 = al_head(ra);
   const auto an = al_tail(ra);
   const auto b = xa_be_leaf_rw_blk(ref1, bn);
@@ -5196,20 +5198,53 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return nullptr;
     }
   }();
+  const auto chk_p = al_and(
+    plan,
+    [&]() -> AlVal {
+      return ((al_len(al_str(al_head(plan))) >= int64_t{3}) &&
+        al_equal(al_sub(al_str(al_head(plan)), int64_t{0}, int64_t{3}), "chk"));
+    }
+  );
+  const auto tm = [&]() -> AlVal {
+    if (!al_truthy(chk_p)) {
+      return nullptr;
+    } else if (!al_is_null(ctch)) {
+      return ctch;
+    } else {
+      return xa_be_leaf_rw_touched(ref1);
+    }
+  }();
   if (al_is_null(plan)) {
     return al_sym("fail");
-  } else if ((al_len(al_str(al_head(plan))) >= int64_t{3}) &&
-    al_equal(al_sub(al_str(al_head(plan)), int64_t{0}, int64_t{3}), "chk") &&
-    (al_has(xa_be_leaf_rw_touched(ref1), bn) ||
-      al_truthy(xa_be_leaf_rw_nonpre_blk_at_p(ref1, an, bn, b)))) {
+  } else if (al_truthy(chk_p) &&
+    (al_has(tm, bn) || al_truthy(xa_be_leaf_rw_nonpre_blk_at_p(ref1, an, bn, b)))) {
     return al_sym("fail");
   } else {
-    return xa_be_leaf_rw_dirty(
+    const auto r2 = xa_be_leaf_rw_dirty(
       xa_be_leaf_rw_log(
         xa_be_leaf_rw_conv_add(xa_be_leaf_rw_r6_apply(ref1, bn, b, v, plan), bn),
         al_list(al_sym("r6"), bn, al_head(plan))
       )
     );
+    if (al_eq(an, al_sym("fail"))) {
+      return r2;
+    } else {
+      return al_put(al_put(r2, "r6-an", an), "r6-tch", al_if(al_is_null(tm), [&]() { return ctch; }, [&]() { return tm; }));
+    }
+  }
+}
+
+/// Seed the R6 caches of ref once before a run of R6 attempts: the interval analysis and the touched-effect map of the
+/// current CFG, so attempts the gate rejects (which keep the previous state) do not recompute them.
+[[nodiscard]] AlVal xa_be_leaf_rw_r6_seed(auto ref) {
+  const auto ra = xa_be_leaf_rw_an(ref);
+  const auto r1 = al_head(ra);
+  const auto an = al_tail(ra);
+  if (al_eq(an, al_sym("fail"))) {
+    return r1;
+  } else {
+    const auto tr = xa_be_leaf_rw_touched_res(r1);
+    return al_put(al_put(al_head(tr), "r6-an", an), "r6-tch", al_tail(tr));
   }
 }
 

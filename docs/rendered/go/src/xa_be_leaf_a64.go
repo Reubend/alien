@@ -2951,18 +2951,13 @@ func xaBeA64LeafUTryTd(d any, flbl any, idx any, td any) any {
 		lfn := nth(0, u)
 		tags := nth(1, u)
 		wits := nth(2, u)
-		plan := func() any {
-			if alTruthy(hasStkP) {
-				return []any{
-					alSym("leaf-c-abi"),
-					clsList,
-					tags,
-					func() any { if (td == nil) { return xaTgtLookup("aarch64-linux") }; return td }(),
-				}
-			} else {
-				return nil
-			}
-		}()
+		fplan := []any{
+			alSym("leaf-c-abi"),
+			clsList,
+			tags,
+			func() any { if (td == nil) { return xaTgtLookup("aarch64-linux") }; return td }(),
+		}
+		plan := func() any { if alTruthy(hasStkP) { return fplan }; return nil }()
 		eps := xaBeLeafEntryParams(ps, tags)
 		fixr := func() any { if alTruthy(hasStkP) { return xaBeA64LeafFixRegsCls(clsList, tags, nil) }; return xaBeA64LeafFixRegs(eps, 0, nil) }()
 		rc := func() any { if alTruthy(hasStkP) { return xaBeLeafClsRegCounts(clsList, 0, 0) }; return xaBeLeafCountRegs(ps, 0, 0) }()
@@ -2984,7 +2979,7 @@ func xaBeA64LeafUTryTd(d any, flbl any, idx any, td any) any {
 		r1 := func() any {
 			if (r0 == nil) {
 				return xaBeA64LeafUCloneCheckedEx(
-					xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), plan),
+					xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), fplan),
 					flbl,
 					cSym,
 					fixr,
@@ -3001,9 +2996,9 @@ func xaBeA64LeafUTryTd(d any, flbl any, idx any, td any) any {
 			}
 		}()
 		r := func() any {
-			if ((r1 == nil) && alTruthy(hasStkP)) {
+			if (r1 == nil) {
 				return xaBeA64LeafUCloneCheckedEx(
-					xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan),
+					xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), fplan),
 					flbl,
 					cSym,
 					fixr,

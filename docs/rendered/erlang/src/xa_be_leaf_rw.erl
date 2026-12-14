@@ -105,6 +105,10 @@ xa_be_leaf_rw_of_fn_ex(Fn, Cps, Cret, Bigs) ->
             nil,
             "an",
             nil,
+            "r6-an",
+            nil,
+            "r6-tch",
+            nil,
             "dirty",
             true,
             "cps",
@@ -469,7 +473,10 @@ xa_be_leaf_rw_del_blk(Ref, Bn) ->
 
 %% Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 xa_be_leaf_rw_dirty(Ref) ->
-    xa_be_leaf_iv_puts(Ref, ["dirty", true, "an", nil, "tch", nil, "tch-stale", nil]).
+    xa_be_leaf_iv_puts(
+        Ref,
+        ["dirty", true, "an", nil, "r6-an", nil, "r6-tch", nil, "tch", nil, "tch-stale", nil]
+    ).
 
 %% Append a deletion/rewrite record to the accounting log.
 xa_be_leaf_rw_log(Ref, E) ->

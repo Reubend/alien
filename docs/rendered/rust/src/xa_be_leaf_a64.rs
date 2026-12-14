@@ -2382,16 +2382,13 @@ pub fn xa_be_a64_leaf_u_try_td(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
         let lfn = nth(0, u);
         let tags = nth(1, u);
         let wits = nth(2, u);
-        let plan = if al_truthy(&(has_stk_p)) {
-            vec![
-                sym("leaf-c-abi"),
-                cls_list,
-                tags,
-                (if td.is_none() { xa_tgt_lookup("aarch64-linux") } else { td })
-            ]
-        } else {
-            None
-        };
+        let fplan = vec![
+            sym("leaf-c-abi"),
+            cls_list,
+            tags,
+            (if td.is_none() { xa_tgt_lookup("aarch64-linux") } else { td })
+        ];
+        let plan = (if al_truthy(&(has_stk_p)) { fplan } else { None });
         let eps = xa_be_leaf_entry_params(ps, tags);
         let fixr = if al_truthy(&(has_stk_p)) {
             xa_be_a64_leaf_fix_regs_cls(cls_list, tags, None)
@@ -2407,12 +2404,12 @@ pub fn xa_be_a64_leaf_u_try_td(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
         let mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
         let r0 = xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, None, wits);
         let r1 = if r0.is_none() {
-            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, true, mem_p, true, wits)
+            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, true, mem_p, true, wits)
         } else {
             r0
         };
-        let r = if (r1.is_none() && al_truthy(&(has_stk_p))) {
-            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, true, wits)
+        let r = if r1.is_none() {
+            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, true, wits)
         } else {
             r1
         };

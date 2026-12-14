@@ -15,7 +15,8 @@
 ;; of a later round first discards the cached analysis, so every round re-proves on a fresh post-fixpoint.
 (def xa-be-leaf-ub-step (ref step)
   (let* ((rnd (nth 0 step)) (rule (nth 1 step)) (a (nth 2 step)) (b (nth 3 step))
-         (ref0 (if (fx> rnd (get ref "round")) (xa-be-leaf-rw-dirty (put ref "round" rnd)) ref)))
+         (ref0 (let ((r0 (if (fx> rnd (get ref "round")) (xa-be-leaf-rw-dirty (put ref "round" rnd)) ref)))
+                 (if (or (eq rule 'R6) (null (get r0 "r6-an"))) r0 (put (put r0 "r6-an" nil) "r6-tch" nil)))))
     (cond
       ((fx< rnd (get ref "round")) 'fail)
       ((eq rule 'R0) (xa-be-leaf-rw-r0 ref0 a))
@@ -63,6 +64,13 @@
 ;; Try `(rnd rule x)` for every x of xs, stopping early if the global work budget is exhausted.
 (def xa-be-leaf-ub-try-each (s rnd rule xs)
   (if (or (null xs) (fx<= (nth 3 s) 0)) s (xa-be-leaf-ub-try-each (xa-be-leaf-ub-try s (list rnd rule (car xs))) rnd rule (cdr xs))))
+
+;; xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+;; blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+(def xa-be-leaf-ub-try-each-capped (s rnd rule xs)
+  (if (or (null xs) (fx<= (nth 3 s) 0) (fx> (xa-list-len (get (nth 0 s) "order")) (xa-be-leaf-ub-max-blks)))
+    s
+    (xa-be-leaf-ub-try-each-capped (xa-be-leaf-ub-try s (list rnd rule (car xs))) rnd rule (cdr xs))))
 
 ;;; ============================================================================
 ;;; 2. Unboxer Search (Steps 3a-3e) and Step 3f Completion
@@ -142,7 +150,7 @@
         (list ref1 (nth 1 s) (nth 2 s) (nth 3 s))
         (let* ((s1 (xa-be-leaf-ub-try-each (list ref1 (nth 1 s) nil (nth 3 s)) r 'R8 cs))
                (s2 (list (nth 0 s1) (nth 1 s1) (or (nth 2 s) (nth 2 s1)) (nth 3 s1)))
-               (over (fx>= (xa-be-leaf-ub-count-bails (nth 0 s2) (get (nth 0 s2) "order") 0) (xa-be-leaf-ub-max-blks))))
+               (over (fx>= (xa-be-leaf-ub-count-bails (nth 0 s2) (get (nth 0 s2) "order") 0) 96)))
           (if (or (not (nth 2 s1)) over (not (get (nth 0 s2) "tch-stale")))
             s2
             (xa-be-leaf-ub-bail-fix s2 r (fx- fuel 1) (or did-nondef nd-p))))))))
@@ -418,7 +426,7 @@
 
 ;; Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
 ;; batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
-;; non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+;; non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
 ;; Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
 ;; cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 (def xa-be-leaf-ub-rounds (s r cap prev-ir)
@@ -431,7 +439,7 @@
          (cur-ir (xa-be-leaf-ub-irred-count ref2))
          (maxb (xa-be-leaf-ub-max-blks))
          (over-bail (fx>= (xa-be-leaf-ub-count-bails ref2 (get ref2 "order") 0) 96))
-         (stalled (and (fx>= r 3) (fx> cur-ir (fx* 2 maxb))
+         (stalled (and (fx>= r 3) (fx> cur-ir maxb)
                        (fx< (fx* 4 (fx- prev-ir cur-ir)) (fx- prev-ir maxb)))))
     (cond
       ((or over-bail stalled) (cons (list ref2 (nth 1 s2) (nth 2 s2) 0) r))
@@ -446,7 +454,8 @@
                (xa-be-leaf-ub-merge s f 16)
                s))
          (s0 (xa-be-leaf-ub-warm (list (xa-be-leaf-rw-dirty (put (nth 0 sm) "round" f)) (nth 1 sm) nil (nth 3 sm))))
-         (s1 (xa-be-leaf-ub-try-each s0 f 'R6 (xa-be-leaf-ub-blks-by-top (nth 0 s0) (get (nth 0 s0) "order") "ret")))
+         (s0r (list (xa-be-leaf-rw-r6-seed (nth 0 s0)) (nth 1 s0) (nth 2 s0) (nth 3 s0)))
+         (s1 (xa-be-leaf-ub-try-each-capped s0r f 'R6 (xa-be-leaf-ub-blks-by-top (nth 0 s0r) (get (nth 0 s0r) "order") "ret")))
          (s2 (xa-be-leaf-ub-try s1 (list f 'R6final)))
          (s2g (xa-be-leaf-ub-try-each (xa-be-leaf-ub-warm s2) f 'R9g
                 (xa-be-leaf-ub-insts-where (nth 0 s2) (get (nth 0 s2) "order") '("l.sdiv" "l.srem" "l.udiv" "l.urem") nil nil)))
@@ -670,7 +679,7 @@
 
 ;; Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
 ;; (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
-;; entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+;; entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
 ;; ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
 ;; returns 'fail if any merge or deletion misses a block/effect.
 (def xa-be-leaf-ub-eff-replay (es em r8)
@@ -891,8 +900,8 @@
 ;; emitted-clone caps (Section 6.3, enforced on `lfn-unpriv` after dead cold-block pruning, DCE, and R10m merging).
 (def xa-be-leaf-ub-pre-max-blks () 768)
 (def xa-be-leaf-ub-pre-max-insts () 4096)
-(def xa-be-leaf-ub-max-blks () 192)
-(def xa-be-leaf-ub-max-insts () 1536)
+(def xa-be-leaf-ub-max-blks () 384)
+(def xa-be-leaf-ub-max-insts () 3072)
 (def xa-be-leaf-ub-ninsts (bs i n acc)
   (if (fx>= i n) acc (xa-be-leaf-ub-ninsts bs (fx+ i 1) n (fx+ acc (xa-air-v-ninsts (xa-air-blk-insts (xa-air-v-blk-at bs i)))))))
 (def xa-be-leaf-ub-pre-size-ok-p (f)

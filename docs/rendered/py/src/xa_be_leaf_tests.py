@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 92 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 95 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -521,11 +521,90 @@ def xa_be_leaf_st_iv_cases_b():
         ]
     ]
 
+# Item 1 (ctz/clz/popcnt bounds) and Item 2 (l.sar/l.shr 3 back-propagation under Z=true) unit cases.
+def xa_be_leaf_st_p2b_iv_cases():
+    top = xa_be_leaf_iv_top()
+    z0 = xa_be_leaf_iv_const(0)
+    pos = xa_be_leaf_iv_norm(1, 100, 1, 100, None)
+    neg = xa_be_leaf_iv_norm(-10, -1, 0, xa_be_leaf_iv_umax(), None)
+    sar_src = ("(air-module m (func f ((p val)) -> (val)" + " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.sar w (i 3))) (jump j s))" + " (block j ((u i64)) (= (c b1) (l.eq u (i 0))) (br c tz nz))" + " (block tz () (ret p)) (block nz () (ret p))))")
+    shr_src = ("(air-module m (func f ((p val)) -> (val)" + " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.shr w (i 3)))" + " (= (c b1) (l.eq s (i 0))) (br c tz nz))" + " (block tz () (ret p)) (block nz () (ret p))))")
+    noz_src = ("(air-module m (func f ((w i64)) -> (i64)" + " (block entry ((w i64)) (= (s i64) (l.sar w (i 3))) (= (c b1) (l.eq s (i 0))) (br c tz nz))" + " (block tz () (ret w)) (block nz () (ret w))))")
+    st_sar = xa_be_leaf_st_an(sar_src, [cons("p", "tagged-56-ptr")])
+    st_shr = xa_be_leaf_st_an(shr_src, [cons("p", "tagged-56-ptr")])
+    st_noz = xa_be_leaf_st_an(noz_src, [cons("w", "raw-u64-mod")])
+    ctz_top = xa_be_leaf_iv_xfer("l.ctz", top, None, [sym("var"), "x"], None, "i64")
+    ctz_z0 = xa_be_leaf_iv_xfer("l.ctz", z0, None, [sym("var"), "x"], None, "i64")
+    ctz_pos = xa_be_leaf_iv_xfer("l.ctz", pos, None, [sym("var"), "x"], None, "i64")
+    ctz_neg = xa_be_leaf_iv_xfer("l.ctz", neg, None, [sym("var"), "x"], None, "i64")
+    clz_top = xa_be_leaf_iv_xfer("l.clz", top, None, [sym("var"), "x"], None, "i64")
+    clz_z0 = xa_be_leaf_iv_xfer("l.clz", z0, None, [sym("var"), "x"], None, "i64")
+    clz_pos = xa_be_leaf_iv_xfer("l.clz", pos, None, [sym("var"), "x"], None, "i64")
+    pop_top = xa_be_leaf_iv_xfer("l.popcnt", top, None, [sym("var"), "x"], None, "i64")
+    pop_z0 = xa_be_leaf_iv_xfer("l.popcnt", z0, None, [sym("var"), "x"], None, "i64")
+    pop_pos = xa_be_leaf_iv_xfer("l.popcnt", pos, None, [sym("var"), "x"], None, "i64")
+    pop_neg = xa_be_leaf_iv_xfer("l.popcnt", neg, None, [sym("var"), "x"], None, "i64")
+    return [
+        [
+            "ctz-top-0-64",
+            [xa_be_leaf_iv_lo(ctz_top), xa_be_leaf_iv_hi(ctz_top), xa_be_leaf_iv_uhi(ctz_top)],
+            [0, 64, 64]
+        ],
+        [
+            "ctz-zero-64",
+            [xa_be_leaf_iv_lo(ctz_z0), xa_be_leaf_iv_hi(ctz_z0), xa_be_leaf_iv_z(ctz_z0)],
+            [64, 64, True]
+        ],
+        ["ctz-pos-0-63", [xa_be_leaf_iv_lo(ctz_pos), xa_be_leaf_iv_hi(ctz_pos)], [0, 63]],
+        ["ctz-neg-0-63", [xa_be_leaf_iv_lo(ctz_neg), xa_be_leaf_iv_hi(ctz_neg)], [0, 63]],
+        [
+            "ctz-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.ctz", top, None, [sym("var"), "x"], None, "i32")),
+            True
+        ],
+        ["clz-top-0-64", [xa_be_leaf_iv_lo(clz_top), xa_be_leaf_iv_hi(clz_top)], [0, 64]],
+        ["clz-zero-64", [xa_be_leaf_iv_lo(clz_z0), xa_be_leaf_iv_hi(clz_z0)], [64, 64]],
+        ["clz-pos-0-63", [xa_be_leaf_iv_lo(clz_pos), xa_be_leaf_iv_hi(clz_pos)], [0, 63]],
+        [
+            "clz-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.clz", top, None, [sym("var"), "x"], None, "i32")),
+            True
+        ],
+        ["popcnt-top-0-64", [xa_be_leaf_iv_lo(pop_top), xa_be_leaf_iv_hi(pop_top)], [0, 64]],
+        ["popcnt-zero-0", [xa_be_leaf_iv_lo(pop_z0), xa_be_leaf_iv_hi(pop_z0)], [0, 0]],
+        ["popcnt-pos-1-64", [xa_be_leaf_iv_lo(pop_pos), xa_be_leaf_iv_hi(pop_pos)], [1, 64]],
+        ["popcnt-neg-1-64", [xa_be_leaf_iv_lo(pop_neg), xa_be_leaf_iv_hi(pop_neg)], [1, 64]],
+        [
+            "popcnt-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.popcnt", top, None, [sym("var"), "x"], None, "i32")),
+            True
+        ],
+        [
+            "sar3-join-nz-refines-ptr",
+            xa_be_leaf_iv_lo(xa_be_leaf_iv_at(st_sar, xa_be_leaf_iv_bidx(st_sar, "nz"), [sym("var"), "p"])),
+            8
+        ],
+        ["sar3-join-tz-refines-zero", xa_be_leaf_st_av(st_sar, "tz", "p"), [0, 0, True]],
+        [
+            "shr3-nz-refines-ptr",
+            xa_be_leaf_iv_lo(xa_be_leaf_iv_at(st_shr, xa_be_leaf_iv_bidx(st_shr, "nz"), [sym("var"), "p"])),
+            8
+        ],
+        [
+            "sar3-without-z-does-not-refine",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_at(st_noz, xa_be_leaf_iv_bidx(st_noz, "tz"), [sym("var"), "w"])),
+            True
+        ]
+    ]
+
 # Interval-domain self-test entry: "OK <n>" or raises.
 def xa_be_leaf_iv_selftest():
     return ("OK " + str(xa_be_leaf_st_loop("xa-be-leaf-iv-selftest", xa_append_fast(
         xa_be_leaf_st_iv_cases_a(),
-        xa_append_fast(xa_be_leaf_st_iv_cases_b(), xa_be_leaf_st_r2_iv_cases())
+        xa_append_fast(
+            xa_be_leaf_st_iv_cases_b(),
+            xa_append_fast(xa_be_leaf_st_r2_iv_cases(), xa_be_leaf_st_p2b_iv_cases())
+        )
     ), 0)))
 
 # C parameter lists of the fixtures.
@@ -1430,7 +1509,7 @@ def xa_be_leaf_st_live_adds(i, n, acc):
 
 def xa_be_leaf_st_size_cases():
     c96 = xa_be_leaf_st_chain(96, 0)
-    f193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(193, 0), "")
+    f385 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(385, 0), "")
     f769 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(769, 0), "")
     md_str_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
     md_str_fn = head(xa_air_mod_funcs(md_str_mod))
@@ -1470,23 +1549,23 @@ def xa_be_leaf_st_size_cases():
         ["w4e-cap-pre-4096-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 4095)), True],
         ["w4e-cap-pre-4097-insts-declines", xa_be_leaf_st_chain(2, 4096), None],
         [
-            "w4d-cap-post-191-live-blocks-accepted",
-            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(95), [cons("x", "i64")], "i64")),
+            "w4d-cap-post-383-live-blocks-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(191), [cons("x", "i64")], "i64")),
             True
         ],
         [
-            "w4d-cap-post-193-live-blocks-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(96), [cons("x", "i64")], "i64"),
+            "w4d-cap-post-385-live-blocks-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(192), [cons("x", "i64")], "i64"),
             None
         ],
         [
-            "w4d-cap-post-1500-live-insts-accepted",
-            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1500), [cons("x", "i64")], "i64")),
+            "w4d-cap-post-3000-live-insts-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(3000), [cons("x", "i64")], "i64")),
             True
         ],
         [
-            "w4d-cap-post-1537-live-insts-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1537), [cons("x", "i64")], "i64"),
+            "w4d-cap-post-3073-live-insts-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(3073), [cons("x", "i64")], "i64"),
             None
         ],
         [
@@ -1499,7 +1578,7 @@ def xa_be_leaf_st_size_cases():
             xa_be_leaf_unify_data(md_live_fn, [cons("x", "i64")], "i64", md_live_md),
             None
         ],
-        ["r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(f193), None],
+        ["r2-cap-size-ok-385-blocks", xa_be_leaf_ub_size_ok_p(f385), None],
         ["w4e-cap-pre-size-ok-769-blocks", xa_be_leaf_ub_pre_size_ok_p(f769), None],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1515,7 +1594,7 @@ def xa_be_leaf_st_size_cases():
             (
                 xa_be_leaf_ub_verify_fn(
                     xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(96, 0), ""),
-                    f193,
+                    f385,
                     [cons("x", "i64")],
                     "i64",
                     nth(2, c96)
@@ -1538,6 +1617,45 @@ def xa_be_leaf_st_size_cases():
                 if pairp(c96)
                 else sym("no-clone")
             ),
+            True
+        ]
+    ]
+
+# Scaling guards: linear iv visits on a 301-block multi-`l.val.bits` DAG, and `"r6-an"` invalidation on non-R6 steps.
+def xa_be_leaf_st_alias_dag_blks(i, k, acc):
+    if (i >= k):
+        return (acc + " (block b" + str(i) + " () (ret x))")
+    else:
+        return xa_be_leaf_st_alias_dag_blks(al_wrap((i + 1)), k, (acc + " (block b" + str(i) + " () (= (w" + str(i) + " i64) (l.val.bits x)) (= (c" + str(i) + " b1) (l.eq w" + str(i) + " (i " + str(al_wrap((al_wrap((i + 1)) * 8))) + ")))" + " (br c" + str(i) + " t" + str(i) + " b" + str(al_wrap((i + 1))) + "))" + " (block t" + str(i) + " () (= (r" + str(i) + " val) (h.const (i " + str(i) + "))) (ret r" + str(i) + "))"))
+
+def xa_be_leaf_st_scale_cases():
+    dag_src = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b0))" + xa_be_leaf_st_alias_dag_blks(0, 150, "") + "))")
+    dag_fn = xa_be_leaf_st_fn(dag_src, "")
+    dag_an = xa_be_leaf_iv_analyze(dag_fn, map_put({}, "x", xa_be_leaf_iv_seed("tagged-61-signed")))
+    r6_src = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (dead i64) (l.add w (i 8))) (= (c b1) (l.eq w (i 8))) (br c t0 b1)) (block t0 () (= (r0 val) (h.const (i 1))) (ret r0)) (block b1 () (ret x))))"
+    r0 = xa_be_leaf_rw_of_fn(xa_be_leaf_st_fn(r6_src, ""), [cons("x", "i64")], "i64")
+    r1 = xa_be_leaf_ub_step(r0, [1, sym("r6"), "t0"])
+    r2 = (sym("fail") if al_eq(r1, sym("fail")) else xa_be_leaf_ub_step(r1, [1, sym("r10"), "dead"]))
+    r3 = (sym("fail") if al_eq(r2, sym("fail")) else xa_be_leaf_ub_step(r2, [1, sym("r6"), "b1"]))
+    return [
+        [
+            "iv-dependents-ck-301-lvalbits-dag-succeeds",
+            (al_bool((not al_eq(dag_an, sym("fail")))) and mapp(dag_an)),
+            True
+        ],
+        [
+            "r6-an-cached-after-inplace-r6",
+            (al_bool((not al_eq(r1, sym("fail")))) and al_bool((not (r1.get("r6-an") is None)))),
+            True
+        ],
+        [
+            "r6-an-cleared-by-non-r6-step",
+            (al_bool((not al_eq(r2, sym("fail")))) and al_bool((r2.get("r6-an") is None))),
+            True
+        ],
+        [
+            "r6-after-non-r6-step-reproves",
+            (al_bool((not al_eq(r3, sym("fail")))) and al_bool((not (r3.get("r6-an") is None)))),
             True
         ]
     ]
@@ -1682,7 +1800,10 @@ def xa_be_leaf_st_r2_rw_cases():
                 xa_be_leaf_st_r8_cases(),
                 xa_append_fast(
                     xa_be_leaf_st_size_cases(),
-                    xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                    xa_append_fast(
+                        xa_be_leaf_st_scale_cases(),
+                        xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                    )
                 )
             )
         )

@@ -628,8 +628,8 @@ xa_be_leaf_sp_reach_counts(Blks, B, Nb, Rblks, Nb0, Ni0) ->
 
 %% Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 %% exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-%% stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
-%% (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
+%% stays within the pre-unbox admission caps (`<= 768` blocks, `<= 4096` insts); the emitted-clone cap
+%% (`<= 384` blocks, `<= 3072` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 xa_be_leaf_sp_size_ok_p(Topo, Sm, Rm, BmR, Fm) ->
     xa_be_leaf_sp_size_dp(Topo, Sm, Rm, BmR, Fm, #{}, #{}).
 

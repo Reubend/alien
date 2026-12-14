@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 35 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 36 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_be_leaf_st_has_ins_p/2, xa_be_leaf_st_x64_tier/4, xa_be_leaf_st_a64_tier/3, xa_be_leaf_st_a64_mir/3, xa_be_leaf_st_dbg_x64/6, xa_be_leaf_st_ctx_cases/0, xa_be_leaf_st_tier_cases/0, xa_be_leaf_st_desc_cases/0, xa_be_leaf_st_frameless_cs_bad/0, xa_be_leaf_st_mir_cases/0, xa_be_leaf_st_flag_cases/0, xa_be_leaf_st_prefix_ok/2, xa_be_leaf_st_prefix_cases/0, xa_be_leaf_st_sdiv_body/1, xa_be_leaf_st_x64_div/1, xa_be_leaf_st_a64_div/1, xa_be_leaf_st_x64_w1/2, xa_be_leaf_st_a64_w1/2, xa_be_leaf_st_div_r2_cases/0, xa_be_leaf_st_div_r3_cases/0, xa_be_leaf_st_r5_a/1, xa_be_leaf_st_r5_loop/1, xa_be_leaf_st_r4_udiv/1, xa_be_leaf_st_r4_sdiv/2, xa_be_leaf_st_x64_drv/2, xa_be_leaf_st_tagged_p/1, xa_be_leaf_st_subst_tag/2, xa_be_leaf_st_subst_tag_acc/3, xa_be_leaf_st_div_cases/0, xa_be_leaf_st_misc_cases/0, xa_be_leaf_st_take/2, xa_be_leaf_st_take_acc/3, xa_be_leaf_st_rep/3, xa_be_leaf_st_cap_cases/0, xa_be_leaf_backend_selftest/0]).
+-export([xa_be_leaf_st_has_ins_p/2, xa_be_leaf_st_x64_tier/4, xa_be_leaf_st_a64_tier/3, xa_be_leaf_st_a64_mir/3, xa_be_leaf_st_dbg_x64/6, xa_be_leaf_st_ctx_cases/0, xa_be_leaf_st_tier_cases/0, xa_be_leaf_st_desc_cases/0, xa_be_leaf_st_frameless_cs_bad/0, xa_be_leaf_st_mir_cases/0, xa_be_leaf_st_flag_cases/0, xa_be_leaf_st_prefix_ok/2, xa_be_leaf_st_prefix_cases/0, xa_be_leaf_st_sdiv_body/1, xa_be_leaf_st_x64_div/1, xa_be_leaf_st_a64_div/1, xa_be_leaf_st_x64_w1/2, xa_be_leaf_st_a64_w1/2, xa_be_leaf_st_div_r2_cases/0, xa_be_leaf_st_div_r3_cases/0, xa_be_leaf_st_r5_a/1, xa_be_leaf_st_r5_loop/1, xa_be_leaf_st_r4_udiv/1, xa_be_leaf_st_r4_sdiv/2, xa_be_leaf_st_x64_drv/2, xa_be_leaf_st_tagged_p/1, xa_be_leaf_st_subst_tag/2, xa_be_leaf_st_subst_tag_acc/3, xa_be_leaf_st_div_cases/0, xa_be_leaf_st_misc_cases/0, xa_be_leaf_st_take/2, xa_be_leaf_st_take_acc/3, xa_be_leaf_st_rep/3, xa_be_leaf_st_cap_cases/0, xa_be_leaf_st_spill142_cases/0, xa_be_leaf_backend_selftest/0]).
 
 %% True when instruction ins occurs in the list xs.
 xa_be_leaf_st_has_ins_p(Xs, Ins) ->
@@ -2235,6 +2235,34 @@ xa_be_leaf_st_cap_cases() ->
         ]
     ].
 
+%% Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks.
+xa_be_leaf_st_spill142_cases() ->
+    Mo = al_vec([true, -32, 0]),
+    Rm = xa_be_x64_leaf_rmask(nil, nil),
+    Ok = [142, 5, -16, 704],
+    BadPos = [142, 5, 16, 704],
+    BadAlign = [142, 5, -12, 704],
+    BadOob = [142, 5, -40, 704],
+    StkOk = xa_be_leaf_x64_stk_at(al_vec([Ok]), 0, nil, -32, 0, nil, #{}),
+    StkPos = xa_be_leaf_x64_stk_at(al_vec([BadPos]), 0, nil, -32, 0, nil, #{}),
+    StkAlign = xa_be_leaf_x64_stk_at(al_vec([BadAlign]), 0, nil, -32, 0, nil, #{}),
+    StkOob = xa_be_leaf_x64_stk_at(al_vec([BadOob]), 0, nil, -32, 0, nil, #{}),
+    [
+        ["spill142-spill-p-ok", xa_be_x64_leaf_spill_p(Ok, Mo), true],
+        ["spill142-mir-regs-ok", xa_be_x64_leaf_mir_regs(Ok, #{}, Rm, nil, Mo), 0],
+        ["spill142-pre-ins-ok", xa_be_x64_leaf_pre_ins_ex_p(Ok, -32, 0), true],
+        ["spill142-stk-at-ok", StkOk, 0],
+        ["spill142-remap-spills", xa_be_x64_leaf_remap_spills([Ok], -16, nil), [[142, 5, -32, 704]]],
+        ["spill142-min-neg-rbp", xa_be_x64_leaf_min_neg_rbp([Ok], 0), -16],
+        ["spill142-uses-rbp-off", xa_be_x64_leaf_uses_rbp_off_p([Ok], -16), true],
+        ["spill142-rejects-pos-slot", xa_be_x64_leaf_spill_p(BadPos, Mo), nil],
+        ["spill142-rejects-misaligned", xa_be_x64_leaf_spill_p(BadAlign, Mo), nil],
+        ["spill142-rejects-oob", xa_be_x64_leaf_spill_p(BadOob, Mo), nil],
+        ["spill142-stk-rejects-pos", StkPos, bad],
+        ["spill142-stk-rejects-align", StkAlign, bad],
+        ["spill142-stk-rejects-oob", StkOob, bad]
+    ].
+
 %% Part B backend self-test entry: "OK <n>" or raises.
 xa_be_leaf_backend_selftest() ->
     N = xa_be_leaf_st_loop(
@@ -2257,7 +2285,10 @@ xa_be_leaf_backend_selftest() ->
                                         xa_be_leaf_st_div_r2_cases(),
                                         xa_append_fast(
                                             xa_be_leaf_st_div_r3_cases(),
-                                            xa_append_fast(xa_be_leaf_st_cap_cases(), xa_be_leaf_st_misc_cases())
+                                            xa_append_fast(
+                                                xa_be_leaf_st_cap_cases(),
+                                                xa_append_fast(xa_be_leaf_st_misc_cases(), xa_be_leaf_st_spill142_cases())
+                                            )
                                         )
                                     )
                                 )

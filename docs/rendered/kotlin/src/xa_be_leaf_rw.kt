@@ -110,6 +110,10 @@ fun xaBeLeafRwOfFnEx(fn: Any?, cps: Any?, cret: Any?, bigs: Any?): Any? {
             null,
             "an",
             null,
+            "r6-an",
+            null,
+            "r6-tch",
+            null,
             "dirty",
             true,
             "cps",
@@ -442,7 +446,10 @@ fun xaBeLeafRwDelBlk(ref: Any?, bn: Any?): Any? {
 
 // Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 fun xaBeLeafRwDirty(ref: Any?): Any? {
-    return xaBeLeafIvPuts(ref, listOf("dirty", true, "an", null, "tch", null, "tch-stale", null))
+    return xaBeLeafIvPuts(
+        ref,
+        listOf("dirty", true, "an", null, "r6-an", null, "r6-tch", null, "tch", null, "tch-stale", null)
+    )
 }
 
 // Append a deletion/rewrite record to the accounting log.

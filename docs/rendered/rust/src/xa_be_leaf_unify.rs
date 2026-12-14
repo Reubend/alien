@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 160 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -23,10 +23,17 @@ pub fn xa_be_leaf_ub_step(ref_: Val, step: Val) -> Val {
     let rule = nth(1, step);
     let a = nth(2, step);
     let b = nth(3, step);
-    let ref0 = if (rnd > ref_.get("round")) {
-        xa_be_leaf_rw_dirty(map_put(ref_, "round", rnd))
-    } else {
-        ref_
+    let ref0 = {
+        let r0 = if (rnd > ref_.get("round")) {
+            xa_be_leaf_rw_dirty(map_put(ref_, "round", rnd))
+        } else {
+            ref_
+        };
+        if (al_eq(rule, sym("r6")) || r0.get("r6-an").is_none()) {
+            r0
+        } else {
+            map_put(map_put(r0, "r6-an", None), "r6-tch", None)
+        }
     };
     if (rnd < ref_.get("round")) {
         sym("fail")
@@ -116,6 +123,18 @@ pub fn xa_be_leaf_ub_try_each(s: Val, rnd: Val, rule: Val, xs: Val) -> Val {
         s
     } else {
         xa_be_leaf_ub_try_each(xa_be_leaf_ub_try(s, vec![rnd, rule, head(xs)]), rnd, rule, tail(xs))
+    }
+}
+
+/// xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+/// blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+pub fn xa_be_leaf_ub_try_each_capped(s: Val, rnd: Val, rule: Val, xs: Val) -> Val {
+    if (xs.is_none() ||
+        (nth(3, s) <= 0) ||
+        (xa_list_len((nth(0, s)).get("order")) > xa_be_leaf_ub_max_blks())) {
+        s
+    } else {
+        xa_be_leaf_ub_try_each_capped(xa_be_leaf_ub_try(s, vec![rnd, rule, head(xs)]), rnd, rule, tail(xs))
     }
 }
 
@@ -286,7 +305,7 @@ pub fn xa_be_leaf_ub_bail_fix(s: Val, r: Val, fuel: Val, did_nondef: Val) -> Val
         } else {
             let s1 = xa_be_leaf_ub_try_each(vec![ref1, nth(1, s), None, nth(3, s)], r, sym("r8"), cs);
             let s2 = vec![nth(0, s1), nth(1, s1), al_or(nth(2, s), || nth(2, s1)), nth(3, s1)];
-            let over = (xa_be_leaf_ub_count_bails(nth(0, s2), (nth(0, s2)).get("order"), 0) >= xa_be_leaf_ub_max_blks());
+            let over = (xa_be_leaf_ub_count_bails(nth(0, s2), (nth(0, s2)).get("order"), 0) >= 96);
             if ((!(al_truthy(&(nth(2, s1))))) ||
                 al_truthy(&(over)) ||
                 (!(al_truthy(&((nth(0, s2)).get("tch-stale")))))) {
@@ -851,7 +870,7 @@ pub fn xa_be_leaf_ub_ic_loop(ref_: Val, ns: Val, entry: Val, pc: Val, acc: Val) 
 
 /// Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
 /// batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
-/// non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+/// non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
 /// Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
 /// cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 pub fn xa_be_leaf_ub_rounds(s: Val, r: Val, cap: Val, prev_ir: Val) -> Val {
@@ -870,10 +889,7 @@ pub fn xa_be_leaf_ub_rounds(s: Val, r: Val, cap: Val, prev_ir: Val) -> Val {
     let over_bail = (xa_be_leaf_ub_count_bails(ref2, ref2.get("order"), 0) >= 96);
     let stalled = (
         (r >= 3) &&
-        (
-            (cur_ir > al_wrap((2 * maxb))) &&
-            (al_wrap((4 * al_wrap((prev_ir - cur_ir)))) < al_wrap((prev_ir - maxb)))
-        )
+        ((cur_ir > maxb) && (al_wrap((4 * al_wrap((prev_ir - cur_ir)))) < al_wrap((prev_ir - maxb))))
     );
     if (al_truthy(&(over_bail)) || al_truthy(&(stalled))) {
         cons(vec![ref2, nth(1, s2), nth(2, s2), 0], r)
@@ -894,7 +910,8 @@ pub fn xa_be_leaf_ub_finish(s: Val, f: Val) -> Val {
         s
     };
     let s0 = xa_be_leaf_ub_warm(vec![xa_be_leaf_rw_dirty(map_put(nth(0, sm), "round", f)), nth(1, sm), None, nth(3, sm)]);
-    let s1 = xa_be_leaf_ub_try_each(s0, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "ret"));
+    let s0r = vec![xa_be_leaf_rw_r6_seed(nth(0, s0)), nth(1, s0), nth(2, s0), nth(3, s0)];
+    let s1 = xa_be_leaf_ub_try_each_capped(s0r, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0r), (nth(0, s0r)).get("order"), "ret"));
     let s2 = xa_be_leaf_ub_try(s1, vec![f, sym("r6final")]);
     let s2g = xa_be_leaf_ub_try_each(xa_be_leaf_ub_warm(s2), f, sym("r9g"), xa_be_leaf_ub_insts_where(nth(0, s2), (nth(0, s2)).get("order"), vec!["l.sdiv", "l.srem", "l.udiv", "l.urem"], None, None));
     let s2w = xa_be_leaf_ub_warm(s2g);
@@ -1422,7 +1439,7 @@ pub fn xa_be_leaf_ub_eff_r0(orig: Val, copies: Val, base: Val, em: Val) -> Val {
 
 /// Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
 /// (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
-/// entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+/// entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
 /// ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
 /// returns 'fail if any merge or deletion misses a block/effect.
 pub fn xa_be_leaf_ub_eff_replay(es: Val, em: Val, r8: Val) -> Val {
@@ -1843,11 +1860,11 @@ pub fn xa_be_leaf_ub_pre_max_insts() -> Val {
 }
 
 pub fn xa_be_leaf_ub_max_blks() -> Val {
-    192
+    384
 }
 
 pub fn xa_be_leaf_ub_max_insts() -> Val {
-    1536
+    3072
 }
 
 pub fn xa_be_leaf_ub_ninsts(bs: Val, i: Val, n: Val, acc: Val) -> Val {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 95 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -557,11 +557,91 @@ pub fn xa_be_leaf_st_iv_cases_b() -> Val {
     ]
 }
 
+/// Item 1 (ctz/clz/popcnt bounds) and Item 2 (l.sar/l.shr 3 back-propagation under Z=true) unit cases.
+pub fn xa_be_leaf_st_p2b_iv_cases() -> Val {
+    let top = xa_be_leaf_iv_top();
+    let z0 = xa_be_leaf_iv_const(0);
+    let pos = xa_be_leaf_iv_norm(1, 100, 1, 100, None);
+    let neg = xa_be_leaf_iv_norm(-10, -1, 0, xa_be_leaf_iv_umax(), None);
+    let sar_src = concat("(air-module m (func f ((p val)) -> (val)", " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.sar w (i 3))) (jump j s))", " (block j ((u i64)) (= (c b1) (l.eq u (i 0))) (br c tz nz))", " (block tz () (ret p)) (block nz () (ret p))))");
+    let shr_src = concat("(air-module m (func f ((p val)) -> (val)", " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.shr w (i 3)))", " (= (c b1) (l.eq s (i 0))) (br c tz nz))", " (block tz () (ret p)) (block nz () (ret p))))");
+    let noz_src = concat("(air-module m (func f ((w i64)) -> (i64)", " (block entry ((w i64)) (= (s i64) (l.sar w (i 3))) (= (c b1) (l.eq s (i 0))) (br c tz nz))", " (block tz () (ret w)) (block nz () (ret w))))");
+    let st_sar = xa_be_leaf_st_an(sar_src, vec![cons("p", "tagged-56-ptr")]);
+    let st_shr = xa_be_leaf_st_an(shr_src, vec![cons("p", "tagged-56-ptr")]);
+    let st_noz = xa_be_leaf_st_an(noz_src, vec![cons("w", "raw-u64-mod")]);
+    let ctz_top = xa_be_leaf_iv_xfer("l.ctz", top, None, vec![sym("var"), "x"], None, "i64");
+    let ctz_z0 = xa_be_leaf_iv_xfer("l.ctz", z0, None, vec![sym("var"), "x"], None, "i64");
+    let ctz_pos = xa_be_leaf_iv_xfer("l.ctz", pos, None, vec![sym("var"), "x"], None, "i64");
+    let ctz_neg = xa_be_leaf_iv_xfer("l.ctz", neg, None, vec![sym("var"), "x"], None, "i64");
+    let clz_top = xa_be_leaf_iv_xfer("l.clz", top, None, vec![sym("var"), "x"], None, "i64");
+    let clz_z0 = xa_be_leaf_iv_xfer("l.clz", z0, None, vec![sym("var"), "x"], None, "i64");
+    let clz_pos = xa_be_leaf_iv_xfer("l.clz", pos, None, vec![sym("var"), "x"], None, "i64");
+    let pop_top = xa_be_leaf_iv_xfer("l.popcnt", top, None, vec![sym("var"), "x"], None, "i64");
+    let pop_z0 = xa_be_leaf_iv_xfer("l.popcnt", z0, None, vec![sym("var"), "x"], None, "i64");
+    let pop_pos = xa_be_leaf_iv_xfer("l.popcnt", pos, None, vec![sym("var"), "x"], None, "i64");
+    let pop_neg = xa_be_leaf_iv_xfer("l.popcnt", neg, None, vec![sym("var"), "x"], None, "i64");
+    vec![
+        vec![
+            "ctz-top-0-64",
+            vec![xa_be_leaf_iv_lo(ctz_top), xa_be_leaf_iv_hi(ctz_top), xa_be_leaf_iv_uhi(ctz_top)],
+            vec![0, 64, 64]
+        ],
+        vec![
+            "ctz-zero-64",
+            vec![xa_be_leaf_iv_lo(ctz_z0), xa_be_leaf_iv_hi(ctz_z0), xa_be_leaf_iv_z(ctz_z0)],
+            vec![64, 64, true]
+        ],
+        vec!["ctz-pos-0-63", vec![xa_be_leaf_iv_lo(ctz_pos), xa_be_leaf_iv_hi(ctz_pos)], vec![0, 63]],
+        vec!["ctz-neg-0-63", vec![xa_be_leaf_iv_lo(ctz_neg), xa_be_leaf_iv_hi(ctz_neg)], vec![0, 63]],
+        vec![
+            "ctz-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.ctz", top, None, vec![sym("var"), "x"], None, "i32")),
+            true
+        ],
+        vec!["clz-top-0-64", vec![xa_be_leaf_iv_lo(clz_top), xa_be_leaf_iv_hi(clz_top)], vec![0, 64]],
+        vec!["clz-zero-64", vec![xa_be_leaf_iv_lo(clz_z0), xa_be_leaf_iv_hi(clz_z0)], vec![64, 64]],
+        vec!["clz-pos-0-63", vec![xa_be_leaf_iv_lo(clz_pos), xa_be_leaf_iv_hi(clz_pos)], vec![0, 63]],
+        vec![
+            "clz-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.clz", top, None, vec![sym("var"), "x"], None, "i32")),
+            true
+        ],
+        vec!["popcnt-top-0-64", vec![xa_be_leaf_iv_lo(pop_top), xa_be_leaf_iv_hi(pop_top)], vec![0, 64]],
+        vec!["popcnt-zero-0", vec![xa_be_leaf_iv_lo(pop_z0), xa_be_leaf_iv_hi(pop_z0)], vec![0, 0]],
+        vec!["popcnt-pos-1-64", vec![xa_be_leaf_iv_lo(pop_pos), xa_be_leaf_iv_hi(pop_pos)], vec![1, 64]],
+        vec!["popcnt-neg-1-64", vec![xa_be_leaf_iv_lo(pop_neg), xa_be_leaf_iv_hi(pop_neg)], vec![1, 64]],
+        vec![
+            "popcnt-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.popcnt", top, None, vec![sym("var"), "x"], None, "i32")),
+            true
+        ],
+        vec![
+            "sar3-join-nz-refines-ptr",
+            xa_be_leaf_iv_lo(xa_be_leaf_iv_at(st_sar, xa_be_leaf_iv_bidx(st_sar, "nz"), vec![sym("var"), "p"])),
+            8
+        ],
+        vec!["sar3-join-tz-refines-zero", xa_be_leaf_st_av(st_sar, "tz", "p"), vec![0, 0, true]],
+        vec![
+            "shr3-nz-refines-ptr",
+            xa_be_leaf_iv_lo(xa_be_leaf_iv_at(st_shr, xa_be_leaf_iv_bidx(st_shr, "nz"), vec![sym("var"), "p"])),
+            8
+        ],
+        vec![
+            "sar3-without-z-does-not-refine",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_at(st_noz, xa_be_leaf_iv_bidx(st_noz, "tz"), vec![sym("var"), "w"])),
+            true
+        ]
+    ]
+}
+
 /// Interval-domain self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_iv_selftest() -> Val {
     concat("OK ", (xa_be_leaf_st_loop("xa-be-leaf-iv-selftest", xa_append_fast(
         xa_be_leaf_st_iv_cases_a(),
-        xa_append_fast(xa_be_leaf_st_iv_cases_b(), xa_be_leaf_st_r2_iv_cases())
+        xa_append_fast(
+            xa_be_leaf_st_iv_cases_b(),
+            xa_append_fast(xa_be_leaf_st_r2_iv_cases(), xa_be_leaf_st_p2b_iv_cases())
+        )
     ), 0)).to_string())
 }
 
@@ -1605,7 +1685,7 @@ pub fn xa_be_leaf_st_live_adds(i: Val, n: Val, acc: Val) -> Val {
 
 pub fn xa_be_leaf_st_size_cases() -> Val {
     let c96 = xa_be_leaf_st_chain(96, 0);
-    let f193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(193, 0), "");
+    let f385 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(385, 0), "");
     let f769 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(769, 0), "");
     let md_str_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
     let md_str_fn = head(xa_air_mod_funcs(md_str_mod));
@@ -1639,23 +1719,23 @@ pub fn xa_be_leaf_st_size_cases() -> Val {
         vec!["w4e-cap-pre-4096-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 4095)), true],
         vec!["w4e-cap-pre-4097-insts-declines", xa_be_leaf_st_chain(2, 4096), None],
         vec![
-            "w4d-cap-post-191-live-blocks-accepted",
-            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(95), vec![cons("x", "i64")], "i64")),
+            "w4d-cap-post-383-live-blocks-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(191), vec![cons("x", "i64")], "i64")),
             true
         ],
         vec![
-            "w4d-cap-post-193-live-blocks-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(96), vec![cons("x", "i64")], "i64"),
+            "w4d-cap-post-385-live-blocks-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(192), vec![cons("x", "i64")], "i64"),
             None
         ],
         vec![
-            "w4d-cap-post-1500-live-insts-accepted",
-            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1500), vec![cons("x", "i64")], "i64")),
+            "w4d-cap-post-3000-live-insts-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(3000), vec![cons("x", "i64")], "i64")),
             true
         ],
         vec![
-            "w4d-cap-post-1537-live-insts-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1537), vec![cons("x", "i64")], "i64"),
+            "w4d-cap-post-3073-live-insts-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(3073), vec![cons("x", "i64")], "i64"),
             None
         ],
         vec![
@@ -1668,7 +1748,7 @@ pub fn xa_be_leaf_st_size_cases() -> Val {
             xa_be_leaf_unify_data(md_live_fn, vec![cons("x", "i64")], "i64", md_live_md),
             None
         ],
-        vec!["r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(f193), None],
+        vec!["r2-cap-size-ok-385-blocks", xa_be_leaf_ub_size_ok_p(f385), None],
         vec!["w4e-cap-pre-size-ok-769-blocks", xa_be_leaf_ub_pre_size_ok_p(f769), None],
         vec![
             "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1684,7 +1764,7 @@ pub fn xa_be_leaf_st_size_cases() -> Val {
             if pairp(c96) {
                 xa_be_leaf_ub_verify_fn(
                     xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(96, 0), ""),
-                    f193,
+                    f385,
                     vec![cons("x", "i64")],
                     "i64",
                     nth(2, c96)
@@ -1707,6 +1787,56 @@ pub fn xa_be_leaf_st_size_cases() -> Val {
             } else {
                 sym("no-clone")
             },
+            true
+        ]
+    ]
+}
+
+/// Scaling guards: linear iv visits on a 301-block multi-`l.val.bits` DAG, and `"r6-an"` invalidation on non-R6 steps.
+pub fn xa_be_leaf_st_alias_dag_blks(i: Val, k: Val, acc: Val) -> Val {
+    if (i >= k) {
+        concat(acc, " (block b", i.to_string(), " () (ret x))")
+    } else {
+        xa_be_leaf_st_alias_dag_blks(al_wrap((i + 1)), k, concat(acc, " (block b", i.to_string(), " () (= (w", i.to_string(), " i64) (l.val.bits x)) (= (c", i.to_string(), " b1) (l.eq w", i.to_string(), " (i ", (al_wrap((al_wrap((i + 1)) * 8))).to_string(), ")))", " (br c", i.to_string(), " t", i.to_string(), " b", (al_wrap((i + 1))).to_string(), "))", " (block t", i.to_string(), " () (= (r", i.to_string(), " val) (h.const (i ", i.to_string(), "))) (ret r", i.to_string(), "))"))
+    }
+}
+
+pub fn xa_be_leaf_st_scale_cases() -> Val {
+    let dag_src = concat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b0))", xa_be_leaf_st_alias_dag_blks(0, 150, ""), "))");
+    let dag_fn = xa_be_leaf_st_fn(dag_src, "");
+    let dag_an = xa_be_leaf_iv_analyze(dag_fn, map_put(HashMap::new(), "x", xa_be_leaf_iv_seed("tagged-61-signed")));
+    let r6_src = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (dead i64) (l.add w (i 8))) (= (c b1) (l.eq w (i 8))) (br c t0 b1)) (block t0 () (= (r0 val) (h.const (i 1))) (ret r0)) (block b1 () (ret x))))";
+    let r0 = xa_be_leaf_rw_of_fn(xa_be_leaf_st_fn(r6_src, ""), vec![cons("x", "i64")], "i64");
+    let r1 = xa_be_leaf_ub_step(r0, vec![1, sym("r6"), "t0"]);
+    let r2 = if al_eq(r1, sym("fail")) {
+        sym("fail")
+    } else {
+        xa_be_leaf_ub_step(r1, vec![1, sym("r10"), "dead"])
+    };
+    let r3 = if al_eq(r2, sym("fail")) {
+        sym("fail")
+    } else {
+        xa_be_leaf_ub_step(r2, vec![1, sym("r6"), "b1"])
+    };
+    vec![
+        vec![
+            "iv-dependents-ck-301-lvalbits-dag-succeeds",
+            ((!(al_eq(dag_an, sym("fail")))) && mapp(dag_an)),
+            true
+        ],
+        vec![
+            "r6-an-cached-after-inplace-r6",
+            ((!(al_eq(r1, sym("fail")))) && (!r1.get("r6-an").is_none())),
+            true
+        ],
+        vec![
+            "r6-an-cleared-by-non-r6-step",
+            ((!(al_eq(r2, sym("fail")))) && r2.get("r6-an").is_none()),
+            true
+        ],
+        vec![
+            "r6-after-non-r6-step-reproves",
+            ((!(al_eq(r3, sym("fail")))) && (!r3.get("r6-an").is_none())),
             true
         ]
     ]
@@ -1859,7 +1989,10 @@ pub fn xa_be_leaf_st_r2_rw_cases() -> Val {
                 xa_be_leaf_st_r8_cases(),
                 xa_append_fast(
                     xa_be_leaf_st_size_cases(),
-                    xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                    xa_append_fast(
+                        xa_be_leaf_st_scale_cases(),
+                        xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                    )
                 )
             )
         )

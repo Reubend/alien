@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 95 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -681,11 +681,91 @@ func xaBeLeafStIvCasesB() any {
 	}
 }
 
+// Item 1 (ctz/clz/popcnt bounds) and Item 2 (l.sar/l.shr 3 back-propagation under Z=true) unit cases.
+func xaBeLeafStP2bIvCases() any {
+	top := xaBeLeafIvTop()
+	z0 := xaBeLeafIvConst(0)
+	pos := xaBeLeafIvNorm(1, 100, 1, 100, nil)
+	neg := xaBeLeafIvNorm(-10, -1, 0, xaBeLeafIvUmax(), nil)
+	sarSrc := alCat("(air-module m (func f ((p val)) -> (val)", " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.sar w (i 3))) (jump j s))", " (block j ((u i64)) (= (c b1) (l.eq u (i 0))) (br c tz nz))", " (block tz () (ret p)) (block nz () (ret p))))")
+	shrSrc := alCat("(air-module m (func f ((p val)) -> (val)", " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.shr w (i 3)))", " (= (c b1) (l.eq s (i 0))) (br c tz nz))", " (block tz () (ret p)) (block nz () (ret p))))")
+	nozSrc := alCat("(air-module m (func f ((w i64)) -> (i64)", " (block entry ((w i64)) (= (s i64) (l.sar w (i 3))) (= (c b1) (l.eq s (i 0))) (br c tz nz))", " (block tz () (ret w)) (block nz () (ret w))))")
+	stSar := xaBeLeafStAn(sarSrc, []any{alCons("p", "tagged-56-ptr")})
+	stShr := xaBeLeafStAn(shrSrc, []any{alCons("p", "tagged-56-ptr")})
+	stNoz := xaBeLeafStAn(nozSrc, []any{alCons("w", "raw-u64-mod")})
+	ctzTop := xaBeLeafIvXfer("l.ctz", top, nil, []any{alSym("var"), "x"}, nil, "i64")
+	ctzZ0 := xaBeLeafIvXfer("l.ctz", z0, nil, []any{alSym("var"), "x"}, nil, "i64")
+	ctzPos := xaBeLeafIvXfer("l.ctz", pos, nil, []any{alSym("var"), "x"}, nil, "i64")
+	ctzNeg := xaBeLeafIvXfer("l.ctz", neg, nil, []any{alSym("var"), "x"}, nil, "i64")
+	clzTop := xaBeLeafIvXfer("l.clz", top, nil, []any{alSym("var"), "x"}, nil, "i64")
+	clzZ0 := xaBeLeafIvXfer("l.clz", z0, nil, []any{alSym("var"), "x"}, nil, "i64")
+	clzPos := xaBeLeafIvXfer("l.clz", pos, nil, []any{alSym("var"), "x"}, nil, "i64")
+	popTop := xaBeLeafIvXfer("l.popcnt", top, nil, []any{alSym("var"), "x"}, nil, "i64")
+	popZ0 := xaBeLeafIvXfer("l.popcnt", z0, nil, []any{alSym("var"), "x"}, nil, "i64")
+	popPos := xaBeLeafIvXfer("l.popcnt", pos, nil, []any{alSym("var"), "x"}, nil, "i64")
+	popNeg := xaBeLeafIvXfer("l.popcnt", neg, nil, []any{alSym("var"), "x"}, nil, "i64")
+	return []any{
+		[]any{
+			"ctz-top-0-64",
+			[]any{xaBeLeafIvLo(ctzTop), xaBeLeafIvHi(ctzTop), xaBeLeafIvUhi(ctzTop)},
+			[]any{0, 64, 64},
+		},
+		[]any{
+			"ctz-zero-64",
+			[]any{xaBeLeafIvLo(ctzZ0), xaBeLeafIvHi(ctzZ0), xaBeLeafIvZ(ctzZ0)},
+			[]any{64, 64, true},
+		},
+		[]any{"ctz-pos-0-63", []any{xaBeLeafIvLo(ctzPos), xaBeLeafIvHi(ctzPos)}, []any{0, 63}},
+		[]any{"ctz-neg-0-63", []any{xaBeLeafIvLo(ctzNeg), xaBeLeafIvHi(ctzNeg)}, []any{0, 63}},
+		[]any{
+			"ctz-i32-top",
+			xaBeLeafIvTopP(xaBeLeafIvXfer("l.ctz", top, nil, []any{alSym("var"), "x"}, nil, "i32")),
+			true,
+		},
+		[]any{"clz-top-0-64", []any{xaBeLeafIvLo(clzTop), xaBeLeafIvHi(clzTop)}, []any{0, 64}},
+		[]any{"clz-zero-64", []any{xaBeLeafIvLo(clzZ0), xaBeLeafIvHi(clzZ0)}, []any{64, 64}},
+		[]any{"clz-pos-0-63", []any{xaBeLeafIvLo(clzPos), xaBeLeafIvHi(clzPos)}, []any{0, 63}},
+		[]any{
+			"clz-i32-top",
+			xaBeLeafIvTopP(xaBeLeafIvXfer("l.clz", top, nil, []any{alSym("var"), "x"}, nil, "i32")),
+			true,
+		},
+		[]any{"popcnt-top-0-64", []any{xaBeLeafIvLo(popTop), xaBeLeafIvHi(popTop)}, []any{0, 64}},
+		[]any{"popcnt-zero-0", []any{xaBeLeafIvLo(popZ0), xaBeLeafIvHi(popZ0)}, []any{0, 0}},
+		[]any{"popcnt-pos-1-64", []any{xaBeLeafIvLo(popPos), xaBeLeafIvHi(popPos)}, []any{1, 64}},
+		[]any{"popcnt-neg-1-64", []any{xaBeLeafIvLo(popNeg), xaBeLeafIvHi(popNeg)}, []any{1, 64}},
+		[]any{
+			"popcnt-i32-top",
+			xaBeLeafIvTopP(xaBeLeafIvXfer("l.popcnt", top, nil, []any{alSym("var"), "x"}, nil, "i32")),
+			true,
+		},
+		[]any{
+			"sar3-join-nz-refines-ptr",
+			xaBeLeafIvLo(xaBeLeafIvAt(stSar, xaBeLeafIvBidx(stSar, "nz"), []any{alSym("var"), "p"})),
+			8,
+		},
+		[]any{"sar3-join-tz-refines-zero", xaBeLeafStAv(stSar, "tz", "p"), []any{0, 0, true}},
+		[]any{
+			"shr3-nz-refines-ptr",
+			xaBeLeafIvLo(xaBeLeafIvAt(stShr, xaBeLeafIvBidx(stShr, "nz"), []any{alSym("var"), "p"})),
+			8,
+		},
+		[]any{
+			"sar3-without-z-does-not-refine",
+			xaBeLeafIvTopP(xaBeLeafIvAt(stNoz, xaBeLeafIvBidx(stNoz, "tz"), []any{alSym("var"), "w"})),
+			true,
+		},
+	}
+}
+
 // Interval-domain self-test entry: "OK <n>" or raises.
 func xaBeLeafIvSelftest() any {
 	return alCat("OK ", alStr(xaBeLeafStLoop(
 		"xa-be-leaf-iv-selftest",
-		xaAppendFast(xaBeLeafStIvCasesA(), xaAppendFast(xaBeLeafStIvCasesB(), xaBeLeafStR2IvCases())),
+		xaAppendFast(
+			xaBeLeafStIvCasesA(),
+			xaAppendFast(xaBeLeafStIvCasesB(), xaAppendFast(xaBeLeafStR2IvCases(), xaBeLeafStP2bIvCases())),
+		),
 		0,
 	)))
 }
@@ -1813,7 +1893,7 @@ func xaBeLeafStLiveAdds(i any, n any, acc any) any {
 
 func xaBeLeafStSizeCases() any {
 	c96 := xaBeLeafStChain(96, 0)
-	f193 := xaBeLeafStFn(xaBeLeafStChainSrc(193, 0), "")
+	f385 := xaBeLeafStFn(xaBeLeafStChainSrc(385, 0), "")
 	f769 := xaBeLeafStFn(xaBeLeafStChainSrc(769, 0), "")
 	mdStrMod := alTail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
 	mdStrFn := alHead(xaAirModFuncs(mdStrMod))
@@ -1845,23 +1925,23 @@ func xaBeLeafStSizeCases() any {
 		[]any{"w4e-cap-pre-4096-insts-dce-accepted", pairp(xaBeLeafStChain(2, 4095)), true},
 		[]any{"w4e-cap-pre-4097-insts-declines", xaBeLeafStChain(2, 4096), nil},
 		[]any{
-			"w4d-cap-post-191-live-blocks-accepted",
-			pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95), []any{alCons("x", "i64")}, "i64")),
+			"w4d-cap-post-383-live-blocks-accepted",
+			pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(191), []any{alCons("x", "i64")}, "i64")),
 			true,
 		},
 		[]any{
-			"w4d-cap-post-193-live-blocks-declines",
-			xaBeLeafStUnify(xaBeLeafStBrchainSrc(96), []any{alCons("x", "i64")}, "i64"),
+			"w4d-cap-post-385-live-blocks-declines",
+			xaBeLeafStUnify(xaBeLeafStBrchainSrc(192), []any{alCons("x", "i64")}, "i64"),
 			nil,
 		},
 		[]any{
-			"w4d-cap-post-1500-live-insts-accepted",
-			pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1500), []any{alCons("x", "i64")}, "i64")),
+			"w4d-cap-post-3000-live-insts-accepted",
+			pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(3000), []any{alCons("x", "i64")}, "i64")),
 			true,
 		},
 		[]any{
-			"w4d-cap-post-1537-live-insts-declines",
-			xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1537), []any{alCons("x", "i64")}, "i64"),
+			"w4d-cap-post-3073-live-insts-declines",
+			xaBeLeafStUnify(xaBeLeafStLiveinstSrc(3073), []any{alCons("x", "i64")}, "i64"),
 			nil,
 		},
 		[]any{
@@ -1874,7 +1954,7 @@ func xaBeLeafStSizeCases() any {
 			xaBeLeafUnifyData(mdLiveFn, []any{alCons("x", "i64")}, "i64", mdLiveMd),
 			nil,
 		},
-		[]any{"r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), nil},
+		[]any{"r2-cap-size-ok-385-blocks", xaBeLeafUbSizeOkP(f385), nil},
 		[]any{"w4e-cap-pre-size-ok-769-blocks", xaBeLeafUbPreSizeOkP(f769), nil},
 		[]any{
 			"r2-cap-validator-rejects-oversize-fn-pre",
@@ -1887,7 +1967,7 @@ func xaBeLeafStSizeCases() any {
 				if pairp(c96) {
 					return xaBeLeafUbVerifyFn(
 						xaBeLeafStFn(xaBeLeafStChainSrc(96, 0), ""),
-						f193,
+						f385,
 						[]any{alCons("x", "i64")},
 						"i64",
 						nth(2, c96),
@@ -1913,6 +1993,52 @@ func xaBeLeafStSizeCases() any {
 					return alSym("no-clone")
 				}
 			}(),
+			true,
+		},
+	}
+}
+
+// Scaling guards: linear iv visits on a 301-block multi-`l.val.bits` DAG, and `"r6-an"` invalidation on non-R6 steps.
+func xaBeLeafStAliasDagBlks(i any, k any, acc any) any {
+	if (i >= k) {
+		return alCat(acc, " (block b", alStr(i), " () (ret x))")
+	} else {
+		return xaBeLeafStAliasDagBlks(
+			alWrap((i + 1)),
+			k,
+			alCat(acc, " (block b", alStr(i), " () (= (w", alStr(i), " i64) (l.val.bits x)) (= (c", alStr(i), " b1) (l.eq w", alStr(i), " (i ", alStr(alWrap((alWrap((i + 1)) * 8))), ")))", " (br c", alStr(i), " t", alStr(i), " b", alStr(alWrap((i + 1))), "))", " (block t", alStr(i), " () (= (r", alStr(i), " val) (h.const (i ", alStr(i), "))) (ret r", alStr(i), "))"),
+		)
+	}
+}
+
+func xaBeLeafStScaleCases() any {
+	dagSrc := alCat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b0))", xaBeLeafStAliasDagBlks(0, 150, ""), "))")
+	dagFn := xaBeLeafStFn(dagSrc, "")
+	dagAn := xaBeLeafIvAnalyze(dagFn, alPut(map[any]any{}, "x", xaBeLeafIvSeed("tagged-61-signed")))
+	r6Src := "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (dead i64) (l.add w (i 8))) (= (c b1) (l.eq w (i 8))) (br c t0 b1)) (block t0 () (= (r0 val) (h.const (i 1))) (ret r0)) (block b1 () (ret x))))"
+	r0 := xaBeLeafRwOfFn(xaBeLeafStFn(r6Src, ""), []any{alCons("x", "i64")}, "i64")
+	r1 := xaBeLeafUbStep(r0, []any{1, alSym("r6"), "t0"})
+	r2 := func() any { if alEq(r1, alSym("fail")) { return alSym("fail") }; return xaBeLeafUbStep(r1, []any{1, alSym("r10"), "dead"}) }()
+	r3 := func() any { if alEq(r2, alSym("fail")) { return alSym("fail") }; return xaBeLeafUbStep(r2, []any{1, alSym("r6"), "b1"}) }()
+	return []any{
+		[]any{
+			"iv-dependents-ck-301-lvalbits-dag-succeeds",
+			((!(alEq(dagAn, alSym("fail")))) && mapp(dagAn)),
+			true,
+		},
+		[]any{
+			"r6-an-cached-after-inplace-r6",
+			((!(alEq(r1, alSym("fail")))) && (!(alGet(r1, "r6-an") == nil))),
+			true,
+		},
+		[]any{
+			"r6-an-cleared-by-non-r6-step",
+			((!(alEq(r2, alSym("fail")))) && (alGet(r2, "r6-an") == nil)),
+			true,
+		},
+		[]any{
+			"r6-after-non-r6-step-reproves",
+			((!(alEq(r3, alSym("fail")))) && (!(alGet(r3, "r6-an") == nil))),
 			true,
 		},
 	}
@@ -2067,7 +2193,13 @@ func xaBeLeafStR2RwCases() any {
 			xaBeLeafStEffCases(xaBeLeafStEffInsts(), nil),
 			xaAppendFast(
 				xaBeLeafStR8Cases(),
-				xaAppendFast(xaBeLeafStSizeCases(), xaAppendFast(xaBeLeafStR735Cases(), xaBeLeafStW4eRtCases())),
+				xaAppendFast(
+					xaBeLeafStSizeCases(),
+					xaAppendFast(
+						xaBeLeafStScaleCases(),
+						xaAppendFast(xaBeLeafStR735Cases(), xaBeLeafStW4eRtCases()),
+					),
+				),
 			),
 		),
 	)

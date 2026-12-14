@@ -4192,18 +4192,13 @@ inline std::string al_string_downcase(std::string s) {
     const auto lfn = al_nth(int64_t{0}, u);
     const auto tags = al_nth(int64_t{1}, u);
     const auto wits = al_nth(int64_t{2}, u);
-    const auto plan = [&]() -> AlVal {
-      if (al_truthy(has_stk_p)) {
-        return std::vector<AlVal>{
-          al_sym("leaf-c-abi"),
-          cls_list,
-          tags,
-          al_if(al_is_null(td), [&]() { return xa_tgt_lookup("aarch64-linux"); }, [&]() { return td; }),
-        };
-      } else {
-        return nullptr;
-      }
-    }();
+    const auto fplan = std::vector<AlVal>{
+      al_sym("leaf-c-abi"),
+      cls_list,
+      tags,
+      al_if(al_is_null(td), [&]() { return xa_tgt_lookup("aarch64-linux"); }, [&]() { return td; }),
+    };
+    const auto plan = al_if(al_truthy(has_stk_p), [&]() { return fplan; }, [&]() { return nullptr; });
     const auto eps = xa_be_leaf_entry_params(ps, tags);
     const auto fixr = al_if(al_truthy(has_stk_p), [&]() { return xa_be_a64_leaf_fix_regs_cls(cls_list, tags, nullptr); }, [&]() { return xa_be_a64_leaf_fix_regs(eps, int64_t{0}, nullptr); });
     const auto rc = al_if(al_truthy(has_stk_p), [&]() { return xa_be_leaf_cls_reg_counts(cls_list, int64_t{0}, int64_t{0}); }, [&]() { return xa_be_leaf_count_regs(ps, int64_t{0}, int64_t{0}); });
@@ -4225,7 +4220,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto r1 = [&]() -> AlVal {
       if (al_is_null(r0)) {
         return xa_be_a64_leaf_u_clone_checked_ex(
-          xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), plan),
+          xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan),
           flbl,
           c_sym,
           fixr,
@@ -4242,9 +4237,9 @@ inline std::string al_string_downcase(std::string s) {
       }
     }();
     const auto r = [&]() -> AlVal {
-      if (al_is_null(r1) && al_truthy(has_stk_p)) {
+      if (al_is_null(r1)) {
         return xa_be_a64_leaf_u_clone_checked_ex(
-          xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan),
+          xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan),
           flbl,
           c_sym,
           fixr,

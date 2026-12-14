@@ -2701,11 +2701,8 @@ export function xaBeA64LeafUTryTd(d: unknown, flbl: unknown, idx: unknown, td: u
     const lfn = nth(0n, u);
     const tags = nth(1n, u);
     const wits = nth(2n, u);
-    const plan = (
-      al_truthy(hasStkP)
-        ? [sym("leaf-c-abi"), clsList, tags, ((td === null) ? xaTgtLookup("aarch64-linux") : td)]
-        : null
-    );
+    const fplan = [sym("leaf-c-abi"), clsList, tags, ((td === null) ? xaTgtLookup("aarch64-linux") : td)];
+    const plan = (al_truthy(hasStkP) ? fplan : null);
     const eps = xaBeLeafEntryParams(ps, tags);
     const fixr = (
       al_truthy(hasStkP)
@@ -2718,12 +2715,12 @@ export function xaBeA64LeafUTryTd(d: unknown, flbl: unknown, idx: unknown, td: u
     const r0 = xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, null, wits);
     const r1 = (
       (r0 === null)
-        ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), plan), flbl, cSym, fixr, head(rc), tail(rc), rty, true, memP, true, wits)
+        ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), fplan), flbl, cSym, fixr, head(rc), tail(rc), rty, true, memP, true, wits)
         : r0
     );
     const r = (
-      ((r1 === null) && al_truthy(hasStkP))
-        ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, true, wits)
+      (r1 === null)
+        ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), fplan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, true, wits)
         : r1
     );
     if ((r === null)) {

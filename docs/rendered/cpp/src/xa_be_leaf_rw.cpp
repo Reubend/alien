@@ -631,6 +631,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
       nullptr,
       "an",
       nullptr,
+      "r6-an",
+      nullptr,
+      "r6-tch",
+      nullptr,
       "dirty",
       true,
       "cps",
@@ -993,7 +997,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_dirty(auto ref) {
   return xa_be_leaf_iv_puts(
     ref,
-    al_list("dirty", true, "an", nullptr, "tch", nullptr, "tch-stale", nullptr)
+    al_list(
+      "dirty",
+      true,
+      "an",
+      nullptr,
+      "r6-an",
+      nullptr,
+      "r6-tch",
+      nullptr,
+      "tch",
+      nullptr,
+      "tch-stale",
+      nullptr
+    )
   );
 }
 

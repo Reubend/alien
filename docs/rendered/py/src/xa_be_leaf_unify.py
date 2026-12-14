@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 159 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 160 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -42,7 +42,14 @@ def xa_be_leaf_ub_step(ref, step):
     rule = nth(1, step)
     a = nth(2, step)
     b = nth(3, step)
-    ref0 = (xa_be_leaf_rw_dirty(map_put(ref, "round", rnd)) if (rnd > ref.get("round")) else ref)
+    ref0 = (
+        lambda r0:
+            (
+                r0
+                if (al_eq(rule, sym("r6")) or (r0.get("r6-an") is None))
+                else map_put(map_put(r0, "r6-an", None), "r6-tch", None)
+            )
+    )((xa_be_leaf_rw_dirty(map_put(ref, "round", rnd)) if (rnd > ref.get("round")) else ref))
     if (rnd < ref.get("round")):
         return sym("fail")
     elif al_eq(rule, sym("r0")):
@@ -126,6 +133,16 @@ def xa_be_leaf_ub_try_each(s, rnd, rule, xs):
         return s
     else:
         return xa_be_leaf_ub_try_each(xa_be_leaf_ub_try(s, [rnd, rule, head(xs)]), rnd, rule, tail(xs))
+
+# xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+# blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+def xa_be_leaf_ub_try_each_capped(s, rnd, rule, xs):
+    if ((xs is None) or
+        (nth(3, s) <= 0) or
+        (xa_list_len((nth(0, s)).get("order")) > xa_be_leaf_ub_max_blks())):
+        return s
+    else:
+        return xa_be_leaf_ub_try_each_capped(xa_be_leaf_ub_try(s, [rnd, rule, head(xs)]), rnd, rule, tail(xs))
 
 # Blocks of ref carrying `cold` with at least two incoming references (Step 3b candidates; O(N) via `pc`).
 def xa_be_leaf_ub_shared_cold(ref, ns):
@@ -289,7 +306,7 @@ def xa_be_leaf_ub_bail_fix(s, r, fuel, did_nondef):
         else:
             s1 = xa_be_leaf_ub_try_each([ref1, nth(1, s), None, nth(3, s)], r, sym("r8"), cs)
             s2 = [nth(0, s1), nth(1, s1), al_or(nth(2, s), lambda: nth(2, s1)), nth(3, s1)]
-            over = al_bool((xa_be_leaf_ub_count_bails(nth(0, s2), (nth(0, s2)).get("order"), 0) >= xa_be_leaf_ub_max_blks()))
+            over = al_bool((xa_be_leaf_ub_count_bails(nth(0, s2), (nth(0, s2)).get("order"), 0) >= 96))
             if ((not al_truthy(nth(2, s1))) or
                 al_truthy(over) or
                 (not al_truthy((nth(0, s2)).get("tch-stale")))):
@@ -771,7 +788,7 @@ def xa_be_leaf_ub_ic_loop(ref, ns, entry, pc, acc):
 
 # Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
 # batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
-# non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+# non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
 # Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
 # cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 def xa_be_leaf_ub_rounds(s, r, cap, prev_ir):
@@ -791,7 +808,7 @@ def xa_be_leaf_ub_rounds(s, r, cap, prev_ir):
     stalled = (
         al_bool((r >= 3)) and
         (
-            al_bool((cur_ir > al_wrap((2 * maxb)))) and
+            al_bool((cur_ir > maxb)) and
             al_bool((al_wrap((4 * al_wrap((prev_ir - cur_ir)))) < al_wrap((prev_ir - maxb))))
         )
     )
@@ -812,7 +829,8 @@ def xa_be_leaf_ub_finish(s, f):
         else s
     )
     s0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(map_put(nth(0, sm), "round", f)), nth(1, sm), None, nth(3, sm)])
-    s1 = xa_be_leaf_ub_try_each(s0, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "ret"))
+    s0r = [xa_be_leaf_rw_r6_seed(nth(0, s0)), nth(1, s0), nth(2, s0), nth(3, s0)]
+    s1 = xa_be_leaf_ub_try_each_capped(s0r, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0r), (nth(0, s0r)).get("order"), "ret"))
     s2 = xa_be_leaf_ub_try(s1, [f, sym("r6final")])
     s2g = xa_be_leaf_ub_try_each(xa_be_leaf_ub_warm(s2), f, sym("r9g"), xa_be_leaf_ub_insts_where(nth(0, s2), (nth(0, s2)).get("order"), ["l.sdiv", "l.srem", "l.udiv", "l.urem"], None, None))
     s2w = xa_be_leaf_ub_warm(s2g)
@@ -1266,7 +1284,7 @@ def xa_be_leaf_ub_eff_r0(orig, copies, base, em):
 
 # Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
 # (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
-# entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+# entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
 # ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
 # returns 'fail if any merge or deletion misses a block/effect.
 def xa_be_leaf_ub_eff_replay(es, em, r8):
@@ -1625,10 +1643,10 @@ def xa_be_leaf_ub_pre_max_insts():
     return 4096
 
 def xa_be_leaf_ub_max_blks():
-    return 192
+    return 384
 
 def xa_be_leaf_ub_max_insts():
-    return 1536
+    return 3072
 
 def xa_be_leaf_ub_ninsts(bs, i, n, acc):
     if (i >= n):

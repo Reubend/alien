@@ -119,6 +119,10 @@ def xa_be_leaf_rw_of_fn_ex(fn, cps, cret, bigs):
             None,
             "an",
             None,
+            "r6-an",
+            None,
+            "r6-tch",
+            None,
             "dirty",
             True,
             "cps",
@@ -343,7 +347,10 @@ def xa_be_leaf_rw_del_blk(ref, bn):
 
 # Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 def xa_be_leaf_rw_dirty(ref):
-    return xa_be_leaf_iv_puts(ref, ["dirty", True, "an", None, "tch", None, "tch-stale", None])
+    return xa_be_leaf_iv_puts(
+        ref,
+        ["dirty", True, "an", None, "r6-an", None, "r6-tch", None, "tch", None, "tch-stale", None]
+    )
 
 # Append a deletion/rewrite record to the accounting log.
 def xa_be_leaf_rw_log(ref, e):

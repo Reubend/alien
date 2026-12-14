@@ -1,0 +1,203 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/leaf_iv_a64_spill_test.aln -- regression coverage for:
+;;;   1. l.ctz / l.clz / l.popcnt [0, 64] IV bounds (overflow fold and u64 Tier 1),
+;;;   2. (u64= p (u64 0)) zero/NULL guard back-propagation through l.sar/l.shr 3 under Z=true,
+;;;   3. 8-arg AArch64 leaf with register pressure via framed leaf-c-abi fallback,
+;;;   4. x86-64 constant spill store op 142 (mov qword [rbp-off], imm32) in spilling loops.
+;;; Usage: build/alien-run --lib-dir lib tests/multi_target/leaf_iv_a64_spill_test.aln
+
+(import str :as s)
+(import sh :as sh)
+
+(def- fixture-src () -> str
+  (cat "(def p1-ctz-u64-ret-i64 ((x int)) -> int (u64+ (i64-ctz x) 10))\n"
+       "(export-c \"p1_ctz_u64_ret_i64\" p1-ctz-u64-ret-i64 ((x u64)) -> i64)\n"
+       "(def p1-ctz-add ((x int)) -> int (+ (i64-ctz x) 1))\n"
+       "(export-c \"p1_ctz_add\" p1-ctz-add ((x u64)) -> i64)\n"
+       "(def p1-clz-add ((x int)) -> int (+ (i64-clz x) 1))\n"
+       "(export-c \"p1_clz_add\" p1-clz-add ((x u64)) -> i64)\n"
+       "(def p1-nz-ctz-shr ((x int)) -> int\n"
+       "  (if (u64= x (u64 0)) 0 (u64-shr (u64-and x 255) (i64-ctz x))))\n"
+       "(export-c \"p1_nz_ctz_shr\" p1-nz-ctz-shr ((x u64)) -> i64)\n"
+       "(def p1-popcnt-add ((x int)) -> int (+ (i64-popcnt x) 1))\n"
+       "(export-c \"p1_popcnt_add\" p1-popcnt-add ((x u64)) -> i64)\n"
+       "(def p2-ptr-u64eq0 ((p int)) -> i64 (!ffi)\n"
+       "  (if (u64= p (u64 0)) -1 (ffi-read-u8 p 0)))\n"
+       "(export-c \"p2_ptr_u64eq0\" p2-ptr-u64eq0 ((p c-ptr)) -> i64 :on-error -77)\n"
+       "(def p2-posteff-ptr ((p int) (q int)) -> i64 (!ffi)\n"
+       "  (if (= p 0) -1\n"
+       "    (let ((a (ffi-read-u8 p 0)))\n"
+       "      (if (u64= q (u64 0)) a (fx+ a (ffi-read-u8 q 0))))))\n"
+       "(export-c \"p2_posteff_ptr\" p2-posteff-ptr ((p c-ptr) (q c-ptr)) -> i64 :on-error -77)\n"
+       "(def p2-fxdiv-u32 ((a i64) (y i64)) -> i64\n"
+       "  (if (u64= y (u64 0)) 0 (fx/ a y)))\n"
+       "(export-c \"p2_fxdiv_u32\" p2-fxdiv-u32 ((a i32) (y u32)) -> i64)\n"
+       "(def p3-8-spill ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64)) -> i64\n"
+       "  (let* ((t1 (fx+ (fx* a 3) (fx* b 5))) (t2 (fx+ (fx* c 7) (fx* d 11)))\n"
+       "         (t3 (fx+ (fx* e 13) (fx* f 17))) (t4 (fx+ (fx* g 19) (fx* h 23)))\n"
+       "         (t5 (fxxor t1 t2)) (t6 (fxxor t3 t4)) (t7 (fx+ t1 t3)) (t8 (fx+ t2 t4))\n"
+       "         (t9 (fx- t5 t6)) (t10 (fx+ t7 t8)) (t11 (fx* t5 t7)) (t12 (fx* t6 t8))\n"
+       "         (t13 (fxxor t9 t11)) (t14 (fxxor t10 t12)) (t15 (fx+ t13 t14))\n"
+       "         (t16 (fx+ (fx* t1 t4) (fx* t2 t3))) (t17 (fx- (fx* t5 t8) (fx* t6 t7)))\n"
+       "         (t18 (fx+ (fx* t9 t12) (fx* t10 t11))) (t19 (fx+ (fx* t13 t16) (fx* t14 t17)))\n"
+       "         (t20 (fx+ (fx* t15 t18) (fx* t16 t19)))\n"
+       "         (t21 (fx+ (fx+ a b) (fx+ c d))) (t22 (fx+ (fx+ e f) (fx+ g h)))\n"
+       "         (t23 (fx+ (fx+ t1 t2) (fx+ t3 t4))) (t24 (fx+ (fx+ t5 t6) (fx+ t7 t8)))\n"
+       "         (t25 (fx+ (fx+ t9 t10) (fx+ t11 t12))) (t26 (fx+ (fx+ t13 t14) (fx+ t15 t16))))\n"
+       "    (fx+ (fx+ (fx+ t17 t18) (fx+ t19 t20)) (fx+ (fx+ (fx+ t21 t22) (fx+ t23 t24)) (fx+ t25 t26)))))\n"
+       "(export-c \"p3_8_spill\" p3-8-spill ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32) (h i32)) -> i64)\n"
+       "(def- p4-loop6 ((i i64) (n i64) (a i64) (b i64) (c i64) (d i64)\n"
+       "                (s1 i64) (s2 i64) (s3 i64) (s4 i64) (s5 i64) (s6 i64) (s7 i64) (s8 i64)) -> i64\n"
+       "  (if (fx>= i n)\n"
+       "    (fx+ (fx+ (fx+ s1 s2) (fx+ s3 s4)) (fx+ (fx+ s5 s6) (fx+ s7 s8)))\n"
+       "    (p4-loop6 (fx+ i 1) n a b c d\n"
+       "      (fx+ s1 (fx* i a)) (fx+ s2 (fx* i b)) (fx+ s3 (fx* i c)) (fx+ s4 (fx* i d))\n"
+       "      (fx+ s5 (fx+ s1 a)) (fx+ s6 (fx+ s2 b)) (fx+ s7 (fx+ s3 c)) (fx+ s8 (fx+ s4 d)))))\n"
+       "(def p4-loop6-spill ((n i64) (a i64) (b i64) (c i64) (d i64)) -> i64\n"
+       "  (if (or (fx< n 0) (fx> n 1000)) -1\n"
+       "    (p4-loop6 0 n a b c d 11 22 33 44 55 66 77 88)))\n"
+       "(export-c \"p4_loop6_spill\" p4-loop6-spill ((n i32) (a i32) (b i32) (c i32) (d i32)) -> i64)\n"
+       "(def p4-loop7-spill ((n i64) (a i64) (b i64) (c i64) (d i64) (e i64) (f i64)) -> i64\n"
+       "  (if (or (fx< n 0) (fx> n 1000)) -1\n"
+       "    (p4-loop6 0 n (fx+ a e) (fx+ b f) c d 11 22 33 44 55 66 77 88)))\n"
+       "(export-c \"p4_loop7_spill\" p4-loop7-spill ((n i32) (a i32) (b i32) (c i32) (d i32) (e i32) (f i32)) -> i64)\n"))
+
+(def- host-c () -> str
+  (cat "#include <stdint.h>\n#include <stdio.h>\n"
+       "int32_t alien_lib_init(void);\n"
+       "int64_t p1_ctz_u64_ret_i64(uint64_t);\nint64_t p1_ctz_add(uint64_t);\nint64_t p1_clz_add(uint64_t);\n"
+       "int64_t p1_nz_ctz_shr(uint64_t);\nint64_t p1_popcnt_add(uint64_t);\n"
+       "int64_t p2_ptr_u64eq0(const void*);\nint64_t p2_posteff_ptr(const void*, const void*);\n"
+       "int64_t p2_fxdiv_u32(int32_t, uint32_t);\n"
+       "int64_t p3_8_spill(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t);\n"
+       "int64_t p4_loop6_spill(int32_t,int32_t,int32_t,int32_t,int32_t);\n"
+       "int64_t p4_loop7_spill(int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t);\n"
+       "static int64_t r_ctz(uint64_t x){ return x==0 ? 64 : __builtin_ctzll(x); }\n"
+       "static int64_t r_clz(uint64_t x){ return x==0 ? 64 : __builtin_clzll(x); }\n"
+       "static int64_t r_pop(uint64_t x){ return __builtin_popcountll(x); }\n"
+       "static int64_t r_fdiv(int64_t a, int64_t b){ int64_t q=a/b, r=a%b; if(r!=0 && ((r<0)!=(b<0))) q--; return q; }\n"
+       "static int64_t r_p3(int64_t a,int64_t b,int64_t c,int64_t d,int64_t e,int64_t f,int64_t g,int64_t h){\n"
+       "  int64_t t1=a*3+b*5, t2=c*7+d*11, t3=e*13+f*17, t4=g*19+h*23;\n"
+       "  int64_t t5=t1^t2, t6=t3^t4, t7=t1+t3, t8=t2+t4;\n"
+       "  int64_t t9=t5-t6, t10=t7+t8, t11=t5*t7, t12=t6*t8;\n"
+       "  int64_t t13=t9^t11, t14=t10^t12, t15=t13+t14;\n"
+       "  int64_t t16=t1*t4+t2*t3, t17=t5*t8-t6*t7, t18=t9*t12+t10*t11;\n"
+       "  int64_t t19=t13*t16+t14*t17, t20=t15*t18+t16*t19;\n"
+       "  int64_t t21=a+b+c+d, t22=e+f+g+h, t23=t1+t2+t3+t4, t24=t5+t6+t7+t8;\n"
+       "  int64_t t25=t9+t10+t11+t12, t26=t13+t14+t15+t16;\n"
+       "  return (t17+t18+t19+t20)+((t21+t22+t23+t24)+(t25+t26)); }\n"
+       "static int64_t r_p4(int64_t n,int64_t a,int64_t b,int64_t c,int64_t d){\n"
+       "  if(n<0||n>1000) return -1;\n"
+       "  int64_t s1=11,s2=22,s3=33,s4=44,s5=55,s6=66,s7=77,s8=88;\n"
+       "  for(int64_t i=0;i<n;i++){\n"
+       "    int64_t n1=s1+i*a, n2=s2+i*b, n3=s3+i*c, n4=s4+i*d;\n"
+       "    s5+=s1+a; s6+=s2+b; s7+=s3+c; s8+=s4+d; s1=n1; s2=n2; s3=n3; s4=n4; }\n"
+       "  return s1+s2+s3+s4+s5+s6+s7+s8; }\n"
+       "int main(void){ if(alien_lib_init()!=0) return 2; long bad=0, n=0;\n"
+       "  uint64_t xs[10]={0,1,2,3,16,255,256,((uint64_t)1<<62),((uint64_t)1<<63),UINT64_MAX};\n"
+       "  for(int i=0;i<10;i++){ uint64_t x=xs[i]; n+=5;\n"
+       "    bad+=p1_ctz_u64_ret_i64(x)!=(r_ctz(x)+10); bad+=p1_ctz_add(x)!=(r_ctz(x)+1);\n"
+       "    bad+=p1_clz_add(x)!=(r_clz(x)+1); bad+=p1_popcnt_add(x)!=(r_pop(x)+1);\n"
+       "    int64_t nz=(x==0)?0:(int64_t)((x&255ULL)>>(unsigned)r_ctz(x));\n"
+       "    bad+=p1_nz_ctz_shr(x)!=nz; }\n"
+       "  uint8_t b1[1]={42}, b2[1]={99}; n+=6;\n"
+       "  bad+=p2_ptr_u64eq0(0)!=-1; bad+=p2_ptr_u64eq0(b1)!=42;\n"
+       "  bad+=p2_posteff_ptr(0,0)!=-1; bad+=p2_posteff_ptr(0,b2)!=-1;\n"
+       "  bad+=p2_posteff_ptr(b1,0)!=42; bad+=p2_posteff_ptr(b1,b2)!=141;\n"
+       "  int32_t as[5]={-100,-7,0,7,100}; uint32_t ys[4]={0,1,3,17};\n"
+       "  for(int i=0;i<5;i++) for(int j=0;j<4;j++){ n++;\n"
+       "    int64_t exp=(ys[j]==0)?0:r_fdiv(as[i],ys[j]);\n"
+       "    bad+=p2_fxdiv_u32(as[i],ys[j])!=exp; }\n"
+       "  for(int32_t k=-3;k<=3;k++){ n++;\n"
+       "    bad+=p3_8_spill(k,k+1,k+2,k+3,k+4,k+5,k+6,k+7)!=r_p3(k,k+1,k+2,k+3,k+4,k+5,k+6,k+7); }\n"
+       "  int32_t ns[6]={-1,0,1,5,25,1001};\n"
+       "  for(int i=0;i<6;i++){ n+=2;\n"
+       "    bad+=p4_loop6_spill(ns[i],2,3,5,7)!=r_p4(ns[i],2,3,5,7);\n"
+       "    bad+=p4_loop7_spill(ns[i],2,3,5,7,11,13)!=r_p4(ns[i],13,16,5,7); }\n"
+       "  printf(\"CHECKED %ld BAD %ld\\n\",n,bad); return bad!=0; }\n"))
+
+(def- check ((st (pair i64 i64)) (ok bool) (name str) (detail str)) -> (pair i64 i64) !io
+  (if ok
+    (progn (print (cat "[PASS] " name)) (cons (fx+ (car st) 1) (cdr st)))
+    (progn (print-err (cat "[FAIL] " name ": " detail)) (cons (car st) (fx+ (cdr st) 1)))))
+
+(def- find-tool ((name str) (fallback str)) -> str (!io !fs-ro !exec)
+  (let ((w (sh/which name)))
+    (cond
+      ((not (null w)) w)
+      ((fx= (at (sh/exec-cmd (list "test" "-x" fallback) "") 0) 0) fallback)
+      (t ""))))
+
+(def- syms ((obj str)) -> str (!io !fs-ro !exec)
+  (let ((ln (find-tool "llvm-nm" "/opt/llvm/bin/llvm-nm")))
+    (if (not (equal ln ""))
+      (at (sh/exec-cmd (list ln obj) "") 1)
+      (let ((nm (sh/which "nm")))
+        (if (null nm) "" (at (sh/exec-cmd (list nm obj) "") 1))))))
+
+;; Verify every symbol in t1-syms is Tier 1: xa_lf_fast_<sym> exists and (when llvm-objdump exists) has no xa_lf_slow_<sym> call/jump.
+(def- tier1-missing ((obj str) (ls str) (od str) (t1-syms (list str)) (acc (list str))) -> (list str) (!io !fs-ro !exec)
+  (if (null t1-syms)
+    (reverse acc)
+    (let* ((sym (car t1-syms))
+           (flbl (cat "xa_lf_fast_" sym))
+           (slbl (cat "xa_lf_slow_" sym))
+           (has-fast (s/contains ls flbl))
+           (dr (if (and has-fast (not (equal od "")))
+                 (sh/exec-cmd (list od "-d" (cat "--disassemble-symbols=" flbl) obj) "")
+                 (vec 0 "" "")))
+           (dis (at dr 1))
+           ;; With llvm-objdump present, a failed or empty disassembly counts as not proven Tier 1.
+           (dis-ok (or (equal od "") (and (fx= (at dr 0) 0) (s/contains dis flbl))))
+           (is-t1 (and has-fast dis-ok (not (s/contains dis slbl)))))
+      (tier1-missing obj ls od (cdr t1-syms) (if is-t1 acc (cons sym acc))))))
+
+(def- obj-case ((wd str) (st (pair i64 i64)) (tag str) (flags (list str)) (a64-p bool)) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((o (sh/path-join wd (cat tag ".o")))
+         (r (sh/exec-cmd (append (list "build/alien" "--lib" "--caps" "ffi" "--strict-types" "--strict-c-abi"
+                                       "--file" (sh/path-join wd "fx.aln") "--out-obj" o) flags) ""))
+         (ls (if (fx= (at r 0) 0) (syms o) ""))
+         (od (find-tool "llvm-objdump" "/opt/llvm/bin/llvm-objdump"))
+         (base-syms (list "p1_ctz_u64_ret_i64" "p1_ctz_add" "p1_clz_add" "p1_nz_ctz_shr"
+                          "p2_ptr_u64eq0" "p2_posteff_ptr" "p2_fxdiv_u32"
+                          "p3_8_spill" "p4_loop6_spill" "p4_loop7_spill"))
+         (want (if a64-p base-syms (cons "p1_popcnt_add" base-syms))))
+    (cond
+      ((not (fx= (at r 0) 0)) (check st nil (cat tag " fixture builds") (at r 2)))
+      ((equal ls "") (progn (print (cat "[SKIP] " tag " Tier-1 check: no nm tool")) st))
+      (t (let ((miss (tier1-missing o ls od want nil)))
+           (check st (null miss) (cat tag ": all expected exports qualify as Tier 1") (str miss)))))))
+
+(def- run-case ((wd str) (st (pair i64 i64)) (gcc str) (opt str)) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((o (sh/path-join wd (cat "rt" opt ".o")))
+         (exe (sh/path-join wd (cat "rt" opt)))
+         (c1 (sh/exec-cmd (list "build/alien" opt "--lib" "--caps" "ffi" "--strict-types" "--strict-c-abi"
+                                "--file" (sh/path-join wd "fx.aln") "--out-obj" o) ""))
+         (c2 (if (fx= (at c1 0) 0)
+               (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" (sh/path-join wd "host.c") o "-lpthread" "-lm" "-o" exe) "")
+               c1))
+         (r (if (fx= (at c2 0) 0) (sh/exec-cmd (list exe) "") c2)))
+    (check st (and (fx= (at r 0) 0) (s/contains (at r 1) "BAD 0"))
+      (cat "x86-64 " opt ": live C host parity passes") (cat (at r 1) (at r 2)))))
+
+(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
+  (let ((wd (sh/mktemp-dir "leaf_iv_a64_spill")))
+    (if (null wd)
+      (error "leaf_iv_a64_spill_test: mktemp-dir failed")
+      (let* ((_w1 (write-file (sh/path-join wd "fx.aln") (fixture-src)))
+             (_w2 (write-file (sh/path-join wd "host.c") (host-c)))
+             (st0 (cons 0 0))
+             (st1 (obj-case wd st0 "x86-64-linux -O2" (list "-O2" "--target" "x86-64-linux") nil))
+             (st2 (obj-case wd st1 "x86-64-linux -O1" (list "-O1" "--target" "x86-64-linux") nil))
+             (st3 (obj-case wd st2 "x86-64-linux -O2 --verify-ir" (list "-O2" "--verify-ir" "--target" "x86-64-linux") nil))
+             (st4 (obj-case wd st3 "aarch64-linux -O2" (list "-O2" "--target" "aarch64-linux") t))
+             (st5 (obj-case wd st4 "x86_64-linux-android -O2" (list "-O2" "--target" "x86_64-linux-android") nil))
+             (st6 (obj-case wd st5 "x86-64-pc-windows-msvc -O2" (list "-O2" "--target" "x86-64-pc-windows-msvc") nil))
+             (gcc (sh/which "gcc"))
+             (arch (s/trim (at (sh/exec-cmd (list "uname" "-m") "") 1)))
+             (st7 (if (or (null gcc) (not (equal arch "x86_64")))
+                    (progn (print "[SKIP] x86-64 runtime parity: needs gcc on a Linux x86-64 host") st6)
+                    (run-case wd (run-case wd st6 gcc "-O1") gcc "-O2")))
+             (_rm (sh/rm-rf wd)))
+        (print (cat "=== leaf_iv_a64_spill_test: PASS=" (str (car st7)) " FAIL=" (str (cdr st7)) " ==="))
+        (if (fx= (cdr st7) 0) 0 (error "leaf_iv_a64_spill_test failed"))))))

@@ -569,6 +569,33 @@
       (list "r2-mir-cap-labels-excluded"
         (xa-be-leaf-mir-cap-ok-p (cons '(0 "a") (cons '(0 "b") (xa-be-leaf-st-rep '(1 0 0) 2048 nil))) 0) t))))
 
+;; Item 4: x86-64 constant spill store op 142 `(142 5 off imm32)` positive and negative checks.
+(def xa-be-leaf-st-spill142-cases ()
+  (let* ((mo (vec t -32 0))
+         (rm (xa-be-x64-leaf-rmask nil nil))
+         (ok '(142 5 -16 704))
+         (bad-pos '(142 5 16 704))
+         (bad-align '(142 5 -12 704))
+         (bad-oob '(142 5 -40 704))
+         (stk-ok (xa-be-leaf-x64-stk-at (vec ok) 0 nil -32 0 nil (map)))
+         (stk-pos (xa-be-leaf-x64-stk-at (vec bad-pos) 0 nil -32 0 nil (map)))
+         (stk-align (xa-be-leaf-x64-stk-at (vec bad-align) 0 nil -32 0 nil (map)))
+         (stk-oob (xa-be-leaf-x64-stk-at (vec bad-oob) 0 nil -32 0 nil (map))))
+    (list
+      (list "spill142-spill-p-ok" (xa-be-x64-leaf-spill-p ok mo) t)
+      (list "spill142-mir-regs-ok" (xa-be-x64-leaf-mir-regs ok (map) rm nil mo) 0)
+      (list "spill142-pre-ins-ok" (xa-be-x64-leaf-pre-ins-ex-p ok -32 0) t)
+      (list "spill142-stk-at-ok" stk-ok 0)
+      (list "spill142-remap-spills" (xa-be-x64-leaf-remap-spills (list ok) -16 nil) '((142 5 -32 704)))
+      (list "spill142-min-neg-rbp" (xa-be-x64-leaf-min-neg-rbp (list ok) 0) -16)
+      (list "spill142-uses-rbp-off" (xa-be-x64-leaf-uses-rbp-off-p (list ok) -16) t)
+      (list "spill142-rejects-pos-slot" (xa-be-x64-leaf-spill-p bad-pos mo) nil)
+      (list "spill142-rejects-misaligned" (xa-be-x64-leaf-spill-p bad-align mo) nil)
+      (list "spill142-rejects-oob" (xa-be-x64-leaf-spill-p bad-oob mo) nil)
+      (list "spill142-stk-rejects-pos" stk-pos 'bad)
+      (list "spill142-stk-rejects-align" stk-align 'bad)
+      (list "spill142-stk-rejects-oob" stk-oob 'bad))))
+
 ;;; ============================================================================
 ;;; Entries
 ;;; ============================================================================
@@ -584,6 +611,8 @@
                        (xa-append-fast (xa-be-leaf-st-prefix-cases)
                          (xa-append-fast (xa-be-leaf-st-div-cases)
                            (xa-append-fast (xa-be-leaf-st-div-r2-cases)
-                             (xa-append-fast (xa-be-leaf-st-div-r3-cases) (xa-append-fast (xa-be-leaf-st-cap-cases) (xa-be-leaf-st-misc-cases)))))))))))
+                             (xa-append-fast (xa-be-leaf-st-div-r3-cases)
+                               (xa-append-fast (xa-be-leaf-st-cap-cases)
+                                 (xa-append-fast (xa-be-leaf-st-misc-cases) (xa-be-leaf-st-spill142-cases))))))))))))
              0)))
     (cat "OK " (str n))))

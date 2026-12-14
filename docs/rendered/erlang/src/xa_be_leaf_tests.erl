@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 92 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 95 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_st_fn/2, xa_be_leaf_st_pick/2, xa_be_leaf_st_seeds/2, xa_be_leaf_st_iv_probe/4, xa_be_leaf_st_rows/4, xa_be_leaf_st_keys/3, xa_be_leaf_st_loop/3, xa_be_leaf_st_unify/3, xa_be_leaf_st_nbail/1, xa_be_leaf_st_nbail_b/3, xa_be_leaf_st_has_op_p/3, xa_be_leaf_st_has_op_b/4, xa_be_leaf_st_has_op_is/4, xa_be_leaf_st_rules/1, xa_be_leaf_st_rules_acc/2, xa_be_leaf_st_sum/1, xa_be_leaf_st_mut/3, xa_be_leaf_st_loop_src/1, xa_be_leaf_st_entry_loop_src/0, xa_be_leaf_st_dec_loop_src/0, xa_be_leaf_st_mul_loop_src/0, xa_be_leaf_st_irred_src/0, xa_be_leaf_st_av/3, xa_be_leaf_st_an/2, xa_be_leaf_st_iv_cases_a/0, xa_be_leaf_st_iv_cases_b/0, xa_be_leaf_iv_selftest/0, xa_be_leaf_st_pp/0, xa_be_leaf_st_uu/0, xa_be_leaf_st_ff/0, xa_be_leaf_st_unify_cases_a/0, xa_be_leaf_st_unify_cases_b/0, xa_be_leaf_unify_selftest/0, xa_be_leaf_st_with_attrs/2, xa_be_leaf_st_forge/2, xa_be_leaf_st_drop_op/3, xa_be_leaf_st_rm_op/2, xa_be_leaf_st_rm_op_acc/3, xa_be_leaf_st_swap2/3, xa_be_leaf_st_swap_at/2, xa_be_leaf_st_swap_at_acc/3, xa_be_leaf_st_set_term/3, xa_be_leaf_st_drop_params/2, xa_be_leaf_st_val/5, xa_be_leaf_st_drop_nth/2, xa_be_leaf_st_swap_last2/1, xa_be_leaf_st_replay_cases_a/0, xa_be_leaf_st_replay_cases_b/0, xa_be_leaf_st_raw_a_p/1, xa_be_leaf_replay_selftest/0, xa_be_leaf_st_v5/1, xa_be_leaf_st_v6/2, xa_be_leaf_st_join/2, xa_be_leaf_st_says_p/2, xa_be_leaf_st_trap_errs/2, xa_be_leaf_st_verify_cases/0, xa_be_leaf_verify_selftest/0, xa_be_leaf_st_bail_fn/0, xa_be_leaf_st_bail_lower_x64/0, xa_be_leaf_st_bail_lower_a64/0, xa_be_leaf_st_ne_ptr_src/0, xa_be_leaf_st_ne_int_src/0, xa_be_leaf_st_umulh_src/0, xa_be_leaf_st_le_self_src/0, xa_be_leaf_st_nested_src/0, xa_be_leaf_st_sel32_src/0, xa_be_leaf_st_ret_imms/1, xa_be_leaf_st_ret_imms_b/3, xa_be_leaf_st_r2_iv_cases/0, xa_be_leaf_st_p4_head/0, xa_be_leaf_st_p4_tail/0, xa_be_leaf_st_p4c_src/0, xa_be_leaf_st_p4_src/0, xa_be_leaf_st_eff_src/1, xa_be_leaf_st_eff_insts/0, xa_be_leaf_st_eff_cases/2, xa_be_leaf_st_r8_src/1, xa_be_leaf_st_r8/1, xa_be_leaf_st_r8_cases/0, xa_be_leaf_st_chain_src/2, xa_be_leaf_st_dead_insts/3, xa_be_leaf_st_chain_blks/3, xa_be_leaf_st_chain/2, xa_be_leaf_st_brchain_src/1, xa_be_leaf_st_brchain_blks/3, xa_be_leaf_st_liveinst_src/1, xa_be_leaf_st_live_adds/3, xa_be_leaf_st_size_cases/0, xa_be_leaf_st_r735_cases/0, xa_be_leaf_st_w4e_rt_cases/0, xa_be_leaf_st_r2_rw_cases/0, xa_be_leaf_selftest_all/0]).
+-export([xa_be_leaf_st_fn/2, xa_be_leaf_st_pick/2, xa_be_leaf_st_seeds/2, xa_be_leaf_st_iv_probe/4, xa_be_leaf_st_rows/4, xa_be_leaf_st_keys/3, xa_be_leaf_st_loop/3, xa_be_leaf_st_unify/3, xa_be_leaf_st_nbail/1, xa_be_leaf_st_nbail_b/3, xa_be_leaf_st_has_op_p/3, xa_be_leaf_st_has_op_b/4, xa_be_leaf_st_has_op_is/4, xa_be_leaf_st_rules/1, xa_be_leaf_st_rules_acc/2, xa_be_leaf_st_sum/1, xa_be_leaf_st_mut/3, xa_be_leaf_st_loop_src/1, xa_be_leaf_st_entry_loop_src/0, xa_be_leaf_st_dec_loop_src/0, xa_be_leaf_st_mul_loop_src/0, xa_be_leaf_st_irred_src/0, xa_be_leaf_st_av/3, xa_be_leaf_st_an/2, xa_be_leaf_st_iv_cases_a/0, xa_be_leaf_st_iv_cases_b/0, xa_be_leaf_st_p2b_iv_cases/0, xa_be_leaf_iv_selftest/0, xa_be_leaf_st_pp/0, xa_be_leaf_st_uu/0, xa_be_leaf_st_ff/0, xa_be_leaf_st_unify_cases_a/0, xa_be_leaf_st_unify_cases_b/0, xa_be_leaf_unify_selftest/0, xa_be_leaf_st_with_attrs/2, xa_be_leaf_st_forge/2, xa_be_leaf_st_drop_op/3, xa_be_leaf_st_rm_op/2, xa_be_leaf_st_rm_op_acc/3, xa_be_leaf_st_swap2/3, xa_be_leaf_st_swap_at/2, xa_be_leaf_st_swap_at_acc/3, xa_be_leaf_st_set_term/3, xa_be_leaf_st_drop_params/2, xa_be_leaf_st_val/5, xa_be_leaf_st_drop_nth/2, xa_be_leaf_st_swap_last2/1, xa_be_leaf_st_replay_cases_a/0, xa_be_leaf_st_replay_cases_b/0, xa_be_leaf_st_raw_a_p/1, xa_be_leaf_replay_selftest/0, xa_be_leaf_st_v5/1, xa_be_leaf_st_v6/2, xa_be_leaf_st_join/2, xa_be_leaf_st_says_p/2, xa_be_leaf_st_trap_errs/2, xa_be_leaf_st_verify_cases/0, xa_be_leaf_verify_selftest/0, xa_be_leaf_st_bail_fn/0, xa_be_leaf_st_bail_lower_x64/0, xa_be_leaf_st_bail_lower_a64/0, xa_be_leaf_st_ne_ptr_src/0, xa_be_leaf_st_ne_int_src/0, xa_be_leaf_st_umulh_src/0, xa_be_leaf_st_le_self_src/0, xa_be_leaf_st_nested_src/0, xa_be_leaf_st_sel32_src/0, xa_be_leaf_st_ret_imms/1, xa_be_leaf_st_ret_imms_b/3, xa_be_leaf_st_r2_iv_cases/0, xa_be_leaf_st_p4_head/0, xa_be_leaf_st_p4_tail/0, xa_be_leaf_st_p4c_src/0, xa_be_leaf_st_p4_src/0, xa_be_leaf_st_eff_src/1, xa_be_leaf_st_eff_insts/0, xa_be_leaf_st_eff_cases/2, xa_be_leaf_st_r8_src/1, xa_be_leaf_st_r8/1, xa_be_leaf_st_r8_cases/0, xa_be_leaf_st_chain_src/2, xa_be_leaf_st_dead_insts/3, xa_be_leaf_st_chain_blks/3, xa_be_leaf_st_chain/2, xa_be_leaf_st_brchain_src/1, xa_be_leaf_st_brchain_blks/3, xa_be_leaf_st_liveinst_src/1, xa_be_leaf_st_live_adds/3, xa_be_leaf_st_size_cases/0, xa_be_leaf_st_alias_dag_blks/3, xa_be_leaf_st_scale_cases/0, xa_be_leaf_st_r735_cases/0, xa_be_leaf_st_w4e_rt_cases/0, xa_be_leaf_st_r2_rw_cases/0, xa_be_leaf_selftest_all/0]).
 
 %% Parse AIR module text src and return its function named fname (or the first function when fname is "").
 xa_be_leaf_st_fn(Src, Fname) ->
@@ -474,13 +474,92 @@ xa_be_leaf_st_iv_cases_b() ->
         ]
     ].
 
+%% Item 1 (ctz/clz/popcnt bounds) and Item 2 (l.sar/l.shr 3 back-propagation under Z=true) unit cases.
+xa_be_leaf_st_p2b_iv_cases() ->
+    Top = xa_be_leaf_iv_top(),
+    Z0 = xa_be_leaf_iv_const(0),
+    Pos = xa_be_leaf_iv_norm(1, 100, 1, 100, nil),
+    Neg = xa_be_leaf_iv_norm(-10, -1, 0, xa_be_leaf_iv_umax(), nil),
+    SarSrc = ("(air-module m (func f ((p val)) -> (val)" ++ " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.sar w (i 3))) (jump j s))" ++ " (block j ((u i64)) (= (c b1) (l.eq u (i 0))) (br c tz nz))" ++ " (block tz () (ret p)) (block nz () (ret p))))"),
+    ShrSrc = ("(air-module m (func f ((p val)) -> (val)" ++ " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (s i64) (l.shr w (i 3)))" ++ " (= (c b1) (l.eq s (i 0))) (br c tz nz))" ++ " (block tz () (ret p)) (block nz () (ret p))))"),
+    NozSrc = ("(air-module m (func f ((w i64)) -> (i64)" ++ " (block entry ((w i64)) (= (s i64) (l.sar w (i 3))) (= (c b1) (l.eq s (i 0))) (br c tz nz))" ++ " (block tz () (ret w)) (block nz () (ret w))))"),
+    StSar = xa_be_leaf_st_an(SarSrc, [["p" | "tagged-56-ptr"]]),
+    StShr = xa_be_leaf_st_an(ShrSrc, [["p" | "tagged-56-ptr"]]),
+    StNoz = xa_be_leaf_st_an(NozSrc, [["w" | "raw-u64-mod"]]),
+    CtzTop = xa_be_leaf_iv_xfer("l.ctz", Top, nil, [var, "x"], nil, "i64"),
+    CtzZ0 = xa_be_leaf_iv_xfer("l.ctz", Z0, nil, [var, "x"], nil, "i64"),
+    CtzPos = xa_be_leaf_iv_xfer("l.ctz", Pos, nil, [var, "x"], nil, "i64"),
+    CtzNeg = xa_be_leaf_iv_xfer("l.ctz", Neg, nil, [var, "x"], nil, "i64"),
+    ClzTop = xa_be_leaf_iv_xfer("l.clz", Top, nil, [var, "x"], nil, "i64"),
+    ClzZ0 = xa_be_leaf_iv_xfer("l.clz", Z0, nil, [var, "x"], nil, "i64"),
+    ClzPos = xa_be_leaf_iv_xfer("l.clz", Pos, nil, [var, "x"], nil, "i64"),
+    PopTop = xa_be_leaf_iv_xfer("l.popcnt", Top, nil, [var, "x"], nil, "i64"),
+    PopZ0 = xa_be_leaf_iv_xfer("l.popcnt", Z0, nil, [var, "x"], nil, "i64"),
+    PopPos = xa_be_leaf_iv_xfer("l.popcnt", Pos, nil, [var, "x"], nil, "i64"),
+    PopNeg = xa_be_leaf_iv_xfer("l.popcnt", Neg, nil, [var, "x"], nil, "i64"),
+    [
+        [
+            "ctz-top-0-64",
+            [xa_be_leaf_iv_lo(CtzTop), xa_be_leaf_iv_hi(CtzTop), xa_be_leaf_iv_uhi(CtzTop)],
+            [0, 64, 64]
+        ],
+        [
+            "ctz-zero-64",
+            [xa_be_leaf_iv_lo(CtzZ0), xa_be_leaf_iv_hi(CtzZ0), xa_be_leaf_iv_z(CtzZ0)],
+            [64, 64, true]
+        ],
+        ["ctz-pos-0-63", [xa_be_leaf_iv_lo(CtzPos), xa_be_leaf_iv_hi(CtzPos)], [0, 63]],
+        ["ctz-neg-0-63", [xa_be_leaf_iv_lo(CtzNeg), xa_be_leaf_iv_hi(CtzNeg)], [0, 63]],
+        [
+            "ctz-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.ctz", Top, nil, [var, "x"], nil, "i32")),
+            true
+        ],
+        ["clz-top-0-64", [xa_be_leaf_iv_lo(ClzTop), xa_be_leaf_iv_hi(ClzTop)], [0, 64]],
+        ["clz-zero-64", [xa_be_leaf_iv_lo(ClzZ0), xa_be_leaf_iv_hi(ClzZ0)], [64, 64]],
+        ["clz-pos-0-63", [xa_be_leaf_iv_lo(ClzPos), xa_be_leaf_iv_hi(ClzPos)], [0, 63]],
+        [
+            "clz-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.clz", Top, nil, [var, "x"], nil, "i32")),
+            true
+        ],
+        ["popcnt-top-0-64", [xa_be_leaf_iv_lo(PopTop), xa_be_leaf_iv_hi(PopTop)], [0, 64]],
+        ["popcnt-zero-0", [xa_be_leaf_iv_lo(PopZ0), xa_be_leaf_iv_hi(PopZ0)], [0, 0]],
+        ["popcnt-pos-1-64", [xa_be_leaf_iv_lo(PopPos), xa_be_leaf_iv_hi(PopPos)], [1, 64]],
+        ["popcnt-neg-1-64", [xa_be_leaf_iv_lo(PopNeg), xa_be_leaf_iv_hi(PopNeg)], [1, 64]],
+        [
+            "popcnt-i32-top",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_xfer("l.popcnt", Top, nil, [var, "x"], nil, "i32")),
+            true
+        ],
+        [
+            "sar3-join-nz-refines-ptr",
+            xa_be_leaf_iv_lo(xa_be_leaf_iv_at(StSar, xa_be_leaf_iv_bidx(StSar, "nz"), [var, "p"])),
+            8
+        ],
+        ["sar3-join-tz-refines-zero", xa_be_leaf_st_av(StSar, "tz", "p"), [0, 0, true]],
+        [
+            "shr3-nz-refines-ptr",
+            xa_be_leaf_iv_lo(xa_be_leaf_iv_at(StShr, xa_be_leaf_iv_bidx(StShr, "nz"), [var, "p"])),
+            8
+        ],
+        [
+            "sar3-without-z-does-not-refine",
+            xa_be_leaf_iv_top_p(xa_be_leaf_iv_at(StNoz, xa_be_leaf_iv_bidx(StNoz, "tz"), [var, "w"])),
+            true
+        ]
+    ].
+
 %% Interval-domain self-test entry: "OK <n>" or raises.
 xa_be_leaf_iv_selftest() ->
     ("OK " ++ al_str(xa_be_leaf_st_loop(
     "xa-be-leaf-iv-selftest",
     xa_append_fast(
         xa_be_leaf_st_iv_cases_a(),
-        xa_append_fast(xa_be_leaf_st_iv_cases_b(), xa_be_leaf_st_r2_iv_cases())
+        xa_append_fast(
+            xa_be_leaf_st_iv_cases_b(),
+            xa_append_fast(xa_be_leaf_st_r2_iv_cases(), xa_be_leaf_st_p2b_iv_cases())
+        )
     ),
     0
 ))).
@@ -1487,7 +1566,7 @@ xa_be_leaf_st_live_adds(I, N, Acc) ->
 
 xa_be_leaf_st_size_cases() ->
     C96 = xa_be_leaf_st_chain(96, 0),
-    F193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(193, 0), ""),
+    F385 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(385, 0), ""),
     F769 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(769, 0), ""),
     MdStrMod = al_cdr(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")),
     MdStrFn = al_car(xa_air_mod_funcs(MdStrMod)),
@@ -1519,23 +1598,23 @@ xa_be_leaf_st_size_cases() ->
         ["w4e-cap-pre-4096-insts-dce-accepted", al_pairp(xa_be_leaf_st_chain(2, 4095)), true],
         ["w4e-cap-pre-4097-insts-declines", xa_be_leaf_st_chain(2, 4096), nil],
         [
-            "w4d-cap-post-191-live-blocks-accepted",
-            al_pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(95), [["x" | "i64"]], "i64")),
+            "w4d-cap-post-383-live-blocks-accepted",
+            al_pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(191), [["x" | "i64"]], "i64")),
             true
         ],
         [
-            "w4d-cap-post-193-live-blocks-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(96), [["x" | "i64"]], "i64"),
+            "w4d-cap-post-385-live-blocks-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(192), [["x" | "i64"]], "i64"),
             nil
         ],
         [
-            "w4d-cap-post-1500-live-insts-accepted",
-            al_pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1500), [["x" | "i64"]], "i64")),
+            "w4d-cap-post-3000-live-insts-accepted",
+            al_pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(3000), [["x" | "i64"]], "i64")),
             true
         ],
         [
-            "w4d-cap-post-1537-live-insts-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1537), [["x" | "i64"]], "i64"),
+            "w4d-cap-post-3073-live-insts-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(3073), [["x" | "i64"]], "i64"),
             nil
         ],
         [
@@ -1548,7 +1627,7 @@ xa_be_leaf_st_size_cases() ->
             xa_be_leaf_unify_data(MdLiveFn, [["x" | "i64"]], "i64", MdLiveMd),
             nil
         ],
-        ["r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(F193), nil],
+        ["r2-cap-size-ok-385-blocks", xa_be_leaf_ub_size_ok_p(F385), nil],
         ["w4e-cap-pre-size-ok-769-blocks", xa_be_leaf_ub_pre_size_ok_p(F769), nil],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1564,7 +1643,7 @@ xa_be_leaf_st_size_cases() ->
                 true ->
                     xa_be_leaf_ub_verify_fn(
                         xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(96, 0), ""),
-                        F193,
+                        F385,
                         [["x" | "i64"]],
                         "i64",
                         al_nth(2, C96)
@@ -1586,6 +1665,52 @@ xa_be_leaf_st_size_cases() ->
                     );
                 false -> 'no-clone'
             end,
+            true
+        ]
+    ].
+
+%% Scaling guards: linear iv visits on a 301-block multi-`l.val.bits` DAG, and `"r6-an"` invalidation on non-R6 steps.
+xa_be_leaf_st_alias_dag_blks(I, K, Acc) ->
+    case (I >= K) of
+        true -> (Acc ++ " (block b" ++ al_str(I) ++ " () (ret x))");
+        false ->
+            xa_be_leaf_st_alias_dag_blks(
+                al_wrap((I + 1)),
+                K,
+                (Acc ++ " (block b" ++ al_str(I) ++ " () (= (w" ++ al_str(I) ++ " i64) (l.val.bits x)) (= (c" ++ al_str(I) ++ " b1) (l.eq w" ++ al_str(I) ++ " (i " ++ al_str(al_wrap((al_wrap((I + 1)) * 8))) ++ ")))" ++ " (br c" ++ al_str(I) ++ " t" ++ al_str(I) ++ " b" ++ al_str(al_wrap((I + 1))) ++ "))" ++ " (block t" ++ al_str(I) ++ " () (= (r" ++ al_str(I) ++ " val) (h.const (i " ++ al_str(I) ++ "))) (ret r" ++ al_str(I) ++ "))")
+            )
+    end.
+
+xa_be_leaf_st_scale_cases() ->
+    DagSrc = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b0))" ++ xa_be_leaf_st_alias_dag_blks(0, 150, "") ++ "))"),
+    DagFn = xa_be_leaf_st_fn(DagSrc, ""),
+    DagAn = xa_be_leaf_iv_analyze(DagFn, al_put(#{}, "x", xa_be_leaf_iv_seed("tagged-61-signed"))),
+    R6Src = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (dead i64) (l.add w (i 8))) (= (c b1) (l.eq w (i 8))) (br c t0 b1)) (block t0 () (= (r0 val) (h.const (i 1))) (ret r0)) (block b1 () (ret x))))",
+    R0 = xa_be_leaf_rw_of_fn(xa_be_leaf_st_fn(R6Src, ""), [["x" | "i64"]], "i64"),
+    R1 = xa_be_leaf_ub_step(R0, [1, r6, "t0"]),
+    R2 = case (R1 =:= fail) of
+        true -> fail;
+        false -> xa_be_leaf_ub_step(R1, [1, r10, "dead"])
+    end,
+    R3 = case (R2 =:= fail) of
+        true -> fail;
+        false -> xa_be_leaf_ub_step(R2, [1, r6, "b1"])
+    end,
+    [
+        ["iv-dependents-ck-301-lvalbits-dag-succeeds", ((not (DagAn =:= fail)) andalso is_map(DagAn)), true],
+        [
+            "r6-an-cached-after-inplace-r6",
+            ((not (R1 =:= fail)) andalso (not al_null(maps:get("r6-an", R1, nil)))),
+            true
+        ],
+        [
+            "r6-an-cleared-by-non-r6-step",
+            ((not (R2 =:= fail)) andalso al_null(maps:get("r6-an", R2, nil))),
+            true
+        ],
+        [
+            "r6-after-non-r6-step-reproves",
+            ((not (R3 =:= fail)) andalso (not al_null(maps:get("r6-an", R3, nil)))),
             true
         ]
     ].
@@ -1744,7 +1869,10 @@ xa_be_leaf_st_r2_rw_cases() ->
                 xa_be_leaf_st_r8_cases(),
                 xa_append_fast(
                     xa_be_leaf_st_size_cases(),
-                    xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                    xa_append_fast(
+                        xa_be_leaf_st_scale_cases(),
+                        xa_append_fast(xa_be_leaf_st_r735_cases(), xa_be_leaf_st_w4e_rt_cases())
+                    )
                 )
             )
         )

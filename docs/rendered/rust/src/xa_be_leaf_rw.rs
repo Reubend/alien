@@ -115,6 +115,10 @@ pub fn xa_be_leaf_rw_of_fn_ex(fn_: Val, cps: Val, cret: Val, bigs: Val) -> Val {
             None,
             "an",
             None,
+            "r6-an",
+            None,
+            "r6-tch",
+            None,
             "dirty",
             true,
             "cps",
@@ -376,7 +380,10 @@ pub fn xa_be_leaf_rw_del_blk(ref_: Val, bn: Val) -> Val {
 
 /// Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 pub fn xa_be_leaf_rw_dirty(ref_: Val) -> Val {
-    xa_be_leaf_iv_puts(ref_, vec!["dirty", true, "an", None, "tch", None, "tch-stale", None])
+    xa_be_leaf_iv_puts(
+        ref_,
+        vec!["dirty", true, "an", None, "r6-an", None, "r6-tch", None, "tch", None, "tch-stale", None]
+    )
 }
 
 /// Append a deletion/rewrite record to the accounting log.

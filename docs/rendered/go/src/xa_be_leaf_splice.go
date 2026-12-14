@@ -811,8 +811,8 @@ func xaBeLeafSpReachCounts(blks any, b any, nb any, rblks any, nb0 any, ni0 any)
 
 // Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 // exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-// stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
-// (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
+// stays within the pre-unbox admission caps (`<= 768` blocks, `<= 4096` insts); the emitted-clone cap
+// (`<= 384` blocks, `<= 3072` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 func xaBeLeafSpSizeOkP(topo any, sm any, rm any, bmR any, fm any) any {
 	return xaBeLeafSpSizeDp(topo, sm, rm, bmR, fm, map[any]any{}, map[any]any{})
 }

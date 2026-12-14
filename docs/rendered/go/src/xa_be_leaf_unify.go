@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 160 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -185,7 +185,14 @@ func xaBeLeafUbStep(ref any, step any) any {
 	rule := nth(1, step)
 	a := nth(2, step)
 	b := nth(3, step)
-	ref0 := func() any { if (rnd > alGet(ref, "round")) { return xaBeLeafRwDirty(alPut(ref, "round", rnd)) }; return ref }()
+	ref0 := func() any {
+		r0 := func() any { if (rnd > alGet(ref, "round")) { return xaBeLeafRwDirty(alPut(ref, "round", rnd)) }; return ref }()
+		if (alEq(rule, alSym("r6")) || (alGet(r0, "r6-an") == nil)) {
+			return r0
+		} else {
+			return alPut(alPut(r0, "r6-an", nil), "r6-tch", nil)
+		}
+	}()
 	if (rnd < alGet(ref, "round")) {
 		return alSym("fail")
 	} else if alEq(rule, alSym("r0")) {
@@ -274,6 +281,18 @@ func xaBeLeafUbTryEach(s any, rnd any, rule any, xs any) any {
 		return s
 	} else {
 		return xaBeLeafUbTryEach(xaBeLeafUbTry(s, []any{rnd, rule, alHead(xs)}), rnd, rule, alTail(xs))
+	}
+}
+
+// xa-be-leaf-ub-try-each that also stops once the clone exceeds the post-unbox block cap: each checked R6 return adds
+// blocks and no later finish pass removes any, so such a clone can only decline and further analysis is wasted.
+func xaBeLeafUbTryEachCapped(s any, rnd any, rule any, xs any) any {
+	if ((xs == nil) ||
+		(nth(3, s) <= 0) ||
+		(xaListLen(alGet(nth(0, s), "order")) > xaBeLeafUbMaxBlks())) {
+		return s
+	} else {
+		return xaBeLeafUbTryEachCapped(xaBeLeafUbTry(s, []any{rnd, rule, alHead(xs)}), rnd, rule, alTail(xs))
 	}
 }
 
@@ -453,7 +472,7 @@ func xaBeLeafUbBailFix(s any, r any, fuel any, didNondef any) any {
 		} else {
 			s1 := xaBeLeafUbTryEach([]any{ref1, nth(1, s), nil, nth(3, s)}, r, alSym("r8"), cs)
 			s2 := []any{nth(0, s1), nth(1, s1), alOr(nth(2, s), func() any { return nth(2, s1) }), nth(3, s1)}
-			over := (xaBeLeafUbCountBails(nth(0, s2), alGet(nth(0, s2), "order"), 0) >= xaBeLeafUbMaxBlks())
+			over := (xaBeLeafUbCountBails(nth(0, s2), alGet(nth(0, s2), "order"), 0) >= 96)
 			if ((!(alTruthy(nth(2, s1)))) || alTruthy(over) || (!(alTruthy(alGet(nth(0, s2), "tch-stale"))))) {
 				return s2
 			} else {
@@ -1077,7 +1096,7 @@ func xaBeLeafUbIcLoop(ref any, ns any, entry any, pc any, acc any) any {
 
 // Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
 // batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
-// non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+// non-convergence (`r >= 3`, post-merge estimate > `max-blks`, and < 25% reduction of excess above `max-blks`).
 // Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
 // cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
@@ -1097,7 +1116,7 @@ func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
 	maxb := xaBeLeafUbMaxBlks()
 	overBail := (xaBeLeafUbCountBails(ref2, alGet(ref2, "order"), 0) >= 96)
 	stalled := ((r >= 3) &&
-		(curIr > alWrap((2 * maxb))) &&
+		(curIr > maxb) &&
 		(alWrap((4 * alWrap((prevIr - curIr)))) < alWrap((prevIr - maxb))))
 	if (alTruthy(overBail) || alTruthy(stalled)) {
 		return alCons([]any{ref2, nth(1, s2), nth(2, s2), 0}, r)
@@ -1114,11 +1133,12 @@ func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
 func xaBeLeafUbFinish(s any, f any) any {
 	sm := func() any { if ((nth(3, s) > 0) && (xaListLen(alGet(nth(0, s), "order")) > xaBeLeafUbMaxBlks())) { return xaBeLeafUbMerge(s, f, 16) }; return s }()
 	s0 := xaBeLeafUbWarm([]any{xaBeLeafRwDirty(alPut(nth(0, sm), "round", f)), nth(1, sm), nil, nth(3, sm)})
-	s1 := xaBeLeafUbTryEach(
-		s0,
+	s0r := []any{xaBeLeafRwR6Seed(nth(0, s0)), nth(1, s0), nth(2, s0), nth(3, s0)}
+	s1 := xaBeLeafUbTryEachCapped(
+		s0r,
 		f,
 		alSym("r6"),
-		xaBeLeafUbBlksByTop(nth(0, s0), alGet(nth(0, s0), "order"), "ret"),
+		xaBeLeafUbBlksByTop(nth(0, s0r), alGet(nth(0, s0r), "order"), "ret"),
 	)
 	s2 := xaBeLeafUbTry(s1, []any{f, alSym("r6final")})
 	s2g := xaBeLeafUbTryEach(
@@ -1710,7 +1730,7 @@ func xaBeLeafUbEffR0(orig any, copies any, base any, em any) any {
 
 // Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
 // (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
-// entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+// entry, and the 4096-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
 // ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
 // returns 'fail if any merge or deletion misses a block/effect.
 func xaBeLeafUbEffReplay(es any, em any, r8 any) any {
@@ -2171,11 +2191,11 @@ func xaBeLeafUbPreMaxInsts() any {
 }
 
 func xaBeLeafUbMaxBlks() any {
-	return 192
+	return 384
 }
 
 func xaBeLeafUbMaxInsts() any {
-	return 1536
+	return 3072
 }
 
 func xaBeLeafUbNinsts(bs any, i any, n any, acc any) any {

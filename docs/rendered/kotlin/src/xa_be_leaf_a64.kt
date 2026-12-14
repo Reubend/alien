@@ -2518,7 +2518,8 @@ fun xaBeA64LeafUTryTd(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
         val lfn = nth(0L, u)
         val tags = nth(1L, u)
         val wits = nth(2L, u)
-        val plan = if (hasStkP != null) listOf("leaf-c-abi", clsList, tags, if (td == null) xaTgtLookup("aarch64-linux") else td) else null
+        val fplan = listOf("leaf-c-abi", clsList, tags, if (td == null) xaTgtLookup("aarch64-linux") else td)
+        val plan = if (hasStkP != null) fplan else null
         val eps = xaBeLeafEntryParams(ps, tags)
         val fixr = if (hasStkP != null) xaBeA64LeafFixRegsCls(clsList, tags, null) else xaBeA64LeafFixRegs(eps, 0L, null)
         val rc = if (hasStkP != null) xaBeLeafClsRegCounts(clsList, 0L, 0L) else xaBeLeafCountRegs(ps, 0L, 0L)
@@ -2540,7 +2541,7 @@ fun xaBeA64LeafUTryTd(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
         val r1 = run {
             if (r0 == null) {
                 xaBeA64LeafUCloneCheckedEx(
-                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), plan),
+                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), fplan),
                     flbl,
                     cSym,
                     fixr,
@@ -2557,9 +2558,9 @@ fun xaBeA64LeafUTryTd(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
             }
         }
         val r = run {
-            if (r1 == null && hasStkP != null) {
+            if (r1 == null) {
                 xaBeA64LeafUCloneCheckedEx(
-                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan),
+                    xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), fplan),
                     flbl,
                     cSym,
                     fixr,
