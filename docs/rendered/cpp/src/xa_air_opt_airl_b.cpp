@@ -471,6 +471,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
+}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -1282,30 +1292,17 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 /// Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 /// whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 /// are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-[[nodiscard]] AlVal xa_air_opt_gvn_filter_keys(auto keys, auto src, auto acc) {
-  if (al_is_null(keys)) {
-    return acc;
-  } else {
-    const auto k = al_head(keys);
-    const auto h = xa_sb_get(k, src);
-    const auto ent = al_if(al_is_null(h), [&]() { return nullptr; }, [&]() { return al_tail(h); });
-    const auto keep = al_and(
-      (!al_is_null(ent)),
-      [&]() -> AlVal {
-        return al_and(
-          xa_air_opt_gvn_barrier_safe_key_p(k),
-          [&]() -> AlVal {
-            return xa_air_opt_gvn_entry_safe_across_call_p(ent);
-          }
-        );
-      }
-    );
-    return xa_air_opt_gvn_filter_keys(
-      al_tail(keys),
-      src,
-      al_if(al_truthy(keep), [&]() { return xa_air_opt_pmap_put(acc, k, ent); }, [&]() { return acc; })
-    );
-  }
+/// Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+[[nodiscard]] AlVal xa_air_opt_gvn_filter_map(auto src) {
+  return al_map_fold([=](auto acc, auto k, auto ent) -> AlVal {
+    if ((!al_is_null(ent)) &&
+      al_truthy(xa_air_opt_gvn_barrier_safe_key_p(k)) &&
+      al_truthy(xa_air_opt_gvn_entry_safe_across_call_p(ent))) {
+      return xa_air_opt_pmap_add(acc, k, ent);
+    } else {
+      return acc;
+    }
+  }, xa_air_opt_pmap_empty(), src);
 }
 
 /// Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
@@ -1363,7 +1360,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   } else if (al_len(m) == int64_t{0}) {
     return av;
   } else {
-    return xa_air_opt_gvn_filter_keys(al_map_keys(m), m, xa_air_opt_pmap_empty());
+    return xa_air_opt_gvn_filter_map(m);
   }
 }
 

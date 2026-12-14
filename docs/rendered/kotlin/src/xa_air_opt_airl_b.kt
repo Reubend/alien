@@ -813,18 +813,17 @@ fun xaAirOptGvnEntrySafeAcrossCallP(ent: Any?): Any? {
 // Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 // whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 // are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-fun xaAirOptGvnFilterKeys(keys: Any?, src: Any?, acc: Any?): Any? {
-    if (keys == null) {
-        return acc
-    } else {
-        val k = keys.first
-        val h = xaSbGet(k, src)
-        val ent = if (h == null) null else h.second
-        val keep = (ent != null &&
+// Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+fun xaAirOptGvnFilterMap(src: Any?): Any? {
+    return run { val mf_fn = { acc, k, ent ->
+        if (ent != null &&
             xaAirOptGvnBarrierSafeKeyP(k) != null &&
-            xaAirOptGvnEntrySafeAcrossCallP(ent) != null)
-        return xaAirOptGvnFilterKeys(keys.second, src, if (keep != null) xaAirOptPmapPut(acc, k, ent) else acc)
-    }
+            xaAirOptGvnEntrySafeAcrossCallP(ent) != null) {
+            xaAirOptPmapAdd(acc, k, ent)
+        } else {
+            acc
+        }
+    }; val mf_init = xaAirOptPmapEmpty(); val mf_map = src; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
 }
 
 // Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
@@ -876,7 +875,7 @@ fun xaAirOptGvnAvSafe(av: Any?): Any? {
             return av
         }
         else -> {
-            return xaAirOptGvnFilterKeys(mapKeys(m), m, xaAirOptPmapEmpty())
+            return xaAirOptGvnFilterMap(m)
         }
     }
 }

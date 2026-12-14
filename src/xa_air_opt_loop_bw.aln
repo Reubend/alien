@@ -1001,12 +1001,9 @@
         (try (xa-air-opt-bw-find (cdr rpo) cx (put failed nm t) (fx- budget 1)))
         (t (xa-air-opt-bw-find (cdr rpo) cx failed budget))))))
 
-;; True when no string in `ks` starts with `pfx`.
-(def xa-air-opt-bw-pfx-free-p (ks pfx)
-  (cond
-    ((null ks) t)
-    ((string-eq-at (car ks) 0 pfx) nil)
-    (t (xa-air-opt-bw-pfx-free-p (cdr ks) pfx))))
+;; True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+(def xa-air-opt-bw-pfx-free-m (m (pfx str)) -> bool
+  (map-fold (lambda (ok k _v) (if (and ok (string-eq-at (if (stringp k) k (str k)) 0 pfx)) nil ok)) t m))
 
 ;; Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
 ;; held no name starting `bw` before round 0, so only the rounds' own `bw<j>#` names, j < k, can start so), `bw<k>#`
@@ -1014,7 +1011,7 @@
 (def xa-air-opt-bw-pick-pfx ((k i64) cx fresh)
   (let ((pfx (cat "bw" (str k) "#")))
     (if (or fresh
-            (and (xa-air-opt-bw-pfx-free-p (map-keys (vec-ref cx 1)) pfx) (xa-air-opt-bw-pfx-free-p (map-keys (vec-ref cx 2)) pfx)))
+            (and (xa-air-opt-bw-pfx-free-m (vec-ref cx 1) pfx) (xa-air-opt-bw-pfx-free-m (vec-ref cx 2) pfx)))
       pfx
       (xa-air-opt-bw-pick-pfx (fx+ k 1) cx nil))))
 
@@ -1306,8 +1303,8 @@
            (fr (xa-air-opt-bw-find (vec-ref cx 4) cx failed 256))
            (fr0 (cond
                   ((or (null (car fr)) (fx> n 0)) fresh)
-                  (t (and (xa-air-opt-bw-pfx-free-p (map-keys (vec-ref cx 1)) "bw")
-                          (xa-air-opt-bw-pfx-free-p (map-keys (vec-ref cx 2)) "bw"))))))
+                  (t (and (xa-air-opt-bw-pfx-free-m (vec-ref cx 1) "bw")
+                          (xa-air-opt-bw-pfx-free-m (vec-ref cx 2) "bw"))))))
       (if (null (car fr))
         fn
         (let* ((pl (car fr))

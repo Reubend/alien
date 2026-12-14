@@ -2977,14 +2977,14 @@ fn xa_air_r5ub_apply(fn_: Val, blks: Vec<Val>, nb: i64, hit: Val, t0_m: Val) -> 
             None,
             None
         );
-        xa_air_opt_l_fn_core(
+        xa_air_opt_l_cfg_dce(
             xa_air_opt_rebuild_fn(
                 fn_,
                 xa_air_r5ub_hoist_inv_blks(blks, 0, nb, hbid, hnm, k, vb_i, head(ip), pre_ins, None)
             )
         )
     } else if (hbid > 0) {
-        xa_air_opt_l_fn_core(
+        xa_air_opt_l_cfg_dce(
             xa_air_opt_rebuild_fn(
                 fn_,
                 xa_air_r5ub_rw_blks(blks, 0, nb, hbid, hnm, k, vb_i, vbnm, t0_m, vt, HashMap::new(), None)
@@ -5367,12 +5367,12 @@ fn xa_air_r6m_prop_len_fn(fn_: Val, lp_m: Val) -> Val {
             } else {
                 let r = xa_air_r3lp_rw_blks(blks, 0, nb, l1, None, None);
                 if al_truthy(&(tail(r))) {
-                    xa_air_opt_l_cfg_dce(
-                        xa_air_opt_l_fn_post_ro(
-                            xa_air_r2j_loop(xa_air_opt_l_fn_core(xa_air_r6m_sync_fn(fn0, head(r))), 16),
-                            None
-                        )
-                    )
+                    let sf = xa_air_r6m_sync_fn(fn0, head(r));
+                    if al_truthy(&(xa_air_ptw_cold_wrap_p(sf))) {
+                        sf
+                    } else {
+                        xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(sf), 16), None))
+                    }
                 } else {
                     fn_
                 }
@@ -5385,8 +5385,8 @@ fn xa_air_r6m_prop_len_fn(fn_: Val, lp_m: Val) -> Val {
 fn xa_air_r6m_map_one(f0: Val, lp_m: Val) -> Val {
     let f1 = xa_air_r6m_prop_kind_fn(f0, lp_m);
     let f2 = xa_air_r6m_prop_len_fn(f1, lp_m);
-    if (al_eq(f1, f0) && al_eq(f2, f1)) {
-        cons(f0, None)
+    if ((al_eq(f1, f0) && al_eq(f2, f1)) || al_truthy(&(xa_air_ptw_cold_wrap_p(f2)))) {
+        cons(f2, (!(al_eq(f2, f0))))
     } else {
         let f3 = xa_air_r2j_loop(
             xa_air_opt_r5_cast_addr_fn(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn_ex(xa_air_opt_r3_win_guard_fn(f2), lp_m))),

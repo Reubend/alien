@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 247 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 248 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_ipa_find_def_idx/4, xa_air_ipa_const_sym_of/2, xa_air_ipa_scan_raw_stores/11, xa_air_ipa_slots_list/4, xa_air_ipa_match_raw_ret/5, xa_air_ipa_ops_are_params_p/2, xa_air_ipa_rj_role/3, xa_air_ipa_inc_ops/4, xa_air_ipa_inc_blks/4, xa_air_ipa_inc_insts/3, xa_air_ipa_all_jumps_p/1, xa_air_ipa_rj_cands/6, xa_air_ipa_rj_rooted_p/3, xa_air_ipa_rj_keep/4, xa_air_ipa_ret_sites/6, xa_air_ipa_inc1/4, xa_air_ipa_param_idx/3, xa_air_ipa_def_inst/3, xa_air_ipa_resolve/5, xa_air_ipa_f64_class/2, xa_air_ipa_unboxable_p/1, xa_air_ipa_const_imm/2, xa_air_ipa_site_rec/4, xa_air_ipa_site_recs/5, xa_air_ipa_field_ops/3, xa_air_ipa_all_same_p/2, xa_air_ipa_all_some_p/1, xa_air_ipa_map_const/3, xa_air_ipa_map_f64/3, xa_air_ipa_mix_tags/4, xa_air_ipa_field_cls/6, xa_air_ipa_fields_cls/8, xa_air_ipa_distinct/2, xa_air_ipa_has_mix_p/1, xa_air_ipa_spec_rets/1, xa_air_ipa_mv_rets/2, xa_air_ipa_agg_rets/2, xa_air_ipa_count_lanes/3, xa_air_ipa_lanes_ok_p/1, xa_air_ipa_fix_tags/2, xa_air_ipa_agg_spec/2, xa_air_ipa_mv_cls/5, xa_air_ipa_sites_fresh_p/3, xa_air_ipa_sites_arity_p/2, xa_air_ipa_sites_spec/5, xa_air_ipa_ret_local/2, xa_air_ipa_all_val_p/1, xa_air_ipa_fn_spec/5, xa_air_ipa_fwd_spec/6, xa_air_ipa_called_names/2, xa_air_ipa_called_blks/4, xa_air_ipa_called_insts/4, xa_air_ipa_ret_locals/5, xa_air_ipa_fwd_names/2, xa_air_ipa_spec_round/5, xa_air_ipa_spec_fix/5, xa_air_ipa_spec_settle/2, xa_air_ipa_fresh/3, xa_air_ipa_unbox_lane/5, xa_air_ipa_zero_lane/4, xa_air_ipa_mv_lanes/7, xa_air_ipa_agg_lanes/8, xa_air_ipa_clone_site/7, xa_air_ipa_join_params/5, xa_air_ipa_clone_join/5, xa_air_ipa_by_blk/2, xa_air_ipa_clone_blks/12, xa_air_ipa_ret_clone/6, xa_air_ipa_spec_unbox_p/1, xa_air_ipa_fcls_unbox_p/1, xa_air_ipa_memq_sym/2, xa_air_ipa_drop_inst_idxs/5, xa_air_ipa_clone_closure/5, xa_air_ipa_names_insts/3, xa_air_ipa_alloc_names/4, xa_air_ipa_build_clones/6, xa_air_ipa_get_ret_spec/3, xa_air_ipa_var_escapes_insts_p/4, xa_air_ipa_var_escapes_p/4, xa_air_ipa_fresh_dsts/5, xa_air_ipa_recon_elem/6, xa_air_ipa_recon_elems/8, xa_air_ipa_emit_raw_stores/6, xa_air_ipa_recon_rec/7, xa_air_ipa_mv_dsts/7, xa_air_ipa_site_spec/5, xa_air_ipa_rc_push/2, xa_air_ipa_rc_push_all/2, xa_air_ipa_rc_close/2, xa_air_ipa_fresh_blks/4, xa_air_ipa_rc_arm/9, xa_air_ipa_rc_test/8, xa_air_ipa_rc_chain/12, xa_air_ipa_rc_site/8, xa_air_ipa_take/3, xa_air_ipa_drop/2, xa_air_ipa_agg_site_ok_p/3, xa_air_ipa_rc_insts/11, xa_air_ipa_rc_blks/9, xa_air_ipa_split_ok_p/3, xa_air_ipa_region_insts_p/2, xa_air_ipa_blk_names/4, xa_air_ipa_ret_caller/2, xa_air_ipa_loop_fn_p/3, xa_air_ipa_ret_sroa_loop/5, xa_air_ipa_any_spec_p/2, xa_air_ipa_ret_sroa/2, xa_air_ipa_st_new_fns/2, xa_air_sroa_tt_imm/1, xa_air_sroa_tt_val/3, xa_air_sroa_tt_eq/2, xa_air_sroa_tt_insts/5, xa_air_sroa_tt_args/3, xa_air_sroa_tt_next/2, xa_air_sroa_tt_bind/3, xa_air_sroa_tt_walk/7, xa_air_sroa_tt_defs/3, xa_air_sroa_tt_ops_use_p/2, xa_air_sroa_tt_facts_use_p/2, xa_air_sroa_tt_insts_use_p/4, xa_air_sroa_tt_params_use_p/2, xa_air_sroa_tt_unsafe_p/5, xa_air_sroa_tt_edge/3, xa_air_sroa_tt_term_ops/4, xa_air_sroa_tt_scan/4, xa_air_sroa_tt_loop/6, xa_air_sroa_tt_fn/1, xa_air_sroa_f1_params/5, xa_air_sroa_f1_plan/6, xa_air_sroa_f1_final/3, xa_air_sroa_f1_flatten/3, xa_air_sroa_f1_fn/1, xa_air_sroa_tt_settle/2, xa_air_sroa_tt_clean/1, xa_air_ipa_ret_st_src_a/0, xa_air_ipa_ret_st_src_b/0, xa_air_ipa_ret_st_src_c/0, xa_air_ipa_ret_st_chain_blks/3, xa_air_ipa_ret_st_chain_src/1, xa_air_ipa_ret_st_target/2, xa_air_ipa_ret_st_first_ref/1, xa_air_ipa_ret_st_last_ret/1, xa_air_ipa_ret_selftest_b/1, xa_air_ipa_ret_st_mod/2, xa_air_ipa_ret_st_clone/2, xa_air_ipa_ret_st_rets/2, xa_air_ipa_ret_selftest/0, xa_air_opt_ll_params_ok_p/1, xa_air_opt_ll_insts_ok_p/7, xa_air_opt_ll_cnt_fns/2, xa_air_opt_ll_facts_cover_p/2, xa_air_opt_ll_args_ok_p/4, xa_air_opt_ll_pick_pfx/3, xa_air_opt_ll_ren_maps/6, xa_air_opt_ll_prep_args/7, xa_air_opt_ll_merge_eff/2, xa_air_opt_ll_find_site_ex/11, xa_air_opt_ll_splice_blks/7, xa_air_opt_ll_apply_pub/2, xa_air_opt_ll_fn_loop/4, xa_air_opt_ll_map_fns/3, xa_air_opt_h_inline_leaf_loops_fns/2, xa_air_opt_l_pair_first/4, xa_air_opt_l_str_bypass_fn/1, xa_air_ipa_hrel_mod/2, xa_air_ipa_hrel_apply_one/3]).
 
@@ -3892,14 +3892,18 @@ xa_air_opt_ll_rets_cover_p(Cblocks, B, Nb, Cvaltbl, NeedFacts) ->
     end.
 
 %% Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`.
+% local
+% -spec xa_air_opt_ll_find_free(integer(), any()) -> any().
+xa_air_opt_ll_find_free(K, UsedM) ->
+    Pfx = ("ll" ++ al_str(K) ++ "#"),
+    case maps:is_key(Pfx, UsedM) of
+        true -> xa_air_opt_ll_find_free(al_wrap((K + 1)), UsedM);
+        false -> Pfx
+    end.
+
 % -spec xa_air_opt_ll_pick_pfx(integer(), any(), any()) -> any().
 xa_air_opt_ll_pick_pfx(K, Blkidx, Valtbl) ->
-    Pfx = ("ll" ++ al_str(K) ++ "#"),
-    case (al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Blkidx), Pfx)) andalso
-        al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Valtbl), Pfx))) of
-        true -> Pfx;
-        false -> xa_air_opt_ll_pick_pfx(al_wrap((K + 1)), Blkidx, Valtbl)
-    end.
+    xa_air_opt_ll_find_free(K, xa_air_r5_ll_used_pfx(Valtbl, xa_air_r5_ll_used_pfx(Blkidx, #{}))).
 
 %% Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`.
 % -spec xa_air_opt_ll_ren_maps(list(), integer(), integer(), any(), any(), any()) -> any().
@@ -6244,8 +6248,8 @@ xa_air_opt_sb_apply(Fn, Plan, Edges) ->
 % -spec xa_air_opt_sb_pick_pfx(integer(), any(), any()) -> any().
 xa_air_opt_sb_pick_pfx(K, Blkidx, Valtbl) ->
     Pfx = ("bp" ++ al_str(K) ++ "#"),
-    case (al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Blkidx), Pfx)) andalso
-        al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Valtbl), Pfx))) of
+    case (al_truthy(xa_air_opt_bw_pfx_free_m(Blkidx, Pfx)) andalso
+        al_truthy(xa_air_opt_bw_pfx_free_m(Valtbl, Pfx))) of
         true -> Pfx;
         false -> xa_air_opt_sb_pick_pfx(al_wrap((K + 1)), Blkidx, Valtbl)
     end.

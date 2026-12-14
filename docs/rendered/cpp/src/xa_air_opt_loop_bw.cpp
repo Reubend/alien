@@ -495,6 +495,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
+}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -2558,15 +2568,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when no string in `ks` starts with `pfx`.
-[[nodiscard]] AlVal xa_air_opt_bw_pfx_free_p(auto ks, auto pfx) {
-  if (al_is_null(ks)) {
-    return true;
-  } else if (al_string_eq_at(al_head(ks), int64_t{0}, pfx)) {
-    return nullptr;
-  } else {
-    return xa_air_opt_bw_pfx_free_p(al_tail(ks), pfx);
-  }
+/// True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+[[nodiscard]] bool xa_air_opt_bw_pfx_free_m(auto m, std::string pfx) {
+  return al_truthy(al_map_fold([=](auto ok, auto k, [[maybe_unused]] auto _v) -> AlVal {
+    if (al_truthy(ok) &&
+      al_string_eq_at(al_if(al_is_str(k), [&]() { return k; }, [&]() { return al_str(k); }), int64_t{0}, pfx)) {
+      return nullptr;
+    } else {
+      return ok;
+    }
+  }, true, m));
 }
 
 /// Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
@@ -2575,8 +2586,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_bw_pick_pfx(int64_t k, auto cx, auto fresh) {
   const auto pfx = al_cat("bw", al_str(k), "#");
   if (al_truthy(fresh) ||
-    (al_truthy(xa_air_opt_bw_pfx_free_p(al_map_keys(al_at_c<1>(cx)), pfx)) &&
-      al_truthy(xa_air_opt_bw_pfx_free_p(al_map_keys(al_at_c<2>(cx)), pfx)))) {
+    (xa_air_opt_bw_pfx_free_m(al_at_c<1>(cx), pfx) &&
+      xa_air_opt_bw_pfx_free_m(al_at_c<2>(cx), pfx))) {
     return pfx;
   } else {
     return xa_air_opt_bw_pick_pfx(al_fx_add(k, int64_t{1}), cx, nullptr);
@@ -3335,12 +3346,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if (al_is_null(al_head(fr)) || (n > int64_t{0})) {
         return fresh;
       } else {
-        return al_and(
-          xa_air_opt_bw_pfx_free_p(al_map_keys(al_at_c<1>(cx)), "bw"),
-          [&]() -> AlVal {
-            return xa_air_opt_bw_pfx_free_p(al_map_keys(al_at_c<2>(cx)), "bw");
-          }
-        );
+        return (xa_air_opt_bw_pfx_free_m(al_at_c<1>(cx), "bw") &&
+          xa_air_opt_bw_pfx_free_m(al_at_c<2>(cx), "bw"));
       }
     }();
     if (al_is_null(al_head(fr))) {

@@ -3808,14 +3808,14 @@ func xaAirR5ubApply(fn any, blks []any, nb int64, hit any, t0M any) any {
 			nil,
 			nil,
 		)
-		return xaAirOptLFnCore(
+		return xaAirOptLCfgDce(
 			xaAirOptRebuildFn(
 				fn,
 				xaAirR5ubHoistInvBlks(blks, 0, nb, hbid, hnm, k, vbI, alHead(ip), preIns, nil),
 			),
 		)
 	} else if (hbid > 0) {
-		return xaAirOptLFnCore(
+		return xaAirOptLCfgDce(
 			xaAirOptRebuildFn(
 				fn,
 				xaAirR5ubRwBlks(blks, 0, nb, hbid, hnm, k, vbI, vbnm, t0M, vt, map[any]any{}, nil),
@@ -6737,7 +6737,12 @@ func xaAirR6mPropLenFn(fn any, lpM any) any {
 			} else {
 				r := xaAirR3lpRwBlks(blks, 0, nb, l1, nil, nil)
 				if alTruthy(alTail(r)) {
-					return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(xaAirR6mSyncFn(fn0, alHead(r))), 16), nil))
+					sf := xaAirR6mSyncFn(fn0, alHead(r))
+					if alTruthy(xaAirPtwColdWrapP(sf)) {
+						return sf
+					} else {
+						return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16), nil))
+					}
 				} else {
 					return fn
 				}
@@ -6750,8 +6755,8 @@ func xaAirR6mPropLenFn(fn any, lpM any) any {
 func xaAirR6mMapOne(f0 any, lpM any) any {
 	f1 := xaAirR6mPropKindFn(f0, lpM)
 	f2 := xaAirR6mPropLenFn(f1, lpM)
-	if (alEq(f1, f0) && alEq(f2, f1)) {
-		return alCons(f0, nil)
+	if ((alEq(f1, f0) && alEq(f2, f1)) || alTruthy(xaAirPtwColdWrapP(f2))) {
+		return alCons(f2, (!(alEq(f2, f0))))
 	} else {
 		f3 := xaAirR2jLoop(
 			xaAirOptR5CastAddrFn(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFnEx(xaAirOptR3WinGuardFn(f2), lpM))),

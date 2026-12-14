@@ -3262,7 +3262,7 @@ private fun xaAirR5ubApply(fn: Any?, blks: List<Any?>, nb: Long, hit: Any?, t0M:
                 null,
                 null
             )
-            return xaAirOptLFnCore(
+            return xaAirOptLCfgDce(
                 xaAirOptRebuildFn(
                     fn,
                     xaAirR5ubHoistInvBlks(blks, 0L, nb, hbid, hnm, k, vbI, ip.first, preIns, null)
@@ -3270,7 +3270,7 @@ private fun xaAirR5ubApply(fn: Any?, blks: List<Any?>, nb: Long, hit: Any?, t0M:
             )
         }
         hbid > 0L -> {
-            return xaAirOptLFnCore(
+            return xaAirOptLCfgDce(
                 xaAirOptRebuildFn(
                     fn,
                     xaAirR5ubRwBlks(blks, 0L, nb, hbid, hnm, k, vbI, vbnm, t0M, vt, emptyMap(), null)
@@ -5932,7 +5932,12 @@ private fun xaAirR6mPropLenFn(fn: Any?, lpM: Any?): Any? {
             } else {
                 val r = xaAirR3lpRwBlks(blks, 0L, nb, l1, null, null)
                 if (r.second != null) {
-                    return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(xaAirR6mSyncFn(fn0, r.first)), 16L), null))
+                    val sf = xaAirR6mSyncFn(fn0, r.first)
+                    if (xaAirPtwColdWrapP(sf) != null) {
+                        return sf
+                    } else {
+                        return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16L), null))
+                    }
                 } else {
                     return fn
                 }
@@ -5944,8 +5949,8 @@ private fun xaAirR6mPropLenFn(fn: Any?, lpM: Any?): Any? {
 private fun xaAirR6mMapOne(f0: Any?, lpM: Any?): Any? {
     val f1 = xaAirR6mPropKindFn(f0, lpM)
     val f2 = xaAirR6mPropLenFn(f1, lpM)
-    if (f1 == f0 && f2 == f1) {
-        return Pair(f0, null)
+    if ((f1 == f0 && f2 == f1) || xaAirPtwColdWrapP(f2) != null) {
+        return Pair(f2, !(f2 == f0))
     } else {
         val f3 = xaAirR2jLoop(
             xaAirOptR5CastAddrFn(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFnEx(xaAirOptR3WinGuardFn(f2), lpM))),

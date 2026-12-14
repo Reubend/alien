@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 313 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 314 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -7548,9 +7548,23 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Extracts `(src-bid . arg[pos])` pairs from precomputed `xa-air-sroa-inc-src` edge list in O(deg_in).
+[[nodiscard]] AlVal xa_air_sroa_inc_pos(auto es, int64_t pos, auto acc) {
+  if (al_is_null(es)) {
+    return acc;
+  } else {
+    const auto e = al_head(es);
+    return xa_air_sroa_inc_pos(
+      al_tail(es),
+      pos,
+      al_if((pos < xa_list_len(al_tail(e))), [&]() { return al_cons(al_cons(al_head(e), al_nth(pos, al_tail(e))), acc); }, [&]() { return acc; })
+    );
+  }
+}
+
 /// Select all profitable `val (fix)` params of header `hbid` (recording proven `fit60` range flag in element 3).
 // local
-[[nodiscard]] AlVal xa_air_uiv2_pick_params(auto ps, int64_t j, int64_t hbid, auto hname, auto body_set, auto all_ks, auto blocks, auto nb, auto valtbl, auto frefs, auto cand_m, auto acc) {
+[[nodiscard]] AlVal xa_air_uiv2_pick_params(auto ps, int64_t j, int64_t hbid, auto hname, auto body_set, auto all_ks, auto blocks, auto nb, auto valtbl, auto frefs, auto cand_m, auto inc_m, auto acc) {
   if (al_is_null(ps)) {
     return al_reverse(acc);
   } else {
@@ -7570,20 +7584,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     );
-    const auto eds = [&]() -> AlVal {
-      if (al_truthy(ok0)) {
-        return xa_air_uiv2_edges(
-          al_narrow<std::vector<AlVal>>(blocks),
-          int64_t{0},
-          al_narrow<int64_t>(nb),
-          hname,
-          j,
-          nullptr
-        );
-      } else {
-        return nullptr;
-      }
-    }();
+    const auto eds = al_if(al_truthy(ok0), [&]() { return xa_air_sroa_inc_pos(al_get(inc_m, hname), j, nullptr); }, [&]() { return nullptr; });
     const auto ok1 = al_and(
       ok0,
       [&]() -> AlVal {
@@ -7637,6 +7638,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       valtbl,
       frefs,
       cand_m,
+      inc_m,
       al_if(al_truthy(pays), [&]() { return al_cons(al_list(j, pn, al_tail(ur), f60), acc); }, [&]() { return acc; })
     );
   }
@@ -8476,7 +8478,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Picks non-loop `val` join parameters fed strictly by `l.fix.word` and consumed strictly by `l.val.bits`.
 // local
-[[nodiscard]] AlVal xa_air_uiv2_pick_join(auto ps, int64_t j, int64_t jbid, auto jname, auto all_ks, auto blocks, auto nb, auto valtbl, auto idom, auto frefs, auto acc) {
+[[nodiscard]] AlVal xa_air_uiv2_pick_join(auto ps, int64_t j, int64_t jbid, auto jname, auto all_ks, auto blocks, auto nb, auto valtbl, auto idom, auto frefs, auto inc_m, auto acc) {
   if (al_is_null(ps)) {
     return al_reverse(acc);
   } else {
@@ -8486,20 +8488,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (!(al_has(frefs, pn))) &&
       (!(al_has(valtbl, al_cat("uiv2_", pn)))) &&
       (!(al_has(valtbl, al_cat("uiv2s_", pn)))));
-    const auto eds = [&]() -> AlVal {
-      if (al_truthy(ok0)) {
-        return xa_air_uiv2_edges(
-          al_narrow<std::vector<AlVal>>(blocks),
-          int64_t{0},
-          al_narrow<int64_t>(nb),
-          jname,
-          j,
-          nullptr
-        );
-      } else {
-        return nullptr;
-      }
-    }();
+    const auto eds = al_if(al_truthy(ok0), [&]() { return xa_air_sroa_inc_pos(al_get(inc_m, jname), j, nullptr); }, [&]() { return nullptr; });
     const auto ok1 = al_and(
       ok0,
       [&]() -> AlVal {
@@ -8552,6 +8541,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       valtbl,
       idom,
       frefs,
+      inc_m,
       al_if(al_truthy(ok2), [&]() { return al_cons(al_list(j, pn, nullptr, nullptr), acc); }, [&]() { return acc; })
     );
   }
@@ -8616,7 +8606,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Iterates `xa-air-uiv2-pick-params` to a fixpoint so partner-slot chains (p0 -> p1 -> p2) close cleanly.
 // local
-[[nodiscard]] AlVal xa_air_uiv2_pick_fix(auto bps, int64_t h, auto bn, auto body_set, auto all_ks, auto blocks, int64_t nb, auto valtbl, auto frefs, auto cm, int64_t only_pos) {
+[[nodiscard]] AlVal xa_air_uiv2_pick_fix(auto bps, int64_t h, auto bn, auto body_set, auto all_ks, auto blocks, int64_t nb, auto valtbl, auto frefs, auto cm, int64_t only_pos, auto inc_m) {
   if (al_len(cm) == int64_t{0}) {
     return nullptr;
   } else {
@@ -8633,6 +8623,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         valtbl,
         frefs,
         cm,
+        inc_m,
         nullptr
       ),
       only_pos
@@ -8652,7 +8643,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         valtbl,
         frefs,
         cm1,
-        only_pos
+        only_pos,
+        inc_m
       );
     }
   }
@@ -8660,7 +8652,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Finds the first eligible loop header or fixnum join block in `rpo` and unboxes its selected params.
 // local
-[[nodiscard]] AlVal xa_air_uiv2_try_rpo(auto fn, auto rpo, auto all_ks, std::vector<AlVal> blocks, auto preds_m, auto idom, auto be_m, auto valtbl, auto frefs, auto inst_tgts, int64_t only_pos, auto f60_m) {
+[[nodiscard]] AlVal xa_air_uiv2_try_rpo(auto fn, auto rpo, auto all_ks, std::vector<AlVal> blocks, auto preds_m, auto idom, auto be_m, auto valtbl, auto frefs, auto inst_tgts, int64_t only_pos, auto f60_m, auto inc_m) {
   if (al_is_null(rpo)) {
     return nullptr;
   } else {
@@ -8722,7 +8714,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         valtbl,
         frefs,
         cm0,
-        only_pos
+        only_pos,
+        inc_m
       );
       if (al_is_null(sel)) {
         return xa_air_uiv2_try_rpo(
@@ -8737,7 +8730,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           frefs,
           inst_tgts,
           only_pos,
-          f60_m
+          f60_m,
+          inc_m
         );
       } else {
         return xa_air_uiv2_apply_hdr(fn, blocks, h, bn, body_ks, sel, valtbl, idom, f60_m);
@@ -8754,6 +8748,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         valtbl,
         idom,
         frefs,
+        inc_m,
         nullptr
       );
       if (al_is_null(sel)) {
@@ -8769,7 +8764,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           frefs,
           inst_tgts,
           only_pos,
-          f60_m
+          f60_m,
+          inc_m
         );
       } else {
         return xa_air_uiv2_apply_hdr(fn, blocks, h, bn, nullptr, sel, valtbl, idom, f60_m);
@@ -8787,7 +8783,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         frefs,
         inst_tgts,
         only_pos,
-        f60_m
+        f60_m,
+        inc_m
       );
     }
   }
@@ -8845,6 +8842,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), AlMap{})
       );
       const auto it = xa_air_dbp_inst_tgts_blks(blocks, int64_t{0}, nb, AlMap{});
+      const auto inc_m = xa_air_sroa_inc_src(blocks, int64_t{0}, nb, AlMap{});
       const auto hit = xa_air_uiv2_try_rpo(
         fn,
         rpo,
@@ -8857,7 +8855,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         frefs,
         it,
         only_pos,
-        f60_m
+        f60_m,
+        inc_m
       );
       if (al_is_null(hit)) {
         return al_cons(fn, f60_m);

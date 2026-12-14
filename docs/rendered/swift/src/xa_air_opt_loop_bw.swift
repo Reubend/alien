@@ -1604,15 +1604,15 @@ func xaAirOptBwFind(_ rpo: Any?, _ cx: Any?, _ failed: Any?, _ budget: Int64) ->
     }
 }
 
-/// True when no string in `ks` starts with `pfx`.
-func xaAirOptBwPfxFreeP(_ ks: Any?, _ pfx: Any?) -> Any? {
-    if ks == nil {
-        return true
-    } else if (stringEqAt(ks.0, 0, pfx)) != nil {
-        return nil
-    } else {
-        return xaAirOptBwPfxFreeP(ks.1, pfx)
-    }
+/// True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+func xaAirOptBwPfxFreeM(_ m: Any?, _ pfx: String) -> Bool {
+    return ({ let mf_fn = { (ok, k, _v) in
+        if (ok != nil && (stringEqAt((stringp(k) ? k : String(k)), 0, pfx)) != nil) {
+            return nil
+        } else {
+            return ok
+        }
+    }; let mf_init = true; let mf_map = m; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
 }
 
 /// Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
@@ -1620,9 +1620,7 @@ func xaAirOptBwPfxFreeP(_ ks: Any?, _ pfx: Any?) -> Any? {
 /// itself without a scan.
 func xaAirOptBwPickPfx(_ k: Int64, _ cx: Any?, _ fresh: Any?) -> Any? {
     let pfx = "bw" + String(k) + "#"
-    if (fresh != nil ||
-        ((xaAirOptBwPfxFreeP(mapKeys(cx[1]), pfx)) != nil &&
-            (xaAirOptBwPfxFreeP(mapKeys(cx[2]), pfx)) != nil)) {
+    if (fresh != nil || (xaAirOptBwPfxFreeM(cx[1], pfx) && xaAirOptBwPfxFreeM(cx[2], pfx))) {
         return pfx
     } else {
         return xaAirOptBwPickPfx(k + 1, cx, nil)
@@ -2197,8 +2195,7 @@ func xaAirOptBwRounds(_ fn: Any?, _ n: Int64, _ cap: Int64, _ failed: Any?, _ fr
             if (fr.0 == nil || n > 0) {
                 return fresh
             } else {
-                return ((xaAirOptBwPfxFreeP(mapKeys(cx[1]), "bw")) != nil &&
-                    (xaAirOptBwPfxFreeP(mapKeys(cx[2]), "bw")) != nil)
+                return (xaAirOptBwPfxFreeM(cx[1], "bw") && xaAirOptBwPfxFreeM(cx[2], "bw"))
             }
         }())
         if fr.0 == nil {

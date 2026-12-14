@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 303 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1558,7 +1558,7 @@ export function xaAirOptR3InlPwfFns(fns: unknown): unknown {
 
 /** Public R2/R3 post-splice module pass driver (relocated from `xa_air_fmt` to keep it < 3000 LOC). */
 export function xaAirOptR2PostFn(fn: unknown): unknown {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) || al_truthy(xaAirPtwColdWrapP(fn)))) {
     return fn;
   } else {
     const f0a = xaAirOptR2RecTcPeelFn(fn);
@@ -4342,7 +4342,7 @@ function xaAirR3pfRounds(fn: unknown, rem: bigint): unknown {
         return fn;
       } else {
         const nblks = xaAirR3pfApplyBlks(blks, 0n, nb, nth(0n, h), nth(1n, h), nth(2n, h), nth(3n, h), nth(4n, h), nth(5n, h), nth(6n, h), vt, null);
-        const fn1 = xaAirOptLFnCore(xaAirOptRebuildFn(fn, nblks));
+        const fn1 = xaAirOptRebuildFnBi(fn, nblks, bi);
         return xaAirR3pfRounds(fn1, al_wrap((rem - 1n)));
       }
     }
@@ -4350,7 +4350,12 @@ function xaAirR3pfRounds(fn: unknown, rem: bigint): unknown {
 }
 
 export function xaAirOptR3PredStFwdFn(fn: unknown): unknown {
-  return xaAirR3pfRounds(fn, 12n);
+  const f1 = xaAirR3pfRounds(fn, 12n);
+  if (al_eq(f1, fn)) {
+    return fn;
+  } else {
+    return xaAirOptLFnCore(f1);
+  }
 }
 
 /**
@@ -5627,17 +5632,17 @@ function xaAirR3wgBaseOff(v: unknown, defM: unknown): unknown {
   }
 }
 
-/** Scan all `l.ult` sites in `blocks[b..nb)` belonging to `dset` matching `(base, lk)`; returns `(list cnt kmin kmax)`. */
+/** Scan all `l.ult` sites in `bids` (blocks dominated by `b0`) matching `(base, lk)`; returns `(list cnt kmin kmax)`. */
 // local
-function xaAirR3wgScanDom(blocks: readonly unknown[], b: bigint, nb: bigint, dset: unknown, base: unknown, lk: unknown, defM: unknown, lenM: unknown, cnt: bigint, kmin: bigint, kmax: bigint): unknown {
-  if ((b >= nb)) {
+function xaAirR3wgScanDom(blocks: readonly unknown[], bids: unknown, base: unknown, lk: unknown, defM: unknown, lenM: unknown, cnt: bigint, kmin: bigint, kmax: bigint): unknown {
+  if ((bids === null)) {
     return [cnt, kmin, kmax];
-  } else if (((!dset.has(b)) || al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blocks, b)), "cold")))) {
-    return xaAirR3wgScanDom(blocks, al_wrap((b + 1n)), nb, dset, base, lk, defM, lenM, cnt, kmin, kmax);
+  } else if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blocks, head(bids))), "cold"))) {
+    return xaAirR3wgScanDom(blocks, tail(bids), base, lk, defM, lenM, cnt, kmin, kmax);
   } else {
-    const iv = xaAirBlkInsts(al_vec_ref(blocks, b));
+    const iv = xaAirBlkInsts(al_vec_ref(blocks, head(bids)));
     const r = xaAirR3wgScanIs(iv, 0n, al_len(iv), base, lk, defM, lenM, cnt, kmin, kmax);
-    return xaAirR3wgScanDom(blocks, al_wrap((b + 1n)), nb, dset, base, lk, defM, lenM, nth(0n, r), nth(1n, r), nth(2n, r));
+    return xaAirR3wgScanDom(blocks, tail(bids), base, lk, defM, lenM, nth(0n, r), nth(1n, r), nth(2n, r));
   }
 }
 
@@ -5668,26 +5673,34 @@ function xaAirR3wgScanIs(iv: readonly unknown[], i: bigint, n: bigint, base: unk
   }
 }
 
-/**
- * Collect `dset` (all blocks dominated by `b0`) and verify no handler/inst-tgts inside `dset` and <= 900 blocks.
- * Inner `loop-header`s strictly dominated by `b0` have all their back-edges inside `dset` and rename cleanly in `bset-n`.
- */
+/** Collect `dset` (all blocks dominated by `b0`) in O(|dset|) via `dch-m` DFS; returns `(list dset-map bids n)` or nil. */
 // local
-function xaAirR3wgDomSet(blocks: readonly unknown[], b: bigint, nb: bigint, b0: bigint, idom: unknown, instTgts: unknown, acc: unknown, n: bigint): unknown {
+function xaAirR3wgDomDfs(blocks: readonly unknown[], wl: unknown, dchM: unknown, instTgts: unknown, acc: unknown, bids: unknown, n: bigint): unknown {
   if ((n > 1500n)) {
     return null;
-  } else if ((b >= nb)) {
-    return cons(acc, n);
-  } else if ((!(al_truthy(xaAirR1DomP(b0, b, idom, nb))))) {
-    return xaAirR3wgDomSet(blocks, al_wrap((b + 1n)), nb, b0, idom, instTgts, acc, n);
+  } else if ((wl === null)) {
+    return [acc, bids, n];
   } else {
+    const b = head(wl);
     const blk = al_vec_ref(blocks, b);
     const at = xaAirBlkAttrs(blk);
     if ((al_truthy(xaAirVHasAttrP(at, "handler")) || instTgts.has(al_str(xaAirBlkName(blk))))) {
       return null;
     } else {
-      return xaAirR3wgDomSet(blocks, al_wrap((b + 1n)), nb, b0, idom, instTgts, mapPut(acc, b, true), al_wrap((n + 1n)));
+      const cs = (dchM.get(b) ?? null);
+      return xaAirR3wgDomDfs(blocks, ((cs === null) ? tail(wl) : xaAppendFast(cs, tail(wl))), dchM, instTgts, mapPut(acc, b, true), cons(b, bids), al_wrap((n + 1n)));
     }
+  }
+}
+
+/** Collect `dset` (all blocks dominated by `b0`) for multi-latch callers; returns `(cons dset-map n)` or nil. */
+// local
+function xaAirR3wgDomSet(blocks: readonly unknown[], b: bigint, nb: bigint, b0: bigint, idom: unknown, instTgts: unknown, acc: unknown, n: bigint): unknown {
+  const r = xaAirR3wgDomDfs(blocks, [b0], xaAirR5DomChildren(al_wrap((nb - 1n)), idom, new Map()), instTgts, acc, null, n);
+  if ((r === null)) {
+    return null;
+  } else {
+    return cons(nth(0n, r), nth(2n, r));
   }
 }
 
@@ -5770,7 +5783,7 @@ function xaAirR3wgB0Ult(iv: readonly unknown[], i: bigint, n: bigint, b0: bigint
 
 /** Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`). */
 // local
-function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown, instTgts: unknown, dposM: unknown, defM: unknown, lenM: unknown, best: unknown): unknown {
+function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown, dchM: unknown, instTgts: unknown, dposM: unknown, defM: unknown, lenM: unknown, best: unknown): unknown {
   if ((rpo === null)) {
     return best;
   } else {
@@ -5784,38 +5797,39 @@ function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown
       al_truthy(xaAirVHasAttrP(at, "cold")) ||
       al_truthy(xaAirVHasAttrP(at, "r3wg-done")) ||
       instTgts.has(al_str(xaAirBlkName(blk))))) {
-      return xaAirR3wgPick(tail(rpo), fn, blocks, idom, instTgts, dposM, defM, lenM, best);
+      return xaAirR3wgPick(tail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best);
     } else {
       const iv = xaAirBlkInsts(blk);
       const u = xaAirR3wgB0Ult(iv, 0n, al_len(iv), b0, dposM, idom, nb, defM, lenM);
       if ((u === null)) {
-        return xaAirR3wgPick(tail(rpo), fn, blocks, idom, instTgts, dposM, defM, lenM, best);
+        return xaAirR3wgPick(tail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best);
       } else {
         const sp = nth(0n, u);
         const base = nth(1n, u);
         const lim = nth(2n, u);
         const lk = nth(3n, u);
-        const dsr = xaAirR3wgDomSet(blocks, 0n, nb, b0, idom, instTgts, new Map(), 0n);
+        const dsr = xaAirR3wgDomDfs(blocks, [b0], dchM, instTgts, new Map(), null, 0n);
         const sc = (
           (dsr === null)
             ? null
-            : xaAirR3wgScanDom(blocks, 0n, nb, head(dsr), base, lk, defM, lenM, 0n, 0n, 0n)
+            : xaAirR3wgScanDom(blocks, nth(1n, dsr), base, lk, defM, lenM, 0n, 0n, 0n)
         );
         const cnt = ((sc === null) ? 0n : nth(0n, sc));
         const kmin = ((sc === null) ? 0n : nth(1n, sc));
         const kmax = ((sc === null) ? 0n : nth(2n, sc));
         const span = al_wrap((kmax - kmin));
         const limOk = (al_bool((!(al_eq(xaAirVOpTag(lim), sym("imm-i"))))) || al_bool((xaAirVOpArg1(lim) > span)));
-        const minCnt = (((!(dsr === null)) && (tail(dsr) > 400n)) ? 8n : (((!(dsr === null)) && (tail(dsr) > 120n)) ? 4n : 3n));
+        const dn = ((dsr === null) ? 0n : nth(2n, dsr));
+        const minCnt = ((dn > 400n) ? 8n : ((dn > 120n) ? 4n : 3n));
         const db = (
           (al_truthy(limOk) && (cnt >= minCnt) && (span <= 32n))
-            ? xaAirR3wgDset(mapKeys(head(dsr)), b0, sp, blocks, new Map(), new Map())
+            ? xaAirR3wgDset(nth(1n, dsr), b0, sp, blocks, new Map(), new Map())
             : null
         );
         const ok = (
           (!(db === null))
             ? (
-              al_truthy(xaAirR2uNoEsc(blocks, 0n, nb, head(dsr), head(db)))
+              al_truthy(xaAirR2uNoEsc(blocks, 0n, nb, nth(0n, dsr), head(db)))
                 ? xaAirR2uFactsCleanP(fn, blocks, head(db))
                 : null
             )
@@ -5823,20 +5837,23 @@ function xaAirR3wgPick(rpo: unknown, fn: unknown, blocks: unknown, idom: unknown
         );
         const nbest = (
           (al_truthy(ok) && ((best === null) || (cnt > nth(8n, best))))
-            ? [b0, sp, base, lim, lk, kmin, kmax, head(dsr), cnt, head(db), tail(db)]
+            ? [b0, sp, base, lim, lk, kmin, kmax, nth(0n, dsr), cnt, head(db), tail(db)]
             : best
         );
-        return xaAirR3wgPick(tail(rpo), fn, blocks, idom, instTgts, dposM, defM, lenM, nbest);
+        return xaAirR3wgPick(tail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, nbest);
       }
     }
   }
 }
 
-/** Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`! */
+/**
+ * Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
+ * returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
+ */
 // local
-function xaAirR3wgFoldIs(iv: readonly unknown[], i: bigint, n: bigint, base: unknown, lk: unknown, kmin: bigint, kmax: bigint, defM: unknown, lenM: unknown, acc: unknown): unknown {
+function xaAirR3wgFoldIs(iv: readonly unknown[], i: bigint, n: bigint, base: unknown, lk: unknown, kmin: bigint, kmax: bigint, defM: unknown, lenM: unknown, acc: unknown, fm: unknown): unknown {
   if ((i >= n)) {
-    return xaAirListToVec(reverse(acc));
+    return cons(xaAirListToVec(reverse(acc)), fm);
   } else {
     const ins = al_vec_ref(iv, i);
     const as = xaAirInstArgs(ins);
@@ -5875,7 +5892,7 @@ function xaAirR3wgFoldIs(iv: readonly unknown[], i: bigint, n: bigint, base: unk
         )
         : ins
     );
-    return xaAirR3wgFoldIs(iv, al_wrap((i + 1n)), n, base, lk, kmin, kmax, defM, lenM, cons(nins, acc));
+    return xaAirR3wgFoldIs(iv, al_wrap((i + 1n)), n, base, lk, kmin, kmax, defM, lenM, cons(nins, acc), (al_truthy(fold) ? mapPut(fm, xaAirVDstName(head(ds)), true) : fm));
   }
 }
 
@@ -5888,18 +5905,34 @@ function xaAirR3wgCloneBlks(bids: unknown, b0: bigint, sp: bigint, blocks: unkno
     const blk = al_vec_ref(blocks, b);
     const iv0 = xaAirBlkInsts(blk);
     const iv1 = ((b === b0) ? xaAirR1VecSlice(iv0, sp, al_len(iv0), null) : iv0);
-    const iv2 = xaAirR3wgFoldIs(iv1, 0n, al_len(iv1), base, lk, kmin, kmax, defM, lenM, null);
+    const fr = xaAirR3wgFoldIs(iv1, 0n, al_len(iv1), base, lk, kmin, kmax, defM, lenM, null, new Map());
+    const iv2 = head(fr);
+    const fm = tail(fr);
     const nis = xaAirR2uRenInsts(iv2, 0n, al_len(iv2), vren, bsetN, "", "", sfx, null);
     const nps = ((b === b0) ? null : xaAirR2uRenDsts(xaAirBlkParams(blk), vren, null));
     const tm = xaAirBlkTerm(blk);
+    const tm1 = (
+      ((!(tm === null)) &&
+        (al_len(fm) > 0n) &&
+        al_equal(al_str(xaAirTermOp(tm)), "br") &&
+        al_truthy((() => {
+          const tas = xaAirTermArgs(tm);
+          return (
+            al_bool((xaListLen(tas) === 3n)) &&
+            (al_eq(xaAirVOpTag(nth(0n, tas)), sym("var")) && al_bool(fm.has(xaAirVOpArg1(nth(0n, tas)))))
+          );
+        })()))
+        ? xaAirMkTerm("jump", [nth(1n, xaAirTermArgs(tm))], xaAirTermSrc(tm), xaAirTermAttrs(tm))
+        : tm
+    );
     const ntm = (
-      (tm === null)
+      (tm1 === null)
         ? null
         : xaAirMkTerm(
-          xaAirTermOp(tm),
-          xaAirR2uRenOps(xaAirTermArgs(tm), vren, bsetN, "", "", sfx, null),
-          xaAirTermSrc(tm),
-          xaAirTermAttrs(tm)
+          xaAirTermOp(tm1),
+          xaAirR2uRenOps(xaAirTermArgs(tm1), vren, bsetN, "", "", sfx, null),
+          xaAirTermSrc(tm1),
+          xaAirTermAttrs(tm1)
         )
     );
     const nat = ((b === b0) ? cons("r3wg-done", xaAirBlkAttrs(blk)) : xaAirBlkAttrs(blk));
@@ -5962,7 +5995,8 @@ function xaAirR3wgOnce(fn: unknown): unknown {
       const it = xaAirDbpInstTgtsBlks(blocks, 0n, nb, new Map());
       const sc = xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map());
       const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
-      const hit = xaAirR3wgPick(rpo, fn, blocks, idom, it, nth(1n, sc), nth(0n, sc), lenM, null);
+      const dchM = xaAirR5DomChildren(al_wrap((nb - 1n)), idom, new Map());
+      const hit = xaAirR3wgPick(rpo, fn, blocks, idom, dchM, it, nth(1n, sc), nth(0n, sc), lenM, null);
       if ((hit === null)) {
         return fn;
       } else {
@@ -6067,7 +6101,7 @@ function xaAirR3wgOnce(fn: unknown): unknown {
         const fblks = xaAirR3wgCloneBlks(mapKeys(dset), b0, sp, blocks, vren, bsetN, sfx, base, lk, kmin, kmax, nth(0n, sc), lenM, null);
         const blks1 = xaAirR3wgMarkCold(blocks, 0n, nb, b0, hb, lIs, dset, nb0, null);
         const blks2 = xaAirOptLAppendBlks(blks1, 0n, nb, cons(sblk, fblks), null);
-        return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2));
+        return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, blks2));
       }
     }
   }
@@ -6088,7 +6122,12 @@ function xaAirR3wgRounds(fn: unknown, rem: bigint): unknown {
 }
 
 export function xaAirOptR3WinGuardFn(fn: unknown): unknown {
-  return xaAirR3wgRounds(fn, 8n);
+  const f1 = xaAirR3wgRounds(fn, 8n);
+  if (al_eq(f1, fn)) {
+    return fn;
+  } else {
+    return xaAirOptLFnCore(f1);
+  }
 }
 
 /**

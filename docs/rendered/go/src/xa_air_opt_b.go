@@ -2500,16 +2500,23 @@ func xaAirOptLDpAllEntryOrBeP(ps any, fromB any, tid any, idom any) any {
 
 // True when `from-b -> tid` is the unique non-backedge entry into natural loop header `tid`.
 func xaAirOptLDpLoopEntryP(fromB any, tid any, predsM any, idom any) any {
-	ps := alGet(predsM, tid)
 	return alAnd(
-		pairp(ps),
+		alEqual(alGet(idom, tid), fromB),
 		func() any {
-			return alAnd(
-				(!(alTruthy(xaAirVDomP(tid, fromB, idom)))),
-				func() any {
-					return xaAirOptLDpAllEntryOrBeP(ps, fromB, tid, idom)
-				},
-			)
+			return func() any {
+				ps := alGet(predsM, tid)
+				return alAnd(
+					pairp(ps),
+					func() any {
+						return alAnd(
+							(!(alTruthy(xaAirVDomP(tid, fromB, idom)))),
+							func() any {
+								return xaAirOptLDpAllEntryOrBeP(ps, fromB, tid, idom)
+							},
+						)
+					},
+				)
+			}()
 		},
 	)
 }
@@ -3187,7 +3194,7 @@ func xaAirOptLDpTerm(fromB any, term0 any, st any, gsubst any, cfg any, inM any)
 }
 
 // RPO block walk for `xa-air-opt-l-dom-prop-fn` with dominator-tree (`idom`) pure-fact inheritance.
-func xaAirOptLDpRpo(rpo any, cfg any, inM any, exitM any, gsubst any, edits any, cfgChg any) any {
+func xaAirOptLDpRpo(rpo any, cfg any, inM any, exitM any, pureM any, gsubst any, edits any, cfgChg any) any {
 	if (rpo == nil) {
 		return []any{edits, cfgChg}
 	} else {
@@ -3198,27 +3205,32 @@ func xaAirOptLDpRpo(rpo any, cfg any, inM any, exitM any, gsubst any, edits any,
 		noTcP := alAt(cfg, 8)
 		blk := alVecRef(blocks, b)
 		st00 := alGet(inM, b)
+		id0 := func() any {
+			if ((st00 == nil) &&
+				(b > 0) &&
+				(!(alTruthy(alAt(cfg, 7)))) &&
+				(!(alTruthy(xaAirOptTagsHasP(xaAirBlkAttrs(blk), "handler"))))) {
+				return alGet(idom, b)
+			} else {
+				return nil
+			}
+		}()
+		pst := func() any { if (id0 == nil) { return nil }; return alGet(exitM, id0) }()
+		stP0 := func() any { if (pst == nil) { return nil }; return alGet(pureM, id0) }()
+		stP := func() any { if ((pst == nil) || (!(stP0 == nil))) { return stP0 }; return xaAirOptLDpPureSt(pst, alAt(cfg, 9)) }()
+		pureM1 := func() any { if ((!(pst == nil)) && (stP0 == nil)) { return alPut(pureM, id0, stP) }; return pureM }()
 		st0 := func() any {
 			if (!(st00 == nil)) {
 				return st00
-			} else if ((b > 0) &&
-				(!(alTruthy(alAt(cfg, 7)))) &&
-				(!(alTruthy(xaAirOptTagsHasP(xaAirBlkAttrs(blk), "handler"))))) {
-				id := alGet(idom, b)
-				pst := func() any { if (id == nil) { return nil }; return alGet(exitM, id) }()
-				if (pst == nil) {
-					return xaAirOptLDpEmptySt()
+			} else if (!(stP == nil)) {
+				bps := xaAirBlkParams(blk)
+				ps := func() any { if (bps == nil) { return nil }; return alGet(alAt(cfg, 3), b) }()
+				pc := func() any { if (ps == nil) { return nil }; return alGet(alAt(cfg, 2), b) }()
+				pm1 := func() any { if (pairp(bps) && pairp(ps) && (!(pc == nil)) && (pc == xaListLen(ps))) { return xaAirOptDpJoinRefs(bps, 0, ps, xaAirBlkName(blk), blocks, exitM, alAt(stP, 4), alAt(stP, 5)) }; return alAt(stP, 4) }()
+				if alEq(pm1, alAt(stP, 4)) {
+					return stP
 				} else {
-					stP := xaAirOptLDpPureSt(pst, alAt(cfg, 9))
-					bps := xaAirBlkParams(blk)
-					ps := func() any { if (bps == nil) { return nil }; return alGet(alAt(cfg, 3), b) }()
-					pc := func() any { if (ps == nil) { return nil }; return alGet(alAt(cfg, 2), b) }()
-					pm1 := func() any { if (pairp(bps) && pairp(ps) && (!(pc == nil)) && (pc == xaListLen(ps))) { return xaAirOptDpJoinRefs(bps, 0, ps, xaAirBlkName(blk), blocks, exitM, alAt(stP, 4), alAt(stP, 5)) }; return alAt(stP, 4) }()
-					if alEq(pm1, alAt(stP, 4)) {
-						return stP
-					} else {
-						return vecSet(stP, 4, pm1)
-					}
+					return vecSet(stP, 4, pm1)
 				}
 			} else {
 				return xaAirOptLDpEmptySt()
@@ -3239,6 +3251,7 @@ func xaAirOptLDpRpo(rpo any, cfg any, inM any, exitM any, gsubst any, edits any,
 			cfg,
 			nth(1, tr),
 			alPut(exitM, b, st1),
+			pureM1,
 			gsubst1,
 			nedits,
 			alOr(cfgChg, func() any { return fc }),
@@ -3271,7 +3284,7 @@ func xaAirOptLDomPropCoreRel(fn any, relSeed any) any {
 		nogcNotcP := alAnd(noTcP, func() any { return xaAirOptLDpFnNogcP(blocks, 0, nb) })
 		cfg := []any{blocks, blkidx, predCnt, predsM, idom, valtbl, rpoPos, hasHnd, noTcP, nogcNotcP}
 		in0 := func() any { if (relSeed == nil) { return map[any]any{} }; return alPut(map[any]any{}, 0, vecSet(xaAirOptLDpEmptySt(), 4, relSeed)) }()
-		res := xaAirOptLDpRpo(rpo, cfg, in0, map[any]any{}, map[any]any{}, map[any]any{}, nil)
+		res := xaAirOptLDpRpo(rpo, cfg, in0, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}, nil)
 		edits := nth(0, res)
 		if (alLen(edits) == 0) {
 			return fn
@@ -6171,7 +6184,7 @@ func xaAirOptSfW60P(w any, blocks any, valtbl any) any {
 
 // True when `val (fix)` var `q` is provably in `[-2^58, 2^58 - 1]` (via `(range)` fact or join of `l.fix.word(w60)` edges).
 // local
-func xaAirOptSfVfix60P(q any, blocks any, nb any, valtbl any, instTgts any) any {
+func xaAirOptSfVfix60P(q any, blocks any, nb any, valtbl any, instTgts any, incM any) any {
 	rg := xaAirOptKbParamRng(xaAirVValFacts(q, valtbl))
 	if (pairp(rg) && (alHead(rg) >= -288230376151711744) && (alTail(rg) <= 288230376151711743)) {
 		return true
@@ -6203,7 +6216,7 @@ func xaAirOptSfVfix60P(q any, blocks any, nb any, valtbl any, instTgts any) any 
 			bn := alStr(xaAirBlkName(blk))
 			bad := alOr(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"), func() any { return alHas(instTgts, bn) })
 			pos := func() any { if alTruthy(bad) { return -1 }; return xaAirOptSfParamPos(xaAirBlkParams(blk), q, 0) }()
-			eds := func() any { if (pos >= 0) { return xaAirUiv2Edges(blocks, 0, nb, bn, pos, nil) }; return nil }()
+			eds := func() any { if (pos >= 0) { return xaAirSroaIncPos(alGet(incM, bn), pos, nil) }; return nil }()
 			return alAnd(pairp(eds), func() any { return xaAirOptSfVfix60EdsOk(eds, q, blocks, valtbl) })
 		} else {
 			return nil
@@ -6275,26 +6288,25 @@ func xaAirOptSfVfix60EdsOk(eds any, q any, blocks any, valtbl any) any {
 
 // Check whether every incoming edge arg to `(bn, pos)` (ignoring self-id `pn`) is `fit61` (`mode=0`) or `fit60` (`mode=1`).
 // local
-func xaAirOptSfBpFitP(bn any, pos int64, pn any, blocks []any, nb int64, valtbl any, instTgts any, mode int64) any {
-	eds := xaAirUiv2Edges(blocks, 0, nb, bn, pos, nil)
+func xaAirOptSfBpFitP(eds any, pn any, blocks []any, nb int64, valtbl any, instTgts any, incM any, mode int64) any {
 	return alAnd(
 		pairp(eds),
 		func() any {
-			return xaAirOptSfBpEdsOk(eds, pn, blocks, nb, valtbl, instTgts, mode)
+			return xaAirOptSfBpEdsOk(eds, pn, blocks, nb, valtbl, instTgts, incM, mode)
 		},
 	)
 }
 
 // Verifies every non-self incoming edge of an `i64` block param satisfies `fit61` (`mode=0`) or `fit60` (`mode=1`).
 // local
-func xaAirOptSfBpEdsOk(eds any, pn any, blocks any, nb int64, valtbl any, instTgts any, mode int64) any {
+func xaAirOptSfBpEdsOk(eds any, pn any, blocks any, nb int64, valtbl any, instTgts any, incM any, mode int64) any {
 	if (eds == nil) {
 		return true
 	} else {
 		a := alTail(alHead(eds))
 		tg := xaAirVOpTag(a)
 		if (alEq(tg, alSym("var")) && alEqual(xaAirVOpArg1(a), pn)) {
-			return xaAirOptSfBpEdsOk(alTail(eds), pn, blocks, nb, valtbl, instTgts, mode)
+			return xaAirOptSfBpEdsOk(alTail(eds), pn, blocks, nb, valtbl, instTgts, incM, mode)
 		} else if alEq(tg, alSym("imm-i")) {
 			k := xaAirVOpArg1(a)
 			return alAnd(
@@ -6303,7 +6315,7 @@ func xaAirOptSfBpEdsOk(eds any, pn any, blocks any, nb int64, valtbl any, instTg
 					return alAnd(
 						func() any { if (mode == 0) { return ((k >= -1152921504606846976) && (k <= 1152921504606846975)) }; return ((k >= -288230376151711744) && (k <= 288230376151711743)) }(),
 						func() any {
-							return xaAirOptSfBpEdsOk(alTail(eds), pn, blocks, nb, valtbl, instTgts, mode)
+							return xaAirOptSfBpEdsOk(alTail(eds), pn, blocks, nb, valtbl, instTgts, incM, mode)
 						},
 					)
 				},
@@ -6353,7 +6365,7 @@ func xaAirOptSfBpEdsOk(eds any, pn any, blocks any, nb int64, valtbl any, instTg
 																						return alAnd(
 																							alEq(xaAirVOpTag(alHead(a2)), alSym("var")),
 																							func() any {
-																								return xaAirOptSfVfix60P(xaAirVOpArg1(alHead(a2)), blocks, nb, valtbl, instTgts)
+																								return xaAirOptSfVfix60P(xaAirVOpArg1(alHead(a2)), blocks, nb, valtbl, instTgts, incM)
 																							},
 																						)
 																					},
@@ -6394,7 +6406,7 @@ func xaAirOptSfBpEdsOk(eds any, pn any, blocks any, nb int64, valtbl any, instTg
 			return alAnd(
 				ok,
 				func() any {
-					return xaAirOptSfBpEdsOk(alTail(eds), pn, blocks, nb, valtbl, instTgts, mode)
+					return xaAirOptSfBpEdsOk(alTail(eds), pn, blocks, nb, valtbl, instTgts, incM, mode)
 				},
 			)
 		} else {
@@ -6405,20 +6417,26 @@ func xaAirOptSfBpEdsOk(eds any, pn any, blocks any, nb int64, valtbl any, instTg
 
 // Seed `fit61-m` and `fit60-m` for `i64` block params of block `blk`.
 // local
-func xaAirOptSfSeedBps(bn any, bps any, j int64, blocks any, nb any, valtbl any, instTgts any, f61 any, f60 any) any {
+func xaAirOptSfSeedBps(bn any, bps any, j int64, blocks any, nb any, valtbl any, instTgts any, incM any, f61 any, f60 any) any {
 	if (bps == nil) {
 		return alCons(f61, f60)
 	} else {
 		p := alHead(bps)
 		pn := xaAirVParamName(p)
 		pty := alStr(xaAirVParamType(p))
+		eds := func() any { if alEqual(pty, "i64") { return xaAirSroaIncPos(alGet(incM, bn), j, nil) }; return nil }()
 		ok61 := alAnd(
 			alEqual(pty, "i64"),
 			func() any {
-				return xaAirOptSfBpFitP(bn, j, pn, blocks, nb, valtbl, instTgts, 0)
+				return xaAirOptSfBpFitP(eds, pn, blocks, nb, valtbl, instTgts, incM, 0)
 			},
 		)
-		ok60 := alAnd(ok61, func() any { return xaAirOptSfBpFitP(bn, j, pn, blocks, nb, valtbl, instTgts, 1) })
+		ok60 := alAnd(
+			ok61,
+			func() any {
+				return xaAirOptSfBpFitP(eds, pn, blocks, nb, valtbl, instTgts, incM, 1)
+			},
+		)
 		return xaAirOptSfSeedBps(
 			bn,
 			alTail(bps),
@@ -6427,6 +6445,7 @@ func xaAirOptSfSeedBps(bn any, bps any, j int64, blocks any, nb any, valtbl any,
 			nb,
 			valtbl,
 			instTgts,
+			incM,
 			func() any { if alTruthy(ok61) { return alPut(f61, pn, true) }; return f61 }(),
 			func() any { if alTruthy(ok60) { return alPut(f60, pn, true) }; return f60 }(),
 		)
@@ -6852,7 +6871,7 @@ func xaAirOptSfEdgeLt(ci any, pol any, ltM any, ge0M any, f61 any, lenM any, akM
 
 // Dominator-tree RPO walk applying cross-block shift factoring and collecting edits + deferred substitutions.
 // local
-func xaAirOptSfRpo(rpo any, blocks []any, blkidx any, idom any, predCnt any, valtbl any, usesM any, sar3M any, f60Seed any, nomv any, instTgts any, stEm any, edgeM any, subst any, tid int64, edits any) any {
+func xaAirOptSfRpo(rpo any, blocks []any, blkidx any, idom any, predCnt any, valtbl any, usesM any, sar3M any, f60Seed any, nomv any, instTgts any, incM any, stEm any, edgeM any, subst any, tid int64, edits any) any {
 	if (rpo == nil) {
 		return []any{edits, subst}
 	} else {
@@ -6882,7 +6901,7 @@ func xaAirOptSfRpo(rpo any, blocks []any, blkidx any, idom any, predCnt any, val
 		ge0 := func() any { if pairp(inh) { return nth(4, inh) }; return map[any]any{} }()
 		len0 := func() any { if pairp(inh) { return nth(5, inh) }; return map[any]any{} }()
 		ak0 := func() any { if pairp(inh) { return nth(6, inh) }; return map[any]any{} }()
-		bf := func() any { if ((b > 0) && (!alTruthy(hnd)) && pairp(xaAirBlkParams(blk))) { return xaAirOptSfSeedBps(bn, xaAirBlkParams(blk), 0, blocks, nb, valtbl, instTgts, f61a, f60a) }; return alCons(f61a, f60a) }()
+		bf := func() any { if ((b > 0) && (!alTruthy(hnd)) && pairp(xaAirBlkParams(blk))) { return xaAirOptSfSeedBps(bn, xaAirBlkParams(blk), 0, blocks, nb, valtbl, instTgts, incM, f61a, f60a) }; return alCons(f61a, f60a) }()
 		r := xaAirOptSfInsts(
 			iv,
 			0,
@@ -7002,6 +7021,7 @@ func xaAirOptSfRpo(rpo any, blocks []any, blkidx any, idom any, predCnt any, val
 			f60Seed,
 			nomv,
 			instTgts,
+			incM,
 			alPut(stEm, b, ex),
 			em1,
 			nsubst,
@@ -7030,6 +7050,7 @@ func xaAirOptLShlFactorCoreEx(fn any, f60Seed any) any {
 		usesM := xaAirOptCountUsesBlks(blocks, 0, nb, map[any]any{})
 		sar3M := xaAirOptSfSar3Uses(reverse(rpo), blocks, map[any]any{})
 		it := xaAirDbpInstTgtsBlks(blocks, 0, nb, map[any]any{})
+		incM := xaAirSroaIncSrc(blocks, 0, nb, map[any]any{})
 		r := xaAirOptSfRpo(
 			rpo,
 			blocks,
@@ -7042,6 +7063,7 @@ func xaAirOptLShlFactorCoreEx(fn any, f60Seed any) any {
 			f60Seed,
 			nomv,
 			it,
+			incM,
 			map[any]any{},
 			map[any]any{},
 			map[any]any{},

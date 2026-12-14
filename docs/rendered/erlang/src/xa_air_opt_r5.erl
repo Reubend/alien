@@ -3647,14 +3647,14 @@ xa_air_r5ub_apply(Fn, Blks, Nb, Hit, T0M) ->
     Hnm = al_str(xa_air_blk_name(al_at(Blks, Hbid))),
     case (not (Ip =:= nil orelse Ip =:= [])) of
         true -> PreIns = xa_air_mk_inst([[Vbnm, "i64"]], "l.val.bits", [[var, al_cdr(Ip)]], nil, nil, nil),
-        xa_air_opt_l_fn_core(
+        xa_air_opt_l_cfg_dce(
             xa_air_opt_rebuild_fn(
                 Fn,
                 xa_air_r5ub_hoist_inv_blks(Blks, 0, Nb, Hbid, Hnm, K, VbI, al_car(Ip), PreIns, nil)
             )
         );
         false -> case (Hbid > 0) of
-            true -> xa_air_opt_l_fn_core(
+            true -> xa_air_opt_l_cfg_dce(
                 xa_air_opt_rebuild_fn(
                     Fn,
                     xa_air_r5ub_rw_blks(Blks, 0, Nb, Hbid, Hnm, K, VbI, Vbnm, T0M, Vt, #{}, nil)
@@ -6576,12 +6576,11 @@ xa_air_r6m_prop_len_fn(Fn, LpM) ->
                             R = xa_air_r3lp_rw_blks(Blks, 0, Nb, L1, nil, nil),
                             case al_truthy(al_cdr(R)) of
                                 true ->
-                                    xa_air_opt_l_cfg_dce(
-                                        xa_air_opt_l_fn_post_ro(
-                                            xa_air_r2j_loop(xa_air_opt_l_fn_core(xa_air_r6m_sync_fn(Fn0, al_car(R))), 16),
-                                            nil
-                                        )
-                                    );
+                                    Sf = xa_air_r6m_sync_fn(Fn0, al_car(R)),
+                                    case al_truthy(xa_air_ptw_cold_wrap_p(Sf)) of
+                                        true -> Sf;
+                                        false -> xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(Sf), 16), nil))
+                                    end;
                                 false -> Fn
                             end
                     end
@@ -6592,8 +6591,8 @@ xa_air_r6m_prop_len_fn(Fn, LpM) ->
 xa_air_r6m_map_one(F0, LpM) ->
     F1 = xa_air_r6m_prop_kind_fn(F0, LpM),
     F2 = xa_air_r6m_prop_len_fn(F1, LpM),
-    case ((F1 =:= F0) andalso (F2 =:= F1)) of
-        true -> [F0];
+    case (((F1 =:= F0) andalso (F2 =:= F1)) orelse al_truthy(xa_air_ptw_cold_wrap_p(F2))) of
+        true -> al_cons(F2, (not (F2 =:= F0)));
         false ->
             F3 = xa_air_r2j_loop(
                 xa_air_opt_r5_cast_addr_fn(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn_ex(xa_air_opt_r3_win_guard_fn(F2), LpM))),

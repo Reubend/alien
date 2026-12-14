@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 313 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 314 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -6205,9 +6205,23 @@ func xaAirUiv2OpsHasP(ops any, v any) any {
 	}
 }
 
+// Extracts `(src-bid . arg[pos])` pairs from precomputed `xa-air-sroa-inc-src` edge list in O(deg_in).
+func xaAirSroaIncPos(es any, pos int64, acc any) any {
+	if (es == nil) {
+		return acc
+	} else {
+		e := alHead(es)
+		return xaAirSroaIncPos(
+			alTail(es),
+			pos,
+			func() any { if (pos < xaListLen(alTail(e))) { return alCons(alCons(alHead(e), nth(pos, alTail(e))), acc) }; return acc }(),
+		)
+	}
+}
+
 // Select all profitable `val (fix)` params of header `hbid` (recording proven `fit60` range flag in element 3).
 // local
-func xaAirUiv2PickParams(ps any, j int64, hbid int64, hname any, bodySet any, allKs any, blocks any, nb any, valtbl any, frefs any, candM any, acc any) any {
+func xaAirUiv2PickParams(ps any, j int64, hbid int64, hname any, bodySet any, allKs any, blocks any, nb any, valtbl any, frefs any, candM any, incM any, acc any) any {
 	if (ps == nil) {
 		return reverse(acc)
 	} else {
@@ -6227,7 +6241,7 @@ func xaAirUiv2PickParams(ps any, j int64, hbid int64, hname any, bodySet any, al
 				)
 			},
 		)
-		eds := func() any { if alTruthy(ok0) { return xaAirUiv2Edges(blocks, 0, nb, hname, j, nil) }; return nil }()
+		eds := func() any { if alTruthy(ok0) { return xaAirSroaIncPos(alGet(incM, hname), j, nil) }; return nil }()
 		ok1 := alAnd(
 			ok0,
 			func() any {
@@ -6256,6 +6270,7 @@ func xaAirUiv2PickParams(ps any, j int64, hbid int64, hname any, bodySet any, al
 			valtbl,
 			frefs,
 			candM,
+			incM,
 			func() any { if alTruthy(pays) { return alCons([]any{j, pn, alTail(ur), f60}, acc) }; return acc }(),
 		)
 	}
@@ -7004,7 +7019,7 @@ func xaAirUiv2JoinEdsFwP(eds any, blocks any, valtbl any, idom any) any {
 
 // Picks non-loop `val` join parameters fed strictly by `l.fix.word` and consumed strictly by `l.val.bits`.
 // local
-func xaAirUiv2PickJoin(ps any, j int64, jbid int64, jname any, allKs any, blocks any, nb any, valtbl any, idom any, frefs any, acc any) any {
+func xaAirUiv2PickJoin(ps any, j int64, jbid int64, jname any, allKs any, blocks any, nb any, valtbl any, idom any, frefs any, incM any, acc any) any {
 	if (ps == nil) {
 		return reverse(acc)
 	} else {
@@ -7014,7 +7029,7 @@ func xaAirUiv2PickJoin(ps any, j int64, jbid int64, jname any, allKs any, blocks
 			(!(alHas(frefs, pn))) &&
 			(!(alHas(valtbl, alCat("uiv2_", pn)))) &&
 			(!(alHas(valtbl, alCat("uiv2s_", pn)))))
-		eds := func() any { if alTruthy(ok0) { return xaAirUiv2Edges(blocks, 0, nb, jname, j, nil) }; return nil }()
+		eds := func() any { if alTruthy(ok0) { return xaAirSroaIncPos(alGet(incM, jname), j, nil) }; return nil }()
 		ok1 := alAnd(
 			ok0,
 			func() any {
@@ -7044,6 +7059,7 @@ func xaAirUiv2PickJoin(ps any, j int64, jbid int64, jname any, allKs any, blocks
 			valtbl,
 			idom,
 			frefs,
+			incM,
 			func() any { if alTruthy(ok2) { return alCons([]any{j, pn, nil, nil}, acc) }; return acc }(),
 		)
 	}
@@ -7103,26 +7119,26 @@ func xaAirUiv2IvGcP(iv []any, i int64, n int64) any {
 
 // Iterates `xa-air-uiv2-pick-params` to a fixpoint so partner-slot chains (p0 -> p1 -> p2) close cleanly.
 // local
-func xaAirUiv2PickFix(bps any, h int64, bn any, bodySet any, allKs any, blocks any, nb int64, valtbl any, frefs any, cm any, onlyPos int64) any {
+func xaAirUiv2PickFix(bps any, h int64, bn any, bodySet any, allKs any, blocks any, nb int64, valtbl any, frefs any, cm any, onlyPos int64, incM any) any {
 	if (alLen(cm) == 0) {
 		return nil
 	} else {
 		sel := xaAirUiv2FilterPos(
-			xaAirUiv2PickParams(bps, 0, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm, nil),
+			xaAirUiv2PickParams(bps, 0, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm, incM, nil),
 			onlyPos,
 		)
 		cm1 := xaAirUiv2SelPosSet(sel, map[any]any{})
 		if ((sel == nil) || (alLen(cm1) == alLen(cm))) {
 			return sel
 		} else {
-			return xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm1, onlyPos)
+			return xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm1, onlyPos, incM)
 		}
 	}
 }
 
 // Finds the first eligible loop header or fixnum join block in `rpo` and unboxes its selected params.
 // local
-func xaAirUiv2TryRpo(fn any, rpo any, allKs any, blocks []any, predsM any, idom any, beM any, valtbl any, frefs any, instTgts any, onlyPos int64, f60M any) any {
+func xaAirUiv2TryRpo(fn any, rpo any, allKs any, blocks []any, predsM any, idom any, beM any, valtbl any, frefs any, instTgts any, onlyPos int64, f60M any, incM any) any {
 	if (rpo == nil) {
 		return nil
 	} else {
@@ -7172,7 +7188,20 @@ func xaAirUiv2TryRpo(fn any, rpo any, allKs any, blocks []any, predsM any, idom 
 					return xaAirUiv2CandPos(bps, 0, frefs, valtbl, map[any]any{})
 				}
 			}()
-			sel := xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, alLen(blocks), valtbl, frefs, cm0, onlyPos)
+			sel := xaAirUiv2PickFix(
+				bps,
+				h,
+				bn,
+				bodySet,
+				allKs,
+				blocks,
+				alLen(blocks),
+				valtbl,
+				frefs,
+				cm0,
+				onlyPos,
+				incM,
+			)
 			if (sel == nil) {
 				return xaAirUiv2TryRpo(
 					fn,
@@ -7187,12 +7216,13 @@ func xaAirUiv2TryRpo(fn any, rpo any, allKs any, blocks []any, predsM any, idom 
 					instTgts,
 					onlyPos,
 					f60M,
+					incM,
 				)
 			} else {
 				return xaAirUiv2ApplyHdr(fn, blocks, h, bn, bodyKs, sel, valtbl, idom, f60M)
 			}
 		} else if alTruthy(isJoin) {
-			sel := xaAirUiv2PickJoin(bps, 0, h, bn, allKs, blocks, alLen(blocks), valtbl, idom, frefs, nil)
+			sel := xaAirUiv2PickJoin(bps, 0, h, bn, allKs, blocks, alLen(blocks), valtbl, idom, frefs, incM, nil)
 			if (sel == nil) {
 				return xaAirUiv2TryRpo(
 					fn,
@@ -7207,6 +7237,7 @@ func xaAirUiv2TryRpo(fn any, rpo any, allKs any, blocks []any, predsM any, idom 
 					instTgts,
 					onlyPos,
 					f60M,
+					incM,
 				)
 			} else {
 				return xaAirUiv2ApplyHdr(fn, blocks, h, bn, nil, sel, valtbl, idom, f60M)
@@ -7225,6 +7256,7 @@ func xaAirUiv2TryRpo(fn any, rpo any, allKs any, blocks []any, predsM any, idom 
 				instTgts,
 				onlyPos,
 				f60M,
+				incM,
 			)
 		}
 	}
@@ -7276,6 +7308,7 @@ func xaAirUiv2Rounds(fn any, rem int64, onlyPos int64, f60M any) any {
 			beM := xaAirCsBackEdges(rpo, blocks, blkidx, idom, map[any]any{})
 			frefs := xaAirUivFactRefs(fn, blocks, 0, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), map[any]any{}))
 			it := xaAirDbpInstTgtsBlks(blocks, 0, nb, map[any]any{})
+			incM := xaAirSroaIncSrc(blocks, 0, nb, map[any]any{})
 			hit := xaAirUiv2TryRpo(
 				fn,
 				rpo,
@@ -7289,6 +7322,7 @@ func xaAirUiv2Rounds(fn any, rem int64, onlyPos int64, f60M any) any {
 				it,
 				onlyPos,
 				f60M,
+				incM,
 			)
 			if (hit == nil) {
 				return alCons(fn, f60M)

@@ -242,20 +242,22 @@ pub fn xa_air_opt_facts_inter_loop(fl1: Vec<Val>, fl2: Vec<Val>, acc: Vec<Val>) 
 }
 
 /// Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-pub fn xa_air_opt_fmap_inter_loop(keys: XaAirOptStrList, m1: HashMap<Val, Val>, m2: HashMap<Val, Val>, acc: Vec<Val>) -> Vec<Val> {
-    if keys.is_none() {
-        acc
-    } else {
-        let vn = head(keys);
-        let fl1 = m1.get(vn);
+/// Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+// local
+fn xa_air_opt_fmap_inter_fold(m1: HashMap<Val, Val>, m2: HashMap<Val, Val>) -> Vec<Val> {
+    al_map_fold((|acc, vn, fl1| {
         let fl2 = m2.get(vn);
         if (fl1.is_none() || fl2.is_none()) {
-            xa_air_opt_fmap_inter_loop(tail(keys), m1, m2, acc)
+            acc
         } else {
             let common = xa_air_opt_facts_inter_loop(fl1, fl2, None);
-            xa_air_opt_fmap_inter_loop(tail(keys), m1, m2, (if common.is_none() { acc } else { xa_air_opt_fmap_put(acc, vn, common) }))
+            if common.is_none() {
+                acc
+            } else {
+                xa_air_opt_fmap_put(acc, vn, common)
+            }
         }
-    }
+    }), xa_air_opt_fmap_empty(), m1)
 }
 
 /// Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
@@ -412,9 +414,9 @@ pub fn xa_air_opt_fmap_inter(fm1: Vec<Val>, fm2: Vec<Val>) -> Vec<Val> {
                     if ((n1 > xa_air_opt_join_limit()) || (n2 > xa_air_opt_join_limit())) {
                         xa_air_opt_fmap_empty()
                     } else if (n1 <= n2) {
-                        xa_air_opt_fmap_inter_loop(map_keys(m1), m1, m2, xa_air_opt_fmap_empty())
+                        xa_air_opt_fmap_inter_fold(m1, m2)
                     } else {
-                        xa_air_opt_fmap_inter_loop(map_keys(m2), m2, m1, xa_air_opt_fmap_empty())
+                        xa_air_opt_fmap_inter_fold(m2, m1)
                     }
                 }
             }
@@ -474,20 +476,17 @@ pub fn xa_air_opt_pmap_inter_delta(k1s: XaAirOptStrList, k2: Val, seen: HashMap<
     }
 }
 
-/// Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-pub fn xa_air_opt_pmap_inter_keys(keys: XaAirOptStrList, m1: HashMap<Val, Val>, m2: HashMap<Val, Val>, acc: Vec<Val>) -> Vec<Val> {
-    if keys.is_none() {
-        acc
-    } else {
-        let k = head(keys);
-        let h1 = xa_sb_get(k, m1);
+/// Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+// local
+fn xa_air_opt_pmap_inter_fold(m1: HashMap<Val, Val>, m2: HashMap<Val, Val>) -> Vec<Val> {
+    al_map_fold((|acc, k, v1| {
         let h2 = xa_sb_get(k, m2);
-        if ((!h1.is_none()) && (!h2.is_none()) && (tail(h1) == tail(h2))) {
-            xa_air_opt_pmap_inter_keys(tail(keys), m1, m2, xa_air_opt_pmap_put(acc, k, tail(h1)))
+        if ((!h2.is_none()) && (v1 == tail(h2))) {
+            xa_air_opt_pmap_add(acc, k, v1)
         } else {
-            xa_air_opt_pmap_inter_keys(tail(keys), m1, m2, acc)
+            acc
         }
-    }
+    }), xa_air_opt_pmap_empty(), m1)
 }
 
 /// Intersects two persistent-LCA scalar maps at a CFG join point.
@@ -543,9 +542,9 @@ pub fn xa_air_opt_pmap_inter(pm1: Vec<Val>, pm2: Vec<Val>) -> Vec<Val> {
                     if ((n1 > xa_air_opt_join_limit()) || (n2 > xa_air_opt_join_limit())) {
                         xa_air_opt_pmap_empty()
                     } else if (n1 <= n2) {
-                        xa_air_opt_pmap_inter_keys(map_keys(m1), m1, m2, xa_air_opt_pmap_empty())
+                        xa_air_opt_pmap_inter_fold(m1, m2)
                     } else {
-                        xa_air_opt_pmap_inter_keys(map_keys(m2), m2, m1, xa_air_opt_pmap_empty())
+                        xa_air_opt_pmap_inter_fold(m2, m1)
                     }
                 }
             }

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 254 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 260 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -49,6 +49,13 @@ function al_vec_ref(v: any, i: any): any { // negative i counts from the end; ou
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
+}
+function al_map_fold(fn: any, init: any, m: any): any { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
 }
 function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -791,6 +798,98 @@ export function xaAirR5CollectIncArgs(blks: readonly unknown[], b: bigint, nb: b
   } else {
     const tm = xaAirBlkTerm(al_vec_ref(blks, b));
     return xaAirR5CollectIncArgs(blks, al_wrap((b + 1n)), nb, ((tm === null) ? m : xaAirR5IncOps(xaAirTermArgs(tm), m)));
+  }
+}
+
+/** Build `idom[b] -> ascending list of direct dom-tree children` in O(nb) for fast dominated-subtree walks. */
+export function xaAirR5DomChildren(b: bigint, idom: unknown, m: unknown): unknown {
+  if ((b <= 0n)) {
+    return m;
+  } else {
+    const p = (idom.get(b) ?? null);
+    return xaAirR5DomChildren(al_wrap((b - 1n)), idom, ((p === null) ? m : mapPut(m, p, cons(b, (m.get(p) ?? null)))));
+  }
+}
+
+/** O(deg_in) check whether any predecessor of `b` in `preds-m` is non-cold (`not cold` and `not pwf-cold`). */
+export function xaAirR5HasHotPredM(blks: readonly unknown[], ps: unknown): boolean {
+  if ((ps === null)) {
+    return null;
+  } else {
+    const at = xaAirBlkAttrs(al_vec_ref(blks, head(ps)));
+    if (((!(al_truthy(xaAirVHasAttrP(at, "cold")))) && (!(al_truthy(xaAirVHasAttrP(at, "pwf-cold")))))) {
+      return true;
+    } else {
+      return xaAirR5HasHotPredM(blks, tail(ps));
+    }
+  }
+}
+
+/** O(|m|) unordered `map-fold` collecting already-used `"ll<N>#"` prefixes from `blkidx` or `valtbl`. */
+export function xaAirR5LlUsedPfx(m: unknown, acc: unknown): unknown {
+  return al_map_fold(((u, k, _v) => {
+    const s = (stringp(k) ? k : al_str(k));
+    if (((al_len(s) >= 4n) && al_truthy(stringEqAt(s, 0n, "ll")))) {
+      const p = stringFind(s, "#", 2n);
+      if ((p >= 2n)) {
+        return mapPut(u, al_sub(s, 0n, al_wrap((p + 1n))), true);
+      } else {
+        return u;
+      }
+    } else {
+      return u;
+    }
+  }), acc, m);
+}
+
+/** O(nb) `jump`/`br`-only incoming edge collector: maps `bname -> 'bad` on self-edge or non-jump/br ref, else list of edge arg-lists. */
+// local
+function xaAirR5JbMarkBad(ops: unknown, m: unknown): unknown {
+  if ((ops === null)) {
+    return m;
+  } else {
+    const o = head(ops);
+    const tg = xaAirVOpTag(o);
+    if (al_eq(tg, sym("blk-ref"))) {
+      return xaAirR5JbMarkBad(tail(ops), mapPut(m, al_str(xaAirVOpArg1(o)), sym("bad")));
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR5JbMarkBad(cons(nth(2n, o), tail(ops)), m);
+    } else {
+      return xaAirR5JbMarkBad(tail(ops), m);
+    }
+  }
+}
+
+// local
+function xaAirR5JbAddRef(ref: unknown, bnm: string, m: unknown): unknown {
+  if ((!(al_eq(xaAirVOpTag(ref), sym("blk-ref"))))) {
+    return m;
+  } else {
+    const tnm = al_str(xaAirVOpArg1(ref));
+    if (al_equal(tnm, bnm)) {
+      return mapPut(m, tnm, sym("bad"));
+    } else if (al_eq((m.get(tnm) ?? null), sym("bad"))) {
+      return m;
+    } else {
+      return mapPut(m, tnm, cons(xaAirVOpArg2(ref), (m.get(tnm) ?? null)));
+    }
+  }
+}
+
+export function xaAirR5CollectJbInc(blks: readonly unknown[], b: bigint, nb: bigint, m: unknown): unknown {
+  if ((b >= nb)) {
+    return m;
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const tm = xaAirBlkTerm(blk);
+    if ((tm === null)) {
+      return xaAirR5CollectJbInc(blks, al_wrap((b + 1n)), nb, m);
+    } else {
+      const bnm = al_str(xaAirBlkName(blk));
+      const top = al_str(xaAirTermOp(tm));
+      const tas = xaAirTermArgs(tm);
+      return xaAirR5CollectJbInc(blks, al_wrap((b + 1n)), nb, ((al_equal(top, "jump") && (xaListLen(tas) === 1n)) ? xaAirR5JbAddRef(nth(0n, tas), bnm, m) : ((al_equal(top, "br") && (xaListLen(tas) === 3n)) ? xaAirR5JbAddRef(nth(2n, tas), bnm, xaAirR5JbAddRef(nth(1n, tas), bnm, m)) : xaAirR5JbMarkBad(tas, m))));
+    }
   }
 }
 
@@ -3738,8 +3837,8 @@ export function xaAirOptR19SimdEarlyExitFn(fn: unknown): unknown {
     al_truthy(xaAirVHasAttrP(at, "ffi-export")) ||
     al_truthy(xaAirOptLvAvx2P(fn)) ||
     al_truthy(xaAirOptHasHandlerP(blks, 0n, nb)) ||
-    (!(al_truthy(xaAirOptBwPfxFreeP(mapKeys(bi), "_r19")))) ||
-    (!(al_truthy(xaAirOptBwPfxFreeP(mapKeys(vt), "_r19")))))) {
+    (!(al_truthy(xaAirOptBwPfxFreeM(bi, "_r19")))) ||
+    (!(al_truthy(xaAirOptBwPfxFreeM(vt, "_r19")))))) {
     return fn;
   } else {
     const m = xaAirR19veMatch(fn, blks, nb);
@@ -4353,15 +4452,15 @@ function xaAirR20ddOne(fn: unknown, rd: bigint): unknown {
   const p0 = ("_r20d" + (al_str(rd) + "x"));
   if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
     (nb < 6n) ||
-    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
-    (!(al_truthy(xaAirOptBwPfxFreeP(mapKeys(bi), p0)))) ||
-    (!(al_truthy(xaAirOptBwPfxFreeP(mapKeys(vt), p0)))))) {
+    al_truthy(xaAirVHasAttrP(at, "opt-size")))) {
     return fn;
   } else {
     const predsM = nth(0n, xaAirOptBlksPri(blks, bi));
     const it = xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map());
     const hit = xaAirR20ddFindCand(blks, 1n, nb, bi, predsM, it);
-    if ((hit === null)) {
+    if (((hit === null) ||
+      (!(al_truthy(xaAirOptBwPfxFreeM(bi, p0)))) ||
+      (!(al_truthy(xaAirOptBwPfxFreeM(vt, p0)))))) {
       return fn;
     } else {
       const d1 = nth(0n, hit);

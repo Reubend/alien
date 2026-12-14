@@ -50,6 +50,13 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
+function al_map_fold(fn, init, m) { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 function al_mod(a, b) { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
   if (b === 0n) throw new Error("division by zero");
@@ -832,21 +839,18 @@ function xaAirOptGvnEntrySafeAcrossCallP(ent) {
  * Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
  * whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
  * are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
+ * Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
  */
-function xaAirOptGvnFilterKeys(keys, src, acc) {
-  if ((keys === null)) {
-    return acc;
-  } else {
-    const k = head(keys);
-    const h = xaSbGet(k, src);
-    const ent = ((h === null) ? null : tail(h));
-    const keep = (
-      (!(ent === null))
-        ? (al_truthy(xaAirOptGvnBarrierSafeKeyP(k)) ? xaAirOptGvnEntrySafeAcrossCallP(ent) : null)
-        : null
-    );
-    return xaAirOptGvnFilterKeys(tail(keys), src, (al_truthy(keep) ? xaAirOptPmapPut(acc, k, ent) : acc));
-  }
+function xaAirOptGvnFilterMap(src) {
+  return al_map_fold(((acc, k, ent) => {
+    if (((!(ent === null)) &&
+      al_truthy(xaAirOptGvnBarrierSafeKeyP(k)) &&
+      al_truthy(xaAirOptGvnEntrySafeAcrossCallP(ent)))) {
+      return xaAirOptPmapAdd(acc, k, ent);
+    } else {
+      return acc;
+    }
+  }), xaAirOptPmapEmpty(), src);
 }
 
 /** Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe). */
@@ -904,7 +908,7 @@ function xaAirOptGvnAvSafe(av) {
   } else if ((al_len(m) === 0n)) {
     return av;
   } else {
-    return xaAirOptGvnFilterKeys(mapKeys(m), m, xaAirOptPmapEmpty());
+    return xaAirOptGvnFilterMap(m);
   }
 }
 

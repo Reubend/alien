@@ -228,18 +228,20 @@ def xa_air_opt_facts_inter_loop(fl1: list[Any], fl2: list[Any], acc: list[Any]) 
             return xa_air_opt_facts_inter_loop(tail(fl1), fl2, acc)
 
 # Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-def xa_air_opt_fmap_inter_loop(keys: XaAirOptStrList, m1: dict[Any, Any], m2: dict[Any, Any], acc: list[Any]) -> list[Any]:
-    if (keys is None):
-        return acc
-    else:
-        vn = head(keys)
-        fl1 = m1.get(vn)
-        fl2 = m2.get(vn)
-        if ((fl1 is None) or (fl2 is None)):
-            return xa_air_opt_fmap_inter_loop(tail(keys), m1, m2, acc)
-        else:
-            common = xa_air_opt_facts_inter_loop(fl1, fl2, None)
-            return xa_air_opt_fmap_inter_loop(tail(keys), m1, m2, (acc if (common is None) else xa_air_opt_fmap_put(acc, vn, common)))
+# Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+# local
+def xa_air_opt_fmap_inter_fold(m1: dict[Any, Any], m2: dict[Any, Any]) -> list[Any]:
+    return al_map_fold((lambda acc, vn, fl1: (
+        lambda fl2:
+            (
+                acc
+                if ((fl1 is None) or (fl2 is None))
+                else (
+                    lambda common:
+                        (acc if (common is None) else xa_air_opt_fmap_put(acc, vn, common))
+                )(xa_air_opt_facts_inter_loop(fl1, fl2, None))
+            )
+    )(m2.get(vn))), xa_air_opt_fmap_empty(), m1)
 
 # Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
 # plain list to avoid HAMT allocations on ancestor or tiny-delta joins.
@@ -374,9 +376,9 @@ def xa_air_opt_fmap_inter(fm1: list[Any], fm2: list[Any]) -> list[Any]:
                     if ((n1 > xa_air_opt_join_limit()) or (n2 > xa_air_opt_join_limit())):
                         return xa_air_opt_fmap_empty()
                     elif (n1 <= n2):
-                        return xa_air_opt_fmap_inter_loop(map_keys(m1), m1, m2, xa_air_opt_fmap_empty())
+                        return xa_air_opt_fmap_inter_fold(m1, m2)
                     else:
-                        return xa_air_opt_fmap_inter_loop(map_keys(m2), m2, m1, xa_air_opt_fmap_empty())
+                        return xa_air_opt_fmap_inter_fold(m2, m1)
 
 # Persistent-LCA scalar map (for cint-m / shr1-m SSA metadata)
 def xa_air_opt_pmap_empty() -> list[Any]:
@@ -420,18 +422,13 @@ def xa_air_opt_pmap_inter_delta(k1s: XaAirOptStrList, k2, seen: dict[Any, Any], 
             else:
                 return xa_air_opt_pmap_inter_delta(tail(k1s), k2, map_put(seen, k, True), m1, m2, acc)
 
-# Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-def xa_air_opt_pmap_inter_keys(keys: XaAirOptStrList, m1: dict[Any, Any], m2: dict[Any, Any], acc: list[Any]) -> list[Any]:
-    if (keys is None):
-        return acc
-    else:
-        k = head(keys)
-        h1 = xa_sb_get(k, m1)
-        h2 = xa_sb_get(k, m2)
-        if ((not (h1 is None)) and (not (h2 is None)) and al_equal(tail(h1), tail(h2))):
-            return xa_air_opt_pmap_inter_keys(tail(keys), m1, m2, xa_air_opt_pmap_put(acc, k, tail(h1)))
-        else:
-            return xa_air_opt_pmap_inter_keys(tail(keys), m1, m2, acc)
+# Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+# local
+def xa_air_opt_pmap_inter_fold(m1: dict[Any, Any], m2: dict[Any, Any]) -> list[Any]:
+    return al_map_fold((lambda acc, k, v1: (
+        lambda h2:
+            (xa_air_opt_pmap_add(acc, k, v1) if ((not (h2 is None)) and al_equal(v1, tail(h2))) else acc)
+    )(xa_sb_get(k, m2))), xa_air_opt_pmap_empty(), m1)
 
 # Intersects two persistent-LCA scalar maps at a CFG join point.
 def xa_air_opt_pmap_inter(pm1: list[Any], pm2: list[Any]) -> list[Any]:
@@ -482,9 +479,9 @@ def xa_air_opt_pmap_inter(pm1: list[Any], pm2: list[Any]) -> list[Any]:
                     if ((n1 > xa_air_opt_join_limit()) or (n2 > xa_air_opt_join_limit())):
                         return xa_air_opt_pmap_empty()
                     elif (n1 <= n2):
-                        return xa_air_opt_pmap_inter_keys(map_keys(m1), m1, m2, xa_air_opt_pmap_empty())
+                        return xa_air_opt_pmap_inter_fold(m1, m2)
                     else:
-                        return xa_air_opt_pmap_inter_keys(map_keys(m2), m2, m1, xa_air_opt_pmap_empty())
+                        return xa_air_opt_pmap_inter_fold(m2, m1)
 
 # Generic operand substitution (subst maps vname -> operand)
 # Transitively resolves a 'var operand through a substitution map (capped at 64 hops against cycles).

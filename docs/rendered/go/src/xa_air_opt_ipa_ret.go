@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 248 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3882,14 +3882,18 @@ func xaAirOptLlRetsCoverP(cblocks []any, b int64, nb int64, cvaltbl any, needFac
 }
 
 // Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`.
-func xaAirOptLlPickPfx(k int64, blkidx any, valtbl any) any {
+// local
+func xaAirOptLlFindFree(k int64, usedM any) any {
 	pfx := alCat("ll", alStr(k), "#")
-	if (alTruthy(xaAirOptBwPfxFreeP(mapKeys(blkidx), pfx)) &&
-		alTruthy(xaAirOptBwPfxFreeP(mapKeys(valtbl), pfx))) {
-		return pfx
+	if alHas(usedM, pfx) {
+		return xaAirOptLlFindFree(alWrap((k + 1)), usedM)
 	} else {
-		return xaAirOptLlPickPfx(alWrap((k + 1)), blkidx, valtbl)
+		return pfx
 	}
+}
+
+func xaAirOptLlPickPfx(k int64, blkidx any, valtbl any) any {
+	return xaAirOptLlFindFree(k, xaAirR5LlUsedPfx(valtbl, xaAirR5LlUsedPfx(blkidx, map[any]any{})))
 }
 
 // Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`.
@@ -6224,8 +6228,7 @@ func xaAirOptSbApply(fn any, plan any, edges any) any {
 // local
 func xaAirOptSbPickPfx(k int64, blkidx any, valtbl any) any {
 	pfx := alCat("bp", alStr(k), "#")
-	if (alTruthy(xaAirOptBwPfxFreeP(mapKeys(blkidx), pfx)) &&
-		alTruthy(xaAirOptBwPfxFreeP(mapKeys(valtbl), pfx))) {
+	if (alTruthy(xaAirOptBwPfxFreeM(blkidx, pfx)) && alTruthy(xaAirOptBwPfxFreeM(valtbl, pfx))) {
 		return pfx
 	} else {
 		return xaAirOptSbPickPfx(alWrap((k + 1)), blkidx, valtbl)

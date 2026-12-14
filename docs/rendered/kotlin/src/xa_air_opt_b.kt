@@ -2428,10 +2428,13 @@ private fun xaAirOptLDpAllEntryOrBeP(ps: Any?, fromB: Any?, tid: Any?, idom: Any
 
 // True when `from-b -> tid` is the unique non-backedge entry into natural loop header `tid`.
 fun xaAirOptLDpLoopEntryP(fromB: Any?, tid: Any?, predsM: Any?, idom: Any?): Any? {
-    val ps = predsM[tid]
-    return (pairp(ps) &&
-        !((xaAirVDomP(tid, fromB, idom)) != null) &&
-        (xaAirOptLDpAllEntryOrBeP(ps, fromB, tid, idom)) != null)
+    return (idom[tid] == fromB &&
+        (run {
+            val ps = predsM[tid]
+            (pairp(ps) &&
+                !((xaAirVDomP(tid, fromB, idom)) != null) &&
+                (xaAirOptLDpAllEntryOrBeP(ps, fromB, tid, idom)) != null)
+        }) != null)
 }
 
 // Walks instructions i..n-1 of one block updating local state `st = #(lsubst ubnd zext32 add1 ptr-m add-m cmp-m srng)`
@@ -3064,7 +3067,7 @@ fun xaAirOptLDpTerm(fromB: Any?, term0: Any?, st: Any?, gsubst: Any?, cfg: Any?,
 }
 
 // RPO block walk for `xa-air-opt-l-dom-prop-fn` with dominator-tree (`idom`) pure-fact inheritance.
-fun xaAirOptLDpRpo(rpo: Any?, cfg: Any?, inM: Any?, exitM: Any?, gsubst: Any?, edits: Any?, cfgChg: Any?): Any? {
+fun xaAirOptLDpRpo(rpo: Any?, cfg: Any?, inM: Any?, exitM: Any?, pureM: Any?, gsubst: Any?, edits: Any?, cfgChg: Any?): Any? {
     if (rpo == null) {
         return listOf(edits, cfgChg)
     } else {
@@ -3075,27 +3078,34 @@ fun xaAirOptLDpRpo(rpo: Any?, cfg: Any?, inM: Any?, exitM: Any?, gsubst: Any?, e
         val noTcP = cfg[8]
         val blk = blocks[b.toInt()]
         val st00 = inM[b]
+        val id0 = run {
+            if (st00 == null &&
+                b > 0L &&
+                !(cfg[7] != null) &&
+                !((xaAirOptTagsHasP(xaAirBlkAttrs(blk), "handler")) != null)) {
+                idom[b]
+            } else {
+                null
+            }
+        }
+        val pst = if (id0 == null) null else exitM[id0]
+        val stP0 = if (pst == null) null else pureM[id0]
+        val stP = if (pst == null || stP0 != null) stP0 else xaAirOptLDpPureSt(pst, cfg[9])
+        val pureM1 = if (pst != null && stP0 == null) (pureM + (id0 to stP)) else pureM
         val st0 = run {
             when {
                 st00 != null -> {
                     st00
                 }
-                (b > 0L && !(cfg[7] != null) && !((xaAirOptTagsHasP(xaAirBlkAttrs(blk), "handler")) != null)) -> {
-                    val id = idom[b]
-                    val pst = if (id == null) null else exitM[id]
-                    if (pst == null) {
-                        xaAirOptLDpEmptySt()
+                stP != null -> {
+                    val bps = xaAirBlkParams(blk)
+                    val ps = if (bps == null) null else cfg[3][b]
+                    val pc = if (ps == null) null else cfg[2][b]
+                    val pm1 = if (pairp(bps) && pairp(ps) && pc != null && pc == xaListLen(ps)) xaAirOptDpJoinRefs(bps, 0L, ps, xaAirBlkName(blk), blocks, exitM, stP[4], stP[5]) else stP[4]
+                    if (pm1 == stP[4]) {
+                        stP
                     } else {
-                        val stP = xaAirOptLDpPureSt(pst, cfg[9])
-                        val bps = xaAirBlkParams(blk)
-                        val ps = if (bps == null) null else cfg[3][b]
-                        val pc = if (ps == null) null else cfg[2][b]
-                        val pm1 = if (pairp(bps) && pairp(ps) && pc != null && pc == xaListLen(ps)) xaAirOptDpJoinRefs(bps, 0L, ps, xaAirBlkName(blk), blocks, exitM, stP[4], stP[5]) else stP[4]
-                        if (pm1 == stP[4]) {
-                            stP
-                        } else {
-                            vecSet(stP, 4L, pm1)
-                        }
+                        vecSet(stP, 4L, pm1)
                     }
                 }
                 else -> {
@@ -3118,6 +3128,7 @@ fun xaAirOptLDpRpo(rpo: Any?, cfg: Any?, inM: Any?, exitM: Any?, gsubst: Any?, e
             cfg,
             nth(1L, tr),
             (exitM + (b to st1)),
+            pureM1,
             gsubst1,
             nedits,
             (cfgChg != null || fc != null)
@@ -3150,7 +3161,7 @@ fun xaAirOptLDomPropCoreRel(fn: Any?, relSeed: Any?): Any? {
         val nogcNotcP = (noTcP != null && (xaAirOptLDpFnNogcP(blocks, 0L, nb)) != null)
         val cfg = listOf(blocks, blkidx, predCnt, predsM, idom, valtbl, rpoPos, hasHnd, noTcP, nogcNotcP)
         val in0 = if (relSeed == null) emptyMap() else (emptyMap() + (0L to vecSet(xaAirOptLDpEmptySt(), 4L, relSeed)))
-        val res = xaAirOptLDpRpo(rpo, cfg, in0, emptyMap(), emptyMap(), emptyMap(), null)
+        val res = xaAirOptLDpRpo(rpo, cfg, in0, emptyMap(), emptyMap(), emptyMap(), emptyMap(), null)
         val edits = nth(0L, res)
         if (edits.size == 0L) {
             return fn
@@ -5690,7 +5701,7 @@ private fun xaAirOptSfW60P(w: Any?, blocks: Any?, valtbl: Any?): Any? {
 }
 
 // True when `val (fix)` var `q` is provably in `[-2^58, 2^58 - 1]` (via `(range)` fact or join of `l.fix.word(w60)` edges).
-private fun xaAirOptSfVfix60P(q: Any?, blocks: Any?, nb: Any?, valtbl: Any?, instTgts: Any?): Any? {
+private fun xaAirOptSfVfix60P(q: Any?, blocks: Any?, nb: Any?, valtbl: Any?, instTgts: Any?, incM: Any?): Any? {
     val rg = xaAirOptKbParamRng(xaAirVValFacts(q, valtbl))
     if (pairp(rg) && rg.first >= -288230376151711744L && rg.second <= 288230376151711743L) {
         return true
@@ -5713,7 +5724,7 @@ private fun xaAirOptSfVfix60P(q: Any?, blocks: Any?, nb: Any?, valtbl: Any?, ins
                 val bn = xaAirBlkName(blk).toString()
                 val bad = ((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != null || instTgts.containsKey(bn))
                 val pos = if (bad != null) -1L else xaAirOptSfParamPos(xaAirBlkParams(blk), q, 0L)
-                val eds = if (pos >= 0L) xaAirUiv2Edges(blocks, 0L, nb, bn, pos, null) else null
+                val eds = if (pos >= 0L) xaAirSroaIncPos(incM[bn], pos, null) else null
                 return (pairp(eds) && (xaAirOptSfVfix60EdsOk(eds, q, blocks, valtbl)) != null)
             }
             else -> {
@@ -5772,13 +5783,12 @@ private fun xaAirOptSfVfix60EdsOk(eds: Any?, q: Any?, blocks: Any?, valtbl: Any?
 }
 
 // Check whether every incoming edge arg to `(bn, pos)` (ignoring self-id `pn`) is `fit61` (`mode=0`) or `fit60` (`mode=1`).
-private fun xaAirOptSfBpFitP(bn: Any?, pos: Long, pn: Any?, blocks: List<Any?>, nb: Long, valtbl: Any?, instTgts: Any?, mode: Long): Any? {
-    val eds = xaAirUiv2Edges(blocks, 0L, nb, bn, pos, null)
-    return (pairp(eds) && (xaAirOptSfBpEdsOk(eds, pn, blocks, nb, valtbl, instTgts, mode)) != null)
+private fun xaAirOptSfBpFitP(eds: Any?, pn: Any?, blocks: List<Any?>, nb: Long, valtbl: Any?, instTgts: Any?, incM: Any?, mode: Long): Any? {
+    return (pairp(eds) && (xaAirOptSfBpEdsOk(eds, pn, blocks, nb, valtbl, instTgts, incM, mode)) != null)
 }
 
 // Verifies every non-self incoming edge of an `i64` block param satisfies `fit61` (`mode=0`) or `fit60` (`mode=1`).
-private fun xaAirOptSfBpEdsOk(eds: Any?, pn: Any?, blocks: Any?, nb: Long, valtbl: Any?, instTgts: Any?, mode: Long): Any? {
+private fun xaAirOptSfBpEdsOk(eds: Any?, pn: Any?, blocks: Any?, nb: Long, valtbl: Any?, instTgts: Any?, incM: Any?, mode: Long): Any? {
     if (eds == null) {
         return true
     } else {
@@ -5786,13 +5796,13 @@ private fun xaAirOptSfBpEdsOk(eds: Any?, pn: Any?, blocks: Any?, nb: Long, valtb
         val tg = xaAirVOpTag(a)
         when {
             (tg == "var" && xaAirVOpArg1(a) == pn) -> {
-                return xaAirOptSfBpEdsOk(eds.second, pn, blocks, nb, valtbl, instTgts, mode)
+                return xaAirOptSfBpEdsOk(eds.second, pn, blocks, nb, valtbl, instTgts, incM, mode)
             }
             tg == "imm-i" -> {
                 val k = xaAirVOpArg1(a)
                 return (xaAirOptKbWordP(k) != null &&
                     if (mode == 0L) (k >= -1152921504606846976L && k <= 1152921504606846975L) else (k >= -288230376151711744L && k <= 288230376151711743L) &&
-                    (xaAirOptSfBpEdsOk(eds.second, pn, blocks, nb, valtbl, instTgts, mode)) != null)
+                    (xaAirOptSfBpEdsOk(eds.second, pn, blocks, nb, valtbl, instTgts, incM, mode)) != null)
             }
             tg == "var" -> {
                 val st = xaAirOptLicmSite(xaAirVOpArg1(a), valtbl, blocks)
@@ -5821,7 +5831,7 @@ private fun xaAirOptSfBpEdsOk(eds: Any?, pn: Any?, blocks: Any?, nb: Long, valtb
                                                         (op2 == "l.val.bits" &&
                                                             pairp(a2) &&
                                                             xaAirVOpTag(a2.first) == "var" &&
-                                                            (xaAirOptSfVfix60P(xaAirVOpArg1(a2.first), blocks, nb, valtbl, instTgts)) != null))
+                                                            (xaAirOptSfVfix60P(xaAirVOpArg1(a2.first), blocks, nb, valtbl, instTgts, incM)) != null))
                                                 }) != null))
                                     }
                                 }) != null)
@@ -5840,7 +5850,8 @@ private fun xaAirOptSfBpEdsOk(eds: Any?, pn: Any?, blocks: Any?, nb: Long, valtb
                         }
                     }
                 }
-                return (ok != null && (xaAirOptSfBpEdsOk(eds.second, pn, blocks, nb, valtbl, instTgts, mode)) != null)
+                return (ok != null &&
+                    (xaAirOptSfBpEdsOk(eds.second, pn, blocks, nb, valtbl, instTgts, incM, mode)) != null)
             }
             else -> {
                 return null
@@ -5850,15 +5861,16 @@ private fun xaAirOptSfBpEdsOk(eds: Any?, pn: Any?, blocks: Any?, nb: Long, valtb
 }
 
 // Seed `fit61-m` and `fit60-m` for `i64` block params of block `blk`.
-private fun xaAirOptSfSeedBps(bn: Any?, bps: Any?, j: Long, blocks: Any?, nb: Any?, valtbl: Any?, instTgts: Any?, f61: Any?, f60: Any?): Any? {
+private fun xaAirOptSfSeedBps(bn: Any?, bps: Any?, j: Long, blocks: Any?, nb: Any?, valtbl: Any?, instTgts: Any?, incM: Any?, f61: Any?, f60: Any?): Any? {
     if (bps == null) {
         return Pair(f61, f60)
     } else {
         val p = bps.first
         val pn = xaAirVParamName(p)
         val pty = xaAirVParamType(p).toString()
-        val ok61 = (pty == "i64" && (xaAirOptSfBpFitP(bn, j, pn, blocks, nb, valtbl, instTgts, 0L)) != null)
-        val ok60 = (ok61 != null && (xaAirOptSfBpFitP(bn, j, pn, blocks, nb, valtbl, instTgts, 1L)) != null)
+        val eds = if (pty == "i64") xaAirSroaIncPos(incM[bn], j, null) else null
+        val ok61 = (pty == "i64" && (xaAirOptSfBpFitP(eds, pn, blocks, nb, valtbl, instTgts, incM, 0L)) != null)
+        val ok60 = (ok61 != null && (xaAirOptSfBpFitP(eds, pn, blocks, nb, valtbl, instTgts, incM, 1L)) != null)
         return xaAirOptSfSeedBps(
             bn,
             bps.second,
@@ -5867,6 +5879,7 @@ private fun xaAirOptSfSeedBps(bn: Any?, bps: Any?, j: Long, blocks: Any?, nb: An
             nb,
             valtbl,
             instTgts,
+            incM,
             if (ok61 != null) (f61 + (pn to true)) else f61,
             if (ok60 != null) (f60 + (pn to true)) else f60
         )
@@ -6288,7 +6301,7 @@ private fun xaAirOptSfEdgeLt(ci: Any?, pol: Any?, ltM: Any?, ge0M: Any?, f61: An
 }
 
 // Dominator-tree RPO walk applying cross-block shift factoring and collecting edits + deferred substitutions.
-private fun xaAirOptSfRpo(rpo: Any?, blocks: List<Any?>, blkidx: Any?, idom: Any?, predCnt: Any?, valtbl: Any?, usesM: Any?, sar3M: Any?, f60Seed: Any?, nomv: Any?, instTgts: Any?, stEm: Any?, edgeM: Any?, subst: Any?, tid: Long, edits: Any?): Any? {
+private fun xaAirOptSfRpo(rpo: Any?, blocks: List<Any?>, blkidx: Any?, idom: Any?, predCnt: Any?, valtbl: Any?, usesM: Any?, sar3M: Any?, f60Seed: Any?, nomv: Any?, instTgts: Any?, incM: Any?, stEm: Any?, edgeM: Any?, subst: Any?, tid: Long, edits: Any?): Any? {
     if (rpo == null) {
         return listOf(edits, subst)
     } else {
@@ -6323,7 +6336,7 @@ private fun xaAirOptSfRpo(rpo: Any?, blocks: List<Any?>, blkidx: Any?, idom: Any
         val ge0 = if (pairp(inh)) nth(4L, inh) else emptyMap()
         val len0 = if (pairp(inh)) nth(5L, inh) else emptyMap()
         val ak0 = if (pairp(inh)) nth(6L, inh) else emptyMap()
-        val bf = if (b > 0L && !(hnd != null) && pairp(xaAirBlkParams(blk))) xaAirOptSfSeedBps(bn, xaAirBlkParams(blk), 0L, blocks, nb, valtbl, instTgts, f61a, f60a) else Pair(f61a, f60a)
+        val bf = if (b > 0L && !(hnd != null) && pairp(xaAirBlkParams(blk))) xaAirOptSfSeedBps(bn, xaAirBlkParams(blk), 0L, blocks, nb, valtbl, instTgts, incM, f61a, f60a) else Pair(f61a, f60a)
         val r = xaAirOptSfInsts(
             iv,
             0L,
@@ -6415,6 +6428,7 @@ private fun xaAirOptSfRpo(rpo: Any?, blocks: List<Any?>, blkidx: Any?, idom: Any
             f60Seed,
             nomv,
             instTgts,
+            incM,
             (stEm + (b to ex)),
             em1,
             nsubst,
@@ -6441,6 +6455,7 @@ fun xaAirOptLShlFactorCoreEx(fn: Any?, f60Seed: Any?): Any? {
         val usesM = xaAirOptCountUsesBlks(blocks, 0L, nb, emptyMap())
         val sar3M = xaAirOptSfSar3Uses(reverse(rpo), blocks, emptyMap())
         val it = xaAirDbpInstTgtsBlks(blocks, 0L, nb, emptyMap())
+        val incM = xaAirSroaIncSrc(blocks, 0L, nb, emptyMap())
         val r = xaAirOptSfRpo(
             rpo,
             blocks,
@@ -6453,6 +6468,7 @@ fun xaAirOptLShlFactorCoreEx(fn: Any?, f60Seed: Any?): Any? {
             f60Seed,
             nomv,
             it,
+            incM,
             emptyMap(),
             emptyMap(),
             emptyMap(),

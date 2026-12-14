@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 236 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_bw_cx/1, xa_air_opt_bw_blk/2, xa_air_opt_bw_rid/2, xa_air_opt_bw_cold_p/2, xa_air_opt_bw_lk/2, xa_air_opt_bw_lin/4, xa_air_opt_bw_tag0_fw_p/2, xa_air_opt_bw_nonptr_p/2, xa_air_opt_bw_vec_p/3, xa_air_opt_bw_unref/3, xa_air_opt_bw_imm_is_p/2, xa_air_opt_bw_subtag_test_p/3, xa_air_opt_bw_kind_dom_p/4, xa_air_opt_bw_lset_p/1, xa_air_opt_bw_lroot/4, xa_air_opt_bw_peel/3, xa_air_opt_bw_plroot/4, xa_air_opt_bw_peel_all/3, xa_air_opt_bw_pidx/3, xa_air_opt_bw_in_args/5, xa_air_opt_bw_edge_args/4, xa_air_opt_bw_any_nil_p/1, xa_air_opt_bw_lroot_all/5, xa_air_opt_bw_str_p/2, xa_air_opt_bw_str_count/2, xa_air_opt_bw_count/3, xa_air_opt_bw_bound/3, xa_air_opt_bw_form/3, xa_air_opt_bw_site/2, xa_air_opt_bw_key/1, xa_air_opt_bw_skey/1, xa_air_opt_bw_kpart/1, xa_air_opt_bw_kroot/1, xa_air_opt_bw_cold_preds_p/3, xa_air_opt_bw_jump_to/2, xa_air_opt_bw_bare_p/2, xa_air_opt_bw_join/5, xa_air_opt_bw_next/3, xa_air_opt_bw_spine/6, xa_air_opt_bw_sites/3, xa_air_opt_bw_avail_p/3, xa_air_opt_bw_root_avail_p/3, xa_air_opt_bw_elig_p/3, xa_air_opt_bw_groups/5, xa_air_opt_bw_group_list/3, xa_air_opt_bw_top/2, xa_air_opt_bw_hconds/3, xa_air_opt_bw_smap/3, xa_air_opt_bw_members/2, xa_air_opt_bw_sconds/5, xa_air_opt_bw_conds/3, xa_air_opt_bw_gain/3, xa_air_opt_bw_pick/4, xa_air_opt_bw_foreign_sign_p/2, xa_air_opt_bw_range_fact/1, xa_air_opt_bw_rok/2, xa_air_opt_bw_rng/3, xa_air_opt_bw_bits_rng/2, xa_air_opt_bw_rng2/5, xa_air_opt_bw_nonneg_p/4, xa_air_opt_bw_succs/2, xa_air_opt_bw_walk/7, xa_air_opt_bw_preds_in_p/2, xa_air_opt_bw_absorb/5, xa_air_opt_bw_plain_insts_p/2, xa_air_opt_bw_cold_only_p/1, xa_air_opt_bw_region_ok_p/2, xa_air_opt_bw_idoms_clear_p/4, xa_air_opt_bw_after/7, xa_air_opt_bw_defs/3, xa_air_opt_bw_put_names/2, xa_air_opt_bw_def_insts/3, xa_air_opt_bw_op_uses/3, xa_air_opt_bw_ops_uses/3, xa_air_opt_bw_fact_uses/3, xa_air_opt_bw_insts_uses/4, xa_air_opt_bw_blk_uses/2, xa_air_opt_bw_param_uses/3, xa_air_opt_bw_liveouts/8, xa_air_opt_bw_f64_crowded_p/4, xa_air_opt_bw_doms/3, xa_air_opt_bw_f64_in/4, xa_air_opt_bw_f64_insts/5, xa_air_opt_bw_f64_ops/4, xa_air_opt_bw_f64_op/4, xa_air_opt_bw_nf64/3, xa_air_opt_bw_add_new/4, xa_air_opt_bw_last/3, xa_air_opt_bw_gkey_in_p/2, xa_air_opt_bw_mem_set/3, xa_air_opt_bw_plan/2, xa_air_opt_bw_from/2, xa_air_opt_bw_try_ms/9, xa_air_opt_bw_head_group/2, xa_air_opt_bw_other_groups/3, xa_air_opt_bw_plan_region/7, xa_air_opt_bw_blk_names_of/3, xa_air_opt_bw_zcheck_blks/3, xa_air_opt_bw_zuses_ok/3, xa_air_opt_bw_ninsts/3, xa_air_opt_bw_mems_in_p/3, xa_air_opt_bw_find/4, xa_air_opt_bw_pfx_free_p/2, xa_air_opt_bw_pick_pfx/3, xa_air_opt_bw_ren_op/3, xa_air_opt_bw_ren_ops/4, xa_air_opt_bw_ren_facts/3, xa_air_opt_bw_ren_defs/3, xa_air_opt_bw_ren_insts/5, xa_air_opt_bw_ren_targs/6, xa_air_opt_bw_ren_term/5, xa_air_opt_bw_g_add/4, xa_air_opt_bw_g_bound/5, xa_air_opt_bw_g_insts/4, xa_air_opt_bw_g_blocks/8, xa_air_opt_bw_clone_blk/6, xa_air_opt_bw_cold_blk/3, xa_air_opt_bw_out_blk/2, xa_air_opt_bw_ren_maps/5, xa_air_opt_bw_pfx_vars/3, xa_air_opt_bw_merge_facts/4, xa_air_opt_bw_merge_params/6, xa_air_opt_bw_var_ops/3, xa_air_opt_bw_hot_set/5, xa_air_opt_bw_clones/9, xa_air_opt_bw_rev_onto/2, xa_air_opt_bw_assemble/13, xa_air_opt_bw_blk_names/2, xa_air_opt_bw_apply/5, xa_air_opt_bw_put_strs/2, xa_air_opt_bw_rounds/6, xa_air_opt_bw_tidy/1, xa_air_opt_bw_ult_def_p/3, xa_air_opt_bw_has_checks_p/3, xa_air_opt_bw_fn/1, xa_air_opt_bw_st_rb/3, xa_air_opt_bw_st_rd/7, xa_air_opt_bw_st_hd/1, xa_air_opt_bw_st_src/0, xa_air_opt_bw_st_src2/0, xa_air_opt_bw_st_fhd/2, xa_air_opt_bw_st_src3/0, xa_air_opt_bw_st_abs_rds/2, xa_air_opt_bw_st_src4/0, xa_air_opt_bw_st_lanes/2, xa_air_opt_bw_st_units/0, xa_air_opt_bw_st_hot/3, xa_air_opt_bw_st_hot_blks/4, xa_air_opt_bw_st_mod/1, xa_air_opt_bw_st_fns/2, xa_air_opt_bw_selftest/0, xa_air_opt_l_unroll_scan_fn/1, xa_air_opt_su_selftest/0, xa_air_opt_kd_attr_true_p/2, xa_air_opt_kd_fn_seeded/2, xa_air_opt_kd_fn/1, xa_air_opt_l_mul_k_shape/1, xa_air_opt_l_match_mul_k/7, xa_air_opt_l_sr_mul_k/21, xa_air_opt_lh_loop_safe_p/2, xa_air_opt_l_hoist_imm64_fn/1]).
+-export([xa_air_opt_bw_cx/1, xa_air_opt_bw_blk/2, xa_air_opt_bw_rid/2, xa_air_opt_bw_cold_p/2, xa_air_opt_bw_lk/2, xa_air_opt_bw_lin/4, xa_air_opt_bw_tag0_fw_p/2, xa_air_opt_bw_nonptr_p/2, xa_air_opt_bw_vec_p/3, xa_air_opt_bw_unref/3, xa_air_opt_bw_imm_is_p/2, xa_air_opt_bw_subtag_test_p/3, xa_air_opt_bw_kind_dom_p/4, xa_air_opt_bw_lset_p/1, xa_air_opt_bw_lroot/4, xa_air_opt_bw_peel/3, xa_air_opt_bw_plroot/4, xa_air_opt_bw_peel_all/3, xa_air_opt_bw_pidx/3, xa_air_opt_bw_in_args/5, xa_air_opt_bw_edge_args/4, xa_air_opt_bw_any_nil_p/1, xa_air_opt_bw_lroot_all/5, xa_air_opt_bw_str_p/2, xa_air_opt_bw_str_count/2, xa_air_opt_bw_count/3, xa_air_opt_bw_bound/3, xa_air_opt_bw_form/3, xa_air_opt_bw_site/2, xa_air_opt_bw_key/1, xa_air_opt_bw_skey/1, xa_air_opt_bw_kpart/1, xa_air_opt_bw_kroot/1, xa_air_opt_bw_cold_preds_p/3, xa_air_opt_bw_jump_to/2, xa_air_opt_bw_bare_p/2, xa_air_opt_bw_join/5, xa_air_opt_bw_next/3, xa_air_opt_bw_spine/6, xa_air_opt_bw_sites/3, xa_air_opt_bw_avail_p/3, xa_air_opt_bw_root_avail_p/3, xa_air_opt_bw_elig_p/3, xa_air_opt_bw_groups/5, xa_air_opt_bw_group_list/3, xa_air_opt_bw_top/2, xa_air_opt_bw_hconds/3, xa_air_opt_bw_smap/3, xa_air_opt_bw_members/2, xa_air_opt_bw_sconds/5, xa_air_opt_bw_conds/3, xa_air_opt_bw_gain/3, xa_air_opt_bw_pick/4, xa_air_opt_bw_foreign_sign_p/2, xa_air_opt_bw_range_fact/1, xa_air_opt_bw_rok/2, xa_air_opt_bw_rng/3, xa_air_opt_bw_bits_rng/2, xa_air_opt_bw_rng2/5, xa_air_opt_bw_nonneg_p/4, xa_air_opt_bw_succs/2, xa_air_opt_bw_walk/7, xa_air_opt_bw_preds_in_p/2, xa_air_opt_bw_absorb/5, xa_air_opt_bw_plain_insts_p/2, xa_air_opt_bw_cold_only_p/1, xa_air_opt_bw_region_ok_p/2, xa_air_opt_bw_idoms_clear_p/4, xa_air_opt_bw_after/7, xa_air_opt_bw_defs/3, xa_air_opt_bw_put_names/2, xa_air_opt_bw_def_insts/3, xa_air_opt_bw_op_uses/3, xa_air_opt_bw_ops_uses/3, xa_air_opt_bw_fact_uses/3, xa_air_opt_bw_insts_uses/4, xa_air_opt_bw_blk_uses/2, xa_air_opt_bw_param_uses/3, xa_air_opt_bw_liveouts/8, xa_air_opt_bw_f64_crowded_p/4, xa_air_opt_bw_doms/3, xa_air_opt_bw_f64_in/4, xa_air_opt_bw_f64_insts/5, xa_air_opt_bw_f64_ops/4, xa_air_opt_bw_f64_op/4, xa_air_opt_bw_nf64/3, xa_air_opt_bw_add_new/4, xa_air_opt_bw_last/3, xa_air_opt_bw_gkey_in_p/2, xa_air_opt_bw_mem_set/3, xa_air_opt_bw_plan/2, xa_air_opt_bw_from/2, xa_air_opt_bw_try_ms/9, xa_air_opt_bw_head_group/2, xa_air_opt_bw_other_groups/3, xa_air_opt_bw_plan_region/7, xa_air_opt_bw_blk_names_of/3, xa_air_opt_bw_zcheck_blks/3, xa_air_opt_bw_zuses_ok/3, xa_air_opt_bw_ninsts/3, xa_air_opt_bw_mems_in_p/3, xa_air_opt_bw_find/4, xa_air_opt_bw_pfx_free_m/2, xa_air_opt_bw_pick_pfx/3, xa_air_opt_bw_ren_op/3, xa_air_opt_bw_ren_ops/4, xa_air_opt_bw_ren_facts/3, xa_air_opt_bw_ren_defs/3, xa_air_opt_bw_ren_insts/5, xa_air_opt_bw_ren_targs/6, xa_air_opt_bw_ren_term/5, xa_air_opt_bw_g_add/4, xa_air_opt_bw_g_bound/5, xa_air_opt_bw_g_insts/4, xa_air_opt_bw_g_blocks/8, xa_air_opt_bw_clone_blk/6, xa_air_opt_bw_cold_blk/3, xa_air_opt_bw_out_blk/2, xa_air_opt_bw_ren_maps/5, xa_air_opt_bw_pfx_vars/3, xa_air_opt_bw_merge_facts/4, xa_air_opt_bw_merge_params/6, xa_air_opt_bw_var_ops/3, xa_air_opt_bw_hot_set/5, xa_air_opt_bw_clones/9, xa_air_opt_bw_rev_onto/2, xa_air_opt_bw_assemble/13, xa_air_opt_bw_blk_names/2, xa_air_opt_bw_apply/5, xa_air_opt_bw_put_strs/2, xa_air_opt_bw_rounds/6, xa_air_opt_bw_tidy/1, xa_air_opt_bw_ult_def_p/3, xa_air_opt_bw_has_checks_p/3, xa_air_opt_bw_fn/1, xa_air_opt_bw_st_rb/3, xa_air_opt_bw_st_rd/7, xa_air_opt_bw_st_hd/1, xa_air_opt_bw_st_src/0, xa_air_opt_bw_st_src2/0, xa_air_opt_bw_st_fhd/2, xa_air_opt_bw_st_src3/0, xa_air_opt_bw_st_abs_rds/2, xa_air_opt_bw_st_src4/0, xa_air_opt_bw_st_lanes/2, xa_air_opt_bw_st_units/0, xa_air_opt_bw_st_hot/3, xa_air_opt_bw_st_hot_blks/4, xa_air_opt_bw_st_mod/1, xa_air_opt_bw_st_fns/2, xa_air_opt_bw_selftest/0, xa_air_opt_l_unroll_scan_fn/1, xa_air_opt_su_selftest/0, xa_air_opt_kd_attr_true_p/2, xa_air_opt_kd_fn_seeded/2, xa_air_opt_kd_fn/1, xa_air_opt_l_mul_k_shape/1, xa_air_opt_l_match_mul_k/7, xa_air_opt_l_sr_mul_k/21, xa_air_opt_lh_loop_safe_p/2, xa_air_opt_l_hoist_imm64_fn/1]).
 
 %% Function context #(blocks blkidx valtbl preds rpo idom nil rpo-num) in the layout of xa-air-opt-loop-fcx, so the
 %% loop pass's definition and immediate helpers apply to it.
@@ -1934,15 +1934,21 @@ xa_air_opt_bw_find(Rpo, Cx, Failed, Budget) ->
             end
     end.
 
-%% True when no string in `ks` starts with `pfx`.
-xa_air_opt_bw_pfx_free_p(Ks, Pfx) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> true;
-        false -> case al_truthy(string_eq_at(al_car(Ks), 0, Pfx)) of
-            true -> nil;
-            false -> xa_air_opt_bw_pfx_free_p(al_cdr(Ks), Pfx)
-        end
-    end.
+%% True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+% -spec xa_air_opt_bw_pfx_free_m(any(), string()) -> boolean().
+xa_air_opt_bw_pfx_free_m(M, Pfx) ->
+    al_map_fold(fun(Ok, K, _V) -> case (al_truthy(Ok) andalso
+        al_truthy(string_eq_at(
+            case is_list(K) of
+                true -> K;
+                false -> al_str(K)
+            end,
+            0,
+            Pfx
+        ))) of
+        true -> nil;
+        false -> Ok
+    end end, true, M).
 
 %% Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
 %% held no name starting `bw` before round 0, so only the rounds' own `bw<j>#` names, j < k, can start so), `bw<k>#`
@@ -1951,8 +1957,8 @@ xa_air_opt_bw_pfx_free_p(Ks, Pfx) ->
 xa_air_opt_bw_pick_pfx(K, Cx, Fresh) ->
     Pfx = ("bw" ++ al_str(K) ++ "#"),
     case (al_truthy(Fresh) orelse
-        (al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(al_at(Cx, 1)), Pfx)) andalso
-            al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(al_at(Cx, 2)), Pfx)))) of
+        (al_truthy(xa_air_opt_bw_pfx_free_m(al_at(Cx, 1), Pfx)) andalso
+            al_truthy(xa_air_opt_bw_pfx_free_m(al_at(Cx, 2), Pfx)))) of
         true -> Pfx;
         false -> xa_air_opt_bw_pick_pfx(al_wrap((K + 1)), Cx, nil)
     end.
@@ -2576,9 +2582,9 @@ xa_air_opt_bw_rounds(Fn, N, Cap, Failed, Fresh, Cx0) ->
             Fr = xa_air_opt_bw_find(al_at(Cx, 4), Cx, Failed, 256),
             Fr0 = case (al_null(al_car(Fr)) orelse (N > 0)) of
                 true -> Fresh;
-                false -> case al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(al_at(Cx, 1)), "bw")) of
+                false -> case al_truthy(xa_air_opt_bw_pfx_free_m(al_at(Cx, 1), "bw")) of
                     true ->
-                        xa_air_opt_bw_pfx_free_p(maps:keys(al_at(Cx, 2)), "bw");
+                        xa_air_opt_bw_pfx_free_m(al_at(Cx, 2), "bw");
                     false -> nil
                 end
             end,
@@ -6237,6 +6243,10 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_map_fold(Fn, Init, M) when is_function(Fn, 3), is_map(M) ->
+    maps:fold(fun(K, V, Acc) -> Fn(Acc, K, V) end, Init, M);
+al_map_fold(_, _, _) -> erlang:error(badarg).
 
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->

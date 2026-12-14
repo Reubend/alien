@@ -1515,25 +1515,17 @@
      (xa-air-opt-licm-pvec-kind-p (xa-air-v-val-facts (sub k 17 (len k)) valtbl)))
     (t nil)))
 
-(def- xa-air-opt-gvn-filter-store-keys (ks src val-el-p valtbl acc)
-  (if (null ks)
-    acc
-    (let* ((k (car ks))
-           (h (xa-sb-get k src))
-           (ent (if (null h) nil (cdr h))))
-      (xa-air-opt-gvn-filter-store-keys (cdr ks) src val-el-p valtbl
-        (if (and (not (null ent)) (xa-air-opt-gvn-store-keep-key-p k val-el-p valtbl))
-          (xa-air-opt-pmap-put acc k ent)
-          acc)))))
-
+;; Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
 (def xa-air-opt-gvn-filter-store (av op args valtbl)
-  (let* ((m (vec-ref av 0)))
-    (if (fx= (map-len m) 0)
+  (let* ((m (vec-ref av 0)) (spm (xa-air-opt-gvn-av-safe av)))
+    (if (or (fx= (map-len m) 0) (eq (vec-ref spm 0) m))
       av
       (let* ((val-el-p (xa-air-opt-gvn-val-el-store-p op args valtbl))
-             (pm (xa-air-opt-gvn-filter-store-keys (map-keys m) m val-el-p valtbl (xa-air-opt-pmap-empty)))
-             (spm (xa-air-opt-gvn-av-safe av)))
-        (vec (vec-ref pm 0) (vec-ref pm 1) (vec-ref pm 2) spm)))))
+             (pm (map-fold (lambda (acc k ent)
+                             (if (and (not (null ent)) (xa-air-opt-gvn-store-keep-key-p k val-el-p valtbl))
+                               (xa-air-opt-pmap-add acc k ent) acc))
+                   (xa-air-opt-pmap-empty) m)))
+        (if (fx= (vec-ref pm 2) (map-len m)) av (vec (vec-ref pm 0) (vec-ref pm 1) (vec-ref pm 2) spm))))))
 
 ;;; ============================================================================
 ;;; Proven-Writable Fast Twins (`xa-air-ptw-*`): Module-Wide FBIP Guard Hoisting
@@ -2558,37 +2550,59 @@
          (hdr (cons b-sb (xa-append-fast chks (list b-go))))
          (nblks (xa-air-list-to-vec (xa-append-fast hdr (xa-air-ptw-shift-blks blocks 0 nb (fx+ go-id 1) nil))))
          (fn1 (xa-air-mk-fn (xa-air-fn-name fn) wps (xa-air-fn-rets fn) (xa-air-fn-effects fn)
-                (xa-air-fn-caps fn) nblks (map) nil (map) (xa-air-fn-attrs fn))))
+                (xa-air-fn-caps fn) nblks (map) nil (map) (cons "ptw-wrap" (xa-air-fn-attrs fn)))))
     (xa-air-opt-rebuild-fn fn1 nblks)))
 
+;; Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`.
+(def- xa-air-ptw-apply-one (t0)
+  (let* ((fn (nth 0 t0)) (twins (nth 1 t0)) (r (get twins (xa-air-fn-name fn))))
+    (if (null r) (cons fn nil) (cons (xa-air-ptw-wrap-orig r) (xa-air-ptw-build-twin r twins (nth 2 t0) (nth 3 t0) (nth 4 t0))))))
+(def- xa-air-ptw-mk-tasks (fns twins conv ro-fns retp acc)
+  (if (null fns) (xa-air-list-to-vec (reverse acc))
+    (xa-air-ptw-mk-tasks (cdr fns) twins conv ro-fns retp (cons (list (car fns) twins conv ro-fns retp) acc))))
+(def- xa-air-ptw-unp ((v vec) (i i64) (n i64) acc extra)
+  (if (fx>= i n) (xa-append-fast (reverse acc) (reverse extra))
+    (let ((p (vec-ref v i))) (xa-air-ptw-unp v (fx+ i 1) n (cons (car p) acc) (if (null (cdr p)) extra (cons (cdr p) extra))))))
 (def- xa-air-ptw-apply-fns (fns twins conv ro-fns retp acc extra)
-  (if (null fns) (xa-append-fast (reverse acc) (reverse extra))
-    (let* ((fn (car fns))
-           (r (get twins (xa-air-fn-name fn))))
-      (if (null r)
-        (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons fn acc) extra)
-        (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp
-          (cons (xa-air-ptw-wrap-orig r) acc)
-          (cons (xa-air-ptw-build-twin r twins conv ro-fns retp) extra))))))
-
-;; Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
-;; Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
+  (if (and (null acc) (fx>= (map-len twins) 2))
+    (let ((rv (pmap-vec xa-air-ptw-apply-one (xa-air-ptw-mk-tasks fns twins conv ro-fns retp nil)))) (xa-air-ptw-unp rv 0 (vec-len rv) nil nil))
+    (if (null fns) (xa-append-fast (reverse acc) (reverse extra))
+      (let* ((fn (car fns)) (r (get twins (xa-air-fn-name fn))))
+        (if (null r) (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons fn acc) extra)
+          (xa-air-ptw-apply-fns (cdr fns) twins conv ro-fns retp (cons (xa-air-ptw-wrap-orig r) acc)
+            (cons (xa-air-ptw-build-twin r twins conv ro-fns retp) extra)))))))
+;; True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
+(def xa-air-ptw-cold-wrap-p (fn) -> bool
+  (and (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "ptw-wrap")
+       (let ((blks (xa-air-fn-blocks fn)))
+         (and (vecp blks) (fx>= (vec-len blks) 120)
+              (let ((gid (get (xa-air-fn-blkidx fn) "ptw_go")))
+                (and (numberp gid) (fx>= gid 0) (fx< gid (vec-len blks))
+                     (let* ((tm (xa-air-blk-term (vec-ref blks gid))) (as (if (null tm) nil (xa-air-term-args tm))))
+                       (and (not (null tm)) (equal (str (xa-air-term-op tm)) "tailcall") (pairp as)
+                            (eq (xa-air-v-op-tag (car as)) 'imm-sym)
+                            (equal (str (xa-air-v-op-arg1 (car as))) (cat (str (xa-air-fn-name fn)) "__pwf"))))))))))
+;; Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
+(def- xa-air-mark-pwf-reopt-done (fn)
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (xa-air-v-has-attr-p at "pwf-reopt-done") fn
+      (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn) (xa-air-fn-effects fn) (xa-air-fn-caps fn)
+        (xa-air-fn-blocks fn) (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn) (cons "pwf-reopt-done" at)))))
 (def- xa-air-opt-l-pwf-reopt (fn)
-  (let* ((nm (xa-air-fn-name fn))
-         (nl (string-length nm)))
+  (let* ((at (xa-air-fn-attrs fn)) (nm (xa-air-fn-name fn)) (nl (string-length nm)) (blks (xa-air-fn-blocks fn)))
     (cond
+      ((or (xa-air-ptw-cold-wrap-p fn)
+           (and (xa-air-v-has-attr-p at "pwf-reopt-done") (vecp blks) (fx>= (vec-len blks) 120))) fn)
       ((and (fx> nl 5) (equal (substring nm (fx- nl 5) nl) "__pwf") (xa-air-opt-loop-enabled-p fn))
-       (let* ((f0 (xa-air-opt-l-fn-core (xa-air-opt-br-select-fn fn)))
-              (f1 (xa-air-opt-licm-fn f0))
+       (let* ((f0 (xa-air-opt-l-fn-core (xa-air-opt-br-select-fn fn))) (f1 (xa-air-opt-licm-fn f0))
               (f1b (if (eq f1 f0) f1 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f1))))
-              (f2 (xa-air-opt-bw-fn (xa-air-opt-loop-fn f1b)))
-              (f3 (xa-air-opt-br-select-fn f2))
+              (f2 (xa-air-opt-bw-fn (xa-air-opt-loop-fn f1b))) (f3 (xa-air-opt-br-select-fn f2))
               (f4a (if (and (eq f2 f1b) (eq f3 f2)) f3 (xa-air-opt-l-fn-core f3)))
               (f4 (if (eq f4a f3) f3 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f4a)))))
-         (xa-air-opt-l-o2-post f4)))
+         (xa-air-mark-pwf-reopt-done (xa-air-opt-l-o2-post f4))))
       ((xa-air-opt-loop-enabled-p fn)
        (let ((r (xa-air-opt-l-shl-factor-fn fn)))
-         (if (eq r fn) fn (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn r))))))
+         (xa-air-mark-pwf-reopt-done (if (eq r fn) fn (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn r)))))))
       (t fn))))
 
 ;; True when a dominator of block `b` (up to `n` steps) proves `k <=u len(vr)` via `(br (l.ule (i k2) N) ...)` with `k2 >= k`.
@@ -2617,7 +2631,8 @@
     (let ((at (xa-air-fn-attrs (car fns)))) (and (not (xa-air-v-has-attr-p at "tgt-a64")) (not (xa-air-v-has-attr-p at "tgt-wasm"))))))
 (def xa-air-opt-l-fn-post-ro (fn ro-fns)
   (let ((f0 (xa-air-opt-br-select-fn (xa-air-opt-sb-batch-fn (xa-air-opt-lv-id-tramp-fn (xa-air-opt-l-pwf-reopt (xa-air-opt-pwf-fn-ro fn ro-fns)))))))
-    (if (not (xa-air-opt-loop-enabled-p f0)) (xa-air-wproof-l-check f0)
+    (if (or (not (xa-air-opt-loop-enabled-p f0)) (xa-air-ptw-cold-wrap-p f0))
+      (xa-air-wproof-l-check f0)
       (let* ((f1 (xa-air-opt-r1-sar3-fn (xa-air-opt-r1-dedup-phi-fn f0)))
              (f2 (xa-air-opt-r1-ult-add-fn (xa-air-opt-r1-unbox-lh-fn f1)))
              (f2b (if (eq f2 f1) f2 (xa-air-opt-r1-sar3-fn f2)))

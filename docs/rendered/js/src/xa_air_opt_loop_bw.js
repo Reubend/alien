@@ -50,6 +50,13 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
+function al_map_fold(fn, init, m) { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
     if (b === 0n) throw new Error("division by zero");
@@ -1775,15 +1782,16 @@ function xaAirOptBwFind(rpo, cx, failed, budget) {
   }
 }
 
-/** True when no string in `ks` starts with `pfx`. */
-function xaAirOptBwPfxFreeP(ks, pfx) {
-  if ((ks === null)) {
-    return true;
-  } else if (al_truthy(stringEqAt(head(ks), 0n, pfx))) {
-    return null;
-  } else {
-    return xaAirOptBwPfxFreeP(tail(ks), pfx);
-  }
+/** True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort). */
+/** @param {string} pfx @returns {boolean} */
+function xaAirOptBwPfxFreeM(m, pfx) {
+  return al_map_fold(((ok, k, _v) => {
+    if ((al_truthy(ok) && al_truthy(stringEqAt((stringp(k) ? k : al_str(k)), 0n, pfx)))) {
+      return null;
+    } else {
+      return ok;
+    }
+  }), true, m);
 }
 
 /**
@@ -1795,8 +1803,8 @@ function xaAirOptBwPfxFreeP(ks, pfx) {
 function xaAirOptBwPickPfx(k, cx, fresh) {
   const pfx = ("bw" + al_str(k) + "#");
   if ((al_truthy(fresh) ||
-    (al_truthy(xaAirOptBwPfxFreeP(mapKeys(al_vec_ref(cx, 1n)), pfx)) &&
-      al_truthy(xaAirOptBwPfxFreeP(mapKeys(al_vec_ref(cx, 2n)), pfx))))) {
+    (al_truthy(xaAirOptBwPfxFreeM(al_vec_ref(cx, 1n), pfx)) &&
+      al_truthy(xaAirOptBwPfxFreeM(al_vec_ref(cx, 2n), pfx))))) {
     return pfx;
   } else {
     return xaAirOptBwPickPfx(al_wrap((k + 1n)), cx, null);
@@ -2342,8 +2350,8 @@ function xaAirOptBwRounds(fn, n, cap, failed, fresh, cx0) {
     const cx = ((cx0 === null) ? xaAirOptBwCx(fn) : cx0);
     const fr = xaAirOptBwFind(al_vec_ref(cx, 4n), cx, failed, 256n);
     const fr0 = (((head(fr) === null) || (n > 0n)) ? fresh : (
-      al_truthy(xaAirOptBwPfxFreeP(mapKeys(al_vec_ref(cx, 1n)), "bw"))
-        ? xaAirOptBwPfxFreeP(mapKeys(al_vec_ref(cx, 2n)), "bw")
+      al_truthy(xaAirOptBwPfxFreeM(al_vec_ref(cx, 1n), "bw"))
+        ? xaAirOptBwPfxFreeM(al_vec_ref(cx, 2n), "bw")
         : null
     ));
     if ((head(fr) === null)) {

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 313 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 314 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5336,10 +5336,21 @@ function xaAirUiv2OpsHasP(ops, v) {
   }
 }
 
+/** Extracts `(src-bid . arg[pos])` pairs from precomputed `xa-air-sroa-inc-src` edge list in O(deg_in). */
+/** @param {bigint} pos */
+function xaAirSroaIncPos(es, pos, acc) {
+  if ((es === null)) {
+    return acc;
+  } else {
+    const e = head(es);
+    return xaAirSroaIncPos(tail(es), pos, ((pos < xaListLen(tail(e))) ? cons(cons(head(e), nth(pos, tail(e))), acc) : acc));
+  }
+}
+
 /** Select all profitable `val (fix)` params of header `hbid` (recording proven `fit60` range flag in element 3). */
 // local
 /** @param {bigint} j @param {bigint} hbid */
-function xaAirUiv2PickParams(ps, j, hbid, hname, bodySet, allKs, blocks, nb, valtbl, frefs, candM, acc) {
+function xaAirUiv2PickParams(ps, j, hbid, hname, bodySet, allKs, blocks, nb, valtbl, frefs, candM, incM, acc) {
   if ((ps === null)) {
     return reverse(acc);
   } else {
@@ -5358,7 +5369,7 @@ function xaAirUiv2PickParams(ps, j, hbid, hname, bodySet, allKs, blocks, nb, val
         )
         : null
     );
-    const eds = (al_truthy(ok0) ? xaAirUiv2Edges(blocks, 0n, nb, hname, j, null) : null);
+    const eds = (al_truthy(ok0) ? xaAirSroaIncPos((incM.get(hname) ?? null), j, null) : null);
     const ok1 = (
       al_truthy(ok0)
         ? (pairp(eds) ? (pairp(tail(eds)) ? xaAirUiv2EdsVarsP(eds) : null) : null)
@@ -5376,7 +5387,7 @@ function xaAirUiv2PickParams(ps, j, hbid, hname, bodySet, allKs, blocks, nb, val
       pairp(rg) &&
       (al_bool((head(rg) >= -288230376151711744n)) && al_bool((tail(rg) <= 288230376151711743n)))
     );
-    return xaAirUiv2PickParams(tail(ps), al_wrap((j + 1n)), hbid, hname, bodySet, allKs, blocks, nb, valtbl, frefs, candM, (al_truthy(pays) ? cons([j, pn, tail(ur), f60], acc) : acc));
+    return xaAirUiv2PickParams(tail(ps), al_wrap((j + 1n)), hbid, hname, bodySet, allKs, blocks, nb, valtbl, frefs, candM, incM, (al_truthy(pays) ? cons([j, pn, tail(ur), f60], acc) : acc));
   }
 }
 
@@ -5813,7 +5824,7 @@ function xaAirUiv2JoinEdsFwP(eds, blocks, valtbl, idom) {
 /** Picks non-loop `val` join parameters fed strictly by `l.fix.word` and consumed strictly by `l.val.bits`. */
 // local
 /** @param {bigint} j @param {bigint} jbid */
-function xaAirUiv2PickJoin(ps, j, jbid, jname, allKs, blocks, nb, valtbl, idom, frefs, acc) {
+function xaAirUiv2PickJoin(ps, j, jbid, jname, allKs, blocks, nb, valtbl, idom, frefs, incM, acc) {
   if ((ps === null)) {
     return reverse(acc);
   } else {
@@ -5826,7 +5837,7 @@ function xaAirUiv2PickJoin(ps, j, jbid, jname, allKs, blocks, nb, valtbl, idom, 
         (al_bool((!(valtbl.has(("uiv2_" + pn))))) && al_bool((!(valtbl.has(("uiv2s_" + pn))))))
       )
     );
-    const eds = (al_truthy(ok0) ? xaAirUiv2Edges(blocks, 0n, nb, jname, j, null) : null);
+    const eds = (al_truthy(ok0) ? xaAirSroaIncPos((incM.get(jname) ?? null), j, null) : null);
     const ok1 = (
       al_truthy(ok0)
         ? (pairp(eds) ? (pairp(tail(eds)) ? xaAirUiv2JoinEdsFwP(eds, blocks, valtbl, idom) : null) : null)
@@ -5838,7 +5849,7 @@ function xaAirUiv2PickJoin(ps, j, jbid, jname, allKs, blocks, nb, valtbl, idom, 
         : null
     );
     const ok2 = (pairp(ur) ? (al_truthy(head(ur)) ? al_bool((!al_truthy(tail(ur)))) : null) : null);
-    return xaAirUiv2PickJoin(tail(ps), al_wrap((j + 1n)), jbid, jname, allKs, blocks, nb, valtbl, idom, frefs, (al_truthy(ok2) ? cons([j, pn, null, null], acc) : acc));
+    return xaAirUiv2PickJoin(tail(ps), al_wrap((j + 1n)), jbid, jname, allKs, blocks, nb, valtbl, idom, frefs, incM, (al_truthy(ok2) ? cons([j, pn, null, null], acc) : acc));
   }
 }
 
@@ -5900,16 +5911,16 @@ function xaAirUiv2IvGcP(iv, i, n) {
 /** Iterates `xa-air-uiv2-pick-params` to a fixpoint so partner-slot chains (p0 -> p1 -> p2) close cleanly. */
 // local
 /** @param {bigint} h @param {bigint} nb @param {bigint} onlyPos */
-function xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm, onlyPos) {
+function xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm, onlyPos, incM) {
   if ((al_len(cm) === 0n)) {
     return null;
   } else {
-    const sel = xaAirUiv2FilterPos(xaAirUiv2PickParams(bps, 0n, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm, null), onlyPos);
+    const sel = xaAirUiv2FilterPos(xaAirUiv2PickParams(bps, 0n, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm, incM, null), onlyPos);
     const cm1 = xaAirUiv2SelPosSet(sel, new Map());
     if (((sel === null) || (al_len(cm1) === al_len(cm)))) {
       return sel;
     } else {
-      return xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm1, onlyPos);
+      return xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs, cm1, onlyPos, incM);
     }
   }
 }
@@ -5917,7 +5928,7 @@ function xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, nb, valtbl, frefs,
 /** Finds the first eligible loop header or fixnum join block in `rpo` and unboxes its selected params. */
 // local
 /** @param {readonly unknown[]} blocks @param {bigint} onlyPos */
-function xaAirUiv2TryRpo(fn, rpo, allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M) {
+function xaAirUiv2TryRpo(fn, rpo, allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M, incM) {
   if ((rpo === null)) {
     return null;
   } else {
@@ -5970,21 +5981,21 @@ function xaAirUiv2TryRpo(fn, rpo, allKs, blocks, predsM, idom, beM, valtbl, fref
       const bodyKs = mapKeys(bodySet);
       const hotGc = xaAirUiv2BodyHotGcP(bodyKs, blocks);
       const cm0 = (al_truthy(hotGc) ? new Map() : ((onlyPos >= 0n) ? mapPut(new Map(), onlyPos, true) : xaAirUiv2CandPos(bps, 0n, frefs, valtbl, new Map())));
-      const sel = xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, al_len(blocks), valtbl, frefs, cm0, onlyPos);
+      const sel = xaAirUiv2PickFix(bps, h, bn, bodySet, allKs, blocks, al_len(blocks), valtbl, frefs, cm0, onlyPos, incM);
       if ((sel === null)) {
-        return xaAirUiv2TryRpo(fn, tail(rpo), allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M);
+        return xaAirUiv2TryRpo(fn, tail(rpo), allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M, incM);
       } else {
         return xaAirUiv2ApplyHdr(fn, blocks, h, bn, bodyKs, sel, valtbl, idom, f60M);
       }
     } else if (al_truthy(isJoin)) {
-      const sel = xaAirUiv2PickJoin(bps, 0n, h, bn, allKs, blocks, al_len(blocks), valtbl, idom, frefs, null);
+      const sel = xaAirUiv2PickJoin(bps, 0n, h, bn, allKs, blocks, al_len(blocks), valtbl, idom, frefs, incM, null);
       if ((sel === null)) {
-        return xaAirUiv2TryRpo(fn, tail(rpo), allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M);
+        return xaAirUiv2TryRpo(fn, tail(rpo), allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M, incM);
       } else {
         return xaAirUiv2ApplyHdr(fn, blocks, h, bn, null, sel, valtbl, idom, f60M);
       }
     } else {
-      return xaAirUiv2TryRpo(fn, tail(rpo), allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M);
+      return xaAirUiv2TryRpo(fn, tail(rpo), allKs, blocks, predsM, idom, beM, valtbl, frefs, instTgts, onlyPos, f60M, incM);
     }
   }
 }
@@ -6037,7 +6048,8 @@ function xaAirUiv2Rounds(fn, rem, onlyPos, f60M) {
       const beM = xaAirCsBackEdges(rpo, blocks, blkidx, idom, new Map());
       const frefs = xaAirUivFactRefs(fn, blocks, 0n, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), new Map()));
       const it = xaAirDbpInstTgtsBlks(blocks, 0n, nb, new Map());
-      const hit = xaAirUiv2TryRpo(fn, rpo, rpo, blocks, predsM, idom, beM, xaAirFnValtbl(fn), frefs, it, onlyPos, f60M);
+      const incM = xaAirSroaIncSrc(blocks, 0n, nb, new Map());
+      const hit = xaAirUiv2TryRpo(fn, rpo, rpo, blocks, predsM, idom, beM, xaAirFnValtbl(fn), frefs, it, onlyPos, f60M, incM);
       if ((hit === null)) {
         return cons(fn, f60M);
       } else {

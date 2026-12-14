@@ -4709,7 +4709,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       nullptr,
       nullptr
     );
-    return xa_air_opt_l_fn_core(
+    return xa_air_opt_l_cfg_dce(
       xa_air_opt_rebuild_fn(
         fn,
         xa_air_r5ub_hoist_inv_blks(
@@ -4727,7 +4727,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       )
     );
   } else if (hbid > int64_t{0}) {
-    return xa_air_opt_l_fn_core(
+    return xa_air_opt_l_cfg_dce(
       xa_air_opt_rebuild_fn(
         fn,
         xa_air_r5ub_rw_blks(
@@ -8493,12 +8493,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       } else {
         const auto r = xa_air_r3lp_rw_blks(blks, int64_t{0}, nb, l1, nullptr, nullptr);
         if (al_truthy(al_tail(r))) {
-          return xa_air_opt_l_cfg_dce(
-            xa_air_opt_l_fn_post_ro(
-              xa_air_r2j_loop(xa_air_opt_l_fn_core(xa_air_r6m_sync_fn(fn0, al_head(r))), int64_t{16}),
-              nullptr
-            )
-          );
+          const auto sf = xa_air_r6m_sync_fn(fn0, al_head(r));
+          if (al_truthy(xa_air_ptw_cold_wrap_p(sf))) {
+            return sf;
+          } else {
+            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(sf), int64_t{16}), nullptr));
+          }
         } else {
           return fn;
         }
@@ -8511,8 +8511,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_r6m_map_one(auto f0, auto lp_m) {
   const auto f1 = xa_air_r6m_prop_kind_fn(f0, lp_m);
   const auto f2 = xa_air_r6m_prop_len_fn(f1, lp_m);
-  if (al_eq(f1, f0) && al_eq(f2, f1)) {
-    return al_cons(f0, nullptr);
+  if ((al_eq(f1, f0) && al_eq(f2, f1)) || al_truthy(xa_air_ptw_cold_wrap_p(f2))) {
+    return al_cons(f2, (!(al_eq(f2, f0))));
   } else {
     const auto f3 = xa_air_r2j_loop(
       xa_air_opt_r5_cast_addr_fn(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn_ex(xa_air_opt_r3_win_guard_fn(f2), lp_m))),

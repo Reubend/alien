@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 280 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2455,31 +2455,26 @@ fn xa_air_opt_gvn_store_keep_key_p(k: Val, val_el_p: Val, valtbl: Val) -> Val {
     }
 }
 
-// local
-fn xa_air_opt_gvn_filter_store_keys(ks: Val, src: Val, val_el_p: Val, valtbl: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        let k = head(ks);
-        let h = xa_sb_get(k, src);
-        let ent = (if h.is_none() { None } else { tail(h) });
-        xa_air_opt_gvn_filter_store_keys(tail(ks), src, val_el_p, valtbl, if ((!ent.is_none()) && al_truthy(&(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl)))) {
-            xa_air_opt_pmap_put(acc, k, ent)
-        } else {
-            acc
-        })
-    }
-}
-
+/// Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
 pub fn xa_air_opt_gvn_filter_store(av: Val, op: Val, args: Val, valtbl: Val) -> Val {
     let m = av[0];
-    if (m.len() == 0) {
+    let spm = xa_air_opt_gvn_av_safe(av);
+    if ((m.len() == 0) || al_eq(spm[0], m)) {
         av
     } else {
         let val_el_p = xa_air_opt_gvn_val_el_store_p(op, args, valtbl);
-        let pm = xa_air_opt_gvn_filter_store_keys(map_keys(m), m, val_el_p, valtbl, xa_air_opt_pmap_empty());
-        let spm = xa_air_opt_gvn_av_safe(av);
-        vec![pm[0], pm[1], pm[2], spm]
+        let pm = al_map_fold((|acc, k, ent| {
+            if ((!ent.is_none()) && al_truthy(&(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl)))) {
+                xa_air_opt_pmap_add(acc, k, ent)
+            } else {
+                acc
+            }
+        }), xa_air_opt_pmap_empty(), m);
+        if (pm[2] == m.len()) {
+            av
+        } else {
+            vec![pm[0], pm[1], pm[2], spm]
+        }
     }
 }
 
@@ -4893,14 +4888,49 @@ fn xa_air_ptw_wrap_orig(rec: Val) -> Val {
         HashMap::new(),
         None,
         HashMap::new(),
-        xa_air_fn_attrs(fn_)
+        cons("ptw-wrap", xa_air_fn_attrs(fn_))
     );
     xa_air_opt_rebuild_fn(fn1, nblks)
 }
 
+/// Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`.
+// local
+fn xa_air_ptw_apply_one(t0: Val) -> Val {
+    let fn_ = nth(0, t0);
+    let twins = nth(1, t0);
+    let r = twins.get(xa_air_fn_name(fn_));
+    if r.is_none() {
+        cons(fn_, None)
+    } else {
+        cons(xa_air_ptw_wrap_orig(r), xa_air_ptw_build_twin(r, twins, nth(2, t0), nth(3, t0), nth(4, t0)))
+    }
+}
+
+// local
+fn xa_air_ptw_mk_tasks(fns: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        xa_air_list_to_vec(reverse(acc))
+    } else {
+        xa_air_ptw_mk_tasks(tail(fns), twins, conv, ro_fns, retp, cons(vec![head(fns), twins, conv, ro_fns, retp], acc))
+    }
+}
+
+// local
+fn xa_air_ptw_unp(v: Vec<Val>, i: i64, n: i64, acc: Val, extra: Val) -> Val {
+    if (i >= n) {
+        xa_append_fast(reverse(acc), reverse(extra))
+    } else {
+        let p = al_vec_ref(v, i);
+        xa_air_ptw_unp(v, al_wrap((i + 1)), n, cons(head(p), acc), (if tail(p).is_none() { extra } else { cons(tail(p), extra) }))
+    }
+}
+
 // local
 fn xa_air_ptw_apply_fns(fns: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val, acc: Val, extra: Val) -> Val {
-    if fns.is_none() {
+    if (acc.is_none() && (twins.len() >= 2)) {
+        let rv = pmap_vec(xa_air_ptw_apply_one, xa_air_ptw_mk_tasks(fns, twins, conv, ro_fns, retp, None));
+        xa_air_ptw_unp(rv, 0, rv.len(), None, None)
+    } else if fns.is_none() {
         xa_append_fast(reverse(acc), reverse(extra))
     } else {
         let fn_ = head(fns);
@@ -4913,13 +4943,89 @@ fn xa_air_ptw_apply_fns(fns: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val,
     }
 }
 
-/// Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
-/// Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
+/// True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
+pub fn xa_air_ptw_cold_wrap_p(fn_: Val) -> bool {
+    if al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "ptw-wrap"))) {
+        {
+            let blks = xa_air_fn_blocks(fn_);
+            if vecp(blks) {
+                if (blks.len() >= 120) {
+                    {
+                        let gid = xa_air_fn_blkidx(fn_).get("ptw_go");
+                        if numberp(gid) {
+                            if (gid >= 0) {
+                                if (gid < blks.len()) {
+                                    {
+                                        let tm = xa_air_blk_term(al_vec_ref(blks, gid));
+                                        let as_ = (if tm.is_none() { None } else { xa_air_term_args(tm) });
+                                        (
+                                            (!tm.is_none()) &&
+                                            (
+                                                (xa_air_term_op(tm).to_string() == "tailcall") &&
+                                                (
+                                                    pairp(as_) &&
+                                                    (
+                                                        al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
+                                                        (xa_air_v_op_arg1(head(as_)).to_string() == concat(xa_air_fn_name(fn_).to_string(), "__pwf"))
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+    } else {
+        None
+    }
+}
+
+/// Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
+// local
+fn xa_air_mark_pwf_reopt_done(fn_: Val) -> Val {
+    let at = xa_air_fn_attrs(fn_);
+    if al_truthy(&(xa_air_v_has_attr_p(at, "pwf-reopt-done"))) {
+        fn_
+    } else {
+        xa_air_mk_fn(
+            xa_air_fn_name(fn_),
+            xa_air_fn_params(fn_),
+            xa_air_fn_rets(fn_),
+            xa_air_fn_effects(fn_),
+            xa_air_fn_caps(fn_),
+            xa_air_fn_blocks(fn_),
+            xa_air_fn_valtbl(fn_),
+            xa_air_fn_valord(fn_),
+            xa_air_fn_blkidx(fn_),
+            cons("pwf-reopt-done", at)
+        )
+    }
+}
+
 // local
 fn xa_air_opt_l_pwf_reopt(fn_: Val) -> Val {
+    let at = xa_air_fn_attrs(fn_);
     let nm = xa_air_fn_name(fn_);
     let nl = nm.len();
-    if ((nl > 5) &&
+    let blks = xa_air_fn_blocks(fn_);
+    if (al_truthy(&(xa_air_ptw_cold_wrap_p(fn_))) ||
+        (al_truthy(&(xa_air_v_has_attr_p(at, "pwf-reopt-done"))) && vecp(blks) && (blks.len() >= 120))) {
+        fn_
+    } else if ((nl > 5) &&
         ((&nm[al_wrap((nl - 5))..nl] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "__pwf") &&
         al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
         let f0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(fn_));
@@ -4929,14 +5035,14 @@ fn xa_air_opt_l_pwf_reopt(fn_: Val) -> Val {
         let f3 = xa_air_opt_br_select_fn(f2);
         let f4a = (if (al_eq(f2, f1b) && al_eq(f3, f2)) { f3 } else { xa_air_opt_l_fn_core(f3) });
         let f4 = (if al_eq(f4a, f3) { f3 } else { xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)) });
-        xa_air_opt_l_o2_post(f4)
+        xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(f4))
     } else if al_truthy(&(xa_air_opt_loop_enabled_p(fn_))) {
         let r = xa_air_opt_l_shl_factor_fn(fn_);
-        if al_eq(r, fn_) {
+        xa_air_mark_pwf_reopt_done(if al_eq(r, fn_) {
             fn_
         } else {
             xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)))
-        }
+        })
     } else {
         fn_
     }
@@ -5010,7 +5116,7 @@ fn xa_air_fns_x64_tgt_p(fns: Val) -> Val {
 
 pub fn xa_air_opt_l_fn_post_ro(fn_: Val, ro_fns: Val) -> Val {
     let f0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn_, ro_fns)))));
-    if (!al_truthy(&(xa_air_opt_loop_enabled_p(f0)))) {
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(f0)))) || al_truthy(&(xa_air_ptw_cold_wrap_p(f0)))) {
         xa_air_wproof_l_check(f0)
     } else {
         let f1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(f0));

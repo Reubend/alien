@@ -2919,14 +2919,14 @@ function xaAirR5ubApply(fn: unknown, blks: readonly unknown[], nb: bigint, hit: 
   const hnm = al_str(xaAirBlkName(al_vec_ref(blks, hbid)));
   if ((!(ip === null))) {
     const preIns = xaAirMkInst([[vbnm, "i64"]], "l.val.bits", [[sym("var"), tail(ip)]], null, null, null);
-    return xaAirOptLFnCore(
+    return xaAirOptLCfgDce(
       xaAirOptRebuildFn(
         fn,
         xaAirR5ubHoistInvBlks(blks, 0n, nb, hbid, hnm, k, vbI, head(ip), preIns, null)
       )
     );
   } else if ((hbid > 0n)) {
-    return xaAirOptLFnCore(
+    return xaAirOptLCfgDce(
       xaAirOptRebuildFn(
         fn,
         xaAirR5ubRwBlks(blks, 0n, nb, hbid, hnm, k, vbI, vbnm, t0M, vt, new Map(), null)
@@ -5186,7 +5186,12 @@ function xaAirR6mPropLenFn(fn: unknown, lpM: unknown): unknown {
       } else {
         const r = xaAirR3lpRwBlks(blks, 0n, nb, l1, null, null);
         if (al_truthy(tail(r))) {
-          return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(xaAirR6mSyncFn(fn0, head(r))), 16n), null));
+          const sf = xaAirR6mSyncFn(fn0, head(r));
+          if (al_truthy(xaAirPtwColdWrapP(sf))) {
+            return sf;
+          } else {
+            return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16n), null));
+          }
         } else {
           return fn;
         }
@@ -5199,8 +5204,8 @@ function xaAirR6mPropLenFn(fn: unknown, lpM: unknown): unknown {
 function xaAirR6mMapOne(f0: unknown, lpM: unknown): unknown {
   const f1 = xaAirR6mPropKindFn(f0, lpM);
   const f2 = xaAirR6mPropLenFn(f1, lpM);
-  if ((al_eq(f1, f0) && al_eq(f2, f1))) {
-    return cons(f0, null);
+  if (((al_eq(f1, f0) && al_eq(f2, f1)) || al_truthy(xaAirPtwColdWrapP(f2)))) {
+    return cons(f2, al_bool((!(al_eq(f2, f0)))));
   } else {
     const f3 = xaAirR2jLoop(
       xaAirOptR5CastAddrFn(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFnEx(xaAirOptR3WinGuardFn(f2), lpM))),

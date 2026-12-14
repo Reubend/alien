@@ -1851,19 +1851,15 @@ fun xaAirOptBwFind(rpo: Any?, cx: Any?, failed: Any?, budget: Long): Any? {
     }
 }
 
-// True when no string in `ks` starts with `pfx`.
-fun xaAirOptBwPfxFreeP(ks: Any?, pfx: Any?): Any? {
-    when {
-        ks == null -> {
-            return true
+// True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+fun xaAirOptBwPfxFreeM(m: Any?, pfx: String): Boolean {
+    return run { val mf_fn = { ok, k, _v ->
+        if (ok != null && (stringEqAt(if (stringp(k)) k else k.toString(), 0L, pfx)) != null) {
+            null
+        } else {
+            ok
         }
-        (stringEqAt(ks.first, 0L, pfx)) != null -> {
-            return null
-        }
-        else -> {
-            return xaAirOptBwPfxFreeP(ks.second, pfx)
-        }
-    }
+    }; val mf_init = true; val mf_map = m; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
 }
 
 // Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
@@ -1871,9 +1867,7 @@ fun xaAirOptBwPfxFreeP(ks: Any?, pfx: Any?): Any? {
 // itself without a scan.
 fun xaAirOptBwPickPfx(k: Long, cx: Any?, fresh: Any?): Any? {
     val pfx = "bw" + k.toString() + "#"
-    if (fresh != null ||
-        ((xaAirOptBwPfxFreeP(mapKeys(cx[1]), pfx)) != null &&
-            (xaAirOptBwPfxFreeP(mapKeys(cx[2]), pfx)) != null)) {
+    if (fresh != null || (xaAirOptBwPfxFreeM(cx[1], pfx) && xaAirOptBwPfxFreeM(cx[2], pfx))) {
         return pfx
     } else {
         return xaAirOptBwPickPfx(k + 1L, cx, null)
@@ -2545,8 +2539,7 @@ fun xaAirOptBwRounds(fn: Any?, n: Long, cap: Long, failed: Any?, fresh: Any?, cx
                     fresh
                 }
                 else -> {
-                    ((xaAirOptBwPfxFreeP(mapKeys(cx[1]), "bw")) != null &&
-                        (xaAirOptBwPfxFreeP(mapKeys(cx[2]), "bw")) != null)
+                    (xaAirOptBwPfxFreeM(cx[1], "bw") && xaAirOptBwPfxFreeM(cx[2], "bw"))
                 }
             }
         }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 280 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -46,6 +46,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Lowercased head name of a record type form (`"record"`, `"!record"` or the Wave-T18 borrow `"&record"`), else nil, so callers can test a raw
@@ -2093,29 +2099,23 @@ def xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl):
     else:
         return None
 
-# local
-def xa_air_opt_gvn_filter_store_keys(ks, src, val_el_p, valtbl, acc):
-    if (ks is None):
-        return acc
-    else:
-        k = head(ks)
-        h = xa_sb_get(k, src)
-        ent = (None if (h is None) else tail(h))
-        return xa_air_opt_gvn_filter_store_keys(tail(ks), src, val_el_p, valtbl, (
-            xa_air_opt_pmap_put(acc, k, ent)
-            if ((not (ent is None)) and al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl)))
-            else acc
-        ))
-
+# Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
 def xa_air_opt_gvn_filter_store(av, op, args, valtbl):
     m = av[0]
-    if al_num_eq(al_len(m), 0):
+    spm = xa_air_opt_gvn_av_safe(av)
+    if (al_num_eq(al_len(m), 0) or al_eq(spm[0], m)):
         return av
     else:
         val_el_p = xa_air_opt_gvn_val_el_store_p(op, args, valtbl)
-        pm = xa_air_opt_gvn_filter_store_keys(map_keys(m), m, val_el_p, valtbl, xa_air_opt_pmap_empty())
-        spm = xa_air_opt_gvn_av_safe(av)
-        return [pm[0], pm[1], pm[2], spm]
+        pm = al_map_fold((lambda acc, k, ent: (
+            xa_air_opt_pmap_add(acc, k, ent)
+            if ((not (ent is None)) and al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl)))
+            else acc
+        )), xa_air_opt_pmap_empty(), m)
+        if al_num_eq(pm[2], al_len(m)):
+            return av
+        else:
+            return [pm[0], pm[1], pm[2], spm]
 
 # local
 def xa_air_ptw_kind_ok_p(k):
@@ -4107,13 +4107,42 @@ def xa_air_ptw_wrap_orig(rec):
         {},
         None,
         {},
-        xa_air_fn_attrs(fn)
+        cons("ptw-wrap", xa_air_fn_attrs(fn))
     )
     return xa_air_opt_rebuild_fn(fn1, nblks)
 
+# Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`.
+# local
+def xa_air_ptw_apply_one(t0):
+    fn = nth(0, t0)
+    twins = nth(1, t0)
+    r = twins.get(xa_air_fn_name(fn))
+    if (r is None):
+        return cons(fn, None)
+    else:
+        return cons(xa_air_ptw_wrap_orig(r), xa_air_ptw_build_twin(r, twins, nth(2, t0), nth(3, t0), nth(4, t0)))
+
+# local
+def xa_air_ptw_mk_tasks(fns, twins, conv, ro_fns, retp, acc):
+    if (fns is None):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        return xa_air_ptw_mk_tasks(tail(fns), twins, conv, ro_fns, retp, cons([head(fns), twins, conv, ro_fns, retp], acc))
+
+# local
+def xa_air_ptw_unp(v: list[Any], i: int, n: int, acc, extra):
+    if (i >= n):
+        return xa_append_fast(reverse(acc), reverse(extra))
+    else:
+        p = al_vec_ref(v, i)
+        return xa_air_ptw_unp(v, al_wrap((i + 1)), n, cons(head(p), acc), (extra if (tail(p) is None) else cons(tail(p), extra)))
+
 # local
 def xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, acc, extra):
-    if (fns is None):
+    if ((acc is None) and (al_len(twins) >= 2)):
+        rv = pmap_vec(xa_air_ptw_apply_one, xa_air_ptw_mk_tasks(fns, twins, conv, ro_fns, retp, None))
+        return xa_air_ptw_unp(rv, 0, al_len(rv), None, None)
+    elif (fns is None):
         return xa_append_fast(reverse(acc), reverse(extra))
     else:
         fn = head(fns)
@@ -4123,13 +4152,88 @@ def xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, acc, extra):
         else:
             return xa_air_ptw_apply_fns(tail(fns), twins, conv, ro_fns, retp, cons(xa_air_ptw_wrap_orig(r), acc), cons(xa_air_ptw_build_twin(r, twins, conv, ro_fns, retp), extra))
 
-# Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
-# Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
+# True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
+def xa_air_ptw_cold_wrap_p(fn) -> bool:
+    return (
+        (
+            lambda blks:
+                (
+                    (
+                        (
+                            lambda gid:
+                                (
+                                    (
+                                        (
+                                            (
+                                                lambda tm:
+                                                    (
+                                                        lambda as_:
+                                                            (
+                                                                al_bool((not (tm is None))) and
+                                                                (
+                                                                    al_equal(str(xa_air_term_op(tm)), "tailcall") and
+                                                                    (
+                                                                        pairp(as_) and
+                                                                        (
+                                                                            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+                                                                            al_equal(str(xa_air_v_op_arg1(head(as_))), (str(xa_air_fn_name(fn)) + "__pwf"))
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                    )((None if (tm is None) else xa_air_term_args(tm)))
+                                            )(xa_air_blk_term(al_vec_ref(blks, gid)))
+                                            if (gid < al_len(blks))
+                                            else None
+                                        )
+                                        if (gid >= 0)
+                                        else None
+                                    )
+                                    if numberp(gid)
+                                    else None
+                                )
+                        )(xa_air_fn_blkidx(fn).get("ptw_go"))
+                        if (al_len(blks) >= 120)
+                        else None
+                    )
+                    if vecp(blks)
+                    else None
+                )
+        )(xa_air_fn_blocks(fn))
+        if al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "ptw-wrap"))
+        else None
+    )
+
+# Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
+# local
+def xa_air_mark_pwf_reopt_done(fn):
+    at = xa_air_fn_attrs(fn)
+    if al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done")):
+        return fn
+    else:
+        return xa_air_mk_fn(
+            xa_air_fn_name(fn),
+            xa_air_fn_params(fn),
+            xa_air_fn_rets(fn),
+            xa_air_fn_effects(fn),
+            xa_air_fn_caps(fn),
+            xa_air_fn_blocks(fn),
+            xa_air_fn_valtbl(fn),
+            xa_air_fn_valord(fn),
+            xa_air_fn_blkidx(fn),
+            cons("pwf-reopt-done", at)
+        )
+
 # local
 def xa_air_opt_l_pwf_reopt(fn):
+    at = xa_air_fn_attrs(fn)
     nm = xa_air_fn_name(fn)
     nl = al_len(nm)
-    if ((nl > 5) and
+    blks = xa_air_fn_blocks(fn)
+    if (al_truthy(xa_air_ptw_cold_wrap_p(fn)) or
+        (al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done")) and vecp(blks) and (al_len(blks) >= 120))):
+        return fn
+    elif ((nl > 5) and
         al_equal(al_sub(nm, al_wrap((nl - 5)), nl), "__pwf") and
         al_truthy(xa_air_opt_loop_enabled_p(fn))):
         f0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(fn))
@@ -4139,13 +4243,14 @@ def xa_air_opt_l_pwf_reopt(fn):
         f3 = xa_air_opt_br_select_fn(f2)
         f4a = (f3 if (al_eq(f2, f1b) and al_eq(f3, f2)) else xa_air_opt_l_fn_core(f3))
         f4 = (f3 if al_eq(f4a, f3) else xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)))
-        return xa_air_opt_l_o2_post(f4)
+        return xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(f4))
     elif al_truthy(xa_air_opt_loop_enabled_p(fn)):
         r = xa_air_opt_l_shl_factor_fn(fn)
-        if al_eq(r, fn):
-            return fn
-        else:
-            return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)))
+        return xa_air_mark_pwf_reopt_done((
+            fn
+            if al_eq(r, fn)
+            else xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)))
+        ))
     else:
         return fn
 
@@ -4213,7 +4318,7 @@ def xa_air_fns_x64_tgt_p(fns):
 
 def xa_air_opt_l_fn_post_ro(fn, ro_fns):
     f0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn, ro_fns)))))
-    if (not al_truthy(xa_air_opt_loop_enabled_p(f0))):
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(f0))) or al_truthy(xa_air_ptw_cold_wrap_p(f0))):
         return xa_air_wproof_l_check(f0)
     else:
         f1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(f0))

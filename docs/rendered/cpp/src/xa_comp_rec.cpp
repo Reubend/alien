@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 280 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -498,6 +498,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     for (const auto& kv : m) out.push_back(kv.first);
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
+}
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -3388,39 +3398,26 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-// local
-[[nodiscard]] AlVal xa_air_opt_gvn_filter_store_keys(auto ks, auto src, auto val_el_p, auto valtbl, auto acc) {
-  if (al_is_null(ks)) {
-    return acc;
-  } else {
-    const auto k = al_head(ks);
-    const auto h = xa_sb_get(k, src);
-    const auto ent = al_if(al_is_null(h), [&]() { return nullptr; }, [&]() { return al_tail(h); });
-    return xa_air_opt_gvn_filter_store_keys(
-      al_tail(ks),
-      src,
-      val_el_p,
-      valtbl,
-      al_if(((!al_is_null(ent)) && al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl))), [&]() { return xa_air_opt_pmap_put(acc, k, ent); }, [&]() { return acc; })
-    );
-  }
-}
-
+/// Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
 [[nodiscard]] AlVal xa_air_opt_gvn_filter_store(auto av, auto op, auto args, auto valtbl) {
   const auto m = al_at_c<0>(av);
-  if (al_len(m) == int64_t{0}) {
+  const auto spm = xa_air_opt_gvn_av_safe(av);
+  if ((al_len(m) == int64_t{0}) || al_eq(al_at_c<0>(spm), m)) {
     return av;
   } else {
     const auto val_el_p = xa_air_opt_gvn_val_el_store_p(op, args, valtbl);
-    const auto pm = xa_air_opt_gvn_filter_store_keys(
-      al_map_keys(m),
-      m,
-      val_el_p,
-      valtbl,
-      xa_air_opt_pmap_empty()
-    );
-    const auto spm = xa_air_opt_gvn_av_safe(av);
-    return std::vector<AlVal>{al_at_c<0>(pm), al_at_c<1>(pm), al_at_c<2>(pm), spm};
+    const auto pm = al_map_fold([=](auto acc, auto k, auto ent) -> AlVal {
+      if ((!al_is_null(ent)) && al_truthy(xa_air_opt_gvn_store_keep_key_p(k, val_el_p, valtbl))) {
+        return xa_air_opt_pmap_add(acc, k, ent);
+      } else {
+        return acc;
+      }
+    }, xa_air_opt_pmap_empty(), m);
+    if (al_at_c<2>(pm) == al_len(m)) {
+      return av;
+    } else {
+      return std::vector<AlVal>{al_at_c<0>(pm), al_at_c<1>(pm), al_at_c<2>(pm), spm};
+    }
   }
 }
 
@@ -6362,14 +6359,68 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     AlMap{},
     nullptr,
     AlMap{},
-    xa_air_fn_attrs(fn)
+    al_cons("ptw-wrap", xa_air_fn_attrs(fn))
   );
   return xa_air_opt_rebuild_fn(fn1, nblks);
 }
 
+/// Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`.
+// local
+[[nodiscard]] AlVal xa_air_ptw_apply_one(auto t0) {
+  const auto fn = al_nth(int64_t{0}, t0);
+  const auto twins = al_nth(int64_t{1}, t0);
+  const auto r = al_get(twins, xa_air_fn_name(fn));
+  if (al_is_null(r)) {
+    return al_cons(fn, nullptr);
+  } else {
+    return al_cons(xa_air_ptw_wrap_orig(r), xa_air_ptw_build_twin(
+      r,
+      twins,
+      al_nth(int64_t{2}, t0),
+      al_nth(int64_t{3}, t0),
+      al_nth(int64_t{4}, t0)
+    ));
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_air_ptw_mk_tasks(auto fns, auto twins, auto conv, auto ro_fns, auto retp, auto acc) {
+  if (al_is_null(fns)) {
+    return xa_air_list_to_vec(al_reverse(acc));
+  } else {
+    return xa_air_ptw_mk_tasks(
+      al_tail(fns),
+      twins,
+      conv,
+      ro_fns,
+      retp,
+      al_cons(al_list(al_head(fns), twins, conv, ro_fns, retp), acc)
+    );
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_air_ptw_unp(std::vector<AlVal> v, int64_t i, int64_t n, auto acc, auto extra) {
+  if (i >= n) {
+    return xa_append_fast(al_reverse(acc), al_reverse(extra));
+  } else {
+    const auto p = al_vec_ref(v, i);
+    return xa_air_ptw_unp(
+      v,
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_cons(al_head(p), acc),
+      al_if(al_is_null(al_tail(p)), [&]() { return extra; }, [&]() { return al_cons(al_tail(p), extra); })
+    );
+  }
+}
+
 // local
 [[nodiscard]] AlVal xa_air_ptw_apply_fns(auto fns, auto twins, auto conv, auto ro_fns, auto retp, auto acc, auto extra) {
-  if (al_is_null(fns)) {
+  if (al_is_null(acc) && (al_len(twins) >= int64_t{2})) {
+    const auto rv = al_pmap(xa_air_ptw_apply_one, xa_air_ptw_mk_tasks(fns, twins, conv, ro_fns, retp, nullptr));
+    return xa_air_ptw_unp(rv, int64_t{0}, al_len(rv), nullptr, nullptr);
+  } else if (al_is_null(fns)) {
     return xa_append_fast(al_reverse(acc), al_reverse(extra));
   } else {
     const auto fn = al_head(fns);
@@ -6390,13 +6441,85 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
-/// Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
+/// True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
+[[nodiscard]] bool xa_air_ptw_cold_wrap_p(auto fn) {
+  return (al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "ptw-wrap")) &&
+    al_truthy([&]() -> AlVal {
+      const auto blks = xa_air_fn_blocks(fn);
+      return al_and(
+        al_is_vec(blks),
+        [&]() -> AlVal {
+          return al_and(
+            (al_len(blks) >= int64_t{120}),
+            [&]() -> AlVal {
+              return [&]() -> AlVal {
+                const auto gid = al_get(xa_air_fn_blkidx(fn), "ptw_go");
+                return al_and(
+                  al_is_int(gid),
+                  [&]() -> AlVal {
+                    return al_and(
+                      (gid >= int64_t{0}),
+                      [&]() -> AlVal {
+                        return al_and(
+                          (gid < al_len(blks)),
+                          [&]() -> AlVal {
+                            return [&]() -> AlVal {
+                              const auto tm = xa_air_blk_term(al_vec_ref(blks, gid));
+                              const auto as = al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tm); });
+                              return ((!al_is_null(tm)) &&
+                                al_equal(al_str(xa_air_term_op(tm)), "tailcall") &&
+                                al_is_pair(as) &&
+                                al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")) &&
+                                al_equal(al_str(xa_air_v_op_arg1(al_head(as))), al_cat(al_str(xa_air_fn_name(fn)), "__pwf")));
+                            }();
+                          }
+                        );
+                      }
+                    );
+                  }
+                );
+              }();
+            }
+          );
+        }
+      );
+    }()));
+}
+
+/// Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
+// local
+[[nodiscard]] AlVal xa_air_mark_pwf_reopt_done(auto fn) {
+  const auto at = xa_air_fn_attrs(fn);
+  if (al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done"))) {
+    return fn;
+  } else {
+    return xa_air_mk_fn(
+      xa_air_fn_name(fn),
+      xa_air_fn_params(fn),
+      xa_air_fn_rets(fn),
+      xa_air_fn_effects(fn),
+      xa_air_fn_caps(fn),
+      xa_air_fn_blocks(fn),
+      xa_air_fn_valtbl(fn),
+      xa_air_fn_valord(fn),
+      xa_air_fn_blkidx(fn),
+      al_cons("pwf-reopt-done", at)
+    );
+  }
+}
+
 // local
 [[nodiscard]] AlVal xa_air_opt_l_pwf_reopt(auto fn) {
+  const auto at = xa_air_fn_attrs(fn);
   const auto nm = xa_air_fn_name(fn);
   const auto nl = al_len(nm);
-  if ((nl > int64_t{5}) &&
+  const auto blks = xa_air_fn_blocks(fn);
+  if (xa_air_ptw_cold_wrap_p(fn) ||
+    (al_truthy(xa_air_v_has_attr_p(at, "pwf-reopt-done")) &&
+      al_is_vec(blks) &&
+      (al_len(blks) >= int64_t{120}))) {
+    return fn;
+  } else if ((nl > int64_t{5}) &&
     al_equal(al_sub(nm, al_fx_sub(nl, int64_t{5}), nl), "__pwf") &&
     al_truthy(xa_air_opt_loop_enabled_p(fn))) {
     const auto f0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(fn));
@@ -6406,14 +6529,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto f3 = xa_air_opt_br_select_fn(f2);
     const auto f4a = al_if((al_eq(f2, f1b) && al_eq(f3, f2)), [&]() { return f3; }, [&]() { return xa_air_opt_l_fn_core(f3); });
     const auto f4 = al_if(al_eq(f4a, f3), [&]() { return f3; }, [&]() { return xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)); });
-    return xa_air_opt_l_o2_post(f4);
+    return xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(f4));
   } else if (al_truthy(xa_air_opt_loop_enabled_p(fn))) {
     const auto r = xa_air_opt_l_shl_factor_fn(fn);
-    if (al_eq(r, fn)) {
-      return fn;
-    } else {
-      return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)));
-    }
+    return xa_air_mark_pwf_reopt_done(al_if(al_eq(r, fn), [&]() { return fn; }, [&]() { return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r))); }));
   } else {
     return fn;
   }
@@ -6489,7 +6608,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_air_opt_l_fn_post_ro(auto fn, auto ro_fns) {
   const auto f0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(fn, ro_fns)))));
-  if (!al_truthy(xa_air_opt_loop_enabled_p(f0))) {
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(f0))) || xa_air_ptw_cold_wrap_p(f0)) {
     return xa_air_wproof_l_check(f0);
   } else {
     const auto f1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(f0));

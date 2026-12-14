@@ -218,20 +218,21 @@ func xaAirOptFactsInterLoop(_ fl1: [Any], _ fl2: [Any], _ acc: [Any]) -> [Any] {
 }
 
 /// Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-func xaAirOptFmapInterLoop(_ keys: XaAirOptStrList, _ m1: [AnyHashable: Any], _ m2: [AnyHashable: Any], _ acc: [Any]) -> [Any] {
-    if keys == nil {
-        return acc
-    } else {
-        let vn = keys.0
-        let fl1 = m1[vn]
+/// Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+private func xaAirOptFmapInterFold(_ m1: [AnyHashable: Any], _ m2: [AnyHashable: Any]) -> [Any] {
+    return ({ let mf_fn = { (acc, vn, fl1) in
         let fl2 = m2[vn]
         if (fl1 == nil || fl2 == nil) {
-            return xaAirOptFmapInterLoop(keys.1, m1, m2, acc)
+            return acc
         } else {
             let common = xaAirOptFactsInterLoop(fl1, fl2, nil)
-            return xaAirOptFmapInterLoop(keys.1, m1, m2, (common == nil ? acc : xaAirOptFmapPut(acc, vn, common)))
+            if common == nil {
+                return acc
+            } else {
+                return xaAirOptFmapPut(acc, vn, common)
+            }
         }
-    }
+    }; let mf_init = xaAirOptFmapEmpty(); let mf_map = m1; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
 }
 
 /// Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
@@ -398,9 +399,9 @@ func xaAirOptFmapInter(_ fm1: [Any], _ fm2: [Any]) -> [Any] {
                     if (n1 > xaAirOptJoinLimit() || n2 > xaAirOptJoinLimit()) {
                         return xaAirOptFmapEmpty()
                     } else if n1 <= n2 {
-                        return xaAirOptFmapInterLoop(mapKeys(m1), m1, m2, xaAirOptFmapEmpty())
+                        return xaAirOptFmapInterFold(m1, m2)
                     } else {
-                        return xaAirOptFmapInterLoop(mapKeys(m2), m2, m1, xaAirOptFmapEmpty())
+                        return xaAirOptFmapInterFold(m2, m1)
                     }
                 }
             }
@@ -467,20 +468,16 @@ func xaAirOptPmapInterDelta(_ k1s: XaAirOptStrList, _ k2: Any?, _ seen: [AnyHash
     }
 }
 
-/// Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-func xaAirOptPmapInterKeys(_ keys: XaAirOptStrList, _ m1: [AnyHashable: Any], _ m2: [AnyHashable: Any], _ acc: [Any]) -> [Any] {
-    if keys == nil {
-        return acc
-    } else {
-        let k = keys.0
-        let h1 = xaSbGet(k, m1)
+/// Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+private func xaAirOptPmapInterFold(_ m1: [AnyHashable: Any], _ m2: [AnyHashable: Any]) -> [Any] {
+    return ({ let mf_fn = { (acc, k, v1) in
         let h2 = xaSbGet(k, m2)
-        if (h1 != nil && h2 != nil && h1.1 == h2.1) {
-            return xaAirOptPmapInterKeys(keys.1, m1, m2, xaAirOptPmapPut(acc, k, h1.1))
+        if (h2 != nil && v1 == h2.1) {
+            return xaAirOptPmapAdd(acc, k, v1)
         } else {
-            return xaAirOptPmapInterKeys(keys.1, m1, m2, acc)
+            return acc
         }
-    }
+    }; let mf_init = xaAirOptPmapEmpty(); let mf_map = m1; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
 }
 
 /// Intersects two persistent-LCA scalar maps at a CFG join point.
@@ -543,9 +540,9 @@ func xaAirOptPmapInter(_ pm1: [Any], _ pm2: [Any]) -> [Any] {
                     if (n1 > xaAirOptJoinLimit() || n2 > xaAirOptJoinLimit()) {
                         return xaAirOptPmapEmpty()
                     } else if n1 <= n2 {
-                        return xaAirOptPmapInterKeys(mapKeys(m1), m1, m2, xaAirOptPmapEmpty())
+                        return xaAirOptPmapInterFold(m1, m2)
                     } else {
-                        return xaAirOptPmapInterKeys(mapKeys(m2), m2, m1, xaAirOptPmapEmpty())
+                        return xaAirOptPmapInterFold(m2, m1)
                     }
                 }
             }

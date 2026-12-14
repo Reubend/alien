@@ -2644,14 +2644,14 @@ def xa_air_r5ub_apply(fn, blks: list[Any], nb: int, hit, t0_m):
     hnm = str(xa_air_blk_name(al_vec_ref(blks, hbid)))
     if (not (ip is None)):
         pre_ins = xa_air_mk_inst([[vbnm, "i64"]], "l.val.bits", [[sym("var"), tail(ip)]], None, None, None)
-        return xa_air_opt_l_fn_core(
+        return xa_air_opt_l_cfg_dce(
             xa_air_opt_rebuild_fn(
                 fn,
                 xa_air_r5ub_hoist_inv_blks(blks, 0, nb, hbid, hnm, k, vb_i, head(ip), pre_ins, None)
             )
         )
     elif (hbid > 0):
-        return xa_air_opt_l_fn_core(
+        return xa_air_opt_l_cfg_dce(
             xa_air_opt_rebuild_fn(
                 fn,
                 xa_air_r5ub_rw_blks(blks, 0, nb, hbid, hnm, k, vb_i, vbnm, t0_m, vt, {}, None)
@@ -4756,12 +4756,11 @@ def xa_air_r6m_prop_len_fn(fn, lp_m):
             else:
                 r = xa_air_r3lp_rw_blks(blks, 0, nb, l1, None, None)
                 if al_truthy(tail(r)):
-                    return xa_air_opt_l_cfg_dce(
-                        xa_air_opt_l_fn_post_ro(
-                            xa_air_r2j_loop(xa_air_opt_l_fn_core(xa_air_r6m_sync_fn(fn0, head(r))), 16),
-                            None
-                        )
-                    )
+                    sf = xa_air_r6m_sync_fn(fn0, head(r))
+                    if al_truthy(xa_air_ptw_cold_wrap_p(sf)):
+                        return sf
+                    else:
+                        return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_post_ro(xa_air_r2j_loop(xa_air_opt_l_fn_core(sf), 16), None))
                 else:
                     return fn
 
@@ -4769,8 +4768,8 @@ def xa_air_r6m_prop_len_fn(fn, lp_m):
 def xa_air_r6m_map_one(f0, lp_m):
     f1 = xa_air_r6m_prop_kind_fn(f0, lp_m)
     f2 = xa_air_r6m_prop_len_fn(f1, lp_m)
-    if (al_eq(f1, f0) and al_eq(f2, f1)):
-        return cons(f0, None)
+    if ((al_eq(f1, f0) and al_eq(f2, f1)) or al_truthy(xa_air_ptw_cold_wrap_p(f2))):
+        return cons(f2, al_bool((not al_eq(f2, f0))))
     else:
         f3 = xa_air_r2j_loop(
             xa_air_opt_r5_cast_addr_fn(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn_ex(xa_air_opt_r3_win_guard_fn(f2), lp_m))),

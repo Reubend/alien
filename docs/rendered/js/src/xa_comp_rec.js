@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 280 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -49,6 +49,13 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
+}
+function al_map_fold(fn, init, m) { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
 }
 function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -2569,31 +2576,26 @@ function xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl) {
   }
 }
 
-// local
-function xaAirOptGvnFilterStoreKeys(ks, src, valElP, valtbl, acc) {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    const k = head(ks);
-    const h = xaSbGet(k, src);
-    const ent = ((h === null) ? null : tail(h));
-    return xaAirOptGvnFilterStoreKeys(tail(ks), src, valElP, valtbl, (
-      ((!(ent === null)) && al_truthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl)))
-        ? xaAirOptPmapPut(acc, k, ent)
-        : acc
-    ));
-  }
-}
-
+/** Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort). */
 function xaAirOptGvnFilterStore(av, op, args, valtbl) {
   const m = al_vec_ref(av, 0n);
-  if ((al_len(m) === 0n)) {
+  const spm = xaAirOptGvnAvSafe(av);
+  if (((al_len(m) === 0n) || al_eq(al_vec_ref(spm, 0n), m))) {
     return av;
   } else {
     const valElP = xaAirOptGvnValElStoreP(op, args, valtbl);
-    const pm = xaAirOptGvnFilterStoreKeys(mapKeys(m), m, valElP, valtbl, xaAirOptPmapEmpty());
-    const spm = xaAirOptGvnAvSafe(av);
-    return [al_vec_ref(pm, 0n), al_vec_ref(pm, 1n), al_vec_ref(pm, 2n), spm];
+    const pm = al_map_fold(((acc, k, ent) => {
+      if (((!(ent === null)) && al_truthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl)))) {
+        return xaAirOptPmapAdd(acc, k, ent);
+      } else {
+        return acc;
+      }
+    }), xaAirOptPmapEmpty(), m);
+    if ((al_vec_ref(pm, 2n) === al_len(m))) {
+      return av;
+    } else {
+      return [al_vec_ref(pm, 0n), al_vec_ref(pm, 1n), al_vec_ref(pm, 2n), spm];
+    }
   }
 }
 
@@ -4750,14 +4752,50 @@ function xaAirPtwWrapOrig(rec) {
     new Map(),
     null,
     new Map(),
-    xaAirFnAttrs(fn)
+    cons("ptw-wrap", xaAirFnAttrs(fn))
   );
   return xaAirOptRebuildFn(fn1, nblks);
 }
 
+/** Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`. */
+// local
+function xaAirPtwApplyOne(t0) {
+  const fn = nth(0n, t0);
+  const twins = nth(1n, t0);
+  const r = (twins.get(xaAirFnName(fn)) ?? null);
+  if ((r === null)) {
+    return cons(fn, null);
+  } else {
+    return cons(xaAirPtwWrapOrig(r), xaAirPtwBuildTwin(r, twins, nth(2n, t0), nth(3n, t0), nth(4n, t0)));
+  }
+}
+
+// local
+function xaAirPtwMkTasks(fns, twins, conv, roFns, retp, acc) {
+  if ((fns === null)) {
+    return xaAirListToVec(reverse(acc));
+  } else {
+    return xaAirPtwMkTasks(tail(fns), twins, conv, roFns, retp, cons([head(fns), twins, conv, roFns, retp], acc));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} v @param {bigint} i @param {bigint} n */
+function xaAirPtwUnp(v, i, n, acc, extra) {
+  if ((i >= n)) {
+    return xaAppendFast(reverse(acc), reverse(extra));
+  } else {
+    const p = al_vec_ref(v, i);
+    return xaAirPtwUnp(v, al_wrap((i + 1n)), n, cons(head(p), acc), ((tail(p) === null) ? extra : cons(tail(p), extra)));
+  }
+}
+
 // local
 function xaAirPtwApplyFns(fns, twins, conv, roFns, retp, acc, extra) {
-  if ((fns === null)) {
+  if (((acc === null) && (al_len(twins) >= 2n))) {
+    const rv = pmapVec(xaAirPtwApplyOne, xaAirPtwMkTasks(fns, twins, conv, roFns, retp, null));
+    return xaAirPtwUnp(rv, 0n, al_len(rv), null, null);
+  } else if ((fns === null)) {
     return xaAppendFast(reverse(acc), reverse(extra));
   } else {
     const fn = head(fns);
@@ -4770,15 +4808,90 @@ function xaAirPtwApplyFns(fns, twins, conv, roFns, retp, acc, extra) {
   }
 }
 
-/**
- * Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
- * Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
- */
+/** True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`. */
+/** @returns {boolean} */
+function xaAirPtwColdWrapP(fn) {
+  return (
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "ptw-wrap"))
+      ? (() => {
+        const blks = xaAirFnBlocks(fn);
+        return (
+          vecp(blks)
+            ? (
+              (al_len(blks) >= 120n)
+                ? (() => {
+                  const gid = (xaAirFnBlkidx(fn).get("ptw_go") ?? null);
+                  return (
+                    numberp(gid)
+                      ? (
+                        (gid >= 0n)
+                          ? (
+                            (gid < al_len(blks))
+                              ? (() => {
+                                const tm = xaAirBlkTerm(al_vec_ref(blks, gid));
+                                const as = ((tm === null) ? null : xaAirTermArgs(tm));
+                                return (
+                                  al_bool((!(tm === null))) &&
+                                  (
+                                    al_equal(al_str(xaAirTermOp(tm)), "tailcall") &&
+                                    (
+                                      pairp(as) &&
+                                      (
+                                        al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
+                                        al_equal(al_str(xaAirVOpArg1(head(as))), (al_str(xaAirFnName(fn)) + "__pwf"))
+                                      )
+                                    )
+                                  )
+                                );
+                              })()
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  );
+                })()
+                : null
+            )
+            : null
+        );
+      })()
+      : null
+  );
+}
+
+/** Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns. */
+// local
+function xaAirMarkPwfReoptDone(fn) {
+  const at = xaAirFnAttrs(fn);
+  if (al_truthy(xaAirVHasAttrP(at, "pwf-reopt-done"))) {
+    return fn;
+  } else {
+    return xaAirMkFn(
+      xaAirFnName(fn),
+      xaAirFnParams(fn),
+      xaAirFnRets(fn),
+      xaAirFnEffects(fn),
+      xaAirFnCaps(fn),
+      xaAirFnBlocks(fn),
+      xaAirFnValtbl(fn),
+      xaAirFnValord(fn),
+      xaAirFnBlkidx(fn),
+      cons("pwf-reopt-done", at)
+    );
+  }
+}
+
 // local
 function xaAirOptLPwfReopt(fn) {
+  const at = xaAirFnAttrs(fn);
   const nm = xaAirFnName(fn);
   const nl = al_len(nm);
-  if (((nl > 5n) &&
+  const blks = xaAirFnBlocks(fn);
+  if ((al_truthy(xaAirPtwColdWrapP(fn)) ||
+    (al_truthy(xaAirVHasAttrP(at, "pwf-reopt-done")) && vecp(blks) && (al_len(blks) >= 120n)))) {
+    return fn;
+  } else if (((nl > 5n) &&
     al_equal(al_sub(nm, al_wrap((nl - 5n)), nl), "__pwf") &&
     al_truthy(xaAirOptLoopEnabledP(fn)))) {
     const f0 = xaAirOptLFnCore(xaAirOptBrSelectFn(fn));
@@ -4788,14 +4901,10 @@ function xaAirOptLPwfReopt(fn) {
     const f3 = xaAirOptBrSelectFn(f2);
     const f4a = ((al_eq(f2, f1b) && al_eq(f3, f2)) ? f3 : xaAirOptLFnCore(f3));
     const f4 = (al_eq(f4a, f3) ? f3 : xaAirOptLicmFn(xaAirOptLFnCore(f4a)));
-    return xaAirOptLO2Post(f4);
+    return xaAirMarkPwfReoptDone(xaAirOptLO2Post(f4));
   } else if (al_truthy(xaAirOptLoopEnabledP(fn))) {
     const r = xaAirOptLShlFactorFn(fn);
-    if (al_eq(r, fn)) {
-      return fn;
-    } else {
-      return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)));
-    }
+    return xaAirMarkPwfReoptDone((al_eq(r, fn) ? fn : xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)))));
   } else {
     return fn;
   }
@@ -4870,7 +4979,7 @@ function xaAirFnsX64TgtP(fns) {
 
 function xaAirOptLFnPostRo(fn, roFns) {
   const f0 = xaAirOptBrSelectFn(xaAirOptSbBatchFn(xaAirOptLvIdTrampFn(xaAirOptLPwfReopt(xaAirOptPwfFnRo(fn, roFns)))));
-  if ((!al_truthy(xaAirOptLoopEnabledP(f0)))) {
+  if (((!al_truthy(xaAirOptLoopEnabledP(f0))) || al_truthy(xaAirPtwColdWrapP(f0)))) {
     return xaAirWproofLCheck(f0);
   } else {
     const f1 = xaAirOptR1Sar3Fn(xaAirOptR1DedupPhiFn(f0));

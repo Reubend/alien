@@ -789,25 +789,26 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
 }
 
 /// Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-[[nodiscard]] std::vector<AlVal> xa_air_opt_fmap_inter_loop(XaAirOptStrList keys, AlMap m1, AlMap m2, std::vector<AlVal> acc) {
-  if (al_list_empty(keys)) {
-    return acc;
-  } else {
-    const auto vn = al_head(keys);
-    const auto fl1 = al_get(m1, vn);
+/// Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+// local
+[[nodiscard]] std::vector<AlVal> xa_air_opt_fmap_inter_fold(AlMap m1, AlMap m2) {
+  return al_map_fold([=](auto acc, auto vn, auto fl1) -> AlVal {
     const auto fl2 = al_get(m2, vn);
     if (al_is_null(fl1) || al_is_null(fl2)) {
-      return xa_air_opt_fmap_inter_loop(al_tail(keys), m1, m2, acc);
+      return acc;
     } else {
-      const auto common = xa_air_opt_facts_inter_loop(fl1, fl2, {});
-      return xa_air_opt_fmap_inter_loop(
-        al_tail(keys),
-        m1,
-        m2,
-        al_if(al_list_empty(common), [&]() { return acc; }, [&]() { return xa_air_opt_fmap_put(acc, vn, common); })
-      );
+      const auto common = xa_air_opt_facts_inter_loop(al_narrow<std::vector<AlVal>>(fl1), fl2, {});
+      if (al_list_empty(common)) {
+        return acc;
+      } else {
+        return xa_air_opt_fmap_put(
+          al_narrow<std::vector<AlVal>>(acc),
+          al_narrow<std::string>(vn),
+          common
+        );
+      }
     }
-  }
+  }, xa_air_opt_fmap_empty(), m1);
 }
 
 /// Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
@@ -1002,9 +1003,9 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
           if ((n1 > xa_air_opt_join_limit()) || (n2 > xa_air_opt_join_limit())) {
             return xa_air_opt_fmap_empty();
           } else if (n1 <= n2) {
-            return xa_air_opt_fmap_inter_loop(al_map_keys(m1), m1, m2, xa_air_opt_fmap_empty());
+            return xa_air_opt_fmap_inter_fold(m1, m2);
           } else {
-            return xa_air_opt_fmap_inter_loop(al_map_keys(m2), m2, m1, xa_air_opt_fmap_empty());
+            return xa_air_opt_fmap_inter_fold(m2, m1);
           }
         }
       }
@@ -1071,25 +1072,17 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-[[nodiscard]] std::vector<AlVal> xa_air_opt_pmap_inter_keys(XaAirOptStrList keys, AlMap m1, AlMap m2, std::vector<AlVal> acc) {
-  if (al_list_empty(keys)) {
-    return acc;
-  } else {
-    const auto k = al_head(keys);
-    const auto h1 = xa_sb_get(k, m1);
+/// Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+// local
+[[nodiscard]] std::vector<AlVal> xa_air_opt_pmap_inter_fold(AlMap m1, AlMap m2) {
+  return al_map_fold([=](auto acc, auto k, auto v1) -> AlVal {
     const auto h2 = xa_sb_get(k, m2);
-    if ((!al_is_null(h1)) && (!al_is_null(h2)) && al_equal(al_tail(h1), al_tail(h2))) {
-      return xa_air_opt_pmap_inter_keys(
-        al_tail(keys),
-        m1,
-        m2,
-        xa_air_opt_pmap_put(acc, k, al_tail(h1))
-      );
+    if ((!al_is_null(h2)) && al_equal(v1, al_tail(h2))) {
+      return xa_air_opt_pmap_add(al_narrow<std::vector<AlVal>>(acc), al_narrow<std::string>(k), v1);
     } else {
-      return xa_air_opt_pmap_inter_keys(al_tail(keys), m1, m2, acc);
+      return acc;
     }
-  }
+  }, xa_air_opt_pmap_empty(), m1);
 }
 
 /// Intersects two persistent-LCA scalar maps at a CFG join point.
@@ -1152,9 +1145,9 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
           if ((n1 > xa_air_opt_join_limit()) || (n2 > xa_air_opt_join_limit())) {
             return xa_air_opt_pmap_empty();
           } else if (n1 <= n2) {
-            return xa_air_opt_pmap_inter_keys(al_map_keys(m1), m1, m2, xa_air_opt_pmap_empty());
+            return xa_air_opt_pmap_inter_fold(m1, m2);
           } else {
-            return xa_air_opt_pmap_inter_keys(al_map_keys(m2), m2, m1, xa_air_opt_pmap_empty());
+            return xa_air_opt_pmap_inter_fold(m2, m1);
           }
         }
       }

@@ -235,25 +235,21 @@ fun xaAirOptFactsInterLoop(fl1: List<Any?>, fl2: List<Any?>, acc: List<Any?>): L
 }
 
 // Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-fun xaAirOptFmapInterLoop(keys: XaAirOptStrList, m1: Map<Any?, Any?>, m2: Map<Any?, Any?>, acc: List<Any?>): List<Any?> {
-    if (keys == null) {
-        return acc
-    } else {
-        val vn = keys.first
-        val fl1 = m1[vn]
+// Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+private fun xaAirOptFmapInterFold(m1: Map<Any?, Any?>, m2: Map<Any?, Any?>): List<Any?> {
+    return run { val mf_fn = { acc, vn, fl1 ->
         val fl2 = m2[vn]
         if (fl1 == null || fl2 == null) {
-            return xaAirOptFmapInterLoop(keys.second, m1, m2, acc)
+            acc
         } else {
             val common = xaAirOptFactsInterLoop(fl1, fl2, null)
-            return xaAirOptFmapInterLoop(
-                keys.second,
-                m1,
-                m2,
-                if (common == null) acc else xaAirOptFmapPut(acc, vn, common)
-            )
+            if (common == null) {
+                acc
+            } else {
+                xaAirOptFmapPut(acc, vn, common)
+            }
         }
-    }
+    }; val mf_init = xaAirOptFmapEmpty(); val mf_map = m1; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
 }
 
 // Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
@@ -438,10 +434,10 @@ fun xaAirOptFmapInter(fm1: List<Any?>, fm2: List<Any?>): List<Any?> {
                             return xaAirOptFmapEmpty()
                         }
                         n1 <= n2 -> {
-                            return xaAirOptFmapInterLoop(mapKeys(m1), m1, m2, xaAirOptFmapEmpty())
+                            return xaAirOptFmapInterFold(m1, m2)
                         }
                         else -> {
-                            return xaAirOptFmapInterLoop(mapKeys(m2), m2, m1, xaAirOptFmapEmpty())
+                            return xaAirOptFmapInterFold(m2, m1)
                         }
                     }
                 }
@@ -509,20 +505,16 @@ fun xaAirOptPmapInterDelta(k1s: XaAirOptStrList, k2: Any?, seen: Map<Any?, Any?>
     }
 }
 
-// Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-fun xaAirOptPmapInterKeys(keys: XaAirOptStrList, m1: Map<Any?, Any?>, m2: Map<Any?, Any?>, acc: List<Any?>): List<Any?> {
-    if (keys == null) {
-        return acc
-    } else {
-        val k = keys.first
-        val h1 = xaSbGet(k, m1)
+// Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+private fun xaAirOptPmapInterFold(m1: Map<Any?, Any?>, m2: Map<Any?, Any?>): List<Any?> {
+    return run { val mf_fn = { acc, k, v1 ->
         val h2 = xaSbGet(k, m2)
-        if (h1 != null && h2 != null && h1.second == h2.second) {
-            return xaAirOptPmapInterKeys(keys.second, m1, m2, xaAirOptPmapPut(acc, k, h1.second))
+        if (h2 != null && v1 == h2.second) {
+            xaAirOptPmapAdd(acc, k, v1)
         } else {
-            return xaAirOptPmapInterKeys(keys.second, m1, m2, acc)
+            acc
         }
-    }
+    }; val mf_init = xaAirOptPmapEmpty(); val mf_map = m1; mf_map.entries.fold(mf_init) { mf_acc, mf_kv -> mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }
 }
 
 // Intersects two persistent-LCA scalar maps at a CFG join point.
@@ -593,10 +585,10 @@ fun xaAirOptPmapInter(pm1: List<Any?>, pm2: List<Any?>): List<Any?> {
                             return xaAirOptPmapEmpty()
                         }
                         n1 <= n2 -> {
-                            return xaAirOptPmapInterKeys(mapKeys(m1), m1, m2, xaAirOptPmapEmpty())
+                            return xaAirOptPmapInterFold(m1, m2)
                         }
                         else -> {
-                            return xaAirOptPmapInterKeys(mapKeys(m2), m2, m1, xaAirOptPmapEmpty())
+                            return xaAirOptPmapInterFold(m2, m1)
                         }
                     }
                 }

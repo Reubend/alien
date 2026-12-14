@@ -647,18 +647,17 @@ func xaAirOptGvnEntrySafeAcrossCallP(_ ent: Any?) -> Any? {
 /// Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 /// whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 /// are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-func xaAirOptGvnFilterKeys(_ keys: Any?, _ src: Any?, _ acc: Any?) -> Any? {
-    if keys == nil {
-        return acc
-    } else {
-        let k = keys.0
-        let h = xaSbGet(k, src)
-        let ent = (h == nil ? nil : h.1)
-        let keep = (ent != nil &&
+/// Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+func xaAirOptGvnFilterMap(_ src: Any?) -> Any? {
+    return ({ let mf_fn = { (acc, k, ent) in
+        if (ent != nil &&
             xaAirOptGvnBarrierSafeKeyP(k) != nil &&
-            xaAirOptGvnEntrySafeAcrossCallP(ent) != nil)
-        return xaAirOptGvnFilterKeys(keys.1, src, (keep != nil ? xaAirOptPmapPut(acc, k, ent) : acc))
-    }
+            xaAirOptGvnEntrySafeAcrossCallP(ent) != nil) {
+            return xaAirOptPmapAdd(acc, k, ent)
+        } else {
+            return acc
+        }
+    }; let mf_init = xaAirOptPmapEmpty(); let mf_map = src; return mf_map.reduce(mf_init) { mf_acc, mf_kv in mf_fn(mf_acc, mf_kv.key, mf_kv.value) } }())
 }
 
 /// Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
@@ -707,7 +706,7 @@ func xaAirOptGvnAvSafe(_ av: Any?) -> Any? {
     } else if Int64(m.count) == 0 {
         return av
     } else {
-        return xaAirOptGvnFilterKeys(mapKeys(m), m, xaAirOptPmapEmpty())
+        return xaAirOptGvnFilterMap(m)
     }
 }
 

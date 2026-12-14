@@ -73,6 +73,16 @@
     cnt
     (count-gt-i32 v (fx+ i 1) thr (if (fx> (i32-vec-ref v i) thr) (fx+ cnt 1) cnt))))
 
+;; Regression for `r9um` edge-arg width/node soundness: merge param fed by a 59-bit shifted fixnum (> 56 bits)
+;; and a non-untaggable bitwise value must preserve exact `-O1 == -O2` value parity without `shl 3` overflow.
+(def- wide-merge-check ((a i64) (b i64) (flag i64) (k i64) (acc i64)) -> i64
+  (if (fx<= k 0)
+    acc
+    (let* ((w59 (fxshl (fxand a 31) 54))
+           (m (if (fx= (fxand (fx+ flag k) 1) 0) w59 (fxxor (fxshl (fxand b 31) 54) 17)))
+           (s (fxshr m 50)))
+      (wide-merge-check (fx+ a 3) (fx+ b 5) flag (fx- k 1) (fx+ acc (fxand s 1023))))))
+
 (def main () -> i64 !io
   (let* ((v0 (fill-i32 (i32-vec-make 16 0) 0 16))
          (v1 (run-bumps v0 0))
@@ -84,8 +94,9 @@
          (md (max-diff-i32 v2 0 0))
          (es (even-sum-i32 v2 0 0))
          (os (odd-sum-i32 v2 0 0))
-         (cg (count-gt-i32 v2 0 20 0)))
-    (print (cat "p12cg:" (str s0) ":" (str s1) ":" (str rv) ":" (str xr) ":" (str md) ":" (str es) ":" (str os) ":" (str cg)))
+         (cg (count-gt-i32 v2 0 20 0))
+         (wm (wide-merge-check 7 13 1 12 0)))
+    (print (cat "p12cg:" (str s0) ":" (str s1) ":" (str rv) ":" (str xr) ":" (str md) ":" (str es) ":" (str os) ":" (str cg) ":" (str wm)))
     0))
 
 (main)

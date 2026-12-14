@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 254 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 260 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_collect_inc_args/4, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1, xa_air_opt_kd_drw/6, xa_air_opt_kd_rem_st/6, xa_air_opt_kd_umagic/4, xa_air_opt_kd_div_rw/3, xa_air_opt_kd_rem_selftest/0, xa_air_r17sf_pred_ents/5, xa_air_opt_r17_unroll_const_fn/1, xa_air_opt_r17_untag_select_fn/1, xa_air_opt_r17_stlf_sink_fn/1, xa_air_r13sg_wg_direct_p/5, xa_air_r13sg_sink_a_fb/4, xa_air_opt_r17_inv_bparam_fn/1, xa_air_opt_r17_ret_param_fns/1]).
+-export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_collect_inc_args/4, xa_air_r5_dom_children/3, xa_air_r5_has_hot_pred_m/2, xa_air_r5_ll_used_pfx/2, xa_air_r5_collect_jb_inc/4, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1, xa_air_opt_kd_drw/6, xa_air_opt_kd_rem_st/6, xa_air_opt_kd_umagic/4, xa_air_opt_kd_div_rw/3, xa_air_opt_kd_rem_selftest/0, xa_air_r17sf_pred_ents/5, xa_air_opt_r17_unroll_const_fn/1, xa_air_opt_r17_untag_select_fn/1, xa_air_opt_r17_stlf_sink_fn/1, xa_air_r13sg_wg_direct_p/5, xa_air_r13sg_sink_a_fb/4, xa_air_opt_r17_inv_bparam_fn/1, xa_air_opt_r17_ret_param_fns/1]).
 
 %% True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 % -spec xa_air_opt_loop_lsr_cold_dom_p(integer(), integer(), any(), any(), integer()) -> any().
@@ -831,6 +831,114 @@ xa_air_r5_collect_inc_args(Blks, B, Nb, M) ->
                     false -> xa_air_r5_inc_ops(xa_air_term_args(Tm), M)
                 end
             )
+    end.
+
+%% Build `idom[b] -> ascending list of direct dom-tree children` in O(nb) for fast dominated-subtree walks.
+% -spec xa_air_r5_dom_children(integer(), any(), any()) -> any().
+xa_air_r5_dom_children(B, Idom, M) ->
+    case (B =< 0) of
+        true -> M;
+        false ->
+            P = maps:get(B, Idom, nil),
+            xa_air_r5_dom_children(
+                al_wrap((B - 1)),
+                Idom,
+                case (P =:= nil orelse P =:= []) of
+                    true -> M;
+                    false -> al_put(M, P, al_cons(B, maps:get(P, M, nil)))
+                end
+            )
+    end.
+
+%% O(deg_in) check whether any predecessor of `b` in `preds-m` is non-cold (`not cold` and `not pwf-cold`).
+% -spec xa_air_r5_has_hot_pred_m(list(), any()) -> boolean().
+xa_air_r5_has_hot_pred_m(Blks, Ps) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> nil;
+        false ->
+            At = xa_air_blk_attrs(al_at(Blks, al_car(Ps))),
+            case ((not al_truthy(xa_air_v_has_attr_p(At, "cold"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "pwf-cold")))) of
+                true -> true;
+                false -> xa_air_r5_has_hot_pred_m(Blks, al_cdr(Ps))
+            end
+    end.
+
+%% O(|m|) unordered `map-fold` collecting already-used `"ll<N>#"` prefixes from `blkidx` or `valtbl`.
+xa_air_r5_ll_used_pfx(M, Acc) ->
+    al_map_fold(fun(U, K, _V) -> S = case is_list(K) of
+        true -> K;
+        false -> al_str(K)
+    end,
+    case ((al_len(S) >= 4) andalso al_truthy(string_eq_at(S, 0, "ll"))) of
+        true ->
+            P = string_find(S, "#", 2),
+            case (P >= 2) of
+                true -> al_put(U, al_sub(S, 0, al_wrap((P + 1))), true);
+                false -> U
+            end;
+        false -> U
+    end end, Acc, M).
+
+%% O(nb) `jump`/`br`-only incoming edge collector: maps `bname -> 'bad` on self-edge or non-jump/br ref, else list of edge arg-lists.
+% local
+xa_air_r5_jb_mark_bad(Ops, M) ->
+    case (Ops =:= nil orelse Ops =:= []) of
+        true -> M;
+        false ->
+            O = al_car(Ops),
+            Tg = xa_air_v_op_tag(O),
+            case (Tg =:= 'blk-ref') of
+                true -> xa_air_r5_jb_mark_bad(al_cdr(Ops), al_put(M, al_str(xa_air_v_op_arg1(O)), bad));
+                false -> case (Tg =:= 'sw-arm') of
+                    true -> xa_air_r5_jb_mark_bad(al_cons(al_nth(2, O), al_cdr(Ops)), M);
+                    false -> xa_air_r5_jb_mark_bad(al_cdr(Ops), M)
+                end
+            end
+    end.
+
+% local
+% -spec xa_air_r5_jb_add_ref(any(), string(), any()) -> any().
+xa_air_r5_jb_add_ref(Ref, Bnm, M) ->
+    case (not (xa_air_v_op_tag(Ref) =:= 'blk-ref')) of
+        true -> M;
+        false ->
+            Tnm = al_str(xa_air_v_op_arg1(Ref)),
+            case (Tnm =:= Bnm) of
+                true -> al_put(M, Tnm, bad);
+                false -> case (maps:get(Tnm, M, nil) =:= bad) of
+                    true -> M;
+                    false -> al_put(M, Tnm, al_cons(xa_air_v_op_arg2(Ref), maps:get(Tnm, M, nil)))
+                end
+            end
+    end.
+
+% -spec xa_air_r5_collect_jb_inc(list(), integer(), integer(), any()) -> any().
+xa_air_r5_collect_jb_inc(Blks, B, Nb, M) ->
+    case (B >= Nb) of
+        true -> M;
+        false ->
+            Blk = al_at(Blks, B),
+            Tm = xa_air_blk_term(Blk),
+            case (Tm =:= nil orelse Tm =:= []) of
+                true -> xa_air_r5_collect_jb_inc(Blks, al_wrap((B + 1)), Nb, M);
+                false ->
+                    Bnm = al_str(xa_air_blk_name(Blk)),
+                    Top = al_str(xa_air_term_op(Tm)),
+                    Tas = xa_air_term_args(Tm),
+                    xa_air_r5_collect_jb_inc(
+                        Blks,
+                        al_wrap((B + 1)),
+                        Nb,
+                        case ((Top =:= "jump") andalso (xa_list_len(Tas) =:= 1)) of
+                            true -> xa_air_r5_jb_add_ref(al_nth(0, Tas), Bnm, M);
+                            false -> case ((Top =:= "br") andalso (xa_list_len(Tas) =:= 3)) of
+                                true -> xa_air_r5_jb_add_ref(al_nth(2, Tas), Bnm, xa_air_r5_jb_add_ref(al_nth(1, Tas), Bnm, M));
+                                false -> xa_air_r5_jb_mark_bad(Tas, M)
+                            end
+                        end
+                    )
+            end
     end.
 
 %% True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
@@ -4275,8 +4383,8 @@ xa_air_opt_r19_simd_early_exit_fn(Fn) ->
         al_truthy(xa_air_v_has_attr_p(At, "ffi-export")) orelse
         al_truthy(xa_air_opt_lv_avx2_p(Fn)) orelse
         al_truthy(xa_air_opt_has_handler_p(Blks, 0, Nb)) orelse
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Bi), "_r19"))) orelse
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Vt), "_r19")))) of
+        (not al_truthy(xa_air_opt_bw_pfx_free_m(Bi, "_r19"))) orelse
+        (not al_truthy(xa_air_opt_bw_pfx_free_m(Vt, "_r19")))) of
         true -> Fn;
         false ->
             M = xa_air_r19ve_match(Fn, Blks, Nb),
@@ -4914,15 +5022,15 @@ xa_air_r20dd_one(Fn, Rd) ->
     P0 = ("_r20d" ++ (al_str(Rd) ++ "x")),
     case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
         (Nb < 6) orelse
-        al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Bi), P0))) orelse
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(maps:keys(Vt), P0)))) of
+        al_truthy(xa_air_v_has_attr_p(At, "opt-size"))) of
         true -> Fn;
         false ->
             PredsM = al_nth(0, xa_air_opt_blks_pri(Blks, Bi)),
             It = xa_air_dbp_inst_tgts_blks(Blks, 0, Nb, #{}),
             Hit = xa_air_r20dd_find_cand(Blks, 1, Nb, Bi, PredsM, It),
-            case (Hit =:= nil orelse Hit =:= []) of
+            case ((Hit =:= nil orelse Hit =:= []) orelse
+                (not al_truthy(xa_air_opt_bw_pfx_free_m(Bi, P0))) orelse
+                (not al_truthy(xa_air_opt_bw_pfx_free_m(Vt, P0)))) of
                 true -> Fn;
                 false ->
                     D1 = al_nth(0, Hit),
@@ -8360,6 +8468,10 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_map_fold(Fn, Init, M) when is_function(Fn, 3), is_map(M) ->
+    maps:fold(fun(K, V, Acc) -> Fn(Acc, K, V) end, Init, M);
+al_map_fold(_, _, _) -> erlang:error(badarg).
 
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->

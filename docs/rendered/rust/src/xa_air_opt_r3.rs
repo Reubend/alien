@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 303 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1583,7 +1583,7 @@ pub fn xa_air_opt_r3_inl_pwf_fns(fns: Val) -> Val {
 
 /// Public R2/R3 post-splice module pass driver (relocated from `xa_air_fmt` to keep it < 3000 LOC).
 pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
-    if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) || al_truthy(&(xa_air_ptw_cold_wrap_p(fn_)))) {
         fn_
     } else {
         let f0a = xa_air_opt_r2_rec_tc_peel_fn(fn_);
@@ -4431,7 +4431,7 @@ fn xa_air_r3pf_rounds(fn_: Val, rem: i64) -> Val {
                 fn_
             } else {
                 let nblks = xa_air_r3pf_apply_blks(blks, 0, nb, nth(0, h), nth(1, h), nth(2, h), nth(3, h), nth(4, h), nth(5, h), nth(6, h), vt, None);
-                let fn1 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, nblks));
+                let fn1 = xa_air_opt_rebuild_fn_bi(fn_, nblks, bi);
                 xa_air_r3pf_rounds(fn1, al_wrap((rem - 1)))
             }
         }
@@ -4439,7 +4439,12 @@ fn xa_air_r3pf_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r3_pred_st_fwd_fn(fn_: Val) -> Val {
-    xa_air_r3pf_rounds(fn_, 12)
+    let f1 = xa_air_r3pf_rounds(fn_, 12);
+    if al_eq(f1, fn_) {
+        fn_
+    } else {
+        xa_air_opt_l_fn_core(f1)
+    }
 }
 
 /// R3-W6A: Dominated-`l.ult` Exact `sar 3` Distribution (`DeltaBlue` 98% of runtime!).
@@ -5811,18 +5816,17 @@ fn xa_air_r3wg_base_off(v: Val, def_m: Val) -> Val {
     }
 }
 
-/// Scan all `l.ult` sites in `blocks[b..nb)` belonging to `dset` matching `(base, lk)`; returns `(list cnt kmin kmax)`.
+/// Scan all `l.ult` sites in `bids` (blocks dominated by `b0`) matching `(base, lk)`; returns `(list cnt kmin kmax)`.
 // local
-fn xa_air_r3wg_scan_dom(blocks: Vec<Val>, b: i64, nb: i64, dset: Val, base: Val, lk: Val, def_m: Val, len_m: Val, cnt: i64, kmin: i64, kmax: i64) -> Val {
-    if (b >= nb) {
+fn xa_air_r3wg_scan_dom(blocks: Vec<Val>, bids: Val, base: Val, lk: Val, def_m: Val, len_m: Val, cnt: i64, kmin: i64, kmax: i64) -> Val {
+    if bids.is_none() {
         vec![cnt, kmin, kmax]
-    } else if ((!dset.contains_key(b)) ||
-        al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "cold")))) {
-        xa_air_r3wg_scan_dom(blocks, al_wrap((b + 1)), nb, dset, base, lk, def_m, len_m, cnt, kmin, kmax)
+    } else if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, head(bids))), "cold"))) {
+        xa_air_r3wg_scan_dom(blocks, tail(bids), base, lk, def_m, len_m, cnt, kmin, kmax)
     } else {
-        let iv = xa_air_blk_insts(al_vec_ref(blocks, b));
+        let iv = xa_air_blk_insts(al_vec_ref(blocks, head(bids)));
         let r = xa_air_r3wg_scan_is(iv, 0, iv.len(), base, lk, def_m, len_m, cnt, kmin, kmax);
-        xa_air_r3wg_scan_dom(blocks, al_wrap((b + 1)), nb, dset, base, lk, def_m, len_m, nth(0, r), nth(1, r), nth(2, r))
+        xa_air_r3wg_scan_dom(blocks, tail(bids), base, lk, def_m, len_m, nth(0, r), nth(1, r), nth(2, r))
     }
 }
 
@@ -5857,25 +5861,35 @@ fn xa_air_r3wg_scan_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, def_m: 
     }
 }
 
-/// Collect `dset` (all blocks dominated by `b0`) and verify no handler/inst-tgts inside `dset` and <= 900 blocks.
-/// Inner `loop-header`s strictly dominated by `b0` have all their back-edges inside `dset` and rename cleanly in `bset-n`.
+/// Collect `dset` (all blocks dominated by `b0`) in O(|dset|) via `dch-m` DFS; returns `(list dset-map bids n)` or nil.
 // local
-fn xa_air_r3wg_dom_set(blocks: Vec<Val>, b: i64, nb: i64, b0: i64, idom: Val, inst_tgts: Val, acc: Val, n: i64) -> Val {
+fn xa_air_r3wg_dom_dfs(blocks: Vec<Val>, wl: Val, dch_m: Val, inst_tgts: Val, acc: Val, bids: Val, n: i64) -> Val {
     if (n > 1500) {
         None
-    } else if (b >= nb) {
-        cons(acc, n)
-    } else if (!(al_truthy(&(xa_air_r1_dom_p(b0, b, idom, nb))))) {
-        xa_air_r3wg_dom_set(blocks, al_wrap((b + 1)), nb, b0, idom, inst_tgts, acc, n)
+    } else if wl.is_none() {
+        vec![acc, bids, n]
     } else {
+        let b = head(wl);
         let blk = al_vec_ref(blocks, b);
         let at = xa_air_blk_attrs(blk);
         if (al_truthy(&(xa_air_v_has_attr_p(at, "handler"))) ||
             inst_tgts.contains_key(xa_air_blk_name(blk).to_string())) {
             None
         } else {
-            xa_air_r3wg_dom_set(blocks, al_wrap((b + 1)), nb, b0, idom, inst_tgts, map_put(acc, b, true), al_wrap((n + 1)))
+            let cs = dch_m.get(b);
+            xa_air_r3wg_dom_dfs(blocks, (if cs.is_none() { tail(wl) } else { xa_append_fast(cs, tail(wl)) }), dch_m, inst_tgts, map_put(acc, b, true), cons(b, bids), al_wrap((n + 1)))
         }
+    }
+}
+
+/// Collect `dset` (all blocks dominated by `b0`) for multi-latch callers; returns `(cons dset-map n)` or nil.
+// local
+fn xa_air_r3wg_dom_set(blocks: Vec<Val>, b: i64, nb: i64, b0: i64, idom: Val, inst_tgts: Val, acc: Val, n: i64) -> Val {
+    let r = xa_air_r3wg_dom_dfs(blocks, vec![b0], xa_air_r5_dom_children(al_wrap((nb - 1)), idom, HashMap::new()), inst_tgts, acc, None, n);
+    if r.is_none() {
+        None
+    } else {
+        cons(nth(0, r), nth(2, r))
     }
 }
 
@@ -5966,7 +5980,7 @@ fn xa_air_r3wg_b0_ult(iv: Vec<Val>, i: i64, n: i64, b0: i64, dpos_m: Val, idom: 
 
 /// Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
 // local
-fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, inst_tgts: Val, dpos_m: Val, def_m: Val, len_m: Val, best: Val) -> Val {
+fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, dch_m: Val, inst_tgts: Val, dpos_m: Val, def_m: Val, len_m: Val, best: Val) -> Val {
     if rpo.is_none() {
         best
     } else {
@@ -5980,36 +5994,37 @@ fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, inst_tgts: Val, 
             al_truthy(&(xa_air_v_has_attr_p(at, "cold"))) ||
             al_truthy(&(xa_air_v_has_attr_p(at, "r3wg-done"))) ||
             inst_tgts.contains_key(xa_air_blk_name(blk).to_string())) {
-            xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, inst_tgts, dpos_m, def_m, len_m, best)
+            xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best)
         } else {
             let iv = xa_air_blk_insts(blk);
             let u = xa_air_r3wg_b0_ult(iv, 0, iv.len(), b0, dpos_m, idom, nb, def_m, len_m);
             if u.is_none() {
-                xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, inst_tgts, dpos_m, def_m, len_m, best)
+                xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, best)
             } else {
                 let sp = nth(0, u);
                 let base = nth(1, u);
                 let lim = nth(2, u);
                 let lk = nth(3, u);
-                let dsr = xa_air_r3wg_dom_set(blocks, 0, nb, b0, idom, inst_tgts, HashMap::new(), 0);
+                let dsr = xa_air_r3wg_dom_dfs(blocks, vec![b0], dch_m, inst_tgts, HashMap::new(), None, 0);
                 let sc = if dsr.is_none() {
                     None
                 } else {
-                    xa_air_r3wg_scan_dom(blocks, 0, nb, head(dsr), base, lk, def_m, len_m, 0, 0, 0)
+                    xa_air_r3wg_scan_dom(blocks, nth(1, dsr), base, lk, def_m, len_m, 0, 0, 0)
                 };
                 let cnt = (if sc.is_none() { 0 } else { nth(0, sc) });
                 let kmin = (if sc.is_none() { 0 } else { nth(1, sc) });
                 let kmax = (if sc.is_none() { 0 } else { nth(2, sc) });
                 let span = al_wrap((kmax - kmin));
                 let lim_ok = ((!(al_eq(xa_air_v_op_tag(lim), sym("imm-i")))) || (xa_air_v_op_arg1(lim) > span));
-                let min_cnt = (if ((!dsr.is_none()) && (tail(dsr) > 400)) { 8 } else { (if ((!dsr.is_none()) && (tail(dsr) > 120)) { 4 } else { 3 }) });
+                let dn = (if dsr.is_none() { 0 } else { nth(2, dsr) });
+                let min_cnt = (if (dn > 400) { 8 } else { (if (dn > 120) { 4 } else { 3 }) });
                 let db = if (al_truthy(&(lim_ok)) && (cnt >= min_cnt) && (span <= 32)) {
-                    xa_air_r3wg_dset(map_keys(head(dsr)), b0, sp, blocks, HashMap::new(), HashMap::new())
+                    xa_air_r3wg_dset(nth(1, dsr), b0, sp, blocks, HashMap::new(), HashMap::new())
                 } else {
                     None
                 };
                 let ok = if (!db.is_none()) {
-                    if al_truthy(&(xa_air_r2u_no_esc(blocks, 0, nb, head(dsr), head(db)))) {
+                    if al_truthy(&(xa_air_r2u_no_esc(blocks, 0, nb, nth(0, dsr), head(db)))) {
                         xa_air_r2u_facts_clean_p(fn_, blocks, head(db))
                     } else {
                         None
@@ -6018,21 +6033,22 @@ fn xa_air_r3wg_pick(rpo: Val, fn_: Val, blocks: Val, idom: Val, inst_tgts: Val, 
                     None
                 };
                 let nbest = if (al_truthy(&(ok)) && (best.is_none() || (cnt > nth(8, best)))) {
-                    vec![b0, sp, base, lim, lk, kmin, kmax, head(dsr), cnt, head(db), tail(db)]
+                    vec![b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, head(db), tail(db)]
                 } else {
                     best
                 };
-                xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, inst_tgts, dpos_m, def_m, len_m, nbest)
+                xa_air_r3wg_pick(tail(rpo), fn_, blocks, idom, dch_m, inst_tgts, dpos_m, def_m, len_m, nbest)
             }
         }
     }
 }
 
-/// Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
+/// Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
+/// returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
 // local
-fn xa_air_r3wg_fold_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, kmin: i64, kmax: i64, def_m: Val, len_m: Val, acc: Val) -> Val {
+fn xa_air_r3wg_fold_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, kmin: i64, kmax: i64, def_m: Val, len_m: Val, acc: Val, fm: Val) -> Val {
     if (i >= n) {
-        xa_air_list_to_vec(reverse(acc))
+        cons(xa_air_list_to_vec(reverse(acc)), fm)
     } else {
         let ins = al_vec_ref(iv, i);
         let as_ = xa_air_inst_args(ins);
@@ -6075,7 +6091,7 @@ fn xa_air_r3wg_fold_is(iv: Vec<Val>, i: i64, n: i64, base: Val, lk: Val, kmin: i
         } else {
             ins
         };
-        xa_air_r3wg_fold_is(iv, al_wrap((i + 1)), n, base, lk, kmin, kmax, def_m, len_m, cons(nins, acc))
+        xa_air_r3wg_fold_is(iv, al_wrap((i + 1)), n, base, lk, kmin, kmax, def_m, len_m, cons(nins, acc), (if al_truthy(&(fold)) { map_put(fm, xa_air_v_dst_name(head(ds)), true) } else { fm }))
     }
 }
 
@@ -6088,18 +6104,42 @@ fn xa_air_r3wg_clone_blks(bids: Val, b0: i64, sp: i64, blocks: Val, vren: Val, b
         let blk = al_vec_ref(blocks, b);
         let iv0 = xa_air_blk_insts(blk);
         let iv1 = (if (b == b0) { xa_air_r1_vec_slice(iv0, sp, iv0.len(), None) } else { iv0 });
-        let iv2 = xa_air_r3wg_fold_is(iv1, 0, iv1.len(), base, lk, kmin, kmax, def_m, len_m, None);
+        let fr = xa_air_r3wg_fold_is(iv1, 0, iv1.len(), base, lk, kmin, kmax, def_m, len_m, None, HashMap::new());
+        let iv2 = head(fr);
+        let fm = tail(fr);
         let nis = xa_air_r2u_ren_insts(iv2, 0, iv2.len(), vren, bset_n, "", "", sfx, None);
         let nps = (if (b == b0) { None } else { xa_air_r2u_ren_dsts(xa_air_blk_params(blk), vren, None) });
         let tm = xa_air_blk_term(blk);
-        let ntm = if tm.is_none() {
+        let tm1 = if ((!tm.is_none()) &&
+                (fm.len() > 0) &&
+                (xa_air_term_op(tm).to_string() == "br") &&
+                al_truthy(&({
+                    let tas = xa_air_term_args(tm);
+                    (
+                        (xa_list_len(tas) == 3) &&
+                        (
+                            al_eq(xa_air_v_op_tag(nth(0, tas)), sym("var")) &&
+                            fm.contains_key(xa_air_v_op_arg1(nth(0, tas)))
+                        )
+                    )
+                }))) {
+            xa_air_mk_term(
+                "jump",
+                vec![nth(1, xa_air_term_args(tm))],
+                xa_air_term_src(tm),
+                xa_air_term_attrs(tm)
+            )
+        } else {
+            tm
+        };
+        let ntm = if tm1.is_none() {
             None
         } else {
             xa_air_mk_term(
-                xa_air_term_op(tm),
-                xa_air_r2u_ren_ops(xa_air_term_args(tm), vren, bset_n, "", "", sfx, None),
-                xa_air_term_src(tm),
-                xa_air_term_attrs(tm)
+                xa_air_term_op(tm1),
+                xa_air_r2u_ren_ops(xa_air_term_args(tm1), vren, bset_n, "", "", sfx, None),
+                xa_air_term_src(tm1),
+                xa_air_term_attrs(tm1)
             )
         };
         let nat = (if (b == b0) { cons("r3wg-done", xa_air_blk_attrs(blk)) } else { xa_air_blk_attrs(blk) });
@@ -6162,7 +6202,8 @@ fn xa_air_r3wg_once(fn_: Val) -> Val {
             let it = xa_air_dbp_inst_tgts_blks(blocks, 0, nb, HashMap::new());
             let sc = xa_air_r1_scan_blks(blocks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new());
             let len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, HashMap::new());
-            let hit = xa_air_r3wg_pick(rpo, fn_, blocks, idom, it, nth(1, sc), nth(0, sc), len_m, None);
+            let dch_m = xa_air_r5_dom_children(al_wrap((nb - 1)), idom, HashMap::new());
+            let hit = xa_air_r3wg_pick(rpo, fn_, blocks, idom, dch_m, it, nth(1, sc), nth(0, sc), len_m, None);
             if hit.is_none() {
                 fn_
             } else {
@@ -6299,7 +6340,7 @@ fn xa_air_r3wg_once(fn_: Val) -> Val {
                 let fblks = xa_air_r3wg_clone_blks(map_keys(dset), b0, sp, blocks, vren, bset_n, sfx, base, lk, kmin, kmax, nth(0, sc), len_m, None);
                 let blks1 = xa_air_r3wg_mark_cold(blocks, 0, nb, b0, hb, l_is, dset, nb0, None);
                 let blks2 = xa_air_opt_l_append_blks(blks1, 0, nb, cons(sblk, fblks), None);
-                xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, blks2))
+                xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn_, blks2))
             }
         }
     }
@@ -6320,7 +6361,12 @@ fn xa_air_r3wg_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r3_win_guard_fn(fn_: Val) -> Val {
-    xa_air_r3wg_rounds(fn_, 8)
+    let f1 = xa_air_r3wg_rounds(fn_, 8);
+    if al_eq(f1, fn_) {
+        fn_
+    } else {
+        xa_air_opt_l_fn_core(f1)
+    }
 }
 
 /// Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.

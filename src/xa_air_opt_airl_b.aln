@@ -423,17 +423,13 @@
 ;; Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 ;; whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 ;; are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-(def xa-air-opt-gvn-filter-keys (keys src acc)
-  (if (null keys)
-    acc
-    (let* ((k (car keys))
-           (h (xa-sb-get k src))
-           (ent (if (null h) nil (cdr h)))
-           (keep (and (not (null ent))
-                      (xa-air-opt-gvn-barrier-safe-key-p k)
-                      (xa-air-opt-gvn-entry-safe-across-call-p ent))))
-      (xa-air-opt-gvn-filter-keys (cdr keys) src
-        (if keep (xa-air-opt-pmap-put acc k ent) acc)))))
+;; Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+(def xa-air-opt-gvn-filter-map (src)
+  (map-fold (lambda (acc k ent)
+              (if (and (not (null ent)) (xa-air-opt-gvn-barrier-safe-key-p k)
+                       (xa-air-opt-gvn-entry-safe-across-call-p ent))
+                (xa-air-opt-pmap-add acc k ent) acc))
+    (xa-air-opt-pmap-empty) src))
 
 ;; Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
 (def xa-air-opt-gvn-filter-pure (pm)
@@ -467,7 +463,7 @@
     (cond
       ((fx> (vec-len av) 3) (vec-ref av 3))
       ((fx= (map-len m) 0) av)
-      (t (xa-air-opt-gvn-filter-keys (map-keys m) m (xa-air-opt-pmap-empty))))))
+      (t (xa-air-opt-gvn-filter-map m)))))
 
 ;; Adds an entry the caller proved absent to a GVN state, mirroring it into the safe pmap when it survives barriers.
 (def xa-air-opt-gvn-av-add (av key ent)

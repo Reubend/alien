@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 276 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 280 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_rec_head_name/1, xa_rec_type_p/1, xa_rec_unique_p/1, xa_rec_key_byte_ok_p/1, xa_rec_key_chars_ok_p/2, xa_rec_kw_name/1, xa_rec_sym_is_p/2, xa_rec_str_lt/2, xa_rec_str_lt_at/3, xa_rec_insert_field/3, xa_rec_malformed/1, xa_rec_parse_field/1, xa_rec_parse_open_tail/1, xa_rec_push_field/2, xa_rec_parse_items/3, xa_rec_parse/1, xa_rec_p_fields/1, xa_rec_p_open/1, xa_rec_p_row/1, xa_rec_depth_lim/0, xa_rec_chk_depth/1, xa_rec_field_keys/2, xa_rec_join_keys/2, xa_rec_low_sym/1, xa_rec_tparam_p/2, xa_rec_canon_sym/2, xa_rec_canon/3, xa_rec_low_sym_or/1, xa_rec_canon_list/4, xa_rec_canon_fields/4, xa_rec_canon_rec/3, xa_rec_code/2, xa_typ_rec_code_p/1, xa_typ_map_like_p/1, xa_rec_code_canon/1, xa_rec_rd_delim_p/1, xa_rec_rd_tok_end/3, xa_rec_rd_bar_end/3, xa_rec_rd_int_p/2, xa_rec_rd_atom/1, xa_rec_rd_token/3, xa_rec_rd_loop/5, xa_rec_code_tree/1, xa_rec_field_code/1, xa_rec_len_names/2, xa_rec_fnv32_loop/3, xa_rec_fnv32/1, xa_rec_hex_digit/1, xa_rec_hex8/3, xa_rec_default_pred_name/1, xa_rec_pred_name/2, xa_rec_field_guard/3, xa_rec_field_read/3, xa_rec_guard_fields/8, xa_rec_nonnil_code_p/1, xa_rec_exact_guard/3, xa_rec_exact_count/3, xa_rec_mono_get/2, xa_rec_field_of/2, xa_rec_code_parse/1, xa_rec_code_fields/1, xa_rec_code_open_p/1, xa_rec_guard_ast/4, xa_rec_pred_call/3, xa_rec_codes_push/2, xa_rec_codes_push_list/2, xa_rec_codes_push_fields/2, xa_rec_codes_close/2, xa_rec_sig_codes/3, xa_rec_insert_str/3, xa_rec_sort_strs/2, xa_rec_assign_names/4, xa_rec_unique_name/3, xa_rec_pred_frecs/5, xa_rec_cmod_add_preds/1, xa_rec_len_occs/2, xa_rec_len_occs_loop/2, xa_rec_roles_push/2, xa_rec_list_last/1, xa_rec_chk_row_roles/4, xa_rec_forms_use_p/1, xa_rec_forms_use_loop/2, xa_rec_kw_lit_p/1, xa_rec_kw_put_p/2, xa_rec_chk_decl_name/1, xa_rec_raw_field_types/1, xa_rec_raw_field_types_loop/2, xa_rec_sort_raw/1, xa_rec_sort_raw_list/2, xa_rec_sort_raw_fields/2, xa_rec_sort_raw_params/2, xa_rec_collect_aliases/2, xa_rec_alias_entry/3, xa_rec_hdr_params/2, xa_rec_refine_target/2, xa_rec_refine_target_loop/3, xa_rec_palias_p/1, xa_rec_palias_app/2, xa_rec_zip_env/3, xa_rec_psubst/2, xa_rec_psubst_list/3, xa_rec_strip_ref/3, xa_rec_strip_ref_core/3, xa_rec_strip_ref_items/4, xa_rec_rf_var/1, xa_rec_refine_fields/9, xa_rec_refine_one/8, xa_rec_refine_pred/7, xa_rec_ref_scan_p/1, xa_rec_ref_scan_loop/2, xa_rec_ref_scan_items/2, xa_rec_param_guard_refine/3, xa_rec_cw_k_p/1, xa_rec_cw_fkind/1, xa_rec_cw_fkind_nonopt/1, xa_rec_cw_fields/1, xa_rec_cw_fields_loop/2, xa_rec_cw_val_ok_p/2, xa_rec_cw_ent/2, xa_rec_cw_field/2, xa_rec_cw_lit_fields_ok_p/2, xa_rec_cw_lit_keys_in_p/2, xa_rec_cw_lit_sat_p/2, xa_rec_cw_sat_p/2, xa_rec_cw_join_any/2, xa_rec_cw_qkey/1, xa_rec_cw_bi_frame/3, xa_rec_cw_lit_keys/2, xa_rec_cw_lit_kind/3, xa_rec_cw_put_kind/4, xa_rec_cw_drop_ent/3, xa_rec_cw_get_kind/4, xa_rec_cw_step/3, xa_rec_cw_fields_memo/2, xa_rec_cw_memo_fill/2, xa_air_l_cw_raw_ctor_kind/3, xa_air_l_cw_vec_lit_kind/2, xa_cwh_plain_kind/0, xa_cwh_plain_k_p/1, xa_cwh_sat_p/2, xa_cwh_elig/5, xa_cwh_elig_p/2, xa_cwh_guards/3, xa_cwh_zip_guards/3, xa_cwh_note/3, xa_cwh_merge/10, xa_cwh_pass/7, xa_cwh_solve/5, xa_cwh_prune/5, xa_cwh_keep/3, xa_cwh_seeds/5, xa_cwh_seed_params/7, xa_cwh_apply_defs/4, xa_cwh_map_facts/3, xa_cwh_wrap_plain/3, xa_cwh_wrap_plain_loop/3, xa_air_opt_gvn_filter_store/4, xa_air_ptw_call_args_ok_p/4, xa_air_opt_bw_ule_dom_p/5, xa_air_any_o2_non_size_p/1, xa_air_opt_l_fn_post_ro/2, xa_air_opt_l_fn_post/1, xa_air_opt_l_fns_pre_loop/2, xa_air_ptw_post_fns_data/2, xa_air_ptw_post_fns_ro/3, xa_air_ptw_post_fns/2, xa_air_dp_sar_exact/2, xa_air_opt_loop_short_trip_p/5, xa_air_ptw_mod_pass/2, xa_be_x64_sw_fallthrough_ret/7, xa_air_opt_l_match_sar3_add/4, xa_air_dp_ult_nonneg_add_p/5, xa_air_r2_sfx_free_p/3, xa_air_r2_pick_sfx/6, xa_air_r2m_ty_sz/1, xa_air_r2m_ty_key/1, xa_air_r2m_kill/5, xa_air_r2m_flatten/4, xa_air_r2m_find/4, xa_air_r2jt_attrs_ok_p/1, xa_air_r2v_def_pos/5, xa_air_r2v_ro_pure_p/1]).
+-export([xa_rec_head_name/1, xa_rec_type_p/1, xa_rec_unique_p/1, xa_rec_key_byte_ok_p/1, xa_rec_key_chars_ok_p/2, xa_rec_kw_name/1, xa_rec_sym_is_p/2, xa_rec_str_lt/2, xa_rec_str_lt_at/3, xa_rec_insert_field/3, xa_rec_malformed/1, xa_rec_parse_field/1, xa_rec_parse_open_tail/1, xa_rec_push_field/2, xa_rec_parse_items/3, xa_rec_parse/1, xa_rec_p_fields/1, xa_rec_p_open/1, xa_rec_p_row/1, xa_rec_depth_lim/0, xa_rec_chk_depth/1, xa_rec_field_keys/2, xa_rec_join_keys/2, xa_rec_low_sym/1, xa_rec_tparam_p/2, xa_rec_canon_sym/2, xa_rec_canon/3, xa_rec_low_sym_or/1, xa_rec_canon_list/4, xa_rec_canon_fields/4, xa_rec_canon_rec/3, xa_rec_code/2, xa_typ_rec_code_p/1, xa_typ_map_like_p/1, xa_rec_code_canon/1, xa_rec_rd_delim_p/1, xa_rec_rd_tok_end/3, xa_rec_rd_bar_end/3, xa_rec_rd_int_p/2, xa_rec_rd_atom/1, xa_rec_rd_token/3, xa_rec_rd_loop/5, xa_rec_code_tree/1, xa_rec_field_code/1, xa_rec_len_names/2, xa_rec_fnv32_loop/3, xa_rec_fnv32/1, xa_rec_hex_digit/1, xa_rec_hex8/3, xa_rec_default_pred_name/1, xa_rec_pred_name/2, xa_rec_field_guard/3, xa_rec_field_read/3, xa_rec_guard_fields/8, xa_rec_nonnil_code_p/1, xa_rec_exact_guard/3, xa_rec_exact_count/3, xa_rec_mono_get/2, xa_rec_field_of/2, xa_rec_code_parse/1, xa_rec_code_fields/1, xa_rec_code_open_p/1, xa_rec_guard_ast/4, xa_rec_pred_call/3, xa_rec_codes_push/2, xa_rec_codes_push_list/2, xa_rec_codes_push_fields/2, xa_rec_codes_close/2, xa_rec_sig_codes/3, xa_rec_insert_str/3, xa_rec_sort_strs/2, xa_rec_assign_names/4, xa_rec_unique_name/3, xa_rec_pred_frecs/5, xa_rec_cmod_add_preds/1, xa_rec_len_occs/2, xa_rec_len_occs_loop/2, xa_rec_roles_push/2, xa_rec_list_last/1, xa_rec_chk_row_roles/4, xa_rec_forms_use_p/1, xa_rec_forms_use_loop/2, xa_rec_kw_lit_p/1, xa_rec_kw_put_p/2, xa_rec_chk_decl_name/1, xa_rec_raw_field_types/1, xa_rec_raw_field_types_loop/2, xa_rec_sort_raw/1, xa_rec_sort_raw_list/2, xa_rec_sort_raw_fields/2, xa_rec_sort_raw_params/2, xa_rec_collect_aliases/2, xa_rec_alias_entry/3, xa_rec_hdr_params/2, xa_rec_refine_target/2, xa_rec_refine_target_loop/3, xa_rec_palias_p/1, xa_rec_palias_app/2, xa_rec_zip_env/3, xa_rec_psubst/2, xa_rec_psubst_list/3, xa_rec_strip_ref/3, xa_rec_strip_ref_core/3, xa_rec_strip_ref_items/4, xa_rec_rf_var/1, xa_rec_refine_fields/9, xa_rec_refine_one/8, xa_rec_refine_pred/7, xa_rec_ref_scan_p/1, xa_rec_ref_scan_loop/2, xa_rec_ref_scan_items/2, xa_rec_param_guard_refine/3, xa_rec_cw_k_p/1, xa_rec_cw_fkind/1, xa_rec_cw_fkind_nonopt/1, xa_rec_cw_fields/1, xa_rec_cw_fields_loop/2, xa_rec_cw_val_ok_p/2, xa_rec_cw_ent/2, xa_rec_cw_field/2, xa_rec_cw_lit_fields_ok_p/2, xa_rec_cw_lit_keys_in_p/2, xa_rec_cw_lit_sat_p/2, xa_rec_cw_sat_p/2, xa_rec_cw_join_any/2, xa_rec_cw_qkey/1, xa_rec_cw_bi_frame/3, xa_rec_cw_lit_keys/2, xa_rec_cw_lit_kind/3, xa_rec_cw_put_kind/4, xa_rec_cw_drop_ent/3, xa_rec_cw_get_kind/4, xa_rec_cw_step/3, xa_rec_cw_fields_memo/2, xa_rec_cw_memo_fill/2, xa_air_l_cw_raw_ctor_kind/3, xa_air_l_cw_vec_lit_kind/2, xa_cwh_plain_kind/0, xa_cwh_plain_k_p/1, xa_cwh_sat_p/2, xa_cwh_elig/5, xa_cwh_elig_p/2, xa_cwh_guards/3, xa_cwh_zip_guards/3, xa_cwh_note/3, xa_cwh_merge/10, xa_cwh_pass/7, xa_cwh_solve/5, xa_cwh_prune/5, xa_cwh_keep/3, xa_cwh_seeds/5, xa_cwh_seed_params/7, xa_cwh_apply_defs/4, xa_cwh_map_facts/3, xa_cwh_wrap_plain/3, xa_cwh_wrap_plain_loop/3, xa_air_opt_gvn_filter_store/4, xa_air_ptw_call_args_ok_p/4, xa_air_ptw_cold_wrap_p/1, xa_air_opt_bw_ule_dom_p/5, xa_air_any_o2_non_size_p/1, xa_air_opt_l_fn_post_ro/2, xa_air_opt_l_fn_post/1, xa_air_opt_l_fns_pre_loop/2, xa_air_ptw_post_fns_data/2, xa_air_ptw_post_fns_ro/3, xa_air_ptw_post_fns/2, xa_air_dp_sar_exact/2, xa_air_opt_loop_short_trip_p/5, xa_air_ptw_mod_pass/2, xa_be_x64_sw_fallthrough_ret/7, xa_air_opt_l_match_sar3_add/4, xa_air_dp_ult_nonneg_add_p/5, xa_air_r2_sfx_free_p/3, xa_air_r2_pick_sfx/6, xa_air_r2m_ty_sz/1, xa_air_r2m_ty_key/1, xa_air_r2m_kill/5, xa_air_r2m_flatten/4, xa_air_r2m_find/4, xa_air_r2jt_attrs_ok_p/1, xa_air_r2v_def_pos/5, xa_air_r2v_ro_pure_p/1]).
 
 %% Lowercased head name of a record type form (`"record"`, `"!record"` or the Wave-T18 borrow `"&record"`), else nil, so callers can test a raw
 %% annotation without parsing it.
@@ -2550,39 +2550,23 @@ xa_air_opt_gvn_store_keep_key_p(K, ValElP, Valtbl) ->
         end
     end.
 
-% local
-xa_air_opt_gvn_filter_store_keys(Ks, Src, ValElP, Valtbl, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false ->
-            K = al_car(Ks),
-            H = xa_sb_get(K, Src),
-            Ent = case (H =:= nil orelse H =:= []) of
-                true -> nil;
-                false -> al_cdr(H)
-            end,
-            xa_air_opt_gvn_filter_store_keys(
-                al_cdr(Ks),
-                Src,
-                ValElP,
-                Valtbl,
-                case ((not (Ent =:= nil orelse Ent =:= [])) andalso
-                    al_truthy(xa_air_opt_gvn_store_keep_key_p(K, ValElP, Valtbl))) of
-                    true -> xa_air_opt_pmap_put(Acc, K, Ent);
-                    false -> Acc
-                end
-            )
-    end.
-
+%% Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
 xa_air_opt_gvn_filter_store(Av, Op, Args, Valtbl) ->
     M = al_at(Av, 0),
-    case (al_len(M) =:= 0) of
+    Spm = xa_air_opt_gvn_av_safe(Av),
+    case ((al_len(M) =:= 0) orelse (al_at(Spm, 0) =:= M)) of
         true -> Av;
         false ->
             ValElP = xa_air_opt_gvn_val_el_store_p(Op, Args, Valtbl),
-            Pm = xa_air_opt_gvn_filter_store_keys(maps:keys(M), M, ValElP, Valtbl, xa_air_opt_pmap_empty()),
-            Spm = xa_air_opt_gvn_av_safe(Av),
-            al_vec([al_at(Pm, 0), al_at(Pm, 1), al_at(Pm, 2), Spm])
+            Pm = al_map_fold(fun(Acc, K, Ent) -> case ((not (Ent =:= nil orelse Ent =:= [])) andalso
+        al_truthy(xa_air_opt_gvn_store_keep_key_p(K, ValElP, Valtbl))) of
+        true -> xa_air_opt_pmap_add(Acc, K, Ent);
+        false -> Acc
+    end end, xa_air_opt_pmap_empty(), M),
+            case (al_at(Pm, 2) =:= al_len(M)) of
+                true -> Av;
+                false -> al_vec([al_at(Pm, 0), al_at(Pm, 1), al_at(Pm, 2), Spm])
+            end
     end.
 
 % local
@@ -4836,65 +4820,191 @@ xa_air_ptw_wrap_orig(Rec) ->
         #{},
         nil,
         #{},
-        xa_air_fn_attrs(Fn)
+        al_cons("ptw-wrap", xa_air_fn_attrs(Fn))
     ),
     xa_air_opt_rebuild_fn(Fn1, Nblks).
 
+%% Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`.
 % local
-xa_air_ptw_apply_fns(Fns, Twins, Conv, RoFns, Retp, Acc, Extra) ->
+xa_air_ptw_apply_one(T0) ->
+    Fn = al_nth(0, T0),
+    Twins = al_nth(1, T0),
+    R = maps:get(xa_air_fn_name(Fn), Twins, nil),
+    case (R =:= nil orelse R =:= []) of
+        true -> [Fn];
+        false -> al_cons(xa_air_ptw_wrap_orig(R), xa_air_ptw_build_twin(R, Twins, al_nth(2, T0), al_nth(3, T0), al_nth(4, T0)))
+    end.
+
+% local
+xa_air_ptw_mk_tasks(Fns, Twins, Conv, RoFns, Retp, Acc) ->
     case (Fns =:= nil orelse Fns =:= []) of
+        true -> xa_air_list_to_vec(lists:reverse(Acc));
+        false ->
+            xa_air_ptw_mk_tasks(
+                al_cdr(Fns),
+                Twins,
+                Conv,
+                RoFns,
+                Retp,
+                al_cons([al_car(Fns), Twins, Conv, RoFns, Retp], Acc)
+            )
+    end.
+
+% local
+% -spec xa_air_ptw_unp(list(), integer(), integer(), any(), any()) -> any().
+xa_air_ptw_unp(V, I, N, Acc, Extra) ->
+    case (I >= N) of
         true -> xa_append_fast(lists:reverse(Acc), lists:reverse(Extra));
         false ->
-            Fn = al_car(Fns),
-            R = maps:get(xa_air_fn_name(Fn), Twins, nil),
-            case (R =:= nil orelse R =:= []) of
-                true -> xa_air_ptw_apply_fns(al_cdr(Fns), Twins, Conv, RoFns, Retp, al_cons(Fn, Acc), Extra);
+            P = al_at(V, I),
+            xa_air_ptw_unp(
+                V,
+                al_wrap((I + 1)),
+                N,
+                al_cons(al_car(P), Acc),
+                case al_null(al_cdr(P)) of
+                    true -> Extra;
+                    false -> al_cons(al_cdr(P), Extra)
+                end
+            )
+    end.
+
+% local
+xa_air_ptw_apply_fns(Fns, Twins, Conv, RoFns, Retp, Acc, Extra) ->
+    case ((Acc =:= nil orelse Acc =:= []) andalso (al_len(Twins) >= 2)) of
+        true ->
+            Rv = pmap_vec(fun xa_air_ptw_apply_one/1, xa_air_ptw_mk_tasks(Fns, Twins, Conv, RoFns, Retp, nil)),
+            xa_air_ptw_unp(Rv, 0, al_len(Rv), nil, nil);
+        false ->
+            case (Fns =:= nil orelse Fns =:= []) of
+                true -> xa_append_fast(lists:reverse(Acc), lists:reverse(Extra));
                 false ->
-                    xa_air_ptw_apply_fns(
-                        al_cdr(Fns),
-                        Twins,
-                        Conv,
-                        RoFns,
-                        Retp,
-                        al_cons(xa_air_ptw_wrap_orig(R), Acc),
-                        al_cons(xa_air_ptw_build_twin(R, Twins, Conv, RoFns, Retp), Extra)
-                    )
+                    Fn = al_car(Fns),
+                    R = maps:get(xa_air_fn_name(Fn), Twins, nil),
+                    case (R =:= nil orelse R =:= []) of
+                        true -> xa_air_ptw_apply_fns(al_cdr(Fns), Twins, Conv, RoFns, Retp, al_cons(Fn, Acc), Extra);
+                        false ->
+                            xa_air_ptw_apply_fns(
+                                al_cdr(Fns),
+                                Twins,
+                                Conv,
+                                RoFns,
+                                Retp,
+                                al_cons(xa_air_ptw_wrap_orig(R), Acc),
+                                al_cons(xa_air_ptw_build_twin(R, Twins, Conv, RoFns, Retp), Extra)
+                            )
+                    end
             end
     end.
 
-%% Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
-%% Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
+%% True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
+% -spec xa_air_ptw_cold_wrap_p(any()) -> boolean().
+xa_air_ptw_cold_wrap_p(Fn) ->
+    case al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "ptw-wrap")) of
+        true ->
+            begin
+                Blks = xa_air_fn_blocks(Fn),
+                case (is_tuple(Blks) andalso element(1, Blks) =:= al_vec) of
+                    true ->
+                        case (al_len(Blks) >= 120) of
+                            true ->
+                                begin
+                                    Gid = maps:get("ptw_go", xa_air_fn_blkidx(Fn), nil),
+                                    case is_number(Gid) of
+                                        true ->
+                                            case (Gid >= 0) of
+                                                true ->
+                                                    case (Gid < al_len(Blks)) of
+                                                        true ->
+                                                            begin
+                                                                Tm = xa_air_blk_term(al_at(Blks, Gid)),
+                                                                As = case (Tm =:= nil orelse Tm =:= []) of
+                                                                    true -> nil;
+                                                                    false -> xa_air_term_args(Tm)
+                                                                end,
+                                                                ((not (Tm =:= nil orelse Tm =:= [])) andalso
+                                                                    (al_str(xa_air_term_op(Tm)) =:= "tailcall") andalso
+                                                                    (is_list(As) andalso As =/= []) andalso
+                                                                    (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
+                                                                    (al_str(xa_air_v_op_arg1(al_car(As))) =:= (al_str(xa_air_fn_name(Fn)) ++ "__pwf")))
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end
+            end;
+        false -> nil
+    end.
+
+%% Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
+% local
+xa_air_mark_pwf_reopt_done(Fn) ->
+    At = xa_air_fn_attrs(Fn),
+    case al_truthy(xa_air_v_has_attr_p(At, "pwf-reopt-done")) of
+        true -> Fn;
+        false ->
+            xa_air_mk_fn(
+                xa_air_fn_name(Fn),
+                xa_air_fn_params(Fn),
+                xa_air_fn_rets(Fn),
+                xa_air_fn_effects(Fn),
+                xa_air_fn_caps(Fn),
+                xa_air_fn_blocks(Fn),
+                xa_air_fn_valtbl(Fn),
+                xa_air_fn_valord(Fn),
+                xa_air_fn_blkidx(Fn),
+                al_cons("pwf-reopt-done", At)
+            )
+    end.
+
 % local
 xa_air_opt_l_pwf_reopt(Fn) ->
+    At = xa_air_fn_attrs(Fn),
     Nm = xa_air_fn_name(Fn),
     Nl = al_len(Nm),
-    case ((Nl > 5) andalso
-        (al_sub(Nm, al_wrap((Nl - 5)), Nl) =:= "__pwf") andalso
-        al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
-        true -> F0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(Fn)),
-        F1 = xa_air_opt_licm_fn(F0),
-        F1b = case (F1 =:= F0) of
-            true -> F1;
-            false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F1))
-        end,
-        F2 = xa_air_opt_bw_fn(xa_air_opt_loop_fn(F1b)),
-        F3 = xa_air_opt_br_select_fn(F2),
-        F4a = case ((F2 =:= F1b) andalso (F3 =:= F2)) of
-            true -> F3;
-            false -> xa_air_opt_l_fn_core(F3)
-        end,
-        F4 = case (F4a =:= F3) of
-            true -> F3;
-            false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F4a))
-        end,
-        xa_air_opt_l_o2_post(F4);
-        false -> case al_truthy(xa_air_opt_loop_enabled_p(Fn)) of
-            true -> R = xa_air_opt_l_shl_factor_fn(Fn),
-            case (R =:= Fn) of
-                true -> Fn;
-                false -> xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(R)))
-            end;
-            false -> Fn
+    Blks = xa_air_fn_blocks(Fn),
+    case (al_truthy(xa_air_ptw_cold_wrap_p(Fn)) orelse
+        (al_truthy(xa_air_v_has_attr_p(At, "pwf-reopt-done")) andalso
+            (is_tuple(Blks) andalso element(1, Blks) =:= al_vec) andalso
+            (al_len(Blks) >= 120))) of
+        true -> Fn;
+        false -> case ((Nl > 5) andalso
+            (al_sub(Nm, al_wrap((Nl - 5)), Nl) =:= "__pwf") andalso
+            al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
+            true -> F0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(Fn)),
+            F1 = xa_air_opt_licm_fn(F0),
+            F1b = case (F1 =:= F0) of
+                true -> F1;
+                false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F1))
+            end,
+            F2 = xa_air_opt_bw_fn(xa_air_opt_loop_fn(F1b)),
+            F3 = xa_air_opt_br_select_fn(F2),
+            F4a = case ((F2 =:= F1b) andalso (F3 =:= F2)) of
+                true -> F3;
+                false -> xa_air_opt_l_fn_core(F3)
+            end,
+            F4 = case (F4a =:= F3) of
+                true -> F3;
+                false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F4a))
+            end,
+            xa_air_mark_pwf_reopt_done(xa_air_opt_l_o2_post(F4));
+            false -> case al_truthy(xa_air_opt_loop_enabled_p(Fn)) of
+                true -> R = xa_air_opt_l_shl_factor_fn(Fn),
+                xa_air_mark_pwf_reopt_done(
+                    case (R =:= Fn) of
+                        true -> Fn;
+                        false -> xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(R)))
+                    end
+                );
+                false -> Fn
+            end
         end
     end.
 
@@ -4971,7 +5081,7 @@ xa_air_fns_x64_tgt_p(Fns) ->
 
 xa_air_opt_l_fn_post_ro(Fn, RoFns) ->
     F0 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(xa_air_opt_lv_id_tramp_fn(xa_air_opt_l_pwf_reopt(xa_air_opt_pwf_fn_ro(Fn, RoFns))))),
-    case (not al_truthy(xa_air_opt_loop_enabled_p(F0))) of
+    case ((not al_truthy(xa_air_opt_loop_enabled_p(F0))) orelse al_truthy(xa_air_ptw_cold_wrap_p(F0))) of
         true -> xa_air_wproof_l_check(F0);
         false ->
             F1 = xa_air_opt_r1_sar3_fn(xa_air_opt_r1_dedup_phi_fn(F0)),
@@ -5705,6 +5815,10 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_map_fold(Fn, Init, M) when is_function(Fn, 3), is_map(M) ->
+    maps:fold(fun(K, V, Acc) -> Fn(Acc, K, V) end, Init, M);
+al_map_fold(_, _, _) -> erlang:error(badarg).
 
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->

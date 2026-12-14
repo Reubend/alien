@@ -161,6 +161,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -2002,15 +2009,16 @@ func xaAirOptBwFind(rpo any, cx any, failed any, budget int64) any {
 	}
 }
 
-// True when no string in `ks` starts with `pfx`.
-func xaAirOptBwPfxFreeP(ks any, pfx any) any {
-	if (ks == nil) {
-		return true
-	} else if alTruthy(stringEqAt(alHead(ks), 0, pfx)) {
-		return nil
-	} else {
-		return xaAirOptBwPfxFreeP(alTail(ks), pfx)
-	}
+// True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+func xaAirOptBwPfxFreeM(m any, pfx string) bool {
+	return alMapFold(func(ok any, k any, _v any) any {
+		if (alTruthy(ok) &&
+			alTruthy(stringEqAt(func() any { if stringp(k) { return k }; return alStr(k) }(), 0, pfx))) {
+			return nil
+		} else {
+			return ok
+		}
+	}, true, m)
 }
 
 // Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
@@ -2019,8 +2027,8 @@ func xaAirOptBwPfxFreeP(ks any, pfx any) any {
 func xaAirOptBwPickPfx(k int64, cx any, fresh any) any {
 	pfx := alCat("bw", alStr(k), "#")
 	if (alTruthy(fresh) ||
-		(alTruthy(xaAirOptBwPfxFreeP(mapKeys(alVecRef(cx, 1)), pfx)) &&
-			alTruthy(xaAirOptBwPfxFreeP(mapKeys(alVecRef(cx, 2)), pfx)))) {
+		(alTruthy(xaAirOptBwPfxFreeM(alVecRef(cx, 1), pfx)) &&
+			alTruthy(xaAirOptBwPfxFreeM(alVecRef(cx, 2), pfx)))) {
 		return pfx
 	} else {
 		return xaAirOptBwPickPfx(alWrap((k + 1)), cx, nil)
@@ -2666,9 +2674,9 @@ func xaAirOptBwRounds(fn any, n int64, cap_2 int64, failed any, fresh any, cx0 a
 				return fresh
 			} else {
 				return alAnd(
-					xaAirOptBwPfxFreeP(mapKeys(alVecRef(cx, 1)), "bw"),
+					xaAirOptBwPfxFreeM(alVecRef(cx, 1), "bw"),
 					func() any {
-						return xaAirOptBwPfxFreeP(mapKeys(alVecRef(cx, 2)), "bw")
+						return xaAirOptBwPfxFreeM(alVecRef(cx, 2), "bw")
 					},
 				)
 			}

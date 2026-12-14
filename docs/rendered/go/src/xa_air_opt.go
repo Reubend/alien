@@ -427,25 +427,22 @@ func xaAirOptFactsInterLoop(fl1 []any, fl2 []any, acc []any) []any {
 }
 
 // Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-func xaAirOptFmapInterLoop(keys XaAirOptStrList, m1 map[any]any, m2 map[any]any, acc []any) []any {
-	if (keys == nil) {
-		return acc
-	} else {
-		vn := alHead(keys)
-		fl1 := alGet(m1, vn)
+// Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+// local
+func xaAirOptFmapInterFold(m1 map[any]any, m2 map[any]any) []any {
+	return alMapFold(func(acc any, vn any, fl1 any) any {
 		fl2 := alGet(m2, vn)
 		if ((fl1 == nil) || (fl2 == nil)) {
-			return xaAirOptFmapInterLoop(alTail(keys), m1, m2, acc)
+			return acc
 		} else {
 			common := xaAirOptFactsInterLoop(fl1, fl2, nil)
-			return xaAirOptFmapInterLoop(
-				alTail(keys),
-				m1,
-				m2,
-				func() any { if (common == nil) { return acc }; return xaAirOptFmapPut(acc, vn, common) }(),
-			)
+			if (common == nil) {
+				return acc
+			} else {
+				return xaAirOptFmapPut(acc, vn, common)
+			}
 		}
-	}
+	}, xaAirOptFmapEmpty(), m1)
 }
 
 // Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
@@ -640,9 +637,9 @@ func xaAirOptFmapInter(fm1 []any, fm2 []any) []any {
 					if ((n1 > xaAirOptJoinLimit()) || (n2 > xaAirOptJoinLimit())) {
 						return xaAirOptFmapEmpty()
 					} else if (n1 <= n2) {
-						return xaAirOptFmapInterLoop(mapKeys(m1), m1, m2, xaAirOptFmapEmpty())
+						return xaAirOptFmapInterFold(m1, m2)
 					} else {
-						return xaAirOptFmapInterLoop(mapKeys(m2), m2, m1, xaAirOptFmapEmpty())
+						return xaAirOptFmapInterFold(m2, m1)
 					}
 				}
 			}
@@ -709,20 +706,17 @@ func xaAirOptPmapInterDelta(k1s XaAirOptStrList, k2 any, seen map[any]any, m1 ma
 	}
 }
 
-// Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-func xaAirOptPmapInterKeys(keys XaAirOptStrList, m1 map[any]any, m2 map[any]any, acc []any) []any {
-	if (keys == nil) {
-		return acc
-	} else {
-		k := alHead(keys)
-		h1 := xaSbGet(k, m1)
+// Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+// local
+func xaAirOptPmapInterFold(m1 map[any]any, m2 map[any]any) []any {
+	return alMapFold(func(acc any, k any, v1 any) any {
 		h2 := xaSbGet(k, m2)
-		if ((!(h1 == nil)) && (!(h2 == nil)) && alEqual(alTail(h1), alTail(h2))) {
-			return xaAirOptPmapInterKeys(alTail(keys), m1, m2, xaAirOptPmapPut(acc, k, alTail(h1)))
+		if ((!(h2 == nil)) && alEqual(v1, alTail(h2))) {
+			return xaAirOptPmapAdd(acc, k, v1)
 		} else {
-			return xaAirOptPmapInterKeys(alTail(keys), m1, m2, acc)
+			return acc
 		}
-	}
+	}, xaAirOptPmapEmpty(), m1)
 }
 
 // Intersects two persistent-LCA scalar maps at a CFG join point.
@@ -785,9 +779,9 @@ func xaAirOptPmapInter(pm1 []any, pm2 []any) []any {
 					if ((n1 > xaAirOptJoinLimit()) || (n2 > xaAirOptJoinLimit())) {
 						return xaAirOptPmapEmpty()
 					} else if (n1 <= n2) {
-						return xaAirOptPmapInterKeys(mapKeys(m1), m1, m2, xaAirOptPmapEmpty())
+						return xaAirOptPmapInterFold(m1, m2)
 					} else {
-						return xaAirOptPmapInterKeys(mapKeys(m2), m2, m1, xaAirOptPmapEmpty())
+						return xaAirOptPmapInterFold(m2, m1)
 					}
 				}
 			}

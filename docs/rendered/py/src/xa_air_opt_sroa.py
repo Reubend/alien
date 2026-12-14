@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 313 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 314 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4566,9 +4566,17 @@ def xa_air_uiv2_ops_has_p(ops, v):
     else:
         return xa_air_uiv2_ops_has_p(tail(ops), v)
 
+# Extracts `(src-bid . arg[pos])` pairs from precomputed `xa-air-sroa-inc-src` edge list in O(deg_in).
+def xa_air_sroa_inc_pos(es, pos: int, acc):
+    if (es is None):
+        return acc
+    else:
+        e = head(es)
+        return xa_air_sroa_inc_pos(tail(es), pos, (cons(cons(head(e), nth(pos, tail(e))), acc) if (pos < xa_list_len(tail(e))) else acc))
+
 # Select all profitable `val (fix)` params of header `hbid` (recording proven `fit60` range flag in element 3).
 # local
-def xa_air_uiv2_pick_params(ps, j: int, hbid: int, hname, body_set, all_ks, blocks, nb, valtbl, frefs, cand_m, acc):
+def xa_air_uiv2_pick_params(ps, j: int, hbid: int, hname, body_set, all_ks, blocks, nb, valtbl, frefs, cand_m, inc_m, acc):
     if (ps is None):
         return reverse(acc)
     else:
@@ -4587,7 +4595,7 @@ def xa_air_uiv2_pick_params(ps, j: int, hbid: int, hname, body_set, all_ks, bloc
             if al_equal(str(xa_air_v_param_type(p)), "val")
             else None
         )
-        eds = (xa_air_uiv2_edges(blocks, 0, nb, hname, j, None) if al_truthy(ok0) else None)
+        eds = (xa_air_sroa_inc_pos(inc_m.get(hname), j, None) if al_truthy(ok0) else None)
         ok1 = (
             ((xa_air_uiv2_eds_vars_p(eds) if pairp(tail(eds)) else None) if pairp(eds) else None)
             if al_truthy(ok0)
@@ -4609,7 +4617,7 @@ def xa_air_uiv2_pick_params(ps, j: int, hbid: int, hname, body_set, all_ks, bloc
             pairp(rg) and
             (al_bool((head(rg) >= -288230376151711744)) and al_bool((tail(rg) <= 288230376151711743)))
         )
-        return xa_air_uiv2_pick_params(tail(ps), al_wrap((j + 1)), hbid, hname, body_set, all_ks, blocks, nb, valtbl, frefs, cand_m, (cons([j, pn, tail(ur), f60], acc) if al_truthy(pays) else acc))
+        return xa_air_uiv2_pick_params(tail(ps), al_wrap((j + 1)), hbid, hname, body_set, all_ks, blocks, nb, valtbl, frefs, cand_m, inc_m, (cons([j, pn, tail(ur), f60], acc) if al_truthy(pays) else acc))
 
 # Returns true when every incoming edge argument in `eds` is a `'var` operand.
 # local
@@ -4994,7 +5002,7 @@ def xa_air_uiv2_join_eds_fw_p(eds, blocks, valtbl, idom):
 
 # Picks non-loop `val` join parameters fed strictly by `l.fix.word` and consumed strictly by `l.val.bits`.
 # local
-def xa_air_uiv2_pick_join(ps, j: int, jbid: int, jname, all_ks, blocks, nb, valtbl, idom, frefs, acc):
+def xa_air_uiv2_pick_join(ps, j: int, jbid: int, jname, all_ks, blocks, nb, valtbl, idom, frefs, inc_m, acc):
     if (ps is None):
         return reverse(acc)
     else:
@@ -5007,7 +5015,7 @@ def xa_air_uiv2_pick_join(ps, j: int, jbid: int, jname, all_ks, blocks, nb, valt
                 (al_bool((not (("uiv2_" + pn) in valtbl))) and al_bool((not (("uiv2s_" + pn) in valtbl))))
             )
         )
-        eds = (xa_air_uiv2_edges(blocks, 0, nb, jname, j, None) if al_truthy(ok0) else None)
+        eds = (xa_air_sroa_inc_pos(inc_m.get(jname), j, None) if al_truthy(ok0) else None)
         ok1 = (
             (
                 (xa_air_uiv2_join_eds_fw_p(eds, blocks, valtbl, idom) if pairp(tail(eds)) else None)
@@ -5023,7 +5031,7 @@ def xa_air_uiv2_pick_join(ps, j: int, jbid: int, jname, all_ks, blocks, nb, valt
             else None
         )
         ok2 = ((al_bool((not al_truthy(tail(ur)))) if al_truthy(head(ur)) else None) if pairp(ur) else None)
-        return xa_air_uiv2_pick_join(tail(ps), al_wrap((j + 1)), jbid, jname, all_ks, blocks, nb, valtbl, idom, frefs, (cons([j, pn, None, None], acc) if al_truthy(ok2) else acc))
+        return xa_air_uiv2_pick_join(tail(ps), al_wrap((j + 1)), jbid, jname, all_ks, blocks, nb, valtbl, idom, frefs, inc_m, (cons([j, pn, None, None], acc) if al_truthy(ok2) else acc))
 
 # True when any non-cold block in `bks` contains a GC-capable call (skip `uiv2` when a hot call forces raw-`i64` spills).
 # local
@@ -5074,20 +5082,20 @@ def xa_air_uiv2_iv_gc_p(iv: list[Any], i: int, n: int):
 
 # Iterates `xa-air-uiv2-pick-params` to a fixpoint so partner-slot chains (p0 -> p1 -> p2) close cleanly.
 # local
-def xa_air_uiv2_pick_fix(bps, h: int, bn, body_set, all_ks, blocks, nb: int, valtbl, frefs, cm, only_pos: int):
+def xa_air_uiv2_pick_fix(bps, h: int, bn, body_set, all_ks, blocks, nb: int, valtbl, frefs, cm, only_pos: int, inc_m):
     if al_num_eq(al_len(cm), 0):
         return None
     else:
-        sel = xa_air_uiv2_filter_pos(xa_air_uiv2_pick_params(bps, 0, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm, None), only_pos)
+        sel = xa_air_uiv2_filter_pos(xa_air_uiv2_pick_params(bps, 0, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm, inc_m, None), only_pos)
         cm1 = xa_air_uiv2_sel_pos_set(sel, {})
         if ((sel is None) or al_num_eq(al_len(cm1), al_len(cm))):
             return sel
         else:
-            return xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm1, only_pos)
+            return xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm1, only_pos, inc_m)
 
 # Finds the first eligible loop header or fixnum join block in `rpo` and unboxes its selected params.
 # local
-def xa_air_uiv2_try_rpo(fn, rpo, all_ks, blocks: list[Any], preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos: int, f60_m):
+def xa_air_uiv2_try_rpo(fn, rpo, all_ks, blocks: list[Any], preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos: int, f60_m, inc_m):
     if (rpo is None):
         return None
     else:
@@ -5140,19 +5148,19 @@ def xa_air_uiv2_try_rpo(fn, rpo, all_ks, blocks: list[Any], preds_m, idom, be_m,
             body_ks = map_keys(body_set)
             hot_gc = xa_air_uiv2_body_hot_gc_p(body_ks, blocks)
             cm0 = ({} if al_truthy(hot_gc) else (map_put({}, only_pos, True) if (only_pos >= 0) else xa_air_uiv2_cand_pos(bps, 0, frefs, valtbl, {})))
-            sel = xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, al_len(blocks), valtbl, frefs, cm0, only_pos)
+            sel = xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, al_len(blocks), valtbl, frefs, cm0, only_pos, inc_m)
             if (sel is None):
-                return xa_air_uiv2_try_rpo(fn, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m)
+                return xa_air_uiv2_try_rpo(fn, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m, inc_m)
             else:
                 return xa_air_uiv2_apply_hdr(fn, blocks, h, bn, body_ks, sel, valtbl, idom, f60_m)
         elif al_truthy(is_join):
-            sel = xa_air_uiv2_pick_join(bps, 0, h, bn, all_ks, blocks, al_len(blocks), valtbl, idom, frefs, None)
+            sel = xa_air_uiv2_pick_join(bps, 0, h, bn, all_ks, blocks, al_len(blocks), valtbl, idom, frefs, inc_m, None)
             if (sel is None):
-                return xa_air_uiv2_try_rpo(fn, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m)
+                return xa_air_uiv2_try_rpo(fn, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m, inc_m)
             else:
                 return xa_air_uiv2_apply_hdr(fn, blocks, h, bn, None, sel, valtbl, idom, f60_m)
         else:
-            return xa_air_uiv2_try_rpo(fn, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m)
+            return xa_air_uiv2_try_rpo(fn, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m, inc_m)
 
 # Filters selected parameter list `sel` to a single slot `only-pos` when non-negative.
 # local
@@ -5196,7 +5204,8 @@ def xa_air_uiv2_rounds(fn, rem: int, only_pos: int, f60_m):
             be_m = xa_air_cs_back_edges(rpo, blocks, blkidx, idom, {})
             frefs = xa_air_uiv_fact_refs(fn, blocks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
             it = xa_air_dbp_inst_tgts_blks(blocks, 0, nb, {})
-            hit = xa_air_uiv2_try_rpo(fn, rpo, rpo, blocks, preds_m, idom, be_m, xa_air_fn_valtbl(fn), frefs, it, only_pos, f60_m)
+            inc_m = xa_air_sroa_inc_src(blocks, 0, nb, {})
+            hit = xa_air_uiv2_try_rpo(fn, rpo, rpo, blocks, preds_m, idom, be_m, xa_air_fn_valtbl(fn), frefs, it, only_pos, f60_m, inc_m)
             if (hit is None):
                 return cons(fn, f60_m)
             else:

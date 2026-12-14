@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 254 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 260 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -46,6 +46,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
@@ -695,6 +701,82 @@ def xa_air_r5_collect_inc_args(blks: list[Any], b: int, nb: int, m):
     else:
         tm = xa_air_blk_term(al_vec_ref(blks, b))
         return xa_air_r5_collect_inc_args(blks, al_wrap((b + 1)), nb, (m if (tm is None) else xa_air_r5_inc_ops(xa_air_term_args(tm), m)))
+
+# Build `idom[b] -> ascending list of direct dom-tree children` in O(nb) for fast dominated-subtree walks.
+def xa_air_r5_dom_children(b: int, idom, m):
+    if (b <= 0):
+        return m
+    else:
+        p = idom.get(b)
+        return xa_air_r5_dom_children(al_wrap((b - 1)), idom, (m if (p is None) else map_put(m, p, cons(b, m.get(p)))))
+
+# O(deg_in) check whether any predecessor of `b` in `preds-m` is non-cold (`not cold` and `not pwf-cold`).
+def xa_air_r5_has_hot_pred_m(blks: list[Any], ps) -> bool:
+    if (ps is None):
+        return None
+    else:
+        at = xa_air_blk_attrs(al_vec_ref(blks, head(ps)))
+        if ((not al_truthy(xa_air_v_has_attr_p(at, "cold"))) and
+            (not al_truthy(xa_air_v_has_attr_p(at, "pwf-cold")))):
+            return True
+        else:
+            return xa_air_r5_has_hot_pred_m(blks, tail(ps))
+
+# O(|m|) unordered `map-fold` collecting already-used `"ll<N>#"` prefixes from `blkidx` or `valtbl`.
+def xa_air_r5_ll_used_pfx(m, acc):
+    return al_map_fold((lambda u, k, _v: (
+        lambda s:
+            (
+                (
+                    lambda p:
+                        (map_put(u, al_sub(s, 0, al_wrap((p + 1))), True) if (p >= 2) else u)
+                )(string_find(s, "#", 2))
+                if ((al_len(s) >= 4) and al_truthy(string_eq_at(s, 0, "ll")))
+                else u
+            )
+    )((k if stringp(k) else str(k)))), acc, m)
+
+# O(nb) `jump`/`br`-only incoming edge collector: maps `bname -> 'bad` on self-edge or non-jump/br ref, else list of edge arg-lists.
+# local
+def xa_air_r5_jb_mark_bad(ops, m):
+    if (ops is None):
+        return m
+    else:
+        o = head(ops)
+        tg = xa_air_v_op_tag(o)
+        if al_eq(tg, sym("blk-ref")):
+            return xa_air_r5_jb_mark_bad(tail(ops), map_put(m, str(xa_air_v_op_arg1(o)), sym("bad")))
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r5_jb_mark_bad(cons(nth(2, o), tail(ops)), m)
+        else:
+            return xa_air_r5_jb_mark_bad(tail(ops), m)
+
+# local
+def xa_air_r5_jb_add_ref(ref, bnm: str, m):
+    if (not al_eq(xa_air_v_op_tag(ref), sym("blk-ref"))):
+        return m
+    else:
+        tnm = str(xa_air_v_op_arg1(ref))
+        if al_equal(tnm, bnm):
+            return map_put(m, tnm, sym("bad"))
+        elif al_eq(m.get(tnm), sym("bad")):
+            return m
+        else:
+            return map_put(m, tnm, cons(xa_air_v_op_arg2(ref), m.get(tnm)))
+
+def xa_air_r5_collect_jb_inc(blks: list[Any], b: int, nb: int, m):
+    if (b >= nb):
+        return m
+    else:
+        blk = al_vec_ref(blks, b)
+        tm = xa_air_blk_term(blk)
+        if (tm is None):
+            return xa_air_r5_collect_jb_inc(blks, al_wrap((b + 1)), nb, m)
+        else:
+            bnm = str(xa_air_blk_name(blk))
+            top = str(xa_air_term_op(tm))
+            tas = xa_air_term_args(tm)
+            return xa_air_r5_collect_jb_inc(blks, al_wrap((b + 1)), nb, (xa_air_r5_jb_add_ref(nth(0, tas), bnm, m) if (al_equal(top, "jump") and al_num_eq(xa_list_len(tas), 1)) else (xa_air_r5_jb_add_ref(nth(2, tas), bnm, xa_air_r5_jb_add_ref(nth(1, tas), bnm, m)) if (al_equal(top, "br") and al_num_eq(xa_list_len(tas), 3)) else xa_air_r5_jb_mark_bad(tas, m))))
 
 # True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
 def xa_air_r5_has_lh_p(blks: list[Any], b: int, nb: int) -> bool:
@@ -3430,8 +3512,8 @@ def xa_air_opt_r19_simd_early_exit_fn(fn):
         al_truthy(xa_air_v_has_attr_p(at, "ffi-export")) or
         al_truthy(xa_air_opt_lv_avx2_p(fn)) or
         al_truthy(xa_air_opt_has_handler_p(blks, 0, nb)) or
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(bi), "_r19"))) or
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(vt), "_r19")))):
+        (not al_truthy(xa_air_opt_bw_pfx_free_m(bi, "_r19"))) or
+        (not al_truthy(xa_air_opt_bw_pfx_free_m(vt, "_r19")))):
         return fn
     else:
         m = xa_air_r19ve_match(fn, blks, nb)
@@ -4003,15 +4085,15 @@ def xa_air_r20dd_one(fn, rd: int):
     p0 = ("_r20d" + (str(rd) + "x"))
     if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
         (nb < 6) or
-        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(bi), p0))) or
-        (not al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(vt), p0)))):
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size"))):
         return fn
     else:
         preds_m = nth(0, xa_air_opt_blks_pri(blks, bi))
         it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, {})
         hit = xa_air_r20dd_find_cand(blks, 1, nb, bi, preds_m, it)
-        if (hit is None):
+        if ((hit is None) or
+            (not al_truthy(xa_air_opt_bw_pfx_free_m(bi, p0))) or
+            (not al_truthy(xa_air_opt_bw_pfx_free_m(vt, p0)))):
             return fn
         else:
             d1 = nth(0, hit)

@@ -310,22 +310,26 @@ function xaAirOptFactsInterLoop(fl1, fl2, acc) {
   }
 }
 
-/** Walks keys in deterministic order to intersect fact lists common to both predecessor maps. */
-/** @param {XaAirOptStrList} keys @param {ReadonlyMap<unknown, unknown>} m1 @param {ReadonlyMap<unknown, unknown>} m2 @param {readonly unknown[]} acc @returns {readonly unknown[]} */
-function xaAirOptFmapInterLoop(keys, m1, m2, acc) {
-  if ((keys === null)) {
-    return acc;
-  } else {
-    const vn = head(keys);
-    const fl1 = (m1.get(vn) ?? null);
+/**
+ * Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
+ * Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+ */
+// local
+/** @param {ReadonlyMap<unknown, unknown>} m1 @param {ReadonlyMap<unknown, unknown>} m2 @returns {readonly unknown[]} */
+function xaAirOptFmapInterFold(m1, m2) {
+  return al_map_fold(((acc, vn, fl1) => {
     const fl2 = (m2.get(vn) ?? null);
     if (((fl1 === null) || (fl2 === null))) {
-      return xaAirOptFmapInterLoop(tail(keys), m1, m2, acc);
+      return acc;
     } else {
       const common = xaAirOptFactsInterLoop(fl1, fl2, null);
-      return xaAirOptFmapInterLoop(tail(keys), m1, m2, ((common === null) ? acc : xaAirOptFmapPut(acc, vn, common)));
+      if ((common === null)) {
+        return acc;
+      } else {
+        return xaAirOptFmapPut(acc, vn, common);
+      }
     }
-  }
+  }), xaAirOptFmapEmpty(), m1);
 }
 
 /**
@@ -489,9 +493,9 @@ function xaAirOptFmapInter(fm1, fm2) {
           if (((n1 > xaAirOptJoinLimit()) || (n2 > xaAirOptJoinLimit()))) {
             return xaAirOptFmapEmpty();
           } else if ((n1 <= n2)) {
-            return xaAirOptFmapInterLoop(mapKeys(m1), m1, m2, xaAirOptFmapEmpty());
+            return xaAirOptFmapInterFold(m1, m2);
           } else {
-            return xaAirOptFmapInterLoop(mapKeys(m2), m2, m1, xaAirOptFmapEmpty());
+            return xaAirOptFmapInterFold(m2, m1);
           }
         }
       }
@@ -556,21 +560,18 @@ function xaAirOptPmapInterDelta(k1s, k2, seen, m1, m2, acc) {
   }
 }
 
-/** Intersects two scalar maps over an explicit key list when LCA fallback triggers. */
-/** @param {XaAirOptStrList} keys @param {ReadonlyMap<unknown, unknown>} m1 @param {ReadonlyMap<unknown, unknown>} m2 @param {readonly unknown[]} acc @returns {readonly unknown[]} */
-function xaAirOptPmapInterKeys(keys, m1, m2, acc) {
-  if ((keys === null)) {
-    return acc;
-  } else {
-    const k = head(keys);
-    const h1 = xaSbGet(k, m1);
+/** Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers. */
+// local
+/** @param {ReadonlyMap<unknown, unknown>} m1 @param {ReadonlyMap<unknown, unknown>} m2 @returns {readonly unknown[]} */
+function xaAirOptPmapInterFold(m1, m2) {
+  return al_map_fold(((acc, k, v1) => {
     const h2 = xaSbGet(k, m2);
-    if (((!(h1 === null)) && (!(h2 === null)) && al_equal(tail(h1), tail(h2)))) {
-      return xaAirOptPmapInterKeys(tail(keys), m1, m2, xaAirOptPmapPut(acc, k, tail(h1)));
+    if (((!(h2 === null)) && al_equal(v1, tail(h2)))) {
+      return xaAirOptPmapAdd(acc, k, v1);
     } else {
-      return xaAirOptPmapInterKeys(tail(keys), m1, m2, acc);
+      return acc;
     }
-  }
+  }), xaAirOptPmapEmpty(), m1);
 }
 
 /** Intersects two persistent-LCA scalar maps at a CFG join point. */
@@ -627,9 +628,9 @@ function xaAirOptPmapInter(pm1, pm2) {
           if (((n1 > xaAirOptJoinLimit()) || (n2 > xaAirOptJoinLimit()))) {
             return xaAirOptPmapEmpty();
           } else if ((n1 <= n2)) {
-            return xaAirOptPmapInterKeys(mapKeys(m1), m1, m2, xaAirOptPmapEmpty());
+            return xaAirOptPmapInterFold(m1, m2);
           } else {
-            return xaAirOptPmapInterKeys(mapKeys(m2), m2, m1, xaAirOptPmapEmpty());
+            return xaAirOptPmapInterFold(m2, m1);
           }
         }
       }

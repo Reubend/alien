@@ -1358,10 +1358,10 @@
     (cond
       ((not (null ip))
        (let ((pre-ins (xa-air-mk-inst (list (list vbnm "i64")) "l.val.bits" (list (list 'var (cdr ip))) nil nil nil)))
-         (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn fn
+         (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn
            (xa-air-r5ub-hoist-inv-blks blks 0 nb hbid hnm k vb-i (car ip) pre-ins nil)))))
       ((fx> hbid 0)
-       (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn fn
+       (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn
          (xa-air-r5ub-rw-blks blks 0 nb hbid hnm k vb-i vbnm t0-m vt (map) nil))))
       (t
        (let* ((b0 (vec-ref blks 0)) (ps0 (xa-air-blk-params b0))
@@ -2437,13 +2437,15 @@
           (if (not (xa-air-r3lp-fn-hdr-safe-p-ex fn0 blks nb lp-m l1)) fn
             (let ((r (xa-air-r3lp-rw-blks blks 0 nb l1 nil nil)))
               (if (cdr r)
-                (xa-air-opt-l-cfg-dce
-                  (xa-air-opt-l-fn-post-ro (xa-air-r2j-loop (xa-air-opt-l-fn-core (xa-air-r6m-sync-fn fn0 (car r))) 16) nil))
+                (let ((sf (xa-air-r6m-sync-fn fn0 (car r))))
+                  (if (xa-air-ptw-cold-wrap-p sf) sf
+                    (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-post-ro (xa-air-r2j-loop (xa-air-opt-l-fn-core sf) 16) nil))))
                 fn))))))))
 
 (def- xa-air-r6m-map-one (f0 lp-m)
   (let* ((f1 (xa-air-r6m-prop-kind-fn f0 lp-m)) (f2 (xa-air-r6m-prop-len-fn f1 lp-m)))
-    (if (and (eq f1 f0) (eq f2 f1)) (cons f0 nil)
+    (if (or (and (eq f1 f0) (eq f2 f1)) (xa-air-ptw-cold-wrap-p f2))
+      (cons f2 (not (eq f2 f0)))
       (let ((f3 (xa-air-r2j-loop (xa-air-opt-r5-cast-addr-fn (xa-air-opt-r5-stride-bce-fn
                   (xa-air-opt-r6-vec-len-opt-fn-ex (xa-air-opt-r3-win-guard-fn f2) lp-m))) 16)))
         (cons f3 (not (eq f3 f0)))))))

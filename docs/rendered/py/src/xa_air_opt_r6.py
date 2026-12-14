@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 215 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -40,6 +40,12 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # local
@@ -562,7 +568,7 @@ def xa_air_r9td_rounds(fn, rem: int):
                 mblk = al_vec_ref(blks, m)
                 dr = xa_air_r9td_dup_preds(preds, blks, mblk, vt, {}, {})
                 nblks = xa_air_r2_apply_edits(blks, 0, nb, head(dr), None)
-                f1 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, nblks)))
+                f1 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, nblks))
                 return xa_air_r9td_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r9_tail_dup_fn(fn):
@@ -573,7 +579,7 @@ def xa_air_opt_r9_tail_dup_fn(fn):
         if al_eq(f1, fn):
             return fn
         else:
-            __th_1 = f1
+            __th_1 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
             __th_2 = xa_air_opt_r5_untag_affine_fn(__th_1)
             __th_3 = xa_air_opt_r4_i32_sar3_fn(__th_2)
             __th_4 = xa_air_opt_r5_cast_addr_fn(__th_3)
@@ -729,17 +735,6 @@ def xa_air_r9um_scan_uses_blks(blks: list[Any], b: int, nb: int, pnm: str, sc: i
                 return xa_air_r9um_scan_uses_blks(blks, al_wrap((b + 1)), nb, pnm, nth(1, r), (map_put(nth(2, r), b, True) if al_truthy(t_hit) else nth(2, r)), frefs)
 
 # local
-def xa_air_r9um_check_ref(ref, mnm: str, pidx: int, sw_m, ut_m, ec: int) -> int:
-    if (al_eq(xa_air_v_op_tag(ref), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(ref)), mnm)):
-        jargs = xa_air_v_op_arg2(ref)
-        if ((pidx < xa_list_len(jargs)) and al_truthy(xa_air_r9um_arg_ok_p(nth(pidx, jargs), sw_m, ut_m))):
-            return al_wrap((ec + 1))
-        else:
-            return -1
-    else:
-        return ec
-
-# local
 def xa_air_r9um_refs_blk_p(as_, mnm: str):
     if (as_ is None):
         return None
@@ -753,41 +748,19 @@ def xa_air_r9um_refs_blk_p(as_, mnm: str):
         else:
             return xa_air_r9um_refs_blk_p(tail(as_), mnm)
 
-# Check ALL incoming edges to `mnm` across `blks`: returns edge count (> 0) if all OK, else -1.
-# Rejects self-edges (`b == mb`) and any non-jump/br terminator that mentions `mnm`.
+# O(deg_in) check over precomputed `jump`/`br` incoming arg-lists `argss` for `r9um` (exact `arg-ok-p` test).
 # local
-def xa_air_r9um_check_edges(blks: list[Any], b: int, nb: int, mb: int, mnm: str, pidx: int, sw_m, ut_m, ec: int) -> int:
-    if (b >= nb):
+def xa_air_r9um_check_argss(argss, pidx: int, sw_m, ut_m, ec: int) -> int:
+    if (argss is None):
         return ec
+    elif ((pidx < xa_list_len(head(argss))) and
+        al_truthy(xa_air_r9um_arg_ok_p(nth(pidx, head(argss)), sw_m, ut_m))):
+        return xa_air_r9um_check_argss(tail(argss), pidx, sw_m, ut_m, al_wrap((ec + 1)))
     else:
-        tm = xa_air_blk_term(al_vec_ref(blks, b))
-        if (tm is None):
-            return xa_air_r9um_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, sw_m, ut_m, ec)
-        else:
-            top = str(xa_air_term_op(tm))
-            tas = xa_air_term_args(tm)
-            if (al_num_eq(b, mb) and al_truthy(xa_air_r9um_refs_blk_p(tas, mnm))):
-                return -1
-            elif (al_equal(top, "jump") and al_num_eq(xa_list_len(tas), 1)):
-                e1 = xa_air_r9um_check_ref(nth(0, tas), mnm, pidx, sw_m, ut_m, ec)
-                if (e1 < 0):
-                    return -1
-                else:
-                    return xa_air_r9um_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, sw_m, ut_m, e1)
-            elif (al_equal(top, "br") and al_num_eq(xa_list_len(tas), 3)):
-                e1 = xa_air_r9um_check_ref(nth(1, tas), mnm, pidx, sw_m, ut_m, ec)
-                e2 = (-1 if (e1 < 0) else xa_air_r9um_check_ref(nth(2, tas), mnm, pidx, sw_m, ut_m, e1))
-                if (e2 < 0):
-                    return -1
-                else:
-                    return xa_air_r9um_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, sw_m, ut_m, e2)
-            elif al_truthy(xa_air_r9um_refs_blk_p(tas, mnm)):
-                return -1
-            else:
-                return xa_air_r9um_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, sw_m, ut_m, ec)
+        return -1
 
 # local
-def xa_air_r9um_find_param(ps, idx: int, b: int, mnm: str, blks: list[Any], nb: int, sw_m, ut_m, frefs):
+def xa_air_r9um_find_param(ps, idx: int, b: int, mnm: str, blks: list[Any], nb: int, sw_m, ut_m, frefs, argss):
     if (ps is None):
         return None
     else:
@@ -796,20 +769,20 @@ def xa_air_r9um_find_param(ps, idx: int, b: int, mnm: str, blks: list[Any], nb: 
         pty = str(xa_air_v_param_type(p))
         pfs = xa_air_v_param_facts(p)
         if (al_equal(pty, "i64") and (pfs is None) and (not (pnm in frefs))):
-            ec = xa_air_r9um_check_edges(blks, 0, nb, b, mnm, idx, sw_m, ut_m, 0)
+            ec = xa_air_r9um_check_argss(argss, idx, sw_m, ut_m, 0)
             if (ec >= 2):
                 ur = xa_air_r9um_scan_uses_blks(blks, 0, nb, pnm, 0, {}, frefs)
                 if (al_truthy(nth(0, ur)) and (nth(1, ur) >= 1)):
                     return [b, mnm, idx, pnm, nth(2, ur)]
                 else:
-                    return xa_air_r9um_find_param(tail(ps), al_wrap((idx + 1)), b, mnm, blks, nb, sw_m, ut_m, frefs)
+                    return xa_air_r9um_find_param(tail(ps), al_wrap((idx + 1)), b, mnm, blks, nb, sw_m, ut_m, frefs, argss)
             else:
-                return xa_air_r9um_find_param(tail(ps), al_wrap((idx + 1)), b, mnm, blks, nb, sw_m, ut_m, frefs)
+                return xa_air_r9um_find_param(tail(ps), al_wrap((idx + 1)), b, mnm, blks, nb, sw_m, ut_m, frefs, argss)
         else:
-            return xa_air_r9um_find_param(tail(ps), al_wrap((idx + 1)), b, mnm, blks, nb, sw_m, ut_m, frefs)
+            return xa_air_r9um_find_param(tail(ps), al_wrap((idx + 1)), b, mnm, blks, nb, sw_m, ut_m, frefs, argss)
 
 # local
-def xa_air_r9um_find(blks: list[Any], b: int, nb: int, pc, it, sw_m, ut_m, frefs):
+def xa_air_r9um_find(blks: list[Any], b: int, nb: int, pc, it, sw_m, ut_m, frefs, jb_m):
     if (b >= nb):
         return None
     else:
@@ -817,20 +790,23 @@ def xa_air_r9um_find(blks: list[Any], b: int, nb: int, pc, it, sw_m, ut_m, frefs
         ats = xa_air_blk_attrs(blk)
         bnm = str(xa_air_blk_name(blk))
         pv = pc.get(b)
+        argss = jb_m.get(bnm)
         if ((b > 0) and
             (not (pv is None)) and
             (pv >= 2) and
+            (not al_eq(argss, sym("bad"))) and
+            pairp(argss) and
             (not (bnm in it)) and
             (not al_truthy(xa_air_v_has_attr_p(ats, "handler"))) and
             (not al_truthy(xa_air_v_has_attr_p(ats, "loop-header"))) and
             pairp(xa_air_blk_params(blk))):
-            hit = xa_air_r9um_find_param(xa_air_blk_params(blk), 0, b, bnm, blks, nb, sw_m, ut_m, frefs)
+            hit = xa_air_r9um_find_param(xa_air_blk_params(blk), 0, b, bnm, blks, nb, sw_m, ut_m, frefs, argss)
             if (not (hit is None)):
                 return hit
             else:
-                return xa_air_r9um_find(blks, al_wrap((b + 1)), nb, pc, it, sw_m, ut_m, frefs)
+                return xa_air_r9um_find(blks, al_wrap((b + 1)), nb, pc, it, sw_m, ut_m, frefs, jb_m)
         else:
-            return xa_air_r9um_find(blks, al_wrap((b + 1)), nb, pc, it, sw_m, ut_m, frefs)
+            return xa_air_r9um_find(blks, al_wrap((b + 1)), nb, pc, it, sw_m, ut_m, frefs, jb_m)
 
 # local
 def xa_air_r9um_set_nth(xs, i: int, nv, k: int, acc):
@@ -969,7 +945,8 @@ def xa_air_r9um_rounds(fn, rem: int):
                 sw_m = nth(0, sc)
                 ut_m = nth(1, sc)
                 frefs = xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
-                hit = xa_air_r9um_find(blks, 1, nb, pc, it, sw_m, ut_m, frefs)
+                jb_m = xa_air_r5_collect_jb_inc(blks, 0, nb, {})
+                hit = xa_air_r9um_find(blks, 1, nb, pc, it, sw_m, ut_m, frefs, jb_m)
                 if (hit is None):
                     return fn
                 else:
@@ -1217,33 +1194,25 @@ def xa_air_r9lf_find(blks: list[Any], b: int, nb: int, bi, pc, it, uc_m, am, fre
                     else:
                         return xa_air_r9lf_find(blks, al_wrap((b + 1)), nb, bi, pc, it, uc_m, am, frefs)
 
+# Batched R9-loadx-fast: collect all disjoint `(b, fi, si)` splits in one scan (1x pc/it/uc-m/am/frefs/rebuild-fn!).
 # local
-def xa_air_r9lf_rounds(fn, rem: int):
-    if (rem <= 0):
-        return fn
+def xa_air_r9lf_batch(blks: list[Any], b: int, nb: int, tail_id: int, bi, vt, pc, it, uc_m, am, frefs, rem: int, used, eds, extra):
+    if ((rem <= 0) or (b >= nb)):
+        return [eds, extra, rem]
     else:
-        blks = xa_air_fn_blocks(fn)
-        nb = al_len(blks)
-        if ((nb < 3) or (not al_truthy(xa_air_r4_no_reg_p(blks, 0, nb)))):
-            return fn
+        hit = xa_air_r9lf_find(blks, b, nb, bi, pc, it, uc_m, am, frefs)
+        if (hit is None):
+            return [eds, extra, rem]
         else:
-            bi = xa_air_fn_blkidx(fn)
-            vt = xa_air_fn_valtbl(fn)
-            pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
-            it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, {})
-            uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
-            am = xa_air_r9lf_scan_add_blks(blks, 0, nb, {})
-            frefs = xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
-            hit = xa_air_r9lf_find(blks, 0, nb, bi, pc, it, uc_m, am, frefs)
-            if (hit is None):
-                return fn
+            hb = nth(0, hit)
+            fi = nth(1, hit)
+            si = nth(2, hit)
+            idx_op = nth(3, hit)
+            has_sx = nth(4, hit)
+            if ((hb in used) or (fi in used) or (si in used)):
+                return xa_air_r9lf_batch(blks, al_wrap((hb + 1)), nb, tail_id, bi, vt, pc, it, uc_m, am, frefs, rem, used, eds, extra)
             else:
-                b = nth(0, hit)
-                fi = nth(1, hit)
-                si = nth(2, hit)
-                idx_op = nth(3, hit)
-                has_sx = nth(4, hit)
-                bblk = al_vec_ref(blks, b)
+                bblk = al_vec_ref(blks, hb)
                 fblk = al_vec_ref(blks, fi)
                 sblk = al_vec_ref(blks, si)
                 fnm = str(xa_air_blk_name(fblk))
@@ -1329,7 +1298,7 @@ def xa_air_r9lf_rounds(fn, rem: int):
                     xa_air_term_attrs(stm)
                 )
                 nbblk = xa_air_mk_blk(
-                    b,
+                    hb,
                     xa_air_blk_name(bblk),
                     xa_air_blk_params(bblk),
                     xa_air_blk_insts(bblk),
@@ -1337,7 +1306,7 @@ def xa_air_r9lf_rounds(fn, rem: int):
                     xa_air_blk_attrs(bblk)
                 )
                 nsblk = xa_air_mk_blk(
-                    nb,
+                    tail_id,
                     xa_air_blk_name(sblk),
                     xa_air_blk_params(sblk),
                     xa_air_blk_insts(sblk),
@@ -1363,17 +1332,44 @@ def xa_air_r9lf_rounds(fn, rem: int):
                     None
                 )
                 soblk = xa_air_mk_blk(
-                    al_wrap((nb + 1)),
+                    al_wrap((tail_id + 1)),
                     sonm,
                     None,
                     xa_air_list_to_vec(so_is),
                     xa_air_mk_term("jump", [[sym("blk-ref"), fnm, [[sym("var"), xs]]]], xa_air_inst_src(ld), None),
                     xa_air_blk_attrs(sblk)
                 )
-                eds = map_put(map_put(map_put({}, b, nbblk), fi, nfblk), si, ffblk)
-                b1 = xa_air_r2_apply_edits(blks, 0, nb, eds, None)
-                b2 = xa_air_list_to_vec(xa_append_fast(reverse(xa_air_opt_gvn_prefix(b1, 0, nb, None)), [nsblk, soblk]))
-                return xa_air_r9lf_rounds(xa_air_opt_rebuild_fn(fn, b2), al_wrap((rem - 1)))
+                bi1 = map_put(map_put(bi, ffnm, True), sonm, True)
+                vt1 = map_put(map_put(map_put(map_put(vt, vf, True), vs, True), xf, True), xs, True)
+                return xa_air_r9lf_batch(blks, al_wrap((hb + 1)), nb, al_wrap((tail_id + 2)), bi1, vt1, pc, it, uc_m, am, frefs, al_wrap((rem - 1)), map_put(map_put(map_put(used, hb, True), fi, True), si, True), map_put(map_put(map_put(eds, hb, nbblk), fi, nfblk), si, ffblk), cons(soblk, cons(nsblk, extra)))
+
+# local
+def xa_air_r9lf_rounds(fn, rem: int):
+    if (rem <= 0):
+        return fn
+    else:
+        blks = xa_air_fn_blocks(fn)
+        nb = al_len(blks)
+        if ((nb < 3) or (not al_truthy(xa_air_r4_no_reg_p(blks, 0, nb)))):
+            return fn
+        else:
+            am = xa_air_r9lf_scan_add_blks(blks, 0, nb, {})
+            if al_num_eq(al_len(am), 0):
+                return fn
+            else:
+                bi = xa_air_fn_blkidx(fn)
+                vt = xa_air_fn_valtbl(fn)
+                pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
+                it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, {})
+                uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
+                frefs = xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
+                br = xa_air_r9lf_batch(blks, 0, nb, nb, bi, vt, pc, it, uc_m, am, frefs, rem, {}, {}, None)
+                if al_num_eq(al_len(nth(0, br)), 0):
+                    return fn
+                else:
+                    b1 = xa_air_r2_apply_edits(blks, 0, nb, nth(0, br), None)
+                    b2 = xa_air_list_to_vec(xa_append_fast(reverse(xa_air_opt_gvn_prefix(b1, 0, nb, None)), reverse(nth(1, br))))
+                    return xa_air_r9lf_rounds(xa_air_opt_rebuild_fn(fn, b2), nth(2, br))
 
 def xa_air_opt_r9_loadx_fast_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
@@ -1745,7 +1741,7 @@ def xa_air_opt_r5_post_mod_data(fns, mod_data):
     fns0 = xa_air_opt_r16_inl_leaf_pwf_fns(fns, ptw_m0)
     ptw_m = (ptw_m0 if al_eq(fns0, fns) else xa_air_r3_ptw_twins_map(fns0))
     bad0 = tail(xa_air_r3lp_scan_c_fns(fns0, {}, dref))
-    lp_m = xa_air_r18lp_collect(fns0, ptw_m, bad0, {}, 8)
+    lp_m = xa_air_r18lp_collect(fns0, ptw_m, bad0, {}, xa_list_len(fns0))
     dead_m = xa_air_r7m_dead_ptw_map_data(fns0, ptw_m, mod_data)
     f1a = (
         fns0
@@ -1836,57 +1832,19 @@ def xa_air_r10fm_scan_fw_blks(blks: list[Any], b: int, nb: int, shl_m, fm):
         iv = xa_air_blk_insts(al_vec_ref(blks, b))
         return xa_air_r10fm_scan_fw_blks(blks, al_wrap((b + 1)), nb, shl_m, xa_air_r10fm_scan_fw_iv(iv, 0, al_len(iv), shl_m, fm))
 
+# O(deg_in) check over precomputed `jump`/`br` incoming arg-lists `argss` for `r10fm`.
 # local
-def xa_air_r10fm_check_ref(ref, mnm: str, pidx: int, fw_m, cnt: int):
-    if (not (al_eq(xa_air_v_op_tag(ref), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(ref)), mnm))):
+def xa_air_r10fm_check_argss(argss, pidx: int, fw_m, cnt: int) -> int:
+    if (argss is None):
         return cnt
-    else:
-        as_ = xa_air_v_op_arg2(ref)
-        if (pidx >= xa_list_len(as_)):
-            return -1
-        else:
-            a = nth(pidx, as_)
-            if (al_eq(xa_air_v_op_tag(a), sym("var")) and (xa_air_v_op_arg1(a) in fw_m)):
-                return al_wrap((cnt + 1))
-            else:
-                return -1
-
-# local
-def xa_air_r10fm_check_edges(blks: list[Any], b: int, nb: int, mb: int, mnm: str, pidx: int, fw_m, cnt: int):
-    if (cnt < 0):
+    elif (pidx >= xa_list_len(head(argss))):
         return -1
-    elif (b >= nb):
-        return cnt
     else:
-        tm = xa_air_blk_term(al_vec_ref(blks, b))
-        if (tm is None):
-            return xa_air_r10fm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, fw_m, cnt)
+        a = nth(pidx, head(argss))
+        if (al_eq(xa_air_v_op_tag(a), sym("var")) and (xa_air_v_op_arg1(a) in fw_m)):
+            return xa_air_r10fm_check_argss(tail(argss), pidx, fw_m, al_wrap((cnt + 1)))
         else:
-            top = str(xa_air_term_op(tm))
-            tas = xa_air_term_args(tm)
-            if (al_equal(top, "jump") and al_num_eq(xa_list_len(tas), 1)):
-                r0 = nth(0, tas)
-                hits = (al_eq(xa_air_v_op_tag(r0), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(r0)), mnm))
-                if (al_truthy(hits) and al_num_eq(b, mb)):
-                    return -1
-                else:
-                    return xa_air_r10fm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, fw_m, xa_air_r10fm_check_ref(r0, mnm, pidx, fw_m, cnt))
-            elif (al_equal(top, "br") and al_num_eq(xa_list_len(tas), 3)):
-                r1 = nth(1, tas)
-                r2 = nth(2, tas)
-                h1 = (al_eq(xa_air_v_op_tag(r1), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(r1)), mnm))
-                h2 = (al_eq(xa_air_v_op_tag(r2), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(r2)), mnm))
-                if ((al_truthy(h1) or al_truthy(h2)) and al_num_eq(b, mb)):
-                    return -1
-                else:
-                    c1 = xa_air_r10fm_check_ref(r1, mnm, pidx, fw_m, cnt)
-                    c2 = (-1 if (c1 < 0) else xa_air_r10fm_check_ref(r2, mnm, pidx, fw_m, c1))
-                    return xa_air_r10fm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, fw_m, c2)
-            else:
-                if al_truthy(xa_air_r9um_refs_blk_p(tas, mnm)):
-                    return -1
-                else:
-                    return xa_air_r10fm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, fw_m, cnt)
+            return -1
 
 # Check whether `pnm` has at least one facts-clean `(l.val.bits pnm)` use, and whether any OTHER use exists!
 # Returns `(cons has-vb has-other)`.
@@ -1928,7 +1886,7 @@ def xa_air_r10fm_uses_blks(fn, blks: list[Any], b: int, nb: int, pnm: str, hvb, 
         return xa_air_r10fm_uses_blks(fn, blks, al_wrap((b + 1)), nb, pnm, head(r), al_or(tail(r), lambda: tu))
 
 # local
-def xa_air_r10fm_find_ps(fn, blks: list[Any], nb: int, mb: int, mnm: str, ps, pidx: int, fw_m):
+def xa_air_r10fm_find_ps(fn, blks: list[Any], nb: int, mb: int, mnm: str, ps, pidx: int, fw_m, frefs, argss):
     if (ps is None):
         return None
     else:
@@ -1936,18 +1894,18 @@ def xa_air_r10fm_find_ps(fn, blks: list[Any], nb: int, mb: int, mnm: str, ps, pi
         pnm = xa_air_v_param_name(p)
         if (al_equal(str(xa_air_v_param_type(p)), "val") and
             (xa_air_v_param_facts(p) is None) and
-            al_truthy(xa_air_r2u_facts_clean_p(fn, blks, map_put({}, pnm, True))) and
-            (xa_air_r10fm_check_edges(blks, 0, nb, mb, mnm, pidx, fw_m, 0) >= 2)):
+            (not (pnm in frefs)) and
+            (xa_air_r10fm_check_argss(argss, pidx, fw_m, 0) >= 2)):
             ur = xa_air_r10fm_uses_blks(fn, blks, 0, nb, pnm, None, None)
             if al_truthy(head(ur)):
                 return [mb, mnm, pidx, pnm, tail(ur)]
             else:
-                return xa_air_r10fm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), fw_m)
+                return xa_air_r10fm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), fw_m, frefs, argss)
         else:
-            return xa_air_r10fm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), fw_m)
+            return xa_air_r10fm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), fw_m, frefs, argss)
 
 # local
-def xa_air_r10fm_find(fn, blks: list[Any], b: int, nb: int, pc, it, fw_m):
+def xa_air_r10fm_find(fn, blks: list[Any], b: int, nb: int, pc, it, fw_m, frefs, jb_m):
     if (b >= nb):
         return None
     else:
@@ -1956,18 +1914,21 @@ def xa_air_r10fm_find(fn, blks: list[Any], b: int, nb: int, pc, it, fw_m):
         at = xa_air_blk_attrs(blk)
         ps = xa_air_blk_params(blk)
         k = (lambda c: (0 if (c is None) else c))(pc.get(b))
+        argss = jb_m.get(bnm)
         if ((ps is None) or
             (k < 2) or
+            al_eq(argss, sym("bad")) or
+            (argss is None) or
             al_truthy(xa_air_v_has_attr_p(at, "loop-header")) or
             al_truthy(xa_air_v_has_attr_p(at, "handler")) or
             (bnm in it)):
-            return xa_air_r10fm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, fw_m)
+            return xa_air_r10fm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, fw_m, frefs, jb_m)
         else:
-            hit = xa_air_r10fm_find_ps(fn, blks, nb, b, bnm, ps, 0, fw_m)
+            hit = xa_air_r10fm_find_ps(fn, blks, nb, b, bnm, ps, 0, fw_m, frefs, argss)
             if (not (hit is None)):
                 return hit
             else:
-                return xa_air_r10fm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, fw_m)
+                return xa_air_r10fm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, fw_m, frefs, jb_m)
 
 # local
 def xa_air_r10fm_rw_ref(ref, mnm: str, pidx: int, fw_m):
@@ -2078,10 +2039,17 @@ def xa_air_r10fm_rounds(fn, rem: int, chg):
                 sw_m = nth(0, xa_air_r5ua_scan_rpo(rpo, blks, vt, {}, {}, {}, {}))
                 i32f_m = xa_air_r11ss_collect_i32f(blks, 0, nb, {})
                 i32_m = head(xa_air_r11ss_fix(blks, nb, it, vt, i32f_m, {}, {}, 4))
-                sw2 = xa_air_r12fs_i32_to_sw(map_keys(i32_m), sw_m)
+                sw2 = al_map_fold((lambda acc, k, _v: map_put(acc, k, 32)), sw_m, i32_m)
                 shl_m = xa_air_r10fm_scan_shl_blks(blks, 0, nb, sw2, {})
                 fw_m = ({} if al_num_eq(al_len(shl_m), 0) else xa_air_r10fm_scan_fw_blks(blks, 0, nb, shl_m, {}))
-                hit = (None if al_num_eq(al_len(fw_m), 0) else xa_air_r10fm_find(fn, blks, 1, nb, pc, it, fw_m))
+                hit = (
+                    None
+                    if al_num_eq(al_len(fw_m), 0)
+                    else (
+                        lambda frefs, jb_m:
+                            xa_air_r10fm_find(fn, blks, 1, nb, pc, it, fw_m, frefs, jb_m)
+                    )(xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {})), xa_air_r5_collect_jb_inc(blks, 0, nb, {}))
+                )
                 if (hit is None):
                     return cons(fn, chg)
                 else:
@@ -2371,39 +2339,21 @@ def xa_air_r10se_find_inst(iv: list[Any], i: int, n: int, uc_m, frefs, cond_nm, 
         else:
             return xa_air_r10se_find_inst(iv, al_wrap((i + 1)), n, uc_m, frefs, cond_nm, t_vs, f_vs)
 
-# True when block `b` has at least one non-cold predecessor (so we never split cold-only blocks into hot code!).
 # local
-def xa_air_r10se_has_hot_pred_p(blks: list[Any], p: int, nb: int, bnm: str):
-    if (p >= nb):
-        return None
-    else:
-        blk = al_vec_ref(blks, p)
-        at = xa_air_blk_attrs(blk)
-        tm = xa_air_blk_term(blk)
-        if ((not (tm is None)) and
-            (not al_truthy(xa_air_v_has_attr_p(at, "cold"))) and
-            (not al_truthy(xa_air_v_has_attr_p(at, "pwf-cold"))) and
-            al_truthy(xa_air_r9um_refs_blk_p(xa_air_term_args(tm), bnm))):
-            return True
-        else:
-            return xa_air_r10se_has_hot_pred_p(blks, al_wrap((p + 1)), nb, bnm)
-
-# local
-def xa_air_r10se_find(blks: list[Any], b: int, nb: int, bi, uc_m, frefs):
+def xa_air_r10se_find(blks: list[Any], b: int, nb: int, bi, uc_m, frefs, preds_m):
     if (b >= nb):
         return None
     else:
         blk = al_vec_ref(blks, b)
         at = xa_air_blk_attrs(blk)
         tm = xa_air_blk_term(blk)
-        bnm = str(xa_air_blk_name(blk))
         if ((tm is None) or
+            (not al_equal(str(xa_air_term_op(tm)), "br")) or
+            (not al_num_eq(xa_list_len(xa_air_term_args(tm)), 3)) or
             al_truthy(xa_air_v_has_attr_p(at, "cold")) or
             al_truthy(xa_air_v_has_attr_p(at, "pwf-cold")) or
-            ((b > 0) and (not al_truthy(xa_air_r10se_has_hot_pred_p(blks, 0, nb, bnm)))) or
-            (not al_equal(str(xa_air_term_op(tm)), "br")) or
-            (not al_num_eq(xa_list_len(xa_air_term_args(tm)), 3))):
-            return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs)
+            ((b > 0) and (not al_truthy(xa_air_r5_has_hot_pred_m(blks, preds_m.get(b)))))):
+            return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs, preds_m)
         else:
             tas = xa_air_term_args(tm)
             c0 = nth(0, tas)
@@ -2412,7 +2362,7 @@ def xa_air_r10se_find(blks: list[Any], b: int, nb: int, bi, uc_m, frefs):
             if ((not al_eq(xa_air_v_op_tag(rt), sym("blk-ref"))) or
                 (not al_eq(xa_air_v_op_tag(rf), sym("blk-ref"))) or
                 al_equal(str(xa_air_v_op_arg1(rt)), str(xa_air_v_op_arg1(rf)))):
-                return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs)
+                return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs, preds_m)
             else:
                 cnm = (xa_air_v_op_arg1(c0) if al_eq(xa_air_v_op_tag(c0), sym("var")) else "")
                 tvs = xa_air_r4_collect_vars_ops(xa_air_v_op_arg2(rt), {})
@@ -2420,7 +2370,7 @@ def xa_air_r10se_find(blks: list[Any], b: int, nb: int, bi, uc_m, frefs):
                 iv = xa_air_blk_insts(blk)
                 ih = xa_air_r10se_find_inst(iv, 0, al_len(iv), uc_m, frefs, cnm, tvs, fvs)
                 if (ih is None):
-                    return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs)
+                    return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs, preds_m)
                 else:
                     is_t = nth(2, ih)
                     tgt_nm = str(xa_air_v_op_arg1((rt if al_truthy(is_t) else rf)))
@@ -2429,7 +2379,7 @@ def xa_air_r10se_find(blks: list[Any], b: int, nb: int, bi, uc_m, frefs):
                         al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blks, ti)), "loop-header"))):
                         return [b, nth(0, ih), is_t]
                     else:
-                        return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs)
+                        return xa_air_r10se_find(blks, al_wrap((b + 1)), nb, bi, uc_m, frefs, preds_m)
 
 # local
 def xa_air_r10se_ins_after(blks: list[Any], i: int, nb: int, at: int, nb1, nb2, acc):
@@ -2458,9 +2408,10 @@ def xa_air_r10se_rounds(fn, rem: int):
             return fn
         else:
             bi = xa_air_fn_blkidx(fn)
+            preds_m = nth(0, xa_air_opt_blks_pri(blks, bi))
             uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
             frefs = xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
-            hit = xa_air_r10se_find(blks, 0, nb, bi, uc_m, frefs)
+            hit = xa_air_r10se_find(blks, 0, nb, bi, uc_m, frefs, preds_m)
             if (hit is None):
                 return fn
             else:
@@ -3454,61 +3405,23 @@ def xa_air_r12nm_heq7_iv(iv: list[Any], i: int, n: int, vb: str):
         else:
             return xa_air_r12nm_heq7_iv(iv, al_wrap((i + 1)), n, vb)
 
+# O(deg_in) check over precomputed `jump`/`br` incoming arg-lists `argss` for `r12nm`.
 # local
-def xa_air_r12nm_check_ref(ref, mnm: str, pidx: int, cm, sm, cnt: int):
-    if (not (al_eq(xa_air_v_op_tag(ref), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(ref)), mnm))):
+def xa_air_r12nm_check_argss(argss, pidx: int, cm, sm, cnt: int) -> int:
+    if (argss is None):
         return cnt
-    else:
-        as_ = xa_air_v_op_arg2(ref)
-        if (pidx >= xa_list_len(as_)):
-            return -1
-        else:
-            a = nth(pidx, as_)
-            if (al_eq(xa_air_v_op_tag(a), sym("var")) and
-                ((xa_air_v_op_arg1(a) in cm) or (xa_air_v_op_arg1(a) in sm))):
-                return al_wrap((cnt + 1))
-            else:
-                return -1
-
-# local
-def xa_air_r12nm_check_edges(blks: list[Any], b: int, nb: int, mb: int, mnm: str, pidx: int, cm, sm, cnt: int):
-    if (cnt < 0):
+    elif (pidx >= xa_list_len(head(argss))):
         return -1
-    elif (b >= nb):
-        return cnt
     else:
-        tm = xa_air_blk_term(al_vec_ref(blks, b))
-        if (tm is None):
-            return xa_air_r12nm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, cm, sm, cnt)
+        a = nth(pidx, head(argss))
+        if (al_eq(xa_air_v_op_tag(a), sym("var")) and
+            ((xa_air_v_op_arg1(a) in cm) or (xa_air_v_op_arg1(a) in sm))):
+            return xa_air_r12nm_check_argss(tail(argss), pidx, cm, sm, al_wrap((cnt + 1)))
         else:
-            top = str(xa_air_term_op(tm))
-            tas = xa_air_term_args(tm)
-            if (al_equal(top, "jump") and al_num_eq(xa_list_len(tas), 1)):
-                r0 = nth(0, tas)
-                h = (al_eq(xa_air_v_op_tag(r0), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(r0)), mnm))
-                if (al_truthy(h) and al_num_eq(b, mb)):
-                    return -1
-                else:
-                    return xa_air_r12nm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, cm, sm, xa_air_r12nm_check_ref(r0, mnm, pidx, cm, sm, cnt))
-            elif (al_equal(top, "br") and al_num_eq(xa_list_len(tas), 3)):
-                r1 = nth(1, tas)
-                r2 = nth(2, tas)
-                h1 = (al_eq(xa_air_v_op_tag(r1), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(r1)), mnm))
-                h2 = (al_eq(xa_air_v_op_tag(r2), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(r2)), mnm))
-                if ((al_truthy(h1) or al_truthy(h2)) and al_num_eq(b, mb)):
-                    return -1
-                else:
-                    c1 = xa_air_r12nm_check_ref(r1, mnm, pidx, cm, sm, cnt)
-                    c2 = (-1 if (c1 < 0) else xa_air_r12nm_check_ref(r2, mnm, pidx, cm, sm, c1))
-                    return xa_air_r12nm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, cm, sm, c2)
-            else:
-                if al_truthy(xa_air_r9um_refs_blk_p(tas, mnm)):
-                    return -1
-                else:
-                    return xa_air_r12nm_check_edges(blks, al_wrap((b + 1)), nb, mb, mnm, pidx, cm, sm, cnt)
+            return -1
 
 # local
-def xa_air_r12nm_find_ps(fn, blks: list[Any], nb: int, mb: int, mnm: str, ps, pidx: int, uc_m, cm, sm):
+def xa_air_r12nm_find_ps(fn, blks: list[Any], nb: int, mb: int, mnm: str, ps, pidx: int, uc_m, cm, sm, frefs, argss):
     if (ps is None):
         return None
     else:
@@ -3517,21 +3430,21 @@ def xa_air_r12nm_find_ps(fn, blks: list[Any], nb: int, mb: int, mnm: str, ps, pi
         if (al_equal(str(xa_air_v_param_type(p)), "val") and
             (xa_air_v_param_facts(p) is None) and
             al_equal(uc_m.get(pnm), 1) and
-            al_truthy(xa_air_r2u_facts_clean_p(fn, blks, map_put({}, pnm, True))) and
-            (xa_air_r12nm_check_edges(blks, 0, nb, mb, mnm, pidx, cm, sm, 0) >= 2)):
+            (not (pnm in frefs)) and
+            (xa_air_r12nm_check_argss(argss, pidx, cm, sm, 0) >= 2)):
             vb = xa_air_r12nm_find_vb(blks, 0, nb, pnm)
             if ((not (vb is None)) and
                 al_equal(uc_m.get(vb), 1) and
-                al_truthy(xa_air_r2u_facts_clean_p(fn, blks, map_put({}, vb, True))) and
+                (not (vb in frefs)) and
                 al_truthy(xa_air_r12nm_has_eq7_blks(blks, 0, nb, vb))):
                 return [mb, mnm, pidx, pnm, vb]
             else:
-                return xa_air_r12nm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), uc_m, cm, sm)
+                return xa_air_r12nm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), uc_m, cm, sm, frefs, argss)
         else:
-            return xa_air_r12nm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), uc_m, cm, sm)
+            return xa_air_r12nm_find_ps(fn, blks, nb, mb, mnm, tail(ps), al_wrap((pidx + 1)), uc_m, cm, sm, frefs, argss)
 
 # local
-def xa_air_r12nm_find(fn, blks: list[Any], b: int, nb: int, pc, it, uc_m, cm, sm):
+def xa_air_r12nm_find(fn, blks: list[Any], b: int, nb: int, pc, it, uc_m, cm, sm, frefs, jb_m):
     if (b >= nb):
         return None
     else:
@@ -3540,18 +3453,21 @@ def xa_air_r12nm_find(fn, blks: list[Any], b: int, nb: int, pc, it, uc_m, cm, sm
         at = xa_air_blk_attrs(blk)
         ps = xa_air_blk_params(blk)
         k = (lambda c: (0 if (c is None) else c))(pc.get(b))
+        argss = jb_m.get(bnm)
         if ((ps is None) or
             (k < 2) or
+            al_eq(argss, sym("bad")) or
+            (argss is None) or
             al_truthy(xa_air_v_has_attr_p(at, "loop-header")) or
             al_truthy(xa_air_v_has_attr_p(at, "handler")) or
             (bnm in it)):
-            return xa_air_r12nm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, uc_m, cm, sm)
+            return xa_air_r12nm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, uc_m, cm, sm, frefs, jb_m)
         else:
-            hit = xa_air_r12nm_find_ps(fn, blks, nb, b, bnm, ps, 0, uc_m, cm, sm)
+            hit = xa_air_r12nm_find_ps(fn, blks, nb, b, bnm, ps, 0, uc_m, cm, sm, frefs, argss)
             if (not (hit is None)):
                 return hit
             else:
-                return xa_air_r12nm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, uc_m, cm, sm)
+                return xa_air_r12nm_find(fn, blks, al_wrap((b + 1)), nb, pc, it, uc_m, cm, sm, frefs, jb_m)
 
 # local
 def xa_air_r12nm_rw_ref(ref, mnm: str, pidx: int, cm, sm, vt, tk):
@@ -3756,7 +3672,14 @@ def xa_air_r12nm_rounds(fn, rem: int):
             uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
             cm = xa_air_r12nm_scan_c_blks(blks, 0, nb, {})
             sm = ({} if al_num_eq(al_len(cm), 0) else xa_air_r12nm_scan_s_blks(blks, 0, nb, cm, {}))
-            hit = (None if al_num_eq(al_len(cm), 0) else xa_air_r12nm_find(fn, blks, 1, nb, pc, it, uc_m, cm, sm))
+            hit = (
+                None
+                if al_num_eq(al_len(cm), 0)
+                else (
+                    lambda frefs, jb_m:
+                        xa_air_r12nm_find(fn, blks, 1, nb, pc, it, uc_m, cm, sm, frefs, jb_m)
+                )(xa_air_uiv_fact_refs(fn, blks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {})), xa_air_r5_collect_jb_inc(blks, 0, nb, {}))
+            )
             if (hit is None):
                 return fn
             else:
@@ -3770,14 +3693,18 @@ def xa_air_r12nm_rounds(fn, rem: int):
                     if al_truthy(nth(2, fr))
                     else b1v
                 )
-                f2 = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f1, b2)))
+                f2 = xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(f1, b2))
                 return xa_air_r12nm_rounds(f2, al_wrap((rem - 1)))
 
 def xa_air_opt_r12_unbox_nil_mparam_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return xa_air_r12nm_rounds(fn, 4)
+        f1 = xa_air_r12nm_rounds(fn, 4)
+        if al_eq(f1, fn):
+            return fn
+        else:
+            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
 
 # local
 def xa_air_r13_idom_get(idom, b: int):
@@ -3956,18 +3883,18 @@ def xa_air_r13sg_match_chain(iv: list[Any], n: int, cnm: str, vt):
                                 return None
 
 # local
-def xa_air_r13sg_match_blk(fn, blks: list[Any], b: int, nb: int, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m):
+def xa_air_r13sg_match_blk(fn, blks: list[Any], b: int, nb: int, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m):
     blk = al_vec_ref(blks, b)
     at = xa_air_blk_attrs(blk)
     tm = xa_air_blk_term(blk)
     bnm = str(xa_air_blk_name(blk))
     if ((tm is None) or
+        (not al_equal(str(xa_air_term_op(tm)), "br")) or
+        (not al_num_eq(xa_list_len(xa_air_term_args(tm)), 3)) or
         (bnm in it) or
         al_truthy(xa_air_v_has_attr_p(at, "cold")) or
         al_truthy(xa_air_v_has_attr_p(at, "pwf-cold")) or
-        ((b > 0) and (not al_truthy(xa_air_r10se_has_hot_pred_p(blks, 0, nb, bnm)))) or
-        (not al_equal(str(xa_air_term_op(tm)), "br")) or
-        (not al_num_eq(xa_list_len(xa_air_term_args(tm)), 3))):
+        ((b > 0) and (not al_truthy(xa_air_r5_has_hot_pred_m(blks, preds_m.get(b)))))):
         return None
     else:
         tas = xa_air_term_args(tm)
@@ -4074,15 +4001,15 @@ def xa_air_r13sg_match_blk(fn, blks: list[Any], b: int, nb: int, bi, vt, pc, it,
                         return None
 
 # local
-def xa_air_r13sg_find(fn, blks: list[Any], b: int, nb: int, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m):
+def xa_air_r13sg_find(fn, blks: list[Any], b: int, nb: int, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m):
     if (b >= nb):
         return None
     else:
-        hit = xa_air_r13sg_match_blk(fn, blks, b, nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m)
+        hit = xa_air_r13sg_match_blk(fn, blks, b, nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m)
         if (not (hit is None)):
             return hit
         else:
-            return xa_air_r13sg_find(fn, blks, al_wrap((b + 1)), nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m)
+            return xa_air_r13sg_find(fn, blks, al_wrap((b + 1)), nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m)
 
 # local
 def xa_air_r13sg_rw_iv(iv: list[Any], i: int, n: int, ci: int, ai: int, si: int, sink_s, nc, acc):
@@ -4165,7 +4092,7 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                     uc_m = xa_air_r5_uc_blks(blks, 0, nb, {})
                     db_m = xa_air_r5ca_def_blks(blks, 0, nb, {})
                     in_loop_m = xa_air_r13_in_loop_m(blks, 0, nb, bi, idom, preds_m, {})
-                    hit = xa_air_r13sg_find(fn, blks, 0, nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m)
+                    hit = xa_air_r13sg_find(fn, blks, 0, nb, bi, vt, pc, it, uc_m, db_m, idom, in_loop_m, hoist_m, preds_m)
                     if (hit is None):
                         return fn
                     else:
@@ -5034,7 +4961,7 @@ def xa_air_r13bp_rounds(fn, rem: int):
                     r0 = xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmp_m, vlen_m, {}, {}, {}, None)
                     nn_out = nth(2, r0)
                     if al_truthy(nth(1, r0)):
-                        return xa_air_r13bp_rounds(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f0, xa_air_r2_apply_edits(blks, 0, nb, nth(0, r0), None))), al_wrap((rem - 1)))
+                        return xa_air_r13bp_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(f0, xa_air_r2_apply_edits(blks, 0, nb, nth(0, r0), None))), al_wrap((rem - 1)))
                     else:
                         hit = xa_air_r13bp_find(blks, 1, nb, bi, pc, uc_m, it, idom, nn_out)
                         if (hit is None):
@@ -5080,7 +5007,11 @@ def xa_air_opt_r13_nonneg_ne_neg_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return xa_air_r13bp_rounds(fn, 4)
+        f1 = xa_air_r13bp_rounds(fn, 4)
+        if al_eq(f1, fn):
+            return fn
+        else:
+            return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
 
 def xa_air_opt_r13_nonneg_ne_neg_text(src: str):
     pr = xa_air_parse_str(src)
@@ -5547,11 +5478,14 @@ def xa_air_opt_r6_post_fn(fn):
 # Portable native-ISA edge-ALU sinking (`r10-sink-edge-alu`, x86-64 & AArch64; skipped on Wasm32).
 # local
 def xa_air_opt_r10_post_mod_one(fn):
-    wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "tgt-wasm")
-    f0 = xa_air_opt_r10_thread_hot_ult_fn(fn)
-    f1 = (f0 if al_truthy(wasm_p) else xa_air_opt_r10_sink_edge_alu_fn(f0))
-    f2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(f1))
-    return xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
+    if al_truthy(xa_air_ptw_cold_wrap_p(fn)):
+        return fn
+    else:
+        wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "tgt-wasm")
+        f0 = xa_air_opt_r10_thread_hot_ult_fn(fn)
+        f1 = (f0 if al_truthy(wasm_p) else xa_air_opt_r10_sink_edge_alu_fn(f0))
+        f2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(f1))
+        return xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
 
 def xa_air_opt_r10_post_mod_fns(fns, acc):
     if ((acc is None) and (xa_list_len(fns) >= 8)):

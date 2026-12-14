@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 248 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3276,14 +3276,18 @@ fn xa_air_opt_ll_rets_cover_p(cblocks: Vec<Val>, b: i64, nb: i64, cvaltbl: Val, 
 }
 
 /// Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`.
-pub fn xa_air_opt_ll_pick_pfx(k: i64, blkidx: Val, valtbl: Val) -> Val {
+// local
+fn xa_air_opt_ll_find_free(k: i64, used_m: Val) -> Val {
     let pfx = concat("ll", k.to_string(), "#");
-    if (al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(blkidx), pfx))) &&
-        al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(valtbl), pfx)))) {
-        pfx
+    if used_m.contains_key(pfx) {
+        xa_air_opt_ll_find_free(al_wrap((k + 1)), used_m)
     } else {
-        xa_air_opt_ll_pick_pfx(al_wrap((k + 1)), blkidx, valtbl)
+        pfx
     }
+}
+
+pub fn xa_air_opt_ll_pick_pfx(k: i64, blkidx: Val, valtbl: Val) -> Val {
+    xa_air_opt_ll_find_free(k, xa_air_r5_ll_used_pfx(valtbl, xa_air_r5_ll_used_pfx(blkidx, HashMap::new())))
 }
 
 /// Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`.
@@ -5349,8 +5353,8 @@ fn xa_air_opt_sb_apply(fn_: Val, plan: Val, edges: Val) -> Val {
 // local
 fn xa_air_opt_sb_pick_pfx(k: i64, blkidx: Val, valtbl: Val) -> Val {
     let pfx = concat("bp", k.to_string(), "#");
-    if (al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(blkidx), pfx))) &&
-        al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(valtbl), pfx)))) {
+    if (al_truthy(&(xa_air_opt_bw_pfx_free_m(blkidx, pfx))) &&
+        al_truthy(&(xa_air_opt_bw_pfx_free_m(valtbl, pfx)))) {
         pfx
     } else {
         xa_air_opt_sb_pick_pfx(al_wrap((k + 1)), blkidx, valtbl)

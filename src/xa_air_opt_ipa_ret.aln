@@ -1770,11 +1770,10 @@
            (xa-air-opt-ll-rets-cover-p cblocks (fx+ b 1) nb cvaltbl need-facts))))))
 
 ;; Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`.
+(def- xa-air-opt-ll-find-free ((k i64) used-m)
+  (let ((pfx (cat "ll" (str k) "#"))) (if (has used-m pfx) (xa-air-opt-ll-find-free (fx+ k 1) used-m) pfx)))
 (def xa-air-opt-ll-pick-pfx ((k i64) blkidx valtbl)
-  (let ((pfx (cat "ll" (str k) "#")))
-    (if (and (xa-air-opt-bw-pfx-free-p (map-keys blkidx) pfx) (xa-air-opt-bw-pfx-free-p (map-keys valtbl) pfx))
-      pfx
-      (xa-air-opt-ll-pick-pfx (fx+ k 1) blkidx valtbl))))
+  (xa-air-opt-ll-find-free k (xa-air-r5-ll-used-pfx valtbl (xa-air-r5-ll-used-pfx blkidx (map)))))
 
 ;; Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`.
 (def xa-air-opt-ll-ren-maps ((cblocks vec) (b i64) (nb i64) pfx vren bren)
@@ -2697,7 +2696,7 @@
 ;; Picks a fresh `bp<k>#` prefix unused in `blkidx` and `valtbl`.
 (def- xa-air-opt-sb-pick-pfx ((k i64) blkidx valtbl)
   (let ((pfx (cat "bp" (str k) "#")))
-    (if (and (xa-air-opt-bw-pfx-free-p (map-keys blkidx) pfx) (xa-air-opt-bw-pfx-free-p (map-keys valtbl) pfx)) pfx (xa-air-opt-sb-pick-pfx (fx+ k 1) blkidx valtbl))))
+    (if (and (xa-air-opt-bw-pfx-free-m blkidx pfx) (xa-air-opt-bw-pfx-free-m valtbl pfx)) pfx (xa-air-opt-sb-pick-pfx (fx+ k 1) blkidx valtbl))))
 
 ;; Assembles all blocks, inserting bypass blocks right after each matched predecessor for tight fallthrough locality.
 (def- xa-air-opt-sb-emit-blks ((blocks vec) (b i64) (nb i64) redir-m blks-m acc)

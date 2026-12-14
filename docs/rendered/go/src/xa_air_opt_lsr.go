@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 254 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 260 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -163,6 +163,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -975,6 +982,115 @@ func xaAirR5CollectIncArgs(blks []any, b int64, nb int64, m any) any {
 			nb,
 			func() any { if (tm == nil) { return m }; return xaAirR5IncOps(xaAirTermArgs(tm), m) }(),
 		)
+	}
+}
+
+// Build `idom[b] -> ascending list of direct dom-tree children` in O(nb) for fast dominated-subtree walks.
+func xaAirR5DomChildren(b int64, idom any, m any) any {
+	if (b <= 0) {
+		return m
+	} else {
+		p := alGet(idom, b)
+		return xaAirR5DomChildren(
+			alWrap((b - 1)),
+			idom,
+			func() any { if (p == nil) { return m }; return alPut(m, p, alCons(b, alGet(m, p))) }(),
+		)
+	}
+}
+
+// O(deg_in) check whether any predecessor of `b` in `preds-m` is non-cold (`not cold` and `not pwf-cold`).
+func xaAirR5HasHotPredM(blks []any, ps any) bool {
+	if (ps == nil) {
+		return nil
+	} else {
+		at := xaAirBlkAttrs(alVecRef(blks, alHead(ps)))
+		if ((!(alTruthy(xaAirVHasAttrP(at, "cold")))) && (!(alTruthy(xaAirVHasAttrP(at, "pwf-cold"))))) {
+			return true
+		} else {
+			return xaAirR5HasHotPredM(blks, alTail(ps))
+		}
+	}
+}
+
+// O(|m|) unordered `map-fold` collecting already-used `"ll<N>#"` prefixes from `blkidx` or `valtbl`.
+func xaAirR5LlUsedPfx(m any, acc any) any {
+	return alMapFold(func(u any, k any, _v any) any {
+		s := func() any { if stringp(k) { return k }; return alStr(k) }()
+		if ((alLen(s) >= 4) && alTruthy(stringEqAt(s, 0, "ll"))) {
+			p := stringFind(s, "#", 2)
+			if (p >= 2) {
+				return alPut(u, alSub(s, 0, alWrap((p + 1))), true)
+			} else {
+				return u
+			}
+		} else {
+			return u
+		}
+	}, acc, m)
+}
+
+// O(nb) `jump`/`br`-only incoming edge collector: maps `bname -> 'bad` on self-edge or non-jump/br ref, else list of edge arg-lists.
+// local
+func xaAirR5JbMarkBad(ops any, m any) any {
+	if (ops == nil) {
+		return m
+	} else {
+		o := alHead(ops)
+		tg := xaAirVOpTag(o)
+		if alEq(tg, alSym("blk-ref")) {
+			return xaAirR5JbMarkBad(alTail(ops), alPut(m, alStr(xaAirVOpArg1(o)), alSym("bad")))
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR5JbMarkBad(alCons(nth(2, o), alTail(ops)), m)
+		} else {
+			return xaAirR5JbMarkBad(alTail(ops), m)
+		}
+	}
+}
+
+// local
+func xaAirR5JbAddRef(ref any, bnm string, m any) any {
+	if (!(alEq(xaAirVOpTag(ref), alSym("blk-ref")))) {
+		return m
+	} else {
+		tnm := alStr(xaAirVOpArg1(ref))
+		if alEqual(tnm, bnm) {
+			return alPut(m, tnm, alSym("bad"))
+		} else if alEq(alGet(m, tnm), alSym("bad")) {
+			return m
+		} else {
+			return alPut(m, tnm, alCons(xaAirVOpArg2(ref), alGet(m, tnm)))
+		}
+	}
+}
+
+func xaAirR5CollectJbInc(blks []any, b int64, nb int64, m any) any {
+	if (b >= nb) {
+		return m
+	} else {
+		blk := alVecRef(blks, b)
+		tm := xaAirBlkTerm(blk)
+		if (tm == nil) {
+			return xaAirR5CollectJbInc(blks, alWrap((b + 1)), nb, m)
+		} else {
+			bnm := alStr(xaAirBlkName(blk))
+			top := alStr(xaAirTermOp(tm))
+			tas := xaAirTermArgs(tm)
+			return xaAirR5CollectJbInc(
+				blks,
+				alWrap((b + 1)),
+				nb,
+				func() any {
+					if (alEqual(top, "jump") && (xaListLen(tas) == 1)) {
+						return xaAirR5JbAddRef(nth(0, tas), bnm, m)
+					} else if (alEqual(top, "br") && (xaListLen(tas) == 3)) {
+						return xaAirR5JbAddRef(nth(2, tas), bnm, xaAirR5JbAddRef(nth(1, tas), bnm, m))
+					} else {
+						return xaAirR5JbMarkBad(tas, m)
+					}
+				}(),
+			)
+		}
 	}
 }
 
@@ -4407,8 +4523,8 @@ func xaAirOptR19SimdEarlyExitFn(fn any) any {
 		alTruthy(xaAirVHasAttrP(at, "ffi-export")) ||
 		alTruthy(xaAirOptLvAvx2P(fn)) ||
 		alTruthy(xaAirOptHasHandlerP(blks, 0, nb)) ||
-		(!(alTruthy(xaAirOptBwPfxFreeP(mapKeys(bi), "_r19")))) ||
-		(!(alTruthy(xaAirOptBwPfxFreeP(mapKeys(vt), "_r19"))))) {
+		(!(alTruthy(xaAirOptBwPfxFreeM(bi, "_r19")))) ||
+		(!(alTruthy(xaAirOptBwPfxFreeM(vt, "_r19"))))) {
 		return fn
 	} else {
 		m := xaAirR19veMatch(fn, blks, nb)
@@ -5010,17 +5126,15 @@ func xaAirR20ddOne(fn any, rd int64) any {
 	bi := xaAirFnBlkidx(fn)
 	vt := xaAirFnValtbl(fn)
 	p0 := alCat("_r20d", alCat(alStr(rd), "x"))
-	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
-		(nb < 6) ||
-		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
-		(!(alTruthy(xaAirOptBwPfxFreeP(mapKeys(bi), p0)))) ||
-		(!(alTruthy(xaAirOptBwPfxFreeP(mapKeys(vt), p0))))) {
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) || (nb < 6) || alTruthy(xaAirVHasAttrP(at, "opt-size"))) {
 		return fn
 	} else {
 		predsM := nth(0, xaAirOptBlksPri(blks, bi))
 		it := xaAirDbpInstTgtsBlks(blks, 0, nb, map[any]any{})
 		hit := xaAirR20ddFindCand(blks, 1, nb, bi, predsM, it)
-		if (hit == nil) {
+		if ((hit == nil) ||
+			(!(alTruthy(xaAirOptBwPfxFreeM(bi, p0)))) ||
+			(!(alTruthy(xaAirOptBwPfxFreeM(vt, p0))))) {
 			return fn
 		} else {
 			d1 := nth(0, hit)

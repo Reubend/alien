@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 303 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1940,7 +1940,7 @@ func xaAirOptR3InlPwfFns(fns any) any {
 
 // Public R2/R3 post-splice module pass driver (relocated from `xa_air_fmt` to keep it < 3000 LOC).
 func xaAirOptR2PostFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) || alTruthy(xaAirPtwColdWrapP(fn))) {
 		return fn
 	} else {
 		f0a := xaAirOptR2RecTcPeelFn(fn)
@@ -4913,7 +4913,7 @@ func xaAirR3pfRounds(fn any, rem int64) any {
 					vt,
 					nil,
 				)
-				fn1 := xaAirOptLFnCore(xaAirOptRebuildFn(fn, nblks))
+				fn1 := xaAirOptRebuildFnBi(fn, nblks, bi)
 				return xaAirR3pfRounds(fn1, alWrap((rem - 1)))
 			}
 		}
@@ -4921,7 +4921,12 @@ func xaAirR3pfRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR3PredStFwdFn(fn any) any {
-	return xaAirR3pfRounds(fn, 12)
+	f1 := xaAirR3pfRounds(fn, 12)
+	if alEq(f1, fn) {
+		return fn
+	} else {
+		return xaAirOptLFnCore(f1)
+	}
 }
 
 // R3-W6A: Dominated-`l.ult` Exact `sar 3` Distribution (`DeltaBlue` 98% of runtime!).
@@ -6406,29 +6411,17 @@ func xaAirR3wgBaseOff(v any, defM any) any {
 	}
 }
 
-// Scan all `l.ult` sites in `blocks[b..nb)` belonging to `dset` matching `(base, lk)`; returns `(list cnt kmin kmax)`.
+// Scan all `l.ult` sites in `bids` (blocks dominated by `b0`) matching `(base, lk)`; returns `(list cnt kmin kmax)`.
 // local
-func xaAirR3wgScanDom(blocks []any, b int64, nb int64, dset any, base any, lk any, defM any, lenM any, cnt int64, kmin int64, kmax int64) any {
-	if (b >= nb) {
+func xaAirR3wgScanDom(blocks []any, bids any, base any, lk any, defM any, lenM any, cnt int64, kmin int64, kmax int64) any {
+	if (bids == nil) {
 		return []any{cnt, kmin, kmax}
-	} else if ((!(alHas(dset, b))) || alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blocks, b)), "cold"))) {
-		return xaAirR3wgScanDom(blocks, alWrap((b + 1)), nb, dset, base, lk, defM, lenM, cnt, kmin, kmax)
+	} else if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blocks, alHead(bids))), "cold")) {
+		return xaAirR3wgScanDom(blocks, alTail(bids), base, lk, defM, lenM, cnt, kmin, kmax)
 	} else {
-		iv := xaAirBlkInsts(alVecRef(blocks, b))
+		iv := xaAirBlkInsts(alVecRef(blocks, alHead(bids)))
 		r := xaAirR3wgScanIs(iv, 0, alLen(iv), base, lk, defM, lenM, cnt, kmin, kmax)
-		return xaAirR3wgScanDom(
-			blocks,
-			alWrap((b + 1)),
-			nb,
-			dset,
-			base,
-			lk,
-			defM,
-			lenM,
-			nth(0, r),
-			nth(1, r),
-			nth(2, r),
-		)
+		return xaAirR3wgScanDom(blocks, alTail(bids), base, lk, defM, lenM, nth(0, r), nth(1, r), nth(2, r))
 	}
 }
 
@@ -6464,33 +6457,50 @@ func xaAirR3wgScanIs(iv []any, i int64, n int64, base any, lk any, defM any, len
 	}
 }
 
-// Collect `dset` (all blocks dominated by `b0`) and verify no handler/inst-tgts inside `dset` and <= 900 blocks.
-// Inner `loop-header`s strictly dominated by `b0` have all their back-edges inside `dset` and rename cleanly in `bset-n`.
+// Collect `dset` (all blocks dominated by `b0`) in O(|dset|) via `dch-m` DFS; returns `(list dset-map bids n)` or nil.
 // local
-func xaAirR3wgDomSet(blocks []any, b int64, nb int64, b0 int64, idom any, instTgts any, acc any, n int64) any {
+func xaAirR3wgDomDfs(blocks []any, wl any, dchM any, instTgts any, acc any, bids any, n int64) any {
 	if (n > 1500) {
 		return nil
-	} else if (b >= nb) {
-		return alCons(acc, n)
-	} else if (!(alTruthy(xaAirR1DomP(b0, b, idom, nb)))) {
-		return xaAirR3wgDomSet(blocks, alWrap((b + 1)), nb, b0, idom, instTgts, acc, n)
+	} else if (wl == nil) {
+		return []any{acc, bids, n}
 	} else {
+		b := alHead(wl)
 		blk := alVecRef(blocks, b)
 		at := xaAirBlkAttrs(blk)
 		if (alTruthy(xaAirVHasAttrP(at, "handler")) || alHas(instTgts, alStr(xaAirBlkName(blk)))) {
 			return nil
 		} else {
-			return xaAirR3wgDomSet(
+			cs := alGet(dchM, b)
+			return xaAirR3wgDomDfs(
 				blocks,
-				alWrap((b + 1)),
-				nb,
-				b0,
-				idom,
+				func() any { if (cs == nil) { return alTail(wl) }; return xaAppendFast(cs, alTail(wl)) }(),
+				dchM,
 				instTgts,
 				alPut(acc, b, true),
+				alCons(b, bids),
 				alWrap((n + 1)),
 			)
 		}
+	}
+}
+
+// Collect `dset` (all blocks dominated by `b0`) for multi-latch callers; returns `(cons dset-map n)` or nil.
+// local
+func xaAirR3wgDomSet(blocks []any, b int64, nb int64, b0 int64, idom any, instTgts any, acc any, n int64) any {
+	r := xaAirR3wgDomDfs(
+		blocks,
+		[]any{b0},
+		xaAirR5DomChildren(alWrap((nb - 1)), idom, map[any]any{}),
+		instTgts,
+		acc,
+		nil,
+		n,
+	)
+	if (r == nil) {
+		return nil
+	} else {
+		return alCons(nth(0, r), nth(2, r))
 	}
 }
 
@@ -6589,7 +6599,7 @@ func xaAirR3wgB0Ult(iv []any, i int64, n int64, b0 int64, dposM any, idom any, n
 
 // Find best candidate `(list b0 sp base lim lk kmin kmax dset cnt)` in RPO order (`cnt >= 3`, or `cnt >= 2` for const `L` / `span <= 8`).
 // local
-func xaAirR3wgPick(rpo any, fn any, blocks any, idom any, instTgts any, dposM any, defM any, lenM any, best any) any {
+func xaAirR3wgPick(rpo any, fn any, blocks any, idom any, dchM any, instTgts any, dposM any, defM any, lenM any, best any) any {
 	if (rpo == nil) {
 		return best
 	} else {
@@ -6603,57 +6613,59 @@ func xaAirR3wgPick(rpo any, fn any, blocks any, idom any, instTgts any, dposM an
 			alTruthy(xaAirVHasAttrP(at, "cold")) ||
 			alTruthy(xaAirVHasAttrP(at, "r3wg-done")) ||
 			alHas(instTgts, alStr(xaAirBlkName(blk)))) {
-			return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, instTgts, dposM, defM, lenM, best)
+			return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
 		} else {
 			iv := xaAirBlkInsts(blk)
 			u := xaAirR3wgB0Ult(iv, 0, alLen(iv), b0, dposM, idom, nb, defM, lenM)
 			if (u == nil) {
-				return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, instTgts, dposM, defM, lenM, best)
+				return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, best)
 			} else {
 				sp := nth(0, u)
 				base := nth(1, u)
 				lim := nth(2, u)
 				lk := nth(3, u)
-				dsr := xaAirR3wgDomSet(blocks, 0, nb, b0, idom, instTgts, map[any]any{}, 0)
-				sc := func() any { if (dsr == nil) { return nil }; return xaAirR3wgScanDom(blocks, 0, nb, alHead(dsr), base, lk, defM, lenM, 0, 0, 0) }()
+				dsr := xaAirR3wgDomDfs(blocks, []any{b0}, dchM, instTgts, map[any]any{}, nil, 0)
+				sc := func() any { if (dsr == nil) { return nil }; return xaAirR3wgScanDom(blocks, nth(1, dsr), base, lk, defM, lenM, 0, 0, 0) }()
 				cnt := func() any { if (sc == nil) { return 0 }; return nth(0, sc) }()
 				kmin := func() any { if (sc == nil) { return 0 }; return nth(1, sc) }()
 				kmax := func() any { if (sc == nil) { return 0 }; return nth(2, sc) }()
 				span := alWrap((kmax - kmin))
 				limOk := ((!(alEq(xaAirVOpTag(lim), alSym("imm-i")))) || (xaAirVOpArg1(lim) > span))
+				dn := func() any { if (dsr == nil) { return 0 }; return nth(2, dsr) }()
 				minCnt := func() any {
-					if ((!(dsr == nil)) && (alTail(dsr) > 400)) {
+					if (dn > 400) {
 						return 8
-					} else if ((!(dsr == nil)) && (alTail(dsr) > 120)) {
+					} else if (dn > 120) {
 						return 4
 					} else {
 						return 3
 					}
 				}()
-				db := func() any { if (alTruthy(limOk) && (cnt >= minCnt) && (span <= 32)) { return xaAirR3wgDset(mapKeys(alHead(dsr)), b0, sp, blocks, map[any]any{}, map[any]any{}) }; return nil }()
+				db := func() any { if (alTruthy(limOk) && (cnt >= minCnt) && (span <= 32)) { return xaAirR3wgDset(nth(1, dsr), b0, sp, blocks, map[any]any{}, map[any]any{}) }; return nil }()
 				ok := alAnd(
 					(!(db == nil)),
 					func() any {
 						return alAnd(
-							xaAirR2uNoEsc(blocks, 0, nb, alHead(dsr), alHead(db)),
+							xaAirR2uNoEsc(blocks, 0, nb, nth(0, dsr), alHead(db)),
 							func() any {
 								return xaAirR2uFactsCleanP(fn, blocks, alHead(db))
 							},
 						)
 					},
 				)
-				nbest := func() any { if (alTruthy(ok) && ((best == nil) || (cnt > nth(8, best)))) { return []any{b0, sp, base, lim, lk, kmin, kmax, alHead(dsr), cnt, alHead(db), alTail(db)} }; return best }()
-				return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, instTgts, dposM, defM, lenM, nbest)
+				nbest := func() any { if (alTruthy(ok) && ((best == nil) || (cnt > nth(8, best)))) { return []any{b0, sp, base, lim, lk, kmin, kmax, nth(0, dsr), cnt, alHead(db), alTail(db)} }; return best }()
+				return xaAirR3wgPick(alTail(rpo), fn, blocks, idom, dchM, instTgts, dposM, defM, lenM, nbest)
 			}
 		}
 	}
 }
 
-// Rewrite instructions in a cloned fast block: fold any `(l.ult (base + k) L)` with `kmin <= k <= kmax` to `(l.eq 0 0)`!
+// Rewrite instructions in a cloned fast block: fold `(l.ult (base + k) L)` (`kmin <= k <= kmax`) to `(l.eq 0 0)`;
+// returns `(cons new-iv folded-dst-map)` so `r3wg-clone-blks` folds `(br c T F) -> (jump T)` immediately.
 // local
-func xaAirR3wgFoldIs(iv []any, i int64, n int64, base any, lk any, kmin int64, kmax int64, defM any, lenM any, acc any) any {
+func xaAirR3wgFoldIs(iv []any, i int64, n int64, base any, lk any, kmin int64, kmax int64, defM any, lenM any, acc any, fm any) any {
 	if (i >= n) {
-		return xaAirListToVec(reverse(acc))
+		return alCons(xaAirListToVec(reverse(acc)), fm)
 	} else {
 		ins := alVecRef(iv, i)
 		as := xaAirInstArgs(ins)
@@ -6685,7 +6697,19 @@ func xaAirR3wgFoldIs(iv []any, i int64, n int64, base any, lk any, kmin int64, k
 				return ins
 			}
 		}()
-		return xaAirR3wgFoldIs(iv, alWrap((i + 1)), n, base, lk, kmin, kmax, defM, lenM, alCons(nins, acc))
+		return xaAirR3wgFoldIs(
+			iv,
+			alWrap((i + 1)),
+			n,
+			base,
+			lk,
+			kmin,
+			kmax,
+			defM,
+			lenM,
+			alCons(nins, acc),
+			func() any { if alTruthy(fold) { return alPut(fm, xaAirVDstName(alHead(ds)), true) }; return fm }(),
+		)
 	}
 }
 
@@ -6698,19 +6722,36 @@ func xaAirR3wgCloneBlks(bids any, b0 int64, sp int64, blocks any, vren any, bset
 		blk := alVecRef(blocks, b)
 		iv0 := xaAirBlkInsts(blk)
 		iv1 := func() any { if (b == b0) { return xaAirR1VecSlice(iv0, sp, alLen(iv0), nil) }; return iv0 }()
-		iv2 := xaAirR3wgFoldIs(iv1, 0, alLen(iv1), base, lk, kmin, kmax, defM, lenM, nil)
+		fr := xaAirR3wgFoldIs(iv1, 0, alLen(iv1), base, lk, kmin, kmax, defM, lenM, nil, map[any]any{})
+		iv2 := alHead(fr)
+		fm := alTail(fr)
 		nis := xaAirR2uRenInsts(iv2, 0, alLen(iv2), vren, bsetN, "", "", sfx, nil)
 		nps := func() any { if (b == b0) { return nil }; return xaAirR2uRenDsts(xaAirBlkParams(blk), vren, nil) }()
 		tm := xaAirBlkTerm(blk)
+		tm1 := func() any {
+			if ((!(tm == nil)) &&
+				(alLen(fm) > 0) &&
+				alEqual(alStr(xaAirTermOp(tm)), "br") &&
+				alTruthy(func() any {
+					tas := xaAirTermArgs(tm)
+					return ((xaListLen(tas) == 3) &&
+						alEq(xaAirVOpTag(nth(0, tas)), alSym("var")) &&
+						alHas(fm, xaAirVOpArg1(nth(0, tas))))
+				}())) {
+				return xaAirMkTerm("jump", []any{nth(1, xaAirTermArgs(tm))}, xaAirTermSrc(tm), xaAirTermAttrs(tm))
+			} else {
+				return tm
+			}
+		}()
 		ntm := func() any {
-			if (tm == nil) {
+			if (tm1 == nil) {
 				return nil
 			} else {
 				return xaAirMkTerm(
-					xaAirTermOp(tm),
-					xaAirR2uRenOps(xaAirTermArgs(tm), vren, bsetN, "", "", sfx, nil),
-					xaAirTermSrc(tm),
-					xaAirTermAttrs(tm),
+					xaAirTermOp(tm1),
+					xaAirR2uRenOps(xaAirTermArgs(tm1), vren, bsetN, "", "", sfx, nil),
+					xaAirTermSrc(tm1),
+					xaAirTermAttrs(tm1),
 				)
 			}
 		}()
@@ -6795,7 +6836,8 @@ func xaAirR3wgOnce(fn any) any {
 			it := xaAirDbpInstTgtsBlks(blocks, 0, nb, map[any]any{})
 			sc := xaAirR1ScanBlks(blocks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{})
 			lenM := xaAirBpObjlenDefBlk(blocks, 0, nb, vt, map[any]any{})
-			hit := xaAirR3wgPick(rpo, fn, blocks, idom, it, nth(1, sc), nth(0, sc), lenM, nil)
+			dchM := xaAirR5DomChildren(alWrap((nb - 1)), idom, map[any]any{})
+			hit := xaAirR3wgPick(rpo, fn, blocks, idom, dchM, it, nth(1, sc), nth(0, sc), lenM, nil)
 			if (hit == nil) {
 				return fn
 			} else {
@@ -6955,7 +6997,7 @@ func xaAirR3wgOnce(fn any) any {
 				)
 				blks1 := xaAirR3wgMarkCold(blocks, 0, nb, b0, hb, lIs, dset, nb0, nil)
 				blks2 := xaAirOptLAppendBlks(blks1, 0, nb, alCons(sblk, fblks), nil)
-				return xaAirOptLFnCore(xaAirOptRebuildFn(fn, blks2))
+				return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, blks2))
 			}
 		}
 	}
@@ -6976,7 +7018,12 @@ func xaAirR3wgRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR3WinGuardFn(fn any) any {
-	return xaAirR3wgRounds(fn, 8)
+	f1 := xaAirR3wgRounds(fn, 8)
+	if alEq(f1, fn) {
+		return fn
+	} else {
+		return xaAirOptLFnCore(f1)
+	}
 }
 
 // Multi-latch fixnum unbox, state-split, monotone-IV/arena BCE, and len-sub hoist.

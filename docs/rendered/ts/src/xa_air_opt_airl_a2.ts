@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 207 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -52,6 +52,13 @@ function al_vec_ref(v: any, i: any): any { // negative i counts from the end; ou
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
+}
+function al_map_fold(fn: any, init: any, m: any): any { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
 }
 function al_mod(a: any, b: any): any { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
@@ -1659,14 +1666,19 @@ export function xaAirOptLSbposPrescanRpo(rpo: unknown, blocks: unknown, hasCand:
   return xaAirOptLSbposPrescanU(rpo, blocks, null, 0n, 0n, hasCand, null, new Map(), new Map(), new Map(), new Map(), new Map(), new Map());
 }
 
-/** Intersects keys of `ks` against `other`, accumulating matching entries into `acc`. */
-export function xaAirOptLSbposMapInterLoop(ks: unknown, other: unknown, acc: unknown): unknown {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    const k = head(ks);
-    return xaAirOptLSbposMapInterLoop(tail(ks), other, (other.has(k) ? mapPut(acc, k, true) : acc));
-  }
+/**
+ * Intersects keys of `ks` against `other`, accumulating matching entries into `acc`.
+ * Unordered `map-fold` intersection of two boolean fact maps (order-independent, zero `map-keys` sort).
+ */
+// local
+function xaAirOptLSbposMapInterFold(m1: unknown, other: unknown): unknown {
+  return al_map_fold(((acc, k, _v) => {
+    if (other.has(k)) {
+      return mapPut(acc, k, true);
+    } else {
+      return acc;
+    }
+  }), new Map(), m1);
 }
 
 /** True when every key of the boolean fact map `m1` is in `m2`: one native unsorted merge, no sorted `map-keys`. */
@@ -1676,7 +1688,7 @@ export function xaAirOptLSbposSubP(m1: unknown, m2: unknown): unknown {
 
 /**
  * Computes the key intersection of two boolean fact maps (every value is `t`): an operand contained in the other is
- * the result as is; otherwise the smaller map's keys are scanned.
+ * the result as is; otherwise the smaller map's keys are folded.
  */
 export function xaAirOptLSbposMapInter(m1: unknown, m2: unknown): unknown {
   const n1 = al_len(m1);
@@ -1689,12 +1701,12 @@ export function xaAirOptLSbposMapInter(m1: unknown, m2: unknown): unknown {
     if (al_truthy(xaAirOptLSbposSubP(m1, m2))) {
       return m1;
     } else {
-      return xaAirOptLSbposMapInterLoop(mapKeys(m1), m2, new Map());
+      return xaAirOptLSbposMapInterFold(m1, m2);
     }
   } else if (al_truthy(xaAirOptLSbposSubP(m2, m1))) {
     return m2;
   } else {
-    return xaAirOptLSbposMapInterLoop(mapKeys(m2), m1, new Map());
+    return xaAirOptLSbposMapInterFold(m2, m1);
   }
 }
 
@@ -4635,36 +4647,55 @@ function xaAirIpaLrFnRpo(fn: unknown, rpo: unknown, pi: unknown, cands: unknown,
 /**
  * Build map `fn-name -> (list rpo idom be-m inst-tgts)` once before the AIR-L IPA fixpoint loop.
  * Functions with non-handler `h.case` targets include all body-referenced blocks in `rpo` with empty conservative `idom`.
+ * Compute `(fn-name . (list rpo idom be-m inst-tgts))` for one function (pure, order-independent).
  */
-export function xaAirIpaLrPris(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
+// local
+function xaAirIpaLrPriOne(fn: unknown): unknown {
+  const blks = xaAirFnBlocks(fn);
+  const nb = al_len(blks);
+  const blkidx = xaAirFnBlkidx(fn);
+  if ((nb === 0n)) {
+    return null;
+  } else {
+    const it = xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map());
+    const hasIt = al_bool((al_len(it) > 0n));
+    const nm = al_str(xaAirFnName(fn));
+    if ((nb === 1n)) {
+      const rpo = [0n];
+      const rpos = mapPut(new Map(), 0n, 0n);
+      return cons(nm, [rpo, mapPut(new Map(), 0n, 0n), xaAirIpaLrBeScan(rpo, blks, blkidx, rpos, new Map()), it]);
+    } else if ((al_truthy(hasIt) && (!(al_truthy(xaAirOptHasHandlerP(blks, 0n, nb)))))) {
+      const rpo = head(xaAirOptBlksRpoOpt(blks, blkidx, true));
+      const rpos = xaAirOptBuildRpoNum(rpo, 0n, new Map());
+      return cons(nm, [rpo, new Map(), xaAirIpaLrBeScan(rpo, blks, blkidx, rpos, new Map()), it]);
+    } else {
+      const pri = xaAirOptBlksPri(blks, blkidx);
+      const rpo = nth(1n, pri);
+      const rpos = xaAirOptBuildRpoNum(rpo, 0n, new Map());
+      return cons(nm, [rpo, nth(2n, pri), xaAirIpaLrBeScan(rpo, blks, blkidx, rpos, new Map()), it]);
+    }
+  }
+}
+
+// local
+function xaAirIpaLrPrisPut(v: readonly unknown[], i: bigint, n: bigint, acc: unknown): unknown {
+  if ((i >= n)) {
     return acc;
   } else {
-    const fn = head(fns);
-    const blks = xaAirFnBlocks(fn);
-    const nb = al_len(blks);
-    const blkidx = xaAirFnBlkidx(fn);
-    return xaAirIpaLrPris(tail(fns), ((nb === 0n) ? acc : (() => {
-      const it = xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map());
-      const hasIt = al_bool((al_len(it) > 0n));
-      if ((nb === 1n)) {
-        const rpo = [0n];
-        const rpos = mapPut(new Map(), 0n, 0n);
-        const beM = xaAirIpaLrBeScan(rpo, blks, blkidx, rpos, new Map());
-        return mapPut(acc, al_str(xaAirFnName(fn)), [rpo, mapPut(new Map(), 0n, 0n), beM, it]);
-      } else if ((al_truthy(hasIt) && (!(al_truthy(xaAirOptHasHandlerP(blks, 0n, nb)))))) {
-        const rpo = head(xaAirOptBlksRpoOpt(blks, blkidx, true));
-        const rpos = xaAirOptBuildRpoNum(rpo, 0n, new Map());
-        const beM = xaAirIpaLrBeScan(rpo, blks, blkidx, rpos, new Map());
-        return mapPut(acc, al_str(xaAirFnName(fn)), [rpo, new Map(), beM, it]);
-      } else {
-        const pri = xaAirOptBlksPri(blks, blkidx);
-        const rpo = nth(1n, pri);
-        const rpos = xaAirOptBuildRpoNum(rpo, 0n, new Map());
-        const beM = xaAirIpaLrBeScan(rpo, blks, blkidx, rpos, new Map());
-        return mapPut(acc, al_str(xaAirFnName(fn)), [rpo, nth(2n, pri), beM, it]);
-      }
-    })()));
+    const p = al_vec_ref(v, i);
+    return xaAirIpaLrPrisPut(v, al_wrap((i + 1n)), n, ((p === null) ? acc : mapPut(acc, head(p), tail(p))));
+  }
+}
+
+export function xaAirIpaLrPris(fns: unknown, acc: unknown): unknown {
+  if (((al_len(acc) === 0n) && (xaListLen(fns) >= 8n))) {
+    const rv = pmapVec(xaAirIpaLrPriOne, xaAirListToVec(fns));
+    return xaAirIpaLrPrisPut(rv, 0n, al_len(rv), new Map());
+  } else if ((fns === null)) {
+    return acc;
+  } else {
+    const p = xaAirIpaLrPriOne(head(fns));
+    return xaAirIpaLrPris(tail(fns), ((p === null) ? acc : mapPut(acc, head(p), tail(p))));
   }
 }
 
@@ -4696,6 +4727,8 @@ export function xaAirIpaLrNarrow(fns: unknown, pris: unknown, cands: unknown, lp
     const rr1 = ((br1 === null) ? null : xaAirIpaLrNarrowInter(mapKeys(rrng), rrng, nth(5n, nr), new Map()));
     if (((pr1 === null) || (br1 === null) || (rr1 === null))) {
       return [plen, rlen, blen, new Map(), new Map(), new Map()];
+    } else if ((al_equal(pr1, prng) && al_equal(br1, brng) && al_equal(rr1, rrng))) {
+      return [plen, rlen, blen, pr1, br1, rr1];
     } else {
       return xaAirIpaLrNarrow(fns, pris, cands, lpres, plen, rlen, blen, pr1, br1, rr1, al_wrap((rem - 1n)));
     }
@@ -4826,80 +4859,109 @@ export function xaAirIpaLrStampBlks(nm: unknown, blks: unknown, b: bigint, nb: b
   }
 }
 
-/** Stamp converged facts onto entry/loop params and call-result lengths/ranges, applying `rel-m` `len-sub` seeds via `dom-prop`. */
+/**
+ * Stamp converged facts onto entry/loop params and call-result lengths/ranges, applying `rel-m` `len-sub` seeds via `dom-prop`.
+ * Apply inferred IPA facts to one function (pure, order-preserving `pmap-vec` worker for >= 8 fns).
+ */
 // local
-function xaAirIpaLrApplyFns(fns: unknown, pris: unknown, cands: unknown, plen: unknown, rlen: unknown, blen: unknown, prng: unknown, brng: unknown, rrng: unknown, relM: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
+function xaAirIpaLrApplyOne(t0: unknown): unknown {
+  const fn = head(t0);
+  const sh = tail(t0);
+  const pris = nth(0n, sh);
+  const cands = nth(1n, sh);
+  const plen = nth(2n, sh);
+  const rlen = nth(3n, sh);
+  const blen = nth(4n, sh);
+  const prng = nth(5n, sh);
+  const brng = nth(6n, sh);
+  const rrng = nth(7n, sh);
+  const relM = nth(8n, sh);
+  const nm = al_str(xaAirFnName(fn));
+  const isCand = al_bool(cands.has(nm));
+  const pi = (pris.get(nm) ?? null);
+  const instTgts = (pairp(pi) ? nth(3n, pi) : new Map());
+  const blks = xaAirFnBlocks(fn);
+  const nb = al_len(blks);
+  if ((nb === 0n)) {
+    return fn;
   } else {
-    const fn = head(fns);
-    const nm = al_str(xaAirFnName(fn));
-    const isCand = al_bool(cands.has(nm));
-    const pi = (pris.get(nm) ?? null);
-    const instTgts = (pairp(pi) ? nth(3n, pi) : new Map());
-    const blks = xaAirFnBlocks(fn);
-    const nb = al_len(blks);
-    if ((nb === 0n)) {
-      return xaAirIpaLrApplyFns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, relM, cons(fn, acc));
+    const b0 = al_vec_ref(blks, 0n);
+    const b0Ok = (al_truthy(isCand) ? al_bool((!instTgts.has(al_str(xaAirBlkName(b0))))) : null);
+    const rseed = (
+      al_truthy(b0Ok)
+        ? xaAirIpaLsubSeedPs(nm, xaAirBlkParams(b0), 0n, xaAirBlkParams(b0), relM, null, new Map())
+        : new Map()
+    );
+    const hasRel = al_bool((al_len(rseed) > 0n));
+    const fpR = (
+      al_truthy(b0Ok)
+        ? xaAirIpaLrStampPs(xaAirFnParams(fn), nm, 0n, plen, prng, null, null)
+        : cons(xaAirFnParams(fn), null)
+    );
+    const bpR = (
+      al_truthy(b0Ok)
+        ? xaAirIpaLrStampPs(xaAirBlkParams(b0), nm, 0n, plen, prng, null, null)
+        : cons(xaAirBlkParams(b0), null)
+    );
+    const i0 = xaAirBlkInsts(b0);
+    const ir0 = xaAirIpaLrStampInsts(i0, 0n, al_len(i0), rlen, rrng, null, null);
+    const ed0 = (
+      (al_truthy(tail(bpR)) || al_truthy(tail(ir0)))
+        ? mapPut(new Map(), 0n, xaAirMkBlk(0n, xaAirBlkName(b0), head(bpR), head(ir0), xaAirBlkTerm(b0), xaAirBlkAttrs(b0)))
+        : new Map()
+    );
+    const edits = xaAirIpaLrStampBlks(nm, blks, 1n, nb, isCand, instTgts, rlen, rrng, blen, brng, ed0);
+    if (((!al_truthy(tail(fpR))) && (al_len(edits) === 0n) && (!al_truthy(hasRel)))) {
+      return fn;
     } else {
-      const b0 = al_vec_ref(blks, 0n);
-      const b0Ok = (al_truthy(isCand) ? al_bool((!instTgts.has(al_str(xaAirBlkName(b0))))) : null);
-      const rseed = (
-        al_truthy(b0Ok)
-          ? xaAirIpaLsubSeedPs(nm, xaAirBlkParams(b0), 0n, xaAirBlkParams(b0), relM, null, new Map())
-          : new Map()
+      const nblks = ((al_len(edits) === 0n) ? blks : xaAirOptHMergeBlks(blks, 0n, nb, edits, null));
+      const fn1 = (
+        ((!al_truthy(tail(fpR))) && (al_len(edits) === 0n))
+          ? fn
+          : xaAirOptRebuildFn(
+            xaAirMkFn(
+              xaAirFnName(fn),
+              head(fpR),
+              xaAirFnRets(fn),
+              xaAirFnEffects(fn),
+              xaAirFnCaps(fn),
+              nblks,
+              new Map(),
+              null,
+              new Map(),
+              xaAirFnAttrs(fn)
+            ),
+            nblks
+          )
       );
-      const hasRel = al_bool((al_len(rseed) > 0n));
-      const fpR = (
-        al_truthy(b0Ok)
-          ? xaAirIpaLrStampPs(xaAirFnParams(fn), nm, 0n, plen, prng, null, null)
-          : cons(xaAirFnParams(fn), null)
-      );
-      const bpR = (
-        al_truthy(b0Ok)
-          ? xaAirIpaLrStampPs(xaAirBlkParams(b0), nm, 0n, plen, prng, null, null)
-          : cons(xaAirBlkParams(b0), null)
-      );
-      const i0 = xaAirBlkInsts(b0);
-      const ir0 = xaAirIpaLrStampInsts(i0, 0n, al_len(i0), rlen, rrng, null, null);
-      const ed0 = (
-        (al_truthy(tail(bpR)) || al_truthy(tail(ir0)))
-          ? mapPut(new Map(), 0n, xaAirMkBlk(0n, xaAirBlkName(b0), head(bpR), head(ir0), xaAirBlkTerm(b0), xaAirBlkAttrs(b0)))
-          : new Map()
-      );
-      const edits = xaAirIpaLrStampBlks(nm, blks, 1n, nb, isCand, instTgts, rlen, rrng, blen, brng, ed0);
-      if (((!al_truthy(tail(fpR))) && (al_len(edits) === 0n) && (!al_truthy(hasRel)))) {
-        return xaAirIpaLrApplyFns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, relM, cons(fn, acc));
+      const fn1r = (al_truthy(hasRel) ? xaAirOptLDomPropCoreRel(fn1, rseed) : fn1);
+      if ((al_eq(fn1r, fn) && (!al_truthy(tail(fpR))) && (al_len(edits) === 0n))) {
+        return fn;
       } else {
-        const nblks = ((al_len(edits) === 0n) ? blks : xaAirOptHMergeBlks(blks, 0n, nb, edits, null));
-        const fn1 = (
-          ((!al_truthy(tail(fpR))) && (al_len(edits) === 0n))
-            ? fn
-            : xaAirOptRebuildFn(
-              xaAirMkFn(
-                xaAirFnName(fn),
-                head(fpR),
-                xaAirFnRets(fn),
-                xaAirFnEffects(fn),
-                xaAirFnCaps(fn),
-                nblks,
-                new Map(),
-                null,
-                new Map(),
-                xaAirFnAttrs(fn)
-              ),
-              nblks
-            )
-        );
-        const fn1r = (al_truthy(hasRel) ? xaAirOptLDomPropCoreRel(fn1, rseed) : fn1);
-        const fn2 = (
-          (al_eq(fn1r, fn) && (!al_truthy(tail(fpR))) && (al_len(edits) === 0n))
-            ? fn
-            : xaAirOptUnboxTagIvFn(xaAirOptDropDeadBpFn(xaAirOptLicmFn(xaAirOptLFnPre(fn1r))))
-        );
-        return xaAirIpaLrApplyFns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, relM, cons(fn2, acc));
+        return xaAirOptUnboxTagIvFn(xaAirOptDropDeadBpFn(xaAirOptLicmFn(xaAirOptLFnPre(fn1r))));
       }
     }
+  }
+}
+
+// local
+function xaAirIpaLrApplyMk(fns: unknown, sh: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return xaAirListToVec(reverse(acc));
+  } else {
+    return xaAirIpaLrApplyMk(tail(fns), sh, cons(cons(head(fns), sh), acc));
+  }
+}
+
+// local
+function xaAirIpaLrApplyFns(fns: unknown, pris: unknown, cands: unknown, plen: unknown, rlen: unknown, blen: unknown, prng: unknown, brng: unknown, rrng: unknown, relM: unknown, acc: unknown): unknown {
+  const sh = [pris, cands, plen, rlen, blen, prng, brng, rrng, relM];
+  if (((acc === null) && (xaListLen(fns) >= 8n))) {
+    return xaBeX64VecToList(pmapVec(xaAirIpaLrApplyOne, xaAirIpaLrApplyMk(fns, sh, null)));
+  } else if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirIpaLrApplyFns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, relM, cons(xaAirIpaLrApplyOne(cons(head(fns), sh)), acc));
   }
 }
 

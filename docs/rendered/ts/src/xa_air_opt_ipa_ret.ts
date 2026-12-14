@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 248 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3361,14 +3361,18 @@ function xaAirOptLlRetsCoverP(cblocks: readonly unknown[], b: bigint, nb: bigint
 }
 
 /** Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`. */
-export function xaAirOptLlPickPfx(k: bigint, blkidx: unknown, valtbl: unknown): unknown {
+// local
+function xaAirOptLlFindFree(k: bigint, usedM: unknown): unknown {
   const pfx = ("ll" + al_str(k) + "#");
-  if ((al_truthy(xaAirOptBwPfxFreeP(mapKeys(blkidx), pfx)) &&
-    al_truthy(xaAirOptBwPfxFreeP(mapKeys(valtbl), pfx)))) {
-    return pfx;
+  if (usedM.has(pfx)) {
+    return xaAirOptLlFindFree(al_wrap((k + 1n)), usedM);
   } else {
-    return xaAirOptLlPickPfx(al_wrap((k + 1n)), blkidx, valtbl);
+    return pfx;
   }
+}
+
+export function xaAirOptLlPickPfx(k: bigint, blkidx: unknown, valtbl: unknown): unknown {
+  return xaAirOptLlFindFree(k, xaAirR5LlUsedPfx(valtbl, xaAirR5LlUsedPfx(blkidx, new Map())));
 }
 
 /** Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`. */
@@ -5353,8 +5357,7 @@ function xaAirOptSbApply(fn: unknown, plan: unknown, edges: unknown): unknown {
 // local
 function xaAirOptSbPickPfx(k: bigint, blkidx: unknown, valtbl: unknown): unknown {
   const pfx = ("bp" + al_str(k) + "#");
-  if ((al_truthy(xaAirOptBwPfxFreeP(mapKeys(blkidx), pfx)) &&
-    al_truthy(xaAirOptBwPfxFreeP(mapKeys(valtbl), pfx)))) {
+  if ((al_truthy(xaAirOptBwPfxFreeM(blkidx, pfx)) && al_truthy(xaAirOptBwPfxFreeM(valtbl, pfx)))) {
     return pfx;
   } else {
     return xaAirOptSbPickPfx(al_wrap((k + 1n)), blkidx, valtbl);

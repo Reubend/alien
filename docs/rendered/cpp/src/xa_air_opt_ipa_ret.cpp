@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 248 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4758,14 +4758,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`.
-[[nodiscard]] AlVal xa_air_opt_ll_pick_pfx(int64_t k, auto blkidx, auto valtbl) {
+// local
+[[nodiscard]] AlVal xa_air_opt_ll_find_free(int64_t k, auto used_m) {
   const auto pfx = al_cat("ll", al_str(k), "#");
-  if (al_truthy(xa_air_opt_bw_pfx_free_p(al_map_keys(blkidx), pfx)) &&
-    al_truthy(xa_air_opt_bw_pfx_free_p(al_map_keys(valtbl), pfx))) {
-    return pfx;
+  if (al_has(used_m, pfx)) {
+    return xa_air_opt_ll_find_free(al_fx_add(k, int64_t{1}), used_m);
   } else {
-    return xa_air_opt_ll_pick_pfx(al_fx_add(k, int64_t{1}), blkidx, valtbl);
+    return pfx;
   }
+}
+
+[[nodiscard]] AlVal xa_air_opt_ll_pick_pfx(int64_t k, auto blkidx, auto valtbl) {
+  return xa_air_opt_ll_find_free(
+    k,
+    xa_air_r5_ll_used_pfx(valtbl, xa_air_r5_ll_used_pfx(blkidx, AlMap{}))
+  );
 }
 
 /// Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`.
@@ -7526,8 +7533,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] AlVal xa_air_opt_sb_pick_pfx(int64_t k, auto blkidx, auto valtbl) {
   const auto pfx = al_cat("bp", al_str(k), "#");
-  if (al_truthy(xa_air_opt_bw_pfx_free_p(al_map_keys(blkidx), pfx)) &&
-    al_truthy(xa_air_opt_bw_pfx_free_p(al_map_keys(valtbl), pfx))) {
+  if (al_truthy(xa_air_opt_bw_pfx_free_m(blkidx, pfx)) &&
+    al_truthy(xa_air_opt_bw_pfx_free_m(valtbl, pfx))) {
     return pfx;
   } else {
     return xa_air_opt_sb_pick_pfx(al_fx_add(k, int64_t{1}), blkidx, valtbl);

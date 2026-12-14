@@ -1661,15 +1661,16 @@ pub fn xa_air_opt_bw_find(rpo: Val, cx: Val, failed: Val, budget: i64) -> Val {
     }
 }
 
-/// True when no string in `ks` starts with `pfx`.
-pub fn xa_air_opt_bw_pfx_free_p(ks: Val, pfx: Val) -> Val {
-    if ks.is_none() {
-        true
-    } else if al_truthy(&(string_eq_at(head(ks), 0, pfx))) {
-        None
-    } else {
-        xa_air_opt_bw_pfx_free_p(tail(ks), pfx)
-    }
+/// True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+pub fn xa_air_opt_bw_pfx_free_m(m: Val, pfx: String) -> bool {
+    al_map_fold((|ok, k, _v| {
+        if (al_truthy(&(ok)) &&
+            al_truthy(&(string_eq_at((if stringp(k) { k } else { k.to_string() }), 0, pfx)))) {
+            None
+        } else {
+            ok
+        }
+    }), true, m)
 }
 
 /// Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
@@ -1678,8 +1679,8 @@ pub fn xa_air_opt_bw_pfx_free_p(ks: Val, pfx: Val) -> Val {
 pub fn xa_air_opt_bw_pick_pfx(k: i64, cx: Val, fresh: Val) -> Val {
     let pfx = concat("bw", k.to_string(), "#");
     if (al_truthy(&(fresh)) ||
-        (al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(cx[1]), pfx))) &&
-            al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(cx[2]), pfx))))) {
+        (al_truthy(&(xa_air_opt_bw_pfx_free_m(cx[1], pfx))) &&
+            al_truthy(&(xa_air_opt_bw_pfx_free_m(cx[2], pfx))))) {
         pfx
     } else {
         xa_air_opt_bw_pick_pfx(al_wrap((k + 1)), cx, None)
@@ -2241,8 +2242,8 @@ pub fn xa_air_opt_bw_rounds(fn_: Val, n: i64, cap: i64, failed: Val, fresh: Val,
     } else {
         let cx = (if cx0.is_none() { xa_air_opt_bw_cx(fn_) } else { cx0 });
         let fr = xa_air_opt_bw_find(cx[4], cx, failed, 256);
-        let fr0 = (if (head(fr).is_none() || (n > 0)) { fresh } else { if al_truthy(&(xa_air_opt_bw_pfx_free_p(map_keys(cx[1]), "bw"))) {
-            xa_air_opt_bw_pfx_free_p(map_keys(cx[2]), "bw")
+        let fr0 = (if (head(fr).is_none() || (n > 0)) { fresh } else { if al_truthy(&(xa_air_opt_bw_pfx_free_m(cx[1], "bw"))) {
+            xa_air_opt_bw_pfx_free_m(cx[2], "bw")
         } else {
             None
         } });

@@ -46,6 +46,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Function context #(blocks blkidx valtbl preds rpo idom nil rpo-num) in the layout of xa-air-opt-loop-fcx, so the
@@ -1484,14 +1490,13 @@ def xa_air_opt_bw_find(rpo, cx, failed, budget: int):
         else:
             return xa_air_opt_bw_find(tail(rpo), cx, failed, budget)
 
-# True when no string in `ks` starts with `pfx`.
-def xa_air_opt_bw_pfx_free_p(ks, pfx):
-    if (ks is None):
-        return True
-    elif al_truthy(string_eq_at(head(ks), 0, pfx)):
-        return None
-    else:
-        return xa_air_opt_bw_pfx_free_p(tail(ks), pfx)
+# True when no key in map `m` starts with `pfx` (O(|m|) unordered `map-fold`, zero `map-keys` sort).
+def xa_air_opt_bw_pfx_free_m(m, pfx: str) -> bool:
+    return al_map_fold((lambda ok, k, _v: (
+        None
+        if (al_truthy(ok) and al_truthy(string_eq_at((k if stringp(k) else str(k)), 0, pfx)))
+        else ok
+    )), True, m)
 
 # Prefix `bw<k>#` that starts no block name and no SSA name of the function, from `k` up. When `fresh` (the function
 # held no name starting `bw` before round 0, so only the rounds' own `bw<j>#` names, j < k, can start so), `bw<k>#`
@@ -1499,8 +1504,8 @@ def xa_air_opt_bw_pfx_free_p(ks, pfx):
 def xa_air_opt_bw_pick_pfx(k: int, cx, fresh):
     pfx = ("bw" + str(k) + "#")
     if (al_truthy(fresh) or
-        (al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(cx[1]), pfx)) and
-            al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(cx[2]), pfx)))):
+        (al_truthy(xa_air_opt_bw_pfx_free_m(cx[1], pfx)) and
+            al_truthy(xa_air_opt_bw_pfx_free_m(cx[2], pfx)))):
         return pfx
     else:
         return xa_air_opt_bw_pick_pfx(al_wrap((k + 1)), cx, None)
@@ -1969,8 +1974,8 @@ def xa_air_opt_bw_rounds(fn, n: int, cap: int, failed, fresh, cx0):
         cx = (xa_air_opt_bw_cx(fn) if (cx0 is None) else cx0)
         fr = xa_air_opt_bw_find(cx[4], cx, failed, 256)
         fr0 = (fresh if ((head(fr) is None) or (n > 0)) else (
-            xa_air_opt_bw_pfx_free_p(map_keys(cx[2]), "bw")
-            if al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(cx[1]), "bw"))
+            xa_air_opt_bw_pfx_free_m(cx[2], "bw")
+            if al_truthy(xa_air_opt_bw_pfx_free_m(cx[1], "bw"))
             else None
         ))
         if (head(fr) is None):

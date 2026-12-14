@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 203 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 207 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -38,6 +38,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
@@ -1515,19 +1521,17 @@ def xa_air_opt_l_sbpos_prescan_rpo(rpo, blocks, has_cand, zero_m, vb_m, a7_m, fi
     return xa_air_opt_l_sbpos_prescan_u(rpo, blocks, None, 0, 0, has_cand, None, {}, {}, {}, {}, {}, {})
 
 # Intersects keys of `ks` against `other`, accumulating matching entries into `acc`.
-def xa_air_opt_l_sbpos_map_inter_loop(ks, other, acc):
-    if (ks is None):
-        return acc
-    else:
-        k = head(ks)
-        return xa_air_opt_l_sbpos_map_inter_loop(tail(ks), other, (map_put(acc, k, True) if (k in other) else acc))
+# Unordered `map-fold` intersection of two boolean fact maps (order-independent, zero `map-keys` sort).
+# local
+def xa_air_opt_l_sbpos_map_inter_fold(m1, other):
+    return al_map_fold((lambda acc, k, _v: (map_put(acc, k, True) if (k in other) else acc)), {}, m1)
 
 # True when every key of the boolean fact map `m1` is in `m2`: one native unsorted merge, no sorted `map-keys`.
 def xa_air_opt_l_sbpos_sub_p(m1, m2):
     return (al_eq(m1, m2) or al_bool(al_num_eq(al_len(map_merge(m2, m1)), al_len(m2))))
 
 # Computes the key intersection of two boolean fact maps (every value is `t`): an operand contained in the other is
-# the result as is; otherwise the smaller map's keys are scanned.
+# the result as is; otherwise the smaller map's keys are folded.
 def xa_air_opt_l_sbpos_map_inter(m1, m2):
     n1 = al_len(m1)
     n2 = al_len(m2)
@@ -1539,11 +1543,11 @@ def xa_air_opt_l_sbpos_map_inter(m1, m2):
         if al_truthy(xa_air_opt_l_sbpos_sub_p(m1, m2)):
             return m1
         else:
-            return xa_air_opt_l_sbpos_map_inter_loop(map_keys(m1), m2, {})
+            return xa_air_opt_l_sbpos_map_inter_fold(m1, m2)
     elif al_truthy(xa_air_opt_l_sbpos_sub_p(m2, m1)):
         return m2
     else:
-        return xa_air_opt_l_sbpos_map_inter_loop(map_keys(m2), m1, {})
+        return xa_air_opt_l_sbpos_map_inter_fold(m2, m1)
 
 # True when two boolean fact maps contain the exact same key set.
 def xa_air_opt_l_sbpos_map_eq_p(m1, m2):
@@ -4147,51 +4151,49 @@ def xa_air_ipa_lr_fn_rpo(fn, rpo, pi, cands, lpres, plen, rlen, blen, prng, brng
 
 # Build map `fn-name -> (list rpo idom be-m inst-tgts)` once before the AIR-L IPA fixpoint loop.
 # Functions with non-handler `h.case` targets include all body-referenced blocks in `rpo` with empty conservative `idom`.
-def xa_air_ipa_lr_pris(fns, acc):
-    if (fns is None):
+# Compute `(fn-name . (list rpo idom be-m inst-tgts))` for one function (pure, order-independent).
+# local
+def xa_air_ipa_lr_pri_one(fn):
+    blks = xa_air_fn_blocks(fn)
+    nb = al_len(blks)
+    blkidx = xa_air_fn_blkidx(fn)
+    if al_num_eq(nb, 0):
+        return None
+    else:
+        it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, {})
+        has_it = al_bool((al_len(it) > 0))
+        nm = str(xa_air_fn_name(fn))
+        if al_num_eq(nb, 1):
+            rpo = [0]
+            rpos = map_put({}, 0, 0)
+            return cons(nm, [rpo, map_put({}, 0, 0), xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, {}), it])
+        elif (al_truthy(has_it) and (not al_truthy(xa_air_opt_has_handler_p(blks, 0, nb)))):
+            rpo = head(xa_air_opt_blks_rpo_opt(blks, blkidx, True))
+            rpos = xa_air_opt_build_rpo_num(rpo, 0, {})
+            return cons(nm, [rpo, {}, xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, {}), it])
+        else:
+            pri = xa_air_opt_blks_pri(blks, blkidx)
+            rpo = nth(1, pri)
+            rpos = xa_air_opt_build_rpo_num(rpo, 0, {})
+            return cons(nm, [rpo, nth(2, pri), xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, {}), it])
+
+# local
+def xa_air_ipa_lr_pris_put(v: list[Any], i: int, n: int, acc):
+    if (i >= n):
         return acc
     else:
-        fn = head(fns)
-        blks = xa_air_fn_blocks(fn)
-        nb = al_len(blks)
-        blkidx = xa_air_fn_blkidx(fn)
-        return xa_air_ipa_lr_pris(tail(fns), (acc if al_num_eq(nb, 0) else (
-            lambda it:
-                (
-                    lambda has_it:
-                        ((
-                            lambda rpo:
-                                (
-                                    lambda rpos:
-                                        (
-                                            lambda be_m:
-                                                map_put(acc, str(xa_air_fn_name(fn)), [rpo, map_put({}, 0, 0), be_m, it])
-                                        )(xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, {}))
-                                )(map_put({}, 0, 0))
-                        )([0]) if al_num_eq(nb, 1) else ((
-                            lambda rpo:
-                                (
-                                    lambda rpos:
-                                        (
-                                            lambda be_m:
-                                                map_put(acc, str(xa_air_fn_name(fn)), [rpo, {}, be_m, it])
-                                        )(xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, {}))
-                                )(xa_air_opt_build_rpo_num(rpo, 0, {}))
-                        )(head(xa_air_opt_blks_rpo_opt(blks, blkidx, True))) if (al_truthy(has_it) and (not al_truthy(xa_air_opt_has_handler_p(blks, 0, nb)))) else (
-                            lambda pri:
-                                (
-                                    lambda rpo:
-                                        (
-                                            lambda rpos:
-                                                (
-                                                    lambda be_m:
-                                                        map_put(acc, str(xa_air_fn_name(fn)), [rpo, nth(2, pri), be_m, it])
-                                                )(xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, {}))
-                                        )(xa_air_opt_build_rpo_num(rpo, 0, {}))
-                                )(nth(1, pri))
-                        )(xa_air_opt_blks_pri(blks, blkidx))))
-                )(al_bool((al_len(it) > 0)))
-        )(xa_air_dbp_inst_tgts_blks(blks, 0, nb, {}))))
+        p = al_vec_ref(v, i)
+        return xa_air_ipa_lr_pris_put(v, al_wrap((i + 1)), n, (acc if (p is None) else map_put(acc, head(p), tail(p))))
+
+def xa_air_ipa_lr_pris(fns, acc):
+    if (al_num_eq(al_len(acc), 0) and (xa_list_len(fns) >= 8)):
+        rv = pmap_vec(xa_air_ipa_lr_pri_one, xa_air_list_to_vec(fns))
+        return xa_air_ipa_lr_pris_put(rv, 0, al_len(rv), {})
+    elif (fns is None):
+        return acc
+    else:
+        p = xa_air_ipa_lr_pri_one(head(fns))
+        return xa_air_ipa_lr_pris(tail(fns), (acc if (p is None) else map_put(acc, head(p), tail(p))))
 
 # One synchronous IPA round over all module functions.
 def xa_air_ipa_lr_round(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, rrng, nplen, nrlen, nblen, nprng, nbrng, nrrng, widen_p, chg):
@@ -4219,6 +4221,8 @@ def xa_air_ipa_lr_narrow(fns, pris, cands, lpres, plen, rlen, blen, prng, brng, 
         rr1 = (None if (br1 is None) else xa_air_ipa_lr_narrow_inter(map_keys(rrng), rrng, nth(5, nr), {}))
         if ((pr1 is None) or (br1 is None) or (rr1 is None)):
             return [plen, rlen, blen, {}, {}, {}]
+        elif (al_equal(pr1, prng) and al_equal(br1, brng) and al_equal(rr1, rrng)):
+            return [plen, rlen, blen, pr1, br1, rr1]
         else:
             return xa_air_ipa_lr_narrow(fns, pris, cands, lpres, plen, rlen, blen, pr1, br1, rr1, al_wrap((rem - 1)))
 
@@ -4342,84 +4346,107 @@ def xa_air_ipa_lr_stamp_blks(nm, blks, b: int, nb: int, is_cand, inst_tgts, rlen
         ))
 
 # Stamp converged facts onto entry/loop params and call-result lengths/ranges, applying `rel-m` `len-sub` seeds via `dom-prop`.
+# Apply inferred IPA facts to one function (pure, order-preserving `pmap-vec` worker for >= 8 fns).
+# local
+def xa_air_ipa_lr_apply_one(t0):
+    fn = head(t0)
+    sh = tail(t0)
+    pris = nth(0, sh)
+    cands = nth(1, sh)
+    plen = nth(2, sh)
+    rlen = nth(3, sh)
+    blen = nth(4, sh)
+    prng = nth(5, sh)
+    brng = nth(6, sh)
+    rrng = nth(7, sh)
+    rel_m = nth(8, sh)
+    nm = str(xa_air_fn_name(fn))
+    is_cand = al_bool((nm in cands))
+    pi = pris.get(nm)
+    inst_tgts = (nth(3, pi) if pairp(pi) else {})
+    blks = xa_air_fn_blocks(fn)
+    nb = al_len(blks)
+    if al_num_eq(nb, 0):
+        return fn
+    else:
+        b0 = blks[0]
+        b0_ok = (al_bool((not (str(xa_air_blk_name(b0)) in inst_tgts))) if al_truthy(is_cand) else None)
+        rseed = (
+            xa_air_ipa_lsub_seed_ps(nm, xa_air_blk_params(b0), 0, xa_air_blk_params(b0), rel_m, None, {})
+            if al_truthy(b0_ok)
+            else {}
+        )
+        has_rel = al_bool((al_len(rseed) > 0))
+        fp_r = (
+            xa_air_ipa_lr_stamp_ps(xa_air_fn_params(fn), nm, 0, plen, prng, None, None)
+            if al_truthy(b0_ok)
+            else cons(xa_air_fn_params(fn), None)
+        )
+        bp_r = (
+            xa_air_ipa_lr_stamp_ps(xa_air_blk_params(b0), nm, 0, plen, prng, None, None)
+            if al_truthy(b0_ok)
+            else cons(xa_air_blk_params(b0), None)
+        )
+        i0 = xa_air_blk_insts(b0)
+        ir0 = xa_air_ipa_lr_stamp_insts(i0, 0, al_len(i0), rlen, rrng, None, None)
+        ed0 = (
+            map_put({}, 0, xa_air_mk_blk(
+                0,
+                xa_air_blk_name(b0),
+                head(bp_r),
+                head(ir0),
+                xa_air_blk_term(b0),
+                xa_air_blk_attrs(b0)
+            ))
+            if (al_truthy(tail(bp_r)) or al_truthy(tail(ir0)))
+            else {}
+        )
+        edits = xa_air_ipa_lr_stamp_blks(nm, blks, 1, nb, is_cand, inst_tgts, rlen, rrng, blen, brng, ed0)
+        if ((not al_truthy(tail(fp_r))) and al_num_eq(al_len(edits), 0) and (not al_truthy(has_rel))):
+            return fn
+        else:
+            nblks = (blks if al_num_eq(al_len(edits), 0) else xa_air_opt_h_merge_blks(blks, 0, nb, edits, None))
+            fn1 = (
+                fn
+                if ((not al_truthy(tail(fp_r))) and al_num_eq(al_len(edits), 0))
+                else xa_air_opt_rebuild_fn(
+                    xa_air_mk_fn(
+                        xa_air_fn_name(fn),
+                        head(fp_r),
+                        xa_air_fn_rets(fn),
+                        xa_air_fn_effects(fn),
+                        xa_air_fn_caps(fn),
+                        nblks,
+                        {},
+                        None,
+                        {},
+                        xa_air_fn_attrs(fn)
+                    ),
+                    nblks
+                )
+            )
+            fn1r = (xa_air_opt_l_dom_prop_core_rel(fn1, rseed) if al_truthy(has_rel) else fn1)
+            if (al_eq(fn1r, fn) and (not al_truthy(tail(fp_r))) and al_num_eq(al_len(edits), 0)):
+                return fn
+            else:
+                return xa_air_opt_unbox_tag_iv_fn(xa_air_opt_drop_dead_bp_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_pre(fn1r))))
+
+# local
+def xa_air_ipa_lr_apply_mk(fns, sh, acc):
+    if (fns is None):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        return xa_air_ipa_lr_apply_mk(tail(fns), sh, cons(cons(head(fns), sh), acc))
+
 # local
 def xa_air_ipa_lr_apply_fns(fns, pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, acc):
-    if (fns is None):
+    sh = [pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m]
+    if ((acc is None) and (xa_list_len(fns) >= 8)):
+        return xa_be_x64_vec_to_list(pmap_vec(xa_air_ipa_lr_apply_one, xa_air_ipa_lr_apply_mk(fns, sh, None)))
+    elif (fns is None):
         return reverse(acc)
     else:
-        fn = head(fns)
-        nm = str(xa_air_fn_name(fn))
-        is_cand = al_bool((nm in cands))
-        pi = pris.get(nm)
-        inst_tgts = (nth(3, pi) if pairp(pi) else {})
-        blks = xa_air_fn_blocks(fn)
-        nb = al_len(blks)
-        if al_num_eq(nb, 0):
-            return xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(fn, acc))
-        else:
-            b0 = blks[0]
-            b0_ok = (al_bool((not (str(xa_air_blk_name(b0)) in inst_tgts))) if al_truthy(is_cand) else None)
-            rseed = (
-                xa_air_ipa_lsub_seed_ps(nm, xa_air_blk_params(b0), 0, xa_air_blk_params(b0), rel_m, None, {})
-                if al_truthy(b0_ok)
-                else {}
-            )
-            has_rel = al_bool((al_len(rseed) > 0))
-            fp_r = (
-                xa_air_ipa_lr_stamp_ps(xa_air_fn_params(fn), nm, 0, plen, prng, None, None)
-                if al_truthy(b0_ok)
-                else cons(xa_air_fn_params(fn), None)
-            )
-            bp_r = (
-                xa_air_ipa_lr_stamp_ps(xa_air_blk_params(b0), nm, 0, plen, prng, None, None)
-                if al_truthy(b0_ok)
-                else cons(xa_air_blk_params(b0), None)
-            )
-            i0 = xa_air_blk_insts(b0)
-            ir0 = xa_air_ipa_lr_stamp_insts(i0, 0, al_len(i0), rlen, rrng, None, None)
-            ed0 = (
-                map_put({}, 0, xa_air_mk_blk(
-                    0,
-                    xa_air_blk_name(b0),
-                    head(bp_r),
-                    head(ir0),
-                    xa_air_blk_term(b0),
-                    xa_air_blk_attrs(b0)
-                ))
-                if (al_truthy(tail(bp_r)) or al_truthy(tail(ir0)))
-                else {}
-            )
-            edits = xa_air_ipa_lr_stamp_blks(nm, blks, 1, nb, is_cand, inst_tgts, rlen, rrng, blen, brng, ed0)
-            if ((not al_truthy(tail(fp_r))) and al_num_eq(al_len(edits), 0) and (not al_truthy(has_rel))):
-                return xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(fn, acc))
-            else:
-                nblks = (blks if al_num_eq(al_len(edits), 0) else xa_air_opt_h_merge_blks(blks, 0, nb, edits, None))
-                fn1 = (
-                    fn
-                    if ((not al_truthy(tail(fp_r))) and al_num_eq(al_len(edits), 0))
-                    else xa_air_opt_rebuild_fn(
-                        xa_air_mk_fn(
-                            xa_air_fn_name(fn),
-                            head(fp_r),
-                            xa_air_fn_rets(fn),
-                            xa_air_fn_effects(fn),
-                            xa_air_fn_caps(fn),
-                            nblks,
-                            {},
-                            None,
-                            {},
-                            xa_air_fn_attrs(fn)
-                        ),
-                        nblks
-                    )
-                )
-                fn1r = (xa_air_opt_l_dom_prop_core_rel(fn1, rseed) if al_truthy(has_rel) else fn1)
-                fn2 = (
-                    fn
-                    if (al_eq(fn1r, fn) and (not al_truthy(tail(fp_r))) and al_num_eq(al_len(edits), 0))
-                    else xa_air_opt_unbox_tag_iv_fn(xa_air_opt_drop_dead_bp_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_pre(fn1r))))
-                )
-                return xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(fn2, acc))
+        return xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(xa_air_ipa_lr_apply_one(cons(head(fns), sh)), acc))
 
 # Whole-module AIR-L IPA pass inferring exact `(len-is K)`, `(range lo hi)`, and relational `len(s) - K` bounds.
 def xa_air_ipa_len_range_l_mod(fns, mod_data):

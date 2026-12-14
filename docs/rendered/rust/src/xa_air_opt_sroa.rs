@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 313 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 314 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -5202,9 +5202,19 @@ fn xa_air_uiv2_ops_has_p(ops: Val, v: Val) -> Val {
     }
 }
 
+/// Extracts `(src-bid . arg[pos])` pairs from precomputed `xa-air-sroa-inc-src` edge list in O(deg_in).
+pub fn xa_air_sroa_inc_pos(es: Val, pos: i64, acc: Val) -> Val {
+    if es.is_none() {
+        acc
+    } else {
+        let e = head(es);
+        xa_air_sroa_inc_pos(tail(es), pos, (if (pos < xa_list_len(tail(e))) { cons(cons(head(e), nth(pos, tail(e))), acc) } else { acc }))
+    }
+}
+
 /// Select all profitable `val (fix)` params of header `hbid` (recording proven `fit60` range flag in element 3).
 // local
-fn xa_air_uiv2_pick_params(ps: Val, j: i64, hbid: i64, hname: Val, body_set: Val, all_ks: Val, blocks: Val, nb: Val, valtbl: Val, frefs: Val, cand_m: Val, acc: Val) -> Val {
+fn xa_air_uiv2_pick_params(ps: Val, j: i64, hbid: i64, hname: Val, body_set: Val, all_ks: Val, blocks: Val, nb: Val, valtbl: Val, frefs: Val, cand_m: Val, inc_m: Val, acc: Val) -> Val {
     if ps.is_none() {
         reverse(acc)
     } else {
@@ -5226,7 +5236,7 @@ fn xa_air_uiv2_pick_params(ps: Val, j: i64, hbid: i64, hname: Val, body_set: Val
         } else {
             None
         };
-        let eds = (if al_truthy(&(ok0)) { xa_air_uiv2_edges(blocks, 0, nb, hname, j, None) } else { None });
+        let eds = (if al_truthy(&(ok0)) { xa_air_sroa_inc_pos(inc_m.get(hname), j, None) } else { None });
         let ok1 = if al_truthy(&(ok0)) {
             if pairp(eds) {
                 (if pairp(tail(eds)) { xa_air_uiv2_eds_vars_p(eds) } else { None })
@@ -5249,7 +5259,7 @@ fn xa_air_uiv2_pick_params(ps: Val, j: i64, hbid: i64, hname: Val, body_set: Val
         let pays = (if (!vb_nm.is_none()) { xa_air_uiv2_vbits_pays_p(vb_nm, all_ks, blocks) } else { None });
         let rg = (if al_truthy(&(pays)) { xa_air_opt_kb_param_rng(pfs) } else { None });
         let f60 = (pairp(rg) && ((head(rg) >= -288230376151711744) && (tail(rg) <= 288230376151711743)));
-        xa_air_uiv2_pick_params(tail(ps), al_wrap((j + 1)), hbid, hname, body_set, all_ks, blocks, nb, valtbl, frefs, cand_m, (if al_truthy(&(pays)) { cons(vec![j, pn, tail(ur), f60], acc) } else { acc }))
+        xa_air_uiv2_pick_params(tail(ps), al_wrap((j + 1)), hbid, hname, body_set, all_ks, blocks, nb, valtbl, frefs, cand_m, inc_m, (if al_truthy(&(pays)) { cons(vec![j, pn, tail(ur), f60], acc) } else { acc }))
     }
 }
 
@@ -5739,7 +5749,7 @@ fn xa_air_uiv2_join_eds_fw_p(eds: Val, blocks: Val, valtbl: Val, idom: Val) -> V
 
 /// Picks non-loop `val` join parameters fed strictly by `l.fix.word` and consumed strictly by `l.val.bits`.
 // local
-fn xa_air_uiv2_pick_join(ps: Val, j: i64, jbid: i64, jname: Val, all_ks: Val, blocks: Val, nb: Val, valtbl: Val, idom: Val, frefs: Val, acc: Val) -> Val {
+fn xa_air_uiv2_pick_join(ps: Val, j: i64, jbid: i64, jname: Val, all_ks: Val, blocks: Val, nb: Val, valtbl: Val, idom: Val, frefs: Val, inc_m: Val, acc: Val) -> Val {
     if ps.is_none() {
         reverse(acc)
     } else {
@@ -5755,7 +5765,7 @@ fn xa_air_uiv2_pick_join(ps: Val, j: i64, jbid: i64, jname: Val, all_ks: Val, bl
                 )
             )
         );
-        let eds = (if al_truthy(&(ok0)) { xa_air_uiv2_edges(blocks, 0, nb, jname, j, None) } else { None });
+        let eds = (if al_truthy(&(ok0)) { xa_air_sroa_inc_pos(inc_m.get(jname), j, None) } else { None });
         let ok1 = if al_truthy(&(ok0)) {
             if pairp(eds) {
                 (if pairp(tail(eds)) { xa_air_uiv2_join_eds_fw_p(eds, blocks, valtbl, idom) } else { None })
@@ -5775,7 +5785,7 @@ fn xa_air_uiv2_pick_join(ps: Val, j: i64, jbid: i64, jname: Val, all_ks: Val, bl
         } else {
             None
         };
-        xa_air_uiv2_pick_join(tail(ps), al_wrap((j + 1)), jbid, jname, all_ks, blocks, nb, valtbl, idom, frefs, (if al_truthy(&(ok2)) { cons(vec![j, pn, None, None], acc) } else { acc }))
+        xa_air_uiv2_pick_join(tail(ps), al_wrap((j + 1)), jbid, jname, all_ks, blocks, nb, valtbl, idom, frefs, inc_m, (if al_truthy(&(ok2)) { cons(vec![j, pn, None, None], acc) } else { acc }))
     }
 }
 
@@ -5831,23 +5841,23 @@ fn xa_air_uiv2_iv_gc_p(iv: Vec<Val>, i: i64, n: i64) -> Val {
 
 /// Iterates `xa-air-uiv2-pick-params` to a fixpoint so partner-slot chains (p0 -> p1 -> p2) close cleanly.
 // local
-fn xa_air_uiv2_pick_fix(bps: Val, h: i64, bn: Val, body_set: Val, all_ks: Val, blocks: Val, nb: i64, valtbl: Val, frefs: Val, cm: Val, only_pos: i64) -> Val {
+fn xa_air_uiv2_pick_fix(bps: Val, h: i64, bn: Val, body_set: Val, all_ks: Val, blocks: Val, nb: i64, valtbl: Val, frefs: Val, cm: Val, only_pos: i64, inc_m: Val) -> Val {
     if (cm.len() == 0) {
         None
     } else {
-        let sel = xa_air_uiv2_filter_pos(xa_air_uiv2_pick_params(bps, 0, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm, None), only_pos);
+        let sel = xa_air_uiv2_filter_pos(xa_air_uiv2_pick_params(bps, 0, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm, inc_m, None), only_pos);
         let cm1 = xa_air_uiv2_sel_pos_set(sel, HashMap::new());
         if (sel.is_none() || (cm1.len() == cm.len())) {
             sel
         } else {
-            xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm1, only_pos)
+            xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, nb, valtbl, frefs, cm1, only_pos, inc_m)
         }
     }
 }
 
 /// Finds the first eligible loop header or fixnum join block in `rpo` and unboxes its selected params.
 // local
-fn xa_air_uiv2_try_rpo(fn_: Val, rpo: Val, all_ks: Val, blocks: Vec<Val>, preds_m: Val, idom: Val, be_m: Val, valtbl: Val, frefs: Val, inst_tgts: Val, only_pos: i64, f60_m: Val) -> Val {
+fn xa_air_uiv2_try_rpo(fn_: Val, rpo: Val, all_ks: Val, blocks: Vec<Val>, preds_m: Val, idom: Val, be_m: Val, valtbl: Val, frefs: Val, inst_tgts: Val, only_pos: i64, f60_m: Val, inc_m: Val) -> Val {
     if rpo.is_none() {
         None
     } else {
@@ -5900,21 +5910,21 @@ fn xa_air_uiv2_try_rpo(fn_: Val, rpo: Val, all_ks: Val, blocks: Vec<Val>, preds_
             let body_ks = map_keys(body_set);
             let hot_gc = xa_air_uiv2_body_hot_gc_p(body_ks, blocks);
             let cm0 = (if al_truthy(&(hot_gc)) { HashMap::new() } else { (if (only_pos >= 0) { map_put(HashMap::new(), only_pos, true) } else { xa_air_uiv2_cand_pos(bps, 0, frefs, valtbl, HashMap::new()) }) });
-            let sel = xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, blocks.len(), valtbl, frefs, cm0, only_pos);
+            let sel = xa_air_uiv2_pick_fix(bps, h, bn, body_set, all_ks, blocks, blocks.len(), valtbl, frefs, cm0, only_pos, inc_m);
             if sel.is_none() {
-                xa_air_uiv2_try_rpo(fn_, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m)
+                xa_air_uiv2_try_rpo(fn_, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m, inc_m)
             } else {
                 xa_air_uiv2_apply_hdr(fn_, blocks, h, bn, body_ks, sel, valtbl, idom, f60_m)
             }
         } else if al_truthy(&(is_join)) {
-            let sel = xa_air_uiv2_pick_join(bps, 0, h, bn, all_ks, blocks, blocks.len(), valtbl, idom, frefs, None);
+            let sel = xa_air_uiv2_pick_join(bps, 0, h, bn, all_ks, blocks, blocks.len(), valtbl, idom, frefs, inc_m, None);
             if sel.is_none() {
-                xa_air_uiv2_try_rpo(fn_, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m)
+                xa_air_uiv2_try_rpo(fn_, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m, inc_m)
             } else {
                 xa_air_uiv2_apply_hdr(fn_, blocks, h, bn, None, sel, valtbl, idom, f60_m)
             }
         } else {
-            xa_air_uiv2_try_rpo(fn_, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m)
+            xa_air_uiv2_try_rpo(fn_, tail(rpo), all_ks, blocks, preds_m, idom, be_m, valtbl, frefs, inst_tgts, only_pos, f60_m, inc_m)
         }
     }
 }
@@ -5971,7 +5981,8 @@ fn xa_air_uiv2_rounds(fn_: Val, rem: i64, only_pos: i64, f60_m: Val) -> Val {
                 xa_air_dbp_mark_pfacts(xa_air_fn_params(fn_), HashMap::new())
             );
             let it = xa_air_dbp_inst_tgts_blks(blocks, 0, nb, HashMap::new());
-            let hit = xa_air_uiv2_try_rpo(fn_, rpo, rpo, blocks, preds_m, idom, be_m, xa_air_fn_valtbl(fn_), frefs, it, only_pos, f60_m);
+            let inc_m = xa_air_sroa_inc_src(blocks, 0, nb, HashMap::new());
+            let hit = xa_air_uiv2_try_rpo(fn_, rpo, rpo, blocks, preds_m, idom, be_m, xa_air_fn_valtbl(fn_), frefs, it, only_pos, f60_m, inc_m);
             if hit.is_none() {
                 cons(fn_, f60_m)
             } else {

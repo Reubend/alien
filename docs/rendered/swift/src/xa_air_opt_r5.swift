@@ -3027,9 +3027,9 @@ private func xaAirR5ubApply(_ fn: Any?, _ blks: [Any], _ nb: Int64, _ hit: Any?,
     let hnm = String(xaAirBlkName(blks[Int(hbid)]))
     if ip != nil {
         let preIns = xaAirMkInst([[vbnm, "i64"]], "l.val.bits", [["var", ip.1]], nil, nil, nil)
-        return xaAirOptLFnCore(xaAirOptRebuildFn(fn, xaAirR5ubHoistInvBlks(blks, 0, nb, hbid, hnm, k, vbI, ip.0, preIns, nil)))
+        return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, xaAirR5ubHoistInvBlks(blks, 0, nb, hbid, hnm, k, vbI, ip.0, preIns, nil)))
     } else if hbid > 0 {
-        return xaAirOptLFnCore(xaAirOptRebuildFn(fn, xaAirR5ubRwBlks(blks, 0, nb, hbid, hnm, k, vbI, vbnm, t0M, vt, [:], nil)))
+        return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, xaAirR5ubRwBlks(blks, 0, nb, hbid, hnm, k, vbI, vbnm, t0M, vt, [:], nil)))
     } else {
         let b0 = blks[0]
         let ps0 = xaAirBlkParams(b0)
@@ -5474,7 +5474,12 @@ private func xaAirR6mPropLenFn(_ fn: Any?, _ lpM: Any?) -> Any? {
             } else {
                 let r = xaAirR3lpRwBlks(blks, 0, nb, l1, nil, nil)
                 if r.1 != nil {
-                    return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(xaAirR6mSyncFn(fn0, r.0)), 16), nil))
+                    let sf = xaAirR6mSyncFn(fn0, r.0)
+                    if xaAirPtwColdWrapP(sf) != nil {
+                        return sf
+                    } else {
+                        return xaAirOptLCfgDce(xaAirOptLFnPostRo(xaAirR2jLoop(xaAirOptLFnCore(sf), 16), nil))
+                    }
                 } else {
                     return fn
                 }
@@ -5486,8 +5491,8 @@ private func xaAirR6mPropLenFn(_ fn: Any?, _ lpM: Any?) -> Any? {
 private func xaAirR6mMapOne(_ f0: Any?, _ lpM: Any?) -> Any? {
     let f1 = xaAirR6mPropKindFn(f0, lpM)
     let f2 = xaAirR6mPropLenFn(f1, lpM)
-    if (f1 == f0 && f2 == f1) {
-        return (f0, nil)
+    if ((f1 == f0 && f2 == f1) || xaAirPtwColdWrapP(f2) != nil) {
+        return (f2, !(f2 == f0))
     } else {
         let f3 = xaAirR2jLoop(
             xaAirOptR5CastAddrFn(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFnEx(xaAirOptR3WinGuardFn(f2), lpM))),

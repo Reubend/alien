@@ -38,6 +38,12 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Fast-path predicate for common pure/read-only AIR-H and AIR-L ops that never act as GVN memory/GC barriers
@@ -718,23 +724,15 @@ def xa_air_opt_gvn_entry_safe_across_call_p(ent):
 # Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 # whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 # are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-def xa_air_opt_gvn_filter_keys(keys, src, acc):
-    if (keys is None):
-        return acc
-    else:
-        k = head(keys)
-        h = xa_sb_get(k, src)
-        ent = (None if (h is None) else tail(h))
-        keep = (
-            (
-                xa_air_opt_gvn_entry_safe_across_call_p(ent)
-                if al_truthy(xa_air_opt_gvn_barrier_safe_key_p(k))
-                else None
-            )
-            if (not (ent is None))
-            else None
-        )
-        return xa_air_opt_gvn_filter_keys(tail(keys), src, (xa_air_opt_pmap_put(acc, k, ent) if al_truthy(keep) else acc))
+# Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+def xa_air_opt_gvn_filter_map(src):
+    return al_map_fold((lambda acc, k, ent: (
+        xa_air_opt_pmap_add(acc, k, ent)
+        if ((not (ent is None)) and
+            al_truthy(xa_air_opt_gvn_barrier_safe_key_p(k)) and
+            al_truthy(xa_air_opt_gvn_entry_safe_across_call_p(ent)))
+        else acc
+    )), xa_air_opt_pmap_empty(), src)
 
 # Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
 def xa_air_opt_gvn_filter_pure(pm):
@@ -784,7 +782,7 @@ def xa_air_opt_gvn_av_safe(av):
     elif al_num_eq(al_len(m), 0):
         return av
     else:
-        return xa_air_opt_gvn_filter_keys(map_keys(m), m, xa_air_opt_pmap_empty())
+        return xa_air_opt_gvn_filter_map(m)
 
 # Adds an entry the caller proved absent to a GVN state, mirroring it into the safe pmap when it survives barriers.
 def xa_air_opt_gvn_av_add(av, key, ent):

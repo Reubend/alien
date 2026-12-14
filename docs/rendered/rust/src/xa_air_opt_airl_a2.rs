@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 207 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1622,13 +1622,16 @@ pub fn xa_air_opt_l_sbpos_prescan_rpo(rpo: Val, blocks: Val, has_cand: Val, zero
 }
 
 /// Intersects keys of `ks` against `other`, accumulating matching entries into `acc`.
-pub fn xa_air_opt_l_sbpos_map_inter_loop(ks: Val, other: Val, acc: Val) -> Val {
-    if ks.is_none() {
-        acc
-    } else {
-        let k = head(ks);
-        xa_air_opt_l_sbpos_map_inter_loop(tail(ks), other, (if other.contains_key(k) { map_put(acc, k, true) } else { acc }))
-    }
+/// Unordered `map-fold` intersection of two boolean fact maps (order-independent, zero `map-keys` sort).
+// local
+fn xa_air_opt_l_sbpos_map_inter_fold(m1: Val, other: Val) -> Val {
+    al_map_fold((|acc, k, _v| {
+        if other.contains_key(k) {
+            map_put(acc, k, true)
+        } else {
+            acc
+        }
+    }), HashMap::new(), m1)
 }
 
 /// True when every key of the boolean fact map `m1` is in `m2`: one native unsorted merge, no sorted `map-keys`.
@@ -1637,7 +1640,7 @@ pub fn xa_air_opt_l_sbpos_sub_p(m1: Val, m2: Val) -> Val {
 }
 
 /// Computes the key intersection of two boolean fact maps (every value is `t`): an operand contained in the other is
-/// the result as is; otherwise the smaller map's keys are scanned.
+/// the result as is; otherwise the smaller map's keys are folded.
 pub fn xa_air_opt_l_sbpos_map_inter(m1: Val, m2: Val) -> Val {
     let n1 = m1.len();
     let n2 = m2.len();
@@ -1649,12 +1652,12 @@ pub fn xa_air_opt_l_sbpos_map_inter(m1: Val, m2: Val) -> Val {
         if al_truthy(&(xa_air_opt_l_sbpos_sub_p(m1, m2))) {
             m1
         } else {
-            xa_air_opt_l_sbpos_map_inter_loop(map_keys(m1), m2, HashMap::new())
+            xa_air_opt_l_sbpos_map_inter_fold(m1, m2)
         }
     } else if al_truthy(&(xa_air_opt_l_sbpos_sub_p(m2, m1))) {
         m2
     } else {
-        xa_air_opt_l_sbpos_map_inter_loop(map_keys(m2), m1, HashMap::new())
+        xa_air_opt_l_sbpos_map_inter_fold(m2, m1)
     }
 }
 
@@ -4668,35 +4671,65 @@ fn xa_air_ipa_lr_fn_rpo(fn_: Val, rpo: Val, pi: Val, cands: Val, lpres: Val, ple
 
 /// Build map `fn-name -> (list rpo idom be-m inst-tgts)` once before the AIR-L IPA fixpoint loop.
 /// Functions with non-handler `h.case` targets include all body-referenced blocks in `rpo` with empty conservative `idom`.
-pub fn xa_air_ipa_lr_pris(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
+/// Compute `(fn-name . (list rpo idom be-m inst-tgts))` for one function (pure, order-independent).
+// local
+fn xa_air_ipa_lr_pri_one(fn_: Val) -> Val {
+    let blks = xa_air_fn_blocks(fn_);
+    let nb = blks.len();
+    let blkidx = xa_air_fn_blkidx(fn_);
+    if (nb == 0) {
+        None
+    } else {
+        let it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, HashMap::new());
+        let has_it = (it.len() > 0);
+        let nm = xa_air_fn_name(fn_).to_string();
+        if (nb == 1) {
+            let rpo = vec![0];
+            let rpos = map_put(HashMap::new(), 0, 0);
+            cons(
+                nm,
+                vec![
+                    rpo,
+                    map_put(HashMap::new(), 0, 0),
+                    xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, HashMap::new()),
+                    it
+                ]
+            )
+        } else if (al_truthy(&(has_it)) && (!(al_truthy(&(xa_air_opt_has_handler_p(blks, 0, nb)))))) {
+            let rpo = head(xa_air_opt_blks_rpo_opt(blks, blkidx, true));
+            let rpos = xa_air_opt_build_rpo_num(rpo, 0, HashMap::new());
+            cons(
+                nm,
+                vec![rpo, HashMap::new(), xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, HashMap::new()), it]
+            )
+        } else {
+            let pri = xa_air_opt_blks_pri(blks, blkidx);
+            let rpo = nth(1, pri);
+            let rpos = xa_air_opt_build_rpo_num(rpo, 0, HashMap::new());
+            cons(nm, vec![rpo, nth(2, pri), xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, HashMap::new()), it])
+        }
+    }
+}
+
+// local
+fn xa_air_ipa_lr_pris_put(v: Vec<Val>, i: i64, n: i64, acc: Val) -> Val {
+    if (i >= n) {
         acc
     } else {
-        let fn_ = head(fns);
-        let blks = xa_air_fn_blocks(fn_);
-        let nb = blks.len();
-        let blkidx = xa_air_fn_blkidx(fn_);
-        xa_air_ipa_lr_pris(tail(fns), (if (nb == 0) { acc } else { {
-            let it = xa_air_dbp_inst_tgts_blks(blks, 0, nb, HashMap::new());
-            let has_it = (it.len() > 0);
-            if (nb == 1) {
-                let rpo = vec![0];
-                let rpos = map_put(HashMap::new(), 0, 0);
-                let be_m = xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, HashMap::new());
-                map_put(acc, xa_air_fn_name(fn_).to_string(), vec![rpo, map_put(HashMap::new(), 0, 0), be_m, it])
-            } else if (al_truthy(&(has_it)) && (!(al_truthy(&(xa_air_opt_has_handler_p(blks, 0, nb)))))) {
-                let rpo = head(xa_air_opt_blks_rpo_opt(blks, blkidx, true));
-                let rpos = xa_air_opt_build_rpo_num(rpo, 0, HashMap::new());
-                let be_m = xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, HashMap::new());
-                map_put(acc, xa_air_fn_name(fn_).to_string(), vec![rpo, HashMap::new(), be_m, it])
-            } else {
-                let pri = xa_air_opt_blks_pri(blks, blkidx);
-                let rpo = nth(1, pri);
-                let rpos = xa_air_opt_build_rpo_num(rpo, 0, HashMap::new());
-                let be_m = xa_air_ipa_lr_be_scan(rpo, blks, blkidx, rpos, HashMap::new());
-                map_put(acc, xa_air_fn_name(fn_).to_string(), vec![rpo, nth(2, pri), be_m, it])
-            }
-        } }))
+        let p = al_vec_ref(v, i);
+        xa_air_ipa_lr_pris_put(v, al_wrap((i + 1)), n, (if p.is_none() { acc } else { map_put(acc, head(p), tail(p)) }))
+    }
+}
+
+pub fn xa_air_ipa_lr_pris(fns: Val, acc: Val) -> Val {
+    if ((acc.len() == 0) && (xa_list_len(fns) >= 8)) {
+        let rv = pmap_vec(xa_air_ipa_lr_pri_one, xa_air_list_to_vec(fns));
+        xa_air_ipa_lr_pris_put(rv, 0, rv.len(), HashMap::new())
+    } else if fns.is_none() {
+        acc
+    } else {
+        let p = xa_air_ipa_lr_pri_one(head(fns));
+        xa_air_ipa_lr_pris(tail(fns), (if p.is_none() { acc } else { map_put(acc, head(p), tail(p)) }))
     }
 }
 
@@ -4736,6 +4769,8 @@ pub fn xa_air_ipa_lr_narrow(fns: Val, pris: Val, cands: Val, lpres: Val, plen: V
         };
         if (pr1.is_none() || br1.is_none() || rr1.is_none()) {
             vec![plen, rlen, blen, HashMap::new(), HashMap::new(), HashMap::new()]
+        } else if ((pr1 == prng) && (br1 == brng) && (rr1 == rrng)) {
+            vec![plen, rlen, blen, pr1, br1, rr1]
         } else {
             xa_air_ipa_lr_narrow(fns, pris, cands, lpres, plen, rlen, blen, pr1, br1, rr1, al_wrap((rem - 1)))
         }
@@ -4885,98 +4920,125 @@ pub fn xa_air_ipa_lr_stamp_blks(nm: Val, blks: Val, b: i64, nb: i64, is_cand: Va
 }
 
 /// Stamp converged facts onto entry/loop params and call-result lengths/ranges, applying `rel-m` `len-sub` seeds via `dom-prop`.
+/// Apply inferred IPA facts to one function (pure, order-preserving `pmap-vec` worker for >= 8 fns).
 // local
-fn xa_air_ipa_lr_apply_fns(fns: Val, pris: Val, cands: Val, plen: Val, rlen: Val, blen: Val, prng: Val, brng: Val, rrng: Val, rel_m: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
+fn xa_air_ipa_lr_apply_one(t0: Val) -> Val {
+    let fn_ = head(t0);
+    let sh = tail(t0);
+    let pris = nth(0, sh);
+    let cands = nth(1, sh);
+    let plen = nth(2, sh);
+    let rlen = nth(3, sh);
+    let blen = nth(4, sh);
+    let prng = nth(5, sh);
+    let brng = nth(6, sh);
+    let rrng = nth(7, sh);
+    let rel_m = nth(8, sh);
+    let nm = xa_air_fn_name(fn_).to_string();
+    let is_cand = cands.contains_key(nm);
+    let pi = pris.get(nm);
+    let inst_tgts = (if pairp(pi) { nth(3, pi) } else { HashMap::new() });
+    let blks = xa_air_fn_blocks(fn_);
+    let nb = blks.len();
+    if (nb == 0) {
+        fn_
     } else {
-        let fn_ = head(fns);
-        let nm = xa_air_fn_name(fn_).to_string();
-        let is_cand = cands.contains_key(nm);
-        let pi = pris.get(nm);
-        let inst_tgts = (if pairp(pi) { nth(3, pi) } else { HashMap::new() });
-        let blks = xa_air_fn_blocks(fn_);
-        let nb = blks.len();
-        if (nb == 0) {
-            xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(fn_, acc))
+        let b0 = blks[0];
+        let b0_ok = if al_truthy(&(is_cand)) {
+            (!inst_tgts.contains_key(xa_air_blk_name(b0).to_string()))
         } else {
-            let b0 = blks[0];
-            let b0_ok = if al_truthy(&(is_cand)) {
-                (!inst_tgts.contains_key(xa_air_blk_name(b0).to_string()))
+            None
+        };
+        let rseed = if al_truthy(&(b0_ok)) {
+            xa_air_ipa_lsub_seed_ps(
+                nm,
+                xa_air_blk_params(b0),
+                0,
+                xa_air_blk_params(b0),
+                rel_m,
+                None,
+                HashMap::new()
+            )
+        } else {
+            HashMap::new()
+        };
+        let has_rel = (rseed.len() > 0);
+        let fp_r = if al_truthy(&(b0_ok)) {
+            xa_air_ipa_lr_stamp_ps(xa_air_fn_params(fn_), nm, 0, plen, prng, None, None)
+        } else {
+            cons(xa_air_fn_params(fn_), None)
+        };
+        let bp_r = if al_truthy(&(b0_ok)) {
+            xa_air_ipa_lr_stamp_ps(xa_air_blk_params(b0), nm, 0, plen, prng, None, None)
+        } else {
+            cons(xa_air_blk_params(b0), None)
+        };
+        let i0 = xa_air_blk_insts(b0);
+        let ir0 = xa_air_ipa_lr_stamp_insts(i0, 0, i0.len(), rlen, rrng, None, None);
+        let ed0 = if (al_truthy(&(tail(bp_r))) || al_truthy(&(tail(ir0)))) {
+            map_put(HashMap::new(), 0, xa_air_mk_blk(
+                0,
+                xa_air_blk_name(b0),
+                head(bp_r),
+                head(ir0),
+                xa_air_blk_term(b0),
+                xa_air_blk_attrs(b0)
+            ))
+        } else {
+            HashMap::new()
+        };
+        let edits = xa_air_ipa_lr_stamp_blks(nm, blks, 1, nb, is_cand, inst_tgts, rlen, rrng, blen, brng, ed0);
+        if ((!al_truthy(&(tail(fp_r)))) && (edits.len() == 0) && (!al_truthy(&(has_rel)))) {
+            fn_
+        } else {
+            let nblks = (if (edits.len() == 0) { blks } else { xa_air_opt_h_merge_blks(blks, 0, nb, edits, None) });
+            let fn1 = if ((!al_truthy(&(tail(fp_r)))) && (edits.len() == 0)) {
+                fn_
             } else {
-                None
-            };
-            let rseed = if al_truthy(&(b0_ok)) {
-                xa_air_ipa_lsub_seed_ps(
-                    nm,
-                    xa_air_blk_params(b0),
-                    0,
-                    xa_air_blk_params(b0),
-                    rel_m,
-                    None,
-                    HashMap::new()
+                xa_air_opt_rebuild_fn(
+                    xa_air_mk_fn(
+                        xa_air_fn_name(fn_),
+                        head(fp_r),
+                        xa_air_fn_rets(fn_),
+                        xa_air_fn_effects(fn_),
+                        xa_air_fn_caps(fn_),
+                        nblks,
+                        HashMap::new(),
+                        None,
+                        HashMap::new(),
+                        xa_air_fn_attrs(fn_)
+                    ),
+                    nblks
                 )
-            } else {
-                HashMap::new()
             };
-            let has_rel = (rseed.len() > 0);
-            let fp_r = if al_truthy(&(b0_ok)) {
-                xa_air_ipa_lr_stamp_ps(xa_air_fn_params(fn_), nm, 0, plen, prng, None, None)
+            let fn1r = (if al_truthy(&(has_rel)) { xa_air_opt_l_dom_prop_core_rel(fn1, rseed) } else { fn1 });
+            if (al_eq(fn1r, fn_) && (!al_truthy(&(tail(fp_r)))) && (edits.len() == 0)) {
+                fn_
             } else {
-                cons(xa_air_fn_params(fn_), None)
-            };
-            let bp_r = if al_truthy(&(b0_ok)) {
-                xa_air_ipa_lr_stamp_ps(xa_air_blk_params(b0), nm, 0, plen, prng, None, None)
-            } else {
-                cons(xa_air_blk_params(b0), None)
-            };
-            let i0 = xa_air_blk_insts(b0);
-            let ir0 = xa_air_ipa_lr_stamp_insts(i0, 0, i0.len(), rlen, rrng, None, None);
-            let ed0 = if (al_truthy(&(tail(bp_r))) || al_truthy(&(tail(ir0)))) {
-                map_put(HashMap::new(), 0, xa_air_mk_blk(
-                    0,
-                    xa_air_blk_name(b0),
-                    head(bp_r),
-                    head(ir0),
-                    xa_air_blk_term(b0),
-                    xa_air_blk_attrs(b0)
-                ))
-            } else {
-                HashMap::new()
-            };
-            let edits = xa_air_ipa_lr_stamp_blks(nm, blks, 1, nb, is_cand, inst_tgts, rlen, rrng, blen, brng, ed0);
-            if ((!al_truthy(&(tail(fp_r)))) && (edits.len() == 0) && (!al_truthy(&(has_rel)))) {
-                xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(fn_, acc))
-            } else {
-                let nblks = (if (edits.len() == 0) { blks } else { xa_air_opt_h_merge_blks(blks, 0, nb, edits, None) });
-                let fn1 = if ((!al_truthy(&(tail(fp_r)))) && (edits.len() == 0)) {
-                    fn_
-                } else {
-                    xa_air_opt_rebuild_fn(
-                        xa_air_mk_fn(
-                            xa_air_fn_name(fn_),
-                            head(fp_r),
-                            xa_air_fn_rets(fn_),
-                            xa_air_fn_effects(fn_),
-                            xa_air_fn_caps(fn_),
-                            nblks,
-                            HashMap::new(),
-                            None,
-                            HashMap::new(),
-                            xa_air_fn_attrs(fn_)
-                        ),
-                        nblks
-                    )
-                };
-                let fn1r = (if al_truthy(&(has_rel)) { xa_air_opt_l_dom_prop_core_rel(fn1, rseed) } else { fn1 });
-                let fn2 = if (al_eq(fn1r, fn_) && (!al_truthy(&(tail(fp_r)))) && (edits.len() == 0)) {
-                    fn_
-                } else {
-                    xa_air_opt_unbox_tag_iv_fn(xa_air_opt_drop_dead_bp_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_pre(fn1r))))
-                };
-                xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(fn2, acc))
+                xa_air_opt_unbox_tag_iv_fn(xa_air_opt_drop_dead_bp_fn(xa_air_opt_licm_fn(xa_air_opt_l_fn_pre(fn1r))))
             }
         }
+    }
+}
+
+// local
+fn xa_air_ipa_lr_apply_mk(fns: Val, sh: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        xa_air_list_to_vec(reverse(acc))
+    } else {
+        xa_air_ipa_lr_apply_mk(tail(fns), sh, cons(cons(head(fns), sh), acc))
+    }
+}
+
+// local
+fn xa_air_ipa_lr_apply_fns(fns: Val, pris: Val, cands: Val, plen: Val, rlen: Val, blen: Val, prng: Val, brng: Val, rrng: Val, rel_m: Val, acc: Val) -> Val {
+    let sh = vec![pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m];
+    if (acc.is_none() && (xa_list_len(fns) >= 8)) {
+        xa_be_x64_vec_to_list(pmap_vec(xa_air_ipa_lr_apply_one, xa_air_ipa_lr_apply_mk(fns, sh, None)))
+    } else if fns.is_none() {
+        reverse(acc)
+    } else {
+        xa_air_ipa_lr_apply_fns(tail(fns), pris, cands, plen, rlen, blen, prng, brng, rrng, rel_m, cons(xa_air_ipa_lr_apply_one(cons(head(fns), sh)), acc))
     }
 }
 

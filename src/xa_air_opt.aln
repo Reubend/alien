@@ -155,17 +155,14 @@
         (xa-air-opt-facts-inter-loop (cdr fl1) fl2 acc)))))
 
 ;; Walks keys in deterministic order to intersect fact lists common to both predecessor maps.
-(def xa-air-opt-fmap-inter-loop ((keys xa-air-opt-str-list) (m1 map) (m2 map) (acc vec)) -> vec
-  (if (null keys)
-    acc
-    (let* ((vn (car keys))
-           (fl1 (get m1 vn))
-           (fl2 (get m2 vn)))
-      (if (or (null fl1) (null fl2))
-        (xa-air-opt-fmap-inter-loop (cdr keys) m1 m2 acc)
-        (let ((common (xa-air-opt-facts-inter-loop fl1 fl2 nil)))
-          (xa-air-opt-fmap-inter-loop (cdr keys) m1 m2
-            (if (null common) acc (xa-air-opt-fmap-put acc vn common))))))))
+;; Intersects two fact maps via unordered `map-fold` over `m1` (key-disjoint, order-independent).
+(def- xa-air-opt-fmap-inter-fold ((m1 map) (m2 map)) -> vec
+  (map-fold (lambda (acc vn fl1)
+              (let ((fl2 (get m2 vn)))
+                (if (or (null fl1) (null fl2)) acc
+                  (let ((common (xa-air-opt-facts-inter-loop fl1 fl2 nil)))
+                    (if (null common) acc (xa-air-opt-fmap-put acc vn common))))))
+    (xa-air-opt-fmap-empty) m1))
 
 ;; Walk two persistent update logs down to their lowest common ancestor (bounded step cap), collecting `l2` keys in a
 ;; plain list to avoid HAMT allocations on ancestor or tiny-delta joins.
@@ -272,9 +269,9 @@
                     ((or (fx> n1 (xa-air-opt-join-limit)) (fx> n2 (xa-air-opt-join-limit)))
                      (xa-air-opt-fmap-empty))
                     ((fx<= n1 n2)
-                     (xa-air-opt-fmap-inter-loop (map-keys m1) m1 m2 (xa-air-opt-fmap-empty)))
+                     (xa-air-opt-fmap-inter-fold m1 m2))
                     (t
-                     (xa-air-opt-fmap-inter-loop (map-keys m2) m2 m1 (xa-air-opt-fmap-empty)))))))))))))
+                     (xa-air-opt-fmap-inter-fold m2 m1))))))))))))
 
 ;; Persistent-LCA scalar map (for cint-m / shr1-m SSA metadata)
 (def xa-air-opt-pmap-empty () -> vec
@@ -312,16 +309,13 @@
               (xa-air-opt-pmap-put acc k (cdr h1)))
             (xa-air-opt-pmap-inter-delta (cdr k1s) k2 (put seen k t) m1 m2 acc)))))))
 
-;; Intersects two scalar maps over an explicit key list when LCA fallback triggers.
-(def xa-air-opt-pmap-inter-keys ((keys xa-air-opt-str-list) (m1 map) (m2 map) (acc vec)) -> vec
-  (if (null keys)
-    acc
-    (let* ((k (car keys))
-           (h1 (xa-sb-get k m1))
-           (h2 (xa-sb-get k m2)))
-      (if (and (not (null h1)) (not (null h2)) (equal (cdr h1) (cdr h2)))
-        (xa-air-opt-pmap-inter-keys (cdr keys) m1 m2 (xa-air-opt-pmap-put acc k (cdr h1)))
-        (xa-air-opt-pmap-inter-keys (cdr keys) m1 m2 acc)))))
+;; Intersects two scalar maps via unordered `map-fold` over `m1` when LCA fallback triggers.
+(def- xa-air-opt-pmap-inter-fold ((m1 map) (m2 map)) -> vec
+  (map-fold (lambda (acc k v1)
+              (let ((h2 (xa-sb-get k m2)))
+                (if (and (not (null h2)) (equal v1 (cdr h2)))
+                  (xa-air-opt-pmap-add acc k v1) acc)))
+    (xa-air-opt-pmap-empty) m1))
 
 ;; Intersects two persistent-LCA scalar maps at a CFG join point.
 (def xa-air-opt-pmap-inter ((pm1 vec) (pm2 vec)) -> vec
@@ -362,9 +356,9 @@
                     ((or (fx> n1 (xa-air-opt-join-limit)) (fx> n2 (xa-air-opt-join-limit)))
                      (xa-air-opt-pmap-empty))
                     ((fx<= n1 n2)
-                     (xa-air-opt-pmap-inter-keys (map-keys m1) m1 m2 (xa-air-opt-pmap-empty)))
+                     (xa-air-opt-pmap-inter-fold m1 m2))
                     (t
-                     (xa-air-opt-pmap-inter-keys (map-keys m2) m2 m1 (xa-air-opt-pmap-empty)))))))))))))
+                     (xa-air-opt-pmap-inter-fold m2 m1))))))))))))
 
 ;; Generic operand substitution (subst maps vname -> operand)
 ;; Transitively resolves a 'var operand through a substitution map (capped at 64 hops against cycles).

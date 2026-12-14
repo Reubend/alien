@@ -160,6 +160,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -926,25 +933,17 @@ func xaAirOptGvnEntrySafeAcrossCallP(ent any) any {
 // Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 // whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 // are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-func xaAirOptGvnFilterKeys(keys any, src any, acc any) any {
-	if (keys == nil) {
-		return acc
-	} else {
-		k := alHead(keys)
-		h := xaSbGet(k, src)
-		ent := func() any { if (h == nil) { return nil }; return alTail(h) }()
-		keep := alAnd(
-			(!(ent == nil)),
-			func() any {
-				return alAnd(xaAirOptGvnBarrierSafeKeyP(k), func() any { return xaAirOptGvnEntrySafeAcrossCallP(ent) })
-			},
-		)
-		return xaAirOptGvnFilterKeys(
-			alTail(keys),
-			src,
-			func() any { if alTruthy(keep) { return xaAirOptPmapPut(acc, k, ent) }; return acc }(),
-		)
-	}
+// Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+func xaAirOptGvnFilterMap(src any) any {
+	return alMapFold(func(acc any, k any, ent any) any {
+		if ((!(ent == nil)) &&
+			alTruthy(xaAirOptGvnBarrierSafeKeyP(k)) &&
+			alTruthy(xaAirOptGvnEntrySafeAcrossCallP(ent))) {
+			return xaAirOptPmapAdd(acc, k, ent)
+		} else {
+			return acc
+		}
+	}, xaAirOptPmapEmpty(), src)
 }
 
 // Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
@@ -1001,7 +1000,7 @@ func xaAirOptGvnAvSafe(av any) any {
 	} else if (alLen(m) == 0) {
 		return av
 	} else {
-		return xaAirOptGvnFilterKeys(mapKeys(m), m, xaAirOptPmapEmpty())
+		return xaAirOptGvnFilterMap(m)
 	}
 }
 

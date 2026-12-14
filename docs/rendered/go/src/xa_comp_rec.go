@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 276 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 280 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -162,6 +162,13 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -2768,33 +2775,26 @@ func xaAirOptGvnStoreKeepKeyP(k any, valElP any, valtbl any) any {
 	}
 }
 
-// local
-func xaAirOptGvnFilterStoreKeys(ks any, src any, valElP any, valtbl any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else {
-		k := alHead(ks)
-		h := xaSbGet(k, src)
-		ent := func() any { if (h == nil) { return nil }; return alTail(h) }()
-		return xaAirOptGvnFilterStoreKeys(
-			alTail(ks),
-			src,
-			valElP,
-			valtbl,
-			func() any { if ((!(ent == nil)) && alTruthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl))) { return xaAirOptPmapPut(acc, k, ent) }; return acc }(),
-		)
-	}
-}
-
+// Filter GVN state across a plain store via O(1) safe-pm check + unordered `map-fold` (zero `map-keys` sort).
 func xaAirOptGvnFilterStore(av any, op any, args any, valtbl any) any {
 	m := alVecRef(av, 0)
-	if (alLen(m) == 0) {
+	spm := xaAirOptGvnAvSafe(av)
+	if ((alLen(m) == 0) || alEq(alVecRef(spm, 0), m)) {
 		return av
 	} else {
 		valElP := xaAirOptGvnValElStoreP(op, args, valtbl)
-		pm := xaAirOptGvnFilterStoreKeys(mapKeys(m), m, valElP, valtbl, xaAirOptPmapEmpty())
-		spm := xaAirOptGvnAvSafe(av)
-		return []any{alVecRef(pm, 0), alVecRef(pm, 1), alVecRef(pm, 2), spm}
+		pm := alMapFold(func(acc any, k any, ent any) any {
+			if ((!(ent == nil)) && alTruthy(xaAirOptGvnStoreKeepKeyP(k, valElP, valtbl))) {
+				return xaAirOptPmapAdd(acc, k, ent)
+			} else {
+				return acc
+			}
+		}, xaAirOptPmapEmpty(), m)
+		if (alVecRef(pm, 2) == alLen(m)) {
+			return av
+		} else {
+			return []any{alVecRef(pm, 0), alVecRef(pm, 1), alVecRef(pm, 2), spm}
+		}
 	}
 }
 
@@ -5526,14 +5526,62 @@ func xaAirPtwWrapOrig(rec any) any {
 		map[any]any{},
 		nil,
 		map[any]any{},
-		xaAirFnAttrs(fn),
+		alCons("ptw-wrap", xaAirFnAttrs(fn)),
 	)
 	return xaAirOptRebuildFn(fn1, nblks)
 }
 
+// Parallel-safe per-function PTW rewrite returning `(orig . twin-or-nil)`.
+// local
+func xaAirPtwApplyOne(t0 any) any {
+	fn := nth(0, t0)
+	twins := nth(1, t0)
+	r := alGet(twins, xaAirFnName(fn))
+	if (r == nil) {
+		return alCons(fn, nil)
+	} else {
+		return alCons(xaAirPtwWrapOrig(r), xaAirPtwBuildTwin(r, twins, nth(2, t0), nth(3, t0), nth(4, t0)))
+	}
+}
+
+// local
+func xaAirPtwMkTasks(fns any, twins any, conv any, roFns any, retp any, acc any) any {
+	if (fns == nil) {
+		return xaAirListToVec(reverse(acc))
+	} else {
+		return xaAirPtwMkTasks(
+			alTail(fns),
+			twins,
+			conv,
+			roFns,
+			retp,
+			alCons([]any{alHead(fns), twins, conv, roFns, retp}, acc),
+		)
+	}
+}
+
+// local
+func xaAirPtwUnp(v []any, i int64, n int64, acc any, extra any) any {
+	if (i >= n) {
+		return xaAppendFast(reverse(acc), reverse(extra))
+	} else {
+		p := alVecRef(v, i)
+		return xaAirPtwUnp(
+			v,
+			alWrap((i + 1)),
+			n,
+			alCons(alHead(p), acc),
+			func() any { if (alTail(p) == nil) { return extra }; return alCons(alTail(p), extra) }(),
+		)
+	}
+}
+
 // local
 func xaAirPtwApplyFns(fns any, twins any, conv any, roFns any, retp any, acc any, extra any) any {
-	if (fns == nil) {
+	if ((acc == nil) && (alLen(twins) >= 2)) {
+		rv := pmapVec(xaAirPtwApplyOne, xaAirPtwMkTasks(fns, twins, conv, roFns, retp, nil))
+		return xaAirPtwUnp(rv, 0, alLen(rv), nil, nil)
+	} else if (fns == nil) {
 		return xaAppendFast(reverse(acc), reverse(extra))
 	} else {
 		fn := alHead(fns)
@@ -5554,13 +5602,83 @@ func xaAirPtwApplyFns(fns any, twins any, conv any, roFns any, retp any, acc any
 	}
 }
 
-// Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
-// Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
+// True when `fn` is a large (>= 120 blks) PTW fallback wrapper whose `ptw_go` block still tail-calls `<fn>__pwf`.
+func xaAirPtwColdWrapP(fn any) bool {
+	return (alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "ptw-wrap")) &&
+		alTruthy(func() any {
+			blks := xaAirFnBlocks(fn)
+			return alAnd(
+				vecp(blks),
+				func() any {
+					return alAnd(
+						(alLen(blks) >= 120),
+						func() any {
+							return func() any {
+								gid := alGet(xaAirFnBlkidx(fn), "ptw_go")
+								return alAnd(
+									numberp(gid),
+									func() any {
+										return alAnd(
+											(gid >= 0),
+											func() any {
+												return alAnd(
+													(gid < alLen(blks)),
+													func() any {
+														return func() any {
+															tm := xaAirBlkTerm(alVecRef(blks, gid))
+															as := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+															return ((!(tm == nil)) &&
+																alEqual(alStr(xaAirTermOp(tm)), "tailcall") &&
+																pairp(as) &&
+																alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
+																alEqual(alStr(xaAirVOpArg1(alHead(as))), alCat(alStr(xaAirFnName(fn)), "__pwf")))
+														}()
+													},
+												)
+											},
+										)
+									},
+								)
+							}()
+						},
+					)
+				},
+			)
+		}()))
+}
+
+// Stamp `"pwf-reopt-done"` so repeated `xa-air-opt-l-fn-post-ro` calls skip re-running heavy `l-pwf-reopt` on >= 120-blk fns.
+// local
+func xaAirMarkPwfReoptDone(fn any) any {
+	at := xaAirFnAttrs(fn)
+	if alTruthy(xaAirVHasAttrP(at, "pwf-reopt-done")) {
+		return fn
+	} else {
+		return xaAirMkFn(
+			xaAirFnName(fn),
+			xaAirFnParams(fn),
+			xaAirFnRets(fn),
+			xaAirFnEffects(fn),
+			xaAirFnCaps(fn),
+			xaAirFnBlocks(fn),
+			xaAirFnValtbl(fn),
+			xaAirFnValord(fn),
+			xaAirFnBlkidx(fn),
+			alCons("pwf-reopt-done", at),
+		)
+	}
+}
+
 // local
 func xaAirOptLPwfReopt(fn any) any {
+	at := xaAirFnAttrs(fn)
 	nm := xaAirFnName(fn)
 	nl := alLen(nm)
-	if ((nl > 5) &&
+	blks := xaAirFnBlocks(fn)
+	if (alTruthy(xaAirPtwColdWrapP(fn)) ||
+		(alTruthy(xaAirVHasAttrP(at, "pwf-reopt-done")) && vecp(blks) && (alLen(blks) >= 120))) {
+		return fn
+	} else if ((nl > 5) &&
 		alEqual(alSub(nm, alWrap((nl - 5)), nl), "__pwf") &&
 		alTruthy(xaAirOptLoopEnabledP(fn))) {
 		f0 := xaAirOptLFnCore(xaAirOptBrSelectFn(fn))
@@ -5570,14 +5688,10 @@ func xaAirOptLPwfReopt(fn any) any {
 		f3 := xaAirOptBrSelectFn(f2)
 		f4a := func() any { if (alEq(f2, f1b) && alEq(f3, f2)) { return f3 }; return xaAirOptLFnCore(f3) }()
 		f4 := func() any { if alEq(f4a, f3) { return f3 }; return xaAirOptLicmFn(xaAirOptLFnCore(f4a)) }()
-		return xaAirOptLO2Post(f4)
+		return xaAirMarkPwfReoptDone(xaAirOptLO2Post(f4))
 	} else if alTruthy(xaAirOptLoopEnabledP(fn)) {
 		r := xaAirOptLShlFactorFn(fn)
-		if alEq(r, fn) {
-			return fn
-		} else {
-			return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)))
-		}
+		return xaAirMarkPwfReoptDone(func() any { if alEq(r, fn) { return fn }; return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r))) }())
 	} else {
 		return fn
 	}
@@ -5652,7 +5766,7 @@ func xaAirFnsX64TgtP(fns any) any {
 
 func xaAirOptLFnPostRo(fn any, roFns any) any {
 	f0 := xaAirOptBrSelectFn(xaAirOptSbBatchFn(xaAirOptLvIdTrampFn(xaAirOptLPwfReopt(xaAirOptPwfFnRo(fn, roFns)))))
-	if (!alTruthy(xaAirOptLoopEnabledP(f0))) {
+	if ((!alTruthy(xaAirOptLoopEnabledP(f0))) || alTruthy(xaAirPtwColdWrapP(f0))) {
 		return xaAirWproofLCheck(f0)
 	} else {
 		f1 := xaAirOptR1Sar3Fn(xaAirOptR1DedupPhiFn(f0))

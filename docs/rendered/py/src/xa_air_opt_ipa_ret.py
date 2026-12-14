@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 248 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2836,13 +2836,16 @@ def xa_air_opt_ll_rets_cover_p(cblocks: list[Any], b: int, nb: int, cvaltbl, nee
             return xa_air_opt_ll_rets_cover_p(cblocks, al_wrap((b + 1)), nb, cvaltbl, need_facts)
 
 # Picks a fresh `ll<k>#` prefix unused by any block name in `blkidx` or SSA name in `valtbl`.
-def xa_air_opt_ll_pick_pfx(k: int, blkidx, valtbl):
+# local
+def xa_air_opt_ll_find_free(k: int, used_m):
     pfx = ("ll" + str(k) + "#")
-    if (al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(blkidx), pfx)) and
-        al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(valtbl), pfx))):
-        return pfx
+    if (pfx in used_m):
+        return xa_air_opt_ll_find_free(al_wrap((k + 1)), used_m)
     else:
-        return xa_air_opt_ll_pick_pfx(al_wrap((k + 1)), blkidx, valtbl)
+        return pfx
+
+def xa_air_opt_ll_pick_pfx(k: int, blkidx, valtbl):
+    return xa_air_opt_ll_find_free(k, xa_air_r5_ll_used_pfx(valtbl, xa_air_r5_ll_used_pfx(blkidx, {})))
 
 # Builds `(vren . bren)` renaming maps for cloning every block, block param, and instruction dst of `cblocks`.
 def xa_air_opt_ll_ren_maps(cblocks: list[Any], b: int, nb: int, pfx, vren, bren):
@@ -4680,8 +4683,8 @@ def xa_air_opt_sb_apply(fn, plan, edges):
 # local
 def xa_air_opt_sb_pick_pfx(k: int, blkidx, valtbl):
     pfx = ("bp" + str(k) + "#")
-    if (al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(blkidx), pfx)) and
-        al_truthy(xa_air_opt_bw_pfx_free_p(map_keys(valtbl), pfx))):
+    if (al_truthy(xa_air_opt_bw_pfx_free_m(blkidx, pfx)) and
+        al_truthy(xa_air_opt_bw_pfx_free_m(valtbl, pfx))):
         return pfx
     else:
         return xa_air_opt_sb_pick_pfx(al_wrap((k + 1)), blkidx, valtbl)

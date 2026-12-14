@@ -724,24 +724,17 @@ pub fn xa_air_opt_gvn_entry_safe_across_call_p(ent: Val) -> Val {
 /// Iterator rebuilding a pmap on a GVN barrier, keeping only entries whose key is not memory-dependent and
 /// whose stored dst type is safe to keep live across a call (`val`/`b1`). Raw `i64`/`f64`/`ptr` dst types
 /// are dropped: extending their SSA live range across a safepoint would trigger AIR MIR rule R1.
-pub fn xa_air_opt_gvn_filter_keys(keys: Val, src: Val, acc: Val) -> Val {
-    if keys.is_none() {
-        acc
-    } else {
-        let k = head(keys);
-        let h = xa_sb_get(k, src);
-        let ent = (if h.is_none() { None } else { tail(h) });
-        let keep = if (!ent.is_none()) {
-            if al_truthy(&(xa_air_opt_gvn_barrier_safe_key_p(k))) {
-                xa_air_opt_gvn_entry_safe_across_call_p(ent)
-            } else {
-                None
-            }
+/// Filters a GVN map to barrier-safe entries via unordered `map-fold` (zero `map-keys` sort).
+pub fn xa_air_opt_gvn_filter_map(src: Val) -> Val {
+    al_map_fold((|acc, k, ent| {
+        if ((!ent.is_none()) &&
+            al_truthy(&(xa_air_opt_gvn_barrier_safe_key_p(k))) &&
+            al_truthy(&(xa_air_opt_gvn_entry_safe_across_call_p(ent)))) {
+            xa_air_opt_pmap_add(acc, k, ent)
         } else {
-            None
-        };
-        xa_air_opt_gvn_filter_keys(tail(keys), src, (if al_truthy(&(keep)) { xa_air_opt_pmap_put(acc, k, ent) } else { acc }))
-    }
+            acc
+        }
+    }), xa_air_opt_pmap_empty(), src)
 }
 
 /// Replaces the full wipe on a call/safepoint GVN barrier: keeps call-safe pure `val`/`b1` keys (R1-safe).
@@ -799,7 +792,7 @@ pub fn xa_air_opt_gvn_av_safe(av: Val) -> Val {
     } else if (m.len() == 0) {
         av
     } else {
-        xa_air_opt_gvn_filter_keys(map_keys(m), m, xa_air_opt_pmap_empty())
+        xa_air_opt_gvn_filter_map(m)
     }
 }
 
