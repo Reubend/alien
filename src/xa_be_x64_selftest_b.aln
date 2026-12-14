@@ -2196,7 +2196,15 @@
          (dss-cfg-dead (xa-be-x64-dead-slot-stores
                          (list (list 0 "f_dss_cfg_dead") (list 3 5 -56 3) (list 7 ".Lb1")
                                (list 0 ".Lb1") (list 3 5 -56 1) (list 2 0 5 -56) (list 21))
-                         dss-fr -1000000000 nil)))
+                         dss-fr -1000000000 nil))
+         (dss-ufr (vec 'x64-frame nil nil 0 0 0 0 '("rbx" "r14" "r15")
+                    '(("rbx" . -16) ("r14" . -24) ("r15" . -32)) (map)
+                    -48 -64 -80 -96 96 104 (map) nil (map) nil 0 0 (map) 0 8 (map) nil 0 t))
+         (dss-trap (xa-be-x64-dead-slot-stores
+                     (list (list 0 "f_dss_trap") (list 18 5) (list 1 5 4) (list 20 0) (list 12 4 96)
+                           (list 3 5 -16 3) (list 3 5 -24 14) (list 3 5 -32 15) (list 3 5 -40 1)
+                           (list 70 3 528) (list 9 "rt_err_type") (list 75))
+                     dss-ufr -1000000000 nil)))
     (if (and (equal (xa-be-x64-st-dss-nhr-kept 1515870806) (list t t nil))
              (equal (xa-be-x64-st-dss-nhr-kept 1515870800) (list t nil nil))
              (equal (xa-be-x64-st-dss-nhr-kept 1515870726) (list nil t nil))
@@ -2208,7 +2216,11 @@
              (xa-be-x64-ir-has-exact-op-p dss-catch-str (list 3 5 -56 3))
              (xa-be-x64-ir-has-exact-op-p dss-catch-int (list 3 5 -56 3))
              (not (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 3)))
-             (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 1)))
+             (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 1))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -16 3))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -24 14))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -32 15))
+             (not (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -40 1))))
       t
       (error "x64 selftest: dead-slot-store / emergency-scratch liveness regression failed"))))
 

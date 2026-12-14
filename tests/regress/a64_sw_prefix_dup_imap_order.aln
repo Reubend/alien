@@ -1,0 +1,43 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Regression: AArch64 -O2 shrink-wrap prefix with interleaved (dup 1) ranges must not re-emit an earlier main range.
+
+(struct PeerInner (tag i64) (pad i64) (arr i64-vec))
+(struct PeerNode (pa i64) (na i64) (nb i64) (inner PeerInner))
+(struct PeerMeta (a i64) (b i64) (plen i64) (pmask i64) (tbl i64-vec))
+
+(def- bsearch-slot ((ids i64-vec) (id i64) (lo i64) (hi i64)) -> i64
+  (if (fx> lo hi) -1
+    (let* ((mid (fxshr (fx+ lo hi) 1))
+           (v (i64-vec-ref ids mid)))
+      (cond ((fx= v id) mid)
+            ((fx< v id) (bsearch-slot ids id (fx+ mid 1) hi))
+            (t (bsearch-slot ids id lo (fx- mid 1)))))))
+
+(def- peer-slot ((m PeerMeta) (id i64)) -> i64
+  (let ((mask (peermeta-pmask m)))
+    (if (not (fx= mask 0))
+      (if (and (fx> id 0) (fx< id 60) (not (fx= (fxand mask (fxshl 1 id)) 0)))
+        (let ((r (i64-popcnt (fxand mask (fx- (fxshl 1 id) 1))))) (if (fixnump r) r 0))
+        -1)
+      (bsearch-slot (peermeta-tbl m) id 0 (fx- (peermeta-plen m) 1)))))
+
+(def- peer-next ((n PeerNode) (m PeerMeta) (target i64) (fallback i64)) -> i64
+  (let ((pa (peermeta-a m)))
+    (if (and (fx> pa 0) (fx> (peernode-na n) 0))
+      (cond ((fx= target pa) (peernode-na n))
+            ((fx= target (peermeta-b m)) (peernode-nb n))
+            (t fallback))
+      (let* ((nv (peerinner-arr (peernode-inner n)))
+             (slot (peer-slot m target)))
+        (if (and (fx>= slot 0) (fx< slot (i64-vec-len nv))) (i64-vec-ref nv slot) fallback)))))
+
+(def main ()
+  (let* ((nv (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 42) 1 99))
+         (tv (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 10) 1 20))
+         (n1 (make-peernode 1 7 8 (make-peerinner 5 0 nv)))
+         (n2 (make-peernode 0 0 0 (make-peerinner 5 0 nv)))
+         (m1 (make-peermeta 1 2 2 0 tv))
+         (m2 (make-peermeta 0 0 2 0 tv))
+         (m3 (make-peermeta 0 0 2 6 tv)))
+    (list (peer-next n1 m1 1 0) (peer-next n1 m1 2 0)
+          (peer-next n2 m2 20 -1) (peer-next n2 m3 2 -1))))

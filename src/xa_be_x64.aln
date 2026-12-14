@@ -2727,11 +2727,11 @@
          (mt (list 'imm-type stype)))
     (append
       (list (xa-air-mk-inst (list (list ptr "ptr")) "l.alloca" (list (list 'imm-i size)) nil nil nil)
-            (xa-air-mk-inst (list (list raw "i64")) "l.ptr.to.i64" (list p) nil nil nil)
             (xa-air-mk-inst nil "v.store" (list mt p '(imm-i 0) (car args)) nil nil nil))
       (if w nil (list (xa-air-mk-inst nil "v.store" (list mt p '(imm-i 16) (nth 1 args)) nil nil nil)))
       (if f (list (xa-air-mk-inst nil "v.store" (list mt p '(imm-i 32) (nth 2 args)) nil nil nil)) nil)
-      (list (xa-air-mk-inst (list (list (car ret) "i64")) "call.rt"
+      (list (xa-air-mk-inst (list (list raw "i64")) "l.ptr.to.i64" (list p) nil nil nil)
+            (xa-air-mk-inst (list (list (car ret) "i64")) "call.rt"
               (cons (list 'imm-sym nm) (if w (list r (nth 1 args)) (list r))) nil (xa-air-inst-src ins) '(("nogc" t)))
             (xa-air-mk-inst (list (list (cdr ret) "ptr")) "l.i64.to.ptr" (list (list 'var (car ret))) nil nil nil)
             (xa-air-mk-inst ds "v.load" (list (list 'imm-type ty) (list 'var (cdr ret)) '(imm-i 0)) nil nil nil)))))
