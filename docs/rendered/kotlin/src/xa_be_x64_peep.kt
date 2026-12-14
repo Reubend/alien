@@ -5024,14 +5024,20 @@ fun xaBeX64PpTryR2(ins: Any?, r1: Any?, ltM: Any?, noMvRetP: Any?): Any? {
 // Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 // flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 // 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-private fun xaBeX64PpR2FlagsDeadLtP(xs: Any?, ltM: Any?, fuel: Long): Any? {
+fun xaBeX64PpR2FlagsDeadLtP(xs: Any?, ltM: Any?, fuel: Long): Any? {
     when {
         (xs == null || fuel <= 0L) -> {
             return null
         }
         run {
             val op = xs.first.first
-            (op == 61L || op == 21L || op == 9L)
+            (op == 61L ||
+                op == 21L ||
+                op == 9L ||
+                ((op == 34L || op == 35L || op == 36L) &&
+                    numberp(nth(2L, xs.first)) &&
+                    nth(2L, xs.first) >= 1L &&
+                    nth(2L, xs.first) <= 63L))
         } -> {
             return true
         }
@@ -5267,7 +5273,7 @@ private fun xaBeX64PpR2DeadP(r: Long, xs: Any?, ltM: Any?, fuel: Long): Any? {
     return xaBeX64PpR2DeadWl(r, xs, null, emptyMap(), ltM, null, fuel * 3L)
 }
 
-private fun xaBeX64PpR2DeadSrP(r: Long, xs: Any?, ltM: Any?, singleRetP: Any?, fuel: Long): Any? {
+fun xaBeX64PpR2DeadSrP(r: Long, xs: Any?, ltM: Any?, singleRetP: Any?, fuel: Long): Any? {
     return xaBeX64PpR2DeadWl(r, xs, null, emptyMap(), ltM, singleRetP, fuel * 3L)
 }
 

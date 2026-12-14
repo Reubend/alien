@@ -2078,10 +2078,14 @@
 ;; Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 ;; flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 ;; 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-(def- xa-be-x64-pp-r2-flags-dead-lt-p (xs lt-m (fuel i64))
+(def xa-be-x64-pp-r2-flags-dead-lt-p (xs lt-m (fuel i64))
   (cond
     ((or (null xs) (fx<= fuel 0)) nil)
-    ((let ((op (car (car xs)))) (or (fx= op 61) (fx= op 21) (fx= op 9))) t)
+    ((let ((op (car (car xs))))
+       (or (fx= op 61) (fx= op 21) (fx= op 9)
+           (and (or (fx= op 34) (fx= op 35) (fx= op 36))
+                (numberp (nth 2 (car xs))) (fx>= (nth 2 (car xs)) 1) (fx<= (nth 2 (car xs)) 63))))
+     t)
     ((let ((op (car (car xs)))) (or (fx= op 7) (fx= op 8)))
      (let ((tl (if (null lt-m) nil (get lt-m (nth 1 (car xs))))))
        (if (null tl) nil (xa-be-x64-pp-r2-flags-dead-lt-p tl lt-m (fx- fuel 1)))))
@@ -2182,7 +2186,7 @@
 (def- xa-be-x64-pp-r2-dead-p ((r i64) xs lt-m (fuel i64))
   (xa-be-x64-pp-r2-dead-wl r xs nil (map) lt-m nil (fx* fuel 3)))
 
-(def- xa-be-x64-pp-r2-dead-sr-p ((r i64) xs lt-m single-ret-p (fuel i64))
+(def xa-be-x64-pp-r2-dead-sr-p ((r i64) xs lt-m single-ret-p (fuel i64))
   (xa-be-x64-pp-r2-dead-wl r xs nil (map) lt-m single-ret-p (fx* fuel 3)))
 
 ;; Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.

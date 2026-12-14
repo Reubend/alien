@@ -6888,13 +6888,18 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 /// flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 /// 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-// local
 [[nodiscard]] AlVal xa_be_x64_pp_r2_flags_dead_lt_p(auto xs, auto lt_m, int64_t fuel) {
   if (al_is_null(xs) || (fuel <= int64_t{0})) {
     return nullptr;
   } else if (al_truthy([&]() -> AlVal {
     const auto op = al_head(al_head(xs));
-    return ((op == int64_t{61}) || (op == int64_t{21}) || (op == int64_t{9}));
+    return ((op == int64_t{61}) ||
+      (op == int64_t{21}) ||
+      (op == int64_t{9}) ||
+      (((op == int64_t{34}) || (op == int64_t{35}) || (op == int64_t{36})) &&
+        al_is_int(al_nth(int64_t{2}, al_head(xs))) &&
+        (al_nth(int64_t{2}, al_head(xs)) >= int64_t{1}) &&
+        (al_nth(int64_t{2}, al_head(xs)) <= int64_t{63})));
   }())) {
     return true;
   } else if (al_truthy([&]() -> AlVal {
@@ -7223,7 +7228,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-// local
 [[nodiscard]] AlVal xa_be_x64_pp_r2_dead_sr_p(int64_t r, auto xs, auto lt_m, auto single_ret_p, int64_t fuel) {
   return xa_be_x64_pp_r2_dead_wl(
     r,

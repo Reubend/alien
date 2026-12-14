@@ -4467,14 +4467,28 @@ function xaBeX64PpTryR2(ins, r1, ltM, noMvRetP) {
  * flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
  * 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
  */
-// local
 /** @param {bigint} fuel */
 function xaBeX64PpR2FlagsDeadLtP(xs, ltM, fuel) {
   if (((xs === null) || (fuel <= 0n))) {
     return null;
   } else if (al_truthy((() => {
     const op = head(head(xs));
-    return (al_bool((op === 61n)) || (al_bool((op === 21n)) || al_bool((op === 9n))));
+    return (
+      al_bool((op === 61n)) ||
+      (
+        al_bool((op === 21n)) ||
+        (
+          al_bool((op === 9n)) ||
+          (
+            (al_bool((op === 34n)) || (al_bool((op === 35n)) || al_bool((op === 36n)))) &&
+            (
+              numberp(nth(2n, head(xs))) &&
+              (al_bool((nth(2n, head(xs)) >= 1n)) && al_bool((nth(2n, head(xs)) <= 63n)))
+            )
+          )
+        )
+      )
+    );
   })())) {
     return true;
   } else if (al_truthy((() => {
@@ -4789,7 +4803,6 @@ function xaBeX64PpR2DeadP(r, xs, ltM, fuel) {
   return xaBeX64PpR2DeadWl(r, xs, null, new Map(), ltM, null, al_wrap((fuel * 3n)));
 }
 
-// local
 /** @param {bigint} r @param {bigint} fuel */
 function xaBeX64PpR2DeadSrP(r, xs, ltM, singleRetP, fuel) {
   return xaBeX64PpR2DeadWl(r, xs, null, new Map(), ltM, singleRetP, al_wrap((fuel * 3n)));

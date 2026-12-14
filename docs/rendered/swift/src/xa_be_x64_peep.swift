@@ -4802,12 +4802,18 @@ func xaBeX64PpTryR2(_ ins: Any?, _ r1: Any?, _ ltM: Any?, _ noMvRetP: Any?) -> A
 /// Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 /// flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 /// 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-private func xaBeX64PpR2FlagsDeadLtP(_ xs: Any?, _ ltM: Any?, _ fuel: Int64) -> Any? {
+func xaBeX64PpR2FlagsDeadLtP(_ xs: Any?, _ ltM: Any?, _ fuel: Int64) -> Any? {
     if (xs == nil || fuel <= 0) {
         return nil
     } else if ({
         let op = xs.0.0
-        return (op == 61 || op == 21 || op == 9)
+        return (op == 61 ||
+            op == 21 ||
+            op == 9 ||
+            ((op == 34 || op == 35 || op == 36) &&
+                numberp(nth(2, xs.0)) &&
+                nth(2, xs.0) >= 1 &&
+                nth(2, xs.0) <= 63))
     }()) {
         return true
     } else if ({
@@ -5030,7 +5036,7 @@ private func xaBeX64PpR2DeadP(_ r: Int64, _ xs: Any?, _ ltM: Any?, _ fuel: Int64
     return xaBeX64PpR2DeadWl(r, xs, nil, [:], ltM, nil, fuel * 3)
 }
 
-private func xaBeX64PpR2DeadSrP(_ r: Int64, _ xs: Any?, _ ltM: Any?, _ singleRetP: Any?, _ fuel: Int64) -> Any? {
+func xaBeX64PpR2DeadSrP(_ r: Int64, _ xs: Any?, _ ltM: Any?, _ singleRetP: Any?, _ fuel: Int64) -> Any? {
     return xaBeX64PpR2DeadWl(r, xs, nil, [:], ltM, singleRetP, fuel * 3)
 }
 

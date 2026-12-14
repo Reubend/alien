@@ -3727,13 +3727,27 @@ def xa_be_x64_pp_try_r2(ins, r1, lt_m, no_mv_ret_p):
 # Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 # flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 # 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-# local
 def xa_be_x64_pp_r2_flags_dead_lt_p(xs, lt_m, fuel: int):
     if ((xs is None) or (fuel <= 0)):
         return None
     elif al_truthy((
         lambda op:
-            (al_bool(al_num_eq(op, 61)) or (al_bool(al_num_eq(op, 21)) or al_bool(al_num_eq(op, 9))))
+            (
+                al_bool(al_num_eq(op, 61)) or
+                (
+                    al_bool(al_num_eq(op, 21)) or
+                    (
+                        al_bool(al_num_eq(op, 9)) or
+                        (
+                            (al_bool(al_num_eq(op, 34)) or (al_bool(al_num_eq(op, 35)) or al_bool(al_num_eq(op, 36)))) and
+                            (
+                                numberp(nth(2, head(xs))) and
+                                (al_bool((nth(2, head(xs)) >= 1)) and al_bool((nth(2, head(xs)) <= 63)))
+                            )
+                        )
+                    )
+                )
+            )
     )(head(head(xs)))):
         return True
     elif al_truthy((lambda op: (al_bool(al_num_eq(op, 7)) or al_bool(al_num_eq(op, 8))))(head(head(xs)))):
@@ -4031,7 +4045,6 @@ def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int)
 def xa_be_x64_pp_r2_dead_p(r: int, xs, lt_m, fuel: int):
     return xa_be_x64_pp_r2_dead_wl(r, xs, None, {}, lt_m, None, al_wrap((fuel * 3)))
 
-# local
 def xa_be_x64_pp_r2_dead_sr_p(r: int, xs, lt_m, single_ret_p, fuel: int):
     return xa_be_x64_pp_r2_dead_wl(r, xs, None, {}, lt_m, single_ret_p, al_wrap((fuel * 3)))
 

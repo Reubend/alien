@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 216 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3259,7 +3259,6 @@ func xaAirR17sfScanNnJoins(blks []any, b int64, nb int64, bi any, predsM any, de
 }
 
 // Return tight proven upper bound `hi <= 67108864` (with `0 <= v <= hi`) at block `cur`, or `-1` if unproven!
-// local
 func xaAirR17sfDomUb(bs any, cur int64, idom any, nb int64, best int64) int64 {
 	if (bs == nil) {
 		return best
@@ -3277,71 +3276,164 @@ func xaAirR17sfDomUb(bs any, cur int64, idom any, nb int64, best int64) int64 {
 // Return proven upper bound `ub >= 0` (`0 <= v <= ub < 2^30`) at block `cur`, or `-1` if unproven.
 // Tail-recursive upper bound for `i64` `v` at `cur` via `(u << sh) + add-c`: requires `i64` width on every link and
 // enforces `<= 2^30` (`1073741824`) so `4 * idx + d` can never wrap 32-bit or 64-bit address arithmetic.
+// Strict tail-recursive worklist computing proven inclusive upper bound `0 <= v <= ub` at block `cur`,
+// walking through `l.shl`, `l.sar`/`l.shr`/`l.lshr`, `l.add` by non-negative imm, `l.select`, and non-negative imms.
+// Each work item is `(list op sh-l sh-r add-c depth)` evaluating `(((ub(op) >> sh-r) << sh-l) + add-c)`.
 // local
-func xaAirR17sfUbAt(v string, cur int64, vt any, nnM any, defM any, idom any, nb int64, depth int64, sh int64, addC int64) int64 {
-	if ((depth <= 0) ||
-		(sh > 8) ||
-		(addC > 1048576) ||
-		(!(alEqual(alStr(xaAirVOpType([]any{alSym("var"), v}, vt)), "i64")))) {
-		return -1
-	} else if alHas(nnM, v) {
-		ub := xaAirR17sfDomUb(alGet(nnM, v), cur, idom, nb, -1)
-		if ((ub >= 0) && (ub <= 67108864)) {
-			res := alWrap((alWrap(alShl(ub, sh)) + addC))
-			if (res <= 1073741824) {
-				return res
-			} else {
-				return -1
-			}
-		} else {
-			return -1
-		}
+func xaAirR17sfUbWl(wl any, cur int64, vt any, nnM any, defM any, idom any, nb int64, acc int64) int64 {
+	if (wl == nil) {
+		return acc
 	} else {
-		ins := alGet(defM, v)
-		op := func() any { if (ins == nil) { return "" }; return alStr(xaAirInstOp(ins)) }()
-		as := func() any { if (ins == nil) { return nil }; return xaAirInstArgs(ins) }()
-		if (alEqual(op, "l.shl") &&
-			(xaListLen(as) == 2) &&
-			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
-			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
-			(xaAirVOpArg1(nth(1, as)) >= 0) &&
-			(xaAirVOpArg1(nth(1, as)) <= 3)) {
-			return xaAirR17sfUbAt(
-				xaAirVOpArg1(nth(0, as)),
-				cur,
-				vt,
-				nnM,
-				defM,
-				idom,
-				nb,
-				alWrap((depth - 1)),
-				alWrap((sh + xaAirVOpArg1(nth(1, as)))),
-				addC,
-			)
-		} else if (alEqual(op, "l.add") &&
-			(xaListLen(as) == 2) &&
-			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
-			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
-			(xaAirVOpArg1(nth(1, as)) >= 0) &&
-			(xaAirVOpArg1(nth(1, as)) <= 1024)) {
-			return xaAirR17sfUbAt(
-				xaAirVOpArg1(nth(0, as)),
-				cur,
-				vt,
-				nnM,
-				defM,
-				idom,
-				nb,
-				alWrap((depth - 1)),
-				sh,
-				alWrap((addC + alWrap(alShl(xaAirVOpArg1(nth(1, as)), sh)))),
-			)
-		} else {
+		it := alHead(wl)
+		op := nth(0, it)
+		shl := nth(1, it)
+		shr := nth(2, it)
+		addc := nth(3, it)
+		dp := nth(4, it)
+		tg := xaAirVOpTag(op)
+		if ((dp <= 0) || (shl > 8) || (shr > 16) || (addc > 1048576)) {
 			return -1
+		} else if (alEq(tg, alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(op))) &&
+			(xaAirVOpArg1(op) >= 0) &&
+			(xaAirVOpArg1(op) <= 67108864)) {
+			u0 := alShr(xaAirVOpArg1(op), shr)
+			res := alWrap((alWrap(alShl(u0, shl)) + addc))
+			if (res > 1073741824) {
+				return -1
+			} else {
+				return xaAirR17sfUbWl(
+					alTail(wl),
+					cur,
+					vt,
+					nnM,
+					defM,
+					idom,
+					nb,
+					func() any { if (res > acc) { return res }; return acc }(),
+				)
+			}
+		} else if (!(alEq(tg, alSym("var")))) {
+			return -1
+		} else {
+			v := xaAirVOpArg1(op)
+			if (!(alEqual(alStr(xaAirVOpType(op, vt)), "i64"))) {
+				return -1
+			} else if alHas(nnM, v) {
+				ub := xaAirR17sfDomUb(alGet(nnM, v), cur, idom, nb, -1)
+				if ((ub < 0) || (ub > 67108864)) {
+					return -1
+				} else {
+					res := alWrap((alWrap(alShl(alShr(ub, shr), shl)) + addc))
+					if (res > 1073741824) {
+						return -1
+					} else {
+						return xaAirR17sfUbWl(
+							alTail(wl),
+							cur,
+							vt,
+							nnM,
+							defM,
+							idom,
+							nb,
+							func() any { if (res > acc) { return res }; return acc }(),
+						)
+					}
+				}
+			} else {
+				ins := alGet(defM, v)
+				iop := func() any { if (ins == nil) { return "" }; return alStr(xaAirInstOp(ins)) }()
+				as := func() any { if (ins == nil) { return nil }; return xaAirInstArgs(ins) }()
+				if (alEqual(iop, "l.shl") &&
+					(shr == 0) &&
+					(xaListLen(as) == 2) &&
+					alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
+					(xaAirVOpArg1(nth(1, as)) >= 0) &&
+					(xaAirVOpArg1(nth(1, as)) <= 3)) {
+					return xaAirR17sfUbWl(
+						alCons([]any{nth(0, as), alWrap((shl + xaAirVOpArg1(nth(1, as)))), 0, addc, alWrap((dp - 1))}, alTail(wl)),
+						cur,
+						vt,
+						nnM,
+						defM,
+						idom,
+						nb,
+						acc,
+					)
+				} else if ((alEqual(iop, "l.sar") || alEqual(iop, "l.shr") || alEqual(iop, "l.lshr")) &&
+					(xaListLen(as) == 2) &&
+					alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
+					(xaAirVOpArg1(nth(1, as)) >= 0) &&
+					(xaAirVOpArg1(nth(1, as)) <= 16)) {
+					return xaAirR17sfUbWl(
+						alCons([]any{nth(0, as), shl, alWrap((shr + xaAirVOpArg1(nth(1, as)))), addc, alWrap((dp - 1))}, alTail(wl)),
+						cur,
+						vt,
+						nnM,
+						defM,
+						idom,
+						nb,
+						acc,
+					)
+				} else if (alEqual(iop, "l.select") && (xaListLen(as) == 3)) {
+					return xaAirR17sfUbWl(
+						alCons([]any{nth(1, as), shl, shr, addc, alWrap((dp - 1))}, alCons([]any{nth(2, as), shl, shr, addc, alWrap((dp - 1))}, alTail(wl))),
+						cur,
+						vt,
+						nnM,
+						defM,
+						idom,
+						nb,
+						acc,
+					)
+				} else if (alEqual(iop, "l.add") &&
+					(shr == 0) &&
+					(xaListLen(as) == 2) &&
+					alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
+					(xaAirVOpArg1(nth(1, as)) >= 0) &&
+					(xaAirVOpArg1(nth(1, as)) <= 1024)) {
+					return xaAirR17sfUbWl(
+						alCons([]any{
+							nth(0, as),
+							shl,
+							0,
+							alWrap((addc + alWrap(alShl(xaAirVOpArg1(nth(1, as)), shl)))),
+							alWrap((dp - 1)),
+						}, alTail(wl)),
+						cur,
+						vt,
+						nnM,
+						defM,
+						idom,
+						nb,
+						acc,
+					)
+				} else {
+					return -1
+				}
+			}
 		}
 	}
+}
+
+// local
+func xaAirR17sfUbAt(v string, cur int64, vt any, nnM any, defM any, idom any, nb int64, depth int64, sh int64, addC int64) int64 {
+	return xaAirR17sfUbWl(
+		[]any{[]any{[]any{alSym("var"), v}, sh, 0, addC, depth}},
+		cur,
+		vt,
+		nnM,
+		defM,
+		idom,
+		nb,
+		-1,
+	)
 }
 
 // local
@@ -3354,7 +3446,7 @@ func xaAirR17sfNnAtP(v string, cur int64, vt any, nnM any, defM any, idom any, n
 // `l.store`/`l.storex` are non-volatile, non-trapping raw stores onto already-verified RW GC-heap objects (frozen/readonly
 // checks run via header bit tests or `call.rt` BEFORE lowering to `l.store`/`l.storex`, and `imm-data` is statically rejected).
 // local
-func xaAirR17sfKillSt(ents any, bstr string, o int64, sz int64, cur int64, vt any, nnM any, defM any, idom any, nb int64, acc any) any {
+func xaAirR17sfKillSt(ents any, bstr string, o int64, sz int64, cur int64, vt any, nnM any, defM any, idom any, blks []any, nb int64, acc any) any {
 	if (ents == nil) {
 		return reverse(acc)
 	} else {
@@ -3365,20 +3457,25 @@ func xaAirR17sfKillSt(ents any, bstr string, o int64, sz int64, cur int64, vt an
 		disj := alAnd(
 			alEqual(eb, bstr),
 			func() any {
-				return alAnd(
-					(o >= 0),
+				return alOr(
+					alAnd(
+						(o >= 0),
+						func() any {
+							return alAnd(
+								(o <= ed),
+								func() any {
+									return alAnd(
+										(alWrap((ed - o)) >= sz),
+										func() any {
+											return xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4)
+										},
+									)
+								},
+							)
+						},
+					),
 					func() any {
-						return alAnd(
-							(o <= ed),
-							func() any {
-								return alAnd(
-									(alWrap((ed - o)) >= sz),
-									func() any {
-										return xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4)
-									},
-								)
-							},
-						)
+						return alAnd((sz == 4), func() any { return xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb) })
 					},
 				)
 			},
@@ -3393,6 +3490,7 @@ func xaAirR17sfKillSt(ents any, bstr string, o int64, sz int64, cur int64, vt an
 			nnM,
 			defM,
 			idom,
+			blks,
 			nb,
 			func() any { if alTruthy(disj) { return alCons(e, acc) }; return acc }(),
 		)
@@ -3455,7 +3553,7 @@ func xaAirR17sfKillStx(ents any, bstr string, istr string, d2 int64, acc any) an
 }
 
 // local
-func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, defM any, idom any, nb int64, ents any, subM any, acc any, chg any) any {
+func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, defM any, idom any, blks []any, nb int64, ents any, subM any, acc any, chg any) any {
 	if (i >= n) {
 		return []any{
 			func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return iv }(),
@@ -3497,6 +3595,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 					nnM,
 					defM,
 					idom,
+					blks,
 					nb,
 					ents,
 					alPut(subM, dnm, nth(3, hit)),
@@ -3513,6 +3612,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 					nnM,
 					defM,
 					idom,
+					blks,
 					nb,
 					alCons([]any{base, idx, d, []any{alSym("var"), dnm}}, ents),
 					subM,
@@ -3541,7 +3641,22 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 			vop := nth(5, as)
 			hit := xaAirR17sfFind(ents, base, idx, d)
 			if ((!(hit == nil)) && alEqual(nth(3, hit), vop)) {
-				return xaAirR17sfFwdIv(iv, alWrap((i + 1)), n, cur, vt, nnM, defM, idom, nb, ents, subM, acc, true)
+				return xaAirR17sfFwdIv(
+					iv,
+					alWrap((i + 1)),
+					n,
+					cur,
+					vt,
+					nnM,
+					defM,
+					idom,
+					blks,
+					nb,
+					ents,
+					subM,
+					acc,
+					true,
+				)
 			} else {
 				return xaAirR17sfFwdIv(
 					iv,
@@ -3552,6 +3667,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 					nnM,
 					defM,
 					idom,
+					blks,
 					nb,
 					alCons([]any{base, idx, d, vop}, xaAirR17sfKillStx(ents, base, idx, d, nil)),
 					subM,
@@ -3577,6 +3693,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 				nnM,
 				defM,
 				idom,
+				blks,
 				nb,
 				func() any {
 					if (sz > 0) {
@@ -3590,6 +3707,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 							nnM,
 							defM,
 							idom,
+							blks,
 							nb,
 							nil,
 						)
@@ -3635,6 +3753,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 				nnM,
 				defM,
 				idom,
+				blks,
 				nb,
 				ents,
 				subM,
@@ -3651,6 +3770,7 @@ func xaAirR17sfFwdIv(iv []any, i int64, n int64, cur int64, vt any, nnM any, def
 				nnM,
 				defM,
 				idom,
+				blks,
 				nb,
 				nil,
 				subM,
@@ -3715,7 +3835,22 @@ func xaAirR17sfBlksRpo(rpo any, blks []any, predsM any, vt any, nnM any, defM an
 		iv := xaAirBlkInsts(blk)
 		ps := alGet(predsM, b)
 		inEnts := func() any { if (pairp(ps) && alHas(outM, alHead(ps))) { return func() any { if (alTail(ps) == nil) { return alGet(outM, alHead(ps)) }; return xaAirR17sfMergePreds(alTail(ps), outM, alGet(outM, alHead(ps))) }() }; return nil }()
-		r := xaAirR17sfFwdIv(iv, 0, alLen(iv), b, vt, nnM, defM, idom, nb, inEnts, map[any]any{}, nil, nil)
+		r := xaAirR17sfFwdIv(
+			iv,
+			0,
+			alLen(iv),
+			b,
+			vt,
+			nnM,
+			defM,
+			idom,
+			blks,
+			nb,
+			inEnts,
+			map[any]any{},
+			nil,
+			nil,
+		)
 		bchg := nth(2, r)
 		edits1 := func() any {
 			if alTruthy(bchg) {
@@ -4283,7 +4418,7 @@ func xaAirR17spUnwrapIdx(idx string, xo int64, defM any, depth int64) any {
 // EVERY memory op inside `F` must be BOTH provably non-trapping (strictly within `[11, 11+4*blen)` or header
 // length `l.load i64 base 3`) AND provably disjoint from `[off, off+4)` (or exact `i32` access to `(base, off)`).
 // local
-func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen int64, off int64, vt any, nnM any, hiM any, defM any, idom any, blks []any, nb int64, stCnt int64) int64 {
+func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen int64, off int64, vt any, nnM any, addNnM any, hiM any, defM any, idom any, blks []any, nb int64, stCnt int64) int64 {
 	if (i >= n) {
 		return stCnt
 	} else {
@@ -4304,6 +4439,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 				off,
 				vt,
 				nnM,
+				addNnM,
 				hiM,
 				defM,
 				idom,
@@ -4345,6 +4481,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 							off,
 							vt,
 							nnM,
+							addNnM,
 							hiM,
 							defM,
 							idom,
@@ -4368,6 +4505,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 						off,
 						vt,
 						nnM,
+						addNnM,
 						hiM,
 						defM,
 						idom,
@@ -4389,6 +4527,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 					off,
 					vt,
 					nnM,
+					addNnM,
 					hiM,
 					defM,
 					idom,
@@ -4418,7 +4557,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 			uw := xaAirR17spUnwrapIdx(idx0, xo0, defM, 2)
 			idx := alHead(uw)
 			xo := alTail(uw)
-			ub := xaAirR17sfUbAt(idx, b, vt, nnM, defM, idom, nb, 2, 0, 0)
+			ub := xaAirR17sfUbAt(idx, b, vt, nnM, defM, idom, nb, 5, 0, 0)
 			spanA := func() any { if ((ub >= 0) && (ub <= 268435456)) { return alWrap((alWrap((4 * ub)) + 4)) }; return -1 }()
 			okA := alAnd(
 				(spanA > 0),
@@ -4437,6 +4576,17 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 									)
 								},
 							)
+						},
+					)
+				},
+			)
+			okB := alAnd(
+				(!alTruthy(okA)),
+				func() any {
+					return alAnd(
+						xaAirR20AddNnInboundsP(idx0, xo0, b, endB, nnM, addNnM, idom, nb),
+						func() any {
+							return xaAirR17spStrideDisjP(idx0, xo0, off, defM, blks, nb)
 						},
 					)
 				},
@@ -4468,7 +4618,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 					}()
 				},
 			)
-			if (alTruthy(okA) || alTruthy(okC)) {
+			if (alTruthy(okA) || alTruthy(okB) || alTruthy(okC)) {
 				return xaAirR17spBlkOkIv(
 					iv,
 					alWrap((i + 1)),
@@ -4479,6 +4629,7 @@ func xaAirR17spBlkOkIv(iv []any, i int64, n int64, b int64, base string, blen in
 					off,
 					vt,
 					nnM,
+					addNnM,
 					hiM,
 					defM,
 					idom,
@@ -4505,7 +4656,7 @@ func xaAirR17spBlkTermOkP(blk any) bool {
 }
 
 // local
-func xaAirR17spGrowF(wl any, blks []any, bi any, base string, blen int64, off int64, vt any, nnM any, hiM any, defM any, idom any, nb int64, it any, fset any, stTot int64) any {
+func xaAirR17spGrowF(wl any, blks []any, bi any, base string, blen int64, off int64, vt any, nnM any, addNnM any, hiM any, defM any, idom any, nb int64, it any, fset any, stTot int64) any {
 	if (wl == nil) {
 		return alCons(fset, stTot)
 	} else {
@@ -4520,6 +4671,7 @@ func xaAirR17spGrowF(wl any, blks []any, bi any, base string, blen int64, off in
 				off,
 				vt,
 				nnM,
+				addNnM,
 				hiM,
 				defM,
 				idom,
@@ -4538,7 +4690,30 @@ func xaAirR17spGrowF(wl any, blks []any, bi any, base string, blen int64, off in
 					return alAnd((!(alHas(it, alStr(xaAirBlkName(blk))))), func() any { return xaAirR17spBlkTermOkP(blk) })
 				},
 			)
-			sc := func() any { if alTruthy(okH) { return xaAirR17spBlkOkIv(iv, 0, alLen(iv), b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, 0) }; return -1 }()
+			sc := func() any {
+				if alTruthy(okH) {
+					return xaAirR17spBlkOkIv(
+						iv,
+						0,
+						alLen(iv),
+						b,
+						base,
+						blen,
+						off,
+						vt,
+						nnM,
+						addNnM,
+						hiM,
+						defM,
+						idom,
+						blks,
+						nb,
+						0,
+					)
+				} else {
+					return -1
+				}
+			}()
 			if (sc < 0) {
 				return xaAirR17spGrowF(
 					alTail(wl),
@@ -4549,6 +4724,7 @@ func xaAirR17spGrowF(wl any, blks []any, bi any, base string, blen int64, off in
 					off,
 					vt,
 					nnM,
+					addNnM,
 					hiM,
 					defM,
 					idom,
@@ -4568,6 +4744,7 @@ func xaAirR17spGrowF(wl any, blks []any, bi any, base string, blen int64, off in
 					off,
 					vt,
 					nnM,
+					addNnM,
 					hiM,
 					defM,
 					idom,
@@ -4789,10 +4966,22 @@ func xaAirR17spCands(fn any, blks []any, b int64, nb int64, hbid int64, vt any, 
 	}
 }
 
+// local
+func xaAirR17spFsetOkP(fset any, hbid int64, blks []any, bi any, hnm string, base string, bpidx int64, off int64) bool {
+	if ((!(alHas(fset, hbid))) || (alLen(fset) > 2400)) {
+		return nil
+	} else {
+		ks := mapKeys(fset)
+		invOk := xaAirR17spBaseInvP(ks, blks, hnm, base, bpidx)
+		st := func() any { if alTruthy(invOk) { return xaAirR17spFsetStats(ks, hbid, blks, bi, base, off, 0, nil) }; return alCons(0, nil) }()
+		return (alTruthy(invOk) && alTruthy(alTail(st)) && (alHead(st) >= 1))
+	}
+}
+
 // Pick first candidate `(base . off)` for loop header `hbid` whose pruned hot region `F` contains `hbid`,
 // keeps `base` loop-invariant across every backedge, has a backedge to `hbid`, and `>= 1` non-ret store!
 // local
-func xaAirR17spPickH(fn any, ks any, cm any, hbid int64, blks []any, bi any, predsM any, vt any, nnM any, hiM any, defM any, idom any, nb int64, it any) any {
+func xaAirR17spPickH(fn any, ks any, cm any, hbid int64, blks []any, bi any, predsM any, vt any, nnM any, addNnM any, hiM any, defM any, idom any, nb int64, it any) any {
 	if (ks == nil) {
 		return nil
 	} else {
@@ -4811,6 +5000,7 @@ func xaAirR17spPickH(fn any, ks any, cm any, hbid int64, blks []any, bi any, pre
 					off,
 					vt,
 					nnM,
+					addNnM,
 					hiM,
 					defM,
 					idom,
@@ -4825,19 +5015,48 @@ func xaAirR17spPickH(fn any, ks any, cm any, hbid int64, blks []any, bi any, pre
 		}()
 		f0 := alHead(gr)
 		if ((!(alHas(f0, hbid))) || (alTail(gr) <= 0)) {
-			return xaAirR17spPickH(fn, alTail(ks), cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it)
+			return xaAirR17spPickH(
+				fn,
+				alTail(ks),
+				cm,
+				hbid,
+				blks,
+				bi,
+				predsM,
+				vt,
+				nnM,
+				addNnM,
+				hiM,
+				defM,
+				idom,
+				nb,
+				it,
+			)
 		} else {
 			f1 := xaAirR17spPruneHFix(hbid, predsM, f0, 256)
 			hblk := alVecRef(blks, hbid)
 			hnm := alStr(xaAirBlkName(hblk))
 			bpidx := xaAirR17spFindPidx(xaAirBlkParams(hblk), base, 0)
-			ks1 := func() any { if alHas(f1, hbid) { return mapKeys(f1) }; return nil }()
-			invOk := alAnd(alHas(f1, hbid), func() any { return xaAirR17spBaseInvP(ks1, blks, hnm, base, bpidx) })
-			st := func() any { if alTruthy(invOk) { return xaAirR17spFsetStats(ks1, hbid, blks, bi, base, off, 0, nil) }; return alCons(0, nil) }()
-			if (alTruthy(invOk) && alTruthy(alTail(st)) && (alHead(st) >= 1) && (alLen(f1) <= 2400)) {
+			if alTruthy(xaAirR17spFsetOkP(f1, hbid, blks, bi, hnm, base, bpidx, off)) {
 				return []any{hbid, base, off, f1, alHead(ks)}
 			} else {
-				return xaAirR17spPickH(fn, alTail(ks), cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it)
+				return xaAirR17spPickH(
+					fn,
+					alTail(ks),
+					cm,
+					hbid,
+					blks,
+					bi,
+					predsM,
+					vt,
+					nnM,
+					addNnM,
+					hiM,
+					defM,
+					idom,
+					nb,
+					it,
+				)
 			}
 		}
 	}
@@ -4845,7 +5064,7 @@ func xaAirR17spPickH(fn any, ks any, cm any, hbid int64, blks []any, bi any, pre
 
 // Scan candidate loop headers (`hbid = 0` or any block with `"loop-header"` attr having `>= 1` predecessor).
 // local
-func xaAirR17spFindHdr(fn any, blks []any, h int64, nb int64, bi any, predsM any, vt any, nnM any, hiM any, defM any, idom any, it any, doneM any) any {
+func xaAirR17spFindHdr(fn any, blks []any, h int64, nb int64, bi any, predsM any, vt any, nnM any, addNnM any, hiM any, defM any, idom any, it any, doneM any) any {
 	if (h >= nb) {
 		return nil
 	} else {
@@ -4866,6 +5085,7 @@ func xaAirR17spFindHdr(fn any, blks []any, h int64, nb int64, bi any, predsM any
 				predsM,
 				vt,
 				nnM,
+				addNnM,
 				hiM,
 				defM,
 				idom,
@@ -4874,7 +5094,29 @@ func xaAirR17spFindHdr(fn any, blks []any, h int64, nb int64, bi any, predsM any
 			)
 		} else {
 			cm := xaAirR17spCands(fn, blks, 0, nb, h, vt, defM, idom, doneM, map[any]any{})
-			hit := func() any { if (alLen(cm) == 0) { return nil }; return xaAirR17spPickH(fn, mapKeys(cm), cm, h, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it) }()
+			hit := func() any {
+				if (alLen(cm) == 0) {
+					return nil
+				} else {
+					return xaAirR17spPickH(
+						fn,
+						mapKeys(cm),
+						cm,
+						h,
+						blks,
+						bi,
+						predsM,
+						vt,
+						nnM,
+						addNnM,
+						hiM,
+						defM,
+						idom,
+						nb,
+						it,
+					)
+				}
+			}()
 			if (!(hit == nil)) {
 				return hit
 			} else {
@@ -4887,6 +5129,7 @@ func xaAirR17spFindHdr(fn any, blks []any, h int64, nb int64, bi any, predsM any
 					predsM,
 					vt,
 					nnM,
+					addNnM,
 					hiM,
 					defM,
 					idom,
@@ -5377,9 +5620,10 @@ func xaAirR17spPromOne(fn any, doneM any) any {
 					xaAirR17sfParamNn(xaAirFnParams(fn), map[any]any{}),
 				)
 				nnM := xaAirR17sfScanNnJoins(blks, 0, nb, bi, predsM, defM, idom, nn0)
+				addNnM := xaAirR20AddNnMap(nnM, defM)
 				hiM := xaAirR17spIvHiMap(blks, 0, nb, bi, predsM, defM, idom, map[any]any{})
 				it := xaAirDbpInstTgtsBlks(blks, 0, nb, map[any]any{})
-				hit := xaAirR17spFindHdr(fn, blks, 0, nb, bi, predsM, vt, nnM, hiM, defM, idom, it, doneM)
+				hit := xaAirR17spFindHdr(fn, blks, 0, nb, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, it, doneM)
 				if (hit == nil) {
 					return alCons(fn, doneM)
 				} else {
@@ -5391,7 +5635,7 @@ func xaAirR17spPromOne(fn any, doneM any) any {
 					hblk := alVecRef(blks, hbid)
 					hnm := alStr(xaAirBlkName(hblk))
 					bpidx := xaAirR17spFindPidx(xaAirBlkParams(hblk), base, 0)
-					pnr := xaAirR17spPnames(mapKeys(fset), vt, map[any]any{}, map[any]any{})
+					pnr := xaAirR17spPnames(mapKeys(fset), vt, map[any]any{}, bi)
 					pnmM := alHead(pnr)
 					tk0 := alTail(pnr)
 					rr := xaAirR17spRwBlks(
@@ -6695,6 +6939,67 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 					} else {
 						return nil
 					}
+				} else if (alTruthy(xaAirS3FixnumP(s)) &&
+					(s >= 1) &&
+					(s <= 3) &&
+					(!(xi == nil)) &&
+					(alEqual(alStr(xaAirInstOp(xi)), "l.add") || alEqual(alStr(xaAirInstOp(xi)), "l.sub")) &&
+					(xaListLen(xaAirInstArgs(xi)) == 2) &&
+					alEq(xaAirVOpTag(nth(0, xaAirInstArgs(xi))), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, xaAirInstArgs(xi))), alSym("imm-i")) &&
+					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, xaAirInstArgs(xi)))))) {
+					aop := alStr(xaAirInstOp(xi))
+					shnm := xaAirVOpArg1(nth(0, xaAirInstArgs(xi)))
+					k2 := xaAirVOpArg1(nth(1, xaAirInstArgs(xi)))
+					msk := alWrap((alWrap(alShl(1, s)) - 1))
+					shi := alGet(defM, shnm)
+					if (((k2 & msk) == 0) &&
+						(k2 >= -1152921504606846976) &&
+						(k2 <= 1152921504606846975) &&
+						(!(shi == nil)) &&
+						alEqual(alStr(xaAirInstOp(shi)), "l.shl") &&
+						(xaListLen(xaAirInstArgs(shi)) == 2) &&
+						alEq(xaAirVOpTag(nth(0, xaAirInstArgs(shi))), alSym("var")) &&
+						alEq(xaAirVOpTag(nth(1, xaAirInstArgs(shi))), alSym("imm-i")) &&
+						alEqual(xaAirVOpArg1(nth(1, xaAirInstArgs(shi))), s)) {
+						wnm := xaAirVOpArg1(nth(0, xaAirInstArgs(shi)))
+						wr := alGet(rm, wnm)
+						k := alShr(k2, s)
+						if (pairp(wr) &&
+							(alHead(wr) >= -72057594037927936) &&
+							(alTail(wr) <= 72057594037927935) &&
+							(k >= -72057594037927936) &&
+							(k <= 72057594037927935)) {
+							return []any{alSym("inst"), aop, []any{[]any{alSym("var"), wnm}, []any{alSym("imm-i"), k}}}
+						} else {
+							return nil
+						}
+					} else {
+						return nil
+					}
+				} else {
+					return nil
+				}
+			} else if (alEqual(op, "l.sext") &&
+				alEqual(dty, "i64") &&
+				(xaListLen(as) == 2) &&
+				alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
+				alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("var"))) {
+				ti := alGet(defM, xaAirVOpArg1(nth(1, as)))
+				if ((!(ti == nil)) &&
+					alEqual(alStr(xaAirInstOp(ti)), "l.trunc") &&
+					(xaListLen(xaAirInstArgs(ti)) == 2) &&
+					alEq(xaAirVOpTag(nth(0, xaAirInstArgs(ti))), alSym("imm-type")) &&
+					alEqual(alStr(xaAirVOpArg1(nth(0, xaAirInstArgs(ti)))), "i32") &&
+					alEq(xaAirVOpTag(nth(1, xaAirInstArgs(ti))), alSym("var"))) {
+					xnm := xaAirVOpArg1(nth(1, xaAirInstArgs(ti)))
+					xr := alGet(rm, xnm)
+					if (pairp(xr) && (alHead(xr) >= -2147483648) && (alTail(xr) <= 2147483647)) {
+						return []any{alSym("var"), xnm}
+					} else {
+						return nil
+					}
 				} else {
 					return nil
 				}
@@ -6763,6 +7068,20 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 				nil,
 			)
 			return xaAirR18rfFoldIv(iv, alWrap((i + 1)), n, vt, defM, rm, subM, alCons(ni, acc), true)
+		} else if (pairp(repl) && alEq(alHead(repl), alSym("inst"))) {
+			ni := xaAirMkInst(ds, nth(1, repl), nth(2, repl), nil, xaAirInstSrc(ins), nil)
+			nr := xaAirR18rfInstRng(nth(1, repl), nth(2, repl), vt, defM, rm)
+			return xaAirR18rfFoldIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				vt,
+				defM,
+				func() any { if pairp(nr) { return alPut(rm, dnm, nr) }; return rm }(),
+				subM,
+				alCons(ni, acc),
+				true,
+			)
 		} else if (!(repl == nil)) {
 			nr := xaAirR18rfOpRng(repl, rm)
 			return xaAirR18rfFoldIv(
@@ -6794,14 +7113,15 @@ func xaAirR18rfFoldIv(iv []any, i int64, n int64, vt any, defM any, rm any, subM
 }
 
 // local
-func xaAirR18rfRpo(rpo any, blks []any, vt any, defM any, nb int64, rm any, subM any, edits any, chg any) any {
+func xaAirR18rfRpo(rpo any, blks []any, bi any, predsM any, idom any, vt any, defM any, nb int64, rmEntry any, outRmM any, subM any, edits any, chg any) any {
 	if (rpo == nil) {
 		return []any{xaAirR2ApplyEdits(blks, 0, nb, edits, nil), subM, chg}
 	} else {
 		b := alHead(rpo)
 		blk := alVecRef(blks, b)
 		iv := xaAirBlkInsts(blk)
-		rm0 := xaAirR18rfSeedParams(xaAirBlkParams(blk), rm)
+		rmIn := func() any { if (b == 0) { return rmEntry }; return xaAirR20RfEdgeRm(b, blks, bi, predsM, defM, vt, outRmM, idom) }()
+		rm0 := xaAirR18rfSeedParams(xaAirBlkParams(blk), rmIn)
 		r := xaAirR18rfFoldIv(iv, 0, alLen(iv), vt, defM, rm0, subM, nil, nil)
 		bchg := nth(3, r)
 		edits1 := func() any {
@@ -6821,10 +7141,14 @@ func xaAirR18rfRpo(rpo any, blks []any, vt any, defM any, nb int64, rm any, subM
 		return xaAirR18rfRpo(
 			alTail(rpo),
 			blks,
+			bi,
+			predsM,
+			idom,
 			vt,
 			defM,
 			nb,
-			nth(1, r),
+			rmEntry,
+			alPut(outRmM, b, nth(1, r)),
 			nth(2, r),
 			edits1,
 			alOr(chg, func() any { return bchg }),
@@ -6839,13 +7163,31 @@ func xaAirOptR18RangeFoldFn(fn any) any {
 		blks := xaAirFnBlocks(fn)
 		nb := alLen(blks)
 		vt := xaAirFnValtbl(fn)
-		rpo := nth(1, xaAirOptBlksPri(blks, xaAirFnBlkidx(fn)))
+		bi := xaAirFnBlkidx(fn)
+		pri := xaAirOptBlksPri(blks, bi)
+		predsM := nth(0, pri)
+		rpo := nth(1, pri)
+		idom := nth(2, pri)
 		if (!(xaListLen(rpo) == nb)) {
 			return fn
 		} else {
 			defM := nth(0, xaAirR1ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}))
 			rm0 := xaAirR18rfSeedParams(xaAirFnParams(fn), map[any]any{})
-			r := xaAirR18rfRpo(rpo, blks, vt, defM, nb, rm0, map[any]any{}, map[any]any{}, nil)
+			r := xaAirR18rfRpo(
+				rpo,
+				blks,
+				bi,
+				predsM,
+				idom,
+				vt,
+				defM,
+				nb,
+				rm0,
+				map[any]any{},
+				map[any]any{},
+				map[any]any{},
+				nil,
+			)
 			if (!(alTruthy(nth(2, r)))) {
 				return fn
 			} else {
@@ -7099,6 +7441,6 @@ func xaAirR17MapFns(fns any, acc any) any {
 }
 
 func xaAirOptR17PostModFn(fn any) any {
-	return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))))
+	return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR18RangeFoldFn(fn)))))))))
 }
 

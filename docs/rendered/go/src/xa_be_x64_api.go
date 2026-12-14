@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3792,65 +3792,217 @@ func xaBeX64PpHbmHasBtP(xs any) bool {
 }
 
 func xaBeX64PpHoistBtMask(ir any, noMvRetP any) any {
-	return xaBeX64PpThreadCmpJmp(
-		func() any {
-			if (!alTruthy(xaBeX64PpHbmHasBtP(ir))) {
-				return ir
-			} else {
-				refM := xaBeX64CollectRefLbls(ir, map[any]any{})
-				pro := xaBeX64PpHbmPro(ir, 0, refM, nil, map[any]any{}, map[any]any{})
-				if (pro == nil) {
-					return ir
-				} else {
-					pfx := nth(0, pro)
-					sm := nth(1, pro)
-					rest := nth(2, pro)
-					cm := nth(3, pro)
-					sp := xaBeX64LvSplit(ir, refM, nil, 0, nil, nil, nil, (!alTruthy(noMvRetP)), nil, map[any]any{})
-					blksRaw := nth(0, sp)
-					lblToBid := nth(1, sp)
-					retMask := func() any { if alTruthy(nth(2, sp)) { return 61759 }; return 61497 }()
-					blks := func() any { if (blksRaw == nil) { return nil }; return xaBeX64LvPrepBlks(blksRaw, lblToBid, nil, retMask, nil) }()
-					liveInM := func() any { if (blks == nil) { return nil }; return xaBeX64LvSolve(blks, alLen(blks)) }()
-					if (liveInM == nil) {
+	return xaBeX64PpAlignBackLoops(
+		xaBeX64PpThreadCmpJmp(
+			xaBeX64PpDemoteMovsxdRx32(
+				func() any {
+					if (!alTruthy(xaBeX64PpHbmHasBtP(ir))) {
 						return ir
 					} else {
-						sc := xaBeX64PpHbmScan(
-							rest,
-							sm,
-							cm,
-							lblToBid,
-							liveInM,
-							retMask,
-							0,
-							func() any { if alTruthy(noMvRetP) { return 0 }; return 1 }(),
-							0,
-							map[any]any{},
-						)
-						if ((sc == nil) || (alLen(nth(1, sc)) == 0)) {
+						refM := xaBeX64CollectRefLbls(ir, map[any]any{})
+						pro := xaBeX64PpHbmPro(ir, 0, refM, nil, map[any]any{}, map[any]any{})
+						if (pro == nil) {
 							return ir
 						} else {
-							bk := xaBeX64PpHbmBestK(mapKeys(nth(1, sc)), nth(1, sc), nil, 0)
-							kv := func() any { if (bk == nil) { return nil }; return alHead(bk) }()
-							bc := func() any { if (bk == nil) { return 0 }; return alTail(bk) }()
-							fr := func() any { if (kv == nil) { return -1 }; return xaBeX64PpHbmPickReg([]any{14, 15, 3, 12, 13}, sm, nth(0, sc)) }()
-							cr := func() any { if ((fr < 0) && (!(kv == nil)) && (bc >= 5) && (alWrap((2 * bc)) > nth(3, sc))) { return xaBeX64PpHbmPickCm([]any{3, 14, 15, 12, 13, 0}, cm, nth(2, sc)) }; return -1 }()
-							kreg := func() any { if (fr >= 0) { return fr }; return cr }()
-							cval := func() any { if ((fr < 0) && (cr >= 0)) { return alGet(cm, cr) }; return nil }()
-							if (kreg < 0) {
+							pfx := nth(0, pro)
+							sm := nth(1, pro)
+							rest := nth(2, pro)
+							cm := nth(3, pro)
+							sp := xaBeX64LvSplit(ir, refM, nil, 0, nil, nil, nil, (!alTruthy(noMvRetP)), nil, map[any]any{})
+							blksRaw := nth(0, sp)
+							lblToBid := nth(1, sp)
+							retMask := func() any { if alTruthy(nth(2, sp)) { return 61759 }; return 61497 }()
+							blks := func() any { if (blksRaw == nil) { return nil }; return xaBeX64LvPrepBlks(blksRaw, lblToBid, nil, retMask, nil) }()
+							liveInM := func() any { if (blks == nil) { return nil }; return xaBeX64LvSolve(blks, alLen(blks)) }()
+							if (liveInM == nil) {
 								return ir
 							} else {
-								return xaRevPrepend(
-									xaBeX64PpHbmReplaceInit(pfx, kreg, kv, cval),
-									xaBeX64PpHbmRw(rest, kreg, kv, cval, lblToBid, liveInM, retMask, nil),
+								sc := xaBeX64PpHbmScan(
+									rest,
+									sm,
+									cm,
+									lblToBid,
+									liveInM,
+									retMask,
+									0,
+									func() any { if alTruthy(noMvRetP) { return 0 }; return 1 }(),
+									0,
+									map[any]any{},
 								)
+								if ((sc == nil) || (alLen(nth(1, sc)) == 0)) {
+									return ir
+								} else {
+									bk := xaBeX64PpHbmBestK(mapKeys(nth(1, sc)), nth(1, sc), nil, 0)
+									kv := func() any { if (bk == nil) { return nil }; return alHead(bk) }()
+									bc := func() any { if (bk == nil) { return 0 }; return alTail(bk) }()
+									fr := func() any { if (kv == nil) { return -1 }; return xaBeX64PpHbmPickReg([]any{14, 15, 3, 12, 13}, sm, nth(0, sc)) }()
+									cr := func() any { if ((fr < 0) && (!(kv == nil)) && (bc >= 5) && (alWrap((2 * bc)) > nth(3, sc))) { return xaBeX64PpHbmPickCm([]any{3, 14, 15, 12, 13, 0}, cm, nth(2, sc)) }; return -1 }()
+									kreg := func() any { if (fr >= 0) { return fr }; return cr }()
+									cval := func() any { if ((fr < 0) && (cr >= 0)) { return alGet(cm, cr) }; return nil }()
+									if (kreg < 0) {
+										return ir
+									} else {
+										return xaRevPrepend(
+											xaBeX64PpHbmReplaceInit(pfx, kreg, kv, cval),
+											xaBeX64PpHbmRw(rest, kreg, kv, cval, lblToBid, liveInM, retMask, nil),
+										)
+									}
+								}
 							}
 						}
 					}
-				}
-			}
-		}(),
+				}(),
+				noMvRetP,
+			),
+		),
 	)
+}
+
+// local
+func xaBeX64PpDm120LblMap(xs any, m any) any {
+	if (xs == nil) {
+		return m
+	} else {
+		ins := alHead(xs)
+		return xaBeX64PpDm120LblMap(
+			alTail(xs),
+			func() any { if ((alHead(ins) == 0) && alTruthy(xaBeX64PeepLocalLblP(nth(1, ins)))) { return alPut(m, nth(1, ins), alTail(xs)) }; return m }(),
+		)
+	}
+}
+
+// local
+func xaBeX64PpDm120OkP(d int64, r1 any, ltM any, noMvRetP any) bool {
+	if ((d == 4) || (d == 5) || (!pairp(r1)) || (!pairp(alTail(r1)))) {
+		return nil
+	} else {
+		i1 := alHead(r1)
+		i2 := alHead(alTail(r1))
+		r2 := alTail(alTail(r1))
+		o1 := alHead(i1)
+		o2 := alHead(i2)
+		if ((o1 == 263) &&
+			(nth(2, i1) == d) &&
+			(!(nth(1, i1) == d)) &&
+			(o2 == 5) &&
+			(alEqual(nth(1, i2), "b") || alEqual(nth(1, i2), "ae"))) {
+			tl1 := alGet(ltM, nth(2, i2))
+			return ((!(tl1 == nil)) &&
+				alTruthy(xaBeX64PpR2DeadSrP(d, tl1, ltM, noMvRetP, 96)) &&
+				(alTruthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 96)) ||
+					(pairp(r2) &&
+						pairp(alTail(r2)) &&
+						alTruthy(func() any {
+							c3 := alHead(r2)
+							j3 := alHead(alTail(r2))
+							r3 := alTail(alTail(r2))
+							tl2 := func() any { if (alHead(j3) == 5) { return alGet(ltM, nth(2, j3)) }; return nil }()
+							return alAnd(
+								(alHead(c3) == 10),
+								func() any {
+									return alAnd(
+										(nth(1, c3) == d),
+										func() any {
+											return alAnd(
+												numberp(nth(2, c3)),
+												func() any {
+													return alAnd(
+														(!(f64p(nth(2, c3)))),
+														func() any {
+															return alAnd(
+																(nth(2, c3) >= 0),
+																func() any {
+																	return alAnd(
+																		(nth(2, c3) <= 2147483647),
+																		func() any {
+																			return alAnd(
+																				(alHead(j3) == 5),
+																				func() any {
+																					return alAnd(
+																						(alEqual(nth(1, j3), "e") || alEqual(nth(1, j3), "ne")),
+																						func() any {
+																							return alAnd(
+																								(!(tl2 == nil)),
+																								func() any {
+																									return alAnd(
+																										xaBeX64PpR2DeadSrP(d, alCons(j3, r3), ltM, noMvRetP, 96),
+																										func() any {
+																											return alAnd(
+																												xaBeX64PpR2FlagsDeadLtP(r3, ltM, 16),
+																												func() any {
+																													return xaBeX64PpR2FlagsDeadLtP(tl2, ltM, 16)
+																												},
+																											)
+																										},
+																									)
+																								},
+																							)
+																						},
+																					)
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						}()))))
+		} else if (((o1 == 31) || (o1 == 32) || (o1 == 33)) &&
+			(nth(1, i1) == d) &&
+			(((o2 == 43) && (nth(3, i2) == d) && (!(nth(1, i2) == d)) && (!(nth(2, i2) == d))) ||
+				((o2 == 136) && (nth(3, i2) == d) && (!(nth(1, i2) == d)))) &&
+			alTruthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 96)) &&
+			alTruthy(xaBeX64PpR2FlagsDeadLtP(r2, ltM, 16))) {
+			return true
+		} else if ((o2 == 5) &&
+			(alEqual(nth(1, i2), "e") || alEqual(nth(1, i2), "ne")) &&
+			(((o1 == 28) && (nth(1, i1) == d) && (nth(2, i1) == d)) ||
+				((o1 == 10) &&
+					(nth(1, i1) == d) &&
+					numberp(nth(2, i1)) &&
+					(!(f64p(nth(2, i1)))) &&
+					(nth(2, i1) >= 0) &&
+					(nth(2, i1) <= 2147483647)))) {
+			tl := alGet(ltM, nth(2, i2))
+			return ((!(tl == nil)) &&
+				alTruthy(xaBeX64PpR2DeadSrP(d, alCons(i2, r2), ltM, noMvRetP, 96)) &&
+				alTruthy(xaBeX64PpR2FlagsDeadLtP(r2, ltM, 16)) &&
+				alTruthy(xaBeX64PpR2FlagsDeadLtP(tl, ltM, 16)))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
+// whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
+// 32->64 sign-extending STLF replay stall with ZERO extra instructions!
+// local
+func xaBeX64PpDm120Rw(xs any, ltM any, noMvRetP any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		r1 := alTail(xs)
+		nins := func() any { if ((alHead(ins) == 120) && alTruthy(xaBeX64PpDm120OkP(nth(1, ins), r1, ltM, noMvRetP))) { return []any{42, nth(1, ins), nth(2, ins), nth(3, ins), xaIdxDisp(ins)} }; return ins }()
+		return xaBeX64PpDm120Rw(r1, ltM, noMvRetP, alCons(nins, acc))
+	}
+}
+
+func xaBeX64PpDemoteMovsxdRx32(ir any, noMvRetP any) any {
+	ltM := xaBeX64PpDm120LblMap(ir, map[any]any{})
+	if (alLen(ltM) == 0) {
+		return ir
+	} else {
+		return xaBeX64PpDm120Rw(ir, ltM, noMvRetP, nil)
+	}
 }
 
 // General-purpose 1-test dispatch block jump-threading (`xa-be-x64-pp-thread-cmp-jmp`):
@@ -3910,6 +4062,53 @@ func xaBeX64PpThreadCmpJmp(ir any) any {
 		return ir
 	} else {
 		return xaBeX64PpTcjRw(ir, m, 32, nil)
+	}
+}
+
+// General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
+// Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
+// branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+// so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
+// local
+func xaBeX64PpAblScan(xs any, idx int64, posM any, backM any) any {
+	if (xs == nil) {
+		return backM
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if ((op == 0) && alTruthy(xaBeX64PeepLocalLblP(nth(1, ins)))) {
+			return xaBeX64PpAblScan(alTail(xs), alWrap((idx + 1)), alPut(posM, nth(1, ins), idx), backM)
+		} else if ((op == 5) && alHas(posM, nth(2, ins))) {
+			return xaBeX64PpAblScan(alTail(xs), alWrap((idx + 1)), posM, alPut(backM, nth(2, ins), true))
+		} else {
+			return xaBeX64PpAblScan(alTail(xs), alWrap((idx + 1)), posM, backM)
+		}
+	}
+}
+
+// local
+func xaBeX64PpAblRw(xs any, backM any, prevOp int64, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if ((op == 0) &&
+			alHas(backM, nth(1, ins)) &&
+			((prevOp == 7) || (prevOp == 21) || (prevOp == 75) || (prevOp == 59) || (prevOp == 60))) {
+			return xaBeX64PpAblRw(alTail(xs), backM, 0, alCons(ins, alCons([]any{51}, acc)))
+		} else {
+			return xaBeX64PpAblRw(alTail(xs), backM, op, alCons(ins, acc))
+		}
+	}
+}
+
+func xaBeX64PpAlignBackLoops(ir any) any {
+	bm := xaBeX64PpAblScan(ir, 0, map[any]any{}, map[any]any{})
+	if (alLen(bm) == 0) {
+		return ir
+	} else {
+		return xaBeX64PpAblRw(ir, bm, -1, nil)
 	}
 }
 

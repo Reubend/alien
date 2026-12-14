@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2925,7 +2925,7 @@ def xa_be_x64_pp_hbm_has_bt_p(xs) -> bool:
         return xa_be_x64_pp_hbm_has_bt_p(tail(xs))
 
 def xa_be_x64_pp_hoist_bt_mask(ir, no_mv_ret_p):
-    return xa_be_x64_pp_thread_cmp_jmp((
+    return xa_be_x64_pp_align_back_loops(xa_be_x64_pp_thread_cmp_jmp(xa_be_x64_pp_demote_movsxd_rx32((
         ir
         if (not al_truthy(xa_be_x64_pp_hbm_has_bt_p(ir)))
         else (
@@ -3027,7 +3027,172 @@ def xa_be_x64_pp_hoist_bt_mask(ir, no_mv_ret_p):
                         )
                 )(xa_be_x64_pp_hbm_pro(ir, 0, ref_m, None, {}, {}))
         )(xa_be_x64_collect_ref_lbls(ir, {}))
-    ))
+    ), no_mv_ret_p)))
+
+# local
+def xa_be_x64_pp_dm120_lbl_map(xs, m):
+    if (xs is None):
+        return m
+    else:
+        ins = head(xs)
+        return xa_be_x64_pp_dm120_lbl_map(tail(xs), (
+            map_put(m, nth(1, ins), tail(xs))
+            if (al_num_eq(head(ins), 0) and al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins))))
+            else m
+        ))
+
+# local
+def xa_be_x64_pp_dm120_ok_p(d: int, r1, lt_m, no_mv_ret_p) -> bool:
+    if (al_num_eq(d, 4) or al_num_eq(d, 5) or (not pairp(r1)) or (not pairp(tail(r1)))):
+        return None
+    else:
+        i1 = head(r1)
+        i2 = head(tail(r1))
+        r2 = tail(tail(r1))
+        o1 = head(i1)
+        o2 = head(i2)
+        if (al_num_eq(o1, 263) and
+            al_num_eq(nth(2, i1), d) and
+            (not al_num_eq(nth(1, i1), d)) and
+            al_num_eq(o2, 5) and
+            (al_equal(nth(1, i2), "b") or al_equal(nth(1, i2), "ae"))):
+            tl1 = lt_m.get(nth(2, i2))
+            return (
+                (
+                    al_or(
+                        xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 96),
+                        lambda: (
+                            (
+                                (
+                                    lambda c3:
+                                        (
+                                            lambda j3:
+                                                (
+                                                    lambda r3:
+                                                        (
+                                                            lambda tl2:
+                                                                (
+                                                                    (
+                                                                        (
+                                                                            (
+                                                                                (
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                (
+                                                                                                    (
+                                                                                                        (
+                                                                                                            xa_be_x64_pp_r2_flags_dead_lt_p(tl2, lt_m, 16)
+                                                                                                            if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(r3, lt_m, 16))
+                                                                                                            else None
+                                                                                                        )
+                                                                                                        if al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, cons(j3, r3), lt_m, no_mv_ret_p, 96))
+                                                                                                        else None
+                                                                                                    )
+                                                                                                    if (not (tl2 is None))
+                                                                                                    else None
+                                                                                                )
+                                                                                                if (al_equal(nth(1, j3), "e") or al_equal(nth(1, j3), "ne"))
+                                                                                                else None
+                                                                                            )
+                                                                                            if al_num_eq(head(j3), 5)
+                                                                                            else None
+                                                                                        )
+                                                                                        if (nth(2, c3) <= 2147483647)
+                                                                                        else None
+                                                                                    )
+                                                                                    if (nth(2, c3) >= 0)
+                                                                                    else None
+                                                                                )
+                                                                                if (not f64p(nth(2, c3)))
+                                                                                else None
+                                                                            )
+                                                                            if numberp(nth(2, c3))
+                                                                            else None
+                                                                        )
+                                                                        if al_num_eq(nth(1, c3), d)
+                                                                        else None
+                                                                    )
+                                                                    if al_num_eq(head(c3), 10)
+                                                                    else None
+                                                                )
+                                                        )((lt_m.get(nth(2, j3)) if al_num_eq(head(j3), 5) else None))
+                                                )(tail(tail(r2)))
+                                        )(head(tail(r2)))
+                                )(head(r2))
+                                if pairp(tail(r2))
+                                else None
+                            )
+                            if pairp(r2)
+                            else None
+                        )
+                    )
+                    if al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, tl1, lt_m, no_mv_ret_p, 96))
+                    else None
+                )
+                if (not (tl1 is None))
+                else None
+            )
+        elif ((al_num_eq(o1, 31) or al_num_eq(o1, 32) or al_num_eq(o1, 33)) and
+            al_num_eq(nth(1, i1), d) and
+            ((al_num_eq(o2, 43) and
+                    al_num_eq(nth(3, i2), d) and
+                    (not al_num_eq(nth(1, i2), d)) and
+                    (not al_num_eq(nth(2, i2), d))) or
+                (al_num_eq(o2, 136) and al_num_eq(nth(3, i2), d) and (not al_num_eq(nth(1, i2), d)))) and
+            al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 96)) and
+            al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))):
+            return True
+        elif (al_num_eq(o2, 5) and
+            (al_equal(nth(1, i2), "e") or al_equal(nth(1, i2), "ne")) and
+            ((al_num_eq(o1, 28) and al_num_eq(nth(1, i1), d) and al_num_eq(nth(2, i1), d)) or
+                (al_num_eq(o1, 10) and
+                    al_num_eq(nth(1, i1), d) and
+                    numberp(nth(2, i1)) and
+                    (not f64p(nth(2, i1))) and
+                    (nth(2, i1) >= 0) and
+                    (nth(2, i1) <= 2147483647)))):
+            tl = lt_m.get(nth(2, i2))
+            return (
+                (
+                    (
+                        xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16)
+                        if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))
+                        else None
+                    )
+                    if al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, cons(i2, r2), lt_m, no_mv_ret_p, 96))
+                    else None
+                )
+                if (not (tl is None))
+                else None
+            )
+        else:
+            return None
+
+# Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
+# whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
+# 32->64 sign-extending STLF replay stall with ZERO extra instructions!
+# local
+def xa_be_x64_pp_dm120_rw(xs, lt_m, no_mv_ret_p, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        ins = head(xs)
+        r1 = tail(xs)
+        nins = (
+            [42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)]
+            if (al_num_eq(head(ins), 120) and
+                al_truthy(xa_be_x64_pp_dm120_ok_p(nth(1, ins), r1, lt_m, no_mv_ret_p)))
+            else ins
+        )
+        return xa_be_x64_pp_dm120_rw(r1, lt_m, no_mv_ret_p, cons(nins, acc))
+
+def xa_be_x64_pp_demote_movsxd_rx32(ir, no_mv_ret_p):
+    lt_m = xa_be_x64_pp_dm120_lbl_map(ir, {})
+    if al_num_eq(al_len(lt_m), 0):
+        return ir
+    else:
+        return xa_be_x64_pp_dm120_rw(ir, lt_m, no_mv_ret_p, None)
 
 # General-purpose 1-test dispatch block jump-threading (`xa-be-x64-pp-thread-cmp-jmp`):
 # When local label `(0 H)` is immediately `(cmp/test ins) (5 cc T) (7 F)` (`T != H`, `F != H`),
@@ -3078,4 +3243,47 @@ def xa_be_x64_pp_thread_cmp_jmp(ir):
         return ir
     else:
         return xa_be_x64_pp_tcj_rw(ir, m, 32, None)
+
+# General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
+# Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
+# branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+# so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
+# local
+def xa_be_x64_pp_abl_scan(xs, idx: int, pos_m, back_m):
+    if (xs is None):
+        return back_m
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if (al_num_eq(op, 0) and al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins)))):
+            return xa_be_x64_pp_abl_scan(tail(xs), al_wrap((idx + 1)), map_put(pos_m, nth(1, ins), idx), back_m)
+        elif (al_num_eq(op, 5) and (nth(2, ins) in pos_m)):
+            return xa_be_x64_pp_abl_scan(tail(xs), al_wrap((idx + 1)), pos_m, map_put(back_m, nth(2, ins), True))
+        else:
+            return xa_be_x64_pp_abl_scan(tail(xs), al_wrap((idx + 1)), pos_m, back_m)
+
+# local
+def xa_be_x64_pp_abl_rw(xs, back_m, prev_op: int, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if (al_num_eq(op, 0) and
+            (nth(1, ins) in back_m) and
+            (al_num_eq(prev_op, 7) or
+                al_num_eq(prev_op, 21) or
+                al_num_eq(prev_op, 75) or
+                al_num_eq(prev_op, 59) or
+                al_num_eq(prev_op, 60))):
+            return xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, cons(ins, cons([51], acc)))
+        else:
+            return xa_be_x64_pp_abl_rw(tail(xs), back_m, op, cons(ins, acc))
+
+def xa_be_x64_pp_align_back_loops(ir):
+    bm = xa_be_x64_pp_abl_scan(ir, 0, {}, {})
+    if al_num_eq(al_len(bm), 0):
+        return ir
+    else:
+        return xa_be_x64_pp_abl_rw(ir, bm, -1, None)
 

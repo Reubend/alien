@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 149 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3318,7 +3318,7 @@ fn xa_be_x64_pp_hbm_has_bt_p(xs: Val) -> bool {
 }
 
 pub fn xa_be_x64_pp_hoist_bt_mask(ir: Val, no_mv_ret_p: Val) -> Val {
-    xa_be_x64_pp_thread_cmp_jmp(if (!al_truthy(&(xa_be_x64_pp_hbm_has_bt_p(ir)))) {
+    xa_be_x64_pp_align_back_loops(xa_be_x64_pp_thread_cmp_jmp(xa_be_x64_pp_demote_movsxd_rx32(if (!al_truthy(&(xa_be_x64_pp_hbm_has_bt_p(ir)))) {
         ir
     } else {
         {
@@ -3386,7 +3386,172 @@ pub fn xa_be_x64_pp_hoist_bt_mask(ir: Val, no_mv_ret_p: Val) -> Val {
                 }
             }
         }
-    })
+    }, no_mv_ret_p)))
+}
+
+// local
+fn xa_be_x64_pp_dm120_lbl_map(xs: Val, m: Val) -> Val {
+    if xs.is_none() {
+        m
+    } else {
+        let ins = head(xs);
+        xa_be_x64_pp_dm120_lbl_map(tail(xs), if ((head(ins) == 0) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
+            map_put(m, nth(1, ins), tail(xs))
+        } else {
+            m
+        })
+    }
+}
+
+// local
+fn xa_be_x64_pp_dm120_ok_p(d: i64, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> bool {
+    if ((d == 4) || (d == 5) || (!pairp(r1)) || (!pairp(tail(r1)))) {
+        None
+    } else {
+        let i1 = head(r1);
+        let i2 = head(tail(r1));
+        let r2 = tail(tail(r1));
+        let o1 = head(i1);
+        let o2 = head(i2);
+        if ((o1 == 263) &&
+            (nth(2, i1) == d) &&
+            (!(nth(1, i1) == d)) &&
+            (o2 == 5) &&
+            ((nth(1, i2) == "b") || (nth(1, i2) == "ae"))) {
+            let tl1 = lt_m.get(nth(2, i2));
+            if (!tl1.is_none()) {
+                if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, tl1, lt_m, no_mv_ret_p, 96))) {
+                    al_or(
+                        xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 96),
+                        || if pairp(r2) {
+                            if pairp(tail(r2)) {
+                                {
+                                    let c3 = head(r2);
+                                    let j3 = head(tail(r2));
+                                    let r3 = tail(tail(r2));
+                                    let tl2 = (if (head(j3) == 5) { lt_m.get(nth(2, j3)) } else { None });
+                                    if (head(c3) == 10) {
+                                        if (nth(1, c3) == d) {
+                                            if numberp(nth(2, c3)) {
+                                                if (!(f64p(nth(2, c3)))) {
+                                                    if (nth(2, c3) >= 0) {
+                                                        if (nth(2, c3) <= 2147483647) {
+                                                            if (head(j3) == 5) {
+                                                                if ((nth(1, j3) == "e") || (nth(1, j3) == "ne")) {
+                                                                    if (!tl2.is_none()) {
+                                                                        if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, cons(j3, r3), lt_m, no_mv_ret_p, 96))) {
+                                                                            if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r3, lt_m, 16))) {
+                                                                                xa_be_x64_pp_r2_flags_dead_lt_p(tl2, lt_m, 16)
+                                                                            } else {
+                                                                                None
+                                                                            }
+                                                                        } else {
+                                                                            None
+                                                                        }
+                                                                    } else {
+                                                                        None
+                                                                    }
+                                                                } else {
+                                                                    None
+                                                                }
+                                                            } else {
+                                                                None
+                                                            }
+                                                        } else {
+                                                            None
+                                                        }
+                                                    } else {
+                                                        None
+                                                    }
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    )
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if (((o1 == 31) || (o1 == 32) || (o1 == 33)) &&
+            (nth(1, i1) == d) &&
+            (((o2 == 43) && (nth(3, i2) == d) && (!(nth(1, i2) == d)) && (!(nth(2, i2) == d))) ||
+                ((o2 == 136) && (nth(3, i2) == d) && (!(nth(1, i2) == d)))) &&
+            al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 96))) &&
+            al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16)))) {
+            true
+        } else if ((o2 == 5) &&
+            ((nth(1, i2) == "e") || (nth(1, i2) == "ne")) &&
+            (((o1 == 28) && (nth(1, i1) == d) && (nth(2, i1) == d)) ||
+                ((o1 == 10) &&
+                    (nth(1, i1) == d) &&
+                    numberp(nth(2, i1)) &&
+                    (!(f64p(nth(2, i1)))) &&
+                    (nth(2, i1) >= 0) &&
+                    (nth(2, i1) <= 2147483647)))) {
+            let tl = lt_m.get(nth(2, i2));
+            if (!tl.is_none()) {
+                if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, cons(i2, r2), lt_m, no_mv_ret_p, 96))) {
+                    if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))) {
+                        xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
+/// whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
+/// 32->64 sign-extending STLF replay stall with ZERO extra instructions!
+// local
+fn xa_be_x64_pp_dm120_rw(xs: Val, lt_m: Val, no_mv_ret_p: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        let r1 = tail(xs);
+        let nins = if ((head(ins) == 120) &&
+                al_truthy(&(xa_be_x64_pp_dm120_ok_p(nth(1, ins), r1, lt_m, no_mv_ret_p)))) {
+            vec![42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)]
+        } else {
+            ins
+        };
+        xa_be_x64_pp_dm120_rw(r1, lt_m, no_mv_ret_p, cons(nins, acc))
+    }
+}
+
+pub fn xa_be_x64_pp_demote_movsxd_rx32(ir: Val, no_mv_ret_p: Val) -> Val {
+    let lt_m = xa_be_x64_pp_dm120_lbl_map(ir, HashMap::new());
+    if (lt_m.len() == 0) {
+        ir
+    } else {
+        xa_be_x64_pp_dm120_rw(ir, lt_m, no_mv_ret_p, None)
+    }
 }
 
 /// General-purpose 1-test dispatch block jump-threading (`xa-be-x64-pp-thread-cmp-jmp`):
@@ -3441,6 +3606,53 @@ pub fn xa_be_x64_pp_thread_cmp_jmp(ir: Val) -> Val {
         ir
     } else {
         xa_be_x64_pp_tcj_rw(ir, m, 32, None)
+    }
+}
+
+/// General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
+/// Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
+/// branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+/// so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
+// local
+fn xa_be_x64_pp_abl_scan(xs: Val, idx: i64, pos_m: Val, back_m: Val) -> Val {
+    if xs.is_none() {
+        back_m
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if ((op == 0) && al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) {
+            xa_be_x64_pp_abl_scan(tail(xs), al_wrap((idx + 1)), map_put(pos_m, nth(1, ins), idx), back_m)
+        } else if ((op == 5) && pos_m.contains_key(nth(2, ins))) {
+            xa_be_x64_pp_abl_scan(tail(xs), al_wrap((idx + 1)), pos_m, map_put(back_m, nth(2, ins), true))
+        } else {
+            xa_be_x64_pp_abl_scan(tail(xs), al_wrap((idx + 1)), pos_m, back_m)
+        }
+    }
+}
+
+// local
+fn xa_be_x64_pp_abl_rw(xs: Val, back_m: Val, prev_op: i64, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if ((op == 0) &&
+            back_m.contains_key(nth(1, ins)) &&
+            ((prev_op == 7) || (prev_op == 21) || (prev_op == 75) || (prev_op == 59) || (prev_op == 60))) {
+            xa_be_x64_pp_abl_rw(tail(xs), back_m, 0, cons(ins, cons(vec![51], acc)))
+        } else {
+            xa_be_x64_pp_abl_rw(tail(xs), back_m, op, cons(ins, acc))
+        }
+    }
+}
+
+pub fn xa_be_x64_pp_align_back_loops(ir: Val) -> Val {
+    let bm = xa_be_x64_pp_abl_scan(ir, 0, HashMap::new(), HashMap::new());
+    if (bm.len() == 0) {
+        ir
+    } else {
+        xa_be_x64_pp_abl_rw(ir, bm, -1, None)
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 216 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3038,7 +3038,6 @@ function xaAirR17sfScanNnJoins(blks, b, nb, bi, predsM, defM, idom, m) {
 }
 
 /** Return tight proven upper bound `hi <= 67108864` (with `0 <= v <= hi`) at block `cur`, or `-1` if unproven! */
-// local
 /** @param {bigint} cur @param {bigint} nb @param {bigint} best @returns {bigint} */
 function xaAirR17sfDomUb(bs, cur, idom, nb, best) {
   if ((bs === null)) {
@@ -3062,51 +3061,116 @@ function xaAirR17sfDomUb(bs, cur, idom, nb, best) {
  * Return proven upper bound `ub >= 0` (`0 <= v <= ub < 2^30`) at block `cur`, or `-1` if unproven.
  * Tail-recursive upper bound for `i64` `v` at `cur` via `(u << sh) + add-c`: requires `i64` width on every link and
  * enforces `<= 2^30` (`1073741824`) so `4 * idx + d` can never wrap 32-bit or 64-bit address arithmetic.
+ * Strict tail-recursive worklist computing proven inclusive upper bound `0 <= v <= ub` at block `cur`,
+ * walking through `l.shl`, `l.sar`/`l.shr`/`l.lshr`, `l.add` by non-negative imm, `l.select`, and non-negative imms.
+ * Each work item is `(list op sh-l sh-r add-c depth)` evaluating `(((ub(op) >> sh-r) << sh-l) + add-c)`.
  */
+// local
+/** @param {bigint} cur @param {bigint} nb @param {bigint} acc @returns {bigint} */
+function xaAirR17sfUbWl(wl, cur, vt, nnM, defM, idom, nb, acc) {
+  if ((wl === null)) {
+    return acc;
+  } else {
+    const it = head(wl);
+    const op = nth(0n, it);
+    const shl = nth(1n, it);
+    const shr = nth(2n, it);
+    const addc = nth(3n, it);
+    const dp = nth(4n, it);
+    const tg = xaAirVOpTag(op);
+    if (((dp <= 0n) || (shl > 8n) || (shr > 16n) || (addc > 1048576n))) {
+      return -1n;
+    } else if ((al_eq(tg, sym("imm-i")) &&
+      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(op))) &&
+      (xaAirVOpArg1(op) >= 0n) &&
+      (xaAirVOpArg1(op) <= 67108864n))) {
+      const u0 = (xaAirVOpArg1(op) >> (shr & 63n));
+      const res = al_wrap((al_wrap((u0 << (shl & 63n))) + addc));
+      if ((res > 1073741824n)) {
+        return -1n;
+      } else {
+        return xaAirR17sfUbWl(tail(wl), cur, vt, nnM, defM, idom, nb, ((res > acc) ? res : acc));
+      }
+    } else if ((!(al_eq(tg, sym("var"))))) {
+      return -1n;
+    } else {
+      const v = xaAirVOpArg1(op);
+      if ((!(al_equal(al_str(xaAirVOpType(op, vt)), "i64")))) {
+        return -1n;
+      } else if (nnM.has(v)) {
+        const ub = xaAirR17sfDomUb((nnM.get(v) ?? null), cur, idom, nb, -1n);
+        if (((ub < 0n) || (ub > 67108864n))) {
+          return -1n;
+        } else {
+          const res = al_wrap((al_wrap(((ub >> (shr & 63n)) << (shl & 63n))) + addc));
+          if ((res > 1073741824n)) {
+            return -1n;
+          } else {
+            return xaAirR17sfUbWl(tail(wl), cur, vt, nnM, defM, idom, nb, ((res > acc) ? res : acc));
+          }
+        }
+      } else {
+        const ins = (defM.get(v) ?? null);
+        const iop = ((ins === null) ? "" : al_str(xaAirInstOp(ins)));
+        const as = ((ins === null) ? null : xaAirInstArgs(ins));
+        if ((al_equal(iop, "l.shl") &&
+          (shr === 0n) &&
+          (xaListLen(as) === 2n) &&
+          al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
+          al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
+          (xaAirVOpArg1(nth(1n, as)) >= 0n) &&
+          (xaAirVOpArg1(nth(1n, as)) <= 3n))) {
+          return xaAirR17sfUbWl(cons(
+            [nth(0n, as), al_wrap((shl + xaAirVOpArg1(nth(1n, as)))), 0n, addc, al_wrap((dp - 1n))],
+            tail(wl)
+          ), cur, vt, nnM, defM, idom, nb, acc);
+        } else if (((al_equal(iop, "l.sar") || al_equal(iop, "l.shr") || al_equal(iop, "l.lshr")) &&
+          (xaListLen(as) === 2n) &&
+          al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
+          al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
+          (xaAirVOpArg1(nth(1n, as)) >= 0n) &&
+          (xaAirVOpArg1(nth(1n, as)) <= 16n))) {
+          return xaAirR17sfUbWl(cons(
+            [nth(0n, as), shl, al_wrap((shr + xaAirVOpArg1(nth(1n, as)))), addc, al_wrap((dp - 1n))],
+            tail(wl)
+          ), cur, vt, nnM, defM, idom, nb, acc);
+        } else if ((al_equal(iop, "l.select") && (xaListLen(as) === 3n))) {
+          return xaAirR17sfUbWl(cons(
+            [nth(1n, as), shl, shr, addc, al_wrap((dp - 1n))],
+            cons([nth(2n, as), shl, shr, addc, al_wrap((dp - 1n))], tail(wl))
+          ), cur, vt, nnM, defM, idom, nb, acc);
+        } else if ((al_equal(iop, "l.add") &&
+          (shr === 0n) &&
+          (xaListLen(as) === 2n) &&
+          al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
+          al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
+          (xaAirVOpArg1(nth(1n, as)) >= 0n) &&
+          (xaAirVOpArg1(nth(1n, as)) <= 1024n))) {
+          return xaAirR17sfUbWl(cons(
+            [
+              nth(0n, as),
+              shl,
+              0n,
+              al_wrap((addc + al_wrap((xaAirVOpArg1(nth(1n, as)) << (shl & 63n))))),
+              al_wrap((dp - 1n))
+            ],
+            tail(wl)
+          ), cur, vt, nnM, defM, idom, nb, acc);
+        } else {
+          return -1n;
+        }
+      }
+    }
+  }
+}
+
 // local
 /** @param {string} v @param {bigint} cur @param {bigint} nb @param {bigint} depth @param {bigint} sh @param {bigint} addC @returns {bigint} */
 function xaAirR17sfUbAt(v, cur, vt, nnM, defM, idom, nb, depth, sh, addC) {
-  if (((depth <= 0n) ||
-    (sh > 8n) ||
-    (addC > 1048576n) ||
-    (!(al_equal(al_str(xaAirVOpType([sym("var"), v], vt)), "i64"))))) {
-    return -1n;
-  } else if (nnM.has(v)) {
-    const ub = xaAirR17sfDomUb((nnM.get(v) ?? null), cur, idom, nb, -1n);
-    if (((ub >= 0n) && (ub <= 67108864n))) {
-      const res = al_wrap((al_wrap((ub << (sh & 63n))) + addC));
-      if ((res <= 1073741824n)) {
-        return res;
-      } else {
-        return -1n;
-      }
-    } else {
-      return -1n;
-    }
-  } else {
-    const ins = (defM.get(v) ?? null);
-    const op = ((ins === null) ? "" : al_str(xaAirInstOp(ins)));
-    const as = ((ins === null) ? null : xaAirInstArgs(ins));
-    if ((al_equal(op, "l.shl") &&
-      (xaListLen(as) === 2n) &&
-      al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
-      al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
-      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
-      (xaAirVOpArg1(nth(1n, as)) >= 0n) &&
-      (xaAirVOpArg1(nth(1n, as)) <= 3n))) {
-      return xaAirR17sfUbAt(xaAirVOpArg1(nth(0n, as)), cur, vt, nnM, defM, idom, nb, al_wrap((depth - 1n)), al_wrap((sh + xaAirVOpArg1(nth(1n, as)))), addC);
-    } else if ((al_equal(op, "l.add") &&
-      (xaListLen(as) === 2n) &&
-      al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
-      al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
-      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
-      (xaAirVOpArg1(nth(1n, as)) >= 0n) &&
-      (xaAirVOpArg1(nth(1n, as)) <= 1024n))) {
-      return xaAirR17sfUbAt(xaAirVOpArg1(nth(0n, as)), cur, vt, nnM, defM, idom, nb, al_wrap((depth - 1n)), sh, al_wrap((addC + al_wrap((xaAirVOpArg1(nth(1n, as)) << (sh & 63n))))));
-    } else {
-      return -1n;
-    }
-  }
+  return xaAirR17sfUbWl([[[sym("var"), v], sh, 0n, addC, depth]], cur, vt, nnM, defM, idom, nb, -1n);
 }
 
 // local
@@ -3122,8 +3186,8 @@ function xaAirR17sfNnAtP(v, cur, vt, nnM, defM, idom, nb, depth) {
  * checks run via header bit tests or `call.rt` BEFORE lowering to `l.store`/`l.storex`, and `imm-data` is statically rejected).
  */
 // local
-/** @param {string} bstr @param {bigint} o @param {bigint} sz @param {bigint} cur @param {bigint} nb */
-function xaAirR17sfKillSt(ents, bstr, o, sz, cur, vt, nnM, defM, idom, nb, acc) {
+/** @param {string} bstr @param {bigint} o @param {bigint} sz @param {bigint} cur @param {readonly unknown[]} blks @param {bigint} nb */
+function xaAirR17sfKillSt(ents, bstr, o, sz, cur, vt, nnM, defM, idom, blks, nb, acc) {
   if ((ents === null)) {
     return reverse(acc);
   } else {
@@ -3133,18 +3197,21 @@ function xaAirR17sfKillSt(ents, bstr, o, sz, cur, vt, nnM, defM, idom, nb, acc) 
     const ed = nth(2n, e);
     const disj = (
       al_equal(eb, bstr)
-        ? (
-          (o >= 0n)
-            ? (
-              (o <= ed)
-                ? ((al_wrap((ed - o)) >= sz) ? xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4n) : null)
-                : null
-            )
-            : null
+        ? al_or(
+          (
+            (o >= 0n)
+              ? (
+                (o <= ed)
+                  ? ((al_wrap((ed - o)) >= sz) ? xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4n) : null)
+                  : null
+              )
+              : null
+          ),
+          () => ((sz === 4n) ? xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb) : null)
         )
         : null
     );
-    return xaAirR17sfKillSt(tail(ents), bstr, o, sz, cur, vt, nnM, defM, idom, nb, (al_truthy(disj) ? cons(e, acc) : acc));
+    return xaAirR17sfKillSt(tail(ents), bstr, o, sz, cur, vt, nnM, defM, idom, blks, nb, (al_truthy(disj) ? cons(e, acc) : acc));
   }
 }
 
@@ -3198,8 +3265,8 @@ function xaAirR17sfKillStx(ents, bstr, istr, d2, acc) {
 }
 
 // local
-/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {bigint} cur @param {bigint} nb */
-function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, nb, ents, subM, acc, chg) {
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {bigint} cur @param {readonly unknown[]} blks @param {bigint} nb */
+function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, blks, nb, ents, subM, acc, chg) {
   if ((i >= n)) {
     return [(al_truthy(chg) ? xaAirListToVec(reverse(acc)) : iv), subM, chg, ents];
   } else {
@@ -3227,9 +3294,9 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, nb, ents, subM, acc
       const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
       const hit = xaAirR17sfFind(ents, base, idx, d);
       if ((!(hit === null))) {
-        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, ents, mapPut(subM, dnm, nth(3n, hit)), acc, true);
+        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, ents, mapPut(subM, dnm, nth(3n, hit)), acc, true);
       } else {
-        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, cons([base, idx, d, [sym("var"), dnm]], ents), subM, cons(ins, acc), chg);
+        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, cons([base, idx, d, [sym("var"), dnm]], ents), subM, cons(ins, acc), chg);
       }
     } else if ((al_equal(op, "l.storex") &&
       (xaListLen(as) === 6n) &&
@@ -3252,9 +3319,9 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, nb, ents, subM, acc
       const vop = nth(5n, as);
       const hit = xaAirR17sfFind(ents, base, idx, d);
       if (((!(hit === null)) && al_equal(nth(3n, hit), vop))) {
-        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, ents, subM, acc, true);
+        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, ents, subM, acc, true);
       } else {
-        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, cons([base, idx, d, vop], xaAirR17sfKillStx(ents, base, idx, d, null)), subM, cons(ins, acc), chg);
+        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, cons([base, idx, d, vop], xaAirR17sfKillStx(ents, base, idx, d, null)), subM, cons(ins, acc), chg);
       }
     } else if ((al_equal(op, "l.store") &&
       (xaListLen(as) === 4n) &&
@@ -3265,9 +3332,9 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, nb, ents, subM, acc
       al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")) &&
       al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(2n, as)))))) {
       const sz = xaAirR2mTySz(xaAirVOpArg1(nth(0n, as)));
-      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, (
+      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, (
         (sz > 0n)
-          ? xaAirR17sfKillSt(ents, xaAirVOpArg1(nth(1n, as)), xaAirVOpArg1(nth(2n, as)), sz, cur, vt, nnM, defM, idom, nb, null)
+          ? xaAirR17sfKillSt(ents, xaAirVOpArg1(nth(1n, as)), xaAirVOpArg1(nth(2n, as)), sz, cur, vt, nnM, defM, idom, blks, nb, null)
           : null
       ), subM, cons(ins, acc), chg);
     } else if ((al_equal(op, "l.load") ||
@@ -3295,9 +3362,9 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, nb, ents, subM, acc
       al_equal(op, "l.ule") ||
       al_equal(op, "l.select") ||
       al_equal(op, "h.const"))) {
-      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, ents, subM, cons(ins, acc), chg);
+      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, ents, subM, cons(ins, acc), chg);
     } else {
-      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, nb, null, subM, cons(ins, acc), chg);
+      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, null, subM, cons(ins, acc), chg);
     }
   }
 }
@@ -3366,7 +3433,7 @@ function xaAirR17sfBlksRpo(rpo, blks, predsM, vt, nnM, defM, idom, nb, outM, sub
         )
         : null
     );
-    const r = xaAirR17sfFwdIv(iv, 0n, al_len(iv), b, vt, nnM, defM, idom, nb, inEnts, new Map(), null, null);
+    const r = xaAirR17sfFwdIv(iv, 0n, al_len(iv), b, vt, nnM, defM, idom, blks, nb, inEnts, new Map(), null, null);
     const bchg = nth(2n, r);
     const edits1 = (
       al_truthy(bchg)
@@ -3987,7 +4054,7 @@ function xaAirR17spUnwrapIdx(idx, xo, defM, depth) {
  */
 // local
 /** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @param {bigint} b @param {string} base @param {bigint} blen @param {bigint} off @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} stCnt @returns {bigint} */
-function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, stCnt) {
+function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, stCnt) {
   if ((i >= n)) {
     return stCnt;
   } else {
@@ -3998,7 +4065,7 @@ function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, hiM, defM, ido
     if ((!(al_truthy(xaAirR17spRangeOkP(off, 4n, endB))))) {
       return -1n;
     } else if (al_truthy(xaAirR17spPureOpP(op))) {
-      return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, stCnt);
+      return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, stCnt);
     } else if (((al_equal(op, "l.load") || al_equal(op, "l.store")) &&
       (xaAirInstAttrs(ins) === null) &&
       (xaListLen(as) >= 3n) &&
@@ -4022,19 +4089,19 @@ function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, hiM, defM, ido
           if (((xaAirInstFacts(ins) === null) &&
             pairp(xaAirInstDsts(ins)) &&
             (tail(xaAirInstDsts(ins)) === null))) {
-            return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, stCnt);
+            return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, stCnt);
           } else {
             return -1n;
           }
         } else if (((xaListLen(as) === 4n) &&
           al_eq(xaAirVOpTag(nth(3n, as)), sym("var")) &&
           al_equal(al_str(xaAirVOpType(nth(3n, as), vt)), "i32"))) {
-          return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, al_wrap((stCnt + 1n)));
+          return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, al_wrap((stCnt + 1n)));
         } else {
           return -1n;
         }
       } else if (al_truthy(((o2 <= off) ? al_bool((al_wrap((off - o2)) >= sz)) : al_bool((al_wrap((o2 - off)) >= 4n))))) {
-        return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, stCnt);
+        return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, stCnt);
       } else {
         return -1n;
       }
@@ -4057,7 +4124,7 @@ function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, hiM, defM, ido
       const uw = xaAirR17spUnwrapIdx(idx0, xo0, defM, 2n);
       const idx = head(uw);
       const xo = tail(uw);
-      const ub = xaAirR17sfUbAt(idx, b, vt, nnM, defM, idom, nb, 2n, 0n, 0n);
+      const ub = xaAirR17sfUbAt(idx, b, vt, nnM, defM, idom, nb, 5n, 0n, 0n);
       const spanA = (((ub >= 0n) && (ub <= 268435456n)) ? al_wrap((al_wrap((4n * ub)) + 4n)) : -1n);
       const okA = (
         (spanA > 0n)
@@ -4072,6 +4139,15 @@ function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, hiM, defM, ido
                       : xaAirR17spStrideDisjP(idx, xo, off, defM, blks, nb)
                   )
               )
+              : null
+          )
+          : null
+      );
+      const okB = (
+        (!al_truthy(okA))
+          ? (
+            al_truthy(xaAirR20AddNnInboundsP(idx0, xo0, b, endB, nnM, addNnM, idom, nb))
+              ? xaAirR17spStrideDisjP(idx0, xo0, off, defM, blks, nb)
               : null
           )
           : null
@@ -4101,8 +4177,8 @@ function xaAirR17spBlkOkIv(iv, i, n, b, base, blen, off, vt, nnM, hiM, defM, ido
           })()
           : null
       );
-      if ((al_truthy(okA) || al_truthy(okC))) {
-        return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, stCnt);
+      if ((al_truthy(okA) || al_truthy(okB) || al_truthy(okC))) {
+        return xaAirR17spBlkOkIv(iv, al_wrap((i + 1n)), n, b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, stCnt);
       } else {
         return -1n;
       }
@@ -4128,13 +4204,13 @@ function xaAirR17spBlkTermOkP(blk) {
 
 // local
 /** @param {readonly unknown[]} blks @param {string} base @param {bigint} blen @param {bigint} off @param {bigint} nb @param {bigint} stTot */
-function xaAirR17spGrowF(wl, blks, bi, base, blen, off, vt, nnM, hiM, defM, idom, nb, it, fset, stTot) {
+function xaAirR17spGrowF(wl, blks, bi, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, nb, it, fset, stTot) {
   if ((wl === null)) {
     return cons(fset, stTot);
   } else {
     const b = head(wl);
     if (fset.has(b)) {
-      return xaAirR17spGrowF(tail(wl), blks, bi, base, blen, off, vt, nnM, hiM, defM, idom, nb, it, fset, stTot);
+      return xaAirR17spGrowF(tail(wl), blks, bi, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, nb, it, fset, stTot);
     } else {
       const blk = al_vec_ref(blks, b);
       const at = xaAirBlkAttrs(blk);
@@ -4146,14 +4222,14 @@ function xaAirR17spGrowF(wl, blks, bi, base, blen, off, vt, nnM, hiM, defM, idom
       );
       const sc = (
         al_truthy(okH)
-          ? xaAirR17spBlkOkIv(iv, 0n, al_len(iv), b, base, blen, off, vt, nnM, hiM, defM, idom, blks, nb, 0n)
+          ? xaAirR17spBlkOkIv(iv, 0n, al_len(iv), b, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, blks, nb, 0n)
           : -1n
       );
       if ((sc < 0n)) {
-        return xaAirR17spGrowF(tail(wl), blks, bi, base, blen, off, vt, nnM, hiM, defM, idom, nb, it, fset, stTot);
+        return xaAirR17spGrowF(tail(wl), blks, bi, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, nb, it, fset, stTot);
       } else {
         const tgs = xaAirR3dbTargs(xaAirTermArgs(xaAirBlkTerm(blk)), bi, null);
-        return xaAirR17spGrowF(xaRevPrepend(tgs, tail(wl)), blks, bi, base, blen, off, vt, nnM, hiM, defM, idom, nb, it, mapPut(fset, b, true), al_wrap((stTot + sc)));
+        return xaAirR17spGrowF(xaRevPrepend(tgs, tail(wl)), blks, bi, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, nb, it, mapPut(fset, b, true), al_wrap((stTot + sc)));
       }
     }
   }
@@ -4341,13 +4417,30 @@ function xaAirR17spCands(fn, blks, b, nb, hbid, vt, defM, idom, doneM, m) {
   }
 }
 
+// local
+/** @param {bigint} hbid @param {readonly unknown[]} blks @param {string} hnm @param {string} base @param {bigint} bpidx @param {bigint} off @returns {boolean} */
+function xaAirR17spFsetOkP(fset, hbid, blks, bi, hnm, base, bpidx, off) {
+  if (((!fset.has(hbid)) || (al_len(fset) > 2400n))) {
+    return null;
+  } else {
+    const ks = mapKeys(fset);
+    const invOk = xaAirR17spBaseInvP(ks, blks, hnm, base, bpidx);
+    const st = (
+      al_truthy(invOk)
+        ? xaAirR17spFsetStats(ks, hbid, blks, bi, base, off, 0n, null)
+        : cons(0n, null)
+    );
+    return (al_truthy(invOk) ? (al_truthy(tail(st)) ? al_bool((head(st) >= 1n)) : null) : null);
+  }
+}
+
 /**
  * Pick first candidate `(base . off)` for loop header `hbid` whose pruned hot region `F` contains `hbid`,
  * keeps `base` loop-invariant across every backedge, has a backedge to `hbid`, and `>= 1` non-ret store!
  */
 // local
 /** @param {bigint} hbid @param {readonly unknown[]} blks @param {bigint} nb */
-function xaAirR17spPickH(fn, ks, cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it) {
+function xaAirR17spPickH(fn, ks, cm, hbid, blks, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, nb, it) {
   if ((ks === null)) {
     return null;
   } else {
@@ -4357,28 +4450,21 @@ function xaAirR17spPickH(fn, ks, cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM,
     const blen = xaAirR17spVarLen(fn, blks, base, hbid, vt, defM, idom, nb);
     const gr = (
       (blen > 0n)
-        ? xaAirR17spGrowF([hbid], blks, bi, base, blen, off, vt, nnM, hiM, defM, idom, nb, it, new Map(), 0n)
+        ? xaAirR17spGrowF([hbid], blks, bi, base, blen, off, vt, nnM, addNnM, hiM, defM, idom, nb, it, new Map(), 0n)
         : cons(new Map(), 0n)
     );
     const f0 = head(gr);
     if (((!f0.has(hbid)) || (tail(gr) <= 0n))) {
-      return xaAirR17spPickH(fn, tail(ks), cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it);
+      return xaAirR17spPickH(fn, tail(ks), cm, hbid, blks, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, nb, it);
     } else {
       const f1 = xaAirR17spPruneHFix(hbid, predsM, f0, 256n);
       const hblk = al_vec_ref(blks, hbid);
       const hnm = al_str(xaAirBlkName(hblk));
       const bpidx = xaAirR17spFindPidx(xaAirBlkParams(hblk), base, 0n);
-      const ks1 = (f1.has(hbid) ? mapKeys(f1) : null);
-      const invOk = (f1.has(hbid) ? xaAirR17spBaseInvP(ks1, blks, hnm, base, bpidx) : null);
-      const st = (
-        al_truthy(invOk)
-          ? xaAirR17spFsetStats(ks1, hbid, blks, bi, base, off, 0n, null)
-          : cons(0n, null)
-      );
-      if ((al_truthy(invOk) && al_truthy(tail(st)) && (head(st) >= 1n) && (al_len(f1) <= 2400n))) {
+      if (al_truthy(xaAirR17spFsetOkP(f1, hbid, blks, bi, hnm, base, bpidx, off))) {
         return [hbid, base, off, f1, head(ks)];
       } else {
-        return xaAirR17spPickH(fn, tail(ks), cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it);
+        return xaAirR17spPickH(fn, tail(ks), cm, hbid, blks, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, nb, it);
       }
     }
   }
@@ -4387,7 +4473,7 @@ function xaAirR17spPickH(fn, ks, cm, hbid, blks, bi, predsM, vt, nnM, hiM, defM,
 /** Scan candidate loop headers (`hbid = 0` or any block with `"loop-header"` attr having `>= 1` predecessor). */
 // local
 /** @param {readonly unknown[]} blks @param {bigint} h @param {bigint} nb */
-function xaAirR17spFindHdr(fn, blks, h, nb, bi, predsM, vt, nnM, hiM, defM, idom, it, doneM) {
+function xaAirR17spFindHdr(fn, blks, h, nb, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, it, doneM) {
   if ((h >= nb)) {
     return null;
   } else {
@@ -4398,18 +4484,18 @@ function xaAirR17spFindHdr(fn, blks, h, nb, bi, predsM, vt, nnM, hiM, defM, idom
         : null
     );
     if ((!al_truthy(isHdr))) {
-      return xaAirR17spFindHdr(fn, blks, al_wrap((h + 1n)), nb, bi, predsM, vt, nnM, hiM, defM, idom, it, doneM);
+      return xaAirR17spFindHdr(fn, blks, al_wrap((h + 1n)), nb, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, it, doneM);
     } else {
       const cm = xaAirR17spCands(fn, blks, 0n, nb, h, vt, defM, idom, doneM, new Map());
       const hit = (
         (al_len(cm) === 0n)
           ? null
-          : xaAirR17spPickH(fn, mapKeys(cm), cm, h, blks, bi, predsM, vt, nnM, hiM, defM, idom, nb, it)
+          : xaAirR17spPickH(fn, mapKeys(cm), cm, h, blks, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, nb, it)
       );
       if ((!(hit === null))) {
         return hit;
       } else {
-        return xaAirR17spFindHdr(fn, blks, al_wrap((h + 1n)), nb, bi, predsM, vt, nnM, hiM, defM, idom, it, doneM);
+        return xaAirR17spFindHdr(fn, blks, al_wrap((h + 1n)), nb, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, it, doneM);
       }
     }
   }
@@ -4750,9 +4836,10 @@ function xaAirR17spPromOne(fn, doneM) {
         const defM = nth(0n, xaAirR1ScanBlks(blks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
         const nn0 = xaAirR17sfScanNn(blks, 0n, nb, bi, predsM, defM, xaAirR17sfParamNn(xaAirFnParams(fn), new Map()));
         const nnM = xaAirR17sfScanNnJoins(blks, 0n, nb, bi, predsM, defM, idom, nn0);
+        const addNnM = xaAirR20AddNnMap(nnM, defM);
         const hiM = xaAirR17spIvHiMap(blks, 0n, nb, bi, predsM, defM, idom, new Map());
         const it = xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map());
-        const hit = xaAirR17spFindHdr(fn, blks, 0n, nb, bi, predsM, vt, nnM, hiM, defM, idom, it, doneM);
+        const hit = xaAirR17spFindHdr(fn, blks, 0n, nb, bi, predsM, vt, nnM, addNnM, hiM, defM, idom, it, doneM);
         if ((hit === null)) {
           return cons(fn, doneM);
         } else {
@@ -4764,7 +4851,7 @@ function xaAirR17spPromOne(fn, doneM) {
           const hblk = al_vec_ref(blks, hbid);
           const hnm = al_str(xaAirBlkName(hblk));
           const bpidx = xaAirR17spFindPidx(xaAirBlkParams(hblk), base, 0n);
-          const pnr = xaAirR17spPnames(mapKeys(fset), vt, new Map(), new Map());
+          const pnr = xaAirR17spPnames(mapKeys(fset), vt, new Map(), bi);
           const pnmM = head(pnr);
           const tk0 = tail(pnr);
           const rr = xaAirR17spRwBlks(blks, 0n, nb, bi, fset, hnm, base, bpidx, off, pnmM, vt, tk0, new Map(), null, null);
@@ -5920,6 +6007,67 @@ function xaAirR18rfFoldIv(iv, i, n, vt, defM, rm, subM, acc, chg) {
         } else {
           return null;
         }
+      } else if ((al_truthy(xaAirS3FixnumP(s)) &&
+        (s >= 1n) &&
+        (s <= 3n) &&
+        (!(xi === null)) &&
+        (al_equal(al_str(xaAirInstOp(xi)), "l.add") || al_equal(al_str(xaAirInstOp(xi)), "l.sub")) &&
+        (xaListLen(xaAirInstArgs(xi)) === 2n) &&
+        al_eq(xaAirVOpTag(nth(0n, xaAirInstArgs(xi))), sym("var")) &&
+        al_eq(xaAirVOpTag(nth(1n, xaAirInstArgs(xi))), sym("imm-i")) &&
+        al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, xaAirInstArgs(xi))))))) {
+        const aop = al_str(xaAirInstOp(xi));
+        const shnm = xaAirVOpArg1(nth(0n, xaAirInstArgs(xi)));
+        const k2 = xaAirVOpArg1(nth(1n, xaAirInstArgs(xi)));
+        const msk = al_wrap((al_wrap((1n << (s & 63n))) - 1n));
+        const shi = (defM.get(shnm) ?? null);
+        if ((((k2 & msk) === 0n) &&
+          (k2 >= -1152921504606846976n) &&
+          (k2 <= 1152921504606846975n) &&
+          (!(shi === null)) &&
+          al_equal(al_str(xaAirInstOp(shi)), "l.shl") &&
+          (xaListLen(xaAirInstArgs(shi)) === 2n) &&
+          al_eq(xaAirVOpTag(nth(0n, xaAirInstArgs(shi))), sym("var")) &&
+          al_eq(xaAirVOpTag(nth(1n, xaAirInstArgs(shi))), sym("imm-i")) &&
+          al_equal(xaAirVOpArg1(nth(1n, xaAirInstArgs(shi))), s))) {
+          const wnm = xaAirVOpArg1(nth(0n, xaAirInstArgs(shi)));
+          const wr = (rm.get(wnm) ?? null);
+          const k = (k2 >> (s & 63n));
+          if ((pairp(wr) &&
+            (head(wr) >= -72057594037927936n) &&
+            (tail(wr) <= 72057594037927935n) &&
+            (k >= -72057594037927936n) &&
+            (k <= 72057594037927935n))) {
+            return [sym("inst"), aop, [[sym("var"), wnm], [sym("imm-i"), k]]];
+          } else {
+            return null;
+          }
+        } else {
+          return null;
+        }
+      } else {
+        return null;
+      }
+    })() : ((al_equal(op, "l.sext") &&
+      al_equal(dty, "i64") &&
+      (xaListLen(as) === 2n) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
+      al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i64") &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("var"))) ? (() => {
+      const ti = (defM.get(xaAirVOpArg1(nth(1n, as))) ?? null);
+      if (((!(ti === null)) &&
+        al_equal(al_str(xaAirInstOp(ti)), "l.trunc") &&
+        (xaListLen(xaAirInstArgs(ti)) === 2n) &&
+        al_eq(xaAirVOpTag(nth(0n, xaAirInstArgs(ti))), sym("imm-type")) &&
+        al_equal(al_str(xaAirVOpArg1(nth(0n, xaAirInstArgs(ti)))), "i32") &&
+        al_eq(xaAirVOpTag(nth(1n, xaAirInstArgs(ti))), sym("var")))) {
+        const xnm = xaAirVOpArg1(nth(1n, xaAirInstArgs(ti)));
+        const xr = (rm.get(xnm) ?? null);
+        if ((pairp(xr) && (head(xr) >= -2147483648n) && (tail(xr) <= 2147483647n))) {
+          return [sym("var"), xnm];
+        } else {
+          return null;
+        }
       } else {
         return null;
       }
@@ -5974,7 +6122,7 @@ function xaAirR18rfFoldIv(iv, i, n, vt, defM, rm, subM, acc, chg) {
       } else {
         return null;
       }
-    })() : null))));
+    })() : null)))));
     if ((al_eq(repl, sym("b1-true")) || al_eq(repl, sym("b1-false")))) {
       const ni = xaAirMkInst(
         ds,
@@ -5989,6 +6137,10 @@ function xaAirR18rfFoldIv(iv, i, n, vt, defM, rm, subM, acc, chg) {
         null
       );
       return xaAirR18rfFoldIv(iv, al_wrap((i + 1n)), n, vt, defM, rm, subM, cons(ni, acc), true);
+    } else if ((pairp(repl) && al_eq(head(repl), sym("inst")))) {
+      const ni = xaAirMkInst(ds, nth(1n, repl), nth(2n, repl), null, xaAirInstSrc(ins), null);
+      const nr = xaAirR18rfInstRng(nth(1n, repl), nth(2n, repl), vt, defM, rm);
+      return xaAirR18rfFoldIv(iv, al_wrap((i + 1n)), n, vt, defM, (pairp(nr) ? mapPut(rm, dnm, nr) : rm), subM, cons(ni, acc), true);
     } else if ((!(repl === null))) {
       const nr = xaAirR18rfOpRng(repl, rm);
       return xaAirR18rfFoldIv(iv, al_wrap((i + 1n)), n, vt, defM, (pairp(nr) ? mapPut(rm, dnm, nr) : rm), mapPut(subM, dnm, repl), acc, true);
@@ -6001,14 +6153,15 @@ function xaAirR18rfFoldIv(iv, i, n, vt, defM, rm, subM, acc, chg) {
 
 // local
 /** @param {readonly unknown[]} blks @param {bigint} nb */
-function xaAirR18rfRpo(rpo, blks, vt, defM, nb, rm, subM, edits, chg) {
+function xaAirR18rfRpo(rpo, blks, bi, predsM, idom, vt, defM, nb, rmEntry, outRmM, subM, edits, chg) {
   if ((rpo === null)) {
     return [xaAirR2ApplyEdits(blks, 0n, nb, edits, null), subM, chg];
   } else {
     const b = head(rpo);
     const blk = al_vec_ref(blks, b);
     const iv = xaAirBlkInsts(blk);
-    const rm0 = xaAirR18rfSeedParams(xaAirBlkParams(blk), rm);
+    const rmIn = ((b === 0n) ? rmEntry : xaAirR20RfEdgeRm(b, blks, bi, predsM, defM, vt, outRmM, idom));
+    const rm0 = xaAirR18rfSeedParams(xaAirBlkParams(blk), rmIn);
     const r = xaAirR18rfFoldIv(iv, 0n, al_len(iv), vt, defM, rm0, subM, null, null);
     const bchg = nth(3n, r);
     const edits1 = (
@@ -6023,7 +6176,7 @@ function xaAirR18rfRpo(rpo, blks, vt, defM, nb, rm, subM, edits, chg) {
         ))
         : edits
     );
-    return xaAirR18rfRpo(tail(rpo), blks, vt, defM, nb, nth(1n, r), nth(2n, r), edits1, (al_truthy(chg) ? chg : bchg));
+    return xaAirR18rfRpo(tail(rpo), blks, bi, predsM, idom, vt, defM, nb, rmEntry, mapPut(outRmM, b, nth(1n, r)), nth(2n, r), edits1, (al_truthy(chg) ? chg : bchg));
   }
 }
 
@@ -6034,13 +6187,17 @@ function xaAirOptR18RangeFoldFn(fn) {
     const blks = xaAirFnBlocks(fn);
     const nb = al_len(blks);
     const vt = xaAirFnValtbl(fn);
-    const rpo = nth(1n, xaAirOptBlksPri(blks, xaAirFnBlkidx(fn)));
+    const bi = xaAirFnBlkidx(fn);
+    const pri = xaAirOptBlksPri(blks, bi);
+    const predsM = nth(0n, pri);
+    const rpo = nth(1n, pri);
+    const idom = nth(2n, pri);
     if ((!(xaListLen(rpo) === nb))) {
       return fn;
     } else {
       const defM = nth(0n, xaAirR1ScanBlks(blks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
       const rm0 = xaAirR18rfSeedParams(xaAirFnParams(fn), new Map());
-      const r = xaAirR18rfRpo(rpo, blks, vt, defM, nb, rm0, new Map(), new Map(), null);
+      const r = xaAirR18rfRpo(rpo, blks, bi, predsM, idom, vt, defM, nb, rm0, new Map(), new Map(), new Map(), null);
       if ((!(al_truthy(nth(2n, r))))) {
         return fn;
       } else {
@@ -6284,6 +6441,6 @@ function xaAirR17MapFns(fns, acc) {
 }
 
 function xaAirOptR17PostModFn(fn) {
-  return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR17StorexFwdFn(xaAirOptR18AlgSelFn(xaAirOptR18RangeFoldFn(xaAirOptR17PromEntryLoopFn(fn)))))));
+  return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR18RangeFoldFn(fn)))))))));
 }
 

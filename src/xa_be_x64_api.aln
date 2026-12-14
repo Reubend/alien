@@ -1862,31 +1862,108 @@
         (t (xa-be-x64-pp-hbm-has-bt-p (cdr xs)))))
 
 (def xa-be-x64-pp-hoist-bt-mask (ir no-mv-ret-p)
-  ;; Always finish with `xa-be-x64-pp-thread-cmp-jmp` (final pass in `xa-be-x64-pp-r2-pass-ex4`, no later rewrites).
+  ;; Always finish with `xa-be-x64-pp-demote-movsxd-rx32` -> `xa-be-x64-pp-thread-cmp-jmp` -> `xa-be-x64-pp-align-back-loops`.
   ;; O(N) fast skip of bt-hoisting when the function has zero `op 263` (`bt-rr`) instructions!
-  (xa-be-x64-pp-thread-cmp-jmp
-    (if (not (xa-be-x64-pp-hbm-has-bt-p ir)) ir
-      (let* ((ref-m (xa-be-x64-collect-ref-lbls ir (map)))
-             (pro (xa-be-x64-pp-hbm-pro ir 0 ref-m nil (map) (map))))
-        (if (null pro) ir
-          (let* ((pfx (nth 0 pro)) (sm (nth 1 pro)) (rest (nth 2 pro)) (cm (nth 3 pro))
-                 (sp (xa-be-x64-lv-split ir ref-m nil 0 nil nil nil (not no-mv-ret-p) nil (map)))
-                 (blks-raw (nth 0 sp)) (lbl-to-bid (nth 1 sp)) (ret-mask (if (nth 2 sp) 61759 61497))
-                 (blks (if (null blks-raw) nil (xa-be-x64-lv-prep-blks blks-raw lbl-to-bid nil ret-mask nil)))
-                 (live-in-m (if (null blks) nil (xa-be-x64-lv-solve blks (vec-len blks)))))
-            (if (null live-in-m) ir
-              (let ((sc (xa-be-x64-pp-hbm-scan rest sm cm lbl-to-bid live-in-m ret-mask 0 (if no-mv-ret-p 0 1) 0 (map))))
-                (if (or (null sc) (fx= (map-len (nth 1 sc)) 0)) ir
-                  (let* ((bk (xa-be-x64-pp-hbm-best-k (map-keys (nth 1 sc)) (nth 1 sc) nil 0))
-                         (kv (if (null bk) nil (car bk))) (bc (if (null bk) 0 (cdr bk)))
-                         (fr (if (null kv) -1 (xa-be-x64-pp-hbm-pick-reg '(14 15 3 12 13) sm (nth 0 sc))))
-                         (cr (if (and (fx< fr 0) (not (null kv)) (fx>= bc 5) (fx> (fx* 2 bc) (nth 3 sc)))
-                               (xa-be-x64-pp-hbm-pick-cm '(3 14 15 12 13 0) cm (nth 2 sc)) -1))
-                         (kreg (if (fx>= fr 0) fr cr))
-                         (cval (if (and (fx< fr 0) (fx>= cr 0)) (get cm cr) nil)))
-                    (if (fx< kreg 0) ir
-                      (xa-rev-prepend (xa-be-x64-pp-hbm-replace-init pfx kreg kv cval)
-                        (xa-be-x64-pp-hbm-rw rest kreg kv cval lbl-to-bid live-in-m ret-mask nil)))))))))))))
+  (xa-be-x64-pp-align-back-loops
+    (xa-be-x64-pp-thread-cmp-jmp
+      (xa-be-x64-pp-demote-movsxd-rx32
+        (if (not (xa-be-x64-pp-hbm-has-bt-p ir)) ir
+          (let* ((ref-m (xa-be-x64-collect-ref-lbls ir (map)))
+                 (pro (xa-be-x64-pp-hbm-pro ir 0 ref-m nil (map) (map))))
+            (if (null pro) ir
+              (let* ((pfx (nth 0 pro)) (sm (nth 1 pro)) (rest (nth 2 pro)) (cm (nth 3 pro))
+                     (sp (xa-be-x64-lv-split ir ref-m nil 0 nil nil nil (not no-mv-ret-p) nil (map)))
+                     (blks-raw (nth 0 sp)) (lbl-to-bid (nth 1 sp)) (ret-mask (if (nth 2 sp) 61759 61497))
+                     (blks (if (null blks-raw) nil (xa-be-x64-lv-prep-blks blks-raw lbl-to-bid nil ret-mask nil)))
+                     (live-in-m (if (null blks) nil (xa-be-x64-lv-solve blks (vec-len blks)))))
+                (if (null live-in-m) ir
+                  (let ((sc (xa-be-x64-pp-hbm-scan rest sm cm lbl-to-bid live-in-m ret-mask 0 (if no-mv-ret-p 0 1) 0 (map))))
+                    (if (or (null sc) (fx= (map-len (nth 1 sc)) 0)) ir
+                      (let* ((bk (xa-be-x64-pp-hbm-best-k (map-keys (nth 1 sc)) (nth 1 sc) nil 0))
+                             (kv (if (null bk) nil (car bk))) (bc (if (null bk) 0 (cdr bk)))
+                             (fr (if (null kv) -1 (xa-be-x64-pp-hbm-pick-reg '(14 15 3 12 13) sm (nth 0 sc))))
+                             (cr (if (and (fx< fr 0) (not (null kv)) (fx>= bc 5) (fx> (fx* 2 bc) (nth 3 sc)))
+                                   (xa-be-x64-pp-hbm-pick-cm '(3 14 15 12 13 0) cm (nth 2 sc)) -1))
+                             (kreg (if (fx>= fr 0) fr cr))
+                             (cval (if (and (fx< fr 0) (fx>= cr 0)) (get cm cr) nil)))
+                        (if (fx< kreg 0) ir
+                          (xa-rev-prepend (xa-be-x64-pp-hbm-replace-init pfx kreg kv cval)
+                            (xa-be-x64-pp-hbm-rw rest kreg kv cval lbl-to-bid live-in-m ret-mask nil)))))))))))
+        no-mv-ret-p))))
+
+;; ============================================================================
+;; R20-4: Zero-STLF Demotion of Sign-Extending `movsxd-rx32` (`op 120`) -> Zero-Extending `mov-rx32` (`op 42`)
+;;   On x86-64 (notably AMD Zen 4), a 32->64 sign-extending load (`movsxd r64, dword [b+i*4+d]`) forwarding from a
+;;   recent 32-bit store (`mov dword [b+i*4+d], r32`) incurs a ~12-cycle STLF replay stall, whereas zero-extending
+;;   `mov r32, dword [b+i*4+d]` (`op 42`) forwards in 1 cycle! Demote `op 120` -> `op 42` whenever `d`'s upper 32
+;;   bits are provably unobservable:
+;;     (A) `bt mask, d; jb/jae L1` (reads only low 6 bits of `d`) followed by `d` dead OR `cmp d, K; je/jne L2`
+;;         (`0 <= K <= 2^31 - 1`, bit-exact for u32 vs i32!) with `d` dead on all exits.
+;;     (B) 32-bit RMW `(and|or|xor d, K); (mov dword [..], d32)` with `d` and flags dead after the 32-bit store.
+;;     (C) `(test d, d | cmp d, K); je/jne L` (`0 <= K <= 2^31 - 1`) with `d` dead on both exits & flags dead after.
+;; ============================================================================
+
+(def- xa-be-x64-pp-dm120-lbl-map (xs m)
+  (if (null xs) m
+    (let ((ins (car xs)))
+      (xa-be-x64-pp-dm120-lbl-map (cdr xs)
+        (if (and (fx= (car ins) 0) (xa-be-x64-peep-local-lbl-p (nth 1 ins)))
+          (put m (nth 1 ins) (cdr xs)) m)))))
+
+(def- xa-be-x64-pp-dm120-ok-p ((d i64) r1 lt-m no-mv-ret-p) -> bool
+  (if (or (fx= d 4) (fx= d 5) (not (pairp r1)) (not (pairp (cdr r1)))) nil
+    (let* ((i1 (car r1)) (i2 (cadr r1)) (r2 (cddr r1)) (o1 (car i1)) (o2 (car i2)))
+      (cond
+        ;; (A) `(263 mask d) (5 "b"|"ae" L1)` followed by `d` dead OR `(10 d K) (5 "e"|"ne" L2)` (`0 <= K <= 2^31-1`).
+        ((and (fx= o1 263) (fx= (nth 2 i1) d) (not (fx= (nth 1 i1) d))
+              (fx= o2 5) (or (equal (nth 1 i2) "b") (equal (nth 1 i2) "ae")))
+         (let ((tl1 (get lt-m (nth 2 i2))))
+           (and (not (null tl1)) (xa-be-x64-pp-r2-dead-sr-p d tl1 lt-m no-mv-ret-p 96)
+                (or (xa-be-x64-pp-r2-dead-sr-p d r2 lt-m no-mv-ret-p 96)
+                    (and (pairp r2) (pairp (cdr r2))
+                         (let* ((c3 (car r2)) (j3 (cadr r2)) (r3 (cddr r2))
+                                (tl2 (if (fx= (car j3) 5) (get lt-m (nth 2 j3)) nil)))
+                           (and (fx= (car c3) 10) (fx= (nth 1 c3) d)
+                                (numberp (nth 2 c3)) (not (f64p (nth 2 c3)))
+                                (fx>= (nth 2 c3) 0) (fx<= (nth 2 c3) 2147483647)
+                                (fx= (car j3) 5) (or (equal (nth 1 j3) "e") (equal (nth 1 j3) "ne"))
+                                (not (null tl2))
+                                (xa-be-x64-pp-r2-dead-sr-p d (cons j3 r3) lt-m no-mv-ret-p 96)
+                                (xa-be-x64-pp-r2-flags-dead-lt-p r3 lt-m 16)
+                                (xa-be-x64-pp-r2-flags-dead-lt-p tl2 lt-m 16))))))))
+        ;; (B) 32-bit RMW `(31|32|33 d K) (43 b2 i2 d [disp2] | 136 b2 disp2 d)` with `d` & flags dead after store.
+        ((and (or (fx= o1 31) (fx= o1 32) (fx= o1 33)) (fx= (nth 1 i1) d)
+              (or (and (fx= o2 43) (fx= (nth 3 i2) d) (not (fx= (nth 1 i2) d)) (not (fx= (nth 2 i2) d)))
+                  (and (fx= o2 136) (fx= (nth 3 i2) d) (not (fx= (nth 1 i2) d))))
+              (xa-be-x64-pp-r2-dead-sr-p d r2 lt-m no-mv-ret-p 96)
+              (xa-be-x64-pp-r2-flags-dead-lt-p r2 lt-m 16))
+         t)
+        ;; (C) `(28 d d | 10 d K)` (`0 <= K <= 2^31-1`) + `(5 "e"|"ne" L)` with `d` dead on both exits & flags dead.
+        ((and (fx= o2 5) (or (equal (nth 1 i2) "e") (equal (nth 1 i2) "ne"))
+              (or (and (fx= o1 28) (fx= (nth 1 i1) d) (fx= (nth 2 i1) d))
+                  (and (fx= o1 10) (fx= (nth 1 i1) d) (numberp (nth 2 i1)) (not (f64p (nth 2 i1)))
+                       (fx>= (nth 2 i1) 0) (fx<= (nth 2 i1) 2147483647))))
+         (let ((tl (get lt-m (nth 2 i2))))
+           (and (not (null tl))
+                (xa-be-x64-pp-r2-dead-sr-p d (cons i2 r2) lt-m no-mv-ret-p 96)
+                (xa-be-x64-pp-r2-flags-dead-lt-p r2 lt-m 16)
+                (xa-be-x64-pp-r2-flags-dead-lt-p tl lt-m 16))))
+        (t nil)))))
+
+;; Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
+;; whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
+;; 32->64 sign-extending STLF replay stall with ZERO extra instructions!
+(def- xa-be-x64-pp-dm120-rw (xs lt-m no-mv-ret-p acc)
+  (if (null xs) (reverse acc)
+    (let* ((ins (car xs)) (r1 (cdr xs))
+           (nins (if (and (fx= (car ins) 120) (xa-be-x64-pp-dm120-ok-p (nth 1 ins) r1 lt-m no-mv-ret-p))
+                   (list 42 (nth 1 ins) (nth 2 ins) (nth 3 ins) (xa-idx-disp ins))
+                   ins)))
+      (xa-be-x64-pp-dm120-rw r1 lt-m no-mv-ret-p (cons nins acc)))))
+
+(def xa-be-x64-pp-demote-movsxd-rx32 (ir no-mv-ret-p)
+  (let ((lt-m (xa-be-x64-pp-dm120-lbl-map ir (map))))
+    (if (fx= (map-len lt-m) 0) ir (xa-be-x64-pp-dm120-rw ir lt-m no-mv-ret-p nil))))
 
 ;; General-purpose 1-test dispatch block jump-threading (`xa-be-x64-pp-thread-cmp-jmp`):
 ;; When local label `(0 H)` is immediately `(cmp/test ins) (5 cc T) (7 F)` (`T != H`, `F != H`),
@@ -1913,3 +1990,29 @@
 (def xa-be-x64-pp-thread-cmp-jmp (ir)
   (let ((m (xa-be-x64-pp-tcj-scan ir (map))))
     (if (fx= (map-len m) 0) ir (xa-be-x64-pp-tcj-rw ir m 32 nil))))
+
+;; General-purpose backward-branch loop alignment (`xa-be-x64-pp-align-back-loops`):
+;; Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
+;; branch `(5 cc L)` when the preceding instruction is an unconditional control transfer (`7`/`21`/`75`/`59`/`60`),
+;; so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
+(def- xa-be-x64-pp-abl-scan (xs (idx i64) pos-m back-m)
+  (if (null xs) back-m
+    (let* ((ins (car xs)) (op (car ins)))
+      (cond
+        ((and (fx= op 0) (xa-be-x64-peep-local-lbl-p (nth 1 ins)))
+         (xa-be-x64-pp-abl-scan (cdr xs) (fx+ idx 1) (put pos-m (nth 1 ins) idx) back-m))
+        ((and (fx= op 5) (has pos-m (nth 2 ins)))
+         (xa-be-x64-pp-abl-scan (cdr xs) (fx+ idx 1) pos-m (put back-m (nth 2 ins) t)))
+        (t (xa-be-x64-pp-abl-scan (cdr xs) (fx+ idx 1) pos-m back-m))))))
+
+(def- xa-be-x64-pp-abl-rw (xs back-m (prev-op i64) acc)
+  (if (null xs) (reverse acc)
+    (let* ((ins (car xs)) (op (car ins)))
+      (if (and (fx= op 0) (has back-m (nth 1 ins))
+               (or (fx= prev-op 7) (fx= prev-op 21) (fx= prev-op 75) (fx= prev-op 59) (fx= prev-op 60)))
+        (xa-be-x64-pp-abl-rw (cdr xs) back-m 0 (cons ins (cons '(51) acc)))
+        (xa-be-x64-pp-abl-rw (cdr xs) back-m op (cons ins acc))))))
+
+(def xa-be-x64-pp-align-back-loops (ir)
+  (let ((bm (xa-be-x64-pp-abl-scan ir 0 (map) (map))))
+    (if (fx= (map-len bm) 0) ir (xa-be-x64-pp-abl-rw ir bm -1 nil))))

@@ -3947,13 +3947,24 @@ pub fn xa_be_x64_pp_try_r2(ins: Val, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> Va
 /// Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 /// flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 /// 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-// local
-fn xa_be_x64_pp_r2_flags_dead_lt_p(xs: Val, lt_m: Val, fuel: i64) -> Val {
+pub fn xa_be_x64_pp_r2_flags_dead_lt_p(xs: Val, lt_m: Val, fuel: i64) -> Val {
     if (xs.is_none() || (fuel <= 0)) {
         None
     } else if al_truthy(&({
         let op = head(head(xs));
-        ((op == 61) || ((op == 21) || (op == 9)))
+        (
+            (op == 61) ||
+            (
+                (op == 21) ||
+                (
+                    (op == 9) ||
+                    (
+                        ((op == 34) || ((op == 35) || (op == 36))) &&
+                        (numberp(nth(2, head(xs))) && ((nth(2, head(xs)) >= 1) && (nth(2, head(xs)) <= 63)))
+                    )
+                )
+            )
+        )
     })) {
         true
     } else if al_truthy(&({
@@ -4248,8 +4259,7 @@ fn xa_be_x64_pp_r2_dead_p(r: i64, xs: Val, lt_m: Val, fuel: i64) -> Val {
     xa_be_x64_pp_r2_dead_wl(r, xs, None, HashMap::new(), lt_m, None, al_wrap((fuel * 3)))
 }
 
-// local
-fn xa_be_x64_pp_r2_dead_sr_p(r: i64, xs: Val, lt_m: Val, single_ret_p: Val, fuel: i64) -> Val {
+pub fn xa_be_x64_pp_r2_dead_sr_p(r: i64, xs: Val, lt_m: Val, single_ret_p: Val, fuel: i64) -> Val {
     xa_be_x64_pp_r2_dead_wl(r, xs, None, HashMap::new(), lt_m, single_ret_p, al_wrap((fuel * 3)))
 }
 

@@ -5681,13 +5681,18 @@ func xaBeX64PpTryR2(ins any, r1 any, ltM any, noMvRetP any) any {
 // Flags-dead check extending `xa-be-x64-pp-flags-dead-p` with flag-clobbering `9=call, 21=ret, 61=neg` and verified
 // flag-preserving moves/loads/stores/lea/pops (`0=lbl, 1=mov-rr, 2=mov-rm, 3=mov-mr, 4=mov-ri, 14=lea-disp, 19=pop,
 // 51=align, 120=movsxd-rx32, 135=mov-rm32, 136=mov-mr32, 141=movzx-rb, 145=movsx-rr, 148=lea-idx, 191=align32`).
-// local
 func xaBeX64PpR2FlagsDeadLtP(xs any, ltM any, fuel int64) any {
 	if ((xs == nil) || (fuel <= 0)) {
 		return nil
 	} else if alTruthy(func() any {
 		op := alHead(alHead(xs))
-		return ((op == 61) || (op == 21) || (op == 9))
+		return ((op == 61) ||
+			(op == 21) ||
+			(op == 9) ||
+			(((op == 34) || (op == 35) || (op == 36)) &&
+				numberp(nth(2, alHead(xs))) &&
+				(nth(2, alHead(xs)) >= 1) &&
+				(nth(2, alHead(xs)) <= 63)))
 	}()) {
 		return true
 	} else if alTruthy(func() any {
@@ -5914,7 +5919,6 @@ func xaBeX64PpR2DeadP(r int64, xs any, ltM any, fuel int64) any {
 	return xaBeX64PpR2DeadWl(r, xs, nil, map[any]any{}, ltM, nil, alWrap((fuel * 3)))
 }
 
-// local
 func xaBeX64PpR2DeadSrP(r int64, xs any, ltM any, singleRetP any, fuel int64) any {
 	return xaBeX64PpR2DeadWl(r, xs, nil, map[any]any{}, ltM, singleRetP, alWrap((fuel * 3)))
 }
