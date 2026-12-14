@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 251 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 252 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2000,7 +2000,7 @@ export function xaTrLowerImpl(f: unknown, ctx: unknown): unknown {
   );
   const ds = tail(tail(f));
   const _d0 = (
-    pairp(ds)
+    (pairp(ds) || al_truthy(xaTrAllDefaultP(nth(2n, trec), tlow, ctx)))
       ? true
       : (() => { throw new Error(("Impl error: impl of trait " + (tdisp + (" for " + (tydisp + " has no methods"))))); })()
   );
@@ -2157,7 +2157,7 @@ export function xaTrLowerPimpl(f: unknown, ctx: unknown): unknown {
   const hcomp = xaTrZenc(chead);
   const ds = tail(tail(tail(f)));
   const _d0 = (
-    pairp(ds)
+    (pairp(ds) || al_truthy(xaTrAllDefaultP(nth(2n, trec), tlow, ctx)))
       ? true
       : (() => { throw new Error(("Impl error: impl of trait " + (tdisp + (" for " + (tydisp + " has no methods"))))); })()
   );
@@ -4334,6 +4334,18 @@ export function xaTrK2Split(k: unknown, off: unknown): unknown {
     return null;
   } else {
     return cons(al_sub(k, (c + 1n), e), al_sub(k, (e + 1n), al_len(k)));
+  }
+}
+
+/** True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block. */
+export function xaTrAllDefaultP(recs: unknown, tlow: unknown, ctx: unknown): unknown {
+  if ((recs === null)) {
+    return true;
+  } else if (((!(xaNthSafe(7n, head(recs)) === null)) ||
+    al_truthy(xaTrxuTdefKnownP(tlow, nth(0n, head(recs)), ctx)))) {
+    return xaTrAllDefaultP(tail(recs), tlow, ctx);
+  } else {
+    return null;
   }
 }
 

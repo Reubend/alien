@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 163 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -473,7 +473,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_scan_pre_add_syms(auto ps, auto lex);
 [[nodiscard]] AlVal xa_scan_pre_push_case(auto cls, auto lex, auto stk);
 [[nodiscard]] AlVal xa_scan_pre_push_cond(auto cls, auto lex, auto stk);
-[[nodiscard]] AlVal xa_scan_pre_ho_let(auto bnds, auto isstar, auto olex, auto clex, auto body, auto stk, auto best);
+[[nodiscard]] AlVal xa_scan_pre_ho_let(auto bnds, auto isstar, auto olex, auto clex, auto body, auto stk, auto best, auto refp);
 [[nodiscard]] AlVal xa_cflags_drop_strict(auto cf);
 [[nodiscard]] AlVal xa_scan_top_raw(auto forms, auto mod);
 [[nodiscard]] AlVal xa_scan_has_ffi_cb_p(auto stk);
@@ -780,9 +780,33 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+/// predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+[[nodiscard]] AlVal xa_scan_pre_ho_sc(auto args, auto lex, auto stop_t, auto rem) {
+  if (al_is_null(al_is_pair(args))) {
+    return al_cons(nullptr, rem);
+  } else {
+    const auto a = al_head(args);
+    const auto tl = al_tail(args);
+    if (al_truthy((al_truthy(stop_t) ? (al_equal(a, true) && al_is_null(xa_sb_has_p("t", lex))) : al_is_null(a)))) {
+      if (al_is_pair(tl) &&
+        al_truthy(xa_asm_proper_list_p(tl)) &&
+        al_truthy(xa_scan_pre_has_typed_p(tl))) {
+        return al_cons(true, nullptr);
+      } else {
+        return al_cons(nullptr, rem);
+      }
+    } else {
+      return xa_scan_pre_ho_sc(tl, lex, stop_t, al_cons(al_cons(a, lex), rem));
+    }
+  }
+}
+
 /// Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
 /// `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
-[[nodiscard]] AlVal xa_scan_pre_ho_loop(auto stk, auto best) {
+/// When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+/// while still scanning for nested typed binders that require annotation stripping.
+[[nodiscard]] AlVal xa_scan_pre_ho_loop(auto stk, auto best, auto refp) {
   if (al_is_null(stk)) {
     return best;
   } else {
@@ -791,7 +815,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto e = al_head(it);
     const auto lex = al_tail(it);
     if (al_is_null(al_is_pair(e))) {
-      return xa_scan_pre_ho_loop(rem, best);
+      return xa_scan_pre_ho_loop(rem, best, refp);
     } else {
       const auto hd = al_head(e);
       const auto args = al_tail(e);
@@ -809,18 +833,22 @@ inline std::string al_string_downcase(std::string s) {
             return best;
           }
         }();
-        return xa_scan_pre_ho_loop(al_cons(al_cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb);
+        return xa_scan_pre_ho_loop(
+          al_cons(al_cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)),
+          nb,
+          refp
+        );
       } else {
         const auto hn = xa_bi_name(al_str(hd));
         if (al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
-          return xa_scan_pre_ho_loop(rem, best);
+          return xa_scan_pre_ho_loop(rem, best, refp);
         } else if (al_truthy(xa_rec_kw_put_p(hn, args))) {
           return int64_t{3};
         } else if (al_equal(hn, "xa-try")) {
           if (al_truthy(xa_scan_pre_has_typed_p(args))) {
             return int64_t{3};
           } else {
-            return xa_scan_pre_ho_loop(rem, best);
+            return xa_scan_pre_ho_loop(rem, best, refp);
           }
         } else if (al_equal(hn, "funcall") ||
           al_equal(hn, "pfold") ||
@@ -829,13 +857,60 @@ inline std::string al_string_downcase(std::string s) {
           al_equal(hn, "map-fold")) {
           return xa_scan_pre_ho_loop(
             xa_nt_gref_push_pol(args, lex, rem),
-            al_if((best < int64_t{2}), [&]() { return int64_t{2}; }, [&]() { return best; })
+            al_if((best < int64_t{2}), [&]() { return int64_t{2}; }, [&]() { return best; }),
+            refp
           );
         } else if (!(al_is_null(xa_sb_has_p(al_str(hd), lex)))) {
           return xa_scan_pre_ho_loop(
             xa_nt_gref_push_pol(args, lex, rem),
-            al_if((best < int64_t{2}), [&]() { return int64_t{2}; }, [&]() { return best; })
+            al_if((best < int64_t{2}), [&]() { return int64_t{2}; }, [&]() { return best; }),
+            refp
           );
+        } else if (al_truthy(refp) && (al_equal(hn, "and") || al_equal(hn, "or"))) {
+          const auto sr = xa_scan_pre_ho_sc(args, lex, al_equal(hn, "or"), rem);
+          if (al_truthy(al_head(sr))) {
+            return int64_t{3};
+          } else {
+            return xa_scan_pre_ho_loop(al_tail(sr), best, refp);
+          }
+        } else if (al_truthy(refp) &&
+          al_equal(hn, "if") &&
+          al_is_pair(args) &&
+          al_is_pair(al_tail(args)) &&
+          (al_is_null(al_head(args)) ||
+            (al_equal(al_head(args), true) && al_is_null(xa_sb_has_p("t", lex))))) {
+          const auto has_els = al_is_pair(al_tail(al_tail(args)));
+          const auto live = [&]() -> AlVal {
+            if (al_is_null(al_head(args))) {
+              if (al_truthy(has_els)) {
+                return al_nth(int64_t{2}, args);
+              } else {
+                return nullptr;
+              }
+            } else {
+              return al_nth(int64_t{1}, args);
+            }
+          }();
+          const auto dead = [&]() -> AlVal {
+            if (al_is_null(al_head(args))) {
+              return al_nth(int64_t{1}, args);
+            } else if (al_truthy(has_els)) {
+              return al_nth(int64_t{2}, args);
+            } else {
+              return nullptr;
+            }
+          }();
+          const auto has_dead = al_if(al_is_null(al_head(args)), [&]() { return true; }, [&]() { return has_els; });
+          const auto nb = al_if((al_is_null(has_els) && (best < int64_t{1})), [&]() { return int64_t{1}; }, [&]() { return best; });
+          if (al_truthy(has_dead) && al_truthy(xa_scan_pre_has_typed_p(al_list(dead)))) {
+            return int64_t{3};
+          } else {
+            return xa_scan_pre_ho_loop(
+              al_if(((!al_is_null(al_head(args))) || al_truthy(has_els)), [&]() { return al_cons(al_cons(live, lex), rem); }, [&]() { return rem; }),
+              nb,
+              refp
+            );
+          }
         } else if (al_equal(hn, "lambda")) {
           if (al_is_pair(args)) {
             const auto lh = xa_parse_lambda_hdr(args);
@@ -846,18 +921,20 @@ inline std::string al_string_downcase(std::string s) {
               const auto nlex = xa_scan_pre_add_syms(al_nth(int64_t{1}, lh), lex);
               return xa_scan_pre_ho_loop(
                 xa_nt_gref_push_pol(al_nth(int64_t{4}, lh), nlex, rem),
-                al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; })
+                al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; }),
+                refp
               );
             }
           } else {
             return xa_scan_pre_ho_loop(
               rem,
-              al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; })
+              al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; }),
+              refp
             );
           }
         } else if (al_equal(hn, "let") || al_equal(hn, "let*")) {
           if (al_is_null(al_is_pair(args))) {
-            return xa_scan_pre_ho_loop(rem, best);
+            return xa_scan_pre_ho_loop(rem, best, refp);
           } else {
             return xa_scan_pre_ho_let(
               al_head(args),
@@ -866,54 +943,58 @@ inline std::string al_string_downcase(std::string s) {
               lex,
               al_tail(args),
               rem,
-              best
+              best,
+              refp
             );
           }
         } else if (al_equal(hn, "mv-let")) {
           if (al_is_null(al_is_pair(args)) || al_is_null(al_is_pair(al_tail(args)))) {
-            return xa_scan_pre_ho_loop(rem, best);
+            return xa_scan_pre_ho_loop(rem, best, refp);
           } else if (al_truthy(xa_pure_typed_binder_p(al_head(args)))) {
             return int64_t{3};
           } else {
             const auto nlex = xa_scan_pre_add_syms(al_head(args), lex);
             return xa_scan_pre_ho_loop(
               al_cons(al_cons(al_nth(int64_t{1}, args), lex), xa_nt_gref_push_pol(al_tail(al_tail(args)), nlex, rem)),
-              best
+              best,
+              refp
             );
           }
         } else if (al_equal(hn, "case")) {
           if (al_is_null(al_is_pair(args))) {
-            return xa_scan_pre_ho_loop(rem, best);
+            return xa_scan_pre_ho_loop(rem, best, refp);
           } else {
             return xa_scan_pre_ho_loop(
               al_cons(al_cons(al_head(args), lex), xa_scan_pre_push_case(al_tail(args), lex, rem)),
-              best
+              best,
+              refp
             );
           }
         } else if (al_equal(hn, "cond")) {
-          return xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best);
+          return xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best, refp);
         } else if (al_equal(hn, "if") &&
           al_is_pair(args) &&
           al_is_pair(al_tail(args)) &&
           al_is_null(al_tail(al_tail(args)))) {
           return xa_scan_pre_ho_loop(
             xa_nt_gref_push_pol(args, lex, rem),
-            al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; })
+            al_if((best < int64_t{1}), [&]() { return int64_t{1}; }, [&]() { return best; }),
+            refp
           );
         } else if (al_equal(hn, "__xa_uniq")) {
           if (al_is_pair(al_tail(args))) {
-            return xa_scan_pre_ho_loop(al_cons(al_cons(al_nth(int64_t{1}, args), lex), rem), best);
+            return xa_scan_pre_ho_loop(al_cons(al_cons(al_nth(int64_t{1}, args), lex), rem), best, refp);
           } else {
-            return xa_scan_pre_ho_loop(rem, best);
+            return xa_scan_pre_ho_loop(rem, best, refp);
           }
         } else if (al_equal(hn, "__xa_setq")) {
           if (al_is_pair(al_tail(args))) {
-            return xa_scan_pre_ho_loop(al_cons(al_cons(al_nth(int64_t{1}, args), lex), rem), best);
+            return xa_scan_pre_ho_loop(al_cons(al_cons(al_nth(int64_t{1}, args), lex), rem), best, refp);
           } else {
-            return xa_scan_pre_ho_loop(rem, best);
+            return xa_scan_pre_ho_loop(rem, best, refp);
           }
         } else {
-          return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best);
+          return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best, refp);
         }
       }
     }
@@ -963,21 +1044,51 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
-[[nodiscard]] AlVal xa_scan_pre_ho_let(auto bnds, auto isstar, auto olex, auto clex, auto body, auto stk, auto best) {
+[[nodiscard]] AlVal xa_scan_pre_ho_let(auto bnds, auto isstar, auto olex, auto clex, auto body, auto stk, auto best, auto refp) {
   if (al_is_null(al_is_pair(bnds))) {
-    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best);
+    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best, refp);
   } else {
     const auto b = al_head(bnds);
     const auto vn = al_if(al_is_pair(b), [&]() { return xa_mac_bnd_var(b); }, [&]() { return nullptr; });
     const auto nlex = al_if(al_is_sym(vn), [&]() { return xa_avl_put(al_str(vn), true, clex); }, [&]() { return clex; });
     const auto evallex = al_if(al_truthy(isstar), [&]() { return clex; }, [&]() { return olex; });
     const auto nstk = al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return al_cons(al_cons(al_nth(int64_t{1}, b), evallex), stk); }, [&]() { return stk; });
-    return xa_scan_pre_ho_let(al_tail(bnds), isstar, olex, nlex, body, nstk, best);
+    return xa_scan_pre_ho_let(al_tail(bnds), isstar, olex, nlex, body, nstk, best, refp);
   }
 }
 
-/// Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-[[nodiscard]] AlVal xa_scan_pre_defun_ho(auto f) {
+/// Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+[[nodiscard]] AlVal xa_scan_pre_push_param_preds(auto ps, auto lex, auto stk) {
+  if (al_is_null(al_is_pair(ps))) {
+    return stk;
+  } else {
+    const auto p = al_head(ps);
+    return xa_scan_pre_push_param_preds(
+      al_tail(ps),
+      lex,
+      al_if((al_is_pair(p) && al_is_pair(al_tail(p)) && al_is_pair(al_tail(al_tail(p)))), [&]() { return al_cons(al_cons(al_nth(int64_t{2}, p), lex), stk); }, [&]() { return stk; })
+    );
+  }
+}
+
+/// Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+[[nodiscard]] AlVal xa_scan_pre_push_ret_pred(auto hdr, auto sig, auto st, auto lex, auto stk) {
+  if (al_is_null(al_head(sig))) {
+    return stk;
+  } else {
+    const auto tps = al_if(al_is_pair(hdr), [&]() { return al_nth(int64_t{2}, xa_parse_fn_hdr(hdr, "Function error")); }, [&]() { return nullptr; });
+    const auto tpset = al_if(al_is_null(tps), [&]() { return nullptr; }, [&]() { return xa_str_list_to_avl(tps, nullptr); });
+    const auto sp = xa_split_ret_refinement_tp(al_nth(int64_t{1}, sig), st, true, tpset);
+    if (al_is_null(al_tail(sp))) {
+      return stk;
+    } else {
+      return al_cons(al_cons(al_tail(sp), xa_avl_put("result", true, lex)), stk);
+    }
+  }
+}
+
+/// Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+[[nodiscard]] AlVal xa_scan_pre_defun_ho_in(auto f, auto st, auto ccp) {
   if (!(al_is_pair(al_tail(f)) &&
     al_is_pair(al_tail(al_tail(f))) &&
     al_is_pair(al_tail(al_tail(al_tail(f)))))) {
@@ -985,11 +1096,33 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto sig = xa_split_defun_sig(al_tail(al_tail(al_tail(f))));
     const auto lex0 = xa_scan_pre_add_syms(al_nth(int64_t{2}, f), nullptr);
-    return xa_scan_pre_ho_loop(
+    const auto b0 = xa_scan_pre_ho_loop(
       xa_nt_gref_push_pol(al_nth(int64_t{4}, sig), lex0, nullptr),
-      int64_t{0}
+      int64_t{0},
+      nullptr
     );
+    if (al_is_null(ccp) || al_equal(b0, int64_t{3})) {
+      return b0;
+    } else {
+      const auto rstk = xa_scan_pre_push_ret_pred(
+        al_nth(int64_t{1}, f),
+        sig,
+        st,
+        lex0,
+        xa_scan_pre_push_param_preds(al_nth(int64_t{2}, f), lex0, nullptr)
+      );
+      if (al_is_null(rstk)) {
+        return b0;
+      } else {
+        return xa_scan_pre_ho_loop(rstk, b0, true);
+      }
+    }
   }
+}
+
+/// Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+[[nodiscard]] AlVal xa_scan_pre_defun_ho(auto f) {
+  return xa_scan_pre_defun_ho_in(f, nullptr, nullptr);
 }
 
 /// Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
@@ -1161,10 +1294,18 @@ inline std::string al_string_downcase(std::string s) {
         return xa_scan_pre_metas_loop(al_tail(forms), mod1, instd, ngl, strict_p);
       } else if (al_is_null(hasg) && al_truthy(xa_scan_pre_defun_has_param_p(f, st))) {
         const auto mod2 = xa_scan_pre_mark_gen(mod1);
-        const auto mod3 = al_if((al_is_null(instd) && al_is_null(hasla) && al_equal(xa_scan_pre_defun_ho(f), int64_t{3})), [&]() { return xa_scan_pre_mark_let_ann(mod2); }, [&]() { return mod2; });
+        const auto mod3 = [&]() -> AlVal {
+          if (al_is_null(instd) &&
+            al_is_null(hasla) &&
+            al_equal(xa_scan_pre_defun_ho_in(f, st, xa_cmod_contracts_p(mod1)), int64_t{3})) {
+            return xa_scan_pre_mark_let_ann(mod2);
+          } else {
+            return mod2;
+          }
+        }();
         return xa_scan_pre_metas_loop(al_tail(forms), mod3, instd, ngl, strict_p);
       } else if (al_is_null(instd)) {
-        const auto hk = xa_scan_pre_defun_ho(f);
+        const auto hk = xa_scan_pre_defun_ho_in(f, st, xa_cmod_contracts_p(mod1));
         if (al_equal(hk, int64_t{3})) {
           return xa_scan_pre_metas_loop(
             al_tail(forms),
@@ -1197,7 +1338,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto hasg = al_and((!al_is_null(st)), [&]() -> AlVal { return xa_sb_has_p(" ?has_gen", st); });
       const auto hasla = al_and((!al_is_null(st)), [&]() -> AlVal { return xa_sb_has_p(" ?has_let_ann", st); });
       if (al_is_null(instd) && (al_is_null(hasg) || al_is_null(hasla))) {
-        const auto hk = xa_scan_pre_ho_loop(al_list(al_cons(f, nullptr)), int64_t{0});
+        const auto hk = xa_scan_pre_ho_loop(al_list(al_cons(f, nullptr)), int64_t{0}, nullptr);
         if (al_equal(hk, int64_t{3})) {
           return xa_scan_pre_metas_loop(
             al_tail(forms),

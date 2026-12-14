@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 251 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 252 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -463,6 +463,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_tgx_link_sig_one(auto ls, auto seen, auto acc);
 [[nodiscard]] AlVal xa_tr_k2(auto a, auto b);
 [[nodiscard]] AlVal xa_tr_k3(auto a, auto b, auto c);
+[[nodiscard]] AlVal xa_tr_all_default_p(auto recs, auto tlow, auto ctx);
 
 /// Caps the monomorphization chain so mutually instantiating constrained generics fail closed instead of
 /// specializing forever.
@@ -2668,7 +2669,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }();
   const auto ds = al_tail(al_tail(f));
   [[maybe_unused]] const auto _d0 = [&]() -> AlVal {
-    if (al_is_pair(ds)) {
+    if (al_is_pair(ds) || al_truthy(xa_tr_all_default_p(al_nth(int64_t{2}, trec), tlow, ctx))) {
       return true;
     } else {
       throw std::runtime_error(al_str(al_cat("Impl error: impl of trait ", al_cat(tdisp, al_cat(" for ", al_cat(tydisp, " has no methods"))))));
@@ -2892,7 +2893,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   const auto hcomp = xa_tr_zenc(chead);
   const auto ds = al_tail(al_tail(al_tail(f)));
   [[maybe_unused]] const auto _d0 = [&]() -> AlVal {
-    if (al_is_pair(ds)) {
+    if (al_is_pair(ds) || al_truthy(xa_tr_all_default_p(al_nth(int64_t{2}, trec), tlow, ctx))) {
       return true;
     } else {
       throw std::runtime_error(al_str(al_cat("Impl error: impl of trait ", al_cat(tdisp, al_cat(" for ", al_cat(tydisp, " has no methods"))))));
@@ -5333,6 +5334,18 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     return nullptr;
   } else {
     return al_cons(al_sub(k, (c + int64_t{1}), e), al_sub(k, (e + int64_t{1}), al_len(k)));
+  }
+}
+
+/// True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block.
+[[nodiscard]] AlVal xa_tr_all_default_p(auto recs, auto tlow, auto ctx) {
+  if (al_is_null(recs)) {
+    return true;
+  } else if ((!(al_is_null(xa_nth_safe(int64_t{7}, al_head(recs))))) ||
+    al_truthy(xa_trxu_tdef_known_p(tlow, al_nth(int64_t{0}, al_head(recs)), ctx))) {
+    return xa_tr_all_default_p(al_tail(recs), tlow, ctx);
+  } else {
+    return nullptr;
   }
 }
 

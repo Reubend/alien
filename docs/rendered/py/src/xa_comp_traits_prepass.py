@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 159 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 163 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -236,9 +236,31 @@ def xa_scan_pre_has_typed_p(stk):
                 else:
                     return xa_scan_pre_has_typed_p(xa_rev_prepend(args, rem))
 
+# Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+# predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+def xa_scan_pre_ho_sc(args, lex, stop_t, rem):
+    if (pairp(args) is None):
+        return cons(None, rem)
+    else:
+        a = head(args)
+        tl = tail(args)
+        if al_truthy((
+            (al_equal(a, True) and al_bool((xa_sb_has_p("t", lex) is None)))
+            if al_truthy(stop_t)
+            else al_bool((a is None))
+        )):
+            if (pairp(tl) and al_truthy(xa_asm_proper_list_p(tl)) and al_truthy(xa_scan_pre_has_typed_p(tl))):
+                return cons(True, None)
+            else:
+                return cons(None, rem)
+        else:
+            return xa_scan_pre_ho_sc(tl, lex, stop_t, cons(cons(a, lex), rem))
+
 # Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
 # `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
-def xa_scan_pre_ho_loop(stk, best):
+# When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+# while still scanning for nested typed binders that require annotation stripping.
+def xa_scan_pre_ho_loop(stk, best, refp):
     if (stk is None):
         return best
     else:
@@ -247,32 +269,52 @@ def xa_scan_pre_ho_loop(stk, best):
         e = head(it)
         lex = tail(it)
         if (pairp(e) is None):
-            return xa_scan_pre_ho_loop(rem, best)
+            return xa_scan_pre_ho_loop(rem, best, refp)
         else:
             hd = head(e)
             args = tail(e)
             if (symbolp(hd) is None):
                 nb = ((2 if (best < 2) else best) if (pairp(hd) and symbolp(head(hd)) and al_equal(str(head(hd)), "lambda")) else (1 if (best < 1) else best))
-                return xa_scan_pre_ho_loop(cons(cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb)
+                return xa_scan_pre_ho_loop(cons(cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb, refp)
             else:
                 hn = xa_bi_name(str(hd))
                 if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
-                    return xa_scan_pre_ho_loop(rem, best)
+                    return xa_scan_pre_ho_loop(rem, best, refp)
                 elif al_truthy(xa_rec_kw_put_p(hn, args)):
                     return 3
                 elif al_equal(hn, "xa-try"):
                     if al_truthy(xa_scan_pre_has_typed_p(args)):
                         return 3
                     else:
-                        return xa_scan_pre_ho_loop(rem, best)
+                        return xa_scan_pre_ho_loop(rem, best, refp)
                 elif (al_equal(hn, "funcall") or
                     al_equal(hn, "pfold") or
                     al_equal(hn, "pmap") or
                     al_equal(hn, "pmap-vec") or
                     al_equal(hn, "map-fold")):
-                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (2 if (best < 2) else best))
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (2 if (best < 2) else best), refp)
                 elif (not (xa_sb_has_p(str(hd), lex) is None)):
-                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (2 if (best < 2) else best))
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (2 if (best < 2) else best), refp)
+                elif (al_truthy(refp) and (al_equal(hn, "and") or al_equal(hn, "or"))):
+                    sr = xa_scan_pre_ho_sc(args, lex, al_equal(hn, "or"), rem)
+                    if al_truthy(head(sr)):
+                        return 3
+                    else:
+                        return xa_scan_pre_ho_loop(tail(sr), best, refp)
+                elif (al_truthy(refp) and
+                    al_equal(hn, "if") and
+                    pairp(args) and
+                    pairp(tail(args)) and
+                    ((head(args) is None) or (al_equal(head(args), True) and (xa_sb_has_p("t", lex) is None)))):
+                    has_els = pairp(tail(tail(args)))
+                    live = ((nth(2, args) if al_truthy(has_els) else None) if (head(args) is None) else nth(1, args))
+                    dead = (nth(1, args) if (head(args) is None) else (nth(2, args) if al_truthy(has_els) else None))
+                    has_dead = (True if (head(args) is None) else has_els)
+                    nb = (1 if ((has_els is None) and (best < 1)) else best)
+                    if (al_truthy(has_dead) and al_truthy(xa_scan_pre_has_typed_p([dead]))):
+                        return 3
+                    else:
+                        return xa_scan_pre_ho_loop((cons(cons(live, lex), rem) if ((not (head(args) is None)) or al_truthy(has_els)) else rem), nb, refp)
                 elif al_equal(hn, "lambda"):
                     if pairp(args):
                         lh = xa_parse_lambda_hdr(args)
@@ -280,43 +322,43 @@ def xa_scan_pre_ho_loop(stk, best):
                             return 3
                         else:
                             nlex = xa_scan_pre_add_syms(nth(1, lh), lex)
-                            return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, lh), nlex, rem), (1 if (best < 1) else best))
+                            return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, lh), nlex, rem), (1 if (best < 1) else best), refp)
                     else:
-                        return xa_scan_pre_ho_loop(rem, (1 if (best < 1) else best))
+                        return xa_scan_pre_ho_loop(rem, (1 if (best < 1) else best), refp)
                 elif (al_equal(hn, "let") or al_equal(hn, "let*")):
                     if (pairp(args) is None):
-                        return xa_scan_pre_ho_loop(rem, best)
+                        return xa_scan_pre_ho_loop(rem, best, refp)
                     else:
-                        return xa_scan_pre_ho_let(head(args), al_equal(hn, "let*"), lex, lex, tail(args), rem, best)
+                        return xa_scan_pre_ho_let(head(args), al_equal(hn, "let*"), lex, lex, tail(args), rem, best, refp)
                 elif al_equal(hn, "mv-let"):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
-                        return xa_scan_pre_ho_loop(rem, best)
+                        return xa_scan_pre_ho_loop(rem, best, refp)
                     elif al_truthy(xa_pure_typed_binder_p(head(args))):
                         return 3
                     else:
                         nlex = xa_scan_pre_add_syms(head(args), lex)
-                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), xa_nt_gref_push_pol(tail(tail(args)), nlex, rem)), best)
+                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), xa_nt_gref_push_pol(tail(tail(args)), nlex, rem)), best, refp)
                 elif al_equal(hn, "case"):
                     if (pairp(args) is None):
-                        return xa_scan_pre_ho_loop(rem, best)
+                        return xa_scan_pre_ho_loop(rem, best, refp)
                     else:
-                        return xa_scan_pre_ho_loop(cons(cons(head(args), lex), xa_scan_pre_push_case(tail(args), lex, rem)), best)
+                        return xa_scan_pre_ho_loop(cons(cons(head(args), lex), xa_scan_pre_push_case(tail(args), lex, rem)), best, refp)
                 elif al_equal(hn, "cond"):
-                    return xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best)
+                    return xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best, refp)
                 elif (al_equal(hn, "if") and pairp(args) and pairp(tail(args)) and (tail(tail(args)) is None)):
-                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (1 if (best < 1) else best))
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (1 if (best < 1) else best), refp)
                 elif al_equal(hn, "__xa_uniq"):
                     if pairp(tail(args)):
-                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best)
+                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best, refp)
                     else:
-                        return xa_scan_pre_ho_loop(rem, best)
+                        return xa_scan_pre_ho_loop(rem, best, refp)
                 elif al_equal(hn, "__xa_setq"):
                     if pairp(tail(args)):
-                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best)
+                        return xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best, refp)
                     else:
-                        return xa_scan_pre_ho_loop(rem, best)
+                        return xa_scan_pre_ho_loop(rem, best, refp)
                 else:
-                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best)
+                    return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best, refp)
 
 # Adds bare or typed parameter names into an AVL lexical set for `xa-scan-pre-ho-loop`.
 def xa_scan_pre_add_syms(ps, lex):
@@ -344,25 +386,62 @@ def xa_scan_pre_push_cond(cls, lex, stk):
         return xa_scan_pre_push_cond(tail(cls), lex, (xa_nt_gref_push_pol(cl, lex, stk) if pairp(cl) else stk))
 
 # Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
-def xa_scan_pre_ho_let(bnds, isstar, olex, clex, body, stk, best):
+def xa_scan_pre_ho_let(bnds, isstar, olex, clex, body, stk, best, refp):
     if (pairp(bnds) is None):
-        return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best)
+        return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best, refp)
     else:
         b = head(bnds)
         vn = (xa_mac_bnd_var(b) if pairp(b) else None)
         nlex = (xa_avl_put(str(vn), True, clex) if symbolp(vn) else clex)
         evallex = (clex if al_truthy(isstar) else olex)
         nstk = (cons(cons(nth(1, b), evallex), stk) if (pairp(b) and pairp(tail(b))) else stk)
-        return xa_scan_pre_ho_let(tail(bnds), isstar, olex, nlex, body, nstk, best)
+        return xa_scan_pre_ho_let(tail(bnds), isstar, olex, nlex, body, nstk, best, refp)
 
-# Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-def xa_scan_pre_defun_ho(f):
+# Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+def xa_scan_pre_push_param_preds(ps, lex, stk):
+    if (pairp(ps) is None):
+        return stk
+    else:
+        p = head(ps)
+        return xa_scan_pre_push_param_preds(tail(ps), lex, (
+            cons(cons(nth(2, p), lex), stk)
+            if (pairp(p) and pairp(tail(p)) and pairp(tail(tail(p))))
+            else stk
+        ))
+
+# Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+def xa_scan_pre_push_ret_pred(hdr, sig, st, lex, stk):
+    if (head(sig) is None):
+        return stk
+    else:
+        tps = (nth(2, xa_parse_fn_hdr(hdr, "Function error")) if pairp(hdr) else None)
+        tpset = (None if (tps is None) else xa_str_list_to_avl(tps, None))
+        sp = xa_split_ret_refinement_tp(nth(1, sig), st, True, tpset)
+        if (tail(sp) is None):
+            return stk
+        else:
+            return cons(cons(tail(sp), xa_avl_put("result", True, lex)), stk)
+
+# Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+def xa_scan_pre_defun_ho_in(f, st, ccp):
     if (not (pairp(tail(f)) and pairp(tail(tail(f))) and pairp(tail(tail(tail(f)))))):
         return 0
     else:
         sig = xa_split_defun_sig(tail(tail(tail(f))))
         lex0 = xa_scan_pre_add_syms(nth(2, f), None)
-        return xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, sig), lex0, None), 0)
+        b0 = xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, sig), lex0, None), 0, None)
+        if ((ccp is None) or al_equal(b0, 3)):
+            return b0
+        else:
+            rstk = xa_scan_pre_push_ret_pred(nth(1, f), sig, st, lex0, xa_scan_pre_push_param_preds(nth(2, f), lex0, None))
+            if (rstk is None):
+                return b0
+            else:
+                return xa_scan_pre_ho_loop(rstk, b0, True)
+
+# Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+def xa_scan_pre_defun_ho(f):
+    return xa_scan_pre_defun_ho_in(f, None, None)
 
 # Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
 def xa_scan_pre_mark_ho(mod):
@@ -483,12 +562,14 @@ def xa_scan_pre_metas_loop(forms, mod, instd, genleft, strict_p):
                 mod2 = xa_scan_pre_mark_gen(mod1)
                 mod3 = (
                     xa_scan_pre_mark_let_ann(mod2)
-                    if ((instd is None) and (hasla is None) and al_equal(xa_scan_pre_defun_ho(f), 3))
+                    if ((instd is None) and
+                        (hasla is None) and
+                        al_equal(xa_scan_pre_defun_ho_in(f, st, xa_cmod_contracts_p(mod1)), 3))
                     else mod2
                 )
                 return xa_scan_pre_metas_loop(tail(forms), mod3, instd, ngl, strict_p)
             elif (instd is None):
-                hk = xa_scan_pre_defun_ho(f)
+                hk = xa_scan_pre_defun_ho_in(f, st, xa_cmod_contracts_p(mod1))
                 if al_equal(hk, 3):
                     return xa_scan_pre_metas_loop(tail(forms), xa_scan_pre_mark_let_ann(mod1), instd, ngl, strict_p)
                 elif al_truthy(hasg):
@@ -507,7 +588,7 @@ def xa_scan_pre_metas_loop(forms, mod, instd, genleft, strict_p):
             hasg = (xa_sb_has_p(" ?has_gen", st) if (not (st is None)) else None)
             hasla = (xa_sb_has_p(" ?has_let_ann", st) if (not (st is None)) else None)
             if ((instd is None) and ((hasg is None) or (hasla is None))):
-                hk = xa_scan_pre_ho_loop([cons(f, None)], 0)
+                hk = xa_scan_pre_ho_loop([cons(f, None)], 0, None)
                 if al_equal(hk, 3):
                     return xa_scan_pre_metas_loop(tail(forms), xa_scan_pre_mark_let_ann(mod), instd, 0, strict_p)
                 elif al_truthy(hasg):

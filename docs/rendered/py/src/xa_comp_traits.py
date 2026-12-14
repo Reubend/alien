@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 251 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 252 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1653,7 +1653,7 @@ def xa_tr_lower_impl(f, ctx):
     ds = tail(tail(f))
     _d0 = (
         True
-        if pairp(ds)
+        if (pairp(ds) or al_truthy(xa_tr_all_default_p(nth(2, trec), tlow, ctx)))
         else raise_err(("Impl error: impl of trait " + (tdisp + (" for " + (tydisp + " has no methods")))))
     )
     lr = xa_tr_lower_methods(ds, trec, tlow, tdisp, tycomp, tydisp, tysym, None, None, None, ctx)
@@ -1790,7 +1790,7 @@ def xa_tr_lower_pimpl(f, ctx):
     ds = tail(tail(tail(f)))
     _d0 = (
         True
-        if pairp(ds)
+        if (pairp(ds) or al_truthy(xa_tr_all_default_p(nth(2, trec), tlow, ctx)))
         else raise_err(("Impl error: impl of trait " + (tdisp + (" for " + (tydisp + " has no methods")))))
     )
     lr = xa_tr_lower_methods(ds, trec, tlow, tdisp, hcomp, tydisp, tysym, hps, None, None, ctx)
@@ -3617,4 +3617,14 @@ def xa_tr_k2_split(k, off):
         return None
     else:
         return cons(al_sub(k, (c + 1), e), al_sub(k, (e + 1), al_len(k)))
+
+# True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block.
+def xa_tr_all_default_p(recs, tlow, ctx):
+    if (recs is None):
+        return True
+    elif ((not (xa_nth_safe(7, head(recs)) is None)) or
+        al_truthy(xa_trxu_tdef_known_p(tlow, nth(0, head(recs)), ctx))):
+        return xa_tr_all_default_p(tail(recs), tlow, ctx)
+    else:
+        return None
 

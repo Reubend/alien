@@ -1739,12 +1739,12 @@ pub fn xae_t18_mac_exp_pat(pat: Val, mmap: Val, lex: Val, mid: Val, tot: Val, me
     }
 }
 
-/// Helper macro-expanding record field sub-patterns and default expressions.
+/// Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fn xae_t18_mac_exp_rec_args(args: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(args)) {
-        (reverse(acc), mid, tot)
+        (xae_rev_append_tail(acc, args), mid, tot)
     } else {
         let el = head(args);
         if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
@@ -1767,12 +1767,12 @@ fn xae_t18_mac_exp_rec_args(args: Val, mmap: Val, lex: Val, mid: Val, tot: Val, 
     }
 }
 
-/// Helper macro-expanding a list of sub-patterns.
+/// Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fn xae_t18_mac_exp_pat_list(ps: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(ps)) {
-        (reverse(acc), mid, tot)
+        (xae_rev_append_tail(acc, ps), mid, tot)
     } else {
         let (np, m1, t1) = xae_t18_mac_exp_pat(head(ps), mmap, lex, mid, tot, menv);
         xae_t18_mac_exp_pat_list(tail(ps), mmap, lex, m1, t1, menv, cons(np, acc))
@@ -1793,12 +1793,8 @@ pub fn xae_t18_mac_exp_some(hd: Val, hn: String, args: Val, mmap: Val, lex: Val,
         let nb = vec![head(bnds), ne];
         if al_truthy(&(is_if)) {
             let (nt, m2, t2) = xae_mac_exp_expr(head(tail(args)), mmap, nlex, 0, m1, t1, menv);
-            if pairp(tail(tail(args))) {
-                let (nel, m3, t3) = xae_mac_exp_expr(nth(2, args), mmap, lex, 0, m2, t2, menv);
-                (vec![hd, nb, nt, nel], m3, t3)
-            } else {
-                (vec![hd, nb, nt], m2, t2)
-            }
+            let (nel, m3, t3) = xae_mac_exp_list(tail(tail(args)), mmap, lex, m2, t2, menv, None);
+            (cons(hd, cons(nb, cons(nt, nel))), m3, t3)
         } else {
             let (nbody, m2, t2) = xae_mac_exp_list(tail(args), mmap, nlex, m1, t1, menv, None);
             (cons(hd, cons(nb, nbody)), m2, t2)
@@ -1807,12 +1803,8 @@ pub fn xae_t18_mac_exp_some(hd: Val, hn: String, args: Val, mmap: Val, lex: Val,
         let (nb, blex, m1, t1) = xae_mac_exp_let_bnds(bnds, mmap, lex, lex, true, mid, tot, menv, None);
         if al_truthy(&(is_if)) {
             let (nt, m2, t2) = xae_mac_exp_expr(head(tail(args)), mmap, blex, 0, m1, t1, menv);
-            if pairp(tail(tail(args))) {
-                let (nel, m3, t3) = xae_mac_exp_expr(nth(2, args), mmap, lex, 0, m2, t2, menv);
-                (vec![hd, nb, nt, nel], m3, t3)
-            } else {
-                (vec![hd, nb, nt], m2, t2)
-            }
+            let (nel, m3, t3) = xae_mac_exp_list(tail(tail(args)), mmap, lex, m2, t2, menv, None);
+            (cons(hd, cons(nb, cons(nt, nel))), m3, t3)
         } else {
             let (nbody, m2, t2) = xae_mac_exp_list(tail(args), mmap, blex, m1, t1, menv, None);
             (cons(hd, cons(nb, nbody)), m2, t2)
@@ -1829,12 +1821,8 @@ pub fn xae_t18_mac_exp_ifmatch(hd: Val, hn: String, args: Val, mmap: Val, lex: V
     let nlex = xae_mac_clause_pat_lex(npat, lex);
     if al_truthy(&(is_if)) {
         let (nt, m2, t2) = xae_mac_exp_expr(nth(2, args), mmap, nlex, 0, m1, t1, menv);
-        if pairp(tail(tail(tail(args)))) {
-            let (nel, m3, t3) = xae_mac_exp_expr(nth(3, args), mmap, lex, 0, m2, t2, menv);
-            (vec![hd, npat, ne, nt, nel], m3, t3)
-        } else {
-            (vec![hd, npat, ne, nt], m2, t2)
-        }
+        let (nel, m3, t3) = xae_mac_exp_list(tail(tail(tail(args))), mmap, lex, m2, t2, menv, None);
+        (cons(hd, cons(npat, cons(ne, cons(nt, nel)))), m3, t3)
     } else {
         let (nbody, m2, t2) = xae_mac_exp_list(tail(tail(args)), mmap, nlex, m1, t1, menv, None);
         (cons(hd, cons(npat, cons(ne, nbody))), m2, t2)

@@ -1596,11 +1596,11 @@ func xaeT18MacExpPat(_ pat: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot:
     }
 }
 
-/// Helper macro-expanding record field sub-patterns and default expressions.
+/// Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 private func xaeT18MacExpRecArgs(_ args: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(args) {
-        return (reverse(acc), mid, tot)
+        return (xaeRevAppendTail(acc, args), mid, tot)
     } else {
         let el = args.0
         if (pairp(el) && xaeCaseProperP(el) != nil) {
@@ -1623,11 +1623,11 @@ private func xaeT18MacExpRecArgs(_ args: Any?, _ mmap: Any?, _ lex: Any?, _ mid:
     }
 }
 
-/// Helper macro-expanding a list of sub-patterns.
+/// Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 private func xaeT18MacExpPatList(_ ps: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(ps) {
-        return (reverse(acc), mid, tot)
+        return (xaeRevAppendTail(acc, ps), mid, tot)
     } else {
         let (np, m1, t1) = xaeT18MacExpPat(ps.0, mmap, lex, mid, tot, menv)
         return xaeT18MacExpPatList(ps.1, mmap, lex, m1, t1, menv, (np, acc))
@@ -1648,12 +1648,8 @@ func xaeT18MacExpSome(_ hd: Any?, _ hn: String, _ args: Any?, _ mmap: Any?, _ le
         let nb = [bnds.0, ne]
         if isIf != nil {
             let (nt, m2, t2) = xaeMacExpExpr(cadr(args), mmap, nlex, 0, m1, t1, menv)
-            if pairp(cddr(args)) {
-                let (nel, m3, t3) = xaeMacExpExpr(nth(2, args), mmap, lex, 0, m2, t2, menv)
-                return ([hd, nb, nt, nel], m3, t3)
-            } else {
-                return ([hd, nb, nt], m2, t2)
-            }
+            let (nel, m3, t3) = xaeMacExpList(cddr(args), mmap, lex, m2, t2, menv, nil)
+            return ((hd, (nb, (nt, nel))), m3, t3)
         } else {
             let (nbody, m2, t2) = xaeMacExpList(args.1, mmap, nlex, m1, t1, menv, nil)
             return ((hd, (nb, nbody)), m2, t2)
@@ -1662,12 +1658,8 @@ func xaeT18MacExpSome(_ hd: Any?, _ hn: String, _ args: Any?, _ mmap: Any?, _ le
         let (nb, blex, m1, t1) = xaeMacExpLetBnds(bnds, mmap, lex, lex, true, mid, tot, menv, nil)
         if isIf != nil {
             let (nt, m2, t2) = xaeMacExpExpr(cadr(args), mmap, blex, 0, m1, t1, menv)
-            if pairp(cddr(args)) {
-                let (nel, m3, t3) = xaeMacExpExpr(nth(2, args), mmap, lex, 0, m2, t2, menv)
-                return ([hd, nb, nt, nel], m3, t3)
-            } else {
-                return ([hd, nb, nt], m2, t2)
-            }
+            let (nel, m3, t3) = xaeMacExpList(cddr(args), mmap, lex, m2, t2, menv, nil)
+            return ((hd, (nb, (nt, nel))), m3, t3)
         } else {
             let (nbody, m2, t2) = xaeMacExpList(args.1, mmap, blex, m1, t1, menv, nil)
             return ((hd, (nb, nbody)), m2, t2)
@@ -1684,12 +1676,8 @@ func xaeT18MacExpIfmatch(_ hd: Any?, _ hn: String, _ args: Any?, _ mmap: Any?, _
     let nlex = xaeMacClausePatLex(npat, lex)
     if isIf != nil {
         let (nt, m2, t2) = xaeMacExpExpr(nth(2, args), mmap, nlex, 0, m1, t1, menv)
-        if pairp(cddr(args).1) {
-            let (nel, m3, t3) = xaeMacExpExpr(nth(3, args), mmap, lex, 0, m2, t2, menv)
-            return ([hd, npat, ne, nt, nel], m3, t3)
-        } else {
-            return ([hd, npat, ne, nt], m2, t2)
-        }
+        let (nel, m3, t3) = xaeMacExpList(cddr(args).1, mmap, lex, m2, t2, menv, nil)
+        return ((hd, (npat, (ne, (nt, nel)))), m3, t3)
     } else {
         let (nbody, m2, t2) = xaeMacExpList(cddr(args), mmap, nlex, m1, t1, menv, nil)
         return ((hd, (npat, (ne, nbody))), m2, t2)

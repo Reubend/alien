@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 251 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 252 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1995,7 +1995,7 @@ func xaTrLowerImpl(f any, ctx any) any {
 	ikey := alCat("i:", xaTrK2(tlow, tylow))
 	_dup := func() any { if alTruthy(xaSbHasP(ikey, ctx)) { return func() any { panic(alCat("Impl error: duplicate impl of trait ", alCat(tdisp, alCat(" for ", tydisp)))) }() }; return true }()
 	ds := alTail(alTail(f))
-	_d0 := func() any { if pairp(ds) { return true }; return func() any { panic(alCat("Impl error: impl of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, " has no methods"))))) }() }()
+	_d0 := func() any { if (pairp(ds) || alTruthy(xaTrAllDefaultP(nth(2, trec), tlow, ctx))) { return true }; return func() any { panic(alCat("Impl error: impl of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, " has no methods"))))) }() }()
 	lr := xaTrLowerMethods(ds, trec, tlow, tdisp, tycomp, tydisp, tysym, nil, nil, nil, ctx)
 	inh := xaTrInheritMethods(
 		nth(2, trec),
@@ -2153,7 +2153,7 @@ func xaTrLowerPimpl(f any, ctx any) any {
 	hps := xaTrefPimplHps(xaTrPimplHps(tps0, nil), nth(1, psplit), nth(2, psplit))
 	hcomp := xaTrZenc(chead)
 	ds := alTail(alTail(alTail(f)))
-	_d0 := func() any { if pairp(ds) { return true }; return func() any { panic(alCat("Impl error: impl of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, " has no methods"))))) }() }()
+	_d0 := func() any { if (pairp(ds) || alTruthy(xaTrAllDefaultP(nth(2, trec), tlow, ctx))) { return true }; return func() any { panic(alCat("Impl error: impl of trait ", alCat(tdisp, alCat(" for ", alCat(tydisp, " has no methods"))))) }() }()
 	lr := xaTrLowerMethods(ds, trec, tlow, tdisp, hcomp, tydisp, tysym, hps, nil, nil, ctx)
 	inh := xaTrInheritMethods(
 		nth(2, trec),
@@ -4414,6 +4414,18 @@ func xaTrK2Split(k any, off any) any {
 		return nil
 	} else {
 		return alCons(alSub(k, (c + 1), e), alSub(k, (e + 1), alLen(k)))
+	}
+}
+
+// True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block.
+func xaTrAllDefaultP(recs any, tlow any, ctx any) any {
+	if (recs == nil) {
+		return true
+	} else if ((!(xaNthSafe(7, alHead(recs)) == nil)) ||
+		alTruthy(xaTrxuTdefKnownP(tlow, nth(0, alHead(recs)), ctx))) {
+		return xaTrAllDefaultP(alTail(recs), tlow, ctx)
+	} else {
+		return nil
 	}
 }
 

@@ -342024,7 +342024,7 @@ pH U2 ^ !pH0 xA8w
                  (error (cat "Impl error: duplicate impl of trait " (cat tdisp (cat " for " tydisp))))
                  t))
          (ds (cdr (cdr f)))
-         (_d0 (if (pairp ds)
+         (_d0 (if (or (pairp ds) (xa-tr-all-default-p (nth 2 trec) tlow ctx))
                 t
                 (error (cat "Impl error: impl of trait " (cat tdisp (cat " for " (cat tydisp " has no methods")))))))
          (lr (xa-tr-lower-methods ds trec tlow tdisp tycomp tydisp tysym nil nil nil ctx))
@@ -342140,7 +342140,7 @@ pH U2 ^ !pH0 xA8w
          (hps (xa-tref-pimpl-hps (xa-tr-pimpl-hps tps0 nil) (nth 1 psplit) (nth 2 psplit)))
          (hcomp (xa-tr-zenc chead))
          (ds (cdr (cdr (cdr f))))
-         (_d0 (if (pairp ds)
+         (_d0 (if (or (pairp ds) (xa-tr-all-default-p (nth 2 trec) tlow ctx))
                 t
                 (error (cat "Impl error: impl of trait " (cat tdisp (cat " for " (cat tydisp " has no methods")))))))
          (lr (xa-tr-lower-methods ds trec tlow tdisp hcomp tydisp tysym hps nil nil ctx))
@@ -343347,6 +343347,14 @@ pH U2 ^ !pH0 xA8w
     (if (or (< n 0) (>= e (len k)) (not (equal (at k e) 124)))
       nil
       (cons (sub k (+ c 1) e) (sub k (+ e 1) (len k))))))
+
+;; True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block.
+(def xa-tr-all-default-p (recs tlow ctx)
+  (cond
+    ((null recs) t)
+    ((or (not (null (xa-nth-safe 7 (car recs)))) (xa-trxu-tdef-known-p tlow (nth 0 (car recs)) ctx))
+     (xa-tr-all-default-p (cdr recs) tlow ctx))
+    (t nil)))
 
 ;;; xa_comp_traits_mono.aln -- Wave-T9C/T11 Pass B monomorphization, .xao interface seeding, and frontend prep
 ;;; Pure vanilla Stage-0 English32 Lisp (100% tail-recursive, en_lisp_bijection certified)
@@ -346281,9 +346289,26 @@ pH U2 ^ !pH0 xA8w
                    (xa-scan-pre-has-typed-p (cons (nth 1 args) (xa-rev-prepend (cdr (cdr args)) rem)))))
                 (t (xa-scan-pre-has-typed-p (xa-rev-prepend args rem)))))))))))
 
+;; Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+;; predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+(def xa-scan-pre-ho-sc (args lex stop-t rem)
+  (if (null (pairp args))
+    (cons nil rem)
+    (let ((a (car args))
+          (tl (cdr args)))
+      (if (if stop-t
+            (and (equal a 't) (null (xa-sb-has-p "t" lex)))
+            (null a))
+        (if (and (pairp tl) (xa-asm-proper-list-p tl) (xa-scan-pre-has-typed-p tl))
+          (cons t nil)
+          (cons nil rem))
+        (xa-scan-pre-ho-sc tl lex stop-t (cons (cons a lex) rem))))))
+
 ;; Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
 ;; `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
-(def xa-scan-pre-ho-loop (stk best)
+;; When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+;; while still scanning for nested typed binders that require annotation stripping.
+(def xa-scan-pre-ho-loop (stk best refp)
   (if (null stk)
     best
     (let* ((it (car stk))
@@ -346291,7 +346316,7 @@ pH U2 ^ !pH0 xA8w
            (e (car it))
            (lex (cdr it)))
       (if (null (pairp e))
-        (xa-scan-pre-ho-loop rem best)
+        (xa-scan-pre-ho-loop rem best refp)
         (let ((hd (car e))
               (args (cdr e)))
           (if (null (symbolp hd))
@@ -346301,56 +346326,75 @@ pH U2 ^ !pH0 xA8w
                        (if (< best 2) 2 best))
                       ((< best 1) 1)
                       (t best))))
-              (xa-scan-pre-ho-loop (cons (cons hd lex) (xa-nt-gref-push-pol args lex rem)) nb))
+              (xa-scan-pre-ho-loop (cons (cons hd lex) (xa-nt-gref-push-pol args lex rem)) nb refp))
             (let ((hn (xa-bi-name (str hd))))
               (cond
                 ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
-                 (xa-scan-pre-ho-loop rem best))
+                 (xa-scan-pre-ho-loop rem best refp))
                 ((xa-rec-kw-put-p hn args) 3)
                 ((equal hn "xa-try")
-                 (if (xa-scan-pre-has-typed-p args) 3 (xa-scan-pre-ho-loop rem best)))
+                 (if (xa-scan-pre-has-typed-p args) 3 (xa-scan-pre-ho-loop rem best refp)))
                 ((or (equal hn "funcall") (equal hn "pfold") (equal hn "pmap") (equal hn "pmap-vec") (equal hn "map-fold"))
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best) refp))
                 ((not (null (xa-sb-has-p (str hd) lex)))
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best) refp))
+                ((and refp (or (equal hn "and") (equal hn "or")))
+                 (let ((sr (xa-scan-pre-ho-sc args lex (equal hn "or") rem)))
+                   (if (car sr) 3 (xa-scan-pre-ho-loop (cdr sr) best refp))))
+                ((and refp (equal hn "if") (pairp args) (pairp (cdr args))
+                      (or (null (car args)) (and (equal (car args) 't) (null (xa-sb-has-p "t" lex)))))
+                 (let* ((has-els (pairp (cdr (cdr args))))
+                        (live (if (null (car args)) (if has-els (nth 2 args) nil) (nth 1 args)))
+                        (dead
+                          (cond
+                            ((null (car args)) (nth 1 args))
+                            (has-els (nth 2 args))
+                            (t nil)))
+                        (has-dead (if (null (car args)) t has-els))
+                        (nb (if (and (null has-els) (< best 1)) 1 best)))
+                   (if (and has-dead (xa-scan-pre-has-typed-p (list dead)))
+                     3
+                     (xa-scan-pre-ho-loop
+                       (if (or (not (null (car args))) has-els) (cons (cons live lex) rem) rem)
+                       nb refp))))
                 ((equal hn "lambda")
                  (if (pairp args)
                    (let ((lh (xa-parse-lambda-hdr args)))
                      (if (or (xa-pure-typed-binder-p (nth 0 lh)) (nth 2 lh))
                        3
                        (let ((nlex (xa-scan-pre-add-syms (nth 1 lh) lex)))
-                         (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 lh) nlex rem) (if (< best 1) 1 best)))))
-                   (xa-scan-pre-ho-loop rem (if (< best 1) 1 best))))
+                         (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 lh) nlex rem) (if (< best 1) 1 best) refp))))
+                   (xa-scan-pre-ho-loop rem (if (< best 1) 1 best) refp)))
                 ((or (equal hn "let") (equal hn "let*"))
                  (if (null (pairp args))
-                   (xa-scan-pre-ho-loop rem best)
-                   (xa-scan-pre-ho-let (car args) (equal hn "let*") lex lex (cdr args) rem best)))
+                   (xa-scan-pre-ho-loop rem best refp)
+                   (xa-scan-pre-ho-let (car args) (equal hn "let*") lex lex (cdr args) rem best refp)))
                 ((equal hn "mv-let")
                  (cond
                    ((or (null (pairp args)) (null (pairp (cdr args))))
-                    (xa-scan-pre-ho-loop rem best))
+                    (xa-scan-pre-ho-loop rem best refp))
                    ((xa-pure-typed-binder-p (car args)) 3)
                    (t
                     (let ((nlex (xa-scan-pre-add-syms (car args) lex)))
-                      (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) (xa-nt-gref-push-pol (cdr (cdr args)) nlex rem)) best)))))
+                      (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) (xa-nt-gref-push-pol (cdr (cdr args)) nlex rem)) best refp)))))
                 ((equal hn "case")
                  (if (null (pairp args))
-                   (xa-scan-pre-ho-loop rem best)
-                   (xa-scan-pre-ho-loop (cons (cons (car args) lex) (xa-scan-pre-push-case (cdr args) lex rem)) best)))
+                   (xa-scan-pre-ho-loop rem best refp)
+                   (xa-scan-pre-ho-loop (cons (cons (car args) lex) (xa-scan-pre-push-case (cdr args) lex rem)) best refp)))
                 ((equal hn "cond")
-                 (xa-scan-pre-ho-loop (xa-scan-pre-push-cond args lex rem) best))
+                 (xa-scan-pre-ho-loop (xa-scan-pre-push-cond args lex rem) best refp))
                 ((and (equal hn "if") (pairp args) (pairp (cdr args)) (null (cdr (cdr args))))
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 1) 1 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 1) 1 best) refp))
                 ((equal hn "__xa_uniq")
                  (if (pairp (cdr args))
-                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best)
-                   (xa-scan-pre-ho-loop rem best)))
+                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best refp)
+                   (xa-scan-pre-ho-loop rem best refp)))
                 ((equal hn "__xa_setq")
                  (if (pairp (cdr args))
-                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best)
-                   (xa-scan-pre-ho-loop rem best)))
+                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best refp)
+                   (xa-scan-pre-ho-loop rem best refp)))
                 (t
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) best))))))))))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) best refp))))))))))
 
 ;; Adds bare or typed parameter names into an AVL lexical set for `xa-scan-pre-ho-loop`.
 (def xa-scan-pre-add-syms (ps lex)
@@ -346375,23 +346419,53 @@ pH U2 ^ !pH0 xA8w
       (xa-scan-pre-push-cond (cdr cls) lex (if (pairp cl) (xa-nt-gref-push-pol cl lex stk) stk)))))
 
 ;; Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
-(def xa-scan-pre-ho-let (bnds isstar olex clex body stk best)
+(def xa-scan-pre-ho-let (bnds isstar olex clex body stk best refp)
   (if (null (pairp bnds))
-    (xa-scan-pre-ho-loop (xa-nt-gref-push-pol body clex stk) best)
+    (xa-scan-pre-ho-loop (xa-nt-gref-push-pol body clex stk) best refp)
     (let* ((b (car bnds))
            (vn (if (pairp b) (xa-mac-bnd-var b) nil))
            (nlex (if (symbolp vn) (xa-avl-put (str vn) t clex) clex))
            (evallex (if isstar clex olex))
            (nstk (if (and (pairp b) (pairp (cdr b))) (cons (cons (nth 1 b) evallex) stk) stk)))
-      (xa-scan-pre-ho-let (cdr bnds) isstar olex nlex body nstk best))))
+      (xa-scan-pre-ho-let (cdr bnds) isstar olex nlex body nstk best refp))))
 
-;; Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-(def xa-scan-pre-defun-ho (f)
+;; Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+(def xa-scan-pre-push-param-preds (ps lex stk)
+  (if (null (pairp ps))
+    stk
+    (let ((p (car ps)))
+      (xa-scan-pre-push-param-preds (cdr ps) lex
+        (if (and (pairp p) (pairp (cdr p)) (pairp (cdr (cdr p))))
+          (cons (cons (nth 2 p) lex) stk)
+          stk)))))
+
+;; Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+(def xa-scan-pre-push-ret-pred (hdr sig st lex stk)
+  (if (null (car sig))
+    stk
+    (let* ((tps (if (pairp hdr) (nth 2 (xa-parse-fn-hdr hdr "Function error")) nil))
+           (tpset (if (null tps) nil (xa-str-list-to-avl tps nil)))
+           (sp (xa-split-ret-refinement-tp (nth 1 sig) st t tpset)))
+      (if (null (cdr sp))
+        stk
+        (cons (cons (cdr sp) (xa-avl-put "result" t lex)) stk)))))
+
+;; Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+(def xa-scan-pre-defun-ho-in (f st ccp)
   (if (not (and (pairp (cdr f)) (pairp (cdr (cdr f))) (pairp (cdr (cdr (cdr f))))))
     0
     (let* ((sig (xa-split-defun-sig (cdr (cdr (cdr f)))))
-           (lex0 (xa-scan-pre-add-syms (nth 2 f) nil)))
-      (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 sig) lex0 nil) 0))))
+           (lex0 (xa-scan-pre-add-syms (nth 2 f) nil))
+           (b0 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 sig) lex0 nil) 0 nil)))
+      (if (or (null ccp) (equal b0 3))
+        b0
+        (let ((rstk (xa-scan-pre-push-ret-pred (nth 1 f) sig st lex0
+                      (xa-scan-pre-push-param-preds (nth 2 f) lex0 nil))))
+          (if (null rstk) b0 (xa-scan-pre-ho-loop rstk b0 t)))))))
+
+;; Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+(def xa-scan-pre-defun-ho (f)
+  (xa-scan-pre-defun-ho-in f nil nil))
 
 ;; Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
 (def xa-scan-pre-mark-ho (mod)
@@ -346497,12 +346571,13 @@ pH U2 ^ !pH0 xA8w
               (xa-scan-pre-metas-loop (cdr forms) mod1 instd ngl strict-p))
              ((and (null hasg) (xa-scan-pre-defun-has-param-p f st))
               (let* ((mod2 (xa-scan-pre-mark-gen mod1))
-                     (mod3 (if (and (null instd) (null hasla) (equal (xa-scan-pre-defun-ho f) 3))
+                     (mod3 (if (and (null instd) (null hasla)
+                                    (equal (xa-scan-pre-defun-ho-in f st (xa-cmod-contracts-p mod1)) 3))
                              (xa-scan-pre-mark-let-ann mod2)
                              mod2)))
                 (xa-scan-pre-metas-loop (cdr forms) mod3 instd ngl strict-p)))
              ((null instd)
-              (let ((hk (xa-scan-pre-defun-ho f)))
+              (let ((hk (xa-scan-pre-defun-ho-in f st (xa-cmod-contracts-p mod1))))
                 (cond
                   ((equal hk 3) (xa-scan-pre-metas-loop (cdr forms) (xa-scan-pre-mark-let-ann mod1) instd ngl strict-p))
                   (hasg (xa-scan-pre-metas-loop (cdr forms) mod1 instd ngl strict-p))
@@ -346516,7 +346591,7 @@ pH U2 ^ !pH0 xA8w
                 (hasg (and (not (null st)) (xa-sb-has-p " ?has_gen" st)))
                 (hasla (and (not (null st)) (xa-sb-has-p " ?has_let_ann" st))))
            (if (and (null instd) (or (null hasg) (null hasla)))
-             (let ((hk (xa-scan-pre-ho-loop (list (cons f nil)) 0)))
+             (let ((hk (xa-scan-pre-ho-loop (list (cons f nil)) 0 nil)))
                (cond
                  ((equal hk 3) (xa-scan-pre-metas-loop (cdr forms) (xa-scan-pre-mark-let-ann mod) instd 0 strict-p))
                  (hasg (xa-scan-pre-metas-loop (cdr forms) mod instd 0 strict-p))
@@ -435189,7 +435264,7 @@ pH U2 ^ !pH0 xA8w
       (cons "(def __xam_push_all (xs stk) (cond ((null xs) stk) ((pairp xs) (__xam_push_all (cdr xs) (cons (car xs) stk))) (t (cons xs stk))))\n")
       (cons "(def __xam_pat_lex_l (stk lex) (if (null stk) lex (let ((p (car stk)) (rem (cdr stk))) (cond ((or (null p) (eq p t) (numberp p) (stringp p)) (__xam_pat_lex_l rem lex)) ((symbolp p) (let ((s (string-downcase (str p)))) (if (equal s \"_\") (__xam_pat_lex_l rem lex) (__xam_pat_lex_l rem (map-put lex s t))))) ((pairp p) (let ((hd (car p))) (cond ((and (symbolp hd) (or (equal (string-downcase (str hd)) \"quote\") (equal (string-downcase (str hd)) \"__xa_vec_lit\"))) (__xam_pat_lex_l rem lex)) ((and (symbolp hd) (equal (string-downcase (str hd)) \"record\")) (__xam_pat_lex_l (__xam_pat_rec (cdr p) rem) lex)) ((and (symbolp hd) (equal (str hd) \":\") (fx= (__xam_len p 0) 3)) (__xam_pat_lex_l (cons (nth 1 p) rem) lex)) (t (__xam_pat_lex_l (__xam_push_all (cdr p) rem) lex))))) (t (__xam_pat_lex_l rem lex))))))\n")
       (cons "(def __xam_pat_rec (its rem) (if (null (pairp its)) rem (let* ((it (car its)) (n (if (pairp it) (__xam_len it 0) 0))) (cond ((and (fx= n 1) (symbolp (car it))) (__xam_pat_rec (cdr its) (cons (string-to-symbol (string-downcase (let ((ks (str (car it)))) (if (and (> (len ks) 0) (fx= (at ks 0) 58)) (sub ks 1 (len ks)) ks)))) rem))) ((fx= n 2) (__xam_pat_rec (cdr its) (cons (nth 1 it) rem))) ((or (fx= n 3) (fx= n 4)) (__xam_pat_rec (cdr its) (cons (nth 2 it) rem))) (t (__xam_pat_rec (cdr its) rem))))))\n")
-      (cons "(def __xam_ev_bs (bs lex mid tot acc) (if (null (pairp bs)) (list (reverse acc) lex mid tot) (let ((b (car bs))) (if (and (pairp b) (pairp (cdr b))) (let* ((r (__xam_ev (nth 1 b) lex 0 mid tot nil)) (x (if (pairp (car b)) (car (car b)) (car b))) (nlex (if (and (symbolp x) (not (null x))) (map-put lex (string-downcase (str x)) t) lex))) (__xam_ev_bs (cdr bs) nlex (nth 1 r) (nth 2 r) (cons (list (car b) (car r)) acc))) (__xam_ev_bs (cdr bs) lex mid tot (cons b acc))))))\n")
+      (cons "(def __xam_ev_bs (bs lex mid tot acc) (if (null (pairp bs)) (list (__xam_mr_revon acc bs) lex mid tot) (let ((b (car bs))) (if (and (pairp b) (fx= (__xam_len b 0) 2)) (let* ((r (__xam_ev (nth 1 b) lex 0 mid tot nil)) (x (if (pairp (car b)) (car (car b)) (car b))) (nlex (if (and (symbolp x) (not (null x))) (map-put lex (string-downcase (str x)) t) lex))) (__xam_ev_bs (cdr bs) nlex (nth 1 r) (nth 2 r) (cons (list (car b) (car r)) acc))) (__xam_ev_bs (cdr bs) lex mid tot (cons b acc))))))\n")
       (cons "(def __xam_ev_bf (hn hd args lex mid tot) (cond ((null (pairp (car args))) (list (cons hd args) mid tot)) ((or (equal hn \"if-some\") (equal hn \"when-some\")) (let* ((spec (car args)) (single (symbolp (car spec))) (r (__xam_ev_bs (if single (list spec) spec) lex mid tot nil)) (nspec (if single (car (car r)) (car r))) (nlex (nth 1 r)) (rest (cdr args))) (if (equal hn \"if-some\") (let* ((tr (if (pairp rest) (__xam_ev (car rest) nlex 0 (nth 2 r) (nth 3 r) nil) (list nil (nth 2 r) (nth 3 r)))) (er (if (pairp rest) (__xam_ev_list (cdr rest) lex (nth 1 tr) (nth 2 tr) nil) (list nil (nth 1 tr) (nth 2 tr))))) (list (cons hd (cons nspec (if (pairp rest) (cons (car tr) (car er)) rest))) (nth 1 er) (nth 2 er))) (let ((br (__xam_ev_list rest nlex (nth 2 r) (nth 3 r) nil))) (list (cons hd (cons nspec (car br))) (nth 1 br) (nth 2 br)))))) ((null (pairp (cdr args))) (list (cons hd args) mid tot)) (t (let* ((pdr (__xam_pd (car args) lex mid tot)) (pat (car pdr)) (nlex (__xam_pat_lex pat lex)) (er (__xam_ev (nth 1 args) lex 0 (nth 1 pdr) (nth 2 pdr) nil)) (rest (cdr (cdr args)))) (if (equal hn \"if-match\") (let* ((tr (if (pairp rest) (__xam_ev (car rest) nlex 0 (nth 1 er) (nth 2 er) nil) (list nil (nth 1 er) (nth 2 er)))) (el (if (pairp rest) (__xam_ev_list (cdr rest) lex (nth 1 tr) (nth 2 tr) nil) (list nil (nth 1 tr) (nth 2 tr))))) (list (cons hd (cons pat (cons (car er) (if (pairp rest) (cons (car tr) (car el)) rest)))) (nth 1 el) (nth 2 el))) (let ((br (__xam_ev_list rest nlex (nth 1 er) (nth 2 er) nil))) (list (cons hd (cons pat (cons (car er) (car br)))) (nth 1 br) (nth 2 br))))))))\n")
       (cons "(def __xam_pat_lex (pat lex) (if (and (symbolp pat) (equal (string-downcase (str pat)) \"else\")) lex (__xam_pat_lex_l (list pat) lex)))\n")
       (cons "(def __xam_pd (p lex mid tot) (cond ((null (pairp p)) (list p mid tot)) ((null (symbolp (car p))) (__xam_pd_l p lex mid tot nil)) ((or (equal (string-downcase (str (car p))) \"quote\") (equal (str (car p)) \"__xa_vec_lit\")) (list p mid tot)) ((equal (string-downcase (str (car p))) \"record\") (__xam_pd_it (cdr p) lex mid tot (list (car p)))) ((and (equal (str (car p)) \":\") (fx= (__xam_len p 0) 3)) (let ((r (__xam_pd (nth 1 p) lex mid tot))) (list (list (car p) (car r) (nth 2 p)) (nth 1 r) (nth 2 r)))) (t (__xam_pd_l p lex mid tot nil))))\n")
@@ -435199,7 +435274,7 @@ pH U2 ^ !pH0 xA8w
       (cons "(def __xam_qq_vec (xs depth lex mid tot kstk) (if (null (pairp xs)) (__xam_co xs mid tot kstk) (__xam_qq_ev (car xs) depth lex mid tot (cons (list 17 (cdr xs) depth lex) kstk))))\n")
       (cons "(def __xam_qq_ev (form depth lex mid tot kstk) (if (null (pairp form)) (__xam_co form mid tot kstk) (let ((hd (car form)) (tl (cdr form))) (cond ((and (symbolp hd) (equal (string-downcase (str hd)) \"__xa_vec_lit\")) (__xam_qq_vec tl depth lex mid tot (cons (list 14 hd) kstk))) ((and (symbolp hd) (or (equal (string-downcase (str hd)) \"unquote\") (equal (string-downcase (str hd)) \"unquote-splicing\")) (pairp tl) (null (cdr tl))) (if (fx= depth 0) (__xam_ev (car tl) lex 0 mid tot (cons (list 15 hd) kstk)) (__xam_qq_ev (car tl) (fx- depth 1) lex mid tot (cons (list 15 hd) kstk)))) ((and (symbolp hd) (equal (string-downcase (str hd)) \"quasiquote\") (pairp tl) (null (cdr tl))) (__xam_qq_ev (car tl) (fx+ depth 1) lex mid tot (cons (list 15 hd) kstk))) (t (__xam_qq_ev hd depth lex mid tot (cons (list 13 tl depth lex) kstk)))))))\n")
       (cons "(def __xam_ev_list (xs lex mid tot kstk) (if (null xs) (__xam_co nil mid tot kstk) (__xam_ev (car xs) lex 0 mid tot (cons (list 0 nil (cdr xs) lex) kstk))))\n")
-      (cons "(def __xam_ev_let_step (hd nd td body blex is-st olex mid tot kstk) (if (null td) (__xam_ev_list body blex mid tot (cons (list 1 (list hd (reverse nd))) kstk)) (let ((b0 (car td)) (nlex (if is-st blex olex))) (cond ((and (pairp b0) (fx= (__xam_len b0 0) 2)) (__xam_ev (nth 1 b0) nlex 0 mid tot (cons (list 2 hd nd (cdr td) body (car b0) (__xam_bind_one (car b0) blex) is-st olex) kstk))) ((and (pairp b0) (fx= (__xam_len b0 0) 1)) (__xam_ev_let_step hd (cons b0 nd) (cdr td) body (__xam_bind_one (car b0) blex) is-st olex mid tot kstk)) ((symbolp b0) (__xam_ev_let_step hd (cons b0 nd) (cdr td) body (__xam_bind_one b0 blex) is-st olex mid tot kstk)) (t (__xam_ev_list body blex mid tot (cons (list 1 (list hd (append (reverse nd) td))) kstk)))))))\n")
+      (cons "(def __xam_ev_let_step (hd nd td body blex is-st olex mid tot kstk) (cond ((null td) (__xam_ev_list body blex mid tot (cons (list 1 (list hd (reverse nd))) kstk))) ((null (pairp td)) (__xam_ev_list body blex mid tot (cons (list 1 (list hd (__xam_mr_revon nd td))) kstk))) (t (let ((b0 (car td)) (nlex (if is-st blex olex))) (cond ((and (pairp b0) (fx= (__xam_len b0 0) 2)) (__xam_ev (nth 1 b0) nlex 0 mid tot (cons (list 2 hd nd (cdr td) body (car b0) (__xam_bind_one (car b0) blex) is-st olex) kstk))) ((and (pairp b0) (fx= (__xam_len b0 0) 1)) (__xam_ev_let_step hd (cons b0 nd) (cdr td) body (__xam_bind_one (car b0) blex) is-st olex mid tot kstk)) ((symbolp b0) (__xam_ev_let_step hd (cons b0 nd) (cdr td) body (__xam_bind_one b0 blex) is-st olex mid tot kstk)) (t (__xam_ev_list body blex mid tot (cons (list 1 (list hd (__xam_mr_revon nd td))) kstk))))))))\n")
       (cons "(def __xam_ev_let (hd bnds body lex is-star mid tot kstk) (if (or (null bnds) (null (pairp bnds))) (__xam_ev_list body lex mid tot (cons (list 1 (list hd bnds)) kstk)) (__xam_ev_let_step hd nil bnds body lex is-star lex mid tot kstk)))\n")
       (cons "(def __xam_ev_cond (cls lex mid tot kstk) (if (null cls) (__xam_co nil mid tot kstk) (let ((cl (car cls))) (if (and (pairp cl) (fx>= (__xam_len cl 0) 1)) (__xam_ev_list cl lex mid tot (cons (list 5 nil (cdr cls) lex) kstk)) (__xam_co cls mid tot kstk)))))\n")
       (cons "(def __xam_ev_case (cls lex mid tot kstk) (if (null cls) (__xam_co nil mid tot kstk) (let ((cl (car cls))) (if (and (pairp cl) (fx>= (__xam_len cl 0) 1)) (__xam_ev_list (cdr cl) lex mid tot (cons (list 6 nil (cdr cls) (car cl) lex) kstk)) (__xam_co cls mid tot kstk)))))\n")
@@ -436039,20 +436114,24 @@ pH U2 ^ !pH0 xA8w
 (def- xa-umac-fw-ev-list (xs lex ctx st kstk)
   (if (null xs) (xa-umac-fw-co nil ctx st kstk) (xa-umac-fw-ev (car xs) lex 0 ctx st (cons (list 0 nil (cdr xs) lex) kstk))))
 
-;; Step through `let`/`let*`/`par-let` binding initializers in the compiled host walker.
+;; Step through `let`/`let*`/`par-let` binding initializers in the compiled host walker, preserving any improper tail.
 (def- xa-umac-fw-let-step (hd nd td body blex is-st olex ctx st kstk)
-  (if (null td)
-    (xa-umac-fw-ev-list body blex ctx st (cons (list 1 (list hd (reverse nd))) kstk))
-    (let ((b0 (car td)) (nlex (if is-st blex olex)))
-      (cond
-        ((and (pairp b0) (fx= (xa-ffi-list-len-loop b0 0) 2))
-         (xa-umac-fw-ev (nth 1 b0) nlex 0 ctx st
-           (cons (list 2 hd nd (cdr td) body (car b0) (xa-umac-fw-bind-one (car b0) blex) is-st olex) kstk)))
-        ((and (pairp b0) (fx= (xa-ffi-list-len-loop b0 0) 1))
-         (xa-umac-fw-let-step hd (cons b0 nd) (cdr td) body (xa-umac-fw-bind-one (car b0) blex) is-st olex ctx st kstk))
-        ((symbolp b0)
-         (xa-umac-fw-let-step hd (cons b0 nd) (cdr td) body (xa-umac-fw-bind-one b0 blex) is-st olex ctx st kstk))
-        (t (xa-umac-fw-ev-list body blex ctx st (cons (list 1 (list hd (xa-append-fast (reverse nd) td))) kstk)))))))
+  (cond
+    ((null td)
+     (xa-umac-fw-ev-list body blex ctx st (cons (list 1 (list hd (reverse nd))) kstk)))
+    ((null (pairp td))
+     (xa-umac-fw-ev-list body blex ctx st (cons (list 1 (list hd (xa-rev-prepend nd td))) kstk)))
+    (t
+     (let ((b0 (car td)) (nlex (if is-st blex olex)))
+       (cond
+         ((and (pairp b0) (fx= (xa-ffi-list-len-loop b0 0) 2))
+          (xa-umac-fw-ev (nth 1 b0) nlex 0 ctx st
+            (cons (list 2 hd nd (cdr td) body (car b0) (xa-umac-fw-bind-one (car b0) blex) is-st olex) kstk)))
+         ((and (pairp b0) (fx= (xa-ffi-list-len-loop b0 0) 1))
+          (xa-umac-fw-let-step hd (cons b0 nd) (cdr td) body (xa-umac-fw-bind-one (car b0) blex) is-st olex ctx st kstk))
+         ((symbolp b0)
+          (xa-umac-fw-let-step hd (cons b0 nd) (cdr td) body (xa-umac-fw-bind-one b0 blex) is-st olex ctx st kstk))
+         (t (xa-umac-fw-ev-list body blex ctx st (cons (list 1 (list hd (xa-rev-prepend nd td))) kstk))))))))
 
 ;; Expand one `match`/`recv-match` clause in the compiled host walker; returns `nil` on `record` pattern (fallback).
 (def- xa-umac-fw-match-cl (cl done rest isrecv lex ctx st kstk)

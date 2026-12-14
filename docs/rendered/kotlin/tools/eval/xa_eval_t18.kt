@@ -1866,11 +1866,11 @@ fun xaeT18MacExpPat(pat: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv
     }
 }
 
-// Helper macro-expanding record field sub-patterns and default expressions.
+// Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 private fun xaeT18MacExpRecArgs(args: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(args)) {
-        return Triple(reverse(acc), mid, tot)
+        return Triple(xaeRevAppendTail(acc, args), mid, tot)
     } else {
         val el = args.first
         if (pairp(el) && xaeCaseProperP(el) != null) {
@@ -1914,11 +1914,11 @@ private fun xaeT18MacExpRecArgs(args: Any?, mmap: Any?, lex: Any?, mid: Any?, to
     }
 }
 
-// Helper macro-expanding a list of sub-patterns.
+// Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 private fun xaeT18MacExpPatList(ps: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(ps)) {
-        return Triple(reverse(acc), mid, tot)
+        return Triple(xaeRevAppendTail(acc, ps), mid, tot)
     } else {
         val (np, m1, t1) = xaeT18MacExpPat(ps.first, mmap, lex, mid, tot, menv)
         return xaeT18MacExpPatList(ps.second, mmap, lex, m1, t1, menv, Pair(np, acc))
@@ -1941,12 +1941,8 @@ fun xaeT18MacExpSome(hd: Any?, hn: String, args: Any?, mmap: Any?, lex: Any?, mi
             val nb = listOf(bnds.first, ne)
             if (isIf != null) {
                 val (nt, m2, t2) = xaeMacExpExpr(cadr(args), mmap, nlex, 0L, m1, t1, menv)
-                if (pairp(cddr(args))) {
-                    val (nel, m3, t3) = xaeMacExpExpr(nth(2L, args), mmap, lex, 0L, m2, t2, menv)
-                    return Triple(listOf(hd, nb, nt, nel), m3, t3)
-                } else {
-                    return Triple(listOf(hd, nb, nt), m2, t2)
-                }
+                val (nel, m3, t3) = xaeMacExpList(cddr(args), mmap, lex, m2, t2, menv, null)
+                return Triple(Pair(hd, Pair(nb, Pair(nt, nel))), m3, t3)
             } else {
                 val (nbody, m2, t2) = xaeMacExpList(args.second, mmap, nlex, m1, t1, menv, null)
                 return Triple(Pair(hd, Pair(nb, nbody)), m2, t2)
@@ -1956,12 +1952,8 @@ fun xaeT18MacExpSome(hd: Any?, hn: String, args: Any?, mmap: Any?, lex: Any?, mi
             val (nb, blex, m1, t1) = xaeMacExpLetBnds(bnds, mmap, lex, lex, true, mid, tot, menv, null)
             if (isIf != null) {
                 val (nt, m2, t2) = xaeMacExpExpr(cadr(args), mmap, blex, 0L, m1, t1, menv)
-                if (pairp(cddr(args))) {
-                    val (nel, m3, t3) = xaeMacExpExpr(nth(2L, args), mmap, lex, 0L, m2, t2, menv)
-                    return Triple(listOf(hd, nb, nt, nel), m3, t3)
-                } else {
-                    return Triple(listOf(hd, nb, nt), m2, t2)
-                }
+                val (nel, m3, t3) = xaeMacExpList(cddr(args), mmap, lex, m2, t2, menv, null)
+                return Triple(Pair(hd, Pair(nb, Pair(nt, nel))), m3, t3)
             } else {
                 val (nbody, m2, t2) = xaeMacExpList(args.second, mmap, blex, m1, t1, menv, null)
                 return Triple(Pair(hd, Pair(nb, nbody)), m2, t2)
@@ -1979,12 +1971,8 @@ fun xaeT18MacExpIfmatch(hd: Any?, hn: String, args: Any?, mmap: Any?, lex: Any?,
     val nlex = xaeMacClausePatLex(npat, lex)
     if (isIf != null) {
         val (nt, m2, t2) = xaeMacExpExpr(nth(2L, args), mmap, nlex, 0L, m1, t1, menv)
-        if (pairp(cddr(args).second)) {
-            val (nel, m3, t3) = xaeMacExpExpr(nth(3L, args), mmap, lex, 0L, m2, t2, menv)
-            return Triple(listOf(hd, npat, ne, nt, nel), m3, t3)
-        } else {
-            return Triple(listOf(hd, npat, ne, nt), m2, t2)
-        }
+        val (nel, m3, t3) = xaeMacExpList(cddr(args).second, mmap, lex, m2, t2, menv, null)
+        return Triple(Pair(hd, Pair(npat, Pair(ne, Pair(nt, nel)))), m3, t3)
     } else {
         val (nbody, m2, t2) = xaeMacExpList(cddr(args), mmap, nlex, m1, t1, menv, null)
         return Triple(Pair(hd, Pair(npat, Pair(ne, nbody))), m2, t2)

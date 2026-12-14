@@ -179,9 +179,26 @@
                    (xa-scan-pre-has-typed-p (cons (nth 1 args) (xa-rev-prepend (cdr (cdr args)) rem)))))
                 (t (xa-scan-pre-has-typed-p (xa-rev-prepend args rem)))))))))))
 
+;; Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+;; predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+(def xa-scan-pre-ho-sc (args lex stop-t rem)
+  (if (null (pairp args))
+    (cons nil rem)
+    (let ((a (car args))
+          (tl (cdr args)))
+      (if (if stop-t
+            (and (equal a 't) (null (xa-sb-has-p "t" lex)))
+            (null a))
+        (if (and (pairp tl) (xa-asm-proper-list-p tl) (xa-scan-pre-has-typed-p tl))
+          (cons t nil)
+          (cons nil rem))
+        (xa-scan-pre-ho-sc tl lex stop-t (cons (cons a lex) rem))))))
+
 ;; Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
 ;; `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
-(def xa-scan-pre-ho-loop (stk best)
+;; When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+;; while still scanning for nested typed binders that require annotation stripping.
+(def xa-scan-pre-ho-loop (stk best refp)
   (if (null stk)
     best
     (let* ((it (car stk))
@@ -189,7 +206,7 @@
            (e (car it))
            (lex (cdr it)))
       (if (null (pairp e))
-        (xa-scan-pre-ho-loop rem best)
+        (xa-scan-pre-ho-loop rem best refp)
         (let ((hd (car e))
               (args (cdr e)))
           (if (null (symbolp hd))
@@ -199,56 +216,75 @@
                        (if (< best 2) 2 best))
                       ((< best 1) 1)
                       (t best))))
-              (xa-scan-pre-ho-loop (cons (cons hd lex) (xa-nt-gref-push-pol args lex rem)) nb))
+              (xa-scan-pre-ho-loop (cons (cons hd lex) (xa-nt-gref-push-pol args lex rem)) nb refp))
             (let ((hn (xa-bi-name (str hd))))
               (cond
                 ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
-                 (xa-scan-pre-ho-loop rem best))
+                 (xa-scan-pre-ho-loop rem best refp))
                 ((xa-rec-kw-put-p hn args) 3)
                 ((equal hn "xa-try")
-                 (if (xa-scan-pre-has-typed-p args) 3 (xa-scan-pre-ho-loop rem best)))
+                 (if (xa-scan-pre-has-typed-p args) 3 (xa-scan-pre-ho-loop rem best refp)))
                 ((or (equal hn "funcall") (equal hn "pfold") (equal hn "pmap") (equal hn "pmap-vec") (equal hn "map-fold"))
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best) refp))
                 ((not (null (xa-sb-has-p (str hd) lex)))
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 2) 2 best) refp))
+                ((and refp (or (equal hn "and") (equal hn "or")))
+                 (let ((sr (xa-scan-pre-ho-sc args lex (equal hn "or") rem)))
+                   (if (car sr) 3 (xa-scan-pre-ho-loop (cdr sr) best refp))))
+                ((and refp (equal hn "if") (pairp args) (pairp (cdr args))
+                      (or (null (car args)) (and (equal (car args) 't) (null (xa-sb-has-p "t" lex)))))
+                 (let* ((has-els (pairp (cdr (cdr args))))
+                        (live (if (null (car args)) (if has-els (nth 2 args) nil) (nth 1 args)))
+                        (dead
+                          (cond
+                            ((null (car args)) (nth 1 args))
+                            (has-els (nth 2 args))
+                            (t nil)))
+                        (has-dead (if (null (car args)) t has-els))
+                        (nb (if (and (null has-els) (< best 1)) 1 best)))
+                   (if (and has-dead (xa-scan-pre-has-typed-p (list dead)))
+                     3
+                     (xa-scan-pre-ho-loop
+                       (if (or (not (null (car args))) has-els) (cons (cons live lex) rem) rem)
+                       nb refp))))
                 ((equal hn "lambda")
                  (if (pairp args)
                    (let ((lh (xa-parse-lambda-hdr args)))
                      (if (or (xa-pure-typed-binder-p (nth 0 lh)) (nth 2 lh))
                        3
                        (let ((nlex (xa-scan-pre-add-syms (nth 1 lh) lex)))
-                         (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 lh) nlex rem) (if (< best 1) 1 best)))))
-                   (xa-scan-pre-ho-loop rem (if (< best 1) 1 best))))
+                         (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 lh) nlex rem) (if (< best 1) 1 best) refp))))
+                   (xa-scan-pre-ho-loop rem (if (< best 1) 1 best) refp)))
                 ((or (equal hn "let") (equal hn "let*"))
                  (if (null (pairp args))
-                   (xa-scan-pre-ho-loop rem best)
-                   (xa-scan-pre-ho-let (car args) (equal hn "let*") lex lex (cdr args) rem best)))
+                   (xa-scan-pre-ho-loop rem best refp)
+                   (xa-scan-pre-ho-let (car args) (equal hn "let*") lex lex (cdr args) rem best refp)))
                 ((equal hn "mv-let")
                  (cond
                    ((or (null (pairp args)) (null (pairp (cdr args))))
-                    (xa-scan-pre-ho-loop rem best))
+                    (xa-scan-pre-ho-loop rem best refp))
                    ((xa-pure-typed-binder-p (car args)) 3)
                    (t
                     (let ((nlex (xa-scan-pre-add-syms (car args) lex)))
-                      (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) (xa-nt-gref-push-pol (cdr (cdr args)) nlex rem)) best)))))
+                      (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) (xa-nt-gref-push-pol (cdr (cdr args)) nlex rem)) best refp)))))
                 ((equal hn "case")
                  (if (null (pairp args))
-                   (xa-scan-pre-ho-loop rem best)
-                   (xa-scan-pre-ho-loop (cons (cons (car args) lex) (xa-scan-pre-push-case (cdr args) lex rem)) best)))
+                   (xa-scan-pre-ho-loop rem best refp)
+                   (xa-scan-pre-ho-loop (cons (cons (car args) lex) (xa-scan-pre-push-case (cdr args) lex rem)) best refp)))
                 ((equal hn "cond")
-                 (xa-scan-pre-ho-loop (xa-scan-pre-push-cond args lex rem) best))
+                 (xa-scan-pre-ho-loop (xa-scan-pre-push-cond args lex rem) best refp))
                 ((and (equal hn "if") (pairp args) (pairp (cdr args)) (null (cdr (cdr args))))
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 1) 1 best)))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) (if (< best 1) 1 best) refp))
                 ((equal hn "__xa_uniq")
                  (if (pairp (cdr args))
-                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best)
-                   (xa-scan-pre-ho-loop rem best)))
+                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best refp)
+                   (xa-scan-pre-ho-loop rem best refp)))
                 ((equal hn "__xa_setq")
                  (if (pairp (cdr args))
-                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best)
-                   (xa-scan-pre-ho-loop rem best)))
+                   (xa-scan-pre-ho-loop (cons (cons (nth 1 args) lex) rem) best refp)
+                   (xa-scan-pre-ho-loop rem best refp)))
                 (t
-                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) best))))))))))
+                 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol args lex rem) best refp))))))))))
 
 ;; Adds bare or typed parameter names into an AVL lexical set for `xa-scan-pre-ho-loop`.
 (def xa-scan-pre-add-syms (ps lex)
@@ -273,23 +309,53 @@
       (xa-scan-pre-push-cond (cdr cls) lex (if (pairp cl) (xa-nt-gref-push-pol cl lex stk) stk)))))
 
 ;; Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
-(def xa-scan-pre-ho-let (bnds isstar olex clex body stk best)
+(def xa-scan-pre-ho-let (bnds isstar olex clex body stk best refp)
   (if (null (pairp bnds))
-    (xa-scan-pre-ho-loop (xa-nt-gref-push-pol body clex stk) best)
+    (xa-scan-pre-ho-loop (xa-nt-gref-push-pol body clex stk) best refp)
     (let* ((b (car bnds))
            (vn (if (pairp b) (xa-mac-bnd-var b) nil))
            (nlex (if (symbolp vn) (xa-avl-put (str vn) t clex) clex))
            (evallex (if isstar clex olex))
            (nstk (if (and (pairp b) (pairp (cdr b))) (cons (cons (nth 1 b) evallex) stk) stk)))
-      (xa-scan-pre-ho-let (cdr bnds) isstar olex nlex body nstk best))))
+      (xa-scan-pre-ho-let (cdr bnds) isstar olex nlex body nstk best refp))))
 
-;; Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-(def xa-scan-pre-defun-ho (f)
+;; Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+(def xa-scan-pre-push-param-preds (ps lex stk)
+  (if (null (pairp ps))
+    stk
+    (let ((p (car ps)))
+      (xa-scan-pre-push-param-preds (cdr ps) lex
+        (if (and (pairp p) (pairp (cdr p)) (pairp (cdr (cdr p))))
+          (cons (cons (nth 2 p) lex) stk)
+          stk)))))
+
+;; Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+(def xa-scan-pre-push-ret-pred (hdr sig st lex stk)
+  (if (null (car sig))
+    stk
+    (let* ((tps (if (pairp hdr) (nth 2 (xa-parse-fn-hdr hdr "Function error")) nil))
+           (tpset (if (null tps) nil (xa-str-list-to-avl tps nil)))
+           (sp (xa-split-ret-refinement-tp (nth 1 sig) st t tpset)))
+      (if (null (cdr sp))
+        stk
+        (cons (cons (cdr sp) (xa-avl-put "result" t lex)) stk)))))
+
+;; Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+(def xa-scan-pre-defun-ho-in (f st ccp)
   (if (not (and (pairp (cdr f)) (pairp (cdr (cdr f))) (pairp (cdr (cdr (cdr f))))))
     0
     (let* ((sig (xa-split-defun-sig (cdr (cdr (cdr f)))))
-           (lex0 (xa-scan-pre-add-syms (nth 2 f) nil)))
-      (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 sig) lex0 nil) 0))))
+           (lex0 (xa-scan-pre-add-syms (nth 2 f) nil))
+           (b0 (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 sig) lex0 nil) 0 nil)))
+      (if (or (null ccp) (equal b0 3))
+        b0
+        (let ((rstk (xa-scan-pre-push-ret-pred (nth 1 f) sig st lex0
+                      (xa-scan-pre-push-param-preds (nth 2 f) lex0 nil))))
+          (if (null rstk) b0 (xa-scan-pre-ho-loop rstk b0 t)))))))
+
+;; Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+(def xa-scan-pre-defun-ho (f)
+  (xa-scan-pre-defun-ho-in f nil nil))
 
 ;; Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
 (def xa-scan-pre-mark-ho (mod)
@@ -395,12 +461,13 @@
               (xa-scan-pre-metas-loop (cdr forms) mod1 instd ngl strict-p))
              ((and (null hasg) (xa-scan-pre-defun-has-param-p f st))
               (let* ((mod2 (xa-scan-pre-mark-gen mod1))
-                     (mod3 (if (and (null instd) (null hasla) (equal (xa-scan-pre-defun-ho f) 3))
+                     (mod3 (if (and (null instd) (null hasla)
+                                    (equal (xa-scan-pre-defun-ho-in f st (xa-cmod-contracts-p mod1)) 3))
                              (xa-scan-pre-mark-let-ann mod2)
                              mod2)))
                 (xa-scan-pre-metas-loop (cdr forms) mod3 instd ngl strict-p)))
              ((null instd)
-              (let ((hk (xa-scan-pre-defun-ho f)))
+              (let ((hk (xa-scan-pre-defun-ho-in f st (xa-cmod-contracts-p mod1))))
                 (cond
                   ((equal hk 3) (xa-scan-pre-metas-loop (cdr forms) (xa-scan-pre-mark-let-ann mod1) instd ngl strict-p))
                   (hasg (xa-scan-pre-metas-loop (cdr forms) mod1 instd ngl strict-p))
@@ -414,7 +481,7 @@
                 (hasg (and (not (null st)) (xa-sb-has-p " ?has_gen" st)))
                 (hasla (and (not (null st)) (xa-sb-has-p " ?has_let_ann" st))))
            (if (and (null instd) (or (null hasg) (null hasla)))
-             (let ((hk (xa-scan-pre-ho-loop (list (cons f nil)) 0)))
+             (let ((hk (xa-scan-pre-ho-loop (list (cons f nil)) 0 nil)))
                (cond
                  ((equal hk 3) (xa-scan-pre-metas-loop (cdr forms) (xa-scan-pre-mark-let-ann mod) instd 0 strict-p))
                  (hasg (xa-scan-pre-metas-loop (cdr forms) mod instd 0 strict-p))

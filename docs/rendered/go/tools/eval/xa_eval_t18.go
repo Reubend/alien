@@ -2017,12 +2017,12 @@ func xaeT18MacExpPat(pat any, mmap any, lex any, mid any, tot any, menv any) any
 	}
 }
 
-// Helper macro-expanding record field sub-patterns and default expressions.
+// Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeT18MacExpRecArgs(args any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
 	if (!pairp(args)) {
-		return reverse(acc), mid, tot
+		return xaeRevAppendTail(acc, args), mid, tot
 	} else {
 		el := alHead(args)
 		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
@@ -2061,12 +2061,12 @@ func xaeT18MacExpRecArgs(args any, mmap any, lex any, mid any, tot any, menv any
 	}
 }
 
-// Helper macro-expanding a list of sub-patterns.
+// Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeT18MacExpPatList(ps any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
 	if (!pairp(ps)) {
-		return reverse(acc), mid, tot
+		return xaeRevAppendTail(acc, ps), mid, tot
 	} else {
 		np, m1, t1 := xaeT18MacExpPat(alHead(ps), mmap, lex, mid, tot, menv)
 		return xaeT18MacExpPatList(alTail(ps), mmap, lex, m1, t1, menv, alCons(np, acc))
@@ -2087,12 +2087,8 @@ func xaeT18MacExpSome(hd any, hn string, args any, mmap any, lex any, mid any, t
 		nb := []any{alHead(bnds), ne}
 		if alTruthy(isIf) {
 			nt, m2, t2 := xaeMacExpExpr(alHead(alTail(args)), mmap, nlex, 0, m1, t1, menv)
-			if pairp(alTail(alTail(args))) {
-				nel, m3, t3 := xaeMacExpExpr(nth(2, args), mmap, lex, 0, m2, t2, menv)
-				return alValues([]any{hd, nb, nt, nel}, m3, t3)
-			} else {
-				return alValues([]any{hd, nb, nt}, m2, t2)
-			}
+			nel, m3, t3 := xaeMacExpList(alTail(alTail(args)), mmap, lex, m2, t2, menv, nil)
+			return alValues(alCons(hd, alCons(nb, alCons(nt, nel))), m3, t3)
 		} else {
 			nbody, m2, t2 := xaeMacExpList(alTail(args), mmap, nlex, m1, t1, menv, nil)
 			return alValues(alCons(hd, alCons(nb, nbody)), m2, t2)
@@ -2101,12 +2097,8 @@ func xaeT18MacExpSome(hd any, hn string, args any, mmap any, lex any, mid any, t
 		nb, blex, m1, t1 := xaeMacExpLetBnds(bnds, mmap, lex, lex, true, mid, tot, menv, nil)
 		if alTruthy(isIf) {
 			nt, m2, t2 := xaeMacExpExpr(alHead(alTail(args)), mmap, blex, 0, m1, t1, menv)
-			if pairp(alTail(alTail(args))) {
-				nel, m3, t3 := xaeMacExpExpr(nth(2, args), mmap, lex, 0, m2, t2, menv)
-				return alValues([]any{hd, nb, nt, nel}, m3, t3)
-			} else {
-				return alValues([]any{hd, nb, nt}, m2, t2)
-			}
+			nel, m3, t3 := xaeMacExpList(alTail(alTail(args)), mmap, lex, m2, t2, menv, nil)
+			return alValues(alCons(hd, alCons(nb, alCons(nt, nel))), m3, t3)
 		} else {
 			nbody, m2, t2 := xaeMacExpList(alTail(args), mmap, blex, m1, t1, menv, nil)
 			return alValues(alCons(hd, alCons(nb, nbody)), m2, t2)
@@ -2123,12 +2115,8 @@ func xaeT18MacExpIfmatch(hd any, hn string, args any, mmap any, lex any, mid any
 	nlex := xaeMacClausePatLex(npat, lex)
 	if alTruthy(isIf) {
 		nt, m2, t2 := xaeMacExpExpr(nth(2, args), mmap, nlex, 0, m1, t1, menv)
-		if pairp(alTail(alTail(alTail(args)))) {
-			nel, m3, t3 := xaeMacExpExpr(nth(3, args), mmap, lex, 0, m2, t2, menv)
-			return []any{hd, npat, ne, nt, nel}, m3, t3
-		} else {
-			return []any{hd, npat, ne, nt}, m2, t2
-		}
+		nel, m3, t3 := xaeMacExpList(alTail(alTail(alTail(args))), mmap, lex, m2, t2, menv, nil)
+		return alCons(hd, alCons(npat, alCons(ne, alCons(nt, nel)))), m3, t3
 	} else {
 		nbody, m2, t2 := xaeMacExpList(alTail(alTail(args)), mmap, nlex, m1, t1, menv, nil)
 		return alCons(hd, alCons(npat, alCons(ne, nbody))), m2, t2

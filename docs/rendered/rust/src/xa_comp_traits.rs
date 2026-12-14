@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 251 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 252 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1858,7 +1858,7 @@ pub fn xa_tr_lower_impl(f: Val, ctx: Val) -> Val {
         true
     };
     let ds = tail(tail(f));
-    let _d0 = if pairp(ds) {
+    let _d0 = if (pairp(ds) || al_truthy(&(xa_tr_all_default_p(nth(2, trec), tlow, ctx)))) {
         true
     } else {
         panic!("{}", concat("Impl error: impl of trait ", concat(tdisp, concat(" for ", concat(tydisp, " has no methods")))))
@@ -2007,7 +2007,7 @@ pub fn xa_tr_lower_pimpl(f: Val, ctx: Val) -> Val {
     let hps = xa_tref_pimpl_hps(xa_tr_pimpl_hps(tps0, None), nth(1, psplit), nth(2, psplit));
     let hcomp = xa_tr_zenc(chead);
     let ds = tail(tail(tail(f)));
-    let _d0 = if pairp(ds) {
+    let _d0 = if (pairp(ds) || al_truthy(&(xa_tr_all_default_p(nth(2, trec), tlow, ctx)))) {
         true
     } else {
         panic!("{}", concat("Impl error: impl of trait ", concat(tdisp, concat(" for ", concat(tydisp, " has no methods")))))
@@ -4136,6 +4136,18 @@ pub fn xa_tr_k2_split(k: Val, off: Val) -> Val {
             (&k[(c + 1)..e] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
             (&k[(e + 1)..k.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
         )
+    }
+}
+
+/// True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block.
+pub fn xa_tr_all_default_p(recs: Val, tlow: Val, ctx: Val) -> Val {
+    if recs.is_none() {
+        true
+    } else if ((!((xa_nth_safe(7, head(recs))).is_none())) ||
+        al_truthy(&(xa_trxu_tdef_known_p(tlow, nth(0, head(recs)), ctx)))) {
+        xa_tr_all_default_p(tail(recs), tlow, ctx)
+    } else {
+        None
     }
 }
 

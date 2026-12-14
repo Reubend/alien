@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 163 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -415,9 +415,31 @@ func xaScanPreHasTypedP(stk any) any {
 	}
 }
 
+// Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+// predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+func xaScanPreHoSc(args any, lex any, stopT any, rem any) any {
+	if (pairp(args) == nil) {
+		return alCons(nil, rem)
+	} else {
+		a := alHead(args)
+		tl := alTail(args)
+		if alTruthy(func() any { if alTruthy(stopT) { return (alEqual(a, true) && (xaSbHasP("t", lex) == nil)) }; return (a == nil) }()) {
+			if (pairp(tl) && alTruthy(xaAsmProperListP(tl)) && alTruthy(xaScanPreHasTypedP(tl))) {
+				return alCons(true, nil)
+			} else {
+				return alCons(nil, rem)
+			}
+		} else {
+			return xaScanPreHoSc(tl, lex, stopT, alCons(alCons(a, lex), rem))
+		}
+	}
+}
+
 // Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
 // `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
-func xaScanPreHoLoop(stk any, best any) any {
+// When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+// while still scanning for nested typed binders that require annotation stripping.
+func xaScanPreHoLoop(stk any, best any, refp any) any {
 	if (stk == nil) {
 		return best
 	} else {
@@ -426,7 +448,7 @@ func xaScanPreHoLoop(stk any, best any) any {
 		e := alHead(it)
 		lex := alTail(it)
 		if (pairp(e) == nil) {
-			return xaScanPreHoLoop(rem, best)
+			return xaScanPreHoLoop(rem, best, refp)
 		} else {
 			hd := alHead(e)
 			args := alTail(e)
@@ -444,18 +466,18 @@ func xaScanPreHoLoop(stk any, best any) any {
 						return best
 					}
 				}()
-				return xaScanPreHoLoop(alCons(alCons(hd, lex), xaNtGrefPushPol(args, lex, rem)), nb)
+				return xaScanPreHoLoop(alCons(alCons(hd, lex), xaNtGrefPushPol(args, lex, rem)), nb, refp)
 			} else {
 				hn := xaBiName(alStr(hd))
 				if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
-					return xaScanPreHoLoop(rem, best)
+					return xaScanPreHoLoop(rem, best, refp)
 				} else if alTruthy(xaRecKwPutP(hn, args)) {
 					return 3
 				} else if alEqual(hn, "xa-try") {
 					if alTruthy(xaScanPreHasTypedP(args)) {
 						return 3
 					} else {
-						return xaScanPreHoLoop(rem, best)
+						return xaScanPreHoLoop(rem, best, refp)
 					}
 				} else if (alEqual(hn, "funcall") ||
 					alEqual(hn, "pfold") ||
@@ -465,12 +487,48 @@ func xaScanPreHoLoop(stk any, best any) any {
 					return xaScanPreHoLoop(
 						xaNtGrefPushPol(args, lex, rem),
 						func() any { if (best < 2) { return 2 }; return best }(),
+						refp,
 					)
 				} else if (!(xaSbHasP(alStr(hd), lex) == nil)) {
 					return xaScanPreHoLoop(
 						xaNtGrefPushPol(args, lex, rem),
 						func() any { if (best < 2) { return 2 }; return best }(),
+						refp,
 					)
+				} else if (alTruthy(refp) && (alEqual(hn, "and") || alEqual(hn, "or"))) {
+					sr := xaScanPreHoSc(args, lex, alEqual(hn, "or"), rem)
+					if alTruthy(alHead(sr)) {
+						return 3
+					} else {
+						return xaScanPreHoLoop(alTail(sr), best, refp)
+					}
+				} else if (alTruthy(refp) &&
+					alEqual(hn, "if") &&
+					pairp(args) &&
+					pairp(alTail(args)) &&
+					((alHead(args) == nil) || (alEqual(alHead(args), true) && (xaSbHasP("t", lex) == nil)))) {
+					hasEls := pairp(alTail(alTail(args)))
+					live := func() any { if (alHead(args) == nil) { return func() any { if alTruthy(hasEls) { return nth(2, args) }; return nil }() }; return nth(1, args) }()
+					dead := func() any {
+						if (alHead(args) == nil) {
+							return nth(1, args)
+						} else if alTruthy(hasEls) {
+							return nth(2, args)
+						} else {
+							return nil
+						}
+					}()
+					hasDead := func() any { if (alHead(args) == nil) { return true }; return hasEls }()
+					nb := func() any { if ((hasEls == nil) && (best < 1)) { return 1 }; return best }()
+					if (alTruthy(hasDead) && alTruthy(xaScanPreHasTypedP([]any{dead}))) {
+						return 3
+					} else {
+						return xaScanPreHoLoop(
+							func() any { if ((!(alHead(args) == nil)) || alTruthy(hasEls)) { return alCons(alCons(live, lex), rem) }; return rem }(),
+							nb,
+							refp,
+						)
+					}
 				} else if alEqual(hn, "lambda") {
 					if pairp(args) {
 						lh := xaParseLambdaHdr(args)
@@ -481,20 +539,21 @@ func xaScanPreHoLoop(stk any, best any) any {
 							return xaScanPreHoLoop(
 								xaNtGrefPushPol(nth(4, lh), nlex, rem),
 								func() any { if (best < 1) { return 1 }; return best }(),
+								refp,
 							)
 						}
 					} else {
-						return xaScanPreHoLoop(rem, func() any { if (best < 1) { return 1 }; return best }())
+						return xaScanPreHoLoop(rem, func() any { if (best < 1) { return 1 }; return best }(), refp)
 					}
 				} else if (alEqual(hn, "let") || alEqual(hn, "let*")) {
 					if (pairp(args) == nil) {
-						return xaScanPreHoLoop(rem, best)
+						return xaScanPreHoLoop(rem, best, refp)
 					} else {
-						return xaScanPreHoLet(alHead(args), alEqual(hn, "let*"), lex, lex, alTail(args), rem, best)
+						return xaScanPreHoLet(alHead(args), alEqual(hn, "let*"), lex, lex, alTail(args), rem, best, refp)
 					}
 				} else if alEqual(hn, "mv-let") {
 					if ((pairp(args) == nil) || (pairp(alTail(args)) == nil)) {
-						return xaScanPreHoLoop(rem, best)
+						return xaScanPreHoLoop(rem, best, refp)
 					} else if alTruthy(xaPureTypedBinderP(alHead(args))) {
 						return 3
 					} else {
@@ -502,38 +561,41 @@ func xaScanPreHoLoop(stk any, best any) any {
 						return xaScanPreHoLoop(
 							alCons(alCons(nth(1, args), lex), xaNtGrefPushPol(alTail(alTail(args)), nlex, rem)),
 							best,
+							refp,
 						)
 					}
 				} else if alEqual(hn, "case") {
 					if (pairp(args) == nil) {
-						return xaScanPreHoLoop(rem, best)
+						return xaScanPreHoLoop(rem, best, refp)
 					} else {
 						return xaScanPreHoLoop(
 							alCons(alCons(alHead(args), lex), xaScanPrePushCase(alTail(args), lex, rem)),
 							best,
+							refp,
 						)
 					}
 				} else if alEqual(hn, "cond") {
-					return xaScanPreHoLoop(xaScanPrePushCond(args, lex, rem), best)
+					return xaScanPreHoLoop(xaScanPrePushCond(args, lex, rem), best, refp)
 				} else if (alEqual(hn, "if") && pairp(args) && pairp(alTail(args)) && (alTail(alTail(args)) == nil)) {
 					return xaScanPreHoLoop(
 						xaNtGrefPushPol(args, lex, rem),
 						func() any { if (best < 1) { return 1 }; return best }(),
+						refp,
 					)
 				} else if alEqual(hn, "__xa_uniq") {
 					if pairp(alTail(args)) {
-						return xaScanPreHoLoop(alCons(alCons(nth(1, args), lex), rem), best)
+						return xaScanPreHoLoop(alCons(alCons(nth(1, args), lex), rem), best, refp)
 					} else {
-						return xaScanPreHoLoop(rem, best)
+						return xaScanPreHoLoop(rem, best, refp)
 					}
 				} else if alEqual(hn, "__xa_setq") {
 					if pairp(alTail(args)) {
-						return xaScanPreHoLoop(alCons(alCons(nth(1, args), lex), rem), best)
+						return xaScanPreHoLoop(alCons(alCons(nth(1, args), lex), rem), best, refp)
 					} else {
-						return xaScanPreHoLoop(rem, best)
+						return xaScanPreHoLoop(rem, best, refp)
 					}
 				} else {
-					return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), best)
+					return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), best, refp)
 				}
 			}
 		}
@@ -583,28 +645,73 @@ func xaScanPrePushCond(cls any, lex any, stk any) any {
 }
 
 // Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
-func xaScanPreHoLet(bnds any, isstar any, olex any, clex any, body any, stk any, best any) any {
+func xaScanPreHoLet(bnds any, isstar any, olex any, clex any, body any, stk any, best any, refp any) any {
 	if (pairp(bnds) == nil) {
-		return xaScanPreHoLoop(xaNtGrefPushPol(body, clex, stk), best)
+		return xaScanPreHoLoop(xaNtGrefPushPol(body, clex, stk), best, refp)
 	} else {
 		b := alHead(bnds)
 		vn := func() any { if pairp(b) { return xaMacBndVar(b) }; return nil }()
 		nlex := func() any { if symbolp(vn) { return xaAvlPut(alStr(vn), true, clex) }; return clex }()
 		evallex := func() any { if alTruthy(isstar) { return clex }; return olex }()
 		nstk := func() any { if (pairp(b) && pairp(alTail(b))) { return alCons(alCons(nth(1, b), evallex), stk) }; return stk }()
-		return xaScanPreHoLet(alTail(bnds), isstar, olex, nlex, body, nstk, best)
+		return xaScanPreHoLet(alTail(bnds), isstar, olex, nlex, body, nstk, best, refp)
 	}
 }
 
-// Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-func xaScanPreDefunHo(f any) any {
+// Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+func xaScanPrePushParamPreds(ps any, lex any, stk any) any {
+	if (pairp(ps) == nil) {
+		return stk
+	} else {
+		p := alHead(ps)
+		return xaScanPrePushParamPreds(
+			alTail(ps),
+			lex,
+			func() any { if (pairp(p) && pairp(alTail(p)) && pairp(alTail(alTail(p)))) { return alCons(alCons(nth(2, p), lex), stk) }; return stk }(),
+		)
+	}
+}
+
+// Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+func xaScanPrePushRetPred(hdr any, sig any, st any, lex any, stk any) any {
+	if (alHead(sig) == nil) {
+		return stk
+	} else {
+		tps := func() any { if pairp(hdr) { return nth(2, xaParseFnHdr(hdr, "Function error")) }; return nil }()
+		tpset := func() any { if (tps == nil) { return nil }; return xaStrListToAvl(tps, nil) }()
+		sp := xaSplitRetRefinementTp(nth(1, sig), st, true, tpset)
+		if (alTail(sp) == nil) {
+			return stk
+		} else {
+			return alCons(alCons(alTail(sp), xaAvlPut("result", true, lex)), stk)
+		}
+	}
+}
+
+// Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+func xaScanPreDefunHoIn(f any, st any, ccp any) any {
 	if (!(pairp(alTail(f)) && pairp(alTail(alTail(f))) && pairp(alTail(alTail(alTail(f)))))) {
 		return 0
 	} else {
 		sig := xaSplitDefunSig(alTail(alTail(alTail(f))))
 		lex0 := xaScanPreAddSyms(nth(2, f), nil)
-		return xaScanPreHoLoop(xaNtGrefPushPol(nth(4, sig), lex0, nil), 0)
+		b0 := xaScanPreHoLoop(xaNtGrefPushPol(nth(4, sig), lex0, nil), 0, nil)
+		if ((ccp == nil) || alEqual(b0, 3)) {
+			return b0
+		} else {
+			rstk := xaScanPrePushRetPred(nth(1, f), sig, st, lex0, xaScanPrePushParamPreds(nth(2, f), lex0, nil))
+			if (rstk == nil) {
+				return b0
+			} else {
+				return xaScanPreHoLoop(rstk, b0, true)
+			}
+		}
 	}
+}
+
+// Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+func xaScanPreDefunHo(f any) any {
+	return xaScanPreDefunHoIn(f, nil, nil)
 }
 
 // Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
@@ -742,10 +849,18 @@ func xaScanPreMetasLoop(forms any, mod any, instd any, genleft any, strictP any)
 				return xaScanPreMetasLoop(alTail(forms), mod1, instd, ngl, strictP)
 			} else if ((hasg == nil) && alTruthy(xaScanPreDefunHasParamP(f, st))) {
 				mod2 := xaScanPreMarkGen(mod1)
-				mod3 := func() any { if ((instd == nil) && (hasla == nil) && alEqual(xaScanPreDefunHo(f), 3)) { return xaScanPreMarkLetAnn(mod2) }; return mod2 }()
+				mod3 := func() any {
+					if ((instd == nil) &&
+						(hasla == nil) &&
+						alEqual(xaScanPreDefunHoIn(f, st, xaCmodContractsP(mod1)), 3)) {
+						return xaScanPreMarkLetAnn(mod2)
+					} else {
+						return mod2
+					}
+				}()
 				return xaScanPreMetasLoop(alTail(forms), mod3, instd, ngl, strictP)
 			} else if (instd == nil) {
-				hk := xaScanPreDefunHo(f)
+				hk := xaScanPreDefunHoIn(f, st, xaCmodContractsP(mod1))
 				if alEqual(hk, 3) {
 					return xaScanPreMetasLoop(alTail(forms), xaScanPreMarkLetAnn(mod1), instd, ngl, strictP)
 				} else if alTruthy(hasg) {
@@ -766,7 +881,7 @@ func xaScanPreMetasLoop(forms any, mod any, instd any, genleft any, strictP any)
 			hasg := alAnd((!(st == nil)), func() any { return xaSbHasP(" ?has_gen", st) })
 			hasla := alAnd((!(st == nil)), func() any { return xaSbHasP(" ?has_let_ann", st) })
 			if ((instd == nil) && ((hasg == nil) || (hasla == nil))) {
-				hk := xaScanPreHoLoop([]any{alCons(f, nil)}, 0)
+				hk := xaScanPreHoLoop([]any{alCons(f, nil)}, 0, nil)
 				if alEqual(hk, 3) {
 					return xaScanPreMetasLoop(alTail(forms), xaScanPreMarkLetAnn(mod), instd, 0, strictP)
 				} else if alTruthy(hasg) {

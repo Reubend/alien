@@ -1501,12 +1501,12 @@ def xae_t18_mac_exp_pat(pat, mmap, lex, mid, tot, menv):
         ns, m1, t1 = xae_t18_mac_exp_pat_list(tail(pat), mmap, lex, mid, tot, menv, None)
         return (cons(head(pat), ns), m1, t1)
 
-# Helper macro-expanding record field sub-patterns and default expressions.
+# Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 # local
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_t18_mac_exp_rec_args(args, mmap, lex, mid, tot, menv, acc):
     if (not pairp(args)):
-        return (reverse(acc), mid, tot)
+        return (xae_rev_append_tail(acc, args), mid, tot)
     else:
         el = head(args)
         if (pairp(el) and al_truthy(xae_case_proper_p(el))):
@@ -1525,12 +1525,12 @@ def xae_t18_mac_exp_rec_args(args, mmap, lex, mid, tot, menv, acc):
         else:
             return xae_t18_mac_exp_rec_args(tail(args), mmap, lex, mid, tot, menv, cons(el, acc))
 
-# Helper macro-expanding a list of sub-patterns.
+# Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 # local
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_t18_mac_exp_pat_list(ps, mmap, lex, mid, tot, menv, acc):
     if (not pairp(ps)):
-        return (reverse(acc), mid, tot)
+        return (xae_rev_append_tail(acc, ps), mid, tot)
     else:
         np, m1, t1 = xae_t18_mac_exp_pat(head(ps), mmap, lex, mid, tot, menv)
         return xae_t18_mac_exp_pat_list(tail(ps), mmap, lex, m1, t1, menv, cons(np, acc))
@@ -1549,11 +1549,8 @@ def xae_t18_mac_exp_some(hd, hn: str, args, mmap, lex, mid, tot, menv):
         nb = [head(bnds), ne]
         if al_truthy(is_if):
             nt, m2, t2 = xae_mac_exp_expr(head(tail(args)), mmap, nlex, 0, m1, t1, menv)
-            if pairp(tail(tail(args))):
-                nel, m3, t3 = xae_mac_exp_expr(nth(2, args), mmap, lex, 0, m2, t2, menv)
-                return ([hd, nb, nt, nel], m3, t3)
-            else:
-                return ([hd, nb, nt], m2, t2)
+            nel, m3, t3 = xae_mac_exp_list(tail(tail(args)), mmap, lex, m2, t2, menv, None)
+            return (cons(hd, cons(nb, cons(nt, nel))), m3, t3)
         else:
             nbody, m2, t2 = xae_mac_exp_list(tail(args), mmap, nlex, m1, t1, menv, None)
             return (cons(hd, cons(nb, nbody)), m2, t2)
@@ -1561,11 +1558,8 @@ def xae_t18_mac_exp_some(hd, hn: str, args, mmap, lex, mid, tot, menv):
         nb, blex, m1, t1 = xae_mac_exp_let_bnds(bnds, mmap, lex, lex, True, mid, tot, menv, None)
         if al_truthy(is_if):
             nt, m2, t2 = xae_mac_exp_expr(head(tail(args)), mmap, blex, 0, m1, t1, menv)
-            if pairp(tail(tail(args))):
-                nel, m3, t3 = xae_mac_exp_expr(nth(2, args), mmap, lex, 0, m2, t2, menv)
-                return ([hd, nb, nt, nel], m3, t3)
-            else:
-                return ([hd, nb, nt], m2, t2)
+            nel, m3, t3 = xae_mac_exp_list(tail(tail(args)), mmap, lex, m2, t2, menv, None)
+            return (cons(hd, cons(nb, cons(nt, nel))), m3, t3)
         else:
             nbody, m2, t2 = xae_mac_exp_list(tail(args), mmap, blex, m1, t1, menv, None)
             return (cons(hd, cons(nb, nbody)), m2, t2)
@@ -1579,11 +1573,8 @@ def xae_t18_mac_exp_ifmatch(hd, hn: str, args, mmap, lex, mid, tot, menv):
     nlex = xae_mac_clause_pat_lex(npat, lex)
     if al_truthy(is_if):
         nt, m2, t2 = xae_mac_exp_expr(nth(2, args), mmap, nlex, 0, m1, t1, menv)
-        if pairp(tail(tail(tail(args)))):
-            nel, m3, t3 = xae_mac_exp_expr(nth(3, args), mmap, lex, 0, m2, t2, menv)
-            return ([hd, npat, ne, nt, nel], m3, t3)
-        else:
-            return ([hd, npat, ne, nt], m2, t2)
+        nel, m3, t3 = xae_mac_exp_list(tail(tail(tail(args))), mmap, lex, m2, t2, menv, None)
+        return (cons(hd, cons(npat, cons(ne, cons(nt, nel)))), m3, t3)
     else:
         nbody, m2, t2 = xae_mac_exp_list(tail(tail(args)), mmap, nlex, m1, t1, menv, None)
         return (cons(hd, cons(npat, cons(ne, nbody))), m2, t2)

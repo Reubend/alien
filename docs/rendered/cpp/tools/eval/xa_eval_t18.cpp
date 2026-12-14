@@ -2439,12 +2439,12 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Helper macro-expanding record field sub-patterns and default expressions.
+/// Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 // local
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t18_mac_exp_rec_args(auto args, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(args)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, args), mid, tot);
   } else {
     const auto el = al_head(args);
     if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
@@ -2491,12 +2491,12 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Helper macro-expanding a list of sub-patterns.
+/// Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 // local
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t18_mac_exp_pat_list(auto ps, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(ps)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, ps), mid, tot);
   } else {
     const auto [np, m1, t1] = xae_t18_mac_exp_pat(al_head(ps), mmap, lex, mid, tot, menv);
     return xae_t18_mac_exp_pat_list(al_tail(ps), mmap, lex, m1, t1, menv, al_cons(np, acc));
@@ -2517,12 +2517,8 @@ inline std::string al_string_downcase(std::string s) {
     const auto nb = al_list(al_head(bnds), ne);
     if (al_truthy(is_if)) {
       const auto [nt, m2, t2] = xae_mac_exp_expr(al_head(al_tail(args)), mmap, nlex, int64_t{0}, m1, t1, menv);
-      if (al_is_pair(al_tail(al_tail(args)))) {
-        const auto [nel, m3, t3] = xae_mac_exp_expr(al_nth(int64_t{2}, args), mmap, lex, int64_t{0}, m2, t2, menv);
-        return std::make_tuple(al_list(hd, nb, nt, nel), m3, t3);
-      } else {
-        return std::make_tuple(al_list(hd, nb, nt), m2, t2);
-      }
+      const auto [nel, m3, t3] = xae_mac_exp_list(al_tail(al_tail(args)), mmap, lex, m2, t2, menv, nullptr);
+      return std::make_tuple(al_cons(hd, al_cons(nb, al_cons(nt, nel))), m3, t3);
     } else {
       const auto [nbody, m2, t2] = xae_mac_exp_list(al_tail(args), mmap, nlex, m1, t1, menv, nullptr);
       return std::make_tuple(al_cons(hd, al_cons(nb, nbody)), m2, t2);
@@ -2531,12 +2527,8 @@ inline std::string al_string_downcase(std::string s) {
     const auto [nb, blex, m1, t1] = xae_mac_exp_let_bnds(bnds, mmap, lex, lex, true, mid, tot, menv, nullptr);
     if (al_truthy(is_if)) {
       const auto [nt, m2, t2] = xae_mac_exp_expr(al_head(al_tail(args)), mmap, blex, int64_t{0}, m1, t1, menv);
-      if (al_is_pair(al_tail(al_tail(args)))) {
-        const auto [nel, m3, t3] = xae_mac_exp_expr(al_nth(int64_t{2}, args), mmap, lex, int64_t{0}, m2, t2, menv);
-        return std::make_tuple(al_list(hd, nb, nt, nel), m3, t3);
-      } else {
-        return std::make_tuple(al_list(hd, nb, nt), m2, t2);
-      }
+      const auto [nel, m3, t3] = xae_mac_exp_list(al_tail(al_tail(args)), mmap, lex, m2, t2, menv, nullptr);
+      return std::make_tuple(al_cons(hd, al_cons(nb, al_cons(nt, nel))), m3, t3);
     } else {
       const auto [nbody, m2, t2] = xae_mac_exp_list(al_tail(args), mmap, blex, m1, t1, menv, nullptr);
       return std::make_tuple(al_cons(hd, al_cons(nb, nbody)), m2, t2);
@@ -2553,12 +2545,8 @@ inline std::string al_string_downcase(std::string s) {
   const auto nlex = xae_mac_clause_pat_lex(npat, lex);
   if (al_truthy(is_if)) {
     const auto [nt, m2, t2] = xae_mac_exp_expr(al_nth(int64_t{2}, args), mmap, nlex, int64_t{0}, m1, t1, menv);
-    if (al_is_pair(al_tail(al_tail(al_tail(args))))) {
-      const auto [nel, m3, t3] = xae_mac_exp_expr(al_nth(int64_t{3}, args), mmap, lex, int64_t{0}, m2, t2, menv);
-      return std::make_tuple(al_list(hd, npat, ne, nt, nel), m3, t3);
-    } else {
-      return std::make_tuple(al_list(hd, npat, ne, nt), m2, t2);
-    }
+    const auto [nel, m3, t3] = xae_mac_exp_list(al_tail(al_tail(al_tail(args))), mmap, lex, m2, t2, menv, nullptr);
+    return std::make_tuple(al_cons(hd, al_cons(npat, al_cons(ne, al_cons(nt, nel)))), m3, t3);
   } else {
     const auto [nbody, m2, t2] = xae_mac_exp_list(al_tail(al_tail(args)), mmap, nlex, m1, t1, menv, nullptr);
     return std::make_tuple(al_cons(hd, al_cons(npat, al_cons(ne, nbody))), m2, t2);

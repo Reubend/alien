@@ -1774,12 +1774,12 @@ export function xaeT18MacExpPat(pat: unknown, mmap: unknown, lex: unknown, mid: 
   }
 }
 
-/** Helper macro-expanding record field sub-patterns and default expressions. */
+/** Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail. */
 // local
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeT18MacExpRecArgs(args: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(args))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, args), mid, tot];
   } else {
     const el = head(args);
     if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
@@ -1802,12 +1802,12 @@ function xaeT18MacExpRecArgs(args: unknown, mmap: unknown, lex: unknown, mid: un
   }
 }
 
-/** Helper macro-expanding a list of sub-patterns. */
+/** Helper macro-expanding a list of sub-patterns while preserving any improper tail. */
 // local
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeT18MacExpPatList(ps: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(ps))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, ps), mid, tot];
   } else {
     const [np, m1, t1] = xaeT18MacExpPat(head(ps), mmap, lex, mid, tot, menv);
     return xaeT18MacExpPatList(tail(ps), mmap, lex, m1, t1, menv, cons(np, acc));
@@ -1828,12 +1828,8 @@ export function xaeT18MacExpSome(hd: unknown, hn: string, args: unknown, mmap: u
     const nb = [head(bnds), ne];
     if (al_truthy(isIf)) {
       const [nt, m2, t2] = xaeMacExpExpr(head(tail(args)), mmap, nlex, 0n, m1, t1, menv);
-      if (pairp(tail(tail(args)))) {
-        const [nel, m3, t3] = xaeMacExpExpr(nth(2n, args), mmap, lex, 0n, m2, t2, menv);
-        return [[hd, nb, nt, nel], m3, t3];
-      } else {
-        return [[hd, nb, nt], m2, t2];
-      }
+      const [nel, m3, t3] = xaeMacExpList(tail(tail(args)), mmap, lex, m2, t2, menv, null);
+      return [cons(hd, cons(nb, cons(nt, nel))), m3, t3];
     } else {
       const [nbody, m2, t2] = xaeMacExpList(tail(args), mmap, nlex, m1, t1, menv, null);
       return [cons(hd, cons(nb, nbody)), m2, t2];
@@ -1842,12 +1838,8 @@ export function xaeT18MacExpSome(hd: unknown, hn: string, args: unknown, mmap: u
     const [nb, blex, m1, t1] = xaeMacExpLetBnds(bnds, mmap, lex, lex, true, mid, tot, menv, null);
     if (al_truthy(isIf)) {
       const [nt, m2, t2] = xaeMacExpExpr(head(tail(args)), mmap, blex, 0n, m1, t1, menv);
-      if (pairp(tail(tail(args)))) {
-        const [nel, m3, t3] = xaeMacExpExpr(nth(2n, args), mmap, lex, 0n, m2, t2, menv);
-        return [[hd, nb, nt, nel], m3, t3];
-      } else {
-        return [[hd, nb, nt], m2, t2];
-      }
+      const [nel, m3, t3] = xaeMacExpList(tail(tail(args)), mmap, lex, m2, t2, menv, null);
+      return [cons(hd, cons(nb, cons(nt, nel))), m3, t3];
     } else {
       const [nbody, m2, t2] = xaeMacExpList(tail(args), mmap, blex, m1, t1, menv, null);
       return [cons(hd, cons(nb, nbody)), m2, t2];
@@ -1864,12 +1856,8 @@ export function xaeT18MacExpIfmatch(hd: unknown, hn: string, args: unknown, mmap
   const nlex = xaeMacClausePatLex(npat, lex);
   if (al_truthy(isIf)) {
     const [nt, m2, t2] = xaeMacExpExpr(nth(2n, args), mmap, nlex, 0n, m1, t1, menv);
-    if (pairp(tail(tail(tail(args))))) {
-      const [nel, m3, t3] = xaeMacExpExpr(nth(3n, args), mmap, lex, 0n, m2, t2, menv);
-      return [[hd, npat, ne, nt, nel], m3, t3];
-    } else {
-      return [[hd, npat, ne, nt], m2, t2];
-    }
+    const [nel, m3, t3] = xaeMacExpList(tail(tail(tail(args))), mmap, lex, m2, t2, menv, null);
+    return [cons(hd, cons(npat, cons(ne, cons(nt, nel)))), m3, t3];
   } else {
     const [nbody, m2, t2] = xaeMacExpList(tail(tail(args)), mmap, nlex, m1, t1, menv, null);
     return [cons(hd, cons(npat, cons(ne, nbody))), m2, t2];

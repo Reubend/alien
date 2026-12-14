@@ -1885,12 +1885,12 @@ xae_t18_mac_exp_pat(Pat, Mmap, Lex, Mid, Tot, Menv) ->
         end
     end.
 
-%% Helper macro-expanding record field sub-patterns and default expressions.
+%% Helper macro-expanding record field sub-patterns and default expressions while preserving any improper tail.
 % local
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_t18_mac_exp_rec_args(Args, Mmap, Lex, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Args) andalso Args =/= [])) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Args), Mid, Tot};
         false ->
             El = al_car(Args),
             case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
@@ -1929,12 +1929,12 @@ xae_t18_mac_exp_rec_args(Args, Mmap, Lex, Mid, Tot, Menv, Acc) ->
             end
     end.
 
-%% Helper macro-expanding a list of sub-patterns.
+%% Helper macro-expanding a list of sub-patterns while preserving any improper tail.
 % local
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_t18_mac_exp_pat_list(Ps, Mmap, Lex, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Ps) andalso Ps =/= [])) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Ps), Mid, Tot};
         false ->
             {values, Np, M1, T1} = xae_t18_mac_exp_pat(al_car(Ps), Mmap, Lex, Mid, Tot, Menv),
             xae_t18_mac_exp_pat_list(al_cdr(Ps), Mmap, Lex, M1, T1, Menv, al_cons(Np, Acc))
@@ -1956,12 +1956,8 @@ xae_t18_mac_exp_some(Hd, Hn, Args, Mmap, Lex, Mid, Tot, Menv) ->
             case al_truthy(IsIf) of
                 true ->
                     {values, Nt, M2, T2} = xae_mac_exp_expr(al_car(al_cdr(Args)), Mmap, Nlex, 0, M1_1, T1_1, Menv),
-                    case al_pairp(al_cdr(al_cdr(Args))) of
-                        true ->
-                            {values, Nel, M3, T3} = xae_mac_exp_expr(al_nth(2, Args), Mmap, Lex, 0, M2, T2, Menv),
-                            {values, [Hd, Nb, Nt, Nel], M3, T3};
-                        false -> {values, [Hd, Nb, Nt], M2, T2}
-                    end;
+                    {values, Nel, M3, T3} = xae_mac_exp_list(al_cdr(al_cdr(Args)), Mmap, Lex, M2, T2, Menv, nil),
+                    {values, [Hd | [Nb | al_cons(Nt, Nel)]], M3, T3};
                 false ->
                     {values, Nbody, M2_1, T2_1} = xae_mac_exp_list(al_cdr(Args), Mmap, Nlex, M1_1, T1_1, Menv, nil),
                     {values, [Hd | al_cons(Nb, Nbody)], M2_1, T2_1}
@@ -1970,12 +1966,8 @@ xae_t18_mac_exp_some(Hd, Hn, Args, Mmap, Lex, Mid, Tot, Menv) ->
             case al_truthy(IsIf) of
                 true ->
                     {values, Nt_1, M2_2, T2_2} = xae_mac_exp_expr(al_car(al_cdr(Args)), Mmap, Blex, 0, M1_2, T1_2, Menv),
-                    case al_pairp(al_cdr(al_cdr(Args))) of
-                        true ->
-                            {values, Nel_1, M3_1, T3_1} = xae_mac_exp_expr(al_nth(2, Args), Mmap, Lex, 0, M2_2, T2_2, Menv),
-                            {values, [Hd, Nb_1, Nt_1, Nel_1], M3_1, T3_1};
-                        false -> {values, [Hd, Nb_1, Nt_1], M2_2, T2_2}
-                    end;
+                    {values, Nel_1, M3_1, T3_1} = xae_mac_exp_list(al_cdr(al_cdr(Args)), Mmap, Lex, M2_2, T2_2, Menv, nil),
+                    {values, [Hd | [Nb_1 | al_cons(Nt_1, Nel_1)]], M3_1, T3_1};
                 false ->
                     {values, Nbody_1, M2_3, T2_3} = xae_mac_exp_list(al_cdr(Args), Mmap, Blex, M1_2, T1_2, Menv, nil),
                     {values, [Hd | al_cons(Nb_1, Nbody_1)], M2_3, T2_3}
@@ -1994,12 +1986,8 @@ xae_t18_mac_exp_ifmatch(Hd, Hn, Args, Mmap, Lex, Mid, Tot, Menv) ->
     case al_truthy(IsIf) of
         true ->
             {values, Nt, M2, T2} = xae_mac_exp_expr(al_nth(2, Args), Mmap, Nlex, 0, M1, T1, Menv),
-            case al_pairp(al_cdr(al_cdr(al_cdr(Args)))) of
-                true ->
-                    {values, Nel, M3, T3} = xae_mac_exp_expr(al_nth(3, Args), Mmap, Lex, 0, M2, T2, Menv),
-                    {values, [Hd, Npat, Ne, Nt, Nel], M3, T3};
-                false -> {values, [Hd, Npat, Ne, Nt], M2, T2}
-            end;
+            {values, Nel, M3, T3} = xae_mac_exp_list(al_cdr(al_cdr(al_cdr(Args))), Mmap, Lex, M2, T2, Menv, nil),
+            {values, [Hd | [Npat | [Ne | al_cons(Nt, Nel)]]], M3, T3};
         false ->
             {values, Nbody, M2_1, T2_1} = xae_mac_exp_list(al_cdr(al_cdr(Args)), Mmap, Nlex, M1, T1, Menv, nil),
             {values, [Hd | [Npat | al_cons(Ne, Nbody)]], M2_1, T2_1}

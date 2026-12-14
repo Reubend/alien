@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 163 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -298,10 +298,38 @@ function xaScanPreHasTypedP(stk) {
 }
 
 /**
+ * Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+ * predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+ */
+function xaScanPreHoSc(args, lex, stopT, rem) {
+  if ((pairp(args) === null)) {
+    return cons(null, rem);
+  } else {
+    const a = head(args);
+    const tl = tail(args);
+    if (al_truthy((
+      al_truthy(stopT)
+        ? (al_equal(a, true) && al_bool((xaSbHasP("t", lex) === null)))
+        : al_bool((a === null))
+    ))) {
+      if ((pairp(tl) && al_truthy(xaAsmProperListP(tl)) && al_truthy(xaScanPreHasTypedP(tl)))) {
+        return cons(true, null);
+      } else {
+        return cons(null, rem);
+      }
+    } else {
+      return xaScanPreHoSc(tl, lex, stopT, cons(cons(a, lex), rem));
+    }
+  }
+}
+
+/**
  * Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
  * `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
+ * When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+ * while still scanning for nested typed binders that require annotation stripping.
  */
-function xaScanPreHoLoop(stk, best) {
+function xaScanPreHoLoop(stk, best, refp) {
   if ((stk === null)) {
     return best;
   } else {
@@ -310,33 +338,55 @@ function xaScanPreHoLoop(stk, best) {
     const e = head(it);
     const lex = tail(it);
     if ((pairp(e) === null)) {
-      return xaScanPreHoLoop(rem, best);
+      return xaScanPreHoLoop(rem, best, refp);
     } else {
       const hd = head(e);
       const args = tail(e);
       if ((symbolp(hd) === null)) {
         const nb = ((pairp(hd) && symbolp(head(hd)) && al_equal(al_str(head(hd)), "lambda")) ? ((best < 2n) ? 2n : best) : ((best < 1n) ? 1n : best));
-        return xaScanPreHoLoop(cons(cons(hd, lex), xaNtGrefPushPol(args, lex, rem)), nb);
+        return xaScanPreHoLoop(cons(cons(hd, lex), xaNtGrefPushPol(args, lex, rem)), nb, refp);
       } else {
         const hn = xaBiName(al_str(hd));
         if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
-          return xaScanPreHoLoop(rem, best);
+          return xaScanPreHoLoop(rem, best, refp);
         } else if (al_truthy(xaRecKwPutP(hn, args))) {
           return 3n;
         } else if (al_equal(hn, "xa-try")) {
           if (al_truthy(xaScanPreHasTypedP(args))) {
             return 3n;
           } else {
-            return xaScanPreHoLoop(rem, best);
+            return xaScanPreHoLoop(rem, best, refp);
           }
         } else if ((al_equal(hn, "funcall") ||
           al_equal(hn, "pfold") ||
           al_equal(hn, "pmap") ||
           al_equal(hn, "pmap-vec") ||
           al_equal(hn, "map-fold"))) {
-          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), ((best < 2n) ? 2n : best));
+          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), ((best < 2n) ? 2n : best), refp);
         } else if ((!(xaSbHasP(al_str(hd), lex) === null))) {
-          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), ((best < 2n) ? 2n : best));
+          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), ((best < 2n) ? 2n : best), refp);
+        } else if ((al_truthy(refp) && (al_equal(hn, "and") || al_equal(hn, "or")))) {
+          const sr = xaScanPreHoSc(args, lex, al_equal(hn, "or"), rem);
+          if (al_truthy(head(sr))) {
+            return 3n;
+          } else {
+            return xaScanPreHoLoop(tail(sr), best, refp);
+          }
+        } else if ((al_truthy(refp) &&
+          al_equal(hn, "if") &&
+          pairp(args) &&
+          pairp(tail(args)) &&
+          ((head(args) === null) || (al_equal(head(args), true) && (xaSbHasP("t", lex) === null))))) {
+          const hasEls = pairp(tail(tail(args)));
+          const live = ((head(args) === null) ? (al_truthy(hasEls) ? nth(2n, args) : null) : nth(1n, args));
+          const dead = ((head(args) === null) ? nth(1n, args) : (al_truthy(hasEls) ? nth(2n, args) : null));
+          const hasDead = ((head(args) === null) ? true : hasEls);
+          const nb = (((hasEls === null) && (best < 1n)) ? 1n : best);
+          if ((al_truthy(hasDead) && al_truthy(xaScanPreHasTypedP([dead])))) {
+            return 3n;
+          } else {
+            return xaScanPreHoLoop((((!(head(args) === null)) || al_truthy(hasEls)) ? cons(cons(live, lex), rem) : rem), nb, refp);
+          }
         } else if (al_equal(hn, "lambda")) {
           if (pairp(args)) {
             const lh = xaParseLambdaHdr(args);
@@ -344,50 +394,50 @@ function xaScanPreHoLoop(stk, best) {
               return 3n;
             } else {
               const nlex = xaScanPreAddSyms(nth(1n, lh), lex);
-              return xaScanPreHoLoop(xaNtGrefPushPol(nth(4n, lh), nlex, rem), ((best < 1n) ? 1n : best));
+              return xaScanPreHoLoop(xaNtGrefPushPol(nth(4n, lh), nlex, rem), ((best < 1n) ? 1n : best), refp);
             }
           } else {
-            return xaScanPreHoLoop(rem, ((best < 1n) ? 1n : best));
+            return xaScanPreHoLoop(rem, ((best < 1n) ? 1n : best), refp);
           }
         } else if ((al_equal(hn, "let") || al_equal(hn, "let*"))) {
           if ((pairp(args) === null)) {
-            return xaScanPreHoLoop(rem, best);
+            return xaScanPreHoLoop(rem, best, refp);
           } else {
-            return xaScanPreHoLet(head(args), al_equal(hn, "let*"), lex, lex, tail(args), rem, best);
+            return xaScanPreHoLet(head(args), al_equal(hn, "let*"), lex, lex, tail(args), rem, best, refp);
           }
         } else if (al_equal(hn, "mv-let")) {
           if (((pairp(args) === null) || (pairp(tail(args)) === null))) {
-            return xaScanPreHoLoop(rem, best);
+            return xaScanPreHoLoop(rem, best, refp);
           } else if (al_truthy(xaPureTypedBinderP(head(args)))) {
             return 3n;
           } else {
             const nlex = xaScanPreAddSyms(head(args), lex);
-            return xaScanPreHoLoop(cons(cons(nth(1n, args), lex), xaNtGrefPushPol(tail(tail(args)), nlex, rem)), best);
+            return xaScanPreHoLoop(cons(cons(nth(1n, args), lex), xaNtGrefPushPol(tail(tail(args)), nlex, rem)), best, refp);
           }
         } else if (al_equal(hn, "case")) {
           if ((pairp(args) === null)) {
-            return xaScanPreHoLoop(rem, best);
+            return xaScanPreHoLoop(rem, best, refp);
           } else {
-            return xaScanPreHoLoop(cons(cons(head(args), lex), xaScanPrePushCase(tail(args), lex, rem)), best);
+            return xaScanPreHoLoop(cons(cons(head(args), lex), xaScanPrePushCase(tail(args), lex, rem)), best, refp);
           }
         } else if (al_equal(hn, "cond")) {
-          return xaScanPreHoLoop(xaScanPrePushCond(args, lex, rem), best);
+          return xaScanPreHoLoop(xaScanPrePushCond(args, lex, rem), best, refp);
         } else if ((al_equal(hn, "if") && pairp(args) && pairp(tail(args)) && (tail(tail(args)) === null))) {
-          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), ((best < 1n) ? 1n : best));
+          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), ((best < 1n) ? 1n : best), refp);
         } else if (al_equal(hn, "__xa_uniq")) {
           if (pairp(tail(args))) {
-            return xaScanPreHoLoop(cons(cons(nth(1n, args), lex), rem), best);
+            return xaScanPreHoLoop(cons(cons(nth(1n, args), lex), rem), best, refp);
           } else {
-            return xaScanPreHoLoop(rem, best);
+            return xaScanPreHoLoop(rem, best, refp);
           }
         } else if (al_equal(hn, "__xa_setq")) {
           if (pairp(tail(args))) {
-            return xaScanPreHoLoop(cons(cons(nth(1n, args), lex), rem), best);
+            return xaScanPreHoLoop(cons(cons(nth(1n, args), lex), rem), best, refp);
           } else {
-            return xaScanPreHoLoop(rem, best);
+            return xaScanPreHoLoop(rem, best, refp);
           }
         } else {
-          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), best);
+          return xaScanPreHoLoop(xaNtGrefPushPol(args, lex, rem), best, refp);
         }
       }
     }
@@ -426,28 +476,69 @@ function xaScanPrePushCond(cls, lex, stk) {
 }
 
 /** Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping. */
-function xaScanPreHoLet(bnds, isstar, olex, clex, body, stk, best) {
+function xaScanPreHoLet(bnds, isstar, olex, clex, body, stk, best, refp) {
   if ((pairp(bnds) === null)) {
-    return xaScanPreHoLoop(xaNtGrefPushPol(body, clex, stk), best);
+    return xaScanPreHoLoop(xaNtGrefPushPol(body, clex, stk), best, refp);
   } else {
     const b = head(bnds);
     const vn = (pairp(b) ? xaMacBndVar(b) : null);
     const nlex = (symbolp(vn) ? xaAvlPut(al_str(vn), true, clex) : clex);
     const evallex = (al_truthy(isstar) ? clex : olex);
     const nstk = ((pairp(b) && pairp(tail(b))) ? cons(cons(nth(1n, b), evallex), stk) : stk);
-    return xaScanPreHoLet(tail(bnds), isstar, olex, nlex, body, nstk, best);
+    return xaScanPreHoLet(tail(bnds), isstar, olex, nlex, body, nstk, best, refp);
   }
 }
 
-/** Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none). */
-function xaScanPreDefunHo(f) {
+/** Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`. */
+function xaScanPrePushParamPreds(ps, lex, stk) {
+  if ((pairp(ps) === null)) {
+    return stk;
+  } else {
+    const p = head(ps);
+    return xaScanPrePushParamPreds(tail(ps), lex, ((pairp(p) && pairp(tail(p)) && pairp(tail(tail(p)))) ? cons(cons(nth(2n, p), lex), stk) : stk));
+  }
+}
+
+/** Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`. */
+function xaScanPrePushRetPred(hdr, sig, st, lex, stk) {
+  if ((head(sig) === null)) {
+    return stk;
+  } else {
+    const tps = (pairp(hdr) ? nth(2n, xaParseFnHdr(hdr, "Function error")) : null);
+    const tpset = ((tps === null) ? null : xaStrListToAvl(tps, null));
+    const sp = xaSplitRetRefinementTp(nth(1n, sig), st, true, tpset);
+    if ((tail(sp) === null)) {
+      return stk;
+    } else {
+      return cons(cons(tail(sp), xaAvlPut("result", true, lex)), stk);
+    }
+  }
+}
+
+/** Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements. */
+function xaScanPreDefunHoIn(f, st, ccp) {
   if ((!(pairp(tail(f)) && pairp(tail(tail(f))) && pairp(tail(tail(tail(f))))))) {
     return 0n;
   } else {
     const sig = xaSplitDefunSig(tail(tail(tail(f))));
     const lex0 = xaScanPreAddSyms(nth(2n, f), null);
-    return xaScanPreHoLoop(xaNtGrefPushPol(nth(4n, sig), lex0, null), 0n);
+    const b0 = xaScanPreHoLoop(xaNtGrefPushPol(nth(4n, sig), lex0, null), 0n, null);
+    if (((ccp === null) || al_equal(b0, 3n))) {
+      return b0;
+    } else {
+      const rstk = xaScanPrePushRetPred(nth(1n, f), sig, st, lex0, xaScanPrePushParamPreds(nth(2n, f), lex0, null));
+      if ((rstk === null)) {
+        return b0;
+      } else {
+        return xaScanPreHoLoop(rstk, b0, true);
+      }
+    }
   }
+}
+
+/** Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none). */
+function xaScanPreDefunHo(f) {
+  return xaScanPreDefunHoIn(f, null, null);
 }
 
 /** Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`. */
@@ -579,13 +670,15 @@ function xaScanPreMetasLoop(forms, mod, instd, genleft, strictP) {
       } else if (((hasg === null) && al_truthy(xaScanPreDefunHasParamP(f, st)))) {
         const mod2 = xaScanPreMarkGen(mod1);
         const mod3 = (
-          ((instd === null) && (hasla === null) && al_equal(xaScanPreDefunHo(f), 3n))
+          ((instd === null) &&
+            (hasla === null) &&
+            al_equal(xaScanPreDefunHoIn(f, st, xaCmodContractsP(mod1)), 3n))
             ? xaScanPreMarkLetAnn(mod2)
             : mod2
         );
         return xaScanPreMetasLoop(tail(forms), mod3, instd, ngl, strictP);
       } else if ((instd === null)) {
-        const hk = xaScanPreDefunHo(f);
+        const hk = xaScanPreDefunHoIn(f, st, xaCmodContractsP(mod1));
         if (al_equal(hk, 3n)) {
           return xaScanPreMetasLoop(tail(forms), xaScanPreMarkLetAnn(mod1), instd, ngl, strictP);
         } else if (al_truthy(hasg)) {
@@ -606,7 +699,7 @@ function xaScanPreMetasLoop(forms, mod, instd, genleft, strictP) {
       const hasg = ((!(st === null)) ? xaSbHasP(" ?has_gen", st) : null);
       const hasla = ((!(st === null)) ? xaSbHasP(" ?has_let_ann", st) : null);
       if (((instd === null) && ((hasg === null) || (hasla === null)))) {
-        const hk = xaScanPreHoLoop([cons(f, null)], 0n);
+        const hk = xaScanPreHoLoop([cons(f, null)], 0n, null);
         if (al_equal(hk, 3n)) {
           return xaScanPreMetasLoop(tail(forms), xaScanPreMarkLetAnn(mod), instd, 0n, strictP);
         } else if (al_truthy(hasg)) {

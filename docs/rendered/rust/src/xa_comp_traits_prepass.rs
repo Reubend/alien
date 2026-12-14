@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 159 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 163 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -254,9 +254,37 @@ pub fn xa_scan_pre_has_typed_p(stk: Val) -> Val {
     }
 }
 
+/// Pushes reachable short-circuit operands of `and` (`stop-t` = `nil`) or `or` (`stop-t` = `t`) inside a refinement
+/// predicate onto `rem`, returning `(t . nil)` if any pruned dead tail holds a typed binder or `(nil . new-stk)` else.
+pub fn xa_scan_pre_ho_sc(args: Val, lex: Val, stop_t: Val, rem: Val) -> Val {
+    if pairp(args).is_none() {
+        cons(None, rem)
+    } else {
+        let a = head(args);
+        let tl = tail(args);
+        if al_truthy(&(if al_truthy(&(stop_t)) {
+            ((a == true) && (xa_sb_has_p("t", lex)).is_none())
+        } else {
+            a.is_none()
+        })) {
+            if (pairp(tl) &&
+                al_truthy(&(xa_asm_proper_list_p(tl))) &&
+                al_truthy(&(xa_scan_pre_has_typed_p(tl)))) {
+                cons(true, None)
+            } else {
+                cons(None, rem)
+            }
+        } else {
+            xa_scan_pre_ho_sc(tl, lex, stop_t, cons(cons(a, lex), rem))
+        }
+    }
+}
+
 /// Explicit-stack scan classifying user higher-order constructs: `3` for typed lambda/mv-let, `2` for strong HO,
 /// `1` for soft HO, `0` for none; keeps scanning past `2` so nested typed binders still trigger `" ?has_gen"`.
-pub fn xa_scan_pre_ho_loop(stk: Val, best: Val) -> Val {
+/// When `refp` is true (scanning refinement predicates), dead constant branches of `and`/`or`/`if` do not promote HO
+/// while still scanning for nested typed binders that require annotation stripping.
+pub fn xa_scan_pre_ho_loop(stk: Val, best: Val, refp: Val) -> Val {
     if stk.is_none() {
         best
     } else {
@@ -265,33 +293,63 @@ pub fn xa_scan_pre_ho_loop(stk: Val, best: Val) -> Val {
         let e = head(it);
         let lex = tail(it);
         if pairp(e).is_none() {
-            xa_scan_pre_ho_loop(rem, best)
+            xa_scan_pre_ho_loop(rem, best, refp)
         } else {
             let hd = head(e);
             let args = tail(e);
             if symbolp(hd).is_none() {
                 let nb = (if (pairp(hd) && symbolp(head(hd)) && (head(hd).to_string() == "lambda")) { (if (best < 2) { 2 } else { best }) } else { (if (best < 1) { 1 } else { best }) });
-                xa_scan_pre_ho_loop(cons(cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb)
+                xa_scan_pre_ho_loop(cons(cons(hd, lex), xa_nt_gref_push_pol(args, lex, rem)), nb, refp)
             } else {
                 let hn = xa_bi_name(hd.to_string());
                 if ((hn == "quote") || (hn == "__xa_vec_lit")) {
-                    xa_scan_pre_ho_loop(rem, best)
+                    xa_scan_pre_ho_loop(rem, best, refp)
                 } else if al_truthy(&(xa_rec_kw_put_p(hn, args))) {
                     3
                 } else if (hn == "xa-try") {
                     if al_truthy(&(xa_scan_pre_has_typed_p(args))) {
                         3
                     } else {
-                        xa_scan_pre_ho_loop(rem, best)
+                        xa_scan_pre_ho_loop(rem, best, refp)
                     }
                 } else if ((hn == "funcall") ||
                     (hn == "pfold") ||
                     (hn == "pmap") ||
                     (hn == "pmap-vec") ||
                     (hn == "map-fold")) {
-                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (if (best < 2) { 2 } else { best }))
+                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (if (best < 2) { 2 } else { best }), refp)
                 } else if (!((xa_sb_has_p(hd.to_string(), lex)).is_none())) {
-                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (if (best < 2) { 2 } else { best }))
+                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (if (best < 2) { 2 } else { best }), refp)
+                } else if (al_truthy(&(refp)) && ((hn == "and") || (hn == "or"))) {
+                    let sr = xa_scan_pre_ho_sc(args, lex, (hn == "or"), rem);
+                    if al_truthy(&(head(sr))) {
+                        3
+                    } else {
+                        xa_scan_pre_ho_loop(tail(sr), best, refp)
+                    }
+                } else if (al_truthy(&(refp)) &&
+                    (hn == "if") &&
+                    pairp(args) &&
+                    pairp(tail(args)) &&
+                    (head(args).is_none() || ((head(args) == true) && (xa_sb_has_p("t", lex)).is_none()))) {
+                    let has_els = pairp(tail(tail(args)));
+                    let live = if head(args).is_none() {
+                        (if al_truthy(&(has_els)) { nth(2, args) } else { None })
+                    } else {
+                        nth(1, args)
+                    };
+                    let dead = (if head(args).is_none() { nth(1, args) } else { (if al_truthy(&(has_els)) { nth(2, args) } else { None }) });
+                    let has_dead = (if head(args).is_none() { true } else { has_els });
+                    let nb = (if (has_els.is_none() && (best < 1)) { 1 } else { best });
+                    if (al_truthy(&(has_dead)) && al_truthy(&(xa_scan_pre_has_typed_p(vec![dead])))) {
+                        3
+                    } else {
+                        xa_scan_pre_ho_loop(if ((!head(args).is_none()) || al_truthy(&(has_els))) {
+                            cons(cons(live, lex), rem)
+                        } else {
+                            rem
+                        }, nb, refp)
+                    }
                 } else if (hn == "lambda") {
                     if pairp(args) {
                         let lh = xa_parse_lambda_hdr(args);
@@ -299,50 +357,50 @@ pub fn xa_scan_pre_ho_loop(stk: Val, best: Val) -> Val {
                             3
                         } else {
                             let nlex = xa_scan_pre_add_syms(nth(1, lh), lex);
-                            xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, lh), nlex, rem), (if (best < 1) { 1 } else { best }))
+                            xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, lh), nlex, rem), (if (best < 1) { 1 } else { best }), refp)
                         }
                     } else {
-                        xa_scan_pre_ho_loop(rem, (if (best < 1) { 1 } else { best }))
+                        xa_scan_pre_ho_loop(rem, (if (best < 1) { 1 } else { best }), refp)
                     }
                 } else if ((hn == "let") || (hn == "let*")) {
                     if pairp(args).is_none() {
-                        xa_scan_pre_ho_loop(rem, best)
+                        xa_scan_pre_ho_loop(rem, best, refp)
                     } else {
-                        xa_scan_pre_ho_let(head(args), (hn == "let*"), lex, lex, tail(args), rem, best)
+                        xa_scan_pre_ho_let(head(args), (hn == "let*"), lex, lex, tail(args), rem, best, refp)
                     }
                 } else if (hn == "mv-let") {
                     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
-                        xa_scan_pre_ho_loop(rem, best)
+                        xa_scan_pre_ho_loop(rem, best, refp)
                     } else if al_truthy(&(xa_pure_typed_binder_p(head(args)))) {
                         3
                     } else {
                         let nlex = xa_scan_pre_add_syms(head(args), lex);
-                        xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), xa_nt_gref_push_pol(tail(tail(args)), nlex, rem)), best)
+                        xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), xa_nt_gref_push_pol(tail(tail(args)), nlex, rem)), best, refp)
                     }
                 } else if (hn == "case") {
                     if pairp(args).is_none() {
-                        xa_scan_pre_ho_loop(rem, best)
+                        xa_scan_pre_ho_loop(rem, best, refp)
                     } else {
-                        xa_scan_pre_ho_loop(cons(cons(head(args), lex), xa_scan_pre_push_case(tail(args), lex, rem)), best)
+                        xa_scan_pre_ho_loop(cons(cons(head(args), lex), xa_scan_pre_push_case(tail(args), lex, rem)), best, refp)
                     }
                 } else if (hn == "cond") {
-                    xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best)
+                    xa_scan_pre_ho_loop(xa_scan_pre_push_cond(args, lex, rem), best, refp)
                 } else if ((hn == "if") && pairp(args) && pairp(tail(args)) && tail(tail(args)).is_none()) {
-                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (if (best < 1) { 1 } else { best }))
+                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), (if (best < 1) { 1 } else { best }), refp)
                 } else if (hn == "__xa_uniq") {
                     if pairp(tail(args)) {
-                        xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best)
+                        xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best, refp)
                     } else {
-                        xa_scan_pre_ho_loop(rem, best)
+                        xa_scan_pre_ho_loop(rem, best, refp)
                     }
                 } else if (hn == "__xa_setq") {
                     if pairp(tail(args)) {
-                        xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best)
+                        xa_scan_pre_ho_loop(cons(cons(nth(1, args), lex), rem), best, refp)
                     } else {
-                        xa_scan_pre_ho_loop(rem, best)
+                        xa_scan_pre_ho_loop(rem, best, refp)
                     }
                 } else {
-                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best)
+                    xa_scan_pre_ho_loop(xa_nt_gref_push_pol(args, lex, rem), best, refp)
                 }
             }
         }
@@ -381,28 +439,73 @@ pub fn xa_scan_pre_push_cond(cls: Val, lex: Val, stk: Val) -> Val {
 }
 
 /// Pushes `let`/`let*` initializers and body onto the higher-order pre-scan stack with accurate local scoping.
-pub fn xa_scan_pre_ho_let(bnds: Val, isstar: Val, olex: Val, clex: Val, body: Val, stk: Val, best: Val) -> Val {
+pub fn xa_scan_pre_ho_let(bnds: Val, isstar: Val, olex: Val, clex: Val, body: Val, stk: Val, best: Val, refp: Val) -> Val {
     if pairp(bnds).is_none() {
-        xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best)
+        xa_scan_pre_ho_loop(xa_nt_gref_push_pol(body, clex, stk), best, refp)
     } else {
         let b = head(bnds);
         let vn = (if pairp(b) { xa_mac_bnd_var(b) } else { None });
         let nlex = (if symbolp(vn) { xa_avl_put(vn.to_string(), true, clex) } else { clex });
         let evallex = (if al_truthy(&(isstar)) { clex } else { olex });
         let nstk = (if (pairp(b) && pairp(tail(b))) { cons(cons(nth(1, b), evallex), stk) } else { stk });
-        xa_scan_pre_ho_let(tail(bnds), isstar, olex, nlex, body, nstk, best)
+        xa_scan_pre_ho_let(tail(bnds), isstar, olex, nlex, body, nstk, best, refp)
     }
 }
 
-/// Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-pub fn xa_scan_pre_defun_ho(f: Val) -> Val {
+/// Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+pub fn xa_scan_pre_push_param_preds(ps: Val, lex: Val, stk: Val) -> Val {
+    if pairp(ps).is_none() {
+        stk
+    } else {
+        let p = head(ps);
+        xa_scan_pre_push_param_preds(tail(ps), lex, if (pairp(p) && pairp(tail(p)) && pairp(tail(tail(p)))) {
+            cons(cons(nth(2, p), lex), stk)
+        } else {
+            stk
+        })
+    }
+}
+
+/// Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+pub fn xa_scan_pre_push_ret_pred(hdr: Val, sig: Val, st: Val, lex: Val, stk: Val) -> Val {
+    if head(sig).is_none() {
+        stk
+    } else {
+        let tps = (if pairp(hdr) { nth(2, xa_parse_fn_hdr(hdr, "Function error")) } else { None });
+        let tpset = (if tps.is_none() { None } else { xa_str_list_to_avl(tps, None) });
+        let sp = xa_split_ret_refinement_tp(nth(1, sig), st, true, tpset);
+        if tail(sp).is_none() {
+            stk
+        } else {
+            cons(cons(tail(sp), xa_avl_put("result", true, lex)), stk)
+        }
+    }
+}
+
+/// Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+pub fn xa_scan_pre_defun_ho_in(f: Val, st: Val, ccp: Val) -> Val {
     if (!(pairp(tail(f)) && pairp(tail(tail(f))) && pairp(tail(tail(tail(f)))))) {
         0
     } else {
         let sig = xa_split_defun_sig(tail(tail(tail(f))));
         let lex0 = xa_scan_pre_add_syms(nth(2, f), None);
-        xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, sig), lex0, None), 0)
+        let b0 = xa_scan_pre_ho_loop(xa_nt_gref_push_pol(nth(4, sig), lex0, None), 0, None);
+        if (ccp.is_none() || (b0 == 3)) {
+            b0
+        } else {
+            let rstk = xa_scan_pre_push_ret_pred(nth(1, f), sig, st, lex0, xa_scan_pre_push_param_preds(nth(2, f), lex0, None));
+            if rstk.is_none() {
+                b0
+            } else {
+                xa_scan_pre_ho_loop(rstk, b0, true)
+            }
+        }
     }
+}
+
+/// Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+pub fn xa_scan_pre_defun_ho(f: Val) -> Val {
+    xa_scan_pre_defun_ho_in(f, None, None)
 }
 
 /// Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
@@ -534,14 +637,16 @@ pub fn xa_scan_pre_metas_loop(forms: Val, mod_: Val, instd: Val, genleft: Val, s
                 xa_scan_pre_metas_loop(tail(forms), mod1, instd, ngl, strict_p)
             } else if (hasg.is_none() && al_truthy(&(xa_scan_pre_defun_has_param_p(f, st)))) {
                 let mod2 = xa_scan_pre_mark_gen(mod1);
-                let mod3 = if (instd.is_none() && hasla.is_none() && (xa_scan_pre_defun_ho(f) == 3)) {
+                let mod3 = if (instd.is_none() &&
+                        hasla.is_none() &&
+                        (xa_scan_pre_defun_ho_in(f, st, xa_cmod_contracts_p(mod1)) == 3)) {
                     xa_scan_pre_mark_let_ann(mod2)
                 } else {
                     mod2
                 };
                 xa_scan_pre_metas_loop(tail(forms), mod3, instd, ngl, strict_p)
             } else if instd.is_none() {
-                let hk = xa_scan_pre_defun_ho(f);
+                let hk = xa_scan_pre_defun_ho_in(f, st, xa_cmod_contracts_p(mod1));
                 if (hk == 3) {
                     xa_scan_pre_metas_loop(tail(forms), xa_scan_pre_mark_let_ann(mod1), instd, ngl, strict_p)
                 } else if al_truthy(&(hasg)) {
@@ -562,7 +667,7 @@ pub fn xa_scan_pre_metas_loop(forms: Val, mod_: Val, instd: Val, genleft: Val, s
             let hasg = (if (!st.is_none()) { xa_sb_has_p(" ?has_gen", st) } else { None });
             let hasla = (if (!st.is_none()) { xa_sb_has_p(" ?has_let_ann", st) } else { None });
             if (instd.is_none() && (hasg.is_none() || hasla.is_none())) {
-                let hk = xa_scan_pre_ho_loop(vec![cons(f, None)], 0);
+                let hk = xa_scan_pre_ho_loop(vec![cons(f, None)], 0, None);
                 if (hk == 3) {
                     xa_scan_pre_metas_loop(tail(forms), xa_scan_pre_mark_let_ann(mod_), instd, 0, strict_p)
                 } else if al_truthy(&(hasg)) {
