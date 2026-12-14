@@ -485,6 +485,7 @@ xa_air_reserved_clause_p(Hd) ->
         (Hd =:= "abi") orelse
         (Hd =:= "fma3") orelse
         (Hd =:= "f16c") orelse
+        (Hd =:= "sse41") orelse
         (Hd =:= "fpre") orelse
         (Hd =:= "nz") orelse
         (Hd =:= "u32")).

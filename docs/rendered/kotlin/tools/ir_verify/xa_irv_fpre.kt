@@ -518,6 +518,7 @@ private fun xavFpCheckGroundedDobjs(dobjs: List<Any?>, m: Map<Any?, Any?>, dv: L
     val fma = m["rt_has_avx2_fma"]
     val f16 = m["rt_has_f16c"]
     val sha = m["rt_has_sha_ni"]
+    val s41 = m["rt_has_sse41"]
     val rs = m["rt_static_roots_start"]
     val re = m["rt_static_roots_end"]
     when {
@@ -536,9 +537,21 @@ private fun xavFpCheckGroundedDobjs(dobjs: List<Any?>, m: Map<Any?, Any?>, dv: L
         (sha == null || !(sha.first == gSha) || !(sha.second == 8L)) -> {
             return "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address"
         }
+        (s41 != null &&
+            (!(s41.second == 8L) ||
+                !((s41.first and 7L) == 0L) ||
+                s41.first < dv ||
+                (s41.first + 8L) > fbEnd ||
+                s41.first == gFma ||
+                s41.first == gF16 ||
+                s41.first == gSha)) -> {
+            return "data-objs invalid rt_has_sse41 guard flag entry"
+        }
         (pairp(rs) &&
             pairp(re) &&
-            ((gFma >= rs.first && gFma < re.first) || (gF16 >= rs.first && gF16 < re.first))) -> {
+            ((gFma >= rs.first && gFma < re.first) ||
+                (gF16 >= rs.first && gF16 < re.first) ||
+                (s41 != null && s41.first >= rs.first && s41.first < re.first))) -> {
             return "guard flag lies inside GC static root range"
         }
         else -> {
@@ -570,13 +583,13 @@ private fun xavFpInDataObjsP(ranges: List<Any?>, va: Long): Boolean {
 }
 
 // Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
-private fun xavFpScanSLoop(elf: String, doff: Long, dv: Long, j: Long, end: Long, iv: List<Any?>, niv: Long, vbase: Long, textEnd: Long, gFma: Long, gF16: Long, acc: List<Any?>): List<Any?> {
+private fun xavFpScanSLoop(elf: String, doff: Long, dv: Long, j: Long, end: Long, iv: List<Any?>, niv: Long, vbase: Long, textEnd: Long, gFma: Long, gF16: Long, gS41: Long, acc: List<Any?>): List<Any?> {
     if (j >= end) {
         return listOf("", reverse(acc))
     } else {
         val w = xavFpU64(elf, doff + j)
         when {
-            (xavFpInFlagP(w, gFma) || xavFpInFlagP(w, gF16)) -> {
+            (xavFpInFlagP(w, gFma) || xavFpInFlagP(w, gF16) || (gS41 > 0L && xavFpInFlagP(w, gS41))) -> {
                 return listOf("data word at " + (dv + j).toString() + " names a guard flag address", null)
             }
             (w >= vbase && w < (vbase + 192L)) -> {
@@ -599,12 +612,13 @@ private fun xavFpScanSLoop(elf: String, doff: Long, dv: Long, j: Long, end: Long
                         textEnd,
                         gFma,
                         gF16,
+                        gS41,
                         Pair(listOf(dv + j, it[0], w), acc)
                     )
                 }
             }
             else -> {
-                return xavFpScanSLoop(elf, doff, dv, j + 8L, end, iv, niv, vbase, textEnd, gFma, gF16, acc)
+                return xavFpScanSLoop(elf, doff, dv, j + 8L, end, iv, niv, vbase, textEnd, gFma, gF16, gS41, acc)
             }
         }
     }
@@ -1271,8 +1285,10 @@ private fun xavFpDec0f(s: String, p0: Long, p2: Long, end: Long, pc: Long, rexR:
                 if (p3 >= end) {
                     return listOf(-1L, "other", 0L, 0L, null, 0L, null, null, listOf("kill-all"))
                 } else {
+                    val op3 = s[p3.toInt()]
                     val mr = xavFpDecModrm(s, p3 + 1L, end, rexR, rexB)
                     val pe = if (op == 58L) mr[0] + 1L else mr[0]
+                    val fpx = if (op == 58L && op3 == 11L) "sse41" else null
                     if (mr[0] < 0L || pe > end) {
                         return listOf(-1L, "other", 0L, 0L, null, 0L, null, null, listOf("kill-all"))
                     } else {
@@ -1284,7 +1300,7 @@ private fun xavFpDec0f(s: String, p0: Long, p2: Long, end: Long, pc: Long, rexR:
                             if (mr[4] != null) "read" else null,
                             if (mr[4] != null) (pc + (pe - p0)) + mr[5] else 0L,
                             null,
-                            null,
+                            fpx,
                             listOf("kill-all")
                         )
                     }
@@ -2195,13 +2211,13 @@ private fun xavFpParseItems(xs: List<Any?>, elf: String, vbase: Long, textEnd: L
 
 // Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 // and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
-private fun xavFpCheckImms(imms: List<Any?>, nm: String, pc: Long, iv: List<Any?>, niv: Long, detSt: Long, detEn: Long, vbase: Long, textEnd: Long, gFma: Long, gF16: Long, cedges: List<Any?>): Pair<String, List<Any?>> {
+private fun xavFpCheckImms(imms: List<Any?>, nm: String, pc: Long, iv: List<Any?>, niv: Long, detSt: Long, detEn: Long, vbase: Long, textEnd: Long, gFma: Long, gF16: Long, gS41: Long, cedges: List<Any?>): Pair<String, List<Any?>> {
     if (imms == null) {
         return Pair("", cedges)
     } else {
         val v = imms.first
         when {
-            (xavFpInFlagP(v, gFma) || xavFpInFlagP(v, gF16)) -> {
+            (xavFpInFlagP(v, gFma) || xavFpInFlagP(v, gF16) || (gS41 > 0L && xavFpInFlagP(v, gS41))) -> {
                 return Pair(nm + "@" + pc.toString() + ": immediate operand lies in guard flag word [G, G+8)", null)
             }
             (v >= (vbase + 192L) && v < (vbase + textEnd)) -> {
@@ -2226,13 +2242,17 @@ private fun xavFpCheckImms(imms: List<Any?>, nm: String, pc: Long, iv: List<Any?
                             textEnd,
                             gFma,
                             gF16,
+                            gS41,
                             Pair(listOf("imm-addr", tit[0], pc), cedges)
                         )
                     }
                 }
             }
             else -> {
-                return xavFpCheckImms(imms.second, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
+                return xavFpCheckImms(
+                    imms.second, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16,
+                    gS41, cedges
+                )
             }
         }
     }
@@ -2241,7 +2261,7 @@ private fun xavFpCheckImms(imms: List<Any?>, nm: String, pc: Long, iv: List<Any?
 // Inspect all decoded instructions of one item: check immediates, exclusive flag writes/lea, RW data-objs,
 // detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 // Returns `#(err m-edges closure-edges interior-entries)`.
-private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long, n: Long, it: List<Any?>, iv: List<Any?>, niv: Long, detSt: Long, detEn: Long, sseSt: Long, vbase: Long, textEnd: Long, dv: Long, rwEnd: Long, gFma: Long, gF16: Long, dranges: List<Any?>, edges: List<Any?>, cedges: List<Any?>, entries: List<Any?>): List<Any?> {
+private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long, n: Long, it: List<Any?>, iv: List<Any?>, niv: Long, detSt: Long, detEn: Long, sseSt: Long, vbase: Long, textEnd: Long, dv: Long, rwEnd: Long, gFma: Long, gF16: Long, gS41: Long, dranges: List<Any?>, edges: List<Any?>, cedges: List<Any?>, entries: List<Any?>): List<Any?> {
     if (i >= n) {
         return listOf("", reverse(edges), reverse(cedges), entries)
     } else {
@@ -2257,7 +2277,8 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
         val ist = it[2]
         val ien = it[3]
         val detP = ist == detSt
-        val ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
+        val s41DetP = (it[1] == "stub" && nm == "m4b_detect_sse41")
+        val ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges)
         when {
             !(ir.first == "") -> {
                 return listOf(ir.first, null, null, null)
@@ -2270,6 +2291,19 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
                 (rk == "lea" ||
                     (!(detP != null) && rk == "write") ||
                     (!(detP != null) && !(rk == "load" || rk == "cmp0" || rk == "test")))) -> {
+                return listOf(
+                    nm + "@" + pc.toString() + ": forbidden RIP-relative access to guard flag (" + rk.toString() + ")",
+                    null,
+                    null,
+                    null
+                )
+            }
+            (rk != null &&
+                gS41 > 0L &&
+                xavFpOverlapFlagP(ra, 8L, gS41) &&
+                (rk == "lea" ||
+                    (!(s41DetP != null) && rk == "write") ||
+                    (!(s41DetP != null) && !(rk == "load" || rk == "cmp0" || rk == "test")))) -> {
                 return listOf(
                     nm + "@" + pc.toString() + ": forbidden RIP-relative access to guard flag (" + rk.toString() + ")",
                     null,
@@ -2342,6 +2376,7 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
                                     rwEnd,
                                     gFma,
                                     gF16,
+                                    gS41,
                                     dranges,
                                     Pair(listOf("call", nm, pc), edges),
                                     ir.second,
@@ -2366,6 +2401,7 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
                                     rwEnd,
                                     gFma,
                                     gF16,
+                                    gS41,
                                     dranges,
                                     edges,
                                     ir.second,
@@ -2425,6 +2461,7 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
                                     rwEnd,
                                     gFma,
                                     gF16,
+                                    gS41,
                                     dranges,
                                     Pair(listOf(ek, tit[0], pc), edges),
                                     ir.second,
@@ -2464,6 +2501,7 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
                         rwEnd,
                         gFma,
                         gF16,
+                        gS41,
                         dranges,
                         e1,
                         ir.second,
@@ -2489,6 +2527,7 @@ private fun xavFpCheckItemInsts(insts: List<Any?>, o2i: Map<Any?, Any?>, i: Long
                     rwEnd,
                     gFma,
                     gF16,
+                    gS41,
                     dranges,
                     edges,
                     ir.second,
@@ -2558,7 +2597,7 @@ private fun xavFpCallOkMap(iv: List<Any?>, i: Long, n: Long, m: Map<Any?, Any?>)
 // Strict allowlist step of abstract state `st = #(gmask regs slots cc-flag)` across one decoded instruction `ins`.
 // Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 // direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
-private fun xavFpStepState(st: List<Any?>, ins: List<Any?>, gFma: Long, gF16: Long, callOkM: Map<Any?, Any?>): List<Any?> {
+private fun xavFpStepState(st: List<Any?>, ins: List<Any?>, gFma: Long, gF16: Long, gS41: Long, callOkM: Map<Any?, Any?>): List<Any?> {
     val gm = st[0]
     val rm = st[1]
     val sm = st[2]
@@ -2582,6 +2621,9 @@ private fun xavFpStepState(st: List<Any?>, ins: List<Any?>, gFma: Long, gF16: Lo
                         }
                         addr == gF16 -> {
                             2L
+                        }
+                        (gS41 > 0L && addr == gS41) -> {
+                            3L
                         }
                         else -> {
                             0L
@@ -2627,6 +2669,9 @@ private fun xavFpStepState(st: List<Any?>, ins: List<Any?>, gFma: Long, gF16: Lo
                             }
                             nth(1L, rop) == gF16 -> {
                                 2L
+                            }
+                            (gS41 > 0L && nth(1L, rop) == gS41) -> {
+                                3L
                             }
                             else -> {
                                 0L
@@ -2696,7 +2741,7 @@ private fun xavFpPropEdge(dst: Long, st: List<Any?>, states: List<Any?>, wl: Lis
 }
 
 // Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
-private fun xavFpGuardWl(wl: List<Any?>, insts: List<Any?>, n: Long, o2i: Map<Any?, Any?>, states: List<Any?>, gFma: Long, gF16: Long, callOkM: Map<Any?, Any?>): List<Any?> {
+private fun xavFpGuardWl(wl: List<Any?>, insts: List<Any?>, n: Long, o2i: Map<Any?, Any?>, states: List<Any?>, gFma: Long, gF16: Long, gS41: Long, callOkM: Map<Any?, Any?>): List<Any?> {
     if (wl == null) {
         return states
     } else {
@@ -2707,15 +2752,16 @@ private fun xavFpGuardWl(wl: List<Any?>, insts: List<Any?>, n: Long, o2i: Map<An
         val kd = ins[2]
         val tgt = ins[3]
         val cc = ins[4]
-        val st1 = xavFpStepState(st, ins, gFma, gF16, callOkM)
+        val st1 = xavFpStepState(st, ins, gFma, gF16, gS41, callOkM)
         val fall = if (kd == "jmp" || kd == "ret" || kd == "trap" || kd == "ijmp") -1L else i + 1L
         val ti = if (kd == "jmp" || kd == "jcc") o2i.getOrDefault(tgt, -1L) else -1L
         val ccF = st[3]
-        val stT = if (kd == "jcc" && cc == 5L && ccF > 0L) listOf(st1[0] or ccF, st1[1], st1[2], 0L) else st1
-        val stF = if (kd == "jcc" && cc == 4L && ccF > 0L) listOf(st1[0] or ccF, st1[1], st1[2], 0L) else st1
+        val gbit = if (ccF > 0L) 1L shl (ccF - 1L) else 0L
+        val stT = if (kd == "jcc" && cc == 5L && gbit > 0L) listOf(st1[0] or gbit, st1[1], st1[2], 0L) else st1
+        val stF = if (kd == "jcc" && cc == 4L && gbit > 0L) listOf(st1[0] or gbit, st1[1], st1[2], 0L) else st1
         val r1 = if (fall >= 0L) xavFpPropEdge(fall, stF, states, rem) else Pair(states, rem)
         val r2 = if (ti >= 0L) xavFpPropEdge(ti, stT, r1.first, r1.second) else r1
-        return xavFpGuardWl(r2.second, insts, n, o2i, r2.first, gFma, gF16, callOkM)
+        return xavFpGuardWl(r2.second, insts, n, o2i, r2.first, gFma, gF16, gS41, callOkM)
     }
 }
 
@@ -2751,6 +2797,12 @@ private fun xavFpCheckItemFpx(insts: List<Any?>, states: List<Any?>, i: Long, n:
             (fpx == "f16c" && (gm and 2L) == 0L) -> {
                 return listOf(
                     nm + "@" + ins[0].toString() + ": unguarded F16C instruction (never excused by fpre)",
+                    null
+                )
+            }
+            (fpx == "sse41" && (gm and 4L) == 0L) -> {
+                return listOf(
+                    nm + "@" + ins[0].toString() + ": unguarded SSE4.1 roundsd instruction (never excused by fpre)",
                     null
                 )
             }
@@ -3417,7 +3469,7 @@ private fun xavFpCheckCodePtrArith(nm: String, kdItem: Any?, insts: List<Any?>, 
 }
 
 // Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
-private fun xavFpDecodeAll(iv: List<Any?>, i: Long, n: Long, elf: String, vbase: Long, textEnd: Long, dv: Long, rwEnd: Long, detSt: Long, detEn: Long, sseSt: Long, gFma: Long, gF16: Long, dranges: List<Any?>, airM: Map<Any?, Any?>, ulbl: Map<Any?, Any?>, iset: Map<Any?, Any?>, instsV: List<Any?>, o2iV: List<Any?>, edgesV: List<Any?>, cedgesV: List<Any?>, entM: Map<Any?, Any?>): List<Any?> {
+private fun xavFpDecodeAll(iv: List<Any?>, i: Long, n: Long, elf: String, vbase: Long, textEnd: Long, dv: Long, rwEnd: Long, detSt: Long, detEn: Long, sseSt: Long, gFma: Long, gF16: Long, gS41: Long, dranges: List<Any?>, airM: Map<Any?, Any?>, ulbl: Map<Any?, Any?>, iset: Map<Any?, Any?>, instsV: List<Any?>, o2iV: List<Any?>, edgesV: List<Any?>, cedgesV: List<Any?>, entM: Map<Any?, Any?>): List<Any?> {
     if (i >= n) {
         return listOf("", instsV, o2iV, edgesV, cedgesV, entM)
     } else {
@@ -3435,7 +3487,7 @@ private fun xavFpDecodeAll(iv: List<Any?>, i: Long, n: Long, elf: String, vbase:
             val o2i = dr[2]
             val cr = xavFpCheckItemInsts(
                 insV, o2i, 0L, insV.size, it, iv, n, detSt, detEn, sseSt, vbase, textEnd,
-                dv, rwEnd, gFma, gF16, dranges, null, null, null
+                dv, rwEnd, gFma, gF16, gS41, dranges, null, null, null
             )
             if (!(cr[0] == "")) {
                 return listOf(cr[0], instsV, o2iV, edgesV, cedgesV, entM)
@@ -3494,6 +3546,7 @@ private fun xavFpDecodeAll(iv: List<Any?>, i: Long, n: Long, elf: String, vbase:
                             sseSt,
                             gFma,
                             gF16,
+                            gS41,
                             dranges,
                             airM,
                             ulbl,
@@ -3541,8 +3594,8 @@ private fun xavFpSEntries(scanS: List<Any?>, iv: List<Any?>, niv: Long, detSt: L
     }
 }
 
-// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry).
-private fun xavFpRunGuards(iv: List<Any?>, i: Long, n: Long, instsV: List<Any?>, o2iV: List<Any?>, entM: Map<Any?, Any?>, gFma: Long, gF16: Long, callOkM: Map<Any?, Any?>, statesV: List<Any?>, p0: Map<Any?, Any?>): List<Any?> {
+// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
+private fun xavFpRunGuards(iv: List<Any?>, i: Long, n: Long, instsV: List<Any?>, o2iV: List<Any?>, entM: Map<Any?, Any?>, gFma: Long, gF16: Long, gS41: Long, callOkM: Map<Any?, Any?>, statesV: List<Any?>, p0: Map<Any?, Any?>): List<Any?> {
     if (i >= n) {
         return listOf("", statesV, p0)
     } else {
@@ -3557,7 +3610,7 @@ private fun xavFpRunGuards(iv: List<Any?>, i: Long, n: Long, instsV: List<Any?>,
         if (!(r1[0] == "")) {
             return listOf(r1[0], statesV, p0)
         } else {
-            val sts1 = xavFpGuardWl(r1[2], insV, ni, o2i, r1[1], gFma, gF16, callOkM)
+            val sts1 = xavFpGuardWl(r1[2], insV, ni, o2i, r1[1], gFma, gF16, gS41, callOkM)
             val fr = xavFpCheckItemFpx(insV, sts1, 0L, ni, nm, null)
             val hwAvx2 = (it[1] == "stub" && xavFpHwAvx2StubP(nm))
             if (!(fr[0] == "")) {
@@ -3572,6 +3625,7 @@ private fun xavFpRunGuards(iv: List<Any?>, i: Long, n: Long, instsV: List<Any?>,
                     entM,
                     gFma,
                     gF16,
+                    gS41,
                     callOkM,
                     vecSet(statesV, i, sts1),
                     if (fr[1] != null && !(hwAvx2 != null)) (p0 + (nm to true)) else p0
@@ -3883,6 +3937,7 @@ private fun xavFpreVerifyImageBody(elf: String, form0: Any?, comp: String, td: S
                 if (!(gerr == "")) {
                     return gerr
                 } else {
+                    val s41O = `do`[1]["rt_has_sse41"]
                     return xavFpreVerifyImageTail(
                         elf,
                         form0,
@@ -3897,6 +3952,7 @@ private fun xavFpreVerifyImageBody(elf: String, form0: Any?, comp: String, td: S
                         detIt,
                         gFma,
                         gF16,
+                        if (pairp(s41O)) s41O.first else 0L,
                         sseSt,
                         `do`[2],
                         drefsCl,
@@ -3912,7 +3968,7 @@ private fun xavFpreVerifyImageBody(elf: String, form0: Any?, comp: String, td: S
 }
 
 // Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
-private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv: Long, vbase: Long, textEnd: Long, dataOff: Long, dv: Long, dataFilesz: Long, rwEnd: Long, detIt: List<Any?>, gFma: Long, gF16: Long, sseSt: Long, dranges: List<Any?>, drefsCl: Any?, rootsCl: Any?, coreR: List<Any?>, errR: List<Any?>, fpreM: Map<Any?, Any?>): String {
+private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv: Long, vbase: Long, textEnd: Long, dataOff: Long, dv: Long, dataFilesz: Long, rwEnd: Long, detIt: List<Any?>, gFma: Long, gF16: Long, gS41: Long, sseSt: Long, dranges: List<Any?>, drefsCl: Any?, rootsCl: Any?, coreR: List<Any?>, errR: List<Any?>, fpreM: Map<Any?, Any?>): String {
     val sr = xavFpScanSLoop(
         elf,
         dataOff,
@@ -3925,6 +3981,7 @@ private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv
         textEnd,
         gFma,
         gF16,
+        gS41,
         null
     )
     if (!(sr[0] == "")) {
@@ -3958,6 +4015,7 @@ private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv
                     sseSt,
                     gFma,
                     gF16,
+                    gS41,
                     dranges,
                     airM,
                     ulbl,
@@ -3986,6 +4044,7 @@ private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv
                             da[5],
                             gFma,
                             gF16,
+                            gS41,
                             callOkM,
                             List(niv.toInt()) { emptyList() },
                             emptyMap()
@@ -4055,6 +4114,7 @@ private fun xavFpUEval(nm: String, kd: Any?, raw: String): Pair<String, Boolean>
     val rwEnd = 4202496L
     val gFma = 4198464L
     val gF16 = 4198472L
+    val gS41 = 4198480L
     val detSt = 4194560L
     val detEn = 4195087L
     val sseSt = 4195100L
@@ -4067,7 +4127,7 @@ private fun xavFpUEval(nm: String, kd: Any?, raw: String): Pair<String, Boolean>
         it,
         listOf("xfn_target", "user", 4196352L, 4196416L, "target", "", null)
     )
-    val dranges = listOf(Pair(gFma, gFma + 8L), Pair(gF16, gF16 + 8L))
+    val dranges = listOf(Pair(gFma, gFma + 8L), Pair(gF16, gF16 + 8L), Pair(gS41, gS41 + 8L))
     val dr = xavFpDecodeItemLoop(elf, 1024L, 1024L + raw.length, vbase, 0L, emptyMap(), null)
     if (!(dr[0] == "")) {
         return Pair(dr[0], null)
@@ -4076,7 +4136,7 @@ private fun xavFpUEval(nm: String, kd: Any?, raw: String): Pair<String, Boolean>
         val o2i = dr[2]
         val cr = xavFpCheckItemInsts(
             insV, o2i, 0L, insV.size, it, iv, 3L, detSt, detEn, sseSt, vbase, textEnd,
-            dv, rwEnd, gFma, gF16, dranges, null, null, null
+            dv, rwEnd, gFma, gF16, gS41, dranges, null, null, null
         )
         if (!(cr[0] == "")) {
             return Pair(cr[0], null)
@@ -4095,6 +4155,7 @@ private fun xavFpUEval(nm: String, kd: Any?, raw: String): Pair<String, Boolean>
                     emptyMap(),
                     gFma,
                     gF16,
+                    gS41,
                     callOkM,
                     listOf(emptyList()),
                     emptyMap()
@@ -4161,9 +4222,12 @@ private fun xavFpUCallCases(st: Long, gFma: Long, tgt: Long, fmaRet: String): Li
 fun xavFpreDecoderUnitTests(): String {
     val st = 4195328L
     val gFma = 4198464L
+    val gF16 = 4198472L
+    val gS41 = 4198480L
     val detSt = 4194560L
     val tgt = 4196352L
     val fmaRet = xavFpUBytes(listOf(196L, 226L, 241L, 184L, 194L, 195L), null)
+    val s41Ret = xavFpUBytes(listOf(102L, 15L, 58L, 11L, 192L, 9L, 195L), null)
     val tailR11 = xavFpUBytes(listOf(77L, 133L, 219L, 117L, 1L, 195L), null) + fmaRet
     val tailRbx = xavFpUBytes(listOf(72L, 133L, 219L, 117L, 1L, 195L), null) + fmaRet
     val cPtra = xavFpUBytes(listOf(72L, 141L, 5L), null) + xavFpURel32(st + 7L, tgt) + xavFpUBytes(listOf(72L, 131L, 192L, 40L, 255L, 224L), null)
@@ -4180,6 +4244,8 @@ fun xavFpreDecoderUnitTests(): String {
     val cFsc = xavFpUBytes(listOf(100L, 72L, 131L, 61L), null) + xavFpURel32(st + 9L, gFma) + xavFpUBytes(listOf(0L, 117L, 1L, 195L), null) + fmaRet
     val cHb1 = xavFpUBytes(listOf(72L, 139L, 29L), null) + xavFpURel32(st + 7L, gFma) + xavFpUBytes(listOf(183L, 1L), null) + tailRbx
     val cHb2 = xavFpUBytes(listOf(72L, 139L, 29L), null) + xavFpURel32(st + 7L, gFma) + xavFpUBytes(listOf(128L, 199L, 1L), null) + tailRbx
+    val cS41Ok = xavFpUBytes(listOf(76L, 139L, 29L), null) + xavFpURel32(st + 7L, gS41) + xavFpUBytes(listOf(77L, 133L, 219L, 117L, 1L, 195L), null) + s41Ret
+    val cS41Bad = xavFpUBytes(listOf(76L, 139L, 29L), null) + xavFpURel32(st + 7L, gF16) + xavFpUBytes(listOf(77L, 133L, 219L, 117L, 1L, 195L), null) + s41Ret
     val cases = listOf(
         listOf("ptrarith", "xa_init_program", "stub", cPtra, "code-pointer arithmetic"),
         listOf("detarith", "xa_init_program", "stub", cDeta, "code-pointer arithmetic"),
@@ -4191,6 +4257,28 @@ fun xavFpreDecoderUnitTests(): String {
         listOf("gsload", "xa_init_program", "stub", cGsl, "forbidden RIP-relative access to guard flag"),
         listOf("fscmp", "xa_init_program", "stub", cFsc, "forbidden RIP-relative access to guard flag"),
         listOf("fma-stub", "xa_init_program", "stub", fmaRet, "contains forbidden FMA/F16C instruction"),
+        listOf(
+            "sse41-stub",
+            "xa_init_program",
+            "stub",
+            s41Ret,
+            "contains forbidden FMA/F16C instruction"
+        ),
+        listOf(
+            "sse41-roundsd-unguarded",
+            "xfn_u",
+            "user",
+            s41Ret,
+            "unguarded SSE4.1 roundsd instruction"
+        ),
+        listOf(
+            "sse41-roundsd-wrong-flag",
+            "xfn_u",
+            "user",
+            cS41Bad,
+            "unguarded SSE4.1 roundsd instruction"
+        ),
+        listOf("sse41-roundsd-guarded", "xfn_u", "user", cS41Ok, "GUARDED"),
         listOf(
             "avx2-vpaddq-unguarded",
             "xfn_u",

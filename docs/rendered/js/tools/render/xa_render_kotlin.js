@@ -1524,6 +1524,12 @@ function xarKtRenderStdBuiltin(hn, args, n, env, stbl) {
     return (xarKtWrapRecv(xarKtRenderExpr(head(args), env, stbl)) + ".toLong()");
   } else if ((al_equal(hn, "f64") && (n === 1n))) {
     return (xarKtWrapRecv(xarKtRenderExpr(head(args), env, stbl)) + ".toDouble()");
+  } else if ((al_equal(hn, "f64-floor") && (n === 1n))) {
+    return ("kotlin.math.floor(" + xarKtRenderExpr(head(args), env, stbl) + ")");
+  } else if ((al_equal(hn, "f64-ceil") && (n === 1n))) {
+    return ("kotlin.math.ceil(" + xarKtRenderExpr(head(args), env, stbl) + ")");
+  } else if ((al_equal(hn, "f64-trunc") && (n === 1n))) {
+    return ("kotlin.math.truncate(" + xarKtRenderExpr(head(args), env, stbl) + ")");
   } else if ((al_equal(hn, "cons") && (n === 2n))) {
     return ("Pair(" + xarKtRenderExpr(head(args), env, stbl) + ", " + xarKtRenderExpr(head(tail(args)), env, stbl) + ")");
   } else if ((al_equal(hn, "car") && (n === 1n))) {

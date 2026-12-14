@@ -739,6 +739,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     "al_str",
     "al_int",
     "al_f64",
+    "al_f64_trunc",
     "al_sym",
     "al_vec_sum",
     "al_apply",
@@ -4027,6 +4028,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       }
     }()),
     "trunc"(int64_t{1}, "f64->int"),
+    "math:floor"(int64_t{1}, "f64-floor"),
+    "math:ceil"(int64_t{1}, "f64-ceil"),
+    "al_f64_trunc"(int64_t{1}, "f64-trunc"),
     "al_str"(int64_t{1}, "f64->str"),
     "al_sym"(int64_t{1}, "string-to-symbol", "sym"),
     "string:lowercase"(int64_t{1}, "string-downcase"),

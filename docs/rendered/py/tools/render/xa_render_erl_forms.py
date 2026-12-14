@@ -77,6 +77,11 @@ def al_list_head_or(xs, d):  # head of list or default when empty
     if not isinstance(xs, (list, tuple)): raise TypeError("list-head-or: expected list")
     return d if len(xs) == 0 else xs[0]
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
+def al_f64_trunc(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.trunc(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
 
 # Render termination `(decreases ...)` measures as indented `% decreases:` comments inside Erlang function bodies.
 def xar_erl_render_decreases(decs, env, stbl, acc):
@@ -1050,6 +1055,11 @@ def xar_erl_render_helpers(body):
                 "        {F, _} when is_float(F) -> F;\n",
                 "        _ -> al_f64(al_int(S))\n",
                 "    end.\n\n"
+            ),
+            "al_f64_trunc"(
+                "al_f64_trunc(X) when X == 0.0 -> X;\n",
+                "al_f64_trunc(X) when X < 0.0 -> math:ceil(X);\n",
+                "al_f64_trunc(X) -> math:floor(X).\n\n"
             ),
             "al_sym"("al_sym(S) when is_list(S) -> list_to_atom(S);\n", "al_sym(A) when is_atom(A) -> A.\n\n"),
             "al_vec_sum"(

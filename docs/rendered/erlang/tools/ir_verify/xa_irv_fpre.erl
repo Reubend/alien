@@ -498,6 +498,7 @@ xav_fp_check_grounded_dobjs(Dobjs, M, Dv, FbEnd, RwEnd, RtFb, Rtdsz, RtBssSz, Rt
     Fma = maps:get("rt_has_avx2_fma", M, nil),
     F16 = maps:get("rt_has_f16c", M, nil),
     Sha = maps:get("rt_has_sha_ni", M, nil),
+    S41 = maps:get("rt_has_sse41", M, nil),
     Rs = maps:get("rt_static_roots_start", M, nil),
     Re = maps:get("rt_static_roots_end", M, nil),
     case (not al_truthy(al_car(Pr))) of
@@ -516,19 +517,32 @@ xav_fp_check_grounded_dobjs(Dobjs, M, Dv, FbEnd, RwEnd, RtFb, Rtdsz, RtBssSz, Rt
                         (not (al_car(Sha) =:= GSha)) orelse
                         (not (al_cdr(Sha) =:= 8))) of
                         true -> "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address";
-                        false -> case ((is_list(Rs) andalso Rs =/= []) andalso
-                            (is_list(Re) andalso Re =/= []) andalso
-                            (((GFma >= al_car(Rs)) andalso (GFma < al_car(Re))) orelse
-                                ((GF16 >= al_car(Rs)) andalso (GF16 < al_car(Re))))) of
-                            true -> "guard flag lies inside GC static root range";
-                            false -> xav_fp_check_mid_and_suffix(
-                                al_cdr(Pr),
-                                xav_list_len(al_cdr(Pr)),
-                                xav_list_len(WantSuf),
-                                al_wrap((Dv + Rtdsz)),
-                                RtBssBase,
-                                WantSuf
-                            )
+                        false -> case ((not (S41 =:= nil orelse S41 =:= [])) andalso
+                            ((not (al_cdr(S41) =:= 8)) orelse
+                                (not ((al_car(S41) band 7) =:= 0)) orelse
+                                (al_car(S41) < Dv) orelse
+                                (al_wrap((al_car(S41) + 8)) > FbEnd) orelse
+                                (al_car(S41) =:= GFma) orelse
+                                (al_car(S41) =:= GF16) orelse
+                                (al_car(S41) =:= GSha))) of
+                            true -> "data-objs invalid rt_has_sse41 guard flag entry";
+                            false -> case ((is_list(Rs) andalso Rs =/= []) andalso
+                                (is_list(Re) andalso Re =/= []) andalso
+                                (((GFma >= al_car(Rs)) andalso (GFma < al_car(Re))) orelse
+                                    ((GF16 >= al_car(Rs)) andalso (GF16 < al_car(Re))) orelse
+                                    ((not (S41 =:= nil orelse S41 =:= [])) andalso
+                                        (al_car(S41) >= al_car(Rs)) andalso
+                                        (al_car(S41) < al_car(Re))))) of
+                                true -> "guard flag lies inside GC static root range";
+                                false -> xav_fp_check_mid_and_suffix(
+                                    al_cdr(Pr),
+                                    xav_list_len(al_cdr(Pr)),
+                                    xav_list_len(WantSuf),
+                                    al_wrap((Dv + Rtdsz)),
+                                    RtBssBase,
+                                    WantSuf
+                                )
+                            end
                         end
                     end
                 end
@@ -550,13 +564,15 @@ xav_fp_in_data_objs_p(Ranges, Va) ->
 
 %% Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
 % local
-% -spec xav_fp_scan_s_loop(string(), integer(), integer(), integer(), integer(), list(), integer(), integer(), integer(), integer(), integer(), list()) -> list().
-xav_fp_scan_s_loop(Elf, Doff, Dv, J, End, Iv, Niv, Vbase, TextEnd, GFma, GF16, Acc) ->
+% -spec xav_fp_scan_s_loop(string(), integer(), integer(), integer(), integer(), list(), integer(), integer(), integer(), integer(), integer(), integer(), list()) -> list().
+xav_fp_scan_s_loop(Elf, Doff, Dv, J, End, Iv, Niv, Vbase, TextEnd, GFma, GF16, GS41, Acc) ->
     case (J >= End) of
         true -> al_vec(["", lists:reverse(Acc)]);
         false ->
             W = xav_fp_u64(Elf, al_wrap((Doff + J))),
-            case (al_truthy(xav_fp_in_flag_p(W, GFma)) orelse al_truthy(xav_fp_in_flag_p(W, GF16))) of
+            case (al_truthy(xav_fp_in_flag_p(W, GFma)) orelse
+                al_truthy(xav_fp_in_flag_p(W, GF16)) orelse
+                ((GS41 > 0) andalso al_truthy(xav_fp_in_flag_p(W, GS41)))) of
                 true -> al_vec([("data word at " ++ al_str(al_wrap((Dv + J))) ++ " names a guard flag address"), nil]);
                 false -> case ((W >= Vbase) andalso (W < al_wrap((Vbase + 192)))) of
                     true -> al_vec([("data word at " ++ al_str(al_wrap((Dv + J))) ++ " points into ELF header prefix"), nil]);
@@ -577,10 +593,25 @@ xav_fp_scan_s_loop(Elf, Doff, Dv, J, End, Iv, Niv, Vbase, TextEnd, GFma, GF16, A
                                     TextEnd,
                                     GFma,
                                     GF16,
+                                    GS41,
                                     al_cons([al_wrap((Dv + J)), al_at(It, 0), W], Acc)
                                 )
                         end;
-                        false -> xav_fp_scan_s_loop(Elf, Doff, Dv, al_wrap((J + 8)), End, Iv, Niv, Vbase, TextEnd, GFma, GF16, Acc)
+                        false -> xav_fp_scan_s_loop(
+                            Elf,
+                            Doff,
+                            Dv,
+                            al_wrap((J + 8)),
+                            End,
+                            Iv,
+                            Niv,
+                            Vbase,
+                            TextEnd,
+                            GFma,
+                            GF16,
+                            GS41,
+                            Acc
+                        )
                     end
                 end
             end
@@ -1338,10 +1369,15 @@ xav_fp_dec_0f(S, P0, P2, End, Pc, RexR, RexB) ->
                                 true -> case (P3 >= End) of
                                     true -> al_vec([-1, other, 0, 0, nil, 0, nil, nil, ['kill-all']]);
                                     false ->
+                                        Op3 = al_at(S, P3),
                                         Mr = xav_fp_dec_modrm(S, al_wrap((P3 + 1)), End, RexR, RexB),
                                         Pe = case (Op =:= 58) of
                                             true -> al_wrap((al_at(Mr, 0) + 1));
                                             false -> al_at(Mr, 0)
+                                        end,
+                                        Fpx = case ((Op =:= 58) andalso (Op3 =:= 11)) of
+                                            true -> sse41;
+                                            false -> nil
                                         end,
                                         case ((al_at(Mr, 0) < 0) orelse (Pe > End)) of
                                             true -> al_vec([-1, other, 0, 0, nil, 0, nil, nil, ['kill-all']]);
@@ -1360,7 +1396,7 @@ xav_fp_dec_0f(S, P0, P2, End, Pc, RexR, RexB) ->
                                                         false -> 0
                                                     end,
                                                     nil,
-                                                    nil,
+                                                    Fpx,
                                                     ['kill-all']
                                                 ])
                                         end
@@ -2371,13 +2407,15 @@ xav_fp_parse_items(Xs, Elf, Vbase, TextEnd, PrevEnd, Seen, Acc) ->
 %% Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 %% and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
 % local
-% -spec xav_fp_check_imms(list(), string(), integer(), list(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list()) -> {string(), list()}.
-xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF16, Cedges) ->
+% -spec xav_fp_check_imms(list(), string(), integer(), list(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list()) -> {string(), list()}.
+xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF16, GS41, Cedges) ->
     case (Imms =:= nil orelse Imms =:= []) of
         true -> al_cons("", Cedges);
         false ->
             V = al_car(Imms),
-            case (al_truthy(xav_fp_in_flag_p(V, GFma)) orelse al_truthy(xav_fp_in_flag_p(V, GF16))) of
+            case (al_truthy(xav_fp_in_flag_p(V, GFma)) orelse
+                al_truthy(xav_fp_in_flag_p(V, GF16)) orelse
+                ((GS41 > 0) andalso al_truthy(xav_fp_in_flag_p(V, GS41)))) of
                 true -> [(Nm ++ "@" ++ al_str(Pc) ++ ": immediate operand lies in guard flag word [G, G+8)")];
                 false -> case ((V >= al_wrap((Vbase + 192))) andalso (V < al_wrap((Vbase + TextEnd)))) of
                     true -> Tit = xav_fp_find_item(Iv, 0, Niv, V),
@@ -2397,11 +2435,26 @@ xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF1
                                 TextEnd,
                                 GFma,
                                 GF16,
+                                GS41,
                                 al_cons(['imm-addr', al_at(Tit, 0), Pc], Cedges)
                             )
                         end
                     end;
-                    false -> xav_fp_check_imms(al_cdr(Imms), Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF16, Cedges)
+                    false -> xav_fp_check_imms(
+                        al_cdr(Imms),
+                        Nm,
+                        Pc,
+                        Iv,
+                        Niv,
+                        DetSt,
+                        DetEn,
+                        Vbase,
+                        TextEnd,
+                        GFma,
+                        GF16,
+                        GS41,
+                        Cedges
+                    )
                 end
             end
     end.
@@ -2410,8 +2463,8 @@ xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF1
 %% detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 %% Returns `#(err m-edges closure-edges interior-entries)`.
 % local
-% -spec xav_fp_check_item_insts(list(), map(), integer(), integer(), list(), list(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list(), list(), list(), list()) -> list().
-xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbase, TextEnd, Dv, RwEnd, GFma, GF16, Dranges, Edges, Cedges, Entries) ->
+% -spec xav_fp_check_item_insts(list(), map(), integer(), integer(), list(), list(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list(), list(), list(), list()) -> list().
+xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbase, TextEnd, Dv, RwEnd, GFma, GF16, GS41, Dranges, Edges, Cedges, Entries) ->
     case (I >= N) of
         true -> al_vec(["", lists:reverse(Edges), lists:reverse(Cedges), Entries]);
         false ->
@@ -2427,7 +2480,8 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
             Ist = al_at(It, 2),
             Ien = al_at(It, 3),
             DetP = (Ist =:= DetSt),
-            Ir = xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF16, Cedges),
+            S41DetP = ((al_at(It, 1) =:= stub) andalso (Nm =:= "m4b_detect_sse41")),
+            Ir = xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF16, GS41, Cedges),
             case (not (al_car(Ir) =:= "")) of
                 true -> al_vec([al_car(Ir), nil, nil, nil]);
                 false -> case ((al_at(It, 1) =:= stub) andalso
@@ -2447,51 +2501,141 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
                             nil
                         ]);
                         false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso
-                            (Ra >= Dv) andalso
-                            (Ra < RwEnd) andalso
-                            (not al_truthy(xav_fp_in_data_objs_p(Dranges, Ra)))) of
+                            (GS41 > 0) andalso
+                            al_truthy(xav_fp_overlap_flag_p(Ra, 8, GS41)) andalso
+                            ((Rk =:= lea) orelse
+                                ((not al_truthy(S41DetP)) andalso (Rk =:= write)) orelse
+                                ((not al_truthy(S41DetP)) andalso
+                                    (not ((Rk =:= load) orelse (Rk =:= cmp0) orelse (Rk =:= test)))))) of
                             true -> al_vec([
-                                (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative RW reference outside data-objs: " ++ al_str(Ra)),
+                                (Nm ++ "@" ++ al_str(Pc) ++ ": forbidden RIP-relative access to guard flag (" ++ al_str(Rk) ++ ")"),
                                 nil,
                                 nil,
                                 nil
                             ]);
                             false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso
-                                (Ra >= Vbase) andalso
-                                (Ra < al_wrap((Vbase + 192)))) of
+                                (Ra >= Dv) andalso
+                                (Ra < RwEnd) andalso
+                                (not al_truthy(xav_fp_in_data_objs_p(Dranges, Ra)))) of
                                 true -> al_vec([
-                                    (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative reference into ELF header prefix"),
+                                    (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative RW reference outside data-objs: " ++ al_str(Ra)),
                                     nil,
                                     nil,
                                     nil
                                 ]);
-                                false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso (Ra > DetSt) andalso (Ra < DetEn)) of
+                                false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso
+                                    (Ra >= Vbase) andalso
+                                    (Ra < al_wrap((Vbase + 192)))) of
                                     true -> al_vec([
-                                        (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative reference targets interior of detector"),
+                                        (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative reference into ELF header prefix"),
                                         nil,
                                         nil,
                                         nil
                                     ]);
-                                    false -> case ((Kd =:= call) orelse (Kd =:= jmp) orelse (Kd =:= jcc)) of
-                                        true -> case ((Tgt >= Vbase) andalso (Tgt < al_wrap((Vbase + 192)))) of
-                                            true -> al_vec([(Nm ++ "@" ++ al_str(Pc) ++ ": branch/call targets ELF header prefix"), nil, nil, nil]);
-                                            false -> case ((Tgt >= Ist) andalso (Tgt < Ien)) of
-                                                true -> case (not maps:is_key(Tgt, O2i)) of
-                                                    true -> al_vec([
-                                                        (Nm ++ "@" ++ al_str(Pc) ++ ": intra-item branch/call targets mid-instruction offset " ++ al_str(Tgt)),
-                                                        nil,
-                                                        nil,
-                                                        nil
-                                                    ]);
-                                                    false -> case ((Kd =:= call) andalso (not (Tgt =:= Ist)) andalso (not (al_at(It, 1) =:= stub))) of
+                                    false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso (Ra > DetSt) andalso (Ra < DetEn)) of
+                                        true -> al_vec([
+                                            (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative reference targets interior of detector"),
+                                            nil,
+                                            nil,
+                                            nil
+                                        ]);
+                                        false -> case ((Kd =:= call) orelse (Kd =:= jmp) orelse (Kd =:= jcc)) of
+                                            true -> case ((Tgt >= Vbase) andalso (Tgt < al_wrap((Vbase + 192)))) of
+                                                true -> al_vec([(Nm ++ "@" ++ al_str(Pc) ++ ": branch/call targets ELF header prefix"), nil, nil, nil]);
+                                                false -> case ((Tgt >= Ist) andalso (Tgt < Ien)) of
+                                                    true -> case (not maps:is_key(Tgt, O2i)) of
                                                         true -> al_vec([
-                                                            (Nm ++ "@" ++ al_str(Pc) ++ ": call targets nonzero interior offset of self"),
+                                                            (Nm ++ "@" ++ al_str(Pc) ++ ": intra-item branch/call targets mid-instruction offset " ++ al_str(Tgt)),
                                                             nil,
                                                             nil,
                                                             nil
                                                         ]);
-                                                        false -> case (Kd =:= call) of
-                                                            true -> xav_fp_check_item_insts(
+                                                        false -> case ((Kd =:= call) andalso (not (Tgt =:= Ist)) andalso (not (al_at(It, 1) =:= stub))) of
+                                                            true -> al_vec([
+                                                                (Nm ++ "@" ++ al_str(Pc) ++ ": call targets nonzero interior offset of self"),
+                                                                nil,
+                                                                nil,
+                                                                nil
+                                                            ]);
+                                                            false -> case (Kd =:= call) of
+                                                                true -> xav_fp_check_item_insts(
+                                                                    Insts,
+                                                                    O2i,
+                                                                    al_wrap((I + 1)),
+                                                                    N,
+                                                                    It,
+                                                                    Iv,
+                                                                    Niv,
+                                                                    DetSt,
+                                                                    DetEn,
+                                                                    SseSt,
+                                                                    Vbase,
+                                                                    TextEnd,
+                                                                    Dv,
+                                                                    RwEnd,
+                                                                    GFma,
+                                                                    GF16,
+                                                                    GS41,
+                                                                    Dranges,
+                                                                    al_cons([call, Nm, Pc], Edges),
+                                                                    al_cdr(Ir),
+                                                                    Entries
+                                                                );
+                                                                false -> xav_fp_check_item_insts(
+                                                                    Insts,
+                                                                    O2i,
+                                                                    al_wrap((I + 1)),
+                                                                    N,
+                                                                    It,
+                                                                    Iv,
+                                                                    Niv,
+                                                                    DetSt,
+                                                                    DetEn,
+                                                                    SseSt,
+                                                                    Vbase,
+                                                                    TextEnd,
+                                                                    Dv,
+                                                                    RwEnd,
+                                                                    GFma,
+                                                                    GF16,
+                                                                    GS41,
+                                                                    Dranges,
+                                                                    Edges,
+                                                                    al_cdr(Ir),
+                                                                    Entries
+                                                                )
+                                                            end
+                                                        end
+                                                    end;
+                                                    false -> Tit = xav_fp_find_item(Iv, 0, Niv, Tgt),
+                                                    case (Tit =:= nil orelse Tit =:= []) of
+                                                        true -> al_vec([
+                                                            (Nm ++ "@" ++ al_str(Pc) ++ ": inter-item branch/call targets gap or outside text"),
+                                                            nil,
+                                                            nil,
+                                                            nil
+                                                        ]);
+                                                        false -> case ((not (Tgt =:= al_at(Tit, 2))) andalso
+                                                            ((al_at(Tit, 2) =:= DetSt) orelse
+                                                                (not ((al_at(It, 1) =:= stub) andalso (al_at(Tit, 1) =:= stub))))) of
+                                                            true -> al_vec([
+                                                                (Nm ++ "@" ++ al_str(Pc) ++ ": inter-item transfer targets interior offset of " ++ al_at(Tit, 0)),
+                                                                nil,
+                                                                nil,
+                                                                nil
+                                                            ]);
+                                                            false -> Ek = case (Kd =:= call) of
+                                                                true -> call;
+                                                                false -> case (Kd =:= jmp) of
+                                                                    true -> tail;
+                                                                    false -> cjmp
+                                                                end
+                                                            end,
+                                                            En1 = case (Tgt =:= al_at(Tit, 2)) of
+                                                                true -> Entries;
+                                                                false -> al_cons(al_cons(al_at(Tit, 0), Tgt), Entries)
+                                                            end,
+                                                            xav_fp_check_item_insts(
                                                                 Insts,
                                                                 O2i,
                                                                 al_wrap((I + 1)),
@@ -2508,63 +2652,35 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
                                                                 RwEnd,
                                                                 GFma,
                                                                 GF16,
+                                                                GS41,
                                                                 Dranges,
-                                                                al_cons([call, Nm, Pc], Edges),
+                                                                al_cons([Ek, al_at(Tit, 0), Pc], Edges),
                                                                 al_cdr(Ir),
-                                                                Entries
-                                                            );
-                                                            false -> xav_fp_check_item_insts(
-                                                                Insts,
-                                                                O2i,
-                                                                al_wrap((I + 1)),
-                                                                N,
-                                                                It,
-                                                                Iv,
-                                                                Niv,
-                                                                DetSt,
-                                                                DetEn,
-                                                                SseSt,
-                                                                Vbase,
-                                                                TextEnd,
-                                                                Dv,
-                                                                RwEnd,
-                                                                GFma,
-                                                                GF16,
-                                                                Dranges,
-                                                                Edges,
-                                                                al_cdr(Ir),
-                                                                Entries
+                                                                En1
                                                             )
                                                         end
                                                     end
-                                                end;
-                                                false -> Tit = xav_fp_find_item(Iv, 0, Niv, Tgt),
-                                                case (Tit =:= nil orelse Tit =:= []) of
-                                                    true -> al_vec([
-                                                        (Nm ++ "@" ++ al_str(Pc) ++ ": inter-item branch/call targets gap or outside text"),
-                                                        nil,
-                                                        nil,
-                                                        nil
-                                                    ]);
-                                                    false -> case ((not (Tgt =:= al_at(Tit, 2))) andalso
-                                                        ((al_at(Tit, 2) =:= DetSt) orelse
-                                                            (not ((al_at(It, 1) =:= stub) andalso (al_at(Tit, 1) =:= stub))))) of
-                                                        true -> al_vec([
-                                                            (Nm ++ "@" ++ al_str(Pc) ++ ": inter-item transfer targets interior offset of " ++ al_at(Tit, 0)),
+                                                end
+                                            end;
+                                            false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso
+                                                (Ra >= al_wrap((Vbase + 192))) andalso
+                                                (Ra < al_wrap((Vbase + TextEnd)))) of
+                                                true -> Tit_1 = xav_fp_find_item(Iv, 0, Niv, Ra),
+                                                case (Tit_1 =:= nil orelse Tit_1 =:= []) of
+                                                    true ->
+                                                        al_vec([
+                                                            (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative code address targets alignment gap"),
                                                             nil,
                                                             nil,
                                                             nil
                                                         ]);
-                                                        false -> Ek = case (Kd =:= call) of
-                                                            true -> call;
-                                                            false -> case (Kd =:= jmp) of
-                                                                true -> tail;
-                                                                false -> cjmp
-                                                            end
-                                                        end,
-                                                        En1 = case (Tgt =:= al_at(Tit, 2)) of
+                                                    false ->
+                                                        E1 = al_cons([addr, al_at(Tit_1, 0), Pc], Edges),
+                                                        En1_1 = case ((Ra =:= al_at(Tit_1, 2)) orelse
+                                                            ((Ist =:= SseSt) andalso
+                                                                ((Ra =:= al_wrap((SseSt + 379))) orelse (Ra =:= al_wrap((SseSt + 394)))))) of
                                                             true -> Entries;
-                                                            false -> al_cons(al_cons(al_at(Tit, 0), Tgt), Entries)
+                                                            false -> al_cons(al_cons(al_at(Tit_1, 0), Ra), Entries)
                                                         end,
                                                         xav_fp_check_item_insts(
                                                             Insts,
@@ -2583,80 +2699,37 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
                                                             RwEnd,
                                                             GFma,
                                                             GF16,
+                                                            GS41,
                                                             Dranges,
-                                                            al_cons([Ek, al_at(Tit, 0), Pc], Edges),
+                                                            E1,
                                                             al_cdr(Ir),
-                                                            En1
+                                                            En1_1
                                                         )
-                                                    end
-                                                end
+                                                end;
+                                                false -> xav_fp_check_item_insts(
+                                                    Insts,
+                                                    O2i,
+                                                    al_wrap((I + 1)),
+                                                    N,
+                                                    It,
+                                                    Iv,
+                                                    Niv,
+                                                    DetSt,
+                                                    DetEn,
+                                                    SseSt,
+                                                    Vbase,
+                                                    TextEnd,
+                                                    Dv,
+                                                    RwEnd,
+                                                    GFma,
+                                                    GF16,
+                                                    GS41,
+                                                    Dranges,
+                                                    Edges,
+                                                    al_cdr(Ir),
+                                                    Entries
+                                                )
                                             end
-                                        end;
-                                        false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso
-                                            (Ra >= al_wrap((Vbase + 192))) andalso
-                                            (Ra < al_wrap((Vbase + TextEnd)))) of
-                                            true -> Tit_1 = xav_fp_find_item(Iv, 0, Niv, Ra),
-                                            case (Tit_1 =:= nil orelse Tit_1 =:= []) of
-                                                true ->
-                                                    al_vec([
-                                                        (Nm ++ "@" ++ al_str(Pc) ++ ": RIP-relative code address targets alignment gap"),
-                                                        nil,
-                                                        nil,
-                                                        nil
-                                                    ]);
-                                                false ->
-                                                    E1 = al_cons([addr, al_at(Tit_1, 0), Pc], Edges),
-                                                    En1_1 = case ((Ra =:= al_at(Tit_1, 2)) orelse
-                                                        ((Ist =:= SseSt) andalso
-                                                            ((Ra =:= al_wrap((SseSt + 379))) orelse (Ra =:= al_wrap((SseSt + 394)))))) of
-                                                        true -> Entries;
-                                                        false -> al_cons(al_cons(al_at(Tit_1, 0), Ra), Entries)
-                                                    end,
-                                                    xav_fp_check_item_insts(
-                                                        Insts,
-                                                        O2i,
-                                                        al_wrap((I + 1)),
-                                                        N,
-                                                        It,
-                                                        Iv,
-                                                        Niv,
-                                                        DetSt,
-                                                        DetEn,
-                                                        SseSt,
-                                                        Vbase,
-                                                        TextEnd,
-                                                        Dv,
-                                                        RwEnd,
-                                                        GFma,
-                                                        GF16,
-                                                        Dranges,
-                                                        E1,
-                                                        al_cdr(Ir),
-                                                        En1_1
-                                                    )
-                                            end;
-                                            false -> xav_fp_check_item_insts(
-                                                Insts,
-                                                O2i,
-                                                al_wrap((I + 1)),
-                                                N,
-                                                It,
-                                                Iv,
-                                                Niv,
-                                                DetSt,
-                                                DetEn,
-                                                SseSt,
-                                                Vbase,
-                                                TextEnd,
-                                                Dv,
-                                                RwEnd,
-                                                GFma,
-                                                GF16,
-                                                Dranges,
-                                                Edges,
-                                                al_cdr(Ir),
-                                                Entries
-                                            )
                                         end
                                     end
                                 end
@@ -2752,8 +2825,8 @@ xav_fp_call_ok_map(Iv, I, N, M) ->
 %% Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 %% direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
 % local
-% -spec xav_fp_step_state(list(), list(), integer(), integer(), map()) -> list().
-xav_fp_step_state(St, Ins, GFma, GF16, CallOkM) ->
+% -spec xav_fp_step_state(list(), list(), integer(), integer(), integer(), map()) -> list().
+xav_fp_step_state(St, Ins, GFma, GF16, GS41, CallOkM) ->
     Gm = al_at(St, 0),
     Rm = al_at(St, 1),
     Sm = al_at(St, 2),
@@ -2772,7 +2845,10 @@ xav_fp_step_state(St, Ins, GFma, GF16, CallOkM) ->
                         true -> 1;
                         false -> case (Addr =:= GF16) of
                             true -> 2;
-                            false -> 0
+                            false -> case ((GS41 > 0) andalso (Addr =:= GS41)) of
+                                true -> 3;
+                                false -> 0
+                            end
                         end
                     end,
                     Sm1 = case ((R =:= 5) orelse (R =:= 4)) of
@@ -2847,7 +2923,10 @@ xav_fp_step_state(St, Ins, GFma, GF16, CallOkM) ->
                                                 true -> 1;
                                                 false -> case (al_nth(1, Rop) =:= GF16) of
                                                     true -> 2;
-                                                    false -> 0
+                                                    false -> case ((GS41 > 0) andalso (al_nth(1, Rop) =:= GS41)) of
+                                                        true -> 3;
+                                                        false -> 0
+                                                    end
                                                 end
                                             end
                                         ]);
@@ -2945,8 +3024,8 @@ xav_fp_prop_edge(Dst, St, States, Wl) ->
 
 %% Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
 % local
-% -spec xav_fp_guard_wl(list(), list(), integer(), map(), list(), integer(), integer(), map()) -> list().
-xav_fp_guard_wl(Wl, Insts, N, O2i, States, GFma, GF16, CallOkM) ->
+% -spec xav_fp_guard_wl(list(), list(), integer(), map(), list(), integer(), integer(), integer(), map()) -> list().
+xav_fp_guard_wl(Wl, Insts, N, O2i, States, GFma, GF16, GS41, CallOkM) ->
     case (Wl =:= nil orelse Wl =:= []) of
         true -> States;
         false ->
@@ -2957,7 +3036,7 @@ xav_fp_guard_wl(Wl, Insts, N, O2i, States, GFma, GF16, CallOkM) ->
             Kd = al_at(Ins, 2),
             Tgt = al_at(Ins, 3),
             Cc = al_at(Ins, 4),
-            St1 = xav_fp_step_state(St, Ins, GFma, GF16, CallOkM),
+            St1 = xav_fp_step_state(St, Ins, GFma, GF16, GS41, CallOkM),
             Fall = case ((Kd =:= jmp) orelse (Kd =:= ret) orelse (Kd =:= trap) orelse (Kd =:= ijmp)) of
                 true -> -1;
                 false -> al_wrap((I + 1))
@@ -2967,12 +3046,16 @@ xav_fp_guard_wl(Wl, Insts, N, O2i, States, GFma, GF16, CallOkM) ->
                 false -> -1
             end,
             CcF = al_at(St, 3),
-            StT = case ((Kd =:= jcc) andalso (Cc =:= 5) andalso (CcF > 0)) of
-                true -> al_vec([(al_at(St1, 0) bor CcF), al_at(St1, 1), al_at(St1, 2), 0]);
+            Gbit = case (CcF > 0) of
+                true -> al_wrap((1 bsl (al_wrap((CcF - 1)) band 63)));
+                false -> 0
+            end,
+            StT = case ((Kd =:= jcc) andalso (Cc =:= 5) andalso (Gbit > 0)) of
+                true -> al_vec([(al_at(St1, 0) bor Gbit), al_at(St1, 1), al_at(St1, 2), 0]);
                 false -> St1
             end,
-            StF = case ((Kd =:= jcc) andalso (Cc =:= 4) andalso (CcF > 0)) of
-                true -> al_vec([(al_at(St1, 0) bor CcF), al_at(St1, 1), al_at(St1, 2), 0]);
+            StF = case ((Kd =:= jcc) andalso (Cc =:= 4) andalso (Gbit > 0)) of
+                true -> al_vec([(al_at(St1, 0) bor Gbit), al_at(St1, 1), al_at(St1, 2), 0]);
                 false -> St1
             end,
             R1 = case (Fall >= 0) of
@@ -2983,7 +3066,7 @@ xav_fp_guard_wl(Wl, Insts, N, O2i, States, GFma, GF16, CallOkM) ->
                 true -> xav_fp_prop_edge(Ti, StT, al_car(R1), al_cdr(R1));
                 false -> R1
             end,
-            xav_fp_guard_wl(al_cdr(R2), Insts, N, O2i, al_car(R2), GFma, GF16, CallOkM)
+            xav_fp_guard_wl(al_cdr(R2), Insts, N, O2i, al_car(R2), GFma, GF16, GS41, CallOkM)
     end.
 
 %% Seed guard dataflow from every interior entry PC of this item, rejecting any mid-instruction entry PC.
@@ -3026,9 +3109,15 @@ xav_fp_check_item_fpx(Insts, States, I, N, Nm, UFma) ->
                     (Nm ++ "@" ++ al_str(al_at(Ins, 0)) ++ ": unguarded F16C instruction (never excused by fpre)"),
                     nil
                 ]);
-                false -> case (((Fpx =:= fma) orelse (Fpx =:= avx2)) andalso ((Gm band 1) =:= 0)) of
-                    true -> xav_fp_check_item_fpx(Insts, States, al_wrap((I + 1)), N, Nm, true);
-                    false -> xav_fp_check_item_fpx(Insts, States, al_wrap((I + 1)), N, Nm, UFma)
+                false -> case ((Fpx =:= sse41) andalso ((Gm band 4) =:= 0)) of
+                    true -> al_vec([
+                        (Nm ++ "@" ++ al_str(al_at(Ins, 0)) ++ ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
+                        nil
+                    ]);
+                    false -> case (((Fpx =:= fma) orelse (Fpx =:= avx2)) andalso ((Gm band 1) =:= 0)) of
+                        true -> xav_fp_check_item_fpx(Insts, States, al_wrap((I + 1)), N, Nm, true);
+                        false -> xav_fp_check_item_fpx(Insts, States, al_wrap((I + 1)), N, Nm, UFma)
+                    end
                 end
             end
     end.
@@ -3757,8 +3846,8 @@ xav_fp_check_code_ptr_arith(Nm, KdItem, Insts, O2i, Vbase, TextEnd) ->
 
 %% Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
 % local
-% -spec xav_fp_decode_all(list(), integer(), integer(), string(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list(), map(), map(), map(), list(), list(), list(), list(), map()) -> list().
-xav_fp_decode_all(Iv, I, N, Elf, Vbase, TextEnd, Dv, RwEnd, DetSt, DetEn, SseSt, GFma, GF16, Dranges, AirM, Ulbl, Iset, InstsV, O2iV, EdgesV, CedgesV, EntM) ->
+% -spec xav_fp_decode_all(list(), integer(), integer(), string(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list(), map(), map(), map(), list(), list(), list(), list(), map()) -> list().
+xav_fp_decode_all(Iv, I, N, Elf, Vbase, TextEnd, Dv, RwEnd, DetSt, DetEn, SseSt, GFma, GF16, GS41, Dranges, AirM, Ulbl, Iset, InstsV, O2iV, EdgesV, CedgesV, EntM) ->
     case (I >= N) of
         true -> al_vec(["", InstsV, O2iV, EdgesV, CedgesV, EntM]);
         false ->
@@ -3794,6 +3883,7 @@ xav_fp_decode_all(Iv, I, N, Elf, Vbase, TextEnd, Dv, RwEnd, DetSt, DetEn, SseSt,
                         RwEnd,
                         GFma,
                         GF16,
+                        GS41,
                         Dranges,
                         nil,
                         nil,
@@ -3847,6 +3937,7 @@ xav_fp_decode_all(Iv, I, N, Elf, Vbase, TextEnd, Dv, RwEnd, DetSt, DetEn, SseSt,
                                         SseSt,
                                         GFma,
                                         GF16,
+                                        GS41,
                                         Dranges,
                                         AirM,
                                         Ulbl,
@@ -3890,10 +3981,10 @@ xav_fp_s_entries(ScanS, Iv, Niv, DetSt, DetEn, M) ->
             end
     end.
 
-%% Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry).
+%% Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
 % local
-% -spec xav_fp_run_guards(list(), integer(), integer(), list(), list(), map(), integer(), integer(), map(), list(), map()) -> list().
-xav_fp_run_guards(Iv, I, N, InstsV, O2iV, EntM, GFma, GF16, CallOkM, StatesV, P0) ->
+% -spec xav_fp_run_guards(list(), integer(), integer(), list(), list(), map(), integer(), integer(), integer(), map(), list(), map()) -> list().
+xav_fp_run_guards(Iv, I, N, InstsV, O2iV, EntM, GFma, GF16, GS41, CallOkM, StatesV, P0) ->
     case (I >= N) of
         true -> al_vec(["", StatesV, P0]);
         false ->
@@ -3911,7 +4002,7 @@ xav_fp_run_guards(Iv, I, N, InstsV, O2iV, EntM, GFma, GF16, CallOkM, StatesV, P0
             case (not (al_at(R1, 0) =:= "")) of
                 true -> al_vec([al_at(R1, 0), StatesV, P0]);
                 false ->
-                    Sts1 = xav_fp_guard_wl(al_at(R1, 2), InsV, Ni, O2i, al_at(R1, 1), GFma, GF16, CallOkM),
+                    Sts1 = xav_fp_guard_wl(al_at(R1, 2), InsV, Ni, O2i, al_at(R1, 1), GFma, GF16, GS41, CallOkM),
                     Fr = xav_fp_check_item_fpx(InsV, Sts1, 0, Ni, Nm, nil),
                     HwAvx2 = case (al_at(It, 1) =:= stub) of true -> xav_fp_hw_avx2_stub_p(Nm); false -> nil end,
                     case (not (al_at(Fr, 0) =:= "")) of
@@ -3926,6 +4017,7 @@ xav_fp_run_guards(Iv, I, N, InstsV, O2iV, EntM, GFma, GF16, CallOkM, StatesV, P0
                                 EntM,
                                 GFma,
                                 GF16,
+                                GS41,
                                 CallOkM,
                                 vec_set(StatesV, I, Sts1),
                                 case (al_truthy(al_at(Fr, 1)) andalso (not al_truthy(HwAvx2))) of
@@ -4265,6 +4357,7 @@ xav_fpre_verify_image_body(Elf, Form0, Comp, Td, Iv, Niv, Vbase, TextEnd, DataOf
                                 case (not (Gerr =:= "")) of
                                     true -> Gerr;
                                     false ->
+                                        S41O = maps:get("rt_has_sse41", al_at(Do, 1), nil),
                                         xav_fpre_verify_image_tail(
                                             Elf,
                                             Form0,
@@ -4279,6 +4372,10 @@ xav_fpre_verify_image_body(Elf, Form0, Comp, Td, Iv, Niv, Vbase, TextEnd, DataOf
                                             DetIt,
                                             GFma,
                                             GF16,
+                                            case (is_list(S41O) andalso S41O =/= []) of
+                                                true -> al_car(S41O);
+                                                false -> 0
+                                            end,
                                             SseSt,
                                             al_at(Do, 2),
                                             DrefsCl,
@@ -4297,8 +4394,8 @@ xav_fpre_verify_image_body(Elf, Form0, Comp, Td, Iv, Niv, Vbase, TextEnd, DataOf
 
 %% Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
 % local
-% -spec xav_fpre_verify_image_tail(string(), any(), list(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list(), integer(), integer(), integer(), list(), any(), any(), list(), list(), map()) -> string().
-xav_fpre_verify_image_tail(Elf, Form0, Iv, Niv, Vbase, TextEnd, DataOff, Dv, DataFilesz, RwEnd, DetIt, GFma, GF16, SseSt, Dranges, DrefsCl, RootsCl, CoreR, ErrR, FpreM) ->
+% -spec xav_fpre_verify_image_tail(string(), any(), list(), integer(), integer(), integer(), integer(), integer(), integer(), integer(), list(), integer(), integer(), integer(), integer(), list(), any(), any(), list(), list(), map()) -> string().
+xav_fpre_verify_image_tail(Elf, Form0, Iv, Niv, Vbase, TextEnd, DataOff, Dv, DataFilesz, RwEnd, DetIt, GFma, GF16, GS41, SseSt, Dranges, DrefsCl, RootsCl, CoreR, ErrR, FpreM) ->
     Sr = xav_fp_scan_s_loop(
         Elf,
         DataOff,
@@ -4311,6 +4408,7 @@ xav_fpre_verify_image_tail(Elf, Form0, Iv, Niv, Vbase, TextEnd, DataOff, Dv, Dat
         TextEnd,
         GFma,
         GF16,
+        GS41,
         nil
     ),
     case (not (al_at(Sr, 0) =:= "")) of
@@ -4347,6 +4445,7 @@ xav_fpre_verify_image_tail(Elf, Form0, Iv, Niv, Vbase, TextEnd, DataOff, Dv, Dat
                                 SseSt,
                                 GFma,
                                 GF16,
+                                GS41,
                                 Dranges,
                                 AirM,
                                 Ulbl,
@@ -4378,6 +4477,7 @@ xav_fpre_verify_image_tail(Elf, Form0, Iv, Niv, Vbase, TextEnd, DataOff, Dv, Dat
                                                 al_at(Da, 5),
                                                 GFma,
                                                 GF16,
+                                                GS41,
                                                 CallOkM,
                                                 al_vec(lists:duplicate(Niv, al_vec([]))),
                                                 #{}
@@ -4456,6 +4556,7 @@ xav_fp_u_eval(Nm, Kd, Raw) ->
     RwEnd = 4202496,
     GFma = 4198464,
     GF16 = 4198472,
+    GS41 = 4198480,
     DetSt = 4194560,
     DetEn = 4195087,
     SseSt = 4195100,
@@ -4468,7 +4569,11 @@ xav_fp_u_eval(Nm, Kd, Raw) ->
         It,
         al_vec(["xfn_target", user, 4196352, 4196416, "target", "", nil])
     ]),
-    Dranges = [al_cons(GFma, al_wrap((GFma + 8))), al_cons(GF16, al_wrap((GF16 + 8)))],
+    Dranges = [
+        al_cons(GFma, al_wrap((GFma + 8))),
+        al_cons(GF16, al_wrap((GF16 + 8))),
+        al_cons(GS41, al_wrap((GS41 + 8)))
+    ],
     Dr = xav_fp_decode_item_loop(Elf, 1024, al_wrap((1024 + al_len(Raw))), Vbase, 0, #{}, nil),
     case (not (al_at(Dr, 0) =:= "")) of
         true -> [al_at(Dr, 0)];
@@ -4492,6 +4597,7 @@ xav_fp_u_eval(Nm, Kd, Raw) ->
                 RwEnd,
                 GFma,
                 GF16,
+                GS41,
                 Dranges,
                 nil,
                 nil,
@@ -4514,6 +4620,7 @@ xav_fp_u_eval(Nm, Kd, Raw) ->
                                 #{},
                                 GFma,
                                 GF16,
+                                GS41,
                                 CallOkM,
                                 al_vec([al_vec([])]),
                                 #{}
@@ -4575,9 +4682,12 @@ xav_fp_u_call_cases(St, GFma, Tgt, FmaRet) ->
 xav_fpre_decoder_unit_tests() ->
     St = 4195328,
     GFma = 4198464,
+    GF16 = 4198472,
+    GS41 = 4198480,
     DetSt = 4194560,
     Tgt = 4196352,
     FmaRet = xav_fp_u_bytes([196, 226, 241, 184, 194, 195], nil),
+    S41Ret = xav_fp_u_bytes([102, 15, 58, 11, 192, 9, 195], nil),
     TailR11 = (xav_fp_u_bytes([77, 133, 219, 117, 1, 195], nil) ++ FmaRet),
     TailRbx = (xav_fp_u_bytes([72, 133, 219, 117, 1, 195], nil) ++ FmaRet),
     CPtra = (xav_fp_u_bytes([72, 141, 5], nil) ++ xav_fp_u_rel32(al_wrap((St + 7)), Tgt) ++ xav_fp_u_bytes([72, 131, 192, 40, 255, 224], nil)),
@@ -4591,6 +4701,8 @@ xav_fpre_decoder_unit_tests() ->
     CFsc = (xav_fp_u_bytes([100, 72, 131, 61], nil) ++ xav_fp_u_rel32(al_wrap((St + 9)), GFma) ++ xav_fp_u_bytes([0, 117, 1, 195], nil) ++ FmaRet),
     CHb1 = (xav_fp_u_bytes([72, 139, 29], nil) ++ xav_fp_u_rel32(al_wrap((St + 7)), GFma) ++ xav_fp_u_bytes([183, 1], nil) ++ TailRbx),
     CHb2 = (xav_fp_u_bytes([72, 139, 29], nil) ++ xav_fp_u_rel32(al_wrap((St + 7)), GFma) ++ xav_fp_u_bytes([128, 199, 1], nil) ++ TailRbx),
+    CS41Ok = (xav_fp_u_bytes([76, 139, 29], nil) ++ xav_fp_u_rel32(al_wrap((St + 7)), GS41) ++ xav_fp_u_bytes([77, 133, 219, 117, 1, 195], nil) ++ S41Ret),
+    CS41Bad = (xav_fp_u_bytes([76, 139, 29], nil) ++ xav_fp_u_rel32(al_wrap((St + 7)), GF16) ++ xav_fp_u_bytes([77, 133, 219, 117, 1, 195], nil) ++ S41Ret),
     Cases = [
         ["ptrarith", "xa_init_program", stub, CPtra, "code-pointer arithmetic"],
         ["detarith", "xa_init_program", stub, CDeta, "code-pointer arithmetic"],
@@ -4602,6 +4714,10 @@ xav_fpre_decoder_unit_tests() ->
         ["gsload", "xa_init_program", stub, CGsl, "forbidden RIP-relative access to guard flag"],
         ["fscmp", "xa_init_program", stub, CFsc, "forbidden RIP-relative access to guard flag"],
         ["fma-stub", "xa_init_program", stub, FmaRet, "contains forbidden FMA/F16C instruction"],
+        ["sse41-stub", "xa_init_program", stub, S41Ret, "contains forbidden FMA/F16C instruction"],
+        ["sse41-roundsd-unguarded", "xfn_u", user, S41Ret, "unguarded SSE4.1 roundsd instruction"],
+        ["sse41-roundsd-wrong-flag", "xfn_u", user, CS41Bad, "unguarded SSE4.1 roundsd instruction"],
+        ["sse41-roundsd-guarded", "xfn_u", user, CS41Ok, "GUARDED"],
         [
             "avx2-vpaddq-unguarded",
             "xfn_u",

@@ -1554,6 +1554,12 @@ fn xar_sw_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
         concat("Int64(", xar_sw_render_expr(head(args), env, stbl), ")")
     } else if ((hn == "f64") && (n == 1)) {
         concat("Double(", xar_sw_render_expr(head(args), env, stbl), ")")
+    } else if ((hn == "f64-floor") && (n == 1)) {
+        concat(xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)), ".rounded(.down)")
+    } else if ((hn == "f64-ceil") && (n == 1)) {
+        concat(xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)), ".rounded(.up)")
+    } else if ((hn == "f64-trunc") && (n == 1)) {
+        concat(xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)), ".rounded(.towardZero)")
     } else if ((hn == "cons") && (n == 2)) {
         concat("(", xar_sw_render_expr(head(args), env, stbl), ", ", xar_sw_render_expr(head(tail(args)), env, stbl), ")")
     } else if ((hn == "car") && (n == 1)) {

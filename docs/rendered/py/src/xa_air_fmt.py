@@ -451,7 +451,10 @@ def xa_air_reserved_clause_p(hd) -> bool:
                     al_equal(hd, "abi") or
                     (
                         al_equal(hd, "fma3") or
-                        (al_equal(hd, "f16c") or (al_equal(hd, "fpre") or (al_equal(hd, "nz") or al_equal(hd, "u32"))))
+                        (
+                            al_equal(hd, "f16c") or
+                            (al_equal(hd, "sse41") or (al_equal(hd, "fpre") or (al_equal(hd, "nz") or al_equal(hd, "u32"))))
+                        )
                     )
                 )
             )

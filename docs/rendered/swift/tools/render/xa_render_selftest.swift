@@ -1851,23 +1851,72 @@ private func xarStFpxCheck(_ td: Any?) -> Any? {
     return xarWithParsed(
         "float-builtins",
         forms,
-        "(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n" + "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n" + "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n" + "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n" + "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n",
+        "(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n" + "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n" + "(def rfl ((x f64)) -> f64 (f64-floor x))\n" + "(def rcl ((x f64)) -> f64 (f64-ceil x))\n" + "(def rtr ((x f64)) -> f64 (f64-trunc x))\n" + "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n" + "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n" + "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n",
         xarStMRender(
             forms,
-            py("py")(ts("ts"), js("js"), rs("rust"), cpp("cpp"), go("go")),
+            py("py")(
+                ts("ts"),
+                js("js"),
+                rs("rust"),
+                cpp("cpp"),
+                go("go"),
+                sw("swift"),
+                kt("kotlin"),
+                erl("erl")
+            ),
             ({
-                let txtOk = ((xarHasAll(py, "from math import fma", "return al_round_f32(s)", "struct.pack('>e', x)")) != nil &&
-                    (xarHasAll(ts, "function al_soft_fma(a: number", "Math.fround", "h: bigint", "return 0x7e00n")) != nil &&
-                    (xarHasAll(rs, "f64::mul_add", "f32::mul_add", "f64::from_bits", "(x as f32).to_bits()")) != nil &&
-                    (xarHasAll(cpp, "#include <bit>", "#include <cmath>", "std::fma(static_cast<float>(a)")) != nil &&
+                let txtOk = ((xarHasAll(
+                        py,
+                        "from math import fma",
+                        "return al_round_f32(s)",
+                        "struct.pack('>e', x)",
+                        "def al_f64_floor(x):",
+                        "def al_f64_ceil(x):",
+                        "def al_f64_trunc(x):"
+                    )) != nil &&
+                    (xarHasAll(
+                        ts,
+                        "function al_soft_fma(a: number",
+                        "Math.fround",
+                        "h: bigint",
+                        "return 0x7e00n",
+                        "Math.floor(x)",
+                        "Math.ceil(x)",
+                        "Math.trunc(x)"
+                    )) != nil &&
+                    (xarHasAll(
+                        rs,
+                        "f64::mul_add",
+                        "f32::mul_add",
+                        "f64::from_bits",
+                        "(x as f32).to_bits()",
+                        "f64::floor(x)",
+                        "f64::ceil(x)",
+                        "f64::trunc(x)"
+                    )) != nil &&
+                    (xarHasAll(
+                        cpp,
+                        "#include <bit>",
+                        "#include <cmath>",
+                        "std::fma(static_cast<float>(a)",
+                        "std::floor(x)",
+                        "std::ceil(x)",
+                        "std::trunc(x)"
+                    )) != nil &&
                     (xarHasAll(
                         go,
                         "import alMath \"math\"",
                         "alMath.FMA",
                         "alMath.Nextafter",
                         "alMath.Float32bits",
-                        "alF16Narrow(alNegZero())"
-                    )) != nil)
+                        "alF16Narrow(alNegZero())",
+                        "alMath.Floor(x)",
+                        "alMath.Ceil(x)",
+                        "alMath.Trunc(x)"
+                    )) != nil &&
+                    (xarHasAll(sw, "x.rounded(.down)", "x.rounded(.up)", "x.rounded(.towardZero)")) != nil &&
+                    (xarHasAll(kt, "kotlin.math.floor(x)", "kotlin.math.ceil(x)", "kotlin.math.truncate(x)")) != nil &&
+                    (xarHasAll(erl, "math:floor(X)", "math:ceil(X)", "al_f64_trunc(X)")) != nil)
                 let nodeb = xarWhichCached("node", td)
                 let pyb = xarWhichCached("python3", td)
                 let (jsOk, jsDet) = xarExecExpect(

@@ -1426,6 +1426,12 @@ fn xar_kt_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
         concat(xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)), ".toLong()")
     } else if ((hn == "f64") && (n == 1)) {
         concat(xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)), ".toDouble()")
+    } else if ((hn == "f64-floor") && (n == 1)) {
+        concat("kotlin.math.floor(", xar_kt_render_expr(head(args), env, stbl), ")")
+    } else if ((hn == "f64-ceil") && (n == 1)) {
+        concat("kotlin.math.ceil(", xar_kt_render_expr(head(args), env, stbl), ")")
+    } else if ((hn == "f64-trunc") && (n == 1)) {
+        concat("kotlin.math.truncate(", xar_kt_render_expr(head(args), env, stbl), ")")
     } else if ((hn == "cons") && (n == 2)) {
         concat("Pair(", xar_kt_render_expr(head(args), env, stbl), ", ", xar_kt_render_expr(head(tail(args)), env, stbl), ")")
     } else if ((hn == "car") && (n == 1)) {

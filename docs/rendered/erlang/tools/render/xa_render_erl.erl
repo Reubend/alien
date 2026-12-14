@@ -182,6 +182,7 @@ xar_erl_helper_names() ->
         "al_str",
         "al_int",
         "al_f64",
+        "al_f64_trunc",
         "al_sym",
         "al_vec_sum",
         "al_apply",
@@ -3362,6 +3363,9 @@ xar_erl_render_collection_call(Hn, Args, N, Env, Stbl, Lvl, Kw, U) ->
             end
         end),
         ("trunc")(1, "f64->int"),
+        ("math:floor")(1, "f64-floor"),
+        ("math:ceil")(1, "f64-ceil"),
+        ("al_f64_trunc")(1, "f64-trunc"),
         ("al_str")(1, "f64->str"),
         ("al_sym")(1, "string-to-symbol", "sym"),
         ("string:lowercase")(1, "string-downcase"),

@@ -19616,7 +19616,7 @@
 ;; Wave-13 internal trailing clauses: only the compiler creates them in memory, so parsed input must not carry them.
 (def xa-air-reserved-clause-p (hd) -> bool
   (or (equal hd "wproof") (equal hd "wproof-body") (equal hd "wproof-calls") (equal hd "abi") (equal hd "fma3")
-      (equal hd "f16c") (equal hd "fpre") (equal hd "nz") (equal hd "u32")))
+      (equal hd "f16c") (equal hd "sse41") (equal hd "fpre") (equal hd "nz") (equal hd "u32")))
 
 ;; Wave-13 internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`,
 ;; `raw-f64-v2`, `closed-world`), rejected in parsed input as atoms and as list heads since `xa-air-v-has-tag-p` matches both shapes.
@@ -261338,7 +261338,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-leaf-ub-op-ok-p (op)
   (or (xa-be-x64-leaf-air-op-ok-p op)
       (xa-be-x64-leaf-in-p op
-        '("l.fadd" "l.fsub" "l.fmul" "l.fdiv" "l.fsqrt" "l.fmin" "l.fmax" "l.fcmp" "l.cvt.f64.i64" "l.bitcast"
+        '("l.fadd" "l.fsub" "l.fmul" "l.fdiv" "l.fsqrt" "l.ffloor" "l.fceil" "l.ftrunc" "l.fmin" "l.fmax" "l.fcmp" "l.cvt.f64.i64" "l.bitcast"
           "l.i64.to.ptr" "l.load" "l.loadx" "l.store" "l.storex" "l.memcpy" "l.cvt.f64.f32" "l.cvt.f32.f64"
           "l.umulh" "l.mulh" "l.add.c" "l.sub.c" "l.add.ovf" "l.sub.ovf" "l.mul.ovf" "l.sdiv" "l.srem" "l.udiv" "l.urem"))))
 
@@ -467388,8 +467388,9 @@ pH U2 ^ !pH0 xA8w
          (m6 (if (numberp (xa-lbl-get-val "rt_call_clo_vec" tbl)) (fxor m5 64) m5))
          (m7 (if (numberp (xa-lbl-get-val "m4b_parse_cli_dashdash" tbl)) (fxor m6 128) m6))
          (m8 (if (numberp (xa-lbl-get-val "rt_sb_longjmp" tbl)) (fxor m7 256) m7))
-         (m9 (if (numberp (xa-lbl-get-val "rt_crc32c_hw" tbl)) (fxor m8 512) m8)))
-    (if (numberp (xa-lbl-get-val "rt_x64_wr_slow" tbl)) (fxor m9 2048) m9)))
+         (m9 (if (numberp (xa-lbl-get-val "rt_crc32c_hw" tbl)) (fxor m8 512) m8))
+         (m10 (if (numberp (xa-lbl-get-val "rt_x64_wr_slow" tbl)) (fxor m9 2048) m9)))
+    (if (numberp (xa-lbl-get-val "m4b_detect_sse41" tbl)) (fxor m10 4096) m10)))
 
 ;; Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators
 ;; and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.

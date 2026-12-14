@@ -2,6 +2,7 @@
 // effects: sys-exec=20
 
 #include <any>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -476,6 +477,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
 inline int64_t al_sys_time_ns() { return 0; }
 inline AlVal al_sys_stat(const std::string&) { return nullptr; }
+inline double al_f64_floor(double x) { return std::floor(x); }
+inline double al_f64_ceil(double x) { return std::ceil(x); }
+inline double al_f64_trunc(double x) { return std::trunc(x); }
 
 [[nodiscard]] AlVal xar_td_of(auto path);
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_validate_py(auto path);
@@ -2815,17 +2819,20 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
   return xar_with_parsed(
     "float-builtins",
     forms,
-    al_cat("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n", "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n", "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n", "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n", "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
+    al_cat("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n", "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n", "(def rfl ((x f64)) -> f64 (f64-floor x))\n", "(def rcl ((x f64)) -> f64 (f64-ceil x))\n", "(def rtr ((x f64)) -> f64 (f64-trunc x))\n", "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n", "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n", "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
     xar_st_m_render(
       forms,
-      py("py")(ts("ts"), js("js"), rs("rust"), cpp("cpp"), go("go")),
+      py("py")(ts("ts"), js("js"), rs("rust"), cpp("cpp"), go("go"), sw("swift"), kt("kotlin"), erl("erl")),
       [&]() -> AlVal {
         const auto txt_ok = al_and(
           xar_has_all(
             py,
             "from math import fma",
             "return al_round_f32(s)",
-            "struct.pack('>e', x)"
+            "struct.pack('>e', x)",
+            "def al_f64_floor(x):",
+            "def al_f64_ceil(x):",
+            "def al_f64_trunc(x):"
           ),
           [&]() -> AlVal {
             return al_and(
@@ -2834,7 +2841,10 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
                 "function al_soft_fma(a: number",
                 "Math.fround",
                 "h: bigint",
-                "return 0x7e00n"
+                "return 0x7e00n",
+                "Math.floor(x)",
+                "Math.ceil(x)",
+                "Math.trunc(x)"
               ),
               [&]() -> AlVal {
                 return al_and(
@@ -2843,19 +2853,53 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
                     "f64::mul_add",
                     "f32::mul_add",
                     "f64::from_bits",
-                    "(x as f32).to_bits()"
+                    "(x as f32).to_bits()",
+                    "f64::floor(x)",
+                    "f64::ceil(x)",
+                    "f64::trunc(x)"
                   ),
                   [&]() -> AlVal {
                     return al_and(
-                      xar_has_all(cpp, "#include <bit>", "#include <cmath>", "std::fma(static_cast<float>(a)"),
+                      xar_has_all(
+                        cpp,
+                        "#include <bit>",
+                        "#include <cmath>",
+                        "std::fma(static_cast<float>(a)",
+                        "std::floor(x)",
+                        "std::ceil(x)",
+                        "std::trunc(x)"
+                      ),
                       [&]() -> AlVal {
-                        return xar_has_all(
-                          go,
-                          "import alMath \"math\"",
-                          "alMath.FMA",
-                          "alMath.Nextafter",
-                          "alMath.Float32bits",
-                          "alF16Narrow(alNegZero())"
+                        return al_and(
+                          xar_has_all(
+                            go,
+                            "import alMath \"math\"",
+                            "alMath.FMA",
+                            "alMath.Nextafter",
+                            "alMath.Float32bits",
+                            "alF16Narrow(alNegZero())",
+                            "alMath.Floor(x)",
+                            "alMath.Ceil(x)",
+                            "alMath.Trunc(x)"
+                          ),
+                          [&]() -> AlVal {
+                            return al_and(
+                              xar_has_all(sw, "x.rounded(.down)", "x.rounded(.up)", "x.rounded(.towardZero)"),
+                              [&]() -> AlVal {
+                                return al_and(
+                                  xar_has_all(
+                                    kt,
+                                    "kotlin.math.floor(x)",
+                                    "kotlin.math.ceil(x)",
+                                    "kotlin.math.truncate(x)"
+                                  ),
+                                  [&]() -> AlVal {
+                                    return xar_has_all(erl, "math:floor(X)", "math:ceil(X)", "al_f64_trunc(X)");
+                                  }
+                                );
+                              }
+                            );
+                          }
                         );
                       }
                     );

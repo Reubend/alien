@@ -1573,6 +1573,12 @@ function xarSwRenderStdBuiltin(hn: string, args: unknown, n: bigint, env: unknow
     return ("Int64(" + xarSwRenderExpr(head(args), env, stbl) + ")");
   } else if ((al_equal(hn, "f64") && (n === 1n))) {
     return ("Double(" + xarSwRenderExpr(head(args), env, stbl) + ")");
+  } else if ((al_equal(hn, "f64-floor") && (n === 1n))) {
+    return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + ".rounded(.down)");
+  } else if ((al_equal(hn, "f64-ceil") && (n === 1n))) {
+    return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + ".rounded(.up)");
+  } else if ((al_equal(hn, "f64-trunc") && (n === 1n))) {
+    return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + ".rounded(.towardZero)");
   } else if ((al_equal(hn, "cons") && (n === 2n))) {
     return ("(" + xarSwRenderExpr(head(args), env, stbl) + ", " + xarSwRenderExpr(head(tail(args)), env, stbl) + ")");
   } else if ((al_equal(hn, "car") && (n === 1n))) {

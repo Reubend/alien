@@ -87,6 +87,9 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
+function al_f64_floor(x) { return Math.floor(x); }
+function al_f64_ceil(x) { return Math.ceil(x); }
+function al_f64_trunc(x) { return Math.trunc(x); }
 
 /** Assert that none of `needles` appear in pre-bound haystack `h`. */
 // macro
@@ -2051,23 +2054,81 @@ function xarStFpxCheck(td) {
   return xarWithParsed(
     "float-builtins",
     forms,
-    ("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n" + "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n" + "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n" + "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n" + "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
-    xarStMRender(forms, py("py")(ts("ts"), js("js"), rs("rust"), cpp("cpp"), go("go")), (() => {
+    ("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n" + "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n" + "(def rfl ((x f64)) -> f64 (f64-floor x))\n" + "(def rcl ((x f64)) -> f64 (f64-ceil x))\n" + "(def rtr ((x f64)) -> f64 (f64-trunc x))\n" + "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n" + "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n" + "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
+    xarStMRender(forms, py("py")(
+      ts("ts"),
+      js("js"),
+      rs("rust"),
+      cpp("cpp"),
+      go("go"),
+      sw("swift"),
+      kt("kotlin"),
+      erl("erl")
+    ), (() => {
       const txtOk = (
-        al_truthy(xarHasAll(py, "from math import fma", "return al_round_f32(s)", "struct.pack('>e', x)"))
+        al_truthy(xarHasAll(
+          py,
+          "from math import fma",
+          "return al_round_f32(s)",
+          "struct.pack('>e', x)",
+          "def al_f64_floor(x):",
+          "def al_f64_ceil(x):",
+          "def al_f64_trunc(x):"
+        ))
           ? (
-            al_truthy(xarHasAll(ts, "function al_soft_fma(a: number", "Math.fround", "h: bigint", "return 0x7e00n"))
+            al_truthy(xarHasAll(
+              ts,
+              "function al_soft_fma(a: number",
+              "Math.fround",
+              "h: bigint",
+              "return 0x7e00n",
+              "Math.floor(x)",
+              "Math.ceil(x)",
+              "Math.trunc(x)"
+            ))
               ? (
-                al_truthy(xarHasAll(rs, "f64::mul_add", "f32::mul_add", "f64::from_bits", "(x as f32).to_bits()"))
+                al_truthy(xarHasAll(
+                  rs,
+                  "f64::mul_add",
+                  "f32::mul_add",
+                  "f64::from_bits",
+                  "(x as f32).to_bits()",
+                  "f64::floor(x)",
+                  "f64::ceil(x)",
+                  "f64::trunc(x)"
+                ))
                   ? (
-                    al_truthy(xarHasAll(cpp, "#include <bit>", "#include <cmath>", "std::fma(static_cast<float>(a)"))
-                      ? xarHasAll(
-                        go,
-                        "import alMath \"math\"",
-                        "alMath.FMA",
-                        "alMath.Nextafter",
-                        "alMath.Float32bits",
-                        "alF16Narrow(alNegZero())"
+                    al_truthy(xarHasAll(
+                      cpp,
+                      "#include <bit>",
+                      "#include <cmath>",
+                      "std::fma(static_cast<float>(a)",
+                      "std::floor(x)",
+                      "std::ceil(x)",
+                      "std::trunc(x)"
+                    ))
+                      ? (
+                        al_truthy(xarHasAll(
+                          go,
+                          "import alMath \"math\"",
+                          "alMath.FMA",
+                          "alMath.Nextafter",
+                          "alMath.Float32bits",
+                          "alF16Narrow(alNegZero())",
+                          "alMath.Floor(x)",
+                          "alMath.Ceil(x)",
+                          "alMath.Trunc(x)"
+                        ))
+                          ? (
+                            al_truthy(xarHasAll(sw, "x.rounded(.down)", "x.rounded(.up)", "x.rounded(.towardZero)"))
+                              ? (
+                                al_truthy(xarHasAll(kt, "kotlin.math.floor(x)", "kotlin.math.ceil(x)", "kotlin.math.truncate(x)"))
+                                  ? xarHasAll(erl, "math:floor(X)", "math:ceil(X)", "al_f64_trunc(X)")
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
                       )
                       : null
                   )

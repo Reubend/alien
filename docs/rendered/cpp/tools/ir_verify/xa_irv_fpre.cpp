@@ -548,7 +548,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 [[nodiscard]] std::string xav_fp_check_roots_loop(std::vector<AlVal> ks, AlMap iset);
 [[nodiscard]] std::string xav_fpre_verify_image_body(std::string elf, auto form0, std::string comp, std::string td, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t data_memsz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t g_sha, int64_t sse_st, auto dargs_cl, auto iargs_cl, auto dobjs_cl, auto drefs_cl, auto roots_cl);
-[[nodiscard]] std::string xav_fpre_verify_image_tail(std::string elf, auto form0, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t sse_st, std::vector<AlVal> dranges, auto drefs_cl, auto roots_cl, std::vector<AlVal> core_r, std::vector<AlVal> err_r, AlMap fpre_m);
+[[nodiscard]] std::string xav_fpre_verify_image_tail(std::string elf, auto form0, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t g_s41, int64_t sse_st, std::vector<AlVal> dranges, auto drefs_cl, auto roots_cl, std::vector<AlVal> core_r, std::vector<AlVal> err_r, AlMap fpre_m);
 [[nodiscard]] std::string xav_fp_u_run_cases(std::vector<AlVal> cs);
 
 /// Read unsigned byte at offset `p` in `s`.
@@ -1134,6 +1134,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto fma = al_get(m, "rt_has_avx2_fma");
   const auto f16 = al_get(m, "rt_has_f16c");
   const auto sha = al_get(m, "rt_has_sha_ni");
+  const auto s41 = al_get(m, "rt_has_sse41");
   const auto rs = al_get(m, "rt_static_roots_start");
   const auto re = al_get(m, "rt_static_roots_end");
   if (!al_truthy(al_head(pr))) {
@@ -1146,10 +1147,20 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     return "data-objs missing dedicated 8-byte rt_has_f16c at detector address";
   } else if (al_is_null(sha) || (!(al_head(sha) == g_sha)) || (!(al_tail(sha) == int64_t{8}))) {
     return "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address";
+  } else if ((!al_is_null(s41)) &&
+    ((!(al_tail(s41) == int64_t{8})) ||
+      (!((al_head(s41) & int64_t{7}) == int64_t{0})) ||
+      (al_head(s41) < dv) ||
+      (al_fx_add(al_head(s41), int64_t{8}) > fb_end) ||
+      (al_head(s41) == g_fma) ||
+      (al_head(s41) == g_f16) ||
+      (al_head(s41) == g_sha))) {
+    return "data-objs invalid rt_has_sse41 guard flag entry";
   } else if (al_is_pair(rs) &&
     al_is_pair(re) &&
     (((g_fma >= al_head(rs)) && (g_fma < al_head(re))) ||
-      ((g_f16 >= al_head(rs)) && (g_f16 < al_head(re))))) {
+      ((g_f16 >= al_head(rs)) && (g_f16 < al_head(re))) ||
+      ((!al_is_null(s41)) && (al_head(s41) >= al_head(rs)) && (al_head(s41) < al_head(re))))) {
     return "guard flag lies inside GC static root range";
   } else {
     return xav_fp_check_mid_and_suffix(
@@ -1177,12 +1188,14 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 /// Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
 // local
-[[nodiscard]] std::vector<AlVal> xav_fp_scan_s_loop(std::string elf, int64_t doff, int64_t dv, int64_t j, int64_t end, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t g_fma, int64_t g_f16, std::vector<AlVal> acc) {
+[[nodiscard]] std::vector<AlVal> xav_fp_scan_s_loop(std::string elf, int64_t doff, int64_t dv, int64_t j, int64_t end, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t g_fma, int64_t g_f16, int64_t g_s41, std::vector<AlVal> acc) {
   if (j >= end) {
     return std::vector<AlVal>{"", al_reverse(acc)};
   } else {
     const auto w = xav_fp_u64(elf, al_fx_add(doff, j));
-    if (xav_fp_in_flag_p(w, g_fma) || xav_fp_in_flag_p(w, g_f16)) {
+    if (xav_fp_in_flag_p(w, g_fma) ||
+      xav_fp_in_flag_p(w, g_f16) ||
+      ((g_s41 > int64_t{0}) && xav_fp_in_flag_p(w, g_s41))) {
       return std::vector<AlVal>{
         al_cat("data word at ", al_str(al_fx_add(dv, j)), " names a guard flag address"),
         nullptr,
@@ -1212,6 +1225,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           text_end,
           g_fma,
           g_f16,
+          g_s41,
           al_cons(al_list(al_fx_add(dv, j), al_at_c<0>(it), w), acc)
         );
       }
@@ -1228,6 +1242,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         text_end,
         g_fma,
         g_f16,
+        g_s41,
         acc
       );
     }
@@ -2158,8 +2173,10 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           sexp(al_sym("kill-all")),
         };
       } else {
+        const auto op3 = al_at(s, p3);
         const auto mr = xav_fp_dec_modrm(s, al_fx_add(p3, int64_t{1}), end, rex_r, rex_b);
         const auto pe = al_if((op == int64_t{58}), [&]() { return al_fx_add(al_at_c<0>(mr), int64_t{1}); }, [&]() { return al_at_c<0>(mr); });
+        const auto fpx = al_if(((op == int64_t{58}) && (op3 == int64_t{11})), [&]() { return al_sym("sse41"); }, [&]() { return nullptr; });
         if ((al_at_c<0>(mr) < int64_t{0}) || (pe > end)) {
           return std::vector<AlVal>{
             int64_t{-1},
@@ -2181,7 +2198,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
             al_if(al_truthy(al_at_c<4>(mr)), [&]() { return al_sym("read"); }, [&]() { return nullptr; }),
             al_if(al_truthy(al_at_c<4>(mr)), [&]() { return al_fx_add(al_fx_add(pc, al_fx_sub(pe, p0)), al_at_c<5>(mr)); }, [&]() { return int64_t{0}; }),
             nullptr,
-            nullptr,
+            fpx,
             sexp(al_sym("kill-all")),
           };
         }
@@ -3405,12 +3422,14 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 /// Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 /// and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
 // local
-[[nodiscard]] std::pair<std::string, std::vector<AlVal>> xav_fp_check_imms(std::vector<AlVal> imms, std::string nm, int64_t pc, std::vector<AlVal> iv, int64_t niv, int64_t det_st, int64_t det_en, int64_t vbase, int64_t text_end, int64_t g_fma, int64_t g_f16, std::vector<AlVal> cedges) {
+[[nodiscard]] std::pair<std::string, std::vector<AlVal>> xav_fp_check_imms(std::vector<AlVal> imms, std::string nm, int64_t pc, std::vector<AlVal> iv, int64_t niv, int64_t det_st, int64_t det_en, int64_t vbase, int64_t text_end, int64_t g_fma, int64_t g_f16, int64_t g_s41, std::vector<AlVal> cedges) {
   if (al_list_empty(imms)) {
     return std::pair<std::string, std::vector<AlVal>>{"", cedges};
   } else {
     const auto v = al_head(imms);
-    if (xav_fp_in_flag_p(v, g_fma) || xav_fp_in_flag_p(v, g_f16)) {
+    if (xav_fp_in_flag_p(v, g_fma) ||
+      xav_fp_in_flag_p(v, g_f16) ||
+      ((g_s41 > int64_t{0}) && xav_fp_in_flag_p(v, g_s41))) {
       return std::pair<std::string, std::vector<AlVal>>{al_cat(nm, "@", al_str(pc), ": immediate operand lies in guard flag word [G, G+8)"), nullptr};
     } else if ((v >= al_fx_add(vbase, int64_t{192})) && (v < al_fx_add(vbase, text_end))) {
       const auto tit = xav_fp_find_item(iv, int64_t{0}, niv, v);
@@ -3431,6 +3450,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           text_end,
           g_fma,
           g_f16,
+          g_s41,
           al_cons(al_list(al_sym("imm-addr"), al_at_c<0>(tit), pc), cedges)
         );
       }
@@ -3447,6 +3467,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         text_end,
         g_fma,
         g_f16,
+        g_s41,
         cedges
       );
     }
@@ -3457,7 +3478,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 /// detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 /// Returns `#(err m-edges closure-edges interior-entries)`.
 // local
-[[nodiscard]] std::vector<AlVal> xav_fp_check_item_insts(std::vector<AlVal> insts, AlMap o2i, int64_t i, int64_t n, std::vector<AlVal> it, std::vector<AlVal> iv, int64_t niv, int64_t det_st, int64_t det_en, int64_t sse_st, int64_t vbase, int64_t text_end, int64_t dv, int64_t rw_end, int64_t g_fma, int64_t g_f16, std::vector<AlVal> dranges, std::vector<AlVal> edges, std::vector<AlVal> cedges, std::vector<AlVal> entries) {
+[[nodiscard]] std::vector<AlVal> xav_fp_check_item_insts(std::vector<AlVal> insts, AlMap o2i, int64_t i, int64_t n, std::vector<AlVal> it, std::vector<AlVal> iv, int64_t niv, int64_t det_st, int64_t det_en, int64_t sse_st, int64_t vbase, int64_t text_end, int64_t dv, int64_t rw_end, int64_t g_fma, int64_t g_f16, int64_t g_s41, std::vector<AlVal> dranges, std::vector<AlVal> edges, std::vector<AlVal> cedges, std::vector<AlVal> entries) {
   if (i >= n) {
     return std::vector<AlVal>{"", al_reverse(edges), al_reverse(cedges), entries};
   } else {
@@ -3473,6 +3494,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     const auto ist = al_at_c<2>(it);
     const auto ien = al_at_c<3>(it);
     const auto det_p = (ist == det_st);
+    const auto s41_det_p = (al_eq(al_at_c<1>(it), al_sym("stub")) && al_equal(nm, "m4b_detect_sse41"));
     const auto ir = xav_fp_check_imms(
       imms,
       nm,
@@ -3485,6 +3507,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       text_end,
       g_fma,
       g_f16,
+      g_s41,
       cedges
     );
     if (!(al_equal(al_head(ir), ""))) {
@@ -3504,6 +3527,19 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       (al_eq(rk, al_sym("lea")) ||
         ((!al_truthy(det_p)) && al_eq(rk, al_sym("write"))) ||
         ((!al_truthy(det_p)) &&
+          (!(al_eq(rk, al_sym("load")) || al_eq(rk, al_sym("cmp0")) || al_eq(rk, al_sym("test"))))))) {
+      return std::vector<AlVal>{
+        al_cat(nm, "@", al_str(pc), ": forbidden RIP-relative access to guard flag (", al_str(rk), ")"),
+        nullptr,
+        nullptr,
+        nullptr,
+      };
+    } else if ((!al_is_null(rk)) &&
+      (g_s41 > int64_t{0}) &&
+      xav_fp_overlap_flag_p(ra, int64_t{8}, g_s41) &&
+      (al_eq(rk, al_sym("lea")) ||
+        ((!al_truthy(s41_det_p)) && al_eq(rk, al_sym("write"))) ||
+        ((!al_truthy(s41_det_p)) &&
           (!(al_eq(rk, al_sym("load")) || al_eq(rk, al_sym("cmp0")) || al_eq(rk, al_sym("test"))))))) {
       return std::vector<AlVal>{
         al_cat(nm, "@", al_str(pc), ": forbidden RIP-relative access to guard flag (", al_str(rk), ")"),
@@ -3576,6 +3612,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
             rw_end,
             g_fma,
             g_f16,
+            g_s41,
             dranges,
             al_cons(al_list(al_sym("call"), nm, pc), edges),
             al_tail(ir),
@@ -3599,6 +3636,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
             rw_end,
             g_fma,
             g_f16,
+            g_s41,
             dranges,
             edges,
             al_tail(ir),
@@ -3651,6 +3689,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
             rw_end,
             g_fma,
             g_f16,
+            g_s41,
             dranges,
             al_cons(al_list(ek, al_at_c<0>(tit), pc), edges),
             al_tail(ir),
@@ -3697,6 +3736,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           rw_end,
           g_fma,
           g_f16,
+          g_s41,
           dranges,
           e1,
           al_tail(ir),
@@ -3721,6 +3761,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         rw_end,
         g_fma,
         g_f16,
+        g_s41,
         dranges,
         edges,
         al_tail(ir),
@@ -3809,7 +3850,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 /// Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 /// direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
 // local
-[[nodiscard]] std::vector<AlVal> xav_fp_step_state(std::vector<AlVal> st, std::vector<AlVal> ins, int64_t g_fma, int64_t g_f16, AlMap call_ok_m) {
+[[nodiscard]] std::vector<AlVal> xav_fp_step_state(std::vector<AlVal> st, std::vector<AlVal> ins, int64_t g_fma, int64_t g_f16, int64_t g_s41, AlMap call_ok_m) {
   const auto gm = al_at_c<0>(st);
   const auto rm = al_at_c<1>(st);
   const auto sm = al_at_c<2>(st);
@@ -3829,6 +3870,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           return int64_t{1};
         } else if (addr == g_f16) {
           return int64_t{2};
+        } else if ((g_s41 > int64_t{0}) && (addr == g_s41)) {
+          return int64_t{3};
         } else {
           return int64_t{0};
         }
@@ -3885,6 +3928,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
             return int64_t{1};
           } else if (al_nth(int64_t{1}, rop) == g_f16) {
             return int64_t{2};
+          } else if ((g_s41 > int64_t{0}) && (al_nth(int64_t{1}, rop) == g_s41)) {
+            return int64_t{3};
           } else {
             return int64_t{0};
           }
@@ -3972,7 +4017,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 /// Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
 // local
-[[nodiscard]] std::vector<AlVal> xav_fp_guard_wl(std::vector<AlVal> wl, std::vector<AlVal> insts, int64_t n, AlMap o2i, std::vector<AlVal> states, int64_t g_fma, int64_t g_f16, AlMap call_ok_m) {
+[[nodiscard]] std::vector<AlVal> xav_fp_guard_wl(std::vector<AlVal> wl, std::vector<AlVal> insts, int64_t n, AlMap o2i, std::vector<AlVal> states, int64_t g_fma, int64_t g_f16, int64_t g_s41, AlMap call_ok_m) {
   if (al_list_empty(wl)) {
     return states;
   } else {
@@ -3983,7 +4028,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     const auto kd = al_at_c<2>(ins);
     const auto tgt = al_at_c<3>(ins);
     const auto cc = al_at_c<4>(ins);
-    const auto st1 = xav_fp_step_state(st, ins, g_fma, g_f16, call_ok_m);
+    const auto st1 = xav_fp_step_state(st, ins, g_fma, g_f16, g_s41, call_ok_m);
     const auto fall = [&]() -> AlVal {
       if (al_eq(kd, al_sym("jmp")) ||
         al_eq(kd, al_sym("ret")) ||
@@ -3996,10 +4041,11 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     }();
     const auto ti = al_if((al_eq(kd, al_sym("jmp")) || al_eq(kd, al_sym("jcc"))), [&]() { return al_map_get_or(o2i, tgt, int64_t{-1}); }, [&]() { return int64_t{-1}; });
     const auto cc_f = al_at_c<3>(st);
+    const auto gbit = al_if((cc_f > int64_t{0}), [&]() { return al_shl(int64_t{1}, al_fx_sub(cc_f, int64_t{1})); }, [&]() { return int64_t{0}; });
     const auto st_t = [&]() -> AlVal {
-      if (al_eq(kd, al_sym("jcc")) && (cc == int64_t{5}) && (cc_f > int64_t{0})) {
+      if (al_eq(kd, al_sym("jcc")) && (cc == int64_t{5}) && (gbit > int64_t{0})) {
         return std::vector<AlVal>{
-          (al_at_c<0>(st1) | cc_f),
+          (al_at_c<0>(st1) | gbit),
           al_at_c<1>(st1),
           al_at_c<2>(st1),
           int64_t{0},
@@ -4009,9 +4055,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       }
     }();
     const auto st_f = [&]() -> AlVal {
-      if (al_eq(kd, al_sym("jcc")) && (cc == int64_t{4}) && (cc_f > int64_t{0})) {
+      if (al_eq(kd, al_sym("jcc")) && (cc == int64_t{4}) && (gbit > int64_t{0})) {
         return std::vector<AlVal>{
-          (al_at_c<0>(st1) | cc_f),
+          (al_at_c<0>(st1) | gbit),
           al_at_c<1>(st1),
           al_at_c<2>(st1),
           int64_t{0},
@@ -4022,7 +4068,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     }();
     const auto r1 = al_if((fall >= int64_t{0}), [&]() { return xav_fp_prop_edge(fall, st_f, states, rem); }, [&]() { return al_cons(states, rem); });
     const auto r2 = al_if((ti >= int64_t{0}), [&]() { return xav_fp_prop_edge(ti, st_t, al_head(r1), al_tail(r1)); }, [&]() { return r1; });
-    return xav_fp_guard_wl(al_tail(r2), insts, n, o2i, al_head(r2), g_fma, g_f16, call_ok_m);
+    return xav_fp_guard_wl(al_tail(r2), insts, n, o2i, al_head(r2), g_fma, g_f16, g_s41, call_ok_m);
   }
 }
 
@@ -4064,6 +4110,11 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     if (al_eq(fpx, al_sym("f16c")) && ((gm & int64_t{2}) == int64_t{0})) {
       return std::vector<AlVal>{
         al_cat(nm, "@", al_str(al_at_c<0>(ins)), ": unguarded F16C instruction (never excused by fpre)"),
+        nullptr,
+      };
+    } else if (al_eq(fpx, al_sym("sse41")) && ((gm & int64_t{4}) == int64_t{0})) {
+      return std::vector<AlVal>{
+        al_cat(nm, "@", al_str(al_at_c<0>(ins)), ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
         nullptr,
       };
     } else if ((al_eq(fpx, al_sym("fma")) || al_eq(fpx, al_sym("avx2"))) &&
@@ -4783,7 +4834,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 /// Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
 // local
-[[nodiscard]] std::vector<AlVal> xav_fp_decode_all(std::vector<AlVal> iv, int64_t i, int64_t n, std::string elf, int64_t vbase, int64_t text_end, int64_t dv, int64_t rw_end, int64_t det_st, int64_t det_en, int64_t sse_st, int64_t g_fma, int64_t g_f16, std::vector<AlVal> dranges, AlMap air_m, AlMap ulbl, AlMap iset, std::vector<AlVal> insts_v, std::vector<AlVal> o2i_v, std::vector<AlVal> edges_v, std::vector<AlVal> cedges_v, AlMap ent_m) {
+[[nodiscard]] std::vector<AlVal> xav_fp_decode_all(std::vector<AlVal> iv, int64_t i, int64_t n, std::string elf, int64_t vbase, int64_t text_end, int64_t dv, int64_t rw_end, int64_t det_st, int64_t det_en, int64_t sse_st, int64_t g_fma, int64_t g_f16, int64_t g_s41, std::vector<AlVal> dranges, AlMap air_m, AlMap ulbl, AlMap iset, std::vector<AlVal> insts_v, std::vector<AlVal> o2i_v, std::vector<AlVal> edges_v, std::vector<AlVal> cedges_v, AlMap ent_m) {
   if (i >= n) {
     return std::vector<AlVal>{"", insts_v, o2i_v, edges_v, cedges_v, ent_m};
   } else {
@@ -4824,6 +4875,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         rw_end,
         g_fma,
         g_f16,
+        g_s41,
         dranges,
         {},
         {},
@@ -4882,6 +4934,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
             sse_st,
             g_fma,
             g_f16,
+            g_s41,
             dranges,
             air_m,
             ulbl,
@@ -4925,9 +4978,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry).
+/// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
 // local
-[[nodiscard]] std::vector<AlVal> xav_fp_run_guards(std::vector<AlVal> iv, int64_t i, int64_t n, std::vector<AlVal> insts_v, std::vector<AlVal> o2i_v, AlMap ent_m, int64_t g_fma, int64_t g_f16, AlMap call_ok_m, std::vector<AlVal> states_v, AlMap p0) {
+[[nodiscard]] std::vector<AlVal> xav_fp_run_guards(std::vector<AlVal> iv, int64_t i, int64_t n, std::vector<AlVal> insts_v, std::vector<AlVal> o2i_v, AlMap ent_m, int64_t g_fma, int64_t g_f16, int64_t g_s41, AlMap call_ok_m, std::vector<AlVal> states_v, AlMap p0) {
   if (i >= n) {
     return std::vector<AlVal>{"", states_v, p0};
   } else {
@@ -4959,7 +5012,17 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     if (!(al_equal(al_at_c<0>(r1), ""))) {
       return std::vector<AlVal>{al_at_c<0>(r1), states_v, p0};
     } else {
-      const auto sts1 = xav_fp_guard_wl(al_at_c<2>(r1), ins_v, ni, o2i, al_at_c<1>(r1), g_fma, g_f16, call_ok_m);
+      const auto sts1 = xav_fp_guard_wl(
+        al_at_c<2>(r1),
+        ins_v,
+        ni,
+        o2i,
+        al_at_c<1>(r1),
+        g_fma,
+        g_f16,
+        g_s41,
+        call_ok_m
+      );
       const auto fr = xav_fp_check_item_fpx(ins_v, sts1, int64_t{0}, ni, nm, false);
       const auto hw_avx2 = (al_eq(al_at_c<1>(it), al_sym("stub")) && xav_fp_hw_avx2_stub_p(nm));
       if (!(al_equal(al_at_c<0>(fr), ""))) {
@@ -4974,6 +5037,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           ent_m,
           g_fma,
           g_f16,
+          g_s41,
           call_ok_m,
           al_vec_set(states_v, i, sts1),
           al_if((al_truthy(al_at_c<1>(fr)) && (!al_truthy(hw_avx2))), [&]() { return al_put(p0, nm, true); }, [&]() { return p0; })
@@ -5379,6 +5443,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       if (!(al_equal(gerr, ""))) {
         return gerr;
       } else {
+        const auto s41_o = al_get(al_at_c<1>(do_), "rt_has_sse41");
         return xav_fpre_verify_image_tail(
           elf,
           form0,
@@ -5393,6 +5458,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           det_it,
           g_fma,
           g_f16,
+          al_if(al_is_pair(s41_o), [&]() { return al_head(s41_o); }, [&]() { return int64_t{0}; }),
           sse_st,
           al_at_c<2>(do_),
           drefs_cl,
@@ -5408,7 +5474,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 /// Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
 // local
-[[nodiscard]] std::string xav_fpre_verify_image_tail(std::string elf, auto form0, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t sse_st, std::vector<AlVal> dranges, auto drefs_cl, auto roots_cl, std::vector<AlVal> core_r, std::vector<AlVal> err_r, AlMap fpre_m) {
+[[nodiscard]] std::string xav_fpre_verify_image_tail(std::string elf, auto form0, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t g_s41, int64_t sse_st, std::vector<AlVal> dranges, auto drefs_cl, auto roots_cl, std::vector<AlVal> core_r, std::vector<AlVal> err_r, AlMap fpre_m) {
   const auto sr = xav_fp_scan_s_loop(
     elf,
     data_off,
@@ -5421,6 +5487,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     text_end,
     g_fma,
     g_f16,
+    g_s41,
     {}
   );
   if (!(al_equal(al_at_c<0>(sr), ""))) {
@@ -5454,6 +5521,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           sse_st,
           g_fma,
           g_f16,
+          g_s41,
           dranges,
           air_m,
           ulbl,
@@ -5482,6 +5550,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
               al_at_c<5>(da),
               g_fma,
               g_f16,
+              g_s41,
               call_ok_m,
               al_vec_make(niv, std::vector<AlVal>{}),
               {}
@@ -5576,6 +5645,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto rw_end = int64_t{4202496};
   const auto g_fma = int64_t{4198464};
   const auto g_f16 = int64_t{4198472};
+  const auto g_s41 = int64_t{4198480};
   const auto det_st = int64_t{4194560};
   const auto det_en = int64_t{4195087};
   const auto sse_st = int64_t{4195100};
@@ -5606,7 +5676,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   };
   const auto dranges = al_list(
     al_cons(g_fma, al_fx_add(g_fma, int64_t{8})),
-    al_cons(g_f16, al_fx_add(g_f16, int64_t{8}))
+    al_cons(g_f16, al_fx_add(g_f16, int64_t{8})),
+    al_cons(g_s41, al_fx_add(g_s41, int64_t{8}))
   );
   const auto dr = xav_fp_decode_item_loop(
     elf,
@@ -5639,6 +5710,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       rw_end,
       g_fma,
       g_f16,
+      g_s41,
       dranges,
       {},
       {},
@@ -5661,6 +5733,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           {},
           g_fma,
           g_f16,
+          g_s41,
           call_ok_m,
           std::vector<AlVal>{std::vector<AlVal>{}},
           {}
@@ -5756,10 +5829,24 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 [[nodiscard]] std::string xav_fpre_decoder_unit_tests() {
   const auto st = int64_t{4195328};
   const auto g_fma = int64_t{4198464};
+  const auto g_f16 = int64_t{4198472};
+  const auto g_s41 = int64_t{4198480};
   const auto det_st = int64_t{4194560};
   const auto tgt = int64_t{4196352};
   const auto fma_ret = xav_fp_u_bytes(
     sexp(int64_t{196}, int64_t{226}, int64_t{241}, int64_t{184}, int64_t{194}, int64_t{195}),
+    {}
+  );
+  const auto s41_ret = xav_fp_u_bytes(
+    sexp(
+      int64_t{102},
+      int64_t{15},
+      int64_t{58},
+      int64_t{11},
+      int64_t{192},
+      int64_t{9},
+      int64_t{195}
+    ),
     {}
   );
   const auto tail_r11 = al_cat(xav_fp_u_bytes(
@@ -5839,6 +5926,14 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto c_fsc = al_cat(xav_fp_u_bytes(sexp(int64_t{100}, int64_t{72}, int64_t{131}, int64_t{61}), {}), xav_fp_u_rel32(al_fx_add(st, int64_t{9}), g_fma), xav_fp_u_bytes(sexp(int64_t{0}, int64_t{117}, int64_t{1}, int64_t{195}), {}), fma_ret);
   const auto c_hb1 = al_cat(xav_fp_u_bytes(sexp(int64_t{72}, int64_t{139}, int64_t{29}), {}), xav_fp_u_rel32(al_fx_add(st, int64_t{7}), g_fma), xav_fp_u_bytes(sexp(int64_t{183}, int64_t{1}), {}), tail_rbx);
   const auto c_hb2 = al_cat(xav_fp_u_bytes(sexp(int64_t{72}, int64_t{139}, int64_t{29}), {}), xav_fp_u_rel32(al_fx_add(st, int64_t{7}), g_fma), xav_fp_u_bytes(sexp(int64_t{128}, int64_t{199}, int64_t{1}), {}), tail_rbx);
+  const auto c_s41_ok = al_cat(xav_fp_u_bytes(sexp(int64_t{76}, int64_t{139}, int64_t{29}), {}), xav_fp_u_rel32(al_fx_add(st, int64_t{7}), g_s41), xav_fp_u_bytes(
+    sexp(int64_t{77}, int64_t{133}, int64_t{219}, int64_t{117}, int64_t{1}, int64_t{195}),
+    {}
+  ), s41_ret);
+  const auto c_s41_bad = al_cat(xav_fp_u_bytes(sexp(int64_t{76}, int64_t{139}, int64_t{29}), {}), xav_fp_u_rel32(al_fx_add(st, int64_t{7}), g_f16), xav_fp_u_bytes(
+    sexp(int64_t{77}, int64_t{133}, int64_t{219}, int64_t{117}, int64_t{1}, int64_t{195}),
+    {}
+  ), s41_ret);
   const auto cases = al_list(
     al_list(
       "ptrarith",
@@ -5904,6 +5999,28 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       fma_ret,
       "contains forbidden FMA/F16C instruction"
     ),
+    al_list(
+      "sse41-stub",
+      "xa_init_program",
+      al_sym("stub"),
+      s41_ret,
+      "contains forbidden FMA/F16C instruction"
+    ),
+    al_list(
+      "sse41-roundsd-unguarded",
+      "xfn_u",
+      al_sym("user"),
+      s41_ret,
+      "unguarded SSE4.1 roundsd instruction"
+    ),
+    al_list(
+      "sse41-roundsd-wrong-flag",
+      "xfn_u",
+      al_sym("user"),
+      c_s41_bad,
+      "unguarded SSE4.1 roundsd instruction"
+    ),
+    al_list("sse41-roundsd-guarded", "xfn_u", al_sym("user"), c_s41_ok, "GUARDED"),
     al_list(
       "avx2-vpaddq-unguarded",
       "xfn_u",

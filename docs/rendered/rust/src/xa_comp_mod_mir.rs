@@ -3836,10 +3836,11 @@ fn xa_m4b_pin_tramp_mask(cli_main_p: Val, tbl: Val) -> Val {
     let m7 = (if numberp(xa_lbl_get_val("m4b_parse_cli_dashdash", tbl)) { (m6 | 128) } else { m6 });
     let m8 = (if numberp(xa_lbl_get_val("rt_sb_longjmp", tbl)) { (m7 | 256) } else { m7 });
     let m9 = (if numberp(xa_lbl_get_val("rt_crc32c_hw", tbl)) { (m8 | 512) } else { m8 });
-    if numberp(xa_lbl_get_val("rt_x64_wr_slow", tbl)) {
-        (m9 | 2048)
+    let m10 = (if numberp(xa_lbl_get_val("rt_x64_wr_slow", tbl)) { (m9 | 2048) } else { m9 });
+    if numberp(xa_lbl_get_val("m4b_detect_sse41", tbl)) {
+        (m10 | 4096)
     } else {
-        m9
+        m10
     }
 }
 

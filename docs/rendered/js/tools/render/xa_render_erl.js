@@ -237,6 +237,7 @@ function xarErlHelperNames() {
     "al_str",
     "al_int",
     "al_f64",
+    "al_f64_trunc",
     "al_sym",
     "al_vec_sum",
     "al_apply",
@@ -3163,6 +3164,9 @@ function xarErlRenderCollectionCall(hn, args, n, env, stbl, lvl, kw, u) {
       })()
     ),
     "trunc"(1n, "f64->int"),
+    "math:floor"(1n, "f64-floor"),
+    "math:ceil"(1n, "f64-ceil"),
+    "al_f64_trunc"(1n, "f64-trunc"),
     "al_str"(1n, "f64->str"),
     "al_sym"(1n, "string-to-symbol", "sym"),
     "string:lowercase"(1n, "string-downcase"),

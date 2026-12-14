@@ -1270,6 +1270,11 @@ fun xarErlRenderHelpers(body: Any?): Any? {
                 "        _ -> al_f64(al_int(S))\n",
                 "    end.\n\n"
             ),
+            "al_f64_trunc"(
+                "al_f64_trunc(X) when X == 0.0 -> X;\n",
+                "al_f64_trunc(X) when X < 0.0 -> math:ceil(X);\n",
+                "al_f64_trunc(X) -> math:floor(X).\n\n"
+            ),
             "al_sym"(
                 "al_sym(S) when is_list(S) -> list_to_atom(S);\n",
                 "al_sym(A) when is_atom(A) -> A.\n\n"

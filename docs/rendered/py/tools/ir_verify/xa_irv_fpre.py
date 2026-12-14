@@ -430,6 +430,7 @@ def xav_fp_check_grounded_dobjs(dobjs: list[Any], m: dict[Any, Any], dv: int, fb
     fma = m.get("rt_has_avx2_fma")
     f16 = m.get("rt_has_f16c")
     sha = m.get("rt_has_sha_ni")
+    s41 = m.get("rt_has_sse41")
     rs = m.get("rt_static_roots_start")
     re = m.get("rt_static_roots_end")
     if (not al_truthy(head(pr))):
@@ -442,9 +443,20 @@ def xav_fp_check_grounded_dobjs(dobjs: list[Any], m: dict[Any, Any], dv: int, fb
         return "data-objs missing dedicated 8-byte rt_has_f16c at detector address"
     elif ((sha is None) or (not al_num_eq(head(sha), g_sha)) or (not al_num_eq(tail(sha), 8))):
         return "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address"
+    elif ((not (s41 is None)) and
+        ((not al_num_eq(tail(s41), 8)) or
+            (not al_num_eq((head(s41) & 7), 0)) or
+            (head(s41) < dv) or
+            (al_wrap((head(s41) + 8)) > fb_end) or
+            al_num_eq(head(s41), g_fma) or
+            al_num_eq(head(s41), g_f16) or
+            al_num_eq(head(s41), g_sha))):
+        return "data-objs invalid rt_has_sse41 guard flag entry"
     elif (pairp(rs) and
         pairp(re) and
-        (((g_fma >= head(rs)) and (g_fma < head(re))) or ((g_f16 >= head(rs)) and (g_f16 < head(re))))):
+        (((g_fma >= head(rs)) and (g_fma < head(re))) or
+            ((g_f16 >= head(rs)) and (g_f16 < head(re))) or
+            ((not (s41 is None)) and (head(s41) >= head(rs)) and (head(s41) < head(re))))):
         return "guard flag lies inside GC static root range"
     else:
         return xav_fp_check_mid_and_suffix(tail(pr), xav_list_len(tail(pr)), xav_list_len(want_suf), al_wrap((dv + rtdsz)), rt_bss_base, want_suf)
@@ -461,12 +473,14 @@ def xav_fp_in_data_objs_p(ranges: list[Any], va: int) -> bool:
 
 # Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
 # local
-def xav_fp_scan_s_loop(elf: str, doff: int, dv: int, j: int, end: int, iv: list[Any], niv: int, vbase: int, text_end: int, g_fma: int, g_f16: int, acc: list[Any]) -> list[Any]:
+def xav_fp_scan_s_loop(elf: str, doff: int, dv: int, j: int, end: int, iv: list[Any], niv: int, vbase: int, text_end: int, g_fma: int, g_f16: int, g_s41: int, acc: list[Any]) -> list[Any]:
     if (j >= end):
         return ["", reverse(acc)]
     else:
         w = xav_fp_u64(elf, al_wrap((doff + j)))
-        if (al_truthy(xav_fp_in_flag_p(w, g_fma)) or al_truthy(xav_fp_in_flag_p(w, g_f16))):
+        if (al_truthy(xav_fp_in_flag_p(w, g_fma)) or
+            al_truthy(xav_fp_in_flag_p(w, g_f16)) or
+            ((g_s41 > 0) and al_truthy(xav_fp_in_flag_p(w, g_s41)))):
             return [("data word at " + str(al_wrap((dv + j))) + " names a guard flag address"), None]
         elif ((w >= vbase) and (w < al_wrap((vbase + 192)))):
             return [("data word at " + str(al_wrap((dv + j))) + " points into ELF header prefix"), None]
@@ -475,9 +489,9 @@ def xav_fp_scan_s_loop(elf: str, doff: int, dv: int, j: int, end: int, iv: list[
             if (it is None):
                 return [("data word at " + str(al_wrap((dv + j))) + " points into an alignment gap"), None]
             else:
-                return xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, cons([al_wrap((dv + j)), al_at(it, 0), w], acc))
+                return xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, g_s41, cons([al_wrap((dv + j)), al_at(it, 0), w], acc))
         else:
-            return xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, acc)
+            return xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, g_s41, acc)
 
 # Build `(name va)` label pairs from all items in `iv` and all `(sym base size)` entries in `dobjs`.
 # local
@@ -1102,8 +1116,10 @@ def xav_fp_dec_0f(s: str, p0: int, p2: int, end: int, pc: int, rex_r: int, rex_b
             if (p3 >= end):
                 return [-1, sym("other"), 0, 0, None, 0, None, None, [sym("kill-all")]]
             else:
+                op3 = al_at(s, p3)
                 mr = xav_fp_dec_modrm(s, al_wrap((p3 + 1)), end, rex_r, rex_b)
                 pe = (al_wrap((al_at(mr, 0) + 1)) if al_num_eq(op, 58) else al_at(mr, 0))
+                fpx = (sym("sse41") if (al_num_eq(op, 58) and al_num_eq(op3, 11)) else None)
                 if ((al_at(mr, 0) < 0) or (pe > end)):
                     return [-1, sym("other"), 0, 0, None, 0, None, None, [sym("kill-all")]]
                 else:
@@ -1115,7 +1131,7 @@ def xav_fp_dec_0f(s: str, p0: int, p2: int, end: int, pc: int, rex_r: int, rex_b
                         (sym("read") if al_truthy(al_at(mr, 4)) else None),
                         (al_wrap((al_wrap((pc + al_wrap((pe - p0)))) + al_at(mr, 5))) if al_truthy(al_at(mr, 4)) else 0),
                         None,
-                        None,
+                        fpx,
                         [sym("kill-all")]
                     ]
         elif (not al_truthy(xav_fp_0f_modrm_ok_p(op))):
@@ -2262,12 +2278,14 @@ def xav_fp_parse_items(xs: list[Any], elf: str, vbase: int, text_end: int, prev_
 # Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 # and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
 # local
-def xav_fp_check_imms(imms: list[Any], nm: str, pc: int, iv: list[Any], niv: int, det_st: int, det_en: int, vbase: int, text_end: int, g_fma: int, g_f16: int, cedges: list[Any]) -> tuple[str, list[Any]]:
+def xav_fp_check_imms(imms: list[Any], nm: str, pc: int, iv: list[Any], niv: int, det_st: int, det_en: int, vbase: int, text_end: int, g_fma: int, g_f16: int, g_s41: int, cedges: list[Any]) -> tuple[str, list[Any]]:
     if (imms is None):
         return cons("", cedges)
     else:
         v = head(imms)
-        if (al_truthy(xav_fp_in_flag_p(v, g_fma)) or al_truthy(xav_fp_in_flag_p(v, g_f16))):
+        if (al_truthy(xav_fp_in_flag_p(v, g_fma)) or
+            al_truthy(xav_fp_in_flag_p(v, g_f16)) or
+            ((g_s41 > 0) and al_truthy(xav_fp_in_flag_p(v, g_s41)))):
             return cons((nm + "@" + str(pc) + ": immediate operand lies in guard flag word [G, G+8)"), None)
         elif ((v >= al_wrap((vbase + 192))) and (v < al_wrap((vbase + text_end)))):
             tit = xav_fp_find_item(iv, 0, niv, v)
@@ -2276,15 +2294,15 @@ def xav_fp_check_imms(imms: list[Any], nm: str, pc: int, iv: list[Any], niv: int
             elif ((v > det_st) and (v < det_en)):
                 return cons((nm + "@" + str(pc) + ": immediate code address targets interior of detector"), None)
             else:
-                return xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, cons([sym("imm-addr"), al_at(tit, 0), pc], cedges))
+                return xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, cons([sym("imm-addr"), al_at(tit, 0), pc], cedges))
         else:
-            return xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, cedges)
+            return xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, cedges)
 
 # Inspect all decoded instructions of one item: check immediates, exclusive flag writes/lea, RW data-objs,
 # detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 # Returns `#(err m-edges closure-edges interior-entries)`.
 # local
-def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: int, it: list[Any], iv: list[Any], niv: int, det_st: int, det_en: int, sse_st: int, vbase: int, text_end: int, dv: int, rw_end: int, g_fma: int, g_f16: int, dranges: list[Any], edges: list[Any], cedges: list[Any], entries: list[Any]) -> list[Any]:
+def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: int, it: list[Any], iv: list[Any], niv: int, det_st: int, det_en: int, sse_st: int, vbase: int, text_end: int, dv: int, rw_end: int, g_fma: int, g_f16: int, g_s41: int, dranges: list[Any], edges: list[Any], cedges: list[Any], entries: list[Any]) -> list[Any]:
     if (i >= n):
         return ["", reverse(edges), reverse(cedges), entries]
     else:
@@ -2300,7 +2318,8 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
         ist = al_at(it, 2)
         ien = al_at(it, 3)
         det_p = al_bool(al_num_eq(ist, det_st))
-        ir = xav_fp_check_imms(imms, nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, cedges)
+        s41_det_p = (al_eq(al_at(it, 1), sym("stub")) and al_equal(nm, "m4b_detect_sse41"))
+        ir = xav_fp_check_imms(imms, nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, cedges)
         if (not al_equal(head(ir), "")):
             return [head(ir), None, None, None]
         elif (al_eq(al_at(it, 1), sym("stub")) and
@@ -2313,6 +2332,19 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
             (al_eq(rk, sym("lea")) or
                 ((not al_truthy(det_p)) and al_eq(rk, sym("write"))) or
                 ((not al_truthy(det_p)) and
+                    (not (al_eq(rk, sym("load")) or al_eq(rk, sym("cmp0")) or al_eq(rk, sym("test"))))))):
+            return [
+                (nm + "@" + str(pc) + ": forbidden RIP-relative access to guard flag (" + str(rk) + ")"),
+                None,
+                None,
+                None
+            ]
+        elif ((not (rk is None)) and
+            (g_s41 > 0) and
+            al_truthy(xav_fp_overlap_flag_p(ra, 8, g_s41)) and
+            (al_eq(rk, sym("lea")) or
+                ((not al_truthy(s41_det_p)) and al_eq(rk, sym("write"))) or
+                ((not al_truthy(s41_det_p)) and
                     (not (al_eq(rk, sym("load")) or al_eq(rk, sym("cmp0")) or al_eq(rk, sym("test"))))))):
             return [
                 (nm + "@" + str(pc) + ": forbidden RIP-relative access to guard flag (" + str(rk) + ")"),
@@ -2350,9 +2382,9 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
                     (not al_eq(al_at(it, 1), sym("stub")))):
                     return [(nm + "@" + str(pc) + ": call targets nonzero interior offset of self"), None, None, None]
                 elif al_eq(kd, sym("call")):
-                    return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, cons([sym("call"), nm, pc], edges), tail(ir), entries)
+                    return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, cons([sym("call"), nm, pc], edges), tail(ir), entries)
                 else:
-                    return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, edges, tail(ir), entries)
+                    return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, edges, tail(ir), entries)
             else:
                 tit = xav_fp_find_item(iv, 0, niv, tgt)
                 if (tit is None):
@@ -2369,7 +2401,7 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
                 else:
                     ek = (sym("call") if al_eq(kd, sym("call")) else (sym("tail") if al_eq(kd, sym("jmp")) else sym("cjmp")))
                     en1 = (entries if al_num_eq(tgt, al_at(tit, 2)) else cons(cons(al_at(tit, 0), tgt), entries))
-                    return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, cons([ek, al_at(tit, 0), pc], edges), tail(ir), en1)
+                    return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, cons([ek, al_at(tit, 0), pc], edges), tail(ir), en1)
         elif ((not (rk is None)) and (ra >= al_wrap((vbase + 192))) and (ra < al_wrap((vbase + text_end)))):
             tit = xav_fp_find_item(iv, 0, niv, ra)
             if (tit is None):
@@ -2383,9 +2415,9 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
                             (al_num_eq(ra, al_wrap((sse_st + 379))) or al_num_eq(ra, al_wrap((sse_st + 394))))))
                     else cons(cons(al_at(tit, 0), ra), entries)
                 )
-                return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, e1, tail(ir), en1)
+                return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, e1, tail(ir), en1)
         else:
-            return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, edges, tail(ir), entries)
+            return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, edges, tail(ir), entries)
 
 # Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id).
 # local
@@ -2441,7 +2473,7 @@ def xav_fp_call_ok_map(iv: list[Any], i: int, n: int, m: dict[Any, Any]) -> dict
 # Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 # direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
 # local
-def xav_fp_step_state(st: list[Any], ins: list[Any], g_fma: int, g_f16: int, call_ok_m: dict[Any, Any]) -> list[Any]:
+def xav_fp_step_state(st: list[Any], ins: list[Any], g_fma: int, g_f16: int, g_s41: int, call_ok_m: dict[Any, Any]) -> list[Any]:
     gm = al_at(st, 0)
     rm = al_at(st, 1)
     sm = al_at(st, 2)
@@ -2456,7 +2488,7 @@ def xav_fp_step_state(st: list[Any], ins: list[Any], g_fma: int, g_f16: int, cal
         elif al_eq(tag, sym("load-flag")):
             r = nth(1, rop)
             addr = nth(2, rop)
-            fid = (1 if al_num_eq(addr, g_fma) else (2 if al_num_eq(addr, g_f16) else 0))
+            fid = (1 if al_num_eq(addr, g_fma) else (2 if al_num_eq(addr, g_f16) else (3 if ((g_s41 > 0) and al_num_eq(addr, g_s41)) else 0)))
             sm1 = ({} if (al_num_eq(r, 5) or al_num_eq(r, 4)) else sm)
             return [gm, (map_put(rm, r, fid) if (fid > 0) else map_del(rm, r)), sm1, cc]
         elif al_eq(tag, sym("mov-rr")):
@@ -2480,7 +2512,12 @@ def xav_fp_step_state(st: list[Any], ins: list[Any], g_fma: int, g_f16: int, cal
         elif (al_eq(tag, sym("test-r")) or al_eq(tag, sym("cmp-r0"))):
             return [gm, rm, sm, al_map_get_or(rm, nth(1, rop), 0)]
         elif al_eq(tag, sym("cmp-m0")):
-            return [gm, rm, sm, (1 if al_num_eq(nth(1, rop), g_fma) else (2 if al_num_eq(nth(1, rop), g_f16) else 0))]
+            return [
+                gm,
+                rm,
+                sm,
+                (1 if al_num_eq(nth(1, rop), g_fma) else (2 if al_num_eq(nth(1, rop), g_f16) else (3 if ((g_s41 > 0) and al_num_eq(nth(1, rop), g_s41)) else 0)))
+            ]
         elif al_eq(tag, sym("kill-r")):
             r = nth(1, rop)
             keep_f = nth(2, rop)
@@ -2527,7 +2564,7 @@ def xav_fp_prop_edge(dst: int, st: list[Any], states: list[Any], wl: list[Any]) 
 
 # Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
 # local
-def xav_fp_guard_wl(wl: list[Any], insts: list[Any], n: int, o2i: dict[Any, Any], states: list[Any], g_fma: int, g_f16: int, call_ok_m: dict[Any, Any]) -> list[Any]:
+def xav_fp_guard_wl(wl: list[Any], insts: list[Any], n: int, o2i: dict[Any, Any], states: list[Any], g_fma: int, g_f16: int, g_s41: int, call_ok_m: dict[Any, Any]) -> list[Any]:
     if (wl is None):
         return states
     else:
@@ -2538,7 +2575,7 @@ def xav_fp_guard_wl(wl: list[Any], insts: list[Any], n: int, o2i: dict[Any, Any]
         kd = al_at(ins, 2)
         tgt = al_at(ins, 3)
         cc = al_at(ins, 4)
-        st1 = xav_fp_step_state(st, ins, g_fma, g_f16, call_ok_m)
+        st1 = xav_fp_step_state(st, ins, g_fma, g_f16, g_s41, call_ok_m)
         fall = (
             -1
             if (al_eq(kd, sym("jmp")) or
@@ -2549,19 +2586,20 @@ def xav_fp_guard_wl(wl: list[Any], insts: list[Any], n: int, o2i: dict[Any, Any]
         )
         ti = (al_map_get_or(o2i, tgt, -1) if (al_eq(kd, sym("jmp")) or al_eq(kd, sym("jcc"))) else -1)
         cc_f = al_at(st, 3)
+        gbit = (al_wrap((1 << (al_wrap((cc_f - 1)) & 63))) if (cc_f > 0) else 0)
         st_t = (
-            [(al_at(st1, 0) | cc_f), al_at(st1, 1), al_at(st1, 2), 0]
-            if (al_eq(kd, sym("jcc")) and al_num_eq(cc, 5) and (cc_f > 0))
+            [(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
+            if (al_eq(kd, sym("jcc")) and al_num_eq(cc, 5) and (gbit > 0))
             else st1
         )
         st_f = (
-            [(al_at(st1, 0) | cc_f), al_at(st1, 1), al_at(st1, 2), 0]
-            if (al_eq(kd, sym("jcc")) and al_num_eq(cc, 4) and (cc_f > 0))
+            [(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
+            if (al_eq(kd, sym("jcc")) and al_num_eq(cc, 4) and (gbit > 0))
             else st1
         )
         r1 = (xav_fp_prop_edge(fall, st_f, states, rem) if (fall >= 0) else cons(states, rem))
         r2 = (xav_fp_prop_edge(ti, st_t, head(r1), tail(r1)) if (ti >= 0) else r1)
-        return xav_fp_guard_wl(tail(r2), insts, n, o2i, head(r2), g_fma, g_f16, call_ok_m)
+        return xav_fp_guard_wl(tail(r2), insts, n, o2i, head(r2), g_fma, g_f16, g_s41, call_ok_m)
 
 # Seed guard dataflow from every interior entry PC of this item, rejecting any mid-instruction entry PC.
 # local
@@ -2592,6 +2630,11 @@ def xav_fp_check_item_fpx(insts: list[Any], states: list[Any], i: int, n: int, n
         gm = (0 if (st is None) else al_at(st, 0))
         if (al_eq(fpx, sym("f16c")) and al_num_eq((gm & 2), 0)):
             return [(nm + "@" + str(al_at(ins, 0)) + ": unguarded F16C instruction (never excused by fpre)"), None]
+        elif (al_eq(fpx, sym("sse41")) and al_num_eq((gm & 4), 0)):
+            return [
+                (nm + "@" + str(al_at(ins, 0)) + ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
+                None
+            ]
         elif ((al_eq(fpx, sym("fma")) or al_eq(fpx, sym("avx2"))) and al_num_eq((gm & 1), 0)):
             return xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, True)
         else:
@@ -3159,7 +3202,7 @@ def xav_fp_check_code_ptr_arith(nm: str, kd_item: Any, insts: list[Any], o2i: di
 
 # Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
 # local
-def xav_fp_decode_all(iv: list[Any], i: int, n: int, elf: str, vbase: int, text_end: int, dv: int, rw_end: int, det_st: int, det_en: int, sse_st: int, g_fma: int, g_f16: int, dranges: list[Any], air_m: dict[Any, Any], ulbl: dict[Any, Any], iset: dict[Any, Any], insts_v: list[Any], o2i_v: list[Any], edges_v: list[Any], cedges_v: list[Any], ent_m: dict[Any, Any]) -> list[Any]:
+def xav_fp_decode_all(iv: list[Any], i: int, n: int, elf: str, vbase: int, text_end: int, dv: int, rw_end: int, det_st: int, det_en: int, sse_st: int, g_fma: int, g_f16: int, g_s41: int, dranges: list[Any], air_m: dict[Any, Any], ulbl: dict[Any, Any], iset: dict[Any, Any], insts_v: list[Any], o2i_v: list[Any], edges_v: list[Any], cedges_v: list[Any], ent_m: dict[Any, Any]) -> list[Any]:
     if (i >= n):
         return ["", insts_v, o2i_v, edges_v, cedges_v, ent_m]
     else:
@@ -3175,7 +3218,7 @@ def xav_fp_decode_all(iv: list[Any], i: int, n: int, elf: str, vbase: int, text_
         else:
             ins_v = al_at(dr, 1)
             o2i = al_at(dr, 2)
-            cr = xav_fp_check_item_insts(ins_v, o2i, 0, al_len(ins_v), it, iv, n, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, None, None, None)
+            cr = xav_fp_check_item_insts(ins_v, o2i, 0, al_len(ins_v), it, iv, n, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, None, None, None)
             if (not al_equal(al_at(cr, 0), "")):
                 return [al_at(cr, 0), insts_v, o2i_v, edges_v, cedges_v, ent_m]
             else:
@@ -3195,7 +3238,7 @@ def xav_fp_decode_all(iv: list[Any], i: int, n: int, elf: str, vbase: int, text_
                 elif (not al_equal(t2e, "")):
                     return [t2e, insts_v, o2i_v, edges_v, cedges_v, ent_m]
                 else:
-                    return xav_fp_decode_all(iv, al_wrap((i + 1)), n, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, dranges, air_m, ulbl, iset, vec_set(insts_v, i, ins_v), vec_set(o2i_v, i, o2i), vec_set(edges_v, i, edges), vec_set(cedges_v, i, cedges), xav_fp_add_entries(al_at(cr, 3), ent_m))
+                    return xav_fp_decode_all(iv, al_wrap((i + 1)), n, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, g_s41, dranges, air_m, ulbl, iset, vec_set(insts_v, i, ins_v), vec_set(o2i_v, i, o2i), vec_set(edges_v, i, edges), vec_set(cedges_v, i, cedges), xav_fp_add_entries(al_at(cr, 3), ent_m))
 
 # Add interior data-word targets from `S` as entry nodes (rejecting any interior target in the detector).
 # local
@@ -3214,9 +3257,9 @@ def xav_fp_s_entries(scan_s: list[Any], iv: list[Any], niv: int, det_st: int, de
         else:
             return xav_fp_s_entries(tail(scan_s), iv, niv, det_st, det_en, m)
 
-# Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry).
+# Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
 # local
-def xav_fp_run_guards(iv: list[Any], i: int, n: int, insts_v: list[Any], o2i_v: list[Any], ent_m: dict[Any, Any], g_fma: int, g_f16: int, call_ok_m: dict[Any, Any], states_v: list[Any], p0: dict[Any, Any]) -> list[Any]:
+def xav_fp_run_guards(iv: list[Any], i: int, n: int, insts_v: list[Any], o2i_v: list[Any], ent_m: dict[Any, Any], g_fma: int, g_f16: int, g_s41: int, call_ok_m: dict[Any, Any], states_v: list[Any], p0: dict[Any, Any]) -> list[Any]:
     if (i >= n):
         return ["", states_v, p0]
     else:
@@ -3231,13 +3274,13 @@ def xav_fp_run_guards(iv: list[Any], i: int, n: int, insts_v: list[Any], o2i_v: 
         if (not al_equal(al_at(r1, 0), "")):
             return [al_at(r1, 0), states_v, p0]
         else:
-            sts1 = xav_fp_guard_wl(al_at(r1, 2), ins_v, ni, o2i, al_at(r1, 1), g_fma, g_f16, call_ok_m)
+            sts1 = xav_fp_guard_wl(al_at(r1, 2), ins_v, ni, o2i, al_at(r1, 1), g_fma, g_f16, g_s41, call_ok_m)
             fr = xav_fp_check_item_fpx(ins_v, sts1, 0, ni, nm, None)
             hw_avx2 = (xav_fp_hw_avx2_stub_p(nm) if al_eq(al_at(it, 1), sym("stub")) else None)
             if (not al_equal(al_at(fr, 0), "")):
                 return [al_at(fr, 0), states_v, p0]
             else:
-                return xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, call_ok_m, vec_set(states_v, i, sts1), (map_put(p0, nm, True) if (al_truthy(al_at(fr, 1)) and (not al_truthy(hw_avx2))) else p0))
+                return xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, g_s41, call_ok_m, vec_set(states_v, i, sts1), (map_put(p0, nm, True) if (al_truthy(al_at(fr, 1)) and (not al_truthy(hw_avx2))) else p0))
 
 # Collect all root names from `(roots (core ...) (err ...) (static ...))` into a map.
 # local
@@ -3445,12 +3488,13 @@ def xav_fpre_verify_image_body(elf: str, form0, comp: str, td: str, iv: list[Any
             if (not al_equal(gerr, "")):
                 return gerr
             else:
-                return xav_fpre_verify_image_tail(elf, form0, iv, niv, vbase, text_end, data_off, dv, data_filesz, rw_end, det_it, g_fma, g_f16, sse_st, al_at(do, 2), drefs_cl, roots_cl, nth(4, g), nth(5, g), xav_fp_put_list(nth(6, g), {}))
+                s41_o = (al_at(do, 1)).get("rt_has_sse41")
+                return xav_fpre_verify_image_tail(elf, form0, iv, niv, vbase, text_end, data_off, dv, data_filesz, rw_end, det_it, g_fma, g_f16, (head(s41_o) if pairp(s41_o) else 0), sse_st, al_at(do, 2), drefs_cl, roots_cl, nth(4, g), nth(5, g), xav_fp_put_list(nth(6, g), {}))
 
 # Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
 # local
-def xav_fpre_verify_image_tail(elf: str, form0, iv: list[Any], niv: int, vbase: int, text_end: int, data_off: int, dv: int, data_filesz: int, rw_end: int, det_it: list[Any], g_fma: int, g_f16: int, sse_st: int, dranges: list[Any], drefs_cl, roots_cl, core_r: list[Any], err_r: list[Any], fpre_m: dict[Any, Any]) -> str:
-    sr = xav_fp_scan_s_loop(elf, data_off, dv, 0, (data_filesz & -8), iv, niv, vbase, text_end, g_fma, g_f16, None)
+def xav_fpre_verify_image_tail(elf: str, form0, iv: list[Any], niv: int, vbase: int, text_end: int, data_off: int, dv: int, data_filesz: int, rw_end: int, det_it: list[Any], g_fma: int, g_f16: int, g_s41: int, sse_st: int, dranges: list[Any], drefs_cl, roots_cl, core_r: list[Any], err_r: list[Any], fpre_m: dict[Any, Any]) -> str:
+    sr = xav_fp_scan_s_loop(elf, data_off, dv, 0, (data_filesz & -8), iv, niv, vbase, text_end, g_fma, g_f16, g_s41, None)
     if (not al_equal(al_at(sr, 0), "")):
         return al_at(sr, 0)
     else:
@@ -3468,7 +3512,7 @@ def xav_fpre_verify_image_tail(elf: str, form0, iv: list[Any], niv: int, vbase: 
                 air_m = (xav_fp_index_air_fns(tail(tail(air_l)), {}) if (pairp(air_l) and pairp(tail(air_l))) else {})
                 ulbl = xav_fp_user_lbl_map(iv, 0, niv, {})
                 iset = xav_fp_item_name_set(iv, 0, niv, {})
-                da = xav_fp_decode_all(iv, 0, niv, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, dranges, air_m, ulbl, iset, ([[]] * niv), ([{}] * niv), ([None] * niv), ([None] * niv), al_at(se, 1))
+                da = xav_fp_decode_all(iv, 0, niv, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, g_s41, dranges, air_m, ulbl, iset, ([[]] * niv), ([{}] * niv), ([None] * niv), ([None] * niv), al_at(se, 1))
                 if (not al_equal(al_at(da, 0), "")):
                     return al_at(da, 0)
                 else:
@@ -3482,7 +3526,7 @@ def xav_fpre_verify_image_tail(elf: str, form0, iv: list[Any], niv: int, vbase: 
                         return re
                     else:
                         call_ok_m = xav_fp_call_ok_map(iv, 0, niv, {})
-                        gr = xav_fp_run_guards(iv, 0, niv, al_at(da, 1), al_at(da, 2), al_at(da, 5), g_fma, g_f16, call_ok_m, ([[]] * niv), {})
+                        gr = xav_fp_run_guards(iv, 0, niv, al_at(da, 1), al_at(da, 2), al_at(da, 5), g_fma, g_f16, g_s41, call_ok_m, ([[]] * niv), {})
                         if (not al_equal(al_at(gr, 0), "")):
                             return al_at(gr, 0)
                         else:
@@ -3538,6 +3582,7 @@ def xav_fp_u_eval(nm: str, kd: Any, raw: str) -> tuple[str, bool]:
     rw_end = 4202496
     g_fma = 4198464
     g_f16 = 4198472
+    g_s41 = 4198480
     det_st = 4194560
     det_en = 4195087
     sse_st = 4195100
@@ -3550,14 +3595,18 @@ def xav_fp_u_eval(nm: str, kd: Any, raw: str) -> tuple[str, bool]:
         it,
         ["xfn_target", sym("user"), 4196352, 4196416, "target", "", None]
     ]
-    dranges = [cons(g_fma, al_wrap((g_fma + 8))), cons(g_f16, al_wrap((g_f16 + 8)))]
+    dranges = [
+        cons(g_fma, al_wrap((g_fma + 8))),
+        cons(g_f16, al_wrap((g_f16 + 8))),
+        cons(g_s41, al_wrap((g_s41 + 8)))
+    ]
     dr = xav_fp_decode_item_loop(elf, 1024, al_wrap((1024 + al_len(raw))), vbase, 0, {}, None)
     if (not al_equal(al_at(dr, 0), "")):
         return cons(al_at(dr, 0), None)
     else:
         ins_v = al_at(dr, 1)
         o2i = al_at(dr, 2)
-        cr = xav_fp_check_item_insts(ins_v, o2i, 0, al_len(ins_v), it, iv, 3, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, None, None, None)
+        cr = xav_fp_check_item_insts(ins_v, o2i, 0, al_len(ins_v), it, iv, 3, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, None, None, None)
         if (not al_equal(al_at(cr, 0), "")):
             return cons(al_at(cr, 0), None)
         else:
@@ -3566,7 +3615,7 @@ def xav_fp_u_eval(nm: str, kd: Any, raw: str) -> tuple[str, bool]:
                 return cons(cpe, None)
             else:
                 call_ok_m = xav_fp_call_ok_map(iv, 0, 3, {})
-                gr = xav_fp_run_guards([it], 0, 1, [ins_v], [o2i], {}, g_fma, g_f16, call_ok_m, [[]], {})
+                gr = xav_fp_run_guards([it], 0, 1, [ins_v], [o2i], {}, g_fma, g_f16, g_s41, call_ok_m, [[]], {})
                 if (not al_equal(al_at(gr, 0), "")):
                     return cons(al_at(gr, 0), None)
                 else:
@@ -3616,9 +3665,12 @@ def xav_fp_u_call_cases(st: int, g_fma: int, tgt: int, fma_ret: str) -> list[Any
 def xav_fpre_decoder_unit_tests() -> str:
     st = 4195328
     g_fma = 4198464
+    g_f16 = 4198472
+    g_s41 = 4198480
     det_st = 4194560
     tgt = 4196352
     fma_ret = xav_fp_u_bytes([196, 226, 241, 184, 194, 195], None)
+    s41_ret = xav_fp_u_bytes([102, 15, 58, 11, 192, 9, 195], None)
     tail_r11 = (xav_fp_u_bytes([77, 133, 219, 117, 1, 195], None) + fma_ret)
     tail_rbx = (xav_fp_u_bytes([72, 133, 219, 117, 1, 195], None) + fma_ret)
     c_ptra = (xav_fp_u_bytes([72, 141, 5], None) + xav_fp_u_rel32(al_wrap((st + 7)), tgt) + xav_fp_u_bytes([72, 131, 192, 40, 255, 224], None))
@@ -3632,6 +3684,8 @@ def xav_fpre_decoder_unit_tests() -> str:
     c_fsc = (xav_fp_u_bytes([100, 72, 131, 61], None) + xav_fp_u_rel32(al_wrap((st + 9)), g_fma) + xav_fp_u_bytes([0, 117, 1, 195], None) + fma_ret)
     c_hb1 = (xav_fp_u_bytes([72, 139, 29], None) + xav_fp_u_rel32(al_wrap((st + 7)), g_fma) + xav_fp_u_bytes([183, 1], None) + tail_rbx)
     c_hb2 = (xav_fp_u_bytes([72, 139, 29], None) + xav_fp_u_rel32(al_wrap((st + 7)), g_fma) + xav_fp_u_bytes([128, 199, 1], None) + tail_rbx)
+    c_s41_ok = (xav_fp_u_bytes([76, 139, 29], None) + xav_fp_u_rel32(al_wrap((st + 7)), g_s41) + xav_fp_u_bytes([77, 133, 219, 117, 1, 195], None) + s41_ret)
+    c_s41_bad = (xav_fp_u_bytes([76, 139, 29], None) + xav_fp_u_rel32(al_wrap((st + 7)), g_f16) + xav_fp_u_bytes([77, 133, 219, 117, 1, 195], None) + s41_ret)
     cases = [
         ["ptrarith", "xa_init_program", sym("stub"), c_ptra, "code-pointer arithmetic"],
         ["detarith", "xa_init_program", sym("stub"), c_deta, "code-pointer arithmetic"],
@@ -3643,6 +3697,16 @@ def xav_fpre_decoder_unit_tests() -> str:
         ["gsload", "xa_init_program", sym("stub"), c_gsl, "forbidden RIP-relative access to guard flag"],
         ["fscmp", "xa_init_program", sym("stub"), c_fsc, "forbidden RIP-relative access to guard flag"],
         ["fma-stub", "xa_init_program", sym("stub"), fma_ret, "contains forbidden FMA/F16C instruction"],
+        ["sse41-stub", "xa_init_program", sym("stub"), s41_ret, "contains forbidden FMA/F16C instruction"],
+        ["sse41-roundsd-unguarded", "xfn_u", sym("user"), s41_ret, "unguarded SSE4.1 roundsd instruction"],
+        [
+            "sse41-roundsd-wrong-flag",
+            "xfn_u",
+            sym("user"),
+            c_s41_bad,
+            "unguarded SSE4.1 roundsd instruction"
+        ],
+        ["sse41-roundsd-guarded", "xfn_u", sym("user"), c_s41_ok, "GUARDED"],
         [
             "avx2-vpaddq-unguarded",
             "xfn_u",

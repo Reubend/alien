@@ -17,6 +17,7 @@ fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truth
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
+fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }
 
 /// Render termination `(decreases ...)` measures as indented `% decreases:` comments inside Erlang function bodies.
 pub fn xar_erl_render_decreases(decs: Val, env: Val, stbl: Val, acc: Val) -> Val {
@@ -1090,6 +1091,11 @@ pub fn xar_erl_render_helpers(body: Val) -> Val {
                 "        {F, _} when is_float(F) -> F;\n",
                 "        _ -> al_f64(al_int(S))\n",
                 "    end.\n\n"
+            ),
+            "al_f64_trunc"(
+                "al_f64_trunc(X) when X == 0.0 -> X;\n",
+                "al_f64_trunc(X) when X < 0.0 -> math:ceil(X);\n",
+                "al_f64_trunc(X) -> math:floor(X).\n\n"
             ),
             "al_sym"("al_sym(S) when is_list(S) -> list_to_atom(S);\n", "al_sym(A) when is_atom(A) -> A.\n\n"),
             "al_vec_sum"(

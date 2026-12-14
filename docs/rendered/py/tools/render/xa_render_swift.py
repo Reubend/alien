@@ -1365,6 +1365,12 @@ def xar_sw_render_std_builtin(hn: str, args, n: int, env, stbl):
         return ("Int64(" + xar_sw_render_expr(head(args), env, stbl) + ")")
     elif (al_equal(hn, "f64") and al_num_eq(n, 1)):
         return ("Double(" + xar_sw_render_expr(head(args), env, stbl) + ")")
+    elif (al_equal(hn, "f64-floor") and al_num_eq(n, 1)):
+        return (xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)) + ".rounded(.down)")
+    elif (al_equal(hn, "f64-ceil") and al_num_eq(n, 1)):
+        return (xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)) + ".rounded(.up)")
+    elif (al_equal(hn, "f64-trunc") and al_num_eq(n, 1)):
+        return (xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)) + ".rounded(.towardZero)")
     elif (al_equal(hn, "cons") and al_num_eq(n, 2)):
         return ("(" + xar_sw_render_expr(head(args), env, stbl) + ", " + xar_sw_render_expr(head(tail(args)), env, stbl) + ")")
     elif (al_equal(hn, "car") and al_num_eq(n, 1)):

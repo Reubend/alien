@@ -1293,6 +1293,12 @@ def xar_kt_render_std_builtin(hn: str, args, n: int, env, stbl):
         return (xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)) + ".toLong()")
     elif (al_equal(hn, "f64") and al_num_eq(n, 1)):
         return (xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)) + ".toDouble()")
+    elif (al_equal(hn, "f64-floor") and al_num_eq(n, 1)):
+        return ("kotlin.math.floor(" + xar_kt_render_expr(head(args), env, stbl) + ")")
+    elif (al_equal(hn, "f64-ceil") and al_num_eq(n, 1)):
+        return ("kotlin.math.ceil(" + xar_kt_render_expr(head(args), env, stbl) + ")")
+    elif (al_equal(hn, "f64-trunc") and al_num_eq(n, 1)):
+        return ("kotlin.math.truncate(" + xar_kt_render_expr(head(args), env, stbl) + ")")
     elif (al_equal(hn, "cons") and al_num_eq(n, 2)):
         return ("Pair(" + xar_kt_render_expr(head(args), env, stbl) + ", " + xar_kt_render_expr(head(tail(args)), env, stbl) + ")")
     elif (al_equal(hn, "car") and al_num_eq(n, 1)):

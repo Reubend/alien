@@ -1023,6 +1023,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(hd, "abi") ||
     al_equal(hd, "fma3") ||
     al_equal(hd, "f16c") ||
+    al_equal(hd, "sse41") ||
     al_equal(hd, "fpre") ||
     al_equal(hd, "nz") ||
     al_equal(hd, "u32"));

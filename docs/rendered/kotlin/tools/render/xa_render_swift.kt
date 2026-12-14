@@ -1612,6 +1612,15 @@ private fun xarSwRenderStdBuiltin(hn: String, args: Any?, n: Long, env: Any?, st
         (hn == "f64" && n == 1L) -> {
             return "Double(" + xarSwRenderExpr(args.first, env, stbl) + ")"
         }
+        (hn == "f64-floor" && n == 1L) -> {
+            return xarSwWrapRecv(xarSwRenderExpr(args.first, env, stbl)) + ".rounded(.down)"
+        }
+        (hn == "f64-ceil" && n == 1L) -> {
+            return xarSwWrapRecv(xarSwRenderExpr(args.first, env, stbl)) + ".rounded(.up)"
+        }
+        (hn == "f64-trunc" && n == 1L) -> {
+            return xarSwWrapRecv(xarSwRenderExpr(args.first, env, stbl)) + ".rounded(.towardZero)"
+        }
         (hn == "cons" && n == 2L) -> {
             return "(" + xarSwRenderExpr(args.first, env, stbl) + ", " + xarSwRenderExpr(cadr(args), env, stbl) + ")"
         }

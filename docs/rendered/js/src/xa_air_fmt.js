@@ -537,7 +537,10 @@ function xaAirReservedClauseP(hd) {
           al_equal(hd, "abi") ||
           (
             al_equal(hd, "fma3") ||
-            (al_equal(hd, "f16c") || (al_equal(hd, "fpre") || (al_equal(hd, "nz") || al_equal(hd, "u32"))))
+            (
+              al_equal(hd, "f16c") ||
+              (al_equal(hd, "sse41") || (al_equal(hd, "fpre") || (al_equal(hd, "nz") || al_equal(hd, "u32"))))
+            )
           )
         )
       )

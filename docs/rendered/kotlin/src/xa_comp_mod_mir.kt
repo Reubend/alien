@@ -4377,10 +4377,11 @@ private fun xaM4bPinTrampMask(cliMainP: Any?, tbl: Any?): Any? {
     val m7 = if (numberp(xaLblGetVal("m4b_parse_cli_dashdash", tbl))) m6 or 128L else m6
     val m8 = if (numberp(xaLblGetVal("rt_sb_longjmp", tbl))) m7 or 256L else m7
     val m9 = if (numberp(xaLblGetVal("rt_crc32c_hw", tbl))) m8 or 512L else m8
-    if (numberp(xaLblGetVal("rt_x64_wr_slow", tbl))) {
-        return m9 or 2048L
+    val m10 = if (numberp(xaLblGetVal("rt_x64_wr_slow", tbl))) m9 or 2048L else m9
+    if (numberp(xaLblGetVal("m4b_detect_sse41", tbl))) {
+        return m10 or 4096L
     } else {
-        return m9
+        return m10
     }
 }
 

@@ -1593,6 +1593,12 @@ func xarKtRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 		return alCat(xarKtWrapRecv(xarKtRenderExpr(alHead(args), env, stbl)), ".toLong()")
 	} else if (alEqual(hn, "f64") && (n == 1)) {
 		return alCat(xarKtWrapRecv(xarKtRenderExpr(alHead(args), env, stbl)), ".toDouble()")
+	} else if (alEqual(hn, "f64-floor") && (n == 1)) {
+		return alCat("kotlin.math.floor(", xarKtRenderExpr(alHead(args), env, stbl), ")")
+	} else if (alEqual(hn, "f64-ceil") && (n == 1)) {
+		return alCat("kotlin.math.ceil(", xarKtRenderExpr(alHead(args), env, stbl), ")")
+	} else if (alEqual(hn, "f64-trunc") && (n == 1)) {
+		return alCat("kotlin.math.truncate(", xarKtRenderExpr(alHead(args), env, stbl), ")")
 	} else if (alEqual(hn, "cons") && (n == 2)) {
 		return alCat("Pair(", xarKtRenderExpr(alHead(args), env, stbl), ", ", xarKtRenderExpr(alHead(alTail(args)), env, stbl), ")")
 	} else if (alEqual(hn, "car") && (n == 1)) {

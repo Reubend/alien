@@ -3845,10 +3845,11 @@ function xaM4bPinTrampMask(cliMainP, tbl) {
   const m7 = (numberp(xaLblGetVal("m4b_parse_cli_dashdash", tbl)) ? (m6 | 128n) : m6);
   const m8 = (numberp(xaLblGetVal("rt_sb_longjmp", tbl)) ? (m7 | 256n) : m7);
   const m9 = (numberp(xaLblGetVal("rt_crc32c_hw", tbl)) ? (m8 | 512n) : m8);
-  if (numberp(xaLblGetVal("rt_x64_wr_slow", tbl))) {
-    return (m9 | 2048n);
+  const m10 = (numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) ? (m9 | 2048n) : m9);
+  if (numberp(xaLblGetVal("m4b_detect_sse41", tbl))) {
+    return (m10 | 4096n);
   } else {
-    return m9;
+    return m10;
   }
 }
 

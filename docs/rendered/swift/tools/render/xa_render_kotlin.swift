@@ -1269,6 +1269,12 @@ private func xarKtRenderStdBuiltin(_ hn: String, _ args: Any?, _ n: Int64, _ env
         return xarKtWrapRecv(xarKtRenderExpr(args.0, env, stbl)) + ".toLong()"
     } else if (hn == "f64" && n == 1) {
         return xarKtWrapRecv(xarKtRenderExpr(args.0, env, stbl)) + ".toDouble()"
+    } else if (hn == "f64-floor" && n == 1) {
+        return "kotlin.math.floor(" + xarKtRenderExpr(args.0, env, stbl) + ")"
+    } else if (hn == "f64-ceil" && n == 1) {
+        return "kotlin.math.ceil(" + xarKtRenderExpr(args.0, env, stbl) + ")"
+    } else if (hn == "f64-trunc" && n == 1) {
+        return "kotlin.math.truncate(" + xarKtRenderExpr(args.0, env, stbl) + ")"
     } else if (hn == "cons" && n == 2) {
         return "Pair(" + xarKtRenderExpr(args.0, env, stbl) + ", " + xarKtRenderExpr(cadr(args), env, stbl) + ")"
     } else if (hn == "car" && n == 1) {

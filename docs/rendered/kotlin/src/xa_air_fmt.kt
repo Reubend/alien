@@ -551,6 +551,7 @@ fun xaAirReservedClauseP(hd: Any?): Boolean {
         hd == "abi" ||
         hd == "fma3" ||
         hd == "f16c" ||
+        hd == "sse41" ||
         hd == "fpre" ||
         hd == "nz" ||
         hd == "u32")

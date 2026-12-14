@@ -4702,9 +4702,13 @@ xa_m4b_pin_tramp_mask(CliMainP, Tbl) ->
         true -> (M8 bor 512);
         false -> M8
     end,
-    case is_number(xa_lbl_get_val("rt_x64_wr_slow", Tbl)) of
+    M10 = case is_number(xa_lbl_get_val("rt_x64_wr_slow", Tbl)) of
         true -> (M9 bor 2048);
         false -> M9
+    end,
+    case is_number(xa_lbl_get_val("m4b_detect_sse41", Tbl)) of
+        true -> (M10 bor 4096);
+        false -> M10
     end.
 
 %% Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators

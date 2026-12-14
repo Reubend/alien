@@ -1473,6 +1473,15 @@ private fun xarKtRenderStdBuiltin(hn: String, args: Any?, n: Long, env: Any?, st
         (hn == "f64" && n == 1L) -> {
             return xarKtWrapRecv(xarKtRenderExpr(args.first, env, stbl)) + ".toDouble()"
         }
+        (hn == "f64-floor" && n == 1L) -> {
+            return "kotlin.math.floor(" + xarKtRenderExpr(args.first, env, stbl) + ")"
+        }
+        (hn == "f64-ceil" && n == 1L) -> {
+            return "kotlin.math.ceil(" + xarKtRenderExpr(args.first, env, stbl) + ")"
+        }
+        (hn == "f64-trunc" && n == 1L) -> {
+            return "kotlin.math.truncate(" + xarKtRenderExpr(args.first, env, stbl) + ")"
+        }
         (hn == "cons" && n == 2L) -> {
             return "Pair(" + xarKtRenderExpr(args.first, env, stbl) + ", " + xarKtRenderExpr(cadr(args), env, stbl) + ")"
         }

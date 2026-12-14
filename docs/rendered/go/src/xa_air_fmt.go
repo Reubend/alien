@@ -663,6 +663,7 @@ func xaAirReservedClauseP(hd any) bool {
 		alEqual(hd, "abi") ||
 		alEqual(hd, "fma3") ||
 		alEqual(hd, "f16c") ||
+		alEqual(hd, "sse41") ||
 		alEqual(hd, "fpre") ||
 		alEqual(hd, "nz") ||
 		alEqual(hd, "u32"))

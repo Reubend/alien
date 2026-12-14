@@ -2203,6 +2203,12 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return al_cat("Int64(", xar_sw_render_expr(al_head(args), env, stbl), ")");
   } else if (al_equal(hn, "f64") && (n == int64_t{1})) {
     return al_cat("Double(", xar_sw_render_expr(al_head(args), env, stbl), ")");
+  } else if (al_equal(hn, "f64-floor") && (n == int64_t{1})) {
+    return al_cat(xar_sw_wrap_recv(xar_sw_render_expr(al_head(args), env, stbl)), ".rounded(.down)");
+  } else if (al_equal(hn, "f64-ceil") && (n == int64_t{1})) {
+    return al_cat(xar_sw_wrap_recv(xar_sw_render_expr(al_head(args), env, stbl)), ".rounded(.up)");
+  } else if (al_equal(hn, "f64-trunc") && (n == int64_t{1})) {
+    return al_cat(xar_sw_wrap_recv(xar_sw_render_expr(al_head(args), env, stbl)), ".rounded(.towardZero)");
   } else if (al_equal(hn, "cons") && (n == int64_t{2})) {
     return al_cat("(", xar_sw_render_expr(al_head(args), env, stbl), ", ", xar_sw_render_expr(al_head(al_tail(args)), env, stbl), ")");
   } else if (al_equal(hn, "car") && (n == int64_t{1})) {

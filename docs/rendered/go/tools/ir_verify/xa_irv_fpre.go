@@ -694,6 +694,7 @@ func xavFpCheckGroundedDobjs(dobjs []any, m map[any]any, dv int64, fbEnd int64, 
 	fma := alGet(m, "rt_has_avx2_fma")
 	f16 := alGet(m, "rt_has_f16c")
 	sha := alGet(m, "rt_has_sha_ni")
+	s41 := alGet(m, "rt_has_sse41")
 	rs := alGet(m, "rt_static_roots_start")
 	re := alGet(m, "rt_static_roots_end")
 	if (!alTruthy(alHead(pr))) {
@@ -706,9 +707,20 @@ func xavFpCheckGroundedDobjs(dobjs []any, m map[any]any, dv int64, fbEnd int64, 
 		return "data-objs missing dedicated 8-byte rt_has_f16c at detector address"
 	} else if ((sha == nil) || (!(alHead(sha) == gSha)) || (!(alTail(sha) == 8))) {
 		return "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address"
+	} else if ((!(s41 == nil)) &&
+		((!(alTail(s41) == 8)) ||
+			(!((alHead(s41) & 7) == 0)) ||
+			(alHead(s41) < dv) ||
+			(alWrap((alHead(s41) + 8)) > fbEnd) ||
+			(alHead(s41) == gFma) ||
+			(alHead(s41) == gF16) ||
+			(alHead(s41) == gSha))) {
+		return "data-objs invalid rt_has_sse41 guard flag entry"
 	} else if (pairp(rs) &&
 		pairp(re) &&
-		(((gFma >= alHead(rs)) && (gFma < alHead(re))) || ((gF16 >= alHead(rs)) && (gF16 < alHead(re))))) {
+		(((gFma >= alHead(rs)) && (gFma < alHead(re))) ||
+			((gF16 >= alHead(rs)) && (gF16 < alHead(re))) ||
+			((!(s41 == nil)) && (alHead(s41) >= alHead(rs)) && (alHead(s41) < alHead(re))))) {
 		return "guard flag lies inside GC static root range"
 	} else {
 		return xavFpCheckMidAndSuffix(
@@ -736,12 +748,14 @@ func xavFpInDataObjsP(ranges []any, va int64) bool {
 
 // Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
 // local
-func xavFpScanSLoop(elf string, doff int64, dv int64, j int64, end int64, iv []any, niv int64, vbase int64, textEnd int64, gFma int64, gF16 int64, acc []any) []any {
+func xavFpScanSLoop(elf string, doff int64, dv int64, j int64, end int64, iv []any, niv int64, vbase int64, textEnd int64, gFma int64, gF16 int64, gS41 int64, acc []any) []any {
 	if (j >= end) {
 		return []any{"", reverse(acc)}
 	} else {
 		w := xavFpU64(elf, alWrap((doff + j)))
-		if (alTruthy(xavFpInFlagP(w, gFma)) || alTruthy(xavFpInFlagP(w, gF16))) {
+		if (alTruthy(xavFpInFlagP(w, gFma)) ||
+			alTruthy(xavFpInFlagP(w, gF16)) ||
+			((gS41 > 0) && alTruthy(xavFpInFlagP(w, gS41)))) {
 			return []any{alCat("data word at ", alStr(alWrap((dv + j))), " names a guard flag address"), nil}
 		} else if ((w >= vbase) && (w < alWrap((vbase + 192)))) {
 			return []any{alCat("data word at ", alStr(alWrap((dv + j))), " points into ELF header prefix"), nil}
@@ -762,11 +776,26 @@ func xavFpScanSLoop(elf string, doff int64, dv int64, j int64, end int64, iv []a
 					textEnd,
 					gFma,
 					gF16,
+					gS41,
 					alCons([]any{alWrap((dv + j)), alAt(it, 0), w}, acc),
 				)
 			}
 		} else {
-			return xavFpScanSLoop(elf, doff, dv, alWrap((j + 8)), end, iv, niv, vbase, textEnd, gFma, gF16, acc)
+			return xavFpScanSLoop(
+				elf,
+				doff,
+				dv,
+				alWrap((j + 8)),
+				end,
+				iv,
+				niv,
+				vbase,
+				textEnd,
+				gFma,
+				gF16,
+				gS41,
+				acc,
+			)
 		}
 	}
 }
@@ -1445,8 +1474,10 @@ func xavFpDec0f(s string, p0 int64, p2 int64, end int64, pc int64, rexR int64, r
 			if (p3 >= end) {
 				return []any{-1, alSym("other"), 0, 0, nil, 0, nil, nil, []any{alSym("kill-all")}}
 			} else {
+				op3 := alAt(s, p3)
 				mr := xavFpDecModrm(s, alWrap((p3 + 1)), end, rexR, rexB)
 				pe := func() any { if (op == 58) { return alWrap((alAt(mr, 0) + 1)) }; return alAt(mr, 0) }()
+				fpx := func() any { if ((op == 58) && (op3 == 11)) { return alSym("sse41") }; return nil }()
 				if ((alAt(mr, 0) < 0) || (pe > end)) {
 					return []any{-1, alSym("other"), 0, 0, nil, 0, nil, nil, []any{alSym("kill-all")}}
 				} else {
@@ -1458,7 +1489,7 @@ func xavFpDec0f(s string, p0 int64, p2 int64, end int64, pc int64, rexR int64, r
 						func() any { if alTruthy(alAt(mr, 4)) { return alSym("read") }; return nil }(),
 						func() any { if alTruthy(alAt(mr, 4)) { return alWrap((alWrap((pc + alWrap((pe - p0)))) + alAt(mr, 5))) }; return 0 }(),
 						nil,
-						nil,
+						fpx,
 						[]any{alSym("kill-all")},
 					}
 				}
@@ -2357,12 +2388,14 @@ func xavFpParseItems(xs []any, elf string, vbase int64, textEnd int64, prevEnd i
 // Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 // and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
 // local
-func xavFpCheckImms(imms []any, nm string, pc int64, iv []any, niv int64, detSt int64, detEn int64, vbase int64, textEnd int64, gFma int64, gF16 int64, cedges []any) struct{ Head string; Tail []any } {
+func xavFpCheckImms(imms []any, nm string, pc int64, iv []any, niv int64, detSt int64, detEn int64, vbase int64, textEnd int64, gFma int64, gF16 int64, gS41 int64, cedges []any) struct{ Head string; Tail []any } {
 	if (imms == nil) {
 		return struct{ Head string; Tail []any }{Head: "", Tail: cedges}
 	} else {
 		v := alHead(imms)
-		if (alTruthy(xavFpInFlagP(v, gFma)) || alTruthy(xavFpInFlagP(v, gF16))) {
+		if (alTruthy(xavFpInFlagP(v, gFma)) ||
+			alTruthy(xavFpInFlagP(v, gF16)) ||
+			((gS41 > 0) && alTruthy(xavFpInFlagP(v, gS41)))) {
 			return struct{ Head string; Tail []any }{Head: alCat(nm, "@", alStr(pc), ": immediate operand lies in guard flag word [G, G+8)"), Tail: nil}
 		} else if ((v >= alWrap((vbase + 192))) && (v < alWrap((vbase + textEnd)))) {
 			tit := xavFpFindItem(iv, 0, niv, v)
@@ -2383,11 +2416,26 @@ func xavFpCheckImms(imms []any, nm string, pc int64, iv []any, niv int64, detSt 
 					textEnd,
 					gFma,
 					gF16,
+					gS41,
 					alCons([]any{alSym("imm-addr"), alAt(tit, 0), pc}, cedges),
 				)
 			}
 		} else {
-			return xavFpCheckImms(alTail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
+			return xavFpCheckImms(
+				alTail(imms),
+				nm,
+				pc,
+				iv,
+				niv,
+				detSt,
+				detEn,
+				vbase,
+				textEnd,
+				gFma,
+				gF16,
+				gS41,
+				cedges,
+			)
 		}
 	}
 }
@@ -2396,7 +2444,7 @@ func xavFpCheckImms(imms []any, nm string, pc int64, iv []any, niv int64, detSt 
 // detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 // Returns `#(err m-edges closure-edges interior-entries)`.
 // local
-func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []any, iv []any, niv int64, detSt int64, detEn int64, sseSt int64, vbase int64, textEnd int64, dv int64, rwEnd int64, gFma int64, gF16 int64, dranges []any, edges []any, cedges []any, entries []any) []any {
+func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []any, iv []any, niv int64, detSt int64, detEn int64, sseSt int64, vbase int64, textEnd int64, dv int64, rwEnd int64, gFma int64, gF16 int64, gS41 int64, dranges []any, edges []any, cedges []any, entries []any) []any {
 	if (i >= n) {
 		return []any{"", reverse(edges), reverse(cedges), entries}
 	} else {
@@ -2412,7 +2460,8 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 		ist := alAt(it, 2)
 		ien := alAt(it, 3)
 		detP := (ist == detSt)
-		ir := xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
+		s41DetP := (alEq(alAt(it, 1), alSym("stub")) && alEqual(nm, "m4b_detect_sse41"))
+		ir := xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges)
 		if (!(alEqual(alHead(ir), ""))) {
 			return []any{alHead(ir), nil, nil, nil}
 		} else if (alEq(alAt(it, 1), alSym("stub")) &&
@@ -2424,6 +2473,19 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 			(alEq(rk, alSym("lea")) ||
 				((!alTruthy(detP)) && alEq(rk, alSym("write"))) ||
 				((!alTruthy(detP)) &&
+					(!(alEq(rk, alSym("load")) || alEq(rk, alSym("cmp0")) || alEq(rk, alSym("test"))))))) {
+			return []any{
+				alCat(nm, "@", alStr(pc), ": forbidden RIP-relative access to guard flag (", alStr(rk), ")"),
+				nil,
+				nil,
+				nil,
+			}
+		} else if ((!(rk == nil)) &&
+			(gS41 > 0) &&
+			alTruthy(xavFpOverlapFlagP(ra, 8, gS41)) &&
+			(alEq(rk, alSym("lea")) ||
+				((!alTruthy(s41DetP)) && alEq(rk, alSym("write"))) ||
+				((!alTruthy(s41DetP)) &&
 					(!(alEq(rk, alSym("load")) || alEq(rk, alSym("cmp0")) || alEq(rk, alSym("test"))))))) {
 			return []any{
 				alCat(nm, "@", alStr(pc), ": forbidden RIP-relative access to guard flag (", alStr(rk), ")"),
@@ -2488,6 +2550,7 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 						rwEnd,
 						gFma,
 						gF16,
+						gS41,
 						dranges,
 						alCons([]any{alSym("call"), nm, pc}, edges),
 						alTail(ir),
@@ -2511,6 +2574,7 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 						rwEnd,
 						gFma,
 						gF16,
+						gS41,
 						dranges,
 						edges,
 						alTail(ir),
@@ -2563,6 +2627,7 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 						rwEnd,
 						gFma,
 						gF16,
+						gS41,
 						dranges,
 						alCons([]any{ek, alAt(tit, 0), pc}, edges),
 						alTail(ir),
@@ -2606,6 +2671,7 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 					rwEnd,
 					gFma,
 					gF16,
+					gS41,
 					dranges,
 					e1,
 					alTail(ir),
@@ -2630,6 +2696,7 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 				rwEnd,
 				gFma,
 				gF16,
+				gS41,
 				dranges,
 				edges,
 				alTail(ir),
@@ -2713,7 +2780,7 @@ func xavFpCallOkMap(iv []any, i int64, n int64, m map[any]any) map[any]any {
 // Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 // direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
 // local
-func xavFpStepState(st []any, ins []any, gFma int64, gF16 int64, callOkM map[any]any) []any {
+func xavFpStepState(st []any, ins []any, gFma int64, gF16 int64, gS41 int64, callOkM map[any]any) []any {
 	gm := alAt(st, 0)
 	rm := alAt(st, 1)
 	sm := alAt(st, 2)
@@ -2733,6 +2800,8 @@ func xavFpStepState(st []any, ins []any, gFma int64, gF16 int64, callOkM map[any
 					return 1
 				} else if (addr == gF16) {
 					return 2
+				} else if ((gS41 > 0) && (addr == gS41)) {
+					return 3
 				} else {
 					return 0
 				}
@@ -2784,6 +2853,8 @@ func xavFpStepState(st []any, ins []any, gFma int64, gF16 int64, callOkM map[any
 						return 1
 					} else if (nth(1, rop) == gF16) {
 						return 2
+					} else if ((gS41 > 0) && (nth(1, rop) == gS41)) {
+						return 3
 					} else {
 						return 0
 					}
@@ -2843,7 +2914,7 @@ func xavFpPropEdge(dst int64, st []any, states []any, wl []any) struct{ Head []a
 
 // Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
 // local
-func xavFpGuardWl(wl []any, insts []any, n int64, o2i map[any]any, states []any, gFma int64, gF16 int64, callOkM map[any]any) []any {
+func xavFpGuardWl(wl []any, insts []any, n int64, o2i map[any]any, states []any, gFma int64, gF16 int64, gS41 int64, callOkM map[any]any) []any {
 	if (wl == nil) {
 		return states
 	} else {
@@ -2854,7 +2925,7 @@ func xavFpGuardWl(wl []any, insts []any, n int64, o2i map[any]any, states []any,
 		kd := alAt(ins, 2)
 		tgt := alAt(ins, 3)
 		cc := alAt(ins, 4)
-		st1 := xavFpStepState(st, ins, gFma, gF16, callOkM)
+		st1 := xavFpStepState(st, ins, gFma, gF16, gS41, callOkM)
 		fall := func() any {
 			if (alEq(kd, alSym("jmp")) ||
 				alEq(kd, alSym("ret")) ||
@@ -2867,11 +2938,12 @@ func xavFpGuardWl(wl []any, insts []any, n int64, o2i map[any]any, states []any,
 		}()
 		ti := func() any { if (alEq(kd, alSym("jmp")) || alEq(kd, alSym("jcc"))) { return alMapGetOr(o2i, tgt, -1) }; return -1 }()
 		ccF := alAt(st, 3)
-		stT := func() any { if (alEq(kd, alSym("jcc")) && (cc == 5) && (ccF > 0)) { return []any{(alAt(st1, 0) | ccF), alAt(st1, 1), alAt(st1, 2), 0} }; return st1 }()
-		stF := func() any { if (alEq(kd, alSym("jcc")) && (cc == 4) && (ccF > 0)) { return []any{(alAt(st1, 0) | ccF), alAt(st1, 1), alAt(st1, 2), 0} }; return st1 }()
+		gbit := func() any { if (ccF > 0) { return alWrap(alShl(1, alWrap((ccF - 1)))) }; return 0 }()
+		stT := func() any { if (alEq(kd, alSym("jcc")) && (cc == 5) && (gbit > 0)) { return []any{(alAt(st1, 0) | gbit), alAt(st1, 1), alAt(st1, 2), 0} }; return st1 }()
+		stF := func() any { if (alEq(kd, alSym("jcc")) && (cc == 4) && (gbit > 0)) { return []any{(alAt(st1, 0) | gbit), alAt(st1, 1), alAt(st1, 2), 0} }; return st1 }()
 		r1 := func() any { if (fall >= 0) { return xavFpPropEdge(fall, stF, states, rem) }; return alCons(states, rem) }()
 		r2 := func() any { if (ti >= 0) { return xavFpPropEdge(ti, stT, alHead(r1), alTail(r1)) }; return r1 }()
-		return xavFpGuardWl(alTail(r2), insts, n, o2i, alHead(r2), gFma, gF16, callOkM)
+		return xavFpGuardWl(alTail(r2), insts, n, o2i, alHead(r2), gFma, gF16, gS41, callOkM)
 	}
 }
 
@@ -2908,6 +2980,11 @@ func xavFpCheckItemFpx(insts []any, states []any, i int64, n int64, nm string, u
 		if (alEq(fpx, alSym("f16c")) && ((gm & 2) == 0)) {
 			return []any{
 				alCat(nm, "@", alStr(alAt(ins, 0)), ": unguarded F16C instruction (never excused by fpre)"),
+				nil,
+			}
+		} else if (alEq(fpx, alSym("sse41")) && ((gm & 4) == 0)) {
+			return []any{
+				alCat(nm, "@", alStr(alAt(ins, 0)), ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
 				nil,
 			}
 		} else if ((alEq(fpx, alSym("fma")) || alEq(fpx, alSym("avx2"))) && ((gm & 1) == 0)) {
@@ -3579,7 +3656,7 @@ func xavFpCheckCodePtrArith(nm string, kdItem any, insts []any, o2i map[any]any,
 
 // Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
 // local
-func xavFpDecodeAll(iv []any, i int64, n int64, elf string, vbase int64, textEnd int64, dv int64, rwEnd int64, detSt int64, detEn int64, sseSt int64, gFma int64, gF16 int64, dranges []any, airM map[any]any, ulbl map[any]any, iset map[any]any, instsV []any, o2iV []any, edgesV []any, cedgesV []any, entM map[any]any) []any {
+func xavFpDecodeAll(iv []any, i int64, n int64, elf string, vbase int64, textEnd int64, dv int64, rwEnd int64, detSt int64, detEn int64, sseSt int64, gFma int64, gF16 int64, gS41 int64, dranges []any, airM map[any]any, ulbl map[any]any, iset map[any]any, instsV []any, o2iV []any, edgesV []any, cedgesV []any, entM map[any]any) []any {
 	if (i >= n) {
 		return []any{"", instsV, o2iV, edgesV, cedgesV, entM}
 	} else {
@@ -3620,6 +3697,7 @@ func xavFpDecodeAll(iv []any, i int64, n int64, elf string, vbase int64, textEnd
 				rwEnd,
 				gFma,
 				gF16,
+				gS41,
 				dranges,
 				nil,
 				nil,
@@ -3674,6 +3752,7 @@ func xavFpDecodeAll(iv []any, i int64, n int64, elf string, vbase int64, textEnd
 						sseSt,
 						gFma,
 						gF16,
+						gS41,
 						dranges,
 						airM,
 						ulbl,
@@ -3717,9 +3796,9 @@ func xavFpSEntries(scanS []any, iv []any, niv int64, detSt int64, detEn int64, m
 	}
 }
 
-// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry).
+// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
 // local
-func xavFpRunGuards(iv []any, i int64, n int64, instsV []any, o2iV []any, entM map[any]any, gFma int64, gF16 int64, callOkM map[any]any, statesV []any, p0 map[any]any) []any {
+func xavFpRunGuards(iv []any, i int64, n int64, instsV []any, o2iV []any, entM map[any]any, gFma int64, gF16 int64, gS41 int64, callOkM map[any]any, statesV []any, p0 map[any]any) []any {
 	if (i >= n) {
 		return []any{"", statesV, p0}
 	} else {
@@ -3734,7 +3813,7 @@ func xavFpRunGuards(iv []any, i int64, n int64, instsV []any, o2iV []any, entM m
 		if (!(alEqual(alAt(r1, 0), ""))) {
 			return []any{alAt(r1, 0), statesV, p0}
 		} else {
-			sts1 := xavFpGuardWl(alAt(r1, 2), insV, ni, o2i, alAt(r1, 1), gFma, gF16, callOkM)
+			sts1 := xavFpGuardWl(alAt(r1, 2), insV, ni, o2i, alAt(r1, 1), gFma, gF16, gS41, callOkM)
 			fr := xavFpCheckItemFpx(insV, sts1, 0, ni, nm, nil)
 			hwAvx2 := alAnd(alEq(alAt(it, 1), alSym("stub")), func() any { return xavFpHwAvx2StubP(nm) })
 			if (!(alEqual(alAt(fr, 0), ""))) {
@@ -3749,6 +3828,7 @@ func xavFpRunGuards(iv []any, i int64, n int64, instsV []any, o2iV []any, entM m
 					entM,
 					gFma,
 					gF16,
+					gS41,
 					callOkM,
 					vecSet(statesV, i, sts1),
 					func() any { if (alTruthy(alAt(fr, 1)) && (!alTruthy(hwAvx2))) { return alPut(p0, nm, true) }; return p0 }(),
@@ -4066,6 +4146,7 @@ func xavFpreVerifyImageBody(elf string, form0 any, comp string, td string, iv []
 			if (!(alEqual(gerr, ""))) {
 				return gerr
 			} else {
+				s41O := alGet(alAt(do, 1), "rt_has_sse41")
 				return xavFpreVerifyImageTail(
 					elf,
 					form0,
@@ -4080,6 +4161,7 @@ func xavFpreVerifyImageBody(elf string, form0 any, comp string, td string, iv []
 					detIt,
 					gFma,
 					gF16,
+					func() any { if pairp(s41O) { return alHead(s41O) }; return 0 }(),
 					sseSt,
 					alAt(do, 2),
 					drefsCl,
@@ -4095,8 +4177,22 @@ func xavFpreVerifyImageBody(elf string, form0 any, comp string, td string, iv []
 
 // Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
 // local
-func xavFpreVerifyImageTail(elf string, form0 any, iv []any, niv int64, vbase int64, textEnd int64, dataOff int64, dv int64, dataFilesz int64, rwEnd int64, detIt []any, gFma int64, gF16 int64, sseSt int64, dranges []any, drefsCl any, rootsCl any, coreR []any, errR []any, fpreM map[any]any) string {
-	sr := xavFpScanSLoop(elf, dataOff, dv, 0, (dataFilesz & -8), iv, niv, vbase, textEnd, gFma, gF16, nil)
+func xavFpreVerifyImageTail(elf string, form0 any, iv []any, niv int64, vbase int64, textEnd int64, dataOff int64, dv int64, dataFilesz int64, rwEnd int64, detIt []any, gFma int64, gF16 int64, gS41 int64, sseSt int64, dranges []any, drefsCl any, rootsCl any, coreR []any, errR []any, fpreM map[any]any) string {
+	sr := xavFpScanSLoop(
+		elf,
+		dataOff,
+		dv,
+		0,
+		(dataFilesz & -8),
+		iv,
+		niv,
+		vbase,
+		textEnd,
+		gFma,
+		gF16,
+		gS41,
+		nil,
+	)
 	if (!(alEqual(alAt(sr, 0), ""))) {
 		return alAt(sr, 0)
 	} else {
@@ -4128,6 +4224,7 @@ func xavFpreVerifyImageTail(elf string, form0 any, iv []any, niv int64, vbase in
 					sseSt,
 					gFma,
 					gF16,
+					gS41,
 					dranges,
 					airM,
 					ulbl,
@@ -4156,6 +4253,7 @@ func xavFpreVerifyImageTail(elf string, form0 any, iv []any, niv int64, vbase in
 							alAt(da, 5),
 							gFma,
 							gF16,
+							gS41,
 							callOkM,
 							vecMake(niv, []any{}),
 							map[any]any{},
@@ -4242,6 +4340,7 @@ func xavFpUEval(nm string, kd any, raw string) struct{ Head string; Tail bool } 
 	rwEnd := 4202496
 	gFma := 4198464
 	gF16 := 4198472
+	gS41 := 4198480
 	detSt := 4194560
 	detEn := 4195087
 	sseSt := 4195100
@@ -4254,7 +4353,11 @@ func xavFpUEval(nm string, kd any, raw string) struct{ Head string; Tail bool } 
 		it,
 		[]any{"xfn_target", alSym("user"), 4196352, 4196416, "target", "", nil},
 	}
-	dranges := []any{alCons(gFma, alWrap((gFma + 8))), alCons(gF16, alWrap((gF16 + 8)))}
+	dranges := []any{
+		alCons(gFma, alWrap((gFma + 8))),
+		alCons(gF16, alWrap((gF16 + 8))),
+		alCons(gS41, alWrap((gS41 + 8))),
+	}
 	dr := xavFpDecodeItemLoop(elf, 1024, alWrap((1024 + alLen(raw))), vbase, 0, map[any]any{}, nil)
 	if (!(alEqual(alAt(dr, 0), ""))) {
 		return struct{ Head string; Tail bool }{Head: alAt(dr, 0), Tail: nil}
@@ -4278,6 +4381,7 @@ func xavFpUEval(nm string, kd any, raw string) struct{ Head string; Tail bool } 
 			rwEnd,
 			gFma,
 			gF16,
+			gS41,
 			dranges,
 			nil,
 			nil,
@@ -4300,6 +4404,7 @@ func xavFpUEval(nm string, kd any, raw string) struct{ Head string; Tail bool } 
 					map[any]any{},
 					gFma,
 					gF16,
+					gS41,
 					callOkM,
 					[]any{[]any{}},
 					map[any]any{},
@@ -4363,9 +4468,12 @@ func xavFpUCallCases(st int64, gFma int64, tgt int64, fmaRet string) []any {
 func xavFpreDecoderUnitTests() string {
 	st := 4195328
 	gFma := 4198464
+	gF16 := 4198472
+	gS41 := 4198480
 	detSt := 4194560
 	tgt := 4196352
 	fmaRet := xavFpUBytes([]any{196, 226, 241, 184, 194, 195}, nil)
+	s41Ret := xavFpUBytes([]any{102, 15, 58, 11, 192, 9, 195}, nil)
 	tailR11 := alCat(xavFpUBytes([]any{77, 133, 219, 117, 1, 195}, nil), fmaRet)
 	tailRbx := alCat(xavFpUBytes([]any{72, 133, 219, 117, 1, 195}, nil), fmaRet)
 	cPtra := alCat(xavFpUBytes([]any{72, 141, 5}, nil), xavFpURel32(alWrap((st + 7)), tgt), xavFpUBytes([]any{72, 131, 192, 40, 255, 224}, nil))
@@ -4379,6 +4487,8 @@ func xavFpreDecoderUnitTests() string {
 	cFsc := alCat(xavFpUBytes([]any{100, 72, 131, 61}, nil), xavFpURel32(alWrap((st + 9)), gFma), xavFpUBytes([]any{0, 117, 1, 195}, nil), fmaRet)
 	cHb1 := alCat(xavFpUBytes([]any{72, 139, 29}, nil), xavFpURel32(alWrap((st + 7)), gFma), xavFpUBytes([]any{183, 1}, nil), tailRbx)
 	cHb2 := alCat(xavFpUBytes([]any{72, 139, 29}, nil), xavFpURel32(alWrap((st + 7)), gFma), xavFpUBytes([]any{128, 199, 1}, nil), tailRbx)
+	cS41Ok := alCat(xavFpUBytes([]any{76, 139, 29}, nil), xavFpURel32(alWrap((st + 7)), gS41), xavFpUBytes([]any{77, 133, 219, 117, 1, 195}, nil), s41Ret)
+	cS41Bad := alCat(xavFpUBytes([]any{76, 139, 29}, nil), xavFpURel32(alWrap((st + 7)), gF16), xavFpUBytes([]any{77, 133, 219, 117, 1, 195}, nil), s41Ret)
 	cases := []any{
 		[]any{"ptrarith", "xa_init_program", alSym("stub"), cPtra, "code-pointer arithmetic"},
 		[]any{"detarith", "xa_init_program", alSym("stub"), cDeta, "code-pointer arithmetic"},
@@ -4420,6 +4530,28 @@ func xavFpreDecoderUnitTests() string {
 			fmaRet,
 			"contains forbidden FMA/F16C instruction",
 		},
+		[]any{
+			"sse41-stub",
+			"xa_init_program",
+			alSym("stub"),
+			s41Ret,
+			"contains forbidden FMA/F16C instruction",
+		},
+		[]any{
+			"sse41-roundsd-unguarded",
+			"xfn_u",
+			alSym("user"),
+			s41Ret,
+			"unguarded SSE4.1 roundsd instruction",
+		},
+		[]any{
+			"sse41-roundsd-wrong-flag",
+			"xfn_u",
+			alSym("user"),
+			cS41Bad,
+			"unguarded SSE4.1 roundsd instruction",
+		},
+		[]any{"sse41-roundsd-guarded", "xfn_u", alSym("user"), cS41Ok, "GUARDED"},
 		[]any{
 			"avx2-vpaddq-unguarded",
 			"xfn_u",

@@ -3386,10 +3386,11 @@ def xa_m4b_pin_tramp_mask(cli_main_p, tbl):
     m7 = ((m6 | 128) if numberp(xa_lbl_get_val("m4b_parse_cli_dashdash", tbl)) else m6)
     m8 = ((m7 | 256) if numberp(xa_lbl_get_val("rt_sb_longjmp", tbl)) else m7)
     m9 = ((m8 | 512) if numberp(xa_lbl_get_val("rt_crc32c_hw", tbl)) else m8)
-    if numberp(xa_lbl_get_val("rt_x64_wr_slow", tbl)):
-        return (m9 | 2048)
+    m10 = ((m9 | 2048) if numberp(xa_lbl_get_val("rt_x64_wr_slow", tbl)) else m9)
+    if numberp(xa_lbl_get_val("m4b_detect_sse41", tbl)):
+        return (m10 | 4096)
     else:
-        return m9
+        return m10
 
 # Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators
 # and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.

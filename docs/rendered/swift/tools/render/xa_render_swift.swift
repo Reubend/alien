@@ -1416,6 +1416,12 @@ private func xarSwRenderStdBuiltin(_ hn: String, _ args: Any?, _ n: Int64, _ env
         return "Int64(" + xarSwRenderExpr(args.0, env, stbl) + ")"
     } else if (hn == "f64" && n == 1) {
         return "Double(" + xarSwRenderExpr(args.0, env, stbl) + ")"
+    } else if (hn == "f64-floor" && n == 1) {
+        return xarSwWrapRecv(xarSwRenderExpr(args.0, env, stbl)) + ".rounded(.down)"
+    } else if (hn == "f64-ceil" && n == 1) {
+        return xarSwWrapRecv(xarSwRenderExpr(args.0, env, stbl)) + ".rounded(.up)"
+    } else if (hn == "f64-trunc" && n == 1) {
+        return xarSwWrapRecv(xarSwRenderExpr(args.0, env, stbl)) + ".rounded(.towardZero)"
     } else if (hn == "cons" && n == 2) {
         return "(" + xarSwRenderExpr(args.0, env, stbl) + ", " + xarSwRenderExpr(cadr(args), env, stbl) + ")"
     } else if (hn == "car" && n == 1) {

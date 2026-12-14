@@ -436,6 +436,7 @@ private func xavFpCheckGroundedDobjs(_ dobjs: [Any], _ m: [AnyHashable: Any], _ 
     let fma = m["rt_has_avx2_fma"]
     let f16 = m["rt_has_f16c"]
     let sha = m["rt_has_sha_ni"]
+    let s41 = m["rt_has_sse41"]
     let rs = m["rt_static_roots_start"]
     let re = m["rt_static_roots_end"]
     if !(pr.0 != nil) {
@@ -448,7 +449,20 @@ private func xavFpCheckGroundedDobjs(_ dobjs: [Any], _ m: [AnyHashable: Any], _ 
         return "data-objs missing dedicated 8-byte rt_has_f16c at detector address"
     } else if (sha == nil || !(sha.0 == gSha) || !(sha.1 == 8)) {
         return "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address"
-    } else if (pairp(rs) && pairp(re) && ((gFma >= rs.0 && gFma < re.0) || (gF16 >= rs.0 && gF16 < re.0))) {
+    } else if (s41 != nil &&
+        (!(s41.1 == 8) ||
+            !((s41.0 & 7) == 0) ||
+            s41.0 < dv ||
+            (s41.0 + 8) > fbEnd ||
+            s41.0 == gFma ||
+            s41.0 == gF16 ||
+            s41.0 == gSha)) {
+        return "data-objs invalid rt_has_sse41 guard flag entry"
+    } else if (pairp(rs) &&
+        pairp(re) &&
+        ((gFma >= rs.0 && gFma < re.0) ||
+            (gF16 >= rs.0 && gF16 < re.0) ||
+            (s41 != nil && s41.0 >= rs.0 && s41.0 < re.0))) {
         return "guard flag lies inside GC static root range"
     } else {
         return xavFpCheckMidAndSuffix(
@@ -474,12 +488,12 @@ private func xavFpInDataObjsP(_ ranges: [Any], _ va: Int64) -> Bool {
 }
 
 /// Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
-private func xavFpScanSLoop(_ elf: String, _ doff: Int64, _ dv: Int64, _ j: Int64, _ end: Int64, _ iv: [Any], _ niv: Int64, _ vbase: Int64, _ textEnd: Int64, _ gFma: Int64, _ gF16: Int64, _ acc: [Any]) -> [Any] {
+private func xavFpScanSLoop(_ elf: String, _ doff: Int64, _ dv: Int64, _ j: Int64, _ end: Int64, _ iv: [Any], _ niv: Int64, _ vbase: Int64, _ textEnd: Int64, _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ acc: [Any]) -> [Any] {
     if j >= end {
         return ["", reverse(acc)]
     } else {
         let w = xavFpU64(elf, doff + j)
-        if (xavFpInFlagP(w, gFma) || xavFpInFlagP(w, gF16)) {
+        if (xavFpInFlagP(w, gFma) || xavFpInFlagP(w, gF16) || (gS41 > 0 && xavFpInFlagP(w, gS41))) {
             return ["data word at " + String(dv + j) + " names a guard flag address", nil]
         } else if (w >= vbase && w < (vbase + 192)) {
             return ["data word at " + String(dv + j) + " points into ELF header prefix", nil]
@@ -500,11 +514,12 @@ private func xavFpScanSLoop(_ elf: String, _ doff: Int64, _ dv: Int64, _ j: Int6
                     textEnd,
                     gFma,
                     gF16,
+                    gS41,
                     ([dv + j, it[0], w], acc)
                 )
             }
         } else {
-            return xavFpScanSLoop(elf, doff, dv, j + 8, end, iv, niv, vbase, textEnd, gFma, gF16, acc)
+            return xavFpScanSLoop(elf, doff, dv, j + 8, end, iv, niv, vbase, textEnd, gFma, gF16, gS41, acc)
         }
     }
 }
@@ -1080,8 +1095,10 @@ private func xavFpDec0f(_ s: String, _ p0: Int64, _ p2: Int64, _ end: Int64, _ p
             if p3 >= end {
                 return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
             } else {
+                let op3 = s[Int(p3)]
                 let mr = xavFpDecModrm(s, p3 + 1, end, rexR, rexB)
                 let pe = (op == 58 ? mr[0] + 1 : mr[0])
+                let fpx = ((op == 58 && op3 == 11) ? "sse41" : nil)
                 if (mr[0] < 0 || pe > end) {
                     return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
                 } else {
@@ -1093,7 +1110,7 @@ private func xavFpDec0f(_ s: String, _ p0: Int64, _ p2: Int64, _ end: Int64, _ p
                         (mr[4] != nil ? "read" : nil),
                         (mr[4] != nil ? (pc + (pe - p0)) + mr[5] : 0),
                         nil,
-                        nil,
+                        fpx,
                         ["kill-all"]
                     ]
                 }
@@ -1849,12 +1866,12 @@ private func xavFpParseItems(_ xs: [Any], _ elf: String, _ vbase: Int64, _ textE
 
 /// Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 /// and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
-private func xavFpCheckImms(_ imms: [Any], _ nm: String, _ pc: Int64, _ iv: [Any], _ niv: Int64, _ detSt: Int64, _ detEn: Int64, _ vbase: Int64, _ textEnd: Int64, _ gFma: Int64, _ gF16: Int64, _ cedges: [Any]) -> (String, [Any]) {
+private func xavFpCheckImms(_ imms: [Any], _ nm: String, _ pc: Int64, _ iv: [Any], _ niv: Int64, _ detSt: Int64, _ detEn: Int64, _ vbase: Int64, _ textEnd: Int64, _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ cedges: [Any]) -> (String, [Any]) {
     if imms == nil {
         return ("", cedges)
     } else {
         let v = imms.0
-        if (xavFpInFlagP(v, gFma) || xavFpInFlagP(v, gF16)) {
+        if (xavFpInFlagP(v, gFma) || xavFpInFlagP(v, gF16) || (gS41 > 0 && xavFpInFlagP(v, gS41))) {
             return (nm + "@" + String(pc) + ": immediate operand lies in guard flag word [G, G+8)", nil)
         } else if (v >= (vbase + 192) && v < (vbase + textEnd)) {
             let tit = xavFpFindItem(iv, 0, niv, v)
@@ -1875,11 +1892,12 @@ private func xavFpCheckImms(_ imms: [Any], _ nm: String, _ pc: Int64, _ iv: [Any
                     textEnd,
                     gFma,
                     gF16,
+                    gS41,
                     (["imm-addr", tit[0], pc], cedges)
                 )
             }
         } else {
-            return xavFpCheckImms(imms.1, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
+            return xavFpCheckImms(imms.1, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges)
         }
     }
 }
@@ -1887,7 +1905,7 @@ private func xavFpCheckImms(_ imms: [Any], _ nm: String, _ pc: Int64, _ iv: [Any
 /// Inspect all decoded instructions of one item: check immediates, exclusive flag writes/lea, RW data-objs,
 /// detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 /// Returns `#(err m-edges closure-edges interior-entries)`.
-private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i: Int64, _ n: Int64, _ it: [Any], _ iv: [Any], _ niv: Int64, _ detSt: Int64, _ detEn: Int64, _ sseSt: Int64, _ vbase: Int64, _ textEnd: Int64, _ dv: Int64, _ rwEnd: Int64, _ gFma: Int64, _ gF16: Int64, _ dranges: [Any], _ edges: [Any], _ cedges: [Any], _ entries: [Any]) -> [Any] {
+private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i: Int64, _ n: Int64, _ it: [Any], _ iv: [Any], _ niv: Int64, _ detSt: Int64, _ detEn: Int64, _ sseSt: Int64, _ vbase: Int64, _ textEnd: Int64, _ dv: Int64, _ rwEnd: Int64, _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ dranges: [Any], _ edges: [Any], _ cedges: [Any], _ entries: [Any]) -> [Any] {
     if i >= n {
         return ["", reverse(edges), reverse(cedges), entries]
     } else {
@@ -1903,7 +1921,8 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
         let ist = it[2]
         let ien = it[3]
         let detP = ist == detSt
-        let ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
+        let s41DetP = (it[1] == "stub" && nm == "m4b_detect_sse41")
+        let ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges)
         if !(ir.0 == "") {
             return [ir.0, nil, nil, nil]
         } else if (it[1] == "stub" && fpx != nil && !(fpx == "avx2" && xavFpHwAvx2StubP(nm))) {
@@ -1913,6 +1932,18 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
             (rk == "lea" ||
                 (!(detP != nil) && rk == "write") ||
                 (!(detP != nil) && !(rk == "load" || rk == "cmp0" || rk == "test")))) {
+            return [
+                nm + "@" + String(pc) + ": forbidden RIP-relative access to guard flag (" + String(rk) + ")",
+                nil,
+                nil,
+                nil
+            ]
+        } else if (rk != nil &&
+            gS41 > 0 &&
+            xavFpOverlapFlagP(ra, 8, gS41) &&
+            (rk == "lea" ||
+                (!(s41DetP != nil) && rk == "write") ||
+                (!(s41DetP != nil) && !(rk == "load" || rk == "cmp0" || rk == "test")))) {
             return [
                 nm + "@" + String(pc) + ": forbidden RIP-relative access to guard flag (" + String(rk) + ")",
                 nil,
@@ -1961,6 +1992,7 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
                         rwEnd,
                         gFma,
                         gF16,
+                        gS41,
                         dranges,
                         (["call", nm, pc], edges),
                         ir.1,
@@ -1984,6 +2016,7 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
                         rwEnd,
                         gFma,
                         gF16,
+                        gS41,
                         dranges,
                         edges,
                         ir.1,
@@ -2029,6 +2062,7 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
                         rwEnd,
                         gFma,
                         gF16,
+                        gS41,
                         dranges,
                         ([ek, tit[0], pc], edges),
                         ir.1,
@@ -2060,6 +2094,7 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
                     rwEnd,
                     gFma,
                     gF16,
+                    gS41,
                     dranges,
                     e1,
                     ir.1,
@@ -2084,6 +2119,7 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
                 rwEnd,
                 gFma,
                 gF16,
+                gS41,
                 dranges,
                 edges,
                 ir.1,
@@ -2157,7 +2193,7 @@ private func xavFpCallOkMap(_ iv: [Any], _ i: Int64, _ n: Int64, _ m: [AnyHashab
 /// Strict allowlist step of abstract state `st = #(gmask regs slots cc-flag)` across one decoded instruction `ins`.
 /// Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 /// direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
-private func xavFpStepState(_ st: [Any], _ ins: [Any], _ gFma: Int64, _ gF16: Int64, _ callOkM: [AnyHashable: Any]) -> [Any] {
+private func xavFpStepState(_ st: [Any], _ ins: [Any], _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ callOkM: [AnyHashable: Any]) -> [Any] {
     let gm = st[0]
     let rm = st[1]
     let sm = st[2]
@@ -2177,6 +2213,8 @@ private func xavFpStepState(_ st: [Any], _ ins: [Any], _ gFma: Int64, _ gF16: In
                     return 1
                 } else if addr == gF16 {
                     return 2
+                } else if (gS41 > 0 && addr == gS41) {
+                    return 3
                 } else {
                     return 0
                 }
@@ -2213,6 +2251,8 @@ private func xavFpStepState(_ st: [Any], _ ins: [Any], _ gFma: Int64, _ gF16: In
                         return 1
                     } else if nth(1, rop) == gF16 {
                         return 2
+                    } else if (gS41 > 0 && nth(1, rop) == gS41) {
+                        return 3
                     } else {
                         return 0
                     }
@@ -2270,7 +2310,7 @@ private func xavFpPropEdge(_ dst: Int64, _ st: [Any], _ states: [Any], _ wl: [An
 }
 
 /// Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
-private func xavFpGuardWl(_ wl: [Any], _ insts: [Any], _ n: Int64, _ o2i: [AnyHashable: Any], _ states: [Any], _ gFma: Int64, _ gF16: Int64, _ callOkM: [AnyHashable: Any]) -> [Any] {
+private func xavFpGuardWl(_ wl: [Any], _ insts: [Any], _ n: Int64, _ o2i: [AnyHashable: Any], _ states: [Any], _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ callOkM: [AnyHashable: Any]) -> [Any] {
     if wl == nil {
         return states
     } else {
@@ -2281,15 +2321,16 @@ private func xavFpGuardWl(_ wl: [Any], _ insts: [Any], _ n: Int64, _ o2i: [AnyHa
         let kd = ins[2]
         let tgt = ins[3]
         let cc = ins[4]
-        let st1 = xavFpStepState(st, ins, gFma, gF16, callOkM)
+        let st1 = xavFpStepState(st, ins, gFma, gF16, gS41, callOkM)
         let fall = ((kd == "jmp" || kd == "ret" || kd == "trap" || kd == "ijmp") ? -1 : i + 1)
         let ti = ((kd == "jmp" || kd == "jcc") ? o2i[tgt, default: -1] : -1)
         let ccF = st[3]
-        let stT = ((kd == "jcc" && cc == 5 && ccF > 0) ? [st1[0] | ccF, st1[1], st1[2], 0] : st1)
-        let stF = ((kd == "jcc" && cc == 4 && ccF > 0) ? [st1[0] | ccF, st1[1], st1[2], 0] : st1)
+        let gbit = (ccF > 0 ? 1 << (ccF - 1) : 0)
+        let stT = ((kd == "jcc" && cc == 5 && gbit > 0) ? [st1[0] | gbit, st1[1], st1[2], 0] : st1)
+        let stF = ((kd == "jcc" && cc == 4 && gbit > 0) ? [st1[0] | gbit, st1[1], st1[2], 0] : st1)
         let r1 = (fall >= 0 ? xavFpPropEdge(fall, stF, states, rem) : (states, rem))
         let r2 = (ti >= 0 ? xavFpPropEdge(ti, stT, r1.0, r1.1) : r1)
-        return xavFpGuardWl(r2.1, insts, n, o2i, r2.0, gFma, gF16, callOkM)
+        return xavFpGuardWl(r2.1, insts, n, o2i, r2.0, gFma, gF16, gS41, callOkM)
     }
 }
 
@@ -2323,6 +2364,11 @@ private func xavFpCheckItemFpx(_ insts: [Any], _ states: [Any], _ i: Int64, _ n:
         let gm = (st == nil ? 0 : st[0])
         if (fpx == "f16c" && (gm & 2) == 0) {
             return [nm + "@" + String(ins[0]) + ": unguarded F16C instruction (never excused by fpre)", nil]
+        } else if (fpx == "sse41" && (gm & 4) == 0) {
+            return [
+                nm + "@" + String(ins[0]) + ": unguarded SSE4.1 roundsd instruction (never excused by fpre)",
+                nil
+            ]
         } else if ((fpx == "fma" || fpx == "avx2") && (gm & 1) == 0) {
             return xavFpCheckItemFpx(insts, states, i + 1, n, nm, true)
         } else {
@@ -2922,7 +2968,7 @@ private func xavFpCheckCodePtrArith(_ nm: String, _ kdItem: Any, _ insts: [Any],
 }
 
 /// Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
-private func xavFpDecodeAll(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: String, _ vbase: Int64, _ textEnd: Int64, _ dv: Int64, _ rwEnd: Int64, _ detSt: Int64, _ detEn: Int64, _ sseSt: Int64, _ gFma: Int64, _ gF16: Int64, _ dranges: [Any], _ airM: [AnyHashable: Any], _ ulbl: [AnyHashable: Any], _ iset: [AnyHashable: Any], _ instsV: [Any], _ o2iV: [Any], _ edgesV: [Any], _ cedgesV: [Any], _ entM: [AnyHashable: Any]) -> [Any] {
+private func xavFpDecodeAll(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: String, _ vbase: Int64, _ textEnd: Int64, _ dv: Int64, _ rwEnd: Int64, _ detSt: Int64, _ detEn: Int64, _ sseSt: Int64, _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ dranges: [Any], _ airM: [AnyHashable: Any], _ ulbl: [AnyHashable: Any], _ iset: [AnyHashable: Any], _ instsV: [Any], _ o2iV: [Any], _ edgesV: [Any], _ cedgesV: [Any], _ entM: [AnyHashable: Any]) -> [Any] {
     if i >= n {
         return ["", instsV, o2iV, edgesV, cedgesV, entM]
     } else {
@@ -2955,6 +3001,7 @@ private func xavFpDecodeAll(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: String, 
                 rwEnd,
                 gFma,
                 gF16,
+                gS41,
                 dranges,
                 nil,
                 nil,
@@ -3009,6 +3056,7 @@ private func xavFpDecodeAll(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: String, 
                         sseSt,
                         gFma,
                         gF16,
+                        gS41,
                         dranges,
                         airM,
                         ulbl,
@@ -3051,8 +3099,8 @@ private func xavFpSEntries(_ scanS: [Any], _ iv: [Any], _ niv: Int64, _ detSt: I
     }
 }
 
-/// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry).
-private func xavFpRunGuards(_ iv: [Any], _ i: Int64, _ n: Int64, _ instsV: [Any], _ o2iV: [Any], _ entM: [AnyHashable: Any], _ gFma: Int64, _ gF16: Int64, _ callOkM: [AnyHashable: Any], _ statesV: [Any], _ p0: [AnyHashable: Any]) -> [Any] {
+/// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
+private func xavFpRunGuards(_ iv: [Any], _ i: Int64, _ n: Int64, _ instsV: [Any], _ o2iV: [Any], _ entM: [AnyHashable: Any], _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ callOkM: [AnyHashable: Any], _ statesV: [Any], _ p0: [AnyHashable: Any]) -> [Any] {
     if i >= n {
         return ["", statesV, p0]
     } else {
@@ -3067,7 +3115,7 @@ private func xavFpRunGuards(_ iv: [Any], _ i: Int64, _ n: Int64, _ instsV: [Any]
         if !(r1[0] == "") {
             return [r1[0], statesV, p0]
         } else {
-            let sts1 = xavFpGuardWl(r1[2], insV, ni, o2i, r1[1], gFma, gF16, callOkM)
+            let sts1 = xavFpGuardWl(r1[2], insV, ni, o2i, r1[1], gFma, gF16, gS41, callOkM)
             let fr = xavFpCheckItemFpx(insV, sts1, 0, ni, nm, nil)
             let hwAvx2 = (it[1] == "stub" && xavFpHwAvx2StubP(nm))
             if !(fr[0] == "") {
@@ -3082,6 +3130,7 @@ private func xavFpRunGuards(_ iv: [Any], _ i: Int64, _ n: Int64, _ instsV: [Any]
                     entM,
                     gFma,
                     gF16,
+                    gS41,
                     callOkM,
                     vecSet(statesV, i, sts1),
                     ((fr[1] != nil && !(hwAvx2 != nil)) ? p0.merging([nm: true]) { _, new in new } : p0)
@@ -3374,6 +3423,7 @@ private func xavFpreVerifyImageBody(_ elf: String, _ form0: Any?, _ comp: String
             if !(gerr == "") {
                 return gerr
             } else {
+                let s41O = `do`[1]["rt_has_sse41"]
                 return xavFpreVerifyImageTail(
                     elf,
                     form0,
@@ -3388,6 +3438,7 @@ private func xavFpreVerifyImageBody(_ elf: String, _ form0: Any?, _ comp: String
                     detIt,
                     gFma,
                     gF16,
+                    (pairp(s41O) ? s41O.0 : 0),
                     sseSt,
                     `do`[2],
                     drefsCl,
@@ -3402,8 +3453,22 @@ private func xavFpreVerifyImageBody(_ elf: String, _ form0: Any?, _ comp: String
 }
 
 /// Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
-private func xavFpreVerifyImageTail(_ elf: String, _ form0: Any?, _ iv: [Any], _ niv: Int64, _ vbase: Int64, _ textEnd: Int64, _ dataOff: Int64, _ dv: Int64, _ dataFilesz: Int64, _ rwEnd: Int64, _ detIt: [Any], _ gFma: Int64, _ gF16: Int64, _ sseSt: Int64, _ dranges: [Any], _ drefsCl: Any?, _ rootsCl: Any?, _ coreR: [Any], _ errR: [Any], _ fpreM: [AnyHashable: Any]) -> String {
-    let sr = xavFpScanSLoop(elf, dataOff, dv, 0, dataFilesz & -8, iv, niv, vbase, textEnd, gFma, gF16, nil)
+private func xavFpreVerifyImageTail(_ elf: String, _ form0: Any?, _ iv: [Any], _ niv: Int64, _ vbase: Int64, _ textEnd: Int64, _ dataOff: Int64, _ dv: Int64, _ dataFilesz: Int64, _ rwEnd: Int64, _ detIt: [Any], _ gFma: Int64, _ gF16: Int64, _ gS41: Int64, _ sseSt: Int64, _ dranges: [Any], _ drefsCl: Any?, _ rootsCl: Any?, _ coreR: [Any], _ errR: [Any], _ fpreM: [AnyHashable: Any]) -> String {
+    let sr = xavFpScanSLoop(
+        elf,
+        dataOff,
+        dv,
+        0,
+        dataFilesz & -8,
+        iv,
+        niv,
+        vbase,
+        textEnd,
+        gFma,
+        gF16,
+        gS41,
+        nil
+    )
     if !(sr[0] == "") {
         return sr[0]
     } else {
@@ -3435,6 +3500,7 @@ private func xavFpreVerifyImageTail(_ elf: String, _ form0: Any?, _ iv: [Any], _
                     sseSt,
                     gFma,
                     gF16,
+                    gS41,
                     dranges,
                     airM,
                     ulbl,
@@ -3463,6 +3529,7 @@ private func xavFpreVerifyImageTail(_ elf: String, _ form0: Any?, _ iv: [Any], _
                             da[5],
                             gFma,
                             gF16,
+                            gS41,
                             callOkM,
                             Array(repeating: [], count: Int(niv)),
                             [:]
@@ -3532,6 +3599,7 @@ private func xavFpUEval(_ nm: String, _ kd: Any, _ raw: String) -> (String, Bool
     let rwEnd = 4202496
     let gFma = 4198464
     let gF16 = 4198472
+    let gS41 = 4198480
     let detSt = 4194560
     let detEn = 4195087
     let sseSt = 4195100
@@ -3544,7 +3612,7 @@ private func xavFpUEval(_ nm: String, _ kd: Any, _ raw: String) -> (String, Bool
         it,
         ["xfn_target", "user", 4196352, 4196416, "target", "", nil]
     ]
-    let dranges = [(gFma, gFma + 8), (gF16, gF16 + 8)]
+    let dranges = [(gFma, gFma + 8), (gF16, gF16 + 8), (gS41, gS41 + 8)]
     let dr = xavFpDecodeItemLoop(elf, 1024, 1024 + Int64(raw.count), vbase, 0, [:], nil)
     if !(dr[0] == "") {
         return (dr[0], nil)
@@ -3568,6 +3636,7 @@ private func xavFpUEval(_ nm: String, _ kd: Any, _ raw: String) -> (String, Bool
             rwEnd,
             gFma,
             gF16,
+            gS41,
             dranges,
             nil,
             nil,
@@ -3581,7 +3650,7 @@ private func xavFpUEval(_ nm: String, _ kd: Any, _ raw: String) -> (String, Bool
                 return (cpe, nil)
             } else {
                 let callOkM = xavFpCallOkMap(iv, 0, 3, [:])
-                let gr = xavFpRunGuards([it], 0, 1, [insV], [o2i], [:], gFma, gF16, callOkM, [[]], [:])
+                let gr = xavFpRunGuards([it], 0, 1, [insV], [o2i], [:], gFma, gF16, gS41, callOkM, [[]], [:])
                 if !(gr[0] == "") {
                     return (gr[0], nil)
                 } else {
@@ -3639,9 +3708,12 @@ private func xavFpUCallCases(_ st: Int64, _ gFma: Int64, _ tgt: Int64, _ fmaRet:
 func xavFpreDecoderUnitTests() -> String {
     let st = 4195328
     let gFma = 4198464
+    let gF16 = 4198472
+    let gS41 = 4198480
     let detSt = 4194560
     let tgt = 4196352
     let fmaRet = xavFpUBytes([196, 226, 241, 184, 194, 195], nil)
+    let s41Ret = xavFpUBytes([102, 15, 58, 11, 192, 9, 195], nil)
     let tailR11 = xavFpUBytes([77, 133, 219, 117, 1, 195], nil) + fmaRet
     let tailRbx = xavFpUBytes([72, 133, 219, 117, 1, 195], nil) + fmaRet
     let cPtra = xavFpUBytes([72, 141, 5], nil) + xavFpURel32(st + 7, tgt) + xavFpUBytes([72, 131, 192, 40, 255, 224], nil)
@@ -3655,6 +3727,8 @@ func xavFpreDecoderUnitTests() -> String {
     let cFsc = xavFpUBytes([100, 72, 131, 61], nil) + xavFpURel32(st + 9, gFma) + xavFpUBytes([0, 117, 1, 195], nil) + fmaRet
     let cHb1 = xavFpUBytes([72, 139, 29], nil) + xavFpURel32(st + 7, gFma) + xavFpUBytes([183, 1], nil) + tailRbx
     let cHb2 = xavFpUBytes([72, 139, 29], nil) + xavFpURel32(st + 7, gFma) + xavFpUBytes([128, 199, 1], nil) + tailRbx
+    let cS41Ok = xavFpUBytes([76, 139, 29], nil) + xavFpURel32(st + 7, gS41) + xavFpUBytes([77, 133, 219, 117, 1, 195], nil) + s41Ret
+    let cS41Bad = xavFpUBytes([76, 139, 29], nil) + xavFpURel32(st + 7, gF16) + xavFpUBytes([77, 133, 219, 117, 1, 195], nil) + s41Ret
     let cases = [
         ["ptrarith", "xa_init_program", "stub", cPtra, "code-pointer arithmetic"],
         ["detarith", "xa_init_program", "stub", cDeta, "code-pointer arithmetic"],
@@ -3666,6 +3740,10 @@ func xavFpreDecoderUnitTests() -> String {
         ["gsload", "xa_init_program", "stub", cGsl, "forbidden RIP-relative access to guard flag"],
         ["fscmp", "xa_init_program", "stub", cFsc, "forbidden RIP-relative access to guard flag"],
         ["fma-stub", "xa_init_program", "stub", fmaRet, "contains forbidden FMA/F16C instruction"],
+        ["sse41-stub", "xa_init_program", "stub", s41Ret, "contains forbidden FMA/F16C instruction"],
+        ["sse41-roundsd-unguarded", "xfn_u", "user", s41Ret, "unguarded SSE4.1 roundsd instruction"],
+        ["sse41-roundsd-wrong-flag", "xfn_u", "user", cS41Bad, "unguarded SSE4.1 roundsd instruction"],
+        ["sse41-roundsd-guarded", "xfn_u", "user", cS41Ok, "GUARDED"],
         [
             "avx2-vpaddq-unguarded",
             "xfn_u",

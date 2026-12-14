@@ -504,6 +504,7 @@ function xavFpCheckGroundedDobjs(dobjs: readonly unknown[], m: ReadonlyMap<unkno
   const fma = (m.get("rt_has_avx2_fma") ?? null);
   const f16 = (m.get("rt_has_f16c") ?? null);
   const sha = (m.get("rt_has_sha_ni") ?? null);
+  const s41 = (m.get("rt_has_sse41") ?? null);
   const rs = (m.get("rt_static_roots_start") ?? null);
   const re = (m.get("rt_static_roots_end") ?? null);
   if ((!al_truthy(pr[0]))) {
@@ -516,9 +517,20 @@ function xavFpCheckGroundedDobjs(dobjs: readonly unknown[], m: ReadonlyMap<unkno
     return "data-objs missing dedicated 8-byte rt_has_f16c at detector address";
   } else if (((sha === null) || (!(head(sha) === gSha)) || (!(tail(sha) === 8n)))) {
     return "data-objs missing dedicated 8-byte rt_has_sha_ni at detector address";
+  } else if (((!(s41 === null)) &&
+    ((!(tail(s41) === 8n)) ||
+      (!((head(s41) & 7n) === 0n)) ||
+      (head(s41) < dv) ||
+      (al_wrap((head(s41) + 8n)) > fbEnd) ||
+      (head(s41) === gFma) ||
+      (head(s41) === gF16) ||
+      (head(s41) === gSha)))) {
+    return "data-objs invalid rt_has_sse41 guard flag entry";
   } else if ((pairp(rs) &&
     pairp(re) &&
-    (((gFma >= head(rs)) && (gFma < head(re))) || ((gF16 >= head(rs)) && (gF16 < head(re)))))) {
+    (((gFma >= head(rs)) && (gFma < head(re))) ||
+      ((gF16 >= head(rs)) && (gF16 < head(re))) ||
+      ((!(s41 === null)) && (head(s41) >= head(rs)) && (head(s41) < head(re)))))) {
     return "guard flag lies inside GC static root range";
   } else {
     return xavFpCheckMidAndSuffix(pr[1], xavListLen(pr[1]), xavListLen(wantSuf), al_wrap((dv + rtdsz)), rtBssBase, wantSuf);
@@ -539,12 +551,14 @@ function xavFpInDataObjsP(ranges: readonly unknown[], va: bigint): boolean {
 
 /** Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`. */
 // local
-function xavFpScanSLoop(elf: string, doff: bigint, dv: bigint, j: bigint, end: bigint, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, acc: readonly unknown[]): readonly unknown[] {
+function xavFpScanSLoop(elf: string, doff: bigint, dv: bigint, j: bigint, end: bigint, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, acc: readonly unknown[]): readonly unknown[] {
   if ((j >= end)) {
     return ["", reverse(acc)];
   } else {
     const w = xavFpU64(elf, al_wrap((doff + j)));
-    if ((al_truthy(xavFpInFlagP(w, gFma)) || al_truthy(xavFpInFlagP(w, gF16)))) {
+    if ((al_truthy(xavFpInFlagP(w, gFma)) ||
+      al_truthy(xavFpInFlagP(w, gF16)) ||
+      ((gS41 > 0n) && al_truthy(xavFpInFlagP(w, gS41))))) {
       return [("data word at " + al_str(al_wrap((dv + j))) + " names a guard flag address"), null];
     } else if (((w >= vbase) && (w < al_wrap((vbase + 192n))))) {
       return [("data word at " + al_str(al_wrap((dv + j))) + " points into ELF header prefix"), null];
@@ -553,10 +567,10 @@ function xavFpScanSLoop(elf: string, doff: bigint, dv: bigint, j: bigint, end: b
       if ((it === null)) {
         return [("data word at " + al_str(al_wrap((dv + j))) + " points into an alignment gap"), null];
       } else {
-        return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, cons([al_wrap((dv + j)), al_at(it, 0n), w], acc));
+        return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, gS41, cons([al_wrap((dv + j)), al_at(it, 0n), w], acc));
       }
     } else {
-      return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, acc);
+      return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, gS41, acc);
     }
   }
 }
@@ -1242,8 +1256,10 @@ function xavFpDec0f(s: string, p0: bigint, p2: bigint, end: bigint, pc: bigint, 
       if ((p3 >= end)) {
         return [-1n, sym("other"), 0n, 0n, null, 0n, null, null, [sym("kill-all")]];
       } else {
+        const op3 = al_at(s, p3);
         const mr = xavFpDecModrm(s, al_wrap((p3 + 1n)), end, rexR, rexB);
         const pe = ((op === 58n) ? al_wrap((al_at(mr, 0n) + 1n)) : al_at(mr, 0n));
+        const fpx = (((op === 58n) && (op3 === 11n)) ? sym("sse41") : null);
         if (((al_at(mr, 0n) < 0n) || (pe > end))) {
           return [-1n, sym("other"), 0n, 0n, null, 0n, null, null, [sym("kill-all")]];
         } else {
@@ -1255,7 +1271,7 @@ function xavFpDec0f(s: string, p0: bigint, p2: bigint, end: bigint, pc: bigint, 
             (al_truthy(al_at(mr, 4n)) ? sym("read") : null),
             (al_truthy(al_at(mr, 4n)) ? al_wrap((al_wrap((pc + al_wrap((pe - p0)))) + al_at(mr, 5n))) : 0n),
             null,
-            null,
+            fpx,
             [sym("kill-all")]
           ];
         }
@@ -2428,12 +2444,14 @@ function xavFpParseItems(xs: readonly unknown[], elf: string, vbase: bigint, tex
  * and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
  */
 // local
-function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, cedges: readonly unknown[]): [string, readonly unknown[]] {
+function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, cedges: readonly unknown[]): [string, readonly unknown[]] {
   if ((imms === null)) {
     return cons("", cedges);
   } else {
     const v = head(imms);
-    if ((al_truthy(xavFpInFlagP(v, gFma)) || al_truthy(xavFpInFlagP(v, gF16)))) {
+    if ((al_truthy(xavFpInFlagP(v, gFma)) ||
+      al_truthy(xavFpInFlagP(v, gF16)) ||
+      ((gS41 > 0n) && al_truthy(xavFpInFlagP(v, gS41))))) {
       return cons((nm + "@" + al_str(pc) + ": immediate operand lies in guard flag word [G, G+8)"), null);
     } else if (((v >= al_wrap((vbase + 192n))) && (v < al_wrap((vbase + textEnd))))) {
       const tit = xavFpFindItem(iv, 0n, niv, v);
@@ -2442,10 +2460,10 @@ function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: re
       } else if (((v > detSt) && (v < detEn))) {
         return cons((nm + "@" + al_str(pc) + ": immediate code address targets interior of detector"), null);
       } else {
-        return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cons([sym("imm-addr"), al_at(tit, 0n), pc], cedges));
+        return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cons([sym("imm-addr"), al_at(tit, 0n), pc], cedges));
       }
     } else {
-      return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges);
+      return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges);
     }
   }
 }
@@ -2456,7 +2474,7 @@ function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: re
  * Returns `#(err m-edges closure-edges interior-entries)`.
  */
 // local
-function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown, unknown>, i: bigint, n: bigint, it: readonly unknown[], iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, gFma: bigint, gF16: bigint, dranges: readonly unknown[], edges: readonly unknown[], cedges: readonly unknown[], entries: readonly unknown[]): readonly unknown[] {
+function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown, unknown>, i: bigint, n: bigint, it: readonly unknown[], iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, dranges: readonly unknown[], edges: readonly unknown[], cedges: readonly unknown[], entries: readonly unknown[]): readonly unknown[] {
   if ((i >= n)) {
     return ["", reverse(edges), reverse(cedges), entries];
   } else {
@@ -2472,7 +2490,8 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
     const ist = al_at(it, 2n);
     const ien = al_at(it, 3n);
     const detP = al_bool((ist === detSt));
-    const ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges);
+    const s41DetP = (al_eq(al_at(it, 1n), sym("stub")) && al_equal(nm, "m4b_detect_sse41"));
+    const ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges);
     if ((!(al_equal(ir[0], "")))) {
       return [ir[0], null, null, null];
     } else if ((al_eq(al_at(it, 1n), sym("stub")) &&
@@ -2484,6 +2503,19 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
       (al_eq(rk, sym("lea")) ||
         ((!al_truthy(detP)) && al_eq(rk, sym("write"))) ||
         ((!al_truthy(detP)) &&
+          (!(al_eq(rk, sym("load")) || al_eq(rk, sym("cmp0")) || al_eq(rk, sym("test")))))))) {
+      return [
+        (nm + "@" + al_str(pc) + ": forbidden RIP-relative access to guard flag (" + al_str(rk) + ")"),
+        null,
+        null,
+        null
+      ];
+    } else if (((!(rk === null)) &&
+      (gS41 > 0n) &&
+      al_truthy(xavFpOverlapFlagP(ra, 8n, gS41)) &&
+      (al_eq(rk, sym("lea")) ||
+        ((!al_truthy(s41DetP)) && al_eq(rk, sym("write"))) ||
+        ((!al_truthy(s41DetP)) &&
           (!(al_eq(rk, sym("load")) || al_eq(rk, sym("cmp0")) || al_eq(rk, sym("test")))))))) {
       return [
         (nm + "@" + al_str(pc) + ": forbidden RIP-relative access to guard flag (" + al_str(rk) + ")"),
@@ -2524,9 +2556,9 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
         } else if ((al_eq(kd, sym("call")) && (!(tgt === ist)) && (!(al_eq(al_at(it, 1n), sym("stub")))))) {
           return [(nm + "@" + al_str(pc) + ": call targets nonzero interior offset of self"), null, null, null];
         } else if (al_eq(kd, sym("call"))) {
-          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, cons([sym("call"), nm, pc], edges), ir[1], entries);
+          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, cons([sym("call"), nm, pc], edges), ir[1], entries);
         } else {
-          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, edges, ir[1], entries);
+          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, edges, ir[1], entries);
         }
       } else {
         const tit = xavFpFindItem(iv, 0n, niv, tgt);
@@ -2544,7 +2576,7 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
         } else {
           const ek = (al_eq(kd, sym("call")) ? sym("call") : (al_eq(kd, sym("jmp")) ? sym("tail") : sym("cjmp")));
           const en1 = ((tgt === al_at(tit, 2n)) ? entries : cons(cons(al_at(tit, 0n), tgt), entries));
-          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, cons([ek, al_at(tit, 0n), pc], edges), ir[1], en1);
+          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, cons([ek, al_at(tit, 0n), pc], edges), ir[1], en1);
         }
       }
     } else if (((!(rk === null)) && (ra >= al_wrap((vbase + 192n))) && (ra < al_wrap((vbase + textEnd))))) {
@@ -2559,10 +2591,10 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
             ? entries
             : cons(cons(al_at(tit, 0n), ra), entries)
         );
-        return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, e1, ir[1], en1);
+        return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, e1, ir[1], en1);
       }
     } else {
-      return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, edges, ir[1], entries);
+      return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, edges, ir[1], entries);
     }
   }
 }
@@ -2632,7 +2664,7 @@ function xavFpCallOkMap(iv: readonly unknown[], i: bigint, n: bigint, m: Readonl
  * direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
  */
 // local
-function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: bigint, gF16: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   const gm = al_at(st, 0n);
   const rm = al_at(st, 1n);
   const sm = al_at(st, 2n);
@@ -2647,7 +2679,7 @@ function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: b
     } else if (al_eq(tag, sym("load-flag"))) {
       const r = nth(1n, rop);
       const addr = nth(2n, rop);
-      const fid = ((addr === gFma) ? 1n : ((addr === gF16) ? 2n : 0n));
+      const fid = ((addr === gFma) ? 1n : ((addr === gF16) ? 2n : (((gS41 > 0n) && (addr === gS41)) ? 3n : 0n)));
       const sm1 = (((r === 5n) || (r === 4n)) ? new Map() : sm);
       return [gm, ((fid > 0n) ? mapPut(rm, r, fid) : mapDel(rm, r)), sm1, cc];
     } else if (al_eq(tag, sym("mov-rr"))) {
@@ -2671,7 +2703,12 @@ function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: b
     } else if ((al_eq(tag, sym("test-r")) || al_eq(tag, sym("cmp-r0")))) {
       return [gm, rm, sm, al_map_get_or(rm, nth(1n, rop), 0n)];
     } else if (al_eq(tag, sym("cmp-m0"))) {
-      return [gm, rm, sm, ((nth(1n, rop) === gFma) ? 1n : ((nth(1n, rop) === gF16) ? 2n : 0n))];
+      return [
+        gm,
+        rm,
+        sm,
+        ((nth(1n, rop) === gFma) ? 1n : ((nth(1n, rop) === gF16) ? 2n : (((gS41 > 0n) && (nth(1n, rop) === gS41)) ? 3n : 0n)))
+      ];
     } else if (al_eq(tag, sym("kill-r"))) {
       const r = nth(1n, rop);
       const keepF = nth(2n, rop);
@@ -2726,7 +2763,7 @@ function xavFpPropEdge(dst: bigint, st: readonly unknown[], states: readonly unk
 
 /** Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC. */
 // local
-function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigint, o2i: ReadonlyMap<unknown, unknown>, states: readonly unknown[], gFma: bigint, gF16: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigint, o2i: ReadonlyMap<unknown, unknown>, states: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   if ((wl === null)) {
     return states;
   } else {
@@ -2737,7 +2774,7 @@ function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigi
     const kd = al_at(ins, 2n);
     const tgt = al_at(ins, 3n);
     const cc = al_at(ins, 4n);
-    const st1 = xavFpStepState(st, ins, gFma, gF16, callOkM);
+    const st1 = xavFpStepState(st, ins, gFma, gF16, gS41, callOkM);
     const fall = (
       (al_eq(kd, sym("jmp")) ||
         al_eq(kd, sym("ret")) ||
@@ -2748,19 +2785,20 @@ function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigi
     );
     const ti = ((al_eq(kd, sym("jmp")) || al_eq(kd, sym("jcc"))) ? al_map_get_or(o2i, tgt, -1n) : -1n);
     const ccF = al_at(st, 3n);
+    const gbit = ((ccF > 0n) ? al_wrap((1n << (al_wrap((ccF - 1n)) & 63n))) : 0n);
     const stT = (
-      (al_eq(kd, sym("jcc")) && (cc === 5n) && (ccF > 0n))
-        ? [(al_at(st1, 0n) | ccF), al_at(st1, 1n), al_at(st1, 2n), 0n]
+      (al_eq(kd, sym("jcc")) && (cc === 5n) && (gbit > 0n))
+        ? [(al_at(st1, 0n) | gbit), al_at(st1, 1n), al_at(st1, 2n), 0n]
         : st1
     );
     const stF = (
-      (al_eq(kd, sym("jcc")) && (cc === 4n) && (ccF > 0n))
-        ? [(al_at(st1, 0n) | ccF), al_at(st1, 1n), al_at(st1, 2n), 0n]
+      (al_eq(kd, sym("jcc")) && (cc === 4n) && (gbit > 0n))
+        ? [(al_at(st1, 0n) | gbit), al_at(st1, 1n), al_at(st1, 2n), 0n]
         : st1
     );
     const r1 = ((fall >= 0n) ? xavFpPropEdge(fall, stF, states, rem) : cons(states, rem));
     const r2 = ((ti >= 0n) ? xavFpPropEdge(ti, stT, r1[0], r1[1]) : r1);
-    return xavFpGuardWl(r2[1], insts, n, o2i, r2[0], gFma, gF16, callOkM);
+    return xavFpGuardWl(r2[1], insts, n, o2i, r2[0], gFma, gF16, gS41, callOkM);
   }
 }
 
@@ -2796,6 +2834,11 @@ function xavFpCheckItemFpx(insts: readonly unknown[], states: readonly unknown[]
     const gm = ((st === null) ? 0n : al_at(st, 0n));
     if ((al_eq(fpx, sym("f16c")) && ((gm & 2n) === 0n))) {
       return [(nm + "@" + al_str(al_at(ins, 0n)) + ": unguarded F16C instruction (never excused by fpre)"), null];
+    } else if ((al_eq(fpx, sym("sse41")) && ((gm & 4n) === 0n))) {
+      return [
+        (nm + "@" + al_str(al_at(ins, 0n)) + ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
+        null
+      ];
     } else if (((al_eq(fpx, sym("fma")) || al_eq(fpx, sym("avx2"))) && ((gm & 1n) === 0n))) {
       return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, true);
     } else {
@@ -3442,7 +3485,7 @@ function xavFpCheckCodePtrArith(nm: string, kdItem: unknown, insts: readonly unk
 
 /** Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables. */
 // local
-function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: string, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, gFma: bigint, gF16: bigint, dranges: readonly unknown[], airM: ReadonlyMap<unknown, unknown>, ulbl: ReadonlyMap<unknown, unknown>, iset: ReadonlyMap<unknown, unknown>, instsV: readonly unknown[], o2iV: readonly unknown[], edgesV: readonly unknown[], cedgesV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: string, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, gFma: bigint, gF16: bigint, gS41: bigint, dranges: readonly unknown[], airM: ReadonlyMap<unknown, unknown>, ulbl: ReadonlyMap<unknown, unknown>, iset: ReadonlyMap<unknown, unknown>, instsV: readonly unknown[], o2iV: readonly unknown[], edgesV: readonly unknown[], cedgesV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   if ((i >= n)) {
     return ["", instsV, o2iV, edgesV, cedgesV, entM];
   } else {
@@ -3458,7 +3501,7 @@ function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: strin
     } else {
       const insV = al_at(dr, 1n);
       const o2i = al_at(dr, 2n);
-      const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, null, null, null);
+      const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, null, null, null);
       if ((!(al_equal(al_at(cr, 0n), "")))) {
         return [al_at(cr, 0n), instsV, o2iV, edgesV, cedgesV, entM];
       } else {
@@ -3478,7 +3521,7 @@ function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: strin
         } else if ((!(al_equal(t2e, "")))) {
           return [t2e, instsV, o2iV, edgesV, cedgesV, entM];
         } else {
-          return xavFpDecodeAll(iv, al_wrap((i + 1n)), n, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, dranges, airM, ulbl, iset, vecSet(instsV, i, insV), vecSet(o2iV, i, o2i), vecSet(edgesV, i, edges), vecSet(cedgesV, i, cedges), xavFpAddEntries(al_at(cr, 3n), entM));
+          return xavFpDecodeAll(iv, al_wrap((i + 1n)), n, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, gS41, dranges, airM, ulbl, iset, vecSet(instsV, i, insV), vecSet(o2iV, i, o2i), vecSet(edgesV, i, edges), vecSet(cedgesV, i, cedges), xavFpAddEntries(al_at(cr, 3n), entM));
         }
       }
     }
@@ -3505,9 +3548,9 @@ function xavFpSEntries(scanS: readonly unknown[], iv: readonly unknown[], niv: b
   }
 }
 
-/** Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C or mid-inst entry). */
+/** Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry). */
 // local
-function xavFpRunGuards(iv: readonly unknown[], i: bigint, n: bigint, instsV: readonly unknown[], o2iV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>, gFma: bigint, gF16: bigint, callOkM: ReadonlyMap<unknown, unknown>, statesV: readonly unknown[], p0: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpRunGuards(iv: readonly unknown[], i: bigint, n: bigint, instsV: readonly unknown[], o2iV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>, gFma: bigint, gF16: bigint, gS41: bigint, callOkM: ReadonlyMap<unknown, unknown>, statesV: readonly unknown[], p0: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   if ((i >= n)) {
     return ["", statesV, p0];
   } else {
@@ -3522,13 +3565,13 @@ function xavFpRunGuards(iv: readonly unknown[], i: bigint, n: bigint, instsV: re
     if ((!(al_equal(al_at(r1, 0n), "")))) {
       return [al_at(r1, 0n), statesV, p0];
     } else {
-      const sts1 = xavFpGuardWl(al_at(r1, 2n), insV, ni, o2i, al_at(r1, 1n), gFma, gF16, callOkM);
+      const sts1 = xavFpGuardWl(al_at(r1, 2n), insV, ni, o2i, al_at(r1, 1n), gFma, gF16, gS41, callOkM);
       const fr = xavFpCheckItemFpx(insV, sts1, 0n, ni, nm, null);
       const hwAvx2 = (al_eq(al_at(it, 1n), sym("stub")) ? xavFpHwAvx2StubP(nm) : null);
       if ((!(al_equal(al_at(fr, 0n), "")))) {
         return [al_at(fr, 0n), statesV, p0];
       } else {
-        return xavFpRunGuards(iv, al_wrap((i + 1n)), n, instsV, o2iV, entM, gFma, gF16, callOkM, vecSet(statesV, i, sts1), ((al_truthy(al_at(fr, 1n)) && (!al_truthy(hwAvx2))) ? mapPut(p0, nm, true) : p0));
+        return xavFpRunGuards(iv, al_wrap((i + 1n)), n, instsV, o2iV, entM, gFma, gF16, gS41, callOkM, vecSet(statesV, i, sts1), ((al_truthy(al_at(fr, 1n)) && (!al_truthy(hwAvx2))) ? mapPut(p0, nm, true) : p0));
       }
     }
   }
@@ -3763,7 +3806,8 @@ function xavFpreVerifyImageBody(elf: string, form0: unknown, comp: string, td: s
       if ((!(al_equal(gerr, "")))) {
         return gerr;
       } else {
-        return xavFpreVerifyImageTail(elf, form0, iv, niv, vbase, textEnd, dataOff, dv, dataFilesz, rwEnd, detIt, gFma, gF16, sseSt, al_at(do_, 2n), drefsCl, rootsCl, nth(4n, g), nth(5n, g), xavFpPutList(nth(6n, g), new Map()));
+        const s41O = ((al_at(do_, 1n)).get("rt_has_sse41") ?? null);
+        return xavFpreVerifyImageTail(elf, form0, iv, niv, vbase, textEnd, dataOff, dv, dataFilesz, rwEnd, detIt, gFma, gF16, (pairp(s41O) ? head(s41O) : 0n), sseSt, al_at(do_, 2n), drefsCl, rootsCl, nth(4n, g), nth(5n, g), xavFpPutList(nth(6n, g), new Map()));
       }
     }
   }
@@ -3771,8 +3815,8 @@ function xavFpreVerifyImageBody(elf: string, form0: unknown, comp: string, td: s
 
 /** Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d). */
 // local
-function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, dataOff: bigint, dv: bigint, dataFilesz: bigint, rwEnd: bigint, detIt: readonly unknown[], gFma: bigint, gF16: bigint, sseSt: bigint, dranges: readonly unknown[], drefsCl: unknown, rootsCl: unknown, coreR: readonly unknown[], errR: readonly unknown[], fpreM: ReadonlyMap<unknown, unknown>): string {
-  const sr = xavFpScanSLoop(elf, dataOff, dv, 0n, (dataFilesz & -8n), iv, niv, vbase, textEnd, gFma, gF16, null);
+function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, dataOff: bigint, dv: bigint, dataFilesz: bigint, rwEnd: bigint, detIt: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, sseSt: bigint, dranges: readonly unknown[], drefsCl: unknown, rootsCl: unknown, coreR: readonly unknown[], errR: readonly unknown[], fpreM: ReadonlyMap<unknown, unknown>): string {
+  const sr = xavFpScanSLoop(elf, dataOff, dv, 0n, (dataFilesz & -8n), iv, niv, vbase, textEnd, gFma, gF16, gS41, null);
   if ((!(al_equal(al_at(sr, 0n), "")))) {
     return al_at(sr, 0n);
   } else {
@@ -3790,7 +3834,7 @@ function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknow
         const airM = ((pairp(airL) && pairp(tail(airL))) ? xavFpIndexAirFns(tail(tail(airL)), new Map()) : new Map());
         const ulbl = xavFpUserLblMap(iv, 0n, niv, new Map());
         const iset = xavFpItemNameSet(iv, 0n, niv, new Map());
-        const da = xavFpDecodeAll(iv, 0n, niv, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, dranges, airM, ulbl, iset, new Array(al_idx(niv)).fill([]), new Array(al_idx(niv)).fill(new Map()), new Array(al_idx(niv)).fill(null), new Array(al_idx(niv)).fill(null), al_at(se, 1n));
+        const da = xavFpDecodeAll(iv, 0n, niv, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, gS41, dranges, airM, ulbl, iset, new Array(al_idx(niv)).fill([]), new Array(al_idx(niv)).fill(new Map()), new Array(al_idx(niv)).fill(null), new Array(al_idx(niv)).fill(null), al_at(se, 1n));
         if ((!(al_equal(al_at(da, 0n), "")))) {
           return al_at(da, 0n);
         } else {
@@ -3804,7 +3848,7 @@ function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknow
             return re;
           } else {
             const callOkM = xavFpCallOkMap(iv, 0n, niv, new Map());
-            const gr = xavFpRunGuards(iv, 0n, niv, al_at(da, 1n), al_at(da, 2n), al_at(da, 5n), gFma, gF16, callOkM, new Array(al_idx(niv)).fill([]), new Map());
+            const gr = xavFpRunGuards(iv, 0n, niv, al_at(da, 1n), al_at(da, 2n), al_at(da, 5n), gFma, gF16, gS41, callOkM, new Array(al_idx(niv)).fill([]), new Map());
             if ((!(al_equal(al_at(gr, 0n), "")))) {
               return al_at(gr, 0n);
             } else {
@@ -3876,6 +3920,7 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
   const rwEnd = 4202496n;
   const gFma = 4198464n;
   const gF16 = 4198472n;
+  const gS41 = 4198480n;
   const detSt = 4194560n;
   const detEn = 4195087n;
   const sseSt = 4195100n;
@@ -3888,14 +3933,18 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
     it,
     ["xfn_target", sym("user"), 4196352n, 4196416n, "target", "", null]
   ];
-  const dranges = [cons(gFma, al_wrap((gFma + 8n))), cons(gF16, al_wrap((gF16 + 8n)))];
+  const dranges = [
+    cons(gFma, al_wrap((gFma + 8n))),
+    cons(gF16, al_wrap((gF16 + 8n))),
+    cons(gS41, al_wrap((gS41 + 8n)))
+  ];
   const dr = xavFpDecodeItemLoop(elf, 1024n, al_wrap((1024n + al_len(raw))), vbase, 0n, new Map(), null);
   if ((!(al_equal(al_at(dr, 0n), "")))) {
     return cons(al_at(dr, 0n), null);
   } else {
     const insV = al_at(dr, 1n);
     const o2i = al_at(dr, 2n);
-    const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, 3n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, dranges, null, null, null);
+    const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, 3n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, null, null, null);
     if ((!(al_equal(al_at(cr, 0n), "")))) {
       return cons(al_at(cr, 0n), null);
     } else {
@@ -3904,7 +3953,7 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
         return cons(cpe, null);
       } else {
         const callOkM = xavFpCallOkMap(iv, 0n, 3n, new Map());
-        const gr = xavFpRunGuards([it], 0n, 1n, [insV], [o2i], new Map(), gFma, gF16, callOkM, [[]], new Map());
+        const gr = xavFpRunGuards([it], 0n, 1n, [insV], [o2i], new Map(), gFma, gF16, gS41, callOkM, [[]], new Map());
         if ((!(al_equal(al_at(gr, 0n), "")))) {
           return cons(al_at(gr, 0n), null);
         } else {
@@ -3964,9 +4013,12 @@ function xavFpUCallCases(st: bigint, gFma: bigint, tgt: bigint, fmaRet: string):
 export function xavFpreDecoderUnitTests(): string {
   const st = 4195328n;
   const gFma = 4198464n;
+  const gF16 = 4198472n;
+  const gS41 = 4198480n;
   const detSt = 4194560n;
   const tgt = 4196352n;
   const fmaRet = xavFpUBytes([196n, 226n, 241n, 184n, 194n, 195n], null);
+  const s41Ret = xavFpUBytes([102n, 15n, 58n, 11n, 192n, 9n, 195n], null);
   const tailR11 = (xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + fmaRet);
   const tailRbx = (xavFpUBytes([72n, 133n, 219n, 117n, 1n, 195n], null) + fmaRet);
   const cPtra = (xavFpUBytes([72n, 141n, 5n], null) + xavFpURel32(al_wrap((st + 7n)), tgt) + xavFpUBytes([72n, 131n, 192n, 40n, 255n, 224n], null));
@@ -3980,6 +4032,8 @@ export function xavFpreDecoderUnitTests(): string {
   const cFsc = (xavFpUBytes([100n, 72n, 131n, 61n], null) + xavFpURel32(al_wrap((st + 9n)), gFma) + xavFpUBytes([0n, 117n, 1n, 195n], null) + fmaRet);
   const cHb1 = (xavFpUBytes([72n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gFma) + xavFpUBytes([183n, 1n], null) + tailRbx);
   const cHb2 = (xavFpUBytes([72n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gFma) + xavFpUBytes([128n, 199n, 1n], null) + tailRbx);
+  const cS41Ok = (xavFpUBytes([76n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gS41) + xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + s41Ret);
+  const cS41Bad = (xavFpUBytes([76n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gF16) + xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + s41Ret);
   const cases = [
     ["ptrarith", "xa_init_program", sym("stub"), cPtra, "code-pointer arithmetic"],
     ["detarith", "xa_init_program", sym("stub"), cDeta, "code-pointer arithmetic"],
@@ -3991,6 +4045,10 @@ export function xavFpreDecoderUnitTests(): string {
     ["gsload", "xa_init_program", sym("stub"), cGsl, "forbidden RIP-relative access to guard flag"],
     ["fscmp", "xa_init_program", sym("stub"), cFsc, "forbidden RIP-relative access to guard flag"],
     ["fma-stub", "xa_init_program", sym("stub"), fmaRet, "contains forbidden FMA/F16C instruction"],
+    ["sse41-stub", "xa_init_program", sym("stub"), s41Ret, "contains forbidden FMA/F16C instruction"],
+    ["sse41-roundsd-unguarded", "xfn_u", sym("user"), s41Ret, "unguarded SSE4.1 roundsd instruction"],
+    ["sse41-roundsd-wrong-flag", "xfn_u", sym("user"), cS41Bad, "unguarded SSE4.1 roundsd instruction"],
+    ["sse41-roundsd-guarded", "xfn_u", sym("user"), cS41Ok, "GUARDED"],
     [
       "avx2-vpaddq-unguarded",
       "xfn_u",

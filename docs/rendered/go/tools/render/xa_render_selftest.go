@@ -2440,30 +2440,91 @@ func xarStFpxCheck(td any) any {
 	return xarWithParsed(
 		"float-builtins",
 		forms,
-		alCat("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n", "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n", "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n", "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n", "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
+		alCat("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n", "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n", "(def rfl ((x f64)) -> f64 (f64-floor x))\n", "(def rcl ((x f64)) -> f64 (f64-ceil x))\n", "(def rtr ((x f64)) -> f64 (f64-trunc x))\n", "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n", "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n", "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
 		xarStMRender(
 			forms,
-			py("py")(ts("ts"), js("js"), rs("rust"), cpp("cpp"), go_("go")),
+			py("py")(
+				ts("ts"),
+				js("js"),
+				rs("rust"),
+				cpp("cpp"),
+				go_("go"),
+				sw("swift"),
+				kt("kotlin"),
+				erl("erl"),
+			),
 			func() any {
 				txtOk := alAnd(
-					xarHasAll(py, "from math import fma", "return al_round_f32(s)", "struct.pack('>e', x)"),
+					xarHasAll(
+						py,
+						"from math import fma",
+						"return al_round_f32(s)",
+						"struct.pack('>e', x)",
+						"def al_f64_floor(x):",
+						"def al_f64_ceil(x):",
+						"def al_f64_trunc(x):",
+					),
 					func() any {
 						return alAnd(
-							xarHasAll(ts, "function al_soft_fma(a: number", "Math.fround", "h: bigint", "return 0x7e00n"),
+							xarHasAll(
+								ts,
+								"function al_soft_fma(a: number",
+								"Math.fround",
+								"h: bigint",
+								"return 0x7e00n",
+								"Math.floor(x)",
+								"Math.ceil(x)",
+								"Math.trunc(x)",
+							),
 							func() any {
 								return alAnd(
-									xarHasAll(rs, "f64::mul_add", "f32::mul_add", "f64::from_bits", "(x as f32).to_bits()"),
+									xarHasAll(
+										rs,
+										"f64::mul_add",
+										"f32::mul_add",
+										"f64::from_bits",
+										"(x as f32).to_bits()",
+										"f64::floor(x)",
+										"f64::ceil(x)",
+										"f64::trunc(x)",
+									),
 									func() any {
 										return alAnd(
-											xarHasAll(cpp, "#include <bit>", "#include <cmath>", "std::fma(static_cast<float>(a)"),
+											xarHasAll(
+												cpp,
+												"#include <bit>",
+												"#include <cmath>",
+												"std::fma(static_cast<float>(a)",
+												"std::floor(x)",
+												"std::ceil(x)",
+												"std::trunc(x)",
+											),
 											func() any {
-												return xarHasAll(
-													go_,
-													"import alMath \"math\"",
-													"alMath.FMA",
-													"alMath.Nextafter",
-													"alMath.Float32bits",
-													"alF16Narrow(alNegZero())",
+												return alAnd(
+													xarHasAll(
+														go_,
+														"import alMath \"math\"",
+														"alMath.FMA",
+														"alMath.Nextafter",
+														"alMath.Float32bits",
+														"alF16Narrow(alNegZero())",
+														"alMath.Floor(x)",
+														"alMath.Ceil(x)",
+														"alMath.Trunc(x)",
+													),
+													func() any {
+														return alAnd(
+															xarHasAll(sw, "x.rounded(.down)", "x.rounded(.up)", "x.rounded(.towardZero)"),
+															func() any {
+																return alAnd(
+																	xarHasAll(kt, "kotlin.math.floor(x)", "kotlin.math.ceil(x)", "kotlin.math.truncate(x)"),
+																	func() any {
+																		return xarHasAll(erl, "math:floor(X)", "math:ceil(X)", "al_f64_trunc(X)")
+																	},
+																)
+															},
+														)
+													},
 												)
 											},
 										)

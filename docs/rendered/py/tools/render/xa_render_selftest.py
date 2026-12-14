@@ -73,6 +73,19 @@ def al_list_head_or(xs, d):  # head of list or default when empty
     if not isinstance(xs, (list, tuple)): raise TypeError("list-head-or: expected list")
     return d if len(xs) == 0 else xs[0]
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
+def al_f64_floor(x):
+    import math
+    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))
+def al_f64_ceil(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.ceil(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
+def al_f64_trunc(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.trunc(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
 
 # Assert that none of `needles` appear in pre-bound haystack `h`.
 # macro
@@ -2058,8 +2071,17 @@ def xar_st_fpx_check(td):
     return xar_with_parsed(
         "float-builtins",
         forms,
-        ("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n" + "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n" + "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n" + "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n" + "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
-        xar_st_m_render(forms, py("py")(ts("ts"), js("js"), rs("rust"), cpp("cpp"), go("go")), (
+        ("(def dfma ((a f64) (b f64) (c f64)) -> f64 (f64-fma a b c))\n" + "(def sfma ((a f64) (b f64) (c f64)) -> f64 (f32-fma a b c))\n" + "(def rfl ((x f64)) -> f64 (f64-floor x))\n" + "(def rcl ((x f64)) -> f64 (f64-ceil x))\n" + "(def rtr ((x f64)) -> f64 (f64-trunc x))\n" + "(def widen-half ((h i64)) -> f64 (f16-bits->f32 h))\n" + "(def narrow-half ((x f64)) -> i64 (f32->f16-bits x))\n" + "(def negative-zero-bits () -> i64 (f32->f16-bits -0.0))\n"),
+        xar_st_m_render(forms, py("py")(
+            ts("ts"),
+            js("js"),
+            rs("rust"),
+            cpp("cpp"),
+            go("go"),
+            sw("swift"),
+            kt("kotlin"),
+            erl("erl")
+        ), (
             lambda txt_ok:
                 (
                     lambda nodeb:
@@ -2095,24 +2117,73 @@ def xar_st_fpx_check(td):
                 (
                     (
                         (
-                            xar_has_all(
-                                go,
-                                "import alMath \"math\"",
-                                "alMath.FMA",
-                                "alMath.Nextafter",
-                                "alMath.Float32bits",
-                                "alF16Narrow(alNegZero())"
+                            (
+                                (
+                                    (
+                                        xar_has_all(erl, "math:floor(X)", "math:ceil(X)", "al_f64_trunc(X)")
+                                        if al_truthy(xar_has_all(kt, "kotlin.math.floor(x)", "kotlin.math.ceil(x)", "kotlin.math.truncate(x)"))
+                                        else None
+                                    )
+                                    if al_truthy(xar_has_all(sw, "x.rounded(.down)", "x.rounded(.up)", "x.rounded(.towardZero)"))
+                                    else None
+                                )
+                                if al_truthy(xar_has_all(
+                                    go,
+                                    "import alMath \"math\"",
+                                    "alMath.FMA",
+                                    "alMath.Nextafter",
+                                    "alMath.Float32bits",
+                                    "alF16Narrow(alNegZero())",
+                                    "alMath.Floor(x)",
+                                    "alMath.Ceil(x)",
+                                    "alMath.Trunc(x)"
+                                ))
+                                else None
                             )
-                            if al_truthy(xar_has_all(cpp, "#include <bit>", "#include <cmath>", "std::fma(static_cast<float>(a)"))
+                            if al_truthy(xar_has_all(
+                                cpp,
+                                "#include <bit>",
+                                "#include <cmath>",
+                                "std::fma(static_cast<float>(a)",
+                                "std::floor(x)",
+                                "std::ceil(x)",
+                                "std::trunc(x)"
+                            ))
                             else None
                         )
-                        if al_truthy(xar_has_all(rs, "f64::mul_add", "f32::mul_add", "f64::from_bits", "(x as f32).to_bits()"))
+                        if al_truthy(xar_has_all(
+                            rs,
+                            "f64::mul_add",
+                            "f32::mul_add",
+                            "f64::from_bits",
+                            "(x as f32).to_bits()",
+                            "f64::floor(x)",
+                            "f64::ceil(x)",
+                            "f64::trunc(x)"
+                        ))
                         else None
                     )
-                    if al_truthy(xar_has_all(ts, "function al_soft_fma(a: number", "Math.fround", "h: bigint", "return 0x7e00n"))
+                    if al_truthy(xar_has_all(
+                        ts,
+                        "function al_soft_fma(a: number",
+                        "Math.fround",
+                        "h: bigint",
+                        "return 0x7e00n",
+                        "Math.floor(x)",
+                        "Math.ceil(x)",
+                        "Math.trunc(x)"
+                    ))
                     else None
                 )
-                if al_truthy(xar_has_all(py, "from math import fma", "return al_round_f32(s)", "struct.pack('>e', x)"))
+                if al_truthy(xar_has_all(
+                    py,
+                    "from math import fma",
+                    "return al_round_f32(s)",
+                    "struct.pack('>e', x)",
+                    "def al_f64_floor(x):",
+                    "def al_f64_ceil(x):",
+                    "def al_f64_trunc(x):"
+                ))
                 else None
             )))
     )

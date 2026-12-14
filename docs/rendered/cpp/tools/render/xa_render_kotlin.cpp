@@ -1998,6 +1998,12 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return al_cat(xar_kt_wrap_recv(xar_kt_render_expr(al_head(args), env, stbl)), ".toLong()");
   } else if (al_equal(hn, "f64") && (n == int64_t{1})) {
     return al_cat(xar_kt_wrap_recv(xar_kt_render_expr(al_head(args), env, stbl)), ".toDouble()");
+  } else if (al_equal(hn, "f64-floor") && (n == int64_t{1})) {
+    return al_cat("kotlin.math.floor(", xar_kt_render_expr(al_head(args), env, stbl), ")");
+  } else if (al_equal(hn, "f64-ceil") && (n == int64_t{1})) {
+    return al_cat("kotlin.math.ceil(", xar_kt_render_expr(al_head(args), env, stbl), ")");
+  } else if (al_equal(hn, "f64-trunc") && (n == int64_t{1})) {
+    return al_cat("kotlin.math.truncate(", xar_kt_render_expr(al_head(args), env, stbl), ")");
   } else if (al_equal(hn, "cons") && (n == int64_t{2})) {
     return al_cat("Pair(", xar_kt_render_expr(al_head(args), env, stbl), ", ", xar_kt_render_expr(al_head(al_tail(args)), env, stbl), ")");
   } else if (al_equal(hn, "car") && (n == int64_t{1})) {

@@ -4201,10 +4201,11 @@ private func xaM4bPinTrampMask(_ cliMainP: Any?, _ tbl: Any?) -> Any? {
     let m7 = (numberp(xaLblGetVal("m4b_parse_cli_dashdash", tbl)) ? m6 | 128 : m6)
     let m8 = (numberp(xaLblGetVal("rt_sb_longjmp", tbl)) ? m7 | 256 : m7)
     let m9 = (numberp(xaLblGetVal("rt_crc32c_hw", tbl)) ? m8 | 512 : m8)
-    if numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) {
-        return m9 | 2048
+    let m10 = (numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) ? m9 | 2048 : m9)
+    if numberp(xaLblGetVal("m4b_detect_sse41", tbl)) {
+        return m10 | 4096
     } else {
-        return m9
+        return m10
     }
 }
 

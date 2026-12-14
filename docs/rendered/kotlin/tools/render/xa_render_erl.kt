@@ -137,8 +137,9 @@ fun xarErlHelperNames(): Any? {
         "al_eq", "al_vec", "al_at", "al_map_get_or", "al_map_fold", "al_vec_get_or",
         "al_list_head_or", "al_try_parse_lisp", "al_put", "al_len", "al_sub",
         "al_nth", "al_cons", "al_car", "al_cdr", "al_str", "al_int", "al_f64",
-        "al_sym", "al_vec_sum", "al_apply", "al_future", "al_force", "al_try",
-        "al_while", "al_pairp", "al_null", "al_vecp", "al_futurep", "al_toplevel"
+        "al_f64_trunc", "al_sym", "al_vec_sum", "al_apply", "al_future", "al_force",
+        "al_try", "al_while", "al_pairp", "al_null", "al_vecp", "al_futurep",
+        "al_toplevel"
     )
 }
 
@@ -3432,6 +3433,9 @@ private fun xarErlRenderCollectionCall(hn: String, args: Any?, n: Long, env: Any
             }
         ),
         "trunc"(1L, "f64->int"),
+        "math:floor"(1L, "f64-floor"),
+        "math:ceil"(1L, "f64-ceil"),
+        "al_f64_trunc"(1L, "f64-trunc"),
         "al_str"(1L, "f64->str"),
         "al_sym"(1L, "string-to-symbol", "sym"),
         "string:lowercase"(1L, "string-downcase"),

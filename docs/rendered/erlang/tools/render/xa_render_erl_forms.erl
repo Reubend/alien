@@ -1319,6 +1319,7 @@ xar_erl_render_helpers(Body) ->
     ("al_str")("al_str(X) when is_integer(X) -> integer_to_list(X);\n", "al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);\n", "al_str(X) when is_atom(X) -> atom_to_list(X);\n", "al_str(X) when is_list(X) -> X;\n", "al_str(X) -> lists:flatten(io_lib:format(\"~p\", [X])).\n\n"),
     ("al_int")("al_int(X) when is_integer(X) -> X;\n", "al_int(X) when is_float(X) -> trunc(X);\n", "al_int(S) when is_list(S) ->\n", "    case string:to_integer(string:trim(S, leading)) of\n", "        {N, _} when is_integer(N) -> N;\n", "        _ -> 0\n", "    end.\n\n"),
     ("al_f64")("al_f64(X) when is_float(X) -> X;\n", "al_f64(X) when is_integer(X) ->\n", "    try float(X)\n", "    catch\n", "        error:badarg -> case X < 0 of true -> al_neg_inf; false -> al_inf end;\n", "        error:badarith -> case X < 0 of true -> al_neg_inf; false -> al_inf end\n", "    end;\n", "al_f64(S) when is_list(S) ->\n", "    case string:to_float(S) of\n", "        {F, _} when is_float(F) -> F;\n", "        _ -> al_f64(al_int(S))\n", "    end.\n\n"),
+    ("al_f64_trunc")("al_f64_trunc(X) when X == 0.0 -> X;\n", "al_f64_trunc(X) when X < 0.0 -> math:ceil(X);\n", "al_f64_trunc(X) -> math:floor(X).\n\n"),
     ("al_sym")("al_sym(S) when is_list(S) -> list_to_atom(S);\n", "al_sym(A) when is_atom(A) -> A.\n\n"),
     ("al_vec_sum")("al_vec_sum({al_vec, L}) -> lists:sum(L);\n", "al_vec_sum(L) when is_list(L) -> lists:sum(L).\n\n"),
     ("al_apply")("al_apply(F, Args) when is_function(F) -> erlang:apply(F, Args).\n\n"),
@@ -2052,6 +2053,10 @@ al_f64(S) when is_list(S) ->
         {F, _} when is_float(F) -> F;
         _ -> al_f64(al_int(S))
     end.
+
+al_f64_trunc(X) when X == 0.0 -> X;
+al_f64_trunc(X) when X < 0.0 -> math:ceil(X);
+al_f64_trunc(X) -> math:floor(X).
 
 al_sym(S) when is_list(S) -> list_to_atom(S);
 al_sym(A) when is_atom(A) -> A.

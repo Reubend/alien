@@ -514,7 +514,10 @@ pub fn xa_air_reserved_clause_p(hd: Val) -> bool {
                 (hd == "wproof-calls") ||
                 (
                     (hd == "abi") ||
-                    ((hd == "fma3") || ((hd == "f16c") || ((hd == "fpre") || ((hd == "nz") || (hd == "u32")))))
+                    (
+                        (hd == "fma3") ||
+                        ((hd == "f16c") || ((hd == "sse41") || ((hd == "fpre") || ((hd == "nz") || (hd == "u32")))))
+                    )
                 )
             )
         )

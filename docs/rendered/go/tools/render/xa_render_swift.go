@@ -1791,6 +1791,12 @@ func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 		return alCat("Int64(", xarSwRenderExpr(alHead(args), env, stbl), ")")
 	} else if (alEqual(hn, "f64") && (n == 1)) {
 		return alCat("Double(", xarSwRenderExpr(alHead(args), env, stbl), ")")
+	} else if (alEqual(hn, "f64-floor") && (n == 1)) {
+		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), ".rounded(.down)")
+	} else if (alEqual(hn, "f64-ceil") && (n == 1)) {
+		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), ".rounded(.up)")
+	} else if (alEqual(hn, "f64-trunc") && (n == 1)) {
+		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), ".rounded(.towardZero)")
 	} else if (alEqual(hn, "cons") && (n == 2)) {
 		return alCat("(", xarSwRenderExpr(alHead(args), env, stbl), ", ", xarSwRenderExpr(alHead(alTail(args)), env, stbl), ")")
 	} else if (alEqual(hn, "car") && (n == 1)) {

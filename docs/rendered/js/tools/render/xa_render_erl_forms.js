@@ -88,6 +88,7 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
+function al_f64_trunc(x) { return Math.trunc(x); }
 
 /** Render termination `(decreases ...)` measures as indented `% decreases:` comments inside Erlang function bodies. */
 function xarErlRenderDecreases(decs, env, stbl, acc) {
@@ -1123,6 +1124,11 @@ function xarErlRenderHelpers(body) {
         "        {F, _} when is_float(F) -> F;\n",
         "        _ -> al_f64(al_int(S))\n",
         "    end.\n\n"
+      ),
+      "al_f64_trunc"(
+        "al_f64_trunc(X) when X == 0.0 -> X;\n",
+        "al_f64_trunc(X) when X < 0.0 -> math:ceil(X);\n",
+        "al_f64_trunc(X) -> math:floor(X).\n\n"
       ),
       "al_sym"("al_sym(S) when is_list(S) -> list_to_atom(S);\n", "al_sym(A) when is_atom(A) -> A.\n\n"),
       "al_vec_sum"(
