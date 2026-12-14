@@ -329,39 +329,17 @@ raft_log_entries(St) ->
         false -> log_range(raftnodestate_log(St), al_wrap((Snap + 1)), Last, nil)
     end.
 
-%% Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+%% Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
 % local
 % -spec log_copy_range(#{integer() => raftlogentry()}, integer(), integer(), #{integer() => raftlogentry()}) -> #{integer() => raftlogentry()}.
 log_copy_range(Src, From, To, Acc) ->
-    case (From > To) of
-        true -> Acc;
-        false ->
-            Acc1 = case maps:is_key(From, Src) of
-                true -> al_put(Acc, From, maps:get(From, Src, nil));
-                false -> Acc
-            end,
-            case (From =:= To) of
-                true -> Acc1;
-                false -> log_copy_range(Src, al_wrap((From + 1)), To, Acc1)
-            end
-    end.
+    acr_raft_store:map_copy_range(Src, From, To, Acc).
 
-%% Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+%% Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
 % local
 % -spec log_drop_range(#{integer() => raftlogentry()}, integer(), integer()) -> #{integer() => raftlogentry()}.
 log_drop_range(M, From, To) ->
-    case (From > To) of
-        true -> M;
-        false ->
-            M1 = case maps:is_key(From, M) of
-                true -> maps:remove(From, M);
-                false -> M
-            end,
-            case (From =:= To) of
-                true -> M1;
-                false -> log_drop_range(M1, al_wrap((From + 1)), To)
-            end
-    end.
+    acr_raft_store:map_drop_range(M, From, To).
 
 %% Change the indexed log and its cached tail together, allocating just one state record.
 % local
@@ -757,21 +735,17 @@ raft_install_snapshot(St, Term, LastIncludedIndex, LastIncludedTerm, SnapKv) ->
                 true -> al_cons(St1, true);
                 false ->
                     SameEntry = (raft_term_at(St1, LastIncludedIndex) =:= LastIncludedTerm),
-                    NewLog = case al_truthy(SameEntry) of
-                        true ->
-                            case (LastIncludedIndex =:= raftnodestate_last_index(St1)) of
-                                true -> #{};
-                                false ->
-                                    log_drop_range(
-                                        raftnodestate_log(St1),
-                                        al_wrap((raftnodestate_snapshot_index(St1) + 1)),
-                                        LastIncludedIndex
-                                    )
-                            end;
-                        false -> #{}
+                    Snap0 = raftnodestate_snapshot_index(St1),
+                    Last0 = raftnodestate_last_index(St1),
+                    NewLog = case ((not al_truthy(SameEntry)) orelse (LastIncludedIndex =:= Last0)) of
+                        true -> #{};
+                        false -> case (al_wrap((Last0 - LastIncludedIndex)) < al_wrap((LastIncludedIndex - Snap0))) of
+                            true -> log_copy_range(raftnodestate_log(St1), al_wrap((LastIncludedIndex + 1)), Last0, #{});
+                            false -> log_drop_range(raftnodestate_log(St1), al_wrap((Snap0 + 1)), LastIncludedIndex)
+                        end
                     end,
                     LastIndex = case al_truthy(SameEntry) of
-                        true -> raftnodestate_last_index(St1);
+                        true -> Last0;
                         false -> LastIncludedIndex
                     end,
                     LastTerm = case al_truthy(SameEntry) of

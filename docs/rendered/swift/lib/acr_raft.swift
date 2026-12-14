@@ -310,32 +310,14 @@ enum AcrRaft {
         }
     }
 
-    /// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+    /// Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
     private static func logCopyRange(_ src: [Int64: RaftLogEntry], _ from: Int64, _ to: Int64, _ acc: [Int64: RaftLogEntry]) -> [Int64: RaftLogEntry] {
-        if from > to {
-            return acc
-        } else {
-            let acc1 = ((src.index(forKey: from) != nil) ? acc.merging([from: src[from]]) { _, new in new } : acc)
-            if from == to {
-                return acc1
-            } else {
-                return logCopyRange(src, from + 1, to, acc1)
-            }
-        }
+        return Rs.mapCopyRange(src, from, to, acc)
     }
 
-    /// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+    /// Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
     private static func logDropRange(_ m: [Int64: RaftLogEntry], _ from: Int64, _ to: Int64) -> [Int64: RaftLogEntry] {
-        if from > to {
-            return m
-        } else {
-            let m1 = ((m.index(forKey: from) != nil) ? m.filter { $0.key != from } : m)
-            if from == to {
-                return m1
-            } else {
-                return logDropRange(m1, from + 1, to)
-            }
-        }
+        return Rs.mapDropRange(m, from, to)
     }
 
     /// Change the indexed log and its cached tail together, allocating just one state record.
@@ -623,8 +605,18 @@ enum AcrRaft {
                 return (st1, true)
             } else {
                 let sameEntry = raftTermAt(st1, lastIncludedIndex) == lastIncludedTerm
-                let newLog = (sameEntry != nil ? (lastIncludedIndex == st1.lastIndex ? [:] : logDropRange(st1.log, st1.snapshotIndex + 1, lastIncludedIndex)) : [:])
-                let lastIndex = (sameEntry != nil ? st1.lastIndex : lastIncludedIndex)
+                let snap0 = st1.snapshotIndex
+                let last0 = st1.lastIndex
+                let newLog = ({
+                    if (!(sameEntry != nil) || lastIncludedIndex == last0) {
+                        return [:]
+                    } else if (last0 - lastIncludedIndex) < (lastIncludedIndex - snap0) {
+                        return logCopyRange(st1.log, lastIncludedIndex + 1, last0, [:])
+                    } else {
+                        return logDropRange(st1.log, snap0 + 1, lastIncludedIndex)
+                    }
+                }())
+                let lastIndex = (sameEntry != nil ? last0 : lastIncludedIndex)
                 let lastTerm = (sameEntry != nil ? st1.lastTerm : lastIncludedTerm)
                 return (RaftNodeState(id: st1.id, term: st1.term, role: "follower", votedFor: st1.votedFor, log: newLog, lastIndex: lastIndex, lastTerm: lastTerm, commitIndex: lastIncludedIndex, lastApplied: lastIncludedIndex, snapshotIndex: lastIncludedIndex, snapshotTerm: lastIncludedTerm, snapshotKv: snapKv, kv: snapKv, nextIndex: st1.nextIndex, matchIndex: st1.matchIndex, alive: st1.alive), true)
             }

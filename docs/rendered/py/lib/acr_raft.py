@@ -549,29 +549,15 @@ def acr_raft__raft_log_entries(st: AcrRaft__RaftNodeState) -> list[AcrRaft__Raft
     else:
         return acr_raft__log_range(acr_raft__raftnodestate_log(st), al_wrap((snap + 1)), last, None)
 
-# Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+# Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
 # local
 def acr_raft__log_copy_range(src: dict[int, AcrRaft__RaftLogEntry], from_: int, to: int, acc: dict[int, AcrRaft__RaftLogEntry]) -> dict[int, AcrRaft__RaftLogEntry]:
-    if (from_ > to):
-        return acc
-    else:
-        acc1 = (map_put(acc, from_, src.get(from_)) if (from_ in src) else acc)
-        if al_num_eq(from_, to):
-            return acc1
-        else:
-            return acr_raft__log_copy_range(src, al_wrap((from_ + 1)), to, acc1)
+    return rs.map_copy_range(src, from_, to, acc)
 
-# Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+# Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
 # local
 def acr_raft__log_drop_range(m: dict[int, AcrRaft__RaftLogEntry], from_: int, to: int) -> dict[int, AcrRaft__RaftLogEntry]:
-    if (from_ > to):
-        return m
-    else:
-        m1 = (map_del(m, from_) if (from_ in m) else m)
-        if al_num_eq(from_, to):
-            return m1
-        else:
-            return acr_raft__log_drop_range(m1, al_wrap((from_ + 1)), to)
+    return rs.map_drop_range(m, from_, to)
 
 # Change the indexed log and its cached tail together, allocating just one state record.
 # local
@@ -906,16 +892,10 @@ def acr_raft__raft_install_snapshot(st: AcrRaft__RaftNodeState, term: int, last_
             return cons(st1, True)
         else:
             same_entry = al_bool(al_num_eq(acr_raft__raft_term_at(st1, last_included_index), last_included_term))
-            new_log = (
-                (
-                    {}
-                    if al_num_eq(last_included_index, acr_raft__raftnodestate_last_index(st1))
-                    else acr_raft__log_drop_range(acr_raft__raftnodestate_log(st1), al_wrap((acr_raft__raftnodestate_snapshot_index(st1) + 1)), last_included_index)
-                )
-                if al_truthy(same_entry)
-                else {}
-            )
-            last_index = (acr_raft__raftnodestate_last_index(st1) if al_truthy(same_entry) else last_included_index)
+            snap0 = acr_raft__raftnodestate_snapshot_index(st1)
+            last0 = acr_raft__raftnodestate_last_index(st1)
+            new_log = ({} if ((not al_truthy(same_entry)) or al_num_eq(last_included_index, last0)) else (acr_raft__log_copy_range(acr_raft__raftnodestate_log(st1), al_wrap((last_included_index + 1)), last0, {}) if (al_wrap((last0 - last_included_index)) < al_wrap((last_included_index - snap0))) else acr_raft__log_drop_range(acr_raft__raftnodestate_log(st1), al_wrap((snap0 + 1)), last_included_index)))
+            last_index = (last0 if al_truthy(same_entry) else last_included_index)
             last_term = (acr_raft__raftnodestate_last_term(st1) if al_truthy(same_entry) else last_included_term)
             return cons(
                 acr_raft__make_raftnodestate(

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 86 fns, 6 structs | 21 effectful]
+// [Alien pure view (rust) | 88 fns, 6 structs | 21 effectful]
 // effects: spawn=3
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -19,7 +19,7 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 pub mod acr_raft_store {
-    // export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
+    // export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, map-copy-range, map-drop-range, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
 
     use result::*;
 
@@ -1679,6 +1679,50 @@ pub mod acr_raft_store {
                     None
                 );
                 sym("stopped")
+            }
+        }
+    }
+
+    /// Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size.
+    pub fn map_copy_range<V>(src: HashMap<i64, V>, from: i64, to: i64, acc: HashMap<i64, V>) -> HashMap<i64, V> {
+        if (from > to) {
+            acc
+        } else if ((from < 0) || (to < 0) || (al_wrap((to - from)) > src.len())) {
+            al_map_fold((|a: HashMap<i64, V>, k: i64, val: V| -> HashMap<i64, V> {
+                if ((k >= from) && (k <= to)) {
+                    map_put(a, k, val)
+                } else {
+                    a
+                }
+            }), acc, src)
+        } else {
+            let acc1 = (if src.contains_key(from) { map_put(acc, from, src.get(from)) } else { acc });
+            if (from == to) {
+                acc1
+            } else {
+                map_copy_range(src, al_wrap((from + 1)), to, acc1)
+            }
+        }
+    }
+
+    /// Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size.
+    pub fn map_drop_range<V>(m: HashMap<i64, V>, from: i64, to: i64) -> HashMap<i64, V> {
+        if (from > to) {
+            m
+        } else if ((from < 0) || (to < 0) || (al_wrap((to - from)) > m.len())) {
+            al_map_fold((|a: HashMap<i64, V>, k: i64, val: V| -> HashMap<i64, V> {
+                if ((k >= from) && (k <= to)) {
+                    a
+                } else {
+                    map_put(a, k, val)
+                }
+            }), Map::new(), m)
+        } else {
+            let m1 = (if m.contains_key(from) { map_del(m, from) } else { m });
+            if (from == to) {
+                m1
+            } else {
+                map_drop_range(m1, al_wrap((from + 1)), to)
             }
         }
     }

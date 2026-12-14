@@ -324,32 +324,14 @@ object AcrRaft {
         }
     }
 
-    // Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+    // Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
     private fun logCopyRange(src: Map<Long, RaftLogEntry>, from: Long, to: Long, acc: Map<Long, RaftLogEntry>): Map<Long, RaftLogEntry> {
-        if (from > to) {
-            return acc
-        } else {
-            val acc1 = if (src.containsKey(from)) (acc + (from to src[from])) else acc
-            if (from == to) {
-                return acc1
-            } else {
-                return logCopyRange(src, from + 1L, to, acc1)
-            }
-        }
+        return Rs.mapCopyRange(src, from, to, acc)
     }
 
-    // Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+    // Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
     private fun logDropRange(m: Map<Long, RaftLogEntry>, from: Long, to: Long): Map<Long, RaftLogEntry> {
-        if (from > to) {
-            return m
-        } else {
-            val m1 = if (m.containsKey(from)) (m - from) else m
-            if (from == to) {
-                return m1
-            } else {
-                return logDropRange(m1, from + 1L, to)
-            }
-        }
+        return Rs.mapDropRange(m, from, to)
     }
 
     // Change the indexed log and its cached tail together, allocating just one state record.
@@ -667,8 +649,22 @@ object AcrRaft {
                 return Pair(st1, true)
             } else {
                 val sameEntry = raftTermAt(st1, lastIncludedIndex) == lastIncludedTerm
-                val newLog = if (sameEntry != null) if (lastIncludedIndex == st1.lastIndex) emptyMap() else logDropRange(st1.log, st1.snapshotIndex + 1L, lastIncludedIndex) else emptyMap()
-                val lastIndex = if (sameEntry != null) st1.lastIndex else lastIncludedIndex
+                val snap0 = st1.snapshotIndex
+                val last0 = st1.lastIndex
+                val newLog = run {
+                    when {
+                        (!(sameEntry != null) || lastIncludedIndex == last0) -> {
+                            emptyMap()
+                        }
+                        (last0 - lastIncludedIndex) < (lastIncludedIndex - snap0) -> {
+                            logCopyRange(st1.log, lastIncludedIndex + 1L, last0, emptyMap())
+                        }
+                        else -> {
+                            logDropRange(st1.log, snap0 + 1L, lastIncludedIndex)
+                        }
+                    }
+                }
+                val lastIndex = if (sameEntry != null) last0 else lastIncludedIndex
                 val lastTerm = if (sameEntry != null) st1.lastTerm else lastIncludedTerm
                 return Pair(RaftNodeState(st1.id, st1.term, "follower", st1.votedFor, newLog, lastIndex, lastTerm, lastIncludedIndex, lastIncludedIndex, lastIncludedIndex, lastIncludedTerm, snapKv, snapKv, st1.nextIndex, st1.matchIndex, st1.alive), true)
             }

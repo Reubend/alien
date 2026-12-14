@@ -378,34 +378,16 @@ pub mod acr_raft {
         }
     }
 
-    /// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+    /// Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
     // local
     fn log_copy_range(src: HashMap<i64, RaftLogEntry>, from: i64, to: i64, acc: HashMap<i64, RaftLogEntry>) -> HashMap<i64, RaftLogEntry> {
-        if (from > to) {
-            acc
-        } else {
-            let acc1 = (if src.contains_key(from) { map_put(acc, from, src.get(from)) } else { acc });
-            if (from == to) {
-                acc1
-            } else {
-                log_copy_range(src, al_wrap((from + 1)), to, acc1)
-            }
-        }
+        rs::map_copy_range(src, from, to, acc)
     }
 
-    /// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+    /// Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
     // local
     fn log_drop_range(m: HashMap<i64, RaftLogEntry>, from: i64, to: i64) -> HashMap<i64, RaftLogEntry> {
-        if (from > to) {
-            m
-        } else {
-            let m1 = (if m.contains_key(from) { map_del(m, from) } else { m });
-            if (from == to) {
-                m1
-            } else {
-                log_drop_range(m1, al_wrap((from + 1)), to)
-            }
-        }
+        rs::map_drop_range(m, from, to)
     }
 
     /// Change the indexed log and its cached tail together, allocating just one state record.
@@ -760,16 +742,10 @@ pub mod acr_raft {
                 cons(st1, true)
             } else {
                 let same_entry = (raft_term_at(st1, last_included_index) == last_included_term);
-                let new_log = if al_truthy(&(same_entry)) {
-                    if (last_included_index == raftnodestate_last_index(st1)) {
-                        Map::new()
-                    } else {
-                        log_drop_range(raftnodestate_log(st1), al_wrap((raftnodestate_snapshot_index(st1) + 1)), last_included_index)
-                    }
-                } else {
-                    Map::new()
-                };
-                let last_index = (if al_truthy(&(same_entry)) { raftnodestate_last_index(st1) } else { last_included_index });
+                let snap0 = raftnodestate_snapshot_index(st1);
+                let last0 = raftnodestate_last_index(st1);
+                let new_log = (if ((!al_truthy(&(same_entry))) || (last_included_index == last0)) { Map::new() } else { (if (al_wrap((last0 - last_included_index)) < al_wrap((last_included_index - snap0))) { log_copy_range(raftnodestate_log(st1), al_wrap((last_included_index + 1)), last0, Map::new()) } else { log_drop_range(raftnodestate_log(st1), al_wrap((snap0 + 1)), last_included_index) }) });
+                let last_index = (if al_truthy(&(same_entry)) { last0 } else { last_included_index });
                 let last_term = (if al_truthy(&(same_entry)) { raftnodestate_last_term(st1) } else { last_included_term });
                 cons(
                     make_raftnodestate(

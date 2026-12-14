@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 86 fns, 6 structs | 21 effectful]
+// [Alien pure view (go) | 88 fns, 6 structs | 21 effectful]
 // effects: spawn=3
 package acr_raft_store
 
@@ -173,6 +173,13 @@ func alMapGetOr(m any, k any, d any) any {
 	}
 	return d
 }
+func alMapFold[A any, K comparable, V any](fn func(A, K, V) A, init A, m map[K]V) A {
+	acc := init
+	for k, v := range m {
+		acc = fn(acc, k, v)
+	}
+	return acc
+}
 func alPut(m any, k, v any) any {
 	if mp, ok := m.(map[any]any); ok {
 		out := make(map[any]any, len(mp)+1)
@@ -217,7 +224,7 @@ func alNarrow[T any](x any) T {
 
 // module acr_raft_store
 
-// export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
+// export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, map-copy-range, map-drop-range, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
 
 // import result
 
@@ -2093,6 +2100,50 @@ func storeDispatchLoop(dataDir string, workers map[int64]AlPid[RaftStoreMsg]) Al
 		return alSym("stopped")
 	}
 	panic("non-exhaustive")
+}
+
+// Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size.
+func mapCopyRange[V any](src map[int64]V, from int64, to_2 int64, acc map[int64]V) map[int64]V {
+	if (from > to_2) {
+		return acc
+	} else if ((from < 0) || (to_2 < 0) || (alWrap((to_2 - from)) > alLen(src))) {
+		return alMapFold(func(a map[int64]V, k int64, val V) map[int64]V {
+			if ((k >= from) && (k <= to_2)) {
+				return alNarrow[map[int64]V](alPut(a, k, val))
+			} else {
+				return a
+			}
+		}, acc, src)
+	} else {
+		acc1 := func() any { if alHas(src, from) { return alPut(acc, from, src[from]) }; return acc }()
+		if (from == to_2) {
+			return acc1
+		} else {
+			return mapCopyRange(src, alWrap((from + 1)), to_2, acc1)
+		}
+	}
+}
+
+// Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size.
+func mapDropRange[V any](m map[int64]V, from int64, to_2 int64) map[int64]V {
+	if (from > to_2) {
+		return m
+	} else if ((from < 0) || (to_2 < 0) || (alWrap((to_2 - from)) > alLen(m))) {
+		return alMapFold(func(a map[int64]V, k int64, val V) map[int64]V {
+			if ((k >= from) && (k <= to_2)) {
+				return a
+			} else {
+				return alNarrow[map[int64]V](alPut(a, k, val))
+			}
+		}, map[any]any{}, m)
+	} else {
+		m1 := func() any { if alHas(m, from) { return alDel(m, from) }; return m }()
+		if (from == to_2) {
+			return m1
+		} else {
+			return mapDropRange(m1, alWrap((from + 1)), to_2)
+		}
+	}
 }
 
 // Spawn the per-cluster durable storage actor rooted at data-dir.

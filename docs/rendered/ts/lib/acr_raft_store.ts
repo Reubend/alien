@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 86 fns, 6 structs | 21 effectful]
+// [Alien pure view (ts) | 88 fns, 6 structs | 21 effectful]
 // effects: spawn=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -49,12 +49,19 @@ function al_map_get_or(m: any, k: any, d: any): any { // preserves nil values wh
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
 }
+function al_map_fold(fn: any, init: any, m: any): any { // unordered fold calling fn(acc, k, v) for each entry
+  if (typeof fn !== "function") throw new TypeError("map-fold: expected function");
+  if (!(m instanceof Map)) throw new TypeError("map-fold: expected map");
+  let acc = init;
+  for (const [k, v] of m.entries()) acc = fn(acc, k, v);
+  return acc;
+}
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 import * as result from "./result";
 
 export namespace acr_raft_store {
-  // export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
+  // export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, map-copy-range, map-drop-range, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
 
   /** One serializable Raft log entry stored in wal.bin. */
   export interface WalEntry {
@@ -1714,6 +1721,50 @@ export namespace acr_raft_store {
       return sym("stopped");
     }
     return null;
+  }
+
+  /** Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size. */
+  export function mapCopyRange<V>(src: ReadonlyMap<bigint, V>, from: bigint, to_2: bigint, acc: ReadonlyMap<bigint, V>): ReadonlyMap<bigint, V> {
+    if ((from > to_2)) {
+      return acc;
+    } else if (((from < 0n) || (to_2 < 0n) || (al_wrap((to_2 - from)) > al_len(src)))) {
+      return al_map_fold(((a: ReadonlyMap<bigint, V>, k: bigint, val: V): ReadonlyMap<bigint, V> => {
+        if (((k >= from) && (k <= to_2))) {
+          return mapPut(a, k, val);
+        } else {
+          return a;
+        }
+      }), acc, src);
+    } else {
+      const acc1 = (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc);
+      if ((from === to_2)) {
+        return acc1;
+      } else {
+        return mapCopyRange(src, al_wrap((from + 1n)), to_2, acc1);
+      }
+    }
+  }
+
+  /** Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size. */
+  export function mapDropRange<V>(m: ReadonlyMap<bigint, V>, from: bigint, to_2: bigint): ReadonlyMap<bigint, V> {
+    if ((from > to_2)) {
+      return m;
+    } else if (((from < 0n) || (to_2 < 0n) || (al_wrap((to_2 - from)) > al_len(m)))) {
+      return al_map_fold(((a: ReadonlyMap<bigint, V>, k: bigint, val: V): ReadonlyMap<bigint, V> => {
+        if (((k >= from) && (k <= to_2))) {
+          return a;
+        } else {
+          return mapPut(a, k, val);
+        }
+      }), new Map(), m);
+    } else {
+      const m1 = (m.has(from) ? mapDel(m, from) : m);
+      if ((from === to_2)) {
+        return m1;
+      } else {
+        return mapDropRange(m1, al_wrap((from + 1n)), to_2);
+      }
+    }
   }
 
   /** Spawn the per-cluster durable storage actor rooted at data-dir. */

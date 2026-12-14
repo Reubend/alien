@@ -460,36 +460,18 @@ function acr_raft__raftLogEntries(st) {
   }
 }
 
-/** Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1). */
+/** Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe). */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} src @param {bigint} from @param {bigint} to @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} acc @returns {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} */
 function acr_raft__logCopyRange(src, from, to, acc) {
-  if ((from > to)) {
-    return acc;
-  } else {
-    const acc1 = (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc);
-    if ((from === to)) {
-      return acc1;
-    } else {
-      return acr_raft__logCopyRange(src, al_wrap((from + 1n)), to, acc1);
-    }
-  }
+  return rs.mapCopyRange(src, from, to, acc);
 }
 
-/** Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1). */
+/** Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe). */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} m @param {bigint} from @param {bigint} to @returns {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} */
 function acr_raft__logDropRange(m, from, to) {
-  if ((from > to)) {
-    return m;
-  } else {
-    const m1 = (m.has(from) ? mapDel(m, from) : m);
-    if ((from === to)) {
-      return m1;
-    } else {
-      return acr_raft__logDropRange(m1, al_wrap((from + 1n)), to);
-    }
-  }
+  return rs.mapDropRange(m, from, to);
 }
 
 /** Change the indexed log and its cached tail together, allocating just one state record. */
@@ -895,16 +877,10 @@ function acr_raft__raftInstallSnapshot(st, term, lastIncludedIndex, lastIncluded
       return cons(st1, true);
     } else {
       const sameEntry = al_bool((acr_raft__raftTermAt(st1, lastIncludedIndex) === lastIncludedTerm));
-      const newLog = (
-        al_truthy(sameEntry)
-          ? (
-            (lastIncludedIndex === acr_raft__raftnodestateLastIndex(st1))
-              ? new Map()
-              : acr_raft__logDropRange(acr_raft__raftnodestateLog(st1), al_wrap((acr_raft__raftnodestateSnapshotIndex(st1) + 1n)), lastIncludedIndex)
-          )
-          : new Map()
-      );
-      const lastIndex = (al_truthy(sameEntry) ? acr_raft__raftnodestateLastIndex(st1) : lastIncludedIndex);
+      const snap0 = acr_raft__raftnodestateSnapshotIndex(st1);
+      const last0 = acr_raft__raftnodestateLastIndex(st1);
+      const newLog = (((!al_truthy(sameEntry)) || (lastIncludedIndex === last0)) ? new Map() : ((al_wrap((last0 - lastIncludedIndex)) < al_wrap((lastIncludedIndex - snap0))) ? acr_raft__logCopyRange(acr_raft__raftnodestateLog(st1), al_wrap((lastIncludedIndex + 1n)), last0, new Map()) : acr_raft__logDropRange(acr_raft__raftnodestateLog(st1), al_wrap((snap0 + 1n)), lastIncludedIndex)));
+      const lastIndex = (al_truthy(sameEntry) ? last0 : lastIncludedIndex);
       const lastTerm = (al_truthy(sameEntry) ? acr_raft__raftnodestateLastTerm(st1) : lastIncludedTerm);
       return cons(
         acr_raft__makeRaftnodestate(

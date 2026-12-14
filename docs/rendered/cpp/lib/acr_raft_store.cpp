@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 86 fns, 6 structs | 21 effectful]
+// [Alien pure view (cpp) | 88 fns, 6 structs | 21 effectful]
 // effects: spawn=3
 
 #include <any>
@@ -498,6 +498,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+template <typename F, typename A, typename M> inline auto al_map_fold(F&& fn, A acc, const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    for (const auto& kv : m) acc = fn(acc, kv.first, kv.second);
+    return acc;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_map_fold(std::forward<F>(fn), std::move(acc), *mp);
+    throw std::runtime_error("Expected map");
+  } else { (void)fn; (void)acc; (void)m; throw std::runtime_error("Expected map"); }
+}
 inline AlVal al_recv() { return nullptr; }
 inline AlVal al_recv_timeout(const AlVal&) { return nullptr; }
 template <typename C> inline auto al_reverse(const C& xs) {
@@ -552,7 +562,7 @@ inline auto al_get_if(const U& x) {
 
 namespace acr_raft_store {
 
-// export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
+// export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, map-copy-range, map-drop-range, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
 
 // using namespace result  (import result)
 
@@ -2392,6 +2402,52 @@ struct StoreHandles;
     return al_sym("stopped");
   }
   return {};
+}
+
+/// Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size.
+template <typename V = AlVal>
+[[nodiscard]] std::unordered_map<int64_t, V> map_copy_range(std::unordered_map<int64_t, V> src, int64_t from, int64_t to, std::unordered_map<int64_t, V> acc) {
+  if (from > to) {
+    return acc;
+  } else if ((from < int64_t{0}) || (to < int64_t{0}) || (al_fx_sub(to, from) > al_len(src))) {
+    return al_map_fold([=](std::unordered_map<int64_t, V> a, int64_t k, V val) -> std::unordered_map<int64_t, V> {
+      if ((k >= from) && (k <= to)) {
+        return al_put(a, k, val);
+      } else {
+        return a;
+      }
+    }, acc, src);
+  } else {
+    const auto acc1 = al_if(al_has(src, from), [&]() { return al_put(acc, from, al_get(src, from)); }, [&]() { return acc; });
+    if (from == to) {
+      return acc1;
+    } else {
+      return map_copy_range(src, al_fx_add(from, int64_t{1}), to, acc1);
+    }
+  }
+}
+
+/// Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size.
+template <typename V = AlVal>
+[[nodiscard]] std::unordered_map<int64_t, V> map_drop_range(std::unordered_map<int64_t, V> m, int64_t from, int64_t to) {
+  if (from > to) {
+    return m;
+  } else if ((from < int64_t{0}) || (to < int64_t{0}) || (al_fx_sub(to, from) > al_len(m))) {
+    return al_map_fold([=](std::unordered_map<int64_t, V> a, int64_t k, V val) -> std::unordered_map<int64_t, V> {
+      if ((k >= from) && (k <= to)) {
+        return a;
+      } else {
+        return al_put(a, k, val);
+      }
+    }, AlMap{}, m);
+  } else {
+    const auto m1 = al_if(al_has(m, from), [&]() { return al_del(m, from); }, [&]() { return m; });
+    if (from == to) {
+      return m1;
+    } else {
+      return map_drop_range(m1, al_fx_add(from, int64_t{1}), to);
+    }
+  }
 }
 
 /// Spawn the per-cluster durable storage actor rooted at data-dir.

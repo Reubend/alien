@@ -874,34 +874,16 @@ func raftLogEntries(st RaftNodeState) []RaftLogEntry {
 	}
 }
 
-// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+// Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
 // local
 func logCopyRange(src map[int64]RaftLogEntry, from int64, to int64, acc map[int64]RaftLogEntry) map[int64]RaftLogEntry {
-	if (from > to) {
-		return acc
-	} else {
-		acc1 := func() any { if alHas(src, from) { return alPut(acc, from, src[from]) }; return acc }()
-		if (from == to) {
-			return acc1
-		} else {
-			return logCopyRange(src, alWrap((from + 1)), to, acc1)
-		}
-	}
+	return rs.mapCopyRange(src, from, to, acc)
 }
 
-// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+// Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
 // local
 func logDropRange(m map[int64]RaftLogEntry, from int64, to int64) map[int64]RaftLogEntry {
-	if (from > to) {
-		return m
-	} else {
-		m1 := func() any { if alHas(m, from) { return alDel(m, from) }; return m }()
-		if (from == to) {
-			return m1
-		} else {
-			return logDropRange(m1, alWrap((from + 1)), to)
-		}
-	}
+	return rs.mapDropRange(m, from, to)
 }
 
 // Change the indexed log and its cached tail together, allocating just one state record.
@@ -1267,22 +1249,18 @@ func raftInstallSnapshot(st RaftNodeState, term int64, lastIncludedIndex int64, 
 			return struct{ Head RaftNodeState; Tail bool }{Head: st1, Tail: true}
 		} else {
 			sameEntry := (raftTermAt(st1, lastIncludedIndex) == lastIncludedTerm)
+			snap0 := raftnodestateSnapshotIndex(st1)
+			last0 := raftnodestateLastIndex(st1)
 			newLog := func() any {
-				if alTruthy(sameEntry) {
-					if (lastIncludedIndex == raftnodestateLastIndex(st1)) {
-						return map[any]any{}
-					} else {
-						return logDropRange(
-							raftnodestateLog(st1),
-							alWrap((raftnodestateSnapshotIndex(st1) + 1)),
-							lastIncludedIndex,
-						)
-					}
-				} else {
+				if ((!alTruthy(sameEntry)) || (lastIncludedIndex == last0)) {
 					return map[any]any{}
+				} else if (alWrap((last0 - lastIncludedIndex)) < alWrap((lastIncludedIndex - snap0))) {
+					return logCopyRange(raftnodestateLog(st1), alWrap((lastIncludedIndex + 1)), last0, map[any]any{})
+				} else {
+					return logDropRange(raftnodestateLog(st1), alWrap((snap0 + 1)), lastIncludedIndex)
 				}
 			}()
-			lastIndex := func() any { if alTruthy(sameEntry) { return raftnodestateLastIndex(st1) }; return lastIncludedIndex }()
+			lastIndex := func() any { if alTruthy(sameEntry) { return last0 }; return lastIncludedIndex }()
 			lastTerm := func() any { if alTruthy(sameEntry) { return raftnodestateLastTerm(st1) }; return lastIncludedTerm }()
 			return struct{ Head RaftNodeState; Tail bool }{Head: makeRaftnodestate(
 				raftnodestateId(st1),

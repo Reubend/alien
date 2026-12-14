@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 6 structs | 21 effectful]
+# [Alien pure view (python) | 88 fns, 6 structs | 21 effectful]
 # effects: spawn=3
 from __future__ import annotations
 from dataclasses import dataclass
@@ -41,11 +41,17 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
 def al_map_get_or(m, k, d):  # preserves nil values when key is present
     if not isinstance(m, dict): raise TypeError("map-get-or: expected map")
     return m[k] if k in m else d
+def al_map_fold(fn, init, m):  # unordered fold calling fn(acc, k, v) for each entry
+    if not callable(fn): raise TypeError("map-fold: expected function")
+    if not isinstance(m, dict): raise TypeError("map-fold: expected map")
+    acc = init
+    for k, v in m.items(): acc = fn(acc, k, v)
+    return acc
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # module acr_raft_store
 
-# export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
+# export: walentry, make-walentry, walentry-term, walentry-index, walentry-tag, walentry-key, walentry-v1, walentry-v2, raftrecovered, make-raftrecovered, raftrecovered-term, raftrecovered-voted-for, raftrecovered-voters, raftrecovered-snap-index, raftrecovered-snap-term, raftrecovered-snap-voters, raftrecovered-snap-kv, raftrecovered-entries, raftrecovered-truncated-tail, raftstorereply, storeack, storerecres, raftstoremsg, storeinitnode, storesavemeta, storeappend, storetruncate, storesavesnap, storeclosenode, storeshutdown, voters-init, voters-has, voters-add, voters-rem, parse-node-id, map-copy-range, map-drop-range, raft-store-node-dir, raft-store-recover-dir, raft-store-actor-start
 
 import result
 
@@ -1474,6 +1480,32 @@ def acr_raft_store__store_dispatch_loop(data_dir: str, workers: dict[int, Pid[Ac
                 None
             )
             return sym("stopped")
+
+# Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size.
+def acr_raft_store__map_copy_range[V](src: dict[int, V], from_: int, to: int, acc: dict[int, V]) -> dict[int, V]:
+    if (from_ > to):
+        return acc
+    elif ((from_ < 0) or (to < 0) or (al_wrap((to - from_)) > al_len(src))):
+        return al_map_fold((lambda a, k, val: (map_put(a, k, val) if ((k >= from_) and (k <= to)) else a)), acc, src)
+    else:
+        acc1 = (map_put(acc, from_, src.get(from_)) if (from_ in src) else acc)
+        if al_num_eq(from_, to):
+            return acc1
+        else:
+            return acr_raft_store__map_copy_range(src, al_wrap((from_ + 1)), to, acc1)
+
+# Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size.
+def acr_raft_store__map_drop_range[V](m: dict[int, V], from_: int, to: int) -> dict[int, V]:
+    if (from_ > to):
+        return m
+    elif ((from_ < 0) or (to < 0) or (al_wrap((to - from_)) > al_len(m))):
+        return al_map_fold((lambda a, k, val: (a if ((k >= from_) and (k <= to)) else map_put(a, k, val))), {}, m)
+    else:
+        m1 = (map_del(m, from_) if (from_ in m) else m)
+        if al_num_eq(from_, to):
+            return m1
+        else:
+            return acr_raft_store__map_drop_range(m1, al_wrap((from_ + 1)), to)
 
 # Spawn the per-cluster durable storage actor rooted at data-dir.
 # !caps: (!fs !actors !try)

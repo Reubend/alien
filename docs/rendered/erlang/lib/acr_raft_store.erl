@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 86 fns, 6 structs | 21 effectful]
+% [Alien pure view (erlang) | 88 fns, 6 structs | 21 effectful]
 % effects: spawn=3
 -module(acr_raft_store).
--export([voters_init/1, voters_has/2, voters_add/2, voters_rem/2, parse_node_id/1, raft_store_node_dir/2, raft_store_recover_dir/2, raft_store_actor_start/1]).
+-export([voters_init/1, voters_has/2, voters_add/2, voters_rem/2, parse_node_id/1, raft_store_node_dir/2, raft_store_recover_dir/2, map_copy_range/4, map_drop_range/3, raft_store_actor_start/1]).
 
 %% One serializable Raft log entry stored in wal.bin.
 -record(walentry, {term, index, tag, key, v1, v2}).
@@ -1696,6 +1696,48 @@ end}),
         stopped
     end.
 
+%% Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size.
+% -spec map_copy_range(#{integer() => V}, integer(), integer(), #{integer() => V}) -> #{integer() => V}.
+map_copy_range(Src, From, To, Acc) ->
+    case (From > To) of
+        true -> Acc;
+        false -> case ((From < 0) orelse (To < 0) orelse (al_wrap((To - From)) > al_len(Src))) of
+            true -> al_map_fold(fun(A, K, Val) -> case ((K >= From) andalso (K =< To)) of
+        true -> al_put(A, K, Val);
+        false -> A
+    end end, Acc, Src);
+            false -> Acc1 = case maps:is_key(From, Src) of
+                true -> al_put(Acc, From, maps:get(From, Src, nil));
+                false -> Acc
+            end,
+            case (From =:= To) of
+                true -> Acc1;
+                false -> map_copy_range(Src, al_wrap((From + 1)), To, Acc1)
+            end
+        end
+    end.
+
+%% Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size.
+% -spec map_drop_range(#{integer() => V}, integer(), integer()) -> #{integer() => V}.
+map_drop_range(M, From, To) ->
+    case (From > To) of
+        true -> M;
+        false -> case ((From < 0) orelse (To < 0) orelse (al_wrap((To - From)) > al_len(M))) of
+            true -> al_map_fold(fun(A, K, Val) -> case ((K >= From) andalso (K =< To)) of
+        true -> A;
+        false -> al_put(A, K, Val)
+    end end, #{}, M);
+            false -> M1 = case maps:is_key(From, M) of
+                true -> maps:remove(From, M);
+                false -> M
+            end,
+            case (From =:= To) of
+                true -> M1;
+                false -> map_drop_range(M1, al_wrap((From + 1)), To)
+            end
+        end
+    end.
+
 %% Spawn the per-cluster durable storage actor rooted at data-dir.
 % !caps: (!fs !actors !try)
 % -spec raft_store_actor_start(string()) -> pid().
@@ -1730,6 +1772,10 @@ al_map_get_or(M, K, D) when is_map(M) ->
         error -> D
     end;
 al_map_get_or(_, _, _) -> erlang:error(badarg).
+
+al_map_fold(Fn, Init, M) when is_function(Fn, 3), is_map(M) ->
+    maps:fold(fun(K, V, Acc) -> Fn(Acc, K, V) end, Init, M);
+al_map_fold(_, _, _) -> erlang:error(badarg).
 
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->

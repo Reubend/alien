@@ -1121,34 +1121,16 @@ struct RaftRouterSt;
   }
 }
 
-/// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
+/// Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe).
 // local
 [[nodiscard]] std::unordered_map<int64_t, RaftLogEntry> log_copy_range(std::unordered_map<int64_t, RaftLogEntry> src, int64_t from, int64_t to, std::unordered_map<int64_t, RaftLogEntry> acc) {
-  if (from > to) {
-    return acc;
-  } else {
-    const auto acc1 = al_if(al_has(src, from), [&]() { return al_put(acc, from, al_get(src, from)); }, [&]() { return acc; });
-    if (from == to) {
-      return acc1;
-    } else {
-      return log_copy_range(src, al_fx_add(from, int64_t{1}), to, acc1);
-    }
-  }
+  return rs::map_copy_range(src, from, to, acc);
 }
 
-/// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
+/// Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe).
 // local
 [[nodiscard]] std::unordered_map<int64_t, RaftLogEntry> log_drop_range(std::unordered_map<int64_t, RaftLogEntry> m, int64_t from, int64_t to) {
-  if (from > to) {
-    return m;
-  } else {
-    const auto m1 = al_if(al_has(m, from), [&]() { return al_del(m, from); }, [&]() { return m; });
-    if (from == to) {
-      return m1;
-    } else {
-      return log_drop_range(m1, al_fx_add(from, int64_t{1}), to);
-    }
-  }
+  return rs::map_drop_range(m, from, to);
 }
 
 /// Change the indexed log and its cached tail together, allocating just one state record.
@@ -1526,18 +1508,18 @@ struct RaftRouterSt;
       return std::pair<RaftNodeState, bool>{st1, true};
     } else {
       const auto same_entry = (raft_term_at(st1, last_included_index) == last_included_term);
+      const auto snap0 = st1.snapshot_index;
+      const auto last0 = st1.last_index;
       const auto new_log = [&]() -> AlVal {
-        if (al_truthy(same_entry)) {
-          if (last_included_index == st1.last_index) {
-            return AlMap{};
-          } else {
-            return log_drop_range(st1.log, al_fx_add(st1.snapshot_index, int64_t{1}), last_included_index);
-          }
-        } else {
+        if ((!al_truthy(same_entry)) || (last_included_index == last0)) {
           return AlMap{};
+        } else if (al_fx_sub(last0, last_included_index) < al_fx_sub(last_included_index, snap0)) {
+          return log_copy_range(st1.log, al_fx_add(last_included_index, int64_t{1}), last0, {});
+        } else {
+          return log_drop_range(st1.log, al_fx_add(snap0, int64_t{1}), last_included_index);
         }
       }();
-      const auto last_index = al_if(al_truthy(same_entry), [&]() { return st1.last_index; }, [&]() { return last_included_index; });
+      const auto last_index = al_if(al_truthy(same_entry), [&]() { return last0; }, [&]() { return last_included_index; });
       const auto last_term = al_if(al_truthy(same_entry), [&]() { return st1.last_term; }, [&]() { return last_included_term; });
       return std::pair<RaftNodeState, bool>{make_raftnodestate(
         st1.id,

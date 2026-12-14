@@ -381,34 +381,16 @@ export namespace acr_raft {
     }
   }
 
-  /** Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1). */
+  /** Copy retained entries in [from, to] into acc (wrap-safe and sparse-map safe). */
   // local
   function logCopyRange(src: ReadonlyMap<bigint, RaftLogEntry>, from: bigint, to: bigint, acc: ReadonlyMap<bigint, RaftLogEntry>): ReadonlyMap<bigint, RaftLogEntry> {
-    if ((from > to)) {
-      return acc;
-    } else {
-      const acc1 = (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc);
-      if ((from === to)) {
-        return acc1;
-      } else {
-        return logCopyRange(src, al_wrap((from + 1n)), to, acc1);
-      }
-    }
+    return rs.mapCopyRange(src, from, to, acc);
   }
 
-  /** Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1). */
+  /** Remove every entry with index in [from, to] from the indexed log (wrap-safe and sparse-map safe). */
   // local
   function logDropRange(m: ReadonlyMap<bigint, RaftLogEntry>, from: bigint, to: bigint): ReadonlyMap<bigint, RaftLogEntry> {
-    if ((from > to)) {
-      return m;
-    } else {
-      const m1 = (m.has(from) ? mapDel(m, from) : m);
-      if ((from === to)) {
-        return m1;
-      } else {
-        return logDropRange(m1, al_wrap((from + 1n)), to);
-      }
-    }
+    return rs.mapDropRange(m, from, to);
   }
 
   /** Change the indexed log and its cached tail together, allocating just one state record. */
@@ -774,16 +756,10 @@ export namespace acr_raft {
         return cons(st1, true);
       } else {
         const sameEntry = al_bool((raftTermAt(st1, lastIncludedIndex) === lastIncludedTerm));
-        const newLog = (
-          al_truthy(sameEntry)
-            ? (
-              (lastIncludedIndex === raftnodestateLastIndex(st1))
-                ? new Map()
-                : logDropRange(raftnodestateLog(st1), al_wrap((raftnodestateSnapshotIndex(st1) + 1n)), lastIncludedIndex)
-            )
-            : new Map()
-        );
-        const lastIndex = (al_truthy(sameEntry) ? raftnodestateLastIndex(st1) : lastIncludedIndex);
+        const snap0 = raftnodestateSnapshotIndex(st1);
+        const last0 = raftnodestateLastIndex(st1);
+        const newLog = (((!al_truthy(sameEntry)) || (lastIncludedIndex === last0)) ? new Map() : ((al_wrap((last0 - lastIncludedIndex)) < al_wrap((lastIncludedIndex - snap0))) ? logCopyRange(raftnodestateLog(st1), al_wrap((lastIncludedIndex + 1n)), last0, new Map()) : logDropRange(raftnodestateLog(st1), al_wrap((snap0 + 1n)), lastIncludedIndex)));
+        const lastIndex = (al_truthy(sameEntry) ? last0 : lastIncludedIndex);
         const lastTerm = (al_truthy(sameEntry) ? raftnodestateLastTerm(st1) : lastIncludedTerm);
         return cons(
           makeRaftnodestate(
