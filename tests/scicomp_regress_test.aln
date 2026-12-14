@@ -7,6 +7,7 @@
 
 (import result :as res)
 (import sparse :as sp)
+(import sparse_core :as sc)
 (import ode :as ode)
 (import ode_core :as oc)
 (import interp :as ip)
@@ -1057,6 +1058,29 @@
   (if ok acc (cons name acc)))
 
 ;; Runs every regression check, returning the pass markers or the failing check names.
+;; Verifies ode_core (rows-flatten, lincomb, hermite-eval) and sparse_core (spmv-raw, spmv-into, fast-spmv-inner,
+;; build-spop, spop-apply-into, spop-apply-fresh) reject hostile/forged inputs without OOB, OOM, or negative aliasing.
+(def reg-ode-sparse-core-guards () -> bool
+  (let* ((forged (sc/make-csrmatrix 5 5 (i32-vec-make 0 0) (i32-vec-make 0 0) (f64-vec-make 0 0.0)))
+         (bad-op (sc/build-spop forged))
+         (id4 (mat (sp/csr-identity 4)))
+         (op4 (sc/build-spop id4))
+         (lc (oc/lincomb (list (f64-vec-from-list (list 1.0 2.0))) (f64-vec-from-list (list 10.0 20.0)) -1 (f64-vec-make 2 7.0))))
+    (and (fx= (len (oc/rows-flatten nil -1 4)) 0)
+         (fx= (len (oc/rows-flatten nil 1073741824 1073741824)) 0)
+         (fx= (len (oc/rows-flatten (list (f64-vec-make 1 0.0)) 1 4)) 0)
+         (fx= (len (oc/rows-flatten (list (f64-vec-make 2 0.0) (f64-vec-make 2 0.0)) 1 2)) 0)
+         (fx= (len (oc/hermite-eval 0.5 0.0 (f64-vec-make 4 1.0) (f64-vec-make 1 0.0)
+                                    1.0 (f64-vec-make 4 1.0) (f64-vec-make 4 0.0))) 0)
+         (f64= (f64-vec-ref lc 0) 7.0)
+         (fx= (len (sc/spmv-raw forged (f64-vec-make 5 1.0))) 0)
+         (fx= (len (sc/spmv-into forged (f64-vec-make 5 1.0) (f64-vec-make 5 0.0))) 5)
+         (fx= (len (sc/fast-spmv-inner (i32-vec-make 0 0) (i32-vec-make 0 0) (f64-vec-make 0 0.0)
+                                       (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 0 5 0 1 0.0)) 0)
+         (fx= (len (sc/spop-apply-fresh bad-op (f64-vec-make 0 0.0))) 0)
+         (fx= (len (sc/spop-apply-fresh op4 (f64-vec-make 1 1.0))) 0)
+         (fx= (len (sc/spop-apply-into op4 (f64-vec-make 4 1.0) (f64-vec-make 1 0.0))) 1))))
+
 (def main () -> str
   (let ((fails (->> nil
                     (tally "c1" (reg-c1))
@@ -1109,5 +1133,6 @@
                     (tally "ode-stage-assoc" (reg-ode-stage-assoc))
                     (tally "forged-grid-axis" (reg-forged-grid-axis))
                     (tally "ode-core-guards" (reg-ode-core-guards))
-                    (tally "interp-quad-guards" (reg-interp-quad-guards)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=51 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "interp-quad-guards" (reg-interp-quad-guards))
+                    (tally "ode-sparse-core-guards" (reg-ode-sparse-core-guards)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=52 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

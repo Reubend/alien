@@ -173,9 +173,10 @@
     (if (fx>= i n) out
       (axpy! (f64-vec-set out i (f64+ (f64-vec-ref x i) (f64* a (f64-vec-ref y i)))) x y a (fx+ i 1) n)))
 
-  ;; Forms a linear combination for validated equal-size workspace vectors.
+  ;; Forms a linear combination for validated equal-size workspace vectors (returns empty vec on length mismatch).
   (def axpy ((x f64-vec) (y f64-vec) (a f64)) -> f64-vec
-    (let ((n (len x))) (axpy! (f64-vec-make n 0.0) x y a 0 n)))
+    (let ((n (len x)))
+      (if (fx= n (len y)) (axpy! (f64-vec-make n 0.0) x y a 0 n) (f64-vec-make 0 0.0))))
 
   ;; Copies a validated row into a chain's or particle bank's affine output (out param-0 __pwf).
   (def- store-loop! ((out !f64-vec) (x f64-vec) (base i64) (i i64) (n i64)) -> !f64-vec

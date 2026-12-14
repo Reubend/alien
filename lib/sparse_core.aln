@@ -680,18 +680,19 @@
        (let ((s (row-dot ind dat x (i32-vec-ref p i) (i32-vec-ref p (fx+ i 1)) 0.0)))
          (spmv-rows p ind dat x (f64-vec-set y (fx- i off) s) (fx+ i 1) r1 off)))))
 
-  ;; Unchecked kernel y = A x over a structurally checked matrix (guards out-of-range columns inline).
+  ;; Validated kernel y = A x over a CSR matrix (returns empty vec on invalid/forged structure or shape mismatch).
   (def spmv-raw ((a CsrMatrix) (x f64-vec)) -> f64-vec
-    (let ((nr (csrmatrix-nrows a)))
-      (if (fx<= nr 0)
+    (let ((nr (csrmatrix-nrows a)) (nc (csrmatrix-ncols a)))
+      (if (or (fx<= nr 0) (not (csr-hdr-ok? a x nr nc)) (not (indptr-monotone (csrmatrix-indptr a) 1 nr 0)))
         (f64-vec-make 0 0.0)
         (spmv-rows-0 (csrmatrix-indptr a) (csrmatrix-indices a) (csrmatrix-data a) x
                      (f64-vec-make nr 0.0) 0 nr 0))))
 
-  ;; Unchecked kernel writing A x into a reusable unique buffer y (length nrows).
+  ;; Validated kernel writing A x into a reusable unique buffer y (leaves y unchanged on invalid/forged structure).
   (def spmv-into ((a CsrMatrix) (x f64-vec) (y !f64-vec)) -> !f64-vec
-    (let ((nr (csrmatrix-nrows a)))
-      (if (fx<= nr 0)
+    (let ((nr (csrmatrix-nrows a)) (nc (csrmatrix-ncols a)))
+      (if (or (fx<= nr 0) (fx< (f64-vec-len y) nr) (not (csr-hdr-ok? a x nr nc))
+              (not (indptr-monotone (csrmatrix-indptr a) 1 nr 0)))
         y
         (spmv-rows-0 (csrmatrix-indptr a) (csrmatrix-indices a) (csrmatrix-data a) x y 0 nr 0))))
 
@@ -778,12 +779,21 @@
         (fast-spmv-rows ap ai ad x (f64-vec-set y i s) (fx+ i 1) nr k1))))
 
   ;; Validated CSR SpMV over rows [i, nr) from entry k of row i (row end end), summing in entry order from 0.0.
+  ;; Guards index/pointer/column bounds at entry so forged slices never raise OOB.
   (def fast-spmv-inner ((ap i32-vec) (ai i32-vec) (ad f64-vec) (x &f64-vec)
                         (y !f64-vec) (i i64) (nr i64) (k i64) (end i64) (acc f64)) -> !f64-vec
-    (if (fx>= i nr)
-      y
-      (let ((s (fast-row-dot ai ad x k end acc)))
-        (fast-spmv-rows ap ai ad x (f64-vec-set y i s) (fx+ i 1) nr end))))
+    (let ((nnz (i32-vec-len ai)) (dlen (f64-vec-len ad)) (ylen (f64-vec-len y)) (xlen (f64-vec-len x)))
+      (if (or (fx< i 0) (fx>= i nr) (fx> nr ylen) (fx>= nr (i32-vec-len ap))
+              (fx< k 0) (fx< end k) (fx> end nnz) (fx> end dlen)
+              (not (fx= (i32-vec-ref ap (fx+ i 1)) end))
+              (not (indptr-monotone ap (fx+ i 2) nr end)))
+        y
+        (let ((pend (i32-vec-ref ap nr)))
+          (if (or (fx> pend nnz) (fx> pend dlen)
+                  (and (fx< k pend) (or (fx<= xlen 0) (not (minor-in-range-loop ai k pend (fx- xlen 1))))))
+            y
+            (let ((s (fast-row-dot ai ad x k end acc)))
+              (fast-spmv-rows ap ai ad x (f64-vec-set y i s) (fx+ i 1) nr end)))))))
 
   ;; Single-latch validated generic CSR row loop writing y[i - off] for rows [i, nr), reading indptr,
   ;; indices and data on every row and entry.
@@ -1057,9 +1067,23 @@
   ;; 5 entries with the 2-accumulator tree (raw matrices sum every row left to right); facade kernels use it for parity.
   (def csr-sealed-p ((a CsrMatrix)) -> bool (not (null (valid-strips-of a))))
 
-  ;; Builds the one-time SpMV plan of a validated canonical CSR matrix for iterative solvers.
+  ;; Structural CSR bounds check (valid dimensions, monotone indptr, in-range column indices; permits unsorted cols).
+  (def- csr-struct-ok? ((a CsrMatrix)) -> bool
+    (let* ((nr (csrmatrix-nrows a)) (nc (csrmatrix-ncols a))
+           (ap (csrmatrix-indptr a)) (ai (csrmatrix-indices a)) (ad (csrmatrix-data a))
+           (nnz (i32-vec-len ai)))
+      (and (fx>= nr 0) (fx<= nr (sparse-max-dim)) (fx>= nc 0) (fx<= nc (sparse-max-dim))
+           (fx= (i32-vec-len ap) (fx+ nr 1)) (fx= (f64-vec-len ad) nnz)
+           (fx= (i32-vec-ref ap 0) 0) (fx= (i32-vec-ref ap nr) nnz)
+           (indptr-monotone ap 1 nr 0)
+           (or (fx= nnz 0) (and (fx> nc 0) (minor-in-range-loop ai 0 nnz (fx- nc 1)))))))
+
+  ;; Builds the one-time SpMV plan of a structurally valid CSR matrix for iterative solvers (empty plan on malformed CSR).
   (def build-spop ((a CsrMatrix)) -> SpOp
-    (build-spop-fresh a))
+    (if (csr-struct-ok? a)
+      (build-spop-fresh a)
+      (let ((e32 (i32-vec-make 0 0)) (e64 (f64-vec-make 0 0.0)))
+        (make-spop (make-csrmatrix 0 0 (i32-vec-make 1 0) e32 e64) e32 e32 e64 e32 0))))
 
   ;; Five-diagonal run rows [i, e): affine elementwise map that auto-vectorizes to 256-bit AVX2 bit-exactly.
   (def- dia5-rows ((d f64-vec) (o0 i64) (o1 i64) (o2 i64) (o3 i64) (o4 i64) (x &f64-vec)
@@ -1187,13 +1211,19 @@
                           (spop-runs op) (spop-offs op) (spop-dia op)
                           x y r nr-runs 0 (csrmatrix-nrows a) 0))))
 
-  ;; Computes y = A x into a reusable unique buffer y for a validated SpOp (zero allocation).
+  ;; Computes y = A x into a reusable unique buffer y for a validated SpOp (zero allocation; leaves y unchanged on mismatch).
   (def spop-apply-into ((op SpOp) (x &f64-vec) (y !f64-vec)) -> !f64-vec
-    (spop-apply-runs op x y 0))
+    (let ((a (spop-a op)))
+      (if (and (fx= (f64-vec-len x) (csrmatrix-ncols a)) (fx= (f64-vec-len y) (csrmatrix-nrows a)))
+        (spop-apply-runs op x y 0)
+        y)))
 
-  ;; Computes y = A x into a fresh unique buffer for a validated SpOp.
+  ;; Computes y = A x into a fresh unique buffer for a validated SpOp (returns empty vec on shape mismatch).
   (def spop-apply-fresh ((op SpOp) (x &f64-vec)) -> !f64-vec
-    (spop-apply-runs op x (f64-vec-make (csrmatrix-nrows (spop-a op)) 0.0) 0))
+    (let* ((a (spop-a op)) (nr (csrmatrix-nrows a)))
+      (if (and (fx= (f64-vec-len x) (csrmatrix-ncols a)) (fx>= nr 0) (fx<= nr (sparse-max-dim)))
+        (spop-apply-runs op x (f64-vec-make nr 0.0) 0)
+        (f64-vec-make 0 0.0))))
 
   ;; Validates structure and operand shape shared by both SpMV entry points.
   (def- spmv-precheck ((a CsrMatrix) (x f64-vec)) -> (res/Result i64 str)

@@ -192,23 +192,34 @@
            (if (struct-cur-done-p ap cur 0 n) (if (fx= has-z 0) 2 1) -1)
            (sym-fast-scan ap ai ad cur i1 n (i32-vec-ref ap i1) (i32-vec-ref ap (fx+ i1 1)) has-z))))))
 
+  ;; Validates square CSR header, monotone indptr, and column bounds in [0, n) before fast-path scans.
+  (def- csr-sq-ok? ((a sp/CsrMatrix)) -> bool
+    (let* ((n (sp/csrmatrix-nrows a)) (ap (sp/csrmatrix-indptr a))
+           (ai (sp/csrmatrix-indices a)) (nnz (f64-vec-len (sp/csrmatrix-data a))))
+      (and (fx>= n 0) (fx<= n (hard-max-dim)) (fx= n (sp/csrmatrix-ncols a))
+           (fx= (i32-vec-len ap) (fx+ n 1)) (fx= (i32-vec-len ai) nnz)
+           (fx= (i32-vec-ref ap 0) 0) (fx= (i32-vec-ref ap n) nnz)
+           (csc-mono-ok ap 1 n) (csc-rows-ok ai 0 nnz n))))
+
   ;; Checks symmetry and presence of explicit zeros in one pass: Ok 2 (sym, no zeros), Ok 1 (sym, has zeros), Ok 0 (not sym).
   (def sparse-is-sym-nz-valid-p ((a sp/CsrMatrix)) -> (res/Result i64 str)
-    (let ((n (sp/csrmatrix-nrows a)))
-      (if (fx<= n 1)
-        (res/Ok (if (and (fx= n 1) (fx> (f64-vec-len (sp/csrmatrix-data a)) 0)
-                         (f64= (f64-vec-ref (sp/csrmatrix-data a) 0) 0.0)) 1 2))
-        (let* ((ap (sp/csrmatrix-indptr a)) (ai (sp/csrmatrix-indices a)) (ad (sp/csrmatrix-data a))
-               ((cur !i32-vec) (init-struct-cur ap (i32-vec-make n 0) 0 n))
-               (rc (sym-fast-scan ap ai ad cur 0 n (i32-vec-ref ap 0) (i32-vec-ref ap 1) 0)))
-          (if (fx>= rc 0)
-            (res/Ok rc)
-            (match (sp/csr-transpose a)
-              ((res/Err e) (res/Err e))
-              ((res/Ok at)
-               (res/Ok (if (sym-rows-loop ap ai ad (sp/csrmatrix-indptr at) (sp/csrmatrix-indices at)
-                                          (sp/csrmatrix-data at) 0 n)
-                         1 0)))))))))
+    (if (not (csr-sq-ok? a))
+      (res/Err "sparse_direct: invalid square CSR")
+      (let ((n (sp/csrmatrix-nrows a)))
+        (if (fx<= n 1)
+          (res/Ok (if (and (fx= n 1) (fx> (f64-vec-len (sp/csrmatrix-data a)) 0)
+                           (f64= (f64-vec-ref (sp/csrmatrix-data a) 0) 0.0)) 1 2))
+          (let* ((ap (sp/csrmatrix-indptr a)) (ai (sp/csrmatrix-indices a)) (ad (sp/csrmatrix-data a))
+                 ((cur !i32-vec) (init-struct-cur ap (i32-vec-make n 0) 0 n))
+                 (rc (sym-fast-scan ap ai ad cur 0 n (i32-vec-ref ap 0) (i32-vec-ref ap 1) 0)))
+            (if (fx>= rc 0)
+              (res/Ok rc)
+              (match (sp/csr-transpose a)
+                ((res/Err e) (res/Err e))
+                ((res/Ok at)
+                 (res/Ok (if (sym-rows-loop ap ai ad (sp/csrmatrix-indptr at) (sp/csrmatrix-indices at)
+                                            (sp/csrmatrix-data at) 0 n)
+                           1 0))))))))))
 
   ;; Checks whether an already-validated square CsrMatrix is numerically symmetric within 1e-12 relative tolerance.
   (def sparse-is-symmetric-valid-p ((a sp/CsrMatrix)) -> (res/Result bool str)
@@ -326,10 +337,16 @@
              (perm-sym-onepass ap ai ad perm invp cur bi bd r1 n
                                (i32-vec-ref ap old-r) (i32-vec-ref ap (fx+ old-r 1)))))))))
 
+  ;; Verifies invp[perm[i]] == i over [i..n) for a validated permutation perm.
+  (def- perm-inv-of? ((perm i32-vec) (invp i32-vec) (i i64) (n i64)) -> bool
+    (or (fx>= i n) (and (fx= (i32-vec-ref invp (i32-vec-ref perm i)) i) (perm-inv-of? perm invp (fx+ i 1) n))))
+
   ;; Fast O(n + nnz) canonical B = P A^T P^T (= P A P^T when A is numerically symmetric) for a validated structurally symmetric A.
   (def sparse-permute-sym-valid ((a sp/CsrMatrix) (perm i32-vec) (invp i32-vec)) -> sp/CsrMatrix
     (let ((n (sp/csrmatrix-nrows a)))
-      (if (fx= n 0)
+      (if (or (fx<= n 0) (not (and (csr-sq-ok? a) (sparse-perm-valid-p perm n)
+                                   (fx= (i32-vec-len invp) n) (perm-inv-of? perm invp 0 n)
+                                   (structurally-symmetric-p a))))
         a
         (let* ((ap (sp/csrmatrix-indptr a))
                (nnz (i32-vec-ref ap n))
@@ -1323,15 +1340,17 @@
                ((cur !i32-vec) (init-struct-cur ap (i32-vec-make n 0) 0 n)))
           (struct-sym-scan ap ai cur 0 n (i32-vec-ref ap 0) (i32-vec-ref ap 1))))))
 
-  ;; Computes AMD ordering on an already-validated structurally symmetric square CSR (zero re-validation, zero gp/gi on sparse!).
+  ;; Computes AMD ordering on a structurally symmetric square CSR (validates structure at entry; zero raises).
   (def sparse-amd-sym-valid ((a sp/CsrMatrix)) -> (res/Result i32-vec str)
-    (let ((n (sp/csrmatrix-nrows a)))
-      (cond
-        ((fx= n 0) (res/Ok (i32-vec-make 0 0)))
-        ((fx= n 1) (res/Ok (i32-vec-make 1 0)))
-        ((all-rows-sparse? (sp/csrmatrix-indptr a) 0 n (fx+ (amd-dense-thresh n) 1))
-         (amd-sym-direct a n))
-        (t (let ((pat (sym-pattern-direct a))) (amd-from-pattern (car pat) (cdr pat) n))))))
+    (if (not (and (csr-sq-ok? a) (structurally-symmetric-p a)))
+      (res/Err "sparse_direct: invalid structurally symmetric CSR")
+      (let ((n (sp/csrmatrix-nrows a)))
+        (cond
+          ((fx= n 0) (res/Ok (i32-vec-make 0 0)))
+          ((fx= n 1) (res/Ok (i32-vec-make 1 0)))
+          ((all-rows-sparse? (sp/csrmatrix-indptr a) 0 n (fx+ (amd-dense-thresh n) 1))
+           (amd-sym-direct a n))
+          (t (let ((pat (sym-pattern-direct a))) (amd-from-pattern (car pat) (cdr pat) n)))))))
 
   ;; Computes AMD ordering on a square CSR, taking the zero-transpose fast path iff structurally symmetric.
   (def sparse-amd-sym ((a sp/CsrMatrix) (lim SparseDirectLimits)) -> (res/Result i32-vec str)
@@ -1568,13 +1587,18 @@
            ((res/Err e) (res/Err e))
            ((res/Ok pr) (res/Ok (cdr pr))))))))
 
-  ;; Computes elimination tree and exact Cholesky column counts on an already-validated structurally symmetric CSR.
+  ;; Computes elimination tree and exact Cholesky column counts on a structurally symmetric CSR (validates bounds; zero raises).
   (def sparse-chol-symbolic-valid ((a sp/CsrMatrix) (lim SparseDirectLimits))
       -> (res/Result (pair i32-vec i32-vec) str)
-    (match (symbolic-from-pattern (sp/csrmatrix-indptr a) (sp/csrmatrix-indices a)
-                                  (sp/csrmatrix-nrows a) (sparse-to-i64 (sparsedirectlimits-max-factor-nnz lim)))
+    (match (sparse-direct-check-limits lim)
       ((res/Err e) (res/Err e))
-      ((res/Ok tup) (res/Ok (cons (at tup 0) (at tup 1))))))
+      ((res/Ok _)
+       (if (not (and (csr-sq-ok? a) (structurally-symmetric-p a)))
+         (res/Err "sparse_direct: invalid structurally symmetric CSR")
+         (match (symbolic-from-pattern (sp/csrmatrix-indptr a) (sp/csrmatrix-indices a)
+                                       (sp/csrmatrix-nrows a) (sparse-to-i64 (sparsedirectlimits-max-factor-nnz lim)))
+           ((res/Err e) (res/Err e))
+           ((res/Ok tup) (res/Ok (cons (at tup 0) (at tup 1)))))))))
 
   ;; Computes elimination tree and exact Cholesky column counts in ONE pass directly on a verified symmetric CSR.
   (def sparse-chol-symbolic-sym ((a sp/CsrMatrix) (lim SparseDirectLimits))
@@ -1605,9 +1629,11 @@
                     (fx+ 1 (i32-vec-ref out i1)) 1)))
         (snlen-go par cc (i32-vec-set out i len) (fx- i 1) n nmx))))
 
-  ;; Builds snlen[0..n) = fundamental supernode length starting at col i, and snlen[n] = max_i cc[i].
+  ;; Builds snlen[0..n) = fundamental supernode length starting at col i, and snlen[n] = max_i cc[i] (empty vec on invalid bounds).
   (def sparse-chol-build-snlen ((par i32-vec) (cc i32-vec) (n i64)) -> i32-vec
-    (snlen-go par cc (i32-vec-make (fx+ n 1) 1) (fx- n 1) n 0))
+    (if (or (fx< n 0) (fx> n (hard-max-dim)) (fx< (i32-vec-len par) n) (fx< (i32-vec-len cc) n))
+      (i32-vec-make 0 0)
+      (snlen-go par cc (i32-vec-make (fx+ n 1) 1) (fx- n 1) n 0)))
 
   ;; ---------------------------------------------------------------------------
   ;; Shared Direct-Solver Utilities (Zero-Stripping, CSC Validation & Etree Reach)

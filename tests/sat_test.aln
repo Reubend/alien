@@ -904,7 +904,18 @@
           (test (fx= (g/gencnf-nvars (g/gen-color 10 1 1 1)) 0) "sat_gen: gen-color rejects impossible edge count")
           (test (fx= (g/gencnf-nvars (g/gen-color 100000 3 1 1)) 0) "sat_gen: gen-color rejects oversized n")
           (test (fx= (g/gencnf-nvars (g/gen-tseitin -1 1)) 0) "sat_gen: gen-tseitin rejects n<3")
-          (test (fx= (g/gencnf-nvars (g/gen-factor 0 15 10)) 0) "sat_gen: gen-factor rejects w<=0"))))
+          (test (fx= (g/gencnf-nvars (g/gen-factor 0 15 10)) 0) "sat_gen: gen-factor rejects w<=0")
+          (test (fx= (len (a/arena-normalize (i32-vec-from-list (list 1)) 1 1)) 0) "sat_arena: arena-normalize rejects unterminated raw")
+          (test (fx= (len (a/arena-normalize (i32-vec-from-list (list 99 0)) 2 1)) 0) "sat_arena: arena-normalize rejects OOB var")
+          (test (fx= (len (a/arena-normalize empty 0 -1)) 0) "sat_arena: arena-normalize rejects n<0")
+          (test (fx= (len (a/arena-new empty 2 nil 100000)) 0) "sat_arena: arena-new rejects empty norm")
+          (test (fx= (len (a/wpush (i32-vec-make 0 0) 258 0 0)) 0) "sat_arena: wpush rejects empty arena")
+          (test (fx= (len (a/bpush (i32-vec-make 0 0) 258 258)) 0) "sat_arena: bpush rejects empty arena")
+          (test (fx= (len (a/ensure-clause (i32-vec-make 0 0) 10)) 0) "sat_arena: ensure-clause rejects empty arena")
+          (test (fx= (len (a/ensure-proof (i32-vec-make 0 0) 10)) 0) "sat_arena: ensure-proof rejects empty arena")
+          (test (fx= (len (a/relayout (i32-vec-make 0 0) 10 10 10)) 0) "sat_arena: relayout rejects empty arena")
+          (test (fx= (len (a/arena-install (i32-vec-make 0 0) empty 0 10)) 0) "sat_arena: arena-install rejects empty arena")
+          (test (fx= (len (a/arena-seed-heap (i32-vec-make 0 0) 1 5 10)) 0) "sat_arena: arena-seed-heap rejects empty arena"))))
 
 ;; Exercises all public surfaces without any I/O capabilities.
 (def main () -> str

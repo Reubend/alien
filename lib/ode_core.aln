@@ -397,18 +397,35 @@
   (def- copy-row ((src f64-vec) (out !f64-vec) (off i64) (k i64) (dim i64)) -> !f64-vec
     (if (fx>= k dim) out (copy-row src (f64-vec-set out (fx+ off k) (f64-vec-ref src k)) off (fx+ k 1) dim)))
 
-  ;; Flattens nrows newest-first rows of dim lanes into row-major order (oldest row first).
-  (def rows-flatten ((rows (list f64-vec)) (nrows i64) (dim i64)) -> f64-vec
-    (flatten-loop rows (f64-vec-make (fx* nrows dim) 0.0) (fx- nrows 1) dim))
+  ;; Validates that rows has exactly left elements, each with at least dim lanes.
+  (def- rows-valid? ((rows (list f64-vec)) (left i64) (dim i64)) -> bool
+    (cond
+      ((null rows) (fx= left 0))
+      ((or (fx<= left 0) (fx< (f64-vec-len (car rows)) dim)) nil)
+      (t (rows-valid? (cdr rows) (fx- left 1) dim))))
 
-  ;; Linear combination sum_j c[j] * vs[j] over a list of n-lane vectors (zero coefficients skipped).
-  (def lincomb ((vs (list f64-vec)) (c f64-vec) (j i64) (acc !f64-vec)) -> !f64-vec
-    (if (or (null vs) (fx>= j (f64-vec-len c)))
+  ;; Flattens nrows newest-first rows of dim lanes into row-major order (oldest row first; empty vec on invalid shape).
+  (def rows-flatten ((rows (list f64-vec)) (nrows i64) (dim i64)) -> f64-vec
+    (if (or (fx<= nrows 0) (fx<= dim 0) (fx> nrows (fx/ 33554432 dim)) (not (rows-valid? rows nrows dim)))
+      (f64-vec-make 0 0.0)
+      (flatten-loop rows (f64-vec-make (fx* nrows dim) 0.0) (fx- nrows 1) dim)))
+
+  ;; Inner unchecked linear combination loop over validated j >= 0 and equal-length vectors.
+  (def- lincomb-go ((vs (list f64-vec)) (c f64-vec) (j i64) (clen i64) (n i64) (acc !f64-vec)) -> !f64-vec
+    (if (or (null vs) (fx>= j clen))
       acc
-      (let ((cj (f64-vec-ref c j)))
-        (if (f64= cj 0.0)
-          (lincomb (cdr vs) c (fx+ j 1) acc)
-          (lincomb (cdr vs) c (fx+ j 1) (f64-vec-axpy cj (car vs) acc))))))
+      (let ((v (car vs)))
+        (if (not (fx= (f64-vec-len v) n))
+          acc
+          (let ((cj (f64-vec-ref c j)))
+            (if (f64= cj 0.0)
+              (lincomb-go (cdr vs) c (fx+ j 1) clen n acc)
+              (lincomb-go (cdr vs) c (fx+ j 1) clen n (f64-vec-axpy cj v acc))))))))
+
+  ;; Linear combination sum_j c[j] * vs[j] over a list of n-lane vectors (zero coefficients skipped; guards j < 0 and length mismatch).
+  (def lincomb ((vs (list f64-vec)) (c f64-vec) (j i64) (acc !f64-vec)) -> !f64-vec
+    (let ((n (f64-vec-len acc)) (clen (f64-vec-len c)))
+      (if (fx< j 0) acc (lincomb-go vs c j clen n acc))))
 
   ;; Single-pass cubic Hermite lane loop matching axpy order h11*fb + (h01*yb + (h10*fa + h00*ya)).
   (def- hermite-loop ((ya f64-vec) (fa f64-vec) (yb f64-vec) (fb f64-vec)
@@ -421,16 +438,18 @@
         (hermite-loop ya fa yb fb h00 h10 h01 h11 (f64-vec-set out i a3) (fx+ i 1) n))))
 
   ;; Cubic Hermite interpolant at t between (ta, ya, fa) and (tb, yb, fb): third-order dense output.
-  ;; Uses the zero-alloc scalar loop for n < 4 and AVX2/FMA3 f64-vec-axpy for n >= 4 (100% bit-exact).
+  ;; Uses the zero-alloc scalar loop for n < 4 and AVX2/FMA3 f64-vec-axpy for n >= 4 (100% bit-exact; empty vec on mismatch).
   (def hermite-eval ((tq f64) (ta f64) (ya f64-vec) (fa f64-vec) (tb f64) (yb f64-vec) (fb f64-vec)) -> f64-vec
-    (let* ((n (f64-vec-len ya))
-           (h (f64- tb ta))
-           (s (f64/ (f64- tq ta) h))
-           (s1 (f64- 1.0 s))
-           (h00 (f64* (f64+ 1.0 (f64* 2.0 s)) (f64* s1 s1)))
-           (h10 (f64* (f64* s (f64* s1 s1)) h))
-           (h01 (f64* (f64* s s) (f64- 3.0 (f64* 2.0 s))))
-           (h11 (f64* (f64* (f64* s s) (f64- s 1.0)) h)))
-      (if (fx< n 4)
-        (hermite-loop ya fa yb fb h00 h10 h01 h11 (f64-vec-make n 0.0) 0 n)
-        (f64-vec-axpy h11 fb (f64-vec-axpy h01 yb (f64-vec-axpy h10 fa (f64-vec-scale ya h00))))))))
+    (let ((n (f64-vec-len ya)))
+      (if (not (and (fx= (f64-vec-len fa) n) (fx= (f64-vec-len yb) n) (fx= (f64-vec-len fb) n)))
+        (f64-vec-make 0 0.0)
+        (let* ((h (f64- tb ta))
+               (s (f64/ (f64- tq ta) h))
+               (s1 (f64- 1.0 s))
+               (h00 (f64* (f64+ 1.0 (f64* 2.0 s)) (f64* s1 s1)))
+               (h10 (f64* (f64* s (f64* s1 s1)) h))
+               (h01 (f64* (f64* s s) (f64- 3.0 (f64* 2.0 s))))
+               (h11 (f64* (f64* (f64* s s) (f64- s 1.0)) h)))
+          (if (fx< n 4)
+            (hermite-loop ya fa yb fb h00 h10 h01 h11 (f64-vec-make n 0.0) 0 n)
+            (f64-vec-axpy h11 fb (f64-vec-axpy h01 yb (f64-vec-axpy h10 fa (f64-vec-scale ya h00))))))))))
