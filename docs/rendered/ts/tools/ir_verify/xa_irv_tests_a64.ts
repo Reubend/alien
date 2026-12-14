@@ -3468,6 +3468,27 @@ function xavA64W6PosCases(): readonly unknown[] {
         [sym("ldp-post"), 29n, 30n, 31n, 2n],
         [sym("ret")]
       ])
+    ],
+    [
+      "a64-pos-cmp-ne-fallthrough-staged-err",
+      true,
+      xavA64Dump("xfn_a64_ne_ub1", [
+        [sym("lbl"), "xfn_a64_ne_ub1"],
+        [sym("stp-pre"), 29n, 30n, 31n, -2n],
+        [sym("mov-rr"), 29n, 31n],
+        [sym("sub-i"), 31n, 31n, 16n],
+        [sym("movz"), 16n, 7n, 0n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("cmp-i"), 0n, 1n],
+        [sym("bcond"), "ne", ".Lskip"],
+        [sym("sub-i"), 1n, 29n, 16n],
+        [sym("bl"), "rt_b_error"],
+        [sym("lbl"), ".Lskip"],
+        [sym("movz"), 0n, 7n, 0n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ])
     ]
   ];
 }

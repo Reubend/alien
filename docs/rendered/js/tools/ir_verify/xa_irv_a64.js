@@ -5885,8 +5885,14 @@ function xavA64RefineBranch(imap, s, e, st) {
         } else if (al_equal(cc, "ne")) {
           const stF0 = (
             ((k >= 0n) && (k < 4096n))
-              ? xavA64StDropSlotFromLd(xavA64StDropSa(st, r), imap, al_wrap((i0 - 2n)), r, true)
-              : st
+              ? xavA64StDropSlotFromLd(
+                xavA64StDropSa(xavA64StWithUbnd(st, r, al_wrap((k + 1n))), r),
+                imap,
+                al_wrap((i0 - 2n)),
+                r,
+                true
+              )
+              : xavA64StWithUbnd(st, r, al_wrap((k + 1n)))
           );
           return [st, ((cloSrc >= 0n) ? xavA64StSetBit(stF0, 11n, xavBit(cloSrc)) : stF0)];
         } else {

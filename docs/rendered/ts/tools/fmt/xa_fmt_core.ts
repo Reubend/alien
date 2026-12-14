@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 144 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 145 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -577,12 +577,16 @@ function xafLastNlIn(src: string, i: bigint, end: bigint, ls: bigint): bigint {
   }
 }
 
-/** Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`). */
-export function xafSkipLitLoop(src: string, i: bigint, n: bigint, term: bigint, ls: bigint): unknown {
+/**
+ * Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+ * non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+ */
+// local
+function xafSkipLitLoopQ(src: string, i: bigint, n: bigint, term: bigint, ls: bigint, q0: bigint): unknown {
   if ((i >= n)) {
     return [null, ((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"), ls];
   } else {
-    const q = bytesFindByteIn(src, i, n, term);
+    const q = ((q0 < i) ? bytesFindByteIn(src, i, n, term) : q0);
     if ((q < 0n)) {
       return [null, ((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"), ls];
     } else {
@@ -594,11 +598,16 @@ export function xafSkipLitLoop(src: string, i: bigint, n: bigint, term: bigint, 
         if ((after >= n)) {
           return [null, ((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"), ls];
         } else {
-          return xafSkipLitLoop(src, after, n, term, ((ls < 0n) ? ls : xafLastNlIn(src, i, after, ls)));
+          return xafSkipLitLoopQ(src, after, n, term, ((ls < 0n) ? ls : xafLastNlIn(src, i, after, ls)), q);
         }
       }
     }
   }
+}
+
+/** Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`). */
+export function xafSkipLitLoop(src: string, i: bigint, n: bigint, term: bigint, ls: bigint): unknown {
+  return xafSkipLitLoopQ(src, i, n, term, ls, -1n);
 }
 
 /** Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase). */

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 144 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -733,12 +733,14 @@ func xafLastNlIn(src string, i int64, end int64, ls int64) int64 {
 	}
 }
 
-// Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
-func xafSkipLitLoop(src string, i int64, n int64, term int64, ls int64) (any, any, any) {
+// Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+// non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+// local
+func xafSkipLitLoopQ(src string, i int64, n int64, term int64, ls int64, q0 int64) (any, any, any) {
 	if (i >= n) {
 		return nil, func() any { if (term == 34) { return "Unterminated string literal" }; return "Unterminated |symbol|" }(), ls
 	} else {
-		q := bytesFindByteIn(src, i, n, term)
+		q := func() any { if (q0 < i) { return bytesFindByteIn(src, i, n, term) }; return q0 }()
 		if (q < 0) {
 			return nil, func() any { if (term == 34) { return "Unterminated string literal" }; return "Unterminated |symbol|" }(), ls
 		} else {
@@ -750,17 +752,23 @@ func xafSkipLitLoop(src string, i int64, n int64, term int64, ls int64) (any, an
 				if (after >= n) {
 					return nil, func() any { if (term == 34) { return "Unterminated string literal" }; return "Unterminated |symbol|" }(), ls
 				} else {
-					return xafSkipLitLoop(
+					return xafSkipLitLoopQ(
 						src,
 						after,
 						n,
 						term,
 						func() any { if (ls < 0) { return ls }; return xafLastNlIn(src, i, after, ls) }(),
+						q,
 					)
 				}
 			}
 		}
 	}
+}
+
+// Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
+func xafSkipLitLoop(src string, i int64, n int64, term int64, ls int64) any {
+	return xafSkipLitLoopQ(src, i, n, term, ls, -1)
 }
 
 // Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase).

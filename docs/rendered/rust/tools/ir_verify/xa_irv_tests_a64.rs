@@ -3555,6 +3555,27 @@ fn xav_a64_w6_pos_cases() -> Vec<Val> {
                 vec![sym("ldp-post"), 29, 30, 31, 2],
                 vec![sym("ret")]
             ])
+        ],
+        vec![
+            "a64-pos-cmp-ne-fallthrough-staged-err",
+            true,
+            xav_a64_dump("xfn_a64_ne_ub1", vec![
+                vec![sym("lbl"), "xfn_a64_ne_ub1"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 16],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("cmp-i"), 0, 1],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("sub-i"), 1, 29, 16],
+                vec![sym("bl"), "rt_b_error"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("movz"), 0, 7, 0],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
         ]
     ]
 }

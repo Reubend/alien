@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 138 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -411,6 +411,8 @@ function xavUbndBranchEdge0(imap: XaiInstVec, s: bigint, e: bigint, l2b: XaiStrI
         return [tblk, r, al_wrap((k + 1n))];
       } else if (al_equal(cc, "e")) {
         return [tblk, r, al_wrap((k + 1n))];
+      } else if (al_equal(cc, "ne")) {
+        return [fallBlk, r, al_wrap((k + 1n))];
       } else {
         return [-1n, -1n, 0n];
       }
@@ -513,6 +515,76 @@ export function xavAmirJtblBoundsErr(ins: readonly unknown[], st: XaiAmirSt, tlb
 }
 
 /**
+ * Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+ * Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+ */
+// local
+function xavAmirRtArityExtBytes(nm: string): bigint {
+  if ((!((al_len(nm) >= 14n) && al_truthy(stringEqAt(nm, 0n, "rt_ext_bytes_"))))) {
+    return -1n;
+  } else if ((al_equal(nm, "rt_ext_bytes_p") ||
+    al_equal(nm, "rt_ext_bytes_from_str") ||
+    al_equal(nm, "rt_ext_bytes_len"))) {
+    return 1n;
+  } else if ((al_equal(nm, "rt_ext_bytes_u8_at") ||
+    al_equal(nm, "rt_ext_bytes_u16_at") ||
+    al_equal(nm, "rt_ext_bytes_u32_at") ||
+    al_equal(nm, "rt_ext_bytes_i64_at") ||
+    al_equal(nm, "rt_ext_bytes_u64_at") ||
+    al_equal(nm, "rt_ext_bytes_eq"))) {
+    return 2n;
+  } else if ((al_equal(nm, "rt_ext_bytes_slice") ||
+    al_equal(nm, "rt_ext_bytes_to_str") ||
+    al_equal(nm, "rt_ext_bytes_eq_str_at"))) {
+    return 3n;
+  } else if ((al_equal(nm, "rt_ext_bytes_crc32c") ||
+    al_equal(nm, "rt_ext_bytes_cmp_str_range") ||
+    al_equal(nm, "rt_ext_bytes_f32_dot_at") ||
+    al_equal(nm, "rt_ext_bytes_f32_l2_at") ||
+    al_equal(nm, "rt_ext_bytes_f32_dot_at_u") ||
+    al_equal(nm, "rt_ext_bytes_f32_l2_at_u"))) {
+    return 4n;
+  } else {
+    return -1n;
+  }
+}
+
+/**
+ * Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+ * Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+ * `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+ */
+// local
+function xavAmirRtArityMutBytes(nm: string): bigint {
+  if ((!((al_len(nm) >= 14n) && al_truthy(stringEqAt(nm, 0n, "rt_mut_bytes_"))))) {
+    return -1n;
+  } else if ((al_equal(nm, "rt_mut_bytes_p") || al_equal(nm, "rt_mut_bytes_len"))) {
+    return 1n;
+  } else if ((al_equal(nm, "rt_mut_bytes_u8_at") ||
+    al_equal(nm, "rt_mut_bytes_u16_at") ||
+    al_equal(nm, "rt_mut_bytes_u32_at") ||
+    al_equal(nm, "rt_mut_bytes_i64_at"))) {
+    return 2n;
+  } else if ((al_equal(nm, "rt_mut_bytes_set_u8") ||
+    al_equal(nm, "rt_mut_bytes_set_u16") ||
+    al_equal(nm, "rt_mut_bytes_set_u32") ||
+    al_equal(nm, "rt_mut_bytes_set_i64"))) {
+    return 3n;
+  } else if (al_equal(nm, "rt_mut_bytes_fill")) {
+    return 4n;
+  } else if (al_equal(nm, "rt_mut_bytes_copy_from")) {
+    return 5n;
+  } else if ((al_equal(nm, "rt_mut_bytes_swizzle4") ||
+    al_equal(nm, "rt_mut_bytes_color_conv") ||
+    al_equal(nm, "rt_mut_bytes_png_unfilter") ||
+    al_equal(nm, "rt_mut_bytes_yuv420_to_rgba"))) {
+    return 6n;
+  } else {
+    return -1n;
+  }
+}
+
+/**
  * Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
  * Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
  * raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -566,7 +638,7 @@ function xavAmirRtCoreAllowP(lbl: string): boolean {
       }
       case 101n:
       {
-        return al_equal(lbl, "rt_equal_bool");
+        return (al_equal(lbl, "rt_equal_bool") || al_bool((xavAmirRtArityExtBytes(lbl) >= 0n)));
       }
       case 102n:
       {
@@ -631,7 +703,10 @@ function xavAmirRtCoreAllowP(lbl: string): boolean {
           al_equal(lbl, "rt_mul2") ||
           (
             al_equal(lbl, "rt_mul2_fold") ||
-            (al_equal(lbl, "rt_mod2") || al_equal(lbl, "rt_map_get_str_range"))
+            (
+              al_equal(lbl, "rt_mod2") ||
+              (al_equal(lbl, "rt_map_get_str_range") || al_bool((xavAmirRtArityMutBytes(lbl) >= 0n)))
+            )
           )
         );
       }
@@ -770,6 +845,10 @@ function xavAmirRtFfiAllowP(lbl: string): boolean {
           )
         );
       }
+      case 101n:
+      {
+        return al_equal(lbl, "rt_ffi_ext_bytes_wrap");
+      }
       case 102n:
       {
         return (
@@ -779,6 +858,28 @@ function xavAmirRtFfiAllowP(lbl: string): boolean {
             (
               al_equal(lbl, "rt_ffi_f64_dot_ptr_u") ||
               (al_equal(lbl, "rt_ffi_find_json_special") || al_equal(lbl, "rt_ffi_free_buf"))
+            )
+          )
+        );
+      }
+      case 104n:
+      {
+        return (
+          al_equal(lbl, "rt_ffi_handle_new") ||
+          (
+            al_equal(lbl, "rt_ffi_handle_get") ||
+            (
+              al_equal(lbl, "rt_ffi_handle_set") ||
+              (
+                al_equal(lbl, "rt_ffi_handle_take") ||
+                (
+                  al_equal(lbl, "rt_ffi_handle_put") ||
+                  (
+                    al_equal(lbl, "rt_ffi_handle_poison") ||
+                    (al_equal(lbl, "rt_ffi_handle_free") || al_equal(lbl, "rt_ffi_handle_valid_p"))
+                  )
+                )
+              )
             )
           )
         );
@@ -1600,6 +1701,12 @@ function xavAmirRtArityBLo(nm: string, c5: bigint): bigint {
     {
       if ((al_equal(nm, "rt_b_eq") || al_equal(nm, "rt_b_equal") || al_equal(nm, "rt_b_elt"))) {
         return 2n;
+      } else if (al_equal(nm, "rt_b_ext_bytes_f32_beam_search")) {
+        return 4n;
+      } else if (al_equal(nm, "rt_b_ext_bytes_f32_certify_slab")) {
+        return 5n;
+      } else if (al_equal(nm, "rt_b_ext_bytes_f32_dot_batch")) {
+        return 6n;
       } else {
         return -1n;
       }
@@ -2127,6 +2234,14 @@ function xavAmirRtArityFfi(nm: string): bigint {
           return -1n;
         }
       }
+      case 101n:
+      {
+        if (al_equal(nm, "rt_ffi_ext_bytes_wrap")) {
+          return 1n;
+        } else {
+          return -1n;
+        }
+      }
       case 102n:
       {
         if (al_equal(nm, "rt_ffi_free_buf")) {
@@ -2136,6 +2251,21 @@ function xavAmirRtArityFfi(nm: string): bigint {
           al_equal(nm, "rt_ffi_f64_dot_ptr_u") ||
           al_equal(nm, "rt_ffi_find_json_special"))) {
           return 3n;
+        } else {
+          return -1n;
+        }
+      }
+      case 104n:
+      {
+        if ((al_equal(nm, "rt_ffi_handle_new") ||
+          al_equal(nm, "rt_ffi_handle_get") ||
+          al_equal(nm, "rt_ffi_handle_take") ||
+          al_equal(nm, "rt_ffi_handle_poison") ||
+          al_equal(nm, "rt_ffi_handle_free") ||
+          al_equal(nm, "rt_ffi_handle_valid_p"))) {
+          return 1n;
+        } else if ((al_equal(nm, "rt_ffi_handle_set") || al_equal(nm, "rt_ffi_handle_put"))) {
+          return 2n;
         } else {
           return -1n;
         }
@@ -2444,6 +2574,20 @@ function xavAmirRtArity(tgt: string): bigint {
     }
   } else if (((al_len(tgt) >= 9n) && al_truthy(stringEqAt(tgt, 0n, "rt_acr_")))) {
     const ar = xavAmirRtArityAcr(tgt);
+    if ((ar >= 0n)) {
+      return ar;
+    } else {
+      return 6n;
+    }
+  } else if (((al_len(tgt) >= 14n) && al_truthy(stringEqAt(tgt, 0n, "rt_ext_bytes_")))) {
+    const ar = xavAmirRtArityExtBytes(tgt);
+    if ((ar >= 0n)) {
+      return ar;
+    } else {
+      return 6n;
+    }
+  } else if (((al_len(tgt) >= 14n) && al_truthy(stringEqAt(tgt, 0n, "rt_mut_bytes_")))) {
+    const ar = xavAmirRtArityMutBytes(tgt);
     if ((ar >= 0n)) {
       return ar;
     } else {

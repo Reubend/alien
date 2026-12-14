@@ -390,6 +390,82 @@ xav_pol_pos_vscr_ext_cases() ->
                     [21]
                 ]
             )
+        ],
+        [
+            "ext-bytes-pos-strict-unpriv-builtins",
+            true,
+            xav_pol_dump(
+                "xfn_ebpos1",
+                0,
+                [
+                    [0, "xfn_ebpos1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 7, 7],
+                    [9, "rt_ext_bytes_len"],
+                    [4, 7, 7],
+                    [4, 6, 0],
+                    [9, "rt_ext_bytes_u8_at"],
+                    [4, 7, 7],
+                    [9, "rt_mut_bytes_len"],
+                    [4, 7, 7],
+                    [4, 6, 0],
+                    [4, 2, 0],
+                    [9, "rt_mut_bytes_set_u8"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "ext-bytes-pos-ffi-wrap-and-handle-tier-a",
+            nil,
+            xav_pol_dump(
+                "xfn_ebpos2",
+                0,
+                [
+                    [0, "xfn_ebpos2"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 7, 7],
+                    [9, "rt_ffi_ext_bytes_wrap"],
+                    [4, 7, 7],
+                    [9, "rt_ffi_handle_new"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "ubnd-pos-cmp-jne-fallthrough-staged-err",
+            true,
+            xav_pol_dump(
+                "xfn_jne_ub1",
+                1,
+                [
+                    [0, "xfn_jne_ub1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [12, 4, 16],
+                    [142, 5, -16, 7],
+                    [10, 7, 1],
+                    [5, "ne", 1],
+                    [14, 6, 5, -16],
+                    [9, "rt_b_error"],
+                    [0, 1],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
         ]
     ].
 
@@ -727,6 +803,120 @@ xav_pol_neg_vscr_ext_cases() ->
                 ]
             ),
             "thread-context pointer passed in rsi to rt_f16_widen_v"
+        ],
+        [
+            "ext-bytes-neg-internal-resolve-denied",
+            nil,
+            xav_pol_dump(
+                "xfn_ebneg1",
+                0,
+                [
+                    [0, "xfn_ebneg1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 7, 7],
+                    [9, "rt_ext_bytes_resolve"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "non-user-callable runtime routine: rt_ext_bytes_resolve"
+        ],
+        [
+            "mut-bytes-neg-internal-resolve-denied",
+            nil,
+            xav_pol_dump(
+                "xfn_ebneg2",
+                0,
+                [
+                    [0, "xfn_ebneg2"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 7, 7],
+                    [9, "rt_mut_bytes_resolve"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "non-user-callable runtime routine: rt_mut_bytes_resolve"
+        ],
+        [
+            "ext-bytes-neg-ffi-wrap-strict-unpriv",
+            true,
+            xav_pol_dump(
+                "xfn_ebneg3",
+                0,
+                [
+                    [0, "xfn_ebneg3"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 7, 7],
+                    [9, "rt_ffi_ext_bytes_wrap"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_ext_bytes_wrap"
+        ],
+        [
+            "ext-bytes-neg-ffi-handle-strict-unpriv",
+            true,
+            xav_pol_dump(
+                "xfn_ebneg4",
+                0,
+                [
+                    [0, "xfn_ebneg4"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [4, 7, 7],
+                    [9, "rt_ffi_handle_new"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_handle_new"
+        ],
+        [
+            "ext-bytes-neg-f32-dot-u-raw-rax-gc-slot",
+            true,
+            xav_pol_dump(
+                "xfn_ebneg5",
+                1,
+                [
+                    [0, "xfn_ebneg5"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [12, 4, 16],
+                    [142, 5, -16, 7],
+                    [4, 7, 7],
+                    [4, 6, 0],
+                    [4, 2, 7],
+                    [4, 1, 0],
+                    [9, "rt_ext_bytes_f32_dot_at_u"],
+                    [3, 5, -16, 0],
+                    [4, 7, 7],
+                    [4, 6, 7],
+                    [9, "rt_b_cons"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
         ]
     ].
 

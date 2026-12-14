@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 136 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 138 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -311,6 +311,8 @@ def xav_ubnd_branch_edge0(imap: XaiInstVec, s: int, e: int, l2b: XaiStrIntMap, f
                 return (tblk, r, al_wrap((k + 1)))
             elif al_equal(cc, "e"):
                 return (tblk, r, al_wrap((k + 1)))
+            elif al_equal(cc, "ne"):
+                return (fall_blk, r, al_wrap((k + 1)))
             else:
                 return (-1, -1, 0)
 
@@ -396,6 +398,68 @@ def xav_amir_jtbl_bounds_err(ins: list[Any], st: XaiAmirSt, tlbl: str, span: int
     else:
         return ""
 
+# Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+# Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+# local
+def xav_amir_rt_arity_ext_bytes(nm: str) -> int:
+    if (not ((al_len(nm) >= 14) and al_truthy(string_eq_at(nm, 0, "rt_ext_bytes_")))):
+        return -1
+    elif (al_equal(nm, "rt_ext_bytes_p") or
+        al_equal(nm, "rt_ext_bytes_from_str") or
+        al_equal(nm, "rt_ext_bytes_len")):
+        return 1
+    elif (al_equal(nm, "rt_ext_bytes_u8_at") or
+        al_equal(nm, "rt_ext_bytes_u16_at") or
+        al_equal(nm, "rt_ext_bytes_u32_at") or
+        al_equal(nm, "rt_ext_bytes_i64_at") or
+        al_equal(nm, "rt_ext_bytes_u64_at") or
+        al_equal(nm, "rt_ext_bytes_eq")):
+        return 2
+    elif (al_equal(nm, "rt_ext_bytes_slice") or
+        al_equal(nm, "rt_ext_bytes_to_str") or
+        al_equal(nm, "rt_ext_bytes_eq_str_at")):
+        return 3
+    elif (al_equal(nm, "rt_ext_bytes_crc32c") or
+        al_equal(nm, "rt_ext_bytes_cmp_str_range") or
+        al_equal(nm, "rt_ext_bytes_f32_dot_at") or
+        al_equal(nm, "rt_ext_bytes_f32_l2_at") or
+        al_equal(nm, "rt_ext_bytes_f32_dot_at_u") or
+        al_equal(nm, "rt_ext_bytes_f32_l2_at_u")):
+        return 4
+    else:
+        return -1
+
+# Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+# Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+# `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+# local
+def xav_amir_rt_arity_mut_bytes(nm: str) -> int:
+    if (not ((al_len(nm) >= 14) and al_truthy(string_eq_at(nm, 0, "rt_mut_bytes_")))):
+        return -1
+    elif (al_equal(nm, "rt_mut_bytes_p") or al_equal(nm, "rt_mut_bytes_len")):
+        return 1
+    elif (al_equal(nm, "rt_mut_bytes_u8_at") or
+        al_equal(nm, "rt_mut_bytes_u16_at") or
+        al_equal(nm, "rt_mut_bytes_u32_at") or
+        al_equal(nm, "rt_mut_bytes_i64_at")):
+        return 2
+    elif (al_equal(nm, "rt_mut_bytes_set_u8") or
+        al_equal(nm, "rt_mut_bytes_set_u16") or
+        al_equal(nm, "rt_mut_bytes_set_u32") or
+        al_equal(nm, "rt_mut_bytes_set_i64")):
+        return 3
+    elif al_equal(nm, "rt_mut_bytes_fill"):
+        return 4
+    elif al_equal(nm, "rt_mut_bytes_copy_from"):
+        return 5
+    elif (al_equal(nm, "rt_mut_bytes_swizzle4") or
+        al_equal(nm, "rt_mut_bytes_color_conv") or
+        al_equal(nm, "rt_mut_bytes_png_unfilter") or
+        al_equal(nm, "rt_mut_bytes_yuv420_to_rgba")):
+        return 6
+    else:
+        return -1
+
 # Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
 # Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
 # raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -439,7 +503,7 @@ def xav_amir_rt_core_allow_p(lbl: str) -> bool:
         elif al_equal(__xar_case_k, 100):
             return (al_equal(lbl, "rt_div_zero") or al_equal(lbl, "rt_div2"))
         elif al_equal(__xar_case_k, 101):
-            return al_equal(lbl, "rt_equal_bool")
+            return (al_equal(lbl, "rt_equal_bool") or al_bool((xav_amir_rt_arity_ext_bytes(lbl) >= 0)))
         elif al_equal(__xar_case_k, 102):
             return (
                 al_equal(lbl, "rt_fx_ovf") or
@@ -496,7 +560,10 @@ def xav_amir_rt_core_allow_p(lbl: str) -> bool:
                 al_equal(lbl, "rt_mul2") or
                 (
                     al_equal(lbl, "rt_mul2_fold") or
-                    (al_equal(lbl, "rt_mod2") or al_equal(lbl, "rt_map_get_str_range"))
+                    (
+                        al_equal(lbl, "rt_mod2") or
+                        (al_equal(lbl, "rt_map_get_str_range") or al_bool((xav_amir_rt_arity_mut_bytes(lbl) >= 0)))
+                    )
                 )
             )
         elif al_equal(__xar_case_k, 110):
@@ -604,6 +671,8 @@ def xav_amir_rt_ffi_allow_p(lbl: str) -> bool:
                     )
                 )
             )
+        elif al_equal(__xar_case_k, 101):
+            return al_equal(lbl, "rt_ffi_ext_bytes_wrap")
         elif al_equal(__xar_case_k, 102):
             return (
                 al_equal(lbl, "rt_ffi_f64_dot_norm_ptr") or
@@ -612,6 +681,26 @@ def xav_amir_rt_ffi_allow_p(lbl: str) -> bool:
                     (
                         al_equal(lbl, "rt_ffi_f64_dot_ptr_u") or
                         (al_equal(lbl, "rt_ffi_find_json_special") or al_equal(lbl, "rt_ffi_free_buf"))
+                    )
+                )
+            )
+        elif al_equal(__xar_case_k, 104):
+            return (
+                al_equal(lbl, "rt_ffi_handle_new") or
+                (
+                    al_equal(lbl, "rt_ffi_handle_get") or
+                    (
+                        al_equal(lbl, "rt_ffi_handle_set") or
+                        (
+                            al_equal(lbl, "rt_ffi_handle_take") or
+                            (
+                                al_equal(lbl, "rt_ffi_handle_put") or
+                                (
+                                    al_equal(lbl, "rt_ffi_handle_poison") or
+                                    (al_equal(lbl, "rt_ffi_handle_free") or al_equal(lbl, "rt_ffi_handle_valid_p"))
+                                )
+                            )
+                        )
                     )
                 )
             )
@@ -1302,6 +1391,12 @@ def xav_amir_rt_arity_b_lo(nm: str, c5: int) -> int:
     elif al_equal(__xar_case_k, 101):
         if (al_equal(nm, "rt_b_eq") or al_equal(nm, "rt_b_equal") or al_equal(nm, "rt_b_elt")):
             return 2
+        elif al_equal(nm, "rt_b_ext_bytes_f32_beam_search"):
+            return 4
+        elif al_equal(nm, "rt_b_ext_bytes_f32_certify_slab"):
+            return 5
+        elif al_equal(nm, "rt_b_ext_bytes_f32_dot_batch"):
+            return 6
         else:
             return -1
     elif al_equal(__xar_case_k, 102):
@@ -1762,6 +1857,11 @@ def xav_amir_rt_arity_ffi(nm: str) -> int:
                 return 5
             else:
                 return -1
+        elif al_equal(__xar_case_k, 101):
+            if al_equal(nm, "rt_ffi_ext_bytes_wrap"):
+                return 1
+            else:
+                return -1
         elif al_equal(__xar_case_k, 102):
             if al_equal(nm, "rt_ffi_free_buf"):
                 return 2
@@ -1770,6 +1870,18 @@ def xav_amir_rt_arity_ffi(nm: str) -> int:
                 al_equal(nm, "rt_ffi_f64_dot_ptr_u") or
                 al_equal(nm, "rt_ffi_find_json_special")):
                 return 3
+            else:
+                return -1
+        elif al_equal(__xar_case_k, 104):
+            if (al_equal(nm, "rt_ffi_handle_new") or
+                al_equal(nm, "rt_ffi_handle_get") or
+                al_equal(nm, "rt_ffi_handle_take") or
+                al_equal(nm, "rt_ffi_handle_poison") or
+                al_equal(nm, "rt_ffi_handle_free") or
+                al_equal(nm, "rt_ffi_handle_valid_p")):
+                return 1
+            elif (al_equal(nm, "rt_ffi_handle_set") or al_equal(nm, "rt_ffi_handle_put")):
+                return 2
             else:
                 return -1
         elif al_equal(__xar_case_k, 105):
@@ -2026,6 +2138,18 @@ def xav_amir_rt_arity(tgt: str) -> int:
             return 6
     elif ((al_len(tgt) >= 9) and al_truthy(string_eq_at(tgt, 0, "rt_acr_"))):
         ar = xav_amir_rt_arity_acr(tgt)
+        if (ar >= 0):
+            return ar
+        else:
+            return 6
+    elif ((al_len(tgt) >= 14) and al_truthy(string_eq_at(tgt, 0, "rt_ext_bytes_"))):
+        ar = xav_amir_rt_arity_ext_bytes(tgt)
+        if (ar >= 0):
+            return ar
+        else:
+            return 6
+    elif ((al_len(tgt) >= 14) and al_truthy(string_eq_at(tgt, 0, "rt_mut_bytes_"))):
+        ar = xav_amir_rt_arity_mut_bytes(tgt)
         if (ar >= 0):
             return ar
         else:

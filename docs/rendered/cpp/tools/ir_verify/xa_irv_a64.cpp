@@ -4500,14 +4500,14 @@ inline std::string al_read_file(const std::string&) { return {}; }
           const auto st_f0 = [&]() -> AlVal {
             if ((k >= int64_t{0}) && (k < int64_t{4096})) {
               return xav_a64_st_drop_slot_from_ld(
-                xav_a64_st_drop_sa(st, r),
+                xav_a64_st_drop_sa(xav_a64_st_with_ubnd(st, r, al_fx_add(k, int64_t{1})), r),
                 imap,
                 al_fx_sub(i0, int64_t{2}),
                 r,
                 true
               );
             } else {
-              return st;
+              return xav_a64_st_with_ubnd(st, r, al_fx_add(k, int64_t{1}));
             }
           }();
           return std::make_tuple(st, al_if((clo_src >= int64_t{0}), [&]() { return xav_a64_st_set_bit(st_f0, int64_t{11}, xav_bit(clo_src)); }, [&]() { return st_f0; }));

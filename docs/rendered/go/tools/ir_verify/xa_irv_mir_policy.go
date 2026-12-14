@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 138 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -541,6 +541,8 @@ func xavUbndBranchEdge0(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fal
 				return tblk, r, alWrap((k + 1))
 			} else if alEqual(cc, "e") {
 				return tblk, r, alWrap((k + 1))
+			} else if alEqual(cc, "ne") {
+				return fallBlk, r, alWrap((k + 1))
 			} else {
 				return -1, -1, 0
 			}
@@ -643,6 +645,72 @@ func xavAmirJtblBoundsErr(ins []any, st XaiAmirSt, tlbl string, span int64, fnNa
 	}
 }
 
+// Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+// Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+// local
+func xavAmirRtArityExtBytes(nm string) int64 {
+	if (!((alLen(nm) >= 14) && alTruthy(stringEqAt(nm, 0, "rt_ext_bytes_")))) {
+		return -1
+	} else if (alEqual(nm, "rt_ext_bytes_p") ||
+		alEqual(nm, "rt_ext_bytes_from_str") ||
+		alEqual(nm, "rt_ext_bytes_len")) {
+		return 1
+	} else if (alEqual(nm, "rt_ext_bytes_u8_at") ||
+		alEqual(nm, "rt_ext_bytes_u16_at") ||
+		alEqual(nm, "rt_ext_bytes_u32_at") ||
+		alEqual(nm, "rt_ext_bytes_i64_at") ||
+		alEqual(nm, "rt_ext_bytes_u64_at") ||
+		alEqual(nm, "rt_ext_bytes_eq")) {
+		return 2
+	} else if (alEqual(nm, "rt_ext_bytes_slice") ||
+		alEqual(nm, "rt_ext_bytes_to_str") ||
+		alEqual(nm, "rt_ext_bytes_eq_str_at")) {
+		return 3
+	} else if (alEqual(nm, "rt_ext_bytes_crc32c") ||
+		alEqual(nm, "rt_ext_bytes_cmp_str_range") ||
+		alEqual(nm, "rt_ext_bytes_f32_dot_at") ||
+		alEqual(nm, "rt_ext_bytes_f32_l2_at") ||
+		alEqual(nm, "rt_ext_bytes_f32_dot_at_u") ||
+		alEqual(nm, "rt_ext_bytes_f32_l2_at_u")) {
+		return 4
+	} else {
+		return -1
+	}
+}
+
+// Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+// Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+// `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+// local
+func xavAmirRtArityMutBytes(nm string) int64 {
+	if (!((alLen(nm) >= 14) && alTruthy(stringEqAt(nm, 0, "rt_mut_bytes_")))) {
+		return -1
+	} else if (alEqual(nm, "rt_mut_bytes_p") || alEqual(nm, "rt_mut_bytes_len")) {
+		return 1
+	} else if (alEqual(nm, "rt_mut_bytes_u8_at") ||
+		alEqual(nm, "rt_mut_bytes_u16_at") ||
+		alEqual(nm, "rt_mut_bytes_u32_at") ||
+		alEqual(nm, "rt_mut_bytes_i64_at")) {
+		return 2
+	} else if (alEqual(nm, "rt_mut_bytes_set_u8") ||
+		alEqual(nm, "rt_mut_bytes_set_u16") ||
+		alEqual(nm, "rt_mut_bytes_set_u32") ||
+		alEqual(nm, "rt_mut_bytes_set_i64")) {
+		return 3
+	} else if alEqual(nm, "rt_mut_bytes_fill") {
+		return 4
+	} else if alEqual(nm, "rt_mut_bytes_copy_from") {
+		return 5
+	} else if (alEqual(nm, "rt_mut_bytes_swizzle4") ||
+		alEqual(nm, "rt_mut_bytes_color_conv") ||
+		alEqual(nm, "rt_mut_bytes_png_unfilter") ||
+		alEqual(nm, "rt_mut_bytes_yuv420_to_rgba")) {
+		return 6
+	} else {
+		return -1
+	}
+}
+
 // Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
 // Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
 // raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -672,7 +740,7 @@ func xavAmirRtCoreAllowP(lbl string) bool {
 		case 100:
 			return (alEqual(lbl, "rt_div_zero") || alEqual(lbl, "rt_div2"))
 		case 101:
-			return alEqual(lbl, "rt_equal_bool")
+			return (alEqual(lbl, "rt_equal_bool") || (xavAmirRtArityExtBytes(lbl) >= 0))
 		case 102:
 			return (alEqual(lbl, "rt_fx_ovf") ||
 				alEqual(lbl, "rt_f64_both") ||
@@ -699,7 +767,8 @@ func xavAmirRtCoreAllowP(lbl string) bool {
 			return (alEqual(lbl, "rt_mul2") ||
 				alEqual(lbl, "rt_mul2_fold") ||
 				alEqual(lbl, "rt_mod2") ||
-				alEqual(lbl, "rt_map_get_str_range"))
+				alEqual(lbl, "rt_map_get_str_range") ||
+				(xavAmirRtArityMutBytes(lbl) >= 0))
 		case 110:
 			return alEqual(lbl, "rt_neg")
 		case 114:
@@ -770,12 +839,23 @@ func xavAmirRtFfiAllowP(lbl string) bool {
 				alEqual(lbl, "rt_ffi_clear_last_err") ||
 				alEqual(lbl, "rt_ffi_copy_at") ||
 				alEqual(lbl, "rt_ffi_cstr_to_val"))
+		case 101:
+			return alEqual(lbl, "rt_ffi_ext_bytes_wrap")
 		case 102:
 			return (alEqual(lbl, "rt_ffi_f64_dot_norm_ptr") ||
 				alEqual(lbl, "rt_ffi_f64_dot_ptr") ||
 				alEqual(lbl, "rt_ffi_f64_dot_ptr_u") ||
 				alEqual(lbl, "rt_ffi_find_json_special") ||
 				alEqual(lbl, "rt_ffi_free_buf"))
+		case 104:
+			return (alEqual(lbl, "rt_ffi_handle_new") ||
+				alEqual(lbl, "rt_ffi_handle_get") ||
+				alEqual(lbl, "rt_ffi_handle_set") ||
+				alEqual(lbl, "rt_ffi_handle_take") ||
+				alEqual(lbl, "rt_ffi_handle_put") ||
+				alEqual(lbl, "rt_ffi_handle_poison") ||
+				alEqual(lbl, "rt_ffi_handle_free") ||
+				alEqual(lbl, "rt_ffi_handle_valid_p"))
 		case 105:
 			return alEqual(lbl, "rt_ffi_i64_to_val")
 		case 109:
@@ -1385,6 +1465,12 @@ func xavAmirRtArityBLo(nm string, c5 int64) int64 {
 	case 101:
 		if (alEqual(nm, "rt_b_eq") || alEqual(nm, "rt_b_equal") || alEqual(nm, "rt_b_elt")) {
 			return 2
+		} else if alEqual(nm, "rt_b_ext_bytes_f32_beam_search") {
+			return 4
+		} else if alEqual(nm, "rt_b_ext_bytes_f32_certify_slab") {
+			return 5
+		} else if alEqual(nm, "rt_b_ext_bytes_f32_dot_batch") {
+			return 6
 		} else {
 			return -1
 		}
@@ -1871,6 +1957,12 @@ func xavAmirRtArityFfi(nm string) int64 {
 			} else {
 				return -1
 			}
+		case 101:
+			if alEqual(nm, "rt_ffi_ext_bytes_wrap") {
+				return 1
+			} else {
+				return -1
+			}
 		case 102:
 			if alEqual(nm, "rt_ffi_free_buf") {
 				return 2
@@ -1879,6 +1971,19 @@ func xavAmirRtArityFfi(nm string) int64 {
 				alEqual(nm, "rt_ffi_f64_dot_ptr_u") ||
 				alEqual(nm, "rt_ffi_find_json_special")) {
 				return 3
+			} else {
+				return -1
+			}
+		case 104:
+			if (alEqual(nm, "rt_ffi_handle_new") ||
+				alEqual(nm, "rt_ffi_handle_get") ||
+				alEqual(nm, "rt_ffi_handle_take") ||
+				alEqual(nm, "rt_ffi_handle_poison") ||
+				alEqual(nm, "rt_ffi_handle_free") ||
+				alEqual(nm, "rt_ffi_handle_valid_p")) {
+				return 1
+			} else if (alEqual(nm, "rt_ffi_handle_set") || alEqual(nm, "rt_ffi_handle_put")) {
+				return 2
 			} else {
 				return -1
 			}
@@ -2158,6 +2263,20 @@ func xavAmirRtArity(tgt string) int64 {
 		}
 	} else if ((alLen(tgt) >= 9) && alTruthy(stringEqAt(tgt, 0, "rt_acr_"))) {
 		ar := xavAmirRtArityAcr(tgt)
+		if (ar >= 0) {
+			return ar
+		} else {
+			return 6
+		}
+	} else if ((alLen(tgt) >= 14) && alTruthy(stringEqAt(tgt, 0, "rt_ext_bytes_"))) {
+		ar := xavAmirRtArityExtBytes(tgt)
+		if (ar >= 0) {
+			return ar
+		} else {
+			return 6
+		}
+	} else if ((alLen(tgt) >= 14) && alTruthy(stringEqAt(tgt, 0, "rt_mut_bytes_"))) {
+		ar := xavAmirRtArityMutBytes(tgt)
 		if (ar >= 0) {
 			return ar
 		} else {

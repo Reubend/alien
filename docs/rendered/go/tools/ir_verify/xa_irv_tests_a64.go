@@ -4547,6 +4547,30 @@ func xavA64W6PosCases() []any {
 				},
 			),
 		},
+		[]any{
+			"a64-pos-cmp-ne-fallthrough-staged-err",
+			true,
+			xavA64Dump(
+				"xfn_a64_ne_ub1",
+				[]any{
+					[]any{alSym("lbl"), "xfn_a64_ne_ub1"},
+					[]any{alSym("stp-pre"), 29, 30, 31, -2},
+					[]any{alSym("mov-rr"), 29, 31},
+					[]any{alSym("sub-i"), 31, 31, 16},
+					[]any{alSym("movz"), 16, 7, 0},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("cmp-i"), 0, 1},
+					[]any{alSym("bcond"), "ne", ".Lskip"},
+					[]any{alSym("sub-i"), 1, 29, 16},
+					[]any{alSym("bl"), "rt_b_error"},
+					[]any{alSym("lbl"), ".Lskip"},
+					[]any{alSym("movz"), 0, 7, 0},
+					[]any{alSym("mov-rr"), 31, 29},
+					[]any{alSym("ldp-post"), 29, 30, 31, 2},
+					[]any{alSym("ret")},
+				},
+			),
+		},
 	}
 }
 

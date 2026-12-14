@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 136 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 138 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_rt_strict_unpriv_p/1, xav_make_rt_tables_opts/1, xav_make_rt_tables_image/0, xav_rt_image_fpx_p/1, xav_rt_allow_priv_isa_p/1, xav_rt_with_allow_priv_isa/1, xav_amir_build_jspan_map/2, xav_ubnd_del_reg/3, xav_ubnd_del_mask/3, xav_ubnd_tighten/4, xav_ubnd_eq_p/4, xav_ubnd_merge/4, xav_ubnd_step_inst/3, xav_ubnd_branch_edge/5, xav_ubnd_mark_edges/5, xav_amir_jtbl_load_site/5, xav_amir_jtbl_bounds_err/6, xav_amir_rt_callable_p/1, xav_amir_rt_strict_unpriv_p/1, xav_amir_clo_strict_unpriv_p/1, xav_amir_strict_cross_unit_lbl_p/2, xav_amir_rt_variadic_p/1, xav_amir_check_mask_regs/10, xav_amir_vec_scratch_size/1, xav_amir_vec_scratch_err/5, xav_amir_call_prov_err/6, xav_amir_ret_prov_err/3, xav_amir_mv_need_mask/1, xav_amir_bsx_nz_p/2, xav_amir_nz_step/6, xav_amir_nz_step_call/3, xav_nz_guard_edge/6, xav_amir_mark_nz_edges/4, xav_amir_clob_spill_p/5, xav_amir_clob_dead_step/11, xav_amir_clob_slot_err/9, xav_amir_clob_dead_err/7, xav_amir_tg_clob_err/5, xav_cfi_has_p/3, xav_cfa_put/5, xav_cfb_put/6, xav_cfm_get/2, xav_cfm_put/3, xav_cfm_merge/2, xav_cfm_eq_p/2, xav_amir_st_cfie/5, xav_amir_st_cfi/4, xav_cfe_en_p/1, xav_amir_st_cfi_of/2, xav_amir_cfi_join/2, xav_amir_cfi_elig_p/2, xav_amir_cfi_mem_key/3, xav_amir_cfi_load_bits/3, xav_amir_cfi_store_map/3, xav_amir_cfi_regs/9, xav_amir_cfi_call/2, xav_amir_cfi_words/8, xav_amir_cfi_env_step/4, xav_amir_cfi_rt_kind/1, xav_amir_cfi_sink_err/3, xav_amir_clo_guard_info/7, xav_amir_mark_clo_edges/3, xav_amir_cfi_env_err/6, xav_amir_arity_need/1, xav_amir_fuel_tick_err/3, xav_amir_entry_edges_err/1]).
 
@@ -323,7 +323,10 @@ xav_ubnd_branch_edge0(Imap, S, E, L2b, FallBlk) ->
                                         true -> {values, Tblk, R, al_wrap((K + 1))};
                                         false -> case (Cc =:= "e") of
                                             true -> {values, Tblk, R, al_wrap((K + 1))};
-                                            false -> {values, -1, -1, 0}
+                                            false -> case (Cc =:= "ne") of
+                                                true -> {values, FallBlk, R, al_wrap((K + 1))};
+                                                false -> {values, -1, -1, 0}
+                                            end
                                         end
                                     end
                                 end
@@ -428,6 +431,80 @@ xav_amir_jtbl_bounds_err(Ins, St, Tlbl, Span, FnName, Idx) ->
         end
     end.
 
+%% Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+%% Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+% local
+% -spec xav_amir_rt_arity_ext_bytes(string()) -> integer().
+xav_amir_rt_arity_ext_bytes(Nm) ->
+    case (not ((al_len(Nm) >= 14) andalso al_truthy(string_eq_at(Nm, 0, "rt_ext_bytes_")))) of
+        true -> -1;
+        false -> case ((Nm =:= "rt_ext_bytes_p") orelse
+            (Nm =:= "rt_ext_bytes_from_str") orelse
+            (Nm =:= "rt_ext_bytes_len")) of
+            true -> 1;
+            false -> case ((Nm =:= "rt_ext_bytes_u8_at") orelse
+                (Nm =:= "rt_ext_bytes_u16_at") orelse
+                (Nm =:= "rt_ext_bytes_u32_at") orelse
+                (Nm =:= "rt_ext_bytes_i64_at") orelse
+                (Nm =:= "rt_ext_bytes_u64_at") orelse
+                (Nm =:= "rt_ext_bytes_eq")) of
+                true -> 2;
+                false -> case ((Nm =:= "rt_ext_bytes_slice") orelse
+                    (Nm =:= "rt_ext_bytes_to_str") orelse
+                    (Nm =:= "rt_ext_bytes_eq_str_at")) of
+                    true -> 3;
+                    false -> case ((Nm =:= "rt_ext_bytes_crc32c") orelse
+                        (Nm =:= "rt_ext_bytes_cmp_str_range") orelse
+                        (Nm =:= "rt_ext_bytes_f32_dot_at") orelse
+                        (Nm =:= "rt_ext_bytes_f32_l2_at") orelse
+                        (Nm =:= "rt_ext_bytes_f32_dot_at_u") orelse
+                        (Nm =:= "rt_ext_bytes_f32_l2_at_u")) of
+                        true -> 4;
+                        false -> -1
+                    end
+                end
+            end
+        end
+    end.
+
+%% Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+%% Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+%% `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+% local
+% -spec xav_amir_rt_arity_mut_bytes(string()) -> integer().
+xav_amir_rt_arity_mut_bytes(Nm) ->
+    case (not ((al_len(Nm) >= 14) andalso al_truthy(string_eq_at(Nm, 0, "rt_mut_bytes_")))) of
+        true -> -1;
+        false -> case ((Nm =:= "rt_mut_bytes_p") orelse (Nm =:= "rt_mut_bytes_len")) of
+            true -> 1;
+            false -> case ((Nm =:= "rt_mut_bytes_u8_at") orelse
+                (Nm =:= "rt_mut_bytes_u16_at") orelse
+                (Nm =:= "rt_mut_bytes_u32_at") orelse
+                (Nm =:= "rt_mut_bytes_i64_at")) of
+                true -> 2;
+                false -> case ((Nm =:= "rt_mut_bytes_set_u8") orelse
+                    (Nm =:= "rt_mut_bytes_set_u16") orelse
+                    (Nm =:= "rt_mut_bytes_set_u32") orelse
+                    (Nm =:= "rt_mut_bytes_set_i64")) of
+                    true -> 3;
+                    false -> case (Nm =:= "rt_mut_bytes_fill") of
+                        true -> 4;
+                        false -> case (Nm =:= "rt_mut_bytes_copy_from") of
+                            true -> 5;
+                            false -> case ((Nm =:= "rt_mut_bytes_swizzle4") orelse
+                                (Nm =:= "rt_mut_bytes_color_conv") orelse
+                                (Nm =:= "rt_mut_bytes_png_unfilter") orelse
+                                (Nm =:= "rt_mut_bytes_yuv420_to_rgba")) of
+                                true -> 6;
+                                false -> -1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
 %% Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
 %% Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
 %% raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -452,7 +529,7 @@ xav_amir_rt_core_allow_p(Lbl) ->
                 98 -> (Lbl =:= "rt_bad_ret");
                 99 -> ((Lbl =:= "rt_call_clo") orelse (Lbl =:= "rt_cmp") orelse (Lbl =:= "rt_cmp_i"));
                 100 -> ((Lbl =:= "rt_div_zero") orelse (Lbl =:= "rt_div2"));
-                101 -> (Lbl =:= "rt_equal_bool");
+                101 -> ((Lbl =:= "rt_equal_bool") orelse (xav_amir_rt_arity_ext_bytes(Lbl) >= 0));
                 102 -> ((Lbl =:= "rt_fx_ovf") orelse
                     (Lbl =:= "rt_f64_both") orelse
                     (Lbl =:= "rt_f64_box") orelse
@@ -475,7 +552,8 @@ xav_amir_rt_core_allow_p(Lbl) ->
                 109 -> ((Lbl =:= "rt_mul2") orelse
                     (Lbl =:= "rt_mul2_fold") orelse
                     (Lbl =:= "rt_mod2") orelse
-                    (Lbl =:= "rt_map_get_str_range"));
+                    (Lbl =:= "rt_map_get_str_range") orelse
+                    (xav_amir_rt_arity_mut_bytes(Lbl) >= 0));
                 110 -> (Lbl =:= "rt_neg");
                 114 -> (Lbl =:= "rt_rem_slot");
                 115 -> ((Lbl =:= "rt_sandbox_fuel_err") orelse
@@ -531,11 +609,20 @@ xav_amir_rt_ffi_allow_p(Lbl) ->
                     (Lbl =:= "rt_ffi_clear_last_err") orelse
                     (Lbl =:= "rt_ffi_copy_at") orelse
                     (Lbl =:= "rt_ffi_cstr_to_val"));
+                101 -> (Lbl =:= "rt_ffi_ext_bytes_wrap");
                 102 -> ((Lbl =:= "rt_ffi_f64_dot_norm_ptr") orelse
                     (Lbl =:= "rt_ffi_f64_dot_ptr") orelse
                     (Lbl =:= "rt_ffi_f64_dot_ptr_u") orelse
                     (Lbl =:= "rt_ffi_find_json_special") orelse
                     (Lbl =:= "rt_ffi_free_buf"));
+                104 -> ((Lbl =:= "rt_ffi_handle_new") orelse
+                    (Lbl =:= "rt_ffi_handle_get") orelse
+                    (Lbl =:= "rt_ffi_handle_set") orelse
+                    (Lbl =:= "rt_ffi_handle_take") orelse
+                    (Lbl =:= "rt_ffi_handle_put") orelse
+                    (Lbl =:= "rt_ffi_handle_poison") orelse
+                    (Lbl =:= "rt_ffi_handle_free") orelse
+                    (Lbl =:= "rt_ffi_handle_valid_p"));
                 105 -> (Lbl =:= "rt_ffi_i64_to_val");
                 109 -> ((Lbl =:= "rt_ffi_memcpy") orelse (Lbl =:= "rt_ffi_memeq") orelse (Lbl =:= "rt_ffi_memset"));
                 110 -> (Lbl =:= "rt_ffi_null_ptr");
@@ -1260,7 +1347,16 @@ xav_amir_rt_arity_b_lo(Nm, C5) ->
         end;
         101 -> case ((Nm =:= "rt_b_eq") orelse (Nm =:= "rt_b_equal") orelse (Nm =:= "rt_b_elt")) of
             true -> 2;
-            false -> -1
+            false -> case (Nm =:= "rt_b_ext_bytes_f32_beam_search") of
+                true -> 4;
+                false -> case (Nm =:= "rt_b_ext_bytes_f32_certify_slab") of
+                    true -> 5;
+                    false -> case (Nm =:= "rt_b_ext_bytes_f32_dot_batch") of
+                        true -> 6;
+                        false -> -1
+                    end
+                end
+            end
         end;
         102 -> case ((Nm =:= "rt_b_functionp") orelse
             (Nm =:= "rt_b_futurep") orelse
@@ -1753,6 +1849,10 @@ xav_amir_rt_arity_ffi(Nm) ->
                         end
                     end
                 end;
+                101 -> case (Nm =:= "rt_ffi_ext_bytes_wrap") of
+                    true -> 1;
+                    false -> -1
+                end;
                 102 -> case (Nm =:= "rt_ffi_free_buf") of
                     true -> 2;
                     false -> case ((Nm =:= "rt_ffi_f64_dot_norm_ptr") orelse
@@ -1760,6 +1860,18 @@ xav_amir_rt_arity_ffi(Nm) ->
                         (Nm =:= "rt_ffi_f64_dot_ptr_u") orelse
                         (Nm =:= "rt_ffi_find_json_special")) of
                         true -> 3;
+                        false -> -1
+                    end
+                end;
+                104 -> case ((Nm =:= "rt_ffi_handle_new") orelse
+                    (Nm =:= "rt_ffi_handle_get") orelse
+                    (Nm =:= "rt_ffi_handle_take") orelse
+                    (Nm =:= "rt_ffi_handle_poison") orelse
+                    (Nm =:= "rt_ffi_handle_free") orelse
+                    (Nm =:= "rt_ffi_handle_valid_p")) of
+                    true -> 1;
+                    false -> case ((Nm =:= "rt_ffi_handle_set") orelse (Nm =:= "rt_ffi_handle_put")) of
+                        true -> 2;
                         false -> -1
                     end
                 end;
@@ -2049,114 +2161,128 @@ xav_amir_rt_arity(Tgt) ->
                         true -> Ar_2;
                         false -> 6
                     end;
-                    false -> case ((al_len(Tgt) >= 9) andalso al_truthy(string_eq_at(Tgt, 0, "rt_fbip_"))) of
-                        true -> case ((al_len(Tgt) >= 13) andalso al_truthy(string_eq_at(Tgt, 8, "ffi_"))) of
-                            true ->
-                                Ar_3 = xav_amir_rt_arity_ffi(("rt_" ++ al_sub(Tgt, 8, al_len(Tgt)))),
-                                case (Ar_3 >= 0) of
-                                    true -> Ar_3;
-                                    false -> 6
-                                end;
-                            false ->
-                                Bn = ("rt_b_" ++ al_sub(Tgt, 8, al_len(Tgt))),
-                                C5_1 = al_at(Bn, 5),
-                                Ar_4 = case (C5_1 < 108) of
-                                    true -> xav_amir_rt_arity_b_lo(Bn, C5_1);
-                                    false -> xav_amir_rt_arity_b_hi(Bn, C5_1)
-                                end,
-                                case (Ar_4 >= 0) of
-                                    true -> Ar_4;
-                                    false -> 6
-                                end
+                    false -> case ((al_len(Tgt) >= 14) andalso al_truthy(string_eq_at(Tgt, 0, "rt_ext_bytes_"))) of
+                        true -> Ar_3 = xav_amir_rt_arity_ext_bytes(Tgt),
+                        case (Ar_3 >= 0) of
+                            true -> Ar_3;
+                            false -> 6
                         end;
-                        false -> case ((Tgt =:= "rt_arena_enter") orelse
-                            (Tgt =:= "rt_arena_exit_mv") orelse
-                            (Tgt =:= "rt_f64_box") orelse
-                            (Tgt =:= "rt_f64_box_slow") orelse
-                            (Tgt =:= "rt_f64_to_str_raw") orelse
-                            (Tgt =:= "rt_sandbox_tick") orelse
-                            (Tgt =:= "rt_freeze_const_globals") orelse
-                            (Tgt =:= "rt_gc_entry") orelse
-                            (Tgt =:= "rt_x64_wr_slow") orelse
-                            (Tgt =:= "rt_prim_oob") orelse
-                            (Tgt =:= "rt_prim_oob_val") orelse
-                            (Tgt =:= "rt_fma_soft_f64") orelse
-                            (Tgt =:= "rt_fma_soft_f32") orelse
-                            (Tgt =:= "rt_fmsub_soft_f64") orelse
-                            (Tgt =:= "rt_fmsub_soft_f32") orelse
-                            (Tgt =:= "rt_soft_f64_floor") orelse
-                            (Tgt =:= "rt_soft_f64_ceil") orelse
-                            (Tgt =:= "rt_soft_f64_trunc") orelse
-                            (Tgt =:= "rt_f32_to_f16")) of
-                            true -> 0;
-                            false -> case ((Tgt =:= "rt_alloc") orelse
-                                (Tgt =:= "rt_alloc_slow") orelse
-                                (Tgt =:= "rt_arena_exit") orelse
-                                (Tgt =:= "rt_unwind_return") orelse
-                                (Tgt =:= "rt_bad_ret") orelse
-                                (Tgt =:= "rt_fatal_str") orelse
-                                (Tgt =:= "rt_w1d_in_nursery") orelse
-                                (Tgt =:= "rt_w1d_vec_writable") orelse
-                                (Tgt =:= "rt_w1d_strbuf_writable") orelse
-                                (Tgt =:= "rt_w1d_hash_seed") orelse
-                                (Tgt =:= "rt_w1d_u64_to_val") orelse
-                                (Tgt =:= "rt_w1d_i64_to_val") orelse
-                                (Tgt =:= "rt_w1d_val_to_low_u64") orelse
-                                (Tgt =:= "rt_f64_unbox") orelse
-                                (Tgt =:= "rt_f64_from_i64_u") orelse
-                                (Tgt =:= "rt_i64_to_val") orelse
-                                (Tgt =:= "rt_u64_to_val") orelse
-                                (Tgt =:= "rt_val_to_i64") orelse
-                                (Tgt =:= "rt_val_to_raw_i64") orelse
-                                (Tgt =:= "rt_neg") orelse
-                                (Tgt =:= "rt_f16_to_f32") orelse
-                                (Tgt =:= "rt_fma_soft_v2f64") orelse
-                                (Tgt =:= "rt_fma_soft_v4f32") orelse
-                                (Tgt =:= "rt_f16_narrow_v") orelse
-                                (Tgt =:= "rt_fbip_reverse") orelse
-                                (Tgt =:= "rt_sb_longjmp") orelse
-                                (Tgt =:= "rt_aead_hw_probe") orelse
-                                (Tgt =:= "rt_aead_aes128_ecb_hw") orelse
-                                (Tgt =:= "rt_aead_aes_ecb_hw") orelse
-                                (Tgt =:= "rt_aead_aes128_cbcmac_hw") orelse
-                                (Tgt =:= "rt_aead_aes128_ctr_hw") orelse
-                                (Tgt =:= "rt_aead_aes128_gcm_hw") orelse
-                                (Tgt =:= "rt_aead_aes256_gcm_hw") orelse
-                                (Tgt =:= "rt_aead_chacha20_avx2")) of
-                                true -> 1;
-                                false -> case ((Tgt =:= "rt_add2") orelse
-                                    (Tgt =:= "rt_add2_fold") orelse
-                                    (Tgt =:= "rt_sub2") orelse
-                                    (Tgt =:= "rt_sub2_fold") orelse
-                                    (Tgt =:= "rt_mul2") orelse
-                                    (Tgt =:= "rt_mul2_fold") orelse
-                                    (Tgt =:= "rt_div2") orelse
-                                    (Tgt =:= "rt_mod2") orelse
-                                    (Tgt =:= "rt_cmp") orelse
-                                    (Tgt =:= "rt_cmp_i") orelse
-                                    (Tgt =:= "rt_equal_bool") orelse
-                                    (Tgt =:= "rt_str_append2") orelse
-                                    (Tgt =:= "rt_rem_slot") orelse
-                                    (Tgt =:= "rt_f64_both") orelse
-                                    (Tgt =:= "rt_arena_unwind_to_depth") orelse
-                                    (Tgt =:= "rt_f16_widen_v") orelse
-                                    (Tgt =:= "rt_cstr_to_num") orelse
-                                    (Tgt =:= "rt_vref_f64s") orelse
-                                    (Tgt =:= "rt_vref_i64s") orelse
-                                    (Tgt =:= "rt_fbip_f64_beam_pop")) of
-                                    true -> 2;
-                                    false -> case ((Tgt =:= "rt_slice_chk") orelse
-                                        (Tgt =:= "rt_str_range_to_str") orelse
-                                        (Tgt =:= "rt_str_range_to_sym") orelse
-                                        (Tgt =:= "rt_crc32c_hw") orelse
-                                        (Tgt =:= "rt_sha256_blocks_shani") orelse
-                                        (Tgt =:= "rt_sha1_blocks_shani")) of
-                                        true -> 3;
-                                        false -> case ((Tgt =:= "rt_map_get_str_range") orelse
-                                            (Tgt =:= "rt_str_range_eq") orelse
-                                            (Tgt =:= "rt_clone_thread")) of
-                                            true -> 4;
+                        false -> case ((al_len(Tgt) >= 14) andalso al_truthy(string_eq_at(Tgt, 0, "rt_mut_bytes_"))) of
+                            true -> Ar_4 = xav_amir_rt_arity_mut_bytes(Tgt),
+                            case (Ar_4 >= 0) of
+                                true -> Ar_4;
+                                false -> 6
+                            end;
+                            false -> case ((al_len(Tgt) >= 9) andalso al_truthy(string_eq_at(Tgt, 0, "rt_fbip_"))) of
+                                true -> case ((al_len(Tgt) >= 13) andalso al_truthy(string_eq_at(Tgt, 8, "ffi_"))) of
+                                    true ->
+                                        Ar_5 = xav_amir_rt_arity_ffi(("rt_" ++ al_sub(Tgt, 8, al_len(Tgt)))),
+                                        case (Ar_5 >= 0) of
+                                            true -> Ar_5;
                                             false -> 6
+                                        end;
+                                    false ->
+                                        Bn = ("rt_b_" ++ al_sub(Tgt, 8, al_len(Tgt))),
+                                        C5_1 = al_at(Bn, 5),
+                                        Ar_6 = case (C5_1 < 108) of
+                                            true -> xav_amir_rt_arity_b_lo(Bn, C5_1);
+                                            false -> xav_amir_rt_arity_b_hi(Bn, C5_1)
+                                        end,
+                                        case (Ar_6 >= 0) of
+                                            true -> Ar_6;
+                                            false -> 6
+                                        end
+                                end;
+                                false -> case ((Tgt =:= "rt_arena_enter") orelse
+                                    (Tgt =:= "rt_arena_exit_mv") orelse
+                                    (Tgt =:= "rt_f64_box") orelse
+                                    (Tgt =:= "rt_f64_box_slow") orelse
+                                    (Tgt =:= "rt_f64_to_str_raw") orelse
+                                    (Tgt =:= "rt_sandbox_tick") orelse
+                                    (Tgt =:= "rt_freeze_const_globals") orelse
+                                    (Tgt =:= "rt_gc_entry") orelse
+                                    (Tgt =:= "rt_x64_wr_slow") orelse
+                                    (Tgt =:= "rt_prim_oob") orelse
+                                    (Tgt =:= "rt_prim_oob_val") orelse
+                                    (Tgt =:= "rt_fma_soft_f64") orelse
+                                    (Tgt =:= "rt_fma_soft_f32") orelse
+                                    (Tgt =:= "rt_fmsub_soft_f64") orelse
+                                    (Tgt =:= "rt_fmsub_soft_f32") orelse
+                                    (Tgt =:= "rt_soft_f64_floor") orelse
+                                    (Tgt =:= "rt_soft_f64_ceil") orelse
+                                    (Tgt =:= "rt_soft_f64_trunc") orelse
+                                    (Tgt =:= "rt_f32_to_f16")) of
+                                    true -> 0;
+                                    false -> case ((Tgt =:= "rt_alloc") orelse
+                                        (Tgt =:= "rt_alloc_slow") orelse
+                                        (Tgt =:= "rt_arena_exit") orelse
+                                        (Tgt =:= "rt_unwind_return") orelse
+                                        (Tgt =:= "rt_bad_ret") orelse
+                                        (Tgt =:= "rt_fatal_str") orelse
+                                        (Tgt =:= "rt_w1d_in_nursery") orelse
+                                        (Tgt =:= "rt_w1d_vec_writable") orelse
+                                        (Tgt =:= "rt_w1d_strbuf_writable") orelse
+                                        (Tgt =:= "rt_w1d_hash_seed") orelse
+                                        (Tgt =:= "rt_w1d_u64_to_val") orelse
+                                        (Tgt =:= "rt_w1d_i64_to_val") orelse
+                                        (Tgt =:= "rt_w1d_val_to_low_u64") orelse
+                                        (Tgt =:= "rt_f64_unbox") orelse
+                                        (Tgt =:= "rt_f64_from_i64_u") orelse
+                                        (Tgt =:= "rt_i64_to_val") orelse
+                                        (Tgt =:= "rt_u64_to_val") orelse
+                                        (Tgt =:= "rt_val_to_i64") orelse
+                                        (Tgt =:= "rt_val_to_raw_i64") orelse
+                                        (Tgt =:= "rt_neg") orelse
+                                        (Tgt =:= "rt_f16_to_f32") orelse
+                                        (Tgt =:= "rt_fma_soft_v2f64") orelse
+                                        (Tgt =:= "rt_fma_soft_v4f32") orelse
+                                        (Tgt =:= "rt_f16_narrow_v") orelse
+                                        (Tgt =:= "rt_fbip_reverse") orelse
+                                        (Tgt =:= "rt_sb_longjmp") orelse
+                                        (Tgt =:= "rt_aead_hw_probe") orelse
+                                        (Tgt =:= "rt_aead_aes128_ecb_hw") orelse
+                                        (Tgt =:= "rt_aead_aes_ecb_hw") orelse
+                                        (Tgt =:= "rt_aead_aes128_cbcmac_hw") orelse
+                                        (Tgt =:= "rt_aead_aes128_ctr_hw") orelse
+                                        (Tgt =:= "rt_aead_aes128_gcm_hw") orelse
+                                        (Tgt =:= "rt_aead_aes256_gcm_hw") orelse
+                                        (Tgt =:= "rt_aead_chacha20_avx2")) of
+                                        true -> 1;
+                                        false -> case ((Tgt =:= "rt_add2") orelse
+                                            (Tgt =:= "rt_add2_fold") orelse
+                                            (Tgt =:= "rt_sub2") orelse
+                                            (Tgt =:= "rt_sub2_fold") orelse
+                                            (Tgt =:= "rt_mul2") orelse
+                                            (Tgt =:= "rt_mul2_fold") orelse
+                                            (Tgt =:= "rt_div2") orelse
+                                            (Tgt =:= "rt_mod2") orelse
+                                            (Tgt =:= "rt_cmp") orelse
+                                            (Tgt =:= "rt_cmp_i") orelse
+                                            (Tgt =:= "rt_equal_bool") orelse
+                                            (Tgt =:= "rt_str_append2") orelse
+                                            (Tgt =:= "rt_rem_slot") orelse
+                                            (Tgt =:= "rt_f64_both") orelse
+                                            (Tgt =:= "rt_arena_unwind_to_depth") orelse
+                                            (Tgt =:= "rt_f16_widen_v") orelse
+                                            (Tgt =:= "rt_cstr_to_num") orelse
+                                            (Tgt =:= "rt_vref_f64s") orelse
+                                            (Tgt =:= "rt_vref_i64s") orelse
+                                            (Tgt =:= "rt_fbip_f64_beam_pop")) of
+                                            true -> 2;
+                                            false -> case ((Tgt =:= "rt_slice_chk") orelse
+                                                (Tgt =:= "rt_str_range_to_str") orelse
+                                                (Tgt =:= "rt_str_range_to_sym") orelse
+                                                (Tgt =:= "rt_crc32c_hw") orelse
+                                                (Tgt =:= "rt_sha256_blocks_shani") orelse
+                                                (Tgt =:= "rt_sha1_blocks_shani")) of
+                                                true -> 3;
+                                                false -> case ((Tgt =:= "rt_map_get_str_range") orelse
+                                                    (Tgt =:= "rt_str_range_eq") orelse
+                                                    (Tgt =:= "rt_clone_thread")) of
+                                                    true -> 4;
+                                                    false -> 6
+                                                end
+                                            end
                                         end
                                     end
                                 end

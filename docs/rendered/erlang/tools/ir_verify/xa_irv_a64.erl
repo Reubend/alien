@@ -3965,8 +3965,15 @@ xav_a64_refine_branch(Imap, S, E, St) ->
 end, St};
                                             false -> case (Cc =:= "ne") of
                                                 true -> StF0_1 = case ((K >= 0) andalso (K < 4096)) of
-                                                    true -> xav_a64_st_drop_slot_from_ld(xav_a64_st_drop_sa(St, R_1), Imap, al_wrap((I0 - 2)), R_1, true);
-                                                    false -> St
+                                                    true ->
+                                                        xav_a64_st_drop_slot_from_ld(
+                                                            xav_a64_st_drop_sa(xav_a64_st_with_ubnd(St, R_1, al_wrap((K + 1))), R_1),
+                                                            Imap,
+                                                            al_wrap((I0 - 2)),
+                                                            R_1,
+                                                            true
+                                                        );
+                                                    false -> xav_a64_st_with_ubnd(St, R_1, al_wrap((K + 1)))
                                                 end,
                                                 {values, St, case (CloSrc >= 0) of
     true -> xav_a64_st_set_bit(StF0_1, 11, xav_bit(CloSrc));

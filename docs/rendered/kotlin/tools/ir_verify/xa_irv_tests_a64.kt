@@ -4338,6 +4338,30 @@ private fun xavA64W6PosCases(): List<Any?> {
                     listOf("ret")
                 )
             )
+        ),
+        listOf(
+            "a64-pos-cmp-ne-fallthrough-staged-err",
+            true,
+            xavA64Dump(
+                "xfn_a64_ne_ub1",
+                listOf(
+                    listOf("lbl", "xfn_a64_ne_ub1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 16L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -16L),
+                    listOf("cmp-i", 0L, 1L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("sub-i", 1L, 29L, 16L),
+                    listOf("bl", "rt_b_error"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("movz", 0L, 7L, 0L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
         )
     )
 }

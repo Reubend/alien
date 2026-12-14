@@ -2693,10 +2693,14 @@ private func xafStHostileNestingAndLinearEmit() -> Any? {
         xafStCheckIdem(sDcall, fold, nil, "") &&
         xafStCheckIdem(sDif, all, nil, "") &&
         xafStCheckIdem(sDmod, fold, nil, ""))
+    let sEscStr = "(def f () \"" + xafStRepeat(60000, "\\n", nil) + "\")\n"
+    let sEscBar = "(def f () |" + xafStRepeat(60000, "\\n", nil) + "|)\n"
+    let okEsc = (xafStCheckIdem(sEscStr, all, nil, "") && xafStCheckIdem(sEscBar, all, nil, ""))
     print(((okLin != nil ? "  [PASS] " : "  [FAIL] ")) + "emit-linear-no-exponential-blowup")
     print(((okLet != nil ? "  [PASS] " : "  [FAIL] ")) + "flatten-let-linear-1500-deep")
     print(((okDeep != nil ? "  [PASS] " : "  [FAIL] ")) + "deep-nesting-45k-no-stack-overflow")
-    return (okLin != nil && okLet != nil && okDeep != nil)
+    print(((okEsc != nil ? "  [PASS] " : "  [FAIL] ")) + "escape-heavy-literals-linear-60k")
+    return (okLin != nil && okLet != nil && okDeep != nil && okEsc != nil)
 }
 
 /// Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
@@ -2732,7 +2736,7 @@ func xafRunSelfTest() -> Any? {
         xafRunWaveT21aSelfTests()
     )
     if ok != nil {
-        print("[PASS] alien-fmt self-test: 311/311 cases passed")
+        print("[PASS] alien-fmt self-test: 312/312 cases passed")
         return 0
     } else {
         print("[FAIL] alien-fmt self-test failed")

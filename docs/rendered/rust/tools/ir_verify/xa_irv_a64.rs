@@ -4025,9 +4025,15 @@ fn xav_a64_refine_branch(imap: Vec<Val>, s: i64, e: i64, st: Vec<Val>) -> (Vec<V
                     ((if (clo_src >= 0) { xav_a64_st_set_bit(st_t1, 11, xav_bit(clo_src)) } else { st_t1 }), st)
                 } else if (cc == "ne") {
                     let st_f0 = if ((k >= 0) && (k < 4096)) {
-                        xav_a64_st_drop_slot_from_ld(xav_a64_st_drop_sa(st, r), imap, al_wrap((i0 - 2)), r, true)
+                        xav_a64_st_drop_slot_from_ld(
+                            xav_a64_st_drop_sa(xav_a64_st_with_ubnd(st, r, al_wrap((k + 1))), r),
+                            imap,
+                            al_wrap((i0 - 2)),
+                            r,
+                            true
+                        )
                     } else {
-                        st
+                        xav_a64_st_with_ubnd(st, r, al_wrap((k + 1)))
                     };
                     (st, (if (clo_src >= 0) { xav_a64_st_set_bit(st_f0, 11, xav_bit(clo_src)) } else { st_f0 }))
                 } else {

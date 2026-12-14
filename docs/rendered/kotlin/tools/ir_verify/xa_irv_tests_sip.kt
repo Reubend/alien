@@ -421,6 +421,82 @@ fun xavPolPosVscrExtCases(): List<Any?> {
                     listOf(21L)
                 )
             )
+        ),
+        listOf(
+            "ext-bytes-pos-strict-unpriv-builtins",
+            true,
+            xavPolDump(
+                "xfn_ebpos1",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_ebpos1"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_ext_bytes_len"),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 0L),
+                    listOf(9L, "rt_ext_bytes_u8_at"),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_mut_bytes_len"),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 0L),
+                    listOf(4L, 2L, 0L),
+                    listOf(9L, "rt_mut_bytes_set_u8"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            )
+        ),
+        listOf(
+            "ext-bytes-pos-ffi-wrap-and-handle-tier-a",
+            null,
+            xavPolDump(
+                "xfn_ebpos2",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_ebpos2"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_ffi_ext_bytes_wrap"),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_ffi_handle_new"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            )
+        ),
+        listOf(
+            "ubnd-pos-cmp-jne-fallthrough-staged-err",
+            true,
+            xavPolDump(
+                "xfn_jne_ub1",
+                1L,
+                listOf(
+                    listOf(0L, "xfn_jne_ub1"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 1L),
+                    listOf(12L, 4L, 16L),
+                    listOf(142L, 5L, -16L, 7L),
+                    listOf(10L, 7L, 1L),
+                    listOf(5L, "ne", 1L),
+                    listOf(14L, 6L, 5L, -16L),
+                    listOf(9L, "rt_b_error"),
+                    listOf(0L, 1L),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            )
         )
     )
 }
@@ -764,6 +840,120 @@ fun xavPolNegVscrExtCases(): List<Any?> {
                 )
             ),
             "thread-context pointer passed in rsi to rt_f16_widen_v"
+        ),
+        listOf(
+            "ext-bytes-neg-internal-resolve-denied",
+            null,
+            xavPolDump(
+                "xfn_ebneg1",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_ebneg1"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_ext_bytes_resolve"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "non-user-callable runtime routine: rt_ext_bytes_resolve"
+        ),
+        listOf(
+            "mut-bytes-neg-internal-resolve-denied",
+            null,
+            xavPolDump(
+                "xfn_ebneg2",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_ebneg2"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_mut_bytes_resolve"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "non-user-callable runtime routine: rt_mut_bytes_resolve"
+        ),
+        listOf(
+            "ext-bytes-neg-ffi-wrap-strict-unpriv",
+            true,
+            xavPolDump(
+                "xfn_ebneg3",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_ebneg3"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_ffi_ext_bytes_wrap"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_ext_bytes_wrap"
+        ),
+        listOf(
+            "ext-bytes-neg-ffi-handle-strict-unpriv",
+            true,
+            xavPolDump(
+                "xfn_ebneg4",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_ebneg4"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(9L, "rt_ffi_handle_new"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_handle_new"
+        ),
+        listOf(
+            "ext-bytes-neg-f32-dot-u-raw-rax-gc-slot",
+            true,
+            xavPolDump(
+                "xfn_ebneg5",
+                1L,
+                listOf(
+                    listOf(0L, "xfn_ebneg5"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 1L),
+                    listOf(12L, 4L, 16L),
+                    listOf(142L, 5L, -16L, 7L),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 0L),
+                    listOf(4L, 2L, 7L),
+                    listOf(4L, 1L, 0L),
+                    listOf(9L, "rt_ext_bytes_f32_dot_at_u"),
+                    listOf(3L, 5L, -16L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 7L),
+                    listOf(9L, "rt_b_cons"),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
         )
     )
 }

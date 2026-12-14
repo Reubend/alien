@@ -3574,9 +3574,15 @@ def xav_a64_refine_branch(imap: list[Any], s: int, e: int, st: list[Any]) -> tup
                     return ((xav_a64_st_set_bit(st_t1, 11, xav_bit(clo_src)) if (clo_src >= 0) else st_t1), st)
                 elif al_equal(cc, "ne"):
                     st_f0 = (
-                        xav_a64_st_drop_slot_from_ld(xav_a64_st_drop_sa(st, r), imap, al_wrap((i0 - 2)), r, True)
+                        xav_a64_st_drop_slot_from_ld(
+                            xav_a64_st_drop_sa(xav_a64_st_with_ubnd(st, r, al_wrap((k + 1))), r),
+                            imap,
+                            al_wrap((i0 - 2)),
+                            r,
+                            True
+                        )
                         if ((k >= 0) and (k < 4096))
-                        else st
+                        else xav_a64_st_with_ubnd(st, r, al_wrap((k + 1)))
                     )
                     return (st, (xav_a64_st_set_bit(st_f0, 11, xav_bit(clo_src)) if (clo_src >= 0) else st_f0))
                 else:

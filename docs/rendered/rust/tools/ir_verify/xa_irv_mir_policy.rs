@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 138 fns, 0 structs | 0 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -430,6 +430,8 @@ fn xav_ubnd_branch_edge0(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, fa
                 (tblk, r, al_wrap((k + 1)))
             } else if (cc == "e") {
                 (tblk, r, al_wrap((k + 1)))
+            } else if (cc == "ne") {
+                (fall_blk, r, al_wrap((k + 1)))
             } else {
                 (-1, -1, 0)
             }
@@ -529,6 +531,70 @@ pub fn xav_amir_jtbl_bounds_err(ins: Vec<Val>, st: XaiAmirSt, tlbl: String, span
     }
 }
 
+/// Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+/// Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+// local
+fn xav_amir_rt_arity_ext_bytes(nm: String) -> i64 {
+    if (!((nm.len() >= 14) && al_truthy(&(string_eq_at(nm, 0, "rt_ext_bytes_"))))) {
+        -1
+    } else if ((nm == "rt_ext_bytes_p") || (nm == "rt_ext_bytes_from_str") || (nm == "rt_ext_bytes_len")) {
+        1
+    } else if ((nm == "rt_ext_bytes_u8_at") ||
+        (nm == "rt_ext_bytes_u16_at") ||
+        (nm == "rt_ext_bytes_u32_at") ||
+        (nm == "rt_ext_bytes_i64_at") ||
+        (nm == "rt_ext_bytes_u64_at") ||
+        (nm == "rt_ext_bytes_eq")) {
+        2
+    } else if ((nm == "rt_ext_bytes_slice") ||
+        (nm == "rt_ext_bytes_to_str") ||
+        (nm == "rt_ext_bytes_eq_str_at")) {
+        3
+    } else if ((nm == "rt_ext_bytes_crc32c") ||
+        (nm == "rt_ext_bytes_cmp_str_range") ||
+        (nm == "rt_ext_bytes_f32_dot_at") ||
+        (nm == "rt_ext_bytes_f32_l2_at") ||
+        (nm == "rt_ext_bytes_f32_dot_at_u") ||
+        (nm == "rt_ext_bytes_f32_l2_at_u")) {
+        4
+    } else {
+        -1
+    }
+}
+
+/// Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+/// Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+/// `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+// local
+fn xav_amir_rt_arity_mut_bytes(nm: String) -> i64 {
+    if (!((nm.len() >= 14) && al_truthy(&(string_eq_at(nm, 0, "rt_mut_bytes_"))))) {
+        -1
+    } else if ((nm == "rt_mut_bytes_p") || (nm == "rt_mut_bytes_len")) {
+        1
+    } else if ((nm == "rt_mut_bytes_u8_at") ||
+        (nm == "rt_mut_bytes_u16_at") ||
+        (nm == "rt_mut_bytes_u32_at") ||
+        (nm == "rt_mut_bytes_i64_at")) {
+        2
+    } else if ((nm == "rt_mut_bytes_set_u8") ||
+        (nm == "rt_mut_bytes_set_u16") ||
+        (nm == "rt_mut_bytes_set_u32") ||
+        (nm == "rt_mut_bytes_set_i64")) {
+        3
+    } else if (nm == "rt_mut_bytes_fill") {
+        4
+    } else if (nm == "rt_mut_bytes_copy_from") {
+        5
+    } else if ((nm == "rt_mut_bytes_swizzle4") ||
+        (nm == "rt_mut_bytes_color_conv") ||
+        (nm == "rt_mut_bytes_png_unfilter") ||
+        (nm == "rt_mut_bytes_yuv420_to_rgba")) {
+        6
+    } else {
+        -1
+    }
+}
+
 /// Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
 /// Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
 /// raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -573,7 +639,7 @@ fn xav_amir_rt_core_allow_p(lbl: String) -> bool {
                 ((lbl == "rt_div_zero") || (lbl == "rt_div2"))
             }
             101 => {
-                (lbl == "rt_equal_bool")
+                ((lbl == "rt_equal_bool") || (xav_amir_rt_arity_ext_bytes(lbl) >= 0))
             }
             102 => {
                 (
@@ -629,7 +695,13 @@ fn xav_amir_rt_core_allow_p(lbl: String) -> bool {
             109 => {
                 (
                     (lbl == "rt_mul2") ||
-                    ((lbl == "rt_mul2_fold") || ((lbl == "rt_mod2") || (lbl == "rt_map_get_str_range")))
+                    (
+                        (lbl == "rt_mul2_fold") ||
+                        (
+                            (lbl == "rt_mod2") ||
+                            ((lbl == "rt_map_get_str_range") || (xav_amir_rt_arity_mut_bytes(lbl) >= 0))
+                        )
+                    )
                 )
             }
             110 => {
@@ -750,6 +822,9 @@ fn xav_amir_rt_ffi_allow_p(lbl: String) -> bool {
                     )
                 )
             }
+            101 => {
+                (lbl == "rt_ffi_ext_bytes_wrap")
+            }
             102 => {
                 (
                     (lbl == "rt_ffi_f64_dot_norm_ptr") ||
@@ -758,6 +833,27 @@ fn xav_amir_rt_ffi_allow_p(lbl: String) -> bool {
                         (
                             (lbl == "rt_ffi_f64_dot_ptr_u") ||
                             ((lbl == "rt_ffi_find_json_special") || (lbl == "rt_ffi_free_buf"))
+                        )
+                    )
+                )
+            }
+            104 => {
+                (
+                    (lbl == "rt_ffi_handle_new") ||
+                    (
+                        (lbl == "rt_ffi_handle_get") ||
+                        (
+                            (lbl == "rt_ffi_handle_set") ||
+                            (
+                                (lbl == "rt_ffi_handle_take") ||
+                                (
+                                    (lbl == "rt_ffi_handle_put") ||
+                                    (
+                                        (lbl == "rt_ffi_handle_poison") ||
+                                        ((lbl == "rt_ffi_handle_free") || (lbl == "rt_ffi_handle_valid_p"))
+                                    )
+                                )
+                            )
                         )
                     )
                 )
@@ -1512,6 +1608,12 @@ fn xav_amir_rt_arity_b_lo(nm: String, c5: i64) -> i64 {
         101 => {
             if ((nm == "rt_b_eq") || (nm == "rt_b_equal") || (nm == "rt_b_elt")) {
                 2
+            } else if (nm == "rt_b_ext_bytes_f32_beam_search") {
+                4
+            } else if (nm == "rt_b_ext_bytes_f32_certify_slab") {
+                5
+            } else if (nm == "rt_b_ext_bytes_f32_dot_batch") {
+                6
             } else {
                 -1
             }
@@ -2013,6 +2115,13 @@ fn xav_amir_rt_arity_ffi(nm: String) -> i64 {
                     -1
                 }
             }
+            101 => {
+                if (nm == "rt_ffi_ext_bytes_wrap") {
+                    1
+                } else {
+                    -1
+                }
+            }
             102 => {
                 if (nm == "rt_ffi_free_buf") {
                     2
@@ -2021,6 +2130,20 @@ fn xav_amir_rt_arity_ffi(nm: String) -> i64 {
                     (nm == "rt_ffi_f64_dot_ptr_u") ||
                     (nm == "rt_ffi_find_json_special")) {
                     3
+                } else {
+                    -1
+                }
+            }
+            104 => {
+                if ((nm == "rt_ffi_handle_new") ||
+                    (nm == "rt_ffi_handle_get") ||
+                    (nm == "rt_ffi_handle_take") ||
+                    (nm == "rt_ffi_handle_poison") ||
+                    (nm == "rt_ffi_handle_free") ||
+                    (nm == "rt_ffi_handle_valid_p")) {
+                    1
+                } else if ((nm == "rt_ffi_handle_set") || (nm == "rt_ffi_handle_put")) {
+                    2
                 } else {
                     -1
                 }
@@ -2313,6 +2436,20 @@ fn xav_amir_rt_arity(tgt: String) -> i64 {
         }
     } else if ((tgt.len() >= 9) && al_truthy(&(string_eq_at(tgt, 0, "rt_acr_")))) {
         let ar = xav_amir_rt_arity_acr(tgt);
+        if (ar >= 0) {
+            ar
+        } else {
+            6
+        }
+    } else if ((tgt.len() >= 14) && al_truthy(&(string_eq_at(tgt, 0, "rt_ext_bytes_")))) {
+        let ar = xav_amir_rt_arity_ext_bytes(tgt);
+        if (ar >= 0) {
+            ar
+        } else {
+            6
+        }
+    } else if ((tgt.len() >= 14) && al_truthy(&(string_eq_at(tgt, 0, "rt_mut_bytes_")))) {
+        let ar = xav_amir_rt_arity_mut_bytes(tgt);
         if (ar >= 0) {
             ar
         } else {

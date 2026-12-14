@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 144 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 145 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -473,12 +473,14 @@ def xaf_last_nl_in(src: str, i: int, end: int, ls: int) -> int:
     else:
         return xaf_last_nl_in(src, al_wrap((nl + 1)), end, al_wrap((nl + 1)))
 
-# Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
-def xaf_skip_lit_loop(src: str, i: int, n: int, term: int, ls: int):
+# Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+# non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+# local
+def xaf_skip_lit_loop_q(src: str, i: int, n: int, term: int, ls: int, q0: int):
     if (i >= n):
         return (None, ("Unterminated string literal" if al_num_eq(term, 34) else "Unterminated |symbol|"), ls)
     else:
-        q = bytes_find_byte_in(src, i, n, term)
+        q = (bytes_find_byte_in(src, i, n, term) if (q0 < i) else q0)
         if (q < 0):
             return (None, ("Unterminated string literal" if al_num_eq(term, 34) else "Unterminated |symbol|"), ls)
         else:
@@ -490,7 +492,11 @@ def xaf_skip_lit_loop(src: str, i: int, n: int, term: int, ls: int):
                 if (after >= n):
                     return (None, ("Unterminated string literal" if al_num_eq(term, 34) else "Unterminated |symbol|"), ls)
                 else:
-                    return xaf_skip_lit_loop(src, after, n, term, (ls if (ls < 0) else xaf_last_nl_in(src, i, after, ls)))
+                    return xaf_skip_lit_loop_q(src, after, n, term, (ls if (ls < 0) else xaf_last_nl_in(src, i, after, ls)), q)
+
+# Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
+def xaf_skip_lit_loop(src: str, i: int, n: int, term: int, ls: int):
+    return xaf_skip_lit_loop_q(src, i, n, term, ls, -1)
 
 # Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase).
 # macro

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 144 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1110,12 +1110,14 @@ template <typename A = AlVal>
   }
 }
 
-/// Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xaf_skip_lit_loop(std::string src, int64_t i, int64_t n, int64_t term, int64_t ls) {
+/// Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+/// non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xaf_skip_lit_loop_q(std::string src, int64_t i, int64_t n, int64_t term, int64_t ls, int64_t q0) {
   if (i >= n) {
     return std::make_tuple(nullptr, ((term == int64_t{34}) ? "Unterminated string literal" : "Unterminated |symbol|"), ls);
   } else {
-    const auto q = bytes_find_byte_in(src, i, n, term);
+    const auto q = al_if((q0 < i), [&]() { return bytes_find_byte_in(src, i, n, term); }, [&]() { return q0; });
     if (q < int64_t{0}) {
       return std::make_tuple(nullptr, ((term == int64_t{34}) ? "Unterminated string literal" : "Unterminated |symbol|"), ls);
     } else {
@@ -1127,17 +1129,23 @@ template <typename A = AlVal>
         if (after >= n) {
           return std::make_tuple(nullptr, ((term == int64_t{34}) ? "Unterminated string literal" : "Unterminated |symbol|"), ls);
         } else {
-          return xaf_skip_lit_loop(
+          return xaf_skip_lit_loop_q(
             src,
             after,
             n,
             term,
-            al_if((ls < int64_t{0}), [&]() { return ls; }, [&]() { return xaf_last_nl_in(src, i, after, ls); })
+            al_if((ls < int64_t{0}), [&]() { return ls; }, [&]() { return xaf_last_nl_in(src, i, after, ls); }),
+            q
           );
         }
       }
     }
   }
+}
+
+/// Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
+[[nodiscard]] AlVal xaf_skip_lit_loop(std::string src, int64_t i, int64_t n, int64_t term, int64_t ls) {
+  return xaf_skip_lit_loop_q(src, i, n, term, ls, int64_t{-1});
 }
 
 /// Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase).
@@ -2289,22 +2297,22 @@ template <typename A = AlVal>
   ));
 }
 
-[[maybe_unused]] static const int xar_init_65 = []() -> int {
+[[maybe_unused]] static const int xar_init_66 = []() -> int {
   (void)(xaf_define_parse_add(nullptr, xaf_parse_add_fast, xaf_parse_loop));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_66 = []() -> int {
+[[maybe_unused]] static const int xar_init_67 = []() -> int {
   (void)(xaf_define_parse_loop(nullptr, xaf_parse_loop, xaf_parse_add_fast));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_67 = []() -> int {
+[[maybe_unused]] static const int xar_init_68 = []() -> int {
   (void)(xaf_define_parse_add(true, xaf_parse_one_add, xaf_parse_one_loop));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_68 = []() -> int {
+[[maybe_unused]] static const int xar_init_69 = []() -> int {
   (void)(xaf_define_parse_loop(true, xaf_parse_one_loop, xaf_parse_one_add));
   return 0;
 }();

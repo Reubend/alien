@@ -4996,6 +4996,30 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
         )
       )
     ),
+    al_list(
+      "a64-pos-cmp-ne-fallthrough-staged-err",
+      true,
+      xav_a64_dump(
+        "xfn_a64_ne_ub1",
+        sexp(
+          sexp(al_sym("lbl"), "xfn_a64_ne_ub1"),
+          sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+          sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+          sexp(al_sym("sub-i"), int64_t{31}, int64_t{31}, int64_t{16}),
+          sexp(al_sym("movz"), int64_t{16}, int64_t{7}, int64_t{0}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("cmp-i"), int64_t{0}, int64_t{1}),
+          sexp(al_sym("bcond"), "ne", ".Lskip"),
+          sexp(al_sym("sub-i"), int64_t{1}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("bl"), "rt_b_error"),
+          sexp(al_sym("lbl"), ".Lskip"),
+          sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+          sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+          sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+          sexp(al_sym("ret"))
+        )
+      )
+    ),
   };
 }
 

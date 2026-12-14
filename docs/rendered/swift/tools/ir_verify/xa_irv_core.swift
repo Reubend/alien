@@ -1342,6 +1342,8 @@ func xavRtI64UnboxP(_ tgt: Any?) -> Any? {
         tgt == "rt_f16_to_f32" ||
         tgt == "rt_b_f64_vec_sum_u" ||
         tgt == "rt_b_f64_vec_dot_u" ||
+        tgt == "rt_ext_bytes_f32_dot_at_u" ||
+        tgt == "rt_ext_bytes_f32_l2_at_u" ||
         tgt == "rt_fma_soft_f64" ||
         tgt == "rt_fma_soft_f32" ||
         tgt == "rt_fmsub_soft_f64" ||
@@ -1462,6 +1464,30 @@ func xavRtStrictNoallocSet() -> XaiStrSet {
             "rt_b_crc32_ieee_u8_vec",
             "rt_b_adler32_update",
             "rt_b_adler32_combine",
+            "rt_ext_bytes_len",
+            "rt_ext_bytes_u8_at",
+            "rt_ext_bytes_u16_at",
+            "rt_ext_bytes_u32_at",
+            "rt_ext_bytes_eq",
+            "rt_ext_bytes_eq_str_at",
+            "rt_ext_bytes_cmp_str_range",
+            "rt_ext_bytes_crc32c",
+            "rt_ext_bytes_f32_dot_at_u",
+            "rt_ext_bytes_f32_l2_at_u",
+            "rt_mut_bytes_len",
+            "rt_mut_bytes_u8_at",
+            "rt_mut_bytes_u16_at",
+            "rt_mut_bytes_u32_at",
+            "rt_mut_bytes_set_u8",
+            "rt_mut_bytes_set_u16",
+            "rt_mut_bytes_set_u32",
+            "rt_mut_bytes_set_i64",
+            "rt_mut_bytes_fill",
+            "rt_mut_bytes_copy_from",
+            "rt_mut_bytes_swizzle4",
+            "rt_mut_bytes_color_conv",
+            "rt_mut_bytes_png_unfilter",
+            "rt_mut_bytes_yuv420_to_rgba",
             "rt_b_bytes_find_json_special",
             "rt_b_bytes_skip_json_ws",
             "rt_b_bytes_find_html_special",

@@ -2927,6 +2927,13 @@ xaf_st_hostile_nesting_and_linear_emit() ->
             end;
         false -> nil
     end,
+    SEscStr = ("(def f () \"" ++ xaf_st_repeat(60000, "\\n", nil) ++ "\")\n"),
+    SEscBar = ("(def f () |" ++ xaf_st_repeat(60000, "\\n", nil) ++ "|)\n"),
+    OkEsc = case al_truthy(xaf_st_check_idem(SEscStr, All, nil, "")) of
+        true ->
+            xaf_st_check_idem(SEscBar, All, nil, "");
+        false -> nil
+    end,
     print(
         (case al_truthy(OkLin) of
             true -> "  [PASS] ";
@@ -2945,9 +2952,19 @@ xaf_st_hostile_nesting_and_linear_emit() ->
             false -> "  [FAIL] "
         end ++ "deep-nesting-45k-no-stack-overflow")
     ),
+    print(
+        (case al_truthy(OkEsc) of
+            true -> "  [PASS] ";
+            false -> "  [FAIL] "
+        end ++ "escape-heavy-literals-linear-60k")
+    ),
     case al_truthy(OkLin) of
         true ->
-            case al_truthy(OkLet) of true -> OkDeep; false -> nil end;
+            case al_truthy(OkLet) of
+                true ->
+                    case al_truthy(OkDeep) of true -> OkEsc; false -> nil end;
+                false -> nil
+            end;
         false -> nil
     end.
 
@@ -2985,7 +3002,7 @@ xaf_run_self_test() ->
     ),
     case al_truthy(Ok) of
         true ->
-            print("[PASS] alien-fmt self-test: 311/311 cases passed"),
+            print("[PASS] alien-fmt self-test: 312/312 cases passed"),
             0;
         false ->
             print("[FAIL] alien-fmt self-test failed"),

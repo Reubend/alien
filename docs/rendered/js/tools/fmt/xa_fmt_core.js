@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 144 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 145 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -601,13 +601,17 @@ function xafLastNlIn(src, i, end, ls) {
   }
 }
 
-/** Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`). */
-/** @param {string} src @param {bigint} i @param {bigint} n @param {bigint} term @param {bigint} ls */
-function xafSkipLitLoop(src, i, n, term, ls) {
+/**
+ * Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+ * non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+ */
+// local
+/** @param {string} src @param {bigint} i @param {bigint} n @param {bigint} term @param {bigint} ls @param {bigint} q0 */
+function xafSkipLitLoopQ(src, i, n, term, ls, q0) {
   if ((i >= n)) {
     return [null, ((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"), ls];
   } else {
-    const q = bytesFindByteIn(src, i, n, term);
+    const q = ((q0 < i) ? bytesFindByteIn(src, i, n, term) : q0);
     if ((q < 0n)) {
       return [null, ((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"), ls];
     } else {
@@ -619,11 +623,17 @@ function xafSkipLitLoop(src, i, n, term, ls) {
         if ((after >= n)) {
           return [null, ((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"), ls];
         } else {
-          return xafSkipLitLoop(src, after, n, term, ((ls < 0n) ? ls : xafLastNlIn(src, i, after, ls)));
+          return xafSkipLitLoopQ(src, after, n, term, ((ls < 0n) ? ls : xafLastNlIn(src, i, after, ls)), q);
         }
       }
     }
   }
+}
+
+/** Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`). */
+/** @param {string} src @param {bigint} i @param {bigint} n @param {bigint} term @param {bigint} ls */
+function xafSkipLitLoop(src, i, n, term, ls) {
+  return xafSkipLitLoopQ(src, i, n, term, ls, -1n);
 }
 
 /** Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase). */

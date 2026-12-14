@@ -419,6 +419,82 @@ pub fn xav_pol_pos_vscr_ext_cases() -> Vec<Val> {
                     vec![21]
                 ]
             )
+        ],
+        vec![
+            "ext-bytes-pos-strict-unpriv-builtins",
+            true,
+            xav_pol_dump(
+                "xfn_ebpos1",
+                0,
+                vec![
+                    vec![0, "xfn_ebpos1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![4, 7, 7],
+                    vec![9, "rt_ext_bytes_len"],
+                    vec![4, 7, 7],
+                    vec![4, 6, 0],
+                    vec![9, "rt_ext_bytes_u8_at"],
+                    vec![4, 7, 7],
+                    vec![9, "rt_mut_bytes_len"],
+                    vec![4, 7, 7],
+                    vec![4, 6, 0],
+                    vec![4, 2, 0],
+                    vec![9, "rt_mut_bytes_set_u8"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "ext-bytes-pos-ffi-wrap-and-handle-tier-a",
+            None,
+            xav_pol_dump(
+                "xfn_ebpos2",
+                0,
+                vec![
+                    vec![0, "xfn_ebpos2"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![4, 7, 7],
+                    vec![9, "rt_ffi_ext_bytes_wrap"],
+                    vec![4, 7, 7],
+                    vec![9, "rt_ffi_handle_new"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "ubnd-pos-cmp-jne-fallthrough-staged-err",
+            true,
+            xav_pol_dump(
+                "xfn_jne_ub1",
+                1,
+                vec![
+                    vec![0, "xfn_jne_ub1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![12, 4, 16],
+                    vec![142, 5, -16, 7],
+                    vec![10, 7, 1],
+                    vec![5, "ne", 1],
+                    vec![14, 6, 5, -16],
+                    vec![9, "rt_b_error"],
+                    vec![0, 1],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
         ]
     ]
 }
@@ -762,6 +838,120 @@ pub fn xav_pol_neg_vscr_ext_cases() -> Vec<Val> {
                 ]
             ),
             "thread-context pointer passed in rsi to rt_f16_widen_v"
+        ],
+        vec![
+            "ext-bytes-neg-internal-resolve-denied",
+            None,
+            xav_pol_dump(
+                "xfn_ebneg1",
+                0,
+                vec![
+                    vec![0, "xfn_ebneg1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![4, 7, 7],
+                    vec![9, "rt_ext_bytes_resolve"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "non-user-callable runtime routine: rt_ext_bytes_resolve"
+        ],
+        vec![
+            "mut-bytes-neg-internal-resolve-denied",
+            None,
+            xav_pol_dump(
+                "xfn_ebneg2",
+                0,
+                vec![
+                    vec![0, "xfn_ebneg2"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![4, 7, 7],
+                    vec![9, "rt_mut_bytes_resolve"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "non-user-callable runtime routine: rt_mut_bytes_resolve"
+        ],
+        vec![
+            "ext-bytes-neg-ffi-wrap-strict-unpriv",
+            true,
+            xav_pol_dump(
+                "xfn_ebneg3",
+                0,
+                vec![
+                    vec![0, "xfn_ebneg3"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![4, 7, 7],
+                    vec![9, "rt_ffi_ext_bytes_wrap"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_ext_bytes_wrap"
+        ],
+        vec![
+            "ext-bytes-neg-ffi-handle-strict-unpriv",
+            true,
+            xav_pol_dump(
+                "xfn_ebneg4",
+                0,
+                vec![
+                    vec![0, "xfn_ebneg4"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![4, 7, 7],
+                    vec![9, "rt_ffi_handle_new"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_handle_new"
+        ],
+        vec![
+            "ext-bytes-neg-f32-dot-u-raw-rax-gc-slot",
+            true,
+            xav_pol_dump(
+                "xfn_ebneg5",
+                1,
+                vec![
+                    vec![0, "xfn_ebneg5"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![12, 4, 16],
+                    vec![142, 5, -16, 7],
+                    vec![4, 7, 7],
+                    vec![4, 6, 0],
+                    vec![4, 2, 7],
+                    vec![4, 1, 0],
+                    vec![9, "rt_ext_bytes_f32_dot_at_u"],
+                    vec![3, 5, -16, 0],
+                    vec![4, 7, 7],
+                    vec![4, 6, 7],
+                    vec![9, "rt_b_cons"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
         ]
     ]
 }

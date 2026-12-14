@@ -3932,7 +3932,19 @@ func xavA64RefineBranch(imap []any, s int64, e int64, st []any) ([]any, []any) {
 					}()
 					return func() any { if (cloSrc >= 0) { return xavA64StSetBit(stT1, 11, xavBit(cloSrc)) }; return stT1 }(), st
 				} else if alEqual(cc, "ne") {
-					stF0 := func() any { if ((k >= 0) && (k < 4096)) { return xavA64StDropSlotFromLd(xavA64StDropSa(st, r), imap, alWrap((i0 - 2)), r, true) }; return st }()
+					stF0 := func() any {
+						if ((k >= 0) && (k < 4096)) {
+							return xavA64StDropSlotFromLd(
+								xavA64StDropSa(xavA64StWithUbnd(st, r, alWrap((k + 1))), r),
+								imap,
+								alWrap((i0 - 2)),
+								r,
+								true,
+							)
+						} else {
+							return xavA64StWithUbnd(st, r, alWrap((k + 1)))
+						}
+					}()
 					return st, func() any { if (cloSrc >= 0) { return xavA64StSetBit(stF0, 11, xavBit(cloSrc)) }; return stF0 }()
 				} else {
 					return st, st

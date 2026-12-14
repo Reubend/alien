@@ -2166,10 +2166,22 @@ fn xaf_st_hostile_nesting_and_linear_emit() -> Val {
     } else {
         None
     };
+    let s_esc_str = concat("(def f () \"", xaf_st_repeat(60000, "\\n", None), "\")\n");
+    let s_esc_bar = concat("(def f () |", xaf_st_repeat(60000, "\\n", None), "|)\n");
+    let ok_esc = if al_truthy(&(xaf_st_check_idem(s_esc_str, all, None, ""))) {
+        xaf_st_check_idem(s_esc_bar, all, None, "")
+    } else {
+        None
+    };
     print(concat((if al_truthy(&(ok_lin)) { "  [PASS] " } else { "  [FAIL] " }), "emit-linear-no-exponential-blowup"));
     print(concat((if al_truthy(&(ok_let)) { "  [PASS] " } else { "  [FAIL] " }), "flatten-let-linear-1500-deep"));
     print(concat((if al_truthy(&(ok_deep)) { "  [PASS] " } else { "  [FAIL] " }), "deep-nesting-45k-no-stack-overflow"));
-    (if al_truthy(&(ok_lin)) { (if al_truthy(&(ok_let)) { ok_deep } else { None }) } else { None })
+    print(concat((if al_truthy(&(ok_esc)) { "  [PASS] " } else { "  [FAIL] " }), "escape-heavy-literals-linear-60k"));
+    if al_truthy(&(ok_lin)) {
+        (if al_truthy(&(ok_let)) { (if al_truthy(&(ok_deep)) { ok_esc } else { None }) } else { None })
+    } else {
+        None
+    }
 }
 
 /// Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
@@ -2205,7 +2217,7 @@ pub fn xaf_run_self_test() -> Val {
         xaf_run_wave_t21a_self_tests()
     );
     if al_truthy(&(ok)) {
-        print("[PASS] alien-fmt self-test: 311/311 cases passed");
+        print("[PASS] alien-fmt self-test: 312/312 cases passed");
         0
     } else {
         print("[FAIL] alien-fmt self-test failed");

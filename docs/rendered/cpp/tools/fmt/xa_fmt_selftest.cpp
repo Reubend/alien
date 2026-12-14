@@ -3365,13 +3365,23 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xaf_st_check_idem(s_dcall, fold, false, "") &&
     xaf_st_check_idem(s_dif, all, false, "") &&
     xaf_st_check_idem(s_dmod, fold, false, ""));
+  const auto s_esc_str = al_cat("(def f () \"", xaf_st_repeat(int64_t{60000}, "\\n", nullptr), "\")\n");
+  const auto s_esc_bar = al_cat("(def f () |", xaf_st_repeat(int64_t{60000}, "\\n", nullptr), "|)\n");
+  const auto ok_esc = (xaf_st_check_idem(s_esc_str, all, false, "") &&
+    xaf_st_check_idem(s_esc_bar, all, false, ""));
   (void)(al_print(al_cat((al_truthy(ok_lin) ? "  [PASS] " : "  [FAIL] "), "emit-linear-no-exponential-blowup")));
   (void)(al_print(al_cat((al_truthy(ok_let) ? "  [PASS] " : "  [FAIL] "), "flatten-let-linear-1500-deep")));
   (void)(al_print(al_cat((al_truthy(ok_deep) ? "  [PASS] " : "  [FAIL] "), "deep-nesting-45k-no-stack-overflow")));
+  (void)(al_print(al_cat((al_truthy(ok_esc) ? "  [PASS] " : "  [FAIL] "), "escape-heavy-literals-linear-60k")));
   return al_and(
     ok_lin,
     [&]() -> AlVal {
-      return al_and(ok_let, [&]() -> AlVal { return ok_deep; });
+      return al_and(
+        ok_let,
+        [&]() -> AlVal {
+          return al_and(ok_deep, [&]() -> AlVal { return ok_esc; });
+        }
+      );
     }
   );
 }
@@ -3409,7 +3419,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xaf_run_wave_t21a_self_tests()
   );
   if (al_truthy(ok)) {
-    (void)(al_print("[PASS] alien-fmt self-test: 311/311 cases passed"));
+    (void)(al_print("[PASS] alien-fmt self-test: 312/312 cases passed"));
     return int64_t{0};
   } else {
     (void)(al_print("[FAIL] alien-fmt self-test failed"));

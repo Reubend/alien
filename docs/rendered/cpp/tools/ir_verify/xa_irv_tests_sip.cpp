@@ -815,6 +815,82 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         )
       )
     ),
+    al_list(
+      "ext-bytes-pos-strict-unpriv-builtins",
+      true,
+      xav_pol_dump(
+        "xfn_ebpos1",
+        int64_t{0},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebpos1"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_ext_bytes_len"),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{4}, int64_t{6}, int64_t{0}),
+          al_list(int64_t{9}, "rt_ext_bytes_u8_at"),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_mut_bytes_len"),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{4}, int64_t{6}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{2}, int64_t{0}),
+          al_list(int64_t{9}, "rt_mut_bytes_set_u8"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "ext-bytes-pos-ffi-wrap-and-handle-tier-a",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ebpos2",
+        int64_t{0},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebpos2"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_ffi_ext_bytes_wrap"),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_ffi_handle_new"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "ubnd-pos-cmp-jne-fallthrough-staged-err",
+      true,
+      xav_pol_dump(
+        "xfn_jne_ub1",
+        int64_t{1},
+        al_list(
+          al_list(int64_t{0}, "xfn_jne_ub1"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{1}),
+          al_list(int64_t{12}, int64_t{4}, int64_t{16}),
+          al_list(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          al_list(int64_t{10}, int64_t{7}, int64_t{1}),
+          al_list(int64_t{5}, "ne", int64_t{1}),
+          al_list(int64_t{14}, int64_t{6}, int64_t{5}, int64_t{-16}),
+          al_list(int64_t{9}, "rt_b_error"),
+          al_list(int64_t{0}, int64_t{1}),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      )
+    ),
   };
 }
 
@@ -1162,6 +1238,120 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         )
       ),
       "thread-context pointer passed in rsi to rt_f16_widen_v"
+    ),
+    al_list(
+      "ext-bytes-neg-internal-resolve-denied",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ebneg1",
+        int64_t{0},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebneg1"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_ext_bytes_resolve"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      ),
+      "non-user-callable runtime routine: rt_ext_bytes_resolve"
+    ),
+    al_list(
+      "mut-bytes-neg-internal-resolve-denied",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ebneg2",
+        int64_t{0},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebneg2"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_mut_bytes_resolve"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      ),
+      "non-user-callable runtime routine: rt_mut_bytes_resolve"
+    ),
+    al_list(
+      "ext-bytes-neg-ffi-wrap-strict-unpriv",
+      true,
+      xav_pol_dump(
+        "xfn_ebneg3",
+        int64_t{0},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebneg3"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_ffi_ext_bytes_wrap"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      ),
+      "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_ext_bytes_wrap"
+    ),
+    al_list(
+      "ext-bytes-neg-ffi-handle-strict-unpriv",
+      true,
+      xav_pol_dump(
+        "xfn_ebneg4",
+        int64_t{0},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebneg4"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{9}, "rt_ffi_handle_new"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      ),
+      "forbidden effectful runtime routine under --strict-unpriv: rt_ffi_handle_new"
+    ),
+    al_list(
+      "ext-bytes-neg-f32-dot-u-raw-rax-gc-slot",
+      true,
+      xav_pol_dump(
+        "xfn_ebneg5",
+        int64_t{1},
+        al_list(
+          al_list(int64_t{0}, "xfn_ebneg5"),
+          al_list(int64_t{18}, int64_t{5}),
+          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+          al_list(int64_t{20}, int64_t{1}),
+          al_list(int64_t{12}, int64_t{4}, int64_t{16}),
+          al_list(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{4}, int64_t{6}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{2}, int64_t{7}),
+          al_list(int64_t{4}, int64_t{1}, int64_t{0}),
+          al_list(int64_t{9}, "rt_ext_bytes_f32_dot_at_u"),
+          al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+          al_list(int64_t{4}, int64_t{6}, int64_t{7}),
+          al_list(int64_t{9}, "rt_b_cons"),
+          al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+          al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+          al_list(int64_t{19}, int64_t{5}),
+          al_list(int64_t{21})
+        )
+      ),
+      "R1 violation: raw/uninit value live in GC-root slot"
     ),
   };
 }

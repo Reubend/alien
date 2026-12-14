@@ -3675,6 +3675,30 @@ xav_a64_w6_pos_cases() ->
                     [ret]
                 ]
             )
+        ],
+        [
+            "a64-pos-cmp-ne-fallthrough-staged-err",
+            true,
+            xav_a64_dump(
+                "xfn_a64_ne_ub1",
+                [
+                    [lbl, "xfn_a64_ne_ub1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 16],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -16],
+                    ['cmp-i', 0, 1],
+                    [bcond, "ne", ".Lskip"],
+                    ['sub-i', 1, 29, 16],
+                    [bl, "rt_b_error"],
+                    [lbl, ".Lskip"],
+                    [movz, 0, 7, 0],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
         ]
     ].
 

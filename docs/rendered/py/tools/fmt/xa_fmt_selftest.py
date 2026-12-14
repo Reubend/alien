@@ -2228,10 +2228,22 @@ def xaf_st_hostile_nesting_and_linear_emit():
         if al_truthy(xaf_st_check_idem(s_dcall, all, None, ""))
         else None
     )
+    s_esc_str = ("(def f () \"" + xaf_st_repeat(60000, "\\n", None) + "\")\n")
+    s_esc_bar = ("(def f () |" + xaf_st_repeat(60000, "\\n", None) + "|)\n")
+    ok_esc = (
+        xaf_st_check_idem(s_esc_bar, all, None, "")
+        if al_truthy(xaf_st_check_idem(s_esc_str, all, None, ""))
+        else None
+    )
     print((("  [PASS] " if al_truthy(ok_lin) else "  [FAIL] ") + "emit-linear-no-exponential-blowup"))
     print((("  [PASS] " if al_truthy(ok_let) else "  [FAIL] ") + "flatten-let-linear-1500-deep"))
     print((("  [PASS] " if al_truthy(ok_deep) else "  [FAIL] ") + "deep-nesting-45k-no-stack-overflow"))
-    return ((ok_deep if al_truthy(ok_let) else None) if al_truthy(ok_lin) else None)
+    print((("  [PASS] " if al_truthy(ok_esc) else "  [FAIL] ") + "escape-heavy-literals-linear-60k"))
+    return (
+        ((ok_esc if al_truthy(ok_deep) else None) if al_truthy(ok_let) else None)
+        if al_truthy(ok_lin)
+        else None
+    )
 
 # Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 # !caps: (!io !fs !exec !try)
@@ -2266,7 +2278,7 @@ def xaf_run_self_test():
         xaf_run_wave_t21a_self_tests()
     )
     if al_truthy(ok):
-        print("[PASS] alien-fmt self-test: 311/311 cases passed")
+        print("[PASS] alien-fmt self-test: 312/312 cases passed")
         return 0
     else:
         print("[FAIL] alien-fmt self-test failed")

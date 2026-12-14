@@ -3347,6 +3347,27 @@ def xav_a64_w6_pos_cases() -> list[Any]:
                 [sym("ldp-post"), 29, 30, 31, 2],
                 [sym("ret")]
             ])
+        ],
+        [
+            "a64-pos-cmp-ne-fallthrough-staged-err",
+            True,
+            xav_a64_dump("xfn_a64_ne_ub1", [
+                [sym("lbl"), "xfn_a64_ne_ub1"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 16],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("cmp-i"), 0, 1],
+                [sym("bcond"), "ne", ".Lskip"],
+                [sym("sub-i"), 1, 29, 16],
+                [sym("bl"), "rt_b_error"],
+                [sym("lbl"), ".Lskip"],
+                [sym("movz"), 0, 7, 0],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ])
         ]
     ]
 

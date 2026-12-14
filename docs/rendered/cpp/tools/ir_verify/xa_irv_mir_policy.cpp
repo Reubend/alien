@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 138 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -918,6 +918,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return std::make_tuple(tblk, r, al_fx_add(k, int64_t{1}));
       } else if (al_equal(cc, "e")) {
         return std::make_tuple(tblk, r, al_fx_add(k, int64_t{1}));
+      } else if (al_equal(cc, "ne")) {
+        return std::make_tuple(fall_blk, r, al_fx_add(k, int64_t{1}));
       } else {
         return std::make_tuple(int64_t{-1}, int64_t{-1}, int64_t{0});
       }
@@ -1026,6 +1028,72 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+/// Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+// local
+[[nodiscard]] int64_t xav_amir_rt_arity_ext_bytes(std::string nm) {
+  if (!((al_len(nm) >= int64_t{14}) && al_string_eq_at(nm, int64_t{0}, "rt_ext_bytes_"))) {
+    return int64_t{-1};
+  } else if (al_equal(nm, "rt_ext_bytes_p") ||
+    al_equal(nm, "rt_ext_bytes_from_str") ||
+    al_equal(nm, "rt_ext_bytes_len")) {
+    return int64_t{1};
+  } else if (al_equal(nm, "rt_ext_bytes_u8_at") ||
+    al_equal(nm, "rt_ext_bytes_u16_at") ||
+    al_equal(nm, "rt_ext_bytes_u32_at") ||
+    al_equal(nm, "rt_ext_bytes_i64_at") ||
+    al_equal(nm, "rt_ext_bytes_u64_at") ||
+    al_equal(nm, "rt_ext_bytes_eq")) {
+    return int64_t{2};
+  } else if (al_equal(nm, "rt_ext_bytes_slice") ||
+    al_equal(nm, "rt_ext_bytes_to_str") ||
+    al_equal(nm, "rt_ext_bytes_eq_str_at")) {
+    return int64_t{3};
+  } else if (al_equal(nm, "rt_ext_bytes_crc32c") ||
+    al_equal(nm, "rt_ext_bytes_cmp_str_range") ||
+    al_equal(nm, "rt_ext_bytes_f32_dot_at") ||
+    al_equal(nm, "rt_ext_bytes_f32_l2_at") ||
+    al_equal(nm, "rt_ext_bytes_f32_dot_at_u") ||
+    al_equal(nm, "rt_ext_bytes_f32_l2_at_u")) {
+    return int64_t{4};
+  } else {
+    return int64_t{-1};
+  }
+}
+
+/// Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+/// Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+/// `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+// local
+[[nodiscard]] int64_t xav_amir_rt_arity_mut_bytes(std::string nm) {
+  if (!((al_len(nm) >= int64_t{14}) && al_string_eq_at(nm, int64_t{0}, "rt_mut_bytes_"))) {
+    return int64_t{-1};
+  } else if (al_equal(nm, "rt_mut_bytes_p") || al_equal(nm, "rt_mut_bytes_len")) {
+    return int64_t{1};
+  } else if (al_equal(nm, "rt_mut_bytes_u8_at") ||
+    al_equal(nm, "rt_mut_bytes_u16_at") ||
+    al_equal(nm, "rt_mut_bytes_u32_at") ||
+    al_equal(nm, "rt_mut_bytes_i64_at")) {
+    return int64_t{2};
+  } else if (al_equal(nm, "rt_mut_bytes_set_u8") ||
+    al_equal(nm, "rt_mut_bytes_set_u16") ||
+    al_equal(nm, "rt_mut_bytes_set_u32") ||
+    al_equal(nm, "rt_mut_bytes_set_i64")) {
+    return int64_t{3};
+  } else if (al_equal(nm, "rt_mut_bytes_fill")) {
+    return int64_t{4};
+  } else if (al_equal(nm, "rt_mut_bytes_copy_from")) {
+    return int64_t{5};
+  } else if (al_equal(nm, "rt_mut_bytes_swizzle4") ||
+    al_equal(nm, "rt_mut_bytes_color_conv") ||
+    al_equal(nm, "rt_mut_bytes_png_unfilter") ||
+    al_equal(nm, "rt_mut_bytes_yuv420_to_rgba")) {
+    return int64_t{6};
+  } else {
+    return int64_t{-1};
+  }
+}
+
 /// Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
 /// Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
 /// raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -1065,7 +1133,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         }
         case int64_t{101}:
         {
-          return al_equal(lbl, "rt_equal_bool");
+          return (al_equal(lbl, "rt_equal_bool") || (xav_amir_rt_arity_ext_bytes(lbl) >= int64_t{0}));
         }
         case int64_t{102}:
         {
@@ -1100,7 +1168,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return (al_equal(lbl, "rt_mul2") ||
             al_equal(lbl, "rt_mul2_fold") ||
             al_equal(lbl, "rt_mod2") ||
-            al_equal(lbl, "rt_map_get_str_range"));
+            al_equal(lbl, "rt_map_get_str_range") ||
+            (xav_amir_rt_arity_mut_bytes(lbl) >= int64_t{0}));
         }
         case int64_t{110}:
         {
@@ -1196,6 +1265,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             al_equal(lbl, "rt_ffi_copy_at") ||
             al_equal(lbl, "rt_ffi_cstr_to_val"));
         }
+        case int64_t{101}:
+        {
+          return al_equal(lbl, "rt_ffi_ext_bytes_wrap");
+        }
         case int64_t{102}:
         {
           return (al_equal(lbl, "rt_ffi_f64_dot_norm_ptr") ||
@@ -1203,6 +1276,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             al_equal(lbl, "rt_ffi_f64_dot_ptr_u") ||
             al_equal(lbl, "rt_ffi_find_json_special") ||
             al_equal(lbl, "rt_ffi_free_buf"));
+        }
+        case int64_t{104}:
+        {
+          return (al_equal(lbl, "rt_ffi_handle_new") ||
+            al_equal(lbl, "rt_ffi_handle_get") ||
+            al_equal(lbl, "rt_ffi_handle_set") ||
+            al_equal(lbl, "rt_ffi_handle_take") ||
+            al_equal(lbl, "rt_ffi_handle_put") ||
+            al_equal(lbl, "rt_ffi_handle_poison") ||
+            al_equal(lbl, "rt_ffi_handle_free") ||
+            al_equal(lbl, "rt_ffi_handle_valid_p"));
         }
         case int64_t{105}:
         {
@@ -2013,6 +2097,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     {
       if (al_equal(nm, "rt_b_eq") || al_equal(nm, "rt_b_equal") || al_equal(nm, "rt_b_elt")) {
         return int64_t{2};
+      } else if (al_equal(nm, "rt_b_ext_bytes_f32_beam_search")) {
+        return int64_t{4};
+      } else if (al_equal(nm, "rt_b_ext_bytes_f32_certify_slab")) {
+        return int64_t{5};
+      } else if (al_equal(nm, "rt_b_ext_bytes_f32_dot_batch")) {
+        return int64_t{6};
       } else {
         return int64_t{-1};
       }
@@ -2541,6 +2631,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             return int64_t{-1};
           }
         }
+        case int64_t{101}:
+        {
+          if (al_equal(nm, "rt_ffi_ext_bytes_wrap")) {
+            return int64_t{1};
+          } else {
+            return int64_t{-1};
+          }
+        }
         case int64_t{102}:
         {
           if (al_equal(nm, "rt_ffi_free_buf")) {
@@ -2550,6 +2648,21 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             al_equal(nm, "rt_ffi_f64_dot_ptr_u") ||
             al_equal(nm, "rt_ffi_find_json_special")) {
             return int64_t{3};
+          } else {
+            return int64_t{-1};
+          }
+        }
+        case int64_t{104}:
+        {
+          if (al_equal(nm, "rt_ffi_handle_new") ||
+            al_equal(nm, "rt_ffi_handle_get") ||
+            al_equal(nm, "rt_ffi_handle_take") ||
+            al_equal(nm, "rt_ffi_handle_poison") ||
+            al_equal(nm, "rt_ffi_handle_free") ||
+            al_equal(nm, "rt_ffi_handle_valid_p")) {
+            return int64_t{1};
+          } else if (al_equal(nm, "rt_ffi_handle_set") || al_equal(nm, "rt_ffi_handle_put")) {
+            return int64_t{2};
           } else {
             return int64_t{-1};
           }
@@ -2853,6 +2966,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   } else if ((al_len(tgt) >= int64_t{9}) && al_string_eq_at(tgt, int64_t{0}, "rt_acr_")) {
     const auto ar = xav_amir_rt_arity_acr(tgt);
+    if (ar >= int64_t{0}) {
+      return ar;
+    } else {
+      return int64_t{6};
+    }
+  } else if ((al_len(tgt) >= int64_t{14}) && al_string_eq_at(tgt, int64_t{0}, "rt_ext_bytes_")) {
+    const auto ar = xav_amir_rt_arity_ext_bytes(tgt);
+    if (ar >= int64_t{0}) {
+      return ar;
+    } else {
+      return int64_t{6};
+    }
+  } else if ((al_len(tgt) >= int64_t{14}) && al_string_eq_at(tgt, int64_t{0}, "rt_mut_bytes_")) {
+    const auto ar = xav_amir_rt_arity_mut_bytes(tgt);
     if (ar >= int64_t{0}) {
       return ar;
     } else {

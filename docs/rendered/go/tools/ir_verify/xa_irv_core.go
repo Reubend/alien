@@ -1600,69 +1600,79 @@ func xavRtI64UnboxP(tgt any) any {
 																																				alEqual(tgt, "rt_b_f64_vec_dot_u"),
 																																				func() any {
 																																					return alOr(
-																																						alEqual(tgt, "rt_fma_soft_f64"),
+																																						alEqual(tgt, "rt_ext_bytes_f32_dot_at_u"),
 																																						func() any {
 																																							return alOr(
-																																								alEqual(tgt, "rt_fma_soft_f32"),
+																																								alEqual(tgt, "rt_ext_bytes_f32_l2_at_u"),
 																																								func() any {
 																																									return alOr(
-																																										alEqual(tgt, "rt_fmsub_soft_f64"),
+																																										alEqual(tgt, "rt_fma_soft_f64"),
 																																										func() any {
 																																											return alOr(
-																																												alEqual(tgt, "rt_fmsub_soft_f32"),
+																																												alEqual(tgt, "rt_fma_soft_f32"),
 																																												func() any {
 																																													return alOr(
-																																														alEqual(tgt, "rt_soft_f64_floor"),
+																																														alEqual(tgt, "rt_fmsub_soft_f64"),
 																																														func() any {
 																																															return alOr(
-																																																alEqual(tgt, "rt_soft_f64_ceil"),
+																																																alEqual(tgt, "rt_fmsub_soft_f32"),
 																																																func() any {
 																																																	return alOr(
-																																																		alEqual(tgt, "rt_soft_f64_trunc"),
+																																																		alEqual(tgt, "rt_soft_f64_floor"),
 																																																		func() any {
 																																																			return alOr(
-																																																				alEqual(tgt, "rt_soft_f64_round"),
+																																																				alEqual(tgt, "rt_soft_f64_ceil"),
 																																																				func() any {
 																																																					return alOr(
-																																																						alEqual(tgt, "rt_rem_slot"),
+																																																						alEqual(tgt, "rt_soft_f64_trunc"),
 																																																						func() any {
 																																																							return alOr(
-																																																								alEqual(tgt, "rt_arena_enter"),
+																																																								alEqual(tgt, "rt_soft_f64_round"),
 																																																								func() any {
 																																																									return alOr(
-																																																										alEqual(tgt, "rt_arena_unwind_to"),
+																																																										alEqual(tgt, "rt_rem_slot"),
 																																																										func() any {
 																																																											return alOr(
-																																																												alEqual(tgt, "rt_arena_unwind_to_depth"),
+																																																												alEqual(tgt, "rt_arena_enter"),
 																																																												func() any {
 																																																													return alOr(
-																																																														alEqual(tgt, "rt_arena_exit_mv"),
+																																																														alEqual(tgt, "rt_arena_unwind_to"),
 																																																														func() any {
 																																																															return alOr(
-																																																																alEqual(tgt, "rt_sandbox_tick"),
+																																																																alEqual(tgt, "rt_arena_unwind_to_depth"),
 																																																																func() any {
 																																																																	return alOr(
-																																																																		alEqual(tgt, "rt_ffi_f64_dot_ptr_u"),
+																																																																		alEqual(tgt, "rt_arena_exit_mv"),
 																																																																		func() any {
 																																																																			return alOr(
-																																																																				alEqual(tgt, "rt_ffi_cleanup_pop_one"),
+																																																																				alEqual(tgt, "rt_sandbox_tick"),
 																																																																				func() any {
 																																																																					return alOr(
-																																																																						alEqual(tgt, "rt_ffi_cleanup_unwind"),
+																																																																						alEqual(tgt, "rt_ffi_f64_dot_ptr_u"),
 																																																																						func() any {
 																																																																							return alOr(
-																																																																								alEqual(tgt, "rt_ffi_set_last_err"),
+																																																																								alEqual(tgt, "rt_ffi_cleanup_pop_one"),
 																																																																								func() any {
 																																																																									return alOr(
-																																																																										alEqual(tgt, "rt_ffi_clear_last_err"),
+																																																																										alEqual(tgt, "rt_ffi_cleanup_unwind"),
 																																																																										func() any {
 																																																																											return alOr(
-																																																																												alEqual(tgt, "rt_ffi_set_last_err_val"),
+																																																																												alEqual(tgt, "rt_ffi_set_last_err"),
 																																																																												func() any {
 																																																																													return alOr(
-																																																																														alAnd(stringp(tgt), func() any { return stringEqAt(tgt, 0, "rt_ffi_val_to_") }),
+																																																																														alEqual(tgt, "rt_ffi_clear_last_err"),
 																																																																														func() any {
-																																																																															return (xavAmirVecScratchSize(tgt) > 0)
+																																																																															return alOr(
+																																																																																alEqual(tgt, "rt_ffi_set_last_err_val"),
+																																																																																func() any {
+																																																																																	return alOr(
+																																																																																		alAnd(stringp(tgt), func() any { return stringEqAt(tgt, 0, "rt_ffi_val_to_") }),
+																																																																																		func() any {
+																																																																																			return (xavAmirVecScratchSize(tgt) > 0)
+																																																																																		},
+																																																																																	)
+																																																																																},
+																																																																															)
 																																																																														},
 																																																																													)
 																																																																												},
@@ -1839,6 +1849,30 @@ func xavRtStrictNoallocSet() XaiStrSet {
 			"rt_b_crc32_ieee_u8_vec",
 			"rt_b_adler32_update",
 			"rt_b_adler32_combine",
+			"rt_ext_bytes_len",
+			"rt_ext_bytes_u8_at",
+			"rt_ext_bytes_u16_at",
+			"rt_ext_bytes_u32_at",
+			"rt_ext_bytes_eq",
+			"rt_ext_bytes_eq_str_at",
+			"rt_ext_bytes_cmp_str_range",
+			"rt_ext_bytes_crc32c",
+			"rt_ext_bytes_f32_dot_at_u",
+			"rt_ext_bytes_f32_l2_at_u",
+			"rt_mut_bytes_len",
+			"rt_mut_bytes_u8_at",
+			"rt_mut_bytes_u16_at",
+			"rt_mut_bytes_u32_at",
+			"rt_mut_bytes_set_u8",
+			"rt_mut_bytes_set_u16",
+			"rt_mut_bytes_set_u32",
+			"rt_mut_bytes_set_i64",
+			"rt_mut_bytes_fill",
+			"rt_mut_bytes_copy_from",
+			"rt_mut_bytes_swizzle4",
+			"rt_mut_bytes_color_conv",
+			"rt_mut_bytes_png_unfilter",
+			"rt_mut_bytes_yuv420_to_rgba",
 			"rt_b_bytes_find_json_special",
 			"rt_b_bytes_skip_json_ws",
 			"rt_b_bytes_find_html_special",

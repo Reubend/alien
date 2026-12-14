@@ -2753,10 +2753,14 @@ private fun xafStHostileNestingAndLinearEmit(): Any? {
         xafStCheckIdem(sDcall, fold, null, "") &&
         xafStCheckIdem(sDif, all, null, "") &&
         xafStCheckIdem(sDmod, fold, null, ""))
+    val sEscStr = "(def f () \"" + xafStRepeat(60000L, "\\n", null) + "\")\n"
+    val sEscBar = "(def f () |" + xafStRepeat(60000L, "\\n", null) + "|)\n"
+    val okEsc = (xafStCheckIdem(sEscStr, all, null, "") && xafStCheckIdem(sEscBar, all, null, ""))
     println((if (okLin != null) "  [PASS] " else "  [FAIL] ") + "emit-linear-no-exponential-blowup")
     println((if (okLet != null) "  [PASS] " else "  [FAIL] ") + "flatten-let-linear-1500-deep")
     println((if (okDeep != null) "  [PASS] " else "  [FAIL] ") + "deep-nesting-45k-no-stack-overflow")
-    return (okLin != null && okLet != null && okDeep != null)
+    println((if (okEsc != null) "  [PASS] " else "  [FAIL] ") + "escape-heavy-literals-linear-60k")
+    return (okLin != null && okLet != null && okDeep != null && okEsc != null)
 }
 
 // Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
@@ -2792,7 +2796,7 @@ fun xafRunSelfTest(): Any? {
         xafRunWaveT21aSelfTests()
     )
     if (ok != null) {
-        println("[PASS] alien-fmt self-test: 311/311 cases passed")
+        println("[PASS] alien-fmt self-test: 312/312 cases passed")
         return 0L
     } else {
         println("[FAIL] alien-fmt self-test failed")

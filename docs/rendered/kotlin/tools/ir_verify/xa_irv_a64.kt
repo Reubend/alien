@@ -4012,7 +4012,19 @@ private fun xavA64RefineBranch(imap: List<Any?>, s: Long, e: Long, st: List<Any?
                                 return Pair(if (cloSrc >= 0L) xavA64StSetBit(stT1, 11L, xavBit(cloSrc)) else stT1, st)
                             }
                             cc == "ne" -> {
-                                val stF0 = if (k >= 0L && k < 4096L) xavA64StDropSlotFromLd(xavA64StDropSa(st, r), imap, i0 - 2L, r, true) else st
+                                val stF0 = run {
+                                    if (k >= 0L && k < 4096L) {
+                                        xavA64StDropSlotFromLd(
+                                            xavA64StDropSa(xavA64StWithUbnd(st, r, k + 1L), r),
+                                            imap,
+                                            i0 - 2L,
+                                            r,
+                                            true
+                                        )
+                                    } else {
+                                        xavA64StWithUbnd(st, r, k + 1L)
+                                    }
+                                }
                                 return Pair(st, if (cloSrc >= 0L) xavA64StSetBit(stF0, 11L, xavBit(cloSrc)) else stF0)
                             }
                             else -> {

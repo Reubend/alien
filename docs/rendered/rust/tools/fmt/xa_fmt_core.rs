@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 144 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 145 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -517,12 +517,14 @@ fn xaf_last_nl_in(src: String, i: i64, end: i64, ls: i64) -> i64 {
     }
 }
 
-/// Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
-pub fn xaf_skip_lit_loop(src: String, i: i64, n: i64, term: i64, ls: i64) -> Val {
+/// Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+/// non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+// local
+fn xaf_skip_lit_loop_q(src: String, i: i64, n: i64, term: i64, ls: i64, q0: i64) -> Val {
     if (i >= n) {
         (None, (if (term == 34) { "Unterminated string literal" } else { "Unterminated |symbol|" }), ls)
     } else {
-        let q = bytes_find_byte_in(src, i, n, term);
+        let q = (if (q0 < i) { bytes_find_byte_in(src, i, n, term) } else { q0 });
         if (q < 0) {
             (None, (if (term == 34) { "Unterminated string literal" } else { "Unterminated |symbol|" }), ls)
         } else {
@@ -534,11 +536,16 @@ pub fn xaf_skip_lit_loop(src: String, i: i64, n: i64, term: i64, ls: i64) -> Val
                 if (after >= n) {
                     (None, (if (term == 34) { "Unterminated string literal" } else { "Unterminated |symbol|" }), ls)
                 } else {
-                    xaf_skip_lit_loop(src, after, n, term, (if (ls < 0) { ls } else { xaf_last_nl_in(src, i, after, ls) }))
+                    xaf_skip_lit_loop_q(src, after, n, term, (if (ls < 0) { ls } else { xaf_last_nl_in(src, i, after, ls) }), q)
                 }
             }
         }
     }
+}
+
+/// Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
+pub fn xaf_skip_lit_loop(src: String, i: i64, n: i64, term: i64, ls: i64) -> Val {
+    xaf_skip_lit_loop_q(src, i, n, term, ls, -1)
 }
 
 /// Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase).

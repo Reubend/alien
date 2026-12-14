@@ -2266,10 +2266,18 @@ function xafStHostileNestingAndLinearEmit(): unknown {
       )
       : null
   );
+  const sEscStr = ("(def f () \"" + xafStRepeat(60000n, "\\n", null) + "\")\n");
+  const sEscBar = ("(def f () |" + xafStRepeat(60000n, "\\n", null) + "|)\n");
+  const okEsc = (
+    al_truthy(xafStCheckIdem(sEscStr, all, null, ""))
+      ? xafStCheckIdem(sEscBar, all, null, "")
+      : null
+  );
   print(((al_truthy(okLin) ? "  [PASS] " : "  [FAIL] ") + "emit-linear-no-exponential-blowup"));
   print(((al_truthy(okLet) ? "  [PASS] " : "  [FAIL] ") + "flatten-let-linear-1500-deep"));
   print(((al_truthy(okDeep) ? "  [PASS] " : "  [FAIL] ") + "deep-nesting-45k-no-stack-overflow"));
-  return (al_truthy(okLin) ? (al_truthy(okLet) ? okDeep : null) : null);
+  print(((al_truthy(okEsc) ? "  [PASS] " : "  [FAIL] ") + "escape-heavy-literals-linear-60k"));
+  return (al_truthy(okLin) ? (al_truthy(okLet) ? (al_truthy(okDeep) ? okEsc : null) : null) : null);
 }
 
 /** Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery. */
@@ -2305,7 +2313,7 @@ export function xafRunSelfTest(): unknown {
     xafRunWaveT21aSelfTests()
   );
   if (al_truthy(ok)) {
-    print("[PASS] alien-fmt self-test: 311/311 cases passed");
+    print("[PASS] alien-fmt self-test: 312/312 cases passed");
     return 0n;
   } else {
     print("[FAIL] alien-fmt self-test failed");

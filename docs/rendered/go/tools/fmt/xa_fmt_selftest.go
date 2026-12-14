@@ -3102,10 +3102,24 @@ func xafStHostileNestingAndLinearEmit() any {
 			)
 		},
 	)
+	sEscStr := alCat("(def f () \"", xafStRepeat(60000, "\\n", nil), "\")\n")
+	sEscBar := alCat("(def f () |", xafStRepeat(60000, "\\n", nil), "|)\n")
+	okEsc := alAnd(
+		xafStCheckIdem(sEscStr, all, nil, ""),
+		func() any {
+			return xafStCheckIdem(sEscBar, all, nil, "")
+		},
+	)
 	print(alCat(func() any { if alTruthy(okLin) { return "  [PASS] " }; return "  [FAIL] " }(), "emit-linear-no-exponential-blowup"))
 	print(alCat(func() any { if alTruthy(okLet) { return "  [PASS] " }; return "  [FAIL] " }(), "flatten-let-linear-1500-deep"))
 	print(alCat(func() any { if alTruthy(okDeep) { return "  [PASS] " }; return "  [FAIL] " }(), "deep-nesting-45k-no-stack-overflow"))
-	return alAnd(okLin, func() any { return alAnd(okLet, func() any { return okDeep }) })
+	print(alCat(func() any { if alTruthy(okEsc) { return "  [PASS] " }; return "  [FAIL] " }(), "escape-heavy-literals-linear-60k"))
+	return alAnd(
+		okLin,
+		func() any {
+			return alAnd(okLet, func() any { return alAnd(okDeep, func() any { return okEsc }) })
+		},
+	)
 }
 
 // Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
@@ -3141,7 +3155,7 @@ func xafRunSelfTest() any {
 		xafRunWaveT21aSelfTests(),
 	)
 	if alTruthy(ok) {
-		print("[PASS] alien-fmt self-test: 311/311 cases passed")
+		print("[PASS] alien-fmt self-test: 312/312 cases passed")
 		return 0
 	} else {
 		print("[FAIL] alien-fmt self-test failed")
