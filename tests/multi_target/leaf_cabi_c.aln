@@ -35,13 +35,19 @@
   ;; Helpers
   ;; ===========================================================================================================
 
-  ;; Record one check into (pass fail skip) counters and print it.
+  ;; Record one check into (pass fail mand-skip opt-skip) counters and print it.
   (def lcc-chk (st name ok) !io
     (if ok
-      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
-      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st) (nth 3 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st) (nth 3 st)))))
+  ;; Record a mandatory-tool skip (exits 1).
   (def lcc-skip (st name tool) !io
-    (progn (print (cat "  [SKIP] " name ": " tool " not found")) (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1) (nth 3 st))))
+  ;; Record an optional-tool skip (non-fatal when FAIL == 0 and mandatory skips == 0).
+  (def lcc-opt-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (nth 2 st) (fx+ (nth 3 st) 1))))
 
   ;; Run argv under a 300 s limit: #(rc stdout stderr).
   (def lcc-run (argv) (!fs-ro !exec) (sh/exec-timeout 300 nil argv ""))
@@ -185,7 +191,7 @@
                (s5 (lcc-chk s4 (cat "T14 " target ": busy shutdown -1 with an attached thread, terminal shutdown 0, then rejection") (s/contains (lcc-out (lcc-run (list exe "busy"))) "LC_BUSY_OK")))
                (s6 (lcc-chk s5 (cat "T14 " target ": stopping state 3 routes leaf entries slow to :on-error") (s/contains (lcc-out (lcc-run (list exe "stop"))) "LC_STOP_OK"))))
           (if (null gdb)
-            (lcc-skip s6 (cat "T1/T3/T14 " target " debug counters") "gdb")
+            (lcc-opt-skip s6 (cat "T1/T3/T14 " target " debug counters") "gdb")
             (let* ((t1 (lcc-count-chk s6 (cat "T1 " target " rd_u8(NULL): selected fast clone entered, then left through its bailout") (lcc-gc gdb nm dir exe "null_rd" "rd_u8") '(1 1)))
                    (t2 (lcc-count-chk t1 (cat "T1 " target " wr_i32(NULL, 1): fast entry then bailout") (lcc-gc gdb nm dir exe "null_wr" "wr_i32") '(1 1)))
                    (t3 (lcc-count-chk t2 (cat "T3 " target " padd(2^56, 0): 56-bit entry check fails, zero fast entries") (lcc-gc gdb nm dir exe "hi56" "padd") '(0 1)))
@@ -207,8 +213,10 @@
            (ok1 (and b1 (lcc-globalize oc ns nsg r1) (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O2" "-no-pie" "-o" nse (cat (lcc-fix) "/host_ns.c") nsg "-lm" "-pthread")))))
            (s1 (lcc-chk st (cat "T7b " target ": without --strict-c-abi, C i64 <-> Alien i64 fast vs forced-slow parity (2^60 traps like the slow path)")
                  (and ok1 (s/contains (lcc-out (lcc-run (list nse "parity"))) "NS_OK"))))
-           (s2 (if (or (not ok1) (null gdb)) s1
-                 (lcc-count-chk s1 (cat "T7b " target " nar_id(2^60): tagged-61-signed entry gate declines to the slow path") (lcc-gdb-count gdb nm dir nse "id60" "xa_lf_fast_nar_id" "xa_lf_slow_nar_id") '(0 1))))
+           (s2 (cond
+                 ((not ok1) s1)
+                 ((null gdb) (lcc-opt-skip s1 (cat "T7b " target " nar_id(2^60) debug counter") "gdb"))
+                 (t (lcc-count-chk s1 (cat "T7b " target " nar_id(2^60): tagged-61-signed entry gate declines to the slow path") (lcc-gdb-count gdb nm dir nse "id60" "xa_lf_fast_nar_id" "xa_lf_slow_nar_id") '(0 1)))))
            (fo (cat dir "/pcf64_" target ".o")) (fg (cat dir "/pcf64g_" target ".o")) (fe (cat dir "/hostf64_" target))
            (b2 (lcc-build alien (cat (lcc-fix) "/pc_f64.aln") target (list "-O2" "--lib") fo))
            (r2 (if b2 (lcc-records arun fo) nil))
@@ -225,7 +233,7 @@
   (def lcc-a64-live (st tools arun dir obj) (!io !fs !fs-ro !exec)
     (let* ((oc (nth 0 tools)) (nm (nth 3 tools)) (clang (nth 4 tools)) (lld (nth 5 tools)) (qemu (nth 6 tools)))
       (if (or (null clang) (null lld) (null qemu))
-        (lcc-skip st "AArch64 Part C live host" "clang, ld.lld or qemu-aarch64")
+        (lcc-opt-skip st "AArch64 Part C live host" "clang, ld.lld or qemu-aarch64")
         (let* ((recs (lcc-records arun obj)) (gobj (cat dir "/pcg_a64.o")) (ho (cat dir "/ha64.o")) (co (cat dir "/csa64.o")) (exe (cat dir "/host_a64"))
                (ok (and (lcc-globalize oc obj gobj recs)
                         (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-c" (cat (lcc-fix) "/host_a64.c") "-o" ho)))
@@ -419,7 +427,7 @@
   (def lcc-t12-gdb (st tools dir target gobj) (!io !fs !fs-ro !exec)
     (let ((gcc (nth 1 tools)) (gdb (nth 2 tools)) (exe (cat dir "/hostg_" target)))
       (if (null gdb)
-        (lcc-skip st (cat "T12 " target ": live gdb CFI stepping") "gdb")
+        (lcc-opt-skip st (cat "T12 " target ": live gdb CFI stepping") "gdb")
         (let ((ok (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O0" "-g" "-no-pie" "-o" exe (cat (lcc-fix) "/host_x64.c") (cat (lcc-fix) "/cs_x64.S") gobj "-lm" "-pthread")))))
           (if (not ok)
             (lcc-chk st (cat "T12 " target ": gdb host links") nil)
@@ -569,7 +577,7 @@
                         (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O0" "-g" "-no-pie" "-o" exe (cat (lcc-fix) "/host_odd.c") (cat (lcc-fix) "/cs_x64.S") xg "-lm" "-pthread"))))))
           (cond
             ((null (nth 2 tools))
-             (lcc-skip s5 "T12 x86-64-linux: odd_cs live gdb CFI stepping" "gdb"))
+             (lcc-opt-skip s5 "T12 x86-64-linux: odd_cs live gdb CFI stepping" "gdb"))
             ((not ok)
              (lcc-chk s5 "T12 x86-64-linux: odd_cs gdb host links" nil))
             (t
@@ -791,7 +799,7 @@
            (s1 (lcc-w4a2-live-x64 st oc gcc arun dir host "x86-64-linux"))
            (s2 (lcc-w4a2-live-x64 s1 oc gcc arun dir host "x86-64-linux-android")))
       (if (or (null clang) (null lld) (null qemu))
-        (lcc-skip s2 "W4A2 aarch64-linux live fast-vs-slow parity" "clang, ld.lld or qemu-aarch64")
+        (lcc-opt-skip s2 "W4A2 aarch64-linux live fast-vs-slow parity" "clang, ld.lld or qemu-aarch64")
         (let* ((o (cat dir "/w4a2_aarch64-linux.o")) (go (cat dir "/w4a2_a64_glob.o"))
                (ho (cat dir "/w4a2_a64_host.o")) (exe (cat dir "/w4a2_a64_host"))
                (ok (and (lcc-globalize oc o go (lcc-records arun o))
@@ -906,7 +914,7 @@
                       (s/contains (lcc-out (lcc-run (list wexe wo "--press10" (str (nth 4 rp10)) (str (nth 5 rp10))))) "W64_PRESS10_OK")))
            (s3 (lcc-chk s3a "W4A3 T11 live Win64 stk_press_10 (6 stack i32s + 7 <cs> pushes, dirty upper 32 bits, 64 calls + neg controls): exact results, rbx/rbp/rdi/rsi/r12..r15, 128-bit xmm6..xmm15 & caller stack intact" wp10)))
       (if (or (null clang) (null lld) (null qemu))
-        (lcc-skip s3 "W4A3 aarch64-linux live fast-vs-slow parity, Test #11 canary, and per-PC signal arm" "clang, ld.lld or qemu-aarch64")
+        (lcc-opt-skip s3 "W4A3 aarch64-linux live fast-vs-slow parity, Test #11 canary, and per-PC signal arm" "clang, ld.lld or qemu-aarch64")
         (let* ((o (cat dir "/w4a3_aarch64-linux.o")) (go (cat dir "/w4a3_a64_glob.o"))
                (ho (cat dir "/w4a3_a64_host.o")) (co (cat dir "/w4a3_a64_cs.o")) (exe (cat dir "/w4a3_a64_host"))
                (ok (and (lcc-globalize oc o go (lcc-records arun o))
@@ -929,13 +937,15 @@
                  (and ok (s/contains (lcc-out (lcc-run (list exe "parity"))) "W4A3_OK"))))
            (s2 (lcc-chk s1 (cat "W4A3 T11 " tgt ": raw-slot canary (rbx/rbp/r12..r15, rsp, caller stack, dirty upper bits, <cs> + Tier-2 bailouts + negative controls)")
                  (and ok (s/contains (lcc-out (lcc-run (list exe "cs"))) "W4A3_CS_OK")))))
-      (if (or (not ok) (not do-gdb) (null gdb))
-        s2
-        (let* ((t1 (lcc-count-chk s2 (cat "W4A3 " tgt " stk_u64_tag7(2^60 - 1): fast stack-arg leaf") (lcc-gc gdb nm dir exe "tag60_fast" "stk_u64_tag7") '(1 0)))
-               (t2 (lcc-count-chk t1 (cat "W4A3 " tgt " stk_u64_tag7(2^60): stack guard fails -> slow") (lcc-gc gdb nm dir exe "tag60_slow" "stk_u64_tag7") '(0 1)))
-               (t3 (lcc-count-chk t2 (cat "W4A3 " tgt " stk_i32_7_t2(buf, -5): fast Tier-2 stack-arg leaf") (lcc-gc gdb nm dir exe "i32_fast" "stk_i32_7_t2") '(1 0)))
-               (t4 (lcc-count-chk t3 (cat "W4A3 " tgt " stk_i32_7_t2(NULL, -5): Tier-2 pre-effect bailout") (lcc-gc gdb nm dir exe "i32_bail" "stk_i32_7_t2") '(1 1))))
-          (lcc-count-chk t4 (cat "W4A3 " tgt " stk_t2_bail10(NULL, ...): 10-arg Tier-2 pre-effect bailout") (lcc-gc gdb nm dir exe "bail10_null" "stk_t2_bail10") '(1 1))))))
+      (cond
+        ((or (not ok) (not do-gdb)) s2)
+        ((null gdb) (lcc-opt-skip s2 (cat "W4A3 " tgt " live gdb debug counters") "gdb"))
+        (t
+         (let* ((t1 (lcc-count-chk s2 (cat "W4A3 " tgt " stk_u64_tag7(2^60 - 1): fast stack-arg leaf") (lcc-gc gdb nm dir exe "tag60_fast" "stk_u64_tag7") '(1 0)))
+                (t2 (lcc-count-chk t1 (cat "W4A3 " tgt " stk_u64_tag7(2^60): stack guard fails -> slow") (lcc-gc gdb nm dir exe "tag60_slow" "stk_u64_tag7") '(0 1)))
+                (t3 (lcc-count-chk t2 (cat "W4A3 " tgt " stk_i32_7_t2(buf, -5): fast Tier-2 stack-arg leaf") (lcc-gc gdb nm dir exe "i32_fast" "stk_i32_7_t2") '(1 0)))
+                (t4 (lcc-count-chk t3 (cat "W4A3 " tgt " stk_i32_7_t2(NULL, -5): Tier-2 pre-effect bailout") (lcc-gc gdb nm dir exe "i32_bail" "stk_i32_7_t2") '(1 1))))
+           (lcc-count-chk t4 (cat "W4A3 " tgt " stk_t2_bail10(NULL, ...): 10-arg Tier-2 pre-effect bailout") (lcc-gc gdb nm dir exe "bail10_null" "stk_t2_bail10") '(1 1)))))))
 
   ;; Test #9 full replay, live: the compiler writes the selected Tier-2 fast bodies of the synthetic two-parameter R11 u64
   ;; fixture (`xa-be-leaf-st-write-t9`); host_t9.c runs INT64_MIN / -1 (quotient INT64_MIN, remainder 0), truncating
@@ -948,7 +958,7 @@
            (s1 (lcc-chk st "T9 x86-64-linux: full-replay two-parameter R11 u64 sdiv / srem fast bodies give INT64_MIN / -1 = INT64_MIN rem 0, and b = 0 bails"
                  (and okx (s/contains (lcc-out (lcc-run (list xe))) "T9R_OK")))))
       (if (or (null clang) (null lld) (null qemu))
-        (lcc-skip s1 "T9 aarch64-linux full-replay division arm" "clang, ld.lld or qemu-aarch64")
+        (lcc-opt-skip s1 "T9 aarch64-linux full-replay division arm" "clang, ld.lld or qemu-aarch64")
         (let* ((ao (cat dir "/t9_a64.o")) (ho (cat dir "/t9h_a64.o")) (ae (cat dir "/t9_a64"))
                (oka (and (lcc-call-t-p comp "xa-be-leaf-st-write-t9" (cat "(\"aarch64\" \"" ao "\")"))
                          (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-DFREESTANDING" "-c" host "-o" ho)))
@@ -966,7 +976,7 @@
            (s1 (lcc-chk st "W4A2-R2 x86-64-linux: live l.fix.word low-3-bit mask parity (imm 7, -1, 16 & var 0+7)"
                  (and okx (s/contains (lcc-out (lcc-run (list xe))) "FIXW_OK")))))
       (if (or (null clang) (null lld) (null qemu))
-        (lcc-skip s1 "W4A2-R2 aarch64-linux l.fix.word parity arm" "clang, ld.lld or qemu-aarch64")
+        (lcc-opt-skip s1 "W4A2-R2 aarch64-linux l.fix.word parity arm" "clang, ld.lld or qemu-aarch64")
         (let* ((ao (cat dir "/fixw_a64.o")) (ho (cat dir "/fixwh_a64.o")) (ae (cat dir "/fixw_a64"))
                (oka (and (lcc-call-t-p comp "xa-be-leaf-st-write-fixw" (cat "(\"aarch64\" \"" ao "\")"))
                          (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-DFREESTANDING" "-c" host "-o" ho)))
