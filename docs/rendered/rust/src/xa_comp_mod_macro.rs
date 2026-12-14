@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 221 fns, 0 structs | 20 effectful]
+// [Alien pure view (rust) | 223 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1001,35 +1001,10 @@ pub fn xa_umac_bind_ps_avl(ps: Val, lex: Val) -> Val {
     }
 }
 
-/// Extract pattern-bound variable names (excluding `_`) from `match`/`recv-match` patterns into a shadowing AVL set;
-/// a nested `else` binds like any name (a bare top-level `else` head is handled by `xa-umac-clause-pat-lex-avl`).
+/// Extract pattern-bound variable names (excluding `_`/`nil`/`t`, handling `record` puns/defaults and `(: p T)`)
+/// from `match`/`recv-match`/`if-match`/`when-match` patterns into a shadowing AVL set.
 pub fn xa_umac_pat_lex_avl(stk: Val, lex: Val) -> Val {
-    if stk.is_none() {
-        lex
-    } else {
-        let p = head(stk);
-        let rem = tail(stk);
-        if (p.is_none() || al_eq(p, true) || numberp(p) || stringp(p)) {
-            xa_umac_pat_lex_avl(rem, lex)
-        } else if symbolp(p) {
-            let sn = string_downcase(p.to_string());
-            if (sn == "_") {
-                xa_umac_pat_lex_avl(rem, lex)
-            } else {
-                xa_umac_pat_lex_avl(rem, xa_avl_put(sn, true, lex))
-            }
-        } else if pairp(p) {
-            if (symbolp(head(p)) &&
-                ((string_downcase(head(p).to_string()) == "quote") ||
-                    (string_downcase(head(p).to_string()) == "__xa_vec_lit"))) {
-                xa_umac_pat_lex_avl(rem, lex)
-            } else {
-                xa_umac_pat_lex_avl(xa_mod_push_any(tail(p), rem), lex)
-            }
-        } else {
-            xa_umac_pat_lex_avl(rem, lex)
-        }
-    }
+    xa_mod_pat_bind_loop(stk, lex)
 }
 
 /// Shadowing set of one clause pattern: a bare top-level `else` catch-all binds nothing (matching
@@ -1173,11 +1148,60 @@ pub fn xa_umac_scan_match_cls(cls: Val, isrecv: Val, lex: Val, stk: Val) -> Val 
                 xa_umac_scan_match_cls(tail(cls), isrecv, lex, cons(cons(nth(1, pat), lex), xa_umac_push_lex_list(crem, lex, stk)))
             } else {
                 let nlex = xa_umac_clause_pat_lex_avl(pat, lex);
-                let stk1 = xa_umac_push_pat_ctors(vec![pat], lex, xa_umac_push_lex_list(crem, nlex, stk));
-                xa_umac_scan_match_cls(tail(cls), isrecv, lex, stk1)
+                let __th_1 = xa_umac_push_lex_list(xa_mpat_dflt_exprs(pat), lex, xa_umac_push_lex_list(crem, nlex, stk));
+                let __th_2 = xa_umac_push_pat_ctors(vec![pat], lex, __th_1);
+                xa_umac_scan_match_cls(tail(cls), isrecv, lex, __th_2)
             }
         }
     }
+}
+
+/// Queue `if-some`/`when-some` sequential initializers, then/body forms under new binders, and optional else under `lex`.
+// local
+fn xa_umac_scan_some(hn: Val, args: Val, lex: Val, rem: Val) -> Val {
+    let spec = head(args);
+    let bs = (if (pairp(spec) && symbolp(head(spec))) { vec![spec] } else { spec });
+    let pr = xa_umac_scan_let_bnds(bs, lex, lex, true, rem);
+    let rest = tail(args);
+    if (hn == "if-some") {
+        let s1 = if (pairp(rest) && pairp(tail(rest))) {
+            cons(cons(nth(1, rest), lex), head(pr))
+        } else {
+            head(pr)
+        };
+        if pairp(rest) {
+            cons(cons(head(rest), tail(pr)), s1)
+        } else {
+            s1
+        }
+    } else {
+        xa_umac_push_lex_list(rest, tail(pr), head(pr))
+    }
+}
+
+/// Queue `if-match`/`when-match` scrutinee, record defaults, pattern ctors, then/body under pattern binders, and optional else.
+// local
+fn xa_umac_scan_ifmatch(hn: Val, args: Val, lex: Val, rem: Val) -> Val {
+    let pat = head(args);
+    let scr = nth(1, args);
+    let rest = tail(tail(args));
+    let nlex = xa_mod_pat_bind_loop(vec![pat], lex);
+    let s0 = if (hn == "if-match") {
+        {
+            let s1 = (if (pairp(rest) && pairp(tail(rest))) { cons(cons(nth(1, rest), lex), rem) } else { rem });
+            if pairp(rest) {
+                cons(cons(head(rest), nlex), s1)
+            } else {
+                s1
+            }
+        }
+    } else {
+        xa_umac_push_lex_list(rest, nlex, rem)
+    };
+    cons(
+        cons(scr, lex),
+        xa_umac_push_pat_ctors(vec![pat], lex, xa_umac_push_lex_list(xa_mpat_dflt_exprs(pat), lex, s0))
+    )
 }
 
 /// Collect free symbols referenced in evaluated positions (respecting quotes, quasiquotes, `let`, `lambda`, `match`) for helper reachability.
@@ -1223,6 +1247,10 @@ pub fn xa_umac_scan_eval_syms(stk: Val, out: Val) -> Val {
                 xa_umac_scan_eval_syms(cons(cons(head(args), lex), xa_umac_scan_match_cls(tail(args), None, lex, rem)), out)
             } else if (hn == "recv-match") {
                 xa_umac_scan_eval_syms(xa_umac_scan_match_cls(args, true, lex, rem), out)
+            } else if (al_truthy(&(xa_str_in(hn, "if-some", "when-some"))) && pairp(args)) {
+                xa_umac_scan_eval_syms(xa_umac_scan_some(hn, args, lex, rem), out)
+            } else if (al_truthy(&(xa_str_in(hn, "if-match", "when-match"))) && pairp(args) && pairp(tail(args))) {
+                xa_umac_scan_eval_syms(xa_umac_scan_ifmatch(hn, args, lex, rem), out)
             } else {
                 xa_umac_scan_eval_syms(cons(cons(hd, lex), xa_umac_push_lex_list(args, lex, rem)), out)
             }
@@ -2214,7 +2242,7 @@ pub fn xa_umac_walker_src() -> Val {
                 __th_50
             );
             let __th_52 = cons(
-                "(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n",
+                "(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\") (equal ts \"record\") (equal ts \"!record\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n",
                 __th_51
             );
             let __th_53 = cons(
@@ -4039,7 +4067,7 @@ fn xa_umac_fw_ret_ref_p(rt: Val) -> Val {
         let p0 = nth(1, rt);
         if (symbolp(t0) && (!t0.is_none())) {
             let ts = string_downcase(t0.to_string());
-            if al_truthy(&(xa_str_in(ts, "values", "fn", "function", "struct", "?", "tuple"))) {
+            if al_truthy(&(xa_str_in(ts, "values", "fn", "function", "struct", "?", "tuple", "record", "!record"))) {
                 None
             } else if al_truthy(&(xa_str_in(ts, "list", "vec", "pvec", "!vec", "map", "!map", "pair", "future"))) {
                 al_or(

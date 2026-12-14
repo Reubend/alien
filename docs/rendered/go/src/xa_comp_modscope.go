@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 154 fns, 0 structs | 17 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 17 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -288,7 +288,7 @@ func xaModUsesBindOne(nm any, bnd any) any {
 	}
 }
 
-// Adds every lowercase symbol of a parameter list or match pattern to `bnd`.
+// Adds every lowercase symbol of a parameter list to `bnd`.
 func xaModUsesPatNames(stk any, bnd any) any {
 	if (stk == nil) {
 		return bnd
@@ -305,6 +305,81 @@ func xaModUsesPatNames(stk any, bnd any) any {
 	}
 }
 
+// Queues sub-patterns and adds record pun binders from record pattern field items `fs` without throwing on malformed input.
+func xaModPatRecFields(fs any, stk any, bnd any) any {
+	if (pairp(fs) == nil) {
+		return alCons(stk, bnd)
+	} else {
+		it := alHead(fs)
+		n := func() any { if (pairp(it) && alTruthy(xaProperListP(it))) { return xaListLen(it) }; return 0 }()
+		if alEqual(n, 1) {
+			ks := xaRecKwName(alHead(it))
+			if (ks == nil) {
+				return xaModPatRecFields(alTail(fs), stk, bnd)
+			} else {
+				nm := stringDowncase(alSub(ks, 1, alLen(ks)))
+				return xaModPatRecFields(
+					alTail(fs),
+					stk,
+					func() any { if alTruthy(xaStrIn(nm, "_", "nil", "t")) { return bnd }; return xaAvlPut(nm, true, bnd) }(),
+				)
+			}
+		} else if alEqual(n, 2) {
+			return xaModPatRecFields(alTail(fs), alCons(nth(1, it), stk), bnd)
+		} else if (alEqual(n, 3) || alEqual(n, 4)) {
+			return xaModPatRecFields(alTail(fs), alCons(nth(2, it), stk), bnd)
+		} else {
+			return xaModPatRecFields(alTail(fs), stk, bnd)
+		}
+	}
+}
+
+// Explicit-stack walk extracting every lowercase binder name of pattern worklist `stk` into AVL set `bnd`
+// (handling `record` puns/defaults, `(: p T)` type patterns, and skipping `quote`, `__xa_vec_lit`, and `_`/`nil`/`t`).
+func xaModPatBindLoop(stk any, bnd any) any {
+	if (stk == nil) {
+		return bnd
+	} else {
+		p := alHead(stk)
+		rem := alTail(stk)
+		if ((p == nil) || alEq(p, true) || numberp(p) || stringp(p)) {
+			return xaModPatBindLoop(rem, bnd)
+		} else if symbolp(p) {
+			sn := stringDowncase(alStr(p))
+			return xaModPatBindLoop(
+				rem,
+				func() any { if alTruthy(xaStrIn(sn, "_", "nil", "t")) { return bnd }; return xaAvlPut(sn, true, bnd) }(),
+			)
+		} else if pairp(p) {
+			hn := func() any { if (symbolp(alHead(p)) && (!(alHead(p) == nil))) { return stringDowncase(alStr(alHead(p))) }; return "" }()
+			if alTruthy(xaStrIn(hn, "quote", "__xa_vec_lit")) {
+				return xaModPatBindLoop(rem, bnd)
+			} else if alEqual(hn, ":") {
+				return xaModPatBindLoop(
+					func() any { if pairp(alTail(p)) { return alCons(nth(1, p), rem) }; return rem }(),
+					bnd,
+				)
+			} else if alEqual(hn, "record") {
+				pr := xaModPatRecFields(alTail(p), rem, bnd)
+				return xaModPatBindLoop(alHead(pr), alTail(pr))
+			} else {
+				return xaModPatBindLoop(xaModPushAny(alTail(p), rem), bnd)
+			}
+		} else {
+			return xaModPatBindLoop(rem, bnd)
+		}
+	}
+}
+
+// Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing).
+func xaModClausePatBindAvl(pat any, bnd any) any {
+	if (symbolp(pat) && (!(pat == nil)) && alEqual(stringDowncase(alStr(pat)), "else")) {
+		return bnd
+	} else {
+		return xaModPatBindLoop([]any{pat}, bnd)
+	}
+}
+
 // Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 func xaModUsesPush(xs any, bnd any, stk any) any {
 	if (pairp(xs) == nil) {
@@ -314,9 +389,9 @@ func xaModUsesPush(xs any, bnd any, stk any) any {
 	}
 }
 
-// Pushes each clause body of a `match` (`patp`: under the pattern's variables, never its constructor head) or of a
-// `case` (its keys are data, and bind nothing).
-func xaModUsesClauses(cs any, bnd any, patp any, stk any) any {
+// Pushes each clause body of a `match` / `recv-match` (`patp`: under the pattern's variables, with `(:after ms)`
+// timeouts when `isrecv` and record defaults scanned under outer `bnd`) or of a `case` (keys are data).
+func xaModUsesClauses(cs any, bnd any, patp any, isrecv any, stk any) any {
 	if (pairp(cs) == nil) {
 		return stk
 	} else {
@@ -324,14 +399,21 @@ func xaModUsesClauses(cs any, bnd any, patp any, stk any) any {
 			alTail(cs),
 			bnd,
 			patp,
+			isrecv,
 			func() any {
 				c := alHead(cs)
 				if (pairp(c) == nil) {
 					return stk
+				} else if (alTruthy(isrecv) &&
+					pairp(alHead(c)) &&
+					symbolp(alHead(alHead(c))) &&
+					alEqual(stringDowncase(alStr(alHead(alHead(c)))), ":after") &&
+					pairp(alTail(alHead(c)))) {
+					return xaModUsesPush(xaListTailSafe(c, 1), bnd, alCons(alCons(nth(1, alHead(c)), bnd), stk))
 				} else {
 					return xaModUsesPush(
 						xaListTailSafe(c, 1),
-						func() any { if alTruthy(patp) { return xaModUsesPatNames(xaModPatVars(alHead(c)), bnd) }; return bnd }(),
+						func() any { if alTruthy(patp) { return xaModClausePatBindAvl(alHead(c), bnd) }; return bnd }(),
 						func() any { if alTruthy(patp) { return xaModUsesPush(xaMpatDfltExprs(alHead(c)), bnd, stk) }; return stk }(),
 					)
 				}
@@ -340,19 +422,52 @@ func xaModUsesClauses(cs any, bnd any, patp any, stk any) any {
 	}
 }
 
-// The variable positions of a match pattern: every element but a constructor head, which names a data variant.
-func xaModPatVars(p any) any {
-	if (pairp(p) && symbolp(alHead(p)) && (!(alHead(p) == nil))) {
-		return xaListTailSafe(p, 1)
-	} else {
-		return []any{p}
-	}
+// Pushes `if-some` / `when-some` sequential initializers, then-branch (under new binders), and optional else (outer `bnd`).
+func xaModUsesSome(x any, hn any, bnd any, rem any) any {
+	spec := xaListNthSafe(x, 1)
+	bs := func() any { if (pairp(spec) && symbolp(alHead(spec))) { return []any{spec} }; return spec }()
+	nb := xaModUsesBindNames(bs, bnd)
+	rest := xaListTailSafe(x, 2)
+	s0 := func() any {
+		if alEqual(hn, "if-some") {
+			s1 := func() any { if (pairp(rest) && pairp(alTail(rest))) { return alCons(alCons(nth(1, rest), bnd), rem) }; return rem }()
+			if pairp(rest) {
+				return alCons(alCons(alHead(rest), nb), s1)
+			} else {
+				return s1
+			}
+		} else {
+			return xaModUsesPush(rest, nb, rem)
+		}
+	}()
+	return xaModUsesLetInits(bs, true, bnd, s0)
+}
+
+// Pushes `if-match` / `when-match` scrutinee, record defaults, then/body (under pattern binders), and optional else (outer `bnd`).
+func xaModUsesIfmatch(x any, hn any, bnd any, rem any) any {
+	pat := xaListNthSafe(x, 1)
+	scr := xaListNthSafe(x, 2)
+	rest := xaListTailSafe(x, 3)
+	nb := xaModPatBindLoop([]any{pat}, bnd)
+	s0 := func() any {
+		if alEqual(hn, "if-match") {
+			s1 := func() any { if (pairp(rest) && pairp(alTail(rest))) { return alCons(alCons(nth(1, rest), bnd), rem) }; return rem }()
+			if pairp(rest) {
+				return alCons(alCons(alHead(rest), nb), s1)
+			} else {
+				return s1
+			}
+		} else {
+			return xaModUsesPush(rest, nb, rem)
+		}
+	}()
+	return alCons(alCons(scr, bnd), xaModUsesPush(xaMpatDfltExprs(pat), bnd, s0))
 }
 
 // Lowercase names called in head position by the work stack's expressions, as an AVL set. Lexically bound names
-// (parameters, `let` / `bind` / `lambda` / `match` binders) and quoted data never count: only a call of a free name
-// can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`) name functions in argument
-// position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
+// (parameters, `let` / `bind` / `lambda` / `match` / `if-some` / `if-match` binders) and quoted data never count:
+// only a call of a free name can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`)
+// name functions in argument position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
 func xaModUsesLoop(stk any, acc any) any {
 	if (stk == nil) {
 		return acc
@@ -382,21 +497,29 @@ func xaModUsesLoop(stk any, acc any) any {
 				),
 				acc,
 			)
-		} else if alTruthy(xaStrIn(hn, "match", "recv-match")) {
+		} else if alEqual(hn, "match") {
 			return xaModUsesLoop(
 				xaModUsesClauses(
 					xaListTailSafe(x, 2),
 					bnd,
 					true,
+					nil,
 					xaModUsesPush([]any{xaListNthSafe(x, 1)}, bnd, rem),
 				),
 				acc,
 			)
+		} else if alEqual(hn, "recv-match") {
+			return xaModUsesLoop(xaModUsesClauses(xaListTailSafe(x, 1), bnd, true, true, rem), acc)
+		} else if alTruthy(xaStrIn(hn, "if-some", "when-some")) {
+			return xaModUsesLoop(xaModUsesSome(x, hn, bnd, rem), acc)
+		} else if alTruthy(xaStrIn(hn, "if-match", "when-match")) {
+			return xaModUsesLoop(xaModUsesIfmatch(x, hn, bnd, rem), acc)
 		} else if alEqual(hn, "case") {
 			return xaModUsesLoop(
 				xaModUsesClauses(
 					xaListTailSafe(x, 2),
 					bnd,
+					nil,
 					nil,
 					xaModUsesPush([]any{xaListNthSafe(x, 1)}, bnd, rem),
 				),

@@ -2513,7 +2513,16 @@ fun xaTrSplitRet(rawret: Any?): Any? {
         pairp(nth(1L, rawret)) &&
         symbolp(rawret.first) &&
         rawret.first != null &&
-        (xaStrIn(stringDowncase(rawret.first.toString()), "values", "fn", "struct", "?", "tuple")) == null &&
+        (xaStrIn(
+            stringDowncase(rawret.first.toString()),
+            "values",
+            "fn",
+            "struct",
+            "?",
+            "tuple",
+            "record",
+            "!record"
+        )) == null &&
         ((xaRetMentionsResultP(nth(1L, rawret))) != null || (xaRetPredHeadP(nth(1L, rawret))) != null)) {
         return Pair(rawret.first, nth(1L, rawret))
     } else {

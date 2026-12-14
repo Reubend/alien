@@ -5566,11 +5566,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     if (al_is_sym(t0)) {
       const auto ts = al_string_downcase(al_str(t0));
       if (al_truthy(xa_xif_lenvec_ret_p(rawret)) ||
-        al_equal(ts, "values") ||
-        al_equal(ts, "fn") ||
-        al_equal(ts, "struct") ||
-        al_equal(ts, "?") ||
-        al_equal(ts, "tuple")) {
+        al_truthy(xa_str_in(ts, "values", "fn", "struct", "?", "tuple", "record", "!record"))) {
         return xa_ta_rw_type(rawret, submap, sdmap, tamap, tlim);
       } else if (!(al_is_null(xa_avl_get(ts, tamap)))) {
         const auto ar = al_nth(int64_t{0}, al_tail(xa_avl_get(ts, tamap)));

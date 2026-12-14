@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 154 fns, 0 structs | 17 effectful]
+// [Alien pure view (rust) | 158 fns, 0 structs | 17 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -127,7 +127,7 @@ pub fn xa_mod_uses_bind_one(nm: Val, bnd: Val) -> Val {
     }
 }
 
-/// Adds every lowercase symbol of a parameter list or match pattern to `bnd`.
+/// Adds every lowercase symbol of a parameter list to `bnd`.
 pub fn xa_mod_uses_pat_names(stk: Val, bnd: Val) -> Val {
     if stk.is_none() {
         bnd
@@ -144,6 +144,75 @@ pub fn xa_mod_uses_pat_names(stk: Val, bnd: Val) -> Val {
     }
 }
 
+/// Queues sub-patterns and adds record pun binders from record pattern field items `fs` without throwing on malformed input.
+pub fn xa_mod_pat_rec_fields(fs: Val, stk: Val, bnd: Val) -> Val {
+    if pairp(fs).is_none() {
+        cons(stk, bnd)
+    } else {
+        let it = head(fs);
+        let n = (if (pairp(it) && al_truthy(&(xa_proper_list_p(it)))) { xa_list_len(it) } else { 0 });
+        if (n == 1) {
+            let ks = xa_rec_kw_name(head(it));
+            if ks.is_none() {
+                xa_mod_pat_rec_fields(tail(fs), stk, bnd)
+            } else {
+                let nm = string_downcase((&ks[1..ks.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                xa_mod_pat_rec_fields(tail(fs), stk, (if al_truthy(&(xa_str_in(nm, "_", "nil", "t"))) { bnd } else { xa_avl_put(nm, true, bnd) }))
+            }
+        } else if (n == 2) {
+            xa_mod_pat_rec_fields(tail(fs), cons(nth(1, it), stk), bnd)
+        } else if ((n == 3) || (n == 4)) {
+            xa_mod_pat_rec_fields(tail(fs), cons(nth(2, it), stk), bnd)
+        } else {
+            xa_mod_pat_rec_fields(tail(fs), stk, bnd)
+        }
+    }
+}
+
+/// Explicit-stack walk extracting every lowercase binder name of pattern worklist `stk` into AVL set `bnd`
+/// (handling `record` puns/defaults, `(: p T)` type patterns, and skipping `quote`, `__xa_vec_lit`, and `_`/`nil`/`t`).
+pub fn xa_mod_pat_bind_loop(stk: Val, bnd: Val) -> Val {
+    if stk.is_none() {
+        bnd
+    } else {
+        let p = head(stk);
+        let rem = tail(stk);
+        if (p.is_none() || al_eq(p, true) || numberp(p) || stringp(p)) {
+            xa_mod_pat_bind_loop(rem, bnd)
+        } else if symbolp(p) {
+            let sn = string_downcase(p.to_string());
+            xa_mod_pat_bind_loop(rem, (if al_truthy(&(xa_str_in(sn, "_", "nil", "t"))) { bnd } else { xa_avl_put(sn, true, bnd) }))
+        } else if pairp(p) {
+            let hn = if (symbolp(head(p)) && (!head(p).is_none())) {
+                string_downcase(head(p).to_string())
+            } else {
+                ""
+            };
+            if al_truthy(&(xa_str_in(hn, "quote", "__xa_vec_lit"))) {
+                xa_mod_pat_bind_loop(rem, bnd)
+            } else if (hn == ":") {
+                xa_mod_pat_bind_loop((if pairp(tail(p)) { cons(nth(1, p), rem) } else { rem }), bnd)
+            } else if (hn == "record") {
+                let pr = xa_mod_pat_rec_fields(tail(p), rem, bnd);
+                xa_mod_pat_bind_loop(head(pr), tail(pr))
+            } else {
+                xa_mod_pat_bind_loop(xa_mod_push_any(tail(p), rem), bnd)
+            }
+        } else {
+            xa_mod_pat_bind_loop(rem, bnd)
+        }
+    }
+}
+
+/// Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing).
+pub fn xa_mod_clause_pat_bind_avl(pat: Val, bnd: Val) -> Val {
+    if (symbolp(pat) && (!pat.is_none()) && (string_downcase(pat.to_string()) == "else")) {
+        bnd
+    } else {
+        xa_mod_pat_bind_loop(vec![pat], bnd)
+    }
+}
+
 /// Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 pub fn xa_mod_uses_push(xs: Val, bnd: Val, stk: Val) -> Val {
     if pairp(xs).is_none() {
@@ -153,36 +222,75 @@ pub fn xa_mod_uses_push(xs: Val, bnd: Val, stk: Val) -> Val {
     }
 }
 
-/// Pushes each clause body of a `match` (`patp`: under the pattern's variables, never its constructor head) or of a
-/// `case` (its keys are data, and bind nothing).
-pub fn xa_mod_uses_clauses(cs: Val, bnd: Val, patp: Val, stk: Val) -> Val {
+/// Pushes each clause body of a `match` / `recv-match` (`patp`: under the pattern's variables, with `(:after ms)`
+/// timeouts when `isrecv` and record defaults scanned under outer `bnd`) or of a `case` (keys are data).
+pub fn xa_mod_uses_clauses(cs: Val, bnd: Val, patp: Val, isrecv: Val, stk: Val) -> Val {
     if pairp(cs).is_none() {
         stk
     } else {
-        xa_mod_uses_clauses(tail(cs), bnd, patp, {
+        xa_mod_uses_clauses(tail(cs), bnd, patp, isrecv, {
             let c = head(cs);
             if pairp(c).is_none() {
                 stk
+            } else if (al_truthy(&(isrecv)) &&
+                pairp(head(c)) &&
+                symbolp(head(head(c))) &&
+                (string_downcase(head(head(c)).to_string()) == ":after") &&
+                pairp(tail(head(c)))) {
+                xa_mod_uses_push(xa_list_tail_safe(c, 1), bnd, cons(cons(nth(1, head(c)), bnd), stk))
             } else {
-                xa_mod_uses_push(xa_list_tail_safe(c, 1), (if al_truthy(&(patp)) { xa_mod_uses_pat_names(xa_mod_pat_vars(head(c)), bnd) } else { bnd }), (if al_truthy(&(patp)) { xa_mod_uses_push(xa_mpat_dflt_exprs(head(c)), bnd, stk) } else { stk }))
+                xa_mod_uses_push(xa_list_tail_safe(c, 1), (if al_truthy(&(patp)) { xa_mod_clause_pat_bind_avl(head(c), bnd) } else { bnd }), (if al_truthy(&(patp)) { xa_mod_uses_push(xa_mpat_dflt_exprs(head(c)), bnd, stk) } else { stk }))
             }
         })
     }
 }
 
-/// The variable positions of a match pattern: every element but a constructor head, which names a data variant.
-pub fn xa_mod_pat_vars(p: Val) -> Val {
-    if (pairp(p) && symbolp(head(p)) && (!head(p).is_none())) {
-        xa_list_tail_safe(p, 1)
+/// Pushes `if-some` / `when-some` sequential initializers, then-branch (under new binders), and optional else (outer `bnd`).
+pub fn xa_mod_uses_some(x: Val, hn: Val, bnd: Val, rem: Val) -> Val {
+    let spec = xa_list_nth_safe(x, 1);
+    let bs = (if (pairp(spec) && symbolp(head(spec))) { vec![spec] } else { spec });
+    let nb = xa_mod_uses_bind_names(bs, bnd);
+    let rest = xa_list_tail_safe(x, 2);
+    let s0 = if (hn == "if-some") {
+        {
+            let s1 = (if (pairp(rest) && pairp(tail(rest))) { cons(cons(nth(1, rest), bnd), rem) } else { rem });
+            if pairp(rest) {
+                cons(cons(head(rest), nb), s1)
+            } else {
+                s1
+            }
+        }
     } else {
-        vec![p]
-    }
+        xa_mod_uses_push(rest, nb, rem)
+    };
+    xa_mod_uses_let_inits(bs, true, bnd, s0)
+}
+
+/// Pushes `if-match` / `when-match` scrutinee, record defaults, then/body (under pattern binders), and optional else (outer `bnd`).
+pub fn xa_mod_uses_ifmatch(x: Val, hn: Val, bnd: Val, rem: Val) -> Val {
+    let pat = xa_list_nth_safe(x, 1);
+    let scr = xa_list_nth_safe(x, 2);
+    let rest = xa_list_tail_safe(x, 3);
+    let nb = xa_mod_pat_bind_loop(vec![pat], bnd);
+    let s0 = if (hn == "if-match") {
+        {
+            let s1 = (if (pairp(rest) && pairp(tail(rest))) { cons(cons(nth(1, rest), bnd), rem) } else { rem });
+            if pairp(rest) {
+                cons(cons(head(rest), nb), s1)
+            } else {
+                s1
+            }
+        }
+    } else {
+        xa_mod_uses_push(rest, nb, rem)
+    };
+    cons(cons(scr, bnd), xa_mod_uses_push(xa_mpat_dflt_exprs(pat), bnd, s0))
 }
 
 /// Lowercase names called in head position by the work stack's expressions, as an AVL set. Lexically bound names
-/// (parameters, `let` / `bind` / `lambda` / `match` binders) and quoted data never count: only a call of a free name
-/// can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`) name functions in argument
-/// position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
+/// (parameters, `let` / `bind` / `lambda` / `match` / `if-some` / `if-match` binders) and quoted data never count:
+/// only a call of a free name can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`)
+/// name functions in argument position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
 pub fn xa_mod_uses_loop(stk: Val, acc: Val) -> Val {
     if stk.is_none() {
         acc
@@ -202,10 +310,16 @@ pub fn xa_mod_uses_loop(stk: Val, acc: Val) -> Val {
             xa_mod_uses_loop(xa_mod_uses_let(x, hn, bnd, rem), acc)
         } else if al_truthy(&(xa_str_in(hn, "lambda", "bind", "mv-let"))) {
             xa_mod_uses_loop(xa_mod_uses_push(xa_list_tail_safe(x, (if (hn == "lambda") { 2 } else { 3 })), xa_mod_uses_pat_names(vec![xa_list_nth_safe(x, 1)], bnd), (if (hn == "lambda") { rem } else { xa_mod_uses_push(vec![xa_list_nth_safe(x, 2)], bnd, rem) })), acc)
-        } else if al_truthy(&(xa_str_in(hn, "match", "recv-match"))) {
-            xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 2), bnd, true, xa_mod_uses_push(vec![xa_list_nth_safe(x, 1)], bnd, rem)), acc)
+        } else if (hn == "match") {
+            xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 2), bnd, true, None, xa_mod_uses_push(vec![xa_list_nth_safe(x, 1)], bnd, rem)), acc)
+        } else if (hn == "recv-match") {
+            xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 1), bnd, true, true, rem), acc)
+        } else if al_truthy(&(xa_str_in(hn, "if-some", "when-some"))) {
+            xa_mod_uses_loop(xa_mod_uses_some(x, hn, bnd, rem), acc)
+        } else if al_truthy(&(xa_str_in(hn, "if-match", "when-match"))) {
+            xa_mod_uses_loop(xa_mod_uses_ifmatch(x, hn, bnd, rem), acc)
         } else if (hn == "case") {
-            xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 2), bnd, None, xa_mod_uses_push(vec![xa_list_nth_safe(x, 1)], bnd, rem)), acc)
+            xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(x, 2), bnd, None, None, xa_mod_uses_push(vec![xa_list_nth_safe(x, 1)], bnd, rem)), acc)
         } else if (hn == "cond") {
             xa_mod_uses_loop(xa_mod_uses_cond_clauses(xa_list_tail_safe(x, 1), bnd, rem), acc)
         } else if al_truthy(&(xa_str_in(hn, "->>", "->"))) {

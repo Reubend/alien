@@ -2254,7 +2254,16 @@ function xaTrSplitRet(rawret) {
     pairp(nth(1n, rawret)) &&
     symbolp(head(rawret)) &&
     (!(head(rawret) === null)) &&
-    (xaStrIn(stringDowncase(al_str(head(rawret))), "values", "fn", "struct", "?", "tuple") === null) &&
+    (xaStrIn(
+      stringDowncase(al_str(head(rawret))),
+      "values",
+      "fn",
+      "struct",
+      "?",
+      "tuple",
+      "record",
+      "!record"
+    ) === null) &&
     (al_truthy(xaRetMentionsResultP(nth(1n, rawret))) || al_truthy(xaRetPredHeadP(nth(1n, rawret)))))) {
     return cons(head(rawret), nth(1n, rawret));
   } else {

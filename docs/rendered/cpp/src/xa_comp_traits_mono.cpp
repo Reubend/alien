@@ -3092,7 +3092,9 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       "fn",
       "struct",
       "?",
-      "tuple"
+      "tuple",
+      "record",
+      "!record"
     )) &&
     (al_truthy(xa_ret_mentions_result_p(al_nth(int64_t{1}, rawret))) ||
       al_truthy(xa_ret_pred_head_p(al_nth(int64_t{1}, rawret))))) {

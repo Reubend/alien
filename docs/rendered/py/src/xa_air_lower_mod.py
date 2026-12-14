@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 231 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3242,33 +3242,33 @@ def xa_air_l_rcc_known_f64_p(e, fpar, fn_sigs):
                 )
             )
 
-# Push each form of a body: the last with context `ctx`, the others with 'none.
-def xa_air_l_rcc_push_body(forms, ctx, stk):
+# Push each form of a body under lexical shadow map `shad`: the last with context `ctx`, the others with 'none.
+def xa_air_l_rcc_push_body(forms, ctx, shad, stk):
     if (not pairp(forms)):
         return stk
     elif (not pairp(tail(forms))):
-        return cons(cons(head(forms), ctx), stk)
+        return cons(cons(head(forms), cons(ctx, shad)), stk)
     else:
-        return xa_air_l_rcc_push_body(tail(forms), ctx, cons(cons(head(forms), sym("none")), stk))
+        return xa_air_l_rcc_push_body(tail(forms), ctx, shad, cons(cons(head(forms), cons(sym("none"), shad)), stk))
 
-# Push every element of a (possibly improper) list with context 'none.
-def xa_air_l_rcc_push_none(xs, stk):
+# Push every element of a (possibly improper) list with context 'none under `shad`.
+def xa_air_l_rcc_push_none(xs, shad, stk):
     if pairp(xs):
-        return xa_air_l_rcc_push_none(tail(xs), cons(cons(head(xs), sym("none")), stk))
+        return xa_air_l_rcc_push_none(tail(xs), shad, cons(cons(head(xs), cons(sym("none"), shad)), stk))
     else:
         return stk
 
 # Push the bodies of `cond` clauses (tests 'none, bodies per `xa-air-l-rcc-push-body`), or of `case` clauses when
-# `case-p` (keys are data).
-def xa_air_l_rcc_push_clauses_ctx(cls, ctx, case_p, stk):
+# `case-p` (keys are data), under `shad`.
+def xa_air_l_rcc_push_clauses_ctx(cls, ctx, case_p, shad, stk):
     if (not pairp(cls)):
         return stk
     elif (not pairp(head(cls))):
-        return xa_air_l_rcc_push_clauses_ctx(tail(cls), ctx, case_p, stk)
+        return xa_air_l_rcc_push_clauses_ctx(tail(cls), ctx, case_p, shad, stk)
     else:
         c = head(cls)
-        s1 = (stk if al_truthy(case_p) else cons(cons(head(c), sym("none")), stk))
-        return xa_air_l_rcc_push_clauses_ctx(tail(cls), ctx, case_p, xa_air_l_rcc_push_body(tail(c), ctx, s1))
+        s1 = (stk if al_truthy(case_p) else cons(cons(head(c), cons(sym("none"), shad)), stk))
+        return xa_air_l_rcc_push_clauses_ctx(tail(cls), ctx, case_p, shad, xa_air_l_rcc_push_body(tail(c), ctx, shad, s1))
 
 # True when every value `stk` can produce is statically an f64: the arms of `if`/`cond` and the last form of a
 # `let`/`let*`/`progn` are followed (worklist walk), each leaf passing `xa-air-l-rcc-known-f64-p`.
@@ -3304,60 +3304,96 @@ def xa_air_l_rcc_cond_tails(cls, stk):
     else:
         return xa_air_l_rcc_cond_tails(tail(cls), xa_air_l_rcc_push_last(tail(head(cls)), stk))
 
-# Push the operands of a binary/unary f64 builtin: an operand H->L lowering consumes unboxed gets context 'f64 (a
-# binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads the box),
-# the others 'none.
-def xa_air_l_rcc_push_f64_args(args, cls, fpar, fn_sigs, stk):
+# Push the operands of a binary/unary f64 builtin under `shad`: an operand H->L lowering consumes unboxed gets context
+# 'f64 (a binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads
+# the box), the others 'none.
+def xa_air_l_rcc_push_f64_args(args, cls, fpar, fn_sigs, shad, stk):
     if (al_num_eq(cls, 2) and pairp(args) and pairp(tail(args)) and (tail(tail(args)) is None)):
         a = head(args)
         b = head(tail(args))
         return cons(
             cons(
                 b,
-                (sym("f64") if al_truthy(xa_air_l_rcc_known_f64_tails_p([a], fpar, fn_sigs)) else sym("none"))
+                cons(
+                    (sym("f64") if al_truthy(xa_air_l_rcc_known_f64_tails_p([a], fpar, fn_sigs)) else sym("none")),
+                    shad
+                )
             ),
             cons(
                 cons(
                     a,
-                    (sym("f64") if al_truthy(xa_air_l_rcc_known_f64_tails_p([b], fpar, fn_sigs)) else sym("none"))
+                    cons(
+                        (sym("f64") if al_truthy(xa_air_l_rcc_known_f64_tails_p([b], fpar, fn_sigs)) else sym("none")),
+                        shad
+                    )
                 ),
                 stk
             )
         )
     elif (al_num_eq(cls, 3) and al_num_eq(xa_list_len(args), 3)):
-        return xa_air_l_rcc_push_none_ctx(args, sym("f64"), stk)
+        return xa_air_l_rcc_push_none_ctx(args, sym("f64"), shad, stk)
     elif (al_num_eq(cls, 1) and pairp(args) and (tail(args) is None)):
-        return cons(cons(head(args), sym("f64")), stk)
+        return cons(cons(head(args), cons(sym("f64"), shad)), stk)
     else:
-        return xa_air_l_rcc_push_none(args, stk)
+        return xa_air_l_rcc_push_none(args, shad, stk)
 
-# Push the arguments of a raw-convention call: one at a raw-`f64` position gets context 'f64 (the caller unboxes it),
-# the others 'none.
-def xa_air_l_rcc_push_call_args(args, ptys, stk):
+# Push the arguments of a raw-convention call under `shad`: one at a raw-`f64` position gets context 'f64 (the caller
+# unboxes it), the others 'none.
+def xa_air_l_rcc_push_call_args(args, ptys, shad, stk):
     if (not pairp(args)):
         return stk
     else:
-        return xa_air_l_rcc_push_call_args(tail(args), (tail(ptys) if pairp(ptys) else None), cons(
-            cons(head(args), (sym("f64") if (pairp(ptys) and al_equal(head(ptys), "f64")) else sym("none"))),
+        return xa_air_l_rcc_push_call_args(tail(args), (tail(ptys) if pairp(ptys) else None), shad, cons(
+            cons(
+                head(args),
+                cons((sym("f64") if (pairp(ptys) and al_equal(head(ptys), "f64")) else sym("none")), shad)
+            ),
             stk
         ))
 
-# Profitability check for a raw `f64` parameter `p`: true when every occurrence in the body is consumed unboxed (an f64
-# builtin operand, a raw-position argument of a raw-convention call in `pm`, a packed setter lane, or a tail result of
-# a raw-return function when `rraw`, also through the arms of an `if`/`cond` and the tail of a `let` in such a
-# position: H->L lowering keeps that join unboxed), so the callee never needs to box it. Worklist items are
-# `(expr . ctx)`, ctx 'tail, 'f64 (consumed unboxed) or 'none. Correctness does not depend on this (H->L lowering
-# boxes whenever a use needs the box).
+# Extends `shad` with every binder name introduced by `bs`, marking any rebinding of parameter `p` as `'rebound`.
+# local
+def xa_air_l_rcc_bind_shad(bs, p, shad):
+    if (not pairp(bs)):
+        n = xa_air_l_dual_binder_name(bs)
+        if stringp(n):
+            return xa_sb_put(n, (sym("rebound") if al_equal(n, p) else True), shad)
+        else:
+            return shad
+    else:
+        n = xa_air_l_dual_binder_name(head(bs))
+        return xa_air_l_rcc_bind_shad(tail(bs), p, (xa_sb_put(n, (sym("rebound") if al_equal(n, p) else True), shad) if stringp(n) else shad))
+
+# Pushes `let`/`let*` binding initializers (sequentially updating `shad` when `star`) and body forms onto `stk`.
+# local
+def xa_air_l_rcc_push_let(bs, star, body, tl, p, shad, oshad, stk):
+    if (not pairp(bs)):
+        return xa_air_l_rcc_push_body(body, tl, shad, stk)
+    else:
+        b = head(bs)
+        isch = (shad if al_truthy(star) else oshad)
+        s1 = (xa_air_l_rcc_push_none(tail(b), isch, stk) if (pairp(b) and pairp(tail(b))) else stk)
+        n = xa_air_l_dual_binder_name(b)
+        nshad = (xa_sb_put(n, (sym("rebound") if al_equal(n, p) else True), shad) if stringp(n) else shad)
+        return xa_air_l_rcc_push_let(tail(bs), star, body, tl, p, nshad, oshad, s1)
+
+# Soundness & profitability check for a raw `f64` parameter `p`: true when every unshadowed occurrence in the body is
+# consumed unboxed (an unshadowed f64 builtin operand, a raw-position argument of an unshadowed raw-convention call in
+# `pm`, an unshadowed packed setter lane, or a tail result of a raw-return function when `rraw`, also through the arms
+# of an `if`/`cond` and the tail of a `let` in such a position), so H->L lowering never re-boxes `p` and preserves `eq`
+# object identity. Worklist items are `(expr ctx . shad)`.
 def xa_air_l_rcc_uses_ok_p(stk, p, rraw, fpar, pm, fn_sigs):
     if (stk is None):
         return True
     else:
         it = head(stk)
         e = head(it)
-        tl = tail(it)
+        tl = head(tail(it))
+        shad = tail(tail(it))
         rem = tail(stk)
         if symbolp(e):
             if (al_equal(symbol_to_string(e), p) and
+                (not al_eq(xa_sb_get_val(p, shad), sym("rebound"))) and
                 (not al_eq(tl, sym("f64"))) and
                 (not (al_truthy(rraw) and al_eq(tl, sym("tail"))))):
                 return None
@@ -3366,28 +3402,50 @@ def xa_air_l_rcc_uses_ok_p(stk, p, rraw, fpar, pm, fn_sigs):
         elif (not pairp(e)):
             return xa_air_l_rcc_uses_ok_p(rem, p, rraw, fpar, pm, fn_sigs)
         elif (not symbolp(head(e))):
-            return xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_none(e, rem), p, rraw, fpar, pm, fn_sigs)
+            return xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_none(e, shad, rem), p, rraw, fpar, pm, fn_sigs)
         else:
             hn0 = symbol_to_string(head(e))
             hn = xa_bi_name(hn0)
             args = tail(e)
-            cls = xa_air_l_rcc_f64_op_class(hn, fn_sigs)
+            shd = xa_sb_has_p(hn0, shad)
+            cls = (0 if al_truthy(shd) else xa_air_l_rcc_f64_op_class(hn, fn_sigs))
             return xa_air_l_rcc_uses_ok_p((rem if (al_equal(hn0, "quote") or al_equal(hn0, "__xa_vec_lit")) else ((
-                cons(cons(head(args), sym("none")), xa_air_l_rcc_push_none_ctx(tail(args), tl, rem))
+                cons(
+                    cons(head(args), cons(sym("none"), shad)),
+                    xa_air_l_rcc_push_none_ctx(tail(args), tl, shad, rem)
+                )
                 if pairp(args)
                 else rem
-            ) if al_equal(hn0, "if") else (xa_air_l_rcc_push_clauses_ctx(args, tl, None, rem) if al_equal(hn0, "cond") else ((
-                cons(cons(head(args), sym("none")), xa_air_l_rcc_push_clauses_ctx(tail(args), tl, True, rem))
+            ) if al_equal(hn0, "if") else (xa_air_l_rcc_push_clauses_ctx(args, tl, None, shad, rem) if al_equal(hn0, "cond") else ((
+                cons(
+                    cons(head(args), cons(sym("none"), shad)),
+                    xa_air_l_rcc_push_clauses_ctx(tail(args), tl, True, shad, rem)
+                )
                 if pairp(args)
                 else rem
             ) if al_equal(hn0, "case") else ((
-                cons(cons(head(args), sym("none")), xa_air_l_rcc_push_body(tail(args), tl, rem))
+                xa_air_l_rcc_push_let(head(args), al_equal(hn0, "let*"), tail(args), tl, p, shad, shad, rem)
                 if pairp(args)
                 else rem
-            ) if (al_equal(hn0, "let") or
-                al_equal(hn0, "let*") or
-                al_equal(hn0, "bind") or
-                al_equal(hn0, "mv-let")) else (xa_air_l_rcc_push_body(args, tl, rem) if al_equal(hn0, "progn") else (xa_air_l_rcc_push_body(args, (sym("none") if al_eq(tl, sym("f64")) else tl), rem) if (al_equal(hn0, "and") or al_equal(hn0, "or")) else (xa_air_l_rcc_push_none(args, rem) if al_equal(hn0, "lambda") else (xa_air_l_rcc_push_f64_args(args, cls, fpar, fn_sigs, rem) if (cls > 0) else (xa_air_l_rcc_push_set_args(args, rem) if al_truthy(xa_air_l_rcc_fset_p(hn, args, fn_sigs)) else (xa_air_l_rcc_push_call_args(args, xa_sb_get_val(hn0, pm), rem) if al_truthy(xa_sb_has_p(hn0, pm)) else xa_air_l_rcc_push_none(args, rem)))))))))))), p, rraw, fpar, pm, fn_sigs)
+            ) if (al_equal(hn0, "let") or al_equal(hn0, "let*")) else ((
+                cons(
+                    cons(nth(1, args), cons(sym("none"), shad)),
+                    xa_air_l_rcc_push_body(tail(tail(args)), tl, xa_air_l_rcc_bind_shad(head(args), p, shad), rem)
+                )
+                if (pairp(args) and pairp(tail(args)))
+                else rem
+            ) if (al_equal(hn0, "bind") or al_equal(hn0, "mv-let")) else (xa_air_l_rcc_push_body(args, tl, shad, rem) if al_equal(hn0, "progn") else (xa_air_l_rcc_push_body(args, (sym("none") if al_eq(tl, sym("f64")) else tl), shad, rem) if (al_equal(hn0, "and") or al_equal(hn0, "or")) else ((
+                (
+                    lambda lbody:
+                        xa_air_l_rcc_push_none(lbody, xa_air_l_rcc_bind_shad(head(args), p, shad), rem)
+                )((
+                        tail(tail(tail(args)))
+                        if (pairp(tail(args)) and symbolp(nth(1, args)) and al_equal(symbol_to_string(nth(1, args)), "->"))
+                        else tail(args)
+                    ))
+                if pairp(args)
+                else rem
+            ) if al_equal(hn0, "lambda") else (xa_air_l_rcc_push_f64_args(args, cls, fpar, fn_sigs, shad, rem) if (cls > 0) else (xa_air_l_rcc_push_set_args(args, shad, rem) if ((not al_truthy(shd)) and al_truthy(xa_air_l_rcc_fset_p(hn, args, fn_sigs))) else (xa_air_l_rcc_push_call_args(args, xa_sb_get_val(hn0, pm), shad, rem) if ((not al_truthy(shd)) and al_truthy(xa_sb_has_p(hn0, pm))) else xa_air_l_rcc_push_none(args, shad, rem))))))))))))), p, rraw, fpar, pm, fn_sigs)
 
 # True for a 3-argument `f64-vec-set` / `f32-vec-set` builtin call, whose lane value H->L lowering stores unboxed
 # (the packed setter's cold path re-boxes it), so a raw `f64` parameter in that position needs no box.
@@ -3409,17 +3467,20 @@ def xa_air_l_rcc_fset_p(hn, args, fn_sigs):
         )
     )
 
-# Push the operands of a packed f64/f32 setter: the vector and index with context 'none, the lane value 'f64.
-def xa_air_l_rcc_push_set_args(args, stk):
+# Push the operands of a packed f64/f32 setter under `shad`: the vector and index with context 'none, the lane value 'f64.
+def xa_air_l_rcc_push_set_args(args, shad, stk):
     return cons(
-        cons(nth(2, args), sym("f64")),
-        cons(cons(head(args), sym("none")), cons(cons(nth(1, args), sym("none")), stk))
+        cons(nth(2, args), cons(sym("f64"), shad)),
+        cons(
+            cons(head(args), cons(sym("none"), shad)),
+            cons(cons(nth(1, args), cons(sym("none"), shad)), stk)
+        )
     )
 
-# Push every element of a list with context `ctx` (the branches of an `if`).
-def xa_air_l_rcc_push_none_ctx(xs, ctx, stk):
+# Push every element of a list with context `ctx` under `shad` (the branches of an `if`).
+def xa_air_l_rcc_push_none_ctx(xs, ctx, shad, stk):
     if pairp(xs):
-        return xa_air_l_rcc_push_none_ctx(tail(xs), ctx, cons(cons(head(xs), ctx), stk))
+        return xa_air_l_rcc_push_none_ctx(tail(xs), ctx, shad, cons(cons(head(xs), cons(ctx, shad)), stk))
     else:
         return stk
 
@@ -3434,17 +3495,17 @@ def xa_air_l_rcc_fpar(names, ptys, acc):
             else acc
         ))
 
-# Re-check each raw position of one function's representation list; returns the new list.
-def xa_air_l_rcc_recheck(names, ptys, body, rraw, fpar, pm, fn_sigs, acc):
+# Re-check each raw position of one function's representation list under parameter shadow map `shad0`; returns the new list.
+def xa_air_l_rcc_recheck(names, ptys, body, rraw, fpar, pm, fn_sigs, shad0, acc):
     if (ptys is None):
         return reverse(acc)
     else:
         ok = (
             True
             if (not al_equal(head(ptys), "f64"))
-            else xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_body(body, sym("tail"), None), head(names), rraw, fpar, pm, fn_sigs)
+            else xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_body(body, sym("tail"), shad0, None), head(names), rraw, fpar, pm, fn_sigs)
         )
-        return xa_air_l_rcc_recheck(tail(names), tail(ptys), body, rraw, fpar, pm, fn_sigs, cons((head(ptys) if al_truthy(ok) else "val"), acc))
+        return xa_air_l_rcc_recheck(tail(names), tail(ptys), body, rraw, fpar, pm, fn_sigs, shad0, cons((head(ptys) if al_truthy(ok) else "val"), acc))
 
 # One pass of the raw-parameter profitability fixpoint over `defs`; returns `(pm . changed)`.
 def xa_air_l_rcc_param_pass(defs, pm0, pm, rset, fpars, fn_sigs, changed):
@@ -3457,7 +3518,7 @@ def xa_air_l_rcc_param_pass(defs, pm0, pm, rset, fpars, fn_sigs, changed):
         if (ptys is None):
             return xa_air_l_rcc_param_pass(tail(defs), pm0, pm, rset, fpars, fn_sigs, changed)
         else:
-            np = xa_air_l_rcc_recheck(nth(9, d), ptys, nth(4, d), xa_sb_has_p(nm, rset), xa_sb_get_val(nm, fpars), pm, fn_sigs, None)
+            np = xa_air_l_rcc_recheck(nth(9, d), ptys, nth(4, d), xa_sb_has_p(nm, rset), xa_sb_get_val(nm, fpars), pm, fn_sigs, xa_air_l_dual_bind_names(nth(9, d), {}), None)
             same = al_equal(np, ptys)
             return xa_air_l_rcc_param_pass(tail(defs), pm0, (pm if al_truthy(same) else (xa_sb_put(nm, np, pm) if al_truthy(xa_air_l_rcc_any_f64_p(np)) else map_del(pm, nm))), rset, fpars, fn_sigs, (changed if al_truthy(changed) else al_bool((not al_truthy(same)))))
 

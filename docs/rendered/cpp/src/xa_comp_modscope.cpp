@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 154 fns, 0 structs | 17 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 17 effectful]
 
 #include <any>
 #include <cstddef>
@@ -498,7 +498,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 [[nodiscard]] AlVal xa_list_nth_safe(auto x, auto n);
 [[nodiscard]] AlVal xa_mod_uses_bind_name(auto b);
 [[nodiscard]] AlVal xa_mod_uses_bind_one(auto nm, auto bnd);
-[[nodiscard]] AlVal xa_mod_pat_vars(auto p);
 [[nodiscard]] AlVal xa_mod_uses_let(auto x, auto hn, auto bnd, auto rem);
 [[nodiscard]] AlVal xa_mod_uses_let_inits(auto bs, auto seq, auto bnd, auto stk);
 [[nodiscard]] AlVal xa_mod_uses_steps(auto xs, auto bnd, auto stk);
@@ -653,7 +652,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Adds every lowercase symbol of a parameter list or match pattern to `bnd`.
+/// Adds every lowercase symbol of a parameter list to `bnd`.
 [[nodiscard]] AlVal xa_mod_uses_pat_names(auto stk, auto bnd) {
   if (al_is_null(stk)) {
     return bnd;
@@ -670,6 +669,81 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
+/// Queues sub-patterns and adds record pun binders from record pattern field items `fs` without throwing on malformed input.
+[[nodiscard]] AlVal xa_mod_pat_rec_fields(auto fs, auto stk, auto bnd) {
+  if (al_is_null(al_is_pair(fs))) {
+    return al_cons(stk, bnd);
+  } else {
+    const auto it = al_head(fs);
+    const auto n = al_if((al_is_pair(it) && al_truthy(xa_proper_list_p(it))), [&]() { return xa_list_len(it); }, [&]() { return int64_t{0}; });
+    if (al_equal(n, int64_t{1})) {
+      const auto ks = xa_rec_kw_name(al_head(it));
+      if (al_is_null(ks)) {
+        return xa_mod_pat_rec_fields(al_tail(fs), stk, bnd);
+      } else {
+        const auto nm = al_string_downcase(al_sub(ks, int64_t{1}, al_len(ks)));
+        return xa_mod_pat_rec_fields(
+          al_tail(fs),
+          stk,
+          al_if(al_truthy(xa_str_in(nm, "_", "nil", "t")), [&]() { return bnd; }, [&]() { return xa_avl_put(nm, true, bnd); })
+        );
+      }
+    } else if (al_equal(n, int64_t{2})) {
+      return xa_mod_pat_rec_fields(al_tail(fs), al_cons(al_nth(int64_t{1}, it), stk), bnd);
+    } else if (al_equal(n, int64_t{3}) || al_equal(n, int64_t{4})) {
+      return xa_mod_pat_rec_fields(al_tail(fs), al_cons(al_nth(int64_t{2}, it), stk), bnd);
+    } else {
+      return xa_mod_pat_rec_fields(al_tail(fs), stk, bnd);
+    }
+  }
+}
+
+/// Explicit-stack walk extracting every lowercase binder name of pattern worklist `stk` into AVL set `bnd`
+/// (handling `record` puns/defaults, `(: p T)` type patterns, and skipping `quote`, `__xa_vec_lit`, and `_`/`nil`/`t`).
+[[nodiscard]] AlVal xa_mod_pat_bind_loop(auto stk, auto bnd) {
+  if (al_is_null(stk)) {
+    return bnd;
+  } else {
+    const auto p = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (al_is_null(p) || al_eq(p, true) || al_is_int(p) || al_is_str(p)) {
+      return xa_mod_pat_bind_loop(rem, bnd);
+    } else if (al_is_sym(p)) {
+      const auto sn = al_string_downcase(al_str(p));
+      return xa_mod_pat_bind_loop(
+        rem,
+        al_if(al_truthy(xa_str_in(sn, "_", "nil", "t")), [&]() { return bnd; }, [&]() { return xa_avl_put(sn, true, bnd); })
+      );
+    } else if (al_is_pair(p)) {
+      const auto hn = al_if((al_is_sym(al_head(p)) && (!al_is_null(al_head(p)))), [&]() { return al_string_downcase(al_str(al_head(p))); }, [&]() { return ""; });
+      if (al_truthy(xa_str_in(hn, "quote", "__xa_vec_lit"))) {
+        return xa_mod_pat_bind_loop(rem, bnd);
+      } else if (al_equal(hn, ":")) {
+        return xa_mod_pat_bind_loop(
+          al_if(al_is_pair(al_tail(p)), [&]() { return al_cons(al_nth(int64_t{1}, p), rem); }, [&]() { return rem; }),
+          bnd
+        );
+      } else if (al_equal(hn, "record")) {
+        const auto pr = xa_mod_pat_rec_fields(al_tail(p), rem, bnd);
+        return xa_mod_pat_bind_loop(al_head(pr), al_tail(pr));
+      } else {
+        return xa_mod_pat_bind_loop(xa_mod_push_any(al_tail(p), rem), bnd);
+      }
+    } else {
+      return xa_mod_pat_bind_loop(rem, bnd);
+    }
+  }
+}
+
+/// Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing).
+[[nodiscard]] AlVal xa_mod_clause_pat_bind_avl(auto pat, auto bnd) {
+  if (al_is_sym(pat) && (!al_is_null(pat)) && al_equal(al_string_downcase(al_str(pat)), "else")) {
+    return bnd;
+  } else {
+    return xa_mod_pat_bind_loop(al_list(pat), bnd);
+  }
+}
+
 /// Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 [[nodiscard]] AlVal xa_mod_uses_push(auto xs, auto bnd, auto stk) {
   if (al_is_null(al_is_pair(xs))) {
@@ -679,9 +753,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Pushes each clause body of a `match` (`patp`: under the pattern's variables, never its constructor head) or of a
-/// `case` (its keys are data, and bind nothing).
-[[nodiscard]] AlVal xa_mod_uses_clauses(auto cs, auto bnd, auto patp, auto stk) {
+/// Pushes each clause body of a `match` / `recv-match` (`patp`: under the pattern's variables, with `(:after ms)`
+/// timeouts when `isrecv` and record defaults scanned under outer `bnd`) or of a `case` (keys are data).
+[[nodiscard]] AlVal xa_mod_uses_clauses(auto cs, auto bnd, auto patp, auto isrecv, auto stk) {
   if (al_is_null(al_is_pair(cs))) {
     return stk;
   } else {
@@ -689,14 +763,25 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       al_tail(cs),
       bnd,
       patp,
+      isrecv,
       [&]() -> AlVal {
         const auto c = al_head(cs);
         if (al_is_null(al_is_pair(c))) {
           return stk;
+        } else if (al_truthy(isrecv) &&
+          al_is_pair(al_head(c)) &&
+          al_is_sym(al_head(al_head(c))) &&
+          al_equal(al_string_downcase(al_str(al_head(al_head(c)))), ":after") &&
+          al_is_pair(al_tail(al_head(c)))) {
+          return xa_mod_uses_push(
+            xa_list_tail_safe(c, int64_t{1}),
+            bnd,
+            al_cons(al_cons(al_nth(int64_t{1}, al_head(c)), bnd), stk)
+          );
         } else {
           return xa_mod_uses_push(
             xa_list_tail_safe(c, int64_t{1}),
-            al_if(al_truthy(patp), [&]() { return xa_mod_uses_pat_names(xa_mod_pat_vars(al_head(c)), bnd); }, [&]() { return bnd; }),
+            al_if(al_truthy(patp), [&]() { return xa_mod_clause_pat_bind_avl(al_head(c), bnd); }, [&]() { return bnd; }),
             al_if(al_truthy(patp), [&]() { return xa_mod_uses_push(xa_mpat_dflt_exprs(al_head(c)), bnd, stk); }, [&]() { return stk; })
           );
         }
@@ -705,19 +790,52 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// The variable positions of a match pattern: every element but a constructor head, which names a data variant.
-[[nodiscard]] AlVal xa_mod_pat_vars(auto p) {
-  if (al_is_pair(p) && al_is_sym(al_head(p)) && (!al_is_null(al_head(p)))) {
-    return xa_list_tail_safe(p, int64_t{1});
-  } else {
-    return al_list(p);
-  }
+/// Pushes `if-some` / `when-some` sequential initializers, then-branch (under new binders), and optional else (outer `bnd`).
+[[nodiscard]] AlVal xa_mod_uses_some(auto x, auto hn, auto bnd, auto rem) {
+  const auto spec = xa_list_nth_safe(x, int64_t{1});
+  const auto bs = al_if((al_is_pair(spec) && al_is_sym(al_head(spec))), [&]() { return al_list(spec); }, [&]() { return spec; });
+  const auto nb = xa_mod_uses_bind_names(bs, bnd);
+  const auto rest = xa_list_tail_safe(x, int64_t{2});
+  const auto s0 = [&]() -> AlVal {
+    if (al_equal(hn, "if-some")) {
+      const auto s1 = al_if((al_is_pair(rest) && al_is_pair(al_tail(rest))), [&]() { return al_cons(al_cons(al_nth(int64_t{1}, rest), bnd), rem); }, [&]() { return rem; });
+      if (al_is_pair(rest)) {
+        return al_cons(al_cons(al_head(rest), nb), s1);
+      } else {
+        return s1;
+      }
+    } else {
+      return xa_mod_uses_push(rest, nb, rem);
+    }
+  }();
+  return xa_mod_uses_let_inits(bs, true, bnd, s0);
+}
+
+/// Pushes `if-match` / `when-match` scrutinee, record defaults, then/body (under pattern binders), and optional else (outer `bnd`).
+[[nodiscard]] AlVal xa_mod_uses_ifmatch(auto x, auto hn, auto bnd, auto rem) {
+  const auto pat = xa_list_nth_safe(x, int64_t{1});
+  const auto scr = xa_list_nth_safe(x, int64_t{2});
+  const auto rest = xa_list_tail_safe(x, int64_t{3});
+  const auto nb = xa_mod_pat_bind_loop(al_list(pat), bnd);
+  const auto s0 = [&]() -> AlVal {
+    if (al_equal(hn, "if-match")) {
+      const auto s1 = al_if((al_is_pair(rest) && al_is_pair(al_tail(rest))), [&]() { return al_cons(al_cons(al_nth(int64_t{1}, rest), bnd), rem); }, [&]() { return rem; });
+      if (al_is_pair(rest)) {
+        return al_cons(al_cons(al_head(rest), nb), s1);
+      } else {
+        return s1;
+      }
+    } else {
+      return xa_mod_uses_push(rest, nb, rem);
+    }
+  }();
+  return al_cons(al_cons(scr, bnd), xa_mod_uses_push(xa_mpat_dflt_exprs(pat), bnd, s0));
 }
 
 /// Lowercase names called in head position by the work stack's expressions, as an AVL set. Lexically bound names
-/// (parameters, `let` / `bind` / `lambda` / `match` binders) and quoted data never count: only a call of a free name
-/// can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`) name functions in argument
-/// position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
+/// (parameters, `let` / `bind` / `lambda` / `match` / `if-some` / `if-match` binders) and quoted data never count:
+/// only a call of a free name can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`)
+/// name functions in argument position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
 [[nodiscard]] AlVal xa_mod_uses_loop(auto stk, auto acc) {
   if (al_is_null(stk)) {
     return acc;
@@ -754,21 +872,32 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         ),
         acc
       );
-    } else if (al_truthy(xa_str_in(hn, "match", "recv-match"))) {
+    } else if (al_equal(hn, "match")) {
       return xa_mod_uses_loop(
         xa_mod_uses_clauses(
           xa_list_tail_safe(x, int64_t{2}),
           bnd,
           true,
+          nullptr,
           xa_mod_uses_push(al_list(xa_list_nth_safe(x, int64_t{1})), bnd, rem)
         ),
         acc
       );
+    } else if (al_equal(hn, "recv-match")) {
+      return xa_mod_uses_loop(
+        xa_mod_uses_clauses(xa_list_tail_safe(x, int64_t{1}), bnd, true, true, rem),
+        acc
+      );
+    } else if (al_truthy(xa_str_in(hn, "if-some", "when-some"))) {
+      return xa_mod_uses_loop(xa_mod_uses_some(x, hn, bnd, rem), acc);
+    } else if (al_truthy(xa_str_in(hn, "if-match", "when-match"))) {
+      return xa_mod_uses_loop(xa_mod_uses_ifmatch(x, hn, bnd, rem), acc);
     } else if (al_equal(hn, "case")) {
       return xa_mod_uses_loop(
         xa_mod_uses_clauses(
           xa_list_tail_safe(x, int64_t{2}),
           bnd,
+          nullptr,
           nullptr,
           xa_mod_uses_push(al_list(xa_list_nth_safe(x, int64_t{1})), bnd, rem)
         ),

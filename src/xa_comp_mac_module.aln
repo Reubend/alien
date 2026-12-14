@@ -2634,7 +2634,7 @@
       (if (symbolp t0)
         (let ((ts (string-downcase (str t0))))
           (cond
-            ((or (xa-xif-lenvec-ret-p rawret) (equal ts "values") (equal ts "fn") (equal ts "struct") (equal ts "?") (equal ts "tuple"))
+            ((or (xa-xif-lenvec-ret-p rawret) (xa-str-in ts "values" "fn" "struct" "?" "tuple" "record" "!record"))
              (xa-ta-rw-type rawret submap sdmap tamap tlim))
             ((not (null (xa-avl-get ts tamap)))
              (let ((ar (nth 0 (cdr (xa-avl-get ts tamap)))))

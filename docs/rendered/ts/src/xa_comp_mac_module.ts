@@ -4121,11 +4121,7 @@ export function xaTaRwRet(rawret: unknown, submap: unknown, sdmap: unknown, tama
     if (symbolp(t0)) {
       const ts = stringDowncase(al_str(t0));
       if ((al_truthy(xaXifLenvecRetP(rawret)) ||
-        al_equal(ts, "values") ||
-        al_equal(ts, "fn") ||
-        al_equal(ts, "struct") ||
-        al_equal(ts, "?") ||
-        al_equal(ts, "tuple"))) {
+        al_truthy(xaStrIn(ts, "values", "fn", "struct", "?", "tuple", "record", "!record")))) {
         return xaTaRwType(rawret, submap, sdmap, tamap, tlim);
       } else if ((!(xaAvlGet(ts, tamap) === null))) {
         const ar = nth(0n, tail(xaAvlGet(ts, tamap)));

@@ -1443,7 +1443,7 @@
 (def xa-tr-split-ret (rawret)
   (if (and (pairp rawret) (xa-proper-list-p rawret) (pairp (cdr rawret)) (null (cdr (cdr rawret)))
         (pairp (nth 1 rawret)) (symbolp (car rawret)) (not (null (car rawret)))
-        (null (xa-str-in (string-downcase (str (car rawret))) "values" "fn" "struct" "?" "tuple"))
+        (null (xa-str-in (string-downcase (str (car rawret))) "values" "fn" "struct" "?" "tuple" "record" "!record"))
         (or (xa-ret-mentions-result-p (nth 1 rawret)) (xa-ret-pred-head-p (nth 1 rawret))))
     (cons (car rawret) (nth 1 rawret))
     (cons rawret nil)))

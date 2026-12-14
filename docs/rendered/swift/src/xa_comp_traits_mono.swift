@@ -2170,7 +2170,16 @@ func xaTrSplitRet(_ rawret: Any?) -> Any? {
         pairp(nth(1, rawret)) &&
         symbolp(rawret.0) &&
         rawret.0 != nil &&
-        (xaStrIn(stringDowncase(String(rawret.0)), "values", "fn", "struct", "?", "tuple")) == nil &&
+        (xaStrIn(
+            stringDowncase(String(rawret.0)),
+            "values",
+            "fn",
+            "struct",
+            "?",
+            "tuple",
+            "record",
+            "!record"
+        )) == nil &&
         ((xaRetMentionsResultP(nth(1, rawret))) != nil || (xaRetPredHeadP(nth(1, rawret))) != nil)) {
         return (rawret.0, nth(1, rawret))
     } else {

@@ -3859,11 +3859,7 @@ func xaTaRwRet(_ rawret: Any?, _ submap: Any?, _ sdmap: Any?, _ tamap: Any?, _ t
         if symbolp(t0) {
             let ts = stringDowncase(String(t0))
             if (xaXifLenvecRetP(rawret) != nil ||
-                ts == "values" ||
-                ts == "fn" ||
-                ts == "struct" ||
-                ts == "?" ||
-                ts == "tuple") {
+                (xaStrIn(ts, "values", "fn", "struct", "?", "tuple", "record", "!record")) != nil) {
                 return xaTaRwType(rawret, submap, sdmap, tamap, tlim)
             } else if (xaAvlGet(ts, tamap)) != nil {
                 let ar = nth(0, (xaAvlGet(ts, tamap)).1)

@@ -2486,7 +2486,16 @@ xa_tr_split_ret(Rawret) ->
         al_pairp(al_nth(1, Rawret)) andalso
         is_atom(al_car(Rawret)) andalso
         (not al_null(al_car(Rawret))) andalso
-        al_null(xa_str_in(string:lowercase(al_str(al_car(Rawret))), "values", "fn", "struct", "?", "tuple")) andalso
+        al_null(xa_str_in(
+            string:lowercase(al_str(al_car(Rawret))),
+            "values",
+            "fn",
+            "struct",
+            "?",
+            "tuple",
+            "record",
+            "!record"
+        )) andalso
         (al_truthy(xa_ret_mentions_result_p(al_nth(1, Rawret))) orelse
             al_truthy(xa_ret_pred_head_p(al_nth(1, Rawret))))) of
         true -> al_cons(al_car(Rawret), al_nth(1, Rawret));

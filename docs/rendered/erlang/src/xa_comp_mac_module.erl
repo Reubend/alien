@@ -4590,11 +4590,7 @@ xa_ta_rw_ret(Rawret, Submap, Sdmap, Tamap, Tlim) ->
                 true ->
                     Ts = string:lowercase(al_str(T0)),
                     case (al_truthy(xa_xif_lenvec_ret_p(Rawret)) orelse
-                        (Ts =:= "values") orelse
-                        (Ts =:= "fn") orelse
-                        (Ts =:= "struct") orelse
-                        (Ts =:= "?") orelse
-                        (Ts =:= "tuple")) of
+                        al_truthy(xa_str_in(Ts, "values", "fn", "struct", "?", "tuple", "record", "!record"))) of
                         true -> xa_ta_rw_type(Rawret, Submap, Sdmap, Tamap, Tlim);
                         false -> case (not al_null(xa_avl_get(Ts, Tamap))) of
                             true -> Ar = al_nth(0, al_cdr(xa_avl_get(Ts, Tamap))),

@@ -1856,7 +1856,16 @@ def xa_tr_split_ret(rawret):
         pairp(nth(1, rawret)) and
         symbolp(head(rawret)) and
         (not (head(rawret) is None)) and
-        (xa_str_in(string_downcase(str(head(rawret))), "values", "fn", "struct", "?", "tuple") is None) and
+        (xa_str_in(
+            string_downcase(str(head(rawret))),
+            "values",
+            "fn",
+            "struct",
+            "?",
+            "tuple",
+            "record",
+            "!record"
+        ) is None) and
         (al_truthy(xa_ret_mentions_result_p(nth(1, rawret))) or
             al_truthy(xa_ret_pred_head_p(nth(1, rawret))))):
         return cons(head(rawret), nth(1, rawret))

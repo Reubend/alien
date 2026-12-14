@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 154 fns, 0 structs | 17 effectful]
+// [Alien pure view (js) | 158 fns, 0 structs | 17 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -155,7 +155,7 @@ function xaModUsesBindOne(nm, bnd) {
   }
 }
 
-/** Adds every lowercase symbol of a parameter list or match pattern to `bnd`. */
+/** Adds every lowercase symbol of a parameter list to `bnd`. */
 function xaModUsesPatNames(stk, bnd) {
   if ((stk === null)) {
     return bnd;
@@ -172,6 +172,73 @@ function xaModUsesPatNames(stk, bnd) {
   }
 }
 
+/** Queues sub-patterns and adds record pun binders from record pattern field items `fs` without throwing on malformed input. */
+function xaModPatRecFields(fs, stk, bnd) {
+  if ((pairp(fs) === null)) {
+    return cons(stk, bnd);
+  } else {
+    const it = head(fs);
+    const n = ((pairp(it) && al_truthy(xaProperListP(it))) ? xaListLen(it) : 0n);
+    if (al_equal(n, 1n)) {
+      const ks = xaRecKwName(head(it));
+      if ((ks === null)) {
+        return xaModPatRecFields(tail(fs), stk, bnd);
+      } else {
+        const nm = stringDowncase(al_sub(ks, 1n, al_len(ks)));
+        return xaModPatRecFields(tail(fs), stk, (al_truthy(xaStrIn(nm, "_", "nil", "t")) ? bnd : xaAvlPut(nm, true, bnd)));
+      }
+    } else if (al_equal(n, 2n)) {
+      return xaModPatRecFields(tail(fs), cons(nth(1n, it), stk), bnd);
+    } else if ((al_equal(n, 3n) || al_equal(n, 4n))) {
+      return xaModPatRecFields(tail(fs), cons(nth(2n, it), stk), bnd);
+    } else {
+      return xaModPatRecFields(tail(fs), stk, bnd);
+    }
+  }
+}
+
+/**
+ * Explicit-stack walk extracting every lowercase binder name of pattern worklist `stk` into AVL set `bnd`
+ * (handling `record` puns/defaults, `(: p T)` type patterns, and skipping `quote`, `__xa_vec_lit`, and `_`/`nil`/`t`).
+ */
+function xaModPatBindLoop(stk, bnd) {
+  if ((stk === null)) {
+    return bnd;
+  } else {
+    const p = head(stk);
+    const rem = tail(stk);
+    if (((p === null) || al_eq(p, true) || numberp(p) || stringp(p))) {
+      return xaModPatBindLoop(rem, bnd);
+    } else if (symbolp(p)) {
+      const sn = stringDowncase(al_str(p));
+      return xaModPatBindLoop(rem, (al_truthy(xaStrIn(sn, "_", "nil", "t")) ? bnd : xaAvlPut(sn, true, bnd)));
+    } else if (pairp(p)) {
+      const hn = ((symbolp(head(p)) && (!(head(p) === null))) ? stringDowncase(al_str(head(p))) : "");
+      if (al_truthy(xaStrIn(hn, "quote", "__xa_vec_lit"))) {
+        return xaModPatBindLoop(rem, bnd);
+      } else if (al_equal(hn, ":")) {
+        return xaModPatBindLoop((pairp(tail(p)) ? cons(nth(1n, p), rem) : rem), bnd);
+      } else if (al_equal(hn, "record")) {
+        const pr = xaModPatRecFields(tail(p), rem, bnd);
+        return xaModPatBindLoop(head(pr), tail(pr));
+      } else {
+        return xaModPatBindLoop(xaModPushAny(tail(p), rem), bnd);
+      }
+    } else {
+      return xaModPatBindLoop(rem, bnd);
+    }
+  }
+}
+
+/** Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing). */
+function xaModClausePatBindAvl(pat, bnd) {
+  if ((symbolp(pat) && (!(pat === null)) && al_equal(stringDowncase(al_str(pat)), "else"))) {
+    return bnd;
+  } else {
+    return xaModPatBindLoop([pat], bnd);
+  }
+}
+
 /** Pushes each element of `xs` onto the call-head work stack under binder set `bnd`. */
 function xaModUsesPush(xs, bnd, stk) {
   if ((pairp(xs) === null)) {
@@ -182,38 +249,77 @@ function xaModUsesPush(xs, bnd, stk) {
 }
 
 /**
- * Pushes each clause body of a `match` (`patp`: under the pattern's variables, never its constructor head) or of a
- * `case` (its keys are data, and bind nothing).
+ * Pushes each clause body of a `match` / `recv-match` (`patp`: under the pattern's variables, with `(:after ms)`
+ * timeouts when `isrecv` and record defaults scanned under outer `bnd`) or of a `case` (keys are data).
  */
-function xaModUsesClauses(cs, bnd, patp, stk) {
+function xaModUsesClauses(cs, bnd, patp, isrecv, stk) {
   if ((pairp(cs) === null)) {
     return stk;
   } else {
-    return xaModUsesClauses(tail(cs), bnd, patp, (() => {
+    return xaModUsesClauses(tail(cs), bnd, patp, isrecv, (() => {
       const c = head(cs);
       if ((pairp(c) === null)) {
         return stk;
+      } else if ((al_truthy(isrecv) &&
+        pairp(head(c)) &&
+        symbolp(head(head(c))) &&
+        al_equal(stringDowncase(al_str(head(head(c)))), ":after") &&
+        pairp(tail(head(c))))) {
+        return xaModUsesPush(xaListTailSafe(c, 1n), bnd, cons(cons(nth(1n, head(c)), bnd), stk));
       } else {
-        return xaModUsesPush(xaListTailSafe(c, 1n), (al_truthy(patp) ? xaModUsesPatNames(xaModPatVars(head(c)), bnd) : bnd), (al_truthy(patp) ? xaModUsesPush(xaMpatDfltExprs(head(c)), bnd, stk) : stk));
+        return xaModUsesPush(xaListTailSafe(c, 1n), (al_truthy(patp) ? xaModClausePatBindAvl(head(c), bnd) : bnd), (al_truthy(patp) ? xaModUsesPush(xaMpatDfltExprs(head(c)), bnd, stk) : stk));
       }
     })());
   }
 }
 
-/** The variable positions of a match pattern: every element but a constructor head, which names a data variant. */
-function xaModPatVars(p) {
-  if ((pairp(p) && symbolp(head(p)) && (!(head(p) === null)))) {
-    return xaListTailSafe(p, 1n);
-  } else {
-    return [p];
-  }
+/** Pushes `if-some` / `when-some` sequential initializers, then-branch (under new binders), and optional else (outer `bnd`). */
+function xaModUsesSome(x, hn, bnd, rem) {
+  const spec = xaListNthSafe(x, 1n);
+  const bs = ((pairp(spec) && symbolp(head(spec))) ? [spec] : spec);
+  const nb = xaModUsesBindNames(bs, bnd);
+  const rest = xaListTailSafe(x, 2n);
+  const s0 = (
+    al_equal(hn, "if-some")
+      ? (() => {
+        const s1 = ((pairp(rest) && pairp(tail(rest))) ? cons(cons(nth(1n, rest), bnd), rem) : rem);
+        if (pairp(rest)) {
+          return cons(cons(head(rest), nb), s1);
+        } else {
+          return s1;
+        }
+      })()
+      : xaModUsesPush(rest, nb, rem)
+  );
+  return xaModUsesLetInits(bs, true, bnd, s0);
+}
+
+/** Pushes `if-match` / `when-match` scrutinee, record defaults, then/body (under pattern binders), and optional else (outer `bnd`). */
+function xaModUsesIfmatch(x, hn, bnd, rem) {
+  const pat = xaListNthSafe(x, 1n);
+  const scr = xaListNthSafe(x, 2n);
+  const rest = xaListTailSafe(x, 3n);
+  const nb = xaModPatBindLoop([pat], bnd);
+  const s0 = (
+    al_equal(hn, "if-match")
+      ? (() => {
+        const s1 = ((pairp(rest) && pairp(tail(rest))) ? cons(cons(nth(1n, rest), bnd), rem) : rem);
+        if (pairp(rest)) {
+          return cons(cons(head(rest), nb), s1);
+        } else {
+          return s1;
+        }
+      })()
+      : xaModUsesPush(rest, nb, rem)
+  );
+  return cons(cons(scr, bnd), xaModUsesPush(xaMpatDfltExprs(pat), bnd, s0));
 }
 
 /**
  * Lowercase names called in head position by the work stack's expressions, as an AVL set. Lexically bound names
- * (parameters, `let` / `bind` / `lambda` / `match` binders) and quoted data never count: only a call of a free name
- * can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`) name functions in argument
- * position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
+ * (parameters, `let` / `bind` / `lambda` / `match` / `if-some` / `if-match` binders) and quoted data never count:
+ * only a call of a free name can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`)
+ * name functions in argument position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
  */
 function xaModUsesLoop(stk, acc) {
   if ((stk === null)) {
@@ -234,10 +340,16 @@ function xaModUsesLoop(stk, acc) {
       return xaModUsesLoop(xaModUsesLet(x, hn, bnd, rem), acc);
     } else if (al_truthy(xaStrIn(hn, "lambda", "bind", "mv-let"))) {
       return xaModUsesLoop(xaModUsesPush(xaListTailSafe(x, (al_equal(hn, "lambda") ? 2n : 3n)), xaModUsesPatNames([xaListNthSafe(x, 1n)], bnd), (al_equal(hn, "lambda") ? rem : xaModUsesPush([xaListNthSafe(x, 2n)], bnd, rem))), acc);
-    } else if (al_truthy(xaStrIn(hn, "match", "recv-match"))) {
-      return xaModUsesLoop(xaModUsesClauses(xaListTailSafe(x, 2n), bnd, true, xaModUsesPush([xaListNthSafe(x, 1n)], bnd, rem)), acc);
+    } else if (al_equal(hn, "match")) {
+      return xaModUsesLoop(xaModUsesClauses(xaListTailSafe(x, 2n), bnd, true, null, xaModUsesPush([xaListNthSafe(x, 1n)], bnd, rem)), acc);
+    } else if (al_equal(hn, "recv-match")) {
+      return xaModUsesLoop(xaModUsesClauses(xaListTailSafe(x, 1n), bnd, true, true, rem), acc);
+    } else if (al_truthy(xaStrIn(hn, "if-some", "when-some"))) {
+      return xaModUsesLoop(xaModUsesSome(x, hn, bnd, rem), acc);
+    } else if (al_truthy(xaStrIn(hn, "if-match", "when-match"))) {
+      return xaModUsesLoop(xaModUsesIfmatch(x, hn, bnd, rem), acc);
     } else if (al_equal(hn, "case")) {
-      return xaModUsesLoop(xaModUsesClauses(xaListTailSafe(x, 2n), bnd, null, xaModUsesPush([xaListNthSafe(x, 1n)], bnd, rem)), acc);
+      return xaModUsesLoop(xaModUsesClauses(xaListTailSafe(x, 2n), bnd, null, null, xaModUsesPush([xaListNthSafe(x, 1n)], bnd, rem)), acc);
     } else if (al_equal(hn, "cond")) {
       return xaModUsesLoop(xaModUsesCondClauses(xaListTailSafe(x, 1n), bnd, rem), acc);
     } else if (al_truthy(xaStrIn(hn, "->>", "->"))) {

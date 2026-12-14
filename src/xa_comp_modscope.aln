@@ -69,7 +69,7 @@
 (def xa-mod-uses-bind-one (nm bnd)
   (if (null nm) bnd (xa-avl-put (string-downcase (str nm)) t bnd)))
 
-;; Adds every lowercase symbol of a parameter list or match pattern to `bnd`.
+;; Adds every lowercase symbol of a parameter list to `bnd`.
 (def xa-mod-uses-pat-names (stk bnd)
   (if (null stk)
     bnd
@@ -80,35 +80,104 @@
         ((pairp x) (xa-mod-uses-pat-names (cons (car x) (cons (cdr x) rem)) bnd))
         (t (xa-mod-uses-pat-names rem bnd))))))
 
+;; Queues sub-patterns and adds record pun binders from record pattern field items `fs` without throwing on malformed input.
+(def xa-mod-pat-rec-fields (fs stk bnd)
+  (if (null (pairp fs))
+    (cons stk bnd)
+    (let* ((it (car fs))
+           (n (if (and (pairp it) (xa-proper-list-p it)) (xa-list-len it) 0)))
+      (cond
+        ((equal n 1)
+         (let ((ks (xa-rec-kw-name (car it))))
+           (if (null ks)
+             (xa-mod-pat-rec-fields (cdr fs) stk bnd)
+             (let ((nm (string-downcase (sub ks 1 (len ks)))))
+               (xa-mod-pat-rec-fields (cdr fs) stk
+                 (if (xa-str-in nm "_" "nil" "t") bnd (xa-avl-put nm t bnd)))))))
+        ((equal n 2) (xa-mod-pat-rec-fields (cdr fs) (cons (nth 1 it) stk) bnd))
+        ((or (equal n 3) (equal n 4)) (xa-mod-pat-rec-fields (cdr fs) (cons (nth 2 it) stk) bnd))
+        (t (xa-mod-pat-rec-fields (cdr fs) stk bnd))))))
+
+;; Explicit-stack walk extracting every lowercase binder name of pattern worklist `stk` into AVL set `bnd`
+;; (handling `record` puns/defaults, `(: p T)` type patterns, and skipping `quote`, `__xa_vec_lit`, and `_`/`nil`/`t`).
+(def xa-mod-pat-bind-loop (stk bnd)
+  (if (null stk)
+    bnd
+    (let ((p (car stk))
+          (rem (cdr stk)))
+      (cond
+        ((or (null p) (eq p t) (numberp p) (stringp p)) (xa-mod-pat-bind-loop rem bnd))
+        ((symbolp p)
+         (let ((sn (string-downcase (str p))))
+           (xa-mod-pat-bind-loop rem (if (xa-str-in sn "_" "nil" "t") bnd (xa-avl-put sn t bnd)))))
+        ((pairp p)
+         (let ((hn (if (and (symbolp (car p)) (not (null (car p)))) (string-downcase (str (car p))) "")))
+           (cond
+             ((xa-str-in hn "quote" "__xa_vec_lit") (xa-mod-pat-bind-loop rem bnd))
+             ((equal hn ":") (xa-mod-pat-bind-loop (if (pairp (cdr p)) (cons (nth 1 p) rem) rem) bnd))
+             ((equal hn "record")
+              (let ((pr (xa-mod-pat-rec-fields (cdr p) rem bnd)))
+                (xa-mod-pat-bind-loop (car pr) (cdr pr))))
+             (t (xa-mod-pat-bind-loop (xa-mod-push-any (cdr p) rem) bnd)))))
+        (t (xa-mod-pat-bind-loop rem bnd))))))
+
+;; Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing).
+(def xa-mod-clause-pat-bind-avl (pat bnd)
+  (if (and (symbolp pat) (not (null pat)) (equal (string-downcase (str pat)) "else"))
+    bnd
+    (xa-mod-pat-bind-loop (list pat) bnd)))
+
 ;; Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 (def xa-mod-uses-push (xs bnd stk)
   (if (null (pairp xs))
     stk
     (xa-mod-uses-push (cdr xs) bnd (cons (cons (car xs) bnd) stk))))
 
-;; Pushes each clause body of a `match` (`patp`: under the pattern's variables, never its constructor head) or of a
-;; `case` (its keys are data, and bind nothing).
-(def xa-mod-uses-clauses (cs bnd patp stk)
+;; Pushes each clause body of a `match` / `recv-match` (`patp`: under the pattern's variables, with `(:after ms)`
+;; timeouts when `isrecv` and record defaults scanned under outer `bnd`) or of a `case` (keys are data).
+(def xa-mod-uses-clauses (cs bnd patp isrecv stk)
   (if (null (pairp cs))
     stk
-    (xa-mod-uses-clauses (cdr cs) bnd patp
+    (xa-mod-uses-clauses (cdr cs) bnd patp isrecv
       (let ((c (car cs)))
-        (if (null (pairp c))
-          stk
-          (xa-mod-uses-push (xa-list-tail-safe c 1)
-            (if patp (xa-mod-uses-pat-names (xa-mod-pat-vars (car c)) bnd) bnd)
-            (if patp (xa-mod-uses-push (xa-mpat-dflt-exprs (car c)) bnd stk) stk)))))))
+        (cond
+          ((null (pairp c)) stk)
+          ((and isrecv (pairp (car c)) (symbolp (car (car c)))
+                (equal (string-downcase (str (car (car c)))) ":after") (pairp (cdr (car c))))
+           (xa-mod-uses-push (xa-list-tail-safe c 1) bnd (cons (cons (nth 1 (car c)) bnd) stk)))
+          (t
+           (xa-mod-uses-push (xa-list-tail-safe c 1)
+             (if patp (xa-mod-clause-pat-bind-avl (car c) bnd) bnd)
+             (if patp (xa-mod-uses-push (xa-mpat-dflt-exprs (car c)) bnd stk) stk))))))))
 
-;; The variable positions of a match pattern: every element but a constructor head, which names a data variant.
-(def xa-mod-pat-vars (p)
-  (if (and (pairp p) (symbolp (car p)) (not (null (car p))))
-    (xa-list-tail-safe p 1)
-    (list p)))
+;; Pushes `if-some` / `when-some` sequential initializers, then-branch (under new binders), and optional else (outer `bnd`).
+(def xa-mod-uses-some (x hn bnd rem)
+  (let* ((spec (xa-list-nth-safe x 1))
+         (bs (if (and (pairp spec) (symbolp (car spec))) (list spec) spec))
+         (nb (xa-mod-uses-bind-names bs bnd))
+         (rest (xa-list-tail-safe x 2))
+         (s0 (if (equal hn "if-some")
+               (let ((s1 (if (and (pairp rest) (pairp (cdr rest))) (cons (cons (nth 1 rest) bnd) rem) rem)))
+                 (if (pairp rest) (cons (cons (car rest) nb) s1) s1))
+               (xa-mod-uses-push rest nb rem))))
+    (xa-mod-uses-let-inits bs t bnd s0)))
+
+;; Pushes `if-match` / `when-match` scrutinee, record defaults, then/body (under pattern binders), and optional else (outer `bnd`).
+(def xa-mod-uses-ifmatch (x hn bnd rem)
+  (let* ((pat (xa-list-nth-safe x 1))
+         (scr (xa-list-nth-safe x 2))
+         (rest (xa-list-tail-safe x 3))
+         (nb (xa-mod-pat-bind-loop (list pat) bnd))
+         (s0 (if (equal hn "if-match")
+               (let ((s1 (if (and (pairp rest) (pairp (cdr rest))) (cons (cons (nth 1 rest) bnd) rem) rem)))
+                 (if (pairp rest) (cons (cons (car rest) nb) s1) s1))
+               (xa-mod-uses-push rest nb rem))))
+    (cons (cons scr bnd) (xa-mod-uses-push (xa-mpat-dflt-exprs pat) bnd s0))))
 
 ;; Lowercase names called in head position by the work stack's expressions, as an AVL set. Lexically bound names
-;; (parameters, `let` / `bind` / `lambda` / `match` binders) and quoted data never count: only a call of a free name
-;; can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`) name functions in argument
-;; position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
+;; (parameters, `let` / `bind` / `lambda` / `match` / `if-some` / `if-match` binders) and quoted data never count:
+;; only a call of a free name can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`)
+;; name functions in argument position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
 (def xa-mod-uses-loop (stk acc)
   (if (null stk)
     acc
@@ -130,13 +199,19 @@
              (xa-mod-uses-pat-names (list (xa-list-nth-safe x 1)) bnd)
              (if (equal hn "lambda") rem (xa-mod-uses-push (list (xa-list-nth-safe x 2)) bnd rem)))
            acc))
-        ((xa-str-in hn "match" "recv-match")
+        ((equal hn "match")
          (xa-mod-uses-loop
-           (xa-mod-uses-clauses (xa-list-tail-safe x 2) bnd t (xa-mod-uses-push (list (xa-list-nth-safe x 1)) bnd rem))
+           (xa-mod-uses-clauses (xa-list-tail-safe x 2) bnd t nil (xa-mod-uses-push (list (xa-list-nth-safe x 1)) bnd rem))
            acc))
+        ((equal hn "recv-match")
+         (xa-mod-uses-loop (xa-mod-uses-clauses (xa-list-tail-safe x 1) bnd t t rem) acc))
+        ((xa-str-in hn "if-some" "when-some")
+         (xa-mod-uses-loop (xa-mod-uses-some x hn bnd rem) acc))
+        ((xa-str-in hn "if-match" "when-match")
+         (xa-mod-uses-loop (xa-mod-uses-ifmatch x hn bnd rem) acc))
         ((equal hn "case")
          (xa-mod-uses-loop
-           (xa-mod-uses-clauses (xa-list-tail-safe x 2) bnd nil (xa-mod-uses-push (list (xa-list-nth-safe x 1)) bnd rem))
+           (xa-mod-uses-clauses (xa-list-tail-safe x 2) bnd nil nil (xa-mod-uses-push (list (xa-list-nth-safe x 1)) bnd rem))
            acc))
         ((equal hn "cond") (xa-mod-uses-loop (xa-mod-uses-cond-clauses (xa-list-tail-safe x 1) bnd rem) acc))
         ((xa-str-in hn "->>" "->") (xa-mod-uses-loop (xa-mod-uses-steps (xa-list-tail-safe x 1) bnd rem) acc))

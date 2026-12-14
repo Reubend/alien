@@ -3951,11 +3951,7 @@ pub fn xa_ta_rw_ret(rawret: Val, submap: Val, sdmap: Val, tamap: Val, tlim: Val)
         if symbolp(t0) {
             let ts = string_downcase(t0.to_string());
             if (al_truthy(&(xa_xif_lenvec_ret_p(rawret))) ||
-                (ts == "values") ||
-                (ts == "fn") ||
-                (ts == "struct") ||
-                (ts == "?") ||
-                (ts == "tuple")) {
+                al_truthy(&(xa_str_in(ts, "values", "fn", "struct", "?", "tuple", "record", "!record")))) {
                 xa_ta_rw_type(rawret, submap, sdmap, tamap, tlim)
             } else if (!((xa_avl_get(ts, tamap)).is_none())) {
                 let ar = nth(0, tail(xa_avl_get(ts, tamap)));

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 221 fns, 0 structs | 20 effectful]
+# [Alien pure view (python) | 223 fns, 0 structs | 20 effectful]
 # effects: xa-jit-call=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -895,31 +895,10 @@ def xa_umac_bind_ps_avl(ps, lex):
     else:
         return xa_umac_bind_one_avl(ps, lex)
 
-# Extract pattern-bound variable names (excluding `_`) from `match`/`recv-match` patterns into a shadowing AVL set;
-# a nested `else` binds like any name (a bare top-level `else` head is handled by `xa-umac-clause-pat-lex-avl`).
+# Extract pattern-bound variable names (excluding `_`/`nil`/`t`, handling `record` puns/defaults and `(: p T)`)
+# from `match`/`recv-match`/`if-match`/`when-match` patterns into a shadowing AVL set.
 def xa_umac_pat_lex_avl(stk, lex):
-    if (stk is None):
-        return lex
-    else:
-        p = head(stk)
-        rem = tail(stk)
-        if ((p is None) or al_eq(p, True) or numberp(p) or stringp(p)):
-            return xa_umac_pat_lex_avl(rem, lex)
-        elif symbolp(p):
-            sn = string_downcase(str(p))
-            if al_equal(sn, "_"):
-                return xa_umac_pat_lex_avl(rem, lex)
-            else:
-                return xa_umac_pat_lex_avl(rem, xa_avl_put(sn, True, lex))
-        elif pairp(p):
-            if (symbolp(head(p)) and
-                (al_equal(string_downcase(str(head(p))), "quote") or
-                    al_equal(string_downcase(str(head(p))), "__xa_vec_lit"))):
-                return xa_umac_pat_lex_avl(rem, lex)
-            else:
-                return xa_umac_pat_lex_avl(xa_mod_push_any(tail(p), rem), lex)
-        else:
-            return xa_umac_pat_lex_avl(rem, lex)
+    return xa_mod_pat_bind_loop(stk, lex)
 
 # Shadowing set of one clause pattern: a bare top-level `else` catch-all binds nothing (matching
 # `xa-mac-norm-top-else`); any other pattern contributes every variable it binds, nested `else` included.
@@ -1042,8 +1021,45 @@ def xa_umac_scan_match_cls(cls, isrecv, lex, stk):
                 return xa_umac_scan_match_cls(tail(cls), isrecv, lex, cons(cons(nth(1, pat), lex), xa_umac_push_lex_list(crem, lex, stk)))
             else:
                 nlex = xa_umac_clause_pat_lex_avl(pat, lex)
-                stk1 = xa_umac_push_pat_ctors([pat], lex, xa_umac_push_lex_list(crem, nlex, stk))
-                return xa_umac_scan_match_cls(tail(cls), isrecv, lex, stk1)
+                __th_1 = xa_umac_push_lex_list(xa_mpat_dflt_exprs(pat), lex, xa_umac_push_lex_list(crem, nlex, stk))
+                __th_2 = xa_umac_push_pat_ctors([pat], lex, __th_1)
+                return xa_umac_scan_match_cls(tail(cls), isrecv, lex, __th_2)
+
+# Queue `if-some`/`when-some` sequential initializers, then/body forms under new binders, and optional else under `lex`.
+# local
+def xa_umac_scan_some(hn, args, lex, rem):
+    spec = head(args)
+    bs = ([spec] if (pairp(spec) and symbolp(head(spec))) else spec)
+    pr = xa_umac_scan_let_bnds(bs, lex, lex, True, rem)
+    rest = tail(args)
+    if al_equal(hn, "if-some"):
+        s1 = (cons(cons(nth(1, rest), lex), head(pr)) if (pairp(rest) and pairp(tail(rest))) else head(pr))
+        if pairp(rest):
+            return cons(cons(head(rest), tail(pr)), s1)
+        else:
+            return s1
+    else:
+        return xa_umac_push_lex_list(rest, tail(pr), head(pr))
+
+# Queue `if-match`/`when-match` scrutinee, record defaults, pattern ctors, then/body under pattern binders, and optional else.
+# local
+def xa_umac_scan_ifmatch(hn, args, lex, rem):
+    pat = head(args)
+    scr = nth(1, args)
+    rest = tail(tail(args))
+    nlex = xa_mod_pat_bind_loop([pat], lex)
+    s0 = (
+        (
+            lambda s1:
+                (cons(cons(head(rest), nlex), s1) if pairp(rest) else s1)
+        )((cons(cons(nth(1, rest), lex), rem) if (pairp(rest) and pairp(tail(rest))) else rem))
+        if al_equal(hn, "if-match")
+        else xa_umac_push_lex_list(rest, nlex, rem)
+    )
+    return cons(
+        cons(scr, lex),
+        xa_umac_push_pat_ctors([pat], lex, xa_umac_push_lex_list(xa_mpat_dflt_exprs(pat), lex, s0))
+    )
 
 # Collect free symbols referenced in evaluated positions (respecting quotes, quasiquotes, `let`, `lambda`, `match`) for helper reachability.
 def xa_umac_scan_eval_syms(stk, out):
@@ -1087,6 +1103,10 @@ def xa_umac_scan_eval_syms(stk, out):
                 return xa_umac_scan_eval_syms(cons(cons(head(args), lex), xa_umac_scan_match_cls(tail(args), None, lex, rem)), out)
             elif al_equal(hn, "recv-match"):
                 return xa_umac_scan_eval_syms(xa_umac_scan_match_cls(args, True, lex, rem), out)
+            elif (al_truthy(xa_str_in(hn, "if-some", "when-some")) and pairp(args)):
+                return xa_umac_scan_eval_syms(xa_umac_scan_some(hn, args, lex, rem), out)
+            elif (al_truthy(xa_str_in(hn, "if-match", "when-match")) and pairp(args) and pairp(tail(args))):
+                return xa_umac_scan_eval_syms(xa_umac_scan_ifmatch(hn, args, lex, rem), out)
             else:
                 return xa_umac_scan_eval_syms(cons(cons(hd, lex), xa_umac_push_lex_list(args, lex, rem)), out)
 
@@ -2092,7 +2112,7 @@ def xa_umac_walker_src():
                                                                                                                                                                                                                                                                                                                                                                                                                                                 __th_52
                                                                                                                                                                                                                                                                                                                                                                                                                                             ))
                                                                                                                                                                                                                                                                                                                                                                                                                                 )(cons(
-                                                                                                                                                                                                                                                                                                                                                                                                                                        "(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n",
+                                                                                                                                                                                                                                                                                                                                                                                                                                        "(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\") (equal ts \"record\") (equal ts \"!record\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n",
                                                                                                                                                                                                                                                                                                                                                                                                                                         __th_51
                                                                                                                                                                                                                                                                                                                                                                                                                                     ))
                                                                                                                                                                                                                                                                                                                                                                                                                         )(cons(
@@ -3707,7 +3727,7 @@ def xa_umac_fw_ret_ref_p(rt):
         p0 = nth(1, rt)
         if (symbolp(t0) and (not (t0 is None))):
             ts = string_downcase(str(t0))
-            if al_truthy(xa_str_in(ts, "values", "fn", "function", "struct", "?", "tuple")):
+            if al_truthy(xa_str_in(ts, "values", "fn", "function", "struct", "?", "tuple", "record", "!record")):
                 return None
             elif al_truthy(xa_str_in(ts, "list", "vec", "pvec", "!vec", "map", "!map", "pair", "future")):
                 return al_or(

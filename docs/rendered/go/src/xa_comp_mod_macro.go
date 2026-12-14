@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 221 fns, 0 structs | 20 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 package alien
 
@@ -1020,35 +1020,10 @@ func xaUmacBindPsAvl(ps any, lex any) any {
 	}
 }
 
-// Extract pattern-bound variable names (excluding `_`) from `match`/`recv-match` patterns into a shadowing AVL set;
-// a nested `else` binds like any name (a bare top-level `else` head is handled by `xa-umac-clause-pat-lex-avl`).
+// Extract pattern-bound variable names (excluding `_`/`nil`/`t`, handling `record` puns/defaults and `(: p T)`)
+// from `match`/`recv-match`/`if-match`/`when-match` patterns into a shadowing AVL set.
 func xaUmacPatLexAvl(stk any, lex any) any {
-	if (stk == nil) {
-		return lex
-	} else {
-		p := alHead(stk)
-		rem := alTail(stk)
-		if ((p == nil) || alEq(p, true) || numberp(p) || stringp(p)) {
-			return xaUmacPatLexAvl(rem, lex)
-		} else if symbolp(p) {
-			sn := stringDowncase(alStr(p))
-			if alEqual(sn, "_") {
-				return xaUmacPatLexAvl(rem, lex)
-			} else {
-				return xaUmacPatLexAvl(rem, xaAvlPut(sn, true, lex))
-			}
-		} else if pairp(p) {
-			if (symbolp(alHead(p)) &&
-				(alEqual(stringDowncase(alStr(alHead(p))), "quote") ||
-					alEqual(stringDowncase(alStr(alHead(p))), "__xa_vec_lit"))) {
-				return xaUmacPatLexAvl(rem, lex)
-			} else {
-				return xaUmacPatLexAvl(xaModPushAny(alTail(p), rem), lex)
-			}
-		} else {
-			return xaUmacPatLexAvl(rem, lex)
-		}
-	}
+	return xaModPatBindLoop(stk, lex)
 }
 
 // Shadowing set of one clause pattern: a bare top-level `else` catch-all binds nothing (matching
@@ -1197,11 +1172,53 @@ func xaUmacScanMatchCls(cls any, isrecv any, lex any, stk any) any {
 				)
 			} else {
 				nlex := xaUmacClausePatLexAvl(pat, lex)
-				stk1 := xaUmacPushPatCtors([]any{pat}, lex, xaUmacPushLexList(crem, nlex, stk))
-				return xaUmacScanMatchCls(alTail(cls), isrecv, lex, stk1)
+				__th_1 := xaUmacPushLexList(xaMpatDfltExprs(pat), lex, xaUmacPushLexList(crem, nlex, stk))
+				__th_2 := xaUmacPushPatCtors([]any{pat}, lex, __th_1)
+				return xaUmacScanMatchCls(alTail(cls), isrecv, lex, __th_2)
 			}
 		}
 	}
+}
+
+// Queue `if-some`/`when-some` sequential initializers, then/body forms under new binders, and optional else under `lex`.
+// local
+func xaUmacScanSome(hn any, args any, lex any, rem any) any {
+	spec := alHead(args)
+	bs := func() any { if (pairp(spec) && symbolp(alHead(spec))) { return []any{spec} }; return spec }()
+	pr := xaUmacScanLetBnds(bs, lex, lex, true, rem)
+	rest := alTail(args)
+	if alEqual(hn, "if-some") {
+		s1 := func() any { if (pairp(rest) && pairp(alTail(rest))) { return alCons(alCons(nth(1, rest), lex), alHead(pr)) }; return alHead(pr) }()
+		if pairp(rest) {
+			return alCons(alCons(alHead(rest), alTail(pr)), s1)
+		} else {
+			return s1
+		}
+	} else {
+		return xaUmacPushLexList(rest, alTail(pr), alHead(pr))
+	}
+}
+
+// Queue `if-match`/`when-match` scrutinee, record defaults, pattern ctors, then/body under pattern binders, and optional else.
+// local
+func xaUmacScanIfmatch(hn any, args any, lex any, rem any) any {
+	pat := alHead(args)
+	scr := nth(1, args)
+	rest := alTail(alTail(args))
+	nlex := xaModPatBindLoop([]any{pat}, lex)
+	s0 := func() any {
+		if alEqual(hn, "if-match") {
+			s1 := func() any { if (pairp(rest) && pairp(alTail(rest))) { return alCons(alCons(nth(1, rest), lex), rem) }; return rem }()
+			if pairp(rest) {
+				return alCons(alCons(alHead(rest), nlex), s1)
+			} else {
+				return s1
+			}
+		} else {
+			return xaUmacPushLexList(rest, nlex, rem)
+		}
+	}()
+	return alCons(alCons(scr, lex), xaUmacPushPatCtors([]any{pat}, lex, xaUmacPushLexList(xaMpatDfltExprs(pat), lex, s0)))
 }
 
 // Collect free symbols referenced in evaluated positions (respecting quotes, quasiquotes, `let`, `lambda`, `match`) for helper reachability.
@@ -1256,6 +1273,10 @@ func xaUmacScanEvalSyms(stk any, out any) any {
 				)
 			} else if alEqual(hn, "recv-match") {
 				return xaUmacScanEvalSyms(xaUmacScanMatchCls(args, true, lex, rem), out)
+			} else if (alTruthy(xaStrIn(hn, "if-some", "when-some")) && pairp(args)) {
+				return xaUmacScanEvalSyms(xaUmacScanSome(hn, args, lex, rem), out)
+			} else if (alTruthy(xaStrIn(hn, "if-match", "when-match")) && pairp(args) && pairp(alTail(args))) {
+				return xaUmacScanEvalSyms(xaUmacScanIfmatch(hn, args, lex, rem), out)
 			} else {
 				return xaUmacScanEvalSyms(alCons(alCons(hd, lex), xaUmacPushLexList(args, lex, rem)), out)
 			}
@@ -2146,7 +2167,7 @@ func xaUmacWalkerSrc() any {
 			__th_49 := alCons("(def __xam_exp_ps (ps lex mid tot acc) (if (null ps) (list (reverse acc) mid tot) (let ((p (car ps))) (if (and (pairp p) (fx= (__xam_len p 0) 3)) (let ((r (__xam_ev (nth 2 p) lex 0 mid tot nil))) (__xam_exp_ps (cdr ps) lex (nth 1 r) (nth 2 r) (cons (list (car p) (nth 1 p) (car r)) acc))) (__xam_exp_ps (cdr ps) lex mid tot (cons p acc))))))\n", __th_48)
 			__th_50 := alCons("(def __xam_has_res_l (stk) (if (null stk) nil (let ((x (car stk)) (rem (cdr stk))) (cond ((symbolp x) (if (equal (string-downcase (str x)) \"result\") t (__xam_has_res_l rem))) ((pairp x) (let ((hd (car x))) (if (and (symbolp hd) (or (equal (string-downcase (str hd)) \"quote\") (equal (string-downcase (str hd)) \"__xa_vec_lit\"))) (__xam_has_res_l rem) (__xam_has_res_l (cons (car x) (cons (cdr x) rem)))))) (t (__xam_has_res_l rem))))))\n", __th_49)
 			__th_51 := alCons("(def __xam_pred_head_p (p0) (and (pairp p0) (symbolp (car p0)) (let ((s (string-downcase (str (car p0))))) (or (equal s \"=\") (equal s \"<\") (equal s \">\") (equal s \"<=\") (equal s \">=\") (equal s \"fx=\") (equal s \"fx<\") (equal s \"fx>\") (equal s \"fx<=\") (equal s \"fx>=\") (equal s \"f64=\") (equal s \"f64<\") (equal s \"f64>\") (equal s \"f64<=\") (equal s \"f64>=\") (equal s \"and\") (equal s \"or\") (equal s \"not\") (equal s \"eq\") (equal s \"equal\") (equal s \"null\") (equal s \"pairp\") (equal s \"vecp\") (equal s \"pvecp\") (equal s \"mapp\") (equal s \"numberp\") (equal s \"stringp\") (equal s \"symbolp\") (equal s \"futurep\")))))\n", __th_50)
-			__th_52 := alCons("(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n", __th_51)
+			__th_52 := alCons("(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\") (equal ts \"record\") (equal ts \"!record\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n", __th_51)
 			__th_53 := alCons("(def __xam_exp_rest (rest lex mid tot) (cond ((and (pairp rest) (symbolp (car rest)) (equal (str (car rest)) \"->\") (pairp (cdr rest)) (pairp (cdr (cdr rest)))) (let* ((rt (nth 1 rest)) (aft (cdr (cdr rest))) (rt2 (if (__xam_ret_ref_p rt) (let ((r0 (__xam_ev (nth 1 rt) (map-put lex \"result\" t) 0 mid tot nil))) (list (list (car rt) (car r0)) (nth 1 r0) (nth 2 r0))) (list rt mid tot))) (rtv (car rt2)) (m1 (nth 1 rt2)) (t1 (nth 2 rt2))) (if (and (pairp aft) (__xam_cap_p (car aft)) (pairp (cdr aft))) (let ((r1 (__xam_ev_list (cdr aft) lex m1 t1 nil))) (list (cons (car rest) (cons rtv (cons (car aft) (car r1)))) (nth 1 r1) (nth 2 r1))) (let ((r1 (__xam_ev_list aft lex m1 t1 nil))) (list (cons (car rest) (cons rtv (car r1))) (nth 1 r1) (nth 2 r1)))))) ((and (pairp rest) (__xam_cap_p (car rest)) (pairp (cdr rest))) (let ((r1 (__xam_ev_list (cdr rest) lex mid tot nil))) (list (cons (car rest) (car r1)) (nth 1 r1) (nth 2 r1)))) (t (__xam_ev_list rest lex mid tot nil))))\n", __th_52)
 			__th_54 := alCons("(def __xam_tl (todo mid tot acc own) (if (null todo) (list (reverse acc) mid tot) (let ((f (car todo)) (rem (cdr todo))) (if (and (pairp f) (symbolp (car f))) (let ((hn (string-downcase (str (car f))))) (cond ((equal hn \"module\") (error \"Macro expansion cannot emit (module ...) declarations\")) ((equal hn \"import\") (error \"Macro expansion cannot emit (import ...) declarations\")) ((equal hn \"defmacro\") (if (and (pairp (cdr f)) (symbolp (nth 1 f)) (__xam_is (string-downcase (str (nth 1 f))))) (__xam_tl rem mid tot acc own) (if (and (__xam_has_mac f) (fx>= (__xam_len f 0) 4)) (let* ((lex (__xam_bind_ps (nth 2 f) (make-map))) (r (__xam_ev_list (cdr (cdr (cdr f))) lex mid tot nil))) (__xam_tl rem (nth 1 r) (nth 2 r) (cons (cons (car f) (cons (nth 1 f) (cons (nth 2 f) (car r)))) acc) own)) (__xam_tl rem mid tot (cons f acc) own)))) ((__xam_is hn) (let* ((r (__xam_exp_top_mac f 0 mid tot (__xam_ctx own))) (ef (car r)) (m1 (nth 1 r)) (t1 (nth 2 r))) (if (and (pairp ef) (symbolp (car ef)) (equal (string-downcase (str (car ef))) \"progn\") (fx>= (__xam_len ef 0) 1)) (__xam_tl (append (cdr ef) rem) m1 t1 acc own) (__xam_tl (cons ef rem) m1 t1 acc own)))) ((and (equal hn \"progn\") (fx>= (__xam_len f 0) 1)) (__xam_tl (append (cdr f) rem) mid tot acc own)) ((or (equal hn \"struct\") (equal hn \"defstruct\") (equal hn \"data\") (equal hn \"type\") (equal hn \"trait\") (equal hn \"export\") (equal hn \"extern-c\") (equal hn \"export-c\") (equal hn \"__xa_struct_meta\") (equal hn \"__xa_data_meta\") (equal hn \"__xa_mod_priv_meta\")) (__xam_tl rem mid tot (cons f acc) own)) ((null (__xam_has_mac f)) (__xam_tl rem mid tot (cons f acc) own)) ((and (equal hn \"impl\") (fx>= (__xam_len f 0) 2)) (let* ((r (__xam_tl (cdr (cdr f)) mid tot nil own))) (__xam_tl rem (nth 1 r) (nth 2 r) (cons (cons (car f) (cons (nth 1 f) (car r))) acc) own))) ((and (or (equal hn \"def\") (equal hn \"defun\") (equal hn \"def-\") (equal hn \"defun-local\")) (fx>= (__xam_len f 0) 4)) (let* ((ps (nth 2 f)) (lex (__xam_bind_ps ps (__xam_ctx (__xam_def_ctx own (nth 1 f))))) (pr (__xam_exp_ps ps lex mid tot nil)) (rr (__xam_exp_rest (cdr (cdr (cdr f))) lex (nth 1 pr) (nth 2 pr)))) (__xam_tl rem (nth 1 rr) (nth 2 rr) (cons (cons (car f) (cons (nth 1 f) (cons (car pr) (car rr)))) acc) own))) ((and (or (equal hn \"law\") (equal hn \"bidi-law\") (equal hn \"verify-theorem\")) (fx= (__xam_len f 0) 5)) (let* ((lex (__xam_bind_ps (nth 2 f) (__xam_ctx own))) (r1 (__xam_ev (nth 3 f) lex 0 mid tot nil)) (r2 (__xam_ev (nth 4 f) lex 0 (nth 1 r1) (nth 2 r1) nil))) (__xam_tl rem (nth 1 r2) (nth 2 r2) (cons (list (car f) (nth 1 f) (nth 2 f) (car r1) (car r2)) acc) own))) ((and (equal hn \"__xa_mod_top\") (fx= (__xam_len f 0) 3)) (let* ((own2 (nth 1 f)) (inn (nth 2 f)) (r (__xam_tl (list inn) mid tot nil own2))) (__xam_tl rem (nth 1 r) (nth 2 r) (__xam_wrap_mtop_onto own2 (car r) acc) own))) (t (let ((r (__xam_ev f (__xam_ctx own) 0 mid tot nil))) (__xam_tl rem (nth 1 r) (nth 2 r) (cons (car r) acc) own))))) (if (null (__xam_has_mac f)) (__xam_tl rem mid tot (cons f acc) own) (let ((r (__xam_ev f (__xam_ctx own) 0 mid tot nil))) (__xam_tl rem (nth 1 r) (nth 2 r) (cons (car r) acc) own)))))))\n", __th_53)
 			__th_55 := alCons("(def __xam_top_loop (todo mid tot acc) (__xam_tl todo mid tot acc nil))\n", __th_54)
@@ -4076,7 +4097,7 @@ func xaUmacFwRetRefP(rt any) any {
 		p0 := nth(1, rt)
 		if (symbolp(t0) && (!(t0 == nil))) {
 			ts := stringDowncase(alStr(t0))
-			if alTruthy(xaStrIn(ts, "values", "fn", "function", "struct", "?", "tuple")) {
+			if alTruthy(xaStrIn(ts, "values", "fn", "function", "struct", "?", "tuple", "record", "!record")) {
 				return nil
 			} else if alTruthy(xaStrIn(ts, "list", "vec", "pvec", "!vec", "map", "!map", "pair", "future")) {
 				return alOr(

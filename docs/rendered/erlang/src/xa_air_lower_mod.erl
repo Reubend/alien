@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 229 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 231 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_l_cmod_in_str_list_p/2, xa_air_l_cmod_tag_sym_name/1, xa_air_l_cmod_body_expr/1, xa_air_l_parse_uint_loop/4, xa_air_l_parse_uint/1, xa_air_l_strip_opt_pfx/1, xa_air_l_vn_pfx_p/2, xa_air_l_vn_mk/2, xa_air_l_vn_spec/1, xa_air_l_gk_tvec_p/1, xa_air_l_cmod_prim_guard_expr/2, xa_air_l_cmod_struct_guard_nonopt/3, xa_air_l_ty_or_p/1, xa_air_l_ty_opt_p/1, xa_air_l_ty_opt_inner/1, xa_air_l_ty_flatten_loop/3, xa_air_l_ty_flatten/1, xa_air_l_cmod_member_guard_expr/3, xa_air_l_cmod_or_guard_loop/4, xa_air_l_cmod_str_guard_expr/3, xa_air_l_cmod_struct_guard_expr/3, xa_air_l_cmod_wrap_ret_guard/3, xa_air_l_cmod_has_struct_param_p/2, xa_air_l_cmod_rev_param_types/4, xa_air_l_cmod_wrap_param_guards_rev/4, xa_air_l_cmod_guard_reserved_names/0, xa_air_l_cmod_any_reserved_param_p/1, xa_air_l_cmod_guard_fresh_params/3, xa_air_l_cmod_raw_i64_ref_p/3, xa_air_l_cmod_raw_i64_ctor_p/4, xa_air_l_cmod_type_sym_name/2, xa_air_l_cmod_guard_kind_str/1, xa_air_l_cmod_collect_params/5, xa_air_l_cmod_caps_mask/2, xa_air_l_cmod_struct_ret_guard_nonopt/2, xa_air_l_cmod_member_ret_guard/2, xa_air_l_cmod_or_ret_guard_loop/3, xa_air_l_cmod_struct_ret_guard/2, xa_air_l_cmod_guard_ret_type/3, xa_air_l_cmod_build_def/6, xa_air_l_cmod_fbip_slot/3, xa_air_l_cmod_uniq_params/3, xa_air_l_cmod_uniq_params_loop/3, xa_air_l_cmod_param_descs/4, xa_air_l_cmod_raw_struct_params/4, xa_air_l_cmod_scan_defs_loop/8, xa_air_l_cmod_parse_plist/4, xa_air_l_cmod_parse_opts/1, xa_air_l_cw_list_k_p/1, xa_air_l_cw_plist_k_p/1, xa_air_l_cw_num_k_p/1, xa_air_l_cw_st_p/1, xa_air_l_cw_opt_p/1, xa_air_l_cw_st_plain_len/1, xa_air_l_cw_st_base/1, xa_air_l_cw_desc_kind_nonopt/1, xa_air_l_cw_desc_kind/1, xa_air_l_cw_st_sat_p/2, xa_air_l_cw_st_join/2, xa_air_l_cw_vec_k_p/1, xa_air_l_cw_mv_p/1, xa_air_l_cw_k1/1, xa_air_l_cw_nonnil/1, xa_air_l_cw_join_slots/3, xa_air_l_cw_wrap_opt/1, xa_air_l_cw_join_nonopt/2, xa_air_l_cw_join/2, xa_air_l_cw_sat_p/2, xa_air_l_cw_datum_kind/1, xa_air_l_cw_fact_kind/1, xa_air_l_cw_bi_kind/3, xa_air_l_cw_ret_kind/2, xa_air_l_cw_ret_desc_kind/1, xa_air_l_cw_all_symlit_p/1, xa_air_l_cw_ret_kind_rk/2, xa_air_l_cw_ctx_set/3, xa_air_l_cw_escape/2, xa_air_l_cw_note_call/2, xa_air_l_cw_note_call_rk/3, xa_air_l_cw_bind/4, xa_air_l_cw_bind_all/4, xa_air_l_cw_bind_unknown/3, xa_air_l_cw_bind_mv/4, xa_air_l_cw_forget/2, xa_air_l_cw_sym_kind/3, xa_air_l_cw_push_args/3, xa_air_l_cw_push_seq/3, xa_air_l_cw_push_seq_rev/4, xa_air_l_cw_take/3, xa_air_l_cw_drop/2, xa_air_l_cw_pop_join/3, xa_air_l_cw_bi_head/3, xa_air_l_cw_narrow/3, xa_air_l_cw_refine_atom/3, xa_air_l_cw_refine_and/3, xa_air_l_cw_refine/3, xa_air_l_cw_and_scopes/4, xa_air_l_cw_push_scoped_rev/3, xa_air_l_cw_push_or_rev/4, xa_air_l_cw_cond_has_def/3, xa_air_l_cw_push_cond_rev/4, xa_air_l_cw_push_case_rev/3, xa_air_l_cw_case_has_def/1, xa_air_l_cw_lets_step/6, xa_air_l_cw_thread/5, xa_air_l_cw_ev_call/7, xa_air_l_cw_plen/2, xa_air_l_cw_ev_list/5, xa_air_l_cw_ev_form/6, xa_air_l_cw_ev/5, xa_air_l_cw_and_proofs/4, xa_air_l_cw_record/3, xa_air_l_cw_k1_all/2, xa_air_l_cw_bi_dep_p/1, xa_air_l_cw_bi_memo/2, xa_air_l_cw_run/3, xa_air_l_cw_param_env/4, xa_air_l_cw_mark_names/2, xa_air_l_cw_walk_def_sq/3, xa_air_l_cw_scan_defs/4, xa_air_l_cw_setq_sets/2, xa_air_l_cw_strip_defs/2, xa_air_l_cw_infer_defs/4, xa_air_l_cw_bot_kinds/2, xa_air_l_cw_tself_seq/3, xa_air_l_cw_tself_all/2, xa_air_l_cw_tself_cond/3, xa_air_l_cw_tself_case/3, xa_air_l_cw_tself_loop/2, xa_air_l_cw_tself_binds/2, xa_air_l_cw_tself_seq_all/3, xa_air_l_cw_tail_self_p/2, xa_air_l_cw_drop_name/3, xa_air_l_cw_enqueue/3, xa_air_l_cw_fix/6, xa_air_l_cw_replay/2, xa_air_l_cw_scan_logged/6, xa_air_l_cw_none_kinds/2, xa_air_l_cw_hook_name_p/1, xa_air_l_cw_guards/1, xa_air_l_cw_guards_loop/3, xa_air_l_cw_cands/5, xa_air_l_cw_export_set/2, xa_air_l_cw_init_proofs/3, xa_air_l_cw_trues/2, xa_air_l_cw_kind_fact/1, xa_air_l_cw_rewrite_params/6, xa_air_l_cw_st_drops/3, xa_air_l_cw_opt_refine_kind/1, xa_air_l_cw_dropped_kst/4, xa_air_l_cw_rewrap_body/3, xa_air_l_cw_ret_proven_p/3, xa_air_l_cw_first_n/3, xa_air_l_cw_append_kst/2, xa_air_l_cw_rewrite_defs/6, xa_air_l_rcc_body_bad_p/1, xa_air_l_rcc_push_clauses/2, xa_air_l_rcc_tails/3, xa_air_l_rcc_lambdas/2, xa_air_l_rcc_tail_map/4, xa_air_l_rcc_lam_tails/3, xa_air_l_rcc_add_callers/3, xa_air_l_rcc_bad_caller_p/3, xa_air_l_rcc_ret_pass/4, xa_air_l_rcc_ret_fix/3, xa_air_l_rcc_ptys/5, xa_air_l_rcc_any_f64_p/1, xa_air_l_rcc_fp_cap/1, xa_air_l_rcc_cap_ptys/3, xa_air_l_rcc_cap_map/4, xa_air_l_rcc_seed/4, xa_air_l_rcc_head/1, xa_air_l_rcc_f64_op_class/2, xa_air_l_rcc_known_f64_p/3, xa_air_l_rcc_push_body/3, xa_air_l_rcc_push_none/2, xa_air_l_rcc_push_clauses_ctx/4, xa_air_l_rcc_known_f64_tails_p/3, xa_air_l_rcc_cond_tails/2, xa_air_l_rcc_push_f64_args/5, xa_air_l_rcc_push_call_args/3, xa_air_l_rcc_uses_ok_p/6, xa_air_l_rcc_fset_p/3, xa_air_l_rcc_push_set_args/2, xa_air_l_rcc_push_none_ctx/3, xa_air_l_rcc_fpar/3, xa_air_l_rcc_recheck/8, xa_air_l_rcc_param_pass/7, xa_air_l_rcc_param_fix/6, xa_air_l_rcc_fpars/4, xa_air_l_rcc_let_fpar/4, xa_air_l_rcc_let_merge/3, xa_air_l_rcc_let_scan/5, xa_air_l_rcc_let_binds/7, xa_air_l_rcc_push_all/2, xa_air_l_rcc_apply/4, xa_air_l_rcc_union/2, xa_air_l_rcc_name_set/2, xa_air_l_rcc_union_loop/3, xa_air_l_rcc_of/2, xa_air_l_cw_any_retguard_p/2, xa_air_l_cw_apply/3, xa_air_l_sacc_rg_ok_p/1, xa_air_l_sacc_gk_ok_p/1, xa_air_l_sacc_gks_ok_p/1, xa_air_l_sacc_body_slot/3, xa_air_l_sacc_entry/3, xa_air_l_sacc_sigs/3, xa_air_l_sacc_apply/2, xa_air_l_bce_apply/2, xa_air_l_bce_defs/3, xa_air_l_bce_def/2, xa_air_l_bce_classes/2, xa_air_l_bce_link/3, xa_air_l_bce_group_of/2, xa_air_l_bce_drop_groups/4, xa_air_l_bce_group_idx/3, xa_air_l_bce_assoc/2, xa_air_l_bce_params/5, xa_air_l_scan_cmod/3, xa_air_l_loop_opt_apply/2, xa_air_l_loop_opt_defs/3, xa_air_l_cmod_pure_clo_p/2, xa_air_l_lower_mod_cmod_opts/3, xa_air_lower_mod_forms_opts/4, xa_air_lower_mod_forms/3, xa_air_lower_forms/2, xa_air_lower_str/2, xa_air_lower_to_text/2]).
+-export([xa_air_l_cmod_in_str_list_p/2, xa_air_l_cmod_tag_sym_name/1, xa_air_l_cmod_body_expr/1, xa_air_l_parse_uint_loop/4, xa_air_l_parse_uint/1, xa_air_l_strip_opt_pfx/1, xa_air_l_vn_pfx_p/2, xa_air_l_vn_mk/2, xa_air_l_vn_spec/1, xa_air_l_gk_tvec_p/1, xa_air_l_cmod_prim_guard_expr/2, xa_air_l_cmod_struct_guard_nonopt/3, xa_air_l_ty_or_p/1, xa_air_l_ty_opt_p/1, xa_air_l_ty_opt_inner/1, xa_air_l_ty_flatten_loop/3, xa_air_l_ty_flatten/1, xa_air_l_cmod_member_guard_expr/3, xa_air_l_cmod_or_guard_loop/4, xa_air_l_cmod_str_guard_expr/3, xa_air_l_cmod_struct_guard_expr/3, xa_air_l_cmod_wrap_ret_guard/3, xa_air_l_cmod_has_struct_param_p/2, xa_air_l_cmod_rev_param_types/4, xa_air_l_cmod_wrap_param_guards_rev/4, xa_air_l_cmod_guard_reserved_names/0, xa_air_l_cmod_any_reserved_param_p/1, xa_air_l_cmod_guard_fresh_params/3, xa_air_l_cmod_raw_i64_ref_p/3, xa_air_l_cmod_raw_i64_ctor_p/4, xa_air_l_cmod_type_sym_name/2, xa_air_l_cmod_guard_kind_str/1, xa_air_l_cmod_collect_params/5, xa_air_l_cmod_caps_mask/2, xa_air_l_cmod_struct_ret_guard_nonopt/2, xa_air_l_cmod_member_ret_guard/2, xa_air_l_cmod_or_ret_guard_loop/3, xa_air_l_cmod_struct_ret_guard/2, xa_air_l_cmod_guard_ret_type/3, xa_air_l_cmod_build_def/6, xa_air_l_cmod_fbip_slot/3, xa_air_l_cmod_uniq_params/3, xa_air_l_cmod_uniq_params_loop/3, xa_air_l_cmod_param_descs/4, xa_air_l_cmod_raw_struct_params/4, xa_air_l_cmod_scan_defs_loop/8, xa_air_l_cmod_parse_plist/4, xa_air_l_cmod_parse_opts/1, xa_air_l_cw_list_k_p/1, xa_air_l_cw_plist_k_p/1, xa_air_l_cw_num_k_p/1, xa_air_l_cw_st_p/1, xa_air_l_cw_opt_p/1, xa_air_l_cw_st_plain_len/1, xa_air_l_cw_st_base/1, xa_air_l_cw_desc_kind_nonopt/1, xa_air_l_cw_desc_kind/1, xa_air_l_cw_st_sat_p/2, xa_air_l_cw_st_join/2, xa_air_l_cw_vec_k_p/1, xa_air_l_cw_mv_p/1, xa_air_l_cw_k1/1, xa_air_l_cw_nonnil/1, xa_air_l_cw_join_slots/3, xa_air_l_cw_wrap_opt/1, xa_air_l_cw_join_nonopt/2, xa_air_l_cw_join/2, xa_air_l_cw_sat_p/2, xa_air_l_cw_datum_kind/1, xa_air_l_cw_fact_kind/1, xa_air_l_cw_bi_kind/3, xa_air_l_cw_ret_kind/2, xa_air_l_cw_ret_desc_kind/1, xa_air_l_cw_all_symlit_p/1, xa_air_l_cw_ret_kind_rk/2, xa_air_l_cw_ctx_set/3, xa_air_l_cw_escape/2, xa_air_l_cw_note_call/2, xa_air_l_cw_note_call_rk/3, xa_air_l_cw_bind/4, xa_air_l_cw_bind_all/4, xa_air_l_cw_bind_unknown/3, xa_air_l_cw_bind_mv/4, xa_air_l_cw_forget/2, xa_air_l_cw_sym_kind/3, xa_air_l_cw_push_args/3, xa_air_l_cw_push_seq/3, xa_air_l_cw_push_seq_rev/4, xa_air_l_cw_take/3, xa_air_l_cw_drop/2, xa_air_l_cw_pop_join/3, xa_air_l_cw_bi_head/3, xa_air_l_cw_narrow/3, xa_air_l_cw_refine_atom/3, xa_air_l_cw_refine_and/3, xa_air_l_cw_refine/3, xa_air_l_cw_and_scopes/4, xa_air_l_cw_push_scoped_rev/3, xa_air_l_cw_push_or_rev/4, xa_air_l_cw_cond_has_def/3, xa_air_l_cw_push_cond_rev/4, xa_air_l_cw_push_case_rev/3, xa_air_l_cw_case_has_def/1, xa_air_l_cw_lets_step/6, xa_air_l_cw_thread/5, xa_air_l_cw_ev_call/7, xa_air_l_cw_plen/2, xa_air_l_cw_ev_list/5, xa_air_l_cw_ev_form/6, xa_air_l_cw_ev/5, xa_air_l_cw_and_proofs/4, xa_air_l_cw_record/3, xa_air_l_cw_k1_all/2, xa_air_l_cw_bi_dep_p/1, xa_air_l_cw_bi_memo/2, xa_air_l_cw_run/3, xa_air_l_cw_param_env/4, xa_air_l_cw_mark_names/2, xa_air_l_cw_walk_def_sq/3, xa_air_l_cw_scan_defs/4, xa_air_l_cw_setq_sets/2, xa_air_l_cw_strip_defs/2, xa_air_l_cw_infer_defs/4, xa_air_l_cw_bot_kinds/2, xa_air_l_cw_tself_seq/3, xa_air_l_cw_tself_all/2, xa_air_l_cw_tself_cond/3, xa_air_l_cw_tself_case/3, xa_air_l_cw_tself_loop/2, xa_air_l_cw_tself_binds/2, xa_air_l_cw_tself_seq_all/3, xa_air_l_cw_tail_self_p/2, xa_air_l_cw_drop_name/3, xa_air_l_cw_enqueue/3, xa_air_l_cw_fix/6, xa_air_l_cw_replay/2, xa_air_l_cw_scan_logged/6, xa_air_l_cw_none_kinds/2, xa_air_l_cw_hook_name_p/1, xa_air_l_cw_guards/1, xa_air_l_cw_guards_loop/3, xa_air_l_cw_cands/5, xa_air_l_cw_export_set/2, xa_air_l_cw_init_proofs/3, xa_air_l_cw_trues/2, xa_air_l_cw_kind_fact/1, xa_air_l_cw_rewrite_params/6, xa_air_l_cw_st_drops/3, xa_air_l_cw_opt_refine_kind/1, xa_air_l_cw_dropped_kst/4, xa_air_l_cw_rewrap_body/3, xa_air_l_cw_ret_proven_p/3, xa_air_l_cw_first_n/3, xa_air_l_cw_append_kst/2, xa_air_l_cw_rewrite_defs/6, xa_air_l_rcc_body_bad_p/1, xa_air_l_rcc_push_clauses/2, xa_air_l_rcc_tails/3, xa_air_l_rcc_lambdas/2, xa_air_l_rcc_tail_map/4, xa_air_l_rcc_lam_tails/3, xa_air_l_rcc_add_callers/3, xa_air_l_rcc_bad_caller_p/3, xa_air_l_rcc_ret_pass/4, xa_air_l_rcc_ret_fix/3, xa_air_l_rcc_ptys/5, xa_air_l_rcc_any_f64_p/1, xa_air_l_rcc_fp_cap/1, xa_air_l_rcc_cap_ptys/3, xa_air_l_rcc_cap_map/4, xa_air_l_rcc_seed/4, xa_air_l_rcc_head/1, xa_air_l_rcc_f64_op_class/2, xa_air_l_rcc_known_f64_p/3, xa_air_l_rcc_push_body/4, xa_air_l_rcc_push_none/3, xa_air_l_rcc_push_clauses_ctx/5, xa_air_l_rcc_known_f64_tails_p/3, xa_air_l_rcc_cond_tails/2, xa_air_l_rcc_push_f64_args/6, xa_air_l_rcc_push_call_args/4, xa_air_l_rcc_uses_ok_p/6, xa_air_l_rcc_fset_p/3, xa_air_l_rcc_push_set_args/3, xa_air_l_rcc_push_none_ctx/4, xa_air_l_rcc_fpar/3, xa_air_l_rcc_recheck/9, xa_air_l_rcc_param_pass/7, xa_air_l_rcc_param_fix/6, xa_air_l_rcc_fpars/4, xa_air_l_rcc_let_fpar/4, xa_air_l_rcc_let_merge/3, xa_air_l_rcc_let_scan/5, xa_air_l_rcc_let_binds/7, xa_air_l_rcc_push_all/2, xa_air_l_rcc_apply/4, xa_air_l_rcc_union/2, xa_air_l_rcc_name_set/2, xa_air_l_rcc_union_loop/3, xa_air_l_rcc_of/2, xa_air_l_cw_any_retguard_p/2, xa_air_l_cw_apply/3, xa_air_l_sacc_rg_ok_p/1, xa_air_l_sacc_gk_ok_p/1, xa_air_l_sacc_gks_ok_p/1, xa_air_l_sacc_body_slot/3, xa_air_l_sacc_entry/3, xa_air_l_sacc_sigs/3, xa_air_l_sacc_apply/2, xa_air_l_bce_apply/2, xa_air_l_bce_defs/3, xa_air_l_bce_def/2, xa_air_l_bce_classes/2, xa_air_l_bce_link/3, xa_air_l_bce_group_of/2, xa_air_l_bce_drop_groups/4, xa_air_l_bce_group_idx/3, xa_air_l_bce_assoc/2, xa_air_l_bce_params/5, xa_air_l_scan_cmod/3, xa_air_l_loop_opt_apply/2, xa_air_l_loop_opt_defs/3, xa_air_l_cmod_pure_clo_p/2, xa_air_l_lower_mod_cmod_opts/3, xa_air_lower_mod_forms_opts/4, xa_air_lower_mod_forms/3, xa_air_lower_forms/2, xa_air_lower_str/2, xa_air_lower_to_text/2]).
 
 %% Test whether a string appears in a list of strings (used for reserved-name and capability-list checks).
 % -spec xa_air_l_cmod_in_str_list_p(string(), xa_air_l_str_list()) -> boolean().
@@ -4385,36 +4385,47 @@ xa_air_l_rcc_known_f64_p(E, Fpar, FnSigs) ->
         end
     end.
 
-%% Push each form of a body: the last with context `ctx`, the others with 'none.
-xa_air_l_rcc_push_body(Forms, Ctx, Stk) ->
+%% Push each form of a body under lexical shadow map `shad`: the last with context `ctx`, the others with 'none.
+xa_air_l_rcc_push_body(Forms, Ctx, Shad, Stk) ->
     case (not (is_list(Forms) andalso Forms =/= [])) of
         true -> Stk;
         false -> case (not al_pairp(al_cdr(Forms))) of
-            true -> al_cons(al_cons(al_car(Forms), Ctx), Stk);
-            false -> xa_air_l_rcc_push_body(al_cdr(Forms), Ctx, al_cons(al_cons(al_car(Forms), none), Stk))
+            true -> al_cons([al_car(Forms) | al_cons(Ctx, Shad)], Stk);
+            false -> xa_air_l_rcc_push_body(
+                al_cdr(Forms),
+                Ctx,
+                Shad,
+                al_cons([al_car(Forms) | al_cons(none, Shad)], Stk)
+            )
         end
     end.
 
-%% Push every element of a (possibly improper) list with context 'none.
-xa_air_l_rcc_push_none(Xs, Stk) ->
+%% Push every element of a (possibly improper) list with context 'none under `shad`.
+xa_air_l_rcc_push_none(Xs, Shad, Stk) ->
     case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_air_l_rcc_push_none(al_cdr(Xs), al_cons(al_cons(al_car(Xs), none), Stk));
+        true -> xa_air_l_rcc_push_none(al_cdr(Xs), Shad, al_cons([al_car(Xs) | al_cons(none, Shad)], Stk));
         false -> Stk
     end.
 
 %% Push the bodies of `cond` clauses (tests 'none, bodies per `xa-air-l-rcc-push-body`), or of `case` clauses when
-%% `case-p` (keys are data).
-xa_air_l_rcc_push_clauses_ctx(Cls, Ctx, CaseP, Stk) ->
+%% `case-p` (keys are data), under `shad`.
+xa_air_l_rcc_push_clauses_ctx(Cls, Ctx, CaseP, Shad, Stk) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
         true -> Stk;
         false -> case (not al_pairp(al_car(Cls))) of
-            true -> xa_air_l_rcc_push_clauses_ctx(al_cdr(Cls), Ctx, CaseP, Stk);
+            true -> xa_air_l_rcc_push_clauses_ctx(al_cdr(Cls), Ctx, CaseP, Shad, Stk);
             false -> C = al_car(Cls),
             S1 = case al_truthy(CaseP) of
                 true -> Stk;
-                false -> al_cons(al_cons(al_car(C), none), Stk)
+                false -> al_cons([al_car(C) | al_cons(none, Shad)], Stk)
             end,
-            xa_air_l_rcc_push_clauses_ctx(al_cdr(Cls), Ctx, CaseP, xa_air_l_rcc_push_body(al_cdr(C), Ctx, S1))
+            xa_air_l_rcc_push_clauses_ctx(
+                al_cdr(Cls),
+                Ctx,
+                CaseP,
+                Shad,
+                xa_air_l_rcc_push_body(al_cdr(C), Ctx, Shad, S1)
+            )
         end
     end.
 
@@ -4465,35 +4476,35 @@ xa_air_l_rcc_cond_tails(Cls, Stk) ->
         end
     end.
 
-%% Push the operands of a binary/unary f64 builtin: an operand H->L lowering consumes unboxed gets context 'f64 (a
-%% binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads the box),
-%% the others 'none.
-xa_air_l_rcc_push_f64_args(Args, Cls, Fpar, FnSigs, Stk) ->
+%% Push the operands of a binary/unary f64 builtin under `shad`: an operand H->L lowering consumes unboxed gets context
+%% 'f64 (a binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads
+%% the box), the others 'none.
+xa_air_l_rcc_push_f64_args(Args, Cls, Fpar, FnSigs, Shad, Stk) ->
     case ((Cls =:= 2) andalso
         (is_list(Args) andalso Args =/= []) andalso
         al_pairp(al_cdr(Args)) andalso
         al_null(al_cdr(al_cdr(Args)))) of
         true -> A = al_car(Args),
         B = al_car(al_cdr(Args)),
-        [al_cons(B, case al_truthy(xa_air_l_rcc_known_f64_tails_p([A], Fpar, FnSigs)) of
+        [[B | al_cons(case al_truthy(xa_air_l_rcc_known_f64_tails_p([A], Fpar, FnSigs)) of
     true -> f64;
     false -> none
-end) | al_cons(al_cons(A, case al_truthy(xa_air_l_rcc_known_f64_tails_p([B], Fpar, FnSigs)) of
+end, Shad)] | al_cons([A | al_cons(case al_truthy(xa_air_l_rcc_known_f64_tails_p([B], Fpar, FnSigs)) of
     true -> f64;
     false -> none
-end), Stk)];
+end, Shad)], Stk)];
         false -> case ((Cls =:= 3) andalso (xa_list_len(Args) =:= 3)) of
-            true -> xa_air_l_rcc_push_none_ctx(Args, f64, Stk);
+            true -> xa_air_l_rcc_push_none_ctx(Args, f64, Shad, Stk);
             false -> case ((Cls =:= 1) andalso (is_list(Args) andalso Args =/= []) andalso al_null(al_cdr(Args))) of
-                true -> al_cons(al_cons(al_car(Args), f64), Stk);
-                false -> xa_air_l_rcc_push_none(Args, Stk)
+                true -> al_cons([al_car(Args) | al_cons(f64, Shad)], Stk);
+                false -> xa_air_l_rcc_push_none(Args, Shad, Stk)
             end
         end
     end.
 
-%% Push the arguments of a raw-convention call: one at a raw-`f64` position gets context 'f64 (the caller unboxes it),
-%% the others 'none.
-xa_air_l_rcc_push_call_args(Args, Ptys, Stk) ->
+%% Push the arguments of a raw-convention call under `shad`: one at a raw-`f64` position gets context 'f64 (the caller
+%% unboxes it), the others 'none.
+xa_air_l_rcc_push_call_args(Args, Ptys, Shad, Stk) ->
     case (not (is_list(Args) andalso Args =/= [])) of
         true -> Stk;
         false ->
@@ -4503,29 +4514,98 @@ xa_air_l_rcc_push_call_args(Args, Ptys, Stk) ->
                     true -> al_cdr(Ptys);
                     false -> nil
                 end,
-                al_cons(al_cons(al_car(Args), case ((is_list(Ptys) andalso Ptys =/= []) andalso (al_car(Ptys) =:= "f64")) of
+                Shad,
+                al_cons([al_car(Args) | al_cons(case ((is_list(Ptys) andalso Ptys =/= []) andalso (al_car(Ptys) =:= "f64")) of
                     true -> f64;
                     false -> none
-                end), Stk)
+                end, Shad)], Stk)
             )
     end.
 
-%% Profitability check for a raw `f64` parameter `p`: true when every occurrence in the body is consumed unboxed (an f64
-%% builtin operand, a raw-position argument of a raw-convention call in `pm`, a packed setter lane, or a tail result of
-%% a raw-return function when `rraw`, also through the arms of an `if`/`cond` and the tail of a `let` in such a
-%% position: H->L lowering keeps that join unboxed), so the callee never needs to box it. Worklist items are
-%% `(expr . ctx)`, ctx 'tail, 'f64 (consumed unboxed) or 'none. Correctness does not depend on this (H->L lowering
-%% boxes whenever a use needs the box).
+%% Extends `shad` with every binder name introduced by `bs`, marking any rebinding of parameter `p` as `'rebound`.
+% local
+xa_air_l_rcc_bind_shad(Bs, P, Shad) ->
+    case (not (is_list(Bs) andalso Bs =/= [])) of
+        true -> N = xa_air_l_dual_binder_name(Bs),
+        case is_list(N) of
+            true ->
+                xa_sb_put(
+                    N,
+                    case (N =:= P) of
+                        true -> rebound;
+                        false -> true
+                    end,
+                    Shad
+                );
+            false -> Shad
+        end;
+        false -> N_1 = xa_air_l_dual_binder_name(al_car(Bs)),
+        xa_air_l_rcc_bind_shad(
+            al_cdr(Bs),
+            P,
+            case is_list(N_1) of
+                true ->
+                    xa_sb_put(
+                        N_1,
+                        case (N_1 =:= P) of
+                            true -> rebound;
+                            false -> true
+                        end,
+                        Shad
+                    );
+                false -> Shad
+            end
+        )
+    end.
+
+%% Pushes `let`/`let*` binding initializers (sequentially updating `shad` when `star`) and body forms onto `stk`.
+% local
+xa_air_l_rcc_push_let(Bs, Star, Body, Tl, P, Shad, Oshad, Stk) ->
+    case (not (is_list(Bs) andalso Bs =/= [])) of
+        true -> xa_air_l_rcc_push_body(Body, Tl, Shad, Stk);
+        false ->
+            B = al_car(Bs),
+            Isch = case al_truthy(Star) of
+                true -> Shad;
+                false -> Oshad
+            end,
+            S1 = case ((is_list(B) andalso B =/= []) andalso al_pairp(al_cdr(B))) of
+                true -> xa_air_l_rcc_push_none(al_cdr(B), Isch, Stk);
+                false -> Stk
+            end,
+            N = xa_air_l_dual_binder_name(B),
+            Nshad = case is_list(N) of
+                true ->
+                    xa_sb_put(
+                        N,
+                        case (N =:= P) of
+                            true -> rebound;
+                            false -> true
+                        end,
+                        Shad
+                    );
+                false -> Shad
+            end,
+            xa_air_l_rcc_push_let(al_cdr(Bs), Star, Body, Tl, P, Nshad, Oshad, S1)
+    end.
+
+%% Soundness & profitability check for a raw `f64` parameter `p`: true when every unshadowed occurrence in the body is
+%% consumed unboxed (an unshadowed f64 builtin operand, a raw-position argument of an unshadowed raw-convention call in
+%% `pm`, an unshadowed packed setter lane, or a tail result of a raw-return function when `rraw`, also through the arms
+%% of an `if`/`cond` and the tail of a `let` in such a position), so H->L lowering never re-boxes `p` and preserves `eq`
+%% object identity. Worklist items are `(expr ctx . shad)`.
 xa_air_l_rcc_uses_ok_p(Stk, P, Rraw, Fpar, Pm, FnSigs) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> true;
         false ->
             It = al_car(Stk),
             E = al_car(It),
-            Tl = al_cdr(It),
+            Tl = al_car(al_cdr(It)),
+            Shad = al_cdr(al_cdr(It)),
             Rem = al_cdr(Stk),
             case is_atom(E) of
                 true -> case ((al_str(E) =:= P) andalso
+                    (not (xa_sb_get_val(P, Shad) =:= rebound)) andalso
                     (not (Tl =:= f64)) andalso
                     (not (al_truthy(Rraw) andalso (Tl =:= tail)))) of
                     true -> nil;
@@ -4534,51 +4614,72 @@ xa_air_l_rcc_uses_ok_p(Stk, P, Rraw, Fpar, Pm, FnSigs) ->
                 false -> case (not (is_list(E) andalso E =/= [])) of
                     true -> xa_air_l_rcc_uses_ok_p(Rem, P, Rraw, Fpar, Pm, FnSigs);
                     false -> case (not is_atom(al_car(E))) of
-                        true -> xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_none(E, Rem), P, Rraw, Fpar, Pm, FnSigs);
+                        true -> xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_none(E, Shad, Rem), P, Rraw, Fpar, Pm, FnSigs);
                         false -> Hn0 = al_str(al_car(E)),
                         Hn = xa_bi_name(Hn0),
                         Args = al_cdr(E),
-                        Cls = xa_air_l_rcc_f64_op_class(Hn, FnSigs),
+                        Shd = xa_sb_has_p(Hn0, Shad),
+                        Cls = case al_truthy(Shd) of
+                            true -> 0;
+                            false -> xa_air_l_rcc_f64_op_class(Hn, FnSigs)
+                        end,
                         xa_air_l_rcc_uses_ok_p(
                             case ((Hn0 =:= "quote") orelse (Hn0 =:= "__xa_vec_lit")) of
                                 true -> Rem;
                                 false -> case (Hn0 =:= "if") of
                                     true -> case (is_list(Args) andalso Args =/= []) of
-                                        true -> al_cons(al_cons(al_car(Args), none), xa_air_l_rcc_push_none_ctx(al_cdr(Args), Tl, Rem));
+                                        true -> al_cons([al_car(Args) | al_cons(none, Shad)], xa_air_l_rcc_push_none_ctx(al_cdr(Args), Tl, Shad, Rem));
                                         false -> Rem
                                     end;
                                     false -> case (Hn0 =:= "cond") of
-                                        true -> xa_air_l_rcc_push_clauses_ctx(Args, Tl, nil, Rem);
+                                        true -> xa_air_l_rcc_push_clauses_ctx(Args, Tl, nil, Shad, Rem);
                                         false -> case (Hn0 =:= "case") of
                                             true -> case (is_list(Args) andalso Args =/= []) of
-                                                true -> al_cons(al_cons(al_car(Args), none), xa_air_l_rcc_push_clauses_ctx(al_cdr(Args), Tl, true, Rem));
+                                                true -> al_cons([al_car(Args) | al_cons(none, Shad)], xa_air_l_rcc_push_clauses_ctx(al_cdr(Args), Tl, true, Shad, Rem));
                                                 false -> Rem
                                             end;
-                                            false -> case ((Hn0 =:= "let") orelse (Hn0 =:= "let*") orelse (Hn0 =:= "bind") orelse (Hn0 =:= "mv-let")) of
+                                            false -> case ((Hn0 =:= "let") orelse (Hn0 =:= "let*")) of
                                                 true -> case (is_list(Args) andalso Args =/= []) of
-                                                    true -> al_cons(al_cons(al_car(Args), none), xa_air_l_rcc_push_body(al_cdr(Args), Tl, Rem));
+                                                    true -> xa_air_l_rcc_push_let(al_car(Args), (Hn0 =:= "let*"), al_cdr(Args), Tl, P, Shad, Shad, Rem);
                                                     false -> Rem
                                                 end;
-                                                false -> case (Hn0 =:= "progn") of
-                                                    true -> xa_air_l_rcc_push_body(Args, Tl, Rem);
-                                                    false -> case ((Hn0 =:= "and") orelse (Hn0 =:= "or")) of
-                                                        true -> xa_air_l_rcc_push_body(
-                                                            Args,
-                                                            case (Tl =:= f64) of
-                                                                true -> none;
-                                                                false -> Tl
-                                                            end,
-                                                            Rem
-                                                        );
-                                                        false -> case (Hn0 =:= "lambda") of
-                                                            true -> xa_air_l_rcc_push_none(Args, Rem);
-                                                            false -> case (Cls > 0) of
-                                                                true -> xa_air_l_rcc_push_f64_args(Args, Cls, Fpar, FnSigs, Rem);
-                                                                false -> case al_truthy(xa_air_l_rcc_fset_p(Hn, Args, FnSigs)) of
-                                                                    true -> xa_air_l_rcc_push_set_args(Args, Rem);
-                                                                    false -> case al_truthy(xa_sb_has_p(Hn0, Pm)) of
-                                                                        true -> xa_air_l_rcc_push_call_args(Args, xa_sb_get_val(Hn0, Pm), Rem);
-                                                                        false -> xa_air_l_rcc_push_none(Args, Rem)
+                                                false -> case ((Hn0 =:= "bind") orelse (Hn0 =:= "mv-let")) of
+                                                    true -> case ((is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                                                        true -> al_cons([al_nth(1, Args) | al_cons(none, Shad)], xa_air_l_rcc_push_body(al_cdr(al_cdr(Args)), Tl, xa_air_l_rcc_bind_shad(al_car(Args), P, Shad), Rem));
+                                                        false -> Rem
+                                                    end;
+                                                    false -> case (Hn0 =:= "progn") of
+                                                        true -> xa_air_l_rcc_push_body(Args, Tl, Shad, Rem);
+                                                        false -> case ((Hn0 =:= "and") orelse (Hn0 =:= "or")) of
+                                                            true -> xa_air_l_rcc_push_body(
+                                                                Args,
+                                                                case (Tl =:= f64) of
+                                                                    true -> none;
+                                                                    false -> Tl
+                                                                end,
+                                                                Shad,
+                                                                Rem
+                                                            );
+                                                            false -> case (Hn0 =:= "lambda") of
+                                                                true -> case (is_list(Args) andalso Args =/= []) of
+                                                                    true ->
+                                                                        Lbody = case (al_pairp(al_cdr(Args)) andalso
+                                                                            is_atom(al_nth(1, Args)) andalso
+                                                                            (al_str(al_nth(1, Args)) =:= "->")) of
+                                                                            true -> al_cdr(al_cdr(al_cdr(Args)));
+                                                                            false -> al_cdr(Args)
+                                                                        end,
+                                                                        xa_air_l_rcc_push_none(Lbody, xa_air_l_rcc_bind_shad(al_car(Args), P, Shad), Rem);
+                                                                    false -> Rem
+                                                                end;
+                                                                false -> case (Cls > 0) of
+                                                                    true -> xa_air_l_rcc_push_f64_args(Args, Cls, Fpar, FnSigs, Shad, Rem);
+                                                                    false -> case ((not al_truthy(Shd)) andalso al_truthy(xa_air_l_rcc_fset_p(Hn, Args, FnSigs))) of
+                                                                        true -> xa_air_l_rcc_push_set_args(Args, Shad, Rem);
+                                                                        false -> case ((not al_truthy(Shd)) andalso al_truthy(xa_sb_has_p(Hn0, Pm))) of
+                                                                            true -> xa_air_l_rcc_push_call_args(Args, xa_sb_get_val(Hn0, Pm), Shad, Rem);
+                                                                            false -> xa_air_l_rcc_push_none(Args, Shad, Rem)
+                                                                        end
                                                                     end
                                                                 end
                                                             end
@@ -4614,14 +4715,14 @@ xa_air_l_rcc_fset_p(Hn, Args, FnSigs) ->
         al_pairp(al_cdr(al_cdr(Args))) andalso
         al_null(al_cdr(al_cdr(al_cdr(Args))))).
 
-%% Push the operands of a packed f64/f32 setter: the vector and index with context 'none, the lane value 'f64.
-xa_air_l_rcc_push_set_args(Args, Stk) ->
-    [al_cons(al_nth(2, Args), f64) | [al_cons(al_car(Args), none) | al_cons(al_cons(al_nth(1, Args), none), Stk)]].
+%% Push the operands of a packed f64/f32 setter under `shad`: the vector and index with context 'none, the lane value 'f64.
+xa_air_l_rcc_push_set_args(Args, Shad, Stk) ->
+    [[al_nth(2, Args) | al_cons(f64, Shad)] | [[al_car(Args) | al_cons(none, Shad)] | al_cons([al_nth(1, Args) | al_cons(none, Shad)], Stk)]].
 
-%% Push every element of a list with context `ctx` (the branches of an `if`).
-xa_air_l_rcc_push_none_ctx(Xs, Ctx, Stk) ->
+%% Push every element of a list with context `ctx` under `shad` (the branches of an `if`).
+xa_air_l_rcc_push_none_ctx(Xs, Ctx, Shad, Stk) ->
     case (is_list(Xs) andalso Xs =/= []) of
-        true -> xa_air_l_rcc_push_none_ctx(al_cdr(Xs), Ctx, al_cons(al_cons(al_car(Xs), Ctx), Stk));
+        true -> xa_air_l_rcc_push_none_ctx(al_cdr(Xs), Ctx, Shad, al_cons([al_car(Xs) | al_cons(Ctx, Shad)], Stk));
         false -> Stk
     end.
 
@@ -4640,8 +4741,8 @@ xa_air_l_rcc_fpar(Names, Ptys, Acc) ->
             )
     end.
 
-%% Re-check each raw position of one function's representation list; returns the new list.
-xa_air_l_rcc_recheck(Names, Ptys, Body, Rraw, Fpar, Pm, FnSigs, Acc) ->
+%% Re-check each raw position of one function's representation list under parameter shadow map `shad0`; returns the new list.
+xa_air_l_rcc_recheck(Names, Ptys, Body, Rraw, Fpar, Pm, FnSigs, Shad0, Acc) ->
     case (Ptys =:= nil orelse Ptys =:= []) of
         true -> lists:reverse(Acc);
         false ->
@@ -4649,7 +4750,7 @@ xa_air_l_rcc_recheck(Names, Ptys, Body, Rraw, Fpar, Pm, FnSigs, Acc) ->
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
                     xa_air_l_rcc_uses_ok_p(
-                        xa_air_l_rcc_push_body(Body, tail, nil),
+                        xa_air_l_rcc_push_body(Body, tail, Shad0, nil),
                         al_car(Names),
                         Rraw,
                         Fpar,
@@ -4665,6 +4766,7 @@ xa_air_l_rcc_recheck(Names, Ptys, Body, Rraw, Fpar, Pm, FnSigs, Acc) ->
                 Fpar,
                 Pm,
                 FnSigs,
+                Shad0,
                 al_cons(case al_truthy(Ok) of
                     true -> al_car(Ptys);
                     false -> "val"
@@ -4694,6 +4796,7 @@ xa_air_l_rcc_param_pass(Defs, Pm0, Pm, Rset, Fpars, FnSigs, Changed) ->
                         xa_sb_get_val(Nm, Fpars),
                         Pm,
                         FnSigs,
+                        xa_air_l_dual_bind_names(al_nth(9, D), #{}),
                         nil
                     ),
                     Same = (Np =:= Ptys),

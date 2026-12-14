@@ -2509,7 +2509,16 @@ func xaTrSplitRet(rawret any) any {
 		pairp(nth(1, rawret)) &&
 		symbolp(alHead(rawret)) &&
 		(!(alHead(rawret) == nil)) &&
-		(xaStrIn(stringDowncase(alStr(alHead(rawret))), "values", "fn", "struct", "?", "tuple") == nil) &&
+		(xaStrIn(
+			stringDowncase(alStr(alHead(rawret))),
+			"values",
+			"fn",
+			"struct",
+			"?",
+			"tuple",
+			"record",
+			"!record",
+		) == nil) &&
 		(alTruthy(xaRetMentionsResultP(nth(1, rawret))) || alTruthy(xaRetPredHeadP(nth(1, rawret))))) {
 		return alCons(alHead(rawret), nth(1, rawret))
 	} else {

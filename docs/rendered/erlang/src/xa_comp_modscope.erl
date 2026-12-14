@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 154 fns, 0 structs | 17 effectful]
+% [Alien pure view (erlang) | 158 fns, 0 structs | 17 effectful]
 -module(alien_mod).
--export([xa_mod_own_trait_methods/2, xa_mod_spec_heads/3, xa_mod_trait_elem_name/1, xa_mod_kw_name_p/1, xa_list_tail_safe/2, xa_list_nth_safe/2, xa_mod_uses_bind_names/2, xa_mod_uses_bind_name/1, xa_mod_uses_bind_one/2, xa_mod_uses_pat_names/2, xa_mod_uses_push/3, xa_mod_uses_clauses/4, xa_mod_pat_vars/1, xa_mod_uses_loop/2, xa_mod_uses_let/4, xa_mod_uses_let_inits/4, xa_mod_uses_steps/3, xa_mod_uses_cond_clauses/3, xa_mod_def_body/1, xa_mod_eff_form_p/1, xa_mod_bang_name_p/1, xa_mod_uses_param_names/2, xa_mod_form_uses/2, xa_mod_uses_specs/3, xa_mod_uses_variant_specs/2, xa_mod_trait_uses/2, xa_mod_impl_uses/2, xa_mod_body_uses/2, xa_mod_scope_binds/6, xa_mod_import_binds/5, xa_mod_scope_binds_all/3, xa_mod_scope_bind_map/2, xa_mod_chk_scope_traits/3, xa_umac_chk_scope_traits/2, xa_mod_trait_forms/2, xa_mod_unit_privmap/3, xa_mod_priv_union/3, xa_mod_privmeta_src_ex/3, xa_mod_priv_alist/3, xa_mod_has_privmeta_p/1, xa_mod_xao_xme_meta/1, xa_mod_xao_privmeta/1, xa_mod_xao_privmeta_loop/5, xa_mod_priv_from_src/2, xa_mod_priv_put_alist/2, xa_mpp_split/2, xa_mpp_no_mods_p/1, xa_mpp_keep_defs/4, xa_mpp_hdrs/3, xa_mpp_drop_syms/3, xa_mpp_expand_body/1, xa_mpp_module/2, xa_mpp_modules/3, xa_mpp_imports/2, xa_mpp_drop/2, xa_mpp_source/2, xa_mod_priv_hit/2, xa_xif_pub_trait_metas/4, xa_expand_program_source/1, xa_expand_program_source_cacheable/1, xa_expand_program_source_mode/2, xa_mod_flat_drops_privacy_p/2, xa_mod_priv_owners/3, xa_mod_flat_decl_p/2, xa_mod_decl_owner_p/2, xa_mod_nocache_marker/0, xa_mod_priv_fail/3, xa_expand_program_pm/2, xa_expand_program_if/2, xa_umac_chk_trait_names/2, xa_compile_xao_a64_xme/3, xa_compile_xao7_a64_xme/3, xa_compile_xao_air_x64_xme/3, xa_compile_xao7_air_x64_xme/3, xa_xao_iface_with_xme/2, xa_xao_iface_xme/1, xa_xme_vec_aliases/1, xa_xme_vec_p/1, xa_xme_vec_elems/1, xa_xme_raw_elems/3, xa_xme_alias_find/3, xa_xme_alias_scan/4, xa_xme_alias_index/3, xa_xme_restore_aliases/2, xa_xme_restore_kids/2, xa_xme_restore_loop/5, xa_xao_expand_unit_xme/3, xa_esq_find/3, xa_esq_plen/2, xa_esq_key/1, xa_esq_vec_p/1, xa_esq_note/2, xa_esq_loop/2, xa_mod_chk_priv_uniq/5, xa_obj_emit_x64_freestanding/10, xa_obj_build_a64_freestanding_ir/9]).
+-export([xa_mod_own_trait_methods/2, xa_mod_spec_heads/3, xa_mod_trait_elem_name/1, xa_mod_kw_name_p/1, xa_list_tail_safe/2, xa_list_nth_safe/2, xa_mod_uses_bind_names/2, xa_mod_uses_bind_name/1, xa_mod_uses_bind_one/2, xa_mod_uses_pat_names/2, xa_mod_pat_rec_fields/3, xa_mod_pat_bind_loop/2, xa_mod_clause_pat_bind_avl/2, xa_mod_uses_push/3, xa_mod_uses_clauses/5, xa_mod_uses_some/4, xa_mod_uses_ifmatch/4, xa_mod_uses_loop/2, xa_mod_uses_let/4, xa_mod_uses_let_inits/4, xa_mod_uses_steps/3, xa_mod_uses_cond_clauses/3, xa_mod_def_body/1, xa_mod_eff_form_p/1, xa_mod_bang_name_p/1, xa_mod_uses_param_names/2, xa_mod_form_uses/2, xa_mod_uses_specs/3, xa_mod_uses_variant_specs/2, xa_mod_trait_uses/2, xa_mod_impl_uses/2, xa_mod_body_uses/2, xa_mod_scope_binds/6, xa_mod_import_binds/5, xa_mod_scope_binds_all/3, xa_mod_scope_bind_map/2, xa_mod_chk_scope_traits/3, xa_umac_chk_scope_traits/2, xa_mod_trait_forms/2, xa_mod_unit_privmap/3, xa_mod_priv_union/3, xa_mod_privmeta_src_ex/3, xa_mod_priv_alist/3, xa_mod_has_privmeta_p/1, xa_mod_xao_xme_meta/1, xa_mod_xao_privmeta/1, xa_mod_xao_privmeta_loop/5, xa_mod_priv_from_src/2, xa_mod_priv_put_alist/2, xa_mpp_split/2, xa_mpp_no_mods_p/1, xa_mpp_keep_defs/4, xa_mpp_hdrs/3, xa_mpp_drop_syms/3, xa_mpp_expand_body/1, xa_mpp_module/2, xa_mpp_modules/3, xa_mpp_imports/2, xa_mpp_drop/2, xa_mpp_source/2, xa_mod_priv_hit/2, xa_xif_pub_trait_metas/4, xa_expand_program_source/1, xa_expand_program_source_cacheable/1, xa_expand_program_source_mode/2, xa_mod_flat_drops_privacy_p/2, xa_mod_priv_owners/3, xa_mod_flat_decl_p/2, xa_mod_decl_owner_p/2, xa_mod_nocache_marker/0, xa_mod_priv_fail/3, xa_expand_program_pm/2, xa_expand_program_if/2, xa_umac_chk_trait_names/2, xa_compile_xao_a64_xme/3, xa_compile_xao7_a64_xme/3, xa_compile_xao_air_x64_xme/3, xa_compile_xao7_air_x64_xme/3, xa_xao_iface_with_xme/2, xa_xao_iface_xme/1, xa_xme_vec_aliases/1, xa_xme_vec_p/1, xa_xme_vec_elems/1, xa_xme_raw_elems/3, xa_xme_alias_find/3, xa_xme_alias_scan/4, xa_xme_alias_index/3, xa_xme_restore_aliases/2, xa_xme_restore_kids/2, xa_xme_restore_loop/5, xa_xao_expand_unit_xme/3, xa_esq_find/3, xa_esq_plen/2, xa_esq_key/1, xa_esq_vec_p/1, xa_esq_note/2, xa_esq_loop/2, xa_mod_chk_priv_uniq/5, xa_obj_emit_x64_freestanding/10, xa_obj_build_a64_freestanding_ir/9]).
 
 %% Lowercase method names of the `(trait ...)` forms in a module body, as an AVL set.
 xa_mod_own_trait_methods(Body, Acc) ->
@@ -109,7 +109,7 @@ xa_mod_uses_bind_one(Nm, Bnd) ->
         false -> xa_avl_put(string:lowercase(al_str(Nm)), true, Bnd)
     end.
 
-%% Adds every lowercase symbol of a parameter list or match pattern to `bnd`.
+%% Adds every lowercase symbol of a parameter list to `bnd`.
 xa_mod_uses_pat_names(Stk, Bnd) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> Bnd;
@@ -125,6 +125,97 @@ xa_mod_uses_pat_names(Stk, Bnd) ->
             end
     end.
 
+%% Queues sub-patterns and adds record pun binders from record pattern field items `fs` without throwing on malformed input.
+xa_mod_pat_rec_fields(Fs, Stk, Bnd) ->
+    case al_null((is_list(Fs) andalso Fs =/= [])) of
+        true -> al_cons(Stk, Bnd);
+        false ->
+            It = al_car(Fs),
+            N = case ((is_list(It) andalso It =/= []) andalso al_truthy(xa_proper_list_p(It))) of
+                true -> xa_list_len(It);
+                false -> 0
+            end,
+            case (N =:= 1) of
+                true -> Ks = xa_rec_kw_name(al_car(It)),
+                case (Ks =:= nil orelse Ks =:= []) of
+                    true -> xa_mod_pat_rec_fields(al_cdr(Fs), Stk, Bnd);
+                    false ->
+                        Nm = string:lowercase(al_sub(Ks, 1, al_len(Ks))),
+                        xa_mod_pat_rec_fields(
+                            al_cdr(Fs),
+                            Stk,
+                            case al_truthy(xa_str_in(Nm, "_", "nil", "t")) of
+                                true -> Bnd;
+                                false -> xa_avl_put(Nm, true, Bnd)
+                            end
+                        )
+                end;
+                false -> case (N =:= 2) of
+                    true -> xa_mod_pat_rec_fields(al_cdr(Fs), al_cons(al_nth(1, It), Stk), Bnd);
+                    false -> case ((N =:= 3) orelse (N =:= 4)) of
+                        true -> xa_mod_pat_rec_fields(al_cdr(Fs), al_cons(al_nth(2, It), Stk), Bnd);
+                        false -> xa_mod_pat_rec_fields(al_cdr(Fs), Stk, Bnd)
+                    end
+                end
+            end
+    end.
+
+%% Explicit-stack walk extracting every lowercase binder name of pattern worklist `stk` into AVL set `bnd`
+%% (handling `record` puns/defaults, `(: p T)` type patterns, and skipping `quote`, `__xa_vec_lit`, and `_`/`nil`/`t`).
+xa_mod_pat_bind_loop(Stk, Bnd) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> Bnd;
+        false ->
+            P = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case ((P =:= nil orelse P =:= []) orelse (P =:= true) orelse is_number(P) orelse is_list(P)) of
+                true -> xa_mod_pat_bind_loop(Rem, Bnd);
+                false -> case is_atom(P) of
+                    true -> Sn = string:lowercase(al_str(P)),
+                    xa_mod_pat_bind_loop(
+                        Rem,
+                        case al_truthy(xa_str_in(Sn, "_", "nil", "t")) of
+                            true -> Bnd;
+                            false -> xa_avl_put(Sn, true, Bnd)
+                        end
+                    );
+                    false -> case (is_list(P) andalso P =/= []) of
+                        true -> Hn = case (is_atom(al_car(P)) andalso (not al_null(al_car(P)))) of
+                            true -> string:lowercase(al_str(al_car(P)));
+                            false -> ""
+                        end,
+                        case al_truthy(xa_str_in(Hn, "quote", "__xa_vec_lit")) of
+                            true -> xa_mod_pat_bind_loop(Rem, Bnd);
+                            false -> case (Hn =:= ":") of
+                                true -> xa_mod_pat_bind_loop(
+                                    case al_pairp(al_cdr(P)) of
+                                        true -> al_cons(al_nth(1, P), Rem);
+                                        false -> Rem
+                                    end,
+                                    Bnd
+                                );
+                                false -> case (Hn =:= "record") of
+                                    true -> Pr = xa_mod_pat_rec_fields(al_cdr(P), Rem, Bnd),
+                                    xa_mod_pat_bind_loop(al_car(Pr), al_cdr(Pr));
+                                    false -> xa_mod_pat_bind_loop(xa_mod_push_any(al_cdr(P), Rem), Bnd)
+                                end
+                            end
+                        end;
+                        false -> xa_mod_pat_bind_loop(Rem, Bnd)
+                    end
+                end
+            end
+    end.
+
+%% Adds the binder names of one match clause pattern `pat` to `bnd` (bare top-level `else` catch-all binds nothing).
+xa_mod_clause_pat_bind_avl(Pat, Bnd) ->
+    case (is_atom(Pat) andalso
+        (not (Pat =:= nil orelse Pat =:= [])) andalso
+        (string:lowercase(al_str(Pat)) =:= "else")) of
+        true -> Bnd;
+        false -> xa_mod_pat_bind_loop([Pat], Bnd)
+    end.
+
 %% Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 xa_mod_uses_push(Xs, Bnd, Stk) ->
     case al_null((is_list(Xs) andalso Xs =/= [])) of
@@ -132,9 +223,9 @@ xa_mod_uses_push(Xs, Bnd, Stk) ->
         false -> xa_mod_uses_push(al_cdr(Xs), Bnd, al_cons(al_cons(al_car(Xs), Bnd), Stk))
     end.
 
-%% Pushes each clause body of a `match` (`patp`: under the pattern's variables, never its constructor head) or of a
-%% `case` (its keys are data, and bind nothing).
-xa_mod_uses_clauses(Cs, Bnd, Patp, Stk) ->
+%% Pushes each clause body of a `match` / `recv-match` (`patp`: under the pattern's variables, with `(:after ms)`
+%% timeouts when `isrecv` and record defaults scanned under outer `bnd`) or of a `case` (keys are data).
+xa_mod_uses_clauses(Cs, Bnd, Patp, Isrecv, Stk) ->
     case al_null((is_list(Cs) andalso Cs =/= [])) of
         true -> Stk;
         false ->
@@ -142,15 +233,21 @@ xa_mod_uses_clauses(Cs, Bnd, Patp, Stk) ->
                 al_cdr(Cs),
                 Bnd,
                 Patp,
+                Isrecv,
                 begin
                     C = al_car(Cs),
                     case al_null((is_list(C) andalso C =/= [])) of
                         true -> Stk;
-                        false ->
-                            xa_mod_uses_push(
+                        false -> case (al_truthy(Isrecv) andalso
+                            al_pairp(al_car(C)) andalso
+                            is_atom(al_car(al_car(C))) andalso
+                            (string:lowercase(al_str(al_car(al_car(C)))) =:= ":after") andalso
+                            al_pairp(al_cdr(al_car(C)))) of
+                            true -> xa_mod_uses_push(xa_list_tail_safe(C, 1), Bnd, al_cons(al_cons(al_nth(1, al_car(C)), Bnd), Stk));
+                            false -> xa_mod_uses_push(
                                 xa_list_tail_safe(C, 1),
                                 case al_truthy(Patp) of
-                                    true -> xa_mod_uses_pat_names(xa_mod_pat_vars(al_car(C)), Bnd);
+                                    true -> xa_mod_clause_pat_bind_avl(al_car(C), Bnd);
                                     false -> Bnd
                                 end,
                                 case al_truthy(Patp) of
@@ -158,22 +255,59 @@ xa_mod_uses_clauses(Cs, Bnd, Patp, Stk) ->
                                     false -> Stk
                                 end
                             )
+                        end
                     end
                 end
             )
     end.
 
-%% The variable positions of a match pattern: every element but a constructor head, which names a data variant.
-xa_mod_pat_vars(P) ->
-    case ((is_list(P) andalso P =/= []) andalso is_atom(al_car(P)) andalso (not al_null(al_car(P)))) of
-        true -> xa_list_tail_safe(P, 1);
-        false -> [P]
-    end.
+%% Pushes `if-some` / `when-some` sequential initializers, then-branch (under new binders), and optional else (outer `bnd`).
+xa_mod_uses_some(X, Hn, Bnd, Rem) ->
+    Spec = xa_list_nth_safe(X, 1),
+    Bs = case ((is_list(Spec) andalso Spec =/= []) andalso is_atom(al_car(Spec))) of
+        true -> [Spec];
+        false -> Spec
+    end,
+    Nb = xa_mod_uses_bind_names(Bs, Bnd),
+    Rest = xa_list_tail_safe(X, 2),
+    S0 = case (Hn =:= "if-some") of
+        true ->
+            S1 = case ((is_list(Rest) andalso Rest =/= []) andalso al_pairp(al_cdr(Rest))) of
+                true -> al_cons(al_cons(al_nth(1, Rest), Bnd), Rem);
+                false -> Rem
+            end,
+            case (is_list(Rest) andalso Rest =/= []) of
+                true -> al_cons(al_cons(al_car(Rest), Nb), S1);
+                false -> S1
+            end;
+        false -> xa_mod_uses_push(Rest, Nb, Rem)
+    end,
+    xa_mod_uses_let_inits(Bs, true, Bnd, S0).
+
+%% Pushes `if-match` / `when-match` scrutinee, record defaults, then/body (under pattern binders), and optional else (outer `bnd`).
+xa_mod_uses_ifmatch(X, Hn, Bnd, Rem) ->
+    Pat = xa_list_nth_safe(X, 1),
+    Scr = xa_list_nth_safe(X, 2),
+    Rest = xa_list_tail_safe(X, 3),
+    Nb = xa_mod_pat_bind_loop([Pat], Bnd),
+    S0 = case (Hn =:= "if-match") of
+        true ->
+            S1 = case ((is_list(Rest) andalso Rest =/= []) andalso al_pairp(al_cdr(Rest))) of
+                true -> al_cons(al_cons(al_nth(1, Rest), Bnd), Rem);
+                false -> Rem
+            end,
+            case (is_list(Rest) andalso Rest =/= []) of
+                true -> al_cons(al_cons(al_car(Rest), Nb), S1);
+                false -> S1
+            end;
+        false -> xa_mod_uses_push(Rest, Nb, Rem)
+    end,
+    al_cons(al_cons(Scr, Bnd), xa_mod_uses_push(xa_mpat_dflt_exprs(Pat), Bnd, S0)).
 
 %% Lowercase names called in head position by the work stack's expressions, as an AVL set. Lexically bound names
-%% (parameters, `let` / `bind` / `lambda` / `match` binders) and quoted data never count: only a call of a free name
-%% can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`) name functions in argument
-%% position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
+%% (parameters, `let` / `bind` / `lambda` / `match` / `if-some` / `if-match` binders) and quoted data never count:
+%% only a call of a free name can be captured by a module-scope binding of that name. Threading steps (`->>`, `->`)
+%% name functions in argument position, and `quasiquote` templates are code wherever they unquote, so both are scanned.
 xa_mod_uses_loop(Stk, Acc) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> Acc;
@@ -215,50 +349,61 @@ xa_mod_uses_loop(Stk, Acc) ->
                                     ),
                                     Acc
                                 );
-                                false -> case al_truthy(xa_str_in(Hn, "match", "recv-match")) of
+                                false -> case (Hn =:= "match") of
                                     true -> xa_mod_uses_loop(
                                         xa_mod_uses_clauses(
                                             xa_list_tail_safe(X, 2),
                                             Bnd,
                                             true,
+                                            nil,
                                             xa_mod_uses_push([xa_list_nth_safe(X, 1)], Bnd, Rem)
                                         ),
                                         Acc
                                     );
-                                    false -> case (Hn =:= "case") of
-                                        true -> xa_mod_uses_loop(
-                                            xa_mod_uses_clauses(
-                                                xa_list_tail_safe(X, 2),
-                                                Bnd,
-                                                nil,
-                                                xa_mod_uses_push([xa_list_nth_safe(X, 1)], Bnd, Rem)
-                                            ),
-                                            Acc
-                                        );
-                                        false -> case (Hn =:= "cond") of
-                                            true -> xa_mod_uses_loop(xa_mod_uses_cond_clauses(xa_list_tail_safe(X, 1), Bnd, Rem), Acc);
-                                            false -> case al_truthy(xa_str_in(Hn, "->>", "->")) of
-                                                true -> xa_mod_uses_loop(xa_mod_uses_steps(xa_list_tail_safe(X, 1), Bnd, Rem), Acc);
-                                                false -> H = al_car(X),
-                                                Nm = case (is_atom(H) andalso (not (H =:= nil orelse H =:= []))) of
-                                                    true -> string:lowercase(al_str(H));
-                                                    false -> nil
-                                                end,
-                                                Acc2 = case ((Nm =:= nil orelse Nm =:= []) orelse (not al_null(xa_sb_has_p(Nm, Bnd)))) of
-                                                    true -> Acc;
-                                                    false -> xa_avl_put(Nm, true, Acc)
-                                                end,
-                                                xa_mod_uses_loop(
-                                                    xa_mod_uses_push(
-                                                        case (is_list(H) andalso H =/= []) of
-                                                            true -> X;
-                                                            false -> xa_list_tail_safe(X, 1)
-                                                        end,
-                                                        Bnd,
-                                                        Rem
-                                                    ),
-                                                    Acc2
-                                                )
+                                    false -> case (Hn =:= "recv-match") of
+                                        true -> xa_mod_uses_loop(xa_mod_uses_clauses(xa_list_tail_safe(X, 1), Bnd, true, true, Rem), Acc);
+                                        false -> case al_truthy(xa_str_in(Hn, "if-some", "when-some")) of
+                                            true -> xa_mod_uses_loop(xa_mod_uses_some(X, Hn, Bnd, Rem), Acc);
+                                            false -> case al_truthy(xa_str_in(Hn, "if-match", "when-match")) of
+                                                true -> xa_mod_uses_loop(xa_mod_uses_ifmatch(X, Hn, Bnd, Rem), Acc);
+                                                false -> case (Hn =:= "case") of
+                                                    true -> xa_mod_uses_loop(
+                                                        xa_mod_uses_clauses(
+                                                            xa_list_tail_safe(X, 2),
+                                                            Bnd,
+                                                            nil,
+                                                            nil,
+                                                            xa_mod_uses_push([xa_list_nth_safe(X, 1)], Bnd, Rem)
+                                                        ),
+                                                        Acc
+                                                    );
+                                                    false -> case (Hn =:= "cond") of
+                                                        true -> xa_mod_uses_loop(xa_mod_uses_cond_clauses(xa_list_tail_safe(X, 1), Bnd, Rem), Acc);
+                                                        false -> case al_truthy(xa_str_in(Hn, "->>", "->")) of
+                                                            true -> xa_mod_uses_loop(xa_mod_uses_steps(xa_list_tail_safe(X, 1), Bnd, Rem), Acc);
+                                                            false -> H = al_car(X),
+                                                            Nm = case (is_atom(H) andalso (not (H =:= nil orelse H =:= []))) of
+                                                                true -> string:lowercase(al_str(H));
+                                                                false -> nil
+                                                            end,
+                                                            Acc2 = case ((Nm =:= nil orelse Nm =:= []) orelse (not al_null(xa_sb_has_p(Nm, Bnd)))) of
+                                                                true -> Acc;
+                                                                false -> xa_avl_put(Nm, true, Acc)
+                                                            end,
+                                                            xa_mod_uses_loop(
+                                                                xa_mod_uses_push(
+                                                                    case (is_list(H) andalso H =/= []) of
+                                                                        true -> X;
+                                                                        false -> xa_list_tail_safe(X, 1)
+                                                                    end,
+                                                                    Bnd,
+                                                                    Rem
+                                                                ),
+                                                                Acc2
+                                                            )
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
                                     end

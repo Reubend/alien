@@ -4499,11 +4499,7 @@ fun xaTaRwRet(rawret: Any?, submap: Any?, sdmap: Any?, tamap: Any?, tlim: Any?):
             val ts = stringDowncase(t0.toString())
             when {
                 (xaXifLenvecRetP(rawret) != null ||
-                    ts == "values" ||
-                    ts == "fn" ||
-                    ts == "struct" ||
-                    ts == "?" ||
-                    ts == "tuple") -> {
+                    (xaStrIn(ts, "values", "fn", "struct", "?", "tuple", "record", "!record")) != null) -> {
                     return xaTaRwType(rawret, submap, sdmap, tamap, tlim)
                 }
                 (xaAvlGet(ts, tamap)) != null -> {

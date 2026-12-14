@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 231 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -537,8 +537,8 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_l_rcc_add_callers(auto callees, auto caller, auto acc);
 [[nodiscard]] AlVal xa_air_l_rcc_cond_tails(auto cls, auto stk);
 [[nodiscard]] AlVal xa_air_l_rcc_fset_p(auto hn, auto args, auto fn_sigs);
-[[nodiscard]] AlVal xa_air_l_rcc_push_set_args(auto args, auto stk);
-[[nodiscard]] AlVal xa_air_l_rcc_push_none_ctx(auto xs, auto ctx, auto stk);
+[[nodiscard]] AlVal xa_air_l_rcc_push_set_args(auto args, auto shad, auto stk);
+[[nodiscard]] AlVal xa_air_l_rcc_push_none_ctx(auto xs, auto ctx, auto shad, auto stk);
 [[nodiscard]] AlVal xa_air_l_rcc_let_fpar(auto body, auto fpar, auto fn_sigs, int64_t iters);
 [[nodiscard]] AlVal xa_air_l_rcc_let_merge(auto ks, auto bad, auto fpar);
 [[nodiscard]] AlVal xa_air_l_rcc_let_scan(auto stk, auto fpar, auto fn_sigs, auto good, auto bad);
@@ -5024,45 +5024,51 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Push each form of a body: the last with context `ctx`, the others with 'none.
-[[nodiscard]] AlVal xa_air_l_rcc_push_body(auto forms, auto ctx, auto stk) {
+/// Push each form of a body under lexical shadow map `shad`: the last with context `ctx`, the others with 'none.
+[[nodiscard]] AlVal xa_air_l_rcc_push_body(auto forms, auto ctx, auto shad, auto stk) {
   if (!al_is_pair(forms)) {
     return stk;
   } else if (!al_is_pair(al_tail(forms))) {
-    return al_cons(al_cons(al_head(forms), ctx), stk);
+    return al_cons(al_cons(al_head(forms), al_cons(ctx, shad)), stk);
   } else {
     return xa_air_l_rcc_push_body(
       al_tail(forms),
       ctx,
-      al_cons(al_cons(al_head(forms), al_sym("none")), stk)
+      shad,
+      al_cons(al_cons(al_head(forms), al_cons(al_sym("none"), shad)), stk)
     );
   }
 }
 
-/// Push every element of a (possibly improper) list with context 'none.
-[[nodiscard]] AlVal xa_air_l_rcc_push_none(auto xs, auto stk) {
+/// Push every element of a (possibly improper) list with context 'none under `shad`.
+[[nodiscard]] AlVal xa_air_l_rcc_push_none(auto xs, auto shad, auto stk) {
   if (al_is_pair(xs)) {
-    return xa_air_l_rcc_push_none(al_tail(xs), al_cons(al_cons(al_head(xs), al_sym("none")), stk));
+    return xa_air_l_rcc_push_none(
+      al_tail(xs),
+      shad,
+      al_cons(al_cons(al_head(xs), al_cons(al_sym("none"), shad)), stk)
+    );
   } else {
     return stk;
   }
 }
 
 /// Push the bodies of `cond` clauses (tests 'none, bodies per `xa-air-l-rcc-push-body`), or of `case` clauses when
-/// `case-p` (keys are data).
-[[nodiscard]] AlVal xa_air_l_rcc_push_clauses_ctx(auto cls, auto ctx, auto case_p, auto stk) {
+/// `case-p` (keys are data), under `shad`.
+[[nodiscard]] AlVal xa_air_l_rcc_push_clauses_ctx(auto cls, auto ctx, auto case_p, auto shad, auto stk) {
   if (!al_is_pair(cls)) {
     return stk;
   } else if (!al_is_pair(al_head(cls))) {
-    return xa_air_l_rcc_push_clauses_ctx(al_tail(cls), ctx, case_p, stk);
+    return xa_air_l_rcc_push_clauses_ctx(al_tail(cls), ctx, case_p, shad, stk);
   } else {
     const auto c = al_head(cls);
-    const auto s1 = al_if(al_truthy(case_p), [&]() { return stk; }, [&]() { return al_cons(al_cons(al_head(c), al_sym("none")), stk); });
+    const auto s1 = al_if(al_truthy(case_p), [&]() { return stk; }, [&]() { return al_cons(al_cons(al_head(c), al_cons(al_sym("none"), shad)), stk); });
     return xa_air_l_rcc_push_clauses_ctx(
       al_tail(cls),
       ctx,
       case_p,
-      xa_air_l_rcc_push_body(al_tail(c), ctx, s1)
+      shad,
+      xa_air_l_rcc_push_body(al_tail(c), ctx, shad, s1)
     );
   }
 }
@@ -5126,56 +5132,117 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Push the operands of a binary/unary f64 builtin: an operand H->L lowering consumes unboxed gets context 'f64 (a
-/// binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads the box),
-/// the others 'none.
-[[nodiscard]] AlVal xa_air_l_rcc_push_f64_args(auto args, auto cls, auto fpar, auto fn_sigs, auto stk) {
+/// Push the operands of a binary/unary f64 builtin under `shad`: an operand H->L lowering consumes unboxed gets context
+/// 'f64 (a binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads
+/// the box), the others 'none.
+[[nodiscard]] AlVal xa_air_l_rcc_push_f64_args(auto args, auto cls, auto fpar, auto fn_sigs, auto shad, auto stk) {
   if ((cls == int64_t{2}) &&
     al_is_pair(args) &&
     al_is_pair(al_tail(args)) &&
     al_is_null(al_tail(al_tail(args)))) {
     const auto a = al_head(args);
     const auto b = al_head(al_tail(args));
-    return al_cons(al_cons(b, (al_truthy(xa_air_l_rcc_known_f64_tails_p(al_list(a), fpar, fn_sigs)) ? al_sym("f64") : al_sym("none"))), al_cons(al_cons(a, (al_truthy(xa_air_l_rcc_known_f64_tails_p(al_list(b), fpar, fn_sigs)) ? al_sym("f64") : al_sym("none"))), stk));
+    return al_cons(al_cons(b, al_cons((al_truthy(xa_air_l_rcc_known_f64_tails_p(al_list(a), fpar, fn_sigs)) ? al_sym("f64") : al_sym("none")), shad)), al_cons(al_cons(a, al_cons((al_truthy(xa_air_l_rcc_known_f64_tails_p(al_list(b), fpar, fn_sigs)) ? al_sym("f64") : al_sym("none")), shad)), stk));
   } else if ((cls == int64_t{3}) && (xa_list_len(args) == int64_t{3})) {
-    return xa_air_l_rcc_push_none_ctx(args, al_sym("f64"), stk);
+    return xa_air_l_rcc_push_none_ctx(args, al_sym("f64"), shad, stk);
   } else if ((cls == int64_t{1}) && al_is_pair(args) && al_is_null(al_tail(args))) {
-    return al_cons(al_cons(al_head(args), al_sym("f64")), stk);
+    return al_cons(al_cons(al_head(args), al_cons(al_sym("f64"), shad)), stk);
   } else {
-    return xa_air_l_rcc_push_none(args, stk);
+    return xa_air_l_rcc_push_none(args, shad, stk);
   }
 }
 
-/// Push the arguments of a raw-convention call: one at a raw-`f64` position gets context 'f64 (the caller unboxes it),
-/// the others 'none.
-[[nodiscard]] AlVal xa_air_l_rcc_push_call_args(auto args, auto ptys, auto stk) {
+/// Push the arguments of a raw-convention call under `shad`: one at a raw-`f64` position gets context 'f64 (the caller
+/// unboxes it), the others 'none.
+[[nodiscard]] AlVal xa_air_l_rcc_push_call_args(auto args, auto ptys, auto shad, auto stk) {
   if (!al_is_pair(args)) {
     return stk;
   } else {
     return xa_air_l_rcc_push_call_args(
       al_tail(args),
       al_if(al_is_pair(ptys), [&]() { return al_tail(ptys); }, [&]() { return nullptr; }),
-      al_cons(al_cons(al_head(args), ((al_is_pair(ptys) && al_equal(al_head(ptys), "f64")) ? al_sym("f64") : al_sym("none"))), stk)
+      shad,
+      al_cons(al_cons(al_head(args), al_cons(((al_is_pair(ptys) && al_equal(al_head(ptys), "f64")) ? al_sym("f64") : al_sym("none")), shad)), stk)
     );
   }
 }
 
-/// Profitability check for a raw `f64` parameter `p`: true when every occurrence in the body is consumed unboxed (an f64
-/// builtin operand, a raw-position argument of a raw-convention call in `pm`, a packed setter lane, or a tail result of
-/// a raw-return function when `rraw`, also through the arms of an `if`/`cond` and the tail of a `let` in such a
-/// position: H->L lowering keeps that join unboxed), so the callee never needs to box it. Worklist items are
-/// `(expr . ctx)`, ctx 'tail, 'f64 (consumed unboxed) or 'none. Correctness does not depend on this (H->L lowering
-/// boxes whenever a use needs the box).
+/// Extends `shad` with every binder name introduced by `bs`, marking any rebinding of parameter `p` as `'rebound`.
+// local
+[[nodiscard]] AlVal xa_air_l_rcc_bind_shad(auto bs, auto p, auto shad) {
+  if (!al_is_pair(bs)) {
+    const auto n = xa_air_l_dual_binder_name(bs);
+    if (al_is_str(n)) {
+      return xa_sb_put(
+        n,
+        al_if(al_equal(n, p), [&]() { return al_sym("rebound"); }, [&]() { return true; }),
+        shad
+      );
+    } else {
+      return shad;
+    }
+  } else {
+    const auto n = xa_air_l_dual_binder_name(al_head(bs));
+    return xa_air_l_rcc_bind_shad(
+      al_tail(bs),
+      p,
+      [&]() -> AlVal {
+        if (al_is_str(n)) {
+          return xa_sb_put(
+            n,
+            al_if(al_equal(n, p), [&]() { return al_sym("rebound"); }, [&]() { return true; }),
+            shad
+          );
+        } else {
+          return shad;
+        }
+      }()
+    );
+  }
+}
+
+/// Pushes `let`/`let*` binding initializers (sequentially updating `shad` when `star`) and body forms onto `stk`.
+// local
+[[nodiscard]] AlVal xa_air_l_rcc_push_let(auto bs, auto star, auto body, auto tl, auto p, auto shad, auto oshad, auto stk) {
+  if (!al_is_pair(bs)) {
+    return xa_air_l_rcc_push_body(body, tl, shad, stk);
+  } else {
+    const auto b = al_head(bs);
+    const auto isch = al_if(al_truthy(star), [&]() { return shad; }, [&]() { return oshad; });
+    const auto s1 = al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return xa_air_l_rcc_push_none(al_tail(b), isch, stk); }, [&]() { return stk; });
+    const auto n = xa_air_l_dual_binder_name(b);
+    const auto nshad = [&]() -> AlVal {
+      if (al_is_str(n)) {
+        return xa_sb_put(
+          n,
+          al_if(al_equal(n, p), [&]() { return al_sym("rebound"); }, [&]() { return true; }),
+          shad
+        );
+      } else {
+        return shad;
+      }
+    }();
+    return xa_air_l_rcc_push_let(al_tail(bs), star, body, tl, p, nshad, oshad, s1);
+  }
+}
+
+/// Soundness & profitability check for a raw `f64` parameter `p`: true when every unshadowed occurrence in the body is
+/// consumed unboxed (an unshadowed f64 builtin operand, a raw-position argument of an unshadowed raw-convention call in
+/// `pm`, an unshadowed packed setter lane, or a tail result of a raw-return function when `rraw`, also through the arms
+/// of an `if`/`cond` and the tail of a `let` in such a position), so H->L lowering never re-boxes `p` and preserves `eq`
+/// object identity. Worklist items are `(expr ctx . shad)`.
 [[nodiscard]] AlVal xa_air_l_rcc_uses_ok_p(auto stk, auto p, auto rraw, auto fpar, auto pm, auto fn_sigs) {
   if (al_is_null(stk)) {
     return true;
   } else {
     const auto it = al_head(stk);
     const auto e = al_head(it);
-    const auto tl = al_tail(it);
+    const auto tl = al_head(al_tail(it));
+    const auto shad = al_tail(al_tail(it));
     const auto rem = al_tail(stk);
     if (al_is_sym(e)) {
       if (al_equal(al_str(e), p) &&
+        (!(al_eq(xa_sb_get_val(p, shad), al_sym("rebound")))) &&
         (!(al_eq(tl, al_sym("f64")))) &&
         (!(al_truthy(rraw) && al_eq(tl, al_sym("tail"))))) {
         return nullptr;
@@ -5185,57 +5252,89 @@ inline std::string al_string_downcase(std::string s) {
     } else if (!al_is_pair(e)) {
       return xa_air_l_rcc_uses_ok_p(rem, p, rraw, fpar, pm, fn_sigs);
     } else if (!al_is_sym(al_head(e))) {
-      return xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_none(e, rem), p, rraw, fpar, pm, fn_sigs);
+      return xa_air_l_rcc_uses_ok_p(xa_air_l_rcc_push_none(e, shad, rem), p, rraw, fpar, pm, fn_sigs);
     } else {
       const auto hn0 = al_str(al_head(e));
       const auto hn = xa_bi_name(hn0);
       const auto args = al_tail(e);
-      const auto cls = xa_air_l_rcc_f64_op_class(hn, fn_sigs);
+      const auto shd = xa_sb_has_p(hn0, shad);
+      const auto cls = al_if(al_truthy(shd), [&]() { return int64_t{0}; }, [&]() { return xa_air_l_rcc_f64_op_class(hn, fn_sigs); });
       return xa_air_l_rcc_uses_ok_p(
         [&]() -> AlVal {
           if (al_equal(hn0, "quote") || al_equal(hn0, "__xa_vec_lit")) {
             return rem;
           } else if (al_equal(hn0, "if")) {
             if (al_is_pair(args)) {
-              return al_cons(al_cons(al_head(args), al_sym("none")), xa_air_l_rcc_push_none_ctx(al_tail(args), tl, rem));
+              return al_cons(al_cons(al_head(args), al_cons(al_sym("none"), shad)), xa_air_l_rcc_push_none_ctx(al_tail(args), tl, shad, rem));
             } else {
               return rem;
             }
           } else if (al_equal(hn0, "cond")) {
-            return xa_air_l_rcc_push_clauses_ctx(args, tl, nullptr, rem);
+            return xa_air_l_rcc_push_clauses_ctx(args, tl, nullptr, shad, rem);
           } else if (al_equal(hn0, "case")) {
             if (al_is_pair(args)) {
-              return al_cons(al_cons(al_head(args), al_sym("none")), xa_air_l_rcc_push_clauses_ctx(al_tail(args), tl, true, rem));
+              return al_cons(al_cons(al_head(args), al_cons(al_sym("none"), shad)), xa_air_l_rcc_push_clauses_ctx(al_tail(args), tl, true, shad, rem));
             } else {
               return rem;
             }
-          } else if (al_equal(hn0, "let") ||
-            al_equal(hn0, "let*") ||
-            al_equal(hn0, "bind") ||
-            al_equal(hn0, "mv-let")) {
+          } else if (al_equal(hn0, "let") || al_equal(hn0, "let*")) {
             if (al_is_pair(args)) {
-              return al_cons(al_cons(al_head(args), al_sym("none")), xa_air_l_rcc_push_body(al_tail(args), tl, rem));
+              return xa_air_l_rcc_push_let(
+                al_head(args),
+                al_equal(hn0, "let*"),
+                al_tail(args),
+                tl,
+                p,
+                shad,
+                shad,
+                rem
+              );
+            } else {
+              return rem;
+            }
+          } else if (al_equal(hn0, "bind") || al_equal(hn0, "mv-let")) {
+            if (al_is_pair(args) && al_is_pair(al_tail(args))) {
+              return al_cons(al_cons(al_nth(int64_t{1}, args), al_cons(al_sym("none"), shad)), xa_air_l_rcc_push_body(
+                al_tail(al_tail(args)),
+                tl,
+                xa_air_l_rcc_bind_shad(al_head(args), p, shad),
+                rem
+              ));
             } else {
               return rem;
             }
           } else if (al_equal(hn0, "progn")) {
-            return xa_air_l_rcc_push_body(args, tl, rem);
+            return xa_air_l_rcc_push_body(args, tl, shad, rem);
           } else if (al_equal(hn0, "and") || al_equal(hn0, "or")) {
             return xa_air_l_rcc_push_body(
               args,
               al_if(al_eq(tl, al_sym("f64")), [&]() { return al_sym("none"); }, [&]() { return tl; }),
+              shad,
               rem
             );
           } else if (al_equal(hn0, "lambda")) {
-            return xa_air_l_rcc_push_none(args, rem);
+            if (al_is_pair(args)) {
+              const auto lbody = [&]() -> AlVal {
+                if (al_is_pair(al_tail(args)) &&
+                  al_is_sym(al_nth(int64_t{1}, args)) &&
+                  al_equal(al_str(al_nth(int64_t{1}, args)), "->")) {
+                  return al_tail(al_tail(al_tail(args)));
+                } else {
+                  return al_tail(args);
+                }
+              }();
+              return xa_air_l_rcc_push_none(lbody, xa_air_l_rcc_bind_shad(al_head(args), p, shad), rem);
+            } else {
+              return rem;
+            }
           } else if (cls > int64_t{0}) {
-            return xa_air_l_rcc_push_f64_args(args, cls, fpar, fn_sigs, rem);
-          } else if (al_truthy(xa_air_l_rcc_fset_p(hn, args, fn_sigs))) {
-            return xa_air_l_rcc_push_set_args(args, rem);
-          } else if (al_truthy(xa_sb_has_p(hn0, pm))) {
-            return xa_air_l_rcc_push_call_args(args, xa_sb_get_val(hn0, pm), rem);
+            return xa_air_l_rcc_push_f64_args(args, cls, fpar, fn_sigs, shad, rem);
+          } else if ((!al_truthy(shd)) && al_truthy(xa_air_l_rcc_fset_p(hn, args, fn_sigs))) {
+            return xa_air_l_rcc_push_set_args(args, shad, rem);
+          } else if ((!al_truthy(shd)) && al_truthy(xa_sb_has_p(hn0, pm))) {
+            return xa_air_l_rcc_push_call_args(args, xa_sb_get_val(hn0, pm), shad, rem);
           } else {
-            return xa_air_l_rcc_push_none(args, rem);
+            return xa_air_l_rcc_push_none(args, shad, rem);
           }
         }(),
         p,
@@ -5262,15 +5361,20 @@ inline std::string al_string_downcase(std::string s) {
     al_is_null(al_tail(al_tail(al_tail(args)))));
 }
 
-/// Push the operands of a packed f64/f32 setter: the vector and index with context 'none, the lane value 'f64.
-[[nodiscard]] AlVal xa_air_l_rcc_push_set_args(auto args, auto stk) {
-  return al_cons(al_cons(al_nth(int64_t{2}, args), al_sym("f64")), al_cons(al_cons(al_head(args), al_sym("none")), al_cons(al_cons(al_nth(int64_t{1}, args), al_sym("none")), stk)));
+/// Push the operands of a packed f64/f32 setter under `shad`: the vector and index with context 'none, the lane value 'f64.
+[[nodiscard]] AlVal xa_air_l_rcc_push_set_args(auto args, auto shad, auto stk) {
+  return al_cons(al_cons(al_nth(int64_t{2}, args), al_cons(al_sym("f64"), shad)), al_cons(al_cons(al_head(args), al_cons(al_sym("none"), shad)), al_cons(al_cons(al_nth(int64_t{1}, args), al_cons(al_sym("none"), shad)), stk)));
 }
 
-/// Push every element of a list with context `ctx` (the branches of an `if`).
-[[nodiscard]] AlVal xa_air_l_rcc_push_none_ctx(auto xs, auto ctx, auto stk) {
+/// Push every element of a list with context `ctx` under `shad` (the branches of an `if`).
+[[nodiscard]] AlVal xa_air_l_rcc_push_none_ctx(auto xs, auto ctx, auto shad, auto stk) {
   if (al_is_pair(xs)) {
-    return xa_air_l_rcc_push_none_ctx(al_tail(xs), ctx, al_cons(al_cons(al_head(xs), ctx), stk));
+    return xa_air_l_rcc_push_none_ctx(
+      al_tail(xs),
+      ctx,
+      shad,
+      al_cons(al_cons(al_head(xs), al_cons(ctx, shad)), stk)
+    );
   } else {
     return stk;
   }
@@ -5289,8 +5393,8 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Re-check each raw position of one function's representation list; returns the new list.
-[[nodiscard]] AlVal xa_air_l_rcc_recheck(auto names, auto ptys, auto body, auto rraw, auto fpar, auto pm, auto fn_sigs, auto acc) {
+/// Re-check each raw position of one function's representation list under parameter shadow map `shad0`; returns the new list.
+[[nodiscard]] AlVal xa_air_l_rcc_recheck(auto names, auto ptys, auto body, auto rraw, auto fpar, auto pm, auto fn_sigs, auto shad0, auto acc) {
   if (al_is_null(ptys)) {
     return al_reverse(acc);
   } else {
@@ -5298,7 +5402,7 @@ inline std::string al_string_downcase(std::string s) {
       (!(al_equal(al_head(ptys), "f64"))),
       [&]() -> AlVal {
         return xa_air_l_rcc_uses_ok_p(
-          xa_air_l_rcc_push_body(body, al_sym("tail"), nullptr),
+          xa_air_l_rcc_push_body(body, al_sym("tail"), shad0, nullptr),
           al_head(names),
           rraw,
           fpar,
@@ -5315,6 +5419,7 @@ inline std::string al_string_downcase(std::string s) {
       fpar,
       pm,
       fn_sigs,
+      shad0,
       al_cons(al_if(al_truthy(ok), [&]() { return al_head(ptys); }, [&]() { return "val"; }), acc)
     );
   }
@@ -5339,6 +5444,7 @@ inline std::string al_string_downcase(std::string s) {
         xa_sb_get_val(nm, fpars),
         pm,
         fn_sigs,
+        xa_air_l_dual_bind_names(al_nth(int64_t{9}, d), AlMap{}),
         nullptr
       );
       const auto same = al_equal(np, ptys);

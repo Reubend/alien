@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 221 fns, 0 structs | 20 effectful]
+// [Alien pure view (js) | 223 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1026,36 +1026,11 @@ function xaUmacBindPsAvl(ps, lex) {
 }
 
 /**
- * Extract pattern-bound variable names (excluding `_`) from `match`/`recv-match` patterns into a shadowing AVL set;
- * a nested `else` binds like any name (a bare top-level `else` head is handled by `xa-umac-clause-pat-lex-avl`).
+ * Extract pattern-bound variable names (excluding `_`/`nil`/`t`, handling `record` puns/defaults and `(: p T)`)
+ * from `match`/`recv-match`/`if-match`/`when-match` patterns into a shadowing AVL set.
  */
 function xaUmacPatLexAvl(stk, lex) {
-  if ((stk === null)) {
-    return lex;
-  } else {
-    const p = head(stk);
-    const rem = tail(stk);
-    if (((p === null) || al_eq(p, true) || numberp(p) || stringp(p))) {
-      return xaUmacPatLexAvl(rem, lex);
-    } else if (symbolp(p)) {
-      const sn = stringDowncase(al_str(p));
-      if (al_equal(sn, "_")) {
-        return xaUmacPatLexAvl(rem, lex);
-      } else {
-        return xaUmacPatLexAvl(rem, xaAvlPut(sn, true, lex));
-      }
-    } else if (pairp(p)) {
-      if ((symbolp(head(p)) &&
-        (al_equal(stringDowncase(al_str(head(p))), "quote") ||
-          al_equal(stringDowncase(al_str(head(p))), "__xa_vec_lit")))) {
-        return xaUmacPatLexAvl(rem, lex);
-      } else {
-        return xaUmacPatLexAvl(xaModPushAny(tail(p), rem), lex);
-      }
-    } else {
-      return xaUmacPatLexAvl(rem, lex);
-    }
-  }
+  return xaModPatBindLoop(stk, lex);
 }
 
 /**
@@ -1201,11 +1176,56 @@ function xaUmacScanMatchCls(cls, isrecv, lex, stk) {
         return xaUmacScanMatchCls(tail(cls), isrecv, lex, cons(cons(nth(1n, pat), lex), xaUmacPushLexList(crem, lex, stk)));
       } else {
         const nlex = xaUmacClausePatLexAvl(pat, lex);
-        const stk1 = xaUmacPushPatCtors([pat], lex, xaUmacPushLexList(crem, nlex, stk));
-        return xaUmacScanMatchCls(tail(cls), isrecv, lex, stk1);
+        const __th_1 = xaUmacPushLexList(xaMpatDfltExprs(pat), lex, xaUmacPushLexList(crem, nlex, stk));
+        const __th_2 = xaUmacPushPatCtors([pat], lex, __th_1);
+        return xaUmacScanMatchCls(tail(cls), isrecv, lex, __th_2);
       }
     }
   }
+}
+
+/** Queue `if-some`/`when-some` sequential initializers, then/body forms under new binders, and optional else under `lex`. */
+// local
+function xaUmacScanSome(hn, args, lex, rem) {
+  const spec = head(args);
+  const bs = ((pairp(spec) && symbolp(head(spec))) ? [spec] : spec);
+  const pr = xaUmacScanLetBnds(bs, lex, lex, true, rem);
+  const rest = tail(args);
+  if (al_equal(hn, "if-some")) {
+    const s1 = ((pairp(rest) && pairp(tail(rest))) ? cons(cons(nth(1n, rest), lex), head(pr)) : head(pr));
+    if (pairp(rest)) {
+      return cons(cons(head(rest), tail(pr)), s1);
+    } else {
+      return s1;
+    }
+  } else {
+    return xaUmacPushLexList(rest, tail(pr), head(pr));
+  }
+}
+
+/** Queue `if-match`/`when-match` scrutinee, record defaults, pattern ctors, then/body under pattern binders, and optional else. */
+// local
+function xaUmacScanIfmatch(hn, args, lex, rem) {
+  const pat = head(args);
+  const scr = nth(1n, args);
+  const rest = tail(tail(args));
+  const nlex = xaModPatBindLoop([pat], lex);
+  const s0 = (
+    al_equal(hn, "if-match")
+      ? (() => {
+        const s1 = ((pairp(rest) && pairp(tail(rest))) ? cons(cons(nth(1n, rest), lex), rem) : rem);
+        if (pairp(rest)) {
+          return cons(cons(head(rest), nlex), s1);
+        } else {
+          return s1;
+        }
+      })()
+      : xaUmacPushLexList(rest, nlex, rem)
+  );
+  return cons(
+    cons(scr, lex),
+    xaUmacPushPatCtors([pat], lex, xaUmacPushLexList(xaMpatDfltExprs(pat), lex, s0))
+  );
 }
 
 /** Collect free symbols referenced in evaluated positions (respecting quotes, quasiquotes, `let`, `lambda`, `match`) for helper reachability. */
@@ -1251,6 +1271,10 @@ function xaUmacScanEvalSyms(stk, out) {
         return xaUmacScanEvalSyms(cons(cons(head(args), lex), xaUmacScanMatchCls(tail(args), null, lex, rem)), out);
       } else if (al_equal(hn, "recv-match")) {
         return xaUmacScanEvalSyms(xaUmacScanMatchCls(args, true, lex, rem), out);
+      } else if ((al_truthy(xaStrIn(hn, "if-some", "when-some")) && pairp(args))) {
+        return xaUmacScanEvalSyms(xaUmacScanSome(hn, args, lex, rem), out);
+      } else if ((al_truthy(xaStrIn(hn, "if-match", "when-match")) && pairp(args) && pairp(tail(args)))) {
+        return xaUmacScanEvalSyms(xaUmacScanIfmatch(hn, args, lex, rem), out);
       } else {
         return xaUmacScanEvalSyms(cons(cons(hd, lex), xaUmacPushLexList(args, lex, rem)), out);
       }
@@ -2222,7 +2246,7 @@ function xaUmacWalkerSrc() {
         __th_50
       );
       const __th_52 = cons(
-        "(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n",
+        "(def __xam_ret_ref_p (rt) (if (and (pairp rt) (fx= (__xam_len rt 0) 2) (pairp (nth 1 rt))) (let ((t0 (car rt)) (p0 (nth 1 rt))) (if (and (symbolp t0) (not (null t0))) (let ((ts (string-downcase (str t0)))) (cond ((or (equal ts \"values\") (equal ts \"fn\") (equal ts \"function\") (equal ts \"struct\") (equal ts \"?\") (equal ts \"tuple\") (equal ts \"record\") (equal ts \"!record\")) nil) ((or (equal ts \"list\") (equal ts \"vec\") (equal ts \"pvec\") (equal ts \"!vec\") (equal ts \"map\") (equal ts \"!map\") (equal ts \"pair\") (equal ts \"future\")) (or (__xam_has_res_l (list p0)) (__xam_pred_head_p p0))) (t t))) t)) nil))\n",
         __th_51
       );
       const __th_53 = cons(
@@ -4068,7 +4092,7 @@ function xaUmacFwRetRefP(rt) {
     const p0 = nth(1n, rt);
     if ((symbolp(t0) && (!(t0 === null)))) {
       const ts = stringDowncase(al_str(t0));
-      if (al_truthy(xaStrIn(ts, "values", "fn", "function", "struct", "?", "tuple"))) {
+      if (al_truthy(xaStrIn(ts, "values", "fn", "function", "struct", "?", "tuple", "record", "!record"))) {
         return null;
       } else if (al_truthy(xaStrIn(ts, "list", "vec", "pvec", "!vec", "map", "!map", "pair", "future"))) {
         return al_or(

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 231 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -3802,21 +3802,21 @@ export function xaAirLRccKnownF64P(e: unknown, fpar: unknown, fnSigs: unknown): 
   }
 }
 
-/** Push each form of a body: the last with context `ctx`, the others with 'none. */
-export function xaAirLRccPushBody(forms: unknown, ctx: unknown, stk: unknown): unknown {
+/** Push each form of a body under lexical shadow map `shad`: the last with context `ctx`, the others with 'none. */
+export function xaAirLRccPushBody(forms: unknown, ctx: unknown, shad: unknown, stk: unknown): unknown {
   if ((!pairp(forms))) {
     return stk;
   } else if ((!pairp(tail(forms)))) {
-    return cons(cons(head(forms), ctx), stk);
+    return cons(cons(head(forms), cons(ctx, shad)), stk);
   } else {
-    return xaAirLRccPushBody(tail(forms), ctx, cons(cons(head(forms), sym("none")), stk));
+    return xaAirLRccPushBody(tail(forms), ctx, shad, cons(cons(head(forms), cons(sym("none"), shad)), stk));
   }
 }
 
-/** Push every element of a (possibly improper) list with context 'none. */
-export function xaAirLRccPushNone(xs: unknown, stk: unknown): unknown {
+/** Push every element of a (possibly improper) list with context 'none under `shad`. */
+export function xaAirLRccPushNone(xs: unknown, shad: unknown, stk: unknown): unknown {
   if (pairp(xs)) {
-    return xaAirLRccPushNone(tail(xs), cons(cons(head(xs), sym("none")), stk));
+    return xaAirLRccPushNone(tail(xs), shad, cons(cons(head(xs), cons(sym("none"), shad)), stk));
   } else {
     return stk;
   }
@@ -3824,17 +3824,17 @@ export function xaAirLRccPushNone(xs: unknown, stk: unknown): unknown {
 
 /**
  * Push the bodies of `cond` clauses (tests 'none, bodies per `xa-air-l-rcc-push-body`), or of `case` clauses when
- * `case-p` (keys are data).
+ * `case-p` (keys are data), under `shad`.
  */
-export function xaAirLRccPushClausesCtx(cls: unknown, ctx: unknown, caseP: unknown, stk: unknown): unknown {
+export function xaAirLRccPushClausesCtx(cls: unknown, ctx: unknown, caseP: unknown, shad: unknown, stk: unknown): unknown {
   if ((!pairp(cls))) {
     return stk;
   } else if ((!pairp(head(cls)))) {
-    return xaAirLRccPushClausesCtx(tail(cls), ctx, caseP, stk);
+    return xaAirLRccPushClausesCtx(tail(cls), ctx, caseP, shad, stk);
   } else {
     const c = head(cls);
-    const s1 = (al_truthy(caseP) ? stk : cons(cons(head(c), sym("none")), stk));
-    return xaAirLRccPushClausesCtx(tail(cls), ctx, caseP, xaAirLRccPushBody(tail(c), ctx, s1));
+    const s1 = (al_truthy(caseP) ? stk : cons(cons(head(c), cons(sym("none"), shad)), stk));
+    return xaAirLRccPushClausesCtx(tail(cls), ctx, caseP, shad, xaAirLRccPushBody(tail(c), ctx, shad, s1));
   }
 }
 
@@ -3882,52 +3882,91 @@ export function xaAirLRccCondTails(cls: unknown, stk: unknown): unknown {
 }
 
 /**
- * Push the operands of a binary/unary f64 builtin: an operand H->L lowering consumes unboxed gets context 'f64 (a
- * binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads the box),
- * the others 'none.
+ * Push the operands of a binary/unary f64 builtin under `shad`: an operand H->L lowering consumes unboxed gets context
+ * 'f64 (a binary operand needs every value of the other operand statically f64, else the cold runtime fallback reads
+ * the box), the others 'none.
  */
-export function xaAirLRccPushF64Args(args: unknown, cls: unknown, fpar: unknown, fnSigs: unknown, stk: unknown): unknown {
+export function xaAirLRccPushF64Args(args: unknown, cls: unknown, fpar: unknown, fnSigs: unknown, shad: unknown, stk: unknown): unknown {
   if (((cls === 2n) && pairp(args) && pairp(tail(args)) && (tail(tail(args)) === null))) {
     const a = head(args);
     const b = head(tail(args));
     return cons(
-      cons(b, (al_truthy(xaAirLRccKnownF64TailsP([a], fpar, fnSigs)) ? sym("f64") : sym("none"))),
       cons(
-        cons(a, (al_truthy(xaAirLRccKnownF64TailsP([b], fpar, fnSigs)) ? sym("f64") : sym("none"))),
+        b,
+        cons((al_truthy(xaAirLRccKnownF64TailsP([a], fpar, fnSigs)) ? sym("f64") : sym("none")), shad)
+      ),
+      cons(
+        cons(
+          a,
+          cons((al_truthy(xaAirLRccKnownF64TailsP([b], fpar, fnSigs)) ? sym("f64") : sym("none")), shad)
+        ),
         stk
       )
     );
   } else if (((cls === 3n) && (xaListLen(args) === 3n))) {
-    return xaAirLRccPushNoneCtx(args, sym("f64"), stk);
+    return xaAirLRccPushNoneCtx(args, sym("f64"), shad, stk);
   } else if (((cls === 1n) && pairp(args) && (tail(args) === null))) {
-    return cons(cons(head(args), sym("f64")), stk);
+    return cons(cons(head(args), cons(sym("f64"), shad)), stk);
   } else {
-    return xaAirLRccPushNone(args, stk);
+    return xaAirLRccPushNone(args, shad, stk);
   }
 }
 
 /**
- * Push the arguments of a raw-convention call: one at a raw-`f64` position gets context 'f64 (the caller unboxes it),
- * the others 'none.
+ * Push the arguments of a raw-convention call under `shad`: one at a raw-`f64` position gets context 'f64 (the caller
+ * unboxes it), the others 'none.
  */
-export function xaAirLRccPushCallArgs(args: unknown, ptys: unknown, stk: unknown): unknown {
+export function xaAirLRccPushCallArgs(args: unknown, ptys: unknown, shad: unknown, stk: unknown): unknown {
   if ((!pairp(args))) {
     return stk;
   } else {
-    return xaAirLRccPushCallArgs(tail(args), (pairp(ptys) ? tail(ptys) : null), cons(
-      cons(head(args), ((pairp(ptys) && al_equal(head(ptys), "f64")) ? sym("f64") : sym("none"))),
+    return xaAirLRccPushCallArgs(tail(args), (pairp(ptys) ? tail(ptys) : null), shad, cons(
+      cons(
+        head(args),
+        cons(((pairp(ptys) && al_equal(head(ptys), "f64")) ? sym("f64") : sym("none")), shad)
+      ),
       stk
     ));
   }
 }
 
+/** Extends `shad` with every binder name introduced by `bs`, marking any rebinding of parameter `p` as `'rebound`. */
+// local
+function xaAirLRccBindShad(bs: unknown, p: unknown, shad: unknown): unknown {
+  if ((!pairp(bs))) {
+    const n = xaAirLDualBinderName(bs);
+    if (stringp(n)) {
+      return xaSbPut(n, (al_equal(n, p) ? sym("rebound") : true), shad);
+    } else {
+      return shad;
+    }
+  } else {
+    const n = xaAirLDualBinderName(head(bs));
+    return xaAirLRccBindShad(tail(bs), p, (stringp(n) ? xaSbPut(n, (al_equal(n, p) ? sym("rebound") : true), shad) : shad));
+  }
+}
+
+/** Pushes `let`/`let*` binding initializers (sequentially updating `shad` when `star`) and body forms onto `stk`. */
+// local
+function xaAirLRccPushLet(bs: unknown, star: unknown, body: unknown, tl: unknown, p: unknown, shad: unknown, oshad: unknown, stk: unknown): unknown {
+  if ((!pairp(bs))) {
+    return xaAirLRccPushBody(body, tl, shad, stk);
+  } else {
+    const b = head(bs);
+    const isch = (al_truthy(star) ? shad : oshad);
+    const s1 = ((pairp(b) && pairp(tail(b))) ? xaAirLRccPushNone(tail(b), isch, stk) : stk);
+    const n = xaAirLDualBinderName(b);
+    const nshad = (stringp(n) ? xaSbPut(n, (al_equal(n, p) ? sym("rebound") : true), shad) : shad);
+    return xaAirLRccPushLet(tail(bs), star, body, tl, p, nshad, oshad, s1);
+  }
+}
+
 /**
- * Profitability check for a raw `f64` parameter `p`: true when every occurrence in the body is consumed unboxed (an f64
- * builtin operand, a raw-position argument of a raw-convention call in `pm`, a packed setter lane, or a tail result of
- * a raw-return function when `rraw`, also through the arms of an `if`/`cond` and the tail of a `let` in such a
- * position: H->L lowering keeps that join unboxed), so the callee never needs to box it. Worklist items are
- * `(expr . ctx)`, ctx 'tail, 'f64 (consumed unboxed) or 'none. Correctness does not depend on this (H->L lowering
- * boxes whenever a use needs the box).
+ * Soundness & profitability check for a raw `f64` parameter `p`: true when every unshadowed occurrence in the body is
+ * consumed unboxed (an unshadowed f64 builtin operand, a raw-position argument of an unshadowed raw-convention call in
+ * `pm`, an unshadowed packed setter lane, or a tail result of a raw-return function when `rraw`, also through the arms
+ * of an `if`/`cond` and the tail of a `let` in such a position), so H->L lowering never re-boxes `p` and preserves `eq`
+ * object identity. Worklist items are `(expr ctx . shad)`.
  */
 export function xaAirLRccUsesOkP(stk: unknown, p: unknown, rraw: unknown, fpar: unknown, pm: unknown, fnSigs: unknown): unknown {
   if ((stk === null)) {
@@ -3935,10 +3974,12 @@ export function xaAirLRccUsesOkP(stk: unknown, p: unknown, rraw: unknown, fpar: 
   } else {
     const it = head(stk);
     const e = head(it);
-    const tl = tail(it);
+    const tl = head(tail(it));
+    const shad = tail(tail(it));
     const rem = tail(stk);
     if (symbolp(e)) {
       if ((al_equal(symbolToString(e), p) &&
+        (!(al_eq(xaSbGetVal(p, shad), sym("rebound")))) &&
         (!(al_eq(tl, sym("f64")))) &&
         (!(al_truthy(rraw) && al_eq(tl, sym("tail")))))) {
         return null;
@@ -3948,28 +3989,47 @@ export function xaAirLRccUsesOkP(stk: unknown, p: unknown, rraw: unknown, fpar: 
     } else if ((!pairp(e))) {
       return xaAirLRccUsesOkP(rem, p, rraw, fpar, pm, fnSigs);
     } else if ((!symbolp(head(e)))) {
-      return xaAirLRccUsesOkP(xaAirLRccPushNone(e, rem), p, rraw, fpar, pm, fnSigs);
+      return xaAirLRccUsesOkP(xaAirLRccPushNone(e, shad, rem), p, rraw, fpar, pm, fnSigs);
     } else {
       const hn0 = symbolToString(head(e));
       const hn = xaBiName(hn0);
       const args = tail(e);
-      const cls = xaAirLRccF64OpClass(hn, fnSigs);
+      const shd = xaSbHasP(hn0, shad);
+      const cls = (al_truthy(shd) ? 0n : xaAirLRccF64OpClass(hn, fnSigs));
       return xaAirLRccUsesOkP(((al_equal(hn0, "quote") || al_equal(hn0, "__xa_vec_lit")) ? rem : (al_equal(hn0, "if") ? (
         pairp(args)
-          ? cons(cons(head(args), sym("none")), xaAirLRccPushNoneCtx(tail(args), tl, rem))
+          ? cons(cons(head(args), cons(sym("none"), shad)), xaAirLRccPushNoneCtx(tail(args), tl, shad, rem))
           : rem
-      ) : (al_equal(hn0, "cond") ? xaAirLRccPushClausesCtx(args, tl, null, rem) : (al_equal(hn0, "case") ? (
+      ) : (al_equal(hn0, "cond") ? xaAirLRccPushClausesCtx(args, tl, null, shad, rem) : (al_equal(hn0, "case") ? (
         pairp(args)
-          ? cons(cons(head(args), sym("none")), xaAirLRccPushClausesCtx(tail(args), tl, true, rem))
+          ? cons(
+            cons(head(args), cons(sym("none"), shad)),
+            xaAirLRccPushClausesCtx(tail(args), tl, true, shad, rem)
+          )
           : rem
-      ) : ((al_equal(hn0, "let") ||
-        al_equal(hn0, "let*") ||
-        al_equal(hn0, "bind") ||
-        al_equal(hn0, "mv-let")) ? (
+      ) : ((al_equal(hn0, "let") || al_equal(hn0, "let*")) ? (
         pairp(args)
-          ? cons(cons(head(args), sym("none")), xaAirLRccPushBody(tail(args), tl, rem))
+          ? xaAirLRccPushLet(head(args), al_equal(hn0, "let*"), tail(args), tl, p, shad, shad, rem)
           : rem
-      ) : (al_equal(hn0, "progn") ? xaAirLRccPushBody(args, tl, rem) : ((al_equal(hn0, "and") || al_equal(hn0, "or")) ? xaAirLRccPushBody(args, (al_eq(tl, sym("f64")) ? sym("none") : tl), rem) : (al_equal(hn0, "lambda") ? xaAirLRccPushNone(args, rem) : ((cls > 0n) ? xaAirLRccPushF64Args(args, cls, fpar, fnSigs, rem) : (al_truthy(xaAirLRccFsetP(hn, args, fnSigs)) ? xaAirLRccPushSetArgs(args, rem) : (al_truthy(xaSbHasP(hn0, pm)) ? xaAirLRccPushCallArgs(args, xaSbGetVal(hn0, pm), rem) : xaAirLRccPushNone(args, rem)))))))))))), p, rraw, fpar, pm, fnSigs);
+      ) : ((al_equal(hn0, "bind") || al_equal(hn0, "mv-let")) ? (
+        (pairp(args) && pairp(tail(args)))
+          ? cons(
+            cons(nth(1n, args), cons(sym("none"), shad)),
+            xaAirLRccPushBody(tail(tail(args)), tl, xaAirLRccBindShad(head(args), p, shad), rem)
+          )
+          : rem
+      ) : (al_equal(hn0, "progn") ? xaAirLRccPushBody(args, tl, shad, rem) : ((al_equal(hn0, "and") || al_equal(hn0, "or")) ? xaAirLRccPushBody(args, (al_eq(tl, sym("f64")) ? sym("none") : tl), shad, rem) : (al_equal(hn0, "lambda") ? (
+        pairp(args)
+          ? (() => {
+            const lbody = (
+              (pairp(tail(args)) && symbolp(nth(1n, args)) && al_equal(symbolToString(nth(1n, args)), "->"))
+                ? tail(tail(tail(args)))
+                : tail(args)
+            );
+            return xaAirLRccPushNone(lbody, xaAirLRccBindShad(head(args), p, shad), rem);
+          })()
+          : rem
+      ) : ((cls > 0n) ? xaAirLRccPushF64Args(args, cls, fpar, fnSigs, shad, rem) : (((!al_truthy(shd)) && al_truthy(xaAirLRccFsetP(hn, args, fnSigs))) ? xaAirLRccPushSetArgs(args, shad, rem) : (((!al_truthy(shd)) && al_truthy(xaSbHasP(hn0, pm))) ? xaAirLRccPushCallArgs(args, xaSbGetVal(hn0, pm), shad, rem) : xaAirLRccPushNone(args, shad, rem))))))))))))), p, rraw, fpar, pm, fnSigs);
     }
   }
 }
@@ -3997,18 +4057,21 @@ export function xaAirLRccFsetP(hn: unknown, args: unknown, fnSigs: unknown): unk
   );
 }
 
-/** Push the operands of a packed f64/f32 setter: the vector and index with context 'none, the lane value 'f64. */
-export function xaAirLRccPushSetArgs(args: unknown, stk: unknown): unknown {
+/** Push the operands of a packed f64/f32 setter under `shad`: the vector and index with context 'none, the lane value 'f64. */
+export function xaAirLRccPushSetArgs(args: unknown, shad: unknown, stk: unknown): unknown {
   return cons(
-    cons(nth(2n, args), sym("f64")),
-    cons(cons(head(args), sym("none")), cons(cons(nth(1n, args), sym("none")), stk))
+    cons(nth(2n, args), cons(sym("f64"), shad)),
+    cons(
+      cons(head(args), cons(sym("none"), shad)),
+      cons(cons(nth(1n, args), cons(sym("none"), shad)), stk)
+    )
   );
 }
 
-/** Push every element of a list with context `ctx` (the branches of an `if`). */
-export function xaAirLRccPushNoneCtx(xs: unknown, ctx: unknown, stk: unknown): unknown {
+/** Push every element of a list with context `ctx` under `shad` (the branches of an `if`). */
+export function xaAirLRccPushNoneCtx(xs: unknown, ctx: unknown, shad: unknown, stk: unknown): unknown {
   if (pairp(xs)) {
-    return xaAirLRccPushNoneCtx(tail(xs), ctx, cons(cons(head(xs), ctx), stk));
+    return xaAirLRccPushNoneCtx(tail(xs), ctx, shad, cons(cons(head(xs), cons(ctx, shad)), stk));
   } else {
     return stk;
   }
@@ -4023,17 +4086,17 @@ export function xaAirLRccFpar(names: unknown, ptys: unknown, acc: unknown): unkn
   }
 }
 
-/** Re-check each raw position of one function's representation list; returns the new list. */
-export function xaAirLRccRecheck(names: unknown, ptys: unknown, body: unknown, rraw: unknown, fpar: unknown, pm: unknown, fnSigs: unknown, acc: unknown): unknown {
+/** Re-check each raw position of one function's representation list under parameter shadow map `shad0`; returns the new list. */
+export function xaAirLRccRecheck(names: unknown, ptys: unknown, body: unknown, rraw: unknown, fpar: unknown, pm: unknown, fnSigs: unknown, shad0: unknown, acc: unknown): unknown {
   if ((ptys === null)) {
     return reverse(acc);
   } else {
     const ok = (
       (!(al_equal(head(ptys), "f64")))
         ? true
-        : xaAirLRccUsesOkP(xaAirLRccPushBody(body, sym("tail"), null), head(names), rraw, fpar, pm, fnSigs)
+        : xaAirLRccUsesOkP(xaAirLRccPushBody(body, sym("tail"), shad0, null), head(names), rraw, fpar, pm, fnSigs)
     );
-    return xaAirLRccRecheck(tail(names), tail(ptys), body, rraw, fpar, pm, fnSigs, cons((al_truthy(ok) ? head(ptys) : "val"), acc));
+    return xaAirLRccRecheck(tail(names), tail(ptys), body, rraw, fpar, pm, fnSigs, shad0, cons((al_truthy(ok) ? head(ptys) : "val"), acc));
   }
 }
 
@@ -4048,7 +4111,7 @@ export function xaAirLRccParamPass(defs: unknown, pm0: unknown, pm: unknown, rse
     if ((ptys === null)) {
       return xaAirLRccParamPass(tail(defs), pm0, pm, rset, fpars, fnSigs, changed);
     } else {
-      const np = xaAirLRccRecheck(nth(9n, d), ptys, nth(4n, d), xaSbHasP(nm, rset), xaSbGetVal(nm, fpars), pm, fnSigs, null);
+      const np = xaAirLRccRecheck(nth(9n, d), ptys, nth(4n, d), xaSbHasP(nm, rset), xaSbGetVal(nm, fpars), pm, fnSigs, xaAirLDualBindNames(nth(9n, d), new Map()), null);
       const same = al_equal(np, ptys);
       return xaAirLRccParamPass(tail(defs), pm0, (al_truthy(same) ? pm : (al_truthy(xaAirLRccAnyF64P(np)) ? xaSbPut(nm, np, pm) : mapDel(pm, nm))), rset, fpars, fnSigs, (al_truthy(changed) ? changed : al_bool((!al_truthy(same)))));
     }

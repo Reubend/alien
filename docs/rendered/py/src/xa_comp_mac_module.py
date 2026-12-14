@@ -3449,11 +3449,7 @@ def xa_ta_rw_ret(rawret, submap, sdmap, tamap, tlim):
         if symbolp(t0):
             ts = string_downcase(str(t0))
             if (al_truthy(xa_xif_lenvec_ret_p(rawret)) or
-                al_equal(ts, "values") or
-                al_equal(ts, "fn") or
-                al_equal(ts, "struct") or
-                al_equal(ts, "?") or
-                al_equal(ts, "tuple")):
+                al_truthy(xa_str_in(ts, "values", "fn", "struct", "?", "tuple", "record", "!record"))):
                 return xa_ta_rw_type(rawret, submap, sdmap, tamap, tlim)
             elif (not (xa_avl_get(ts, tamap) is None)):
                 ar = nth(0, tail(xa_avl_get(ts, tamap)))

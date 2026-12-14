@@ -2151,7 +2151,16 @@ pub fn xa_tr_split_ret(rawret: Val) -> Val {
         pairp(nth(1, rawret)) &&
         symbolp(head(rawret)) &&
         (!head(rawret).is_none()) &&
-        (xa_str_in(string_downcase(head(rawret).to_string()), "values", "fn", "struct", "?", "tuple")).is_none() &&
+        (xa_str_in(
+            string_downcase(head(rawret).to_string()),
+            "values",
+            "fn",
+            "struct",
+            "?",
+            "tuple",
+            "record",
+            "!record"
+        )).is_none() &&
         (al_truthy(&(xa_ret_mentions_result_p(nth(1, rawret)))) ||
             al_truthy(&(xa_ret_pred_head_p(nth(1, rawret)))))) {
         cons(head(rawret), nth(1, rawret))
