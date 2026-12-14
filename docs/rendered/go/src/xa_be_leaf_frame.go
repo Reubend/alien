@@ -2329,8 +2329,8 @@ func xaBeLeafCParamsOkP(params any) any {
 	}
 }
 
-// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-// signatures up to 10 total parameters via `xa-ffi-classify-args`.
+// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+// signatures up to 16 total parameters via `xa-ffi-classify-args`.
 func xaBeX64LeafUSigP(params any, retTy any, win64P any) any {
 	return alAnd(
 		xaBeX64LeafInP(retTy, []any{"i64", "int", "u64", "i32", "u32", "bool", "void", "f64"}),
@@ -2341,7 +2341,7 @@ func xaBeX64LeafUSigP(params any, retTy any, win64P any) any {
 					return alOr(
 						xaBeX64LeafSigOkTdP(params, "i64", win64P, 0, 0),
 						func() any {
-							return (xaListLen(params) <= 10)
+							return (xaListLen(params) <= 16)
 						},
 					)
 				},
@@ -3021,7 +3021,7 @@ func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 	clsList := func() any { if alTruthy(ok) { return xaFfiClassifyArgs(params, td0, 0) }; return nil }()
 	hasStkP := alAnd(ok, func() any { return xaBeLeafClsHasStackP(clsList) })
 	u := func() any {
-		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(params) <= 10))) {
+		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(params) <= 16))) {
 			return xaBeLeafUnboxAirWitsModData(
 				alHead(hit),
 				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),

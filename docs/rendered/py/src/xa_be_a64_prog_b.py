@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 165 fns, 0 structs | 9 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3437,6 +3437,21 @@ def xa_be_a64_leaf_entry_tags(c_sym, params0, clone, general, tags):
         )
     )
 
+# Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).
+def xa_be_a64_leaf_first_lbl(ir):
+    if (ir is None):
+        return None
+    elif (pairp(head(ir)) and al_eq(head(head(ir)), sym("lbl")) and stringp(nth(1, head(ir)))):
+        return nth(1, head(ir))
+    elif (pairp(head(ir)) and
+        al_truthy(xa_be_x64_leaf_in_p(
+            head(head(ir)),
+            [sym("align"), sym("align8"), sym("align16"), sym("align32"), sym("p2align")]
+        ))):
+        return xa_be_a64_leaf_first_lbl(tail(ir))
+    else:
+        return None
+
 # Pair each AIR function with its emitted AArch64 body, keyed by the backend
 # entry label so the C declaration cannot pick a different implementation.
 def xa_be_a64_leaf_index(funcs, irs, idx):
@@ -3444,13 +3459,8 @@ def xa_be_a64_leaf_index(funcs, irs, idx):
         return idx
     else:
         ir = head(irs)
-        first = head(ir)
-        l = nth(1, first)
-        return xa_be_a64_leaf_index(tail(funcs), tail(irs), (
-            map_put(idx, l, (None if (l in idx) else cons(head(funcs), ir)))
-            if (al_eq(head(first), sym("lbl")) and stringp(l))
-            else idx
-        ))
+        l = xa_be_a64_leaf_first_lbl(ir)
+        return xa_be_a64_leaf_index(tail(funcs), tail(irs), (map_put(idx, l, (None if (l in idx) else cons(head(funcs), ir))) if stringp(l) else idx))
 
 # Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
 # `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:

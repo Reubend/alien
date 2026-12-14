@@ -1778,9 +1778,10 @@
               (t m))))))
 
 ;; Rule 24 helper: fuse `(135 t base disp)` + `(145 32 d t)` -> `(261 d base disp)` (`movsxd r64, dword [base+disp]`)
-;; when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls).
+;; when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls) and
+;; `base != 5` (`%rbp`), preserving Wave 4A-3 C-stack `raw-i32` `(135 t 5 disp) + (145 32 d t)` load pairs.
 (def- xa-be-x64-pp-try-movsxd-rm32 (ins r1 lt-m st32-m no-mv-ret-p)
-  (if (or (not (pairp r1)) (and (not (null st32-m)) (has st32-m (nth 3 ins)))) nil
+  (if (or (not (pairp r1)) (fx= (nth 2 ins) 5) (and (not (null st32-m)) (has st32-m (nth 3 ins)))) nil
     (let ((nx (car r1)) (t0 (nth 1 ins)))
       (if (and (fx= (car nx) 145) (fx= (nth 1 nx) 32) (fx= (nth 3 nx) t0)
                (not (fx= t0 4)) (not (fx= t0 5)) (not (fx= (nth 2 nx) 4)) (not (fx= (nth 2 nx) 5))

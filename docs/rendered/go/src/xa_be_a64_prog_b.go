@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 164 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 165 fns, 0 structs | 9 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4010,6 +4010,23 @@ func xaBeA64LeafEntryTags(cSym any, params0 any, clone any, general any, tags an
 	)
 }
 
+// Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).
+func xaBeA64LeafFirstLbl(ir any) any {
+	if (ir == nil) {
+		return nil
+	} else if (pairp(alHead(ir)) && alEq(alHead(alHead(ir)), alSym("lbl")) && stringp(nth(1, alHead(ir)))) {
+		return nth(1, alHead(ir))
+	} else if (pairp(alHead(ir)) &&
+		alTruthy(xaBeX64LeafInP(
+			alHead(alHead(ir)),
+			[]any{alSym("align"), alSym("align8"), alSym("align16"), alSym("align32"), alSym("p2align")},
+		))) {
+		return xaBeA64LeafFirstLbl(alTail(ir))
+	} else {
+		return nil
+	}
+}
+
 // Pair each AIR function with its emitted AArch64 body, keyed by the backend
 // entry label so the C declaration cannot pick a different implementation.
 func xaBeA64LeafIndex(funcs any, irs any, idx any) any {
@@ -4017,12 +4034,11 @@ func xaBeA64LeafIndex(funcs any, irs any, idx any) any {
 		return idx
 	} else {
 		ir := alHead(irs)
-		first := alHead(ir)
-		l := nth(1, first)
+		l := xaBeA64LeafFirstLbl(ir)
 		return xaBeA64LeafIndex(
 			alTail(funcs),
 			alTail(irs),
-			func() any { if (alEq(alHead(first), alSym("lbl")) && stringp(l)) { return alPut(idx, l, func() any { if alHas(idx, l) { return nil }; return alCons(alHead(funcs), ir) }()) }; return idx }(),
+			func() any { if stringp(l) { return alPut(idx, l, func() any { if alHas(idx, l) { return nil }; return alCons(alHead(funcs), ir) }()) }; return idx }(),
 		)
 	}
 }

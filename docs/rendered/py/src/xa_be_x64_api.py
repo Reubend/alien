@@ -2058,7 +2058,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
         else xa_be_x64_collect_fn_arities(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, {})
     )
     isr_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "isr")
-    leaf_cabi_p = al_bool((not (xa_be_leaf_c_abi_plan(data_map) is None)))
+    leaf_cabi_p = al_bool((not (xa_be_leaf_ctx_of(data_map) is None)))
     mv_ret_p = al_bool((xa_be_x64_ret_gpr_count(xa_air_fn_rets(air_l_fn), 0) >= 2))
     ir_peep = (
         ir_raw

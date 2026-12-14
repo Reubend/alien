@@ -2571,7 +2571,7 @@ end, al_nth(1, ColdFirst), true);
         false -> xa_be_x64_collect_fn_arities(Blks, 0, xa_air_v_nblks(Blks), FnLblMap, #{})
     end,
     IsrP = xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn), "isr"),
-    LeafCabiP = (not al_null(xa_be_leaf_c_abi_plan(DataMap))),
+    LeafCabiP = (not al_null(xa_be_leaf_ctx_of(DataMap))),
     MvRetP = (xa_be_x64_ret_gpr_count(xa_air_fn_rets(AirLFn), 0) >= 2),
     IrPeep = case al_truthy(IsrP) of
         true -> IrRaw;

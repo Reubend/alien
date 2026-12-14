@@ -2514,14 +2514,23 @@
          (entry (xa-be-a64-leaf-tag-args params 0 (xa-be-a64-leaf-check-args params 0 slow guards))))
     (xa-rev-prepend entry (cons (list 'lbl (xa-be-leaf-fast-lbl c-sym)) (xa-append-fast clone (cons (list 'lbl slow) (cdr general)))))))
 
+;; Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).
+(def xa-be-a64-leaf-first-lbl (ir)
+  (cond
+    ((null ir) nil)
+    ((and (pairp (car ir)) (eq (car (car ir)) 'lbl) (stringp (nth 1 (car ir)))) (nth 1 (car ir)))
+    ((and (pairp (car ir)) (xa-be-x64-leaf-in-p (car (car ir)) '(align align8 align16 align32 p2align)))
+     (xa-be-a64-leaf-first-lbl (cdr ir)))
+    (t nil)))
+
 ;; Pair each AIR function with its emitted AArch64 body, keyed by the backend
 ;; entry label so the C declaration cannot pick a different implementation.
 (def xa-be-a64-leaf-index (funcs irs idx)
   (if (or (null funcs) (null irs))
     idx
-    (let* ((ir (car irs)) (first (car ir)) (l (nth 1 first)))
+    (let* ((ir (car irs)) (l (xa-be-a64-leaf-first-lbl ir)))
       (xa-be-a64-leaf-index (cdr funcs) (cdr irs)
-        (if (and (eq (car first) 'lbl) (stringp l))
+        (if (stringp l)
           (put idx l (if (has idx l) nil (cons (car funcs) ir)))
           idx)))))
 

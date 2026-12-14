@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 164 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 165 fns, 0 structs | 9 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6163,6 +6163,31 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
+/// Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).
+[[nodiscard]] AlVal xa_be_a64_leaf_first_lbl(auto ir) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(ir)) &&
+    al_eq(al_head(al_head(ir)), al_sym("lbl")) &&
+    al_is_str(al_nth(int64_t{1}, al_head(ir)))) {
+    return al_nth(int64_t{1}, al_head(ir));
+  } else if (al_is_pair(al_head(ir)) &&
+    al_truthy(xa_be_x64_leaf_in_p(
+      al_head(al_head(ir)),
+      sexp(
+        al_sym("align"),
+        al_sym("align8"),
+        al_sym("align16"),
+        al_sym("align32"),
+        al_sym("p2align")
+      )
+    ))) {
+    return xa_be_a64_leaf_first_lbl(al_tail(ir));
+  } else {
+    return nullptr;
+  }
+}
+
 /// Pair each AIR function with its emitted AArch64 body, keyed by the backend
 /// entry label so the C declaration cannot pick a different implementation.
 [[nodiscard]] AlVal xa_be_a64_leaf_index(auto funcs, auto irs, auto idx) {
@@ -6170,12 +6195,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return idx;
   } else {
     const auto ir = al_head(irs);
-    const auto first = al_head(ir);
-    const auto l = al_nth(int64_t{1}, first);
+    const auto l = xa_be_a64_leaf_first_lbl(ir);
     return xa_be_a64_leaf_index(
       al_tail(funcs),
       al_tail(irs),
-      al_if((al_eq(al_head(first), al_sym("lbl")) && al_is_str(l)), [&]() { return al_put(idx, l, al_if(al_has(idx, l), [&]() { return nullptr; }, [&]() { return al_cons(al_head(funcs), ir); })); }, [&]() { return idx; })
+      al_if(al_is_str(l), [&]() { return al_put(idx, l, al_if(al_has(idx, l), [&]() { return nullptr; }, [&]() { return al_cons(al_head(funcs), ir); })); }, [&]() { return idx; })
     );
   }
 }

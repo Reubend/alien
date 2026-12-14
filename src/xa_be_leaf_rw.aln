@@ -496,6 +496,22 @@
            (or (and (eq (car (car a)) 'imm-i) (xa-be-leaf-iv-fix-p (nth 1 (car a)))) (eq (car (car a)) 'imm-nil)))
       (xa-be-leaf-rw-pre-op-p op))))
 
+;; True when ins is a pure immutable module BigInt constant `(h.const (data sym))` with `sym` in `bigs`.
+(def xa-be-leaf-rw-pre-big-p (ref ins)
+  (let ((bigs (get ref "bigs")) (a (xa-air-inst-args ins)))
+    (and (mapp bigs) (fx> (map-len bigs) 0) (equal (xa-be-leaf-rw-op ins) "h.const")
+         (pairp a) (pairp (car a)) (eq (car (car a)) 'imm-data) (has bigs (str (nth 1 (car a)))))))
+
+;; True when block b contains a NON_PRE instruction under `ref` (divisions are NON_PRE here; read-only module
+;; BigInt constants in `bigs` are side-effect-free in PRE, while `lfn-unpriv` still enforces empty `data-map`).
+(def xa-be-leaf-rw-nonpre-blk-ref-p (ref b)
+  (xa-be-leaf-rw-any-nonpre-ref-p ref (xa-be-leaf-rb-insts b)))
+(def xa-be-leaf-rw-any-nonpre-ref-p (ref is)
+  (cond ((null is) nil)
+        ((or (xa-be-leaf-rw-pre-inst-p (car is)) (xa-be-leaf-rw-pre-big-p ref (car is)))
+         (xa-be-leaf-rw-any-nonpre-ref-p ref (cdr is)))
+        (t t)))
+
 ;; True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 (def xa-be-leaf-rw-nonpre-blk-p (b)
   (xa-be-leaf-rw-any-nonpre-p (xa-be-leaf-rb-insts b)))
@@ -510,7 +526,8 @@
 (def xa-be-leaf-rw-any-nonpre-at-p (ref an bn is)
   (cond
     ((null is) nil)
-    ((xa-be-leaf-rw-pre-inst-p (car is)) (xa-be-leaf-rw-any-nonpre-at-p ref an bn (cdr is)))
+    ((or (xa-be-leaf-rw-pre-inst-p (car is)) (xa-be-leaf-rw-pre-big-p ref (car is)))
+     (xa-be-leaf-rw-any-nonpre-at-p ref an bn (cdr is)))
     ((and (not (eq an 'fail)) (not (null (xa-be-leaf-rw-div-wit ref an bn (car is)))))
      (xa-be-leaf-rw-any-nonpre-at-p ref an bn (cdr is)))
     (t t)))
@@ -520,7 +537,8 @@
 (def xa-be-leaf-rw-any-nonpre-wm-p (ref an wm bn is)
   (cond
     ((null is) nil)
-    ((xa-be-leaf-rw-pre-inst-p (car is)) (xa-be-leaf-rw-any-nonpre-wm-p ref an wm bn (cdr is)))
+    ((or (xa-be-leaf-rw-pre-inst-p (car is)) (xa-be-leaf-rw-pre-big-p ref (car is)))
+     (xa-be-leaf-rw-any-nonpre-wm-p ref an wm bn (cdr is)))
     ((and (not (eq an 'fail)) (not (null (xa-be-leaf-rw-div-wit-wm ref an wm bn (car is)))))
      (xa-be-leaf-rw-any-nonpre-wm-p ref an wm bn (cdr is)))
     (t t)))
@@ -565,7 +583,7 @@
   (if (null ns)
     (cons tm wl)
     (let* ((bn (car ns)) (b (xa-be-leaf-rw-blk ref bn))
-           (np (if (null an) (xa-be-leaf-rw-nonpre-blk-p b) (xa-be-leaf-rw-nonpre-blk-wm-p ref an wm bn b))))
+           (np (if (null an) (xa-be-leaf-rw-nonpre-blk-ref-p ref b) (xa-be-leaf-rw-nonpre-blk-wm-p ref an wm bn b))))
       (if np
         (let ((st (xa-be-leaf-rw-push-succs (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term b)) tm wl)))
           (xa-be-leaf-rw-touched-seed ref an wm (cdr ns) (car st) (cdr st)))
@@ -776,6 +794,47 @@
                 (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 1)))
                (t nil))))
     (if wk (list c tv mv wk) nil)))
+
+;; (R1bt) Constant-BigInt tag-6 non-fixnum branch fold at block hn: any `(br c T F)` where `c` is
+;; `(l.eq (l.and (l.or _ wk | wk) 7) 0)` and `wk = (l.val.bits kn)` for an immutable out-of-fixnum module BigInt
+;; constant `kn` (`bigs[sym]`) is unconditionally false (tag 6 sets bits 1..2), so `hn` folds to `(jump F)`.
+(def xa-be-leaf-rw-r1bt (ref hn)
+  (let* ((bigs (get ref "bigs"))
+         (hb (if (and (mapp bigs) (fx> (map-len bigs) 0)) (xa-be-leaf-rw-blk ref hn) nil))
+         (ta (if (and hb (equal (xa-be-leaf-rw-top hb) "br")) (xa-air-term-args (xa-be-leaf-rb-term hb)) nil))
+         (c (if ta (xa-be-leaf-rw-vname (car ta)) nil))
+         (m (if c (xa-be-leaf-rw-r1bt-match ref bigs c) nil)))
+    (if (null m)
+      'fail
+      (let* ((r1 (xa-be-leaf-rw-set-term ref hn (xa-air-mk-term "jump" (list (nth 2 ta)) nil nil)))
+             (r2 (xa-be-leaf-rw-prune r1))
+             (r3 (xa-be-leaf-rw-sweep r2 (cdr m))))
+        (xa-be-leaf-rw-dirty (xa-be-leaf-rw-log r3 (list 'R1bt hn (car m))))))))
+(def xa-be-leaf-rw-r1bt-match (ref bigs c)
+  (let* ((ci (xa-be-leaf-rw-dop ref c "l.eq"))
+         (tv (cond ((null ci) nil)
+                   ((xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ci 1) 0) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ci 0)))
+                   ((xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ci 0) 0) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ci 1)))
+                   (t nil)))
+         (ti (xa-be-leaf-rw-dop ref tv "l.and"))
+         (mv (cond ((null ti) nil)
+                   ((xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ti 1) 7) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ti 0)))
+                   ((xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ti 0) 7) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ti 1)))
+                   (t nil)))
+         (oi (xa-be-leaf-rw-dop ref mv "l.or"))
+         (hit (cond ((null mv) nil)
+                    ((xa-be-leaf-rw-r1bt-word ref bigs mv) (cons mv (xa-be-leaf-rw-r1bt-word ref bigs mv)))
+                    ((and oi (xa-be-leaf-rw-r1bt-word ref bigs (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 0))))
+                     (cons (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 0)) (xa-be-leaf-rw-r1bt-word ref bigs (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 0)))))
+                    ((and oi (xa-be-leaf-rw-r1bt-word ref bigs (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 1))))
+                     (cons (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 1)) (xa-be-leaf-rw-r1bt-word ref bigs (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg oi 1)))))
+                    (t nil))))
+    (if hit (cons (cdr (cdr hit)) (list c tv mv (car hit) (car (cdr hit)))) nil)))
+(def xa-be-leaf-rw-r1bt-word (ref bigs w)
+  (let* ((wi (xa-be-leaf-rw-dop ref w "l.val.bits"))
+         (kn (if wi (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg wi 0)) nil))
+         (sym (if kn (xa-be-leaf-rw-r1b-big-sym ref bigs kn) nil)))
+    (if sym (cons kn sym) nil)))
 
 ;; (R2) Invariant I1 sandbox fold at the `br` of block bn: ONLY `(l.tc.load i64 sandbox) == 2 -> false` and
 ;; `!= 2 -> true` (never `== 0`, `== 3`, or a bare value use), deleting the compare and, when its only use was that

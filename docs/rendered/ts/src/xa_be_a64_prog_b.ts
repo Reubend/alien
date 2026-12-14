@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 164 fns, 0 structs | 9 effectful]
+// [Alien pure view (ts) | 165 fns, 0 structs | 9 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3639,6 +3639,23 @@ export function xaBeA64LeafEntryTags(cSym: unknown, params0: unknown, clone: unk
   );
 }
 
+/** Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`). */
+export function xaBeA64LeafFirstLbl(ir: unknown): unknown {
+  if ((ir === null)) {
+    return null;
+  } else if ((pairp(head(ir)) && al_eq(head(head(ir)), sym("lbl")) && stringp(nth(1n, head(ir))))) {
+    return nth(1n, head(ir));
+  } else if ((pairp(head(ir)) &&
+    al_truthy(xaBeX64LeafInP(
+      head(head(ir)),
+      [sym("align"), sym("align8"), sym("align16"), sym("align32"), sym("p2align")]
+    )))) {
+    return xaBeA64LeafFirstLbl(tail(ir));
+  } else {
+    return null;
+  }
+}
+
 /**
  * Pair each AIR function with its emitted AArch64 body, keyed by the backend
  * entry label so the C declaration cannot pick a different implementation.
@@ -3648,13 +3665,8 @@ export function xaBeA64LeafIndex(funcs: unknown, irs: unknown, idx: unknown): un
     return idx;
   } else {
     const ir = head(irs);
-    const first = head(ir);
-    const l = nth(1n, first);
-    return xaBeA64LeafIndex(tail(funcs), tail(irs), (
-      (al_eq(head(first), sym("lbl")) && stringp(l))
-        ? mapPut(idx, l, (idx.has(l) ? null : cons(head(funcs), ir)))
-        : idx
-    ));
+    const l = xaBeA64LeafFirstLbl(ir);
+    return xaBeA64LeafIndex(tail(funcs), tail(irs), (stringp(l) ? mapPut(idx, l, (idx.has(l) ? null : cons(head(funcs), ir))) : idx));
   }
 }
 

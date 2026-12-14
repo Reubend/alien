@@ -523,6 +523,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_r1(ref0, a);
   } else if (al_eq(rule, al_sym("r1b"))) {
     return xa_be_leaf_rw_r1b(ref0, a);
+  } else if (al_eq(rule, al_sym("r1bt"))) {
+    return xa_be_leaf_rw_r1bt(ref0, a);
   } else if (al_eq(rule, al_sym("r2"))) {
     return xa_be_leaf_rw_r2(ref0, a);
   } else if (al_eq(rule, al_sym("r2z"))) {
@@ -535,6 +537,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_r5(ref0, a);
   } else if (al_eq(rule, al_sym("r5u"))) {
     return xa_be_leaf_rw_r5u(ref0, a);
+  } else if (al_eq(rule, al_sym("r5u64"))) {
+    return xa_be_leaf_rw_r5u64(ref0);
   } else if (al_eq(rule, al_sym("r5f"))) {
     return xa_be_leaf_rw_r5f(ref0);
   } else if (al_eq(rule, al_sym("r6"))) {
@@ -809,7 +813,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_r5u_is(auto is, auto acc) {
   if (al_is_null(is)) {
     return acc;
-  } else if (al_equal(xa_be_leaf_rw_rt_sym(al_head(is)), "rt_w1d_u64_to_val") &&
+  } else if (al_truthy(xa_be_leaf_rw_u64_box_sym_p(xa_be_leaf_rw_rt_sym(al_head(is)))) &&
     al_equal(xa_be_leaf_rw_dty(al_head(is)), "val")) {
     return xa_be_leaf_ub_r5u_is(al_tail(is), al_cons(xa_be_leaf_rw_d0(al_head(is)), acc));
   } else {
@@ -1287,11 +1291,27 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return s1;
     }
   }();
+  const auto s1bt = [&]() -> AlVal {
+    if (al_len(al_get(al_nth(int64_t{0}, s1b), "bigs")) > int64_t{0}) {
+      return xa_be_leaf_ub_try_each(
+        s1b,
+        r,
+        al_sym("r1bt"),
+        xa_be_leaf_ub_blks_by_top(
+          al_nth(int64_t{0}, s1b),
+          al_get(al_nth(int64_t{0}, s1b), "order"),
+          "br"
+        )
+      );
+    } else {
+      return s1b;
+    }
+  }();
   const auto s2 = xa_be_leaf_ub_try_each(
-    s1b,
+    s1bt,
     r,
     al_sym("r3"),
-    xa_be_leaf_ub_r3_cands(al_nth(int64_t{0}, s1b))
+    xa_be_leaf_ub_r3_cands(al_nth(int64_t{0}, s1bt))
   );
   const auto s2w = xa_be_leaf_ub_try_each(
     s2,
@@ -1325,13 +1345,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
       nullptr
     )
   );
+  const auto s3u64 = [&]() -> AlVal {
+    if (al_is_pair(xa_be_leaf_ub_r5u_cands(
+      al_nth(int64_t{0}, s3u),
+      al_get(al_nth(int64_t{0}, s3u), "order"),
+      nullptr
+    ))) {
+      return xa_be_leaf_ub_try(s3u, al_list(r, al_sym("r5u64")));
+    } else {
+      return s3u;
+    }
+  }();
   const auto s4 = xa_be_leaf_ub_try_each(
-    s3u,
+    s3u64,
     r,
     al_sym("r7"),
     xa_be_leaf_ub_insts_where(
-      al_nth(int64_t{0}, s3u),
-      al_get(al_nth(int64_t{0}, s3u), "order"),
+      al_nth(int64_t{0}, s3u64),
+      al_get(al_nth(int64_t{0}, s3u64), "order"),
       sexp("l.select"),
       "val",
       nullptr
@@ -1504,11 +1535,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_rounds(auto s, auto r, auto cap, auto prev_ir) {
   const auto s1 = xa_be_leaf_ub_round(s, r);
   const auto s2 = [&]() -> AlVal {
-    if ((r == int64_t{1}) &&
+    if ((r <= int64_t{4}) &&
       al_truthy(al_nth(int64_t{2}, s1)) &&
       (al_nth(int64_t{3}, s1) > int64_t{0}) &&
-      (xa_list_len(al_get(al_nth(int64_t{0}, s1), "order")) > xa_be_leaf_ub_max_blks())) {
-      return xa_be_leaf_ub_merge(s1, r, int64_t{4});
+      (xa_list_len(al_get(al_nth(int64_t{0}, s1), "order")) > int64_t{96})) {
+      return xa_be_leaf_ub_merge(s1, r, int64_t{16});
     } else {
       return s1;
     }
@@ -1516,7 +1547,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto ref2 = al_nth(int64_t{0}, s2);
   const auto cur_ir = xa_be_leaf_ub_irred_count(ref2);
   const auto maxb = xa_be_leaf_ub_max_blks();
-  const auto over_bail = (xa_be_leaf_ub_count_bails(ref2, al_get(ref2, "order"), int64_t{0}) >= maxb);
+  const auto over_bail = (xa_be_leaf_ub_count_bails(ref2, al_get(ref2, "order"), int64_t{0}) >= int64_t{96});
   const auto stalled = ((r >= int64_t{3}) &&
     (cur_ir > al_fx_mul(int64_t{2}, maxb)) &&
     (al_fx_mul(int64_t{4}, al_fx_sub(prev_ir, cur_ir)) < al_fx_sub(prev_ir, maxb)));
@@ -1534,12 +1565,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 /// `u32` stripping / witnessed `nz`, and dead-code removal.
 [[nodiscard]] AlVal xa_be_leaf_ub_finish(auto s, auto f) {
+  const auto sm = [&]() -> AlVal {
+    if ((al_nth(int64_t{3}, s) > int64_t{0}) &&
+      (xa_list_len(al_get(al_nth(int64_t{0}, s), "order")) > xa_be_leaf_ub_max_blks())) {
+      return xa_be_leaf_ub_merge(s, f, int64_t{16});
+    } else {
+      return s;
+    }
+  }();
   const auto s0 = xa_be_leaf_ub_warm(
     al_list(
-      xa_be_leaf_rw_dirty(al_put(al_nth(int64_t{0}, s), "round", f)),
-      al_nth(int64_t{1}, s),
+      xa_be_leaf_rw_dirty(al_put(al_nth(int64_t{0}, sm), "round", f)),
+      al_nth(int64_t{1}, sm),
       nullptr,
-      al_nth(int64_t{3}, s)
+      al_nth(int64_t{3}, sm)
     )
   );
   const auto s1 = xa_be_leaf_ub_try_each(
@@ -2238,6 +2277,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
           r8
         );
       }
+    } else if (al_eq(tag, al_sym("r5u64add"))) {
+      const auto bn = al_if(al_is_pair(al_tail(e)), [&]() { return al_nth(int64_t{1}, e); }, [&]() { return nullptr; });
+      if (!((xa_list_len(e) == int64_t{5}) &&
+        al_equal(al_nth(int64_t{3}, e), "l.urem") &&
+        al_eq(al_nth(int64_t{4}, e), al_sym("add")) &&
+        al_has(em, bn))) {
+        return al_sym("fail");
+      } else {
+        return xa_be_leaf_ub_eff_replay(
+          al_tail(es),
+          al_put(em, bn, xa_append_fast(al_get(em, bn), al_list(al_cons("l.urem", al_nth(int64_t{2}, e))))),
+          r8
+        );
+      }
     } else if (al_is_pair(e) &&
       (xa_list_len(e) == int64_t{4}) &&
       al_truthy(xa_be_leaf_rw_effect_op_p(al_nth(int64_t{3}, e)))) {
@@ -2692,11 +2745,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_max_blks() {
-  return int64_t{96};
+  return int64_t{192};
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_max_insts() {
-  return int64_t{640};
+  return int64_t{1536};
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_ninsts(auto bs, auto i, auto n, auto acc) {

@@ -36,6 +36,8 @@ pub fn xa_be_leaf_ub_step(ref_: Val, step: Val) -> Val {
         xa_be_leaf_rw_r1(ref0, a)
     } else if al_eq(rule, sym("r1b")) {
         xa_be_leaf_rw_r1b(ref0, a)
+    } else if al_eq(rule, sym("r1bt")) {
+        xa_be_leaf_rw_r1bt(ref0, a)
     } else if al_eq(rule, sym("r2")) {
         xa_be_leaf_rw_r2(ref0, a)
     } else if al_eq(rule, sym("r2z")) {
@@ -48,6 +50,8 @@ pub fn xa_be_leaf_ub_step(ref_: Val, step: Val) -> Val {
         xa_be_leaf_rw_r5(ref0, a)
     } else if al_eq(rule, sym("r5u")) {
         xa_be_leaf_rw_r5u(ref0, a)
+    } else if al_eq(rule, sym("r5u64")) {
+        xa_be_leaf_rw_r5u64(ref0)
     } else if al_eq(rule, sym("r5f")) {
         xa_be_leaf_rw_r5f(ref0)
     } else if al_eq(rule, sym("r6")) {
@@ -272,7 +276,7 @@ pub fn xa_be_leaf_ub_r5u_cands(ref_: Val, ns: Val, acc: Val) -> Val {
 pub fn xa_be_leaf_ub_r5u_is(is: Val, acc: Val) -> Val {
     if is.is_none() {
         acc
-    } else if ((xa_be_leaf_rw_rt_sym(head(is)) == "rt_w1d_u64_to_val") &&
+    } else if (al_truthy(&(xa_be_leaf_rw_u64_box_sym_p(xa_be_leaf_rw_rt_sym(head(is))))) &&
         (xa_be_leaf_rw_dty(head(is)) == "val")) {
         xa_be_leaf_ub_r5u_is(tail(is), cons(xa_be_leaf_rw_d0(head(is)), acc))
     } else {
@@ -581,7 +585,12 @@ pub fn xa_be_leaf_ub_round(s: Val, r: Val) -> Val {
     } else {
         s1
     };
-    let s2 = xa_be_leaf_ub_try_each(s1b, r, sym("r3"), xa_be_leaf_ub_r3_cands(nth(0, s1b)));
+    let s1bt = if (((nth(0, s1b)).get("bigs")).len() > 0) {
+        xa_be_leaf_ub_try_each(s1b, r, sym("r1bt"), xa_be_leaf_ub_blks_by_top(nth(0, s1b), (nth(0, s1b)).get("order"), "br"))
+    } else {
+        s1b
+    };
+    let s2 = xa_be_leaf_ub_try_each(s1bt, r, sym("r3"), xa_be_leaf_ub_r3_cands(nth(0, s1bt)));
     let s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), xa_be_leaf_ub_r3w_cands(nth(0, s2)));
     let s3 = if ((nth(0, s2w)).get("cret") == "u64") {
         xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"))
@@ -589,7 +598,12 @@ pub fn xa_be_leaf_ub_round(s: Val, r: Val) -> Val {
         s2w
     };
     let s3u = xa_be_leaf_ub_try_each(s3, r, sym("r5u"), xa_be_leaf_ub_r5u_cands(nth(0, s3), (nth(0, s3)).get("order"), None));
-    let s4 = xa_be_leaf_ub_try_each(s3u, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3u), (nth(0, s3u)).get("order"), vec!["l.select"], "val", None));
+    let s3u64 = if pairp(xa_be_leaf_ub_r5u_cands(nth(0, s3u), (nth(0, s3u)).get("order"), None)) {
+        xa_be_leaf_ub_try(s3u, vec![r, sym("r5u64")])
+    } else {
+        s3u
+    };
+    let s4 = xa_be_leaf_ub_try_each(s3u64, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3u64), (nth(0, s3u64)).get("order"), vec!["l.select"], "val", None));
     let s4b = if al_truthy(&(xa_be_leaf_ub_has_bool_seed_p(nth(0, s4)))) {
         xa_be_leaf_ub_try(s4, vec![r, sym("r7b")])
     } else {
@@ -712,18 +726,18 @@ pub fn xa_be_leaf_ub_ic_loop(ref_: Val, ns: Val, entry: Val, pc: Val, acc: Val) 
 /// cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 pub fn xa_be_leaf_ub_rounds(s: Val, r: Val, cap: Val, prev_ir: Val) -> Val {
     let s1 = xa_be_leaf_ub_round(s, r);
-    let s2 = if ((r == 1) &&
+    let s2 = if ((r <= 4) &&
             al_truthy(&(nth(2, s1))) &&
             (nth(3, s1) > 0) &&
-            (xa_list_len((nth(0, s1)).get("order")) > xa_be_leaf_ub_max_blks())) {
-        xa_be_leaf_ub_merge(s1, r, 4)
+            (xa_list_len((nth(0, s1)).get("order")) > 96)) {
+        xa_be_leaf_ub_merge(s1, r, 16)
     } else {
         s1
     };
     let ref2 = nth(0, s2);
     let cur_ir = xa_be_leaf_ub_irred_count(ref2);
     let maxb = xa_be_leaf_ub_max_blks();
-    let over_bail = (xa_be_leaf_ub_count_bails(ref2, ref2.get("order"), 0) >= maxb);
+    let over_bail = (xa_be_leaf_ub_count_bails(ref2, ref2.get("order"), 0) >= 96);
     let stalled = (
         (r >= 3) &&
         (
@@ -743,7 +757,12 @@ pub fn xa_be_leaf_ub_rounds(s: Val, r: Val, cap: Val, prev_ir: Val) -> Val {
 /// Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 /// `u32` stripping / witnessed `nz`, and dead-code removal.
 pub fn xa_be_leaf_ub_finish(s: Val, f: Val) -> Val {
-    let s0 = xa_be_leaf_ub_warm(vec![xa_be_leaf_rw_dirty(map_put(nth(0, s), "round", f)), nth(1, s), None, nth(3, s)]);
+    let sm = if ((nth(3, s) > 0) && (xa_list_len((nth(0, s)).get("order")) > xa_be_leaf_ub_max_blks())) {
+        xa_be_leaf_ub_merge(s, f, 16)
+    } else {
+        s
+    };
+    let s0 = xa_be_leaf_ub_warm(vec![xa_be_leaf_rw_dirty(map_put(nth(0, sm), "round", f)), nth(1, sm), None, nth(3, sm)]);
     let s1 = xa_be_leaf_ub_try_each(s0, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "ret"));
     let s2 = xa_be_leaf_ub_try(s1, vec![f, sym("r6final")]);
     let s2w = xa_be_leaf_ub_warm(s2);
@@ -1293,6 +1312,16 @@ pub fn xa_be_leaf_ub_eff_replay(es: Val, em: Val, r8: Val) -> Val {
             } else {
                 xa_be_leaf_ub_eff_replay(tail(es), map_del(map_put(em, nth(1, e), xa_append_fast(em.get(nth(1, e)), em.get(nth(2, e)))), nth(2, e)), r8)
             }
+        } else if al_eq(tag, sym("r5u64add")) {
+            let bn = (if pairp(tail(e)) { nth(1, e) } else { None });
+            if (!((xa_list_len(e) == 5) &&
+                (nth(3, e) == "l.urem") &&
+                al_eq(nth(4, e), sym("add")) &&
+                em.contains_key(bn))) {
+                sym("fail")
+            } else {
+                xa_be_leaf_ub_eff_replay(tail(es), map_put(em, bn, xa_append_fast(em.get(bn), vec![cons("l.urem", nth(2, e))])), r8)
+            }
         } else if (pairp(e) && (xa_list_len(e) == 4) && al_truthy(&(xa_be_leaf_rw_effect_op_p(nth(3, e))))) {
             let bn = nth(1, e);
             let it = cons(nth(3, e), nth(2, e));
@@ -1639,11 +1668,11 @@ pub fn xa_be_leaf_ub_pre_max_insts() -> Val {
 }
 
 pub fn xa_be_leaf_ub_max_blks() -> Val {
-    96
+    192
 }
 
 pub fn xa_be_leaf_ub_max_insts() -> Val {
-    640
+    1536
 }
 
 pub fn xa_be_leaf_ub_ninsts(bs: Val, i: Val, n: Val, acc: Val) -> Val {

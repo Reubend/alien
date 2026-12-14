@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1325,6 +1325,35 @@ func xaBeLeafRwPreInstP(ins any) any {
 	}
 }
 
+// True when ins is a pure immutable module BigInt constant `(h.const (data sym))` with `sym` in `bigs`.
+func xaBeLeafRwPreBigP(ref any, ins any) any {
+	bigs := alGet(ref, "bigs")
+	a := xaAirInstArgs(ins)
+	return (mapp(bigs) &&
+		(alLen(bigs) > 0) &&
+		alEqual(xaBeLeafRwOp(ins), "h.const") &&
+		pairp(a) &&
+		pairp(alHead(a)) &&
+		alEq(alHead(alHead(a)), alSym("imm-data")) &&
+		alHas(bigs, alStr(nth(1, alHead(a)))))
+}
+
+// True when block b contains a NON_PRE instruction under `ref` (divisions are NON_PRE here; read-only module
+// BigInt constants in `bigs` are side-effect-free in PRE, while `lfn-unpriv` still enforces empty `data-map`).
+func xaBeLeafRwNonpreBlkRefP(ref any, b any) any {
+	return xaBeLeafRwAnyNonpreRefP(ref, xaBeLeafRbInsts(b))
+}
+
+func xaBeLeafRwAnyNonpreRefP(ref any, is any) any {
+	if (is == nil) {
+		return nil
+	} else if (alTruthy(xaBeLeafRwPreInstP(alHead(is))) || alTruthy(xaBeLeafRwPreBigP(ref, alHead(is)))) {
+		return xaBeLeafRwAnyNonpreRefP(ref, alTail(is))
+	} else {
+		return true
+	}
+}
+
 // True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 func xaBeLeafRwNonpreBlkP(b any) any {
 	return xaBeLeafRwAnyNonpreP(xaBeLeafRbInsts(b))
@@ -1350,7 +1379,7 @@ func xaBeLeafRwNonpreBlkAtP(ref any, an any, bn any, b any) any {
 func xaBeLeafRwAnyNonpreAtP(ref any, an any, bn any, is any) any {
 	if (is == nil) {
 		return nil
-	} else if alTruthy(xaBeLeafRwPreInstP(alHead(is))) {
+	} else if (alTruthy(xaBeLeafRwPreInstP(alHead(is))) || alTruthy(xaBeLeafRwPreBigP(ref, alHead(is)))) {
 		return xaBeLeafRwAnyNonpreAtP(ref, an, bn, alTail(is))
 	} else if ((!(alEq(an, alSym("fail")))) && (!(xaBeLeafRwDivWit(ref, an, bn, alHead(is)) == nil))) {
 		return xaBeLeafRwAnyNonpreAtP(ref, an, bn, alTail(is))
@@ -1367,7 +1396,7 @@ func xaBeLeafRwNonpreBlkWmP(ref any, an any, wm any, bn any, b any) any {
 func xaBeLeafRwAnyNonpreWmP(ref any, an any, wm any, bn any, is any) any {
 	if (is == nil) {
 		return nil
-	} else if alTruthy(xaBeLeafRwPreInstP(alHead(is))) {
+	} else if (alTruthy(xaBeLeafRwPreInstP(alHead(is))) || alTruthy(xaBeLeafRwPreBigP(ref, alHead(is)))) {
 		return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, alTail(is))
 	} else if ((!(alEq(an, alSym("fail")))) && (!(xaBeLeafRwDivWitWm(ref, an, wm, bn, alHead(is)) == nil))) {
 		return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, alTail(is))
@@ -1446,7 +1475,7 @@ func xaBeLeafRwTouchedSeed(ref any, an any, wm any, ns any, tm any, wl any) any 
 	} else {
 		bn := alHead(ns)
 		b := xaBeLeafRwBlk(ref, bn)
-		np := func() any { if (an == nil) { return xaBeLeafRwNonpreBlkP(b) }; return xaBeLeafRwNonpreBlkWmP(ref, an, wm, bn, b) }()
+		np := func() any { if (an == nil) { return xaBeLeafRwNonpreBlkRefP(ref, b) }; return xaBeLeafRwNonpreBlkWmP(ref, an, wm, bn, b) }()
 		if alTruthy(np) {
 			st := xaBeLeafRwPushSuccs(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)), tm, wl)
 			return xaBeLeafRwTouchedSeed(ref, an, wm, alTail(ns), alHead(st), alTail(st))
@@ -1939,6 +1968,82 @@ func xaBeLeafRwR1bTagChain(ref any, c any, kn any) any {
 	}()
 	if alTruthy(wk) {
 		return []any{c, tv, mv, wk}
+	} else {
+		return nil
+	}
+}
+
+// (R1bt) Constant-BigInt tag-6 non-fixnum branch fold at block hn: any `(br c T F)` where `c` is
+// `(l.eq (l.and (l.or _ wk | wk) 7) 0)` and `wk = (l.val.bits kn)` for an immutable out-of-fixnum module BigInt
+// constant `kn` (`bigs[sym]`) is unconditionally false (tag 6 sets bits 1..2), so `hn` folds to `(jump F)`.
+func xaBeLeafRwR1bt(ref any, hn any) any {
+	bigs := alGet(ref, "bigs")
+	hb := func() any { if (mapp(bigs) && (alLen(bigs) > 0)) { return xaBeLeafRwBlk(ref, hn) }; return nil }()
+	ta := func() any { if (alTruthy(hb) && alEqual(xaBeLeafRwTop(hb), "br")) { return xaAirTermArgs(xaBeLeafRbTerm(hb)) }; return nil }()
+	c := func() any { if alTruthy(ta) { return xaBeLeafRwVname(alHead(ta)) }; return nil }()
+	m := func() any { if alTruthy(c) { return xaBeLeafRwR1btMatch(ref, bigs, c) }; return nil }()
+	if (m == nil) {
+		return alSym("fail")
+	} else {
+		r1 := xaBeLeafRwSetTerm(ref, hn, xaAirMkTerm("jump", []any{nth(2, ta)}, nil, nil))
+		r2 := xaBeLeafRwPrune(r1)
+		r3 := xaBeLeafRwSweep(r2, alTail(m))
+		return xaBeLeafRwDirty(xaBeLeafRwLog(r3, []any{alSym("r1bt"), hn, alHead(m)}))
+	}
+}
+
+func xaBeLeafRwR1btMatch(ref any, bigs any, c any) any {
+	ci := xaBeLeafRwDop(ref, c, "l.eq")
+	tv := func() any {
+		if (ci == nil) {
+			return nil
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 1), 0)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ci, 0))
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 0), 0)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ci, 1))
+		} else {
+			return nil
+		}
+	}()
+	ti := xaBeLeafRwDop(ref, tv, "l.and")
+	mv := func() any {
+		if (ti == nil) {
+			return nil
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 1), 7)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ti, 0))
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 0), 7)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ti, 1))
+		} else {
+			return nil
+		}
+	}()
+	oi := xaBeLeafRwDop(ref, mv, "l.or")
+	hit := func() any {
+		if (mv == nil) {
+			return nil
+		} else if alTruthy(xaBeLeafRwR1btWord(ref, bigs, mv)) {
+			return alCons(mv, xaBeLeafRwR1btWord(ref, bigs, mv))
+		} else if (alTruthy(oi) && alTruthy(xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 0))))) {
+			return alCons(xaBeLeafRwVname(xaBeLeafRwArg(oi, 0)), xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 0))))
+		} else if (alTruthy(oi) && alTruthy(xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 1))))) {
+			return alCons(xaBeLeafRwVname(xaBeLeafRwArg(oi, 1)), xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 1))))
+		} else {
+			return nil
+		}
+	}()
+	if alTruthy(hit) {
+		return alCons(alTail(alTail(hit)), []any{c, tv, mv, alHead(hit), alHead(alTail(hit))})
+	} else {
+		return nil
+	}
+}
+
+func xaBeLeafRwR1btWord(ref any, bigs any, w any) any {
+	wi := xaBeLeafRwDop(ref, w, "l.val.bits")
+	kn := func() any { if alTruthy(wi) { return xaBeLeafRwVname(xaBeLeafRwArg(wi, 0)) }; return nil }()
+	sym := func() any { if alTruthy(kn) { return xaBeLeafRwR1bBigSym(ref, bigs, kn) }; return nil }()
+	if alTruthy(sym) {
+		return alCons(kn, sym)
 	} else {
 		return nil
 	}

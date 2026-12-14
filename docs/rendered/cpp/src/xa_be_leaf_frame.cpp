@@ -2950,8 +2950,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-/// signatures up to 10 total parameters via `xa-ffi-classify-args`.
+/// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+/// signatures up to 16 total parameters via `xa-ffi-classify-args`.
 [[nodiscard]] AlVal xa_be_x64_leaf_u_sig_p(auto params, auto ret_ty, auto win64_p) {
   return al_and(
     xa_be_x64_leaf_in_p(
@@ -2965,7 +2965,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return al_or(
             xa_be_x64_leaf_sig_ok_td_p(params, "i64", win64_p, int64_t{0}, int64_t{0}),
             [&]() -> AlVal {
-              return (xa_list_len(params) <= int64_t{10});
+              return (xa_list_len(params) <= int64_t{16});
             }
           );
         }
@@ -3717,7 +3717,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto cls_list = al_if(al_truthy(ok), [&]() { return xa_ffi_classify_args(params, td0, int64_t{0}); }, [&]() { return nullptr; });
   const auto has_stk_p = al_and(ok, [&]() -> AlVal { return xa_be_leaf_cls_has_stack_p(cls_list); });
   const auto u = [&]() -> AlVal {
-    if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(params) <= int64_t{10}))) {
+    if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(params) <= int64_t{16}))) {
       return xa_be_leaf_unbox_air_wits_mod_data(
         al_head(hit),
         al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),

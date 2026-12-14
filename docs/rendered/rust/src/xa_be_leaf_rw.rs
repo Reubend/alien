@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -994,6 +994,45 @@ pub fn xa_be_leaf_rw_pre_inst_p(ins: Val) -> Val {
     }
 }
 
+/// True when ins is a pure immutable module BigInt constant `(h.const (data sym))` with `sym` in `bigs`.
+pub fn xa_be_leaf_rw_pre_big_p(ref_: Val, ins: Val) -> Val {
+    let bigs = ref_.get("bigs");
+    let a = xa_air_inst_args(ins);
+    (
+        mapp(bigs) &&
+        (
+            (bigs.len() > 0) &&
+            (
+                (xa_be_leaf_rw_op(ins) == "h.const") &&
+                (
+                    pairp(a) &&
+                    (
+                        pairp(head(a)) &&
+                        (al_eq(head(head(a)), sym("imm-data")) && bigs.contains_key((nth(1, head(a))).to_string()))
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// True when block b contains a NON_PRE instruction under `ref` (divisions are NON_PRE here; read-only module
+/// BigInt constants in `bigs` are side-effect-free in PRE, while `lfn-unpriv` still enforces empty `data-map`).
+pub fn xa_be_leaf_rw_nonpre_blk_ref_p(ref_: Val, b: Val) -> Val {
+    xa_be_leaf_rw_any_nonpre_ref_p(ref_, xa_be_leaf_rb_insts(b))
+}
+
+pub fn xa_be_leaf_rw_any_nonpre_ref_p(ref_: Val, is: Val) -> Val {
+    if is.is_none() {
+        None
+    } else if (al_truthy(&(xa_be_leaf_rw_pre_inst_p(head(is)))) ||
+        al_truthy(&(xa_be_leaf_rw_pre_big_p(ref_, head(is))))) {
+        xa_be_leaf_rw_any_nonpre_ref_p(ref_, tail(is))
+    } else {
+        true
+    }
+}
+
 /// True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 pub fn xa_be_leaf_rw_nonpre_blk_p(b: Val) -> Val {
     xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b))
@@ -1019,7 +1058,8 @@ pub fn xa_be_leaf_rw_nonpre_blk_at_p(ref_: Val, an: Val, bn: Val, b: Val) -> Val
 pub fn xa_be_leaf_rw_any_nonpre_at_p(ref_: Val, an: Val, bn: Val, is: Val) -> Val {
     if is.is_none() {
         None
-    } else if al_truthy(&(xa_be_leaf_rw_pre_inst_p(head(is)))) {
+    } else if (al_truthy(&(xa_be_leaf_rw_pre_inst_p(head(is)))) ||
+        al_truthy(&(xa_be_leaf_rw_pre_big_p(ref_, head(is))))) {
         xa_be_leaf_rw_any_nonpre_at_p(ref_, an, bn, tail(is))
     } else if ((!(al_eq(an, sym("fail")))) && (!((xa_be_leaf_rw_div_wit(ref_, an, bn, head(is))).is_none()))) {
         xa_be_leaf_rw_any_nonpre_at_p(ref_, an, bn, tail(is))
@@ -1036,7 +1076,8 @@ pub fn xa_be_leaf_rw_nonpre_blk_wm_p(ref_: Val, an: Val, wm: Val, bn: Val, b: Va
 pub fn xa_be_leaf_rw_any_nonpre_wm_p(ref_: Val, an: Val, wm: Val, bn: Val, is: Val) -> Val {
     if is.is_none() {
         None
-    } else if al_truthy(&(xa_be_leaf_rw_pre_inst_p(head(is)))) {
+    } else if (al_truthy(&(xa_be_leaf_rw_pre_inst_p(head(is)))) ||
+        al_truthy(&(xa_be_leaf_rw_pre_big_p(ref_, head(is))))) {
         xa_be_leaf_rw_any_nonpre_wm_p(ref_, an, wm, bn, tail(is))
     } else if ((!(al_eq(an, sym("fail")))) &&
         (!((xa_be_leaf_rw_div_wit_wm(ref_, an, wm, bn, head(is))).is_none()))) {
@@ -1121,7 +1162,7 @@ pub fn xa_be_leaf_rw_touched_seed(ref_: Val, an: Val, wm: Val, ns: Val, tm: Val,
         let bn = head(ns);
         let b = xa_be_leaf_rw_blk(ref_, bn);
         let np = if an.is_none() {
-            xa_be_leaf_rw_nonpre_blk_p(b)
+            xa_be_leaf_rw_nonpre_blk_ref_p(ref_, b)
         } else {
             xa_be_leaf_rw_nonpre_blk_wm_p(ref_, an, wm, bn, b)
         };
@@ -1538,6 +1579,62 @@ pub fn xa_be_leaf_rw_r1b_tag_chain(ref_: Val, c: Val, kn: Val) -> Val {
         al_truthy(&(xa_be_leaf_rw_word_of_p(ref_, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)), kn)))) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)) } else { None }) }) });
     if al_truthy(&(wk)) {
         vec![c, tv, mv, wk]
+    } else {
+        None
+    }
+}
+
+/// (R1bt) Constant-BigInt tag-6 non-fixnum branch fold at block hn: any `(br c T F)` where `c` is
+/// `(l.eq (l.and (l.or _ wk | wk) 7) 0)` and `wk = (l.val.bits kn)` for an immutable out-of-fixnum module BigInt
+/// constant `kn` (`bigs[sym]`) is unconditionally false (tag 6 sets bits 1..2), so `hn` folds to `(jump F)`.
+pub fn xa_be_leaf_rw_r1bt(ref_: Val, hn: Val) -> Val {
+    let bigs = ref_.get("bigs");
+    let hb = (if (mapp(bigs) && (bigs.len() > 0)) { xa_be_leaf_rw_blk(ref_, hn) } else { None });
+    let ta = if (al_truthy(&(hb)) && (xa_be_leaf_rw_top(hb) == "br")) {
+        xa_air_term_args(xa_be_leaf_rb_term(hb))
+    } else {
+        None
+    };
+    let c = (if al_truthy(&(ta)) { xa_be_leaf_rw_vname(head(ta)) } else { None });
+    let m = (if al_truthy(&(c)) { xa_be_leaf_rw_r1bt_match(ref_, bigs, c) } else { None });
+    if m.is_none() {
+        sym("fail")
+    } else {
+        let r1 = xa_be_leaf_rw_set_term(ref_, hn, xa_air_mk_term("jump", vec![nth(2, ta)], None, None));
+        let r2 = xa_be_leaf_rw_prune(r1);
+        let r3 = xa_be_leaf_rw_sweep(r2, tail(m));
+        xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, vec![sym("r1bt"), hn, head(m)]))
+    }
+}
+
+pub fn xa_be_leaf_rw_r1bt_match(ref_: Val, bigs: Val, c: Val) -> Val {
+    let ci = xa_be_leaf_rw_dop(ref_, c, "l.eq");
+    let tv = (if ci.is_none() { None } else { (if al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, 1), 0))) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 0)) } else { (if al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, 0), 0))) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 1)) } else { None }) }) });
+    let ti = xa_be_leaf_rw_dop(ref_, tv, "l.and");
+    let mv = (if ti.is_none() { None } else { (if al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, 1), 7))) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, 0)) } else { (if al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, 0), 7))) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, 1)) } else { None }) }) });
+    let oi = xa_be_leaf_rw_dop(ref_, mv, "l.or");
+    let hit = (if mv.is_none() { None } else { (if al_truthy(&(xa_be_leaf_rw_r1bt_word(ref_, bigs, mv))) { cons(mv, xa_be_leaf_rw_r1bt_word(ref_, bigs, mv)) } else { (if (al_truthy(&(oi)) &&
+        al_truthy(&(xa_be_leaf_rw_r1bt_word(ref_, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)))))) { cons(
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)),
+        xa_be_leaf_rw_r1bt_word(ref_, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)))
+    ) } else { (if (al_truthy(&(oi)) &&
+        al_truthy(&(xa_be_leaf_rw_r1bt_word(ref_, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)))))) { cons(
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)),
+        xa_be_leaf_rw_r1bt_word(ref_, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)))
+    ) } else { None }) }) }) });
+    if al_truthy(&(hit)) {
+        cons(tail(tail(hit)), vec![c, tv, mv, head(hit), head(tail(hit))])
+    } else {
+        None
+    }
+}
+
+pub fn xa_be_leaf_rw_r1bt_word(ref_: Val, bigs: Val, w: Val) -> Val {
+    let wi = xa_be_leaf_rw_dop(ref_, w, "l.val.bits");
+    let kn = (if al_truthy(&(wi)) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(wi, 0)) } else { None });
+    let sym_2 = (if al_truthy(&(kn)) { xa_be_leaf_rw_r1b_big_sym(ref_, bigs, kn) } else { None });
+    if al_truthy(&(sym_2)) {
+        cons(kn, sym_2)
     } else {
         None
     }

@@ -2077,14 +2077,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
     }
   );
   const auto use_s17_b = al_and(
-    (!al_truthy(rem_p)),
+    (!al_truthy(sub64_p)),
     [&]() -> AlVal {
-      return al_and(
-        (!al_truthy(sub64_p)),
-        [&]() -> AlVal {
-          return al_and((bg < int64_t{0}), [&]() -> AlVal { return b_const_p; });
-        }
-      );
+      return al_and((bg < int64_t{0}), [&]() -> AlVal { return b_const_p; });
     }
   );
   const auto ra = [&]() -> AlVal {

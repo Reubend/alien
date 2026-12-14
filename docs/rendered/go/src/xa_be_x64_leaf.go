@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 225 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1401,14 +1401,26 @@ func xaBeX64LeafTargetP(td any) any {
 	return alOr((td == nil), func() any { return xaTgtX64P(td) })
 }
 
+// Leading entry label of compiled x86-64 IR list `ir` (skipping any leading alignment directives before `(0 lbl)`).
+func xaBeX64LeafFirstLbl(ir any) any {
+	if (ir == nil) {
+		return nil
+	} else if (pairp(alHead(ir)) && alEqual(alHead(alHead(ir)), 0) && stringp(nth(1, alHead(ir)))) {
+		return nth(1, alHead(ir))
+	} else if (pairp(alHead(ir)) && alTruthy(xaBeX64LeafInP(alHead(alHead(ir)), []any{50, 51, 191}))) {
+		return xaBeX64LeafFirstLbl(alTail(ir))
+	} else {
+		return nil
+	}
+}
+
 // Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).
 func xaBeX64LeafIndex(funcs any, irs any, m any) any {
 	if ((funcs == nil) || (irs == nil)) {
 		return m
 	} else {
 		ir := alHead(irs)
-		i0 := func() any { if pairp(ir) { return alHead(ir) }; return nil }()
-		lbl := func() any { if (pairp(i0) && alEqual(alHead(i0), 0)) { return nth(1, i0) }; return nil }()
+		lbl := xaBeX64LeafFirstLbl(ir)
 		return xaBeX64LeafIndex(
 			alTail(funcs),
 			alTail(irs),
@@ -1417,11 +1429,16 @@ func xaBeX64LeafIndex(funcs any, irs any, m any) any {
 	}
 }
 
-// Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
+// Tail-recursively emit each export's trampoline, emitting shared cold TC/gs helpers only when at least one declined
+// export actually references them (`used-out-p`).
 func xaBeX64EmitExportCTrampsLoopOpt(exps any, libPfx any, td any, fnLblMap any, idx any, outP any, acc any) any {
+	return xaBeX64EmitExportCTrampsLoopOpt2(exps, libPfx, td, fnLblMap, idx, outP, nil, acc)
+}
+
+func xaBeX64EmitExportCTrampsLoopOpt2(exps any, libPfx any, td any, fnLblMap any, idx any, outP any, usedOutP any, acc any) any {
 	if (exps == nil) {
 		base := xaObjFlattenIrsRev(reverse(acc), nil)
-		if alTruthy(outP) {
+		if (alTruthy(outP) && alTruthy(usedOutP)) {
 			return xaAppendFast(
 				base,
 				xaBeX64TrampSharedHelpers(alAnd((!(td == nil)), func() any { return xaTgtTcR15P(td) })),
@@ -1434,7 +1451,16 @@ func xaBeX64EmitExportCTrampsLoopOpt(exps any, libPfx any, td any, fnLblMap any,
 		flbl := xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap)
 		lir := func() any { if (idx == nil) { return nil }; return xaFfiCstrLeafOrScalar(d, flbl, fnLblMap, idx, td) }()
 		tir := func() any { if (lir == nil) { return xaBeX64EmitExportCTrampLblTdOpt(d, libPfx, flbl, td, outP) }; return lir }()
-		return xaBeX64EmitExportCTrampsLoopOpt(alTail(exps), libPfx, td, fnLblMap, idx, outP, alCons(tir, acc))
+		return xaBeX64EmitExportCTrampsLoopOpt2(
+			alTail(exps),
+			libPfx,
+			td,
+			fnLblMap,
+			idx,
+			outP,
+			alOr(usedOutP, func() any { return (lir == nil) }),
+			alCons(tir, acc),
+		)
 	}
 }
 

@@ -2433,12 +2433,12 @@ fun xaBeA64LeafUCloneChecked(ir: Any?, flbl: Any?, cSym: Any?, fixr: Any?, ngpr:
     }
 }
 
-// Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-// signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+// Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+// signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 fun xaBeA64LeafUSigP(ps: Any?, rt: Any?): Any? {
     return ((xaBeX64LeafInP(rt, listOf("i64", "int", "u64", "i32", "u32", "bool", "void", "f64"))) != null &&
         xaBeLeafCParamsOkP(ps) != null &&
-        ((xaBeA64LeafSigOk2(ps, "i64", 0L, 0L)) != null || xaListLen(ps) <= 10L))
+        ((xaBeA64LeafSigOk2(ps, "i64", 0L, 0L)) != null || xaListLen(ps) <= 16L))
 }
 
 // Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
@@ -2453,7 +2453,7 @@ fun xaBeA64LeafUTryTd(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
     val clsList = if (ok != null) xaBeA64ClassifyArgs(ps, td, 0L) else null
     val hasStkP = (ok != null && xaBeLeafClsHasStackP(clsList) != null)
     val u = run {
-        if (ok != null && (!(hasStkP != null) || xaListLen(ps) <= 10L)) {
+        if (ok != null && (!(hasStkP != null) || xaListLen(ps) <= 16L)) {
             xaBeLeafUnboxAirWitsModData(
                 hit.first,
                 if (xaBeLeafFnHasCallsP(hit.first) != null) xaBeLeafIdxFnMap(idx) else null,

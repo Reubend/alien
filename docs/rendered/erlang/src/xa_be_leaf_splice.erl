@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 67 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 70 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_idx_fn_map/1, xa_be_leaf_idx_fn_map_ks/3, xa_be_leaf_sp_call_op_p/1, xa_be_leaf_sp_tcall_op_p/1, xa_be_leaf_sp_callee_name/1, xa_be_leaf_fn_has_calls_p/1, xa_be_leaf_sp_has_calls_blks/3, xa_be_leaf_sp_has_calls_is/3, xa_be_leaf_sp_has_ret_p/1, xa_be_leaf_sp_has_ret_blks/3, xa_be_leaf_sp_mask/1, xa_be_leaf_sp_val_tys/1, xa_be_leaf_sp_param_tys/2, xa_be_leaf_sp_blk_tys/4, xa_be_leaf_sp_inst_tys/4, xa_be_leaf_sp_dst_tys/2, xa_be_leaf_sp_op_ty/2, xa_be_leaf_sp_args_match_p/3, xa_be_leaf_sp_callee_ok_p/3, xa_be_leaf_sp_call_callee/5, xa_be_leaf_sp_tcall_callee/6, xa_be_leaf_sp_mk_frame/2, xa_be_leaf_sp_fr_set/8, xa_be_leaf_sp_enq_refs/4, xa_be_leaf_sp_dag/2, xa_be_leaf_sp_dfs/10, xa_be_leaf_sp_dfs_inst/20, xa_be_leaf_sp_dfs_term/19, xa_be_leaf_sp_reach_counts/6, xa_be_leaf_sp_size_ok_p/5, xa_be_leaf_sp_size_dp/7, xa_be_leaf_sp_sum_sites/6, xa_be_leaf_sp_all_names/3, xa_be_leaf_sp_fn_names/2, xa_be_leaf_sp_blk_names/4, xa_be_leaf_sp_inst_names/4, xa_be_leaf_sp_pfx_free_p/2, xa_be_leaf_sp_next_pfx/2, xa_be_leaf_sp_ren_bref/2, xa_be_leaf_sp_ren_op/2, xa_be_leaf_sp_ren_ops/3, xa_be_leaf_sp_ren_params/3, xa_be_leaf_sp_ren_dsts/3, xa_be_leaf_sp_ren_insts/5, xa_be_leaf_sp_ren_term/3, xa_be_leaf_sp_clone_callee/3, xa_be_leaf_sp_clone_blks/6, xa_be_leaf_sp_split_call/2, xa_be_leaf_sp_reach_rbs_of/2, xa_be_leaf_sp_reach_rbs_loop/5, xa_be_leaf_sp_inline_fn/5, xa_be_leaf_sp_scan_blks/6, xa_be_leaf_sp_build_fn/2, xa_be_leaf_sp_mk_blks/3, xa_be_leaf_sp_insts_eq_p/2, xa_be_leaf_sp_insts_eq_loop/4, xa_be_leaf_sp_raw_term_eq_p/2, xa_be_leaf_sp_verify/3, xa_be_leaf_sp_verify_recs/5, xa_be_leaf_sp_verify_cblks/7, xa_be_leaf_sp_term_eq_p/4, xa_be_leaf_sp_verify_caller/6, xa_be_leaf_sp_verify_cwalk/9, xa_be_leaf_sp_verify_blk_chain/8, xa_be_leaf_sp_enq_names/3, xa_be_leaf_splice_helpers/2, xa_be_leaf_sp_topo_loop/7]).
+-export([xa_be_leaf_idx_fn_map/1, xa_be_leaf_idx_fn_map_ks/3, xa_be_leaf_sp_call_op_p/1, xa_be_leaf_sp_tcall_op_p/1, xa_be_leaf_sp_callee_name/1, xa_be_leaf_fn_has_calls_p/1, xa_be_leaf_sp_has_calls_blks/3, xa_be_leaf_sp_has_calls_is/3, xa_be_leaf_sp_has_ret_p/1, xa_be_leaf_sp_has_ret_blks/3, xa_be_leaf_sp_mask/1, xa_be_leaf_sp_val_tys/1, xa_be_leaf_sp_param_tys/2, xa_be_leaf_sp_blk_tys/4, xa_be_leaf_sp_inst_tys/4, xa_be_leaf_sp_dst_tys/2, xa_be_leaf_sp_op_ty/2, xa_be_leaf_sp_args_match_p/3, xa_be_leaf_sp_ty_list/2, xa_be_leaf_sp_dsts_match_rets_p/2, xa_be_leaf_sp_dsts_params/2, xa_be_leaf_sp_callee_ok_p/3, xa_be_leaf_sp_call_callee/5, xa_be_leaf_sp_tcall_callee/6, xa_be_leaf_sp_mk_frame/2, xa_be_leaf_sp_fr_set/8, xa_be_leaf_sp_enq_refs/4, xa_be_leaf_sp_dag/2, xa_be_leaf_sp_dfs/10, xa_be_leaf_sp_dfs_inst/20, xa_be_leaf_sp_dfs_term/19, xa_be_leaf_sp_reach_counts/6, xa_be_leaf_sp_size_ok_p/5, xa_be_leaf_sp_size_dp/7, xa_be_leaf_sp_sum_sites/6, xa_be_leaf_sp_all_names/3, xa_be_leaf_sp_fn_names/2, xa_be_leaf_sp_blk_names/4, xa_be_leaf_sp_inst_names/4, xa_be_leaf_sp_pfx_free_p/2, xa_be_leaf_sp_next_pfx/2, xa_be_leaf_sp_ren_bref/2, xa_be_leaf_sp_ren_op/2, xa_be_leaf_sp_ren_ops/3, xa_be_leaf_sp_ren_params/3, xa_be_leaf_sp_ren_dsts/3, xa_be_leaf_sp_ren_insts/5, xa_be_leaf_sp_ren_term/3, xa_be_leaf_sp_clone_callee/3, xa_be_leaf_sp_clone_blks/6, xa_be_leaf_sp_split_call/2, xa_be_leaf_sp_reach_rbs_of/2, xa_be_leaf_sp_reach_rbs_loop/5, xa_be_leaf_sp_inline_fn/5, xa_be_leaf_sp_scan_blks/6, xa_be_leaf_sp_build_fn/2, xa_be_leaf_sp_mk_blks/3, xa_be_leaf_sp_insts_eq_p/2, xa_be_leaf_sp_insts_eq_loop/4, xa_be_leaf_sp_raw_term_eq_p/2, xa_be_leaf_sp_verify/3, xa_be_leaf_sp_verify_recs/5, xa_be_leaf_sp_verify_cblks/7, xa_be_leaf_sp_term_eq_p/4, xa_be_leaf_sp_verify_caller/6, xa_be_leaf_sp_verify_cwalk/9, xa_be_leaf_sp_verify_blk_chain/8, xa_be_leaf_sp_enq_names/3, xa_be_leaf_splice_helpers/2, xa_be_leaf_sp_topo_loop/7]).
 
 %% Build `air-fn-name -> air-fn` map from a backend leaf index `idx` (`flbl -> (air-fn . mir-ir)`).
 xa_be_leaf_idx_fn_map(Idx) ->
@@ -180,8 +180,36 @@ xa_be_leaf_sp_args_match_p(Aops, Cparams, Vt) ->
         end
     end.
 
-%% True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
-%% non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+%% True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+%% single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
+xa_be_leaf_sp_ty_list(Rs, Acc) ->
+    case (Rs =:= nil orelse Rs =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xa_be_leaf_sp_ty_list(al_cdr(Rs), al_cons(al_str(al_car(Rs)), Acc))
+    end.
+
+xa_be_leaf_sp_dsts_match_rets_p(Ds, Rs) ->
+    case ((Ds =:= nil orelse Ds =:= []) andalso (Rs =:= nil orelse Rs =:= [])) of
+        true -> true;
+        false -> case ((Ds =:= nil orelse Ds =:= []) orelse (Rs =:= nil orelse Rs =:= [])) of
+            true -> nil;
+            false -> case (al_str(xa_air_v_dst_type(al_car(Ds))) =:= al_str(al_car(Rs))) of
+                true -> xa_be_leaf_sp_dsts_match_rets_p(al_cdr(Ds), al_cdr(Rs));
+                false -> nil
+            end
+        end
+    end.
+
+xa_be_leaf_sp_dsts_params(Ds, Acc) ->
+    case (Ds =:= nil orelse Ds =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            xa_be_leaf_sp_dsts_params(
+                al_cdr(Ds),
+                al_cons([xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), nil], Acc)
+            )
+    end.
+
 xa_be_leaf_sp_callee_ok_p(Callee, RootCaps, RootEff) ->
     At = xa_air_fn_attrs(Callee),
     Cc = xa_be_leaf_sp_mask(xa_air_fn_caps(Callee)),
@@ -189,7 +217,6 @@ xa_be_leaf_sp_callee_ok_p(Callee, RootCaps, RootEff) ->
     Rs = xa_air_fn_rets(Callee),
     Blks = xa_air_fn_blocks(Callee),
     ((is_list(Rs) andalso Rs =/= []) andalso
-        al_null(al_cdr(Rs)) andalso
         (xa_air_v_nblks(Blks) > 0) andalso
         (xa_be_x64_leaf_names(xa_air_fn_params(Callee), nil) =:= xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(Blks, 0)), nil)) andalso
         (not al_truthy(xa_air_v_has_attr_p(At, "privileged"))) andalso
@@ -211,16 +238,15 @@ xa_be_leaf_sp_call_callee(Ins, Fm, Vt, Rc, Re) ->
     end,
     case (al_truthy(Cfn) andalso
         (is_list(Ds) andalso Ds =/= []) andalso
-        al_null(al_cdr(Ds)) andalso
         al_truthy(xa_be_leaf_sp_callee_ok_p(Cfn, Rc, Re)) andalso
-        (al_str(xa_air_v_dst_type(al_car(Ds))) =:= al_str(al_car(xa_air_fn_rets(Cfn)))) andalso
+        al_truthy(xa_be_leaf_sp_dsts_match_rets_p(Ds, xa_air_fn_rets(Cfn))) andalso
         al_truthy(xa_be_leaf_sp_args_match_p(al_cdr(As), xa_air_fn_params(Cfn), Vt))) of
         true -> Cn;
         false -> nil
     end.
 
 %% Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil.
-xa_be_leaf_sp_tcall_callee(Tm, Fm, Vt, Rty, Rc, Re) ->
+xa_be_leaf_sp_tcall_callee(Tm, Fm, Vt, Rtys, Rc, Re) ->
     As = xa_air_term_args(Tm),
     Cn = xa_be_leaf_sp_callee_name(As),
     Cfn = case (al_truthy(Cn) andalso maps:is_key(Cn, Fm)) of
@@ -230,19 +256,19 @@ xa_be_leaf_sp_tcall_callee(Tm, Fm, Vt, Rty, Rc, Re) ->
     case (al_truthy(Cfn) andalso
         al_null(xa_air_v_get_attr(xa_air_term_attrs(Tm), "ret-guard")) andalso
         al_truthy(xa_be_leaf_sp_callee_ok_p(Cfn, Rc, Re)) andalso
-        (al_str(al_car(xa_air_fn_rets(Cfn))) =:= Rty) andalso
+        (xa_be_leaf_sp_ty_list(xa_air_fn_rets(Cfn), nil) =:= Rtys) andalso
         al_truthy(xa_be_leaf_sp_args_match_p(al_cdr(As), xa_air_fn_params(Cfn), Vt))) of
         true -> Cn;
         false -> nil
     end.
 
-%% Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+%% Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
 %% for function nm, or 'fail when its signature or block table is malformed.
 xa_be_leaf_sp_mk_frame(Nm, Fn) ->
     Frets = xa_air_fn_rets(Fn),
     Blks = xa_air_fn_blocks(Fn),
     Nb = xa_air_v_nblks(Blks),
-    Bidx = case ((is_list(Frets) andalso Frets =/= []) andalso al_null(al_cdr(Frets)) andalso (Nb > 0)) of
+    Bidx = case ((is_list(Frets) andalso Frets =/= []) andalso (Nb > 0)) of
         true -> xa_be_leaf_iv_cfg_names(Blks, 0, Nb, #{});
         false -> fail
     end,
@@ -255,7 +281,7 @@ xa_be_leaf_sp_mk_frame(Nm, Fn) ->
                 Blks,
                 Bidx,
                 xa_be_leaf_sp_val_tys(Fn),
-                al_str(al_car(Frets)),
+                xa_be_leaf_sp_ty_list(Frets, nil),
                 [0],
                 al_put(#{}, 0, true),
                 #{},
@@ -304,10 +330,14 @@ xa_be_leaf_sp_enq_refs(Rs, Bidx, Work, Seen) ->
 %% off the remainder of that block) or 'fail on any reachable cycle or ineligible call site.
 xa_be_leaf_sp_dag(RootFn, FnMap) ->
     Rnm = al_str(xa_air_fn_name(RootFn)),
+    Rrets = xa_air_fn_rets(RootFn),
     Rc = xa_be_leaf_sp_mask(xa_air_fn_caps(RootFn)),
     Re = xa_be_leaf_sp_mask(xa_air_fn_effects(RootFn)),
     Fm1 = al_put(FnMap, Rnm, RootFn),
-    Fr0 = xa_be_leaf_sp_mk_frame(Rnm, RootFn),
+    Fr0 = case ((is_list(Rrets) andalso Rrets =/= []) andalso al_null(al_cdr(Rrets))) of
+        true -> xa_be_leaf_sp_mk_frame(Rnm, RootFn);
+        false -> fail
+    end,
     case (Fr0 =:= fail) of
         true -> fail;
         false -> xa_be_leaf_sp_dfs([Fr0], Fm1, Rc, Re, al_put(#{}, Rnm, true), #{}, #{}, #{}, #{}, nil)
@@ -937,7 +967,7 @@ xa_be_leaf_sp_scan_blks(Wl, Smap, Used, K, Out, Recs) ->
                     true ->
                         xa_be_leaf_rb_mk(
                             Jn,
-                            [[xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), nil]],
+                            xa_be_leaf_sp_dsts_params(Ds, nil),
                             al_nth(2, Sp),
                             xa_be_leaf_rb_term(B),
                             case al_truthy(xa_be_leaf_rw_cold_p(B)) of
@@ -1316,7 +1346,7 @@ xa_be_leaf_sp_verify_blk_chain(Cn, Cb, Ois, Otm, Bm, Rmap, Exp, Urecs) ->
             case ((Rec =:= nil orelse Rec =:= []) orelse
                 (not al_truthy(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(Cb), Pre))) orelse
                 (not (is_list(Ds) andalso Ds =/= [])) orelse
-                (not al_null(al_cdr(Ds))) orelse
+                (not al_truthy(xa_be_leaf_sp_dsts_match_rets_p(Ds, xa_air_fn_rets(al_nth(1, Rec))))) orelse
                 (not (xa_be_leaf_sp_callee_name(As) =:= al_str(xa_air_fn_name(al_nth(1, Rec))))) orelse
                 (not (al_cdr(As) =:= al_nth(3, Rec))) orelse
                 al_null(al_nth(4, Rec))) of
@@ -1329,7 +1359,7 @@ xa_be_leaf_sp_verify_blk_chain(Cn, Cb, Ois, Otm, Bm, Rmap, Exp, Urecs) ->
                         false -> case ((not is_list(Cont)) orelse (not maps:is_key(Cont, Bm)) orelse maps:is_key(Cont, Exp)) of
                             true -> fail;
                             false -> Jb = maps:get(Cont, Bm, nil),
-                            case (not (xa_air_blk_params(Jb) =:= [[xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), nil]])) of
+                            case (not (xa_air_blk_params(Jb) =:= xa_be_leaf_sp_dsts_params(Ds, nil))) of
                                 true -> fail;
                                 false -> xa_be_leaf_sp_verify_blk_chain(Cont, Jb, Post, Otm, Bm, Rmap, al_put(Exp, Cont, true), Urecs1)
                             end

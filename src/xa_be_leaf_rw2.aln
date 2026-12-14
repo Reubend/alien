@@ -384,12 +384,14 @@
         ((and g found (not (equal (nth 0 g) (nth 0 found)))) 'fail)
         (t (xa-be-leaf-rw-u64-guard-ws ref pn (cdr ws) (if g g found)))))))
 
-;; Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+;; Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it.
 (def xa-be-leaf-rw-guard-fold-keep (ref g)
-  (let* ((h (xa-be-leaf-rw-blk ref (nth 0 g)))
-         (ok (nth 1 (xa-air-term-args (xa-be-leaf-rb-term h))))
-         (r1 (xa-be-leaf-rw-set-term ref (nth 0 g) (xa-air-mk-term "jump" (list ok) nil nil))))
-    (xa-be-leaf-rw-log (xa-be-leaf-rw-sweep (xa-be-leaf-rw-prune r1) (list (nth 4 g) (nth 3 g))) (list 'guard (nth 0 g)))))
+  (let ((h (xa-be-leaf-rw-blk ref (nth 0 g))))
+    (if (or (null h) (not (equal (xa-be-leaf-rw-top h) "br")))
+      ref
+      (let* ((ok (nth 1 (xa-air-term-args (xa-be-leaf-rb-term h))))
+             (r1 (xa-be-leaf-rw-set-term ref (nth 0 g) (xa-air-mk-term "jump" (list ok) nil nil))))
+        (xa-be-leaf-rw-log (xa-be-leaf-rw-sweep (xa-be-leaf-rw-prune r1) (list (nth 4 g) (nth 3 g))) (list 'guard (nth 0 g)))))))
 
 ;; Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only
 ;; reads are `(l.eq w 7)` / `(l.ne w 7)`), edge arguments into P, and `ret`. Returns the word names or 'fail.

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 70 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -190,8 +190,36 @@ pub fn xa_be_leaf_sp_args_match_p(aops: Val, cparams: Val, vt: Val) -> Val {
     }
 }
 
-/// True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
-/// non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+/// True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+/// single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
+pub fn xa_be_leaf_sp_ty_list(rs: Val, acc: Val) -> Val {
+    if rs.is_none() {
+        reverse(acc)
+    } else {
+        xa_be_leaf_sp_ty_list(tail(rs), cons(head(rs).to_string(), acc))
+    }
+}
+
+pub fn xa_be_leaf_sp_dsts_match_rets_p(ds: Val, rs: Val) -> Val {
+    if (ds.is_none() && rs.is_none()) {
+        true
+    } else if (ds.is_none() || rs.is_none()) {
+        None
+    } else if (xa_air_v_dst_type(head(ds)).to_string() == head(rs).to_string()) {
+        xa_be_leaf_sp_dsts_match_rets_p(tail(ds), tail(rs))
+    } else {
+        None
+    }
+}
+
+pub fn xa_be_leaf_sp_dsts_params(ds: Val, acc: Val) -> Val {
+    if ds.is_none() {
+        reverse(acc)
+    } else {
+        xa_be_leaf_sp_dsts_params(tail(ds), cons(vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None], acc))
+    }
+}
+
 pub fn xa_be_leaf_sp_callee_ok_p(callee: Val, root_caps: Val, root_eff: Val) -> Val {
     let at = xa_air_fn_attrs(callee);
     let cc = xa_be_leaf_sp_mask(xa_air_fn_caps(callee));
@@ -201,23 +229,20 @@ pub fn xa_be_leaf_sp_callee_ok_p(callee: Val, root_caps: Val, root_eff: Val) -> 
     (
         pairp(rs) &&
         (
-            tail(rs).is_none() &&
+            (xa_air_v_nblks(blks) > 0) &&
             (
-                (xa_air_v_nblks(blks) > 0) &&
+                (xa_be_x64_leaf_names(xa_air_fn_params(callee), None) == xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, 0)), None)) &&
                 (
-                    (xa_be_x64_leaf_names(xa_air_fn_params(callee), None) == xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, 0)), None)) &&
+                    (!(al_truthy(&(xa_air_v_has_attr_p(at, "privileged"))))) &&
                     (
-                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "privileged"))))) &&
+                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "no-tc"))))) &&
                         (
-                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "no-tc"))))) &&
+                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "noguard"))))) &&
                             (
-                                (!(al_truthy(&(xa_air_v_has_attr_p(at, "noguard"))))) &&
+                                (!(al_truthy(&(xa_air_v_has_attr_p(at, "var-results"))))) &&
                                 (
-                                    (!(al_truthy(&(xa_air_v_has_attr_p(at, "var-results"))))) &&
-                                    (
-                                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) &&
-                                        (((cc & root_caps) == cc) && ((ce & root_eff) == ce))
-                                    )
+                                    (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) &&
+                                    (((cc & root_caps) == cc) && ((ce & root_eff) == ce))
                                 )
                             )
                         )
@@ -236,9 +261,8 @@ pub fn xa_be_leaf_sp_call_callee(ins: Val, fm: Val, vt: Val, rc: Val, re: Val) -
     let cfn = (if (al_truthy(&(cn)) && fm.contains_key(cn)) { fm.get(cn) } else { None });
     if (al_truthy(&(cfn)) &&
         pairp(ds) &&
-        tail(ds).is_none() &&
         al_truthy(&(xa_be_leaf_sp_callee_ok_p(cfn, rc, re))) &&
-        (xa_air_v_dst_type(head(ds)).to_string() == head(xa_air_fn_rets(cfn)).to_string()) &&
+        al_truthy(&(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(cfn)))) &&
         al_truthy(&(xa_be_leaf_sp_args_match_p(tail(as_), xa_air_fn_params(cfn), vt)))) {
         cn
     } else {
@@ -247,14 +271,14 @@ pub fn xa_be_leaf_sp_call_callee(ins: Val, fm: Val, vt: Val, rc: Val, re: Val) -
 }
 
 /// Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil.
-pub fn xa_be_leaf_sp_tcall_callee(tm: Val, fm: Val, vt: Val, rty: Val, rc: Val, re: Val) -> Val {
+pub fn xa_be_leaf_sp_tcall_callee(tm: Val, fm: Val, vt: Val, rtys: Val, rc: Val, re: Val) -> Val {
     let as_ = xa_air_term_args(tm);
     let cn = xa_be_leaf_sp_callee_name(as_);
     let cfn = (if (al_truthy(&(cn)) && fm.contains_key(cn)) { fm.get(cn) } else { None });
     if (al_truthy(&(cfn)) &&
         (xa_air_v_get_attr(xa_air_term_attrs(tm), "ret-guard")).is_none() &&
         al_truthy(&(xa_be_leaf_sp_callee_ok_p(cfn, rc, re))) &&
-        (head(xa_air_fn_rets(cfn)).to_string() == rty) &&
+        (xa_be_leaf_sp_ty_list(xa_air_fn_rets(cfn), None) == rtys) &&
         al_truthy(&(xa_be_leaf_sp_args_match_p(tail(as_), xa_air_fn_params(cfn), vt)))) {
         cn
     } else {
@@ -262,13 +286,13 @@ pub fn xa_be_leaf_sp_tcall_callee(tm: Val, fm: Val, vt: Val, rty: Val, rc: Val, 
     }
 }
 
-/// Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+/// Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
 /// for function nm, or 'fail when its signature or block table is malformed.
 pub fn xa_be_leaf_sp_mk_frame(nm: Val, fn_: Val) -> Val {
     let frets = xa_air_fn_rets(fn_);
     let blks = xa_air_fn_blocks(fn_);
     let nb = xa_air_v_nblks(blks);
-    let bidx = if (pairp(frets) && tail(frets).is_none() && (nb > 0)) {
+    let bidx = if (pairp(frets) && (nb > 0)) {
         xa_be_leaf_iv_cfg_names(blks, 0, nb, HashMap::new())
     } else {
         sym("fail")
@@ -282,7 +306,7 @@ pub fn xa_be_leaf_sp_mk_frame(nm: Val, fn_: Val) -> Val {
             blks,
             bidx,
             xa_be_leaf_sp_val_tys(fn_),
-            head(frets).to_string(),
+            xa_be_leaf_sp_ty_list(frets, None),
             vec![0],
             map_put(HashMap::new(), 0, true),
             HashMap::new(),
@@ -321,10 +345,15 @@ pub fn xa_be_leaf_sp_enq_refs(rs: Val, bidx: Val, work: Val, seen: Val) -> Val {
 /// off the remainder of that block) or 'fail on any reachable cycle or ineligible call site.
 pub fn xa_be_leaf_sp_dag(root_fn: Val, fn_map: Val) -> Val {
     let rnm = xa_air_fn_name(root_fn).to_string();
+    let rrets = xa_air_fn_rets(root_fn);
     let rc = xa_be_leaf_sp_mask(xa_air_fn_caps(root_fn));
     let re = xa_be_leaf_sp_mask(xa_air_fn_effects(root_fn));
     let fm1 = map_put(fn_map, rnm, root_fn);
-    let fr0 = xa_be_leaf_sp_mk_frame(rnm, root_fn);
+    let fr0 = if (pairp(rrets) && tail(rrets).is_none()) {
+        xa_be_leaf_sp_mk_frame(rnm, root_fn)
+    } else {
+        sym("fail")
+    };
     if al_eq(fr0, sym("fail")) {
         sym("fail")
     } else {
@@ -765,7 +794,7 @@ pub fn xa_be_leaf_sp_scan_blks(wl: Val, smap: Val, used: Val, k: Val, out: Val, 
             let jb = if al_truthy(&(hr)) {
                 xa_be_leaf_rb_mk(
                     jn,
-                    vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None]],
+                    xa_be_leaf_sp_dsts_params(ds, None),
                     nth(2, sp),
                     xa_be_leaf_rb_term(b),
                     (if al_truthy(&(xa_be_leaf_rw_cold_p(b))) { vec!["cold"] } else { None })
@@ -1106,7 +1135,7 @@ pub fn xa_be_leaf_sp_verify_blk_chain(cn: Val, cb: Val, ois: Val, otm: Val, bm: 
         if (rec.is_none() ||
             (!(al_truthy(&(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(cb), pre))))) ||
             (!pairp(ds)) ||
-            (!tail(ds).is_none()) ||
+            (!(al_truthy(&(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(nth(1, rec))))))) ||
             (!(xa_be_leaf_sp_callee_name(as_) == (xa_air_fn_name(nth(1, rec))).to_string())) ||
             (!(tail(as_) == nth(3, rec))) ||
             (nth(4, rec)).is_none()) {
@@ -1120,7 +1149,7 @@ pub fn xa_be_leaf_sp_verify_blk_chain(cn: Val, cb: Val, ois: Val, otm: Val, bm: 
                 sym("fail")
             } else {
                 let jb = bm.get(cont);
-                if (!(xa_air_blk_params(jb) == vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None]])) {
+                if (!(xa_air_blk_params(jb) == xa_be_leaf_sp_dsts_params(ds, None))) {
                     sym("fail")
                 } else {
                     xa_be_leaf_sp_verify_blk_chain(cont, jb, post, otm, bm, rmap, map_put(exp, cont, true), urecs1)

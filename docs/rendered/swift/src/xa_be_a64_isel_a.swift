@@ -1139,7 +1139,7 @@ func xaBeA64EmitDivrem(_ opstr: Any?, _ d0Ty: Any?, _ dstXloc: Any?, _ opA: Any?
     let tmp0 = xaBeA64FrTmp0(fr)
     let tmp1 = xaBeA64FrTmp1(fr)
     let useS16A = (!(remP != nil) && !(sub64P != nil) && ag < 0 && aConstP != nil)
-    let useS17B = (!(remP != nil) && !(sub64P != nil) && bg < 0 && bConstP != nil)
+    let useS17B = (!(sub64P != nil) && bg < 0 && bConstP != nil)
     let ra = ({
         if (ag >= 0 && !(sub64P != nil)) {
             return ag

@@ -5164,10 +5164,12 @@ xa_be_x64_pp_st32_disps(Xs, M) ->
     end.
 
 %% Rule 24 helper: fuse `(135 t base disp)` + `(145 32 d t)` -> `(261 d base disp)` (`movsxd r64, dword [base+disp]`)
-%% when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls).
+%% when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls) and
+%% `base != 5` (`%rbp`), preserving Wave 4A-3 C-stack `raw-i32` `(135 t 5 disp) + (145 32 d t)` load pairs.
 % local
 xa_be_x64_pp_try_movsxd_rm32(Ins, R1, LtM, St32M, NoMvRetP) ->
     case ((not (is_list(R1) andalso R1 =/= [])) orelse
+        (al_nth(2, Ins) =:= 5) orelse
         ((not (St32M =:= nil orelse St32M =:= [])) andalso maps:is_key(al_nth(3, Ins), St32M))) of
         true -> nil;
         false ->

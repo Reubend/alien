@@ -1654,7 +1654,7 @@ fun xaBeLeafStLiveAdds(i: Any?, n: Any?, acc: Any?): Any? {
 
 fun xaBeLeafStSizeCases(): Any? {
     val c96 = xaBeLeafStChain(96L, 0L)
-    val f97 = xaBeLeafStFn(xaBeLeafStChainSrc(97L, 0L), "")
+    val f193 = xaBeLeafStFn(xaBeLeafStChainSrc(193L, 0L), "")
     val f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513L, 0L), "")
     val mdStrMod = (xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")).second
     val mdStrFn = xaAirModFuncs(mdStrMod).first
@@ -1685,23 +1685,23 @@ fun xaBeLeafStSizeCases(): Any? {
         listOf("w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2L, 2559L)), true),
         listOf("w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2L, 2560L), null),
         listOf(
-            "w4c-cap-post-95-live-blocks-accepted",
-            pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(47L), listOf(Pair("x", "i64")), "i64")),
+            "w4d-cap-post-191-live-blocks-accepted",
+            pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95L), listOf(Pair("x", "i64")), "i64")),
             true
         ),
         listOf(
-            "w4c-cap-post-97-live-blocks-declines",
-            xaBeLeafStUnify(xaBeLeafStBrchainSrc(48L), listOf(Pair("x", "i64")), "i64"),
+            "w4d-cap-post-193-live-blocks-declines",
+            xaBeLeafStUnify(xaBeLeafStBrchainSrc(96L), listOf(Pair("x", "i64")), "i64"),
             null
         ),
         listOf(
-            "w4c-cap-post-630-live-insts-accepted",
-            pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(630L), listOf(Pair("x", "i64")), "i64")),
+            "w4d-cap-post-1500-live-insts-accepted",
+            pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1500L), listOf(Pair("x", "i64")), "i64")),
             true
         ),
         listOf(
-            "w4c-cap-post-641-live-insts-declines",
-            xaBeLeafStUnify(xaBeLeafStLiveinstSrc(641L), listOf(Pair("x", "i64")), "i64"),
+            "w4d-cap-post-1537-live-insts-declines",
+            xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1537L), listOf(Pair("x", "i64")), "i64"),
             null
         ),
         listOf(
@@ -1714,7 +1714,7 @@ fun xaBeLeafStSizeCases(): Any? {
             xaBeLeafUnifyData(mdLiveFn, listOf(Pair("x", "i64")), "i64", mdLiveMd),
             null
         ),
-        listOf("r2-cap-size-ok-97-blocks", xaBeLeafUbSizeOkP(f97), null),
+        listOf("r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), null),
         listOf("w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), null),
         listOf(
             "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1727,7 +1727,7 @@ fun xaBeLeafStSizeCases(): Any? {
                 if (pairp(c96)) {
                     xaBeLeafUbVerifyFn(
                         xaBeLeafStFn(xaBeLeafStChainSrc(96L, 0L), ""),
-                        f97,
+                        f193,
                         listOf(Pair("x", "i64")),
                         "i64",
                         nth(2L, c96)

@@ -1,0 +1,226 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_w4d.aln
+;;; Wave 4D general-purpose Leaf C-ABI qualification & live parity fixture (all 8 targets).
+;;; Exercises:
+;;;   1. R5u64 closed-network u64 box/unbox + <0 + positive-divisor mod collapse:
+;;;      - `w4d_u64_mix_mod`: full 64-bit unsigned mix loop + unsigned mod into positive divisor (Tier 1 all targets)
+;;;      - `w4d_u64_mod7`: strength-reduced `(q << 3) - q` constant-divisor `dk = 2^3 - 1` mod (Tier 1 all targets)
+;;;      - `w4d_u64_mod9`: strength-reduced `(q << 3) + q` constant-divisor `dk = 2^3 + 1` mod (Tier 1 all targets)
+;;;      - `w4d_u64_mod_max`: wide `_c64_` materialized constant-divisor `dk = 2^60 - 1` mod (Tier 1 all targets)
+;;;   2. Multi-value exact-arity helper splicing + path-sensitive l.select u32-to-i32 narrowing:
+;;;      - `w4d_mv_pair_hash`: 2-return (values lo hi) helper + i32 pair store (Tier 1 all targets)
+;;;      - `w4d_mv_tri_split`: 3-return (values a b c) helper with Tier-2 overflow bailout (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;   3. Binary-search midpoint convexity + directional Cousot-Cousot widening:
+;;;      - `w4d_bsearch_u32`: lower-bound binary search over uint32_t[] (Tier 1 all targets)
+;;;   4. Checked relational implication (n > 0 => p >= 8) + non-negative mask-remainder:
+;;;      - `w4d_ptr_len_scan`: nullable (p, n) 8-byte chunk + byte tail scan (Tier 1 all targets)
+;;;   5. R1bt constant-BigInt tag-6 fold + read-only bigs PRE-safety:
+;;;      - `w4d_bigint_tag_bail`: fixnum fast path + BigInt fallback against 2^64 (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;   6. Raised 16-parameter framed C-stack limit:
+;;;      - `w4d_args_12_sum`: 12-argument framed scalar validator (Tier 1 all targets)
+;;;   7. Spilling register-arg leaf with early-exit guard & >96 post-unbox blocks:
+;;;      - `w4d_unrolled_diff`: 4x-unrolled int32 array diff into output buffers (Tier 1 all targets)
+;;;   8. Negative control & live NULL-pointer loop-implication regression:
+;;;      - `w4d_neg_u64_escape`: uncancelled full-width u64 returning BigInt (Tier 0 all targets)
+;;;      - `st2`: loop-local count `n = i - lim` with nullable backedge pointer `q` (Tier 2 POSIX/A64, Tier 0 Win64;
+;;;        must return `:on-error -77` on `st2(buf, NULL, 3)`, never SIGSEGV)
+
+;; 1. Closed-network full-64-bit unsigned mix loop + positive-divisor modulo (R5u64, Tier 1 all targets).
+(def- w4d-u64-mix-loop ((k i64) (h int)) -> int
+  (if (fx<= k 0)
+    h
+    (let* ((u1 (u64-xor h (u64-shr h 33)))
+           (u2 (u64* u1 (u64-or (u64-shl 4283543511 32) 3981806797)))
+           (u3 (u64-xor u2 (u64-shr u2 33))))
+      (w4d-u64-mix-loop (fx- k 1) u3))))
+
+(def w4d-u64-mix-mod ((seed int) (rounds int) (salt int)) -> int
+  (if (or (not (fixnump seed)) (not (fixnump rounds)) (not (fixnump salt))
+          (fx< rounds 0) (fx> rounds 16))
+    -1
+    (let ((h (w4d-u64-mix-loop rounds (u64-xor (u64+ seed salt) (u64-or (u64-shl 2654435769 32) 2135587861)))))
+      (if (< h 0) 0 (mod h 65521)))))
+(export-c "w4d_u64_mix_mod" w4d-u64-mix-mod ((seed i64) (rounds i64) (salt i64)) -> i64 :on-error -77)
+
+;; 2. 2-return multi-value helper splicing + u32->i32 select narrowing (Tier 1 all targets).
+(def- w4d-mv-pair-step ((a int) (b int)) -> (values int int)
+  (let* ((u0 (u64-xor a 14029467366897019727))
+         (u1 (u64* u0 (u64-or b 1)))
+         (u2 (u64-xor u1 (u64-shr u1 29)))
+         (lo (u64-and u2 4294967295))
+         (hi (u64-and (u64-shr u2 32) 4294967295)))
+    (values lo hi)))
+
+(def- w4d-u32-to-i32 ((v i64)) -> i64
+  (if (fx>= v 2147483648) (fx- v 4294967296) v))
+
+(def w4d-mv-pair-hash ((a int) (b int) (out-ptr int)) -> i64 (!ffi)
+  (if (or (= out-ptr 0) (not (fixnump a)) (not (fixnump b)))
+    -1
+    (bind (lo hi) (w4d-mv-pair-step a b)
+      (if (and (fixnump lo) (fixnump hi))
+        (progn
+          (ffi-write-i32 out-ptr 0 (w4d-u32-to-i32 lo))
+          (ffi-write-i32 out-ptr 4 (w4d-u32-to-i32 hi))
+          0)
+        -2))))
+(export-c "w4d_mv_pair_hash" w4d-mv-pair-hash ((a i64) (b i64) (out_ptr c-ptr)) -> i64 :on-error -77)
+
+;; 3. 3-return multi-value helper splicing with Tier-2 overflow bailout (Tier 2 POSIX/A64, Tier 0 Win64).
+(def- w4d-mv-tri-step ((x int)) -> (values int int int)
+  (let* ((q (/ x 100))
+         (r (mod x 100))
+         (s (+ q r)))
+    (values q r s)))
+
+(def w4d-mv-tri-split ((x int) (out-ptr int)) -> int (!ffi)
+  (if (= out-ptr 0)
+    -1
+    (bind (q r s) (w4d-mv-tri-step x)
+      (progn
+        (ffi-write-i64 out-ptr 0 q)
+        (ffi-write-i64 out-ptr 8 r)
+        s))))
+(export-c "w4d_mv_tri_split" w4d-mv-tri-split ((x i64) (out_ptr c-ptr)) -> i64 :on-error -77)
+
+;; 4. Lower-bound binary search over sorted uint32_t[] (midpoint convexity + directional widening, Tier 1 all targets).
+(def- w4d-bsearch-loop ((ptr int) (target i64) (lo i64) (hi i64)) -> i64 (!ffi)
+  (if (fx>= lo hi)
+    lo
+    (let* ((mid (fx+ lo (fxshr (fx- hi lo) 1)))
+           (mv (ffi-read-u32 ptr (fxshl mid 2))))
+      (if (fx< mv target)
+        (w4d-bsearch-loop ptr target (fx+ mid 1) hi)
+        (w4d-bsearch-loop ptr target lo mid)))))
+
+(def w4d-bsearch-u32 ((ptr int) (n int) (target int)) -> i64 (!ffi)
+  (if (or (= ptr 0) (not (fixnump n)) (not (fixnump target))
+          (fx<= n 0) (fx> n 1024) (fx< target 0) (fx> target 4294967295))
+    -1
+    (let ((last-val (ffi-read-u32 ptr (fxshl (fx- n 1) 2))))
+      (if (fx> target last-val)
+        n
+        (w4d-bsearch-loop ptr target 0 (fx- n 1))))))
+(export-c "w4d_bsearch_u32" w4d-bsearch-u32 ((ptr c-ptr) (n i64) (target i64)) -> i64 :on-error -77)
+
+;; 5. Nullable (p, n) 8-byte chunk + mask-remainder byte tail scan (imp + mask-rem, Tier 1 all targets).
+(def- w4d-scan-tail ((p int) (off i64) (n i64) (acc i64)) -> i64 (!ffi)
+  (if (fx>= off n)
+    acc
+    (let ((b (ffi-read-u8 p off)))
+      (w4d-scan-tail p (fx+ off 1) n (fxand (fx+ (fx* acc 33) b) 2147483647)))))
+
+(def- w4d-scan-chunks ((p int) (off i64) (end i64) (n i64) (acc i64)) -> i64 (!ffi)
+  (if (fx>= off end)
+    (if (fx= (fx- n end) 0)
+      acc
+      (w4d-scan-tail p end n acc))
+    (let* ((w0 (ffi-read-u32 p off))
+           (w1 (ffi-read-u32 p (fx+ off 4)))
+           (acc1 (fxand (fxxor (fx+ acc w0) (fxshl w1 1)) 2147483647)))
+      (w4d-scan-chunks p (fx+ off 8) end n acc1))))
+
+(def w4d-ptr-len-scan ((p int) (n int)) -> i64 (!ffi)
+  (cond
+    ((or (not (fixnump n)) (fx< n 0) (fx> n 65536) (and (= p 0) (fx> n 0)))
+     -1)
+    ((fx= n 0) 0)
+    (t (w4d-scan-chunks p 0 (fxand n -8) n 5381))))
+(export-c "w4d_ptr_len_scan" w4d-ptr-len-scan ((p c-ptr) (n i64)) -> i64 :on-error -77)
+
+;; 6. Constant-BigInt tag-6 branch fold (R1bt) + read-only bigs PRE-safety (Tier 2 POSIX/A64, Tier 0 Win64).
+(def w4d-bigint-tag-bail ((x int) (pct int)) -> i64
+  (if (or (not (fixnump pct)) (fx< pct 0) (fx> pct 100))
+    -1
+    (let* ((u (if (< x 0) (+ x 18446744073709551616) x))
+           (bucket (mod u 100)))
+      (if (< bucket pct) 1 0))))
+(export-c "w4d_bigint_tag_bail" w4d-bigint-tag-bail ((x i64) (pct i64)) -> i64 :on-error -77)
+
+;; 7. 12-argument framed C-stack scalar validator (raised 16-arg cap, Tier 1 all targets).
+(def w4d-args-12-sum ((a0 int) (a1 int) (a2 int) (a3 int) (a4 int) (a5 int)
+                      (a6 int) (a7 int) (a8 int) (a9 int) (a10 int) (a11 int)) -> i64
+  (if (and (fixnump a0) (fixnump a1) (fixnump a2) (fixnump a3) (fixnump a4) (fixnump a5)
+           (fixnump a6) (fixnump a7) (fixnump a8) (fixnump a9) (fixnump a10) (fixnump a11))
+    (let* ((s0 (fx+ (fx+ a0 a1) (fx+ a2 a3)))
+           (s1 (fx+ (fx+ a4 a5) (fx+ a6 a7)))
+           (s2 (fx+ (fx+ a8 a9) (fx+ a10 a11))))
+      (fxand (fx+ (fx+ s0 s1) s2) 2147483647))
+    -1))
+(export-c "w4d_args_12_sum" w4d-args-12-sum
+  ((a0 i64) (a1 i64) (a2 i64) (a3 i64) (a4 i64) (a5 i64)
+   (a6 i64) (a7 i64) (a8 i64) (a9 i64) (a10 i64) (a11 i64)) -> i64 :on-error -77)
+
+;; 8. 4x-unrolled int32 array diff (spilling register-arg leaf with early-exit guard & >96 post-unbox blocks, Tier 1).
+(def- w4d-diff-find4 ((a int) (b int) (off i64) (lim i64)) -> i64 (!ffi)
+  (cond
+    ((or (fx< off 0) (fx> off lim)) off)
+    ((not (fx= (ffi-read-i32 a off) (ffi-read-i32 b off))) off)
+    ((not (fx= (ffi-read-i32 a (fx+ off 4)) (ffi-read-i32 b (fx+ off 4))))
+     (fx+ off 4))
+    ((not (fx= (ffi-read-i32 a (fx+ off 8)) (ffi-read-i32 b (fx+ off 8))))
+     (fx+ off 8))
+    ((not (fx= (ffi-read-i32 a (fx+ off 12)) (ffi-read-i32 b (fx+ off 12))))
+     (fx+ off 12))
+    (t (w4d-diff-find4 a b (fx+ off 16) lim))))
+
+(def- w4d-diff-find1 ((a int) (b int) (off i64) (nb i64)) -> i64 (!ffi)
+  (cond
+    ((or (fx< off 0) (fx>= off nb)) nb)
+    ((not (fx= (ffi-read-i32 a off) (ffi-read-i32 b off))) off)
+    (t (w4d-diff-find1 a b (fx+ off 4) nb))))
+
+(def- w4d-diff-emit ((a int) (b int) (off i64) (lim i64) (nb i64)
+                     (out-pairs int) (cnt i64) (cap i64)) -> i64 (!ffi)
+  (if (or (fx< off 0) (fx>= off nb))
+    cnt
+    (let* ((d0 (if (fx<= off lim) (w4d-diff-find4 a b off lim) off))
+           (d (if (fx<= d0 lim) d0 (w4d-diff-find1 a b d0 nb))))
+      (cond
+        ((or (fx< d 0) (fx>= d nb)) cnt)
+        ((or (fx< cnt 0) (fx>= cnt cap)) -2)
+        (t
+         (let* ((woff (fxshl cnt 3))
+                (nv (ffi-read-i32 b d)))
+           (progn
+             (ffi-write-i32 out-pairs woff (fxshr d 2))
+             (ffi-write-i32 out-pairs (fx+ woff 4) nv)
+             (w4d-diff-emit a b (fx+ d 4) lim nb out-pairs (fx+ cnt 1) cap))))))))
+
+(def w4d-unrolled-diff ((n int) (a int) (b int) (out-pairs int)) -> i64 (!ffi)
+  (if (or (not (fixnump n)) (fx<= n 0) (fx> n 4096) (= a 0) (= b 0) (= out-pairs 0))
+    -1
+    (let* ((nb (fxshl n 2))
+           (lim (fx- nb 16)))
+      (w4d-diff-emit a b 0 lim nb out-pairs 0 n))))
+(export-c "w4d_unrolled_diff" w4d-unrolled-diff
+  ((n i64) (a c-ptr) (b c-ptr) (out_pairs c-ptr)) -> i64 :on-error -77)
+
+;; 9. Negative control: uncancelled full-width u64 escaping to return (BigInt allocation -> Tier 0 all targets).
+(def w4d-neg-u64-escape ((x int)) -> int
+  (let ((u (u64-xor x 11400714819323198485)))
+    (if (and (>= u 0) (< u 1152921504606846976)) u -3)))
+(export-c "w4d_neg_u64_escape" w4d-neg-u64-escape ((x i64)) -> i64 :on-error -77)
+
+;; 10. Loop-local count implication regression (Opus-R1-C1 / Sol-R1-H2): `n = i - lim` is defined inside the loop header
+;; and `q` is nullable on the backedge, so `imp` must NOT treat `p` as non-null at `(ffi-read-u8 p 0)` (Tier 2 / Tier 0,
+;; returning `:on-error -77` on `st2(buf, NULL, 3)` with zero SIGSEGV).
+(def- w4d-st2-scan ((p int) (q int) (i i64) (lim i64)) -> i64 (!ffi)
+  (let ((n (fx- i lim)))
+    (if (fx> n 0) (ffi-read-u8 p 0) (w4d-st2-scan q q (fx+ i 1) lim))))
+(def w4d-st2 ((p int) (q int) (lim int)) -> i64 (!ffi)
+  (if (or (= p 0) (not (fixnump lim)) (fx< lim 0) (fx> lim 100)) -1 (w4d-st2-scan p q 0 lim)))
+(export-c "st2" w4d-st2 ((p c-ptr) (q c-ptr) (lim i64)) -> i64 :on-error -77)
+
+;; 11. Round-3 Opus-R2-M1 constant-divisor `-O2` fast-arm shapes: `(q << 3) - q` (dk = 7), `(q << 3) + q` (dk = 9),
+;; and wide `_c64_` materialized divisor `dk = 2^60 - 1` (all Tier 1 across all 8 targets).
+(def w4d-u64-mod7 ((x int)) -> int
+  (mod (u64-xor x 11400714819323198485) 7))
+(export-c "w4d_u64_mod7" w4d-u64-mod7 ((x u64)) -> i64 :on-error -77)
+
+(def w4d-u64-mod9 ((x int)) -> int
+  (mod (u64-xor x 11400714819323198485) 9))
+(export-c "w4d_u64_mod9" w4d-u64-mod9 ((x u64)) -> i64 :on-error -77)
+
+(def w4d-u64-mod-max ((x int)) -> int
+  (mod (u64-xor x 11400714819323198485) 1152921504606846975))
+(export-c "w4d_u64_mod_max" w4d-u64-mod-max ((x u64)) -> i64 :on-error -77)

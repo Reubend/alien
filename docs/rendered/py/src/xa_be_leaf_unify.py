@@ -51,6 +51,8 @@ def xa_be_leaf_ub_step(ref, step):
         return xa_be_leaf_rw_r1(ref0, a)
     elif al_eq(rule, sym("r1b")):
         return xa_be_leaf_rw_r1b(ref0, a)
+    elif al_eq(rule, sym("r1bt")):
+        return xa_be_leaf_rw_r1bt(ref0, a)
     elif al_eq(rule, sym("r2")):
         return xa_be_leaf_rw_r2(ref0, a)
     elif al_eq(rule, sym("r2z")):
@@ -63,6 +65,8 @@ def xa_be_leaf_ub_step(ref, step):
         return xa_be_leaf_rw_r5(ref0, a)
     elif al_eq(rule, sym("r5u")):
         return xa_be_leaf_rw_r5u(ref0, a)
+    elif al_eq(rule, sym("r5u64")):
+        return xa_be_leaf_rw_r5u64(ref0)
     elif al_eq(rule, sym("r5f")):
         return xa_be_leaf_rw_r5f(ref0)
     elif al_eq(rule, sym("r6")):
@@ -253,7 +257,7 @@ def xa_be_leaf_ub_r5u_cands(ref, ns, acc):
 def xa_be_leaf_ub_r5u_is(is_, acc):
     if (is_ is None):
         return acc
-    elif (al_equal(xa_be_leaf_rw_rt_sym(head(is_)), "rt_w1d_u64_to_val") and
+    elif (al_truthy(xa_be_leaf_rw_u64_box_sym_p(xa_be_leaf_rw_rt_sym(head(is_)))) and
         al_equal(xa_be_leaf_rw_dty(head(is_)), "val")):
         return xa_be_leaf_ub_r5u_is(tail(is_), cons(xa_be_leaf_rw_d0(head(is_)), acc))
     else:
@@ -513,7 +517,12 @@ def xa_be_leaf_ub_round(s, r):
         if (al_len((nth(0, s1)).get("bigs")) > 0)
         else s1
     )
-    s2 = xa_be_leaf_ub_try_each(s1b, r, sym("r3"), xa_be_leaf_ub_r3_cands(nth(0, s1b)))
+    s1bt = (
+        xa_be_leaf_ub_try_each(s1b, r, sym("r1bt"), xa_be_leaf_ub_blks_by_top(nth(0, s1b), (nth(0, s1b)).get("order"), "br"))
+        if (al_len((nth(0, s1b)).get("bigs")) > 0)
+        else s1b
+    )
+    s2 = xa_be_leaf_ub_try_each(s1bt, r, sym("r3"), xa_be_leaf_ub_r3_cands(nth(0, s1bt)))
     s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), xa_be_leaf_ub_r3w_cands(nth(0, s2)))
     s3 = (
         xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"))
@@ -521,7 +530,12 @@ def xa_be_leaf_ub_round(s, r):
         else s2w
     )
     s3u = xa_be_leaf_ub_try_each(s3, r, sym("r5u"), xa_be_leaf_ub_r5u_cands(nth(0, s3), (nth(0, s3)).get("order"), None))
-    s4 = xa_be_leaf_ub_try_each(s3u, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3u), (nth(0, s3u)).get("order"), ["l.select"], "val", None))
+    s3u64 = (
+        xa_be_leaf_ub_try(s3u, [r, sym("r5u64")])
+        if pairp(xa_be_leaf_ub_r5u_cands(nth(0, s3u), (nth(0, s3u)).get("order"), None))
+        else s3u
+    )
+    s4 = xa_be_leaf_ub_try_each(s3u64, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3u64), (nth(0, s3u64)).get("order"), ["l.select"], "val", None))
     s4b = (
         xa_be_leaf_ub_try(s4, [r, sym("r7b")])
         if al_truthy(xa_be_leaf_ub_has_bool_seed_p(nth(0, s4)))
@@ -640,17 +654,17 @@ def xa_be_leaf_ub_ic_loop(ref, ns, entry, pc, acc):
 def xa_be_leaf_ub_rounds(s, r, cap, prev_ir):
     s1 = xa_be_leaf_ub_round(s, r)
     s2 = (
-        xa_be_leaf_ub_merge(s1, r, 4)
-        if (al_num_eq(r, 1) and
+        xa_be_leaf_ub_merge(s1, r, 16)
+        if ((r <= 4) and
             al_truthy(nth(2, s1)) and
             (nth(3, s1) > 0) and
-            (xa_list_len((nth(0, s1)).get("order")) > xa_be_leaf_ub_max_blks()))
+            (xa_list_len((nth(0, s1)).get("order")) > 96))
         else s1
     )
     ref2 = nth(0, s2)
     cur_ir = xa_be_leaf_ub_irred_count(ref2)
     maxb = xa_be_leaf_ub_max_blks()
-    over_bail = al_bool((xa_be_leaf_ub_count_bails(ref2, ref2.get("order"), 0) >= maxb))
+    over_bail = al_bool((xa_be_leaf_ub_count_bails(ref2, ref2.get("order"), 0) >= 96))
     stalled = (
         al_bool((r >= 3)) and
         (
@@ -668,7 +682,12 @@ def xa_be_leaf_ub_rounds(s, r, cap, prev_ir):
 # Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 # `u32` stripping / witnessed `nz`, and dead-code removal.
 def xa_be_leaf_ub_finish(s, f):
-    s0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(map_put(nth(0, s), "round", f)), nth(1, s), None, nth(3, s)])
+    sm = (
+        xa_be_leaf_ub_merge(s, f, 16)
+        if ((nth(3, s) > 0) and (xa_list_len((nth(0, s)).get("order")) > xa_be_leaf_ub_max_blks()))
+        else s
+    )
+    s0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(map_put(nth(0, sm), "round", f)), nth(1, sm), None, nth(3, sm)])
     s1 = xa_be_leaf_ub_try_each(s0, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "ret"))
     s2 = xa_be_leaf_ub_try(s1, [f, sym("r6final")])
     s2w = xa_be_leaf_ub_warm(s2)
@@ -1142,6 +1161,15 @@ def xa_be_leaf_ub_eff_replay(es, em, r8):
                 return sym("fail")
             else:
                 return xa_be_leaf_ub_eff_replay(tail(es), map_del(map_put(em, nth(1, e), xa_append_fast(em.get(nth(1, e)), em.get(nth(2, e)))), nth(2, e)), r8)
+        elif al_eq(tag, sym("r5u64add")):
+            bn = (nth(1, e) if pairp(tail(e)) else None)
+            if (not (al_num_eq(xa_list_len(e), 5) and
+                al_equal(nth(3, e), "l.urem") and
+                al_eq(nth(4, e), sym("add")) and
+                (bn in em))):
+                return sym("fail")
+            else:
+                return xa_be_leaf_ub_eff_replay(tail(es), map_put(em, bn, xa_append_fast(em.get(bn), [cons("l.urem", nth(2, e))])), r8)
         elif (pairp(e) and al_num_eq(xa_list_len(e), 4) and al_truthy(xa_be_leaf_rw_effect_op_p(nth(3, e)))):
             bn = nth(1, e)
             it = cons(nth(3, e), nth(2, e))
@@ -1436,10 +1464,10 @@ def xa_be_leaf_ub_pre_max_insts():
     return 2560
 
 def xa_be_leaf_ub_max_blks():
-    return 96
+    return 192
 
 def xa_be_leaf_ub_max_insts():
-    return 640
+    return 1536
 
 def xa_be_leaf_ub_ninsts(bs, i, n, acc):
     if (i >= n):

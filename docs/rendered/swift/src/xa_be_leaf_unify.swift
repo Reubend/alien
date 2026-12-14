@@ -17,6 +17,8 @@ func xaBeLeafUbStep(_ ref: Any?, _ step: Any?) -> Any? {
         return xaBeLeafRwR1(ref0, a)
     } else if rule == "r1b" {
         return xaBeLeafRwR1b(ref0, a)
+    } else if rule == "r1bt" {
+        return xaBeLeafRwR1bt(ref0, a)
     } else if rule == "r2" {
         return xaBeLeafRwR2(ref0, a)
     } else if rule == "r2z" {
@@ -29,6 +31,8 @@ func xaBeLeafUbStep(_ ref: Any?, _ step: Any?) -> Any? {
         return xaBeLeafRwR5(ref0, a)
     } else if rule == "r5u" {
         return xaBeLeafRwR5u(ref0, a)
+    } else if rule == "r5u64" {
+        return xaBeLeafRwR5u64(ref0)
     } else if rule == "r5f" {
         return xaBeLeafRwR5f(ref0)
     } else if rule == "r6" {
@@ -238,7 +242,7 @@ func xaBeLeafUbR5uCands(_ ref: Any?, _ ns: Any?, _ acc: Any?) -> Any? {
 func xaBeLeafUbR5uIs(_ `is`: Any?, _ acc: Any?) -> Any? {
     if `is` == nil {
         return acc
-    } else if (xaBeLeafRwRtSym(`is`.0) == "rt_w1d_u64_to_val" && xaBeLeafRwDty(`is`.0) == "val") {
+    } else if (xaBeLeafRwU64BoxSymP(xaBeLeafRwRtSym(`is`.0)) != nil && xaBeLeafRwDty(`is`.0) == "val") {
         return xaBeLeafUbR5uIs(`is`.1, (xaBeLeafRwD0(`is`.0), acc))
     } else {
         return xaBeLeafUbR5uIs(`is`.1, acc)
@@ -558,15 +562,28 @@ func xaBeLeafUbRound(_ s: Any?, _ r: Any?) -> Any? {
         xaBeLeafUbR1Cands(xaBeLeafUbBlksByTop(nth(0, s0), (nth(0, s0))["order"], "br"), km, nil)
     )
     let s1b = (Int64(((nth(0, s1))["bigs"]).count) > 0 ? xaBeLeafUbTryEach(s1, r, "r1b", xaBeLeafUbBlksByTop(nth(0, s1), (nth(0, s1))["order"], "br")) : s1)
-    let s2 = xaBeLeafUbTryEach(s1b, r, "r3", xaBeLeafUbR3Cands(nth(0, s1b)))
+    let s1bt = ({
+        if Int64(((nth(0, s1b))["bigs"]).count) > 0 {
+            return xaBeLeafUbTryEach(
+                s1b,
+                r,
+                "r1bt",
+                xaBeLeafUbBlksByTop(nth(0, s1b), (nth(0, s1b))["order"], "br")
+            )
+        } else {
+            return s1b
+        }
+    }())
+    let s2 = xaBeLeafUbTryEach(s1bt, r, "r3", xaBeLeafUbR3Cands(nth(0, s1bt)))
     let s2w = xaBeLeafUbTryEach(s2, r, "r3w", xaBeLeafUbR3wCands(nth(0, s2)))
     let s3 = ((nth(0, s2w))["cret"] == "u64" ? xaBeLeafUbTryEach(s2w, r, "r5", xaBeLeafUbBlksByTop(nth(0, s2w), (nth(0, s2w))["order"], "ret")) : s2w)
     let s3u = xaBeLeafUbTryEach(s3, r, "r5u", xaBeLeafUbR5uCands(nth(0, s3), (nth(0, s3))["order"], nil))
+    let s3u64 = (pairp(xaBeLeafUbR5uCands(nth(0, s3u), (nth(0, s3u))["order"], nil)) ? xaBeLeafUbTry(s3u, [r, "r5u64"]) : s3u)
     let s4 = xaBeLeafUbTryEach(
-        s3u,
+        s3u64,
         r,
         "r7",
-        xaBeLeafUbInstsWhere(nth(0, s3u), (nth(0, s3u))["order"], ["l.select"], "val", nil)
+        xaBeLeafUbInstsWhere(nth(0, s3u64), (nth(0, s3u64))["order"], ["l.select"], "val", nil)
     )
     let s4b = ((xaBeLeafUbHasBoolSeedP(nth(0, s4))) != nil ? xaBeLeafUbTry(s4, [r, "r7b"]) : s4)
     let s5 = ((xaBeLeafUbHasF64BoxP(nth(0, s4b))) != nil ? xaBeLeafUbTry(s4b, [r, "r5f"]) : s4b)
@@ -657,20 +674,11 @@ func xaBeLeafUbIcLoop(_ ref: Any?, _ ns: Any?, _ entry: Any?, _ pc: Any?, _ acc:
 /// cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 func xaBeLeafUbRounds(_ s: Any?, _ r: Any?, _ cap: Any?, _ prevIr: Any?) -> Any? {
     let s1 = xaBeLeafUbRound(s, r)
-    let s2 = ({
-        if (r == 1 &&
-            (nth(2, s1)) != nil &&
-            nth(3, s1) > 0 &&
-            xaListLen((nth(0, s1))["order"]) > xaBeLeafUbMaxBlks()) {
-            return xaBeLeafUbMerge(s1, r, 4)
-        } else {
-            return s1
-        }
-    }())
+    let s2 = ((r <= 4 && (nth(2, s1)) != nil && nth(3, s1) > 0 && xaListLen((nth(0, s1))["order"]) > 96) ? xaBeLeafUbMerge(s1, r, 16) : s1)
     let ref2 = nth(0, s2)
     let curIr = xaBeLeafUbIrredCount(ref2)
     let maxb = xaBeLeafUbMaxBlks()
-    let overBail = xaBeLeafUbCountBails(ref2, ref2["order"], 0) >= maxb
+    let overBail = xaBeLeafUbCountBails(ref2, ref2["order"], 0) >= 96
     let stalled = (r >= 3 && curIr > (2 * maxb) && (4 * (prevIr - curIr)) < (prevIr - maxb))
     if (overBail != nil || stalled != nil) {
         return ([ref2, nth(1, s2), nth(2, s2), 0], r)
@@ -684,12 +692,13 @@ func xaBeLeafUbRounds(_ s: Any?, _ r: Any?, _ cap: Any?, _ prevIr: Any?) -> Any?
 /// Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 /// `u32` stripping / witnessed `nz`, and dead-code removal.
 func xaBeLeafUbFinish(_ s: Any?, _ f: Any?) -> Any? {
+    let sm = ((nth(3, s) > 0 && xaListLen((nth(0, s))["order"]) > xaBeLeafUbMaxBlks()) ? xaBeLeafUbMerge(s, f, 16) : s)
     let s0 = xaBeLeafUbWarm(
         [
-            xaBeLeafRwDirty((nth(0, s)).merging(["round": f]) { _, new in new }),
-            nth(1, s),
+            xaBeLeafRwDirty((nth(0, sm)).merging(["round": f]) { _, new in new }),
+            nth(1, sm),
             nil,
-            nth(3, s)
+            nth(3, sm)
         ]
     )
     let s1 = xaBeLeafUbTryEach(s0, f, "r6", xaBeLeafUbBlksByTop(nth(0, s0), (nth(0, s0))["order"], "ret"))
@@ -1183,6 +1192,20 @@ func xaBeLeafUbEffReplay(_ es: Any?, _ em: Any?, _ r8: Any?) -> Any? {
                     r8
                 )
             }
+        } else if tag == "r5u64add" {
+            let bn = (pairp(e.1) ? nth(1, e) : nil)
+            if !(xaListLen(e) == 5 &&
+                nth(3, e) == "l.urem" &&
+                nth(4, e) == "add" &&
+                (em.index(forKey: bn) != nil)) {
+                return "fail"
+            } else {
+                return xaBeLeafUbEffReplay(
+                    es.1,
+                    em.merging([bn: xaAppendFast(em[bn], [("l.urem", nth(2, e))])]) { _, new in new },
+                    r8
+                )
+            }
         } else if (pairp(e) && xaListLen(e) == 4 && (xaBeLeafRwEffectOpP(nth(3, e))) != nil) {
             let bn = nth(1, e)
             let it = (nth(3, e), nth(2, e))
@@ -1519,11 +1542,11 @@ func xaBeLeafUbPreMaxInsts() -> Any? {
 }
 
 func xaBeLeafUbMaxBlks() -> Any? {
-    return 96
+    return 192
 }
 
 func xaBeLeafUbMaxInsts() -> Any? {
-    return 640
+    return 1536
 }
 
 func xaBeLeafUbNinsts(_ bs: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {

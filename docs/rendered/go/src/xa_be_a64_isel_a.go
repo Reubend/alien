@@ -1491,12 +1491,7 @@ func xaBeA64EmitDivrem(opstr any, d0Ty any, dstXloc any, opA any, opB any, attrs
 			return alAnd((!alTruthy(sub64P)), func() any { return alAnd((ag < 0), func() any { return aConstP }) })
 		},
 	)
-	useS17B := alAnd(
-		(!alTruthy(remP)),
-		func() any {
-			return alAnd((!alTruthy(sub64P)), func() any { return alAnd((bg < 0), func() any { return bConstP }) })
-		},
-	)
+	useS17B := alAnd((!alTruthy(sub64P)), func() any { return alAnd((bg < 0), func() any { return bConstP }) })
 	ra := func() any {
 		if ((ag >= 0) && (!alTruthy(sub64P))) {
 			return ag

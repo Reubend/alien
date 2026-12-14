@@ -1642,13 +1642,9 @@ xa_be_a64_emit_divrem(Opstr, D0Ty, DstXloc, OpA, OpB, Attrs, LocMap, Vmap, Fr, D
             end;
         false -> nil
     end,
-    UseS17B = case (not al_truthy(RemP)) of
+    UseS17B = case (not al_truthy(Sub64P)) of
         true ->
-            case (not al_truthy(Sub64P)) of
-                true ->
-                    case (Bg < 0) of true -> BConstP; false -> nil end;
-                false -> nil
-            end;
+            case (Bg < 0) of true -> BConstP; false -> nil end;
         false -> nil
     end,
     Ra = case ((Ag >= 0) andalso (not al_truthy(Sub64P))) of

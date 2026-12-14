@@ -1198,7 +1198,7 @@ export function xaBeA64EmitDivrem(opstr: unknown, d0Ty: unknown, dstXloc: unknow
   const tmp0 = xaBeA64FrTmp0(fr);
   const tmp1 = xaBeA64FrTmp1(fr);
   const useS16A = ((!al_truthy(remP)) ? ((!al_truthy(sub64P)) ? ((ag < 0n) ? aConstP : null) : null) : null);
-  const useS17B = ((!al_truthy(remP)) ? ((!al_truthy(sub64P)) ? ((bg < 0n) ? bConstP : null) : null) : null);
+  const useS17B = ((!al_truthy(sub64P)) ? ((bg < 0n) ? bConstP : null) : null);
   const ra = (((ag >= 0n) && (!al_truthy(sub64P))) ? ag : (al_truthy(useS16A) ? 16n : t0));
   const rb = (((bg >= 0n) && (!al_truthy(sub64P))) ? bg : (al_truthy(useS17B) ? 17n : t1));
   const saveT0 = (al_bool((!(ra === ag))) && al_bool((!al_truthy(useS16A))));

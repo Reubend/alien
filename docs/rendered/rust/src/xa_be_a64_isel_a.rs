@@ -1256,11 +1256,7 @@ pub fn xa_be_a64_emit_divrem(opstr: Val, d0_ty: Val, dst_xloc: Val, op_a: Val, o
     } else {
         None
     };
-    let use_s17_b = if (!al_truthy(&(rem_p))) {
-        (if (!al_truthy(&(sub64_p))) { (if (bg < 0) { b_const_p } else { None }) } else { None })
-    } else {
-        None
-    };
+    let use_s17_b = (if (!al_truthy(&(sub64_p))) { (if (bg < 0) { b_const_p } else { None }) } else { None });
     let ra = (if ((ag >= 0) && (!al_truthy(&(sub64_p)))) { ag } else { (if al_truthy(&(use_s16_a)) { 16 } else { t0 }) });
     let rb = (if ((bg >= 0) && (!al_truthy(&(sub64_p)))) { bg } else { (if al_truthy(&(use_s17_b)) { 17 } else { t1 }) });
     let save_t0 = ((!(ra == ag)) && (!al_truthy(&(use_s16_a))));

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 67 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 70 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -176,8 +176,30 @@ def xa_be_leaf_sp_args_match_p(aops, cparams, vt):
     else:
         return None
 
-# True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
-# non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+# True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+# single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
+def xa_be_leaf_sp_ty_list(rs, acc):
+    if (rs is None):
+        return reverse(acc)
+    else:
+        return xa_be_leaf_sp_ty_list(tail(rs), cons(str(head(rs)), acc))
+
+def xa_be_leaf_sp_dsts_match_rets_p(ds, rs):
+    if ((ds is None) and (rs is None)):
+        return True
+    elif ((ds is None) or (rs is None)):
+        return None
+    elif al_equal(str(xa_air_v_dst_type(head(ds))), str(head(rs))):
+        return xa_be_leaf_sp_dsts_match_rets_p(tail(ds), tail(rs))
+    else:
+        return None
+
+def xa_be_leaf_sp_dsts_params(ds, acc):
+    if (ds is None):
+        return reverse(acc)
+    else:
+        return xa_be_leaf_sp_dsts_params(tail(ds), cons([xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None], acc))
+
 def xa_be_leaf_sp_callee_ok_p(callee, root_caps, root_eff):
     at = xa_air_fn_attrs(callee)
     cc = xa_be_leaf_sp_mask(xa_air_fn_caps(callee))
@@ -187,23 +209,20 @@ def xa_be_leaf_sp_callee_ok_p(callee, root_caps, root_eff):
     return (
         pairp(rs) and
         (
-            al_bool((tail(rs) is None)) and
+            al_bool((xa_air_v_nblks(blks) > 0)) and
             (
-                al_bool((xa_air_v_nblks(blks) > 0)) and
+                al_equal(xa_be_x64_leaf_names(xa_air_fn_params(callee), None), xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, 0)), None)) and
                 (
-                    al_equal(xa_be_x64_leaf_names(xa_air_fn_params(callee), None), xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, 0)), None)) and
+                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "privileged")))) and
                     (
-                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "privileged")))) and
+                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) and
                         (
-                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) and
+                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "noguard")))) and
                             (
-                                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "noguard")))) and
+                                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "var-results")))) and
                                 (
-                                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "var-results")))) and
-                                    (
-                                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "entry")))) and
-                                        (al_bool(al_num_eq((cc & root_caps), cc)) and al_bool(al_num_eq((ce & root_eff), ce)))
-                                    )
+                                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "entry")))) and
+                                    (al_bool(al_num_eq((cc & root_caps), cc)) and al_bool(al_num_eq((ce & root_eff), ce)))
                                 )
                             )
                         )
@@ -221,39 +240,34 @@ def xa_be_leaf_sp_call_callee(ins, fm, vt, rc, re):
     cfn = (fm.get(cn) if (al_truthy(cn) and (cn in fm)) else None)
     if (al_truthy(cfn) and
         pairp(ds) and
-        (tail(ds) is None) and
         al_truthy(xa_be_leaf_sp_callee_ok_p(cfn, rc, re)) and
-        al_equal(str(xa_air_v_dst_type(head(ds))), str(head(xa_air_fn_rets(cfn)))) and
+        al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(cfn))) and
         al_truthy(xa_be_leaf_sp_args_match_p(tail(as_), xa_air_fn_params(cfn), vt))):
         return cn
     else:
         return None
 
 # Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil.
-def xa_be_leaf_sp_tcall_callee(tm, fm, vt, rty, rc, re):
+def xa_be_leaf_sp_tcall_callee(tm, fm, vt, rtys, rc, re):
     as_ = xa_air_term_args(tm)
     cn = xa_be_leaf_sp_callee_name(as_)
     cfn = (fm.get(cn) if (al_truthy(cn) and (cn in fm)) else None)
     if (al_truthy(cfn) and
         (xa_air_v_get_attr(xa_air_term_attrs(tm), "ret-guard") is None) and
         al_truthy(xa_be_leaf_sp_callee_ok_p(cfn, rc, re)) and
-        al_equal(str(head(xa_air_fn_rets(cfn))), rty) and
+        al_equal(xa_be_leaf_sp_ty_list(xa_air_fn_rets(cfn), None), rtys) and
         al_truthy(xa_be_leaf_sp_args_match_p(tail(as_), xa_air_fn_params(cfn), vt))):
         return cn
     else:
         return None
 
-# Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+# Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
 # for function nm, or 'fail when its signature or block table is malformed.
 def xa_be_leaf_sp_mk_frame(nm, fn):
     frets = xa_air_fn_rets(fn)
     blks = xa_air_fn_blocks(fn)
     nb = xa_air_v_nblks(blks)
-    bidx = (
-        xa_be_leaf_iv_cfg_names(blks, 0, nb, {})
-        if (pairp(frets) and (tail(frets) is None) and (nb > 0))
-        else sym("fail")
-    )
+    bidx = (xa_be_leaf_iv_cfg_names(blks, 0, nb, {}) if (pairp(frets) and (nb > 0)) else sym("fail"))
     if al_eq(bidx, sym("fail")):
         return sym("fail")
     else:
@@ -263,7 +277,7 @@ def xa_be_leaf_sp_mk_frame(nm, fn):
             blks,
             bidx,
             xa_be_leaf_sp_val_tys(fn),
-            str(head(frets)),
+            xa_be_leaf_sp_ty_list(frets, None),
             [0],
             map_put({}, 0, True),
             {},
@@ -296,10 +310,15 @@ def xa_be_leaf_sp_enq_refs(rs, bidx, work, seen):
 # off the remainder of that block) or 'fail on any reachable cycle or ineligible call site.
 def xa_be_leaf_sp_dag(root_fn, fn_map):
     rnm = str(xa_air_fn_name(root_fn))
+    rrets = xa_air_fn_rets(root_fn)
     rc = xa_be_leaf_sp_mask(xa_air_fn_caps(root_fn))
     re = xa_be_leaf_sp_mask(xa_air_fn_effects(root_fn))
     fm1 = map_put(fn_map, rnm, root_fn)
-    fr0 = xa_be_leaf_sp_mk_frame(rnm, root_fn)
+    fr0 = (
+        xa_be_leaf_sp_mk_frame(rnm, root_fn)
+        if (pairp(rrets) and (tail(rrets) is None))
+        else sym("fail")
+    )
     if al_eq(fr0, sym("fail")):
         return sym("fail")
     else:
@@ -675,7 +694,7 @@ def xa_be_leaf_sp_scan_blks(wl, smap, used, k, out, recs):
             jb = (
                 xa_be_leaf_rb_mk(
                     jn,
-                    [[xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None]],
+                    xa_be_leaf_sp_dsts_params(ds, None),
                     nth(2, sp),
                     xa_be_leaf_rb_term(b),
                     (["cold"] if al_truthy(xa_be_leaf_rw_cold_p(b)) else None)
@@ -976,7 +995,7 @@ def xa_be_leaf_sp_verify_blk_chain(cn, cb, ois, otm, bm, rmap, exp, urecs):
         if ((rec is None) or
             (not al_truthy(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(cb), pre))) or
             (not pairp(ds)) or
-            (not (tail(ds) is None)) or
+            (not al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(nth(1, rec))))) or
             (not al_equal(xa_be_leaf_sp_callee_name(as_), str(xa_air_fn_name(nth(1, rec))))) or
             (not al_equal(tail(as_), nth(3, rec))) or
             (nth(4, rec) is None)):
@@ -990,7 +1009,7 @@ def xa_be_leaf_sp_verify_blk_chain(cn, cb, ois, otm, bm, rmap, exp, urecs):
                 return sym("fail")
             else:
                 jb = bm.get(cont)
-                if (not al_equal(xa_air_blk_params(jb), [[xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), None]])):
+                if (not al_equal(xa_air_blk_params(jb), xa_be_leaf_sp_dsts_params(ds, None))):
                     return sym("fail")
                 else:
                     return xa_be_leaf_sp_verify_blk_chain(cont, jb, post, otm, bm, rmap, map_put(exp, cont, True), urecs1)

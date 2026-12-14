@@ -853,15 +853,19 @@ xa_be_leaf_rw_u64_guard_ws(Ref, Pn, Ws, Found) ->
             end
     end.
 
-%% Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+%% Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it.
 xa_be_leaf_rw_guard_fold_keep(Ref, G) ->
     H = xa_be_leaf_rw_blk(Ref, al_nth(0, G)),
-    Ok = al_nth(1, xa_air_term_args(xa_be_leaf_rb_term(H))),
-    R1 = xa_be_leaf_rw_set_term(Ref, al_nth(0, G), xa_air_mk_term("jump", [Ok], nil, nil)),
-    xa_be_leaf_rw_log(
-        xa_be_leaf_rw_sweep(xa_be_leaf_rw_prune(R1), [al_nth(4, G), al_nth(3, G)]),
-        [guard, al_nth(0, G)]
-    ).
+    case ((H =:= nil orelse H =:= []) orelse (not (xa_be_leaf_rw_top(H) =:= "br"))) of
+        true -> Ref;
+        false ->
+            Ok = al_nth(1, xa_air_term_args(xa_be_leaf_rb_term(H))),
+            R1 = xa_be_leaf_rw_set_term(Ref, al_nth(0, G), xa_air_mk_term("jump", [Ok], nil, nil)),
+            xa_be_leaf_rw_log(
+                xa_be_leaf_rw_sweep(xa_be_leaf_rw_prune(R1), [al_nth(4, G), al_nth(3, G)]),
+                [guard, al_nth(0, G)]
+            )
+    end.
 
 %% Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only
 %% reads are `(l.eq w 7)` / `(l.ne w 7)`), edge arguments into P, and `ret`. Returns the word names or 'fail.

@@ -1917,12 +1917,12 @@ pub fn xa_be_leaf_c_params_ok_p(params: Val) -> Val {
     }
 }
 
-/// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-/// signatures up to 10 total parameters via `xa-ffi-classify-args`.
+/// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+/// signatures up to 16 total parameters via `xa-ffi-classify-args`.
 pub fn xa_be_x64_leaf_u_sig_p(params: Val, ret_ty: Val, win64_p: Val) -> Val {
     if al_truthy(&(xa_be_x64_leaf_in_p(ret_ty, vec!["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"]))) {
         if al_truthy(&(xa_be_leaf_c_params_ok_p(params))) {
-            al_or(xa_be_x64_leaf_sig_ok_td_p(params, "i64", win64_p, 0, 0), || (xa_list_len(params) <= 10))
+            al_or(xa_be_x64_leaf_sig_ok_td_p(params, "i64", win64_p, 0, 0), || (xa_list_len(params) <= 16))
         } else {
             None
         }
@@ -2492,7 +2492,7 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     };
     let cls_list = (if al_truthy(&(ok)) { xa_ffi_classify_args(params, td0, 0) } else { None });
     let has_stk_p = (if al_truthy(&(ok)) { xa_be_leaf_cls_has_stack_p(cls_list) } else { None });
-    let u = if (al_truthy(&(ok)) && ((!al_truthy(&(has_stk_p))) || (xa_list_len(params) <= 10))) {
+    let u = if (al_truthy(&(ok)) && ((!al_truthy(&(has_stk_p))) || (xa_list_len(params) <= 16))) {
         xa_be_leaf_unbox_air_wits_mod_data(
             head(hit),
             if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {

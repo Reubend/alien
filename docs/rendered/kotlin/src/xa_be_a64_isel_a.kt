@@ -1302,7 +1302,7 @@ fun xaBeA64EmitDivrem(opstr: Any?, d0Ty: Any?, dstXloc: Any?, opA: Any?, opB: An
     val tmp0 = xaBeA64FrTmp0(fr)
     val tmp1 = xaBeA64FrTmp1(fr)
     val useS16A = (!(remP != null) && !(sub64P != null) && ag < 0L && aConstP != null)
-    val useS17B = (!(remP != null) && !(sub64P != null) && bg < 0L && bConstP != null)
+    val useS17B = (!(sub64P != null) && bg < 0L && bConstP != null)
     val ra = run {
         when {
             (ag >= 0L && !(sub64P != null)) -> {

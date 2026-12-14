@@ -4925,10 +4925,11 @@ func xaBeX64PpSt32Disps(xs any, m any) any {
 }
 
 // Rule 24 helper: fuse `(135 t base disp)` + `(145 32 d t)` -> `(261 d base disp)` (`movsxd r64, dword [base+disp]`)
-// when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls).
+// when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls) and
+// `base != 5` (`%rbp`), preserving Wave 4A-3 C-stack `raw-i32` `(135 t 5 disp) + (145 32 d t)` load pairs.
 // local
 func xaBeX64PpTryMovsxdRm32(ins any, r1 any, ltM any, st32M any, noMvRetP any) any {
-	if ((!pairp(r1)) || ((!(st32M == nil)) && alHas(st32M, nth(3, ins)))) {
+	if ((!pairp(r1)) || (nth(2, ins) == 5) || ((!(st32M == nil)) && alHas(st32M, nth(3, ins)))) {
 		return nil
 	} else {
 		nx := alHead(r1)

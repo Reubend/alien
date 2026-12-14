@@ -1,6 +1,6 @@
 # Expanded TC-Free Leaf C-ABI Exports and Low-Overhead Library Trampolines Design
 
-Status: approved (v12 -- unanimous 3-provider design review: Claude Opus 5.5, GPT Sol 6.2, Gemini 4 Neon, Round 12; 0 CRITICAL / 0 HIGH / 0 MEDIUM; Wave 4A-2 + Wave 4A-1b B0 addendum recorded by Gemini 4 Neon review-outcome decision per `docs/DESIGN-REVIEW.md` Section 2 in Section 8.0a).
+Status: approved (v12 -- unanimous 3-provider design review: Opus, Sol, Neon, Round 12; 0 CRITICAL / 0 HIGH / 0 MEDIUM; Wave 4A-2 + Wave 4A-1b B0 addendum recorded by Neon review-outcome decision per `docs/DESIGN-REVIEW.md` Section 2 in Section 8.0a).
 
 ## 1. Motivation and Empirical Root Cause
 
@@ -1920,13 +1920,64 @@ git diff --stat origin/main...HEAD
     Android x86-64 `tc-r15`, freestanding AArch64 under `qemu-aarch64` (zero TC reads on fast calls + verified bailouts on `add`/`sub`/`mul`/`div`/`mod` overflow/underflow/div0),
     and Win64 COFF `ms_abi` (`host_w4c_win64.c`: zero `TlsGetValue` calls and `LastError` preservation on all 8 Win64 Tier-1 leaves + bit-exact `add`/`sub`/`mul`/`div`/`mod`/cold-string parity).
 
+### 7.4 Wave 4D: Zero-Alloc `u64`/`i64` Conversion & Helper-Loop Leaf Unlocks (Landed)
+
+- **Multi-value exact-arity helper splicing (`src/xa_be_leaf_splice.aln`):**
+  - Generalizes `xa-be-leaf-sp-callee-ok-p`, `xa-be-leaf-sp-dag`, `xa-be-leaf-sp-mk-frame`, `xa-be-leaf-sp-scan-blks`, and the independent post-splice correspondence verifier
+    (`xa-be-leaf-sp-verify`) to splice module-local helpers returning `k >= 1` values `(values ...)`: ordinary `call` sites must match ordered destination arity and types
+    against the callee's return signature, while `tailcall` sites must match the caller's ordered return-type list, and the root C-ABI export still requires a single return.
+  - Fixes `xa-be-x64-leaf-index` (`src/xa_be_x64_leaf.aln`) and `xa-be-a64-leaf-index` (`src/xa_be_a64_prog_b.aln`) to skip leading alignment directives (`50`/`51`/`191` on
+    x86-64; `'align8`/`'align16`/`'align32` on AArch64) so loop-aligned module-local `def-` helpers are never dropped from the leaf function index, and omits unreferenced
+    shared `xa-be-x64-tramp-shared-helpers` when every export in an object selects a leaf trampoline.
+  - Stages constant divisors for 64-bit `l.urem`/`l.srem` in scratch `x17` inside `xa-be-a64-emit-divrem` (`src/xa_be_a64_isel_a.aln`) so frameless AArch64 W1 leaves never
+    spill a live GPR to `tmp1`.
+- **Closed-network `u64` box/unbox & modulo cancellation (`R5u` immediate + `R5u64`, `src/xa_be_leaf_rw3.aln`, `src/xa_be_leaf_unify.aln`):**
+  - Extends `R5u` to both `rt_w1d_u64_to_val` and `rt_u64_to_val`, including immediate `(imm-i k)` arguments whose unsigned 64-bit value lies in `[0, 2^60 - 1]` (declining
+    `>= 2^60` and negative two's-complement bit patterns).
+  - Adds rewrite rule `R5u64` (`xa-be-leaf-rw-r5u64`): computes the closed forward network of `rt_w1d_u64_to_val` / `rt_u64_to_val` boxed values flowing through block-parameter
+    loops, verifies every consumer is an R4 `rt_w1d_val_to_low_u64` unbox (2-arm diamond or bare call), an `int` type guard, an unsigned `< 0` test (folded to false), or a
+    `rt_mod2` diamond with a proven positive fixnum divisor carrying a re-derived W1/W2 nonzero witness (2-arm, 3-arm `keep-w2`, and up to 4 single-entry pure jump hops).
+  - Strictly validates fast-arm def-use equivalence (`xa-be-leaf-rw-u64-mod-fast-eq`: exact `(v, d)` unboxed `l.srem`, `dk == 1` zero, power-of-two mask/shift, or verified
+    signed Granlund-Montgomery strength-reduced `l.srem` including `-O2` `(q << k) - q` for `dk = 2^k - 1`, `(q << k) + q` for `dk = 2^k + 1`, and `_c64_` materialized
+    wide-constant divisors `(l.add (i dk) (i 0))`, with optional floored-mod sign adjustment and zero stray `l.srem`), validates 3-arm inner `(l.ne wd 0)` polarity,
+    requires every `l.sar`/`l.lt`/`l.and` word use to belong to a matched consumer rewrite, and checks `xa-be-leaf-rw-closure-empty-p` on all keys BEFORE deleting boxes.
+  - Retypes the closed network to raw `i64` (rewriting `rt_mod2` to `l.urem` with a 5-tuple `'R5u64add` replay record verified by `xa-be-leaf-ub-eff-replay`), and removes the
+    now-dead boxing calls with zero BigInt allocation even on full 64-bit unsigned values `>= 2^60`.
+  - Cost model: repeated-scan `grow` and `prune` fixpoint loops plus candidate-key consumer checks and multi-predecessor `order` scans, bounded by the pre-unbox size caps
+    (`<= 512` blocks / `<= 4096` instructions), while maintaining exact incremental `defm`/`uc`/`useb`/`pc`/`preds` indexes.
+- **Interval-domain precision & checked relational implication (`src/xa_be_leaf_iv.aln`):**
+  - **Checked relational implication `imp` (`n > 0 => p >= 8`):** tracks per-block entry implications from non-negative `n` to `tagged-56-ptr` parameters `p` seeded by
+    `(or (= p 0) (= n 0))` entry guards, strictly restricting admitted `n`, `p`, and derived sub-count chain parents to values **live-in** at the block (a block parameter or
+    a value whose defining block strictly dominates the block; never loop-local or backedge-only definitions), applied by Modus Ponens on outgoing edges where `lo(n) > 0`, and
+    independently re-verified (including live-in domination) post-fixpoint by `xa-be-leaf-iv-imp-sound-p` inside `xa-be-leaf-iv-chk-blk`.
+  - **Non-negative mask remainder (`xa-be-leaf-iv-mask-rem`):** bounds `x - (x & m)` (following single-source block parameters and `l.fix.word` with effective `floor8(m)`) to
+    `[0, min(hi(x), (-m) - 1)]` when `lo(x) >= 0` and `m = -2^k`.
+  - **Binary-search midpoint convexity (`xa-be-leaf-iv-mid`) & directional Cousot-Cousot widening:** bounds `a + (((b - a) >>_arith k) & -8)`, `a + (((b - a) >>_arith k0) << 3)`
+    (`sh-s == 3`, `k0 > 3`, declining `sh-s >= 4`), and unmasked `a + ((b - a) >>_arith k)` under wrap-free `b - a`, and widens unmatched `Z`-proven loop-header parameters
+    directionally on `gn > 1` while tracking published outgoing edge-envs (`eenv`) and indirect `br`/`l.select`/`mid`/`imp` reader edges so fresh replay reaches a verified
+    post-fixpoint on every step.
+  - **Path-sensitive `l.select` refinement (`xa-be-leaf-iv-select-eval`):** refines `env` under the true and false compare arms of `(l.select c x y)` with bounded 3-hop pure
+    local re-evaluation (`l.sar`/`l.shr`/`l.shl`/`l.add`/`l.sub`/`l.fix.word`), tightening `u32 -> i32` wraps and upper-clamped selects to exact ranges.
+- **Constant-BigInt tag-6 fold, framed C-stack cap, & x86-64 leaf-clone frame preservation (`src/xa_be_leaf_rw.aln`, `src/xa_be_leaf_frame.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_leaf_unify.aln`, `src/xa_be_x64_api.aln`):**
+  - Adds `R1bt` to fold tag-0 fixnum tests on immutable `bigs` BigInt constants `(h.const (data sym))` (tag 6) to the false arm and treats `bigs` `h.const` as side-effect-free
+    during `touched` propagation while keeping empty-`data-map` verification on `lfn-unpriv` as the soundness backstop.
+  - Raises the framed C-stack parameter limit from `10` to `16` on x86-64 (SysV and Win64) and AArch64, raises post-unbox clone caps to `192` blocks / `1536` instructions
+    (keeping the `96`-bailout early-cutoff heuristic anchored at `96` and `R10m` merge pass cap at `16`, preserving `< 0.5 s` quiet 500-block stress compiles), and skips
+    `remap-callee-saved` / `cold-call-wrap` / `shrink-wrap` / `compact-raw-frame` for all x86-64 leaf clones (`xa-be-leaf-ctx-of`) so spilling register-arg leaves with
+    early-exit guards preserve their canonical entry frame for `xa-be-x64-leaf-ra-unframe`.
+- **Wave 4D verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4d.aln`, `tests/multi_target/leaf_cabi_w4d.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
+  - Adds 57 positive and adversarial negative unit self-tests in `xa-be-leaf-selftest-all` (`xa-be-leaf-stc-w4d-{air,iv,r2-iv,r2-rw}-cases`), full 8-target Section 6.3
+    qualification in `bench/leaf_cabi/qualify.aln` (`q-w4d-matrix`, including `w4d_u64_mod7`, `w4d_u64_mod9`, and `w4d_u64_mod_max` at Tier 1), and live parity hosts (including
+    fresh-process first-call `st2(buf, NULL, 3) == -77` NULL-pointer safety) across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`, Android x86-64 `tc-r15`, freestanding AArch64
+    under `qemu-aarch64`, and Win64 COFF `ms_abi` (`host_w4d_win64.c`).
+
 ## 8. Review Closure Index
 
 ### 8.0a Wave 4A-2 + Wave 4A-1b (B0) Addendum & Round 1/2 Audit Closure (Neon Decision)
 
-- **Recorded Neon review-outcome decision (`docs/DESIGN-REVIEW.md` Section 2, Opus R1-M1):** Gemini 4 Neon (workstream lead) approves folding the Wave 4A-2 helper-splicing specification updates and the Wave 4A-1b (B0) checked rewrite and interval extensions (`R2z`, `R3w`, `R5u`,
+- **Recorded Neon review-outcome decision (`docs/DESIGN-REVIEW.md` Section 2, Opus R1-M1):** Neon (workstream lead) approves folding the Wave 4A-2 helper-splicing specification updates and the Wave 4A-1b (B0) checked rewrite and interval extensions (`R2z`, `R3w`, `R5u`,
   `R7b`, `R11bj`, bounded variable shifts `[0, 63]`, singleton/general `l.mul`/`l.and`, `l.not`/`l.urem`/`l.udiv`/`l.srem`/`l.sdiv`, Granlund-Montgomery constant-divisor `u64-rem`, symmetric headers / `l.sub` / `-O2` `uiv2` IV steps, `pblk` invariance, `Z`-preserving 2-visit
-  widening, AArch64 `XZR` logical-immediate reads, and verified interior NOP-only alignment fill) directly into Sections 3.3, 3.4, 3.7, and 6.3 above, grounded in Claude Opus 5.5's independent verification (48.5M concrete transfer checks, 18M live fast-vs-slow calls, 35
+  widening, AArch64 `XZR` logical-immediate reads, and verified interior NOP-only alignment fill) directly into Sections 3.3, 3.4, 3.7, and 6.3 above, grounded in Opus's independent verification (48.5M concrete transfer checks, 18M live fast-vs-slow calls, 35
   adversarial AIR fixtures, 0 soundness bugs in B0) and Round 2 re-verification across all gates.
 - **Sol-H1 (`l.fix.word` low-3-bit mask soundness):** `src/xa_be_leaf_iv.aln` now evaluates both immediate and variable `l.fix.word` via exact Euclidean `floor8` masking (`xa-be-leaf-iv-mask8`), keeps `l.fix.word` separate from unmasked `vb-m` keys (unwrapping only in
   `xa-be-leaf-rw-zkey` when `Z` is proven), conservatively joins `(a, mask8(a))` if an untrusted `(attr tag0 t)` lacks proven `Z`, and requires `s mod 8 == 0` plus entry `Z` for `val` counted-loop IVs. Pinned by 13 unit regressions and live x86-64 / `qemu-aarch64` parity

@@ -1,0 +1,131 @@
+;;; tests/multi_target/leaf_cabi_w4d.aln -- Wave 4D Leaf C-ABI coverage unlocks live parity & stress test module.
+;;; Verifies:
+;;;   1. --verify-ir object builds of pc_w4d.aln across x86-64-linux, x86-64-linux-android, x86-64-linux --lib-tc=r15,
+;;;      aarch64-linux, and x86-64-pc-windows-msvc.
+;;;   2. Live fast-vs-slow parity execution on x86-64-linux (gs:), x86-64-linux --lib-tc=r15, x86-64-linux-android,
+;;;      and freestanding aarch64-linux under qemu-aarch64 (proving zero TC lookups on all 9 Tier-1 leaves, real
+;;;      slow-path bailouts on Tier-2 BigInt inputs, and exact parity on all 13 exports).
+;;;   3. Live Win64 COFF ms_abi execution (proving zero TlsGetValue calls and LastError preservation on all 9 Win64
+;;;      Tier-1 leaves plus exact parity on Tier-2-declined-to-Tier-0 exports).
+
+(module leaf_cabi_w4d
+  (import sh :as sh)
+  (import str :as s)
+  (export w4d-run)
+
+  (def w4d-chk (st name ok) !io
+    (if ok
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+
+  (def w4d-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+
+  (def w4d-run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
+  (def w4d-ok-p (r) (fx= (at r 0) 0))
+  (def w4d-out (r) (cat (at r 1) (at r 2)))
+  (def w4d-fix () "tests/multi_target/fixtures/leaf_cabi")
+
+  (def w4d-tool (env names fbs) (!fs-ro !exec)
+    (let ((v (sh/getenv env))) (if (and (stringp v) (sh/file-p v)) v (w4d-tool-scan names fbs))))
+  (def w4d-tool-scan (names fbs) (!fs-ro !exec)
+    (cond
+      ((pairp names) (let ((p (sh/which (car names)))) (if (and (stringp p) (fx> (len p) 0)) p (w4d-tool-scan (cdr names) fbs))))
+      ((pairp fbs) (if (sh/file-p (car fbs)) (car fbs) (w4d-tool-scan nil (cdr fbs))))
+      (t nil)))
+
+  (def w4d-build-res (alien src tgt flags out) (!fs-ro !exec)
+    (w4d-run-cmd (append (list alien "--target" tgt) (append flags (list "--out-obj" out "--file" src)))))
+
+  (def w4d-slow-flags ()
+    '("--globalize-symbol=xa_lf_slow_w4d_u64_mix_mod"
+      "--globalize-symbol=xa_lf_slow_w4d_u64_mod7"
+      "--globalize-symbol=xa_lf_slow_w4d_u64_mod9"
+      "--globalize-symbol=xa_lf_slow_w4d_u64_mod_max"
+      "--globalize-symbol=xa_lf_slow_w4d_mv_pair_hash"
+      "--globalize-symbol=xa_lf_slow_w4d_mv_tri_split"
+      "--globalize-symbol=xa_lf_slow_w4d_bsearch_u32"
+      "--globalize-symbol=xa_lf_slow_w4d_ptr_len_scan"
+      "--globalize-symbol=xa_lf_slow_w4d_bigint_tag_bail"
+      "--globalize-symbol=xa_lf_slow_w4d_args_12_sum"
+      "--globalize-symbol=xa_lf_slow_w4d_unrolled_diff"
+      "--globalize-symbol=xa_lf_slow_st2"))
+
+  ;; Live x86-64 ELF parity arm (SysV gs:, Linux --lib-tc=r15, or Android tc-r15).
+  (def w4d-live-x64 (st alien oc gcc dir tag tgt extra) (!io !fs-ro !exec)
+    (let* ((src (cat (w4d-fix) "/pc_w4d.aln"))
+           (host (cat (w4d-fix) "/host_w4d.c"))
+           (obj (cat dir "/w4d_" tag ".o"))
+           (gobj (cat dir "/w4d_" tag "_g.o"))
+           (exe (cat dir "/w4d_" tag "_exe"))
+           (br (w4d-build-res alien src tgt
+                 (append '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") extra) obj))
+           (gr (if (w4d-ok-p br) (w4d-run-cmd (append (cons oc (w4d-slow-flags)) (list obj gobj))) br))
+           (lr (if (w4d-ok-p gr) (w4d-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host gobj "-lm" "-pthread")) gr))
+           (rs (if (w4d-ok-p lr) (w4d-run-cmd (list exe "--st2-first")) lr))
+           (rx (if (w4d-ok-p rs) (w4d-run-cmd (list exe)) rs))
+           (ok (and (w4d-ok-p lr) (w4d-ok-p rs) (s/contains (at rs 1) "W4D_ST2_OK")
+                    (w4d-ok-p rx) (s/contains (at rx 1) "W4D_OK"))))
+      (if (not ok) (print (cat "    w4d-" tag ": rc=" (str (at rx 0)) " " (s/trim (w4d-out rx)))) nil)
+      (w4d-chk st (cat "W4D live " tag ": --verify-ir + R5u64, mv-splice, bsearch-mid, imp+mask-rem, st2 NULL-ptr, R1bt, 12-arg, unrolled-diff parity") ok)))
+
+  ;; Live freestanding AArch64 parity arm under qemu-aarch64.
+  (def w4d-live-a64 (st alien dir) (!io !fs-ro !exec)
+    (let* ((oc (w4d-tool "OBJCOPY" '("llvm-objcopy" "aarch64-linux-gnu-objcopy")
+                 '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/llvm-objcopy" "/usr/bin/aarch64-linux-gnu-objcopy")))
+           (clang (w4d-tool "CLANG" '("clang") '("/opt/llvm/bin/clang" "/usr/bin/clang")))
+           (lld (w4d-tool "LLD" '("ld.lld") '("/opt/llvm/bin/ld.lld" "/usr/bin/ld.lld")))
+           (qemu (sh/find-qemu-aarch64)))
+      (if (or (null oc) (null clang) (null lld) (null qemu))
+        (w4d-skip st "W4D live aarch64-linux (qemu-aarch64)" "llvm-objcopy/aarch64-linux-gnu-objcopy, clang, ld.lld or qemu-aarch64")
+        (let* ((src (cat (w4d-fix) "/pc_w4d.aln"))
+               (host (cat (w4d-fix) "/host_w4d.c"))
+               (obj (cat dir "/w4d_a64.o"))
+               (gobj (cat dir "/w4d_a64_g.o"))
+               (ho (cat dir "/w4d_a64_host.o"))
+               (exe (cat dir "/w4d_a64_exe"))
+               (br (w4d-build-res alien src "aarch64-linux"
+                     '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") obj))
+               (gr (if (w4d-ok-p br) (w4d-run-cmd (append (cons oc (w4d-slow-flags)) (list obj gobj))) br))
+               (cr (if (w4d-ok-p gr)
+                     (w4d-run-cmd (list clang "--target=aarch64-linux-gnu" "-DFREESTANDING"
+                                    "-ffreestanding" "-fno-stack-protector" "-nostdlib"
+                                    "-O2" "-Wall" "-Wextra" "-c" host "-o" ho))
+                     gr))
+               (lr (if (w4d-ok-p cr) (w4d-run-cmd (list lld "-static" "-e" "_start" "-o" exe ho gobj)) cr))
+               (rs (if (w4d-ok-p lr) (w4d-run-cmd (list qemu exe "--st2-first")) lr))
+               (rx (if (w4d-ok-p rs) (w4d-run-cmd (list qemu exe)) rs))
+               (ok (and (w4d-ok-p lr) (w4d-ok-p rs) (s/contains (at rs 1) "W4D_ST2_OK")
+                        (w4d-ok-p rx) (s/contains (at rx 1) "W4D_OK"))))
+          (if (not ok) (print (cat "    w4d-a64: rc=" (str (at rx 0)) " " (s/trim (w4d-out rx)))) nil)
+          (w4d-chk st "W4D live aarch64-linux (qemu-aarch64): --verify-ir, zero TC reads on 9 Tier-1 leaves, st2 NULL-ptr -77, real Tier-2 bailouts" ok)))))
+
+  ;; Live Win64 COFF ms_abi parity arm.
+  (def w4d-live-win64 (st alien gcc dir) (!io !fs-ro !exec)
+    (let* ((src (cat (w4d-fix) "/pc_w4d.aln"))
+           (host (cat (w4d-fix) "/host_w4d_win64.c"))
+           (obj (cat dir "/w4d_win64.obj"))
+           (exe (cat dir "/w4d_win64_exe"))
+           (br (w4d-build-res alien src "x86-64-pc-windows-msvc"
+                 '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") obj))
+           (cr (if (w4d-ok-p br) (w4d-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host "-lm" "-pthread")) br))
+           (rs (if (w4d-ok-p cr) (w4d-run-cmd (list exe obj "--st2-first")) cr))
+           (rx (if (w4d-ok-p rs) (w4d-run-cmd (list exe obj)) rs))
+           (ok (and (w4d-ok-p cr) (w4d-ok-p rs) (s/contains (at rs 1) "W4D_WIN64_ST2_OK")
+                    (w4d-ok-p rx) (s/contains (at rx 1) "W4D_WIN64_OK"))))
+      (if (not ok) (print (cat "    w4d-win64: rc=" (str (at rx 0)) " " (s/trim (w4d-out rx)))) nil)
+      (w4d-chk st "W4D live Win64 COFF ms_abi: --verify-ir, 9 Tier-1 leaves zero-TlsGetValue + LastError, st2 NULL-ptr -77, bit-exact parity" ok)))
+
+  ;; Entrypoint called by tests/multi_target/leaf_cabi_test.aln.
+  (def w4d-run (st comp alien dir) (!io !fs !fs-ro !exec)
+    (let* ((_c comp)
+           (oc (w4d-tool "OBJCOPY" '("llvm-objcopy" "objcopy") '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/objcopy")))
+           (gcc (w4d-tool "GCC" '("gcc") '("/usr/bin/gcc"))))
+      (if (or (null oc) (null gcc))
+        (w4d-skip st "W4D live hosts" "objcopy or gcc")
+        (let* ((s1 (w4d-live-x64 st alien oc gcc dir "sysv" "x86-64-linux" nil))
+               (s2 (w4d-live-x64 s1 alien oc gcc dir "r15" "x86-64-linux" '("--lib-tc=r15")))
+               (s3 (w4d-live-x64 s2 alien oc gcc dir "android" "x86-64-linux-android" nil))
+               (s4 (w4d-live-a64 s3 alien dir)))
+          (w4d-live-win64 s4 alien gcc dir))))))

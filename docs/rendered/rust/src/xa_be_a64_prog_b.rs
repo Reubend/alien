@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 165 fns, 0 structs | 9 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3495,6 +3495,23 @@ pub fn xa_be_a64_leaf_entry_tags(c_sym: Val, params0: Val, clone: Val, general: 
     )
 }
 
+/// Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).
+pub fn xa_be_a64_leaf_first_lbl(ir: Val) -> Val {
+    if ir.is_none() {
+        None
+    } else if (pairp(head(ir)) && al_eq(head(head(ir)), sym("lbl")) && stringp(nth(1, head(ir)))) {
+        nth(1, head(ir))
+    } else if (pairp(head(ir)) &&
+        al_truthy(&(xa_be_x64_leaf_in_p(
+            head(head(ir)),
+            vec![sym("align"), sym("align8"), sym("align16"), sym("align32"), sym("p2align")]
+        )))) {
+        xa_be_a64_leaf_first_lbl(tail(ir))
+    } else {
+        None
+    }
+}
+
 /// Pair each AIR function with its emitted AArch64 body, keyed by the backend
 /// entry label so the C declaration cannot pick a different implementation.
 pub fn xa_be_a64_leaf_index(funcs: Val, irs: Val, idx: Val) -> Val {
@@ -3502,9 +3519,8 @@ pub fn xa_be_a64_leaf_index(funcs: Val, irs: Val, idx: Val) -> Val {
         idx
     } else {
         let ir = head(irs);
-        let first = head(ir);
-        let l = nth(1, first);
-        xa_be_a64_leaf_index(tail(funcs), tail(irs), if (al_eq(head(first), sym("lbl")) && stringp(l)) {
+        let l = xa_be_a64_leaf_first_lbl(ir);
+        xa_be_a64_leaf_index(tail(funcs), tail(irs), if stringp(l) {
             map_put(idx, l, (if idx.contains_key(l) { None } else { cons(head(funcs), ir) }))
         } else {
             idx

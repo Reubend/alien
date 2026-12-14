@@ -1430,7 +1430,7 @@ def xa_be_leaf_st_live_adds(i, n, acc):
 
 def xa_be_leaf_st_size_cases():
     c96 = xa_be_leaf_st_chain(96, 0)
-    f97 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(97, 0), "")
+    f193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(193, 0), "")
     f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(513, 0), "")
     md_str_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
     md_str_fn = head(xa_air_mod_funcs(md_str_mod))
@@ -1469,23 +1469,23 @@ def xa_be_leaf_st_size_cases():
         ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 2559)), True],
         ["w4c-cap-pre-2561-insts-declines", xa_be_leaf_st_chain(2, 2560), None],
         [
-            "w4c-cap-post-95-live-blocks-accepted",
-            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(47), [cons("x", "i64")], "i64")),
+            "w4d-cap-post-191-live-blocks-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(95), [cons("x", "i64")], "i64")),
             True
         ],
         [
-            "w4c-cap-post-97-live-blocks-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(48), [cons("x", "i64")], "i64"),
+            "w4d-cap-post-193-live-blocks-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(96), [cons("x", "i64")], "i64"),
             None
         ],
         [
-            "w4c-cap-post-630-live-insts-accepted",
-            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(630), [cons("x", "i64")], "i64")),
+            "w4d-cap-post-1500-live-insts-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1500), [cons("x", "i64")], "i64")),
             True
         ],
         [
-            "w4c-cap-post-641-live-insts-declines",
-            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(641), [cons("x", "i64")], "i64"),
+            "w4d-cap-post-1537-live-insts-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(1537), [cons("x", "i64")], "i64"),
             None
         ],
         [
@@ -1498,7 +1498,7 @@ def xa_be_leaf_st_size_cases():
             xa_be_leaf_unify_data(md_live_fn, [cons("x", "i64")], "i64", md_live_md),
             None
         ],
-        ["r2-cap-size-ok-97-blocks", xa_be_leaf_ub_size_ok_p(f97), None],
+        ["r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(f193), None],
         ["w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), None],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1514,7 +1514,7 @@ def xa_be_leaf_st_size_cases():
             (
                 xa_be_leaf_ub_verify_fn(
                     xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(96, 0), ""),
-                    f97,
+                    f193,
                     [cons("x", "i64")],
                     "i64",
                     nth(2, c96)

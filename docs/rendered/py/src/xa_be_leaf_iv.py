@@ -1,4 +1,5 @@
-# [Alien pure view (python) | 191 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 242 fns, 0 structs | 0 effectful]
+from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -702,7 +703,9 @@ def xa_be_leaf_iv_cfg(fn):
         if al_eq(c, sym("fail")):
             return sym("fail")
         else:
-            return map_put(map_put(c, "blks", blks), "uses", xa_be_leaf_iv_cfg_uses(blks, 0, nb, {}))
+            c1 = map_put(map_put(c, "blks", blks), "uses", xa_be_leaf_iv_cfg_uses(blks, 0, nb, {}))
+            xu = xa_be_leaf_iv_cfg_xuses(c1, 0, nb, c1.get("uses"))
+            return map_put(c1, "uses", xu)
 
 # Map block names to indices, rejecting duplicates.
 def xa_be_leaf_iv_cfg_names(blks, b, nb, m):
@@ -827,6 +830,123 @@ def xa_be_leaf_iv_uses_ops(os, b, um):
         return xa_be_leaf_iv_uses_ops(xa_append_fast(tail(tail(head(os))), tail(os)), b, um)
     else:
         return xa_be_leaf_iv_uses_ops(tail(os), b, um)
+
+# Add indirect SSA reads in block b (compare operands of `br`/`l.select`, 3-hop `select-eval` operands, and `mid`
+# subtraction base) so the worklist always revisits b when an indirect input widens without changing intermediate facts.
+def xa_be_leaf_iv_cfg_xuses(cfg, b, nb, um):
+    if (b >= nb):
+        return um
+    else:
+        blk = xa_air_v_blk_at(cfg.get("blks"), b)
+        tm = xa_air_blk_term(blk)
+        ta = xa_air_term_args(tm)
+        u1 = (
+            xa_be_leaf_iv_xuses_cmp(cfg, head(ta), b, um)
+            if (al_equal(str(xa_air_term_op(tm)), "br") and pairp(ta))
+            else um
+        )
+        insts = xa_air_blk_insts(blk)
+        return xa_be_leaf_iv_cfg_xuses(cfg, al_wrap((b + 1)), nb, xa_be_leaf_iv_xuses_insts(cfg, insts, 0, xa_air_v_ninsts(insts), b, u1))
+
+# Record block b as a reader of SSA name v without consecutive duplicates.
+def xa_be_leaf_iv_uses_add(um, v, b):
+    cur = (um.get(v) if (v in um) else None)
+    if (pairp(cur) and al_num_eq(head(cur), b)):
+        return um
+    else:
+        return map_put(um, v, cons(b, cur))
+
+# Add operand o to block b's reader map when o is `(var x)`.
+def xa_be_leaf_iv_xuses_op(o, b, um):
+    if (pairp(o) and al_eq(head(o), sym("var")) and stringp(nth(1, o))):
+        return xa_be_leaf_iv_uses_add(um, nth(1, o), b)
+    else:
+        return um
+
+# Add compare operands of condition operand oc (when defined by a compare instruction) to block b's reader map.
+def xa_be_leaf_iv_xuses_cmp(cfg, oc, b, um):
+    cv = (nth(1, oc) if (pairp(oc) and al_eq(head(oc), sym("var"))) else None)
+    ci = (xa_be_leaf_iv_def(cfg, cv) if al_truthy(cv) else None)
+    cop = (str(xa_air_inst_op(ci)) if al_truthy(ci) else "")
+    cas = (xa_be_leaf_iv_vargs(ci) if al_truthy(ci) else None)
+    if (al_truthy(ci) and al_truthy(xa_be_leaf_iv_cmp_op_p(cop)) and pairp(cas) and pairp(tail(cas))):
+        return xa_be_leaf_iv_xuses_op(nth(1, cas), b, xa_be_leaf_iv_xuses_op(head(cas), b, um))
+    else:
+        return um
+
+# Tail-recursive 3-hop `select-eval` indirect-reader collector over worklist wl of `(operand . fuel)` pairs.
+def xa_be_leaf_iv_xuses_sel(cfg, wl, b, um):
+    if (wl is None):
+        return um
+    else:
+        o = head(head(wl))
+        fuel = tail(head(wl))
+        rest = tail(wl)
+        if ((fuel <= 0) or (not (pairp(o) and al_eq(head(o), sym("var"))))):
+            return xa_be_leaf_iv_xuses_sel(cfg, rest, b, um)
+        else:
+            k = xa_be_leaf_iv_ckey(cfg, nth(1, o))
+            ins = xa_be_leaf_iv_def(cfg, k)
+            op = (str(xa_air_inst_op(ins)) if al_truthy(ins) else "")
+            as_ = (xa_be_leaf_iv_vargs(ins) if al_truthy(ins) else None)
+            f1 = al_wrap((fuel - 1))
+            if ((al_equal(op, "l.fix.word") or
+                    al_equal(op, "l.sar") or
+                    al_equal(op, "l.shr") or
+                    al_equal(op, "l.shl")) and
+                pairp(as_)):
+                return xa_be_leaf_iv_xuses_sel(cfg, cons(cons(head(as_), f1), rest), b, xa_be_leaf_iv_xuses_op(head(as_), b, um))
+            elif ((al_equal(op, "l.add") or al_equal(op, "l.sub")) and pairp(as_) and pairp(tail(as_))):
+                return xa_be_leaf_iv_xuses_sel(cfg, cons(cons(head(as_), f1), cons(cons(nth(1, as_), f1), rest)), b, xa_be_leaf_iv_xuses_op(nth(1, as_), b, xa_be_leaf_iv_xuses_op(head(as_), b, um)))
+            else:
+                return xa_be_leaf_iv_xuses_sel(cfg, rest, b, um)
+
+# Add the indirect `b` operand of `mid`'s `(l.sub b a)` under `l.and`/`l.shl` + `l.sar` to block b's reader map.
+def xa_be_leaf_iv_xuses_mid(cfg, om, b, um):
+    if (not (pairp(om) and al_eq(head(om), sym("var")))):
+        return um
+    else:
+        mi = xa_be_leaf_iv_def(cfg, nth(1, om))
+        mop = (str(xa_air_inst_op(mi)) if al_truthy(mi) else "")
+        mas = (xa_air_inst_args(mi) if al_truthy(mi) else None)
+        hn = ((nth(1, head(mas)) if (pairp(head(mas)) and al_eq(head(head(mas)), sym("var"))) else (nth(1, nth(1, mas)) if (pairp(nth(1, mas)) and al_eq(head(nth(1, mas)), sym("var"))) else None)) if (al_equal(mop, "l.and") and pairp(mas) and pairp(tail(mas))) else (nth(1, head(mas)) if (al_equal(mop, "l.shl") and
+            pairp(mas) and
+            pairp(head(mas)) and
+            al_eq(head(head(mas)), sym("var"))) else nth(1, om)))
+        hi = (xa_be_leaf_iv_def(cfg, hn) if al_truthy(hn) else None)
+        has = (
+            xa_air_inst_args(hi)
+            if (al_truthy(hi) and al_equal(str(xa_air_inst_op(hi)), "l.sar"))
+            else None
+        )
+        di = (
+            xa_be_leaf_iv_def(cfg, nth(1, head(has)))
+            if (pairp(has) and pairp(head(has)) and al_eq(head(head(has)), sym("var")))
+            else None
+        )
+        das = (
+            xa_air_inst_args(di)
+            if (al_truthy(di) and al_equal(str(xa_air_inst_op(di)), "l.sub"))
+            else None
+        )
+        if pairp(das):
+            return xa_be_leaf_iv_xuses_op(head(das), b, um)
+        else:
+            return um
+
+# Scan instructions i..n-1 of block b for `l.select` and `mid` indirect SSA reads.
+def xa_be_leaf_iv_xuses_insts(cfg, insts, i, n, b, um):
+    if (i >= n):
+        return um
+    else:
+        ins = xa_air_v_inst_at(insts, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_be_leaf_iv_vargs(ins)
+        u1 = ((
+            lambda u0:
+                xa_be_leaf_iv_xuses_sel(cfg, [cons(nth(1, as_), 3), cons(nth(2, as_), 3)], b, u0)
+        )(xa_be_leaf_iv_xuses_cmp(cfg, head(as_), b, um)) if (al_equal(op, "l.select") and pairp(as_) and pairp(tail(as_)) and pairp(tail(tail(as_)))) else (xa_be_leaf_iv_xuses_mid(cfg, head(as_), b, xa_be_leaf_iv_xuses_mid(cfg, nth(1, as_), b, um)) if (al_equal(op, "l.add") and pairp(as_) and pairp(tail(as_))) else um))
+        return xa_be_leaf_iv_xuses_insts(cfg, insts, al_wrap((i + 1)), n, b, u1)
 
 # Successor refs / predecessor refs of block b.
 def xa_be_leaf_iv_succs(cfg, b):
@@ -1148,15 +1268,12 @@ def xa_be_leaf_iv_inst_eval(st, env, ins):
         return [[sym("av"), d0, xa_be_leaf_iv_top()]]
     elif al_equal(op, "l.select"):
         c = xa_be_leaf_iv_b1_of(st, oa)
-        x = xa_be_leaf_iv_opv_env(st, env, ob)
-        y = xa_be_leaf_iv_opv_env(st, env, nth(2, as_))
-        return [
-            [
-                sym("av"),
-                d0,
-                (x if al_eq(c, sym("true")) else (y if al_eq(c, sym("false")) else xa_be_leaf_iv_join(x, y)))
-            ]
-        ]
+        if al_eq(c, sym("true")):
+            return [[sym("av"), d0, xa_be_leaf_iv_opv_env(st, env, ob)]]
+        elif al_eq(c, sym("false")):
+            return [[sym("av"), d0, xa_be_leaf_iv_opv_env(st, env, nth(2, as_))]]
+        else:
+            return [[sym("av"), d0, xa_be_leaf_iv_select_eval(st, env, cfg, oa, ob, nth(2, as_))]]
     elif (al_equal(op, "l.zext") and al_equal(dty, "i64") and al_equal(xa_be_leaf_iv_oty(cfg, oa), "b1")):
         c = xa_be_leaf_iv_b1_of(st, oa)
         return [
@@ -1171,9 +1288,92 @@ def xa_be_leaf_iv_inst_eval(st, env, ins):
         vb = (None if (ob is None) else xa_be_leaf_iv_opv_env(st, env, ob))
         r0 = xa_be_leaf_iv_xfer(op, va, vb, oa, ob, xa_be_leaf_iv_oty(cfg, oa))
         gm = (xa_be_leaf_iv_gm_rem(cfg, oa, ob, va) if al_equal(op, "l.sub") else None)
-        return [[sym("av"), d0, (xa_be_leaf_iv_meet(r0, gm) if al_truthy(gm) else r0)]]
+        mr = (xa_be_leaf_iv_mask_rem(cfg, oa, ob, va) if al_equal(op, "l.sub") else None)
+        md = (xa_be_leaf_iv_mid(st, env, cfg, oa, ob) if al_equal(op, "l.add") else None)
+        r1 = (xa_be_leaf_iv_meet(r0, gm) if al_truthy(gm) else r0)
+        r2 = (xa_be_leaf_iv_meet(r1, mr) if al_truthy(mr) else r1)
+        return [[sym("av"), d0, (xa_be_leaf_iv_meet(r2, md) if al_truthy(md) else r2)]]
     else:
         return [[sym("av"), d0, xa_be_leaf_iv_top()]]
+
+# Path-sensitive `l.select c x y`: when `c` is defined by an `i64` compare `(op a b)`, refine `env` for the true and
+# false arms and re-evaluate `x` under `et` and `y` under `ef` (including up to 3 hops of pure local `l.sar`/`l.sub`/
+# `l.add`/`l.fix.word` expressions so `(select (x >= 2^31) (x - 2^32) x)` and `(select (r < n) r 0)` keep exact bounds).
+def xa_be_leaf_iv_select_eval(st, env, cfg, oc, ox, oy):
+    cv = (nth(1, oc) if (pairp(oc) and al_eq(head(oc), sym("var"))) else None)
+    ci = (xa_be_leaf_iv_def(cfg, cv) if al_truthy(cv) else None)
+    cop = (str(xa_air_inst_op(ci)) if al_truthy(ci) else "")
+    cas = (xa_be_leaf_iv_vargs(ci) if al_truthy(ci) else None)
+    cmp_p = (
+        (
+            (
+                pairp(cas) and
+                (
+                    pairp(tail(cas)) and
+                    (
+                        al_equal(xa_be_leaf_iv_oty(cfg, head(cas)), "i64") and
+                        al_equal(xa_be_leaf_iv_oty(cfg, nth(1, cas)), "i64")
+                    )
+                )
+            )
+            if al_truthy(xa_be_leaf_iv_cmp_op_p(cop))
+            else None
+        )
+        if al_truthy(ci)
+        else None
+    )
+    if (not al_truthy(cmp_p)):
+        return xa_be_leaf_iv_join(xa_be_leaf_iv_opv_env(st, env, ox), xa_be_leaf_iv_opv_env(st, env, oy))
+    else:
+        xv = xa_be_leaf_iv_opv_env(st, env, head(cas))
+        yv = xa_be_leaf_iv_opv_env(st, env, nth(1, cas))
+        rt = xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, True))
+        rf = xa_be_leaf_iv_rf_map(cfg, cas, xa_be_leaf_iv_refine(cop, xv, yv, None))
+        et = (sym("bot") if al_eq(rt, sym("bot")) else xa_be_leaf_iv_env_merge(env, rt))
+        ef = (sym("bot") if al_eq(rf, sym("bot")) else xa_be_leaf_iv_env_merge(env, rf))
+        vx = (sym("bot") if al_eq(et, sym("bot")) else xa_be_leaf_iv_sel_op(st, et, cfg, ox, 3))
+        vy = (sym("bot") if al_eq(ef, sym("bot")) else xa_be_leaf_iv_sel_op(st, ef, cfg, oy, 3))
+        if al_eq(vx, sym("bot")):
+            if al_eq(vy, sym("bot")):
+                return xa_be_leaf_iv_top()
+            else:
+                return vy
+        elif al_eq(vy, sym("bot")):
+            return vx
+        else:
+            return xa_be_leaf_iv_join(vx, vy)
+
+def xa_be_leaf_iv_sel_op(st, env, cfg, o, fuel):
+    base = xa_be_leaf_iv_opv_env(st, env, o)
+    if ((fuel <= 0) or (not (pairp(o) and al_eq(head(o), sym("var"))))):
+        return base
+    else:
+        r = xa_be_leaf_iv_sel_op_step(st, env, cfg, xa_be_leaf_iv_ckey(cfg, nth(1, o)), al_wrap((fuel - 1)))
+        if al_truthy(r):
+            return xa_be_leaf_iv_meet(base, r)
+        else:
+            return base
+
+def xa_be_leaf_iv_sel_op_step(st, env, cfg, k, fuel):
+    ins = xa_be_leaf_iv_def(cfg, k)
+    op = (str(xa_air_inst_op(ins)) if al_truthy(ins) else "")
+    as_ = (xa_be_leaf_iv_vargs(ins) if al_truthy(ins) else None)
+    if (al_equal(op, "l.fix.word") and pairp(as_)):
+        a = xa_be_leaf_iv_sel_op(st, env, cfg, head(as_), fuel)
+        m = xa_be_leaf_iv_mask8(a)
+        t0 = xa_be_x64_attr_flag_p(xa_air_inst_attrs(ins), "tag0")
+        if (al_truthy(t0) and (not al_truthy(xa_be_leaf_iv_z(a)))):
+            return xa_be_leaf_iv_join(a, m)
+        else:
+            return m
+    elif ((al_equal(op, "l.sar") or al_equal(op, "l.shr") or al_equal(op, "l.shl")) and
+        pairp(as_) and
+        pairp(tail(as_))):
+        return xa_be_leaf_iv_shift(op, xa_be_leaf_iv_sel_op(st, env, cfg, head(as_), fuel), nth(1, as_))
+    elif ((al_equal(op, "l.add") or al_equal(op, "l.sub")) and pairp(as_) and pairp(tail(as_))):
+        return xa_be_leaf_iv_addsub(al_equal(op, "l.sub"), xa_be_leaf_iv_sel_op(st, env, cfg, head(as_), fuel), xa_be_leaf_iv_sel_op(st, env, cfg, nth(1, as_), fuel))
+    else:
+        return None
 
 # Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
 # `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every 64-bit
@@ -1316,6 +1516,224 @@ def xa_be_leaf_iv_gm_addsh1(cfg, t1, t3, xk):
     else:
         return None
 
+# Unwrap single-source non-entry block parameters and `l.val.bits`/`h.refine` congruence (up to `fuel` hops).
+def xa_be_leaf_iv_ssrc(cfg, nm, fuel):
+    k = xa_be_leaf_iv_ckey(cfg, nm)
+    if (fuel <= 0):
+        return k
+    else:
+        pb = cfg.get("pblk")
+        b = (pb.get(k) if (k in pb) else None)
+        if ((b is None) or al_num_eq(b, 0)):
+            return k
+        else:
+            ps = xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b))
+            j = xa_be_leaf_iv_pidx_name(ps, k, 0)
+            src = (xa_be_leaf_iv_single_edge_var(xa_be_leaf_iv_preds(cfg, b), j, None) if al_truthy(j) else None)
+            if (al_truthy(src) and (not al_equal(src, k))):
+                return xa_be_leaf_iv_ssrc(cfg, src, al_wrap((fuel - 1)))
+            else:
+                return k
+
+def xa_be_leaf_iv_pidx_name(ps, nm, j):
+    if (ps is None):
+        return None
+    elif al_equal(xa_air_v_param_name(head(ps)), nm):
+        return j
+    else:
+        return xa_be_leaf_iv_pidx_name(tail(ps), nm, al_wrap((j + 1)))
+
+def xa_be_leaf_iv_single_edge_var(pr, j, acc):
+    if (pr is None):
+        return acc
+    else:
+        a = nth(j, nth(2, head(pr)))
+        vn = (nth(1, a) if (pairp(a) and al_eq(head(a), sym("var"))) else None)
+        if (al_truthy(vn) and ((acc is None) or al_equal(vn, acc))):
+            return xa_be_leaf_iv_single_edge_var(tail(pr), j, vn)
+        else:
+            return None
+
+# Non-negative mask remainder `x - (x & m)` when `lo(x) >= 0`: since `0 <= (x & m) <= x` for every 64-bit mask `m`,
+# `0 <= x - (x & m) <= x` (preserving `Z` when `x` and `m` preserve low 3 zero bits, and capping `hi <= (-m) - 1`
+# when `m < 0` is `-2^k`, e.g. `m = -8` or `m = -64`). Follows single-source block parameters and `l.fix.word`.
+def xa_be_leaf_iv_mask_rem(cfg, oa, ob, va):
+    if (not ((xa_be_leaf_iv_lo(va) >= 0) and
+        pairp(oa) and
+        al_eq(head(oa), sym("var")) and
+        pairp(ob) and
+        al_eq(head(ob), sym("var")))):
+        return None
+    else:
+        xk = xa_be_leaf_iv_ssrc(cfg, nth(1, oa), 8)
+        bk0 = xa_be_leaf_iv_ssrc(cfg, nth(1, ob), 8)
+        bi0 = xa_be_leaf_iv_def(cfg, bk0)
+        fw_p = (
+            (xa_be_leaf_iv_a0var(bi0) if al_equal(str(xa_air_inst_op(bi0)), "l.fix.word") else None)
+            if al_truthy(bi0)
+            else None
+        )
+        bk = (xa_be_leaf_iv_ssrc(cfg, xa_be_leaf_iv_a0var(bi0), 4) if al_truthy(fw_p) else bk0)
+        bi = xa_be_leaf_iv_def(cfg, bk)
+        bas = (
+            xa_air_inst_args(bi)
+            if (al_truthy(bi) and al_equal(str(xa_air_inst_op(bi)), "l.and"))
+            else None
+        )
+        mw0 = (
+            (head(xa_be_leaf_iv_immw(nth(1, bas))) if (pairp(head(bas)) and
+                al_eq(head(head(bas)), sym("var")) and
+                al_equal(xa_be_leaf_iv_ssrc(cfg, nth(1, head(bas)), 8), xk) and
+                al_truthy(xa_be_leaf_iv_immw(nth(1, bas)))) else (head(xa_be_leaf_iv_immw(head(bas))) if (pairp(nth(1, bas)) and
+                al_eq(head(nth(1, bas)), sym("var")) and
+                al_equal(xa_be_leaf_iv_ssrc(cfg, nth(1, nth(1, bas)), 8), xk) and
+                al_truthy(xa_be_leaf_iv_immw(head(bas)))) else None))
+            if (pairp(bas) and pairp(tail(bas)))
+            else None
+        )
+        mw = (None if (mw0 is None) else (xa_be_leaf_iv_floor8(mw0) if al_truthy(fw_p) else mw0))
+        if (mw is None):
+            return None
+        else:
+            neg_p = (al_bool((mw < 0)) and al_bool((mw > xa_be_leaf_iv_smin())))
+            p = ((0 - mw) if al_truthy(neg_p) else 0)
+            pow2_p = (
+                (al_bool((p > 0)) and al_bool(al_num_eq(xa_be_leaf_iv_bcm((p - 1), 0), (p - 1))))
+                if al_truthy(neg_p)
+                else None
+            )
+            hi = (
+                xa_be_leaf_iv_min(xa_be_leaf_iv_hi(va), (p - 1))
+                if al_truthy(pow2_p)
+                else xa_be_leaf_iv_hi(va)
+            )
+            return xa_be_leaf_iv_sv(True, 0, hi, (al_bool(al_num_eq((mw % 8), 0)) if al_truthy(xa_be_leaf_iv_z(va)) else None))
+
+# Binary-search midpoint convexity bound for `a + ((b - a) >>_arith k)`, `a + (((b - a) >>_arith k) & -8)`, or
+# `a + (((b - a) >>_arith k0) << 3)` (either operand order, `1 <= k <= 63`, `k0 > 3`): when `b - a` cannot overflow
+# signed 64-bit, the result stays within `[min(lo(a), lo(b)), max(hi(a), hi(b) - step)]` where `step = 8` for masked
+# or `<< 3` tag-0 words (`Z(a) && Z(b)`) and `1` otherwise (proven for both `a < b` and `a >= b`). Returns AV or nil.
+def xa_be_leaf_iv_mid(st, env, cfg, oa, ob):
+    r = xa_be_leaf_iv_mid1(st, env, cfg, oa, ob)
+    if al_truthy(r):
+        return r
+    else:
+        return xa_be_leaf_iv_mid1(st, env, cfg, ob, oa)
+
+def xa_be_leaf_iv_mid1(st, env, cfg, oa, om):
+    if (not (pairp(oa) and al_eq(head(oa), sym("var")) and pairp(om) and al_eq(head(om), sym("var")))):
+        return None
+    else:
+        ak = xa_be_leaf_iv_ckey(cfg, nth(1, oa))
+        mi = xa_be_leaf_iv_def(cfg, nth(1, om))
+        mop = (str(xa_air_inst_op(mi)) if al_truthy(mi) else "")
+        mas = (xa_air_inst_args(mi) if al_truthy(mi) else None)
+        m8_p = (
+            (
+                (
+                    al_or(
+                        (
+                            (
+                                (
+                                    al_bool(al_num_eq(head(xa_be_leaf_iv_immw(nth(1, mas))), -8))
+                                    if al_truthy(xa_be_leaf_iv_immw(nth(1, mas)))
+                                    else None
+                                )
+                                if al_eq(head(head(mas)), sym("var"))
+                                else None
+                            )
+                            if pairp(head(mas))
+                            else None
+                        ),
+                        lambda: (
+                            (
+                                (
+                                    al_bool(al_num_eq(head(xa_be_leaf_iv_immw(head(mas))), -8))
+                                    if al_truthy(xa_be_leaf_iv_immw(head(mas)))
+                                    else None
+                                )
+                                if al_eq(head(nth(1, mas)), sym("var"))
+                                else None
+                            )
+                            if pairp(nth(1, mas))
+                            else None
+                        )
+                    )
+                    if pairp(tail(mas))
+                    else None
+                )
+                if pairp(mas)
+                else None
+            )
+            if al_equal(mop, "l.and")
+            else None
+        )
+        sh_s = (
+            xa_be_leaf_iv_shcnt(nth(1, mas))
+            if (al_equal(mop, "l.shl") and
+                pairp(mas) and
+                pairp(tail(mas)) and
+                pairp(head(mas)) and
+                al_eq(head(head(mas)), sym("var")))
+            else None
+        )
+        sh_p = ((al_bool((sh_s >= 1)) and al_bool((sh_s <= 62))) if al_truthy(sh_s) else None)
+        hn = ((
+            nth(1, head(mas))
+            if (pairp(head(mas)) and al_eq(head(head(mas)), sym("var")))
+            else nth(1, nth(1, mas))
+        ) if al_truthy(m8_p) else (nth(1, head(mas)) if al_truthy(sh_p) else nth(1, om)))
+        hi = xa_be_leaf_iv_def(cfg, hn)
+        has = (
+            xa_air_inst_args(hi)
+            if (al_truthy(hi) and al_equal(str(xa_air_inst_op(hi)), "l.sar"))
+            else None
+        )
+        k0 = (
+            xa_be_leaf_iv_shcnt(nth(1, has))
+            if (pairp(has) and pairp(tail(has)) and pairp(head(has)) and al_eq(head(head(has)), sym("var")))
+            else None
+        )
+        k = (None if (k0 is None) else ((al_wrap((k0 - sh_s)) if (k0 > sh_s) else None) if al_truthy(sh_p) else k0))
+        align8_p = (m8_p if al_truthy(m8_p) else (al_bool(al_num_eq(sh_s, 3)) if al_truthy(sh_p) else None))
+        di = (
+            xa_be_leaf_iv_def(cfg, nth(1, head(has)))
+            if (al_truthy(k) and (k >= 1) and (k <= 63))
+            else None
+        )
+        das = (
+            xa_air_inst_args(di)
+            if (al_truthy(di) and al_equal(str(xa_air_inst_op(di)), "l.sub"))
+            else None
+        )
+        if (pairp(das) and
+            pairp(tail(das)) and
+            pairp(nth(1, das)) and
+            al_eq(head(nth(1, das)), sym("var")) and
+            al_equal(xa_be_leaf_iv_ckey(cfg, nth(1, nth(1, das))), ak)):
+            va = xa_be_leaf_iv_opv_env(st, env, oa)
+            vb = xa_be_leaf_iv_opv_env(st, env, head(das))
+            alo = xa_be_leaf_iv_lo(va)
+            ahi = xa_be_leaf_iv_hi(va)
+            blo = xa_be_leaf_iv_lo(vb)
+            bhi = xa_be_leaf_iv_hi(vb)
+            za = xa_be_leaf_iv_z(va)
+            zb = xa_be_leaf_iv_z(vb)
+            no_ovf = (
+                al_bool(((bhi - alo) <= xa_be_leaf_iv_smax())) and
+                al_bool(((blo - ahi) >= xa_be_leaf_iv_smin()))
+            )
+            if (not al_truthy(no_ovf)):
+                return None
+            elif (al_truthy(align8_p) and al_truthy(za) and al_truthy(zb)):
+                return xa_be_leaf_iv_sv(True, xa_be_leaf_iv_min(alo, blo), xa_be_leaf_iv_max(ahi, (bhi - 8)), True)
+            elif (not (al_truthy(m8_p) or al_truthy(sh_p))):
+                return xa_be_leaf_iv_sv(True, xa_be_leaf_iv_min(alo, blo), xa_be_leaf_iv_max(ahi, (bhi - 1)), None)
+            else:
+                return None
+        else:
+            return None
+
 # Word AV of an `h.const`: an in-range `val` fixnum is the word `8n` (Z), out-of-range `imm-i` is top (a BigInt),
 # `imm-nil` is the word 7, `imm-t` is the symbolic `sym-t` (top, Z false); an `i64` immediate is its word.
 def xa_be_leaf_iv_hconst(o, dty):
@@ -1439,9 +1857,487 @@ def xa_be_leaf_iv_edge_rf(st, p, slot):
     else:
         return {}
 
-# Refinement map in force on edge (p, slot) at the end of p (p's entry env met with the edge's own refinement).
+# Refinement map in force on edge (p, slot) at the end of p (p's entry env met with the edge's own refinement, then
+# closed under p's checked `n > 0 => ptr >= 8` implications).
 def xa_be_leaf_iv_edge_env(st, p, slot):
-    return xa_be_leaf_iv_env_merge(xa_be_leaf_iv_env(st, p), xa_be_leaf_iv_edge_rf(st, p, slot))
+    e0 = xa_be_leaf_iv_env_merge(xa_be_leaf_iv_env(st, p), xa_be_leaf_iv_edge_rf(st, p, slot))
+    if al_eq(e0, sym("bot")):
+        return sym("bot")
+    else:
+        return xa_be_leaf_iv_apply_imp(st, p, e0)
+
+# Checked `n > 0 => p >= 8` implication map stored at block b (`n-ckey -> list of p-ckeys`).
+def xa_be_leaf_iv_imp_of(st, b):
+    m = st.get("imp")
+    if (al_truthy(m) and (b in m)):
+        return m.get(b)
+    else:
+        return {}
+
+def xa_be_leaf_iv_imp_has_p(im, n, pk):
+    return (xa_be_x64_leaf_in_p(pk, im.get(n)) if (n in im) else None)
+
+# Modus ponens on edge env e0 at block p's exit using p's checked live-in implications `im`: tightens `pk` to
+# `lo >= 8` whenever `lo(n) > 0` directly for `n` in `im`, or when a refined key `rk` in `e0` with `lo(rk) > 0`
+# reaches a live-in parent `n` in `im` along a current-iteration non-negative sub-count chain.
+def xa_be_leaf_iv_apply_imp(st, p, e0):
+    im = xa_be_leaf_iv_imp_of(st, p)
+    if al_num_eq(al_len(im), 0):
+        return e0
+    else:
+        e1 = xa_be_leaf_iv_apply_imp_ks(st, im, map_keys(im), e0)
+        if al_eq(e1, sym("bot")):
+            return sym("bot")
+        else:
+            cfg = st.get("cfg")
+            pm = xa_be_leaf_iv_imp_pidx(cfg, xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), p)), 0, {})
+            return xa_be_leaf_iv_apply_imp_e0(cfg, st, p, pm, im, map_keys(e1), e1)
+
+def xa_be_leaf_iv_apply_imp_ks(st, im, ks, e0):
+    if ((ks is None) or al_eq(e0, sym("bot"))):
+        return e0
+    elif (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, e0, [sym("var"), head(ks)])) > 0):
+        return xa_be_leaf_iv_apply_imp_ks(st, im, tail(ks), xa_be_leaf_iv_apply_imp_ps(st, im.get(head(ks)), e0))
+    else:
+        return xa_be_leaf_iv_apply_imp_ks(st, im, tail(ks), e0)
+
+def xa_be_leaf_iv_apply_imp_e0(cfg, st, p, pm, im, rks, e0):
+    if ((rks is None) or al_eq(e0, sym("bot"))):
+        return e0
+    elif ((not (head(rks) in im)) and
+        (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, e0, [sym("var"), head(rks)])) > 0)):
+        par = xa_be_leaf_iv_imp_chain_parent(cfg, st, p, pm, e0, im, head(rks), 4)
+        return xa_be_leaf_iv_apply_imp_e0(cfg, st, p, pm, im, tail(rks), (xa_be_leaf_iv_apply_imp_ps(st, im.get(par), e0) if al_truthy(par) else e0))
+    else:
+        return xa_be_leaf_iv_apply_imp_e0(cfg, st, p, pm, im, tail(rks), e0)
+
+# Find a live-in parent key `n` in `im` implied by `nk > 0` at block `p`'s exit under `e0`, or nil.
+def xa_be_leaf_iv_imp_chain_parent(cfg, st, p, pm, e0, im, nk, fuel):
+    if (al_truthy(xa_be_leaf_iv_imp_live_in_p(st, p, pm, nk)) and (nk in im)):
+        return nk
+    elif (fuel <= 0):
+        return None
+    else:
+        db = xa_be_leaf_iv_def_blk(cfg, nk)
+        if ((db >= 0) and al_truthy(xa_be_leaf_iv_dom_p(st.get("idom"), db, p))):
+            par = xa_be_leaf_iv_imp_sub_src(cfg, st, e0, nk)
+            if (al_truthy(par) and (not al_equal(par, nk))):
+                return xa_be_leaf_iv_imp_chain_parent(cfg, st, p, pm, e0, im, par, al_wrap((fuel - 1)))
+            else:
+                return None
+        else:
+            return None
+
+def xa_be_leaf_iv_apply_imp_ps(st, pks, e0):
+    if ((pks is None) or al_eq(e0, sym("bot"))):
+        return e0
+    else:
+        pk = head(pks)
+        av = xa_be_leaf_iv_opv_env(st, e0, [sym("var"), pk])
+        nv = (av if (xa_be_leaf_iv_lo(av) >= 8) else xa_be_leaf_iv_cs(av, None, 8, xa_be_leaf_iv_smax()))
+        if al_eq(nv, sym("bot")):
+            return sym("bot")
+        elif al_truthy(xa_be_leaf_iv_eqv(nv, av)):
+            return xa_be_leaf_iv_apply_imp_ps(st, tail(pks), e0)
+        else:
+            return xa_be_leaf_iv_apply_imp_ps(st, tail(pks), xa_be_leaf_iv_env_add(e0, pk, nv))
+
+# Candidate `tagged-56-ptr` pointer keys (entry `c-ptr` params plus pass-through block params receiving them).
+def xa_be_leaf_iv_imp_seed_ps(cfg, seeds):
+    p0 = xa_be_leaf_iv_imp_entry_ps(cfg, xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), 0)), seeds, None)
+    if (p0 is None):
+        return None
+    else:
+        return xa_be_leaf_iv_imp_grow_ps(cfg, p0, 8)
+
+def xa_be_leaf_iv_imp_entry_ps(cfg, ps, seeds, acc):
+    if (ps is None):
+        return reverse(acc)
+    else:
+        pn = xa_air_v_param_name(head(ps))
+        sv = (seeds.get(pn) if (pn in seeds) else None)
+        ptr_p = (
+            (
+                (
+                    al_bool(al_num_eq(xa_be_leaf_iv_lo(sv), 0)) and
+                    al_bool(al_num_eq(xa_be_leaf_iv_hi(sv), 576460752303423480))
+                )
+                if al_truthy(xa_be_leaf_iv_z(sv))
+                else None
+            )
+            if al_truthy(sv)
+            else None
+        )
+        return xa_be_leaf_iv_imp_entry_ps(cfg, tail(ps), seeds, (cons(xa_be_leaf_iv_ckey(cfg, pn), acc) if al_truthy(ptr_p) else acc))
+
+def xa_be_leaf_iv_imp_grow_ps(cfg, ks, fuel):
+    if ((fuel <= 0) or (xa_list_len(ks) >= 12)):
+        return ks
+    else:
+        ks1 = xa_be_leaf_iv_imp_grow_blks(cfg, 1, cfg.get("nb"), ks, True)
+        if al_num_eq(xa_list_len(ks1), xa_list_len(ks)):
+            return ks
+        else:
+            return xa_be_leaf_iv_imp_grow_ps(cfg, ks1, al_wrap((fuel - 1)))
+
+def xa_be_leaf_iv_imp_grow_blks(cfg, b, nb, ks, strict_p):
+    if ((b >= nb) or (xa_list_len(ks) >= (12 if al_truthy(strict_p) else 24))):
+        return ks
+    else:
+        ps = xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b))
+        pr = xa_be_leaf_iv_preds(cfg, b)
+        return xa_be_leaf_iv_imp_grow_blks(cfg, al_wrap((b + 1)), nb, xa_be_leaf_iv_imp_grow_ps1(cfg, ps, 0, pr, ks, strict_p), strict_p)
+
+def xa_be_leaf_iv_imp_grow_ps1(cfg, ps, j, pr, ks, strict_p):
+    if ((ps is None) or (xa_list_len(ks) >= (12 if al_truthy(strict_p) else 24))):
+        return ks
+    else:
+        k = xa_be_leaf_iv_ckey(cfg, xa_air_v_param_name(head(ps)))
+        add_p = (
+            (
+                xa_be_leaf_iv_imp_args_in_p(cfg, pr, j, ks, strict_p, None)
+                if (not al_truthy(xa_be_x64_leaf_in_p(k, ks)))
+                else None
+            )
+            if pairp(pr)
+            else None
+        )
+        return xa_be_leaf_iv_imp_grow_ps1(cfg, tail(ps), al_wrap((j + 1)), pr, (cons(k, ks) if al_truthy(add_p) else ks), strict_p)
+
+def xa_be_leaf_iv_imp_args_in_p(cfg, pr, j, ks, strict_p, hit):
+    if (pr is None):
+        return hit
+    else:
+        a = nth(j, nth(2, head(pr)))
+        vn = (nth(1, a) if (pairp(a) and al_eq(head(a), sym("var"))) else None)
+        ak = (xa_be_leaf_iv_ckey(cfg, vn) if al_truthy(vn) else None)
+        c0 = (
+            (
+                (
+                    lambda di:
+                        (
+                            (
+                                al_equal(str(xa_air_inst_op(di)), "h.const") and
+                                (
+                                    pairp(head(xa_air_inst_args(di))) and
+                                    (
+                                        al_eq(head(head(xa_air_inst_args(di))), sym("imm-i")) and
+                                        al_bool(al_num_eq(nth(1, head(xa_air_inst_args(di))), 0))
+                                    )
+                                )
+                            )
+                            if al_truthy(di)
+                            else None
+                        )
+                )(xa_be_leaf_iv_def(cfg, vn))
+                if al_truthy(vn)
+                else None
+            )
+            if (not al_truthy(strict_p))
+            else None
+        )
+        if (al_truthy(ak) and al_truthy(xa_be_x64_leaf_in_p(ak, ks))):
+            return xa_be_leaf_iv_imp_args_in_p(cfg, tail(pr), j, ks, strict_p, True)
+        elif al_truthy(c0):
+            return xa_be_leaf_iv_imp_args_in_p(cfg, tail(pr), j, ks, strict_p, hit)
+        else:
+            return None
+
+# Candidate length/count keys tested in `br` compares (plus pass-through copies, capped at 32).
+def xa_be_leaf_iv_imp_seed_ns(cfg, pks):
+    if (pks is None):
+        return None
+    else:
+        n0 = xa_be_leaf_iv_imp_br_ns(cfg, 0, cfg.get("nb"), pks, None)
+        if (n0 is None):
+            return None
+        else:
+            return xa_be_leaf_iv_imp_grow_ns(cfg, n0, 8)
+
+def xa_be_leaf_iv_imp_br_add(cfg, o, pks, acc):
+    if (pairp(o) and al_eq(head(o), sym("var")) and (xa_list_len(acc) < 24)):
+        k = xa_be_leaf_iv_ckey(cfg, nth(1, o))
+        if ((not al_truthy(xa_be_x64_leaf_in_p(k, pks))) and (not al_truthy(xa_be_x64_leaf_in_p(k, acc)))):
+            return cons(k, acc)
+        else:
+            return acc
+    else:
+        return acc
+
+def xa_be_leaf_iv_imp_br_ns(cfg, b, nb, pks, acc):
+    if ((b >= nb) or (xa_list_len(acc) >= 24)):
+        return acc
+    else:
+        tm = xa_air_blk_term(xa_air_v_blk_at(cfg.get("blks"), b))
+        ta = xa_air_term_args(tm)
+        cv = (
+            nth(1, head(ta))
+            if (al_equal(str(xa_air_term_op(tm)), "br") and
+                pairp(ta) and
+                pairp(head(ta)) and
+                al_eq(head(head(ta)), sym("var")))
+            else None
+        )
+        ins = (xa_be_leaf_iv_def(cfg, cv) if al_truthy(cv) else None)
+        op = (str(xa_air_inst_op(ins)) if al_truthy(ins) else "")
+        as_ = (xa_be_leaf_iv_vargs(ins) if al_truthy(ins) else None)
+        acc1 = (
+            xa_be_leaf_iv_imp_br_add(cfg, nth(1, as_), pks, xa_be_leaf_iv_imp_br_add(cfg, head(as_), pks, acc))
+            if (al_truthy(xa_be_leaf_iv_cmp_op_p(op)) and pairp(as_) and pairp(tail(as_)))
+            else acc
+        )
+        return xa_be_leaf_iv_imp_br_ns(cfg, al_wrap((b + 1)), nb, pks, acc1)
+
+def xa_be_leaf_iv_imp_grow_ns(cfg, ks, fuel):
+    if ((fuel <= 0) or (xa_list_len(ks) >= 32)):
+        return ks
+    else:
+        ks1 = xa_be_leaf_iv_imp_grow_blks(cfg, 1, cfg.get("nb"), ks, None)
+        if al_num_eq(xa_list_len(ks1), xa_list_len(ks)):
+            return ks
+        else:
+            return xa_be_leaf_iv_imp_grow_ns(cfg, ks1, al_wrap((fuel - 1)))
+
+# Parent key `x` of non-negative sub-count `nm` (`y > 0 => x > 0`): `l.and x imm`, `l.sub x (imm >= 0)`,
+# `l.shr`/`l.sar x imm`, `l.fix.word x` (Z), or non-wrapping `l.shl x imm` when `lo(x) >= 0` in `eenv`.
+def xa_be_leaf_iv_imp_sub_src(cfg, st, eenv, nm):
+    ins = xa_be_leaf_iv_def(cfg, nm)
+    op = (str(xa_air_inst_op(ins)) if al_truthy(ins) else "")
+    as_ = (xa_air_inst_args(ins) if al_truthy(ins) else None)
+    a0 = (head(as_) if pairp(as_) else None)
+    a1 = (nth(1, as_) if (pairp(as_) and pairp(tail(as_))) else None)
+    xk = ((
+        lambda av:
+            (
+                xa_be_leaf_iv_ckey(cfg, nth(1, a0))
+                if (al_truthy(xa_be_leaf_iv_z(av)) and (xa_be_leaf_iv_lo(av) >= 0))
+                else None
+            )
+    )(xa_be_leaf_iv_opv_env(st, eenv, a0)) if (al_equal(op, "l.fix.word") and pairp(a0) and al_eq(head(a0), sym("var"))) else ((
+        xa_be_leaf_iv_ckey(cfg, nth(1, a0))
+        if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= 0)
+        else None
+    ) if (al_equal(op, "l.and") and
+        pairp(a0) and
+        al_eq(head(a0), sym("var")) and
+        al_truthy(xa_be_leaf_iv_immw(a1))) else ((
+        xa_be_leaf_iv_ckey(cfg, nth(1, a1))
+        if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a1)) >= 0)
+        else None
+    ) if (al_equal(op, "l.and") and
+        pairp(a1) and
+        al_eq(head(a1), sym("var")) and
+        al_truthy(xa_be_leaf_iv_immw(a0))) else ((
+        xa_be_leaf_iv_ckey(cfg, nth(1, a0))
+        if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= 0)
+        else None
+    ) if (al_equal(op, "l.sub") and
+        pairp(a0) and
+        al_eq(head(a0), sym("var")) and
+        al_truthy(xa_be_leaf_iv_immw(a1)) and
+        (head(xa_be_leaf_iv_immw(a1)) >= 0)) else ((
+        xa_be_leaf_iv_ckey(cfg, nth(1, a0))
+        if ((xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= 0) and
+            (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a1)) >= 0))
+        else None
+    ) if (al_equal(op, "l.sub") and
+        pairp(a0) and
+        al_eq(head(a0), sym("var")) and
+        pairp(a1) and
+        al_eq(head(a1), sym("var"))) else ((
+        xa_be_leaf_iv_ckey(cfg, nth(1, a0))
+        if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, a0)) >= 0)
+        else None
+    ) if ((al_equal(op, "l.shr") or al_equal(op, "l.sar")) and
+        pairp(a0) and
+        al_eq(head(a0), sym("var")) and
+        al_truthy(xa_be_leaf_iv_shcnt(a1))) else ((
+        lambda av, p2:
+            (
+                xa_be_leaf_iv_ckey(cfg, nth(1, a0))
+                if ((xa_be_leaf_iv_lo(av) >= 0) and ((xa_be_leaf_iv_hi(av) * p2) <= xa_be_leaf_iv_smax()))
+                else None
+            )
+    )(xa_be_leaf_iv_opv_env(st, eenv, a0), xa_be_leaf_iv_pow2(xa_be_leaf_iv_shcnt(a1))) if (al_equal(op, "l.shl") and
+        pairp(a0) and
+        al_eq(head(a0), sym("var")) and
+        al_truthy(xa_be_leaf_iv_shcnt(a1))) else None)))))))
+    return xk
+
+# True when canonical key k is live-in at block b: either a block parameter of b (in pm) or defined in a block
+# that strictly dominates b (never defined in b's own body or reaching b only around a backedge).
+def xa_be_leaf_iv_imp_live_in_p(st, b, pm, k):
+    return (
+        True
+        if (k in pm)
+        else (
+            lambda db:
+                (
+                    (xa_be_leaf_iv_dom_p(st.get("idom"), db, b) if (not al_num_eq(db, b)) else None)
+                    if (db >= 0)
+                    else None
+                )
+        )(xa_be_leaf_iv_def_blk(st.get("cfg"), k))
+    )
+
+# Follow derived non-negative sub-count parents from nk at src's exit; matches `im` (which describes src's entry)
+# ONLY when both the matched count key and pointer key pk are live-in at src.
+def xa_be_leaf_iv_imp_chain_has_p(cfg, st, src, src_pm, eenv, im, nk, pk, fuel):
+    if (not al_truthy(xa_be_leaf_iv_imp_live_in_p(st, src, src_pm, pk))):
+        return None
+    elif (al_truthy(xa_be_leaf_iv_imp_live_in_p(st, src, src_pm, nk)) and
+        al_truthy(xa_be_leaf_iv_imp_has_p(im, nk, pk))):
+        return True
+    elif (fuel <= 0):
+        return None
+    else:
+        db = xa_be_leaf_iv_def_blk(cfg, nk)
+        if ((db >= 0) and al_truthy(xa_be_leaf_iv_dom_p(st.get("idom"), db, src))):
+            p = xa_be_leaf_iv_imp_sub_src(cfg, st, eenv, nk)
+            if (al_truthy(p) and (not al_equal(p, nk))):
+                return xa_be_leaf_iv_imp_chain_has_p(cfg, st, src, src_pm, eenv, im, p, pk, al_wrap((fuel - 1)))
+            else:
+                return None
+        else:
+            return None
+
+# Map `ckey(param_j) -> j` for block b's parameter list.
+def xa_be_leaf_iv_imp_pidx(cfg, ps, j, m):
+    if (ps is None):
+        return m
+    else:
+        return xa_be_leaf_iv_imp_pidx(cfg, tail(ps), al_wrap((j + 1)), map_put(m, xa_be_leaf_iv_ckey(cfg, xa_air_v_param_name(head(ps))), j))
+
+# True when `(n => pk)` holds on EVERY feasible incoming edge e in frs for block b (with param-index map pm).
+def xa_be_leaf_iv_imp_holds_p(st, pm, frs, n, pk):
+    if (frs is None):
+        return True
+    elif al_truthy(xa_be_leaf_iv_imp_edge_ok_p(st, pm, head(frs), n, pk)):
+        return xa_be_leaf_iv_imp_holds_p(st, pm, tail(frs), n, pk)
+    else:
+        return None
+
+def xa_be_leaf_iv_imp_edge_ok_p(st, pm, e, n, pk):
+    cfg = st.get("cfg")
+    src = nth(0, e)
+    args = nth(2, e)
+    eenv = nth(3, e)
+    on = (nth(pm.get(n), args) if (n in pm) else [sym("var"), n])
+    op = (nth(pm.get(pk), args) if (pk in pm) else [sym("var"), pk])
+    return (
+        True
+        if (xa_be_leaf_iv_hi(xa_be_leaf_iv_opv_env(st, eenv, on)) <= 0)
+        else (
+            True
+            if (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, eenv, op)) >= 8)
+            else (
+                (
+                    (
+                        (
+                            (
+                                lambda src_pm:
+                                    xa_be_leaf_iv_imp_chain_has_p(cfg, st, src, src_pm, eenv, xa_be_leaf_iv_imp_of(st, src), xa_be_leaf_iv_ckey(cfg, nth(1, on)), xa_be_leaf_iv_ckey(cfg, nth(1, op)), 4)
+                            )(xa_be_leaf_iv_imp_pidx(cfg, xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), src)), 0, {}))
+                            if al_eq(head(op), sym("var"))
+                            else None
+                        )
+                        if pairp(op)
+                        else None
+                    )
+                    if al_eq(head(on), sym("var"))
+                    else None
+                )
+                if pairp(on)
+                else None
+            )
+        )
+    )
+
+# Compute the checked `n > 0 => p >= 8` implication map for block b from its feasible incoming edges frs,
+# strictly admitting only live-in count and pointer keys at b.
+def xa_be_leaf_iv_blk_imp(st, b, frs, env):
+    pks = st.get("imp-ps")
+    nks = st.get("imp-ns")
+    if (al_num_eq(b, 0) or (pks is None) or (nks is None) or (frs is None)):
+        return {}
+    else:
+        cfg = st.get("cfg")
+        pm = xa_be_leaf_iv_imp_pidx(cfg, xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b)), 0, {})
+        return xa_be_leaf_iv_blk_imp_ns(st, b, pm, frs, env, nks, pks, {})
+
+def xa_be_leaf_iv_blk_imp_ns(st, b, pm, frs, env, nks, pks, acc):
+    if (nks is None):
+        return acc
+    else:
+        n = head(nks)
+        ps1 = (
+            None
+            if ((not al_truthy(xa_be_leaf_iv_imp_live_in_p(st, b, pm, n))) or
+                ((not (n in pm)) and (xa_be_leaf_iv_hi(xa_be_leaf_iv_opv_env(st, env, [sym("var"), n])) <= 0)))
+            else xa_be_leaf_iv_blk_imp_ps(st, b, pm, frs, env, n, pks, None)
+        )
+        return xa_be_leaf_iv_blk_imp_ns(st, b, pm, frs, env, tail(nks), pks, (map_put(acc, n, ps1) if pairp(ps1) else acc))
+
+def xa_be_leaf_iv_blk_imp_ps(st, b, pm, frs, env, n, pks, acc):
+    if (pks is None):
+        return reverse(acc)
+    else:
+        pk = head(pks)
+        ok = (
+            (
+                (
+                    xa_be_leaf_iv_imp_holds_p(st, pm, frs, n, pk)
+                    if ((pk in pm) or (xa_be_leaf_iv_lo(xa_be_leaf_iv_opv_env(st, env, [sym("var"), pk])) < 8))
+                    else None
+                )
+                if al_truthy(xa_be_leaf_iv_imp_live_in_p(st, b, pm, pk))
+                else None
+            )
+            if (not al_equal(n, pk))
+            else None
+        )
+        return xa_be_leaf_iv_blk_imp_ps(st, b, pm, frs, env, n, tail(pks), (cons(pk, acc) if al_truthy(ok) else acc))
+
+# Equality and independent post-fixpoint soundness check for `imp` maps (independently enforcing live-in domination).
+def xa_be_leaf_iv_imp_eq(a, b):
+    return (xa_be_leaf_iv_imp_eq_ks(a, b, map_keys(a)) if al_num_eq(al_len(a), al_len(b)) else None)
+
+def xa_be_leaf_iv_imp_eq_ks(a, b, ks):
+    if (ks is None):
+        return True
+    elif ((head(ks) in b) and al_equal(a.get(head(ks)), b.get(head(ks)))):
+        return xa_be_leaf_iv_imp_eq_ks(a, b, tail(ks))
+    else:
+        return None
+
+def xa_be_leaf_iv_imp_sound_p(st, b, frs, im):
+    if al_num_eq(al_len(im), 0):
+        return True
+    elif (al_num_eq(b, 0) or (frs is None)):
+        return None
+    else:
+        cfg = st.get("cfg")
+        pm = xa_be_leaf_iv_imp_pidx(cfg, xa_air_blk_params(xa_air_v_blk_at(cfg.get("blks"), b)), 0, {})
+        return xa_be_leaf_iv_imp_sound_ks(st, b, pm, frs, im, map_keys(im))
+
+def xa_be_leaf_iv_imp_sound_ks(st, b, pm, frs, im, ks):
+    if (ks is None):
+        return True
+    elif (al_truthy(xa_be_leaf_iv_imp_live_in_p(st, b, pm, head(ks))) and
+        al_truthy(xa_be_leaf_iv_imp_sound_ps(st, b, pm, frs, head(ks), im.get(head(ks))))):
+        return xa_be_leaf_iv_imp_sound_ks(st, b, pm, frs, im, tail(ks))
+    else:
+        return None
+
+def xa_be_leaf_iv_imp_sound_ps(st, b, pm, frs, n, pks):
+    if (pks is None):
+        return True
+    elif ((not al_equal(n, head(pks))) and
+        al_truthy(xa_be_leaf_iv_imp_live_in_p(st, b, pm, head(pks))) and
+        al_truthy(xa_be_leaf_iv_imp_holds_p(st, pm, frs, n, head(pks)))):
+        return xa_be_leaf_iv_imp_sound_ps(st, b, pm, frs, n, tail(pks))
+    else:
+        return None
 
 # Classify predecessor refs of header h into `(backs . ents)` (a backedge source is dominated by h).
 def xa_be_leaf_iv_split_preds(ps, h, idom, reach, backs, ents):
@@ -2151,7 +3047,25 @@ def xa_be_leaf_iv_put_param(st, pe):
         gn = (al_wrap(((gm.get(pn) if (pn in gm) else 0) + 1)) if al_truthy(sug) else (gm.get(pn) if (pn in gm) else 0))
         vm = st.get("vis")
         vn = al_wrap(((vm.get(pn) if (pn in vm) else 0) + 1))
-        v = (xa_be_leaf_iv_top() if (gn > 4) else (xa_be_leaf_iv_norm(xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), 0, xa_be_leaf_iv_umax(), xa_be_leaf_iv_z(v0)) if (al_eq(kind, sym("widen")) and al_truthy(sug) and (vn > 2)) else v0))
+        v = (xa_be_leaf_iv_top() if (gn > 4) else ((
+            (
+                lambda wlo:
+                    (
+                        lambda whi:
+                            xa_be_leaf_iv_sv(True, wlo, whi, True)
+                    )((
+                            xa_be_leaf_iv_smax()
+                            if (xa_be_leaf_iv_hi(v0) > xa_be_leaf_iv_hi(old))
+                            else xa_be_leaf_iv_hi(old)
+                        ))
+            )((
+                    xa_be_leaf_iv_smin()
+                    if (xa_be_leaf_iv_lo(v0) < xa_be_leaf_iv_lo(old))
+                    else xa_be_leaf_iv_lo(old)
+                ))
+            if al_truthy(xa_be_leaf_iv_z(v0))
+            else xa_be_leaf_iv_norm(xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), 0, xa_be_leaf_iv_umax(), None)
+        ) if (al_eq(kind, sym("widen")) and al_truthy(sug) and (gn > 1)) else v0))
         return cons(
             map_put(map_put(map_put(st, "vals", map_put(vals, pn, v)), "grow", map_put(gm, pn, gn)), "vis", map_put(vm, pn, vn)),
             al_bool((not ((not al_eq(old, sym("bot"))) and al_truthy(xa_be_leaf_iv_eqv(v, old)))))
@@ -2213,8 +3127,29 @@ def xa_be_leaf_iv_env_eq_ks(a, b, ks):
     else:
         return None
 
-# Visit block b: recompute its env, parameters (joins, closed forms, budget), instruction facts and counted-loop
-# continuation facts. Returns `(st . blocks-to-enqueue)`.
+# Published outgoing edge-env list for block b (slots 1 and 2 for `br`, slot 0 for other blocks with successors).
+def xa_be_leaf_iv_out_eenvs(st, b):
+    cfg = st.get("cfg")
+    tm = xa_air_blk_term(xa_air_v_blk_at(cfg.get("blks"), b))
+    if al_equal(str(xa_air_term_op(tm)), "br"):
+        return [xa_be_leaf_iv_edge_env(st, b, 1), xa_be_leaf_iv_edge_env(st, b, 2)]
+    elif pairp(xa_be_leaf_iv_succs(cfg, b)):
+        return [xa_be_leaf_iv_edge_env(st, b, 0)]
+    else:
+        return None
+
+def xa_be_leaf_iv_eenvs_eq(a, b):
+    if ((a is None) and (b is None)):
+        return True
+    elif ((a is None) or (b is None)):
+        return None
+    elif al_truthy(xa_be_leaf_iv_env_eq(head(a), head(b))):
+        return xa_be_leaf_iv_eenvs_eq(tail(a), tail(b))
+    else:
+        return None
+
+# Visit block b: recompute its env, parameters (joins, closed forms, budget), instruction facts, counted-loop
+# continuation facts, and outgoing edge-envs. Returns `(st . blocks-to-enqueue)`.
 def xa_be_leaf_iv_visit(st, b):
     cfg = st.get("cfg")
     frs = xa_be_leaf_iv_feasible(st, xa_be_leaf_iv_preds(cfg, b), None)
@@ -2228,7 +3163,13 @@ def xa_be_leaf_iv_visit(st, b):
             if al_truthy(first)
             else al_bool((not al_truthy(xa_be_leaf_iv_env_eq(env, xa_be_leaf_iv_env(st, b)))))
         )
-        st1 = map_put(map_put(st, "reach", map_put(st.get("reach"), b, True)), "env", map_put(st.get("env"), b, env))
+        imp1 = xa_be_leaf_iv_blk_imp(st, b, frs, env)
+        imp_chg = (
+            first
+            if al_truthy(first)
+            else al_bool((not al_truthy(xa_be_leaf_iv_imp_eq(imp1, xa_be_leaf_iv_imp_of(st, b)))))
+        )
+        st1 = map_put(map_put(map_put(st, "reach", map_put(st.get("reach"), b, True)), "env", map_put(st.get("env"), b, env)), "imp", map_put(st.get("imp"), b, imp1))
         pe = xa_be_leaf_iv_params_eval(st1, b, frs, env)
         r2 = xa_be_leaf_iv_put_params(st1, nth(0, pe), None)
         efk = ((str(b) + ":" + str(head(nth(1, pe)))) if al_truthy(nth(1, pe)) else None)
@@ -2250,14 +3191,25 @@ def xa_be_leaf_iv_visit(st, b):
         st3 = map_put(head(r2), "ef", (map_put(ef, efk, tail(nth(1, pe))) if al_truthy(efk) else ef))
         insts = xa_air_blk_insts(xa_air_v_blk_at(cfg.get("blks"), b))
         r4 = xa_be_leaf_iv_put_insts(st3, env, insts, 0, xa_air_v_ninsts(insts), None)
+        st4 = head(r4)
+        ee = xa_be_leaf_iv_out_eenvs(st4, b)
+        eem = st4.get("eenv")
+        ee_chg = (
+            first
+            if al_truthy(first)
+            else (al_bool((not (b in eem))) or al_bool((not al_truthy(xa_be_leaf_iv_eenvs_eq(ee, eem.get(b))))))
+        )
+        st5 = (map_put(st4, "eenv", map_put(eem, b, ee)) if al_truthy(ee_chg) else st4)
         if (al_truthy(first) or
             al_truthy(env_chg) or
+            al_truthy(imp_chg) or
             al_truthy(tail(r2)) or
             al_truthy(ef_chg) or
-            al_truthy(tail(r4))):
-            return cons(head(r4), xa_be_leaf_iv_dependents(head(r4), b, insts))
+            al_truthy(tail(r4)) or
+            al_truthy(ee_chg)):
+            return cons(st5, xa_be_leaf_iv_dependents(st5, b, insts))
         else:
-            return cons(head(r4), None)
+            return cons(st5, None)
 
 # Keys of the continuation-edge facts `b:1` / `b:2` stored in ef for header b other than efk (the slot the current
 # visit matched, nil when rule (f) is unmatched or its closed form failed): every such fact is stale and must go.
@@ -2300,14 +3252,40 @@ def xa_be_leaf_iv_inst_names(insts, i, n, acc):
     else:
         return xa_be_leaf_iv_inst_names(insts, al_wrap((i + 1)), n, xa_rev_prepend(xa_be_x64_leaf_names(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), None), acc))
 
-# Blocks reading any name congruent (same key) to a name of nms.
+# Blocks reading any name congruent (same key) to a name of nms (including blocks whose `imp` map mentions key k).
 def xa_be_leaf_iv_readers(st, nms, acc):
     if (nms is None):
         return acc
     else:
         ku = st.get("kuses")
         k = xa_be_leaf_iv_ckey(st.get("cfg"), head(nms))
-        return xa_be_leaf_iv_readers(st, tail(nms), xa_append_fast((ku.get(k) if (k in ku) else None), acc))
+        a1 = xa_append_fast((ku.get(k) if (k in ku) else None), acc)
+        a2 = (
+            xa_be_leaf_iv_imp_readers(st.get("imp"), map_keys(st.get("imp")), k, a1)
+            if (al_truthy(xa_be_x64_leaf_in_p(k, st.get("imp-ns"))) or
+                al_truthy(xa_be_x64_leaf_in_p(k, st.get("imp-ps"))))
+            else a1
+        )
+        return xa_be_leaf_iv_readers(st, tail(nms), a2)
+
+def xa_be_leaf_iv_imp_readers(imp, bs, k, acc):
+    if (bs is None):
+        return acc
+    else:
+        im = imp.get(head(bs))
+        return xa_be_leaf_iv_imp_readers(imp, tail(bs), k, (
+            cons(head(bs), acc)
+            if ((al_len(im) > 0) and al_truthy(xa_be_leaf_iv_imp_mentions_p(im, map_keys(im), k)))
+            else acc
+        ))
+
+def xa_be_leaf_iv_imp_mentions_p(im, ks, k):
+    if (ks is None):
+        return None
+    elif (al_equal(head(ks), k) or al_truthy(xa_be_x64_leaf_in_p(k, im.get(head(ks))))):
+        return True
+    else:
+        return xa_be_leaf_iv_imp_mentions_p(im, tail(ks), k)
 
 # Insert the blocks of bs into the RPO-sorted, deduplicated worklist wl.
 def xa_be_leaf_iv_wl_add(wl, bs, pos):
@@ -2475,22 +3453,26 @@ def xa_be_leaf_iv_chk_blk(st, b):
             (
                 (
                     (
-                        xa_be_leaf_iv_chk_insts(st, senv, insts, 0, xa_air_v_ninsts(insts))
-                        if al_truthy((
-                            True
-                            if (efk is None)
-                            else (
-                                xa_be_leaf_iv_env_eq(st.get("ef").get(efk), tail(nth(1, pe)))
-                                if (efk in st.get("ef"))
-                                else None
-                            )
-                        ))
+                        (
+                            xa_be_leaf_iv_chk_insts(st, senv, insts, 0, xa_air_v_ninsts(insts))
+                            if al_truthy((
+                                True
+                                if (efk is None)
+                                else (
+                                    xa_be_leaf_iv_env_eq(st.get("ef").get(efk), tail(nth(1, pe)))
+                                    if (efk in st.get("ef"))
+                                    else None
+                                )
+                            ))
+                            else None
+                        )
+                        if (xa_be_leaf_iv_ef_stale(st.get("ef"), b, efk) is None)
                         else None
                     )
-                    if (xa_be_leaf_iv_ef_stale(st.get("ef"), b, efk) is None)
+                    if al_truthy(xa_be_leaf_iv_chk_params(st, b, frs, ents, ps, 0, nth(0, pe)))
                     else None
                 )
-                if al_truthy(xa_be_leaf_iv_chk_params(st, b, frs, ents, ps, 0, nth(0, pe)))
+                if al_truthy(xa_be_leaf_iv_imp_sound_p(st, b, frs, xa_be_leaf_iv_imp_of(st, b)))
                 else None
             )
             if al_truthy(xa_be_leaf_iv_env_sound_p(env, senv, map_keys(senv)))
@@ -2549,6 +3531,8 @@ def xa_be_leaf_iv_analyze(fn, seeds):
         else:
             nb = cfg.get("nb")
             cap = al_wrap((nb * al_wrap((al_wrap((7 * xa_be_leaf_iv_nparams(cfg.get("blks"), 0, nb, 0))) + 1))))
+            ips = xa_be_leaf_iv_imp_seed_ps(cfg, seeds)
+            ins = xa_be_leaf_iv_imp_seed_ns(cfg, ips)
             st0 = xa_be_leaf_iv_puts({}, [
                 "cfg",
                 cfg,
@@ -2568,11 +3552,19 @@ def xa_be_leaf_iv_analyze(fn, seeds):
                 xa_be_leaf_iv_kuses(cfg, map_keys(cfg.get("uses")), cfg.get("uses"), {}),
                 "kids",
                 xa_be_leaf_iv_kids(rpo, idom, {}),
+                "imp-ps",
+                ips,
+                "imp-ns",
+                ins,
+                "imp",
+                {},
                 "vals",
                 {},
                 "bc",
                 {},
                 "env",
+                {},
+                "eenv",
                 {},
                 "reach",
                 {},

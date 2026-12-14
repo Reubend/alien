@@ -193,6 +193,8 @@ func xaBeLeafUbStep(ref any, step any) any {
 		return xaBeLeafRwR1(ref0, a)
 	} else if alEq(rule, alSym("r1b")) {
 		return xaBeLeafRwR1b(ref0, a)
+	} else if alEq(rule, alSym("r1bt")) {
+		return xaBeLeafRwR1bt(ref0, a)
 	} else if alEq(rule, alSym("r2")) {
 		return xaBeLeafRwR2(ref0, a)
 	} else if alEq(rule, alSym("r2z")) {
@@ -205,6 +207,8 @@ func xaBeLeafUbStep(ref any, step any) any {
 		return xaBeLeafRwR5(ref0, a)
 	} else if alEq(rule, alSym("r5u")) {
 		return xaBeLeafRwR5u(ref0, a)
+	} else if alEq(rule, alSym("r5u64")) {
+		return xaBeLeafRwR5u64(ref0)
 	} else if alEq(rule, alSym("r5f")) {
 		return xaBeLeafRwR5f(ref0)
 	} else if alEq(rule, alSym("r6")) {
@@ -430,7 +434,7 @@ func xaBeLeafUbR5uCands(ref any, ns any, acc any) any {
 func xaBeLeafUbR5uIs(is any, acc any) any {
 	if (is == nil) {
 		return acc
-	} else if (alEqual(xaBeLeafRwRtSym(alHead(is)), "rt_w1d_u64_to_val") &&
+	} else if (alTruthy(xaBeLeafRwU64BoxSymP(xaBeLeafRwRtSym(alHead(is)))) &&
 		alEqual(xaBeLeafRwDty(alHead(is)), "val")) {
 		return xaBeLeafUbR5uIs(alTail(is), alCons(xaBeLeafRwD0(alHead(is)), acc))
 	} else {
@@ -783,7 +787,19 @@ func xaBeLeafUbRound(s any, r any) any {
 			return s1
 		}
 	}()
-	s2 := xaBeLeafUbTryEach(s1b, r, alSym("r3"), xaBeLeafUbR3Cands(nth(0, s1b)))
+	s1bt := func() any {
+		if (alLen(alGet(nth(0, s1b), "bigs")) > 0) {
+			return xaBeLeafUbTryEach(
+				s1b,
+				r,
+				alSym("r1bt"),
+				xaBeLeafUbBlksByTop(nth(0, s1b), alGet(nth(0, s1b), "order"), "br"),
+			)
+		} else {
+			return s1b
+		}
+	}()
+	s2 := xaBeLeafUbTryEach(s1bt, r, alSym("r3"), xaBeLeafUbR3Cands(nth(0, s1bt)))
 	s2w := xaBeLeafUbTryEach(s2, r, alSym("r3w"), xaBeLeafUbR3wCands(nth(0, s2)))
 	s3 := func() any {
 		if alEqual(alGet(nth(0, s2w), "cret"), "u64") {
@@ -803,11 +819,18 @@ func xaBeLeafUbRound(s any, r any) any {
 		alSym("r5u"),
 		xaBeLeafUbR5uCands(nth(0, s3), alGet(nth(0, s3), "order"), nil),
 	)
+	s3u64 := func() any { if pairp(xaBeLeafUbR5uCands(nth(0, s3u), alGet(nth(0, s3u), "order"), nil)) { return xaBeLeafUbTry(s3u, []any{r, alSym("r5u64")}) }; return s3u }()
 	s4 := xaBeLeafUbTryEach(
-		s3u,
+		s3u64,
 		r,
 		alSym("r7"),
-		xaBeLeafUbInstsWhere(nth(0, s3u), alGet(nth(0, s3u), "order"), []any{"l.select"}, "val", nil),
+		xaBeLeafUbInstsWhere(
+			nth(0, s3u64),
+			alGet(nth(0, s3u64), "order"),
+			[]any{"l.select"},
+			"val",
+			nil,
+		),
 	)
 	s4b := func() any { if alTruthy(xaBeLeafUbHasBoolSeedP(nth(0, s4))) { return xaBeLeafUbTry(s4, []any{r, alSym("r7b")}) }; return s4 }()
 	s5 := func() any { if alTruthy(xaBeLeafUbHasF64BoxP(nth(0, s4b))) { return xaBeLeafUbTry(s4b, []any{r, alSym("r5f")}) }; return s4b }()
@@ -923,11 +946,11 @@ func xaBeLeafUbIcLoop(ref any, ns any, entry any, pc any, acc any) any {
 func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
 	s1 := xaBeLeafUbRound(s, r)
 	s2 := func() any {
-		if ((r == 1) &&
+		if ((r <= 4) &&
 			alTruthy(nth(2, s1)) &&
 			(nth(3, s1) > 0) &&
-			(xaListLen(alGet(nth(0, s1), "order")) > xaBeLeafUbMaxBlks())) {
-			return xaBeLeafUbMerge(s1, r, 4)
+			(xaListLen(alGet(nth(0, s1), "order")) > 96)) {
+			return xaBeLeafUbMerge(s1, r, 16)
 		} else {
 			return s1
 		}
@@ -935,7 +958,7 @@ func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
 	ref2 := nth(0, s2)
 	curIr := xaBeLeafUbIrredCount(ref2)
 	maxb := xaBeLeafUbMaxBlks()
-	overBail := (xaBeLeafUbCountBails(ref2, alGet(ref2, "order"), 0) >= maxb)
+	overBail := (xaBeLeafUbCountBails(ref2, alGet(ref2, "order"), 0) >= 96)
 	stalled := ((r >= 3) &&
 		(curIr > alWrap((2 * maxb))) &&
 		(alWrap((4 * alWrap((prevIr - curIr)))) < alWrap((prevIr - maxb))))
@@ -951,7 +974,8 @@ func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
 // Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 // `u32` stripping / witnessed `nz`, and dead-code removal.
 func xaBeLeafUbFinish(s any, f any) any {
-	s0 := xaBeLeafUbWarm([]any{xaBeLeafRwDirty(alPut(nth(0, s), "round", f)), nth(1, s), nil, nth(3, s)})
+	sm := func() any { if ((nth(3, s) > 0) && (xaListLen(alGet(nth(0, s), "order")) > xaBeLeafUbMaxBlks())) { return xaBeLeafUbMerge(s, f, 16) }; return s }()
+	s0 := xaBeLeafUbWarm([]any{xaBeLeafRwDirty(alPut(nth(0, sm), "round", f)), nth(1, sm), nil, nth(3, sm)})
 	s1 := xaBeLeafUbTryEach(
 		s0,
 		f,
@@ -1566,6 +1590,20 @@ func xaBeLeafUbEffReplay(es any, em any, r8 any) any {
 					r8,
 				)
 			}
+		} else if alEq(tag, alSym("r5u64add")) {
+			bn := func() any { if pairp(alTail(e)) { return nth(1, e) }; return nil }()
+			if (!((xaListLen(e) == 5) &&
+				alEqual(nth(3, e), "l.urem") &&
+				alEq(nth(4, e), alSym("add")) &&
+				alHas(em, bn))) {
+				return alSym("fail")
+			} else {
+				return xaBeLeafUbEffReplay(
+					alTail(es),
+					alPut(em, bn, xaAppendFast(alGet(em, bn), []any{alCons("l.urem", nth(2, e))})),
+					r8,
+				)
+			}
 		} else if (pairp(e) && (xaListLen(e) == 4) && alTruthy(xaBeLeafRwEffectOpP(nth(3, e)))) {
 			bn := nth(1, e)
 			it := alCons(nth(3, e), nth(2, e))
@@ -1936,11 +1974,11 @@ func xaBeLeafUbPreMaxInsts() any {
 }
 
 func xaBeLeafUbMaxBlks() any {
-	return 96
+	return 192
 }
 
 func xaBeLeafUbMaxInsts() any {
-	return 640
+	return 1536
 }
 
 func xaBeLeafUbNinsts(bs any, i any, n any, acc any) any {

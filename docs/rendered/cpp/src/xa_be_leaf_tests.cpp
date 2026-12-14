@@ -2481,7 +2481,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 
 [[nodiscard]] AlVal xa_be_leaf_st_size_cases() {
   const auto c96 = xa_be_leaf_st_chain(int64_t{96}, int64_t{0});
-  const auto f97 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{97}, int64_t{0}), "");
+  const auto f193 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{193}, int64_t{0}), "");
   const auto f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{513}, int64_t{0}), "");
   const auto md_str_mod = al_tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
   const auto md_str_fn = al_head(xa_air_mod_funcs(md_str_mod));
@@ -2530,36 +2530,36 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       nullptr
     ),
     al_list(
-      "w4c-cap-post-95-live-blocks-accepted",
+      "w4d-cap-post-191-live-blocks-accepted",
       al_is_pair(xa_be_leaf_st_unify(
-        xa_be_leaf_st_brchain_src(int64_t{47}),
+        xa_be_leaf_st_brchain_src(int64_t{95}),
         sexp(al_cons("x", "i64")),
         "i64"
       )),
       true
     ),
     al_list(
-      "w4c-cap-post-97-live-blocks-declines",
+      "w4d-cap-post-193-live-blocks-declines",
       xa_be_leaf_st_unify(
-        xa_be_leaf_st_brchain_src(int64_t{48}),
+        xa_be_leaf_st_brchain_src(int64_t{96}),
         sexp(al_cons("x", "i64")),
         "i64"
       ),
       nullptr
     ),
     al_list(
-      "w4c-cap-post-630-live-insts-accepted",
+      "w4d-cap-post-1500-live-insts-accepted",
       al_is_pair(xa_be_leaf_st_unify(
-        xa_be_leaf_st_liveinst_src(int64_t{630}),
+        xa_be_leaf_st_liveinst_src(int64_t{1500}),
         sexp(al_cons("x", "i64")),
         "i64"
       )),
       true
     ),
     al_list(
-      "w4c-cap-post-641-live-insts-declines",
+      "w4d-cap-post-1537-live-insts-declines",
       xa_be_leaf_st_unify(
-        xa_be_leaf_st_liveinst_src(int64_t{641}),
+        xa_be_leaf_st_liveinst_src(int64_t{1537}),
         sexp(al_cons("x", "i64")),
         "i64"
       ),
@@ -2575,7 +2575,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       xa_be_leaf_unify_data(md_live_fn, sexp(al_cons("x", "i64")), "i64", md_live_md),
       nullptr
     ),
-    al_list("r2-cap-size-ok-97-blocks", xa_be_leaf_ub_size_ok_p(f97), nullptr),
+    al_list("r2-cap-size-ok-193-blocks", xa_be_leaf_ub_size_ok_p(f193), nullptr),
     al_list("w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), nullptr),
     al_list(
       "r2-cap-validator-rejects-oversize-fn-pre",
@@ -2600,7 +2600,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         if (al_is_pair(c96)) {
           return xa_be_leaf_ub_verify_fn(
             xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{96}, int64_t{0}), ""),
-            f97,
+            f193,
             sexp(al_cons("x", "i64")),
             "i64",
             al_nth(int64_t{2}, c96)

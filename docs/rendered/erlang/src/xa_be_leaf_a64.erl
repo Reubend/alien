@@ -2609,8 +2609,8 @@ xa_be_a64_leaf_u_clone_checked(Ir, Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, Mem
         false -> xa_be_a64_leaf_u_clone_checked_ex([Ir], Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, MemP, nil, Wits)
     end.
 
-%% Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-%% signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+%% Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+%% signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 xa_be_a64_leaf_u_sig_p(Ps, Rt) ->
     case al_truthy(xa_be_x64_leaf_in_p(Rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"])) of
         true ->
@@ -2619,7 +2619,7 @@ xa_be_a64_leaf_u_sig_p(Ps, Rt) ->
                     case xa_be_a64_leaf_sig_ok_2(Ps, "i64", 0, 0) of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            (xa_list_len(Ps) =< 10)
+                            (xa_list_len(Ps) =< 16)
                     end;
                 false -> nil
             end;
@@ -2649,7 +2649,7 @@ xa_be_a64_leaf_u_try_td(D, Flbl, Idx, Td) ->
         false -> nil
     end,
     HasStkP = case al_truthy(Ok) of true -> xa_be_leaf_cls_has_stack_p(ClsList); false -> nil end,
-    U = case (al_truthy(Ok) andalso ((not al_truthy(HasStkP)) orelse (xa_list_len(Ps) =< 10))) of
+    U = case (al_truthy(Ok) andalso ((not al_truthy(HasStkP)) orelse (xa_list_len(Ps) =< 16))) of
         true ->
             xa_be_leaf_unbox_air_wits_mod_data(
                 al_car(Hit),

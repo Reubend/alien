@@ -830,15 +830,19 @@ pub fn xa_be_leaf_rw_u64_guard_ws(ref_: Val, pn: Val, ws: Val, found: Val) -> Va
     }
 }
 
-/// Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+/// Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it.
 pub fn xa_be_leaf_rw_guard_fold_keep(ref_: Val, g: Val) -> Val {
     let h = xa_be_leaf_rw_blk(ref_, nth(0, g));
-    let ok = nth(1, xa_air_term_args(xa_be_leaf_rb_term(h)));
-    let r1 = xa_be_leaf_rw_set_term(ref_, nth(0, g), xa_air_mk_term("jump", vec![ok], None, None));
-    xa_be_leaf_rw_log(
-        xa_be_leaf_rw_sweep(xa_be_leaf_rw_prune(r1), vec![nth(4, g), nth(3, g)]),
-        vec![sym("guard"), nth(0, g)]
-    )
+    if (h.is_none() || (!(xa_be_leaf_rw_top(h) == "br"))) {
+        ref_
+    } else {
+        let ok = nth(1, xa_air_term_args(xa_be_leaf_rb_term(h)));
+        let r1 = xa_be_leaf_rw_set_term(ref_, nth(0, g), xa_air_mk_term("jump", vec![ok], None, None));
+        xa_be_leaf_rw_log(
+            xa_be_leaf_rw_sweep(xa_be_leaf_rw_prune(r1), vec![nth(4, g), nth(3, g)]),
+            vec![sym("guard"), nth(0, g)]
+        )
+    }
 }
 
 /// Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only

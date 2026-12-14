@@ -1835,12 +1835,12 @@ func xaBeLeafCParamsOkP(_ params: Any?) -> Any? {
     }
 }
 
-/// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-/// signatures up to 10 total parameters via `xa-ffi-classify-args`.
+/// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+/// signatures up to 16 total parameters via `xa-ffi-classify-args`.
 func xaBeX64LeafUSigP(_ params: Any?, _ retTy: Any?, _ win64P: Any?) -> Any? {
     return ((xaBeX64LeafInP(retTy, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"])) != nil &&
         xaBeLeafCParamsOkP(params) != nil &&
-        ((xaBeX64LeafSigOkTdP(params, "i64", win64P, 0, 0)) != nil || xaListLen(params) <= 10))
+        ((xaBeX64LeafSigOkTdP(params, "i64", win64P, 0, 0)) != nil || xaListLen(params) <= 16))
 }
 
 /// Wave 4A-3 `"leaf-c-abi"` entry parameter split on x86-64 driven by `xa-ffi-classify-args`:
@@ -2460,7 +2460,7 @@ func xaBeX64LeafUTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any? {
     let clsList = (ok != nil ? xaFfiClassifyArgs(params, td0, 0) : nil)
     let hasStkP = (ok != nil && xaBeLeafClsHasStackP(clsList) != nil)
     let u = ({
-        if (ok != nil && (!(hasStkP != nil) || xaListLen(params) <= 10)) {
+        if (ok != nil && (!(hasStkP != nil) || xaListLen(params) <= 16)) {
             return xaBeLeafUnboxAirWitsModData(
                 hit.0,
                 (xaBeLeafFnHasCallsP(hit.0) != nil ? xaBeLeafIdxFnMap(idx) : nil),

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 65 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 72 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1707,7 +1707,18 @@ func xaBeLeafStcW4a3ClsCases() any {
 		alCons("i", "bool"),
 		alCons("j", "i32"),
 	}
-	p11i := alCons(alCons("k", "i64"), p10i)
+	p16i := xaAppendFast(
+		p10i,
+		[]any{
+			alCons("k", "i64"),
+			alCons("l", "i64"),
+			alCons("m", "i64"),
+			alCons("n", "i64"),
+			alCons("o", "i64"),
+			alCons("p", "i64"),
+		},
+	)
+	p17i := alCons(alCons("q", "i64"), p16i)
 	cw64 := xaFfiClassifyArgs(p8f, tdW64, 0)
 	ca64 := xaBeA64ClassifyArgs(p10i, tdA64, 0)
 	cmac := xaBeA64ClassifyArgs(p10i, tdMac, 0)
@@ -1732,9 +1743,12 @@ func xaBeLeafStcW4a3ClsCases() any {
 		[]any{"w4a3-sig-10-sysv-ok", xaBeX64LeafUSigP(p10i, "i64", nil), true},
 		[]any{"w4a3-sig-10-win64-ok", xaBeX64LeafUSigP(p10i, "i64", true), true},
 		[]any{"w4a3-sig-10-a64-ok", xaBeA64LeafUSigP(p10i, "i64"), true},
-		[]any{"w4a3-sig-11-sysv-reject", xaBeX64LeafUSigP(p11i, "i64", nil), nil},
-		[]any{"w4a3-sig-11-win64-reject", xaBeX64LeafUSigP(p11i, "i64", true), nil},
-		[]any{"w4a3-sig-11-a64-reject", xaBeA64LeafUSigP(p11i, "i64"), nil},
+		[]any{"w4a3-sig-16-sysv-ok", xaBeX64LeafUSigP(p16i, "i64", nil), true},
+		[]any{"w4a3-sig-16-win64-ok", xaBeX64LeafUSigP(p16i, "i64", true), true},
+		[]any{"w4a3-sig-16-a64-ok", xaBeA64LeafUSigP(p16i, "i64"), true},
+		[]any{"w4a3-sig-17-sysv-reject", xaBeX64LeafUSigP(p17i, "i64", nil), nil},
+		[]any{"w4a3-sig-17-win64-reject", xaBeX64LeafUSigP(p17i, "i64", true), nil},
+		[]any{"w4a3-sig-17-a64-reject", xaBeA64LeafUSigP(p17i, "i64"), nil},
 		[]any{
 			"w4a3-win64-sum8-slots",
 			[]any{nth(2, nth(4, cw64)), nth(2, nth(5, cw64)), nth(2, nth(6, cw64)), nth(2, nth(7, cw64))},
@@ -5030,6 +5044,451 @@ func xaBeLeafStcW4cMirCases() any {
 	}
 }
 
+// Wave 4D AIR-L unit & adversarial negatives: multi-value exact-arity splicing (+ arity mismatch / root-mv / mutated
+// return rejection), R5u immediate bounds (0, 2^60-1 vs 2^60, -1), R5u64 closed-network u64 box/unbox + <0 + mod
+// collapse (+ escape / unguarded divisor / forged R5u64add op rejection), R1bt BigInt tag-6 fold (+ non-BigInt data
+// rejection), and x86-64 / AArch64 leaf-index alignment skip.
+func xaBeLeafStcW4dAirCases() any {
+	mvOk := alCat("(air-module m", " (func pair ((a val) (b val)) -> (val val)", "  (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", "   (= (s i64) (l.add wa wb)) (= (d i64) (l.sub wa wb))", "   (= (vs val) (l.fix.word s)) (= (vd val) (l.fix.word d)) (ret vs vd)))", " (func w ((x val) (y val)) -> (val)", "  (block e ((x val) (y val)) (= ((r0 val) (r1 val)) (call (sym pair) x y))", "   (= (w0 i64) (l.val.bits r0)) (= (w1 i64) (l.val.bits r1))", "   (= (q i64) (l.xor w0 w1)) (= (vq val) (l.fix.word q)) (ret vq))))")
+	mvBad := alCat("(air-module m", " (func tri ((a val)) -> (val val val) (block e ((a val)) (ret a a a)))", " (func w ((x val)) -> (val) (block e ((x val)) (= ((r0 val) (r1 val)) (call (sym tri) x)) (ret r0))))")
+	mvRoot := "(air-module m (func id ((a val)) -> (val) (block e ((a val)) (ret a))) (func w ((x val)) -> (val val) (block e ((x val)) (= (y val) (call (sym id) x)) (ret y y))))"
+	spOk := xaBeLeafStcModSplice(mvOk, "w")
+	spBad := xaBeLeafStcModSplice(mvBad, "w")
+	spRoot := xaBeLeafStcModSplice(mvRoot, "w")
+	r5uOk := "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block e ((x val)) (= (v val) (call.rt (sym rt_w1d_u64_to_val) (i 1152921504606846975))) (ret v))))"
+	r5uOv := "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block e ((x val)) (= (v val) (call.rt (sym rt_w1d_u64_to_val) (i 1152921504606846976))) (ret v))))"
+	r5uNeg := "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block e ((x val)) (= (v val) (call.rt (sym rt_w1d_u64_to_val) (i -1))) (ret v))))"
+	r5u64Ok := alCat("(air-module m (func f ((x val) (d val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d val)) (= (wx i64) (l.val.bits x)) (= (wd i64) (l.val.bits d))", "  (= (ok b1) (l.gt wd (i 0))) (br ok go bad))", " (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1))", "  (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))")
+	r5u64Esc := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u)) (ret bv))))")
+	r5u64Unw := alCat("(air-module m (func f ((x val) (d val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d val)) (= (wx i64) (l.val.bits x)) (= (wd i64) (l.val.bits d))", "  (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1))", "  (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))")
+	r1btMod := alTail(xaAirParseStr("(air-module m (data bi0 bigint 18446744073709551616) (func f ((x val)) -> (val) (block e ((x val)) (= (k val) (h.const (data bi0))) (= (wk i64) (l.val.bits k)) (= (tk i64) (l.and wk (i 7))) (= (ck b1) (l.eq tk (i 0))) (br ck bad ok)) (block bad () (ret k)) (block ok () (= (r val) (h.const (i 7))) (ret r))))"))
+	r1btStr := alTail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block e ((x val)) (= (k val) (h.const (data s0))) (= (wk i64) (l.val.bits k)) (= (tk i64) (l.and wk (i 7))) (= (ck b1) (l.eq tk (i 0))) (br ck bad ok)) (block bad () (ret k)) (block ok () (= (r val) (h.const (i 7))) (ret r))))"))
+	uR5u64 := xaBeLeafStUnify(r5u64Ok, []any{alCons("x", "i64"), alCons("d", "i64")}, "i64")
+	uMv := func() any { if alTruthy(spOk) { return xaBeLeafUnifyData(spOk, []any{alCons("x", "i64"), alCons("y", "i64")}, "i64", nil) }; return nil }()
+	return []any{
+		[]any{"w4d-mv-splice-2ret-ok", ((!(spOk == nil)) && pairp(uMv)), true},
+		[]any{"w4d-mv-splice-arity-mismatch-rejects", spBad, nil},
+		[]any{"w4d-mv-splice-root-2ret-rejects", spRoot, nil},
+		[]any{
+			"w4d-r5u-imm-max-fix-ok",
+			pairp(xaBeLeafStUnify(r5uOk, []any{alCons("x", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4d-r5u-imm-2p60-declines",
+			xaBeLeafStUnify(r5uOv, []any{alCons("x", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r5u-imm-neg1-declines",
+			xaBeLeafStUnify(r5uNeg, []any{alCons("x", "i64")}, "i64"),
+			nil,
+		},
+		[]any{"w4d-r5u64-closed-mod-ok", pairp(uR5u64), true},
+		[]any{
+			"w4d-r5u64-escape-declines",
+			xaBeLeafStUnify(r5u64Esc, []any{alCons("x", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r5u64-unguarded-div-declines",
+			xaBeLeafStUnify(r5u64Unw, []any{alCons("x", "i64"), alCons("d", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r5u64-forged-add-op-rejected",
+			xaBeLeafUbEffReplay(
+				[]any{[]any{alSym("r5u64add"), "go", "r", "l.sdiv", alSym("add")}},
+				alPut(map[any]any{}, "go", nil),
+				map[any]any{},
+			),
+			alSym("fail"),
+		},
+		[]any{
+			"w4d-r1bt-bigint-tag6-folds",
+			pairp(
+				xaBeLeafUnifyData(
+					alHead(xaAirModFuncs(r1btMod)),
+					[]any{alCons("x", "i64")},
+					"i64",
+					xaBeLeafModDataPack(xaAirModData(r1btMod)),
+				),
+			),
+			true,
+		},
+		[]any{
+			"w4d-r1bt-nonbigint-bytes-declines",
+			xaBeLeafUnifyData(
+				alHead(xaAirModFuncs(r1btStr)),
+				[]any{alCons("x", "i64")},
+				"i64",
+				xaBeLeafModDataPack(xaAirModData(r1btStr)),
+			),
+			nil,
+		},
+		[]any{
+			"w4d-x64-first-lbl-skips-align",
+			xaBeX64LeafFirstLbl([]any{[]any{51}, []any{191}, []any{0, "xfn_9"}, []any{21}}),
+			"xfn_9",
+		},
+		[]any{
+			"w4d-a64-first-lbl-skips-align",
+			xaBeA64LeafFirstLbl(
+				[]any{
+					[]any{alSym("align16")},
+					[]any{alSym("align32")},
+					[]any{alSym("lbl"), "xfn_9"},
+					[]any{alSym("ret")},
+				},
+			),
+			"xfn_9",
+		},
+	}
+}
+
+// Wave 4D IV unit & adversarial negatives: checked `imp` (n > 0 => p >= 8) with derived sub-counts and non-ptr /
+// weak-guard negatives, binary-search midpoint convexity (`l.and -8` and `l.shl (l.sar d 4) 3` + overflow negative),
+// directional Cousot-Cousot widening, path-sensitive `l.select`, and `mask-rem` `floor8` negative.
+func xaBeLeafStcW4dIvCases() any {
+	impOk := alCat("(air-module m (func f ((p val) (n val)) -> (val)", " (block e ((p val) (n val)) (= (wp i64) (l.val.bits p)) (= (wn i64) (l.val.bits n))", "  (= (cn b1) (l.lt wn (i 0))) (br cn bad chk))", " (block chk () (= (cp b1) (l.eq wp (i 0))) (br cp chk2 go))", " (block chk2 () (= (cz b1) (l.eq wn (i 0))) (br cz go bad))", " (block go () (= (en i64) (l.and wn (i -64))) (= (rm i64) (l.sub wn en)) (jump go2))", " (block go2 () (= (cr b1) (l.eq rm (i 0))) (br cr bad use))", " (block use () (ret p)) (block bad () (ret p))))")
+	impWeak := alCat("(air-module m (func f ((p val) (n val)) -> (val)", " (block e ((p val) (n val)) (= (wp i64) (l.val.bits p)) (= (wn i64) (l.val.bits n))", "  (= (cp b1) (l.eq wp (i 0))) (br cp chk2 go))", " (block chk2 () (= (cz b1) (l.ge wn (i 0))) (br cz go bad))", " (block go () (= (cr b1) (l.gt wn (i 0))) (br cr use bad))", " (block use () (ret p)) (block bad () (ret p))))")
+	bsShl := alCat("(air-module m (func f ((n val)) -> (val)", " (block e ((n val)) (= (z val) (h.const (i 0))) (= (h val) (h.const (i 128))) (jump hd z h))", " (block hd ((lo val) (hi val)) (= (l0 i64) (l.val.bits lo)) (= (l1 i64) (l.val.bits hi))", "  (= (c b1) (l.ge l0 l1)) (br c done body))", " (block done () (ret lo))", " (block body () (= (d i64) (l.sub l1 l0)) (= (s i64) (l.sar d (i 4))) (= (m i64) (l.shl s (i 3)))", "  (= (mid i64) (l.add l0 m)) (= (mv val) (l.fix.word mid)) (= (p i64) (l.add mid (i 8)))", "  (= (pv val) (l.fix.word p)) (= (c2 b1) (l.lt l0 (i 64))) (br c2 t1 t2))", " (block t1 () (jump hd pv hi)) (block t2 () (jump hd lo mv))))")
+	midOvf := alCat("(air-module m (func f ((a val) (b val)) -> (val)", " (block e ((a val) (b val)) (= (la i64) (l.val.bits a)) (= (lb i64) (l.val.bits b))", "  (= (d i64) (l.sub lb la)) (= (s i64) (l.sar d (i 1))) (= (mid i64) (l.add la s)) (ret a))))")
+	selU32 := alCat("(air-module m (func f ((x val)) -> (val)", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (c0 b1) (l.ge w (i 0))) (br c0 b1 bad))", " (block b1 () (= (c1 b1) (l.le w (i 34359738360))) (br c1 ok bad))", " (block ok () (= (sub i64) (l.sub w (i 34359738368))) (= (vs val) (l.fix.word sub))", "  (= (ws i64) (l.val.bits vs)) (= (s1 i64) (l.sar ws (i 3))) (= (s2 i64) (l.sar w (i 3)))", "  (= (cg b1) (l.ge w (i 17179869184))) (= (sel i64) (l.select cg s1 s2)) (ret x))", " (block bad () (ret x))))")
+	mremFw := alCat("(air-module m (func f ((w i64)) -> (i64)", " (block e ((w i64)) (= (c0 b1) (l.ge w (i 0))) (br c0 ok bad))", " (block ok () (= (a i64) (l.and w (i -4))) (= (v val) (l.fix.word a))", "  (= (wv i64) (l.val.bits v)) (= (r i64) (l.sub w wv)) (ret r)) (block bad () (ret w))))")
+	anImp := xaBeLeafStAn(impOk, []any{alCons("p", "tagged-56-ptr"), alCons("n", "tagged-61-signed")})
+	anImpNonptr := xaBeLeafStAn(impOk, []any{alCons("p", "tagged-61-signed"), alCons("n", "tagged-61-signed")})
+	anImpWeak := xaBeLeafStAn(impWeak, []any{alCons("p", "tagged-56-ptr"), alCons("n", "tagged-61-signed")})
+	anBs := xaBeLeafStAn(bsShl, []any{alCons("n", "tagged-61-signed")})
+	anOvf := xaBeLeafStAn(midOvf, []any{alCons("a", "tagged-61-signed"), alCons("b", "tagged-61-signed")})
+	anSel := xaBeLeafStAn(selU32, []any{alCons("x", "tagged-61-signed")})
+	anMr := xaBeLeafStAn(mremFw, []any{alCons("w", "i64")})
+	return []any{
+		[]any{"w4d-iv-imp-maskrem-proves-ptr-ge-8", nth(0, xaBeLeafStAv(anImp, "use", "p")), 8},
+		[]any{
+			"w4d-iv-imp-nonptr-does-not-fire",
+			(nth(0, xaBeLeafStAv(anImpNonptr, "use", "p")) <= 0),
+			true,
+		},
+		[]any{"w4d-iv-imp-weak-ge0-does-not-fire", nth(0, xaBeLeafStAv(anImpWeak, "use", "p")), 0},
+		[]any{"w4d-iv-bsearch-shl-sar-exact-lo", nth(0, xaBeLeafStAv(anBs, "body", "mid")), 0},
+		[]any{"w4d-iv-bsearch-shl-sar-exact-hi", nth(1, xaBeLeafStAv(anBs, "body", "mid")), 1016},
+		[]any{
+			"w4d-iv-mid-overflow-stays-sound",
+			(nth(0, xaBeLeafStAv(anOvf, "e", "mid")) <= xaBeLeafIvSmin()),
+			true,
+		},
+		[]any{"w4d-iv-select-u32-to-i32-lo", nth(0, xaBeLeafStAv(anSel, "ok", "sel")), -2147483648},
+		[]any{"w4d-iv-select-u32-to-i32-hi", nth(1, xaBeLeafStAv(anSel, "ok", "sel")), 2147483647},
+		[]any{"w4d-iv-maskrem-fixword-floor8-hi", (nth(1, xaBeLeafStAv(anMr, "ok", "r")) >= 7), true},
+	}
+}
+
+// Wave 4D Round-2 IV adversarial regressions: Opus-R1-C1 + Sol-R1-H2 live-in `imp` restriction (and independent
+// `imp-sound-p` backstop), Opus-R1-H1 `mid1` `(l.shl (l.sar d 5) 4)` negative, and Opus-R1-M2 directional-widening
+// outgoing edge-env (`eenv`) post-fixpoint regression (modeling `w4d-unrolled-diff` step-58 `_li2_cel_14`).
+func xaBeLeafStcW4dR2IvCases() any {
+	impStale := alCat("(air-module m (func f ((p val) (q val) (n0 val)) -> (val)", " (block e ((p val) (q val) (n0 val)) (= (wp i64) (l.val.bits p)) (= (cp b1) (l.eq wp (i 0))) (br cp bad pre))", " (block pre () (= (z i64) (h.const (i 0))) (jump hd p z))", " (block hd ((pb val) (i i64)) (= (n i64) (l.sub i (i 5))) (= (cn b1) (l.gt n (i 0))) (br cn use latch))", " (block use () (ret pb)) (block latch () (= (i2 i64) (l.add i (i 1))) (jump hd q i2))", " (block bad () (ret p))))")
+	impStale2 := alCat("(air-module m (func f ((p val) (q val) (n0 val)) -> (val)", " (block e ((p val) (q val) (n0 val)) (= (wp i64) (l.val.bits p)) (= (cp b1) (l.eq wp (i 0))) (br cp bad pre))", " (block pre () (= (wn i64) (l.val.bits n0)) (jump hd p wn))", " (block hd ((pb val) (i i64)) (= (n i64) (l.and i (i 255))) (= (cn b1) (l.gt n (i 0))) (br cn use latch))", " (block use () (ret pb)) (block latch () (= (i2 i64) (l.add i (i 1))) (jump hd q i2))", " (block bad () (ret p))))")
+	impSolH2 := alCat("(air-module m (func f ((p val) (q val)) -> (val)", " (block e ((p val) (q val)) (= (wp i64) (l.val.bits p)) (= (cp b1) (l.eq wp (i 0))) (br cp bad pre))", " (block pre () (= (z i64) (h.const (i 0))) (jump hd p z))", " (block hd ((pb val) (c i64)) (= (k i64) (l.sub c (i 0))) (= (ck b1) (l.gt k (i 0))) (br ck use latch))", " (block use () (ret pb)) (block latch () (= (o i64) (h.const (i 1))) (jump hd q o))", " (block bad () (ret p))))")
+	mid54 := alCat("(air-module m (func f ((x i64) (y i64)) -> (i64)", " (block e ((x i64) (y i64)) (= (c0 b1) (l.ge x (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le x (i 100))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge y (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le y (i 100))) (br c3 ok bad))", " (block ok () (= (a8 i64) (l.shl x (i 3))) (= (b8 i64) (l.shl y (i 3)))", "  (= (d i64) (l.sub b8 a8)) (= (s i64) (l.sar d (i 5))) (= (m i64) (l.shl s (i 4)))", "  (= (mid i64) (l.add a8 m)) (= (cm b1) (l.lt mid (i 0))) (br cm neg pos))", " (block neg () (ret x)) (block pos () (ret y)) (block bad () (ret x))))")
+	mid43 := alCat("(air-module m (func f ((x i64) (y i64)) -> (i64)", " (block e ((x i64) (y i64)) (= (c0 b1) (l.ge x (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le x (i 100))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge y (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le y (i 100))) (br c3 ok bad))", " (block ok () (= (a8 i64) (l.shl x (i 3))) (= (b8 i64) (l.shl y (i 3)))", "  (= (d i64) (l.sub b8 a8)) (= (s i64) (l.sar d (i 4))) (= (m i64) (l.shl s (i 3)))", "  (= (mid i64) (l.add a8 m)) (ret mid)) (block bad () (ret x))))")
+	step58 := alCat("(air-module m (func f ((n val)) -> (val)", " (block e ((n val)) (= (wn i64) (l.val.bits n)) (= (c0 b1) (l.le wn (i 0))) (br c0 bad e1))", " (block e1 () (= (c1 b1) (l.gt wn (i 32768))) (br c1 bad pre))", " (block pre () (= (z val) (h.const (i 0))) (jump hd z n))", " (block hd ((cnt val) (cap val)) (= (lc i64) (l.val.bits cnt)) (jump brk))", " (block brk () (= (lp i64) (l.val.bits cap)) (= (cg b1) (l.ge lc lp)) (br cg done cel))", " (block cel () (= (nx i64) (l.add lc (i 8))) (= (nv val) (l.fix.word nx)) (jump hd nv cap))", " (block done () (ret cnt)) (block bad () (ret n))))")
+	impLocalSub := alCat("(air-module m (func f ((p val) (n val)) -> (val)", " (block e ((p val) (n val)) (= (wp i64) (l.val.bits p)) (= (wn i64) (l.val.bits n))", "  (= (cn b1) (l.lt wn (i 0))) (br cn bad chk))", " (block chk () (= (cp b1) (l.eq wp (i 0))) (br cp chk2 go))", " (block chk2 () (= (cz b1) (l.eq wn (i 0))) (br cz go bad))", " (block go () (= (rm i64) (l.and wn (i 56))) (= (cr b1) (l.eq rm (i 0))) (br cr bad use))", " (block use () (ret p)) (block bad () (ret p))))")
+	a1 := xaBeLeafStAn(
+		impStale,
+		[]any{
+			alCons("p", "tagged-56-ptr"),
+			alCons("q", "tagged-56-ptr"),
+			alCons("n0", "tagged-61-signed"),
+		},
+	)
+	a2 := xaBeLeafStAn(
+		impStale2,
+		[]any{
+			alCons("p", "tagged-56-ptr"),
+			alCons("q", "tagged-56-ptr"),
+			alCons("n0", "tagged-61-signed"),
+		},
+	)
+	a3 := xaBeLeafStAn(impSolH2, []any{alCons("p", "tagged-56-ptr"), alCons("q", "tagged-56-ptr")})
+	a4 := xaBeLeafStAn(impLocalSub, []any{alCons("p", "tagged-56-ptr"), alCons("n", "tagged-61-signed")})
+	hd1 := func() any { if alEq(a1, alSym("fail")) { return 0 }; return xaBeLeafIvBidx(a1, "hd") }()
+	frs1 := func() any { if alEq(a1, alSym("fail")) { return nil }; return xaBeLeafIvFeasible(a1, xaBeLeafIvPreds(alGet(a1, "cfg"), hd1), nil) }()
+	am54 := xaBeLeafStAn(mid54, []any{alCons("x", "i64"), alCons("y", "i64")})
+	am43 := xaBeLeafStAn(mid43, []any{alCons("x", "i64"), alCons("y", "i64")})
+	as58 := xaBeLeafStAn(step58, []any{alCons("n", "tagged-61-signed")})
+	return []any{
+		[]any{
+			"w4d-r2-c1-imp-stale-sub-use-lo-0",
+			((!(alEq(a1, alSym("fail")))) && (nth(0, xaBeLeafStAv(a1, "use", "pb")) == 0)),
+			true,
+		},
+		[]any{
+			"w4d-r2-c1-imp-stale-and-use-lo-0",
+			((!(alEq(a2, alSym("fail")))) && (nth(0, xaBeLeafStAv(a2, "use", "pb")) == 0)),
+			true,
+		},
+		[]any{
+			"w4d-r2-h2-imp-backedge-nullable-lo-0",
+			((!(alEq(a3, alSym("fail")))) && (nth(0, xaBeLeafStAv(a3, "use", "pb")) == 0)),
+			true,
+		},
+		[]any{
+			"w4d-r2-c1-imp-sameblk-subcount-pos",
+			((!(alEq(a4, alSym("fail")))) && (nth(0, xaBeLeafStAv(a4, "use", "p")) == 8)),
+			true,
+		},
+		[]any{
+			"w4d-r2-c1-imp-sound-rejects-non-livein",
+			((!(alEq(a1, alSym("fail")))) &&
+				(!(alTruthy(xaBeLeafIvImpSoundP(a1, hd1, frs1, alPut(map[any]any{}, "n", []any{"pb"})))))),
+			true,
+		},
+		[]any{
+			"w4d-r2-h1-mid54-lo-negative",
+			((!(alEq(am54, alSym("fail")))) && (nth(0, xaBeLeafStAv(am54, "ok", "mid")) < 0)),
+			true,
+		},
+		[]any{
+			"w4d-r2-h1-mid54-cmp-not-false",
+			((!(alEq(am54, alSym("fail")))) && (xaBeLeafIvB1Of(am54, []any{alSym("var"), "cm"}) == nil)),
+			true,
+		},
+		[]any{"w4d-r2-h1-mid43-pos-control", xaBeLeafStAv(am43, "ok", "mid"), []any{0, 800, true}},
+		[]any{"w4d-r2-m2-step58-fresh-an-ok", (!(alEq(as58, alSym("fail")))), true},
+		[]any{
+			"w4d-r2-m2-step58-cel-cnt-widened",
+			xaBeLeafStAv(as58, "cel", "cnt"),
+			[]any{0, 32760, true},
+		},
+	}
+}
+
+// Build an R5u64 constant-divisor modulo AIR fixture for divisor `dk` with custom fast-arm body `fbody` and tail `ftail`.
+func xaBeLeafStcW4dGmMod(dk any, fbody any, ftail any) any {
+	return alCat("(air-module m (func f ((x val) (d0 val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d0 val)) (= (wx i64) (l.val.bits x)) (= (d val) (h.const (i ", dk, ")))", "  (= (wd i64) (l.val.bits d)) (= (ok b1) (l.gt wd (i 0))) (br ok go bad))", " (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7)))", "  (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) ", fbody, " ", ftail, ")", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))")
+}
+
+// Build an R5u64 `dk = 1000000000` signed Granlund-Montgomery AIR fixture for multiplier `ms` and shift `sh`.
+func xaBeLeafStcW4dGm1e9(ms any, sh any) any {
+	return xaBeLeafStcW4dGmMod(
+		"1000000000",
+		alCat("(= (hh i64) (l.mulh s0 (i ", ms, "))) (= (sh i64) (l.sar hh (i ", sh, ")))", " (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg)) (= (qd i64) (l.mul q (i 1000000000)))"),
+		"(= (rm i64) (l.sub s0 qd)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)",
+	)
+}
+
+// Build an R5u64 `dk = 1000003` negative-magic signed Granlund-Montgomery AIR fixture with shift step `add-s`.
+func xaBeLeafStcW4dGmNeg(addS any) any {
+	return xaBeLeafStcW4dGmMod(
+		"1000003",
+		alCat("(= (hh i64) (l.mulh s0 (i -8775366530925146571))) ", addS, " (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg)) (= (qd i64) (l.mul q (i 1000003)))"),
+		"(= (rm i64) (l.sub s0 qd)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)",
+	)
+}
+
+// Wave 4D Round-2/Round-3 R5u64 adversarial regressions: Sol-R1-H1 fast-arm equivalence, Opus-R1-M1 direct
+// `xa-be-leaf-rw-r5u64` closure completeness, Opus-R2-M1 `(q<<k)-/+q` & `_c64_` shapes, and Sol-R2-L1 signed-GM bounds.
+func xaBeLeafStcW4dR2RwCases() any {
+	pfx := alCat("(air-module m (func f ((x val) (d val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d val)) (= (wx i64) (l.val.bits x)) (= (wd i64) (l.val.bits d))", "  (= (ok b1) (l.gt wd (i 0))) (br ok go bad)) (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))")
+	sfx := alCat(" (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))")
+	h1Retd := alCat(pfx, " (block mfast () (jump mjn d))", sfx)
+	h1Swap := alCat(pfx, " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s1 s0)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", sfx)
+	h1Unrel := alCat(pfx, " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (rm i64) (l.srem s0 s0)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", sfx)
+	h13bad := alCat(pfx, " (block mfast () (= (cz b1) (l.eq wd (i 0))) (br cz mfast2 mcold2))", " (block mfast2 () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold2 () (attrs cold) (= (cm2 val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm2))", sfx)
+	h13ok := alCat(pfx, " (block mfast () (= (cz b1) (l.ne wd (i 0))) (br cz mfast2 mcold2))", " (block mfast2 () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1))", "  (= (sgn i64) (l.sar wd (i 63))) (= (flp i64) (l.xor rm sgn)) (= (dr i64) (l.sub flp sgn))", "  (= (msk i64) (l.sar dr (i 63))) (= (adj i64) (l.and msk s1)) (= (flr i64) (l.add rm adj))", "  (= (rs i64) (l.shl flr (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold2 () (attrs cold) (= (cm2 val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm2))", sfx)
+	straySel := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (t0 i64) (l.and w0 (i 7))) (= (c0 b1) (l.eq t0 (i 0)))", "  (= (s i64) (l.sar w0 (i 3))) (= (sel i64) (l.select c0 s (i 5))) (= (sh i64) (l.shl sel (i 3)))", "  (= (rv val) (l.fix.word sh)) (ret rv))))")
+	straySar := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (s i64) (l.sar w0 (i 3))) (= (sh i64) (l.shl s (i 3)))", "  (= (rv val) (l.fix.word sh)) (ret rv))))")
+	strayLt := alCat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (c b1) (l.lt w0 (i 0))) (= (z i64) (l.zext (type i64) c))", "  (= (sh i64) (l.shl z (i 3))) (= (rv val) (l.fix.word sh)) (ret rv))))")
+	gtail := "(= (rm i64) (l.sub s0 qd)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)"
+	q7 := "(= (hh i64) (l.mulh s0 (i 5270498306774157605))) (= (sh i64) (l.sar hh (i 1))) (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg)) "
+	q9 := "(= (hh i64) (l.mulh s0 (i 2049638230412172402))) (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add hh sg)) "
+	qmax := alCat("(= (hh i64) (l.mulh s0 (i -9223372036854775799))) (= (v1 i64) (l.add hh s0))", " (= (sh i64) (l.sar v1 (i 59))) (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg))", " (= (c64 i64) (l.add (i 1152921504606846975) (i 0))) (= (qd i64) (l.mul q c64))")
+	qmaxTail := alCat("(= (rm i64) (l.sub s0 qd)) (= (msk i64) (l.sar rm (i 63))) (= (adj i64) (l.and msk c64))", " (= (flr i64) (l.add rm adj)) (= (rs i64) (l.shl flr (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)")
+	cps2 := []any{alCons("x", "i64"), alCons("d", "i64")}
+	cps2k := []any{alCons("x", "i64"), alCons("d0", "i64")}
+	cps1 := []any{alCons("x", "i64")}
+	return []any{
+		[]any{"w4d-r2-h1-mod-ret-divisor-declines", xaBeLeafStUnify(h1Retd, cps2, "i64"), nil},
+		[]any{"w4d-r2-h1-mod-swapped-srem-declines", xaBeLeafStUnify(h1Swap, cps2, "i64"), nil},
+		[]any{"w4d-r2-h1-mod-unrelated-srem-declines", xaBeLeafStUnify(h1Unrel, cps2, "i64"), nil},
+		[]any{"w4d-r2-h1-mod-3arm-inverted-declines", xaBeLeafStUnify(h13bad, cps2, "i64"), nil},
+		[]any{"w4d-r2-h1-mod-3arm-valid-floored-ok", pairp(xaBeLeafStUnify(h13ok, cps2, "i64")), true},
+		[]any{
+			"w4d-r2-m1-direct-r5u64-stray-select-fail",
+			xaBeLeafRwR5u64(xaBeLeafRwOfFnEx(xaBeLeafStFn(straySel, ""), cps1, "i64", map[any]any{})),
+			alSym("fail"),
+		},
+		[]any{
+			"w4d-r2-m1-direct-r5u64-stray-sar-fail",
+			xaBeLeafRwR5u64(xaBeLeafRwOfFnEx(xaBeLeafStFn(straySar, ""), cps1, "i64", map[any]any{})),
+			alSym("fail"),
+		},
+		[]any{
+			"w4d-r2-m1-direct-r5u64-stray-lt-fail",
+			xaBeLeafRwR5u64(xaBeLeafRwOfFnEx(xaBeLeafStFn(strayLt, ""), cps1, "i64", map[any]any{})),
+			alSym("fail"),
+		},
+		[]any{
+			"w4d-r3-m1-mod7-shlsub-ok",
+			pairp(
+				xaBeLeafStUnify(
+					xaBeLeafStcW4dGmMod(
+						"7",
+						alCat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub mk q))"),
+						gtail,
+					),
+					cps2k,
+					"i64",
+				),
+			),
+			true,
+		},
+		[]any{
+			"w4d-r3-m1-mod9-shladd-ok",
+			pairp(
+				xaBeLeafStUnify(
+					xaBeLeafStcW4dGmMod(
+						"9",
+						alCat(q9, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.add mk q))"),
+						gtail,
+					),
+					cps2k,
+					"i64",
+				),
+			),
+			true,
+		},
+		[]any{
+			"w4d-r3-m1-mod9-shladd-comm-ok",
+			pairp(
+				xaBeLeafStUnify(
+					xaBeLeafStcW4dGmMod(
+						"9",
+						alCat(q9, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.add q mk))"),
+						gtail,
+					),
+					cps2k,
+					"i64",
+				),
+			),
+			true,
+		},
+		[]any{
+			"w4d-r3-m1-modmax-c64-ok",
+			pairp(xaBeLeafStUnify(xaBeLeafStcW4dGmMod("1152921504606846975", qmax, qmaxTail), cps2k, "i64")),
+			true,
+		},
+		[]any{
+			"w4d-r3-m1-mod7-shlsub-k2-declines",
+			xaBeLeafStUnify(
+				xaBeLeafStcW4dGmMod(
+					"7",
+					alCat(q7, "(= (mk i64) (l.shl q (i 2))) (= (qd i64) (l.sub mk q))"),
+					gtail,
+				),
+				cps2k,
+				"i64",
+			),
+			nil,
+		},
+		[]any{
+			"w4d-r3-m1-mod7-shladd-declines",
+			xaBeLeafStUnify(
+				xaBeLeafStcW4dGmMod(
+					"7",
+					alCat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.add mk q))"),
+					gtail,
+				),
+				cps2k,
+				"i64",
+			),
+			nil,
+		},
+		[]any{
+			"w4d-r3-m1-mod7-shlsub-s0-declines",
+			xaBeLeafStUnify(
+				xaBeLeafStcW4dGmMod(
+					"7",
+					alCat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub mk s0))"),
+					gtail,
+				),
+				cps2k,
+				"i64",
+			),
+			nil,
+		},
+		[]any{
+			"w4d-r3-m1-mod7-subswap-declines",
+			xaBeLeafStUnify(
+				xaBeLeafStcW4dGmMod(
+					"7",
+					alCat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub q mk))"),
+					gtail,
+				),
+				cps2k,
+				"i64",
+			),
+			nil,
+		},
+		[]any{
+			"w4d-r3-m1-mod9-shlsub-declines",
+			xaBeLeafStUnify(
+				xaBeLeafStcW4dGmMod(
+					"9",
+					alCat(q9, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub mk q))"),
+					gtail,
+				),
+				cps2k,
+				"i64",
+			),
+			nil,
+		},
+		[]any{
+			"w4d-r3-l1-gm-1e9-canon-ok",
+			pairp(xaBeLeafStUnify(xaBeLeafStcW4dGm1e9("1237940039285380275", "26"), cps2k, "i64")),
+			true,
+		},
+		[]any{
+			"w4d-r3-l1-gm-1e9-m-minus1-declines",
+			xaBeLeafStUnify(xaBeLeafStcW4dGm1e9("1237940039285380274", "26"), cps2k, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r3-l1-gm-1e9-m-plus1-declines",
+			xaBeLeafStUnify(xaBeLeafStcW4dGm1e9("1237940039285380276", "26"), cps2k, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r3-l1-gm-1e9-s-minus1-declines",
+			xaBeLeafStUnify(xaBeLeafStcW4dGm1e9("1237940039285380275", "25"), cps2k, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r3-l1-gm-1e9-s-plus1-declines",
+			xaBeLeafStUnify(xaBeLeafStcW4dGm1e9("1237940039285380275", "27"), cps2k, "i64"),
+			nil,
+		},
+		[]any{
+			"w4d-r3-l1-gm-neg-add-ok",
+			pairp(
+				xaBeLeafStUnify(
+					xaBeLeafStcW4dGmNeg("(= (v1 i64) (l.add hh s0)) (= (sh i64) (l.sar v1 (i 19)))"),
+					cps2k,
+					"i64",
+				),
+			),
+			true,
+		},
+		[]any{
+			"w4d-r3-l1-gm-neg-noadd-declines",
+			xaBeLeafStUnify(xaBeLeafStcW4dGmNeg("(= (sh i64) (l.sar hh (i 19)))"), cps2k, "i64"),
+			nil,
+		},
+	}
+}
+
 // Part C self-test entry: "OK <n>" or raises.
 func xaBeLeafPartcSelftest() any {
 	return alCat("OK ", alStr(xaBeLeafStLoop(
@@ -5064,7 +5523,19 @@ func xaBeLeafPartcSelftest() any {
 																xaBeLeafStcW4a3R3MirCases(),
 																xaAppendFast(
 																	xaBeLeafStcW4a3R4AsmCases(),
-																	xaAppendFast(xaBeLeafStcW4cAirCases(), xaBeLeafStcW4cMirCases()),
+																	xaAppendFast(
+																		xaBeLeafStcW4cAirCases(),
+																		xaAppendFast(
+																			xaBeLeafStcW4cMirCases(),
+																			xaAppendFast(
+																				xaBeLeafStcW4dAirCases(),
+																				xaAppendFast(
+																					xaBeLeafStcW4dIvCases(),
+																					xaAppendFast(xaBeLeafStcW4dR2IvCases(), xaBeLeafStcW4dR2RwCases()),
+																				),
+																			),
+																		),
+																	),
 																),
 															),
 														),

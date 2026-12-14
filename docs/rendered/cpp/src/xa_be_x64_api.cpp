@@ -3627,7 +3627,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto isr_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "isr");
-  const auto leaf_cabi_p = (!al_is_null(xa_be_leaf_c_abi_plan(data_map)));
+  const auto leaf_cabi_p = (!al_is_null(xa_be_leaf_ctx_of(data_map)));
   const auto mv_ret_p = (xa_be_x64_ret_gpr_count(xa_air_fn_rets(air_l_fn), int64_t{0}) >= int64_t{2});
   const auto ir_peep = [&]() -> AlVal {
     if (al_truthy(isr_p)) {

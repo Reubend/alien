@@ -2536,7 +2536,7 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
     val gcdColdM = if (pairp(coldFirst) && coldFirst.first == 0L) ((if (coldSet0 == null) emptyMap() else coldSet0) + (nth(1L, coldFirst) to true)) else coldSet0
     val callArM = if (((if (fscanFl == null) 17L else fscanFl) and 17L) == 0L) null else xaBeX64CollectFnArities(blks, 0L, xaAirVNblks(blks), fnLblMap, emptyMap())
     val isrP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "isr")
-    val leafCabiP = xaBeLeafCAbiPlan(dataMap) != null
+    val leafCabiP = xaBeLeafCtxOf(dataMap) != null
     val mvRetP = xaBeX64RetGprCount(xaAirFnRets(airLFn), 0L) >= 2L
     val irPeep = run {
         if (isrP != null) {

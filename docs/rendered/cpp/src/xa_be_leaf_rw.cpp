@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -471,6 +471,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_order_keep(auto ord, auto dm, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_rm_blks_log(auto ref, auto dead);
 [[nodiscard]] AlVal xa_be_leaf_rw_list_rm_acc(auto xs, auto x, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_ref_p(auto ref, auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_p(auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_at_p(auto ref, auto an, auto bn, auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_wm_p(auto ref, auto an, auto wm, auto bn, auto is);
@@ -494,6 +495,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_r1b_match(auto ref, auto bigs, auto hn);
 [[nodiscard]] AlVal xa_be_leaf_rw_r1b_big_sym(auto ref, auto bigs, auto vn);
 [[nodiscard]] AlVal xa_be_leaf_rw_r1b_tag_chain(auto ref, auto c, auto kn);
+[[nodiscard]] AlVal xa_be_leaf_rw_r1bt_match(auto ref, auto bigs, auto c);
+[[nodiscard]] AlVal xa_be_leaf_rw_r1bt_word(auto ref, auto bigs, auto w);
 [[nodiscard]] AlVal xa_be_leaf_rw_sb_operand(auto ref, auto ci);
 [[nodiscard]] AlVal xa_be_leaf_rw_sb_load_p(auto ti);
 [[nodiscard]] AlVal xa_be_leaf_rw_pure_p(auto ins);
@@ -1805,6 +1808,36 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// True when ins is a pure immutable module BigInt constant `(h.const (data sym))` with `sym` in `bigs`.
+[[nodiscard]] AlVal xa_be_leaf_rw_pre_big_p(auto ref, auto ins) {
+  const auto bigs = al_get(ref, "bigs");
+  const auto a = xa_air_inst_args(ins);
+  return (al_is_map(bigs) &&
+    (al_len(bigs) > int64_t{0}) &&
+    al_equal(xa_be_leaf_rw_op(ins), "h.const") &&
+    al_is_pair(a) &&
+    al_is_pair(al_head(a)) &&
+    al_eq(al_head(al_head(a)), al_sym("imm-data")) &&
+    al_has(bigs, al_str(al_nth(int64_t{1}, al_head(a)))));
+}
+
+/// True when block b contains a NON_PRE instruction under `ref` (divisions are NON_PRE here; read-only module
+/// BigInt constants in `bigs` are side-effect-free in PRE, while `lfn-unpriv` still enforces empty `data-map`).
+[[nodiscard]] AlVal xa_be_leaf_rw_nonpre_blk_ref_p(auto ref, auto b) {
+  return xa_be_leaf_rw_any_nonpre_ref_p(ref, xa_be_leaf_rb_insts(b));
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_ref_p(auto ref, auto is) {
+  if (al_is_null(is)) {
+    return nullptr;
+  } else if (al_truthy(xa_be_leaf_rw_pre_inst_p(al_head(is))) ||
+    al_truthy(xa_be_leaf_rw_pre_big_p(ref, al_head(is)))) {
+    return xa_be_leaf_rw_any_nonpre_ref_p(ref, al_tail(is));
+  } else {
+    return true;
+  }
+}
+
 /// True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 [[nodiscard]] AlVal xa_be_leaf_rw_nonpre_blk_p(auto b) {
   return xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b));
@@ -1830,7 +1863,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_at_p(auto ref, auto an, auto bn, auto is) {
   if (al_is_null(is)) {
     return nullptr;
-  } else if (al_truthy(xa_be_leaf_rw_pre_inst_p(al_head(is)))) {
+  } else if (al_truthy(xa_be_leaf_rw_pre_inst_p(al_head(is))) ||
+    al_truthy(xa_be_leaf_rw_pre_big_p(ref, al_head(is)))) {
     return xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, al_tail(is));
   } else if ((!(al_eq(an, al_sym("fail")))) &&
     (!(al_is_null(xa_be_leaf_rw_div_wit(ref, an, bn, al_head(is)))))) {
@@ -1848,7 +1882,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_wm_p(auto ref, auto an, auto wm, auto bn, auto is) {
   if (al_is_null(is)) {
     return nullptr;
-  } else if (al_truthy(xa_be_leaf_rw_pre_inst_p(al_head(is)))) {
+  } else if (al_truthy(xa_be_leaf_rw_pre_inst_p(al_head(is))) ||
+    al_truthy(xa_be_leaf_rw_pre_big_p(ref, al_head(is)))) {
     return xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, al_tail(is));
   } else if ((!(al_eq(an, al_sym("fail")))) &&
     (!(al_is_null(xa_be_leaf_rw_div_wit_wm(ref, an, wm, bn, al_head(is)))))) {
@@ -1931,7 +1966,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto bn = al_head(ns);
     const auto b = xa_be_leaf_rw_blk(ref, bn);
-    const auto np = al_if(al_is_null(an), [&]() { return xa_be_leaf_rw_nonpre_blk_p(b); }, [&]() { return xa_be_leaf_rw_nonpre_blk_wm_p(ref, an, wm, bn, b); });
+    const auto np = al_if(al_is_null(an), [&]() { return xa_be_leaf_rw_nonpre_blk_ref_p(ref, b); }, [&]() { return xa_be_leaf_rw_nonpre_blk_wm_p(ref, an, wm, bn, b); });
     if (al_truthy(np)) {
       const auto st = xa_be_leaf_rw_push_succs(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)), tm, wl);
       return xa_be_leaf_rw_touched_seed(ref, an, wm, al_tail(ns), al_head(st), al_tail(st));
@@ -2448,6 +2483,104 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }();
   if (al_truthy(wk)) {
     return al_list(c, tv, mv, wk);
+  } else {
+    return nullptr;
+  }
+}
+
+/// (R1bt) Constant-BigInt tag-6 non-fixnum branch fold at block hn: any `(br c T F)` where `c` is
+/// `(l.eq (l.and (l.or _ wk | wk) 7) 0)` and `wk = (l.val.bits kn)` for an immutable out-of-fixnum module BigInt
+/// constant `kn` (`bigs[sym]`) is unconditionally false (tag 6 sets bits 1..2), so `hn` folds to `(jump F)`.
+[[nodiscard]] AlVal xa_be_leaf_rw_r1bt(auto ref, auto hn) {
+  const auto bigs = al_get(ref, "bigs");
+  const auto hb = al_if((al_is_map(bigs) && (al_len(bigs) > int64_t{0})), [&]() { return xa_be_leaf_rw_blk(ref, hn); }, [&]() { return nullptr; });
+  const auto ta = al_if((al_truthy(hb) && al_equal(xa_be_leaf_rw_top(hb), "br")), [&]() { return xa_air_term_args(xa_be_leaf_rb_term(hb)); }, [&]() { return nullptr; });
+  const auto c = al_if(al_truthy(ta), [&]() { return xa_be_leaf_rw_vname(al_head(ta)); }, [&]() { return nullptr; });
+  const auto m = al_if(al_truthy(c), [&]() { return xa_be_leaf_rw_r1bt_match(ref, bigs, c); }, [&]() { return nullptr; });
+  if (al_is_null(m)) {
+    return al_sym("fail");
+  } else {
+    const auto r1 = xa_be_leaf_rw_set_term(
+      ref,
+      hn,
+      xa_air_mk_term("jump", al_list(al_nth(int64_t{2}, ta)), nullptr, nullptr)
+    );
+    const auto r2 = xa_be_leaf_rw_prune(r1);
+    const auto r3 = xa_be_leaf_rw_sweep(r2, al_tail(m));
+    return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, al_list(al_sym("r1bt"), hn, al_head(m))));
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_r1bt_match(auto ref, auto bigs, auto c) {
+  const auto ci = xa_be_leaf_rw_dop(ref, c, "l.eq");
+  const auto tv = [&]() -> AlVal {
+    if (al_is_null(ci)) {
+      return nullptr;
+    } else if (al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, int64_t{1}), int64_t{0}))) {
+      return xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, int64_t{0}));
+    } else if (al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, int64_t{0}), int64_t{0}))) {
+      return xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, int64_t{1}));
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto ti = xa_be_leaf_rw_dop(ref, tv, "l.and");
+  const auto mv = [&]() -> AlVal {
+    if (al_is_null(ti)) {
+      return nullptr;
+    } else if (al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, int64_t{1}), int64_t{7}))) {
+      return xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, int64_t{0}));
+    } else if (al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, int64_t{0}), int64_t{7}))) {
+      return xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, int64_t{1}));
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto oi = xa_be_leaf_rw_dop(ref, mv, "l.or");
+  const auto hit = [&]() -> AlVal {
+    if (al_is_null(mv)) {
+      return nullptr;
+    } else if (al_truthy(xa_be_leaf_rw_r1bt_word(ref, bigs, mv))) {
+      return al_cons(mv, xa_be_leaf_rw_r1bt_word(ref, bigs, mv));
+    } else if (al_truthy(oi) &&
+      al_truthy(xa_be_leaf_rw_r1bt_word(
+        ref,
+        bigs,
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, int64_t{0}))
+      ))) {
+      return al_cons(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, int64_t{0})), xa_be_leaf_rw_r1bt_word(
+        ref,
+        bigs,
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, int64_t{0}))
+      ));
+    } else if (al_truthy(oi) &&
+      al_truthy(xa_be_leaf_rw_r1bt_word(
+        ref,
+        bigs,
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, int64_t{1}))
+      ))) {
+      return al_cons(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, int64_t{1})), xa_be_leaf_rw_r1bt_word(
+        ref,
+        bigs,
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, int64_t{1}))
+      ));
+    } else {
+      return nullptr;
+    }
+  }();
+  if (al_truthy(hit)) {
+    return al_cons(al_tail(al_tail(hit)), al_list(c, tv, mv, al_head(hit), al_head(al_tail(hit))));
+  } else {
+    return nullptr;
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_r1bt_word(auto ref, auto bigs, auto w) {
+  const auto wi = xa_be_leaf_rw_dop(ref, w, "l.val.bits");
+  const auto kn = al_if(al_truthy(wi), [&]() { return xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(wi, int64_t{0})); }, [&]() { return nullptr; });
+  const auto sym = al_if(al_truthy(kn), [&]() { return xa_be_leaf_rw_r1b_big_sym(ref, bigs, kn); }, [&]() { return nullptr; });
+  if (al_truthy(sym)) {
+    return al_cons(kn, sym);
   } else {
     return nullptr;
   }

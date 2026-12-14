@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 70 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -354,8 +354,39 @@ func xaBeLeafSpArgsMatchP(aops any, cparams any, vt any) any {
 	}
 }
 
-// True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
-// non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+// True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+// single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
+func xaBeLeafSpTyList(rs any, acc any) any {
+	if (rs == nil) {
+		return reverse(acc)
+	} else {
+		return xaBeLeafSpTyList(alTail(rs), alCons(alStr(alHead(rs)), acc))
+	}
+}
+
+func xaBeLeafSpDstsMatchRetsP(ds any, rs any) any {
+	if ((ds == nil) && (rs == nil)) {
+		return true
+	} else if ((ds == nil) || (rs == nil)) {
+		return nil
+	} else if alEqual(alStr(xaAirVDstType(alHead(ds))), alStr(alHead(rs))) {
+		return xaBeLeafSpDstsMatchRetsP(alTail(ds), alTail(rs))
+	} else {
+		return nil
+	}
+}
+
+func xaBeLeafSpDstsParams(ds any, acc any) any {
+	if (ds == nil) {
+		return reverse(acc)
+	} else {
+		return xaBeLeafSpDstsParams(
+			alTail(ds),
+			alCons([]any{xaAirVDstName(alHead(ds)), xaAirVDstType(alHead(ds)), nil}, acc),
+		)
+	}
+}
+
 func xaBeLeafSpCalleeOkP(callee any, rootCaps any, rootEff any) any {
 	at := xaAirFnAttrs(callee)
 	cc := xaBeLeafSpMask(xaAirFnCaps(callee))
@@ -363,7 +394,6 @@ func xaBeLeafSpCalleeOkP(callee any, rootCaps any, rootEff any) any {
 	rs := xaAirFnRets(callee)
 	blks := xaAirFnBlocks(callee)
 	return (pairp(rs) &&
-		(alTail(rs) == nil) &&
 		(xaAirVNblks(blks) > 0) &&
 		alEqual(xaBeX64LeafNames(xaAirFnParams(callee), nil), xaBeX64LeafNames(xaAirBlkParams(xaAirVBlkAt(blks, 0)), nil)) &&
 		(!(alTruthy(xaAirVHasAttrP(at, "privileged")))) &&
@@ -383,9 +413,8 @@ func xaBeLeafSpCallCallee(ins any, fm any, vt any, rc any, re any) any {
 	cfn := func() any { if (alTruthy(cn) && alHas(fm, cn)) { return alGet(fm, cn) }; return nil }()
 	if (alTruthy(cfn) &&
 		pairp(ds) &&
-		(alTail(ds) == nil) &&
 		alTruthy(xaBeLeafSpCalleeOkP(cfn, rc, re)) &&
-		alEqual(alStr(xaAirVDstType(alHead(ds))), alStr(alHead(xaAirFnRets(cfn)))) &&
+		alTruthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(cfn))) &&
 		alTruthy(xaBeLeafSpArgsMatchP(alTail(as), xaAirFnParams(cfn), vt))) {
 		return cn
 	} else {
@@ -394,14 +423,14 @@ func xaBeLeafSpCallCallee(ins any, fm any, vt any, rc any, re any) any {
 }
 
 // Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil.
-func xaBeLeafSpTcallCallee(tm any, fm any, vt any, rty any, rc any, re any) any {
+func xaBeLeafSpTcallCallee(tm any, fm any, vt any, rtys any, rc any, re any) any {
 	as := xaAirTermArgs(tm)
 	cn := xaBeLeafSpCalleeName(as)
 	cfn := func() any { if (alTruthy(cn) && alHas(fm, cn)) { return alGet(fm, cn) }; return nil }()
 	if (alTruthy(cfn) &&
 		(xaAirVGetAttr(xaAirTermAttrs(tm), "ret-guard") == nil) &&
 		alTruthy(xaBeLeafSpCalleeOkP(cfn, rc, re)) &&
-		alEqual(alStr(alHead(xaAirFnRets(cfn))), rty) &&
+		alEqual(xaBeLeafSpTyList(xaAirFnRets(cfn), nil), rtys) &&
 		alTruthy(xaBeLeafSpArgsMatchP(alTail(as), xaAirFnParams(cfn), vt))) {
 		return cn
 	} else {
@@ -409,13 +438,13 @@ func xaBeLeafSpTcallCallee(tm any, fm any, vt any, rty any, rc any, re any) any 
 	}
 }
 
-// Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+// Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
 // for function nm, or 'fail when its signature or block table is malformed.
 func xaBeLeafSpMkFrame(nm any, fn any) any {
 	frets := xaAirFnRets(fn)
 	blks := xaAirFnBlocks(fn)
 	nb := xaAirVNblks(blks)
-	bidx := func() any { if (pairp(frets) && (alTail(frets) == nil) && (nb > 0)) { return xaBeLeafIvCfgNames(blks, 0, nb, map[any]any{}) }; return alSym("fail") }()
+	bidx := func() any { if (pairp(frets) && (nb > 0)) { return xaBeLeafIvCfgNames(blks, 0, nb, map[any]any{}) }; return alSym("fail") }()
 	if alEq(bidx, alSym("fail")) {
 		return alSym("fail")
 	} else {
@@ -425,7 +454,7 @@ func xaBeLeafSpMkFrame(nm any, fn any) any {
 			blks,
 			bidx,
 			xaBeLeafSpValTys(fn),
-			alStr(alHead(frets)),
+			xaBeLeafSpTyList(frets, nil),
 			[]any{0},
 			alPut(map[any]any{}, 0, true),
 			map[any]any{},
@@ -478,10 +507,11 @@ func xaBeLeafSpEnqRefs(rs any, bidx any, work any, seen any) any {
 // off the remainder of that block) or 'fail on any reachable cycle or ineligible call site.
 func xaBeLeafSpDag(rootFn any, fnMap any) any {
 	rnm := alStr(xaAirFnName(rootFn))
+	rrets := xaAirFnRets(rootFn)
 	rc := xaBeLeafSpMask(xaAirFnCaps(rootFn))
 	re := xaBeLeafSpMask(xaAirFnEffects(rootFn))
 	fm1 := alPut(fnMap, rnm, rootFn)
-	fr0 := xaBeLeafSpMkFrame(rnm, rootFn)
+	fr0 := func() any { if (pairp(rrets) && (alTail(rrets) == nil)) { return xaBeLeafSpMkFrame(rnm, rootFn) }; return alSym("fail") }()
 	if alEq(fr0, alSym("fail")) {
 		return alSym("fail")
 	} else {
@@ -1128,7 +1158,7 @@ func xaBeLeafSpScanBlks(wl any, smap any, used any, k any, out any, recs any) an
 				if alTruthy(hr) {
 					return xaBeLeafRbMk(
 						jn,
-						[]any{[]any{xaAirVDstName(alHead(ds)), xaAirVDstType(alHead(ds)), nil}},
+						xaBeLeafSpDstsParams(ds, nil),
 						nth(2, sp),
 						xaBeLeafRbTerm(b),
 						func() any { if alTruthy(xaBeLeafRwColdP(b)) { return []any{"cold"} }; return nil }(),
@@ -1491,7 +1521,7 @@ func xaBeLeafSpVerifyBlkChain(cn any, cb any, ois any, otm any, bm any, rmap any
 		if ((rec == nil) ||
 			(!(alTruthy(xaBeLeafSpInstsEqP(xaAirBlkInsts(cb), pre)))) ||
 			(!pairp(ds)) ||
-			(!(alTail(ds) == nil)) ||
+			(!(alTruthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(nth(1, rec)))))) ||
 			(!(alEqual(xaBeLeafSpCalleeName(as), alStr(xaAirFnName(nth(1, rec)))))) ||
 			(!(alEqual(alTail(as), nth(3, rec)))) ||
 			(nth(4, rec) == nil)) {
@@ -1505,7 +1535,7 @@ func xaBeLeafSpVerifyBlkChain(cn any, cb any, ois any, otm any, bm any, rmap any
 				return alSym("fail")
 			} else {
 				jb := alGet(bm, cont)
-				if (!(alEqual(xaAirBlkParams(jb), []any{[]any{xaAirVDstName(alHead(ds)), xaAirVDstType(alHead(ds)), nil}}))) {
+				if (!(alEqual(xaAirBlkParams(jb), xaBeLeafSpDstsParams(ds, nil)))) {
 					return alSym("fail")
 				} else {
 					return xaBeLeafSpVerifyBlkChain(cont, jb, post, otm, bm, rmap, alPut(exp, cont, true), urecs1)

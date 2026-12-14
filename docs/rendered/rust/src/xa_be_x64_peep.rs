@@ -3219,10 +3219,13 @@ fn xa_be_x64_pp_st32_disps(xs: Val, m: Val) -> Val {
 }
 
 /// Rule 24 helper: fuse `(135 t base disp)` + `(145 32 d t)` -> `(261 d base disp)` (`movsxd r64, dword [base+disp]`)
-/// when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls).
+/// when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls) and
+/// `base != 5` (`%rbp`), preserving Wave 4A-3 C-stack `raw-i32` `(135 t 5 disp) + (145 32 d t)` load pairs.
 // local
 fn xa_be_x64_pp_try_movsxd_rm32(ins: Val, r1: Val, lt_m: Val, st32_m: Val, no_mv_ret_p: Val) -> Val {
-    if ((!pairp(r1)) || ((!st32_m.is_none()) && st32_m.contains_key(nth(3, ins)))) {
+    if ((!pairp(r1)) ||
+        (nth(2, ins) == 5) ||
+        ((!st32_m.is_none()) && st32_m.contains_key(nth(3, ins)))) {
         None
     } else {
         let nx = head(r1);

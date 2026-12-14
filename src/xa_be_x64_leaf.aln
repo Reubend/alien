@@ -644,27 +644,37 @@
 (def xa-be-x64-leaf-target-p (td)
   (or (null td) (xa-tgt-x64-p td)))
 
+;; Leading entry label of compiled x86-64 IR list `ir` (skipping any leading alignment directives before `(0 lbl)`).
+(def xa-be-x64-leaf-first-lbl (ir)
+  (cond
+    ((null ir) nil)
+    ((and (pairp (car ir)) (equal (car (car ir)) 0) (stringp (nth 1 (car ir)))) (nth 1 (car ir)))
+    ((and (pairp (car ir)) (xa-be-x64-leaf-in-p (car (car ir)) '(50 51 191))) (xa-be-x64-leaf-first-lbl (cdr ir)))
+    (t nil)))
+
 ;; Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).
 (def xa-be-x64-leaf-index (funcs irs m)
   (if (or (null funcs) (null irs))
     m
     (let* ((ir (car irs))
-           (i0 (if (pairp ir) (car ir) nil))
-           (lbl (if (and (pairp i0) (equal (car i0) 0)) (nth 1 i0) nil)))
+           (lbl (xa-be-x64-leaf-first-lbl ir)))
       (xa-be-x64-leaf-index (cdr funcs) (cdr irs) (if (stringp lbl) (put m lbl (cons (car funcs) ir)) m)))))
 
-;; Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
+;; Tail-recursively emit each export's trampoline, emitting shared cold TC/gs helpers only when at least one declined
+;; export actually references them (`used-out-p`).
 (def xa-be-x64-emit-export-c-tramps-loop-opt (exps lib-pfx td fn-lbl-map idx out-p acc)
+  (xa-be-x64-emit-export-c-tramps-loop-opt2 exps lib-pfx td fn-lbl-map idx out-p nil acc))
+(def xa-be-x64-emit-export-c-tramps-loop-opt2 (exps lib-pfx td fn-lbl-map idx out-p used-out-p acc)
   (if (null exps)
     (let ((base (xa-obj-flatten-irs-rev (reverse acc) nil)))
-      (if out-p
+      (if (and out-p used-out-p)
         (xa-append-fast base (xa-be-x64-tramp-shared-helpers (and (not (null td)) (xa-tgt-tc-r15-p td))))
         base))
     (let* ((d (car exps))
            (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
            (lir (if (null idx) nil (xa-ffi-cstr-leaf-or-scalar d flbl fn-lbl-map idx td)))
            (tir (if (null lir) (xa-be-x64-emit-export-c-tramp-lbl-td-opt d lib-pfx flbl td out-p) lir)))
-      (xa-be-x64-emit-export-c-tramps-loop-opt (cdr exps) lib-pfx td fn-lbl-map idx out-p (cons tir acc)))))
+      (xa-be-x64-emit-export-c-tramps-loop-opt2 (cdr exps) lib-pfx td fn-lbl-map idx out-p (or used-out-p (null lir)) (cons tir acc)))))
 
 ;; Legacy wrapper for `xa-be-x64-emit-export-c-tramps-loop-opt`.
 (def xa-be-x64-emit-export-c-tramps-loop (exps lib-pfx td fn-lbl-map idx acc)

@@ -3702,11 +3702,12 @@ function xaBeX64PpSt32Disps(xs: unknown, m: unknown): unknown {
 
 /**
  * Rule 24 helper: fuse `(135 t base disp)` + `(145 32 d t)` -> `(261 d base disp)` (`movsxd r64, dword [base+disp]`)
- * when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls).
+ * when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls) and
+ * `base != 5` (`%rbp`), preserving Wave 4A-3 C-stack `raw-i32` `(135 t 5 disp) + (145 32 d t)` load pairs.
  */
 // local
 function xaBeX64PpTryMovsxdRm32(ins: unknown, r1: unknown, ltM: unknown, st32M: unknown, noMvRetP: unknown): unknown {
-  if (((!pairp(r1)) || ((!(st32M === null)) && st32M.has(nth(3n, ins))))) {
+  if (((!pairp(r1)) || (nth(2n, ins) === 5n) || ((!(st32M === null)) && st32M.has(nth(3n, ins))))) {
     return null;
   } else {
     const nx = head(r1);

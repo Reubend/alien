@@ -22,6 +22,9 @@ fun xaBeLeafUbStep(ref: Any?, step: Any?): Any? {
         rule == "r1b" -> {
             return xaBeLeafRwR1b(ref0, a)
         }
+        rule == "r1bt" -> {
+            return xaBeLeafRwR1bt(ref0, a)
+        }
         rule == "r2" -> {
             return xaBeLeafRwR2(ref0, a)
         }
@@ -39,6 +42,9 @@ fun xaBeLeafUbStep(ref: Any?, step: Any?): Any? {
         }
         rule == "r5u" -> {
             return xaBeLeafRwR5u(ref0, a)
+        }
+        rule == "r5u64" -> {
+            return xaBeLeafRwR5u64(ref0)
         }
         rule == "r5f" -> {
             return xaBeLeafRwR5f(ref0)
@@ -298,7 +304,8 @@ fun xaBeLeafUbR5uIs(`is`: Any?, acc: Any?): Any? {
         `is` == null -> {
             return acc
         }
-        (xaBeLeafRwRtSym(`is`.first) == "rt_w1d_u64_to_val" && xaBeLeafRwDty(`is`.first) == "val") -> {
+        (xaBeLeafRwU64BoxSymP(xaBeLeafRwRtSym(`is`.first)) != null &&
+            xaBeLeafRwDty(`is`.first) == "val") -> {
             return xaBeLeafUbR5uIs(`is`.second, Pair(xaBeLeafRwD0(`is`.first), acc))
         }
         else -> {
@@ -658,7 +665,19 @@ fun xaBeLeafUbRound(s: Any?, r: Any?): Any? {
         xaBeLeafUbR1Cands(xaBeLeafUbBlksByTop(nth(0L, s0), (nth(0L, s0))["order"], "br"), km, null)
     )
     val s1b = if (((nth(0L, s1))["bigs"]).size > 0L) xaBeLeafUbTryEach(s1, r, "r1b", xaBeLeafUbBlksByTop(nth(0L, s1), (nth(0L, s1))["order"], "br")) else s1
-    val s2 = xaBeLeafUbTryEach(s1b, r, "r3", xaBeLeafUbR3Cands(nth(0L, s1b)))
+    val s1bt = run {
+        if (((nth(0L, s1b))["bigs"]).size > 0L) {
+            xaBeLeafUbTryEach(
+                s1b,
+                r,
+                "r1bt",
+                xaBeLeafUbBlksByTop(nth(0L, s1b), (nth(0L, s1b))["order"], "br")
+            )
+        } else {
+            s1b
+        }
+    }
+    val s2 = xaBeLeafUbTryEach(s1bt, r, "r3", xaBeLeafUbR3Cands(nth(0L, s1bt)))
     val s2w = xaBeLeafUbTryEach(s2, r, "r3w", xaBeLeafUbR3wCands(nth(0L, s2)))
     val s3 = run {
         if ((nth(0L, s2w))["cret"] == "u64") {
@@ -673,11 +692,12 @@ fun xaBeLeafUbRound(s: Any?, r: Any?): Any? {
         }
     }
     val s3u = xaBeLeafUbTryEach(s3, r, "r5u", xaBeLeafUbR5uCands(nth(0L, s3), (nth(0L, s3))["order"], null))
+    val s3u64 = if (pairp(xaBeLeafUbR5uCands(nth(0L, s3u), (nth(0L, s3u))["order"], null))) xaBeLeafUbTry(s3u, listOf(r, "r5u64")) else s3u
     val s4 = xaBeLeafUbTryEach(
-        s3u,
+        s3u64,
         r,
         "r7",
-        xaBeLeafUbInstsWhere(nth(0L, s3u), (nth(0L, s3u))["order"], listOf("l.select"), "val", null)
+        xaBeLeafUbInstsWhere(nth(0L, s3u64), (nth(0L, s3u64))["order"], listOf("l.select"), "val", null)
     )
     val s4b = if ((xaBeLeafUbHasBoolSeedP(nth(0L, s4))) != null) xaBeLeafUbTry(s4, listOf(r, "r7b")) else s4
     val s5 = if ((xaBeLeafUbHasF64BoxP(nth(0L, s4b))) != null) xaBeLeafUbTry(s4b, listOf(r, "r5f")) else s4b
@@ -767,11 +787,11 @@ fun xaBeLeafUbIcLoop(ref: Any?, ns: Any?, entry: Any?, pc: Any?, acc: Any?): Any
 fun xaBeLeafUbRounds(s: Any?, r: Any?, cap: Any?, prevIr: Any?): Any? {
     val s1 = xaBeLeafUbRound(s, r)
     val s2 = run {
-        if (r == 1L &&
+        if (r <= 4L &&
             (nth(2L, s1)) != null &&
             nth(3L, s1) > 0L &&
-            xaListLen((nth(0L, s1))["order"]) > xaBeLeafUbMaxBlks()) {
-            xaBeLeafUbMerge(s1, r, 4L)
+            xaListLen((nth(0L, s1))["order"]) > 96L) {
+            xaBeLeafUbMerge(s1, r, 16L)
         } else {
             s1
         }
@@ -779,7 +799,7 @@ fun xaBeLeafUbRounds(s: Any?, r: Any?, cap: Any?, prevIr: Any?): Any? {
     val ref2 = nth(0L, s2)
     val curIr = xaBeLeafUbIrredCount(ref2)
     val maxb = xaBeLeafUbMaxBlks()
-    val overBail = xaBeLeafUbCountBails(ref2, ref2["order"], 0L) >= maxb
+    val overBail = xaBeLeafUbCountBails(ref2, ref2["order"], 0L) >= 96L
     val stalled = (r >= 3L && curIr > (2L * maxb) && (4L * (prevIr - curIr)) < (prevIr - maxb))
     when {
         (overBail != null || stalled != null) -> {
@@ -797,7 +817,8 @@ fun xaBeLeafUbRounds(s: Any?, r: Any?, cap: Any?, prevIr: Any?): Any? {
 // Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 // `u32` stripping / witnessed `nz`, and dead-code removal.
 fun xaBeLeafUbFinish(s: Any?, f: Any?): Any? {
-    val s0 = xaBeLeafUbWarm(listOf(xaBeLeafRwDirty(((nth(0L, s)) + ("round" to f))), nth(1L, s), null, nth(3L, s)))
+    val sm = if (nth(3L, s) > 0L && xaListLen((nth(0L, s))["order"]) > xaBeLeafUbMaxBlks()) xaBeLeafUbMerge(s, f, 16L) else s
+    val s0 = xaBeLeafUbWarm(listOf(xaBeLeafRwDirty(((nth(0L, sm)) + ("round" to f))), nth(1L, sm), null, nth(3L, sm)))
     val s1 = xaBeLeafUbTryEach(s0, f, "r6", xaBeLeafUbBlksByTop(nth(0L, s0), (nth(0L, s0))["order"], "ret"))
     val s2 = xaBeLeafUbTry(s1, listOf(f, "r6final"))
     val s2w = xaBeLeafUbWarm(s2)
@@ -1346,6 +1367,18 @@ fun xaBeLeafUbEffReplay(es: Any?, em: Any?, r8: Any?): Any? {
                     )
                 }
             }
+            tag == "r5u64add" -> {
+                val bn = if (pairp(e.second)) nth(1L, e) else null
+                if (!(xaListLen(e) == 5L && nth(3L, e) == "l.urem" && nth(4L, e) == "add" && em.containsKey(bn))) {
+                    return "fail"
+                } else {
+                    return xaBeLeafUbEffReplay(
+                        es.second,
+                        (em + (bn to xaAppendFast(em[bn], listOf(Pair("l.urem", nth(2L, e)))))),
+                        r8
+                    )
+                }
+            }
             (pairp(e) && xaListLen(e) == 4L && (xaBeLeafRwEffectOpP(nth(3L, e))) != null) -> {
                 val bn = nth(1L, e)
                 val it = Pair(nth(3L, e), nth(2L, e))
@@ -1701,11 +1734,11 @@ fun xaBeLeafUbPreMaxInsts(): Any? {
 }
 
 fun xaBeLeafUbMaxBlks(): Any? {
-    return 96L
+    return 192L
 }
 
 fun xaBeLeafUbMaxInsts(): Any? {
-    return 640L
+    return 1536L
 }
 
 fun xaBeLeafUbNinsts(bs: Any?, i: Any?, n: Any?, acc: Any?): Any? {

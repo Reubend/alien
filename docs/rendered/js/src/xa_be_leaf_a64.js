@@ -2593,15 +2593,15 @@ function xaBeA64LeafUCloneChecked(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, 
 }
 
 /**
- * Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
- * signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+ * Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+ * signatures up to 16 total parameters via `xa-be-a64-classify-args`.
  */
 function xaBeA64LeafUSigP(ps, rt) {
   return (
     al_truthy(xaBeX64LeafInP(rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"]))
       ? (
         al_truthy(xaBeLeafCParamsOkP(ps))
-          ? al_or(xaBeA64LeafSigOk2(ps, "i64", 0n, 0n), () => al_bool((xaListLen(ps) <= 10n)))
+          ? al_or(xaBeA64LeafSigOk2(ps, "i64", 0n, 0n), () => al_bool((xaListLen(ps) <= 16n)))
           : null
       )
       : null
@@ -2626,7 +2626,7 @@ function xaBeA64LeafUTryTd(d, flbl, idx, td) {
   const clsList = (al_truthy(ok) ? xaBeA64ClassifyArgs(ps, td, 0n) : null);
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
   const u = (
-    (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(ps) <= 10n)))
+    (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(ps) <= 16n)))
       ? xaBeLeafUnboxAirWitsModData(
         head(hit),
         (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),

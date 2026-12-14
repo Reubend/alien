@@ -1889,12 +1889,12 @@ fun xaBeLeafCParamsOkP(params: Any?): Any? {
     }
 }
 
-// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-// signatures up to 10 total parameters via `xa-ffi-classify-args`.
+// Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+// signatures up to 16 total parameters via `xa-ffi-classify-args`.
 fun xaBeX64LeafUSigP(params: Any?, retTy: Any?, win64P: Any?): Any? {
     return ((xaBeX64LeafInP(retTy, listOf("i64", "int", "u64", "i32", "u32", "bool", "void", "f64"))) != null &&
         xaBeLeafCParamsOkP(params) != null &&
-        ((xaBeX64LeafSigOkTdP(params, "i64", win64P, 0L, 0L)) != null || xaListLen(params) <= 10L))
+        ((xaBeX64LeafSigOkTdP(params, "i64", win64P, 0L, 0L)) != null || xaListLen(params) <= 16L))
 }
 
 // Wave 4A-3 `"leaf-c-abi"` entry parameter split on x86-64 driven by `xa-ffi-classify-args`:
@@ -2578,7 +2578,7 @@ fun xaBeX64LeafUTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
     val clsList = if (ok != null) xaFfiClassifyArgs(params, td0, 0L) else null
     val hasStkP = (ok != null && xaBeLeafClsHasStackP(clsList) != null)
     val u = run {
-        if (ok != null && (!(hasStkP != null) || xaListLen(params) <= 10L)) {
+        if (ok != null && (!(hasStkP != null) || xaListLen(params) <= 16L)) {
             xaBeLeafUnboxAirWitsModData(
                 hit.first,
                 if (xaBeLeafFnHasCallsP(hit.first) != null) xaBeLeafIdxFnMap(idx) else null,

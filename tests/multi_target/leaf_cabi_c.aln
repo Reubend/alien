@@ -801,14 +801,14 @@
       (lcc-chk st (cat "W4A2 " tgt ": live fast == forced-slow parity (Tests #4i, #10, #15d, B0, negative controls)")
         (and ok (s/contains (lcc-out (lcc-run (list exe))) "W4A2_OK")))))
 
-  ;; Expected tiers of pc_w4a3.aln (Wave 4A-3 classifier-driven stack extra args 7..10): Tier-2 stack-arg exports
-  ;; decline on Win64 until live RtlVirtualUnwind; 11-arg `stk_neg_11` declines on all 8 targets.
+  ;; Expected tiers of pc_w4a3.aln (Wave 4A-3 classifier-driven stack extra args): Tier-2 stack-arg exports decline on
+  ;; Win64 until live RtlVirtualUnwind; Wave 4D raised the framed C-stack limit to 16 (matching export-c's 16-arg max).
   (def lcc-w4a3-want (tgt)
     (let ((w64 (equal tgt "x86-64-pc-windows-msvc")))
       (list (list "stk_i64_10" (if w64 0 2)) (list "stk_i32_7" 1) (list "stk_i32_7_t2" (if w64 0 2)) (list "stk_u64_tag7" 1)
             (list "stk_u64_raw7" 1) (list "stk_f64_sum8" 1) (list "stk_f64_10" 1) (list "stk_apple_pack" 1)
             (list "stk_mixed_10" 1) (list "stk_t2_bail10" (if w64 0 2)) (list "stk_press_10" 1)
-            (list "stk_press_10_t2" (if w64 0 2)) (list "stk_neg_11" 0))))
+            (list "stk_press_10_t2" (if w64 0 2)) (list "stk_neg_11" 1))))
   (def lcc-w4a3-want-csv (want)
     (if (null want) "" (cat (nth 0 (car want)) "=" (str (nth 1 (car want))) (if (null (cdr want)) "" ",") (lcc-w4a3-want-csv (cdr want)))))
 

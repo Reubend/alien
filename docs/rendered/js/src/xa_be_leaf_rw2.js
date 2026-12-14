@@ -854,15 +854,19 @@ function xaBeLeafRwU64GuardWs(ref, pn, ws, found) {
   }
 }
 
-/** Fold an exempt guard but keep its tag value when an R4 diamond head still reads it. */
+/** Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it. */
 function xaBeLeafRwGuardFoldKeep(ref, g) {
   const h = xaBeLeafRwBlk(ref, nth(0n, g));
-  const ok = nth(1n, xaAirTermArgs(xaBeLeafRbTerm(h)));
-  const r1 = xaBeLeafRwSetTerm(ref, nth(0n, g), xaAirMkTerm("jump", [ok], null, null));
-  return xaBeLeafRwLog(
-    xaBeLeafRwSweep(xaBeLeafRwPrune(r1), [nth(4n, g), nth(3n, g)]),
-    [sym("guard"), nth(0n, g)]
-  );
+  if (((h === null) || (!(al_equal(xaBeLeafRwTop(h), "br"))))) {
+    return ref;
+  } else {
+    const ok = nth(1n, xaAirTermArgs(xaBeLeafRbTerm(h)));
+    const r1 = xaBeLeafRwSetTerm(ref, nth(0n, g), xaAirMkTerm("jump", [ok], null, null));
+    return xaBeLeafRwLog(
+      xaBeLeafRwSweep(xaBeLeafRwPrune(r1), [nth(4n, g), nth(3n, g)]),
+      [sym("guard"), nth(0n, g)]
+    );
+  }
 }
 
 /**

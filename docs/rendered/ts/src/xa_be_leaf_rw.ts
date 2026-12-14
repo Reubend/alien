@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 152 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -994,6 +994,46 @@ export function xaBeLeafRwPreInstP(ins: unknown): unknown {
   }
 }
 
+/** True when ins is a pure immutable module BigInt constant `(h.const (data sym))` with `sym` in `bigs`. */
+export function xaBeLeafRwPreBigP(ref: unknown, ins: unknown): unknown {
+  const bigs = (ref.get("bigs") ?? null);
+  const a = xaAirInstArgs(ins);
+  return (
+    mapp(bigs) &&
+    (
+      al_bool((al_len(bigs) > 0n)) &&
+      (
+        al_equal(xaBeLeafRwOp(ins), "h.const") &&
+        (
+          pairp(a) &&
+          (
+            pairp(head(a)) &&
+            (al_eq(head(head(a)), sym("imm-data")) && al_bool(bigs.has(al_str(nth(1n, head(a))))))
+          )
+        )
+      )
+    )
+  );
+}
+
+/**
+ * True when block b contains a NON_PRE instruction under `ref` (divisions are NON_PRE here; read-only module
+ * BigInt constants in `bigs` are side-effect-free in PRE, while `lfn-unpriv` still enforces empty `data-map`).
+ */
+export function xaBeLeafRwNonpreBlkRefP(ref: unknown, b: unknown): unknown {
+  return xaBeLeafRwAnyNonpreRefP(ref, xaBeLeafRbInsts(b));
+}
+
+export function xaBeLeafRwAnyNonpreRefP(ref: unknown, is: unknown): unknown {
+  if ((is === null)) {
+    return null;
+  } else if ((al_truthy(xaBeLeafRwPreInstP(head(is))) || al_truthy(xaBeLeafRwPreBigP(ref, head(is))))) {
+    return xaBeLeafRwAnyNonpreRefP(ref, tail(is));
+  } else {
+    return true;
+  }
+}
+
 /** True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here). */
 export function xaBeLeafRwNonpreBlkP(b: unknown): unknown {
   return xaBeLeafRwAnyNonpreP(xaBeLeafRbInsts(b));
@@ -1021,7 +1061,7 @@ export function xaBeLeafRwNonpreBlkAtP(ref: unknown, an: unknown, bn: unknown, b
 export function xaBeLeafRwAnyNonpreAtP(ref: unknown, an: unknown, bn: unknown, is: unknown): unknown {
   if ((is === null)) {
     return null;
-  } else if (al_truthy(xaBeLeafRwPreInstP(head(is)))) {
+  } else if ((al_truthy(xaBeLeafRwPreInstP(head(is))) || al_truthy(xaBeLeafRwPreBigP(ref, head(is))))) {
     return xaBeLeafRwAnyNonpreAtP(ref, an, bn, tail(is));
   } else if (((!(al_eq(an, sym("fail")))) && (!(xaBeLeafRwDivWit(ref, an, bn, head(is)) === null)))) {
     return xaBeLeafRwAnyNonpreAtP(ref, an, bn, tail(is));
@@ -1038,7 +1078,7 @@ export function xaBeLeafRwNonpreBlkWmP(ref: unknown, an: unknown, wm: unknown, b
 export function xaBeLeafRwAnyNonpreWmP(ref: unknown, an: unknown, wm: unknown, bn: unknown, is: unknown): unknown {
   if ((is === null)) {
     return null;
-  } else if (al_truthy(xaBeLeafRwPreInstP(head(is)))) {
+  } else if ((al_truthy(xaBeLeafRwPreInstP(head(is))) || al_truthy(xaBeLeafRwPreBigP(ref, head(is))))) {
     return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, tail(is));
   } else if (((!(al_eq(an, sym("fail")))) && (!(xaBeLeafRwDivWitWm(ref, an, wm, bn, head(is)) === null)))) {
     return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, tail(is));
@@ -1119,7 +1159,7 @@ export function xaBeLeafRwTouchedSeed(ref: unknown, an: unknown, wm: unknown, ns
   } else {
     const bn = head(ns);
     const b = xaBeLeafRwBlk(ref, bn);
-    const np = ((an === null) ? xaBeLeafRwNonpreBlkP(b) : xaBeLeafRwNonpreBlkWmP(ref, an, wm, bn, b));
+    const np = ((an === null) ? xaBeLeafRwNonpreBlkRefP(ref, b) : xaBeLeafRwNonpreBlkWmP(ref, an, wm, bn, b));
     if (al_truthy(np)) {
       const st = xaBeLeafRwPushSuccs(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)), tm, wl);
       return xaBeLeafRwTouchedSeed(ref, an, wm, tail(ns), head(st), tail(st));
@@ -1523,6 +1563,64 @@ export function xaBeLeafRwR1bTagChain(ref: unknown, c: unknown, kn: unknown): un
   const wk = ((al_truthy(mv) && al_truthy(xaBeLeafRwWordOfP(ref, mv, kn))) ? mv : ((al_truthy(oi) && al_truthy(xaBeLeafRwWordOfP(ref, xaBeLeafRwVname(xaBeLeafRwArg(oi, 0n)), kn))) ? xaBeLeafRwVname(xaBeLeafRwArg(oi, 0n)) : ((al_truthy(oi) && al_truthy(xaBeLeafRwWordOfP(ref, xaBeLeafRwVname(xaBeLeafRwArg(oi, 1n)), kn))) ? xaBeLeafRwVname(xaBeLeafRwArg(oi, 1n)) : null)));
   if (al_truthy(wk)) {
     return [c, tv, mv, wk];
+  } else {
+    return null;
+  }
+}
+
+/**
+ * (R1bt) Constant-BigInt tag-6 non-fixnum branch fold at block hn: any `(br c T F)` where `c` is
+ * `(l.eq (l.and (l.or _ wk | wk) 7) 0)` and `wk = (l.val.bits kn)` for an immutable out-of-fixnum module BigInt
+ * constant `kn` (`bigs[sym]`) is unconditionally false (tag 6 sets bits 1..2), so `hn` folds to `(jump F)`.
+ */
+export function xaBeLeafRwR1bt(ref: unknown, hn: unknown): unknown {
+  const bigs = (ref.get("bigs") ?? null);
+  const hb = ((mapp(bigs) && (al_len(bigs) > 0n)) ? xaBeLeafRwBlk(ref, hn) : null);
+  const ta = (
+    (al_truthy(hb) && al_equal(xaBeLeafRwTop(hb), "br"))
+      ? xaAirTermArgs(xaBeLeafRbTerm(hb))
+      : null
+  );
+  const c = (al_truthy(ta) ? xaBeLeafRwVname(head(ta)) : null);
+  const m = (al_truthy(c) ? xaBeLeafRwR1btMatch(ref, bigs, c) : null);
+  if ((m === null)) {
+    return sym("fail");
+  } else {
+    const r1 = xaBeLeafRwSetTerm(ref, hn, xaAirMkTerm("jump", [nth(2n, ta)], null, null));
+    const r2 = xaBeLeafRwPrune(r1);
+    const r3 = xaBeLeafRwSweep(r2, tail(m));
+    return xaBeLeafRwDirty(xaBeLeafRwLog(r3, [sym("r1bt"), hn, head(m)]));
+  }
+}
+
+export function xaBeLeafRwR1btMatch(ref: unknown, bigs: unknown, c: unknown): unknown {
+  const ci = xaBeLeafRwDop(ref, c, "l.eq");
+  const tv = ((ci === null) ? null : (al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 1n), 0n)) ? xaBeLeafRwVname(xaBeLeafRwArg(ci, 0n)) : (al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 0n), 0n)) ? xaBeLeafRwVname(xaBeLeafRwArg(ci, 1n)) : null)));
+  const ti = xaBeLeafRwDop(ref, tv, "l.and");
+  const mv = ((ti === null) ? null : (al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 1n), 7n)) ? xaBeLeafRwVname(xaBeLeafRwArg(ti, 0n)) : (al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 0n), 7n)) ? xaBeLeafRwVname(xaBeLeafRwArg(ti, 1n)) : null)));
+  const oi = xaBeLeafRwDop(ref, mv, "l.or");
+  const hit = ((mv === null) ? null : (al_truthy(xaBeLeafRwR1btWord(ref, bigs, mv)) ? cons(mv, xaBeLeafRwR1btWord(ref, bigs, mv)) : ((al_truthy(oi) &&
+    al_truthy(xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 0n))))) ? cons(
+    xaBeLeafRwVname(xaBeLeafRwArg(oi, 0n)),
+    xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 0n)))
+  ) : ((al_truthy(oi) &&
+    al_truthy(xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 1n))))) ? cons(
+    xaBeLeafRwVname(xaBeLeafRwArg(oi, 1n)),
+    xaBeLeafRwR1btWord(ref, bigs, xaBeLeafRwVname(xaBeLeafRwArg(oi, 1n)))
+  ) : null))));
+  if (al_truthy(hit)) {
+    return cons(tail(tail(hit)), [c, tv, mv, head(hit), head(tail(hit))]);
+  } else {
+    return null;
+  }
+}
+
+export function xaBeLeafRwR1btWord(ref: unknown, bigs: unknown, w: unknown): unknown {
+  const wi = xaBeLeafRwDop(ref, w, "l.val.bits");
+  const kn = (al_truthy(wi) ? xaBeLeafRwVname(xaBeLeafRwArg(wi, 0n)) : null);
+  const sym_2 = (al_truthy(kn) ? xaBeLeafRwR1bBigSym(ref, bigs, kn) : null);
+  if (al_truthy(sym_2)) {
+    return cons(kn, sym_2);
   } else {
     return null;
   }

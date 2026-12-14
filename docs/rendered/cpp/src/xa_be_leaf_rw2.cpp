@@ -1455,22 +1455,26 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+/// Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it.
 [[nodiscard]] AlVal xa_be_leaf_rw_guard_fold_keep(auto ref, auto g) {
   const auto h = xa_be_leaf_rw_blk(ref, al_nth(int64_t{0}, g));
-  const auto ok = al_nth(int64_t{1}, xa_air_term_args(xa_be_leaf_rb_term(h)));
-  const auto r1 = xa_be_leaf_rw_set_term(
-    ref,
-    al_nth(int64_t{0}, g),
-    xa_air_mk_term("jump", al_list(ok), nullptr, nullptr)
-  );
-  return xa_be_leaf_rw_log(
-    xa_be_leaf_rw_sweep(
-      xa_be_leaf_rw_prune(r1),
-      al_list(al_nth(int64_t{4}, g), al_nth(int64_t{3}, g))
-    ),
-    al_list(al_sym("guard"), al_nth(int64_t{0}, g))
-  );
+  if (al_is_null(h) || (!(al_equal(xa_be_leaf_rw_top(h), "br")))) {
+    return ref;
+  } else {
+    const auto ok = al_nth(int64_t{1}, xa_air_term_args(xa_be_leaf_rb_term(h)));
+    const auto r1 = xa_be_leaf_rw_set_term(
+      ref,
+      al_nth(int64_t{0}, g),
+      xa_air_mk_term("jump", al_list(ok), nullptr, nullptr)
+    );
+    return xa_be_leaf_rw_log(
+      xa_be_leaf_rw_sweep(
+        xa_be_leaf_rw_prune(r1),
+        al_list(al_nth(int64_t{4}, g), al_nth(int64_t{3}, g))
+      ),
+      al_list(al_sym("guard"), al_nth(int64_t{0}, g))
+    );
+  }
 }
 
 /// Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only

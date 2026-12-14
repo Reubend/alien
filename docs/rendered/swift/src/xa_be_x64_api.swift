@@ -2244,7 +2244,7 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
     let gcdColdM = ((pairp(coldFirst) && coldFirst.0 == 0) ? (coldSet0 == nil ? [:] : coldSet0).merging([nth(1, coldFirst): true]) { _, new in new } : coldSet0)
     let callArM = ((((fscanFl == nil ? 17 : fscanFl)) & 17) == 0 ? nil : xaBeX64CollectFnArities(blks, 0, xaAirVNblks(blks), fnLblMap, [:]))
     let isrP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "isr")
-    let leafCabiP = xaBeLeafCAbiPlan(dataMap) != nil
+    let leafCabiP = xaBeLeafCtxOf(dataMap) != nil
     let mvRetP = xaBeX64RetGprCount(xaAirFnRets(airLFn), 0) >= 2
     let irPeep = ({
         if isrP != nil {

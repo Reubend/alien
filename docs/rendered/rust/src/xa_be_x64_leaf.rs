@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 225 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1137,23 +1137,40 @@ pub fn xa_be_x64_leaf_target_p(td: Val) -> Val {
     (if td.is_none() { true } else { xa_tgt_x64_p(td) })
 }
 
+/// Leading entry label of compiled x86-64 IR list `ir` (skipping any leading alignment directives before `(0 lbl)`).
+pub fn xa_be_x64_leaf_first_lbl(ir: Val) -> Val {
+    if ir.is_none() {
+        None
+    } else if (pairp(head(ir)) && (head(head(ir)) == 0) && stringp(nth(1, head(ir)))) {
+        nth(1, head(ir))
+    } else if (pairp(head(ir)) && al_truthy(&(xa_be_x64_leaf_in_p(head(head(ir)), vec![50, 51, 191])))) {
+        xa_be_x64_leaf_first_lbl(tail(ir))
+    } else {
+        None
+    }
+}
+
 /// Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).
 pub fn xa_be_x64_leaf_index(funcs: Val, irs: Val, m: Val) -> Val {
     if (funcs.is_none() || irs.is_none()) {
         m
     } else {
         let ir = head(irs);
-        let i0 = (if pairp(ir) { head(ir) } else { None });
-        let lbl = (if (pairp(i0) && (head(i0) == 0)) { nth(1, i0) } else { None });
+        let lbl = xa_be_x64_leaf_first_lbl(ir);
         xa_be_x64_leaf_index(tail(funcs), tail(irs), (if stringp(lbl) { map_put(m, lbl, cons(head(funcs), ir)) } else { m }))
     }
 }
 
-/// Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
+/// Tail-recursively emit each export's trampoline, emitting shared cold TC/gs helpers only when at least one declined
+/// export actually references them (`used-out-p`).
 pub fn xa_be_x64_emit_export_c_tramps_loop_opt(exps: Val, lib_pfx: Val, td: Val, fn_lbl_map: Val, idx: Val, out_p: Val, acc: Val) -> Val {
+    xa_be_x64_emit_export_c_tramps_loop_opt2(exps, lib_pfx, td, fn_lbl_map, idx, out_p, None, acc)
+}
+
+pub fn xa_be_x64_emit_export_c_tramps_loop_opt2(exps: Val, lib_pfx: Val, td: Val, fn_lbl_map: Val, idx: Val, out_p: Val, used_out_p: Val, acc: Val) -> Val {
     if exps.is_none() {
         let base = xa_obj_flatten_irs_rev(reverse(acc), None);
-        if al_truthy(&(out_p)) {
+        if (al_truthy(&(out_p)) && al_truthy(&(used_out_p))) {
             xa_append_fast(
                 base,
                 xa_be_x64_tramp_shared_helpers((if (!td.is_none()) { xa_tgt_tc_r15_p(td) } else { None }))
@@ -1170,7 +1187,7 @@ pub fn xa_be_x64_emit_export_c_tramps_loop_opt(exps: Val, lib_pfx: Val, td: Val,
         } else {
             lir
         };
-        xa_be_x64_emit_export_c_tramps_loop_opt(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, cons(tir, acc))
+        xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, (if al_truthy(&(used_out_p)) { used_out_p } else { lir.is_none() }), cons(tir, acc))
     }
 }
 

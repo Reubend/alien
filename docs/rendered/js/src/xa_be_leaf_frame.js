@@ -1974,8 +1974,8 @@ function xaBeLeafCParamsOkP(params) {
 }
 
 /**
- * Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
- * signatures up to 10 total parameters via `xa-ffi-classify-args`.
+ * Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+ * signatures up to 16 total parameters via `xa-ffi-classify-args`.
  */
 function xaBeX64LeafUSigP(params, retTy, win64P) {
   return (
@@ -1984,7 +1984,7 @@ function xaBeX64LeafUSigP(params, retTy, win64P) {
         al_truthy(xaBeLeafCParamsOkP(params))
           ? al_or(
             xaBeX64LeafSigOkTdP(params, "i64", win64P, 0n, 0n),
-            () => al_bool((xaListLen(params) <= 10n))
+            () => al_bool((xaListLen(params) <= 16n))
           )
           : null
       )
@@ -2572,7 +2572,7 @@ function xaBeX64LeafUTry(d, flbl, idx, td) {
   const clsList = (al_truthy(ok) ? xaFfiClassifyArgs(params, td0, 0n) : null);
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
   const u = (
-    (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(params) <= 10n)))
+    (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(params) <= 16n)))
       ? xaBeLeafUnboxAirWitsModData(
         head(hit),
         (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),

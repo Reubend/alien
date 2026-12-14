@@ -1469,7 +1469,7 @@ export function xaBeLeafStLiveAdds(i: unknown, n: unknown, acc: unknown): unknow
 
 export function xaBeLeafStSizeCases(): unknown {
   const c96 = xaBeLeafStChain(96n, 0n);
-  const f97 = xaBeLeafStFn(xaBeLeafStChainSrc(97n, 0n), "");
+  const f193 = xaBeLeafStFn(xaBeLeafStChainSrc(193n, 0n), "");
   const f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513n, 0n), "");
   const mdStrMod = tail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
   const mdStrFn = head(xaAirModFuncs(mdStrMod));
@@ -1504,23 +1504,23 @@ export function xaBeLeafStSizeCases(): unknown {
     ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2n, 2559n)), true],
     ["w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2n, 2560n), null],
     [
-      "w4c-cap-post-95-live-blocks-accepted",
-      pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(47n), [cons("x", "i64")], "i64")),
+      "w4d-cap-post-191-live-blocks-accepted",
+      pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95n), [cons("x", "i64")], "i64")),
       true
     ],
     [
-      "w4c-cap-post-97-live-blocks-declines",
-      xaBeLeafStUnify(xaBeLeafStBrchainSrc(48n), [cons("x", "i64")], "i64"),
+      "w4d-cap-post-193-live-blocks-declines",
+      xaBeLeafStUnify(xaBeLeafStBrchainSrc(96n), [cons("x", "i64")], "i64"),
       null
     ],
     [
-      "w4c-cap-post-630-live-insts-accepted",
-      pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(630n), [cons("x", "i64")], "i64")),
+      "w4d-cap-post-1500-live-insts-accepted",
+      pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1500n), [cons("x", "i64")], "i64")),
       true
     ],
     [
-      "w4c-cap-post-641-live-insts-declines",
-      xaBeLeafStUnify(xaBeLeafStLiveinstSrc(641n), [cons("x", "i64")], "i64"),
+      "w4d-cap-post-1537-live-insts-declines",
+      xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1537n), [cons("x", "i64")], "i64"),
       null
     ],
     [
@@ -1533,7 +1533,7 @@ export function xaBeLeafStSizeCases(): unknown {
       xaBeLeafUnifyData(mdLiveFn, [cons("x", "i64")], "i64", mdLiveMd),
       null
     ],
-    ["r2-cap-size-ok-97-blocks", xaBeLeafUbSizeOkP(f97), null],
+    ["r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), null],
     ["w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), null],
     [
       "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1550,7 +1550,7 @@ export function xaBeLeafStSizeCases(): unknown {
         pairp(c96)
           ? xaBeLeafUbVerifyFn(
             xaBeLeafStFn(xaBeLeafStChainSrc(96n, 0n), ""),
-            f97,
+            f193,
             [cons("x", "i64")],
             "i64",
             nth(2n, c96)

@@ -864,13 +864,13 @@
      (xa-be-leaf-c-params-ok-p (cdr params)))
     (t nil)))
 
-;; Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-;; signatures up to 10 total parameters via `xa-ffi-classify-args`.
+;; Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+;; signatures up to 16 total parameters via `xa-ffi-classify-args`.
 (def xa-be-x64-leaf-u-sig-p (params ret-ty win64-p)
   (and (xa-be-x64-leaf-in-p ret-ty '("i64" "int" "u64" "i32" "u32" "bool" "void" "f64"))
        (xa-be-leaf-c-params-ok-p params)
        (or (xa-be-x64-leaf-sig-ok-td-p params "i64" win64-p 0 0)
-           (fx<= (xa-list-len params) 10))))
+           (fx<= (xa-list-len params) 16))))
 
 ;; Wave 4A-3 `"leaf-c-abi"` entry parameter split on x86-64 driven by `xa-ffi-classify-args`:
 ;; returns `(list reg-pairs stk-loads)` where each `stk-loads` item is `(list slot sz tag loc)`.
@@ -1155,7 +1155,7 @@
                   (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d))))))
          (cls-list (if ok (xa-ffi-classify-args params td0 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
-         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len params) 10)))
+         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len params) 16)))
               (xa-be-leaf-unbox-air-wits-mod-data (car hit)
                 (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
                 params ret-ty (xa-be-leaf-idx-mod-data idx))

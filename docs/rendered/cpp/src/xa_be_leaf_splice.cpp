@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 70 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -664,8 +664,39 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
-/// non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+/// True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+/// single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
+[[nodiscard]] AlVal xa_be_leaf_sp_ty_list(auto rs, auto acc) {
+  if (al_is_null(rs)) {
+    return al_reverse(acc);
+  } else {
+    return xa_be_leaf_sp_ty_list(al_tail(rs), al_cons(al_str(al_head(rs)), acc));
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_sp_dsts_match_rets_p(auto ds, auto rs) {
+  if (al_is_null(ds) && al_is_null(rs)) {
+    return true;
+  } else if (al_is_null(ds) || al_is_null(rs)) {
+    return nullptr;
+  } else if (al_equal(al_str(xa_air_v_dst_type(al_head(ds))), al_str(al_head(rs)))) {
+    return xa_be_leaf_sp_dsts_match_rets_p(al_tail(ds), al_tail(rs));
+  } else {
+    return nullptr;
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_sp_dsts_params(auto ds, auto acc) {
+  if (al_is_null(ds)) {
+    return al_reverse(acc);
+  } else {
+    return xa_be_leaf_sp_dsts_params(
+      al_tail(ds),
+      al_cons(al_list(xa_air_v_dst_name(al_head(ds)), xa_air_v_dst_type(al_head(ds)), nullptr), acc)
+    );
+  }
+}
+
 [[nodiscard]] AlVal xa_be_leaf_sp_callee_ok_p(auto callee, auto root_caps, auto root_eff) {
   const auto at = xa_air_fn_attrs(callee);
   const auto cc = xa_be_leaf_sp_mask(xa_air_fn_caps(callee));
@@ -673,7 +704,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto rs = xa_air_fn_rets(callee);
   const auto blks = xa_air_fn_blocks(callee);
   return (al_is_pair(rs) &&
-    al_is_null(al_tail(rs)) &&
     (xa_air_v_nblks(blks) > int64_t{0}) &&
     al_equal(xa_be_x64_leaf_names(xa_air_fn_params(callee), nullptr), xa_be_x64_leaf_names(xa_air_blk_params(xa_air_v_blk_at(blks, int64_t{0})), nullptr)) &&
     (!(al_truthy(xa_air_v_has_attr_p(at, "privileged")))) &&
@@ -693,9 +723,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto cfn = al_if((al_truthy(cn) && al_has(fm, cn)), [&]() { return al_get(fm, cn); }, [&]() { return nullptr; });
   if (al_truthy(cfn) &&
     al_is_pair(ds) &&
-    al_is_null(al_tail(ds)) &&
     al_truthy(xa_be_leaf_sp_callee_ok_p(cfn, rc, re)) &&
-    al_equal(al_str(xa_air_v_dst_type(al_head(ds))), al_str(al_head(xa_air_fn_rets(cfn)))) &&
+    al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(cfn))) &&
     al_truthy(xa_be_leaf_sp_args_match_p(al_tail(as), xa_air_fn_params(cfn), vt))) {
     return cn;
   } else {
@@ -704,14 +733,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil.
-[[nodiscard]] AlVal xa_be_leaf_sp_tcall_callee(auto tm, auto fm, auto vt, auto rty, auto rc, auto re) {
+[[nodiscard]] AlVal xa_be_leaf_sp_tcall_callee(auto tm, auto fm, auto vt, auto rtys, auto rc, auto re) {
   const auto as = xa_air_term_args(tm);
   const auto cn = xa_be_leaf_sp_callee_name(as);
   const auto cfn = al_if((al_truthy(cn) && al_has(fm, cn)), [&]() { return al_get(fm, cn); }, [&]() { return nullptr; });
   if (al_truthy(cfn) &&
     al_is_null(xa_air_v_get_attr(xa_air_term_attrs(tm), "ret-guard")) &&
     al_truthy(xa_be_leaf_sp_callee_ok_p(cfn, rc, re)) &&
-    al_equal(al_str(al_head(xa_air_fn_rets(cfn))), rty) &&
+    al_equal(xa_be_leaf_sp_ty_list(xa_air_fn_rets(cfn), nullptr), rtys) &&
     al_truthy(xa_be_leaf_sp_args_match_p(al_tail(as), xa_air_fn_params(cfn), vt))) {
     return cn;
   } else {
@@ -719,13 +748,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+/// Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
 /// for function nm, or 'fail when its signature or block table is malformed.
 [[nodiscard]] AlVal xa_be_leaf_sp_mk_frame(auto nm, auto fn) {
   const auto frets = xa_air_fn_rets(fn);
   const auto blks = xa_air_fn_blocks(fn);
   const auto nb = xa_air_v_nblks(blks);
-  const auto bidx = al_if((al_is_pair(frets) && al_is_null(al_tail(frets)) && (nb > int64_t{0})), [&]() { return xa_be_leaf_iv_cfg_names(blks, int64_t{0}, nb, AlMap{}); }, [&]() { return al_sym("fail"); });
+  const auto bidx = al_if((al_is_pair(frets) && (nb > int64_t{0})), [&]() { return xa_be_leaf_iv_cfg_names(blks, int64_t{0}, nb, AlMap{}); }, [&]() { return al_sym("fail"); });
   if (al_eq(bidx, al_sym("fail"))) {
     return al_sym("fail");
   } else {
@@ -735,7 +764,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       blks,
       bidx,
       xa_be_leaf_sp_val_tys(fn),
-      al_str(al_head(frets)),
+      xa_be_leaf_sp_ty_list(frets, nullptr),
       al_list(int64_t{0}),
       al_put(AlMap{}, int64_t{0}, true),
       AlMap{},
@@ -788,10 +817,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// off the remainder of that block) or 'fail on any reachable cycle or ineligible call site.
 [[nodiscard]] AlVal xa_be_leaf_sp_dag(auto root_fn, auto fn_map) {
   const auto rnm = al_str(xa_air_fn_name(root_fn));
+  const auto rrets = xa_air_fn_rets(root_fn);
   const auto rc = xa_be_leaf_sp_mask(xa_air_fn_caps(root_fn));
   const auto re = xa_be_leaf_sp_mask(xa_air_fn_effects(root_fn));
   const auto fm1 = al_put(fn_map, rnm, root_fn);
-  const auto fr0 = xa_be_leaf_sp_mk_frame(rnm, root_fn);
+  const auto fr0 = al_if((al_is_pair(rrets) && al_is_null(al_tail(rrets))), [&]() { return xa_be_leaf_sp_mk_frame(rnm, root_fn); }, [&]() { return al_sym("fail"); });
   if (al_eq(fr0, al_sym("fail"))) {
     return al_sym("fail");
   } else {
@@ -1529,7 +1559,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_truthy(hr)) {
           return xa_be_leaf_rb_mk(
             jn,
-            al_list(al_list(xa_air_v_dst_name(al_head(ds)), xa_air_v_dst_type(al_head(ds)), nullptr)),
+            xa_be_leaf_sp_dsts_params(ds, nullptr),
             al_nth(int64_t{2}, sp),
             xa_be_leaf_rb_term(b),
             al_if(al_truthy(xa_be_leaf_rw_cold_p(b)), [&]() { return al_list("cold"); }, [&]() { return nullptr; })
@@ -1944,7 +1974,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (al_is_null(rec) ||
       (!(al_truthy(xa_be_leaf_sp_insts_eq_p(xa_air_blk_insts(cb), pre)))) ||
       (!al_is_pair(ds)) ||
-      (!al_is_null(al_tail(ds))) ||
+      (!(al_truthy(xa_be_leaf_sp_dsts_match_rets_p(ds, xa_air_fn_rets(al_nth(int64_t{1}, rec)))))) ||
       (!(al_equal(xa_be_leaf_sp_callee_name(as), al_str(xa_air_fn_name(al_nth(int64_t{1}, rec)))))) ||
       (!(al_equal(al_tail(as), al_nth(int64_t{3}, rec)))) ||
       al_is_null(al_nth(int64_t{4}, rec))) {
@@ -1958,7 +1988,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_sym("fail");
       } else {
         const auto jb = al_get(bm, cont);
-        if (!(al_equal(xa_air_blk_params(jb), al_list(al_list(xa_air_v_dst_name(al_head(ds)), xa_air_v_dst_type(al_head(ds)), nullptr))))) {
+        if (!(al_equal(xa_air_blk_params(jb), xa_be_leaf_sp_dsts_params(ds, nullptr)))) {
           return al_sym("fail");
         } else {
           return xa_be_leaf_sp_verify_blk_chain(

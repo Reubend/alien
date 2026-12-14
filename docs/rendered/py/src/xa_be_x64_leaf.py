@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 225 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1044,21 +1044,35 @@ def xa_be_x64_emit_export_c_tramp_leaf(c_sym, alien_fn, params, ret_ty, clone):
 def xa_be_x64_leaf_target_p(td):
     return (True if (td is None) else xa_tgt_x64_p(td))
 
+# Leading entry label of compiled x86-64 IR list `ir` (skipping any leading alignment directives before `(0 lbl)`).
+def xa_be_x64_leaf_first_lbl(ir):
+    if (ir is None):
+        return None
+    elif (pairp(head(ir)) and al_equal(head(head(ir)), 0) and stringp(nth(1, head(ir)))):
+        return nth(1, head(ir))
+    elif (pairp(head(ir)) and al_truthy(xa_be_x64_leaf_in_p(head(head(ir)), [50, 51, 191]))):
+        return xa_be_x64_leaf_first_lbl(tail(ir))
+    else:
+        return None
+
 # Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).
 def xa_be_x64_leaf_index(funcs, irs, m):
     if ((funcs is None) or (irs is None)):
         return m
     else:
         ir = head(irs)
-        i0 = (head(ir) if pairp(ir) else None)
-        lbl = (nth(1, i0) if (pairp(i0) and al_equal(head(i0), 0)) else None)
+        lbl = xa_be_x64_leaf_first_lbl(ir)
         return xa_be_x64_leaf_index(tail(funcs), tail(irs), (map_put(m, lbl, cons(head(funcs), ir)) if stringp(lbl) else m))
 
-# Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
+# Tail-recursively emit each export's trampoline, emitting shared cold TC/gs helpers only when at least one declined
+# export actually references them (`used-out-p`).
 def xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, idx, out_p, acc):
+    return xa_be_x64_emit_export_c_tramps_loop_opt2(exps, lib_pfx, td, fn_lbl_map, idx, out_p, None, acc)
+
+def xa_be_x64_emit_export_c_tramps_loop_opt2(exps, lib_pfx, td, fn_lbl_map, idx, out_p, used_out_p, acc):
     if (exps is None):
         base = xa_obj_flatten_irs_rev(reverse(acc), None)
-        if al_truthy(out_p):
+        if (al_truthy(out_p) and al_truthy(used_out_p)):
             return xa_append_fast(
                 base,
                 xa_be_x64_tramp_shared_helpers((xa_tgt_tc_r15_p(td) if (not (td is None)) else None))
@@ -1074,7 +1088,7 @@ def xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, idx, 
             if (lir is None)
             else lir
         )
-        return xa_be_x64_emit_export_c_tramps_loop_opt(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, cons(tir, acc))
+        return xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, (used_out_p if al_truthy(used_out_p) else al_bool((lir is None))), cons(tir, acc))
 
 # Legacy wrapper for `xa-be-x64-emit-export-c-tramps-loop-opt`.
 def xa_be_x64_emit_export_c_tramps_loop(exps, lib_pfx, td, fn_lbl_map, idx, acc):

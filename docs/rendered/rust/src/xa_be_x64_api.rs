@@ -2347,7 +2347,7 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
         xa_be_x64_collect_fn_arities(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, HashMap::new())
     };
     let isr_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "isr");
-    let leaf_cabi_p = (!xa_be_leaf_c_abi_plan(data_map).is_none());
+    let leaf_cabi_p = (!xa_be_leaf_ctx_of(data_map).is_none());
     let mv_ret_p = (xa_be_x64_ret_gpr_count(xa_air_fn_rets(air_l_fn), 0) >= 2);
     let ir_peep = if al_truthy(&(isr_p)) {
         ir_raw

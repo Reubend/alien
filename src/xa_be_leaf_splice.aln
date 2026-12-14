@@ -105,15 +105,26 @@
 ;;; 2. Eligibility, Acyclic Helper DAG Discovery, and O(V+E) Transitive Size DP
 ;;; ============================================================================
 
-;; True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
-;; non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+;; True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+;; single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
+(def xa-be-leaf-sp-ty-list (rs acc)
+  (if (null rs) (reverse acc) (xa-be-leaf-sp-ty-list (cdr rs) (cons (str (car rs)) acc))))
+(def xa-be-leaf-sp-dsts-match-rets-p (ds rs)
+  (cond
+    ((and (null ds) (null rs)) t)
+    ((or (null ds) (null rs)) nil)
+    ((equal (str (xa-air-v-dst-type (car ds))) (str (car rs))) (xa-be-leaf-sp-dsts-match-rets-p (cdr ds) (cdr rs)))
+    (t nil)))
+(def xa-be-leaf-sp-dsts-params (ds acc)
+  (if (null ds) (reverse acc)
+    (xa-be-leaf-sp-dsts-params (cdr ds) (cons (list (xa-air-v-dst-name (car ds)) (xa-air-v-dst-type (car ds)) nil) acc))))
 (def xa-be-leaf-sp-callee-ok-p (callee root-caps root-eff)
   (let* ((at (xa-air-fn-attrs callee))
          (cc (xa-be-leaf-sp-mask (xa-air-fn-caps callee)))
          (ce (xa-be-leaf-sp-mask (xa-air-fn-effects callee)))
          (rs (xa-air-fn-rets callee))
          (blks (xa-air-fn-blocks callee)))
-    (and (pairp rs) (null (cdr rs))
+    (and (pairp rs)
          (fx> (xa-air-v-nblks blks) 0)
          (equal (xa-be-x64-leaf-names (xa-air-fn-params callee) nil)
                 (xa-be-x64-leaf-names (xa-air-blk-params (xa-air-v-blk-at blks 0)) nil))
@@ -130,32 +141,32 @@
   (let* ((as (xa-air-inst-args ins)) (ds (xa-air-inst-dsts ins))
          (cn (xa-be-leaf-sp-callee-name as))
          (cfn (if (and cn (has fm cn)) (get fm cn) nil)))
-    (if (and cfn (pairp ds) (null (cdr ds))
+    (if (and cfn (pairp ds)
              (xa-be-leaf-sp-callee-ok-p cfn rc re)
-             (equal (str (xa-air-v-dst-type (car ds))) (str (car (xa-air-fn-rets cfn))))
+             (xa-be-leaf-sp-dsts-match-rets-p ds (xa-air-fn-rets cfn))
              (xa-be-leaf-sp-args-match-p (cdr as) (xa-air-fn-params cfn) vt))
       cn
       nil)))
 
 ;; Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil.
-(def xa-be-leaf-sp-tcall-callee (tm fm vt rty rc re)
+(def xa-be-leaf-sp-tcall-callee (tm fm vt rtys rc re)
   (let* ((as (xa-air-term-args tm)) (cn (xa-be-leaf-sp-callee-name as))
          (cfn (if (and cn (has fm cn)) (get fm cn) nil)))
     (if (and cfn (null (xa-air-v-get-attr (xa-air-term-attrs tm) "ret-guard"))
              (xa-be-leaf-sp-callee-ok-p cfn rc re)
-             (equal (str (car (xa-air-fn-rets cfn))) rty)
+             (equal (xa-be-leaf-sp-ty-list (xa-air-fn-rets cfn) nil) rtys)
              (xa-be-leaf-sp-args-match-p (cdr as) (xa-air-fn-params cfn) vt))
       cn
       nil)))
 
-;; Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+;; Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
 ;; for function nm, or 'fail when its signature or block table is malformed.
 (def xa-be-leaf-sp-mk-frame (nm fn)
   (let* ((frets (xa-air-fn-rets fn)) (blks (xa-air-fn-blocks fn)) (nb (xa-air-v-nblks blks))
-         (bidx (if (and (pairp frets) (null (cdr frets)) (fx> nb 0)) (xa-be-leaf-iv-cfg-names blks 0 nb (map)) 'fail)))
+         (bidx (if (and (pairp frets) (fx> nb 0)) (xa-be-leaf-iv-cfg-names blks 0 nb (map)) 'fail)))
     (if (eq bidx 'fail)
       'fail
-      (vec nm fn blks bidx (xa-be-leaf-sp-val-tys fn) (str (car frets)) (list 0) (put (map) 0 t) (map) nil nil nil 0))))
+      (vec nm fn blks bidx (xa-be-leaf-sp-val-tys fn) (xa-be-leaf-sp-ty-list frets nil) (list 0) (put (map) 0 t) (map) nil nil nil 0))))
 
 ;; Clone frame fr with updated mutable scan fields.
 (def xa-be-leaf-sp-fr-set (fr work seen rblks sites mr cb ci)
@@ -177,10 +188,11 @@
 ;; off the remainder of that block) or 'fail on any reachable cycle or ineligible call site.
 (def xa-be-leaf-sp-dag (root-fn fn-map)
   (let* ((rnm (str (xa-air-fn-name root-fn)))
+         (rrets (xa-air-fn-rets root-fn))
          (rc (xa-be-leaf-sp-mask (xa-air-fn-caps root-fn)))
          (re (xa-be-leaf-sp-mask (xa-air-fn-effects root-fn)))
          (fm1 (put fn-map rnm root-fn))
-         (fr0 (xa-be-leaf-sp-mk-frame rnm root-fn)))
+         (fr0 (if (and (pairp rrets) (null (cdr rrets))) (xa-be-leaf-sp-mk-frame rnm root-fn) 'fail)))
     (if (eq fr0 'fail)
       'fail
       (xa-be-leaf-sp-dfs (list fr0) fm1 rc re (put (map) rnm t) (map) (map) (map) (map) nil))))
@@ -429,7 +441,7 @@
                        (xa-air-mk-term "jump" (list (list 'blk-ref (cat pfx e0) (cdr as))) (xa-air-inst-src ci) nil)
                        (xa-be-leaf-rb-attrs b)))
                 (cln (xa-be-leaf-sp-clone-callee cfn pfx jn))
-                (jb (if hr (xa-be-leaf-rb-mk jn (list (list (xa-air-v-dst-name (car ds)) (xa-air-v-dst-type (car ds)) nil))
+                (jb (if hr (xa-be-leaf-rb-mk jn (xa-be-leaf-sp-dsts-params ds nil)
                              (nth 2 sp) (xa-be-leaf-rb-term b) (if (xa-be-leaf-rw-cold-p b) (list "cold") nil))
                       nil))
                 (rec (list pfx cfn (xa-be-leaf-rb-name b) (cdr as) (if hr jn 'no-ret))))
@@ -599,7 +611,8 @@
              (ds (xa-air-inst-dsts ci))
              (rec (if (and (has rmap cn) (not (has urecs cn))) (get rmap cn) nil)))
         (if (or (null rec) (not (xa-be-leaf-sp-insts-eq-p (xa-air-blk-insts cb) pre))
-                (not (pairp ds)) (not (null (cdr ds)))
+                (not (pairp ds))
+                (not (xa-be-leaf-sp-dsts-match-rets-p ds (xa-air-fn-rets (nth 1 rec))))
                 (not (equal (xa-be-leaf-sp-callee-name as) (str (xa-air-fn-name (nth 1 rec)))))
                 (not (equal (cdr as) (nth 3 rec)))
                 (null (nth 4 rec)))
@@ -612,7 +625,7 @@
                'fail)
               (t
                (let ((jb (get bm cont)))
-                 (if (not (equal (xa-air-blk-params jb) (list (list (xa-air-v-dst-name (car ds)) (xa-air-v-dst-type (car ds)) nil))))
+                 (if (not (equal (xa-air-blk-params jb) (xa-be-leaf-sp-dsts-params ds nil)))
                    'fail
                    (xa-be-leaf-sp-verify-blk-chain cont jb post otm bm rmap (put exp cont t) urecs1))))))))
       (let ((oop (str (xa-air-term-op otm))))

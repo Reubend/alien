@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 65 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 72 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2565,7 +2565,18 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     al_cons("i", "bool"),
     al_cons("j", "i32")
   );
-  const auto p11i = al_cons(al_cons("k", "i64"), p10i);
+  const auto p16i = xa_append_fast(
+    p10i,
+    sexp(
+      al_cons("k", "i64"),
+      al_cons("l", "i64"),
+      al_cons("m", "i64"),
+      al_cons("n", "i64"),
+      al_cons("o", "i64"),
+      al_cons("p", "i64")
+    )
+  );
+  const auto p17i = al_cons(al_cons("q", "i64"), p16i);
   const auto cw64 = xa_ffi_classify_args(p8f, td_w64, int64_t{0});
   const auto ca64 = xa_be_a64_classify_args(p10i, td_a64, int64_t{0});
   const auto cmac = xa_be_a64_classify_args(p10i, td_mac, int64_t{0});
@@ -2597,13 +2608,16 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     al_list("w4a3-sig-10-sysv-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", nullptr), true),
     al_list("w4a3-sig-10-win64-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", true), true),
     al_list("w4a3-sig-10-a64-ok", xa_be_a64_leaf_u_sig_p(p10i, "i64"), true),
+    al_list("w4a3-sig-16-sysv-ok", xa_be_x64_leaf_u_sig_p(p16i, "i64", nullptr), true),
+    al_list("w4a3-sig-16-win64-ok", xa_be_x64_leaf_u_sig_p(p16i, "i64", true), true),
+    al_list("w4a3-sig-16-a64-ok", xa_be_a64_leaf_u_sig_p(p16i, "i64"), true),
     al_list(
-      "w4a3-sig-11-sysv-reject",
-      xa_be_x64_leaf_u_sig_p(p11i, "i64", nullptr),
+      "w4a3-sig-17-sysv-reject",
+      xa_be_x64_leaf_u_sig_p(p17i, "i64", nullptr),
       nullptr
     ),
-    al_list("w4a3-sig-11-win64-reject", xa_be_x64_leaf_u_sig_p(p11i, "i64", true), nullptr),
-    al_list("w4a3-sig-11-a64-reject", xa_be_a64_leaf_u_sig_p(p11i, "i64"), nullptr),
+    al_list("w4a3-sig-17-win64-reject", xa_be_x64_leaf_u_sig_p(p17i, "i64", true), nullptr),
+    al_list("w4a3-sig-17-a64-reject", xa_be_a64_leaf_u_sig_p(p17i, "i64"), nullptr),
     al_list(
       "w4a3-win64-sum8-slots",
       al_list(
@@ -6670,6 +6684,563 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   );
 }
 
+/// Wave 4D AIR-L unit & adversarial negatives: multi-value exact-arity splicing (+ arity mismatch / root-mv / mutated
+/// return rejection), R5u immediate bounds (0, 2^60-1 vs 2^60, -1), R5u64 closed-network u64 box/unbox + <0 + mod
+/// collapse (+ escape / unguarded divisor / forged R5u64add op rejection), R1bt BigInt tag-6 fold (+ non-BigInt data
+/// rejection), and x86-64 / AArch64 leaf-index alignment skip.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_air_cases() {
+  const auto mv_ok = al_cat("(air-module m", " (func pair ((a val) (b val)) -> (val val)", "  (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", "   (= (s i64) (l.add wa wb)) (= (d i64) (l.sub wa wb))", "   (= (vs val) (l.fix.word s)) (= (vd val) (l.fix.word d)) (ret vs vd)))", " (func w ((x val) (y val)) -> (val)", "  (block e ((x val) (y val)) (= ((r0 val) (r1 val)) (call (sym pair) x y))", "   (= (w0 i64) (l.val.bits r0)) (= (w1 i64) (l.val.bits r1))", "   (= (q i64) (l.xor w0 w1)) (= (vq val) (l.fix.word q)) (ret vq))))");
+  const auto mv_bad = al_cat("(air-module m", " (func tri ((a val)) -> (val val val) (block e ((a val)) (ret a a a)))", " (func w ((x val)) -> (val) (block e ((x val)) (= ((r0 val) (r1 val)) (call (sym tri) x)) (ret r0))))");
+  const auto mv_root = "(air-module m (func id ((a val)) -> (val) (block e ((a val)) (ret a))) (func w ((x val)) -> (val val) (block e ((x val)) (= (y val) (call (sym id) x)) (ret y y))))";
+  const auto sp_ok = xa_be_leaf_stc_mod_splice(mv_ok, "w");
+  const auto sp_bad = xa_be_leaf_stc_mod_splice(mv_bad, "w");
+  const auto sp_root = xa_be_leaf_stc_mod_splice(mv_root, "w");
+  const auto r5u_ok = "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block e ((x val)) (= (v val) (call.rt (sym rt_w1d_u64_to_val) (i 1152921504606846975))) (ret v))))";
+  const auto r5u_ov = "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block e ((x val)) (= (v val) (call.rt (sym rt_w1d_u64_to_val) (i 1152921504606846976))) (ret v))))";
+  const auto r5u_neg = "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block e ((x val)) (= (v val) (call.rt (sym rt_w1d_u64_to_val) (i -1))) (ret v))))";
+  const auto r5u64_ok = al_cat("(air-module m (func f ((x val) (d val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d val)) (= (wx i64) (l.val.bits x)) (= (wd i64) (l.val.bits d))", "  (= (ok b1) (l.gt wd (i 0))) (br ok go bad))", " (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1))", "  (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))");
+  const auto r5u64_esc = al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u)) (ret bv))))");
+  const auto r5u64_unw = al_cat("(air-module m (func f ((x val) (d val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d val)) (= (wx i64) (l.val.bits x)) (= (wd i64) (l.val.bits d))", "  (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1))", "  (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))");
+  const auto r1bt_mod = al_tail(xa_air_parse_str("(air-module m (data bi0 bigint 18446744073709551616) (func f ((x val)) -> (val) (block e ((x val)) (= (k val) (h.const (data bi0))) (= (wk i64) (l.val.bits k)) (= (tk i64) (l.and wk (i 7))) (= (ck b1) (l.eq tk (i 0))) (br ck bad ok)) (block bad () (ret k)) (block ok () (= (r val) (h.const (i 7))) (ret r))))"));
+  const auto r1bt_str = al_tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block e ((x val)) (= (k val) (h.const (data s0))) (= (wk i64) (l.val.bits k)) (= (tk i64) (l.and wk (i 7))) (= (ck b1) (l.eq tk (i 0))) (br ck bad ok)) (block bad () (ret k)) (block ok () (= (r val) (h.const (i 7))) (ret r))))"));
+  const auto u_r5u64 = xa_be_leaf_st_unify(r5u64_ok, sexp(al_cons("x", "i64"), al_cons("d", "i64")), "i64");
+  const auto u_mv = [&]() -> AlVal {
+    if (al_truthy(sp_ok)) {
+      return xa_be_leaf_unify_data(
+        sp_ok,
+        sexp(al_cons("x", "i64"), al_cons("y", "i64")),
+        "i64",
+        nullptr
+      );
+    } else {
+      return nullptr;
+    }
+  }();
+  return al_list(
+    al_list("w4d-mv-splice-2ret-ok", ((!al_is_null(sp_ok)) && al_is_pair(u_mv)), true),
+    al_list("w4d-mv-splice-arity-mismatch-rejects", sp_bad, nullptr),
+    al_list("w4d-mv-splice-root-2ret-rejects", sp_root, nullptr),
+    al_list(
+      "w4d-r5u-imm-max-fix-ok",
+      al_is_pair(xa_be_leaf_st_unify(r5u_ok, sexp(al_cons("x", "i64")), "i64")),
+      true
+    ),
+    al_list(
+      "w4d-r5u-imm-2p60-declines",
+      xa_be_leaf_st_unify(r5u_ov, sexp(al_cons("x", "i64")), "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r5u-imm-neg1-declines",
+      xa_be_leaf_st_unify(r5u_neg, sexp(al_cons("x", "i64")), "i64"),
+      nullptr
+    ),
+    al_list("w4d-r5u64-closed-mod-ok", al_is_pair(u_r5u64), true),
+    al_list(
+      "w4d-r5u64-escape-declines",
+      xa_be_leaf_st_unify(r5u64_esc, sexp(al_cons("x", "i64")), "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r5u64-unguarded-div-declines",
+      xa_be_leaf_st_unify(r5u64_unw, sexp(al_cons("x", "i64"), al_cons("d", "i64")), "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r5u64-forged-add-op-rejected",
+      xa_be_leaf_ub_eff_replay(
+        al_list(al_list(al_sym("r5u64add"), "go", "r", "l.sdiv", al_sym("add"))),
+        al_put(AlMap{}, "go", nullptr),
+        AlMap{}
+      ),
+      al_sym("fail")
+    ),
+    al_list(
+      "w4d-r1bt-bigint-tag6-folds",
+      al_is_pair(xa_be_leaf_unify_data(
+        al_head(xa_air_mod_funcs(r1bt_mod)),
+        sexp(al_cons("x", "i64")),
+        "i64",
+        xa_be_leaf_mod_data_pack(xa_air_mod_data(r1bt_mod))
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r1bt-nonbigint-bytes-declines",
+      xa_be_leaf_unify_data(
+        al_head(xa_air_mod_funcs(r1bt_str)),
+        sexp(al_cons("x", "i64")),
+        "i64",
+        xa_be_leaf_mod_data_pack(xa_air_mod_data(r1bt_str))
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-x64-first-lbl-skips-align",
+      xa_be_x64_leaf_first_lbl(
+        sexp(
+          sexp(int64_t{51}),
+          sexp(int64_t{191}),
+          sexp(int64_t{0}, "xfn_9"),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_9"
+    ),
+    al_list(
+      "w4d-a64-first-lbl-skips-align",
+      xa_be_a64_leaf_first_lbl(
+        sexp(
+          sexp(al_sym("align16")),
+          sexp(al_sym("align32")),
+          sexp(al_sym("lbl"), "xfn_9"),
+          sexp(al_sym("ret"))
+        )
+      ),
+      "xfn_9"
+    )
+  );
+}
+
+/// Wave 4D IV unit & adversarial negatives: checked `imp` (n > 0 => p >= 8) with derived sub-counts and non-ptr /
+/// weak-guard negatives, binary-search midpoint convexity (`l.and -8` and `l.shl (l.sar d 4) 3` + overflow negative),
+/// directional Cousot-Cousot widening, path-sensitive `l.select`, and `mask-rem` `floor8` negative.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_iv_cases() {
+  const auto imp_ok = al_cat("(air-module m (func f ((p val) (n val)) -> (val)", " (block e ((p val) (n val)) (= (wp i64) (l.val.bits p)) (= (wn i64) (l.val.bits n))", "  (= (cn b1) (l.lt wn (i 0))) (br cn bad chk))", " (block chk () (= (cp b1) (l.eq wp (i 0))) (br cp chk2 go))", " (block chk2 () (= (cz b1) (l.eq wn (i 0))) (br cz go bad))", " (block go () (= (en i64) (l.and wn (i -64))) (= (rm i64) (l.sub wn en)) (jump go2))", " (block go2 () (= (cr b1) (l.eq rm (i 0))) (br cr bad use))", " (block use () (ret p)) (block bad () (ret p))))");
+  const auto imp_weak = al_cat("(air-module m (func f ((p val) (n val)) -> (val)", " (block e ((p val) (n val)) (= (wp i64) (l.val.bits p)) (= (wn i64) (l.val.bits n))", "  (= (cp b1) (l.eq wp (i 0))) (br cp chk2 go))", " (block chk2 () (= (cz b1) (l.ge wn (i 0))) (br cz go bad))", " (block go () (= (cr b1) (l.gt wn (i 0))) (br cr use bad))", " (block use () (ret p)) (block bad () (ret p))))");
+  const auto bs_shl = al_cat("(air-module m (func f ((n val)) -> (val)", " (block e ((n val)) (= (z val) (h.const (i 0))) (= (h val) (h.const (i 128))) (jump hd z h))", " (block hd ((lo val) (hi val)) (= (l0 i64) (l.val.bits lo)) (= (l1 i64) (l.val.bits hi))", "  (= (c b1) (l.ge l0 l1)) (br c done body))", " (block done () (ret lo))", " (block body () (= (d i64) (l.sub l1 l0)) (= (s i64) (l.sar d (i 4))) (= (m i64) (l.shl s (i 3)))", "  (= (mid i64) (l.add l0 m)) (= (mv val) (l.fix.word mid)) (= (p i64) (l.add mid (i 8)))", "  (= (pv val) (l.fix.word p)) (= (c2 b1) (l.lt l0 (i 64))) (br c2 t1 t2))", " (block t1 () (jump hd pv hi)) (block t2 () (jump hd lo mv))))");
+  const auto mid_ovf = al_cat("(air-module m (func f ((a val) (b val)) -> (val)", " (block e ((a val) (b val)) (= (la i64) (l.val.bits a)) (= (lb i64) (l.val.bits b))", "  (= (d i64) (l.sub lb la)) (= (s i64) (l.sar d (i 1))) (= (mid i64) (l.add la s)) (ret a))))");
+  const auto sel_u32 = al_cat("(air-module m (func f ((x val)) -> (val)", " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (c0 b1) (l.ge w (i 0))) (br c0 b1 bad))", " (block b1 () (= (c1 b1) (l.le w (i 34359738360))) (br c1 ok bad))", " (block ok () (= (sub i64) (l.sub w (i 34359738368))) (= (vs val) (l.fix.word sub))", "  (= (ws i64) (l.val.bits vs)) (= (s1 i64) (l.sar ws (i 3))) (= (s2 i64) (l.sar w (i 3)))", "  (= (cg b1) (l.ge w (i 17179869184))) (= (sel i64) (l.select cg s1 s2)) (ret x))", " (block bad () (ret x))))");
+  const auto mrem_fw = al_cat("(air-module m (func f ((w i64)) -> (i64)", " (block e ((w i64)) (= (c0 b1) (l.ge w (i 0))) (br c0 ok bad))", " (block ok () (= (a i64) (l.and w (i -4))) (= (v val) (l.fix.word a))", "  (= (wv i64) (l.val.bits v)) (= (r i64) (l.sub w wv)) (ret r)) (block bad () (ret w))))");
+  const auto an_imp = xa_be_leaf_st_an(
+    imp_ok,
+    sexp(al_cons("p", "tagged-56-ptr"), al_cons("n", "tagged-61-signed"))
+  );
+  const auto an_imp_nonptr = xa_be_leaf_st_an(
+    imp_ok,
+    sexp(al_cons("p", "tagged-61-signed"), al_cons("n", "tagged-61-signed"))
+  );
+  const auto an_imp_weak = xa_be_leaf_st_an(
+    imp_weak,
+    sexp(al_cons("p", "tagged-56-ptr"), al_cons("n", "tagged-61-signed"))
+  );
+  const auto an_bs = xa_be_leaf_st_an(bs_shl, sexp(al_cons("n", "tagged-61-signed")));
+  const auto an_ovf = xa_be_leaf_st_an(
+    mid_ovf,
+    sexp(al_cons("a", "tagged-61-signed"), al_cons("b", "tagged-61-signed"))
+  );
+  const auto an_sel = xa_be_leaf_st_an(sel_u32, sexp(al_cons("x", "tagged-61-signed")));
+  const auto an_mr = xa_be_leaf_st_an(mrem_fw, sexp(al_cons("w", "i64")));
+  return al_list(
+    al_list(
+      "w4d-iv-imp-maskrem-proves-ptr-ge-8",
+      al_nth(int64_t{0}, xa_be_leaf_st_av(an_imp, "use", "p")),
+      int64_t{8}
+    ),
+    al_list(
+      "w4d-iv-imp-nonptr-does-not-fire",
+      (al_nth(int64_t{0}, xa_be_leaf_st_av(an_imp_nonptr, "use", "p")) <= int64_t{0}),
+      true
+    ),
+    al_list(
+      "w4d-iv-imp-weak-ge0-does-not-fire",
+      al_nth(int64_t{0}, xa_be_leaf_st_av(an_imp_weak, "use", "p")),
+      int64_t{0}
+    ),
+    al_list(
+      "w4d-iv-bsearch-shl-sar-exact-lo",
+      al_nth(int64_t{0}, xa_be_leaf_st_av(an_bs, "body", "mid")),
+      int64_t{0}
+    ),
+    al_list(
+      "w4d-iv-bsearch-shl-sar-exact-hi",
+      al_nth(int64_t{1}, xa_be_leaf_st_av(an_bs, "body", "mid")),
+      int64_t{1016}
+    ),
+    al_list(
+      "w4d-iv-mid-overflow-stays-sound",
+      (al_nth(int64_t{0}, xa_be_leaf_st_av(an_ovf, "e", "mid")) <= xa_be_leaf_iv_smin()),
+      true
+    ),
+    al_list(
+      "w4d-iv-select-u32-to-i32-lo",
+      al_nth(int64_t{0}, xa_be_leaf_st_av(an_sel, "ok", "sel")),
+      int64_t{-2147483648}
+    ),
+    al_list(
+      "w4d-iv-select-u32-to-i32-hi",
+      al_nth(int64_t{1}, xa_be_leaf_st_av(an_sel, "ok", "sel")),
+      int64_t{2147483647}
+    ),
+    al_list(
+      "w4d-iv-maskrem-fixword-floor8-hi",
+      (al_nth(int64_t{1}, xa_be_leaf_st_av(an_mr, "ok", "r")) >= int64_t{7}),
+      true
+    )
+  );
+}
+
+/// Wave 4D Round-2 IV adversarial regressions: Opus-R1-C1 + Sol-R1-H2 live-in `imp` restriction (and independent
+/// `imp-sound-p` backstop), Opus-R1-H1 `mid1` `(l.shl (l.sar d 5) 4)` negative, and Opus-R1-M2 directional-widening
+/// outgoing edge-env (`eenv`) post-fixpoint regression (modeling `w4d-unrolled-diff` step-58 `_li2_cel_14`).
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_r2_iv_cases() {
+  const auto imp_stale = al_cat("(air-module m (func f ((p val) (q val) (n0 val)) -> (val)", " (block e ((p val) (q val) (n0 val)) (= (wp i64) (l.val.bits p)) (= (cp b1) (l.eq wp (i 0))) (br cp bad pre))", " (block pre () (= (z i64) (h.const (i 0))) (jump hd p z))", " (block hd ((pb val) (i i64)) (= (n i64) (l.sub i (i 5))) (= (cn b1) (l.gt n (i 0))) (br cn use latch))", " (block use () (ret pb)) (block latch () (= (i2 i64) (l.add i (i 1))) (jump hd q i2))", " (block bad () (ret p))))");
+  const auto imp_stale2 = al_cat("(air-module m (func f ((p val) (q val) (n0 val)) -> (val)", " (block e ((p val) (q val) (n0 val)) (= (wp i64) (l.val.bits p)) (= (cp b1) (l.eq wp (i 0))) (br cp bad pre))", " (block pre () (= (wn i64) (l.val.bits n0)) (jump hd p wn))", " (block hd ((pb val) (i i64)) (= (n i64) (l.and i (i 255))) (= (cn b1) (l.gt n (i 0))) (br cn use latch))", " (block use () (ret pb)) (block latch () (= (i2 i64) (l.add i (i 1))) (jump hd q i2))", " (block bad () (ret p))))");
+  const auto imp_sol_h2 = al_cat("(air-module m (func f ((p val) (q val)) -> (val)", " (block e ((p val) (q val)) (= (wp i64) (l.val.bits p)) (= (cp b1) (l.eq wp (i 0))) (br cp bad pre))", " (block pre () (= (z i64) (h.const (i 0))) (jump hd p z))", " (block hd ((pb val) (c i64)) (= (k i64) (l.sub c (i 0))) (= (ck b1) (l.gt k (i 0))) (br ck use latch))", " (block use () (ret pb)) (block latch () (= (o i64) (h.const (i 1))) (jump hd q o))", " (block bad () (ret p))))");
+  const auto mid54 = al_cat("(air-module m (func f ((x i64) (y i64)) -> (i64)", " (block e ((x i64) (y i64)) (= (c0 b1) (l.ge x (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le x (i 100))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge y (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le y (i 100))) (br c3 ok bad))", " (block ok () (= (a8 i64) (l.shl x (i 3))) (= (b8 i64) (l.shl y (i 3)))", "  (= (d i64) (l.sub b8 a8)) (= (s i64) (l.sar d (i 5))) (= (m i64) (l.shl s (i 4)))", "  (= (mid i64) (l.add a8 m)) (= (cm b1) (l.lt mid (i 0))) (br cm neg pos))", " (block neg () (ret x)) (block pos () (ret y)) (block bad () (ret x))))");
+  const auto mid43 = al_cat("(air-module m (func f ((x i64) (y i64)) -> (i64)", " (block e ((x i64) (y i64)) (= (c0 b1) (l.ge x (i 0))) (br c0 e1 bad))", " (block e1 () (= (c1 b1) (l.le x (i 100))) (br c1 e2 bad))", " (block e2 () (= (c2 b1) (l.ge y (i 0))) (br c2 e3 bad))", " (block e3 () (= (c3 b1) (l.le y (i 100))) (br c3 ok bad))", " (block ok () (= (a8 i64) (l.shl x (i 3))) (= (b8 i64) (l.shl y (i 3)))", "  (= (d i64) (l.sub b8 a8)) (= (s i64) (l.sar d (i 4))) (= (m i64) (l.shl s (i 3)))", "  (= (mid i64) (l.add a8 m)) (ret mid)) (block bad () (ret x))))");
+  const auto step58 = al_cat("(air-module m (func f ((n val)) -> (val)", " (block e ((n val)) (= (wn i64) (l.val.bits n)) (= (c0 b1) (l.le wn (i 0))) (br c0 bad e1))", " (block e1 () (= (c1 b1) (l.gt wn (i 32768))) (br c1 bad pre))", " (block pre () (= (z val) (h.const (i 0))) (jump hd z n))", " (block hd ((cnt val) (cap val)) (= (lc i64) (l.val.bits cnt)) (jump brk))", " (block brk () (= (lp i64) (l.val.bits cap)) (= (cg b1) (l.ge lc lp)) (br cg done cel))", " (block cel () (= (nx i64) (l.add lc (i 8))) (= (nv val) (l.fix.word nx)) (jump hd nv cap))", " (block done () (ret cnt)) (block bad () (ret n))))");
+  const auto imp_local_sub = al_cat("(air-module m (func f ((p val) (n val)) -> (val)", " (block e ((p val) (n val)) (= (wp i64) (l.val.bits p)) (= (wn i64) (l.val.bits n))", "  (= (cn b1) (l.lt wn (i 0))) (br cn bad chk))", " (block chk () (= (cp b1) (l.eq wp (i 0))) (br cp chk2 go))", " (block chk2 () (= (cz b1) (l.eq wn (i 0))) (br cz go bad))", " (block go () (= (rm i64) (l.and wn (i 56))) (= (cr b1) (l.eq rm (i 0))) (br cr bad use))", " (block use () (ret p)) (block bad () (ret p))))");
+  const auto a1 = xa_be_leaf_st_an(
+    imp_stale,
+    sexp(
+      al_cons("p", "tagged-56-ptr"),
+      al_cons("q", "tagged-56-ptr"),
+      al_cons("n0", "tagged-61-signed")
+    )
+  );
+  const auto a2 = xa_be_leaf_st_an(
+    imp_stale2,
+    sexp(
+      al_cons("p", "tagged-56-ptr"),
+      al_cons("q", "tagged-56-ptr"),
+      al_cons("n0", "tagged-61-signed")
+    )
+  );
+  const auto a3 = xa_be_leaf_st_an(
+    imp_sol_h2,
+    sexp(al_cons("p", "tagged-56-ptr"), al_cons("q", "tagged-56-ptr"))
+  );
+  const auto a4 = xa_be_leaf_st_an(
+    imp_local_sub,
+    sexp(al_cons("p", "tagged-56-ptr"), al_cons("n", "tagged-61-signed"))
+  );
+  const auto hd1 = al_if(al_eq(a1, al_sym("fail")), [&]() { return int64_t{0}; }, [&]() { return xa_be_leaf_iv_bidx(a1, "hd"); });
+  const auto frs1 = al_if(al_eq(a1, al_sym("fail")), [&]() { return nullptr; }, [&]() { return xa_be_leaf_iv_feasible(a1, xa_be_leaf_iv_preds(al_get(a1, "cfg"), hd1), nullptr); });
+  const auto am54 = xa_be_leaf_st_an(mid54, sexp(al_cons("x", "i64"), al_cons("y", "i64")));
+  const auto am43 = xa_be_leaf_st_an(mid43, sexp(al_cons("x", "i64"), al_cons("y", "i64")));
+  const auto as58 = xa_be_leaf_st_an(step58, sexp(al_cons("n", "tagged-61-signed")));
+  return al_list(
+    al_list(
+      "w4d-r2-c1-imp-stale-sub-use-lo-0",
+      ((!(al_eq(a1, al_sym("fail")))) &&
+        (al_nth(int64_t{0}, xa_be_leaf_st_av(a1, "use", "pb")) == int64_t{0})),
+      true
+    ),
+    al_list(
+      "w4d-r2-c1-imp-stale-and-use-lo-0",
+      ((!(al_eq(a2, al_sym("fail")))) &&
+        (al_nth(int64_t{0}, xa_be_leaf_st_av(a2, "use", "pb")) == int64_t{0})),
+      true
+    ),
+    al_list(
+      "w4d-r2-h2-imp-backedge-nullable-lo-0",
+      ((!(al_eq(a3, al_sym("fail")))) &&
+        (al_nth(int64_t{0}, xa_be_leaf_st_av(a3, "use", "pb")) == int64_t{0})),
+      true
+    ),
+    al_list(
+      "w4d-r2-c1-imp-sameblk-subcount-pos",
+      ((!(al_eq(a4, al_sym("fail")))) &&
+        (al_nth(int64_t{0}, xa_be_leaf_st_av(a4, "use", "p")) == int64_t{8})),
+      true
+    ),
+    al_list(
+      "w4d-r2-c1-imp-sound-rejects-non-livein",
+      ((!(al_eq(a1, al_sym("fail")))) &&
+        (!(al_truthy(xa_be_leaf_iv_imp_sound_p(a1, hd1, frs1, al_put(AlMap{}, "n", al_list("pb"))))))),
+      true
+    ),
+    al_list(
+      "w4d-r2-h1-mid54-lo-negative",
+      ((!(al_eq(am54, al_sym("fail")))) &&
+        (al_nth(int64_t{0}, xa_be_leaf_st_av(am54, "ok", "mid")) < int64_t{0})),
+      true
+    ),
+    al_list(
+      "w4d-r2-h1-mid54-cmp-not-false",
+      ((!(al_eq(am54, al_sym("fail")))) &&
+        al_is_null(xa_be_leaf_iv_b1_of(am54, al_list(al_sym("var"), "cm")))),
+      true
+    ),
+    al_list(
+      "w4d-r2-h1-mid43-pos-control",
+      xa_be_leaf_st_av(am43, "ok", "mid"),
+      al_list(int64_t{0}, int64_t{800}, true)
+    ),
+    al_list("w4d-r2-m2-step58-fresh-an-ok", (!(al_eq(as58, al_sym("fail")))), true),
+    al_list(
+      "w4d-r2-m2-step58-cel-cnt-widened",
+      xa_be_leaf_st_av(as58, "cel", "cnt"),
+      al_list(int64_t{0}, int64_t{32760}, true)
+    )
+  );
+}
+
+/// Build an R5u64 constant-divisor modulo AIR fixture for divisor `dk` with custom fast-arm body `fbody` and tail `ftail`.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_gm_mod(auto dk, auto fbody, auto ftail) {
+  return al_cat("(air-module m (func f ((x val) (d0 val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d0 val)) (= (wx i64) (l.val.bits x)) (= (d val) (h.const (i ", dk, ")))", "  (= (wd i64) (l.val.bits d)) (= (ok b1) (l.gt wd (i 0))) (br ok go bad))", " (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7)))", "  (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))", " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) ", fbody, " ", ftail, ")", " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))");
+}
+
+/// Build an R5u64 `dk = 1000000000` signed Granlund-Montgomery AIR fixture for multiplier `ms` and shift `sh`.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_gm_1e9(auto ms, auto sh) {
+  return xa_be_leaf_stc_w4d_gm_mod(
+    "1000000000",
+    al_cat("(= (hh i64) (l.mulh s0 (i ", ms, "))) (= (sh i64) (l.sar hh (i ", sh, ")))", " (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg)) (= (qd i64) (l.mul q (i 1000000000)))"),
+    "(= (rm i64) (l.sub s0 qd)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)"
+  );
+}
+
+/// Build an R5u64 `dk = 1000003` negative-magic signed Granlund-Montgomery AIR fixture with shift step `add-s`.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_gm_neg(auto add_s) {
+  return xa_be_leaf_stc_w4d_gm_mod(
+    "1000003",
+    al_cat("(= (hh i64) (l.mulh s0 (i -8775366530925146571))) ", add_s, " (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg)) (= (qd i64) (l.mul q (i 1000003)))"),
+    "(= (rm i64) (l.sub s0 qd)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)"
+  );
+}
+
+/// Wave 4D Round-2/Round-3 R5u64 adversarial regressions: Sol-R1-H1 fast-arm equivalence, Opus-R1-M1 direct
+/// `xa-be-leaf-rw-r5u64` closure completeness, Opus-R2-M1 `(q<<k)-/+q` & `_c64_` shapes, and Sol-R2-L1 signed-GM bounds.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4d_r2_rw_cases() {
+  const auto pfx = al_cat("(air-module m (func f ((x val) (d val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val) (d val)) (= (wx i64) (l.val.bits x)) (= (wd i64) (l.val.bits d))", "  (= (ok b1) (l.gt wd (i 0))) (br ok go bad)) (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (u i64) (l.xor wx (i -1))) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))");
+  const auto sfx = al_cat(" (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))", " (block mjn ((mr val)) (ret mr))))");
+  const auto h1_retd = al_cat(pfx, " (block mfast () (jump mjn d))", sfx);
+  const auto h1_swap = al_cat(pfx, " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s1 s0)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", sfx);
+  const auto h1_unrel = al_cat(pfx, " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (rm i64) (l.srem s0 s0)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", sfx);
+  const auto h1_3bad = al_cat(pfx, " (block mfast () (= (cz b1) (l.eq wd (i 0))) (br cz mfast2 mcold2))", " (block mfast2 () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold2 () (attrs cold) (= (cm2 val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm2))", sfx);
+  const auto h1_3ok = al_cat(pfx, " (block mfast () (= (cz b1) (l.ne wd (i 0))) (br cz mfast2 mcold2))", " (block mfast2 () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3))) (= (rm i64) (l.srem s0 s1))", "  (= (sgn i64) (l.sar wd (i 63))) (= (flp i64) (l.xor rm sgn)) (= (dr i64) (l.sub flp sgn))", "  (= (msk i64) (l.sar dr (i 63))) (= (adj i64) (l.and msk s1)) (= (flr i64) (l.add rm adj))", "  (= (rs i64) (l.shl flr (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))", " (block mcold2 () (attrs cold) (= (cm2 val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm2))", sfx);
+  const auto stray_sel = al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (t0 i64) (l.and w0 (i 7))) (= (c0 b1) (l.eq t0 (i 0)))", "  (= (s i64) (l.sar w0 (i 3))) (= (sel i64) (l.select c0 s (i 5))) (= (sh i64) (l.shl sel (i 3)))", "  (= (rv val) (l.fix.word sh)) (ret rv))))");
+  const auto stray_sar = al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (s i64) (l.sar w0 (i 3))) (= (sh i64) (l.shl s (i 3)))", "  (= (rv val) (l.fix.word sh)) (ret rv))))");
+  const auto stray_lt = al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))", " (block e ((x val)) (= (wx i64) (l.val.bits x)) (= (u i64) (l.xor wx (i -1)))", "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) u))", "  (= (w0 i64) (l.val.bits bv)) (= (c b1) (l.lt w0 (i 0))) (= (z i64) (l.zext (type i64) c))", "  (= (sh i64) (l.shl z (i 3))) (= (rv val) (l.fix.word sh)) (ret rv))))");
+  const auto gtail = "(= (rm i64) (l.sub s0 qd)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)";
+  const auto q7 = "(= (hh i64) (l.mulh s0 (i 5270498306774157605))) (= (sh i64) (l.sar hh (i 1))) (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg)) ";
+  const auto q9 = "(= (hh i64) (l.mulh s0 (i 2049638230412172402))) (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add hh sg)) ";
+  const auto qmax = al_cat("(= (hh i64) (l.mulh s0 (i -9223372036854775799))) (= (v1 i64) (l.add hh s0))", " (= (sh i64) (l.sar v1 (i 59))) (= (sg i64) (l.shr s0 (i 63))) (= (q i64) (l.add sh sg))", " (= (c64 i64) (l.add (i 1152921504606846975) (i 0))) (= (qd i64) (l.mul q c64))");
+  const auto qmax_tail = al_cat("(= (rm i64) (l.sub s0 qd)) (= (msk i64) (l.sar rm (i 63))) (= (adj i64) (l.and msk c64))", " (= (flr i64) (l.add rm adj)) (= (rs i64) (l.shl flr (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv)");
+  const auto cps2 = sexp(al_cons("x", "i64"), al_cons("d", "i64"));
+  const auto cps2k = sexp(al_cons("x", "i64"), al_cons("d0", "i64"));
+  const auto cps1 = sexp(al_cons("x", "i64"));
+  return al_list(
+    al_list(
+      "w4d-r2-h1-mod-ret-divisor-declines",
+      xa_be_leaf_st_unify(h1_retd, cps2, "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r2-h1-mod-swapped-srem-declines",
+      xa_be_leaf_st_unify(h1_swap, cps2, "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r2-h1-mod-unrelated-srem-declines",
+      xa_be_leaf_st_unify(h1_unrel, cps2, "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r2-h1-mod-3arm-inverted-declines",
+      xa_be_leaf_st_unify(h1_3bad, cps2, "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4d-r2-h1-mod-3arm-valid-floored-ok",
+      al_is_pair(xa_be_leaf_st_unify(h1_3ok, cps2, "i64")),
+      true
+    ),
+    al_list(
+      "w4d-r2-m1-direct-r5u64-stray-select-fail",
+      xa_be_leaf_rw_r5u64(xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(stray_sel, ""), cps1, "i64", AlMap{})),
+      al_sym("fail")
+    ),
+    al_list(
+      "w4d-r2-m1-direct-r5u64-stray-sar-fail",
+      xa_be_leaf_rw_r5u64(xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(stray_sar, ""), cps1, "i64", AlMap{})),
+      al_sym("fail")
+    ),
+    al_list(
+      "w4d-r2-m1-direct-r5u64-stray-lt-fail",
+      xa_be_leaf_rw_r5u64(xa_be_leaf_rw_of_fn_ex(xa_be_leaf_st_fn(stray_lt, ""), cps1, "i64", AlMap{})),
+      al_sym("fail")
+    ),
+    al_list(
+      "w4d-r3-m1-mod7-shlsub-ok",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "7",
+          al_cat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub mk q))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r3-m1-mod9-shladd-ok",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "9",
+          al_cat(q9, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.add mk q))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r3-m1-mod9-shladd-comm-ok",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "9",
+          al_cat(q9, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.add q mk))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r3-m1-modmax-c64-ok",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod("1152921504606846975", qmax, qmax_tail),
+        cps2k,
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r3-m1-mod7-shlsub-k2-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "7",
+          al_cat(q7, "(= (mk i64) (l.shl q (i 2))) (= (qd i64) (l.sub mk q))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-m1-mod7-shladd-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "7",
+          al_cat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.add mk q))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-m1-mod7-shlsub-s0-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "7",
+          al_cat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub mk s0))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-m1-mod7-subswap-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "7",
+          al_cat(q7, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub q mk))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-m1-mod9-shlsub-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_mod(
+          "9",
+          al_cat(q9, "(= (mk i64) (l.shl q (i 3))) (= (qd i64) (l.sub mk q))"),
+          gtail
+        ),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-l1-gm-1e9-canon-ok",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_1e9("1237940039285380275", "26"),
+        cps2k,
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r3-l1-gm-1e9-m-minus1-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_1e9("1237940039285380274", "26"),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-l1-gm-1e9-m-plus1-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_1e9("1237940039285380276", "26"),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-l1-gm-1e9-s-minus1-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_1e9("1237940039285380275", "25"),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-l1-gm-1e9-s-plus1-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_1e9("1237940039285380275", "27"),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4d-r3-l1-gm-neg-add-ok",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_neg("(= (v1 i64) (l.add hh s0)) (= (sh i64) (l.sar v1 (i 19)))"),
+        cps2k,
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4d-r3-l1-gm-neg-noadd-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_stc_w4d_gm_neg("(= (sh i64) (l.sar hh (i 19)))"),
+        cps2k,
+        "i64"
+      ),
+      nullptr
+    )
+  );
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 [[nodiscard]] AlVal xa_be_leaf_partc_selftest() {
   return al_cat("OK ", al_str(xa_be_leaf_st_loop(
@@ -6704,7 +7275,19 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
                                 xa_be_leaf_stc_w4a3_r3_mir_cases(),
                                 xa_append_fast(
                                   xa_be_leaf_stc_w4a3_r4_asm_cases(),
-                                  xa_append_fast(xa_be_leaf_stc_w4c_air_cases(), xa_be_leaf_stc_w4c_mir_cases())
+                                  xa_append_fast(
+                                    xa_be_leaf_stc_w4c_air_cases(),
+                                    xa_append_fast(
+                                      xa_be_leaf_stc_w4c_mir_cases(),
+                                      xa_append_fast(
+                                        xa_be_leaf_stc_w4d_air_cases(),
+                                        xa_append_fast(
+                                          xa_be_leaf_stc_w4d_iv_cases(),
+                                          xa_append_fast(xa_be_leaf_stc_w4d_r2_iv_cases(), xa_be_leaf_stc_w4d_r2_rw_cases())
+                                        )
+                                      )
+                                    )
+                                  )
                                 )
                               )
                             )

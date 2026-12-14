@@ -1062,12 +1062,12 @@
 (def xa-be-a64-leaf-u-clone-checked (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p wits)
   (if (null ir) nil (xa-be-a64-leaf-u-clone-checked-ex (cons ir nil) flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p nil wits)))
 
-;; Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-;; signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+;; Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+;; signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 (def xa-be-a64-leaf-u-sig-p (ps rt)
   (and (xa-be-x64-leaf-in-p rt '("i64" "int" "u64" "i32" "u32" "bool" "void" "f64"))
        (xa-be-leaf-c-params-ok-p ps)
-       (or (xa-be-a64-leaf-sig-ok-2 ps "i64" 0 0) (fx<= (xa-list-len ps) 10))))
+       (or (xa-be-a64-leaf-sig-ok-2 ps "i64" 0 0) (fx<= (xa-list-len ps) 16))))
 
 ;; Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 (def xa-be-a64-leaf-u-try-td (d flbl idx td)
@@ -1077,7 +1077,7 @@
                   (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d))))))
          (cls-list (if ok (xa-be-a64-classify-args ps td 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
-         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 10)))
+         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 16)))
               (xa-be-leaf-unbox-air-wits-mod-data (car hit)
                 (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
                 ps rt (xa-be-leaf-idx-mod-data idx))

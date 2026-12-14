@@ -1462,7 +1462,7 @@ func xaBeLeafStLiveAdds(_ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
 
 func xaBeLeafStSizeCases() -> Any? {
     let c96 = xaBeLeafStChain(96, 0)
-    let f97 = xaBeLeafStFn(xaBeLeafStChainSrc(97, 0), "")
+    let f193 = xaBeLeafStFn(xaBeLeafStChainSrc(193, 0), "")
     let f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513, 0), "")
     let mdStrMod = (xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))")).1
     let mdStrFn = xaAirModFuncs(mdStrMod).0
@@ -1493,23 +1493,23 @@ func xaBeLeafStSizeCases() -> Any? {
         ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2, 2559)), true],
         ["w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2, 2560), nil],
         [
-            "w4c-cap-post-95-live-blocks-accepted",
-            pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(47), [("x", "i64")], "i64")),
+            "w4d-cap-post-191-live-blocks-accepted",
+            pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(95), [("x", "i64")], "i64")),
             true
         ],
         [
-            "w4c-cap-post-97-live-blocks-declines",
-            xaBeLeafStUnify(xaBeLeafStBrchainSrc(48), [("x", "i64")], "i64"),
+            "w4d-cap-post-193-live-blocks-declines",
+            xaBeLeafStUnify(xaBeLeafStBrchainSrc(96), [("x", "i64")], "i64"),
             nil
         ],
         [
-            "w4c-cap-post-630-live-insts-accepted",
-            pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(630), [("x", "i64")], "i64")),
+            "w4d-cap-post-1500-live-insts-accepted",
+            pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1500), [("x", "i64")], "i64")),
             true
         ],
         [
-            "w4c-cap-post-641-live-insts-declines",
-            xaBeLeafStUnify(xaBeLeafStLiveinstSrc(641), [("x", "i64")], "i64"),
+            "w4d-cap-post-1537-live-insts-declines",
+            xaBeLeafStUnify(xaBeLeafStLiveinstSrc(1537), [("x", "i64")], "i64"),
             nil
         ],
         [
@@ -1522,7 +1522,7 @@ func xaBeLeafStSizeCases() -> Any? {
             xaBeLeafUnifyData(mdLiveFn, [("x", "i64")], "i64", mdLiveMd),
             nil
         ],
-        ["r2-cap-size-ok-97-blocks", xaBeLeafUbSizeOkP(f97), nil],
+        ["r2-cap-size-ok-193-blocks", xaBeLeafUbSizeOkP(f193), nil],
         ["w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), nil],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
@@ -1535,7 +1535,7 @@ func xaBeLeafStSizeCases() -> Any? {
                 if pairp(c96) {
                     return xaBeLeafUbVerifyFn(
                         xaBeLeafStFn(xaBeLeafStChainSrc(96, 0), ""),
-                        f97,
+                        f193,
                         [("x", "i64")],
                         "i64",
                         nth(2, c96)

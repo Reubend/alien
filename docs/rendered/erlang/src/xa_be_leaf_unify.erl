@@ -21,47 +21,53 @@ xa_be_leaf_ub_step(Ref, Step) ->
                 true -> xa_be_leaf_rw_r1(Ref0, A);
                 false -> case (Rule =:= r1b) of
                     true -> xa_be_leaf_rw_r1b(Ref0, A);
-                    false -> case (Rule =:= r2) of
-                        true -> xa_be_leaf_rw_r2(Ref0, A);
-                        false -> case (Rule =:= r2z) of
-                            true -> xa_be_leaf_rw_r2z(Ref0, A);
-                            false -> case (Rule =:= r3) of
-                                true -> xa_be_leaf_rw_r3(Ref0, A);
-                                false -> case (Rule =:= r3w) of
-                                    true -> xa_be_leaf_rw_r3w(Ref0, A);
-                                    false -> case (Rule =:= r5) of
-                                        true -> xa_be_leaf_rw_r5(Ref0, A);
-                                        false -> case (Rule =:= r5u) of
-                                            true -> xa_be_leaf_rw_r5u(Ref0, A);
-                                            false -> case (Rule =:= r5f) of
-                                                true -> xa_be_leaf_rw_r5f(Ref0);
-                                                false -> case (Rule =:= r6) of
-                                                    true -> xa_be_leaf_rw_r6(Ref0, A);
-                                                    false -> case (Rule =:= r6final) of
-                                                        true -> xa_be_leaf_rw_r6_final(Ref0);
-                                                        false -> case (Rule =:= r7) of
-                                                            true -> xa_be_leaf_rw_r7(Ref0, A);
-                                                            false -> case (Rule =:= r7b) of
-                                                                true -> xa_be_leaf_rw_r7b(Ref0);
-                                                                false -> case (Rule =:= r8) of
-                                                                    true -> xa_be_leaf_rw_r8(Ref0, A);
-                                                                    false -> case (Rule =:= r9) of
-                                                                        true -> xa_be_leaf_rw_r9(Ref0, A);
-                                                                        false -> case (Rule =:= r10) of
-                                                                            true -> xa_be_leaf_rw_r10(Ref0, A);
-                                                                            false -> case (Rule =:= r10p) of
-                                                                                true -> xa_be_leaf_rw_r10p(Ref0, A, B);
-                                                                                false -> case (Rule =:= r10m) of
-                                                                                    true -> xa_be_leaf_rw_r10m(Ref0, A);
-                                                                                    false -> case (Rule =:= r11u) of
-                                                                                        true -> xa_be_leaf_rw_r11_u64(Ref0, A);
-                                                                                        false -> case (Rule =:= r11b) of
-                                                                                            true -> xa_be_leaf_rw_r11_bool(Ref0, A);
-                                                                                            false -> case (Rule =:= r11bj) of
-                                                                                                true -> xa_be_leaf_rw_r11_bool_joint(Ref0);
-                                                                                                false -> case (Rule =:= r11f) of
-                                                                                                    true -> xa_be_leaf_rw_r11_f64(Ref0);
-                                                                                                    false -> fail
+                    false -> case (Rule =:= r1bt) of
+                        true -> xa_be_leaf_rw_r1bt(Ref0, A);
+                        false -> case (Rule =:= r2) of
+                            true -> xa_be_leaf_rw_r2(Ref0, A);
+                            false -> case (Rule =:= r2z) of
+                                true -> xa_be_leaf_rw_r2z(Ref0, A);
+                                false -> case (Rule =:= r3) of
+                                    true -> xa_be_leaf_rw_r3(Ref0, A);
+                                    false -> case (Rule =:= r3w) of
+                                        true -> xa_be_leaf_rw_r3w(Ref0, A);
+                                        false -> case (Rule =:= r5) of
+                                            true -> xa_be_leaf_rw_r5(Ref0, A);
+                                            false -> case (Rule =:= r5u) of
+                                                true -> xa_be_leaf_rw_r5u(Ref0, A);
+                                                false -> case (Rule =:= r5u64) of
+                                                    true -> xa_be_leaf_rw_r5u64(Ref0);
+                                                    false -> case (Rule =:= r5f) of
+                                                        true -> xa_be_leaf_rw_r5f(Ref0);
+                                                        false -> case (Rule =:= r6) of
+                                                            true -> xa_be_leaf_rw_r6(Ref0, A);
+                                                            false -> case (Rule =:= r6final) of
+                                                                true -> xa_be_leaf_rw_r6_final(Ref0);
+                                                                false -> case (Rule =:= r7) of
+                                                                    true -> xa_be_leaf_rw_r7(Ref0, A);
+                                                                    false -> case (Rule =:= r7b) of
+                                                                        true -> xa_be_leaf_rw_r7b(Ref0);
+                                                                        false -> case (Rule =:= r8) of
+                                                                            true -> xa_be_leaf_rw_r8(Ref0, A);
+                                                                            false -> case (Rule =:= r9) of
+                                                                                true -> xa_be_leaf_rw_r9(Ref0, A);
+                                                                                false -> case (Rule =:= r10) of
+                                                                                    true -> xa_be_leaf_rw_r10(Ref0, A);
+                                                                                    false -> case (Rule =:= r10p) of
+                                                                                        true -> xa_be_leaf_rw_r10p(Ref0, A, B);
+                                                                                        false -> case (Rule =:= r10m) of
+                                                                                            true -> xa_be_leaf_rw_r10m(Ref0, A);
+                                                                                            false -> case (Rule =:= r11u) of
+                                                                                                true -> xa_be_leaf_rw_r11_u64(Ref0, A);
+                                                                                                false -> case (Rule =:= r11b) of
+                                                                                                    true -> xa_be_leaf_rw_r11_bool(Ref0, A);
+                                                                                                    false -> case (Rule =:= r11bj) of
+                                                                                                        true -> xa_be_leaf_rw_r11_bool_joint(Ref0);
+                                                                                                        false -> case (Rule =:= r11f) of
+                                                                                                            true -> xa_be_leaf_rw_r11_f64(Ref0);
+                                                                                                            false -> fail
+                                                                                                        end
+                                                                                                    end
                                                                                                 end
                                                                                             end
                                                                                         end
@@ -277,7 +283,7 @@ xa_be_leaf_ub_r5u_cands(Ref, Ns, Acc) ->
 xa_be_leaf_ub_r5u_is(Is, Acc) ->
     case (Is =:= nil orelse Is =:= []) of
         true -> Acc;
-        false -> case ((xa_be_leaf_rw_rt_sym(al_car(Is)) =:= "rt_w1d_u64_to_val") andalso
+        false -> case (al_truthy(xa_be_leaf_rw_u64_box_sym_p(xa_be_leaf_rw_rt_sym(al_car(Is)))) andalso
             (xa_be_leaf_rw_dty(al_car(Is)) =:= "val")) of
             true -> xa_be_leaf_ub_r5u_is(al_cdr(Is), al_cons(xa_be_leaf_rw_d0(al_car(Is)), Acc));
             false -> xa_be_leaf_ub_r5u_is(al_cdr(Is), Acc)
@@ -663,7 +669,17 @@ xa_be_leaf_ub_round(S, R) ->
             );
         false -> S1
     end,
-    S2 = xa_be_leaf_ub_try_each(S1b, R, r3, xa_be_leaf_ub_r3_cands(al_nth(0, S1b))),
+    S1bt = case (al_len(maps:get("bigs", al_nth(0, S1b), nil)) > 0) of
+        true ->
+            xa_be_leaf_ub_try_each(
+                S1b,
+                R,
+                r1bt,
+                xa_be_leaf_ub_blks_by_top(al_nth(0, S1b), maps:get("order", al_nth(0, S1b), nil), "br")
+            );
+        false -> S1b
+    end,
+    S2 = xa_be_leaf_ub_try_each(S1bt, R, r3, xa_be_leaf_ub_r3_cands(al_nth(0, S1bt))),
     S2w = xa_be_leaf_ub_try_each(S2, R, r3w, xa_be_leaf_ub_r3w_cands(al_nth(0, S2))),
     S3 = case (maps:get("cret", al_nth(0, S2w), nil) =:= "u64") of
         true ->
@@ -681,13 +697,17 @@ xa_be_leaf_ub_round(S, R) ->
         r5u,
         xa_be_leaf_ub_r5u_cands(al_nth(0, S3), maps:get("order", al_nth(0, S3), nil), nil)
     ),
+    S3u64 = case al_pairp(xa_be_leaf_ub_r5u_cands(al_nth(0, S3u), maps:get("order", al_nth(0, S3u), nil), nil)) of
+        true -> xa_be_leaf_ub_try(S3u, [R, r5u64]);
+        false -> S3u
+    end,
     S4 = xa_be_leaf_ub_try_each(
-        S3u,
+        S3u64,
         R,
         r7,
         xa_be_leaf_ub_insts_where(
-            al_nth(0, S3u),
-            maps:get("order", al_nth(0, S3u), nil),
+            al_nth(0, S3u64),
+            maps:get("order", al_nth(0, S3u64), nil),
             ["l.select"],
             "val",
             nil
@@ -837,17 +857,17 @@ xa_be_leaf_ub_ic_loop(Ref, Ns, Entry, Pc, Acc) ->
 %% cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
 xa_be_leaf_ub_rounds(S, R, Cap, PrevIr) ->
     S1 = xa_be_leaf_ub_round(S, R),
-    S2 = case ((R =:= 1) andalso
+    S2 = case ((R =< 4) andalso
         al_truthy(al_nth(2, S1)) andalso
         (al_nth(3, S1) > 0) andalso
-        (xa_list_len(maps:get("order", al_nth(0, S1), nil)) > xa_be_leaf_ub_max_blks())) of
-        true -> xa_be_leaf_ub_merge(S1, R, 4);
+        (xa_list_len(maps:get("order", al_nth(0, S1), nil)) > 96)) of
+        true -> xa_be_leaf_ub_merge(S1, R, 16);
         false -> S1
     end,
     Ref2 = al_nth(0, S2),
     CurIr = xa_be_leaf_ub_irred_count(Ref2),
     Maxb = xa_be_leaf_ub_max_blks(),
-    OverBail = (xa_be_leaf_ub_count_bails(Ref2, maps:get("order", Ref2, nil), 0) >= Maxb),
+    OverBail = (xa_be_leaf_ub_count_bails(Ref2, maps:get("order", Ref2, nil), 0) >= 96),
     Stalled = ((R >= 3) andalso
         (CurIr > al_wrap((2 * Maxb))) andalso
         (al_wrap((4 * al_wrap((PrevIr - CurIr)))) < al_wrap((PrevIr - Maxb)))),
@@ -862,7 +882,12 @@ xa_be_leaf_ub_rounds(S, R, Cap, PrevIr) ->
 %% Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 %% `u32` stripping / witnessed `nz`, and dead-code removal.
 xa_be_leaf_ub_finish(S, F) ->
-    S0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(al_put(al_nth(0, S), "round", F)), al_nth(1, S), nil, al_nth(3, S)]),
+    Sm = case ((al_nth(3, S) > 0) andalso
+        (xa_list_len(maps:get("order", al_nth(0, S), nil)) > xa_be_leaf_ub_max_blks())) of
+        true -> xa_be_leaf_ub_merge(S, F, 16);
+        false -> S
+    end,
+    S0 = xa_be_leaf_ub_warm([xa_be_leaf_rw_dirty(al_put(al_nth(0, Sm), "round", F)), al_nth(1, Sm), nil, al_nth(3, Sm)]),
     S1 = xa_be_leaf_ub_try_each(
         S0,
         F,
@@ -1455,21 +1480,39 @@ xa_be_leaf_ub_eff_replay(Es, Em, R8) ->
                                         R8
                                     )
                             end;
-                            false -> case ((is_list(E) andalso E =/= []) andalso
-                                (xa_list_len(E) =:= 4) andalso
-                                al_truthy(xa_be_leaf_rw_effect_op_p(al_nth(3, E)))) of
-                                true -> Bn = al_nth(1, E),
-                                It = al_cons(al_nth(3, E), al_nth(2, E)),
-                                case ((not maps:is_key(Bn, Em)) orelse (not al_truthy(member(It, maps:get(Bn, Em, nil))))) of
+                            false -> case (Tag =:= r5u64add) of
+                                true -> Bn = case al_pairp(al_cdr(E)) of
+                                    true -> al_nth(1, E);
+                                    false -> nil
+                                end,
+                                case (not ((xa_list_len(E) =:= 5) andalso
+                                    (al_nth(3, E) =:= "l.urem") andalso
+                                    (al_nth(4, E) =:= add) andalso
+                                    maps:is_key(Bn, Em))) of
                                     true -> fail;
                                     false ->
                                         xa_be_leaf_ub_eff_replay(
                                             al_cdr(Es),
-                                            al_put(Em, Bn, xa_be_leaf_rw_list_rm(maps:get(Bn, Em, nil), It)),
+                                            al_put(Em, Bn, xa_append_fast(maps:get(Bn, Em, nil), [al_cons("l.urem", al_nth(2, E))])),
                                             R8
                                         )
                                 end;
-                                false -> xa_be_leaf_ub_eff_replay(al_cdr(Es), Em, R8)
+                                false -> case ((is_list(E) andalso E =/= []) andalso
+                                    (xa_list_len(E) =:= 4) andalso
+                                    al_truthy(xa_be_leaf_rw_effect_op_p(al_nth(3, E)))) of
+                                    true -> Bn_1 = al_nth(1, E),
+                                    It = al_cons(al_nth(3, E), al_nth(2, E)),
+                                    case ((not maps:is_key(Bn_1, Em)) orelse (not al_truthy(member(It, maps:get(Bn_1, Em, nil))))) of
+                                        true -> fail;
+                                        false ->
+                                            xa_be_leaf_ub_eff_replay(
+                                                al_cdr(Es),
+                                                al_put(Em, Bn_1, xa_be_leaf_rw_list_rm(maps:get(Bn_1, Em, nil), It)),
+                                                R8
+                                            )
+                                    end;
+                                    false -> xa_be_leaf_ub_eff_replay(al_cdr(Es), Em, R8)
+                                end
                             end
                         end
                     end
@@ -1842,10 +1885,10 @@ xa_be_leaf_ub_pre_max_insts() ->
     2560.
 
 xa_be_leaf_ub_max_blks() ->
-    96.
+    192.
 
 xa_be_leaf_ub_max_insts() ->
-    640.
+    1536.
 
 xa_be_leaf_ub_ninsts(Bs, I, N, Acc) ->
     case (I >= N) of

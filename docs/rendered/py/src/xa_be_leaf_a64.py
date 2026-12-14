@@ -2092,12 +2092,12 @@ def xa_be_a64_leaf_u_clone_checked(ir, flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs
     else:
         return xa_be_a64_leaf_u_clone_checked_ex(cons(ir, None), flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p, None, wits)
 
-# Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-# signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+# Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+# signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 def xa_be_a64_leaf_u_sig_p(ps, rt):
     return (
         (
-            al_or(xa_be_a64_leaf_sig_ok_2(ps, "i64", 0, 0), lambda: al_bool((xa_list_len(ps) <= 10)))
+            al_or(xa_be_a64_leaf_sig_ok_2(ps, "i64", 0, 0), lambda: al_bool((xa_list_len(ps) <= 16)))
             if al_truthy(xa_be_leaf_c_params_ok_p(ps))
             else None
         )
@@ -2130,7 +2130,7 @@ def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
             rt,
             xa_be_leaf_idx_mod_data(idx)
         )
-        if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(ps) <= 10)))
+        if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(ps) <= 16)))
         else None
     )
     if (u is None):

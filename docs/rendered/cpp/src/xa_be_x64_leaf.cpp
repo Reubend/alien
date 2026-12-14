@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 225 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -499,6 +499,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
+[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_loop_opt2(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto idx, auto out_p, auto used_out_p, auto acc);
 [[nodiscard]] AlVal xa_be_x64_leaf_selftest_cases_m(auto good, auto exp_good, auto trap, auto head);
 [[nodiscard]] AlVal xa_be_x64_leaf_selftest_cases_a(auto add1, auto retnil, auto rett, auto i64p, auto ii, auto ib);
 [[nodiscard]] AlVal xa_be_x64_wide_bcast_bad_p(auto rem, auto d0_ty, auto vmap, auto loc_map);
@@ -2033,14 +2034,29 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return al_or(al_is_null(td), [&]() -> AlVal { return xa_tgt_x64_p(td); });
 }
 
+/// Leading entry label of compiled x86-64 IR list `ir` (skipping any leading alignment directives before `(0 lbl)`).
+[[nodiscard]] AlVal xa_be_x64_leaf_first_lbl(auto ir) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(ir)) &&
+    al_equal(al_head(al_head(ir)), int64_t{0}) &&
+    al_is_str(al_nth(int64_t{1}, al_head(ir)))) {
+    return al_nth(int64_t{1}, al_head(ir));
+  } else if (al_is_pair(al_head(ir)) &&
+    al_truthy(xa_be_x64_leaf_in_p(al_head(al_head(ir)), sexp(int64_t{50}, int64_t{51}, int64_t{191})))) {
+    return xa_be_x64_leaf_first_lbl(al_tail(ir));
+  } else {
+    return nullptr;
+  }
+}
+
 /// Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir).
 [[nodiscard]] AlVal xa_be_x64_leaf_index(auto funcs, auto irs, auto m) {
   if (al_is_null(funcs) || al_is_null(irs)) {
     return m;
   } else {
     const auto ir = al_head(irs);
-    const auto i0 = al_if(al_is_pair(ir), [&]() { return al_head(ir); }, [&]() { return nullptr; });
-    const auto lbl = al_if((al_is_pair(i0) && al_equal(al_head(i0), int64_t{0})), [&]() { return al_nth(int64_t{1}, i0); }, [&]() { return nullptr; });
+    const auto lbl = xa_be_x64_leaf_first_lbl(ir);
     return xa_be_x64_leaf_index(
       al_tail(funcs),
       al_tail(irs),
@@ -2049,11 +2065,25 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
+/// Tail-recursively emit each export's trampoline, emitting shared cold TC/gs helpers only when at least one declined
+/// export actually references them (`used-out-p`).
 [[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_loop_opt(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto idx, auto out_p, auto acc) {
+  return xa_be_x64_emit_export_c_tramps_loop_opt2(
+    exps,
+    lib_pfx,
+    td,
+    fn_lbl_map,
+    idx,
+    out_p,
+    nullptr,
+    acc
+  );
+}
+
+[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_loop_opt2(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto idx, auto out_p, auto used_out_p, auto acc) {
   if (al_is_null(exps)) {
     const auto base = xa_obj_flatten_irs_rev(al_reverse(acc), nullptr);
-    if (al_truthy(out_p)) {
+    if (al_truthy(out_p) && al_truthy(used_out_p)) {
       return xa_append_fast(
         base,
         xa_be_x64_tramp_shared_helpers(al_and((!al_is_null(td)), [&]() -> AlVal { return xa_tgt_tc_r15_p(td); }))
@@ -2066,13 +2096,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(d), fn_lbl_map);
     const auto lir = al_if(al_is_null(idx), [&]() { return nullptr; }, [&]() { return xa_ffi_cstr_leaf_or_scalar(d, flbl, fn_lbl_map, idx, td); });
     const auto tir = al_if(al_is_null(lir), [&]() { return xa_be_x64_emit_export_c_tramp_lbl_td_opt(d, lib_pfx, flbl, td, out_p); }, [&]() { return lir; });
-    return xa_be_x64_emit_export_c_tramps_loop_opt(
+    return xa_be_x64_emit_export_c_tramps_loop_opt2(
       al_tail(exps),
       lib_pfx,
       td,
       fn_lbl_map,
       idx,
       out_p,
+      al_or(used_out_p, [&]() -> AlVal { return al_is_null(lir); }),
       al_cons(tir, acc)
     );
   }

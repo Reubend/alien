@@ -876,7 +876,7 @@
          (tmp0 (xa-be-a64-fr-tmp0 fr))
          (tmp1 (xa-be-a64-fr-tmp1 fr))
          (use-s16-a (and (not rem-p) (not sub64-p) (fx< ag 0) a-const-p))
-         (use-s17-b (and (not rem-p) (not sub64-p) (fx< bg 0) b-const-p))
+         (use-s17-b (and (not sub64-p) (fx< bg 0) b-const-p))
          (ra (cond ((and (fx>= ag 0) (not sub64-p)) ag) (use-s16-a 16) (t t0)))
          (rb (cond ((and (fx>= bg 0) (not sub64-p)) bg) (use-s17-b 17) (t t1)))
          (save-t0 (and (not (fx= ra ag)) (not use-s16-a)))

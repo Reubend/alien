@@ -1355,9 +1355,10 @@
                       (xa-be-x64-collect-fn-arities blks 0 (xa-air-v-nblks blks) fn-lbl-map (map))))
          ;; ISR leaves skip optional peephole/remap/shrink-wrap/compact passes (all pseudo-ops lower before peepholes)
          ;; so caller-saved prologue saves and epilogue reloads are never elided or reordered.
-         ;; Wave 4A-3 `"leaf-c-abi"` stack-arg clones skip frame-stripping/shrink-wrap/compact passes while keeping peepholes.
+         ;; Leaf C-ABI clones (register-arg and Wave 4A-3 `"leaf-c-abi"` stack-arg) skip frame-stripping/shrink-wrap/
+         ;; compact passes while keeping peepholes so `xa-be-x64-leaf-ra-unframe` sees the canonical entry frame.
          (isr-p (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "isr"))
-         (leaf-cabi-p (not (null (xa-be-leaf-c-abi-plan data-map))))
+         (leaf-cabi-p (not (null (xa-be-leaf-ctx-of data-map))))
          (mv-ret-p (fx>= (xa-be-x64-ret-gpr-count (xa-air-fn-rets air-l-fn) 0) 2))
          (ir-peep (if isr-p ir-raw (xa-be-x64-peephole-sv-ex ir-raw fr has-sw has-fp-get cmod1 (nth 2 st3) cold-first call-ar-m sv-m mv-ret-p)))
          (ir-rcs (if (or isr-p leaf-cabi-p) ir-peep (xa-be-x64-remap-callee-saved-ex ir-peep fr clo-self-vids has-fp-get call-ar-m mv-ret-p)))

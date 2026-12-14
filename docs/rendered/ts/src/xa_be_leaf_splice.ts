@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 70 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -216,9 +216,37 @@ export function xaBeLeafSpArgsMatchP(aops: unknown, cparams: unknown, vt: unknow
 }
 
 /**
- * True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, single return,
- * non-privileged, non-variadic, non-entry, non-empty blocks whose entry block params match function params).
+ * True when callee fn is structurally eligible to be spliced into root-fn (zero cap/effect widening, exact-arity
+ * single or multi-value return, non-privileged, non-variadic, non-entry, non-empty blocks whose entry params match).
  */
+export function xaBeLeafSpTyList(rs: unknown, acc: unknown): unknown {
+  if ((rs === null)) {
+    return reverse(acc);
+  } else {
+    return xaBeLeafSpTyList(tail(rs), cons(al_str(head(rs)), acc));
+  }
+}
+
+export function xaBeLeafSpDstsMatchRetsP(ds: unknown, rs: unknown): unknown {
+  if (((ds === null) && (rs === null))) {
+    return true;
+  } else if (((ds === null) || (rs === null))) {
+    return null;
+  } else if (al_equal(al_str(xaAirVDstType(head(ds))), al_str(head(rs)))) {
+    return xaBeLeafSpDstsMatchRetsP(tail(ds), tail(rs));
+  } else {
+    return null;
+  }
+}
+
+export function xaBeLeafSpDstsParams(ds: unknown, acc: unknown): unknown {
+  if ((ds === null)) {
+    return reverse(acc);
+  } else {
+    return xaBeLeafSpDstsParams(tail(ds), cons([xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), null], acc));
+  }
+}
+
 export function xaBeLeafSpCalleeOkP(callee: unknown, rootCaps: unknown, rootEff: unknown): unknown {
   const at = xaAirFnAttrs(callee);
   const cc = xaBeLeafSpMask(xaAirFnCaps(callee));
@@ -228,23 +256,20 @@ export function xaBeLeafSpCalleeOkP(callee: unknown, rootCaps: unknown, rootEff:
   return (
     pairp(rs) &&
     (
-      al_bool((tail(rs) === null)) &&
+      al_bool((xaAirVNblks(blks) > 0n)) &&
       (
-        al_bool((xaAirVNblks(blks) > 0n)) &&
+        al_equal(xaBeX64LeafNames(xaAirFnParams(callee), null), xaBeX64LeafNames(xaAirBlkParams(xaAirVBlkAt(blks, 0n)), null)) &&
         (
-          al_equal(xaBeX64LeafNames(xaAirFnParams(callee), null), xaBeX64LeafNames(xaAirBlkParams(xaAirVBlkAt(blks, 0n)), null)) &&
+          al_bool((!(al_truthy(xaAirVHasAttrP(at, "privileged"))))) &&
           (
-            al_bool((!(al_truthy(xaAirVHasAttrP(at, "privileged"))))) &&
+            al_bool((!(al_truthy(xaAirVHasAttrP(at, "no-tc"))))) &&
             (
-              al_bool((!(al_truthy(xaAirVHasAttrP(at, "no-tc"))))) &&
+              al_bool((!(al_truthy(xaAirVHasAttrP(at, "noguard"))))) &&
               (
-                al_bool((!(al_truthy(xaAirVHasAttrP(at, "noguard"))))) &&
+                al_bool((!(al_truthy(xaAirVHasAttrP(at, "var-results"))))) &&
                 (
-                  al_bool((!(al_truthy(xaAirVHasAttrP(at, "var-results"))))) &&
-                  (
-                    al_bool((!(al_truthy(xaAirVHasAttrP(at, "entry"))))) &&
-                    (al_bool(((cc & rootCaps) === cc)) && al_bool(((ce & rootEff) === ce)))
-                  )
+                  al_bool((!(al_truthy(xaAirVHasAttrP(at, "entry"))))) &&
+                  (al_bool(((cc & rootCaps) === cc)) && al_bool(((ce & rootEff) === ce)))
                 )
               )
             )
@@ -263,9 +288,8 @@ export function xaBeLeafSpCallCallee(ins: unknown, fm: unknown, vt: unknown, rc:
   const cfn = ((al_truthy(cn) && fm.has(cn)) ? (fm.get(cn) ?? null) : null);
   if ((al_truthy(cfn) &&
     pairp(ds) &&
-    (tail(ds) === null) &&
     al_truthy(xaBeLeafSpCalleeOkP(cfn, rc, re)) &&
-    al_equal(al_str(xaAirVDstType(head(ds))), al_str(head(xaAirFnRets(cfn)))) &&
+    al_truthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(cfn))) &&
     al_truthy(xaBeLeafSpArgsMatchP(tail(as), xaAirFnParams(cfn), vt)))) {
     return cn;
   } else {
@@ -274,14 +298,14 @@ export function xaBeLeafSpCallCallee(ins: unknown, fm: unknown, vt: unknown, rc:
 }
 
 /** Validate a direct `tailcall` / `tailcall.u` terminator; return callee name or nil. */
-export function xaBeLeafSpTcallCallee(tm: unknown, fm: unknown, vt: unknown, rty: unknown, rc: unknown, re: unknown): unknown {
+export function xaBeLeafSpTcallCallee(tm: unknown, fm: unknown, vt: unknown, rtys: unknown, rc: unknown, re: unknown): unknown {
   const as = xaAirTermArgs(tm);
   const cn = xaBeLeafSpCalleeName(as);
   const cfn = ((al_truthy(cn) && fm.has(cn)) ? (fm.get(cn) ?? null) : null);
   if ((al_truthy(cfn) &&
     (xaAirVGetAttr(xaAirTermAttrs(tm), "ret-guard") === null) &&
     al_truthy(xaBeLeafSpCalleeOkP(cfn, rc, re)) &&
-    al_equal(al_str(head(xaAirFnRets(cfn))), rty) &&
+    al_equal(xaBeLeafSpTyList(xaAirFnRets(cfn), null), rtys) &&
     al_truthy(xaBeLeafSpArgsMatchP(tail(as), xaAirFnParams(cfn), vt)))) {
     return cn;
   } else {
@@ -290,18 +314,14 @@ export function xaBeLeafSpTcallCallee(tm: unknown, fm: unknown, vt: unknown, rty
 }
 
 /**
- * Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rty work seen rblks sites may-ret cur-b cur-i)`
+ * Build an iterative reachability-DFS frame `#(nm fn blks bidx vt rtys work seen rblks sites may-ret cur-b cur-i)`
  * for function nm, or 'fail when its signature or block table is malformed.
  */
 export function xaBeLeafSpMkFrame(nm: unknown, fn: unknown): unknown {
   const frets = xaAirFnRets(fn);
   const blks = xaAirFnBlocks(fn);
   const nb = xaAirVNblks(blks);
-  const bidx = (
-    (pairp(frets) && (tail(frets) === null) && (nb > 0n))
-      ? xaBeLeafIvCfgNames(blks, 0n, nb, new Map())
-      : sym("fail")
-  );
+  const bidx = ((pairp(frets) && (nb > 0n)) ? xaBeLeafIvCfgNames(blks, 0n, nb, new Map()) : sym("fail"));
   if (al_eq(bidx, sym("fail"))) {
     return sym("fail");
   } else {
@@ -311,7 +331,7 @@ export function xaBeLeafSpMkFrame(nm: unknown, fn: unknown): unknown {
       blks,
       bidx,
       xaBeLeafSpValTys(fn),
-      al_str(head(frets)),
+      xaBeLeafSpTyList(frets, null),
       [0n],
       mapPut(new Map(), 0n, true),
       new Map(),
@@ -366,10 +386,11 @@ export function xaBeLeafSpEnqRefs(rs: unknown, bidx: unknown, work: unknown, see
  */
 export function xaBeLeafSpDag(rootFn: unknown, fnMap: unknown): unknown {
   const rnm = al_str(xaAirFnName(rootFn));
+  const rrets = xaAirFnRets(rootFn);
   const rc = xaBeLeafSpMask(xaAirFnCaps(rootFn));
   const re = xaBeLeafSpMask(xaAirFnEffects(rootFn));
   const fm1 = mapPut(fnMap, rnm, rootFn);
-  const fr0 = xaBeLeafSpMkFrame(rnm, rootFn);
+  const fr0 = ((pairp(rrets) && (tail(rrets) === null)) ? xaBeLeafSpMkFrame(rnm, rootFn) : sym("fail"));
   if (al_eq(fr0, sym("fail"))) {
     return sym("fail");
   } else {
@@ -813,7 +834,7 @@ export function xaBeLeafSpScanBlks(wl: unknown, smap: unknown, used: unknown, k:
         al_truthy(hr)
           ? xaBeLeafRbMk(
             jn,
-            [[xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), null]],
+            xaBeLeafSpDstsParams(ds, null),
             nth(2n, sp),
             xaBeLeafRbTerm(b),
             (al_truthy(xaBeLeafRwColdP(b)) ? ["cold"] : null)
@@ -1137,7 +1158,7 @@ export function xaBeLeafSpVerifyBlkChain(cn: unknown, cb: unknown, ois: unknown,
     if (((rec === null) ||
       (!(al_truthy(xaBeLeafSpInstsEqP(xaAirBlkInsts(cb), pre)))) ||
       (!pairp(ds)) ||
-      (!(tail(ds) === null)) ||
+      (!(al_truthy(xaBeLeafSpDstsMatchRetsP(ds, xaAirFnRets(nth(1n, rec)))))) ||
       (!(al_equal(xaBeLeafSpCalleeName(as), al_str(xaAirFnName(nth(1n, rec)))))) ||
       (!(al_equal(tail(as), nth(3n, rec)))) ||
       (nth(4n, rec) === null))) {
@@ -1151,7 +1172,7 @@ export function xaBeLeafSpVerifyBlkChain(cn: unknown, cb: unknown, ois: unknown,
         return sym("fail");
       } else {
         const jb = (bm.get(cont) ?? null);
-        if ((!(al_equal(xaAirBlkParams(jb), [[xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), null]])))) {
+        if ((!(al_equal(xaAirBlkParams(jb), xaBeLeafSpDstsParams(ds, null))))) {
           return sym("fail");
         } else {
           return xaBeLeafSpVerifyBlkChain(cont, jb, post, otm, bm, rmap, mapPut(exp, cont, true), urecs1);

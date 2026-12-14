@@ -755,15 +755,19 @@ func xaBeLeafRwU64GuardWs(_ ref: Any?, _ pn: Any?, _ ws: Any?, _ found: Any?) ->
     }
 }
 
-/// Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+/// Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it.
 func xaBeLeafRwGuardFoldKeep(_ ref: Any?, _ g: Any?) -> Any? {
     let h = xaBeLeafRwBlk(ref, nth(0, g))
-    let ok = nth(1, xaAirTermArgs(xaBeLeafRbTerm(h)))
-    let r1 = xaBeLeafRwSetTerm(ref, nth(0, g), xaAirMkTerm("jump", [ok], nil, nil))
-    return xaBeLeafRwLog(
-        xaBeLeafRwSweep(xaBeLeafRwPrune(r1), [nth(4, g), nth(3, g)]),
-        ["guard", nth(0, g)]
-    )
+    if (h == nil || !(xaBeLeafRwTop(h) == "br")) {
+        return ref
+    } else {
+        let ok = nth(1, xaAirTermArgs(xaBeLeafRbTerm(h)))
+        let r1 = xaBeLeafRwSetTerm(ref, nth(0, g), xaAirMkTerm("jump", [ok], nil, nil))
+        return xaBeLeafRwLog(
+            xaBeLeafRwSweep(xaBeLeafRwPrune(r1), [nth(4, g), nth(3, g)]),
+            ["guard", nth(0, g)]
+        )
+    }
 }
 
 /// Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only

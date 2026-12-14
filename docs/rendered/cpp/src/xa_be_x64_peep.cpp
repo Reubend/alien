@@ -6001,10 +6001,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Rule 24 helper: fuse `(135 t base disp)` + `(145 32 d t)` -> `(261 d base disp)` (`movsxd r64, dword [base+disp]`)
-/// when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls).
+/// when `disp` is not written by a 32-bit store in the function (avoids store-to-load forwarding replay stalls) and
+/// `base != 5` (`%rbp`), preserving Wave 4A-3 C-stack `raw-i32` `(135 t 5 disp) + (145 32 d t)` load pairs.
 // local
 [[nodiscard]] AlVal xa_be_x64_pp_try_movsxd_rm32(auto ins, auto r1, auto lt_m, auto st32_m, auto no_mv_ret_p) {
-  if ((!al_is_pair(r1)) || ((!al_is_null(st32_m)) && al_has(st32_m, al_nth(int64_t{3}, ins)))) {
+  if ((!al_is_pair(r1)) ||
+    (al_nth(int64_t{2}, ins) == int64_t{5}) ||
+    ((!al_is_null(st32_m)) && al_has(st32_m, al_nth(int64_t{3}, ins)))) {
     return nullptr;
   } else {
     const auto nx = al_head(r1);

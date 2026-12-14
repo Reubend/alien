@@ -1120,11 +1120,7 @@ def xa_be_a64_emit_divrem(opstr, d0_ty, dst_xloc, op_a, op_b, attrs, loc_map, vm
         if (not al_truthy(rem_p))
         else None
     )
-    use_s17_b = (
-        ((b_const_p if (bg < 0) else None) if (not al_truthy(sub64_p)) else None)
-        if (not al_truthy(rem_p))
-        else None
-    )
+    use_s17_b = ((b_const_p if (bg < 0) else None) if (not al_truthy(sub64_p)) else None)
     ra = (ag if ((ag >= 0) and (not al_truthy(sub64_p))) else (16 if al_truthy(use_s16_a) else t0))
     rb = (bg if ((bg >= 0) and (not al_truthy(sub64_p))) else (17 if al_truthy(use_s17_b) else t1))
     save_t0 = (al_bool((not al_num_eq(ra, ag))) and al_bool((not al_truthy(use_s16_a))))

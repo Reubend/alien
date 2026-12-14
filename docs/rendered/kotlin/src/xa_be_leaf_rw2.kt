@@ -841,15 +841,19 @@ fun xaBeLeafRwU64GuardWs(ref: Any?, pn: Any?, ws: Any?, found: Any?): Any? {
     }
 }
 
-// Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+// Fold an exempt guard (idempotent if already folded) but keep its tag value when an R4 diamond head still reads it.
 fun xaBeLeafRwGuardFoldKeep(ref: Any?, g: Any?): Any? {
     val h = xaBeLeafRwBlk(ref, nth(0L, g))
-    val ok = nth(1L, xaAirTermArgs(xaBeLeafRbTerm(h)))
-    val r1 = xaBeLeafRwSetTerm(ref, nth(0L, g), xaAirMkTerm("jump", listOf(ok), null, null))
-    return xaBeLeafRwLog(
-        xaBeLeafRwSweep(xaBeLeafRwPrune(r1), listOf(nth(4L, g), nth(3L, g))),
-        listOf("guard", nth(0L, g))
-    )
+    if (h == null || !(xaBeLeafRwTop(h) == "br")) {
+        return ref
+    } else {
+        val ok = nth(1L, xaAirTermArgs(xaBeLeafRbTerm(h)))
+        val r1 = xaBeLeafRwSetTerm(ref, nth(0L, g), xaAirMkTerm("jump", listOf(ok), null, null))
+        return xaBeLeafRwLog(
+            xaBeLeafRwSweep(xaBeLeafRwPrune(r1), listOf(nth(4L, g), nth(3L, g))),
+            listOf("guard", nth(0L, g))
+        )
+    }
 }
 
 // Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only

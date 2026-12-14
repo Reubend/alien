@@ -2200,12 +2200,12 @@ func xaBeA64LeafUCloneChecked(_ ir: Any?, _ flbl: Any?, _ cSym: Any?, _ fixr: An
     }
 }
 
-/// Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-/// signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+/// Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+/// signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 func xaBeA64LeafUSigP(_ ps: Any?, _ rt: Any?) -> Any? {
     return ((xaBeX64LeafInP(rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"])) != nil &&
         xaBeLeafCParamsOkP(ps) != nil &&
-        ((xaBeA64LeafSigOk2(ps, "i64", 0, 0)) != nil || xaListLen(ps) <= 10))
+        ((xaBeA64LeafSigOk2(ps, "i64", 0, 0)) != nil || xaListLen(ps) <= 16))
 }
 
 /// Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
@@ -2220,7 +2220,7 @@ func xaBeA64LeafUTryTd(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any?
     let clsList = (ok != nil ? xaBeA64ClassifyArgs(ps, td, 0) : nil)
     let hasStkP = (ok != nil && xaBeLeafClsHasStackP(clsList) != nil)
     let u = ({
-        if (ok != nil && (!(hasStkP != nil) || xaListLen(ps) <= 10)) {
+        if (ok != nil && (!(hasStkP != nil) || xaListLen(ps) <= 16)) {
             return xaBeLeafUnboxAirWitsModData(
                 hit.0,
                 (xaBeLeafFnHasCallsP(hit.0) != nil ? xaBeLeafIdxFnMap(idx) : nil),

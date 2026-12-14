@@ -2642,7 +2642,7 @@ function xaBeX64EmitFnBodySvTd(airLFn, raRes, locMap, vmap, fr, fnLblMap, dataMa
       : xaBeX64CollectFnArities(blks, 0n, xaAirVNblks(blks), fnLblMap, new Map())
   );
   const isrP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "isr");
-  const leafCabiP = al_bool((!(xaBeLeafCAbiPlan(dataMap) === null)));
+  const leafCabiP = al_bool((!(xaBeLeafCtxOf(dataMap) === null)));
   const mvRetP = al_bool((xaBeX64RetGprCount(xaAirFnRets(airLFn), 0n) >= 2n));
   const irPeep = (
     al_truthy(isrP)

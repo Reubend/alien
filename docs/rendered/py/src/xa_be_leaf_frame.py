@@ -1748,14 +1748,14 @@ def xa_be_leaf_c_params_ok_p(params):
     else:
         return None
 
-# Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
-# signatures up to 10 total parameters via `xa-ffi-classify-args`.
+# Unified x86-64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
+# signatures up to 16 total parameters via `xa-ffi-classify-args`.
 def xa_be_x64_leaf_u_sig_p(params, ret_ty, win64_p):
     return (
         (
             al_or(
                 xa_be_x64_leaf_sig_ok_td_p(params, "i64", win64_p, 0, 0),
-                lambda: al_bool((xa_list_len(params) <= 10))
+                lambda: al_bool((xa_list_len(params) <= 16))
             )
             if al_truthy(xa_be_leaf_c_params_ok_p(params))
             else None
@@ -2264,7 +2264,7 @@ def xa_be_x64_leaf_u_try(d, flbl, idx, td):
             ret_ty,
             xa_be_leaf_idx_mod_data(idx)
         )
-        if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(params) <= 10)))
+        if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(params) <= 16)))
         else None
     )
     if (u is None):

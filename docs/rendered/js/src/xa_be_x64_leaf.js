@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 225 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1286,23 +1286,42 @@ function xaBeX64LeafTargetP(td) {
   return ((td === null) ? true : xaTgtX64P(td));
 }
 
+/** Leading entry label of compiled x86-64 IR list `ir` (skipping any leading alignment directives before `(0 lbl)`). */
+function xaBeX64LeafFirstLbl(ir) {
+  if ((ir === null)) {
+    return null;
+  } else if ((pairp(head(ir)) && al_equal(head(head(ir)), 0n) && stringp(nth(1n, head(ir))))) {
+    return nth(1n, head(ir));
+  } else if ((pairp(head(ir)) && al_truthy(xaBeX64LeafInP(head(head(ir)), [50n, 51n, 191n])))) {
+    return xaBeX64LeafFirstLbl(tail(ir));
+  } else {
+    return null;
+  }
+}
+
 /** Index compiled user function IR lists by entry label, pairing each with its AIR-L function: label -> (fn . ir). */
 function xaBeX64LeafIndex(funcs, irs, m) {
   if (((funcs === null) || (irs === null))) {
     return m;
   } else {
     const ir = head(irs);
-    const i0 = (pairp(ir) ? head(ir) : null);
-    const lbl = ((pairp(i0) && al_equal(head(i0), 0n)) ? nth(1n, i0) : null);
+    const lbl = xaBeX64LeafFirstLbl(ir);
     return xaBeX64LeafIndex(tail(funcs), tail(irs), (stringp(lbl) ? mapPut(m, lbl, cons(head(funcs), ir)) : m));
   }
 }
 
-/** Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`). */
+/**
+ * Tail-recursively emit each export's trampoline, emitting shared cold TC/gs helpers only when at least one declined
+ * export actually references them (`used-out-p`).
+ */
 function xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, idx, outP, acc) {
+  return xaBeX64EmitExportCTrampsLoopOpt2(exps, libPfx, td, fnLblMap, idx, outP, null, acc);
+}
+
+function xaBeX64EmitExportCTrampsLoopOpt2(exps, libPfx, td, fnLblMap, idx, outP, usedOutP, acc) {
   if ((exps === null)) {
     const base = xaObjFlattenIrsRev(reverse(acc), null);
-    if (al_truthy(outP)) {
+    if ((al_truthy(outP) && al_truthy(usedOutP))) {
       return xaAppendFast(base, xaBeX64TrampSharedHelpers(((!(td === null)) ? xaTgtTcR15P(td) : null)));
     } else {
       return base;
@@ -1312,7 +1331,7 @@ function xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, idx, outP, 
     const flbl = xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap);
     const lir = ((idx === null) ? null : xaFfiCstrLeafOrScalar(d, flbl, fnLblMap, idx, td));
     const tir = ((lir === null) ? xaBeX64EmitExportCTrampLblTdOpt(d, libPfx, flbl, td, outP) : lir);
-    return xaBeX64EmitExportCTrampsLoopOpt(tail(exps), libPfx, td, fnLblMap, idx, outP, cons(tir, acc));
+    return xaBeX64EmitExportCTrampsLoopOpt2(tail(exps), libPfx, td, fnLblMap, idx, outP, (al_truthy(usedOutP) ? usedOutP : al_bool((lir === null))), cons(tir, acc));
   }
 }
 

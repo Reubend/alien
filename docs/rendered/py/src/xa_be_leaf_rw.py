@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -858,6 +858,41 @@ def xa_be_leaf_rw_pre_inst_p(ins):
     else:
         return xa_be_leaf_rw_pre_op_p(op)
 
+# True when ins is a pure immutable module BigInt constant `(h.const (data sym))` with `sym` in `bigs`.
+def xa_be_leaf_rw_pre_big_p(ref, ins):
+    bigs = ref.get("bigs")
+    a = xa_air_inst_args(ins)
+    return (
+        mapp(bigs) and
+        (
+            al_bool((al_len(bigs) > 0)) and
+            (
+                al_equal(xa_be_leaf_rw_op(ins), "h.const") and
+                (
+                    pairp(a) and
+                    (
+                        pairp(head(a)) and
+                        (al_eq(head(head(a)), sym("imm-data")) and al_bool((str(nth(1, head(a))) in bigs)))
+                    )
+                )
+            )
+        )
+    )
+
+# True when block b contains a NON_PRE instruction under `ref` (divisions are NON_PRE here; read-only module
+# BigInt constants in `bigs` are side-effect-free in PRE, while `lfn-unpriv` still enforces empty `data-map`).
+def xa_be_leaf_rw_nonpre_blk_ref_p(ref, b):
+    return xa_be_leaf_rw_any_nonpre_ref_p(ref, xa_be_leaf_rb_insts(b))
+
+def xa_be_leaf_rw_any_nonpre_ref_p(ref, is_):
+    if (is_ is None):
+        return None
+    elif (al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))) or
+        al_truthy(xa_be_leaf_rw_pre_big_p(ref, head(is_)))):
+        return xa_be_leaf_rw_any_nonpre_ref_p(ref, tail(is_))
+    else:
+        return True
+
 # True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 def xa_be_leaf_rw_nonpre_blk_p(b):
     return xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b))
@@ -879,7 +914,8 @@ def xa_be_leaf_rw_nonpre_blk_at_p(ref, an, bn, b):
 def xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, is_):
     if (is_ is None):
         return None
-    elif al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))):
+    elif (al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))) or
+        al_truthy(xa_be_leaf_rw_pre_big_p(ref, head(is_)))):
         return xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, tail(is_))
     elif ((not al_eq(an, sym("fail"))) and (not (xa_be_leaf_rw_div_wit(ref, an, bn, head(is_)) is None))):
         return xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, tail(is_))
@@ -893,7 +929,8 @@ def xa_be_leaf_rw_nonpre_blk_wm_p(ref, an, wm, bn, b):
 def xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, is_):
     if (is_ is None):
         return None
-    elif al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))):
+    elif (al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))) or
+        al_truthy(xa_be_leaf_rw_pre_big_p(ref, head(is_)))):
         return xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, tail(is_))
     elif ((not al_eq(an, sym("fail"))) and
         (not (xa_be_leaf_rw_div_wit_wm(ref, an, wm, bn, head(is_)) is None))):
@@ -965,7 +1002,7 @@ def xa_be_leaf_rw_touched_seed(ref, an, wm, ns, tm, wl):
         bn = head(ns)
         b = xa_be_leaf_rw_blk(ref, bn)
         np = (
-            xa_be_leaf_rw_nonpre_blk_p(b)
+            xa_be_leaf_rw_nonpre_blk_ref_p(ref, b)
             if (an is None)
             else xa_be_leaf_rw_nonpre_blk_wm_p(ref, an, wm, bn, b)
         )
@@ -1332,6 +1369,56 @@ def xa_be_leaf_rw_r1b_tag_chain(ref, c, kn):
         al_truthy(xa_be_leaf_rw_word_of_p(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)), kn))) else None)))
     if al_truthy(wk):
         return [c, tv, mv, wk]
+    else:
+        return None
+
+# (R1bt) Constant-BigInt tag-6 non-fixnum branch fold at block hn: any `(br c T F)` where `c` is
+# `(l.eq (l.and (l.or _ wk | wk) 7) 0)` and `wk = (l.val.bits kn)` for an immutable out-of-fixnum module BigInt
+# constant `kn` (`bigs[sym]`) is unconditionally false (tag 6 sets bits 1..2), so `hn` folds to `(jump F)`.
+def xa_be_leaf_rw_r1bt(ref, hn):
+    bigs = ref.get("bigs")
+    hb = (xa_be_leaf_rw_blk(ref, hn) if (mapp(bigs) and (al_len(bigs) > 0)) else None)
+    ta = (
+        xa_air_term_args(xa_be_leaf_rb_term(hb))
+        if (al_truthy(hb) and al_equal(xa_be_leaf_rw_top(hb), "br"))
+        else None
+    )
+    c = (xa_be_leaf_rw_vname(head(ta)) if al_truthy(ta) else None)
+    m = (xa_be_leaf_rw_r1bt_match(ref, bigs, c) if al_truthy(c) else None)
+    if (m is None):
+        return sym("fail")
+    else:
+        r1 = xa_be_leaf_rw_set_term(ref, hn, xa_air_mk_term("jump", [nth(2, ta)], None, None))
+        r2 = xa_be_leaf_rw_prune(r1)
+        r3 = xa_be_leaf_rw_sweep(r2, tail(m))
+        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, [sym("r1bt"), hn, head(m)]))
+
+def xa_be_leaf_rw_r1bt_match(ref, bigs, c):
+    ci = xa_be_leaf_rw_dop(ref, c, "l.eq")
+    tv = (None if (ci is None) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 0)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, 1), 0)) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 1)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, 0), 0)) else None)))
+    ti = xa_be_leaf_rw_dop(ref, tv, "l.and")
+    mv = (None if (ti is None) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, 0)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, 1), 7)) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, 1)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, 0), 7)) else None)))
+    oi = xa_be_leaf_rw_dop(ref, mv, "l.or")
+    hit = (None if (mv is None) else (cons(mv, xa_be_leaf_rw_r1bt_word(ref, bigs, mv)) if al_truthy(xa_be_leaf_rw_r1bt_word(ref, bigs, mv)) else (cons(
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)),
+        xa_be_leaf_rw_r1bt_word(ref, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)))
+    ) if (al_truthy(oi) and
+        al_truthy(xa_be_leaf_rw_r1bt_word(ref, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0))))) else (cons(
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)),
+        xa_be_leaf_rw_r1bt_word(ref, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)))
+    ) if (al_truthy(oi) and
+        al_truthy(xa_be_leaf_rw_r1bt_word(ref, bigs, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1))))) else None))))
+    if al_truthy(hit):
+        return cons(tail(tail(hit)), [c, tv, mv, head(hit), head(tail(hit))])
+    else:
+        return None
+
+def xa_be_leaf_rw_r1bt_word(ref, bigs, w):
+    wi = xa_be_leaf_rw_dop(ref, w, "l.val.bits")
+    kn = (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(wi, 0)) if al_truthy(wi) else None)
+    sym_2 = (xa_be_leaf_rw_r1b_big_sym(ref, bigs, kn) if al_truthy(kn) else None)
+    if al_truthy(sym_2):
+        return cons(kn, sym_2)
     else:
         return None
 
