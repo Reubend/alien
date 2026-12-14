@@ -352,19 +352,19 @@
           ((hit-p (car rows) owned p) (fold-chunk (cdr rows) owned p f (funcall f acc (dbt/dbrow-vals (car rows)))))
           (t (fold-chunk (cdr rows) owned p f acc))))
 
-  ;; The first limit matching owned rows from pk from (newest first), with the pk of the next match or -1.
+  ;; The first limit matching owned rows from pk from (newest first), with the pk of the next match or nil.
   (def- scan-rows ((snap st/DbSnap) (owned (fn (i64) bool)) (p aq/AqlPred) (from i64) (hi i64) (limit i64) (acc (list dbt/DbRow)))
-      -> (pair i64 (list dbt/DbRow))
-    (if (fx> from hi) (cons -1 acc)
+      -> (pair (? i64) (list dbt/DbRow))
+    (if (fx> from hi) (cons nil acc)
       (let* ((chunk (st/db-pk-range snap 1 from hi 512)) (r (take-rows chunk owned p limit acc)))
-        (cond ((fx>= (car r) 0) r)
-              ((fx< (len chunk) 512) (cons -1 (cdr r)))
+        (cond ((not (null (car r))) r)
+              ((fx< (len chunk) 512) (cons nil (cdr r)))
               (t (let ((last-pk (dbt/dbrow-pk (last-row chunk))))
-                   (if (fx>= last-pk hi) (cons -1 (cdr r)) (scan-rows snap owned p (fx+ 1 last-pk) hi limit (cdr r)))))))))
+                   (if (fx>= last-pk hi) (cons nil (cdr r)) (scan-rows snap owned p (fx+ 1 last-pk) hi limit (cdr r)))))))))
 
-  ;; Take matching rows of a chunk until limit rows are held; (pk of the first matching row left out or -1 . rows).
-  (def- take-rows ((rows (list dbt/DbRow)) (owned (fn (i64) bool)) (p aq/AqlPred) (limit i64) (acc (list dbt/DbRow))) -> (pair i64 (list dbt/DbRow))
-    (cond ((null rows) (cons -1 acc))
+  ;; Take matching rows of a chunk until limit rows are held; (pk of the first matching row left out or nil . rows).
+  (def- take-rows ((rows (list dbt/DbRow)) (owned (fn (i64) bool)) (p aq/AqlPred) (limit i64) (acc (list dbt/DbRow))) -> (pair (? i64) (list dbt/DbRow))
+    (cond ((null rows) (cons nil acc))
           ((not (hit-p (car rows) owned p)) (take-rows (cdr rows) owned p limit acc))
           ((fx>= (len acc) limit) (cons (dbt/dbrow-pk (car rows)) acc))
           (t (take-rows (cdr rows) owned p limit (cons (car rows) acc)))))
@@ -380,8 +380,9 @@
   (def- serve-scan ((snap st/DbSnap) (b str) (owned (fn (i64) bool))) -> str
     (let* ((bd (bounds b)) (limit (rd-u32 b 16)) (p (daq-dec-pred b 20 0)))
       (if (or (fx< limit 1) (fx> limit (daq-scan-limit)) (not (fx= (car p) (len b)))) (error "AQL pushdown: bad scan")
-        (let ((r (scan-rows snap owned (cdr p) (car bd) (cdr bd) limit nil)))
-          (rows-reply (fx>= (car r) 0) (if (fx>= (car r) 0) (car r) 0) (reverse (cdr r)))))))
+        (let* ((r (scan-rows snap owned (cdr p) (car bd) (cdr bd) limit nil))
+               (cur (car r)))
+          (rows-reply (not (null cur)) (if (null cur) 0 cur) (reverse (cdr r)))))))
 
   ;; Group accumulator: aggregates of integer buckets, NULL group (seen once any row fell into it) and group count.
   (struct GAcc (ints (map i64 aq/AqlAgg)) (nul aq/AqlAgg) (seen bool) (ng i64))
@@ -486,17 +487,17 @@
   ;; ---------------------------------------------------------------------------
 
   ;; Walk the rows of table tid with pk in [from, hi] in pk order (512 per chunk), feeding f until it refuses a row
-  ;; (nil: the accumulator is full); returns (pk of the first refused row, or -1 . accumulator).
-  (def- (walk a) ((snap st/DbSnap) (tid i64) (from i64) (hi i64) (f (fn (a dbt/DbRow) (? a))) (acc a)) -> (pair i64 a)
-    (if (fx> from hi) (cons -1 acc)
+  ;; (nil: the accumulator is full); returns (pk of the first refused row, or nil . accumulator).
+  (def- (walk a) ((snap st/DbSnap) (tid i64) (from i64) (hi i64) (f (fn (a dbt/DbRow) (? a))) (acc a)) -> (pair (? i64) a)
+    (if (fx> from hi) (cons nil acc)
       (let* ((chunk (st/db-pk-range snap tid from hi 512)) (r (walk-chunk chunk f acc)))
-        (cond ((fx>= (car r) 0) r) ((fx< (len chunk) 512) r)
+        (cond ((not (null (car r))) r) ((fx< (len chunk) 512) r)
               (t (let ((last-pk (dbt/dbrow-pk (last-row chunk))))
                    (if (fx>= last-pk hi) r (walk snap tid (fx+ 1 last-pk) hi f (cdr r)))))))))
 
   ;; Feed the rows of one chunk to f.
-  (def- (walk-chunk a) ((rows (list dbt/DbRow)) (f (fn (a dbt/DbRow) (? a))) (acc a)) -> (pair i64 a)
-    (if (null rows) (cons -1 acc)
+  (def- (walk-chunk a) ((rows (list dbt/DbRow)) (f (fn (a dbt/DbRow) (? a))) (acc a)) -> (pair (? i64) a)
+    (if (null rows) (cons nil acc)
       (let ((x (funcall f acc (car rows)))) (if (null x) (cons (dbt/dbrow-pk (car rows)) acc) (walk-chunk (cdr rows) f x)))))
 
   ;; Entry bytes one join page may carry (with its header the reply stays well inside the 1 MiB ALNR frame limit); a
@@ -505,8 +506,8 @@
 
   ;; Output page under construction: joined rows newest first, nb (the row count in the low 13 bits, at most 4096,
   ;; and an upper bound on the rows' entry bytes above them), and the pk of the probe row the page stopped inside
-  ;; (-1: none).
-  (struct JAcc (rows (list dbt/DbRow)) (nb i64) (cut i64))
+  ;; (nil: none).
+  (struct JAcc (rows (list dbt/DbRow)) (nb i64) (cut (? i64)))
 
   ;; Encoded bytes of values vs[i..] on top of acc (a REAL counted as its longest shortest-round-trip text).
   (def- vals-bytes ((vs (vec dbt/DbVal)) (i i64) (acc i64)) -> i64
@@ -524,9 +525,9 @@
 
   ;; Row page reply of a finished walk: more when the page stopped inside a probe row (the cursor stays on it) or a
   ;; row was refused (its pk is the next cursor).
-  (def- walk-reply ((r (pair i64 JAcc))) -> str
-    (let* ((a (cdr r)) (cur (if (fx>= (jacc-cut a) 0) (jacc-cut a) (car r))))
-      (rows-reply (fx>= cur 0) (if (fx>= cur 0) cur 0) (reverse (jacc-rows a)))))
+  (def- walk-reply ((r (pair (? i64) JAcc))) -> str
+    (let* ((a (cdr r)) (cut (jacc-cut a)) (cur (if (not (null cut)) cut (car r))))
+      (rows-reply (not (null cur)) (if (null cur) 0 cur) (reverse (jacc-rows a)))))
 
   ;; Broadcast hash join (69 BJOIN) over the owned KV rows.
   (def daq-op-bjoin () -> i64 69)
@@ -605,11 +606,11 @@
             (walk-reply (walk snap 1 lo (cdr bd)
                           (lambda ((a JAcc) (r dbt/DbRow)) -> (? JAcc)
                             (cond ((not (hit-p r owned (cdr p))) a)
-                                  ((or (fx>= (fxand (jacc-nb a) 8191) limit) (fx>= (jacc-cut a) 0)) nil)
+                                  ((or (fx>= (fxand (jacc-nb a) 8191) limit) (not (null (jacc-cut a)))) nil)
                                   (t (let* ((vs (dbt/dbrow-vals r)) (k (aq/aql-key-str (vec-get-or vs pcol (dbt/DbNull)))) (pk (dbt/dbrow-pk r))
                                             (ms (if (null k) nil (reverse (get-or ht k nil)))))
                                        (if (and (fx> skip 0) (fx= pk lo)) (emit pk vs -1 (drop-n ms skip) nil limit a) (emit pk vs -1 ms pad limit a))))))
-                          (make-jacc nil 0 -1))))))))
+                          (make-jacc nil 0 nil))))))))
 
   ;; n NULLs.
   (def- nulls ((n i64) (acc (list dbt/DbVal))) -> (list dbt/DbVal) (if (fx<= n 0) acc (nulls (fx- n 1) (cons (dbt/DbNull) acc))))
@@ -654,8 +655,8 @@
                                  (cond ((or (null j) (not (fx= (aq/aql-pred-eval q j) 1))) a) ((fx>= (fxand (jacc-nb a) 8191) limit) nil)
                                        (t (let* ((nb (jacc-nb a)) (sz (cjoin-bytes j)))
                                             (if (and (fx> nb 0) (fx> (fx+ (fxshr nb 13) sz) (page-bytes))) nil
-                                              (make-jacc (cons (dbt/make-dbrow (dbt/dbrow-pk d) j) (jacc-rows a)) (fx+ nb (fx+ 1 (fxshl sz 13))) -1)))))))
-                             (make-jacc nil 0 -1)))))))
+                                              (make-jacc (cons (dbt/make-dbrow (dbt/dbrow-pk d) j) (jacc-rows a)) (fx+ nb (fx+ 1 (fxshl sz 13))) nil)))))))
+                             (make-jacc nil 0 nil)))))))
 
   ;; Decode a CJOIN aggregate reply into (COUNT, SUM(val), body bytes), or nil.
   (def daq-dec-cjoin-agg ((r str)) -> (? (tuple i64 i64 i64))
@@ -717,8 +718,9 @@
         (t
          (let ((raw (bt/ord-range tr (dbt/DbInt vlo) (dbt/DbInt vhi) 65537)))
            (if (fx> (len raw) 65536)
-             (let ((r (scan-rows snap owned (aq/AqlBetween 1 (dbt/DbInt vlo) (dbt/DbInt vhi)) (car bd) (cdr bd) limit nil)))
-               (rows-reply (fx>= (car r) 0) (if (fx>= (car r) 0) (car r) 0) (reverse (cdr r))))
+             (let* ((r (scan-rows snap owned (aq/AqlBetween 1 (dbt/DbInt vlo) (dbt/DbInt vhi)) (car bd) (cdr bd) limit nil))
+                    (cur (car r)))
+               (rows-reply (not (null cur)) (if (null cur) 0 cur) (reverse (cdr r))))
              (let* ((ks (map-keys (pk-set raw owned (car bd) (cdr bd) (map)))) (pg (take-pks ks limit nil)))
                (rows-reply (not (null (cdr pg))) (if (null (cdr pg)) 0 (car (cdr pg))) (pk-rows snap (car pg) nil)))))))))
 

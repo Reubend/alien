@@ -203,18 +203,23 @@
   (def- mdesc-map ((st !i64-vec) (h i64) (np i64) (p i64) (key i64) (depth i64) (lo i64) (hi i64) (run i64)) -> !i64-vec
     (!fs-ro)
     (let* ((hv (fd-mmap-read-i64-vec h (fx- -1 p) 8))
-           (w0 (fxw (i64-vec-ref hv 0)))
-           (n (fxw (i64-vec-ref hv 3)))
-           (w4 (fxw (i64-vec-ref hv 4)))
+           (w0r (i64-vec-ref hv 0))
+           (nr (i64-vec-ref hv 3))
+           (w4r (i64-vec-ref hv 4))
+           (w5r (i64-vec-ref hv 5))
+           (fok (and (fixnump w0r) (fixnump nr) (fixnump w4r)))
+           (w0 (if fok w0r 0))
+           (n (if fok nr 0))
+           (w4 (if fok w4r 0))
            (ty (fxshr w0 32))
            (eb (fx+ 8 (fx* (fxand (fxshr w4 32) 65535) 2))))
       (cond
-        ((not (hdr-ok-p w0 n w4)) (wr st (mx serv) 0))
+        ((or (not fok) (not (hdr-ok-p w0 n w4))) (wr st (mx serv) 0))
         ((and (fx= ty 2) (fx> run (FIXMIN))) (mapped-run st h p eb n key run lo hi))
-        ((fx= ty 2) (wr (wr (wr (wr (mleaf-map st h p eb n key lo hi) (mx serv) 1) (mx ref) p) (mx n) n) (mx eb) eb))
+        ((fx= ty 2) (wr (wr (wr (mleaf-map st h p eb n key lo hi) (mx ref) p) (mx n) n) (mx eb) eb))
         ((and (fx= ty 1) (fx< (rd st (mx wc)) (WARM)))
          (let ((w (fx+ (rd st (mx wc)) 1))) (wr (wr st (mx wc) w) (mx serv) 0)))
-        ((fx= ty 1) (mchild-map st h np p eb n key depth lo hi (fxw (i64-vec-ref hv 5)) run))
+        ((and (fx= ty 1) (fixnump w5r)) (mchild-map st h np p eb n key depth lo hi w5r run))
         (t (wr st (mx serv) 0)))))
 
   ;; Lower bound of key in resident leaf frame p into ix, with found / val set like pager-get (zero allocation).
@@ -237,19 +242,27 @@
              (j (win-lb wv key))
              (ok (and (or (fx= a 0) (fx< (fxw (i64-vec-ref wv 0)) key)) (or (fx< j 16) (fx= (fx+ a 16) n)))))
         (if ok
-          (let* ((hit (and (fx< j 16) (fx= (fxw (i64-vec-ref wv (fx* j 2))) key)))
-                 (v (if hit (fxw (i64-vec-ref wv (fx+ (fx* j 2) 1))) 0)))
-            (wr (wr (wr st (mx ix) (fx+ a j)) (pg/pager-ix-found) (if hit 1 0)) (pg/pager-ix-val) v))
+          (let* ((rk (if (fx< j 16) (i64-vec-ref wv (fx* j 2)) 0))
+                 (rv (if (fx< j 16) (i64-vec-ref wv (fx+ (fx* j 2) 1)) 0)))
+            (if (not (and (fixnump rk) (fixnump rv)))
+              (wr st (mx serv) 0)
+              (let* ((hit (and (fx< j 16) (fx= rk key)))
+                     (v (if hit rv 0)))
+                (wr (wr (wr (wr st (mx serv) 1) (mx ix) (fx+ a j)) (pg/pager-ix-found) (if hit 1 0)) (pg/pager-ix-val) v))))
           (mleaf-words st h p eb n key lo hi)))
       (mleaf-words st h p eb n key lo hi)))
 
-  ;; mleaf-map fallback through per-word reads.
+  ;; mleaf-map fallback through per-word reads (falls back with serv = 0 if a hit/probed word lies outside fixnum).
   (def- mleaf-words ((st !i64-vec) (h i64) (p i64) (eb i64) (n i64) (key i64) (lo i64) (hi i64)) -> !i64-vec (!fs-ro)
     (let* (((s1 !i64-vec) (mlb st h p eb n key lo hi))
            (pos (rd s1 (mx ix)))
-           (hit (and (fx< pos n) (fx= (pw s1 h p (fx+ eb (fx* pos 2))) key)))
-           (v (if hit (pw s1 h p (fx+ eb (fx+ 1 (fx* pos 2)))) 0)))
-      (wr (wr s1 (pg/pager-ix-found) (if hit 1 0)) (pg/pager-ix-val) v)))
+           (rk (if (fx< pos n) (fd-mmap-read-i64 h (fx- (fx* (fx+ eb (fx* pos 2)) 8) (fx+ p 1))) 0))
+           (rv (if (fx< pos n) (fd-mmap-read-i64 h (fx- (fx* (fx+ eb (fx+ 1 (fx* pos 2))) 8) (fx+ p 1))) 0)))
+      (if (not (and (fixnump rk) (fixnump rv)))
+        (wr s1 (mx serv) 0)
+        (let* ((hit (and (fx< pos n) (fx= rk key)))
+               (v (if hit rv 0)))
+          (wr (wr (wr s1 (mx serv) 1) (pg/pager-ix-found) (if hit 1 0)) (pg/pager-ix-val) v)))))
 
   ;; Binary lower bound of key over the 16-entry window wv (5 comparisons, returning 0..16).
   (def- win-lb ((wv i64-vec) (key i64)) -> i64
@@ -388,9 +401,11 @@
                   (wr (wr s1 (mx n) n) (mx eb) eb))))
              (t
               (let* ((hv (fd-mmap-read-i64-vec h (fx- 0 (fx+ q 1)) 5))
-                     (w0 (fxw (i64-vec-ref hv 0))) (n (fxw (i64-vec-ref hv 3))) (w4 (fxw (i64-vec-ref hv 4)))
+                     (w0r (i64-vec-ref hv 0)) (nr (i64-vec-ref hv 3)) (w4r (i64-vec-ref hv 4))
+                     (fok (and (fixnump w0r) (fixnump nr) (fixnump w4r)))
+                     (w0 (if fok w0r 0)) (n (if fok nr 0)) (w4 (if fok w4r 0))
                      (eb (fx+ 8 (fx* (fxand (fxshr w4 32) 65535) 2))))
-                (if (or (not (fx= (fxshr w0 32) 2)) (not (hdr-ok-p w0 n w4)))
+                (if (or (not fok) (not (fx= (fxshr w0 32) 2)) (not (hdr-ok-p w0 n w4)))
                   (wr (wr s1 (mx serv) 0) (mx ref) (NONE))
                   (wr (wr s1 (mx n) n) (mx eb) eb))))))))))
 
@@ -498,22 +513,28 @@
              (ok (and (or (fx= a 0) (fx< (fxw (i64-vec-ref wv 0)) key)) (fx< j 16))))
         (if (not ok)
           (wr st (mx serv) 0)
-          (let* (((s1 !i64-vec) (win-copy st wv j hi 0))
+          (let* (((s1 !i64-vec) (win-copy (wr st (mx serv) 1) wv j hi 0))
                  (e (fx+ j (rd s1 (pg/pager-ix-scan-n)))))
             (cond
+              ((fx= (rd s1 (mx serv)) 0) s1)
               ((fx< e 16) (wr s1 (mx serv) 1))
               ((and (fx= (fx+ a 16) n) (fx= (pw s1 h p 6) 0)) (wr s1 (mx serv) 1))
               (t (wr s1 (mx serv) 0))))))
       (wr st (mx serv) 0)))
 
   ;; Copy window entries j.. with key <= hi to scan pairs cnt.. (stopping at the first larger key or the window end);
-  ;; scan-n gets the count.
+  ;; scan-n gets the count, and serv becomes 0 if any word lies outside the 61-bit fixnum range.
   (def- win-copy ((st !i64-vec) (wv i64-vec) (j i64) (hi i64) (cnt i64)) -> !i64-vec
-    (if (or (fx>= j 16) (fx> (fxw (i64-vec-ref wv (fx* j 2))) hi))
+    (if (fx>= j 16)
       (wr st (pg/pager-ix-scan-n) cnt)
-      (let ((o (pg/pager-ix-scan-key cnt)))
-        (win-copy (wr (wr st o (fxw (i64-vec-ref wv (fx* j 2)))) (fx+ o 1) (fxw (i64-vec-ref wv (fx+ (fx* j 2) 1)))) wv
-                  (fx+ j 1) hi (fx+ cnt 1)))))
+      (let ((k (i64-vec-ref wv (fx* j 2)))
+            (v (i64-vec-ref wv (fx+ (fx* j 2) 1))))
+        (cond
+          ((not (fixnump k)) (wr st (mx serv) 0))
+          ((fx> k hi) (wr st (pg/pager-ix-scan-n) cnt))
+          ((not (fixnump v)) (wr st (mx serv) 0))
+          (t (let ((o (pg/pager-ix-scan-key cnt)))
+               (win-copy (wr (wr st o k) (fx+ o 1) v) wv (fx+ j 1) hi (fx+ cnt 1))))))))
 
   ;; Overflow-safe scan limit for pager-mmap-run fallback: 0 when lo > hi, else min(hi - lo + 1, 1024).
   (def- run-limit ((lo i64) (hi i64)) -> i64
@@ -542,14 +563,18 @@
   ;; ---------------------------------------------------------------------------
 
   ;; True when pages i .. k-1 of chunk s (page pid0 + j at byte 4096 j) are all well-formed sealed APG1 pages: magic,
-  ;; page id, CRC32C and slot layout.
+  ;; page id, CRC32C, slot layout, and 61-bit fixnum header and live entry words (matching page-load-live).
   (def- chunk-ok-p ((s str) (pid0 i64) (i i64) (k i64)) -> bool
     (if (fx>= i k)
       t
-      (let ((o (fx* i 4096)))
+      (let* ((o (fx* i 4096))
+             (n (bytes-i64-at s (fx+ o 24)))
+             (w4 (bytes-i64-at s (fx+ o 32))))
         (if (and (fx= (bytes-u32-at s o) (PG-MAGIC)) (= (bytes-i64-at s (fx+ o 8)) (fx+ pid0 i))
                  (fx= (bytes-u32-at s (fx+ o 56)) (crc32c-str (crc32c-str 0 s o 56) s (fx+ o 64) 4032))
-                 (wb/layout-ok-p (bytes-i64-at s (fx+ o 24)) (bytes-i64-at s (fx+ o 32))))
+                 (wb/layout-ok-p n w4)
+                 (wb/words-fix-p s o 7)
+                 (wb/words-fix-p s (fx+ o (fx+ 64 (fx* (fxand (fxshr w4 32) 65535) 16))) (fx* n 2)))
           (chunk-ok-p s pid0 (fx+ i 1) k)
           nil))))
 
