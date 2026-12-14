@@ -1285,10 +1285,16 @@ export function xaBeX64LeafChkLoopTd(params: unknown, pos: unknown, gi: unknown,
         const __th_5 = cons([27n, 0n, reg], __th_4);
         const __th_6 = cons([25n, 11n, 0n], __th_5);
         return xaBeX64LeafChkLoopTd(tail(params), al_wrap((pos + 1n)), al_wrap((gi + 1n)), win64P, useBias, __th_6);
-      } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56"))) {
+      } else if ((al_equal(fty, "u64") ||
+        al_equal(fty, "c-ptr") ||
+        al_equal(fty, "leaf-ptr56") ||
+        al_equal(fty, "leaf-rawptr56"))) {
         const __th_1 = acc;
         const __th_2 = cons([1n, 0n, reg], __th_1);
-        const __th_3 = cons([35n, 0n, (al_equal(fty, "leaf-ptr56") ? 56n : 60n)], __th_2);
+        const __th_3 = cons(
+          [35n, 0n, ((al_equal(fty, "leaf-ptr56") || al_equal(fty, "leaf-rawptr56")) ? 56n : 60n)],
+          __th_2
+        );
         const __th_4 = cons([25n, 11n, 0n], __th_3);
         return xaBeX64LeafChkLoopTd(tail(params), al_wrap((pos + 1n)), al_wrap((gi + 1n)), win64P, useBias, __th_4);
       } else {
@@ -1333,10 +1339,16 @@ function xaBeX64LeafChkI64OrLoop(params: unknown, gi: unknown, seenI64: unknown,
             : cons([148n, 0n, reg, 10n, 0n, 0n], acc)
         );
         return xaBeX64LeafChkI64OrLoop(tail(params), al_wrap((gi + 1n)), true, a1);
-      } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56"))) {
+      } else if ((al_equal(fty, "u64") ||
+        al_equal(fty, "c-ptr") ||
+        al_equal(fty, "leaf-ptr56") ||
+        al_equal(fty, "leaf-rawptr56"))) {
         const a1 = cons(
           [25n, 11n, 9n],
-          cons([35n, 9n, (al_equal(fty, "leaf-ptr56") ? 56n : 60n)], cons([1n, 9n, reg], acc))
+          cons(
+            [35n, 9n, ((al_equal(fty, "leaf-ptr56") || al_equal(fty, "leaf-rawptr56")) ? 56n : 60n)],
+            cons([1n, 9n, reg], acc)
+          )
         );
         return xaBeX64LeafChkI64OrLoop(tail(params), al_wrap((gi + 1n)), seenI64, a1);
       } else {
@@ -1424,7 +1436,7 @@ export function xaBeX64LeafTagArgsTd(params: unknown, pos: unknown, gi: unknown,
         al_equal(fty, "int") ||
         al_equal(fty, "u64") ||
         al_equal(fty, "c-ptr") ||
-        al_equal(fty, "leaf-ptr56")) ? cons([34n, reg, 3n], a0) : (al_equal(fty, "leaf-raw64") ? a0 : (al_equal(fty, "leaf-rawbool") ? (() => {
+        al_equal(fty, "leaf-ptr56")) ? cons([34n, reg, 3n], a0) : ((al_equal(fty, "leaf-raw64") || al_equal(fty, "leaf-rawptr56")) ? a0 : (al_equal(fty, "leaf-rawbool") ? (() => {
         const __th_1 = a0;
         const __th_2 = cons([141n, reg], __th_1);
         const __th_3 = cons([28n, reg, reg], __th_2);

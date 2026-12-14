@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -779,13 +779,27 @@ pub fn xa_be_leaf_rw_top(b: Val) -> Val {
     xa_air_term_op(xa_be_leaf_rb_term(b)).to_string()
 }
 
+/// True when the cached interval analysis of ref (possibly older than ref) holds a type for name nm: such a name may
+/// carry a stale interval there, so `xa-be-leaf-rw-fresh` never reuses it.
+pub fn xa_be_leaf_rw_an_knows_p(ref_: Val, nm: Val) -> Val {
+    let an = ref_.get("an");
+    (
+        mapp(an) &&
+        (
+            mapp(an.get("cfg")) &&
+            (mapp(an.get("cfg").get("ty")) && an.get("cfg").get("ty").contains_key(nm))
+        )
+    )
+}
+
 /// Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`.
 pub fn xa_be_leaf_rw_fresh(ref_: Val, base: Val) -> Val {
     let k = ref_.get("fresh");
     let nm = concat(base, "__lf", k.to_string());
     if (al_truthy(&(xa_be_leaf_rw_blk(ref_, nm))) ||
         al_truthy(&(xa_be_leaf_rw_def(ref_, nm))) ||
-        (xa_be_leaf_rw_nuses(ref_, nm) > 0)) {
+        (xa_be_leaf_rw_nuses(ref_, nm) > 0) ||
+        al_truthy(&(xa_be_leaf_rw_an_knows_p(ref_, nm)))) {
         xa_be_leaf_rw_fresh(map_put(ref_, "fresh", al_wrap((k + 1))), base)
     } else {
         cons(nm, map_put(ref_, "fresh", al_wrap((k + 1))))

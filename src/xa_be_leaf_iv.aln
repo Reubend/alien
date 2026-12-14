@@ -145,6 +145,7 @@
      (xa-be-leaf-iv-norm (- 0 (xa-be-leaf-iv-pow2 34)) (- (xa-be-leaf-iv-pow2 34) 8) 0 (xa-be-leaf-iv-umax) t))
     ((equal tag "raw-u32") (xa-be-leaf-iv-norm 0 (- (xa-be-leaf-iv-pow2 35) 8) 0 (xa-be-leaf-iv-umax) t))
     ((equal tag "raw-u64-mod") (xa-be-leaf-iv-top))
+    ((equal tag "raw-ptr56") (xa-be-leaf-iv-norm 0 (- (xa-be-leaf-iv-pow2 56) 1) 0 (- (xa-be-leaf-iv-pow2 56) 1) nil))
     ((equal tag "raw-bool") (xa-be-leaf-iv-norm 0 1 0 1 nil))
     (t nil)))
 

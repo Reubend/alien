@@ -2258,8 +2258,8 @@
         (let ((a (cond
                    ((or (equal fty "i64") (equal fty "int"))
                     (cons (list 'bcond "ne" slow) (cons (list 'cmp-r i 9) (cons (list 'sbfm 9 i 0 60) acc))))
-                   ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
-                    (cons (list 'cbnz 9 slow) (cons (list 'ubfm 9 i (if (equal fty "leaf-ptr56") 56 60) 63) acc)))
+                   ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56") (equal fty "leaf-rawptr56"))
+                    (cons (list 'cbnz 9 slow) (cons (list 'ubfm 9 i (if (or (equal fty "leaf-ptr56") (equal fty "leaf-rawptr56")) 56 60) 63) acc)))
                    (t acc))))
           (xa-be-a64-leaf-check-args (cdr ps) (fx+ i 1) slow a))))))
 
@@ -2280,7 +2280,7 @@
                    ((equal fty "i32")
                     (cons (list 'ubfm i i 61 60) (cons (list 'sbfm i i 0 31) acc)))
                    ((equal fty "u32") (cons (list 'ubfm i i 61 31) acc))
-                   ((equal fty "leaf-raw64") acc)
+                   ((or (equal fty "leaf-raw64") (equal fty "leaf-rawptr56")) acc)
                    ((equal fty "leaf-rawbool") (cons (list 'cset i "ne") (cons (list 'tst-bm i 0 7) acc)))
                    (t (cons (list 'ubfm i i 61 60) acc)))))
           (xa-be-a64-leaf-tag-args (cdr ps) (fx+ i 1) a))))))

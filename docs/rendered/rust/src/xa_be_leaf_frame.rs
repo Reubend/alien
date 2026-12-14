@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 131 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2113,7 +2113,7 @@ pub fn xa_be_x64_leaf_cabi_load_stk(stk_loads: Val, fr: Val, st: Val) -> Val {
             } else {
                 xa_be_x64_store_gpr(xloc, 11, s0)
             }
-        } } else { (if (tg == "raw-u64-mod") { {
+        } } else { (if ((tg == "raw-u64-mod") || (tg == "raw-ptr56")) { {
             let s0 = xa_be_x64_emit(vec![2, r, 5, disp], st);
             if al_truthy(&(gpr_p)) {
                 s0
@@ -2259,10 +2259,10 @@ pub fn xa_be_x64_leaf_chk_cls_loop(cls_list: Val, tags: Val, win64_p: Val, l_slo
                 let __th_4 = cons(vec![36, 0, 3], __th_3);
                 let __th_5 = cons(vec![27, 0, reg], __th_4);
                 cons(vec![5, "ne", l_slow], __th_5)
-            } else if ((tg == "tagged-60-unsigned") || (tg == "tagged-56-ptr")) {
+            } else if ((tg == "tagged-60-unsigned") || (tg == "tagged-56-ptr") || (tg == "raw-ptr56")) {
                 let __th_1 = acc;
                 let __th_2 = cons(vec![1, 0, reg], __th_1);
-                let __th_3 = cons(vec![35, 0, (if (tg == "tagged-56-ptr") { 56 } else { 60 })], __th_2);
+                let __th_3 = cons(vec![35, 0, (if (tg == "tagged-60-unsigned") { 60 } else { 56 })], __th_2);
                 cons(vec![5, "ne", l_slow], __th_3)
             } else {
                 acc
@@ -2283,10 +2283,10 @@ pub fn xa_be_x64_leaf_chk_cls_loop(cls_list: Val, tags: Val, win64_p: Val, l_slo
                 let __th_5 = cons(vec![36, 10, 3], __th_4);
                 let __th_6 = cons(vec![27, 10, 0], __th_5);
                 cons(vec![5, "ne", l_slow], __th_6)
-            } else if ((tg == "tagged-60-unsigned") || (tg == "tagged-56-ptr")) {
+            } else if ((tg == "tagged-60-unsigned") || (tg == "tagged-56-ptr") || (tg == "raw-ptr56")) {
                 let __th_1 = acc;
                 let __th_2 = cons(vec![2, 0, 4, disp], __th_1);
-                let __th_3 = cons(vec![35, 0, (if (tg == "tagged-56-ptr") { 56 } else { 60 })], __th_2);
+                let __th_3 = cons(vec![35, 0, (if (tg == "tagged-60-unsigned") { 60 } else { 56 })], __th_2);
                 cons(vec![5, "ne", l_slow], __th_3)
             } else {
                 acc
@@ -2312,7 +2312,7 @@ pub fn xa_be_x64_leaf_tag_cls(cls_list: Val, tags: Val, win64_p: Val, acc: Val) 
                 let reg = nth(nth(2, e), regs);
                 if ((tg == "tagged-61-signed") || (tg == "tagged-60-unsigned") || (tg == "tagged-56-ptr")) {
                     cons(vec![34, reg, 3], acc)
-                } else if (tg == "raw-u64-mod") {
+                } else if ((tg == "raw-u64-mod") || (tg == "raw-ptr56")) {
                     acc
                 } else if (tg == "raw-bool") {
                     let __th_1 = acc;
@@ -2436,7 +2436,7 @@ pub fn xa_be_leaf_has_op_insts(xs: Val, i: Val, ops: Val) -> Val {
 
 /// Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
 /// only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
-/// representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+/// representation tag (`tagged-56-ptr`, `raw-ptr56`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
 /// memory instruction in the clone MIR fails closed.
 pub fn xa_be_leaf_mem_ok_p(lfn: Val, tags: Val) -> Val {
     if al_truthy(&(xa_be_leaf_fn_has_op_p(lfn, vec!["l.i64.to.ptr"]))) {
@@ -2453,7 +2453,10 @@ pub fn xa_be_leaf_mem_ok_p(lfn: Val, tags: Val) -> Val {
 pub fn xa_be_leaf_addr_tag_p(tags: Val) -> Val {
     if tags.is_none() {
         None
-    } else if al_truthy(&(member(head(tags), vec!["tagged-56-ptr", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"]))) {
+    } else if al_truthy(&(member(
+        head(tags),
+        vec!["tagged-56-ptr", "raw-ptr56", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"]
+    ))) {
         true
     } else {
         xa_be_leaf_addr_tag_p(tail(tags))
@@ -2497,8 +2500,38 @@ pub fn xa_be_x64_leaf_u_clone_checked_ex(ir_h: Val, flbl: Val, c_sym: Val, fixr:
 /// Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
 /// Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
 /// it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
-/// `xa-be-leaf-desc-ok-p`.
+/// `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
+/// Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
+/// fallback in `xa-be-leaf-ub-finish-pick`.
 pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
+    let r = xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, true);
+    if al_eq(head(r), sym("t2-refused")) {
+        if al_eq(tail(r), sym("r9g")) {
+            xa_be_x64_leaf_u_try_plain(head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, None)))
+        } else {
+            None
+        }
+    } else if (head(r).is_none() && al_truthy(&(tail(r)))) {
+        xa_be_x64_leaf_u_try_plain(head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, None)))
+    } else {
+        head(r)
+    }
+}
+
+/// A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil.
+pub fn xa_be_x64_leaf_u_try_plain(c: Val) -> Val {
+    if al_eq(c, sym("t2-refused")) {
+        None
+    } else {
+        c
+    }
+}
+
+/// One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
+/// decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
+/// `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
+/// a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
+pub fn xa_be_x64_leaf_u_try_opt(d: Val, flbl: Val, idx: Val, td: Val, untag_p: Val) -> Val {
     let params = xa_ffi_exp_params(d);
     let ret_ty = xa_ffi_exp_ret(d).to_string();
     let c_sym = xa_ffi_exp_c_sym(d);
@@ -2517,7 +2550,7 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     let cls_list = (if al_truthy(&(ok)) { xa_ffi_classify_args(params, td0, 0) } else { None });
     let has_stk_p = (if al_truthy(&(ok)) { xa_be_leaf_cls_has_stack_p(cls_list) } else { None });
     let u = if (al_truthy(&(ok)) && ((!al_truthy(&(has_stk_p))) || (xa_list_len(params) <= 16))) {
-        xa_be_leaf_unbox_air_wits_mod_data(
+        xa_be_leaf_unbox_air_wits_mod_data_opt(
             head(hit),
             if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {
                 xa_be_leaf_idx_fn_map(idx)
@@ -2526,53 +2559,60 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
             },
             params,
             ret_ty,
-            xa_be_leaf_idx_mod_data(idx)
+            xa_be_leaf_idx_mod_data(idx),
+            untag_p
         )
     } else {
         None
     };
-    if u.is_none() {
-        None
-    } else {
-        let lfn = nth(0, u);
-        let tags = nth(1, u);
-        let wits = nth(2, u);
-        let plan = (if al_truthy(&(has_stk_p)) { vec![sym("leaf-c-abi"), cls_list, tags, td0] } else { None });
-        let eps = xa_be_leaf_entry_params(params, tags);
-        let fixr = if al_truthy(&(has_stk_p)) {
-            xa_be_x64_leaf_fix_regs_cls(cls_list, tags, win64_p, None)
-        } else {
-            xa_be_x64_leaf_fix_regs_tags(
-                eps,
-                (if al_truthy(&(win64_p)) { vec![1, 2, 8, 9] } else { vec![7, 6, 2, 1, 8, 9] }),
-                0,
-                None
-            )
-        };
-        let mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
-        let vtgt = if al_truthy(&(win64_p)) {
-            xa_be_x64_leaf_ra_tgt_win64()
-        } else {
-            xa_be_x64_leaf_ra_tgt_sysv()
-        };
-        let r0 = xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, None, wits);
-        let r1 = if r0.is_none() {
-            xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_x64_leaf_ra_tgt_cs(win64_p), td, plan), flbl, c_sym, fixr, win64_p, true, mem_p, true, wits)
-        } else {
-            r0
-        };
-        let r2 = if r1.is_none() {
-            xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, true, wits)
-        } else {
-            r1
-        };
-        if (r2.is_none() ||
-            (al_truthy(&(win64_p)) && (r2[1] == 2) && (!al_truthy(&(xa_be_leaf_win64_t2_p(td0)))))) {
+    cons(
+        if u.is_none() {
             None
         } else {
-            xa_be_x64_leaf_u_assemble(c_sym, params, r2, td0, tags, (if al_truthy(&(has_stk_p)) { cls_list } else { None }))
-        }
-    }
+            {
+                let lfn = nth(0, u);
+                let tags = nth(1, u);
+                let wits = nth(2, u);
+                let plan = (if al_truthy(&(has_stk_p)) { vec![sym("leaf-c-abi"), cls_list, tags, td0] } else { None });
+                let eps = xa_be_leaf_entry_params(params, tags);
+                let fixr = if al_truthy(&(has_stk_p)) {
+                    xa_be_x64_leaf_fix_regs_cls(cls_list, tags, win64_p, None)
+                } else {
+                    xa_be_x64_leaf_fix_regs_tags(
+                        eps,
+                        (if al_truthy(&(win64_p)) { vec![1, 2, 8, 9] } else { vec![7, 6, 2, 1, 8, 9] }),
+                        0,
+                        None
+                    )
+                };
+                let mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
+                let vtgt = if al_truthy(&(win64_p)) {
+                    xa_be_x64_leaf_ra_tgt_win64()
+                } else {
+                    xa_be_x64_leaf_ra_tgt_sysv()
+                };
+                let r0 = xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, None, wits);
+                let r1 = if r0.is_none() {
+                    xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_x64_leaf_ra_tgt_cs(win64_p), td, plan), flbl, c_sym, fixr, win64_p, true, mem_p, true, wits)
+                } else {
+                    r0
+                };
+                let r2 = if r1.is_none() {
+                    xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, true, wits)
+                } else {
+                    r1
+                };
+                if r2.is_none() {
+                    None
+                } else if (al_truthy(&(win64_p)) && (r2[1] == 2) && (!al_truthy(&(xa_be_leaf_win64_t2_p(td0))))) {
+                    sym("t2-refused")
+                } else {
+                    xa_be_x64_leaf_u_assemble(c_sym, params, r2, td0, tags, (if al_truthy(&(has_stk_p)) { cls_list } else { None }))
+                }
+            }
+        },
+        (if pairp(u) { nth(3, u) } else { None })
+    )
 }
 
 /// Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries

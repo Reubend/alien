@@ -3626,12 +3626,15 @@ func xaBeA64LeafCheckArgs(ps any, i any, slow any, acc any) any {
 			a := func() any {
 				if (alEqual(fty, "i64") || alEqual(fty, "int")) {
 					return alCons([]any{alSym("bcond"), "ne", slow}, alCons([]any{alSym("cmp-r"), i, 9}, alCons([]any{alSym("sbfm"), 9, i, 0, 60}, acc)))
-				} else if (alEqual(fty, "u64") || alEqual(fty, "c-ptr") || alEqual(fty, "leaf-ptr56")) {
+				} else if (alEqual(fty, "u64") ||
+					alEqual(fty, "c-ptr") ||
+					alEqual(fty, "leaf-ptr56") ||
+					alEqual(fty, "leaf-rawptr56")) {
 					return alCons([]any{alSym("cbnz"), 9, slow}, alCons([]any{
 						alSym("ubfm"),
 						9,
 						i,
-						func() any { if alEqual(fty, "leaf-ptr56") { return 56 }; return 60 }(),
+						func() any { if (alEqual(fty, "leaf-ptr56") || alEqual(fty, "leaf-rawptr56")) { return 56 }; return 60 }(),
 						63,
 					}, acc))
 				} else {
@@ -3663,7 +3666,7 @@ func xaBeA64LeafTagArgs(ps any, i any, acc any) any {
 					return alCons([]any{alSym("ubfm"), i, i, 61, 60}, alCons([]any{alSym("sbfm"), i, i, 0, 31}, acc))
 				} else if alEqual(fty, "u32") {
 					return alCons([]any{alSym("ubfm"), i, i, 61, 31}, acc)
-				} else if alEqual(fty, "leaf-raw64") {
+				} else if (alEqual(fty, "leaf-raw64") || alEqual(fty, "leaf-rawptr56")) {
 					return acc
 				} else if alEqual(fty, "leaf-rawbool") {
 					return alCons([]any{alSym("cset"), i, "ne"}, alCons([]any{alSym("tst-bm"), i, 0, 7}, acc))

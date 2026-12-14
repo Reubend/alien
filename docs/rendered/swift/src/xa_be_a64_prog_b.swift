@@ -3096,8 +3096,8 @@ func xaBeA64LeafCheckArgs(_ ps: Any?, _ i: Any?, _ slow: Any?, _ acc: Any?) -> A
             let a = ({
                 if (fty == "i64" || fty == "int") {
                     return (["bcond", "ne", slow], (["cmp-r", i, 9], (["sbfm", 9, i, 0, 60], acc)))
-                } else if (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") {
-                    return (["cbnz", 9, slow], (["ubfm", 9, i, (fty == "leaf-ptr56" ? 56 : 60), 63], acc))
+                } else if (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56" || fty == "leaf-rawptr56") {
+                    return (["cbnz", 9, slow], (["ubfm", 9, i, ((fty == "leaf-ptr56" || fty == "leaf-rawptr56") ? 56 : 60), 63], acc))
                 } else {
                     return acc
                 }
@@ -3127,7 +3127,7 @@ func xaBeA64LeafTagArgs(_ ps: Any?, _ i: Any?, _ acc: Any?) -> Any? {
                     return (["ubfm", i, i, 61, 60], (["sbfm", i, i, 0, 31], acc))
                 } else if fty == "u32" {
                     return (["ubfm", i, i, 61, 31], acc)
-                } else if fty == "leaf-raw64" {
+                } else if (fty == "leaf-raw64" || fty == "leaf-rawptr56") {
                     return acc
                 } else if fty == "leaf-rawbool" {
                     return (["cset", i, "ne"], (["tst-bm", i, 0, 7], acc))

@@ -307,6 +307,8 @@ export function xaBeLeafIvSeed(tag: unknown): unknown {
     return xaBeLeafIvNorm(0n, (xaBeLeafIvPow2(35n) - 8n), 0n, xaBeLeafIvUmax(), true);
   } else if (al_equal(tag, "raw-u64-mod")) {
     return xaBeLeafIvTop();
+  } else if (al_equal(tag, "raw-ptr56")) {
+    return xaBeLeafIvNorm(0n, (xaBeLeafIvPow2(56n) - 1n), 0n, (xaBeLeafIvPow2(56n) - 1n), null);
   } else if (al_equal(tag, "raw-bool")) {
     return xaBeLeafIvNorm(0n, 1n, 0n, 1n, null);
   } else {

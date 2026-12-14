@@ -2110,13 +2110,16 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           use_bias,
           _x_th_6
         );
-      } else if (al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56")) {
+      } else if (al_equal(fty, "u64") ||
+        al_equal(fty, "c-ptr") ||
+        al_equal(fty, "leaf-ptr56") ||
+        al_equal(fty, "leaf-rawptr56")) {
         [[maybe_unused]] const auto _x_th_1 = acc;
         [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{1}, int64_t{0}, reg), _x_th_1);
         [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(
           int64_t{35},
           int64_t{0},
-          (al_equal(fty, "leaf-ptr56") ? int64_t{56} : int64_t{60})
+          ((al_equal(fty, "leaf-ptr56") || al_equal(fty, "leaf-rawptr56")) ? int64_t{56} : int64_t{60})
         ), _x_th_2);
         [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{0}), _x_th_3);
         return xa_be_x64_leaf_chk_loop_td(
@@ -2173,11 +2176,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       if (al_equal(fty, "i64") || al_equal(fty, "int")) {
         const auto a1 = al_if(al_truthy(seen_i64), [&]() { return al_cons(al_list(int64_t{25}, int64_t{0}, int64_t{9}), al_cons(al_list(int64_t{148}, int64_t{9}, reg, int64_t{10}, int64_t{0}, int64_t{0}), acc)); }, [&]() { return al_cons(al_list(int64_t{148}, int64_t{0}, reg, int64_t{10}, int64_t{0}, int64_t{0}), acc); });
         return xa_be_x64_leaf_chk_i64_or_loop(al_tail(params), al_fx_add(gi, int64_t{1}), true, a1);
-      } else if (al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56")) {
+      } else if (al_equal(fty, "u64") ||
+        al_equal(fty, "c-ptr") ||
+        al_equal(fty, "leaf-ptr56") ||
+        al_equal(fty, "leaf-rawptr56")) {
         const auto a1 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{9}), al_cons(al_list(
           int64_t{35},
           int64_t{9},
-          (al_equal(fty, "leaf-ptr56") ? int64_t{56} : int64_t{60})
+          ((al_equal(fty, "leaf-ptr56") || al_equal(fty, "leaf-rawptr56")) ? int64_t{56} : int64_t{60})
         ), al_cons(al_list(int64_t{1}, int64_t{9}, reg), acc)));
         return xa_be_x64_leaf_chk_i64_or_loop(al_tail(params), al_fx_add(gi, int64_t{1}), seen_i64, a1);
       } else {
@@ -2280,7 +2286,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           al_equal(fty, "c-ptr") ||
           al_equal(fty, "leaf-ptr56")) {
           return al_cons(al_list(int64_t{34}, reg, int64_t{3}), a0);
-        } else if (al_equal(fty, "leaf-raw64")) {
+        } else if (al_equal(fty, "leaf-raw64") || al_equal(fty, "leaf-rawptr56")) {
           return a0;
         } else if (al_equal(fty, "leaf-rawbool")) {
           [[maybe_unused]] const auto _x_th_1 = a0;

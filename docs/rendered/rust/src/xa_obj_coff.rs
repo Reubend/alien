@@ -1247,10 +1247,13 @@ pub fn xa_be_x64_leaf_chk_loop_td(params: Val, pos: Val, gi: Val, win64_p: Val, 
                 let __th_5 = cons(vec![27, 0, reg], __th_4);
                 let __th_6 = cons(vec![25, 11, 0], __th_5);
                 xa_be_x64_leaf_chk_loop_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), win64_p, use_bias, __th_6)
-            } else if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56")) {
+            } else if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56") || (fty == "leaf-rawptr56")) {
                 let __th_1 = acc;
                 let __th_2 = cons(vec![1, 0, reg], __th_1);
-                let __th_3 = cons(vec![35, 0, (if (fty == "leaf-ptr56") { 56 } else { 60 })], __th_2);
+                let __th_3 = cons(
+                    vec![35, 0, (if ((fty == "leaf-ptr56") || (fty == "leaf-rawptr56")) { 56 } else { 60 })],
+                    __th_2
+                );
                 let __th_4 = cons(vec![25, 11, 0], __th_3);
                 xa_be_x64_leaf_chk_loop_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), win64_p, use_bias, __th_4)
             } else {
@@ -1293,10 +1296,13 @@ fn xa_be_x64_leaf_chk_i64_or_loop(params: Val, gi: Val, seen_i64: Val, acc: Val)
                     cons(vec![148, 0, reg, 10, 0, 0], acc)
                 };
                 xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), true, a1)
-            } else if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56")) {
+            } else if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56") || (fty == "leaf-rawptr56")) {
                 let a1 = cons(
                     vec![25, 11, 9],
-                    cons(vec![35, 9, (if (fty == "leaf-ptr56") { 56 } else { 60 })], cons(vec![1, 9, reg], acc))
+                    cons(
+                        vec![35, 9, (if ((fty == "leaf-ptr56") || (fty == "leaf-rawptr56")) { 56 } else { 60 })],
+                        cons(vec![1, 9, reg], acc)
+                    )
                 );
                 xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), seen_i64, a1)
             } else {
@@ -1386,7 +1392,7 @@ pub fn xa_be_x64_leaf_tag_args_td(params: Val, pos: Val, gi: Val, fi: Val, win64
                 (fty == "int") ||
                 (fty == "u64") ||
                 (fty == "c-ptr") ||
-                (fty == "leaf-ptr56")) { cons(vec![34, reg, 3], a0) } else { (if (fty == "leaf-raw64") { a0 } else { (if (fty == "leaf-rawbool") { {
+                (fty == "leaf-ptr56")) { cons(vec![34, reg, 3], a0) } else { (if ((fty == "leaf-raw64") || (fty == "leaf-rawptr56")) { a0 } else { (if (fty == "leaf-rawbool") { {
                 let __th_1 = a0;
                 let __th_2 = cons(vec![141, reg], __th_1);
                 let __th_3 = cons(vec![28, reg, reg], __th_2);

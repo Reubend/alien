@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1556,13 +1556,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return al_str(xa_air_term_op(xa_be_leaf_rb_term(b)));
 }
 
+/// True when the cached interval analysis of ref (possibly older than ref) holds a type for name nm: such a name may
+/// carry a stale interval there, so `xa-be-leaf-rw-fresh` never reuses it.
+[[nodiscard]] AlVal xa_be_leaf_rw_an_knows_p(auto ref, auto nm) {
+  const auto an = al_get(ref, "an");
+  return (al_is_map(an) &&
+    al_is_map(al_get(an, "cfg")) &&
+    al_is_map(al_get(al_get(an, "cfg"), "ty")) &&
+    al_has(al_get(al_get(an, "cfg"), "ty"), nm));
+}
+
 /// Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`.
 [[nodiscard]] AlVal xa_be_leaf_rw_fresh(auto ref, auto base) {
   const auto k = al_get(ref, "fresh");
   const auto nm = al_cat(base, "__lf", al_str(k));
   if (al_truthy(xa_be_leaf_rw_blk(ref, nm)) ||
     al_truthy(xa_be_leaf_rw_def(ref, nm)) ||
-    (xa_be_leaf_rw_nuses(ref, nm) > int64_t{0})) {
+    (xa_be_leaf_rw_nuses(ref, nm) > int64_t{0}) ||
+    al_truthy(xa_be_leaf_rw_an_knows_p(ref, nm))) {
     return xa_be_leaf_rw_fresh(al_put(ref, "fresh", al_fx_add(k, int64_t{1})), base);
   } else {
     return al_cons(nm, al_put(ref, "fresh", al_fx_add(k, int64_t{1})));

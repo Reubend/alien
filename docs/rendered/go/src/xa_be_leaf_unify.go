@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -255,6 +255,12 @@ func xaBeLeafUbStep(ref any, step any) any {
 		return xaBeLeafRwR11BoolJoint(ref0)
 	} else if alEq(rule, alSym("r11f")) {
 		return xaBeLeafRwR11F64(ref0)
+	} else if alEq(rule, alSym("r11p")) {
+		return xaBeLeafRwR11Ptr(ref0, a)
+	} else if alEq(rule, alSym("r12")) {
+		return xaBeLeafRwR12(ref0, a)
+	} else if alEq(rule, alSym("r13")) {
+		return xaBeLeafRwR13(ref0, a)
 	} else {
 		return alSym("fail")
 	}
@@ -1116,10 +1122,10 @@ func xaBeLeafUbRounds(s any, r any, cap_2 any, prevIr any) any {
 	}
 }
 
-// Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
-// guarded W2 injection (`R9g`) for un-witnessed divisions at `touched == false`, `u32` stripping / witnessed `nz`,
-// and dead-code removal.
-func xaBeLeafUbFinish(s any, f any) any {
+// Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type, the
+// untagging passes (R11p, R12, R13), guarded W2 injection (`R9g`) for un-witnessed divisions at `touched == false`,
+// `u32` stripping / witnessed `nz`, and dead-code removal.
+func xaBeLeafUbFinish(s any, f any, usedNc any) any {
 	sm := func() any { if ((nth(3, s) > 0) && (xaListLen(alGet(nth(0, s), "order")) > xaBeLeafUbMaxBlks())) { return xaBeLeafUbMerge(s, f, 16) }; return s }()
 	s0 := xaBeLeafUbWarm([]any{xaBeLeafRwDirty(alPut(nth(0, sm), "round", f)), nth(1, sm), nil, nth(3, sm)})
 	s0r := []any{xaBeLeafRwR6Seed(nth(0, s0)), nth(1, s0), nth(2, s0), nth(3, s0)}
@@ -1130,6 +1136,56 @@ func xaBeLeafUbFinish(s any, f any) any {
 		xaBeLeafUbBlksByTop(nth(0, s0r), alGet(nth(0, s0r), "order"), "ret"),
 	)
 	s2 := xaBeLeafUbTry(s1, []any{f, alSym("r6final")})
+	if alTruthy(alGet(nth(0, s2), "no-untag")) {
+		return xaBeLeafUbFinishTail(s2, f)
+	} else {
+		return xaBeLeafUbFinishPick(s2, xaBeLeafUbUntag(s2, f), f, usedNc)
+	}
+}
+
+// Completion of the final round from the pre-untag state s2 and its untagged successor s2u: the tail on s2u when no
+// untagging step applied or its result passes every completion check, else the tail on s2 (the result without
+// untagging, so untagging never turns a qualifying clone into a decline). When the untagged result is Tier 2 through
+// an R9g bailout, the result without untagging wins if it has no bailout at all (a strictly better tier).
+func xaBeLeafUbFinishPick(s2 any, s2u any, f any, usedNc any) any {
+	r := xaBeLeafUbFinishTail(s2u, f)
+	if alEq(nth(1, s2u), nth(1, s2)) {
+		return r
+	} else if (!(alTruthy(xaBeLeafUbFinishOkP(r, usedNc)))) {
+		return xaBeLeafUbFinishTail(s2, f)
+	} else if alTruthy(xaBeLeafUbR9gBailP(r)) {
+		return xaBeLeafUbFinishBetter(s2, r, f, usedNc)
+	} else {
+		return r
+	}
+}
+
+// True when finished state r holds a `(trap "leaf_bail")` block and its script an R9g step (untagging may have cost a
+// division witness, so the clone without untagging can be Tier 1 where r is Tier 2).
+func xaBeLeafUbR9gBailP(r any) any {
+	return alAnd(
+		xaBeLeafUbRuleInP(nth(1, r), alSym("r9g")),
+		func() any {
+			return (xaBeLeafUbCountBails(nth(0, r), alGet(nth(0, r), "order"), 0) > 0)
+		},
+	)
+}
+
+// The completion without untagging when it passes every check with no bailout block (a strictly better tier than the
+// untagged r), else r.
+func xaBeLeafUbFinishBetter(s2 any, r any, f any, usedNc any) any {
+	r0 := xaBeLeafUbFinishTail(s2, f)
+	if (alTruthy(xaBeLeafUbFinishOkP(r0, usedNc)) &&
+		(xaBeLeafUbCountBails(nth(0, r0), alGet(nth(0, r0), "order"), 0) == 0)) {
+		return r0
+	} else {
+		return r
+	}
+}
+
+// Final-round tail after the untagging passes: guarded W2 injection (`R9g`) and witnessed `nz` / `u32` stripping
+// (`R9`) on the final untagged IR, then dead-code and dead-parameter removal.
+func xaBeLeafUbFinishTail(s2 any, f any) any {
 	s2g := xaBeLeafUbTryEach(
 		xaBeLeafUbWarm(s2),
 		f,
@@ -1161,6 +1217,194 @@ func xaBeLeafUbFinish(s any, f any) any {
 		f,
 		xaBeLeafUbDeadParams(nth(0, s4), alTail(alGet(nth(0, s4), "order")), nil),
 	)
+}
+
+// True when finished search state s passes the completion checks of `xa-be-leaf-ub-search-data` (budget left, block
+// cap, R8nc profitability when used-nc, re-derived final obligations, clone size cap).
+func xaBeLeafUbFinishOkP(s any, usedNc any) any {
+	ref := nth(0, s)
+	return alAnd(
+		(nth(3, s) > 0),
+		func() any {
+			return alAnd(
+				(xaListLen(alGet(ref, "order")) <= xaBeLeafUbMaxBlks()),
+				func() any {
+					return alAnd(
+						alOr((!alTruthy(usedNc)), func() any { return xaBeLeafUbR8ncProfitableP(ref) }),
+						func() any {
+							return alAnd(xaBeLeafUbFinalOkP(ref), func() any { return xaBeLeafUbSizeOkP(xaBeLeafUbMkUnpriv(ref)) })
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// Untagging passes of the final round f, after R6final and before R9g/R9 so division witnesses are computed on the
+// untagged IR: R11p raw `c-ptr` carriers, R12 shift-pair cancellation to a fixpoint, R13 scaled induction-variable
+// descale. They draw on their own attempt counter (the global budget is restored afterwards), and
+// `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
+// never turn a qualifying clone into a decline.
+func xaBeLeafUbUntag(s any, f any) any {
+	s1 := xaBeLeafUbTryEach(
+		s,
+		f,
+		alSym("r11p"),
+		xaBeLeafUbPtrParams(nth(0, s), alGet(nth(0, s), "params"), nil),
+	)
+	s2 := xaBeLeafUbR12Fix(s1, f, 4)
+	c13 := xaBeLeafUbIv8Cands(nth(0, s2), alTail(alGet(nth(0, s2), "order")), nil)
+	s3 := func() any { if (c13 == nil) { return s2 }; return xaBeLeafUbTryEachW(s2, f, alSym("r13"), c13) }()
+	return []any{nth(0, s3), nth(1, s3), nth(2, s3), nth(3, s)}
+}
+
+// `xa-be-leaf-ub-try-each` that warms the cached analysis before every attempt (a no-op unless the previous success
+// dirtied it), so a failed attempt never discards a freshly computed analysis and the next one recomputes it. The
+// analysis is computed on the same program state the validator's replay computes it on (failed attempts change
+// nothing), so search and replay decide identically.
+func xaBeLeafUbTryEachW(s any, rnd any, rule any, xs any) any {
+	if ((xs == nil) || (nth(3, s) <= 0)) {
+		return s
+	} else {
+		return xaBeLeafUbTryEachW(
+			xaBeLeafUbTry(xaBeLeafUbWarm(s), []any{rnd, rule, alHead(xs)}),
+			rnd,
+			rule,
+			alTail(xs),
+		)
+	}
+}
+
+// Function parameters still carrying `tagged-56-ptr` (R11p candidates), in parameter order.
+func xaBeLeafUbPtrParams(ref any, ps any, acc any) any {
+	if (ps == nil) {
+		return reverse(acc)
+	} else if alEqual(alGet(alGet(ref, "tags"), alHead(alHead(ps))), "tagged-56-ptr") {
+		return xaBeLeafUbPtrParams(ref, alTail(ps), alCons(alHead(alHead(ps)), acc))
+	} else {
+		return xaBeLeafUbPtrParams(ref, alTail(ps), acc)
+	}
+}
+
+// `i64` parameters of non-entry blocks read by some `(l.sar p (i 3))` (R13 seeds), block order.
+func xaBeLeafUbIv8Cands(ref any, ns any, acc any) any {
+	if (ns == nil) {
+		return reverse(acc)
+	} else {
+		return xaBeLeafUbIv8Cands(
+			ref,
+			alTail(ns),
+			xaBeLeafUbIv8Ps(ref, xaBeLeafRbParams(xaBeLeafRwBlk(ref, alHead(ns))), acc),
+		)
+	}
+}
+
+func xaBeLeafUbIv8Ps(ref any, ps any, acc any) any {
+	if (ps == nil) {
+		return acc
+	} else if (alEqual(alStr(xaAirVParamType(alHead(ps))), "i64") &&
+		alTruthy(xaBeLeafUbSar3SiteP(xaBeLeafRwSites(ref, alHead(alHead(ps))), alHead(alHead(ps))))) {
+		return xaBeLeafUbIv8Ps(ref, alTail(ps), alCons(alHead(alHead(ps)), acc))
+	} else {
+		return xaBeLeafUbIv8Ps(ref, alTail(ps), acc)
+	}
+}
+
+func xaBeLeafUbSar3SiteP(ss any, n any) any {
+	if (ss == nil) {
+		return nil
+	} else if (alEq(nth(1, alHead(ss)), alSym("inst")) &&
+		alEqual(xaBeLeafRwOp(nth(2, alHead(ss))), "l.sar") &&
+		alTruthy(xaBeLeafRwVarP(xaBeLeafRwArg(nth(2, alHead(ss)), 0), n)) &&
+		alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(nth(2, alHead(ss)), 1), 3))) {
+		return true
+	} else {
+		return xaBeLeafUbSar3SiteP(alTail(ss), n)
+	}
+}
+
+// R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref.
+func xaBeLeafUbR12Fix(s any, rnd any, fuel any) any {
+	cs := func() any { if (nth(3, s) <= 0) { return nil }; return xaBeLeafUbR12Cands(nth(0, s), alGet(nth(0, s), "order"), nil) }()
+	s1 := func() any { if (cs == nil) { return []any{nth(0, s), nth(1, s), nil, nth(3, s)} }; return xaBeLeafUbTryEachW([]any{nth(0, s), nth(1, s), nil, nth(3, s)}, rnd, alSym("r12"), cs) }()
+	if ((!(alTruthy(nth(2, s1)))) || (fuel <= 1) || (nth(3, s1) <= 0)) {
+		return []any{nth(0, s1), nth(1, s1), alOr(nth(2, s), func() any { return nth(2, s1) }), nth(3, s1)}
+	} else {
+		return xaBeLeafUbR12Fix([]any{nth(0, s1), nth(1, s1), true, nth(3, s1)}, rnd, alWrap((fuel - 1)))
+	}
+}
+
+// Destinations of `l.sar`/`l.shr`/`l.add`/`l.sub`/compare instructions reading a `(l.shl x (i a))` word and of `l.shl` instructions
+// reading a `(l.sar x (i a))` word, `a <= 3` (R12 candidates), block order.
+func xaBeLeafUbR12Cands(ref any, ns any, acc any) any {
+	if (ns == nil) {
+		return reverse(acc)
+	} else {
+		return xaBeLeafUbR12Cands(
+			ref,
+			alTail(ns),
+			xaBeLeafUbR12Is(ref, xaBeLeafRbInsts(xaBeLeafRwBlk(ref, alHead(ns))), acc),
+		)
+	}
+}
+
+func xaBeLeafUbR12Is(ref any, is any, acc any) any {
+	if (is == nil) {
+		return acc
+	} else if alTruthy(func() any {
+		op := xaBeLeafRwOp(alHead(is))
+		return alAnd(
+			xaBeLeafRwD0(alHead(is)),
+			func() any {
+				return alOr(
+					alAnd(
+						alOr(
+							alEqual(op, "l.sar"),
+							func() any {
+								return alOr(
+									alEqual(op, "l.shr"),
+									func() any {
+										return alOr(
+											alEqual(op, "l.add"),
+											func() any {
+												return alOr(alEqual(op, "l.sub"), func() any { return xaBeLeafIvCmpOpP(op) })
+											},
+										)
+									},
+								)
+							},
+						),
+						func() any {
+							return xaBeLeafUbR12ReadsP(ref, xaAirInstArgs(alHead(is)))
+						},
+					),
+					func() any {
+						return alAnd(
+							alEqual(op, "l.shl"),
+							func() any {
+								return xaBeLeafRwSarSrc(ref, xaBeLeafRwVname(xaBeLeafRwArg(alHead(is), 0)))
+							},
+						)
+					},
+				)
+			},
+		)
+	}()) {
+		return xaBeLeafUbR12Is(ref, alTail(is), alCons(xaBeLeafRwD0(alHead(is)), acc))
+	} else {
+		return xaBeLeafUbR12Is(ref, alTail(is), acc)
+	}
+}
+
+func xaBeLeafUbR12ReadsP(ref any, os any) any {
+	if (os == nil) {
+		return nil
+	} else if alTruthy(xaBeLeafRwShlSrc(ref, xaBeLeafRwVname(alHead(os)))) {
+		return true
+	} else {
+		return xaBeLeafUbR12ReadsP(ref, alTail(os))
+	}
 }
 
 // Audited AIR-L allowlist of unified leaf clones (Section 3.3): pure scalar ops, scalar FP, `ffi`-capable foreign
@@ -1384,7 +1628,7 @@ func xaBeLeafUbNamesFxP(an any, bn any, ns any) any {
 }
 
 // Representation tags are final and agree with the parameter carriers: `val` for `tagged-*`/`raw-i32`/`raw-u32`,
-// `i64` for `raw-u64-mod`/`raw-bool`, `f64` for `raw-f64`.
+// `i64` for `raw-u64-mod`/`raw-bool`/`raw-ptr56`, `f64` for `raw-f64`.
 func xaBeLeafUbTagsOkP(ref any, ps any) any {
 	if (ps == nil) {
 		return true
@@ -1396,7 +1640,7 @@ func xaBeLeafUbTagsOkP(ref any, ps any) any {
 			[]any{"tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr", "raw-i32", "raw-u32"},
 		)) {
 			return alEqual(ty, "val")
-		} else if alTruthy(member(tg, []any{"raw-u64-mod", "raw-bool"})) {
+		} else if alTruthy(member(tg, []any{"raw-u64-mod", "raw-bool", "raw-ptr56"})) {
 			return alEqual(ty, "i64")
 		} else if alEqual(tg, "raw-f64") {
 			return alEqual(ty, "f64")
@@ -2466,11 +2710,16 @@ func xaBeLeafUbHasGoodRetP(ref any, an any, ns any, seenNonneg any) any {
 
 // Run the unboxer search on fn-pre with optional packed module data `mdata`: `(lfn-unpriv script ref)` or nil.
 func xaBeLeafUbSearchData(fnPre any, cps any, cret any, mdata any) any {
+	return xaBeLeafUbSearchDataOpt(fnPre, cps, cret, mdata, true)
+}
+
+// The unboxer search with the untagging passes (R11p, R12, R13) enabled only when untag-p.
+func xaBeLeafUbSearchDataOpt(fnPre any, cps any, cret any, mdata any, untagP any) any {
 	bs := xaAirFnBlocks(fnPre)
 	nb0 := xaAirVNblks(bs)
 	ni0 := xaBeLeafUbNinsts(bs, 0, nb0, 0)
 	budget := alWrap((1024 + alWrap((12 * alWrap((nb0 + ni0))))))
-	ref0 := xaBeLeafRwOfFnEx(fnPre, cps, cret, xaBeLeafMdBigs(mdata))
+	ref0 := alPut(xaBeLeafRwOfFnEx(fnPre, cps, cret, xaBeLeafMdBigs(mdata)), "no-untag", (!alTruthy(untagP)))
 	s0 := xaBeLeafUbPhase0([]any{ref0, nil, nil, budget})
 	cap_2 := xaBeLeafIvMin(64, alWrap((xaListLen(alGet(nth(0, s0), "order")) + 8)))
 	rr0 := xaBeLeafUbRounds(s0, 1, cap_2, xaBeLeafUbIrredCount(nth(0, s0)))
@@ -2486,7 +2735,7 @@ func xaBeLeafUbSearchData(fnPre any, cps any, cret any, mdata any) any {
 	rNc := nth(1, nc)
 	usedNc := nth(2, nc)
 	sm := func() any { if ((nth(3, sNc) > 0) && (xaListLen(alGet(nth(0, sNc), "order")) > xaBeLeafUbMaxBlks())) { return xaBeLeafUbMerge(sNc, alWrap((rNc + 1)), 16) }; return sNc }()
-	s1 := func() any { if ((nth(3, sm) <= 0) || (xaListLen(alGet(nth(0, sm), "order")) > xaBeLeafUbMaxBlks())) { return sm }; return xaBeLeafUbFinish(sm, alWrap((rNc + 2))) }()
+	s1 := func() any { if ((nth(3, sm) <= 0) || (xaListLen(alGet(nth(0, sm), "order")) > xaBeLeafUbMaxBlks())) { return sm }; return xaBeLeafUbFinish(sm, alWrap((rNc + 2)), usedNc) }()
 	ref := nth(0, s1)
 	if ((nth(3, s1) > 0) &&
 		(xaListLen(alGet(ref, "order")) <= xaBeLeafUbMaxBlks()) &&
@@ -2507,16 +2756,27 @@ func xaBeLeafUbSearchData(fnPre any, cps any, cret any, mdata any) any {
 // returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 // witnesses re-derived by the validator's replay, or nil to decline cleanly.
 func xaBeLeafUnifyData(fn any, cps any, cret any, mdata any) any {
+	return xaBeLeafUnifyDataOpt(fn, cps, cret, mdata, true)
+}
+
+// The unified pipeline with the untagging passes enabled only when untag-p. An untagged search whose clone the
+// unprivileged verifier or the replay rejects is redone without them (and the drivers retry with them off when an
+// untagged clone declines in the backend), so untagging never costs an export its leaf.
+func xaBeLeafUnifyDataOpt(fn any, cps any, cret any, mdata any, untagP any) any {
 	if ((!(alTruthy(xaBeLeafUbSigP(cps, cret)))) ||
 		(!(xaListLen(xaAirFnParams(fn)) == xaListLen(cps))) ||
 		(!alTruthy(xaBeLeafUbPreSizeOkP(fn))) ||
 		(!(alTruthy(xaBeLeafUbVerifyAirDmP(fn, xaBeLeafMdVdm(mdata), nil))))) {
 		return nil
 	} else {
-		sr := xaBeLeafUbSearchData(fn, cps, cret, mdata)
+		sr := xaBeLeafUbSearchDataOpt(fn, cps, cret, mdata, untagP)
 		vref := func() any { if (alTruthy(sr) && alTruthy(xaBeLeafUbVerifyAirP(nth(0, sr), true))) { return xaBeLeafUbVerifyFnRefData(fn, nth(0, sr), cps, cret, nth(1, sr), mdata) }; return nil }()
 		if (vref == nil) {
-			return nil
+			if (alTruthy(sr) && alTruthy(untagP) && alTruthy(xaBeLeafUbUntagScriptP(nth(1, sr)))) {
+				return xaBeLeafUnifyDataOpt(fn, cps, cret, mdata, nil)
+			} else {
+				return nil
+			}
 		} else {
 			u := nth(0, sr)
 			lfn := xaAirMkFn(
@@ -2598,21 +2858,69 @@ func xaBeLeafUnboxAirTags(fn any, params any, retTy any) any {
 // when fn contains direct module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre`
 // first, then runs Step 3-4.
 func xaBeLeafUnifyModData(fn any, fnMap any, cps any, cret any, mdata any) any {
+	return xaBeLeafUnifyModDataOpt(fn, fnMap, cps, cret, mdata, true)
+}
+
+// The same with the untagging passes enabled only when untag-p.
+func xaBeLeafUnifyModDataOpt(fn any, fnMap any, cps any, cret any, mdata any, untagP any) any {
 	fnPre := xaBeLeafSpliceHelpers(fn, fnMap)
 	if (fnPre == nil) {
 		return nil
 	} else {
-		return xaBeLeafUnifyData(fnPre, cps, cret, mdata)
+		return xaBeLeafUnifyDataOpt(fnPre, cps, cret, mdata, untagP)
 	}
 }
 
 // Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
 func xaBeLeafUnboxAirWitsModData(fn any, fnMap any, params any, retTy any, mdata any) any {
-	r := xaBeLeafUnifyModData(fn, fnMap, params, retTy, mdata)
+	return xaBeLeafUnboxAirWitsModDataOpt(fn, fnMap, params, retTy, mdata, true)
+}
+
+// The same with the untagging passes enabled only when untag-p: `(lfn tags wits retry)`, retry non-nil when the
+// replayed script applied an untagging step (R11p, R12, R13), so a backend decline of this clone is retried without
+// them (a clone that qualifies is never compiled twice); retry is 'r9g when the script also has a guarded W2 injection
+// (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one.
+func xaBeLeafUnboxAirWitsModDataOpt(fn any, fnMap any, params any, retTy any, mdata any, untagP any) any {
+	r := xaBeLeafUnifyModDataOpt(fn, fnMap, params, retTy, mdata, untagP)
 	if (r == nil) {
 		return nil
 	} else {
-		return []any{nth(0, r), xaBeLeafUbTagList(xaAirFnParams(fn), nth(3, r)), nth(4, r)}
+		return []any{
+			nth(0, r),
+			xaBeLeafUbTagList(xaAirFnParams(fn), nth(3, r)),
+			nth(4, r),
+			func() any {
+				if (!(alTruthy(xaBeLeafUbUntagScriptP(nth(2, r))))) {
+					return nil
+				} else if alTruthy(xaBeLeafUbRuleInP(nth(2, r), alSym("r9g"))) {
+					return alSym("r9g")
+				} else {
+					return true
+				}
+			}(),
+		}
+	}
+}
+
+// True when script sc holds a step of rule.
+func xaBeLeafUbRuleInP(sc any, rule any) any {
+	if (sc == nil) {
+		return nil
+	} else if alEq(nth(1, alHead(sc)), rule) {
+		return true
+	} else {
+		return xaBeLeafUbRuleInP(alTail(sc), rule)
+	}
+}
+
+// True when script sc holds an R11p, R12 or R13 step.
+func xaBeLeafUbUntagScriptP(sc any) any {
+	if (sc == nil) {
+		return nil
+	} else if alTruthy(member(nth(1, alHead(sc)), []any{alSym("r11p"), alSym("r12"), alSym("r13")})) {
+		return true
+	} else {
+		return xaBeLeafUbUntagScriptP(alTail(sc))
 	}
 }
 
@@ -2631,8 +2939,8 @@ func xaBeLeafLegacyTagsP(tags any) any {
 }
 
 // Entry-packing view of C parameters under representation tags: `raw-u64-mod` -> "leaf-raw64" (no check, raw
-// register), `raw-bool` -> "leaf-rawbool" (`zext(low8 != 0)`), `tagged-56-ptr` -> "leaf-ptr56" (`x >> 56 == 0`, `shl 3`);
-// every other parameter keeps its C type.
+// register), `raw-bool` -> "leaf-rawbool" (`zext(low8 != 0)`), `tagged-56-ptr` -> "leaf-ptr56" (`x >> 56 == 0`, `shl 3`),
+// `raw-ptr56` -> "leaf-rawptr56" (`x >> 56 == 0`, raw register); every other parameter keeps its C type.
 func xaBeLeafEntryParams(params any, tags any) any {
 	return xaBeLeafEntryParamsAcc(params, tags, nil)
 }
@@ -2653,6 +2961,8 @@ func xaBeLeafEntryParamsAcc(params any, tags any, acc any) any {
 					return alCons(nm, "leaf-rawbool")
 				} else if alEqual(tg, "tagged-56-ptr") {
 					return alCons(nm, "leaf-ptr56")
+				} else if alEqual(tg, "raw-ptr56") {
+					return alCons(nm, "leaf-rawptr56")
 				} else {
 					return alHead(params)
 				}

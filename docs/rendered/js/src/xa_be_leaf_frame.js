@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 131 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2180,7 +2180,7 @@ function xaBeX64LeafCabiLoadStk(stkLoads, fr, st) {
       } else {
         return xaBeX64StoreGpr(xloc, 11n, s0);
       }
-    })() : (al_equal(tg, "raw-u64-mod") ? (() => {
+    })() : ((al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56")) ? (() => {
       const s0 = xaBeX64Emit([2n, r, 5n, disp], st);
       if (al_truthy(gprP)) {
         return s0;
@@ -2323,10 +2323,12 @@ function xaBeX64LeafChkClsLoop(clsList, tags, win64P, lSlow, useBias, acc) {
         const __th_4 = cons([36n, 0n, 3n], __th_3);
         const __th_5 = cons([27n, 0n, reg], __th_4);
         return cons([5n, "ne", lSlow], __th_5);
-      } else if ((al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr"))) {
+      } else if ((al_equal(tg, "tagged-60-unsigned") ||
+        al_equal(tg, "tagged-56-ptr") ||
+        al_equal(tg, "raw-ptr56"))) {
         const __th_1 = acc;
         const __th_2 = cons([1n, 0n, reg], __th_1);
-        const __th_3 = cons([35n, 0n, (al_equal(tg, "tagged-56-ptr") ? 56n : 60n)], __th_2);
+        const __th_3 = cons([35n, 0n, (al_equal(tg, "tagged-60-unsigned") ? 60n : 56n)], __th_2);
         return cons([5n, "ne", lSlow], __th_3);
       } else {
         return acc;
@@ -2347,10 +2349,12 @@ function xaBeX64LeafChkClsLoop(clsList, tags, win64P, lSlow, useBias, acc) {
         const __th_5 = cons([36n, 10n, 3n], __th_4);
         const __th_6 = cons([27n, 10n, 0n], __th_5);
         return cons([5n, "ne", lSlow], __th_6);
-      } else if ((al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr"))) {
+      } else if ((al_equal(tg, "tagged-60-unsigned") ||
+        al_equal(tg, "tagged-56-ptr") ||
+        al_equal(tg, "raw-ptr56"))) {
         const __th_1 = acc;
         const __th_2 = cons([2n, 0n, 4n, disp], __th_1);
-        const __th_3 = cons([35n, 0n, (al_equal(tg, "tagged-56-ptr") ? 56n : 60n)], __th_2);
+        const __th_3 = cons([35n, 0n, (al_equal(tg, "tagged-60-unsigned") ? 60n : 56n)], __th_2);
         return cons([5n, "ne", lSlow], __th_3);
       } else {
         return acc;
@@ -2380,7 +2384,7 @@ function xaBeX64LeafTagCls(clsList, tags, win64P, acc) {
             al_equal(tg, "tagged-60-unsigned") ||
             al_equal(tg, "tagged-56-ptr"))) {
             return cons([34n, reg, 3n], acc);
-          } else if (al_equal(tg, "raw-u64-mod")) {
+          } else if ((al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56"))) {
             return acc;
           } else if (al_equal(tg, "raw-bool")) {
             const __th_1 = acc;
@@ -2509,7 +2513,7 @@ function xaBeLeafHasOpInsts(xs, i, ops) {
 /**
  * Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
  * only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
- * representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+ * representation tag (`tagged-56-ptr`, `raw-ptr56`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
  * memory instruction in the clone MIR fails closed.
  */
 function xaBeLeafMemOkP(lfn, tags) {
@@ -2527,7 +2531,10 @@ function xaBeLeafMemOkP(lfn, tags) {
 function xaBeLeafAddrTagP(tags) {
   if ((tags === null)) {
     return null;
-  } else if (al_truthy(member(head(tags), ["tagged-56-ptr", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"]))) {
+  } else if (al_truthy(member(
+    head(tags),
+    ["tagged-56-ptr", "raw-ptr56", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"]
+  ))) {
     return true;
   } else {
     return xaBeLeafAddrTagP(tail(tags));
@@ -2582,9 +2589,41 @@ function xaBeX64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, win64P, csP, memP, sp
  * Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
  * Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
  * it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
- * `xa-be-leaf-desc-ok-p`.
+ * `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
+ * Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
+ * fallback in `xa-be-leaf-ub-finish-pick`.
  */
 function xaBeX64LeafUTry(d, flbl, idx, td) {
+  const r = xaBeX64LeafUTryOpt(d, flbl, idx, td, true);
+  if (al_eq(head(r), sym("t2-refused"))) {
+    if (al_eq(tail(r), sym("r9g"))) {
+      return xaBeX64LeafUTryPlain(head(xaBeX64LeafUTryOpt(d, flbl, idx, td, null)));
+    } else {
+      return null;
+    }
+  } else if (((head(r) === null) && al_truthy(tail(r)))) {
+    return xaBeX64LeafUTryPlain(head(xaBeX64LeafUTryOpt(d, flbl, idx, td, null)));
+  } else {
+    return head(r);
+  }
+}
+
+/** A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil. */
+function xaBeX64LeafUTryPlain(c) {
+  if (al_eq(c, sym("t2-refused"))) {
+    return null;
+  } else {
+    return c;
+  }
+}
+
+/**
+ * One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
+ * decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
+ * `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
+ * a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
+ */
+function xaBeX64LeafUTryOpt(d, flbl, idx, td, untagP) {
   const params = xaFfiExpParams(d);
   const retTy = al_str(xaFfiExpRet(d));
   const cSym = xaFfiExpCSym(d);
@@ -2604,53 +2643,60 @@ function xaBeX64LeafUTry(d, flbl, idx, td) {
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
   const u = (
     (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(params) <= 16n)))
-      ? xaBeLeafUnboxAirWitsModData(
+      ? xaBeLeafUnboxAirWitsModDataOpt(
         head(hit),
         (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
         params,
         retTy,
-        xaBeLeafIdxModData(idx)
+        xaBeLeafIdxModData(idx),
+        untagP
       )
       : null
   );
-  if ((u === null)) {
-    return null;
-  } else {
-    const lfn = nth(0n, u);
-    const tags = nth(1n, u);
-    const wits = nth(2n, u);
-    const plan = (al_truthy(hasStkP) ? [sym("leaf-c-abi"), clsList, tags, td0] : null);
-    const eps = xaBeLeafEntryParams(params, tags);
-    const fixr = (
-      al_truthy(hasStkP)
-        ? xaBeX64LeafFixRegsCls(clsList, tags, win64P, null)
-        : xaBeX64LeafFixRegsTags(
-          eps,
-          (al_truthy(win64P) ? [1n, 2n, 8n, 9n] : [7n, 6n, 2n, 1n, 8n, 9n]),
-          0n,
-          null
-        )
-    );
-    const memP = xaBeLeafMemOkP(lfn, tags);
-    const vtgt = (al_truthy(win64P) ? xaBeX64LeafRaTgtWin64() : xaBeX64LeafRaTgtSysv());
-    const r0 = xaBeX64LeafUCloneCheckedEx(xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan), flbl, cSym, fixr, win64P, null, memP, null, wits);
-    const r1 = (
-      (r0 === null)
-        ? xaBeX64LeafUCloneCheckedEx(xaBeX64LeafUCompilePlan(lfn, flbl, cSym, xaBeX64LeafRaTgtCs(win64P), td, plan), flbl, cSym, fixr, win64P, true, memP, true, wits)
-        : r0
-    );
-    const r2 = (
-      (r1 === null)
-        ? xaBeX64LeafUCloneCheckedEx(xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan), flbl, cSym, fixr, win64P, null, memP, true, wits)
-        : r1
-    );
-    if (((r2 === null) ||
-      (al_truthy(win64P) && (al_vec_ref(r2, 1n) === 2n) && (!al_truthy(xaBeLeafWin64T2P(td0)))))) {
-      return null;
-    } else {
-      return xaBeX64LeafUAssemble(cSym, params, r2, td0, tags, (al_truthy(hasStkP) ? clsList : null));
-    }
-  }
+  return cons(
+    (
+      (u === null)
+        ? null
+        : (() => {
+          const lfn = nth(0n, u);
+          const tags = nth(1n, u);
+          const wits = nth(2n, u);
+          const plan = (al_truthy(hasStkP) ? [sym("leaf-c-abi"), clsList, tags, td0] : null);
+          const eps = xaBeLeafEntryParams(params, tags);
+          const fixr = (
+            al_truthy(hasStkP)
+              ? xaBeX64LeafFixRegsCls(clsList, tags, win64P, null)
+              : xaBeX64LeafFixRegsTags(
+                eps,
+                (al_truthy(win64P) ? [1n, 2n, 8n, 9n] : [7n, 6n, 2n, 1n, 8n, 9n]),
+                0n,
+                null
+              )
+          );
+          const memP = xaBeLeafMemOkP(lfn, tags);
+          const vtgt = (al_truthy(win64P) ? xaBeX64LeafRaTgtWin64() : xaBeX64LeafRaTgtSysv());
+          const r0 = xaBeX64LeafUCloneCheckedEx(xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan), flbl, cSym, fixr, win64P, null, memP, null, wits);
+          const r1 = (
+            (r0 === null)
+              ? xaBeX64LeafUCloneCheckedEx(xaBeX64LeafUCompilePlan(lfn, flbl, cSym, xaBeX64LeafRaTgtCs(win64P), td, plan), flbl, cSym, fixr, win64P, true, memP, true, wits)
+              : r0
+          );
+          const r2 = (
+            (r1 === null)
+              ? xaBeX64LeafUCloneCheckedEx(xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan), flbl, cSym, fixr, win64P, null, memP, true, wits)
+              : r1
+          );
+          if ((r2 === null)) {
+            return null;
+          } else if ((al_truthy(win64P) && (al_vec_ref(r2, 1n) === 2n) && (!al_truthy(xaBeLeafWin64T2P(td0))))) {
+            return sym("t2-refused");
+          } else {
+            return xaBeX64LeafUAssemble(cSym, params, r2, td0, tags, (al_truthy(hasStkP) ? clsList : null));
+          }
+        })()
+    ),
+    (pairp(u) ? nth(3n, u) : null)
+  );
 }
 
 /**

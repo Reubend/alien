@@ -506,7 +506,10 @@ xa_be_leaf_tag_stk_sz(Tag) ->
         true -> 1;
         false -> case ((Tag =:= "raw-i32") orelse (Tag =:= "raw-u32")) of
             true -> 4;
-            false -> case al_truthy(member(Tag, ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"])) of
+            false -> case al_truthy(member(
+                Tag,
+                ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr", "raw-ptr56"]
+            )) of
                 true -> 8;
                 false -> 0
             end

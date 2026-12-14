@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 267 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -29,6 +29,14 @@ function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DC
 function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
+}
+function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
+  if (typeof a === "bigint" && typeof b === "bigint") {
+    if (b === 0n) throw new Error("division by zero");
+    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
+  }
+  if (typeof a === "number" && typeof b === "number") return a / b;
+  throw new TypeError("Cannot mix integer and float operands");
 }
 function al_mod(a, b) { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
@@ -4457,6 +4465,843 @@ function xaBeLeafRwR5u64a(ref) {
         }
       }
     }
+  }
+}
+
+/**
+ * Use closure of a `raw-ptr56` carrier set P: each q in P is read only by single-operand `(l.val.bits q)` words and by
+ * edge arguments into P. Returns the word sites `(bn . ins)` or 'fail.
+ */
+function xaBeLeafRwPtrClosure(ref, pset, qs, acc) {
+  if ((qs === null)) {
+    return acc;
+  } else {
+    const r = xaBeLeafRwPtrQ(ref, pset, head(qs), xaBeLeafRwSites(ref, head(qs)), acc);
+    if (al_eq(r, sym("fail"))) {
+      return sym("fail");
+    } else {
+      return xaBeLeafRwPtrClosure(ref, pset, tail(qs), r);
+    }
+  }
+}
+
+function xaBeLeafRwPtrQ(ref, pset, q, ss, acc) {
+  if ((ss === null)) {
+    return acc;
+  } else {
+    const s = head(ss);
+    const ins = nth(2n, s);
+    if (al_truthy(xaBeLeafRwEdgeSiteP(ref, s, q, pset))) {
+      return xaBeLeafRwPtrQ(ref, pset, q, tail(ss), acc);
+    } else if ((al_eq(nth(1n, s), sym("inst")) &&
+      al_equal(xaBeLeafRwOp(ins), "l.val.bits") &&
+      (xaListLen(xaAirInstArgs(ins)) === 1n) &&
+      al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(ins, 0n), q)) &&
+      al_equal(xaBeLeafRwDty(ins), "i64"))) {
+      return xaBeLeafRwPtrQ(ref, pset, q, tail(ss), cons(cons(nth(0n, s), ins), acc));
+    } else {
+      return sym("fail");
+    }
+  }
+}
+
+/** Rewrite every word `(= (w i64) (l.val.bits q))` of ws to the bit-identical `(= (w i64) (l.shl q (i 3)))`. */
+function xaBeLeafRwPtrWords(ref, ws) {
+  if ((ws === null)) {
+    return ref;
+  } else {
+    const bn = head(head(ws));
+    const ins = tail(head(ws));
+    const ni = xaAirMkInst(
+      xaAirInstDsts(ins),
+      "l.shl",
+      [xaBeLeafRwArg(ins, 0n), [sym("imm-i"), 3n]],
+      null,
+      xaAirInstSrc(ins),
+      null
+    );
+    return xaBeLeafRwPtrWords(xaBeLeafRwReplInst(ref, bn, ins, ni), tail(ws));
+  }
+}
+
+/** True when every name of qs is a block or function parameter of type `val`. */
+function xaBeLeafRwValParamsP(ref, qs) {
+  if ((qs === null)) {
+    return true;
+  } else if (al_truthy((() => {
+    const d = xaBeLeafRwDef(ref, head(qs));
+    const b = ((pairp(d) && al_eq(tail(d), sym("param"))) ? xaBeLeafRwBlk(ref, head(d)) : null);
+    const p = (al_truthy(b) ? xaBeLeafRwFindParam(xaBeLeafRbParams(b), head(qs)) : null);
+    return (al_truthy(p) ? al_equal(al_str(xaAirVParamType(p)), "val") : null);
+  })())) {
+    return xaBeLeafRwValParamsP(ref, tail(qs));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Profitability filter of R11p, part 1: some word of ws is untagged for an address, i.e. read by `(l.shr w (i 3))`
+ * or `(l.sar w (i 3))`.
+ */
+function xaBeLeafRwPtrDerefP(ref, ws) {
+  if ((ws === null)) {
+    return null;
+  } else if (al_truthy(xaBeLeafRwUntag3P(xaBeLeafRwSites(ref, xaBeLeafRwD0(tail(head(ws))))))) {
+    return true;
+  } else {
+    return xaBeLeafRwPtrDerefP(ref, tail(ws));
+  }
+}
+
+function xaBeLeafRwUntag3P(ss) {
+  if ((ss === null)) {
+    return null;
+  } else if (al_truthy((() => {
+    const i = nth(2n, head(ss));
+    return (
+      al_eq(nth(1n, head(ss)), sym("inst"))
+        ? (
+          (al_equal(xaBeLeafRwOp(i), "l.shr") || al_equal(xaBeLeafRwOp(i), "l.sar"))
+            ? xaBeLeafRwImmP(xaBeLeafRwArg(i, 1n), 3n)
+            : null
+        )
+        : null
+    );
+  })())) {
+    return true;
+  } else {
+    return xaBeLeafRwUntag3P(tail(ss));
+  }
+}
+
+/**
+ * Profitability filter of R11p, part 2: every read of every word of ws is a right shift by 3 or a compare with an
+ * immediate, which R12 cancels or descales (an unused pointer has no words and qualifies). A pointer used only in
+ * tagged arithmetic fails both parts and keeps its tagged carrier and its exact code.
+ */
+function xaBeLeafRwPtrFreeP(ref, ws) {
+  if ((ws === null)) {
+    return true;
+  } else if (al_truthy(xaBeLeafRwPtrFreeSs(xaBeLeafRwSites(ref, xaBeLeafRwD0(tail(head(ws))))))) {
+    return xaBeLeafRwPtrFreeP(ref, tail(ws));
+  } else {
+    return null;
+  }
+}
+
+function xaBeLeafRwPtrFreeSs(ss) {
+  if ((ss === null)) {
+    return true;
+  } else if (al_truthy((() => {
+    const i = nth(2n, head(ss));
+    return (
+      al_eq(nth(1n, head(ss)), sym("inst"))
+        ? al_or(
+          (
+            (al_equal(xaBeLeafRwOp(i), "l.shr") || al_equal(xaBeLeafRwOp(i), "l.sar"))
+              ? xaBeLeafRwImmP(xaBeLeafRwArg(i, 1n), 3n)
+              : null
+          ),
+          () => (
+            al_truthy(xaBeLeafIvCmpOpP(xaBeLeafRwOp(i)))
+              ? al_or(xaBeLeafRwImmS(xaBeLeafRwArg(i, 0n)), () => xaBeLeafRwImmS(xaBeLeafRwArg(i, 1n)))
+              : null
+          )
+        )
+        : null
+    );
+  })())) {
+    return xaBeLeafRwPtrFreeSs(tail(ss));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * (R11p) `raw-ptr56` carrier transaction for a C `c-ptr` parameter pn (tag `tagged-56-ptr`): the `c-sym` entry keeps
+ * its `x >> 56 == 0` check but passes x raw instead of `x << 3`. Every read of the tagged word `(l.val.bits q)` (q the
+ * parameter or a pass-through parameter carrying it) becomes `(l.shl q (i 3))`, the same 64-bit value, and the
+ * carriers are retyped to `i64`. Any other read of the old `val` (call, store, `ret`, refinement), or failing both
+ * profitability filters, fails the transaction.
+ */
+function xaBeLeafRwR11Ptr(ref, pn) {
+  const tg = ((ref.get("tags") ?? null).get(pn) ?? null);
+  const pset = (
+    (al_equal(tg, "tagged-56-ptr") && al_truthy(xaBeLeafRwEntryPassP(ref, pn)))
+      ? xaBeLeafRwPassClosure(ref, [pn])
+      : null
+  );
+  const ws = (
+    (al_truthy(pset) && al_truthy(xaBeLeafRwValParamsP(ref, pset)))
+      ? xaBeLeafRwPtrClosure(ref, pset, pset, null)
+      : sym("fail")
+  );
+  if ((al_eq(ws, sym("fail")) ||
+    (!(al_truthy(xaBeLeafRwPtrDerefP(ref, ws)) || al_truthy(xaBeLeafRwPtrFreeP(ref, ws)))))) {
+    return sym("fail");
+  } else {
+    const r1 = xaBeLeafRwRetypeAll(xaBeLeafRwPtrWords(ref, ws), pset, "i64");
+    if ((!(al_truthy(xaBeLeafRwClosureEmptyP(r1, pset))))) {
+      return sym("fail");
+    } else {
+      return xaBeLeafRwDirty(
+        xaBeLeafRwLog(
+          mapPut(r1, "tags", mapPut((r1.get("tags") ?? null), pn, "raw-ptr56")),
+          [sym("r11"), pn, "raw-ptr56"]
+        )
+      );
+    }
+  }
+}
+
+/**
+ * `(x . a)` when w is defined by `(op x (i a))` with exactly two operands, an `i64` destination, an `i64` variable x,
+ * and `1 <= a <= amax`, else nil (a narrow shift wraps at its own width, so it never matches).
+ */
+function xaBeLeafRwShiftSrc(ref, w, op, amax) {
+  const i = xaBeLeafRwDop(ref, w, op);
+  const k = (al_truthy(i) ? xaBeLeafRwArg(i, 1n) : null);
+  const x = (al_truthy(i) ? xaBeLeafRwVname(xaBeLeafRwArg(i, 0n)) : null);
+  if ((al_truthy(x) &&
+    (xaListLen(xaAirInstArgs(i)) === 2n) &&
+    al_equal(xaBeLeafRwDty(i), "i64") &&
+    al_equal(xaBeLeafRwTy(ref, x), "i64") &&
+    pairp(k) &&
+    al_eq(head(k), sym("imm-i")) &&
+    numberp(nth(1n, k)) &&
+    (nth(1n, k) >= 1n) &&
+    (nth(1n, k) <= amax))) {
+    return cons(x, nth(1n, k));
+  } else {
+    return null;
+  }
+}
+
+/** `(x . a)` for an `i64` word `(l.shl x (i a))`, `1 <= a <= 62`, else nil. */
+function xaBeLeafRwShlSrc(ref, w) {
+  return xaBeLeafRwShiftSrc(ref, w, "l.shl", 62n);
+}
+
+/** `(x . a)` for an `i64` word `(l.sar x (i a))`, `1 <= a <= 3`, else nil. */
+function xaBeLeafRwSarSrc(ref, w) {
+  return xaBeLeafRwShiftSrc(ref, w, "l.sar", 3n);
+}
+
+/** Signed 64-bit machine word of operand o when it is an `(imm-i k)` (k reduced mod 2^64 first, Sol R4-1), else nil. */
+function xaBeLeafRwImmS(o) {
+  if ((pairp(o) && al_eq(head(o), sym("imm-i")) && numberp(nth(1n, o)))) {
+    return head(xaBeLeafIvWord(nth(1n, o)));
+  } else {
+    return null;
+  }
+}
+
+/** Shift amount of operand o when it is `(imm-i b)` with `1 <= b <= 63`, else nil. */
+function xaBeLeafRwShamt(o) {
+  if ((pairp(o) &&
+    al_eq(head(o), sym("imm-i")) &&
+    numberp(nth(1n, o)) &&
+    (nth(1n, o) >= 1n) &&
+    (nth(1n, o) <= 63n))) {
+    return nth(1n, o);
+  } else {
+    return null;
+  }
+}
+
+/** True when the signed view of x at block bn lies in [lo, hi]. */
+function xaBeLeafRwSrcInP(an, bn, x, lo, hi) {
+  const v = xaBeLeafRwAv(an, bn, [sym("var"), x]);
+  return (
+    al_bool((!(al_eq(v, sym("bot"))))) &&
+    (al_bool((xaBeLeafIvLo(v) >= lo)) && al_bool((xaBeLeafIvHi(v) <= hi)))
+  );
+}
+
+/**
+ * Descaled compare operand of o for R12 at shift a: `(src . (var x))` for a word `(l.shl x (i a))` with x in
+ * `[lo, 2^(63-a) - 1]` at bn; for an immediate, its signed 64-bit word s (and `s >= 0` for an unsigned compare, lo = 0,
+ * where the unsigned word then equals s) divided by 2^a under rounding rd: 'exact (s must be a multiple), 'floor or
+ * 'ceil, giving `(imm . (imm-i k'))`; else nil.
+ */
+function xaBeLeafRwR12Opnd(ref, an, bn, o, a, lo, rd) {
+  const xs = xaBeLeafRwShlSrc(ref, xaBeLeafRwVname(o));
+  const m = xaBeLeafIvPow2(a);
+  const sw = xaBeLeafRwImmS(o);
+  if ((al_truthy(xs) &&
+    (tail(xs) === a) &&
+    al_truthy(xaBeLeafRwSrcInP(an, bn, head(xs), lo, (xaBeLeafIvPow2(al_wrap((63n - a))) - 1n))))) {
+    return cons(sym("src"), [sym("var"), head(xs)]);
+  } else if (((sw === null) || ((lo >= 0n) && (sw < 0n)))) {
+    return null;
+  } else if (al_eq(rd, sym("floor"))) {
+    return cons(sym("imm"), [sym("imm-i"), xaBeLeafIvFdiv(sw, m)]);
+  } else if (al_eq(rd, sym("ceil"))) {
+    return cons(sym("imm"), [sym("imm-i"), (0n - xaBeLeafIvFdiv((0n - sw), m))]);
+  } else if ((al_mod(sw, m) === 0n)) {
+    return cons(sym("imm"), [sym("imm-i"), al_div(sw, m)]);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Rounding of an immediate compared against a shift word x * 2^a under compare op, with the immediate on the right
+ * (`x*2^a op k`) when right-p, else on the left (`k op x*2^a`): `x*2^a < k` iff `x < ceil(k/2^a)`, `x*2^a <= k` iff
+ * `x <= floor(k/2^a)`, and symmetrically; equality needs an exact multiple.
+ */
+function xaBeLeafRwR12Round(op, rightP) {
+  if ((al_equal(op, "l.eq") || al_equal(op, "l.ne"))) {
+    return sym("exact");
+  } else if (al_truthy(xaBeX64LeafInP(op, ["l.lt", "l.ult", "l.ge", "l.uge"]))) {
+    if (al_truthy(rightP)) {
+      return sym("ceil");
+    } else {
+      return sym("floor");
+    }
+  } else {
+    if (al_truthy(rightP)) {
+      return sym("floor");
+    } else {
+      return sym("ceil");
+    }
+  }
+}
+
+/** True when every variable operand of os has AIR type `i64`. */
+function xaBeLeafRwI64OpndsP(ref, os) {
+  if ((os === null)) {
+    return true;
+  } else if ((al_truthy(xaBeLeafRwVname(head(os))) &&
+    (!(al_equal(xaBeLeafRwTy(ref, xaBeLeafRwVname(head(os))), "i64"))))) {
+    return null;
+  } else {
+    return xaBeLeafRwI64OpndsP(ref, tail(os));
+  }
+}
+
+/** Shift a of the first shift-word operand of a compare, or nil. */
+function xaBeLeafRwR12CmpA(ref, os) {
+  if ((os === null)) {
+    return null;
+  } else if (al_truthy(xaBeLeafRwShlSrc(ref, xaBeLeafRwVname(head(os))))) {
+    return tail(xaBeLeafRwShlSrc(ref, xaBeLeafRwVname(head(os))));
+  } else {
+    return xaBeLeafRwR12CmpA(ref, tail(os));
+  }
+}
+
+/**
+ * R12's in-place rewrites (shift cancellation and compare descale) keep the cached interval analysis: each preserves
+ * the value of every surviving SSA name (and the truth of every rewritten compare) and creates no name, so the
+ * analysis of the earlier program stays a sound over-approximation of the new one. The distribution rewrite creates a
+ * name and dirties the analysis, and `xa-be-leaf-rw-fresh` never hands out a name the cached analysis still knows (a
+ * name deleted since the last analysis keeps its old interval there). Search and replay both reuse the analysis computed
+ * at the last dirtying step, so they decide identically.
+ */
+function xaBeLeafRwKeepAn(ref) {
+  return ref;
+}
+
+/** Replace nm's defining instruction ins (in bn) by `(= (nm i64) (op (var x) (i k)))`, or by x itself when k is 0. */
+function xaBeLeafRwR12Set(ref, bn, ins, nm, op, x, k) {
+  return xaBeLeafRwKeepAn((
+    (k === 0n)
+      ? xaBeLeafRwDelDef(xaBeLeafRwSubst(ref, nm, [sym("var"), x]), nm, sym("r12"))
+      : xaBeLeafRwLog(
+        xaBeLeafRwReplInst(
+          ref,
+          bn,
+          ins,
+          xaAirMkInst(
+            xaAirInstDsts(ins),
+            op,
+            [[sym("var"), x], [sym("imm-i"), k]],
+            null,
+            xaAirInstSrc(ins),
+            null
+          )
+        ),
+        [sym("r12"), bn, nm]
+      )
+  ));
+}
+
+/**
+ * Shift-distribution operand of o at shift a for R12: `(var x)` for a single-use word `(l.shl x (i a))`, `(i k/2^a)`
+ * for an immediate multiple of 2^a, else nil.
+ */
+function xaBeLeafRwR12Dopnd(ref, o, a) {
+  const xs = xaBeLeafRwShlSrc(ref, xaBeLeafRwVname(o));
+  if ((al_truthy(xs) && (tail(xs) === a) && (xaBeLeafRwNuses(ref, xaBeLeafRwVname(o)) === 1n))) {
+    return [sym("var"), head(xs)];
+  } else if ((al_truthy(xaBeLeafRwImmS(o)) && (al_mod(xaBeLeafRwImmS(o), xaBeLeafIvPow2(a)) === 0n))) {
+    return [sym("imm-i"), al_div(xaBeLeafRwImmS(o), xaBeLeafIvPow2(a))];
+  } else {
+    return null;
+  }
+}
+
+/** True when every read of nm is an instruction `(l.sar nm (i a))` or `(l.shr nm (i a))`. */
+function xaBeLeafRwSarAUsesP(ss, nm, a) {
+  if ((ss === null)) {
+    return true;
+  } else if (al_truthy((() => {
+    const i = nth(2n, head(ss));
+    return (
+      al_eq(nth(1n, head(ss)), sym("inst"))
+        ? (
+          (al_equal(xaBeLeafRwOp(i), "l.sar") || al_equal(xaBeLeafRwOp(i), "l.shr"))
+            ? (
+              al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(i, 0n), nm))
+                ? xaBeLeafRwImmP(xaBeLeafRwArg(i, 1n), a)
+                : null
+            )
+            : null
+        )
+        : null
+    );
+  })())) {
+    return xaBeLeafRwSarAUsesP(tail(ss), nm, a);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * (R12, distribution) `(l.add|l.sub w0 w1)` over shift words `(l.shl x (i a))` (single-use) and immediate multiples
+ * of 2^a, read only by right shifts by a, becomes `t = (op x0 x1)` then `(l.shl t (i a))`: `x0 * 2^a +/- x1 * 2^a` is
+ * `(x0 +/- x1) * 2^a` modulo 2^64, so the value is unchanged and the right shifts can then cancel on t.
+ */
+function xaBeLeafRwR12Dist(ref, bn, ins, nm, op) {
+  const a = xaBeLeafRwR12CmpA(ref, xaAirInstArgs(ins));
+  const p = (al_truthy(a) ? xaBeLeafRwR12Dopnd(ref, xaBeLeafRwArg(ins, 0n), a) : null);
+  const q = (al_truthy(a) ? xaBeLeafRwR12Dopnd(ref, xaBeLeafRwArg(ins, 1n), a) : null);
+  const ss = xaBeLeafRwSites(ref, nm);
+  if (((p === null) || (q === null) || (!pairp(ss)) || (!(al_truthy(xaBeLeafRwSarAUsesP(ss, nm, a)))))) {
+    return sym("fail");
+  } else {
+    const fr = xaBeLeafRwFresh(ref, (nm + "_r12t"));
+    const tn = head(fr);
+    return xaBeLeafRwDirty(
+      xaBeLeafRwLog(
+        xaBeLeafRwReplInstMany(
+          tail(fr),
+          bn,
+          ins,
+          [
+            xaBeLeafRwMk(tn, "i64", op, [p, q]),
+            xaAirMkInst(
+              xaAirInstDsts(ins),
+              "l.shl",
+              [[sym("var"), tn], [sym("imm-i"), a]],
+              null,
+              xaAirInstSrc(ins),
+              null
+            )
+          ]
+        ),
+        [sym("r12"), bn, nm]
+      )
+    );
+  }
+}
+
+/**
+ * (R12) Exact shift-pair cancellation on `i64` words (Tier-1 untagging). With `w = (l.shl x (i a))`:
+ * `(l.sar w (i b))` for x in `[-2^(63-a), 2^(63-a) - 1]`, or `(l.shr w (i b))` for x in `[0, 2^(63-a) - 1]`, never
+ * drops a bit of x, so it equals `x` (a = b), `(l.shl x (i a-b))` (a > b), or `(op x (i b-a))` (a < b). With
+ * `w = (l.sar x (i a))`, `a <= 3`, and x proven `Z` (low 3 bits zero), `(l.shl w (i b))` equals `x`, `(l.shl x (i b-a))`,
+ * or `(l.sar x (i a-b))`. A compare of `(l.shl x (i a))` words (one shared a, all `i64`) and immediates equals the
+ * compare of the sources and the immediates' signed 64-bit words divided by 2^a (exactly for `l.eq`/`l.ne`, else
+ * rounded toward the side that keeps the order: `x*2^a < k` iff `x < ceil(k/2^a)`) when every source lies in
+ * `[-2^(63-a), 2^(63-a) - 1]` (unsigned compares: `[0, 2^(63-a) - 1]` and immediate words `>= 0`), because
+ * `x -> x * 2^a` is then exact and strictly monotonic in both views.
+ */
+function xaBeLeafRwR12(ref, nm) {
+  const ra = xaBeLeafRwAn(ref);
+  const ref1 = head(ra);
+  const an = tail(ra);
+  const d = (al_eq(an, sym("fail")) ? null : xaBeLeafRwDef(ref1, nm));
+  const ins = ((pairp(d) && (!(al_eq(tail(d), sym("param"))))) ? tail(d) : null);
+  const bn = (al_truthy(ins) ? head(d) : null);
+  const op = (al_truthy(ins) ? xaBeLeafRwOp(ins) : "");
+  const two = (
+    al_truthy(ins)
+      ? (
+        al_bool((xaListLen(xaAirInstArgs(ins)) === 2n)) &&
+        al_equal(xaBeLeafRwDty(ins), (al_truthy(xaBeLeafIvCmpOpP(op)) ? "b1" : "i64"))
+      )
+      : null
+  );
+  const b = (al_truthy(two) ? xaBeLeafRwShamt(xaBeLeafRwArg(ins, 1n)) : null);
+  const w = (al_truthy(two) ? xaBeLeafRwVname(xaBeLeafRwArg(ins, 0n)) : null);
+  if ((al_truthy(b) &&
+    al_truthy(w) &&
+    (al_equal(op, "l.sar") || al_equal(op, "l.shr")) &&
+    al_truthy(xaBeLeafRwShlSrc(ref1, w)))) {
+    const xs = xaBeLeafRwShlSrc(ref1, w);
+    const x = head(xs);
+    const a = tail(xs);
+    const hi = (xaBeLeafIvPow2(al_wrap((63n - a))) - 1n);
+    if ((!(al_truthy(xaBeLeafRwSrcInP(an, bn, x, (al_equal(op, "l.sar") ? (0n - xaBeLeafIvPow2(al_wrap((63n - a)))) : 0n), hi))))) {
+      return sym("fail");
+    } else if ((a >= b)) {
+      return xaBeLeafRwR12Set(ref1, bn, ins, nm, "l.shl", x, al_wrap((a - b)));
+    } else {
+      return xaBeLeafRwR12Set(ref1, bn, ins, nm, op, x, al_wrap((b - a)));
+    }
+  } else if ((al_truthy(b) && al_truthy(w) && al_equal(op, "l.shl") && al_truthy(xaBeLeafRwSarSrc(ref1, w)))) {
+    const xs = xaBeLeafRwSarSrc(ref1, w);
+    const x = head(xs);
+    const a = tail(xs);
+    const v = xaBeLeafRwAv(an, bn, [sym("var"), x]);
+    if ((al_eq(v, sym("bot")) || (!al_truthy(xaBeLeafIvZ(v))))) {
+      return sym("fail");
+    } else if ((b >= a)) {
+      return xaBeLeafRwR12Set(ref1, bn, ins, nm, "l.shl", x, al_wrap((b - a)));
+    } else {
+      return xaBeLeafRwR12Set(ref1, bn, ins, nm, "l.sar", x, al_wrap((a - b)));
+    }
+  } else if ((al_truthy(two) &&
+    (al_equal(op, "l.add") || al_equal(op, "l.sub")) &&
+    al_truthy(xaBeLeafRwR12CmpA(ref1, xaAirInstArgs(ins))))) {
+    return xaBeLeafRwR12Dist(ref1, bn, ins, nm, op);
+  } else if ((al_truthy(two) &&
+    al_truthy(xaBeLeafIvCmpOpP(op)) &&
+    al_truthy(xaBeLeafRwR12CmpA(ref1, xaAirInstArgs(ins))) &&
+    al_truthy(xaBeLeafRwI64OpndsP(ref1, xaAirInstArgs(ins))))) {
+    const a = xaBeLeafRwR12CmpA(ref1, xaAirInstArgs(ins));
+    const lo = (
+      al_truthy(xaBeX64LeafInP(op, ["l.ult", "l.ule", "l.ugt", "l.uge"]))
+        ? 0n
+        : (0n - xaBeLeafIvPow2(al_wrap((63n - a))))
+    );
+    const p = xaBeLeafRwR12Opnd(ref1, an, bn, xaBeLeafRwArg(ins, 0n), a, lo, xaBeLeafRwR12Round(op, null));
+    const q = xaBeLeafRwR12Opnd(ref1, an, bn, xaBeLeafRwArg(ins, 1n), a, lo, xaBeLeafRwR12Round(op, true));
+    if ((al_truthy(p) && al_truthy(q) && (al_eq(head(p), sym("src")) || al_eq(head(q), sym("src"))))) {
+      return xaBeLeafRwKeepAn(xaBeLeafRwLog(
+        xaBeLeafRwReplInst(
+          ref1,
+          bn,
+          ins,
+          xaAirMkInst(
+            xaAirInstDsts(ins),
+            xaAirInstOp(ins),
+            [tail(p), tail(q)],
+            xaAirInstFacts(ins),
+            xaAirInstSrc(ins),
+            xaAirInstAttrs(ins)
+          )
+        ),
+        [sym("r12"), bn, nm]
+      ));
+    } else {
+      return sym("fail");
+    }
+  } else {
+    return sym("fail");
+  }
+}
+
+/** True when operand o is an `(imm-i k)` whose signed 64-bit word is a multiple of 8. */
+function xaBeLeafRwImm8P(o) {
+  return (al_truthy(xaBeLeafRwImmS(o)) ? al_bool((al_mod(xaBeLeafRwImmS(o), 8n) === 0n)) : null);
+}
+
+/** `(y . c)` when ins is `(l.add y (i c))`, `(l.add (i c) y)`, or `(l.sub y (i -c))` on `i64` with c a multiple of 8. */
+function xaBeLeafRwIv8Step(ins) {
+  const op = xaBeLeafRwOp(ins);
+  const as = xaAirInstArgs(ins);
+  const a0 = (pairp(as) ? head(as) : null);
+  const a1 = ((pairp(as) && pairp(tail(as))) ? nth(1n, as) : null);
+  if (((!(al_equal(xaBeLeafRwDty(ins), "i64"))) || (!(xaListLen(as) === 2n)))) {
+    return null;
+  } else if ((al_equal(op, "l.add") && al_truthy(xaBeLeafRwVname(a0)) && al_truthy(xaBeLeafRwImm8P(a1)))) {
+    return cons(xaBeLeafRwVname(a0), xaBeLeafRwImmS(a1));
+  } else if ((al_equal(op, "l.add") && al_truthy(xaBeLeafRwVname(a1)) && al_truthy(xaBeLeafRwImm8P(a0)))) {
+    return cons(xaBeLeafRwVname(a1), xaBeLeafRwImmS(a0));
+  } else if ((al_equal(op, "l.sub") && al_truthy(xaBeLeafRwVname(a0)) && al_truthy(xaBeLeafRwImm8P(a1)))) {
+    return cons(xaBeLeafRwVname(a0), (0n - xaBeLeafRwImmS(a1)));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Closure state `(seen adds params consumers)` of R13 from the worklist: member block parameters `(bn . j)` (non-entry,
+ * `i64`) whose every incoming argument is a member, an immediate multiple of 8, or a word `(l.shl x (i 3))` with x in
+ * `[-2^60, 2^60 - 1]`; member steps `(bn . ins)` (`l.add`/`l.sub` by a multiple of 8 of a member, proven free of signed
+ * overflow); and consumers `(l.sar m (i 3))`. Every other read of a member fails ('fail).
+ */
+function xaBeLeafRwIv8Close(ref, an, work, st, fuel) {
+  if ((work === null)) {
+    return st;
+  } else if ((fuel <= 0n)) {
+    return sym("fail");
+  } else if ((nth(0n, st)).has(head(work))) {
+    return xaBeLeafRwIv8Close(ref, an, tail(work), st, fuel);
+  } else {
+    const n = head(work);
+    const st1 = [mapPut(nth(0n, st), n, true), nth(1n, st), nth(2n, st), nth(3n, st)];
+    const r = xaBeLeafRwIv8Def(ref, an, n, st1);
+    if (al_eq(r, sym("fail"))) {
+      return sym("fail");
+    } else {
+      const u = xaBeLeafRwIv8Uses(ref, n, xaBeLeafRwSites(ref, n), head(r), tail(r));
+      if (al_eq(u, sym("fail"))) {
+        return sym("fail");
+      } else {
+        return xaBeLeafRwIv8Close(ref, an, xaAppendFast(head(u), tail(work)), tail(u), al_wrap((fuel - 1n)));
+      }
+    }
+  }
+}
+
+/** Definition obligations of member n: `(new-work . st)` or 'fail. */
+function xaBeLeafRwIv8Def(ref, an, n, st) {
+  const d = xaBeLeafRwDef(ref, n);
+  if ((d === null)) {
+    return sym("fail");
+  } else if (al_eq(tail(d), sym("param"))) {
+    const bn = head(d);
+    const b = xaBeLeafRwBlk(ref, bn);
+    const ps = xaBeLeafRbParams(b);
+    const j = xaBeLeafRwPidx(ps, n, 0n);
+    const p = (al_truthy(j) ? nth(j, ps) : null);
+    if (((j === null) ||
+      al_equal(bn, head((ref.get("order") ?? null))) ||
+      (!(al_equal(al_str(xaAirVParamType(p)), "i64"))))) {
+      return sym("fail");
+    } else {
+      const w = xaBeLeafRwIv8Ins(ref, an, xaBeLeafRwRefsTo(ref, bn), j, null);
+      if (al_eq(w, sym("fail"))) {
+        return sym("fail");
+      } else {
+        return cons(w, [nth(0n, st), nth(1n, st), cons(cons(bn, j), nth(2n, st)), nth(3n, st)]);
+      }
+    }
+  } else {
+    const bn = head(d);
+    const ins = tail(d);
+    const yc = xaBeLeafRwIv8Step(ins);
+    const v = (al_truthy(yc) ? xaBeLeafRwAv(an, bn, [sym("var"), head(yc)]) : sym("bot"));
+    if ((al_eq(v, sym("bot")) ||
+      ((xaBeLeafIvLo(v) + tail(yc)) < xaBeLeafIvSmin()) ||
+      ((xaBeLeafIvHi(v) + tail(yc)) > xaBeLeafIvSmax()))) {
+      return sym("fail");
+    } else {
+      return cons([head(yc)], [nth(0n, st), cons(cons(bn, ins), nth(1n, st)), nth(2n, st), nth(3n, st)]);
+    }
+  }
+}
+
+/** Incoming arguments at position j over the references rs `(pbn slot args)`: member names to visit, or 'fail. */
+function xaBeLeafRwIv8Ins(ref, an, rs, j, acc) {
+  if ((rs === null)) {
+    return acc;
+  } else {
+    const a = nth(j, nth(2n, head(rs)));
+    const y = xaBeLeafRwVname(a);
+    const xs = (al_truthy(y) ? xaBeLeafRwShlSrc(ref, y) : null);
+    if (al_truthy(xaBeLeafRwImm8P(a))) {
+      return xaBeLeafRwIv8Ins(ref, an, tail(rs), j, acc);
+    } else if ((al_truthy(xs) &&
+      (tail(xs) === 3n) &&
+      al_truthy(xaBeLeafRwSrcInP(an, nth(0n, head(rs)), head(xs), (0n - xaBeLeafIvPow2(60n)), (xaBeLeafIvPow2(60n) - 1n))))) {
+      return xaBeLeafRwIv8Ins(ref, an, tail(rs), j, acc);
+    } else if ((al_truthy(y) && (!al_truthy(xs)))) {
+      return xaBeLeafRwIv8Ins(ref, an, tail(rs), j, cons(y, acc));
+    } else {
+      return sym("fail");
+    }
+  }
+}
+
+/** Read obligations of member n over its sites ss: `(new-work . st)` or 'fail. */
+function xaBeLeafRwIv8Uses(ref, n, ss, work, st) {
+  if ((ss === null)) {
+    return cons(work, st);
+  } else {
+    const s = head(ss);
+    const ins = nth(2n, s);
+    const op = (al_eq(nth(1n, s), sym("inst")) ? xaBeLeafRwOp(ins) : "");
+    if ((al_equal(op, "l.sar") &&
+      al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(ins, 0n), n)) &&
+      al_truthy(xaBeLeafRwImmP(xaBeLeafRwArg(ins, 1n), 3n)) &&
+      (xaListLen(xaAirInstArgs(ins)) === 2n) &&
+      al_equal(xaBeLeafRwDty(ins), "i64"))) {
+      return xaBeLeafRwIv8Uses(ref, n, tail(ss), work, [nth(0n, st), nth(1n, st), nth(2n, st), cons(xaBeLeafRwD0(ins), nth(3n, st))]);
+    } else if ((al_equal(op, "l.add") &&
+      al_truthy(xaBeLeafRwIv8Step(ins)) &&
+      al_equal(head(xaBeLeafRwIv8Step(ins)), n) &&
+      (xaBeLeafRwCountOps(xaAirInstArgs(ins), n, 0n) === 1n))) {
+      return xaBeLeafRwIv8Uses(ref, n, tail(ss), cons(xaBeLeafRwD0(ins), work), st);
+    } else if ((al_equal(op, "l.sub") &&
+      al_truthy(xaBeLeafRwIv8Step(ins)) &&
+      al_truthy(xaBeLeafRwVarP(xaBeLeafRwArg(ins, 0n), n)))) {
+      return xaBeLeafRwIv8Uses(ref, n, tail(ss), cons(xaBeLeafRwD0(ins), work), st);
+    } else if ((al_eq(nth(1n, s), sym("term")) &&
+      (xaBeLeafRwCountOps(xaAirTermArgs(ins), n, 0n) === xaBeLeafRwCountRefArgs(xaBeLeafIvTermRefs(ins), n, 0n)))) {
+      return xaBeLeafRwIv8Uses(ref, n, tail(ss), xaBeLeafRwIv8Targets(ref, xaBeLeafIvTermRefs(ins), n, work), st);
+    } else {
+      return sym("fail");
+    }
+  }
+}
+
+/** Parameter names receiving n through the block references rs. */
+function xaBeLeafRwIv8Targets(ref, rs, n, acc) {
+  if ((rs === null)) {
+    return acc;
+  } else {
+    return xaBeLeafRwIv8Targets(ref, tail(rs), n, xaBeLeafRwIv8TgtPs(nth(2n, head(rs)), xaBeLeafRbParams(xaBeLeafRwBlk(ref, nth(1n, head(rs)))), n, acc));
+  }
+}
+
+function xaBeLeafRwIv8TgtPs(as, ps, n, acc) {
+  if (((as === null) || (ps === null))) {
+    return acc;
+  } else if (al_truthy(xaBeLeafRwVarP(head(as), n))) {
+    return xaBeLeafRwIv8TgtPs(tail(as), tail(ps), n, cons(head(head(ps)), acc));
+  } else {
+    return xaBeLeafRwIv8TgtPs(tail(as), tail(ps), n, acc);
+  }
+}
+
+/** Descaled incoming argument: `(i k/8)` for `(i k)`, x for a word `(l.shl x (i 3))`, else unchanged. */
+function xaBeLeafRwIv8Arg(ref, a) {
+  const xs = (al_truthy(xaBeLeafRwVname(a)) ? xaBeLeafRwShlSrc(ref, xaBeLeafRwVname(a)) : null);
+  if (al_truthy(xaBeLeafRwImm8P(a))) {
+    return [sym("imm-i"), al_div(xaBeLeafRwImmS(a), 8n)];
+  } else if ((al_truthy(xs) && (tail(xs) === 3n))) {
+    return [sym("var"), head(xs)];
+  } else {
+    return a;
+  }
+}
+
+function xaBeLeafRwIv8Nth(ref, xs, j, acc) {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else if ((j === 0n)) {
+    return xaRevPrepend(acc, cons(xaBeLeafRwIv8Arg(ref, head(xs)), tail(xs)));
+  } else {
+    return xaBeLeafRwIv8Nth(ref, tail(xs), al_wrap((j - 1n)), cons(head(xs), acc));
+  }
+}
+
+function xaBeLeafRwIv8Ops(ref, os, bn, j, acc) {
+  if ((os === null)) {
+    return reverse(acc);
+  } else if ((pairp(head(os)) && al_eq(head(head(os)), sym("blk-ref")) && al_equal(nth(1n, head(os)), bn))) {
+    return xaBeLeafRwIv8Ops(ref, tail(os), bn, j, cons([sym("blk-ref"), bn, xaBeLeafRwIv8Nth(ref, nth(2n, head(os)), j, null)], acc));
+  } else if ((pairp(head(os)) &&
+    al_eq(head(head(os)), sym("sw-arm")) &&
+    pairp(nth(2n, head(os))) &&
+    al_equal(nth(1n, nth(2n, head(os))), bn))) {
+    return xaBeLeafRwIv8Ops(ref, tail(os), bn, j, cons(
+      [
+        sym("sw-arm"),
+        nth(1n, head(os)),
+        [sym("blk-ref"), bn, xaBeLeafRwIv8Nth(ref, nth(2n, nth(2n, head(os))), j, null)]
+      ],
+      acc
+    ));
+  } else {
+    return xaBeLeafRwIv8Ops(ref, tail(os), bn, j, cons(head(os), acc));
+  }
+}
+
+/** Descale argument j of every reference to member parameter block bn (over its predecessors pns). */
+function xaBeLeafRwIv8Edges(ref, pns, bn, j) {
+  if ((pns === null)) {
+    return ref;
+  } else {
+    const tm = xaBeLeafRbTerm(xaBeLeafRwBlk(ref, head(pns)));
+    return xaBeLeafRwIv8Edges(xaBeLeafRwSetTerm(
+      ref,
+      head(pns),
+      xaAirMkTerm(
+        xaAirTermOp(tm),
+        xaBeLeafRwIv8Ops(ref, xaAirTermArgs(tm), bn, j, null),
+        xaAirTermSrc(tm),
+        xaAirTermAttrs(tm)
+      )
+    ), tail(pns), bn, j);
+  }
+}
+
+function xaBeLeafRwIv8Params(ref, ps) {
+  if ((ps === null)) {
+    return ref;
+  } else {
+    const bn = head(head(ps));
+    const pr = (ref.get("preds") ?? null);
+    const pns = (pr.has(bn) ? mapKeys((pr.get(bn) ?? null)) : null);
+    return xaBeLeafRwIv8Params(xaBeLeafRwIv8Edges(ref, pns, bn, tail(head(ps))), tail(ps));
+  }
+}
+
+function xaBeLeafRwIv8Adds(ref, as) {
+  if ((as === null)) {
+    return ref;
+  } else {
+    const bn = head(head(as));
+    const ins = tail(head(as));
+    const nas = xaBeLeafRwIv8OpsImm(xaAirInstArgs(ins), null);
+    return xaBeLeafRwIv8Adds(xaBeLeafRwReplInst(
+      ref,
+      bn,
+      ins,
+      xaAirMkInst(xaAirInstDsts(ins), xaAirInstOp(ins), nas, null, xaAirInstSrc(ins), null)
+    ), tail(as));
+  }
+}
+
+function xaBeLeafRwIv8OpsImm(os, acc) {
+  if ((os === null)) {
+    return reverse(acc);
+  } else if (al_truthy(xaBeLeafRwImm8P(head(os)))) {
+    return xaBeLeafRwIv8OpsImm(tail(os), cons([sym("imm-i"), al_div(xaBeLeafRwImmS(head(os)), 8n)], acc));
+  } else {
+    return xaBeLeafRwIv8OpsImm(tail(os), cons(head(os), acc));
+  }
+}
+
+function xaBeLeafRwIv8Cons(ref, cs) {
+  if ((cs === null)) {
+    return ref;
+  } else {
+    const ins = xaBeLeafRwDinst(ref, head(cs));
+    const m = xaBeLeafRwArg(ins, 0n);
+    return xaBeLeafRwIv8Cons(xaBeLeafRwDelDef(xaBeLeafRwSubst(ref, head(cs), m), head(cs), sym("r13")), tail(cs));
+  }
+}
+
+/**
+ * (R13) Descale a scaled `i64` induction network seeded at block parameter q: every member m is a multiple of 8 whose
+ * only non-member reads are `(l.sar m (i 3))`. Each member is replaced by `sar(m, 3)` in place: parameters keep their
+ * names, entering immediates k become k/8, entering `(l.shl x (i 3))` words become x, steps `m +/- c` become `m +/- c/8`
+ * (exact because the old step is proven free of signed overflow), and every `(l.sar m (i 3))` read takes m directly.
+ */
+function xaBeLeafRwR13(ref, q) {
+  const ra = xaBeLeafRwAn(ref);
+  const ref1 = head(ra);
+  const an = tail(ra);
+  const st = (
+    al_eq(an, sym("fail"))
+      ? sym("fail")
+      : xaBeLeafRwIv8Close(ref1, an, [q], [new Map(), null, null, null], 64n)
+  );
+  if ((al_eq(st, sym("fail")) || (nth(3n, st) === null) || (nth(2n, st) === null))) {
+    return sym("fail");
+  } else {
+    const r1 = xaBeLeafRwIv8Params(ref1, nth(2n, st));
+    const r2 = xaBeLeafRwIv8Adds(r1, nth(1n, st));
+    const r3 = xaBeLeafRwIv8Cons(r2, nth(3n, st));
+    return xaBeLeafRwDirty(xaBeLeafRwLog(r3, [sym("r13"), q]));
   }
 }
 

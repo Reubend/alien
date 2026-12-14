@@ -1454,10 +1454,17 @@ func xaBeX64LeafChkLoopTd(params any, pos any, gi any, win64P any, useBias any, 
 					useBias,
 					__th_6,
 				)
-			} else if (alEqual(fty, "u64") || alEqual(fty, "c-ptr") || alEqual(fty, "leaf-ptr56")) {
+			} else if (alEqual(fty, "u64") ||
+				alEqual(fty, "c-ptr") ||
+				alEqual(fty, "leaf-ptr56") ||
+				alEqual(fty, "leaf-rawptr56")) {
 				__th_1 := acc
 				__th_2 := alCons([]any{1, 0, reg}, __th_1)
-				__th_3 := alCons([]any{35, 0, func() any { if alEqual(fty, "leaf-ptr56") { return 56 }; return 60 }()}, __th_2)
+				__th_3 := alCons([]any{
+					35,
+					0,
+					func() any { if (alEqual(fty, "leaf-ptr56") || alEqual(fty, "leaf-rawptr56")) { return 56 }; return 60 }(),
+				}, __th_2)
 				__th_4 := alCons([]any{25, 11, 0}, __th_3)
 				return xaBeX64LeafChkLoopTd(
 					alTail(params),
@@ -1506,8 +1513,15 @@ func xaBeX64LeafChkI64OrLoop(params any, gi any, seenI64 any, acc any) any {
 			if (alEqual(fty, "i64") || alEqual(fty, "int")) {
 				a1 := func() any { if alTruthy(seenI64) { return alCons([]any{25, 0, 9}, alCons([]any{148, 9, reg, 10, 0, 0}, acc)) }; return alCons([]any{148, 0, reg, 10, 0, 0}, acc) }()
 				return xaBeX64LeafChkI64OrLoop(alTail(params), alWrap((gi + 1)), true, a1)
-			} else if (alEqual(fty, "u64") || alEqual(fty, "c-ptr") || alEqual(fty, "leaf-ptr56")) {
-				a1 := alCons([]any{25, 11, 9}, alCons([]any{35, 9, func() any { if alEqual(fty, "leaf-ptr56") { return 56 }; return 60 }()}, alCons([]any{1, 9, reg}, acc)))
+			} else if (alEqual(fty, "u64") ||
+				alEqual(fty, "c-ptr") ||
+				alEqual(fty, "leaf-ptr56") ||
+				alEqual(fty, "leaf-rawptr56")) {
+				a1 := alCons([]any{25, 11, 9}, alCons([]any{
+					35,
+					9,
+					func() any { if (alEqual(fty, "leaf-ptr56") || alEqual(fty, "leaf-rawptr56")) { return 56 }; return 60 }(),
+				}, alCons([]any{1, 9, reg}, acc)))
 				return xaBeX64LeafChkI64OrLoop(alTail(params), alWrap((gi + 1)), seenI64, a1)
 			} else {
 				return xaBeX64LeafChkI64OrLoop(alTail(params), alWrap((gi + 1)), seenI64, acc)
@@ -1595,7 +1609,7 @@ func xaBeX64LeafTagArgsTd(params any, pos any, gi any, fi any, win64P any, acc a
 					alEqual(fty, "c-ptr") ||
 					alEqual(fty, "leaf-ptr56")) {
 					return alCons([]any{34, reg, 3}, a0)
-				} else if alEqual(fty, "leaf-raw64") {
+				} else if (alEqual(fty, "leaf-raw64") || alEqual(fty, "leaf-rawptr56")) {
 					return a0
 				} else if alEqual(fty, "leaf-rawbool") {
 					__th_1 := a0

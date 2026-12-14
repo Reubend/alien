@@ -255,6 +255,8 @@ func xaBeLeafIvSeed(_ tag: Any?) -> Any? {
         return xaBeLeafIvNorm(0, xaBeLeafIvPow2(35) - 8, 0, xaBeLeafIvUmax(), true)
     } else if tag == "raw-u64-mod" {
         return xaBeLeafIvTop()
+    } else if tag == "raw-ptr56" {
+        return xaBeLeafIvNorm(0, xaBeLeafIvPow2(56) - 1, 0, xaBeLeafIvPow2(56) - 1, nil)
     } else if tag == "raw-bool" {
         return xaBeLeafIvNorm(0, 1, 0, 1, nil)
     } else {

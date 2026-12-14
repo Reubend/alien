@@ -1186,10 +1186,16 @@ def xa_be_x64_leaf_chk_loop_td(params, pos, gi, win64_p, use_bias, acc):
                 __th_5 = cons([27, 0, reg], __th_4)
                 __th_6 = cons([25, 11, 0], __th_5)
                 return xa_be_x64_leaf_chk_loop_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), win64_p, use_bias, __th_6)
-            elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr") or al_equal(fty, "leaf-ptr56")):
+            elif (al_equal(fty, "u64") or
+                al_equal(fty, "c-ptr") or
+                al_equal(fty, "leaf-ptr56") or
+                al_equal(fty, "leaf-rawptr56")):
                 __th_1 = acc
                 __th_2 = cons([1, 0, reg], __th_1)
-                __th_3 = cons([35, 0, (56 if al_equal(fty, "leaf-ptr56") else 60)], __th_2)
+                __th_3 = cons(
+                    [35, 0, (56 if (al_equal(fty, "leaf-ptr56") or al_equal(fty, "leaf-rawptr56")) else 60)],
+                    __th_2
+                )
                 __th_4 = cons([25, 11, 0], __th_3)
                 return xa_be_x64_leaf_chk_loop_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), win64_p, use_bias, __th_4)
             else:
@@ -1225,10 +1231,16 @@ def xa_be_x64_leaf_chk_i64_or_loop(params, gi, seen_i64, acc):
                     else cons([148, 0, reg, 10, 0, 0], acc)
                 )
                 return xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), True, a1)
-            elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr") or al_equal(fty, "leaf-ptr56")):
+            elif (al_equal(fty, "u64") or
+                al_equal(fty, "c-ptr") or
+                al_equal(fty, "leaf-ptr56") or
+                al_equal(fty, "leaf-rawptr56")):
                 a1 = cons(
                     [25, 11, 9],
-                    cons([35, 9, (56 if al_equal(fty, "leaf-ptr56") else 60)], cons([1, 9, reg], acc))
+                    cons(
+                        [35, 9, (56 if (al_equal(fty, "leaf-ptr56") or al_equal(fty, "leaf-rawptr56")) else 60)],
+                        cons([1, 9, reg], acc)
+                    )
                 )
                 return xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), seen_i64, a1)
             else:
@@ -1299,7 +1311,7 @@ def xa_be_x64_leaf_tag_args_td(params, pos, gi, fi, win64_p, acc):
                 al_equal(fty, "int") or
                 al_equal(fty, "u64") or
                 al_equal(fty, "c-ptr") or
-                al_equal(fty, "leaf-ptr56")) else (a0 if al_equal(fty, "leaf-raw64") else ((
+                al_equal(fty, "leaf-ptr56")) else (a0 if (al_equal(fty, "leaf-raw64") or al_equal(fty, "leaf-rawptr56")) else ((
                 lambda __th_1:
                     (
                         lambda __th_2:

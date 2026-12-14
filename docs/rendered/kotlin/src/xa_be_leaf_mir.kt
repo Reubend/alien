@@ -208,7 +208,10 @@ fun xaBeLeafTagStkSz(tag: Any?): Any? {
         }
         (member(
             tag,
-            listOf("raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr")
+            listOf(
+                "raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned",
+                "tagged-56-ptr", "raw-ptr56"
+            )
         )) != null -> {
             return 8L
         }

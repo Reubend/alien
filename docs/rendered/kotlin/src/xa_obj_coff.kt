@@ -1313,10 +1313,10 @@ fun xaBeX64LeafChkLoopTd(params: Any?, pos: Any?, gi: Any?, win64P: Any?, useBia
                     val __th_6 = Pair(listOf(25L, 11L, 0L), __th_5)
                     return xaBeX64LeafChkLoopTd(params.second, pos + 1L, gi + 1L, win64P, useBias, __th_6)
                 }
-                (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") -> {
+                (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56" || fty == "leaf-rawptr56") -> {
                     val __th_1 = acc
                     val __th_2 = Pair(listOf(1L, 0L, reg), __th_1)
-                    val __th_3 = Pair(listOf(35L, 0L, if (fty == "leaf-ptr56") 56L else 60L), __th_2)
+                    val __th_3 = Pair(listOf(35L, 0L, if (fty == "leaf-ptr56" || fty == "leaf-rawptr56") 56L else 60L), __th_2)
                     val __th_4 = Pair(listOf(25L, 11L, 0L), __th_3)
                     return xaBeX64LeafChkLoopTd(params.second, pos + 1L, gi + 1L, win64P, useBias, __th_4)
                 }
@@ -1357,8 +1357,8 @@ private fun xaBeX64LeafChkI64OrLoop(params: Any?, gi: Any?, seenI64: Any?, acc: 
                     val a1 = if (seenI64 != null) Pair(listOf(25L, 0L, 9L), Pair(listOf(148L, 9L, reg, 10L, 0L, 0L), acc)) else Pair(listOf(148L, 0L, reg, 10L, 0L, 0L), acc)
                     return xaBeX64LeafChkI64OrLoop(params.second, gi + 1L, true, a1)
                 }
-                (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") -> {
-                    val a1 = Pair(listOf(25L, 11L, 9L), Pair(listOf(35L, 9L, if (fty == "leaf-ptr56") 56L else 60L), Pair(listOf(1L, 9L, reg), acc)))
+                (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56" || fty == "leaf-rawptr56") -> {
+                    val a1 = Pair(listOf(25L, 11L, 9L), Pair(listOf(35L, 9L, if (fty == "leaf-ptr56" || fty == "leaf-rawptr56") 56L else 60L), Pair(listOf(1L, 9L, reg), acc)))
                     return xaBeX64LeafChkI64OrLoop(params.second, gi + 1L, seenI64, a1)
                 }
                 else -> {
@@ -1445,7 +1445,7 @@ fun xaBeX64LeafTagArgsTd(params: Any?, pos: Any?, gi: Any?, fi: Any?, win64P: An
                     (fty == "i64" || fty == "int" || fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") -> {
                         Pair(listOf(34L, reg, 3L), a0)
                     }
-                    fty == "leaf-raw64" -> {
+                    (fty == "leaf-raw64" || fty == "leaf-rawptr56") -> {
                         a0
                     }
                     fty == "leaf-rawbool" -> {

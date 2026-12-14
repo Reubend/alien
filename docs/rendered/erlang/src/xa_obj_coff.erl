@@ -1390,13 +1390,16 @@ xa_be_x64_leaf_chk_loop_td(Params, Pos, Gi, Win64P, UseBias, Acc) ->
                                 UseBias,
                                 _Th6
                             );
-                            false -> case ((Fty =:= "u64") orelse (Fty =:= "c-ptr") orelse (Fty =:= "leaf-ptr56")) of
+                            false -> case ((Fty =:= "u64") orelse
+                                (Fty =:= "c-ptr") orelse
+                                (Fty =:= "leaf-ptr56") orelse
+                                (Fty =:= "leaf-rawptr56")) of
                                 true -> _Th1_2 = Acc,
                                 _Th2_2 = al_cons([1, 0, Reg], _Th1_2),
                                 _Th3_2 = al_cons([
     35,
     0,
-    case (Fty =:= "leaf-ptr56") of
+    case ((Fty =:= "leaf-ptr56") orelse (Fty =:= "leaf-rawptr56")) of
         true -> 56;
         false -> 60
     end
@@ -1461,11 +1464,14 @@ xa_be_x64_leaf_chk_i64_or_loop(Params, Gi, SeenI64, Acc) ->
                             false -> al_cons([148, 0, Reg, 10, 0, 0], Acc)
                         end,
                         xa_be_x64_leaf_chk_i64_or_loop(al_cdr(Params), al_wrap((Gi + 1)), true, A1);
-                        false -> case ((Fty =:= "u64") orelse (Fty =:= "c-ptr") orelse (Fty =:= "leaf-ptr56")) of
+                        false -> case ((Fty =:= "u64") orelse
+                            (Fty =:= "c-ptr") orelse
+                            (Fty =:= "leaf-ptr56") orelse
+                            (Fty =:= "leaf-rawptr56")) of
                             true -> A1_1 = [[25, 11, 9] | [[
     35,
     9,
-    case (Fty =:= "leaf-ptr56") of
+    case ((Fty =:= "leaf-ptr56") orelse (Fty =:= "leaf-rawptr56")) of
         true -> 56;
         false -> 60
     end
@@ -1574,7 +1580,7 @@ xa_be_x64_leaf_tag_args_td(Params, Pos, Gi, Fi, Win64P, Acc) ->
                         (Fty =:= "c-ptr") orelse
                         (Fty =:= "leaf-ptr56")) of
                         true -> al_cons([34, Reg, 3], A0);
-                        false -> case (Fty =:= "leaf-raw64") of
+                        false -> case ((Fty =:= "leaf-raw64") orelse (Fty =:= "leaf-rawptr56")) of
                             true -> A0;
                             false -> case (Fty =:= "leaf-rawbool") of
                                 true -> _Th1 = A0,

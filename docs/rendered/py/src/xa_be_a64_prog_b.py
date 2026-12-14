@@ -3113,8 +3113,20 @@ def xa_be_a64_leaf_check_args(ps, i, slow, acc):
         else:
             a = (cons([sym("bcond"), "ne", slow], cons([sym("cmp-r"), i, 9], cons([sym("sbfm"), 9, i, 0, 60], acc))) if (al_equal(fty, "i64") or al_equal(fty, "int")) else (cons(
                 [sym("cbnz"), 9, slow],
-                cons([sym("ubfm"), 9, i, (56 if al_equal(fty, "leaf-ptr56") else 60), 63], acc)
-            ) if (al_equal(fty, "u64") or al_equal(fty, "c-ptr") or al_equal(fty, "leaf-ptr56")) else acc))
+                cons(
+                    [
+                        sym("ubfm"),
+                        9,
+                        i,
+                        (56 if (al_equal(fty, "leaf-ptr56") or al_equal(fty, "leaf-rawptr56")) else 60),
+                        63
+                    ],
+                    acc
+                )
+            ) if (al_equal(fty, "u64") or
+                al_equal(fty, "c-ptr") or
+                al_equal(fty, "leaf-ptr56") or
+                al_equal(fty, "leaf-rawptr56")) else acc))
             return xa_be_a64_leaf_check_args(tail(ps), al_wrap((i + 1)), slow, a)
 
 # Tag the integer/bool scalars after the last possible fallback (`f64` params stay raw in `d0..d7`).
@@ -3138,7 +3150,7 @@ def xa_be_a64_leaf_tag_args(ps, i, acc):
                                     )(cons([sym("tst-bm"), i, 0, 7], __th_3))
                             )(cons([sym("movz"), 10, 7, 0], __th_2))
                     )(cons([sym("adr-ldr-x"), 9, "rt_val_t"], __th_1))
-            )(acc) if al_equal(fty, "bool") else (cons([sym("ubfm"), i, i, 61, 60], cons([sym("sbfm"), i, i, 0, 31], acc)) if al_equal(fty, "i32") else (cons([sym("ubfm"), i, i, 61, 31], acc) if al_equal(fty, "u32") else (acc if al_equal(fty, "leaf-raw64") else (cons([sym("cset"), i, "ne"], cons([sym("tst-bm"), i, 0, 7], acc)) if al_equal(fty, "leaf-rawbool") else cons([sym("ubfm"), i, i, 61, 60], acc))))))
+            )(acc) if al_equal(fty, "bool") else (cons([sym("ubfm"), i, i, 61, 60], cons([sym("sbfm"), i, i, 0, 31], acc)) if al_equal(fty, "i32") else (cons([sym("ubfm"), i, i, 61, 31], acc) if al_equal(fty, "u32") else (acc if (al_equal(fty, "leaf-raw64") or al_equal(fty, "leaf-rawptr56")) else (cons([sym("cset"), i, "ne"], cons([sym("tst-bm"), i, 0, 7], acc)) if al_equal(fty, "leaf-rawbool") else cons([sym("ubfm"), i, i, 61, 60], acc))))))
             return xa_be_a64_leaf_tag_args(tail(ps), al_wrap((i + 1)), a)
 
 # Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).

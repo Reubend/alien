@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1074,13 +1074,24 @@ func xaBeLeafRwTop(b any) any {
 	return alStr(xaAirTermOp(xaBeLeafRbTerm(b)))
 }
 
+// True when the cached interval analysis of ref (possibly older than ref) holds a type for name nm: such a name may
+// carry a stale interval there, so `xa-be-leaf-rw-fresh` never reuses it.
+func xaBeLeafRwAnKnowsP(ref any, nm any) any {
+	an := alGet(ref, "an")
+	return (mapp(an) &&
+		mapp(alGet(an, "cfg")) &&
+		mapp(alGet(alGet(an, "cfg"), "ty")) &&
+		alHas(alGet(alGet(an, "cfg"), "ty"), nm))
+}
+
 // Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`.
 func xaBeLeafRwFresh(ref any, base any) any {
 	k := alGet(ref, "fresh")
 	nm := alCat(base, "__lf", alStr(k))
 	if (alTruthy(xaBeLeafRwBlk(ref, nm)) ||
 		alTruthy(xaBeLeafRwDef(ref, nm)) ||
-		(xaBeLeafRwNuses(ref, nm) > 0)) {
+		(xaBeLeafRwNuses(ref, nm) > 0) ||
+		alTruthy(xaBeLeafRwAnKnowsP(ref, nm))) {
 		return xaBeLeafRwFresh(alPut(ref, "fresh", alWrap((k + 1))), base)
 	} else {
 		return alCons(nm, alPut(ref, "fresh", alWrap((k + 1))))

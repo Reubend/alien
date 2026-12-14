@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 131 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2561,7 +2561,7 @@ func xaBeX64LeafCabiLoadStk(stkLoads any, fr any, st any) any {
 				} else {
 					return xaBeX64StoreGpr(xloc, 11, s0)
 				}
-			} else if alEqual(tg, "raw-u64-mod") {
+			} else if (alEqual(tg, "raw-u64-mod") || alEqual(tg, "raw-ptr56")) {
 				s0 := xaBeX64Emit([]any{2, r, 5, disp}, st)
 				if alTruthy(gprP) {
 					return s0
@@ -2773,10 +2773,10 @@ func xaBeX64LeafChkClsLoop(clsList any, tags any, win64P any, lSlow any, useBias
 					__th_4 := alCons([]any{36, 0, 3}, __th_3)
 					__th_5 := alCons([]any{27, 0, reg}, __th_4)
 					return alCons([]any{5, "ne", lSlow}, __th_5)
-				} else if (alEqual(tg, "tagged-60-unsigned") || alEqual(tg, "tagged-56-ptr")) {
+				} else if (alEqual(tg, "tagged-60-unsigned") || alEqual(tg, "tagged-56-ptr") || alEqual(tg, "raw-ptr56")) {
 					__th_1 := acc
 					__th_2 := alCons([]any{1, 0, reg}, __th_1)
-					__th_3 := alCons([]any{35, 0, func() any { if alEqual(tg, "tagged-56-ptr") { return 56 }; return 60 }()}, __th_2)
+					__th_3 := alCons([]any{35, 0, func() any { if alEqual(tg, "tagged-60-unsigned") { return 60 }; return 56 }()}, __th_2)
 					return alCons([]any{5, "ne", lSlow}, __th_3)
 				} else {
 					return acc
@@ -2797,10 +2797,10 @@ func xaBeX64LeafChkClsLoop(clsList any, tags any, win64P any, lSlow any, useBias
 					__th_5 := alCons([]any{36, 10, 3}, __th_4)
 					__th_6 := alCons([]any{27, 10, 0}, __th_5)
 					return alCons([]any{5, "ne", lSlow}, __th_6)
-				} else if (alEqual(tg, "tagged-60-unsigned") || alEqual(tg, "tagged-56-ptr")) {
+				} else if (alEqual(tg, "tagged-60-unsigned") || alEqual(tg, "tagged-56-ptr") || alEqual(tg, "raw-ptr56")) {
 					__th_1 := acc
 					__th_2 := alCons([]any{2, 0, 4, disp}, __th_1)
-					__th_3 := alCons([]any{35, 0, func() any { if alEqual(tg, "tagged-56-ptr") { return 56 }; return 60 }()}, __th_2)
+					__th_3 := alCons([]any{35, 0, func() any { if alEqual(tg, "tagged-60-unsigned") { return 60 }; return 56 }()}, __th_2)
 					return alCons([]any{5, "ne", lSlow}, __th_3)
 				} else {
 					return acc
@@ -2831,7 +2831,7 @@ func xaBeX64LeafTagCls(clsList any, tags any, win64P any, acc any) any {
 					alEqual(tg, "tagged-60-unsigned") ||
 					alEqual(tg, "tagged-56-ptr")) {
 					return alCons([]any{34, reg, 3}, acc)
-				} else if alEqual(tg, "raw-u64-mod") {
+				} else if (alEqual(tg, "raw-u64-mod") || alEqual(tg, "raw-ptr56")) {
 					return acc
 				} else if alEqual(tg, "raw-bool") {
 					__th_1 := acc
@@ -2955,7 +2955,7 @@ func xaBeLeafHasOpInsts(xs any, i any, ops any) any {
 
 // Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
 // only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
-// representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+// representation tag (`tagged-56-ptr`, `raw-ptr56`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
 // memory instruction in the clone MIR fails closed.
 func xaBeLeafMemOkP(lfn any, tags any) any {
 	return alAnd(
@@ -2976,7 +2976,7 @@ func xaBeLeafAddrTagP(tags any) any {
 		return nil
 	} else if alTruthy(member(
 		alHead(tags),
-		[]any{"tagged-56-ptr", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"},
+		[]any{"tagged-56-ptr", "raw-ptr56", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"},
 	)) {
 		return true
 	} else {
@@ -3025,8 +3025,38 @@ func xaBeX64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, win64P an
 // Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
 // Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
 // it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
-// `xa-be-leaf-desc-ok-p`.
+// `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
+// Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
+// fallback in `xa-be-leaf-ub-finish-pick`.
 func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
+	r := xaBeX64LeafUTryOpt(d, flbl, idx, td, true)
+	if alEq(alHead(r), alSym("t2-refused")) {
+		if alEq(alTail(r), alSym("r9g")) {
+			return xaBeX64LeafUTryPlain(alHead(xaBeX64LeafUTryOpt(d, flbl, idx, td, nil)))
+		} else {
+			return nil
+		}
+	} else if ((alHead(r) == nil) && alTruthy(alTail(r))) {
+		return xaBeX64LeafUTryPlain(alHead(xaBeX64LeafUTryOpt(d, flbl, idx, td, nil)))
+	} else {
+		return alHead(r)
+	}
+}
+
+// A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil.
+func xaBeX64LeafUTryPlain(c any) any {
+	if alEq(c, alSym("t2-refused")) {
+		return nil
+	} else {
+		return c
+	}
+}
+
+// One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
+// decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
+// `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
+// a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
+func xaBeX64LeafUTryOpt(d any, flbl any, idx any, td any, untagP any) any {
 	params := xaFfiExpParams(d)
 	retTy := alStr(xaFfiExpRet(d))
 	cSym := xaFfiExpCSym(d)
@@ -3048,98 +3078,102 @@ func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 	hasStkP := alAnd(ok, func() any { return xaBeLeafClsHasStackP(clsList) })
 	u := func() any {
 		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(params) <= 16))) {
-			return xaBeLeafUnboxAirWitsModData(
+			return xaBeLeafUnboxAirWitsModDataOpt(
 				alHead(hit),
 				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
 				params,
 				retTy,
 				xaBeLeafIdxModData(idx),
+				untagP,
 			)
 		} else {
 			return nil
 		}
 	}()
-	if (u == nil) {
-		return nil
-	} else {
-		lfn := nth(0, u)
-		tags := nth(1, u)
-		wits := nth(2, u)
-		plan := func() any { if alTruthy(hasStkP) { return []any{alSym("leaf-c-abi"), clsList, tags, td0} }; return nil }()
-		eps := xaBeLeafEntryParams(params, tags)
-		fixr := func() any {
-			if alTruthy(hasStkP) {
-				return xaBeX64LeafFixRegsCls(clsList, tags, win64P, nil)
-			} else {
-				return xaBeX64LeafFixRegsTags(
-					eps,
-					func() any { if alTruthy(win64P) { return []any{1, 2, 8, 9} }; return []any{7, 6, 2, 1, 8, 9} }(),
-					0,
-					nil,
-				)
-			}
-		}()
-		memP := xaBeLeafMemOkP(lfn, tags)
-		vtgt := func() any { if alTruthy(win64P) { return xaBeX64LeafRaTgtWin64() }; return xaBeX64LeafRaTgtSysv() }()
-		r0 := xaBeX64LeafUCloneCheckedEx(
-			xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan),
-			flbl,
-			cSym,
-			fixr,
-			win64P,
-			nil,
-			memP,
-			nil,
-			wits,
-		)
-		r1 := func() any {
-			if (r0 == nil) {
-				return xaBeX64LeafUCloneCheckedEx(
-					xaBeX64LeafUCompilePlan(lfn, flbl, cSym, xaBeX64LeafRaTgtCs(win64P), td, plan),
-					flbl,
-					cSym,
-					fixr,
-					win64P,
-					true,
-					memP,
-					true,
-					wits,
-				)
-			} else {
-				return r0
-			}
-		}()
-		r2 := func() any {
-			if (r1 == nil) {
-				return xaBeX64LeafUCloneCheckedEx(
-					xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan),
-					flbl,
-					cSym,
-					fixr,
-					win64P,
-					nil,
-					memP,
-					true,
-					wits,
-				)
-			} else {
-				return r1
-			}
-		}()
-		if ((r2 == nil) ||
-			(alTruthy(win64P) && (alVecRef(r2, 1) == 2) && (!alTruthy(xaBeLeafWin64T2P(td0))))) {
+	return alCons(func() any {
+		if (u == nil) {
 			return nil
 		} else {
-			return xaBeX64LeafUAssemble(
+			lfn := nth(0, u)
+			tags := nth(1, u)
+			wits := nth(2, u)
+			plan := func() any { if alTruthy(hasStkP) { return []any{alSym("leaf-c-abi"), clsList, tags, td0} }; return nil }()
+			eps := xaBeLeafEntryParams(params, tags)
+			fixr := func() any {
+				if alTruthy(hasStkP) {
+					return xaBeX64LeafFixRegsCls(clsList, tags, win64P, nil)
+				} else {
+					return xaBeX64LeafFixRegsTags(
+						eps,
+						func() any { if alTruthy(win64P) { return []any{1, 2, 8, 9} }; return []any{7, 6, 2, 1, 8, 9} }(),
+						0,
+						nil,
+					)
+				}
+			}()
+			memP := xaBeLeafMemOkP(lfn, tags)
+			vtgt := func() any { if alTruthy(win64P) { return xaBeX64LeafRaTgtWin64() }; return xaBeX64LeafRaTgtSysv() }()
+			r0 := xaBeX64LeafUCloneCheckedEx(
+				xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan),
+				flbl,
 				cSym,
-				params,
-				r2,
-				td0,
-				tags,
-				func() any { if alTruthy(hasStkP) { return clsList }; return nil }(),
+				fixr,
+				win64P,
+				nil,
+				memP,
+				nil,
+				wits,
 			)
+			r1 := func() any {
+				if (r0 == nil) {
+					return xaBeX64LeafUCloneCheckedEx(
+						xaBeX64LeafUCompilePlan(lfn, flbl, cSym, xaBeX64LeafRaTgtCs(win64P), td, plan),
+						flbl,
+						cSym,
+						fixr,
+						win64P,
+						true,
+						memP,
+						true,
+						wits,
+					)
+				} else {
+					return r0
+				}
+			}()
+			r2 := func() any {
+				if (r1 == nil) {
+					return xaBeX64LeafUCloneCheckedEx(
+						xaBeX64LeafUCompilePlan(lfn, flbl, cSym, vtgt, td, plan),
+						flbl,
+						cSym,
+						fixr,
+						win64P,
+						nil,
+						memP,
+						true,
+						wits,
+					)
+				} else {
+					return r1
+				}
+			}()
+			if (r2 == nil) {
+				return nil
+			} else if (alTruthy(win64P) && (alVecRef(r2, 1) == 2) && (!alTruthy(xaBeLeafWin64T2P(td0)))) {
+				return alSym("t2-refused")
+			} else {
+				return xaBeX64LeafUAssemble(
+					cSym,
+					params,
+					r2,
+					td0,
+					tags,
+					func() any { if alTruthy(hasStkP) { return clsList }; return nil }(),
+				)
+			}
 		}
-	}
+	}(), alAnd(pairp(u), func() any { return nth(3, u) }))
 }
 
 // Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries

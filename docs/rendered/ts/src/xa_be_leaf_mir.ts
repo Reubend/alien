@@ -526,7 +526,10 @@ export function xaBeLeafTagStkSz(tag: unknown): unknown {
     return 1n;
   } else if ((al_equal(tag, "raw-i32") || al_equal(tag, "raw-u32"))) {
     return 4n;
-  } else if (al_truthy(member(tag, ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"]))) {
+  } else if (al_truthy(member(
+    tag,
+    ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr", "raw-ptr56"]
+  ))) {
     return 8n;
   } else {
     return 0n;

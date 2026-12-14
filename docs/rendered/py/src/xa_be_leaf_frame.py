@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 129 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 131 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1925,7 +1925,7 @@ def xa_be_x64_leaf_cabi_load_stk(stk_loads, fr, st):
             )(st)) if al_equal(tg, "raw-bool") else ((
             lambda s0:
                 (s0 if al_truthy(gpr_p) else xa_be_x64_store_gpr(xloc, 11, s0))
-        )(xa_be_x64_emit([2, r, 5, disp], st)) if al_equal(tg, "raw-u64-mod") else (
+        )(xa_be_x64_emit([2, r, 5, disp], st)) if (al_equal(tg, "raw-u64-mod") or al_equal(tg, "raw-ptr56")) else (
             lambda s0:
                 (s0 if al_truthy(gpr_p) else xa_be_x64_store_gpr(xloc, 11, s0))
         )((
@@ -2047,9 +2047,11 @@ def xa_be_x64_leaf_chk_cls_loop(cls_list, tags, win64_p, l_slow, use_bias, acc):
                                 (
                                     lambda __th_3:
                                         cons([5, "ne", l_slow], __th_3)
-                                )(cons([35, 0, (56 if al_equal(tg, "tagged-56-ptr") else 60)], __th_2))
+                                )(cons([35, 0, (60 if al_equal(tg, "tagged-60-unsigned") else 56)], __th_2))
                         )(cons([1, 0, reg], __th_1))
-                )(acc) if (al_equal(tg, "tagged-60-unsigned") or al_equal(tg, "tagged-56-ptr")) else acc)))
+                )(acc) if (al_equal(tg, "tagged-60-unsigned") or
+                    al_equal(tg, "tagged-56-ptr") or
+                    al_equal(tg, "raw-ptr56")) else acc)))
         )(nth(slot, regs)) if al_equal(cls, "gpr") else ((
             lambda disp:
                 ((
@@ -2083,9 +2085,11 @@ def xa_be_x64_leaf_chk_cls_loop(cls_list, tags, win64_p, l_slow, use_bias, acc):
                                 (
                                     lambda __th_3:
                                         cons([5, "ne", l_slow], __th_3)
-                                )(cons([35, 0, (56 if al_equal(tg, "tagged-56-ptr") else 60)], __th_2))
+                                )(cons([35, 0, (60 if al_equal(tg, "tagged-60-unsigned") else 56)], __th_2))
                         )(cons([2, 0, 4, disp], __th_1))
-                )(acc) if (al_equal(tg, "tagged-60-unsigned") or al_equal(tg, "tagged-56-ptr")) else acc)))
+                )(acc) if (al_equal(tg, "tagged-60-unsigned") or
+                    al_equal(tg, "tagged-56-ptr") or
+                    al_equal(tg, "raw-ptr56")) else acc)))
         )(al_wrap((8 + slot))) if al_equal(cls, "stack") else acc))
         return xa_be_x64_leaf_chk_cls_loop(tail(cls_list), tail(tags), win64_p, l_slow, use_bias, a1)
 
@@ -2105,7 +2109,7 @@ def xa_be_x64_leaf_tag_cls(cls_list, tags, win64_p, acc):
                 lambda reg:
                     (cons([34, reg, 3], acc) if (al_equal(tg, "tagged-61-signed") or
                         al_equal(tg, "tagged-60-unsigned") or
-                        al_equal(tg, "tagged-56-ptr")) else (acc if al_equal(tg, "raw-u64-mod") else ((
+                        al_equal(tg, "tagged-56-ptr")) else (acc if (al_equal(tg, "raw-u64-mod") or al_equal(tg, "raw-ptr56")) else ((
                         lambda __th_1:
                             (
                                 lambda __th_2:
@@ -2213,7 +2217,7 @@ def xa_be_leaf_has_op_insts(xs, i, ops):
 
 # Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
 # only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
-# representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+# representation tag (`tagged-56-ptr`, `raw-ptr56`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
 # memory instruction in the clone MIR fails closed.
 def xa_be_leaf_mem_ok_p(lfn, tags):
     return (
@@ -2229,7 +2233,10 @@ def xa_be_leaf_mem_ok_p(lfn, tags):
 def xa_be_leaf_addr_tag_p(tags):
     if (tags is None):
         return None
-    elif al_truthy(member(head(tags), ["tagged-56-ptr", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"])):
+    elif al_truthy(member(
+        head(tags),
+        ["tagged-56-ptr", "raw-ptr56", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"]
+    )):
         return True
     else:
         return xa_be_leaf_addr_tag_p(tail(tags))
@@ -2269,8 +2276,33 @@ def xa_be_x64_leaf_u_clone_checked_ex(ir_h, flbl, c_sym, fixr, win64_p, cs_p, me
 # Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
 # Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
 # it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
-# `xa-be-leaf-desc-ok-p`.
+# `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
+# Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
+# fallback in `xa-be-leaf-ub-finish-pick`.
 def xa_be_x64_leaf_u_try(d, flbl, idx, td):
+    r = xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, True)
+    if al_eq(head(r), sym("t2-refused")):
+        if al_eq(tail(r), sym("r9g")):
+            return xa_be_x64_leaf_u_try_plain(head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, None)))
+        else:
+            return None
+    elif ((head(r) is None) and al_truthy(tail(r))):
+        return xa_be_x64_leaf_u_try_plain(head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, None)))
+    else:
+        return head(r)
+
+# A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil.
+def xa_be_x64_leaf_u_try_plain(c):
+    if al_eq(c, sym("t2-refused")):
+        return None
+    else:
+        return c
+
+# One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
+# decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
+# `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
+# a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
+def xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, untag_p):
     params = xa_ffi_exp_params(d)
     ret_ty = str(xa_ffi_exp_ret(d))
     c_sym = xa_ffi_exp_c_sym(d)
@@ -2289,52 +2321,75 @@ def xa_be_x64_leaf_u_try(d, flbl, idx, td):
     cls_list = (xa_ffi_classify_args(params, td0, 0) if al_truthy(ok) else None)
     has_stk_p = (xa_be_leaf_cls_has_stack_p(cls_list) if al_truthy(ok) else None)
     u = (
-        xa_be_leaf_unbox_air_wits_mod_data(
+        xa_be_leaf_unbox_air_wits_mod_data_opt(
             head(hit),
             (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
             params,
             ret_ty,
-            xa_be_leaf_idx_mod_data(idx)
+            xa_be_leaf_idx_mod_data(idx),
+            untag_p
         )
         if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(params) <= 16)))
         else None
     )
-    if (u is None):
-        return None
-    else:
-        lfn = nth(0, u)
-        tags = nth(1, u)
-        wits = nth(2, u)
-        plan = ([sym("leaf-c-abi"), cls_list, tags, td0] if al_truthy(has_stk_p) else None)
-        eps = xa_be_leaf_entry_params(params, tags)
-        fixr = (
-            xa_be_x64_leaf_fix_regs_cls(cls_list, tags, win64_p, None)
-            if al_truthy(has_stk_p)
-            else xa_be_x64_leaf_fix_regs_tags(
-                eps,
-                ([1, 2, 8, 9] if al_truthy(win64_p) else [7, 6, 2, 1, 8, 9]),
-                0,
-                None
-            )
-        )
-        mem_p = xa_be_leaf_mem_ok_p(lfn, tags)
-        vtgt = (xa_be_x64_leaf_ra_tgt_win64() if al_truthy(win64_p) else xa_be_x64_leaf_ra_tgt_sysv())
-        r0 = xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, None, wits)
-        r1 = (
-            xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_x64_leaf_ra_tgt_cs(win64_p), td, plan), flbl, c_sym, fixr, win64_p, True, mem_p, True, wits)
-            if (r0 is None)
-            else r0
-        )
-        r2 = (
-            xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, True, wits)
-            if (r1 is None)
-            else r1
-        )
-        if ((r2 is None) or
-            (al_truthy(win64_p) and al_num_eq(r2[1], 2) and (not al_truthy(xa_be_leaf_win64_t2_p(td0))))):
-            return None
-        else:
-            return xa_be_x64_leaf_u_assemble(c_sym, params, r2, td0, tags, (cls_list if al_truthy(has_stk_p) else None))
+    return cons(
+        (
+            None
+            if (u is None)
+            else (
+                lambda lfn:
+                    (
+                        lambda tags:
+                            (
+                                lambda wits:
+                                    (
+                                        lambda plan:
+                                            (
+                                                lambda eps:
+                                                    (
+                                                        lambda fixr:
+                                                            (
+                                                                lambda mem_p:
+                                                                    (
+                                                                        lambda vtgt:
+                                                                            (
+                                                                                lambda r0:
+                                                                                    (
+                                                                                        lambda r1:
+                                                                                            (
+                                                                                                lambda r2:
+                                                                                                    (None if (r2 is None) else (sym("t2-refused") if (al_truthy(win64_p) and al_num_eq(r2[1], 2) and (not al_truthy(xa_be_leaf_win64_t2_p(td0)))) else xa_be_x64_leaf_u_assemble(c_sym, params, r2, td0, tags, (cls_list if al_truthy(has_stk_p) else None))))
+                                                                                            )((
+                                                                                                    xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, True, wits)
+                                                                                                    if (r1 is None)
+                                                                                                    else r1
+                                                                                                ))
+                                                                                    )((
+                                                                                            xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_x64_leaf_ra_tgt_cs(win64_p), td, plan), flbl, c_sym, fixr, win64_p, True, mem_p, True, wits)
+                                                                                            if (r0 is None)
+                                                                                            else r0
+                                                                                        ))
+                                                                            )(xa_be_x64_leaf_u_clone_checked_ex(xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan), flbl, c_sym, fixr, win64_p, None, mem_p, None, wits))
+                                                                    )((xa_be_x64_leaf_ra_tgt_win64() if al_truthy(win64_p) else xa_be_x64_leaf_ra_tgt_sysv()))
+                                                            )(xa_be_leaf_mem_ok_p(lfn, tags))
+                                                    )((
+                                                            xa_be_x64_leaf_fix_regs_cls(cls_list, tags, win64_p, None)
+                                                            if al_truthy(has_stk_p)
+                                                            else xa_be_x64_leaf_fix_regs_tags(
+                                                                eps,
+                                                                ([1, 2, 8, 9] if al_truthy(win64_p) else [7, 6, 2, 1, 8, 9]),
+                                                                0,
+                                                                None
+                                                            )
+                                                        ))
+                                            )(xa_be_leaf_entry_params(params, tags))
+                                    )(([sym("leaf-c-abi"), cls_list, tags, td0] if al_truthy(has_stk_p) else None))
+                            )(nth(2, u))
+                    )(nth(1, u))
+            )(nth(0, u))
+        ),
+        (nth(3, u) if pairp(u) else None)
+    )
 
 # Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
 # `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).

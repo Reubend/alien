@@ -3283,9 +3283,21 @@ export function xaBeA64LeafCheckArgs(ps: unknown, i: unknown, slow: unknown, acc
       const a = ((al_equal(fty, "i64") || al_equal(fty, "int")) ? cons(
         [sym("bcond"), "ne", slow],
         cons([sym("cmp-r"), i, 9n], cons([sym("sbfm"), 9n, i, 0n, 60n], acc))
-      ) : ((al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56")) ? cons(
+      ) : ((al_equal(fty, "u64") ||
+        al_equal(fty, "c-ptr") ||
+        al_equal(fty, "leaf-ptr56") ||
+        al_equal(fty, "leaf-rawptr56")) ? cons(
         [sym("cbnz"), 9n, slow],
-        cons([sym("ubfm"), 9n, i, (al_equal(fty, "leaf-ptr56") ? 56n : 60n), 63n], acc)
+        cons(
+          [
+            sym("ubfm"),
+            9n,
+            i,
+            ((al_equal(fty, "leaf-ptr56") || al_equal(fty, "leaf-rawptr56")) ? 56n : 60n),
+            63n
+          ],
+          acc
+        )
       ) : acc));
       return xaBeA64LeafCheckArgs(tail(ps), al_wrap((i + 1n)), slow, a);
     }
@@ -3307,7 +3319,7 @@ export function xaBeA64LeafTagArgs(ps: unknown, i: unknown, acc: unknown): unkno
         const __th_3 = cons([sym("movz"), 10n, 7n, 0n], __th_2);
         const __th_4 = cons([sym("tst-bm"), i, 0n, 7n], __th_3);
         return cons([sym("csel"), i, 9n, 10n, "ne"], __th_4);
-      })() : (al_equal(fty, "i32") ? cons([sym("ubfm"), i, i, 61n, 60n], cons([sym("sbfm"), i, i, 0n, 31n], acc)) : (al_equal(fty, "u32") ? cons([sym("ubfm"), i, i, 61n, 31n], acc) : (al_equal(fty, "leaf-raw64") ? acc : (al_equal(fty, "leaf-rawbool") ? cons([sym("cset"), i, "ne"], cons([sym("tst-bm"), i, 0n, 7n], acc)) : cons([sym("ubfm"), i, i, 61n, 60n], acc))))));
+      })() : (al_equal(fty, "i32") ? cons([sym("ubfm"), i, i, 61n, 60n], cons([sym("sbfm"), i, i, 0n, 31n], acc)) : (al_equal(fty, "u32") ? cons([sym("ubfm"), i, i, 61n, 31n], acc) : ((al_equal(fty, "leaf-raw64") || al_equal(fty, "leaf-rawptr56")) ? acc : (al_equal(fty, "leaf-rawbool") ? cons([sym("cset"), i, "ne"], cons([sym("tst-bm"), i, 0n, 7n], acc)) : cons([sym("ubfm"), i, i, 61n, 60n], acc))))));
       return xaBeA64LeafTagArgs(tail(ps), al_wrap((i + 1n)), a);
     }
   }

@@ -502,9 +502,9 @@
 (def xa-be-leaf-stc-t15b-cases ()
   (let* ((cp '(("p" . "c-ptr"))) (src (xa-be-leaf-fx-u64inc "rt_w1d_val_to_low_u64")) (u (xa-be-leaf-st-unify src cp "u64")))
     (list
-      (list "t15b-u64inc-full-replay" (xa-be-leaf-st-sum u) (list '("tagged-56-ptr") '("i64") 1))
-      (list "t15b-u64inc-r3-consumes-r4" (if (null u) nil (xa-be-leaf-st-rules (nth 2 u))) '("r0" "r2" "r1" "r1" "r5" "r10" "r10" "r10" "r8" "r3" "r10" "r6" "r6final"))
-      (list "t15b-u64inc-no-val-reads" (and u (not (xa-be-leaf-st-has-op-p (nth 1 u) "call.rt" nil)) (not (xa-be-leaf-st-has-op-p (nth 1 u) "l.val.bits" nil))) nil)
+      (list "t15b-u64inc-full-replay" (xa-be-leaf-st-sum u) (list '("raw-ptr56") '("i64") 1))
+      (list "t15b-u64inc-r3-consumes-r4" (if (null u) nil (xa-be-leaf-st-rules (nth 2 u))) '("r0" "r2" "r1" "r1" "r5" "r10" "r10" "r10" "r8" "r3" "r10" "r6" "r6final" "r11p" "r12" "r12" "r10"))
+      (list "t15b-u64inc-no-val-reads" (and u (not (xa-be-leaf-st-has-op-p (nth 1 u) "call.rt" nil)) (not (xa-be-leaf-st-has-op-p (nth 1 u) "l.val.bits" nil))) t)
       (list "t15b-u64inc-x64-tier2" (xa-be-leaf-st-x64-tier src cp "u64" nil) 2)
       (list "t15b-u64inc-a64-tier2" (xa-be-leaf-st-a64-tier src cp "u64") 2)
       (list "t15b-u64inc-other-cold-routine-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-u64inc "rt_w1d_val_to_u64") cp "u64") nil)
@@ -727,10 +727,10 @@
       (list "w4a2-r7b-bool-join-ret-tier1" (and (pairp u-r7j) (not (xa-be-leaf-st-has-op-p (nth 1 u-r7j) "h.const" nil))) t)
       (list "w4a2-r7b-bool-eq-tier1" (xa-be-leaf-st-sum u-r7e) (list '("tagged-61-signed" "tagged-61-signed") '("i64") 0))
       (list "w4a2-r11bj-two-bool-params-tier1" (xa-be-leaf-st-sum u-11bj) (list '("raw-bool" "raw-bool") '("i64") 0))
-      (list "w4a2-r3w-write-i64-62bit-tier1" (xa-be-leaf-st-sum u-r3w62) (list '("tagged-56-ptr" "raw-u64-mod") '("i64") 0))
+      (list "w4a2-r3w-write-i64-62bit-tier1" (xa-be-leaf-st-sum u-r3w62) (list '("raw-ptr56" "raw-u64-mod") '("i64") 0))
       (list "w4a2-r3w-write-i64-unbounded-u64-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-r3w "rt_w1d_u64_to_val" nil t 0) cpu "i64") nil)
-      (list "w4a2-r3w-write-i64-signed-box-tier1" (xa-be-leaf-st-sum u-r3wi64) (list '("tagged-56-ptr" "raw-u64-mod") '("i64") 0))
-      (list "w4a2-r3w-write-u64be-tier1" (xa-be-leaf-st-sum u-r3wbe) (list '("tagged-56-ptr" "raw-u64-mod") '("i64") 0))
+      (list "w4a2-r3w-write-i64-signed-box-tier1" (xa-be-leaf-st-sum u-r3wi64) (list '("raw-ptr56" "raw-u64-mod") '("i64") 0))
+      (list "w4a2-r3w-write-u64be-tier1" (xa-be-leaf-st-sum u-r3wbe) (list '("raw-ptr56" "raw-u64-mod") '("i64") 0))
       (list "w4a2-r3w-missing-base-guard-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-r3w "rt_w1d_u64_to_val" 4611686018427387903 nil 0) cpu "i64") nil)
       (list "w4a2-r3w-wrong-disp-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-r3w "rt_w1d_u64_to_val" 4611686018427387903 t 8) cpu "i64") nil)
       (list "w4a2-iv-uiv2-step-bounds" (xa-be-leaf-st-av uiv2-an "body" "i") (list 0 99 nil))
@@ -2272,6 +2272,481 @@
         (xa-be-a64-leaf-slot-written-p '(stur-x 0 29 -24) -16)
         nil))))
 
+;;; ============================================================================
+;;; W4G. Untagged Tier-1 leaves: R11p raw `c-ptr` carriers, R12 shift-pair cancellation, R13 induction descale
+;;; ============================================================================
+
+;; R11p / R12 unit fixture: `c-ptr` p (read through its word when deref-p, else only added to), `i64` n with the
+;; bounded word y, shift pairs, compares, a distribution candidate, and a cold call reading p when call-p.
+(def xa-be-leaf-stc-w4g-unit-src (deref-p call-p)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func u ((p val) (n val)) -> (val)"
+      "    (attrs (effects read) (caps ffi))"
+      "    (block entry ((p val) (n val))"
+      "      (= (pw i64) (l.val.bits p))"
+      (if deref-p "      (= (pb i64) (l.shr pw (i 3)))" "      (= (pb i64) (l.add pw (i 8)))")
+      "      (= (w i64) (l.val.bits n))"
+      "      (= (x i64) (l.sar w (i 3)))"
+      "      (= (y i64) (l.and x (i 4095)))"
+      "      (= (s i64) (l.shl y (i 5)))"
+      "      (= (r1 i64) (l.sar s (i 3)))"
+      "      (= (r2 i64) (l.shr s (i 7)))"
+      "      (= (r3 i64) (l.sar s (i 5)))"
+      "      (= (tt i64) (l.shl x (i 5)))"
+      "      (= (r4 i64) (l.sar tt (i 5)))"
+      "      (= (r5 i64) (l.shl x (i 3)))"
+      "      (= (c1 b1) (l.gt s (i 64)))"
+      "      (= (c2 b1) (l.ult s (i -32)))"
+      "      (= (c3 b1) (l.lt s (i 12)))"
+      "      (= (c4 b1) (l.eq s (i 12)))"
+      "      (= (c5 b1) (l.ge (i 40) s))"
+      "      (= (s2 i64) (l.shl y (i 5)))"
+      "      (= (d i64) (l.sub s2 (i 64)))"
+      "      (= (r6 i64) (l.sar d (i 5)))"
+      "      (br c1 k0 k1))"
+      "    (block k0 ()"
+      (if call-p "      (attrs cold)" "")
+      (if call-p "      (= (cc val) (call.rt (sym rt_b_gt) p n))" "")
+      "      (ret n))"
+      "    (block k1 ()"
+      "      (ret n)))")))
+
+;; R13 unit fixture: an `i64` loop offset q entering as 0 and stepping by k (a multiple of 8 when k8-p), read by
+;; `(l.sar q (i 3))` and, when and-p, also by a non-descalable `l.and`; the loop exit tests n, never q, so q has no upper
+;; bound.
+(def xa-be-leaf-stc-w4g-iv-src (k and-p)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func v ((n val)) -> (val)"
+      "    (attrs (effects read) loop-opt)"
+      "    (block entry ((n val))"
+      "      (jump hd (i 0)))"
+      "    (block hd ((q i64))"
+      "      (attrs loop-header)"
+      "      (= (qo i64) (l.sar q (i 3)))"
+      (if and-p "      (= (qa i64) (l.and q (i 7)))" "")
+      "      (= (nw i64) (l.val.bits n))"
+      "      (= (c b1) (l.lt nw (i 100)))"
+      "      (br c bd ex))"
+      "    (block bd ()"
+      (cat "      (= (q2 i64) (l.add q (i " (str k) ")))")
+      "      (jump hd q2))"
+      "    (block ex ()"
+      "      (ret n)))")))
+
+;; The ref of fixture src under C parameter list cps.
+(def xa-be-leaf-stc-w4g-ref (src cps) (xa-be-leaf-rw-of-fn (xa-be-leaf-st-fn src "") cps "i64"))
+;; `(op args)` of the instruction defining nm in ref (after an applier), or 'fail / 'gone.
+(def xa-be-leaf-stc-w4g-def (r nm)
+  (cond ((eq r 'fail) 'fail)
+        ((null (xa-be-leaf-rw-dinst r nm)) 'gone)
+        (t (let ((i (xa-be-leaf-rw-dinst r nm))) (list (xa-be-leaf-rw-op i) (xa-air-inst-args i))))))
+;; `((l.shl a) (op args))` of a distributed `d = (l.shl t (i a))` and its fresh `t`, or 'fail.
+(def xa-be-leaf-stc-w4g-dist (r) (xa-be-leaf-stc-w4g-dist-nm r "d"))
+;; The same for the distributed word nm.
+(def xa-be-leaf-stc-w4g-dist-nm (r nm)
+  (let ((dd (xa-be-leaf-stc-w4g-def r nm)))
+    (if (or (not (pairp dd)) (not (equal (car dd) "l.shl"))) 'fail
+      (list (list "l.shl" (nth 1 (nth 1 (nth 1 dd)))) (xa-be-leaf-stc-w4g-def r (nth 1 (car (nth 1 dd))))))))
+;; Applier result of R12 on nm in ref.
+(def xa-be-leaf-stc-w4g-r12 (ref nm) (xa-be-leaf-stc-w4g-def (xa-be-leaf-rw-r12 ref nm) nm))
+
+;; R11p and R12 applier units on the unit fixture (exact rewrites, range and multiple-of-2^a refusals).
+(def xa-be-leaf-stc-w4g-rw-cases ()
+  (let* ((cps '(("p" . "c-ptr") ("n" . "i64")))
+         (ref (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-unit-src t nil) cps))
+         (rp (xa-be-leaf-rw-r11-ptr ref "p"))
+         (rd (if (eq rp 'fail) 'fail (xa-be-leaf-rw-r12 ref "d"))))
+    (list
+      (list "w4g-r11p-raw-tag" (if (eq rp 'fail) 'fail (get (get rp "tags") "p")) "raw-ptr56")
+      (list "w4g-r11p-word-is-shl3" (xa-be-leaf-stc-w4g-def rp "pw") '("l.shl" ((var "p") (imm-i 3))))
+      (list "w4g-r11p-param-i64" (if (eq rp 'fail) 'fail (str (xa-air-v-param-type (car (get rp "params"))))) "i64")
+      (list "w4g-r12-cancels-raw-ptr-untag" (xa-be-leaf-stc-w4g-def (xa-be-leaf-rw-r12 rp "pb") "pb") 'gone)
+      (list "w4g-r11p-arith-only-keeps-tag" (xa-be-leaf-rw-r11-ptr (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-unit-src nil nil) cps) "p") 'fail)
+      (list "w4g-r11p-cold-call-read-declines" (xa-be-leaf-rw-r11-ptr (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-unit-src t t) cps) "p") 'fail)
+      (list "w4g-r11p-non-ptr-declines" (xa-be-leaf-rw-r11-ptr ref "n") 'fail)
+      (list "w4g-r12-sar-a-gt-b" (xa-be-leaf-stc-w4g-r12 ref "r1") '("l.shl" ((var "y") (imm-i 2))))
+      (list "w4g-r12-shr-a-lt-b" (xa-be-leaf-stc-w4g-r12 ref "r2") '("l.shr" ((var "y") (imm-i 2))))
+      (list "w4g-r12-sar-a-eq-b-substitutes" (xa-be-leaf-stc-w4g-r12 ref "r3") 'gone)
+      (list "w4g-r12-unbounded-source-declines" (xa-be-leaf-stc-w4g-r12 ref "r4") 'fail)
+      (list "w4g-r12-shl-of-z-sar-substitutes" (xa-be-leaf-stc-w4g-r12 ref "r5") 'gone)
+      (list "w4g-r12-cmp-descales" (xa-be-leaf-stc-w4g-r12 ref "c1") '("l.gt" ((var "y") (imm-i 2))))
+      (list "w4g-r12-unsigned-cmp-negative-imm-declines" (xa-be-leaf-stc-w4g-r12 ref "c2") 'fail)
+      (list "w4g-r12-cmp-imm-not-multiple-rounds" (xa-be-leaf-stc-w4g-r12 ref "c3") '("l.lt" ((var "y") (imm-i 1))))
+      (list "w4g-r12-eq-imm-not-multiple-declines" (xa-be-leaf-stc-w4g-r12 ref "c4") 'fail)
+      (list "w4g-r12-ge-imm-left-rounds" (xa-be-leaf-stc-w4g-r12 ref "c5") '("l.ge" ((imm-i 1) (var "y"))))
+      (list "w4g-r12-distribution" (xa-be-leaf-stc-w4g-dist rd) '(("l.shl" 5) ("l.sub" ((var "y") (imm-i 2)))))
+      (list "w4g-r12-shared-word-no-distribution" (xa-be-leaf-rw-r12 (xa-be-leaf-rw-subst ref "s2" '(var "s")) "d") 'fail)
+      (list "w4g-r13-unbounded-iv-declines" (xa-be-leaf-rw-r13 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-iv-src 8 nil) '(("n" . "i64"))) "q") 'fail)
+      (list "w4g-r13-step-not-multiple-declines" (xa-be-leaf-rw-r13 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-iv-src 12 nil) '(("n" . "i64"))) "q") 'fail)
+      (list "w4g-r13-non-sar-read-declines" (xa-be-leaf-rw-r13 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-iv-src 8 t) '(("n" . "i64"))) "q") 'fail))))
+
+;; Full unified pipeline on the real spliced `w4g-stride` kernel: raw `c-ptr` tag, R11p + R12 + R13 in the replayed
+;; script, an `i64` pointer carrier, Tier 1 on x86-64 SysV and AArch64, and forged scripts rejected by the validator.
+(def xa-be-leaf-stc-w4g-unify-cases ()
+  (let* ((src (xa-be-leaf-fx-w4g-stride)) (cps '(("p" . "c-ptr") ("n" . "i32")))
+         (u (xa-be-leaf-st-unify src cps "i64")) (sc (if u (nth 2 u) nil)) (rs (xa-be-leaf-st-rules sc))
+         (k13 (xa-be-leaf-stc-w4g-pos sc 'R13 0)) (k11 (xa-be-leaf-stc-w4g-pos sc 'R11p 0)))
+    (list
+      (list "w4g-stride-tags" (xa-be-leaf-st-sum u) (list '("raw-ptr56" "raw-i32") '("i64") 0))
+      (list "w4g-stride-r11p" (not (null (member "r11p" rs))) t)
+      (list "w4g-stride-r12" (not (null (member "r12" rs))) t)
+      (list "w4g-stride-r13" (not (null (member "r13" rs))) t)
+      (list "w4g-stride-ptr-param-i64" (and u (str (xa-air-v-param-type (car (xa-air-fn-params (nth 1 u)))))) "i64")
+      (list "w4g-stride-validates" (and u (xa-be-leaf-st-val src cps "i64" (nth 1 u) sc)) t)
+      (list "w4g-stride-missing-r13-rejects" (and u k13 (xa-be-leaf-st-val src cps "i64" (nth 1 u) (xa-be-leaf-st-drop-nth sc k13))) nil)
+      (list "w4g-stride-missing-r11p-rejects" (and u k11 (xa-be-leaf-st-val src cps "i64" (nth 1 u) (xa-be-leaf-st-drop-nth sc k11))) nil)
+      (list "w4g-stride-forged-r13-on-ptr-rejects"
+        (and u (xa-be-leaf-st-val src cps "i64" (nth 1 u) (xa-append-fast sc (list (list (nth 0 (car (reverse sc))) 'R13 "p"))))) nil)
+      (list "w4g-stride-x64-tier1" (xa-be-leaf-st-x64-tier src cps "i64" nil) 1)
+      (list "w4g-stride-a64-tier1" (xa-be-leaf-st-a64-tier src cps "i64") 1))))
+;; R12 boundary fixture: exact range edges, negative sources under `shr`, shl-of-sar both ways, out-of-signed-range
+;; immediates (2^63, 2^64 - 8, 2^64 + 8), a narrow `i32` shift, a distribution refused for a non-shift read or no read,
+;; and a distribution over a wrapped immediate.
+(def xa-be-leaf-stc-w4g-edge-src ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func e ((p val) (n val)) -> (val)"
+      "    (attrs (effects read) (caps ffi))"
+      "    (block entry ((p val) (n val))"
+      "      (= (w i64) (l.val.bits n))"
+      "      (= (x i64) (l.sar w (i 3)))"
+      "      (= (ya i64) (l.and x (i 1152921504606846975)))"
+      "      (= (sa i64) (l.shl ya (i 3)))"
+      "      (= (ra i64) (l.sar sa (i 3)))"
+      "      (= (yb i64) (l.and x (i 1152921504606846976)))"
+      "      (= (sb i64) (l.shl yb (i 3)))"
+      "      (= (rb i64) (l.sar sb (i 3)))"
+      "      (= (yc0 i64) (l.and x (i 255)))"
+      "      (= (yc i64) (l.sub yc0 (i 128)))"
+      "      (= (sc i64) (l.shl yc (i 3)))"
+      "      (= (rc i64) (l.shr sc (i 3)))"
+      "      (= (rc2 i64) (l.sar sc (i 3)))"
+      "      (= (rd1 i64) (l.shl x (i 1)))"
+      "      (= (rd2 i64) (l.shl x (i 5)))"
+      "      (= (y20 i64) (l.and x (i 4095)))"
+      "      (= (y2 i64) (l.sub y20 (i 1)))"
+      "      (= (s2 i64) (l.shl y2 (i 3)))"
+      "      (= (ce b1) (l.eq s2 (i 18446744073709551608)))"
+      "      (= (cf b1) (l.lt s2 (i 9223372036854775808)))"
+      "      (= (cn b1) (l.lt s2 (i 18446744073709551608)))"
+      "      (= (cg b1) (l.ult sa (i 9223372036854775808)))"
+      "      (= (ch b1) (l.ult sa (i 18446744073709551624)))"
+      "      (= (s32 i32) (l.shl ya (i 3)))"
+      "      (= (ci b1) (l.gt s32 (i 0)))"
+      "      (= (s4 i64) (l.shl ya (i 5)))"
+      "      (= (d2 i64) (l.add s4 (i 64)))"
+      "      (= (e2 i64) (l.and d2 (i 7)))"
+      "      (= (s5 i64) (l.shl ya (i 5)))"
+      "      (= (d3 i64) (l.add s5 (i 64)))"
+      "      (= (s6 i64) (l.shl ya (i 5)))"
+      "      (= (d4 i64) (l.add s6 (i 18446744073709551552)))"
+      "      (= (r6 i64) (l.sar d4 (i 5)))"
+      "      (br ce k0 k1))"
+      "    (block k0 ()"
+      "      (ret n))"
+      "    (block k1 ()"
+      "      (ret n)))")))
+
+;; R13 positive fixture: q enters a join as k1 or k2 and steps by c, read only by right shifts by 3.
+(def xa-be-leaf-stc-w4g-join-src (k1 k2 c)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func v ((n val)) -> (val)"
+      "    (attrs (effects read))"
+      "    (block entry ((n val))"
+      "      (= (w i64) (l.val.bits n))"
+      "      (= (c b1) (l.gt w (i 0)))"
+      "      (br c b1 b2))"
+      "    (block b1 ()"
+      (cat "      (jump j (i " (str k1) ")))")
+      "    (block b2 ()"
+      (cat "      (jump j (i " (str k2) ")))")
+      "    (block j ((q i64))"
+      "      (= (qo i64) (l.sar q (i 3)))"
+      (cat "      (= (q2 i64) (l.add q (i " (str c) ")))")
+      "      (= (r i64) (l.sar q2 (i 3)))"
+      "      (ret n)))")))
+;; R13 on the join fixture: `(b1-term-args b2-term-args q2-def qo-def r-def)` or 'fail.
+(def xa-be-leaf-stc-w4g-join (k1 k2 c)
+  (let ((r (xa-be-leaf-rw-r13 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-join-src k1 k2 c) '(("n" . "i64"))) "q")))
+    (if (eq r 'fail)
+      'fail
+      (list (xa-air-term-args (xa-be-leaf-rb-term (xa-be-leaf-rw-blk r "b1"))) (xa-air-term-args (xa-be-leaf-rb-term (xa-be-leaf-rw-blk r "b2")))
+            (xa-be-leaf-stc-w4g-def r "q2") (xa-be-leaf-stc-w4g-def r "qo") (xa-be-leaf-stc-w4g-def r "r")))))
+
+;; Division by a `c-ptr` guarded by a compare R12 cannot descale (`w > 5`): untagging runs before R9g/R9, so the
+;; witness is computed on the untagged IR and the clone still qualifies (Neon R1 M4 reproducer).
+(def xa-be-leaf-stc-w4g-div-src ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func dv ((p val) (nx val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))"
+      "    (block entry ((p val) (nx val))"
+      "      (= (w i64) (l.val.bits p))"
+      "      (= (c b1) (l.gt w (i 5)))"
+      "      (br c ok bad))"
+      "    (block ok ()"
+      "      (= (b i64) (l.sar w (i 3)))"
+      "      (= (nw i64) (l.val.bits nx))"
+      "      (= (nr i64) (l.sar nw (i 3)))"
+      "      (= (qq i64) (l.sdiv nr b))"
+      "      (= (qs i64) (l.shl qq (i 3)))"
+      "      (= (rv val) (l.fix.word qs) (attr tag0 t))"
+      "      (ret rv))"
+      "    (block bad ()"
+      "      (= (z val) (h.const (i 0)) (facts fix))"
+      "      (ret z)))")))
+
+;; Boundary, immediate-normalization, width, distribution, R13 exact-output and reproducer cases (review round 1).
+(def xa-be-leaf-stc-w4g-edge-cases ()
+  (let* ((cps '(("p" . "c-ptr") ("n" . "i64")))
+         (ref (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-edge-src) cps))
+         (rd (xa-be-leaf-rw-r12 ref "d4")))
+    (list
+      (list "w4g-r12-edge-max-accepted" (xa-be-leaf-stc-w4g-r12 ref "ra") 'gone)
+      (list "w4g-r12-edge-max-plus-one-declines" (xa-be-leaf-stc-w4g-r12 ref "rb") 'fail)
+      (list "w4g-r12-shr-negative-source-declines" (xa-be-leaf-stc-w4g-r12 ref "rc") 'fail)
+      (list "w4g-r12-sar-negative-source-accepted" (xa-be-leaf-stc-w4g-r12 ref "rc2") 'gone)
+      (list "w4g-r12-shl-of-sar-b-lt-a" (xa-be-leaf-stc-w4g-r12 ref "rd1") '("l.sar" ((var "w") (imm-i 2))))
+      (list "w4g-r12-shl-of-sar-b-gt-a" (xa-be-leaf-stc-w4g-r12 ref "rd2") '("l.shl" ((var "w") (imm-i 2))))
+      (list "w4g-r12-eq-imm-2p64-minus-8" (xa-be-leaf-stc-w4g-r12 ref "ce") '("l.eq" ((var "y2") (imm-i -1))))
+      (list "w4g-r12-lt-imm-2p63" (xa-be-leaf-stc-w4g-r12 ref "cf") '("l.lt" ((var "y2") (imm-i -1152921504606846976))))
+      (list "w4g-r12-lt-imm-2p64-minus-8-neon-repro" (xa-be-leaf-stc-w4g-r12 ref "cn") '("l.lt" ((var "y2") (imm-i -1))))
+      (list "w4g-r12-ult-imm-2p63-declines" (xa-be-leaf-stc-w4g-r12 ref "cg") 'fail)
+      (list "w4g-r12-ult-imm-2p64-plus-8" (xa-be-leaf-stc-w4g-r12 ref "ch") '("l.ult" ((var "ya") (imm-i 1))))
+      (list "w4g-r12-i32-shift-declines" (xa-be-leaf-stc-w4g-r12 ref "ci") 'fail)
+      (list "w4g-r12-dist-non-shift-read-declines" (xa-be-leaf-stc-w4g-r12 ref "d2") 'fail)
+      (list "w4g-r12-dist-dead-declines" (xa-be-leaf-stc-w4g-r12 ref "d3") 'fail)
+      (list "w4g-r12-dist-wrapped-imm"
+        (xa-be-leaf-stc-w4g-dist-nm rd "d4") '(("l.shl" 5) ("l.add" ((var "ya") (imm-i -2)))))
+      (list "w4g-r13-exact-output" (xa-be-leaf-stc-w4g-join 16 18446744073709551608 24)
+        '(((blk-ref "j" ((imm-i 2)))) ((blk-ref "j" ((imm-i -1)))) ("l.add" ((var "q") (imm-i 3))) gone gone))
+      (list "w4g-r13-entry-imm-2p63" (car (xa-be-leaf-stc-w4g-join 9223372036854775808 0 24)) '((blk-ref "j" ((imm-i -1152921504606846976)))))
+      (list "w4g-r13-entry-imm-2p64-plus-8" (car (xa-be-leaf-stc-w4g-join 18446744073709551624 0 8)) '((blk-ref "j" ((imm-i 1)))))
+      (list "w4g-r13-step-overflow-declines" (xa-be-leaf-stc-w4g-join 9223372036854775800 0 8) 'fail)
+      (list "w4g-r13-step-imm-2p64-minus-8" (nth 2 (xa-be-leaf-stc-w4g-join 64 0 18446744073709551608)) '("l.add" ((var "q") (imm-i -1))))
+      (list "w4g-div-cptr-qualifies-after-untag" (xa-be-leaf-st-x64-tier (xa-be-leaf-stc-w4g-div-src) '(("p" . "c-ptr") ("nx" . "i64")) "i64" nil) 1)
+      (list "w4g-div-i64-control" (xa-be-leaf-st-x64-tier (xa-be-leaf-stc-w4g-div-src) '(("p" . "i64") ("nx" . "i64")) "i64" nil) 1))))
+
+;; Completion selection and the untag attempt counter: untagging returns the global budget unchanged, and
+;; `xa-be-leaf-ub-finish-pick` keeps the untagged completion when it passes every check and otherwise falls back to the
+;; completion without untagging.
+(def xa-be-leaf-stc-w4g-budget-cases ()
+  (let* ((src (xa-be-leaf-fx-w4g-stride)) (cps '(("p" . "c-ptr") ("n" . "i32")))
+         (fn (xa-be-leaf-st-fn src ""))
+         (sr (xa-be-leaf-ub-search-data fn cps "i64" nil)) (ref (if sr (nth 2 sr) nil)) (sc (if sr (reverse (nth 1 sr)) nil))
+         (s2 (list ref sc nil 4096))
+         (bad (list ref (cons (list 99 'R12 "forged") sc) nil 0))
+         (good (list ref (cons (list 99 'R12 "forged") sc) nil 4096))
+         (u0 (xa-be-leaf-ub-untag (list (xa-be-leaf-rw-of-fn fn cps "i64") nil nil 777) 9)))
+    (list
+      (list "w4g-untag-own-counter" (nth 3 u0) 777)
+      (list "w4g-untag-applied-on-fn-pre" (pairp (nth 1 u0)) t)
+      (list "w4g-finish-pick-falls-back" (and ref (eq (nth 1 (xa-be-leaf-ub-finish-pick s2 bad 9 nil)) sc)) t)
+      (list "w4g-finish-pick-keeps-untagged" (and ref (equal (car (nth 1 (xa-be-leaf-ub-finish-pick s2 good 9 nil))) (list 99 'R12 "forged"))) t))))
+
+;; Forged R12 steps and a hand-mutated final clone of the real `w4g-stride` kernel are rejected by the validator.
+(def xa-be-leaf-stc-w4g-forge-cases ()
+  (let* ((src (xa-be-leaf-fx-w4g-stride)) (cps '(("p" . "c-ptr") ("n" . "i32")))
+         (u (xa-be-leaf-st-unify src cps "i64")) (sc (if u (nth 2 u) nil))
+         (k12 (xa-be-leaf-stc-w4g-pos sc 'R12 0))
+         (txt (if u (xa-be-leaf-fx-mod (list (xa-air-print-fn (nth 1 u)))) ""))
+         (reparsed (if u (xa-be-leaf-st-fn txt "") nil))
+         (step (if u (xa-be-leaf-stc-w4g-step-text txt) nil))
+         (mut (if step (xa-be-leaf-st-fn (xa-be-leaf-st-mut txt (car step) (cdr step)) "") nil)))
+    (list
+      (list "w4g-forge-reparsed-clone-validates" (and u (xa-be-leaf-st-val src cps "i64" reparsed sc)) t)
+      (list "w4g-forge-missing-r12-rejects" (and u k12 (xa-be-leaf-st-val src cps "i64" (nth 1 u) (xa-be-leaf-st-drop-nth sc k12))) nil)
+      (list "w4g-forge-extra-r12-on-param-rejects"
+        (and u (xa-be-leaf-st-val src cps "i64" (nth 1 u) (xa-append-fast sc (list (list (nth 0 (car (reverse sc))) 'R12 "p"))))) nil)
+      (list "w4g-forge-mutated-step-found" (not (null step)) t)
+      (list "w4g-forge-mutated-step-rejects" (and mut (xa-be-leaf-st-val src cps "i64" mut sc)) nil))))
+;; `(old . new)` text of the first instruction ending in `(i 6)))` (the descaled induction step `(= (q' i64) (l.add q
+;; (i 6)))`) in clone text txt, with the immediate changed to 7, or nil.
+(def xa-be-leaf-stc-w4g-step-text (txt)
+  (let ((k (string-find txt " (i 6)))" 0)))
+    (if (fx< k 0) nil
+      (let ((b (xa-be-leaf-stc-w4g-back txt k)))
+        (cons (sub txt b (fx+ k 8)) (cat (sub txt b k) " (i 7)))"))))))
+;; Start of the `(= (` instruction before index k in txt.
+(def xa-be-leaf-stc-w4g-back (txt k) (if (or (fx<= k 0) (equal (sub txt k (fx+ k 4)) "(= (")) k (xa-be-leaf-stc-w4g-back txt (fx- k 1))))
+
+;; Round-2 keep-an fixture: decoy words named like R12's fresh names (`d_r12t__lfK`, K < nd) that R12 deletes first,
+;; then a distribution over unbounded (sub=t: `ar1 - br1`, else `x0 + x1`) or bounded (`y - 2`, word `s2`) operands.
+(def xa-be-leaf-stc-w4g-k2-src (nd sub-p)
+  (xa-be-leaf-fx-mod
+    (xa-append-fast
+      (list
+        "  (func g ((a val) (b val)) -> (val)"
+        "    (attrs (effects read))"
+        "    (block entry ((a val) (b val))"
+        "      (= (aw i64) (l.val.bits a))"
+        "      (= (ar i64) (l.sar aw (i 3)))"
+        "      (= (bw i64) (l.val.bits b))"
+        "      (= (br0 i64) (l.sar bw (i 3)))"
+        "      (= (x0 i64) (l.xor ar (i 1)))"
+        "      (= (x1 i64) (l.xor br0 (i 1)))"
+        "      (= (m i64) (l.and ar (i 7)))"
+        "      (= (sm i64) (l.shl m (i 3)))")
+      (xa-append-fast (xa-be-leaf-stc-w4g-decoys 0 nd nil)
+        (list
+          (if sub-p "      (= (ar1 i64) (l.add ar (i 1)))" "      (= (ar1 i64) (l.add x0 (i 0)))")
+          (if sub-p "      (= (br1 i64) (l.add br0 (i 1)))" "      (= (br1 i64) (l.add x1 (i 0)))")
+          (if sub-p "      (= (sa i64) (l.shl ar1 (i 5)))" "      (= (sa i64) (l.shl x0 (i 3)))")
+          (if sub-p "      (= (sb i64) (l.shl br1 (i 5)))" "      (= (sb i64) (l.shl x1 (i 3)))")
+          (if sub-p "      (= (d i64) (l.sub sa sb))" "      (= (d i64) (l.add sa sb))")
+          (if sub-p "      (= (r i64) (l.sar d (i 5)))" "      (= (r i64) (l.sar d (i 3)))")
+          "      (= (y i64) (l.and ar (i 4095)))"
+          "      (= (s2 i64) (l.shl y (i 5)))"
+          "      (= (d6 i64) (l.sub s2 (i 64)))"
+          "      (= (r6 i64) (l.sar d6 (i 5)))"
+          "      (= (z i64) (l.add r r6))"
+          (cat "      (= (z2 i64) (l.add z " (if (fx> nd 0) "d_r12t__lf0" "r") "))")
+          "      (= (zs i64) (l.shl z2 (i 3)))"
+          "      (= (rv val) (l.fix.word zs))"
+          "      (ret rv)))")))))
+(def xa-be-leaf-stc-w4g-decoys (k nd acc)
+  (if (fx>= k nd) (reverse acc)
+    (xa-be-leaf-stc-w4g-decoys (fx+ k 1) nd (cons (cat "      (= (d_r12t__lf" (str k) " i64) (l.sar sm (i 3)))") acc))))
+;; R12 on each name of ns in order (stopping at the first refusal), the last result.
+(def xa-be-leaf-stc-w4g-r12s (ref ns) (cond ((eq ref 'fail) 'fail) ((null ns) ref) (t (xa-be-leaf-stc-w4g-r12s (xa-be-leaf-rw-r12 ref (car ns)) (cdr ns)))))
+
+;; Neon round-2 driver reproducer: `y = x & 4095`, `w = y << 3`, `w > 1` guards a division by `w >> 3`; after untagging
+;; the x86-64 peephole elides the zero test the MIR division check needs, so the driver must retry without untagging.
+(def xa-be-leaf-stc-w4g-dz-src ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func dz ((x val) (nx val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn))"
+      "    (block entry ((x val) (nx val))"
+      "      (= (xw i64) (l.val.bits x))"
+      "      (= (xr i64) (l.sar xw (i 3)))"
+      "      (= (y i64) (l.and xr (i 4095)))"
+      "      (= (w i64) (l.shl y (i 3)))"
+      "      (= (c b1) (l.gt w (i 1)))"
+      "      (br c ok bad))"
+      "    (block ok ()"
+      "      (= (b i64) (l.sar w (i 3)))"
+      "      (= (nw i64) (l.val.bits nx))"
+      "      (= (nr i64) (l.sar nw (i 3)))"
+      "      (= (qq i64) (l.sdiv nr b))"
+      "      (= (qs i64) (l.shl qq (i 3)))"
+      "      (= (rv val) (l.fix.word qs) (attr tag0 t))"
+      "      (ret rv))"
+      "    (block bad ()"
+      "      (= (zz val) (h.const (i 0)) (facts fix))"
+      "      (ret zz)))")))
+
+;; Round-2 cases: no name reuse from a stale analysis (Neon `d_r12t__lf2`-style and Opus 12-decoy reproducers), the
+;; distribution followed by its shift cancellation, the full-pipeline 12-decoy case, untag-off searches, and the driver
+;; retry without untagging.
+(def xa-be-leaf-stc-w4g-r2-cases ()
+  (let* ((cps '(("a" . "i64") ("b" . "i64")))
+         (ref3 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-k2-src 3 t) cps))
+         (k3 (xa-be-leaf-stc-w4g-r12s ref3 '("d_r12t__lf0" "d_r12t__lf1" "d_r12t__lf2" "d")))
+         (d3 (if (eq k3 'fail) nil (xa-be-leaf-rw-dinst k3 "d")))
+         (ref12 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-stc-w4g-k2-src 12 nil) cps))
+         (k12 (xa-be-leaf-stc-w4g-r12s ref12 '("d_r12t__lf0" "d_r12t__lf1" "d_r12t__lf2" "d_r12t__lf3" "d_r12t__lf4" "d_r12t__lf5"
+                                                "d_r12t__lf6" "d_r12t__lf7" "d_r12t__lf8" "d_r12t__lf9" "d_r12t__lf10" "d_r12t__lf11" "d")))
+         (k6 (xa-be-leaf-stc-w4g-r12s ref3 '("d6" "r6")))
+         (src12 (xa-be-leaf-stc-w4g-k2-src 12 nil))
+         (u12 (xa-be-leaf-st-unify src12 cps "i64"))
+         (dz (xa-be-leaf-stc-w4g-dz-src)) (dzc '(("x" . "i64") ("nx" . "i64")))
+         (fstride (xa-be-leaf-st-fn (xa-be-leaf-fx-w4g-stride) ""))
+         (s-off (xa-be-leaf-ub-search-data-opt fstride '(("p" . "c-ptr") ("n" . "i32")) "i64" nil nil))
+         (f-dz (xa-be-leaf-st-fn dz ""))
+         (d-dz (xa-ffi-mk-export "dz" (str (xa-air-fn-name f-dz)) dzc "i64"))
+         (t-on (xa-be-x64-leaf-u-try-opt d-dz "f" (put (map) "f" (list f-dz)) (xa-tgt-lookup "x86-64-linux") t)))
+    (list
+      (list "w4g-k2-dist-fresh-skips-stale-name" (and d3 (not (equal (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg d3 0)) "d_r12t__lf0"))
+                                                     (not (equal (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg d3 0)) "d_r12t__lf2"))) t)
+      (list "w4g-k2-neon-unbounded-sar-kept" (if (eq k3 'fail) 'fail (xa-be-leaf-rw-r12 k3 "r")) 'fail)
+      (list "w4g-k2-opus-12-decoys-sar-kept" (if (eq k12 'fail) 'fail (xa-be-leaf-rw-r12 k12 "r")) 'fail)
+      (list "w4g-k2-dist-then-cancel" (xa-be-leaf-stc-w4g-def k6 "r6") 'gone)
+      (list "w4g-k2-opus-full-pipeline-validates" (and u12 (xa-be-leaf-st-val src12 cps "i64" (nth 1 u12) (nth 2 u12))) t)
+      (list "w4g-k2-opus-full-pipeline-no-r-cancel" (and u12 (xa-be-leaf-stc-w4g-has-step-p (nth 2 u12) 'R12 "r")) nil)
+      (list "w4g-untag-off-search-no-untag-steps" (and s-off (xa-be-leaf-ub-untag-script-p (nth 1 s-off))) nil)
+      (list "w4g-untag-off-search-qualifies" (pairp s-off) t)
+      (list "w4g-dz-untagged-clone-declines-and-asks-retry" (list (null (car t-on)) (cdr t-on)) (list t t))
+      (list "w4g-dz-x64-sysv-driver-tier1" (xa-be-leaf-stc-drv-tier dz "dz" dzc "i64" "x86-64-linux") 1)
+      (list "w4g-dz-win64-driver-tier1" (xa-be-leaf-stc-drv-tier dz "dz" dzc "i64" "x86-64-pc-windows-msvc") 1))))
+;; True when script sc holds the step `(_ rule a)`.
+(def xa-be-leaf-stc-w4g-has-step-p (sc rule a)
+  (cond ((null sc) nil) ((and (eq (nth 1 (car sc)) rule) (equal (nth 2 (car sc)) a)) t) (t (xa-be-leaf-stc-w4g-has-step-p (cdr sc) rule a))))
+
+;; Round-3 forged-script case: the untag-off clone of `w4g-stride` with an extra R12 step that DOES apply on the replayed
+;; state (the first R12 candidate the untag-off search left alone that applies), so the replay succeeds but ends in a different ref and the validator's
+;; final equality rejects it. `(applies-p rejected-p)`.
+(def xa-be-leaf-stc-w4g-forge-applied ()
+  (let* ((src (xa-be-leaf-fx-w4g-stride)) (cps '(("p" . "c-ptr") ("n" . "i32"))) (fn (xa-be-leaf-st-fn src ""))
+         (uo (xa-be-leaf-unify-data-opt fn cps "i64" nil nil)) (sco (if uo (nth 2 uo) nil))
+         (rep (if sco (xa-be-leaf-ub-replay (xa-be-leaf-rw-of-fn fn cps "i64") sco) 'fail))
+         (rnd (if sco (nth 0 (car (reverse sco))) 0))
+         (step (if (eq rep 'fail) nil (xa-be-leaf-stc-w4g-first-r12 rep rnd (xa-be-leaf-ub-r12-cands rep (get rep "order") nil))))
+         (app (if step (xa-be-leaf-ub-step rep step) 'fail)))
+    (list (and step (not (eq app 'fail)) t)
+          (and step (not (xa-be-leaf-ub-verify-fn fn (nth 1 uo) cps "i64" (xa-append-fast sco (list step))))))))
+
+;; First R12 step `(rnd R12 nm)` over candidate names ns that applies on ref, or nil.
+(def xa-be-leaf-stc-w4g-first-r12 (ref rnd ns)
+  (cond ((null ns) nil)
+        ((not (eq (xa-be-leaf-ub-step ref (list rnd 'R12 (car ns))) 'fail)) (list rnd 'R12 (car ns)))
+        (t (xa-be-leaf-stc-w4g-first-r12 ref rnd (cdr ns)))))
+
+;; Opus round-3 probe: `y = xr * nr`, `w = y << 3` guarded by `w != 0` (y unbounded there), then y narrowed to
+;; (-1000, 1000) and divided by `w >> 3`. Untagging cancels the divisor to y, so its witness needs an R9g bailout; the
+;; completion without untagging has none and is kept (Tier 1 everywhere).
+(def xa-be-leaf-stc-w4g-t1-src ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func t1 ((x val) (n val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn))"
+      "    (block entry ((x val) (n val))"
+      "      (= (xw i64) (l.val.bits x))"
+      "      (= (xr i64) (l.sar xw (i 3)))"
+      "      (= (nw i64) (l.val.bits n))"
+      "      (= (nr i64) (l.sar nw (i 3)))"
+      "      (= (y i64) (l.mul xr nr))"
+      "      (= (w i64) (l.shl y (i 3)))"
+      "      (= (c b1) (l.ne w (i 0)))"
+      "      (br c b1 bad))"
+      "    (block b1 ()"
+      "      (= (c2 b1) (l.lt y (i 1000)))"
+      "      (br c2 b2 bad))"
+      "    (block b2 ()"
+      "      (= (c3 b1) (l.gt y (i -1000)))"
+      "      (br c3 b3 bad))"
+      "    (block b3 ()"
+      "      (= (d i64) (l.sar w (i 3)))"
+      "      (= (q i64) (l.sdiv nr d))"
+      "      (= (qs i64) (l.shl q (i 3)))"
+      "      (= (rv val) (l.fix.word qs) (attr tag0 t))"
+      "      (ret rv))"
+      "    (block bad ()"
+      "      (= (zz val) (h.const (i 0)) (facts fix))"
+      "      (ret zz)))")))
+;; Tier of fixture src on AArch64 through the full driver `xa-be-a64-leaf-u-try-td`, 0 when it declines.
+(def xa-be-leaf-stc-w4g-a64-drv (src c-sym cps cret)
+  (let* ((f (xa-be-leaf-st-fn src "")) (d (xa-ffi-mk-export c-sym (str (xa-air-fn-name f)) cps cret))
+         (cl (xa-be-a64-leaf-u-try-td d "f" (put (map) "f" (list f)) (xa-tgt-lookup "aarch64-linux"))))
+    (if (null cl) 0 (vec-ref cl 3))))
+
+;; Round-3 cases: the forged R12 step that applies but changes the clone, and the Opus R9g tier probe on every driver.
+(def xa-be-leaf-stc-w4g-r3-cases ()
+  (let ((fa (xa-be-leaf-stc-w4g-forge-applied)) (t1 (xa-be-leaf-stc-w4g-t1-src)) (tc '(("x" . "i64") ("n" . "i64"))))
+    (list
+      (list "w4g-forge-applied-r12-applies" (nth 0 fa) t)
+      (list "w4g-forge-applied-r12-final-equality-rejects" (nth 1 fa) t)
+      (list "w4g-opus-t1-x64-sysv-driver-tier1" (xa-be-leaf-stc-drv-tier t1 "t1" tc "i64" "x86-64-linux") 1)
+      (list "w4g-opus-t1-win64-t2-driver-tier1" (xa-be-leaf-stc-drv-tier t1 "t1" tc "i64" "win64-t2") 1)
+      (list "w4g-opus-t1-win64-default-driver-tier1" (xa-be-leaf-stc-drv-tier t1 "t1" tc "i64" "x86-64-pc-windows-msvc") 1)
+      (list "w4g-opus-t1-a64-driver-tier1" (xa-be-leaf-stc-w4g-a64-drv t1 "t1" tc "i64") 1))))
+
+;; Index of the first step of rule in script sc, or nil.
+(def xa-be-leaf-stc-w4g-pos (sc rule k) (cond ((null sc) nil) ((eq (nth 1 (car sc)) rule) k) (t (xa-be-leaf-stc-w4g-pos (cdr sc) rule (fx+ k 1)))))
+
 ;; Part C self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-partc-selftest ()
   (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-partc-selftest"
@@ -2299,5 +2774,6 @@
                                                               (xa-append-fast (xa-be-leaf-stc-w4d-sel-rp-cases)
                                                                 (xa-append-fast (xa-be-leaf-stc-w4e-iv-cases)
                                                                   (xa-append-fast (xa-be-leaf-stc-w4e-rw-cases)
-                                                                    (xa-be-leaf-stc-w4e-mir-cases)))))))))))))))))))))))))
+                                                                    (xa-append-fast (xa-be-leaf-stc-w4e-mir-cases)
+                                                                      (xa-append-fast (xa-be-leaf-stc-w4g-rw-cases) (xa-append-fast (xa-be-leaf-stc-w4g-unify-cases) (xa-append-fast (xa-be-leaf-stc-w4g-edge-cases) (xa-append-fast (xa-be-leaf-stc-w4g-budget-cases) (xa-append-fast (xa-be-leaf-stc-w4g-forge-cases) (xa-append-fast (xa-be-leaf-stc-w4g-r2-cases) (xa-be-leaf-stc-w4g-r3-cases))))))))))))))))))))))))))))))))
                     0))))

@@ -1204,10 +1204,10 @@ func xaBeX64LeafChkLoopTd(_ params: Any?, _ pos: Any?, _ gi: Any?, _ win64P: Any
                 let __th_5 = ([27, 0, reg], __th_4)
                 let __th_6 = ([25, 11, 0], __th_5)
                 return xaBeX64LeafChkLoopTd(params.1, pos + 1, gi + 1, win64P, useBias, __th_6)
-            } else if (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") {
+            } else if (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56" || fty == "leaf-rawptr56") {
                 let __th_1 = acc
                 let __th_2 = ([1, 0, reg], __th_1)
-                let __th_3 = ([35, 0, (fty == "leaf-ptr56" ? 56 : 60)], __th_2)
+                let __th_3 = ([35, 0, ((fty == "leaf-ptr56" || fty == "leaf-rawptr56") ? 56 : 60)], __th_2)
                 let __th_4 = ([25, 11, 0], __th_3)
                 return xaBeX64LeafChkLoopTd(params.1, pos + 1, gi + 1, win64P, useBias, __th_4)
             } else {
@@ -1244,8 +1244,8 @@ private func xaBeX64LeafChkI64OrLoop(_ params: Any?, _ gi: Any?, _ seenI64: Any?
             if (fty == "i64" || fty == "int") {
                 let a1 = (seenI64 != nil ? ([25, 0, 9], ([148, 9, reg, 10, 0, 0], acc)) : ([148, 0, reg, 10, 0, 0], acc))
                 return xaBeX64LeafChkI64OrLoop(params.1, gi + 1, true, a1)
-            } else if (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") {
-                let a1 = ([25, 11, 9], ([35, 9, (fty == "leaf-ptr56" ? 56 : 60)], ([1, 9, reg], acc)))
+            } else if (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56" || fty == "leaf-rawptr56") {
+                let a1 = ([25, 11, 9], ([35, 9, ((fty == "leaf-ptr56" || fty == "leaf-rawptr56") ? 56 : 60)], ([1, 9, reg], acc)))
                 return xaBeX64LeafChkI64OrLoop(params.1, gi + 1, seenI64, a1)
             } else {
                 return xaBeX64LeafChkI64OrLoop(params.1, gi + 1, seenI64, acc)
@@ -1328,7 +1328,7 @@ func xaBeX64LeafTagArgsTd(_ params: Any?, _ pos: Any?, _ gi: Any?, _ fi: Any?, _
             let a1 = ({
                 if (fty == "i64" || fty == "int" || fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") {
                     return ([34, reg, 3], a0)
-                } else if fty == "leaf-raw64" {
+                } else if (fty == "leaf-raw64" || fty == "leaf-rawptr56") {
                     return a0
                 } else if fty == "leaf-rawbool" {
                     let __th_1 = a0

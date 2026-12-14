@@ -489,7 +489,10 @@ def xa_be_leaf_tag_stk_sz(tag):
         return 1
     elif (al_equal(tag, "raw-i32") or al_equal(tag, "raw-u32")):
         return 4
-    elif al_truthy(member(tag, ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"])):
+    elif al_truthy(member(
+        tag,
+        ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr", "raw-ptr56"]
+    )):
         return 8
     else:
         return 0

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -673,13 +673,26 @@ def xa_be_leaf_rw_cold_p(b):
 def xa_be_leaf_rw_top(b):
     return str(xa_air_term_op(xa_be_leaf_rb_term(b)))
 
+# True when the cached interval analysis of ref (possibly older than ref) holds a type for name nm: such a name may
+# carry a stale interval there, so `xa-be-leaf-rw-fresh` never reuses it.
+def xa_be_leaf_rw_an_knows_p(ref, nm):
+    an = ref.get("an")
+    return (
+        mapp(an) and
+        (
+            mapp(an.get("cfg")) and
+            (mapp(an.get("cfg").get("ty")) and al_bool((nm in an.get("cfg").get("ty"))))
+        )
+    )
+
 # Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`.
 def xa_be_leaf_rw_fresh(ref, base):
     k = ref.get("fresh")
     nm = (base + "__lf" + str(k))
     if (al_truthy(xa_be_leaf_rw_blk(ref, nm)) or
         al_truthy(xa_be_leaf_rw_def(ref, nm)) or
-        (xa_be_leaf_rw_nuses(ref, nm) > 0)):
+        (xa_be_leaf_rw_nuses(ref, nm) > 0) or
+        al_truthy(xa_be_leaf_rw_an_knows_p(ref, nm))):
         return xa_be_leaf_rw_fresh(map_put(ref, "fresh", al_wrap((k + 1))), base)
     else:
         return cons(nm, map_put(ref, "fresh", al_wrap((k + 1))))

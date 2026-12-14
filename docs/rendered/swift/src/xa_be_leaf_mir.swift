@@ -449,7 +449,14 @@ func xaBeLeafTagStkSz(_ tag: Any?) -> Any? {
         return 4
     } else if (member(
         tag,
-        ["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"]
+        [
+            "raw-f64",
+            "raw-u64-mod",
+            "tagged-61-signed",
+            "tagged-60-unsigned",
+            "tagged-56-ptr",
+            "raw-ptr56"
+        ]
     )) != nil {
         return 8
     } else {

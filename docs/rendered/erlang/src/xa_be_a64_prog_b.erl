@@ -3526,12 +3526,15 @@ xa_be_a64_leaf_check_args(Ps, I, Slow, Acc) ->
                 false ->
                     A = case ((Fty =:= "i64") orelse (Fty =:= "int")) of
                         true -> [[bcond, "ne", Slow] | [['cmp-r', I, 9] | al_cons([sbfm, 9, I, 0, 60], Acc)]];
-                        false -> case ((Fty =:= "u64") orelse (Fty =:= "c-ptr") orelse (Fty =:= "leaf-ptr56")) of
+                        false -> case ((Fty =:= "u64") orelse
+                            (Fty =:= "c-ptr") orelse
+                            (Fty =:= "leaf-ptr56") orelse
+                            (Fty =:= "leaf-rawptr56")) of
                             true -> [[cbnz, 9, Slow] | al_cons([
     ubfm,
     9,
     I,
-    case (Fty =:= "leaf-ptr56") of
+    case ((Fty =:= "leaf-ptr56") orelse (Fty =:= "leaf-rawptr56")) of
         true -> 56;
         false -> 60
     end,
@@ -3563,7 +3566,7 @@ xa_be_a64_leaf_tag_args(Ps, I, Acc) ->
                             true -> [[ubfm, I, I, 61, 60] | al_cons([sbfm, I, I, 0, 31], Acc)];
                             false -> case (Fty =:= "u32") of
                                 true -> al_cons([ubfm, I, I, 61, 31], Acc);
-                                false -> case (Fty =:= "leaf-raw64") of
+                                false -> case ((Fty =:= "leaf-raw64") orelse (Fty =:= "leaf-rawptr56")) of
                                     true -> Acc;
                                     false -> case (Fty =:= "leaf-rawbool") of
                                         true -> [[cset, I, "ne"] | al_cons(['tst-bm', I, 0, 7], Acc)];

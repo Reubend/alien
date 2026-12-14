@@ -958,7 +958,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     "raw-u64-mod",
     "tagged-61-signed",
     "tagged-60-unsigned",
-    "tagged-56-ptr"
+    "tagged-56-ptr",
+    "raw-ptr56"
   )))) {
     return int64_t{8};
   } else {

@@ -3411,8 +3411,8 @@ fun xaBeA64LeafCheckArgs(ps: Any?, i: Any?, slow: Any?, acc: Any?): Any? {
                     (fty == "i64" || fty == "int") -> {
                         Pair(listOf("bcond", "ne", slow), Pair(listOf("cmp-r", i, 9L), Pair(listOf("sbfm", 9L, i, 0L, 60L), acc)))
                     }
-                    (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56") -> {
-                        Pair(listOf("cbnz", 9L, slow), Pair(listOf("ubfm", 9L, i, if (fty == "leaf-ptr56") 56L else 60L, 63L), acc))
+                    (fty == "u64" || fty == "c-ptr" || fty == "leaf-ptr56" || fty == "leaf-rawptr56") -> {
+                        Pair(listOf("cbnz", 9L, slow), Pair(listOf("ubfm", 9L, i, if (fty == "leaf-ptr56" || fty == "leaf-rawptr56") 56L else 60L, 63L), acc))
                     }
                     else -> {
                         acc
@@ -3448,7 +3448,7 @@ fun xaBeA64LeafTagArgs(ps: Any?, i: Any?, acc: Any?): Any? {
                     fty == "u32" -> {
                         Pair(listOf("ubfm", i, i, 61L, 31L), acc)
                     }
-                    fty == "leaf-raw64" -> {
+                    (fty == "leaf-raw64" || fty == "leaf-rawptr56") -> {
                         acc
                     }
                     fty == "leaf-rawbool" -> {

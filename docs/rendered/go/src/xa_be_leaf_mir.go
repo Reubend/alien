@@ -638,7 +638,14 @@ func xaBeLeafTagStkSz(tag any) any {
 		return 4
 	} else if alTruthy(member(
 		tag,
-		[]any{"raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"},
+		[]any{
+			"raw-f64",
+			"raw-u64-mod",
+			"tagged-61-signed",
+			"tagged-60-unsigned",
+			"tagged-56-ptr",
+			"raw-ptr56",
+		},
 	)) {
 		return 8
 	} else {

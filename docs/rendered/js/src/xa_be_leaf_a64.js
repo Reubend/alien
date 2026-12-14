@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 85 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -508,7 +508,7 @@ function xaBeA64LeafFpXfer(ins, s, amask, mo) {
           return xaBeA64LeafXfer(ins, s, 4n, null, null, null, sym("g"), null, 0n, amask);
         } else if ((al_equal(tg, "raw-bool") && al_eq(op, sym("ldr-b")))) {
           return xaBeA64LeafXfer(ins, s, 4n, null, null, null, sym("g"), null, 0n, amask);
-        } else if ((al_truthy(member(tg, ["raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"])) &&
+        } else if ((al_truthy(member(tg, ["raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr", "raw-ptr56"])) &&
           al_eq(op, sym("ldr-x")))) {
           return xaBeA64LeafXfer(ins, s, 4n, null, null, null, sym("g"), null, 0n, amask);
         } else {
@@ -2329,7 +2329,7 @@ function xaBeA64LeafCabiLoadStk(stkLoads, fr, st) {
       } else {
         return xaBeA64StoreGpr(xloc, 16n, s0);
       }
-    })() : (al_equal(tg, "raw-u64-mod") ? (() => {
+    })() : ((al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56")) ? (() => {
       const s0 = xaBeA64Emit([sym("ldr-x"), r, 29n, disp], st);
       if (al_truthy(gprP)) {
         return s0;
@@ -2440,9 +2440,11 @@ function xaBeA64LeafCheckCls(clsList, tags, slow, acc) {
       const __th_2 = cons([sym("sbfm"), 9n, slot, 0n, 60n], __th_1);
       const __th_3 = cons([sym("cmp-r"), slot, 9n], __th_2);
       return cons([sym("bcond"), "ne", slow], __th_3);
-    })() : ((al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr")) ? (() => {
+    })() : ((al_equal(tg, "tagged-60-unsigned") ||
+      al_equal(tg, "tagged-56-ptr") ||
+      al_equal(tg, "raw-ptr56")) ? (() => {
       const __th_1 = acc;
-      const __th_2 = cons([sym("ubfm"), 9n, slot, (al_equal(tg, "tagged-56-ptr") ? 56n : 60n), 63n], __th_1);
+      const __th_2 = cons([sym("ubfm"), 9n, slot, (al_equal(tg, "tagged-60-unsigned") ? 60n : 56n), 63n], __th_1);
       return cons([sym("cbnz"), 9n, slow], __th_2);
     })() : acc)) : (al_equal(cls, "stack") ? (al_equal(tg, "tagged-61-signed") ? (() => {
       const __th_1 = acc;
@@ -2450,10 +2452,12 @@ function xaBeA64LeafCheckCls(clsList, tags, slow, acc) {
       const __th_3 = cons([sym("sbfm"), 10n, 9n, 0n, 60n], __th_2);
       const __th_4 = cons([sym("cmp-r"), 9n, 10n], __th_3);
       return cons([sym("bcond"), "ne", slow], __th_4);
-    })() : ((al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr")) ? (() => {
+    })() : ((al_equal(tg, "tagged-60-unsigned") ||
+      al_equal(tg, "tagged-56-ptr") ||
+      al_equal(tg, "raw-ptr56")) ? (() => {
       const __th_1 = acc;
       const __th_2 = cons([sym("ldr-x"), 9n, 31n, slot], __th_1);
-      const __th_3 = cons([sym("ubfm"), 9n, 9n, (al_equal(tg, "tagged-56-ptr") ? 56n : 60n), 63n], __th_2);
+      const __th_3 = cons([sym("ubfm"), 9n, 9n, (al_equal(tg, "tagged-60-unsigned") ? 60n : 56n), 63n], __th_2);
       return cons([sym("cbnz"), 9n, slow], __th_3);
     })() : acc)) : acc));
     return xaBeA64LeafCheckCls(tail(clsList), tail(tags), slow, a1);
@@ -2476,7 +2480,7 @@ function xaBeA64LeafTagCls(clsList, tags, acc) {
             al_equal(tg, "tagged-60-unsigned") ||
             al_equal(tg, "tagged-56-ptr"))) {
             return cons([sym("ubfm"), i, i, 61n, 60n], acc);
-          } else if (al_equal(tg, "raw-u64-mod")) {
+          } else if ((al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56"))) {
             return acc;
           } else if (al_equal(tg, "raw-i32")) {
             const __th_1 = acc;
@@ -2645,6 +2649,20 @@ function xaBeA64LeafUSigP(ps, rt) {
 
 /** Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil. */
 function xaBeA64LeafUTryTd(d, flbl, idx, td) {
+  const r = xaBeA64LeafUTryTdOpt(d, flbl, idx, td, true);
+  if (((head(r) === null) && al_truthy(tail(r)))) {
+    return head(xaBeA64LeafUTryTdOpt(d, flbl, idx, td, null));
+  } else {
+    return head(r);
+  }
+}
+
+/**
+ * One driver attempt with the untagging passes enabled only when untag-p: `(clone-or-nil . retry-p)`, retry-p true
+ * when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
+ * such a clone is retried without the untagging passes.
+ */
+function xaBeA64LeafUTryTdOpt(d, flbl, idx, td, untagP) {
   const hit = ((idx === null) ? null : (idx.get(flbl) ?? null));
   const cSym = xaFfiExpCSym(d);
   const ps = xaFfiExpParams(d);
@@ -2662,49 +2680,55 @@ function xaBeA64LeafUTryTd(d, flbl, idx, td) {
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
   const u = (
     (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(ps) <= 16n)))
-      ? xaBeLeafUnboxAirWitsModData(
+      ? xaBeLeafUnboxAirWitsModDataOpt(
         head(hit),
         (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
         ps,
         rt,
-        xaBeLeafIdxModData(idx)
+        xaBeLeafIdxModData(idx),
+        untagP
       )
       : null
   );
-  if ((u === null)) {
-    return null;
-  } else {
-    const lfn = nth(0n, u);
-    const tags = nth(1n, u);
-    const wits = nth(2n, u);
-    const fplan = [sym("leaf-c-abi"), clsList, tags, ((td === null) ? xaTgtLookup("aarch64-linux") : td)];
-    const plan = (al_truthy(hasStkP) ? fplan : null);
-    const eps = xaBeLeafEntryParams(ps, tags);
-    const fixr = (
-      al_truthy(hasStkP)
-        ? xaBeA64LeafFixRegsCls(clsList, tags, null)
-        : xaBeA64LeafFixRegs(eps, 0n, null)
-    );
-    const rc = (al_truthy(hasStkP) ? xaBeLeafClsRegCounts(clsList, 0n, 0n) : xaBeLeafCountRegs(ps, 0n, 0n));
-    const rty = xaBeLeafCloneRetTy(lfn);
-    const memP = xaBeLeafMemOkP(lfn, tags);
-    const r0 = xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, null, wits);
-    const r1 = (
-      (r0 === null)
-        ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), fplan), flbl, cSym, fixr, head(rc), tail(rc), rty, true, memP, true, wits)
-        : r0
-    );
-    const r = (
-      (r1 === null)
-        ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), fplan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, true, wits)
-        : r1
-    );
-    if ((r === null)) {
-      return null;
-    } else {
-      return xaBeA64LeafUAssemble(cSym, ps, r, tags, (al_truthy(hasStkP) ? clsList : null));
-    }
-  }
+  return cons(
+    (
+      (u === null)
+        ? null
+        : (() => {
+          const lfn = nth(0n, u);
+          const tags = nth(1n, u);
+          const wits = nth(2n, u);
+          const fplan = [sym("leaf-c-abi"), clsList, tags, ((td === null) ? xaTgtLookup("aarch64-linux") : td)];
+          const plan = (al_truthy(hasStkP) ? fplan : null);
+          const eps = xaBeLeafEntryParams(ps, tags);
+          const fixr = (
+            al_truthy(hasStkP)
+              ? xaBeA64LeafFixRegsCls(clsList, tags, null)
+              : xaBeA64LeafFixRegs(eps, 0n, null)
+          );
+          const rc = (al_truthy(hasStkP) ? xaBeLeafClsRegCounts(clsList, 0n, 0n) : xaBeLeafCountRegs(ps, 0n, 0n));
+          const rty = xaBeLeafCloneRetTy(lfn);
+          const memP = xaBeLeafMemOkP(lfn, tags);
+          const r0 = xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), plan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, null, wits);
+          const r1 = (
+            (r0 === null)
+              ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgtCs(), fplan), flbl, cSym, fixr, head(rc), tail(rc), rty, true, memP, true, wits)
+              : r0
+          );
+          const r = (
+            (r1 === null)
+              ? xaBeA64LeafUCloneCheckedEx(xaBeA64LeafUCompilePlan(lfn, flbl, cSym, xaBeA64LeafRaTgt(), fplan), flbl, cSym, fixr, head(rc), tail(rc), rty, null, memP, true, wits)
+              : r1
+          );
+          if ((r === null)) {
+            return null;
+          } else {
+            return xaBeA64LeafUAssemble(cSym, ps, r, tags, (al_truthy(hasStkP) ? clsList : null));
+          }
+        })()
+    ),
+    (pairp(u) ? nth(3n, u) : null)
+  );
 }
 
 /** Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream. */

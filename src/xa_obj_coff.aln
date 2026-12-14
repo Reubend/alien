@@ -945,10 +945,10 @@
                (cons (list 27 0 reg))
                (cons (list 25 11 0))
                (xa-be-x64-leaf-chk-loop-td (cdr params) (fx+ pos 1) (fx+ gi 1) win64-p use-bias)))
-            ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
+            ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56") (equal fty "leaf-rawptr56"))
              (->> acc
                (cons (list 1 0 reg))
-               (cons (list 35 0 (if (equal fty "leaf-ptr56") 56 60)))
+               (cons (list 35 0 (if (or (equal fty "leaf-ptr56") (equal fty "leaf-rawptr56")) 56 60)))
                (cons (list 25 11 0))
                (xa-be-x64-leaf-chk-loop-td (cdr params) (fx+ pos 1) (fx+ gi 1) win64-p use-bias)))
             (t (xa-be-x64-leaf-chk-loop-td (cdr params) (fx+ pos 1) (fx+ gi 1) win64-p use-bias acc))))))))
@@ -974,8 +974,8 @@
                          (cons (list 25 0 9) (cons (list 148 9 reg 10 0 0) acc))
                          (cons (list 148 0 reg 10 0 0) acc))))
                (xa-be-x64-leaf-chk-i64-or-loop (cdr params) (fx+ gi 1) t a1)))
-            ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
-             (let ((a1 (cons (list 25 11 9) (cons (list 35 9 (if (equal fty "leaf-ptr56") 56 60)) (cons (list 1 9 reg) acc)))))
+            ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56") (equal fty "leaf-rawptr56"))
+             (let ((a1 (cons (list 25 11 9) (cons (list 35 9 (if (or (equal fty "leaf-ptr56") (equal fty "leaf-rawptr56")) 56 60)) (cons (list 1 9 reg) acc)))))
                (xa-be-x64-leaf-chk-i64-or-loop (cdr params) (fx+ gi 1) seen-i64 a1)))
             (t (xa-be-x64-leaf-chk-i64-or-loop (cdr params) (fx+ gi 1) seen-i64 acc))))))))
 
@@ -1029,7 +1029,7 @@
                (a1 (cond
                      ((or (equal fty "i64") (equal fty "int") (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
                       (cons (list 34 reg 3) a0))
-                     ((equal fty "leaf-raw64") a0)
+                     ((or (equal fty "leaf-raw64") (equal fty "leaf-rawptr56")) a0)
                      ((equal fty "leaf-rawbool")
                       (->> a0 (cons (list 141 reg)) (cons (list 28 reg reg)) (cons (list 140 "ne" reg)) (cons (list 141 reg))))
                      ((equal fty "i32")

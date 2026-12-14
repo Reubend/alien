@@ -5738,12 +5738,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto a = [&]() -> AlVal {
         if (al_equal(fty, "i64") || al_equal(fty, "int")) {
           return al_cons(al_list(al_sym("bcond"), "ne", slow), al_cons(al_list(al_sym("cmp-r"), i, int64_t{9}), al_cons(al_list(al_sym("sbfm"), int64_t{9}, i, int64_t{0}, int64_t{60}), acc)));
-        } else if (al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56")) {
+        } else if (al_equal(fty, "u64") ||
+          al_equal(fty, "c-ptr") ||
+          al_equal(fty, "leaf-ptr56") ||
+          al_equal(fty, "leaf-rawptr56")) {
           return al_cons(al_list(al_sym("cbnz"), int64_t{9}, slow), al_cons(al_list(
             al_sym("ubfm"),
             int64_t{9},
             i,
-            (al_equal(fty, "leaf-ptr56") ? int64_t{56} : int64_t{60}),
+            ((al_equal(fty, "leaf-ptr56") || al_equal(fty, "leaf-rawptr56")) ? int64_t{56} : int64_t{60}),
             int64_t{63}
           ), acc));
         } else {
@@ -5775,7 +5778,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_cons(al_list(al_sym("ubfm"), i, i, int64_t{61}, int64_t{60}), al_cons(al_list(al_sym("sbfm"), i, i, int64_t{0}, int64_t{31}), acc));
         } else if (al_equal(fty, "u32")) {
           return al_cons(al_list(al_sym("ubfm"), i, i, int64_t{61}, int64_t{31}), acc);
-        } else if (al_equal(fty, "leaf-raw64")) {
+        } else if (al_equal(fty, "leaf-raw64") || al_equal(fty, "leaf-rawptr56")) {
           return acc;
         } else if (al_equal(fty, "leaf-rawbool")) {
           return al_cons(al_list(al_sym("cset"), i, "ne"), al_cons(al_list(al_sym("tst-bm"), i, int64_t{0}, int64_t{7}), acc));

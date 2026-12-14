@@ -213,6 +213,7 @@
               (dir-w4d (sh/mktemp-dir "leaf-qualify-w4d"))
               (dir-w4e (sh/mktemp-dir "leaf-qualify-w4e"))
               (dir-w4f3 (sh/mktemp-dir "leaf-qualify-w4f3"))
+              (dir-w4g (sh/mktemp-dir "leaf-qualify-w4g"))
               (src (q-kernels-from-script (q-script-path)))
               (w4a3-src (q-w4a3-src-path))
               (w4c-src (q-w4c-src-path))
@@ -227,7 +228,8 @@
               (st1e0 (if self-only st1d (q-w4e-matrix st1d comp od dd dir-w4e w4e-src (q-targets))))
               (st1e (if self-only st1e0 (q-w4f3-matrix st1e0 comp od dd dir-w4f3 (q-w4f3-src-path) (q-targets))))
               (st1g (if self-only st1e (q-w4f3cap-matrix st1e comp od dd dir-w4f3 (q-w4f3cap-src-path) (q-targets))))
-              (st1f (if self-only st1g (q-w64-default-off st1g comp od dd dir-w4f3 src)))
+              (st1h (if self-only st1g (q-w4g-matrix st1g comp od dd dir-w4g (q-w4g-src-path) (q-targets))))
+              (st1f (if self-only st1h (q-w64-default-off st1h comp od dd dir-w4f3 src)))
               (st2 (q-self-tests st1f comp od dd dir src)))
          (sh/rm-rf dir)
          (sh/rm-rf dir-w4a3)
@@ -235,6 +237,7 @@
          (sh/rm-rf dir-w4d)
          (sh/rm-rf dir-w4e)
          (sh/rm-rf dir-w4f3)
+         (sh/rm-rf dir-w4g)
          (print (cat "=== qualify: PASS=" (str (nth 0 st2)) " FAIL=" (str (nth 1 st2)) " ==="))
          (if (fx= (nth 1 st2) 0) 0 1))))))
 
@@ -374,6 +377,99 @@
     (progn
       (print (cat "=== W4E " (car ts) " ==="))
       (q-w4e-matrix-loop (q-gate-target st comp od dd dir src (car ts) (q-w4e-want (car ts))) comp od dd dir src (cdr ts)))))
+
+;; Resolve the untagged-leaf fixture `pc_w4g.aln` (LEAF_W4G_SRC env override or script-relative default).
+(def- q-w4g-src-path () (!fs-ro !exec)
+  (let ((ov (sh/getenv "LEAF_W4G_SRC")))
+    (if (and (stringp ov) (fx> (len ov) 0))
+      ov
+      (cat (sh/dirname (sh/dirname (sh/abs-path (sh/dirname (q-script-path))))) "/tests/multi_target/fixtures/leaf_cabi/pc_w4g.aln"))))
+
+;; Expected tiers of `pc_w4g.aln`, identical on all 8 targets (Win64 objects built with `--win64-leaf-tier2`).
+(def- q-w4g-want (target)
+  (list (list "w4g_chase" 1) (list "w4g_pkt" 1) (list "w4g_many" 1) (list "w4g_stride" 1) (list "w4g_ptr_id" 1)
+        (list "w4g_ptr_diff" 1) (list "w4g_wr" 2) (list "w4g_pick" 2)))
+
+;; Gate `pc_w4g.aln` on every target (tiers plus every per-object rule), then pin the untagging on the `-O2` object.
+(def- q-w4g-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (cond
+    ((or (not (stringp src)) (not (sh/file-p src))) (q-chk st (cat "W4G fixture missing (fail-closed): " (if (stringp src) src "<nil>")) nil))
+    ((null ts) st)
+    (t
+     (progn
+       (print (cat "=== W4G " (car ts) " ==="))
+       (let ((s1 (q-gate-target st comp od dd dir (sh/abs-path src) (car ts) (q-w4g-want (car ts)))))
+         (q-w4g-matrix (q-w4g-pins s1 od (car ts) (cat dir "/q_" (car ts) ".o")) comp od dd dir src (cdr ts)))))))
+
+;; Untagging pins (docs/ALIEN-LEAF-CABI-DESIGN.md Section 7.8) on one `-O2` object, read through the metadata ranges:
+;; pointer-only exports enter their fast body with no tagging shift (raw `c-ptr`, R11p); `w4g_ptr_diff` keeps its
+;; tagging shift (R11p profitability); `w4g_pkt` / `w4g_chase` / `w4g_stride` / `w4g_many` fast bodies hold no
+;; logical right shift by 3 (no pointer untag); the `w4g_chase` and `w4g_stride` fast bodies hold no more right shifts by
+;; 3 than returns (each return converts the tagged sum once; R13 removed every per-load offset untag); and the
+;; `w4g_pick` c-sym checks all ten pointers with the 56-bit test, its stack-passed ones (4 on SysV, 6 on Win64, 2 on
+;; AArch64) each loaded from the caller stack and tested.
+(def- q-w4g-pins (st od target path) (!io !fs-ro !exec)
+  (let* ((o (q-read path)) (dis (if (null o) nil (q-disasm od path)))
+         (recs (if (null o) nil (car (q-meta-decode (q-o-meta o) (q-o-tsz o))))))
+    (if (or (null dis) (null recs))
+      (q-chk st (cat target ": W4G untag pins: object, metadata and disassembly available") nil)
+      (->> st
+        (q-w4g-pin-csym target dis recs "w4g_pkt" nil) (q-w4g-pin-csym target dis recs "w4g_many" nil)
+        (q-w4g-pin-csym target dis recs "w4g_ptr_id" nil) (q-w4g-pin-csym target dis recs "w4g_ptr_diff" t)
+        (q-w4g-pin-chk56 target dis recs)
+        (q-w4g-pin-lsr target dis recs "w4g_pkt") (q-w4g-pin-lsr target dis recs "w4g_chase")
+        (q-w4g-pin-lsr target dis recs "w4g_stride") (q-w4g-pin-lsr target dis recs "w4g_many")
+        (q-w4g-pin-sar target dis recs "w4g_chase") (q-w4g-pin-sar target dis recs "w4g_stride")))))
+(def- q-w4g-rec (recs nm) (cond ((null recs) nil) ((equal (q-r-name (car recs)) nm) (car recs)) (t (q-w4g-rec (cdr recs) nm))))
+;; Decoded instruction rows of [a, b) (each row's length advances the cursor), or nil when any address fails to decode.
+(def- q-w4g-rows (dis a b acc)
+  (cond ((fx>= a b) (reverse acc))
+        ((not (has dis a)) nil)
+        (t (q-w4g-rows dis (fx+ a (vec-ref (get dis a) 1)) b (cons (get dis a) acc)))))
+(def- q-w4g-count (rows pred n) (cond ((null rows) n) ((funcall pred (car rows)) (q-w4g-count (cdr rows) pred (fx+ n 1))) (t (q-w4g-count (cdr rows) pred n))))
+;; A left shift (x86 `shl`, AArch64 `lsl` / `ubfiz` / `sbfiz`).
+(def- q-w4g-shl-p (r) (let ((mn (vec-ref r 2))) (or (s/starts-with mn "shl") (s/starts-with mn "lsl") (s/starts-with mn "ubfiz") (s/starts-with mn "sbfiz"))))
+;; A right shift by exactly 3 (logical-only when lp).
+(def- q-w4g-rs3-p (r lp)
+  (let ((mn (vec-ref r 2)) (ops (s/trim (vec-ref r 3))))
+    (or (and (or (s/starts-with mn "shr") (and (not lp) (s/starts-with mn "sar"))) (s/starts-with ops "$0x3,"))
+        (and (or (equal mn "lsr") (and (not lp) (equal mn "asr"))) (s/ends-with ops ", #3")))))
+(def- q-w4g-lsr3-p (r) (q-w4g-rs3-p r t))
+(def- q-w4g-rs3any-p (r) (q-w4g-rs3-p r nil))
+(def- q-w4g-ret-p (r) (s/starts-with (vec-ref r 2) "ret"))
+(def- q-w4g-pin-csym (target dis recs nm want-shl st) !io
+  (let* ((r (q-w4g-rec recs nm)) (rows (if r (q-w4g-rows dis (q-r-coff r) (fx+ (q-r-coff r) (q-r-clen r)) nil) nil))
+         (n (q-w4g-count rows q-w4g-shl-p 0)))
+    (q-chk st (cat target ": W4G " nm " c-sym " (if want-shl "keeps its tagging shift (tagged-56-ptr kept)" "has no tagging shift (raw-ptr56 entry)"))
+      (and (pairp rows) (if want-shl (fx> n 0) (fx= n 0))))))
+;; A 56-bit pointer check (x86 `shr $0x38, r`, AArch64 `lsr x, x, #56`).
+(def- q-w4g-chk56-p (r)
+  (let ((mn (vec-ref r 2)) (ops (s/trim (vec-ref r 3))))
+    (or (and (s/starts-with mn "shr") (s/starts-with ops "$0x38,")) (and (equal mn "lsr") (s/ends-with ops ", #56")))))
+;; A load from the caller stack (x86 `mov disp(%rsp), r`, AArch64 `ldr x, [sp...]`).
+(def- q-w4g-stkld-p (r)
+  (let ((mn (vec-ref r 2)) (ops (s/trim (vec-ref r 3))))
+    (or (and (s/starts-with mn "mov") (s/contains ops "(%rsp)")) (and (equal mn "ldr") (s/contains ops "[sp")))))
+;; Number of stack loads immediately followed by a 56-bit check in rows.
+(def- q-w4g-stk-chk (rows n)
+  (cond ((or (null rows) (null (cdr rows))) n)
+        ((and (q-w4g-stkld-p (car rows)) (q-w4g-chk56-p (nth 1 rows))) (q-w4g-stk-chk (cdr rows) (fx+ n 1)))
+        (t (q-w4g-stk-chk (cdr rows) n))))
+(def- q-w4g-pin-chk56 (target dis recs st) !io
+  (let* ((r (q-w4g-rec recs "w4g_pick")) (rows (if r (q-w4g-rows dis (q-r-coff r) (fx+ (q-r-coff r) (q-r-clen r)) nil) nil))
+         (k (q-w4g-count rows q-w4g-chk56-p 0)) (ks (q-w4g-stk-chk rows 0))
+         (want (cond ((equal target "x86-64-pc-windows-msvc") 6) ((s/starts-with target "x86-64") 4) (t 2))))
+    (q-chk st (cat target ": W4G w4g_pick c-sym checks all 10 pointers with the 56-bit test (" (str k) "), " (str ks) " of them stack-passed (want " (str want) ")")
+      (and (pairp rows) (fx= k 10) (fx= ks want)))))
+(def- q-w4g-pin-lsr (target dis recs nm st) !io
+  (let* ((r (q-w4g-rec recs nm)) (rows (if r (q-w4g-rows dis (q-r-foff r) (fx+ (q-r-foff r) (q-r-flen r)) nil) nil)))
+    (q-chk st (cat target ": W4G " nm " fast body has no pointer untag (logical right shift by 3)")
+      (and (pairp rows) (fx= (q-w4g-count rows q-w4g-lsr3-p 0) 0)))))
+(def- q-w4g-pin-sar (target dis recs nm st) !io
+  (let* ((r (q-w4g-rec recs nm)) (rows (if r (q-w4g-rows dis (q-r-foff r) (fx+ (q-r-foff r) (q-r-flen r)) nil) nil))
+         (k (q-w4g-count rows q-w4g-rs3any-p 0)) (nr (q-w4g-count rows q-w4g-ret-p 0)))
+    (q-chk st (cat target ": W4G " nm " fast body right shifts by 3 (" (str k) ") <= returns (" (str nr) "): offset untags descaled (R13)")
+      (and (pairp rows) (fx> nr 0) (fx<= k nr)))))
 
 ;; Resolve the Wave 4F-3 fixture path relative to the script's repository root (independent of CWD).
 (def- q-w4f3-src-path () (!fs-ro !exec)

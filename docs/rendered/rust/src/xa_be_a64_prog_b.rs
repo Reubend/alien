@@ -3140,9 +3140,18 @@ pub fn xa_be_a64_leaf_check_args(ps: Val, i: Val, slow: Val, acc: Val) -> Val {
             let a = (if ((fty == "i64") || (fty == "int")) { cons(
                 vec![sym("bcond"), "ne", slow],
                 cons(vec![sym("cmp-r"), i, 9], cons(vec![sym("sbfm"), 9, i, 0, 60], acc))
-            ) } else { (if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56")) { cons(
+            ) } else { (if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56") || (fty == "leaf-rawptr56")) { cons(
                 vec![sym("cbnz"), 9, slow],
-                cons(vec![sym("ubfm"), 9, i, (if (fty == "leaf-ptr56") { 56 } else { 60 }), 63], acc)
+                cons(
+                    vec![
+                        sym("ubfm"),
+                        9,
+                        i,
+                        (if ((fty == "leaf-ptr56") || (fty == "leaf-rawptr56")) { 56 } else { 60 }),
+                        63
+                    ],
+                    acc
+                )
             ) } else { acc }) });
             xa_be_a64_leaf_check_args(tail(ps), al_wrap((i + 1)), slow, a)
         }
@@ -3164,7 +3173,7 @@ pub fn xa_be_a64_leaf_tag_args(ps: Val, i: Val, acc: Val) -> Val {
                 let __th_3 = cons(vec![sym("movz"), 10, 7, 0], __th_2);
                 let __th_4 = cons(vec![sym("tst-bm"), i, 0, 7], __th_3);
                 cons(vec![sym("csel"), i, 9, 10, "ne"], __th_4)
-            } } else { (if (fty == "i32") { cons(vec![sym("ubfm"), i, i, 61, 60], cons(vec![sym("sbfm"), i, i, 0, 31], acc)) } else { (if (fty == "u32") { cons(vec![sym("ubfm"), i, i, 61, 31], acc) } else { (if (fty == "leaf-raw64") { acc } else { (if (fty == "leaf-rawbool") { cons(vec![sym("cset"), i, "ne"], cons(vec![sym("tst-bm"), i, 0, 7], acc)) } else { cons(vec![sym("ubfm"), i, i, 61, 60], acc) }) }) }) }) });
+            } } else { (if (fty == "i32") { cons(vec![sym("ubfm"), i, i, 61, 60], cons(vec![sym("sbfm"), i, i, 0, 31], acc)) } else { (if (fty == "u32") { cons(vec![sym("ubfm"), i, i, 61, 31], acc) } else { (if ((fty == "leaf-raw64") || (fty == "leaf-rawptr56")) { acc } else { (if (fty == "leaf-rawbool") { cons(vec![sym("cset"), i, "ne"], cons(vec![sym("tst-bm"), i, 0, 7], acc)) } else { cons(vec![sym("ubfm"), i, i, 61, 60], acc) }) }) }) }) });
             xa_be_a64_leaf_tag_args(tail(ps), al_wrap((i + 1)), a)
         }
     }

@@ -133,7 +133,7 @@
   (cond
     ((equal tag "raw-bool") 1)
     ((or (equal tag "raw-i32") (equal tag "raw-u32")) 4)
-    ((member tag '("raw-f64" "raw-u64-mod" "tagged-61-signed" "tagged-60-unsigned" "tagged-56-ptr")) 8)
+    ((member tag '("raw-f64" "raw-u64-mod" "tagged-61-signed" "tagged-60-unsigned" "tagged-56-ptr" "raw-ptr56")) 8)
     (t 0)))
 
 ;; Lookup a caller-stack descriptor entry `(disp tag sz home)` by exact displacement disp, or nil.

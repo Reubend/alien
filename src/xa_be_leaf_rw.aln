@@ -399,11 +399,17 @@
 ;; Terminator opcode string of block b.
 (def xa-be-leaf-rw-top (b) (str (xa-air-term-op (xa-be-leaf-rb-term b))))
 
+;; True when the cached interval analysis of ref (possibly older than ref) holds a type for name nm: such a name may
+;; carry a stale interval there, so `xa-be-leaf-rw-fresh` never reuses it.
+(def xa-be-leaf-rw-an-knows-p (ref nm)
+  (let ((an (get ref "an")))
+    (and (mapp an) (mapp (get an "cfg")) (mapp (get (get an "cfg") "ty")) (has (get (get an "cfg") "ty") nm))))
+
 ;; Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`.
 (def xa-be-leaf-rw-fresh (ref base)
   (let* ((k (get ref "fresh"))
          (nm (cat base "__lf" (str k))))
-    (if (or (xa-be-leaf-rw-blk ref nm) (xa-be-leaf-rw-def ref nm) (fx> (xa-be-leaf-rw-nuses ref nm) 0))
+    (if (or (xa-be-leaf-rw-blk ref nm) (xa-be-leaf-rw-def ref nm) (fx> (xa-be-leaf-rw-nuses ref nm) 0) (xa-be-leaf-rw-an-knows-p ref nm))
       (xa-be-leaf-rw-fresh (put ref "fresh" (fx+ k 1)) base)
       (cons nm (put ref "fresh" (fx+ k 1))))))
 

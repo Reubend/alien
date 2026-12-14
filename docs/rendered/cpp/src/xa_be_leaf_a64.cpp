@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 85 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -495,6 +495,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_be_a64_leaf_div_scan(auto code, auto preds, auto i, auto wits, auto zin, auto done);
 [[nodiscard]] AlVal xa_be_a64_leaf_final_scan(auto code, auto i, auto lbls, auto d, auto epi_n, auto slow);
 [[nodiscard]] AlVal xa_be_a64_leaf_param_homes_loop(auto params, auto cls_list, auto tags, auto loc_map, auto vmap, auto live_m, auto fr, auto acc);
+[[nodiscard]] AlVal xa_be_a64_leaf_u_try_td_opt(auto d, auto flbl, auto idx, auto td, auto untag_p);
 [[nodiscard]] AlVal xa_be_a64_leaf_u_assemble(auto c_sym, auto ps, auto r, auto tags, auto stk_cls);
 
 /// Allowed GPR mask: x0..x17 always, x19..x27 when cs-p; never x18 (platform), x28 (TC), x29/x30, sp.
@@ -1250,7 +1251,13 @@ inline std::string al_string_downcase(std::string s) {
             int64_t{0},
             amask
           );
-        } else if (al_truthy(al_member(tg, sexp("raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"))) &&
+        } else if (al_truthy(al_member(tg, sexp(
+            "raw-u64-mod",
+            "tagged-61-signed",
+            "tagged-60-unsigned",
+            "tagged-56-ptr",
+            "raw-ptr56"
+          ))) &&
           al_eq(op, al_sym("ldr-x"))) {
           return xa_be_a64_leaf_xfer(
             ins,
@@ -3666,7 +3673,7 @@ inline std::string al_string_downcase(std::string s) {
         } else {
           return xa_be_a64_store_gpr(xloc, int64_t{16}, s0);
         }
-      } else if (al_equal(tg, "raw-u64-mod")) {
+      } else if (al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56")) {
         const auto s0 = xa_be_a64_emit(al_list(al_sym("ldr-x"), r, int64_t{29}, disp), st);
         if (al_truthy(gpr_p)) {
           return s0;
@@ -3844,13 +3851,15 @@ inline std::string al_string_downcase(std::string s) {
           [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("sbfm"), int64_t{9}, slot, int64_t{0}, int64_t{60}), _x_th_1);
           [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("cmp-r"), slot, int64_t{9}), _x_th_2);
           return al_cons(al_list(al_sym("bcond"), "ne", slow), _x_th_3);
-        } else if (al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr")) {
+        } else if (al_equal(tg, "tagged-60-unsigned") ||
+          al_equal(tg, "tagged-56-ptr") ||
+          al_equal(tg, "raw-ptr56")) {
           [[maybe_unused]] const auto _x_th_1 = acc;
           [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(
             al_sym("ubfm"),
             int64_t{9},
             slot,
-            (al_equal(tg, "tagged-56-ptr") ? int64_t{56} : int64_t{60}),
+            (al_equal(tg, "tagged-60-unsigned") ? int64_t{60} : int64_t{56}),
             int64_t{63}
           ), _x_th_1);
           return al_cons(al_list(al_sym("cbnz"), int64_t{9}, slow), _x_th_2);
@@ -3864,14 +3873,16 @@ inline std::string al_string_downcase(std::string s) {
           [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("sbfm"), int64_t{10}, int64_t{9}, int64_t{0}, int64_t{60}), _x_th_2);
           [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(al_sym("cmp-r"), int64_t{9}, int64_t{10}), _x_th_3);
           return al_cons(al_list(al_sym("bcond"), "ne", slow), _x_th_4);
-        } else if (al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr")) {
+        } else if (al_equal(tg, "tagged-60-unsigned") ||
+          al_equal(tg, "tagged-56-ptr") ||
+          al_equal(tg, "raw-ptr56")) {
           [[maybe_unused]] const auto _x_th_1 = acc;
           [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("ldr-x"), int64_t{9}, int64_t{31}, slot), _x_th_1);
           [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(
             al_sym("ubfm"),
             int64_t{9},
             int64_t{9},
-            (al_equal(tg, "tagged-56-ptr") ? int64_t{56} : int64_t{60}),
+            (al_equal(tg, "tagged-60-unsigned") ? int64_t{60} : int64_t{56}),
             int64_t{63}
           ), _x_th_2);
           return al_cons(al_list(al_sym("cbnz"), int64_t{9}, slow), _x_th_3);
@@ -3902,7 +3913,7 @@ inline std::string al_string_downcase(std::string s) {
           al_equal(tg, "tagged-60-unsigned") ||
           al_equal(tg, "tagged-56-ptr")) {
           return al_cons(al_list(al_sym("ubfm"), i, i, int64_t{61}, int64_t{60}), acc);
-        } else if (al_equal(tg, "raw-u64-mod")) {
+        } else if (al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56")) {
           return acc;
         } else if (al_equal(tg, "raw-i32")) {
           [[maybe_unused]] const auto _x_th_1 = acc;
@@ -4108,6 +4119,18 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 [[nodiscard]] AlVal xa_be_a64_leaf_u_try_td(auto d, auto flbl, auto idx, auto td) {
+  const auto r = xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, true);
+  if (al_is_null(al_head(r)) && al_truthy(al_tail(r))) {
+    return al_head(xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, nullptr));
+  } else {
+    return al_head(r);
+  }
+}
+
+/// One driver attempt with the untagging passes enabled only when untag-p: `(clone-or-nil . retry-p)`, retry-p true
+/// when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
+/// such a clone is retried without the untagging passes.
+[[nodiscard]] AlVal xa_be_a64_leaf_u_try_td_opt(auto d, auto flbl, auto idx, auto td, auto untag_p) {
   const auto hit = al_if(al_is_null(idx), [&]() { return nullptr; }, [&]() { return al_get(idx, flbl); });
   const auto c_sym = xa_ffi_exp_c_sym(d);
   const auto ps = xa_ffi_exp_params(d);
@@ -4127,98 +4150,101 @@ inline std::string al_string_downcase(std::string s) {
   const auto has_stk_p = al_and(ok, [&]() -> AlVal { return xa_be_leaf_cls_has_stack_p(cls_list); });
   const auto u = [&]() -> AlVal {
     if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(ps) <= int64_t{16}))) {
-      return xa_be_leaf_unbox_air_wits_mod_data(
+      return xa_be_leaf_unbox_air_wits_mod_data_opt(
         al_head(hit),
         al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
         ps,
         rt,
-        xa_be_leaf_idx_mod_data(idx)
+        xa_be_leaf_idx_mod_data(idx),
+        untag_p
       );
     } else {
       return nullptr;
     }
   }();
-  if (al_is_null(u)) {
-    return nullptr;
-  } else {
-    const auto lfn = al_nth(int64_t{0}, u);
-    const auto tags = al_nth(int64_t{1}, u);
-    const auto wits = al_nth(int64_t{2}, u);
-    const auto fplan = std::vector<AlVal>{
-      al_sym("leaf-c-abi"),
-      cls_list,
-      tags,
-      al_if(al_is_null(td), [&]() { return xa_tgt_lookup("aarch64-linux"); }, [&]() { return td; }),
-    };
-    const auto plan = al_if(al_truthy(has_stk_p), [&]() { return fplan; }, [&]() { return nullptr; });
-    const auto eps = xa_be_leaf_entry_params(ps, tags);
-    const auto fixr = al_if(al_truthy(has_stk_p), [&]() { return xa_be_a64_leaf_fix_regs_cls(cls_list, tags, nullptr); }, [&]() { return xa_be_a64_leaf_fix_regs(eps, int64_t{0}, nullptr); });
-    const auto rc = al_if(al_truthy(has_stk_p), [&]() { return xa_be_leaf_cls_reg_counts(cls_list, int64_t{0}, int64_t{0}); }, [&]() { return xa_be_leaf_count_regs(ps, int64_t{0}, int64_t{0}); });
-    const auto rty = xa_be_leaf_clone_ret_ty(lfn);
-    const auto mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
-    const auto r0 = xa_be_a64_leaf_u_clone_checked_ex(
-      xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan),
-      flbl,
-      c_sym,
-      fixr,
-      al_head(rc),
-      al_tail(rc),
-      rty,
-      nullptr,
-      mem_p,
-      nullptr,
-      wits
-    );
-    const auto r1 = [&]() -> AlVal {
-      if (al_is_null(r0)) {
-        return xa_be_a64_leaf_u_clone_checked_ex(
-          xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan),
-          flbl,
-          c_sym,
-          fixr,
-          al_head(rc),
-          al_tail(rc),
-          rty,
-          true,
-          mem_p,
-          true,
-          wits
-        );
-      } else {
-        return r0;
-      }
-    }();
-    const auto r = [&]() -> AlVal {
-      if (al_is_null(r1)) {
-        return xa_be_a64_leaf_u_clone_checked_ex(
-          xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan),
-          flbl,
-          c_sym,
-          fixr,
-          al_head(rc),
-          al_tail(rc),
-          rty,
-          nullptr,
-          mem_p,
-          true,
-          wits
-        );
-      } else {
-        return r1;
-      }
-    }();
-    if (al_is_null(r)) {
+  return al_cons([&]() -> AlVal {
+    if (al_is_null(u)) {
       return nullptr;
     } else {
-      return xa_be_a64_leaf_u_assemble(
-        c_sym,
-        ps,
-        r,
+      const auto lfn = al_nth(int64_t{0}, u);
+      const auto tags = al_nth(int64_t{1}, u);
+      const auto wits = al_nth(int64_t{2}, u);
+      const auto fplan = std::vector<AlVal>{
+        al_sym("leaf-c-abi"),
+        cls_list,
         tags,
-        al_if(al_truthy(has_stk_p), [&]() { return cls_list; }, [&]() { return nullptr; })
+        al_if(al_is_null(td), [&]() { return xa_tgt_lookup("aarch64-linux"); }, [&]() { return td; }),
+      };
+      const auto plan = al_if(al_truthy(has_stk_p), [&]() { return fplan; }, [&]() { return nullptr; });
+      const auto eps = xa_be_leaf_entry_params(ps, tags);
+      const auto fixr = al_if(al_truthy(has_stk_p), [&]() { return xa_be_a64_leaf_fix_regs_cls(cls_list, tags, nullptr); }, [&]() { return xa_be_a64_leaf_fix_regs(eps, int64_t{0}, nullptr); });
+      const auto rc = al_if(al_truthy(has_stk_p), [&]() { return xa_be_leaf_cls_reg_counts(cls_list, int64_t{0}, int64_t{0}); }, [&]() { return xa_be_leaf_count_regs(ps, int64_t{0}, int64_t{0}); });
+      const auto rty = xa_be_leaf_clone_ret_ty(lfn);
+      const auto mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
+      const auto r0 = xa_be_a64_leaf_u_clone_checked_ex(
+        xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan),
+        flbl,
+        c_sym,
+        fixr,
+        al_head(rc),
+        al_tail(rc),
+        rty,
+        nullptr,
+        mem_p,
+        nullptr,
+        wits
       );
+      const auto r1 = [&]() -> AlVal {
+        if (al_is_null(r0)) {
+          return xa_be_a64_leaf_u_clone_checked_ex(
+            xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan),
+            flbl,
+            c_sym,
+            fixr,
+            al_head(rc),
+            al_tail(rc),
+            rty,
+            true,
+            mem_p,
+            true,
+            wits
+          );
+        } else {
+          return r0;
+        }
+      }();
+      const auto r = [&]() -> AlVal {
+        if (al_is_null(r1)) {
+          return xa_be_a64_leaf_u_clone_checked_ex(
+            xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan),
+            flbl,
+            c_sym,
+            fixr,
+            al_head(rc),
+            al_tail(rc),
+            rty,
+            nullptr,
+            mem_p,
+            true,
+            wits
+          );
+        } else {
+          return r1;
+        }
+      }();
+      if (al_is_null(r)) {
+        return nullptr;
+      } else {
+        return xa_be_a64_leaf_u_assemble(
+          c_sym,
+          ps,
+          r,
+          tags,
+          al_if(al_truthy(has_stk_p), [&]() { return cls_list; }, [&]() { return nullptr; })
+        );
+      }
     }
-  }
+  }(), al_and(al_is_pair(u), [&]() -> AlVal { return al_nth(int64_t{3}, u); }));
 }
 
 /// Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.

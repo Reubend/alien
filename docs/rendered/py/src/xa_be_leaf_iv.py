@@ -249,6 +249,8 @@ def xa_be_leaf_iv_seed(tag):
         return xa_be_leaf_iv_norm(0, (xa_be_leaf_iv_pow2(35) - 8), 0, xa_be_leaf_iv_umax(), True)
     elif al_equal(tag, "raw-u64-mod"):
         return xa_be_leaf_iv_top()
+    elif al_equal(tag, "raw-ptr56"):
+        return xa_be_leaf_iv_norm(0, (xa_be_leaf_iv_pow2(56) - 1), 0, (xa_be_leaf_iv_pow2(56) - 1), None)
     elif al_equal(tag, "raw-bool"):
         return xa_be_leaf_iv_norm(0, 1, 0, 1, None)
     else:

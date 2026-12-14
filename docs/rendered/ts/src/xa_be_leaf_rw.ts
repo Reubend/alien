@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 156 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -777,13 +777,32 @@ export function xaBeLeafRwTop(b: unknown): unknown {
   return al_str(xaAirTermOp(xaBeLeafRbTerm(b)));
 }
 
+/**
+ * True when the cached interval analysis of ref (possibly older than ref) holds a type for name nm: such a name may
+ * carry a stale interval there, so `xa-be-leaf-rw-fresh` never reuses it.
+ */
+export function xaBeLeafRwAnKnowsP(ref: unknown, nm: unknown): unknown {
+  const an = (ref.get("an") ?? null);
+  return (
+    mapp(an) &&
+    (
+      mapp((an.get("cfg") ?? null)) &&
+      (
+        mapp(((an.get("cfg") ?? null).get("ty") ?? null)) &&
+        al_bool(((an.get("cfg") ?? null).get("ty") ?? null).has(nm))
+      )
+    )
+  );
+}
+
 /** Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`. */
 export function xaBeLeafRwFresh(ref: unknown, base: unknown): unknown {
   const k = (ref.get("fresh") ?? null);
   const nm = (base + "__lf" + al_str(k));
   if ((al_truthy(xaBeLeafRwBlk(ref, nm)) ||
     al_truthy(xaBeLeafRwDef(ref, nm)) ||
-    (xaBeLeafRwNuses(ref, nm) > 0n))) {
+    (xaBeLeafRwNuses(ref, nm) > 0n) ||
+    al_truthy(xaBeLeafRwAnKnowsP(ref, nm)))) {
     return xaBeLeafRwFresh(mapPut(ref, "fresh", al_wrap((k + 1n))), base);
   } else {
     return cons(nm, mapPut(ref, "fresh", al_wrap((k + 1n))));

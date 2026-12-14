@@ -294,7 +294,7 @@
         (rd64 (xa-be-leaf-st-unify (xa-be-leaf-fx-rdi64) '(("p" . "c-ptr")) "int"))
         (rdbe (xa-be-leaf-st-unify (xa-be-leaf-fx-rdu64be) '(("p" . "c-ptr")) "u64")))
     (list
-      (list "pkt-parse-tier1" (xa-be-leaf-st-sum pkt) (list '("tagged-56-ptr" "tagged-56-ptr") '("i64") 0))
+      (list "pkt-parse-tier1" (xa-be-leaf-st-sum pkt) (list '("raw-ptr56" "raw-ptr56") '("i64") 0))
       (list "pkt-parse-store-kept" (xa-be-leaf-st-has-op-p (nth 1 pkt) "l.store" nil) t)
       (list "pkt-parse-no-tc-load" (xa-be-leaf-st-has-op-p (nth 1 pkt) "l.tc.load" nil) nil)
       (list "pkt-parse-lfn-attrs" (and (xa-air-v-has-attr-p (xa-air-fn-attrs (nth 0 pkt)) "no-tc") (xa-air-v-has-attr-p (xa-air-fn-attrs (nth 0 pkt)) "noguard")) t)
@@ -302,13 +302,13 @@
       (list "u64-mix-raw-carriers" (xa-be-leaf-st-sum mix) (list '("raw-u64-mod" "raw-u64-mod") '("i64") 0))
       (list "u64-mix-script" (xa-be-leaf-st-rules (nth 2 mix)) '("r11u" "r11u" "r5" "r6" "r6final"))
       (list "add1-tier2-one-bail" (xa-be-leaf-st-sum add1) (list '("tagged-61-signed") '("i64") 1))
-      (list "read-u8-tier1" (xa-be-leaf-st-sum rd8) (list '("tagged-56-ptr") '("i64") 0))
-      (list "write-i32-tier2-two-bails" (xa-be-leaf-st-sum wr32) (list '("tagged-56-ptr" "tagged-61-signed") '("i64") 2))
-      (list "read-i64-collapsed-tier1" (xa-be-leaf-st-sum rd64) (list '("tagged-56-ptr") '("i64") 0))
+      (list "read-u8-tier1" (xa-be-leaf-st-sum rd8) (list '("raw-ptr56") '("i64") 0))
+      (list "write-i32-tier2-two-bails" (xa-be-leaf-st-sum wr32) (list '("raw-ptr56" "tagged-61-signed") '("i64") 2))
+      (list "read-i64-collapsed-tier1" (xa-be-leaf-st-sum rd64) (list '("raw-ptr56") '("i64") 0))
       (list "read-i64-r3" (not (null (member "r3" (xa-be-leaf-st-rules (nth 2 rd64))))) t)
       (list "read-i64-no-cold-call" (xa-be-leaf-st-has-op-p (nth 1 rd64) "call.rt" nil) nil)
       (list "read-u64-be-r3-unsigned" (not (null (member "r3" (xa-be-leaf-st-rules (nth 2 rdbe))))) t)
-      (list "read-u64-be-neg-ret-pre-check" (xa-be-leaf-st-sum rdbe) (list '("tagged-56-ptr") '("i64") 1)))))
+      (list "read-u64-be-neg-ret-pre-check" (xa-be-leaf-st-sum rdbe) (list '("raw-ptr56") '("i64") 1)))))
 
 ;; Second batch: division witnesses, `f64`/`bool` carriers, controls that must decline.
 (def xa-be-leaf-st-unify-cases-b ()
@@ -440,7 +440,7 @@
                       "(= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))"
                       "(= (v8 val) (h.const (i 0)) (facts fix)) (= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))")))
           (xa-be-leaf-st-sum (xa-be-leaf-st-unify sunk p1 "int")))
-        (list '("tagged-56-ptr") '("i64") 0))
+        (list '("raw-ptr56") '("i64") 0))
       (list "r3-cold-sunk-extra-store-declines"
         (let ((bad (xa-be-leaf-st-mut rd
                      "(= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))"

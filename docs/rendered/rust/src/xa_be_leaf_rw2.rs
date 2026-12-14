@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 267 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -16,6 +16,7 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
+fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
@@ -4603,6 +4604,863 @@ pub fn xa_be_leaf_rw_r5u64a(ref_: Val) -> Val {
                 }
             }
         }
+    }
+}
+
+/// Use closure of a `raw-ptr56` carrier set P: each q in P is read only by single-operand `(l.val.bits q)` words and by
+/// edge arguments into P. Returns the word sites `(bn . ins)` or 'fail.
+pub fn xa_be_leaf_rw_ptr_closure(ref_: Val, pset: Val, qs: Val, acc: Val) -> Val {
+    if qs.is_none() {
+        acc
+    } else {
+        let r = xa_be_leaf_rw_ptr_q(ref_, pset, head(qs), xa_be_leaf_rw_sites(ref_, head(qs)), acc);
+        if al_eq(r, sym("fail")) {
+            sym("fail")
+        } else {
+            xa_be_leaf_rw_ptr_closure(ref_, pset, tail(qs), r)
+        }
+    }
+}
+
+pub fn xa_be_leaf_rw_ptr_q(ref_: Val, pset: Val, q: Val, ss: Val, acc: Val) -> Val {
+    if ss.is_none() {
+        acc
+    } else {
+        let s = head(ss);
+        let ins = nth(2, s);
+        if al_truthy(&(xa_be_leaf_rw_edge_site_p(ref_, s, q, pset))) {
+            xa_be_leaf_rw_ptr_q(ref_, pset, q, tail(ss), acc)
+        } else if (al_eq(nth(1, s), sym("inst")) &&
+            (xa_be_leaf_rw_op(ins) == "l.val.bits") &&
+            (xa_list_len(xa_air_inst_args(ins)) == 1) &&
+            al_truthy(&(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(ins, 0), q))) &&
+            (xa_be_leaf_rw_dty(ins) == "i64")) {
+            xa_be_leaf_rw_ptr_q(ref_, pset, q, tail(ss), cons(cons(nth(0, s), ins), acc))
+        } else {
+            sym("fail")
+        }
+    }
+}
+
+/// Rewrite every word `(= (w i64) (l.val.bits q))` of ws to the bit-identical `(= (w i64) (l.shl q (i 3)))`.
+pub fn xa_be_leaf_rw_ptr_words(ref_: Val, ws: Val) -> Val {
+    if ws.is_none() {
+        ref_
+    } else {
+        let bn = head(head(ws));
+        let ins = tail(head(ws));
+        let ni = xa_air_mk_inst(
+            xa_air_inst_dsts(ins),
+            "l.shl",
+            vec![xa_be_leaf_rw_arg(ins, 0), vec![sym("imm-i"), 3]],
+            None,
+            xa_air_inst_src(ins),
+            None
+        );
+        xa_be_leaf_rw_ptr_words(xa_be_leaf_rw_repl_inst(ref_, bn, ins, ni), tail(ws))
+    }
+}
+
+/// True when every name of qs is a block or function parameter of type `val`.
+pub fn xa_be_leaf_rw_val_params_p(ref_: Val, qs: Val) -> Val {
+    if qs.is_none() {
+        true
+    } else if al_truthy(&({
+        let d = xa_be_leaf_rw_def(ref_, head(qs));
+        let b = if (pairp(d) && al_eq(tail(d), sym("param"))) {
+            xa_be_leaf_rw_blk(ref_, head(d))
+        } else {
+            None
+        };
+        let p = if al_truthy(&(b)) {
+            xa_be_leaf_rw_find_param(xa_be_leaf_rb_params(b), head(qs))
+        } else {
+            None
+        };
+        (if al_truthy(&(p)) { (xa_air_v_param_type(p).to_string() == "val") } else { None })
+    })) {
+        xa_be_leaf_rw_val_params_p(ref_, tail(qs))
+    } else {
+        None
+    }
+}
+
+/// Profitability filter of R11p, part 1: some word of ws is untagged for an address, i.e. read by `(l.shr w (i 3))`
+/// or `(l.sar w (i 3))`.
+pub fn xa_be_leaf_rw_ptr_deref_p(ref_: Val, ws: Val) -> Val {
+    if ws.is_none() {
+        None
+    } else if al_truthy(&(xa_be_leaf_rw_untag3_p(xa_be_leaf_rw_sites(ref_, xa_be_leaf_rw_d0(tail(head(ws))))))) {
+        true
+    } else {
+        xa_be_leaf_rw_ptr_deref_p(ref_, tail(ws))
+    }
+}
+
+pub fn xa_be_leaf_rw_untag3_p(ss: Val) -> Val {
+    if ss.is_none() {
+        None
+    } else if al_truthy(&({
+        let i = nth(2, head(ss));
+        if al_eq(nth(1, head(ss)), sym("inst")) {
+            if ((xa_be_leaf_rw_op(i) == "l.shr") || (xa_be_leaf_rw_op(i) == "l.sar")) {
+                xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), 3)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    })) {
+        true
+    } else {
+        xa_be_leaf_rw_untag3_p(tail(ss))
+    }
+}
+
+/// Profitability filter of R11p, part 2: every read of every word of ws is a right shift by 3 or a compare with an
+/// immediate, which R12 cancels or descales (an unused pointer has no words and qualifies). A pointer used only in
+/// tagged arithmetic fails both parts and keeps its tagged carrier and its exact code.
+pub fn xa_be_leaf_rw_ptr_free_p(ref_: Val, ws: Val) -> Val {
+    if ws.is_none() {
+        true
+    } else if al_truthy(&(xa_be_leaf_rw_ptr_free_ss(xa_be_leaf_rw_sites(ref_, xa_be_leaf_rw_d0(tail(head(ws))))))) {
+        xa_be_leaf_rw_ptr_free_p(ref_, tail(ws))
+    } else {
+        None
+    }
+}
+
+pub fn xa_be_leaf_rw_ptr_free_ss(ss: Val) -> Val {
+    if ss.is_none() {
+        true
+    } else if al_truthy(&({
+        let i = nth(2, head(ss));
+        if al_eq(nth(1, head(ss)), sym("inst")) {
+            al_or(
+                if ((xa_be_leaf_rw_op(i) == "l.shr") || (xa_be_leaf_rw_op(i) == "l.sar")) {
+                    xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), 3)
+                } else {
+                    None
+                },
+                || if al_truthy(&(xa_be_leaf_iv_cmp_op_p(xa_be_leaf_rw_op(i)))) {
+                    al_or(
+                        xa_be_leaf_rw_imm_s(xa_be_leaf_rw_arg(i, 0)),
+                        || xa_be_leaf_rw_imm_s(xa_be_leaf_rw_arg(i, 1))
+                    )
+                } else {
+                    None
+                }
+            )
+        } else {
+            None
+        }
+    })) {
+        xa_be_leaf_rw_ptr_free_ss(tail(ss))
+    } else {
+        None
+    }
+}
+
+/// (R11p) `raw-ptr56` carrier transaction for a C `c-ptr` parameter pn (tag `tagged-56-ptr`): the `c-sym` entry keeps
+/// its `x >> 56 == 0` check but passes x raw instead of `x << 3`. Every read of the tagged word `(l.val.bits q)` (q the
+/// parameter or a pass-through parameter carrying it) becomes `(l.shl q (i 3))`, the same 64-bit value, and the
+/// carriers are retyped to `i64`. Any other read of the old `val` (call, store, `ret`, refinement), or failing both
+/// profitability filters, fails the transaction.
+pub fn xa_be_leaf_rw_r11_ptr(ref_: Val, pn: Val) -> Val {
+    let tg = ref_.get("tags").get(pn);
+    let pset = if ((tg == "tagged-56-ptr") && al_truthy(&(xa_be_leaf_rw_entry_pass_p(ref_, pn)))) {
+        xa_be_leaf_rw_pass_closure(ref_, vec![pn])
+    } else {
+        None
+    };
+    let ws = if (al_truthy(&(pset)) && al_truthy(&(xa_be_leaf_rw_val_params_p(ref_, pset)))) {
+        xa_be_leaf_rw_ptr_closure(ref_, pset, pset, None)
+    } else {
+        sym("fail")
+    };
+    if (al_eq(ws, sym("fail")) ||
+        (!(al_truthy(&(xa_be_leaf_rw_ptr_deref_p(ref_, ws))) ||
+            al_truthy(&(xa_be_leaf_rw_ptr_free_p(ref_, ws)))))) {
+        sym("fail")
+    } else {
+        let r1 = xa_be_leaf_rw_retype_all(xa_be_leaf_rw_ptr_words(ref_, ws), pset, "i64");
+        if (!(al_truthy(&(xa_be_leaf_rw_closure_empty_p(r1, pset))))) {
+            sym("fail")
+        } else {
+            xa_be_leaf_rw_dirty(
+                xa_be_leaf_rw_log(
+                    map_put(r1, "tags", map_put(r1.get("tags"), pn, "raw-ptr56")),
+                    vec![sym("r11"), pn, "raw-ptr56"]
+                )
+            )
+        }
+    }
+}
+
+/// `(x . a)` when w is defined by `(op x (i a))` with exactly two operands, an `i64` destination, an `i64` variable x,
+/// and `1 <= a <= amax`, else nil (a narrow shift wraps at its own width, so it never matches).
+pub fn xa_be_leaf_rw_shift_src(ref_: Val, w: Val, op: Val, amax: Val) -> Val {
+    let i = xa_be_leaf_rw_dop(ref_, w, op);
+    let k = (if al_truthy(&(i)) { xa_be_leaf_rw_arg(i, 1) } else { None });
+    let x = (if al_truthy(&(i)) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(i, 0)) } else { None });
+    if (al_truthy(&(x)) &&
+        (xa_list_len(xa_air_inst_args(i)) == 2) &&
+        (xa_be_leaf_rw_dty(i) == "i64") &&
+        (xa_be_leaf_rw_ty(ref_, x) == "i64") &&
+        pairp(k) &&
+        al_eq(head(k), sym("imm-i")) &&
+        numberp(nth(1, k)) &&
+        (nth(1, k) >= 1) &&
+        (nth(1, k) <= amax)) {
+        cons(x, nth(1, k))
+    } else {
+        None
+    }
+}
+
+/// `(x . a)` for an `i64` word `(l.shl x (i a))`, `1 <= a <= 62`, else nil.
+pub fn xa_be_leaf_rw_shl_src(ref_: Val, w: Val) -> Val {
+    xa_be_leaf_rw_shift_src(ref_, w, "l.shl", 62)
+}
+
+/// `(x . a)` for an `i64` word `(l.sar x (i a))`, `1 <= a <= 3`, else nil.
+pub fn xa_be_leaf_rw_sar_src(ref_: Val, w: Val) -> Val {
+    xa_be_leaf_rw_shift_src(ref_, w, "l.sar", 3)
+}
+
+/// Signed 64-bit machine word of operand o when it is an `(imm-i k)` (k reduced mod 2^64 first, Sol R4-1), else nil.
+pub fn xa_be_leaf_rw_imm_s(o: Val) -> Val {
+    if (pairp(o) && al_eq(head(o), sym("imm-i")) && numberp(nth(1, o))) {
+        head(xa_be_leaf_iv_word(nth(1, o)))
+    } else {
+        None
+    }
+}
+
+/// Shift amount of operand o when it is `(imm-i b)` with `1 <= b <= 63`, else nil.
+pub fn xa_be_leaf_rw_shamt(o: Val) -> Val {
+    if (pairp(o) &&
+        al_eq(head(o), sym("imm-i")) &&
+        numberp(nth(1, o)) &&
+        (nth(1, o) >= 1) &&
+        (nth(1, o) <= 63)) {
+        nth(1, o)
+    } else {
+        None
+    }
+}
+
+/// True when the signed view of x at block bn lies in [lo, hi].
+pub fn xa_be_leaf_rw_src_in_p(an: Val, bn: Val, x: Val, lo: Val, hi: Val) -> Val {
+    let v = xa_be_leaf_rw_av(an, bn, vec![sym("var"), x]);
+    ((!(al_eq(v, sym("bot")))) && ((xa_be_leaf_iv_lo(v) >= lo) && (xa_be_leaf_iv_hi(v) <= hi)))
+}
+
+/// Descaled compare operand of o for R12 at shift a: `(src . (var x))` for a word `(l.shl x (i a))` with x in
+/// `[lo, 2^(63-a) - 1]` at bn; for an immediate, its signed 64-bit word s (and `s >= 0` for an unsigned compare, lo = 0,
+/// where the unsigned word then equals s) divided by 2^a under rounding rd: 'exact (s must be a multiple), 'floor or
+/// 'ceil, giving `(imm . (imm-i k'))`; else nil.
+pub fn xa_be_leaf_rw_r12_opnd(ref_: Val, an: Val, bn: Val, o: Val, a: Val, lo: Val, rd: Val) -> Val {
+    let xs = xa_be_leaf_rw_shl_src(ref_, xa_be_leaf_rw_vname(o));
+    let m = xa_be_leaf_iv_pow2(a);
+    let sw = xa_be_leaf_rw_imm_s(o);
+    if (al_truthy(&(xs)) &&
+        (tail(xs) == a) &&
+        al_truthy(&(xa_be_leaf_rw_src_in_p(an, bn, head(xs), lo, (xa_be_leaf_iv_pow2(al_wrap((63 - a))) - 1))))) {
+        cons(sym("src"), vec![sym("var"), head(xs)])
+    } else if (sw.is_none() || ((lo >= 0) && (sw < 0))) {
+        None
+    } else if al_eq(rd, sym("floor")) {
+        cons(sym("imm"), vec![sym("imm-i"), xa_be_leaf_iv_fdiv(sw, m)])
+    } else if al_eq(rd, sym("ceil")) {
+        cons(sym("imm"), vec![sym("imm-i"), (0 - xa_be_leaf_iv_fdiv((0 - sw), m))])
+    } else if (al_mod(sw, m) == 0) {
+        cons(sym("imm"), vec![sym("imm-i"), al_div(sw, m)])
+    } else {
+        None
+    }
+}
+
+/// Rounding of an immediate compared against a shift word x * 2^a under compare op, with the immediate on the right
+/// (`x*2^a op k`) when right-p, else on the left (`k op x*2^a`): `x*2^a < k` iff `x < ceil(k/2^a)`, `x*2^a <= k` iff
+/// `x <= floor(k/2^a)`, and symmetrically; equality needs an exact multiple.
+pub fn xa_be_leaf_rw_r12_round(op: Val, right_p: Val) -> Val {
+    if ((op == "l.eq") || (op == "l.ne")) {
+        sym("exact")
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec!["l.lt", "l.ult", "l.ge", "l.uge"]))) {
+        if al_truthy(&(right_p)) {
+            sym("ceil")
+        } else {
+            sym("floor")
+        }
+    } else {
+        if al_truthy(&(right_p)) {
+            sym("floor")
+        } else {
+            sym("ceil")
+        }
+    }
+}
+
+/// True when every variable operand of os has AIR type `i64`.
+pub fn xa_be_leaf_rw_i64_opnds_p(ref_: Val, os: Val) -> Val {
+    if os.is_none() {
+        true
+    } else if (al_truthy(&(xa_be_leaf_rw_vname(head(os)))) &&
+        (!(xa_be_leaf_rw_ty(ref_, xa_be_leaf_rw_vname(head(os))) == "i64"))) {
+        None
+    } else {
+        xa_be_leaf_rw_i64_opnds_p(ref_, tail(os))
+    }
+}
+
+/// Shift a of the first shift-word operand of a compare, or nil.
+pub fn xa_be_leaf_rw_r12_cmp_a(ref_: Val, os: Val) -> Val {
+    if os.is_none() {
+        None
+    } else if al_truthy(&(xa_be_leaf_rw_shl_src(ref_, xa_be_leaf_rw_vname(head(os))))) {
+        tail(xa_be_leaf_rw_shl_src(ref_, xa_be_leaf_rw_vname(head(os))))
+    } else {
+        xa_be_leaf_rw_r12_cmp_a(ref_, tail(os))
+    }
+}
+
+/// R12's in-place rewrites (shift cancellation and compare descale) keep the cached interval analysis: each preserves
+/// the value of every surviving SSA name (and the truth of every rewritten compare) and creates no name, so the
+/// analysis of the earlier program stays a sound over-approximation of the new one. The distribution rewrite creates a
+/// name and dirties the analysis, and `xa-be-leaf-rw-fresh` never hands out a name the cached analysis still knows (a
+/// name deleted since the last analysis keeps its old interval there). Search and replay both reuse the analysis computed
+/// at the last dirtying step, so they decide identically.
+pub fn xa_be_leaf_rw_keep_an(ref_: Val) -> Val {
+    ref_
+}
+
+/// Replace nm's defining instruction ins (in bn) by `(= (nm i64) (op (var x) (i k)))`, or by x itself when k is 0.
+pub fn xa_be_leaf_rw_r12_set(ref_: Val, bn: Val, ins: Val, nm: Val, op: Val, x: Val, k: Val) -> Val {
+    xa_be_leaf_rw_keep_an(if (k == 0) {
+        xa_be_leaf_rw_del_def(xa_be_leaf_rw_subst(ref_, nm, vec![sym("var"), x]), nm, sym("r12"))
+    } else {
+        xa_be_leaf_rw_log(
+            xa_be_leaf_rw_repl_inst(
+                ref_,
+                bn,
+                ins,
+                xa_air_mk_inst(
+                    xa_air_inst_dsts(ins),
+                    op,
+                    vec![vec![sym("var"), x], vec![sym("imm-i"), k]],
+                    None,
+                    xa_air_inst_src(ins),
+                    None
+                )
+            ),
+            vec![sym("r12"), bn, nm]
+        )
+    })
+}
+
+/// Shift-distribution operand of o at shift a for R12: `(var x)` for a single-use word `(l.shl x (i a))`, `(i k/2^a)`
+/// for an immediate multiple of 2^a, else nil.
+pub fn xa_be_leaf_rw_r12_dopnd(ref_: Val, o: Val, a: Val) -> Val {
+    let xs = xa_be_leaf_rw_shl_src(ref_, xa_be_leaf_rw_vname(o));
+    if (al_truthy(&(xs)) &&
+        (tail(xs) == a) &&
+        (xa_be_leaf_rw_nuses(ref_, xa_be_leaf_rw_vname(o)) == 1)) {
+        vec![sym("var"), head(xs)]
+    } else if (al_truthy(&(xa_be_leaf_rw_imm_s(o))) &&
+        (al_mod(xa_be_leaf_rw_imm_s(o), xa_be_leaf_iv_pow2(a)) == 0)) {
+        vec![sym("imm-i"), al_div(xa_be_leaf_rw_imm_s(o), xa_be_leaf_iv_pow2(a))]
+    } else {
+        None
+    }
+}
+
+/// True when every read of nm is an instruction `(l.sar nm (i a))` or `(l.shr nm (i a))`.
+pub fn xa_be_leaf_rw_sar_a_uses_p(ss: Val, nm: Val, a: Val) -> Val {
+    if ss.is_none() {
+        true
+    } else if al_truthy(&({
+        let i = nth(2, head(ss));
+        if al_eq(nth(1, head(ss)), sym("inst")) {
+            if ((xa_be_leaf_rw_op(i) == "l.sar") || (xa_be_leaf_rw_op(i) == "l.shr")) {
+                if al_truthy(&(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i, 0), nm))) {
+                    xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i, 1), a)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    })) {
+        xa_be_leaf_rw_sar_a_uses_p(tail(ss), nm, a)
+    } else {
+        None
+    }
+}
+
+/// (R12, distribution) `(l.add|l.sub w0 w1)` over shift words `(l.shl x (i a))` (single-use) and immediate multiples
+/// of 2^a, read only by right shifts by a, becomes `t = (op x0 x1)` then `(l.shl t (i a))`: `x0 * 2^a +/- x1 * 2^a` is
+/// `(x0 +/- x1) * 2^a` modulo 2^64, so the value is unchanged and the right shifts can then cancel on t.
+pub fn xa_be_leaf_rw_r12_dist(ref_: Val, bn: Val, ins: Val, nm: Val, op: Val) -> Val {
+    let a = xa_be_leaf_rw_r12_cmp_a(ref_, xa_air_inst_args(ins));
+    let p = if al_truthy(&(a)) {
+        xa_be_leaf_rw_r12_dopnd(ref_, xa_be_leaf_rw_arg(ins, 0), a)
+    } else {
+        None
+    };
+    let q = if al_truthy(&(a)) {
+        xa_be_leaf_rw_r12_dopnd(ref_, xa_be_leaf_rw_arg(ins, 1), a)
+    } else {
+        None
+    };
+    let ss = xa_be_leaf_rw_sites(ref_, nm);
+    if (p.is_none() ||
+        q.is_none() ||
+        (!pairp(ss)) ||
+        (!(al_truthy(&(xa_be_leaf_rw_sar_a_uses_p(ss, nm, a)))))) {
+        sym("fail")
+    } else {
+        let fr = xa_be_leaf_rw_fresh(ref_, concat(nm, "_r12t"));
+        let tn = head(fr);
+        xa_be_leaf_rw_dirty(
+            xa_be_leaf_rw_log(
+                xa_be_leaf_rw_repl_inst_many(
+                    tail(fr),
+                    bn,
+                    ins,
+                    vec![
+                        xa_be_leaf_rw_mk(tn, "i64", op, vec![p, q]),
+                        xa_air_mk_inst(
+                            xa_air_inst_dsts(ins),
+                            "l.shl",
+                            vec![vec![sym("var"), tn], vec![sym("imm-i"), a]],
+                            None,
+                            xa_air_inst_src(ins),
+                            None
+                        )
+                    ]
+                ),
+                vec![sym("r12"), bn, nm]
+            )
+        )
+    }
+}
+
+/// (R12) Exact shift-pair cancellation on `i64` words (Tier-1 untagging). With `w = (l.shl x (i a))`:
+/// `(l.sar w (i b))` for x in `[-2^(63-a), 2^(63-a) - 1]`, or `(l.shr w (i b))` for x in `[0, 2^(63-a) - 1]`, never
+/// drops a bit of x, so it equals `x` (a = b), `(l.shl x (i a-b))` (a > b), or `(op x (i b-a))` (a < b). With
+/// `w = (l.sar x (i a))`, `a <= 3`, and x proven `Z` (low 3 bits zero), `(l.shl w (i b))` equals `x`, `(l.shl x (i b-a))`,
+/// or `(l.sar x (i a-b))`. A compare of `(l.shl x (i a))` words (one shared a, all `i64`) and immediates equals the
+/// compare of the sources and the immediates' signed 64-bit words divided by 2^a (exactly for `l.eq`/`l.ne`, else
+/// rounded toward the side that keeps the order: `x*2^a < k` iff `x < ceil(k/2^a)`) when every source lies in
+/// `[-2^(63-a), 2^(63-a) - 1]` (unsigned compares: `[0, 2^(63-a) - 1]` and immediate words `>= 0`), because
+/// `x -> x * 2^a` is then exact and strictly monotonic in both views.
+pub fn xa_be_leaf_rw_r12(ref_: Val, nm: Val) -> Val {
+    let ra = xa_be_leaf_rw_an(ref_);
+    let ref1 = head(ra);
+    let an = tail(ra);
+    let d = (if al_eq(an, sym("fail")) { None } else { xa_be_leaf_rw_def(ref1, nm) });
+    let ins = (if (pairp(d) && (!(al_eq(tail(d), sym("param"))))) { tail(d) } else { None });
+    let bn = (if al_truthy(&(ins)) { head(d) } else { None });
+    let op = (if al_truthy(&(ins)) { xa_be_leaf_rw_op(ins) } else { "" });
+    let two = if al_truthy(&(ins)) {
+        (
+            (xa_list_len(xa_air_inst_args(ins)) == 2) &&
+            (xa_be_leaf_rw_dty(ins) == (if al_truthy(&(xa_be_leaf_iv_cmp_op_p(op))) { "b1" } else { "i64" }))
+        )
+    } else {
+        None
+    };
+    let b = (if al_truthy(&(two)) { xa_be_leaf_rw_shamt(xa_be_leaf_rw_arg(ins, 1)) } else { None });
+    let w = (if al_truthy(&(two)) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ins, 0)) } else { None });
+    if (al_truthy(&(b)) &&
+        al_truthy(&(w)) &&
+        ((op == "l.sar") || (op == "l.shr")) &&
+        al_truthy(&(xa_be_leaf_rw_shl_src(ref1, w)))) {
+        let xs = xa_be_leaf_rw_shl_src(ref1, w);
+        let x = head(xs);
+        let a = tail(xs);
+        let hi = (xa_be_leaf_iv_pow2(al_wrap((63 - a))) - 1);
+        if (!(al_truthy(&(xa_be_leaf_rw_src_in_p(an, bn, x, (if (op == "l.sar") { (0 - xa_be_leaf_iv_pow2(al_wrap((63 - a)))) } else { 0 }), hi))))) {
+            sym("fail")
+        } else if (a >= b) {
+            xa_be_leaf_rw_r12_set(ref1, bn, ins, nm, "l.shl", x, al_wrap((a - b)))
+        } else {
+            xa_be_leaf_rw_r12_set(ref1, bn, ins, nm, op, x, al_wrap((b - a)))
+        }
+    } else if (al_truthy(&(b)) &&
+        al_truthy(&(w)) &&
+        (op == "l.shl") &&
+        al_truthy(&(xa_be_leaf_rw_sar_src(ref1, w)))) {
+        let xs = xa_be_leaf_rw_sar_src(ref1, w);
+        let x = head(xs);
+        let a = tail(xs);
+        let v = xa_be_leaf_rw_av(an, bn, vec![sym("var"), x]);
+        if (al_eq(v, sym("bot")) || (!al_truthy(&(xa_be_leaf_iv_z(v))))) {
+            sym("fail")
+        } else if (b >= a) {
+            xa_be_leaf_rw_r12_set(ref1, bn, ins, nm, "l.shl", x, al_wrap((b - a)))
+        } else {
+            xa_be_leaf_rw_r12_set(ref1, bn, ins, nm, "l.sar", x, al_wrap((a - b)))
+        }
+    } else if (al_truthy(&(two)) &&
+        ((op == "l.add") || (op == "l.sub")) &&
+        al_truthy(&(xa_be_leaf_rw_r12_cmp_a(ref1, xa_air_inst_args(ins))))) {
+        xa_be_leaf_rw_r12_dist(ref1, bn, ins, nm, op)
+    } else if (al_truthy(&(two)) &&
+        al_truthy(&(xa_be_leaf_iv_cmp_op_p(op))) &&
+        al_truthy(&(xa_be_leaf_rw_r12_cmp_a(ref1, xa_air_inst_args(ins)))) &&
+        al_truthy(&(xa_be_leaf_rw_i64_opnds_p(ref1, xa_air_inst_args(ins))))) {
+        let a = xa_be_leaf_rw_r12_cmp_a(ref1, xa_air_inst_args(ins));
+        let lo = if al_truthy(&(xa_be_x64_leaf_in_p(op, vec!["l.ult", "l.ule", "l.ugt", "l.uge"]))) {
+            0
+        } else {
+            (0 - xa_be_leaf_iv_pow2(al_wrap((63 - a))))
+        };
+        let p = xa_be_leaf_rw_r12_opnd(ref1, an, bn, xa_be_leaf_rw_arg(ins, 0), a, lo, xa_be_leaf_rw_r12_round(op, None));
+        let q = xa_be_leaf_rw_r12_opnd(ref1, an, bn, xa_be_leaf_rw_arg(ins, 1), a, lo, xa_be_leaf_rw_r12_round(op, true));
+        if (al_truthy(&(p)) &&
+            al_truthy(&(q)) &&
+            (al_eq(head(p), sym("src")) || al_eq(head(q), sym("src")))) {
+            xa_be_leaf_rw_keep_an(xa_be_leaf_rw_log(
+                xa_be_leaf_rw_repl_inst(
+                    ref1,
+                    bn,
+                    ins,
+                    xa_air_mk_inst(
+                        xa_air_inst_dsts(ins),
+                        xa_air_inst_op(ins),
+                        vec![tail(p), tail(q)],
+                        xa_air_inst_facts(ins),
+                        xa_air_inst_src(ins),
+                        xa_air_inst_attrs(ins)
+                    )
+                ),
+                vec![sym("r12"), bn, nm]
+            ))
+        } else {
+            sym("fail")
+        }
+    } else {
+        sym("fail")
+    }
+}
+
+/// True when operand o is an `(imm-i k)` whose signed 64-bit word is a multiple of 8.
+pub fn xa_be_leaf_rw_imm8_p(o: Val) -> Val {
+    if al_truthy(&(xa_be_leaf_rw_imm_s(o))) {
+        (al_mod(xa_be_leaf_rw_imm_s(o), 8) == 0)
+    } else {
+        None
+    }
+}
+
+/// `(y . c)` when ins is `(l.add y (i c))`, `(l.add (i c) y)`, or `(l.sub y (i -c))` on `i64` with c a multiple of 8.
+pub fn xa_be_leaf_rw_iv8_step(ins: Val) -> Val {
+    let op = xa_be_leaf_rw_op(ins);
+    let as_ = xa_air_inst_args(ins);
+    let a0 = (if pairp(as_) { head(as_) } else { None });
+    let a1 = (if (pairp(as_) && pairp(tail(as_))) { nth(1, as_) } else { None });
+    if ((!(xa_be_leaf_rw_dty(ins) == "i64")) || (!(xa_list_len(as_) == 2))) {
+        None
+    } else if ((op == "l.add") &&
+        al_truthy(&(xa_be_leaf_rw_vname(a0))) &&
+        al_truthy(&(xa_be_leaf_rw_imm8_p(a1)))) {
+        cons(xa_be_leaf_rw_vname(a0), xa_be_leaf_rw_imm_s(a1))
+    } else if ((op == "l.add") &&
+        al_truthy(&(xa_be_leaf_rw_vname(a1))) &&
+        al_truthy(&(xa_be_leaf_rw_imm8_p(a0)))) {
+        cons(xa_be_leaf_rw_vname(a1), xa_be_leaf_rw_imm_s(a0))
+    } else if ((op == "l.sub") &&
+        al_truthy(&(xa_be_leaf_rw_vname(a0))) &&
+        al_truthy(&(xa_be_leaf_rw_imm8_p(a1)))) {
+        cons(xa_be_leaf_rw_vname(a0), (0 - xa_be_leaf_rw_imm_s(a1)))
+    } else {
+        None
+    }
+}
+
+/// Closure state `(seen adds params consumers)` of R13 from the worklist: member block parameters `(bn . j)` (non-entry,
+/// `i64`) whose every incoming argument is a member, an immediate multiple of 8, or a word `(l.shl x (i 3))` with x in
+/// `[-2^60, 2^60 - 1]`; member steps `(bn . ins)` (`l.add`/`l.sub` by a multiple of 8 of a member, proven free of signed
+/// overflow); and consumers `(l.sar m (i 3))`. Every other read of a member fails ('fail).
+pub fn xa_be_leaf_rw_iv8_close(ref_: Val, an: Val, work: Val, st: Val, fuel: Val) -> Val {
+    if work.is_none() {
+        st
+    } else if (fuel <= 0) {
+        sym("fail")
+    } else if (nth(0, st)).contains_key(head(work)) {
+        xa_be_leaf_rw_iv8_close(ref_, an, tail(work), st, fuel)
+    } else {
+        let n = head(work);
+        let st1 = vec![map_put(nth(0, st), n, true), nth(1, st), nth(2, st), nth(3, st)];
+        let r = xa_be_leaf_rw_iv8_def(ref_, an, n, st1);
+        if al_eq(r, sym("fail")) {
+            sym("fail")
+        } else {
+            let u = xa_be_leaf_rw_iv8_uses(ref_, n, xa_be_leaf_rw_sites(ref_, n), head(r), tail(r));
+            if al_eq(u, sym("fail")) {
+                sym("fail")
+            } else {
+                xa_be_leaf_rw_iv8_close(ref_, an, xa_append_fast(head(u), tail(work)), tail(u), al_wrap((fuel - 1)))
+            }
+        }
+    }
+}
+
+/// Definition obligations of member n: `(new-work . st)` or 'fail.
+pub fn xa_be_leaf_rw_iv8_def(ref_: Val, an: Val, n: Val, st: Val) -> Val {
+    let d = xa_be_leaf_rw_def(ref_, n);
+    if d.is_none() {
+        sym("fail")
+    } else if al_eq(tail(d), sym("param")) {
+        let bn = head(d);
+        let b = xa_be_leaf_rw_blk(ref_, bn);
+        let ps = xa_be_leaf_rb_params(b);
+        let j = xa_be_leaf_rw_pidx(ps, n, 0);
+        let p = (if al_truthy(&(j)) { nth(j, ps) } else { None });
+        if (j.is_none() ||
+            (bn == head(ref_.get("order"))) ||
+            (!(xa_air_v_param_type(p).to_string() == "i64"))) {
+            sym("fail")
+        } else {
+            let w = xa_be_leaf_rw_iv8_ins(ref_, an, xa_be_leaf_rw_refs_to(ref_, bn), j, None);
+            if al_eq(w, sym("fail")) {
+                sym("fail")
+            } else {
+                cons(w, vec![nth(0, st), nth(1, st), cons(cons(bn, j), nth(2, st)), nth(3, st)])
+            }
+        }
+    } else {
+        let bn = head(d);
+        let ins = tail(d);
+        let yc = xa_be_leaf_rw_iv8_step(ins);
+        let v = if al_truthy(&(yc)) {
+            xa_be_leaf_rw_av(an, bn, vec![sym("var"), head(yc)])
+        } else {
+            sym("bot")
+        };
+        if (al_eq(v, sym("bot")) ||
+            ((xa_be_leaf_iv_lo(v) + tail(yc)) < xa_be_leaf_iv_smin()) ||
+            ((xa_be_leaf_iv_hi(v) + tail(yc)) > xa_be_leaf_iv_smax())) {
+            sym("fail")
+        } else {
+            cons(vec![head(yc)], vec![nth(0, st), cons(cons(bn, ins), nth(1, st)), nth(2, st), nth(3, st)])
+        }
+    }
+}
+
+/// Incoming arguments at position j over the references rs `(pbn slot args)`: member names to visit, or 'fail.
+pub fn xa_be_leaf_rw_iv8_ins(ref_: Val, an: Val, rs: Val, j: Val, acc: Val) -> Val {
+    if rs.is_none() {
+        acc
+    } else {
+        let a = nth(j, nth(2, head(rs)));
+        let y = xa_be_leaf_rw_vname(a);
+        let xs = (if al_truthy(&(y)) { xa_be_leaf_rw_shl_src(ref_, y) } else { None });
+        if al_truthy(&(xa_be_leaf_rw_imm8_p(a))) {
+            xa_be_leaf_rw_iv8_ins(ref_, an, tail(rs), j, acc)
+        } else if (al_truthy(&(xs)) &&
+            (tail(xs) == 3) &&
+            al_truthy(&(xa_be_leaf_rw_src_in_p(an, nth(0, head(rs)), head(xs), (0 - xa_be_leaf_iv_pow2(60)), (xa_be_leaf_iv_pow2(60) - 1))))) {
+            xa_be_leaf_rw_iv8_ins(ref_, an, tail(rs), j, acc)
+        } else if (al_truthy(&(y)) && (!al_truthy(&(xs)))) {
+            xa_be_leaf_rw_iv8_ins(ref_, an, tail(rs), j, cons(y, acc))
+        } else {
+            sym("fail")
+        }
+    }
+}
+
+/// Read obligations of member n over its sites ss: `(new-work . st)` or 'fail.
+pub fn xa_be_leaf_rw_iv8_uses(ref_: Val, n: Val, ss: Val, work: Val, st: Val) -> Val {
+    if ss.is_none() {
+        cons(work, st)
+    } else {
+        let s = head(ss);
+        let ins = nth(2, s);
+        let op = (if al_eq(nth(1, s), sym("inst")) { xa_be_leaf_rw_op(ins) } else { "" });
+        if ((op == "l.sar") &&
+            al_truthy(&(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(ins, 0), n))) &&
+            al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ins, 1), 3))) &&
+            (xa_list_len(xa_air_inst_args(ins)) == 2) &&
+            (xa_be_leaf_rw_dty(ins) == "i64")) {
+            xa_be_leaf_rw_iv8_uses(ref_, n, tail(ss), work, vec![nth(0, st), nth(1, st), nth(2, st), cons(xa_be_leaf_rw_d0(ins), nth(3, st))])
+        } else if ((op == "l.add") &&
+            al_truthy(&(xa_be_leaf_rw_iv8_step(ins))) &&
+            (head(xa_be_leaf_rw_iv8_step(ins)) == n) &&
+            (xa_be_leaf_rw_count_ops(xa_air_inst_args(ins), n, 0) == 1)) {
+            xa_be_leaf_rw_iv8_uses(ref_, n, tail(ss), cons(xa_be_leaf_rw_d0(ins), work), st)
+        } else if ((op == "l.sub") &&
+            al_truthy(&(xa_be_leaf_rw_iv8_step(ins))) &&
+            al_truthy(&(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(ins, 0), n)))) {
+            xa_be_leaf_rw_iv8_uses(ref_, n, tail(ss), cons(xa_be_leaf_rw_d0(ins), work), st)
+        } else if (al_eq(nth(1, s), sym("term")) &&
+            (xa_be_leaf_rw_count_ops(xa_air_term_args(ins), n, 0) == xa_be_leaf_rw_count_ref_args(xa_be_leaf_iv_term_refs(ins), n, 0))) {
+            xa_be_leaf_rw_iv8_uses(ref_, n, tail(ss), xa_be_leaf_rw_iv8_targets(ref_, xa_be_leaf_iv_term_refs(ins), n, work), st)
+        } else {
+            sym("fail")
+        }
+    }
+}
+
+/// Parameter names receiving n through the block references rs.
+pub fn xa_be_leaf_rw_iv8_targets(ref_: Val, rs: Val, n: Val, acc: Val) -> Val {
+    if rs.is_none() {
+        acc
+    } else {
+        xa_be_leaf_rw_iv8_targets(ref_, tail(rs), n, xa_be_leaf_rw_iv8_tgt_ps(nth(2, head(rs)), xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref_, nth(1, head(rs)))), n, acc))
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_tgt_ps(as_: Val, ps: Val, n: Val, acc: Val) -> Val {
+    if (as_.is_none() || ps.is_none()) {
+        acc
+    } else if al_truthy(&(xa_be_leaf_rw_var_p(head(as_), n))) {
+        xa_be_leaf_rw_iv8_tgt_ps(tail(as_), tail(ps), n, cons(head(head(ps)), acc))
+    } else {
+        xa_be_leaf_rw_iv8_tgt_ps(tail(as_), tail(ps), n, acc)
+    }
+}
+
+/// Descaled incoming argument: `(i k/8)` for `(i k)`, x for a word `(l.shl x (i 3))`, else unchanged.
+pub fn xa_be_leaf_rw_iv8_arg(ref_: Val, a: Val) -> Val {
+    let xs = if al_truthy(&(xa_be_leaf_rw_vname(a))) {
+        xa_be_leaf_rw_shl_src(ref_, xa_be_leaf_rw_vname(a))
+    } else {
+        None
+    };
+    if al_truthy(&(xa_be_leaf_rw_imm8_p(a))) {
+        vec![sym("imm-i"), al_div(xa_be_leaf_rw_imm_s(a), 8)]
+    } else if (al_truthy(&(xs)) && (tail(xs) == 3)) {
+        vec![sym("var"), head(xs)]
+    } else {
+        a
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_nth(ref_: Val, xs: Val, j: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else if (j == 0) {
+        xa_rev_prepend(acc, cons(xa_be_leaf_rw_iv8_arg(ref_, head(xs)), tail(xs)))
+    } else {
+        xa_be_leaf_rw_iv8_nth(ref_, tail(xs), al_wrap((j - 1)), cons(head(xs), acc))
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_ops(ref_: Val, os: Val, bn: Val, j: Val, acc: Val) -> Val {
+    if os.is_none() {
+        reverse(acc)
+    } else if (pairp(head(os)) && al_eq(head(head(os)), sym("blk-ref")) && (nth(1, head(os)) == bn)) {
+        xa_be_leaf_rw_iv8_ops(ref_, tail(os), bn, j, cons(vec![sym("blk-ref"), bn, xa_be_leaf_rw_iv8_nth(ref_, nth(2, head(os)), j, None)], acc))
+    } else if (pairp(head(os)) &&
+        al_eq(head(head(os)), sym("sw-arm")) &&
+        pairp(nth(2, head(os))) &&
+        (nth(1, nth(2, head(os))) == bn)) {
+        xa_be_leaf_rw_iv8_ops(ref_, tail(os), bn, j, cons(
+            vec![
+                sym("sw-arm"),
+                nth(1, head(os)),
+                vec![sym("blk-ref"), bn, xa_be_leaf_rw_iv8_nth(ref_, nth(2, nth(2, head(os))), j, None)]
+            ],
+            acc
+        ))
+    } else {
+        xa_be_leaf_rw_iv8_ops(ref_, tail(os), bn, j, cons(head(os), acc))
+    }
+}
+
+/// Descale argument j of every reference to member parameter block bn (over its predecessors pns).
+pub fn xa_be_leaf_rw_iv8_edges(ref_: Val, pns: Val, bn: Val, j: Val) -> Val {
+    if pns.is_none() {
+        ref_
+    } else {
+        let tm = xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref_, head(pns)));
+        xa_be_leaf_rw_iv8_edges(xa_be_leaf_rw_set_term(
+            ref_,
+            head(pns),
+            xa_air_mk_term(
+                xa_air_term_op(tm),
+                xa_be_leaf_rw_iv8_ops(ref_, xa_air_term_args(tm), bn, j, None),
+                xa_air_term_src(tm),
+                xa_air_term_attrs(tm)
+            )
+        ), tail(pns), bn, j)
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_params(ref_: Val, ps: Val) -> Val {
+    if ps.is_none() {
+        ref_
+    } else {
+        let bn = head(head(ps));
+        let pr = ref_.get("preds");
+        let pns = (if pr.contains_key(bn) { map_keys(pr.get(bn)) } else { None });
+        xa_be_leaf_rw_iv8_params(xa_be_leaf_rw_iv8_edges(ref_, pns, bn, tail(head(ps))), tail(ps))
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_adds(ref_: Val, as_: Val) -> Val {
+    if as_.is_none() {
+        ref_
+    } else {
+        let bn = head(head(as_));
+        let ins = tail(head(as_));
+        let nas = xa_be_leaf_rw_iv8_ops_imm(xa_air_inst_args(ins), None);
+        xa_be_leaf_rw_iv8_adds(xa_be_leaf_rw_repl_inst(
+            ref_,
+            bn,
+            ins,
+            xa_air_mk_inst(xa_air_inst_dsts(ins), xa_air_inst_op(ins), nas, None, xa_air_inst_src(ins), None)
+        ), tail(as_))
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_ops_imm(os: Val, acc: Val) -> Val {
+    if os.is_none() {
+        reverse(acc)
+    } else if al_truthy(&(xa_be_leaf_rw_imm8_p(head(os)))) {
+        xa_be_leaf_rw_iv8_ops_imm(tail(os), cons(vec![sym("imm-i"), al_div(xa_be_leaf_rw_imm_s(head(os)), 8)], acc))
+    } else {
+        xa_be_leaf_rw_iv8_ops_imm(tail(os), cons(head(os), acc))
+    }
+}
+
+pub fn xa_be_leaf_rw_iv8_cons(ref_: Val, cs: Val) -> Val {
+    if cs.is_none() {
+        ref_
+    } else {
+        let ins = xa_be_leaf_rw_dinst(ref_, head(cs));
+        let m = xa_be_leaf_rw_arg(ins, 0);
+        xa_be_leaf_rw_iv8_cons(xa_be_leaf_rw_del_def(xa_be_leaf_rw_subst(ref_, head(cs), m), head(cs), sym("r13")), tail(cs))
+    }
+}
+
+/// (R13) Descale a scaled `i64` induction network seeded at block parameter q: every member m is a multiple of 8 whose
+/// only non-member reads are `(l.sar m (i 3))`. Each member is replaced by `sar(m, 3)` in place: parameters keep their
+/// names, entering immediates k become k/8, entering `(l.shl x (i 3))` words become x, steps `m +/- c` become `m +/- c/8`
+/// (exact because the old step is proven free of signed overflow), and every `(l.sar m (i 3))` read takes m directly.
+pub fn xa_be_leaf_rw_r13(ref_: Val, q: Val) -> Val {
+    let ra = xa_be_leaf_rw_an(ref_);
+    let ref1 = head(ra);
+    let an = tail(ra);
+    let st = if al_eq(an, sym("fail")) {
+        sym("fail")
+    } else {
+        xa_be_leaf_rw_iv8_close(ref1, an, vec![q], vec![HashMap::new(), None, None, None], 64)
+    };
+    if (al_eq(st, sym("fail")) || (nth(3, st)).is_none() || (nth(2, st)).is_none()) {
+        sym("fail")
+    } else {
+        let r1 = xa_be_leaf_rw_iv8_params(ref1, nth(2, st));
+        let r2 = xa_be_leaf_rw_iv8_adds(r1, nth(1, st));
+        let r3 = xa_be_leaf_rw_iv8_cons(r2, nth(3, st));
+        xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, vec![sym("r13"), q]))
     }
 }
 

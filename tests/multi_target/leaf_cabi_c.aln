@@ -1020,9 +1020,11 @@
                (s4 (if (lcc-globalize oc gx gg rx) (lcc-t12-gdb s3 tools dir "x86-64-linux" gg) (lcc-chk s3 "T12 globalize the -g object" nil))))
           (lcc-t12-odd s4 tools arun alien dir)))))
 
-  ;; Test #12 per-format gate: the Section 6.3 qualification gate over ELF, COFF, and Mach-O, then its self-tests.
+  ;; Test #12 per-format gate: the Section 6.3 qualification gate over ELF, COFF, and Mach-O, then its self-tests. The full
+  ;; matrix (Section 6.1 kernels plus every wave fixture on 8 targets) runs about 5 minutes on a loaded host, so this one
+  ;; call gets a 900 s limit instead of the 300 s of `lcc-run`.
   (def lcc-gate (st arun) (!io !fs-ro !exec)
-    (let* ((r (lcc-run (list arun "bench/leaf_cabi/qualify.aln"))) (o (at r 1)))
+    (let* ((r (sh/exec-timeout 900 nil (list arun "bench/leaf_cabi/qualify.aln") "")) (o (at r 1)))
       (lcc-chk st (cat "T12 / Section 6.3 qualify.aln: every kernel at its per-target tier on ELF, COFF, Mach-O (+ -g invariance) and every gate self-test "
                        (lcc-last-line o))
         (and (lcc-ok-p r) (s/contains o " FAIL=0 ")))))

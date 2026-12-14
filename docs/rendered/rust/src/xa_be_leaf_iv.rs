@@ -271,6 +271,8 @@ pub fn xa_be_leaf_iv_seed(tag: Val) -> Val {
         xa_be_leaf_iv_norm(0, (xa_be_leaf_iv_pow2(35) - 8), 0, xa_be_leaf_iv_umax(), true)
     } else if (tag == "raw-u64-mod") {
         xa_be_leaf_iv_top()
+    } else if (tag == "raw-ptr56") {
+        xa_be_leaf_iv_norm(0, (xa_be_leaf_iv_pow2(56) - 1), 0, (xa_be_leaf_iv_pow2(56) - 1), None)
     } else if (tag == "raw-bool") {
         xa_be_leaf_iv_norm(0, 1, 0, 1, None)
     } else {

@@ -965,7 +965,7 @@
                    (let ((s0 (->> st (xa-be-x64-emit (list 38 r 5 disp)) (xa-be-x64-emit (list 28 r r))
                                   (xa-be-x64-emit (list 140 "ne" r)) (xa-be-x64-emit (list 141 r)))))
                      (if gpr-p s0 (xa-be-x64-store-gpr xloc 11 s0))))
-                  ((equal tg "raw-u64-mod")
+                  ((or (equal tg "raw-u64-mod") (equal tg "raw-ptr56"))
                    (let ((s0 (xa-be-x64-emit (list 2 r 5 disp) st))) (if gpr-p s0 (xa-be-x64-store-gpr xloc 11 s0))))
                   (t
                    (let ((s0 (->> st (xa-be-x64-emit (list 2 r 5 disp)) (xa-be-x64-emit (list 34 r 3)))))
@@ -1052,8 +1052,8 @@
                        (->> acc (cons (list 148 0 reg 10 0 0)) (cons (list 35 0 61)) (cons (list 5 "ne" l-slow))))
                       ((equal tg "tagged-61-signed")
                        (->> acc (cons (list 1 0 reg)) (cons (list 34 0 3)) (cons (list 36 0 3)) (cons (list 27 0 reg)) (cons (list 5 "ne" l-slow))))
-                      ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
-                       (->> acc (cons (list 1 0 reg)) (cons (list 35 0 (if (equal tg "tagged-56-ptr") 56 60))) (cons (list 5 "ne" l-slow))))
+                      ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr") (equal tg "raw-ptr56"))
+                       (->> acc (cons (list 1 0 reg)) (cons (list 35 0 (if (equal tg "tagged-60-unsigned") 60 56))) (cons (list 5 "ne" l-slow))))
                       (t acc))))
                  ((equal cls "stack")
                   (let ((disp (fx+ 8 slot)))
@@ -1063,8 +1063,8 @@
                       ((equal tg "tagged-61-signed")
                        (->> acc (cons (list 2 0 4 disp)) (cons (list 1 10 0)) (cons (list 34 10 3)) (cons (list 36 10 3))
                             (cons (list 27 10 0)) (cons (list 5 "ne" l-slow))))
-                      ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
-                       (->> acc (cons (list 2 0 4 disp)) (cons (list 35 0 (if (equal tg "tagged-56-ptr") 56 60))) (cons (list 5 "ne" l-slow))))
+                      ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr") (equal tg "raw-ptr56"))
+                       (->> acc (cons (list 2 0 4 disp)) (cons (list 35 0 (if (equal tg "tagged-60-unsigned") 60 56))) (cons (list 5 "ne" l-slow))))
                       (t acc))))
                  (t acc))))
       (xa-be-x64-leaf-chk-cls-loop (cdr cls-list) (cdr tags) win64-p l-slow use-bias a1))))
@@ -1081,7 +1081,7 @@
                    (cond
                      ((or (equal tg "tagged-61-signed") (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
                       (cons (list 34 reg 3) acc))
-                     ((equal tg "raw-u64-mod") acc)
+                     ((or (equal tg "raw-u64-mod") (equal tg "raw-ptr56")) acc)
                      ((equal tg "raw-bool")
                       (->> acc (cons (list 141 reg)) (cons (list 28 reg reg)) (cons (list 140 "ne" reg)) (cons (list 141 reg))))
                      ((equal tg "raw-i32") (cons (list 34 reg 3) (cons (list 145 32 reg reg) acc)))
@@ -1127,7 +1127,7 @@
 
 ;; Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
 ;; only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
-;; representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+;; representation tag (`tagged-56-ptr`, `raw-ptr56`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
 ;; memory instruction in the clone MIR fails closed.
 (def xa-be-leaf-mem-ok-p (lfn tags)
   (and (xa-be-leaf-fn-has-op-p lfn '("l.i64.to.ptr"))
@@ -1136,7 +1136,7 @@
 (def xa-be-leaf-addr-tag-p (tags)
   (cond
     ((null tags) nil)
-    ((member (car tags) '("tagged-56-ptr" "tagged-61-signed" "tagged-60-unsigned" "raw-u64-mod")) t)
+    ((member (car tags) '("tagged-56-ptr" "raw-ptr56" "tagged-61-signed" "tagged-60-unsigned" "raw-u64-mod")) t)
     (t (xa-be-leaf-addr-tag-p (cdr tags)))))
 
 ;; Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
@@ -1158,8 +1158,22 @@
 ;; Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
 ;; Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
 ;; it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
-;; `xa-be-leaf-desc-ok-p`.
+;; `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
+;; Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
+;; fallback in `xa-be-leaf-ub-finish-pick`.
 (def xa-be-x64-leaf-u-try (d flbl idx td)
+  (let ((r (xa-be-x64-leaf-u-try-opt d flbl idx td t)))
+    (cond
+      ((eq (car r) 't2-refused) (if (eq (cdr r) 'r9g) (xa-be-x64-leaf-u-try-plain (car (xa-be-x64-leaf-u-try-opt d flbl idx td nil))) nil))
+      ((and (null (car r)) (cdr r)) (xa-be-x64-leaf-u-try-plain (car (xa-be-x64-leaf-u-try-opt d flbl idx td nil))))
+      (t (car r)))))
+;; A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil.
+(def xa-be-x64-leaf-u-try-plain (c) (if (eq c 't2-refused) nil c))
+;; One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
+;; decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
+;; `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
+;; a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
+(def xa-be-x64-leaf-u-try-opt (d flbl idx td untag-p)
   (let* ((params (xa-ffi-exp-params d)) (ret-ty (str (xa-ffi-exp-ret d))) (c-sym (xa-ffi-exp-c-sym d))
          (td0 (if (null td) (xa-tgt-lookup "x86-64-linux") td))
          (win64-p (xa-tgt-win64-abi-p td0))
@@ -1169,11 +1183,11 @@
          (cls-list (if ok (xa-ffi-classify-args params td0 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
          (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len params) 16)))
-              (xa-be-leaf-unbox-air-wits-mod-data (car hit)
+              (xa-be-leaf-unbox-air-wits-mod-data-opt (car hit)
                 (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
-                params ret-ty (xa-be-leaf-idx-mod-data idx))
+                params ret-ty (xa-be-leaf-idx-mod-data idx) untag-p)
               nil)))
-    (if (null u)
+    (cons (if (null u)
       nil
       (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u))
              (plan (if has-stk-p (vec 'leaf-c-abi cls-list tags td0) nil))
@@ -1193,9 +1207,11 @@
                    (xa-be-x64-leaf-u-clone-checked-ex (xa-be-x64-leaf-u-compile-plan lfn flbl c-sym vtgt td plan)
                      flbl c-sym fixr win64-p nil mem-p t wits)
                    r1)))
-        (if (or (null r2) (and win64-p (fx= (vec-ref r2 1) 2) (not (xa-be-leaf-win64-t2-p td0))))
-          nil
-          (xa-be-x64-leaf-u-assemble c-sym params r2 td0 tags (if has-stk-p cls-list nil)))))))
+        (cond
+          ((null r2) nil)
+          ((and win64-p (fx= (vec-ref r2 1) 2) (not (xa-be-leaf-win64-t2-p td0))) 't2-refused)
+          (t (xa-be-x64-leaf-u-assemble c-sym params r2 td0 tags (if has-stk-p cls-list nil))))))
+      (and (pairp u) (nth 3 u)))))
 
 ;; Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
 ;; `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).

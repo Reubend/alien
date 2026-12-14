@@ -280,6 +280,9 @@ fun xaBeLeafIvSeed(tag: Any?): Any? {
         tag == "raw-u64-mod" -> {
             return xaBeLeafIvTop()
         }
+        tag == "raw-ptr56" -> {
+            return xaBeLeafIvNorm(0L, xaBeLeafIvPow2(56L) - 1L, 0L, xaBeLeafIvPow2(56L) - 1L, null)
+        }
         tag == "raw-bool" -> {
             return xaBeLeafIvNorm(0L, 1L, 0L, 1L, null)
         }

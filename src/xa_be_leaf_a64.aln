@@ -153,7 +153,7 @@
                    ((and (equal tg "raw-i32") (eq op 'ldrsw-x)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
                    ((and (equal tg "raw-u32") (eq op 'ldr-w)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
                    ((and (equal tg "raw-bool") (eq op 'ldr-b)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
-                   ((and (member tg '("raw-u64-mod" "tagged-61-signed" "tagged-60-unsigned" "tagged-56-ptr")) (eq op 'ldr-x))
+                   ((and (member tg '("raw-u64-mod" "tagged-61-signed" "tagged-60-unsigned" "tagged-56-ptr" "raw-ptr56")) (eq op 'ldr-x))
                     (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
                    (t 'fail))))))
           (t 'fail))))))
@@ -930,7 +930,7 @@
                   ((equal tg "raw-bool")
                    (let ((s0 (->> st (xa-be-a64-emit (list 'ldr-b r 29 disp)) (xa-be-a64-emit (list 'tst-bm r 0 7)) (xa-be-a64-emit (list 'cset r "ne")))))
                      (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0))))
-                  ((equal tg "raw-u64-mod")
+                  ((or (equal tg "raw-u64-mod") (equal tg "raw-ptr56"))
                    (let ((s0 (xa-be-a64-emit (list 'ldr-x r 29 disp) st))) (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0))))
                   (t
                    (let ((s0 (->> st (xa-be-a64-emit (list 'ldr-x r 29 disp)) (xa-be-a64-emit (list 'ubfm r r 61 60)))))
@@ -1001,15 +1001,15 @@
                   (cond
                     ((equal tg "tagged-61-signed")
                      (->> acc (cons (list 'sbfm 9 slot 0 60)) (cons (list 'cmp-r slot 9)) (cons (list 'bcond "ne" slow))))
-                    ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
-                     (->> acc (cons (list 'ubfm 9 slot (if (equal tg "tagged-56-ptr") 56 60) 63)) (cons (list 'cbnz 9 slow))))
+                    ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr") (equal tg "raw-ptr56"))
+                     (->> acc (cons (list 'ubfm 9 slot (if (equal tg "tagged-60-unsigned") 60 56) 63)) (cons (list 'cbnz 9 slow))))
                     (t acc)))
                  ((equal cls "stack")
                   (cond
                     ((equal tg "tagged-61-signed")
                      (->> acc (cons (list 'ldr-x 9 31 slot)) (cons (list 'sbfm 10 9 0 60)) (cons (list 'cmp-r 9 10)) (cons (list 'bcond "ne" slow))))
-                    ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
-                     (->> acc (cons (list 'ldr-x 9 31 slot)) (cons (list 'ubfm 9 9 (if (equal tg "tagged-56-ptr") 56 60) 63)) (cons (list 'cbnz 9 slow))))
+                    ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr") (equal tg "raw-ptr56"))
+                     (->> acc (cons (list 'ldr-x 9 31 slot)) (cons (list 'ubfm 9 9 (if (equal tg "tagged-60-unsigned") 60 56) 63)) (cons (list 'cbnz 9 slow))))
                     (t acc)))
                  (t acc))))
       (xa-be-a64-leaf-check-cls (cdr cls-list) (cdr tags) slow a1))))
@@ -1025,7 +1025,7 @@
                    (cond
                      ((or (equal tg "tagged-61-signed") (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
                       (cons (list 'ubfm i i 61 60) acc))
-                     ((equal tg "raw-u64-mod") acc)
+                     ((or (equal tg "raw-u64-mod") (equal tg "raw-ptr56")) acc)
                      ((equal tg "raw-i32") (->> acc (cons (list 'sbfm i i 0 31)) (cons (list 'ubfm i i 61 60))))
                      ((equal tg "raw-u32") (cons (list 'ubfm i i 61 31) acc))
                      ((equal tg "raw-bool") (->> acc (cons (list 'tst-bm i 0 7)) (cons (list 'cset i "ne"))))
@@ -1077,6 +1077,12 @@
 
 ;; Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 (def xa-be-a64-leaf-u-try-td (d flbl idx td)
+  (let ((r (xa-be-a64-leaf-u-try-td-opt d flbl idx td t)))
+    (if (and (null (car r)) (cdr r)) (car (xa-be-a64-leaf-u-try-td-opt d flbl idx td nil)) (car r))))
+;; One driver attempt with the untagging passes enabled only when untag-p: `(clone-or-nil . retry-p)`, retry-p true
+;; when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
+;; such a clone is retried without the untagging passes.
+(def xa-be-a64-leaf-u-try-td-opt (d flbl idx td untag-p)
   (let* ((hit (if (null idx) nil (get idx flbl)))
          (c-sym (xa-ffi-exp-c-sym d)) (ps (xa-ffi-exp-params d)) (rt (str (xa-ffi-exp-ret d)))
          (ok (and (pairp hit) (xa-be-a64-leaf-u-sig-p ps rt)
@@ -1084,11 +1090,11 @@
          (cls-list (if ok (xa-be-a64-classify-args ps td 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
          (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 16)))
-              (xa-be-leaf-unbox-air-wits-mod-data (car hit)
+              (xa-be-leaf-unbox-air-wits-mod-data-opt (car hit)
                 (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
-                ps rt (xa-be-leaf-idx-mod-data idx))
+                ps rt (xa-be-leaf-idx-mod-data idx) untag-p)
               nil)))
-    (if (null u)
+    (cons (if (null u)
       nil
       (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u))
              (fplan (vec 'leaf-c-abi cls-list tags (if (null td) (xa-tgt-lookup "aarch64-linux") td)))
@@ -1107,7 +1113,8 @@
                   (xa-be-a64-leaf-u-clone-checked-ex (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym (xa-be-a64-leaf-ra-tgt) fplan)
                     flbl c-sym fixr (car rc) (cdr rc) rty nil mem-p t wits)
                   r1)))
-        (if (null r) nil (xa-be-a64-leaf-u-assemble c-sym ps r tags (if has-stk-p cls-list nil)))))))
+        (if (null r) nil (xa-be-a64-leaf-u-assemble c-sym ps r tags (if has-stk-p cls-list nil)))))
+      (and (pairp u) (nth 3 u)))))
 
 ;; Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.
 (def xa-be-a64-leaf-u-assemble (c-sym ps r tags stk-cls)

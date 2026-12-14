@@ -503,7 +503,14 @@ pub fn xa_be_leaf_tag_stk_sz(tag: Val) -> Val {
         4
     } else if al_truthy(&(member(
         tag,
-        vec!["raw-f64", "raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"]
+        vec![
+            "raw-f64",
+            "raw-u64-mod",
+            "tagged-61-signed",
+            "tagged-60-unsigned",
+            "tagged-56-ptr",
+            "raw-ptr56"
+        ]
     ))) {
         8
     } else {

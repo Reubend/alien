@@ -925,6 +925,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
     );
   } else if (al_equal(tag, "raw-u64-mod")) {
     return xa_be_leaf_iv_top();
+  } else if (al_equal(tag, "raw-ptr56")) {
+    return xa_be_leaf_iv_norm(
+      int64_t{0},
+      (xa_be_leaf_iv_pow2(int64_t{56}) - int64_t{1}),
+      int64_t{0},
+      (xa_be_leaf_iv_pow2(int64_t{56}) - int64_t{1}),
+      nullptr
+    );
   } else if (al_equal(tag, "raw-bool")) {
     return xa_be_leaf_iv_norm(int64_t{0}, int64_t{1}, int64_t{0}, int64_t{1}, nullptr);
   } else {

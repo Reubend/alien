@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 85 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -303,7 +303,7 @@ def xa_be_a64_leaf_fp_xfer(ins, s, amask, mo):
                     return xa_be_a64_leaf_xfer(ins, s, 4, None, None, None, sym("g"), None, 0, amask)
                 elif (al_equal(tg, "raw-bool") and al_eq(op, sym("ldr-b"))):
                     return xa_be_a64_leaf_xfer(ins, s, 4, None, None, None, sym("g"), None, 0, amask)
-                elif (al_truthy(member(tg, ["raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr"])) and
+                elif (al_truthy(member(tg, ["raw-u64-mod", "tagged-61-signed", "tagged-60-unsigned", "tagged-56-ptr", "raw-ptr56"])) and
                     al_eq(op, sym("ldr-x"))):
                     return xa_be_a64_leaf_xfer(ins, s, 4, None, None, None, sym("g"), None, 0, amask)
                 else:
@@ -1877,7 +1877,7 @@ def xa_be_a64_leaf_cabi_load_stk(stk_loads, fr, st):
             )(st)) if al_equal(tg, "raw-bool") else ((
             lambda s0:
                 (s0 if al_truthy(gpr_p) else xa_be_a64_store_gpr(xloc, 16, s0))
-        )(xa_be_a64_emit([sym("ldr-x"), r, 29, disp], st)) if al_equal(tg, "raw-u64-mod") else (
+        )(xa_be_a64_emit([sym("ldr-x"), r, 29, disp], st)) if (al_equal(tg, "raw-u64-mod") or al_equal(tg, "raw-ptr56")) else (
             lambda s0:
                 (s0 if al_truthy(gpr_p) else xa_be_a64_store_gpr(xloc, 16, s0))
         )((
@@ -1969,8 +1969,10 @@ def xa_be_a64_leaf_check_cls(cls_list, tags, slow, acc):
                 (
                     lambda __th_2:
                         cons([sym("cbnz"), 9, slow], __th_2)
-                )(cons([sym("ubfm"), 9, slot, (56 if al_equal(tg, "tagged-56-ptr") else 60), 63], __th_1))
-        )(acc) if (al_equal(tg, "tagged-60-unsigned") or al_equal(tg, "tagged-56-ptr")) else acc)) if al_equal(cls, "gpr") else (((
+                )(cons([sym("ubfm"), 9, slot, (60 if al_equal(tg, "tagged-60-unsigned") else 56), 63], __th_1))
+        )(acc) if (al_equal(tg, "tagged-60-unsigned") or
+            al_equal(tg, "tagged-56-ptr") or
+            al_equal(tg, "raw-ptr56")) else acc)) if al_equal(cls, "gpr") else (((
             lambda __th_1:
                 (
                     lambda __th_2:
@@ -1986,9 +1988,11 @@ def xa_be_a64_leaf_check_cls(cls_list, tags, slow, acc):
                         (
                             lambda __th_3:
                                 cons([sym("cbnz"), 9, slow], __th_3)
-                        )(cons([sym("ubfm"), 9, 9, (56 if al_equal(tg, "tagged-56-ptr") else 60), 63], __th_2))
+                        )(cons([sym("ubfm"), 9, 9, (60 if al_equal(tg, "tagged-60-unsigned") else 56), 63], __th_2))
                 )(cons([sym("ldr-x"), 9, 31, slot], __th_1))
-        )(acc) if (al_equal(tg, "tagged-60-unsigned") or al_equal(tg, "tagged-56-ptr")) else acc)) if al_equal(cls, "stack") else acc))
+        )(acc) if (al_equal(tg, "tagged-60-unsigned") or
+            al_equal(tg, "tagged-56-ptr") or
+            al_equal(tg, "raw-ptr56")) else acc)) if al_equal(cls, "stack") else acc))
         return xa_be_a64_leaf_check_cls(tail(cls_list), tail(tags), slow, a1)
 
 # Classifier-driven in-place register tagging on AArch64 (tags `"gpr"` regs in place; `"fpr"` and `"stack"` untouched).
@@ -2005,7 +2009,7 @@ def xa_be_a64_leaf_tag_cls(cls_list, tags, acc):
                 lambda i:
                     (cons([sym("ubfm"), i, i, 61, 60], acc) if (al_equal(tg, "tagged-61-signed") or
                         al_equal(tg, "tagged-60-unsigned") or
-                        al_equal(tg, "tagged-56-ptr")) else (acc if al_equal(tg, "raw-u64-mod") else ((
+                        al_equal(tg, "tagged-56-ptr")) else (acc if (al_equal(tg, "raw-u64-mod") or al_equal(tg, "raw-ptr56")) else ((
                         lambda __th_1:
                             (
                                 lambda __th_2:
@@ -2149,6 +2153,16 @@ def xa_be_a64_leaf_u_sig_p(ps, rt):
 
 # Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
+    r = xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, True)
+    if ((head(r) is None) and al_truthy(tail(r))):
+        return head(xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, None))
+    else:
+        return head(r)
+
+# One driver attempt with the untagging passes enabled only when untag-p: `(clone-or-nil . retry-p)`, retry-p true
+# when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
+# such a clone is retried without the untagging passes.
+def xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, untag_p):
     hit = (None if (idx is None) else idx.get(flbl))
     c_sym = xa_ffi_exp_c_sym(d)
     ps = xa_ffi_exp_params(d)
@@ -2165,52 +2179,84 @@ def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
     cls_list = (xa_be_a64_classify_args(ps, td, 0) if al_truthy(ok) else None)
     has_stk_p = (xa_be_leaf_cls_has_stack_p(cls_list) if al_truthy(ok) else None)
     u = (
-        xa_be_leaf_unbox_air_wits_mod_data(
+        xa_be_leaf_unbox_air_wits_mod_data_opt(
             head(hit),
             (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
             ps,
             rt,
-            xa_be_leaf_idx_mod_data(idx)
+            xa_be_leaf_idx_mod_data(idx),
+            untag_p
         )
         if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(ps) <= 16)))
         else None
     )
-    if (u is None):
-        return None
-    else:
-        lfn = nth(0, u)
-        tags = nth(1, u)
-        wits = nth(2, u)
-        fplan = [sym("leaf-c-abi"), cls_list, tags, (xa_tgt_lookup("aarch64-linux") if (td is None) else td)]
-        plan = (fplan if al_truthy(has_stk_p) else None)
-        eps = xa_be_leaf_entry_params(ps, tags)
-        fixr = (
-            xa_be_a64_leaf_fix_regs_cls(cls_list, tags, None)
-            if al_truthy(has_stk_p)
-            else xa_be_a64_leaf_fix_regs(eps, 0, None)
-        )
-        rc = (
-            xa_be_leaf_cls_reg_counts(cls_list, 0, 0)
-            if al_truthy(has_stk_p)
-            else xa_be_leaf_count_regs(ps, 0, 0)
-        )
-        rty = xa_be_leaf_clone_ret_ty(lfn)
-        mem_p = xa_be_leaf_mem_ok_p(lfn, tags)
-        r0 = xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, None, wits)
-        r1 = (
-            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, True, mem_p, True, wits)
-            if (r0 is None)
-            else r0
-        )
-        r = (
-            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, True, wits)
-            if (r1 is None)
-            else r1
-        )
-        if (r is None):
-            return None
-        else:
-            return xa_be_a64_leaf_u_assemble(c_sym, ps, r, tags, (cls_list if al_truthy(has_stk_p) else None))
+    return cons(
+        (
+            None
+            if (u is None)
+            else (
+                lambda lfn:
+                    (
+                        lambda tags:
+                            (
+                                lambda wits:
+                                    (
+                                        lambda fplan:
+                                            (
+                                                lambda plan:
+                                                    (
+                                                        lambda eps:
+                                                            (
+                                                                lambda fixr:
+                                                                    (
+                                                                        lambda rc:
+                                                                            (
+                                                                                lambda rty:
+                                                                                    (
+                                                                                        lambda mem_p:
+                                                                                            (
+                                                                                                lambda r0:
+                                                                                                    (
+                                                                                                        lambda r1:
+                                                                                                            (
+                                                                                                                lambda r:
+                                                                                                                    (
+                                                                                                                        None
+                                                                                                                        if (r is None)
+                                                                                                                        else xa_be_a64_leaf_u_assemble(c_sym, ps, r, tags, (cls_list if al_truthy(has_stk_p) else None))
+                                                                                                                    )
+                                                                                                            )((
+                                                                                                                    xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, True, wits)
+                                                                                                                    if (r1 is None)
+                                                                                                                    else r1
+                                                                                                                ))
+                                                                                                    )((
+                                                                                                            xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt_cs(), fplan), flbl, c_sym, fixr, head(rc), tail(rc), rty, True, mem_p, True, wits)
+                                                                                                            if (r0 is None)
+                                                                                                            else r0
+                                                                                                        ))
+                                                                                            )(xa_be_a64_leaf_u_clone_checked_ex(xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, xa_be_a64_leaf_ra_tgt(), plan), flbl, c_sym, fixr, head(rc), tail(rc), rty, None, mem_p, None, wits))
+                                                                                    )(xa_be_leaf_mem_ok_p(lfn, tags))
+                                                                            )(xa_be_leaf_clone_ret_ty(lfn))
+                                                                    )((
+                                                                            xa_be_leaf_cls_reg_counts(cls_list, 0, 0)
+                                                                            if al_truthy(has_stk_p)
+                                                                            else xa_be_leaf_count_regs(ps, 0, 0)
+                                                                        ))
+                                                            )((
+                                                                    xa_be_a64_leaf_fix_regs_cls(cls_list, tags, None)
+                                                                    if al_truthy(has_stk_p)
+                                                                    else xa_be_a64_leaf_fix_regs(eps, 0, None)
+                                                                ))
+                                                    )(xa_be_leaf_entry_params(ps, tags))
+                                            )((fplan if al_truthy(has_stk_p) else None))
+                                    )([sym("leaf-c-abi"), cls_list, tags, (xa_tgt_lookup("aarch64-linux") if (td is None) else td)])
+                            )(nth(2, u))
+                    )(nth(1, u))
+            )(nth(0, u))
+        ),
+        (nth(3, u) if pairp(u) else None)
+    )
 
 # Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.
 def xa_be_a64_leaf_u_assemble(c_sym, ps, r, tags, stk_cls):

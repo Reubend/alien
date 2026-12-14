@@ -288,9 +288,12 @@ xa_be_leaf_iv_seed(Tag) ->
                         true -> xa_be_leaf_iv_norm(0, (xa_be_leaf_iv_pow2(35) - 8), 0, xa_be_leaf_iv_umax(), true);
                         false -> case (Tag =:= "raw-u64-mod") of
                             true -> xa_be_leaf_iv_top();
-                            false -> case (Tag =:= "raw-bool") of
-                                true -> xa_be_leaf_iv_norm(0, 1, 0, 1, nil);
-                                false -> nil
+                            false -> case (Tag =:= "raw-ptr56") of
+                                true -> xa_be_leaf_iv_norm(0, (xa_be_leaf_iv_pow2(56) - 1), 0, (xa_be_leaf_iv_pow2(56) - 1), nil);
+                                false -> case (Tag =:= "raw-bool") of
+                                    true -> xa_be_leaf_iv_norm(0, 1, 0, 1, nil);
+                                    false -> nil
+                                end
                             end
                         end
                     end

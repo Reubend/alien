@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 131 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -490,6 +490,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_has_op_blks(auto bs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_has_op_insts(auto xs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_addr_tag_p(auto tags);
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_plain(auto c);
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_opt(auto d, auto flbl, auto idx, auto td, auto untag_p);
 [[nodiscard]] AlVal xa_be_leaf_win64_t2_p(auto td);
 [[nodiscard]] AlVal xa_be_x64_leaf_u_assemble(auto c_sym, auto params, auto r, auto td, auto tags, auto stk_cls);
 [[nodiscard]] AlVal xa_be_x64_leaf_final_ok_p(auto fast, auto d, auto tier, auto c_sym);
@@ -3197,7 +3199,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         } else {
           return xa_be_x64_store_gpr(xloc, int64_t{11}, s0);
         }
-      } else if (al_equal(tg, "raw-u64-mod")) {
+      } else if (al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56")) {
         const auto s0 = xa_be_x64_emit(al_list(int64_t{2}, r, int64_t{5}, disp), st);
         if (al_truthy(gpr_p)) {
           return s0;
@@ -3406,13 +3408,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{36}, int64_t{0}, int64_t{3}), _x_th_3);
           [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{27}, int64_t{0}, reg), _x_th_4);
           return al_cons(al_list(int64_t{5}, "ne", l_slow), _x_th_5);
-        } else if (al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr")) {
+        } else if (al_equal(tg, "tagged-60-unsigned") ||
+          al_equal(tg, "tagged-56-ptr") ||
+          al_equal(tg, "raw-ptr56")) {
           [[maybe_unused]] const auto _x_th_1 = acc;
           [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{1}, int64_t{0}, reg), _x_th_1);
           [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(
             int64_t{35},
             int64_t{0},
-            (al_equal(tg, "tagged-56-ptr") ? int64_t{56} : int64_t{60})
+            (al_equal(tg, "tagged-60-unsigned") ? int64_t{60} : int64_t{56})
           ), _x_th_2);
           return al_cons(al_list(int64_t{5}, "ne", l_slow), _x_th_3);
         } else {
@@ -3434,13 +3438,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{36}, int64_t{10}, int64_t{3}), _x_th_4);
           [[maybe_unused]] const auto _x_th_6 = al_cons(al_list(int64_t{27}, int64_t{10}, int64_t{0}), _x_th_5);
           return al_cons(al_list(int64_t{5}, "ne", l_slow), _x_th_6);
-        } else if (al_equal(tg, "tagged-60-unsigned") || al_equal(tg, "tagged-56-ptr")) {
+        } else if (al_equal(tg, "tagged-60-unsigned") ||
+          al_equal(tg, "tagged-56-ptr") ||
+          al_equal(tg, "raw-ptr56")) {
           [[maybe_unused]] const auto _x_th_1 = acc;
           [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{2}, int64_t{0}, int64_t{4}, disp), _x_th_1);
           [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(
             int64_t{35},
             int64_t{0},
-            (al_equal(tg, "tagged-56-ptr") ? int64_t{56} : int64_t{60})
+            (al_equal(tg, "tagged-60-unsigned") ? int64_t{60} : int64_t{56})
           ), _x_th_2);
           return al_cons(al_list(int64_t{5}, "ne", l_slow), _x_th_3);
         } else {
@@ -3479,7 +3485,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_equal(tg, "tagged-60-unsigned") ||
           al_equal(tg, "tagged-56-ptr")) {
           return al_cons(al_list(int64_t{34}, reg, int64_t{3}), acc);
-        } else if (al_equal(tg, "raw-u64-mod")) {
+        } else if (al_equal(tg, "raw-u64-mod") || al_equal(tg, "raw-ptr56")) {
           return acc;
         } else if (al_equal(tg, "raw-bool")) {
           [[maybe_unused]] const auto _x_th_1 = acc;
@@ -3632,7 +3638,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
 /// only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
-/// representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+/// representation tag (`tagged-56-ptr`, `raw-ptr56`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
 /// memory instruction in the clone MIR fails closed.
 [[nodiscard]] AlVal xa_be_leaf_mem_ok_p(auto lfn, auto tags) {
   return al_and(
@@ -3651,7 +3657,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_addr_tag_p(auto tags) {
   if (al_is_null(tags)) {
     return nullptr;
-  } else if (al_truthy(al_member(al_head(tags), sexp("tagged-56-ptr", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod")))) {
+  } else if (al_truthy(al_member(al_head(tags), sexp(
+    "tagged-56-ptr",
+    "raw-ptr56",
+    "tagged-61-signed",
+    "tagged-60-unsigned",
+    "raw-u64-mod"
+  )))) {
     return true;
   } else {
     return xa_be_leaf_addr_tag_p(al_tail(tags));
@@ -3704,8 +3716,38 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Wave 4A-3 stack-arg signatures compile strictly framed under `"leaf-c-abi"` (volatile target first, then cs).
 /// Win64 Tier 2 is opt-in through `--win64-leaf-tier2` (Section 7.7, qualified live on Windows 11 build 22631); without
 /// it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
-/// `xa-be-leaf-desc-ok-p`.
+/// `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
+/// Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
+/// fallback in `xa-be-leaf-ub-finish-pick`.
 [[nodiscard]] AlVal xa_be_x64_leaf_u_try(auto d, auto flbl, auto idx, auto td) {
+  const auto r = xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, true);
+  if (al_eq(al_head(r), al_sym("t2-refused"))) {
+    if (al_eq(al_tail(r), al_sym("r9g"))) {
+      return xa_be_x64_leaf_u_try_plain(al_head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, nullptr)));
+    } else {
+      return nullptr;
+    }
+  } else if (al_is_null(al_head(r)) && al_truthy(al_tail(r))) {
+    return xa_be_x64_leaf_u_try_plain(al_head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, nullptr)));
+  } else {
+    return al_head(r);
+  }
+}
+
+/// A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil.
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_plain(auto c) {
+  if (al_eq(c, al_sym("t2-refused"))) {
+    return nullptr;
+  } else {
+    return c;
+  }
+}
+
+/// One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
+/// decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
+/// `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
+/// a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_opt(auto d, auto flbl, auto idx, auto td, auto untag_p) {
   const auto params = xa_ffi_exp_params(d);
   const auto ret_ty = al_str(xa_ffi_exp_ret(d));
   const auto c_sym = xa_ffi_exp_c_sym(d);
@@ -3727,107 +3769,111 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto has_stk_p = al_and(ok, [&]() -> AlVal { return xa_be_leaf_cls_has_stack_p(cls_list); });
   const auto u = [&]() -> AlVal {
     if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(params) <= int64_t{16}))) {
-      return xa_be_leaf_unbox_air_wits_mod_data(
+      return xa_be_leaf_unbox_air_wits_mod_data_opt(
         al_head(hit),
         al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
         params,
         ret_ty,
-        xa_be_leaf_idx_mod_data(idx)
+        xa_be_leaf_idx_mod_data(idx),
+        untag_p
       );
     } else {
       return nullptr;
     }
   }();
-  if (al_is_null(u)) {
-    return nullptr;
-  } else {
-    const auto lfn = al_nth(int64_t{0}, u);
-    const auto tags = al_nth(int64_t{1}, u);
-    const auto wits = al_nth(int64_t{2}, u);
-    const auto plan = al_if(al_truthy(has_stk_p), [&]() { return std::vector<AlVal>{al_sym("leaf-c-abi"), cls_list, tags, td0}; }, [&]() { return nullptr; });
-    const auto eps = xa_be_leaf_entry_params(params, tags);
-    const auto fixr = [&]() -> AlVal {
-      if (al_truthy(has_stk_p)) {
-        return xa_be_x64_leaf_fix_regs_cls(cls_list, tags, win64_p, nullptr);
-      } else {
-        return xa_be_x64_leaf_fix_regs_tags(
-          eps,
-          al_if(al_truthy(win64_p), [&]() { return sexp(int64_t{1}, int64_t{2}, int64_t{8}, int64_t{9}); }, [&]() { return sexp(int64_t{7}, int64_t{6}, int64_t{2}, int64_t{1}, int64_t{8}, int64_t{9}); }),
-          int64_t{0},
-          nullptr
-        );
-      }
-    }();
-    const auto mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
-    const auto vtgt = al_if(al_truthy(win64_p), [&]() { return xa_be_x64_leaf_ra_tgt_win64(); }, [&]() { return xa_be_x64_leaf_ra_tgt_sysv(); });
-    const auto r0 = xa_be_x64_leaf_u_clone_checked_ex(
-      xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan),
-      flbl,
-      c_sym,
-      fixr,
-      win64_p,
-      nullptr,
-      mem_p,
-      nullptr,
-      wits
-    );
-    const auto r1 = [&]() -> AlVal {
-      if (al_is_null(r0)) {
-        return xa_be_x64_leaf_u_clone_checked_ex(
-          xa_be_x64_leaf_u_compile_plan(
-            lfn,
-            flbl,
-            c_sym,
-            xa_be_x64_leaf_ra_tgt_cs(win64_p),
-            td,
-            plan
-          ),
-          flbl,
-          c_sym,
-          fixr,
-          win64_p,
-          true,
-          mem_p,
-          true,
-          wits
-        );
-      } else {
-        return r0;
-      }
-    }();
-    const auto r2 = [&]() -> AlVal {
-      if (al_is_null(r1)) {
-        return xa_be_x64_leaf_u_clone_checked_ex(
-          xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan),
-          flbl,
-          c_sym,
-          fixr,
-          win64_p,
-          nullptr,
-          mem_p,
-          true,
-          wits
-        );
-      } else {
-        return r1;
-      }
-    }();
-    if (al_is_null(r2) ||
-      (al_truthy(win64_p) &&
-        (al_at_c<1>(r2) == int64_t{2}) &&
-        (!al_truthy(xa_be_leaf_win64_t2_p(td0))))) {
+  return al_cons([&]() -> AlVal {
+    if (al_is_null(u)) {
       return nullptr;
     } else {
-      return xa_be_x64_leaf_u_assemble(
+      const auto lfn = al_nth(int64_t{0}, u);
+      const auto tags = al_nth(int64_t{1}, u);
+      const auto wits = al_nth(int64_t{2}, u);
+      const auto plan = al_if(al_truthy(has_stk_p), [&]() { return std::vector<AlVal>{al_sym("leaf-c-abi"), cls_list, tags, td0}; }, [&]() { return nullptr; });
+      const auto eps = xa_be_leaf_entry_params(params, tags);
+      const auto fixr = [&]() -> AlVal {
+        if (al_truthy(has_stk_p)) {
+          return xa_be_x64_leaf_fix_regs_cls(cls_list, tags, win64_p, nullptr);
+        } else {
+          return xa_be_x64_leaf_fix_regs_tags(
+            eps,
+            al_if(al_truthy(win64_p), [&]() { return sexp(int64_t{1}, int64_t{2}, int64_t{8}, int64_t{9}); }, [&]() { return sexp(int64_t{7}, int64_t{6}, int64_t{2}, int64_t{1}, int64_t{8}, int64_t{9}); }),
+            int64_t{0},
+            nullptr
+          );
+        }
+      }();
+      const auto mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
+      const auto vtgt = al_if(al_truthy(win64_p), [&]() { return xa_be_x64_leaf_ra_tgt_win64(); }, [&]() { return xa_be_x64_leaf_ra_tgt_sysv(); });
+      const auto r0 = xa_be_x64_leaf_u_clone_checked_ex(
+        xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan),
+        flbl,
         c_sym,
-        params,
-        r2,
-        td0,
-        tags,
-        al_if(al_truthy(has_stk_p), [&]() { return cls_list; }, [&]() { return nullptr; })
+        fixr,
+        win64_p,
+        nullptr,
+        mem_p,
+        nullptr,
+        wits
       );
+      const auto r1 = [&]() -> AlVal {
+        if (al_is_null(r0)) {
+          return xa_be_x64_leaf_u_clone_checked_ex(
+            xa_be_x64_leaf_u_compile_plan(
+              lfn,
+              flbl,
+              c_sym,
+              xa_be_x64_leaf_ra_tgt_cs(win64_p),
+              td,
+              plan
+            ),
+            flbl,
+            c_sym,
+            fixr,
+            win64_p,
+            true,
+            mem_p,
+            true,
+            wits
+          );
+        } else {
+          return r0;
+        }
+      }();
+      const auto r2 = [&]() -> AlVal {
+        if (al_is_null(r1)) {
+          return xa_be_x64_leaf_u_clone_checked_ex(
+            xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, vtgt, td, plan),
+            flbl,
+            c_sym,
+            fixr,
+            win64_p,
+            nullptr,
+            mem_p,
+            true,
+            wits
+          );
+        } else {
+          return r1;
+        }
+      }();
+      if (al_is_null(r2)) {
+        return nullptr;
+      } else if (al_truthy(win64_p) &&
+        (al_at_c<1>(r2) == int64_t{2}) &&
+        (!al_truthy(xa_be_leaf_win64_t2_p(td0)))) {
+        return al_sym("t2-refused");
+      } else {
+        return xa_be_x64_leaf_u_assemble(
+          c_sym,
+          params,
+          r2,
+          td0,
+          tags,
+          al_if(al_truthy(has_stk_p), [&]() { return cls_list; }, [&]() { return nullptr; })
+        );
+      }
     }
-  }
+  }(), al_and(al_is_pair(u), [&]() -> AlVal { return al_nth(int64_t{3}, u); }));
 }
 
 /// Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
