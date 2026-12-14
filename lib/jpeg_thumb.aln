@@ -42,7 +42,7 @@
   (def fast-scaled-layout? ((nf i64) (hs i64-vec) (vs i64-vec)) -> bool
     (cond
       ((fx= nf 1) t)
-      ((fx= nf 3)
+      ((and (fx= nf 3) (fx>= (len hs) 3) (fx>= (len vs) 3))
        (let ((h0 (i64-vec-ref hs 0)) (v0 (i64-vec-ref vs 0))
              (h1 (i64-vec-ref hs 1)) (v1 (i64-vec-ref vs 1))
              (h2 (i64-vec-ref hs 2)) (v2 (i64-vec-ref vs 2)))
@@ -52,20 +52,22 @@
 
   ;; Per-component IDCT divisor matching libjpeg jdmaster.c (4:2:0 chroma gets scale/2: 8x8 at 1/2, 4x4 at 1/4, 2x2 at 1/8).
   (def comp-scaled-div ((max-h i64) (hi i64) (scale i64)) -> i64
-    (if (fx<= scale 1) 1
+    (if (or (fx<= scale 1) (fx<= hi 0) (fx< max-h hi)) 1
       (let ((d (fx/ scale (fx/ max-h hi))))
         (if (fx< d 1) 1 d))))
 
   ;; Packed 4-pixel-per-i32 word stride for bw blocks at component divisor cscale in {1, 2, 4, 8}.
   (def scaled-stride4 ((bw i64) (cscale i64)) -> i64
-    (let* ((bs (fx/ 8 cscale))
-           (s4 (fx/ (fx+ (fx* bw bs) 3) 4)))
-      (if (fx< s4 1) 1 s4)))
+    (if (or (fx<= bw 0) (fx<= cscale 0) (fx> cscale 8)) 1
+      (let* ((bs (fx/ 8 cscale))
+             (s4 (fx/ (fx+ (fx* bw bs) 3) 4)))
+        (if (fx< s4 1) 1 s4))))
 
   ;; Exact sum of retained i32-vec plane bytes across components 0..nf-1 at eff-s in {1, 2, 4, 8}.
   (def scaled-planes-bytes ((nf i64) (hs i64-vec) (bws i64-vec) (bhs i64-vec)
                             (max-h i64) (eff-s i64)) -> i64
-    (scaled-planes-bytes-loop 0 nf hs bws bhs max-h eff-s 0))
+    (if (or (fx<= nf 0) (fx> nf (len hs)) (fx> nf (len bws)) (fx> nf (len bhs))) 0
+      (scaled-planes-bytes-loop 0 nf hs bws bhs max-h eff-s 0)))
 
   ;; Accumulates retained component plane bytes for components i..nf-1.
   (def- scaled-planes-bytes-loop ((i i64) (nf i64) (hs i64-vec) (bws i64-vec) (bhs i64-vec)
@@ -76,13 +78,20 @@
              (bs (fx/ 8 cs))
              (s4 (scaled-stride4 (i64-vec-ref bws i) cs))
              (bh (i64-vec-ref bhs i))
-             (words (fx+ (fx* s4 (fx* bh bs)) 4)))
+             (words (fx+ (fx* s4 (fx* (if (fx> bh 0) bh 0) bs)) 4)))
         (scaled-planes-bytes-loop (fx+ i 1) nf hs bws bhs max-h eff-s (fx+ acc (fxshl words 2))))))
 
   ;; Builds 20-element jpeg_color geometry table with per-component jdmaster.c scaling (hdiv=vdiv=1, zero upsampling).
   (def build-scaled-geom ((w i64) (h i64) (nf i64) (hs i64-vec) (vs i64-vec)
                           (bw i64-vec) (max-h i64) (max-v i64) (scale i64)) -> i64-vec
-    (build-scaled-geom-loop w h nf hs bw max-h scale 0 (i64-vec-make 20 1)))
+    (let* ((n0
+             (cond
+               ((fx< nf 0) 0)
+               ((fx> nf 4) 4)
+               (t nf)))
+           (n1 (if (fx> n0 (len hs)) (len hs) n0))
+           (n2 (if (fx> n1 (len bw)) (len bw) n1)))
+      (build-scaled-geom-loop w h n2 hs bw max-h scale 0 (i64-vec-make 20 1))))
 
   ;; Populates per-component scaled (stride4, sw, sh, 1, 1) entries in g.
   (def- build-scaled-geom-loop ((w i64) (h i64) (nf i64) (hs i64-vec) (bw i64-vec)
@@ -325,8 +334,11 @@
 
   ;; Decodes a progressive component's 16-bit packed coef buffer into a scaled 4-px-per-i32 plane (cscale in {1,2,4,8}).
   (def idct-scaled-prog-plane ((coef i32-vec) (qt i64-vec) (bw i64) (bh i64) (cscale i64)) -> i32-vec
-    (let ((s4 (scaled-stride4 bw cscale)))
-      (prog-scaled-loop coef (make-qzz qt) bw bh s4 cscale 0 0 (i64-vec-make 208 0) (alloc-scaled-plane bw bh cscale))))
+    (if (or (fx<= bw 0) (fx<= bh 0) (not (jtg/jpeg-scale-ok? cscale)) (fx< (len qt) 64)
+            (fx> bw (fx/ (fxshr (len coef) 5) bh)))
+      (i32-vec-make 0 0)
+      (let ((s4 (scaled-stride4 bw cscale)))
+        (prog-scaled-loop coef (make-qzz qt) bw bh s4 cscale 0 0 (i64-vec-make 208 0) (alloc-scaled-plane bw bh cscale)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Baseline scaled single-scan entropy decoder (ns=1 gray, ns=3 4:4:4 & 4:2:0)
@@ -635,6 +647,46 @@
                ((res/Err e) (res/Err e))
                ((res/Ok im) (res/Ok (cons im (fx- rw1 idct-cost)))))))))))
 
+  ;; Skips repeated 0xFF fill bytes during zero-alloc entropy pre-check, returning (marker . next-pos) or (-1 . n).
+  (def- skip-ent-ff ((data str) (pos i64) (n i64)) -> (pair i64 i64)
+    (cond
+      ((fx>= pos n) (cons -1 n))
+      ((fx= (byte data pos) 255) (skip-ent-ff data (fx+ pos 1) n))
+      (t (cons (byte data pos) (fx+ pos 1)))))
+
+  ;; True iff at least need unstuffed entropy bytes exist in data[pos..n) before the first non-RST marker.
+  (def- entropy-bytes-at-least? ((data str) (pos i64) (n i64) (need i64)) -> bool
+    (cond
+      ((fx<= need 0) t)
+      ((fx>= pos n) nil)
+      ((not (fx= (byte data pos) 255))
+       (entropy-bytes-at-least? data (fx+ pos 1) n (fx- need 1)))
+      ((fx>= (fx+ pos 1) n) nil)
+      (t (let ((b1 (byte data (fx+ pos 1))))
+           (cond
+             ((fx= b1 0) (entropy-bytes-at-least? data (fx+ pos 2) n (fx- need 1)))
+             ((and (fx>= b1 208) (fx<= b1 215)) (entropy-bytes-at-least? data (fx+ pos 2) n need))
+             ((fx= b1 255)
+              (let ((mp (skip-ent-ff data (fx+ pos 2) n)))
+                (if (and (fx>= (car mp) 208) (fx<= (car mp) 215))
+                  (entropy-bytes-at-least? data (cdr mp) n need)
+                  nil)))
+             (t nil))))))
+
+  ;; True iff trailing entropy bytes can encode all baseline blocks (>= 2 bits/block) before allocating scaled planes.
+  (def- base-scaled-min-bytes-ok? ((data str) (n i64) (hdr jpg/JpegHeader)) -> bool
+    (let* ((nf (jpg/jpegheader-ncomp hdr))
+           (tot-blks (if (fx= nf 1)
+                       (fx* (i64-vec-ref (jpg/jpegheader-comp-cbw hdr) 0)
+                            (i64-vec-ref (jpg/jpegheader-comp-cbh hdr) 0))
+                       (let ((is420? (fx= (i64-vec-ref (jpg/jpegheader-comp-h hdr) 0) 2)))
+                         (fx* (fx* (jpg/jpegheader-mcu-cols hdr) (jpg/jpegheader-mcu-rows hdr))
+                              (if is420? 6 3)))))
+           (need (fxshr (fx+ tot-blks 3) 2))
+           (sos-pos (jpg/jpegheader-sos-pos hdr)))
+      (and (fx<= need (fx- n sos-pos))
+           (entropy-bytes-at-least? data sos-pos n need))))
+
   ;; Runs baseline 1-comp or 3-comp scaled scan for decode-base-scaled.
   (def- run-base-scaled-scan ((data str) (hdr jpg/JpegHeader) (eff-s i64) (st0 !i64-vec)) -> (res/Result ScaledScanOut str)
     (let* ((nf (jpg/jpegheader-ncomp hdr)) (qts (jpg/jpegheader-qts hdr))
@@ -678,22 +730,23 @@
            (let* ((w (jpg/jpegheader-w hdr)) (h (jpg/jpegheader-h hdr))
                   (sw (jtg/jpeg-scaled-dim w eff-s)) (sh (jtg/jpeg-scaled-dim h eff-s))
                   (scan-cost (fx+ (fx* (jpg/jpegsoflayout-total-blocks lay) 64) (fx* (fx* sw sh) nf))))
-             (if (fx< rw1 scan-cost)
-               (res/Err "jpeg: work budget exceeded")
-               (match (run-base-scaled-scan data hdr eff-s (i64-vec-set (i64-vec-make 208 0) 0 (jpg/jpegheader-sos-pos hdr)))
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok out)
-                  (match (verify-eoi data (len data) (scaledscanout-pos out) (scaledscanout-mk out) (fx- rw1 scan-cost))
+             (cond
+               ((fx< rw1 scan-cost) (res/Err "jpeg: work budget exceeded"))
+               ((not (base-scaled-min-bytes-ok? data (len data) hdr)) (res/Err "jpeg: truncated entropy-coded scan"))
+               (t (match (run-base-scaled-scan data hdr eff-s (i64-vec-set (i64-vec-make 208 0) 0 (jpg/jpegheader-sos-pos hdr)))
                     ((res/Err e) (res/Err e))
-                    ((res/Ok eoi-pr)
-                     (if (not (car eoi-pr))
-                       (fallback-full-decode data lay lim (cdr eoi-pr))
-                       (let* ((geom (build-scaled-geom w h nf (jpg/jpegheader-comp-h hdr) (jpg/jpegheader-comp-v hdr)
-                                                       (if (fx= nf 1) (jpg/jpegheader-comp-cbw hdr) (jpg/jpegheader-comp-bw hdr))
-                                                       (jpg/jpegheader-max-h hdr) (jpg/jpegheader-max-v hdr) eff-s)))
-                         (match (assemble-scaled-img sw sh nf (jpg/resolve-colorspace hdr) (scaledscanout-planes out) geom)
-                           ((res/Err e) (res/Err e))
-                           ((res/Ok im) (res/Ok (cons im (cdr eoi-pr))))))))))))))))))
+                    ((res/Ok out)
+                     (match (verify-eoi data (len data) (scaledscanout-pos out) (scaledscanout-mk out) (fx- rw1 scan-cost))
+                       ((res/Err e) (res/Err e))
+                       ((res/Ok eoi-pr)
+                        (if (not (car eoi-pr))
+                          (fallback-full-decode data lay lim (cdr eoi-pr))
+                          (let* ((geom (build-scaled-geom w h nf (jpg/jpegheader-comp-h hdr) (jpg/jpegheader-comp-v hdr)
+                                                          (if (fx= nf 1) (jpg/jpegheader-comp-cbw hdr) (jpg/jpegheader-comp-bw hdr))
+                                                          (jpg/jpegheader-max-h hdr) (jpg/jpegheader-max-v hdr) eff-s)))
+                            (match (assemble-scaled-img sw sh nf (jpg/resolve-colorspace hdr) (scaledscanout-planes out) geom)
+                              ((res/Err e) (res/Err e))
+                              ((res/Ok im) (res/Ok (cons im (cdr eoi-pr)))))))))))))))))))
 
   ;; Decodes JPEG at IJG reduced IDCT scale in {1, 2, 4, 8} with explicit max-work budget, returning (Image . rem-work).
   (def jpeg-decode-scaled-work ((data str) (scale i64) (lim img/ImageLimits)

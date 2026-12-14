@@ -441,7 +441,15 @@
          (f64= (a/float-at af 0) 0.0) (fx= (f64-vec-len (a/float-column af)) 0)
          (not (a/bool-at ab 0)) (equal (a/bytes-at au 0) "") (equal (a/bytes-at ax 0) "")
          (= (a/decimal-at ad 0) 0) (fx= (cdr (a/list-span al 0)) 0) (fx= (a/dict-index ak 0) -1)
-         (not (rd/bit-set? eb 0)) (fx= (rd/offset-at eb 0 4) -1) (fx= (rd/index-at "" 0 4 t) -1))))
+         (not (rd/bit-set? eb 0)) (fx= (rd/offset-at eb 0 4) -1) (fx= (rd/index-at "" 0 4 t) -1)
+         (r/err-p (z4/frame-decompress-range "" 0 100 100))
+         (r/err-p (z4/frame-decompress-range "short" -1 20 100))
+         (r/err-p (z4/frame-range-if-smaller "short" 0 100))
+         (r/err-p (z4/frame-range-if-smaller "short" -1 50))
+         (let ((db (z4/decompress-bucket-packed (list (vec "" 0 100 100))))
+               (cb (z4/compress-bucket-packed (list (vec "short" 0 100)))))
+           (and (fx= (len (car db)) 0) (r/err-p (at (car (cdr db)) 2))
+                (fx= (len (car cb)) 0) (r/err-p (at (car (cdr cb)) 2)))))))
 
 ;; Runs every crafted case, the truncation sweep and the mutation harness (args: iterations, seed, bound in ms).
 (def main () -> str (!io !fs-ro !try)

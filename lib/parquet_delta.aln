@@ -112,9 +112,9 @@
              (let ((w (byte s q)))
                (run32 s out i stop (fx+ q nm) 0 per w (fx- (fxshl 1 w) 1) (zz-lo l h) q 0 nm per prev))))))))
 
-  ;; Fills out[o, o + count) from a stream that scan has already accepted with the same count and width.
+  ;; Fills out[o, o + count) from a DELTA_BINARY_PACKED stream, validating stream geometry before reading.
   (def fill ((s str) (p i64) (count i64) (bits i64) (out !i64-vec) (o i64)) -> !i64-vec
-    (if (or (fx<= count 0) (fx< o 0) (fx> count (fx- (len out) o))) out
+    (if (or (fx<= count 0) (fx< o 0) (fx> count (fx- (len out) o)) (fx< (scan s p (len s) count bits) 0)) out
       (bind ((q i64) (bsize i64)) (w/read-u32-var s p (len s))
         (bind ((z i64) (nm i64)) (w/read-u32-var s q (len s))
           (bind ((a i64) (_t i64)) (w/read-u32-var s z (len s))

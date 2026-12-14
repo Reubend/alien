@@ -52,11 +52,12 @@
 
   ;; Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
   (def qpack-encode-int ((flags i64) (n i64) (v i64)) -> str
-    (let* ((nn (cond ((fx< n 1) 1) ((fx> n 8) 8) (t n)))
-           (vv (if (fx< v 0) 0 v))
-           (maxp (fx- (fxshl 1 nn) 1)))
-      (if (fx< vv maxp) (bytes-byte (fxand (fxor flags vv) 255))
-        (cat (bytes-byte (fxand (fxor flags maxp) 255)) (qint-tail (fx- vv maxp) nil)))))
+    (let* ((nb (cond ((fx< n 1) 1) ((fx> n 8) 8) (t n)))
+           (val (if (fx< v 0) 0 v))
+           (maxp (fx- (fxshl 1 nb) 1))
+           (fmask (fxand flags (fxxor 255 maxp))))
+      (if (fx< val maxp) (bytes-byte (fxor fmask val))
+        (cat (bytes-byte (fxor fmask maxp)) (qint-tail (fx- val maxp) nil)))))
 
   ;; Fold continuation bytes, rejecting shifts beyond 49 bits and values above qint-max.
   (def- qint-loop ((s str) (off i64) (acc i64) (shift i64)) -> (? (pair i64 i64))
@@ -261,10 +262,11 @@
            (fx= (map-len (qpacktable-entries t)) (fx- ic dr)))))
 
   ;; Evict oldest entries (lowest absolute indices) until current size <= target-size.
-  (def- evict-loop ((entries (map i64 QpackEntry)) (size i64) (dropped i64) (ic i64) (target i64)) -> (pair (map i64 QpackEntry) (pair i64 i64))
+  (def- evict-loop ((entries (map i64 QpackEntry)) (size i64) (dropped i64) (ic i64) (target i64))
+    -> (pair (map i64 QpackEntry) (pair i64 i64))
     (cond
       ((or (fx<= size target) (fx>= dropped ic))
-       (cons entries (cons size dropped)))
+       (cons entries (cons (if (fx< size 0) 0 size) dropped)))
       ((not (has entries dropped)) (cons entries (cons 0 ic)))
       (t
        (let* ((e (get entries dropped))
@@ -303,14 +305,11 @@
   ;; Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
   (def- dyn-find-loop ((entries (map i64 QpackEntry)) (abs i64) (dropped i64)
                        (name str) (value str) (want-value bool)) -> i64
-    (cond
-      ((fx< abs dropped) -1)
-      ((not (has entries abs)) -1)
-      (t
-       (let ((e (get entries abs)))
-         (if (and (equal (qpackentry-name e) name) (or (not want-value) (equal (qpackentry-value e) value)))
-           abs
-           (dyn-find-loop entries (fx- abs 1) dropped name value want-value))))))
+    (if (or (fx< abs dropped) (not (has entries abs))) -1
+      (let ((e (get entries abs)))
+        (if (and (equal (qpackentry-name e) name) (or (not want-value) (equal (qpackentry-value e) value)))
+          abs
+          (dyn-find-loop entries (fx- abs 1) dropped name value want-value)))))
 
   ;; Find the newest live dynamic table entry matching name (and value when want-value), or -1.
   (def qpack-table-find ((t QpackTable) (name str) (value str) (want-value bool)) -> i64

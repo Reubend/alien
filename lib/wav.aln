@@ -101,19 +101,20 @@
 
   ;; The IEEE single pattern nearest to x (round to nearest even, overflow to infinity, quiet NaN for NaN).
   (def f32-bits-of ((x f64) (tab f64-vec)) -> i64
-    (bind ((sg i64) (e i64) (m i64)) (f64-fields x tab)
-      (let ((s (fxshl sg 31)) (fe (fx- e 896)) (full (fxor m 4503599627370496)))
-        (cond
-          ((fx= e 2047) (fxor s (if (fx= m 0) 2139095040 2143289344)))
-          ((fx= e 0) s)
-          ((fx>= fe 1)
-           (let* ((q (rne (fxshr full 29) (fxand full 536870911) 268435456))
-                  (fe2 (if (fx= q 16777216) (fx+ fe 1) fe))
-                  (m23 (if (fx= q 16777216) 0 (fx- q 8388608))))
-             (if (fx>= fe2 255) (fxor s 2139095040) (fxor s (fxor (fxshl fe2 23) m23)))))
-          (t (let ((sh (fx- 30 fe)))
-               (if (fx> sh 54) s
-                 (fxor s (rne (fxshr full sh) (fxand full (fx- (fxshl 1 sh) 1)) (fxshl 1 (fx- sh 1)))))))))))
+    (let ((t2 (if (fx< (len tab) 2048) (f64-pow2-table) tab)))
+      (bind ((sg i64) (e i64) (m i64)) (f64-fields x t2)
+        (let ((s (fxshl sg 31)) (fe (fx- e 896)) (full (fxor m 4503599627370496)))
+          (cond
+            ((fx= e 2047) (fxor s (if (fx= m 0) 2139095040 2143289344)))
+            ((fx= e 0) s)
+            ((fx>= fe 1)
+             (let* ((q (rne (fxshr full 29) (fxand full 536870911) 268435456))
+                    (fe2 (if (fx= q 16777216) (fx+ fe 1) fe))
+                    (m23 (if (fx= q 16777216) 0 (fx- q 8388608))))
+               (if (fx>= fe2 255) (fxor s 2139095040) (fxor s (fxor (fxshl fe2 23) m23)))))
+            (t (let ((sh (fx- 30 fe)))
+                 (if (fx> sh 54) s
+                   (fxor s (rne (fxshr full sh) (fxand full (fx- (fxshl 1 sh) 1)) (fxshl 1 (fx- sh 1))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Header parsing

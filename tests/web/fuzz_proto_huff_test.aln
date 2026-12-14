@@ -1090,7 +1090,8 @@
                         (qpack/qpack-encode-int 80 4 99)
                         (qpack/qpack-encode-int 128 7 1000)
                         (rep-byte 0 1000 (strbuf-new 1000))))
-         (qdec-bad-idx (qpack/qpack-decode-section-dyn qt0 qbad-idx)))
+         (qdec-bad-idx (qpack/qpack-decode-section-dyn qt0 qbad-idx))
+         (qforged (qpack/make-qpacktable 4096 4096 4096 100 1000000 0 1000000 0 (map) (map) 0 (qpack/qpacktable-huff qt0))))
     (and (chk "acr-huff-6k-o1-roundtrip" (and (not (null d6k)) (equal d6k s6k)))
          (chk "acr-h2-huff-30bit-roundtrip" (and (not (null h2dec-long)) (equal h2dec-long h2long)))
          (chk "acr-h2-hpack-1800-fields-o1"
@@ -1100,7 +1101,14 @@
          (chk "qpack-dyn-invalid-static-idx-rejected" (fx= (qpack/qpackdecres-status qdec-bad-idx) 2))
          (chk "qpack-decode-str-n8-rejected" (null (qpack/qpack-decode-str "abc" 0 8 nil nil 100)))
          (chk "qpack-decode-ric-fixmax-no-wrap"
-              (fx= (qpack/qpack-decode-ric 4096 1152921504606846975 1) -1)))))
+              (fx= (qpack/qpack-decode-ric 4096 1152921504606846975 1) -1))
+         (chk "qpack-forged-table-set-cap-safe" (null (qpack/qpack-table-set-cap qforged 0)))
+         (chk "qpack-forged-table-find-safe" (fx= (qpack/qpack-table-find qforged "a" "b" t) -1))
+         (chk "qpack-forged-table-encode-safe"
+              (fx= (qpack/qpackencres-ric (qpack/qpack-encode-section-dyn qforged (list (cons "x-k" "v")) nil)) 0))
+         (chk "qpack-encode-int-clamps-neg-and-prefix"
+              (and (fx= (byte (qpack/qpack-encode-int 192 6 -1) 0) 192)
+                   (fx= (byte (qpack/qpack-encode-int 0 0 0) 0) 0))))))
 
 ;; Entry point: run every fuzz family; any property violation raises with its label.
 (def main () -> i64

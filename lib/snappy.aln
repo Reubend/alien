@@ -361,6 +361,8 @@
           ((or (fx< p 0) (not (fx= n want))) (u8-vec-make 0 0))
           ((fx= n 0) (if (fx= p end) (u8-vec-make (fx+ cap 16) 0) (u8-vec-make 0 0)))
           ((or (fx= p end) (fx> n (fx* 32 (fx- end p)))) (u8-vec-make 0 0))
+          ((and (fx> n 1048576) (fx> n (fx* 4 (fx- end p))) (not (fx= (check s p end 0 n 0) 0)))
+           (u8-vec-make 0 0))
           (t
            (let ((tag (byte s p)) ((out !u8-vec) (u8-vec-make (fx+ cap 16) 0)))
              (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
@@ -386,18 +388,21 @@
           ((fx= n 0) (if (fx= p end) (r/Ok "") (r/Err "snappy: trailing bytes after declared output")))
           ((or (fx= p end) (fx> n (fx* 32 (fx- end p)))) (r/Err "snappy: impossible output size"))
           (t
-           (let ((tag (byte s p)))
-             (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
-               (cond
-                 ((and (fx= (fxand tag 3) 0) (fx>= at 0) (fx= k n) (fx= k (fx- end at)))
-                  (r/Ok (sub s at end)))
-                 ((or (fx>= (fx- end p) n) (fx> n (fx* 8 (fx- end p))) (fx<= n 256) (fx>= n 16777216))
-                  (let ((out (replay-sb s p end (strbuf-new n) 0 n)))
-                    (if (fx= (len out) n) (r/Ok out) (r/Err (code-error (check s p end 0 n 0))))))
-                 (t
-                  (let ((out (replay-u8 s p end (u8-vec-make (fx+ n 16) 0) 0 n (not (slow-tag? s p (fx- end 33))))))
-                    (if (fx= (len out) (fx+ n 16)) (r/Ok (bytes-from-tvec out 0 n))
-                      (r/Err (code-error (check s p end 0 n 0))))))))))))))
+           (let ((ec (if (and (fx> n 1048576) (fx> n (fx* 4 (fx- end p)))) (check s p end 0 n 0) 0)))
+             (if (not (fx= ec 0))
+               (r/Err (code-error ec))
+               (let ((tag (byte s p)))
+                 (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
+                   (cond
+                     ((and (fx= (fxand tag 3) 0) (fx>= at 0) (fx= k n) (fx= k (fx- end at)))
+                      (r/Ok (sub s at end)))
+                     ((or (fx>= (fx- end p) n) (fx> n (fx* 8 (fx- end p))) (fx<= n 256) (fx>= n 16777216))
+                      (let ((out (replay-sb s p end (strbuf-new n) 0 n)))
+                        (if (fx= (len out) n) (r/Ok out) (r/Err (code-error (check s p end 0 n 0))))))
+                     (t
+                      (let ((out (replay-u8 s p end (u8-vec-make (fx+ n 16) 0) 0 n (not (slow-tag? s p (fx- end 33))))))
+                        (if (fx= (len out) (fx+ n 16)) (r/Ok (bytes-from-tvec out 0 n))
+                          (r/Err (code-error (check s p end 0 n 0))))))))))))))))
 
   ;; Decodes a whole string under a caller-supplied output cap.
   (def decompress-limit ((s str) (cap i64)) -> (r/Result str str) (decompress-range s 0 (len s) cap))

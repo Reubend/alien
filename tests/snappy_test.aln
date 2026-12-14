@@ -134,6 +134,14 @@
          (fx= (len (s/decompress-to-u8 (cat (bs (list 10 0)) "a" (bs (list 1 0))) 0 5 10)) 0)
          (fx= (len (s/decompress-to-u8 "abc" 2 1 0)) 0))))
 
+;; Verifies >4x >1 MiB malformed Snappy payloads fail closed in zero-alloc check before 64 MiB pre-allocation.
+(def- high-ratio-prealloc-bomb-ok? () -> bool
+  (let* ((chunk (rep-buf (bs (list 1)) 1024 (strbuf-new 1024)))
+         (body (rep-buf chunk 2048 (strbuf-new 2097152)))
+         (bomb (cat (w/uvar 67108864) body)))
+    (and (r/err-p (s/decompress bomb))
+         (fx= (len (s/decompress-to-u8 bomb 0 (len bomb) 67108864)) 0))))
+
 ;; Runs every check; fixture files are read with the fs-ro capability only.
 (def main () -> str !fs-ro
   (cond
@@ -145,5 +153,6 @@
     ((not (match (s/compress (rep "abcdefgh" 5000 "")) ((r/Ok z) (fx< (len z) 2000)) (_ nil))) "FAIL: encoder finds matches")
     ((not (wasm-stack-ok?)) "FAIL: Wasm32 --wasm-no-tail-call O(1)-stack regression")
     ((not (u8-and-overlap-ok?)) "FAIL: decompress-to-u8 and d=4..7/k=17..32 overlap paths")
+    ((not (high-ratio-prealloc-bomb-ok?)) "FAIL: high-ratio pre-alloc bomb guard")
     ((not (rejects?)) "FAIL: malformed block rejection")
     (t "ALL_TESTS_PASSED")))

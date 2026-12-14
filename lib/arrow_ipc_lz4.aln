@@ -253,9 +253,19 @@
                              (strbuf-push-slice! (strbuf-push-u32! out (fxor clen 2147483648)) s p q))))
                       (write-blocks s q end stop-at o2))))))))
 
+  ;; True iff s[off..off+n) lies within s without overflow.
+  (def- span-ok? ((s str) (off i64) (n i64)) -> bool
+    (let ((slen (len s)))
+      (and (fx>= off 0) (fx>= n 0) (fx<= off slen) (fx<= n (fx- slen off)))))
+
+  ;; True iff s[pos..end) is a valid subrange of s.
+  (def- range-ok? ((s str) (pos i64) (end i64)) -> bool
+    (and (fx>= pos 0) (fx<= pos end) (fx<= end (len s))))
+
   ;; Encodes s[off..off+n) as an LZ4 frame ONLY when the resulting frame is strictly smaller than n bytes (else returns (Ok "")).
   (def frame-range-if-smaller ((s str) (off i64) (n i64)) -> (r/Result str str)
     (cond
+      ((not (span-ok? s off n)) (r/Err "arrow: LZ4 input range out of bounds"))
       ((fx<= n 23) (r/Ok ""))
       ((fx<= n 4194304)
        (let* ((omax (fx- n 23))
@@ -277,8 +287,8 @@
              (c0 (if (fx< est hi) est hi))
              (lim (fx+ (if (fx> mx 4194304) mx 4194304) 64)))
         (if (fx> c0 lim) lim c0))
-      (let ((n (at (car xs) 2)))
-        (if (and (fx> n 23) (fx<= n 4194304))
+      (let* ((it (car xs)) (n (at it 2)))
+        (if (and (span-ok? (at it 0) (at it 1) n) (fx> n 23) (fx<= n 4194304))
           (bucket-enc-cap (cdr xs) (if (fx> n mx) n mx) (fx+ tot (fx+ n 32)))
           (bucket-enc-cap (cdr xs) mx tot)))))
 
@@ -292,6 +302,8 @@
       (let* ((it (car xs)) (s (at it 0)) (off (at it 1)) (n (at it 2))
              (u (u8-vec-len out)))
         (cond
+          ((not (span-ok? s off n))
+           (compress-packed-loop (cdr xs) out wp (cons (vec -1 0 (r/Err "arrow: LZ4 input range out of bounds")) acc)))
           ((fx<= n 23)
            (compress-packed-loop (cdr xs) out wp (cons (vec 0 0 (r/Ok "")) acc)))
           ((and (fx<= n 4194304) (fx<= (fx+ wp (fx+ n 48)) u))
@@ -531,23 +543,26 @@
 
   ;; Zero-sub, branchless u32-wide LZ4_FRAME decoder for s[pos..end) with exact output cap limit.
   (def frame-decompress-range ((s str) (pos i64) (end i64) (limit i64)) -> (r/Result str str)
-    (let* ((clen (fx- end pos))
-           (cap-ok (and (fx>= limit 0) (fx<= limit 16777216) (fx>= clen 15) (fx<= limit (fxshl clen 6))
-                        (fast-frame? s pos end))))
-      (if (not cap-ok)
-        (lz4/frame-decompress-limit (sub s pos end) limit)
-        (let* (((d1 !u8-vec) (dec-one-at (u8-vec-make (fx+ limit 48) 0) 0 s pos end limit))
-               (st (u8-vec-u32-at d1 (fx- (u8-vec-len d1) 4))))
-          (if (fx< st 2147483648)
-            (r/Ok (if (fx= st 0) "" (bytes-from-tvec d1 0 st)))
-            (lz4/frame-decompress-limit (sub s pos end) limit))))))
+    (if (not (range-ok? s pos end))
+      (r/Err "arrow: LZ4 input range out of bounds")
+      (let* ((clen (fx- end pos))
+             (cap-ok (and (fx>= limit 0) (fx<= limit 16777216) (fx>= clen 15) (fx<= limit (fxshl clen 6))
+                          (fast-frame? s pos end))))
+        (if (not cap-ok)
+          (lz4/frame-decompress-limit (sub s pos end) limit)
+          (let* (((d1 !u8-vec) (dec-one-at (u8-vec-make (fx+ limit 48) 0) 0 s pos end limit))
+                 (st (u8-vec-u32-at d1 (fx- (u8-vec-len d1) 4))))
+            (if (fx< st 2147483648)
+              (r/Ok (if (fx= st 0) "" (bytes-from-tvec d1 0 st)))
+              (lz4/frame-decompress-limit (sub s pos end) limit)))))))
 
   ;; Sum of safe declared output limits across a worker bucket (capped at 16 MiB).
   (def- bucket-sum-dec ((xs (list (tuple str i64 i64 i64))) (acc i64)) -> i64
     (if (null xs) acc
-      (let* ((it (car xs)) (clen (fx- (at it 2) (at it 1))) (lim (at it 3)))
+      (let* ((it (car xs)) (s (at it 0)) (pos (at it 1)) (end (at it 2)) (clen (fx- end pos)) (lim (at it 3)))
         (bucket-sum-dec (cdr xs)
-          (if (and (fx> lim 0) (fx<= lim 16777216) (fx>= clen 15) (fx<= lim (fxshl clen 6)) (fast-frame? (at it 0) (at it 1) (at it 2)))
+          (if (and (range-ok? s pos end) (fx> lim 0) (fx<= lim 16777216) (fx>= clen 15)
+                   (fx<= lim (fxshl clen 6)) (fast-frame? s pos end))
             (let ((s2 (fx+ acc lim))) (if (fx> s2 16777216) 16777216 s2))
             acc)))))
 
@@ -558,12 +573,14 @@
     -> (pair str (list (tuple i64 i64 (r/Result str str))))
     (if (null xs)
       (cons (if (fx= cur 0) "" (bytes-from-tvec dst 0 cur)) (reverse acc))
-      (let* ((it (car xs)) (s (at it 0)) (pos (at it 1)) (end (at it 2)) (lim (at it 3))
-             ((d2 !u8-vec) (dec-one-at dst cur s pos end lim))
-             (st (u8-vec-u32-at d2 (fx- (u8-vec-len d2) 4))))
-        (if (fx< st 2147483648)
-          (dec-packed-loop (cdr xs) d2 st (cons (vec cur (fx- st cur) (r/Ok "")) acc))
-          (dec-packed-loop (cdr xs) d2 cur (cons (vec -1 0 (lz4/frame-decompress-limit (sub s pos end) lim)) acc))))))
+      (let* ((it (car xs)) (s (at it 0)) (pos (at it 1)) (end (at it 2)) (lim (at it 3)))
+        (if (not (range-ok? s pos end))
+          (dec-packed-loop (cdr xs) dst cur (cons (vec -1 0 (r/Err "arrow: LZ4 input range out of bounds")) acc))
+          (let* (((d2 !u8-vec) (dec-one-at dst cur s pos end lim))
+                 (st (u8-vec-u32-at d2 (fx- (u8-vec-len d2) 4))))
+            (if (fx< st 2147483648)
+              (dec-packed-loop (cdr xs) d2 st (cons (vec cur (fx- st cur) (r/Ok "")) acc))
+              (dec-packed-loop (cdr xs) d2 cur (cons (vec -1 0 (lz4/frame-decompress-limit (sub s pos end) lim)) acc))))))))
 
   ;; Decompresses a worker bucket of (src pos end limit) LZ4 jobs into one packed string + zero-copy slice descriptors.
   (def decompress-bucket-packed ((xs (list (tuple str i64 i64 i64))))
