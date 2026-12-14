@@ -1,0 +1,1358 @@
+;;; lib/touch/aot_kotlin_rt.aln -- Pure Kotlin core runtime template for Backend #6.
+;;; Emits members inside object <AppName>Runtime: AmStatus, AlienTrap, canonical
+;;; reference-identity boxes, ExecCtx, checked 59-bit I_MOB ops, strict RFC 3629
+;;; UTF-8 and UTF-16 surrogate validation, iterative valEq, protocol admission
+;;; tables, mkEffect, vnParseStyle, mkVNode, collectEffects, and iterative
+;;; C-matched layFill + recCheckDups view validation.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_kotlin_rt
+  (export emit-kotlin-rt-core)
+
+  ;; Emit AmStatus error constants, AlienTrap exception, and normative runtime limits.
+  (def- kt-rt-status () -> str
+    "
+  public object AmStatus {
+    public const val OK: Int = 0
+    public const val MEASURE_PENDING: Int = 1
+    public const val PATCH_PENDING: Int = 2
+    public const val ERR_INVALID: Int = -1
+    public const val ERR_OVERFLOW: Int = -2
+    public const val ERR_DIV_ZERO: Int = -3
+    public const val ERR_SHIFT: Int = -4
+    public const val ERR_FUEL: Int = -5
+    public const val ERR_STACK: Int = -6
+    public const val ERR_OOM: Int = -7
+    public const val ERR_FRAME_LIMIT: Int = -8
+    public const val ERR_STATE_TOO_LARGE: Int = -9
+    public const val ERR_SCHEMA_MISMATCH: Int = -10
+    public const val ERR_VIEWPORT_ROWS: Int = -11
+    public const val ERR_NO_ROW_RENDERER: Int = -12
+    public const val ERR_DUP_KEY: Int = -13
+    public const val ERR_MEASURE_LIMIT: Int = -14
+    public const val ERR_MEASURE_ENV: Int = -15
+    public const val ERR_PENDING: Int = -16
+    public const val ERR_EFFECTS_PENDING: Int = -17
+    public const val ERR_EPOCH_EXHAUSTED: Int = -18
+    public const val ERR_EFFECT_CAP: Int = -19
+    public const val ERR_WRONG_THREAD: Int = -20
+    public const val ERR_BUSY: Int = -21
+    public const val ERR_VERIFY: Int = -22
+    public const val ERR_CAP_DENIED: Int = -23
+    public const val ERR_UTF8: Int = -24
+    public const val ERR_POLICY_DENIED: Int = -25
+    public const val ERR_DISPATCH_FAILED: Int = -26
+    public const val ERR_PAYLOAD_TOO_LARGE: Int = -27
+    public const val ERR_AUTH: Int = -28
+    public const val ERR_RELOAD_SEQ: Int = -29
+    public const val ERR_CANCELLED: Int = -30
+    public const val ERR_UNAVAILABLE: Int = -31
+  }
+
+  public class AlienTrap(public val code: Int) : RuntimeException(\"AlienTrap($code)\")
+
+  internal const val I_MOB_MIN: Long = -(1L shl 58)
+  internal const val I_MOB_MAX: Long = (1L shl 58) - 1L
+  internal const val I_MOB_MASK: Long = (1L shl 59) - 1L
+  internal const val Q4_COORD_MIN: Int = -536870912
+  internal const val Q4_COORD_MAX: Int = 536870911
+  internal const val FLEX_WEIGHT_MAX: Int = 4096
+  internal const val STR_MAX_BYTES: Int = 65535
+  internal const val MAX_FUEL: Long = 500000L
+  internal const val MAX_WORK: Long = 1000000L
+  internal const val MAX_CALL_DEPTH: Int = 256
+  internal const val MAX_TREE_DEPTH: Int = 256
+  internal const val MAX_EFFECTS_LIVE: Int = 256
+  internal const val PENDING_ASYNC_MAX: Int = 256
+  internal const val EFFECT_BUF_BYTES: Int = 262144
+  internal const val TREE_SNAPSHOT_BYTES: Int = 6291456
+  internal const val ROLLOVER_LIMIT: Long = 0xFFFFFF00L
+  internal const val AMST_MAX_DEPTH: Int = 64
+  internal const val AMST_MAX_NODES: Int = 100000
+  internal const val AMST_MAX_BYTES: Int = 4194304
+  internal const val EVENT_TYPE_ID: Long = 32000L
+  internal const val EFFECT_TYPE_ID: Long = 32256L
+  internal const val AMST_TYPE_ID: Long = 32512L
+")
+
+  ;; Emit canonical reference-identity heap boxes, AmLayoutStyle, and AlienVal hierarchy.
+  (def- kt-rt-boxes () -> str
+    "
+  public data class AmLayoutStyle(
+    public val wQ4: Int = -1,
+    public val hQ4: Int = -1,
+    public val minWQ4: Int = 0,
+    public val maxWQ4: Int = 536870911,
+    public val minHQ4: Int = 0,
+    public val maxHQ4: Int = 536870911,
+    public val padTopQ4: Int = 0,
+    public val padRightQ4: Int = 0,
+    public val padBottomQ4: Int = 0,
+    public val padLeftQ4: Int = 0,
+    public val gapQ4: Int = 0,
+    public val flexGrow: Int = 0,
+    public val flexShrink: Int = 1,
+    public val flexBasisQ4: Int = -1,
+    public val alignItems: Int = 3,
+    public val justify: Int = 0,
+    public val alignSelf: Int = 255,
+    public val layoutFlags: Int = 0
+  )
+
+  public class PropEntry(
+    public val propId: Int,
+    public val isStr: Boolean,
+    public val i32Val: Int,
+    public val strVal: AlienBytes?
+  ) {
+    public constructor(propId: Int, i32Val: Int) : this(propId, false, i32Val, null)
+    public constructor(propId: Int, strVal: AlienBytes) : this(propId, true, 0, strVal)
+  }
+
+  public class BindEntry(public val evKind: Int, public val handlerId: Long)
+
+  public class AlienBytes internal constructor(rawBytes: ByteArray, cloneInput: Boolean) {
+    public constructor(rawBytes: ByteArray) : this(rawBytes, true)
+    internal val raw: ByteArray = if (cloneInput) rawBytes.copyOf() else rawBytes
+    public val size: Int get() = raw.size
+    public fun toByteArray(): ByteArray = raw.copyOf()
+    public fun toUtf8String(): String = String(raw, Charsets.UTF_8)
+    public fun contentEquals(other: AlienBytes): Boolean = raw.contentEquals(other.raw)
+  }
+
+  public class AlienPair(public val car: AlienVal, public val cdr: AlienVal)
+  public class AlienVec internal constructor(internal val items: Array<AlienVal>) {
+    public val size: Int get() = items.size
+    public fun itemList(): List<AlienVal> = items.toList()
+  }
+  public class AlienStruct internal constructor(public val tag: Long, internal val fields: Array<AlienVal>) {
+    public val size: Int get() = fields.size
+    public fun fieldList(): List<AlienVal> = fields.toList()
+  }
+
+  public class AlienVNode internal constructor(
+    public val kind: Int,
+    public val key: Long,
+    public val style: AmLayoutStyle,
+    internal val props: Array<PropEntry>,
+    internal val binds: Array<BindEntry>,
+    internal val children: Array<AlienVal>,
+    public val fieldId: Long,
+    public val listId: Long,
+    public val lazyTotal: Long,
+    public val lazyItemHQ4: Int,
+    public val lazyBaseOv: Int,
+    public val lazyMaxOv: Int,
+    public val hasJump: Boolean,
+    public val jumpTargetQ4: Long,
+    public val jumpSeq: Long
+  )
+
+  public sealed interface AlienVal {
+    public data object NilVal : AlienVal
+    public class BoolVal private constructor(public val v: Boolean) : AlienVal {
+      public companion object {
+        public val TRUE: BoolVal = BoolVal(true)
+        public val FALSE: BoolVal = BoolVal(false)
+        public fun of(b: Boolean): BoolVal = if (b) TRUE else FALSE
+      }
+    }
+    public class IntVal(public val v: Long) : AlienVal
+    public class StrVal(public val s: AlienBytes) : AlienVal
+    public class PairVal(public val p: AlienPair) : AlienVal
+    public class VecVal(public val v: AlienVec) : AlienVal
+    public class StructVal(public val s: AlienStruct) : AlienVal
+    public class VNodeVal(public val n: AlienVNode) : AlienVal
+  }
+")
+
+  ;; Emit ExecCtx metering, strict RFC 3629 UTF-8 and surrogate checks, and hex decoder.
+  (def- kt-rt-ctx-utf8 () -> str
+    "
+  public class ExecCtx(
+    public val profile: Int,
+    public val effectiveCapMask: Long,
+    public val strPool: Array<AlienBytes>,
+    public var fuel: Long = MAX_FUEL,
+    public var work: Long = MAX_WORK
+  ) {
+    public var depth: Int = 0
+    public fun enterFn() {
+      fuel -= 1L
+      if (fuel <= 0L) throw AlienTrap(AmStatus.ERR_FUEL)
+      if (depth >= MAX_CALL_DEPTH) throw AlienTrap(AmStatus.ERR_STACK)
+      depth += 1
+    }
+    public fun leaveFn() { depth -= 1 }
+    public fun chargeFuel(n: Long) {
+      if (fuel <= n) throw AlienTrap(AmStatus.ERR_FUEL)
+      fuel -= n
+    }
+    public fun chargeWork(u: Long) {
+      if (work < u) throw AlienTrap(AmStatus.ERR_FUEL)
+      work -= u
+    }
+    public fun constStr(idx: Int): AlienVal = AlienVal.StrVal(strPool[idx])
+  }
+
+  public fun utf8Valid(b: ByteArray, off: Int = 0, len: Int = b.size): Boolean {
+    var i = off
+    val end = off + len
+    if (off < 0 || len < 0 || end > b.size) return false
+    while (i < end) {
+      val c0 = b[i].toInt() and 0xFF
+      if (c0 < 0x80) {
+        i += 1
+      } else if (c0 in 0xC2..0xDF) {
+        if (i + 1 >= end || ((b[i + 1].toInt() and 0xC0) != 0x80)) return false
+        i += 2
+      } else if (c0 in 0xE0..0xEF) {
+        if (i + 2 >= end) return false
+        val c1 = b[i + 1].toInt() and 0xFF
+        val c2 = b[i + 2].toInt() and 0xFF
+        if ((c1 and 0xC0) != 0x80 || (c2 and 0xC0) != 0x80) return false
+        if (c0 == 0xE0 && c1 < 0xA0) return false
+        if (c0 == 0xED && c1 >= 0xA0) return false
+        i += 3
+      } else if (c0 in 0xF0..0xF4) {
+        if (i + 3 >= end) return false
+        val c1 = b[i + 1].toInt() and 0xFF
+        val c2 = b[i + 2].toInt() and 0xFF
+        val c3 = b[i + 3].toInt() and 0xFF
+        if ((c1 and 0xC0) != 0x80 || (c2 and 0xC0) != 0x80 || (c3 and 0xC0) != 0x80) return false
+        if (c0 == 0xF0 && c1 < 0x90) return false
+        if (c0 == 0xF4 && c1 >= 0x90) return false
+        i += 4
+      } else {
+        return false
+      }
+    }
+    return true
+  }
+
+  public fun encodeUtf8Strict(s: String): ByteArray {
+    var i = 0
+    val n = s.length
+    while (i < n) {
+      val c = s[i]
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 >= n || !Character.isLowSurrogate(s[i + 1])) throw AlienTrap(AmStatus.ERR_UTF8)
+        i += 2
+      } else if (Character.isLowSurrogate(c)) {
+        throw AlienTrap(AmStatus.ERR_UTF8)
+      } else {
+        i += 1
+      }
+    }
+    val out = s.toByteArray(Charsets.UTF_8)
+    if (!utf8Valid(out)) throw AlienTrap(AmStatus.ERR_UTF8)
+    return out
+  }
+
+  public fun hexToBytes(hex: String): ByteArray {
+    val n = hex.length / 2
+    val out = ByteArray(n)
+    var i = 0
+    while (i < n) {
+      val hi = hexNib(hex[i * 2])
+      val lo = hexNib(hex[i * 2 + 1])
+      out[i] = ((hi shl 4) or lo).toByte()
+      i += 1
+    }
+    return out
+  }
+
+  private fun hexNib(c: Char): Int = when (c) {
+    in '0'..'9' -> c.code - 48
+    in 'a'..'f' -> c.code - 87
+    in 'A'..'F' -> c.code - 55
+    else -> 0
+  }
+")
+
+  ;; Emit truthiness and checked 59-bit I_MOB arithmetic, shifts, and comparisons.
+  (def- kt-rt-arith () -> str
+    "
+  public fun isTruthy(v: AlienVal): Boolean = when (v) {
+    is AlienVal.NilVal -> false
+    is AlienVal.BoolVal -> v.v
+    else -> true
+  }
+
+  public fun asI59(v: AlienVal): Long {
+    if (v is AlienVal.IntVal) return v.v
+    throw AlienTrap(AmStatus.ERR_INVALID)
+  }
+
+  public fun checkI59(x: Long): Long {
+    if (x < I_MOB_MIN || x > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+    return x
+  }
+
+  public fun mobAdd(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    val r = try { Math.addExact(x, y) } catch (_: ArithmeticException) { throw AlienTrap(AmStatus.ERR_OVERFLOW) }
+    return AlienVal.IntVal(checkI59(r))
+  }
+
+  public fun mobSub(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    val r = try { Math.subtractExact(x, y) } catch (_: ArithmeticException) { throw AlienTrap(AmStatus.ERR_OVERFLOW) }
+    return AlienVal.IntVal(checkI59(r))
+  }
+
+  public fun mobMul(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    val r = try { Math.multiplyExact(x, y) } catch (_: ArithmeticException) { throw AlienTrap(AmStatus.ERR_OVERFLOW) }
+    return AlienVal.IntVal(checkI59(r))
+  }
+
+  public fun mobDiv(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    if (y == 0L) throw AlienTrap(AmStatus.ERR_DIV_ZERO)
+    if (x == I_MOB_MIN && y == -1L) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+    return AlienVal.IntVal(checkI59(x / y))
+  }
+
+  public fun mobMod(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    if (y == 0L) throw AlienTrap(AmStatus.ERR_DIV_ZERO)
+    if (x == I_MOB_MIN && y == -1L) return AlienVal.IntVal(0L)
+    return AlienVal.IntVal(x % y)
+  }
+
+  public fun mobAbs(a: AlienVal): AlienVal {
+    val x = asI59(a)
+    if (x == I_MOB_MIN) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+    return AlienVal.IntVal(if (x < 0L) -x else x)
+  }
+
+  public fun mobMin(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    return AlienVal.IntVal(if (x < y) x else y)
+  }
+
+  public fun mobMax(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    return AlienVal.IntVal(if (x > y) x else y)
+  }
+
+  public fun mobClamp(v: AlienVal, lo: AlienVal, hi: AlienVal): AlienVal {
+    val x = asI59(v); val l = asI59(lo); val h = asI59(hi)
+    if (l > h) throw AlienTrap(AmStatus.ERR_INVALID)
+    return AlienVal.IntVal(if (x < l) l else if (x > h) h else x)
+  }
+
+  public fun mobShl(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val s = asI59(b)
+    if (s < 0L || s > 58L) throw AlienTrap(AmStatus.ERR_SHIFT)
+    if (s == 0L) return AlienVal.IntVal(x)
+    val si = s.toInt()
+    val lim = I_MOB_MAX shr si
+    val minLim = I_MOB_MIN shr si
+    if (x > lim || x < minLim) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+    return AlienVal.IntVal(checkI59(x shl si))
+  }
+
+  public fun mobShrArith(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val s = asI59(b)
+    if (s < 0L || s > 58L) throw AlienTrap(AmStatus.ERR_SHIFT)
+    return AlienVal.IntVal(x shr s.toInt())
+  }
+
+  public fun mobShrLog(a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val s = asI59(b)
+    if (s < 0L || s > 58L) throw AlienTrap(AmStatus.ERR_SHIFT)
+    if (s == 0L) return AlienVal.IntVal(x)
+    return AlienVal.IntVal((x and I_MOB_MASK) ushr s.toInt())
+  }
+
+  public fun mobBit(op: Int, a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    val r = if (op == 0) (x and y) else if (op == 1) (x or y) else (x xor y)
+    return AlienVal.IntVal(r)
+  }
+
+  public fun mobCmp(op: Int, a: AlienVal, b: AlienVal): AlienVal {
+    val x = asI59(a); val y = asI59(b)
+    val r = when (op) {
+      0 -> x < y
+      1 -> x <= y
+      2 -> x > y
+      else -> x >= y
+    }
+    return AlienVal.BoolVal.of(r)
+  }
+")
+
+  ;; Emit string runtime operations (mkStr, byteLen, codepoints, eq, cat, slice, fromInt).
+  (def- kt-rt-str () -> str
+    "
+  public fun mkStr(ctx: ExecCtx, bytes: ByteArray, cloneInput: Boolean = false): AlienVal {
+    ctx.chargeWork(1L + (bytes.size / 16).toLong())
+    if (!utf8Valid(bytes)) throw AlienTrap(AmStatus.ERR_UTF8)
+    return AlienVal.StrVal(AlienBytes(bytes, cloneInput))
+  }
+
+  public fun strByteLen(v: AlienVal): AlienVal {
+    val s = (v as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    return AlienVal.IntVal(s.raw.size.toLong())
+  }
+
+  public fun strCodepoints(ctx: ExecCtx, v: AlienVal): AlienVal {
+    val s = (v as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    ctx.chargeWork(1L + (s.raw.size / 16).toLong())
+    var cp = 0L
+    for (b in s.raw) {
+      if ((b.toInt() and 0xC0) != 0x80) cp += 1L
+    }
+    return AlienVal.IntVal(cp)
+  }
+
+  public fun strEq(ctx: ExecCtx, a: AlienVal, b: AlienVal): AlienVal {
+    val sa = (a as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val sb = (b as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    ctx.chargeWork(1L + (sa.raw.size / 16).toLong())
+    return AlienVal.BoolVal.of(sa.raw.contentEquals(sb.raw))
+  }
+
+  public fun strCat(ctx: ExecCtx, a: AlienVal, b: AlienVal): AlienVal {
+    val sa = (a as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val sb = (b as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val total = sa.raw.size + sb.raw.size
+    ctx.chargeWork(1L + (total / 16).toLong())
+    val out = ByteArray(total)
+    System.arraycopy(sa.raw, 0, out, 0, sa.raw.size)
+    System.arraycopy(sb.raw, 0, out, sa.raw.size, sb.raw.size)
+    return AlienVal.StrVal(AlienBytes(out, false))
+  }
+
+  public fun strSlice(ctx: ExecCtx, v: AlienVal, s0: AlienVal, e0: AlienVal): AlienVal {
+    val s = (v as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val lo = asI59(s0); val hi = asI59(e0); val n = s.raw.size.toLong()
+    if (lo < 0L || hi < lo || hi > n) throw AlienTrap(AmStatus.ERR_INVALID)
+    val ilo = lo.toInt(); val ihi = hi.toInt()
+    if (ilo < s.raw.size && (s.raw[ilo].toInt() and 0xC0) == 0x80) throw AlienTrap(AmStatus.ERR_UTF8)
+    if (ihi < s.raw.size && (s.raw[ihi].toInt() and 0xC0) == 0x80) throw AlienTrap(AmStatus.ERR_UTF8)
+    return mkStr(ctx, s.raw.copyOfRange(ilo, ihi), false)
+  }
+
+  public fun strFromInt(ctx: ExecCtx, v: AlienVal): AlienVal {
+    val x = asI59(v)
+    val bs = x.toString().toByteArray(Charsets.UTF_8)
+    ctx.chargeWork(1L + (bs.size / 16).toLong())
+    return AlienVal.StrVal(AlienBytes(bs, false))
+  }
+")
+
+  ;; Emit pair, vec, struct, and freeze runtime operations.
+  (def- kt-rt-coll () -> str
+    "
+  public fun mkPair(ctx: ExecCtx, a: AlienVal, b: AlienVal): AlienVal {
+    ctx.chargeWork(1L)
+    return AlienVal.PairVal(AlienPair(a, b))
+  }
+
+  public fun car(v: AlienVal): AlienVal {
+    val p = (v as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    return p.car
+  }
+
+  public fun cdr(v: AlienVal): AlienVal {
+    val p = (v as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    return p.cdr
+  }
+
+  internal fun mkVecOwned(ctx: ExecCtx, xs: Array<AlienVal>): AlienVal {
+    ctx.chargeWork(1L + xs.size.toLong())
+    return AlienVal.VecVal(AlienVec(xs))
+  }
+
+  public fun mkVec(ctx: ExecCtx, xs: Array<AlienVal>): AlienVal = mkVecOwned(ctx, xs.copyOf())
+
+  public fun vecLen(v: AlienVal): AlienVal {
+    val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    return AlienVal.IntVal(vec.items.size.toLong())
+  }
+
+  public fun vecGet(v: AlienVal, idx: AlienVal): AlienVal {
+    val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val i = asI59(idx)
+    if (i < 0L || i >= vec.items.size.toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+    return vec.items[i.toInt()]
+  }
+
+  public fun vecSet(ctx: ExecCtx, v: AlienVal, idx: AlienVal, nv: AlienVal): AlienVal {
+    val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val i = asI59(idx)
+    if (i < 0L || i >= vec.items.size.toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+    ctx.chargeWork(1L + vec.items.size.toLong())
+    val out = vec.items.copyOf()
+    out[i.toInt()] = nv
+    return AlienVal.VecVal(AlienVec(out))
+  }
+
+  public fun vecPush(ctx: ExecCtx, v: AlienVal, nv: AlienVal): AlienVal {
+    val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val newLen = vec.items.size + 1
+    ctx.chargeWork(1L + newLen.toLong())
+    val out = Array<AlienVal>(newLen) { idx -> if (idx < vec.items.size) vec.items[idx] else nv }
+    return AlienVal.VecVal(AlienVec(out))
+  }
+
+  public fun vecSlice(ctx: ExecCtx, v: AlienVal, s0: AlienVal, e0: AlienVal): AlienVal {
+    val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val lo = asI59(s0); val hi = asI59(e0); val n = vec.items.size.toLong()
+    if (lo < 0L || hi < lo || hi > n) throw AlienTrap(AmStatus.ERR_INVALID)
+    ctx.chargeWork(1L + (hi - lo))
+    return AlienVal.VecVal(AlienVec(vec.items.copyOfRange(lo.toInt(), hi.toInt())))
+  }
+
+  internal fun mkStructOwned(ctx: ExecCtx, tag: Long, fs: Array<AlienVal>): AlienVal {
+    ctx.chargeWork(1L + fs.size.toLong())
+    return AlienVal.StructVal(AlienStruct(tag, fs))
+  }
+
+  public fun mkStruct(ctx: ExecCtx, tag: Long, fs: Array<AlienVal>): AlienVal =
+    mkStructOwned(ctx, tag, fs.copyOf())
+
+  public fun structTagOf(v: AlienVal): Long {
+    val st = (v as? AlienVal.StructVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    return st.tag
+  }
+
+  public fun structGet(v: AlienVal, fidx: Int): AlienVal {
+    val st = (v as? AlienVal.StructVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    if (fidx == 255) return AlienVal.IntVal(st.tag)
+    if (fidx < 0 || fidx >= st.fields.size) throw AlienTrap(AmStatus.ERR_INVALID)
+    return st.fields[fidx]
+  }
+
+  public fun structPred(ctx: ExecCtx, v: AlienVal, tidx: Long, cid: Int): AlienVal {
+    val st = (v as? AlienVal.StructVal)?.s ?: return AlienVal.BoolVal.FALSE
+    ctx.chargeWork(1L)
+    val wantTid = if (tidx == EVENT_TYPE_ID || tidx == EFFECT_TYPE_ID || tidx == AMST_TYPE_ID) tidx else (tidx + 1L)
+    if (cid < 0) return AlienVal.BoolVal.of((st.tag ushr 16) == wantTid)
+    return AlienVal.BoolVal.of(st.tag == ((wantTid shl 16) or cid.toLong()))
+  }
+
+  public fun freeze(v: AlienVal): AlienVal = v
+")
+
+  ;; Emit iterative valEq with explicit heap stack, reference-identity shortcut, and depth 256 cap.
+  (def- kt-rt-valeq () -> str
+    "
+  private class EqFrame(val a: AlienVal, val b: AlienVal, val depth: Int)
+
+  public fun valEq(ctx: ExecCtx, lhs: AlienVal, rhs: AlienVal): Boolean {
+    val stack = java.util.ArrayList<EqFrame>(16)
+    stack.add(EqFrame(lhs, rhs, 0))
+    while (stack.isNotEmpty()) {
+      val top = stack.removeAt(stack.size - 1)
+      var a = top.a
+      var b = top.b
+      var depth = top.depth
+      while (true) {
+        ctx.chargeWork(1L)
+        if (a is AlienVal.NilVal && b is AlienVal.NilVal) break
+        if (a is AlienVal.BoolVal && b is AlienVal.BoolVal) {
+          if (a.v != b.v) return false
+          break
+        }
+        if (a is AlienVal.IntVal && b is AlienVal.IntVal) {
+          if (a.v != b.v) return false
+          break
+        }
+        if (a is AlienVal.StrVal && b is AlienVal.StrVal) {
+          if (a.s === b.s) break
+          if (depth > MAX_CALL_DEPTH) throw AlienTrap(AmStatus.ERR_STACK)
+          ctx.chargeWork(1L + (a.s.raw.size / 16).toLong())
+          if (!a.s.raw.contentEquals(b.s.raw)) return false
+          break
+        }
+        if (a is AlienVal.PairVal && b is AlienVal.PairVal) {
+          if (a.p === b.p) break
+          if (depth > MAX_CALL_DEPTH) throw AlienTrap(AmStatus.ERR_STACK)
+          stack.add(EqFrame(a.p.cdr, b.p.cdr, depth))
+          a = a.p.car; b = b.p.car; depth += 1
+          continue
+        }
+        if (a is AlienVal.VecVal && b is AlienVal.VecVal) {
+          if (a.v === b.v) break
+          if (depth > MAX_CALL_DEPTH) throw AlienTrap(AmStatus.ERR_STACK)
+          val n = a.v.items.size
+          if (n != b.v.items.size) return false
+          if (n == 0) break
+          var i = n - 1
+          while (i >= 1) {
+            stack.add(EqFrame(a.v.items[i], b.v.items[i], depth + 1))
+            i -= 1
+          }
+          a = a.v.items[0]; b = b.v.items[0]; depth += 1
+          continue
+        }
+        if (a is AlienVal.StructVal && b is AlienVal.StructVal) {
+          if (a.s === b.s) break
+          if (depth > MAX_CALL_DEPTH) throw AlienTrap(AmStatus.ERR_STACK)
+          if (a.s.tag != b.s.tag || a.s.fields.size != b.s.fields.size) return false
+          val n = a.s.fields.size
+          if (n == 0) break
+          var i = n - 1
+          while (i >= 1) {
+            stack.add(EqFrame(a.s.fields[i], b.s.fields[i], depth + 1))
+            i -= 1
+          }
+          a = a.s.fields[0]; b = b.s.fields[0]; depth += 1
+          continue
+        }
+        if (a is AlienVal.VNodeVal && b is AlienVal.VNodeVal) {
+          if (a.n === b.n) break
+          return false
+        }
+        return false
+      }
+    }
+    return true
+  }
+")
+
+  ;; Emit protocol property/event/effect admission tables and mkEffect with LF native payload separator.
+  (def- kt-rt-proto () -> str
+    "
+  public val propI32DefaultTable: IntArray = intArrayOf(
+    0, 0, 0x000000FF, 224, 400, 0, 0, 0, 255, 0, 0, 1, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  )
+  public val propI32RangeLo: IntArray = intArrayOf(
+    1, Int.MIN_VALUE, Int.MIN_VALUE, 16, 100, 0, 0, Int.MIN_VALUE, 0, Int.MIN_VALUE,
+    0, 0, 0, Int.MIN_VALUE, 0, 0, Int.MIN_VALUE, 0, 0, 0, 0, 0, 0, 16, -536870912,
+    -536870912, -5760, 0, 0, 0, 0, 0, 0
+  )
+  public val propI32RangeHi: IntArray = intArrayOf(
+    -1, Int.MAX_VALUE, Int.MAX_VALUE, 4096, 900, 536870911, 536870911, Int.MAX_VALUE,
+    255, Int.MAX_VALUE, 1, 1, 1, Int.MAX_VALUE, 65535, 2, Int.MAX_VALUE, 536870911,
+    2, 256, 1, 2, 7, 4096, 536870911, 536870911, 5760, 10000, 3, 2, 4, 4, 1
+  )
+
+  public fun propI32Default(pid: Int): Int = if (pid in 0..32) propI32DefaultTable[pid] else 0
+
+  public fun propI32Valid(pid: Int, v: Int): Boolean {
+    if (pid <= 0 || pid >= 33) return false
+    return v >= propI32RangeLo[pid] && v <= propI32RangeHi[pid]
+  }
+
+  public fun profileViewAdmitted(prof: Int, kind: Long): Boolean {
+    if (kind < 0L) return false
+    if (prof == 2) return kind <= 12L
+    if (prof == 0 || prof == 1) return kind <= 11L
+    return false
+  }
+
+  public fun profilePropI32Admitted(prof: Int, pid: Int): Boolean = when (prof) {
+    0 -> pid in 1..17
+    1 -> pid in 1..22
+    2 -> pid in 1..32
+    else -> false
+  }
+
+  public fun profilePropStrAdmitted(prof: Int, pid: Int): Boolean = when (prof) {
+    0 -> pid in 100..105
+    1 -> pid in 100..107
+    2 -> pid in 100..109
+    else -> false
+  }
+
+  public fun profileEventAdmitted(prof: Int, ek: Int): Boolean {
+    val leg = ek in 1..9
+    return when (prof) {
+      0 -> leg
+      1 -> leg || ek in 11..14
+      2 -> leg || ek in 11..19
+      else -> false
+    }
+  }
+
+  public fun profileEventBindable(prof: Int, vk: Int, ek: Int): Boolean {
+    if (!profileViewAdmitted(prof, vk.toLong())) return false
+    val base = ek in 2..6
+    val w3 = ek == 11 || ek == 12
+    val uig = ek == 15 || ek == 16 || ek == 17
+    return when (prof) {
+      0 -> base
+      1 -> base || w3
+      2 -> base || w3 || uig || (ek == 18 && vk == 12)
+      else -> false
+    }
+  }
+
+  public fun profileEffectAdmitted(prof: Int, fk: Int): Boolean = when (prof) {
+    0, 1 -> fk in 1..5
+    2 -> fk in 1..6
+    else -> false
+  }
+
+  public fun effectCap(fk: Int): Long = when (fk) {
+    1 -> 1L; 2 -> 2L; 3 -> 4L; 4 -> 8L; 5 -> 16L; 6 -> 32L
+    else -> 0L
+  }
+
+  public fun asciiIdValid(b: ByteArray, off: Int, len: Int, maxLen: Int): Boolean {
+    if (len <= 0 || len > maxLen || off < 0 || off + len > b.size) return false
+    var i = off
+    val end = off + len
+    while (i < end) {
+      val c = b[i].toInt() and 0xFF
+      val ok = (c in 97..122) || (c in 48..57) || c == 46 || c == 95 || c == 45
+      if (!ok) return false
+      i += 1
+    }
+    return true
+  }
+
+  public fun validateNativeEffectPayload(b: ByteArray): Int {
+    var lf = -1
+    var i = 0
+    while (i < b.size) {
+      if (b[i].toInt() == 0x0A) { lf = i; break }
+      i += 1
+    }
+    if (lf < 0) return AmStatus.ERR_INVALID
+    if (!asciiIdValid(b, 0, lf, 64)) return AmStatus.ERR_INVALID
+    val bodyOff = lf + 1
+    val bodyLen = b.size - bodyOff
+    if (bodyLen > 8192) return AmStatus.ERR_INVALID
+    var j = bodyOff
+    while (j < b.size) {
+      if (b[j].toInt() == 0) return AmStatus.ERR_INVALID
+      j += 1
+    }
+    if (!utf8Valid(b, bodyOff, bodyLen)) return AmStatus.ERR_UTF8
+    return AmStatus.OK
+  }
+
+  public fun mkEffect(ctx: ExecCtx, kindVal: AlienVal, payVal: AlienVal): AlienVal {
+    val k = asI59(kindVal)
+    if (k < 0L || k > 255L || !profileEffectAdmitted(ctx.profile, k.toInt())) {
+      throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    val cap = effectCap(k.toInt())
+    if (cap == 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+    if ((ctx.effectiveCapMask and cap) == 0L) throw AlienTrap(AmStatus.ERR_CAP_DENIED)
+    val sb = (payVal as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    if (sb.raw.size > STR_MAX_BYTES) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (k == 6L) {
+      val rc = validateNativeEffectPayload(sb.raw)
+      if (rc != AmStatus.OK) throw AlienTrap(rc)
+    }
+    return mkStruct(ctx, (EFFECT_TYPE_ID shl 16) or k, arrayOf(payVal))
+  }
+")
+
+  ;; Emit vnParseStyle matching ext/touch/core/am_vm.c:441-518.
+  (def- kt-rt-style () -> str
+    "
+  public fun vnParseStyle(v: AlienVal): AmLayoutStyle {
+    if (v is AlienVal.NilVal) return AmLayoutStyle()
+    val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    val cnt = vec.items.size
+    if (cnt != 17 && cnt != 18) throw AlienTrap(AmStatus.ERR_INVALID)
+    val e = LongArray(cnt) { i -> asI59(vec.items[i]) }
+    fun chkAuto(x: Long): Int {
+      if (x == -1L || (x in 0L..536870911L)) return x.toInt()
+      throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    fun chkCoord(x: Long): Int {
+      if (x in 0L..536870911L) return x.toInt()
+      throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    val w = chkAuto(e[0]); val h = chkAuto(e[1])
+    val minW = chkCoord(e[2]); var maxW = chkCoord(e[3])
+    val minH = chkCoord(e[4]); var maxH = chkCoord(e[5])
+    val pT = chkCoord(e[6]); val pR = chkCoord(e[7]); val pB = chkCoord(e[8]); val pL = chkCoord(e[9])
+    val gap = chkCoord(e[10])
+    if (e[11] < 0L || e[11] > 4096L || e[12] < 0L || e[12] > 4096L) throw AlienTrap(AmStatus.ERR_INVALID)
+    val basis = chkAuto(e[13])
+    if (e[14] < 0L || e[14] > 3L || e[15] < 0L || e[15] > 5L) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (!(e[16] in 0L..3L || e[16] == 255L)) throw AlienTrap(AmStatus.ERR_INVALID)
+    var lf = 0
+    if (cnt == 18) {
+      val f = e[17]
+      if (f < 0L || f > 63L || (f and 3L) > 2L || ((f shr 2) and 7L) > 5L) throw AlienTrap(AmStatus.ERR_INVALID)
+      lf = f.toInt()
+    }
+    if (maxW < minW) maxW = minW
+    if (maxH < minH) maxH = minH
+    return AmLayoutStyle(w, h, minW, maxW, minH, maxH, pT, pR, pB, pL, gap,
+      e[11].toInt(), e[12].toInt(), basis, e[14].toInt(), e[15].toInt(), e[16].toInt(), lf)
+  }
+")
+
+  ;; Emit first half of mkVNode: prop and bind validation helpers.
+  (def- kt-rt-mkvnode-a () -> str
+    "
+  private class ParsedProps(val props: Array<PropEntry>, val fieldId: Long)
+
+  private fun parseVNodeProps(ctx: ExecCtx, vk: Int, pItems: Array<AlienVal>): ParsedProps {
+    val list = java.util.ArrayList<PropEntry>(pItems.size)
+    var fieldId = 0L
+    var hasNativeKind = false
+    for (pv in pItems) {
+      val pr = (pv as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_INVALID)
+      val pid64 = asI59(pr.car)
+      if (pid64 < 0L || pid64 > 65535L) throw AlienTrap(AmStatus.ERR_INVALID)
+      val pid = pid64.toInt()
+      if (pid == 13 || pid == 17) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (profilePropI32Admitted(ctx.profile, pid)) {
+        val raw64 = if (pr.cdr is AlienVal.BoolVal) { if (pr.cdr.v) 1L else 0L } else asI59(pr.cdr)
+        val isRawU32 = pid == 1 || pid == 2 || pid == 7 || pid == 16
+        val v32 = if (isRawU32) {
+          if (raw64 < Int.MIN_VALUE.toLong() || raw64 > 0xFFFFFFFFL) throw AlienTrap(AmStatus.ERR_INVALID)
+          raw64.toInt()
+        } else {
+          if (raw64 < Int.MIN_VALUE.toLong() || raw64 > Int.MAX_VALUE.toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+          raw64.toInt()
+        }
+        if (!propI32Valid(pid, v32)) throw AlienTrap(AmStatus.ERR_INVALID)
+        if (pid == 16) {
+          if (vk != 6 || v32 == 0) throw AlienTrap(AmStatus.ERR_INVALID)
+          fieldId = v32.toLong() and 0xFFFFFFFFL
+        }
+        list.add(PropEntry(pid, v32))
+      } else if (profilePropStrAdmitted(ctx.profile, pid)) {
+        val sb = (pr.cdr as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+        if (sb.raw.size > STR_MAX_BYTES) throw AlienTrap(AmStatus.ERR_INVALID)
+        if (pid == 108) {
+          if (vk != 12 || !asciiIdValid(sb.raw, 0, sb.raw.size, 64)) throw AlienTrap(AmStatus.ERR_INVALID)
+          hasNativeKind = true
+        } else if (pid == 109) {
+          if (vk != 12 || sb.raw.size > 8192) throw AlienTrap(AmStatus.ERR_INVALID)
+          for (b in sb.raw) { if (b.toInt() == 0) throw AlienTrap(AmStatus.ERR_INVALID) }
+          if (!utf8Valid(sb.raw)) throw AlienTrap(AmStatus.ERR_UTF8)
+        }
+        list.add(PropEntry(pid, sb))
+      } else {
+        throw AlienTrap(AmStatus.ERR_INVALID)
+      }
+    }
+    if (vk == 6 && fieldId == 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (vk == 12 && !hasNativeKind) throw AlienTrap(AmStatus.ERR_INVALID)
+    list.sortBy { it.propId }
+    var i = 1
+    while (i < list.size) {
+      if (list[i].propId == list[i - 1].propId) throw AlienTrap(AmStatus.ERR_INVALID)
+      i += 1
+    }
+    return ParsedProps(list.toTypedArray(), fieldId)
+  }
+
+  private fun parseVNodeBinds(ctx: ExecCtx, vk: Int, bItems: Array<AlienVal>): Array<BindEntry> {
+    val list = java.util.ArrayList<BindEntry>(bItems.size)
+    for (bv in bItems) {
+      val pr = (bv as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_INVALID)
+      val ek = asI59(pr.car); val hid = asI59(pr.cdr)
+      if (ek < 0L || ek > 255L || !profileEventBindable(ctx.profile, vk, ek.toInt())) {
+        throw AlienTrap(AmStatus.ERR_INVALID)
+      }
+      if (hid < 0L || hid > 0xFFFFFFFFL) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (hid != 0L) list.add(BindEntry(ek.toInt(), hid))
+    }
+    list.sortBy { it.evKind }
+    var i = 1
+    while (i < list.size) {
+      if (list[i].evKind == list[i - 1].evKind) throw AlienTrap(AmStatus.ERR_INVALID)
+      i += 1
+    }
+    return list.toTypedArray()
+  }
+")
+
+  ;; Emit mkVNode entrypoint matching ext/touch/core/am_vm.c:630-960.
+  (def- kt-rt-mkvnode-b () -> str
+    "
+  private val EMPTY_VALS: Array<AlienVal> = emptyArray()
+
+  public fun mkVNode(
+    ctx: ExecCtx, kindVal: AlienVal, keyVal: AlienVal,
+    propsVal: AlienVal, bindsVal: AlienVal, chVal: AlienVal,
+    styleVal: AlienVal, extraVal: AlienVal
+  ): AlienVal {
+    val k64 = asI59(kindVal)
+    if (!profileViewAdmitted(ctx.profile, k64)) throw AlienTrap(AmStatus.ERR_INVALID)
+    val vk = k64.toInt()
+    val key = asI59(keyVal)
+    val pItems = when (propsVal) {
+      is AlienVal.NilVal -> EMPTY_VALS
+      is AlienVal.VecVal -> propsVal.v.items
+      else -> throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    val bItems = when (bindsVal) {
+      is AlienVal.NilVal -> EMPTY_VALS
+      is AlienVal.VecVal -> bindsVal.v.items
+      else -> throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    val cItems = when (chVal) {
+      is AlienVal.NilVal -> EMPTY_VALS
+      is AlienVal.VecVal -> chVal.v.items
+      else -> throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    val isContainer = vk == 0 || vk == 1 || vk == 2 || vk == 3 || vk == 8
+    if (cItems.isNotEmpty() && !isContainer) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (pItems.size > 64 || bItems.size > 16 || cItems.size > 65536) throw AlienTrap(AmStatus.ERR_INVALID)
+    ctx.chargeWork(1L + (pItems.size + bItems.size + cItems.size).toLong())
+    for (ch in cItems) { if (ch !is AlienVal.VNodeVal) throw AlienTrap(AmStatus.ERR_INVALID) }
+    val pp = parseVNodeProps(ctx, vk, pItems)
+    val binds = parseVNodeBinds(ctx, vk, bItems)
+    val style = vnParseStyle(styleVal)
+    var listId = 0L; var lazyTotal = 0L; var lazyItemH = 0
+    var lazyBov = 0; var lazyMov = 0
+    var hasJump = false; var jtarget = 0L; var jseq = 0L
+    if (vk == 9) {
+      val ev = (extraVal as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+      if (ev.items.size != 7) throw AlienTrap(AmStatus.ERR_INVALID)
+      val lid = asI59(ev.items[0]); val tot = asI59(ev.items[1]); val ih = asI59(ev.items[2])
+      val bov = asI59(ev.items[3]); val mov = asI59(ev.items[4])
+      val jt = asI59(ev.items[5]); val js = asI59(ev.items[6])
+      if (lid < 1L || lid > 0xFFFFFFFFL || tot < 0L || tot > 16777216L) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (ih < 16L || ih > 65536L || bov < 0L || mov < 0L || bov + mov > 64L) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (jt < 0L || js < 0L || js > 0xFFFFFFFFL) throw AlienTrap(AmStatus.ERR_INVALID)
+      listId = lid; lazyTotal = tot; lazyItemH = ih.toInt()
+      lazyBov = bov.toInt(); lazyMov = mov.toInt(); jtarget = jt; jseq = js
+    } else if (vk == 8) {
+      if (extraVal !is AlienVal.NilVal) {
+        val ev = (extraVal as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+        if (ev.items.size != 2) throw AlienTrap(AmStatus.ERR_INVALID)
+        val jt = asI59(ev.items[0]); val js = asI59(ev.items[1])
+        if (jt < 0L || js < 0L || js > 0xFFFFFFFFL) throw AlienTrap(AmStatus.ERR_INVALID)
+        hasJump = true; jtarget = jt; jseq = js
+      }
+    } else if (extraVal !is AlienVal.NilVal) {
+      throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    return AlienVal.VNodeVal(AlienVNode(vk, key, style, pp.props, binds, cItems,
+      pp.fieldId, listId, lazyTotal, lazyItemH, lazyBov, lazyMov, hasJump, jtarget, jseq))
+  }
+")
+
+  ;; Emit effect tracking types and collectEffects matching ext/touch/core/am_runtime.c.
+  (def- kt-rt-effects () -> str
+    "
+  public class IssuedEffect(public val id: Long, public val kind: Int, payloadBytes: ByteArray) {
+    private val _payload: ByteArray = payloadBytes.copyOf()
+    public val payload: ByteArray get() = _payload.copyOf()
+  }
+  public data class PendingAsyncKey(public val completionKind: Int, public val effectId: Long)
+  public class PresentedScreen(
+    public val screenId: Long,
+    public val presKind: Int,
+    titleBytes: ByteArray,
+    public val root: AlienVNode
+  ) {
+    private val _title: ByteArray = titleBytes.copyOf()
+    public val title: ByteArray get() = _title.copyOf()
+  }
+  public class ValidatedViewTree(
+    public val mainRoot: AlienVNode?,
+    screensList: List<PresentedScreen>,
+    public val expandedNodes: Int
+  ) {
+    public val screens: List<PresentedScreen> = java.util.Collections.unmodifiableList(java.util.ArrayList(screensList))
+  }
+
+  public fun trackedCompletionKind(effKind: Int): Int? = when (effKind) {
+    1 -> 8
+    4, 5, 6 -> 9
+    else -> null
+  }
+
+  public class EffectIdBox(public var nextId: Long)
+
+  public class AmefBatchState {
+    public var amefBytes: Int = 16
+    public val effects: java.util.ArrayList<IssuedEffect> = java.util.ArrayList()
+  }
+
+  public fun styleToAlienVal(ctx: ExecCtx, st: AmLayoutStyle): AlienVal =
+    mkVec(ctx, arrayOf(
+      AlienVal.IntVal(st.wQ4.toLong()), AlienVal.IntVal(st.hQ4.toLong()),
+      AlienVal.IntVal(st.minWQ4.toLong()), AlienVal.IntVal(st.maxWQ4.toLong()),
+      AlienVal.IntVal(st.minHQ4.toLong()), AlienVal.IntVal(st.maxHQ4.toLong()),
+      AlienVal.IntVal(st.padTopQ4.toLong()), AlienVal.IntVal(st.padRightQ4.toLong()),
+      AlienVal.IntVal(st.padBottomQ4.toLong()), AlienVal.IntVal(st.padLeftQ4.toLong()),
+      AlienVal.IntVal(st.gapQ4.toLong()), AlienVal.IntVal(st.flexGrow.toLong()),
+      AlienVal.IntVal(st.flexShrink.toLong()), AlienVal.IntVal(st.flexBasisQ4.toLong()),
+      AlienVal.IntVal(st.alignItems.toLong()), AlienVal.IntVal(st.justify.toLong()),
+      AlienVal.IntVal(st.alignSelf.toLong()), AlienVal.IntVal(st.layoutFlags.toLong())
+    ))
+
+  private fun addOneEffect(
+    ctx: ExecCtx,
+    ev: AlienVal,
+    idBox: EffectIdBox,
+    pendingAsync: MutableSet<PendingAsyncKey>,
+    batch: AmefBatchState
+  ) {
+    val st = (ev as? AlienVal.StructVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    if ((st.tag ushr 16) != EFFECT_TYPE_ID || st.fields.size != 1) throw AlienTrap(AmStatus.ERR_INVALID)
+    val fk = (st.tag and 0xFFFFL).toInt()
+    if (!profileEffectAdmitted(ctx.profile, fk)) throw AlienTrap(AmStatus.ERR_INVALID)
+    val cap = effectCap(fk)
+    if (cap == 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+    if ((ctx.effectiveCapMask and cap) == 0L) throw AlienTrap(AmStatus.ERR_CAP_DENIED)
+    val sb = (st.fields[0] as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    if (sb.raw.size > STR_MAX_BYTES) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (fk == 6) {
+      val rc = validateNativeEffectPayload(sb.raw)
+      if (rc != AmStatus.OK) throw AlienTrap(rc)
+    }
+    if (idBox.nextId >= ROLLOVER_LIMIT || idBox.nextId == 0L) throw AlienTrap(AmStatus.ERR_EFFECT_CAP)
+    val ck = trackedCompletionKind(fk)
+    if (ck != null && pendingAsync.size >= PENDING_ASYNC_MAX) throw AlienTrap(AmStatus.ERR_EFFECT_CAP)
+    if (ctx.profile == 2 && (batch.amefBytes > EFFECT_BUF_BYTES || 8 + sb.raw.size > EFFECT_BUF_BYTES - batch.amefBytes)) {
+      throw AlienTrap(AmStatus.ERR_OOM)
+    }
+    if (batch.effects.size >= MAX_EFFECTS_LIVE || 8 + sb.raw.size > EFFECT_BUF_BYTES - batch.amefBytes) {
+      throw AlienTrap(AmStatus.ERR_EFFECT_CAP)
+    }
+    val eid = idBox.nextId
+    idBox.nextId = eid + 1L
+    if (ck != null) pendingAsync.add(PendingAsyncKey(ck, eid))
+    batch.amefBytes += 8 + sb.raw.size
+    batch.effects.add(IssuedEffect(eid, fk, sb.raw.copyOf()))
+  }
+
+  public fun collectEffects(
+    ctx: ExecCtx,
+    effVal: AlienVal,
+    idBox: EffectIdBox,
+    pendingAsync: MutableSet<PendingAsyncKey>,
+    batch: AmefBatchState
+  ) {
+    when (effVal) {
+      is AlienVal.NilVal -> return
+      is AlienVal.VecVal -> {
+        for (ev in effVal.v.items) addOneEffect(ctx, ev, idBox, pendingAsync, batch)
+      }
+      is AlienVal.PairVal -> {
+        var cur: AlienVal = effVal
+        while (cur !is AlienVal.NilVal) {
+          val p = (cur as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_INVALID)
+          addOneEffect(ctx, p.car, idBox, pendingAsync, batch)
+          cur = p.cdr
+        }
+      }
+      else -> throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+  }
+")
+
+  ;; Emit iterative layFill and recCheckDups helpers for validateViewTree.
+  (def- kt-rt-validate-a () -> str
+    "
+  private data class SibKey(val kind: Int, val key: Long, val auxId: Long)
+  private data class GlobalIdKey(val kind: Int, val id: Long)
+  private class WalkFrame(val node: AlienVNode, val depth: Int)
+
+  private fun align8(n: Int): Int = (n + 7) and 7.inv()
+
+  private class LayBudget(val treeCap: Int, val nativeCfgCap: Int) {
+    val maxNodes: Int = (treeCap - 64) / 144
+    var usedNodes: Int = 0
+    var usedBack: Int = 0
+    var aggNativeCfg: Int = 0
+    var expanded: Int = 0
+
+    fun reserveNodes(k: Int) {
+      if (k < 0 || usedNodes + k > maxNodes || 64L + (usedNodes + k).toLong() * 144L + usedBack.toLong() > treeCap.toLong()) {
+        throw AlienTrap(AmStatus.ERR_FRAME_LIMIT)
+      }
+      usedNodes += k
+    }
+
+    fun reserveBack(b: Int) {
+      val ab = align8(b)
+      if (ab < 0 || 64L + usedNodes.toLong() * 144L + usedBack.toLong() + ab.toLong() > treeCap.toLong()) {
+        throw AlienTrap(AmStatus.ERR_FRAME_LIMIT)
+      }
+      usedBack += ab
+    }
+  }
+
+  private fun walkLaySubtree(ctx: ExecCtx, root: AlienVNode, inRow: Boolean, b: LayBudget) {
+    val stack = java.util.ArrayList<WalkFrame>(32)
+    stack.add(WalkFrame(root, 1))
+    while (stack.isNotEmpty()) {
+      val fr = stack.removeAt(stack.size - 1)
+      val vn = fr.node
+      if (fr.depth > MAX_TREE_DEPTH) throw AlienTrap(AmStatus.ERR_INVALID)
+      ctx.chargeWork(1L)
+      b.expanded += 1
+      if (inRow && (vn.kind == 9 || vn.kind == 12)) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (vn.kind == 12 && vn.children.isNotEmpty()) throw AlienTrap(AmStatus.ERR_INVALID)
+      val isTf = vn.kind == 6; val isNat = vn.kind == 12
+      var kept = 0; var hasText = false; var hasNatKind = false
+      val strLens = java.util.ArrayList<Int>()
+      for (pr in vn.props) {
+        if (!pr.isStr) {
+          if (pr.i32Val == propI32Default(pr.propId) && (!isTf || pr.propId != 16)) continue
+          kept += 1
+        } else {
+          if ((pr.propId == 108 || pr.propId == 109) && !isNat) throw AlienTrap(AmStatus.ERR_INVALID)
+          val sb = pr.strVal
+          val sl = sb?.raw?.size ?: 0
+          if (!((isTf && pr.propId == 100) || sl != 0)) continue
+          kept += 1
+          if (pr.propId == 100) hasText = true
+          if (pr.propId == 108) {
+            if (sb == null || !asciiIdValid(sb.raw, 0, sb.raw.size, 64)) throw AlienTrap(AmStatus.ERR_INVALID)
+            hasNatKind = true
+          } else if (pr.propId == 109) {
+            if (sl > b.nativeCfgCap || b.aggNativeCfg > b.nativeCfgCap - sl) throw AlienTrap(AmStatus.ERR_OOM)
+            b.aggNativeCfg += sl
+          }
+          if (sl != 0) strLens.add(sl)
+        }
+      }
+      if (isNat && !hasNatKind) throw AlienTrap(AmStatus.ERR_INVALID)
+      val pc = kept + (if (isTf) 1 else 0) + (if (isTf && !hasText) 1 else 0) + (if (vn.kind == 8) 1 else 0)
+      b.reserveBack(16 * pc + 8 * vn.binds.size)
+      for (sl in strLens) b.reserveBack(sl)
+      if (vn.children.isNotEmpty()) {
+        b.reserveNodes(vn.children.size)
+        var i = vn.children.size - 1
+        while (i >= 0) {
+          val cv = (vn.children[i] as? AlienVal.VNodeVal)?.n ?: throw AlienTrap(AmStatus.ERR_INVALID)
+          stack.add(WalkFrame(cv, fr.depth + 1))
+          i -= 1
+        }
+      }
+    }
+  }
+")
+
+  ;; Emit validateViewTree entrypoint combining layFill and iterative recCheckDups.
+  (def- kt-rt-validate-b () -> str
+    "
+  private fun checkDupsSubtree(root: AlienVNode, globalIds: MutableSet<GlobalIdKey>) {
+    val stack = java.util.ArrayList<AlienVNode>(32)
+    stack.add(root)
+    while (stack.isNotEmpty()) {
+      val vn = stack.removeAt(stack.size - 1)
+      if (vn.kind == 6 && !globalIds.add(GlobalIdKey(6, vn.fieldId))) throw AlienTrap(AmStatus.ERR_DUP_KEY)
+      if (vn.kind == 9 && !globalIds.add(GlobalIdKey(9, vn.listId))) throw AlienTrap(AmStatus.ERR_DUP_KEY)
+      val sibs = HashSet<SibKey>(vn.children.size * 2 + 1)
+      for (ch in vn.children) {
+        val cv = (ch as? AlienVal.VNodeVal)?.n ?: continue
+        val aux = if (cv.kind == 6) cv.fieldId else if (cv.kind == 9) cv.listId else 0L
+        if (!sibs.add(SibKey(cv.kind, cv.key, aux))) throw AlienTrap(AmStatus.ERR_DUP_KEY)
+        stack.add(cv)
+      }
+    }
+  }
+
+  public fun validateViewTree(
+    ctx: ExecCtx,
+    viewVal: AlienVal,
+    inRow: Boolean,
+    hasNonzeroInsets: Boolean = false,
+    slabBytes: Int = 16777216,
+    treeCap: Int = TREE_SNAPSHOT_BYTES
+  ): ValidatedViewTree {
+    var mainNode: AlienVNode? = null
+    val rawScreens = java.util.ArrayList<AlienVal>()
+    when (viewVal) {
+      is AlienVal.NilVal -> {}
+      is AlienVal.VNodeVal -> mainNode = viewVal.n
+      is AlienVal.VecVal -> {
+        val items = viewVal.v.items
+        if (items.isEmpty() || items.size > 9) throw AlienTrap(AmStatus.ERR_INVALID)
+        when (val m = items[0]) {
+          is AlienVal.NilVal -> {}
+          is AlienVal.VNodeVal -> mainNode = m.n
+          else -> throw AlienTrap(AmStatus.ERR_INVALID)
+        }
+        var i = 1
+        while (i < items.size) { rawScreens.add(items[i]); i += 1 }
+      }
+      else -> throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+    val nativeCfgCap = if (slabBytes < 1048576) 8192 else 65536
+    val budget = LayBudget(treeCap, nativeCfgCap)
+    if (ctx.profile == 1 || (ctx.profile == 2 && hasNonzeroInsets)) budget.reserveBack(16)
+    if (mainNode != null) {
+      budget.reserveNodes(1)
+      walkLaySubtree(ctx, mainNode, inRow, budget)
+    }
+    val screens = java.util.ArrayList<PresentedScreen>(rawScreens.size)
+    if (rawScreens.isNotEmpty()) {
+      budget.reserveBack(16 * rawScreens.size)
+      val seenSids = HashSet<Long>()
+      for (sv in rawScreens) {
+        val svec = (sv as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_INVALID)
+        if (svec.items.size != 4) throw AlienTrap(AmStatus.ERR_INVALID)
+        val sid = asI59(svec.items[0]); val pk = asI59(svec.items[1])
+        if (sid < 0L || sid > 0xFFFFFFFFL || pk < 1L || pk > 3L) throw AlienTrap(AmStatus.ERR_INVALID)
+        val tb = (svec.items[2] as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_INVALID)
+        if (tb.raw.size > STR_MAX_BYTES) throw AlienTrap(AmStatus.ERR_INVALID)
+        val rv = (svec.items[3] as? AlienVal.VNodeVal)?.n ?: throw AlienTrap(AmStatus.ERR_INVALID)
+        if (!seenSids.add(sid)) throw AlienTrap(AmStatus.ERR_DUP_KEY)
+        if (tb.raw.isNotEmpty()) budget.reserveBack(tb.raw.size)
+        budget.reserveNodes(1)
+        walkLaySubtree(ctx, rv, inRow, budget)
+        screens.add(PresentedScreen(sid, pk.toInt(), tb.raw.copyOf(), rv))
+      }
+    }
+    if (budget.expanded > 0) ctx.chargeWork(budget.expanded.toLong())
+    val globalIds = HashSet<GlobalIdKey>()
+    if (mainNode != null) checkDupsSubtree(mainNode, globalIds)
+    for (sc in screens) checkDupsSubtree(sc.root, globalIds)
+    return ValidatedViewTree(mainNode, screens, budget.expanded)
+  }
+")
+
+  ;; Emit pure Compose constraint tier lookup and C-matched am_flex_resolve integer solver.
+  (def- kt-rt-flex () -> str
+    "
+  public fun maxRepHeightForWidth(w: Int): Int = when {
+    w < 8191 -> 262142
+    w < 32767 -> 65534
+    w < 65535 -> 32766
+    else -> 8190
+  }
+
+  public fun flexResolve(
+    n: Int, inner: Long, totalGap: Long,
+    base: LongArray, minL: LongArray, maxL: LongArray,
+    grow: LongArray, shrink: LongArray
+  ): LongArray {
+    val sizes = LongArray(n)
+    if (n <= 0) return sizes
+    val frozen = BooleanArray(n)
+    val slackE = BooleanArray(n)
+    var hyp = 0L
+    for (i in 0 until n) {
+      val mx = if (maxL[i] < minL[i]) minL[i] else maxL[i]
+      sizes[i] = base[i].coerceIn(minL[i], mx)
+      hyp += sizes[i]
+    }
+    val free0 = inner - hyp - totalGap
+    val unfrozen = IntArray(n)
+    var un = 0
+    for (i in 0 until n) {
+      val mx = if (maxL[i] < minL[i]) minL[i] else maxL[i]
+      if (free0 == 0L || (free0 > 0L && grow[i] <= 0L) || (free0 < 0L && shrink[i] <= 0L) || minL[i] == mx) {
+        frozen[i] = true
+      } else {
+        unfrozen[un++] = i
+      }
+    }
+    var haveE = false
+    var iter = 0
+    while (iter < n && un > 0) {
+      iter += 1
+      var rem = inner - totalGap
+      for (i in 0 until n) if (frozen[i]) rem -= sizes[i]
+      for (k in 0 until un) rem -= base[unfrozen[k]]
+      val pos = rem > 0L
+      var sumW = java.math.BigInteger.ZERO
+      if (rem != 0L) {
+        for (k in 0 until un) {
+          val idx = unfrozen[k]
+          val wi = if (pos) {
+            if (grow[idx] > 0L) java.math.BigInteger.valueOf(grow[idx]) else java.math.BigInteger.ZERO
+          } else if (shrink[idx] > 0L && base[idx] > 0L) {
+            java.math.BigInteger.valueOf(shrink[idx]).multiply(java.math.BigInteger.valueOf(base[idx]))
+          } else java.math.BigInteger.ZERO
+          sumW = sumW.add(wi)
+        }
+      }
+      if (rem == 0L || sumW.signum() <= 0) {
+        for (k in 0 until un) {
+          val idx = unfrozen[k]
+          val mx = if (maxL[idx] < minL[idx]) minL[idx] else maxL[idx]
+          sizes[idx] = base[idx].coerceIn(minL[idx], mx)
+          frozen[idx] = true
+        }
+        un = 0
+        break
+      }
+      val magBI = java.math.BigInteger.valueOf(if (rem < 0L) -rem else rem)
+      var viol = 0L
+      val targets = LongArray(un)
+      for (k in 0 until un) {
+        val idx = unfrozen[k]
+        val wi = if (pos) {
+          if (grow[idx] > 0L) java.math.BigInteger.valueOf(grow[idx]) else java.math.BigInteger.ZERO
+        } else if (shrink[idx] > 0L && base[idx] > 0L) {
+          java.math.BigInteger.valueOf(shrink[idx]).multiply(java.math.BigInteger.valueOf(base[idx]))
+        } else java.math.BigInteger.ZERO
+        val delta = magBI.multiply(wi).divide(sumW).toLong()
+        val target = if (pos) base[idx] + delta else base[idx] - delta
+        targets[k] = target
+        val mx = if (maxL[idx] < minL[idx]) minL[idx] else maxL[idx]
+        val cl = target.coerceIn(minL[idx], mx)
+        sizes[idx] = cl
+        viol += (cl - target)
+      }
+      if (viol == 0L) {
+        for (k in 0 until un) {
+          val idx = unfrozen[k]
+          val mx = if (maxL[idx] < minL[idx]) minL[idx] else maxL[idx]
+          val sl = if (pos) (sizes[idx] < mx) else (sizes[idx] > minL[idx])
+          frozen[idx] = true
+          if (sl) { slackE[idx] = true; haveE = true }
+        }
+        un = 0
+        break
+      }
+      var keep = 0
+      for (k in 0 until un) {
+        val idx = unfrozen[k]
+        val frz = if (viol > 0L) (sizes[idx] > targets[k]) else (sizes[idx] < targets[k])
+        if (frz) frozen[idx] = true else unfrozen[keep++] = idx
+      }
+      un = keep
+    }
+    for (k in 0 until un) {
+      val idx = unfrozen[k]
+      val mx = if (maxL[idx] < minL[idx]) minL[idx] else maxL[idx]
+      sizes[idx] = base[idx].coerceIn(minL[idx], mx)
+      frozen[idx] = true
+    }
+    if (haveE) {
+      var rem = inner - totalGap
+      for (i in 0 until n) rem -= sizes[i]
+      while (rem != 0L) {
+        var prog = false
+        for (i in 0 until n) {
+          if (rem == 0L) break
+          if (!slackE[i]) continue
+          val mx = if (maxL[i] < minL[i]) minL[i] else maxL[i]
+          if (rem > 0L && sizes[i] < mx) { sizes[i] += 1L; rem -= 1L; prog = true }
+          else if (rem < 0L && sizes[i] > minL[i]) { sizes[i] -= 1L; rem += 1L; prog = true }
+        }
+        if (!prog) break
+      }
+    }
+    return sizes
+  }
+")
+
+  ;; Emit the complete Kotlin core runtime member body for object <AppName>Runtime.
+  (def emit-kotlin-rt-core ((app-name str)) -> str
+    (let ((_ app-name))
+      (bytes-concat
+       (list (kt-rt-status)
+             (kt-rt-boxes)
+             (kt-rt-ctx-utf8)
+             (kt-rt-arith)
+             (kt-rt-str)
+             (kt-rt-coll)
+             (kt-rt-valeq)
+             (kt-rt-proto)
+             (kt-rt-style)
+             (kt-rt-mkvnode-a)
+             (kt-rt-mkvnode-b)
+             (kt-rt-effects)
+             (kt-rt-validate-a)
+             (kt-rt-validate-b)
+             (kt-rt-flex))))))

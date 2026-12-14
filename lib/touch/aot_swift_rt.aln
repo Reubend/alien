@@ -1,0 +1,1330 @@
+;;; lib/touch/aot_swift_rt.aln -- Pure Swift 6 core runtime template for Backend #5.
+;;; Emits namespaced <AppName>Runtime core: exact AmStatus/protocol constants,
+;;; canonical reference-identity boxes with thread-local detach-before-drain
+;;; AlienHeapDrainer, AlienUtf8String, checked 59-bit I_MOB arithmetic/shifts,
+;;; strict RFC 3629 UTF-8, iterative valEq, mkEffect/mkVNode/vnParseStyle,
+;;; collectEffects, and iterative C-matched layFill + recCheckDups.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_swift_rt
+  (export emit-swift-rt-core)
+
+  ;; Emit Swift 6 header imports and namespaced AmStatus/AlienTrap types.
+  (def- swift-rt-constants ((app-name str)) -> str
+    (cat "
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+public enum " app-name "Runtime {}
+
+extension " app-name "Runtime {
+  public enum AmStatus {
+    public static let ok: Swift.Int32 = 0
+    public static let measurePending: Swift.Int32 = 1
+    public static let patchPending: Swift.Int32 = 2
+    public static let errInvalid: Swift.Int32 = -1
+    public static let errOverflow: Swift.Int32 = -2
+    public static let errDivZero: Swift.Int32 = -3
+    public static let errShift: Swift.Int32 = -4
+    public static let errFuel: Swift.Int32 = -5
+    public static let errStack: Swift.Int32 = -6
+    public static let errOom: Swift.Int32 = -7
+    public static let errFrameLimit: Swift.Int32 = -8
+    public static let errStateTooLarge: Swift.Int32 = -9
+    public static let errSchemaMismatch: Swift.Int32 = -10
+    public static let errViewportRows: Swift.Int32 = -11
+    public static let errNoRowRenderer: Swift.Int32 = -12
+    public static let errDupKey: Swift.Int32 = -13
+    public static let errMeasureLimit: Swift.Int32 = -14
+    public static let errMeasureEnv: Swift.Int32 = -15
+    public static let errPending: Swift.Int32 = -16
+    public static let errEffectsPending: Swift.Int32 = -17
+    public static let errEpochExhausted: Swift.Int32 = -18
+    public static let errEffectCap: Swift.Int32 = -19
+    public static let errWrongThread: Swift.Int32 = -20
+    public static let errBusy: Swift.Int32 = -21
+    public static let errVerify: Swift.Int32 = -22
+    public static let errCapDenied: Swift.Int32 = -23
+    public static let errUtf8: Swift.Int32 = -24
+    public static let errPolicyDenied: Swift.Int32 = -25
+    public static let errDispatchFailed: Swift.Int32 = -26
+    public static let errPayloadTooLarge: Swift.Int32 = -27
+    public static let errAuth: Swift.Int32 = -28
+    public static let errReloadSeq: Swift.Int32 = -29
+    public static let errCancelled: Swift.Int32 = -30
+    public static let errUnavailable: Swift.Int32 = -31
+  }
+
+  public struct AlienTrap: Swift.Error, Swift.Sendable, Swift.Equatable {
+    public let code: Swift.Int32
+    public init(_ code: Swift.Int32) { self.code = code }
+  }
+}
+"))
+
+  ;; Emit canonical UTF-8 string wrapper and thread-local detach-before-drain ARC drainer.
+  (def- swift-rt-drainer ((app-name str)) -> str
+    (cat "
+public struct " app-name "Utf8String: Swift.Sendable, Swift.Equatable, Swift.Hashable {
+  public let bytes: [Swift.UInt8]
+  internal init(validatedBytes: [Swift.UInt8]) { self.bytes = validatedBytes }
+  public init?(bytes: [Swift.UInt8]) {
+    guard bytes.count <= " app-name "Runtime.strMaxBytes, " app-name "Runtime.utf8Valid(bytes) else { return nil }
+    self.bytes = bytes
+  }
+  public init?(_ s: Swift.String) {
+    let b = Swift.Array(s.utf8)
+    guard b.count <= " app-name "Runtime.strMaxBytes, " app-name "Runtime.utf8Valid(b) else { return nil }
+    self.bytes = b
+  }
+  public var stringValue: Swift.String { Swift.String(decoding: bytes, as: Swift.UTF8.self) }
+}
+
+extension " app-name "Runtime {
+  static let iMobMin: Swift.Int64 = -(Swift.Int64(1) << 58)
+  static let iMobMax: Swift.Int64 = (Swift.Int64(1) << 58) - 1
+  static let iMobMask: Swift.UInt64 = (Swift.UInt64(1) << 59) - 1
+  static let q4CoordMin: Swift.Int32 = -536870912
+  static let q4CoordMax: Swift.Int32 = 536870911
+  static let flexWeightMax: Swift.Int32 = 4096
+  static let strMaxBytes: Swift.Int = 65535
+  static let maxFuel: Swift.Int64 = 500000
+  static let maxWork: Swift.Int64 = 1000000
+  static let maxCallDepth: Swift.Int32 = 256
+  static let maxTreeDepth: Swift.Int32 = 256
+  static let maxEffectsLive: Swift.Int = 256
+  static let pendingAsyncMax: Swift.Int = 256
+  static let effectBufBytes: Swift.Int = 262144
+  static let treeSnapshotBytes: Swift.Int = 6291456
+  static let rolloverLimit: Swift.UInt32 = 0xFFFFFF00
+  static let amstMaxDepth: Swift.Int = 64
+  static let amstMaxNodes: Swift.Int = 100000
+  static let amstMaxBytes: Swift.Int = 4194304
+  static let eventTypeId: Swift.UInt32 = 32000
+  static let effectTypeId: Swift.UInt32 = 32256
+  static let amstTypeId: Swift.UInt32 = 32512
+
+  private final class DrainState {
+    var active: Swift.Bool = false
+    var queue: [AlienVal] = []
+  }
+
+  private final class TlsKeyBox: @unchecked Sendable {
+    var key: pthread_key_t = 0
+    init() {
+      var k: pthread_key_t = 0
+      pthread_key_create(&k) { rawPtr in
+        #if canImport(Darwin)
+        let p = rawPtr
+        #else
+        guard let p = rawPtr else { return }
+        #endif
+        let st = Swift.Unmanaged<DrainState>.fromOpaque(p).takeRetainedValue()
+        st.active = true
+        while let v = st.queue.popLast() { _ = v }
+        st.active = false
+      }
+      self.key = k
+    }
+  }
+  private static let drainTls = TlsKeyBox()
+
+  @inline(never)
+  static func enqueueDrain(_ move: (inout [AlienVal]) -> Swift.Void) {
+    let st: DrainState
+    if let raw = pthread_getspecific(drainTls.key) {
+      st = Swift.Unmanaged<DrainState>.fromOpaque(raw).takeUnretainedValue()
+    } else {
+      st = DrainState()
+      pthread_setspecific(drainTls.key, Swift.Unmanaged.passRetained(st).toOpaque())
+    }
+    move(&st.queue)
+    if st.active { return }
+    st.active = true
+    while !st.queue.isEmpty {
+      _ = st.queue.removeLast()
+    }
+    st.active = false
+  }
+}
+"))
+
+  ;; Emit canonical heap box classes, AmLayoutStyle, and AlienVal enum.
+  (def- swift-rt-boxes ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public struct AmLayoutStyle: Swift.Sendable, Swift.Equatable {
+    public var wQ4: Swift.Int32 = -1
+    public var hQ4: Swift.Int32 = -1
+    public var minWQ4: Swift.Int32 = 0
+    public var maxWQ4: Swift.Int32 = 536870911
+    public var minHQ4: Swift.Int32 = 0
+    public var maxHQ4: Swift.Int32 = 536870911
+    public var padTopQ4: Swift.Int32 = 0
+    public var padRightQ4: Swift.Int32 = 0
+    public var padBottomQ4: Swift.Int32 = 0
+    public var padLeftQ4: Swift.Int32 = 0
+    public var gapQ4: Swift.Int32 = 0
+    public var flexGrow: Swift.Int32 = 0
+    public var flexShrink: Swift.Int32 = 1
+    public var flexBasisQ4: Swift.Int32 = -1
+    public var alignItems: Swift.UInt8 = 3
+    public var justify: Swift.UInt8 = 0
+    public var alignSelf: Swift.UInt8 = 255
+    public var layoutFlags: Swift.UInt8 = 0
+    public init() {}
+  }
+
+  public struct PropEntry: Swift.Sendable, Swift.Equatable {
+    public let propId: Swift.UInt16
+    public let isStr: Swift.Bool
+    public let i32Val: Swift.Int32
+    public let strVal: AlienBytes?
+    public init(propId: Swift.UInt16, i32Val: Swift.Int32) {
+      self.propId = propId; self.isStr = false; self.i32Val = i32Val; self.strVal = nil
+    }
+    public init(propId: Swift.UInt16, strVal: AlienBytes) {
+      self.propId = propId; self.isStr = true; self.i32Val = 0; self.strVal = strVal
+    }
+  }
+
+  public struct BindEntry: Swift.Sendable, Swift.Equatable {
+    public let evKind: Swift.UInt8
+    public let handlerId: Swift.UInt32
+    public init(evKind: Swift.UInt8, handlerId: Swift.UInt32) {
+      self.evKind = evKind; self.handlerId = handlerId
+    }
+  }
+
+  public final class AlienBytes: @unchecked Sendable, Swift.Equatable {
+    public let bytes: [Swift.UInt8]
+    public init(_ bytes: [Swift.UInt8]) { self.bytes = bytes }
+    public static func == (lhs: AlienBytes, rhs: AlienBytes) -> Swift.Bool {
+      lhs === rhs || lhs.bytes == rhs.bytes
+    }
+  }
+
+  public final class AlienPair: @unchecked Sendable {
+    fileprivate var carBox: AlienVal
+    fileprivate var cdrBox: AlienVal
+    public var car: AlienVal { carBox }
+    public var cdr: AlienVal { cdrBox }
+    public init(_ car: AlienVal, _ cdr: AlienVal) { self.carBox = car; self.cdrBox = cdr }
+    deinit {
+      " app-name "Runtime.enqueueDrain { q in
+        q.append(self.carBox); self.carBox = .nilVal
+        q.append(self.cdrBox); self.cdrBox = .nilVal
+      }
+    }
+  }
+
+  public final class AlienVec: @unchecked Sendable {
+    fileprivate var itemsBox: [AlienVal]
+    public var items: [AlienVal] { itemsBox }
+    public init(_ items: [AlienVal]) { self.itemsBox = items }
+    deinit {
+      " app-name "Runtime.enqueueDrain { q in
+        if !self.itemsBox.isEmpty {
+          q.append(contentsOf: self.itemsBox)
+          self.itemsBox.removeAll(keepingCapacity: false)
+        }
+      }
+    }
+  }
+
+  public final class AlienStruct: @unchecked Sendable {
+    public let tag: Swift.UInt32
+    fileprivate var fieldsBox: [AlienVal]
+    public var fields: [AlienVal] { fieldsBox }
+    public init(tag: Swift.UInt32, fields: [AlienVal]) { self.tag = tag; self.fieldsBox = fields }
+    deinit {
+      " app-name "Runtime.enqueueDrain { q in
+        if !self.fieldsBox.isEmpty {
+          q.append(contentsOf: self.fieldsBox)
+          self.fieldsBox.removeAll(keepingCapacity: false)
+        }
+      }
+    }
+  }
+
+  public final class AlienVNode: @unchecked Sendable {
+    public let kind: Swift.UInt8
+    public let key: Swift.Int64
+    public let style: AmLayoutStyle
+    public let props: [PropEntry]
+    public let binds: [BindEntry]
+    public let fieldId: Swift.UInt32
+    public let listId: Swift.UInt32
+    public let lazyTotal: Swift.UInt32
+    public let lazyItemHQ4: Swift.Int32
+    public let lazyBaseOv: Swift.UInt16
+    public let lazyMaxOv: Swift.UInt16
+    public let hasJump: Swift.Bool
+    public let jumpTargetQ4: Swift.Int64
+    public let jumpSeq: Swift.UInt32
+    fileprivate var childrenBox: [AlienVal]
+    public var children: [AlienVal] { childrenBox }
+    public init(kind: Swift.UInt8, key: Swift.Int64, style: AmLayoutStyle,
+                props: [PropEntry], binds: [BindEntry], children: [AlienVal],
+                fieldId: Swift.UInt32, listId: Swift.UInt32, lazyTotal: Swift.UInt32,
+                lazyItemHQ4: Swift.Int32, lazyBaseOv: Swift.UInt16, lazyMaxOv: Swift.UInt16,
+                hasJump: Swift.Bool, jumpTargetQ4: Swift.Int64, jumpSeq: Swift.UInt32) {
+      self.kind = kind; self.key = key; self.style = style
+      self.props = props; self.binds = binds; self.childrenBox = children
+      self.fieldId = fieldId; self.listId = listId; self.lazyTotal = lazyTotal
+      self.lazyItemHQ4 = lazyItemHQ4; self.lazyBaseOv = lazyBaseOv; self.lazyMaxOv = lazyMaxOv
+      self.hasJump = hasJump; self.jumpTargetQ4 = jumpTargetQ4; self.jumpSeq = jumpSeq
+    }
+    deinit {
+      " app-name "Runtime.enqueueDrain { q in
+        if !self.childrenBox.isEmpty {
+          q.append(contentsOf: self.childrenBox)
+          self.childrenBox.removeAll(keepingCapacity: false)
+        }
+      }
+    }
+  }
+
+  public enum AlienVal: @unchecked Sendable {
+    case nilVal
+    case boolVal(Swift.Bool)
+    case intVal(Swift.Int64)
+    case strVal(AlienBytes)
+    case pairVal(AlienPair)
+    case vecVal(AlienVec)
+    case structVal(AlienStruct)
+    case vnodeVal(AlienVNode)
+  }
+}
+"))
+
+  ;; Emit AlienExecCtx, UTF-8 validator, hex decoder, and checked 59-bit I_MOB ops.
+  (def- swift-rt-ctx-arith ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public final class ExecCtx {
+    public var fuel: Swift.Int64
+    public var work: Swift.Int64
+    public var depth: Swift.Int32
+    public let profile: Swift.Int32
+    public let effectiveCapMask: Swift.UInt32
+    public let strPool: [AlienBytes]
+    public init(profile: Swift.Int32, effectiveCapMask: Swift.UInt32,
+                strPool: [AlienBytes], fuel: Swift.Int64 = 500000, work: Swift.Int64 = 1000000) {
+      self.fuel = fuel; self.work = work; self.depth = 0
+      self.profile = profile; self.effectiveCapMask = effectiveCapMask; self.strPool = strPool
+    }
+    @inline(__always) public func enterFn() throws {
+      fuel -= 1
+      if fuel <= 0 { throw AlienTrap(AmStatus.errFuel) }
+      depth += 1
+      if depth > 256 { throw AlienTrap(AmStatus.errStack) }
+    }
+    @inline(__always) public func leaveFn() { depth -= 1 }
+    @inline(__always) public func chargeFuel(_ n: Swift.Int64) throws {
+      if fuel <= n { throw AlienTrap(AmStatus.errFuel) }
+      fuel -= n
+    }
+    @inline(__always) public func chargeWork(_ u: Swift.Int64) throws {
+      if work < u { throw AlienTrap(AmStatus.errFuel) }
+      work -= u
+    }
+    @inline(__always) public func constStr(_ idx: Swift.Int) -> AlienVal { .strVal(strPool[idx]) }
+  }
+
+  public static func utf8Valid(_ b: [Swift.UInt8]) -> Swift.Bool {
+    var i = 0; let n = b.count
+    while i < n {
+      let c0 = b[i]
+      if c0 < 0x80 { i += 1 }
+      else if c0 >= 0xC2 && c0 <= 0xDF {
+        if i + 1 >= n || (b[i + 1] & 0xC0) != 0x80 { return false }
+        i += 2
+      } else if c0 >= 0xE0 && c0 <= 0xEF {
+        if i + 2 >= n { return false }
+        let c1 = b[i + 1]; let c2 = b[i + 2]
+        if (c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 { return false }
+        if c0 == 0xE0 && c1 < 0xA0 { return false }
+        if c0 == 0xED && c1 >= 0xA0 { return false }
+        i += 3
+      } else if c0 >= 0xF0 && c0 <= 0xF4 {
+        if i + 3 >= n { return false }
+        let c1 = b[i + 1]; let c2 = b[i + 2]; let c3 = b[i + 3]
+        if (c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80 { return false }
+        if c0 == 0xF0 && c1 < 0x90 { return false }
+        if c0 == 0xF4 && c1 >= 0x90 { return false }
+        i += 4
+      } else { return false }
+    }
+    return true
+  }
+
+  public static func hexToBytes(_ hex: Swift.String) -> [Swift.UInt8] {
+    let raw = Swift.Array(hex.utf8)
+    var out: [Swift.UInt8] = []; out.reserveCapacity(raw.count / 2)
+    func nib(_ c: Swift.UInt8) -> Swift.UInt8 {
+      if c >= 48 && c <= 57 { return c - 48 }
+      if c >= 97 && c <= 102 { return c - 87 }
+      if c >= 65 && c <= 70 { return c - 55 }
+      return 0
+    }
+    var i = 0
+    while i + 1 < raw.count {
+      out.append((nib(raw[i]) << 4) | nib(raw[i + 1])); i += 2
+    }
+    return out
+  }
+}
+"))
+
+  ;; Emit checked 59-bit I_MOB arithmetic, shifts, bitwise, and comparisons.
+  (def- swift-rt-arith ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  @inline(__always) public static func isTruthy(_ v: AlienVal) -> Swift.Bool {
+    switch v {
+    case .nilVal: return false
+    case .boolVal(let b): return b
+    default: return true
+    }
+  }
+  @inline(__always) public static func asI59(_ v: AlienVal) throws -> Swift.Int64 {
+    if case .intVal(let x) = v { return x }
+    throw AlienTrap(AmStatus.errInvalid)
+  }
+  @inline(__always) public static func checkI59(_ x: Swift.Int64) throws -> Swift.Int64 {
+    if x < iMobMin || x > iMobMax { throw AlienTrap(AmStatus.errOverflow) }
+    return x
+  }
+  public static func mobAdd(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    let (r, ov) = x.addingReportingOverflow(y)
+    if ov { throw AlienTrap(AmStatus.errOverflow) }
+    return .intVal(try checkI59(r))
+  }
+  public static func mobSub(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    let (r, ov) = x.subtractingReportingOverflow(y)
+    if ov { throw AlienTrap(AmStatus.errOverflow) }
+    return .intVal(try checkI59(r))
+  }
+  public static func mobMul(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    let (r, ov) = x.multipliedReportingOverflow(by: y)
+    if ov { throw AlienTrap(AmStatus.errOverflow) }
+    return .intVal(try checkI59(r))
+  }
+  public static func mobDiv(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    if y == 0 { throw AlienTrap(AmStatus.errDivZero) }
+    if x == iMobMin && y == -1 { throw AlienTrap(AmStatus.errOverflow) }
+    return .intVal(try checkI59(x / y))
+  }
+  public static func mobMod(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    if y == 0 { throw AlienTrap(AmStatus.errDivZero) }
+    if x == iMobMin && y == -1 { return .intVal(0) }
+    return .intVal(x % y)
+  }
+  public static func mobAbs(_ a: AlienVal) throws -> AlienVal {
+    let x = try asI59(a)
+    if x == iMobMin { throw AlienTrap(AmStatus.errOverflow) }
+    return .intVal(x < 0 ? -x : x)
+  }
+  public static func mobMin(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b); return .intVal(x < y ? x : y)
+  }
+  public static func mobMax(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b); return .intVal(x > y ? x : y)
+  }
+  public static func mobClamp(_ v: AlienVal, _ lo: AlienVal, _ hi: AlienVal) throws -> AlienVal {
+    let x = try asI59(v); let l = try asI59(lo); let h = try asI59(hi)
+    if l > h { throw AlienTrap(AmStatus.errInvalid) }
+    return .intVal(x < l ? l : (x > h ? h : x))
+  }
+  public static func mobShl(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let s = try asI59(b)
+    if s < 0 || s > 58 { throw AlienTrap(AmStatus.errShift) }
+    if s == 0 { return .intVal(x) }
+    let lim = iMobMax >> s; let minLim = iMobMin >> s
+    if x > lim || x < minLim { throw AlienTrap(AmStatus.errOverflow) }
+    return .intVal(try checkI59(x << s))
+  }
+  public static func mobShrArith(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let s = try asI59(b)
+    if s < 0 || s > 58 { throw AlienTrap(AmStatus.errShift) }
+    return .intVal(x >> s)
+  }
+  public static func mobShrLog(_ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let s = try asI59(b)
+    if s < 0 || s > 58 { throw AlienTrap(AmStatus.errShift) }
+    if s == 0 { return .intVal(x) }
+    return .intVal(Swift.Int64((Swift.UInt64(bitPattern: x) & iMobMask) >> Swift.UInt64(s)))
+  }
+  public static func mobBit(_ op: Swift.Int, _ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    let r: Swift.Int64 = op == 0 ? (x & y) : (op == 1 ? (x | y) : (x ^ y))
+    return .intVal(r)
+  }
+  public static func mobCmp(_ op: Swift.Int, _ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    let x = try asI59(a); let y = try asI59(b)
+    let r: Swift.Bool = op == 0 ? (x < y) : (op == 1 ? (x <= y) : (op == 2 ? (x > y) : (x >= y)))
+    return .boolVal(r)
+  }
+}
+"))
+
+  ;; Emit strings, pairs, vecs, structs, freeze, and iterative valEq.
+  (def- swift-rt-ops-eq ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public static func mkStr(_ ctx: ExecCtx, _ bytes: [Swift.UInt8]) throws -> AlienVal {
+    try ctx.chargeWork(1 + Swift.Int64(bytes.count / 16))
+    if !utf8Valid(bytes) { throw AlienTrap(AmStatus.errUtf8) }
+    return .strVal(AlienBytes(bytes))
+  }
+  public static func strByteLen(_ v: AlienVal) throws -> AlienVal {
+    guard case .strVal(let s) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    return .intVal(Swift.Int64(s.bytes.count))
+  }
+  public static func strCodepoints(_ ctx: ExecCtx, _ v: AlienVal) throws -> AlienVal {
+    guard case .strVal(let s) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    try ctx.chargeWork(1 + Swift.Int64(s.bytes.count / 16))
+    var cp: Swift.Int64 = 0
+    for b in s.bytes { if (b & 0xC0) != 0x80 { cp += 1 } }
+    return .intVal(cp)
+  }
+  public static func strEq(_ ctx: ExecCtx, _ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    guard case .strVal(let sa) = a, case .strVal(let sb) = b else {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    try ctx.chargeWork(1 + Swift.Int64(sa.bytes.count / 16))
+    return .boolVal(sa.bytes == sb.bytes)
+  }
+  public static func strCat(_ ctx: ExecCtx, _ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    guard case .strVal(let sa) = a, case .strVal(let sb) = b else {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    let total = sa.bytes.count + sb.bytes.count
+    try ctx.chargeWork(1 + Swift.Int64(total / 16))
+    var out = sa.bytes; out.append(contentsOf: sb.bytes)
+    return .strVal(AlienBytes(out))
+  }
+  public static func strSlice(_ ctx: ExecCtx, _ v: AlienVal, _ s0: AlienVal, _ e0: AlienVal) throws -> AlienVal {
+    guard case .strVal(let s) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    let lo = try asI59(s0); let hi = try asI59(e0); let n = Swift.Int64(s.bytes.count)
+    if lo < 0 || hi < lo || hi > n { throw AlienTrap(AmStatus.errInvalid) }
+    let ilo = Swift.Int(lo); let ihi = Swift.Int(hi)
+    if ilo < s.bytes.count && (s.bytes[ilo] & 0xC0) == 0x80 { throw AlienTrap(AmStatus.errUtf8) }
+    if ihi < s.bytes.count && (s.bytes[ihi] & 0xC0) == 0x80 { throw AlienTrap(AmStatus.errUtf8) }
+    return try mkStr(ctx, Swift.Array(s.bytes[ilo..<ihi]))
+  }
+  public static func strFromInt(_ ctx: ExecCtx, _ v: AlienVal) throws -> AlienVal {
+    let x = try asI59(v)
+    let bs = Swift.Array(Swift.String(x).utf8)
+    try ctx.chargeWork(1 + Swift.Int64(bs.count / 16))
+    return .strVal(AlienBytes(bs))
+  }
+  public static func mkPair(_ ctx: ExecCtx, _ a: AlienVal, _ b: AlienVal) throws -> AlienVal {
+    try ctx.chargeWork(1); return .pairVal(AlienPair(a, b))
+  }
+  public static func car(_ v: AlienVal) throws -> AlienVal {
+    guard case .pairVal(let p) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    return p.car
+  }
+  public static func cdr(_ v: AlienVal) throws -> AlienVal {
+    guard case .pairVal(let p) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    return p.cdr
+  }
+  public static func mkVec(_ ctx: ExecCtx, _ xs: [AlienVal]) throws -> AlienVal {
+    try ctx.chargeWork(1 + Swift.Int64(xs.count)); return .vecVal(AlienVec(xs))
+  }
+  public static func vecLen(_ v: AlienVal) throws -> AlienVal {
+    guard case .vecVal(let vec) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    return .intVal(Swift.Int64(vec.items.count))
+  }
+  public static func vecGet(_ v: AlienVal, _ idx: AlienVal) throws -> AlienVal {
+    guard case .vecVal(let vec) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    let i = try asI59(idx)
+    if i < 0 || i >= Swift.Int64(vec.items.count) { throw AlienTrap(AmStatus.errInvalid) }
+    return vec.items[Swift.Int(i)]
+  }
+  public static func vecSet(_ ctx: ExecCtx, _ v: AlienVal, _ idx: AlienVal, _ nv: AlienVal) throws -> AlienVal {
+    guard case .vecVal(let vec) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    let i = try asI59(idx)
+    if i < 0 || i >= Swift.Int64(vec.items.count) { throw AlienTrap(AmStatus.errInvalid) }
+    try ctx.chargeWork(1 + Swift.Int64(vec.items.count))
+    var out = vec.items; out[Swift.Int(i)] = nv
+    return .vecVal(AlienVec(out))
+  }
+  public static func vecPush(_ ctx: ExecCtx, _ v: AlienVal, _ nv: AlienVal) throws -> AlienVal {
+    guard case .vecVal(let vec) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    let newLen = vec.items.count + 1
+    try ctx.chargeWork(1 + Swift.Int64(newLen))
+    var out = vec.items; out.append(nv)
+    return .vecVal(AlienVec(out))
+  }
+  public static func vecSlice(_ ctx: ExecCtx, _ v: AlienVal, _ s0: AlienVal, _ e0: AlienVal) throws -> AlienVal {
+    guard case .vecVal(let vec) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    let lo = try asI59(s0); let hi = try asI59(e0); let n = Swift.Int64(vec.items.count)
+    if lo < 0 || hi < lo || hi > n { throw AlienTrap(AmStatus.errInvalid) }
+    try ctx.chargeWork(1 + (hi - lo))
+    return .vecVal(AlienVec(Swift.Array(vec.items[Swift.Int(lo)..<Swift.Int(hi)])))
+  }
+  public static func mkStruct(_ ctx: ExecCtx, _ tag: Swift.UInt32, _ fs: [AlienVal]) throws -> AlienVal {
+    try ctx.chargeWork(1 + Swift.Int64(fs.count))
+    return .structVal(AlienStruct(tag: tag, fields: fs))
+  }
+  public static func structTagOf(_ v: AlienVal) throws -> Swift.UInt32 {
+    guard case .structVal(let st) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    return st.tag
+  }
+  public static func structGet(_ v: AlienVal, _ fidx: Swift.Int) throws -> AlienVal {
+    guard case .structVal(let st) = v else { throw AlienTrap(AmStatus.errInvalid) }
+    if fidx == 255 { return .intVal(Swift.Int64(st.tag)) }
+    if fidx < 0 || fidx >= st.fields.count { throw AlienTrap(AmStatus.errInvalid) }
+    return st.fields[fidx]
+  }
+  public static func structPred(_ ctx: ExecCtx, _ v: AlienVal, _ tidx: Swift.UInt32, _ cid: Swift.Int32) throws -> AlienVal {
+    guard case .structVal(let st) = v else { return .boolVal(false) }
+    try ctx.chargeWork(1)
+    let wantTid: Swift.UInt32 = (tidx == eventTypeId || tidx == effectTypeId || tidx == amstTypeId) ? tidx : (tidx + 1)
+    if cid < 0 { return .boolVal((st.tag >> 16) == wantTid) }
+    return .boolVal(st.tag == ((wantTid << 16) | Swift.UInt32(cid)))
+  }
+  @inline(__always) public static func freeze(_ v: AlienVal) -> AlienVal { v }
+}
+"))
+
+  ;; Emit iterative reference-short-circuiting structural valEq.
+  (def- swift-rt-val-eq ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public static func valEq(_ ctx: ExecCtx, _ lhs: AlienVal, _ rhs: AlienVal) throws -> Swift.Bool {
+    var stack: [(AlienVal, AlienVal, Swift.Int32)] = [(lhs, rhs, 0)]
+    while var (a, b, depth) = stack.popLast() {
+      tailLoop: while true {
+        try ctx.chargeWork(1)
+        switch (a, b) {
+        case (.nilVal, .nilVal): break tailLoop
+        case (.boolVal(let x), .boolVal(let y)): if x != y { return false }; break tailLoop
+        case (.intVal(let x), .intVal(let y)): if x != y { return false }; break tailLoop
+        case (.strVal(let sa), .strVal(let sb)):
+          if sa === sb { break tailLoop }
+          if depth > 256 { throw AlienTrap(AmStatus.errStack) }
+          try ctx.chargeWork(1 + Swift.Int64(sa.bytes.count / 16))
+          if sa.bytes != sb.bytes { return false }
+          break tailLoop
+        case (.pairVal(let pa), .pairVal(let pb)):
+          if pa === pb { break tailLoop }
+          if depth > 256 { throw AlienTrap(AmStatus.errStack) }
+          stack.append((pa.cdr, pb.cdr, depth))
+          a = pa.car; b = pb.car; depth += 1; continue tailLoop
+        case (.vecVal(let va), .vecVal(let vb)):
+          if va === vb { break tailLoop }
+          if depth > 256 { throw AlienTrap(AmStatus.errStack) }
+          let n = va.items.count
+          if n != vb.items.count { return false }
+          if n == 0 { break tailLoop }
+          if n > 1 {
+            var i = n - 1
+            while i >= 1 { stack.append((va.items[i], vb.items[i], depth + 1)); i -= 1 }
+          }
+          a = va.items[0]; b = vb.items[0]; depth += 1; continue tailLoop
+        case (.structVal(let sa), .structVal(let sb)):
+          if sa === sb { break tailLoop }
+          if depth > 256 { throw AlienTrap(AmStatus.errStack) }
+          if sa.tag != sb.tag || sa.fields.count != sb.fields.count { return false }
+          let n = sa.fields.count
+          if n == 0 { break tailLoop }
+          if n > 1 {
+            var i = n - 1
+            while i >= 1 { stack.append((sa.fields[i], sb.fields[i], depth + 1)); i -= 1 }
+          }
+          a = sa.fields[0]; b = sb.fields[0]; depth += 1; continue tailLoop
+        case (.vnodeVal(let xa), .vnodeVal(let xb)):
+          if xa === xb { break tailLoop }
+          return false
+        default: return false
+        }
+      }
+    }
+    return true
+  }
+}
+"))
+
+  ;; Emit protocol admission tables, validators, mkEffect, and mkVNode.
+  (def- swift-rt-vnode ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public static let propI32DefaultTable: [Swift.Int32] = [
+    0, 0, Swift.Int32(bitPattern: 0x000000FF), 224, 400, 0, 0, 0, 255, 0, 0, 1, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  ]
+  public static let propI32RangeLo: [Swift.Int32] = [
+    1, Swift.Int32.min, Swift.Int32.min, 16, 100, 0, 0, Swift.Int32.min, 0, Swift.Int32.min,
+    0, 0, 0, Swift.Int32.min, 0, 0, Swift.Int32.min, 0, 0, 0, 0, 0, 0, 16, -536870912,
+    -536870912, -5760, 0, 0, 0, 0, 0, 0
+  ]
+  public static let propI32RangeHi: [Swift.Int32] = [
+    -1, Swift.Int32.max, Swift.Int32.max, 4096, 900, 536870911, 536870911, Swift.Int32.max,
+    255, Swift.Int32.max, 1, 1, 1, Swift.Int32.max, 65535, 2, Swift.Int32.max, 536870911,
+    2, 256, 1, 2, 7, 4096, 536870911, 536870911, 5760, 10000, 3, 2, 4, 4, 1
+  ]
+  public static func propI32Default(_ pid: Swift.UInt16) -> Swift.Int32 {
+    pid < 33 ? propI32DefaultTable[Swift.Int(pid)] : 0
+  }
+  public static func propI32Valid(_ pid: Swift.UInt16, _ v: Swift.Int32) -> Swift.Bool {
+    if pid == 0 || pid >= 33 { return false }
+    let idx = Swift.Int(pid)
+    return v >= propI32RangeLo[idx] && v <= propI32RangeHi[idx]
+  }
+  public static func profileViewAdmitted(_ prof: Swift.Int32, _ kind: Swift.Int64) -> Swift.Bool {
+    if kind < 0 { return false }
+    if prof == 2 { return kind <= 12 }
+    if prof == 0 || prof == 1 { return kind <= 11 }
+    return false
+  }
+  public static func profilePropI32Admitted(_ prof: Swift.Int32, _ pid: Swift.UInt16) -> Swift.Bool {
+    if prof == 0 { return pid >= 1 && pid <= 17 }
+    if prof == 1 { return pid >= 1 && pid <= 22 }
+    if prof == 2 { return pid >= 1 && pid <= 32 }
+    return false
+  }
+  public static func profilePropStrAdmitted(_ prof: Swift.Int32, _ pid: Swift.UInt16) -> Swift.Bool {
+    if prof == 0 { return pid >= 100 && pid <= 105 }
+    if prof == 1 { return pid >= 100 && pid <= 107 }
+    if prof == 2 { return pid >= 100 && pid <= 109 }
+    return false
+  }
+  public static func profileEventAdmitted(_ prof: Swift.Int32, _ ek: Swift.UInt32) -> Swift.Bool {
+    let leg = ek >= 1 && ek <= 9
+    if prof == 0 { return leg }
+    if prof == 1 { return leg || (ek >= 11 && ek <= 14) }
+    if prof == 2 { return leg || (ek >= 11 && ek <= 19) }
+    return false
+  }
+  public static func profileEventBindable(_ prof: Swift.Int32, _ vk: Swift.UInt8, _ ek: Swift.UInt32) -> Swift.Bool {
+    if !profileViewAdmitted(prof, Swift.Int64(vk)) { return false }
+    let base = ek >= 2 && ek <= 6
+    let w3 = ek == 11 || ek == 12
+    let uig = ek == 15 || ek == 16 || ek == 17
+    if prof == 0 { return base }
+    if prof == 1 { return base || w3 }
+    if prof == 2 { return base || w3 || uig || (ek == 18 && vk == 12) }
+    return false
+  }
+  public static func profileEffectAdmitted(_ prof: Swift.Int32, _ fk: Swift.UInt32) -> Swift.Bool {
+    if prof == 0 || prof == 1 { return fk >= 1 && fk <= 5 }
+    if prof == 2 { return fk >= 1 && fk <= 6 }
+    return false
+  }
+  public static func effectCap(_ fk: Swift.UInt32) -> Swift.UInt32 {
+    switch fk {
+    case 1: return 1; case 2: return 2; case 3: return 4
+    case 4: return 8; case 5: return 16; case 6: return 32
+    default: return 0
+    }
+  }
+  public static func asciiIdValid(_ b: [Swift.UInt8], _ maxLen: Swift.Int) -> Swift.Bool {
+    if b.isEmpty || b.count > maxLen { return false }
+    for c in b {
+      let ok = (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 46 || c == 95 || c == 45
+      if !ok { return false }
+    }
+    return true
+  }
+  public static func validateNativeEffectPayload(_ b: [Swift.UInt8]) -> Swift.Int32 {
+    guard let sep = b.firstIndex(of: 10) else { return AmStatus.errInvalid }
+    if !asciiIdValid(Swift.Array(b[0..<sep]), 64) { return AmStatus.errInvalid }
+    let body = Swift.Array(b[(sep + 1)...])
+    if body.count > 8192 { return AmStatus.errInvalid }
+    for c in body { if c == 0 { return AmStatus.errInvalid } }
+    if !utf8Valid(body) { return AmStatus.errUtf8 }
+    return AmStatus.ok
+  }
+  public static func mkEffect(_ ctx: ExecCtx, _ kindVal: AlienVal, _ payVal: AlienVal) throws -> AlienVal {
+    let k = try asI59(kindVal)
+    if k < 0 || k > 255 || !profileEffectAdmitted(ctx.profile, Swift.UInt32(k)) {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    let cap = effectCap(Swift.UInt32(k))
+    if cap == 0 { throw AlienTrap(AmStatus.errInvalid) }
+    if (ctx.effectiveCapMask & cap) == 0 { throw AlienTrap(AmStatus.errCapDenied) }
+    guard case .strVal(let s) = payVal, s.bytes.count <= strMaxBytes else {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    if k == 6 {
+      let rc = validateNativeEffectPayload(s.bytes)
+      if rc != AmStatus.ok { throw AlienTrap(rc) }
+    }
+    return try mkStruct(ctx, (effectTypeId << 16) | Swift.UInt32(k), [payVal])
+  }
+}
+"))
+
+  ;; Emit vnParseStyle and mkVNode matching ext/touch/core/am_vm.c:441-518,630-960.
+  (def- swift-rt-mkvnode ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public static func vnParseStyle(_ v: AlienVal) throws -> AmLayoutStyle {
+    var st = AmLayoutStyle()
+    if case .nilVal = v { return st }
+    guard case .vecVal(let vec) = v, vec.items.count == 17 || vec.items.count == 18 else {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    var e = [Swift.Int64](repeating: 0, count: vec.items.count)
+    for i in 0..<vec.items.count { e[i] = try asI59(vec.items[i]) }
+    func chkAuto(_ x: Swift.Int64) throws -> Swift.Int32 {
+      if x == -1 || (x >= 0 && x <= 536870911) { return Swift.Int32(x) }
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    func chkCoord(_ x: Swift.Int64) throws -> Swift.Int32 {
+      if x >= 0 && x <= 536870911 { return Swift.Int32(x) }
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    st.wQ4 = try chkAuto(e[0]); st.hQ4 = try chkAuto(e[1])
+    st.minWQ4 = try chkCoord(e[2]); st.maxWQ4 = try chkCoord(e[3])
+    st.minHQ4 = try chkCoord(e[4]); st.maxHQ4 = try chkCoord(e[5])
+    st.padTopQ4 = try chkCoord(e[6]); st.padRightQ4 = try chkCoord(e[7])
+    st.padBottomQ4 = try chkCoord(e[8]); st.padLeftQ4 = try chkCoord(e[9])
+    st.gapQ4 = try chkCoord(e[10])
+    if e[11] < 0 || e[11] > 4096 || e[12] < 0 || e[12] > 4096 { throw AlienTrap(AmStatus.errInvalid) }
+    st.flexGrow = Swift.Int32(e[11]); st.flexShrink = Swift.Int32(e[12])
+    st.flexBasisQ4 = try chkAuto(e[13])
+    if e[14] < 0 || e[14] > 3 || e[15] < 0 || e[15] > 5 { throw AlienTrap(AmStatus.errInvalid) }
+    if !((e[16] >= 0 && e[16] <= 3) || e[16] == 255) { throw AlienTrap(AmStatus.errInvalid) }
+    st.alignItems = Swift.UInt8(e[14]); st.justify = Swift.UInt8(e[15]); st.alignSelf = Swift.UInt8(e[16])
+    if vec.items.count == 18 {
+      let f = e[17]
+      if f < 0 || f > 63 || (f & 3) > 2 || ((f >> 2) & 7) > 5 { throw AlienTrap(AmStatus.errInvalid) }
+      st.layoutFlags = Swift.UInt8(f)
+    }
+    if st.maxWQ4 < st.minWQ4 { st.maxWQ4 = st.minWQ4 }
+    if st.maxHQ4 < st.minHQ4 { st.maxHQ4 = st.minHQ4 }
+    return st
+  }
+
+  public static func mkVNode(_ ctx: ExecCtx, _ kindVal: AlienVal, _ keyVal: AlienVal,
+                             _ propsVal: AlienVal, _ bindsVal: AlienVal,
+                             _ chVal: AlienVal, _ styleVal: AlienVal, _ extraVal: AlienVal) throws -> AlienVal {
+    let k64 = try asI59(kindVal)
+    if !profileViewAdmitted(ctx.profile, k64) { throw AlienTrap(AmStatus.errInvalid) }
+    let vk = Swift.UInt8(k64); let key = try asI59(keyVal)
+    var pItems: [AlienVal] = []; var bItems: [AlienVal] = []; var cItems: [AlienVal] = []
+    if case .nilVal = propsVal {} else if case .vecVal(let v) = propsVal { pItems = v.items } else { throw AlienTrap(AmStatus.errInvalid) }
+    if case .nilVal = bindsVal {} else if case .vecVal(let v) = bindsVal { bItems = v.items } else { throw AlienTrap(AmStatus.errInvalid) }
+    if case .nilVal = chVal {} else if case .vecVal(let v) = chVal { cItems = v.items } else { throw AlienTrap(AmStatus.errInvalid) }
+    let isContainer = vk == 0 || vk == 1 || vk == 2 || vk == 3 || vk == 8
+    if !cItems.isEmpty && !isContainer { throw AlienTrap(AmStatus.errInvalid) }
+    if pItems.count > 64 || bItems.count > 16 || cItems.count > 65536 { throw AlienTrap(AmStatus.errInvalid) }
+    try ctx.chargeWork(1 + Swift.Int64(pItems.count + bItems.count + cItems.count))
+    for ch in cItems { guard case .vnodeVal(_) = ch else { throw AlienTrap(AmStatus.errInvalid) } }
+    var props: [PropEntry] = []; props.reserveCapacity(pItems.count)
+    var fieldId: Swift.UInt32 = 0; var hasNativeKind = false
+    for pv in pItems {
+      guard case .pairVal(let pr) = pv else { throw AlienTrap(AmStatus.errInvalid) }
+      let pid64 = try asI59(pr.car)
+      if pid64 < 0 || pid64 > 65535 { throw AlienTrap(AmStatus.errInvalid) }
+      let pid = Swift.UInt16(pid64)
+      if pid == 13 || pid == 17 { throw AlienTrap(AmStatus.errInvalid) }
+      if profilePropI32Admitted(ctx.profile, pid) {
+        let raw64: Swift.Int64
+        if case .boolVal(let bv) = pr.cdr { raw64 = bv ? 1 : 0 } else { raw64 = try asI59(pr.cdr) }
+        let isRawU32 = pid == 1 || pid == 2 || pid == 7 || pid == 16
+        let v32: Swift.Int32
+        if isRawU32 {
+          if raw64 < Swift.Int64(Swift.Int32.min) || raw64 > Swift.Int64(Swift.UInt32.max) { throw AlienTrap(AmStatus.errInvalid) }
+          v32 = Swift.Int32(truncatingIfNeeded: raw64)
+        } else {
+          if raw64 < Swift.Int64(Swift.Int32.min) || raw64 > Swift.Int64(Swift.Int32.max) { throw AlienTrap(AmStatus.errInvalid) }
+          v32 = Swift.Int32(raw64)
+        }
+        if !propI32Valid(pid, v32) { throw AlienTrap(AmStatus.errInvalid) }
+        if pid == 16 {
+          if vk != 6 || v32 == 0 { throw AlienTrap(AmStatus.errInvalid) }
+          fieldId = Swift.UInt32(bitPattern: v32)
+        }
+        props.append(PropEntry(propId: pid, i32Val: v32))
+      } else if profilePropStrAdmitted(ctx.profile, pid) {
+        guard case .strVal(let sb) = pr.cdr, sb.bytes.count <= strMaxBytes else { throw AlienTrap(AmStatus.errInvalid) }
+        if pid == 108 {
+          if vk != 12 || !asciiIdValid(sb.bytes, 64) { throw AlienTrap(AmStatus.errInvalid) }
+          hasNativeKind = true
+        } else if pid == 109 {
+          if vk != 12 || sb.bytes.count > 8192 { throw AlienTrap(AmStatus.errInvalid) }
+          for c in sb.bytes { if c == 0 { throw AlienTrap(AmStatus.errInvalid) } }
+          if !utf8Valid(sb.bytes) { throw AlienTrap(AmStatus.errUtf8) }
+        }
+        props.append(PropEntry(propId: pid, strVal: sb))
+      } else { throw AlienTrap(AmStatus.errInvalid) }
+    }
+    if vk == 6 && fieldId == 0 { throw AlienTrap(AmStatus.errInvalid) }
+    if vk == 12 && !hasNativeKind { throw AlienTrap(AmStatus.errInvalid) }
+    props.sort { $0.propId < $1.propId }
+    if props.count > 1 {
+      for i in 1..<props.count { if props[i].propId == props[i - 1].propId { throw AlienTrap(AmStatus.errInvalid) } }
+    }
+    var binds: [BindEntry] = []; binds.reserveCapacity(bItems.count)
+    for bv in bItems {
+      guard case .pairVal(let pr) = bv else { throw AlienTrap(AmStatus.errInvalid) }
+      let ek = try asI59(pr.car); let hid = try asI59(pr.cdr)
+      if ek < 0 || ek > 255 || !profileEventBindable(ctx.profile, vk, Swift.UInt32(ek)) { throw AlienTrap(AmStatus.errInvalid) }
+      if hid < 0 || hid > Swift.Int64(Swift.UInt32.max) { throw AlienTrap(AmStatus.errInvalid) }
+      if hid != 0 { binds.append(BindEntry(evKind: Swift.UInt8(ek), handlerId: Swift.UInt32(hid))) }
+    }
+    binds.sort { $0.evKind < $1.evKind }
+    if binds.count > 1 {
+      for i in 1..<binds.count { if binds[i].evKind == binds[i - 1].evKind { throw AlienTrap(AmStatus.errInvalid) } }
+    }
+    let style = try vnParseStyle(styleVal)
+    var listId: Swift.UInt32 = 0; var lazyTotal: Swift.UInt32 = 0; var lazyItemH: Swift.Int32 = 0
+    var lazyBov: Swift.UInt16 = 0; var lazyMov: Swift.UInt16 = 0
+    var hasJump = false; var jtarget: Swift.Int64 = 0; var jseq: Swift.UInt32 = 0
+    if vk == 9 {
+      guard case .vecVal(let ev) = extraVal, ev.items.count == 7 else { throw AlienTrap(AmStatus.errInvalid) }
+      let lid = try asI59(ev.items[0]); let tot = try asI59(ev.items[1]); let ih = try asI59(ev.items[2])
+      let bov = try asI59(ev.items[3]); let mov = try asI59(ev.items[4])
+      let jt = try asI59(ev.items[5]); let js = try asI59(ev.items[6])
+      if lid < 1 || lid > Swift.Int64(Swift.UInt32.max) || tot < 0 || tot > 16777216 { throw AlienTrap(AmStatus.errInvalid) }
+      if ih < 16 || ih > 65536 || bov < 0 || mov < 0 || bov + mov > 64 { throw AlienTrap(AmStatus.errInvalid) }
+      if jt < 0 || js < 0 || js > Swift.Int64(Swift.UInt32.max) { throw AlienTrap(AmStatus.errInvalid) }
+      listId = Swift.UInt32(lid); lazyTotal = Swift.UInt32(tot); lazyItemH = Swift.Int32(ih)
+      lazyBov = Swift.UInt16(bov); lazyMov = Swift.UInt16(mov); jtarget = jt; jseq = Swift.UInt32(js)
+    } else if vk == 8 {
+      if case .nilVal = extraVal {} else if case .vecVal(let ev) = extraVal, ev.items.count == 2 {
+        let jt = try asI59(ev.items[0]); let js = try asI59(ev.items[1])
+        if jt < 0 || js < 0 || js > Swift.Int64(Swift.UInt32.max) { throw AlienTrap(AmStatus.errInvalid) }
+        hasJump = true; jtarget = jt; jseq = Swift.UInt32(js)
+      } else { throw AlienTrap(AmStatus.errInvalid) }
+    } else {
+      if case .nilVal = extraVal {} else { throw AlienTrap(AmStatus.errInvalid) }
+    }
+    return .vnodeVal(AlienVNode(kind: vk, key: key, style: style, props: props, binds: binds,
+      children: cItems, fieldId: fieldId, listId: listId, lazyTotal: lazyTotal,
+      lazyItemHQ4: lazyItemH, lazyBaseOv: lazyBov, lazyMaxOv: lazyMov,
+      hasJump: hasJump, jumpTargetQ4: jtarget, jumpSeq: jseq))
+  }
+}
+"))
+
+  ;; Emit collectEffects, iterative layFill + recCheckDups, and ViewTree struct.
+  (def- swift-rt-turn-validators ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  public struct IssuedEffect: Swift.Sendable, Swift.Equatable {
+    public let id: Swift.UInt32
+    public let kind: Swift.UInt8
+    public let payload: [Swift.UInt8]
+    public init(id: Swift.UInt32, kind: Swift.UInt8, payload: [Swift.UInt8]) {
+      self.id = id; self.kind = kind; self.payload = payload
+    }
+  }
+  public struct PendingAsyncKey: Swift.Sendable, Swift.Hashable {
+    public let completionKind: Swift.UInt8
+    public let effectId: Swift.UInt32
+    public init(completionKind: Swift.UInt8, effectId: Swift.UInt32) {
+      self.completionKind = completionKind; self.effectId = effectId
+    }
+  }
+  public struct PresentedScreen: Swift.Sendable {
+    public let screenId: Swift.UInt32
+    public let presKind: Swift.UInt8
+    public let title: [Swift.UInt8]
+    public let root: AlienVNode
+  }
+  public struct ValidatedViewTree: Swift.Sendable {
+    public let mainRoot: AlienVNode?
+    public let screens: [PresentedScreen]
+    public let expandedNodes: Swift.Int
+    public init(mainRoot: AlienVNode?, screens: [PresentedScreen], expandedNodes: Swift.Int) {
+      self.mainRoot = mainRoot; self.screens = screens; self.expandedNodes = expandedNodes
+    }
+  }
+
+  public static func trackedCompletionKind(_ effKind: Swift.UInt32) -> Swift.UInt8? {
+    switch effKind {
+    case 1: return 8
+    case 4, 5, 6: return 9
+    default: return nil
+    }
+  }
+
+  public struct AmefBatchState: Swift.Sendable {
+    public var amefBytes: Swift.Int = 16
+    public var effects: [IssuedEffect] = []
+    public init() {}
+  }
+
+  public static func styleToAlienVal(_ ctx: ExecCtx, _ st: AmLayoutStyle) throws -> AlienVal {
+    return try mkVec(ctx, [
+      .intVal(Swift.Int64(st.wQ4)), .intVal(Swift.Int64(st.hQ4)),
+      .intVal(Swift.Int64(st.minWQ4)), .intVal(Swift.Int64(st.maxWQ4)),
+      .intVal(Swift.Int64(st.minHQ4)), .intVal(Swift.Int64(st.maxHQ4)),
+      .intVal(Swift.Int64(st.padTopQ4)), .intVal(Swift.Int64(st.padRightQ4)),
+      .intVal(Swift.Int64(st.padBottomQ4)), .intVal(Swift.Int64(st.padLeftQ4)),
+      .intVal(Swift.Int64(st.gapQ4)), .intVal(Swift.Int64(st.flexGrow)),
+      .intVal(Swift.Int64(st.flexShrink)), .intVal(Swift.Int64(st.flexBasisQ4)),
+      .intVal(Swift.Int64(st.alignItems)), .intVal(Swift.Int64(st.justify)),
+      .intVal(Swift.Int64(st.alignSelf)), .intVal(Swift.Int64(st.layoutFlags))
+    ])
+  }
+
+  private static func addOneEffect(_ ctx: ExecCtx, _ ev: AlienVal,
+                                   _ nextEffectId: inout Swift.UInt32,
+                                   _ pendingAsync: inout Swift.Set<PendingAsyncKey>,
+                                   _ batch: inout AmefBatchState) throws {
+    guard case .structVal(let st) = ev, (st.tag >> 16) == effectTypeId, st.fields.count == 1 else {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    let fk = st.tag & 0xFFFF
+    if !profileEffectAdmitted(ctx.profile, fk) { throw AlienTrap(AmStatus.errInvalid) }
+    let cap = effectCap(fk)
+    if cap == 0 { throw AlienTrap(AmStatus.errInvalid) }
+    if (ctx.effectiveCapMask & cap) == 0 { throw AlienTrap(AmStatus.errCapDenied) }
+    guard case .strVal(let sb) = st.fields[0], sb.bytes.count <= strMaxBytes else {
+      throw AlienTrap(AmStatus.errInvalid)
+    }
+    if fk == 6 {
+      let rc = validateNativeEffectPayload(sb.bytes)
+      if rc != AmStatus.ok { throw AlienTrap(rc) }
+    }
+    if nextEffectId >= rolloverLimit || nextEffectId == 0 { throw AlienTrap(AmStatus.errEffectCap) }
+    let ck = trackedCompletionKind(fk)
+    if ck != nil && pendingAsync.count >= pendingAsyncMax { throw AlienTrap(AmStatus.errEffectCap) }
+    if ctx.profile == 2 && (batch.amefBytes > effectBufBytes || 8 + sb.bytes.count > effectBufBytes - batch.amefBytes) {
+      throw AlienTrap(AmStatus.errOom)
+    }
+    if batch.effects.count >= maxEffectsLive || 8 + sb.bytes.count > effectBufBytes - batch.amefBytes {
+      throw AlienTrap(AmStatus.errEffectCap)
+    }
+    let eid = nextEffectId; nextEffectId += 1
+    if let k = ck { pendingAsync.insert(PendingAsyncKey(completionKind: k, effectId: eid)) }
+    batch.amefBytes += 8 + sb.bytes.count
+    batch.effects.append(IssuedEffect(id: eid, kind: Swift.UInt8(fk), payload: sb.bytes))
+  }
+
+  public static func collectEffects(_ ctx: ExecCtx, _ effVal: AlienVal,
+                                    _ nextEffectId: inout Swift.UInt32,
+                                    _ pendingAsync: inout Swift.Set<PendingAsyncKey>,
+                                    _ batch: inout AmefBatchState) throws {
+    switch effVal {
+    case .nilVal: return
+    case .vecVal(let v):
+      for ev in v.items {
+        try addOneEffect(ctx, ev, &nextEffectId, &pendingAsync, &batch)
+      }
+    case .pairVal(_):
+      var cur = effVal
+      while true {
+        switch cur {
+        case .nilVal: return
+        case .pairVal(let p):
+          try addOneEffect(ctx, p.car, &nextEffectId, &pendingAsync, &batch)
+          cur = p.cdr
+        default: throw AlienTrap(AmStatus.errInvalid)
+        }
+      }
+    default: throw AlienTrap(AmStatus.errInvalid)
+    }
+  }
+}
+"))
+
+  ;; Emit iterative C-matched layFill and recCheckDups ViewTree validator.
+  (def- swift-rt-validate-view ((app-name str)) -> str
+    (cat "
+extension " app-name "Runtime {
+  private struct SibKey: Swift.Hashable {
+    let kind: Swift.UInt8; let key: Swift.Int64; let auxId: Swift.UInt32
+  }
+  private struct GlobalIdKey: Swift.Hashable {
+    let kind: Swift.UInt8; let id: Swift.UInt32
+  }
+  @inline(__always) private static func align8(_ n: Swift.Int) -> Swift.Int { (n + 7) & ~7 }
+
+  public static func validateViewTree(_ ctx: ExecCtx, _ viewVal: AlienVal, _ inRow: Swift.Bool,
+                                      _ hasNonzeroInsets: Swift.Bool = false,
+                                      _ slabBytes: Swift.Int = 16777216,
+                                      _ treeCap: Swift.Int = 6291456) throws -> ValidatedViewTree {
+    var mainNode: AlienVNode? = nil
+    var rawScreens: [AlienVal] = []
+    switch viewVal {
+    case .nilVal: break
+    case .vnodeVal(let vn): mainNode = vn
+    case .vecVal(let vec):
+      if vec.items.isEmpty || vec.items.count > 9 { throw AlienTrap(AmStatus.errInvalid) }
+      if case .nilVal = vec.items[0] {}
+      else if case .vnodeVal(let vn) = vec.items[0] { mainNode = vn }
+      else { throw AlienTrap(AmStatus.errInvalid) }
+      if vec.items.count > 1 { rawScreens = Swift.Array(vec.items[1...]) }
+    default: throw AlienTrap(AmStatus.errInvalid)
+    }
+    var usedNodes = 0; var usedBack = 0
+    let maxNodes = (treeCap - 64) / 144
+    func reserveNodes(_ k: Swift.Int) throws {
+      if k < 0 || usedNodes + k > maxNodes || 64 + (usedNodes + k) * 144 + usedBack > treeCap {
+        throw AlienTrap(AmStatus.errFrameLimit)
+      }
+      usedNodes += k
+    }
+    func reserveBack(_ b: Swift.Int) throws {
+      let ab = align8(b)
+      if ab < 0 || 64 + usedNodes * 144 + usedBack + ab > treeCap {
+        throw AlienTrap(AmStatus.errFrameLimit)
+      }
+      usedBack += ab
+    }
+    if ctx.profile == 1 || (ctx.profile == 2 && hasNonzeroInsets) { try reserveBack(16) }
+    var aggNativeCfg = 0
+    let nativeCfgCap = slabBytes < 1048576 ? 8192 : 65536
+    var globalIds: Swift.Set<GlobalIdKey> = []
+    var expanded = 0
+
+    func walkSubtree(_ root: AlienVNode) throws {
+      var stack: [(AlienVNode, Swift.Int32)] = [(root, 1)]
+      while let (vn, depth) = stack.popLast() {
+        if depth > maxTreeDepth { throw AlienTrap(AmStatus.errInvalid) }
+        try ctx.chargeWork(1)
+        expanded += 1
+        if inRow && (vn.kind == 9 || vn.kind == 12) { throw AlienTrap(AmStatus.errInvalid) }
+        if vn.kind == 12 && !vn.children.isEmpty { throw AlienTrap(AmStatus.errInvalid) }
+        let isTf = vn.kind == 6; let isNat = vn.kind == 12
+        var kept = 0; var hasText = false; var hasNatKind = false
+        var nonEmptyStrLens: [Swift.Int] = []
+        for pr in vn.props {
+          if !pr.isStr {
+            if pr.i32Val == propI32Default(pr.propId) && (!isTf || pr.propId != 16) { continue }
+            kept += 1
+          } else {
+            if pr.propId == 108 || pr.propId == 109 { if !isNat { throw AlienTrap(AmStatus.errInvalid) } }
+            let sl = pr.strVal?.bytes.count ?? 0
+            if !((isTf && pr.propId == 100) || sl != 0) { continue }
+            kept += 1
+            if pr.propId == 100 { hasText = true }
+            if pr.propId == 108 {
+              guard let sb = pr.strVal, asciiIdValid(sb.bytes, 64) else { throw AlienTrap(AmStatus.errInvalid) }
+              hasNatKind = true
+            } else if pr.propId == 109 {
+              if sl > nativeCfgCap || aggNativeCfg > nativeCfgCap - sl { throw AlienTrap(AmStatus.errOom) }
+              aggNativeCfg += sl
+            }
+            if sl != 0 { nonEmptyStrLens.append(sl) }
+          }
+        }
+        if isNat && !hasNatKind { throw AlienTrap(AmStatus.errInvalid) }
+        let pc = kept + (isTf ? 1 : 0) + ((isTf && !hasText) ? 1 : 0) + (vn.kind == 8 ? 1 : 0)
+        try reserveBack(16 * pc + 8 * vn.binds.count)
+        for sl in nonEmptyStrLens { try reserveBack(sl) }
+        if !vn.children.isEmpty {
+          try reserveNodes(vn.children.count)
+          var i = vn.children.count - 1
+          while i >= 0 {
+            guard case .vnodeVal(let cv) = vn.children[i] else { throw AlienTrap(AmStatus.errInvalid) }
+            stack.append((cv, depth + 1)); i -= 1
+          }
+        }
+      }
+    }
+
+    if let mr = mainNode { try reserveNodes(1); try walkSubtree(mr) }
+    var screens: [PresentedScreen] = []
+    if !rawScreens.isEmpty {
+      try reserveBack(16 * rawScreens.count)
+      var seenSids: Swift.Set<Swift.UInt32> = []
+      for sv in rawScreens {
+        guard case .vecVal(let svec) = sv, svec.items.count == 4 else { throw AlienTrap(AmStatus.errInvalid) }
+        let sid64 = try asI59(svec.items[0]); let pk64 = try asI59(svec.items[1])
+        if sid64 < 0 || sid64 > Swift.Int64(Swift.UInt32.max) || pk64 < 1 || pk64 > 3 { throw AlienTrap(AmStatus.errInvalid) }
+        guard case .strVal(let tb) = svec.items[2], tb.bytes.count <= strMaxBytes else { throw AlienTrap(AmStatus.errInvalid) }
+        guard case .vnodeVal(let rv) = svec.items[3] else { throw AlienTrap(AmStatus.errInvalid) }
+        let sid = Swift.UInt32(sid64)
+        if !seenSids.insert(sid).inserted { throw AlienTrap(AmStatus.errDupKey) }
+        if !tb.bytes.isEmpty { try reserveBack(tb.bytes.count) }
+        try reserveNodes(1); try walkSubtree(rv)
+        screens.append(PresentedScreen(screenId: sid, presKind: Swift.UInt8(pk64), title: tb.bytes, root: rv))
+      }
+    }
+    if expanded > 0 { try ctx.chargeWork(Swift.Int64(expanded)) }
+    func checkDups(_ root: AlienVNode) throws {
+      var stack: [AlienVNode] = [root]
+      while let vn = stack.popLast() {
+        if vn.kind == 6 && !globalIds.insert(GlobalIdKey(kind: 6, id: vn.fieldId)).inserted {
+          throw AlienTrap(AmStatus.errDupKey)
+        }
+        if vn.kind == 9 && !globalIds.insert(GlobalIdKey(kind: 9, id: vn.listId)).inserted {
+          throw AlienTrap(AmStatus.errDupKey)
+        }
+        var sibs: Swift.Set<SibKey> = []
+        for ch in vn.children {
+          guard case .vnodeVal(let cv) = ch else { continue }
+          let aux: Swift.UInt32 = cv.kind == 6 ? cv.fieldId : (cv.kind == 9 ? cv.listId : 0)
+          if !sibs.insert(SibKey(kind: cv.kind, key: cv.key, auxId: aux)).inserted {
+            throw AlienTrap(AmStatus.errDupKey)
+          }
+          stack.append(cv)
+        }
+      }
+    }
+    if let mr = mainNode { try checkDups(mr) }
+    for sc in screens { try checkDups(sc.root) }
+    return ValidatedViewTree(mainRoot: mainNode, screens: screens, expandedNodes: expanded)
+  }
+"))
+
+  ;; Emit exact C-matched am_flex_resolve solver (128-bit mulDivFloorU64, zero base clamping).
+  (def- swift-rt-flex ((app-name str)) -> str
+    (cat "
+  @inline(__always)
+  private static func mulDivFloorU64(_ a: Swift.UInt64, _ b: Swift.UInt64, _ d: Swift.UInt64) -> Swift.UInt64 {
+    if a == 0 || b == 0 || d == 0 { return 0 }
+    if b == d { return a }
+    let p = a.multipliedFullWidth(by: b)
+    if p.high < d { return d.dividingFullWidth(p).quotient }
+    return Swift.UInt64.max
+  }
+
+  public static func flexResolve(_ n: Swift.Int, _ inner: Swift.Int64, _ totalGap: Swift.Int64,
+                                 _ base: [Swift.Int64], _ minL: [Swift.Int64], _ maxL: [Swift.Int64],
+                                 _ grow: [Swift.Int64], _ shrink: [Swift.Int64]) -> [Swift.Int64] {
+    if n <= 0 { return [] }
+    var sizes = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var frozen = Swift.Array(repeating: false, count: n)
+    var slackE = Swift.Array(repeating: false, count: n)
+    var unfrozen = Swift.Array(repeating: 0, count: n)
+    var hyp: Swift.Int64 = 0
+    for i in 0..<n {
+      let mx = maxL[i] < minL[i] ? minL[i] : maxL[i]
+      let cl = Swift.min(mx, Swift.max(minL[i], base[i]))
+      sizes[i] = cl
+      hyp = hyp &+ cl
+    }
+    let free0 = inner - hyp - totalGap
+    var un = 0
+    for i in 0..<n {
+      let mx = maxL[i] < minL[i] ? minL[i] : maxL[i]
+      if free0 == 0 || (free0 > 0 && grow[i] <= 0) || (free0 < 0 && shrink[i] <= 0) || minL[i] == mx {
+        frozen[i] = true
+      } else {
+        unfrozen[un] = i; un += 1
+      }
+    }
+    var haveE = false
+    var iter = 0
+    while iter < n && un > 0 {
+      iter += 1
+      var rem = inner - totalGap
+      for i in 0..<n where frozen[i] { rem -= sizes[i] }
+      for k in 0..<un { rem -= base[unfrozen[k]] }
+      let pos = rem > 0
+      var sumW: Swift.UInt64 = 0
+      if rem != 0 {
+        for k in 0..<un {
+          let idx = unfrozen[k]
+          let wi: Swift.UInt64
+          if pos {
+            wi = grow[idx] > 0 ? Swift.UInt64(grow[idx]) : 0
+          } else if shrink[idx] > 0 && base[idx] > 0 {
+            let s = Swift.UInt64(shrink[idx]); let b = Swift.UInt64(base[idx])
+            let (prod, ov) = s.multipliedReportingOverflow(by: b)
+            wi = ov ? Swift.UInt64.max : prod
+          } else { wi = 0 }
+          let (ns, ov) = sumW.addingReportingOverflow(wi)
+          sumW = ov ? Swift.UInt64.max : ns
+        }
+      }
+      if rem == 0 || sumW == 0 {
+        for k in 0..<un {
+          let idx = unfrozen[k]
+          let mx = maxL[idx] < minL[idx] ? minL[idx] : maxL[idx]
+          sizes[idx] = Swift.min(mx, Swift.max(minL[idx], base[idx]))
+          frozen[idx] = true
+        }
+        un = 0; break
+      }
+      let mag: Swift.UInt64 = rem < 0 ? Swift.UInt64(bitPattern: 0 &- rem) : Swift.UInt64(rem)
+      var viol: Swift.Int64 = 0
+      var targets = Swift.Array(repeating: Swift.Int64(0), count: un)
+      for k in 0..<un {
+        let idx = unfrozen[k]
+        let wi: Swift.UInt64
+        if pos {
+          wi = grow[idx] > 0 ? Swift.UInt64(grow[idx]) : 0
+        } else if shrink[idx] > 0 && base[idx] > 0 {
+          let s = Swift.UInt64(shrink[idx]); let b = Swift.UInt64(base[idx])
+          let (prod, ov) = s.multipliedReportingOverflow(by: b)
+          wi = ov ? Swift.UInt64.max : prod
+        } else { wi = 0 }
+        let delta = mulDivFloorU64(mag, wi, sumW)
+        let dI64: Swift.Int64 = delta > Swift.UInt64(Swift.Int64.max) ? Swift.Int64.max : Swift.Int64(delta)
+        let target: Swift.Int64 = pos ? (base[idx] > Swift.Int64.max - dI64 ? Swift.Int64.max : base[idx] + dI64)
+                                      : (base[idx] < Swift.Int64.min + dI64 ? Swift.Int64.min : base[idx] - dI64)
+        targets[k] = target
+        let mx = maxL[idx] < minL[idx] ? minL[idx] : maxL[idx]
+        let cl = Swift.min(mx, Swift.max(minL[idx], target))
+        sizes[idx] = cl
+        viol = viol &+ (cl &- target)
+      }
+      if viol == 0 {
+        for k in 0..<un {
+          let idx = unfrozen[k]
+          let mx = maxL[idx] < minL[idx] ? minL[idx] : maxL[idx]
+          let sl = pos ? (sizes[idx] < mx) : (sizes[idx] > minL[idx])
+          frozen[idx] = true
+          if sl { slackE[idx] = true; haveE = true }
+        }
+        un = 0; break
+      }
+      var keep = 0
+      for k in 0..<un {
+        let idx = unfrozen[k]
+        let frz = viol > 0 ? (sizes[idx] > targets[k]) : (sizes[idx] < targets[k])
+        if frz { frozen[idx] = true } else { unfrozen[keep] = idx; keep += 1 }
+      }
+      un = keep
+    }
+    for k in 0..<un {
+      let idx = unfrozen[k]
+      let mx = maxL[idx] < minL[idx] ? minL[idx] : maxL[idx]
+      sizes[idx] = Swift.min(mx, Swift.max(minL[idx], base[idx]))
+      frozen[idx] = true
+    }
+    if haveE {
+      var rem = inner - totalGap
+      for i in 0..<n { rem -= sizes[i] }
+      while rem != 0 {
+        var prog = false
+        for i in 0..<n {
+          if rem == 0 { break }
+          if !slackE[i] { continue }
+          let mx = maxL[i] < minL[i] ? minL[i] : maxL[i]
+          if rem > 0 && sizes[i] < mx { sizes[i] += 1; rem -= 1; prog = true }
+          else if rem < 0 && sizes[i] > minL[i] { sizes[i] -= 1; rem += 1; prog = true }
+        }
+        if !prog { break }
+      }
+    }
+    return sizes
+  }
+}
+"))
+
+  ;; Emit the complete Swift 6 core runtime section for app-name.
+  (def emit-swift-rt-core ((app-name str)) -> str
+    (bytes-concat
+     (list (swift-rt-constants app-name)
+           (swift-rt-drainer app-name)
+           (swift-rt-boxes app-name)
+           (swift-rt-ctx-arith app-name)
+           (swift-rt-arith app-name)
+           (swift-rt-ops-eq app-name)
+           (swift-rt-val-eq app-name)
+           (swift-rt-vnode app-name)
+           (swift-rt-mkvnode app-name)
+           (swift-rt-turn-validators app-name)
+           (swift-rt-validate-view app-name)
+           (swift-rt-flex app-name)))))

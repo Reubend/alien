@@ -52,6 +52,8 @@
         "fe" "bc_emit" "inc_compile" "aot_c11_emit" "aot_c11"
         "aot_arm64_enc" "aot_arm64_emit" "aot_arm64_mir" "aot_arm64_opt" "aot_arm64_stubs" "aot_arm64"
         "aot_wasm32_enc" "aot_wasm32_opt" "aot_wasm32_eq" "aot_wasm32_link" "aot_wasm32_stubs" "aot_wasm32"
+        "aot_native_common" "aot_swift_rt" "aot_swift_wire" "aot_swift_ui" "aot_swift_views" "aot_swift"
+        "aot_kotlin_rt" "aot_kotlin_wire" "aot_kotlin_ui" "aot_kotlin_compose" "aot_kotlin" "native_project"
         "mvc" "verify_touch" "dev_server" "offline_sync" "bridges" "anim" "primitives" "layout_v2" "ambp_stream" "devtools"
         "web_bundle_lex" "web_bundle"))
 
@@ -1730,8 +1732,11 @@
          (f36 (layout-v2-e2e-suite s4))
          (f38 (run "AlienPic embedded AlienDB (db.store) + ADML v1 WAL crash recovery"
                 (list "build/alien-run" "--no-cache" "--lib-dir" "lib" "examples/alienpic/mvc/test_alienpic_db.aln")))
-         (f39 (varlist-prim-e2e-suite s4)))
-    (+ f13 (+ f15 (+ f16 (+ f17 (+ f18 (+ f19 (+ f20 (+ f21 (+ f22 (+ f25 (+ f27 (+ f29 (+ f30 (+ f31 (+ f32 (+ f33 (+ f34 (+ f35 (+ f36 (+ f38 f39))))))))))))))))))))))
+         (f39 (varlist-prim-e2e-suite s4))
+         (f40 (run "Native Swift 6 + Kotlin/Compose codegen 4-engine ATOB parity & eject security"
+                (list "build/alien-run" "--no-cache" "--lib-dir" "lib"
+                      "tests/touch/test_native_codegen_parity.aln" (cat s4 "/native_codegen")))))
+    (+ f13 (+ f15 (+ f16 (+ f17 (+ f18 (+ f19 (+ f20 (+ f21 (+ f22 (+ f25 (+ f27 (+ f29 (+ f30 (+ f31 (+ f32 (+ f33 (+ f34 (+ f35 (+ f36 (+ f38 (+ f39 f40)))))))))))))))))))))))
 
 ;; Run all 4 shards sequentially (--inner mode) after building shared AMBC fixtures once.
 (def- run-all ((root str)) -> i64 (!io !fs !fs-ro !exec !try)

@@ -63,6 +63,15 @@ Every AlienTouch app declares one root `(struct State ...)` and three pure funct
 - **Web / PWA (`web/`):**
   - Deploy `web/` directly to any static HTTPS host (`index.html`, `boot.mjs`, `alien_touch_web.mjs`, `alien_touch_core.wasm`, `app.aot.wasm`, `manifest.webmanifest`, `sw.js`, `sri-manifest.json`).
   - `index.html` pins `alien_touch_web.mjs` and `boot.mjs` with `integrity="sha256-..." crossorigin="anonymous"`, `boot.mjs` verifies both Wasm fetches via Subresource Integrity, and `sw.js` precaches the exact versioned asset set.
+- **Standalone zero-Alien-runtime SwiftUI & Jetpack Compose Eject (`--target swiftui|compose --mode eject`):**
+  - Emit a self-contained Swift 6 + SwiftUI (SwiftPM + XcodeGen) or Kotlin + Jetpack Compose Material 3 (Android SDK 35 Gradle KTS) project with zero Alien runtime dependency:
+  ```sh
+  ./build/alien-run --lib-dir lib examples/touch/touch_cli.aln build /tmp/my_touch_app/app.aln \
+    --target swiftui --mode eject --app-name OrbitNotes --out /tmp/orbit_swiftui
+  ./build/alien-run --lib-dir lib examples/touch/touch_cli.aln build /tmp/my_touch_app/app.aln \
+    --target compose --mode eject --app-name OrbitNotes --package com.example.orbitnotes --out /tmp/orbit_compose
+  ```
+  - See [Native SwiftUI & Compose Codegen Guide](TOUCH-NATIVE-CODEGEN.md) for headless parity, atomic no-replace/--force publishing, and benchmark figures.
 
 ## 4. Crash Symbolication & Debugging
 

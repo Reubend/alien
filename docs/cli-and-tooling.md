@@ -1160,6 +1160,9 @@ All major subsystem and formal-verification runners support parallel execution a
 - **`make test-touch`:**
   - **Runner / Behavior:** `tests/touch/run_touch_tests.aln` (consolidated mobile VM/AOT/Wasm32/MVC suite)
   - **Parallelism & Tier Knobs:** none
+- **`make test-touch-native-codegen`:**
+  - **Runner / Behavior:** `tests/touch/test_native_codegen_parity.aln` (4-engine `ATOB v2` semantic parity across `AMBC v1`, `C11 AOT`, `swiftc` Swift 6, and `kotlinc`/JVM 21 Kotlin, compiled-C constant drift check, multi-unit coexistence, binary `.class` checks, and atomic eject/asset containment security tests)
+  - **Parallelism & Tier Knobs:** none
 - **`make bench-media`:**
   - **Runner / Behavior:** `bench/media/run.aln` (pinned libpng, Wuffs, and libwebp arms against Alien on the 18-row baseline scored set: parity, then rotated pinned rounds into `results.json`; `--oracles` and charts per `bench/media/README.md`)
   - **Parallelism & Tier Knobs:** `MEDIA_BENCH_DIR`, `MEDIA_BENCH_ROUNDS`, `MEDIA_BENCH_CPU`, `ALIEN_MEDIA_DEPS_DIR`

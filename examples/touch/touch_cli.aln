@@ -33,7 +33,7 @@
   (print "  touch_cli.aln init DIR [--name AppName]")
   (print "  touch_cli.aln pack APP.aln --target ios|android|web|all --out DIR [--name AppName] [--allow-a11y-warn]")
   (print "  touch_cli.aln dev APP.aln [--port N] [--ws-port N] [--host-bin PATH | --key FILE] [--web-dir DIR] [--android-out adb|PATH] [--once]")
-  (print "  touch_cli.aln build APP.aln --target ambc|aot-c11|ios-arm64|ios-sim|android-arm64|android-apk|wasm|all --out DIR [--profile legacy|wave3|ui-v1] [--release] [--aot-only] [--direct-arm64] [--a11y-strict]")
+  (print "  touch_cli.aln build APP.aln --target ambc|aot-c11|ios-arm64|ios-sim|android-arm64|android-apk|wasm|swiftui|compose|all --out DIR [--profile legacy|wave3|ui-v1] [--mode codegen|eject] [--app-name NAME] [--package PKG] [--policy-mask N] [--assets-dir DIR] [--headless] [--release] [--force] [--aot-only] [--direct-arm64] [--a11y-strict]")
   (print "  touch_cli.aln a11y-lint [--strict] APP.aln")
   (print "  touch_cli.aln doctor")
   (print "  touch_cli.aln bench APP.aln")
@@ -676,20 +676,64 @@
      (arm64/AM-ARM64-PROFILE-UI-V1))
     (t -1)))
 
+;; Canonicalize parsed profile ID to the CLI flag accepted by native codegen drivers.
+(def- canonical-profile-name ((prof i64)) -> str
+  (cond
+    ((= prof (arm64/AM-ARM64-PROFILE-LEGACY-V1)) "legacy")
+    ((= prof (arm64/AM-ARM64-PROFILE-WAVE3-V1)) "wave3")
+    (t "ui-v1")))
+
+;; Delegate --target swiftui|compose to emit_swift.aln or emit_kotlin.aln.
+(def- build-native-codegen ((path str) (target str) (out str) (opts TouchOpts)) -> i64 (!io !fs-ro !exec !try)
+  (let* ((strict-rc (if (has opts "--a11y-strict") (a11y-lint-command (list "--strict" path)) 0)))
+    (if (not (= strict-rc 0))
+      strict-rc
+      (let* ((runner (if (sh/file-p "build/alien-run") "build/alien-run" "alien-run"))
+             (driver (if (equal target "swiftui") "examples/touch/emit_swift.aln" "examples/touch/emit_kotlin.aln"))
+             (argv0 (list runner "--lib-dir" "lib" driver path "--out" out))
+             (argv1 (if (has opts "--app-name") (append argv0 (list "--app-name" (get opts "--app-name"))) argv0))
+             (argv2 (if (and (equal target "compose") (has opts "--package"))
+                      (append argv1 (list "--package" (get opts "--package"))) argv1))
+             (argv3 (if (has opts "--profile")
+                      (append argv2 (list "--profile" (canonical-profile-name (parse-arm64-profile (get opts "--profile")))))
+                      argv2))
+             (argv4 (if (has opts "--policy-mask") (append argv3 (list "--policy-mask" (get opts "--policy-mask"))) argv3))
+             (argv5 (if (has opts "--mode") (append argv4 (list "--mode" (get opts "--mode"))) argv4))
+             (argv6 (if (has opts "--assets-dir") (append argv5 (list "--assets-dir" (get opts "--assets-dir"))) argv5))
+             (argv7 (if (has opts "--headless") (append argv6 (list "--headless")) argv6))
+             (argv8 (if (has opts "--release") (append argv7 (list "--release")) argv7))
+             (argv9 (if (has opts "--force") (append argv8 (list "--force")) argv8))
+             (r (sh/exec-cmd argv9 "")))
+        (if (not (= (len (at r 1)) 0)) (print (at r 1)) nil)
+        (if (not (= (len (at r 2)) 0)) (print-err (at r 2)) nil)
+        (at r 0)))))
+
 ;; Validate target, profile, and output before reading the input program.
 (def- build-command ((path str) (args (list str))) -> i64 (!io !fs !fs-ro !exec !try)
-  (let ((opts (options args (list "--target" "--out" "--profile")
-                       (list "--release" "--aot-only" "--direct-arm64" "--a11y-strict") (map))))
+  (let ((opts (options args (list "--target" "--out" "--profile" "--app-name" "--package"
+                                  "--mode" "--policy-mask" "--assets-dir")
+                       (list "--release" "--aot-only" "--direct-arm64" "--a11y-strict"
+                             "--headless" "--force") (map))))
     (if (null opts) (usage 2)
-      (let ((target (get-or opts "--target" ""))
+      (let* ((target (get-or opts "--target" ""))
             (out (get-or opts "--out" ""))
             (has-prof (has opts "--profile"))
             (direct (has opts "--direct-arm64"))
+            (is-native-src (or (equal target "swiftui") (equal target "compose")))
+            (has-native-opt (or (has opts "--app-name") (has opts "--package") (has opts "--mode")
+                                (has opts "--policy-mask") (has opts "--assets-dir")
+                                (has opts "--headless") (has opts "--force")))
             (prof (if (has opts "--profile")
                     (parse-arm64-profile (get-or opts "--profile" ""))
                     (arm64/AM-ARM64-PROFILE-WAVE3-V1))))
         (cond
           ((< prof 0) (fail (cat "build: unknown --profile " (get-or opts "--profile" ""))))
+          ((and is-native-src (not (equal out "")))
+           (if (or direct (has opts "--aot-only")
+                   (and (equal target "swiftui") (has opts "--package")))
+             (fail (cat "build: unsupported flag for --target " target))
+             (build-native-codegen path target out opts)))
+          (has-native-opt (fail (cat "build: native codegen flag not supported for --target " target)))
           ((and has-prof
                 (not (and direct (member target (list "ios-arm64" "ios-sim" "ios-sim-arm64" "android-arm64" "all")))))
            (fail "build: --profile requires --direct-arm64 with an ARM64 object target"))

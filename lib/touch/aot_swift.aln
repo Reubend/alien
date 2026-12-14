@@ -1,0 +1,1010 @@
+;;; lib/touch/aot_swift.aln -- Pure Alien MIR-Mob to standalone Swift 6 +
+;;; SwiftUI source compiler (Backend #5).
+;;; Emits namespaced <AppName>Runtime, <AppName>Models (with cyclic-SCC class
+;;; boxing), <AppName>Kernel (metered ANF + self-tail loops), optional
+;;; <AppName>Store + <AppName>RootView, and optional headless ATOB v2 CLI.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_swift
+  (import touch.proto_ids :as p)
+  (import touch.fe :as fe)
+  (import touch.aot_native_common :as nc)
+  (import touch.aot_swift_rt :as rt)
+  (import touch.aot_swift_wire :as wr)
+  (import touch.aot_swift_ui :as ui)
+  (import result :as res)
+  (export SwiftResult SwiftOk SwiftErr swift-ok? swift-err?
+          swift-ok-src swift-err-code swift-err-msg
+          aot-emit-swift aot-compile-swift-src)
+
+  ;; Result ADT for Swift 6 native source emission.
+  (data SwiftResult
+    (SwiftOk (swift-src str))
+    (SwiftErr (code i64) (msg str)))
+
+  ;; True iff r is SwiftOk.
+  (def swift-ok? ((r SwiftResult)) -> bool
+    (match r ((SwiftOk _) t) ((SwiftErr _ _) nil)))
+
+  ;; True iff r is SwiftErr.
+  (def swift-err? ((r SwiftResult)) -> bool
+    (match r ((SwiftOk _) nil) ((SwiftErr _ _) t)))
+
+  ;; Extract emitted Swift source from SwiftOk.
+  (def swift-ok-src ((r SwiftResult)) -> str
+    (match r ((SwiftOk s) s) ((SwiftErr _ _) "")))
+
+  ;; Extract error code from SwiftErr.
+  (def swift-err-code ((r SwiftResult)) -> i64
+    (match r ((SwiftOk _) 0) ((SwiftErr c _) c)))
+
+  ;; Extract diagnostic message from SwiftErr.
+  (def swift-err-msg ((r SwiftResult)) -> str
+    (match r ((SwiftOk _) "") ((SwiftErr _ m) m)))
+
+  ;; Ordered + O(1)-indexed string-literal intern pool for Swift codegen.
+  (struct SwStrPool
+    (items (list str))
+    (index (map str i64))
+    (count i64))
+
+  ;; Construct an empty Swift string-literal intern pool.
+  (def- empty-sw-pool () -> SwStrPool
+    (make-swstrpool nil (map) 0))
+
+  ;; Internal mutable-style lowering state threaded functionally across a function.
+  (struct SwSt
+    (lines (list str))
+    (indent i64)
+    (next-tmp i64)
+    (strs SwStrPool)
+    (cur-params (list str))
+    (app-name str))
+
+  ;; Lowering outcome carrying updated state and Swift value expression.
+  (data SwLow
+    (SwOk (st SwSt) (expr str))
+    (SwErr (code i64) (msg str)))
+
+  ;; Build indentation string of 2 * n spaces.
+  (def- ind-str ((n i64) (acc str)) -> str
+    (if (fx<= n 0) acc (ind-str (fx- n 1) (cat "  " acc))))
+
+  ;; Append one indented Swift source line.
+  (def- emit-ln ((st SwSt) (ln str)) -> SwSt
+    (make-swst (cons (cat (ind-str (swst-indent st) "") ln) (swst-lines st))
+               (swst-indent st) (swst-next-tmp st) (swst-strs st)
+               (swst-cur-params st) (swst-app-name st)))
+
+  ;; Increment indentation level by 1.
+  (def- ind+ ((st SwSt)) -> SwSt
+    (make-swst (swst-lines st) (fx+ (swst-indent st) 1) (swst-next-tmp st)
+               (swst-strs st) (swst-cur-params st) (swst-app-name st)))
+
+  ;; Decrement indentation level by 1.
+  (def- ind- ((st SwSt)) -> SwSt
+    (make-swst (swst-lines st) (fx- (swst-indent st) 1) (swst-next-tmp st)
+               (swst-strs st) (swst-cur-params st) (swst-app-name st)))
+
+  ;; Allocate a fresh Swift temporary variable name.
+  (def- fresh-tmp ((st SwSt)) -> (pair SwSt str)
+    (let* ((k (swst-next-tmp st))
+           (nm (cat "_t" (str k)))
+           (st1 (make-swst (swst-lines st) (swst-indent st) (fx+ k 1)
+                           (swst-strs st) (swst-cur-params st) (swst-app-name st))))
+      (cons st1 nm)))
+
+  ;; Intern string literal s in module string pool via O(1) map lookup.
+  (def- intern-str ((st SwSt) (s str)) -> (pair SwSt i64)
+    (let* ((sp (swst-strs st))
+           (imap (swstrpool-index sp)))
+      (if (has imap s)
+        (cons st (get imap s))
+        (let* ((idx (swstrpool-count sp))
+               (sp1 (make-swstrpool (cons s (swstrpool-items sp)) (put imap s idx) (fx+ idx 1)))
+               (st1 (make-swst (swst-lines st) (swst-indent st) (swst-next-tmp st)
+                               sp1 (swst-cur-params st) (swst-app-name st))))
+          (cons st1 idx)))))
+
+  ;; Look up lexical variable name in env association list.
+  (def- env-get ((env (list (pair str str))) (nm str)) -> (? str)
+    (cond
+      ((null env) nil)
+      ((equal (car (car env)) nm) (cdr (car env)))
+      (t (env-get (cdr env) nm))))
+
+  ;; Tail-recursive O(N) string joiner with separator sep.
+  (def- join-strs-acc ((xs (list str)) (sep str) (acc (list str))) -> str
+    (cond
+      ((null xs) (bytes-concat (reverse acc)))
+      ((null acc) (join-strs-acc (cdr xs) sep (cons (car xs) acc)))
+      (t (join-strs-acc (cdr xs) sep (cons (car xs) (cons sep acc))))))
+
+  ;; Join strings with separator sep in O(1) stack and O(N) time.
+  (def- join-strs ((xs (list str)) (sep str)) -> str
+    (join-strs-acc xs sep nil))
+
+  ;; Compute runtime struct tag ((tid << 16) | cid).
+  (def- runtime-tag ((tidx i64) (cid i64)) -> i64
+    (let ((tid (if (or (= tidx 32000) (= tidx 32256) (= tidx 32512)) tidx (+ tidx 1))))
+      (fxor (fxshl tid 16) cid)))
+
+  ;; Prefix helper for <AppName>Runtime references inside emitted code.
+  (def- rt-pfx ((st SwSt)) -> str
+    (cat (swst-app-name st) "Runtime"))
+
+  ;; True iff e lowers to a pure side-effect-free value safe to inline into args.
+  (def- simple-val-expr? ((e fe/MirExpr)) -> bool
+    (match e
+      ((fe/MENil) t)
+      ((fe/MEBool _) t)
+      ((fe/MEInt _) t)
+      ((fe/MEVar _) t)
+      ((fe/MEStr _) t)
+      (_ nil)))
+
+  ;; True iff s is an already-materialized temp identifier `_t...`.
+  (def- is-tmp-name? ((s str)) -> bool
+    (and (fx>= (len s) 3) (fx= (byte s 0) 95) (fx= (byte s 1) 116)))
+
+  ;; Lower a list of MirExpr arguments left-to-right, skipping redundant copies.
+  (def- lower-args ((args (list fe/MirExpr)) (env (list (pair str str)))
+                    (st SwSt) (acc (list str))) -> (res/Result (pair SwSt (list str)) (pair i64 str))
+    (if (null args)
+      (res/Ok (cons st (reverse acc)))
+      (let ((arg (car args)))
+        (match (lower-expr arg env st nil)
+          ((SwErr c m) (res/Err (cons c m)))
+          ((SwOk st1 ex)
+           (if (or (simple-val-expr? arg) (is-tmp-name? ex))
+             (lower-args (cdr args) env st1 (cons ex acc))
+             (let* ((fr (fresh-tmp st1))
+                    (st2 (emit-ln (car fr) (cat "let " (cdr fr) ": " (rt-pfx st1) ".AlienVal = " ex))))
+               (lower-args (cdr args) env st2 (cons (cdr fr) acc)))))))))
+
+  ;; Check whether MirExpr contains any self-tail MECall in tail position.
+  (def- has-self-tail? ((e fe/MirExpr)) -> bool
+    (match e
+      ((fe/MELet _ body) (has-self-tail? body))
+      ((fe/MEIf _ te ee) (or (has-self-tail? te) (has-self-tail? ee)))
+      ((fe/MECase _ arms def-e) (or (has-self-tail-case-arms? arms) (has-self-tail? def-e)))
+      ((fe/MEMatch _ arms) (has-self-tail-match-arms? arms))
+      ((fe/MEProgn es) (if (null es) nil (has-self-tail-last? es)))
+      ((fe/MECall _ _ _ _ st) st)
+      (_ nil)))
+
+  ;; Check last element of MEProgn for self-tail calls.
+  (def- has-self-tail-last? ((es (list fe/MirExpr))) -> bool
+    (if (null (cdr es)) (has-self-tail? (car es)) (has-self-tail-last? (cdr es))))
+
+  ;; Check MECase arms for self-tail calls.
+  (def- has-self-tail-case-arms? ((arms (list fe/MirCaseArm))) -> bool
+    (cond
+      ((null arms) nil)
+      ((has-self-tail? (fe/mircasearm-body (car arms))) t)
+      (t (has-self-tail-case-arms? (cdr arms)))))
+
+  ;; Check MEMatch arms for self-tail calls.
+  (def- has-self-tail-match-arms? ((arms (list fe/MirMatchArm))) -> bool
+    (cond
+      ((null arms) nil)
+      ((has-self-tail? (fe/mirmatcharm-body (car arms))) t)
+      (t (has-self-tail-match-arms? (cdr arms)))))
+
+  ;; Lower MEBinOp to <AppName>Runtime checked 59-bit helper calls.
+  (def- lower-binop ((op str) (lhs fe/MirExpr) (rhs fe/MirExpr)
+                     (env (list (pair str str))) (st SwSt)) -> SwLow
+    (match (lower-args (list lhs rhs) env st nil)
+      ((res/Err ep) (SwErr (car ep) (cdr ep)))
+      ((res/Ok pr)
+       (let* ((st1 (car pr))
+              (a (nth 0 (cdr pr)))
+              (b (nth 1 (cdr pr)))
+              (r (rt-pfx st1))
+              (call (cond
+                      ((equal op "=") (cat ".boolVal(try " r ".valEq(ctx, " a ", " b "))"))
+                      ((equal op "+") (cat "try " r ".mobAdd(" a ", " b ")"))
+                      ((equal op "-") (cat "try " r ".mobSub(" a ", " b ")"))
+                      ((equal op "*") (cat "try " r ".mobMul(" a ", " b ")"))
+                      ((equal op "/") (cat "try " r ".mobDiv(" a ", " b ")"))
+                      ((equal op "%") (cat "try " r ".mobMod(" a ", " b ")"))
+                      ((equal op "shl") (cat "try " r ".mobShl(" a ", " b ")"))
+                      ((equal op "shr-a") (cat "try " r ".mobShrArith(" a ", " b ")"))
+                      ((equal op "shr-l") (cat "try " r ".mobShrLog(" a ", " b ")"))
+                      ((equal op "bit-and") (cat "try " r ".mobBit(0, " a ", " b ")"))
+                      ((equal op "bit-or") (cat "try " r ".mobBit(1, " a ", " b ")"))
+                      ((equal op "bit-xor") (cat "try " r ".mobBit(2, " a ", " b ")"))
+                      ((equal op "<") (cat "try " r ".mobCmp(0, " a ", " b ")"))
+                      ((equal op "<=") (cat "try " r ".mobCmp(1, " a ", " b ")"))
+                      ((equal op ">") (cat "try " r ".mobCmp(2, " a ", " b ")"))
+                      ((equal op ">=") (cat "try " r ".mobCmp(3, " a ", " b ")"))
+                      (t ""))))
+         (if (equal call "")
+           (SwErr (p/AM-ERR-VERIFY) (cat "unknown binop: " op))
+           (let* ((fr (fresh-tmp st1))
+                  (st2 (emit-ln (car fr) (cat "let " (cdr fr) ": " r ".AlienVal = " call))))
+             (SwOk st2 (cdr fr))))))))
+
+  ;; Lower MEStrOp to <AppName>Runtime string helpers.
+  (def- lower-strop ((op str) (args (list fe/MirExpr))
+                     (env (list (pair str str))) (st SwSt)) -> SwLow
+    (match (lower-args args env st nil)
+      ((res/Err ep) (SwErr (car ep) (cdr ep)))
+      ((res/Ok pr)
+       (let* ((st1 (car pr))
+              (xs (cdr pr))
+              (r (rt-pfx st1))
+              (call (cond
+                      ((equal op "byte-len") (cat "try " r ".strByteLen(" (nth 0 xs) ")"))
+                      ((equal op "codepoints") (cat "try " r ".strCodepoints(ctx, " (nth 0 xs) ")"))
+                      ((equal op "eq") (cat "try " r ".strEq(ctx, " (nth 0 xs) ", " (nth 1 xs) ")"))
+                      ((equal op "cat") (cat "try " r ".strCat(ctx, " (nth 0 xs) ", " (nth 1 xs) ")"))
+                      ((equal op "slice") (cat "try " r ".strSlice(ctx, " (nth 0 xs) ", " (nth 1 xs) ", " (nth 2 xs) ")"))
+                      ((equal op "from-int") (cat "try " r ".strFromInt(ctx, " (nth 0 xs) ")"))
+                      (t ""))))
+         (if (equal call "")
+           (SwErr (p/AM-ERR-VERIFY) (cat "unknown strop: " op))
+           (let* ((fr (fresh-tmp st1))
+                  (st2 (emit-ln (car fr) (cat "let " (cdr fr) ": " r ".AlienVal = " call))))
+             (SwOk st2 (cdr fr))))))))
+
+  ;; Lower >63-element array incrementally in Swift using O(1) simultaneously-live temps.
+  (def- lower-arr-incr ((es (list fe/MirExpr)) (an str) (env (list (pair str str))) (st SwSt))
+        -> (res/Result SwSt (pair i64 str))
+    (if (null es)
+      (res/Ok st)
+      (let ((st0 (ind+ (emit-ln st "do {"))))
+        (match (lower-expr (car es) env st0 nil)
+          ((SwErr c m) (res/Err (cons c m)))
+          ((SwOk st1 ex)
+           (let* ((st2 (emit-ln st1 (cat an ".append(" ex ")")))
+                  (st3 (emit-ln (ind- st2) "}")))
+             (lower-arr-incr (cdr es) an env st3)))))))
+
+  ;; Lower MEPrim to <AppName>Runtime primitive calls and tag predicates.
+  (def- lower-prim ((op str) (args (list fe/MirExpr))
+                    (env (list (pair str str))) (st SwSt)) -> SwLow
+    (if (and (equal op "vec") (> (len args) 63))
+      (let* ((r (rt-pfx st))
+             (af (fresh-tmp st))
+             (an (cdr af))
+             (st0 (emit-ln (car af) (cat "var " an ": [" r ".AlienVal] = []; " an ".reserveCapacity(" (str (len args)) ")"))))
+        (match (lower-arr-incr args an env st0)
+          ((res/Err ep) (SwErr (car ep) (cdr ep)))
+          ((res/Ok st1)
+           (let* ((fr (fresh-tmp st1))
+                  (st2 (emit-ln (car fr) (cat "let " (cdr fr) ": " r ".AlienVal = try " r ".mkVec(ctx, " an ")"))))
+             (SwOk st2 (cdr fr))))))
+      (match (lower-args args env st nil)
+        ((res/Err ep) (SwErr (car ep) (cdr ep)))
+        ((res/Ok pr)
+         (let* ((st1 (car pr))
+                (xs (cdr pr))
+                (r (rt-pfx st1))
+                (call (cond
+                        ((equal op "cons") (cat "try " r ".mkPair(ctx, " (nth 0 xs) ", " (nth 1 xs) ")"))
+                        ((equal op "car") (cat "try " r ".car(" (nth 0 xs) ")"))
+                        ((equal op "cdr") (cat "try " r ".cdr(" (nth 0 xs) ")"))
+                        ((equal op "nilp") (cat ".boolVal({ if case .nilVal = " (nth 0 xs) " { return true }; return false }())"))
+                        ((equal op "pairp") (cat ".boolVal({ if case .pairVal(_) = " (nth 0 xs) " { return true }; return false }())"))
+                        ((equal op "vecp") (cat ".boolVal({ if case .vecVal(_) = " (nth 0 xs) " { return true }; return false }())"))
+                        ((equal op "strp") (cat ".boolVal({ if case .strVal(_) = " (nth 0 xs) " { return true }; return false }())"))
+                        ((equal op "intp") (cat ".boolVal({ if case .intVal(_) = " (nth 0 xs) " { return true }; return false }())"))
+                        ((equal op "structp") (cat ".boolVal({ if case .structVal(_) = " (nth 0 xs) " { return true }; return false }())"))
+                        ((equal op "vec") (cat "try " r ".mkVec(ctx, [" (join-strs xs ", ") "])"))
+                        ((equal op "vec-len") (cat "try " r ".vecLen(" (nth 0 xs) ")"))
+                        ((equal op "vec-get") (cat "try " r ".vecGet(" (nth 0 xs) ", " (nth 1 xs) ")"))
+                        ((equal op "vec-set") (cat "try " r ".vecSet(ctx, " (nth 0 xs) ", " (nth 1 xs) ", " (nth 2 xs) ")"))
+                        ((equal op "vec-push") (cat "try " r ".vecPush(ctx, " (nth 0 xs) ", " (nth 1 xs) ")"))
+                        ((equal op "vec-slice") (cat "try " r ".vecSlice(ctx, " (nth 0 xs) ", " (nth 1 xs) ", " (nth 2 xs) ")"))
+                        ((equal op "mob-abs") (cat "try " r ".mobAbs(" (nth 0 xs) ")"))
+                        ((equal op "mob-min") (cat "try " r ".mobMin(" (nth 0 xs) ", " (nth 1 xs) ")"))
+                        ((equal op "mob-max") (cat "try " r ".mobMax(" (nth 0 xs) ", " (nth 1 xs) ")"))
+                        ((equal op "mob-clamp") (cat "try " r ".mobClamp(" (nth 0 xs) ", " (nth 1 xs) ", " (nth 2 xs) ")"))
+                        ((equal op "make-effect") (cat "try " r ".mkEffect(ctx, " (nth 0 xs) ", " (nth 1 xs) ")"))
+                        ((equal op "freeze") (cat r ".freeze(" (nth 0 xs) ")"))
+                        (t ""))))
+           (if (equal call "")
+             (SwErr (p/AM-ERR-VERIFY) (cat "unknown prim: " op))
+             (let* ((fr (fresh-tmp st1))
+                    (st2 (emit-ln (car fr) (cat "let " (cdr fr) ": " r ".AlienVal = " call))))
+               (SwOk st2 (cdr fr)))))))))
+
+  ;; Emit metered key comparisons for MECase arms.
+  (def- emit-case-keys ((ks (list i64)) (sn str) (hk str) (idx i64) (st SwSt)) -> SwSt
+    (if (null ks)
+      st
+      (let* ((k (car ks))
+             (st1 (emit-ln st (cat "if " hk " < 0 { try ctx.chargeWork(1); if case .intVal(let _k) = "
+                                   sn ", _k == Swift.Int64(" (str k) ") { " hk " = " (str idx) " } }"))))
+        (emit-case-keys (cdr ks) sn hk idx st1))))
+
+  ;; Emit all MECase arms' key tests in arm order.
+  (def- emit-case-tests ((arms (list fe/MirCaseArm)) (sn str) (hk str) (idx i64) (st SwSt)) -> SwSt
+    (if (null arms)
+      st
+      (emit-case-tests (cdr arms) sn hk (+ idx 1)
+                       (emit-case-keys (fe/mircasearm-keys (car arms)) sn hk idx st))))
+
+  ;; Lower MECase arm dispatch cascade into result var tn.
+  (def- lower-case-arms ((arms (list fe/MirCaseArm)) (def-e fe/MirExpr) (hk str) (idx i64)
+                         (tn str) (env (list (pair str str))) (st SwSt) (in-tail bool) (seen bool)) -> SwLow
+    (if (null arms)
+      (let ((st1 (if seen (ind+ (emit-ln st "else {")) st)))
+        (match (lower-expr def-e env st1 in-tail)
+          ((SwErr c m) (SwErr c m))
+          ((SwOk st2 dex)
+           (let* ((st3 (if in-tail st2 (emit-ln st2 (cat tn " = " dex))))
+                  (st4 (if seen (emit-ln (ind- st3) "}") st3)))
+             (SwOk st4 tn)))))
+      (let* ((pfx (if seen "else if " "if "))
+             (st1 (ind+ (emit-ln st (cat pfx hk " == " (str idx) " {")))))
+        (match (lower-expr (fe/mircasearm-body (car arms)) env st1 in-tail)
+          ((SwErr c m) (SwErr c m))
+          ((SwOk st2 bex)
+           (let* ((st3 (if in-tail st2 (emit-ln st2 (cat tn " = " bex))))
+                  (st4 (emit-ln (ind- st3) "}")))
+             (lower-case-arms (cdr arms) def-e hk (+ idx 1) tn env st4 in-tail t)))))))
+
+  ;; Emit metered tag tests for MEMatch arms up to first wildcard arm.
+  (def- emit-match-tests ((arms (list fe/MirMatchArm)) (tagn str) (hk str) (idx i64) (st SwSt)) -> SwSt
+    (if (or (null arms) (< (fe/mirmatcharm-type-idx (car arms)) 0))
+      st
+      (let* ((arm (car arms))
+             (tag (runtime-tag (fe/mirmatcharm-type-idx arm) (fe/mirmatcharm-ctor-id arm)))
+             (st1 (emit-ln st (cat "if " hk " < 0 { try ctx.chargeWork(1); if " tagn
+                                   " == Swift.UInt32(" (str tag) ") { " hk " = " (str idx) " } }"))))
+        (emit-match-tests (cdr arms) tagn hk (+ idx 1) st1))))
+
+  ;; Bind MEMatch constructor fields to fresh local Swift constants.
+  (def- emit-match-binds ((bvs (list str)) (sn str) (fidx i64)
+                          (env (list (pair str str))) (st SwSt)) -> (pair SwSt (list (pair str str)))
+    (if (null bvs)
+      (cons st env)
+      (let ((v (car bvs)))
+        (if (equal v "_")
+          (emit-match-binds (cdr bvs) sn (+ fidx 1) env st)
+          (let* ((fr (fresh-tmp st))
+                 (cn (cdr fr))
+                 (st1 (emit-ln (car fr) (cat "let " cn " = try " (rt-pfx st) ".structGet(" sn ", " (str fidx) ")")))
+                 (st2 (emit-ln st1 (cat "_ = " cn))))
+            (emit-match-binds (cdr bvs) sn (+ fidx 1) (cons (cons v cn) env) st2))))))
+
+  ;; Lower MEMatch arms into if/else cascade.
+  (def- lower-match-arms ((arms (list fe/MirMatchArm)) (sn str) (hk str) (idx i64)
+                          (tn str) (env (list (pair str str))) (st SwSt) (in-tail bool) (seen bool)) -> SwLow
+    (if (null arms)
+      (let* ((st1 (if seen (ind+ (emit-ln st "else {")) st))
+             (st2 (emit-ln st1 (cat "throw " (rt-pfx st1) ".AlienTrap(" (rt-pfx st1) ".AmStatus.errInvalid)")))
+             (st3 (if seen (emit-ln (ind- st2) "}") st2)))
+        (SwOk st3 tn))
+      (let ((arm (car arms)))
+        (if (< (fe/mirmatcharm-type-idx arm) 0)
+          (let* ((bvs (fe/mirmatcharm-bind-vars arm))
+                 (st1 (if seen (ind+ (emit-ln st "else {")) (ind+ (emit-ln st "do {"))))
+                 (wild (or (null bvs) (equal (car bvs) "_")))
+                 (fr (if wild (cons st1 "") (fresh-tmp st1)))
+                 (st2 (if wild st1 (emit-ln (emit-ln (car fr) (cat "let " (cdr fr) " = " sn)) (cat "_ = " (cdr fr)))))
+                 (env1 (if wild env (cons (cons (car bvs) (cdr fr)) env))))
+            (match (lower-expr (fe/mirmatcharm-body arm) env1 st2 in-tail)
+              ((SwErr c m) (SwErr c m))
+              ((SwOk st3 bex)
+               (let* ((st4 (if in-tail st3 (emit-ln st3 (cat tn " = " bex))))
+                      (st5 (emit-ln (ind- st4) "}")))
+                 (SwOk st5 tn)))))
+          (let* ((pfx (if seen "else if " "if "))
+                 (st1 (ind+ (emit-ln st (cat pfx hk " == " (str idx) " {"))))
+                 (bp (emit-match-binds (fe/mirmatcharm-bind-vars arm) sn 0 env st1)))
+            (match (lower-expr (fe/mirmatcharm-body arm) (cdr bp) (car bp) in-tail)
+              ((SwErr c m) (SwErr c m))
+              ((SwOk st2 bex)
+               (let* ((st3 (if in-tail st2 (emit-ln st2 (cat tn " = " bex))))
+                      (st4 (emit-ln (ind- st3) "}")))
+                 (lower-match-arms (cdr arms) sn hk (+ idx 1) tn env st4 in-tail t)))))))))
+
+  ;; Snapshot non-trivial self-tail args into temps before rebinding params (swap-safe).
+  (def- emit-rebind-stage ((ps (list str)) (vals (list str)) (st SwSt)
+                           (pairs (list (pair str str)))) -> (pair SwSt (list (pair str str)))
+    (if (or (null ps) (null vals))
+      (cons st (reverse pairs))
+      (let ((p (car ps)) (v (car vals)))
+        (if (equal p v)
+          (emit-rebind-stage (cdr ps) (cdr vals) st pairs)
+          (let* ((fr (fresh-tmp st))
+                 (st1 (emit-ln (car fr) (cat "let " (cdr fr) " = " v))))
+            (emit-rebind-stage (cdr ps) (cdr vals) st1 (cons (cons p (cdr fr)) pairs)))))))
+
+  ;; Emit parameter reassignment lines from staged temps.
+  (def- emit-rebind-assigns ((pairs (list (pair str str))) (st SwSt)) -> SwSt
+    (if (null pairs)
+      st
+      (emit-rebind-assigns (cdr pairs)
+                           (emit-ln st (cat (car (car pairs)) " = " (cdr (car pairs)))))))
+
+  ;; Emit swap-safe parallel parameter rebinding for a self-tail loop backedge.
+  (def- emit-rebind-params ((ps (list str)) (vals (list str)) (st SwSt)) -> SwSt
+    (let ((staged (emit-rebind-stage ps vals st nil)))
+      (emit-rebind-assigns (cdr staged) (car staged))))
+
+  ;; Lower MELet sequential bindings.
+  (def- lower-let ((bs (list fe/MirBind)) (body fe/MirExpr)
+                   (env (list (pair str str))) (st SwSt) (in-tail bool)) -> SwLow
+    (if (null bs)
+      (lower-expr body env st in-tail)
+      (let ((b (car bs)))
+        (match (lower-expr (fe/mirbind-val b) env st nil)
+          ((SwErr c m) (SwErr c m))
+          ((SwOk st1 ex)
+           (let* ((fr (fresh-tmp st1))
+                  (cn (cdr fr))
+                  (st2 (emit-ln (emit-ln (car fr) (cat "let " cn ": " (rt-pfx st1) ".AlienVal = " ex)) (cat "_ = " cn))))
+             (lower-let (cdr bs) body (cons (cons (fe/mirbind-name b) cn) env) st2 in-tail)))))))
+
+  ;; Lower MEAnd short-circuit chain.
+  (def- lower-and ((es (list fe/MirExpr)) (env (list (pair str str))) (st SwSt) (tn str)) -> SwLow
+    (if (null (cdr es))
+      (match (lower-expr (car es) env st nil)
+        ((SwErr c m) (SwErr c m))
+        ((SwOk st1 ex) (SwOk (emit-ln st1 (cat tn " = " ex)) tn)))
+      (match (lower-expr (car es) env st nil)
+        ((SwErr c m) (SwErr c m))
+        ((SwOk st1 ex)
+         (let* ((st2 (emit-ln st1 (cat tn " = " ex)))
+                (st3 (ind+ (emit-ln st2 (cat "if " (rt-pfx st2) ".isTruthy(" tn ") {")))))
+           (match (lower-and (cdr es) env st3 tn)
+             ((SwErr c m) (SwErr c m))
+             ((SwOk st4 _) (SwOk (emit-ln (ind- st4) "}") tn))))))))
+
+  ;; Lower MEOr short-circuit chain.
+  (def- lower-or ((es (list fe/MirExpr)) (env (list (pair str str))) (st SwSt) (tn str)) -> SwLow
+    (if (null (cdr es))
+      (match (lower-expr (car es) env st nil)
+        ((SwErr c m) (SwErr c m))
+        ((SwOk st1 ex) (SwOk (emit-ln st1 (cat tn " = " ex)) tn)))
+      (match (lower-expr (car es) env st nil)
+        ((SwErr c m) (SwErr c m))
+        ((SwOk st1 ex)
+         (let* ((st2 (emit-ln st1 (cat tn " = " ex)))
+                (st3 (ind+ (emit-ln st2 (cat "if !" (rt-pfx st2) ".isTruthy(" tn ") {")))))
+           (match (lower-or (cdr es) env st3 tn)
+             ((SwErr c m) (SwErr c m))
+             ((SwOk st4 _) (SwOk (emit-ln (ind- st4) "}") tn))))))))
+
+  ;; Lower MEProgn sequential expressions.
+  (def- lower-progn ((es (list fe/MirExpr)) (env (list (pair str str))) (st SwSt) (in-tail bool)) -> SwLow
+    (let ((nilx (cat (rt-pfx st) ".AlienVal.nilVal")))
+      (cond
+        ((null es) (if in-tail (SwOk (emit-ln st (cat "return " nilx)) nilx) (SwOk st nilx)))
+        ((null (cdr es)) (lower-expr (car es) env st in-tail))
+        (t
+         (match (lower-expr (car es) env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ex)
+            (lower-progn (cdr es) env (emit-ln st1 (cat "_ = " ex)) in-tail)))))))
+
+  ;; Wrap a lowered value expression with `return` when in tail position.
+  (def- finish-val ((st SwSt) (ex str) (in-tail bool)) -> SwLow
+    (if in-tail (SwOk (emit-ln st (cat "return " ex)) ex) (SwOk st ex)))
+
+  ;; Lower MEMkStruct with O(1)-slot incremental builder when > 63 fields.
+  (def- lower-mk-struct ((tidx i64) (cid i64) (args (list fe/MirExpr))
+                         (env (list (pair str str))) (st SwSt) (in-tail bool)) -> SwLow
+    (let ((r (rt-pfx st))
+          (tag (runtime-tag tidx cid)))
+      (if (> (len args) 63)
+        (let* ((af (fresh-tmp st))
+               (an (cdr af))
+               (st0 (emit-ln (car af) (cat "var " an ": [" r ".AlienVal] = []; " an ".reserveCapacity(" (str (len args)) ")"))))
+          (match (lower-arr-incr args an env st0)
+            ((res/Err ep) (SwErr (car ep) (cdr ep)))
+            ((res/Ok st1)
+             (let* ((fr (fresh-tmp st1))
+                    (st2 (emit-ln (car fr) (cat "let " (cdr fr) " = try " r ".mkStruct(ctx, Swift.UInt32("
+                                                (str tag) "), " an ")"))))
+               (finish-val st2 (cdr fr) in-tail)))))
+        (match (lower-args args env st nil)
+          ((res/Err ep) (SwErr (car ep) (cdr ep)))
+          ((res/Ok pr)
+           (let* ((st1 (car pr))
+                  (fr (fresh-tmp st1))
+                  (st2 (emit-ln (car fr) (cat "let " (cdr fr) " = try " r ".mkStruct(ctx, Swift.UInt32("
+                                              (str tag) "), [" (join-strs (cdr pr) ", ") "])"))))
+             (finish-val st2 (cdr fr) in-tail)))))))
+
+  ;; Lower any MirExpr into Swift statements and an AlienVal expression.
+  (def- lower-expr ((e fe/MirExpr) (env (list (pair str str))) (st SwSt) (in-tail bool)) -> SwLow
+    (let ((r (rt-pfx st)))
+      (match e
+        ((fe/MENil) (finish-val st (cat r ".AlienVal.nilVal") in-tail))
+        ((fe/MEBool b) (finish-val st (cat r ".AlienVal.boolVal(" (if b "true)" "false)")) in-tail))
+        ((fe/MEInt v) (finish-val st (cat r ".AlienVal.intVal(Swift.Int64(" (str v) "))") in-tail))
+        ((fe/MEStr s)
+         (let* ((ir (intern-str st s))
+                (ex (cat "ctx.constStr(" (str (cdr ir)) ")")))
+           (finish-val (car ir) ex in-tail)))
+        ((fe/MEVar nm)
+         (let ((hit (env-get env nm)))
+           (if (null hit)
+             (SwErr (p/AM-ERR-VERIFY) (cat "unbound variable: " nm))
+             (finish-val st hit in-tail))))
+        ((fe/MELet bs body) (lower-let bs body env st in-tail))
+        ((fe/MEIf ce te ee)
+         (match (lower-expr ce env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 cex)
+            (let* ((fr (fresh-tmp st1))
+                   (tn (cdr fr))
+                   (st2 (if in-tail (car fr) (emit-ln (car fr) (cat "var " tn ": " r ".AlienVal = .nilVal"))))
+                   (st3 (ind+ (emit-ln st2 (cat "if " r ".isTruthy(" cex ") {")))))
+              (match (lower-expr te env st3 in-tail)
+                ((SwErr c m) (SwErr c m))
+                ((SwOk st4 tex)
+                 (let* ((st5 (if in-tail st4 (emit-ln st4 (cat tn " = " tex))))
+                        (st6 (ind+ (emit-ln (ind- st5) "} else {"))))
+                   (match (lower-expr ee env st6 in-tail)
+                     ((SwErr c m) (SwErr c m))
+                     ((SwOk st7 eex)
+                      (let* ((st8 (if in-tail st7 (emit-ln st7 (cat tn " = " eex))))
+                             (st9 (emit-ln (ind- st8) "}")))
+                        (SwOk st9 tn)))))))))))
+        ((fe/MECase sc arms def-e)
+         (match (lower-expr sc env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 scex)
+            (let* ((f1 (fresh-tmp st1)) (sn (cdr f1))
+                   (f2 (fresh-tmp (car f1))) (tn (cdr f2))
+                   (f3 (fresh-tmp (car f2))) (hk (cdr f3))
+                   (st2 (emit-ln (car f3) (cat "let " sn ": " r ".AlienVal = " scex)))
+                   (st3 (if in-tail st2 (emit-ln st2 (cat "var " tn ": " r ".AlienVal = .nilVal"))))
+                   (st4 (emit-ln st3 (cat "var " hk ": Swift.Int32 = -1")))
+                   (st5 (emit-case-tests arms sn hk 0 st4)))
+              (lower-case-arms arms def-e hk 0 tn env st5 in-tail nil)))))
+        ((fe/MEMatch sc arms)
+         (match (lower-expr sc env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 scex)
+            (let* ((f1 (fresh-tmp st1)) (sn (cdr f1))
+                   (f2 (fresh-tmp (car f1))) (tn (cdr f2))
+                   (f3 (fresh-tmp (car f2))) (tagn (cdr f3))
+                   (f4 (fresh-tmp (car f3))) (hk (cdr f4))
+                   (st2 (emit-ln (car f4) (cat "let " sn ": " r ".AlienVal = " scex)))
+                   (st3 (if in-tail st2 (emit-ln st2 (cat "var " tn ": " r ".AlienVal = .nilVal"))))
+                   (st4 (emit-ln st3 (cat "let " tagn " = try " r ".structTagOf(" sn ")")))
+                   (st5 (emit-ln st4 (cat "var " hk ": Swift.Int32 = -1; _ = " tagn "; _ = " hk)))
+                   (st6 (emit-match-tests arms tagn hk 0 st5)))
+              (lower-match-arms arms sn hk 0 tn env st6 in-tail nil)))))
+        ((fe/MEAnd es)
+         (cond
+           ((null es) (finish-val st (cat r ".AlienVal.boolVal(true)") in-tail))
+           ((null (cdr es)) (lower-expr (car es) env st in-tail))
+           (t
+            (let* ((fr (fresh-tmp st)) (tn (cdr fr))
+                   (st1 (emit-ln (car fr) (cat "var " tn ": " r ".AlienVal = .boolVal(false)"))))
+              (match (lower-and es env st1 tn)
+                ((SwErr c m) (SwErr c m))
+                ((SwOk st2 ex) (finish-val st2 ex in-tail)))))))
+        ((fe/MEOr es)
+         (cond
+           ((null es) (finish-val st (cat r ".AlienVal.nilVal") in-tail))
+           ((null (cdr es)) (lower-expr (car es) env st in-tail))
+           (t
+            (let* ((fr (fresh-tmp st)) (tn (cdr fr))
+                   (st1 (emit-ln (car fr) (cat "var " tn ": " r ".AlienVal = .nilVal"))))
+              (match (lower-or es env st1 tn)
+                ((SwErr c m) (SwErr c m))
+                ((SwOk st2 ex) (finish-val st2 ex in-tail)))))))
+        ((fe/MENot a)
+         (match (lower-expr a env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ax) (finish-val st1 (cat r ".AlienVal.boolVal(!" r ".isTruthy(" ax "))") in-tail))))
+        ((fe/MEProgn es) (lower-progn es env st in-tail))
+        ((fe/MEBinOp op lhs rhs)
+         (match (lower-binop op lhs rhs env st)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ex) (finish-val st1 ex in-tail))))
+        ((fe/MEStrOp op args)
+         (match (lower-strop op args env st)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ex) (finish-val st1 ex in-tail))))
+        ((fe/MEPrim op args)
+         (match (lower-prim op args env st)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ex) (finish-val st1 ex in-tail))))
+        ((fe/MEMkStruct tidx cid args) (lower-mk-struct tidx cid args env st in-tail))
+        ((fe/MEStructGet obj fidx _)
+         (match (lower-expr obj env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ox)
+            (let* ((fr (fresh-tmp st1))
+                   (st2 (emit-ln (car fr) (cat "let " (cdr fr) " = try " r ".structGet(" ox ", " (str fidx) ")"))))
+              (finish-val st2 (cdr fr) in-tail)))))
+        ((fe/MEStructPred obj tidx cid)
+         (match (lower-expr obj env st nil)
+           ((SwErr c m) (SwErr c m))
+           ((SwOk st1 ox)
+            (let* ((fr (fresh-tmp st1))
+                   (st2 (emit-ln (car fr) (cat "let " (cdr fr) " = try " r ".structPred(ctx, " ox
+                                               ", Swift.UInt32(" (str tidx) "), Swift.Int32(" (str cid) "))"))))
+              (finish-val st2 (cdr fr) in-tail)))))
+        ((fe/MEMkVNode k key ps bs ch sty ex)
+         (match (lower-args (list (fe/MEInt k) key ps bs ch sty ex) env st nil)
+           ((res/Err ep) (SwErr (car ep) (cdr ep)))
+           ((res/Ok pr)
+            (let* ((st1 (car pr))
+                   (xs (cdr pr))
+                   (fr (fresh-tmp st1))
+                   (st2 (emit-ln (car fr) (cat "let " (cdr fr) " = try " r ".mkVNode(ctx, "
+                                               (join-strs xs ", ") ")"))))
+              (finish-val st2 (cdr fr) in-tail)))))
+        ((fe/MECall _ fn-idx args _ is-self-tail)
+         (match (lower-args args env st nil)
+           ((res/Err ep) (SwErr (car ep) (cdr ep)))
+           ((res/Ok pr)
+            (let ((st1 (car pr)) (xs (cdr pr)))
+              (if (and in-tail is-self-tail)
+                (let* ((st2 (emit-rebind-params (swst-cur-params st1) xs st1))
+                       (st3 (emit-ln st2 "try ctx.chargeFuel(1); continue")))
+                  (SwOk st3 (cat r ".AlienVal.nilVal")))
+                (let* ((fr (fresh-tmp st1))
+                       (alist (if (null xs) "ctx" (cat "ctx, " (join-strs xs ", "))))
+                       (st2 (emit-ln (car fr) (cat "let " (cdr fr) " = try fn_" (str fn-idx) "(" alist ")"))))
+                  (finish-val st2 (cdr fr) in-tail)))))))
+        ((fe/METrap code)
+         (SwOk (emit-ln st (cat "throw " r ".AlienTrap(Swift.Int32(" (str code) "))")) (cat r ".AlienVal.nilVal"))))))
+
+  ;; Build Swift parameter list and local variable env for a MirFn.
+  (def- build-fn-params ((ps (list fe/MirParam)) (i i64) (r str)
+                         (sigs (list str)) (muts (list str)) (env (list (pair str str))))
+                        -> (pair (list str) (pair (list str) (list (pair str str))))
+    (if (null ps)
+      (cons (reverse sigs) (cons (reverse muts) env))
+      (let* ((p (car ps))
+             (parg (cat "_a" (str i)))
+             (pvar (cat "_p" (str i))))
+        (build-fn-params (cdr ps) (+ i 1) r
+                         (cons (cat "_ " parg ": " r ".AlienVal") sigs)
+                         (cons pvar muts)
+                         (cons (cons (fe/mirparam-name p) pvar) env)))))
+
+  ;; Emit local copies of function parameters at entry (var only if self-tail looped).
+  (def- emit-param-copies ((muts (list str)) (i i64) (use-loop bool) (st SwSt)) -> SwSt
+    (if (null muts)
+      st
+      (let* ((pv (car muts))
+             (kw (if use-loop "var " "let "))
+             (st1 (emit-ln st (cat kw pv " = _a" (str i) "; _ = " pv))))
+        (emit-param-copies (cdr muts) (+ i 1) use-loop st1))))
+
+  ;; Lower one MirFn into a static method inside <AppName>Kernel.
+  (def- lower-one-fn ((f fe/MirFn) (st SwSt)) -> (res/Result SwSt (pair i64 str))
+    (let* ((r (rt-pfx st))
+           (pp (build-fn-params (fe/mirfn-params f) 0 r nil nil nil))
+           (sigs (car pp))
+           (muts (car (cdr pp)))
+           (env (cdr (cdr pp)))
+           (use-loop (has-self-tail? (fe/mirfn-body f)))
+           (sig-args (if (null sigs) (cat "_ ctx: " r ".ExecCtx")
+                       (cat "_ ctx: " r ".ExecCtx, " (join-strs sigs ", "))))
+           (st0 (make-swst (swst-lines st) 1 0 (swst-strs st) muts (swst-app-name st)))
+           (st1 (ind+ (emit-ln st0 (cat "static func fn_" (str (fe/mirfn-fn-idx f))
+                                        "(" sig-args ") throws -> " r ".AlienVal {"))))
+           (st2 (emit-ln st1 "try ctx.enterFn(); defer { ctx.leaveFn() }"))
+           (st3 (emit-param-copies muts 0 use-loop st2))
+           (st4 (if use-loop (ind+ (emit-ln st3 "while true {")) st3)))
+      (match (lower-expr (fe/mirfn-body f) env st4 t)
+        ((SwErr c m) (res/Err (cons c m)))
+        ((SwOk st5 _)
+         (let* ((st6 (if use-loop (emit-ln (ind- st5) "}") st5))
+                (st7 (emit-ln (ind- st6) "}")))
+           (res/Ok st7))))))
+
+  ;; Lower all functions in MirMod sequentially.
+  (def- lower-all-fns ((fns (list fe/MirFn)) (st SwSt)) -> (res/Result SwSt (pair i64 str))
+    (if (null fns)
+      (res/Ok st)
+      (match (lower-one-fn (car fns) st)
+        ((res/Err ep) (res/Err ep))
+        ((res/Ok st1) (lower-all-fns (cdr fns) st1)))))
+
+  ;; Allocate unique collision-free Swift model type names per MirTypeDef index.
+  (def- alloc-swift-tnames ((tds (list fe/MirTypeDef)) (used (list str)) (acc (list (pair i64 str))))
+        -> (list (pair i64 str))
+    (if (null tds)
+      (reverse acc)
+      (let* ((td (car tds))
+             (pr (nc/alloc-unique-name (nc/to-pascal-ident (fe/mirtypedef-name td)) used t)))
+        (alloc-swift-tnames (cdr tds) (cdr pr)
+                            (cons (cons (fe/mirtypedef-type-idx td) (car pr)) acc)))))
+
+  ;; Look up allocated Swift model type name by MIR type-idx.
+  (def- lookup-swift-tname ((tnames (list (pair i64 str))) (idx i64)) -> str
+    (cond
+      ((null tnames) (cat "Type_" (str idx)))
+      ((= (car (car tnames)) idx) (cdr (car tnames)))
+      (t (lookup-swift-tname (cdr tnames) idx))))
+
+  ;; Emit Swift type name for a MirType inside <AppName>Models.
+  (def- swift-model-ty ((ty fe/MirType) (app-name str) (tnames (list (pair i64 str)))) -> str
+    (match ty
+      ((fe/MTNil) "Swift.Void")
+      ((fe/MTBool) "Swift.Bool")
+      ((fe/MTI59) "Swift.Int64")
+      ((fe/MTStr) (cat app-name "Utf8String"))
+      ((fe/MTList et) (cat "[" (swift-model-ty et app-name tnames) "]"))
+      ((fe/MTVec et) (cat "[" (swift-model-ty et app-name tnames) "]"))
+      ((fe/MTPair a b) (cat "(" (swift-model-ty a app-name tnames) ", " (swift-model-ty b app-name tnames) ")"))
+      ((fe/MTRef idx _) (lookup-swift-tname tnames idx))
+      ((fe/MTStyle) (cat app-name "Runtime.AmLayoutStyle"))
+      (_ (cat app-name "Runtime.AlienVal"))))
+
+  ;; Allocate unique camelCase Swift field (name, type) pairs for a struct/class model.
+  (def- alloc-swift-fields ((fs (list fe/MirField)) (app-name str) (tnames (list (pair i64 str)))
+                            (used (list str)) (acc (list (pair str str)))) -> (list (pair str str))
+    (if (null fs)
+      (reverse acc)
+      (let* ((f (car fs))
+             (pr (nc/alloc-unique-name (nc/to-camel-ident (fe/mirfield-name f)) used t))
+             (fty (swift-model-ty (fe/mirfield-ty f) app-name tnames)))
+        (alloc-swift-fields (cdr fs) app-name tnames (cdr pr) (cons (cons (car pr) fty) acc)))))
+
+  ;; Emit stored properties for a Swift model struct or class.
+  (def- emit-swift-field-decls ((fs (list (pair str str))) (acc (list str))) -> (list str)
+    (if (null fs) (reverse acc)
+      (emit-swift-field-decls (cdr fs) (cons (cat "    public let " (car (car fs)) ": " (cdr (car fs))) acc))))
+
+  ;; Emit public init parameter declarations for a Swift model.
+  (def- emit-swift-init-params ((fs (list (pair str str))) (acc (list str))) -> (list str)
+    (if (null fs) (reverse acc)
+      (emit-swift-init-params (cdr fs) (cons (cat (car (car fs)) ": " (cdr (car fs))) acc))))
+
+  ;; Emit self.<field> = <field> assignments for a Swift model init body.
+  (def- emit-swift-init-assigns ((fs (list (pair str str))) (acc (list str))) -> (list str)
+    (if (null fs) (reverse acc)
+      (emit-swift-init-assigns (cdr fs) (cons (cat "      self." (car (car fs)) " = " (car (car fs))) acc))))
+
+  ;; Emit ADT cases for a Swift indirect enum model.
+  (def- emit-swift-cases ((cs (list fe/MirCtor)) (app-name str) (tnames (list (pair i64 str)))
+                          (used (list str)) (acc (list str))) -> (list str)
+    (if (null cs)
+      (reverse acc)
+      (let* ((c (car cs))
+             (pr (nc/alloc-unique-name (nc/to-camel-ident (fe/mirctor-name c)) used t))
+             (cnm (car pr))
+             (ftys (emit-swift-ctor-tys (fe/mirctor-fields c) app-name tnames nil))
+             (ln (if (null ftys) (cat "    case " cnm)
+                   (cat "    case " cnm "(" (join-strs ftys ", ") ")"))))
+        (emit-swift-cases (cdr cs) app-name tnames (cdr pr) (cons ln acc)))))
+
+  ;; Map constructor MirFields to Swift type strings.
+  (def- emit-swift-ctor-tys ((fs (list fe/MirField)) (app-name str) (tnames (list (pair i64 str)))
+                             (acc (list str))) -> (list str)
+    (if (null fs)
+      (reverse acc)
+      (emit-swift-ctor-tys (cdr fs) app-name tnames
+                           (cons (swift-model-ty (fe/mirfield-ty (car fs)) app-name tnames) acc))))
+
+  ;; Emit <AppName>Models declarations for every MirTypeDef (cyclic structs -> final class with init).
+  (def- emit-swift-models-loop ((tds (list fe/MirTypeDef)) (tnames (list (pair i64 str)))
+                                (cyclic (list i64)) (app-name str) (acc (list str))) -> (list str)
+    (if (null tds)
+      (reverse acc)
+      (let* ((td (car tds))
+             (tidx (fe/mirtypedef-type-idx td))
+             (tnm (lookup-swift-tname tnames tidx))
+             (decl
+               (if (fe/mirtypedef-is-adt td)
+                 (let ((cs (emit-swift-cases (fe/mirtypedef-ctors td) app-name tnames nil nil)))
+                   (cat "  public indirect enum " tnm ": @unchecked Swift.Sendable {\n"
+                        (join-strs cs "\n") "\n  }"))
+                 (let* ((is-cyc (nc/int-in-list? tidx cyclic))
+                        (kw (if is-cyc "public final class " "public struct "))
+                        (fps (alloc-swift-fields (fe/mirtypedef-fields td) app-name tnames nil nil))
+                        (flns (emit-swift-field-decls fps nil))
+                        (ipms (emit-swift-init-params fps nil))
+                        (iasg (emit-swift-init-assigns fps nil))
+                        (init-blk (if (null fps)
+                                    "    public init() {}"
+                                    (cat "    public init(" (join-strs ipms ", ") ") {\n"
+                                         (join-strs iasg "\n") "\n    }"))))
+                   (cat "  " kw tnm ": @unchecked Swift.Sendable {\n"
+                        (if (null flns) "" (cat (join-strs flns "\n") "\n"))
+                        init-blk "\n  }")))))
+        (emit-swift-models-loop (cdr tds) tnames cyclic app-name (cons decl acc)))))
+
+  ;; Emit the <AppName>Models namespace.
+  (def- emit-swift-models ((m fe/MirMod) (app-name str)) -> str
+    (let* ((tds (fe/mirmod-types m))
+           (reserved (list (cat app-name "Runtime") (cat app-name "Models")
+                           (cat app-name "Kernel") (cat app-name "Store")
+                           (cat app-name "RootView") (cat app-name "Utf8String")
+                           (cat app-name "ParityMain") "AlienVal" "AlienTrap"
+                           "ExecCtx" "Utf8String" "AmLayoutStyle" "AlienVNode"))
+           (tnames (alloc-swift-tnames tds reserved nil))
+           (cyclic (nc/detect-cyclic-types tds))
+           (decls (emit-swift-models-loop tds tnames cyclic app-name nil)))
+      (cat "\npublic enum " app-name "Models {\n"
+           (join-strs decls "\n")
+           "\n}\n")))
+
+  ;; Take up to n strings from xs, returning (taken . rest).
+  (def- take-strs ((xs (list str)) (n i64) (acc (list str))) -> (pair (list str) (list str))
+    (if (or (null xs) (fx<= n 0))
+      (cons (reverse acc) xs)
+      (take-strs (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+  ;; Emit append statements for one Swift string-pool initializer chunk.
+  (def- emit-sw-str-appends ((ss (list str)) (r str) (acc (list str))) -> str
+    (if (null ss)
+      (bytes-concat (reverse acc))
+      (emit-sw-str-appends (cdr ss) r
+                           (cons (cat "    a.append(" r ".AlienBytes(" r ".hexToBytes(\""
+                                      (nc/bytes-to-hex-str (car ss)) "\")))\n") acc))))
+
+  ;; Emit chunked Swift string-pool helper functions (<= 64 strings per helper) to bound swiftc type-checker time.
+  (def- emit-sw-str-chunks ((ss (list str)) (cidx i64) (r str)
+                            (helpers (list str)) (calls (list str))) -> (pair (list str) (list str))
+    (if (null ss)
+      (cons (reverse helpers) (reverse calls))
+      (let* ((sp (take-strs ss 64 nil))
+             (body (emit-sw-str-appends (car sp) r nil))
+             (fn-nm (cat "initStrChunk_" (str cidx)))
+             (h (cat "  private static func " fn-nm "(_ a: inout [" r ".AlienBytes]) {\n" body "  }\n")))
+        (emit-sw-str-chunks (cdr sp) (fx+ cidx 1) r
+                            (cons h helpers)
+                            (cons (cat "    " fn-nm "(&a)") calls)))))
+
+  ;; Emit hex string pool initializer entries for small <AppName>Kernel pools.
+  (def- emit-str-pool-entries ((ss (list str)) (r str) (acc (list str))) -> (list str)
+    (if (null ss)
+      (reverse acc)
+      (emit-str-pool-entries (cdr ss) r
+                             (cons (cat "    " r ".AlienBytes(" r ".hexToBytes(\""
+                                        (nc/bytes-to-hex-str (car ss)) "\"))") acc))))
+
+  ;; Emit <AppName>Kernel metadata, string pool, hooks, and lowered functions.
+  (def- emit-swift-kernel ((m fe/MirMod) (opts nc/SwiftEmitOpts) (st SwSt)) -> str
+    (let* ((app-name (nc/swiftemitopts-app-name opts))
+           (r (cat app-name "Runtime"))
+           (desc-hex (nc/bytes-to-hex-str (fe/mirmod-schema-desc m)))
+           (sh-hex (nc/u64-le-hex-str (fe/mirmod-schema-hash-bytes m)))
+           (pool-strs (reverse (swstrpool-items (swst-strs st))))
+           (pool-len (swstrpool-count (swst-strs st)))
+           (chunked (fx> pool-len 128))
+           (pool-block
+            (if chunked
+              (let ((sc (emit-sw-str-chunks pool-strs 0 r nil nil)))
+                (cat (bytes-concat (car sc))
+                     "  public static let strPool: [" r ".AlienBytes] = {\n"
+                     "    var a: [" r ".AlienBytes] = []; a.reserveCapacity(" (str pool-len) ")\n"
+                     (join-strs (cdr sc) "\n")
+                     "\n    return a\n  }()\n"))
+              (cat "  public static let strPool: [" r ".AlienBytes] = [\n"
+                   (join-strs (emit-str-pool-entries pool-strs r nil) ",\n")
+                   "\n  ]\n")))
+           (mig-idx (fe/mirmod-entry-migrate m))
+           (row-idx (fe/mirmod-entry-render-row m))
+           (has-mig (not (= mig-idx 65535)))
+           (has-row (not (= row-idx 65535)))
+           (mig-fn (if has-mig (cat "{ ctx, a, h in try fn_" (str mig-idx) "(ctx, a, h) }") "nil"))
+           (row-fn (if has-row (cat "{ ctx, s, lid, ri in try fn_" (str row-idx)
+                                    "(ctx, s, .intVal(lid), .intVal(ri)) }") "nil"))
+           (fn-code (join-strs (reverse (swst-lines st)) "\n")))
+      (cat "\npublic enum " app-name "Kernel {\n"
+           "  public static let schemaDesc: [Swift.UInt8] = " r ".hexToBytes(\"" desc-hex "\")\n"
+           "  public static let schemaHash: Swift.UInt64 = 0x" sh-hex "\n"
+           pool-block
+           "  public static func defaultHooks() -> " r ".KernelHooks {\n"
+           "    " r ".KernelHooks(\n"
+           "      profile: Swift.Int32(" (str (nc/swiftemitopts-profile opts)) "),\n"
+           "      policyMask: Swift.UInt32(" (str (nc/swiftemitopts-host-policy-mask opts)) "),\n"
+           "      moduleCapMask: Swift.UInt32(" (str (fe/mirmod-cap-mask m)) "),\n"
+           "      schemaDesc: schemaDesc,\n"
+           "      schemaHash: schemaHash,\n"
+           "      strPool: strPool,\n"
+           "      hasMigrate: " (if has-mig "true" "false") ",\n"
+           "      hasRenderRow: " (if has-row "true" "false") ",\n"
+           "      fnInit: { ctx in try fn_" (str (fe/mirmod-entry-init m)) "(ctx) },\n"
+           "      fnUpdate: { ctx, s, e in try fn_" (str (fe/mirmod-entry-update m)) "(ctx, s, e) },\n"
+           "      fnView: { ctx, s in try fn_" (str (fe/mirmod-entry-view m)) "(ctx, s) },\n"
+           "      fnMigrate: " mig-fn ",\n"
+           "      fnRenderRow: " row-fn "\n"
+           "    )\n"
+           "  }\n\n"
+           fn-code "\n}\n")))
+
+  ;; Emit standalone headless CLI entrypoint for ATOB v2 parity testing.
+  (def- emit-swift-parity-main ((app-name str)) -> str
+    (let ((r (cat app-name "Runtime")))
+      (cat "
+public enum " app-name "ParityMain {
+  private static func readAllBytes(_ path: Swift.String) -> [Swift.UInt8]? {
+    guard let fp = fopen(path, \"rb\") else { return nil }
+    defer { fclose(fp) }
+    var out: [Swift.UInt8] = []
+    var buf = [Swift.UInt8](repeating: 0, count: 65536)
+    while true {
+      let n = fread(&buf, 1, buf.count, fp)
+      if n > 0 { out.append(contentsOf: buf[0..<n]) }
+      if n < buf.count { break }
+    }
+    return out
+  }
+  private static func writeAllBytes(_ path: Swift.String, _ data: [Swift.UInt8]) -> Swift.Bool {
+    guard let fp = fopen(path, \"wb\") else { return false }
+    defer { fclose(fp) }
+    if data.isEmpty { return true }
+    let written = data.withUnsafeBufferPointer { ptr -> Swift.Int in
+      guard let base = ptr.baseAddress else { return 0 }
+      return fwrite(base, 1, data.count, fp)
+    }
+    return written == data.count
+  }
+  public static func runMain() {
+    let args = Swift.CommandLine.arguments
+    let hooks = " app-name "Kernel.defaultHooks()
+    if args.count == 2 && args[1] == \"--self-test\" {
+      let sess = " r ".HeadlessSession(hooks)
+      let b = " r ".ByteBuf(cap: 128)
+      let hasInsets = hooks.profile != 0
+      _ = try? b.put([65, 77, 69, 86]); _ = try? b.u16(1); _ = try? b.u16(0)
+      _ = try? b.u32(0); _ = try? b.u32(0); _ = try? b.u32(hasInsets ? 2 : 1)
+      _ = try? b.u8(1); _ = try? b.u8(0); _ = try? b.u16(0)
+      _ = try? b.u32(0); _ = try? b.u32(0); _ = try? b.u32(1)
+      _ = try? b.i64(32); _ = try? b.i32(6240); _ = try? b.i32(13504)
+      _ = try? b.u32(944); _ = try? b.u32(544); _ = try? b.u32(1)
+      if hasInsets {
+        _ = try? b.u8(13); _ = try? b.u8(0); _ = try? b.u16(0)
+        _ = try? b.u32(0); _ = try? b.u32(0); _ = try? b.u32(1)
+        _ = try? b.i64(0); _ = try? b.i32(0); _ = try? b.i32(0)
+        _ = try? b.u32(0); _ = try? b.u32(0); _ = try? b.u32(1)
+      }
+      let (rc, _) = sess.stepAmev(b.bytes)
+      if rc != 0 { Swift.print(\"SELF_TEST_FAIL rc=\\(rc)\"); exit(1) }
+      Swift.print(\"SELF_TEST_OK " app-name "\")
+      return
+    }
+    if args.count != 3 {
+      Swift.print(\"usage: " app-name " --self-test | <in.atsc> <out.atob>\")
+      exit(2)
+    }
+    guard let sc = readAllBytes(args[1]) else { exit(1) }
+    do {
+      let atob = try " r ".runAtscScript(hooks, sc)
+      if !writeAllBytes(args[2], atob) { exit(1) }
+    } catch { exit(1) }
+  }
+}
+" app-name "ParityMain.runMain()
+")))
+
+  ;; Lower a validated MirMod into a complete standalone Swift 6 source string.
+  (def aot-emit-swift ((m fe/MirMod) (opts nc/SwiftEmitOpts)) -> SwiftResult
+    (let ((app-name (nc/swiftemitopts-app-name opts)))
+      (match (nc/validate-app-name app-name)
+        ((nc/ValErr c msg) (SwiftErr c msg))
+        ((nc/ValOk)
+         (match (nc/validate-mir-mod m (nc/swiftemitopts-profile opts)
+                                     (nc/swiftemitopts-host-policy-mask opts))
+           ((nc/ValErr c msg) (SwiftErr c msg))
+           ((nc/ValOk)
+            (let ((init-st (make-swst nil 1 0 (empty-sw-pool) nil app-name)))
+              (match (lower-all-fns (fe/mirmod-fns m) init-st)
+                ((res/Err ep) (SwiftErr (car ep) (cdr ep)))
+                ((res/Ok st-done)
+                 (let* ((hdr (cat "// Generated by AlienTouch Backend #5 (Swift 6 + SwiftUI)\n"
+                                  "// Standalone zero-Alien-runtime native source for " app-name "\n"))
+                        (core-src (rt/emit-swift-rt-core app-name))
+                        (wire-src (wr/emit-swift-wire app-name))
+                        (mod-src (emit-swift-models m app-name))
+                        (kern-src (emit-swift-kernel m opts st-done))
+                        (ui-src (if (nc/swiftemitopts-include-ui opts) (ui/emit-swift-ui app-name) ""))
+                        (main-src (if (nc/swiftemitopts-include-parity-main opts)
+                                    (emit-swift-parity-main app-name) "")))
+                   (SwiftOk (bytes-concat (list hdr core-src wire-src mod-src kern-src ui-src main-src)))))))))))))
+
+  ;; Compile AlienTouch Pure Profile source text directly into standalone Swift 6.
+  (def aot-compile-swift-src ((src str) (opts nc/SwiftEmitOpts)) -> SwiftResult
+    (let ((fr (fe/fe-compile src)))
+      (if (fe/fe-err? fr)
+        (SwiftErr (fe/fe-err-code fr) (fe/fe-err-msg fr))
+        (aot-emit-swift (fe/fe-ok-mir fr) opts)))))

@@ -1,0 +1,1468 @@
+;;; lib/touch/aot_native_common.aln -- Shared pure validation, constant table,
+;;; identifier allocation, Tarjan SCC cycle detection, AMSD v1 verification,
+;;; and literal-pool helpers for AlienTouch native Swift 6 and Kotlin emitters.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_native_common
+  (import touch.proto_ids :as p)
+  (import touch.fe :as fe)
+  (import touch.fe_sexpr :as sx)
+  (import result :as res)
+  (export AM-EFFECT-BUF-BYTES AM-TREE-SNAPSHOT-BYTES AM-PATCH-BUF-BYTES
+          AM-STR-MAX-BYTES AM-MAX-FUEL-INSTR AM-MAX-WORK-UNITS
+          AM-AMST-MAX-DEPTH AM-AMST-MAX-NODES AM-AMST-MAX-BYTES
+          AM-PENDING-ASYNC-MAX AM-EVENT-TYPE-ID AM-EVENT-FIELD-COUNT
+          AM-EFFECT-TYPE-ID AM-USER-TYPE-ID-MAX AM-AMST-TYPE-ID
+          AM-BC-MAX-CONSTS AM-BC-MAX-STRS AM-BC-MAX-STR-POOL
+          AM-BC-MAX-FNS AM-BC-MAX-CODE-WORDS AM-BC-MAX-LOCALS
+          AM-BC-MAX-ARITY AM-ROLLOVER-LIMIT AM-MAX-PATCH-OPS
+          AM-NATIVE-PEAK-SLOTS AM-VALIDATOR-MAX-DEPTH
+          AtobExtract AtobOk AtobErr extract-atob-v2
+          atob-rd-u16 atob-rd-u32 atob-skip-turn atob-turn-main-pos atob-find-kind
+          parse-java-major-version
+          SwiftEmitOpts make-swiftemitopts swiftemitopts-app-name
+          swiftemitopts-include-ui swiftemitopts-include-parity-main
+          swiftemitopts-profile swiftemitopts-host-policy-mask
+          default-swift-opts
+          KotlinEmitOpts make-kotlinemitopts kotlinemitopts-app-name
+          kotlinemitopts-package-name kotlinemitopts-include-ui
+          kotlinemitopts-include-parity-main kotlinemitopts-profile
+          kotlinemitopts-host-policy-mask default-kotlin-opts
+          ValRes ValOk ValErr
+          validate-app-name validate-package-name validate-mir-mod
+          utf8-valid? encode-amsd-desc
+          detect-cyclic-types int-in-list? str-in-list?
+          to-pascal-ident to-camel-ident alloc-unique-name
+          swift-reserved? kotlin-reserved? escape-swift-str escape-kotlin-str
+          bytes-to-u8-csv bytes-to-hex-str u64-le-from-bytes u64-le-hex-str
+          fn-peak-slots)
+
+  ;; ---------------------------------------------------------------------------
+  ;; Runtime, wire, and admission constants verified against C headers in Wave 2
+  ;; ---------------------------------------------------------------------------
+
+  ;; Maximum AMEF effect buffer size under AM_SLAB_MAX (am_protocol.h:317).
+  (def AM-EFFECT-BUF-BYTES () -> i64 262144)
+  ;; Maximum tree snapshot bytes under AM_SLAB_MAX (am_protocol.h:319).
+  (def AM-TREE-SNAPSHOT-BYTES () -> i64 6291456)
+  ;; Maximum AMBP patch buffer bytes under AM_SLAB_MAX (am_protocol.h:316).
+  (def AM-PATCH-BUF-BYTES () -> i64 4194304)
+  ;; Maximum wire/literal string byte length (am_protocol.h:323).
+  (def AM-STR-MAX-BYTES () -> i64 65535)
+  ;; Maximum per-turn instruction fuel budget (am_protocol.h:330).
+  (def AM-MAX-FUEL-INSTR () -> i64 500000)
+  ;; Maximum per-turn work units budget (am_protocol.h:331).
+  (def AM-MAX-WORK-UNITS () -> i64 1000000)
+  ;; Maximum AMST v1 nesting depth (am_protocol.h:334).
+  (def AM-AMST-MAX-DEPTH () -> i64 64)
+  ;; Maximum AMST v1 visited/decoded nodes (am_protocol.h:335).
+  (def AM-AMST-MAX-NODES () -> i64 100000)
+  ;; Maximum AMST v1 encoded byte length (am_protocol.h:336).
+  (def AM-AMST-MAX-BYTES () -> i64 4194304)
+  ;; Maximum live pending async effects (am_runtime.h:61).
+  (def AM-PENDING-ASYNC-MAX () -> i64 256)
+  ;; Reserved runtime struct type ID for Event (am_val.h:25).
+  (def AM-EVENT-TYPE-ID () -> i64 32000)
+  ;; Fixed field count for Event structs (am_val.h:26).
+  (def AM-EVENT-FIELD-COUNT () -> i64 8)
+  ;; Reserved runtime struct type ID for Effect (am_val.h:28).
+  (def AM-EFFECT-TYPE-ID () -> i64 32256)
+  ;; Maximum user schema type ID count (am_val.h:30).
+  (def AM-USER-TYPE-ID-MAX () -> i64 28672)
+  ;; Reserved runtime struct type ID for AmstVal (am_bc_spec.h:246).
+  (def AM-AMST-TYPE-ID () -> i64 32512)
+  ;; Maximum AMBC constant table entries (am_bc_spec.h:20).
+  (def AM-BC-MAX-CONSTS () -> i64 65536)
+  ;; Maximum AMBC string table entries (am_bc_spec.h:21).
+  (def AM-BC-MAX-STRS () -> i64 65536)
+  ;; Maximum AMBC string pool bytes (am_bc_spec.h:22).
+  (def AM-BC-MAX-STR-POOL () -> i64 2097152)
+  ;; Maximum AMBC function count (am_bc_spec.h:23).
+  (def AM-BC-MAX-FNS () -> i64 4096)
+  ;; Maximum AMBC code words (am_bc_spec.h:24).
+  (def AM-BC-MAX-CODE-WORDS () -> i64 524288)
+  ;; Maximum AMBC register slots per function (am_bc_spec.h:24).
+  (def AM-BC-MAX-LOCALS () -> i64 64)
+  ;; Maximum function parameter arity (am_bc_spec.h:25).
+  (def AM-BC-MAX-ARITY () -> i64 16)
+  ;; Epoch/revision rollover guard limit 0xFFFFFF00 (am_protocol.h).
+  (def AM-ROLLOVER-LIMIT () -> i64 4294967040)
+  ;; Maximum patch operations per frame (am_protocol.h).
+  (def AM-MAX-PATCH-OPS () -> i64 65536)
+  ;; Native emitter peak simultaneously-live temporary/local slot ceiling.
+  (def AM-NATIVE-PEAK-SLOTS () -> i64 256)
+  ;; Direct-MIR validator AST recursion depth ceiling.
+  (def AM-VALIDATOR-MAX-DEPTH () -> i64 1024)
+
+  ;; ---------------------------------------------------------------------------
+  ;; Public emission options & validation result ADT
+  ;; ---------------------------------------------------------------------------
+
+  ;; Configuration options for Swift 6 + SwiftUI native source emission.
+  (struct SwiftEmitOpts
+    (app-name str)
+    (include-ui bool)
+    (include-parity-main bool)
+    (profile i64)
+    (host-policy-mask i64))
+
+  ;; Construct default SwiftEmitOpts for an application name and capability mask.
+  (def default-swift-opts ((app-name str) (cap-mask i64)) -> SwiftEmitOpts
+    (make-swiftemitopts app-name t nil (p/AM-PROFILE-UI-V1) cap-mask))
+
+  ;; Configuration options for Kotlin + Jetpack Compose native source emission.
+  (struct KotlinEmitOpts
+    (app-name str)
+    (package-name str)
+    (include-ui bool)
+    (include-parity-main bool)
+    (profile i64)
+    (host-policy-mask i64))
+
+  ;; Construct default KotlinEmitOpts for an application name, package, and cap mask.
+  (def default-kotlin-opts ((app-name str) (pkg str) (cap-mask i64)) -> KotlinEmitOpts
+    (make-kotlinemitopts app-name pkg t nil (p/AM-PROFILE-UI-V1) cap-mask))
+
+  ;; Validation outcome returning either success or an AmStatus code + diagnostic.
+  (data ValRes
+    (ValOk)
+    (ValErr (code i64) (msg str)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; List & UTF-8 utility helpers
+  ;; ---------------------------------------------------------------------------
+
+  ;; True iff integer x appears in xs.
+  (def int-in-list? ((x i64) (xs (list i64))) -> bool
+    (cond
+      ((null xs) nil)
+      ((fx= x (car xs)) t)
+      (t (int-in-list? x (cdr xs)))))
+
+  ;; True iff string s appears in xs.
+  (def str-in-list? ((s str) (xs (list str))) -> bool
+    (cond
+      ((null xs) nil)
+      ((equal s (car xs)) t)
+      (t (str-in-list? s (cdr xs)))))
+
+  ;; True iff byte b is a valid UTF-8 continuation byte 0x80..0xBF.
+  (def- utf8-cont? ((b i64)) -> bool
+    (fx= (fxand b 192) 128))
+
+  ;; Strict RFC 3629 UTF-8 byte sequence loop matching ext/touch/core/am_mem.h.
+  (def- utf8-valid-loop ((s str) (i i64) (n i64)) -> bool
+    (if (fx>= i n)
+      t
+      (let ((b0 (byte s i)))
+        (cond
+          ((fx< b0 128) (utf8-valid-loop s (fx+ i 1) n))
+          ((and (fx>= b0 194) (fx<= b0 223))
+           (if (and (fx< (fx+ i 1) n) (utf8-cont? (byte s (fx+ i 1))))
+             (utf8-valid-loop s (fx+ i 2) n)
+             nil))
+          ((and (fx>= b0 224) (fx<= b0 239))
+           (if (fx>= (fx+ i 2) n)
+             nil
+             (let ((b1 (byte s (fx+ i 1)))
+                   (b2 (byte s (fx+ i 2))))
+               (cond
+                 ((not (and (utf8-cont? b1) (utf8-cont? b2))) nil)
+                 ((and (fx= b0 224) (fx< b1 160)) nil)
+                 ((and (fx= b0 237) (fx>= b1 160)) nil)
+                 (t (utf8-valid-loop s (fx+ i 3) n))))))
+          ((and (fx>= b0 240) (fx<= b0 244))
+           (if (fx>= (fx+ i 3) n)
+             nil
+             (let ((b1 (byte s (fx+ i 1)))
+                   (b2 (byte s (fx+ i 2)))
+                   (b3 (byte s (fx+ i 3))))
+               (cond
+                 ((not (and (utf8-cont? b1) (utf8-cont? b2) (utf8-cont? b3))) nil)
+                 ((and (fx= b0 240) (fx< b1 144)) nil)
+                 ((and (fx= b0 244) (fx>= b1 144)) nil)
+                 (t (utf8-valid-loop s (fx+ i 4) n))))))
+          (t nil)))))
+
+  ;; True iff s is a valid RFC 3629 UTF-8 byte sequence.
+  (def utf8-valid? ((s str)) -> bool
+    (utf8-valid-loop s 0 (len s)))
+
+  ;; Decode an 8-byte little-endian unsigned 64-bit integer from s.
+  (def u64-le-from-bytes ((s str)) -> i64
+    (if (fx< (len s) 8)
+      0
+      (fxor (byte s 0)
+            (fxor (fxshl (byte s 1) 8)
+                  (fxor (fxshl (byte s 2) 16)
+                        (fxor (fxshl (byte s 3) 24)
+                              (fxor (fxshl (byte s 4) 32)
+                                    (fxor (fxshl (byte s 5) 40)
+                                          (fxor (fxshl (byte s 6) 48)
+                                                (fxshl (byte s 7) 56))))))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Reserved keyword & collision tables (Swift, Kotlin, Java, frameworks)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Return list of Swift hard and contextual keywords plus runtime/framework collisions.
+  (def- swift-reserved-words () -> (list str)
+    (list "associatedtype" "class" "deinit" "enum" "extension" "fileprivate" "func"
+          "import" "init" "inout" "internal" "let" "open" "operator" "private"
+          "precedencegroup" "protocol" "public" "rethrows" "static" "struct"
+          "subscript" "typealias" "var" "break" "case" "catch" "continue"
+          "default" "defer" "do" "else" "fallthrough" "for" "guard" "if" "in"
+          "repeat" "return" "throw" "switch" "where" "while" "as" "false" "is"
+          "nil" "self" "Self" "super" "throws" "true" "try" "Any" "Type"
+          "Protocol" "actor" "async" "await" "some" "any" "borrowing" "consuming"
+          "nonisolated" "isolated" "sending" "Swift" "SwiftUI" "Foundation"
+          "State" "View" "Text" "Button" "Image" "Color" "List" "Pair" "String"
+          "Error" "Result" "Unit" "Int" "Int64" "UInt8" "UInt32" "UInt64" "Bool"
+          "Double" "Array" "Set" "Dictionary" "Optional" "Sendable" "Equatable"
+          "Hashable" "Identifiable" "Observable" "MainActor" "Spacer" "VStack"
+          "HStack" "ZStack" "ScrollView" "TextField" "Toggle"
+          "AlienVal" "AlienVNode" "AlienBytes" "AlienUtf8String" "AlienList"
+          "AlienPair" "AlienVec" "AlienStruct" "RevisionSnapshot" "AmStatus"))
+
+  ;; Return list of Kotlin hard/soft keywords, Java reserved keywords, and collisions.
+  (def- kotlin-reserved-words () -> (list str)
+    (list "as" "break" "class" "continue" "do" "else" "false" "for" "fun" "if"
+          "in" "interface" "is" "null" "object" "package" "return" "super"
+          "this" "throw" "true" "try" "typealias" "typeof" "val" "var" "when"
+          "while" "by" "catch" "constructor" "delegate" "dynamic" "field" "file"
+          "finally" "get" "import" "init" "param" "property" "receiver" "set"
+          "setparam" "value" "where" "abstract" "actual" "annotation" "companion"
+          "const" "crossinline" "data" "enum" "expect" "external" "final"
+          "infix" "inline" "inner" "internal" "lateinit" "noinline" "open"
+          "operator" "out" "override" "private" "protected" "public" "reified"
+          "sealed" "suspend" "tailrec" "vararg" "it"
+          "assert" "boolean" "byte" "case" "char" "default" "double" "extends"
+          "float" "goto" "implements" "instanceof" "int" "long" "native" "new"
+          "short" "static" "strictfp" "switch" "synchronized" "throws"
+          "transient" "void" "volatile" "yield" "record" "permits" "non"
+          "equals" "hashCode" "toString" "copy" "component1" "component2"
+          "Kotlin" "Android" "State" "View" "Text" "Button" "Image" "Color"
+          "List" "Pair" "String" "Error" "Result" "Any" "Unit" "Long" "Int"
+          "Boolean" "ByteArray" "Array" "MutableList" "Map" "Set" "Spacer"
+          "Box" "Column" "Row" "LazyColumn" "Switch" "OutlinedTextField"
+          "AlienVal" "AlienVNode" "AlienBytes" "AlienUtf8String" "AlienList"
+          "AlienPair" "AlienVec" "AlienStruct" "RevisionSnapshot" "AmStatus"))
+
+  ;; True iff s is a reserved Swift keyword or runtime/framework collision.
+  (def swift-reserved? ((s str)) -> bool
+    (str-in-list? s (swift-reserved-words)))
+
+  ;; True iff s is a reserved Kotlin/Java keyword or runtime/framework collision.
+  (def kotlin-reserved? ((s str)) -> bool
+    (str-in-list? s (kotlin-reserved-words)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; App-name and package-name validation (fail closed -> AM_ERR_INVALID = -1)
+  ;; ---------------------------------------------------------------------------
+
+  ;; True iff byte b is ASCII letter A..Z or a..z.
+  (def- ascii-alpha? ((b i64)) -> bool
+    (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))))
+
+  ;; True iff byte b is ASCII alphanumeric A..Z, a..z, or 0..9.
+  (def- ascii-alnum? ((b i64)) -> bool
+    (or (ascii-alpha? b) (and (fx>= b 48) (fx<= b 57))))
+
+  ;; True iff byte b is lowercase ASCII a..z.
+  (def- ascii-lower-alpha? ((b i64)) -> bool
+    (and (fx>= b 97) (fx<= b 122)))
+
+  ;; True iff byte b is lowercase ASCII a..z, 0..9, or '_'.
+  (def- pkg-seg-body? ((b i64)) -> bool
+    (or (ascii-lower-alpha? b) (and (fx>= b 48) (fx<= b 57)) (fx= b 95)))
+
+  ;; Loop checking bytes s[i..n) are ASCII alphanumeric.
+  (def- app-name-chars-ok? ((s str) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((ascii-alnum? (byte s i)) (app-name-chars-ok? s (fx+ i 1) n))
+      (t nil)))
+
+  ;; Validate --app-name: 1..64 ASCII ^[A-Za-z][A-Za-z0-9]{0,63}$, non-reserved.
+  (def validate-app-name ((s str)) -> ValRes
+    (let ((n (len s)))
+      (cond
+        ((or (fx<= n 0) (fx> n 64))
+         (ValErr (p/AM-ERR-INVALID) "app-name must be 1..64 ASCII characters"))
+        ((not (ascii-alpha? (byte s 0)))
+         (ValErr (p/AM-ERR-INVALID) "app-name must start with an ASCII letter"))
+        ((not (app-name-chars-ok? s 1 n))
+         (ValErr (p/AM-ERR-INVALID) "app-name must contain only ASCII letters and digits"))
+        ((or (swift-reserved? s) (kotlin-reserved? s)
+             (swift-reserved? (sx/ascii-lower s)) (kotlin-reserved? (sx/ascii-lower s)))
+         (ValErr (p/AM-ERR-INVALID) (cat "app-name collides with reserved identifier: " s)))
+        (t (ValOk)))))
+
+  ;; Split s on '.' bytes into a list of non-empty/empty segments.
+  (def- split-dot-loop ((s str) (i i64) (start i64) (n i64) (acc (list str))) -> (list str)
+    (cond
+      ((fx>= i n) (reverse (cons (sub s start n) acc)))
+      ((fx= (byte s i) 46)
+       (split-dot-loop s (fx+ i 1) (fx+ i 1) n (cons (sub s start i) acc)))
+      (t (split-dot-loop s (fx+ i 1) start n acc))))
+
+  ;; Check body bytes of a package segment s[i..n) are [a-z0-9_].
+  (def- pkg-seg-chars-ok? ((s str) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((pkg-seg-body? (byte s i)) (pkg-seg-chars-ok? s (fx+ i 1) n))
+      (t nil)))
+
+  ;; Validate every segment of a Kotlin/JVM package name.
+  (def- validate-pkg-segs ((segs (list str)) (is-first bool)) -> ValRes
+    (if (null segs)
+      (ValOk)
+      (let* ((seg (car segs))
+             (n (len seg)))
+        (cond
+          ((or (fx<= n 0) (fx> n 64))
+           (ValErr (p/AM-ERR-INVALID) "package segment must be 1..64 ASCII characters"))
+          ((not (ascii-lower-alpha? (byte seg 0)))
+           (ValErr (p/AM-ERR-INVALID) (cat "package segment must start with a..z: " seg)))
+          ((not (pkg-seg-chars-ok? seg 1 n))
+           (ValErr (p/AM-ERR-INVALID) (cat "invalid character in package segment: " seg)))
+          ((and is-first (or (equal seg "java") (equal seg "kotlin")))
+           (ValErr (p/AM-ERR-INVALID)
+                   (cat "prohibited top-level JVM/Kotlin package: " seg)))
+          ((kotlin-reserved? seg)
+           (ValErr (p/AM-ERR-INVALID) (cat "reserved keyword in package segment: " seg)))
+          (t (validate-pkg-segs (cdr segs) nil))))))
+
+  ;; Validate --package: >= 2 dot segments, <= 255 bytes, no keywords, no java.*/kotlin.*.
+  (def validate-package-name ((s str)) -> ValRes
+    (let ((n (len s)))
+      (cond
+        ((or (fx< n 3) (fx> n 255))
+         (ValErr (p/AM-ERR-INVALID) "package-name must be 3..255 ASCII characters"))
+        (t
+         (let ((segs (split-dot-loop s 0 0 n nil)))
+           (if (fx< (len segs) 2)
+             (ValErr (p/AM-ERR-INVALID) "package-name must have at least two dot-separated segments")
+             (validate-pkg-segs segs t)))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Deterministic AMSD v1 schema descriptor regeneration
+  ;; ---------------------------------------------------------------------------
+
+  ;; Encode one MirType into AMSD v1 type expression bytes (max depth 64).
+  (def- enc-amsd-ty ((ty fe/MirType) (depth i64)) -> (res/Result str str)
+    (if (fx> depth 64)
+      (res/Err "AMSD type expression exceeds depth 64")
+      (match ty
+        ((fe/MTNil) (res/Ok (bytes-byte 0)))
+        ((fe/MTBool) (res/Ok (bytes-byte 1)))
+        ((fe/MTI59) (res/Ok (bytes-byte 2)))
+        ((fe/MTStr) (res/Ok (bytes-byte 3)))
+        ((fe/MTList et)
+         (match (enc-amsd-ty et (fx+ depth 1))
+           ((res/Err e) (res/Err e))
+           ((res/Ok eb) (res/Ok (cat (bytes-byte 4) eb)))))
+        ((fe/MTVec et)
+         (match (enc-amsd-ty et (fx+ depth 1))
+           ((res/Err e) (res/Err e))
+           ((res/Ok eb) (res/Ok (cat (bytes-byte 5) eb)))))
+        ((fe/MTRef tidx _)
+         (if (or (fx< tidx 0) (fx>= tidx (AM-USER-TYPE-ID-MAX)))
+           (res/Err "MTRef type index out of range")
+           (res/Ok (cat (bytes-byte 8) (sx/wr-u16 tidx)))))
+        (_ (res/Err "non-serializable type in AMSD v1 schema")))))
+
+  ;; Encode struct field entries (name + type expr) for AMSD v1.
+  (def- enc-amsd-sfields ((fs (list fe/MirField)) (acc (list str))) -> (res/Result str str)
+    (if (null fs)
+      (res/Ok (bytes-concat (reverse acc)))
+      (let ((f (car fs)))
+        (match (sx/enc-sd-name (fe/mirfield-name f))
+          ((res/Err e) (res/Err e))
+          ((res/Ok nb)
+           (match (enc-amsd-ty (fe/mirfield-ty f) 1)
+             ((res/Err e) (res/Err e))
+             ((res/Ok tb) (enc-amsd-sfields (cdr fs) (cons (cat nb tb) acc)))))))))
+
+  ;; Encode ADT constructor field type expressions for AMSD v1.
+  (def- enc-amsd-cfields ((fs (list fe/MirField)) (acc (list str))) -> (res/Result str str)
+    (if (null fs)
+      (res/Ok (bytes-concat (reverse acc)))
+      (match (enc-amsd-ty (fe/mirfield-ty (car fs)) 1)
+        ((res/Err e) (res/Err e))
+        ((res/Ok tb) (enc-amsd-cfields (cdr fs) (cons tb acc))))))
+
+  ;; Encode ADT constructors for AMSD v1.
+  (def- enc-amsd-ctors ((cs (list fe/MirCtor)) (acc (list str))) -> (res/Result str str)
+    (if (null cs)
+      (res/Ok (bytes-concat (reverse acc)))
+      (let* ((ct (car cs))
+             (fs (fe/mirctor-fields ct))
+             (fc (len fs)))
+        (if (fx> fc 255)
+          (res/Err "ADT constructor has >255 fields")
+          (match (sx/enc-sd-name (fe/mirctor-name ct))
+            ((res/Err e) (res/Err e))
+            ((res/Ok nb)
+             (match (enc-amsd-cfields fs nil)
+               ((res/Err e) (res/Err e))
+               ((res/Ok fb)
+                (enc-amsd-ctors (cdr cs) (cons (cat nb (sx/wr-u16 fc) fb) acc))))))))))
+
+  ;; Encode all named MirTypeDefs for AMSD v1.
+  (def- enc-amsd-types ((ts (list fe/MirTypeDef)) (acc (list str))) -> (res/Result str str)
+    (if (null ts)
+      (res/Ok (bytes-concat (reverse acc)))
+      (let ((td (car ts)))
+        (match (sx/enc-sd-name (fe/mirtypedef-name td))
+          ((res/Err e) (res/Err e))
+          ((res/Ok nb)
+           (if (fe/mirtypedef-is-adt td)
+             (let ((cs (fe/mirtypedef-ctors td)))
+               (if (or (fx= (len cs) 0) (fx> (len cs) 255))
+                 (res/Err "ADT must have 1..255 constructors")
+                 (match (enc-amsd-ctors cs nil)
+                   ((res/Err e) (res/Err e))
+                   ((res/Ok cb)
+                    (enc-amsd-types (cdr ts)
+                                    (cons (cat (bytes-byte 7) nb (sx/wr-u16 (len cs)) cb) acc))))))
+             (let ((fs (fe/mirtypedef-fields td)))
+               (if (fx> (len fs) 255)
+                 (res/Err "struct must have <=255 fields")
+                 (match (enc-amsd-sfields fs nil)
+                   ((res/Err e) (res/Err e))
+                   ((res/Ok fb)
+                    (enc-amsd-types (cdr ts)
+                                    (cons (cat (bytes-byte 6) nb (sx/wr-u16 (len fs)) fb) acc))))))))))))
+
+  ;; Deterministically regenerate canonical AMSD v1 bytes from (types, state-type).
+  (def encode-amsd-desc ((types (list fe/MirTypeDef)) (state-ty fe/MirType)) -> (res/Result str str)
+    (let ((tc (len types)))
+      (if (fx> tc (AM-USER-TYPE-ID-MAX))
+        (res/Err "type count exceeds AM_USER_TYPE_ID_MAX")
+        (match (enc-amsd-types types nil)
+          ((res/Err e) (res/Err e))
+          ((res/Ok tb)
+           (match (enc-amsd-ty state-ty 0)
+             ((res/Err e) (res/Err e))
+             ((res/Ok sb)
+              (let ((desc (cat (sx/wr-u16 tc) tb sb)))
+                (if (fx> (len desc) 65536)
+                  (res/Err "AMSD v1 descriptor exceeds 65536 bytes")
+                  (res/Ok desc))))))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Complete direct-MIR admission validator (validate-mir-mod)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Compute admitted capability bitmask for a Touch profile (0..2).
+  (def- profile-admitted-caps ((prof i64)) -> i64
+    (cond
+      ((fx= prof (p/AM-PROFILE-UI-V1))
+       (fxor (p/AM-CAP-TIMER)
+             (fxor (p/AM-CAP-LOG)
+                   (fxor (p/AM-CAP-HAPTIC)
+                         (fxor (p/AM-CAP-NET)
+                               (fxor (p/AM-CAP-STORAGE) (p/AM-CAP-NATIVE)))))))
+      ((or (fx= prof (p/AM-PROFILE-LEGACY-V1)) (fx= prof (p/AM-PROFILE-WAVE3-V1)))
+       (fxor (p/AM-CAP-TIMER)
+             (fxor (p/AM-CAP-LOG)
+                   (fxor (p/AM-CAP-HAPTIC)
+                         (fxor (p/AM-CAP-NET) (p/AM-CAP-STORAGE))))))
+      (t 0)))
+
+  ;; True iff VNode kind k is admitted by profile prof.
+  (def- profile-view-admitted? ((prof i64) (k i64)) -> bool
+    (cond
+      ((fx< k 0) nil)
+      ((fx= prof (p/AM-PROFILE-UI-V1)) (fx<= k (p/AM-VIEW-NATIVE)))
+      ((or (fx= prof (p/AM-PROFILE-LEGACY-V1)) (fx= prof (p/AM-PROFILE-WAVE3-V1)))
+       (fx<= k (p/AM-VIEW-SPACER)))
+      (t nil)))
+
+  ;; True iff Event constructor ID cid is admitted (1..9 or 11..19).
+  (def- valid-event-ctor? ((cid i64)) -> bool
+    (or (and (fx>= cid 1) (fx<= cid 9)) (and (fx>= cid 11) (fx<= cid 19))))
+
+  ;; Expected field count for AmstVal constructor cid (0..7), or -1 if invalid.
+  (def- amst-ctor-arity ((cid i64)) -> i64
+    (cond
+      ((fx= cid 0) 0)
+      ((and (fx>= cid 1) (fx<= cid 5)) 1)
+      ((fx= cid 6) 2)
+      ((fx= cid 7) 3)
+      (t -1)))
+
+  ;; Look up MirTypeDef by positional index idx.
+  (def- nth-typedef ((ts (list fe/MirTypeDef)) (idx i64)) -> (res/Option fe/MirTypeDef)
+    (cond
+      ((or (null ts) (fx< idx 0)) (res/None))
+      ((fx= idx 0) (res/Some (car ts)))
+      (t (nth-typedef (cdr ts) (fx- idx 1)))))
+
+  ;; Look up MirCtor by positional index cid.
+  (def- nth-ctor ((cs (list fe/MirCtor)) (cid i64)) -> (res/Option fe/MirCtor)
+    (cond
+      ((or (null cs) (fx< cid 0)) (res/None))
+      ((fx= cid 0) (res/Some (car cs)))
+      (t (nth-ctor (cdr cs) (fx- cid 1)))))
+
+  ;; Look up MirFn by positional index idx.
+  (def- nth-fn ((fns (list fe/MirFn)) (idx i64)) -> (res/Option fe/MirFn)
+    (cond
+      ((or (null fns) (fx< idx 0)) (res/None))
+      ((fx= idx 0) (res/Some (car fns)))
+      (t (nth-fn (cdr fns) (fx- idx 1)))))
+
+  ;; Validate field list names are non-empty, valid UTF-8, and ASCII case-folded unique.
+  (def- validate-fields ((fs (list fe/MirField)) (seen (list str)) (tcount i64)) -> ValRes
+    (if (null fs)
+      (ValOk)
+      (let* ((f (car fs))
+             (nm (fe/mirfield-name f))
+             (low (sx/ascii-lower nm)))
+        (cond
+          ((or (fx= (len nm) 0) (not (utf8-valid? nm)))
+           (ValErr (p/AM-ERR-VERIFY) "field name must be non-empty valid UTF-8"))
+          ((str-in-list? low seen)
+           (ValErr (p/AM-ERR-VERIFY) (cat "duplicate case-folded field name: " nm)))
+          (t
+           (match (validate-mir-type (fe/mirfield-ty f) tcount 0)
+             ((ValErr c m) (ValErr c m))
+             ((ValOk) (validate-fields (cdr fs) (cons low seen) tcount))))))))
+
+  ;; Validate a MirType references only valid type indices within bounded depth.
+  (def- validate-mir-type ((ty fe/MirType) (tcount i64) (depth i64)) -> ValRes
+    (if (fx> depth 64)
+      (ValErr (p/AM-ERR-VERIFY) "MirType nesting exceeds depth 64")
+      (match ty
+        ((fe/MTList et) (validate-mir-type et tcount (fx+ depth 1)))
+        ((fe/MTVec et) (validate-mir-type et tcount (fx+ depth 1)))
+        ((fe/MTPair a b)
+         (match (validate-mir-type a tcount (fx+ depth 1))
+           ((ValErr c m) (ValErr c m))
+           ((ValOk) (validate-mir-type b tcount (fx+ depth 1)))))
+        ((fe/MTRef idx _)
+         (if (and (fx>= idx 0) (fx< idx tcount))
+           (ValOk)
+           (ValErr (p/AM-ERR-VERIFY) (cat "MTRef out-of-range type-idx: " (str idx)))))
+        (_ (ValOk)))))
+
+  ;; Validate ADT constructors: positional ctor-id, non-empty ASCII-folded module-wide unique names.
+  (def- validate-ctors ((cs (list fe/MirCtor)) (pos i64) (seen-ctors (list str))
+                        (tcount i64)) -> (res/Result (list str) (pair i64 str))
+    (if (null cs)
+      (res/Ok seen-ctors)
+      (let* ((ct (car cs))
+             (nm (fe/mirctor-name ct))
+             (low (sx/ascii-lower nm)))
+        (cond
+          ((not (fx= (fe/mirctor-ctor-id ct) pos))
+           (res/Err (cons (p/AM-ERR-VERIFY)
+                          (cat "non-positional ctor-id for constructor: " nm))))
+          ((or (fx= (len nm) 0) (not (utf8-valid? nm)))
+           (res/Err (cons (p/AM-ERR-VERIFY) "constructor name must be non-empty valid UTF-8")))
+          ((str-in-list? low seen-ctors)
+           (res/Err (cons (p/AM-ERR-VERIFY)
+                          (cat "duplicate case-folded constructor name: " nm))))
+          (t
+           (match (validate-fields (fe/mirctor-fields ct) nil tcount)
+             ((ValErr c m) (res/Err (cons c m)))
+             ((ValOk)
+              (validate-ctors (cdr cs) (fx+ pos 1) (cons low seen-ctors) tcount))))))))
+
+  ;; Validate all MirTypeDefs: positional type-idx, case-folded unique type/ctor/field names.
+  (def- validate-typedefs ((ts (list fe/MirTypeDef)) (pos i64) (seen-types (list str))
+                           (seen-ctors (list str)) (tcount i64)) -> ValRes
+    (if (null ts)
+      (ValOk)
+      (let* ((td (car ts))
+             (nm (fe/mirtypedef-name td))
+             (low (sx/ascii-lower nm)))
+        (cond
+          ((not (fx= (fe/mirtypedef-type-idx td) pos))
+           (ValErr (p/AM-ERR-VERIFY) (cat "non-positional type-idx for type: " nm)))
+          ((or (fx= (len nm) 0) (not (utf8-valid? nm)))
+           (ValErr (p/AM-ERR-VERIFY) "type name must be non-empty valid UTF-8"))
+          ((str-in-list? low seen-types)
+           (ValErr (p/AM-ERR-VERIFY) (cat "duplicate case-folded type name: " nm)))
+          ((fe/mirtypedef-is-adt td)
+           (if (null (fe/mirtypedef-ctors td))
+             (ValErr (p/AM-ERR-VERIFY) (cat "ADT has zero constructors: " nm))
+             (match (validate-ctors (fe/mirtypedef-ctors td) 0 seen-ctors tcount)
+               ((res/Err e) (ValErr (car e) (cdr e)))
+               ((res/Ok sc2)
+                (validate-typedefs (cdr ts) (fx+ pos 1) (cons low seen-types) sc2 tcount)))))
+          (t
+           (match (validate-fields (fe/mirtypedef-fields td) nil tcount)
+             ((ValErr c m) (ValErr c m))
+             ((ValOk)
+              (validate-typedefs (cdr ts) (fx+ pos 1) (cons low seen-types) seen-ctors tcount))))))))
+
+  ;; Expected field count for a struct/ADT/AmstVal constructor in MEMkStruct or MEMatch.
+  (def- ctor-expected-arity ((types (list fe/MirTypeDef)) (tidx i64) (cid i64)
+                             (allow-event bool)) -> i64
+    (cond
+      ((fx= tidx (AM-EVENT-TYPE-ID))
+       (if (and allow-event (valid-event-ctor? cid)) (AM-EVENT-FIELD-COUNT) -1))
+      ((fx= tidx (AM-AMST-TYPE-ID)) (amst-ctor-arity cid))
+      (t
+       (match (nth-typedef types tidx)
+         ((res/None) -1)
+         ((res/Some td)
+           (cond
+             ((fe/mirtypedef-is-adt td)
+              (match (nth-ctor (fe/mirtypedef-ctors td) cid)
+                ((res/None) -1)
+                ((res/Some ct) (len (fe/mirctor-fields ct)))))
+             ((fx= cid 0) (len (fe/mirtypedef-fields td)))
+             (t -1)))))))
+
+  ;; True iff binop name is in the closed admitted MEBinOp table.
+  (def- valid-binop? ((op str)) -> bool
+    (or (equal op "+") (equal op "-") (equal op "*") (equal op "/") (equal op "%")
+        (equal op "shl") (equal op "shr-a") (equal op "shr-l")
+        (equal op "bit-and") (equal op "bit-or") (equal op "bit-xor")
+        (equal op "=") (equal op "<") (equal op "<=") (equal op ">") (equal op ">=")))
+
+  ;; True iff (op, argc) is in the closed admitted MEStrOp table.
+  (def- valid-strop? ((op str) (argc i64)) -> bool
+    (cond
+      ((or (equal op "byte-len") (equal op "codepoints") (equal op "from-int"))
+       (fx= argc 1))
+      ((or (equal op "eq") (equal op "cat")) (fx= argc 2))
+      ((equal op "slice") (fx= argc 3))
+      (t nil)))
+
+  ;; True iff (op, argc) is in the closed admitted MEPrim table.
+  (def- valid-prim? ((op str) (argc i64)) -> bool
+    (cond
+      ((equal op "vec") (and (fx>= argc 0) (fx<= argc 65535)))
+      ((or (equal op "car") (equal op "cdr") (equal op "vec-len") (equal op "mob-abs")
+           (equal op "freeze") (equal op "nilp") (equal op "pairp") (equal op "vecp")
+           (equal op "strp") (equal op "intp") (equal op "structp"))
+       (fx= argc 1))
+      ((or (equal op "cons") (equal op "vec-get") (equal op "vec-push")
+           (equal op "mob-min") (equal op "mob-max") (equal op "make-effect"))
+       (fx= argc 2))
+      ((or (equal op "vec-set") (equal op "vec-slice") (equal op "mob-clamp"))
+       (fx= argc 3))
+      (t nil)))
+
+  ;; True iff integer v is within signed 59-bit I_MOB bounds.
+  (def- in-imob? ((v i64)) -> bool
+    (and (fx>= v (p/AM-I-MOB-MIN)) (fx<= v (p/AM-I-MOB-MAX))))
+
+  ;; Validate a list of MirExprs with non-tail context.
+  (def- val-expr-list ((es (list fe/MirExpr)) (mir fe/MirMod) (cur-fn i64)
+                       (locals (list str)) (prof i64) (depth i64)) -> ValRes
+    (if (null es)
+      (ValOk)
+      (match (val-expr (car es) mir cur-fn locals prof nil depth)
+        ((ValErr c m) (ValErr c m))
+        ((ValOk) (val-expr-list (cdr es) mir cur-fn locals prof depth)))))
+
+  ;; Validate sequential MELet bindings and body.
+  (def- val-let-binds ((bs (list fe/MirBind)) (body fe/MirExpr) (mir fe/MirMod)
+                       (cur-fn i64) (locals (list str)) (prof i64)
+                       (in-tail bool) (depth i64)) -> ValRes
+    (if (null bs)
+      (val-expr body mir cur-fn locals prof in-tail (fx+ depth 1))
+      (let ((b (car bs)))
+        (match (val-expr (fe/mirbind-val b) mir cur-fn locals prof nil (fx+ depth 1))
+          ((ValErr c m) (ValErr c m))
+          ((ValOk)
+           (let ((bn (fe/mirbind-name b)))
+             (val-let-binds (cdr bs) body mir cur-fn
+                            (if (equal bn "_") locals (cons bn locals))
+                            prof in-tail depth)))))))
+
+  ;; Validate MECase integer keys are in I_MOB.
+  (def- val-case-keys ((ks (list i64))) -> ValRes
+    (cond
+      ((null ks) (ValOk))
+      ((not (in-imob? (car ks)))
+       (ValErr (p/AM-ERR-VERIFY) "MECase key outside I_MOB range"))
+      (t (val-case-keys (cdr ks)))))
+
+  ;; Validate MECase arms.
+  (def- val-case-arms ((arms (list fe/MirCaseArm)) (mir fe/MirMod) (cur-fn i64)
+                       (locals (list str)) (prof i64) (in-tail bool)
+                       (depth i64)) -> ValRes
+    (if (null arms)
+      (ValOk)
+      (let ((a (car arms)))
+        (match (val-case-keys (fe/mircasearm-keys a))
+          ((ValErr c m) (ValErr c m))
+          ((ValOk)
+           (match (val-expr (fe/mircasearm-body a) mir cur-fn locals prof in-tail (fx+ depth 1))
+             ((ValErr c m) (ValErr c m))
+             ((ValOk)
+              (val-case-arms (cdr arms) mir cur-fn locals prof in-tail depth))))))))
+
+  ;; Prepend pattern bind-vars (excluding wildcard "_") into local scope.
+  (def- push-vars ((vs (list str)) (locals (list str))) -> (list str)
+    (cond
+      ((null vs) locals)
+      ((equal (car vs) "_") (push-vars (cdr vs) locals))
+      (t (push-vars (cdr vs) (cons (car vs) locals)))))
+
+  ;; Validate MEMatch arms against user types, Event (32000), and AmstVal (32512).
+  (def- val-match-arms ((arms (list fe/MirMatchArm)) (mir fe/MirMod) (cur-fn i64)
+                        (locals (list str)) (prof i64) (in-tail bool)
+                        (depth i64)) -> ValRes
+    (if (null arms)
+      (ValOk)
+      (let* ((a (car arms))
+             (tidx (fe/mirmatcharm-type-idx a))
+             (cid (fe/mirmatcharm-ctor-id a))
+             (bvs (fe/mirmatcharm-bind-vars a))
+             (ok-arm
+              (if (fx= tidx -1)
+                (fx<= (len bvs) 1)
+                (let ((exp (ctor-expected-arity (fe/mirmod-types mir) tidx cid t)))
+                  (and (fx>= exp 0) (fx= (len bvs) exp))))))
+        (if (not ok-arm)
+          (ValErr (p/AM-ERR-VERIFY)
+                  (cat "invalid MEMatch arm tag/arity: " (fe/mirmatcharm-ctor-name a)))
+          (match (val-expr (fe/mirmatcharm-body a) mir cur-fn
+                           (push-vars bvs locals) prof in-tail (fx+ depth 1))
+            ((ValErr c m) (ValErr c m))
+            ((ValOk)
+             (val-match-arms (cdr arms) mir cur-fn locals prof in-tail depth)))))))
+
+  ;; Validate MEProgn sequence where only the final expression inherits in-tail.
+  (def- val-progn ((es (list fe/MirExpr)) (mir fe/MirMod) (cur-fn i64)
+                   (locals (list str)) (prof i64) (in-tail bool) (depth i64)) -> ValRes
+    (cond
+      ((null es) (ValOk))
+      ((null (cdr es)) (val-expr (car es) mir cur-fn locals prof in-tail (fx+ depth 1)))
+      (t
+       (match (val-expr (car es) mir cur-fn locals prof nil (fx+ depth 1))
+         ((ValErr c m) (ValErr c m))
+         ((ValOk) (val-progn (cdr es) mir cur-fn locals prof in-tail depth))))))
+
+  ;; Validate MEStructPred (tidx, cid) domain.
+  (def- valid-struct-pred? ((types (list fe/MirTypeDef)) (tidx i64) (cid i64)) -> bool
+    (cond
+      ((fx= tidx (AM-EVENT-TYPE-ID))
+       (or (fx= cid -1) (valid-event-ctor? cid)))
+      ((fx= tidx (AM-AMST-TYPE-ID))
+       (or (fx= cid -1) (and (fx>= cid 0) (fx<= cid 7))))
+      (t
+       (match (nth-typedef types tidx)
+         ((res/None) nil)
+         ((res/Some td)
+           (cond
+             ((fx= cid -1) t)
+             ((fe/mirtypedef-is-adt td)
+              (and (fx>= cid 0) (fx< cid (len (fe/mirtypedef-ctors td)))))
+             (t (fx= cid 0))))))))
+
+  ;; Validate one MirExpr node recursively within AM-VALIDATOR-MAX-DEPTH.
+  (def- val-expr ((e fe/MirExpr) (mir fe/MirMod) (cur-fn i64) (locals (list str))
+                  (prof i64) (in-tail bool) (depth i64)) -> ValRes
+    (if (fx> depth (AM-VALIDATOR-MAX-DEPTH))
+      (ValErr (p/AM-ERR-VERIFY) "MIR expression nesting exceeds validator depth 1024")
+      (match e
+        ((fe/MENil) (ValOk))
+        ((fe/MEBool _) (ValOk))
+        ((fe/MEInt v)
+         (if (in-imob? v) (ValOk) (ValErr (p/AM-ERR-VERIFY) "MEInt outside I_MOB")))
+        ((fe/MEStr s)
+         (cond
+           ((fx> (len s) (AM-STR-MAX-BYTES))
+            (ValErr (p/AM-ERR-VERIFY) "MEStr literal exceeds 65535 bytes"))
+           ((not (utf8-valid? s))
+            (ValErr (p/AM-ERR-VERIFY) "MEStr literal contains invalid UTF-8"))
+           (t (ValOk))))
+        ((fe/MEVar nm)
+         (if (str-in-list? nm locals)
+           (ValOk)
+           (ValErr (p/AM-ERR-VERIFY) (cat "unbound MEVar: " nm))))
+        ((fe/MELet bs body) (val-let-binds bs body mir cur-fn locals prof in-tail depth))
+        ((fe/MEIf c t-e f-e)
+         (match (val-expr c mir cur-fn locals prof nil (fx+ depth 1))
+           ((ValErr code m) (ValErr code m))
+           ((ValOk)
+            (match (val-expr t-e mir cur-fn locals prof in-tail (fx+ depth 1))
+              ((ValErr code m) (ValErr code m))
+              ((ValOk) (val-expr f-e mir cur-fn locals prof in-tail (fx+ depth 1)))))))
+        ((fe/MECase sc arms dflt)
+         (match (val-expr sc mir cur-fn locals prof nil (fx+ depth 1))
+           ((ValErr code m) (ValErr code m))
+           ((ValOk)
+            (match (val-case-arms arms mir cur-fn locals prof in-tail depth)
+              ((ValErr code m) (ValErr code m))
+              ((ValOk) (val-expr dflt mir cur-fn locals prof in-tail (fx+ depth 1)))))))
+        ((fe/MEMatch sc arms)
+         (match (val-expr sc mir cur-fn locals prof nil (fx+ depth 1))
+           ((ValErr code m) (ValErr code m))
+           ((ValOk) (val-match-arms arms mir cur-fn locals prof in-tail depth))))
+        ((fe/MEAnd es) (val-expr-list es mir cur-fn locals prof (fx+ depth 1)))
+        ((fe/MEOr es) (val-expr-list es mir cur-fn locals prof (fx+ depth 1)))
+        ((fe/MENot a) (val-expr a mir cur-fn locals prof nil (fx+ depth 1)))
+        ((fe/MEProgn es) (val-progn es mir cur-fn locals prof in-tail depth))
+        ((fe/MEBinOp op a b)
+         (if (not (valid-binop? op))
+           (ValErr (p/AM-ERR-VERIFY) (cat "unknown MEBinOp: " op))
+           (match (val-expr a mir cur-fn locals prof nil (fx+ depth 1))
+             ((ValErr code m) (ValErr code m))
+             ((ValOk) (val-expr b mir cur-fn locals prof nil (fx+ depth 1))))))
+        ((fe/MEStrOp op args)
+         (if (not (valid-strop? op (len args)))
+           (ValErr (p/AM-ERR-VERIFY) (cat "invalid MEStrOp/arity: " op))
+           (val-expr-list args mir cur-fn locals prof (fx+ depth 1))))
+        ((fe/MEPrim op args)
+         (if (not (valid-prim? op (len args)))
+           (ValErr (p/AM-ERR-VERIFY) (cat "invalid MEPrim/arity: " op))
+           (val-expr-list args mir cur-fn locals prof (fx+ depth 1))))
+        ((fe/MEMkStruct tidx cid args)
+         (let ((exp (ctor-expected-arity (fe/mirmod-types mir) tidx cid nil)))
+           (if (or (fx< exp 0) (not (fx= (len args) exp)))
+             (ValErr (p/AM-ERR-VERIFY) "invalid MEMkStruct type/ctor/arity")
+             (val-expr-list args mir cur-fn locals prof (fx+ depth 1)))))
+        ((fe/MEStructGet obj fidx _)
+         (if (or (fx= fidx 255) (and (fx>= fidx 0) (fx<= fidx 254)))
+           (val-expr obj mir cur-fn locals prof nil (fx+ depth 1))
+           (ValErr (p/AM-ERR-VERIFY) "invalid MEStructGet field index")))
+        ((fe/MEStructPred obj tidx cid)
+         (if (not (valid-struct-pred? (fe/mirmod-types mir) tidx cid))
+           (ValErr (p/AM-ERR-VERIFY) "invalid MEStructPred type/ctor")
+           (val-expr obj mir cur-fn locals prof nil (fx+ depth 1))))
+        ((fe/MEMkVNode k key props binds children style extra)
+         (if (not (profile-view-admitted? prof k))
+           (ValErr (p/AM-ERR-VERIFY) (cat "VNode kind not admitted by profile: " (str k)))
+           (val-expr-list (list key props binds children style extra)
+                          mir cur-fn locals prof (fx+ depth 1))))
+        ((fe/MECall _ fidx args is-tail is-self-tail)
+         (match (nth-fn (fe/mirmod-fns mir) fidx)
+           ((res/None) (ValErr (p/AM-ERR-VERIFY) (cat "invalid MECall fn-idx: " (str fidx))))
+           ((res/Some tf)
+            (cond
+              ((not (fx= (len args) (len (fe/mirfn-params tf))))
+               (ValErr (p/AM-ERR-VERIFY) "MECall argument count mismatch"))
+              ((and (not in-tail) (or is-tail is-self-tail))
+               (ValErr (p/AM-ERR-VERIFY) "tail flag set outside syntactic tail context"))
+              ((not (equal is-self-tail (and is-tail (fx= fidx cur-fn))))
+               (ValErr (p/AM-ERR-VERIFY) "inconsistent is-tail/is-self-tail flags"))
+              (t (val-expr-list args mir cur-fn locals prof (fx+ depth 1)))))))
+        ((fe/METrap code)
+         (if (and (fx>= code -32768) (fx<= code -1))
+           (ValOk)
+           (ValErr (p/AM-ERR-VERIFY) "METrap code outside signed 16-bit negative range"))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Peak simultaneously-live slot estimator (enforces peak_slots <= 256)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Return max of two i64 values.
+  (def- max2 ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
+
+  ;; Estimate peak live slots over an ordered argument list (each evaluated arg stays live).
+  (def- peak-args ((es (list fe/MirExpr)) (live i64) (peak i64)) -> i64
+    (if (null es)
+      (max2 live peak)
+      (let ((p1 (expr-peak-slots (car es) live)))
+        (peak-args (cdr es) (fx+ live 1) (max2 peak p1)))))
+
+  ;; Estimate peak live slots for >63-arg vec literal lowered incrementally (O(1) temps).
+  (def- peak-seq-incr ((es (list fe/MirExpr)) (live i64) (peak i64)) -> i64
+    (if (null es)
+      (max2 (fx+ live 1) peak)
+      (let ((p1 (expr-peak-slots (car es) (fx+ live 1))))
+        (peak-seq-incr (cdr es) live (max2 peak p1)))))
+
+  ;; Estimate peak live slots for sequential MELet bindings.
+  (def- peak-let ((bs (list fe/MirBind)) (body fe/MirExpr) (live i64) (peak i64)) -> i64
+    (if (null bs)
+      (max2 peak (expr-peak-slots body live))
+      (let* ((b (car bs))
+             (p1 (expr-peak-slots (fe/mirbind-val b) live))
+             (inc (if (equal (fe/mirbind-name b) "_") 0 1)))
+        (peak-let (cdr bs) body (fx+ live inc) (max2 peak p1)))))
+
+  ;; Count non-wildcard pattern bindings.
+  (def- count-real-vars ((vs (list str)) (acc i64)) -> i64
+    (cond
+      ((null vs) acc)
+      ((equal (car vs) "_") (count-real-vars (cdr vs) acc))
+      (t (count-real-vars (cdr vs) (fx+ acc 1)))))
+
+  ;; Estimate peak live slots across MECase arms.
+  (def- peak-case-arms ((arms (list fe/MirCaseArm)) (live i64) (peak i64)) -> i64
+    (if (null arms)
+      peak
+      (peak-case-arms (cdr arms) live
+                      (max2 peak (expr-peak-slots (fe/mircasearm-body (car arms)) live)))))
+
+  ;; Estimate peak live slots across MEMatch arms.
+  (def- peak-match-arms ((arms (list fe/MirMatchArm)) (live i64) (peak i64)) -> i64
+    (if (null arms)
+      peak
+      (let* ((a (car arms))
+             (nl (fx+ live (count-real-vars (fe/mirmatcharm-bind-vars a) 0))))
+        (peak-match-arms (cdr arms) live
+                         (max2 peak (expr-peak-slots (fe/mirmatcharm-body a) nl))))))
+
+  ;; Estimate peak live slots for MEProgn / MEAnd / MEOr (each discards prior temp).
+  (def- peak-seq ((es (list fe/MirExpr)) (live i64) (peak i64)) -> i64
+    (if (null es)
+      (max2 live peak)
+      (peak-seq (cdr es) live (max2 peak (expr-peak-slots (car es) live)))))
+
+  ;; Estimate peak simultaneously-live locals + ANF temporaries for an expression.
+  (def- expr-peak-slots ((e fe/MirExpr) (live i64)) -> i64
+    (match e
+      ((fe/MELet bs body) (peak-let bs body live live))
+      ((fe/MEIf c t-e f-e)
+       (max2 (expr-peak-slots c live)
+             (max2 (expr-peak-slots t-e live) (expr-peak-slots f-e live))))
+      ((fe/MECase sc arms dflt)
+       (max2 (expr-peak-slots sc live)
+             (max2 (peak-case-arms arms (fx+ live 1) (fx+ live 1))
+                   (expr-peak-slots dflt (fx+ live 1)))))
+      ((fe/MEMatch sc arms)
+       (max2 (expr-peak-slots sc live)
+             (peak-match-arms arms (fx+ live 1) (fx+ live 1))))
+      ((fe/MEAnd es) (peak-seq es live live))
+      ((fe/MEOr es) (peak-seq es live live))
+      ((fe/MENot a) (expr-peak-slots a live))
+      ((fe/MEProgn es) (peak-seq es live live))
+      ((fe/MEBinOp _ a b) (peak-args (list a b) live live))
+      ((fe/MEStrOp _ args) (peak-args args live live))
+      ((fe/MEPrim op args)
+       (if (and (equal op "vec") (fx> (len args) 63))
+         (peak-seq-incr args live live)
+         (peak-args args live live)))
+      ((fe/MEMkStruct _ _ args)
+       (if (fx> (len args) 63)
+         (peak-seq-incr args live live)
+         (peak-args args live live)))
+      ((fe/MEStructGet obj _ _) (expr-peak-slots obj live))
+      ((fe/MEStructPred obj _ _) (expr-peak-slots obj live))
+      ((fe/MEMkVNode _ key props binds ch style ex)
+       (peak-args (list key props binds ch style ex) live live))
+      ((fe/MECall _ _ args _ _) (peak-args args live live))
+      (_ (fx+ live 1))))
+
+  ;; Compute peak simultaneously-live locals + temporaries for a MirFn.
+  (def fn-peak-slots ((f fe/MirFn)) -> i64
+    (expr-peak-slots (fe/mirfn-body f) (len (fe/mirfn-params f))))
+
+  ;; Extract parameter name list from MirParam list.
+  (def- mir-param-names ((ps (list fe/MirParam)) (acc (list str))) -> (list str)
+    (if (null ps)
+      (reverse acc)
+      (mir-param-names (cdr ps) (cons (fe/mirparam-name (car ps)) acc))))
+
+  ;; Validate all MirFns: contiguous fn-idx, arity <= 16, peak_slots <= 256, valid body.
+  (def- validate-fns ((fns (list fe/MirFn)) (pos i64) (mir fe/MirMod) (prof i64)) -> ValRes
+    (if (null fns)
+      (ValOk)
+      (let* ((f (car fns))
+             (ps (fe/mirfn-params f))
+             (arity (len ps)))
+        (cond
+          ((not (fx= (fe/mirfn-fn-idx f) pos))
+           (ValErr (p/AM-ERR-VERIFY) (cat "non-contiguous fn-idx in " (fe/mirfn-name f))))
+          ((fx> arity (AM-BC-MAX-ARITY))
+           (ValErr (p/AM-ERR-VERIFY)
+                   (cat "function arity exceeds AM_BC_MAX_ARITY (16): " (fe/mirfn-name f))))
+          (t
+           (match (val-expr (fe/mirfn-body f) mir pos (mir-param-names ps nil) prof t 0)
+             ((ValErr c m) (ValErr c m))
+             ((ValOk)
+              (if (fx> (fn-peak-slots f) (AM-NATIVE-PEAK-SLOTS))
+                (ValErr (p/AM-ERR-VERIFY)
+                        (cat "function peak slots exceeds 256: " (fe/mirfn-name f)))
+                (validate-fns (cdr fns) (fx+ pos 1) mir prof)))))))))
+
+  ;; Validate a required entry function index and arity.
+  (def- val-req-entry ((fns (list fe/MirFn)) (idx i64) (arity i64) (lbl str)) -> ValRes
+    (match (nth-fn fns idx)
+      ((res/None) (ValErr (p/AM-ERR-VERIFY) (cat "invalid required entry: " lbl)))
+      ((res/Some f)
+       (if (fx= (len (fe/mirfn-params f)) arity)
+         (ValOk)
+         (ValErr (p/AM-ERR-VERIFY) (cat "wrong arity for entry: " lbl))))))
+
+  ;; Validate an optional entry function (AM_BC_ENTRY_ABSENT = 65535 or valid fn with arity).
+  (def- val-opt-entry ((fns (list fe/MirFn)) (idx i64) (arity i64) (lbl str)) -> ValRes
+    (if (fx= idx (p/AM-BC-ENTRY-ABSENT))
+      (ValOk)
+      (val-req-entry fns idx arity lbl)))
+
+  ;; Complete fail-closed direct-MIR admission validator (Sections 2.1, 2.2).
+  (def validate-mir-mod ((mir fe/MirMod) (prof i64) (host-policy-mask i64)) -> ValRes
+    (let* ((admitted (profile-admitted-caps prof))
+           (cmask (fe/mirmod-cap-mask mir))
+           (fns (fe/mirmod-fns mir))
+           (types (fe/mirmod-types mir))
+           (tcount (len types)))
+      (cond
+        ((or (fx< prof 0) (fx> prof (p/AM-PROFILE-MAX)))
+         (ValErr (p/AM-ERR-VERIFY) "invalid Touch profile"))
+        ((or (fx< host-policy-mask 0) (fx> host-policy-mask 4294967295))
+         (ValErr (p/AM-ERR-VERIFY) "host-policy-mask must be unsigned 32-bit integer"))
+        ((not (fx= (fxand cmask admitted) cmask))
+         (ValErr (p/AM-ERR-VERIFY) "module cap-mask includes capabilities outside profile"))
+        ((not (fx= (fxand cmask host-policy-mask) cmask))
+         (ValErr (p/AM-ERR-CAP-DENIED) "module cap-mask denied by host-policy-mask"))
+        ((or (null fns) (fx> (len fns) (AM-BC-MAX-FNS)))
+         (ValErr (p/AM-ERR-VERIFY) "function count must be 1..4096"))
+        (t
+         (match (validate-typedefs types 0 nil nil tcount)
+           ((ValErr c m) (ValErr c m))
+           ((ValOk)
+            (match (validate-mir-type (fe/mirmod-state-type mir) tcount 0)
+              ((ValErr c m) (ValErr c m))
+              ((ValOk)
+               (match (encode-amsd-desc types (fe/mirmod-state-type mir))
+                 ((res/Err e) (ValErr (p/AM-ERR-VERIFY) e))
+                 ((res/Ok desc)
+                  (let ((h8 (sub (sha256 desc) 0 8)))
+                    (cond
+                      ((not (equal desc (fe/mirmod-schema-desc mir)))
+                       (ValErr (p/AM-ERR-VERIFY) "schema-desc mismatch with regenerated AMSD v1"))
+                      ((not (equal h8 (fe/mirmod-schema-hash-bytes mir)))
+                       (ValErr (p/AM-ERR-VERIFY) "schema-hash-bytes mismatch with SHA-256(AMSD)"))
+                      (t
+                       (match (val-req-entry fns (fe/mirmod-entry-init mir) 0 "init")
+                         ((ValErr c m) (ValErr c m))
+                         ((ValOk)
+                          (match (val-req-entry fns (fe/mirmod-entry-update mir) 2 "update")
+                            ((ValErr c m) (ValErr c m))
+                            ((ValOk)
+                             (match (val-req-entry fns (fe/mirmod-entry-view mir) 1 "view")
+                               ((ValErr c m) (ValErr c m))
+                               ((ValOk)
+                                (match (val-opt-entry fns (fe/mirmod-entry-migrate mir) 2 "migrate")
+                                  ((ValErr c m) (ValErr c m))
+                                  ((ValOk)
+                                   (match (val-opt-entry fns (fe/mirmod-entry-render-row mir) 3 "render-row")
+                                     ((ValErr c m) (ValErr c m))
+                                     ((ValOk) (validate-fns fns 0 mir prof))))))))))))))))))))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Direct & mutual struct cycle detection (for Swift reference-class boxing)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Collect direct value-embedded MTRef indices (struct fields & MTPair; not MTList/MTVec).
+  (def- embed-edges-ty ((ty fe/MirType) (acc (list i64))) -> (list i64)
+    (match ty
+      ((fe/MTRef idx _) (if (int-in-list? idx acc) acc (cons idx acc)))
+      ((fe/MTPair a b) (embed-edges-ty b (embed-edges-ty a acc)))
+      (_ acc)))
+
+  ;; Collect value-embedding edges from a struct's fields.
+  (def- embed-edges-fields ((fs (list fe/MirField)) (acc (list i64))) -> (list i64)
+    (if (null fs)
+      acc
+      (embed-edges-fields (cdr fs) (embed-edges-ty (fe/mirfield-ty (car fs)) acc))))
+
+  ;; Direct value-embedding outgoing edges for struct type idx (ADTs are indirect enums -> nil).
+  (def- struct-embed-edges ((types (list fe/MirTypeDef)) (idx i64)) -> (list i64)
+    (match (nth-typedef types idx)
+      ((res/None) nil)
+      ((res/Some td)
+       (if (fe/mirtypedef-is-adt td)
+         nil
+         (embed-edges-fields (fe/mirtypedef-fields td) nil)))))
+
+  ;; DFS reachability: can `start` reach `target` in >= 1 steps along struct value-embedding edges?
+  (def- can-reach-loop ((types (list fe/MirTypeDef)) (stack (list i64))
+                        (target i64) (visited (list i64))) -> bool
+    (if (null stack)
+      nil
+      (let ((cur (car stack))
+            (rest (cdr stack)))
+        (cond
+          ((fx= cur target) t)
+          ((int-in-list? cur visited) (can-reach-loop types rest target visited))
+          (t
+           (let ((nxt (struct-embed-edges types cur)))
+             (can-reach-loop types (append nxt rest) target (cons cur visited))))))))
+
+  ;; Collect all struct type-indices participating in a direct or mutual value-embedding cycle.
+  (def- cyclic-loop ((types (list fe/MirTypeDef)) (cur (list fe/MirTypeDef))
+                     (acc (list i64))) -> (list i64)
+    (if (null cur)
+      (reverse acc)
+      (let ((td (car cur)))
+        (if (fe/mirtypedef-is-adt td)
+          (cyclic-loop types (cdr cur) acc)
+          (let* ((idx (fe/mirtypedef-type-idx td))
+                 (edges (struct-embed-edges types idx))
+                 (cyc (can-reach-loop types edges idx nil)))
+            (cyclic-loop types (cdr cur) (if cyc (cons idx acc) acc)))))))
+
+  ;; Return sorted list of struct type indices belonging to any direct or mutual value cycle.
+  (def detect-cyclic-types ((types (list fe/MirTypeDef))) -> (list i64)
+    (cyclic-loop types types nil))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Deterministic target/scope-aware idiomatic identifier allocator
+  ;; ---------------------------------------------------------------------------
+
+  ;; Convert ASCII byte to uppercase when a..z.
+  (def- up-byte ((b i64)) -> i64
+    (if (and (fx>= b 97) (fx<= b 122)) (fx- b 32) b))
+
+  ;; Convert ASCII byte to lowercase when A..Z.
+  (def- lo-byte ((b i64)) -> i64
+    (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b))
+
+  ;; Convert hyphen/underscore-delimited MIR name into PascalCase or camelCase.
+  (def- ident-loop ((s str) (i i64) (n i64) (cap-next bool) (first bool)
+                    (acc (list str))) -> str
+    (if (fx>= i n)
+      (let ((out (bytes-concat (reverse acc))))
+        (if (fx= (len out) 0) "v" out))
+      (let ((b (byte s i)))
+        (cond
+          ((or (fx= b 45) (fx= b 95) (fx= b 47) (fx= b 46))
+           (ident-loop s (fx+ i 1) n (or cap-next (not first)) first acc))
+          ((ascii-alpha? b)
+           (let ((ch
+                   (cond
+                     (cap-next (up-byte b))
+                     (first (lo-byte b))
+                     (t b))))
+             (ident-loop s (fx+ i 1) n nil nil (cons (bytes-byte ch) acc))))
+          ((and (fx>= b 48) (fx<= b 57))
+           (if first
+             (ident-loop s (fx+ i 1) n nil nil
+                         (cons (bytes-byte b) (cons (if cap-next "N" "n") acc)))
+             (ident-loop s (fx+ i 1) n nil nil (cons (bytes-byte b) acc))))
+          ((fx= b 63)
+           (ident-loop s (fx+ i 1) n t nil (cons "Q" acc)))
+          ((fx= b 33)
+           (ident-loop s (fx+ i 1) n t nil (cons "Bang" acc)))
+          (t
+           (ident-loop s (fx+ i 1) n t nil (cons (cat "x" (str b)) acc)))))))
+
+  ;; Convert a MIR name to a deterministic PascalCase identifier.
+  (def to-pascal-ident ((s str)) -> str
+    (ident-loop s 0 (len s) t t nil))
+
+  ;; Convert a MIR name to a deterministic camelCase identifier.
+  (def to-camel-ident ((s str)) -> str
+    (ident-loop s 0 (len s) nil t nil))
+
+  ;; Find first collision-free candidate `<base>`, `<base>_2`, ... not in `used` or reserved.
+  (def- alloc-unique-loop ((base str) (n i64) (used (list str)) (for-swift bool)) -> str
+    (let* ((cand (if (fx= n 1) base (cat base "_" (str n))))
+           (bad (or (str-in-list? cand used)
+                    (if for-swift (swift-reserved? cand) (kotlin-reserved? cand)))))
+      (if bad
+        (alloc-unique-loop base (fx+ n 1) used for-swift)
+        cand)))
+
+  ;; Allocate a deterministic, non-reserved, collision-free identifier for Swift or Kotlin.
+  (def alloc-unique-name ((base str) (used (list str)) (for-swift bool)) -> (pair str (list str))
+    (let ((nm (alloc-unique-loop base 1 used for-swift)))
+      (cons nm (cons nm used))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; String & byte-array literal escaping helpers
+  ;; ---------------------------------------------------------------------------
+
+  ;; Lowercase hex digit for nibble 0..15.
+  (def- hex-nib ((v i64)) -> str
+    (bytes-byte (if (fx< v 10) (fx+ 48 v) (fx+ 87 v))))
+
+  ;; Two-digit lowercase hex string for byte 0..255.
+  (def- byte-hex2 ((b i64)) -> str
+    (cat (hex-nib (fxand (fxshr b 4) 15)) (hex-nib (fxand b 15))))
+
+  ;; Convert raw bytes to lowercase hex string.
+  (def- bytes-hex-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
+    (if (fx>= i n)
+      (bytes-concat (reverse acc))
+      (bytes-hex-loop s (fx+ i 1) n (cons (byte-hex2 (byte s i)) acc))))
+
+  ;; Convert raw bytes s to lowercase hex string.
+  (def bytes-to-hex-str ((s str)) -> str
+    (bytes-hex-loop s 0 (len s) nil))
+
+  ;; Convert 8 little-endian bytes to 16-char big-endian hex u64 literal body.
+  (def u64-le-hex-str ((s str)) -> str
+    (if (fx< (len s) 8)
+      "0000000000000000"
+      (bytes-concat
+       (list (byte-hex2 (byte s 7))
+             (byte-hex2 (byte s 6))
+             (byte-hex2 (byte s 5))
+             (byte-hex2 (byte s 4))
+             (byte-hex2 (byte s 3))
+             (byte-hex2 (byte s 2))
+             (byte-hex2 (byte s 1))
+             (byte-hex2 (byte s 0))))))
+
+  ;; Escape UTF-8 string bytes as a Swift string literal body (without outer quotes).
+  (def- esc-swift-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
+    (if (fx>= i n)
+      (bytes-concat (reverse acc))
+      (let ((b (byte s i)))
+        (cond
+          ((fx= b 92) (esc-swift-loop s (fx+ i 1) n (cons "\\\\" acc)))
+          ((fx= b 34) (esc-swift-loop s (fx+ i 1) n (cons "\\\"" acc)))
+          ((fx= b 10) (esc-swift-loop s (fx+ i 1) n (cons "\\n" acc)))
+          ((fx= b 13) (esc-swift-loop s (fx+ i 1) n (cons "\\r" acc)))
+          ((fx= b 9) (esc-swift-loop s (fx+ i 1) n (cons "\\t" acc)))
+          ((or (fx< b 32) (fx= b 127))
+           (esc-swift-loop s (fx+ i 1) n (cons (cat "\\u{" (byte-hex2 b) "}") acc)))
+          (t (esc-swift-loop s (fx+ i 1) n (cons (bytes-byte b) acc)))))))
+
+  ;; Escape ASCII/UTF-8 string for a Swift double-quoted string literal.
+  (def escape-swift-str ((s str)) -> str
+    (cat "\"" (esc-swift-loop s 0 (len s) nil) "\""))
+
+  ;; Escape UTF-8 string bytes as a Kotlin string literal body (without outer quotes).
+  (def- esc-kotlin-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
+    (if (fx>= i n)
+      (bytes-concat (reverse acc))
+      (let ((b (byte s i)))
+        (cond
+          ((fx= b 92) (esc-kotlin-loop s (fx+ i 1) n (cons "\\\\" acc)))
+          ((fx= b 34) (esc-kotlin-loop s (fx+ i 1) n (cons "\\\"" acc)))
+          ((fx= b 36) (esc-kotlin-loop s (fx+ i 1) n (cons "\\$" acc)))
+          ((fx= b 10) (esc-kotlin-loop s (fx+ i 1) n (cons "\\n" acc)))
+          ((fx= b 13) (esc-kotlin-loop s (fx+ i 1) n (cons "\\r" acc)))
+          ((fx= b 9) (esc-kotlin-loop s (fx+ i 1) n (cons "\\t" acc)))
+          ((or (fx< b 32) (fx= b 127))
+           (esc-kotlin-loop s (fx+ i 1) n (cons (cat "\\u00" (byte-hex2 b)) acc)))
+          (t (esc-kotlin-loop s (fx+ i 1) n (cons (bytes-byte b) acc)))))))
+
+  ;; Escape ASCII/UTF-8 string for a Kotlin double-quoted string literal.
+  (def escape-kotlin-str ((s str)) -> str
+    (cat "\"" (esc-kotlin-loop s 0 (len s) nil) "\""))
+
+  ;; Emit comma-separated decimal unsigned byte values (0..255) for Swift [UInt8] / Kotlin byteArrayOf.
+  (def- u8-csv-loop ((s str) (i i64) (n i64) (signed-kt bool) (acc (list str))) -> str
+    (if (fx>= i n)
+      (bytes-concat (reverse acc))
+      (let* ((b (byte s i))
+             (num (if (and signed-kt (fx>= b 128)) (fx- b 256) b))
+             (tok (if signed-kt (cat (str num) ".toByte()") (str num)))
+             (sep (if (fx= i 0) "" ",")))
+        (u8-csv-loop s (fx+ i 1) n signed-kt (cons tok (cons sep acc))))))
+
+  ;; Format raw bytes as comma-separated Swift UInt8 or Kotlin Byte literals.
+  (def bytes-to-u8-csv ((s str) (signed-kt bool)) -> str
+    (u8-csv-loop s 0 (len s) signed-kt nil))
+
+  ;; Checked ATOB v2 envelope extraction result (shared by parity & benchmark harnesses).
+  (data AtobExtract
+    (AtobOk (payload str))
+    (AtobErr (msg str)))
+
+  ;; Read little-endian unsigned 16-bit integer from byte string s at off.
+  (def atob-rd-u16 ((s str) (off i64)) -> i64
+    (fxor (byte s off) (fxshl (byte s (fx+ off 1)) 8)))
+
+  ;; Read little-endian unsigned 32-bit integer from byte string s at off.
+  (def atob-rd-u32 ((s str) (off i64)) -> i64
+    (fxor (atob-rd-u16 s off) (fxshl (atob-rd-u16 s (fx+ off 2)) 16)))
+
+  ;; Advance past rem VNode property entries inside a canonical ATOB v2 payload.
+  (def- atob-skip-props ((b str) (pos i64) (rem i64)) -> i64
+    (if (<= rem 0)
+      pos
+      (let ((is-s (byte b (+ pos 2))))
+        (if (= is-s 0)
+          (atob-skip-props b (+ pos 7) (- rem 1))
+          (atob-skip-props b (+ pos 7 (atob-rd-u32 b (+ pos 3))) (- rem 1))))))
+
+  ;; Advance past rem sibling VNodes inside a canonical ATOB v2 payload.
+  (def- atob-skip-vnodes ((b str) (pos i64) (rem i64)) -> i64
+    (if (<= rem 0) pos (atob-skip-vnodes b (atob-skip-vnode b pos) (- rem 1))))
+
+  ;; Advance past one VNode subtree inside a canonical ATOB v2 payload.
+  (def- atob-skip-vnode ((b str) (pos i64)) -> i64
+    (let* ((pc (atob-rd-u32 b (+ pos 126)))
+           (p1 (atob-skip-props b (+ pos 130) pc))
+           (bc (atob-rd-u32 b p1))
+           (p2 (+ p1 4 (* bc 5)))
+           (cc (atob-rd-u32 b p2)))
+      (atob-skip-vnodes b (+ p2 4) cc)))
+
+  ;; Advance past rem effect records inside a canonical ATOB v2 payload.
+  (def- atob-skip-effects ((b str) (pos i64) (rem i64)) -> i64
+    (if (<= rem 0) pos (atob-skip-effects b (+ pos 9 (atob-rd-u32 b (+ pos 5))) (- rem 1))))
+
+  ;; Advance past rem screen records inside a canonical ATOB v2 payload.
+  (def- atob-skip-screens ((b str) (pos i64) (rem i64)) -> i64
+    (if (<= rem 0)
+      pos
+      (let ((tlen (atob-rd-u32 b (+ pos 5))))
+        (atob-skip-screens b (atob-skip-vnode b (+ pos 9 tlen)) (- rem 1)))))
+
+  ;; Advance past rem sampled lazy-list row records inside a canonical ATOB v2 payload.
+  (def- atob-skip-rows ((b str) (pos i64) (rem i64)) -> i64
+    (if (<= rem 0)
+      pos
+      (let ((has-v (byte b (+ pos 8))))
+        (atob-skip-rows b (if (= has-v 1) (atob-skip-vnode b (+ pos 9)) (+ pos 9)) (- rem 1)))))
+
+  ;; Advance past rem sampled lazy-list blocks inside a canonical ATOB v2 payload.
+  (def- atob-skip-lists ((b str) (pos i64) (rem i64)) -> i64
+    (if (<= rem 0)
+      pos
+      (let ((rc (atob-rd-u32 b (+ pos 4))))
+        (atob-skip-lists b (atob-skip-rows b (+ pos 8) rc) (- rem 1)))))
+
+  ;; Advance past one turn record in a canonical ATOB v2 payload and return the next offset.
+  (def atob-skip-turn ((b str) (pos i64)) -> i64
+    (let* ((alen (atob-rd-u32 b (+ pos 16)))
+           (p1 (+ pos 20 alen))
+           (ecnt (atob-rd-u32 b p1))
+           (p2 (atob-skip-effects b (+ p1 4) ecnt))
+           (has-m (byte b p2))
+           (p3 (if (= has-m 1) (atob-skip-vnode b (+ p2 1)) (+ p2 1)))
+           (scnt (atob-rd-u32 b p3))
+           (p4 (atob-skip-screens b (+ p3 4) scnt))
+           (lcnt (atob-rd-u32 b p4)))
+      (atob-skip-lists b (+ p4 4) lcnt)))
+
+  ;; Return the main root VNode offset inside one turn record (or -1 if absent).
+  (def atob-turn-main-pos ((b str) (pos i64)) -> i64
+    (let* ((alen (atob-rd-u32 b (+ pos 16)))
+           (p1 (+ pos 20 alen))
+           (ecnt (atob-rd-u32 b p1))
+           (p2 (atob-skip-effects b (+ p1 4) ecnt)))
+      (if (= (byte b p2) 1) (+ p2 1) -1)))
+
+  ;; Locate the first VNode of kind `want-kind` across rem sibling subtrees (or -1).
+  (def atob-find-kind ((b str) (pos i64) (rem i64) (want-kind i64)) -> i64
+    (cond
+      ((<= rem 0) -1)
+      ((= (byte b (+ pos 4)) want-kind) pos)
+      (t
+       (let* ((pc (atob-rd-u32 b (+ pos 126)))
+              (p1 (atob-skip-props b (+ pos 130) pc))
+              (bc (atob-rd-u32 b p1))
+              (p2 (+ p1 4 (* bc 5)))
+              (cc (atob-rd-u32 b p2))
+              (in-kids (atob-find-kind b (+ p2 4) cc want-kind)))
+         (if (>= in-kids 0)
+           in-kids
+           (atob-find-kind b (atob-skip-vnodes b (+ p2 4) cc) (- rem 1) want-kind))))))
+
+  ;; Find byte index of target ASCII byte ch starting at i (or -1 if absent).
+  (def- find-byte-from ((s str) (ch i64) (i i64) (n i64)) -> i64
+    (cond
+      ((fx>= i n) -1)
+      ((fx= (byte s i) ch) i)
+      (t (find-byte-from s ch (fx+ i 1) n))))
+
+  ;; Return whether substring pat occurs in s starting at offset i.
+  (def- has-prefix-at? ((s str) (pat str) (i i64) (j i64) (pn i64)) -> bool
+    (cond
+      ((fx>= j pn) t)
+      ((not (fx= (byte s (fx+ i j)) (byte pat j))) nil)
+      (t (has-prefix-at? s pat i (fx+ j 1) pn))))
+
+  ;; Find the byte offset of pat in s starting from i (or -1 if absent).
+  (def- find-substr-from ((s str) (pat str) (i i64) (n i64) (pn i64)) -> i64
+    (cond
+      ((fx> (fx+ i pn) n) -1)
+      ((has-prefix-at? s pat i 0 pn) i)
+      (t (find-substr-from s pat (fx+ i 1) n pn))))
+
+  ;; Parse leading ASCII decimal digits in s[i..n) up to the first non-digit delimiter (or -1 if none).
+  (def- parse-leading-uint ((s str) (i i64) (n i64) (acc i64) (seen bool)) -> i64
+    (if (fx>= i n)
+      (if seen acc -1)
+      (let ((b (byte s i)))
+        (cond
+          ((and (fx>= b 48) (fx<= b 57))
+           (parse-leading-uint s (fx+ i 1) n (+ (* acc 10) (- b 48)) t))
+          (seen acc)
+          (t -1)))))
+
+  ;; Skip ASCII spaces and tabs starting at i up to end.
+  (def- skip-hspace ((s str) (i i64) (end i64)) -> i64
+    (if (and (fx< i end) (or (fx= (byte s i) 32) (fx= (byte s i) 9)))
+      (skip-hspace s (fx+ i 1) end)
+      i))
+
+  ;; Find end of current line (index of LF or CR, or n if last line).
+  (def- find-line-end ((s str) (i i64) (n i64)) -> i64
+    (if (fx>= i n)
+      n
+      (let ((b (byte s i)))
+        (if (or (fx= b 10) (fx= b 13)) i (find-line-end s (fx+ i 1) n)))))
+
+  ;; Return t iff byte b is an ASCII banner identifier char [A-Za-z0-9._-].
+  (def- java-banner-ident-byte? ((b i64)) -> bool
+    (or (and (fx>= b 97) (fx<= b 122))
+        (and (fx>= b 65) (fx<= b 90))
+        (and (fx>= b 48) (fx<= b 57))
+        (fx= b 45) (fx= b 46) (fx= b 95)))
+
+  ;; Advance past leading banner identifier chars starting at i up to end.
+  (def- scan-java-banner-ident ((s str) (i i64) (end i64)) -> i64
+    (if (and (fx< i end) (java-banner-ident-byte? (byte s i)))
+      (scan-java-banner-ident s (fx+ i 1) end)
+      i))
+
+  ;; Parse major version strictly from an anchored `<word> version "<digits>..."`
+  ;; banner line, ignoring all JVM launcher notices (JAVA_TOOL_OPTIONS,
+  ;; _JAVA_OPTIONS, `NOTE: Picked up JDK_JAVA_OPTIONS:`, VM warnings, etc.).
+  (def- parse-java-ver-line ((txt str) (pos i64) (n i64)) -> i64
+    (if (fx>= pos n)
+      -1
+      (let* ((le (find-line-end txt pos n))
+             (ls (skip-hspace txt pos le))
+             (nxt (if (fx< le n) (fx+ le 1) n))
+             (id-end (scan-java-banner-ident txt ls le))
+             (sp-end (if (fx> id-end ls) (skip-hspace txt id-end le) ls)))
+        (if (and (fx> id-end ls)
+                 (fx> sp-end id-end)
+                 (fx<= (fx+ sp-end 9) le)
+                 (has-prefix-at? txt "version \"" sp-end 0 9))
+          (let* ((start (fx+ sp-end 9))
+                 (q2 (find-byte-from txt 34 start le))
+                 (end (if (< q2 0) le q2))
+                 (maj (if (<= end start) -1 (parse-leading-uint txt start end 0 nil))))
+            (if (> maj 0) maj (parse-java-ver-line txt nxt n)))
+          (parse-java-ver-line txt nxt n)))))
+
+  ;; Parse the major JDK version integer from `java -version` output by scanning
+  ;; line by line for an anchored `<word> version "<digits>..."` banner
+  ;; (immune to `Picked up ...` and `NOTE: Picked up JDK_JAVA_OPTIONS:` notices,
+  ;; and supporting GA, EA, and build suffixes like 21.0.5, 21-ea, 21+35).
+  (def parse-java-major-version ((txt str)) -> i64
+    (parse-java-ver-line txt 0 (len txt)))
+
+  ;; Validate an ATOB v2 trace envelope (magic, version == 2, engine_id, expected
+  ;; turn_count when want-turns >= 0, and exact 64-bit split payload_len) and
+  ;; return its canonical payload.
+  (def extract-atob-v2 ((blob str) (want-eng i64) (want-turns i64) (label str)) -> AtobExtract
+    (let ((n (len blob)))
+      (cond
+        ((< n 19) (AtobErr (cat label ": ATOB too short: " (str n))))
+        ((not (equal (sub blob 0 4) "ATOB"))
+         (AtobErr (cat label ": bad ATOB magic")))
+        (t
+         (let* ((ver (atob-rd-u16 blob 4))
+                (eng (byte blob 6))
+                (turns (atob-rd-u32 blob 7))
+                (plen-lo (atob-rd-u32 blob 11))
+                (plen-hi (atob-rd-u32 blob 15))
+                (act (- n 19))
+                (act-lo (fxand act 4294967295))
+                (act-hi (fxshr act 32)))
+           (cond
+             ((not (= ver 2))
+              (AtobErr (cat label ": bad ATOB version " (str ver) " (expected 2)")))
+             ((not (= eng want-eng))
+              (AtobErr (cat label ": engine_id mismatch got " (str eng) " want " (str want-eng))))
+             ((and (>= want-turns 0) (not (= turns want-turns)))
+              (AtobErr (cat label ": turn_count mismatch got " (str turns) " want " (str want-turns))))
+             ((or (not (= plen-hi act-hi)) (not (= plen-lo act-lo)))
+              (AtobErr (cat label ": ATOB payload_len mismatch (hi=" (str plen-hi)
+                            " lo=" (str plen-lo) " actual=" (str act) ")")))
+             (t (AtobOk (sub blob 19 n))))))))))

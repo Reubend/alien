@@ -1,0 +1,1561 @@
+;;; lib/touch/aot_swift_ui.aln -- Pure SwiftUI @MainActor Observable store,
+;;; bounded default-deny image/asset loader, and declarative 13-kind View renderer
+;;; emitter for Backend #5.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_swift_ui
+  (import touch.aot_swift_views :as swv)
+  (export emit-swift-ui)
+
+  ;; Emit SwiftUI imports, native slot protocol, receipts, and row view identity.
+  (def- swift-ui-types ((app-name str)) -> str
+    (cat "
+#if canImport(SwiftUI)
+import SwiftUI
+import Observation
+#if canImport(Foundation)
+import Foundation
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
+#if canImport(ImageIO) && canImport(CoreGraphics)
+import ImageIO
+import CoreGraphics
+#endif
+
+@MainActor
+public protocol " app-name "NativeViewSlot {
+  associatedtype Body: View
+  @ViewBuilder func makeNativeView(kind: Swift.String, config: Swift.String,
+                                   wireId: Swift.UInt32,
+                                   emitEvent: @escaping @MainActor (Swift.Int32, Swift.String) -> Void) -> Body
+}
+
+public struct " app-name "DefaultNativeSlot: " app-name "NativeViewSlot {
+  public init() {}
+  public func makeNativeView(kind: Swift.String, config: Swift.String,
+                             wireId: Swift.UInt32,
+                             emitEvent: @escaping @MainActor (Swift.Int32, Swift.String) -> Void) -> some View {
+    Color.clear.accessibilityIdentifier(\"native:\" + kind)
+  }
+}
+
+public struct " app-name "EffectReceipt: Swift.Sendable, Swift.Hashable {
+  public let storeInstanceId: Swift.UInt64
+  public let receiptGen: Swift.UInt64
+  public let codeEpoch: Swift.UInt32
+  public let effectId: Swift.UInt32
+  public let completionKind: Swift.UInt8
+}
+
+public struct " app-name "RowViewId: Swift.Hashable, Swift.Sendable {
+  public let mountEpoch: Swift.UInt64
+  public let listId: Swift.UInt32
+  public let rowIndex: Swift.UInt32
+  public init(mountEpoch: Swift.UInt64, listId: Swift.UInt32, rowIndex: Swift.UInt32) {
+    self.mountEpoch = mountEpoch; self.listId = listId; self.rowIndex = rowIndex
+  }
+}
+"))
+
+  ;; Emit @MainActor Observable Store with RevisionSnapshot, row binding continuity, and receipts.
+  (def- swift-ui-store ((app-name str)) -> str
+    (cat "
+@MainActor
+public final class " app-name "Store: Observation.Observable {
+  public struct RevisionSnapshot: @unchecked Sendable {
+    public let revision: Swift.UInt64
+    public let mountEpoch: Swift.UInt64
+    public let viewEpoch: Swift.UInt32
+    public let codeEpoch: Swift.UInt32
+    public let modalReopenTick: Swift.UInt64
+    public let mainRoot: " app-name "Runtime.WireTree?
+    public let screens: [" app-name "Runtime.WireScreen]
+    public let stateAmst: [Swift.UInt8]
+    public let pendingEffects: [" app-name "Runtime.IssuedEffect]
+  }
+
+  fileprivate struct BindKey: Swift.Hashable {
+    let wireId: Swift.UInt32
+    let evKind: Swift.UInt8
+    let handlerId: Swift.UInt32
+  }
+
+  fileprivate struct GestureKey: Swift.Hashable {
+    let kind: Swift.UInt8
+    let wireId: Swift.UInt32
+    let handlerId: Swift.UInt32
+    let rowInstanceId: Swift.UInt64?
+  }
+
+  fileprivate struct ActiveGesture {
+    let arg0: Swift.Int64
+    let arg1: Swift.Int32
+    let arg1U: Swift.UInt32
+    let arg2: Swift.Int32
+    let bindInc: Swift.UInt64?
+    let perBindInc: Swift.UInt64?
+    let existInc: Swift.UInt64?
+    let codeEpoch: Swift.UInt32
+    let mountEpoch: Swift.UInt64
+  }
+
+  fileprivate struct RowMountState {
+    var listId: Swift.UInt32
+    var rowIndex: Swift.UInt32
+    var syncedRevision: Swift.UInt64
+    var bindingIncarnation: Swift.UInt64
+    var nodeBindSig: [Swift.UInt32: [Swift.UInt64]]
+    var nodeBindInc: [Swift.UInt32: Swift.UInt64]
+    var perBindInc: [BindKey: Swift.UInt64]
+    var perBindExistInc: [BindKey: Swift.UInt64]
+    var tree: " app-name "Runtime.AlienVNode?
+  }
+
+  fileprivate struct DismissReconcile {
+    let screenId: Swift.UInt32
+    let rootWireId: Swift.UInt32
+  }
+
+  fileprivate struct PendingJump {
+    let jumpId: Swift.UInt64
+    let targetQ4: Swift.Int64
+    let expectedQ4: Swift.Int64
+    let prevOriginQ4: Swift.Int64?
+    let jumpSeq: Swift.UInt32
+    let mountGen: Swift.UInt64
+  }
+
+  fileprivate struct StaleJumpEntry {
+    let jumpId: Swift.UInt64
+    let mountGen: Swift.UInt64
+    let q4: Swift.Int64
+  }
+
+  fileprivate struct QueuedEvent {
+    let rec: " app-name "Runtime.AmEvRec
+    let receipt: " app-name "EffectReceipt?
+    let expectedRev: Swift.UInt64?
+    let expectedCodeEpoch: Swift.UInt32?
+    let expectedMountEpoch: Swift.UInt64?
+    let rowInstanceId: Swift.UInt64?
+    let expectedBindInc: Swift.UInt64?
+    let expectedPerBindInc: Swift.UInt64?
+    let dismissReconcile: DismissReconcile?
+  }
+
+  fileprivate enum QueueItem {
+    case event(QueuedEvent)
+    case action(@MainActor () -> Void)
+  }
+
+  private let _$observationRegistrar = Observation.ObservationRegistrar()
+  private static var nextStoreInstance: Swift.UInt64 = 1
+  public let storeInstanceId: Swift.UInt64
+  #if canImport(Foundation)
+  public let resourceBundle: Foundation.Bundle
+  #endif
+  fileprivate let session: " app-name "Runtime.HeadlessSession
+  fileprivate var receiptGen: Swift.UInt64 = 1
+  fileprivate var vpGen: Swift.UInt32 = 1
+  fileprivate var nextRowInstanceId: Swift.UInt64 = 1
+  fileprivate var rowMounts: [Swift.UInt64: RowMountState] = [:]
+  fileprivate var baseBindSig: [Swift.UInt32: [Swift.UInt64]] = [:]
+  fileprivate var baseBindInc: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var basePerBindInc: [BindKey: Swift.UInt64] = [:]
+  fileprivate var basePerBindExistInc: [BindKey: Swift.UInt64] = [:]
+  fileprivate var activeGestures: [GestureKey: ActiveGesture] = [:]
+  fileprivate var cancellingGestures = false
+"))
+
+  ;; Emit Store scroll/routing state fields, observation registrar, and initializers.
+  (def- swift-ui-store-fields ((app-name str)) -> str
+    (cat "  fileprivate var scrollSeqByList: [Swift.UInt32: Swift.UInt32] = [:]
+  fileprivate var lastReportedScrollQ4: [Swift.UInt32: Swift.Int64] = [:]
+  fileprivate var observedLazyMountGen: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var activeLazyMountGen: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var pendingLazyJump: [Swift.UInt32: PendingJump] = [:]
+  fileprivate var staleLazyJumpQ4s: [Swift.UInt32: [StaleJumpEntry]] = [:]
+  fileprivate var lastAppliedLazyJumpSeq: [Swift.UInt32: Swift.UInt32] = [:]
+  fileprivate var highestRetiredLazyGen: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var lastReportedSvQ4: [Swift.UInt32: Swift.Int64] = [:]
+  fileprivate var observedSvMountGen: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var activeSvMountGen: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var pendingSvJump: [Swift.UInt32: PendingJump] = [:]
+  fileprivate var staleSvJumpQ4s: [Swift.UInt32: [StaleJumpEntry]] = [:]
+  fileprivate var lastAppliedSvJumpSeq: [Swift.UInt32: Swift.UInt32] = [:]
+  fileprivate var highestRetiredSvGen: [Swift.UInt32: Swift.UInt64] = [:]
+  fileprivate var nextJumpId: Swift.UInt64 = 1
+  fileprivate var nextMountGenId: Swift.UInt64 = 1
+  fileprivate var minMountGenForEpoch: Swift.UInt64 = 1
+  fileprivate var maxMountGenSeen: Swift.UInt64 = 0
+  fileprivate var committedWireMap: [Swift.UInt32: " app-name "Runtime.WireTree] = [:]
+  fileprivate var committedListIds: Swift.Set<Swift.UInt32> = []
+  fileprivate var committedListTotals: [Swift.UInt32: Swift.UInt32] = [:]
+  fileprivate var handledDismissKeys: Swift.Set<Swift.String> = []
+  fileprivate var liveWireIds: Swift.Set<Swift.UInt32> = []
+  fileprivate var activeWireIds: Swift.Set<Swift.UInt32> = []
+  fileprivate var activeListIds: Swift.Set<Swift.UInt32> = []
+  fileprivate var pendingReceipts: Swift.Set<" app-name "EffectReceipt> = []
+  fileprivate var textRevs: [Swift.UInt32: Swift.UInt32] = [:]
+  fileprivate var queuedEvents: [QueueItem] = []
+  fileprivate var pendingVp: (Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double)? = nil
+  fileprivate var lastGeoPt: (Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double, Swift.Double) = (390, 844, 2, 59, 34, 0, 0)
+  public private(set) var currentKeyboardBotPt: Swift.Double = 0
+  fileprivate var modalReopenTick: Swift.UInt64 = 0
+  fileprivate var undeliveredEffects: [(" app-name "Runtime.IssuedEffect, " app-name "EffectReceipt?)] = []
+  fileprivate var draining = false
+  #if canImport(UIKit)
+  fileprivate weak var hostWindow: UIWindow? = nil
+  #endif
+
+  fileprivate var _snapshot: RevisionSnapshot
+  public var snapshot: RevisionSnapshot {
+    get { _$observationRegistrar.access(self, keyPath: \\.snapshot); return _snapshot }
+  }
+  fileprivate func setSnapshot(_ next: RevisionSnapshot) {
+    _$observationRegistrar.withMutation(of: self, keyPath: \\.snapshot) { _snapshot = next }
+  }
+  public var onEffects: (([(" app-name "Runtime.IssuedEffect, " app-name "EffectReceipt?)]) -> Void)? = nil {
+    didSet {
+      if let cb = onEffects, !undeliveredEffects.isEmpty {
+        let pend = undeliveredEffects; undeliveredEffects.removeAll(); cb(pend)
+      }
+    }
+  }
+
+  #if canImport(Foundation)
+  public init(hooks: " app-name "Runtime.KernelHooks = " app-name "Kernel.defaultHooks(),
+              resourceBundle: Foundation.Bundle = .main) {
+    self.storeInstanceId = Self.nextStoreInstance; Self.nextStoreInstance += 1
+    self.resourceBundle = resourceBundle
+    self.session = " app-name "Runtime.HeadlessSession(hooks)
+    self._snapshot = RevisionSnapshot(revision: 0, mountEpoch: 1, viewEpoch: 0, codeEpoch: 1,
+                                      modalReopenTick: 0, mainRoot: nil, screens: [], stateAmst: [], pendingEffects: [])
+    self.mountDefaultViewport()
+  }
+  #else
+  public init(hooks: " app-name "Runtime.KernelHooks = " app-name "Kernel.defaultHooks()) {
+    self.storeInstanceId = Self.nextStoreInstance; Self.nextStoreInstance += 1
+    self.session = " app-name "Runtime.HeadlessSession(hooks)
+    self._snapshot = RevisionSnapshot(revision: 0, mountEpoch: 1, viewEpoch: 0, codeEpoch: 1,
+                                      modalReopenTick: 0, mainRoot: nil, screens: [], stateAmst: [], pendingEffects: [])
+    self.mountDefaultViewport()
+  }
+  #endif
+}
+"))
+
+  ;; Emit Store host-window binding and viewport/inset management (window-scoped keyboardLayoutGuide is sole keyboard authority).
+  (def- swift-ui-store-vp ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  #if canImport(UIKit)
+  public func bindHostWindow(_ win: UIWindow?) { hostWindow = win }
+  #endif
+
+  public func committedSheetHeightPt() -> Swift.Double {
+    let h = lastGeoPt.1 > 0 ? lastGeoPt.1 : 844.0
+    let y = Swift.min(h, lastGeoPt.3)
+    return Swift.max(10.0, h - y - 80.0)
+  }
+
+  public func updateKeyboardBottom(_ kbPt: Swift.Double) {
+    guard kbPt.isFinite && kbPt >= 0 else { return }
+    currentKeyboardBotPt = kbPt
+    let g = lastGeoPt
+    updateViewport(widthPt: g.0, heightPt: g.1, scale: g.2, safeTop: g.3, safeBot: g.4, safeLeft: g.5, safeRight: g.6, kbBot: kbPt)
+  }
+
+  fileprivate func mountDefaultViewport() {
+    enqueueAction {
+      let vp = " app-name "Runtime.AmEvRec(kind: 1, targetNodeId: 0, handlerId: 0, timestampMs: 1,
+        arg0: 32, arg1: 6240, arg1U: 6240, arg2: 13504, arg3U: 944, arg4U: 544, auxSeq: self.vpGen, strBytes: [])
+      if self.session.hooks.profile == 0 {
+        _ = self.applyRecords([vp], flags: 0, bumpMount: false)
+      } else {
+        let ins = " app-name "Runtime.AmEvRec(kind: 13, targetNodeId: 0, handlerId: 0, timestampMs: 1,
+          arg0: 0, arg1: 0, arg1U: 0, arg2: 0, arg3U: 0, arg4U: 0, auxSeq: self.vpGen, strBytes: [])
+        _ = self.applyRecords([vp, ins], flags: 0, bumpMount: false)
+      }
+    }
+  }
+
+  fileprivate static func roundQ4(_ pt: Swift.Double, _ lo: Swift.Int64, _ hi: Swift.Int64) -> Swift.Int32 {
+    if !pt.isFinite { return Swift.Int32(lo) }
+    let scaled = Foundation.floor(pt * 16.0 + 0.5)
+    if !scaled.isFinite { return Swift.Int32(lo) }
+    if scaled <= Swift.Double(lo) { return Swift.Int32(lo) }
+    if scaled >= Swift.Double(hi) { return Swift.Int32(hi) }
+    return Swift.Int32(scaled)
+  }
+
+  public func updateViewport(widthPt: Swift.Double, heightPt: Swift.Double, scale: Swift.Double = 2.0,
+                             safeTop: Swift.Double = 0, safeBot: Swift.Double = 0,
+                             safeLeft: Swift.Double = 0, safeRight: Swift.Double = 0, kbBot: Swift.Double = 0) {
+    guard widthPt.isFinite && heightPt.isFinite && scale.isFinite && safeTop.isFinite
+          && safeBot.isFinite && safeLeft.isFinite && safeRight.isFinite && kbBot.isFinite else { return }
+    lastGeoPt = (widthPt, heightPt, scale, safeTop, safeBot, safeLeft, safeRight)
+    currentKeyboardBotPt = kbBot
+    pendingVp = (widthPt, heightPt, scale, safeTop, safeBot, safeLeft, safeRight, kbBot)
+    drainQueue()
+  }
+
+  fileprivate func applyViewportNow(_ widthPt: Swift.Double, _ heightPt: Swift.Double, _ scale: Swift.Double,
+                                    _ safeTop: Swift.Double, _ safeBot: Swift.Double,
+                                    _ safeLeft: Swift.Double, _ safeRight: Swift.Double, _ kbBot: Swift.Double) {
+    let wQ4 = Self.roundQ4(widthPt, 0, 536870911); let hQ4 = Self.roundQ4(heightPt, 0, 536870911)
+    let scQ4 = Swift.Int64(Self.roundQ4(scale, 16, 128))
+    let stQ4 = Swift.UInt32(Self.roundQ4(safeTop, 0, 536870911)); let sbQ4 = Swift.UInt32(Self.roundQ4(safeBot, 0, 536870911))
+    let slQ4 = Self.roundQ4(safeLeft, 0, 536870911); let srQ4 = Self.roundQ4(safeRight, 0, 536870911)
+    let kbQ4 = Swift.UInt32(Self.roundQ4(kbBot, 0, 536870911))
+    if session.mounted && wQ4 == session.vp.w && hQ4 == session.vp.h && Swift.Int32(scQ4) == session.vp.scale
+        && Swift.Int32(bitPattern: stQ4) == session.vp.safeTop && Swift.Int32(bitPattern: sbQ4) == session.vp.safeBot
+        && slQ4 == session.vp.safeLeft && srQ4 == session.vp.safeRight
+        && Swift.Int32(bitPattern: kbQ4) == session.vp.keyboardBot { return }
+    let prevGen = vpGen
+    let nextGen = prevGen + 1
+    vpGen = nextGen
+    let vp = " app-name "Runtime.AmEvRec(kind: 1, targetNodeId: 0, handlerId: 0, timestampMs: nextGen,
+      arg0: scQ4, arg1: wQ4, arg1U: Swift.UInt32(bitPattern: wQ4), arg2: hQ4, arg3U: stQ4, arg4U: sbQ4, auxSeq: nextGen, strBytes: [])
+    let rc: Swift.Int32
+    if session.hooks.profile == 0 {
+      rc = applyRecords([vp], flags: 0, bumpMount: false)
+    } else {
+      let ins = " app-name "Runtime.AmEvRec(kind: 13, targetNodeId: 0, handlerId: 0, timestampMs: nextGen,
+        arg0: 0, arg1: slQ4, arg1U: Swift.UInt32(bitPattern: slQ4), arg2: srQ4, arg3U: kbQ4, arg4U: 0, auxSeq: nextGen, strBytes: [])
+      rc = applyRecords([vp, ins], flags: 0, bumpMount: false)
+    }
+    if rc != " app-name "Runtime.AmStatus.ok { vpGen = prevGen }
+  }
+}
+"))
+
+  ;; Emit row mount lifecycle and UI event dispatchers on Store.
+  (def- swift-ui-store-dispatch ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  fileprivate static func findCommittedRowWire(_ root: " app-name "Runtime.WireTree?, _ listId: Swift.UInt32,
+                                               _ rowIndex: Swift.UInt32) -> " app-name "Runtime.WireTree? {
+    guard let r = root else { return nil }
+    var stack: [" app-name "Runtime.WireTree] = [r]
+    while let cur = stack.popLast() {
+      if cur.vnode.kind == 9 && cur.vnode.listId == listId {
+        for rw in cur.rowChildren where rw.effKey == Swift.Int64(rowIndex) { return rw }
+      }
+      for c in cur.children { stack.append(c) }
+    }
+    return nil
+  }
+
+  fileprivate func committedRowWire(listId: Swift.UInt32, rowIndex: Swift.UInt32) -> " app-name "Runtime.WireTree? {
+    if let hit = Self.findCommittedRowWire(session.mainWire, listId, rowIndex) { return hit }
+    for sc in session.screenWires {
+      if let hit = Self.findCommittedRowWire(sc.root, listId, rowIndex) { return hit }
+    }
+    return nil
+  }
+
+  fileprivate static func collectRowNodeSigs(_ rw: " app-name "Runtime.WireTree?) -> [Swift.UInt32: [Swift.UInt64]] {
+    guard let root = rw else { return [:] }
+    var out: [Swift.UInt32: [Swift.UInt64]] = [:]
+    var stack: [" app-name "Runtime.WireTree] = [root]
+    while let cur = stack.popLast() {
+      var en: Swift.UInt64 = 1
+      for p in cur.vnode.props where !p.isStr && p.propId == 11 { en = p.i32Val != 0 ? 1 : 0; break }
+      var sig: [Swift.UInt64] = [(Swift.UInt64(cur.vnode.kind) << 1) | en]
+      for b in cur.vnode.binds { sig.append((Swift.UInt64(b.evKind) << 32) | Swift.UInt64(b.handlerId)) }
+      out[cur.wireId] = sig
+      for c in cur.children { stack.append(c) }
+    }
+    return out
+  }
+
+  public func registerRowMount(listId: Swift.UInt32, rowIndex: Swift.UInt32) -> Swift.UInt64 {
+    let rid = nextRowInstanceId; nextRowInstanceId += 1
+    let rw = committedRowWire(listId: listId, rowIndex: rowIndex)
+    let sigs = Self.collectRowNodeSigs(rw)
+    var incs: [Swift.UInt32: Swift.UInt64] = [:]
+    var perIncs: [BindKey: Swift.UInt64] = [:]
+    var perExist: [BindKey: Swift.UInt64] = [:]
+    for (wid, sig) in sigs {
+      incs[wid] = 1
+      for entry in sig.dropFirst() {
+        let bk = BindKey(wireId: wid, evKind: Swift.UInt8(entry >> 32), handlerId: Swift.UInt32(truncatingIfNeeded: entry))
+        perIncs[bk] = 1; perExist[bk] = 1
+      }
+    }
+    rowMounts[rid] = RowMountState(listId: listId, rowIndex: rowIndex,
+      syncedRevision: snapshot.revision, bindingIncarnation: 1, nodeBindSig: sigs,
+      nodeBindInc: incs, perBindInc: perIncs, perBindExistInc: perExist, tree: rw?.vnode)
+    return rid
+  }
+
+  fileprivate func syncRowBindingsAtRev(rowInstanceId: Swift.UInt64, targetRev: Swift.UInt64) -> " app-name "Runtime.AlienVNode? {
+    guard var rm = rowMounts[rowInstanceId] else { return nil }
+    if rm.syncedRevision < targetRev {
+      let rw = committedRowWire(listId: rm.listId, rowIndex: rm.rowIndex)
+      let nsigs = Self.collectRowNodeSigs(rw)
+      let gapBump = (rm.syncedRevision > 0 && targetRev > rm.syncedRevision + 1)
+      var anyChanged = gapBump || rw == nil || nsigs.count != rm.nodeBindSig.count
+      var nextIncs = rm.nodeBindInc
+      var nextPer: [BindKey: Swift.UInt64] = [:]
+      var nextExist: [BindKey: Swift.UInt64] = [:]
+      var allWids = Swift.Set(rm.nodeBindSig.keys)
+      allWids.formUnion(nsigs.keys)
+      for wid in allWids {
+        let oldSig = rm.nodeBindSig[wid]
+        let newSig = nsigs[wid]
+        if gapBump || oldSig != newSig {
+          nextIncs[wid] = (rm.nodeBindInc[wid] ?? 0) + 1
+          anyChanged = true
+        } else if nextIncs[wid] == nil {
+          nextIncs[wid] = 1
+        }
+        if let ns = newSig {
+          let sameHead = (!gapBump && oldSig?.first == ns.first)
+          let sameKind = (!gapBump && oldSig?.first != nil && ns.first != nil && (oldSig!.first! >> 1) == (ns.first! >> 1))
+          for entry in ns.dropFirst() {
+            let bk = BindKey(wireId: wid, evKind: Swift.UInt8(entry >> 32), handlerId: Swift.UInt32(truncatingIfNeeded: entry))
+            if sameHead, let oldP = rm.perBindInc[bk] { nextPer[bk] = oldP }
+            else { nextPer[bk] = targetRev }
+            if sameKind, let oldE = rm.perBindExistInc[bk] { nextExist[bk] = oldE }
+            else { nextExist[bk] = targetRev }
+          }
+        }
+      }
+      if anyChanged { rm.bindingIncarnation += 1 }
+      rm.syncedRevision = targetRev
+      rm.nodeBindSig = nsigs; rm.nodeBindInc = nextIncs; rm.perBindInc = nextPer; rm.perBindExistInc = nextExist; rm.tree = rw?.vnode
+      rowMounts[rowInstanceId] = rm
+    }
+    return rm.tree
+  }
+
+  public func syncRowBindings(rowInstanceId: Swift.UInt64) -> " app-name "Runtime.AlienVNode? {
+    syncRowBindingsAtRev(rowInstanceId: rowInstanceId, targetRev: snapshot.revision)
+  }
+
+  public func ensureAndSyncRowMount(existingId: Swift.UInt64 = 0, listId: Swift.UInt32, rowIndex: Swift.UInt32) -> (Swift.UInt64, Swift.UInt64) {
+    let rid: Swift.UInt64
+    if existingId != 0, let rm = rowMounts[existingId], rm.listId == listId, rm.rowIndex == rowIndex {
+      rid = existingId
+    } else {
+      rid = registerRowMount(listId: listId, rowIndex: rowIndex)
+    }
+    _ = syncRowBindings(rowInstanceId: rid)
+    return (rid, rowMounts[rid]?.bindingIncarnation ?? 1)
+  }
+
+  public func activeRowMountId(listId: Swift.UInt32, rowIndex: Swift.UInt32) -> Swift.UInt64? {
+    for (rid, rm) in rowMounts where rm.listId == listId && rm.rowIndex == rowIndex { return rid }
+    return nil
+  }
+
+  public func retireRowMount(rowInstanceId: Swift.UInt64) {
+    rowMounts.removeValue(forKey: rowInstanceId)
+    activeGestures = activeGestures.filter { $0.key.rowInstanceId != rowInstanceId }
+  }
+
+  public func rowBindingIncarnation(rowInstanceId: Swift.UInt64) -> Swift.UInt64? {
+    rowMounts[rowInstanceId]?.bindingIncarnation
+  }
+
+  public func rowBindingIncarnation(rowInstanceId: Swift.UInt64, wireId: Swift.UInt32) -> Swift.UInt64? {
+    rowMounts[rowInstanceId]?.nodeBindInc[wireId]
+  }
+
+  public func baseBindingIncarnation(wireId: Swift.UInt32) -> Swift.UInt64? {
+    baseBindInc[wireId]
+  }
+}
+"))
+
+  ;; Emit LazyList scroll mount and jump tracking helpers on Store.
+  (def- swift-ui-store-scroll ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  public func nextScrollMountGen() -> Swift.UInt64 {
+    guard nextMountGenId < Swift.UInt64.max else { return 0 }
+    let g = nextMountGenId; nextMountGenId += 1
+    if g > maxMountGenSeen { maxMountGenSeen = g }
+    return g
+  }
+
+  public func markLazyMounted(listId: Swift.UInt32, mountGen: Swift.UInt64,
+                              expectedMountEpoch: Swift.UInt64? = nil) {
+    enqueueAction {
+      guard mountGen != 0 && mountGen < self.nextMountGenId && mountGen >= self.minMountGenForEpoch else { return }
+      if let em = expectedMountEpoch, em != self.snapshot.mountEpoch { return }
+      guard self.committedListIds.contains(listId) else { return }
+      if mountGen <= (self.highestRetiredLazyGen[listId] ?? 0) { return }
+      if let cur = self.activeLazyMountGen[listId], mountGen < cur { return }
+      if mountGen > self.maxMountGenSeen { self.maxMountGenSeen = mountGen }
+      self.activeLazyMountGen[listId] = mountGen
+      self.observedLazyMountGen.removeValue(forKey: listId)
+      self.lastReportedScrollQ4.removeValue(forKey: listId)
+      self.staleLazyJumpQ4s.removeValue(forKey: listId)
+    }
+  }
+
+  public func shouldApplyLazyJump(listId: Swift.UInt32, jumpSeq: Swift.UInt32) -> Swift.Bool {
+    jumpSeq > (lastAppliedLazyJumpSeq[listId] ?? 0)
+  }
+
+  @discardableResult
+  public func beginLazyJump(listId: Swift.UInt32, targetQ4: Swift.Int64, jumpSeq: Swift.UInt32,
+                            mountGen: Swift.UInt64, maxScrollQ4: Swift.Int64? = nil,
+                            isMount: Swift.Bool = false, expectedMountEpoch: Swift.UInt64? = nil,
+                            onPerform: (@MainActor () -> Void)? = nil) -> Swift.Bool {
+    var accepted = false
+    enqueueAction {
+      guard mountGen != 0 && mountGen < self.nextMountGenId && mountGen >= self.minMountGenForEpoch else { return }
+      if let em = expectedMountEpoch, em != self.snapshot.mountEpoch { return }
+      guard self.committedListIds.contains(listId) else { return }
+      if mountGen <= (self.highestRetiredLazyGen[listId] ?? 0) { return }
+      if !isMount && jumpSeq > 0 && jumpSeq <= (self.lastAppliedLazyJumpSeq[listId] ?? 0) { return }
+      if isMount {
+        if let cur = self.activeLazyMountGen[listId], mountGen < cur { return }
+      } else {
+        guard self.activeLazyMountGen[listId] == mountGen else { return }
+      }
+      if mountGen > self.maxMountGenSeen { self.maxMountGenSeen = mountGen }
+      let tgt = Swift.max(0, targetQ4)
+      let exp = Swift.max(0, maxScrollQ4.map { Swift.min(tgt, Swift.max(0, $0)) } ?? tgt)
+      let jid = self.nextJumpId; self.nextJumpId += 1
+      if isMount {
+        self.activeLazyMountGen[listId] = mountGen
+        self.observedLazyMountGen.removeValue(forKey: listId)
+        self.lastReportedScrollQ4.removeValue(forKey: listId)
+        self.staleLazyJumpQ4s.removeValue(forKey: listId)
+        if exp == 0 {
+          self.pendingLazyJump.removeValue(forKey: listId)
+          if jumpSeq > (self.lastAppliedLazyJumpSeq[listId] ?? 0) { self.lastAppliedLazyJumpSeq[listId] = jumpSeq }
+          return
+        }
+        self.pendingLazyJump[listId] = PendingJump(jumpId: jid, targetQ4: tgt, expectedQ4: exp, prevOriginQ4: 0, jumpSeq: jumpSeq, mountGen: mountGen)
+      } else {
+        let prevPj = self.pendingLazyJump[listId]
+        if prevPj == nil, self.observedLazyMountGen[listId] == mountGen,
+           let cur = self.lastReportedScrollQ4[listId], cur == exp {
+          if jumpSeq > (self.lastAppliedLazyJumpSeq[listId] ?? 0) { self.lastAppliedLazyJumpSeq[listId] = jumpSeq }
+          return
+        }
+        if var st = self.staleLazyJumpQ4s[listId] {
+          st.removeAll { $0.q4 == exp }
+          if st.isEmpty { self.staleLazyJumpQ4s.removeValue(forKey: listId) } else { self.staleLazyJumpQ4s[listId] = st }
+        }
+        if let pp = prevPj, pp.expectedQ4 != exp {
+          var st = self.staleLazyJumpQ4s[listId] ?? []
+          st.append(StaleJumpEntry(jumpId: pp.jumpId, mountGen: pp.mountGen, q4: pp.expectedQ4))
+          if st.count > 16 { st.removeFirst() }
+          self.staleLazyJumpQ4s[listId] = st
+        }
+        let orig: Swift.Int64? = (prevPj?.prevOriginQ4 ?? self.lastReportedScrollQ4[listId]).flatMap { $0 != exp ? $0 : nil }
+        self.pendingLazyJump[listId] = PendingJump(jumpId: jid, targetQ4: tgt, expectedQ4: exp, prevOriginQ4: orig, jumpSeq: jumpSeq, mountGen: mountGen)
+      }
+      accepted = true
+      onPerform?()
+      Task { @MainActor [weak weakSelf = self] in
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        guard let self = weakSelf else { return }
+        self.enqueueAction {
+          if let pj = self.pendingLazyJump[listId], pj.jumpId == jid {
+            self.pendingLazyJump.removeValue(forKey: listId)
+            if pj.jumpSeq > (self.lastAppliedLazyJumpSeq[listId] ?? 0) { self.lastAppliedLazyJumpSeq[listId] = pj.jumpSeq }
+          }
+        }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        guard let self2 = weakSelf else { return }
+        self2.enqueueAction {
+          if var st = self2.staleLazyJumpQ4s[listId] {
+            st.removeAll { $0.jumpId == jid }
+            if st.isEmpty { self2.staleLazyJumpQ4s.removeValue(forKey: listId) } else { self2.staleLazyJumpQ4s[listId] = st }
+          }
+        }
+      }
+    }
+    return accepted
+  }
+
+  public func cancelLazyJump(listId: Swift.UInt32, mountGen: Swift.UInt64) {
+    enqueueAction {
+      guard mountGen != 0 && mountGen < self.nextMountGenId && mountGen >= self.minMountGenForEpoch else { return }
+      if self.committedListIds.contains(listId) {
+        if mountGen > self.maxMountGenSeen { self.maxMountGenSeen = mountGen }
+        let prev = self.highestRetiredLazyGen[listId] ?? 0
+        if mountGen > prev { self.highestRetiredLazyGen[listId] = mountGen }
+      }
+      if self.pendingLazyJump[listId]?.mountGen == mountGen { self.pendingLazyJump.removeValue(forKey: listId) }
+      if var st = self.staleLazyJumpQ4s[listId] {
+        st.removeAll { $0.mountGen == mountGen }
+        if st.isEmpty { self.staleLazyJumpQ4s.removeValue(forKey: listId) } else { self.staleLazyJumpQ4s[listId] = st }
+      }
+      if self.activeLazyMountGen[listId] == mountGen { self.activeLazyMountGen.removeValue(forKey: listId) }
+      if self.observedLazyMountGen[listId] == mountGen { self.observedLazyMountGen.removeValue(forKey: listId) }
+    }
+  }
+}
+"))
+
+  ;; Emit ScrollView mount and jump tracking helpers on Store.
+  (def- swift-ui-store-scroll-sv ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  public func markScrollViewMounted(wireId: Swift.UInt32, mountGen: Swift.UInt64,
+                                    expectedMountEpoch: Swift.UInt64? = nil) {
+    enqueueAction {
+      guard mountGen != 0 && mountGen < self.nextMountGenId && mountGen >= self.minMountGenForEpoch else { return }
+      if let em = expectedMountEpoch, em != self.snapshot.mountEpoch { return }
+      guard let wt = self.committedWireMap[wireId], wt.vnode.kind == 8 else { return }
+      if mountGen <= (self.highestRetiredSvGen[wireId] ?? 0) { return }
+      if let cur = self.activeSvMountGen[wireId], mountGen < cur { return }
+      if mountGen > self.maxMountGenSeen { self.maxMountGenSeen = mountGen }
+      self.activeSvMountGen[wireId] = mountGen
+      self.observedSvMountGen.removeValue(forKey: wireId)
+      self.lastReportedSvQ4.removeValue(forKey: wireId)
+      self.staleSvJumpQ4s.removeValue(forKey: wireId)
+    }
+  }
+
+  public func shouldApplyScrollViewJump(wireId: Swift.UInt32, jumpSeq: Swift.UInt32) -> Swift.Bool {
+    jumpSeq > (lastAppliedSvJumpSeq[wireId] ?? 0)
+  }
+
+  @discardableResult
+  public func beginScrollViewJump(wireId: Swift.UInt32, targetQ4: Swift.Int64, jumpSeq: Swift.UInt32,
+                                  mountGen: Swift.UInt64, maxScrollQ4: Swift.Int64? = nil,
+                                  isMount: Swift.Bool = false, expectedMountEpoch: Swift.UInt64? = nil,
+                                  onPerform: (@MainActor () -> Void)? = nil) -> Swift.Bool {
+    var accepted = false
+    enqueueAction {
+      guard mountGen != 0 && mountGen < self.nextMountGenId && mountGen >= self.minMountGenForEpoch else { return }
+      if let em = expectedMountEpoch, em != self.snapshot.mountEpoch { return }
+      guard let wt = self.committedWireMap[wireId], wt.vnode.kind == 8 else { return }
+      if mountGen <= (self.highestRetiredSvGen[wireId] ?? 0) { return }
+      if !isMount && jumpSeq > 0 && jumpSeq <= (self.lastAppliedSvJumpSeq[wireId] ?? 0) { return }
+      if isMount {
+        if let cur = self.activeSvMountGen[wireId], mountGen < cur { return }
+      } else {
+        guard self.activeSvMountGen[wireId] == mountGen else { return }
+      }
+      if mountGen > self.maxMountGenSeen { self.maxMountGenSeen = mountGen }
+      let tgt = Swift.max(0, targetQ4)
+      let exp = Swift.max(0, maxScrollQ4.map { Swift.min(tgt, Swift.max(0, $0)) } ?? tgt)
+      let jid = self.nextJumpId; self.nextJumpId += 1
+      if isMount {
+        self.activeSvMountGen[wireId] = mountGen
+        self.observedSvMountGen.removeValue(forKey: wireId)
+        self.lastReportedSvQ4.removeValue(forKey: wireId)
+        self.staleSvJumpQ4s.removeValue(forKey: wireId)
+        if exp == 0 {
+          self.pendingSvJump.removeValue(forKey: wireId)
+          if jumpSeq > (self.lastAppliedSvJumpSeq[wireId] ?? 0) { self.lastAppliedSvJumpSeq[wireId] = jumpSeq }
+          return
+        }
+        self.pendingSvJump[wireId] = PendingJump(jumpId: jid, targetQ4: tgt, expectedQ4: exp, prevOriginQ4: 0, jumpSeq: jumpSeq, mountGen: mountGen)
+      } else {
+        let prevPj = self.pendingSvJump[wireId]
+        if prevPj == nil, self.observedSvMountGen[wireId] == mountGen,
+           let cur = self.lastReportedSvQ4[wireId], cur == exp {
+          if jumpSeq > (self.lastAppliedSvJumpSeq[wireId] ?? 0) { self.lastAppliedSvJumpSeq[wireId] = jumpSeq }
+          return
+        }
+        if var st = self.staleSvJumpQ4s[wireId] {
+          st.removeAll { $0.q4 == exp }
+          if st.isEmpty { self.staleSvJumpQ4s.removeValue(forKey: wireId) } else { self.staleSvJumpQ4s[wireId] = st }
+        }
+        if let pp = prevPj, pp.expectedQ4 != exp {
+          var st = self.staleSvJumpQ4s[wireId] ?? []
+          st.append(StaleJumpEntry(jumpId: pp.jumpId, mountGen: pp.mountGen, q4: pp.expectedQ4))
+          if st.count > 16 { st.removeFirst() }
+          self.staleSvJumpQ4s[wireId] = st
+        }
+        let orig: Swift.Int64? = (prevPj?.prevOriginQ4 ?? self.lastReportedSvQ4[wireId]).flatMap { $0 != exp ? $0 : nil }
+        self.pendingSvJump[wireId] = PendingJump(jumpId: jid, targetQ4: tgt, expectedQ4: exp, prevOriginQ4: orig, jumpSeq: jumpSeq, mountGen: mountGen)
+      }
+      accepted = true
+      onPerform?()
+      Task { @MainActor [weak weakSelf = self] in
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        guard let self = weakSelf else { return }
+        self.enqueueAction {
+          if let pj = self.pendingSvJump[wireId], pj.jumpId == jid {
+            self.pendingSvJump.removeValue(forKey: wireId)
+            if pj.jumpSeq > (self.lastAppliedSvJumpSeq[wireId] ?? 0) { self.lastAppliedSvJumpSeq[wireId] = pj.jumpSeq }
+          }
+        }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        guard let self2 = weakSelf else { return }
+        self2.enqueueAction {
+          if var st = self2.staleSvJumpQ4s[wireId] {
+            st.removeAll { $0.jumpId == jid }
+            if st.isEmpty { self2.staleSvJumpQ4s.removeValue(forKey: wireId) } else { self2.staleSvJumpQ4s[wireId] = st }
+          }
+        }
+      }
+    }
+    return accepted
+  }
+
+  public func cancelScrollViewJump(wireId: Swift.UInt32, mountGen: Swift.UInt64) {
+    enqueueAction {
+      guard mountGen != 0 && mountGen < self.nextMountGenId && mountGen >= self.minMountGenForEpoch else { return }
+      if let wt = self.committedWireMap[wireId], wt.vnode.kind == 8 {
+        if mountGen > self.maxMountGenSeen { self.maxMountGenSeen = mountGen }
+        let prev = self.highestRetiredSvGen[wireId] ?? 0
+        if mountGen > prev { self.highestRetiredSvGen[wireId] = mountGen }
+      }
+      if self.pendingSvJump[wireId]?.mountGen == mountGen { self.pendingSvJump.removeValue(forKey: wireId) }
+      if var st = self.staleSvJumpQ4s[wireId] {
+        st.removeAll { $0.mountGen == mountGen }
+        if st.isEmpty { self.staleSvJumpQ4s.removeValue(forKey: wireId) } else { self.staleSvJumpQ4s[wireId] = st }
+      }
+      if self.activeSvMountGen[wireId] == mountGen { self.activeSvMountGen.removeValue(forKey: wireId) }
+      if self.observedSvMountGen[wireId] == mountGen { self.observedSvMountGen.removeValue(forKey: wireId) }
+    }
+  }
+}
+"))
+
+  ;; Emit O(1) committed wire lookup, row sampling, and scroll observation dispatchers on Store.
+  (def- swift-ui-store-scroll-b ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  fileprivate func findCommittedWire(_ wireId: Swift.UInt32) -> " app-name "Runtime.WireTree? {
+    committedWireMap[wireId]
+  }
+
+  fileprivate func isCommittedNodeEnabled(_ wireId: Swift.UInt32) -> Swift.Bool {
+    guard let wt = committedWireMap[wireId] else { return false }
+    for p in wt.vnode.props where !p.isStr && p.propId == 11 { return p.i32Val != 0 }
+    return true
+  }
+
+  public func renderRow(listId: Swift.UInt32, rowIndex: Swift.UInt32) -> " app-name "Runtime.AlienVNode? {
+    let (rc, vn) = session.renderSampledRow(listId, rowIndex)
+    return rc == " app-name "Runtime.AmStatus.ok ? vn : nil
+  }
+
+  public func reportLazyScroll(listWireId: Swift.UInt32, listId: Swift.UInt32, handlerId: Swift.UInt32,
+                               offsetQ4: Swift.Int64, velocityQ4: Swift.Int32 = 0, scrollGen: Swift.UInt32,
+                               expectedCodeEpoch: Swift.UInt32? = nil, expectedBindInc: Swift.UInt64? = nil,
+                               mountGen: Swift.UInt64? = nil, expectedMountEpoch: Swift.UInt64? = nil,
+                               expectedJumpSeq: Swift.UInt32? = nil) {
+    let reqCe = expectedCodeEpoch ?? snapshot.codeEpoch
+    let reqBinc = expectedBindInc ?? baseBindInc[listWireId]
+    enqueueAction {
+      guard listWireId != 0 && self.liveWireIds.contains(listWireId) && self.activeWireIds.contains(listWireId) && self.activeListIds.contains(listId) else { return }
+      if reqCe != self.snapshot.codeEpoch { return }
+      if let em = expectedMountEpoch, em != self.snapshot.mountEpoch { return }
+      if let eb = reqBinc, eb != self.baseBindInc[listWireId] { return }
+      guard let wt = self.committedWireMap[listWireId], wt.vnode.kind == 9,
+            wt.vnode.listId == listId, wt.scrollGen == scrollGen else { return }
+      if let ej = expectedJumpSeq, ej != wt.jumpSeq { return }
+      if wt.jumpSeq > (self.lastAppliedLazyJumpSeq[listId] ?? 0) && self.pendingLazyJump[listId] == nil { return }
+      if let mg = mountGen {
+        guard mg != 0 && mg >= self.minMountGenForEpoch,
+              let active = self.activeLazyMountGen[listId], mg == active else { return }
+      }
+      let clamped = Swift.max(0, offsetQ4)
+      var clearPending = false
+      if let pj = self.pendingLazyJump[listId] {
+        if let mg = mountGen, mg != pj.mountGen { return }
+        let dNew = Swift.abs(clamped - pj.expectedQ4)
+        let closerToStale = (self.staleLazyJumpQ4s[listId] ?? []).contains { Swift.abs(clamped - $0.q4) <= dNew }
+        if dNew <= 32 && !closerToStale {
+          self.pendingLazyJump.removeValue(forKey: listId)
+          if pj.jumpSeq > (self.lastAppliedLazyJumpSeq[listId] ?? 0) { self.lastAppliedLazyJumpSeq[listId] = pj.jumpSeq }
+          self.lastReportedScrollQ4[listId] = clamped; self.observedLazyMountGen[listId] = pj.mountGen; return
+        }
+        if let orig = pj.prevOriginQ4, clamped == orig { return }
+        if let st = self.staleLazyJumpQ4s[listId],
+           st.contains(where: { Swift.abs($0.q4 - clamped) <= 32 }) { return }
+        clearPending = true
+      } else if let st = self.staleLazyJumpQ4s[listId] {
+        let curRef = self.lastReportedScrollQ4[listId]
+        if st.contains(where: { let dS = Swift.abs($0.q4 - clamped); return dS <= 32 && (curRef == nil || dS <= Swift.abs(curRef! - clamped)) }) { return }
+      }
+      if let mg = mountGen ?? self.activeLazyMountGen[listId] { self.observedLazyMountGen[listId] = mg }
+      if let prev = self.lastReportedScrollQ4[listId], prev == clamped { return }
+      let nextSeq = (self.scrollSeqByList[listId] ?? 0) + 1
+      let ve = self.snapshot.viewEpoch
+      let rc = self.applyRecords([" app-name "Runtime.AmEvRec(kind: 6, targetNodeId: listWireId, handlerId: handlerId,
+        timestampMs: 0, arg0: clamped, arg1: 0, arg1U: 0, arg2: velocityQ4,
+        arg3U: ve, arg4U: scrollGen, auxSeq: nextSeq, strBytes: [])], flags: 0, bumpMount: false)
+      if rc == " app-name "Runtime.AmStatus.ok {
+        if clearPending {
+          if let pj = self.pendingLazyJump.removeValue(forKey: listId), pj.jumpSeq > (self.lastAppliedLazyJumpSeq[listId] ?? 0) {
+            self.lastAppliedLazyJumpSeq[listId] = pj.jumpSeq
+          }
+        }
+        self.staleLazyJumpQ4s.removeValue(forKey: listId)
+        self.lastReportedScrollQ4[listId] = clamped
+        self.scrollSeqByList[listId] = nextSeq
+      }
+    }
+  }
+
+  public func reportScrollView(wireId: Swift.UInt32, handlerId: Swift.UInt32, offsetQ4: Swift.Int64,
+                               expectedCodeEpoch: Swift.UInt32? = nil,
+                               rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                               mountGen: Swift.UInt64? = nil, expectedMountEpoch: Swift.UInt64? = nil,
+                               expectedJumpSeq: Swift.UInt32? = nil) {
+    let reqCe = expectedCodeEpoch ?? snapshot.codeEpoch
+    let reqBinc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueAction {
+      guard wireId != 0 && self.liveWireIds.contains(wireId) else { return }
+      if reqCe != self.snapshot.codeEpoch { return }
+      if let em = expectedMountEpoch, em != self.snapshot.mountEpoch { return }
+      if let rid = rowInstanceId {
+        _ = self.syncRowBindings(rowInstanceId: rid)
+        guard let rm = self.rowMounts[rid], self.activeListIds.contains(rm.listId) else { return }
+        if let eb = reqBinc, eb != rm.nodeBindInc[wireId] { return }
+      } else {
+        guard self.activeWireIds.contains(wireId) else { return }
+        if let eb = reqBinc, eb != self.baseBindInc[wireId] { return }
+      }
+      guard let wt = self.committedWireMap[wireId], wt.vnode.kind == 8 else { return }
+      if let ej = expectedJumpSeq, ej != wt.jumpSeq { return }
+      if wt.jumpSeq > (self.lastAppliedSvJumpSeq[wireId] ?? 0) && self.pendingSvJump[wireId] == nil { return }
+      if let mg = mountGen {
+        guard mg != 0 && mg >= self.minMountGenForEpoch,
+              let active = self.activeSvMountGen[wireId], mg == active else { return }
+      }
+      let clamped = Swift.max(0, offsetQ4)
+      var clearPending = false
+      if let pj = self.pendingSvJump[wireId] {
+        if let mg = mountGen, mg != pj.mountGen { return }
+        let dNew = Swift.abs(clamped - pj.expectedQ4)
+        let closerToStale = (self.staleSvJumpQ4s[wireId] ?? []).contains { Swift.abs(clamped - $0.q4) <= dNew }
+        if dNew <= 32 && !closerToStale {
+          self.pendingSvJump.removeValue(forKey: wireId)
+          if pj.jumpSeq > (self.lastAppliedSvJumpSeq[wireId] ?? 0) { self.lastAppliedSvJumpSeq[wireId] = pj.jumpSeq }
+          self.lastReportedSvQ4[wireId] = clamped; self.observedSvMountGen[wireId] = pj.mountGen; return
+        }
+        if let orig = pj.prevOriginQ4, clamped == orig { return }
+        if let st = self.staleSvJumpQ4s[wireId],
+           st.contains(where: { Swift.abs($0.q4 - clamped) <= 32 }) { return }
+        clearPending = true
+      } else if let st = self.staleSvJumpQ4s[wireId] {
+        let curRef = self.lastReportedSvQ4[wireId]
+        if st.contains(where: { let dS = Swift.abs($0.q4 - clamped); return dS <= 32 && (curRef == nil || dS <= Swift.abs(curRef! - clamped)) }) { return }
+      }
+      if let mg = mountGen ?? self.activeSvMountGen[wireId] { self.observedSvMountGen[wireId] = mg }
+      if let prev = self.lastReportedSvQ4[wireId], prev == clamped { return }
+      let ve = self.snapshot.viewEpoch
+      let rc = self.applyRecords([" app-name "Runtime.AmEvRec(kind: 6, targetNodeId: wireId, handlerId: handlerId,
+        timestampMs: 0, arg0: clamped, arg1: 0, arg1U: 0, arg2: 0,
+        arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: [])], flags: 0, bumpMount: false)
+      if rc == " app-name "Runtime.AmStatus.ok {
+        if clearPending {
+          if let pj = self.pendingSvJump.removeValue(forKey: wireId), pj.jumpSeq > (self.lastAppliedSvJumpSeq[wireId] ?? 0) {
+            self.lastAppliedSvJumpSeq[wireId] = pj.jumpSeq
+          }
+        }
+        self.staleSvJumpQ4s.removeValue(forKey: wireId)
+        self.lastReportedSvQ4[wireId] = clamped
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit UI event dispatchers (tap, toggle, text, refresh, native, nav-pop, timer) on Store.
+  (def- swift-ui-store-dispatch-b ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  public func dispatchTap(wireId: Swift.UInt32, handlerId: Swift.UInt32, viewEpoch: Swift.UInt32? = nil,
+                          expectedRev: Swift.UInt64? = nil, expectedCodeEpoch: Swift.UInt32? = nil,
+                          rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                          expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 else { return }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 2, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: 0, arg1: 0, arg1U: 0, arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: []),
+      receipt: nil, expectedRev: expectedRev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc)
+  }
+
+  public func dispatchSwitchActivate(wireId: Swift.UInt32, toggleHandlerId: Swift.UInt32?,
+                                     tapHandlerId: Swift.UInt32?, checked: Swift.Bool,
+                                     viewEpoch: Swift.UInt32? = nil, expectedRev: Swift.UInt64? = nil,
+                                     expectedCodeEpoch: Swift.UInt32? = nil,
+                                     rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                                     expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 && (toggleHandlerId != nil || tapHandlerId != nil) else { return }
+    let reqCe = expectedCodeEpoch ?? snapshot.codeEpoch
+    let reqMe = expectedMountEpoch ?? snapshot.mountEpoch
+    let reqBinc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueAction {
+      if let rid = rowInstanceId { _ = self.syncRowBindings(rowInstanceId: rid) }
+      guard reqCe == self.snapshot.codeEpoch, reqMe == self.snapshot.mountEpoch else { return }
+      if let er = expectedRev, er != self.snapshot.revision { return }
+      if let rid = rowInstanceId {
+        guard let rm = self.rowMounts[rid], self.activeListIds.contains(rm.listId) else { return }
+        if let eb = reqBinc, eb != rm.nodeBindInc[wireId] { return }
+      } else {
+        guard self.activeWireIds.contains(wireId) else { return }
+        if let eb = reqBinc, eb != self.baseBindInc[wireId] { return }
+      }
+      guard self.liveWireIds.contains(wireId), self.isCommittedNodeEnabled(wireId),
+            let wt0 = self.committedWireMap[wireId], wt0.vnode.kind == 10 else { return }
+      let tapPerIncBefore: Swift.UInt64? = tapHandlerId.flatMap { th in
+        let bk = BindKey(wireId: wireId, evKind: 2, handlerId: th)
+        return rowInstanceId.flatMap { self.rowMounts[$0]?.perBindInc[bk] } ?? self.basePerBindInc[bk]
+      }
+      if let th = toggleHandlerId {
+        let v: Swift.UInt32 = checked ? 1 : 0; let ve = viewEpoch ?? self.snapshot.viewEpoch
+        guard ve == self.snapshot.viewEpoch,
+              wt0.vnode.binds.contains(where: { $0.evKind == 5 && $0.handlerId == th }) else { return }
+        let revBefore = self.snapshot.revision
+        let rc = self.applyRecords([" app-name "Runtime.AmEvRec(kind: 5, targetNodeId: wireId, handlerId: th,
+          timestampMs: 0, arg0: 0, arg1: Swift.Int32(bitPattern: v), arg1U: v, arg2: 0,
+          arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: [])], flags: 0, bumpMount: false)
+        if rc != " app-name "Runtime.AmStatus.ok || self.snapshot.revision == revBefore { return }
+      }
+      if let tapH = tapHandlerId {
+        let bk = BindKey(wireId: wireId, evKind: 2, handlerId: tapH)
+        let curTapPer: Swift.UInt64?
+        if let rid = rowInstanceId {
+          _ = self.syncRowBindings(rowInstanceId: rid)
+          guard let rm = self.rowMounts[rid], self.activeListIds.contains(rm.listId) else { return }
+          curTapPer = rm.perBindInc[bk]
+        } else {
+          guard self.activeWireIds.contains(wireId) else { return }
+          curTapPer = self.basePerBindInc[bk]
+        }
+        guard curTapPer != nil && (tapPerIncBefore == nil || curTapPer == tapPerIncBefore) else { return }
+        guard reqCe == self.snapshot.codeEpoch, reqMe == self.snapshot.mountEpoch,
+              self.liveWireIds.contains(wireId), self.isCommittedNodeEnabled(wireId),
+              let wt = self.committedWireMap[wireId],
+              wt.vnode.binds.contains(where: { $0.evKind == 2 && $0.handlerId == tapH }) else { return }
+        let ve2 = self.snapshot.viewEpoch
+        _ = self.applyRecords([" app-name "Runtime.AmEvRec(kind: 2, targetNodeId: wireId, handlerId: tapH,
+          timestampMs: 0, arg0: 0, arg1: 0, arg1U: 0, arg2: 0, arg3U: ve2, arg4U: 0, auxSeq: 0, strBytes: [])],
+          flags: 0, bumpMount: false)
+      }
+    }
+  }
+
+  public func dispatchToggle(wireId: Swift.UInt32, handlerId: Swift.UInt32, checked: Swift.Bool,
+                             viewEpoch: Swift.UInt32? = nil, expectedRev: Swift.UInt64? = nil,
+                             expectedCodeEpoch: Swift.UInt32? = nil,
+                             rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                             expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 else { return }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    let v: Swift.UInt32 = checked ? 1 : 0
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 5, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: 0, arg1: Swift.Int32(bitPattern: v), arg1U: v, arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: []),
+      receipt: nil, expectedRev: expectedRev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc)
+  }
+
+  public func dispatchTextChange(wireId: Swift.UInt32, handlerId: Swift.UInt32, text: Swift.String,
+                                 rev: Swift.UInt32? = nil, viewEpoch: Swift.UInt32? = nil,
+                                 expectedCodeEpoch: Swift.UInt32? = nil,
+                                 rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                                 expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 else { return }
+    let bs = Swift.Array(text.utf8)
+    guard bs.count <= " app-name "Runtime.strMaxBytes, " app-name "Runtime.utf8Valid(bs) else { return }
+    let nextR: Swift.UInt32
+    if let r = rev { nextR = r } else {
+      let cur = textRevs[wireId] ?? 0
+      nextR = cur + 2; textRevs[wireId] = nextR
+    }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 4, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: 0, arg1: Swift.Int32(bitPattern: nextR), arg1U: nextR, arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: bs),
+      receipt: nil, expectedRev: nil, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc)
+  }
+}
+"))
+
+  ;; Emit gesture, refresh, native, navigation, and timer dispatchers on Store.
+  (def- swift-ui-store-dispatch-c ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  public func dispatchLongPress(wireId: Swift.UInt32, handlerId: Swift.UInt32, viewEpoch: Swift.UInt32? = nil,
+                                expectedRev: Swift.UInt64? = nil, expectedCodeEpoch: Swift.UInt32? = nil,
+                                rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                                expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 else { return }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 3, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: 0, arg1: 0, arg1U: 0, arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: []),
+      receipt: nil, expectedRev: expectedRev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc)
+  }
+
+  public func dispatchGesture(kind: Swift.UInt8, wireId: Swift.UInt32, handlerId: Swift.UInt32,
+                              arg0: Swift.Int64, arg1: Swift.Int32, arg2: Swift.Int32, arg4: Swift.UInt32 = 0,
+                              viewEpoch: Swift.UInt32? = nil, expectedRev: Swift.UInt64? = nil,
+                              expectedCodeEpoch: Swift.UInt32? = nil,
+                              rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                              expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 && (kind == 3 || kind == 11 || kind == 15 || kind == 16 || kind == 17) else { return }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    let bk = BindKey(wireId: wireId, evKind: kind, handlerId: handlerId)
+    let perBinc = rowInstanceId.flatMap { rowMounts[$0]?.perBindInc[bk] } ?? basePerBindInc[bk]
+    let expRev: Swift.UInt64? = (kind == 11 || kind == 15 || kind == 16) ? nil : expectedRev
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: kind, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: arg0, arg1: arg1, arg1U: Swift.UInt32(bitPattern: arg1), arg2: arg2,
+      arg3U: ve, arg4U: arg4, auxSeq: 0, strBytes: []),
+      receipt: nil, expectedRev: expRev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedPerBindInc: perBinc)
+  }
+
+  public func dispatchRefresh(wireId: Swift.UInt32, handlerId: Swift.UInt32, viewEpoch: Swift.UInt32? = nil,
+                              expectedRev: Swift.UInt64? = nil, expectedCodeEpoch: Swift.UInt32? = nil,
+                              rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                              expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 else { return }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 12, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: 1024, arg1: 0, arg1U: 0, arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: []),
+      receipt: nil, expectedRev: expectedRev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc)
+  }
+
+  public func dispatchNativeEvent(wireId: Swift.UInt32, handlerId: Swift.UInt32, code: Swift.Int32, payload: Swift.String,
+                                  viewEpoch: Swift.UInt32? = nil, expectedRev: Swift.UInt64? = nil,
+                                  expectedCodeEpoch: Swift.UInt32? = nil,
+                                  rowInstanceId: Swift.UInt64? = nil, expectedBindInc: Swift.UInt64? = nil,
+                                  expectedMountEpoch: Swift.UInt64? = nil) {
+    guard wireId != 0 else { return }
+    let bs = Swift.Array(payload.utf8)
+    guard bs.count <= 4096 && !bs.contains(0) && " app-name "Runtime.utf8Valid(bs) else { return }
+    let ve = viewEpoch ?? snapshot.viewEpoch
+    let binc = expectedBindInc ?? (rowInstanceId.flatMap { rowMounts[$0]?.nodeBindInc[wireId] } ?? baseBindInc[wireId])
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 18, targetNodeId: wireId, handlerId: handlerId,
+      timestampMs: 0, arg0: Swift.Int64(code), arg1: 0, arg1U: 0, arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: bs),
+      receipt: nil, expectedRev: expectedRev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      expectedMountEpoch: expectedMountEpoch ?? snapshot.mountEpoch,
+      rowInstanceId: rowInstanceId, expectedBindInc: binc)
+  }
+
+  public func dispatchNavPop(depth: Swift.Int32, viewEpoch: Swift.UInt32? = nil,
+                             expectedRev: Swift.UInt64? = nil, expectedCodeEpoch: Swift.UInt32? = nil) {
+    let ve = viewEpoch ?? snapshot.viewEpoch; let rev = expectedRev ?? snapshot.revision
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 7, targetNodeId: 0, handlerId: 0,
+      timestampMs: 0, arg0: 0, arg1: depth, arg1U: Swift.UInt32(bitPattern: depth), arg2: 0, arg3U: ve, arg4U: 0, auxSeq: 0, strBytes: []),
+      receipt: nil, expectedRev: rev, expectedCodeEpoch: expectedCodeEpoch ?? snapshot.codeEpoch,
+      rowInstanceId: nil, expectedBindInc: nil)
+  }
+
+  public func dismissCommittedScreen(screenId: Swift.UInt32, rootWireId: Swift.UInt32,
+                                     expectedRev: Swift.UInt64, expectedCodeEpoch: Swift.UInt32,
+                                     attemptKey: Swift.String? = nil) {
+    let akey = attemptKey ?? \"\\(screenId):\\(rootWireId):\\(expectedRev):\\(snapshot.modalReopenTick)\"
+    guard !handledDismissKeys.contains(akey) else { return }
+    handledDismissKeys.insert(akey)
+    let depth = Swift.Int32(Swift.max(0, snapshot.screens.count - 1))
+    let rec = " app-name "Runtime.AmEvRec(kind: 7, targetNodeId: 0, handlerId: 0,
+      timestampMs: 0, arg0: 0, arg1: depth, arg1U: Swift.UInt32(bitPattern: depth), arg2: 0,
+      arg3U: snapshot.viewEpoch, arg4U: 0, auxSeq: 0, strBytes: [])
+    enqueueEvent(rec, receipt: nil, expectedRev: expectedRev, expectedCodeEpoch: expectedCodeEpoch,
+      rowInstanceId: nil, expectedBindInc: nil,
+      dismissReconcile: DismissReconcile(screenId: screenId, rootWireId: rootWireId))
+  }
+
+  public func fireTimer(receipt: " app-name "EffectReceipt) -> Swift.Bool {
+    guard receipt.storeInstanceId == storeInstanceId, receipt.receiptGen == receiptGen,
+          receipt.completionKind == 8, receipt.codeEpoch == snapshot.codeEpoch,
+          pendingReceipts.contains(receipt) else { return false }
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 8, targetNodeId: 0, handlerId: 0,
+      timestampMs: 0, arg0: 0, arg1: Swift.Int32(bitPattern: receipt.effectId), arg1U: receipt.effectId,
+      arg2: 0, arg3U: receipt.codeEpoch, arg4U: 0, auxSeq: 0, strBytes: []),
+      receipt: receipt, expectedRev: nil, expectedCodeEpoch: receipt.codeEpoch, rowInstanceId: nil, expectedBindInc: nil)
+    return true
+  }
+}
+"))
+
+  ;; Emit Store effect completion, migration, FIFO drain, and snapshot publication.
+  (def- swift-ui-store-b ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  public func completeEffect(receipt: " app-name "EffectReceipt, status: Swift.Int32, payload: Swift.String) -> Swift.Bool {
+    guard receipt.storeInstanceId == storeInstanceId, receipt.receiptGen == receiptGen,
+          receipt.completionKind == 9, receipt.codeEpoch == snapshot.codeEpoch,
+          pendingReceipts.contains(receipt) else { return false }
+    let bs = Swift.Array(payload.utf8)
+    guard bs.count <= " app-name "Runtime.strMaxBytes, " app-name "Runtime.utf8Valid(bs) else { return false }
+    enqueueEvent(" app-name "Runtime.AmEvRec(kind: 9, targetNodeId: 0, handlerId: 0,
+      timestampMs: 0, arg0: Swift.Int64(status), arg1: Swift.Int32(bitPattern: receipt.effectId), arg1U: receipt.effectId,
+      arg2: 0, arg3U: receipt.codeEpoch, arg4U: 0, auxSeq: 0, strBytes: bs),
+      receipt: receipt, expectedRev: nil, expectedCodeEpoch: receipt.codeEpoch, rowInstanceId: nil, expectedBindInc: nil)
+    return true
+  }
+
+  fileprivate func resetScrollAuthorityForMountBump() {
+    scrollSeqByList.removeAll(); lastReportedScrollQ4.removeAll(); observedLazyMountGen.removeAll()
+    activeLazyMountGen.removeAll(); pendingLazyJump.removeAll(); staleLazyJumpQ4s.removeAll()
+    lastAppliedLazyJumpSeq.removeAll(); highestRetiredLazyGen.removeAll()
+    lastReportedSvQ4.removeAll(); observedSvMountGen.removeAll(); activeSvMountGen.removeAll()
+    pendingSvJump.removeAll(); staleSvJumpQ4s.removeAll(); lastAppliedSvJumpSeq.removeAll()
+    highestRetiredSvGen.removeAll(); handledDismissKeys.removeAll()
+    let bumped = maxMountGenSeen < Swift.UInt64.max ? (maxMountGenSeen &+ 1) : Swift.UInt64.max
+    minMountGenForEpoch = Swift.max(nextMountGenId, bumped)
+    nextMountGenId = minMountGenForEpoch
+  }
+
+  fileprivate func applyMigrationNow(_ amst: [Swift.UInt8]) -> Swift.Int32 {
+    let rc = session.migrateFromSnapshot(amst)
+    if rc == " app-name "Runtime.AmStatus.ok {
+      receiptGen += 1; pendingReceipts.removeAll(); undeliveredEffects.removeAll()
+      rowMounts.removeAll(); baseBindSig.removeAll()
+      baseBindInc.removeAll(); basePerBindInc.removeAll(); basePerBindExistInc.removeAll()
+      activeGestures.removeAll(); textRevs.removeAll()
+      resetScrollAuthorityForMountBump()
+      publishSnapshot(effects: [], bumpMount: true)
+    }
+    return rc
+  }
+
+  public func migrateFromSnapshot(_ amst: [Swift.UInt8]) -> Swift.Int32 {
+    if draining { return " app-name "Runtime.AmStatus.errBusy }
+    draining = true
+    let rc = applyMigrationNow(amst)
+    draining = false
+    if !queuedEvents.isEmpty || pendingVp != nil { drainQueue() }
+    return rc
+  }
+
+  public func enqueueMigration(_ amst: [Swift.UInt8], completion: (@MainActor (Swift.Int32) -> Void)? = nil) {
+    enqueueAction {
+      let rc = self.applyMigrationNow(amst)
+      completion?(rc)
+    }
+  }
+
+  fileprivate func reconcileModalTop(_ dr: DismissReconcile) {
+    if let stillTop = snapshot.screens.last, stillTop.screenId == dr.screenId, stillTop.root.wireId == dr.rootWireId {
+      modalReopenTick += 1
+      setSnapshot(RevisionSnapshot(revision: snapshot.revision, mountEpoch: snapshot.mountEpoch,
+        viewEpoch: snapshot.viewEpoch, codeEpoch: snapshot.codeEpoch, modalReopenTick: modalReopenTick,
+        mainRoot: snapshot.mainRoot, screens: snapshot.screens, stateAmst: snapshot.stateAmst,
+        pendingEffects: snapshot.pendingEffects))
+    }
+  }
+
+  fileprivate func enqueueAction(_ fn: @escaping @MainActor () -> Void) {
+    queuedEvents.append(.action(fn))
+    drainQueue()
+  }
+}
+"))
+
+  ;; Emit FIFO Store event enqueue and single-turn drain loop.
+  (def- swift-ui-store-drain ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  fileprivate func enqueueEvent(_ rec: " app-name "Runtime.AmEvRec, receipt: " app-name "EffectReceipt?,
+                                expectedRev: Swift.UInt64?, expectedCodeEpoch: Swift.UInt32?,
+                                expectedMountEpoch: Swift.UInt64? = nil,
+                                rowInstanceId: Swift.UInt64?, expectedBindInc: Swift.UInt64?,
+                                expectedPerBindInc: Swift.UInt64? = nil,
+                                dismissReconcile: DismissReconcile? = nil) {
+    queuedEvents.append(.event(QueuedEvent(rec: rec, receipt: receipt, expectedRev: expectedRev,
+                                    expectedCodeEpoch: expectedCodeEpoch, expectedMountEpoch: expectedMountEpoch,
+                                    rowInstanceId: rowInstanceId, expectedBindInc: expectedBindInc,
+                                    expectedPerBindInc: expectedPerBindInc,
+                                    dismissReconcile: dismissReconcile)))
+    drainQueue()
+  }
+
+  fileprivate func drainQueue() {
+    if draining { return }
+    draining = true
+    defer { draining = false }
+    while !queuedEvents.isEmpty || pendingVp != nil {
+      if queuedEvents.isEmpty, let pvp = pendingVp {
+        pendingVp = nil
+        applyViewportNow(pvp.0, pvp.1, pvp.2, pvp.3, pvp.4, pvp.5, pvp.6, pvp.7)
+        continue
+      }
+      let item = queuedEvents.removeFirst()
+      guard case .event(let q) = item else {
+        if case .action(let fn) = item { fn() }
+        continue
+      }
+      if let rid = q.rowInstanceId { _ = syncRowBindings(rowInstanceId: rid) }
+      if let dr = q.dismissReconcile {
+        let canDispatch = (q.expectedCodeEpoch == nil || q.expectedCodeEpoch == snapshot.codeEpoch)
+          && (q.expectedRev == nil || q.expectedRev == snapshot.revision)
+          && (snapshot.screens.last?.screenId == dr.screenId && snapshot.screens.last?.root.wireId == dr.rootWireId)
+        if canDispatch {
+          let dep = Swift.Int32(Swift.max(0, snapshot.screens.count - 1))
+          let popRec = " app-name "Runtime.AmEvRec(kind: 7, targetNodeId: 0, handlerId: 0, timestampMs: 0,
+            arg0: 0, arg1: dep, arg1U: Swift.UInt32(bitPattern: dep), arg2: 0,
+            arg3U: snapshot.viewEpoch, arg4U: 0, auxSeq: 0, strBytes: [])
+          _ = applyRecords([popRec], flags: 0, bumpMount: false)
+        }
+        reconcileModalTop(dr)
+        continue
+      }
+      if let ce = q.expectedCodeEpoch, ce != snapshot.codeEpoch { continue }
+      if let em = q.expectedMountEpoch, em != snapshot.mountEpoch { continue }
+      if let er = q.expectedRev, er != snapshot.revision { continue }
+      let k = q.rec.kind
+      let isGest = (k == 15 || k == 16)
+      let gKey: GestureKey? = isGest ? GestureKey(kind: k, wireId: q.rec.targetNodeId, handlerId: q.rec.handlerId, rowInstanceId: q.rowInstanceId) : nil
+      let liveG = gKey.flatMap { activeGestures[$0] }
+      let liveGValid = (liveG != nil && liveG!.codeEpoch == snapshot.codeEpoch && liveG!.mountEpoch == snapshot.mountEpoch)
+      if isGest && q.rec.arg4U != 0 && !liveGValid { continue }
+      let isOwnedTeardown = (isGest && (q.rec.arg4U == 2 || q.rec.arg4U == 3) && liveGValid)
+      let gBk = BindKey(wireId: q.rec.targetNodeId, evKind: k, handlerId: q.rec.handlerId)
+      var curPerInc: Swift.UInt64? = nil
+      var curExistInc: Swift.UInt64? = nil
+      var cancelExistOk = false
+      if let rid = q.rowInstanceId {
+        guard let rm = rowMounts[rid] else { continue }
+        if k != 18 && !isOwnedTeardown && !activeListIds.contains(rm.listId) { continue }
+        curPerInc = rm.perBindInc[gBk]; curExistInc = rm.perBindExistInc[gBk]
+        cancelExistOk = (isOwnedTeardown && q.rec.arg4U == 3 && curExistInc != nil && curExistInc == liveG!.existInc)
+        if isGest {
+          let perOk = (curPerInc != nil && (q.expectedPerBindInc == nil || curPerInc == q.expectedPerBindInc)
+            && (q.rec.arg4U == 0 || liveG!.perBindInc == nil || curPerInc == liveG!.perBindInc))
+          if !cancelExistOk && !perOk { continue }
+          if q.rec.arg4U == 0, let eb = q.expectedBindInc, eb != rm.nodeBindInc[q.rec.targetNodeId] { continue }
+        } else if let eb = q.expectedBindInc, eb != rm.nodeBindInc[q.rec.targetNodeId] { continue }
+      } else if q.rec.targetNodeId != 0 {
+        if k != 18 && !isOwnedTeardown && !activeWireIds.contains(q.rec.targetNodeId) { continue }
+        curPerInc = basePerBindInc[gBk]; curExistInc = basePerBindExistInc[gBk]
+        cancelExistOk = (isOwnedTeardown && q.rec.arg4U == 3 && curExistInc != nil && curExistInc == liveG!.existInc)
+        if isGest {
+          let perOk = (curPerInc != nil && (q.expectedPerBindInc == nil || curPerInc == q.expectedPerBindInc)
+            && (q.rec.arg4U == 0 || liveG!.perBindInc == nil || curPerInc == liveG!.perBindInc))
+          if !cancelExistOk && !perOk { continue }
+          if q.rec.arg4U == 0, let eb = q.expectedBindInc, eb != baseBindInc[q.rec.targetNodeId] { continue }
+        } else if let eb = q.expectedBindInc, eb != baseBindInc[q.rec.targetNodeId] { continue }
+      }
+      if q.rec.targetNodeId != 0 && !liveWireIds.contains(q.rec.targetNodeId) { continue }
+      if q.rec.targetNodeId != 0 && (k == 2 || k == 3 || k == 4 || k == 5 || k == 11 || k == 15 || k == 16 || k == 17) {
+        if !cancelExistOk && !isCommittedNodeEnabled(q.rec.targetNodeId) { continue }
+      }
+      if let rcpt = q.receipt {
+        guard rcpt.storeInstanceId == storeInstanceId, rcpt.receiptGen == receiptGen,
+              rcpt.codeEpoch == snapshot.codeEpoch, pendingReceipts.contains(rcpt) else { continue }
+      }
+      let prevG = gKey.flatMap { activeGestures[$0] }
+      if let gk = gKey {
+        if q.rec.arg4U == 0 || q.rec.arg4U == 1 {
+          activeGestures[gk] = ActiveGesture(arg0: q.rec.arg0, arg1: q.rec.arg1, arg1U: q.rec.arg1U, arg2: q.rec.arg2,
+            bindInc: q.expectedBindInc, perBindInc: curPerInc, existInc: curExistInc,
+            codeEpoch: snapshot.codeEpoch, mountEpoch: snapshot.mountEpoch)
+        } else if q.rec.arg4U == 2 || q.rec.arg4U == 3 {
+          activeGestures.removeValue(forKey: gk)
+        }
+      }
+      let rc = applyRecords([q.rec], flags: 0, bumpMount: false)
+      if rc != " app-name "Runtime.AmStatus.ok, let gk = gKey {
+        if let pg = prevG { activeGestures[gk] = pg } else { activeGestures.removeValue(forKey: gk) }
+      }
+      if rc == " app-name "Runtime.AmStatus.ok, let rcpt = q.receipt {
+        pendingReceipts.remove(rcpt)
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit AMEV encoding, applyRecords, wire info collection, and snapshot publisher on Store.
+  (def- swift-ui-store-pub ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  fileprivate func encodeAmev(_ recs: [" app-name "Runtime.AmEvRec], _ flags: Swift.UInt16) -> [Swift.UInt8] {
+    let b = " app-name "Runtime.ByteBuf(cap: 256)
+    _ = try? b.put([65, 77, 69, 86])
+    _ = try? b.u16(1); _ = try? b.u16(flags)
+    _ = try? b.u32(session.viewEpoch); _ = try? b.u32(session.frameSeq)
+    _ = try? b.u32(Swift.UInt32(recs.count))
+    for r in recs {
+      let slen = Swift.min(r.strBytes.count, " app-name "Runtime.strMaxBytes)
+      _ = try? b.u8(r.kind); _ = try? b.u8(0); _ = try? b.u16(Swift.UInt16(slen))
+      _ = try? b.u32(r.targetNodeId); _ = try? b.u32(r.handlerId); _ = try? b.u32(r.timestampMs)
+      _ = try? b.i64(r.arg0); _ = try? b.u32(r.arg1U); _ = try? b.i32(r.arg2)
+      _ = try? b.u32(r.arg3U); _ = try? b.u32(r.arg4U); _ = try? b.u32(r.auxSeq)
+      if slen > 0 { _ = try? b.put(Swift.Array(r.strBytes[0..<slen])) }
+    }
+    return b.bytes
+  }
+
+  fileprivate func applyRecords(_ recs: [" app-name "Runtime.AmEvRec], flags: Swift.UInt16, bumpMount: Swift.Bool) -> Swift.Int32 {
+    let oldVe = session.viewEpoch
+    let (rc, effs) = session.stepAmev(encodeAmev(recs, flags))
+    if rc == " app-name "Runtime.AmStatus.ok {
+      let didReset = bumpMount || (oldVe != 0 && session.viewEpoch != oldVe)
+      if didReset { rowMounts.removeAll(); textRevs.removeAll(); activeGestures.removeAll(); resetScrollAuthorityForMountBump() }
+      publishSnapshot(effects: effs, bumpMount: didReset)
+      cancelLostGestures()
+    }
+    return rc
+  }
+
+  fileprivate static func collectWireInfo(_ wt: " app-name "Runtime.WireTree,
+                                          _ ids: inout Swift.Set<Swift.UInt32>,
+                                          _ sigs: inout [Swift.UInt32: [Swift.UInt64]],
+                                          _ wmap: inout [Swift.UInt32: " app-name "Runtime.WireTree],
+                                          _ lids: inout Swift.Set<Swift.UInt32>,
+                                          _ ltotals: inout [Swift.UInt32: Swift.UInt32]) {
+    ids.insert(wt.wireId)
+    wmap[wt.wireId] = wt
+    if wt.vnode.kind == 9 { lids.insert(wt.vnode.listId); ltotals[wt.vnode.listId] = wt.vnode.lazyTotal }
+    var en: Swift.UInt64 = 1
+    for p in wt.vnode.props where !p.isStr && p.propId == 11 { en = p.i32Val != 0 ? 1 : 0; break }
+    var sig: [Swift.UInt64] = [(Swift.UInt64(wt.vnode.kind) << 1) | en]
+    for b in wt.vnode.binds { sig.append((Swift.UInt64(b.evKind) << 32) | Swift.UInt64(b.handlerId)) }
+    sigs[wt.wireId] = sig
+    for c in wt.children { collectWireInfo(c, &ids, &sigs, &wmap, &lids, &ltotals) }
+    for r in wt.rowChildren { collectWireInfo(r, &ids, &sigs, &wmap, &lids, &ltotals) }
+  }
+
+  fileprivate static func collectActiveRoute(_ wt: " app-name "Runtime.WireTree,
+                                             _ wids: inout Swift.Set<Swift.UInt32>,
+                                             _ lids: inout Swift.Set<Swift.UInt32>) {
+    wids.insert(wt.wireId)
+    if wt.vnode.kind == 9 { lids.insert(wt.vnode.listId) }
+    for c in wt.children { collectActiveRoute(c, &wids, &lids) }
+    for r in wt.rowChildren { collectActiveRoute(r, &wids, &lids) }
+  }
+
+  fileprivate func publishSnapshot(effects: [" app-name "Runtime.IssuedEffect], bumpMount: Swift.Bool) {
+    let newMount = bumpMount ? (snapshot.mountEpoch + 1) : snapshot.mountEpoch
+    let nextRev = snapshot.revision + 1
+    var live: Swift.Set<Swift.UInt32> = []; var sigs: [Swift.UInt32: [Swift.UInt64]] = [:]
+    var wmap: [Swift.UInt32: " app-name "Runtime.WireTree] = [:]; var lids: Swift.Set<Swift.UInt32> = []
+    var ltotals: [Swift.UInt32: Swift.UInt32] = [:]
+    if let mw = session.mainWire { Self.collectWireInfo(mw, &live, &sigs, &wmap, &lids, &ltotals) }
+    for sc in session.screenWires { Self.collectWireInfo(sc.root, &live, &sigs, &wmap, &lids, &ltotals) }
+    var actW: Swift.Set<Swift.UInt32> = []; var actL: Swift.Set<Swift.UInt32> = []
+    if let activeRoot = session.screenWires.last?.root ?? session.mainWire {
+      Self.collectActiveRoute(activeRoot, &actW, &actL)
+    }
+    var nextInc: [Swift.UInt32: Swift.UInt64] = [:]
+    var nextPer: [BindKey: Swift.UInt64] = [:]
+    var nextExist: [BindKey: Swift.UInt64] = [:]
+    for (wid, sig) in sigs {
+      let prevSig = baseBindSig[wid]
+      if let prev = prevSig, prev == sig, let cur = baseBindInc[wid] { nextInc[wid] = cur }
+      else { nextInc[wid] = (baseBindInc[wid] ?? 0) + 1 }
+      let sameHead = (!bumpMount && prevSig?.first == sig.first)
+      let sameKind = (!bumpMount && prevSig?.first != nil && sig.first != nil && (prevSig!.first! >> 1) == (sig.first! >> 1))
+      for entry in sig.dropFirst() {
+        let bk = BindKey(wireId: wid, evKind: Swift.UInt8(entry >> 32), handlerId: Swift.UInt32(truncatingIfNeeded: entry))
+        if sameHead, let oldP = basePerBindInc[bk] { nextPer[bk] = oldP }
+        else { nextPer[bk] = nextRev }
+        if sameKind, let oldE = basePerBindExistInc[bk] { nextExist[bk] = oldE }
+        else { nextExist[bk] = nextRev }
+      }
+    }
+    baseBindSig = sigs; baseBindInc = nextInc; basePerBindInc = nextPer; basePerBindExistInc = nextExist; liveWireIds = live
+    activeWireIds = actW; activeListIds = actL
+    committedWireMap = wmap; committedListIds = lids; committedListTotals = ltotals
+    if !rowMounts.isEmpty {
+      for rid in Swift.Array(rowMounts.keys) {
+        guard let rm = rowMounts[rid] else { continue }
+        if let tot = ltotals[rm.listId], rm.rowIndex < tot {
+          _ = syncRowBindingsAtRev(rowInstanceId: rid, targetRev: nextRev)
+        } else {
+          rowMounts.removeValue(forKey: rid)
+        }
+      }
+    }
+    if !textRevs.isEmpty {
+      var liveTextIds = live
+      for rm in rowMounts.values { liveTextIds.formUnion(rm.nodeBindSig.keys) }
+      textRevs = textRevs.filter { liveTextIds.contains($0.key) }
+    }
+    if !lastAppliedLazyJumpSeq.isEmpty { lastAppliedLazyJumpSeq = lastAppliedLazyJumpSeq.filter { lids.contains($0.key) } }
+    if !lastReportedScrollQ4.isEmpty { lastReportedScrollQ4 = lastReportedScrollQ4.filter { lids.contains($0.key) } }
+    if !scrollSeqByList.isEmpty { scrollSeqByList = scrollSeqByList.filter { lids.contains($0.key) } }
+    if !pendingLazyJump.isEmpty { pendingLazyJump = pendingLazyJump.filter { lids.contains($0.key) } }
+    if !staleLazyJumpQ4s.isEmpty { staleLazyJumpQ4s = staleLazyJumpQ4s.filter { lids.contains($0.key) } }
+    if !activeLazyMountGen.isEmpty { activeLazyMountGen = activeLazyMountGen.filter { lids.contains($0.key) } }
+    if !observedLazyMountGen.isEmpty { observedLazyMountGen = observedLazyMountGen.filter { lids.contains($0.key) } }
+    if !highestRetiredLazyGen.isEmpty { highestRetiredLazyGen = highestRetiredLazyGen.filter { lids.contains($0.key) } }
+    if !lastAppliedSvJumpSeq.isEmpty { lastAppliedSvJumpSeq = lastAppliedSvJumpSeq.filter { live.contains($0.key) } }
+    if !lastReportedSvQ4.isEmpty { lastReportedSvQ4 = lastReportedSvQ4.filter { live.contains($0.key) } }
+    if !pendingSvJump.isEmpty { pendingSvJump = pendingSvJump.filter { live.contains($0.key) } }
+    if !staleSvJumpQ4s.isEmpty { staleSvJumpQ4s = staleSvJumpQ4s.filter { live.contains($0.key) } }
+    if !activeSvMountGen.isEmpty { activeSvMountGen = activeSvMountGen.filter { live.contains($0.key) } }
+    if !observedSvMountGen.isEmpty { observedSvMountGen = observedSvMountGen.filter { live.contains($0.key) } }
+    if !highestRetiredSvGen.isEmpty { highestRetiredSvGen = highestRetiredSvGen.filter { live.contains($0.key) } }
+    var pairs: [(" app-name "Runtime.IssuedEffect, " app-name "EffectReceipt?)] = []
+    for ef in effects {
+      if let ck = " app-name "Runtime.trackedCompletionKind(Swift.UInt32(ef.kind)) {
+        let r = " app-name "EffectReceipt(storeInstanceId: storeInstanceId, receiptGen: receiptGen,
+                                          codeEpoch: session.codeEpoch, effectId: ef.id, completionKind: ck)
+        pendingReceipts.insert(r)
+        pairs.append((ef, r))
+      } else { pairs.append((ef, nil)) }
+    }
+    setSnapshot(RevisionSnapshot(revision: nextRev, mountEpoch: newMount,
+      viewEpoch: session.viewEpoch, codeEpoch: session.codeEpoch, modalReopenTick: modalReopenTick,
+      mainRoot: session.mainWire, screens: session.screenWires,
+      stateAmst: session.encodeCurrentAmst(), pendingEffects: effects))
+    if !pairs.isEmpty {
+      if let cb = onEffects { cb(pairs) } else { undeliveredEffects.append(contentsOf: pairs) }
+    }
+  }
+}
+"))
+
+  ;; Emit non-recursive active-gesture auto-cancellation on route loss or disable.
+  (def- swift-ui-store-gest ((app-name str)) -> str
+    (cat "
+extension " app-name "Store {
+  fileprivate func cancelLostGestures() {
+    if cancellingGestures || activeGestures.isEmpty { return }
+    cancellingGestures = true
+    defer { cancellingGestures = false }
+    while !activeGestures.isEmpty {
+      let snapNow = snapshot
+      var lostK: GestureKey? = nil; var lostG: ActiveGesture? = nil; var sendCancel = false
+      for (k, g) in activeGestures {
+        let liveOnActive: Swift.Bool
+        let canCancel: Swift.Bool
+        if let rid = k.rowInstanceId {
+          let rm = rowMounts[rid]
+          let bk = BindKey(wireId: k.wireId, evKind: k.kind, handlerId: k.handlerId)
+          let curP = rm?.perBindInc[bk]; let curE = rm?.perBindExistInc[bk]
+          let perOk = (curP != nil && (g.perBindInc == nil || curP == g.perBindInc))
+          let existOk = (curE != nil && (g.existInc == nil || curE == g.existInc))
+          liveOnActive = (rm != nil && activeListIds.contains(rm!.listId) && liveWireIds.contains(k.wireId)
+            && perOk && isCommittedNodeEnabled(k.wireId)
+            && g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+          canCancel = (rm != nil && liveWireIds.contains(k.wireId) && existOk
+            && g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+        } else {
+          let bk = BindKey(wireId: k.wireId, evKind: k.kind, handlerId: k.handlerId)
+          let curP = basePerBindInc[bk]; let curE = basePerBindExistInc[bk]
+          let perOk = (curP != nil && (g.perBindInc == nil || curP == g.perBindInc))
+          let existOk = (curE != nil && (g.existInc == nil || curE == g.existInc))
+          liveOnActive = (activeWireIds.contains(k.wireId) && liveWireIds.contains(k.wireId)
+            && perOk && isCommittedNodeEnabled(k.wireId)
+            && g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+          canCancel = (liveWireIds.contains(k.wireId) && existOk
+            && g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+        }
+        if !liveOnActive { lostK = k; lostG = g; sendCancel = canCancel; break }
+      }
+      guard let k = lostK else { break }
+      activeGestures.removeValue(forKey: k)
+      if sendCancel, let g = lostG {
+        let rec = " app-name "Runtime.AmEvRec(kind: k.kind, targetNodeId: k.wireId, handlerId: k.handlerId,
+          timestampMs: 0, arg0: g.arg0, arg1: g.arg1, arg1U: g.arg1U, arg2: g.arg2,
+          arg3U: session.viewEpoch, arg4U: 3, auxSeq: 0, strBytes: [])
+        _ = applyRecords([rec], flags: 0, bumpMount: false)
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit reusable opt-in SwiftUI directional slide-in pane host (tab-bar order + reduced motion + RTL).
+  (def- swift-ui-slide-pane ((app-name str)) -> str
+    (cat "
+#if canImport(SwiftUI)
+fileprivate final class " app-name "SlideDirBox: @unchecked Sendable {
+  var prevKey: Swift.Int64
+  var sign: CGFloat = 1.0
+  init(_ k: Swift.Int64) { self.prevKey = k }
+  func update(_ k: Swift.Int64, _ effRtl: Swift.Bool) {
+    if k != prevKey {
+      let fwd = effRtl ? (k < prevKey) : (k > prevKey)
+      sign = fwd ? 1.0 : -1.0
+      prevKey = k
+    }
+  }
+}
+
+fileprivate struct " app-name "DirSlideTransition: SwiftUI.Transition {
+  let dirBox: " app-name "SlideDirBox
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    let s = dirBox.sign
+    content.visualEffect { v, proxy in
+      v.offset(x: phase == .identity ? 0 : (phase == .willAppear ? s : -s) * proxy.size.width)
+    }
+  }
+}
+
+fileprivate struct " app-name "SlidePaneHost<Content: View>: View {
+  let trans: Swift.Int32
+  let durMs: Swift.Int32
+  let curve: Swift.Int32
+  let rtl: Swift.Bool
+  let paneKey: Swift.Int64
+  @ViewBuilder let content: () -> Content
+  @Environment(\\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\\.layoutDirection) private var sysLayoutDir
+  private var _dirBox: SwiftUI.State<" app-name "SlideDirBox>
+
+  init(trans: Swift.Int32, durMs: Swift.Int32, curve: Swift.Int32, rtl: Swift.Bool,
+       paneKey: Swift.Int64, @ViewBuilder content: @escaping () -> Content) {
+    self.trans = trans; self.durMs = durMs; self.curve = curve; self.rtl = rtl
+    self.paneKey = paneKey; self.content = content
+    self._dirBox = SwiftUI.State<" app-name "SlideDirBox>(initialValue: " app-name "SlideDirBox(paneKey))
+  }
+
+  private func paneAnim() -> Animation {
+    let d = Swift.Double(durMs > 0 ? Swift.min(10000, Swift.max(50, durMs)) : 260) / 1000.0
+    switch curve {
+    case 0: return .linear(duration: d)
+    case 2: return .spring(duration: d, bounce: 0.0)
+    case 3: return .spring(duration: d, bounce: 0.25)
+    default: return .easeInOut(duration: d)
+    }
+  }
+
+  var body: some View {
+    let box = _dirBox.wrappedValue
+    let effRtl = (rtl != (sysLayoutDir == .rightToLeft))
+    let _ = box.update(paneKey, effRtl)
+    let tr: AnyTransition = (reduceMotion || trans == 0) ? .identity
+      : (trans == 1 ? .opacity : AnyTransition(" app-name "DirSlideTransition(dirBox: box)))
+    ZStack(alignment: .topLeading) {
+      content().id(paneKey).transition(tr)
+    }
+    .clipped()
+    .animation((reduceMotion || trans == 0) ? nil : paneAnim(), value: paneKey)
+  }
+}
+#endif
+"))
+
+  ;; Emit the SwiftUI store and 13-kind View renderer for app-name.
+  (def emit-swift-ui ((app-name str)) -> str
+    (bytes-concat
+     (list (swift-ui-types app-name)
+           (swift-ui-store app-name)
+           (swift-ui-store-fields app-name)
+           (swift-ui-store-vp app-name)
+           (swift-ui-store-dispatch app-name)
+           (swift-ui-store-scroll app-name)
+           (swift-ui-store-scroll-sv app-name)
+           (swift-ui-store-scroll-b app-name)
+           (swift-ui-store-dispatch-b app-name)
+           (swift-ui-store-dispatch-c app-name)
+           (swift-ui-store-b app-name)
+           (swift-ui-store-drain app-name)
+           (swift-ui-store-pub app-name)
+           (swift-ui-store-gest app-name)
+           (swv/emit-swift-views app-name)
+           (swift-ui-slide-pane app-name)))))

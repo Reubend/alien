@@ -1,0 +1,203 @@
+#!/usr/bin/env alien-run
+;;; examples/touch/emit_kotlin.aln -- Standalone AlienTouch to Kotlin + Jetpack
+;;; Compose Material 3 codegen and atomic eject CLI driver.
+
+(import touch.aot_native_common :as nc)
+(import touch.aot_kotlin :as kt)
+(import touch.native_project :as np)
+(import sh :as sh)
+(import str :as s)
+
+;; Parse profile flag name (including touch_cli aliases) into AmProfile integer.
+(def- parse-profile ((name str)) -> i64
+  (cond
+    ((or (equal name "legacy") (equal name "legacy-v1") (equal name "0")) 0)
+    ((or (equal name "wave3") (equal name "wave3-v1") (equal name "1")) 1)
+    ((or (equal name "ui-v1") (equal name "ui") (equal name "2")) 2)
+    (t -1)))
+
+;; Parse non-negative decimal integer string (returns -1 on invalid input).
+(def- parse-u32-loop ((txt str) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (let ((c (byte txt i)))
+      (if (and (fx>= c 48) (fx<= c 57))
+        (let ((nv (fx+ (fx* acc 10) (fx- c 48))))
+          (if (fx> nv 4294967295) -1 (parse-u32-loop txt (fx+ i 1) n nv)))
+        -1))))
+
+;; Parse non-negative u32 decimal string.
+(def- parse-u32 ((txt str)) -> i64
+  (if (fx<= (len txt) 0) -1 (parse-u32-loop txt 0 (len txt) 0)))
+
+;; Print CLI usage and return exit code.
+(def- usage ((rc i64)) -> i64 !io
+  (print "Usage: emit_kotlin.aln <app.aln> --out <DIR> [--app-name NAME] [--package com.example.app] [--profile legacy|wave3|ui-v1] [--policy-mask N] [--mode codegen|eject] [--headless] [--release] [--assets-dir DIR] [--force]")
+  rc)
+
+;; Parse CLI arguments into an option map while rejecting unknown/duplicate flags.
+(def- parse-args ((args (list str)) (opts (map str str))) -> (? (map str str))
+  (if (null args)
+    opts
+    (let ((a (car args)))
+      (cond
+        ((member a (list "--headless" "--release" "--force"))
+         (if (has opts a) nil (parse-args (cdr args) (put opts a "yes"))))
+        ((member a (list "--out" "--app-name" "--package" "--profile" "--policy-mask" "--mode" "--assets-dir"))
+         (if (or (has opts a) (null (cdr args)))
+           nil
+           (parse-args (cddr args) (put opts a (cadr args)))))
+        ((s/starts-with a "--") nil)
+        ((has opts "src") nil)
+        (t (parse-args (cdr args) (put opts "src" a)))))))
+
+;; Return parent directory of path (or "." when no slash).
+(def- parent-dir ((p str)) -> str
+  (let ((idx (s/last-index-of p "/")))
+    (cond
+      ((fx< idx 0) ".")
+      ((fx= idx 0) "/")
+      (t (sub p 0 idx)))))
+
+;; Ensure native_eject_fs helper binary is compiled into helper-bin.
+(def- ensure-eject-helper ((helper-bin str)) -> bool (!exec !fs-ro !io)
+  (let* ((cc (let ((c (sh/which "cc"))) (if (null c) "clang" c)))
+         (r (sh/exec-cmd (list cc "-std=c11" "-Wall" "-Wextra" "-Werror" "-O2"
+                               "examples/touch/native_eject_fs.c" "-o" helper-bin) "")))
+    (if (= (at r 0) 0)
+      t
+      (progn (print-err (at r 2)) nil))))
+
+;; Convert KotlinFile list to ProjectFile list.
+(def- kt-files-to-proj ((xs (list kt/KotlinFile)) (acc (list np/ProjectFile))) -> (list np/ProjectFile)
+  (if (null xs)
+    (reverse acc)
+    (let ((f (car xs)))
+      (kt-files-to-proj (cdr xs)
+                        (cons (np/make-projectfile (kt/kotlinfile-path f) (kt/kotlinfile-content f)) acc)))))
+
+;; Write all ProjectFile entries cleanly under stage-dir.
+(def- write-staged-files ((stage-dir str) (files (list np/ProjectFile))) -> bool (!exec !fs !io)
+  (if (null files)
+    t
+    (let* ((f (car files))
+           (full (cat stage-dir "/" (np/projectfile-path f)))
+           (pdir (parent-dir full))
+           (mk (sh/exec-cmd (list "mkdir" "-p" pdir) "")))
+      (if (not (= (at mk 0) 0))
+        nil
+        (progn
+          (write-file full (np/projectfile-content f))
+          (write-staged-files stage-dir (cdr files)))))))
+
+;; Clean up temporary directory best-effort.
+(def- rm-rf ((p str)) -> i64 !exec
+  (at (sh/exec-cmd (list "rm" "-rf" p) "") 0))
+
+;; Create an exclusive 0700 temporary directory via mktemp -d (never follows pre-existing symlinks).
+(def- mktemp-dir ((tmpl str)) -> str !exec
+  (let ((r (sh/exec-cmd (list "mktemp" "-d" tmpl) "")))
+    (if (= (at r 0) 0) (s/trim (at r 1)) "")))
+
+;; Trim trailing slash from a path.
+(def- trim-slash-base ((p str)) -> str
+  (let ((n (len p)))
+    (if (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))
+      (trim-slash-base (sub p 0 (fx- n 1)))
+      p)))
+
+;; Resolve temporary base directory from $TMPDIR (default /tmp).
+(def- tmp-base-dir () -> str !exec
+  (let* ((raw (sh/getenv-or "TMPDIR" "/tmp"))
+         (t1 (if (equal raw "") "/tmp" raw)))
+    (trim-slash-base t1)))
+
+;; Stage generated project files, optionally copy assets safely, and publish atomically.
+(def- publish-project ((out-dir str) (files (list np/ProjectFile)) (assets-dir str)
+                       (force bool) (eject bool) (app-name str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((pdir (parent-dir out-dir))
+         (mk (sh/exec-cmd (list "mkdir" "-p" pdir) ""))
+         (stage-dir (if (= (at mk 0) 0) (mktemp-dir (cat pdir "/.alien-kotlin-stage-XXXXXX")) ""))
+         (helper-dir (mktemp-dir (cat (tmp-base-dir) "/alien-eject-bin-XXXXXX")))
+         (helper-bin (cat helper-dir "/native_eject_fs")))
+    (cond
+      ((not (and (not (equal stage-dir ""))
+                 (not (equal helper-dir ""))
+                 (ensure-eject-helper helper-bin)))
+       (progn (if (not (equal stage-dir "")) (rm-rf stage-dir) 0)
+              (if (not (equal helper-dir "")) (rm-rf helper-dir) 0)
+              (print-err "emit_kotlin: helper build failed") 1))
+      ((not (write-staged-files stage-dir files))
+       (progn (rm-rf stage-dir) (rm-rf helper-dir) (print-err "emit_kotlin: staging write failed") 1))
+      (t
+       (let ((assets-ok
+               (if (equal assets-dir "")
+                 t
+                 (let* ((dst-parent (if eject (cat stage-dir "/app/src/main") (cat stage-dir "/src/main")))
+                        (dst-assets (cat dst-parent "/assets"))
+                        (mk-a (sh/exec-cmd (list "mkdir" "-p" dst-parent) ""))
+                        (cp (if (= (at mk-a 0) 0)
+                              (sh/exec-cmd (list helper-bin "copy-assets" assets-dir dst-assets) "")
+                              mk-a)))
+                   (if (= (at cp 0) 0) t (progn (print-err (at cp 2)) nil))))))
+         (if (not assets-ok)
+           (progn (rm-rf stage-dir) (rm-rf helper-dir) 1)
+           (let* ((pub-argv (if force
+                              (list helper-bin "publish" stage-dir out-dir "--force")
+                              (list helper-bin "publish" stage-dir out-dir)))
+                  (pub (sh/exec-cmd pub-argv "")))
+             (rm-rf helper-dir)
+             (if (= (at pub 0) 0)
+               (progn
+                 (print (cat "[PASS] emit_kotlin (" app-name "): published " out-dir))
+                 0)
+               (progn
+                 (rm-rf stage-dir)
+                 (print-err (at pub 2))
+                 1)))))))))
+
+;; Trim trailing slash from output path.
+(def- trim-slash ((p str)) -> str
+  (let ((n (len p)))
+    (if (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))
+      (trim-slash (sub p 0 (fx- n 1)))
+      p)))
+
+;; CLI entrypoint for emit_kotlin.aln.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
+  (let ((opts (parse-args (cdr (sys-argv)) (map))))
+    (if (or (null opts) (not (has opts "src")) (not (has opts "--out")))
+      (usage 2)
+      (let* ((src-path (get opts "src"))
+             (out-path (trim-slash (get opts "--out")))
+             (app-name (if (has opts "--app-name") (get opts "--app-name") "AlienApp"))
+             (pkg (if (has opts "--package") (get opts "--package") "com.example.alienapp"))
+             (prof-str (if (has opts "--profile") (get opts "--profile") "ui-v1"))
+             (prof (parse-profile prof-str))
+             (pol-str (if (has opts "--policy-mask") (get opts "--policy-mask") "63"))
+             (pol (parse-u32 pol-str))
+             (mode (if (has opts "--mode") (get opts "--mode") "codegen"))
+             (headless (has opts "--headless"))
+             (release (has opts "--release"))
+             (force (has opts "--force"))
+             (assets-dir (if (has opts "--assets-dir") (get opts "--assets-dir") "")))
+        (cond
+          ((fx< prof 0) (progn (print-err (cat "emit_kotlin: invalid --profile: " prof-str)) 2))
+          ((fx< pol 0) (progn (print-err (cat "emit_kotlin: invalid --policy-mask: " pol-str)) 2))
+          ((and (not (equal mode "codegen")) (not (equal mode "eject")))
+           (progn (print-err (cat "emit_kotlin: invalid --mode: " mode)) 2))
+          ((not (sh/file-p src-path))
+           (progn (print-err (cat "emit_kotlin: source not found: " src-path)) 1))
+          (t
+           (let* ((emit-opts (nc/make-kotlinemitopts app-name pkg (not headless) headless prof pol))
+                  (res (kt/aot-compile-kotlin-src (read-file src-path) emit-opts)))
+             (match res
+               ((kt/KotlinErr code msg)
+                (progn (print-err (cat "emit_kotlin error (" (str code) "): " msg)) 1))
+               ((kt/KotlinOk kt-files)
+                (let ((pfiles (kt-files-to-proj kt-files nil)))
+                  (match (np/emit-kotlin-project app-name pkg pfiles (equal mode "eject") headless release)
+                    ((np/ProjErr c m)
+                     (progn (print-err (cat "emit_kotlin manifest error (" (str c) "): " m)) 1))
+                    ((np/ProjOk files)
+                     (publish-project out-path files assets-dir force (equal mode "eject") app-name)))))))))))))

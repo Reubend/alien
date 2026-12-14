@@ -1,0 +1,1971 @@
+;;; lib/touch/aot_swift_views.aln -- Pure SwiftUI declarative 13-kind View renderer,
+;;; accessibility, gestures (tap, double-tap, long-press, pinch, pan, swipe),
+;;; FlowLayout, ScrollView, LazyList, and host-scoped LazyRowCell emitter for Backend #5
+;;; (split from lib/touch/aot_swift_ui.aln for size hygiene).
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_swift_views
+  (export emit-swift-views)
+
+  ;; Emit ScrollOffsetKey and per-window UIKit HostWindowAnchor (keyboardLayoutGuide).
+  (def- swift-ui-views-anchor ((app-name str)) -> str
+    (cat "
+fileprivate struct " app-name "ScrollOffsetKey: PreferenceKey {
+  static let defaultValue: [Swift.String: CGFloat] = [:]
+  static func reduce(value: inout [Swift.String: CGFloat], nextValue: () -> [Swift.String: CGFloat]) {
+    for (k, v) in nextValue() { value[k] = v }
+  }
+}
+
+#if canImport(UIKit)
+fileprivate struct " app-name "HostWindowAnchor: UIViewRepresentable {
+  let onWindow: @MainActor (UIWindow?) -> Void
+  let onKeyboard: @MainActor (Swift.Double) -> Void
+  final class WindowKbProbeView: UIView {
+    var kbCb: (@MainActor (Swift.Double) -> Void)?
+    private var lastKbOcc: Swift.Double = -1.0
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      translatesAutoresizingMaskIntoConstraints = false
+      isUserInteractionEnabled = false
+      keyboardLayoutGuide.usesBottomSafeArea = false
+      let tracker = UIView(frame: .zero)
+      tracker.translatesAutoresizingMaskIntoConstraints = false
+      tracker.isUserInteractionEnabled = false
+      addSubview(tracker)
+      NSLayoutConstraint.activate([
+        tracker.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+        tracker.bottomAnchor.constraint(equalTo: bottomAnchor),
+        tracker.leadingAnchor.constraint(equalTo: leadingAnchor),
+        tracker.trailingAnchor.constraint(equalTo: trailingAnchor)
+      ])
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      guard let win = window else { return }
+      let kbInWin = convert(keyboardLayoutGuide.layoutFrame, to: win)
+      let inter = kbInWin.intersection(win.bounds)
+      let minKbH = Swift.max(0.5, win.safeAreaInsets.bottom + 0.5)
+      let docked = !inter.isEmpty && (inter.size.height > minKbH)
+                   && (inter.size.width >= win.bounds.size.width - 2.0)
+                   && (inter.maxY >= win.bounds.size.height - 2.0)
+      let occ = docked ? Swift.max(0.0, Swift.Double(win.bounds.size.height - inter.origin.y)) : 0.0
+      if occ != lastKbOcc {
+        lastKbOcc = occ
+        Task { @MainActor [weak self, weak win] in
+          guard let self, let win, self.window === win else { return }
+          self.kbCb?(occ)
+        }
+      }
+    }
+  }
+  final class AnchorView: UIView {
+    var cb: (@MainActor (UIWindow?) -> Void)?
+    var kbCb: (@MainActor (Swift.Double) -> Void)? { didSet { probe?.kbCb = kbCb } }
+    private weak var probedWindow: UIWindow?
+    private var probe: WindowKbProbeView?
+    override func didMoveToWindow() {
+      super.didMoveToWindow(); cb?(window)
+      if probedWindow !== window {
+        probe?.removeFromSuperview(); probe = nil; probedWindow = window
+        if let win = window {
+          let p = WindowKbProbeView(frame: .zero); p.kbCb = kbCb
+          win.addSubview(p)
+          NSLayoutConstraint.activate([
+            p.topAnchor.constraint(equalTo: win.topAnchor),
+            p.bottomAnchor.constraint(equalTo: win.bottomAnchor),
+            p.leadingAnchor.constraint(equalTo: win.leadingAnchor),
+            p.trailingAnchor.constraint(equalTo: win.trailingAnchor)
+          ])
+          probe = p
+        }
+      }
+    }
+    deinit {
+      let p = probe
+      if let p { Task { @MainActor in p.removeFromSuperview() } }
+    }
+  }
+  func makeUIView(context: Context) -> AnchorView {
+    let v = AnchorView(frame: .zero); v.isUserInteractionEnabled = false; v.cb = onWindow; v.kbCb = onKeyboard; return v
+  }
+  func updateUIView(_ uiView: AnchorView, context: Context) {
+    uiView.cb = onWindow; uiView.kbCb = onKeyboard; onWindow(uiView.window)
+  }
+}
+#endif
+"))
+
+  ;; Emit default-deny SwiftUI ImagePolicy and ImageLoader slot/cache state.
+  (def- swift-ui-image-policy ((app-name str)) -> str
+    (cat "
+public struct " app-name "ImagePolicy: Swift.Sendable {
+  public let allowedHosts: Swift.Set<Swift.String>
+  public let maxRedirects: Swift.Int
+  public let maxDownloadBytes: Swift.Int
+  public let maxInFlight: Swift.Int
+  public let maxDecodedCacheBytes: Swift.Int
+  public let maxPixels: Swift.Int
+  public init(allowedHosts: Swift.Set<Swift.String> = [],
+              maxRedirects: Swift.Int = 5,
+              maxDownloadBytes: Swift.Int = 10 * 1024 * 1024,
+              maxInFlight: Swift.Int = 4,
+              maxDecodedCacheBytes: Swift.Int = 32 * 1024 * 1024,
+              maxPixels: Swift.Int = 16_777_216) {
+    self.allowedHosts = Swift.Set(allowedHosts.map { $0.lowercased() })
+    self.maxRedirects = Swift.max(0, maxRedirects)
+    self.maxDownloadBytes = Swift.max(1024, maxDownloadBytes)
+    self.maxInFlight = Swift.max(1, maxInFlight)
+    self.maxDecodedCacheBytes = Swift.max(4096, maxDecodedCacheBytes)
+    self.maxPixels = Swift.max(1, maxPixels)
+  }
+}
+
+public final class " app-name "ImageLoader: @unchecked Swift.Sendable {
+  public let policy: " app-name "ImagePolicy
+  #if canImport(Foundation) && canImport(ImageIO) && canImport(CoreGraphics)
+  private let lock = Foundation.NSLock()
+  private let session: Foundation.URLSession = Foundation.URLSession(configuration: .ephemeral)
+  private var inFlight = 0
+  private var inFlightBytes = 0
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+  private var cacheOrder: [Swift.String] = []
+  private var cacheMap: [Swift.String: (cg: CGImage, bytes: Swift.Int)] = [:]
+  private var cacheBytes = 0
+
+  private final class RedirectGuard: Foundation.NSObject, Foundation.URLSessionTaskDelegate, @unchecked Swift.Sendable {
+    let policy: " app-name "ImagePolicy
+    private let glock = Foundation.NSLock()
+    private var hops = 0
+    init(policy: " app-name "ImagePolicy) { self.policy = policy }
+    nonisolated func urlSession(_ session: Foundation.URLSession, task: Foundation.URLSessionTask,
+                                willPerformHTTPRedirection response: Foundation.HTTPURLResponse,
+                                newRequest request: Foundation.URLRequest,
+                                completionHandler: @escaping @Sendable (Foundation.URLRequest?) -> Void) {
+      glock.lock()
+      let nextHops = hops + 1; hops = nextHops
+      glock.unlock()
+      guard nextHops <= policy.maxRedirects,
+            let url = request.url, url.scheme?.lowercased() == \"https\",
+            let host = url.host?.lowercased(), policy.allowedHosts.contains(host),
+            " app-name "Runtime.validImageUri(url.absoluteString) else {
+        completionHandler(nil); return
+      }
+      completionHandler(request)
+    }
+  }
+  #endif
+
+  public init(policy: " app-name "ImagePolicy = " app-name "ImagePolicy()) {
+    self.policy = policy
+  }
+
+  #if canImport(Foundation) && canImport(ImageIO) && canImport(CoreGraphics)
+  deinit { session.finishTasksAndInvalidate() }
+"))
+
+  ;; Emit aggregate-budgeted SwiftUI ImageLoader acquire/decode/cache methods.
+  (def- swift-ui-image-loader ((app-name str)) -> str
+    (cat "  private func acquireSlot() async {
+    await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if inFlight < policy.maxInFlight {
+        inFlight += 1; lock.unlock(); cont.resume()
+      } else {
+        waiters.append(cont); lock.unlock()
+      }
+    }
+  }
+
+  private func releaseSlot() {
+    lock.lock()
+    if !waiters.isEmpty {
+      let next = waiters.removeFirst(); lock.unlock(); next.resume()
+    } else {
+      inFlight = Swift.max(0, inFlight - 1); lock.unlock()
+    }
+  }
+
+  private func cachedImage(_ key: Swift.String) -> CGImage? {
+    lock.lock(); defer { lock.unlock() }
+    guard let entry = cacheMap[key] else { return nil }
+    cacheOrder.removeAll { $0 == key }; cacheOrder.append(key)
+    return entry.cg
+  }
+
+  private func reserveDecodeBytes(_ est: Swift.Int) -> Swift.Bool {
+    guard est > 0 && est <= policy.maxDecodedCacheBytes else { return false }
+    lock.lock(); defer { lock.unlock() }
+    while cacheBytes + inFlightBytes + est > policy.maxDecodedCacheBytes && !cacheOrder.isEmpty {
+      let oldK = cacheOrder.removeFirst()
+      if let old = cacheMap.removeValue(forKey: oldK) { cacheBytes = Swift.max(0, cacheBytes - old.bytes) }
+    }
+    if cacheBytes + inFlightBytes + est > policy.maxDecodedCacheBytes { return false }
+    inFlightBytes += est
+    return true
+  }
+
+  private func releaseDecodeBytes(_ est: Swift.Int) {
+    lock.lock(); inFlightBytes = Swift.max(0, inFlightBytes - est); lock.unlock()
+  }
+
+  private func storeImage(_ key: Swift.String, _ cg: CGImage, reservedEst: Swift.Int) -> Swift.Bool {
+    let (actual, ov) = cg.bytesPerRow.multipliedReportingOverflow(by: cg.height)
+    guard !ov && actual > 0 && actual <= policy.maxDecodedCacheBytes else { return false }
+    lock.lock(); defer { lock.unlock() }
+    let otherInFlight = Swift.max(0, inFlightBytes - reservedEst)
+    if let prev = cacheMap.removeValue(forKey: key) {
+      cacheBytes = Swift.max(0, cacheBytes - prev.bytes)
+      cacheOrder.removeAll { $0 == key }
+    }
+    while cacheBytes + otherInFlight + actual > policy.maxDecodedCacheBytes && !cacheOrder.isEmpty {
+      let oldK = cacheOrder.removeFirst()
+      if let old = cacheMap.removeValue(forKey: oldK) { cacheBytes = Swift.max(0, cacheBytes - old.bytes) }
+    }
+    guard cacheBytes + otherInFlight + actual <= policy.maxDecodedCacheBytes else { return false }
+    cacheMap[key] = (cg, actual); cacheOrder.append(key); cacheBytes += actual
+    return true
+  }
+
+  public func loadHttps(uri: Swift.String) async -> CGImage? {
+    guard !policy.allowedHosts.isEmpty, uri.hasPrefix(\"https://\"),
+          " app-name "Runtime.validImageUri(uri),
+          let url = Foundation.URL(string: uri),
+          let host = url.host?.lowercased(), policy.allowedHosts.contains(host) else { return nil }
+    if let hit = cachedImage(uri) { return hit }
+    await acquireSlot()
+    defer { releaseSlot() }
+    if _Concurrency.Task.isCancelled { return nil }
+    if let hit = cachedImage(uri) { return hit }
+    do {
+      var req = Foundation.URLRequest(url: url)
+      req.timeoutInterval = 5.0
+      let guardDel = RedirectGuard(policy: policy)
+      let (asyncBytes, resp) = try await session.bytes(for: req, delegate: guardDel)
+      guard let http = resp as? Foundation.HTTPURLResponse, http.statusCode == 200,
+            let fUrl = http.url, fUrl.scheme?.lowercased() == \"https\",
+            let fHost = fUrl.host?.lowercased(), policy.allowedHosts.contains(fHost),
+            " app-name "Runtime.validImageUri(fUrl.absoluteString) else { return nil }
+      var data = Foundation.Data()
+      data.reserveCapacity(Swift.min(policy.maxDownloadBytes, 65536))
+      for try await b in asyncBytes {
+        if _Concurrency.Task.isCancelled || data.count >= policy.maxDownloadBytes { return nil }
+        data.append(b)
+      }
+      guard !data.isEmpty, let src = CGImageSourceCreateWithData(data as CFData, nil),
+            CGImageSourceGetCount(src) == 1,
+            let uti = CGImageSourceGetType(src) as Swift.String?,
+            (uti == \"public.png\" || uti == \"public.jpeg\" || uti == \"org.webmproject.webp\"),
+            let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+            let pw = props[kCGImagePropertyPixelWidth] as? Swift.Int,
+            let ph = props[kCGImagePropertyPixelHeight] as? Swift.Int,
+            pw > 0 && ph > 0 && pw <= policy.maxPixels / ph else { return nil }
+      let depth = Swift.max(8, (props[kCGImagePropertyDepth] as? Swift.Int) ?? 8)
+      let bpp = Swift.max(4, ((depth + 7) / 8) * 4)
+      let dw = Swift.min(pw, 4096); let dh = Swift.min(ph, 4096)
+      let (rawRow, ovR) = dw.multipliedReportingOverflow(by: bpp)
+      let (padRow, ovP) = rawRow.addingReportingOverflow(63)
+      let rowBytes = (padRow / 64) * 64
+      let (est, ovE) = rowBytes.multipliedReportingOverflow(by: dh)
+      guard !ovR && !ovP && !ovE && reserveDecodeBytes(est) else { return nil }
+      defer { releaseDecodeBytes(est) }
+      guard let cg = " app-name "Store.decodeBoundedImageSource(src, maxDim: 4096, maxDecodedBytes: Swift.Int64(Swift.min(policy.maxDecodedCacheBytes, est)))
+      else { return nil }
+      guard storeImage(uri, cg, reservedEst: est) else { return nil }
+      return cg
+    } catch { return nil }
+  }
+  #endif
+}
+"))
+
+  ;; Emit SwiftUI route-active environment key, RemoteImageView, and focus-aware TextFieldView.
+  (def- swift-ui-form-views ((app-name str)) -> str
+    (cat "
+fileprivate struct " app-name "RouteActiveKey: EnvironmentKey {
+  static let defaultValue: Swift.Bool = true
+}
+
+fileprivate extension EnvironmentValues {
+  var amRouteActive_" app-name ": Swift.Bool {
+    get { self[" app-name "RouteActiveKey.self] }
+    set { self[" app-name "RouteActiveKey.self] = newValue }
+  }
+}
+
+@ViewBuilder
+fileprivate func " app-name "StyledImage(_ img: Image, fitMode: Swift.Int32, constrainCrop: Swift.Bool) -> some View {
+  if fitMode == 1 {
+    if constrainCrop { Color.clear.overlay(img.resizable().scaledToFill()).clipped() }
+    else { img.resizable().scaledToFill().clipped() }
+  } else if fitMode == 2 { img.resizable() }
+  else { img.resizable().scaledToFit() }
+}
+
+fileprivate struct " app-name "RemoteImageView: View {
+  let loader: " app-name "ImageLoader
+  let uri: Swift.String; let fitMode: Swift.Int32
+  let constrainCrop: Swift.Bool; let mountEpoch: Swift.UInt64
+  fileprivate var _loaded = SwiftUI.State<Image?>(initialValue: nil)
+  fileprivate var _reqTok = SwiftUI.State<Swift.UInt64>(initialValue: 0)
+  var body: some View {
+    let reqKey = \"\\(mountEpoch):\\(uri)\"
+    Group {
+      if let img = _loaded.wrappedValue {
+        " app-name "StyledImage(img, fitMode: fitMode, constrainCrop: constrainCrop)
+      } else { Color.gray.opacity(0.15) }
+    }
+    .task(id: reqKey) {
+      let tok = _reqTok.wrappedValue &+ 1
+      _reqTok.wrappedValue = tok
+      _loaded.wrappedValue = nil
+      #if canImport(UIKit) && canImport(Foundation) && canImport(ImageIO) && canImport(CoreGraphics)
+      if let cg = await loader.loadHttps(uri: uri), !_Concurrency.Task.isCancelled, _reqTok.wrappedValue == tok {
+        _loaded.wrappedValue = Image(uiImage: UIImage(cgImage: cg))
+      }
+      #endif
+    }
+  }
+}
+
+fileprivate struct " app-name "TextFieldView: View {
+  let ph: Swift.String; let bind: Binding<Swift.String>
+  let inputType: Swift.Int32; let retKey: Swift.Int32; let enabled: Swift.Bool
+  let focusProp: Swift.Int32?
+  @Environment(\\.amRouteActive_" app-name ") private var routeActive
+  @FocusState private var isFocused: Swift.Bool
+  fileprivate var _hadDeclFocus = SwiftUI.State<Swift.Bool>(initialValue: false)
+  private func applyFocus(_ fp: Swift.Int32?, _ act: Swift.Bool, _ en: Swift.Bool) {
+    if let fp = fp {
+      if fp != 0 {
+        _hadDeclFocus.wrappedValue = true
+        if act && en { isFocused = true } else if !act || !en { isFocused = false }
+      } else {
+        _hadDeclFocus.wrappedValue = false; isFocused = false
+      }
+    } else if _hadDeclFocus.wrappedValue {
+      _hadDeclFocus.wrappedValue = false; isFocused = false
+    } else if !act || !en {
+      isFocused = false
+    }
+  }
+  var body: some View {
+    let subLbl: SubmitLabel = retKey == 1 ? .done : retKey == 2 ? .next
+      : (retKey == 3 || (retKey == 0 && inputType == 3)) ? .search : retKey == 4 ? .send : .return
+    let rawField = Group {
+      if inputType == 4 { SecureField(ph, text: bind) }
+      else { TextField(ph, text: bind) }
+    }
+    .focused($isFocused)
+    .submitLabel(subLbl)
+    .disabled(!enabled)
+    .onAppear { applyFocus(focusProp, routeActive, enabled) }
+    .onChange(of: focusProp) { _, fp in applyFocus(fp, routeActive, enabled) }
+    .onChange(of: routeActive) { _, act in applyFocus(focusProp, act, enabled) }
+    .onChange(of: enabled) { _, en in applyFocus(focusProp, routeActive, en) }
+    #if os(iOS)
+    switch inputType {
+    case 1: rawField.keyboardType(.emailAddress).textContentType(.emailAddress)
+    case 2: rawField.keyboardType(.numberPad)
+    case 3: rawField.keyboardType(.webSearch)
+    case 4: rawField.textContentType(.password)
+    default: rawField
+    }
+    #else
+    rawField
+    #endif
+  }
+}
+"))
+
+  ;; Emit SwiftUI RootView navigation transition metadata tracker for push/pop timing fidelity.
+  (def- swift-ui-nav-tracker ((app-name str)) -> str
+    (cat "
+fileprivate final class " app-name "NavAnimTracker: @unchecked Sendable {
+  var lastIds: [Swift.UInt32] = []
+  var lastTop: (trans: Swift.Int32, durMs: Swift.Int32, curve: Swift.Int32) = (0, 0, 1)
+  var lastEff: (trans: Swift.Int32, durMs: Swift.Int32, curve: Swift.Int32) = (0, 0, 1)
+
+  func resolve(_ bg: [" app-name "Runtime.WireScreen],
+               _ readMeta: (" app-name "Runtime.WireScreen?) -> (Swift.Int32, Swift.Int32, Swift.Int32))
+      -> (trans: Swift.Int32, durMs: Swift.Int32, curve: Swift.Int32) {
+    let ids = bg.map(\\.screenId)
+    let topMeta = readMeta(bg.last)
+    if ids == lastIds { lastTop = topMeta; return lastEff }
+    let isPop = ids.count < lastIds.count && ids.last != lastIds.last && (ids.isEmpty || (ids.last.map { lastIds.contains($0) } ?? false))
+    let eff = isPop ? lastTop : topMeta
+    lastIds = ids; lastTop = topMeta; lastEff = eff
+    return eff
+  }
+}
+"))
+
+  ;; Emit declarative SwiftUI RootView shell and modal/dismiss presentation drivers.
+  (def- swift-ui-views ((app-name str)) -> str
+    (cat "
+public struct " app-name "RootView<Slot: " app-name "NativeViewSlot>: View {
+  @Environment(\\.displayScale) private var displayScale
+  @Environment(\\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\\.layoutDirection) private var sysLayoutDir
+  private var _modalPresent = SwiftUI.State<Swift.Bool>(initialValue: false)
+  private var _navTracker = SwiftUI.State<" app-name "NavAnimTracker>(initialValue: " app-name "NavAnimTracker())
+  public let store: " app-name "Store
+  public let nativeSlot: Slot
+  public let imageLoader: " app-name "ImageLoader
+
+  public init(store: " app-name "Store, nativeSlot: Slot,
+              imageLoader: " app-name "ImageLoader = " app-name "ImageLoader()) {
+    self.store = store; self.nativeSlot = nativeSlot; self.imageLoader = imageLoader
+  }
+
+  private func dismissCommitted(_ sc: " app-name "Runtime.WireScreen, _ rev: Swift.UInt64, _ ce: Swift.UInt32, _ tick: Swift.UInt64) {
+    let key = \"\\(sc.screenId):\\(sc.root.wireId):\\(rev):\\(tick)\"
+    store.dismissCommittedScreen(screenId: sc.screenId, rootWireId: sc.root.wireId,
+                                 expectedRev: rev, expectedCodeEpoch: ce, attemptKey: key)
+  }
+
+  @ViewBuilder
+  private func mainStack(_ bgScreens: [" app-name "Runtime.WireScreen], _ rev: Swift.UInt64, _ ce: Swift.UInt32, _ tick: Swift.UInt64, _ hasModal: Swift.Bool) -> some View {
+    let mainActive = bgScreens.isEmpty && !hasModal
+    let topBgId = bgScreens.last?.screenId
+    let sysRtl = (sysLayoutDir == .rightToLeft)
+    let navEff = _navTracker.wrappedValue.resolve(bgScreens) { sc in
+      guard let sc = sc else { return (0, 0, 1) }
+      return (Self.i32Prop(sc.root.vnode, 21), Self.i32Prop(sc.root.vnode, 27), Self.optI32Prop(sc.root.vnode, 28) ?? 1)
+    }
+    let navAnim: Animation? = (reduceMotion || navEff.trans == 0) ? nil : Self.paneAnimation(durMs: navEff.durMs, curve: navEff.curve)
+    ZStack {
+      if let root = store.snapshot.mainRoot {
+        renderNode(root, rowInstanceId: nil, rowBindInc: nil, tightW: true, tightH: true)
+          .environment(\\.amRouteActive_" app-name ", mainActive)
+          .allowsHitTesting(mainActive)
+          .accessibilityHidden(!mainActive)
+      }
+      ForEach(bgScreens, id: \\.screenId) { sc in
+        let scActive = (!hasModal && sc.screenId == topBgId)
+        let scTrans = Self.i32Prop(sc.root.vnode, 21)
+        let scRtl = ((sc.root.vnode.style.layoutFlags >> 5) & 1) != 0
+        let effRtl = (scRtl != sysRtl)
+        let tr: AnyTransition = (reduceMotion || scTrans == 0) ? .identity
+          : (scTrans == 1 ? .opacity : .move(edge: effRtl ? .leading : .trailing))
+        VStack(spacing: 0) {
+          HStack {
+            Button(\"Back\") { dismissCommitted(sc, rev, ce, tick) }
+            Spacer()
+            Text(Swift.String(decoding: sc.title, as: Swift.UTF8.self)).font(.headline)
+            Spacer()
+          }.padding(.horizontal, 12).padding(.vertical, 8)
+          renderNode(sc.root, rowInstanceId: nil, rowBindInc: nil, tightW: true, tightH: true, allowPaneSlide: false)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
+        .contentShape(Rectangle())
+        .environment(\\.amRouteActive_" app-name ", scActive)
+        .allowsHitTesting(scActive)
+        .accessibilityHidden(!scActive)
+        .transition(tr)
+      }
+    }
+    .animation(navAnim, value: bgScreens.map(\\.screenId))
+  }
+
+  private func reportGeo(_ sz: CGSize, _ ins: EdgeInsets) {
+    let sysRtl = (sysLayoutDir == .rightToLeft)
+    store.updateViewport(widthPt: Swift.Double(sz.width + ins.leading + ins.trailing),
+                         heightPt: Swift.Double(sz.height + ins.top + ins.bottom), scale: Swift.Double(displayScale),
+                         safeTop: Swift.Double(ins.top), safeBot: Swift.Double(ins.bottom),
+                         safeLeft: Swift.Double(sysRtl ? ins.trailing : ins.leading), safeRight: Swift.Double(sysRtl ? ins.leading : ins.trailing),
+                         kbBot: store.currentKeyboardBotPt)
+  }
+
+  public var body: some View {
+    let snap = store.snapshot
+    let topSc = snap.screens.last
+    let topAlert = (topSc?.presKind == 3) ? topSc : nil
+    let topSheet = (topSc?.presKind == 2) ? topSc : nil
+    let bgScreens = (topAlert != nil || topSheet != nil) ? Swift.Array(snap.screens.dropLast()) : snap.screens
+    let rev = snap.revision; let ce = snap.codeEpoch; let tick = snap.modalReopenTick
+    let hasSheet = (topSheet != nil)
+    let modalDriverKey = \"\\(topSheet?.screenId ?? 0):\\(topSheet?.presKind ?? 0):\\(tick)\"
+    let sheetBinding = Binding<Swift.Bool>(
+      get: { _modalPresent.wrappedValue && topSheet != nil },
+      set: { if !$0 { _modalPresent.wrappedValue = false; if let sc = topSheet { dismissCommitted(sc, rev, ce, tick) } } }
+    )
+    let alertTitle = topAlert.map { Swift.String(decoding: $0.title, as: Swift.UTF8.self) } ?? \"\"
+    GeometryReader { geo in
+      ZStack {
+        mainStack(bgScreens, rev, ce, tick, topAlert != nil || topSheet != nil)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        if let sc = topAlert {
+          Color.black.opacity(0.4)
+            .ignoresSafeArea()
+            .onTapGesture { dismissCommitted(sc, rev, ce, tick) }
+          VStack(spacing: 12) {
+            if !alertTitle.isEmpty {
+              Text(alertTitle).font(.headline).multilineTextAlignment(.center)
+            }
+            renderNode(sc.root, rowInstanceId: nil, rowBindInc: nil, tightW: true, tightH: false)
+              .environment(\\.amRouteActive_" app-name ", true)
+            Button(\"OK\") { dismissCommitted(sc, rev, ce, tick) }
+              .buttonStyle(.borderedProminent)
+          }
+          .padding(20).frame(maxWidth: 320).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+          .shadow(radius: 16).padding(24).accessibilityAddTraits(.isModal).id(\"alert:\\(sc.screenId):\\(tick)\")
+        }
+      }
+        #if canImport(UIKit)
+        .background(" app-name "HostWindowAnchor(onWindow: { store.bindHostWindow($0) }, onKeyboard: { store.updateKeyboardBottom($0) }))
+        #endif
+        .sheet(isPresented: sheetBinding) {
+          if let sc = topSheet {
+            VStack(spacing: 0) {
+              Text(Swift.String(decoding: sc.title, as: Swift.UTF8.self)).font(.headline).padding(8)
+              GeometryReader { sgeo in
+                let sh = Swift.max(10.0, sgeo.size.height > 0 ? sgeo.size.height : CGFloat(store.committedSheetHeightPt()))
+                renderNode(sc.root, rowInstanceId: nil, rowBindInc: nil, tightW: true, tightH: true)
+                  .frame(width: sgeo.size.width, height: sh, alignment: .topLeading)
+                  .environment(\\.amRouteActive_" app-name ", true)
+              }
+            }
+          }
+        }
+        .onAppear { _modalPresent.wrappedValue = hasSheet; reportGeo(geo.size, geo.safeAreaInsets) }
+        .onChange(of: modalDriverKey) { _, _ in
+          if !hasSheet { _modalPresent.wrappedValue = false }
+          else if _modalPresent.wrappedValue {
+            _modalPresent.wrappedValue = false
+            Task { @MainActor in
+              let cur = store.snapshot.screens.last
+              _modalPresent.wrappedValue = (cur?.presKind == 2)
+            }
+          } else { _modalPresent.wrappedValue = true }
+        }
+        .onChange(of: geo.size) { _, ns in reportGeo(ns, geo.safeAreaInsets) }
+        .onChange(of: geo.safeAreaInsets) { _, ins in reportGeo(geo.size, ins) }
+        .onChange(of: displayScale) { _, _ in reportGeo(geo.size, geo.safeAreaInsets) }
+        .onChange(of: sysLayoutDir) { _, _ in reportGeo(geo.size, geo.safeAreaInsets) }
+    }
+  }
+"))
+
+  ;; Emit SwiftUI RootView static color, property, and handler lookup helpers.
+  (def- swift-ui-views-helpers ((app-name str)) -> str
+    (cat "
+  fileprivate static func rgbaColor(_ raw: Swift.Int32) -> Color {
+    let u = Swift.UInt32(bitPattern: raw)
+    let r = Swift.Double((u >> 24) & 0xFF) / 255.0
+    let g = Swift.Double((u >> 16) & 0xFF) / 255.0
+    let b = Swift.Double((u >> 8) & 0xFF) / 255.0
+    let a = Swift.Double(u & 0xFF) / 255.0
+    return Color(.sRGB, red: r, green: g, blue: b, opacity: a)
+  }
+
+  fileprivate static func i32Prop(_ vn: " app-name "Runtime.AlienVNode, _ pid: Swift.UInt16) -> Swift.Int32 {
+    for p in vn.props where p.propId == pid && !p.isStr { return p.i32Val }
+    return " app-name "Runtime.propI32Default(pid)
+  }
+
+  fileprivate static func optI32Prop(_ vn: " app-name "Runtime.AlienVNode, _ pid: Swift.UInt16) -> Swift.Int32? {
+    for p in vn.props where p.propId == pid && !p.isStr { return p.i32Val }
+    return nil
+  }
+
+  fileprivate static func strProp(_ vn: " app-name "Runtime.AlienVNode, _ pid: Swift.UInt16) -> Swift.String {
+    for p in vn.props where p.propId == pid && p.isStr {
+      if let sb = p.strVal { return Swift.String(decoding: sb.bytes, as: Swift.UTF8.self) }
+    }
+    return \"\"
+  }
+
+  fileprivate static func handlerOf(_ vn: " app-name "Runtime.AlienVNode, _ evKind: Swift.UInt8) -> Swift.UInt32? {
+    for b in vn.binds where b.evKind == evKind { return b.handlerId }
+    return nil
+  }
+
+  fileprivate static func fontWeight(_ w: Swift.Int32) -> Font.Weight {
+    if w <= 150 { return .ultraLight }
+    if w <= 250 { return .thin }
+    if w <= 350 { return .light }
+    if w <= 450 { return .regular }
+    if w <= 550 { return .medium }
+    if w <= 650 { return .semibold }
+    if w <= 750 { return .bold }
+    if w <= 850 { return .heavy }
+    return .black
+  }
+
+  fileprivate static func textAlign(_ a: Swift.Int32) -> TextAlignment {
+    a == 1 ? .center : (a == 2 ? .trailing : .leading)
+  }
+
+  fileprivate static func paneAnimation(durMs: Swift.Int32, curve: Swift.Int32) -> Animation {
+    let d = Swift.Double(durMs > 0 ? Swift.min(10000, Swift.max(50, durMs)) : 260) / 1000.0
+    switch curve {
+    case 0: return .linear(duration: d)
+    case 2: return .spring(duration: d, bounce: 0.0)
+    case 3: return .spring(duration: d, bounce: 0.25)
+    default: return .easeInOut(duration: d)
+    }
+  }
+}
+"))
+
+  ;; Emit RootView bounded ImageIO decoder (overflow-safe, format-aware, actual bytesPerRow check).
+  (def- swift-ui-views-render ((app-name str)) -> str
+    (cat "
+#if canImport(ImageIO) && canImport(CoreGraphics)
+extension " app-name "Store {
+  nonisolated fileprivate static func enforceDecodedBudget(_ cg: CGImage, _ maxDim: Swift.Int, _ maxDecodedBytes: Swift.Int64) -> CGImage? {
+    guard cg.width > 0 && cg.height > 0 else { return nil }
+    let (actual, ov) = Swift.Int64(cg.bytesPerRow).multipliedReportingOverflow(by: Swift.Int64(cg.height))
+    if !ov && actual > 0 && actual <= maxDecodedBytes && cg.width <= maxDim && cg.height <= maxDim { return cg }
+    let scale = Swift.min(1.0, Swift.Double(maxDim) / Swift.Double(Swift.max(cg.width, cg.height)))
+    var tw = Swift.max(1, Swift.Int(Foundation.floor(Swift.Double(cg.width) * scale)))
+    var th = Swift.max(1, Swift.Int(Foundation.floor(Swift.Double(cg.height) * scale)))
+    while Swift.Int64(tw) * Swift.Int64(th) * 4 > maxDecodedBytes && (tw > 1 || th > 1) {
+      tw = Swift.max(1, tw / 2); th = Swift.max(1, th / 2)
+    }
+    guard let ctx = CGContext(data: nil, width: tw, height: th, bitsPerComponent: 8, bytesPerRow: tw * 4,
+                              space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: tw, height: th))
+    guard let out = ctx.makeImage() else { return nil }
+    let (outB, outOv) = Swift.Int64(out.bytesPerRow).multipliedReportingOverflow(by: Swift.Int64(out.height))
+    return (!outOv && outB > 0 && outB <= maxDecodedBytes) ? out : nil
+  }
+
+  nonisolated public static func decodeBoundedImageSource(_ src: CGImageSource, maxDim: Swift.Int = 4096,
+                                              maxDecodedBytes: Swift.Int64 = 64 * 1024 * 1024) -> CGImage? {
+    let frames = CGImageSourceGetCount(src)
+    guard frames > 0 && frames <= 1024,
+          let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+          let pw = props[kCGImagePropertyPixelWidth] as? Swift.Int,
+          let ph = props[kCGImagePropertyPixelHeight] as? Swift.Int,
+          pw > 0 && ph > 0 else { return nil }
+    let depth = Swift.max(8, (props[kCGImagePropertyDepth] as? Swift.Int) ?? 8)
+    let bpp = Swift.Int64(Swift.max(4, ((depth + 7) / 8) * 4))
+    var fitsPreflight = false
+    if pw <= maxDim && ph <= maxDim {
+      let (px, ov1) = Swift.Int64(pw).multipliedReportingOverflow(by: Swift.Int64(ph))
+      let (est, ov2) = px.multipliedReportingOverflow(by: bpp)
+      fitsPreflight = !ov1 && !ov2 && est <= maxDecodedBytes
+    }
+    if fitsPreflight {
+      if let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+        return enforceDecodedBudget(cg, maxDim, maxDecodedBytes)
+      }
+      return nil
+    }
+    let opts: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxDim
+    ]
+    if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
+      return enforceDecodedBudget(cg, maxDim, maxDecodedBytes)
+    }
+    return nil
+  }
+}
+#endif
+
+extension " app-name "RootView {
+  fileprivate func loadBundledAsset(_ id: Swift.String) -> Image? {
+    guard " app-name "Runtime.isValidAssetId(id) else { return nil }
+    #if canImport(UIKit) && canImport(Foundation) && canImport(ImageIO) && canImport(CoreGraphics)
+    let maxBytes = 10 * 1024 * 1024
+    var bundles: [Foundation.Bundle] = [store.resourceBundle]
+    if store.resourceBundle != Foundation.Bundle.main { bundles.append(Foundation.Bundle.main) }
+    for b in bundles {
+      for ext in [\"png\", \"webp\", \"jpg\", \"jpeg\"] {
+        for sub in [\"assets\", \"Resources/assets\", nil] as [Swift.String?] {
+          guard let url = b.url(forResource: id, withExtension: ext, subdirectory: sub),
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                let sz = attrs[.size] as? Foundation.NSNumber, sz.intValue >= 0 && sz.intValue <= maxBytes,
+                let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { continue }
+          if let cg = " app-name "Store.decodeBoundedImageSource(src) {
+            return Image(uiImage: UIImage(cgImage: cg))
+          }
+        }
+      }
+    }
+    #endif
+    return nil
+  }
+}
+"))
+
+  ;; Emit stateful SwiftUI GestureModifier tracking tap, double-tap, long-press, pinch, pan, and swipe.
+  (def- swift-ui-gesture-mod ((app-name str)) -> str
+    (cat "
+fileprivate final class " app-name "GestureBox {
+  var pinchActive = false; var panActive = false
+  var lastPinchScale: Swift.Int64 = 256; var lastPinchX: Swift.Int32 = 0; var lastPinchY: Swift.Int32 = 0
+  var lastPanX: Swift.Int64 = 0; var lastPanY: Swift.Int32 = 0
+  var dragStartTime: Foundation.Date? = nil
+}
+
+fileprivate struct " app-name "GestureModifier: ViewModifier {
+  let store: " app-name "Store
+  let wireId: Swift.UInt32; let ve: Swift.UInt32; let me: Swift.UInt64; let ce: Swift.UInt32
+  let rowInstanceId: Swift.UInt64?; let binc: Swift.UInt64?
+  let tapHid: Swift.UInt32?; let dtHid: Swift.UInt32?; let lpHid: Swift.UInt32?
+  let pinchHid: Swift.UInt32?; let panHid: Swift.UInt32?; let swipeHid: Swift.UInt32?
+  let isToggle: Swift.Bool
+  @Environment(\\.amRouteActive_" app-name ") private var routeActive
+  fileprivate var _box = SwiftUI.State<" app-name "GestureBox>(initialValue: " app-name "GestureBox())
+  @GestureState private var pinchLive = false; @GestureState private var panLive = false
+
+  private static func q4(_ v: CGFloat) -> Swift.Int32 {
+    let d = Swift.Double(v)
+    guard d.isFinite else { return 0 }
+    let s = Foundation.floor(d * 16.0 + 0.5)
+    if s <= -536870912.0 { return -536870912 }
+    if s >= 536870911.0 { return 536870911 }
+    return Swift.Int32(s)
+  }
+
+  private func send(_ kind: Swift.UInt8, _ a0: Swift.Int64, _ a1: Swift.Int32, _ a2: Swift.Int32, _ a4: Swift.UInt32, _ hid: Swift.UInt32, _ r: Swift.UInt64?) {
+    store.dispatchGesture(kind: kind, wireId: wireId, handlerId: hid, arg0: a0, arg1: a1, arg2: a2, arg4: a4,
+      viewEpoch: ve, expectedRev: r, expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+  }
+
+  private func fireTap(_ hid: Swift.UInt32) {
+    store.dispatchTap(wireId: wireId, handlerId: hid, viewEpoch: ve, expectedRev: nil,
+                      expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+  }
+
+  private func fireLp(_ hid: Swift.UInt32) {
+    store.dispatchLongPress(wireId: wireId, handlerId: hid, viewEpoch: ve, expectedRev: nil,
+                            expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+  }
+
+  @ViewBuilder
+  private func attachTapAndLp(_ content: Content) -> some View {
+    if let lhid = lpHid {
+      let lp = LongPressGesture(minimumDuration: 0.5, maximumDistance: 8.0).onEnded { _ in fireLp(lhid) }
+      let vLp = Group {
+        if let dhid = dtHid, let thid = tapHid {
+          content.gesture(lp.exclusively(before:
+            SpatialTapGesture(count: 2).onEnded { val in
+              send(17, Swift.Int64(Self.q4(val.location.x)), 0, Self.q4(val.location.y), 0, dhid, nil)
+            }.exclusively(before: TapGesture().onEnded { fireTap(thid) })))
+        } else if let dhid = dtHid {
+          let g = lp.exclusively(before:
+            SpatialTapGesture(count: 2).onEnded { val in
+              send(17, Swift.Int64(Self.q4(val.location.x)), 0, Self.q4(val.location.y), 0, dhid, nil)
+            })
+          if isToggle { content.simultaneousGesture(g) } else { content.gesture(g) }
+        } else if let thid = tapHid {
+          content.gesture(lp.exclusively(before: TapGesture().onEnded { fireTap(thid) }))
+        } else if isToggle {
+          content.simultaneousGesture(lp)
+        } else {
+          content.gesture(lp)
+        }
+      }
+      let vDt = Group {
+        if let dhid = dtHid {
+          vLp.accessibilityAction(named: Text(\"Double tap\")) { send(17, 0, 0, 0, 0, dhid, nil) }
+        } else { vLp }
+      }
+      vDt.accessibilityAction(named: Text(\"Long press\")) { fireLp(lhid) }
+    } else if let dhid = dtHid, let thid = tapHid {
+      content.gesture(
+        SpatialTapGesture(count: 2).onEnded { val in
+          send(17, Swift.Int64(Self.q4(val.location.x)), 0, Self.q4(val.location.y), 0, dhid, nil)
+        }.exclusively(before: TapGesture().onEnded { fireTap(thid) })
+      ).accessibilityAction(named: Text(\"Double tap\")) { send(17, 0, 0, 0, 0, dhid, nil) }
+    } else if let dhid = dtHid {
+      content.simultaneousGesture(SpatialTapGesture(count: 2).onEnded { val in
+        send(17, Swift.Int64(Self.q4(val.location.x)), 0, Self.q4(val.location.y), 0, dhid, nil)
+      }).accessibilityAction(named: Text(\"Double tap\")) { send(17, 0, 0, 0, 0, dhid, nil) }
+    } else if let thid = tapHid {
+      content.onTapGesture { fireTap(thid) }
+    } else { content }
+  }
+
+  func body(content: Content) -> some View {
+    let gs = _box.wrappedValue
+    let v2 = attachTapAndLp(content)
+"))
+
+  ;; Emit pinch, pan, and swipe multi-touch handlers closing GestureModifier.
+  (def- swift-ui-gesture-mod-b ((app-name str)) -> str
+    (cat "    let v3 = Group {
+      if let hid = pinchHid {
+        v2.simultaneousGesture(MagnifyGesture()
+          .updating($pinchLive) { _, st, _ in st = true }
+          .onChanged { val in
+            let fx = Self.q4(val.startLocation.x); let fy = Self.q4(val.startLocation.y)
+            let s = Swift.Int64(Swift.min(4096.0, Swift.max(16.0, Foundation.floor(Swift.Double(val.magnification) * 256.0 + 0.5))))
+            if !gs.pinchActive { gs.pinchActive = true; send(15, 256, fx, fy, 0, hid, nil) }
+            gs.lastPinchScale = s; gs.lastPinchX = fx; gs.lastPinchY = fy
+            send(15, s, fx, fy, 1, hid, nil)
+          }
+          .onEnded { val in
+            if gs.pinchActive {
+              let fx = Self.q4(val.startLocation.x); let fy = Self.q4(val.startLocation.y)
+              let s = Swift.Int64(Swift.min(4096.0, Swift.max(16.0, Foundation.floor(Swift.Double(val.magnification) * 256.0 + 0.5))))
+              gs.pinchActive = false; send(15, s, fx, fy, 2, hid, nil)
+            }
+          })
+          .onChange(of: pinchLive) { was, now in
+            if was && !now && gs.pinchActive { gs.pinchActive = false; send(15, gs.lastPinchScale, gs.lastPinchX, gs.lastPinchY, 3, hid, nil) }
+          }
+          .onDisappear { if gs.pinchActive { gs.pinchActive = false; send(15, gs.lastPinchScale, gs.lastPinchX, gs.lastPinchY, 3, hid, nil) } }
+      } else { v2 }
+    }
+    if panHid != nil || swipeHid != nil {
+      v3.simultaneousGesture(DragGesture(minimumDistance: 0)
+        .updating($panLive) { _, st, _ in st = true }
+        .onChanged { val in
+          if gs.dragStartTime == nil { gs.dragStartTime = val.time }
+          if let hid = panHid {
+            let dist = Foundation.hypot(Swift.Double(val.translation.width), Swift.Double(val.translation.height))
+            if gs.panActive || dist >= 8.0 {
+              let dx = Swift.Int64(Self.q4(val.translation.width)); let dy = Self.q4(val.translation.height)
+              if !gs.panActive { gs.panActive = true; send(16, 0, 0, 0, 0, hid, nil) }
+              gs.lastPanX = dx; gs.lastPanY = dy; send(16, dx, 0, dy, 1, hid, nil)
+            }
+          }
+        }
+        .onEnded { val in
+          let t0 = gs.dragStartTime ?? val.time
+          gs.dragStartTime = nil
+          let dx = Swift.Int64(Self.q4(val.translation.width)); let dy = Self.q4(val.translation.height)
+          if let hid = panHid, gs.panActive { gs.panActive = false; send(16, dx, 0, dy, 2, hid, nil) }
+          if let hid = swipeHid {
+            let elapsedMs = Swift.Int64(Foundation.floor(val.time.timeIntervalSince(t0) * 1000.0 + 0.5))
+            let adx = Swift.abs(dx); let ady = Swift.abs(Swift.Int64(dy))
+            let amax = Swift.max(adx, ady); let amin = Swift.min(adx, ady)
+            if elapsedMs >= 1 && elapsedMs <= 500 && amax >= 768 && amax >= 2 * amin {
+              let dir: Swift.Int32 = adx >= ady ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 4)
+              send(11, dx, dir, dy, Swift.UInt32(elapsedMs), hid, nil)
+            }
+          }
+        })
+        .onChange(of: panLive) { was, now in
+          if was && !now {
+            gs.dragStartTime = nil
+            if gs.panActive, let hid = panHid { gs.panActive = false; send(16, gs.lastPanX, 0, gs.lastPanY, 3, hid, nil) }
+          }
+        }
+        .onDisappear {
+          gs.dragStartTime = nil
+          if gs.panActive, let hid = panHid { gs.panActive = false; send(16, gs.lastPanX, 0, gs.lastPanY, 3, hid, nil) }
+        }
+        .onChange(of: routeActive) { _, act in
+          if !act { gs.dragStartTime = nil; gs.pinchActive = false; gs.panActive = false }
+        }
+    } else {
+      v3.onChange(of: routeActive) { _, act in
+        if !act { gs.dragStartTime = nil; gs.pinchActive = false; gs.panActive = false }
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit RootView accessibility, gesture application, renderNode/renderVNode, and children renderer.
+  (def- swift-ui-views-gestures ((app-name str)) -> str
+    (cat "
+extension " app-name "RootView {
+  @ViewBuilder
+  fileprivate func applyAccessibility<V: View>(_ view: V, vn: " app-name "Runtime.AlienVNode) -> some View {
+    let tid = Self.strProp(vn, 105)
+    let a11yTraits = Self.i32Prop(vn, 22)
+    let hidden = (a11yTraits & 4) != 0
+    if hidden {
+      view.accessibilityHidden(true)
+    } else {
+      let a11y = Self.strProp(vn, 103)
+      let arole = Self.strProp(vn, 104)
+      let traits: AccessibilityTraits = {
+        var tr: AccessibilityTraits = []
+        if (a11yTraits & 1) != 0 || arole == \"header\" { tr.formUnion(.isHeader) }
+        if (a11yTraits & 2) != 0 { tr.formUnion(.isSelected) }
+        if arole == \"button\" { tr.formUnion(.isButton) }
+        else if arole == \"image\" { tr.formUnion(.isImage) }
+        else if arole == \"link\" { tr.formUnion(.isLink) }
+        else if arole == \"text\" { tr.formUnion(.isStaticText) }
+        else if arole == \"progress\" || arole == \"progressbar\" { tr.formUnion(.updatesFrequently) }
+        return tr
+      }()
+      let vLbl = Group {
+        if !a11y.isEmpty { view.accessibilityLabel(Text(a11y)) } else { view }
+      }
+      let vTr = Group {
+        if !traits.isEmpty { vLbl.accessibilityAddTraits(traits) } else { vLbl }
+      }
+      if !tid.isEmpty { vTr.accessibilityIdentifier(tid) } else { vTr }
+    }
+  }
+
+  @ViewBuilder
+  fileprivate func applyGestures<V: View>(_ view: V, vn: " app-name "Runtime.AlienVNode, wireId: Swift.UInt32,
+                                          ve: Swift.UInt32, me: Swift.UInt64, ce: Swift.UInt32,
+                                          rowInstanceId: Swift.UInt64?, binc: Swift.UInt64?) -> some View {
+    let en = Self.i32Prop(vn, 11) != 0
+    let lpHid = en ? Self.handlerOf(vn, 3) : nil
+    let dtHid = en ? Self.handlerOf(vn, 17) : nil
+    let customBtn = (vn.kind == 5 && (dtHid != nil || lpHid != nil))
+    let tapHid = ((vn.kind != 5 || customBtn) && vn.kind != 10 && en) ? Self.handlerOf(vn, 2) : nil
+    let pinchHid = en ? Self.handlerOf(vn, 15) : nil
+    let panHid = en ? Self.handlerOf(vn, 16) : nil
+    let swipeHid = en ? Self.handlerOf(vn, 11) : nil
+    if tapHid != nil || dtHid != nil || lpHid != nil || pinchHid != nil || panHid != nil || swipeHid != nil {
+      view.modifier(" app-name "GestureModifier(store: store, wireId: wireId, ve: ve, me: me, ce: ce,
+        rowInstanceId: rowInstanceId, binc: binc, tapHid: tapHid, dtHid: dtHid, lpHid: lpHid,
+        pinchHid: pinchHid, panHid: panHid, swipeHid: swipeHid, isToggle: vn.kind == 10))
+    } else { view }
+  }
+"))
+
+  ;; Emit SwiftUI recursive node, style-frame, and children renderers.
+  (def- swift-ui-views-vnode ((app-name str)) -> str
+    (cat "
+  @ViewBuilder
+  fileprivate func renderNode(_ wt: " app-name "Runtime.WireTree, rowInstanceId: Swift.UInt64?, rowBindInc: Swift.UInt64?,
+                              inFlexParent: Swift.Bool = false, inOverlayParent: Swift.Bool = false,
+                              parentVert: Swift.Bool = true, parentAlign: Swift.UInt8 = 3,
+                              tightW: Swift.Bool = false, tightH: Swift.Bool = false,
+                              allowPaneSlide: Swift.Bool = true) -> some View {
+    renderVNode(vn: wt.vnode, wireId: wt.wireId, scrollGen: wt.scrollGen, jumpSeq: wt.jumpSeq,
+                scrollY: wt.scrollY, maxScroll: wt.maxScroll,
+                wireKids: wt.children, rowWires: wt.rowChildren,
+                rowInstanceId: rowInstanceId, rowBindInc: rowBindInc,
+                inFlexParent: inFlexParent, inOverlayParent: inOverlayParent,
+                parentVert: parentVert, parentAlign: parentAlign,
+                tightW: tightW, tightH: tightH, allowPaneSlide: allowPaneSlide)
+  }
+
+  @ViewBuilder
+  fileprivate func renderVNode(vn: " app-name "Runtime.AlienVNode, wireId: Swift.UInt32,
+                               scrollGen: Swift.UInt32, jumpSeq: Swift.UInt32,
+                               scrollY: Swift.Int64, maxScroll: Swift.Int64,
+                               wireKids: [" app-name "Runtime.WireTree]?,
+                               rowWires: [" app-name "Runtime.WireTree]?,
+                               rowInstanceId: Swift.UInt64?, rowBindInc: Swift.UInt64?,
+                               inFlexParent: Swift.Bool = false, inOverlayParent: Swift.Bool = false,
+                               parentVert: Swift.Bool = true, parentAlign: Swift.UInt8 = 3,
+                               tightW: Swift.Bool = false, tightH: Swift.Bool = false,
+                               allowPaneSlide: Swift.Bool = true) -> some View {
+    let effAl: Swift.UInt8 = vn.style.alignSelf != 255 ? vn.style.alignSelf : parentAlign
+    let childTightW = vn.style.wQ4 >= 0
+      || (inFlexParent && ((!parentVert && (vn.style.flexBasisQ4 >= 0 || vn.style.flexGrow > 0)) || (parentVert && effAl == 3)))
+      || (inOverlayParent && effAl == 3)
+      || (!inFlexParent && !inOverlayParent && tightW)
+    let childTightH = vn.style.hQ4 >= 0
+      || (inFlexParent && ((parentVert && (vn.style.flexBasisQ4 >= 0 || vn.style.flexGrow > 0)) || (!parentVert && effAl == 3)))
+      || (inOverlayParent && effAl == 3)
+      || (!inFlexParent && !inOverlayParent && tightH)
+    let base = AnyView(renderKind(vn: vn, wireId: wireId, scrollGen: scrollGen, jumpSeq: jumpSeq,
+                                  scrollY: scrollY, maxScroll: maxScroll,
+                                  wireKids: wireKids, rowWires: rowWires,
+                                  rowInstanceId: rowInstanceId, rowBindInc: rowBindInc,
+                                  tightW: childTightW, tightH: childTightH, allowPaneSlide: allowPaneSlide))
+    let bg = Self.i32Prop(vn, 1)
+    let rad = CGFloat(Self.i32Prop(vn, 5)) / 16.0
+    let op = Swift.Double(Self.i32Prop(vn, 8)) / 255.0
+    let scQ8 = Self.i32Prop(vn, 23); let txQ4 = Self.i32Prop(vn, 24); let tyQ4 = Self.i32Prop(vn, 25); let rotQ4 = Self.i32Prop(vn, 26)
+    let padT = vn.kind == 8 ? CGFloat(0) : CGFloat(vn.style.padTopQ4) / 16.0
+    let padR = vn.kind == 8 ? CGFloat(0) : CGFloat(vn.style.padRightQ4) / 16.0
+    let padB = vn.kind == 8 ? CGFloat(0) : CGFloat(vn.style.padBottomQ4) / 16.0
+    let padL = vn.kind == 8 ? CGFloat(0) : CGFloat(vn.style.padLeftQ4) / 16.0
+    let effMaxW = Swift.max(vn.style.minWQ4, vn.style.maxWQ4)
+    let effMaxH = Swift.max(vn.style.minHQ4, vn.style.maxHQ4)
+    let wOpt: CGFloat? = vn.style.wQ4 >= 0 ? CGFloat(Swift.min(effMaxW, Swift.max(vn.style.minWQ4, vn.style.wQ4))) / 16.0 : nil
+    let hOpt: CGFloat? = vn.style.hQ4 >= 0 ? CGFloat(Swift.min(effMaxH, Swift.max(vn.style.minHQ4, vn.style.hQ4))) / 16.0 : nil
+    let minWOpt: CGFloat? = vn.style.minWQ4 > 0 ? CGFloat(vn.style.minWQ4) / 16.0 : nil
+    let maxWOpt: CGFloat? = effMaxW < 536870911 ? CGFloat(effMaxW) / 16.0 : nil
+    let minHOpt: CGFloat? = vn.style.minHQ4 > 0 ? CGFloat(vn.style.minHQ4) / 16.0 : nil
+    let maxHOpt: CGFloat? = effMaxH < 536870911 ? CGFloat(effMaxH) / 16.0 : nil
+    let ve = store.snapshot.viewEpoch; let me = store.snapshot.mountEpoch; let ce = store.snapshot.codeEpoch
+    let binc = rowInstanceId.flatMap { store.rowBindingIncarnation(rowInstanceId: $0, wireId: wireId) }
+      ?? store.baseBindingIncarnation(wireId: wireId) ?? rowBindInc
+    let padRtl = ((vn.style.layoutFlags >> 5) & 1) != 0
+    let effPadRtl = (padRtl != (sysLayoutDir == .rightToLeft))
+    let padded = base.padding(EdgeInsets(top: padT, leading: effPadRtl ? padR : padL, bottom: padB, trailing: effPadRtl ? padL : padR))
+    let taProp = vn.kind == 4 ? Self.i32Prop(vn, 15) : 0
+    let fAlign: Alignment = (vn.kind == 5) ? .center : (taProp == 1 ? .top : (taProp == 2 ? .topTrailing : .topLeading))
+    let framed = Group {
+      if inFlexParent || inOverlayParent {
+        padded.frame(minWidth: minWOpt, maxWidth: childTightW ? .infinity : maxWOpt,
+                     minHeight: minHOpt, maxHeight: childTightH ? .infinity : maxHOpt, alignment: fAlign)
+      } else {
+        padded
+          .frame(minWidth: wOpt == nil ? minWOpt : nil, maxWidth: wOpt == nil ? maxWOpt : nil,
+                 minHeight: hOpt == nil ? minHOpt : nil, maxHeight: hOpt == nil ? maxHOpt : nil, alignment: fAlign)
+          .frame(width: wOpt, height: hOpt, alignment: fAlign)
+      }
+    }
+    let styled = framed
+      .background(bg != 0 ? Self.rgbaColor(bg) : Color.clear)
+      .clipShape(RoundedRectangle(cornerRadius: rad))
+      .scaleEffect(CGFloat(scQ8 > 0 ? scQ8 : 256) / 256.0)
+      .rotationEffect(.degrees(Swift.Double(rotQ4) / 16.0))
+      .offset(x: CGFloat(txQ4) / 16.0, y: CGFloat(tyQ4) / 16.0)
+      .opacity(op)
+    let gestured = applyGestures(styled, vn: vn, wireId: wireId, ve: ve, me: me, ce: ce, rowInstanceId: rowInstanceId, binc: binc)
+    applyAccessibility(gestured, vn: vn)
+      .layoutValue(key: " app-name "FlexItemKey.self, value: " app-name "FlexItemMeta(kind: vn.kind, style: vn.style))
+  }
+
+  @ViewBuilder
+  fileprivate func renderChildren(_ vn: " app-name "Runtime.AlienVNode, _ wireKids: [" app-name "Runtime.WireTree]?,
+                                  _ rowInstanceId: Swift.UInt64?, _ rowBindInc: Swift.UInt64?,
+                                  inFlexParent: Swift.Bool = false, inOverlayParent: Swift.Bool = false,
+                                  parentVert: Swift.Bool = true, parentAlign: Swift.UInt8 = 3,
+                                  tightW: Swift.Bool = false, tightH: Swift.Bool = false) -> some View {
+    if let wk = wireKids {
+      ForEach(wk, id: \\.wireId) { kid in
+        renderNode(kid, rowInstanceId: rowInstanceId, rowBindInc: rowBindInc,
+                   inFlexParent: inFlexParent, inOverlayParent: inOverlayParent,
+                   parentVert: parentVert, parentAlign: parentAlign, tightW: tightW, tightH: tightH)
+      }
+    } else {
+      ForEach(0..<vn.children.count, id: \\.self) { i in
+        if case .vnodeVal(let cv) = vn.children[i] {
+          renderVNode(vn: cv, wireId: 0, scrollGen: 0, jumpSeq: 0, scrollY: 0, maxScroll: 0, wireKids: nil, rowWires: nil,
+                      rowInstanceId: rowInstanceId, rowBindInc: rowBindInc,
+                      inFlexParent: inFlexParent, inOverlayParent: inOverlayParent,
+                      parentVert: parentVert, parentAlign: parentAlign, tightW: tightW, tightH: tightH)
+        }
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit declarative SwiftUI 13-kind View switch.
+  (def- swift-ui-views-b ((app-name str)) -> str
+    (cat "
+extension " app-name "RootView {
+  @ViewBuilder
+  fileprivate func renderContainerKind(vn: " app-name "Runtime.AlienVNode,
+                                       wireKids: [" app-name "Runtime.WireTree]?,
+                                       rowInstanceId: Swift.UInt64?, rowBindInc: Swift.UInt64?,
+                                       tightW: Swift.Bool, tightH: Swift.Bool, rtl: Swift.Bool) -> some View {
+    let sysRtl = (sysLayoutDir == .rightToLeft)
+    let minIWQ4: Swift.Int64 = vn.style.minWQ4 > 0 ? Swift.max(0, Swift.Int64(vn.style.minWQ4) - Swift.Int64(vn.style.padLeftQ4) - Swift.Int64(vn.style.padRightQ4)) : 0
+    let minIHQ4: Swift.Int64 = vn.style.minHQ4 > 0 ? Swift.max(0, Swift.Int64(vn.style.minHQ4) - Swift.Int64(vn.style.padTopQ4) - Swift.Int64(vn.style.padBottomQ4)) : 0
+    let padRQ4: Swift.Int64 = Swift.Int64(vn.style.padRightQ4)
+    switch vn.kind {
+    case 0, 3:
+      " app-name "OverlayLayout(alignItems: vn.style.alignItems, tightW: tightW, tightH: tightH, rtl: rtl, sysRtl: sysRtl, minWQ4: minIWQ4, minHQ4: minIHQ4, padRightQ4: padRQ4) {
+        renderChildren(vn, wireKids, rowInstanceId, rowBindInc, inOverlayParent: true, parentAlign: vn.style.alignItems, tightW: tightW, tightH: tightH)
+      }
+    case 1:
+      let wmV = vn.style.layoutFlags & 3
+      let acV = (vn.style.layoutFlags >> 2) & 7
+      if (wmV == 1 || wmV == 2) && vn.style.hQ4 >= 0 {
+        " app-name "FlowLayout(axisIsVertical: true, gapQ4: Swift.Int64(vn.style.gapQ4),
+          alignItems: vn.style.alignItems, justify: vn.style.justify, alignContent: acV,
+          reverseLines: wmV == 2, tightMain: tightH, tightCross: tightW, rtl: rtl, sysRtl: sysRtl, minMainQ4: minIHQ4, minCrossQ4: minIWQ4, padRightQ4: padRQ4) {
+          renderChildren(vn, wireKids, rowInstanceId, rowBindInc, inFlexParent: true, parentVert: true, parentAlign: vn.style.alignItems)
+        }
+      } else {
+        " app-name "FlexLayout(axisIsVertical: true, gapQ4: Swift.Int64(vn.style.gapQ4),
+          alignItems: vn.style.alignItems, justify: vn.style.justify, tightMain: tightH, tightCross: tightW, isScrollContent: false, rtl: rtl, sysRtl: sysRtl, minMainQ4: minIHQ4, minCrossQ4: minIWQ4, padRightQ4: padRQ4) {
+          renderChildren(vn, wireKids, rowInstanceId, rowBindInc, inFlexParent: true, parentVert: true, parentAlign: vn.style.alignItems)
+        }
+      }
+    default:
+      let wmH = vn.style.layoutFlags & 3
+      let acH = (vn.style.layoutFlags >> 2) & 7
+      if wmH == 1 || wmH == 2 {
+        " app-name "FlowLayout(axisIsVertical: false, gapQ4: Swift.Int64(vn.style.gapQ4),
+          alignItems: vn.style.alignItems, justify: vn.style.justify, alignContent: acH,
+          reverseLines: wmH == 2, tightMain: tightW, tightCross: tightH, rtl: rtl, sysRtl: sysRtl, minMainQ4: minIWQ4, minCrossQ4: minIHQ4, padRightQ4: padRQ4) {
+          renderChildren(vn, wireKids, rowInstanceId, rowBindInc, inFlexParent: true, parentVert: false, parentAlign: vn.style.alignItems)
+        }
+      } else {
+        " app-name "FlexLayout(axisIsVertical: false, gapQ4: Swift.Int64(vn.style.gapQ4),
+          alignItems: vn.style.alignItems, justify: vn.style.justify, tightMain: tightW, tightCross: tightH, isScrollContent: false, rtl: rtl, sysRtl: sysRtl, minMainQ4: minIWQ4, minCrossQ4: minIHQ4, padRightQ4: padRQ4) {
+          renderChildren(vn, wireKids, rowInstanceId, rowBindInc, inFlexParent: true, parentVert: false, parentAlign: vn.style.alignItems)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  fileprivate func renderKind(vn: " app-name "Runtime.AlienVNode, wireId: Swift.UInt32,
+                              scrollGen: Swift.UInt32, jumpSeq: Swift.UInt32,
+                              scrollY: Swift.Int64, maxScroll: Swift.Int64,
+                              wireKids: [" app-name "Runtime.WireTree]?,
+                              rowWires: [" app-name "Runtime.WireTree]?,
+                              rowInstanceId: Swift.UInt64?, rowBindInc: Swift.UInt64?,
+                              tightW: Swift.Bool = false, tightH: Swift.Bool = false,
+                              allowPaneSlide: Swift.Bool = true) -> some View {
+    let gap = CGFloat(vn.style.gapQ4) / 16.0
+    let rtl = ((vn.style.layoutFlags >> 5) & 1) != 0
+    let navTrans = Self.i32Prop(vn, 21)
+    let ve = store.snapshot.viewEpoch; let me = store.snapshot.mountEpoch; let ce = store.snapshot.codeEpoch
+    let binc = rowInstanceId.flatMap { store.rowBindingIncarnation(rowInstanceId: $0, wireId: wireId) }
+      ?? store.baseBindingIncarnation(wireId: wireId) ?? rowBindInc
+    if allowPaneSlide && vn.kind <= 3 && (navTrans == 1 || navTrans == 2) && vn.children.count == 1,
+       case .vnodeVal(let onlyKid) = vn.children[0] {
+      " app-name "SlidePaneHost(trans: navTrans, durMs: Self.i32Prop(vn, 27), curve: Self.optI32Prop(vn, 28) ?? 1,
+        rtl: rtl, paneKey: onlyKid.key) {
+        renderContainerKind(vn: vn, wireKids: wireKids, rowInstanceId: rowInstanceId, rowBindInc: rowBindInc,
+                            tightW: tightW, tightH: tightH, rtl: rtl)
+      }
+    } else {
+    switch vn.kind {
+    case 0, 1, 2, 3:
+      renderContainerKind(vn: vn, wireKids: wireKids, rowInstanceId: rowInstanceId, rowBindInc: rowBindInc,
+                          tightW: tightW, tightH: tightH, rtl: rtl)
+    case 4:
+      let ml = Self.i32Prop(vn, 14)
+      Text(Self.strProp(vn, 100))
+        .font(.system(size: CGFloat(Self.i32Prop(vn, 3)) / 16.0, weight: Self.fontWeight(Self.i32Prop(vn, 4))))
+        .foregroundStyle(Self.rgbaColor(Self.i32Prop(vn, 2)))
+        .multilineTextAlignment(Self.textAlign(Self.i32Prop(vn, 15)))
+        .lineLimit(ml > 0 ? Swift.Int(ml) : nil)
+    case 5:
+      let btnEnabled = Self.i32Prop(vn, 11) != 0
+      let btnW = Self.fontWeight(Self.i32Prop(vn, 4))
+      let customBtn = (Self.handlerOf(vn, 17) != nil || Self.handlerOf(vn, 3) != nil)
+      if customBtn {
+        let lbl = Text(Self.strProp(vn, 100))
+          .font(.system(size: CGFloat(Self.i32Prop(vn, 3)) / 16.0, weight: btnW))
+          .foregroundStyle(Self.rgbaColor(Self.i32Prop(vn, 2)))
+          .accessibilityAddTraits(.isButton)
+        if btnEnabled, let hid = Self.handlerOf(vn, 2) {
+          lbl.accessibilityAction {
+            store.dispatchTap(wireId: wireId, handlerId: hid, viewEpoch: ve, expectedRev: nil,
+                              expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+          }
+        } else { lbl.disabled(!btnEnabled) }
+      } else {
+        Button(action: {
+          guard btnEnabled else { return }
+          if let hid = Self.handlerOf(vn, 2) {
+            store.dispatchTap(wireId: wireId, handlerId: hid, viewEpoch: ve, expectedRev: nil,
+                              expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+          }
+        }) {
+          Text(Self.strProp(vn, 100))
+            .font(.system(size: CGFloat(Self.i32Prop(vn, 3)) / 16.0, weight: btnW))
+            .foregroundStyle(Self.rgbaColor(Self.i32Prop(vn, 2)))
+        }
+        .disabled(!btnEnabled)
+      }
+"))
+
+  ;; Emit declarative SwiftUI View switch part 2 (kinds 6..12) for Phase 0 size hygiene.
+  (def- swift-ui-views-b2 ((app-name str)) -> str
+    (cat "    case 6:
+      let tfEnabled = Self.i32Prop(vn, 11) != 0
+      let inputType = Self.i32Prop(vn, 30)
+      let retKey = Self.i32Prop(vn, 31)
+      let focusProp = Self.optI32Prop(vn, 32)
+      let ph = Self.strProp(vn, 101)
+      let bind = Binding<Swift.String>(
+        get: { Self.strProp(vn, 100) },
+        set: { nv in
+          guard tfEnabled else { return }
+          if let hid = Self.handlerOf(vn, 4) {
+            store.dispatchTextChange(wireId: wireId, handlerId: hid, text: nv, viewEpoch: ve,
+                                     expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+          }
+        }
+      )
+      " app-name "TextFieldView(ph: ph, bind: bind, inputType: inputType, retKey: retKey, enabled: tfEnabled, focusProp: focusProp)
+    case 7:
+      let uri = Self.strProp(vn, 106)
+      let assetProp = Self.strProp(vn, 102)
+      let fitMode = Self.i32Prop(vn, 18)
+      let constrainCrop = (vn.style.wQ4 >= 0 || vn.style.hQ4 >= 0)
+      let bundleId: Swift.String = !assetProp.isEmpty ? assetProp
+        : (uri.hasPrefix(\"bundle://\") && " app-name "Runtime.validImageUri(uri) ? Swift.String(uri.dropFirst(9)) : \"\")
+      if !bundleId.isEmpty, let img = loadBundledAsset(bundleId) {
+        " app-name "StyledImage(img, fitMode: fitMode, constrainCrop: constrainCrop)
+      } else if uri.hasPrefix(\"https://\") && " app-name "Runtime.validImageUri(uri) {
+        " app-name "RemoteImageView(loader: imageLoader, uri: uri, fitMode: fitMode, constrainCrop: constrainCrop, mountEpoch: me)
+      } else if " app-name "Runtime.validImageUri(uri) { Color.gray.opacity(0.15) }
+      else { Color.clear }
+    case 8:
+      renderScrollView(vn: vn, wireId: wireId, jumpSeq: jumpSeq, scrollY: scrollY, maxScroll: maxScroll, gap: gap,
+                       wireKids: wireKids, ve: ve, me: me, ce: ce,
+                       rowInstanceId: rowInstanceId, rowBindInc: rowBindInc, binc: binc)
+    case 9:
+      renderLazyList(vn: vn, wireId: wireId, scrollGen: scrollGen, jumpSeq: jumpSeq, scrollY: scrollY, maxScroll: maxScroll,
+                     rowWires: rowWires, ve: ve, me: me, ce: ce, binc: binc)
+    case 10:
+      let tgEnabled = Self.i32Prop(vn, 11) != 0
+      Toggle(Self.strProp(vn, 100), isOn: Binding(
+        get: { Self.i32Prop(vn, 10) != 0 },
+        set: { nv in
+          guard tgEnabled else { return }
+          let togH = Self.handlerOf(vn, 5); let tapH = Self.handlerOf(vn, 2)
+          if togH != nil || tapH != nil {
+            store.dispatchSwitchActivate(wireId: wireId, toggleHandlerId: togH, tapHandlerId: tapH,
+                                         checked: nv, viewEpoch: ve, expectedRev: nil,
+                                         expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+          }
+        }
+      ))
+      .disabled(!tgEnabled)
+    case 11: Spacer()
+    case 12:
+      let nkind = Self.strProp(vn, 108); let ncfg = Self.strProp(vn, 109)
+      nativeSlot.makeNativeView(kind: nkind, config: ncfg, wireId: wireId) { code, payload in
+        if let hid = Self.handlerOf(vn, 18) {
+          store.dispatchNativeEvent(wireId: wireId, handlerId: hid, code: code, payload: payload, viewEpoch: ve,
+                                    expectedRev: nil, expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me)
+        }
+      }
+    default: EmptyView()
+    }
+    }
+  }
+}
+"))
+
+  ;; Emit SwiftUI FlexItemKey and OverlayLayout (AM_VIEW_BOX / ZSTACK).
+  (def- swift-ui-overlay-layout ((app-name str)) -> str
+    (cat "
+fileprivate struct " app-name "FlexItemMeta {
+  let kind: Swift.UInt8
+  let style: " app-name "Runtime.AmLayoutStyle
+}
+
+fileprivate struct " app-name "FlexItemKey: SwiftUI.LayoutValueKey {
+  static let defaultValue: " app-name "FlexItemMeta? = nil
+}
+
+fileprivate struct " app-name "OverlayLayout: SwiftUI.Layout {
+  let alignItems: Swift.UInt8
+  let tightW: Swift.Bool
+  let tightH: Swift.Bool
+  var rtl: Swift.Bool = false
+  var sysRtl: Swift.Bool = false
+  var minWQ4: Swift.Int64 = 0
+  var minHQ4: Swift.Int64 = 0
+  var padRightQ4: Swift.Int64 = 0
+
+  private static func toQ4(_ pt: CGFloat) -> Swift.Int64 {
+    let d = Swift.Double(pt); guard d.isFinite && d > 0 else { return 0 }
+    return Swift.Int64(Foundation.floor(d * 16.0 + 0.5))
+  }
+
+  private func axisSz(_ st: " app-name "Runtime.AmLayoutStyle?, _ isH: Swift.Bool, _ nat: Swift.Int64, _ avail: Swift.Int64) -> Swift.Int64 {
+    let al = (st != nil && st!.alignSelf != 255) ? st!.alignSelf : alignItems
+    let mn = st == nil ? 0 : Swift.Int64(isH ? st!.minHQ4 : st!.minWQ4)
+    let rMx = st == nil ? 536870911 : (isH ? st!.maxHQ4 : st!.maxWQ4)
+    let mx = rMx < 536870911 ? Swift.max(mn, Swift.Int64(rMx)) : Swift.Int64(536870911)
+    let f = st == nil ? -1 : (isH ? st!.hQ4 : st!.wQ4)
+    if f >= 0 { return Swift.min(mx, Swift.max(mn, Swift.Int64(f))) }
+    if al == 3 { return Swift.min(mx, Swift.max(mn, avail)) }
+    return Swift.min(mx, Swift.max(mn, Swift.min(nat, avail)))
+  }
+
+  private func solve(_ proposal: ProposedViewSize, _ subviews: Subviews) -> ([Swift.Int64], [Swift.Int64], Swift.Int64, Swift.Int64) {
+    let pw: Swift.Int64? = (proposal.width != nil && proposal.width!.isFinite) ? Self.toQ4(proposal.width!) : nil
+    let ph: Swift.Int64? = (proposal.height != nil && proposal.height!.isFinite) ? Self.toQ4(proposal.height!) : nil
+    let effMinW = pw != nil ? Swift.min(minWQ4, pw!) : minWQ4
+    let effMinH = ph != nil ? Swift.min(minHQ4, ph!) : minHQ4
+    let n = subviews.count; if n == 0 { return ([], [], (tightW && pw != nil) ? pw! : effMinW, (tightH && ph != nil) ? ph! : effMinH) }
+    var natW = Swift.Array(repeating: Swift.Int64(0), count: n); var natH = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var maxW: Swift.Int64 = 0; var maxH: Swift.Int64 = 0
+    for i in 0..<n {
+      let meta = subviews[i][" app-name "FlexItemKey.self]; let st = meta?.style
+      let mnW = st != nil && st!.minWQ4 > 0 ? Swift.Int64(st!.minWQ4) : 0
+      let mxW = (st != nil && st!.maxWQ4 < 536870911) ? Swift.max(mnW, Swift.Int64(st!.maxWQ4)) : Swift.Int64(536870911)
+      let rawW: Swift.Int64 = (st != nil && st!.wQ4 >= 0) ? Swift.Int64(st!.wQ4) : (meta?.kind == 9 ? 0 : Self.toQ4(subviews[i].sizeThatFits(.unspecified).width))
+      let cw = Swift.min(mxW, Swift.max(mnW, rawW)); natW[i] = cw
+      let capW = pw != nil ? Swift.min(cw, pw!) : cw; if capW > maxW { maxW = capW }
+    }
+    let outW = (tightW && pw != nil) ? pw! : Swift.max(maxW, effMinW)
+    var ws = Swift.Array(repeating: Swift.Int64(0), count: n)
+    for i in 0..<n {
+      let meta = subviews[i][" app-name "FlexItemKey.self]; let st = meta?.style
+      ws[i] = axisSz(st, false, natW[i], outW)
+      let mnH = st != nil && st!.minHQ4 > 0 ? Swift.Int64(st!.minHQ4) : 0
+      let mxH = (st != nil && st!.maxHQ4 < 536870911) ? Swift.max(mnH, Swift.Int64(st!.maxHQ4)) : Swift.Int64(536870911)
+      let rawH: Swift.Int64 = (st != nil && st!.hQ4 >= 0) ? Swift.Int64(st!.hQ4) : (meta?.kind == 9 ? 0 : Self.toQ4(subviews[i].sizeThatFits(ProposedViewSize(width: CGFloat(ws[i]) / 16.0, height: nil)).height))
+      let ch = Swift.min(mxH, Swift.max(mnH, rawH)); natH[i] = ch
+      let capH = ph != nil ? Swift.min(ch, ph!) : ch; if capH > maxH { maxH = capH }
+    }
+    let outH = (tightH && ph != nil) ? ph! : Swift.max(maxH, effMinH)
+    var hs = Swift.Array(repeating: Swift.Int64(0), count: n)
+    for i in 0..<n { hs[i] = axisSz(subviews[i][" app-name "FlexItemKey.self]?.style, true, natH[i], outH) }
+    return (ws, hs, outW, outH)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let (_, _, w, h) = solve(proposal, subviews); return CGSize(width: CGFloat(w) / 16.0, height: CGFloat(h) / 16.0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let (ws, hs, outW, outH) = solve(ProposedViewSize(width: bounds.width, height: bounds.height), subviews)
+    for i in 0..<subviews.count {
+      let st = subviews[i][" app-name "FlexItemKey.self]?.style
+      let al = (st != nil && st!.alignSelf != 255) ? st!.alignSelf : alignItems
+      let rawXQ4: Swift.Int64 = al == 1 ? Swift.max(0, (outW - ws[i]) / 2) : (al == 2 ? Swift.max(0, outW - ws[i]) : 0)
+      let physXQ4: Swift.Int64 = rtl ? Swift.max(-padRightQ4, outW - rawXQ4 - ws[i]) : rawXQ4
+      let xPt: CGFloat = sysRtl ? (bounds.width - CGFloat(physXQ4 + ws[i]) / 16.0) : (CGFloat(physXQ4) / 16.0)
+      let yQ4: Swift.Int64 = al == 1 ? Swift.max(0, (outH - hs[i]) / 2) : (al == 2 ? Swift.max(0, outH - hs[i]) : 0)
+      subviews[i].place(at: CGPoint(x: bounds.minX + xPt, y: bounds.minY + CGFloat(yQ4) / 16.0),
+                        anchor: .topLeading, proposal: ProposedViewSize(width: CGFloat(ws[i]) / 16.0, height: CGFloat(hs[i]) / 16.0))
+    }
+  }
+}
+"))
+
+  ;; Emit SwiftUI C-matched FlexLayout part 1 (honoring kind==9, flexBasis, flexGrow, flexShrink, min/max, justify, align).
+  (def- swift-ui-flex-layout-a ((app-name str)) -> str
+    (cat "
+fileprivate struct " app-name "FlexLayout: SwiftUI.Layout {
+  let axisIsVertical: Swift.Bool
+  let gapQ4: Swift.Int64
+  let alignItems: Swift.UInt8
+  let justify: Swift.UInt8
+  let tightMain: Swift.Bool
+  let tightCross: Swift.Bool
+  let isScrollContent: Swift.Bool
+  var rtl: Swift.Bool = false
+  var sysRtl: Swift.Bool = false
+  var minMainQ4: Swift.Int64 = 0
+  var minCrossQ4: Swift.Int64 = 0
+  var padRightQ4: Swift.Int64 = 0
+
+  private static func toQ4(_ pt: CGFloat) -> Swift.Int64 {
+    let d = Swift.Double(pt)
+    guard d.isFinite && d > 0 else { return 0 }
+    return Swift.Int64(Foundation.floor(d * 16.0 + 0.5))
+  }
+
+  private func crossSizeQ4(_ st: " app-name "Runtime.AmLayoutStyle?, _ natQ4: Swift.Int64, _ effCrossQ4: Swift.Int64) -> Swift.Int64 {
+    let al = (st != nil && st!.alignSelf != 255) ? st!.alignSelf : alignItems
+    let mnQ = st == nil ? 0 : Swift.Int64(axisIsVertical ? st!.minWQ4 : st!.minHQ4)
+    let rawMx = st == nil ? 536870911 : (axisIsVertical ? st!.maxWQ4 : st!.maxHQ4)
+    let mxQ = rawMx < 536870911 ? Swift.max(mnQ, Swift.Int64(rawMx)) : Swift.Int64(536870911)
+    let fc = st == nil ? -1 : (axisIsVertical ? st!.wQ4 : st!.hQ4)
+    if fc >= 0 { return Swift.min(mxQ, Swift.max(mnQ, Swift.Int64(fc))) }
+    if al == 3 { return Swift.min(mxQ, Swift.max(mnQ, effCrossQ4)) }
+    let v = Swift.min(natQ4, effCrossQ4)
+    return Swift.min(mxQ, Swift.max(mnQ, v))
+  }
+
+  private func solve(_ proposal: ProposedViewSize, _ subviews: Subviews) -> ([Swift.Int64], [Swift.Int64], Swift.Int64, Swift.Int64) {
+    let n = subviews.count
+    let pMainOpt = axisIsVertical ? proposal.height : proposal.width
+    let pCrossOpt = axisIsVertical ? proposal.width : proposal.height
+    let pmQ4: Swift.Int64? = (!isScrollContent && pMainOpt != nil && pMainOpt!.isFinite) ? Self.toQ4(pMainOpt!) : nil
+    let pcQ4: Swift.Int64? = (pCrossOpt != nil && pCrossOpt!.isFinite) ? Self.toQ4(pCrossOpt!) : nil
+    let minMainEff = pmQ4 != nil ? Swift.min(minMainQ4, pmQ4!) : minMainQ4
+    let minCrossEff = pcQ4 != nil ? Swift.min(minCrossQ4, pcQ4!) : minCrossQ4
+    if n == 0 { return ([], [], (tightMain && pmQ4 != nil) ? pmQ4! : minMainEff, (tightCross && pcQ4 != nil) ? pcQ4! : minCrossEff) }
+    let totalGapQ4 = n > 1 ? gapQ4 * Swift.Int64(n - 1) : 0
+    var metas: [" app-name "FlexItemMeta?] = []; metas.reserveCapacity(n)
+    for sv in subviews { metas.append(sv[" app-name "FlexItemKey.self]) }
+    var effVertCrossQ4: Swift.Int64 = 0
+    var vertNatW = Swift.Array(repeating: Swift.Int64(0), count: n)
+    if axisIsVertical {
+      var lc: Swift.Int64 = 0
+      for i in 0..<n {
+        let meta = metas[i]; let st = meta?.style
+        let mnC = st != nil && st!.minWQ4 > 0 ? Swift.Int64(st!.minWQ4) : 0
+        let mxC = (st != nil && st!.maxWQ4 < 536870911) ? Swift.max(mnC, Swift.Int64(st!.maxWQ4)) : Swift.Int64(536870911)
+        let w: Swift.Int64 = (st != nil && st!.wQ4 >= 0) ? Swift.Int64(st!.wQ4) : (meta?.kind == 9 ? 0 : Self.toQ4(subviews[i].sizeThatFits(.unspecified).width))
+        let cl = Swift.min(mxC, Swift.max(mnC, w))
+        vertNatW[i] = cl
+        let cap = pcQ4 != nil ? Swift.min(cl, pcQ4!) : cl
+        if cap > lc { lc = cap }
+      }
+      effVertCrossQ4 = (tightCross && pcQ4 != nil) ? pcQ4! : Swift.max(lc, minCrossEff)
+    }
+    var base = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var nat = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var minL = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var maxL = Swift.Array(repeating: Swift.Int64(536870911), count: n)
+    var grow = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var shrink = Swift.Array(repeating: Swift.Int64(1), count: n)
+    var natSum: Swift.Int64 = totalGapQ4
+    for i in 0..<n {
+      let meta = metas[i]; let st = meta?.style; let kind = meta?.kind ?? 0
+      grow[i] = isScrollContent ? 0 : Swift.max(0, Swift.Int64(st?.flexGrow ?? 0))
+      shrink[i] = isScrollContent ? 0 : Swift.max(0, Swift.Int64(st?.flexShrink ?? 1))
+      let mnQ = st == nil ? 0 : (axisIsVertical ? st!.minHQ4 : st!.minWQ4)
+      let mxQ = st == nil ? 536870911 : (axisIsVertical ? st!.maxHQ4 : st!.maxWQ4)
+      minL[i] = mnQ > 0 ? Swift.Int64(mnQ) : 0
+      maxL[i] = mxQ < 536870911 ? Swift.max(minL[i], Swift.Int64(mxQ)) : Swift.Int64(536870911)
+      let fq = st == nil ? -1 : (axisIsVertical ? st!.hQ4 : st!.wQ4)
+      func probeNat() -> Swift.Int64 {
+        if fq >= 0 { return Swift.Int64(fq) }
+        if kind == 9 { return 0 }
+        if axisIsVertical {
+          let cw = crossSizeQ4(st, vertNatW[i], effVertCrossQ4)
+          return Self.toQ4(subviews[i].sizeThatFits(ProposedViewSize(width: CGFloat(cw) / 16.0, height: nil)).height)
+        }
+        let hHint: CGFloat?
+        if let st = st, st.hQ4 >= 0 {
+          let mnH = Swift.max(0, st.minHQ4)
+          let mxH = st.maxHQ4 < 536870911 ? Swift.max(mnH, st.maxHQ4) : 536870911
+          hHint = CGFloat(Swift.min(mxH, Swift.max(mnH, st.hQ4))) / 16.0
+        } else { hHint = pCrossOpt }
+        return Self.toQ4(subviews[i].sizeThatFits(ProposedViewSize(width: nil, height: hHint)).width)
+      }
+      if !isScrollContent, let st = st, st.flexBasisQ4 >= 0 {
+        base[i] = Swift.Int64(st.flexBasisQ4)
+        nat[i] = (!tightMain || pmQ4 == nil) ? probeNat() : base[i]
+      } else {
+        let nv = probeNat()
+        nat[i] = nv; base[i] = nv
+      }
+      natSum += Swift.min(maxL[i], Swift.max(minL[i], nat[i]))
+    }
+"))
+
+  ;; Emit SwiftUI FlexLayout size resolution and subview placement.
+  (def- swift-ui-flex-layout-b ((app-name str)) -> str
+    (cat "    let mainSizes: [Swift.Int64]
+    if let pm = pmQ4 {
+      let allocMain = tightMain ? pm : Swift.min(pm, Swift.max(natSum, minMainEff))
+      mainSizes = " app-name "Runtime.flexResolve(n, allocMain, totalGapQ4, base, minL, maxL, grow, shrink)
+    } else {
+      mainSizes = (0..<n).map { Swift.min(maxL[$0], Swift.max(minL[$0], nat[$0])) }
+    }
+    var crossSizes = Swift.Array(repeating: Swift.Int64(0), count: n)
+    let outCrossQ4: Swift.Int64
+    if axisIsVertical {
+      var mc: Swift.Int64 = 0
+      for i in 0..<n {
+        let cw = crossSizeQ4(metas[i]?.style, vertNatW[i], effVertCrossQ4)
+        crossSizes[i] = cw; if cw > mc { mc = cw }
+      }
+      outCrossQ4 = (tightCross && pcQ4 != nil) ? pcQ4! : Swift.max(mc, effVertCrossQ4)
+    } else {
+      var natH = Swift.Array(repeating: Swift.Int64(0), count: n)
+      var lh: Swift.Int64 = 0
+      for i in 0..<n {
+        let meta = metas[i]; let st = meta?.style
+        let mnC = st != nil && st!.minHQ4 > 0 ? Swift.Int64(st!.minHQ4) : 0
+        let mxC = (st != nil && st!.maxHQ4 < 536870911) ? Swift.max(mnC, Swift.Int64(st!.maxHQ4)) : Swift.Int64(536870911)
+        let h: Swift.Int64 = (st != nil && st!.hQ4 >= 0) ? Swift.Int64(st!.hQ4) : (meta?.kind == 9 ? 0 : Self.toQ4(subviews[i].sizeThatFits(ProposedViewSize(width: CGFloat(mainSizes[i]) / 16.0, height: nil)).height))
+        let cl = Swift.min(mxC, Swift.max(mnC, h))
+        natH[i] = cl
+        let cap = pcQ4 != nil ? Swift.min(cl, pcQ4!) : cl
+        if cap > lh { lh = cap }
+      }
+      let effH = (tightCross && pcQ4 != nil) ? pcQ4! : Swift.max(lh, minCrossEff)
+      for i in 0..<n { crossSizes[i] = crossSizeQ4(metas[i]?.style, natH[i], effH) }
+      outCrossQ4 = effH
+    }
+    let contentMain = mainSizes.reduce(0, +) + totalGapQ4
+    let outMainQ4 = (tightMain && pmQ4 != nil) ? pmQ4! : Swift.max(contentMain, minMainEff)
+    return (mainSizes, crossSizes, outMainQ4, outCrossQ4)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let (_, _, outM, outC) = solve(proposal, subviews)
+    return axisIsVertical ? CGSize(width: CGFloat(outC) / 16.0, height: CGFloat(outM) / 16.0)
+                          : CGSize(width: CGFloat(outM) / 16.0, height: CGFloat(outC) / 16.0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let n = subviews.count
+    if n == 0 { return }
+    let effW: CGFloat? = (proposal.width != nil && proposal.width!.isFinite) ? bounds.width : nil
+    let effH: CGFloat? = (proposal.height != nil && proposal.height!.isFinite) ? bounds.height : nil
+    let effProp = ProposedViewSize(width: effW, height: effH)
+    let (mainSizes, crossSizes, sOutM, sOutC) = solve(effProp, subviews)
+    let bM = Self.toQ4(axisIsVertical ? bounds.height : bounds.width)
+    let bC = Self.toQ4(axisIsVertical ? bounds.width : bounds.height)
+    let outM = Swift.max(sOutM, bM); let outC = Swift.max(sOutC, bC)
+    let totalGapQ4 = n > 1 ? gapQ4 * Swift.Int64(n - 1) : 0
+    let contentMain = mainSizes.reduce(0, +) + totalGapQ4
+    let extra = Swift.max(Swift.Int64(0), outM - contentMain)
+    var mainPos: Swift.Double
+    let stepExtra: Swift.Double
+    switch justify {
+    case 1: mainPos = Swift.Double(extra / 2); stepExtra = 0
+    case 2: mainPos = Swift.Double(extra); stepExtra = 0
+    case 3: mainPos = 0; stepExtra = n > 1 ? Swift.Double(extra) / Swift.Double(n - 1) : 0
+    case 4: mainPos = Swift.Double(extra) / Swift.Double(2 * n); stepExtra = Swift.Double(extra) / Swift.Double(n)
+    case 5: mainPos = Swift.Double(extra) / Swift.Double(n + 1); stepExtra = Swift.Double(extra) / Swift.Double(n + 1)
+    default: mainPos = 0; stepExtra = 0
+    }
+    for i in 0..<n {
+      let st = subviews[i][" app-name "FlexItemKey.self]?.style
+      let al = (st != nil && st!.alignSelf != 255) ? st!.alignSelf : alignItems
+      let cSz = crossSizes[i]
+      let cpQ4: Swift.Int64 = al == 1 ? Swift.max(0, (outC - cSz) / 2) : (al == 2 ? Swift.max(0, outC - cSz) : 0)
+      let mpPt = CGFloat(Foundation.floor(mainPos + 0.5)) / 16.0
+      let cpPt = CGFloat(cpQ4) / 16.0
+      let wPt = CGFloat(axisIsVertical ? cSz : mainSizes[i]) / 16.0
+      let hPt = CGFloat(axisIsVertical ? mainSizes[i] : cSz) / 16.0
+      let rawX = axisIsVertical ? cpPt : mpPt
+      let rawY = axisIsVertical ? mpPt : cpPt
+      let outWPt = CGFloat(axisIsVertical ? outC : outM) / 16.0
+      let physX = rtl ? Swift.max(-CGFloat(padRightQ4) / 16.0, outWPt - rawX - wPt) : rawX
+      let fx = sysRtl ? (bounds.width - physX - wPt) : physX
+      subviews[i].place(at: CGPoint(x: bounds.minX + fx, y: bounds.minY + rawY), anchor: .topLeading, proposal: ProposedViewSize(width: wPt, height: hPt))
+      mainPos += Swift.Double(mainSizes[i] + gapQ4) + stepExtra
+    }
+  }
+}
+"))
+
+  ;; Emit SwiftUI FlowLayout part 1 (Q4 greedy wrap + per-line flexResolve).
+  (def- swift-ui-flow-layout-a ((app-name str)) -> str
+    (cat "
+fileprivate struct " app-name "FlowLayout: SwiftUI.Layout {
+  let axisIsVertical: Swift.Bool
+  let gapQ4: Swift.Int64
+  let alignItems: Swift.UInt8
+  let justify: Swift.UInt8
+  let alignContent: Swift.UInt8
+  let reverseLines: Swift.Bool
+  var tightMain: Swift.Bool = false
+  var tightCross: Swift.Bool = false
+  var rtl: Swift.Bool = false
+  var sysRtl: Swift.Bool = false
+  var minMainQ4: Swift.Int64 = 0
+  var minCrossQ4: Swift.Int64 = 0
+  var padRightQ4: Swift.Int64 = 0
+
+  private static func toQ4(_ pt: CGFloat) -> Swift.Int64 {
+    let d = Swift.Double(pt); guard d.isFinite && d > 0 else { return 0 }
+    return Swift.Int64(Foundation.floor(d * 16.0 + 0.5))
+  }
+
+  private func solveFlow(_ subviews: Subviews, _ limQ4: Swift.Int64?) -> ([[Swift.Int]], [Swift.Int64], [Swift.Int64], [Swift.Int64], Swift.Int64?) {
+    let n = subviews.count; if n == 0 { return ([], [], [], [], nil) }
+    var base = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var minL = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var maxL = Swift.Array(repeating: Swift.Int64(536870911), count: n)
+    var grow = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var shrink = Swift.Array(repeating: Swift.Int64(1), count: n)
+    var bw = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var natM = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var natSumQ4: Swift.Int64 = n > 1 ? gapQ4 * Swift.Int64(n - 1) : 0
+    for i in 0..<n {
+      let meta = subviews[i][" app-name "FlexItemKey.self]; let st = meta?.style
+      grow[i] = Swift.max(0, Swift.Int64(st?.flexGrow ?? 0))
+      shrink[i] = Swift.max(0, Swift.Int64(st?.flexShrink ?? 1))
+      let mnQ = st == nil ? 0 : (axisIsVertical ? st!.minHQ4 : st!.minWQ4)
+      let mxQ = st == nil ? 536870911 : (axisIsVertical ? st!.maxHQ4 : st!.maxWQ4)
+      minL[i] = mnQ > 0 ? Swift.Int64(mnQ) : 0
+      maxL[i] = mxQ < 536870911 ? Swift.max(minL[i], Swift.Int64(mxQ)) : Swift.Int64(536870911)
+      let fq = st == nil ? -1 : (axisIsVertical ? st!.hQ4 : st!.wQ4)
+      let natQ4: Swift.Int64
+      if fq >= 0 { natQ4 = Swift.Int64(fq) }
+      else if meta?.kind == 9 { natQ4 = 0 }
+      else {
+        let sz = subviews[i].sizeThatFits(.unspecified)
+        natQ4 = Self.toQ4(axisIsVertical ? sz.height : sz.width)
+      }
+      base[i] = (st != nil && st!.flexBasisQ4 >= 0) ? Swift.Int64(st!.flexBasisQ4) : natQ4
+      bw[i] = Swift.min(maxL[i], Swift.max(minL[i], base[i]))
+      let nm = Swift.min(maxL[i], Swift.max(minL[i], natQ4))
+      natM[i] = nm; natSumQ4 += nm
+    }
+    let effLimQ4: Swift.Int64? = limQ4.map { lim in tightMain ? lim : Swift.min(lim, Swift.max(natSumQ4, Swift.min(minMainQ4, lim))) }
+    var lines: [[Swift.Int]] = []; var resM = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var start = 0; var curQ4: Swift.Int64 = 0
+    func flush(_ s: Swift.Int, _ e: Swift.Int) {
+      let ln = e - s; if ln <= 0 { return }
+      lines.append(Swift.Array(s..<e))
+      if let lim = effLimQ4 {
+        let sz = " app-name "Runtime.flexResolve(ln, lim, gapQ4 * Swift.Int64(ln - 1),
+          Swift.Array(base[s..<e]), Swift.Array(minL[s..<e]), Swift.Array(maxL[s..<e]),
+          Swift.Array(grow[s..<e]), Swift.Array(shrink[s..<e]))
+        for k in 0..<ln { resM[s + k] = sz[k] }
+      } else { for k in 0..<ln { resM[s + k] = natM[s + k] } }
+    }
+    for i in 0..<n {
+      if i > start, let lim = effLimQ4, curQ4 + gapQ4 + bw[i] > lim {
+        flush(start, i); start = i; curQ4 = bw[i]
+      } else {
+        curQ4 = i == start ? bw[i] : curQ4 + gapQ4 + bw[i]
+      }
+    }
+    flush(start, n)
+    var natC = Swift.Array(repeating: Swift.Int64(0), count: n)
+    var lineC = Swift.Array(repeating: Swift.Int64(0), count: lines.count)
+    for li in 0..<lines.count {
+      var lc: Swift.Int64 = 0
+      for i in lines[li] {
+        let meta = subviews[i][" app-name "FlexItemKey.self]; let st = meta?.style
+        let mnC = st == nil ? 0 : Swift.Int64(axisIsVertical ? st!.minWQ4 : st!.minHQ4)
+        let rMx = st == nil ? 536870911 : (axisIsVertical ? st!.maxWQ4 : st!.maxHQ4)
+        let mxC = rMx < 536870911 ? Swift.max(mnC, Swift.Int64(rMx)) : Swift.Int64(536870911)
+        let fc = st == nil ? -1 : (axisIsVertical ? st!.wQ4 : st!.hQ4)
+        let rawC: Swift.Int64 = fc >= 0 ? Swift.Int64(fc) : (meta?.kind == 9 ? 0 : {
+          let mPt = CGFloat(resM[i]) / 16.0
+          let prop = axisIsVertical ? ProposedViewSize(width: nil, height: mPt) : ProposedViewSize(width: mPt, height: nil)
+          let sz = subviews[i].sizeThatFits(prop)
+          return Self.toQ4(axisIsVertical ? sz.width : sz.height)
+        }())
+        let cl = Swift.min(mxC, Swift.max(mnC, rawC))
+        natC[i] = cl; if cl > lc { lc = cl }
+      }
+      lineC[li] = lc
+    }
+    return (lines, resM, natC, lineC, effLimQ4)
+  }
+"))
+
+  ;; Emit SwiftUI FlowLayout part 2 (sizeThatFits, align-content, justify, and WRAP_REVERSE placement).
+  (def- swift-ui-flow-layout-b ((app-name str)) -> str
+    (cat "
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let limPt = axisIsVertical ? proposal.height : proposal.width
+    let crossPt = axisIsVertical ? proposal.width : proposal.height
+    let limQ4: Swift.Int64? = (limPt != nil && limPt!.isFinite) ? Self.toQ4(limPt!) : nil
+    let crossQ4: Swift.Int64? = (crossPt != nil && crossPt!.isFinite) ? Self.toQ4(crossPt!) : nil
+    let (lines, resM, _, lineC, effLimQ4) = solveFlow(subviews, limQ4)
+    var maxM: Swift.Int64 = 0
+    for idxs in lines {
+      let lm = idxs.reduce(Swift.Int64(0)) { $0 + resM[$1] } + gapQ4 * Swift.Int64(Swift.max(0, idxs.count - 1))
+      if lm > maxM { maxM = lm }
+    }
+    let sumC = lineC.reduce(0, +) + gapQ4 * Swift.Int64(Swift.max(0, lineC.count - 1))
+    let minMainEff = limQ4 != nil ? Swift.min(minMainQ4, limQ4!) : minMainQ4
+    let minCrossEff = crossQ4 != nil ? Swift.min(minCrossQ4, crossQ4!) : minCrossQ4
+    let outM = (tightMain && limQ4 != nil) ? limQ4! : (effLimQ4 != nil ? Swift.max(maxM, effLimQ4!) : Swift.max(maxM, minMainEff))
+    let outC = (tightCross && crossQ4 != nil) ? crossQ4! : Swift.max(sumC, minCrossEff)
+    return axisIsVertical ? CGSize(width: CGFloat(outC) / 16.0, height: CGFloat(outM) / 16.0)
+                          : CGSize(width: CGFloat(outM) / 16.0, height: CGFloat(outC) / 16.0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let limQ4 = Self.toQ4(axisIsVertical ? bounds.height : bounds.width)
+    let crossAvail = Self.toQ4(axisIsVertical ? bounds.width : bounds.height)
+    let propLim = axisIsVertical ? proposal.height : proposal.width
+    let solveLimQ4: Swift.Int64? = (propLim != nil && propLim!.isFinite) ? limQ4 : nil
+    let (lines, resM, natC, lineC, _) = solveFlow(subviews, solveLimQ4)
+    let nl = lines.count; if nl == 0 { return }
+    var lsz = lineC; var lpos = Swift.Array(repeating: Swift.Int64(0), count: nl)
+    let usedC = lineC.reduce(0, +) + gapQ4 * Swift.Int64(nl - 1)
+    var exC = Swift.max(Swift.Int64(0), crossAvail - usedC)
+    if alignContent == 5 && exC > 0 {
+      let q = exC / Swift.Int64(nl); let r = exC % Swift.Int64(nl)
+      for l in 0..<nl { lsz[l] += q + (Swift.Int64(l) < r ? 1 : 0) }
+      exC = 0
+    }
+    var startC: Swift.Int64 = 0; var stepC = gapQ4; var remC: Swift.Int64 = 0
+    if exC > 0 {
+      switch alignContent {
+      case 1: startC = exC / 2
+      case 2: startC = exC
+      case 3: if nl > 1 { stepC = gapQ4 + exC / Swift.Int64(nl - 1); remC = exC % Swift.Int64(nl - 1) }
+      case 4: let sl = exC / Swift.Int64(nl); startC = sl / 2; stepC = gapQ4 + sl; remC = exC % Swift.Int64(nl)
+      default: break
+      }
+    }
+    var curC = startC
+    for ord in 0..<nl {
+      let l = reverseLines ? (nl - 1 - ord) : ord
+      lpos[l] = curC; curC += lsz[l] + stepC + (Swift.Int64(ord) < remC ? 1 : 0)
+    }
+    for li in 0..<nl {
+      let idxs = lines[li]; let ln = idxs.count
+      let usedM = idxs.reduce(Swift.Int64(0)) { $0 + resM[$1] } + gapQ4 * Swift.Int64(Swift.max(0, ln - 1))
+      let exM = Swift.max(Swift.Int64(0), limQ4 - usedM)
+      var mp: Swift.Double; let stepM: Swift.Double
+      switch justify {
+      case 1: mp = Swift.Double(exM / 2); stepM = 0
+      case 2: mp = Swift.Double(exM); stepM = 0
+      case 3: mp = 0; stepM = ln > 1 ? Swift.Double(exM) / Swift.Double(ln - 1) : 0
+      case 4: mp = Swift.Double(exM) / Swift.Double(2 * ln); stepM = Swift.Double(exM) / Swift.Double(ln)
+      case 5: mp = Swift.Double(exM) / Swift.Double(ln + 1); stepM = Swift.Double(exM) / Swift.Double(ln + 1)
+      default: mp = 0; stepM = 0
+      }
+      for i in idxs {
+        let st = subviews[i][" app-name "FlexItemKey.self]?.style
+        let al = (st != nil && st!.alignSelf != 255) ? st!.alignSelf : alignItems
+        let mnC = st == nil ? 0 : Swift.Int64(axisIsVertical ? st!.minWQ4 : st!.minHQ4)
+        let rMx = st == nil ? 536870911 : (axisIsVertical ? st!.maxWQ4 : st!.maxHQ4)
+        let mxC = rMx < 536870911 ? Swift.max(mnC, Swift.Int64(rMx)) : Swift.Int64(536870911)
+        let fc = st == nil ? -1 : (axisIsVertical ? st!.wQ4 : st!.hQ4)
+        let cSz = fc >= 0 ? Swift.min(mxC, Swift.max(mnC, Swift.Int64(fc))) : (al == 3 ? Swift.min(mxC, Swift.max(mnC, lsz[li])) : natC[i])
+        let co: Swift.Int64 = al == 1 ? Swift.max(0, (lsz[li] - cSz) / 2) : (al == 2 ? Swift.max(0, lsz[li] - cSz) : 0)
+        let cpPt = CGFloat(lpos[li] + co) / 16.0; let mpPt = CGFloat(Foundation.floor(mp + 0.5)) / 16.0
+        let wPt = CGFloat(axisIsVertical ? cSz : resM[i]) / 16.0; let hPt = CGFloat(axisIsVertical ? resM[i] : cSz) / 16.0
+        let rawX = axisIsVertical ? cpPt : mpPt; let rawY = axisIsVertical ? mpPt : cpPt
+        let outWPt = CGFloat(axisIsVertical ? crossAvail : limQ4) / 16.0
+        let physX = rtl ? Swift.max(-CGFloat(padRightQ4) / 16.0, outWPt - rawX - wPt) : rawX
+        let fx = sysRtl ? (bounds.width - physX - wPt) : physX
+        subviews[i].place(at: CGPoint(x: bounds.minX + fx, y: bounds.minY + rawY), anchor: .topLeading, proposal: ProposedViewSize(width: wPt, height: hPt))
+        mp += Swift.Double(resM[i] + gapQ4) + stepM
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit SwiftUI ScrollMountModifier and ScrollView renderer.
+  (def- swift-ui-views-lazy ((app-name str)) -> str
+    (cat "
+fileprivate struct " app-name "ScrollMountModifier: ViewModifier {
+  let store: " app-name "Store
+  let prefKey: Swift.String
+  let jumpSeq: Swift.UInt32
+  let onMount: @MainActor (Swift.UInt64) -> Void
+  let onOffset: @MainActor (Swift.UInt64, Swift.Int64, Swift.UInt32) -> Void
+  let onJump: @MainActor (Swift.UInt64, Swift.UInt32) -> Void
+  let onUnmount: @MainActor (Swift.UInt64) -> Void
+  @Environment(\\.amRouteActive_" app-name ") private var routeActive
+  private var _mountGen = SwiftUI.State<Swift.UInt64>(initialValue: 0)
+  private var _lastQ4 = SwiftUI.State<Swift.Int64?>(initialValue: nil)
+  private var _lastStartedJseq = SwiftUI.State<Swift.UInt32>(initialValue: 0)
+
+  fileprivate init(store: " app-name "Store, prefKey: Swift.String = \"\", jumpSeq: Swift.UInt32,
+                   onMount: @escaping @MainActor (Swift.UInt64) -> Void,
+                   onOffset: @escaping @MainActor (Swift.UInt64, Swift.Int64, Swift.UInt32) -> Void,
+                   onJump: @escaping @MainActor (Swift.UInt64, Swift.UInt32) -> Void,
+                   onUnmount: @escaping @MainActor (Swift.UInt64) -> Void) {
+    self.store = store; self.prefKey = prefKey; self.jumpSeq = jumpSeq; self.onMount = onMount
+    self.onOffset = onOffset; self.onJump = onJump; self.onUnmount = onUnmount
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onPreferenceChange(" app-name "ScrollOffsetKey.self) { dict in
+        guard let yPt = dict[prefKey], yPt.isFinite else { return }
+        let oq4 = Swift.Int64(Foundation.floor(Swift.max(0.0, Swift.Double(yPt)) * 16.0 + 0.5))
+        let g = _mountGen.wrappedValue; let js = jumpSeq; let act = routeActive
+        MainActor.assumeIsolated {
+          _lastQ4.wrappedValue = oq4
+          if act { onOffset(g, oq4, js) }
+        }
+      }
+      .transformPreference(" app-name "ScrollOffsetKey.self) { $0.removeValue(forKey: prefKey) }
+      .onAppear { let g = store.nextScrollMountGen(); _mountGen.wrappedValue = g; _lastStartedJseq.wrappedValue = jumpSeq; onMount(g) }
+      .onChange(of: routeActive) { _, act in
+        if act, _mountGen.wrappedValue != 0 {
+          if _lastStartedJseq.wrappedValue != jumpSeq {
+            _lastQ4.wrappedValue = nil; _lastStartedJseq.wrappedValue = jumpSeq; onJump(_mountGen.wrappedValue, jumpSeq)
+          } else if let q4 = _lastQ4.wrappedValue {
+            onOffset(_mountGen.wrappedValue, q4, jumpSeq)
+          }
+        }
+      }
+      .onChange(of: jumpSeq) { _, ns in
+        _lastQ4.wrappedValue = nil
+        let g = _mountGen.wrappedValue
+        if routeActive, g != 0, _lastStartedJseq.wrappedValue != ns {
+          _lastStartedJseq.wrappedValue = ns; onJump(g, ns)
+        }
+      }
+      .onDisappear {
+        let oldG = _mountGen.wrappedValue
+        _mountGen.wrappedValue = 0; _lastQ4.wrappedValue = nil; _lastStartedJseq.wrappedValue = 0
+        if oldG != 0 { onUnmount(oldG) }
+      }
+  }
+}
+
+extension " app-name "RootView {
+  @ViewBuilder
+  fileprivate func renderScrollView(vn: " app-name "Runtime.AlienVNode, wireId: Swift.UInt32,
+                                    jumpSeq: Swift.UInt32, scrollY: Swift.Int64, maxScroll: Swift.Int64, gap: CGFloat,
+                                    wireKids: [" app-name "Runtime.WireTree]?, ve: Swift.UInt32,
+                                    me: Swift.UInt64, ce: Swift.UInt32,
+                                    rowInstanceId: Swift.UInt64?, rowBindInc: Swift.UInt64?,
+                                    binc: Swift.UInt64?) -> some View {
+    let scHid = Self.handlerOf(vn, 6) ?? 0
+    let rowTag = rowInstanceId.map { \"_\" + Swift.String($0) } ?? \"\"
+    let hKey = \"am_sv_host_\" + Swift.String(me) + \"_\" + Swift.String(wireId) + rowTag
+    let csName = \"am_sv_\" + Swift.String(me) + \"_\" + Swift.String(wireId) + rowTag
+    let anchorId = \"am_sv_jump_\" + Swift.String(me) + \"_\" + Swift.String(wireId) + rowTag
+    let svRtl = ((vn.style.layoutFlags >> 5) & 1) != 0
+    let sysRtl = (sysLayoutDir == .rightToLeft)
+    let effSvPadRtl = (svRtl != sysRtl)
+    let minSvIWQ4: Swift.Int64 = vn.style.minWQ4 > 0 ? Swift.max(0, Swift.Int64(vn.style.minWQ4) - Swift.Int64(vn.style.padLeftQ4) - Swift.Int64(vn.style.padRightQ4)) : 0
+    let svPad = EdgeInsets(top: CGFloat(vn.style.padTopQ4) / 16.0,
+                           leading: CGFloat(effSvPadRtl ? vn.style.padRightQ4 : vn.style.padLeftQ4) / 16.0,
+                           bottom: CGFloat(vn.style.padBottomQ4) / 16.0,
+                           trailing: CGFloat(effSvPadRtl ? vn.style.padLeftQ4 : vn.style.padRightQ4) / 16.0)
+    ScrollViewReader { proxy in
+      ScrollView {
+        ZStack(alignment: .topLeading) {
+          VStack(spacing: 0) {
+            Color.clear.frame(width: 1, height: CGFloat(Swift.max(0, scrollY)) / 16.0)
+            Color.clear.frame(width: 1, height: 1).id(anchorId)
+          }.allowsHitTesting(false)
+          " app-name "FlexLayout(axisIsVertical: true, gapQ4: Swift.Int64(vn.style.gapQ4),
+            alignItems: vn.style.alignItems, justify: 0, tightMain: false, tightCross: true, isScrollContent: true, rtl: svRtl, sysRtl: sysRtl, minCrossQ4: minSvIWQ4, padRightQ4: Swift.Int64(vn.style.padRightQ4)) {
+            renderChildren(vn, wireKids, rowInstanceId, rowBindInc, inFlexParent: true, parentVert: true, parentAlign: vn.style.alignItems)
+          }
+          .padding(svPad)
+        }
+        .background(GeometryReader { g in
+          Color.clear.preference(key: " app-name "ScrollOffsetKey.self, value: [hKey: -g.frame(in: .named(csName)).minY])
+        })
+      }
+      .coordinateSpace(name: csName)
+      .modifier(" app-name "ScrollMountModifier(store: store, prefKey: hKey, jumpSeq: jumpSeq,
+        onMount: { g in
+          store.markScrollViewMounted(wireId: wireId, mountGen: g, expectedMountEpoch: me)
+          let doJump = jumpSeq > 0 && store.shouldApplyScrollViewJump(wireId: wireId, jumpSeq: jumpSeq)
+          if doJump || scrollY > 0 {
+            store.beginScrollViewJump(wireId: wireId, targetQ4: scrollY, jumpSeq: doJump ? jumpSeq : 0, mountGen: g,
+              maxScrollQ4: maxScroll, isMount: true, expectedMountEpoch: me, onPerform: { proxy.scrollTo(anchorId, anchor: .top) })
+          }
+        },
+        onOffset: { g, oq4, js in
+          store.reportScrollView(wireId: wireId, handlerId: scHid, offsetQ4: oq4,
+                                 expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc,
+                                 mountGen: g, expectedMountEpoch: me, expectedJumpSeq: js)
+        },
+        onJump: { g, nSeq in
+          if nSeq > 0 {
+            store.beginScrollViewJump(wireId: wireId, targetQ4: scrollY, jumpSeq: nSeq, mountGen: g,
+              maxScrollQ4: maxScroll, isMount: false, expectedMountEpoch: me, onPerform: { proxy.scrollTo(anchorId, anchor: .top) })
+          }
+        },
+        onUnmount: { g in store.cancelScrollViewJump(wireId: wireId, mountGen: g) }))
+    }
+    .id(hKey)
+    .refreshable { if let hid = Self.handlerOf(vn, 12) { store.dispatchRefresh(wireId: wireId, handlerId: hid, viewEpoch: ve, expectedRev: nil, expectedCodeEpoch: ce, rowInstanceId: rowInstanceId, expectedBindInc: binc, expectedMountEpoch: me) } }
+  }
+}
+"))
+
+  ;; Emit SwiftUI LazyList renderer, host-scoped LazyRowCell, and default-slot initializer.
+  (def- swift-ui-views-lazy-b ((app-name str)) -> str
+    (cat "
+extension " app-name "RootView {
+  @ViewBuilder
+  fileprivate func renderLazyList(vn: " app-name "Runtime.AlienVNode, wireId: Swift.UInt32,
+                                  scrollGen: Swift.UInt32, jumpSeq: Swift.UInt32,
+                                  scrollY: Swift.Int64, maxScroll: Swift.Int64,
+                                  rowWires: [" app-name "Runtime.WireTree]?, ve: Swift.UInt32,
+                                  me: Swift.UInt64, ce: Swift.UInt32, binc: Swift.UInt64?) -> some View {
+    let rwMap: [Swift.Int64: " app-name "Runtime.WireTree] = {
+      var m: [Swift.Int64: " app-name "Runtime.WireTree] = [:]
+      if let rws = rowWires { for rw in rws { m[rw.effKey] = rw } }
+      return m
+    }()
+    let scHid = Self.handlerOf(vn, 6) ?? 0
+    let hKey = \"am_lazy_host_\" + Swift.String(me) + \"_\" + Swift.String(vn.listId) + \"_\" + Swift.String(wireId)
+    let csName = \"am_lazy_\" + Swift.String(me) + \"_\" + Swift.String(vn.listId) + \"_\" + Swift.String(wireId)
+    let jumpAnchorId = \"am_lazy_jump_\" + Swift.String(me) + \"_\" + Swift.String(vn.listId) + \"_\" + Swift.String(wireId)
+    ScrollViewReader { proxy in
+      ScrollView {
+        ZStack(alignment: .topLeading) {
+          VStack(spacing: 0) {
+            Color.clear.frame(width: 1, height: CGFloat(Swift.max(0, scrollY)) / 16.0)
+            Color.clear.frame(width: 1, height: 1).id(jumpAnchorId)
+          }.allowsHitTesting(false)
+          LazyVStack(spacing: 0) {
+            ForEach(0..<Swift.Int(vn.lazyTotal), id: \\.self) { idx in
+              let rvid = " app-name "RowViewId(mountEpoch: store.snapshot.mountEpoch,
+                                                listId: vn.listId, rowIndex: Swift.UInt32(idx))
+              " app-name "LazyRowCell(store: store, listId: vn.listId, rowIndex: Swift.UInt32(idx),
+                wireRow: rwMap[Swift.Int64(idx)],
+                renderWire: { rw, rid, bi in AnyView(renderNode(rw, rowInstanceId: rid, rowBindInc: bi, tightW: true, tightH: true)) })
+              .frame(maxWidth: .infinity, minHeight: CGFloat(vn.lazyItemHQ4) / 16.0, maxHeight: CGFloat(vn.lazyItemHQ4) / 16.0, alignment: .topLeading)
+              .id(rvid)
+            }
+          }
+        }
+        .background(GeometryReader { g in
+          Color.clear.preference(key: " app-name "ScrollOffsetKey.self, value: [hKey: -g.frame(in: .named(csName)).minY])
+        })
+      }
+      .coordinateSpace(name: csName)
+      .modifier(" app-name "ScrollMountModifier(store: store, prefKey: hKey, jumpSeq: jumpSeq,
+        onMount: { g in
+          store.markLazyMounted(listId: vn.listId, mountGen: g, expectedMountEpoch: me)
+          let doJump = jumpSeq > 0 && store.shouldApplyLazyJump(listId: vn.listId, jumpSeq: jumpSeq)
+          if doJump || scrollY > 0 {
+            store.beginLazyJump(listId: vn.listId, targetQ4: scrollY, jumpSeq: doJump ? jumpSeq : 0, mountGen: g,
+              maxScrollQ4: maxScroll, isMount: true, expectedMountEpoch: me, onPerform: { proxy.scrollTo(jumpAnchorId, anchor: .top) })
+          }
+        },
+        onOffset: { g, oq4, js in
+          store.reportLazyScroll(listWireId: wireId, listId: vn.listId, handlerId: scHid, offsetQ4: oq4,
+                                 scrollGen: scrollGen, expectedCodeEpoch: ce, expectedBindInc: binc,
+                                 mountGen: g, expectedMountEpoch: me, expectedJumpSeq: js)
+        },
+        onJump: { g, nSeq in
+          if nSeq > 0 {
+            store.beginLazyJump(listId: vn.listId, targetQ4: scrollY, jumpSeq: nSeq, mountGen: g,
+              maxScrollQ4: maxScroll, isMount: false, expectedMountEpoch: me, onPerform: { proxy.scrollTo(jumpAnchorId, anchor: .top) })
+          }
+        },
+        onUnmount: { g in store.cancelLazyJump(listId: vn.listId, mountGen: g) }))
+    }
+    .id(hKey)
+    .refreshable { if let hid = Self.handlerOf(vn, 12) { store.dispatchRefresh(wireId: wireId, handlerId: hid, viewEpoch: ve, expectedRev: nil, expectedCodeEpoch: ce, expectedBindInc: binc, expectedMountEpoch: me) } }
+  }
+}
+
+fileprivate final class " app-name "RowTokenBox {
+  var epoch: Swift.UInt64 = 0
+  var listId: Swift.UInt32 = 0
+  var rowIndex: Swift.UInt32 = 0
+  var token: Swift.UInt64 = 0
+}
+
+fileprivate struct " app-name "LazyRowCell: View {
+  let store: " app-name "Store
+  let listId: Swift.UInt32; let rowIndex: Swift.UInt32
+  let wireRow: " app-name "Runtime.WireTree?
+  let renderWire: (" app-name "Runtime.WireTree, Swift.UInt64?, Swift.UInt64?) -> AnyView
+  fileprivate var _tok = SwiftUI.State<" app-name "RowTokenBox>(initialValue: " app-name "RowTokenBox())
+  var body: some View {
+    let box = _tok.wrappedValue
+    let me = store.snapshot.mountEpoch
+    let prevId: Swift.UInt64 = (box.epoch == me && box.listId == listId && box.rowIndex == rowIndex) ? box.token : 0
+    let (rid, binc) = store.ensureAndSyncRowMount(existingId: prevId, listId: listId, rowIndex: rowIndex)
+    let _ = {
+      if box.token != rid || box.epoch != me || box.listId != listId || box.rowIndex != rowIndex {
+        box.epoch = me; box.listId = listId; box.rowIndex = rowIndex; box.token = rid
+      }
+    }()
+    Group {
+      if let rw = wireRow { renderWire(rw, rid, binc) }
+      else { Color.clear }
+    }
+    .onDisappear {
+      let old = box.token
+      if old != 0 {
+        box.token = 0
+        store.retireRowMount(rowInstanceId: old)
+      }
+    }
+  }
+}
+
+extension " app-name "RootView where Slot == " app-name "DefaultNativeSlot {
+  public init(store: " app-name "Store, imageLoader: " app-name "ImageLoader = " app-name "ImageLoader()) {
+    self.store = store; self.nativeSlot = " app-name "DefaultNativeSlot(); self.imageLoader = imageLoader
+  }
+}
+#endif
+"))
+
+  ;; Emit all SwiftUI declarative view renderers, gestures, and layout helpers for app-name.
+  (def emit-swift-views ((app-name str)) -> str
+    (bytes-concat
+     (list (swift-ui-views-anchor app-name)
+           (swift-ui-image-policy app-name)
+           (swift-ui-image-loader app-name)
+           (swift-ui-form-views app-name)
+           (swift-ui-nav-tracker app-name)
+           (swift-ui-views app-name)
+           (swift-ui-views-helpers app-name)
+           (swift-ui-views-render app-name)
+           (swift-ui-gesture-mod app-name)
+           (swift-ui-gesture-mod-b app-name)
+           (swift-ui-views-gestures app-name)
+           (swift-ui-views-vnode app-name)
+           (swift-ui-views-b app-name)
+           (swift-ui-views-b2 app-name)
+           (swift-ui-overlay-layout app-name)
+           (swift-ui-flex-layout-a app-name)
+           (swift-ui-flex-layout-b app-name)
+           (swift-ui-flow-layout-a app-name)
+           (swift-ui-flow-layout-b app-name)
+           (swift-ui-views-lazy app-name)
+           (swift-ui-views-lazy-b app-name)))))

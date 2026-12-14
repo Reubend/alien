@@ -1,0 +1,1987 @@
+;;; lib/touch/aot_kotlin_wire.aln -- Pure Kotlin wire codecs, SHA-256, iterative
+;;; AMSD/AMST v1, AMEV v1 decoder, image-URI validator, 8 MiB AlienTurnRunner,
+;;; Layer A HeadlessSession, ATSC v1 runner, and byte-exact ATOB v2 serializer.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_kotlin_wire
+  (export emit-kotlin-wire)
+
+  ;; Emit RFC 6234 pure Kotlin SHA-256, schemaHashU64, LE readers, and ByteBuf writer.
+  (def- kt-wire-sha-buf () -> str
+    "
+  private val SHA256_K: IntArray = intArrayOf(
+    0x428a2f98, 0x71374491, 0xb5c0fbcf.toInt(), 0xe9b5dba5.toInt(), 0x3956c25b, 0x59f111f1, 0x923f82a4.toInt(), 0xab1c5ed5.toInt(),
+    0xd807aa98.toInt(), 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe.toInt(), 0x9bdc06a7.toInt(), 0xc19bf174.toInt(),
+    0xe49b69c1.toInt(), 0xefbe4786.toInt(), 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152.toInt(), 0xa831c66d.toInt(), 0xb00327c8.toInt(), 0xbf597fc7.toInt(), 0xc6e00bf3.toInt(), 0xd5a79147.toInt(), 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e.toInt(), 0x92722c85.toInt(),
+    0xa2bfe8a1.toInt(), 0xa81a664b.toInt(), 0xc24b8b70.toInt(), 0xc76c51a3.toInt(), 0xd192e819.toInt(), 0xd6990624.toInt(), 0xf40e3585.toInt(), 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814.toInt(), 0x8cc70208.toInt(), 0x90befffa.toInt(), 0xa4506ceb.toInt(), 0xbef9a3f7.toInt(), 0xc67178f2.toInt()
+  )
+
+  public fun sha256(data: ByteArray, off: Int = 0, len: Int = data.size): ByteArray {
+    var h0 = 0x6a09e667; var h1 = 0xbb67ae85.toInt(); var h2 = 0x3c6ef372; var h3 = 0xa54ff53a.toInt()
+    var h4 = 0x510e527f; var h5 = 0x9b05688c.toInt(); var h6 = 0x1f83d9ab; var h7 = 0x5be0cd19
+    val bitLen = len.toLong() * 8L
+    val padLen = ((len + 9 + 63) / 64) * 64
+    val msg = ByteArray(padLen)
+    System.arraycopy(data, off, msg, 0, len)
+    msg[len] = 0x80.toByte()
+    var bi = 0
+    while (bi < 8) { msg[padLen - 1 - bi] = ((bitLen ushr (bi * 8)) and 0xFFL).toByte(); bi += 1 }
+    val w = IntArray(64)
+    var pos = 0
+    while (pos < padLen) {
+      var i = 0
+      while (i < 16) {
+        val j = pos + i * 4
+        w[i] = ((msg[j].toInt() and 0xFF) shl 24) or ((msg[j + 1].toInt() and 0xFF) shl 16) or
+          ((msg[j + 2].toInt() and 0xFF) shl 8) or (msg[j + 3].toInt() and 0xFF)
+        i += 1
+      }
+      while (i < 64) {
+        val s0 = Integer.rotateRight(w[i - 15], 7) xor Integer.rotateRight(w[i - 15], 18) xor (w[i - 15] ushr 3)
+        val s1 = Integer.rotateRight(w[i - 2], 17) xor Integer.rotateRight(w[i - 2], 19) xor (w[i - 2] ushr 10)
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1
+        i += 1
+      }
+      var a = h0; var b = h1; var c = h2; var d = h3
+      var e = h4; var f = h5; var g = h6; var h = h7
+      i = 0
+      while (i < 64) {
+        val S1 = Integer.rotateRight(e, 6) xor Integer.rotateRight(e, 11) xor Integer.rotateRight(e, 25)
+        val ch = (e and f) xor (e.inv() and g)
+        val t1 = h + S1 + ch + SHA256_K[i] + w[i]
+        val S0 = Integer.rotateRight(a, 2) xor Integer.rotateRight(a, 13) xor Integer.rotateRight(a, 22)
+        val maj = (a and b) xor (a and c) xor (b and c)
+        val t2 = S0 + maj
+        h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2
+        i += 1
+      }
+      h0 += a; h1 += b; h2 += c; h3 += d; h4 += e; h5 += f; h6 += g; h7 += h
+      pos += 64
+    }
+    val out = ByteArray(32)
+    val hs = intArrayOf(h0, h1, h2, h3, h4, h5, h6, h7)
+    var k = 0
+    while (k < 8) {
+      out[k * 4] = (hs[k] ushr 24).toByte(); out[k * 4 + 1] = (hs[k] ushr 16).toByte()
+      out[k * 4 + 2] = (hs[k] ushr 8).toByte(); out[k * 4 + 3] = hs[k].toByte()
+      k += 1
+    }
+    return out
+  }
+
+  public fun rdU16(b: ByteArray, o: Int): Int =
+    (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
+
+  public fun rdU32(b: ByteArray, o: Int): Long =
+    (b[o].toLong() and 0xFFL) or ((b[o + 1].toLong() and 0xFFL) shl 8) or
+      ((b[o + 2].toLong() and 0xFFL) shl 16) or ((b[o + 3].toLong() and 0xFFL) shl 24)
+
+  public fun rdI32(b: ByteArray, o: Int): Int = rdU32(b, o).toInt()
+
+  public fun rdI64(b: ByteArray, o: Int): Long {
+    var v = 0L; var i = 0
+    while (i < 8) { v = v or ((b[o + i].toLong() and 0xFFL) shl (i * 8)); i += 1 }
+    return v
+  }
+
+  public fun schemaHashU64(desc: ByteArray, off: Int = 0, len: Int = desc.size): Long =
+    rdI64(sha256(desc, off, len), 0)
+
+  public fun u64ToHexLower(v: Long): String {
+    val hex = \"0123456789abcdef\"; val c = CharArray(16); var i = 0
+    while (i < 16) { c[i] = hex[((v ushr ((15 - i) * 4)) and 0xFL).toInt()]; i += 1 }
+    return String(c)
+  }
+
+  public class ByteBuf(initCap: Int = 256, private val maxCap: Int = Int.MAX_VALUE) {
+    private var buf: ByteArray = ByteArray(initCap)
+    public var size: Int = 0
+      private set
+    private fun ensure(extra: Int) {
+      if (extra < 0 || size > maxCap - extra) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      val need = size + extra
+      if (need <= buf.size) return
+      var nc = buf.size
+      while (nc < need) { nc = if (nc > maxCap / 2) maxCap else nc * 2 }
+      buf = buf.copyOf(nc)
+    }
+    public fun u8(v: Int) { ensure(1); buf[size++] = v.toByte() }
+    public fun u16(v: Int) { ensure(2); buf[size++] = v.toByte(); buf[size++] = (v ushr 8).toByte() }
+    public fun u32(v: Long) {
+      ensure(4); buf[size++] = v.toByte(); buf[size++] = (v ushr 8).toByte()
+      buf[size++] = (v ushr 16).toByte(); buf[size++] = (v ushr 24).toByte()
+    }
+    public fun i32(v: Int) = u32(v.toLong() and 0xFFFFFFFFL)
+    public fun i64(v: Long) {
+      ensure(8); var i = 0
+      while (i < 8) { buf[size++] = (v ushr (i * 8)).toByte(); i += 1 }
+    }
+    public fun bytes(b: ByteArray, off: Int = 0, len: Int = b.size) {
+      if (len == 0) return
+      ensure(len); System.arraycopy(b, off, buf, size, len); size += len
+    }
+    public fun toByteArray(): ByteArray = buf.copyOf(size)
+  }
+")
+
+  ;; Emit iterative AMSD v1 descriptor validator and type-table indexer.
+  (def- kt-wire-amsd () -> str
+    "
+  private class AmsdIndex(val d: ByteArray, val types: IntArray, val rootOff: Int)
+  private class CtorMeta(val nameOff: Int, val fc: Int, val fieldsOff: Int)
+
+  private fun sdCheckName(d: ByteArray, pos: Int): Int {
+    if (d.size - pos < 2) return -1
+    val nl = rdU16(d, pos)
+    if (nl == 0 || nl > 255 || d.size - pos - 2 < nl) return -1
+    if (!utf8Valid(d, pos + 2, nl)) return -1
+    return pos + 2 + nl
+  }
+
+  private fun sdCheckTExpr(d: ByteArray, start: Int, typeCount: Int): Int {
+    var pos = start; var depth = 1
+    while (true) {
+      if (depth > AMST_MAX_DEPTH || pos >= d.size) return -1
+      val t = d[pos].toInt() and 0xFF; pos += 1
+      when (t) {
+        0, 1, 2, 3 -> return pos
+        4, 5 -> depth += 1
+        8 -> {
+          if (d.size - pos < 2) return -1
+          return if (rdU16(d, pos) < typeCount) pos + 2 else -1
+        }
+        else -> return -1
+      }
+    }
+  }
+
+  private fun sdCheckNamed(d: ByteArray, start: Int, typeCount: Int): Int {
+    if (start >= d.size) return -1
+    val k = d[start].toInt() and 0xFF
+    var pos = sdCheckName(d, start + 1)
+    if (pos < 0 || d.size - pos < 2) return -1
+    val cnt = rdU16(d, pos); pos += 2
+    if (cnt > 255) return -1
+    if (k == 6) {
+      var i = 0
+      while (i < cnt) {
+        pos = sdCheckName(d, pos); if (pos < 0) return -1
+        pos = sdCheckTExpr(d, pos, typeCount); if (pos < 0) return -1
+        i += 1
+      }
+      return pos
+    }
+    if (k == 7) {
+      if (cnt == 0) return -1
+      var i = 0
+      while (i < cnt) {
+        pos = sdCheckName(d, pos); if (pos < 0 || d.size - pos < 2) return -1
+        val fc = rdU16(d, pos); pos += 2
+        if (fc > 255) return -1
+        var j = 0
+        while (j < fc) { pos = sdCheckTExpr(d, pos, typeCount); if (pos < 0) return -1; j += 1 }
+        i += 1
+      }
+      return pos
+    }
+    return -1
+  }
+
+  public fun amSchemaCheck(desc: ByteArray): Int {
+    if (desc.size < 3 || desc.size > 65536) return AmStatus.ERR_VERIFY
+    val tc = rdU16(desc, 0)
+    if (tc > 28672) return AmStatus.ERR_VERIFY
+    var pos = 2; var i = 0
+    while (i < tc) { pos = sdCheckNamed(desc, pos, tc); if (pos < 0) return AmStatus.ERR_VERIFY; i += 1 }
+    pos = sdCheckTExpr(desc, pos, tc)
+    return if (pos == desc.size) AmStatus.OK else AmStatus.ERR_VERIFY
+  }
+
+  private fun sdBuildIndex(desc: ByteArray): AmsdIndex {
+    if (amSchemaCheck(desc) != AmStatus.OK) throw AlienTrap(AmStatus.ERR_VERIFY)
+    val tc = rdU16(desc, 0); val types = IntArray(tc)
+    var pos = 2; var i = 0
+    while (i < tc) { types[i] = pos; pos = sdCheckNamed(desc, pos, tc); i += 1 }
+    return AmsdIndex(desc, types, pos)
+  }
+
+  private fun sdSkipName(d: ByteArray, pos: Int): Int = pos + 2 + rdU16(d, pos)
+
+  private fun sdSkipTExpr(d: ByteArray, start: Int): Int {
+    var pos = start
+    while (true) {
+      val t = d[pos].toInt() and 0xFF; pos += 1
+      if (t == 4 || t == 5) continue
+      return if (t == 8) pos + 2 else pos
+    }
+  }
+
+  private fun sdAdtCtor(d: ByteArray, toff: Int, ctorIdx: Int): CtorMeta? {
+    var pos = sdSkipName(d, toff + 1); val cc = rdU16(d, pos); pos += 2
+    if (ctorIdx < 0 || ctorIdx >= cc) return null
+    var c = 0
+    while (c < cc) {
+      val noff = pos; pos = sdSkipName(d, pos); val fc = rdU16(d, pos); pos += 2
+      if (c == ctorIdx) return CtorMeta(noff, fc, pos)
+      var j = 0; while (j < fc) { pos = sdSkipTExpr(d, pos); j += 1 }
+      c += 1
+    }
+    return null
+  }
+")
+
+  ;; Emit iterative Schedule-1 amStateConforms.
+  (def- kt-wire-conforms () -> str
+    "
+  private class ConfFrame(val v: AlienVal, val tpos: Int, val depth: Int)
+
+  public fun amStateConforms(ctx: ExecCtx, state: AlienVal, desc: ByteArray) {
+    val ix = sdBuildIndex(desc)
+    val stack = java.util.ArrayList<ConfFrame>(32)
+    stack.add(ConfFrame(state, ix.rootOff, 1))
+    var nodes = 0
+    while (stack.isNotEmpty()) {
+      val fr = stack.removeAt(stack.size - 1)
+      if (fr.depth > AMST_MAX_DEPTH) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      nodes += 1
+      if (nodes > AMST_MAX_NODES) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      val v = fr.v
+      when (ix.d[fr.tpos].toInt() and 0xFF) {
+        0 -> if (v !is AlienVal.NilVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+        1 -> if (v !is AlienVal.BoolVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+        2 -> if (v !is AlienVal.IntVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+        3 -> if (v !is AlienVal.StrVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+        4 -> {
+          val elems = java.util.ArrayList<AlienVal>(); var cur = v
+          while (cur !is AlienVal.NilVal) {
+            val pr = (cur as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            elems.add(pr.car); if (elems.size > AMST_MAX_NODES) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+            cur = pr.cdr
+          }
+          var i = elems.size - 1
+          while (i >= 0) { stack.add(ConfFrame(elems[i], fr.tpos + 1, fr.depth + 1)); i -= 1 }
+        }
+        5 -> {
+          val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          var i = vec.items.size - 1
+          while (i >= 0) { stack.add(ConfFrame(vec.items[i], fr.tpos + 1, fr.depth + 1)); i -= 1 }
+        }
+        8 -> {
+          val idx = rdU16(ix.d, fr.tpos + 1); val toff = ix.types[idx]
+          val so = (v as? AlienVal.StructVal)?.s ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          if ((so.tag ushr 16) != (idx + 1).toLong()) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          if ((ix.d[toff].toInt() and 0xFF) == 6) {
+            if ((so.tag and 0xFFFFL) != 0L) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            var pos = sdSkipName(ix.d, toff + 1); val fc = rdU16(ix.d, pos); pos += 2
+            if (so.fields.size != fc) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            val fpos = IntArray(fc); var i = 0
+            while (i < fc) { pos = sdSkipName(ix.d, pos); fpos[i] = pos; pos = sdSkipTExpr(ix.d, pos); i += 1 }
+            i = fc - 1
+            while (i >= 0) { stack.add(ConfFrame(so.fields[i], fpos[i], fr.depth + 1)); i -= 1 }
+          } else {
+            val cm = sdAdtCtor(ix.d, toff, (so.tag and 0xFFFFL).toInt()) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            if (so.fields.size != cm.fc) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            val fpos = IntArray(cm.fc); var pos = cm.fieldsOff; var i = 0
+            while (i < cm.fc) { fpos[i] = pos; pos = sdSkipTExpr(ix.d, pos); i += 1 }
+            i = cm.fc - 1
+            while (i >= 0) { stack.add(ConfFrame(so.fields[i], fpos[i], fr.depth + 1)); i -= 1 }
+          }
+        }
+        else -> throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      }
+    }
+    ctx.chargeWork(nodes.toLong())
+  }
+")
+
+  ;; Emit iterative Schedule-1 amstEncode.
+  (def- kt-wire-amst-enc () -> str
+    "
+  private class EncTask(val isName: Boolean, val nameOff: Int, val v: AlienVal, val tpos: Int, val depth: Int)
+
+  public fun amstEncode(ctx: ExecCtx, state: AlienVal, desc: ByteArray): ByteArray {
+    val ix = sdBuildIndex(desc)
+    val out = ByteBuf(256 + desc.size, AMST_MAX_BYTES)
+    out.u32(0x54534D41L); out.u16(1); out.u16(0)
+    out.i64(schemaHashU64(desc)); out.u32(desc.size.toLong()); out.bytes(desc)
+    val stack = java.util.ArrayList<EncTask>(32)
+    stack.add(EncTask(false, 0, state, ix.rootOff, 1))
+    var nodes = 0
+    while (stack.isNotEmpty()) {
+      val tk = stack.removeAt(stack.size - 1)
+      if (tk.isName) { out.bytes(ix.d, tk.nameOff, 2 + rdU16(ix.d, tk.nameOff)); continue }
+      if (tk.depth > AMST_MAX_DEPTH) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      nodes += 1
+      if (nodes > AMST_MAX_NODES) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      val v = tk.v
+      when (ix.d[tk.tpos].toInt() and 0xFF) {
+        0 -> { if (v !is AlienVal.NilVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(0) }
+        1 -> { val b = (v as? AlienVal.BoolVal) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(1); out.u8(if (b.v) 1 else 0) }
+        2 -> { val iv = (v as? AlienVal.IntVal) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(2); out.i64(iv.v) }
+        3 -> { val s = (v as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(3); out.u32(s.raw.size.toLong()); out.bytes(s.raw) }
+        4 -> {
+          val elems = java.util.ArrayList<AlienVal>(); var cur = v
+          while (cur !is AlienVal.NilVal) {
+            val pr = (cur as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            elems.add(pr.car)
+            if (elems.size > AMST_MAX_NODES) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+            cur = pr.cdr
+          }
+          out.u8(4); out.u32(elems.size.toLong())
+          var i = elems.size - 1
+          while (i >= 0) { stack.add(EncTask(false, 0, elems[i], tk.tpos + 1, tk.depth + 1)); i -= 1 }
+        }
+        5 -> {
+          val vec = (v as? AlienVal.VecVal)?.v ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          out.u8(5); out.u32(vec.items.size.toLong())
+          var i = vec.items.size - 1
+          while (i >= 0) { stack.add(EncTask(false, 0, vec.items[i], tk.tpos + 1, tk.depth + 1)); i -= 1 }
+        }
+        8 -> {
+          val idx = rdU16(ix.d, tk.tpos + 1); val toff = ix.types[idx]
+          val so = (v as? AlienVal.StructVal)?.s ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          if ((so.tag ushr 16) != (idx + 1).toLong()) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          if ((ix.d[toff].toInt() and 0xFF) == 6) {
+            if ((so.tag and 0xFFFFL) != 0L) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            var pos = sdSkipName(ix.d, toff + 1); val fc = rdU16(ix.d, pos); pos += 2
+            if (so.fields.size != fc) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            out.u8(6); out.bytes(ix.d, toff + 1, 2 + rdU16(ix.d, toff + 1)); out.u16(fc)
+            val fnames = IntArray(fc); val fpos = IntArray(fc); var i = 0
+            while (i < fc) { fnames[i] = pos; pos = sdSkipName(ix.d, pos); fpos[i] = pos; pos = sdSkipTExpr(ix.d, pos); i += 1 }
+            i = fc - 1
+            while (i >= 0) {
+              stack.add(EncTask(false, 0, so.fields[i], fpos[i], tk.depth + 1))
+              stack.add(EncTask(true, fnames[i], AlienVal.NilVal, 0, 0))
+              i -= 1
+            }
+          } else {
+            val cm = sdAdtCtor(ix.d, toff, (so.tag and 0xFFFFL).toInt()) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            if (so.fields.size != cm.fc) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+            out.u8(7); out.bytes(ix.d, toff + 1, 2 + rdU16(ix.d, toff + 1))
+            out.bytes(ix.d, cm.nameOff, 2 + rdU16(ix.d, cm.nameOff)); out.u16(cm.fc)
+            val fpos = IntArray(cm.fc); var pos = cm.fieldsOff; var i = 0
+            while (i < cm.fc) { fpos[i] = pos; pos = sdSkipTExpr(ix.d, pos); i += 1 }
+            i = cm.fc - 1
+            while (i >= 0) { stack.add(EncTask(false, 0, so.fields[i], fpos[i], tk.depth + 1)); i -= 1 }
+          }
+        }
+        else -> throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      }
+    }
+    ctx.chargeWork(nodes.toLong())
+    return out.toByteArray()
+  }
+")
+
+  ;; Emit amstHeader, cursor helpers, and Schedule-2 direct decode startNode helper.
+  (def- kt-wire-amst-dec-a () -> str
+    "
+  public class AmstHeader(public val schemaHash: Long, public val desc: ByteArray, public val valuesOff: Int)
+
+  public fun amstHeader(buf: ByteArray): AmstHeader {
+    if (buf.size < 20 || buf.size > AMST_MAX_BYTES) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (rdU32(buf, 0) != 0x54534D41L || rdU16(buf, 4) != 1 || rdU16(buf, 6) != 0) throw AlienTrap(AmStatus.ERR_INVALID)
+    val sh = rdI64(buf, 8); val dl = rdU32(buf, 16)
+    if (dl > (buf.size - 20).toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+    val desc = buf.copyOfRange(20, 20 + dl.toInt())
+    if (amSchemaCheck(desc) != AmStatus.OK || schemaHashU64(desc) != sh) throw AlienTrap(AmStatus.ERR_INVALID)
+    return AmstHeader(sh, desc, 20 + dl.toInt())
+  }
+
+  private class InCur(val buf: ByteArray, var pos: Int) {
+    fun rem(): Int = buf.size - pos
+    fun u8(): Int { if (rem() < 1) throw AlienTrap(AmStatus.ERR_INVALID); return buf[pos++].toInt() and 0xFF }
+    fun u16(): Int { if (rem() < 2) throw AlienTrap(AmStatus.ERR_INVALID); val v = rdU16(buf, pos); pos += 2; return v }
+    fun u32(): Long { if (rem() < 4) throw AlienTrap(AmStatus.ERR_INVALID); val v = rdU32(buf, pos); pos += 4; return v }
+    fun i64(): Long { if (rem() < 8) throw AlienTrap(AmStatus.ERR_INVALID); val v = rdI64(buf, pos); pos += 8; return v }
+    fun bytes(n: Int): ByteArray {
+      if (n < 0 || rem() < n) throw AlienTrap(AmStatus.ERR_INVALID)
+      val out = buf.copyOfRange(pos, pos + n); pos += n; return out
+    }
+    fun nameSlice(): ByteArray {
+      val nl = u16()
+      if (nl == 0 || nl > 255) throw AlienTrap(AmStatus.ERR_INVALID)
+      val b = bytes(nl)
+      if (!utf8Valid(b)) throw AlienTrap(AmStatus.ERR_INVALID)
+      return b
+    }
+  }
+
+  private fun nameEqDesc(d: ByteArray, off: Int, nm: ByteArray): Boolean {
+    val nl = rdU16(d, off)
+    if (nl != nm.size) return false
+    var i = 0; while (i < nl) { if (d[off + 2 + i] != nm[i]) return false; i += 1 }
+    return true
+  }
+
+  private class DecDirectFrame(
+    val kind: Int, val tag: Long, val elemTpos: Int, val fpos: IntArray,
+    val fnames: IntArray, val depth: Int, val items: Array<AlienVal>, var idx: Int
+  )
+
+  private fun decDirectRef(
+    ctx: ExecCtx, ix: AmsdIndex, cur: InCur, frames: MutableList<DecDirectFrame>,
+    tpos: Int, depth: Int, tag: Int
+  ): AlienVal? {
+    val tidx = rdU16(ix.d, tpos + 1); val toff = ix.types[tidx]
+    if ((ix.d[toff].toInt() and 0xFF) == 6) {
+      if (tag != 6) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      if (!nameEqDesc(ix.d, toff + 1, cur.nameSlice())) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      var pos = sdSkipName(ix.d, toff + 1); val fc = rdU16(ix.d, pos); pos += 2
+      if (cur.rem() < 2 || cur.u16() != fc) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      val stag = ((tidx + 1).toLong() shl 16)
+      if (fc == 0) return mkStruct(ctx, stag, EMPTY_VALS)
+      val fnames = IntArray(fc); val fpos = IntArray(fc); var i = 0
+      while (i < fc) { fnames[i] = pos; pos = sdSkipName(ix.d, pos); fpos[i] = pos; pos = sdSkipTExpr(ix.d, pos); i += 1 }
+      frames.add(DecDirectFrame(6, stag, 0, fpos, fnames, depth + 1, Array(fc) { AlienVal.NilVal }, 0))
+      return null
+    }
+    if (tag != 7) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+    if (!nameEqDesc(ix.d, toff + 1, cur.nameSlice())) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+    val cn = cur.nameSlice(); val cc = rdU16(ix.d, sdSkipName(ix.d, toff + 1))
+    var found = -1; var cm: CtorMeta? = null; var c = 0
+    while (c < cc) {
+      val m = sdAdtCtor(ix.d, toff, c) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      if (nameEqDesc(ix.d, m.nameOff, cn)) { found = c; cm = m; break }
+      c += 1
+    }
+    if (found < 0 || cm == null) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+    if (cur.rem() < 2 || cur.u16() != cm.fc) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+    val stag = ((tidx + 1).toLong() shl 16) or found.toLong()
+    if (cm.fc == 0) return mkStruct(ctx, stag, EMPTY_VALS)
+    val fpos = IntArray(cm.fc); var pos = cm.fieldsOff; var i = 0
+    while (i < cm.fc) { fpos[i] = pos; pos = sdSkipTExpr(ix.d, pos); i += 1 }
+    frames.add(DecDirectFrame(7, stag, 0, fpos, IntArray(0), depth + 1, Array(cm.fc) { AlienVal.NilVal }, 0))
+    return null
+  }
+")
+
+  ;; Emit iterative Schedule-2 amstDecodeDirect main loop.
+  (def- kt-wire-amst-dec-b () -> str
+    "
+  public fun amstDecodeDirect(ctx: ExecCtx, buf: ByteArray, desc: ByteArray): AlienVal {
+    val hdr = amstHeader(buf)
+    if (!hdr.desc.contentEquals(desc)) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+    val ix = sdBuildIndex(desc); val cur = InCur(buf, hdr.valuesOff)
+    val frames = java.util.ArrayList<DecDirectFrame>(32); var nodes = 0
+    fun startNode(tpos: Int, depth: Int): AlienVal? {
+      if (depth > AMST_MAX_DEPTH) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      nodes += 1; if (nodes > AMST_MAX_NODES) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      val tag = cur.u8()
+      return when (ix.d[tpos].toInt() and 0xFF) {
+        0 -> { if (tag != 0) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); AlienVal.NilVal }
+        1 -> {
+          if (tag != 1 || cur.rem() < 1) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          val bv = cur.u8(); if (bv > 1) throw AlienTrap(AmStatus.ERR_INVALID)
+          AlienVal.BoolVal.of(bv == 1)
+        }
+        2 -> {
+          if (tag != 2 || cur.rem() < 8) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          val x = cur.i64(); if (x < I_MOB_MIN || x > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_INVALID)
+          AlienVal.IntVal(x)
+        }
+        3 -> {
+          if (tag != 3 || cur.rem() < 4) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          val l = cur.u32(); if (l > cur.rem().toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+          val bs = cur.bytes(l.toInt()); if (!utf8Valid(bs)) throw AlienTrap(AmStatus.ERR_UTF8)
+          mkStr(ctx, bs, false)
+        }
+        4, 5 -> {
+          val isList = (ix.d[tpos].toInt() and 0xFF) == 4
+          if (tag != (if (isList) 4 else 5) || cur.rem() < 4) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+          val n = cur.u32()
+          if (n > AMST_MAX_NODES.toLong()) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+          if (n > cur.rem().toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+          val ni = n.toInt()
+          if (ni == 0) { if (isList) AlienVal.NilVal else mkVec(ctx, EMPTY_VALS) } else {
+            frames.add(DecDirectFrame(if (isList) 4 else 5, 0L, tpos + 1, IntArray(0), IntArray(0), depth + 1, Array(ni) { AlienVal.NilVal }, 0))
+            null
+          }
+        }
+        8 -> decDirectRef(ctx, ix, cur, frames, tpos, depth, tag)
+        else -> throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+      }
+    }
+    var rootRes: AlienVal? = startNode(ix.rootOff, 1)
+    while (frames.isNotEmpty()) {
+      val top = frames[frames.size - 1]
+      if (top.idx < top.items.size) {
+        val nextTpos = if (top.kind == 4 || top.kind == 5) top.elemTpos else top.fpos[top.idx]
+        if (top.kind == 6 && !nameEqDesc(ix.d, top.fnames[top.idx], cur.nameSlice())) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+        val v = startNode(nextTpos, top.depth)
+        if (v != null) { top.items[top.idx] = v; top.idx += 1 }
+      } else {
+        frames.removeAt(frames.size - 1)
+        val built: AlienVal = when (top.kind) {
+          4 -> {
+            var acc: AlienVal = AlienVal.NilVal; var i = top.items.size - 1
+            while (i >= 0) { acc = mkPair(ctx, top.items[i], acc); i -= 1 }; acc
+          }
+          5 -> mkVec(ctx, top.items)
+          else -> mkStruct(ctx, top.tag, top.items)
+        }
+        if (frames.isEmpty()) { rootRes = built } else {
+          val par = frames[frames.size - 1]; par.items[par.idx] = built; par.idx += 1
+        }
+      }
+    }
+    if (cur.pos != buf.size) throw AlienTrap(AmStatus.ERR_INVALID)
+    return rootRes ?: throw AlienTrap(AmStatus.ERR_INVALID)
+  }
+")
+
+  ;; Emit iterative Schedule-3 amstDecodeAmstVal (exact AmstVal wrapper allocations).
+  (def- kt-wire-amst-dec-val () -> str
+    "
+  private class DecGenFrame(
+    val kind: Int, val head0: AlienVal, val head1: AlienVal, val depth: Int,
+    val items: Array<AlienVal>, var curFname: AlienVal, var idx: Int
+  )
+
+  private fun amstWrap(ctx: ExecCtx, ctor: Int, fs: Array<AlienVal>): AlienVal =
+    mkStruct(ctx, (AMST_TYPE_ID shl 16) or ctor.toLong(), fs)
+
+  public fun amstDecodeAmstVal(ctx: ExecCtx, buf: ByteArray): AlienVal {
+    val hdr = amstHeader(buf); val cur = InCur(buf, hdr.valuesOff)
+    val frames = java.util.ArrayList<DecGenFrame>(32); var nodes = 0
+    fun startNode(depth: Int): AlienVal? {
+      if (depth > AMST_MAX_DEPTH) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      nodes += 1; if (nodes > AMST_MAX_NODES) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+      return when (val tg = cur.u8()) {
+        0 -> amstWrap(ctx, 0, EMPTY_VALS)
+        1 -> { val bv = cur.u8(); if (bv > 1) throw AlienTrap(AmStatus.ERR_INVALID); amstWrap(ctx, 1, arrayOf(AlienVal.BoolVal.of(bv == 1))) }
+        2 -> { val x = cur.i64(); if (x < I_MOB_MIN || x > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_INVALID); amstWrap(ctx, 2, arrayOf(AlienVal.IntVal(x))) }
+        3 -> {
+          val l = cur.u32(); if (l > cur.rem().toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+          val bs = cur.bytes(l.toInt()); if (!utf8Valid(bs)) throw AlienTrap(AmStatus.ERR_UTF8)
+          amstWrap(ctx, 3, arrayOf(mkStr(ctx, bs, false)))
+        }
+        4, 5 -> {
+          val n = cur.u32()
+          if (n > AMST_MAX_NODES.toLong()) throw AlienTrap(AmStatus.ERR_STATE_TOO_LARGE)
+          if (n > cur.rem().toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+          val ni = n.toInt()
+          if (ni == 0) amstWrap(ctx, tg, arrayOf(mkVec(ctx, EMPTY_VALS))) else {
+            frames.add(DecGenFrame(tg, AlienVal.NilVal, AlienVal.NilVal, depth + 1, Array(ni) { AlienVal.NilVal }, AlienVal.NilVal, 0)); null
+          }
+        }
+        6 -> {
+          val tnm = mkStr(ctx, cur.nameSlice(), false); val fc = cur.u16()
+          if (fc > 255) throw AlienTrap(AmStatus.ERR_INVALID)
+          if (fc == 0) amstWrap(ctx, 6, arrayOf(tnm, mkVec(ctx, EMPTY_VALS))) else {
+            frames.add(DecGenFrame(6, tnm, AlienVal.NilVal, depth + 1, Array(fc) { AlienVal.NilVal }, AlienVal.NilVal, 0)); null
+          }
+        }
+        7 -> {
+          val tnm = mkStr(ctx, cur.nameSlice(), false); val cnm = mkStr(ctx, cur.nameSlice(), false)
+          val fc = cur.u16(); if (fc > 255) throw AlienTrap(AmStatus.ERR_INVALID)
+          if (fc == 0) amstWrap(ctx, 7, arrayOf(tnm, cnm, mkVec(ctx, EMPTY_VALS))) else {
+            frames.add(DecGenFrame(7, tnm, cnm, depth + 1, Array(fc) { AlienVal.NilVal }, AlienVal.NilVal, 0)); null
+          }
+        }
+        else -> throw AlienTrap(AmStatus.ERR_INVALID)
+      }
+    }
+    var rootRes: AlienVal? = startNode(1)
+    while (frames.isNotEmpty()) {
+      val top = frames[frames.size - 1]
+      if (top.idx < top.items.size) {
+        if (top.kind == 6 && top.curFname is AlienVal.NilVal) top.curFname = mkStr(ctx, cur.nameSlice(), false)
+        val v = startNode(top.depth)
+        if (v != null) {
+          top.items[top.idx] = if (top.kind == 6) { val pr = mkPair(ctx, top.curFname, v); top.curFname = AlienVal.NilVal; pr } else v
+          top.idx += 1
+        }
+      } else {
+        frames.removeAt(frames.size - 1)
+        val built: AlienVal = when (top.kind) {
+          4, 5 -> amstWrap(ctx, top.kind, arrayOf(mkVec(ctx, top.items)))
+          6 -> amstWrap(ctx, 6, arrayOf(top.head0, mkVec(ctx, top.items)))
+          else -> amstWrap(ctx, 7, arrayOf(top.head0, top.head1, mkVec(ctx, top.items)))
+        }
+        if (frames.isEmpty()) { rootRes = built } else {
+          val par = frames[frames.size - 1]
+          par.items[par.idx] = if (par.kind == 6) { val pr = mkPair(ctx, par.curFname, built); par.curFname = AlienVal.NilVal; pr } else built
+          par.idx += 1
+        }
+      }
+    }
+    if (cur.pos != buf.size) throw AlienTrap(AmStatus.ERR_INVALID)
+    return rootRes ?: throw AlienTrap(AmStatus.ERR_INVALID)
+  }
+")
+
+  ;; Emit AMEV v1 structs, amDeepLinkRouteValid, and amValidImageUri.
+  (def- kt-wire-amev () -> str
+    "
+  public class AmEvHdr(public val flags: Int, public val viewEpoch: Long, public val lastAppliedFrameSeq: Long, public val eventCount: Int)
+  public class AmEvRec(
+    public val kind: Int, public val targetNodeId: Long, public val handlerId: Long, public val timestampMs: Long,
+    public val arg0: Long, public val arg1U: Long, public val arg1: Int, public val arg2: Int,
+    public val arg3U: Long, public val arg3: Int, public val arg4U: Long, public val arg4: Int,
+    public val auxSeq: Long, public val str: ByteArray
+  )
+  public class DecodedAmev(public val hdr: AmEvHdr, public val recs: List<AmEvRec>)
+
+  public fun amDeepLinkRouteValid(s: ByteArray): Boolean {
+    if (s.isEmpty() || s.size > 2048 || s[0].toInt() != 47) return false
+    if (s.size == 1) return true
+    var segStart = 1; var i = 1
+    while (i < s.size) {
+      val c = s[i].toInt() and 0xFF
+      if (c == 47) { if (i == segStart) return false; segStart = i + 1 }
+      else if (!((c in 65..90) || (c in 97..122) || (c in 48..57) || c == 95 || c == 45)) return false
+      i += 1
+    }
+    return segStart != s.size
+  }
+
+  public fun isValidAssetId(s: String): Boolean {
+    if (s.isEmpty() || s.length > 64) return false
+    var i = 0
+    while (i < s.length) {
+      val c = s[i].code
+      if (!((c in 97..122) || (c in 48..57) || c == 95)) return false
+      i += 1
+    }
+    return true
+  }
+
+  public fun amValidImageUri(uri: ByteArray): Boolean {
+    val n = uri.size
+    if (n == 0 || n > 2048) return false
+    fun dnsAlnum(c: Int): Boolean = (c in 97..122) || (c in 48..57)
+    fun pathCh(c: Int): Boolean = (c in 65..90) || (c in 97..122) || (c in 48..57) || c == 46 || c == 95 || c == 45
+    if (n > 9 && String(uri, 0, 9, Charsets.ISO_8859_1) == \"bundle://\") {
+      val idLen = n - 9
+      if (idLen <= 0 || idLen > 64) return false
+      var i = 9; while (i < n) { val c = uri[i].toInt() and 0xFF; if (!dnsAlnum(c) && c != 95) return false; i += 1 }
+      return true
+    }
+    if (n <= 9 || String(uri, 0, 8, Charsets.ISO_8859_1) != \"https://\") return false
+    var slash = 8; while (slash < n && uri[slash].toInt() != 47) slash += 1
+    if (slash >= n) return false
+    val hLen = slash - 8; if (hLen == 0 || hLen > 253) return false
+    var labels = 0; var hi = 8; var lastStart = 8
+    while (hi < slash) {
+      val st = hi
+      while (hi < slash && uri[hi].toInt() != 46) { val c = uri[hi].toInt() and 0xFF; if (!dnsAlnum(c) && c != 45) return false; hi += 1 }
+      val ll = hi - st
+      if (ll == 0 || ll > 63 || !dnsAlnum(uri[st].toInt() and 0xFF) || !dnsAlnum(uri[hi - 1].toInt() and 0xFF)) return false
+      lastStart = st; labels += 1
+      if (hi < slash) { hi += 1; if (hi == slash) return false }
+    }
+    if (labels < 2 || (uri[lastStart].toInt() and 0xFF) !in 97..122) return false
+    val pLen = n - slash
+    if (pLen == 1) return uri[slash].toInt() == 47
+    if (uri[n - 1].toInt() == 47) return false
+    var pi = slash + 1
+    while (pi < n) {
+      val st = pi
+      while (pi < n && uri[pi].toInt() != 47) { if (!pathCh(uri[pi].toInt() and 0xFF)) return false; pi += 1 }
+      val sl = pi - st
+      if (sl == 0 || (sl == 1 && uri[st].toInt() == 46) || (sl == 2 && uri[st].toInt() == 46 && uri[st + 1].toInt() == 46)) return false
+      if (pi < n) pi += 1
+    }
+    return true
+  }
+")
+
+  ;; Emit exact amAmevDecodeProfile matching ext/touch/core/am_codec.c:105-290.
+  (def- kt-wire-amev-dec () -> str
+    "
+  private fun amevKindHasStr(k: Int): Boolean = k == 4 || k == 9 || k == 14 || k == 18
+
+  public fun amAmevDecodeProfile(profile: Int, buf: ByteArray): DecodedAmev {
+    if (profile !in 0..2 || buf.size < 20 || buf.size > 1048576) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (rdU32(buf, 0) != 0x56454D41L || rdU16(buf, 4) != 1) throw AlienTrap(AmStatus.ERR_INVALID)
+    val flags = rdU16(buf, 6)
+    if ((flags and 3.inv()) != 0) throw AlienTrap(AmStatus.ERR_INVALID)
+    val viewEpoch = rdU32(buf, 8); val lastSeq = rdU32(buf, 12); val cnt = rdU32(buf, 16)
+    if (cnt > 1024L || cnt > ((buf.size - 20) / 44).toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+    val recs = java.util.ArrayList<AmEvRec>(cnt.toInt())
+    var pos = 20; var i = 0
+    while (i < cnt.toInt()) {
+      if (buf.size - pos < 44) throw AlienTrap(AmStatus.ERR_INVALID)
+      val kind = buf[pos].toInt() and 0xFF
+      if (buf[pos + 1].toInt() != 0) throw AlienTrap(AmStatus.ERR_INVALID)
+      val sl = rdU16(buf, pos + 2)
+      val target = rdU32(buf, pos + 4); val handler = rdU32(buf, pos + 8); val ts = rdU32(buf, pos + 12)
+      val a0 = rdI64(buf, pos + 16); val a1u = rdU32(buf, pos + 24); val a1 = a1u.toInt()
+      val a2 = rdI32(buf, pos + 28); val a3u = rdU32(buf, pos + 32); val a3 = a3u.toInt()
+      val a4u = rdU32(buf, pos + 36); val a4 = a4u.toInt(); val aux = rdU32(buf, pos + 40)
+      pos += 44
+      if (buf.size - pos < sl) throw AlienTrap(AmStatus.ERR_INVALID)
+      val str = buf.copyOfRange(pos, pos + sl); pos += sl
+      if (!profileEventAdmitted(profile, kind)) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (a0 < I_MOB_MIN || a0 > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (sl != 0 && !amevKindHasStr(kind)) throw AlienTrap(AmStatus.ERR_INVALID)
+      if (!utf8Valid(str)) throw AlienTrap(AmStatus.ERR_UTF8)
+      if (kind != 6 && kind != 1 && kind != 13 && aux != 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+      validateAmevRecord(profile, kind, target, handler, a0, a1u, a1, a2, a3, a4u, aux, str)
+      recs.add(AmEvRec(kind, target, handler, ts, a0, a1u, a1, a2, a3u, a3, a4u, a4, aux, str))
+      i += 1
+    }
+    if (pos != buf.size) throw AlienTrap(AmStatus.ERR_INVALID)
+    return DecodedAmev(AmEvHdr(flags, viewEpoch, lastSeq, cnt.toInt()), recs)
+  }
+
+  private fun validateAmevRecord(
+    profile: Int, kind: Int, target: Long, handler: Long,
+    a0: Long, a1u: Long, a1: Int, a2: Int, a3: Int, a4u: Long, aux: Long, str: ByteArray
+  ) {
+    when (kind) {
+      1 -> if (a0 !in 16L..128L || a1 !in 0..Q4_COORD_MAX || a2 !in 0..Q4_COORD_MAX ||
+        a3 !in 0..Q4_COORD_MAX || a4u > Q4_COORD_MAX.toLong() || aux < 1L || aux >= ROLLOVER_LIMIT ||
+        target != 0L || handler != 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+      6 -> if (a0 < 0L || a0 > 16777216L * 65536L || a1 < 0 || a2 !in Q4_COORD_MIN..Q4_COORD_MAX) throw AlienTrap(AmStatus.ERR_INVALID)
+      5 -> if (a1 != 0 && a1 != 1) throw AlienTrap(AmStatus.ERR_INVALID)
+      15 -> if (target == 0L || handler == 0L || a0 !in 16L..4096L || a1 !in Q4_COORD_MIN..Q4_COORD_MAX ||
+        a2 !in Q4_COORD_MIN..Q4_COORD_MAX || a4u > 3L) throw AlienTrap(AmStatus.ERR_INVALID)
+      16 -> if (target == 0L || handler == 0L || a0 !in Q4_COORD_MIN.toLong()..Q4_COORD_MAX.toLong() ||
+        a2 !in Q4_COORD_MIN..Q4_COORD_MAX || a4u > 3L) throw AlienTrap(AmStatus.ERR_INVALID)
+      17 -> if (target == 0L || handler == 0L || a0 !in Q4_COORD_MIN.toLong()..Q4_COORD_MAX.toLong() ||
+        a1u != 0L || a4u != 0L || a2 !in Q4_COORD_MIN..Q4_COORD_MAX) throw AlienTrap(AmStatus.ERR_INVALID)
+      18 -> {
+        if (target == 0L || handler == 0L || a0 !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() ||
+          a4u != 0L || str.size > 4096) throw AlienTrap(AmStatus.ERR_INVALID)
+        for (b in str) if (b.toInt() == 0) throw AlienTrap(AmStatus.ERR_INVALID)
+      }
+      19 -> if (target != 0L || handler != 0L || a0 !in 0L..4L || a1u != 0L || a2 != 0 || a4u != 0L || aux != 0L || str.isNotEmpty())
+        throw AlienTrap(AmStatus.ERR_INVALID)
+      3 -> if (profile != 0 && (target == 0L || handler == 0L || a0 != 0L || a1u != 0L || a2 != 0 || a4u != 0L || str.isNotEmpty()))
+        throw AlienTrap(AmStatus.ERR_INVALID)
+      7 -> if (profile != 0 && (target != 0L || handler != 0L || a0 != 0L || a2 != 0 || a4u != 0L || str.isNotEmpty() || a1 !in 0..7))
+        throw AlienTrap(AmStatus.ERR_INVALID)
+      8, 9 -> if (profile != 0 && (target != 0L || handler != 0L)) throw AlienTrap(AmStatus.ERR_INVALID)
+      11 -> {
+        if (target == 0L || handler == 0L || a1 !in 1..4 || a0 !in Q4_COORD_MIN.toLong()..Q4_COORD_MAX.toLong() ||
+          a2 !in Q4_COORD_MIN..Q4_COORD_MAX || a4u !in 1L..500L || str.isNotEmpty() || aux != 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+        val adx = if (a0 < 0L) -a0 else a0; val ady = if (a2 < 0) -a2.toLong() else a2.toLong()
+        val amax = if (adx > ady) adx else ady; val amin = if (adx < ady) adx else ady
+        if (amax < 768L || amax < 2L * amin) throw AlienTrap(AmStatus.ERR_INVALID)
+        val dirOk = when (a1) { 1 -> adx >= ady && a0 < 0L; 2 -> adx >= ady && a0 > 0L; 3 -> ady >= adx && a2 < 0; else -> ady >= adx && a2 > 0 }
+        if (!dirOk) throw AlienTrap(AmStatus.ERR_INVALID)
+      }
+      12 -> if (target == 0L || handler == 0L || a0 !in 1024L..Q4_COORD_MAX.toLong() || a1 != 0 || a2 != 0 || a4u != 0L || str.isNotEmpty() || aux != 0L)
+        throw AlienTrap(AmStatus.ERR_INVALID)
+      13 -> if (target != 0L || handler != 0L || a0 != 0L || a1 !in 0..Q4_COORD_MAX || a2 !in 0..Q4_COORD_MAX ||
+        a3 !in 0..Q4_COORD_MAX || a4u != 0L || str.isNotEmpty() || aux < 1L || aux >= ROLLOVER_LIMIT) throw AlienTrap(AmStatus.ERR_INVALID)
+      14 -> if (target != 0L || handler != 0L || a0 != 0L || a1u != 0L || a2 != 0 || a4u != 0L || aux != 0L ||
+        str.isEmpty() || str.size > 2048 || !amDeepLinkRouteValid(str)) throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+  }
+
+  public fun validateDirectAmevRecord(
+    profile: Int, kind: Int, target: Long, handler: Long,
+    a0: Long, a1: Long, a2: Int, a3: Long, a4: Long, aux: Long, str: ByteArray
+  ) {
+    if (!profileEventAdmitted(profile, kind)) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (target < 0L || target > 0xFFFFFFFFL || handler < 0L || handler > 0xFFFFFFFFL ||
+      aux < 0L || aux > 0xFFFFFFFFL) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (a0 < I_MOB_MIN || a0 > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (a1 < Int.MIN_VALUE.toLong() || a1 > 0xFFFFFFFFL || a3 < Int.MIN_VALUE.toLong() || a3 > 0xFFFFFFFFL ||
+      a4 < 0L || a4 > 0xFFFFFFFFL) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (str.isNotEmpty() && !amevKindHasStr(kind)) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (str.size > STR_MAX_BYTES) throw AlienTrap(AmStatus.ERR_INVALID)
+    if (!utf8Valid(str)) throw AlienTrap(AmStatus.ERR_UTF8)
+    if (kind != 6 && kind != 1 && kind != 13 && aux != 0L) throw AlienTrap(AmStatus.ERR_INVALID)
+    val a1u = a1 and 0xFFFFFFFFL; val a3u = a3 and 0xFFFFFFFFL; val a4u = a4 and 0xFFFFFFFFL
+    validateAmevRecord(profile, kind, target, handler, a0, a1u, a1u.toInt(), a2, a3u.toInt(), a4u, aux, str)
+  }
+")
+
+  ;; Emit persistent 8 MiB AlienTurnRunner and kernel callback bridge.
+  (def- kt-wire-runner ((app-name str)) -> str
+    (cat "
+  public class KernelCallbacks(
+    public val capMask: Long,
+    public val schemaDesc: ByteArray,
+    public val schemaHash: Long,
+    public val strPool: Array<AlienBytes>,
+    public val entryInit: (ExecCtx) -> AlienVal,
+    public val entryUpdate: (ExecCtx, AlienVal, AlienVal) -> AlienVal,
+    public val entryView: (ExecCtx, AlienVal) -> AlienVal,
+    public val entryMigrate: ((ExecCtx, AlienVal, AlienVal) -> AlienVal)?,
+    public val entryRenderRow: ((ExecCtx, AlienVal, AlienVal, AlienVal) -> AlienVal)?
+  )
+
+  public class AlienTurnRunner(threadName: String = \"" app-name "-turn-worker\") : AutoCloseable {
+    private class TurnJob(val block: () -> Any?) {
+      var done: Boolean = false
+      var resultVal: Any? = null
+      var resultErr: Throwable? = null
+    }
+    private val lock = Any()
+    private val queue = java.util.ArrayDeque<TurnJob>()
+    private var closed: Boolean = false
+    private val worker: Thread
+
+    init {
+      val run = Runnable {
+        while (true) {
+          val job: TurnJob
+          synchronized(lock) {
+            while (queue.isEmpty() && !closed) { (lock as Object).wait() }
+            if (closed && queue.isEmpty()) return@Runnable
+            job = queue.removeFirst()
+          }
+          var v: Any? = null; var err: Throwable? = null
+          try { v = job.block() } catch (t: Throwable) { err = t }
+          synchronized(job) {
+            job.resultVal = v; job.resultErr = err; job.done = true
+            (job as Object).notifyAll()
+          }
+        }
+      }
+      worker = Thread(null, run, threadName, 8L * 1024L * 1024L)
+      worker.isDaemon = true
+      worker.start()
+    }
+
+    @Suppress(\"UNCHECKED_CAST\")
+    public fun <T> runSync(block: () -> T): T {
+      if (Thread.currentThread() === worker) return block()
+      val job = TurnJob { block() }
+      synchronized(lock) {
+        if (closed) throw AlienTrap(AmStatus.ERR_UNAVAILABLE)
+        queue.addLast(job)
+        (lock as Object).notifyAll()
+      }
+      synchronized(job) {
+        while (!job.done) { (job as Object).wait() }
+        val err = job.resultErr
+        if (err != null) throw err
+        return job.resultVal as T
+      }
+    }
+
+    public override fun close() {
+      synchronized(lock) { closed = true; (lock as Object).notifyAll() }
+      try { worker.join(2000L) } catch (_: InterruptedException) {}
+    }
+  }
+"))
+
+  ;; Emit Layer A persistent wire-ID routing structures and reconciliation logic.
+  (def- kt-wire-routing () -> str
+    "
+  public class WireNode(
+    public val wireId: Long,
+    public val vnode: AlienVNode,
+    public val effectiveKey: Long,
+    public val nativeKind: ByteArray?,
+    public var lastHostRev: Long,
+    public var scrollGen: Long,
+    public var lastSampleSeq: Long,
+    public var scrollY: Long,
+    public var maxScroll: Long,
+    public var jumpSeq: Long,
+    public val children: List<WireNode>,
+    public val rowChildren: List<WireNode>
+  ) {
+    public val kind: Int get() = vnode.kind
+    public val fieldId: Long get() = vnode.fieldId
+    public val listId: Long get() = vnode.listId
+    public fun boundHandler(evKind: Int): Long {
+      for (b in vnode.binds) if (b.evKind == evKind) return b.handlerId
+      return 0L
+    }
+  }
+
+  public class LazyWinOut(
+    public val firstIdx: Long, public val endIdx: Long,
+    public val clampedScroll: Long, public val maxScroll: Long,
+    public val stagedJumpSeq: Long, public val genBumped: Boolean
+  )
+
+  public fun lazyComputeWindow(
+    total: Long, itemH: Int, vpH: Int, scaleQ4: Int, baseOv: Int, maxOv: Int,
+    reqJumpSeq: Long, reqJumpTarget: Long, commEff: Long, commMaxScroll: Long,
+    commJumpSeq: Long, velocity: Int
+  ): LazyWinOut {
+    val content = total * itemH.toLong()
+    val vh = if (vpH < 0) 0L else vpH.toLong()
+    val maxSc = (content - vh).coerceAtLeast(0L)
+    var genBump = false; val eff: Long; val jseq: Long
+    if (reqJumpSeq > commJumpSeq) {
+      eff = reqJumpTarget.coerceIn(0L, maxSc); jseq = reqJumpSeq; genBump = true
+    } else { eff = commEff; jseq = commJumpSeq }
+    val clamped = eff.coerceIn(0L, maxSc)
+    if (!genBump && (clamped < eff || maxSc < commMaxScroll)) genBump = true
+    if (total == 0L || vh == 0L || itemH <= 0) return LazyWinOut(0L, 0L, clamped, maxSc, jseq, genBump)
+    val ih = itemH.toLong()
+    val visFirst = clamped / ih
+    val visEnd = ((clamped + vh + ih - 1L) / ih).coerceAtMost(total)
+    val span = if (scaleQ4 <= 0) 0L else (2097152L * 256L) / scaleQ4.toLong()
+    val maxRows = (span / ih).coerceIn(0L, 256L)
+    val worst = ((((vh - 1L) / ih) + 2L)).coerceAtMost(total)
+    if (worst > maxRows) throw AlienTrap(AmStatus.ERR_VIEWPORT_ROWS)
+    val rem = maxRows - (visEnd - visFirst)
+    if (rem < 0L) throw AlienTrap(AmStatus.ERR_VIEWPORT_ROWS)
+    val vel = if (velocity < 0) -velocity.toLong() else velocity.toLong()
+    val ov = baseOv.toLong() + (vel / 256L).coerceIn(0L, maxOv.toLong())
+    val ovTop = ov.coerceAtMost(visFirst).coerceAtMost(rem / 2L)
+    val ovBot = ov.coerceAtMost(total - visEnd).coerceAtMost(rem - ovTop)
+    return LazyWinOut(visFirst - ovTop, visEnd + ovBot, clamped, maxSc, jseq, genBump)
+  }
+
+  public class WireScreen(
+    public val screenId: Long,
+    public val presKind: Int,
+    public val title: ByteArray,
+    public val root: WireNode
+  )
+
+  public class WireTree(
+    public val mainRoot: WireNode?,
+    public val screens: List<WireScreen>,
+    public val byId: Map<Long, WireNode>,
+    public val nextWireId: Long
+  )
+
+  private fun vnodeNativeKind(vn: AlienVNode): ByteArray? {
+    if (vn.kind != 12) return null
+    for (pr in vn.props) if (pr.propId == 108 && pr.isStr) return pr.strVal?.raw
+    return null
+  }
+
+  private fun wireIdentEq(a: WireNode, bKind: Int, bKey: Long, bField: Long, bList: Long, bNat: ByteArray?): Boolean {
+    if (a.kind != bKind || a.effectiveKey != bKey) return false
+    if (bKind == 6 && a.fieldId != bField) return false
+    if (bKind == 9 && a.listId != bList) return false
+    if (bKind == 12) {
+      val an = a.nativeKind
+      if (an == null || bNat == null) return an == null && bNat == null
+      if (!an.contentEquals(bNat)) return false
+    }
+    return true
+  }
+")
+
+  ;; Emit exact C11 1D flex solver and cross-axis line helpers (am_layout.c parity).
+  (def- kt-wire-flex () -> str
+    "
+  internal class LayNode(val vn: AlienVNode, val kids: List<LayNode>) {
+    var bw: Int = 0; var iw: Int = 0; var w: Int = 0
+    var bh: Int = 0; var ih: Int = 0; var h: Int = 0
+    var wrapLine: Int = 0; var contentH: Long = 0L
+  }
+
+  internal fun layCheckQ4(v: Long): Int {
+    if (v < 0L || v > 536870911L) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+    return v.toInt()
+  }
+
+  internal fun layCheckXY(x: Long, y: Long) {
+    if (x < -536870912L || x > 536870911L || y < -536870912L || y > 536870911L) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+  }
+
+  internal fun rootAvailRect(vp: ViewportState, profile: Int, presKind: Int): Pair<Int, Int> {
+    val w3 = (profile == 1) || (profile == 2 && vp.hasNonzeroInsets())
+    val x64 = if (w3) kotlin.math.min(vp.w.toLong(), vp.safeLeft.toLong()) else 0L
+    val y64 = if (w3) kotlin.math.min(vp.h.toLong(), vp.safeTop.toLong()) else vp.safeTop.toLong()
+    val rw = if (w3) (vp.w.toLong() - x64 - vp.safeRight.toLong()).coerceIn(0L, 536870911L).toInt() else vp.w
+    if (profile == 2 && presKind == 2) {
+      return Pair(rw, (vp.h.toLong() - y64 - 864L).coerceIn(0L, 536870911L).toInt())
+    }
+    val bot64 = if (w3) kotlin.math.max(vp.safeBot.toLong(), vp.keyboardBot.toLong()) else vp.safeBot.toLong()
+    return Pair(rw, (vp.h.toLong() - y64 - bot64).coerceIn(0L, 536870911L).toInt())
+  }
+
+  internal fun measureTextQ4(vn: AlienVNode): Pair<Long, Long> {
+    var fs = 224; var tlen = 0L; var phLen = 0L
+    for (p in vn.props) {
+      if (p.propId == 3 && !p.isStr) fs = p.i32Val
+      else if (p.propId == 100 && p.isStr) tlen = (p.strVal?.size ?: 0).toLong()
+      else if (p.propId == 101 && p.isStr) phLen = (p.strVal?.size ?: 0).toLong()
+    }
+    if (tlen == 0L && vn.kind == 6 && phLen > 0L) tlen = phLen
+    val wq4 = kotlin.math.max(16L, (tlen * fs.toLong() * 6L) / 10L).coerceAtMost(536870911L)
+    val hq4 = (if (fs > 0) (fs * 12 / 10) else 224).toLong()
+    return Pair(wq4, hq4)
+  }
+
+  internal fun layCrossSize(ps: AmLayoutStyle, cs: AmLayoutStyle, fixed: Int, intr: Int, inner: Int, mn: Int, mxIn: Int): Int {
+    val mx = if (mxIn < mn) mn else mxIn
+    if (fixed >= 0) return fixed.coerceIn(mn, mx)
+    val al = if (cs.alignSelf != 255) cs.alignSelf else ps.alignItems
+    if (al == 3) return inner.coerceIn(mn, mx)
+    return kotlin.math.min(intr, inner).coerceIn(mn, mx)
+  }
+
+  internal fun layCrossPos(ps: AmLayoutStyle, cs: AmLayoutStyle, inner: Long, size: Long): Long {
+    val al = if (cs.alignSelf != 255) cs.alignSelf else ps.alignItems
+    return when (al) { 1 -> java.lang.Math.floorDiv(inner - size, 2L); 2 -> inner - size; else -> 0L }
+  }
+")
+
+  ;; Emit exact C11 flex justify position and wrapped line placement helpers.
+  (def- kt-wire-pos () -> str
+    "
+  internal fun layFlexPositions(sizes: LongArray, inner: Long, gap: Long, justify: Int): LongArray {
+    val n = sizes.size; val out = LongArray(n); if (n == 0) return out
+    var used = gap * (n - 1).toLong(); for (v in sizes) used += v; val left = (inner - used).coerceAtLeast(0L)
+    var pos = when (justify) { 1 -> left / 2L; 2 -> left; else -> 0L }
+    if (justify == 3 && n >= 2 && left > 0L) {
+      val slot = left / (n - 1).toLong(); val r = left % (n - 1).toLong()
+      for (i in 0 until n) { out[i] = pos; pos += sizes[i] + gap + slot + (if (i.toLong() < r) 1L else 0L) }; return out
+    }
+    if (justify == 4 && left > 0L) {
+      val slot = left / n.toLong(); val r = left % n.toLong(); pos = (slot + (if (0L < r) 1L else 0L)) / 2L
+      for (i in 0 until n) {
+        val si = slot + (if (i.toLong() < r) 1L else 0L); out[i] = pos
+        if (i + 1 < n) { val sn = slot + (if ((i + 1).toLong() < r) 1L else 0L); pos += sizes[i] + gap + (si - si / 2L) + sn / 2L }
+      }; return out
+    }
+    if (justify == 5 && left > 0L) {
+      val k = n.toLong() + 1L; val slot = left / k; val r = left % k; pos = slot + (if (0L < r) 1L else 0L)
+      for (i in 0 until n) { out[i] = pos; pos += sizes[i] + gap + slot + (if ((i + 1).toLong() < r) 1L else 0L) }; return out
+    }
+    for (i in 0 until n) { out[i] = pos; pos += sizes[i] + gap }; return out
+  }
+  internal fun layPlaceLines(ac: Int, wrap: Int, crossAvail: Long, gap: Long, lh: LongArray): Pair<LongArray, LongArray> {
+    val nl = lh.size; val pos = LongArray(nl); val sz = lh.copyOf(); if (nl == 0) return Pair(pos, sz)
+    var sum = 0L; for (v in lh) sum += v; var extra = crossAvail - (sum + gap * (nl - 1).toLong())
+    if (ac == 5 && extra > 0L) { val q = extra / nl.toLong(); val r = extra % nl.toLong(); for (l in 0 until nl) sz[l] += q + (if (l.toLong() < r) 1L else 0L); extra = 0L }
+    var start = 0L; var stepGap = gap; var rem = 0L
+    if (extra > 0L) {
+      if (ac == 1) start = extra / 2L else if (ac == 2) start = extra
+      else if (ac == 3 && nl > 1) { stepGap = gap + extra / (nl - 1).toLong(); rem = extra % (nl - 1).toLong() }
+      else if (ac == 4) { val sl = extra / nl.toLong(); start = sl / 2L; stepGap = gap + sl; rem = extra % nl.toLong() }
+    }
+    var cur = start; for (ord in 0 until nl) { val l = if (wrap == 2) (nl - 1 - ord) else ord; pos[l] = cur; cur += sz[l] + stepGap + (if (ord.toLong() < rem) 1L else 0L) }
+    return Pair(pos, sz)
+  }
+
+  internal fun flexResolve1D(base: LongArray, mn: LongArray, mx: LongArray, grow: LongArray, shrink: LongArray, inner: Long, gap: Long): IntArray {
+    val n = base.size; if (n == 0) return IntArray(0)
+    val totalGaps = gap * (n - 1).toLong()
+    val sz = LongArray(n); val fl = IntArray(n); var hyp = 0L
+    for (i in 0 until n) { sz[i] = base[i].coerceIn(mn[i], mx[i]); hyp += sz[i] }
+    val free0 = inner - hyp - totalGaps
+    val un = java.util.ArrayList<Int>(n)
+    for (i in 0 until n) {
+      if (free0 == 0L || (free0 > 0L && grow[i] <= 0L) || (free0 < 0L && shrink[i] <= 0L) || mn[i] == mx[i]) fl[i] = 1 else un.add(i)
+    }
+    var haveE = false
+    for (iter in 0 until n) {
+      if (un.isEmpty()) break
+      var rem = inner - totalGaps
+      for (i in 0 until n) if ((fl[i] and 1) != 0) rem -= sz[i]
+      for (i in un) rem -= base[i]
+      val pos = rem > 0L
+      fun wt(i: Int): Long = if (pos) (if (grow[i] > 0L) grow[i] else 0L) else (if (shrink[i] > 0L && base[i] > 0L) shrink[i] * base[i] else 0L)
+      var sumW = 0L; if (rem != 0L) for (i in un) sumW += wt(i)
+      if (rem == 0L || sumW == 0L) { for (i in un) { sz[i] = base[i].coerceIn(mn[i], mx[i]); fl[i] = 1 }; un.clear(); break }
+      val mag = kotlin.math.abs(rem); var viol = 0L; val tgts = LongArray(n)
+      for (i in un) {
+        val delta = java.math.BigInteger.valueOf(mag).multiply(java.math.BigInteger.valueOf(wt(i))).divide(java.math.BigInteger.valueOf(sumW)).toLong()
+        val tgt = if (pos) base[i] + delta else base[i] - delta
+        val cl = tgt.coerceIn(mn[i], mx[i]); tgts[i] = tgt; sz[i] = cl; viol += (cl - tgt)
+      }
+      if (viol == 0L) {
+        for (i in un) { val sk = if (pos) sz[i] < mx[i] else sz[i] > mn[i]; fl[i] = if (sk) 3 else 1; if (sk) haveE = true }
+        un.clear(); break
+      }
+      val keep = java.util.ArrayList<Int>(un.size)
+      for (i in un) { if (if (viol > 0L) sz[i] > tgts[i] else sz[i] < tgts[i]) fl[i] = 1 else keep.add(i) }
+      un.clear(); un.addAll(keep)
+    }
+    for (i in un) sz[i] = base[i].coerceIn(mn[i], mx[i])
+    if (haveE) {
+      var rem = inner - totalGaps; for (i in 0 until n) rem -= sz[i]
+      while (rem != 0L) {
+        var prog = false
+        for (i in 0 until n) {
+          if (rem == 0L) break; if ((fl[i] and 2) == 0) continue
+          if (rem > 0L && sz[i] < mx[i]) { sz[i] += 1L; rem -= 1L; prog = true }
+          else if (rem < 0L && sz[i] > mn[i]) { sz[i] -= 1L; rem += 1L; prog = true }
+        }
+        if (!prog) break
+      }
+    }
+    return IntArray(n) { i -> layCheckQ4(sz[i]) }
+  }
+")
+
+  ;; Emit exact C11 Pass 1 width layout helpers (buildLayTree, layRound1Iw, layAssignW).
+  (def- kt-wire-layout () -> str
+    "
+  internal fun buildLayTree(vn: AlienVNode): LayNode {
+    val ks = java.util.ArrayList<LayNode>()
+    if (vn.kind != 9) for (ch in vn.children) { val cv = (ch as? AlienVal.VNodeVal)?.n; if (cv != null) ks.add(buildLayTree(cv)) }
+    return LayNode(vn, ks)
+  }
+
+  internal fun layRound1Iw(nd: LayNode) {
+    val vn = nd.vn; val s = vn.style; var content = 0L
+    for (i in nd.kids.indices) {
+      val c = nd.kids[i]; layRound1Iw(c); val cw = c.iw.toLong()
+      if (vn.kind == 2) content += cw + (if (i > 0) s.gapQ4.toLong() else 0L) else if (cw > content) content = cw
+      layCheckQ4(content)
+    }
+    if (vn.kind == 4 || vn.kind == 5 || vn.kind == 6) content = measureTextQ4(vn).first
+    if (vn.kind == 10) content = 816L
+    val b = if (s.wQ4 >= 0) s.wQ4.toLong() else content + s.padLeftQ4.toLong() + s.padRightQ4.toLong()
+    nd.bw = layCheckQ4(b)
+    val mx = if (s.maxWQ4 < s.minWQ4) s.minWQ4 else s.maxWQ4
+    nd.iw = nd.bw.coerceIn(s.minWQ4, mx)
+  }
+
+  internal fun layAssignW(nd: LayNode, W: Int) {
+    val vn = nd.vn; val s = vn.style; nd.w = W
+    val inner = (W.toLong() - s.padLeftQ4.toLong() - s.padRightQ4.toLong()).coerceAtLeast(0L).toInt()
+    val cn = nd.kids.size; if (cn == 0 || vn.kind == 9) return
+    if (vn.kind == 2) {
+      val wrap = s.layoutFlags and 3
+      val base = LongArray(cn) { i -> val cs = nd.kids[i].vn.style; if (cs.flexBasisQ4 >= 0) cs.flexBasisQ4.toLong() else nd.kids[i].bw.toLong() }
+      val mn = LongArray(cn) { i -> nd.kids[i].vn.style.minWQ4.toLong() }
+      val mx = LongArray(cn) { i -> kotlin.math.max(mn[i], nd.kids[i].vn.style.maxWQ4.toLong()) }
+      val gr = LongArray(cn) { i -> nd.kids[i].vn.style.flexGrow.toLong() }
+      val sh = LongArray(cn) { i -> nd.kids[i].vn.style.flexShrink.toLong() }
+      if (wrap == 0) {
+        val ws = flexResolve1D(base, mn, mx, gr, sh, inner.toLong(), s.gapQ4.toLong())
+        for (i in 0 until cn) layAssignW(nd.kids[i], ws[i])
+      } else {
+        val ws = IntArray(cn); var lineIdx = 0; var lineStart = 0; var curW = 0L
+        for (i in 0 until cn) {
+          val bw = base[i].coerceIn(mn[i], mx[i])
+          if (i > lineStart && curW + s.gapQ4.toLong() + bw > inner.toLong()) {
+            val sub = flexResolve1D(base.copyOfRange(lineStart, i), mn.copyOfRange(lineStart, i), mx.copyOfRange(lineStart, i),
+                                    gr.copyOfRange(lineStart, i), sh.copyOfRange(lineStart, i), inner.toLong(), s.gapQ4.toLong())
+            for (k in sub.indices) ws[lineStart + k] = sub[k]
+            lineIdx += 1; lineStart = i; curW = bw
+          } else curW += (if (i > lineStart) s.gapQ4.toLong() else 0L) + bw
+          nd.kids[i].wrapLine = lineIdx
+        }
+        val sub = flexResolve1D(base.copyOfRange(lineStart, cn), mn.copyOfRange(lineStart, cn), mx.copyOfRange(lineStart, cn),
+                                gr.copyOfRange(lineStart, cn), sh.copyOfRange(lineStart, cn), inner.toLong(), s.gapQ4.toLong())
+        for (k in sub.indices) ws[lineStart + k] = sub[k]
+        for (i in 0 until cn) layAssignW(nd.kids[i], ws[i])
+      }
+      return
+    }
+    for (c in nd.kids) { val cs = c.vn.style; layAssignW(c, layCrossSize(s, cs, cs.wQ4, c.iw, inner, cs.minWQ4, cs.maxWQ4)) }
+  }
+")
+
+  ;; Emit exact C11 Pass 2 height layout helpers (layRound2Ih, layAssignH, layoutRoot, renumberWireTree).
+  (def- kt-wire-layout-b () -> str
+    "
+  internal fun layRound2Ih(nd: LayNode) {
+    val vn = nd.vn; val s = vn.style; var content = 0L
+    val col = (vn.kind == 1 || vn.kind == 8)
+    val wh = (vn.kind == 2 && (s.layoutFlags and 3) != 0 && nd.kids.isNotEmpty())
+    var curLH = 0L; var prevL = 0
+    for (i in nd.kids.indices) {
+      val c = nd.kids[i]; layRound2Ih(c); val ch = c.ih.toLong()
+      if (wh) {
+        val ln = c.wrapLine
+        if (i == 0) { prevL = ln; curLH = ch }
+        else if (ln != prevL) { content += curLH + (if (prevL > 0) s.gapQ4.toLong() else 0L); prevL = ln; curLH = ch }
+        else if (ch > curLH) curLH = ch
+      } else if (col) content += ch + (if (i > 0) s.gapQ4.toLong() else 0L)
+      else if (ch > content) content = ch
+      layCheckQ4(content)
+    }
+    if (wh) { content += curLH + (if (prevL > 0) s.gapQ4.toLong() else 0L); layCheckQ4(content) }
+    if (vn.kind == 4 || vn.kind == 5 || vn.kind == 6) content = measureTextQ4(vn).second
+    if (vn.kind == 10) content = 496L
+    val b = if (s.hQ4 >= 0) s.hQ4.toLong() else content + s.padTopQ4.toLong() + s.padBottomQ4.toLong()
+    nd.bh = layCheckQ4(b)
+    val mx = if (s.maxHQ4 < s.minHQ4) s.minHQ4 else s.maxHQ4
+    nd.ih = nd.bh.coerceIn(s.minHQ4, mx)
+  }
+
+  internal fun layAssignH(nd: LayNode, H: Int, scaleQ4: Int) {
+    val vn = nd.vn; val s = vn.style; nd.h = H
+    val iw = (nd.w.toLong() - s.padLeftQ4.toLong() - s.padRightQ4.toLong()).coerceAtLeast(0L)
+    val ih = (H.toLong() - s.padTopQ4.toLong() - s.padBottomQ4.toLong()).coerceAtLeast(0L).toInt()
+    val cn = nd.kids.size; if (vn.kind == 9) return
+    if (vn.kind == 8) {
+      var y = s.padTopQ4.toLong(); var mb = 0L
+      for (i in 0 until cn) {
+        val c = nd.kids[i]; val ch = c.ih.toLong()
+        layAssignH(c, c.ih, scaleQ4)
+        val al = if (c.vn.style.alignSelf != 255) c.vn.style.alignSelf else s.alignItems
+        val cx = s.padLeftQ4.toLong() + (if (al == 1) java.lang.Math.floorDiv(iw - c.w.toLong(), 2L) else if (al == 2) iw - c.w.toLong() else 0L)
+        layCheckXY(cx, y)
+        if (y + ch > mb) mb = y + ch
+        if (i + 1 < cn) { y += ch + s.gapQ4.toLong(); if (y > 536870911L) throw AlienTrap(AmStatus.ERR_OVERFLOW) }
+      }
+      val pads = s.padTopQ4.toLong() + s.padBottomQ4.toLong()
+      val content = if (cn == 0) pads else kotlin.math.max(mb + s.padBottomQ4.toLong(), pads)
+      layCheckQ4(content)
+      if (content * scaleQ4.toLong() > 4194304L * 256L) throw AlienTrap(AmStatus.ERR_OVERFLOW)
+      nd.contentH = content; return
+    }
+    if (cn == 0) return
+    if (vn.kind == 1 || vn.kind == 2) {
+      val vert = vn.kind == 1; val wrap = s.layoutFlags and 3; val ac = (s.layoutFlags shr 2) and 7
+      val doWrap = (wrap != 0) && (!vert || s.hQ4 >= 0)
+      if (!doWrap) {
+        if (vert) {
+          val base = LongArray(cn) { i -> val cs = nd.kids[i].vn.style; if (cs.flexBasisQ4 >= 0) cs.flexBasisQ4.toLong() else nd.kids[i].bh.toLong() }
+          val mn = LongArray(cn) { i -> nd.kids[i].vn.style.minHQ4.toLong() }; val mx = LongArray(cn) { i -> kotlin.math.max(mn[i], nd.kids[i].vn.style.maxHQ4.toLong()) }
+          val gr = LongArray(cn) { i -> nd.kids[i].vn.style.flexGrow.toLong() }; val sh = LongArray(cn) { i -> nd.kids[i].vn.style.flexShrink.toLong() }
+          val hs = flexResolve1D(base, mn, mx, gr, sh, ih.toLong(), s.gapQ4.toLong())
+          val pos = layFlexPositions(LongArray(cn) { i -> hs[i].toLong() }, ih.toLong(), s.gapQ4.toLong(), s.justify)
+          for (i in 0 until cn) { val c = nd.kids[i]; layAssignH(c, hs[i], scaleQ4); layCheckXY(s.padLeftQ4.toLong() + layCrossPos(s, c.vn.style, iw, c.w.toLong()), s.padTopQ4.toLong() + pos[i]) }
+        } else {
+          val pos = layFlexPositions(LongArray(cn) { i -> nd.kids[i].w.toLong() }, iw, s.gapQ4.toLong(), s.justify)
+          for (i in 0 until cn) { val c = nd.kids[i]; val cs = c.vn.style; val chh = layCrossSize(s, cs, cs.hQ4, c.ih, ih, cs.minHQ4, cs.maxHQ4); layAssignH(c, chh, scaleQ4); layCheckXY(s.padLeftQ4.toLong() + pos[i], s.padTopQ4.toLong() + layCrossPos(s, cs, ih.toLong(), chh.toLong())) }
+        }
+      } else if (!vert) {
+        val nl = nd.kids[cn - 1].wrapLine + 1; val lh = LongArray(nl); for (c in nd.kids) if (c.ih.toLong() > lh[c.wrapLine]) lh[c.wrapLine] = c.ih.toLong()
+        val (ly, lsz) = layPlaceLines(ac, wrap, ih.toLong(), s.gapQ4.toLong(), lh); var i = 0
+        while (i < cn) {
+          val ln = nd.kids[i].wrapLine; var j = i + 1; while (j < cn && nd.kids[j].wrapLine == ln) j++
+          val pos = layFlexPositions(LongArray(j - i) { k -> nd.kids[i + k].w.toLong() }, iw, s.gapQ4.toLong(), s.justify); val lc = lsz[ln].coerceAtMost(536870911L)
+          for (k in i until j) { val c = nd.kids[k]; val cs = c.vn.style; val chh = layCrossSize(s, cs, cs.hQ4, c.ih, lc.toInt(), cs.minHQ4, cs.maxHQ4); layAssignH(c, chh, scaleQ4); layCheckXY(s.padLeftQ4.toLong() + pos[k - i], s.padTopQ4.toLong() + ly[ln] + layCrossPos(s, cs, lc, chh.toLong())) }
+          i = j
+        }
+      } else {
+        val base = LongArray(cn) { i -> val cs = nd.kids[i].vn.style; if (cs.flexBasisQ4 >= 0) cs.flexBasisQ4.toLong() else nd.kids[i].bh.toLong() }
+        val mn = LongArray(cn) { i -> nd.kids[i].vn.style.minHQ4.toLong() }; val mx = LongArray(cn) { i -> kotlin.math.max(mn[i], nd.kids[i].vn.style.maxHQ4.toLong()) }
+        val gr = LongArray(cn) { i -> nd.kids[i].vn.style.flexGrow.toLong() }; val sh = LongArray(cn) { i -> nd.kids[i].vn.style.flexShrink.toLong() }
+        val hs = IntArray(cn); val pos = LongArray(cn); val cCol = IntArray(cn); var ncols = 0; var colStart = 0; var curH = 0L
+        for (i in 0 until cn) {
+          val bh = base[i].coerceIn(mn[i], mx[i])
+          if (i > colStart && curH + s.gapQ4.toLong() + bh > ih.toLong()) {
+            val sub = flexResolve1D(base.copyOfRange(colStart, i), mn.copyOfRange(colStart, i), mx.copyOfRange(colStart, i), gr.copyOfRange(colStart, i), sh.copyOfRange(colStart, i), ih.toLong(), s.gapQ4.toLong())
+            val ps = layFlexPositions(LongArray(sub.size) { k -> sub[k].toLong() }, ih.toLong(), s.gapQ4.toLong(), s.justify)
+            for (k in sub.indices) { hs[colStart + k] = sub[k]; pos[colStart + k] = ps[k] }
+            ncols += 1; colStart = i; curH = bh
+          } else curH += (if (i > colStart) s.gapQ4.toLong() else 0L) + bh
+          cCol[i] = ncols
+        }
+        val sub = flexResolve1D(base.copyOfRange(colStart, cn), mn.copyOfRange(colStart, cn), mx.copyOfRange(colStart, cn), gr.copyOfRange(colStart, cn), sh.copyOfRange(colStart, cn), ih.toLong(), s.gapQ4.toLong())
+        val ps = layFlexPositions(LongArray(sub.size) { k -> sub[k].toLong() }, ih.toLong(), s.gapQ4.toLong(), s.justify)
+        for (k in sub.indices) { hs[colStart + k] = sub[k]; pos[colStart + k] = ps[k] }
+        ncols += 1; val cw = LongArray(ncols); for (i in 0 until cn) if (nd.kids[i].w.toLong() > cw[cCol[i]]) cw[cCol[i]] = nd.kids[i].w.toLong()
+        val (cx, csz) = layPlaceLines(ac, wrap, iw, s.gapQ4.toLong(), cw)
+        for (i in 0 until cn) { val c = nd.kids[i]; val cs = c.vn.style; val l = cCol[i]; layAssignH(c, hs[i], scaleQ4); layCheckXY(s.padLeftQ4.toLong() + cx[l] + layCrossPos(s, cs, csz[l], c.w.toLong()), s.padTopQ4.toLong() + pos[i]) }
+      }
+      return
+    }
+    for (c in nd.kids) { val cs = c.vn.style; val chh = layCrossSize(s, cs, cs.hQ4, c.ih, ih, cs.minHQ4, cs.maxHQ4); layAssignH(c, chh, scaleQ4); layCheckXY(s.padLeftQ4.toLong() + layCrossPos(s, cs, iw, c.w.toLong()), s.padTopQ4.toLong() + layCrossPos(s, cs, ih.toLong(), chh.toLong())) }
+  }
+")
+
+  ;; Emit layoutRoot, collectOldLists, and renumberWireTree helpers.
+  (def- kt-wire-renumber () -> str
+    "
+  internal fun layoutRoot(vn: AlienVNode, W: Int, H: Int, scaleQ4: Int = 16): LayNode {
+    val nd = buildLayTree(vn); layRound1Iw(nd); layAssignW(nd, W); layRound2Ih(nd); layAssignH(nd, H, scaleQ4); return nd
+  }
+  internal fun collectOldLists(wn: WireNode, out: HashMap<Long, WireNode>) {
+    if (wn.kind == 9) out[wn.listId] = wn; for (c in wn.children) collectOldLists(c, out)
+  }
+  internal fun renumberWireTree(oldTree: WireTree): WireTree {
+    var nextId = 1L; val byId = HashMap<Long, WireNode>()
+    fun walk(wn: WireNode): WireNode {
+      if (nextId >= ROLLOVER_LIMIT) throw AlienTrap(AmStatus.ERR_EPOCH_EXHAUSTED)
+      val wid = nextId; nextId += 1L; val nk = wn.children.map { walk(it) }; val nr = wn.rowChildren.map { walk(it) }
+      val nwn = WireNode(wid, wn.vnode, wn.effectiveKey, wn.nativeKind, 0L, 0L, 0L, wn.scrollY, wn.maxScroll, wn.jumpSeq, nk, nr)
+      byId[wid] = nwn; return nwn
+    }
+    val nm = oldTree.mainRoot?.let { walk(it) }; val ns = oldTree.screens.map { WireScreen(it.screenId, it.presKind, it.title, walk(it.root)) }
+    return WireTree(nm, ns, byId, nextId)
+  }
+")
+
+  ;; Emit Layer A C-arena order helper for lazy list preparation.
+  (def- kt-wire-arena () -> str
+    "
+  internal class PreparedList(val lw: LazyWinOut, val rows: List<AlienVNode>)
+
+  internal fun collectArenaOrder(root: LayNode, out: java.util.ArrayList<LayNode>) {
+    val slots = java.util.ArrayList<LayNode>()
+    slots.add(root)
+    fun fill(node: LayNode) {
+      val base = slots.size
+      for (k in node.kids) slots.add(k)
+      for (i in 0 until node.kids.size) fill(slots[base + i])
+    }
+    fill(root)
+    out.addAll(slots)
+  }
+")
+
+  ;; Emit Layer A persistent wire-ID reconciliation builder.
+  (def- kt-wire-builder () -> str
+    "
+  private class WireBuilder(
+    private val fullReset: Boolean, startNextId: Long,
+    private val oldLists: Map<Long, WireNode>,
+    private val stagedEdits: Map<Long, Long>,
+    private val stagedScrolls: Map<Long, StagedScroll>,
+    private val stagedSvs: Map<Long, Long>,
+    private val vp: ViewportState, private val profile: Int,
+    private val hasRenderRow: Boolean,
+    private val renderRowFn: ((Long, Long) -> AlienVNode)?
+  ) {
+    var nextId: Long = if (fullReset) 1L else startNextId
+    val byId: HashMap<Long, WireNode> = HashMap()
+    private var preparedLists: Map<Long, PreparedList> = emptyMap()
+
+    private fun prepareListsInArenaOrder(roots: List<LayNode>): Map<Long, PreparedList> {
+      val arena = java.util.ArrayList<LayNode>()
+      for (rt in roots) collectArenaOrder(rt, arena)
+      val out = java.util.HashMap<Long, PreparedList>()
+      for (ln in arena) {
+        val vn = ln.vn
+        if (vn.kind != 9) continue
+        val ol = oldLists[vn.listId]
+        var sy = ol?.scrollY ?: 0L
+        val smax = ol?.maxScroll ?: 0L
+        val sjump = ol?.jumpSeq ?: 0L
+        var svel = 0
+        val ss = stagedScrolls[vn.listId]
+        if (ss != null) { sy = ss.scrollY; svel = ss.velocity }
+        val lw = lazyComputeWindow(
+          vn.lazyTotal, vn.lazyItemHQ4, ln.h, vp.scale, vn.lazyBaseOv, vn.lazyMaxOv,
+          vn.jumpSeq, vn.jumpTargetQ4, sy, smax, sjump, svel
+        )
+        if (vn.lazyTotal > 0L && !hasRenderRow) throw AlienTrap(AmStatus.ERR_NO_ROW_RENDERER)
+        val rows = java.util.ArrayList<AlienVNode>()
+        if (renderRowFn != null && lw.endIdx > lw.firstIdx) {
+          var r = lw.firstIdx
+          while (r < lw.endIdx) {
+            rows.add(renderRowFn.invoke(vn.listId, r))
+            r += 1L
+          }
+        }
+        out[vn.listId] = PreparedList(lw, rows)
+      }
+      return out
+    }
+
+    fun buildNode(lay: LayNode, old: WireNode?, effKeyOverride: Long?): WireNode {
+      val vn = lay.vn
+      val effKey = effKeyOverride ?: vn.key
+      val wid: Long = if (!fullReset && old != null) old.wireId else {
+        if (nextId >= ROLLOVER_LIMIT) throw AlienTrap(AmStatus.ERR_EPOCH_EXHAUSTED)
+        val id = nextId; nextId += 1L; id
+      }
+      var lhr = if (!fullReset && old != null) old.lastHostRev else 0L
+      if (vn.kind == 6 && !fullReset && old != null) stagedEdits[old.wireId]?.let { lhr = it }
+      val oldList = if (vn.kind == 9) oldLists[vn.listId] else null
+      var sgen = if (fullReset) 0L else (oldList?.scrollGen ?: 0L)
+      var sseq = if (fullReset) 0L else (oldList?.lastSampleSeq ?: 0L)
+      var sy = if (vn.kind == 9) (oldList?.scrollY ?: 0L) else (old?.scrollY ?: 0L)
+      var smax = if (vn.kind == 9) (oldList?.maxScroll ?: 0L) else (old?.maxScroll ?: 0L)
+      var sjump = if (vn.kind == 9) (oldList?.jumpSeq ?: 0L) else (old?.jumpSeq ?: 0L)
+      var svel = 0
+      if (vn.kind == 9) stagedScrolls[vn.listId]?.let { sy = it.scrollY; sseq = it.sampleSeq; svel = it.velocity }
+      else if (vn.kind == 8) {
+        if (old != null) stagedSvs[old.wireId]?.let { sy = it }
+        smax = kotlin.math.max(0L, lay.contentH - lay.h.toLong())
+        if (vn.jumpSeq > sjump) { sy = vn.jumpTargetQ4.coerceIn(0L, smax); sjump = vn.jumpSeq } else { sy = sy.coerceIn(0L, smax) }
+      }
+      val matched = HashSet<Long>()
+      fun findOld(pool: List<WireNode>?, k: Int, key: Long, fid: Long, lid: Long, nk: ByteArray?): WireNode? {
+        if (pool == null) return null
+        for (oc in pool) {
+          if (oc.wireId in matched) continue
+          if (wireIdentEq(oc, k, key, fid, lid, nk)) { matched.add(oc.wireId); return oc }
+        }
+        return null
+      }
+      val baseCh = java.util.ArrayList<WireNode>(lay.kids.size)
+      for (cl in lay.kids) {
+        val cv = cl.vn
+        val oc = findOld(old?.children, cv.kind, cv.key, cv.fieldId, cv.listId, vnodeNativeKind(cv))
+        baseCh.add(buildNode(cl, oc, null))
+      }
+      val rowCh = java.util.ArrayList<WireNode>()
+      if (vn.kind == 9) {
+        val pl = preparedLists[vn.listId]
+        if (pl != null) {
+          val lw = pl.lw
+          sy = lw.clampedScroll; smax = lw.maxScroll; sjump = lw.stagedJumpSeq
+          val remount = (oldList != null) && (old == null)
+          val bumped = lw.genBumped || remount || sseq >= ROLLOVER_LIMIT
+          if (fullReset) { sgen = 0L; sseq = 0L }
+          else if (bumped) { sgen += 1L; sseq = 0L }
+          for (off in pl.rows.indices) {
+            layCheckQ4(off.toLong() * vn.lazyItemHQ4.toLong())
+            val r = lw.firstIdx + off.toLong()
+            val rvn = pl.rows[off]
+            val oc = findOld(old?.rowChildren, rvn.kind, r, rvn.fieldId, rvn.listId, vnodeNativeKind(rvn))
+            val rlay = layoutRoot(rvn, lay.w, vn.lazyItemHQ4, vp.scale)
+            rowCh.add(buildNode(rlay, oc, r))
+          }
+        }
+      }
+      val wn = WireNode(wid, vn, effKey, vnodeNativeKind(vn), lhr, sgen, sseq, sy, smax, sjump, baseCh, rowCh)
+      byId[wid] = wn
+      return wn
+    }
+
+    fun reconcile(vt: ValidatedViewTree, oldTree: WireTree?): WireTree {
+      val mainOld = if (oldTree?.mainRoot != null && vt.mainRoot != null &&
+        wireIdentEq(oldTree.mainRoot, vt.mainRoot.kind, vt.mainRoot.key, vt.mainRoot.fieldId, vt.mainRoot.listId, vnodeNativeKind(vt.mainRoot))) {
+        oldTree.mainRoot
+      } else null
+      val mainRect = rootAvailRect(vp, profile, 0)
+      val mainLay = if (vt.mainRoot != null) layoutRoot(vt.mainRoot, mainRect.first, mainRect.second, vp.scale) else null
+      val scLays = java.util.ArrayList<LayNode>(vt.screens.size)
+      for (sc in vt.screens) {
+        val scRect = rootAvailRect(vp, profile, sc.presKind)
+        scLays.add(layoutRoot(sc.root, scRect.first, scRect.second, vp.scale))
+      }
+      val allRoots = java.util.ArrayList<LayNode>(1 + scLays.size)
+      if (mainLay != null) allRoots.add(mainLay)
+      allRoots.addAll(scLays)
+      preparedLists = prepareListsInArenaOrder(allRoots)
+      val newMain = if (mainLay != null) buildNode(mainLay, mainOld, null) else null
+      val newScreens = java.util.ArrayList<WireScreen>(vt.screens.size)
+      for (idx in vt.screens.indices) {
+        val sc = vt.screens[idx]
+        var scOld: WireNode? = null
+        if (oldTree != null) {
+          for (osc in oldTree.screens) {
+            if (osc.screenId == sc.screenId) {
+              if (wireIdentEq(osc.root, sc.root.kind, sc.root.key, sc.root.fieldId, sc.root.listId, vnodeNativeKind(sc.root))) scOld = osc.root
+              break
+            }
+          }
+        }
+        newScreens.add(WireScreen(sc.screenId, sc.presKind, sc.title, buildNode(scLays[idx], scOld, null)))
+      }
+      return WireTree(newMain, newScreens, byId, nextId)
+    }
+  }
+")
+
+  ;; Emit Layer A HeadlessSession data structures, constructor, and viewport/insets/update helpers.
+  (def- kt-wire-session-a () -> str
+    "
+  public class SampleReq(public val listId: Long, public val rowIndices: LongArray)
+  public class SampledRow(public val idx: Long, public val rc: Int, public val vnode: AlienVNode?)
+  public class SampledList(public val listId: Long, public val rows: List<SampledRow>)
+  public class TurnOutput(
+    public val status: Int,
+    public val viewEpoch: Long,
+    public val codeEpoch: Long,
+    public val amstBytes: ByteArray,
+    public val effects: List<IssuedEffect>,
+    public val wireTree: WireTree?,
+    public val sampledLists: List<SampledList>
+  )
+  internal class StagedScroll(var scrollY: Long, var velocity: Int, var sampleSeq: Long, var originGen: Long)
+
+  public class ViewportState(
+    public var measureEnvGen: Long = 0L, public var scale: Int = 16,
+    public var w: Int = 0, public var h: Int = 0,
+    public var safeTop: Int = 0, public var safeBot: Int = 0,
+    public var safeLeft: Int = 0, public var safeRight: Int = 0, public var keyboardBot: Int = 0
+  ) {
+    public fun copy(): ViewportState = ViewportState(measureEnvGen, scale, w, h, safeTop, safeBot, safeLeft, safeRight, keyboardBot)
+    public fun hasNonzeroInsets(): Boolean = safeLeft != 0 || safeRight != 0 || keyboardBot != 0
+  }
+
+  public class HeadlessSession(
+    public val cb: KernelCallbacks,
+    public val profile: Int,
+    public val hostPolicyMask: Long,
+    public val runner: AlienTurnRunner = AlienTurnRunner()
+  ) : AutoCloseable {
+    public var committedState: AlienVal = AlienVal.NilVal
+      private set
+    public var committedViewTree: ValidatedViewTree = ValidatedViewTree(null, emptyList(), 0)
+      private set
+    public var hasTree: Boolean = false
+      private set
+    public var committedViewEpoch: Long = 0L
+      private set
+    public var nextViewEpoch: Long = 1L
+      private set
+    public var committedCodeEpoch: Long = 1L
+      private set
+    public var committedFrameSeq: Long = 0L
+      private set
+    public var nextEffectId: Long = 1L
+      private set
+    public val pendingAsync: LinkedHashSet<PendingAsyncKey> = LinkedHashSet()
+    public var vp: ViewportState = ViewportState()
+      private set
+    public var wireTree: WireTree? = null
+      private set
+    private var hasMismatch: Boolean = false
+    private var lastMismatchEpoch: Long = 0L
+    private var lastMismatchSeq: Long = 0L
+    public val effectiveCapMask: Long = cb.capMask and hostPolicyMask
+
+    init {
+      if ((cb.capMask and hostPolicyMask.inv()) != 0L) throw AlienTrap(AmStatus.ERR_CAP_DENIED)
+      runner.runSync {
+        val ctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val st = cb.entryInit(ctx)
+        amStateConforms(ctx, st, cb.schemaDesc)
+        committedState = st
+      }
+    }
+
+    public fun encodeCommittedAmst(): ByteArray = runner.runSync {
+      try {
+        val ctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
+        amstEncode(ctx, committedState, cb.schemaDesc)
+      } catch (_: AlienTrap) { ByteArray(0) }
+    }
+
+    private fun admitViewport(vpSt: ViewportState, r: AmEvRec) {
+      val gen = r.auxSeq
+      if (gen == 0L || gen >= ROLLOVER_LIMIT) throw AlienTrap(AmStatus.ERR_MEASURE_ENV)
+      val sc = r.arg0.toInt()
+      if (gen < vpSt.measureEnvGen || (sc != vpSt.scale && gen <= vpSt.measureEnvGen)) {
+        throw AlienTrap(AmStatus.ERR_MEASURE_ENV)
+      }
+      vpSt.scale = sc; vpSt.w = r.arg1; vpSt.h = r.arg2
+      vpSt.safeTop = r.arg3; vpSt.safeBot = r.arg4; vpSt.measureEnvGen = gen
+    }
+
+    private fun admitInsets(vpSt: ViewportState, vpR: AmEvRec, inR: AmEvRec) {
+      val gen = vpR.auxSeq
+      if (gen == 0L || gen >= ROLLOVER_LIMIT || gen < vpSt.measureEnvGen) throw AlienTrap(AmStatus.ERR_MEASURE_ENV)
+      if (inR.auxSeq != gen || inR.timestampMs != vpR.timestampMs) throw AlienTrap(AmStatus.ERR_INVALID)
+      val sc = vpR.arg0.toInt()
+      if (hasTree && gen == vpSt.measureEnvGen) {
+        if (sc != vpSt.scale || vpR.arg1 != vpSt.w || vpR.arg2 != vpSt.h || vpR.arg3 != vpSt.safeTop ||
+          vpR.arg4 != vpSt.safeBot || inR.arg1 != vpSt.safeLeft || inR.arg2 != vpSt.safeRight || inR.arg3 != vpSt.keyboardBot) {
+          throw AlienTrap(AmStatus.ERR_MEASURE_ENV)
+        }
+      }
+      vpSt.scale = sc; vpSt.w = vpR.arg1; vpSt.h = vpR.arg2; vpSt.safeTop = vpR.arg3; vpSt.safeBot = vpR.arg4
+      vpSt.safeLeft = inR.arg1; vpSt.safeRight = inR.arg2; vpSt.keyboardBot = inR.arg3; vpSt.measureEnvGen = gen
+    }
+
+    private fun runUpdate(
+      ctx: ExecCtx, r: AmEvRec, curState: AlienVal,
+      idBox: EffectIdBox, stagedPending: MutableSet<PendingAsyncKey>, batch: AmefBatchState
+    ): AlienVal {
+      if (!profileEventAdmitted(profile, r.kind)) throw AlienTrap(AmStatus.ERR_INVALID)
+      val f7: AlienVal = if (r.kind == 4 || r.kind == 9 || r.kind == 14 || r.kind == 18) mkStr(ctx, r.str, true) else AlienVal.NilVal
+      val evFs = arrayOf<AlienVal>(
+        AlienVal.IntVal(r.targetNodeId), AlienVal.IntVal(r.handlerId), AlienVal.IntVal(r.arg0),
+        AlienVal.IntVal(r.arg1U), AlienVal.IntVal(r.arg2.toLong()), AlienVal.IntVal(r.arg3U),
+        AlienVal.IntVal(r.arg4U), f7
+      )
+      val ev = mkStruct(ctx, (EVENT_TYPE_ID shl 16) or r.kind.toLong(), evFs)
+      val res = cb.entryUpdate(ctx, curState, ev)
+      val pr = (res as? AlienVal.PairVal)?.p ?: throw AlienTrap(AmStatus.ERR_INVALID)
+      collectEffects(ctx, pr.cdr, idBox, stagedPending, batch)
+      amStateConforms(ctx, pr.car, cb.schemaDesc)
+      return pr.car
+    }
+")
+
+  ;; Emit Layer A HeadlessSession row sampling, processEvent, and stepAmev.
+  (def- kt-wire-session-b () -> str
+    "
+    private fun sampleRequestedRows(reqs: List<SampleReq>, state: AlienVal): List<SampledList> {
+      val lc = if (reqs.size > 16) 16 else reqs.size
+      val out = java.util.ArrayList<SampledList>(lc)
+      var i = 0
+      while (i < lc) {
+        val rq = reqs[i]
+        val rc = if (rq.rowIndices.size > 64) 64 else rq.rowIndices.size
+        val rows = java.util.ArrayList<SampledRow>(rc)
+        var j = 0
+        while (j < rc) {
+          val ri = rq.rowIndices[j]
+          val rfn = cb.entryRenderRow
+          if (rfn == null) {
+            rows.add(SampledRow(ri, AmStatus.ERR_NO_ROW_RENDERER, null))
+          } else {
+            try {
+              val rctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
+              val rv = rfn(rctx, state, AlienVal.IntVal(rq.listId), AlienVal.IntVal(ri))
+              if (rv !is AlienVal.VNodeVal) throw AlienTrap(AmStatus.ERR_INVALID)
+              val rvt = validateViewTree(rctx, rv, true, false)
+              rows.add(SampledRow(ri, AmStatus.OK, rvt.mainRoot))
+            } catch (t: AlienTrap) { rows.add(SampledRow(ri, t.code, null)) }
+          }
+          j += 1
+        }
+        out.add(SampledList(rq.listId, rows))
+        i += 1
+      }
+      return out
+    }
+
+    private fun renderWireRow(ctx: ExecCtx, state: AlienVal, listId: Long, rowIdx: Long): AlienVNode {
+      val rfn = cb.entryRenderRow ?: throw AlienTrap(AmStatus.ERR_NO_ROW_RENDERER)
+      val rv = rfn(ctx, state, AlienVal.IntVal(listId), AlienVal.IntVal(rowIdx))
+      if (rv !is AlienVal.VNodeVal) throw AlienTrap(AmStatus.ERR_INVALID)
+      val rvt = validateViewTree(ctx, rv, true, false)
+      return rvt.mainRoot ?: throw AlienTrap(AmStatus.ERR_INVALID)
+    }
+
+    private fun gatherOldLists(): HashMap<Long, WireNode> {
+      val out = HashMap<Long, WireNode>()
+      wireTree?.mainRoot?.let { collectOldLists(it, out) }
+      wireTree?.screens?.forEach { collectOldLists(it.root, out) }
+      return out
+    }
+
+    private fun recoveryReset(reqs: List<SampleReq>, isMismatch: Boolean, mEpoch: Long, mSeq: Long): TurnOutput {
+      if (nextViewEpoch >= ROLLOVER_LIMIT) return failOutput(AmStatus.ERR_EPOCH_EXHAUSTED, reqs)
+      val wt = wireTree ?: return failOutput(AmStatus.ERR_INVALID, reqs)
+      val newWire = renumberWireTree(wt)
+      wireTree = newWire
+      committedViewEpoch = nextViewEpoch; nextViewEpoch += 1L; committedFrameSeq = 1L
+      hasMismatch = isMismatch; lastMismatchEpoch = mEpoch; lastMismatchSeq = mSeq
+      return TurnOutput(AmStatus.OK, committedViewEpoch, committedCodeEpoch, encodeCommittedAmst(), emptyList(), newWire, sampleRequestedRows(reqs, committedState))
+    }
+
+    private fun failOutput(code: Int, reqs: List<SampleReq>): TurnOutput =
+      TurnOutput(code, committedViewEpoch, committedCodeEpoch, ByteArray(0), emptyList(), wireTree, sampleRequestedRows(reqs, committedState))
+
+    public fun stepAmev(amevBytes: ByteArray, sampleReqs: List<SampleReq> = emptyList()): TurnOutput = runner.runSync {
+      try {
+        val dec = amAmevDecodeProfile(profile, amevBytes)
+        val hdr = dec.hdr; val recs = dec.recs
+        val reqReset = (hdr.flags and 1) != 0; val quar = (hdr.flags and 2) != 0
+        val inSync = hdr.viewEpoch == committedViewEpoch && hdr.lastAppliedFrameSeq == committedFrameSeq
+        var hasVp = false; var hasIns = false; var hasDl = false
+        for (r in recs) {
+          if (r.kind == 1) hasVp = true else if (r.kind == 13) hasIns = true
+          else if (r.kind == 14 || r.kind == 19) hasDl = true
+        }
+        if (hasDl && (hdr.eventCount != 1 || hdr.flags != 0 || !hasTree || !inSync || recs[0].arg3U != committedCodeEpoch)) {
+          return@runSync failOutput(AmStatus.ERR_INVALID, sampleReqs)
+        }
+        val pairReq = (profile == 1 && (!hasTree || hasVp || hasIns)) || (profile == 2 && hasIns)
+        if (pairReq && (quar || hdr.eventCount != 2 || recs[0].kind != 1 || recs[1].kind != 13 ||
+            recs[0].auxSeq != recs[1].auxSeq || recs[0].timestampMs != recs[1].timestampMs)) {
+          return@runSync failOutput(AmStatus.ERR_INVALID, sampleReqs)
+        }
+        if (quar) {
+          if (hdr.eventCount != 1) return@runSync failOutput(AmStatus.ERR_INVALID, sampleReqs)
+          val r = recs[0]; val key = PendingAsyncKey(r.kind, r.arg1U)
+          if ((r.kind != 8 && r.kind != 9) || r.arg3U != committedCodeEpoch || !pendingAsync.contains(key)) {
+            return@runSync failOutput(AmStatus.ERR_INVALID, sampleReqs)
+          }
+          pendingAsync.remove(key)
+          val amst = if (hasTree) encodeCommittedAmst() else ByteArray(0)
+          return@runSync TurnOutput(AmStatus.OK, committedViewEpoch, committedCodeEpoch, amst, emptyList(), wireTree, sampleRequestedRows(sampleReqs, committedState))
+        }
+        if (reqReset && inSync && hdr.eventCount == 0 && hasTree) {
+          return@runSync recoveryReset(sampleReqs, false, 0L, 0L)
+        }
+        if (!inSync && hasTree && !(reqReset && hasVp)) {
+          if (hasMismatch && lastMismatchEpoch == hdr.viewEpoch && lastMismatchSeq == hdr.lastAppliedFrameSeq) {
+            return@runSync TurnOutput(AmStatus.OK, committedViewEpoch, committedCodeEpoch, encodeCommittedAmst(), emptyList(), wireTree, sampleRequestedRows(sampleReqs, committedState))
+          }
+          return@runSync recoveryReset(sampleReqs, true, hdr.viewEpoch, hdr.lastAppliedFrameSeq)
+        }
+        val ctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val allowUi = inSync || !hasTree
+        val stagedVp = vp.copy(); val stagedPending = LinkedHashSet(pendingAsync)
+        val idBox = EffectIdBox(nextEffectId); val batch = AmefBatchState()
+        val stagedEdits = HashMap<Long, Long>(); val stagedScrolls = HashMap<Long, StagedScroll>(); val stagedSvs = HashMap<Long, Long>()
+        var state = committedState
+        if (pairReq) {
+          admitInsets(stagedVp, recs[0], recs[1])
+          state = runUpdate(ctx, recs[1], state, idBox, stagedPending, batch)
+        } else {
+          for (r in recs) {
+            state = processEvent(ctx, r, allowUi, state, stagedVp, idBox, stagedPending, batch, stagedEdits, stagedScrolls, stagedSvs)
+          }
+        }
+        val vt = validateViewTree(ctx, cb.entryView(ctx, state), false, stagedVp.hasNonzeroInsets())
+        val fullReset = !hasTree || reqReset
+        if (fullReset && nextViewEpoch >= ROLLOVER_LIMIT) throw AlienTrap(AmStatus.ERR_EPOCH_EXHAUSTED)
+        val wb = WireBuilder(fullReset, wireTree?.nextWireId ?: 1L, gatherOldLists(), stagedEdits, stagedScrolls, stagedSvs, stagedVp, profile, cb.entryRenderRow != null) { lid, ri ->
+          renderWireRow(ctx, state, lid, ri)
+        }
+        val newWire = wb.reconcile(vt, wireTree)
+        committedState = state; committedViewTree = vt; wireTree = newWire; vp = stagedVp
+        pendingAsync.clear(); pendingAsync.addAll(stagedPending); nextEffectId = idBox.nextId
+        hasMismatch = false
+        if (fullReset) { committedViewEpoch = nextViewEpoch; nextViewEpoch += 1L; committedFrameSeq = 1L }
+        else { committedFrameSeq += 1L }
+        hasTree = true
+        TurnOutput(AmStatus.OK, committedViewEpoch, committedCodeEpoch, encodeCommittedAmst(), batch.effects, newWire, sampleRequestedRows(sampleReqs, committedState))
+      } catch (t: AlienTrap) { failOutput(t.code, sampleReqs) }
+    }
+")
+
+  ;; Emit HeadlessSession processEvent and atomic migrateFromSnapshot.
+  (def- kt-wire-session-c () -> str
+    "
+    private fun processEvent(
+      ctx: ExecCtx, r: AmEvRec, allowUi: Boolean, curState: AlienVal, stagedVp: ViewportState,
+      idBox: EffectIdBox, stagedPending: MutableSet<PendingAsyncKey>, batch: AmefBatchState,
+      stagedEdits: MutableMap<Long, Long>, stagedScrolls: MutableMap<Long, StagedScroll>, stagedSvs: MutableMap<Long, Long>
+    ): AlienVal {
+      when (r.kind) {
+        1 -> { admitViewport(stagedVp, r); return curState }
+        13 -> throw AlienTrap(AmStatus.ERR_INVALID)
+        14, 19 -> {
+          if (!hasTree || !allowUi || r.arg3U != committedCodeEpoch) throw AlienTrap(AmStatus.ERR_INVALID)
+          return runUpdate(ctx, r, curState, idBox, stagedPending, batch)
+        }
+        8, 9 -> {
+          val key = PendingAsyncKey(r.kind, r.arg1U)
+          if (r.arg3U != committedCodeEpoch || !pendingAsync.contains(key) || !stagedPending.remove(key)) return curState
+          return runUpdate(ctx, r, curState, idBox, stagedPending, batch)
+        }
+      }
+      if (!allowUi || r.arg3U != committedViewEpoch) return curState
+      if (r.kind == 7) return runUpdate(ctx, r, curState, idBox, stagedPending, batch)
+      if (!hasTree) return curState
+      val wn = wireTree?.byId?.get(r.targetNodeId) ?: return curState
+      val bound = wn.boundHandler(r.kind)
+      val fire = bound != 0L && bound == r.handlerId
+      return when (r.kind) {
+        4 -> {
+          if (wn.kind != 6 || !fire) return curState
+          val rev = r.arg1U; val prevRev = stagedEdits[wn.wireId] ?: wn.lastHostRev
+          if (rev == 0L || rev >= ROLLOVER_LIMIT || (rev and 1L) != 0L || rev <= prevRev) return curState
+          mkStr(ctx, r.str, true)
+          stagedEdits[wn.wireId] = rev
+          runUpdate(ctx, r, curState, idBox, stagedPending, batch)
+        }
+        6 -> {
+          if (wn.kind == 9) {
+            if (r.arg4U != wn.scrollGen) return curState
+            val ss = stagedScrolls[wn.listId]; val last = ss?.sampleSeq ?: wn.lastSampleSeq
+            if (r.auxSeq <= last) return curState
+            stagedScrolls[wn.listId] = StagedScroll(r.arg0, r.arg2, r.auxSeq, r.arg4U)
+            if (fire) runUpdate(ctx, r, curState, idBox, stagedPending, batch) else curState
+          } else if (wn.kind == 8) {
+            stagedSvs[wn.wireId] = r.arg0
+            if (fire) runUpdate(ctx, r, curState, idBox, stagedPending, batch) else curState
+          } else curState
+        }
+        12 -> if ((wn.kind == 8 || wn.kind == 9) && fire) runUpdate(ctx, r, curState, idBox, stagedPending, batch) else curState
+        18 -> if (wn.kind == 12 && fire) runUpdate(ctx, r, curState, idBox, stagedPending, batch) else curState
+        else -> if (fire) runUpdate(ctx, r, curState, idBox, stagedPending, batch) else curState
+      }
+    }
+
+    public fun migrateFromSnapshot(amstBytes: ByteArray, sampleReqs: List<SampleReq> = emptyList()): TurnOutput = runner.runSync {
+      try {
+        if (committedCodeEpoch >= ROLLOVER_LIMIT || nextViewEpoch >= ROLLOVER_LIMIT) {
+          return@runSync failOutput(AmStatus.ERR_EPOCH_EXHAUSTED, sampleReqs)
+        }
+        if (!hasTree) return@runSync failOutput(AmStatus.ERR_INVALID, sampleReqs)
+        val ctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val hdr = amstHeader(amstBytes)
+        val stagedState: AlienVal = if (hdr.desc.contentEquals(cb.schemaDesc)) {
+          val st = amstDecodeDirect(ctx, amstBytes, cb.schemaDesc)
+          amStateConforms(ctx, st, cb.schemaDesc); st
+        } else {
+          val mfn = cb.entryMigrate ?: return@runSync failOutput(AmStatus.ERR_SCHEMA_MISMATCH, sampleReqs)
+          val amstVal = amstDecodeAmstVal(ctx, amstBytes)
+          val hexStr = mkStr(ctx, u64ToHexLower(hdr.schemaHash).toByteArray(Charsets.UTF_8), false)
+          val ns = mfn(ctx, amstVal, hexStr)
+          amStateConforms(ctx, ns, cb.schemaDesc); ns
+        }
+        val vt = validateViewTree(ctx, cb.entryView(ctx, stagedState), false, vp.hasNonzeroInsets())
+        val wb = WireBuilder(true, 1L, gatherOldLists(), emptyMap(), emptyMap(), emptyMap(), vp, profile, cb.entryRenderRow != null) { lid, ri ->
+          renderWireRow(ctx, stagedState, lid, ri)
+        }
+        val newWire = wb.reconcile(vt, wireTree)
+        committedState = stagedState; committedViewTree = vt; wireTree = newWire
+        committedViewEpoch = nextViewEpoch; nextViewEpoch += 1L
+        committedCodeEpoch += 1L; committedFrameSeq = 1L; hasTree = true; hasMismatch = false
+        pendingAsync.clear(); nextEffectId = 1L
+        TurnOutput(AmStatus.OK, committedViewEpoch, committedCodeEpoch, encodeCommittedAmst(), emptyList(), newWire, sampleRequestedRows(sampleReqs, committedState))
+      } catch (t: AlienTrap) { failOutput(t.code, sampleReqs) }
+    }
+
+    public fun invalidTurn(): TurnOutput = runner.runSync { failOutput(AmStatus.ERR_INVALID, emptyList()) }
+
+    public override fun close() { runner.close() }
+  }
+")
+
+  ;; Emit ATOB v2 VNode field and iterative subtree writers inside AtobSerializer.
+  (def- kt-wire-atob-a () -> str
+    "
+  public object AtobSerializer {
+    public const val ENGINE_ID_KOTLIN: Int = 5
+    public const val MAX_TURN_BYTES: Int = 16 * 1024 * 1024
+
+    private fun writeVNodeFields(out: ByteBuf, wireId: Long, vn: AlienVNode, childCount: Int,
+                                 commSy: Long, commSmax: Long, commJseq: Long) {
+      out.u32(wireId); out.u8(vn.kind); out.i64(vn.key)
+      val s = vn.style
+      out.i32(s.wQ4); out.i32(s.hQ4); out.i32(s.minWQ4); out.i32(s.maxWQ4)
+      out.i32(s.minHQ4); out.i32(s.maxHQ4); out.i32(s.padTopQ4); out.i32(s.padRightQ4)
+      out.i32(s.padBottomQ4); out.i32(s.padLeftQ4); out.i32(s.gapQ4)
+      out.i32(s.flexGrow); out.i32(s.flexShrink); out.i32(s.flexBasisQ4)
+      out.u8(s.alignItems); out.u8(s.justify); out.u8(s.alignSelf); out.u8(s.layoutFlags)
+      out.u32(vn.fieldId); out.u32(vn.listId); out.u32(vn.lazyTotal); out.i32(vn.lazyItemHQ4)
+      out.u16(vn.lazyBaseOv); out.u16(vn.lazyMaxOv)
+      out.u8(if (vn.hasJump) 1 else 0); out.i64(vn.jumpTargetQ4); out.u32(vn.jumpSeq)
+      out.i64(commSy); out.i64(commSmax); out.u32(commJseq)
+      out.u32(vn.props.size.toLong())
+      for (pr in vn.props) {
+        out.u16(pr.propId)
+        if (!pr.isStr) { out.u8(0); out.i32(pr.i32Val) }
+        else { val bs = pr.strVal?.raw ?: ByteArray(0); out.u8(1); out.u32(bs.size.toLong()); out.bytes(bs) }
+      }
+      out.u32(vn.binds.size.toLong())
+      for (bd in vn.binds) { out.u8(bd.evKind); out.u32(bd.handlerId) }
+      out.u32(childCount.toLong())
+    }
+
+    private fun writeWireNode(out: ByteBuf, root: WireNode) {
+      val stack = java.util.ArrayList<WireNode>(32)
+      stack.add(root)
+      while (stack.isNotEmpty()) {
+        val wn = stack.removeAt(stack.size - 1)
+        val isSc = (wn.vnode.kind == 8 || wn.vnode.kind == 9)
+        writeVNodeFields(out, wn.wireId, wn.vnode, wn.children.size,
+          if (isSc) wn.scrollY else 0L, if (isSc) wn.maxScroll else 0L, if (isSc) wn.jumpSeq else 0L)
+        var i = wn.children.size - 1
+        while (i >= 0) { stack.add(wn.children[i]); i -= 1 }
+      }
+    }
+
+    private fun writeRawVNode(out: ByteBuf, root: AlienVNode) {
+      val stack = java.util.ArrayList<AlienVNode>(32)
+      stack.add(root)
+      while (stack.isNotEmpty()) {
+        val vn = stack.removeAt(stack.size - 1)
+        writeVNodeFields(out, 0L, vn, vn.children.size, 0L, 0L, 0L)
+        var i = vn.children.size - 1
+        while (i >= 0) {
+          val cv = (vn.children[i] as? AlienVal.VNodeVal)?.n
+          if (cv != null) stack.add(cv)
+          i -= 1
+        }
+      }
+    }
+")
+
+  ;; Emit ATOB v2 turn/trace serializer and ATSC v1 script runner closing AtobSerializer.
+  (def- kt-wire-atob-b () -> str
+    "
+    public fun serializeTurn(turnIdx: Int, turn: TurnOutput): ByteArray {
+      val b = ByteBuf(512, MAX_TURN_BYTES)
+      b.u32(turnIdx.toLong()); b.i32(turn.status)
+      b.u32(turn.viewEpoch); b.u32(turn.codeEpoch)
+      b.u32(turn.amstBytes.size.toLong()); b.bytes(turn.amstBytes)
+      b.u32(turn.effects.size.toLong())
+      for (ef in turn.effects) {
+        b.u32(ef.id); b.u8(ef.kind); b.u32(ef.payload.size.toLong()); b.bytes(ef.payload)
+      }
+      val wt = if (turn.status == AmStatus.OK) turn.wireTree else null
+      val mr = wt?.mainRoot
+      if (mr == null) { b.u8(0) } else { b.u8(1); writeWireNode(b, mr) }
+      val scs = wt?.screens ?: emptyList()
+      b.u32(scs.size.toLong())
+      for (sc in scs) {
+        b.u32(sc.screenId); b.u8(sc.presKind); b.u32(sc.title.size.toLong()); b.bytes(sc.title)
+        writeWireNode(b, sc.root)
+      }
+      val sLists = if (turn.status == AmStatus.OK) turn.sampledLists else emptyList()
+      val lc = if (sLists.size > 16) 16 else sLists.size
+      b.u32(lc.toLong())
+      var i = 0
+      while (i < lc) {
+        val sl = sLists[i]
+        val rc = if (sl.rows.size > 64) 64 else sl.rows.size
+        b.u32(sl.listId); b.u32(rc.toLong())
+        var j = 0
+        while (j < rc) {
+          val rw = sl.rows[j]
+          b.u32(rw.idx); b.i32(rw.rc)
+          if (rw.vnode == null) { b.u8(0) } else { b.u8(1); writeRawVNode(b, rw.vnode) }
+          j += 1
+        }
+        i += 1
+      }
+      return b.toByteArray()
+    }
+
+    public fun serializeTrace(turns: List<TurnOutput>): ByteArray {
+      val payload = ByteBuf(1024)
+      var idx = 0
+      while (idx < turns.size) {
+        val tb = serializeTurn(idx, turns[idx])
+        if (tb.size > MAX_TURN_BYTES) throw AlienTrap(AmStatus.ERR_PAYLOAD_TOO_LARGE)
+        payload.bytes(tb)
+        idx += 1
+      }
+      val pBytes = payload.toByteArray()
+      val out = ByteBuf(19 + pBytes.size)
+      out.u8(65); out.u8(84); out.u8(79); out.u8(66)
+      out.u16(2); out.u8(ENGINE_ID_KOTLIN)
+      out.u32(turns.size.toLong()); out.i64(pBytes.size.toLong())
+      out.bytes(pBytes)
+      return out.toByteArray()
+    }
+
+    public fun runAtscScript(session: HeadlessSession, script: ByteArray): ByteArray {
+      if (script.size < 8 || script[0].toInt() != 65 || script[1].toInt() != 84 ||
+        script[2].toInt() != 83 || script[3].toInt() != 67) throw AlienTrap(AmStatus.ERR_INVALID)
+      val cur = InCur(script, 4)
+      val cmdCount = cur.u32().toInt()
+      val turns = java.util.ArrayList<TurnOutput>(cmdCount)
+      var c = 0
+      while (c < cmdCount) {
+        val op = cur.u8()
+        val plen = cur.u32().toInt()
+        val pbytes = cur.bytes(plen)
+        val lcnt = cur.u32().toInt()
+        val reqs = java.util.ArrayList<SampleReq>(lcnt)
+        var li = 0
+        while (li < lcnt) {
+          val lid = cur.u32()
+          val rcnt = cur.u32().toInt()
+          val ridxs = LongArray(rcnt) { cur.u32() }
+          reqs.add(SampleReq(lid, ridxs))
+          li += 1
+        }
+        val out = when (op) {
+          1 -> session.stepAmev(pbytes, reqs)
+          2 -> session.migrateFromSnapshot(pbytes, reqs)
+          else -> session.invalidTurn()
+        }
+        turns.add(out)
+        c += 1
+      }
+      if (cur.pos != script.size) throw AlienTrap(AmStatus.ERR_INVALID)
+      return serializeTrace(turns)
+    }
+  }
+")
+
+  ;; Emit the complete Kotlin wire, turn engine, ATSC runner, and ATOB serializer body.
+  (def emit-kotlin-wire ((app-name str)) -> str
+    (bytes-concat
+     (list (kt-wire-sha-buf)
+           (kt-wire-amsd)
+           (kt-wire-conforms)
+           (kt-wire-amst-enc)
+           (kt-wire-amst-dec-a)
+           (kt-wire-amst-dec-b)
+           (kt-wire-amst-dec-val)
+           (kt-wire-amev)
+           (kt-wire-amev-dec)
+           (kt-wire-runner app-name)
+           (kt-wire-routing)
+           (kt-wire-flex)
+           (kt-wire-pos)
+           (kt-wire-layout)
+           (kt-wire-layout-b)
+           (kt-wire-renumber)
+           (kt-wire-arena)
+           (kt-wire-builder)
+           (kt-wire-session-a)
+           (kt-wire-session-b)
+           (kt-wire-session-c)
+           (kt-wire-atob-a)
+           (kt-wire-atob-b)))))

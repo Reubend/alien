@@ -1,0 +1,1966 @@
+;;; lib/touch/aot_kotlin_compose.aln -- Pure Jetpack Compose Material 3 view
+;;; renderer, gesture arbitration, FlowBox, ScrollView, and LazyColumn emitter
+;;; for Backend #6 (split from lib/touch/aot_kotlin_ui.aln for size hygiene).
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_kotlin_compose
+  (export emit-kotlin-compose-views)
+
+  ;; Emit Jetpack Compose M3 helpers and mount-bound Modifier builder.
+  (def- kt-ui-compose-a ((app-name str)) -> str
+    (cat "
+private fun " app-name "RgbaToColor(rgba: Int): Color {
+  val r = (rgba ushr 24) and 0xFF; val g = (rgba ushr 16) and 0xFF
+  val b = (rgba ushr 8) and 0xFF; val a = rgba and 0xFF
+  return Color(red = r, green = g, blue = b, alpha = a)
+}
+
+private val " app-name "RouteActiveLocal = compositionLocalOf { true }
+private val " app-name "ExitingRouteLocal = compositionLocalOf { false }
+private val " app-name "MountCacheLocal = compositionLocalOf<MutableMap<String, Long>?> { null }
+
+private fun " app-name "ResolveMountId(
+  holder: " app-name "StateHolder,
+  pathKey: String,
+  rowInstanceId: Long?,
+  routeActive: Boolean,
+  cache: MutableMap<String, Long>?,
+  isStale: Boolean = false
+): Long {
+  val live = holder.lookupMountId(pathKey, rowInstanceId)
+  if (live != 0L) {
+    if (cache != null) cache[pathKey] = live
+    return live
+  }
+  return if ((!routeActive || isStale) && cache != null) (cache[pathKey] ?: 0L) else 0L
+}
+
+private fun " app-name "FindI32Prop(vn: " app-name "Runtime.AlienVNode, pid: Int, dflt: Int): Int {
+  for (pr in vn.props) if (!pr.isStr && pr.propId == pid) return pr.i32Val
+  return dflt
+}
+
+private fun " app-name "FindOptI32Prop(vn: " app-name "Runtime.AlienVNode, pid: Int): Int? {
+  for (pr in vn.props) if (!pr.isStr && pr.propId == pid) return pr.i32Val
+  return null
+}
+
+private fun " app-name "FindStrProp(vn: " app-name "Runtime.AlienVNode, pid: Int): String {
+  for (pr in vn.props) if (pr.isStr && pr.propId == pid) return pr.strVal?.toUtf8String() ?: \"\"
+  return \"\"
+}
+
+private fun " app-name "FindBind(vn: " app-name "Runtime.AlienVNode, evKind: Int): Long {
+  for (bd in vn.binds) if (bd.evKind == evKind) return bd.handlerId
+  return 0L
+}
+
+private fun " app-name "MaxRepForWidth(w: Int): Int = " app-name "Runtime.maxRepHeightForWidth(w)
+
+private fun Modifier." app-name "BoundScrollHeight(fallbackMaxHQ4: Int): Modifier = this.layout { measurable, constraints ->
+  val c = if (constraints.hasBoundedHeight) constraints
+  else {
+    val widthVal = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+    val maxRep = " app-name "MaxRepForWidth(widthVal)
+    val maxPx = kotlin.math.floor((kotlin.math.max(1, fallbackMaxHQ4) / 16.0) * density.toDouble() + 0.5).toInt().coerceAtLeast(1)
+    val hi = maxPx.coerceAtLeast(constraints.minHeight).coerceAtMost(maxRep)
+    val lo = constraints.minHeight.coerceAtMost(hi)
+    constraints.copy(minHeight = lo, maxHeight = hi)
+  }
+  val p = measurable.measure(c)
+  layout(p.width, p.height) { p.placeRelative(0, 0) }
+}
+
+private fun " app-name "ChildAvailHQ4(vn: " app-name "Runtime.AlienVNode, availHQ4: Int): Int {
+  val s = vn.style
+  val base = if (s.hQ4 >= 0) s.hQ4
+             else if (s.maxHQ4 < 536870911) kotlin.math.min(availHQ4, s.maxHQ4)
+             else availHQ4
+  return (base - s.padTopQ4 - s.padBottomQ4).coerceAtLeast(1)
+}
+
+@Composable
+private fun Modifier." app-name "FocusableActivate(
+  enabled: Boolean,
+  interactionSource: MutableInteractionSource? = null,
+  bindingKey: Any? = null,
+  onActivate: () -> Unit
+): Modifier {
+  val routeActive = " app-name "RouteActiveLocal.current
+  var isFocused by remember { mutableStateOf(false) }
+  var ownedKey by remember { mutableStateOf<Key?>(null) }
+  var armedBindKey by remember { mutableStateOf<Any?>(null) }
+  var armedAct by remember { mutableStateOf<(() -> Unit)?>(null) }
+  val curAct by rememberUpdatedState(onActivate)
+  val curBindKey by rememberUpdatedState(bindingKey)
+  LaunchedEffect(enabled, routeActive, bindingKey) {
+    if (!enabled || !routeActive || (ownedKey != null && armedBindKey != bindingKey)) {
+      ownedKey = null; armedBindKey = null; armedAct = null
+    }
+  }
+  return this
+    .onFocusChanged { st ->
+      isFocused = st.isFocused
+      if (!st.isFocused) { ownedKey = null; armedBindKey = null; armedAct = null }
+    }
+    .focusProperties { canFocus = routeActive }
+    .focusable(enabled = (enabled && routeActive), interactionSource = interactionSource)
+    .onKeyEvent { ke ->
+      val k = ke.key
+      val isActKey = (k == Key.Enter || k == Key.NumPadEnter || k == Key.Spacebar || k == Key.DirectionCenter)
+      if (!enabled || !routeActive || !isFocused || !isActKey) {
+        if (!isFocused || !enabled || !routeActive) { ownedKey = null; armedBindKey = null; armedAct = null }
+        false
+      } else if (ke.type == KeyEventType.KeyDown) {
+        val isRepeat = (ke.nativeKeyEvent.repeatCount > 0)
+        if (ownedKey == null) {
+          if (isRepeat) false
+          else { ownedKey = k; armedBindKey = curBindKey; armedAct = curAct; true }
+        } else ownedKey == k
+      } else if (ke.type == KeyEventType.KeyUp && ownedKey == k) {
+        val sameBind = (armedBindKey == curBindKey)
+        val act = armedAct
+        ownedKey = null; armedBindKey = null; armedAct = null
+        if (sameBind) act?.invoke()
+        true
+      } else false
+    }
+}
+"))
+
+  ;; Emit Compose BuildModifier helper for sizing, transforms, styling, semantics, gestures, and padding.
+  (def- kt-ui-compose-mod ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "BuildModifier(
+  vn: " app-name "Runtime.AlienVNode,
+  mountId: Long,
+  rowInstanceId: Long?,
+  holder: " app-name "StateHolder,
+  snap: " app-name "RevisionSnapshot,
+  interactionSource: MutableInteractionSource? = null,
+  applyPadding: Boolean = true
+): Modifier {
+  var mod: Modifier = Modifier
+  val s = vn.style
+  val effMaxW = kotlin.math.max(s.minWQ4, s.maxWQ4)
+  val effMaxH = kotlin.math.max(s.minHQ4, s.maxHQ4)
+  if (s.wQ4 >= 0) {
+    val ew = s.wQ4.coerceIn(s.minWQ4, effMaxW)
+    mod = mod.width((ew / 16f).dp)
+  } else if (s.minWQ4 > 0 || effMaxW < 536870911) {
+    mod = mod.widthIn(
+      min = if (s.minWQ4 > 0) (s.minWQ4 / 16f).dp else androidx.compose.ui.unit.Dp.Unspecified,
+      max = if (effMaxW < 536870911) (effMaxW / 16f).dp else androidx.compose.ui.unit.Dp.Unspecified
+    )
+  }
+  if (s.hQ4 >= 0) {
+    val eh = s.hQ4.coerceIn(s.minHQ4, effMaxH)
+    mod = mod.height((eh / 16f).dp)
+  } else if (s.minHQ4 > 0 || effMaxH < 536870911) {
+    mod = mod.heightIn(
+      min = if (s.minHQ4 > 0) (s.minHQ4 / 16f).dp else androidx.compose.ui.unit.Dp.Unspecified,
+      max = if (effMaxH < 536870911) (effMaxH / 16f).dp else androidx.compose.ui.unit.Dp.Unspecified
+    )
+  }
+  val scQ8 = " app-name "FindI32Prop(vn, 23, 256)
+  val txQ4 = " app-name "FindI32Prop(vn, 24, 0)
+  val tyQ4 = " app-name "FindI32Prop(vn, 25, 0)
+  val rotQ4 = " app-name "FindI32Prop(vn, 26, 0)
+  val op = " app-name "FindI32Prop(vn, 8, 255)
+  if (scQ8 != 256 || txQ4 != 0 || tyQ4 != 0 || rotQ4 != 0 || (op in 0..254)) {
+    val density = LocalDensity.current
+    val sc = (if (scQ8 > 0) scQ8 else 256) / 256f
+    val txPx = (txQ4 / 16f) * density.density
+    val tyPx = (tyQ4 / 16f) * density.density
+    val al = if (op in 0..254) op / 255f else 1f
+    mod = mod.graphicsLayer(alpha = al, scaleX = sc, scaleY = sc, rotationZ = rotQ4 / 16f, translationX = txPx, translationY = tyPx)
+  }
+  val bg = " app-name "FindI32Prop(vn, 1, 0)
+  val rad = " app-name "FindI32Prop(vn, 5, 0)
+  val shape = RoundedCornerShape((rad / 16f).dp)
+  if (rad > 0 || " app-name "FindI32Prop(vn, 12, 0) != 0) mod = mod.clip(shape)
+  if (bg != 0) mod = mod.background(" app-name "RgbaToColor(bg), shape)
+  val bw = " app-name "FindI32Prop(vn, 6, 0)
+  if (bw > 0) mod = mod.border((bw / 16f).dp, " app-name "RgbaToColor(" app-name "FindI32Prop(vn, 7, 0)), shape)
+  val tid = " app-name "FindStrProp(vn, 105)
+  val a11yTraits = " app-name "FindI32Prop(vn, 22, 0)
+  val a11yHidden = (a11yTraits and 4) != 0
+  if (!a11yHidden && tid.isNotEmpty()) mod = mod.testTag(tid)
+  val a11y = " app-name "FindStrProp(vn, 103); val arole = " app-name "FindStrProp(vn, 104)
+  if (!a11yHidden && (a11y.isNotEmpty() || arole.isNotEmpty() || (a11yTraits and 3) != 0)) {
+    mod = mod.semantics {
+      if (a11y.isNotEmpty()) contentDescription = a11y
+      if (arole == \"button\") role = Role.Button
+      else if (arole == \"image\") role = Role.Image
+      if ((a11yTraits and 1) != 0 || arole == \"header\") heading()
+      if ((a11yTraits and 2) != 0) selected = true
+    }
+  }
+  mod = " app-name "AttachGestures(mod, vn, mountId, rowInstanceId, holder, snap, interactionSource, a11yHidden)
+  val padRtl = ((s.layoutFlags ushr 5) and 1) != 0
+  if (applyPadding && (s.padTopQ4 != 0 || s.padBottomQ4 != 0 || s.padLeftQ4 != 0 || s.padRightQ4 != 0)) {
+    val pL = if (padRtl) s.padRightQ4 else s.padLeftQ4
+    val pR = if (padRtl) s.padLeftQ4 else s.padRightQ4
+    mod = mod.absolutePadding(left = (pL / 16f).dp, top = (s.padTopQ4 / 16f).dp,
+      right = (pR / 16f).dp, bottom = (s.padBottomQ4 / 16f).dp)
+  }
+  if (a11yHidden) mod = Modifier.clearAndSetSemantics {
+    invisibleToUser()
+    if (tid.isNotEmpty()) testTag = tid
+  }.then(mod)
+  return mod
+}
+"))
+
+  ;; Emit Jetpack Compose unified native gesture detectors (double-tap, tap, pinch, pan, swipe).
+  (def- kt-ui-compose-gestures ((app-name str)) -> str
+    (cat "
+private fun " app-name "ClampQ4(v: Double): Long {
+  if (!v.isFinite()) return 0L
+  return kotlin.math.floor(v + 0.5).toLong().coerceIn(-536870912L, 536870911L)
+}
+
+private fun " app-name "QualifiesSwipe(rawElapsed: Long, cumPanX: Float, cumPanY: Float, density: Float): Boolean {
+  if (rawElapsed !in 1L..500L) return false
+  val dxQ4 = " app-name "ClampQ4((cumPanX / density) * 16.0)
+  val dyQ4 = " app-name "ClampQ4((cumPanY / density) * 16.0).toInt()
+  val adx = kotlin.math.abs(dxQ4); val ady = kotlin.math.abs(dyQ4.toLong())
+  val amax = kotlin.math.max(adx, ady); val amin = kotlin.math.min(adx, ady)
+  return amax >= 768L && amax >= 2L * amin
+}
+
+@Composable
+private fun " app-name "AttachGestures(
+  baseMod: Modifier,
+  vn: " app-name "Runtime.AlienVNode,
+  mountId: Long,
+  rowInstanceId: Long?,
+  holder: " app-name "StateHolder,
+  snap: " app-name "RevisionSnapshot,
+  interactionSource: MutableInteractionSource? = null,
+  a11yHidden: Boolean = false
+): Modifier {
+  var mod = baseMod
+  val density = LocalDensity.current
+  val enabled = " app-name "FindI32Prop(vn, 11, 1) != 0
+  val dtHid = " app-name "FindBind(vn, 17)
+  val lpHid = " app-name "FindBind(vn, 3)
+  val customBtn = (vn.kind == 5 && (dtHid != 0L || lpHid != 0L))
+  val tapHid = if (vn.kind != 5 || customBtn) " app-name "FindBind(vn, 2) else 0L
+  val swTogHid = if (vn.kind == 10 && (tapHid != 0L || dtHid != 0L || lpHid != 0L)) " app-name "FindBind(vn, 5) else 0L
+  val swTogInc = if (swTogHid != 0L) holder.lookupBindInc(mountId, 5, swTogHid, rowInstanceId) else null
+  val swNextChk = if (" app-name "FindI32Prop(vn, 10, 0) != 0) 0L else 1L
+  val pinchHid = " app-name "FindBind(vn, 15)
+  val panHid = " app-name "FindBind(vn, 16)
+  val swipeHid = " app-name "FindBind(vn, 11)
+  val earlySwipeLeaf = (vn.kind == 5 && !customBtn) || (vn.kind == 10 && tapHid == 0L && dtHid == 0L && lpHid == 0L)
+  val activePress = remember(interactionSource) { arrayOfNulls<PressInteraction.Press>(1) }
+  if (interactionSource != null) {
+    DisposableEffect(interactionSource) {
+      onDispose { activePress[0]?.let { p -> activePress[0] = null; interactionSource.tryEmit(PressInteraction.Cancel(p)) } }
+    }
+  }
+  val tapInc = if (tapHid != 0L) holder.lookupBindInc(mountId, 2, tapHid, rowInstanceId) else null
+  val dtInc = if (dtHid != 0L) holder.lookupBindInc(mountId, 17, dtHid, rowInstanceId) else null
+  val lpInc = if (lpHid != 0L) holder.lookupBindInc(mountId, 3, lpHid, rowInstanceId) else null
+  val fireTap: () -> Unit = {
+    if (enabled) {
+      if (vn.kind == 10) {
+        holder.dispatchSwitchActivate(mountId, swTogHid, tapHid, swNextChk, expectedRevision = null,
+          rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+          toggleBindInc = swTogInc, tapBindInc = tapInc, expectedMountEpoch = snap.mountEpoch)
+      } else if (tapHid != 0L) {
+        holder.dispatchUI(2, mountId, tapHid, expectedRevision = null,
+          rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+          expectedBindingIncarnation = tapInc, expectedMountEpoch = snap.mountEpoch)
+      }
+    }
+  }
+  val fireDt: (Long, Int) -> Unit = { xQ4, yQ4 ->
+    if (enabled && dtHid != 0L) {
+      holder.dispatchUI(17, mountId, dtHid, arg0 = xQ4, arg2 = yQ4, expectedRevision = null,
+        rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+        expectedBindingIncarnation = dtInc, expectedMountEpoch = snap.mountEpoch)
+    }
+  }
+  val fireLp: () -> Unit = {
+    if (enabled && lpHid != 0L) {
+      holder.dispatchUI(3, mountId, lpHid, expectedRevision = null,
+        rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+        expectedBindingIncarnation = lpInc, expectedMountEpoch = snap.mountEpoch)
+    }
+  }
+  val curFireTap by rememberUpdatedState(fireTap)
+  val curFireDt by rememberUpdatedState(fireDt)
+  val curFireLp by rememberUpdatedState(fireLp)
+  val curDensity by rememberUpdatedState(density.density)
+  if (dtHid != 0L || lpHid != 0L) {
+    if (enabled) {
+      mod = mod.pointerInput(mountId, snap.mountEpoch, rowInstanceId, dtHid, lpHid, tapHid, swTogHid, enabled, dtInc, lpInc, tapInc, swTogInc) {
+        detectTapGestures(
+          onPress = { off ->
+            if (interactionSource != null) {
+              val press = PressInteraction.Press(off)
+              activePress[0] = press; interactionSource.emit(press)
+              var done = false
+              try {
+                val ok = tryAwaitRelease(); done = true
+                if (activePress[0] === press) {
+                  activePress[0] = null
+                  interactionSource.tryEmit(if (ok) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                }
+              } finally {
+                if (!done && activePress[0] === press) {
+                  activePress[0] = null
+                  interactionSource.tryEmit(PressInteraction.Cancel(press))
+                }
+              }
+            }
+          },
+          onDoubleTap = if (dtHid != 0L) { { off ->
+            val xQ4 = " app-name "ClampQ4((off.x / curDensity) * 16.0)
+            val yQ4 = " app-name "ClampQ4((off.y / curDensity) * 16.0).toInt()
+            curFireDt(xQ4, yQ4)
+          } } else null,
+          onLongPress = if (lpHid != 0L) { { curFireLp() } } else null,
+          onTap = if (tapHid != 0L || swTogHid != 0L) { { curFireTap() } } else null
+        )
+      }
+    }
+    if (vn.kind != 5 && vn.kind != 10) {
+      if (!a11yHidden) {
+        mod = mod.semantics {
+          if (!enabled) {
+            disabled()
+          } else {
+            if (tapHid != 0L) onClick(action = { fireTap(); true })
+            else if (dtHid != 0L) onClick(label = \"Double tap\", action = { fireDt(0L, 0); true })
+            if (dtHid != 0L && tapHid != 0L) customActions = listOf(CustomAccessibilityAction(\"Double tap\") { fireDt(0L, 0); true })
+            if (lpHid != 0L) onLongClick(label = \"Long press\", action = { fireLp(); true })
+          }
+        }
+      }
+      val actKey = listOf(mountId, snap.mountEpoch, tapHid, tapInc, dtHid, dtInc, lpHid, lpInc)
+      mod = mod." app-name "FocusableActivate(enabled = enabled, bindingKey = actKey) {
+        if (tapHid != 0L) curFireTap() else if (dtHid != 0L) curFireDt(0L, 0) else curFireLp()
+      }
+    }
+  } else if (tapHid != 0L) {
+    val routeActive = " app-name "RouteActiveLocal.current
+    mod = mod.focusProperties { canFocus = routeActive }.clickable(enabled = enabled) { curFireTap() }
+  }
+  val routeActive = " app-name "RouteActiveLocal.current
+  if (enabled && routeActive && (pinchHid != 0L || panHid != 0L || swipeHid != 0L)) {
+    val pInc = if (pinchHid != 0L) holder.lookupBindInc(mountId, 15, pinchHid, rowInstanceId) else null
+    val panInc = if (panHid != 0L) holder.lookupBindInc(mountId, 16, panHid, rowInstanceId) else null
+    val swInc = if (swipeHid != 0L) holder.lookupBindInc(mountId, 11, swipeHid, rowInstanceId) else null
+    mod = mod.pointerInput(mountId, snap.mountEpoch, rowInstanceId, routeActive, pinchHid, panHid, swipeHid, pInc, panInc, swInc) {
+"))
+
+  ;; Emit touchSlop- and ownership-gated multi-touch gesture loop closing AttachGestures.
+  (def- kt-ui-compose-gestures-b ((app-name str)) -> str
+    (cat "      awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = viewConfiguration.touchSlop
+        val downTime = down.uptimeMillis
+        var lastTime = downTime
+        var cumScale = 1f; var cumPanX = 0f; var cumPanY = 0f; var panOnlyX = 0f; var panOnlyY = 0f
+        var maxPointers = 1; var prevPressed = 1
+        var pinchStarted = false; var panStarted = false; var swipeClaimed = false; var cancelled = false
+        var lastCxQ4 = " app-name "ClampQ4((down.position.x / curDensity) * 16.0)
+        var lastCyQ4 = " app-name "ClampQ4((down.position.y / curDensity) * 16.0).toInt()
+        try {
+          while (true) {
+            if (earlySwipeLeaf && swipeHid != 0L) {
+              val evInit = awaitPointerEvent(PointerEventPass.Initial)
+              if (evInit.changes.count { it.pressed } == 0) {
+                for (ch in evInit.changes) { if (ch.uptimeMillis > lastTime) lastTime = ch.uptimeMillis }
+                if (evInit.changes.any { it.isConsumed }) { cancelled = true; break }
+                if (!pinchStarted && !panStarted && maxPointers == 1 && evInit.changes.size == 1) {
+                  val c0 = evInit.changes[0]
+                  val dx0 = c0.position.x - c0.previousPosition.x; val dy0 = c0.position.y - c0.previousPosition.y
+                  if (dx0.isFinite()) cumPanX += dx0; if (dy0.isFinite()) cumPanY += dy0
+                }
+                if (!pinchStarted && maxPointers == 1 && " app-name "QualifiesSwipe(lastTime - downTime, cumPanX, cumPanY, curDensity)) {
+                  for (ch in evInit.changes) ch.consume()
+                }
+                break
+              }
+            }
+            val ev = awaitPointerEvent(PointerEventPass.Main)
+            val pressed = ev.changes.count { it.pressed }
+            if (pressed > maxPointers) maxPointers = pressed
+            if (pressed != prevPressed) {
+              if (pressed > 0 && !pinchStarted && !panStarted && !swipeClaimed) { cumPanX = 0f; cumPanY = 0f; panOnlyX = 0f; panOnlyY = 0f; cumScale = 1f }
+              prevPressed = pressed
+            }
+            for (ch in ev.changes) { if (ch.uptimeMillis > lastTime) lastTime = ch.uptimeMillis }
+            if (ev.changes.any { it.isConsumed }) { cancelled = true; break }
+            if (pressed == 0) {
+              if (!pinchStarted && !panStarted && maxPointers == 1 && ev.changes.size == 1) {
+                val c0 = ev.changes[0]
+                val dx0 = c0.position.x - c0.previousPosition.x; val dy0 = c0.position.y - c0.previousPosition.y
+                if (dx0.isFinite()) cumPanX += dx0; if (dy0.isFinite()) cumPanY += dy0
+              }
+              if (!pinchStarted && maxPointers == 1 && swipeHid != 0L && " app-name "QualifiesSwipe(lastTime - downTime, cumPanX, cumPanY, curDensity)) {
+                for (ch in ev.changes) ch.consume()
+              }
+              break
+            }
+            val zoom = ev.calculateZoom()
+            val pan = ev.calculatePan()
+            val c = ev.calculateCentroid(useCurrent = true)
+            if (c != Offset.Unspecified) {
+              lastCxQ4 = " app-name "ClampQ4((c.x / curDensity) * 16.0)
+              lastCyQ4 = " app-name "ClampQ4((c.y / curDensity) * 16.0).toInt()
+            }
+            if (zoom.isFinite() && zoom > 0f) cumScale = (cumScale * zoom).coerceIn(0.0625f, 16f)
+            if (pan.x.isFinite()) { cumPanX += pan.x; if (!pinchStarted && pressed == 1) panOnlyX += pan.x }
+            if (pan.y.isFinite()) { cumPanY += pan.y; if (!pinchStarted && pressed == 1) panOnlyY += pan.y }
+            val dist = kotlin.math.hypot(cumPanX.toDouble(), cumPanY.toDouble()).toFloat()
+            var shouldConsume = false
+            if (pinchHid != 0L && (pinchStarted || pressed >= 2)) {
+              if (!pinchStarted && pressed >= 2 && (kotlin.math.abs(cumScale - 1f) > 0.02f || dist > slop)) {
+                if (panStarted && panHid != 0L) {
+                  val endDx = " app-name "ClampQ4((panOnlyX / curDensity) * 16.0)
+                  val endDy = " app-name "ClampQ4((panOnlyY / curDensity) * 16.0).toInt()
+                  holder.dispatchUI(16, mountId, panHid, arg0 = endDx, arg2 = endDy, arg4 = 2L,
+                    rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+                    expectedBindingIncarnation = panInc, expectedMountEpoch = snap.mountEpoch)
+                  panStarted = false
+                }
+                pinchStarted = true
+                holder.dispatchUI(15, mountId, pinchHid, arg0 = 256L, arg1 = lastCxQ4, arg2 = lastCyQ4, arg4 = 0L,
+                  rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+                  expectedBindingIncarnation = pInc, expectedMountEpoch = snap.mountEpoch)
+              }
+              if (pinchStarted) {
+                shouldConsume = true
+                val sQ8 = kotlin.math.floor(cumScale.toDouble() * 256.0 + 0.5).toLong().coerceIn(16L, 4096L)
+                holder.dispatchUI(15, mountId, pinchHid, arg0 = sQ8, arg1 = lastCxQ4, arg2 = lastCyQ4, arg4 = 1L,
+                  rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+                  expectedBindingIncarnation = pInc, expectedMountEpoch = snap.mountEpoch)
+              }
+            }
+            if (panHid != 0L && !pinchStarted) {
+              val panDist = kotlin.math.hypot(panOnlyX.toDouble(), panOnlyY.toDouble()).toFloat()
+              if (!panStarted && panDist > slop) {
+                panStarted = true
+                holder.dispatchUI(16, mountId, panHid, arg0 = 0L, arg2 = 0, arg4 = 0L,
+                  rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+                  expectedBindingIncarnation = panInc, expectedMountEpoch = snap.mountEpoch)
+              }
+              if (panStarted) {
+                shouldConsume = true
+                if (pressed == 1 && (pan.x != 0f || pan.y != 0f)) {
+                  val dxQ4 = " app-name "ClampQ4((panOnlyX / curDensity) * 16.0)
+                  val dyQ4 = " app-name "ClampQ4((panOnlyY / curDensity) * 16.0).toInt()
+                  holder.dispatchUI(16, mountId, panHid, arg0 = dxQ4, arg2 = dyQ4, arg4 = 1L,
+                    rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+                    expectedBindingIncarnation = panInc, expectedMountEpoch = snap.mountEpoch)
+                }
+              }
+            }
+            if (swipeHid != 0L && panHid == 0L && !pinchStarted && maxPointers == 1) {
+              if (!swipeClaimed && dist > slop && kotlin.math.abs(cumPanX) >= 2f * kotlin.math.abs(cumPanY)) swipeClaimed = true
+              if (swipeClaimed) shouldConsume = true
+            }
+            if (shouldConsume) {
+              for (ch in ev.changes) { if (ch.position != ch.previousPosition) ch.consume() }
+            }
+            val evFin = awaitPointerEvent(PointerEventPass.Final)
+            if (pressed > 0 && !shouldConsume && evFin.changes.any { it.isConsumed }) { cancelled = true; break }
+            if (pressed == 0) break
+          }
+        } catch (ce: CancellationException) {
+          cancelled = true; throw ce
+        } finally {
+"))
+
+  ;; Emit multi-touch gesture finally cleanup closing AttachGestures.
+  (def- kt-ui-compose-gestures-c ((app-name str)) -> str
+    (cat "          val endPhase = if (cancelled) 3L else 2L
+          if (pinchStarted && pinchHid != 0L) {
+            val sQ8 = kotlin.math.floor(cumScale.toDouble() * 256.0 + 0.5).toLong().coerceIn(16L, 4096L)
+            holder.dispatchUI(15, mountId, pinchHid, arg0 = sQ8, arg1 = lastCxQ4, arg2 = lastCyQ4, arg4 = endPhase,
+              rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+              expectedBindingIncarnation = pInc, expectedMountEpoch = snap.mountEpoch)
+          }
+          if (panStarted && panHid != 0L) {
+            val dxQ4 = " app-name "ClampQ4((panOnlyX / curDensity) * 16.0)
+            val dyQ4 = " app-name "ClampQ4((panOnlyY / curDensity) * 16.0).toInt()
+            holder.dispatchUI(16, mountId, panHid, arg0 = dxQ4, arg2 = dyQ4, arg4 = endPhase,
+              rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+              expectedBindingIncarnation = panInc, expectedMountEpoch = snap.mountEpoch)
+          }
+          if (!cancelled && !pinchStarted && maxPointers == 1 && swipeHid != 0L) {
+            val rawElapsed = lastTime - downTime
+            val dxQ4 = " app-name "ClampQ4((cumPanX / curDensity) * 16.0)
+            val dyQ4 = " app-name "ClampQ4((cumPanY / curDensity) * 16.0).toInt()
+            val adx = kotlin.math.abs(dxQ4); val ady = kotlin.math.abs(dyQ4.toLong())
+            val amax = kotlin.math.max(adx, ady); val amin = kotlin.math.min(adx, ady)
+            if (rawElapsed in 1L..500L && amax >= 768L && amax >= 2L * amin) {
+              val dir = if (adx >= ady) (if (dxQ4 < 0L) 1L else 2L) else (if (dyQ4 < 0) 3L else 4L)
+              holder.dispatchUI(11, mountId, swipeHid, arg0 = dxQ4, arg1 = dir, arg2 = dyQ4, arg4 = rawElapsed,
+                rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+                expectedBindingIncarnation = swInc, expectedMountEpoch = snap.mountEpoch)
+            }
+          }
+        }
+      }
+    }
+  }
+  return mod
+}
+"))
+
+  ;; Emit Compose OverlayBox (AM_VIEW_BOX / ZSTACK) matching C lay_cross_size/lay_cross_pos stretch, alignment, and RTL.
+  (def- kt-ui-overlay-box ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "OverlayBox(
+  alignItems: Int,
+  kids: List<" app-name "Runtime.AlienVNode>,
+  modifier: Modifier,
+  rtl: Boolean = false,
+  padRightQ4: Int = 0,
+  content: @Composable () -> Unit
+) {
+  val policy = remember(alignItems, kids, rtl, padRightQ4) {
+    object : MeasurePolicy {
+      private fun q4Px(q4: Int, d: Double): Int = kotlin.math.floor((q4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+      private fun axisBounds(i: Int, isH: Boolean, cap: Int, d: Double): Pair<Int, Int> {
+        val st = if (i < kids.size) kids[i].style else null
+        val mnQ = if (st == null) 0 else if (isH) st.minHQ4 else st.minWQ4
+        val mxQ = if (st == null) 536870911 else if (isH) st.maxHQ4 else st.maxWQ4
+        val mn = if (mnQ > 0) q4Px(mnQ, d) else 0
+        val mx = if (mxQ < 536870911) q4Px(mxQ, d).coerceAtLeast(mn) else Constraints.Infinity
+        val f = if (st == null) -1 else if (isH) st.hQ4 else st.wQ4
+        if (f >= 0) { val cl = q4Px(f, d).coerceIn(mn, mx); return Pair(cl, cl) }
+        val hi = if (cap != Constraints.Infinity) kotlin.math.min(cap, mx) else mx
+        val effHi = if (hi != Constraints.Infinity && hi < mn) mn else hi
+        return Pair(mn.coerceAtMost(effHi), effHi)
+      }
+      private fun boxIntr(ms: List<IntrinsicMeasurable>, isH: Boolean, other: Int, d: Double, isMin: Boolean): Int {
+        var mx = 0
+        for (i in ms.indices) {
+          val kind = if (i < kids.size) kids[i].kind else 0
+          val (mn, hi) = axisBounds(i, isH, Constraints.Infinity, d)
+          val raw = if (mn == hi) mn else if (kind == 9) 0 else try {
+            val (_, oHi) = axisBounds(i, !isH, other, d)
+            if (isH) { if (isMin) ms[i].minIntrinsicHeight(oHi) else ms[i].maxIntrinsicHeight(oHi) }
+            else { if (isMin) ms[i].minIntrinsicWidth(oHi) else ms[i].maxIntrinsicWidth(oHi) }
+          } catch (_: Throwable) { 0 }
+          val cl = raw.coerceIn(mn, hi)
+          if (cl > mx) mx = cl
+        }
+        return mx
+      }
+      override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        boxIntr(measurables, false, height, density.toDouble(), true)
+      override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        boxIntr(measurables, false, height, density.toDouble(), false)
+      override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        boxIntr(measurables, true, width, density.toDouble(), true)
+      override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        boxIntr(measurables, true, width, density.toDouble(), false)
+      override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val d = density.toDouble(); val n = measurables.size
+        val bW = constraints.hasBoundedWidth; val bH = constraints.hasBoundedHeight
+        val tW = bW && constraints.minWidth == constraints.maxWidth
+        val tH = bH && constraints.minHeight == constraints.maxHeight
+        val ps = arrayOfNulls<Placeable>(n); val defer = BooleanArray(n)
+        var maxW = constraints.minWidth; var maxH = constraints.minHeight
+        fun mk(wLo: Int, wHi: Int, hLo: Int, hHi: Int): Constraints {
+          val wh = if (wHi == Constraints.Infinity) Constraints.Infinity else wHi.coerceIn(0, 262142)
+          val wl = if (wh == Constraints.Infinity) wLo.coerceIn(0, 262142) else wLo.coerceIn(0, wh)
+          val mh = " app-name "MaxRepForWidth(if (wh != Constraints.Infinity) wh else wl)
+          val hh = if (hHi == Constraints.Infinity) Constraints.Infinity else hHi.coerceIn(0, mh)
+          val hl = if (hh == Constraints.Infinity) hLo.coerceIn(0, mh) else hLo.coerceIn(0, hh)
+          return Constraints(minWidth = wl, maxWidth = wh, minHeight = hl, maxHeight = hh)
+        }
+        for (i in 0 until n) {
+          val st = if (i < kids.size) kids[i].style else null
+          val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+          val strW = (al == 3 && (st == null || st.wQ4 < 0))
+          val strH = (al == 3 && (st == null || st.hQ4 < 0))
+          if ((strW && !tW) || (strH && !tH)) {
+            defer[i] = true
+            val (mnW, mxW) = axisBounds(i, false, constraints.maxWidth, d)
+            val (mnH, mxH) = axisBounds(i, true, constraints.maxHeight, d)
+            val nw = if (tW && strW) constraints.maxWidth.coerceIn(mnW, mxW)
+                     else if (mnW == mxW) mnW
+                     else try { measurables[i].maxIntrinsicWidth(mxH).coerceIn(mnW, mxW) } catch (_: Throwable) { mnW }
+            val nh = if (tH && strH) constraints.maxHeight.coerceIn(mnH, mxH)
+                     else if (mnH == mxH) mnH
+                     else try { measurables[i].maxIntrinsicHeight(nw).coerceIn(mnH, mxH) } catch (_: Throwable) { mnH }
+            if (nw > maxW) maxW = nw; if (nh > maxH) maxH = nh
+            continue
+          }
+          val (mnW, mxW) = axisBounds(i, false, constraints.maxWidth, d)
+          val (mnH, mxH) = axisBounds(i, true, constraints.maxHeight, d)
+          val wLo = if (strW && tW) constraints.maxWidth.coerceIn(mnW, mxW) else mnW
+          val wHi = if (strW && tW) wLo else mxW
+          val hLo = if (strH && tH) constraints.maxHeight.coerceIn(mnH, mxH) else mnH
+          val hHi = if (strH && tH) hLo else mxH
+          val p = measurables[i].measure(mk(wLo, wHi, hLo, hHi))
+          ps[i] = p
+          if (p.width > maxW) maxW = p.width; if (p.height > maxH) maxH = p.height
+        }
+        val outW = if (bW) maxW.coerceIn(constraints.minWidth, constraints.maxWidth) else maxW.coerceAtLeast(constraints.minWidth)
+        val outH = if (bH) maxH.coerceIn(constraints.minHeight, constraints.maxHeight) else maxH.coerceAtLeast(constraints.minHeight)
+        for (i in 0 until n) {
+          if (!defer[i]) continue
+          val st = if (i < kids.size) kids[i].style else null
+          val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+          val strW = (al == 3 && (st == null || st.wQ4 < 0))
+          val strH = (al == 3 && (st == null || st.hQ4 < 0))
+          val (mnW, mxW) = axisBounds(i, false, outW, d)
+          val (mnH, mxH) = axisBounds(i, true, outH, d)
+          val wLo = if (strW) outW.coerceIn(mnW, mxW) else mnW; val wHi = if (strW) wLo else mxW
+          val hLo = if (strH) outH.coerceIn(mnH, mxH) else mnH; val hHi = if (strH) hLo else mxH
+          ps[i] = measurables[i].measure(mk(wLo, wHi, hLo, hHi))
+        }
+        val padRightPx = q4Px(padRightQ4, d)
+        return layout(outW, outH) {
+          for (i in 0 until n) {
+            val p = ps[i] ?: continue
+            val st = if (i < kids.size) kids[i].style else null
+            val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+            val x = when (al) { 1 -> ((outW - p.width) / 2).coerceAtLeast(0); 2 -> (outW - p.width).coerceAtLeast(0); else -> 0 }
+            val y = when (al) { 1 -> ((outH - p.height) / 2).coerceAtLeast(0); 2 -> (outH - p.height).coerceAtLeast(0); else -> 0 }
+            val fx = if (rtl) (outW - x - p.width).coerceAtLeast(-padRightPx) else x
+            p.place(fx, y)
+          }
+        }
+      }
+    }
+  }
+  Layout(content = content, modifier = modifier, measurePolicy = policy)
+}
+"))
+
+  ;; Emit pure Compose FlowBox shared Q4 per-line flex partition + linear MeasurePolicy intrinsics.
+  (def- kt-ui-flow-box-a ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "FlowBox(
+  axisIsVertical: Boolean,
+  gapQ4: Int,
+  alignItems: Int,
+  justify: Int,
+  alignContent: Int,
+  parentOuterQ4: Int,
+  padStartQ4: Int,
+  padEndQ4: Int,
+  parentMainQ4: Int,
+  kids: List<" app-name "Runtime.AlienVNode>,
+  reverseLines: Boolean,
+  modifier: Modifier,
+  rtl: Boolean = false,
+  padRightQ4: Int = 0,
+  content: @Composable () -> Unit
+) {
+  val policy = remember(axisIsVertical, gapQ4, alignItems, justify, alignContent, parentOuterQ4, padStartQ4, padEndQ4, parentMainQ4, kids, reverseLines, rtl, padRightQ4) {
+    object : MeasurePolicy {
+      private fun q4Px(q4: Int, d: Double): Int = kotlin.math.floor((q4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+      private fun pxToQ4(px: Int, d: Double): Int = java.lang.Math.round((px.toDouble() / d) * 16.0).toInt().coerceAtLeast(0)
+      private fun resolveLimQ4(availPx: Int, d: Double): Int {
+        val expPx = if (parentOuterQ4 >= 0) {
+          (q4Px(parentOuterQ4, d) - q4Px(padStartQ4, d) - q4Px(padEndQ4, d)).coerceAtLeast(0)
+        } else -1
+        if (parentMainQ4 >= 0 && (availPx == Constraints.Infinity || availPx == expPx)) return parentMainQ4
+        return if (availPx != Constraints.Infinity) pxToQ4(availPx, d) else Int.MAX_VALUE
+      }
+      private fun childCrossBounds(i: Int, cap: Int, d: Double): Pair<Int, Int> {
+        val st = if (i < kids.size) kids[i].style else null
+        val mnQ = if (st == null) 0 else if (axisIsVertical) st.minWQ4 else st.minHQ4
+        val mxQ = if (st == null) 536870911 else if (axisIsVertical) st.maxWQ4 else st.maxHQ4
+        val mnC = if (mnQ > 0) q4Px(mnQ, d) else 0
+        val mxC = if (mxQ < 536870911) q4Px(mxQ, d).coerceAtLeast(mnC) else Constraints.Infinity
+        val fc = if (st == null) -1 else if (axisIsVertical) st.wQ4 else st.hQ4
+        if (fc >= 0) { val cl = q4Px(fc, d).coerceIn(mnC, mxC); return Pair(cl, cl) }
+        val hi = if (cap != Constraints.Infinity) kotlin.math.min(cap, mxC) else mxC
+        val effHi = if (hi != Constraints.Infinity && hi < mnC) mnC else hi
+        return Pair(mnC.coerceAtMost(effHi), effHi)
+      }
+      private fun solveLines(n: Int, limQ4: Int, minLimQ4: Int, tightMain: Boolean, d: Double, natMainPx: (Int) -> Int): Triple<ArrayList<IntArray>, IntArray, Int> {
+        val base = LongArray(n); val minL = LongArray(n); val maxL = LongArray(n)
+        val grow = LongArray(n); val shrink = LongArray(n); val bw = IntArray(n)
+        var natSumQ4 = if (n > 1) gapQ4.toLong() * (n - 1).toLong() else 0L
+        for (i in 0 until n) {
+          val st = if (i < kids.size) kids[i].style else null
+          val kind = if (i < kids.size) kids[i].kind else 0
+          grow[i] = (st?.flexGrow ?: 0).coerceAtLeast(0).toLong()
+          shrink[i] = (st?.flexShrink ?: 1).coerceAtLeast(0).toLong()
+          val mnQ = if (st == null) 0 else if (axisIsVertical) st.minHQ4 else st.minWQ4
+          val mxQ = if (st == null) 536870911 else if (axisIsVertical) st.maxHQ4 else st.maxWQ4
+          val effMx = kotlin.math.max(mnQ, mxQ)
+          minL[i] = mnQ.coerceAtLeast(0).toLong()
+          maxL[i] = if (effMx < 536870911) effMx.toLong() else 536870911L
+          val fq = if (st == null) -1 else if (axisIsVertical) st.hQ4 else st.wQ4
+          val natQ4 = if (fq >= 0) fq else if (kind == 9) 0 else pxToQ4(natMainPx(i).coerceAtLeast(0), d)
+          val bQ4 = if (st != null && st.flexBasisQ4 >= 0) st.flexBasisQ4 else natQ4
+          base[i] = bQ4.toLong()
+          bw[i] = bQ4.coerceIn(minL[i].toInt(), maxL[i].toInt())
+          natSumQ4 += natQ4.toLong().coerceIn(minL[i], maxL[i])
+        }
+        val effLimQ4 = if (limQ4 < Int.MAX_VALUE && !tightMain) {
+          val loL = kotlin.math.min(minLimQ4.toLong(), limQ4.toLong()).coerceAtLeast(0L)
+          natSumQ4.coerceIn(loL, limQ4.toLong()).toInt()
+        } else limQ4
+        val lines = java.util.ArrayList<IntArray>()
+        val resPx = IntArray(n)
+        var start = 0; var curQ4 = 0L
+        fun flush(s: Int, e: Int) {
+          val ln = e - s; if (ln <= 0) return
+          val idxs = IntArray(ln) { s + it }
+          lines.add(idxs)
+          if (effLimQ4 < Int.MAX_VALUE) {
+            val lb = LongArray(ln) { base[s + it] }; val lmn = LongArray(ln) { minL[s + it] }
+            val lmx = LongArray(ln) { maxL[s + it] }; val lg = LongArray(ln) { grow[s + it] }; val ls = LongArray(ln) { shrink[s + it] }
+            val sz = " app-name "Runtime.flexResolve(ln, effLimQ4.toLong(), gapQ4.toLong() * (ln - 1).toLong(), lb, lmn, lmx, lg, ls)
+            for (k in 0 until ln) resPx[s + k] = q4Px(sz[k].coerceIn(0L, 536870911L).toInt(), d)
+          } else {
+            for (k in 0 until ln) resPx[s + k] = q4Px(bw[s + k], d)
+          }
+        }
+        for (i in 0 until n) {
+          if (i > start && effLimQ4 < Int.MAX_VALUE && curQ4 + gapQ4.toLong() + bw[i].toLong() > effLimQ4.toLong()) {
+            flush(start, i); start = i; curQ4 = bw[i].toLong()
+          } else {
+            curQ4 = if (i == start) bw[i].toLong() else curQ4 + gapQ4.toLong() + bw[i].toLong()
+          }
+        }
+        flush(start, n)
+        return Triple(lines, resPx, effLimQ4)
+      }
+      private fun flowCrossIntr(ms: List<IntrinsicMeasurable>, availMain: Int, d: Double, isMin: Boolean): Int {
+        val gapPx = q4Px(gapQ4, d)
+        val limQ4 = resolveLimQ4(availMain, d)
+        val tightMain = (availMain != Constraints.Infinity) || (parentMainQ4 >= 0)
+        val (lines, resPx, _) = solveLines(ms.size, limQ4, 0, tightMain, d) { i ->
+          try {
+            if (axisIsVertical) ms[i].maxIntrinsicHeight(Constraints.Infinity)
+            else ms[i].maxIntrinsicWidth(Constraints.Infinity)
+          } catch (_: Throwable) { 0 }
+        }
+        var sumC = 0
+        for (idxs in lines) {
+          var lc = 0
+          for (i in idxs) {
+            val (mnC, mxC) = childCrossBounds(i, Constraints.Infinity, d)
+            val kind = if (i < kids.size) kids[i].kind else 0
+            val cc = if (mnC == mxC) mnC else if (kind == 9) 0 else try {
+              (if (axisIsVertical) { if (isMin) ms[i].minIntrinsicWidth(resPx[i]) else ms[i].maxIntrinsicWidth(resPx[i]) }
+               else { if (isMin) ms[i].minIntrinsicHeight(resPx[i]) else ms[i].maxIntrinsicHeight(resPx[i]) }).coerceIn(mnC, mxC)
+            } catch (_: Throwable) { mnC }
+            if (cc > lc) lc = cc
+          }
+          sumC += lc
+        }
+        return sumC + kotlin.math.max(0, lines.size - 1) * gapPx
+      }
+      private fun flowMainIntr(ms: List<IntrinsicMeasurable>, d: Double, isMin: Boolean): Int {
+        val gapPx = q4Px(gapQ4, d)
+        var acc = 0
+        for (i in ms.indices) {
+          val st = if (i < kids.size) kids[i].style else null
+          val kind = if (i < kids.size) kids[i].kind else 0
+          val mnQ = if (st == null) 0 else if (axisIsVertical) st.minHQ4 else st.minWQ4
+          val mxQ = if (st == null) 536870911 else if (axisIsVertical) st.maxHQ4 else st.maxWQ4
+          val mnM = if (mnQ > 0) q4Px(mnQ, d) else 0
+          val mxM = if (mxQ < 536870911) q4Px(mxQ, d).coerceAtLeast(mnM) else Int.MAX_VALUE
+          val fq = if (st == null) -1 else if (axisIsVertical) st.hQ4 else st.wQ4
+          val raw = if (fq >= 0) q4Px(fq, d) else if (kind == 9) 0 else try {
+            if (axisIsVertical) { if (isMin) ms[i].minIntrinsicHeight(Constraints.Infinity) else ms[i].maxIntrinsicHeight(Constraints.Infinity) }
+            else { if (isMin) ms[i].minIntrinsicWidth(Constraints.Infinity) else ms[i].maxIntrinsicWidth(Constraints.Infinity) }
+          } catch (_: Throwable) { 0 }
+          val cm = raw.coerceIn(mnM, mxM)
+          if (isMin) { if (cm > acc) acc = cm } else acc += cm
+        }
+        return if (isMin) acc else acc + kotlin.math.max(0, ms.size - 1) * gapPx
+      }
+      override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        if (axisIsVertical) flowCrossIntr(measurables, height, density.toDouble(), true) else flowMainIntr(measurables, density.toDouble(), true)
+      override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        if (axisIsVertical) flowCrossIntr(measurables, height, density.toDouble(), false) else flowMainIntr(measurables, density.toDouble(), false)
+      override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        if (axisIsVertical) flowMainIntr(measurables, density.toDouble(), true) else flowCrossIntr(measurables, width, density.toDouble(), true)
+      override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        if (axisIsVertical) flowMainIntr(measurables, density.toDouble(), false) else flowCrossIntr(measurables, width, density.toDouble(), false)
+"))
+
+  ;; Emit pure Compose FlowBox measure pass with per-line flex, justify, align-content, and WRAP_REVERSE.
+  (def- kt-ui-flow-box-b ((app-name str)) -> str
+    (cat "      override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val d = density.toDouble(); val n = measurables.size; val gapPx = q4Px(gapQ4, d)
+        val hasBoundM = if (axisIsVertical) constraints.hasBoundedHeight else constraints.hasBoundedWidth
+        val maxM = if (axisIsVertical) constraints.maxHeight else constraints.maxWidth
+        val minM = if (axisIsVertical) constraints.minHeight else constraints.minWidth
+        val maxC = if (axisIsVertical) constraints.maxWidth else constraints.maxHeight
+        val minC = if (axisIsVertical) constraints.minWidth else constraints.minHeight
+        val hasBoundC = if (axisIsVertical) constraints.hasBoundedWidth else constraints.hasBoundedHeight
+        val limQ4 = resolveLimQ4(if (hasBoundM) maxM else Constraints.Infinity, d)
+        val minLimQ4 = if (minM > 0) pxToQ4(minM, d) else 0
+        val tightMain = (hasBoundM && minM == maxM) || parentMainQ4 >= 0
+        val (lines, resPx, effLimQ4) = solveLines(n, limQ4, minLimQ4, tightMain, d) { i ->
+          try {
+            if (axisIsVertical) measurables[i].maxIntrinsicHeight(Constraints.Infinity)
+            else measurables[i].maxIntrinsicWidth(Constraints.Infinity)
+          } catch (_: Throwable) { 0 }
+        }
+        fun mk(loM: Int, hiM: Int, loC: Int, hiC: Int): Constraints {
+          val rWL = if (axisIsVertical) loC else loM; val rWH = if (axisIsVertical) hiC else hiM
+          val rHL = if (axisIsVertical) loM else loC; val rHH = if (axisIsVertical) hiM else hiC
+          val wh = if (rWH == Constraints.Infinity) Constraints.Infinity else rWH.coerceIn(0, 262142)
+          val wl = if (wh == Constraints.Infinity) rWL.coerceIn(0, 262142) else rWL.coerceIn(0, wh)
+          val mh = " app-name "MaxRepForWidth(if (wh != Constraints.Infinity) wh else wl)
+          val hh = if (rHH == Constraints.Infinity) Constraints.Infinity else rHH.coerceIn(0, mh)
+          val hl = if (hh == Constraints.Infinity) rHL.coerceIn(0, mh) else rHL.coerceIn(0, hh)
+          return Constraints(minWidth = wl, maxWidth = wh, minHeight = hl, maxHeight = hh)
+        }
+        val ps = arrayOfNulls<Placeable>(n)
+        val lh = IntArray(lines.size); val lineMain = IntArray(lines.size)
+        val defer = BooleanArray(n)
+        for (li in lines.indices) {
+          var lc = 0; var lm = 0
+          for (k in lines[li].indices) {
+            val i = lines[li][k]
+            val st = if (i < kids.size) kids[i].style else null
+            val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+            val fc = if (st == null) -1 else if (axisIsVertical) st.wQ4 else st.hQ4
+            val (mnC, mxC) = childCrossBounds(i, Constraints.Infinity, d)
+            val mSz = resPx[i].coerceIn(0, 262142)
+            if (al == 3 && fc < 0) {
+              defer[i] = true
+              val cc = try {
+                (if (axisIsVertical) measurables[i].maxIntrinsicWidth(mSz) else measurables[i].maxIntrinsicHeight(mSz)).coerceIn(mnC, mxC)
+              } catch (_: Throwable) { mnC }
+              if (cc > lc) lc = cc; lm += mSz
+            } else {
+              val p = measurables[i].measure(mk(mSz, mSz, mnC, mxC))
+              ps[i] = p
+              val pm = if (axisIsVertical) p.height else p.width; val pc = if (axisIsVertical) p.width else p.height
+              if (pc > lc) lc = pc; lm += pm
+            }
+          }
+          lh[li] = lc; lineMain[li] = lm + kotlin.math.max(0, lines[li].size - 1) * gapPx
+        }
+        val natCross = lh.sum() + kotlin.math.max(0, lines.size - 1) * gapPx
+        val effMainPx = if (!tightMain && effLimQ4 < Int.MAX_VALUE) q4Px(effLimQ4, d) else 0
+        val natMain = kotlin.math.max(lineMain.maxOrNull() ?: 0, effMainPx)
+        val outMain = if (hasBoundM) natMain.coerceIn(minM, maxM) else natMain.coerceAtLeast(minM)
+        val outCross = if (hasBoundC) natCross.coerceIn(minC, maxC) else natCross.coerceAtLeast(minC)
+        val lsz = IntArray(lines.size) { lh[it] }; val lpos = IntArray(lines.size)
+        if (lines.isNotEmpty()) {
+          var extra = (outCross - natCross).coerceAtLeast(0)
+          if (alignContent == 5 && extra > 0) {
+            val q = extra / lines.size; val r = extra % lines.size
+            for (l in lines.indices) lsz[l] += q + (if (l < r) 1 else 0)
+            extra = 0
+          }
+          var start = 0; var stepGap = gapPx; var rem = 0
+          if (extra > 0) {
+            when (alignContent) {
+              1 -> start = extra / 2
+              2 -> start = extra
+              3 -> if (lines.size > 1) { stepGap = gapPx + extra / (lines.size - 1); rem = extra % (lines.size - 1) }
+              4 -> { val slot = extra / lines.size; start = slot / 2; stepGap = gapPx + slot; rem = extra % lines.size }
+            }
+          }
+          var cur = start
+          for (ord in lines.indices) {
+            val l = if (reverseLines) lines.size - 1 - ord else ord
+            lpos[l] = cur; cur += lsz[l] + stepGap + (if (ord < rem) 1 else 0)
+          }
+        }
+        for (li in lines.indices) {
+          for (i in lines[li]) {
+            if (!defer[i]) continue
+            val (mnC, mxC) = childCrossBounds(i, lsz[li], d)
+            val strC = lsz[li].coerceIn(mnC, mxC)
+            val mSz = resPx[i].coerceIn(0, 262142)
+            ps[i] = measurables[i].measure(mk(mSz, mSz, strC, strC))
+          }
+        }
+        val outW = if (axisIsVertical) outCross else outMain; val outH = if (axisIsVertical) outMain else outCross
+        return layout(outW, outH) {
+          for (li in lines.indices) {
+            val idxs = lines[li]; val ln = idxs.size
+            var usedM = kotlin.math.max(0, ln - 1) * gapPx
+            for (i in idxs) { val p = ps[i] ?: continue; usedM += if (axisIsVertical) p.height else p.width }
+            val exM = (outMain - usedM).coerceAtLeast(0)
+            var mp = when (justify) {
+              1 -> exM / 2; 2 -> exM; 4 -> if (ln > 0) exM / (2 * ln) else 0; 5 -> exM / (ln + 1); else -> 0
+            }.toDouble()
+            val stepM = when (justify) {
+              3 -> if (ln > 1) exM.toDouble() / (ln - 1).toDouble() else 0.0
+              4 -> if (ln > 0) exM.toDouble() / ln.toDouble() else 0.0
+              5 -> exM.toDouble() / (ln + 1).toDouble()
+              else -> 0.0
+            }
+            for (i in idxs) {
+              val p = ps[i] ?: continue
+              val pm = if (axisIsVertical) p.height else p.width; val pc = if (axisIsVertical) p.width else p.height
+              val st = if (i < kids.size) kids[i].style else null
+              val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+              val co = when (al) { 1 -> ((lsz[li] - pc) / 2).coerceAtLeast(0); 2 -> (lsz[li] - pc).coerceAtLeast(0); else -> 0 }
+              val cp = lpos[li] + co; val mInt = kotlin.math.floor(mp + 0.5).toInt()
+              val px = if (axisIsVertical) cp else mInt; val py = if (axisIsVertical) mInt else cp
+              val fx = if (rtl) (outW - px - p.width).coerceAtLeast(-q4Px(padRightQ4, d)) else px
+              p.place(fx, py)
+              mp += pm.toDouble() + gapPx.toDouble() + stepM
+            }
+          }
+        }
+      }
+    }
+  }
+  Layout(content = content, modifier = modifier, measurePolicy = policy)
+}
+"))
+
+  ;; Emit AlienTouch FlexBox MeasurePolicy header and linear/width-aware intrinsic overrides.
+  (def- kt-ui-flex-box-a ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "FlexBox(
+  axisIsVertical: Boolean,
+  gapQ4: Int,
+  alignItems: Int,
+  justify: Int,
+  kids: List<" app-name "Runtime.AlienVNode>,
+  hasExplicitMain: Boolean,
+  modifier: Modifier,
+  isScrollContent: Boolean = false,
+  rtl: Boolean = false,
+  padRightQ4: Int = 0,
+  content: @Composable () -> Unit
+) {
+  val policy = remember(axisIsVertical, gapQ4, alignItems, justify, kids, hasExplicitMain, isScrollContent, rtl, padRightQ4) {
+    object : MeasurePolicy {
+      private fun q4Px(q4: Int, d: Double): Int = kotlin.math.floor((q4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+      private fun rawCrossBounds(i: Int, cap: Int, d: Double): Pair<Int, Int> {
+        val st = if (i < kids.size) kids[i].style else null
+        val mnQ = if (st == null) 0 else if (axisIsVertical) st.minWQ4 else st.minHQ4
+        val mxQ = if (st == null) 536870911 else if (axisIsVertical) st.maxWQ4 else st.maxHQ4
+        val mnC = if (mnQ > 0) q4Px(mnQ, d) else 0
+        val mxC = if (mxQ < 536870911) q4Px(mxQ, d).coerceAtLeast(mnC) else Constraints.Infinity
+        val fc = if (st == null) -1 else if (axisIsVertical) st.wQ4 else st.hQ4
+        if (fc >= 0) { val cl = q4Px(fc, d).coerceIn(mnC, mxC); return Pair(cl, cl) }
+        val rawHi = if (cap != Constraints.Infinity) kotlin.math.min(cap, mxC) else mxC
+        val effHi = if (rawHi != Constraints.Infinity && rawHi < mnC) mnC else rawHi
+        return Pair(mnC.coerceAtMost(effHi), effHi)
+      }
+      private fun crossBounds(i: Int, lineCross: Int, d: Double): Pair<Int, Int> {
+        val st = if (i < kids.size) kids[i].style else null
+        val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+        val (mnC, effHi) = rawCrossBounds(i, lineCross, d)
+        val fc = if (st == null) -1 else if (axisIsVertical) st.wQ4 else st.hQ4
+        if (fc >= 0) return Pair(mnC, effHi)
+        val loC = if (al == 3 && lineCross != Constraints.Infinity) lineCross.coerceIn(mnC, effHi) else mnC
+        return Pair(loC, effHi)
+      }
+      private fun flexIntrMain(ms: List<IntrinsicMeasurable>, crossAvail: Int, d: Double, isMin: Boolean): Int {
+        val gapPx = q4Px(gapQ4, d)
+        var sum = 0
+        for (i in ms.indices) {
+          val st = if (i < kids.size) kids[i].style else null
+          val kind = if (i < kids.size) kids[i].kind else 0
+          val mnQ = if (st == null) 0 else if (axisIsVertical) st.minHQ4 else st.minWQ4
+          val mxQ = if (st == null) 536870911 else if (axisIsVertical) st.maxHQ4 else st.maxWQ4
+          val mnM = if (mnQ > 0) q4Px(mnQ, d) else 0
+          val mxM = if (mxQ < 536870911) q4Px(mxQ, d).coerceAtLeast(mnM) else Int.MAX_VALUE
+          val fq = if (st == null) -1 else if (axisIsVertical) st.hQ4 else st.wQ4
+          val raw = when {
+            fq >= 0 -> q4Px(fq, d)
+            kind == 9 -> 0
+            else -> try {
+              val (cLo, cHi) = crossBounds(i, crossAvail, d)
+              if (axisIsVertical) {
+                val hintW = if (st != null && st.wQ4 >= 0) cHi
+                            else if (cLo == cHi && cLo != Constraints.Infinity) cLo
+                            else {
+                              val natW = ms[i].maxIntrinsicWidth(Constraints.Infinity).coerceIn(cLo, cHi)
+                              if (cHi != Constraints.Infinity) kotlin.math.min(natW, cHi) else natW
+                            }
+                if (isMin) ms[i].minIntrinsicHeight(hintW) else ms[i].maxIntrinsicHeight(hintW)
+              } else {
+                if (isMin) ms[i].minIntrinsicWidth(cHi) else ms[i].maxIntrinsicWidth(cHi)
+              }
+            } catch (_: Throwable) { 0 }
+          }
+          sum += raw.coerceIn(mnM, mxM)
+        }
+        return sum + kotlin.math.max(0, ms.size - 1) * gapPx
+      }
+      private fun flexIntrCross(ms: List<IntrinsicMeasurable>, mainAvail: Int, d: Double, isMin: Boolean): Int {
+        val n = ms.size
+        var childWidths: IntArray? = null
+        if (!axisIsVertical && mainAvail != Constraints.Infinity && n > 0) {
+          val gapPx = q4Px(gapQ4, d); val totalGap = if (n > 1) gapPx * (n - 1) else 0
+          val base = LongArray(n); val minL = LongArray(n); val maxL = LongArray(n)
+          val grow = LongArray(n); val shrink = LongArray(n)
+          for (i in 0 until n) {
+            val st = if (i < kids.size) kids[i].style else null
+            val kind = if (i < kids.size) kids[i].kind else 0
+            grow[i] = (st?.flexGrow ?: 0).coerceAtLeast(0).toLong()
+            shrink[i] = (st?.flexShrink ?: 1).coerceAtLeast(0).toLong()
+            val mnQ = st?.minWQ4 ?: 0; val mxQ = st?.maxWQ4 ?: 536870911
+            minL[i] = if (mnQ > 0) q4Px(mnQ, d).toLong() else 0L
+            maxL[i] = if (mxQ < 536870911) q4Px(mxQ, d).toLong().coerceAtLeast(minL[i]) else Long.MAX_VALUE / 4L
+            base[i] = when {
+              st != null && st.flexBasisQ4 >= 0 -> q4Px(st.flexBasisQ4, d).toLong()
+              st != null && st.wQ4 >= 0 -> q4Px(st.wQ4, d).toLong()
+              kind == 9 -> 0L
+              else -> try { ms[i].maxIntrinsicWidth(Constraints.Infinity).coerceAtLeast(0).toLong() } catch (_: Throwable) { 0L }
+            }
+          }
+          val sz = " app-name "Runtime.flexResolve(n, mainAvail.toLong(), totalGap.toLong(), base, minL, maxL, grow, shrink)
+          childWidths = IntArray(n) { sz[it].coerceIn(0L, 262142L).toInt() }
+        }
+        var mx = 0
+        for (i in ms.indices) {
+          val kind = if (i < kids.size) kids[i].kind else 0
+          val (mnC, mxC) = rawCrossBounds(i, Constraints.Infinity, d)
+          val raw = if (mnC == mxC) mnC else if (kind == 9) 0 else try {
+            if (axisIsVertical) { if (isMin) ms[i].minIntrinsicWidth(Constraints.Infinity) else ms[i].maxIntrinsicWidth(Constraints.Infinity) }
+            else {
+              val hw = childWidths?.get(i) ?: Constraints.Infinity
+              if (isMin) ms[i].minIntrinsicHeight(hw) else ms[i].maxIntrinsicHeight(hw)
+            }
+          } catch (_: Throwable) { 0 }
+          val cl = raw.coerceIn(mnC, mxC)
+          if (cl > mx) mx = cl
+        }
+        return mx
+      }
+      override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        if (axisIsVertical) flexIntrCross(measurables, height, density.toDouble(), true) else flexIntrMain(measurables, height, density.toDouble(), true)
+      override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        if (axisIsVertical) flexIntrCross(measurables, height, density.toDouble(), false) else flexIntrMain(measurables, height, density.toDouble(), false)
+      override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        if (axisIsVertical) flexIntrMain(measurables, width, density.toDouble(), true) else flexIntrCross(measurables, width, density.toDouble(), true)
+      override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        if (axisIsVertical) flexIntrMain(measurables, width, density.toDouble(), false) else flexIntrCross(measurables, width, density.toDouble(), false)
+"))
+
+  ;; Emit AlienTouch FlexBox measure pass part 1 (child-width cross resolution, natural sizing, and flexResolve).
+  (def- kt-ui-flex-box-b ((app-name str)) -> str
+    (cat "      override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val d = density.toDouble()
+        val n = measurables.size
+        val gapPx = q4Px(gapQ4, d)
+        val totalGap = if (n > 1) gapPx * (n - 1) else 0
+        val mainMin = if (axisIsVertical) constraints.minHeight else constraints.minWidth
+        val mainMax = if (axisIsVertical) constraints.maxHeight else constraints.maxWidth
+        val crossMin = if (axisIsVertical) constraints.minWidth else constraints.minHeight
+        val crossMax = if (axisIsVertical) constraints.maxWidth else constraints.maxHeight
+        val boundedMain = (!isScrollContent && mainMax != Constraints.Infinity)
+        val boundedCross = (crossMax != Constraints.Infinity)
+        val tightCross = boundedCross && (crossMin == crossMax)
+        val tightMain = boundedMain && (hasExplicitMain || mainMin == mainMax)
+        fun mkC(loM: Int, hiM: Int, loC: Int, hiC: Int): Constraints {
+          val rWLo = if (axisIsVertical) loC else loM; val rWHi = if (axisIsVertical) hiC else hiM
+          val rHLo = if (axisIsVertical) loM else loC; val rHHi = if (axisIsVertical) hiM else hiC
+          val wHi = if (rWHi == Constraints.Infinity) Constraints.Infinity else rWHi.coerceIn(0, 262142)
+          val wLo = if (wHi == Constraints.Infinity) rWLo.coerceIn(0, 262142) else rWLo.coerceIn(0, wHi)
+          val wVal = if (wHi != Constraints.Infinity) wHi else wLo
+          val maxHRep = " app-name "MaxRepForWidth(wVal)
+          val hHi = if (rHHi == Constraints.Infinity) Constraints.Infinity else rHHi.coerceIn(0, maxHRep)
+          val hLo = if (hHi == Constraints.Infinity) rHLo.coerceIn(0, maxHRep) else rHLo.coerceIn(0, hHi)
+          return Constraints(minWidth = wLo, maxWidth = wHi, minHeight = hLo, maxHeight = hHi)
+        }
+        val effVertCross = if (!axisIsVertical) crossMax
+          else if (tightCross) crossMax
+          else {
+            var lc = crossMin
+            for (i in 0 until n) {
+              val kind = if (i < kids.size) kids[i].kind else 0
+              val (mnC, mxC) = rawCrossBounds(i, Constraints.Infinity, d)
+              val cw = if (mnC == mxC) mnC else if (kind == 9) 0 else try {
+                measurables[i].maxIntrinsicWidth(Constraints.Infinity).coerceIn(mnC, mxC)
+              } catch (_: Throwable) { mnC }
+              val capW = if (boundedCross) kotlin.math.min(cw, crossMax) else cw
+              if (capW > lc) lc = capW
+            }
+            if (boundedCross) lc.coerceIn(crossMin, crossMax) else lc.coerceAtLeast(crossMin)
+          }
+        fun probeNatMain(i: Int, st: " app-name "Runtime.AmLayoutStyle?, kind: Int): Pair<Long, Boolean> {
+          val fq = if (st == null) -1 else if (axisIsVertical) st.hQ4 else st.wQ4
+          if (fq >= 0) return Pair(q4Px(fq, d).toLong(), true)
+          if (kind == 9) return Pair(0L, false)
+          return try {
+            val iv = if (axisIsVertical) {
+              val (cLo, cHi) = crossBounds(i, effVertCross, d)
+              val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+              val hintW = if (st != null && st.wQ4 >= 0) cHi
+                          else if (al == 3 && effVertCross != Constraints.Infinity) cLo
+                          else {
+                            val natW = measurables[i].maxIntrinsicWidth(Constraints.Infinity).coerceIn(cLo, cHi)
+                            if (cHi != Constraints.Infinity) kotlin.math.min(natW, cHi) else natW
+                          }
+              measurables[i].maxIntrinsicHeight(hintW)
+            } else {
+              val (_, cHi) = rawCrossBounds(i, crossMax, d)
+              measurables[i].maxIntrinsicWidth(cHi)
+            }
+            Pair(iv.coerceAtLeast(0).toLong(), true)
+          } catch (_: Throwable) { Pair(0L, false) }
+        }
+        val base = LongArray(n); val natArr = LongArray(n); val minL = LongArray(n); val maxL = LongArray(n)
+        val grow = LongArray(n); val shrink = LongArray(n)
+        val hasExplicit = BooleanArray(n); val hasFixedDim = BooleanArray(n); val intrFailed = BooleanArray(n)
+        var natSum = totalGap.toLong()
+        for (i in 0 until n) {
+          val st = if (i < kids.size) kids[i].style else null
+          val kind = if (i < kids.size) kids[i].kind else 0
+          grow[i] = if (isScrollContent) 0L else (st?.flexGrow ?: 0).coerceAtLeast(0).toLong()
+          shrink[i] = if (isScrollContent) 0L else (st?.flexShrink ?: 1).coerceAtLeast(0).toLong()
+          val mnQ = if (st == null) 0 else if (axisIsVertical) st.minHQ4 else st.minWQ4
+          val mxQ = if (st == null) 536870911 else if (axisIsVertical) st.maxHQ4 else st.maxWQ4
+          minL[i] = if (mnQ > 0) q4Px(mnQ, d).toLong() else 0L
+          maxL[i] = if (mxQ < 536870911) q4Px(mxQ, d).toLong().coerceAtLeast(minL[i]) else Long.MAX_VALUE / 4L
+          val fq = if (st == null) -1 else if (axisIsVertical) st.hQ4 else st.wQ4
+          if (fq >= 0) hasFixedDim[i] = true
+          if (!isScrollContent && boundedMain && st != null && st.flexBasisQ4 >= 0) {
+            base[i] = q4Px(st.flexBasisQ4, d).toLong(); hasExplicit[i] = true
+            val natM = if (!tightMain && boundedMain) probeNatMain(i, st, kind).first else base[i]
+            natArr[i] = natM.coerceIn(minL[i], maxL[i]); natSum += natArr[i]
+          } else if (fq >= 0) {
+            base[i] = q4Px(fq, d).toLong(); hasExplicit[i] = true
+            natArr[i] = base[i].coerceIn(minL[i], maxL[i]); natSum += natArr[i]
+          } else if (kind == 9) {
+            base[i] = 0L; if (grow[i] == 0L) intrFailed[i] = true
+            natArr[i] = minL[i]; natSum += minL[i]
+          } else if (isScrollContent) {
+            base[i] = 0L; natArr[i] = 0L
+          } else {
+            val pr = probeNatMain(i, st, kind)
+            base[i] = pr.first
+            if (!pr.second && grow[i] == 0L) intrFailed[i] = true
+            natArr[i] = base[i].coerceIn(minL[i], maxL[i]); natSum += natArr[i]
+          }
+        }
+"))
+
+  ;; Emit AlienTouch FlexBox measure pass part 2 (two-pass cross stretch, LazyList remainder, and placement).
+  (def- kt-ui-flex-box-c ((app-name str)) -> str
+    (cat "        val placeables = arrayOfNulls<Placeable>(n)
+        var fixedUsed = 0L; var maxCross = 0
+        val allocMain = if (!boundedMain) 0L
+                        else if (tightMain) mainMax.toLong()
+                        else natSum.coerceIn(mainMin.toLong(), mainMax.toLong())
+        val sizes = if (boundedMain) " app-name "Runtime.flexResolve(n, allocMain, totalGap.toLong(), base, minL, maxL, grow, shrink) else LongArray(0)
+        fun childMainBounds(i: Int): Pair<Int, Int> {
+          if (boundedMain) {
+            val tgt = sizes[i].coerceIn(0L, 262142L).toInt()
+            val loM = if (grow[i] > 0L || hasExplicit[i] || tgt.toLong() < natArr[i]) tgt else minL[i].coerceAtMost(tgt.toLong()).toInt()
+            return Pair(loM, tgt)
+          }
+          if (hasFixedDim[i] && grow[i] == 0L) {
+            val cl = base[i].coerceIn(minL[i], maxL[i]).coerceAtMost(262142L).toInt(); return Pair(cl, cl)
+          }
+          val loM = if (hasFixedDim[i]) base[i].coerceIn(minL[i], maxL[i]).coerceAtMost(262142L).toInt() else minL[i].coerceAtMost(262142L).toInt()
+          val hiM = if (maxL[i] < 262142L) maxL[i].toInt() else Constraints.Infinity
+          return Pair(loM, hiM)
+        }
+        val deferStretch = BooleanArray(n)
+        for (i in 0 until n) {
+          if (boundedMain && intrFailed[i]) continue
+          val st = if (i < kids.size) kids[i].style else null
+          val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+          val fc = if (st == null) -1 else if (axisIsVertical) st.wQ4 else st.hQ4
+          if (!axisIsVertical && !tightCross && al == 3 && fc < 0) { deferStretch[i] = true; continue }
+          val (loM, hiM) = childMainBounds(i)
+          val (cLo, cHi) = crossBounds(i, if (axisIsVertical) effVertCross else crossMax, d)
+          val p = measurables[i].measure(mkC(loM, hiM, cLo, cHi))
+          placeables[i] = p
+          val pm = if (axisIsVertical) p.height else p.width; val pc = if (axisIsVertical) p.width else p.height
+          fixedUsed += pm.toLong(); if (pc > maxCross) maxCross = pc
+        }
+        if (!axisIsVertical && !tightCross) {
+          var lineH = kotlin.math.max(crossMin, maxCross)
+          for (i in 0 until n) {
+            if (!deferStretch[i]) continue
+            val (_, hiM) = childMainBounds(i)
+            val (mnC, mxC) = rawCrossBounds(i, crossMax, d)
+            val sh = try { measurables[i].maxIntrinsicHeight(hiM).coerceIn(mnC, mxC) } catch (_: Throwable) { mnC }
+            val capH = if (boundedCross) kotlin.math.min(sh, crossMax) else sh
+            if (capH > lineH) lineH = capH
+          }
+          val effH = if (boundedCross) lineH.coerceIn(crossMin, crossMax) else lineH.coerceAtLeast(crossMin)
+          for (i in 0 until n) {
+            if (!deferStretch[i]) continue
+            val (loM, hiM) = childMainBounds(i)
+            val (cLo, cHi) = crossBounds(i, effH, d)
+            val p = measurables[i].measure(mkC(loM, hiM, cLo, cHi))
+            placeables[i] = p
+            fixedUsed += p.width.toLong(); if (p.height > maxCross) maxCross = p.height
+          }
+        }
+        if (boundedMain) {
+          for (i in 0 until n) {
+            if (!intrFailed[i]) continue
+            val rem = (allocMain - fixedUsed - totalGap.toLong()).coerceIn(0L, 262142L).toInt()
+            val loM = minL[i].coerceAtMost(rem.toLong()).toInt()
+            val hiM = maxL[i].coerceAtMost(rem.toLong()).toInt().coerceAtLeast(loM)
+            val (cLo, cHi) = crossBounds(i, if (axisIsVertical) effVertCross else (if (tightCross) crossMax else maxCross.coerceAtLeast(crossMin)), d)
+            val p = measurables[i].measure(mkC(loM, hiM, cLo, cHi))
+            placeables[i] = p
+            val pm = if (axisIsVertical) p.height else p.width; val pc = if (axisIsVertical) p.width else p.height
+            fixedUsed += pm.toLong(); if (pc > maxCross) maxCross = pc
+          }
+        }
+        val contentMain = (fixedUsed + totalGap.toLong()).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        val outMain = if (boundedMain) contentMain.coerceIn(mainMin, mainMax) else contentMain.coerceAtLeast(mainMin)
+        val outCross = if (boundedCross) maxCross.coerceIn(crossMin, crossMax) else maxCross.coerceAtLeast(crossMin)
+        val outW = if (axisIsVertical) outCross else outMain
+        val outH = if (axisIsVertical) outMain else outCross
+        return layout(outW, outH) {
+          val extra = (outMain - contentMain).coerceAtLeast(0)
+          var mainPos = when (justify) {
+            1 -> extra / 2; 2 -> extra; 4 -> if (n > 0) extra / (2 * n) else 0; 5 -> extra / (n + 1); else -> 0
+          }.toDouble()
+          val stepExtra = when (justify) {
+            3 -> if (n > 1) extra.toDouble() / (n - 1).toDouble() else 0.0
+            4 -> if (n > 0) extra.toDouble() / n.toDouble() else 0.0
+            5 -> extra.toDouble() / (n + 1).toDouble()
+            else -> 0.0
+          }
+          for (i in 0 until n) {
+            val p = placeables[i] ?: continue
+            val pm = if (axisIsVertical) p.height else p.width; val pc = if (axisIsVertical) p.width else p.height
+            val st = if (i < kids.size) kids[i].style else null
+            val al = if (st != null && st.alignSelf != 255) st.alignSelf else alignItems
+            val cp = when (al) { 1 -> ((outCross - pc) / 2).coerceAtLeast(0); 2 -> (outCross - pc).coerceAtLeast(0); else -> 0 }
+            val mp = kotlin.math.floor(mainPos + 0.5).toInt()
+            val px = if (axisIsVertical) cp else mp; val py = if (axisIsVertical) mp else cp
+            val fx = if (rtl) (outW - px - p.width).coerceAtLeast(-q4Px(padRightQ4, d)) else px
+            p.place(fx, py)
+            mainPos += pm.toDouble() + gapPx.toDouble() + stepExtra
+          }
+        }
+      }
+    }
+  }
+  Layout(content = content, modifier = modifier, measurePolicy = policy)
+}
+"))
+
+  ;; Emit Jetpack Compose M3 RootView shell.
+  (def- kt-ui-compose-b ((app-name str)) -> str
+    (cat "
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+public fun " app-name "RootView(
+  holder: " app-name "StateHolder,
+  nativeSlot: " app-name "NativeViewSlot = { _, _, _ -> },
+  imageLoader: " app-name "ImageLoader = remember { " app-name "ImageLoader() }
+) {
+  val snap = holder.snapshot.collectAsState().value
+  key(holder, snap.mountEpoch) {
+    val density = LocalDensity.current
+    val layoutDir = LocalLayoutDirection.current
+    val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val safeTopDp = safeInsets.getTop(density) / density.density
+    val safeBotDp = safeInsets.getBottom(density) / density.density
+    val safeLeftDp = safeInsets.getLeft(density, layoutDir) / density.density
+    val safeRightDp = safeInsets.getRight(density, layoutDir) / density.density
+    val kbBotDp = WindowInsets.ime.getBottom(density) / density.density
+    var rootW by remember { mutableStateOf(0f) }
+    var rootH by remember { mutableStateOf(0f) }
+    LaunchedEffect(rootW, rootH, density.density, safeTopDp, safeBotDp, safeLeftDp, safeRightDp, kbBotDp) {
+      if (rootW > 0f && rootH > 0f) {
+        holder.updateViewport(rootW, rootH, density.density, safeTopDp, safeBotDp, safeLeftDp, safeRightDp, kbBotDp)
+      }
+    }
+    val topSc = snap.tree.screens.lastOrNull()
+    val topRootId = if (topSc != null) holder.lookupMountId(holder.nodeIdentKey(\"S${topSc.screenId}\", topSc.root), null) else 0L
+    val focusMgr = LocalFocusManager.current
+    LaunchedEffect(topSc?.screenId, topRootId) { focusMgr.clearFocus(force = true) }
+    val topDismissKey = if (topSc != null) \"${topSc.screenId}:$topRootId:${snap.uiRevision}:${snap.modalReopenTick}\" else \"\"
+    BackHandler(enabled = topSc != null) {
+      if (topSc != null) holder.dismissCommittedScreen(topSc.screenId, topRootId, snap.uiRevision, snap.codeEpoch, topDismissKey)
+    }
+    val topIsModal = topSc != null && (topSc.presKind == 2 || topSc.presKind == 3)
+    val bgScreens = if (topIsModal) snap.tree.screens.dropLast(1) else snap.tree.screens
+    val availHQ4 = holder.committedOfferedHeightQ4()
+    val mainActive = (topSc == null)
+    val inactiveMod = Modifier.fillMaxSize().clearAndSetSemantics { invisibleToUser() }.focusProperties { canFocus = false }
+    val blockTouchMod = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {
+      awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
+    }
+    Box(modifier = Modifier.fillMaxSize().onSizeChanged { sz ->
+      rootW = sz.width / density.density
+      rootH = sz.height / density.density
+    }) {
+      Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(safeInsets.union(WindowInsets.ime))) {
+        snap.tree.mainRoot?.let { mr ->
+          val mainCache = remember(snap.mountEpoch) { HashMap<String, Long>() }
+          val mMid = " app-name "ResolveMountId(holder, holder.nodeIdentKey(\"M\", mr), null, mainActive, mainCache, snap.revision != holder.currentRevision())
+          key(mMid) {
+            CompositionLocalProvider(" app-name "RouteActiveLocal provides mainActive, " app-name "MountCacheLocal provides mainCache) {
+              Box(modifier = if (mainActive) Modifier.fillMaxSize() else inactiveMod, propagateMinConstraints = true) {
+                " app-name "RenderNode(mr, \"M\", null, holder, snap, nativeSlot, imageLoader, availHQ4)
+              }
+            }
+          }
+        }
+        " app-name "NavStackHost(bgScreens, topIsModal, holder, snap, nativeSlot, imageLoader, availHQ4, blockTouchMod, inactiveMod)
+      }
+      if (topSc != null && topSc.presKind == 2) {
+        val sheetHQ4 = holder.committedSheetHeightQ4()
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        key(topSc.screenId, topRootId, snap.modalReopenTick) {
+          ModalBottomSheet(sheetState = sheetState, onDismissRequest = {
+            holder.dismissCommittedScreen(topSc.screenId, topRootId, snap.uiRevision, snap.codeEpoch, topDismissKey)
+          }) {
+            CompositionLocalProvider(" app-name "RouteActiveLocal provides true) {
+              Box(modifier = Modifier.fillMaxWidth().height((sheetHQ4 / 16f).dp), propagateMinConstraints = true) {
+                " app-name "RenderNode(topSc.root, \"S${topSc.screenId}\", null, holder, snap, nativeSlot, imageLoader, sheetHQ4)
+              }
+            }
+          }
+        }
+      } else if (topSc != null && topSc.presKind == 3) {
+        key(topSc.screenId, topRootId, snap.modalReopenTick) {
+          AlertDialog(
+            onDismissRequest = { holder.dismissCommittedScreen(topSc.screenId, topRootId, snap.uiRevision, snap.codeEpoch, topDismissKey) },
+            confirmButton = {
+              TextButton(onClick = { holder.dismissCommittedScreen(topSc.screenId, topRootId, snap.uiRevision, snap.codeEpoch, topDismissKey) }) { Text(\"OK\") }
+            },
+            title = { Text(String(topSc.title, Charsets.UTF_8)) },
+            text = {
+              CompositionLocalProvider(" app-name "RouteActiveLocal provides true) {
+                Box(modifier = Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+                  " app-name "RenderNode(topSc.root, \"S${topSc.screenId}\", null, holder, snap, nativeSlot, imageLoader, availHQ4)
+                }
+              }
+            }
+          )
+        }
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit RenderContainer helper for Compose view kinds 0..3.
+  (def- kt-ui-compose-container ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "RenderContainer(
+  vn: " app-name "Runtime.AlienVNode,
+  kids: List<" app-name "Runtime.AlienVNode>,
+  mod: Modifier,
+  rtl: Boolean,
+  content: @Composable () -> Unit
+) {
+  val prQ4 = vn.style.padRightQ4
+  when (vn.kind) {
+    0, 3 -> " app-name "OverlayBox(alignItems = vn.style.alignItems, kids = kids, modifier = mod, rtl = rtl, padRightQ4 = prQ4, content = content)
+    1 -> {
+      val wmV = vn.style.layoutFlags and 3
+      if ((wmV == 1 || wmV == 2) && vn.style.hQ4 >= 0) {
+        val acV = (vn.style.layoutFlags ushr 2) and 7
+        val effMaxH = kotlin.math.max(vn.style.minHQ4, vn.style.maxHQ4)
+        val clH = vn.style.hQ4.coerceIn(vn.style.minHQ4, effMaxH)
+        val pLim = (clH - vn.style.padTopQ4 - vn.style.padBottomQ4).coerceAtLeast(0)
+        " app-name "FlowBox(axisIsVertical = true, gapQ4 = vn.style.gapQ4, alignItems = vn.style.alignItems, justify = vn.style.justify, alignContent = acV, parentOuterQ4 = clH, padStartQ4 = vn.style.padTopQ4, padEndQ4 = vn.style.padBottomQ4, parentMainQ4 = pLim, kids = kids, reverseLines = (wmV == 2), modifier = mod, rtl = rtl, padRightQ4 = prQ4, content = content)
+      } else {
+        " app-name "FlexBox(axisIsVertical = true, gapQ4 = vn.style.gapQ4, alignItems = vn.style.alignItems, justify = vn.style.justify, kids = kids, hasExplicitMain = (vn.style.hQ4 >= 0), modifier = mod, rtl = rtl, padRightQ4 = prQ4, content = content)
+      }
+    }
+    else -> {
+      val wmH = vn.style.layoutFlags and 3
+      if (wmH == 1 || wmH == 2) {
+        val acH = (vn.style.layoutFlags ushr 2) and 7
+        val effMaxW = kotlin.math.max(vn.style.minWQ4, vn.style.maxWQ4)
+        val clW = if (vn.style.wQ4 >= 0) vn.style.wQ4.coerceIn(vn.style.minWQ4, effMaxW) else -1
+        val pLim = if (clW >= 0) (clW - vn.style.padLeftQ4 - vn.style.padRightQ4).coerceAtLeast(0) else -1
+        " app-name "FlowBox(axisIsVertical = false, gapQ4 = vn.style.gapQ4, alignItems = vn.style.alignItems, justify = vn.style.justify, alignContent = acH, parentOuterQ4 = clW, padStartQ4 = vn.style.padLeftQ4, padEndQ4 = vn.style.padRightQ4, parentMainQ4 = pLim, kids = kids, reverseLines = (wmH == 2), modifier = mod, rtl = rtl, padRightQ4 = prQ4, content = content)
+      } else {
+        " app-name "FlexBox(axisIsVertical = false, gapQ4 = vn.style.gapQ4, alignItems = vn.style.alignItems, justify = vn.style.justify, kids = kids, hasExplicitMain = (vn.style.wQ4 >= 0), modifier = mod, rtl = rtl, padRightQ4 = prQ4, content = content)
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit recursive mount-bound Compose M3 node renderer for all 13 AmViewKinds.
+  (def- kt-ui-compose-c ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "RenderChildren(
+  vn: " app-name "Runtime.AlienVNode,
+  pathKey: String,
+  rowInstanceId: Long?,
+  holder: " app-name "StateHolder,
+  snap: " app-name "RevisionSnapshot,
+  nativeSlot: " app-name "NativeViewSlot,
+  imageLoader: " app-name "ImageLoader,
+  childAvail: Int
+) {
+  val routeActive = " app-name "RouteActiveLocal.current
+  val mCache = " app-name "MountCacheLocal.current
+  val isStale = (snap.revision != holder.currentRevision())
+  for (idx in vn.children.indices) (vn.children[idx] as? " app-name "Runtime.AlienVal.VNodeVal)?.n?.let { cn ->
+    val cMid = " app-name "ResolveMountId(holder, holder.nodeIdentKey(pathKey, cn), rowInstanceId, routeActive, mCache, isStale)
+    key(if (cMid != 0L) cMid else -1L - idx.toLong()) {
+      " app-name "RenderNode(cn, pathKey, rowInstanceId, holder, snap, nativeSlot, imageLoader, childAvail)
+    }
+  }
+}
+
+@Composable
+private fun " app-name "RenderNode(
+  vn: " app-name "Runtime.AlienVNode,
+  parentPath: String,
+  rowInstanceId: Long?,
+  holder: " app-name "StateHolder,
+  snap: " app-name "RevisionSnapshot,
+  nativeSlot: " app-name "NativeViewSlot,
+  imageLoader: " app-name "ImageLoader,
+  availHQ4: Int,
+  allowPaneSlide: Boolean = true
+) {
+  val routeActive = " app-name "RouteActiveLocal.current
+  val mCache = " app-name "MountCacheLocal.current
+  val exitingRef = rememberUpdatedState(" app-name "ExitingRouteLocal.current)
+  val isStale = (snap.revision != holder.currentRevision())
+  val pathKey = holder.nodeIdentKey(parentPath, vn)
+  val mountId = " app-name "ResolveMountId(holder, pathKey, rowInstanceId, routeActive, mCache, isStale)
+  val midRef = rememberUpdatedState(mountId)
+  if (mCache != null) {
+    DisposableEffect(pathKey, mCache) { onDispose { if (!exitingRef.value && mCache[pathKey] == midRef.value) mCache.remove(pathKey) } }
+  }
+  val btnCustom = (vn.kind == 5 && (" app-name "FindBind(vn, 17) != 0L || " app-name "FindBind(vn, 3) != 0L))
+  val btnInt = if (btnCustom) remember { MutableInteractionSource() } else null
+  val mod = " app-name "BuildModifier(vn, mountId, rowInstanceId, holder, snap, btnInt, applyPadding = (vn.kind != 5 && vn.kind != 6 && vn.kind != 8))
+  val enabled = " app-name "FindI32Prop(vn, 11, 1) != 0
+  val a11yHidden = (" app-name "FindI32Prop(vn, 22, 0) and 4) != 0
+  val childAvail = " app-name "ChildAvailHQ4(vn, availHQ4)
+  val rtl = ((vn.style.layoutFlags ushr 5) and 1) != 0
+  val navTrans = " app-name "FindI32Prop(vn, 21, 0)
+  if (allowPaneSlide && (vn.kind == 0 || vn.kind == 1 || vn.kind == 2 || vn.kind == 3) && (navTrans == 1 || navTrans == 2) && vn.children.size == 1) {
+    val onlyKid = (vn.children[0] as? " app-name "Runtime.AlienVal.VNodeVal)?.n
+    if (onlyKid != null) {
+      val tabCaches = remember(snap.mountEpoch) { HashMap<Long, MutableMap<String, Long>>() }
+      val kidCache = tabCaches.getOrPut(onlyKid.key) { HashMap() }
+      val kMid = " app-name "ResolveMountId(holder, holder.nodeIdentKey(pathKey, onlyKid), rowInstanceId, routeActive, kidCache, isStale)
+      " app-name "SlidePaneHost(
+        trans = navTrans,
+        durMs = " app-name "FindI32Prop(vn, 27, 0),
+        curve = " app-name "FindI32Prop(vn, 28, 1),
+        rtl = rtl,
+        entry = " app-name "PaneEntry(onlyKid.key, onlyKid, kMid, kidCache, snap),
+        routeActive = routeActive,
+        modifier = mod,
+        onPaneDisposed = { goneKey -> tabCaches.remove(goneKey) }
+      ) { pe ->
+        " app-name "RenderContainer(vn, listOf(pe.node), Modifier, rtl) {
+          key(if (pe.mid != 0L) pe.mid else pe.key) {
+            " app-name "RenderNode(pe.node, pathKey, rowInstanceId, holder, pe.snap, nativeSlot, imageLoader, childAvail)
+          }
+        }
+      }
+      return
+    }
+  }
+  when (vn.kind) {
+    0, 1, 2, 3 -> {
+      val kids = vn.children.mapNotNull { (it as? " app-name "Runtime.AlienVal.VNodeVal)?.n }
+      " app-name "RenderContainer(vn, kids, mod, rtl) {
+        " app-name "RenderChildren(vn, pathKey, rowInstanceId, holder, snap, nativeSlot, imageLoader, childAvail)
+      }
+    }
+    4 -> {
+      val fg = " app-name "RgbaToColor(" app-name "FindI32Prop(vn, 2, 0x000000FF))
+      val fs = (" app-name "FindI32Prop(vn, 3, 224) / 16f).sp
+      val fw = FontWeight(" app-name "FindI32Prop(vn, 4, 400).coerceIn(100, 900))
+      val ta = when (" app-name "FindI32Prop(vn, 15, 0)) { 1 -> TextAlign.Center; 2 -> TextAlign.End; else -> TextAlign.Start }
+      val ml = " app-name "FindI32Prop(vn, 14, 0)
+      Text(text = " app-name "FindStrProp(vn, 100), modifier = mod, color = fg, fontSize = fs,
+        fontWeight = fw, textAlign = ta, maxLines = if (ml > 0) ml else Int.MAX_VALUE)
+    }
+    5 -> {
+      val tapHid = " app-name "FindBind(vn, 2)
+      val binc = holder.lookupBindInc(mountId, 2, tapHid, rowInstanceId)
+      val st = vn.style
+      val hasBtnPad = (st.padTopQ4 != 0 || st.padBottomQ4 != 0 || st.padLeftQ4 != 0 || st.padRightQ4 != 0)
+      val btnPad = if (hasBtnPad) PaddingValues.Absolute(
+        left = ((if (rtl) st.padRightQ4 else st.padLeftQ4) / 16f).dp, top = (st.padTopQ4 / 16f).dp,
+        right = ((if (rtl) st.padLeftQ4 else st.padRightQ4) / 16f).dp, bottom = (st.padBottomQ4 / 16f).dp
+      ) else ButtonDefaults.ContentPadding
+      if (!btnCustom) {
+        Button(enabled = enabled, modifier = mod.focusProperties { canFocus = routeActive }, contentPadding = btnPad, onClick = {
+          if (tapHid != 0L) holder.dispatchUI(2, mountId, tapHid, expectedRevision = null,
+            rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+            expectedBindingIncarnation = binc, expectedMountEpoch = snap.mountEpoch)
+        }) { Text(" app-name "FindStrProp(vn, 100)) }
+      } else {
+        " app-name "RenderDoubleTapButton(vn, mountId, mod, enabled, a11yHidden, tapHid, binc, btnInt!!, btnPad, rowInstanceId, holder, snap)
+      }
+    }
+"))
+
+  ;; Emit Compose RenderNode branches for kinds 6..12 (TextField, Image, ScrollView, LazyList, Switch, Spacer, Native).
+  (def- kt-ui-compose-d ((app-name str)) -> str
+    (cat "    6 -> {
+      val hid = " app-name "FindBind(vn, 4)
+      val binc = holder.lookupBindInc(mountId, 4, hid, rowInstanceId)
+      val inputType = " app-name "FindI32Prop(vn, 30, 0)
+      val retKey = " app-name "FindI32Prop(vn, 31, 0)
+      val focusProp = " app-name "FindOptI32Prop(vn, 32)
+      val kbType = when (inputType) {
+        1 -> KeyboardType.Email; 2 -> KeyboardType.Number; 4 -> KeyboardType.Password; else -> KeyboardType.Text
+      }
+      val imeAct = when {
+        retKey == 1 -> ImeAction.Done; retKey == 2 -> ImeAction.Next; retKey == 3 -> ImeAction.Search; retKey == 4 -> ImeAction.Send
+        inputType == 3 -> ImeAction.Search; else -> ImeAction.Default
+      }
+      val visTx = if (inputType == 4) PasswordVisualTransformation() else VisualTransformation.None
+      val freq = remember(mountId, snap.mountEpoch) { FocusRequester() }
+      val focusMgr = LocalFocusManager.current
+      var isTfFocused by remember(mountId, snap.mountEpoch) { mutableStateOf(false) }
+      var hadDeclFocus by remember(mountId, snap.mountEpoch) { mutableStateOf(false) }
+      LaunchedEffect(focusProp, routeActive, enabled, mountId, snap.mountEpoch) {
+        if (focusProp != null) {
+          if (focusProp != 0) {
+            hadDeclFocus = true
+            if (routeActive && enabled) { try { freq.requestFocus() } catch (_: Throwable) {} }
+            else if (!enabled && isTfFocused) { focusMgr.clearFocus(force = false) }
+          } else {
+            hadDeclFocus = false
+            if (isTfFocused) { focusMgr.clearFocus(force = false) }
+          }
+        } else if (hadDeclFocus) {
+          hadDeclFocus = false
+          if (isTfFocused) { focusMgr.clearFocus(force = false) }
+        }
+      }
+      val tfMod = mod.focusRequester(freq).onFocusChanged { isTfFocused = it.isFocused }.focusProperties { canFocus = routeActive }
+      OutlinedTextField(value = " app-name "FindStrProp(vn, 100), enabled = enabled, modifier = tfMod,
+        visualTransformation = visTx,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = (inputType != 4), keyboardType = kbType, imeAction = imeAct),
+        placeholder = { Text(" app-name "FindStrProp(vn, 101)) },
+        onValueChange = { nv ->
+          if (hid != 0L) {
+            val rev = holder.nextTextRevFor(mountId)
+            holder.dispatchUI(4, mountId, hid, arg1 = rev, text = nv,
+              rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+              expectedBindingIncarnation = binc, expectedMountEpoch = snap.mountEpoch)
+          }
+        })
+    }
+    7 -> {
+      val ctx = LocalContext.current
+      val uri = " app-name "FindStrProp(vn, 106)
+      val assetProp = " app-name "FindStrProp(vn, 102)
+      val bundleId = if (assetProp.isNotEmpty()) assetProp
+        else if (uri.startsWith(\"bundle://\") && " app-name "Runtime.amValidImageUri(uri.toByteArray(Charsets.UTF_8))) uri.substring(9) else \"\"
+      var bmp by remember(bundleId, uri, snap.mountEpoch) { mutableStateOf<Bitmap?>(null) }
+      LaunchedEffect(bundleId, uri, snap.mountEpoch) {
+        val loaded = try {
+          runInterruptible(Dispatchers.IO) {
+            if (bundleId.isNotEmpty()) imageLoader.loadAssetSync(ctx, bundleId)
+            else if (uri.startsWith(\"https://\")) imageLoader.loadHttpsSync(uri)
+            else null
+          }
+        } catch (_: Throwable) { null }
+        bmp = loaded
+      }
+      val fit = when (" app-name "FindI32Prop(vn, 18, 0)) { 1 -> ContentScale.Crop; 2 -> ContentScale.FillBounds; else -> ContentScale.Fit }
+      val curBmp = bmp
+      if (curBmp != null) Image(bitmap = curBmp.asImageBitmap(), contentDescription = if (a11yHidden) null else " app-name "FindStrProp(vn, 103), modifier = mod, contentScale = fit)
+      else Box(modifier = mod)
+    }
+    8 -> " app-name "RenderScrollView(vn, pathKey, mountId, mod, rowInstanceId, holder, snap, nativeSlot, imageLoader, availHQ4, childAvail)
+    9 -> " app-name "RenderLazyList(vn, mountId, mod, holder, snap, nativeSlot, imageLoader, availHQ4)
+    10 -> " app-name "RenderSwitch(vn, mountId, mod, enabled, a11yHidden, rowInstanceId, holder, snap)
+    11 -> Spacer(modifier = mod)
+    12 -> {
+      val nk = " app-name "FindStrProp(vn, 108); val nc = " app-name "FindStrProp(vn, 109)
+      val nhid = " app-name "FindBind(vn, 18)
+      val binc = holder.lookupBindInc(mountId, 18, nhid, rowInstanceId)
+      Box(modifier = mod) {
+        nativeSlot(nk, nc) { a0, a1, a2, txt ->
+          if (nhid != 0L) holder.dispatchUI(18, mountId, nhid, arg0 = a0.toLong(), arg1 = a1.toLong(), arg2 = a2, text = txt,
+            expectedRevision = null, rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+            expectedBindingIncarnation = binc, expectedMountEpoch = snap.mountEpoch)
+        }
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit Material 3 double-tap-capable Button Surface and unified Switch helpers with full accessibility.
+  (def- kt-ui-compose-dt-btn ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "RenderDoubleTapButton(
+  vn: " app-name "Runtime.AlienVNode, mountId: Long, mod: Modifier, enabled: Boolean, a11yHidden: Boolean,
+  tapHid: Long, binc: Long?, btnInt: MutableInteractionSource, btnPad: PaddingValues,
+  rowInstanceId: Long?, holder: " app-name "StateHolder, snap: " app-name "RevisionSnapshot
+) {
+  val cols = ButtonDefaults.buttonColors()
+  val bgCol = if (enabled) cols.containerColor else cols.disabledContainerColor
+  val fgCol = if (enabled) cols.contentColor else cols.disabledContentColor
+  val dtHid = " app-name "FindBind(vn, 17)
+  val dtInc = if (dtHid != 0L) holder.lookupBindInc(mountId, 17, dtHid, rowInstanceId) else null
+  val lpHid = " app-name "FindBind(vn, 3)
+  val lpInc = if (lpHid != 0L) holder.lookupBindInc(mountId, 3, lpHid, rowInstanceId) else null
+  val onAct: () -> Unit = {
+    if (enabled && tapHid != 0L) holder.dispatchUI(2, mountId, tapHid, expectedRevision = null,
+      rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+      expectedBindingIncarnation = binc, expectedMountEpoch = snap.mountEpoch)
+  }
+  val onDtAct: () -> Unit = {
+    if (enabled && dtHid != 0L) holder.dispatchUI(17, mountId, dtHid, arg0 = 0L, arg2 = 0, expectedRevision = null,
+      rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+      expectedBindingIncarnation = dtInc, expectedMountEpoch = snap.mountEpoch)
+  }
+  val onLpAct: () -> Unit = {
+    if (enabled && lpHid != 0L) holder.dispatchUI(3, mountId, lpHid, expectedRevision = null,
+      rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+      expectedBindingIncarnation = lpInc, expectedMountEpoch = snap.mountEpoch)
+  }
+  var bMod = mod
+  if (!a11yHidden) {
+    bMod = bMod.semantics(mergeDescendants = true) {
+      role = Role.Button
+      if (!enabled) {
+        disabled()
+      } else {
+        if (tapHid != 0L) onClick(action = { onAct(); true })
+        else if (dtHid != 0L) onClick(label = \"Double tap\", action = { onDtAct(); true })
+        if (dtHid != 0L && tapHid != 0L) customActions = listOf(CustomAccessibilityAction(\"Double tap\") { onDtAct(); true })
+        if (lpHid != 0L) onLongClick(label = \"Long press\", action = { onLpAct(); true })
+      }
+    }
+  }
+  val btnActKey = listOf(mountId, snap.mountEpoch, tapHid, binc, dtHid, dtInc, lpHid, lpInc)
+  bMod = bMod." app-name "FocusableActivate(enabled = enabled, interactionSource = btnInt, bindingKey = btnActKey) {
+    if (tapHid != 0L) onAct() else if (dtHid != 0L) onDtAct() else onLpAct()
+  }
+  Surface(shape = ButtonDefaults.shape, color = bgCol, contentColor = fgCol, modifier = bMod) {
+    Box(
+      modifier = Modifier.indication(btnInt, LocalIndication.current)
+        .defaultMinSize(minWidth = ButtonDefaults.MinWidth, minHeight = ButtonDefaults.MinHeight)
+        .padding(btnPad),
+      contentAlignment = Alignment.Center
+    ) { ProvideTextStyle(MaterialTheme.typography.labelLarge) { Text(" app-name "FindStrProp(vn, 100)) } }
+  }
+}
+
+@Composable
+private fun " app-name "RenderSwitch(
+  vn: " app-name "Runtime.AlienVNode, mountId: Long, mod: Modifier, enabled: Boolean, a11yHidden: Boolean,
+  rowInstanceId: Long?, holder: " app-name "StateHolder, snap: " app-name "RevisionSnapshot
+) {
+  val hid = " app-name "FindBind(vn, 5)
+  val binc = holder.lookupBindInc(mountId, 5, hid, rowInstanceId)
+  val chk = " app-name "FindI32Prop(vn, 10, 0) != 0
+  val swTap = " app-name "FindBind(vn, 2)
+  val swDt = " app-name "FindBind(vn, 17)
+  val swLp = " app-name "FindBind(vn, 3)
+  val routeActive = " app-name "RouteActiveLocal.current
+  if (swTap == 0L && swDt == 0L && swLp == 0L) {
+    Switch(checked = chk, enabled = enabled, modifier = mod.focusProperties { canFocus = routeActive }, onCheckedChange = { v ->
+      if (hid != 0L) holder.dispatchUI(5, mountId, hid, arg1 = if (v) 1L else 0L, expectedRevision = null,
+        rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+        expectedBindingIncarnation = binc, expectedMountEpoch = snap.mountEpoch)
+    })
+  } else {
+    val tapInc = if (swTap != 0L) holder.lookupBindInc(mountId, 2, swTap, rowInstanceId) else null
+    val dtInc = if (swDt != 0L) holder.lookupBindInc(mountId, 17, swDt, rowInstanceId) else null
+    val lpInc = if (swLp != 0L) holder.lookupBindInc(mountId, 3, swLp, rowInstanceId) else null
+    val onPrimary: () -> Unit = {
+      if (enabled && (hid != 0L || swTap != 0L)) {
+        holder.dispatchSwitchActivate(mountId, hid, swTap, if (chk) 0L else 1L, expectedRevision = null,
+          rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+          toggleBindInc = binc, tapBindInc = tapInc, expectedMountEpoch = snap.mountEpoch)
+      }
+    }
+    val onDtAct: () -> Unit = {
+      if (enabled && swDt != 0L) holder.dispatchUI(17, mountId, swDt, arg0 = 0L, arg2 = 0, expectedRevision = null,
+        rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+        expectedBindingIncarnation = dtInc, expectedMountEpoch = snap.mountEpoch)
+    }
+    val onLpAct: () -> Unit = {
+      if (enabled && swLp != 0L) holder.dispatchUI(3, mountId, swLp, expectedRevision = null,
+        rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+        expectedBindingIncarnation = lpInc, expectedMountEpoch = snap.mountEpoch)
+    }
+    var swMod = mod
+    if (!a11yHidden) {
+      swMod = swMod.semantics(mergeDescendants = true) {
+        role = Role.Switch
+        toggleableState = if (chk) ToggleableState.On else ToggleableState.Off
+        if (!enabled) {
+          disabled()
+        } else {
+          if (hid != 0L || swTap != 0L) onClick(action = { onPrimary(); true })
+          else if (swDt != 0L) onClick(label = \"Double tap\", action = { onDtAct(); true })
+          if (swDt != 0L && (hid != 0L || swTap != 0L)) customActions = listOf(CustomAccessibilityAction(\"Double tap\") { onDtAct(); true })
+          if (swLp != 0L) onLongClick(label = \"Long press\", action = { onLpAct(); true })
+        }
+      }
+    }
+    if (swDt != 0L || swLp != 0L) {
+      val swActKey = listOf(mountId, snap.mountEpoch, hid, binc, swTap, tapInc, swDt, dtInc, swLp, lpInc)
+      swMod = swMod." app-name "FocusableActivate(enabled = enabled, bindingKey = swActKey) {
+        if (hid != 0L || swTap != 0L) onPrimary() else if (swDt != 0L) onDtAct() else onLpAct()
+      }
+    }
+    Box(modifier = swMod.focusProperties { canFocus = routeActive }) {
+      Switch(checked = chk, enabled = enabled, modifier = Modifier.focusProperties { canFocus = false }, onCheckedChange = null)
+    }
+  }
+}
+"))
+
+  ;; Emit Compose ScrollView with live scroll reporting, committed jumps, remount restore, and pull-to-refresh.
+  (def- kt-ui-compose-scroll ((app-name str)) -> str
+    (cat "
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun " app-name "RenderScrollView(
+  vn: " app-name "Runtime.AlienVNode, pathKey: String, mountId: Long, mod: Modifier,
+  rowInstanceId: Long?, holder: " app-name "StateHolder, snap: " app-name "RevisionSnapshot,
+  nativeSlot: " app-name "NativeViewSlot, imageLoader: " app-name "ImageLoader,
+  availHQ4: Int, childAvailHQ4: Int
+) {
+  val density = LocalDensity.current
+  val curDensity by rememberUpdatedState(density.density)
+  val routeActive = " app-name "RouteActiveLocal.current
+  val svAvail = availHQ4.coerceAtLeast(1)
+  val svBoundHQ4 = if (vn.style.maxHQ4 < 536870911) kotlin.math.min(svAvail, vn.style.maxHQ4.coerceAtLeast(1)) else svAvail
+  key(mountId, snap.mountEpoch) {
+    val mountGen = remember(mountId, snap.mountEpoch) { holder.nextScrollMountGen() }
+    val initPx = remember(mountId, snap.mountEpoch) {
+      val q4 = holder.committedScrollViewQ4(mountId)
+      val d = density.density.toDouble()
+      val px = kotlin.math.floor((q4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+      val roundQ4 = kotlin.math.floor((px.toDouble() / d) * 16.0 + 0.5).toLong()
+      holder.seedScrollViewRestoreQ4(mountId, roundQ4, snap.mountEpoch, mountGen)
+      px
+    }
+    val scrollState = rememberScrollState(initial = initPx)
+    val scHid = " app-name "FindBind(vn, 6)
+    val scInc = holder.lookupBindInc(mountId, 6, scHid, rowInstanceId)
+    val refHid = " app-name "FindBind(vn, 12)
+    val refInc = holder.lookupBindInc(mountId, 12, refHid, rowInstanceId)
+    val refreshing = " app-name "FindI32Prop(vn, 20, 0) != 0
+    val curJumpSeq by rememberUpdatedState(vn.jumpSeq)
+    DisposableEffect(mountGen, mountId, snap.mountEpoch) {
+      holder.markScrollViewMounted(mountId, snap.mountEpoch, mountGen)
+      onDispose { holder.retireScrollViewMount(mountId, mountGen) }
+    }
+    LaunchedEffect(mountGen, mountId, snap.mountEpoch, scHid, scInc, routeActive) {
+      if (routeActive && mountId != 0L && (scHid == 0L || scInc != null)) {
+        snapshotFlow { kotlin.math.floor((scrollState.value.toDouble() / curDensity.toDouble()) * 16.0 + 0.5).toLong() }
+          .distinctUntilChanged()
+          .collect { offQ4 ->
+            if (curJumpSeq > 0L && holder.shouldApplyScrollViewJump(mountId, curJumpSeq)) return@collect
+            holder.dispatchScrollViewScroll(mountId, scHid, offQ4, snap.codeEpoch, snap.mountEpoch, mountGen, rowInstanceId, scInc)
+          }
+      }
+    }
+    LaunchedEffect(mountGen, mountId, vn.jumpSeq) {
+      if (vn.jumpSeq > 0L && holder.shouldApplyScrollViewJump(mountId, vn.jumpSeq)) {
+        val d = curDensity.toDouble()
+        val targetQ4 = vn.jumpTargetQ4.coerceAtLeast(0L)
+        val targetPx = kotlin.math.floor((targetQ4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+        holder.beginScrollViewJump(mountId, targetQ4, vn.jumpSeq, snap.mountEpoch, mountGen)
+        try {
+          scrollState.scrollTo(targetPx)
+          val settledQ4 = kotlin.math.floor((scrollState.value.toDouble() / curDensity.toDouble()) * 16.0 + 0.5).toLong()
+          holder.completeScrollViewJump(mountId, settledQ4, vn.jumpSeq, snap.mountEpoch, mountGen)
+        } catch (ce: CancellationException) {
+          holder.abortScrollViewJump(mountId, vn.jumpSeq, mountGen)
+          throw ce
+        }
+      }
+    }
+    val svKids = vn.children.mapNotNull { (it as? " app-name "Runtime.AlienVal.VNodeVal)?.n }
+    val svS = vn.style
+    val svRtl = ((svS.layoutFlags ushr 5) and 1) != 0
+    val svInnerPad = if (svS.padTopQ4 != 0 || svS.padBottomQ4 != 0 || svS.padLeftQ4 != 0 || svS.padRightQ4 != 0) {
+      val spL = if (svRtl) svS.padRightQ4 else svS.padLeftQ4
+      val spR = if (svRtl) svS.padLeftQ4 else svS.padRightQ4
+      Modifier.absolutePadding(left = (spL / 16f).dp, top = (svS.padTopQ4 / 16f).dp,
+        right = (spR / 16f).dp, bottom = (svS.padBottomQ4 / 16f).dp)
+    } else Modifier
+    val body: @Composable () -> Unit = {
+      " app-name "FlexBox(axisIsVertical = true, gapQ4 = vn.style.gapQ4, alignItems = vn.style.alignItems,
+        justify = 0, kids = svKids, hasExplicitMain = false, isScrollContent = true, rtl = svRtl, padRightQ4 = svS.padRightQ4,
+        modifier = mod." app-name "BoundScrollHeight(svBoundHQ4).verticalScroll(scrollState).then(svInnerPad)) {
+        " app-name "RenderChildren(vn, pathKey, rowInstanceId, holder, snap, nativeSlot, imageLoader, childAvailHQ4)
+      }
+    }
+    if (refHid != 0L) {
+      PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+        holder.dispatchUI(12, mountId, refHid, arg0 = 1024L, expectedRevision = null,
+          rowInstanceId = rowInstanceId, expectedCodeEpoch = snap.codeEpoch,
+          expectedBindingIncarnation = refInc, expectedMountEpoch = snap.mountEpoch)
+      }) { body() }
+    } else body()
+  }
+}
+"))
+
+  ;; Emit Compose LazyColumn with live scroll reporting, committed jumps, remount restore, and pull-to-refresh.
+  (def- kt-ui-compose-lazy ((app-name str)) -> str
+    (cat "
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun " app-name "RenderLazyList(
+  vn: " app-name "Runtime.AlienVNode, mountId: Long, mod: Modifier,
+  holder: " app-name "StateHolder, snap: " app-name "RevisionSnapshot,
+  nativeSlot: " app-name "NativeViewSlot, imageLoader: " app-name "ImageLoader,
+  availHQ4: Int
+) {
+  val density = LocalDensity.current
+  val curDensity by rememberUpdatedState(density.density)
+  val curItemH by rememberUpdatedState(vn.lazyItemHQ4.toLong())
+  val routeActive = " app-name "RouteActiveLocal.current
+  val lazyPadV = vn.style.padTopQ4 + vn.style.padBottomQ4
+  val lazyAvail = (availHQ4 - lazyPadV).coerceAtLeast(1)
+  val lazyBoundHQ4 = if (vn.style.maxHQ4 < 536870911) kotlin.math.min(lazyAvail, (vn.style.maxHQ4 - lazyPadV).coerceAtLeast(1)) else lazyAvail
+  key(vn.listId, snap.mountEpoch) {
+    val mountGen = remember(vn.listId, snap.mountEpoch) { holder.nextScrollMountGen() }
+    val initScroll = remember(vn.listId, snap.mountEpoch) {
+      val q4 = holder.committedLazyScrollQ4(vn.listId)
+      val d = density.density.toDouble()
+      val ih = kotlin.math.max(1L, vn.lazyItemHQ4.toLong())
+      val maxIdx = kotlin.math.max(0L, vn.lazyTotal - 1L)
+      val idx = (q4 / ih).coerceIn(0L, maxIdx).toInt()
+      val remQ4 = (q4 - idx.toLong() * ih).coerceIn(0L, kotlin.math.max(0L, ih - 1L))
+      val remPx = kotlin.math.floor((remQ4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+      val roundQ4 = idx.toLong() * ih + kotlin.math.floor((remPx.toDouble() / d) * 16.0 + 0.5).toLong()
+      holder.seedLazyRestoreQ4(vn.listId, roundQ4, snap.mountEpoch, mountGen)
+      Pair(idx, remPx)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initScroll.first, initialFirstVisibleItemScrollOffset = initScroll.second)
+    val scHid = " app-name "FindBind(vn, 6)
+    val scInc = holder.lookupBindInc(mountId, 6, scHid, null)
+    val refHid = " app-name "FindBind(vn, 12)
+    val refInc = holder.lookupBindInc(mountId, 12, refHid, null)
+    val refreshing = " app-name "FindI32Prop(vn, 20, 0) != 0
+    val curJumpSeq by rememberUpdatedState(vn.jumpSeq)
+    DisposableEffect(mountGen, vn.listId, snap.mountEpoch) {
+      holder.markLazyMounted(vn.listId, snap.mountEpoch, mountGen)
+      onDispose { holder.retireLazyMount(vn.listId, mountGen) }
+    }
+    LaunchedEffect(mountGen, vn.listId, mountId, snap.mountEpoch, scHid, scInc, routeActive) {
+      if (routeActive && mountId != 0L && (scHid == 0L || scInc != null)) {
+        snapshotFlow {
+          listState.firstVisibleItemIndex.toLong() * curItemH +
+            kotlin.math.floor((listState.firstVisibleItemScrollOffset.toDouble() / curDensity.toDouble()) * 16.0 + 0.5).toLong()
+        }
+          .distinctUntilChanged()
+          .collect { offQ4 ->
+            if (curJumpSeq > 0L && holder.shouldApplyLazyJump(vn.listId, curJumpSeq)) return@collect
+            holder.dispatchLazyScroll(mountId, scHid, vn.listId, offQ4, snap.codeEpoch, snap.mountEpoch, mountGen, scInc)
+          }
+      }
+    }
+    LaunchedEffect(mountGen, vn.listId, vn.jumpSeq) {
+      val itemH = curItemH
+      if (vn.jumpSeq > 0L && holder.shouldApplyLazyJump(vn.listId, vn.jumpSeq)) {
+        if (itemH > 0L && vn.lazyTotal > 0L) {
+          val d = curDensity.toDouble()
+          val clamped = vn.jumpTargetQ4.coerceIn(0L, kotlin.math.max(0L, vn.lazyTotal * itemH))
+          val tIdx = (clamped / itemH).coerceIn(0L, vn.lazyTotal - 1L)
+          val remQ4 = (clamped - tIdx * itemH).coerceIn(0L, itemH)
+          val remPx = kotlin.math.floor((remQ4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
+          holder.beginLazyJump(vn.listId, clamped, vn.jumpSeq, snap.mountEpoch, mountGen)
+          try {
+            listState.scrollToItem(tIdx.toInt(), remPx)
+            val settledQ4 = listState.firstVisibleItemIndex.toLong() * curItemH +
+              kotlin.math.floor((listState.firstVisibleItemScrollOffset.toDouble() / curDensity.toDouble()) * 16.0 + 0.5).toLong()
+            holder.completeLazyJump(vn.listId, settledQ4, vn.jumpSeq, snap.mountEpoch, mountGen)
+          } catch (ce: CancellationException) {
+            holder.abortLazyJump(vn.listId, vn.jumpSeq, mountGen)
+            throw ce
+          }
+        } else {
+          holder.beginLazyJump(vn.listId, 0L, vn.jumpSeq, snap.mountEpoch, mountGen)
+          holder.completeLazyJump(vn.listId, 0L, vn.jumpSeq, snap.mountEpoch, mountGen)
+        }
+      }
+    }
+    val rowAvailHQ4 = vn.lazyItemHQ4.coerceAtLeast(1)
+    val exitingRoute = " app-name "ExitingRouteLocal.current
+    val body: @Composable () -> Unit = {
+      LazyColumn(state = listState, modifier = mod." app-name "BoundScrollHeight(lazyBoundHQ4)) {
+        items(count = vn.lazyTotal.toInt(), key = { idx -> \"${snap.mountEpoch}:${vn.listId}:$idx\" }) { rowIdx ->
+          key(snap.mountEpoch, vn.listId, rowIdx) {
+            val rowInst = remember(snap.mountEpoch, vn.listId, rowIdx) { holder.allocRowInstanceId() }
+            val lastRowBox = remember(rowInst) { arrayOfNulls<" app-name "Runtime.AlienVNode>(1) }
+            val rowMountCache = remember(rowInst) { HashMap<String, Long>() }
+            val isLiveSnap = (snap.revision == holder.currentRevision())
+            val renderLive = !exitingRoute && isLiveSnap
+            val rvn = if (renderLive) {
+              val rr = remember(snap.revision, vn.listId, rowIdx) { holder.renderRow(vn.listId, rowIdx.toLong(), snap.revision) }
+              if (rr.first == " app-name "Runtime.AmStatus.OK) { lastRowBox[0] = rr.second; rr.second }
+              else if (rr.first == " app-name "Runtime.AmStatus.ERR_INVALID && snap.revision != holder.currentRevision()) { lastRowBox[0] }
+              else { lastRowBox[0] = null; null }
+            } else { lastRowBox[0] }
+            if (renderLive && isLiveSnap && rvn != null) {
+              holder.stageRowMount(rowInst, vn.listId, rowIdx.toLong(), snap.revision, rvn)
+            }
+            SideEffect {
+              if (renderLive && isLiveSnap && rvn != null) holder.commitRowMount(rowInst, vn.listId, rowIdx.toLong(), snap.revision, rvn)
+            }
+            DisposableEffect(rowInst) { onDispose { holder.retireRowMount(rowInst) } }
+            val rowRootMid = if (rvn != null) " app-name "ResolveMountId(holder, holder.nodeIdentKey(\"R${vn.listId}:$rowIdx\", rvn), rowInst, routeActive, rowMountCache, !isLiveSnap) else 0L
+            Box(modifier = Modifier.fillMaxWidth().height((vn.lazyItemHQ4 / 16f).dp), propagateMinConstraints = true) {
+              if (rvn != null) {
+                CompositionLocalProvider(" app-name "MountCacheLocal provides rowMountCache) {
+                  key(rowInst, rowRootMid) {
+                    " app-name "RenderNode(rvn, \"R${vn.listId}:$rowIdx\", rowInst, holder, snap, nativeSlot, imageLoader, rowAvailHQ4)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    if (refHid != 0L) {
+      PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+        holder.dispatchUI(12, mountId, refHid, arg0 = 1024L, expectedRevision = null,
+          expectedCodeEpoch = snap.codeEpoch, expectedBindingIncarnation = refInc, expectedMountEpoch = snap.mountEpoch)
+      }) { body() }
+    } else body()
+  }
+}
+"))
+
+  ;; Emit all Jetpack Compose Material 3 view renderers and gesture helpers for app-name.
+  (def emit-kotlin-compose-views ((app-name str)) -> str
+    (bytes-concat
+     (list (kt-ui-compose-a app-name)
+           (kt-ui-compose-mod app-name)
+           (kt-ui-compose-gestures app-name)
+           (kt-ui-compose-gestures-b app-name)
+           (kt-ui-compose-gestures-c app-name)
+           (kt-ui-overlay-box app-name)
+           (kt-ui-flow-box-a app-name)
+           (kt-ui-flow-box-b app-name)
+           (kt-ui-flex-box-a app-name)
+           (kt-ui-flex-box-b app-name)
+           (kt-ui-flex-box-c app-name)
+           (kt-ui-compose-b app-name)
+           (kt-ui-compose-container app-name)
+           (kt-ui-compose-c app-name)
+           (kt-ui-compose-d app-name)
+           (kt-ui-compose-dt-btn app-name)
+           (kt-ui-compose-scroll app-name)
+           (kt-ui-compose-lazy app-name)))))

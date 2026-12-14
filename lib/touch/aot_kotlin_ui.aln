@@ -1,0 +1,1873 @@
+;;; lib/touch/aot_kotlin_ui.aln -- Jetpack Compose Material 3 renderer, atomic
+;;; StateHolder/ViewModel, issuer-bound effect receipts, 2-commit fail-closed
+;;; lazy-row binding refresh, and async bounded default-deny static image loader.
+;;; 100% pure (--caps none), --strict-types, 0 !dyn.
+
+(module touch.aot_kotlin_ui
+  (import touch.aot_kotlin_compose :as kuc)
+  (export emit-kotlin-ui)
+
+  ;; Emit package header and explicit non-wildcard Android/Foundation Jetpack Compose imports.
+  (def- kt-ui-imports-a ((pkg str)) -> str
+    (cat "package " pkg "
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+"))
+
+  ;; Emit Compose runtime, UI layout/focus/input, and JVM concurrency imports.
+  (def- kt-ui-imports-b () -> str
+    (cat "import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.LinkedHashMap
+import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.runInterruptible
+"))
+
+  ;; Emit issuer-bound effect receipt, issued effect, and atomic RevisionSnapshot types.
+  (def- kt-ui-snapshot-types ((app-name str)) -> str
+    (cat "
+public data class " app-name "EffectReceipt(
+  public val storeInstanceId: Long,
+  public val receiptGen: Long,
+  public val codeEpoch: Long,
+  public val effectId: Long,
+  public val completionKind: Int
+)
+
+public class " app-name "IssuedEffect(
+  public val id: Long,
+  public val kind: Int,
+  payloadBytes: ByteArray,
+  public val receipt: " app-name "EffectReceipt?
+) {
+  private val _payload: ByteArray = payloadBytes.copyOf()
+  public val payload: ByteArray get() = _payload.copyOf()
+}
+
+public class " app-name "RevisionSnapshot(
+  public val storeInstanceId: Long,
+  public val revision: Long,
+  public val mountEpoch: Long,
+  public val viewEpoch: Long,
+  public val codeEpoch: Long,
+  public val modalReopenTick: Long,
+  public val uiRevision: Long,
+  public val tree: " app-name "Runtime.ValidatedViewTree,
+  stateAmstBytes: ByteArray,
+  pendingEffectsList: List<" app-name "IssuedEffect>,
+  public val lastError: Int?
+) {
+  private val _stateAmst: ByteArray = stateAmstBytes.copyOf()
+  public val stateAmst: ByteArray get() = _stateAmst.copyOf()
+  public val pendingEffects: List<" app-name "IssuedEffect> = java.util.Collections.unmodifiableList(java.util.ArrayList(pendingEffectsList))
+}
+
+public typealias " app-name "NativeViewSlot =
+  @Composable (nativeKind: String, nativeConfig: String, onNativeEvent: (Int, Int, Int, String) -> Unit) -> Unit
+"))
+
+  ;; Emit StateHolder mount/binding/row-instance tracking structures and constructor.
+  (def- kt-ui-holder-a ((app-name str) (prof i64) (pol i64)) -> str
+    (cat "
+public class " app-name "StateHolder(
+  private val cb: " app-name "Runtime.KernelCallbacks = " app-name "Kernel.callbacks(),
+  public val profile: Int = " (str prof) ",
+  public val hostPolicyMask: Long = " (str pol) "L,
+  private val onEffect: ((" app-name "IssuedEffect) -> Unit)? = null
+) : AutoCloseable {
+  private companion object {
+    val NEXT_STORE_ID: AtomicLong = AtomicLong(1L)
+  }
+
+  public val storeInstanceId: Long = NEXT_STORE_ID.getAndIncrement()
+  private val runner: " app-name "Runtime.AlienTurnRunner = " app-name "Runtime.AlienTurnRunner(\"" app-name "-ui-worker\")
+  private val effectiveCapMask: Long = cb.capMask and hostPolicyMask
+  private var committedState: " app-name "Runtime.AlienVal = " app-name "Runtime.AlienVal.NilVal
+  private var committedViewEpoch: Long = 1L
+  private var nextViewEpoch: Long = 2L
+  private var committedCodeEpoch: Long = 1L
+  private var receiptGen: Long = 1L
+  private var revision: Long = 1L
+  private var uiRevision: Long = 1L
+  private var modalReopenTick: Long = 0L
+  private var mountEpoch: Long = 1L
+  private var nextEffectId: Long = 1L
+  private var nextMountId: Long = 1L
+  private var nextRowInstanceId: Long = 1L
+  private var vpGen: Long = 1L
+  private var vpW: Int = 0; private var vpH: Int = 0; private var vpScale: Int = 32
+  private var vpTop: Int = 0; private var vpBot: Int = 0; private var vpLeft: Int = 0
+  private var vpRight: Int = 0; private var vpKb: Int = 0
+  private val pendingAsync: LinkedHashSet<" app-name "Runtime.PendingAsyncKey> = LinkedHashSet()
+  private val textRevs: HashMap<Long, Long> = HashMap()
+  private val committedTextRevs: HashMap<Long, Long> = HashMap()
+  private data class PendingJump(val targetQ4: Long, val jumpSeq: Long, val mountGen: Long)
+  private val scrollSeqByList: HashMap<Long, Long> = HashMap()
+  private val lastScrollQ4ByList: HashMap<Long, Long> = HashMap()
+  private val pendingLazyJump: HashMap<Long, PendingJump> = HashMap()
+  private val suppressJumpQ4ByList: HashMap<Long, Long> = HashMap()
+  private val lastAppliedLazyJumpSeq: HashMap<Long, Long> = HashMap()
+  private val activeLazyMountGen: HashMap<Long, Long> = HashMap()
+  private val highestRetiredLazyGen: HashMap<Long, Long> = HashMap()
+  private val lastScrollQ4ByNode: HashMap<Long, Long> = HashMap()
+  private val pendingSvJump: HashMap<Long, PendingJump> = HashMap()
+  private val suppressSvJumpQ4ByNode: HashMap<Long, Long> = HashMap()
+  private val lastAppliedSvJumpSeq: HashMap<Long, Long> = HashMap()
+  private val activeSvMountGen: HashMap<Long, Long> = HashMap()
+  private val highestRetiredSvGen: HashMap<Long, Long> = HashMap()
+  private var nextScrollMountGenId: Long = 1L
+  private var minScrollMountGen: Long = 1L
+  private var maxScrollMountGenSeen: Long = 0L
+  private var hasCommittedTree: Boolean = false
+  private val handledDismissKeys: HashSet<String> = HashSet()
+  private val liveListTotals: HashMap<Long, Long> = HashMap()
+  private val fifoQueue: java.util.ArrayDeque<() -> Unit> = java.util.ArrayDeque()
+  private var draining: Boolean = false
+
+  private data class BindKey(val mountId: Long, val evKind: Int, val handlerId: Long)
+  private data class GestureKey(val evKind: Int, val targetMountId: Long, val handlerId: Long, val rowInstanceId: Long?)
+  private data class ActiveGesture(val arg0: Long, val arg1: Long, val arg2: Int, val bindInc: Long, val existInc: Long, val codeEpoch: Long, val mountEpoch: Long)
+  private val activeGestures: LinkedHashMap<GestureKey, ActiveGesture> = LinkedHashMap()
+  private var cancellingGestures: Boolean = false
+  private class RowMountState(
+    val rowInstanceId: Long,
+    val listId: Long,
+    val rowIndex: Long,
+    var syncedRevision: Long,
+    var mountIds: HashMap<String, Long>,
+    var nodeKinds: HashMap<Long, Int>,
+    var nodeEnabled: HashMap<Long, Boolean>,
+    var bindingIncs: HashMap<BindKey, Long>,
+    var bindingExistIncs: HashMap<BindKey, Long>,
+    val committedTextRevs: HashMap<Long, Long> = HashMap(),
+    var committed: Boolean = true
+  )
+  private val baseMounts: HashMap<String, Long> = HashMap()
+  private val baseNodeKinds: HashMap<Long, Int> = HashMap()
+  private val baseNodeEnabled: HashMap<Long, Boolean> = HashMap()
+  private val baseLazyListIds: HashMap<Long, Long> = HashMap()
+  private val baseBindIncs: HashMap<BindKey, Long> = HashMap()
+  private val baseBindExistIncs: HashMap<BindKey, Long> = HashMap()
+  private val activeMountIds: HashSet<Long> = HashSet()
+  private val activeListIds: HashSet<Long> = HashSet()
+  private val rowMounts: HashMap<Long, RowMountState> = HashMap()
+  private val _snapshot: MutableStateFlow<" app-name "RevisionSnapshot>
+  public val snapshot: StateFlow<" app-name "RevisionSnapshot>
+
+  private fun encodeDiagnosticAmst(st: " app-name "Runtime.AlienVal): ByteArray = try {
+    val dctx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+    " app-name "Runtime.amstEncode(dctx, st, cb.schemaDesc)
+  } catch (_: " app-name "Runtime.AlienTrap) { ByteArray(0) }
+"))
+
+  ;; Emit StateHolder init block, node identity keys, and tree-binding collector.
+  (def- kt-ui-holder-init ((app-name str)) -> str
+    (cat "
+  init {
+    if ((cb.capMask and hostPolicyMask.inv()) != 0L) {
+      throw " app-name "Runtime.AlienTrap(" app-name "Runtime.AmStatus.ERR_CAP_DENIED)
+    }
+    val initial = runner.runSync {
+      val bootCtx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+      val st = cb.entryInit(bootCtx)
+      " app-name "Runtime.amStateConforms(bootCtx, st, cb.schemaDesc)
+      committedState = st
+      if (profile >= 1) {
+        try {
+          val evCtx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+          val evFs = arrayOf<" app-name "Runtime.AlienVal>(
+            " app-name "Runtime.AlienVal.IntVal(0L), " app-name "Runtime.AlienVal.IntVal(0L),
+            " app-name "Runtime.AlienVal.IntVal(0L), " app-name "Runtime.AlienVal.IntVal(0L),
+            " app-name "Runtime.AlienVal.IntVal(0L), " app-name "Runtime.AlienVal.IntVal(0L),
+            " app-name "Runtime.AlienVal.IntVal(0L), " app-name "Runtime.AlienVal.NilVal
+          )
+          val ev = " app-name "Runtime.mkStruct(evCtx, (" app-name "Runtime.EVENT_TYPE_ID shl 16) or 13L, evFs)
+          val res = cb.entryUpdate(evCtx, st, ev)
+          val pr = (res as? " app-name "Runtime.AlienVal.PairVal)?.p ?: throw " app-name "Runtime.AlienTrap(" app-name "Runtime.AmStatus.ERR_INVALID)
+          val stagedPending = LinkedHashSet<" app-name "Runtime.PendingAsyncKey>()
+          val idBox = " app-name "Runtime.EffectIdBox(nextEffectId)
+          val batch = " app-name "Runtime.AmefBatchState()
+          " app-name "Runtime.collectEffects(evCtx, pr.cdr, idBox, stagedPending, batch)
+          " app-name "Runtime.amStateConforms(evCtx, pr.car, cb.schemaDesc)
+          val vt = " app-name "Runtime.validateViewTree(evCtx, cb.entryView(evCtx, pr.car), false, false)
+          val amst = encodeDiagnosticAmst(pr.car)
+          val issued = batch.effects.map { ef ->
+            val ck = " app-name "Runtime.trackedCompletionKind(ef.kind)
+            val rcpt = if (ck != null) " app-name "EffectReceipt(storeInstanceId, receiptGen, committedCodeEpoch, ef.id, ck) else null
+            " app-name "IssuedEffect(ef.id, ef.kind, ef.payload, rcpt)
+          }
+          committedState = pr.car; pendingAsync.clear(); pendingAsync.addAll(stagedPending); nextEffectId = idBox.nextId
+          vpW = 6240; vpH = 13504; vpScale = 32; vpTop = 944; vpBot = 544; vpLeft = 0; vpRight = 0; vpKb = 0
+          committedViewEpoch = 1L; revision = 1L; uiRevision = 1L; hasCommittedTree = true
+          syncBaseTreeMounts(vt, true)
+          " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch, committedViewEpoch,
+            committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, issued, null)
+        } catch (t: " app-name "Runtime.AlienTrap) {
+          committedViewEpoch = 0L; revision = 0L; uiRevision = 0L; hasCommittedTree = false
+          " app-name "RevisionSnapshot(storeInstanceId, 0L, mountEpoch, 0L, committedCodeEpoch, modalReopenTick, 0L,
+            " app-name "Runtime.ValidatedViewTree(null, emptyList(), 0), ByteArray(0), emptyList(), t.code)
+        }
+      } else {
+        val viewCtx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val vt = " app-name "Runtime.validateViewTree(viewCtx, cb.entryView(viewCtx, st), false, false)
+        val amst = encodeDiagnosticAmst(st)
+        committedViewEpoch = 1L; hasCommittedTree = true; syncBaseTreeMounts(vt, true)
+        " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch, committedViewEpoch,
+          committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, emptyList(), null)
+      }
+    }
+    _snapshot = MutableStateFlow(initial)
+    snapshot = _snapshot.asStateFlow()
+    val cbEff = onEffect
+    if (cbEff != null) for (ef in initial.pendingEffects) cbEff(ef)
+  }
+
+  internal fun nodeIdentKey(parentPath: String, vn: " app-name "Runtime.AlienVNode): String {
+    val aux = if (vn.kind == 6) vn.fieldId else if (vn.kind == 9) vn.listId else 0L
+    val nk = if (vn.kind == 12) {
+      var s = \"\"
+      for (pr in vn.props) if (pr.propId == 108 && pr.isStr) s = pr.strVal?.toUtf8String() ?: \"\"
+      s
+    } else \"\"
+    return \"$parentPath/${vn.kind}:${vn.key}:$aux:$nk\"
+  }
+
+  internal fun lookupMountId(pathKey: String, rowInstanceId: Long?): Long =
+    if (rowInstanceId != null) (rowMounts[rowInstanceId]?.mountIds?.get(pathKey) ?: 0L)
+    else (baseMounts[pathKey] ?: 0L)
+
+  internal fun lookupBindInc(mountId: Long, evKind: Int, handlerId: Long, rowInstanceId: Long?): Long? {
+    val bk = BindKey(mountId, evKind, handlerId)
+    return if (rowInstanceId != null) rowMounts[rowInstanceId]?.bindingIncs?.get(bk) else baseBindIncs[bk]
+  }
+
+  internal fun nextTextRevFor(mountId: Long): Long {
+    val cur = textRevs[mountId] ?: 0L
+    val nxt = cur + 2L
+    textRevs[mountId] = nxt
+    return nxt
+  }
+
+  internal fun committedOfferedHeightQ4(): Int {
+    val h = if (vpH > 0) vpH else 13504
+    val y = kotlin.math.min(h, vpTop)
+    val bot = kotlin.math.max(vpBot, vpKb)
+    return kotlin.math.max(16, h - y - bot)
+  }
+
+  internal fun committedSheetHeightQ4(): Int {
+    val h = if (vpH > 0) vpH else 13504
+    val y = kotlin.math.min(h, vpTop)
+    return kotlin.math.max(160, h - y - 1280)
+  }
+
+  private fun collectTreeBindings(
+    root: " app-name "Runtime.AlienVNode?,
+    prefix: String,
+    prevMounts: Map<String, Long>,
+    nextMounts: MutableMap<String, Long>,
+    outKinds: MutableMap<Long, Int>,
+    outEnabled: MutableMap<Long, Boolean>,
+    outBinds: MutableSet<BindKey>,
+    outLazyIds: MutableMap<Long, Long>? = null
+  ) {
+    if (root == null) return
+    val stack = java.util.ArrayList<Pair<String, " app-name "Runtime.AlienVNode>>()
+    stack.add(Pair(prefix, root))
+    while (stack.isNotEmpty()) {
+      val (pp, vn) = stack.removeAt(stack.size - 1)
+      val key = nodeIdentKey(pp, vn)
+      val mid = prevMounts[key] ?: nextMountId++
+      nextMounts[key] = mid
+      outKinds[mid] = vn.kind
+      var en = true
+      for (pr in vn.props) if (!pr.isStr && pr.propId == 11) { en = (pr.i32Val != 0); break }
+      outEnabled[mid] = en
+      if (vn.kind == 9 && outLazyIds != null) outLazyIds[mid] = vn.listId
+      for (bd in vn.binds) outBinds.add(BindKey(mid, bd.evKind, bd.handlerId))
+      var i = vn.children.size - 1
+      while (i >= 0) {
+        val cv = (vn.children[i] as? " app-name "Runtime.AlienVal.VNodeVal)?.n
+        if (cv != null) stack.add(Pair(key, cv))
+        i -= 1
+      }
+    }
+  }
+"))
+
+  ;; Emit StateHolder base tree mount synchronization helper.
+  (def- kt-ui-holder-mounts ((app-name str)) -> str
+    (cat "
+  private fun syncBaseTreeMounts(vt: " app-name "Runtime.ValidatedViewTree, fullReset: Boolean): Boolean {
+    val prev = if (fullReset) emptyMap() else HashMap(baseMounts)
+    if (fullReset) {
+      nextMountId = 1L; baseBindIncs.clear(); baseBindExistIncs.clear(); baseNodeKinds.clear(); baseNodeEnabled.clear(); baseLazyListIds.clear()
+      textRevs.clear(); committedTextRevs.clear()
+      activeGestures.clear()
+      scrollSeqByList.clear(); lastScrollQ4ByList.clear(); pendingLazyJump.clear(); suppressJumpQ4ByList.clear(); lastAppliedLazyJumpSeq.clear()
+      lastScrollQ4ByNode.clear(); pendingSvJump.clear(); suppressSvJumpQ4ByNode.clear(); lastAppliedSvJumpSeq.clear(); handledDismissKeys.clear()
+    }
+    val nextM = HashMap<String, Long>()
+    val nextK = HashMap<Long, Int>()
+    val nextE = HashMap<Long, Boolean>()
+    val nextLazy = HashMap<Long, Long>()
+    val liveBinds = HashSet<BindKey>()
+    val nextLists = HashMap<Long, Long>()
+    fun walkLists(vn: " app-name "Runtime.AlienVNode?) {
+      if (vn == null) return
+      if (vn.kind == 9) nextLists[vn.listId] = vn.lazyTotal
+      for (ch in vn.children) (ch as? " app-name "Runtime.AlienVal.VNodeVal)?.n?.let { walkLists(it) }
+    }
+    walkLists(vt.mainRoot)
+    for (sc in vt.screens) walkLists(sc.root)
+    liveListTotals.clear(); liveListTotals.putAll(nextLists)
+    val liveListIds = liveListTotals.keys
+    lastAppliedLazyJumpSeq.keys.retainAll(liveListIds)
+    lastScrollQ4ByList.keys.retainAll(liveListIds)
+    scrollSeqByList.keys.retainAll(liveListIds)
+    pendingLazyJump.keys.retainAll(liveListIds)
+    suppressJumpQ4ByList.keys.retainAll(liveListIds)
+    activeLazyMountGen.keys.retainAll(liveListIds)
+    highestRetiredLazyGen.keys.retainAll(liveListIds)
+    val rit = rowMounts.entries.iterator()
+    while (rit.hasNext()) {
+      val rm = rit.next().value
+      val tot = liveListTotals[rm.listId]
+      if ((!rm.committed && rm.syncedRevision < revision) || tot == null || rm.rowIndex < 0L || rm.rowIndex >= tot) {
+        for (mid in rm.nodeKinds.keys) textRevs.remove(mid)
+        rit.remove()
+      }
+    }
+    if (!fullReset && cb.entryRenderRow != null && rowMounts.isNotEmpty()) {
+      for (rid in ArrayList(rowMounts.keys)) {
+        val rm = rowMounts[rid] ?: continue
+        if (!rm.committed) continue
+        val rr = renderRowDirect(rm.listId, rm.rowIndex)
+        if (rr.first == " app-name "Runtime.AmStatus.OK && rr.second != null) {
+          syncRowBindings(rid, revision, rr.second, false)
+        } else {
+          syncRowBindings(rid, revision, null, true)
+        }
+      }
+    }
+    if (fullReset) {
+      activeGestures.clear()
+    }
+    val prevE = HashMap(baseNodeEnabled)
+    collectTreeBindings(vt.mainRoot, \"M\", prev, nextM, nextK, nextE, liveBinds, nextLazy)
+    for (sc in vt.screens) collectTreeBindings(sc.root, \"S${sc.screenId}\", prev, nextM, nextK, nextE, liveBinds, nextLazy)
+    activeMountIds.clear(); activeListIds.clear()
+    val topSc = vt.screens.lastOrNull()
+    val actRoot = topSc?.root ?: vt.mainRoot
+    val actPrefix = if (topSc != null) \"S${topSc.screenId}\" else \"M\"
+    fun walkActive(pp: String, vn: " app-name "Runtime.AlienVNode?) {
+      if (vn == null) return
+      val k = nodeIdentKey(pp, vn)
+      nextM[k]?.let { activeMountIds.add(it) }
+      if (vn.kind == 9) activeListIds.add(vn.listId)
+      for (ch in vn.children) (ch as? " app-name "Runtime.AlienVal.VNodeVal)?.n?.let { walkActive(k, it) }
+    }
+    walkActive(actPrefix, actRoot)
+    val prevIncs = HashMap(baseBindIncs)
+    val prevExistIncs = HashMap(baseBindExistIncs)
+    val changed = fullReset || (prev != nextM) || (prevIncs.keys != liveBinds) || (prevE != nextE)
+    baseMounts.clear(); baseMounts.putAll(nextM)
+    baseNodeKinds.clear(); baseNodeKinds.putAll(nextK)
+    baseNodeEnabled.clear(); baseNodeEnabled.putAll(nextE)
+    baseLazyListIds.clear(); baseLazyListIds.putAll(nextLazy)
+    val liveIds = nextK.keys
+    committedTextRevs.keys.retainAll(liveIds)
+    val allLiveIds = HashSet<Long>(liveIds)
+    for (rm in rowMounts.values) allLiveIds.addAll(rm.nodeKinds.keys)
+    textRevs.keys.retainAll(allLiveIds)
+    lastAppliedSvJumpSeq.keys.retainAll(allLiveIds)
+    lastScrollQ4ByNode.keys.retainAll(allLiveIds)
+    pendingSvJump.keys.retainAll(allLiveIds)
+    suppressSvJumpQ4ByNode.keys.retainAll(allLiveIds)
+    activeSvMountGen.keys.retainAll(allLiveIds)
+    highestRetiredSvGen.keys.retainAll(allLiveIds)
+    baseBindIncs.clear(); baseBindExistIncs.clear()
+    for (bk in liveBinds) {
+      val sameEn = (prevE[bk.mountId] == nextE[bk.mountId])
+      baseBindIncs[bk] = if (!fullReset && sameEn) (prevIncs[bk] ?: revision) else revision
+      baseBindExistIncs[bk] = if (!fullReset) (prevExistIncs[bk] ?: revision) else revision
+    }
+    return changed
+  }
+"))
+
+  ;; Emit StateHolder row lifecycle, FIFO drain, receipt enforcement, and viewport reporting.
+  (def- kt-ui-holder-b ((app-name str)) -> str
+    (cat "
+  internal fun currentRevision(): Long = _snapshot.value.revision
+
+  public fun allocRowInstanceId(): Long = nextRowInstanceId++
+
+  public fun registerRowMount(
+    expectedRevision: Long, listId: Long, rowIndex: Long, rowRoot: " app-name "Runtime.AlienVNode?
+  ): Long {
+    val id = nextRowInstanceId++
+    if (rowRoot == null || expectedRevision < _snapshot.value.revision) return id
+    val mounts = HashMap<String, Long>()
+    val kinds = HashMap<Long, Int>()
+    val enabled = HashMap<Long, Boolean>()
+    val live = HashSet<BindKey>()
+    collectTreeBindings(rowRoot, \"R$listId:$rowIndex\", emptyMap(), mounts, kinds, enabled, live)
+    val incs = HashMap<BindKey, Long>()
+    val eIncs = HashMap<BindKey, Long>()
+    for (bk in live) { incs[bk] = expectedRevision; eIncs[bk] = expectedRevision }
+    rowMounts[id] = RowMountState(id, listId, rowIndex, expectedRevision, mounts, kinds, enabled, incs, eIncs, committed = true)
+    return id
+  }
+
+  public fun stageRowMount(
+    rowInstanceId: Long, listId: Long, rowIndex: Long, currentRev: Long, rowRoot: " app-name "Runtime.AlienVNode?
+  ) {
+    if (rowRoot == null || currentRev < _snapshot.value.revision) return
+    val existing = rowMounts[rowInstanceId]
+    if (existing != null) {
+      if (currentRev > existing.syncedRevision) syncRowBindings(rowInstanceId, currentRev, rowRoot, false)
+      return
+    }
+    val tot = liveListTotals[listId]
+    if (tot == null || rowIndex < 0L || rowIndex >= tot) return
+    val mounts = HashMap<String, Long>(); val kinds = HashMap<Long, Int>()
+    val enabled = HashMap<Long, Boolean>(); val live = HashSet<BindKey>()
+    collectTreeBindings(rowRoot, \"R$listId:$rowIndex\", emptyMap(), mounts, kinds, enabled, live)
+    val incs = HashMap<BindKey, Long>(); val eIncs = HashMap<BindKey, Long>()
+    for (bk in live) { incs[bk] = currentRev; eIncs[bk] = currentRev }
+    rowMounts[rowInstanceId] = RowMountState(rowInstanceId, listId, rowIndex, currentRev, mounts, kinds, enabled, incs, eIncs, committed = false)
+  }
+
+  public fun commitRowMount(
+    rowInstanceId: Long, listId: Long, rowIndex: Long, currentRev: Long, rowRoot: " app-name "Runtime.AlienVNode?
+  ) {
+    val existing = rowMounts[rowInstanceId]
+    if (existing != null) {
+      existing.committed = true
+      if (rowRoot != null && currentRev > existing.syncedRevision) syncRowBindings(rowInstanceId, currentRev, rowRoot, false)
+      return
+    }
+    ensureAndSyncRowMount(rowInstanceId, listId, rowIndex, currentRev, rowRoot)
+  }
+
+  public fun ensureAndSyncRowMount(
+    rowInstanceId: Long, listId: Long, rowIndex: Long, currentRev: Long, rowRoot: " app-name "Runtime.AlienVNode?
+  ) {
+    if (rowRoot == null || currentRev < _snapshot.value.revision) return
+    if (!rowMounts.containsKey(rowInstanceId)) {
+      val tot = liveListTotals[listId]
+      if (tot == null || rowIndex < 0L || rowIndex >= tot) return
+      val mounts = HashMap<String, Long>()
+      val kinds = HashMap<Long, Int>()
+      val enabled = HashMap<Long, Boolean>()
+      val live = HashSet<BindKey>()
+      collectTreeBindings(rowRoot, \"R$listId:$rowIndex\", emptyMap(), mounts, kinds, enabled, live)
+      val incs = HashMap<BindKey, Long>(); val eIncs = HashMap<BindKey, Long>()
+      for (bk in live) { incs[bk] = currentRev; eIncs[bk] = currentRev }
+      rowMounts[rowInstanceId] = RowMountState(rowInstanceId, listId, rowIndex, currentRev, mounts, kinds, enabled, incs, eIncs, committed = true)
+      return
+    }
+    syncRowBindings(rowInstanceId, currentRev, rowRoot, false)
+  }
+
+  public fun syncRowBindings(
+    rowInstanceId: Long, currentRev: Long, rowRoot: " app-name "Runtime.AlienVNode?, forceBump: Boolean = false
+  ) {
+    val rm = rowMounts[rowInstanceId] ?: return
+    if (!forceBump && currentRev <= rm.syncedRevision) return
+    if (!forceBump && rowRoot == null) return
+    val nextM = HashMap<String, Long>()
+    val nextK = HashMap<Long, Int>()
+    val nextE = HashMap<Long, Boolean>()
+    val live = HashSet<BindKey>()
+    collectTreeBindings(rowRoot, \"R${rm.listId}:${rm.rowIndex}\", rm.mountIds, nextM, nextK, nextE, live)
+    val gapBump = (!forceBump && rm.syncedRevision > 0L && currentRev > rm.syncedRevision + 1L)
+    val nextIncs = HashMap<BindKey, Long>()
+    val nextExistIncs = HashMap<BindKey, Long>()
+    for (bk in live) {
+      val prevInc = rm.bindingIncs[bk]
+      val prevExist = rm.bindingExistIncs[bk]
+      val sameKind = (rm.nodeKinds[bk.mountId] == nextK[bk.mountId])
+      val sameNode = (sameKind && rm.nodeEnabled[bk.mountId] == nextE[bk.mountId])
+      nextIncs[bk] = if (forceBump || gapBump || prevInc == null || !sameNode) currentRev else prevInc
+      nextExistIncs[bk] = if (forceBump || gapBump || prevExist == null || !sameKind) currentRev else prevExist
+    }
+    for (oldMid in rm.nodeKinds.keys) {
+      if (!nextK.containsKey(oldMid)) {
+        lastAppliedSvJumpSeq.remove(oldMid); lastScrollQ4ByNode.remove(oldMid)
+        pendingSvJump.remove(oldMid); suppressSvJumpQ4ByNode.remove(oldMid)
+        activeSvMountGen.remove(oldMid); highestRetiredSvGen.remove(oldMid)
+      }
+    }
+    rm.mountIds = nextM
+    rm.nodeKinds = nextK
+    rm.nodeEnabled = nextE
+    rm.committedTextRevs.keys.retainAll(nextK.keys)
+    rm.bindingIncs = nextIncs
+    rm.bindingExistIncs = nextExistIncs
+    rm.syncedRevision = currentRev
+  }
+
+  public fun retireRowMount(rowInstanceId: Long) {
+    val rm = rowMounts.remove(rowInstanceId) ?: return
+    val git = activeGestures.keys.iterator()
+    while (git.hasNext()) { if (git.next().rowInstanceId == rowInstanceId) git.remove() }
+    for (mid in rm.nodeKinds.keys) {
+      lastAppliedSvJumpSeq.remove(mid); lastScrollQ4ByNode.remove(mid)
+      pendingSvJump.remove(mid); suppressSvJumpQ4ByNode.remove(mid)
+      activeSvMountGen.remove(mid); highestRetiredSvGen.remove(mid); textRevs.remove(mid)
+    }
+  }
+"))
+
+  ;; Emit StateHolder row rendering, viewport reporting, and FIFO drain helpers.
+  (def- kt-ui-holder-b2 ((app-name str)) -> str
+    (cat "
+  private fun refreshRowAtDrain(rowInstanceId: Long): RowMountState? {
+    val rm = rowMounts[rowInstanceId] ?: return null
+    val snap = _snapshot.value
+    if (rm.syncedRevision >= snap.revision) return rm
+    val rr = renderRow(rm.listId, rm.rowIndex, snap.revision)
+    if (rr.first != " app-name "Runtime.AmStatus.OK || rr.second == null) {
+      retireRowMount(rowInstanceId)
+      return null
+    }
+    syncRowBindings(rowInstanceId, snap.revision, rr.second, false)
+    return rm
+  }
+
+  private fun renderRowDirect(
+    listId: Long, rowIndex: Long
+  ): Pair<Int, " app-name "Runtime.AlienVNode?> {
+    val rfn = cb.entryRenderRow ?: return Pair(" app-name "Runtime.AmStatus.ERR_NO_ROW_RENDERER, null)
+    val tot = liveListTotals[listId]
+    if (tot == null || rowIndex < 0L || rowIndex >= tot) return Pair(" app-name "Runtime.AmStatus.ERR_INVALID, null)
+    return try {
+      val ctx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+      val rv = rfn(ctx, committedState, " app-name "Runtime.AlienVal.IntVal(listId), " app-name "Runtime.AlienVal.IntVal(rowIndex))
+      if (rv !is " app-name "Runtime.AlienVal.VNodeVal) throw " app-name "Runtime.AlienTrap(" app-name "Runtime.AmStatus.ERR_INVALID)
+      val vt = " app-name "Runtime.validateViewTree(ctx, rv, true, false)
+      Pair(" app-name "Runtime.AmStatus.OK, vt.mainRoot)
+    } catch (t: " app-name "Runtime.AlienTrap) {
+      Pair(t.code, null)
+    }
+  }
+
+  public fun renderRow(
+    listId: Long, rowIndex: Long, expectedRevision: Long
+  ): Pair<Int, " app-name "Runtime.AlienVNode?> = runner.runSync {
+    if (expectedRevision != _snapshot.value.revision) return@runSync Pair(" app-name "Runtime.AmStatus.ERR_INVALID, null)
+    renderRowDirect(listId, rowIndex)
+  }
+
+  private fun roundQ4(dp: Float, lo: Int, hi: Int): Int {
+    if (!dp.isFinite()) return lo
+    val sc = kotlin.math.floor(dp.toDouble() * 16.0 + 0.5)
+    if (!sc.isFinite()) return lo
+    return sc.coerceIn(lo.toDouble(), hi.toDouble()).toInt()
+  }
+
+  public fun updateViewport(
+    wDp: Float, hDp: Float, scale: Float = 2f,
+    safeTopDp: Float = 0f, safeBotDp: Float = 0f,
+    safeLeftDp: Float = 0f, safeRightDp: Float = 0f, kbBotDp: Float = 0f
+  ) {
+    if (!wDp.isFinite() || !hDp.isFinite() || !scale.isFinite() || !safeTopDp.isFinite() ||
+      !safeBotDp.isFinite() || !safeLeftDp.isFinite() || !safeRightDp.isFinite() || !kbBotDp.isFinite()) return
+    enqueueDrain {
+      val wQ4 = roundQ4(wDp, 0, 536870911); val hQ4 = roundQ4(hDp, 0, 536870911)
+      val scQ4 = roundQ4(scale, 16, 128)
+      val stQ4 = roundQ4(safeTopDp, 0, 536870911); val sbQ4 = roundQ4(safeBotDp, 0, 536870911)
+      val slQ4 = roundQ4(safeLeftDp, 0, 536870911); val srQ4 = roundQ4(safeRightDp, 0, 536870911)
+      val kbQ4 = roundQ4(kbBotDp, 0, 536870911)
+      if (wQ4 == vpW && hQ4 == vpH && scQ4 == vpScale && stQ4 == vpTop && sbQ4 == vpBot &&
+        slQ4 == vpLeft && srQ4 == vpRight && kbQ4 == vpKb) return@enqueueDrain
+      val hasNz = (slQ4 != 0 || srQ4 != 0 || kbQ4 != 0)
+      val rc = if (profile == 0) {
+        applyViewportTurn(false)
+      } else {
+        executeEventTurn(13, 0L, 0L, 0L, slQ4.toLong(), srQ4, kbQ4.toLong(), 0L, \"\", null, hasNz)
+      }
+      if (rc == " app-name "Runtime.AmStatus.OK) {
+        vpW = wQ4; vpH = hQ4; vpScale = scQ4; vpTop = stQ4; vpBot = sbQ4
+        vpLeft = slQ4; vpRight = srQ4; vpKb = kbQ4; vpGen += 1L
+      }
+    }
+  }
+"))
+
+  ;; Emit StateHolder FIFO queue, profile/mount-validated dispatchUI, and receipt handlers.
+  (def- kt-ui-holder-dispatch ((app-name str)) -> str
+    (cat "
+  private fun enqueueDrain(work: () -> Unit) {
+    fifoQueue.addLast(work)
+    if (draining) return
+    draining = true
+    try {
+      while (fifoQueue.isNotEmpty()) fifoQueue.removeFirst().invoke()
+    } finally {
+      draining = false
+    }
+  }
+
+  private fun isNodeBoundKind(evKind: Int): Boolean =
+    (evKind in 2..6) || (evKind == 11) || (evKind == 12) || (evKind in 15..18)
+
+  public fun nextScrollMountGen(): Long {
+    if (nextScrollMountGenId == Long.MAX_VALUE) return 0L
+    val g = nextScrollMountGenId; nextScrollMountGenId += 1L
+    if (g > maxScrollMountGenSeen) maxScrollMountGenSeen = g
+    return g
+  }
+
+  private fun isLiveSvMountId(mountId: Long): Boolean {
+    if (baseNodeKinds[mountId] == 8) return true
+    for (rm in rowMounts.values) if (rm.nodeKinds[mountId] == 8) return true
+    return false
+  }
+
+  private fun resetScrollStateOnEpochBump() {
+    pendingLazyJump.clear(); pendingSvJump.clear(); lastAppliedLazyJumpSeq.clear(); lastAppliedSvJumpSeq.clear()
+    lastScrollQ4ByList.clear(); lastScrollQ4ByNode.clear(); suppressJumpQ4ByList.clear(); suppressSvJumpQ4ByNode.clear()
+    activeLazyMountGen.clear(); activeSvMountGen.clear(); highestRetiredLazyGen.clear(); highestRetiredSvGen.clear()
+    val bumped = if (maxScrollMountGenSeen < Long.MAX_VALUE) (maxScrollMountGenSeen + 1L) else Long.MAX_VALUE
+    minScrollMountGen = kotlin.math.max(nextScrollMountGenId, bumped)
+    nextScrollMountGenId = minScrollMountGen
+  }
+
+  public fun markLazyMounted(listId: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen <= 0L || mountGen >= nextScrollMountGenId || mountGen < minScrollMountGen) return@enqueueDrain
+      if (!liveListTotals.containsKey(listId)) return@enqueueDrain
+      if (mountGen <= (highestRetiredLazyGen[listId] ?: 0L) || mountGen < (activeLazyMountGen[listId] ?: 0L)) return@enqueueDrain
+      if (mountGen > maxScrollMountGenSeen) maxScrollMountGenSeen = mountGen
+      activeLazyMountGen[listId] = mountGen
+    }
+  }
+
+  public fun markScrollViewMounted(mountId: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen <= 0L || mountGen >= nextScrollMountGenId || mountGen < minScrollMountGen) return@enqueueDrain
+      if (!isLiveSvMountId(mountId)) return@enqueueDrain
+      if (mountGen <= (highestRetiredSvGen[mountId] ?: 0L) || mountGen < (activeSvMountGen[mountId] ?: 0L)) return@enqueueDrain
+      if (mountGen > maxScrollMountGenSeen) maxScrollMountGenSeen = mountGen
+      activeSvMountGen[mountId] = mountGen
+    }
+  }
+
+  public fun committedLazyScrollQ4(listId: Long): Long = lastScrollQ4ByList[listId] ?: 0L
+  public fun committedScrollViewQ4(mountId: Long): Long = lastScrollQ4ByNode[mountId] ?: 0L
+  public fun seedLazyRestoreQ4(listId: Long, restoredQ4: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen <= 0L || mountGen >= nextScrollMountGenId || mountGen < minScrollMountGen) return@enqueueDrain
+      if (!liveListTotals.containsKey(listId)) return@enqueueDrain
+      if (mountGen <= (highestRetiredLazyGen[listId] ?: 0L) || mountGen < (activeLazyMountGen[listId] ?: 0L)) return@enqueueDrain
+      if (mountGen > maxScrollMountGenSeen) maxScrollMountGenSeen = mountGen
+      activeLazyMountGen[listId] = mountGen
+      val cl = restoredQ4.coerceAtLeast(0L)
+      suppressJumpQ4ByList[listId] = cl; lastScrollQ4ByList[listId] = cl
+    }
+  }
+  public fun seedScrollViewRestoreQ4(mountId: Long, restoredQ4: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen <= 0L || mountGen >= nextScrollMountGenId || mountGen < minScrollMountGen) return@enqueueDrain
+      if (!isLiveSvMountId(mountId)) return@enqueueDrain
+      if (mountGen <= (highestRetiredSvGen[mountId] ?: 0L) || mountGen < (activeSvMountGen[mountId] ?: 0L)) return@enqueueDrain
+      if (mountGen > maxScrollMountGenSeen) maxScrollMountGenSeen = mountGen
+      activeSvMountGen[mountId] = mountGen
+      val cl = restoredQ4.coerceAtLeast(0L)
+      suppressSvJumpQ4ByNode[mountId] = cl; lastScrollQ4ByNode[mountId] = cl
+    }
+  }
+
+  public fun shouldApplyLazyJump(listId: Long, jumpSeq: Long): Boolean = jumpSeq > (lastAppliedLazyJumpSeq[listId] ?: 0L)
+
+  public fun beginLazyJump(listId: Long, targetQ4: Long, jumpSeq: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen < minScrollMountGen || activeLazyMountGen[listId] != mountGen) return@enqueueDrain
+      pendingLazyJump[listId] = PendingJump(targetQ4.coerceAtLeast(0L), jumpSeq, mountGen)
+    }
+  }
+
+  public fun completeLazyJump(listId: Long, settledQ4: Long, jumpSeq: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen < minScrollMountGen || activeLazyMountGen[listId] != mountGen) return@enqueueDrain
+      val p = pendingLazyJump[listId]
+      if (p == null || p.mountGen != mountGen || p.jumpSeq != jumpSeq) return@enqueueDrain
+      pendingLazyJump.remove(listId)
+      val cl = settledQ4.coerceAtLeast(0L)
+      suppressJumpQ4ByList[listId] = cl; lastScrollQ4ByList[listId] = cl
+      if (jumpSeq > (lastAppliedLazyJumpSeq[listId] ?: 0L)) lastAppliedLazyJumpSeq[listId] = jumpSeq
+    }
+  }
+
+  public fun abortLazyJump(listId: Long, jumpSeq: Long, mountGen: Long) {
+    enqueueDrain {
+      val p = pendingLazyJump[listId]
+      if (p != null && p.mountGen == mountGen && p.jumpSeq == jumpSeq) {
+        pendingLazyJump.remove(listId)
+        if (jumpSeq > (lastAppliedLazyJumpSeq[listId] ?: 0L)) lastAppliedLazyJumpSeq[listId] = jumpSeq
+      }
+    }
+  }
+
+  public fun retireLazyMount(listId: Long, mountGen: Long) {
+    enqueueDrain {
+      if (mountGen <= 0L || mountGen >= nextScrollMountGenId || mountGen < minScrollMountGen) return@enqueueDrain
+      if (liveListTotals.containsKey(listId)) {
+        if (mountGen > maxScrollMountGenSeen) maxScrollMountGenSeen = mountGen
+        if (mountGen > (highestRetiredLazyGen[listId] ?: 0L)) highestRetiredLazyGen[listId] = mountGen
+      }
+      if (pendingLazyJump[listId]?.mountGen == mountGen) pendingLazyJump.remove(listId)
+      if (activeLazyMountGen[listId] == mountGen) activeLazyMountGen.remove(listId)
+    }
+  }
+"))
+
+  ;; Emit StateHolder ScrollView mount, jump, abort, and retirement helpers.
+  (def- kt-ui-holder-dispatch-sv ((app-name str)) -> str
+    (cat "
+  public fun shouldApplyScrollViewJump(mountId: Long, jumpSeq: Long): Boolean = jumpSeq > (lastAppliedSvJumpSeq[mountId] ?: 0L)
+
+  public fun beginScrollViewJump(mountId: Long, targetQ4: Long, jumpSeq: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen < minScrollMountGen || activeSvMountGen[mountId] != mountGen) return@enqueueDrain
+      pendingSvJump[mountId] = PendingJump(targetQ4.coerceAtLeast(0L), jumpSeq, mountGen)
+    }
+  }
+
+  public fun completeScrollViewJump(mountId: Long, settledQ4: Long, jumpSeq: Long, expectedMountEpoch: Long, mountGen: Long) {
+    enqueueDrain {
+      if (expectedMountEpoch != mountEpoch || mountGen < minScrollMountGen || activeSvMountGen[mountId] != mountGen) return@enqueueDrain
+      val p = pendingSvJump[mountId]
+      if (p == null || p.mountGen != mountGen || p.jumpSeq != jumpSeq) return@enqueueDrain
+      pendingSvJump.remove(mountId)
+      val cl = settledQ4.coerceAtLeast(0L)
+      suppressSvJumpQ4ByNode[mountId] = cl; lastScrollQ4ByNode[mountId] = cl
+      if (jumpSeq > (lastAppliedSvJumpSeq[mountId] ?: 0L)) lastAppliedSvJumpSeq[mountId] = jumpSeq
+    }
+  }
+
+  public fun abortScrollViewJump(mountId: Long, jumpSeq: Long, mountGen: Long) {
+    enqueueDrain {
+      val p = pendingSvJump[mountId]
+      if (p != null && p.mountGen == mountGen && p.jumpSeq == jumpSeq) {
+        pendingSvJump.remove(mountId)
+        if (jumpSeq > (lastAppliedSvJumpSeq[mountId] ?: 0L)) lastAppliedSvJumpSeq[mountId] = jumpSeq
+      }
+    }
+  }
+
+  public fun retireScrollViewMount(mountId: Long, mountGen: Long) {
+    enqueueDrain {
+      if (mountGen <= 0L || mountGen >= nextScrollMountGenId || mountGen < minScrollMountGen) return@enqueueDrain
+      if (isLiveSvMountId(mountId)) {
+        if (mountGen > maxScrollMountGenSeen) maxScrollMountGenSeen = mountGen
+        if (mountGen > (highestRetiredSvGen[mountId] ?: 0L)) highestRetiredSvGen[mountId] = mountGen
+      }
+      if (pendingSvJump[mountId]?.mountGen == mountGen) pendingSvJump.remove(mountId)
+      if (activeSvMountGen[mountId] == mountGen) activeSvMountGen.remove(mountId)
+    }
+  }
+"))
+
+  ;; Emit StateHolder live-scroll authorization and LazyList/ScrollView offset dispatchers.
+  (def- kt-ui-holder-scroll ((app-name str)) -> str
+    (cat "
+  private fun isLiveScrollMount(
+    targetMountId: Long, expectedKind: Int, listId: Long?, expectedCodeEpoch: Long, rowInstanceId: Long?
+  ): Boolean {
+    if (!hasCommittedTree || expectedCodeEpoch != _snapshot.value.codeEpoch || targetMountId == 0L) return false
+    val nodeKind = if (rowInstanceId != null) {
+      refreshRowAtDrain(rowInstanceId)?.nodeKinds?.get(targetMountId)
+    } else baseNodeKinds[targetMountId]
+    if (nodeKind != expectedKind) return false
+    if (expectedKind == 9 && listId != null && baseLazyListIds[targetMountId] != listId) return false
+    return true
+  }
+
+  private fun isLiveScrollBinding(
+    targetMountId: Long, handlerId: Long, expectedCodeEpoch: Long,
+    rowInstanceId: Long?, expectedBindingIncarnation: Long?
+  ): Boolean {
+    if (!hasCommittedTree || expectedCodeEpoch != _snapshot.value.codeEpoch ||
+      targetMountId == 0L || handlerId == 0L || expectedBindingIncarnation == null) return false
+    val curInc = if (rowInstanceId != null) {
+      refreshRowAtDrain(rowInstanceId)?.bindingIncs?.get(BindKey(targetMountId, 6, handlerId))
+    } else baseBindIncs[BindKey(targetMountId, 6, handlerId)]
+    return curInc != null && curInc == expectedBindingIncarnation
+  }
+
+  public fun dispatchLazyScroll(
+    targetMountId: Long, handlerId: Long, listId: Long, offsetQ4: Long,
+    expectedCodeEpoch: Long, expectedMountEpoch: Long, mountGen: Long, expectedBindingIncarnation: Long?
+  ): Int {
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      if (!hasCommittedTree) { rc = " app-name "Runtime.AmStatus.ERR_INVALID; return@enqueueDrain }
+      if (expectedMountEpoch != mountEpoch || mountGen < minScrollMountGen || activeLazyMountGen[listId] != mountGen) return@enqueueDrain
+      if (!activeListIds.contains(listId) || !activeMountIds.contains(targetMountId)) return@enqueueDrain
+      if (!isLiveScrollMount(targetMountId, 9, listId, expectedCodeEpoch, null)) return@enqueueDrain
+      if (handlerId != 0L && !isLiveScrollBinding(targetMountId, handlerId, expectedCodeEpoch, null, expectedBindingIncarnation)) return@enqueueDrain
+      val clamped = offsetQ4.coerceAtLeast(0L)
+      if (pendingLazyJump.containsKey(listId)) { lastScrollQ4ByList[listId] = clamped; return@enqueueDrain }
+      val sup = suppressJumpQ4ByList[listId]
+      if (sup != null && clamped == sup) { suppressJumpQ4ByList.remove(listId); lastScrollQ4ByList[listId] = clamped; return@enqueueDrain }
+      if ((lastScrollQ4ByList[listId] ?: 0L) == clamped) return@enqueueDrain
+      // Unbound scrollers (handlerId == 0L) record committed geometry in lastScrollQ4ByList without invoking entryUpdate.
+      if (handlerId == 0L) {
+        suppressJumpQ4ByList.remove(listId)
+        lastScrollQ4ByList[listId] = clamped
+        scrollSeqByList[listId] = (scrollSeqByList[listId] ?: 0L) + 1L
+      } else {
+        val revBefore = _snapshot.value.revision
+        rc = dispatchUIInner(6, targetMountId, handlerId, clamped, 0L, 0, 0L, \"\", ByteArray(0),
+          null, null, expectedCodeEpoch, expectedBindingIncarnation)
+        if (rc == " app-name "Runtime.AmStatus.OK && _snapshot.value.revision != revBefore) {
+          suppressJumpQ4ByList.remove(listId)
+          lastScrollQ4ByList[listId] = clamped
+          scrollSeqByList[listId] = (scrollSeqByList[listId] ?: 0L) + 1L
+        }
+      }
+    }
+    return rc
+  }
+
+  public fun dispatchScrollViewScroll(
+    targetMountId: Long, handlerId: Long, offsetQ4: Long,
+    expectedCodeEpoch: Long, expectedMountEpoch: Long, mountGen: Long,
+    rowInstanceId: Long?, expectedBindingIncarnation: Long?
+  ): Int {
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      if (!hasCommittedTree) { rc = " app-name "Runtime.AmStatus.ERR_INVALID; return@enqueueDrain }
+      if (expectedMountEpoch != mountEpoch || mountGen < minScrollMountGen || activeSvMountGen[targetMountId] != mountGen) return@enqueueDrain
+      if (rowInstanceId != null) {
+        val rm = refreshRowAtDrain(rowInstanceId) ?: return@enqueueDrain
+        if (!rm.committed || !activeListIds.contains(rm.listId)) return@enqueueDrain
+      } else if (!activeMountIds.contains(targetMountId)) return@enqueueDrain
+      if (!isLiveScrollMount(targetMountId, 8, null, expectedCodeEpoch, rowInstanceId)) return@enqueueDrain
+      if (handlerId != 0L && !isLiveScrollBinding(targetMountId, handlerId, expectedCodeEpoch, rowInstanceId, expectedBindingIncarnation)) return@enqueueDrain
+      val clamped = offsetQ4.coerceAtLeast(0L)
+      if (pendingSvJump.containsKey(targetMountId)) { lastScrollQ4ByNode[targetMountId] = clamped; return@enqueueDrain }
+      val sup = suppressSvJumpQ4ByNode[targetMountId]
+      if (sup != null && clamped == sup) { suppressSvJumpQ4ByNode.remove(targetMountId); lastScrollQ4ByNode[targetMountId] = clamped; return@enqueueDrain }
+      if ((lastScrollQ4ByNode[targetMountId] ?: 0L) == clamped) return@enqueueDrain
+      // Unbound scrollers (handlerId == 0L) record committed geometry in lastScrollQ4ByNode without invoking entryUpdate.
+      if (handlerId == 0L) {
+        suppressSvJumpQ4ByNode.remove(targetMountId)
+        lastScrollQ4ByNode[targetMountId] = clamped
+      } else {
+        val revBefore = _snapshot.value.revision
+        rc = dispatchUIInner(6, targetMountId, handlerId, clamped, 0L, 0, 0L, \"\", ByteArray(0),
+          null, rowInstanceId, expectedCodeEpoch, expectedBindingIncarnation)
+        if (rc == " app-name "Runtime.AmStatus.OK && _snapshot.value.revision != revBefore) {
+          suppressSvJumpQ4ByNode.remove(targetMountId)
+          lastScrollQ4ByNode[targetMountId] = clamped
+        }
+      }
+    }
+    return rc
+  }
+"))
+
+  ;; Emit StateHolder modal dismissal, profile/mount-validated dispatchUI, and receipt handlers.
+  (def- kt-ui-holder-dispatch-b ((app-name str)) -> str
+    (cat "
+  public fun dismissCommittedScreen(
+    screenId: Long, rootMountId: Long, expectedUiRevision: Long, expectedCodeEpoch: Long,
+    attemptKey: String? = null
+  ): Int {
+    val akey = attemptKey ?: \"$screenId:$rootMountId:$expectedUiRevision:$modalReopenTick\"
+    if (!handledDismissKeys.add(akey)) return " app-name "Runtime.AmStatus.OK
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      val snap = _snapshot.value
+      val top = snap.tree.screens.lastOrNull()
+      val topRootId = if (top != null) (baseMounts[nodeIdentKey(\"S${top.screenId}\", top.root)] ?: 0L) else 0L
+      val canPop = (expectedUiRevision == snap.uiRevision && expectedCodeEpoch == snap.codeEpoch
+        && top != null && top.screenId == screenId && topRootId == rootMountId)
+      if (canPop) {
+        rc = executeEventTurn(7, 0L, 0L, 0L, (snap.tree.screens.size - 1).toLong(), 0,
+          committedViewEpoch, 0L, \"\", null, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+      }
+      val after = _snapshot.value
+      val stillTop = after.tree.screens.lastOrNull()
+      if (stillTop != null && stillTop.screenId == screenId &&
+        baseMounts[nodeIdentKey(\"S${stillTop.screenId}\", stillTop.root)] == rootMountId) {
+        modalReopenTick += 1L
+        _snapshot.value = " app-name "RevisionSnapshot(after.storeInstanceId, after.revision, after.mountEpoch,
+          after.viewEpoch, after.codeEpoch, modalReopenTick, after.uiRevision, after.tree,
+          after.stateAmst, after.pendingEffects, after.lastError)
+      }
+    }
+    return rc
+  }
+
+  private fun dispatchUIInner(
+    evKind: Int, targetMountId: Long, handlerId: Long,
+    arg0: Long, arg1: Long, arg2: Int, arg4: Long, text: String, strBytes: ByteArray,
+    expectedRevision: Long?, rowInstanceId: Long?,
+    expectedCodeEpoch: Long?, expectedBindingIncarnation: Long?,
+    expectedMountEpoch: Long? = null
+  ): Int {
+    if (!hasCommittedTree) return " app-name "Runtime.AmStatus.ERR_INVALID
+    val snap = _snapshot.value
+    if (expectedRevision != null && expectedRevision != snap.uiRevision && expectedRevision != snap.revision) return " app-name "Runtime.AmStatus.OK
+    if (expectedMountEpoch != null && expectedMountEpoch != snap.mountEpoch) return " app-name "Runtime.AmStatus.OK
+    if (expectedCodeEpoch != null && expectedCodeEpoch != snap.codeEpoch) return " app-name "Runtime.AmStatus.OK
+    val a3 = when (evKind) {
+      14, 19 -> committedCodeEpoch
+      else -> committedViewEpoch
+    }
+    var rmRef: RowMountState? = null
+    val isGest = (evKind == 15 || evKind == 16)
+    val gKey = if (isGest) GestureKey(evKind, targetMountId, handlerId, rowInstanceId) else null
+    val liveG = if (gKey != null) activeGestures[gKey] else null
+    val liveGValid = (liveG != null && liveG.codeEpoch == snap.codeEpoch && liveG.mountEpoch == snap.mountEpoch)
+    if (isGest && arg4 != 0L && !liveGValid) return " app-name "Runtime.AmStatus.OK
+    val isOwnedTeardown = (isGest && (arg4 == 2L || arg4 == 3L) && liveGValid)
+    var curExistInc: Long? = null
+    if (isNodeBoundKind(evKind)) {
+      if (targetMountId == 0L || expectedBindingIncarnation == null) return " app-name "Runtime.AmStatus.OK
+      val nodeKind: Int?
+      val nodeEn: Boolean?
+      val curInc: Long?
+      if (rowInstanceId != null) {
+        val rm = refreshRowAtDrain(rowInstanceId) ?: return " app-name "Runtime.AmStatus.OK
+        if (!rm.committed || (evKind != 18 && !isOwnedTeardown && !activeListIds.contains(rm.listId))) return " app-name "Runtime.AmStatus.OK
+        rmRef = rm
+        nodeKind = rm.nodeKinds[targetMountId]
+        nodeEn = rm.nodeEnabled[targetMountId]
+        curInc = rm.bindingIncs[BindKey(targetMountId, evKind, handlerId)]
+        curExistInc = rm.bindingExistIncs[BindKey(targetMountId, evKind, handlerId)]
+      } else {
+        if (evKind != 18 && !isOwnedTeardown && !activeMountIds.contains(targetMountId)) return " app-name "Runtime.AmStatus.OK
+        nodeKind = baseNodeKinds[targetMountId]
+        nodeEn = baseNodeEnabled[targetMountId]
+        curInc = baseBindIncs[BindKey(targetMountId, evKind, handlerId)]
+        curExistInc = baseBindExistIncs[BindKey(targetMountId, evKind, handlerId)]
+      }
+      val cancelExistOk = (isOwnedTeardown && arg4 == 3L && curExistInc != null && curExistInc == liveG!!.existInc && liveG.bindInc == expectedBindingIncarnation)
+      if (nodeKind == null || curInc == null || (!cancelExistOk && curInc != expectedBindingIncarnation)) return " app-name "Runtime.AmStatus.OK
+      val needsEnabled = (evKind == 2 || evKind == 3 || evKind == 4 || evKind == 5 ||
+        evKind == 11 || evKind == 15 || evKind == 16 || evKind == 17)
+      if (needsEnabled && !cancelExistOk && nodeEn != true) return " app-name "Runtime.AmStatus.OK
+      when (evKind) {
+        4 -> {
+          val prevRev = if (rmRef != null) (rmRef.committedTextRevs[targetMountId] ?: 0L) else (committedTextRevs[targetMountId] ?: 0L)
+          if (nodeKind != 6 || arg1 <= 0L || arg1 >= " app-name "Runtime.ROLLOVER_LIMIT || (arg1 and 1L) != 0L || arg1 <= prevRev) {
+            return " app-name "Runtime.AmStatus.ERR_INVALID
+          }
+        }
+        5 -> if (nodeKind != 10) return " app-name "Runtime.AmStatus.ERR_INVALID
+        6, 12 -> if (nodeKind != 8 && nodeKind != 9) return " app-name "Runtime.AmStatus.ERR_INVALID
+        18 -> if (nodeKind != 12) return " app-name "Runtime.AmStatus.ERR_INVALID
+      }
+    }
+    try {
+      " app-name "Runtime.validateDirectAmevRecord(profile, evKind, targetMountId, handlerId, arg0, arg1, arg2, a3, arg4, 0L, strBytes)
+    } catch (t: " app-name "Runtime.AlienTrap) { return t.code }
+    val prevG = if (gKey != null) activeGestures[gKey] else null
+    if (gKey != null && expectedBindingIncarnation != null) {
+      if (arg4 == 0L || arg4 == 1L) activeGestures[gKey] = ActiveGesture(arg0, arg1, arg2, expectedBindingIncarnation, curExistInc ?: expectedBindingIncarnation, snap.codeEpoch, snap.mountEpoch)
+      else if (arg4 == 2L || arg4 == 3L) activeGestures.remove(gKey)
+    }
+    val rc = executeEventTurn(evKind, targetMountId, handlerId, arg0, arg1, arg2, a3, arg4, text, null, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+    if (rc != " app-name "Runtime.AmStatus.OK && gKey != null) {
+      if (prevG != null) activeGestures[gKey] = prevG else activeGestures.remove(gKey)
+    }
+    if (rc == " app-name "Runtime.AmStatus.OK && evKind == 4) {
+      if (rmRef != null) rmRef.committedTextRevs[targetMountId] = arg1
+      else committedTextRevs[targetMountId] = arg1
+    }
+    return rc
+  }
+"))
+
+  ;; Emit public Switch activation and general UI dispatch entrypoints.
+  (def- kt-ui-holder-dispatch-sw ((app-name str)) -> str
+    (cat "
+  public fun dispatchSwitchActivate(
+    mountId: Long, toggleHid: Long, tapHid: Long, nextChecked: Long,
+    expectedRevision: Long? = null, rowInstanceId: Long? = null,
+    expectedCodeEpoch: Long? = null, toggleBindInc: Long? = null, tapBindInc: Long? = null,
+    expectedMountEpoch: Long? = null
+  ): Int {
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      if (toggleHid != 0L) {
+        val revBefore = _snapshot.value.revision
+        rc = dispatchUIInner(5, mountId, toggleHid, 0L, nextChecked, 0, 0L, \"\", ByteArray(0),
+          expectedRevision, rowInstanceId, expectedCodeEpoch, toggleBindInc, expectedMountEpoch)
+        if (rc != " app-name "Runtime.AmStatus.OK || _snapshot.value.revision == revBefore) return@enqueueDrain
+      }
+      if (tapHid != 0L) {
+        if (toggleHid != 0L) {
+          val snapNow = _snapshot.value
+          if (!hasCommittedTree || (expectedCodeEpoch != null && snapNow.codeEpoch != expectedCodeEpoch) ||
+            (expectedMountEpoch != null && snapNow.mountEpoch != expectedMountEpoch)) return@enqueueDrain
+          val curTapInc = if (rowInstanceId != null) {
+            refreshRowAtDrain(rowInstanceId)?.bindingIncs?.get(BindKey(mountId, 2, tapHid))
+          } else baseBindIncs[BindKey(mountId, 2, tapHid)]
+          if (curTapInc == null || (tapBindInc != null && curTapInc != tapBindInc)) return@enqueueDrain
+          rc = dispatchUIInner(2, mountId, tapHid, 0L, 0L, 0, 0L, \"\", ByteArray(0),
+            snapNow.uiRevision, rowInstanceId, expectedCodeEpoch, curTapInc, expectedMountEpoch)
+        } else {
+          rc = dispatchUIInner(2, mountId, tapHid, 0L, 0L, 0, 0L, \"\", ByteArray(0),
+            expectedRevision, rowInstanceId, expectedCodeEpoch, tapBindInc, expectedMountEpoch)
+        }
+      }
+    }
+    return rc
+  }
+
+  public fun dispatchUI(
+    evKind: Int, targetMountId: Long, handlerId: Long,
+    arg0: Long = 0L, arg1: Long = 0L, arg2: Int = 0, arg4: Long = 0L, text: String = \"\",
+    expectedRevision: Long? = null, rowInstanceId: Long? = null,
+    expectedCodeEpoch: Long? = null, expectedBindingIncarnation: Long? = null,
+    expectedMountEpoch: Long? = null
+  ): Int {
+    if (evKind == 1 || evKind == 8 || evKind == 9 || evKind == 13 || !" app-name "Runtime.profileEventAdmitted(profile, evKind)) {
+      return " app-name "Runtime.AmStatus.ERR_INVALID
+    }
+    val strBytes = try { " app-name "Runtime.encodeUtf8Strict(text) } catch (_: " app-name "Runtime.AlienTrap) { return " app-name "Runtime.AmStatus.ERR_UTF8 }
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      rc = dispatchUIInner(evKind, targetMountId, handlerId, arg0, arg1, arg2, arg4, text, strBytes,
+        expectedRevision, rowInstanceId, expectedCodeEpoch, expectedBindingIncarnation, expectedMountEpoch)
+    }
+    return rc
+  }
+"))
+
+  ;; Emit issuer-bound async receipt handlers (fireTimer, completeEffect).
+  (def- kt-ui-holder-receipts ((app-name str)) -> str
+    (cat "
+  public fun fireTimer(receipt: " app-name "EffectReceipt): Int {
+    if (receipt.completionKind != 8) return " app-name "Runtime.AmStatus.ERR_INVALID
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      val key = " app-name "Runtime.PendingAsyncKey(8, receipt.effectId)
+      if (receipt.storeInstanceId != storeInstanceId || receipt.receiptGen != receiptGen ||
+        receipt.codeEpoch != committedCodeEpoch || !pendingAsync.contains(key)) {
+        return@enqueueDrain
+      }
+      rc = executeEventTurn(8, 0L, 0L, 0L, receipt.effectId, 0, committedCodeEpoch, 0L, \"\", key, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+    }
+    return rc
+  }
+
+  public fun completeEffect(receipt: " app-name "EffectReceipt, status: Int, payload: String): Int {
+    if (receipt.completionKind != 9) return " app-name "Runtime.AmStatus.ERR_INVALID
+    val bs = try { " app-name "Runtime.encodeUtf8Strict(payload) } catch (_: " app-name "Runtime.AlienTrap) { return " app-name "Runtime.AmStatus.ERR_UTF8 }
+    if (bs.size > " app-name "Runtime.STR_MAX_BYTES) return " app-name "Runtime.AmStatus.ERR_INVALID
+    var rc = " app-name "Runtime.AmStatus.OK
+    enqueueDrain {
+      val key = " app-name "Runtime.PendingAsyncKey(9, receipt.effectId)
+      if (receipt.storeInstanceId != storeInstanceId || receipt.receiptGen != receiptGen ||
+        receipt.codeEpoch != committedCodeEpoch || !pendingAsync.contains(key)) {
+        return@enqueueDrain
+      }
+      rc = executeEventTurn(9, 0L, 0L, status.toLong(), receipt.effectId, 0, committedCodeEpoch, 0L, payload, key, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+    }
+    return rc
+  }
+"))
+
+  ;; Emit StateHolder executeEventTurn, migrateFromSnapshot, resetStore, and ViewModel wrapper.
+  (def- kt-ui-holder-c ((app-name str)) -> str
+    (cat "
+  private fun applyViewportTurn(hasNonzeroInsets: Boolean): Int {
+    val result = runner.runSync {
+      try {
+        val ctx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val vt = " app-name "Runtime.validateViewTree(ctx, cb.entryView(ctx, committedState), false, hasNonzeroInsets)
+        val amst = encodeDiagnosticAmst(committedState)
+        revision += 1L; hasCommittedTree = true
+        val mountsChanged = syncBaseTreeMounts(vt, false)
+        if (mountsChanged) uiRevision += 1L
+        val snap = " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch, committedViewEpoch,
+          committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, emptyList(), null)
+        Pair(" app-name "Runtime.AmStatus.OK, snap)
+      } catch (t: " app-name "Runtime.AlienTrap) {
+        Pair(t.code, null)
+      }
+    }
+    if (result.first == " app-name "Runtime.AmStatus.OK && result.second != null) {
+      _snapshot.value = result.second!!
+    }
+    return result.first
+  }
+
+  private fun executeEventTurn(
+    evKind: Int, targetId: Long, handlerId: Long,
+    a0: Long, a1: Long, a2: Int, a3: Long, a4: Long, text: String,
+    consumeAsync: " app-name "Runtime.PendingAsyncKey?,
+    hasNonzeroInsets: Boolean = false
+  ): Int {
+    val result = runner.runSync {
+      try {
+        val ctx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val f7: " app-name "Runtime.AlienVal = if (evKind == 4 || evKind == 9 || evKind == 14 || evKind == 18) {
+          " app-name "Runtime.mkStr(ctx, " app-name "Runtime.encodeUtf8Strict(text), false)
+        } else " app-name "Runtime.AlienVal.NilVal
+        val evFs = arrayOf<" app-name "Runtime.AlienVal>(
+          " app-name "Runtime.AlienVal.IntVal(targetId), " app-name "Runtime.AlienVal.IntVal(handlerId),
+          " app-name "Runtime.AlienVal.IntVal(a0), " app-name "Runtime.AlienVal.IntVal(a1 and 0xFFFFFFFFL),
+          " app-name "Runtime.AlienVal.IntVal(a2.toLong()), " app-name "Runtime.AlienVal.IntVal(a3 and 0xFFFFFFFFL),
+          " app-name "Runtime.AlienVal.IntVal(a4 and 0xFFFFFFFFL), f7
+        )
+        val ev = " app-name "Runtime.mkStruct(ctx, (" app-name "Runtime.EVENT_TYPE_ID shl 16) or evKind.toLong(), evFs)
+        val res = cb.entryUpdate(ctx, committedState, ev)
+        val pr = (res as? " app-name "Runtime.AlienVal.PairVal)?.p ?: throw " app-name "Runtime.AlienTrap(" app-name "Runtime.AmStatus.ERR_INVALID)
+        val stagedPending = LinkedHashSet(pendingAsync)
+        if (consumeAsync != null && !stagedPending.remove(consumeAsync)) {
+          return@runSync Pair(" app-name "Runtime.AmStatus.OK, null)
+        }
+        val idBox = " app-name "Runtime.EffectIdBox(nextEffectId)
+        val batch = " app-name "Runtime.AmefBatchState()
+        " app-name "Runtime.collectEffects(ctx, pr.cdr, idBox, stagedPending, batch)
+        " app-name "Runtime.amStateConforms(ctx, pr.car, cb.schemaDesc)
+        val vt = " app-name "Runtime.validateViewTree(ctx, cb.entryView(ctx, pr.car), false, hasNonzeroInsets)
+        val amst = encodeDiagnosticAmst(pr.car)
+        val issued = batch.effects.map { ef ->
+          val ck = " app-name "Runtime.trackedCompletionKind(ef.kind)
+          val rcpt = if (ck != null) " app-name "EffectReceipt(storeInstanceId, receiptGen, committedCodeEpoch, ef.id, ck) else null
+          " app-name "IssuedEffect(ef.id, ef.kind, ef.payload, rcpt)
+        }
+        committedState = pr.car; hasCommittedTree = true
+        if (committedViewEpoch == 0L) committedViewEpoch = 1L
+        pendingAsync.clear(); pendingAsync.addAll(stagedPending); nextEffectId = idBox.nextId
+        revision += 1L
+        val mountsChanged = syncBaseTreeMounts(vt, false)
+        if (evKind != 13 || mountsChanged) uiRevision += 1L
+        val snap = " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch, committedViewEpoch,
+          committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, issued, null)
+        Pair(" app-name "Runtime.AmStatus.OK, snap)
+      } catch (t: " app-name "Runtime.AlienTrap) {
+        Pair(t.code, null)
+      }
+    }
+    val snap = result.second
+    if (snap != null) {
+      _snapshot.value = snap
+      val cbEff = onEffect
+      if (cbEff != null) for (ef in snap.pendingEffects) cbEff(ef)
+      cancelLostGestures()
+    }
+    return result.first
+  }
+
+  private fun cancelLostGestures() {
+    if (cancellingGestures || activeGestures.isEmpty()) return
+    cancellingGestures = true
+    try {
+      while (activeGestures.isNotEmpty()) {
+        val snapNow = _snapshot.value
+        var lostK: GestureKey? = null; var lostG: ActiveGesture? = null; var sendCancel = false
+        for ((k, g) in ArrayList(activeGestures.entries)) {
+          val liveOnActive: Boolean
+          val canCancel: Boolean
+          if (k.rowInstanceId != null) {
+            val rm = rowMounts[k.rowInstanceId]
+            val bk = BindKey(k.targetMountId, k.evKind, k.handlerId)
+            val curInc = rm?.bindingIncs?.get(bk)
+            val curEx = rm?.bindingExistIncs?.get(bk)
+            liveOnActive = (rm != null && rm.committed && activeListIds.contains(rm.listId) &&
+              curInc == g.bindInc && rm.nodeEnabled[k.targetMountId] == true &&
+              g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+            canCancel = (rm != null && rm.committed && curEx == g.existInc &&
+              g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+          } else {
+            val bk = BindKey(k.targetMountId, k.evKind, k.handlerId)
+            val curInc = baseBindIncs[bk]
+            val curEx = baseBindExistIncs[bk]
+            liveOnActive = (activeMountIds.contains(k.targetMountId) &&
+              curInc == g.bindInc && baseNodeEnabled[k.targetMountId] == true &&
+              g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+            canCancel = (baseNodeKinds.containsKey(k.targetMountId) && curEx == g.existInc &&
+              g.codeEpoch == snapNow.codeEpoch && g.mountEpoch == snapNow.mountEpoch)
+          }
+          if (!liveOnActive) { lostK = k; lostG = g; sendCancel = canCancel; break }
+        }
+        val k = lostK ?: break
+        activeGestures.remove(k)
+        if (sendCancel && lostG != null) {
+          executeEventTurn(k.evKind, k.targetMountId, k.handlerId, lostG.arg0, lostG.arg1, lostG.arg2,
+            committedViewEpoch, 3L, \"\", null, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+        }
+      }
+    } finally { cancellingGestures = false }
+  }
+"))
+
+  ;; Emit StateHolder migrateFromSnapshot, resetStore, close, and ViewModel wrapper.
+  (def- kt-ui-holder-migrate ((app-name str)) -> str
+    (cat "
+  private fun applyMigrationNow(amstBytes: ByteArray): Int {
+    if (committedCodeEpoch >= " app-name "Runtime.ROLLOVER_LIMIT || nextViewEpoch >= " app-name "Runtime.ROLLOVER_LIMIT || revision == Long.MAX_VALUE) {
+      return " app-name "Runtime.AmStatus.ERR_EPOCH_EXHAUSTED
+    }
+    val res = runner.runSync {
+      try {
+        val ctx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+        val hdr = " app-name "Runtime.amstHeader(amstBytes)
+        val stagedState = if (hdr.desc.contentEquals(cb.schemaDesc)) {
+          val st = " app-name "Runtime.amstDecodeDirect(ctx, amstBytes, cb.schemaDesc)
+          " app-name "Runtime.amStateConforms(ctx, st, cb.schemaDesc); st
+        } else {
+          val mfn = cb.entryMigrate ?: return@runSync Pair(" app-name "Runtime.AmStatus.ERR_SCHEMA_MISMATCH, null)
+          val amstVal = " app-name "Runtime.amstDecodeAmstVal(ctx, amstBytes)
+          val hex = " app-name "Runtime.mkStr(ctx, " app-name "Runtime.u64ToHexLower(hdr.schemaHash).toByteArray(Charsets.UTF_8), false)
+          val ns = mfn(ctx, amstVal, hex)
+          " app-name "Runtime.amStateConforms(ctx, ns, cb.schemaDesc); ns
+        }
+        val vt = " app-name "Runtime.validateViewTree(ctx, cb.entryView(ctx, stagedState), false, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+        val amst = encodeDiagnosticAmst(stagedState)
+        committedState = stagedState; hasCommittedTree = true
+        committedViewEpoch = nextViewEpoch; nextViewEpoch += 1L
+        committedCodeEpoch += 1L; receiptGen += 1L; revision += 1L; uiRevision += 1L; mountEpoch += 1L
+        pendingAsync.clear(); nextEffectId = 1L; rowMounts.clear()
+        resetScrollStateOnEpochBump()
+        syncBaseTreeMounts(vt, true)
+        Pair(" app-name "Runtime.AmStatus.OK, " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch,
+          committedViewEpoch, committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, emptyList(), null))
+      } catch (t: " app-name "Runtime.AlienTrap) { Pair(t.code, null) }
+    }
+    res.second?.let { _snapshot.value = it }
+    return res.first
+  }
+
+  public fun migrateFromSnapshot(amstBytes: ByteArray): Int {
+    if (draining) return " app-name "Runtime.AmStatus.ERR_BUSY
+    draining = true
+    val rc = try { applyMigrationNow(amstBytes) } finally { draining = false }
+    if (fifoQueue.isNotEmpty()) enqueueDrain {}
+    return rc
+  }
+
+  public fun enqueueMigration(amstBytes: ByteArray, onResult: ((Int) -> Unit)? = null) {
+    val copy = amstBytes.copyOf()
+    enqueueDrain {
+      val rc = applyMigrationNow(copy)
+      onResult?.invoke(rc)
+    }
+  }
+
+  public fun resetStore(): Int {
+    if (draining) return " app-name "Runtime.AmStatus.ERR_BUSY
+    if (nextViewEpoch >= " app-name "Runtime.ROLLOVER_LIMIT) return " app-name "Runtime.AmStatus.ERR_EPOCH_EXHAUSTED
+    draining = true
+    val rc = try {
+      val res = runner.runSync {
+        try {
+          val ctx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
+          val st = cb.entryInit(ctx)
+          " app-name "Runtime.amStateConforms(ctx, st, cb.schemaDesc)
+          val vt = " app-name "Runtime.validateViewTree(ctx, cb.entryView(ctx, st), false, (vpLeft != 0 || vpRight != 0 || vpKb != 0))
+          val amst = encodeDiagnosticAmst(st)
+          committedState = st; hasCommittedTree = true
+          committedViewEpoch = nextViewEpoch; nextViewEpoch += 1L
+          receiptGen += 1L; revision += 1L; uiRevision += 1L; mountEpoch += 1L
+          pendingAsync.clear(); nextEffectId = 1L; rowMounts.clear()
+          resetScrollStateOnEpochBump()
+          syncBaseTreeMounts(vt, true)
+          Pair(" app-name "Runtime.AmStatus.OK, " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch,
+            committedViewEpoch, committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, emptyList(), null))
+        } catch (t: " app-name "Runtime.AlienTrap) { Pair(t.code, null) }
+      }
+      res.second?.let { _snapshot.value = it }
+      res.first
+    } finally { draining = false }
+    if (fifoQueue.isNotEmpty()) enqueueDrain {}
+    return rc
+  }
+
+  public override fun close() { runner.close() }
+}
+
+public class " app-name "ViewModel : ViewModel() {
+  public val holder: " app-name "StateHolder = " app-name "StateHolder()
+  public val snapshot: StateFlow<" app-name "RevisionSnapshot> = holder.snapshot
+  public override fun onCleared() { holder.close(); super.onCleared() }
+}
+"))
+
+  ;; Emit bounded default-deny static single-frame AlienImageLoader with Long chunk safety and pre-decode budget.
+  (def- kt-ui-image-loader ((app-name str)) -> str
+    (cat "
+public data class " app-name "ImagePolicy(
+  public val allowedHosts: Set<String> = emptySet(),
+  public val maxRedirects: Int = 5,
+  public val maxDownloadBytes: Int = 10 * 1024 * 1024,
+  public val maxPixels: Long = 16_777_216L,
+  public val maxInFlight: Int = 4,
+  public val maxDecodedCacheBytes: Long = 32L * 1024L * 1024L
+)
+
+public class " app-name "ImageLoader(public val policy: " app-name "ImagePolicy = " app-name "ImagePolicy()) {
+  private val normalizedHosts: Set<String> = policy.allowedHosts.mapTo(HashSet()) { it.lowercase(java.util.Locale.ROOT) }
+  private val inFlight: Semaphore = Semaphore(policy.maxInFlight)
+  private val cacheLock = Any()
+  private var cacheBytes: Long = 0L
+  private var inFlightBytes: Long = 0L
+  private val lru: LinkedHashMap<String, Bitmap> = LinkedHashMap(16, 0.75f, true)
+
+  private fun isStaticSingleFrame(b: ByteArray): Boolean {
+    val n = b.size.toLong()
+    if (n < 12L) return false
+    val isPng = b[0] == 0x89.toByte() && b[1] == 0x50.toByte() && b[2] == 0x4E.toByte() && b[3] == 0x47.toByte()
+    if (isPng) {
+      var i = 8L
+      while (i + 8L <= n) {
+        val ii = i.toInt()
+        val clen = (((b[ii].toLong() and 0xFFL) shl 24) or ((b[ii + 1].toLong() and 0xFFL) shl 16) or
+          ((b[ii + 2].toLong() and 0xFFL) shl 8) or (b[ii + 3].toLong() and 0xFFL))
+        if (b[ii + 4] == 'a'.code.toByte() && b[ii + 5] == 'c'.code.toByte() &&
+          b[ii + 6] == 'T'.code.toByte() && b[ii + 7] == 'L'.code.toByte()) return false
+        if (clen < 0L || i + 12L + clen > n) return false
+        i += 12L + clen
+      }
+      return i == n
+    }
+    if (b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) return true
+    val isWebp = b[0] == 'R'.code.toByte() && b[1] == 'I'.code.toByte() && b[2] == 'F'.code.toByte() &&
+      b[3] == 'F'.code.toByte() && b[8] == 'W'.code.toByte() && b[9] == 'E'.code.toByte() &&
+      b[10] == 'B'.code.toByte() && b[11] == 'P'.code.toByte()
+    if (isWebp) {
+      var i = 12L
+      while (i + 8L <= n) {
+        val ii = i.toInt()
+        if (b[ii] == 'A'.code.toByte() && b[ii + 1] == 'N'.code.toByte() &&
+          b[ii + 2] == 'I'.code.toByte() && b[ii + 3] == 'M'.code.toByte()) return false
+        if (b[ii] == 'V'.code.toByte() && b[ii + 1] == 'P'.code.toByte() &&
+          b[ii + 2] == '8'.code.toByte() && b[ii + 3] == 'X'.code.toByte() && i + 9L <= n) {
+          if ((b[ii + 8].toInt() and 0x02) != 0) return false
+        }
+        val clen = ((b[ii + 4].toLong() and 0xFFL) or ((b[ii + 5].toLong() and 0xFFL) shl 8) or
+          ((b[ii + 6].toLong() and 0xFFL) shl 16) or ((b[ii + 7].toLong() and 0xFFL) shl 24))
+        val step = 8L + clen + (clen and 1L)
+        if (clen < 0L || i + step > n) return false
+        i += step
+      }
+      return i == n
+    }
+    return false
+  }
+
+  private fun readBounded(ins: java.io.InputStream): ByteArray? {
+    val out = ByteArrayOutputStream(); val buf = ByteArray(8192)
+    while (true) {
+      val n = ins.read(buf); if (n <= 0) break
+      if (out.size() + n > policy.maxDownloadBytes) return null
+      out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+  }
+
+  private fun decodeBudgeted(key: String, bytes: ByteArray): Bitmap? {
+    if (!isStaticSingleFrame(bytes)) return null
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    val w = opts.outWidth.toLong(); val h = opts.outHeight.toLong()
+    if (w <= 0L || h <= 0L || w > policy.maxPixels / h) return null
+    val est = w * h * 4L
+    if (est > policy.maxDecodedCacheBytes) return null
+    synchronized(cacheLock) {
+      val it = lru.entries.iterator()
+      while (cacheBytes + inFlightBytes + est > policy.maxDecodedCacheBytes && it.hasNext()) {
+        val e = it.next(); cacheBytes -= e.value.allocationByteCount.toLong(); it.remove()
+      }
+      if (cacheBytes + inFlightBytes + est > policy.maxDecodedCacheBytes) return null
+      inFlightBytes += est
+    }
+    try {
+      val decOpts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+      val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decOpts) ?: return null
+      val sz = bmp.allocationByteCount.toLong()
+      if (sz <= 0L || sz > policy.maxDecodedCacheBytes) { bmp.recycle(); return null }
+      var stored = false
+      synchronized(cacheLock) {
+        val otherInFlight = (inFlightBytes - est).coerceAtLeast(0L)
+        val it = lru.entries.iterator()
+        while (cacheBytes + otherInFlight + sz > policy.maxDecodedCacheBytes && it.hasNext()) {
+          val e = it.next(); cacheBytes -= e.value.allocationByteCount.toLong(); it.remove()
+        }
+        if (cacheBytes + otherInFlight + sz <= policy.maxDecodedCacheBytes) {
+          val prev = lru.put(key, bmp)
+          if (prev != null) cacheBytes -= prev.allocationByteCount.toLong()
+          cacheBytes += sz
+          stored = true
+        }
+      }
+      if (!stored) { bmp.recycle(); return null }
+      return bmp
+    } finally {
+      synchronized(cacheLock) { inFlightBytes = (inFlightBytes - est).coerceAtLeast(0L) }
+    }
+  }
+"))
+
+  ;; Emit ImageLoader asset and HTTPS loaders.
+  (def- kt-ui-image-loader-io ((app-name str)) -> str
+    (cat "
+  public fun loadAssetSync(ctx: Context, assetId: String): Bitmap? {
+    if (!" app-name "Runtime.isValidAssetId(assetId)) return null
+    val key = \"bundle://$assetId\"
+    synchronized(cacheLock) { lru[key]?.let { return it } }
+    try { inFlight.acquire() } catch (_: InterruptedException) { return null }
+    try {
+      synchronized(cacheLock) { lru[key]?.let { return it } }
+      for (ext in arrayOf(\"png\", \"webp\", \"jpg\", \"jpeg\")) {
+        try {
+          val bytes = ctx.assets.open(\"$assetId.$ext\").use { readBounded(it) } ?: continue
+          return decodeBudgeted(key, bytes)
+        } catch (_: Throwable) {}
+      }
+      return null
+    } finally { inFlight.release() }
+  }
+
+  public fun loadHttpsSync(uri: String): Bitmap? {
+    if (normalizedHosts.isEmpty()) return null
+    val rawUri = uri.toByteArray(Charsets.UTF_8)
+    if (!" app-name "Runtime.amValidImageUri(rawUri) || !uri.startsWith(\"https://\")) return null
+    synchronized(cacheLock) { lru[uri]?.let { return it } }
+    try { inFlight.acquire() } catch (_: InterruptedException) { return null }
+    try {
+      synchronized(cacheLock) { lru[uri]?.let { return it } }
+      var curUrl = URL(uri); var hops = 0
+      while (hops <= policy.maxRedirects) {
+        if (curUrl.protocol != \"https\" || curUrl.host.lowercase(java.util.Locale.ROOT) !in normalizedHosts) return null
+        val conn = (curUrl.openConnection() as? HttpURLConnection) ?: return null
+        conn.instanceFollowRedirects = false; conn.connectTimeout = 5000; conn.readTimeout = 5000
+        try {
+          val code = conn.responseCode
+          if (code in 300..399) {
+            if (hops >= policy.maxRedirects) return null
+            val loc = conn.getHeaderField(\"Location\") ?: return null
+            val nextUrl = URL(curUrl, loc)
+            if (!" app-name "Runtime.amValidImageUri(nextUrl.toString().toByteArray(Charsets.UTF_8))) return null
+            curUrl = nextUrl; hops += 1; continue
+          }
+          if (code != 200) return null
+          val bytes = conn.inputStream.use { readBounded(it) } ?: return null
+          return decodeBudgeted(uri, bytes)
+        } catch (_: Throwable) { return null }
+        finally { conn.disconnect() }
+      }
+      return null
+    } catch (_: Throwable) { return null }
+    finally { inFlight.release() }
+  }
+}
+"))
+
+  ;; Emit reusable opt-in directional slide-in animation specs and pane/nav entry records.
+  (def- kt-ui-slide-specs ((app-name str)) -> str
+    (cat "
+private fun " app-name "ReducedMotion(): Boolean =
+  try { !ValueAnimator.areAnimatorsEnabled() } catch (_: Throwable) { false }
+
+private fun " app-name "SpringStiffness(durMs: Int, damping: Float): Float {
+  val sec = (if (durMs > 0) durMs.coerceIn(50, 10000) else 260) / 1000f
+  val omega = 4.605f / (damping * sec)
+  return (omega * omega).coerceIn(0.05f, 50000f)
+}
+
+private fun " app-name "SlideIntSpec(durMs: Int, curve: Int): FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> {
+  val d = if (durMs > 0) durMs.coerceIn(50, 10000) else 260
+  return when (curve) {
+    0 -> tween(d, easing = LinearEasing)
+    2 -> spring(dampingRatio = 0.92f, stiffness = " app-name "SpringStiffness(d, 0.92f))
+    3 -> spring(dampingRatio = 0.65f, stiffness = " app-name "SpringStiffness(d, 0.65f))
+    else -> tween(d, easing = FastOutSlowInEasing)
+  }
+}
+
+private fun " app-name "SlideFloatSpec(durMs: Int, curve: Int): FiniteAnimationSpec<Float> {
+  val d = if (durMs > 0) durMs.coerceIn(50, 10000) else 260
+  return when (curve) {
+    0 -> tween(d, easing = LinearEasing)
+    2 -> spring(dampingRatio = 0.92f, stiffness = " app-name "SpringStiffness(d, 0.92f))
+    3 -> spring(dampingRatio = 0.65f, stiffness = " app-name "SpringStiffness(d, 0.65f))
+    else -> tween(d, easing = FastOutSlowInEasing)
+  }
+}
+
+private data class " app-name "PaneEntry(
+  val key: Long,
+  val node: " app-name "Runtime.AlienVNode,
+  val mid: Long,
+  val mountCache: MutableMap<String, Long>,
+  val snap: " app-name "RevisionSnapshot
+)
+
+private data class " app-name "NavEntry(
+  val sc: " app-name "Runtime.PresentedScreen,
+  val mid: Long,
+  val trans: Int,
+  val durMs: Int,
+  val curve: Int,
+  val rtl: Boolean,
+  val mountCache: MutableMap<String, Long>,
+  val snap: " app-name "RevisionSnapshot,
+  val exiting: Boolean,
+  val zDepth: Int,
+  val initialPresent: Boolean
+)
+"))
+
+  ;; Emit Compose PRES_NAV stack host keeping all covered screens mounted with native pop z-order.
+  (def- kt-ui-nav-host ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "AnimatedNavScreen(
+  entry: " app-name "NavEntry,
+  scActive: Boolean,
+  zOrder: Float,
+  blockTouchMod: Modifier,
+  inactiveMod: Modifier,
+  holder: " app-name "StateHolder,
+  nativeSlot: " app-name "NativeViewSlot,
+  imageLoader: " app-name "ImageLoader,
+  availHQ4: Int,
+  onExitDone: (Long) -> Unit
+) {
+  val reduced = " app-name "ReducedMotion()
+  val animOn = !reduced && (entry.trans == 1 || entry.trans == 2)
+  val progress = remember { Animatable(if (animOn && !entry.initialPresent) 0f else 1f) }
+  LaunchedEffect(entry.exiting, animOn) {
+    if (!entry.exiting) {
+      if (animOn && progress.value < 1f) progress.animateTo(1f, " app-name "SlideFloatSpec(entry.durMs, entry.curve))
+      else progress.snapTo(1f)
+    } else {
+      if (animOn && progress.value > 0f) progress.animateTo(0f, " app-name "SlideFloatSpec(entry.durMs, entry.curve))
+      onExitDone(entry.sc.screenId)
+    }
+  }
+  val layerMod = Modifier.fillMaxSize().zIndex(zOrder).graphicsLayer {
+    val p = progress.value
+    if (entry.trans == 1 && animOn) { alpha = p.coerceIn(0f, 1f) }
+    else if (entry.trans == 2 && animOn) {
+      val dir = if (entry.rtl) -1f else 1f
+      translationX = (1f - p) * size.width * dir
+    }
+  }
+  Box(modifier = layerMod) {
+    Box(modifier = blockTouchMod)
+    CompositionLocalProvider(
+      " app-name "RouteActiveLocal provides scActive,
+      " app-name "ExitingRouteLocal provides entry.exiting,
+      " app-name "MountCacheLocal provides entry.mountCache
+    ) {
+      Box(modifier = if (scActive) Modifier.fillMaxSize() else inactiveMod, propagateMinConstraints = true) {
+        key(if (entry.mid != 0L) entry.mid else entry.sc.screenId) {
+          " app-name "RenderNode(entry.sc.root, \"S${entry.sc.screenId}\", null, holder, entry.snap, nativeSlot, imageLoader, availHQ4, allowPaneSlide = false)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun " app-name "NavStackHost(
+  bgScreens: List<" app-name "Runtime.PresentedScreen>,
+  topIsModal: Boolean,
+  holder: " app-name "StateHolder,
+  snap: " app-name "RevisionSnapshot,
+  nativeSlot: " app-name "NativeViewSlot,
+  imageLoader: " app-name "ImageLoader,
+  availHQ4: Int,
+  blockTouchMod: Modifier,
+  inactiveMod: Modifier
+) {
+  val mountedOnce = remember(snap.mountEpoch) { booleanArrayOf(false) }
+  val isFirstComp = !mountedOnce[0]
+  val seen = remember(snap.mountEpoch) { java.util.LinkedHashMap<Long, " app-name "NavEntry>() }
+  val exiting = remember(snap.mountEpoch) { mutableStateListOf<" app-name "NavEntry>() }
+  val activeIds = HashSet<Long>(bgScreens.size * 2 + 1)
+  for (sc in bgScreens) activeIds.add(sc.screenId)
+  val poppedIds = ArrayList<Long>()
+  for (sid in seen.keys) if (!activeIds.contains(sid)) poppedIds.add(sid)
+  for (sid in poppedIds) {
+    val prev = seen.remove(sid)
+    if (prev != null && !" app-name "ReducedMotion() && (prev.trans == 1 || prev.trans == 2)) {
+      if (exiting.any { it.sc.screenId == sid }) exiting.removeAll { it.sc.screenId == sid }
+      exiting.add(prev.copy(exiting = true))
+    }
+  }
+  val liveList = ArrayList<" app-name "NavEntry>(bgScreens.size)
+  for (i in bgScreens.indices) {
+    val sc = bgScreens[i]
+    if (exiting.any { it.sc.screenId == sc.screenId }) exiting.removeAll { it.sc.screenId == sc.screenId }
+    val prev = seen[sc.screenId]
+    val cache = prev?.mountCache ?: HashMap()
+    val mid = holder.lookupMountId(holder.nodeIdentKey(\"S${sc.screenId}\", sc.root), null)
+    val ent = " app-name "NavEntry(
+      sc = sc, mid = if (mid != 0L) mid else (prev?.mid ?: 0L),
+      trans = " app-name "FindI32Prop(sc.root, 21, 0),
+      durMs = " app-name "FindI32Prop(sc.root, 27, 0),
+      curve = " app-name "FindI32Prop(sc.root, 28, 1),
+      rtl = ((sc.root.style.layoutFlags ushr 5) and 1) != 0,
+      mountCache = cache, snap = snap, exiting = false,
+      zDepth = i + 1, initialPresent = prev?.initialPresent ?: isFirstComp
+    )
+    seen[sc.screenId] = ent
+    liveList.add(ent)
+  }
+  mountedOnce[0] = true
+  val topSid = bgScreens.lastOrNull()?.screenId ?: -1L
+  val combined = ArrayList<" app-name "NavEntry>(liveList.size + exiting.size)
+  combined.addAll(liveList)
+  combined.addAll(exiting)
+  Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+    for (entry in combined) {
+      val isLive = !entry.exiting
+      val scActive = isLive && !topIsModal && entry.sc.screenId == topSid
+      val z = if (isLive) entry.zDepth.toFloat() else (10000 + entry.zDepth).toFloat()
+      key(entry.sc.screenId) {
+        " app-name "AnimatedNavScreen(entry, scActive, z, blockTouchMod, inactiveMod, holder, nativeSlot, imageLoader, availHQ4) { doneId ->
+          exiting.removeAll { it.sc.screenId == doneId }
+        }
+      }
+    }
+  }
+}
+"))
+
+  ;; Emit reusable opt-in directional slide-in pane host preserving container layout semantics.
+  (def- kt-ui-slide-pane ((app-name str)) -> str
+    (cat "
+@Composable
+private fun " app-name "SlidePaneHost(
+  trans: Int,
+  durMs: Int,
+  curve: Int,
+  rtl: Boolean,
+  entry: " app-name "PaneEntry,
+  routeActive: Boolean,
+  modifier: Modifier,
+  onPaneDisposed: (Long) -> Unit = {},
+  render: @Composable (" app-name "PaneEntry) -> Unit
+) {
+  val d = if (durMs > 0) durMs.coerceIn(50, 10000) else 260
+  val curKey = entry.key
+  val curKeyRef = rememberUpdatedState(curKey)
+  val parentExiting = " app-name "ExitingRouteLocal.current
+  AnimatedContent(
+    targetState = entry,
+    modifier = modifier.clipToBounds(),
+    contentKey = { it.key },
+    label = \"am_pane_slide\",
+    transitionSpec = {
+      if (" app-name "ReducedMotion() || trans == 0) {
+        EnterTransition.None togetherWith ExitTransition.None
+      } else if (trans == 1) {
+        val fp = " app-name "SlideFloatSpec(d, curve)
+        fadeIn(fp) togetherWith fadeOut(fp)
+      } else {
+        val fwd = if (rtl) (targetState.key < initialState.key) else (targetState.key > initialState.key)
+        val sp = " app-name "SlideIntSpec(d, curve)
+        val fp = " app-name "SlideFloatSpec((d / 2).coerceAtLeast(50), curve)
+        (slideInHorizontally(sp) { if (fwd) it else -it } + fadeIn(fp)) togetherWith
+          (slideOutHorizontally(sp) { if (fwd) -it else it } + fadeOut(fp))
+      }
+    }
+  ) { pe ->
+    DisposableEffect(pe.key) { onDispose { if (pe.key != curKeyRef.value) onPaneDisposed(pe.key) } }
+    CompositionLocalProvider(
+      " app-name "RouteActiveLocal provides (routeActive && pe.key == curKey),
+      " app-name "ExitingRouteLocal provides (parentExiting || pe.key != curKey),
+      " app-name "MountCacheLocal provides pe.mountCache
+    ) {
+      render(pe)
+    }
+  }
+}
+"))
+
+  ;; Emit the complete Jetpack Compose Material 3 <AppName>Ui.kt file source.
+  (def emit-kotlin-ui ((app-name str) (pkg str) (prof i64) (pol i64)) -> str
+    (bytes-concat
+     (list (kt-ui-imports-a pkg)
+           (kt-ui-imports-b)
+           (kt-ui-snapshot-types app-name)
+           (kt-ui-holder-a app-name prof pol)
+           (kt-ui-holder-init app-name)
+           (kt-ui-holder-mounts app-name)
+           (kt-ui-holder-b app-name)
+           (kt-ui-holder-b2 app-name)
+           (kt-ui-holder-dispatch app-name)
+           (kt-ui-holder-dispatch-sv app-name)
+           (kt-ui-holder-scroll app-name)
+           (kt-ui-holder-dispatch-b app-name)
+           (kt-ui-holder-dispatch-sw app-name)
+           (kt-ui-holder-receipts app-name)
+           (kt-ui-holder-c app-name)
+           (kt-ui-holder-migrate app-name)
+           (kt-ui-image-loader app-name)
+           (kt-ui-image-loader-io app-name)
+           (kuc/emit-kotlin-compose-views app-name)
+           (kt-ui-slide-specs app-name)
+           (kt-ui-nav-host app-name)
+           (kt-ui-slide-pane app-name)))))

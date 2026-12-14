@@ -1,0 +1,410 @@
+#!/usr/bin/env alien-run
+;;; bench/touch/bench_native_codegen.aln -- Same-host separated compile-stage
+;;; and matched-boundary turn latency benchmark for AlienTouch Backends #5
+;;; (Swift 6) and #6 (Kotlin) vs AMBC v1 and C11 AOT.
+;;; Emits bench/touch/results_native_codegen.json with zero internal paths.
+
+(import touch.aot_native_common :as nc)
+(import touch.aot_c11 :as c11)
+(import touch.bc_emit :as bc)
+(import touch.aot_swift :as sw)
+(import touch.aot_kotlin :as kt)
+(import sh :as sh)
+(import str :as s)
+
+;; Encode u16 little-endian.
+(def- enc-u16 ((v i64)) -> str
+  (cat (bytes-byte (fxand v 255)) (bytes-byte (fxand (fxshr v 8) 255))))
+
+;; Encode u32 little-endian.
+(def- enc-u32 ((v i64)) -> str
+  (cat (enc-u16 (fxand v 65535)) (enc-u16 (fxand (fxshr v 16) 65535))))
+
+;; Encode i64 little-endian.
+(def- enc-i64 ((v i64)) -> str
+  (cat (enc-u32 (fxand v 4294967295)) (enc-u32 (fxand (fxshr v 32) 4294967295))))
+
+;; Extract and validate canonical ATOB v2 payload via shared touch.aot_native_common extractor.
+(def- extract-atob-v2-payload ((blob str) (want-eng i64) (want-turns i64) (lbl str)) -> str
+  (match (nc/extract-atob-v2 blob want-eng want-turns lbl)
+    ((nc/AtobOk p) p)
+    ((nc/AtobErr m) (error m))))
+
+;; Verify turn 0 and turn 1 committed cleanly and actually drove state or scroll geometry change.
+(def- verify-active-workload ((pay str) (is-scroll bool) (lbl str)) -> bool
+  (let* ((st0 (nc/atob-rd-u32 pay 4))
+         (al0 (nc/atob-rd-u32 pay 16))
+         (am0 (sub pay 20 (+ 20 al0)))
+         (t1 (nc/atob-skip-turn pay 0))
+         (st1 (nc/atob-rd-u32 pay (+ t1 4)))
+         (al1 (nc/atob-rd-u32 pay (+ t1 16)))
+         (am1 (sub pay (+ t1 20) (+ t1 20 al1))))
+    (cond
+      ((not (and (= st0 0) (= st1 0)))
+       (error (cat "bench_native_codegen: " lbl " turn 0/1 non-OK status")))
+      (is-scroll
+       (let* ((m0 (nc/atob-turn-main-pos pay 0))
+              (m1 (nc/atob-turn-main-pos pay t1))
+              (sy0 (if (>= m0 0) (nc/atob-rd-u32 pay (+ m0 106)) -1))
+              (sy1 (if (>= m1 0) (nc/atob-rd-u32 pay (+ m1 106)) -1)))
+         (if (and (= sy0 0) (> sy1 0))
+           t
+           (error (cat "bench_native_codegen: " lbl " scroll did not advance committed scrollY (" (str sy0) " -> " (str sy1) ")")))))
+      ((not (equal am0 am1)) t)
+      (t
+       (error (cat "bench_native_codegen: " lbl " tap did not change committed AMST state (unbound target?)"))))))
+
+;; Build one AMEV record.
+(def- amev-rec ((kind i64) (tid i64) (hid i64) (ts i64)
+                (a0 i64) (a1 i64) (a2 i64) (a3 i64) (a4 i64)
+                (aux i64) (txt str)) -> str
+  (bytes-concat
+    (list (bytes-byte (fxand kind 255)) (bytes-byte 0) (enc-u16 (len txt))
+          (enc-u32 tid) (enc-u32 hid) (enc-u32 ts)
+          (enc-i64 a0) (enc-u32 a1) (enc-u32 a2) (enc-u32 a3) (enc-u32 a4)
+          (enc-u32 aux) txt)))
+
+;; Build an AMEV packet.
+(def- amev-packet ((flags i64) (ve i64) (fs i64) (recs (list str))) -> str
+  (bytes-concat
+    (list "AMEV" (enc-u16 1) (enc-u16 flags) (enc-u32 ve) (enc-u32 fs)
+          (enc-u32 (len recs)) (bytes-concat recs))))
+
+;; Encode 20 consecutive row indices [start .. start+19] for visible-window sampling.
+(def- enc-row-window ((start i64) (rem i64) (acc (list str))) -> str
+  (if (<= rem 0)
+    (bytes-concat (reverse acc))
+    (enc-row-window (+ start 1) (- rem 1) (cons (enc-u32 start) acc))))
+
+;; Build one ATSC STEP_AMEV command with optional 20-row window sampling on samp-list-id.
+(def- atsc-step-samp ((amev str) (samp-list-id i64) (row-start i64)) -> str
+  (if (<= samp-list-id 0)
+    (cat (bytes-byte 1) (enc-u32 (len amev)) amev (enc-u32 0))
+    (cat (bytes-byte 1) (enc-u32 (len amev)) amev
+         (enc-u32 1) (enc-u32 samp-list-id) (enc-u32 20)
+         (enc-row-window row-start 20 nil))))
+
+;; Build repeated tap or scroll turns for matched-boundary timing.
+(def- build-turns ((n i64) (i i64) (is-scroll bool) (wid i64) (hid i64)
+                   (samp-list-id i64) (acc (list str))) -> (list str)
+  (if (fx>= i n)
+    (reverse acc)
+    (let* ((pkt (if is-scroll
+                  (amev-packet 0 1 (+ i 1) (list (amev-rec 6 wid hid (+ i 2) (* (+ i 1) 640) 0 0 1 0 (+ i 1) "")))
+                  (amev-packet 0 1 (+ i 1) (list (amev-rec 2 wid hid (+ i 2) 0 0 0 1 0 0 "")))))
+           (rstart (if is-scroll (+ i 1) 0)))
+      (build-turns n (+ i 1) is-scroll wid hid samp-list-id
+                   (cons (atsc-step-samp pkt samp-list-id rstart) acc)))))
+
+;; Build ATSC script with 1 mount turn + n active turns.
+(def- build-bench-script ((n-turns i64) (is-scroll bool) (wid i64) (hid i64) (samp-list-id i64)) -> str
+  (let* ((mount (amev-packet 0 0 0
+                  (list (amev-rec 1 0 0 1 32 6240 13504 944 544 1 "")
+                        (amev-rec 13 0 0 1 0 0 0 0 0 1 ""))))
+         (cmds (cons (atsc-step-samp mount samp-list-id 0)
+                     (build-turns n-turns 0 is-scroll wid hid samp-list-id nil))))
+    (cat "ATSC" (enc-u32 (len cmds)) (bytes-concat cmds))))
+
+;; Insert i64 into sorted ascending list.
+(def- ins-i64 ((x i64) (xs (list i64))) -> (list i64)
+  (cond
+    ((null xs) (list x))
+    ((<= x (car xs)) (cons x xs))
+    (t (cons (car xs) (ins-i64 x (cdr xs))))))
+
+;; Execute argv and return elapsed microseconds (abort on nonzero rc).
+(def- time-cmd-us ((argv (list str)) (label str)) -> i64 (!exec !io)
+  (let* ((t0 (sys-time-ns))
+         (r (sh/exec-cmd argv ""))
+         (t1 (sys-time-ns)))
+    (if (= (at r 0) 0)
+      (/ (- t1 t0) 1000)
+      (error (cat "bench_native_codegen: " label " failed: " (at r 2))))))
+
+;; Execute k untimed warmup iterations of argv.
+(def- run-warmup ((argv (list str)) (k i64) (label str)) -> i64 (!exec !io)
+  (if (<= k 0) 0 (progn (time-cmd-us argv label) (run-warmup argv (- k 1) label))))
+
+;; Execute n timed iterations of argv, inserting elapsed microseconds into sorted acc.
+(def- run-timed ((argv (list str)) (n i64) (label str) (acc (list i64))) -> (list i64) (!exec !io)
+  (if (<= n 0)
+    acc
+    (let ((u (time-cmd-us argv label)))
+      (run-timed argv (- n 1) label (ins-i64 u acc)))))
+
+;; Return (p50 p95 iqr) in microseconds over reps sorted runs (conventional even-count median).
+(def- stats-cmd-us ((argv (list str)) (warm i64) (reps i64) (label str)) -> (list i64) (!exec !io)
+  (run-warmup argv warm label)
+  (let* ((sorted (run-timed argv reps label nil))
+         (mid (/ reps 2))
+         (p50 (if (= (mod reps 2) 0)
+                (/ (+ (nth (- mid 1) sorted) (nth mid sorted)) 2)
+                (nth mid sorted)))
+         (p95-i (/ (* 95 (- reps 1)) 100))
+         (p95 (nth p95-i sorted))
+         (q1 (nth (/ reps 4) sorted))
+         (q3 (nth (/ (* 3 reps) 4) sorted))
+         (iqr (- q3 q1)))
+    (list p50 p95 iqr)))
+
+;; Verify resolved java reports major version >= 21 before labeling results kotlin_jvm21.
+(def- check-jdk21-version ((java-bin str)) -> bool (!exec !io)
+  (let* ((r (sh/exec-cmd (list java-bin "-version") ""))
+         (txt (cat (at r 1) "\n" (at r 2)))
+         (maj (if (= (at r 0) 0) (nc/parse-java-major-version txt) -1)))
+    (if (>= maj 21)
+      t
+      (error (cat "bench_native_codegen: expected JDK >= 21, got \"" (s/trim txt) "\" from " java-bin)))))
+
+;; Locate kotlin-stdlib.jar relative to resolved kotlinc, falling back to standard locations or nil (-include-runtime).
+(def- find-kt-stdlib ((kotlinc str)) -> (? str) (!exec !fs-ro)
+  (let* ((r-real (sh/exec-cmd (list "readlink" "-f" kotlinc) ""))
+         (kreal (if (= (at r-real 0) 0) (s/trim (at r-real 1)) kotlinc))
+         (r-dir (sh/exec-cmd (list "dirname" kreal) ""))
+         (bin-d (if (= (at r-dir 0) 0) (s/trim (at r-dir 1)) ""))
+         (r-root (sh/exec-cmd (list "dirname" bin-d) ""))
+         (kroot (if (= (at r-root 0) 0) (s/trim (at r-root 1)) ""))
+         (c0 (if (equal kroot "") "" (cat kroot "/lib/kotlin-stdlib.jar")))
+         (home (sh/getenv-or "HOME" ""))
+         (c1 (if (equal home "") "" (cat home "/.local/opt/kotlinc/lib/kotlin-stdlib.jar")))
+         (c2 "/usr/share/kotlin/lib/kotlin-stdlib.jar"))
+    (cond
+      ((and (not (equal c0 "")) (sh/file-p c0)) c0)
+      ((and (not (equal c1 "")) (sh/file-p c1)) c1)
+      ((sh/file-p c2) c2)
+      (t nil))))
+
+;; Write all KotlinFile entries into dir and return paths.
+(def- write-kt-files ((dir str) (fs (list kt/KotlinFile)) (acc (list str))) -> (list str) !fs
+  (if (null fs)
+    (reverse acc)
+    (let* ((f (car fs))
+           (p (cat dir "/" (kt/kotlinfile-path f))))
+      (write-file p (kt/kotlinfile-content f))
+      (write-kt-files dir (cdr fs) (cons p acc)))))
+
+;; Core C11 sources for oracle compilation.
+(def- core-srcs () -> (list str)
+  (list "ext/touch/core/am_ambp_stream.c" "ext/touch/core/am_codec.c"
+        "ext/touch/core/am_layout.c" "ext/touch/core/am_layout_v2.c"
+        "ext/touch/core/am_primitives.c" "ext/touch/core/am_reconcile.c"
+        "ext/touch/core/am_reload.c" "ext/touch/core/am_runtime.c"
+        "ext/touch/core/am_vm.c"))
+
+;; Format (p50 p95 iqr) JSON object for one engine.
+(def- fmt-stat-json ((st (list i64))) -> str
+  (cat "{\"median_us\": " (str (nth 0 st)) ", \"p95_us\": " (str (nth 1 st)) ", \"iqr_us\": " (str (nth 2 st)) "}"))
+
+;; Measure separated compile stages and verified median/p95/IQR multi-turn wall time for one workload.
+(def- bench-one ((label str) (app-name str) (src-path str) (n-taps i64) (is-scroll bool)
+                 (wid i64) (hid i64) (samp-list-id i64)
+                 (work-dir str) (oracle-ambc str) (swiftc str) (kotlinc str)
+                 (java-bin str) (kt-std (? str))) -> str (!io !fs !fs-ro !exec)
+  (let* ((d (cat work-dir "/" label))
+         (_ (time-cmd-us (list "mkdir" "-p" d (cat d "/kt")) "mkdir"))
+         (src (read-file src-path))
+         (turns (+ n-taps 1))
+         (script (build-bench-script n-taps is-scroll wid hid samp-list-id))
+         (atsc (cat d "/bench.atsc"))
+         (_ (write-file atsc script))
+         ;; Stage 1: Alien source-to-source emission times
+         (t0 (sys-time-ns))
+         (bc-b (bc/bc-ok-bytes (bc/bc-compile-src src)))
+         (t1 (sys-time-ns))
+         (c11-s (c11/aot-ok-c (c11/aot-compile-src src "app")))
+         (t2 (sys-time-ns))
+         (sw-s (sw/swift-ok-src (sw/aot-compile-swift-src src (nc/make-swiftemitopts app-name nil t 2 63))))
+         (t3 (sys-time-ns))
+         (pkg (cat "com.bench." (string-downcase app-name)))
+         (kt-fs (kt/kotlin-ok-files (kt/aot-compile-kotlin-src src (nc/make-kotlinemitopts app-name pkg nil t 2 63))))
+         (t4 (sys-time-ns))
+         (ambc-emit-us (/ (- t1 t0) 1000))
+         (c11-emit-us (/ (- t2 t1) 1000))
+         (sw-emit-us (/ (- t3 t2) 1000))
+         (kt-emit-us (/ (- t4 t3) 1000))
+         (_ (write-file (cat d "/app.ambc") bc-b))
+         (_ (write-file (cat d "/app.c") c11-s))
+         (_ (write-file (cat d "/" app-name ".swift") sw-s))
+         (kt-paths (write-kt-files (cat d "/kt") kt-fs nil))
+         ;; Stage 2: Native downstream compiler times (cc -O2, swiftc -O, kotlinc)
+         (c11-cc-us (time-cmd-us
+                      (append (list "cc" "-std=c11" "-O2" "-Iext/touch/core" "-DAM_ORACLE_MODE_AOT"
+                                    "tests/touch/test_native_codegen_oracle.c" (cat d "/app.c"))
+                              (append (core-srcs) (list "-o" (cat d "/oracle_c11"))))
+                      (cat label " cc")))
+         (sw-cc-us (time-cmd-us
+                     (list swiftc "-swift-version" "6" "-strict-concurrency=complete" "-O"
+                           (cat d "/" app-name ".swift") "-o" (cat d "/sw_bin"))
+                     (cat label " swiftc -O")))
+         (kt-cc-us (time-cmd-us
+                     (if (null kt-std)
+                       (append (list kotlinc "-include-runtime" "-d" (cat d "/kt.jar")) kt-paths)
+                       (append (list kotlinc "-d" (cat d "/kt.jar")) kt-paths))
+                     (cat label " kotlinc")))
+         ;; Stage 3: Matched-boundary multi-turn execution (5 warmup + 20 timed runs, parity + active state change asserted)
+         (ambc-argv (list oracle-ambc "--profile" "2" "--policy-mask" "63"
+                          "--ambc" (cat d "/app.ambc") "--in" atsc "--out" (cat d "/ambc.atob")))
+         (c11-argv (list (cat d "/oracle_c11") "--profile" "2" "--policy-mask" "63"
+                         "--in" atsc "--out" (cat d "/c11.atob")))
+         (sw-argv (list (cat d "/sw_bin") atsc (cat d "/sw.atob")))
+         (kt-main (cat pkg "." app-name "ParityMainKt"))
+         (kt-argv (if (null kt-std)
+                    (list java-bin "-cp" (cat d "/kt.jar") kt-main atsc (cat d "/kt.atob"))
+                    (list java-bin "-cp" (cat d "/kt.jar:" kt-std) kt-main atsc (cat d "/kt.atob"))))
+         (st-ambc (stats-cmd-us ambc-argv 5 20 (cat label " ambc run")))
+         (st-c11 (stats-cmd-us c11-argv 5 20 (cat label " c11 run")))
+         (st-sw (stats-cmd-us sw-argv 5 20 (cat label " swift run")))
+         (st-kt (stats-cmd-us kt-argv 5 20 (cat label " kotlin run")))
+         (p-ambc (extract-atob-v2-payload (read-file (cat d "/ambc.atob")) 1 turns (cat label "/AMBC")))
+         (p-c11 (extract-atob-v2-payload (read-file (cat d "/c11.atob")) 2 turns (cat label "/C11")))
+         (p-sw (extract-atob-v2-payload (read-file (cat d "/sw.atob")) 4 turns (cat label "/Swift")))
+         (p-kt (extract-atob-v2-payload (read-file (cat d "/kt.atob")) 5 turns (cat label "/Kotlin")))
+         (_ (if (and (equal p-ambc p-c11) (equal p-c11 p-sw) (equal p-c11 p-kt))
+              0
+              (error (cat "bench_native_codegen: parity mismatch on " label))))
+         (_ (verify-active-workload p-c11 is-scroll label)))
+    (print (cat "  [" label "] parity=4/4(" (str (len p-c11)) "B, active=OK) emit(us): ambc=" (str ambc-emit-us)
+                " c11=" (str c11-emit-us) " swift=" (str sw-emit-us) " kotlin=" (str kt-emit-us)
+                " | downstream(ms): cc=" (str (/ c11-cc-us 1000))
+                " swiftc=" (str (/ sw-cc-us 1000)) " kotlinc=" (str (/ kt-cc-us 1000))
+                " | p50 " (str turns) "-turn(ms): ambc=" (str (/ (nth 0 st-ambc) 1000))
+                " c11=" (str (/ (nth 0 st-c11) 1000)) " swift=" (str (/ (nth 0 st-sw) 1000))
+                " kotlin_jvm=" (str (/ (nth 0 st-kt) 1000))))
+    (cat "    {\n"
+      "      \"workload\": \""
+      label
+      "\",\n"
+      "      \"event_driver\": \""
+      (cond
+        (is-scroll "AM_EV_SCROLL+20_sampled_rows")
+        ((> samp-list-id 0) "AM_EV_TAP+20_sampled_rows")
+        (t "AM_EV_TAP"))
+      "\",\n"
+      "      \"target_wire_id\": "
+      (str wid)
+      ", \"handler_id\": "
+      (str hid)
+      ", \"active_state_or_scroll_verified\": true,\n"
+      "      \"turns\": "
+      (str turns)
+      ",\n"
+      "      \"atob_payload_bytes_verified_4_engines\": "
+      (str (len p-c11))
+      ",\n"
+      "      \"generated_swift_bytes\": "
+      (str (len sw-s))
+      ",\n"
+      "      \"emit_us\": {\"ambc\": "
+      (str ambc-emit-us)
+      ", \"c11\": "
+      (str c11-emit-us)
+      ", \"swift\": "
+      (str sw-emit-us)
+      ", \"kotlin\": "
+      (str kt-emit-us)
+      "},\n"
+      "      \"downstream_compile_us\": {\"c11_cc_o2\": "
+      (str c11-cc-us)
+      ", \"swiftc_o\": "
+      (str sw-cc-us)
+      ", \"kotlinc\": "
+      (str kt-cc-us)
+      "},\n"
+      "      \"matched_atob_process_wall_us\": {\"warmup\": 5, \"runs\": 20, \"includes_process_startup\": true,\n"
+      "        \"ambc_vm\": "
+      (fmt-stat-json st-ambc)
+      ",\n"
+      "        \"c11_aot\": "
+      (fmt-stat-json st-c11)
+      ",\n"
+      "        \"swift_o\": "
+      (fmt-stat-json st-sw)
+      ",\n"
+      "        \"kotlin_jvm21\": "
+      (fmt-stat-json st-kt)
+      "}\n"
+      "    }")))
+
+;; Render the recorded target mobile SDK release binary size snapshot section.
+(def- recorded-mobile-sizes-json () -> str
+  (cat "  \"recorded_target_sdk_release_sizes_no_demo_assets\": {\n"
+       "    \"separate_target_sdk_snapshot\": true,\n"
+       "    \"measured_tree_note\": \"Both iOS Xcode 27.1 iphoneos ARM64 Mach-O sizes (plus live Apple SwiftUI 2x2 RTL matrix pass) and Android SDK 35 Compose R8 sizes (0 Kotlin warnings) measured freshly on the post-Round-22 tree; Linux reruns preserve this separate mobile-SDK snapshot verbatim.\",\n"
+       "    \"ios_build_cmd\": \"./build/alien-run --lib-dir lib examples/touch/emit_swift.aln examples/alienpic/alienpic.aln --app-name AlienPic --mode eject --release --out /tmp/AlienPicSwift && cd /tmp/AlienPicSwift && xcrun --sdk iphoneos swiftc -swift-version 6 -strict-concurrency=complete -target arm64-apple-ios17.0 -Osize Sources/AlienPic/AlienPicGenerated.swift Sources/AlienPic/AlienPicApp.swift -o AlienPic_macho && strip -x AlienPic_macho && stat -f%z AlienPic_macho && gzip -9 -c AlienPic_macho | wc -c\",\n"
+       "    \"ios_pulse_feed_cmd\": \"./build/alien-run --lib-dir lib examples/touch/emit_swift.aln examples/touch/pulse_feed.aln --app-name PulseFeed --mode eject --release --out /tmp/PulseFeedSwift && cd /tmp/PulseFeedSwift && xcrun --sdk iphoneos swiftc -swift-version 6 -strict-concurrency=complete -target arm64-apple-ios17.0 -Osize Sources/PulseFeed/PulseFeedGenerated.swift Sources/PulseFeed/PulseFeedApp.swift -o PulseFeed_macho && strip -x PulseFeed_macho && stat -f%z PulseFeed_macho && gzip -9 -c PulseFeed_macho | wc -c\",\n"
+       "    \"android_build_cmd\": \"./build/alien-run --lib-dir lib examples/touch/emit_kotlin.aln examples/alienpic/alienpic.aln --app-name AlienPic --package com.alien.alienpic.gen --mode eject --release --out /tmp/AlienPicCompose && cd /tmp/AlienPicCompose && gradle --no-daemon :app:assembleRelease && stat -c%s app/build/outputs/apk/release/app-release-unsigned.apk && unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep classes.dex\",\n"
+       "    \"android_pulse_feed_cmd\": \"./build/alien-run --lib-dir lib examples/touch/emit_kotlin.aln examples/touch/pulse_feed.aln --app-name PulseFeed --package com.alien.pulsefeed.gen --mode eject --release --out /tmp/PulseFeedCompose && cd /tmp/PulseFeedCompose && gradle --no-daemon :app:assembleRelease && stat -c%s app/build/outputs/apk/release/app-release-unsigned.apk && unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep classes.dex\",\n"
+       "    \"ios_stripped_iphoneos_arm64_macho\": {\n"
+       "      \"toolchain\": \"Xcode 27.1 (27A9275), iphoneos SDK, swiftc -swift-version 6 -strict-concurrency=complete -target arm64-apple-ios17.0 -Osize, strip -x\",\n"
+       "      \"artifact_kind\": \"stripped iphoneos arm64 Mach-O executable (not an Xcode .app bundle)\",\n"
+       "      \"pulse_feed_generated_swiftui\": {\"raw_bytes\": 906936, \"gz9_bytes\": 362229, \"app\": \"examples/touch/pulse_feed.aln\", \"status\": \"Active WIP\"},\n"
+       "      \"pulse_feed_handwritten_swiftui\": {\"raw_bytes\": 110824, \"gz9_bytes\": 23754, \"app\": \"bench/touch/comparators/ios-swiftui/PulseFeedApp.swift\"},\n"
+       "      \"alienpic_generated_swiftui\": {\"raw_bytes\": 1170648, \"gz9_bytes\": 507623, \"app\": \"examples/alienpic/alienpic.aln\", \"note\": \"Full showcase app (not directly matched to minimal PulseFeed comparator); Active WIP size optimization\"}\n"
+       "    },\n"
+       "    \"android_sdk35_compose_r8\": {\n"
+       "      \"toolchain\": \"Android SDK 35, Gradle 8.11.1, AGP 8.7.3, Kotlin 2.1.21, Java 21, R8\",\n"
+       "      \"pulse_feed_generated_compose\": {\"apk_bytes\": 1235131, \"dex_bytes\": 2074992, \"min_sdk\": 26, \"compose_bom\": \"2025.02.00\", \"app\": \"examples/touch/pulse_feed.aln\", \"status\": \"Active WIP\"},\n"
+       "      \"pulse_feed_handwritten_compose\": {\"apk_bytes\": 1394899, \"dex_bytes\": 1226840, \"min_sdk\": 29, \"compose_bom\": \"2025.01.01\", \"app\": \"bench/touch/comparators/android-compose/PulseFeedComposeActivity.kt\", \"note\": \"Different minSdk (29 uncompressed DEX) and BOM (2025.01.01) vs ejected generated template (minSdk 26, BOM 2025.02.00)\"},\n"
+       "      \"alienpic_generated_compose\": {\"apk_bytes\": 1267891, \"dex_bytes\": 2160856, \"min_sdk\": 26, \"compose_bom\": \"2025.02.00\", \"app\": \"examples/alienpic/alienpic.aln\", \"note\": \"Full showcase app (not directly matched to minimal PulseFeed comparator); Active WIP DEX size due to bundled deterministic runtime\"}\n"
+       "    },\n"
+       "    \"existing_compiled_backends\": {\n"
+       "      \"ext_touch_core_source_diff_bytes\": 0,\n"
+       "      \"alienpic_ios_arm64_o_bytes\": 85903,\n"
+       "      \"alienpic_android_arm64_o_bytes\": 99256\n"
+       "    }\n"
+       "  }\n"))
+
+;; Main benchmark entrypoint.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
+  (let* ((args (cdr (sys-argv)))
+         (work-dir (if (null args) "/tmp/touch_native_bench_work" (car args)))
+         (_ (time-cmd-us (list "mkdir" "-p" work-dir) "mkdir work-dir"))
+         (oracle-ambc (cat work-dir "/oracle_ambc"))
+         (_ (time-cmd-us
+              (append (list "cc" "-std=c11" "-O2" "-Iext/touch/core" "-DAM_ORACLE_MODE_AMBC"
+                            "tests/touch/test_native_codegen_oracle.c")
+                      (append (core-srcs) (list "-o" oracle-ambc)))
+              "build oracle_ambc"))
+         (home (sh/getenv-or "HOME" ""))
+         (swiftc (let ((ev (sh/getenv-or "SWIFTC" "")))
+                   (if (not (equal ev "")) ev
+                     (let ((opt (cat home "/.local/opt/swift-6.1/usr/bin/swiftc")))
+                       (if (sh/exec-p opt) opt
+                         (let ((p (sh/which "swiftc"))) (if (null p) (cat home "/.local/bin/swiftc") p)))))))
+         (kotlinc (let ((ev (sh/getenv-or "KOTLINC" "")))
+                    (if (not (equal ev "")) ev
+                      (let ((opt (cat home "/.local/opt/kotlinc/bin/kotlinc")))
+                        (if (sh/exec-p opt) opt
+                          (let ((p (sh/which "kotlinc"))) (if (null p) (cat home "/.local/bin/kotlinc") p)))))))
+         (java-bin (let ((jh (sh/getenv-or "JAVA_HOME" "")))
+                     (if (equal jh "")
+                       (let ((j (sh/which "java"))) (if (null j) "java" j))
+                       (cat jh "/bin/java"))))
+         (_ (check-jdk21-version java-bin))
+         (kt-std (find-kt-stdlib kotlinc))
+         (_ (print "=== AlienTouch Native Codegen Same-Host Benchmark (x86_64 Linux) ==="))
+         (r1 (bench-one "w1_flex500" "W1Flex500" "bench/touch/workloads/w1_flex500.aln" 20 nil 2 1 0
+                        work-dir oracle-ambc swiftc kotlinc java-bin kt-std))
+         (r2 (bench-one "w2_diff1k" "W2Diff1k" "bench/touch/workloads/w2_diff1k.aln" 20 nil 2 1 0
+                        work-dir oracle-ambc swiftc kotlinc java-bin kt-std))
+         (r3 (bench-one "w3_lazy10k" "W3Lazy10k" "bench/touch/workloads/w3_lazy10k.aln" 20 t 1 10 42
+                        work-dir oracle-ambc swiftc kotlinc java-bin kt-std))
+         (r4 (bench-one "w4_bump10k" "W4Bump10k" "bench/touch/workloads/w4_bump10k.aln" 20 nil 2 1 77
+                        work-dir oracle-ambc swiftc kotlinc java-bin kt-std))
+         (r5 (bench-one "w5_chat60" "W5Chat60" "bench/touch/workloads/w5_chat60.aln" 20 nil 2 1 0
+                        work-dir oracle-ambc swiftc kotlinc java-bin kt-std))
+         ;; AlienPic wireId=6 is the mounted Dark/Light toggle Button (handlerId=1); wireId=3 is the unbound title Text.
+         (r6 (bench-one "alienpic" "AlienPic" "examples/alienpic/alienpic.aln" 20 nil 6 1 0
+                        work-dir oracle-ambc swiftc kotlinc java-bin kt-std))
+         (json (cat "{\n"
+                    "  \"schema\": \"alien.touch.native_codegen_bench.v3\",\n"
+                    "  \"host\": \"linux-x86_64\",\n"
+                    "  \"note\": \"Same-host separated compile stages and parity-verified 21-turn process wall time (5 warmup + 20 timed runs, reporting conventional even-count median, p95, and IQR; includes process/JVM startup). Every TAP workload asserts committed AMST state mutation on turn 1 (including AlienPic Dark/Light button wireId=6, handlerId=1); W3 drives AM_EV_SCROLL on root lazy-list wireId=1 (listId=42, handlerId=10, scrollGen=0) with 20 sampled rows (0..19 on mount, sliding window t..t+19 on scroll turn t=1..20 covering 19 visible rows plus 1 overscan row in the 12,016 Q4 viewport) and W4 samples 20 rows (0..19 on listId=77). Target mobile SDK release sizes below are a separate recorded snapshot (excluding demo assets).\",\n"
+                    "  \"workloads\": [\n"
+                    r1 ",\n" r2 ",\n" r3 ",\n" r4 ",\n" r5 ",\n" r6 "\n"
+                    "  ],\n"
+                    (recorded-mobile-sizes-json)
+                    "}\n")))
+    (write-file "bench/touch/results_native_codegen.json" json)
+    (print "[PASS] wrote bench/touch/results_native_codegen.json")
+    0))
