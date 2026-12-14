@@ -1,5 +1,7 @@
 ;;; Bounded randomized invalid inputs and hand-picked numerical regressions.
 (import hmm :as h)
+(import hmm_lattice :as hl)
+(import hmm_model :as hm)
 (import bayes_net :as b)
 (import mcmc :as mc)
 (import prob_limits :as p)
@@ -437,6 +439,27 @@
        (not (p/limits? 123))
        (p/limits? (p/prob-limits))))
 
+;; Verifies forged HmmInput and ProbLimits records fail closed across hmm_lattice entrypoints without OOM or OOB.
+(def- forged-hmm-lattice-ok? () -> bool
+  (let* ((m (model)) (o (h/hmm-symbols (i32-vec-make 2 0))) (ef (f64-vec-make 0 0.0)))
+    (match (hm/prepare m o (p/prob-limits))
+      ((r/Err _) nil)
+      ((r/Ok good)
+       (let* ((h-oom (forge-put good 2 100000000))
+              (h-short (forge-put good 3 ef))
+              (h-zero (forge-put good 1 0))
+              (bad-lim (forge-put (p/prob-limits) 1 -1)))
+         (and (r/err-p (hl/forward h-oom))
+              (r/err-p (hl/forward h-short))
+              (r/err-p (hl/forward h-zero))
+              (fx= (f64-vec-len (hl/backward h-short)) 0)
+              (r/err-p (hl/posterior h-short (p/prob-limits) nil))
+              (r/err-p (hl/posterior good bad-lim nil))
+              (r/err-p (hl/state-posterior h-short m o (p/prob-limits)))
+              (r/err-p (hl/viterbi h-short))
+              (r/err-p (hl/viterbi h-oom))
+              (r/ok-p (hl/forward good))))))))
+
 ;; Runs every invalid trial under a pure compilation; any raise fails the enclosing process.
 (def main () -> str
   (let ((review (main-review)))
@@ -458,6 +481,7 @@
       ((not (hmc-8x-rem-and-par-ok?)) "hmc 8x remainder and serial==par regression")
       ((not (forged-bn-graph-ok?)) "forged BnGraph regression")
       ((not (forged-prob-limits-ok?)) "forged ProbLimits regression")
+      ((not (forged-hmm-lattice-ok?)) "forged HmmInput regression")
       ((or (fx< (len review) 14) (not (equal (sub review 0 14) "PROB_REVIEW_OK"))) review)
       (t (let ((done (fuzz 0 60000 (rng/rng-from-seed 9037021))))
            (if (fx= done 60000) "PROB_EDGE_OK 60000 invalid trials; 0 raises"

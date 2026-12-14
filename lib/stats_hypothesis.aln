@@ -201,8 +201,8 @@
   ;; otherwise a continuity-corrected normal approximation with midrank tie correction.
   (def mann-whitney-u ((a f64-vec) (b f64-vec)) -> (res/Result Test str)
     (let ((i (f64-vec-len a)) (j (f64-vec-len b)))
-      (if (not (and (fx> i 0) (fx> j 0) (n/finite-vector? a) (n/finite-vector? b)))
-        (res/Err "Mann-Whitney: need nonempty finite samples")
+      (if (not (and (fx> i 0) (fx> j 0) (fx<= i (fx- 33554432 j)) (n/finite-vector? a) (n/finite-vector? b)))
+        (res/Err "Mann-Whitney: need nonempty finite samples within pooled size limit")
         (let* ((tot (f64 (fx+ i j))) (prod (f64* (f64 i) (f64 j)))
                (ps (pool-sorted a b))
                (rank (u-ranks-idx (car ps) (cdr ps) 0 (fx+ i j) i 0 0.0 0.0))
@@ -277,7 +277,7 @@
   ;; for up to four million cells, then the finite-size corrected asymptotic tail.
   (def ks-2sample ((a f64-vec) (b f64-vec)) -> (res/Result Test str)
     (let* ((i (f64-vec-len a)) (j (f64-vec-len b)))
-      (if (not (and (fx> i 0) (fx> j 0) (fx<= i 100000000) (fx<= j 100000000)
+      (if (not (and (fx> i 0) (fx> j 0) (fx<= i (fx- 33554432 j))
                     (n/finite-vector? a) (n/finite-vector? b)))
         (res/Err "KS: need nonempty finite samples within size limits")
         (let* ((ps (pool-sorted a b))

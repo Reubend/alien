@@ -121,9 +121,45 @@
          (caught csr-tmv-ok "csr-tmatvec mismatched x fails closed")
          (caught csr-sc-ok "csr-scale-lin OOB range fails closed"))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged ConeNT, ConeLDL, and ConeKKT records fail closed without OOM, OOB, or infinite loops.
+(def- forged-struct-checks () -> bool
+  (let* ((ef (f64-vec-make 0 0.0)) (ei (i64-vec-make 0 0))
+         (v2 (f64-vec-from-list (list 2.0 0.0)))
+         (nt-ok (match (k/cone-nt-scale v2 v2)
+                  ((r/Err _) nil)
+                  ((r/Ok nt)
+                   (and (r/err-p (k/cone-nt-apply (forge-put nt 2 ef) ef nil))
+                        (r/err-p (k/cone-nt-apply (forge-put nt 1 0.0) v2 nil))
+                        (r/err-p (k/cone-nt-apply (forge-put nt 2 (f64-vec-from-list (list -1.0 0.0))) v2 nil))))))
+         (i2 (f64-vec-from-list (list 1.0 0.0 0.0 1.0)))
+         (ldl-ok (match (k/cone-ldl-factor i2 2 2)
+                   ((r/Err _) nil)
+                   ((r/Ok h)
+                    (and (r/err-p (k/cone-ldl-solve (forge-put h 2 ef) v2))
+                         (r/err-p (k/cone-ldl-solve (forge-put h 4 (i64-vec-from-list (list 99 0))) v2))
+                         (r/err-p (k/cone-ldl-solve (forge-put h 5 (i64-vec-from-list (list 0 1))) v2))
+                         (r/err-p (k/cone-ldl-solve (forge-put h 5 (i64-vec-from-list (list 1 2))) v2))))))
+         (a1 (f64-vec-from-list (list 1.0 0.0)))
+         (b3 (f64-vec-from-list (list 1.0 1.0 1.0)))
+         (kkt-ok (match (k/cone-kkt-factor i2 a1 2 0 t)
+                   ((r/Err _) nil)
+                   ((r/Ok kk)
+                    (and (not (k/cone-kkt-check? (forge-put kk 1 ef) b3 b3))
+                         (r/err-p (k/cone-kkt-solve (forge-put kk 2 ef) b3))
+                         (r/err-p (k/cone-kkt-border-solve (forge-put kk 3 100000) b3))
+                         (r/err-p (k/cone-kkt-solve (forge-put kk 8 (vec ef)) b3)))))))
+    (and (caught nt-ok "forged ConeNT rejected")
+         (caught ldl-ok "forged ConeLDL rejected")
+         (caught kkt-ok "forged ConeKKT rejected"))))
+
 ;; A clean process confirms that no malformed case escaped the Result boundary by raising.
 (def main () -> str
   (let* ((lim (c/cone-default-limits))
          (good (problem 1 1 (f64-vec-make 1 1.0) (f64-vec-make 1 -2.0) (c/make-conespec 0 1 (vec))))
-         (_f (fixed-rejections lim)) (_s (subnormal-and-csr-checks)) (_g (fuzz good lim 0 51200)))
+         (_f (fixed-rejections lim)) (_s (subnormal-and-csr-checks))
+         (_fg (forged-struct-checks)) (_g (fuzz good lim 0 51200)))
     "CONE_EDGE_OK 51200_FUZZ_TRIALS 0_RAISES ALL_TESTS_PASSED"))

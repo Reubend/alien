@@ -875,6 +875,10 @@
           (test (match (d/dimacs-parse-flat "p cnf 2 1\n1 0\n2 0\n") ((r/Err _) t) (_ nil))
                 "dimacs-inline: rejects extra clause data"))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
 ;; Verifies sat_check rejects empty, truncated, forged-record, and out-of-range proof inputs, and sat_gen guards bad args.
 (def- check-guard-tests () -> (list str)
   (let* ((empty (i32-vec-make 0 0))
@@ -883,7 +887,11 @@
          (h2 (a/norm-header-size 2))
          (neg-k (i32-vec-set (i32-vec-set (i32-vec-make (fx+ h2 2) 0) 2 (fx+ h2 2)) h2 -1))
          (oob-lit (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make (fx+ h2 2) 0) 2 (fx+ h2 2)) h2 1) (fx+ h2 1) 999999))
-         (ok-norm (a/arena-normalize (i32-vec-from-list (list 1 0)) 2 2)))
+         (ok-norm (a/arena-normalize (i32-vec-from-list (list 1 0)) 2 2))
+         (c-sat (d/make-flatcnf 2 1 (i32-vec-from-list (list 1 0))))
+         (c-uns (d/make-flatcnf 2 2 (i32-vec-from-list (list 1 0 -1 0))))
+         (r-sat (sat/sat-solve-flat c-sat (full)))
+         (r-uns (sat/sat-solve-flat c-uns (full))))
     (list (test (not (k/check-drup-flat empty 0 empty 0 0)) "sat_check: check-drup-flat rejects empty norm")
           (test (not (k/check-rup-list empty 0 nil)) "sat_check: check-rup-list rejects empty norm")
           (test (not (k/check-drup-flat short 1 empty 0 0)) "sat_check: check-drup-flat rejects truncated norm")
@@ -915,7 +923,17 @@
           (test (fx= (len (a/ensure-proof (i32-vec-make 0 0) 10)) 0) "sat_arena: ensure-proof rejects empty arena")
           (test (fx= (len (a/relayout (i32-vec-make 0 0) 10 10 10)) 0) "sat_arena: relayout rejects empty arena")
           (test (fx= (len (a/arena-install (i32-vec-make 0 0) empty 0 10)) 0) "sat_arena: arena-install rejects empty arena")
-          (test (fx= (len (a/arena-seed-heap (i32-vec-make 0 0) 1 5 10)) 0) "sat_arena: arena-seed-heap rejects empty arena"))))
+          (test (fx= (len (a/arena-seed-heap (i32-vec-make 0 0) 1 5 10)) 0) "sat_arena: arena-seed-heap rejects empty arena")
+          (test (null (sat/sat-run-model (forge-put (forge-put r-sat 5 empty) 4 (i32-vec-from-list (list 0 1)))))
+                "sat: sat-run-model rejects truncated arena")
+          (test (null (sat/sat-run-model (forge-put (forge-put (forge-put r-sat 3 -1) 5 empty) 4 empty)))
+                "sat: sat-run-model rejects negative nvars without hang")
+          (test (null (sat/sat-run-proof (forge-put r-uns 5 short)))
+                "sat: sat-run-proof rejects truncated arena")
+          (test (not (sat/sat-run-model-ok c-sat (forge-put (forge-put r-sat 5 (i32-vec-make 20 2)) 4 empty)))
+                "sat: sat-run-model-ok rejects truncated arena")
+          (test (not (sat/sat-run-proof-ok c-uns (forge-put r-uns 5 short)))
+                "sat: sat-run-proof-ok rejects truncated arena"))))
 
 ;; Exercises all public surfaces without any I/O capabilities.
 (def main () -> str

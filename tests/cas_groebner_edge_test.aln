@@ -1,6 +1,7 @@
 ;;; Bounded malformed and wide exact-integer cases for the three CAS modules.
 (import result :as r)
 (import rational :as q)
+(import cas_expr :as cx)
 (import cas_poly :as p)
 (import cas_sturm :as st)
 (import cas_groebner :as g)
@@ -32,6 +33,8 @@
         (bad-p1 (car (parse-lisp "#(__struct_cas_poly/poly #(#(__struct_rational/rat 0 1)))")))
         (bad-p2 (car (parse-lisp "#(__struct_cas_poly/poly #(#(__struct_rational/rat 1 0)))")))
         (bad-p3 (car (parse-lisp "#(__struct_cas_poly/poly 4)")))
+        (bad-p4 (car (parse-lisp "#(__struct_cas_poly/poly #(#(__struct_rational/rat 0 1) #(__struct_rational/rat 0 1)))")))
+        (elim (cx/cas-limits-default))
         (bad-g0 (car (parse-lisp "#(__struct_cas_groebner/mpoly 1 lex)")))
         (bad-g1 (car (parse-lisp "#(__struct_cas_groebner/mpoly 1 lex ((#(1) . #(__struct_rational/rat 1 1)) . bad))")))
         (bad-g2 (car (parse-lisp "#(__struct_cas_groebner/mpoly 1 lex ((#(0) . #(__struct_rational/rat 1 1)) (#(1) . #(__struct_rational/rat 1 1))))")))
@@ -45,7 +48,10 @@
          (r/err-p (g/cas-mpoly-add l bad-g0 m)) (r/err-p (g/cas-mpoly-sub l bad-g1 m))
          (r/err-p (g/cas-mpoly-divmod l m (vec bad-g2))) (r/err-p (g/cas-mpoly-normal-form l bad-g3 (vec m)))
          (r/err-p (st/cas-sturm-refine l x (cons bad-q4 (q/rat-one)) 64))
-         (r/err-p (st/cas-sturm-refine l x 'not-an-interval 64)))))
+         (r/err-p (st/cas-sturm-refine l x 'not-an-interval 64))
+         (r/ok-p (p/poly-pow elim bad-p4 2))
+         (r/ok-p (p/poly-gcd elim bad-p4 bad-p4))
+         (r/err-p (p/poly-divmod elim x bad-p4)))))
 
 ;; Rejects dimension mismatches, bound growth and work exhaustion, not just malformed input lanes.
 (def- small-policy ((l p/CasLimits) (x p/Poly) (zero p/Poly) (m g/MPoly) (mzero g/MPoly)) -> bool

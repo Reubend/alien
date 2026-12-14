@@ -143,8 +143,15 @@
   ;; Digits of the largest numerator plus digits of the largest denominator (one rendering-free count each).
   (def- psize ((p Poly)) -> i64 (let ((b (size-bounds (poly-to-list p) 0 1))) (fx+ (q/idigits (car b)) (q/idigits (cdr b)))))
 
-  ;; log10 of a positive integer (exact digit count past 10^15).
-  (def- log10-est ((v int)) -> f64 (if (< v 1000000000000000) (f64/ (fm/log (f64 v)) (fm/log 10.0)) (f64 (q/idigits v))))
+  ;; log10 of a positive integer (exact digit count past 10^15; 0.0 for v <= 1 so log never yields -Inf/NaN).
+  (def- log10-est ((v int)) -> f64
+    (cond ((<= v 1) 0.0)
+          ((< v 1000000000000000) (f64/ (fm/log (f64 v)) (fm/log 10.0)))
+          (t (f64 (q/idigits v)))))
+
+  ;; Strips trailing zero coefficients from forged Poly records in O(1) on already-canonical polynomials.
+  (def- norm-poly ((p Poly)) -> Poly
+    (if (or (poly-zero-p p) (not (q/rat-zero-p (poly-lead p)))) p (poly-from-list (poly-to-list p))))
 
   ;; ---------------------------------------------------------------------------
   ;; Integer coefficient vectors
@@ -187,9 +194,11 @@
 
   ;; p scaled by a positive rational to integer coefficients with content 1 (the sign is kept).
   (def- primitive ((p Poly)) -> Poly
-    (if (poly-zero-p p) p
-      (let* ((iv (to-ints p)) (v (cdr iv)) (g (int-content v 0 0)))
-        (ints-to-poly (if (= g 1) v (div-all-vec v g 0 (vec-make (vec-len v) 0))) 1))))
+    (let ((p (norm-poly p)))
+      (if (poly-zero-p p) p
+        (let* ((iv (to-ints p)) (v (cdr iv)) (g (int-content v 0 0)))
+          (if (= g 0) (pzero)
+            (ints-to-poly (if (= g 1) v (div-all-vec v g 0 (vec-make (vec-len v) 0))) 1))))))
 
   ;; Each v_i / g (exact) written into a flat !vec without list/reverse/apply allocation.
   (def- div-all-vec ((v (vec int)) (g int) (i i64) (out (!vec int))) -> (!vec int)
@@ -241,20 +250,26 @@
   ;; digit limit; otherwise every coefficient of a^n is at most (sum |a_i|)^n over l^n, which bounds the digits,
   ;; and the final squaring, which dominates, bounds the arithmetic.
   (def poly-pow ((lim x/CasLimits) (a Poly) (n int)) -> (r/Result Poly str)
-    (cond ((not (fixnump n)) (r/Err "cas: polynomial power out of range"))
-          ((fx< n 0) (r/Err "cas: negative polynomial power"))
-          ((fx= n 0) (r/Ok (poly-const (q/rat-one))))
-          ((poly-zero-p a) (r/Ok (pzero)))
-          ((fx= (poly-deg a) 0)
-           (ok-let ((c (q/rat-pow (q/rat-limits (x/caslimits-max-digits lim)) (poly-lead a) n))) (r/Ok (poly-const c))))
-          ((> (* (poly-deg a) n) (x/caslimits-max-terms lim)) (r/Err "cas: limit: polynomial degree too large"))
-          (t (let* ((ia (to-ints a)) (v (cdr ia)) (mx (f64 (x/caslimits-max-digits lim)))
-                    (dn (f64* (f64 n) (log10-est (abs-sum v 0 0)))) (dd (f64* (f64 n) (log10-est (car ia))))
-                    (half (fx+ (fx/ (fx* (poly-deg a) n) 2) 1)) (hw (words (f64->int (f64/ dn 2.0)))))
-               (cond ((or (f64> dn mx) (f64> dd mx)) (r/Err "cas: limit: polynomial coefficients would exceed the digit limit"))
-                     ((> (* 3 (* (* half half) (* hw hw))) (budget)) (r/Err "cas: limit: polynomial power needs too much arithmetic"))
-                     (t (ok-let ((dp (q/rat-pow (q/rat-limits (x/caslimits-max-digits lim)) (q/rat-from-int (car ia)) n)))
-                          (r/Ok (ints-to-poly (int-pow v n) (q/rat-num dp))))))))))
+    (let ((a (norm-poly a)))
+      (cond ((not (fixnump n)) (r/Err "cas: polynomial power out of range"))
+            ((fx< n 0) (r/Err "cas: negative polynomial power"))
+            ((fx= n 0) (r/Ok (poly-const (q/rat-one))))
+            ((poly-zero-p a) (r/Ok (pzero)))
+            ((fx= (poly-deg a) 0)
+             (ok-let ((c (q/rat-pow (q/rat-limits (x/caslimits-max-digits lim)) (poly-lead a) n))) (r/Ok (poly-const c))))
+            ((> (* (poly-deg a) n) (x/caslimits-max-terms lim)) (r/Err "cas: limit: polynomial degree too large"))
+            (t (let* ((ia (to-ints a)) (v (cdr ia)) (mx (f64 (x/caslimits-max-digits lim)))
+                      (dn (f64* (f64 n) (log10-est (abs-sum v 0 0)))) (dd (f64* (f64 n) (log10-est (car ia)))))
+                 (if (or (not (f64= (f64- dn dn) 0.0)) (not (f64= (f64- dd dd) 0.0))
+                         (f64> dn mx) (f64> dd mx) (not (f64< dn 4503599627370496.0)))
+                   (r/Err "cas: limit: polynomial coefficients would exceed the digit limit")
+                   (let* ((half (fx+ (fx/ (fx* (poly-deg a) n) 2) 1))
+                          (dn2 (f64/ dn 2.0))
+                          (hw (words (if (f64> dn2 0.0) (f64->int dn2) 0))))
+                     (if (> (* 3 (* (* half half) (* hw hw))) (budget))
+                       (r/Err "cas: limit: polynomial power needs too much arithmetic")
+                       (ok-let ((dp (q/rat-pow (q/rat-limits (x/caslimits-max-digits lim)) (q/rat-from-int (car ia)) n)))
+                         (r/Ok (ints-to-poly (int-pow v n) (q/rat-num dp))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Division
@@ -283,13 +298,14 @@
 
   ;; (quotient . remainder) and the budget left, or Err past the digit limit or the budget.
   (def- divmod-b ((lim x/CasLimits) (a Poly) (b Poly) (left int)) -> (r/Result (pair (pair Poly Poly) int) str)
-    (cond ((poly-zero-p b) (r/Err "cas: ZeroDivisionError: polynomial division by zero"))
-          ((fx< (poly-deg a) (poly-deg b)) (r/Ok (cons (cons (pzero) a) left)))
-          (t (let ((dc (div-cost a b)))
-               (cond ((> (car dc) (* 4 (x/caslimits-max-digits lim))) (r/Err "cas: limit: polynomial division coefficients would exceed the digit limit"))
-                     ((> (cdr dc) left) (r/Err "cas: limit: polynomial division needs too much arithmetic"))
-                     (t (let ((qr (ldiv (high-list a) (high-list b) (poly-lead b) (fx+ (fx- (poly-deg a) (poly-deg b)) 1) nil)))
-                          (r/Ok (cons (cons (poly-from-list (reverse (car qr))) (poly-from-list (reverse (cdr qr)))) (- left (cdr dc)))))))))))
+    (let ((a (norm-poly a)) (b (norm-poly b)))
+      (cond ((poly-zero-p b) (r/Err "cas: ZeroDivisionError: polynomial division by zero"))
+            ((fx< (poly-deg a) (poly-deg b)) (r/Ok (cons (cons (pzero) a) left)))
+            (t (let ((dc (div-cost a b)))
+                 (cond ((> (car dc) (* 4 (x/caslimits-max-digits lim))) (r/Err "cas: limit: polynomial division coefficients would exceed the digit limit"))
+                       ((> (cdr dc) left) (r/Err "cas: limit: polynomial division needs too much arithmetic"))
+                       (t (let ((qr (ldiv (high-list a) (high-list b) (poly-lead b) (fx+ (fx- (poly-deg a) (poly-deg b)) 1) nil)))
+                            (r/Ok (cons (cons (poly-from-list (reverse (car qr))) (poly-from-list (reverse (cdr qr)))) (- left (cdr dc))))))))))))
 
   ;; (quotient . remainder) of a / b; Err when b is zero or past the limits.
   (def poly-divmod ((lim x/CasLimits) (a Poly) (b Poly)) -> (r/Result (pair Poly Poly) str)
@@ -361,11 +377,14 @@
                (t (let ((rem (int-prem-loop (copy-int-vec a 0 na (vec-make na 0)) da b db (vec-ref b db))))
                     (gcd-int-loop lim b rem (- left cost))))))))))
 
-  ;; Converts Poly to primitive integer vector (empty vec for 0).
+  ;; Converts Poly to primitive integer vector (empty vec for 0 or forged all-zero Poly).
   (def- poly-prim-vec ((p Poly)) -> (vec int)
-    (if (poly-zero-p p) (vec)
-      (let* ((v (cdr (to-ints p))) (g (int-content v 0 0)))
-        (if (= g 1) v (div-all-vec v g 0 (vec-make (vec-len v) 0))))))
+    (let ((p (norm-poly p)))
+      (if (poly-zero-p p) (vec)
+        (let* ((v (cdr (to-ints p))) (g (int-content v 0 0)))
+          (cond ((= g 0) (vec))
+                ((= g 1) v)
+                (t (div-all-vec v g 0 (vec-make (vec-len v) 0))))))))
 
   ;; The monic gcd and the budget left (pure-integer primitive PRS).
   (def- gcd-b ((lim x/CasLimits) (a Poly) (b Poly) (left int)) -> (r/Result (pair Poly int) str)
