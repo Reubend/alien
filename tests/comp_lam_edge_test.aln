@@ -619,6 +619,81 @@
          (r/err-p (l/comp-abd (list bp0-e1 bp1-e1 bp1-e1 bp0-e1) env lim))
          (r/err-p (l/comp-abd (list bp0-nan bp1-nan bp1-nan bp0-nan) env lim)))))
 
+;; Verifies Swing-203 adversarial-review regressions: indefinite forged LamStiff (overflowing nu*q12),
+;; micro-perturbed CompStrength sxt/ixt/fast-ok tier forgery, and axis-aligned PlyGeom cs forgery.
+(def- swing203-forgery-regressions-ok? ((fx Fixtures)) -> bool
+  (let* ((lim (fixtures-lim fx)) (env (fixtures-env fx))
+         (m0 (ok (l/comp-lamina 100.0 10.0 5.0 0.3)))
+         (st0 (raw-slot m0 1))
+         ;; HIGH-1: overflowing nu*q12 + underflowing e1/q11 indefinite stiffness matrix must be rejected.
+         (st-indef (forge-put (forge-put (forge-put (forge-put (forge-put (forge-put st0 1 1.0e200) 2 1.0)
+                     3 1.0e200) 4 1.0) 5 1.0e200) 6 1.0e-200))
+         (m-indef (forge-put m0 1 st-indef))
+         ;; MEDIUM-1 / Opus M1: micro-perturbed sxt (+5e-15) and ixt (+1e-14 with updated hw1) must be rejected.
+         (s0 (ok (l/comp-strength 1500.0 1200.0 50.0 200.0 70.0 40.0)))
+         (sq0 (raw-slot s0 4)) (f10 (raw-slot s0 2)) (f20 (raw-slot s0 3))
+         (s-bad-sxt (forge-put s0 4 (forge-put sq0 1 (f64* (raw-slot sq0 1) (f64+ 1.0 5.0e-15)))))
+         (ixt-b (f64* (raw-slot f10 1) (f64+ 1.0 1.0e-14)))
+         (hw1-b (f64* 0.5 (f64- ixt-b (raw-slot f10 2))))
+         (s-bad-ixt (forge-put (forge-put s0 2 (forge-put f10 1 ixt-b)) 3 (forge-put f20 3 hw1-b)))
+         ;; Neon MEDIUM-1 tier-flip: true hu = 1e7 -> fast-ok = 0.0; forging i2s23*(1-1e-14) + fast-ok=1.0 must fail!
+         (s-tier0 (ok (l/comp-strength 100.0 100.0 100.0 2.0e7 100.0 1.0)))
+         (tf1 (raw-slot s-tier0 2)) (tf2 (raw-slot s-tier0 3))
+         (i2-b (f64* 0.5 (f64- 1.0 1.0e-14)))
+         (hu-b (f64* (f64* 0.5 2.0e7) (f64* 2.0 i2-b)))
+         (hhmc-b (f64* 0.5 (f64* (f64- (f64* hu-b hu-b) 1.0) (f64/ 1.0 2.0e7))))
+         (s-bad-tier (forge-put (forge-put s-tier0 2
+                       (forge-put (forge-put (forge-put (forge-put (forge-put (forge-put tf1
+                         1 0.01) 2 0.01) 3 0.01) 4 (f64/ 1.0 2.0e7)) 5 hhmc-b) 6 i2-b))
+                       3 (forge-put (forge-put (forge-put (forge-put (forge-put (forge-put tf2
+                         1 0.01) 2 (f64/ 1.0 (f64* 10.0 (f64sqrt 2.0e7)))) 3 0.0)
+                         4 (f64* 0.5 (f64- 0.01 (f64/ 1.0 2.0e7)))) 5 0.01) 6 1.0)))
+         ;; Neon MEDIUM-1 symmetric allowable: perturbing ixt/ixc by +/-2.22e-16 (1 ULP!) with matching hw1 must fail!
+         (s-sym0 (ok (l/comp-strength 100.0 100.0 50.0 50.0 25.0 25.0)))
+         (sf1 (raw-slot s-sym0 2)) (sf2 (raw-slot s-sym0 3))
+         (ixt-s (f64* (raw-slot sf1 1) (f64+ 1.0 2.220446049250313e-16)))
+         (ixc-s (f64* (raw-slot sf1 2) (f64- 1.0 2.220446049250313e-16)))
+         (s-bad-sym (forge-put (forge-put s-sym0 2 (forge-put (forge-put sf1 1 ixt-s) 2 ixc-s))
+                      3 (forge-put sf2 3 (f64* 0.5 (f64- ixt-s ixc-s)))))
+         ;; MEDIUM-2: forged axis-aligned PlyGeom with |cs| ~ 1e-6 when c2*s2 = 0 must be rejected.
+         (p0 (ok (l/comp-ply m0 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (gm0 (raw-slot p0 2))
+         (p-bad-cs (forge-put p0 2 (forge-put (forge-put (forge-put gm0 1 0.0) 2 1.0) 3 9.99e-7)))
+         (u0 (f64-vec-from-list '(0.0 0.0 1.0 0.0 0.0 0.0))))
+    (and (r/err-p (l/comp-qbar m-indef 0.7853981633974483))
+         (r/err-p (l/comp-ply m-indef 0.0 0.1 0.0 0.0 0.0 0.0))
+         (r/err-p (l/comp-ply-failure s-bad-sxt 100.0 -50.0 20.0 -0.4))
+         (r/err-p (l/comp-ply-failure s-bad-ixt 100.0 -50.0 20.0 -0.4))
+         (r/err-p (l/comp-ply-failure s-bad-tier 100.0 -50.0 20.0 -0.4))
+         (r/err-p (l/comp-ply-failure s-bad-sym 100.0 -50.0 20.0 -0.4))
+         (r/err-p (l/comp-first-ply-factors (list p0 p0) u0 env s-bad-sxt -0.4 lim))
+         (r/err-p (l/comp-first-ply-factors (list p0 p0) u0 env s-bad-ixt -0.4 lim))
+         (r/err-p (l/comp-first-ply-factors (list p0 p0) u0 env s-bad-tier -0.4 lim))
+         (r/err-p (l/comp-first-ply-factors (list p0 p0) u0 env s-bad-sym -0.4 lim))
+         (r/err-p (l/comp-abd (list p-bad-cs) env lim))
+         (r/err-p (l/comp-first-ply-factors (list p-bad-cs p-bad-cs) u0 env s0 -0.4 lim)))))
+
+;; Moves a raw-f64 struct lane by k units in the last place through an erased vector view.
+(def- (ulp-forge a) ((rec a) (fi i64) (k int)) -> a
+  (forge-put rec fi (bits->f64 (+ (f64->bits (raw-slot rec fi)) k))))
+
+;; Checks one 1-ULP forgery of lane fi of strength subrecord sub (1 core, 2 fast1, 3 fast2, 4 sqrt) is rejected.
+(def- (ulp-strength-rejected? a) ((s0 a) (sub i64) (fi i64) (k int)) -> bool
+  (r/err-p (l/comp-ply-failure (forge-put s0 sub (ulp-forge (raw-slot s0 sub) fi k)) 100.0 -50.0 20.0 -0.4)))
+
+;; Walks every lane of all four CompStrength subrecords with +1 and -1 ULP forgeries (exact cache re-validation).
+(def- (ulp-strength-loop a) ((s0 a) (sub i64) (fi i64)) -> bool
+  (cond
+    ((fx> sub 4) t)
+    ((fx> fi (if (fx= sub 4) 4 6)) (ulp-strength-loop s0 (fx+ sub 1) 1))
+    (t (and (ulp-strength-rejected? s0 sub fi 1) (ulp-strength-rejected? s0 sub fi -1)
+            (ulp-strength-loop s0 sub (fx+ fi 1))))))
+
+;; Verifies swing-203 review finding: no 1-ULP forged CompStrength lane is accepted (44 forgeries, base-exact contract).
+(def- ulp-strength-forgeries-rejected? () -> bool
+  (let ((s0 (ok (l/comp-strength 10.0 8.0 5.0 7.0 3.0 2.0))))
+    (and (r/ok-p (l/comp-ply-failure s0 100.0 -50.0 20.0 -0.4)) (ulp-strength-loop s0 1 1))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -631,6 +706,7 @@
     (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx)
              (pade-and-mono-regressions-ok? fx) (sym-pal-cancel-overflow-ok? fx) (sym-inv-and-scan-ok? fx)
              (fused-identity-regressions-ok? fx) (cofactor-and-hashin-hu-ok? fx) (forged-raw-f64-rejected? fx)
-             (fast-trig-abd-scan-boundaries-ok? fx) (reciprocity-trig-subnormal-ok?) (low-hu-and-pal-forgery-ok? fx))
+             (fast-trig-abd-scan-boundaries-ok? fx) (reciprocity-trig-subnormal-ok?) (low-hu-and-pal-forgery-ok? fx)
+             (swing203-forgery-regressions-ok? fx) (ulp-strength-forgeries-rejected?))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))

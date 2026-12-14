@@ -217,6 +217,44 @@
               (f64= (f64-vec-ref psis 0) (hy/hyperresult-psi ref))
               (f64= (f64-vec-ref psis (fx- n 1)) (hy/hyperresult-psi ref))))))))
 
+;; Fills a 64-step plastic -> elastic unload strain history (steps 0..31 plastic, 32..63 elastic unload).
+(def- fill-cyclic-eps ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v
+    (fill-cyclic-eps (f64-vec-set v (fx* i 6) (if (fx< i 32) 0.02 0.019)) (fx+ i 1) n)))
+
+;; Checks that no zero entry in a flat tangent slice carries a negative-zero (-0.0) sign bit.
+(def- no-neg-zero-tan? ((tans f64-vec) (i i64) (end i64)) -> bool
+  (if (fx>= i end) t
+    (let ((x (f64-vec-ref tans i)))
+      (if (and (f64= x 0.0) (f64< (f64/ 1.0 x) 0.0)) nil
+        (no-neg-zero-tan? tans (fx+ i 1) end)))))
+
+;; Verifies Swing-203 HIGH-3 (no -0.0 in elastic tangents after earlier plastic tiles) and LOW-1 (-0.0 preserved on lane 5).
+(def- j2-tile-signed-zero-regress-ok? ((lim hy/MatLimits)) -> bool
+  (let* ((mat (ok (pl/mat-j2-material 200000.0 0.3 250.0 1000.0 100.0 10.0 5000.0 20.0)))
+         (st0 (pl/mat-j2-state-zero))
+         (eps64 (fill-cyclic-eps (f64-vec-make (fx* 64 6) 0.0) 0 64))
+         (h64 (pl/mat-j2-history mat st0 eps64 lim))
+         (nz (f64- 0.0 0.0))
+         (negz (f64* -1.0 nz))
+         (eps1 (fvec 0.0 0.0 0.0 negz negz negz))
+         (h1 (pl/mat-j2-history mat st0 eps1 lim)))
+    (and (match h64
+           ((r/Err _) nil)
+           ((r/Ok hb)
+            (let* ((tv (pl/j2history-tangents hb)) (tb (bytes-from-tvec tv 0 (len tv))))
+            (and (f64= (f64-vec-ref (pl/j2history-dgammas hb) 32) 0.0)
+                   (no-neg-zero-tan? tv (fx* 32 36) (fx* 64 36))
+                   ;; Bit pin of all 2,304 tangent lanes: the tile return mapping keeps the reference rounding.
+                   (= (bytes-xxh64 tb 0 (len tb) 0) 15590660607748580933)))))
+         (match h1
+           ((r/Err _) nil)
+           ((r/Ok hb1)
+            (let ((s (pl/j2history-stresses hb1)))
+              (and (f64< (f64/ 1.0 (f64-vec-ref s 3)) 0.0)
+                   (f64< (f64/ 1.0 (f64-vec-ref s 4)) 0.0)
+                   (f64< (f64/ 1.0 (f64-vec-ref s 5)) 0.0))))))))
+
 ;; Entrypoint executing the 56,000-trial edge and wide-int corpus with zero exception masking.
 (def main () -> str
   (let* ((lim (hy/mat-default-limits))
@@ -230,6 +268,6 @@
          (fid (fvec 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0))
          (s6 (fvec 100.0 20.0 -10.0 15.0 5.0 -8.0))
          (e6 (fvec 0.004 -0.001 -0.001 0.002 0.0 0.0)))
-    (if (ogden-cold-o1-stack-ok? og lim)
+    (if (and (ogden-cold-o1-stack-ok? og lim) (j2-tile-signed-zero-regress-ok? lim))
       (loop-trials 0 28471923 (make-fix lim tiny nh og j2 j2st pm vst fid s6 e6))
-      (error "ogden cold-tile Wasm32 O(1)-stack check failed"))))
+      (error "ogden cold-tile or j2 signed-zero regression check failed"))))
