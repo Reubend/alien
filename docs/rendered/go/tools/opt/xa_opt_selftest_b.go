@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 57 fns, 0 structs | 53 effectful]
+// [Alien pure view (go) | 60 fns, 0 structs | 54 effectful]
 // effects: sys-exec=20, spawn=2
 package alien
 
@@ -7258,6 +7258,7 @@ func xaoRunSelfTestIn(tmpDir any) any {
 		xaoStTestT18b(laws),
 		xaoStTestT21(laws),
 		xaoStTestT21a(laws),
+		xaoStDeepAndWideAst(laws),
 		func() any {
 			symTgt := alCat(tmpDir, "/opt_sym_tgt.txt")
 			symOut := alCat(tmpDir, "/opt_sym.out")
@@ -7314,6 +7315,132 @@ func xaoSelfTestDirOkP(dir string) bool {
 			},
 			"",
 		)) == 0))
+}
+
+// Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack).
+// local
+func xaoStNestSrc(open string, leaf string, close_2 string, n int64, acc []string) string {
+	if (n <= 0) {
+		return alCat(stringJoin(acc, ""), leaf, stringJoin(xaoStRepList(close_2, alLen(acc), nil), ""))
+	} else {
+		return xaoStNestSrc(open, leaf, close_2, alWrap((n - 1)), alCons(open, acc))
+	}
+}
+
+// Build a list of n copies of s (O(1) stack).
+// local
+func xaoStRepList(s string, n int64, acc []string) []string {
+	if (n <= 0) {
+		return acc
+	} else {
+		return xaoStRepList(s, alWrap((n - 1)), alCons(s, acc))
+	}
+}
+
+// Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow.
+// local
+// !caps: !io
+func xaoStDeepAndWideAst(laws any) bool {
+	sAdd := alCat("(def f ((x i64)) -> i64 ", xaoStNestSrc("(+ x ", "0", ")", 20000, nil), ")\n")
+	sWide := alCat("(def f () -> i64 (+ ", stringJoin(xaoStRepList("1", 100000, nil), " "), "))\n")
+	sMatch := alCat("(def f ((x i64)) -> i64 ", xaoStNestSrc("(match x (_ ", "x", "))", 20000, nil), ")\n")
+	sLet := alCat("(def f ((x i64)) -> i64 ", xaoStNestSrc("(let ((y x)) ", "y", ")", 20000, nil), ")\n")
+	ok1 := func() any {
+		r := xaoParseProgramRaw(sAdd)
+		return alAnd(
+			alHead(r),
+			func() any {
+				return func() any {
+					of, _, _ := xaoOptimizeProgramCertWithShadowExTl(
+					alTail(r),
+					laws,
+					4,
+					250,
+					nil,
+					map[any]any{},
+					map[any]any{},
+					map[any]any{},
+					true,
+				)
+					return pairp(of)
+				}()
+			},
+		)
+	}()
+	ok2 := func() any {
+		r := xaoParseProgramRaw(sWide)
+		return alAnd(
+			alHead(r),
+			func() any {
+				return func() any {
+					of, _, _ := xaoOptimizeProgramCertWithShadowExTl(
+					alTail(r),
+					laws,
+					4,
+					250,
+					nil,
+					map[any]any{},
+					map[any]any{},
+					map[any]any{},
+					true,
+				)
+					return pairp(of)
+				}()
+			},
+		)
+	}()
+	ok3 := func() any {
+		r := xaoParseProgramRaw(sMatch)
+		return alAnd(
+			alHead(r),
+			func() any {
+				return func() any {
+					of, _, _ := xaoOptimizeProgramCertWithShadowExTl(
+					alTail(r),
+					laws,
+					4,
+					250,
+					nil,
+					map[any]any{},
+					map[any]any{},
+					map[any]any{},
+					true,
+				)
+					return pairp(of)
+				}()
+			},
+		)
+	}()
+	ok4 := func() any {
+		r := xaoParseProgramRaw(sLet)
+		return alAnd(
+			alHead(r),
+			func() any {
+				return func() any {
+					of, _, _ := xaoOptimizeProgramCertWithShadowExTl(
+					alTail(r),
+					laws,
+					4,
+					250,
+					nil,
+					map[any]any{},
+					map[any]any{},
+					map[any]any{},
+					true,
+				)
+					return pairp(of)
+				}()
+			},
+		)
+	}()
+	ok := alAnd(
+		ok1,
+		func() any {
+			return alAnd(ok2, func() any { return alAnd(ok3, func() any { return ok4 }) })
+		},
+	)
+	print(alCat("  [", func() any { if alTruthy(ok) { return "PASS" }; return "FAIL" }(), "] hostile-deep-20k-and-wide-100k-no-stack-overflow"))
+	return ok
 }
 
 // Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents.

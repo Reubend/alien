@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 15 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 17 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -240,10 +240,10 @@ export function xaoT18bDynTypes(args: unknown): unknown {
   }
 }
 
-/** Rewrite literal map accesses in the receiver without traversing the static trait specification. */
-export function xaoT18bLitgetPack(e: unknown, shadow: unknown, intVars: unknown, impureFns: unknown): unknown {
+/** Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec. */
+export function xaoT18bLitgetPackD(e: unknown, shadow: unknown, intVars: unknown, impureFns: unknown, depth: bigint): unknown {
   if (al_truthy(xaoListLenEq(e, 3n))) {
-    const out = xaoT15LgExpr(nth(2n, e), shadow, intVars, impureFns);
+    const out = xaoT15LgExprD(nth(2n, e), shadow, intVars, impureFns, depth);
     if ((tail(out) === 0n)) {
       return cons(e, 0n);
     } else {
@@ -254,10 +254,15 @@ export function xaoT18bLitgetPack(e: unknown, shadow: unknown, intVars: unknown,
   }
 }
 
-/** Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node. */
-export function xaoT18bOptPack(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown): unknown {
+/** Rewrite literal map accesses in the receiver without traversing the static trait specification. */
+export function xaoT18bLitgetPack(e: unknown, shadow: unknown, intVars: unknown, impureFns: unknown): unknown {
+  return xaoT18bLitgetPackD(e, shadow, intVars, impureFns, 0n);
+}
+
+/** Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node. */
+export function xaoT18bOptPackD(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint): unknown {
   if (al_truthy(xaoListLenEq(expr, 3n))) {
-    const [value, _steps, ok, changed, _cert] = xaoOptimizeExprRec(
+    const [value, _steps, ok, changed, _cert] = xaoOptimizeExprRecD(
   nth(2n, expr),
   laws,
   maxIters,
@@ -266,11 +271,17 @@ export function xaoT18bOptPack(expr: unknown, laws: unknown, maxIters: unknown, 
   shadow,
   intVars,
   hasSetq,
-  epset
+  epset,
+  depth
 );
     return [(al_truthy(changed) ? [sym("pack-dyn"), head(tail(expr)), value] : expr), null, ok, changed, null];
   } else {
     return [expr, null, true, null, null];
   }
+}
+
+/** Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node. */
+export function xaoT18bOptPack(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown): unknown {
+  return xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0n);
 }
 

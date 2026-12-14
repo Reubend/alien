@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 36 fns, 0 structs | 36 effectful]
+# [Alien pure view (python) | 38 fns, 0 structs | 37 effectful]
 # effects: sys-exec=3
 from __future__ import annotations
 from typing import Annotated
@@ -3267,6 +3267,27 @@ def xae_parity_malformed_dotted_forms() -> bool:
         else None
     )
 
+# Builds a list of n copies of string s in O(1) stack for deep-quoted-AST parity tests.
+# local
+def xae_test_rep_strs(s: str, n: int, acc: list[str]) -> list[str]:
+    if (n <= 0):
+        return acc
+    else:
+        return xae_test_rep_strs(s, al_wrap((n - 1)), cons(s, acc))
+
+# Verifies O(1)-stack literal interning in xae-parse-lisp on 20k-deep quoted lists with and without strings/BigInts.
+# !caps: (!io !fs !net !exec !actors !jit !try)
+def xae_parity_deep_quoted_intern():
+    op = string_join(xae_test_rep_strs("(", 20000, None), "")
+    cl = string_join(xae_test_rep_strs(")", 20000, None), "")
+    src_plain = ("(def main () (pairp '" + op + "1" + cl + ")) (main)")
+    src_lit = ("(def main () (let ((x '" + op + "(\"hi\" 11529215046068469760)" + cl + "))" + " (list (pairp x) (eq \"hi\" \"hi\") (eq 11529215046068469760 11529215046068469760)))) (main)")
+    return (
+        xae_assert_run("deep-quoted-20k-intern-eq-parity", src_lit, [True, True, True], xae_make_env())
+        if al_truthy(xae_assert_run("deep-quoted-20k-no-stack-overflow", src_plain, True, xae_make_env()))
+        else None
+    )
+
 # Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 # typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 # !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3286,38 +3307,42 @@ def xae_parity_t7_types():
                                                     (
                                                         (
                                                             (
-                                                                xae_parity_t7_types_vector_lengths_and_aliases()
-                                                                if al_truthy(xae_parity_t7_types_effect_headers())
+                                                                (
+                                                                    xae_parity_t7_types_vector_lengths_and_aliases()
+                                                                    if al_truthy(xae_parity_t7_types_effect_headers())
+                                                                    else None
+                                                                )
+                                                                if al_truthy(xae_parity_t7_types_typed_rest())
                                                                 else None
                                                             )
-                                                            if al_truthy(xae_parity_t7_types_typed_rest())
+                                                            if al_truthy(xae_parity_t7_types_unions_and_pids())
                                                             else None
                                                         )
-                                                        if al_truthy(xae_parity_t7_types_unions_and_pids())
+                                                        if al_truthy(xae_parity_t7_types_wave8_review())
                                                         else None
                                                     )
-                                                    if al_truthy(xae_parity_t7_types_wave8_review())
+                                                    if al_truthy(xae_parity_t7_types_wave8_eval())
                                                     else None
                                                 )
-                                                if al_truthy(xae_parity_t7_types_wave8_eval())
+                                                if al_truthy(xae_parity_t7_types_raw_structs())
                                                 else None
                                             )
-                                            if al_truthy(xae_parity_t7_types_raw_structs())
+                                            if al_truthy(xae_parity_t7_types_typed_representation_guards())
                                             else None
                                         )
-                                        if al_truthy(xae_parity_t7_types_typed_representation_guards())
+                                        if al_truthy(xae_parity_t7_types_typed_return_regressions())
                                         else None
                                     )
-                                    if al_truthy(xae_parity_t7_types_typed_return_regressions())
+                                    if al_truthy(xae_parity_t7_types_typed_binders())
                                     else None
                                 )
-                                if al_truthy(xae_parity_t7_types_typed_binders())
+                                if al_truthy(xae_parity_t7_types_effects())
                                 else None
                             )
-                            if al_truthy(xae_parity_t7_types_effects())
+                            if al_truthy(xae_parity_t7_types_nullable_tuple_future())
                             else None
                         )
-                        if al_truthy(xae_parity_t7_types_nullable_tuple_future())
+                        if al_truthy(xae_parity_deep_quoted_intern())
                         else None
                     )
                     if al_truthy(xae_parity_malformed_dotted_forms())

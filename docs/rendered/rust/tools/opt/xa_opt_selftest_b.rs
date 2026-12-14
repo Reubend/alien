@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 57 fns, 0 structs | 53 effectful]
+// [Alien pure view (rust) | 60 fns, 0 structs | 54 effectful]
 // effects: sys-exec=20, spawn=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -6372,6 +6372,7 @@ pub fn xao_run_self_test_in(tmp_dir: Val) -> Val {
         xao_st_test_t18b(laws),
         xao_st_test_t21(laws),
         xao_st_test_t21a(laws),
+        xao_st_deep_and_wide_ast(laws),
         {
             let sym_tgt = concat(tmp_dir, "/opt_sym_tgt.txt");
             let sym_out = concat(tmp_dir, "/opt_sym.out");
@@ -6442,6 +6443,127 @@ pub fn xao_self_test_dir_ok_p(dir: String) -> bool {
             )) == 0)
         )
     )
+}
+
+/// Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack).
+// local
+fn xao_st_nest_src(open: String, leaf: String, close: String, n: i64, acc: Vec<String>) -> String {
+    if (n <= 0) {
+        concat(string_join(acc, ""), leaf, string_join(xao_st_rep_list(close, acc.len(), None), ""))
+    } else {
+        xao_st_nest_src(open, leaf, close, al_wrap((n - 1)), cons(open, acc))
+    }
+}
+
+/// Build a list of n copies of s (O(1) stack).
+// local
+fn xao_st_rep_list(s: String, n: i64, acc: Vec<String>) -> Vec<String> {
+    if (n <= 0) {
+        acc
+    } else {
+        xao_st_rep_list(s, al_wrap((n - 1)), cons(s, acc))
+    }
+}
+
+/// Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow.
+// local
+// !caps: !io
+fn xao_st_deep_and_wide_ast(laws: Val) -> bool {
+    let s_add = concat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(+ x ", "0", ")", 20000, None), ")\n");
+    let s_wide = concat("(def f () -> i64 (+ ", string_join(xao_st_rep_list("1", 100000, None), " "), "))\n");
+    let s_match = concat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(match x (_ ", "x", "))", 20000, None), ")\n");
+    let s_let = concat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(let ((y x)) ", "y", ")", 20000, None), ")\n");
+    let ok1 = {
+        let r = xao_parse_program_raw(s_add);
+        if al_truthy(&(head(r))) {
+            {
+                let (of, _sv, _cr) = xao_optimize_program_cert_with_shadow_ex_tl(
+                tail(r),
+                laws,
+                4,
+                250,
+                None,
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                true
+            );
+                pairp(of)
+            }
+        } else {
+            None
+        }
+    };
+    let ok2 = {
+        let r = xao_parse_program_raw(s_wide);
+        if al_truthy(&(head(r))) {
+            {
+                let (of, _sv, _cr) = xao_optimize_program_cert_with_shadow_ex_tl(
+                tail(r),
+                laws,
+                4,
+                250,
+                None,
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                true
+            );
+                pairp(of)
+            }
+        } else {
+            None
+        }
+    };
+    let ok3 = {
+        let r = xao_parse_program_raw(s_match);
+        if al_truthy(&(head(r))) {
+            {
+                let (of, _sv, _cr) = xao_optimize_program_cert_with_shadow_ex_tl(
+                tail(r),
+                laws,
+                4,
+                250,
+                None,
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                true
+            );
+                pairp(of)
+            }
+        } else {
+            None
+        }
+    };
+    let ok4 = {
+        let r = xao_parse_program_raw(s_let);
+        if al_truthy(&(head(r))) {
+            {
+                let (of, _sv, _cr) = xao_optimize_program_cert_with_shadow_ex_tl(
+                tail(r),
+                laws,
+                4,
+                250,
+                None,
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                true
+            );
+                pairp(of)
+            }
+        } else {
+            None
+        }
+    };
+    let ok = if al_truthy(&(ok1)) {
+        (if al_truthy(&(ok2)) { (if al_truthy(&(ok3)) { ok4 } else { None }) } else { None })
+    } else {
+        None
+    };
+    print(concat("  [", (if al_truthy(&(ok)) { "PASS" } else { "FAIL" }), "] hostile-deep-20k-and-wide-100k-no-stack-overflow"));
+    ok
 }
 
 /// Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents.

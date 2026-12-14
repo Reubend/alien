@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 57 fns, 0 structs | 53 effectful]
+// [Alien pure view (js) | 60 fns, 0 structs | 54 effectful]
 // effects: sys-exec=20, spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -5809,6 +5809,7 @@ function xaoRunSelfTestIn(tmpDir) {
     xaoStTestT18b(laws),
     xaoStTestT21(laws),
     xaoStTestT21a(laws),
+    xaoStDeepAndWideAst(laws),
     (() => {
       const symTgt = (tmpDir + "/opt_sym_tgt.txt");
       const symOut = (tmpDir + "/opt_sym.out");
@@ -5884,6 +5885,125 @@ function xaoSelfTestDirOkP(dir) {
       )) === 0n))
     )
   );
+}
+
+/** Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack). */
+// local
+/** @param {string} open @param {string} leaf @param {string} close @param {bigint} n @param {readonly string[]} acc @returns {string} */
+function xaoStNestSrc(open, leaf, close, n, acc) {
+  if ((n <= 0n)) {
+    return (stringJoin(acc, "") + leaf + stringJoin(xaoStRepList(close, al_len(acc), null), ""));
+  } else {
+    return xaoStNestSrc(open, leaf, close, al_wrap((n - 1n)), cons(open, acc));
+  }
+}
+
+/** Build a list of n copies of s (O(1) stack). */
+// local
+/** @param {string} s @param {bigint} n @param {readonly string[]} acc @returns {readonly string[]} */
+function xaoStRepList(s, n, acc) {
+  if ((n <= 0n)) {
+    return acc;
+  } else {
+    return xaoStRepList(s, al_wrap((n - 1n)), cons(s, acc));
+  }
+}
+
+/** Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow. */
+// local
+/** @caps !io @returns {boolean} */
+function xaoStDeepAndWideAst(laws) {
+  const sAdd = ("(def f ((x i64)) -> i64 " + xaoStNestSrc("(+ x ", "0", ")", 20000n, null) + ")\n");
+  const sWide = ("(def f () -> i64 (+ " + stringJoin(xaoStRepList("1", 100000n, null), " ") + "))\n");
+  const sMatch = ("(def f ((x i64)) -> i64 " + xaoStNestSrc("(match x (_ ", "x", "))", 20000n, null) + ")\n");
+  const sLet = ("(def f ((x i64)) -> i64 " + xaoStNestSrc("(let ((y x)) ", "y", ")", 20000n, null) + ")\n");
+  const ok1 = (() => {
+    const r = xaoParseProgramRaw(sAdd);
+    return (
+      al_truthy(head(r))
+        ? (() => {
+          const [of_, _sv, _cr] = xaoOptimizeProgramCertWithShadowExTl(
+          tail(r),
+          laws,
+          4n,
+          250n,
+          null,
+          new Map(),
+          new Map(),
+          new Map(),
+          true
+        );
+          return pairp(of_);
+        })()
+        : null
+    );
+  })();
+  const ok2 = (() => {
+    const r = xaoParseProgramRaw(sWide);
+    return (
+      al_truthy(head(r))
+        ? (() => {
+          const [of_, _sv, _cr] = xaoOptimizeProgramCertWithShadowExTl(
+          tail(r),
+          laws,
+          4n,
+          250n,
+          null,
+          new Map(),
+          new Map(),
+          new Map(),
+          true
+        );
+          return pairp(of_);
+        })()
+        : null
+    );
+  })();
+  const ok3 = (() => {
+    const r = xaoParseProgramRaw(sMatch);
+    return (
+      al_truthy(head(r))
+        ? (() => {
+          const [of_, _sv, _cr] = xaoOptimizeProgramCertWithShadowExTl(
+          tail(r),
+          laws,
+          4n,
+          250n,
+          null,
+          new Map(),
+          new Map(),
+          new Map(),
+          true
+        );
+          return pairp(of_);
+        })()
+        : null
+    );
+  })();
+  const ok4 = (() => {
+    const r = xaoParseProgramRaw(sLet);
+    return (
+      al_truthy(head(r))
+        ? (() => {
+          const [of_, _sv, _cr] = xaoOptimizeProgramCertWithShadowExTl(
+          tail(r),
+          laws,
+          4n,
+          250n,
+          null,
+          new Map(),
+          new Map(),
+          new Map(),
+          true
+        );
+          return pairp(of_);
+        })()
+        : null
+    );
+  })();
+  const ok = (al_truthy(ok1) ? (al_truthy(ok2) ? (al_truthy(ok3) ? ok4 : null) : null) : null);
+  print(("  [" + (al_truthy(ok) ? "PASS" : "FAIL") + "] hostile-deep-20k-and-wide-100k-no-stack-overflow"));
+  return ok;
 }
 
 /** Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents. */

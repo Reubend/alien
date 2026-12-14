@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 57 fns, 0 structs | 53 effectful]
+% [Alien pure view (erlang) | 60 fns, 0 structs | 54 effectful]
 % effects: sys-exec=20, spawn=2
 -module(alien_mod).
 -export([xao_st_test_r3_root/3, xao_st_probe_lean/0, xao_st_rules_file/0, xao_st_cert_worker/5, xao_st_lean_chain/3, xao_st_test_opt_e2e_lean/3, xao_st_e2e_pair/5, xao_st_e2e_pairs/4, xao_st_test_opt_e2e/2, xao_st_test_w8_fixes/2, xao_st_test_t9a/2, xao_st_t9a_type_validation/4, xao_st_t9a_ret_union/2, xao_st_t9a_params_purity/3, xao_st_t9a_law_guards/2, xao_st_t9a_round_trip/2, xao_st_t9a_adversarial/2, xao_st_t9a_round2/2, xao_st_test_t9b/3, xao_st_t9b_eparam_headers/4, xao_st_t9b_eparam_decls/5, xao_st_t9b_vec_lengths/5, xao_st_t9b_ret_split/4, xao_st_t9b_e2e/3, xao_st_t9b_adversarial/3, xao_st_t9b_f4_imported_types/3, xao_st_test_t9c/2, xao_st_t9c_generic_headers/3, xao_st_t9c_macro_guard_impl/2, xao_st_t9c_parallel_parity/2, xao_st_test_t11/2, xao_st_test_t11_types/1, xao_st_test_t11_laws/1, xao_st_test_t11_taint/1, xao_st_test_t11_decl_taint/1, xao_st_test_t11_traits/2, xao_st_test_r29_soundness/2, xao_run_self_test_in/1, xao_self_test_dir_ok_p/1, xao_run_self_test_in_guarded/1, xao_run_self_test/0]).
@@ -3950,6 +3950,7 @@ xao_run_self_test_in(TmpDir) ->
         xao_st_test_t18b(Laws),
         xao_st_test_t21(Laws),
         xao_st_test_t21a(Laws),
+        xao_st_deep_and_wide_ast(Laws),
         begin
             SymTgt = (TmpDir ++ "/opt_sym_tgt.txt"),
             SymOut = (TmpDir ++ "/opt_sym.out"),
@@ -4015,6 +4016,94 @@ xao_self_test_dir_ok_p(Dir) ->
             ],
             ""
         )) =:= 0)).
+
+%% Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack).
+% local
+% -spec xao_st_nest_src(string(), string(), string(), integer(), list(string())) -> string().
+xao_st_nest_src(Open, Leaf, Close, N, Acc) ->
+    case (N =< 0) of
+        true -> (string_join(Acc, "") ++ Leaf ++ string_join(xao_st_rep_list(Close, al_len(Acc), nil), ""));
+        false -> xao_st_nest_src(Open, Leaf, Close, al_wrap((N - 1)), al_cons(Open, Acc))
+    end.
+
+%% Build a list of n copies of s (O(1) stack).
+% local
+% -spec xao_st_rep_list(string(), integer(), list(string())) -> list(string()).
+xao_st_rep_list(S, N, Acc) ->
+    case (N =< 0) of
+        true -> Acc;
+        false -> xao_st_rep_list(S, al_wrap((N - 1)), al_cons(S, Acc))
+    end.
+
+%% Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow.
+% local
+% !caps: !io
+% -spec xao_st_deep_and_wide_ast(any()) -> boolean().
+xao_st_deep_and_wide_ast(Laws) ->
+    SAdd = ("(def f ((x i64)) -> i64 " ++ xao_st_nest_src("(+ x ", "0", ")", 20000, nil) ++ ")\n"),
+    SWide = ("(def f () -> i64 (+ " ++ string_join(xao_st_rep_list("1", 100000, nil), " ") ++ "))\n"),
+    SMatch = ("(def f ((x i64)) -> i64 " ++ xao_st_nest_src("(match x (_ ", "x", "))", 20000, nil) ++ ")\n"),
+    SLet = ("(def f ((x i64)) -> i64 " ++ xao_st_nest_src("(let ((y x)) ", "y", ")", 20000, nil) ++ ")\n"),
+    Ok1 = begin
+        R = xao_parse_program_raw(SAdd),
+        case al_truthy(al_car(R)) of
+            true ->
+                begin
+                    {values, Of, _Sv, _Cr} = xao_optimize_program_cert_with_shadow_ex_tl(al_cdr(R), Laws, 4, 250, nil, #{}, #{}, #{}, true),
+                    (is_list(Of) andalso Of =/= [])
+                end;
+            false -> nil
+        end
+    end,
+    Ok2 = begin
+        R_1 = xao_parse_program_raw(SWide),
+        case al_truthy(al_car(R_1)) of
+            true ->
+                begin
+                    {values, Of_1, _Sv_1, _Cr_1} = xao_optimize_program_cert_with_shadow_ex_tl(al_cdr(R_1), Laws, 4, 250, nil, #{}, #{}, #{}, true),
+                    (is_list(Of_1) andalso Of_1 =/= [])
+                end;
+            false -> nil
+        end
+    end,
+    Ok3 = begin
+        R_2 = xao_parse_program_raw(SMatch),
+        case al_truthy(al_car(R_2)) of
+            true ->
+                begin
+                    {values, Of_2, _Sv_2, _Cr_2} = xao_optimize_program_cert_with_shadow_ex_tl(al_cdr(R_2), Laws, 4, 250, nil, #{}, #{}, #{}, true),
+                    (is_list(Of_2) andalso Of_2 =/= [])
+                end;
+            false -> nil
+        end
+    end,
+    Ok4 = begin
+        R_3 = xao_parse_program_raw(SLet),
+        case al_truthy(al_car(R_3)) of
+            true ->
+                begin
+                    {values, Of_3, _Sv_3, _Cr_3} = xao_optimize_program_cert_with_shadow_ex_tl(al_cdr(R_3), Laws, 4, 250, nil, #{}, #{}, #{}, true),
+                    (is_list(Of_3) andalso Of_3 =/= [])
+                end;
+            false -> nil
+        end
+    end,
+    Ok = case al_truthy(Ok1) of
+        true ->
+            case al_truthy(Ok2) of
+                true ->
+                    case al_truthy(Ok3) of true -> Ok4; false -> nil end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    print(
+        ("  [" ++ case al_truthy(Ok) of
+            true -> "PASS";
+            false -> "FAIL"
+        end ++ "] hostile-deep-20k-and-wide-100k-no-stack-overflow")
+    ),
+    Ok.
 
 %% Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents.
 % !caps: (!io !fs !exec !actors !try)

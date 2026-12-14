@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 210 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 216 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1984,113 +1984,172 @@ export function xaeSkipShebang(s: string, n: bigint): bigint {
   }
 }
 
-/** Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors. */
+/** Pushes vector elements onto a worklist stack for the O(1)-stack interning scan. */
 // local
-function xaeInternVecLoop(v: readonly unknown[], i: bigint, n: bigint, m: ReadonlyMap<unknown, unknown>, acc: readonly unknown[], chg: boolean): unknown {
-  if ((i >= n)) {
-    return [(al_truthy(chg) ? vec(...reverse(acc)) : v), m];
+function xaeInternPushVecRaw(v: readonly unknown[], i: bigint, stk: unknown): unknown {
+  if ((i < 0n)) {
+    return stk;
   } else {
-    const el = al_at(v, i);
-    const [nel, m1] = xaeInternAst(el, m);
-    return xaeInternVecLoop(v, al_wrap((i + 1n)), n, m1, cons(nel, acc), (al_truthy(chg) ? chg : al_bool((!(al_eq(nel, el))))));
+    return xaeInternPushVecRaw(v, al_wrap((i - 1n)), cons(al_at(v, i), stk));
   }
 }
 
-/** Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes. */
+/** O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning. */
 // local
-function xaeInternCopyPfx(xs: unknown, n: bigint, acc: unknown): unknown {
-  if ((n <= 0n)) {
+function xaeInternNeedP(stk: unknown): boolean {
+  if ((stk === null)) {
+    return null;
+  } else {
+    const x = head(stk);
+    const rest = tail(stk);
+    if (stringp(x)) {
+      return true;
+    } else if (pairp(x)) {
+      return xaeInternNeedP(cons(head(x), cons(tail(x), rest)));
+    } else if ((numberp(x) && (!al_truthy(xaeFix61p(x))))) {
+      return true;
+    } else if (vecp(x)) {
+      return xaeInternNeedP(xaeInternPushVecRaw(x, al_wrap((al_len(x) - 1n)), rest));
+    } else {
+      return xaeInternNeedP(rest);
+    }
+  }
+}
+
+/** Counts cons cells along the spine of a possibly improper list (O(1) stack). */
+// local
+function xaeInternListLen(x: unknown, n: bigint): bigint {
+  if (pairp(x)) {
+    return xaeInternListLen(tail(x), al_wrap((n + 1n)));
+  } else {
+    return n;
+  }
+}
+
+/** Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack). */
+// local
+function xaeInternListTail(x: unknown): unknown {
+  if (pairp(x)) {
+    return xaeInternListTail(tail(x));
+  } else {
+    return x;
+  }
+}
+
+/** Collects the spine elements of a possibly improper list in reverse order (O(1) stack). */
+// local
+function xaeInternRevSpine(x: unknown, acc: unknown): unknown {
+  if (pairp(x)) {
+    return xaeInternRevSpine(tail(x), cons(head(x), acc));
+  } else {
     return acc;
-  } else {
-    return xaeInternCopyPfx(tail(xs), al_wrap((n - 1n)), cons(head(xs), acc));
   }
 }
 
-/** Finishes interning a list once an element has changed pointer identity, preserving dotted tails. */
+/** Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order. */
 // local
-function xaeInternListChg(xs: unknown, m: ReadonlyMap<unknown, unknown>, acc: unknown): unknown {
-  if (pairp(xs)) {
-    const a = head(xs);
-    if ((symbolp(a) ||
-      (a === null) ||
-      al_eq(a, true) ||
-      f64p(a) ||
-      (numberp(a) && al_truthy(xaeFix61p(a))))) {
-      return xaeInternListChg(tail(xs), m, cons(a, acc));
-    } else {
-      const [na, m1] = xaeInternAst(a, m);
-      return xaeInternListChg(tail(xs), m1, cons(na, acc));
-    }
-  } else if ((xs === null)) {
-    return [reverse(acc), m];
-  } else {
-    const [nt, m1] = xaeInternAst(xs, m);
-    return [xaeInternRevAppend(acc, nt), m1];
-  }
-}
-
-/** Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change. */
-// local
-function xaeInternListScan(xs: unknown, m: ReadonlyMap<unknown, unknown>, orig: unknown, n: bigint): unknown {
-  if (pairp(xs)) {
-    const a = head(xs);
-    if ((symbolp(a) ||
-      (a === null) ||
-      al_eq(a, true) ||
-      f64p(a) ||
-      (numberp(a) && al_truthy(xaeFix61p(a))))) {
-      return xaeInternListScan(tail(xs), m, orig, al_wrap((n + 1n)));
-    } else {
-      const [na, m1] = xaeInternAst(a, m);
-      if (al_eq(na, a)) {
-        return xaeInternListScan(tail(xs), m1, orig, al_wrap((n + 1n)));
-      } else {
-        return xaeInternListChg(tail(xs), m1, cons(na, xaeInternCopyPfx(orig, n, null)));
-      }
-    }
-  } else if ((xs === null)) {
-    return [orig, m];
-  } else {
-    const [nt, m1] = xaeInternAst(xs, m);
-    if (al_eq(nt, xs)) {
-      return [orig, m1];
-    } else {
-      return [xaeInternRevAppend(xaeInternCopyPfx(orig, n, null), nt), m1];
-    }
-  }
-}
-
-/** Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists. */
-// local
-function xaeInternRevAppend(rxs: unknown, tl: unknown): unknown {
+function xaeInternPushRev(rxs: unknown, stk: unknown): unknown {
   if ((rxs === null)) {
-    return tl;
+    return stk;
   } else {
-    return xaeInternRevAppend(tail(rxs), cons(head(rxs), tl));
+    return xaeInternPushRev(tail(rxs), cons(cons(0n, head(rxs)), stk));
   }
 }
 
-/** Interns string and BigInt literals across a parsed AST in source order for eq parity. */
+/** Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order. */
+// local
+function xaeInternPushVec(v: readonly unknown[], i: bigint, stk: unknown): unknown {
+  if ((i < 0n)) {
+    return stk;
+  } else {
+    return xaeInternPushVec(v, al_wrap((i - 1n)), cons(cons(0n, al_at(v, i)), stk));
+  }
+}
+
+/** Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`. */
+// local
+function xaeInternPopN(n: bigint, vals: unknown, acc: unknown): unknown {
+  if ((n <= 0n)) {
+    return cons(acc, vals);
+  } else {
+    return xaeInternPopN(al_wrap((n - 1n)), tail(vals), cons(head(vals), acc));
+  }
+}
+
+/** True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write). */
+// local
+function xaeInternSameP(a: unknown, b: unknown): boolean {
+  if (al_eq(a, b)) {
+    return true;
+  } else if ((pairp(a) && pairp(b) && al_eq(head(a), head(b)))) {
+    return xaeInternSameP(tail(a), tail(b));
+  } else {
+    return null;
+  }
+}
+
+/** True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack). */
+// local
+function xaeInternVecSameP(xs: unknown, v: readonly unknown[], i: bigint): boolean {
+  if ((xs === null)) {
+    return true;
+  } else {
+    return (al_eq(head(xs), al_at(v, i)) ? xaeInternVecSameP(tail(xs), v, al_wrap((i + 1n))) : null);
+  }
+}
+
+/** O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing. */
+// local
+function xaeInternLoop(stk: unknown, vals: unknown, m: ReadonlyMap<unknown, unknown>): unknown {
+  if ((stk === null)) {
+    return [head(vals), m];
+  } else {
+    const fr = head(stk);
+    const kind = head(fr);
+    const x = tail(fr);
+    const rest = tail(stk);
+    if ((kind === 0n)) {
+      if ((stringp(x) || (numberp(x) && (!al_truthy(xaeFix61p(x)))))) {
+        const hit = al_map_get_or(m, x, null);
+        if ((hit === null)) {
+          return xaeInternLoop(rest, cons(x, vals), mapPut(m, x, x));
+        } else {
+          return xaeInternLoop(rest, cons(hit, vals), m);
+        }
+      } else if (pairp(x)) {
+        const n = xaeInternListLen(x, 0n);
+        const tl = xaeInternListTail(x);
+        const rxs = xaeInternRevSpine(x, null);
+        const st1 = (
+          (tl === null)
+            ? cons(cons(1n, cons(n, x)), rest)
+            : cons(cons(0n, tl), cons(cons(2n, cons(n, x)), rest))
+        );
+        return xaeInternLoop(xaeInternPushRev(rxs, st1), vals, m);
+      } else if (vecp(x)) {
+        const n = al_len(x);
+        return xaeInternLoop(xaeInternPushVec(x, al_wrap((n - 1n)), cons(cons(3n, cons(n, x)), rest)), vals, m);
+      } else {
+        return xaeInternLoop(rest, cons(x, vals), m);
+      }
+    } else if ((kind === 1n)) {
+      const pr = xaeInternPopN(head(x), vals, null);
+      return xaeInternLoop(rest, cons((al_truthy(xaeInternSameP(head(pr), tail(x))) ? tail(x) : head(pr)), tail(pr)), m);
+    } else if ((kind === 2n)) {
+      const pr = xaeInternPopN(head(x), tail(vals), head(vals));
+      return xaeInternLoop(rest, cons((al_truthy(xaeInternSameP(head(pr), tail(x))) ? tail(x) : head(pr)), tail(pr)), m);
+    } else {
+      const pr = xaeInternPopN(head(x), vals, null);
+      return xaeInternLoop(rest, cons((al_truthy(xaeInternVecSameP(head(pr), tail(x), 0n)) ? tail(x) : vec(...head(pr))), tail(pr)), m);
+    }
+  }
+}
+
+/** Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack. */
 // local
 function xaeInternAst(x: unknown, m: ReadonlyMap<unknown, unknown>): unknown {
-  if (stringp(x)) {
-    const hit = al_map_get_or(m, x, null);
-    if ((hit === null)) {
-      return [x, mapPut(m, x, x)];
-    } else {
-      return [hit, m];
-    }
-  } else if (pairp(x)) {
-    return xaeInternListScan(x, m, x, 0n);
-  } else if ((numberp(x) && (!al_truthy(xaeFix61p(x))))) {
-    const hit = al_map_get_or(m, x, null);
-    if ((hit === null)) {
-      return [x, mapPut(m, x, x)];
-    } else {
-      return [hit, m];
-    }
-  } else if (vecp(x)) {
-    return xaeInternVecLoop(x, 0n, al_len(x), m, null, null);
+  if (al_truthy(xaeInternNeedP([x]))) {
+    return xaeInternLoop([cons(0n, x)], null, m);
   } else {
     return [x, m];
   }

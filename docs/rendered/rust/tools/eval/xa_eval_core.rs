@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 210 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 216 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1808,113 +1808,189 @@ pub fn xae_skip_shebang(s: String, n: i64) -> i64 {
     }
 }
 
-/// Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors.
+/// Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 // local
-fn xae_intern_vec_loop(v: Vec<Val>, i: i64, n: i64, m: HashMap<Val, Val>, acc: Vec<Val>, chg: bool) -> Val {
-    if (i >= n) {
-        ((if al_truthy(&(chg)) { apply(vec, reverse(acc)) } else { v }), m)
+fn xae_intern_push_vec_raw(v: Vec<Val>, i: i64, stk: Val) -> Val {
+    if (i < 0) {
+        stk
     } else {
-        let el = al_at(v, i);
-        let (nel, m1) = xae_intern_ast(el, m);
-        xae_intern_vec_loop(v, al_wrap((i + 1)), n, m1, cons(nel, acc), (if al_truthy(&(chg)) { chg } else { (!(al_eq(nel, el))) }))
+        xae_intern_push_vec_raw(v, al_wrap((i - 1)), cons(al_at(v, i), stk))
     }
 }
 
-/// Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes.
+/// O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning.
 // local
-fn xae_intern_copy_pfx(xs: Val, n: i64, acc: Val) -> Val {
-    if (n <= 0) {
+fn xae_intern_need_p(stk: Val) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let x = head(stk);
+        let rest = tail(stk);
+        if stringp(x) {
+            true
+        } else if pairp(x) {
+            xae_intern_need_p(cons(head(x), cons(tail(x), rest)))
+        } else if (numberp(x) && (!al_truthy(&(xae_fix61p(x))))) {
+            true
+        } else if vecp(x) {
+            xae_intern_need_p(xae_intern_push_vec_raw(x, al_wrap((x.len() - 1)), rest))
+        } else {
+            xae_intern_need_p(rest)
+        }
+    }
+}
+
+/// Counts cons cells along the spine of a possibly improper list (O(1) stack).
+// local
+fn xae_intern_list_len(x: Val, n: i64) -> i64 {
+    if pairp(x) {
+        xae_intern_list_len(tail(x), al_wrap((n + 1)))
+    } else {
+        n
+    }
+}
+
+/// Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack).
+// local
+fn xae_intern_list_tail(x: Val) -> Val {
+    if pairp(x) {
+        xae_intern_list_tail(tail(x))
+    } else {
+        x
+    }
+}
+
+/// Collects the spine elements of a possibly improper list in reverse order (O(1) stack).
+// local
+fn xae_intern_rev_spine(x: Val, acc: Val) -> Val {
+    if pairp(x) {
+        xae_intern_rev_spine(tail(x), cons(head(x), acc))
+    } else {
         acc
-    } else {
-        xae_intern_copy_pfx(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
     }
 }
 
-/// Finishes interning a list once an element has changed pointer identity, preserving dotted tails.
+/// Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order.
 // local
-fn xae_intern_list_chg(xs: Val, m: HashMap<Val, Val>, acc: Val) -> Val {
-    if pairp(xs) {
-        let a = head(xs);
-        if (symbolp(a) ||
-            a.is_none() ||
-            al_eq(a, true) ||
-            f64p(a) ||
-            (numberp(a) && al_truthy(&(xae_fix61p(a))))) {
-            xae_intern_list_chg(tail(xs), m, cons(a, acc))
-        } else {
-            let (na, m1) = xae_intern_ast(a, m);
-            xae_intern_list_chg(tail(xs), m1, cons(na, acc))
-        }
-    } else if xs.is_none() {
-        (reverse(acc), m)
-    } else {
-        let (nt, m1) = xae_intern_ast(xs, m);
-        (xae_intern_rev_append(acc, nt), m1)
-    }
-}
-
-/// Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change.
-// local
-fn xae_intern_list_scan(xs: Val, m: HashMap<Val, Val>, orig: Val, n: i64) -> Val {
-    if pairp(xs) {
-        let a = head(xs);
-        if (symbolp(a) ||
-            a.is_none() ||
-            al_eq(a, true) ||
-            f64p(a) ||
-            (numberp(a) && al_truthy(&(xae_fix61p(a))))) {
-            xae_intern_list_scan(tail(xs), m, orig, al_wrap((n + 1)))
-        } else {
-            let (na, m1) = xae_intern_ast(a, m);
-            if al_eq(na, a) {
-                xae_intern_list_scan(tail(xs), m1, orig, al_wrap((n + 1)))
-            } else {
-                xae_intern_list_chg(tail(xs), m1, cons(na, xae_intern_copy_pfx(orig, n, None)))
-            }
-        }
-    } else if xs.is_none() {
-        (orig, m)
-    } else {
-        let (nt, m1) = xae_intern_ast(xs, m);
-        if al_eq(nt, xs) {
-            (orig, m1)
-        } else {
-            (xae_intern_rev_append(xae_intern_copy_pfx(orig, n, None), nt), m1)
-        }
-    }
-}
-
-/// Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists.
-// local
-fn xae_intern_rev_append(rxs: Val, tl: Val) -> Val {
+fn xae_intern_push_rev(rxs: Val, stk: Val) -> Val {
     if rxs.is_none() {
-        tl
+        stk
     } else {
-        xae_intern_rev_append(tail(rxs), cons(head(rxs), tl))
+        xae_intern_push_rev(tail(rxs), cons(cons(0, head(rxs)), stk))
     }
 }
 
-/// Interns string and BigInt literals across a parsed AST in source order for eq parity.
+/// Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order.
+// local
+fn xae_intern_push_vec(v: Vec<Val>, i: i64, stk: Val) -> Val {
+    if (i < 0) {
+        stk
+    } else {
+        xae_intern_push_vec(v, al_wrap((i - 1)), cons(cons(0, al_at(v, i)), stk))
+    }
+}
+
+/// Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`.
+// local
+fn xae_intern_pop_n(n: i64, vals: Val, acc: Val) -> Val {
+    if (n <= 0) {
+        cons(acc, vals)
+    } else {
+        xae_intern_pop_n(al_wrap((n - 1)), tail(vals), cons(head(vals), acc))
+    }
+}
+
+/// True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write).
+// local
+fn xae_intern_same_p(a: Val, b: Val) -> bool {
+    if al_eq(a, b) {
+        true
+    } else if (pairp(a) && pairp(b) && al_eq(head(a), head(b))) {
+        xae_intern_same_p(tail(a), tail(b))
+    } else {
+        None
+    }
+}
+
+/// True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack).
+// local
+fn xae_intern_vec_same_p(xs: Val, v: Vec<Val>, i: i64) -> bool {
+    if xs.is_none() {
+        true
+    } else {
+        if al_eq(head(xs), al_at(v, i)) {
+            xae_intern_vec_same_p(tail(xs), v, al_wrap((i + 1)))
+        } else {
+            None
+        }
+    }
+}
+
+/// O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing.
+// local
+fn xae_intern_loop(stk: Val, vals: Val, m: HashMap<Val, Val>) -> Val {
+    if stk.is_none() {
+        (head(vals), m)
+    } else {
+        let fr = head(stk);
+        let kind = head(fr);
+        let x = tail(fr);
+        let rest = tail(stk);
+        if (kind == 0) {
+            if (stringp(x) || (numberp(x) && (!al_truthy(&(xae_fix61p(x)))))) {
+                let hit = al_map_get_or(m, x, None);
+                if hit.is_none() {
+                    xae_intern_loop(rest, cons(x, vals), map_put(m, x, x))
+                } else {
+                    xae_intern_loop(rest, cons(hit, vals), m)
+                }
+            } else if pairp(x) {
+                let n = xae_intern_list_len(x, 0);
+                let tl = xae_intern_list_tail(x);
+                let rxs = xae_intern_rev_spine(x, None);
+                let st1 = if tl.is_none() {
+                    cons(cons(1, cons(n, x)), rest)
+                } else {
+                    cons(cons(0, tl), cons(cons(2, cons(n, x)), rest))
+                };
+                xae_intern_loop(xae_intern_push_rev(rxs, st1), vals, m)
+            } else if vecp(x) {
+                let n = x.len();
+                xae_intern_loop(xae_intern_push_vec(x, al_wrap((n - 1)), cons(cons(3, cons(n, x)), rest)), vals, m)
+            } else {
+                xae_intern_loop(rest, cons(x, vals), m)
+            }
+        } else if (kind == 1) {
+            let pr = xae_intern_pop_n(head(x), vals, None);
+            xae_intern_loop(rest, cons(
+                (if al_truthy(&(xae_intern_same_p(head(pr), tail(x)))) { tail(x) } else { head(pr) }),
+                tail(pr)
+            ), m)
+        } else if (kind == 2) {
+            let pr = xae_intern_pop_n(head(x), tail(vals), head(vals));
+            xae_intern_loop(rest, cons(
+                (if al_truthy(&(xae_intern_same_p(head(pr), tail(x)))) { tail(x) } else { head(pr) }),
+                tail(pr)
+            ), m)
+        } else {
+            let pr = xae_intern_pop_n(head(x), vals, None);
+            xae_intern_loop(rest, cons(
+                if al_truthy(&(xae_intern_vec_same_p(head(pr), tail(x), 0))) {
+                    tail(x)
+                } else {
+                    apply(vec, head(pr))
+                },
+                tail(pr)
+            ), m)
+        }
+    }
+}
+
+/// Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack.
 // local
 fn xae_intern_ast(x: Val, m: HashMap<Val, Val>) -> Val {
-    if stringp(x) {
-        let hit = al_map_get_or(m, x, None);
-        if hit.is_none() {
-            (x, map_put(m, x, x))
-        } else {
-            (hit, m)
-        }
-    } else if pairp(x) {
-        xae_intern_list_scan(x, m, x, 0)
-    } else if (numberp(x) && (!al_truthy(&(xae_fix61p(x))))) {
-        let hit = al_map_get_or(m, x, None);
-        if hit.is_none() {
-            (x, map_put(m, x, x))
-        } else {
-            (hit, m)
-        }
-    } else if vecp(x) {
-        xae_intern_vec_loop(x, 0, x.len(), m, None, None)
+    if al_truthy(&(xae_intern_need_p(vec![x]))) {
+        xae_intern_loop(vec![cons(0, x)], None, m)
     } else {
         (x, m)
     }

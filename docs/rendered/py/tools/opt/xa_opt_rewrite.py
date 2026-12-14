@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -346,37 +346,41 @@ def xao_drop_setq_iv_list(exprs, has_setq, iv):
     else:
         return xao_intvars_del_mut_syms(xao_collect_setq_vars_list(exprs, None), iv)
 
-# Optimize a sequence of expressions in order while invalidating type facts after any setq.
-def xao_opt_expr_list(exprs, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, acc, certs, all_ok, any_chg):
+# Depth-bounded sequence optimizer invalidating type facts after any setq.
+def xao_opt_expr_list_d(exprs, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int, acc, certs, all_ok, any_chg):
     if (exprs is None):
         return (reverse(acc), all_ok, any_chg, reverse(certs))
     else:
-        oe, steps, ok, chg, pcert = xao_optimize_expr_rec(head(exprs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+        oe, steps, ok, chg, pcert = xao_optimize_expr_rec_d(head(exprs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth)
         iv1 = xao_drop_setq_iv(head(exprs), has_setq, int_vars)
-        return xao_opt_expr_list(tail(exprs), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, cons(oe, acc), cons(pcert, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+        return xao_opt_expr_list_d(tail(exprs), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, depth, cons(oe, acc), cons(pcert, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+
+# Optimize a sequence of expressions in order while invalidating type facts after any setq.
+def xao_opt_expr_list(exprs, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, acc, certs, all_ok, any_chg):
+    return xao_opt_expr_list_d(exprs, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0, acc, certs, all_ok, any_chg)
 
 # Optimize parallel let/par-let binding RHS expressions and collect per-binding proof certs.
-def xao_opt_bindings(binds, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, acc, bcerts, all_ok, any_chg):
+def xao_opt_bindings(binds, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int, acc, bcerts, all_ok, any_chg):
     if (binds is None):
         return (reverse(acc), all_ok, any_chg, reverse(bcerts))
     else:
         b = head(binds)
         if (pairp(b) and al_truthy(xao_list_len_eq_fast(b, 2))):
-            ov, steps, ok, chg, pcert = xao_optimize_expr_rec(head(tail(b)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            ov, steps, ok, chg, pcert = xao_optimize_expr_rec_d(head(tail(b)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth)
             iv1 = xao_drop_setq_iv(head(tail(b)), has_setq, int_vars)
             bc = [xao_bind_var_sym(b), head(tail(b)), ov, pcert, head(b)]
-            return xao_opt_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, cons([head(b), ov], acc), cons(bc, bcerts), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+            return xao_opt_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, depth, cons([head(b), ov], acc), cons(bc, bcerts), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
         else:
-            return xao_opt_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, cons(b, acc), cons(None, bcerts), all_ok, any_chg)
+            return xao_opt_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, cons(b, acc), cons(None, bcerts), all_ok, any_chg)
 
 # Optimize sequential let* binding RHSes while incrementally updating lexical shadow and type maps.
-def xao_opt_letstar_bindings(binds, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, muts, acc, bcerts, all_ok, any_chg):
+def xao_opt_letstar_bindings(binds, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, muts, depth: int, acc, bcerts, all_ok, any_chg):
     if (binds is None):
         return (reverse(acc), shadow, int_vars, [all_ok, any_chg, reverse(bcerts)])
     else:
         b = head(binds)
         if (pairp(b) and al_truthy(xao_list_len_eq_fast(b, 2))):
-            ov, steps, ok, chg, pcert = xao_optimize_expr_rec(head(tail(b)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            ov, steps, ok, chg, pcert = xao_optimize_expr_rec_d(head(tail(b)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth)
             nb = [head(b), ov]
             vs = xao_bind_var_sym(nb)
             sh1 = (shadow if (vs is None) else map_put(shadow, vs, True))
@@ -387,9 +391,9 @@ def xao_opt_letstar_bindings(binds, laws, max_iters, node_cap, impure_fns, shado
                 else xao_intvars_del_mut_syms(muts, xao_bind_update_intvars_ctx(nb, shadow, iv0, epset))
             )
             bc = [vs, head(tail(b)), ov, pcert, head(b)]
-            return xao_opt_letstar_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, sh1, iv1, has_setq, epset, muts, cons(nb, acc), cons(bc, bcerts), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+            return xao_opt_letstar_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, sh1, iv1, has_setq, epset, muts, depth, cons(nb, acc), cons(bc, bcerts), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
         else:
-            return xao_opt_letstar_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, muts, cons(b, acc), cons(None, bcerts), all_ok, any_chg)
+            return xao_opt_letstar_bindings(tail(binds), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, muts, depth, cons(b, acc), cons(None, bcerts), all_ok, any_chg)
 
 # Symbols the compiler reads as a cond catch-all test (t, else, otherwise when not bound): a rewritten test must
 # never become one, since an unbound `else` is an error as an expression but a catch-all as a test.
@@ -418,7 +422,7 @@ def xao_guardless_body_fix(body, obody):
         return obody
 
 # Optimize cond clause tests and bodies while preserving else/t markers and tracking setq mutations.
-def xao_opt_cond_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, acc, certs, all_ok, any_chg):
+def xao_opt_cond_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int, acc, certs, all_ok, any_chg):
     if (clauses is None):
         return (reverse(acc), all_ok, any_chg, [sym("opaque"), certs])
     else:
@@ -426,10 +430,10 @@ def xao_opt_cond_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow,
         if (pairp(cl) and al_truthy(xao_proper_list_p(cl))):
             iv1 = xao_drop_setq_iv_list(cl, has_setq, int_vars)
             if (pairp(tail(cl)) and (al_eq(head(cl), sym("else")) or al_eq(head(cl), True))):
-                obody, ok, chg, bcerts = xao_opt_expr_list(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
-                return xao_opt_cond_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, cons(cons(head(cl), obody), acc), xao_append_fast(bcerts, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+                obody, ok, chg, bcerts = xao_opt_expr_list_d(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, None, None, True, None)
+                return xao_opt_cond_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, depth, cons(cons(head(cl), obody), acc), xao_append_fast(bcerts, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
             else:
-                ocl0, ok, chg0, ccerts = xao_opt_expr_list(cl, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+                ocl0, ok, chg0, ccerts = xao_opt_expr_list_d(cl, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, None, None, True, None)
                 ocl = (
                     cons(head(cl), tail(ocl0))
                     if ((not al_equal(head(ocl0), head(cl))) and al_truthy(xao_cond_marker_p(head(ocl0))))
@@ -437,39 +441,50 @@ def xao_opt_cond_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow,
                 )
                 chg = ((al_eq(ocl, ocl0) or al_bool((not al_equal(ocl, cl)))) if al_truthy(chg0) else None)
                 ccerts1 = (ccerts if al_eq(ocl, ocl0) else cons(None, tail(ccerts)))
-                return xao_opt_cond_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, cons(ocl, acc), xao_append_fast(ccerts1, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+                return xao_opt_cond_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, depth, cons(ocl, acc), xao_append_fast(ccerts1, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
         else:
-            return xao_opt_cond_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, cons(cl, acc), certs, all_ok, any_chg)
+            return xao_opt_cond_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, cons(cl, acc), certs, all_ok, any_chg)
 
 # Optimize case branch bodies while keeping literal dispatch keys untouched.
-def xao_opt_case_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, acc, certs, all_ok, any_chg):
+def xao_opt_case_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int, acc, certs, all_ok, any_chg):
     if (clauses is None):
         return (reverse(acc), all_ok, any_chg, [sym("opaque"), certs])
     else:
         cl = head(clauses)
         if (pairp(cl) and al_truthy(xao_proper_list_p(cl)) and pairp(tail(cl))):
-            obody, ok, chg, bcerts = xao_opt_expr_list(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
-            return xao_opt_case_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, cons(cons(head(cl), obody), acc), xao_append_fast(bcerts, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+            obody, ok, chg, bcerts = xao_opt_expr_list_d(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, None, None, True, None)
+            return xao_opt_case_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, cons(cons(head(cl), obody), acc), xao_append_fast(bcerts, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
         else:
-            return xao_opt_case_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, cons(cl, acc), certs, all_ok, any_chg)
+            return xao_opt_case_clauses(tail(clauses), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, cons(cl, acc), certs, all_ok, any_chg)
 
 # Optimize a pattern clause without leaking pattern bindings or guard mutations into adjacent clauses; `scrut` and
 # `scrut-k` supply the scrutinee expression and kind used to taint pattern binders against declared ADT/struct fields.
 # local
-def xao_opt_pattern_clause(cl, scrut, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset, scrut_k):
+def xao_opt_pattern_clause(cl, scrut, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset, scrut_k, depth: int):
     pat, has_g, guard, body, wkw = xao_split_match_clause(cl)
-    opat, ok0, chg_p, pcerts = xao_t18_opt_pat(pat, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+    opat, ok0, chg_p, pcerts = xao_t18_opt_pat_d(
+    pat,
+    laws,
+    max_iters,
+    node_cap,
+    impure_fns,
+    shadow,
+    int_vars,
+    has_setq,
+    epset,
+    depth
+)
     iv_d = xao_drop_setq_iv_list(xao_t18_collect_pat_dflts(pat, None), has_setq, int_vars)
     pvars = xao_collect_match_pat_vars(pat, None)
     csh = xao_shadow_add_syms(pvars, shadow)
     civ = xao_match_clause_iv(pat, scrut, scrut_k, shadow, iv_d, epset)
     if al_truthy(has_g):
-        og, _gs, ok1, chg1, gpc = xao_optimize_expr_rec(guard, laws, max_iters, node_cap, impure_fns, csh, civ, has_setq, epset)
+        og, _gs, ok1, chg1, gpc = xao_optimize_expr_rec_d(guard, laws, max_iters, node_cap, impure_fns, csh, civ, has_setq, epset, depth)
         civ1 = xao_drop_setq_iv(guard, has_setq, civ)
-        obody, ok2, chg2, bcerts = xao_opt_expr_list(body, laws, max_iters, node_cap, impure_fns, csh, civ1, has_setq, epset, None, None, True, None)
+        obody, ok2, chg2, bcerts = xao_opt_expr_list_d(body, laws, max_iters, node_cap, impure_fns, csh, civ1, has_setq, epset, depth, None, None, True, None)
         return (cons(opat, cons(wkw, cons(og, obody))), ((ok2 if al_truthy(ok1) else None) if al_truthy(ok0) else None), (chg_p if al_truthy(chg_p) else (chg1 if al_truthy(chg1) else chg2)), xao_append_fast(pcerts, cons(gpc, bcerts)))
     else:
-        obody0, ok, chg0, bcerts = xao_opt_expr_list(body, laws, max_iters, node_cap, impure_fns, csh, civ, has_setq, epset, None, None, True, None)
+        obody0, ok, chg0, bcerts = xao_opt_expr_list_d(body, laws, max_iters, node_cap, impure_fns, csh, civ, has_setq, epset, depth, None, None, True, None)
         obody = xao_guardless_body_fix(body, obody0)
         chg_b = ((al_eq(obody, obody0) or al_bool((not al_equal(obody, body)))) if al_truthy(chg0) else None)
         bcerts1 = (bcerts if al_eq(obody, obody0) else cons(None, tail(bcerts)))
@@ -477,37 +492,37 @@ def xao_opt_pattern_clause(cl, scrut, laws, max_iters: int, node_cap: int, impur
 
 # Optimize a receive timeout before its body so assignments in the timeout invalidate body type facts.
 # local
-def xao_opt_timeout_clause(cl, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset):
+def xao_opt_timeout_clause(cl, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset, depth: int):
     a0 = head(cl)
     if pairp(tail(a0)):
-        oto, _ts, ok1, chg1, tpc = xao_optimize_expr_rec(head(tail(a0)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+        oto, _ts, ok1, chg1, tpc = xao_optimize_expr_rec_d(head(tail(a0)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth)
         iv1 = xao_drop_setq_iv(head(tail(a0)), has_setq, int_vars)
-        obody, ok2, chg2, bcerts = xao_opt_expr_list(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, None, None, True, None)
+        obody, ok2, chg2, bcerts = xao_opt_expr_list_d(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, depth, None, None, True, None)
         return (cons(cons(head(a0), cons(oto, tail(tail(a0)))), obody), (ok2 if al_truthy(ok1) else None), (chg1 if al_truthy(chg1) else chg2), cons(tpc, bcerts))
     else:
-        obody, ok, chg, bcerts = xao_opt_expr_list(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+        obody, ok, chg, bcerts = xao_opt_expr_list_d(tail(cl), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, None, None, True, None)
         return (cons(a0, obody), ok, chg, bcerts)
 
 # Traverse match and receive clauses in source order, keeping opaque certificate order and malformed clauses intact.
 # local
-def xao_opt_pattern_clauses(clauses, scrut, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset, recv: bool, scrut_k, acc, certs, all_ok: bool, any_chg: bool):
+def xao_opt_pattern_clauses(clauses, scrut, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset, recv: bool, scrut_k, depth: int, acc, certs, all_ok: bool, any_chg: bool):
     if (clauses is None):
         return (reverse(acc), all_ok, any_chg, [sym("opaque"), certs])
     else:
         cl = head(clauses)
-        out, ok, chg, local_certs = ((cl, True, None, None) if (not (pairp(cl) and al_truthy(xao_proper_list_p(cl)))) else (xao_opt_timeout_clause(cl, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset) if (al_truthy(recv) and
+        out, ok, chg, local_certs = ((cl, True, None, None) if (not (pairp(cl) and al_truthy(xao_proper_list_p(cl)))) else (xao_opt_timeout_clause(cl, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth) if (al_truthy(recv) and
     pairp(head(cl)) and
     symbolp(head(head(cl))) and
-    al_equal(string_downcase(str(head(head(cl)))), ":after")) else (xao_opt_pattern_clause(cl, scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, scrut_k) if pairp(tail(cl)) else (cl, True, None, None))))
-        return xao_opt_pattern_clauses(tail(clauses), scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, recv, scrut_k, cons(out, acc), xao_append_fast(local_certs, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
+    al_equal(string_downcase(str(head(head(cl)))), ":after")) else (xao_opt_pattern_clause(cl, scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, scrut_k, depth) if pairp(tail(cl)) else (cl, True, None, None))))
+        return xao_opt_pattern_clauses(tail(clauses), scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, recv, scrut_k, depth, cons(out, acc), xao_append_fast(local_certs, certs), (ok if al_truthy(all_ok) else None), (any_chg if al_truthy(any_chg) else chg))
 
 # Match patterns inherit the caller's scrutinee expression and classification.
-def xao_opt_match_clauses(clauses, scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, scrut_k, acc, certs, all_ok, any_chg):
-    return xao_opt_pattern_clauses(clauses, scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, scrut_k, acc, certs, all_ok, any_chg)
+def xao_opt_match_clauses(clauses, scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, scrut_k, depth: int, acc, certs, all_ok, any_chg):
+    return xao_opt_pattern_clauses(clauses, scrut, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, scrut_k, depth, acc, certs, all_ok, any_chg)
 
 # Actor messages may be any value including BigInts, and only receive allows an `:after` timeout clause.
-def xao_opt_recv_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, acc, certs, all_ok, any_chg):
-    return xao_opt_pattern_clauses(clauses, None, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, True, sym("num"), acc, certs, all_ok, any_chg)
+def xao_opt_recv_clauses(clauses, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int, acc, certs, all_ok, any_chg):
+    return xao_opt_pattern_clauses(clauses, None, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, True, sym("num"), depth, acc, certs, all_ok, any_chg)
 
 # Single-pass classification of a regular call's subexpressions:
 #   0 = no special/shadowed descendant AND no relevant law/const-fold op (skip completely!)
@@ -537,20 +552,29 @@ def xao_classify_expr_loop(stk, rel_ops, shadow, has_rel):
             else:
                 return 2
 
+# Depth-bounded bottom-up AST optimizer without root return-class exception.
+def xao_optimize_expr_rec_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int):
+    return xao_optimize_expr_rec_k_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, depth)
+
 # Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs.
 def xao_optimize_expr_rec(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset):
-    return xao_optimize_expr_rec_k(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None)
+    return xao_optimize_expr_rec_k_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, 0)
 
 # xao-optimize-expr-rec where root-k (nil or a declared return class) applies the root exception to expr itself only;
-# every nested call goes through xao-optimize-expr-rec, so no subexpression can narrow.
+# every nested call goes through xao-optimize-expr-rec-d, so no subexpression can narrow.
 def xao_optimize_expr_rec_k(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k):
-    if ((not pairp(expr)) or (not al_truthy(xao_proper_list_p(expr)))):
+    return xao_optimize_expr_rec_k_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k, 0)
+
+# Depth-bounded implementation of xao-optimize-expr-rec-k (leaves expressions past depth 256 verbatim without stack overflow).
+def xao_optimize_expr_rec_k_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k, depth: int):
+    if ((depth >= 256) or (not pairp(expr)) or (not al_truthy(xao_proper_list_p(expr)))):
         return (expr, None, True, None, None)
     else:
         hd = head(expr)
+        nd = al_wrap((depth + 1))
         if (not symbolp(hd)):
             iv1 = xao_drop_setq_iv(hd, has_setq, int_vars)
-            oargs, ok2, chg2, acerts = xao_opt_expr_list(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, None, None, True, None)
+            oargs, ok2, chg2, acerts = xao_opt_expr_list_d(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, iv1, has_setq, epset, nd, None, None, True, None)
             return ((cons(hd, oargs) if al_truthy(chg2) else expr), None, ok2, chg2, ([sym("opaque"), cons(None, acerts)] if al_truthy(chg2) else None))
         elif (al_eq(hd, sym("quote")) or
             al_eq(hd, sym("quasiquote")) or
@@ -558,46 +582,57 @@ def xao_optimize_expr_rec_k(expr, laws, max_iters, node_cap, impure_fns, shadow,
             al_eq(hd, sym("unquote-splicing"))):
             return (expr, None, True, None, None)
         elif ((al_eq(hd, sym("let")) or al_eq(hd, sym("par-let"))) and (xao_proper_list_len(expr) >= 3)):
-            return xao_opt_rec_let(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            return xao_opt_rec_let(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
         elif al_eq(hd, sym("pack-dyn")):
-            return xao_t18b_opt_pack(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            return xao_t18b_opt_pack_d(
+                expr,
+                laws,
+                max_iters,
+                node_cap,
+                impure_fns,
+                shadow,
+                int_vars,
+                has_setq,
+                epset,
+                nd
+            )
         elif al_eq(hd, sym("par-let")):
             return (expr, None, True, None, None)
         elif (al_eq(hd, sym("future")) and al_truthy(xao_list_len_eq_fast(expr, 2))):
-            obody, _fsteps, ok, chg, fpc = xao_optimize_expr_rec(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            obody, _fsteps, ok, chg, fpc = xao_optimize_expr_rec_d(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
             return (([sym("future"), obody] if al_truthy(chg) else expr), None, ok, chg, ([sym("opaque"), [fpc]] if al_truthy(chg) else None))
         elif al_eq(hd, sym("future")):
             return (expr, None, True, None, None)
         elif al_eq(hd, sym("->>")):
             return (expr, None, True, None, None)
         elif (al_eq(hd, sym("let*")) and (xao_proper_list_len(expr) >= 3)):
-            return xao_opt_rec_letstar(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            return xao_opt_rec_letstar(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
         elif al_eq(hd, sym("lambda")):
-            return xao_opt_rec_lambda(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            return xao_opt_rec_lambda(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
         elif (al_eq(hd, sym("mv-let")) or al_eq(hd, sym("bind"))):
             if (not ((xao_proper_list_len(expr) >= 4) and
                 al_truthy(xao_proper_list_p(head(tail(expr)))) and
                 al_truthy(xao_valid_typed_binders_with_p(head(tail(expr)), epset)))):
                 return (expr, None, True, None, None)
             else:
-                orhs, rsteps, ok1, chg1, rpc = xao_optimize_expr_rec(nth(2, expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+                orhs, rsteps, ok1, chg1, rpc = xao_optimize_expr_rec_d(nth(2, expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
                 bsh = xao_shadow_add_params(head(tail(expr)), shadow)
                 iv0 = xao_drop_setq_iv(nth(2, expr), has_setq, int_vars)
                 biv = xao_bind_update_mv_intvars(head(tail(expr)), nth(2, expr), shadow, int_vars, iv0, epset)
-                obody, ok2, chg2, bcerts = xao_opt_expr_list(tail(tail(tail(expr))), laws, max_iters, node_cap, impure_fns, bsh, biv, has_setq, epset, None, None, True, None)
+                obody, ok2, chg2, bcerts = xao_opt_expr_list_d(tail(tail(tail(expr))), laws, max_iters, node_cap, impure_fns, bsh, biv, has_setq, epset, nd, None, None, True, None)
                 anyc = (chg1 if al_truthy(chg1) else chg2)
                 return ((cons(hd, cons(head(tail(expr)), cons(orhs, obody))) if al_truthy(anyc) else expr), None, (ok2 if al_truthy(ok1) else None), anyc, ([sym("opaque"), cons(rpc, bcerts)] if al_truthy(anyc) else None))
         elif al_eq(hd, sym("cond")):
-            ocl, ok, chg, cpc = xao_opt_cond_clauses(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+            ocl, ok, chg, cpc = xao_opt_cond_clauses(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd, None, None, True, None)
             return ((cons(sym("cond"), ocl) if al_truthy(chg) else expr), None, ok, chg, (cpc if al_truthy(chg) else None))
         elif (al_eq(hd, sym("case")) and (xao_proper_list_len(expr) >= 2)):
-            oscrut, ssteps, ok1, chg1, spc = xao_optimize_expr_rec(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            oscrut, ssteps, ok1, chg1, spc = xao_optimize_expr_rec_d(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
             civ = xao_drop_setq_iv(head(tail(expr)), has_setq, int_vars)
-            ocl, ok2, chg2, cpc = xao_opt_case_clauses(tail(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, civ, has_setq, epset, None, None, True, None)
+            ocl, ok2, chg2, cpc = xao_opt_case_clauses(tail(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, civ, has_setq, epset, nd, None, None, True, None)
             anyc = (chg1 if al_truthy(chg1) else chg2)
             return ((cons(sym("case"), cons(oscrut, ocl)) if al_truthy(anyc) else expr), None, (ok2 if al_truthy(ok1) else None), anyc, ([sym("opaque"), [spc, cpc]] if al_truthy(anyc) else None))
         elif (al_eq(hd, sym("match")) and (xao_proper_list_len(expr) >= 2)):
-            oscrut, ssteps, ok1, chg1, spc = xao_optimize_expr_rec(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            oscrut, ssteps, ok1, chg1, spc = xao_optimize_expr_rec_d(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
             scrut_k = xao_scrutinee_pvar_kind_ctx(
                 head(tail(expr)),
                 xao_expr_may_be_non_int_ctx_p(head(tail(expr)), shadow, int_vars, epset),
@@ -606,14 +641,26 @@ def xao_optimize_expr_rec_k(expr, laws, max_iters, node_cap, impure_fns, shadow,
                 epset
             )
             iv0 = xao_drop_setq_iv(head(tail(expr)), has_setq, int_vars)
-            ocl, ok2, chg2, cpc = xao_opt_match_clauses(tail(tail(expr)), head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, scrut_k, None, None, True, None)
+            ocl, ok2, chg2, cpc = xao_opt_match_clauses(tail(tail(expr)), head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, scrut_k, nd, None, None, True, None)
             anyc = (chg1 if al_truthy(chg1) else chg2)
             return ((cons(sym("match"), cons(oscrut, ocl)) if al_truthy(anyc) else expr), None, (ok2 if al_truthy(ok1) else None), anyc, ([sym("opaque"), [spc, cpc]] if al_truthy(anyc) else None))
         elif (al_eq(hd, sym("recv-match")) and (xao_proper_list_len(expr) >= 1)):
-            ocl, ok, chg, cpc = xao_opt_recv_clauses(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+            ocl, ok, chg, cpc = xao_opt_recv_clauses(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd, None, None, True, None)
             return ((cons(sym("recv-match"), ocl) if al_truthy(chg) else expr), None, ok, chg, (cpc if al_truthy(chg) else None))
         elif (al_eq(hd, sym("if-some")) or al_eq(hd, sym("when-some"))):
-            return xao_t18_opt_some(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            return xao_t18_opt_some(
+                hd,
+                expr,
+                laws,
+                max_iters,
+                node_cap,
+                impure_fns,
+                shadow,
+                int_vars,
+                has_setq,
+                epset,
+                nd
+            )
         elif (al_eq(hd, sym("if-match")) or al_eq(hd, sym("when-match"))):
             return xao_t18_opt_ifmatch(
                 hd,
@@ -625,37 +672,38 @@ def xao_optimize_expr_rec_k(expr, laws, max_iters, node_cap, impure_fns, shadow,
                 shadow,
                 int_vars,
                 has_setq,
-                epset
+                epset,
+                nd
             )
         elif (al_eq(hd, sym("module")) or al_eq(hd, sym("import"))):
             return (expr, None, True, None, None)
         elif al_eq(hd, sym("while")):
             iv_w = xao_drop_setq_iv_list(tail(expr), has_setq, int_vars)
-            oargs, ok, chg, certs = xao_opt_expr_list(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, iv_w, has_setq, epset, None, None, True, None)
+            oargs, ok, chg, certs = xao_opt_expr_list_d(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, iv_w, has_setq, epset, nd, None, None, True, None)
             return ((cons(sym("while"), oargs) if al_truthy(chg) else expr), None, ok, chg, ([sym("opaque"), certs] if al_truthy(chg) else None))
         elif (al_eq(hd, sym("progn")) or
             al_eq(hd, sym("with-arena")) or
             al_eq(hd, sym("catch-return")) or
             al_eq(hd, sym("return-val"))):
-            oargs, ok, chg, certs = xao_opt_expr_list(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+            oargs, ok, chg, certs = xao_opt_expr_list_d(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd, None, None, True, None)
             return ((cons(hd, oargs) if al_truthy(chg) else expr), None, ok, chg, ([sym("opaque"), certs] if al_truthy(chg) else None))
         elif (al_eq(hd, sym("setq")) and al_truthy(xao_list_len_eq_fast(expr, 3))):
-            ov, vsteps, ok, chg, vpc = xao_optimize_expr_rec(nth(2, expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset)
+            ov, vsteps, ok, chg, vpc = xao_optimize_expr_rec_d(nth(2, expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd)
             return (([sym("setq"), head(tail(expr)), ov] if al_truthy(chg) else expr), None, ok, chg, ([sym("opaque"), [vpc]] if al_truthy(chg) else None))
         elif al_eq(hd, sym("defvar")):
             return (expr, None, True, None, None)
         elif (hd in shadow):
-            oargs0, ok, chg0, certs0 = xao_opt_expr_list(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+            oargs0, ok, chg0, certs0 = xao_opt_expr_list_d(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, nd, None, None, True, None)
             oargs = xao_keep_vec_tag(hd, tail(expr), oargs0)
             chg = (al_bool((not al_equal(oargs, tail(expr)))) if al_truthy(chg0) else None)
             certs = (certs0 if al_eq(oargs, oargs0) else cons(None, tail(certs0)))
             return ((cons(hd, oargs) if al_truthy(chg) else expr), None, ok, chg, ([sym("opaque"), certs] if al_truthy(chg) else None))
         else:
-            return xao_opt_rec_app(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k)
+            return xao_opt_rec_app(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k, nd)
 
-# xao-optimize-expr-rec-k arm for let/par-let: optimizes the bindings and then the body under the parallel
+# xao-optimize-expr-rec-k-d arm for let/par-let: optimizes the bindings and then the body under the parallel
 # binding envs, returning (values expr steps ok changed cert) with a let cert when the shape allows it.
-def xao_opt_rec_let(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset):
+def xao_opt_rec_let(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int):
     if (not (al_truthy(xao_proper_list_p(head(tail(expr)))) and
         al_truthy(xao_valid_let_binds_with_p(head(tail(expr)), None, epset)))):
         return (expr, None, True, None, None)
@@ -666,19 +714,19 @@ def xao_opt_rec_let(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int
             else None
         )
         iv0 = (int_vars if (muts is None) else xao_intvars_del_mut_syms(muts, int_vars))
-        obinds, ok1, chg1, bcerts = xao_opt_bindings(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, None, None, True, None)
+        obinds, ok1, chg1, bcerts = xao_opt_bindings(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, depth, None, None, True, None)
         bsh, biv0 = xao_let_update_envs_ctx(obinds, shadow, iv0, shadow, iv0, epset)
         biv = (biv0 if (muts is None) else xao_intvars_del_mut_syms(muts, biv0))
-        obody, ok2, chg2, body_certs = xao_opt_expr_list(tail(tail(expr)), laws, max_iters, node_cap, impure_fns, bsh, biv, has_setq, epset, None, None, True, None)
+        obody, ok2, chg2, body_certs = xao_opt_expr_list_d(tail(tail(expr)), laws, max_iters, node_cap, impure_fns, bsh, biv, has_setq, epset, depth, None, None, True, None)
         anyc = (chg1 if al_truthy(chg1) else chg2)
         pc = (None if (not al_truthy(anyc)) else ([sym("let"), bcerts, head(body_certs)] if (al_eq(hd, sym("let")) and
             al_truthy(xao_list_len_eq_fast(obody, 1)) and
             al_truthy(xao_valid_let_binds_with_p(head(tail(expr)), None, epset))) else [sym("opaque"), xao_append_fast(xao_bcerts_pcerts(bcerts, None), body_certs)]))
         return ((cons(hd, cons(obinds, obody)) if al_truthy(anyc) else expr), None, (ok2 if al_truthy(ok1) else None), anyc, pc)
 
-# xao-optimize-expr-rec-k arm for let*: optimizes the bindings sequentially and the body under the final
+# xao-optimize-expr-rec-k-d arm for let*: optimizes the bindings sequentially and the body under the final
 # envs, returning (values expr steps ok changed cert) with a let* cert when the shape allows it.
-def xao_opt_rec_letstar(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset):
+def xao_opt_rec_letstar(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int):
     if (not (al_truthy(xao_proper_list_p(head(tail(expr)))) and
         al_truthy(xao_valid_let_binds_with_p(head(tail(expr)), None, epset)))):
         return (expr, None, True, None, None)
@@ -689,19 +737,19 @@ def xao_opt_rec_letstar(expr, laws, max_iters, node_cap, impure_fns, shadow, int
             else None
         )
         iv0 = (int_vars if (muts is None) else xao_intvars_del_mut_syms(muts, int_vars))
-        obinds, bsh, biv, binfo = xao_opt_letstar_bindings(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, muts, None, None, True, None)
+        obinds, bsh, biv, binfo = xao_opt_letstar_bindings(head(tail(expr)), laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, muts, depth, None, None, True, None)
         ok1 = al_at(binfo, 0)
         chg1 = al_at(binfo, 1)
         bcerts = al_at(binfo, 2)
-        obody, ok2, chg2, body_certs = xao_opt_expr_list(tail(tail(expr)), laws, max_iters, node_cap, impure_fns, bsh, biv, has_setq, epset, None, None, True, None)
+        obody, ok2, chg2, body_certs = xao_opt_expr_list_d(tail(tail(expr)), laws, max_iters, node_cap, impure_fns, bsh, biv, has_setq, epset, depth, None, None, True, None)
         anyc = (chg1 if al_truthy(chg1) else chg2)
         pc = (None if (not al_truthy(anyc)) else ([sym("let*"), bcerts, head(body_certs)] if (al_truthy(xao_list_len_eq_fast(obody, 1)) and
             al_truthy(xao_valid_let_binds_with_p(head(tail(expr)), None, epset))) else [sym("opaque"), xao_append_fast(xao_bcerts_pcerts(bcerts, None), body_certs)]))
         return ((cons(sym("let*"), cons(obinds, obody)) if al_truthy(anyc) else expr), None, (ok2 if al_truthy(ok1) else None), anyc, pc)
 
-# xao-optimize-expr-rec-k arm for lambda: optimizes the body under the param-shadowed envs and never lets a
+# xao-optimize-expr-rec-k-d arm for lambda: optimizes the body under the param-shadowed envs and never lets a
 # rewritten first body form be re-read as a -> return annotation.
-def xao_opt_rec_lambda(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset):
+def xao_opt_rec_lambda(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int):
     lok, params, rpre, body = xao_split_lambda_parts_with(expr, epset)
     if (lok is None):
         return (expr, None, True, None, None)
@@ -709,7 +757,7 @@ def xao_opt_rec_lambda(expr, laws, max_iters, node_cap, impure_fns, shadow, int_
         psh = xao_shadow_add_params(params, shadow)
         piv0 = xao_intvars_update_binder_params_al(params, int_vars, xao_tctx_caller_aliases(epset))
         piv = xao_drop_setq_iv_list(body, has_setq, piv0)
-        obody0, ok, chg0, certs0 = xao_opt_expr_list(body, laws, max_iters, node_cap, impure_fns, psh, piv, has_setq, epset, None, None, True, None)
+        obody0, ok, chg0, certs0 = xao_opt_expr_list_d(body, laws, max_iters, node_cap, impure_fns, psh, piv, has_setq, epset, depth, None, None, True, None)
         hijack = (
             (
                 al_bool((rpre is None)) and
@@ -736,9 +784,9 @@ def xao_opt_rec_lambda(expr, laws, max_iters, node_cap, impure_fns, shadow, int_
         certs = ((cons(None, tail(certs0)) if al_truthy(chg) else None) if al_truthy(hijack) else certs0)
         return ((cons(sym("lambda"), cons(params, xao_append_fast(rpre, obody))) if al_truthy(chg) else expr), None, ok, chg, ([sym("opaque"), certs] if al_truthy(chg) else None))
 
-# xao-optimize-expr-rec-k arm for a regular call: classifies special descendants and relevant law ops, then
+# xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 # optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
-def xao_opt_rec_app(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k):
+def xao_opt_rec_app(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, root_k, depth: int):
     law_idx = xao_ensure_law_index(laws)
     lit_rules = al_at(law_idx, 2)
     rel_ops = al_at(law_idx, 3)
@@ -746,7 +794,7 @@ def xao_opt_rec_app(hd, expr, laws, max_iters, node_cap, impure_fns, shadow, int
     if (al_num_eq(cls, 0) and (lit_rules is None)):
         return (expr, None, True, None, None)
     elif al_num_eq(cls, 2):
-        oargs0, ok1, chg10, arg_certs0 = xao_opt_expr_list(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, True, None)
+        oargs0, ok1, chg10, arg_certs0 = xao_opt_expr_list_d(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, None, None, True, None)
         oargs = xao_keep_vec_tag(hd, tail(expr), oargs0)
         chg1 = (al_bool((not al_equal(oargs, tail(expr)))) if al_truthy(chg10) else None)
         arg_certs = (arg_certs0 if al_eq(oargs, oargs0) else cons(None, tail(arg_certs0)))

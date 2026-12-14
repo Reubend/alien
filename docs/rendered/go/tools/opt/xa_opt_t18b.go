@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 15 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 17 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -339,10 +339,10 @@ func xaoT18bDynTypes(args any) any {
 	}
 }
 
-// Rewrite literal map accesses in the receiver without traversing the static trait specification.
-func xaoT18bLitgetPack(e any, shadow any, intVars any, impureFns any) any {
+// Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec.
+func xaoT18bLitgetPackD(e any, shadow any, intVars any, impureFns any, depth int64) any {
 	if alTruthy(xaoListLenEq(e, 3)) {
-		out := xaoT15LgExpr(nth(2, e), shadow, intVars, impureFns)
+		out := xaoT15LgExprD(nth(2, e), shadow, intVars, impureFns, depth)
 		if (alTail(out) == 0) {
 			return alCons(e, 0)
 		} else {
@@ -353,10 +353,15 @@ func xaoT18bLitgetPack(e any, shadow any, intVars any, impureFns any) any {
 	}
 }
 
-// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-func xaoT18bOptPack(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) (any, any, any, any, any) {
+// Rewrite literal map accesses in the receiver without traversing the static trait specification.
+func xaoT18bLitgetPack(e any, shadow any, intVars any, impureFns any) any {
+	return xaoT18bLitgetPackD(e, shadow, intVars, impureFns, 0)
+}
+
+// Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
+func xaoT18bOptPackD(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64) (any, any, any, any, any) {
 	if alTruthy(xaoListLenEq(expr, 3)) {
-		value, _, ok, changed, _ := xaoOptimizeExprRec(
+		value, _, ok, changed, _ := xaoOptimizeExprRecD(
 	nth(2, expr),
 	laws,
 	maxIters,
@@ -366,10 +371,16 @@ func xaoT18bOptPack(expr any, laws any, maxIters any, nodeCap any, impureFns any
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 		return func() any { if alTruthy(changed) { return []any{alSym("pack-dyn"), alHead(alTail(expr)), value} }; return expr }(), nil, ok, changed, nil
 	} else {
 		return expr, nil, true, nil, nil
 	}
+}
+
+// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
+func xaoT18bOptPack(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) any {
+	return xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0)
 }
 

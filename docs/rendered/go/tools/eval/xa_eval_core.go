@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 210 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 216 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -13,7 +13,6 @@ type AlPair struct {
 
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
-func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
 	case []any, map[any]any:
@@ -1993,114 +1992,186 @@ func xaeSkipShebang(s string, n int64) int64 {
 	}
 }
 
-// Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors.
+// Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 // local
-func xaeInternVecLoop(v []any, i int64, n int64, m map[any]any, acc []any, chg bool) (any, any) {
-	if (i >= n) {
-		return func() any { if alTruthy(chg) { return alApply(vec, reverse(acc)) }; return v }(), m
+func xaeInternPushVecRaw(v []any, i int64, stk any) any {
+	if (i < 0) {
+		return stk
 	} else {
-		el := alAt(v, i)
-		nel, m1 := xaeInternAst(el, m)
-		return xaeInternVecLoop(
-			v,
-			alWrap((i + 1)),
-			n,
-			m1,
-			alCons(nel, acc),
-			alOr(chg, func() any { return (!(alEq(nel, el))) }),
-		)
+		return xaeInternPushVecRaw(v, alWrap((i - 1)), alCons(alAt(v, i), stk))
 	}
 }
 
-// Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes.
+// O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning.
 // local
-func xaeInternCopyPfx(xs any, n int64, acc any) any {
-	if (n <= 0) {
+func xaeInternNeedP(stk any) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		x := alHead(stk)
+		rest := alTail(stk)
+		if stringp(x) {
+			return true
+		} else if pairp(x) {
+			return xaeInternNeedP(alCons(alHead(x), alCons(alTail(x), rest)))
+		} else if (numberp(x) && (!alTruthy(xaeFix61p(x)))) {
+			return true
+		} else if vecp(x) {
+			return xaeInternNeedP(xaeInternPushVecRaw(x, alWrap((alLen(x) - 1)), rest))
+		} else {
+			return xaeInternNeedP(rest)
+		}
+	}
+}
+
+// Counts cons cells along the spine of a possibly improper list (O(1) stack).
+// local
+func xaeInternListLen(x any, n int64) int64 {
+	if pairp(x) {
+		return xaeInternListLen(alTail(x), alWrap((n + 1)))
+	} else {
+		return n
+	}
+}
+
+// Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack).
+// local
+func xaeInternListTail(x any) any {
+	if pairp(x) {
+		return xaeInternListTail(alTail(x))
+	} else {
+		return x
+	}
+}
+
+// Collects the spine elements of a possibly improper list in reverse order (O(1) stack).
+// local
+func xaeInternRevSpine(x any, acc any) any {
+	if pairp(x) {
+		return xaeInternRevSpine(alTail(x), alCons(alHead(x), acc))
+	} else {
 		return acc
-	} else {
-		return xaeInternCopyPfx(alTail(xs), alWrap((n - 1)), alCons(alHead(xs), acc))
 	}
 }
 
-// Finishes interning a list once an element has changed pointer identity, preserving dotted tails.
+// Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order.
 // local
-func xaeInternListChg(xs any, m map[any]any, acc any) any {
-	if pairp(xs) {
-		a := alHead(xs)
-		if (symbolp(a) || (a == nil) || alEq(a, true) || f64p(a) || (numberp(a) && alTruthy(xaeFix61p(a)))) {
-			return xaeInternListChg(alTail(xs), m, alCons(a, acc))
-		} else {
-			na, m1 := xaeInternAst(a, m)
-			return xaeInternListChg(alTail(xs), m1, alCons(na, acc))
-		}
-	} else if (xs == nil) {
-		return alValues(reverse(acc), m)
-	} else {
-		nt, m1 := xaeInternAst(xs, m)
-		return alValues(xaeInternRevAppend(acc, nt), m1)
-	}
-}
-
-// Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change.
-// local
-func xaeInternListScan(xs any, m map[any]any, orig any, n int64) any {
-	if pairp(xs) {
-		a := alHead(xs)
-		if (symbolp(a) || (a == nil) || alEq(a, true) || f64p(a) || (numberp(a) && alTruthy(xaeFix61p(a)))) {
-			return xaeInternListScan(alTail(xs), m, orig, alWrap((n + 1)))
-		} else {
-			na, m1 := xaeInternAst(a, m)
-			if alEq(na, a) {
-				return xaeInternListScan(alTail(xs), m1, orig, alWrap((n + 1)))
-			} else {
-				return xaeInternListChg(alTail(xs), m1, alCons(na, xaeInternCopyPfx(orig, n, nil)))
-			}
-		}
-	} else if (xs == nil) {
-		return alValues(orig, m)
-	} else {
-		nt, m1 := xaeInternAst(xs, m)
-		if alEq(nt, xs) {
-			return alValues(orig, m1)
-		} else {
-			return alValues(xaeInternRevAppend(xaeInternCopyPfx(orig, n, nil), nt), m1)
-		}
-	}
-}
-
-// Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists.
-// local
-func xaeInternRevAppend(rxs any, tl any) any {
+func xaeInternPushRev(rxs any, stk any) any {
 	if (rxs == nil) {
-		return tl
+		return stk
 	} else {
-		return xaeInternRevAppend(alTail(rxs), alCons(alHead(rxs), tl))
+		return xaeInternPushRev(alTail(rxs), alCons(alCons(0, alHead(rxs)), stk))
 	}
 }
 
-// Interns string and BigInt literals across a parsed AST in source order for eq parity.
+// Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order.
 // local
-func xaeInternAst(x any, m map[any]any) any {
-	if stringp(x) {
-		hit := alMapGetOr(m, x, nil)
-		if (hit == nil) {
-			return alValues(x, alPut(m, x, x))
-		} else {
-			return alValues(hit, m)
-		}
-	} else if pairp(x) {
-		return xaeInternListScan(x, m, x, 0)
-	} else if (numberp(x) && (!alTruthy(xaeFix61p(x)))) {
-		hit := alMapGetOr(m, x, nil)
-		if (hit == nil) {
-			return alValues(x, alPut(m, x, x))
-		} else {
-			return alValues(hit, m)
-		}
-	} else if vecp(x) {
-		return xaeInternVecLoop(x, 0, alLen(x), m, nil, nil)
+func xaeInternPushVec(v []any, i int64, stk any) any {
+	if (i < 0) {
+		return stk
 	} else {
-		return alValues(x, m)
+		return xaeInternPushVec(v, alWrap((i - 1)), alCons(alCons(0, alAt(v, i)), stk))
+	}
+}
+
+// Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`.
+// local
+func xaeInternPopN(n int64, vals any, acc any) any {
+	if (n <= 0) {
+		return alCons(acc, vals)
+	} else {
+		return xaeInternPopN(alWrap((n - 1)), alTail(vals), alCons(alHead(vals), acc))
+	}
+}
+
+// True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write).
+// local
+func xaeInternSameP(a any, b any) bool {
+	if alEq(a, b) {
+		return true
+	} else if (pairp(a) && pairp(b) && alEq(alHead(a), alHead(b))) {
+		return xaeInternSameP(alTail(a), alTail(b))
+	} else {
+		return nil
+	}
+}
+
+// True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack).
+// local
+func xaeInternVecSameP(xs any, v []any, i int64) bool {
+	if (xs == nil) {
+		return true
+	} else {
+		return (alEq(alHead(xs), alAt(v, i)) && alTruthy(xaeInternVecSameP(alTail(xs), v, alWrap((i + 1)))))
+	}
+}
+
+// O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing.
+// local
+func xaeInternLoop(stk any, vals any, m map[any]any) (any, any) {
+	if (stk == nil) {
+		return alHead(vals), m
+	} else {
+		fr := alHead(stk)
+		kind := alHead(fr)
+		x := alTail(fr)
+		rest := alTail(stk)
+		if (kind == 0) {
+			if (stringp(x) || (numberp(x) && (!alTruthy(xaeFix61p(x))))) {
+				hit := alMapGetOr(m, x, nil)
+				if (hit == nil) {
+					return xaeInternLoop(rest, alCons(x, vals), alPut(m, x, x))
+				} else {
+					return xaeInternLoop(rest, alCons(hit, vals), m)
+				}
+			} else if pairp(x) {
+				n := xaeInternListLen(x, 0)
+				tl := xaeInternListTail(x)
+				rxs := xaeInternRevSpine(x, nil)
+				st1 := func() any { if (tl == nil) { return alCons(alCons(1, alCons(n, x)), rest) }; return alCons(alCons(0, tl), alCons(alCons(2, alCons(n, x)), rest)) }()
+				return xaeInternLoop(xaeInternPushRev(rxs, st1), vals, m)
+			} else if vecp(x) {
+				n := alLen(x)
+				return xaeInternLoop(
+					xaeInternPushVec(x, alWrap((n - 1)), alCons(alCons(3, alCons(n, x)), rest)),
+					vals,
+					m,
+				)
+			} else {
+				return xaeInternLoop(rest, alCons(x, vals), m)
+			}
+		} else if (kind == 1) {
+			pr := xaeInternPopN(alHead(x), vals, nil)
+			return xaeInternLoop(
+				rest,
+				alCons(func() any { if alTruthy(xaeInternSameP(alHead(pr), alTail(x))) { return alTail(x) }; return alHead(pr) }(), alTail(pr)),
+				m,
+			)
+		} else if (kind == 2) {
+			pr := xaeInternPopN(alHead(x), alTail(vals), alHead(vals))
+			return xaeInternLoop(
+				rest,
+				alCons(func() any { if alTruthy(xaeInternSameP(alHead(pr), alTail(x))) { return alTail(x) }; return alHead(pr) }(), alTail(pr)),
+				m,
+			)
+		} else {
+			pr := xaeInternPopN(alHead(x), vals, nil)
+			return xaeInternLoop(
+				rest,
+				alCons(func() any { if alTruthy(xaeInternVecSameP(alHead(pr), alTail(x), 0)) { return alTail(x) }; return alApply(vec, alHead(pr)) }(), alTail(pr)),
+				m,
+			)
+		}
+	}
+}
+
+// Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack.
+// local
+func xaeInternAst(x any, m map[any]any) (any, any) {
+	if alTruthy(xaeInternNeedP([]any{x})) {
+		return xaeInternLoop([]any{alCons(0, x)}, nil, m)
+	} else {
+		return x, m
 	}
 }
 

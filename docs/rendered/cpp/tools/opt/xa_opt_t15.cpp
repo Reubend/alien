@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 81 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -465,7 +465,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xao_t15_param_names(auto ps, auto acc);
 [[nodiscard]] AlVal xao_t15_take(auto xs, int64_t n);
 [[nodiscard]] AlVal xao_t15_drop(auto xs, int64_t n);
-[[nodiscard]] AlVal xao_t15_lg_expr(auto e, auto shadow, auto int_vars, auto impure_fns);
+[[nodiscard]] AlVal xao_t15_lg_expr_d(auto e, auto shadow, auto int_vars, auto impure_fns, int64_t depth);
 [[nodiscard]] bool xao_t15_lg_opaque_head_p(auto h);
 
 /// Wave-T15 reserves every declared name that starts with a space: Alien `|...|` symbols can begin with one, and the
@@ -1439,23 +1439,37 @@ inline std::string al_string_downcase(std::string s) {
   return xao_intvars_del_syms(xao_t15_binder_names(e), int_vars);
 }
 
-/// Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
+/// Rewrite the forms of a list iteratively (O(1) stack across wide calls) under one shadow map and depth cap.
 // local
-[[nodiscard]] AlVal xao_t15_lg_list(auto xs, auto shadow, auto int_vars, auto impure_fns) {
+[[nodiscard]] AlVal xao_t15_lg_list_loop(auto xs, auto orig, auto shadow, auto int_vars, auto impure_fns, int64_t depth, auto acc, int64_t cnt) {
   if (!al_is_pair(xs)) {
-    return al_cons(xs, int64_t{0});
+    return al_cons(al_if((cnt == int64_t{0}), [&]() { return orig; }, [&]() { return al_reverse(acc); }), cnt);
   } else {
-    const auto a = xao_t15_lg_expr(al_head(xs), shadow, int_vars, impure_fns);
-    const auto d = xao_t15_lg_list(al_tail(xs), shadow, int_vars, impure_fns);
-    return al_cons(al_if(((al_tail(a) == int64_t{0}) && (al_tail(d) == int64_t{0})), [&]() { return xs; }, [&]() { return al_cons(al_head(a), al_head(d)); }), al_fx_add(al_tail(a), al_tail(d)));
+    const auto a = xao_t15_lg_expr_d(al_head(xs), shadow, int_vars, impure_fns, depth);
+    return xao_t15_lg_list_loop(
+      al_tail(xs),
+      orig,
+      shadow,
+      int_vars,
+      impure_fns,
+      depth,
+      al_cons(al_head(a), acc),
+      al_fx_add(cnt, al_tail(a))
+    );
   }
 }
 
-/// Rewrite the bodies of `match` clauses, each under its pattern's binders.
+/// Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
 // local
-[[nodiscard]] AlVal xao_t15_lg_clauses(auto cls, auto shadow, auto int_vars, auto impure_fns) {
+[[nodiscard]] AlVal xao_t15_lg_list(auto xs, auto shadow, auto int_vars, auto impure_fns, int64_t depth) {
+  return xao_t15_lg_list_loop(xs, xs, shadow, int_vars, impure_fns, depth, nullptr, int64_t{0});
+}
+
+/// Rewrite the bodies of `match` clauses iteratively (O(1) stack across wide match forms), each under its pattern's binders.
+// local
+[[nodiscard]] AlVal xao_t15_lg_clauses_loop(auto cls, auto orig, auto shadow, auto int_vars, auto impure_fns, int64_t depth, auto acc, int64_t cnt) {
   if (!al_is_pair(cls)) {
-    return al_cons(cls, int64_t{0});
+    return al_cons(al_if((cnt == int64_t{0}), [&]() { return orig; }, [&]() { return al_reverse(acc); }), cnt);
   } else {
     const auto cl = al_head(cls);
     const auto a = [&]() -> AlVal {
@@ -1464,24 +1478,48 @@ inline std::string al_string_downcase(std::string s) {
           al_tail(cl),
           xao_t15_pat_syms(al_head(cl), shadow),
           xao_intvars_del_syms(al_map_keys(xao_t15_pat_syms(al_head(cl), AlMap{})), int_vars),
-          impure_fns
+          impure_fns,
+          depth
         );
         return al_cons(al_if((al_tail(r) == int64_t{0}), [&]() { return cl; }, [&]() { return al_cons(al_head(cl), al_head(r)); }), al_tail(r));
       } else {
         return al_cons(cl, int64_t{0});
       }
     }();
-    const auto d = xao_t15_lg_clauses(al_tail(cls), shadow, int_vars, impure_fns);
-    return al_cons(al_if(((al_tail(a) == int64_t{0}) && (al_tail(d) == int64_t{0})), [&]() { return cls; }, [&]() { return al_cons(al_head(a), al_head(d)); }), al_fx_add(al_tail(a), al_tail(d)));
+    return xao_t15_lg_clauses_loop(
+      al_tail(cls),
+      orig,
+      shadow,
+      int_vars,
+      impure_fns,
+      depth,
+      al_cons(al_head(a), acc),
+      al_fx_add(cnt, al_tail(a))
+    );
   }
+}
+
+/// Rewrite the bodies of `match` clauses, each under its pattern's binders.
+// local
+[[nodiscard]] AlVal xao_t15_lg_clauses(auto cls, auto shadow, auto int_vars, auto impure_fns, int64_t depth) {
+  return xao_t15_lg_clauses_loop(
+    cls,
+    cls,
+    shadow,
+    int_vars,
+    impure_fns,
+    depth,
+    nullptr,
+    int64_t{0}
+  );
 }
 
 /// Rewrite a binding form whose binders (in `binder-part`) shadow names for the remaining subforms.
 // local
-[[nodiscard]] AlVal xao_t15_lg_binding(auto e, int64_t nskip, auto sh2, [[maybe_unused]] auto shadow, auto int_vars, auto impure_fns) {
+[[nodiscard]] AlVal xao_t15_lg_binding(auto e, int64_t nskip, auto sh2, [[maybe_unused]] auto shadow, auto int_vars, auto impure_fns, int64_t depth) {
   const auto head = xao_t15_take(e, nskip);
   const auto tailf = xao_t15_drop(e, nskip);
-  const auto r = xao_t15_lg_list(tailf, sh2, int_vars, impure_fns);
+  const auto r = xao_t15_lg_list(tailf, sh2, int_vars, impure_fns, depth);
   if (al_tail(r) == int64_t{0}) {
     return al_cons(e, int64_t{0});
   } else {
@@ -1509,16 +1547,16 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-/// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-/// Returns `(new-expr . count)`.
-[[nodiscard]] AlVal xao_t15_lg_expr(auto e, auto shadow, auto int_vars, auto impure_fns) {
-  if (!(al_is_pair(e) && al_truthy(xao_proper_list_p(e)))) {
+/// Depth-bounded literal-get rewriter (capped at depth 512 so hostile deep ASTs stay untouched without stack overflow).
+[[nodiscard]] AlVal xao_t15_lg_expr_d(auto e, auto shadow, auto int_vars, auto impure_fns, int64_t depth) {
+  if (depth >= int64_t{512}) {
+    return al_cons(e, int64_t{0});
+  } else if (!(al_is_pair(e) && al_truthy(xao_proper_list_p(e)))) {
     return al_cons(e, int64_t{0});
   } else if (!al_is_sym(al_head(e))) {
-    return xao_t15_lg_list(e, shadow, int_vars, impure_fns);
+    return xao_t15_lg_list(e, shadow, int_vars, impure_fns, al_fx_add(depth, int64_t{1}));
   } else if (al_eq(al_head(e), al_sym("pack-dyn"))) {
-    return xao_t18b_litget_pack(e, shadow, int_vars, impure_fns);
+    return xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, al_fx_add(depth, int64_t{1}));
   } else if (xao_t15_lg_opaque_head_p(al_head(e))) {
     return al_cons(e, int64_t{0});
   } else if (al_truthy(al_member(al_head(e), sexp(al_sym("let"), al_sym("let*"), al_sym("par-let"))))) {
@@ -1529,7 +1567,8 @@ inline std::string al_string_downcase(std::string s) {
         xao_t15_let_binders(al_head(al_tail(e)), shadow),
         shadow,
         xao_t15_form_iv(e, int_vars),
-        impure_fns
+        impure_fns,
+        al_fx_add(depth, int64_t{1})
       );
     } else {
       return al_cons(e, int64_t{0});
@@ -1542,7 +1581,8 @@ inline std::string al_string_downcase(std::string s) {
         xao_shadow_add_params(al_head(al_tail(e)), shadow),
         shadow,
         xao_t15_form_iv(e, int_vars),
-        impure_fns
+        impure_fns,
+        al_fx_add(depth, int64_t{1})
       );
     } else {
       return al_cons(e, int64_t{0});
@@ -1557,15 +1597,28 @@ inline std::string al_string_downcase(std::string s) {
         xao_shadow_add_params(al_head(al_tail(e)), shadow),
         shadow,
         xao_t15_form_iv(e, int_vars),
-        impure_fns
+        impure_fns,
+        al_fx_add(depth, int64_t{1})
       );
     } else {
       return al_cons(e, int64_t{0});
     }
   } else if (al_eq(al_head(e), al_sym("match"))) {
     if (al_is_pair(al_tail(e))) {
-      const auto s = xao_t15_lg_expr(al_head(al_tail(e)), shadow, int_vars, impure_fns);
-      const auto c = xao_t15_lg_clauses(al_tail(al_tail(e)), shadow, int_vars, impure_fns);
+      const auto s = xao_t15_lg_expr_d(
+        al_head(al_tail(e)),
+        shadow,
+        int_vars,
+        impure_fns,
+        al_fx_add(depth, int64_t{1})
+      );
+      const auto c = xao_t15_lg_clauses(
+        al_tail(al_tail(e)),
+        shadow,
+        int_vars,
+        impure_fns,
+        al_fx_add(depth, int64_t{1})
+      );
       if ((al_tail(s) == int64_t{0}) && (al_tail(c) == int64_t{0})) {
         return al_cons(e, int64_t{0});
       } else {
@@ -1575,7 +1628,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(e, int64_t{0});
     }
   } else if (al_has(shadow, al_head(e))) {
-    const auto r = xao_t15_lg_list(al_tail(e), shadow, int_vars, impure_fns);
+    const auto r = xao_t15_lg_list(al_tail(e), shadow, int_vars, impure_fns, al_fx_add(depth, int64_t{1}));
     if (al_tail(r) == int64_t{0}) {
       return al_cons(e, int64_t{0});
     } else {
@@ -1584,17 +1637,24 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto v = xao_t15_litget_step(e, shadow, int_vars, impure_fns);
     if (al_eq(v, al_sym("none"))) {
-      const auto r = xao_t15_lg_list(al_tail(e), shadow, int_vars, impure_fns);
+      const auto r = xao_t15_lg_list(al_tail(e), shadow, int_vars, impure_fns, al_fx_add(depth, int64_t{1}));
       if (al_tail(r) == int64_t{0}) {
         return al_cons(e, int64_t{0});
       } else {
         return al_cons(al_cons(al_head(e), al_head(r)), al_tail(r));
       }
     } else {
-      const auto r = xao_t15_lg_expr(v, shadow, int_vars, impure_fns);
+      const auto r = xao_t15_lg_expr_d(v, shadow, int_vars, impure_fns, al_fx_add(depth, int64_t{1}));
       return al_cons(al_head(r), al_fx_add(al_tail(r), int64_t{1}));
     }
   }
+}
+
+/// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
+/// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
+/// Returns `(new-expr . count)`.
+[[nodiscard]] AlVal xao_t15_lg_expr(auto e, auto shadow, auto int_vars, auto impure_fns) {
+  return xao_t15_lg_expr_d(e, shadow, int_vars, impure_fns, int64_t{0});
 }
 
 /// Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
@@ -1645,7 +1705,7 @@ inline std::string al_string_downcase(std::string s) {
   if (xao_t15_litget_shadowed_p(shadow)) {
     return al_cons(body, int64_t{0});
   } else {
-    return xao_t15_lg_list(body, shadow, int_vars, impure_fns);
+    return xao_t15_lg_list(body, shadow, int_vars, impure_fns, int64_t{0});
   }
 }
 

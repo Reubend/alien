@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 36 fns, 0 structs | 36 effectful]
+// [Alien pure view (cpp) | 38 fns, 0 structs | 37 effectful]
 // effects: sys-exec=3
 
 #include <any>
@@ -4386,6 +4386,36 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     )));
 }
 
+/// Builds a list of n copies of string s in O(1) stack for deep-quoted-AST parity tests.
+// local
+[[nodiscard]] std::vector<std::string> xae_test_rep_strs(std::string s, int64_t n, std::vector<std::string> acc) {
+  if (n <= int64_t{0}) {
+    return acc;
+  } else {
+    return xae_test_rep_strs(s, al_fx_sub(n, int64_t{1}), al_cons(s, acc));
+  }
+}
+
+/// Verifies O(1)-stack literal interning in xae-parse-lisp on 20k-deep quoted lists with and without strings/BigInts.
+// effects: (!io !fs !net !exec !actors !jit !try)
+[[nodiscard]] AlVal xae_parity_deep_quoted_intern() {
+  const auto op = al_string_join(xae_test_rep_strs("(", int64_t{20000}, {}), "");
+  const auto cl = al_string_join(xae_test_rep_strs(")", int64_t{20000}, {}), "");
+  const auto src_plain = al_cat("(def main () (pairp '", op, "1", cl, ")) (main)");
+  const auto src_lit = al_cat("(def main () (let ((x '", op, "(\"hi\" 11529215046068469760)", cl, "))", " (list (pairp x) (eq \"hi\" \"hi\") (eq 11529215046068469760 11529215046068469760)))) (main)");
+  return al_and(
+    xae_assert_run("deep-quoted-20k-no-stack-overflow", src_plain, true, xae_make_env()),
+    [&]() -> AlVal {
+      return xae_assert_run(
+        "deep-quoted-20k-intern-eq-parity",
+        src_lit,
+        al_list(true, true, true),
+        xae_make_env()
+      );
+    }
+  );
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // effects: (!io !fs !net !exec !actors !jit !try)
@@ -4403,39 +4433,44 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
                 xae_parity_malformed_dotted_forms(),
                 [&]() -> AlVal {
                   return al_and(
-                    xae_parity_t7_types_nullable_tuple_future(),
+                    xae_parity_deep_quoted_intern(),
                     [&]() -> AlVal {
                       return al_and(
-                        xae_parity_t7_types_effects(),
+                        xae_parity_t7_types_nullable_tuple_future(),
                         [&]() -> AlVal {
                           return al_and(
-                            xae_parity_t7_types_typed_binders(),
+                            xae_parity_t7_types_effects(),
                             [&]() -> AlVal {
                               return al_and(
-                                xae_parity_t7_types_typed_return_regressions(),
+                                xae_parity_t7_types_typed_binders(),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    xae_parity_t7_types_typed_representation_guards(),
+                                    xae_parity_t7_types_typed_return_regressions(),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        xae_parity_t7_types_raw_structs(),
+                                        xae_parity_t7_types_typed_representation_guards(),
                                         [&]() -> AlVal {
                                           return al_and(
-                                            xae_parity_t7_types_wave8_eval(),
+                                            xae_parity_t7_types_raw_structs(),
                                             [&]() -> AlVal {
                                               return al_and(
-                                                xae_parity_t7_types_wave8_review(),
+                                                xae_parity_t7_types_wave8_eval(),
                                                 [&]() -> AlVal {
                                                   return al_and(
-                                                    xae_parity_t7_types_unions_and_pids(),
+                                                    xae_parity_t7_types_wave8_review(),
                                                     [&]() -> AlVal {
                                                       return al_and(
-                                                        xae_parity_t7_types_typed_rest(),
+                                                        xae_parity_t7_types_unions_and_pids(),
                                                         [&]() -> AlVal {
                                                           return al_and(
-                                                            xae_parity_t7_types_effect_headers(),
+                                                            xae_parity_t7_types_typed_rest(),
                                                             [&]() -> AlVal {
-                                                              return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                              return al_and(
+                                                                xae_parity_t7_types_effect_headers(),
+                                                                [&]() -> AlVal {
+                                                                  return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                }
+                                                              );
                                                             }
                                                           );
                                                         }

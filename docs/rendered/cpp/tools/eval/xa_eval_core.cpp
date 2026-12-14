@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 210 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 216 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -653,8 +653,6 @@ using XaePred = std::function<bool(A)>;
 [[nodiscard]] XaeTaggedList xae_tok_atom(std::string s, int64_t idx, int64_t next, int64_t n, XaeTaggedList acc);
 [[nodiscard]] double xae_dot_marker();
 [[nodiscard]] std::vector<AlVal> xae_parse_loop(XaeTaggedList toks, std::vector<std::vector<AlVal>> stk, std::vector<int64_t> kstk, std::vector<std::vector<int64_t>> qstk);
-[[nodiscard]] AlVal xae_intern_rev_append(auto rxs, auto tl);
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_intern_ast(auto x, AlMap m);
 [[nodiscard]] AlVal xae_restore_val(std::vector<AlVal> sval, std::vector<AlVal> genv);
 
 /// Unforgeable marker tagging normal return values inside catch-return envelopes.
@@ -2531,127 +2529,193 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors.
+/// Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_intern_vec_loop(std::vector<AlVal> v, int64_t i, int64_t n, AlMap m, std::vector<AlVal> acc, bool chg) {
-  if (i >= n) {
-    return std::make_tuple(al_if(chg, [&]() { return al_vec_from_list(al_reverse(acc)); }, [&]() { return v; }), m);
+[[nodiscard]] AlVal xae_intern_push_vec_raw(std::vector<AlVal> v, int64_t i, auto stk) {
+  if (i < int64_t{0}) {
+    return stk;
   } else {
-    const auto el = al_at(v, i);
-    const auto [nel, m1] = xae_intern_ast(el, m);
-    return xae_intern_vec_loop(
+    return xae_intern_push_vec_raw(v, al_fx_sub(i, int64_t{1}), al_cons(al_at(v, i), stk));
+  }
+}
+
+/// O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning.
+// local
+[[nodiscard]] bool xae_intern_need_p(auto stk) {
+  if (al_is_null(stk)) {
+    return false;
+  } else {
+    const auto x = al_head(stk);
+    const auto rest = al_tail(stk);
+    if (al_is_str(x)) {
+      return true;
+    } else if (al_is_pair(x)) {
+      return xae_intern_need_p(al_cons(al_head(x), al_cons(al_tail(x), rest)));
+    } else if (al_is_int(x) && (!al_truthy(xae_fix61p(x)))) {
+      return true;
+    } else if (al_is_vec(x)) {
+      return xae_intern_need_p(xae_intern_push_vec_raw(x, al_fx_sub(al_len(x), int64_t{1}), rest));
+    } else {
+      return xae_intern_need_p(rest);
+    }
+  }
+}
+
+/// Counts cons cells along the spine of a possibly improper list (O(1) stack).
+// local
+[[nodiscard]] int64_t xae_intern_list_len(auto x, int64_t n) {
+  if (al_is_pair(x)) {
+    return xae_intern_list_len(al_tail(x), al_fx_add(n, int64_t{1}));
+  } else {
+    return n;
+  }
+}
+
+/// Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack).
+// local
+[[nodiscard]] AlVal xae_intern_list_tail(auto x) {
+  if (al_is_pair(x)) {
+    return xae_intern_list_tail(al_tail(x));
+  } else {
+    return x;
+  }
+}
+
+/// Collects the spine elements of a possibly improper list in reverse order (O(1) stack).
+// local
+[[nodiscard]] AlVal xae_intern_rev_spine(auto x, auto acc) {
+  if (al_is_pair(x)) {
+    return xae_intern_rev_spine(al_tail(x), al_cons(al_head(x), acc));
+  } else {
+    return acc;
+  }
+}
+
+/// Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order.
+// local
+[[nodiscard]] AlVal xae_intern_push_rev(auto rxs, auto stk) {
+  if (al_is_null(rxs)) {
+    return stk;
+  } else {
+    return xae_intern_push_rev(al_tail(rxs), al_cons(al_cons(int64_t{0}, al_head(rxs)), stk));
+  }
+}
+
+/// Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order.
+// local
+[[nodiscard]] AlVal xae_intern_push_vec(std::vector<AlVal> v, int64_t i, auto stk) {
+  if (i < int64_t{0}) {
+    return stk;
+  } else {
+    return xae_intern_push_vec(
       v,
-      al_fx_add(i, int64_t{1}),
-      n,
-      m1,
-      al_cons(nel, acc),
-      (chg || (!(al_eq(nel, el))))
+      al_fx_sub(i, int64_t{1}),
+      al_cons(al_cons(int64_t{0}, al_at(v, i)), stk)
     );
   }
 }
 
-/// Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes.
+/// Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`.
 // local
-[[nodiscard]] AlVal xae_intern_copy_pfx(auto xs, int64_t n, auto acc) {
+[[nodiscard]] AlVal xae_intern_pop_n(int64_t n, auto vals, auto acc) {
   if (n <= int64_t{0}) {
-    return acc;
+    return al_cons(acc, vals);
   } else {
-    return xae_intern_copy_pfx(al_tail(xs), al_fx_sub(n, int64_t{1}), al_cons(al_head(xs), acc));
+    return xae_intern_pop_n(al_fx_sub(n, int64_t{1}), al_tail(vals), al_cons(al_head(vals), acc));
   }
 }
 
-/// Finishes interning a list once an element has changed pointer identity, preserving dotted tails.
+/// True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write).
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_intern_list_chg(auto xs, AlMap m, auto acc) {
-  if (al_is_pair(xs)) {
-    const auto a = al_head(xs);
-    if (al_is_sym(a) ||
-      al_is_null(a) ||
-      al_eq(a, true) ||
-      al_is_f64(a) ||
-      (al_is_int(a) && al_truthy(xae_fix61p(a)))) {
-      return xae_intern_list_chg(al_tail(xs), m, al_cons(a, acc));
-    } else {
-      const auto [na, m1] = xae_intern_ast(a, m);
-      return xae_intern_list_chg(al_tail(xs), m1, al_cons(na, acc));
-    }
-  } else if (al_is_null(xs)) {
-    return std::make_tuple(al_reverse(acc), m);
+[[nodiscard]] bool xae_intern_same_p(auto a, auto b) {
+  if (al_eq(a, b)) {
+    return true;
+  } else if (al_is_pair(a) && al_is_pair(b) && al_eq(al_head(a), al_head(b))) {
+    return xae_intern_same_p(al_tail(a), al_tail(b));
   } else {
-    const auto [nt, m1] = xae_intern_ast(xs, m);
-    return std::make_tuple(xae_intern_rev_append(acc, nt), m1);
+    return false;
   }
 }
 
-/// Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change.
+/// True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack).
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_intern_list_scan(auto xs, AlMap m, auto orig, int64_t n) {
-  if (al_is_pair(xs)) {
-    const auto a = al_head(xs);
-    if (al_is_sym(a) ||
-      al_is_null(a) ||
-      al_eq(a, true) ||
-      al_is_f64(a) ||
-      (al_is_int(a) && al_truthy(xae_fix61p(a)))) {
-      return xae_intern_list_scan(al_tail(xs), m, orig, al_fx_add(n, int64_t{1}));
-    } else {
-      const auto [na, m1] = xae_intern_ast(a, m);
-      if (al_eq(na, a)) {
-        return xae_intern_list_scan(al_tail(xs), m1, orig, al_fx_add(n, int64_t{1}));
+[[nodiscard]] bool xae_intern_vec_same_p(auto xs, std::vector<AlVal> v, int64_t i) {
+  if (al_is_null(xs)) {
+    return true;
+  } else {
+    return (al_eq(al_head(xs), al_at(v, i)) &&
+      xae_intern_vec_same_p(al_tail(xs), v, al_fx_add(i, int64_t{1})));
+  }
+}
+
+/// O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xae_intern_loop(auto stk, auto vals, AlMap m) {
+  if (al_is_null(stk)) {
+    return std::make_tuple(al_head(vals), m);
+  } else {
+    const auto fr = al_head(stk);
+    const auto kind = al_head(fr);
+    const auto x = al_tail(fr);
+    const auto rest = al_tail(stk);
+    if (kind == int64_t{0}) {
+      if (al_is_str(x) || (al_is_int(x) && (!al_truthy(xae_fix61p(x))))) {
+        const auto hit = al_map_get_or(m, x, nullptr);
+        if (al_is_null(hit)) {
+          return xae_intern_loop(rest, al_cons(x, vals), al_put(m, x, x));
+        } else {
+          return xae_intern_loop(rest, al_cons(hit, vals), m);
+        }
+      } else if (al_is_pair(x)) {
+        const auto n = xae_intern_list_len(x, int64_t{0});
+        const auto tl = xae_intern_list_tail(x);
+        const auto rxs = xae_intern_rev_spine(x, nullptr);
+        const auto st1 = al_if(al_is_null(tl), [&]() { return al_cons(al_cons(int64_t{1}, al_cons(n, x)), rest); }, [&]() { return al_cons(al_cons(int64_t{0}, tl), al_cons(al_cons(int64_t{2}, al_cons(n, x)), rest)); });
+        return xae_intern_loop(xae_intern_push_rev(rxs, st1), vals, m);
+      } else if (al_is_vec(x)) {
+        const auto n = al_len(x);
+        return xae_intern_loop(
+          xae_intern_push_vec(
+            x,
+            al_fx_sub(n, int64_t{1}),
+            al_cons(al_cons(int64_t{3}, al_cons(n, x)), rest)
+          ),
+          vals,
+          m
+        );
       } else {
-        return xae_intern_list_chg(al_tail(xs), m1, al_cons(na, xae_intern_copy_pfx(orig, n, nullptr)));
+        return xae_intern_loop(rest, al_cons(x, vals), m);
       }
-    }
-  } else if (al_is_null(xs)) {
-    return std::make_tuple(orig, m);
-  } else {
-    const auto [nt, m1] = xae_intern_ast(xs, m);
-    if (al_eq(nt, xs)) {
-      return std::make_tuple(orig, m1);
+    } else if (kind == int64_t{1}) {
+      const auto pr = xae_intern_pop_n(al_head(x), vals, nullptr);
+      return xae_intern_loop(
+        rest,
+        al_cons(al_if(xae_intern_same_p(al_head(pr), al_tail(x)), [&]() { return al_tail(x); }, [&]() { return al_head(pr); }), al_tail(pr)),
+        m
+      );
+    } else if (kind == int64_t{2}) {
+      const auto pr = xae_intern_pop_n(al_head(x), al_tail(vals), al_head(vals));
+      return xae_intern_loop(
+        rest,
+        al_cons(al_if(xae_intern_same_p(al_head(pr), al_tail(x)), [&]() { return al_tail(x); }, [&]() { return al_head(pr); }), al_tail(pr)),
+        m
+      );
     } else {
-      return std::make_tuple(xae_intern_rev_append(xae_intern_copy_pfx(orig, n, nullptr), nt), m1);
+      const auto pr = xae_intern_pop_n(al_head(x), vals, nullptr);
+      return xae_intern_loop(
+        rest,
+        al_cons(al_if(xae_intern_vec_same_p(al_head(pr), al_tail(x), int64_t{0}), [&]() { return al_tail(x); }, [&]() { return al_vec_from_list(al_head(pr)); }), al_tail(pr)),
+        m
+      );
     }
   }
 }
 
-/// Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists.
-// local
-[[nodiscard]] AlVal xae_intern_rev_append(auto rxs, auto tl) {
-  if (al_is_null(rxs)) {
-    return tl;
-  } else {
-    return xae_intern_rev_append(al_tail(rxs), al_cons(al_head(rxs), tl));
-  }
-}
-
-/// Interns string and BigInt literals across a parsed AST in source order for eq parity.
+/// Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_intern_ast(auto x, AlMap m) {
-  if (al_is_str(x)) {
-    const auto hit = al_map_get_or(m, x, nullptr);
-    if (al_is_null(hit)) {
-      return std::make_tuple(x, al_put(m, x, x));
-    } else {
-      return std::make_tuple(hit, m);
-    }
-  } else if (al_is_pair(x)) {
-    return xae_intern_list_scan(x, m, x, int64_t{0});
-  } else if (al_is_int(x) && (!al_truthy(xae_fix61p(x)))) {
-    const auto hit = al_map_get_or(m, x, nullptr);
-    if (al_is_null(hit)) {
-      return std::make_tuple(x, al_put(m, x, x));
-    } else {
-      return std::make_tuple(hit, m);
-    }
-  } else if (al_is_vec(x)) {
-    return xae_intern_vec_loop(
-      al_narrow<std::vector<AlVal>>(x),
-      int64_t{0},
-      al_len(x),
-      m,
-      {},
-      false
-    );
+  if (xae_intern_need_p(al_list(x))) {
+    return xae_intern_loop(al_list(al_cons(int64_t{0}, x)), nullptr, m);
   } else {
     return std::make_tuple(x, m);
   }

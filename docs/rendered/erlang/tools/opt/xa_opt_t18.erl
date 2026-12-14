@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 36 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 37 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_t18_rec_pat_p/1, xao_t18_ty_pat_p/1, xao_t18_opt_kw_p/1, xao_t18_kw_sym_p/1, xao_t18_pun_sym/1, xao_t18_valid_var_sym_p/1, xao_t18_collect_rec_pat_vars/2, xao_t18_collect_pat_dflts/2, xao_t18_parse_some/2, xao_t18_parse_ifmatch/1, xao_t18_improper_push_pat/2, xao_t18_check_thread_pat/2, xao_t18_check_thread_some/2, xao_t18_check_thread_ifmatch/2, xao_t18_push_pat_dflts_sh/3, xao_t18_push_some_sh/4, xao_t18_push_ifmatch_sh/3, xao_t18_pat_walk_rec/4, xao_t18_pat_walk_ty/4, xao_t18_taint_push_pat_dflts/3, xao_t18_taint_push_some/5, xao_t18_taint_push_ifmatch/5, xao_t18_ni_push_some/5, xao_t18_ni_push_ifmatch/5, xao_t18_opt_pat/9, xao_t18_opt_some/10, xao_t18_opt_ifmatch/10, xao_t18_vstep_pat/9, xao_t18_vstep_some/10, xao_t18_vstep_ifmatch/10]).
+-export([xao_t18_rec_pat_p/1, xao_t18_ty_pat_p/1, xao_t18_opt_kw_p/1, xao_t18_kw_sym_p/1, xao_t18_pun_sym/1, xao_t18_valid_var_sym_p/1, xao_t18_collect_rec_pat_vars/2, xao_t18_collect_pat_dflts/2, xao_t18_parse_some/2, xao_t18_parse_ifmatch/1, xao_t18_improper_push_pat/2, xao_t18_check_thread_pat/2, xao_t18_check_thread_some/2, xao_t18_check_thread_ifmatch/2, xao_t18_push_pat_dflts_sh/3, xao_t18_push_some_sh/4, xao_t18_push_ifmatch_sh/3, xao_t18_pat_walk_rec/4, xao_t18_pat_walk_ty/4, xao_t18_taint_push_pat_dflts/3, xao_t18_taint_push_some/5, xao_t18_taint_push_ifmatch/5, xao_t18_ni_push_some/5, xao_t18_ni_push_ifmatch/5, xao_t18_opt_pat_d/10, xao_t18_opt_pat/9, xao_t18_opt_some/11, xao_t18_opt_ifmatch/11, xao_t18_vstep_pat/9, xao_t18_vstep_some/10, xao_t18_vstep_ifmatch/10]).
 
 %% True when `pat` is a `(record ...)` pattern form.
 % -spec xao_t18_rec_pat_p(any()) -> boolean().
@@ -512,21 +512,41 @@ xao_t18_ni_push_ifmatch(E, Sh, Iv, Tctx, Rem) ->
             [true | [al_vec([ThenE, Csh, Civ]) | al_cons(al_vec([ElseE, Sh, Iv0]), Rem)]]
     end.
 
-%% Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-%% `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-% -spec xao_t18_opt_pat(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any()) -> any().
-xao_t18_opt_pat(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
-    case (not ((is_list(Pat) andalso Pat =/= []) andalso
-        al_truthy(xao_proper_list_p(Pat)) andalso
-        al_truthy(xao_non_nil_sym_p(al_car(Pat))))) of
+%% Depth-bounded pattern default optimizer (capped at depth 256 so hostile deep patterns stay untouched without stack overflow).
+% -spec xao_t18_opt_pat_d(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), integer()) -> any().
+xao_t18_opt_pat_d(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Depth) ->
+    case (Depth >= 256) of
         true -> {values, Pat, true, nil, nil};
-        false -> case ((al_car(Pat) =:= quote) orelse (al_car(Pat) =:= '__xa_vec_lit')) of
+        false -> case (not ((is_list(Pat) andalso Pat =/= []) andalso
+            al_truthy(xao_proper_list_p(Pat)) andalso
+            al_truthy(xao_non_nil_sym_p(al_car(Pat))))) of
             true -> {values, Pat, true, nil, nil};
-            false -> case al_truthy(xao_t18_ty_pat_p(Pat)) of
-                true -> case (al_pairp(al_cdr(Pat)) andalso al_pairp(al_cdr(al_cdr(Pat)))) of
-                    true ->
-                        {values, Op, Ok, Chg, Certs} = xao_t18_opt_pat(
-                            al_car(al_cdr(Pat)),
+            false -> case ((al_car(Pat) =:= quote) orelse (al_car(Pat) =:= '__xa_vec_lit')) of
+                true -> {values, Pat, true, nil, nil};
+                false -> case al_truthy(xao_t18_ty_pat_p(Pat)) of
+                    true -> case (al_pairp(al_cdr(Pat)) andalso al_pairp(al_cdr(al_cdr(Pat)))) of
+                        true ->
+                            {values, Op, Ok, Chg, Certs} = xao_t18_opt_pat_d(
+                                al_car(al_cdr(Pat)),
+                                Laws,
+                                MaxIters,
+                                NodeCap,
+                                ImpureFns,
+                                Shadow,
+                                IntVars,
+                                HasSetq,
+                                Epset,
+                                al_wrap((Depth + 1))
+                            ),
+                            {values, case al_truthy(Chg) of
+    true -> [al_car(Pat) | al_cons(Op, al_cdr(al_cdr(Pat)))];
+    false -> Pat
+end, Ok, Chg, Certs};
+                        false -> {values, Pat, true, nil, nil}
+                    end;
+                    false -> case al_truthy(xao_t18_rec_pat_p(Pat)) of
+                        true -> {values, Oflds, Ok_1, Chg_1, Certs_1} = xao_t18_opt_rec_fields(
+                            al_cdr(Pat),
                             Laws,
                             MaxIters,
                             NodeCap,
@@ -534,62 +554,53 @@ xao_t18_opt_pat(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSet
                             Shadow,
                             IntVars,
                             HasSetq,
-                            Epset
+                            Epset,
+                            al_wrap((Depth + 1)),
+                            nil,
+                            nil,
+                            true,
+                            nil
                         ),
-                        {values, case al_truthy(Chg) of
-    true -> [al_car(Pat) | al_cons(Op, al_cdr(al_cdr(Pat)))];
-    false -> Pat
-end, Ok, Chg, Certs};
-                    false -> {values, Pat, true, nil, nil}
-                end;
-                false -> case al_truthy(xao_t18_rec_pat_p(Pat)) of
-                    true -> {values, Oflds, Ok_1, Chg_1, Certs_1} = xao_t18_opt_rec_fields(
-                        al_cdr(Pat),
-                        Laws,
-                        MaxIters,
-                        NodeCap,
-                        ImpureFns,
-                        Shadow,
-                        IntVars,
-                        HasSetq,
-                        Epset,
-                        nil,
-                        nil,
-                        true,
-                        nil
-                    ),
-                    {values, case al_truthy(Chg_1) of
+                        {values, case al_truthy(Chg_1) of
     true -> al_cons(al_car(Pat), Oflds);
     false -> Pat
 end, Ok_1, Chg_1, Certs_1};
-                    false -> {values, Osubs, Ok_2, Chg_2, Certs_2} = xao_t18_opt_pat_list(
-                        al_cdr(Pat),
-                        Laws,
-                        MaxIters,
-                        NodeCap,
-                        ImpureFns,
-                        Shadow,
-                        IntVars,
-                        HasSetq,
-                        Epset,
-                        nil,
-                        nil,
-                        true,
-                        nil
-                    ),
-                    {values, case al_truthy(Chg_2) of
+                        false -> {values, Osubs, Ok_2, Chg_2, Certs_2} = xao_t18_opt_pat_list(
+                            al_cdr(Pat),
+                            Laws,
+                            MaxIters,
+                            NodeCap,
+                            ImpureFns,
+                            Shadow,
+                            IntVars,
+                            HasSetq,
+                            Epset,
+                            al_wrap((Depth + 1)),
+                            nil,
+                            nil,
+                            true,
+                            nil
+                        ),
+                        {values, case al_truthy(Chg_2) of
     true -> al_cons(al_car(Pat), Osubs);
     false -> Pat
 end, Ok_2, Chg_2, Certs_2}
+                    end
                 end
             end
         end
     end.
 
+%% Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
+%% `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
+% -spec xao_t18_opt_pat(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any()) -> any().
+xao_t18_opt_pat(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
+    xao_t18_opt_pat_d(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, 0).
+
 %% Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 % local
-% -spec xao_t18_opt_rec_fields(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), any(), any(), boolean(), boolean()) -> any().
-xao_t18_opt_rec_fields(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Acc, Certs, AllOk, AnyChg) ->
+% -spec xao_t18_opt_rec_fields(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), integer(), any(), any(), boolean(), boolean()) -> any().
+xao_t18_opt_rec_fields(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Depth, Acc, Certs, AllOk, AnyChg) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> {values, lists:reverse(Acc), AllOk, AnyChg, Certs};
         false ->
@@ -598,7 +609,7 @@ xao_t18_opt_rec_fields(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, 
                 true ->
                     N = xao_proper_list_len(El),
                     case ((N =:= 2) andalso (not al_truthy(xao_t18_opt_kw_p(al_car(al_cdr(El)))))) of
-                        true -> {values, Op, Ok1, Chg1, Cs1} = xao_t18_opt_pat(
+                        true -> {values, Op, Ok1, Chg1, Cs1} = xao_t18_opt_pat_d(
                             al_car(al_cdr(El)),
                             Laws,
                             MaxIters,
@@ -607,20 +618,32 @@ xao_t18_opt_rec_fields(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, 
                             Shadow,
                             IntVars,
                             HasSetq,
-                            Epset
+                            Epset,
+                            Depth
                         ),
                         {values, case al_truthy(Chg1) of
     true -> [al_car(El), Op];
     false -> El
 end, Ok1, Chg1, Cs1};
                         false -> case ((N =:= 3) andalso al_truthy(xao_t18_opt_kw_p(al_car(al_cdr(El))))) of
-                            true -> {values, Op_1, Ok1_1, Chg1_1, Cs1_1} = xao_t18_opt_pat(al_nth(2, El), Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset),
+                            true -> {values, Op_1, Ok1_1, Chg1_1, Cs1_1} = xao_t18_opt_pat_d(
+                                al_nth(2, El),
+                                Laws,
+                                MaxIters,
+                                NodeCap,
+                                ImpureFns,
+                                Shadow,
+                                IntVars,
+                                HasSetq,
+                                Epset,
+                                Depth
+                            ),
                             {values, case al_truthy(Chg1_1) of
     true -> [al_car(El), al_car(al_cdr(El)), Op_1];
     false -> El
 end, Ok1_1, Chg1_1, Cs1_1};
                             false -> case ((N =:= 4) andalso al_truthy(xao_t18_opt_kw_p(al_car(al_cdr(El))))) of
-                                true -> {values, Od, _Ds, Ok1_2, Chg1_2, Pc1} = xao_optimize_expr_rec(
+                                true -> {values, Od, _Ds, Ok1_2, Chg1_2, Pc1} = xao_optimize_expr_rec_d(
                                     al_nth(3, El),
                                     Laws,
                                     MaxIters,
@@ -629,7 +652,8 @@ end, Ok1_1, Chg1_1, Cs1_1};
                                     Shadow,
                                     IntVars,
                                     HasSetq,
-                                    Epset
+                                    Epset,
+                                    Depth
                                 ),
                                 {values, case al_truthy(Chg1_2) of
     true -> [al_car(El), al_car(al_cdr(El)), al_nth(2, El), Od];
@@ -654,6 +678,7 @@ end};
                 IntVars,
                 HasSetq,
                 Epset,
+                Depth,
                 al_cons(Nel, Acc),
                 xao_append_fast(Lcerts, Certs),
                 case al_truthy(AllOk) of true -> Ok; false -> nil end,
@@ -661,14 +686,25 @@ end};
             )
     end.
 
-%% Helper mapping `xao-t18-opt-pat` across sub-patterns of a compound pattern.
+%% Helper mapping `xao-t18-opt-pat-d` across sub-patterns of a compound pattern.
 % local
-% -spec xao_t18_opt_pat_list(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), any(), any(), boolean(), boolean()) -> any().
-xao_t18_opt_pat_list(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Acc, Certs, AllOk, AnyChg) ->
+% -spec xao_t18_opt_pat_list(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), integer(), any(), any(), boolean(), boolean()) -> any().
+xao_t18_opt_pat_list(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Depth, Acc, Certs, AllOk, AnyChg) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> {values, lists:reverse(Acc), AllOk, AnyChg, Certs};
         false ->
-            {values, Op, Ok, Chg, Lcerts} = xao_t18_opt_pat(al_car(Xs), Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset),
+            {values, Op, Ok, Chg, Lcerts} = xao_t18_opt_pat_d(
+                al_car(Xs),
+                Laws,
+                MaxIters,
+                NodeCap,
+                ImpureFns,
+                Shadow,
+                IntVars,
+                HasSetq,
+                Epset,
+                Depth
+            ),
             xao_t18_opt_pat_list(
                 al_cdr(Xs),
                 Laws,
@@ -679,6 +715,7 @@ xao_t18_opt_pat_list(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, Ha
                 IntVars,
                 HasSetq,
                 Epset,
+                Depth,
                 al_cons(Op, Acc),
                 xao_append_fast(Lcerts, Certs),
                 case al_truthy(AllOk) of true -> Ok; false -> nil end,
@@ -687,8 +724,8 @@ xao_t18_opt_pat_list(Xs, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, Ha
     end.
 
 %% Optimizes `(if-some bnds then [else])` or `(when-some bnds body ...)` with sequential binder scoping.
-% -spec xao_t18_opt_some(any(), any(), any(), integer(), integer(), any(), any(), any(), boolean(), any()) -> any().
-xao_t18_opt_some(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
+% -spec xao_t18_opt_some(any(), any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), integer()) -> any().
+xao_t18_opt_some(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Depth) ->
     Sp = xao_t18_parse_some(Expr, Epset),
     case (Sp =:= nil orelse Sp =:= []) of
         true -> {values, Expr, nil, true, nil, nil};
@@ -721,6 +758,7 @@ xao_t18_opt_some(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, 
                 HasSetq,
                 Epset,
                 Muts,
+                Depth,
                 nil,
                 nil,
                 true,
@@ -729,7 +767,7 @@ xao_t18_opt_some(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, 
             Ok1 = al_at(Binfo, 0),
             Chg1 = al_at(Binfo, 1),
             Bcerts = al_at(Binfo, 2),
-            {values, Obody, Ok2, Chg2, BodyCerts} = xao_opt_expr_list(
+            {values, Obody, Ok2, Chg2, BodyCerts} = xao_opt_expr_list_d(
                 Body,
                 Laws,
                 MaxIters,
@@ -739,6 +777,7 @@ xao_t18_opt_some(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, 
                 Biv,
                 HasSetq,
                 Epset,
+                Depth,
                 nil,
                 nil,
                 true,
@@ -746,7 +785,18 @@ xao_t18_opt_some(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, 
             ),
             {values, Oelse, Ok3, Chg3, Ecert} = case al_truthy(HasElse) of
                 true ->
-                    {values, Oe, _Es, Okc, Chgc, Epc} = xao_optimize_expr_rec(ElseE, Laws, MaxIters, NodeCap, ImpureFns, Shadow, Iv0, HasSetq, Epset),
+                    {values, Oe, _Es, Okc, Chgc, Epc} = xao_optimize_expr_rec_d(
+                        ElseE,
+                        Laws,
+                        MaxIters,
+                        NodeCap,
+                        ImpureFns,
+                        Shadow,
+                        Iv0,
+                        HasSetq,
+                        Epset,
+                        Depth
+                    ),
                     {values, Oe, Okc, Chgc, [Epc]};
                 false -> {values, nil, true, nil, nil}
             end,
@@ -779,8 +829,8 @@ end}
     end.
 
 %% Optimizes `(if-match pat e then [else])` or `(when-match pat e body ...)` with pattern scoping over then/body only.
-% -spec xao_t18_opt_ifmatch(any(), any(), any(), integer(), integer(), any(), any(), any(), boolean(), any()) -> any().
-xao_t18_opt_ifmatch(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
+% -spec xao_t18_opt_ifmatch(any(), any(), any(), integer(), integer(), any(), any(), any(), boolean(), any(), integer()) -> any().
+xao_t18_opt_ifmatch(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Depth) ->
     Sp = xao_t18_parse_ifmatch(Expr),
     case (Sp =:= nil orelse Sp =:= []) of
         true -> {values, Expr, nil, true, nil, nil};
@@ -790,7 +840,18 @@ xao_t18_opt_ifmatch(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVar
             Body = al_at(Sp, 2),
             HasElse = al_at(Sp, 3),
             ElseE = al_at(Sp, 4),
-            {values, Oscrut, _Ss, Ok0, Chg0, Spc} = xao_optimize_expr_rec(Scrut, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset),
+            {values, Oscrut, _Ss, Ok0, Chg0, Spc} = xao_optimize_expr_rec_d(
+                Scrut,
+                Laws,
+                MaxIters,
+                NodeCap,
+                ImpureFns,
+                Shadow,
+                IntVars,
+                HasSetq,
+                Epset,
+                Depth
+            ),
             ScrutK = xao_scrutinee_pvar_kind_ctx(
                 Scrut,
                 xao_expr_may_be_non_int_ctx_p(Scrut, Shadow, IntVars, Epset),
@@ -799,12 +860,12 @@ xao_t18_opt_ifmatch(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVar
                 Epset
             ),
             Iv0 = xao_drop_setq_iv(Scrut, HasSetq, IntVars),
-            {values, Opat, Ok1, Chg1, Pcerts} = xao_t18_opt_pat(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, Iv0, HasSetq, Epset),
+            {values, Opat, Ok1, Chg1, Pcerts} = xao_t18_opt_pat_d(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, Iv0, HasSetq, Epset, Depth),
             Iv1 = xao_drop_setq_iv_list(xao_t18_collect_pat_dflts(Pat, nil), HasSetq, Iv0),
             Pvars = xao_collect_match_pat_vars(Pat, nil),
             Csh = xao_shadow_add_syms(Pvars, Shadow),
             Civ = xao_match_clause_iv(Pat, Scrut, ScrutK, Shadow, Iv1, Epset),
-            {values, Obody, Ok2, Chg2, Bcerts} = xao_opt_expr_list(
+            {values, Obody, Ok2, Chg2, Bcerts} = xao_opt_expr_list_d(
                 Body,
                 Laws,
                 MaxIters,
@@ -814,6 +875,7 @@ xao_t18_opt_ifmatch(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVar
                 Civ,
                 HasSetq,
                 Epset,
+                Depth,
                 nil,
                 nil,
                 true,
@@ -821,7 +883,18 @@ xao_t18_opt_ifmatch(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVar
             ),
             {values, Oelse, Ok3, Chg3, Ecert} = case al_truthy(HasElse) of
                 true ->
-                    {values, Oe, _Es, Okc, Chgc, Epc} = xao_optimize_expr_rec(ElseE, Laws, MaxIters, NodeCap, ImpureFns, Shadow, Iv0, HasSetq, Epset),
+                    {values, Oe, _Es, Okc, Chgc, Epc} = xao_optimize_expr_rec_d(
+                        ElseE,
+                        Laws,
+                        MaxIters,
+                        NodeCap,
+                        ImpureFns,
+                        Shadow,
+                        Iv0,
+                        HasSetq,
+                        Epset,
+                        Depth
+                    ),
                     {values, Oe, Okc, Chgc, [Epc]};
                 false -> {values, nil, true, nil, nil}
             end,
@@ -1134,6 +1207,9 @@ xao_t18_vstep_ifmatch(Hd, From, To, RuleName, Dir, LawMap, ImpureFns, Shadow, In
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
+
+al_wrap(X) when is_integer(X) ->
+    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
 
 al_vec(Xs) -> {al_vec, Xs}.
 

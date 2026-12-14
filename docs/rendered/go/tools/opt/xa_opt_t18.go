@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 37 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -57,6 +57,7 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
+func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -640,16 +641,17 @@ func xaoT18NiPushIfmatch(e any, sh any, iv any, tctx any, rem any) any {
 	}
 }
 
-// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any) any {
-	if (!(pairp(pat) && alTruthy(xaoProperListP(pat)) && alTruthy(xaoNonNilSymP(alHead(pat))))) {
+// Depth-bounded pattern default optimizer (capped at depth 256 so hostile deep patterns stay untouched without stack overflow).
+func xaoT18OptPatD(pat any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, depth int64) any {
+	if (depth >= 256) {
+		return alValues(pat, true, nil, nil)
+	} else if (!(pairp(pat) && alTruthy(xaoProperListP(pat)) && alTruthy(xaoNonNilSymP(alHead(pat))))) {
 		return alValues(pat, true, nil, nil)
 	} else if (alEq(alHead(pat), alSym("quote")) || alEq(alHead(pat), alSym("__xa_vec_lit"))) {
 		return alValues(pat, true, nil, nil)
 	} else if alTruthy(xaoT18TyPatP(pat)) {
 		if (pairp(alTail(pat)) && pairp(alTail(alTail(pat)))) {
-			op, ok, chg, certs := xaoT18OptPat(
+			op, ok, chg, certs := xaoT18OptPatD(
 	alHead(alTail(pat)),
 	laws,
 	maxIters,
@@ -659,6 +661,7 @@ func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns an
 	intVars,
 	hasSetq,
 	epset,
+	alWrap((depth + 1)),
 )
 			return alValues(func() any { if alTruthy(chg) { return alCons(alHead(pat), alCons(op, alTail(alTail(pat)))) }; return pat }(), ok, chg, certs)
 		} else {
@@ -675,6 +678,7 @@ func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns an
 	intVars,
 	hasSetq,
 	epset,
+	alWrap((depth + 1)),
 	nil,
 	nil,
 	true,
@@ -692,6 +696,7 @@ func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns an
 	intVars,
 	hasSetq,
 	epset,
+	alWrap((depth + 1)),
 	nil,
 	nil,
 	true,
@@ -701,9 +706,15 @@ func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns an
 	}
 }
 
+// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
+// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
+func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any) any {
+	return xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0)
+}
+
 // Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 // local
-func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, acc any, certs any, allOk bool, anyChg bool) (any, any, any, any) {
+func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, depth int64, acc any, certs any, allOk bool, anyChg bool) (any, any, any, any) {
 	if (xs == nil) {
 		return reverse(acc), allOk, anyChg, certs
 	} else {
@@ -712,7 +723,7 @@ func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureF
 	if (pairp(el) && alTruthy(xaoProperListP(el))) {
 		n := xaoProperListLen(el)
 		if ((n == 2) && (!alTruthy(xaoT18OptKwP(alHead(alTail(el)))))) {
-			op, ok1, chg1, cs1 := xaoT18OptPat(
+			op, ok1, chg1, cs1 := xaoT18OptPatD(
 	alHead(alTail(el)),
 	laws,
 	maxIters,
@@ -722,13 +733,25 @@ func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureF
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 			return alValues(func() any { if alTruthy(chg1) { return []any{alHead(el), op} }; return el }(), ok1, chg1, cs1)
 		} else if ((n == 3) && alTruthy(xaoT18OptKwP(alHead(alTail(el))))) {
-			op, ok1, chg1, cs1 := xaoT18OptPat(nth(2, el), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			op, ok1, chg1, cs1 := xaoT18OptPatD(
+	nth(2, el),
+	laws,
+	maxIters,
+	nodeCap,
+	impureFns,
+	shadow,
+	intVars,
+	hasSetq,
+	epset,
+	depth,
+)
 			return alValues(func() any { if alTruthy(chg1) { return []any{alHead(el), alHead(alTail(el)), op} }; return el }(), ok1, chg1, cs1)
 		} else if ((n == 4) && alTruthy(xaoT18OptKwP(alHead(alTail(el))))) {
-			od, _, ok1, chg1, pc1 := xaoOptimizeExprRec(
+			od, _, ok1, chg1, pc1 := xaoOptimizeExprRecD(
 	nth(3, el),
 	laws,
 	maxIters,
@@ -738,6 +761,7 @@ func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureF
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 			return alValues(func() any { if alTruthy(chg1) { return []any{alHead(el), alHead(alTail(el)), nth(2, el), od} }; return el }(), ok1, chg1, func() any { if alTruthy(chg1) { return []any{pc1} }; return nil }())
 		} else {
@@ -757,6 +781,7 @@ func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureF
 			intVars,
 			hasSetq,
 			epset,
+			depth,
 			alCons(nel, acc),
 			xaoAppendFast(lcerts, certs),
 			alAnd(allOk, func() any { return ok }),
@@ -765,13 +790,24 @@ func xaoT18OptRecFields(xs any, laws any, maxIters int64, nodeCap int64, impureF
 	}
 }
 
-// Helper mapping `xao-t18-opt-pat` across sub-patterns of a compound pattern.
+// Helper mapping `xao-t18-opt-pat-d` across sub-patterns of a compound pattern.
 // local
-func xaoT18OptPatList(xs any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, acc any, certs any, allOk bool, anyChg bool) (any, any, any, any) {
+func xaoT18OptPatList(xs any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, depth int64, acc any, certs any, allOk bool, anyChg bool) (any, any, any, any) {
 	if (xs == nil) {
 		return reverse(acc), allOk, anyChg, certs
 	} else {
-		op, ok, chg, lcerts := xaoT18OptPat(alHead(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+		op, ok, chg, lcerts := xaoT18OptPatD(
+	alHead(xs),
+	laws,
+	maxIters,
+	nodeCap,
+	impureFns,
+	shadow,
+	intVars,
+	hasSetq,
+	epset,
+	depth,
+)
 		return xaoT18OptPatList(
 			alTail(xs),
 			laws,
@@ -782,6 +818,7 @@ func xaoT18OptPatList(xs any, laws any, maxIters int64, nodeCap int64, impureFns
 			intVars,
 			hasSetq,
 			epset,
+			depth,
 			alCons(op, acc),
 			xaoAppendFast(lcerts, certs),
 			alAnd(allOk, func() any { return ok }),
@@ -791,7 +828,7 @@ func xaoT18OptPatList(xs any, laws any, maxIters int64, nodeCap int64, impureFns
 }
 
 // Optimizes `(if-some bnds then [else])` or `(when-some bnds body ...)` with sequential binder scoping.
-func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any) (any, any, any, any, any) {
+func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, depth int64) (any, any, any, any, any) {
 	sp := xaoT18ParseSome(expr, epset)
 	if (sp == nil) {
 		return expr, nil, true, nil, nil
@@ -815,6 +852,7 @@ func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, im
 	hasSetq,
 	epset,
 	muts,
+	depth,
 	nil,
 	nil,
 	true,
@@ -823,7 +861,7 @@ func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, im
 		ok1 := alAt(binfo, 0)
 		chg1 := alAt(binfo, 1)
 		bcerts := alAt(binfo, 2)
-		obody, ok2, chg2, bodyCerts := xaoOptExprList(
+		obody, ok2, chg2, bodyCerts := xaoOptExprListD(
 	body,
 	laws,
 	maxIters,
@@ -833,6 +871,7 @@ func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, im
 	biv,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -840,7 +879,18 @@ func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, im
 )
 		oelse, ok3, chg3, ecert := func() any {
 	if alTruthy(hasElse) {
-		oe, _, okc, chgc, epc := xaoOptimizeExprRec(elseE, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset)
+		oe, _, okc, chgc, epc := xaoOptimizeExprRecD(
+	elseE,
+	laws,
+	maxIters,
+	nodeCap,
+	impureFns,
+	shadow,
+	iv0,
+	hasSetq,
+	epset,
+	depth,
+)
 		return alValues(oe, okc, chgc, []any{epc})
 	} else {
 		return alValues(nil, true, nil, nil)
@@ -856,7 +906,7 @@ func xaoT18OptSome(hd any, expr any, laws any, maxIters int64, nodeCap int64, im
 }
 
 // Optimizes `(if-match pat e then [else])` or `(when-match pat e body ...)` with pattern scoping over then/body only.
-func xaoT18OptIfmatch(hd any, expr any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any) (any, any, any, any, any) {
+func xaoT18OptIfmatch(hd any, expr any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, depth int64) (any, any, any, any, any) {
 	sp := xaoT18ParseIfmatch(expr)
 	if (sp == nil) {
 		return expr, nil, true, nil, nil
@@ -866,7 +916,18 @@ func xaoT18OptIfmatch(hd any, expr any, laws any, maxIters int64, nodeCap int64,
 		body := alAt(sp, 2)
 		hasElse := alAt(sp, 3)
 		elseE := alAt(sp, 4)
-		oscrut, _, ok0, chg0, spc := xaoOptimizeExprRec(scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+		oscrut, _, ok0, chg0, spc := xaoOptimizeExprRecD(
+	scrut,
+	laws,
+	maxIters,
+	nodeCap,
+	impureFns,
+	shadow,
+	intVars,
+	hasSetq,
+	epset,
+	depth,
+)
 		scrutK := xaoScrutineePvarKindCtx(
 			scrut,
 			xaoExprMayBeNonIntCtxP(scrut, shadow, intVars, epset),
@@ -875,12 +936,12 @@ func xaoT18OptIfmatch(hd any, expr any, laws any, maxIters int64, nodeCap int64,
 			epset,
 		)
 		iv0 := xaoDropSetqIv(scrut, hasSetq, intVars)
-		opat, ok1, chg1, pcerts := xaoT18OptPat(pat, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset)
+		opat, ok1, chg1, pcerts := xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, depth)
 		iv1 := xaoDropSetqIvList(xaoT18CollectPatDflts(pat, nil), hasSetq, iv0)
 		pvars := xaoCollectMatchPatVars(pat, nil)
 		csh := xaoShadowAddSyms(pvars, shadow)
 		civ := xaoMatchClauseIv(pat, scrut, scrutK, shadow, iv1, epset)
-		obody, ok2, chg2, bcerts := xaoOptExprList(
+		obody, ok2, chg2, bcerts := xaoOptExprListD(
 	body,
 	laws,
 	maxIters,
@@ -890,6 +951,7 @@ func xaoT18OptIfmatch(hd any, expr any, laws any, maxIters int64, nodeCap int64,
 	civ,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -897,7 +959,18 @@ func xaoT18OptIfmatch(hd any, expr any, laws any, maxIters int64, nodeCap int64,
 )
 		oelse, ok3, chg3, ecert := func() any {
 	if alTruthy(hasElse) {
-		oe, _, okc, chgc, epc := xaoOptimizeExprRec(elseE, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset)
+		oe, _, okc, chgc, epc := xaoOptimizeExprRecD(
+	elseE,
+	laws,
+	maxIters,
+	nodeCap,
+	impureFns,
+	shadow,
+	iv0,
+	hasSetq,
+	epset,
+	depth,
+)
 		return alValues(oe, okc, chgc, []any{epc})
 	} else {
 		return alValues(nil, true, nil, nil)

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 36 fns, 0 structs | 36 effectful]
+// [Alien pure view (ts) | 38 fns, 0 structs | 37 effectful]
 // effects: sys-exec=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3294,6 +3294,30 @@ function xaeParityMalformedDottedForms(): boolean {
   );
 }
 
+/** Builds a list of n copies of string s in O(1) stack for deep-quoted-AST parity tests. */
+// local
+function xaeTestRepStrs(s: string, n: bigint, acc: readonly string[]): readonly string[] {
+  if ((n <= 0n)) {
+    return acc;
+  } else {
+    return xaeTestRepStrs(s, al_wrap((n - 1n)), cons(s, acc));
+  }
+}
+
+/** Verifies O(1)-stack literal interning in xae-parse-lisp on 20k-deep quoted lists with and without strings/BigInts. */
+/** @caps (!io !fs !net !exec !actors !jit !try) */
+export function xaeParityDeepQuotedIntern(): unknown {
+  const op = stringJoin(xaeTestRepStrs("(", 20000n, null), "");
+  const cl = stringJoin(xaeTestRepStrs(")", 20000n, null), "");
+  const srcPlain = ("(def main () (pairp '" + op + "1" + cl + ")) (main)");
+  const srcLit = ("(def main () (let ((x '" + op + "(\"hi\" 11529215046068469760)" + cl + "))" + " (list (pairp x) (eq \"hi\" \"hi\") (eq 11529215046068469760 11529215046068469760)))) (main)");
+  return (
+    al_truthy(xaeAssertRun("deep-quoted-20k-no-stack-overflow", srcPlain, true, xaeMakeEnv()))
+      ? xaeAssertRun("deep-quoted-20k-intern-eq-parity", srcLit, [true, true, true], xaeMakeEnv())
+      : null
+  );
+}
+
 /**
  * Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
  * typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
@@ -3309,26 +3333,30 @@ export function xaeParityT7Types(): unknown {
               ? (
                 al_truthy(xaeParityMalformedDottedForms())
                   ? (
-                    al_truthy(xaeParityT7TypesNullableTupleFuture())
+                    al_truthy(xaeParityDeepQuotedIntern())
                       ? (
-                        al_truthy(xaeParityT7TypesEffects())
+                        al_truthy(xaeParityT7TypesNullableTupleFuture())
                           ? (
-                            al_truthy(xaeParityT7TypesTypedBinders())
+                            al_truthy(xaeParityT7TypesEffects())
                               ? (
-                                al_truthy(xaeParityT7TypesTypedReturnRegressions())
+                                al_truthy(xaeParityT7TypesTypedBinders())
                                   ? (
-                                    al_truthy(xaeParityT7TypesTypedRepresentationGuards())
+                                    al_truthy(xaeParityT7TypesTypedReturnRegressions())
                                       ? (
-                                        al_truthy(xaeParityT7TypesRawStructs())
+                                        al_truthy(xaeParityT7TypesTypedRepresentationGuards())
                                           ? (
-                                            al_truthy(xaeParityT7TypesWave8Eval())
+                                            al_truthy(xaeParityT7TypesRawStructs())
                                               ? (
-                                                al_truthy(xaeParityT7TypesWave8Review())
+                                                al_truthy(xaeParityT7TypesWave8Eval())
                                                   ? (
-                                                    al_truthy(xaeParityT7TypesUnionsAndPids())
+                                                    al_truthy(xaeParityT7TypesWave8Review())
                                                       ? (
-                                                        al_truthy(xaeParityT7TypesTypedRest())
-                                                          ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                        al_truthy(xaeParityT7TypesUnionsAndPids())
+                                                          ? (
+                                                            al_truthy(xaeParityT7TypesTypedRest())
+                                                              ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                              : null
+                                                          )
                                                           : null
                                                       )
                                                       : null

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 36 fns, 0 structs | 36 effectful]
+// [Alien pure view (go) | 38 fns, 0 structs | 37 effectful]
 // effects: sys-exec=3
 package alien
 
@@ -3789,6 +3789,31 @@ func xaeParityMalformedDottedForms() bool {
 		)))
 }
 
+// Builds a list of n copies of string s in O(1) stack for deep-quoted-AST parity tests.
+// local
+func xaeTestRepStrs(s string, n int64, acc []string) []string {
+	if (n <= 0) {
+		return acc
+	} else {
+		return xaeTestRepStrs(s, alWrap((n - 1)), alCons(s, acc))
+	}
+}
+
+// Verifies O(1)-stack literal interning in xae-parse-lisp on 20k-deep quoted lists with and without strings/BigInts.
+// !caps: (!io !fs !net !exec !actors !jit !try)
+func xaeParityDeepQuotedIntern() any {
+	op := stringJoin(xaeTestRepStrs("(", 20000, nil), "")
+	cl := stringJoin(xaeTestRepStrs(")", 20000, nil), "")
+	srcPlain := alCat("(def main () (pairp '", op, "1", cl, ")) (main)")
+	srcLit := alCat("(def main () (let ((x '", op, "(\"hi\" 11529215046068469760)", cl, "))", " (list (pairp x) (eq \"hi\" \"hi\") (eq 11529215046068469760 11529215046068469760)))) (main)")
+	return alAnd(
+		xaeAssertRun("deep-quoted-20k-no-stack-overflow", srcPlain, true, xaeMakeEnv()),
+		func() any {
+			return xaeAssertRun("deep-quoted-20k-intern-eq-parity", srcLit, []any{true, true, true}, xaeMakeEnv())
+		},
+	)
+}
+
 // Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 // typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3806,39 +3831,44 @@ func xaeParityT7Types() any {
 								xaeParityMalformedDottedForms(),
 								func() any {
 									return alAnd(
-										xaeParityT7TypesNullableTupleFuture(),
+										xaeParityDeepQuotedIntern(),
 										func() any {
 											return alAnd(
-												xaeParityT7TypesEffects(),
+												xaeParityT7TypesNullableTupleFuture(),
 												func() any {
 													return alAnd(
-														xaeParityT7TypesTypedBinders(),
+														xaeParityT7TypesEffects(),
 														func() any {
 															return alAnd(
-																xaeParityT7TypesTypedReturnRegressions(),
+																xaeParityT7TypesTypedBinders(),
 																func() any {
 																	return alAnd(
-																		xaeParityT7TypesTypedRepresentationGuards(),
+																		xaeParityT7TypesTypedReturnRegressions(),
 																		func() any {
 																			return alAnd(
-																				xaeParityT7TypesRawStructs(),
+																				xaeParityT7TypesTypedRepresentationGuards(),
 																				func() any {
 																					return alAnd(
-																						xaeParityT7TypesWave8Eval(),
+																						xaeParityT7TypesRawStructs(),
 																						func() any {
 																							return alAnd(
-																								xaeParityT7TypesWave8Review(),
+																								xaeParityT7TypesWave8Eval(),
 																								func() any {
 																									return alAnd(
-																										xaeParityT7TypesUnionsAndPids(),
+																										xaeParityT7TypesWave8Review(),
 																										func() any {
 																											return alAnd(
-																												xaeParityT7TypesTypedRest(),
+																												xaeParityT7TypesUnionsAndPids(),
 																												func() any {
 																													return alAnd(
-																														xaeParityT7TypesEffectHeaders(),
+																														xaeParityT7TypesTypedRest(),
 																														func() any {
-																															return xaeParityT7TypesVectorLengthsAndAliases()
+																															return alAnd(
+																																xaeParityT7TypesEffectHeaders(),
+																																func() any {
+																																	return xaeParityT7TypesVectorLengthsAndAliases()
+																																},
+																															)
 																														},
 																													)
 																												},

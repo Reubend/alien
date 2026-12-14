@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 37 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -44,6 +44,7 @@ function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROX
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
+const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 /** True when `pat` is a `(record ...)` pattern form. */
 export function xaoT18RecPatP(pat: unknown): boolean {
@@ -513,34 +514,41 @@ export function xaoT18NiPushIfmatch(e: unknown, sh: unknown, iv: unknown, tctx: 
   }
 }
 
-/**
- * Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
- * `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
- */
-export function xaoT18OptPat(pat: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown): unknown {
-  if ((!(pairp(pat) && al_truthy(xaoProperListP(pat)) && al_truthy(xaoNonNilSymP(head(pat)))))) {
+/** Depth-bounded pattern default optimizer (capped at depth 256 so hostile deep patterns stay untouched without stack overflow). */
+export function xaoT18OptPatD(pat: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, depth: bigint): unknown {
+  if ((depth >= 256n)) {
+    return [pat, true, null, null];
+  } else if ((!(pairp(pat) && al_truthy(xaoProperListP(pat)) && al_truthy(xaoNonNilSymP(head(pat)))))) {
     return [pat, true, null, null];
   } else if ((al_eq(head(pat), sym("quote")) || al_eq(head(pat), sym("__xa_vec_lit")))) {
     return [pat, true, null, null];
   } else if (al_truthy(xaoT18TyPatP(pat))) {
     if ((pairp(tail(pat)) && pairp(tail(tail(pat))))) {
-      const [op, ok, chg, certs] = xaoT18OptPat(head(tail(pat)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [op, ok, chg, certs] = xaoT18OptPatD(head(tail(pat)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, al_wrap((depth + 1n)));
       return [(al_truthy(chg) ? cons(head(pat), cons(op, tail(tail(pat)))) : pat), ok, chg, certs];
     } else {
       return [pat, true, null, null];
     }
   } else if (al_truthy(xaoT18RecPatP(pat))) {
-    const [oflds, ok, chg, certs] = xaoT18OptRecFields(tail(pat), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+    const [oflds, ok, chg, certs] = xaoT18OptRecFields(tail(pat), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, al_wrap((depth + 1n)), null, null, true, null);
     return [(al_truthy(chg) ? cons(head(pat), oflds) : pat), ok, chg, certs];
   } else {
-    const [osubs, ok, chg, certs] = xaoT18OptPatList(tail(pat), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+    const [osubs, ok, chg, certs] = xaoT18OptPatList(tail(pat), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, al_wrap((depth + 1n)), null, null, true, null);
     return [(al_truthy(chg) ? cons(head(pat), osubs) : pat), ok, chg, certs];
   }
 }
 
+/**
+ * Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
+ * `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
+ */
+export function xaoT18OptPat(pat: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown): unknown {
+  return xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0n);
+}
+
 /** Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns. */
 // local
-function xaoT18OptRecFields(xs: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, acc: unknown, certs: unknown, allOk: boolean, anyChg: boolean): unknown {
+function xaoT18OptRecFields(xs: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: boolean, anyChg: boolean): unknown {
   if ((xs === null)) {
     return [reverse(acc), allOk, anyChg, certs];
   } else {
@@ -550,13 +558,24 @@ function xaoT18OptRecFields(xs: unknown, laws: unknown, maxIters: bigint, nodeCa
     ? (() => {
       const n = xaoProperListLen(el);
       if (((n === 2n) && (!al_truthy(xaoT18OptKwP(head(tail(el))))))) {
-        const [op, ok1, chg1, cs1] = xaoT18OptPat(head(tail(el)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+        const [op, ok1, chg1, cs1] = xaoT18OptPatD(head(tail(el)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
         return [(al_truthy(chg1) ? [head(el), op] : el), ok1, chg1, cs1];
       } else if (((n === 3n) && al_truthy(xaoT18OptKwP(head(tail(el)))))) {
-        const [op, ok1, chg1, cs1] = xaoT18OptPat(nth(2n, el), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+        const [op, ok1, chg1, cs1] = xaoT18OptPatD(nth(2n, el), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
         return [(al_truthy(chg1) ? [head(el), head(tail(el)), op] : el), ok1, chg1, cs1];
       } else if (((n === 4n) && al_truthy(xaoT18OptKwP(head(tail(el)))))) {
-        const [od, _ds, ok1, chg1, pc1] = xaoOptimizeExprRec(nth(3n, el), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+        const [od, _ds, ok1, chg1, pc1] = xaoOptimizeExprRecD(
+      nth(3n, el),
+      laws,
+      maxIters,
+      nodeCap,
+      impureFns,
+      shadow,
+      intVars,
+      hasSetq,
+      epset,
+      depth
+    );
         return [(al_truthy(chg1) ? [head(el), head(tail(el)), nth(2n, el), od] : el), ok1, chg1, (al_truthy(chg1) ? [pc1] : null)];
       } else {
         return [el, true, null, null];
@@ -564,23 +583,23 @@ function xaoT18OptRecFields(xs: unknown, laws: unknown, maxIters: bigint, nodeCa
     })()
     : [el, true, null, null]
 );
-    return xaoT18OptRecFields(tail(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, cons(nel, acc), xaoAppendFast(lcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+    return xaoT18OptRecFields(tail(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, cons(nel, acc), xaoAppendFast(lcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
   }
 }
 
-/** Helper mapping `xao-t18-opt-pat` across sub-patterns of a compound pattern. */
+/** Helper mapping `xao-t18-opt-pat-d` across sub-patterns of a compound pattern. */
 // local
-function xaoT18OptPatList(xs: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, acc: unknown, certs: unknown, allOk: boolean, anyChg: boolean): unknown {
+function xaoT18OptPatList(xs: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: boolean, anyChg: boolean): unknown {
   if ((xs === null)) {
     return [reverse(acc), allOk, anyChg, certs];
   } else {
-    const [op, ok, chg, lcerts] = xaoT18OptPat(head(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
-    return xaoT18OptPatList(tail(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, cons(op, acc), xaoAppendFast(lcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+    const [op, ok, chg, lcerts] = xaoT18OptPatD(head(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
+    return xaoT18OptPatList(tail(xs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, cons(op, acc), xaoAppendFast(lcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
   }
 }
 
 /** Optimizes `(if-some bnds then [else])` or `(when-some bnds body ...)` with sequential binder scoping. */
-export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown): unknown {
+export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, depth: bigint): unknown {
   const sp = xaoT18ParseSome(expr, epset);
   if ((sp === null)) {
     return [expr, null, true, null, null];
@@ -604,6 +623,7 @@ export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIter
   hasSetq,
   epset,
   muts,
+  depth,
   null,
   null,
   true,
@@ -612,7 +632,7 @@ export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIter
     const ok1 = al_at(binfo, 0n);
     const chg1 = al_at(binfo, 1n);
     const bcerts = al_at(binfo, 2n);
-    const [obody, ok2, chg2, bodyCerts] = xaoOptExprList(
+    const [obody, ok2, chg2, bodyCerts] = xaoOptExprListD(
   body,
   laws,
   maxIters,
@@ -622,6 +642,7 @@ export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIter
   biv,
   hasSetq,
   epset,
+  depth,
   null,
   null,
   true,
@@ -630,7 +651,7 @@ export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIter
     const [oelse, ok3, chg3, ecert] = (
   al_truthy(hasElse)
     ? (() => {
-      const [oe, _es, okc, chgc, epc] = xaoOptimizeExprRec(elseE, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset);
+      const [oe, _es, okc, chgc, epc] = xaoOptimizeExprRecD(elseE, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, depth);
       return [oe, okc, chgc, [epc]];
     })()
     : [null, true, null, null]
@@ -645,7 +666,7 @@ export function xaoT18OptSome(hd: unknown, expr: unknown, laws: unknown, maxIter
 }
 
 /** Optimizes `(if-match pat e then [else])` or `(when-match pat e body ...)` with pattern scoping over then/body only. */
-export function xaoT18OptIfmatch(hd: unknown, expr: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown): unknown {
+export function xaoT18OptIfmatch(hd: unknown, expr: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, depth: bigint): unknown {
   const sp = xaoT18ParseIfmatch(expr);
   if ((sp === null)) {
     return [expr, null, true, null, null];
@@ -655,7 +676,18 @@ export function xaoT18OptIfmatch(hd: unknown, expr: unknown, laws: unknown, maxI
     const body = al_at(sp, 2n);
     const hasElse = al_at(sp, 3n);
     const elseE = al_at(sp, 4n);
-    const [oscrut, _ss, ok0, chg0, spc] = xaoOptimizeExprRec(scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+    const [oscrut, _ss, ok0, chg0, spc] = xaoOptimizeExprRecD(
+  scrut,
+  laws,
+  maxIters,
+  nodeCap,
+  impureFns,
+  shadow,
+  intVars,
+  hasSetq,
+  epset,
+  depth
+);
     const scrutK = xaoScrutineePvarKindCtx(
       scrut,
       xaoExprMayBeNonIntCtxP(scrut, shadow, intVars, epset),
@@ -664,12 +696,12 @@ export function xaoT18OptIfmatch(hd: unknown, expr: unknown, laws: unknown, maxI
       epset
     );
     const iv0 = xaoDropSetqIv(scrut, hasSetq, intVars);
-    const [opat, ok1, chg1, pcerts] = xaoT18OptPat(pat, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset);
+    const [opat, ok1, chg1, pcerts] = xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, depth);
     const iv1 = xaoDropSetqIvList(xaoT18CollectPatDflts(pat, null), hasSetq, iv0);
     const pvars = xaoCollectMatchPatVars(pat, null);
     const csh = xaoShadowAddSyms(pvars, shadow);
     const civ = xaoMatchClauseIv(pat, scrut, scrutK, shadow, iv1, epset);
-    const [obody, ok2, chg2, bcerts] = xaoOptExprList(
+    const [obody, ok2, chg2, bcerts] = xaoOptExprListD(
   body,
   laws,
   maxIters,
@@ -679,6 +711,7 @@ export function xaoT18OptIfmatch(hd: unknown, expr: unknown, laws: unknown, maxI
   civ,
   hasSetq,
   epset,
+  depth,
   null,
   null,
   true,
@@ -687,7 +720,7 @@ export function xaoT18OptIfmatch(hd: unknown, expr: unknown, laws: unknown, maxI
     const [oelse, ok3, chg3, ecert] = (
   al_truthy(hasElse)
     ? (() => {
-      const [oe, _es, okc, chgc, epc] = xaoOptimizeExprRec(elseE, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset);
+      const [oe, _es, okc, chgc, epc] = xaoOptimizeExprRecD(elseE, laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, depth);
       return [oe, okc, chgc, [epc]];
     })()
     : [null, true, null, null]

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 37 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -13,6 +13,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// True when `pat` is a `(record ...)` pattern form.
 pub fn xao_t18_rec_pat_p(pat: Val) -> bool {
@@ -502,10 +503,11 @@ pub fn xao_t18_ni_push_ifmatch(e: Val, sh: Val, iv: Val, tctx: Val, rem: Val) ->
     }
 }
 
-/// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-/// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-pub fn xao_t18_opt_pat(pat: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val) -> Val {
-    if (!(pairp(pat) &&
+/// Depth-bounded pattern default optimizer (capped at depth 256 so hostile deep patterns stay untouched without stack overflow).
+pub fn xao_t18_opt_pat_d(pat: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, depth: i64) -> Val {
+    if (depth >= 256) {
+        (pat, true, None, None)
+    } else if (!(pairp(pat) &&
         al_truthy(&(xao_proper_list_p(pat))) &&
         al_truthy(&(xao_non_nil_sym_p(head(pat)))))) {
         (pat, true, None, None)
@@ -513,23 +515,29 @@ pub fn xao_t18_opt_pat(pat: Val, laws: Val, max_iters: i64, node_cap: i64, impur
         (pat, true, None, None)
     } else if al_truthy(&(xao_t18_ty_pat_p(pat))) {
         if (pairp(tail(pat)) && pairp(tail(tail(pat)))) {
-            let (op, ok, chg, certs) = xao_t18_opt_pat(head(tail(pat)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset);
+            let (op, ok, chg, certs) = xao_t18_opt_pat_d(head(tail(pat)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, al_wrap((depth + 1)));
             ((if al_truthy(&(chg)) { cons(head(pat), cons(op, tail(tail(pat)))) } else { pat }), ok, chg, certs)
         } else {
             (pat, true, None, None)
         }
     } else if al_truthy(&(xao_t18_rec_pat_p(pat))) {
-        let (oflds, ok, chg, certs) = xao_t18_opt_rec_fields(tail(pat), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, true, None);
+        let (oflds, ok, chg, certs) = xao_t18_opt_rec_fields(tail(pat), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, al_wrap((depth + 1)), None, None, true, None);
         ((if al_truthy(&(chg)) { cons(head(pat), oflds) } else { pat }), ok, chg, certs)
     } else {
-        let (osubs, ok, chg, certs) = xao_t18_opt_pat_list(tail(pat), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, None, None, true, None);
+        let (osubs, ok, chg, certs) = xao_t18_opt_pat_list(tail(pat), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, al_wrap((depth + 1)), None, None, true, None);
         ((if al_truthy(&(chg)) { cons(head(pat), osubs) } else { pat }), ok, chg, certs)
     }
 }
 
+/// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
+/// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
+pub fn xao_t18_opt_pat(pat: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val) -> Val {
+    xao_t18_opt_pat_d(pat, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0)
+}
+
 /// Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 // local
-fn xao_t18_opt_rec_fields(xs: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, acc: Val, certs: Val, all_ok: bool, any_chg: bool) -> Val {
+fn xao_t18_opt_rec_fields(xs: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, depth: i64, acc: Val, certs: Val, all_ok: bool, any_chg: bool) -> Val {
     if xs.is_none() {
         (reverse(acc), all_ok, any_chg, certs)
     } else {
@@ -538,13 +546,13 @@ fn xao_t18_opt_rec_fields(xs: Val, laws: Val, max_iters: i64, node_cap: i64, imp
     {
         let n = xao_proper_list_len(el);
         if ((n == 2) && (!al_truthy(&(xao_t18_opt_kw_p(head(tail(el))))))) {
-            let (op, ok1, chg1, cs1) = xao_t18_opt_pat(head(tail(el)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset);
+            let (op, ok1, chg1, cs1) = xao_t18_opt_pat_d(head(tail(el)), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth);
             ((if al_truthy(&(chg1)) { vec![head(el), op] } else { el }), ok1, chg1, cs1)
         } else if ((n == 3) && al_truthy(&(xao_t18_opt_kw_p(head(tail(el)))))) {
-            let (op, ok1, chg1, cs1) = xao_t18_opt_pat(nth(2, el), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset);
+            let (op, ok1, chg1, cs1) = xao_t18_opt_pat_d(nth(2, el), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth);
             ((if al_truthy(&(chg1)) { vec![head(el), head(tail(el)), op] } else { el }), ok1, chg1, cs1)
         } else if ((n == 4) && al_truthy(&(xao_t18_opt_kw_p(head(tail(el)))))) {
-            let (od, _ds, ok1, chg1, pc1) = xao_optimize_expr_rec(
+            let (od, _ds, ok1, chg1, pc1) = xao_optimize_expr_rec_d(
         nth(3, el),
         laws,
         max_iters,
@@ -553,7 +561,8 @@ fn xao_t18_opt_rec_fields(xs: Val, laws: Val, max_iters: i64, node_cap: i64, imp
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        depth
     );
             ((if al_truthy(&(chg1)) { vec![head(el), head(tail(el)), nth(2, el), od] } else { el }), ok1, chg1, (if al_truthy(&(chg1)) { vec![pc1] } else { None }))
         } else {
@@ -563,23 +572,23 @@ fn xao_t18_opt_rec_fields(xs: Val, laws: Val, max_iters: i64, node_cap: i64, imp
 } else {
     (el, true, None, None)
 };
-        xao_t18_opt_rec_fields(tail(xs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, cons(nel, acc), xao_append_fast(lcerts, certs), (if al_truthy(&(all_ok)) { ok } else { None }), (if al_truthy(&(any_chg)) { any_chg } else { chg }))
+        xao_t18_opt_rec_fields(tail(xs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, cons(nel, acc), xao_append_fast(lcerts, certs), (if al_truthy(&(all_ok)) { ok } else { None }), (if al_truthy(&(any_chg)) { any_chg } else { chg }))
     }
 }
 
-/// Helper mapping `xao-t18-opt-pat` across sub-patterns of a compound pattern.
+/// Helper mapping `xao-t18-opt-pat-d` across sub-patterns of a compound pattern.
 // local
-fn xao_t18_opt_pat_list(xs: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, acc: Val, certs: Val, all_ok: bool, any_chg: bool) -> Val {
+fn xao_t18_opt_pat_list(xs: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, depth: i64, acc: Val, certs: Val, all_ok: bool, any_chg: bool) -> Val {
     if xs.is_none() {
         (reverse(acc), all_ok, any_chg, certs)
     } else {
-        let (op, ok, chg, lcerts) = xao_t18_opt_pat(head(xs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset);
-        xao_t18_opt_pat_list(tail(xs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, cons(op, acc), xao_append_fast(lcerts, certs), (if al_truthy(&(all_ok)) { ok } else { None }), (if al_truthy(&(any_chg)) { any_chg } else { chg }))
+        let (op, ok, chg, lcerts) = xao_t18_opt_pat_d(head(xs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth);
+        xao_t18_opt_pat_list(tail(xs), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, cons(op, acc), xao_append_fast(lcerts, certs), (if al_truthy(&(all_ok)) { ok } else { None }), (if al_truthy(&(any_chg)) { any_chg } else { chg }))
     }
 }
 
 /// Optimizes `(if-some bnds then [else])` or `(when-some bnds body ...)` with sequential binder scoping.
-pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val) -> Val {
+pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, depth: i64) -> Val {
     let sp = xao_t18_parse_some(expr, epset);
     if sp.is_none() {
         (expr, None, true, None, None)
@@ -607,6 +616,7 @@ pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap:
     has_setq,
     epset,
     muts,
+    depth,
     None,
     None,
     true,
@@ -615,7 +625,7 @@ pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap:
         let ok1 = al_at(binfo, 0);
         let chg1 = al_at(binfo, 1);
         let bcerts = al_at(binfo, 2);
-        let (obody, ok2, chg2, body_certs) = xao_opt_expr_list(
+        let (obody, ok2, chg2, body_certs) = xao_opt_expr_list_d(
     body,
     laws,
     max_iters,
@@ -625,6 +635,7 @@ pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap:
     biv,
     has_setq,
     epset,
+    depth,
     None,
     None,
     true,
@@ -632,7 +643,18 @@ pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap:
 );
         let (oelse, ok3, chg3, ecert) = if al_truthy(&(has_else)) {
     {
-        let (oe, _es, okc, chgc, epc) = xao_optimize_expr_rec(else_e, laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset);
+        let (oe, _es, okc, chgc, epc) = xao_optimize_expr_rec_d(
+        else_e,
+        laws,
+        max_iters,
+        node_cap,
+        impure_fns,
+        shadow,
+        iv0,
+        has_setq,
+        epset,
+        depth
+    );
         (oe, okc, chgc, vec![epc])
     }
 } else {
@@ -648,7 +670,7 @@ pub fn xao_t18_opt_some(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap:
 }
 
 /// Optimizes `(if-match pat e then [else])` or `(when-match pat e body ...)` with pattern scoping over then/body only.
-pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val) -> Val {
+pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val, depth: i64) -> Val {
     let sp = xao_t18_parse_ifmatch(expr);
     if sp.is_none() {
         (expr, None, true, None, None)
@@ -658,7 +680,7 @@ pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_c
         let body = al_at(sp, 2);
         let has_else = al_at(sp, 3);
         let else_e = al_at(sp, 4);
-        let (oscrut, _ss, ok0, chg0, spc) = xao_optimize_expr_rec(
+        let (oscrut, _ss, ok0, chg0, spc) = xao_optimize_expr_rec_d(
     scrut,
     laws,
     max_iters,
@@ -667,7 +689,8 @@ pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_c
     shadow,
     int_vars,
     has_setq,
-    epset
+    epset,
+    depth
 );
         let scrut_k = xao_scrutinee_pvar_kind_ctx(
             scrut,
@@ -677,12 +700,12 @@ pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_c
             epset
         );
         let iv0 = xao_drop_setq_iv(scrut, has_setq, int_vars);
-        let (opat, ok1, chg1, pcerts) = xao_t18_opt_pat(pat, laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset);
+        let (opat, ok1, chg1, pcerts) = xao_t18_opt_pat_d(pat, laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset, depth);
         let iv1 = xao_drop_setq_iv_list(xao_t18_collect_pat_dflts(pat, None), has_setq, iv0);
         let pvars = xao_collect_match_pat_vars(pat, None);
         let csh = xao_shadow_add_syms(pvars, shadow);
         let civ = xao_match_clause_iv(pat, scrut, scrut_k, shadow, iv1, epset);
-        let (obody, ok2, chg2, bcerts) = xao_opt_expr_list(
+        let (obody, ok2, chg2, bcerts) = xao_opt_expr_list_d(
     body,
     laws,
     max_iters,
@@ -692,6 +715,7 @@ pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_c
     civ,
     has_setq,
     epset,
+    depth,
     None,
     None,
     true,
@@ -699,7 +723,18 @@ pub fn xao_t18_opt_ifmatch(hd: Val, expr: Val, laws: Val, max_iters: i64, node_c
 );
         let (oelse, ok3, chg3, ecert) = if al_truthy(&(has_else)) {
     {
-        let (oe, _es, okc, chgc, epc) = xao_optimize_expr_rec(else_e, laws, max_iters, node_cap, impure_fns, shadow, iv0, has_setq, epset);
+        let (oe, _es, okc, chgc, epc) = xao_optimize_expr_rec_d(
+        else_e,
+        laws,
+        max_iters,
+        node_cap,
+        impure_fns,
+        shadow,
+        iv0,
+        has_setq,
+        epset,
+        depth
+    );
         (oe, okc, chgc, vec![epc])
     }
 } else {

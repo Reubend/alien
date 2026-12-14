@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 36 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 37 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -203,6 +203,13 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
     return c ? AlVal(a()) : AlVal(b());
   }
 }
+inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
+template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) + AlVal(b); }
+}
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -372,8 +379,8 @@ inline std::string al_string_downcase(std::string s) {
 
 [[nodiscard]] AlVal xao_t18_collect_rec_dflts(auto args, auto acc);
 [[nodiscard]] AlVal xao_t18_collect_pats_dflts(auto ps, auto acc);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_rec_fields(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, auto acc, auto certs, bool all_ok, bool any_chg);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_pat_list(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, auto acc, auto certs, bool all_ok, bool any_chg);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_rec_fields(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth, auto acc, auto certs, bool all_ok, bool any_chg);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_pat_list(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth, auto acc, auto certs, bool all_ok, bool any_chg);
 [[nodiscard]] bool xao_t18_vstep_rec_field(auto f1, auto f2, auto rule_name, auto dir, auto law_map, auto impure_fns, auto shadow, auto int_vars, auto tctx);
 
 /// True when `pat` is a `(record ...)` pattern form.
@@ -912,10 +919,11 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-/// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_pat(auto pat, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset) {
-  if (!(al_is_pair(pat) &&
+/// Depth-bounded pattern default optimizer (capped at depth 256 so hostile deep patterns stay untouched without stack overflow).
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_pat_d(auto pat, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth) {
+  if (depth >= int64_t{256}) {
+    return std::make_tuple(pat, true, nullptr, nullptr);
+  } else if (!(al_is_pair(pat) &&
     al_truthy(xao_proper_list_p(pat)) &&
     al_truthy(xao_non_nil_sym_p(al_head(pat))))) {
     return std::make_tuple(pat, true, nullptr, nullptr);
@@ -923,7 +931,7 @@ inline std::string al_string_downcase(std::string s) {
     return std::make_tuple(pat, true, nullptr, nullptr);
   } else if (xao_t18_ty_pat_p(pat)) {
     if (al_is_pair(al_tail(pat)) && al_is_pair(al_tail(al_tail(pat)))) {
-      const auto [op, ok, chg, certs] = xao_t18_opt_pat(
+      const auto [op, ok, chg, certs] = xao_t18_opt_pat_d(
         al_head(al_tail(pat)),
         laws,
         max_iters,
@@ -932,7 +940,8 @@ inline std::string al_string_downcase(std::string s) {
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        al_fx_add(depth, int64_t{1})
       );
       return std::make_tuple(al_if(al_truthy(chg), [&]() { return al_cons(al_head(pat), al_cons(op, al_tail(al_tail(pat)))); }, [&]() { return pat; }), ok, chg, certs);
     } else {
@@ -949,6 +958,7 @@ inline std::string al_string_downcase(std::string s) {
       int_vars,
       has_setq,
       epset,
+      al_fx_add(depth, int64_t{1}),
       nullptr,
       nullptr,
       true,
@@ -966,6 +976,7 @@ inline std::string al_string_downcase(std::string s) {
       int_vars,
       has_setq,
       epset,
+      al_fx_add(depth, int64_t{1}),
       nullptr,
       nullptr,
       true,
@@ -975,9 +986,26 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
+/// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
+[[nodiscard]] AlVal xao_t18_opt_pat(auto pat, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset) {
+  return xao_t18_opt_pat_d(
+    pat,
+    laws,
+    max_iters,
+    node_cap,
+    impure_fns,
+    shadow,
+    int_vars,
+    has_setq,
+    epset,
+    int64_t{0}
+  );
+}
+
 /// Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_rec_fields(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, auto acc, auto certs, bool all_ok, bool any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_rec_fields(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth, auto acc, auto certs, bool all_ok, bool any_chg) {
   if (al_is_null(xs)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, certs);
   } else {
@@ -986,7 +1014,7 @@ inline std::string al_string_downcase(std::string s) {
       if (al_is_pair(el) && al_truthy(xao_proper_list_p(el))) {
         const auto n = xao_proper_list_len(el);
         if ((n == int64_t{2}) && (!xao_t18_opt_kw_p(al_head(al_tail(el))))) {
-          const auto [op, ok1, chg1, cs1] = xao_t18_opt_pat(
+          const auto [op, ok1, chg1, cs1] = xao_t18_opt_pat_d(
             al_head(al_tail(el)),
             laws,
             max_iters,
@@ -995,11 +1023,12 @@ inline std::string al_string_downcase(std::string s) {
             shadow,
             int_vars,
             has_setq,
-            epset
+            epset,
+            depth
           );
           return std::make_tuple(al_if(al_truthy(chg1), [&]() { return al_list(al_head(el), op); }, [&]() { return el; }), ok1, chg1, cs1);
         } else if ((n == int64_t{3}) && xao_t18_opt_kw_p(al_head(al_tail(el)))) {
-          const auto [op, ok1, chg1, cs1] = xao_t18_opt_pat(
+          const auto [op, ok1, chg1, cs1] = xao_t18_opt_pat_d(
             al_nth(int64_t{2}, el),
             laws,
             max_iters,
@@ -1008,11 +1037,12 @@ inline std::string al_string_downcase(std::string s) {
             shadow,
             int_vars,
             has_setq,
-            epset
+            epset,
+            depth
           );
           return std::make_tuple(al_if(al_truthy(chg1), [&]() { return al_list(al_head(el), al_head(al_tail(el)), op); }, [&]() { return el; }), ok1, chg1, cs1);
         } else if ((n == int64_t{4}) && xao_t18_opt_kw_p(al_head(al_tail(el)))) {
-          const auto [od, _ds, ok1, chg1, pc1] = xao_optimize_expr_rec(
+          const auto [od, _ds, ok1, chg1, pc1] = xao_optimize_expr_rec_d(
             al_nth(int64_t{3}, el),
             laws,
             max_iters,
@@ -1021,7 +1051,8 @@ inline std::string al_string_downcase(std::string s) {
             shadow,
             int_vars,
             has_setq,
-            epset
+            epset,
+            depth
           );
           return std::make_tuple(al_if(al_truthy(chg1), [&]() { return al_list(al_head(el), al_head(al_tail(el)), al_nth(int64_t{2}, el), od); }, [&]() { return el; }), ok1, chg1, al_if(al_truthy(chg1), [&]() { return al_list(pc1); }, [&]() { return nullptr; }));
         } else {
@@ -1041,6 +1072,7 @@ inline std::string al_string_downcase(std::string s) {
       int_vars,
       has_setq,
       epset,
+      depth,
       al_cons(nel, acc),
       xao_append_fast(lcerts, certs),
       (all_ok && al_truthy(ok)),
@@ -1049,13 +1081,13 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Helper mapping `xao-t18-opt-pat` across sub-patterns of a compound pattern.
+/// Helper mapping `xao-t18-opt-pat-d` across sub-patterns of a compound pattern.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_pat_list(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, auto acc, auto certs, bool all_ok, bool any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_t18_opt_pat_list(auto xs, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth, auto acc, auto certs, bool all_ok, bool any_chg) {
   if (al_is_null(xs)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, certs);
   } else {
-    const auto [op, ok, chg, lcerts] = xao_t18_opt_pat(
+    const auto [op, ok, chg, lcerts] = xao_t18_opt_pat_d(
       al_head(xs),
       laws,
       max_iters,
@@ -1064,7 +1096,8 @@ inline std::string al_string_downcase(std::string s) {
       shadow,
       int_vars,
       has_setq,
-      epset
+      epset,
+      depth
     );
     return xao_t18_opt_pat_list(
       al_tail(xs),
@@ -1076,6 +1109,7 @@ inline std::string al_string_downcase(std::string s) {
       int_vars,
       has_setq,
       epset,
+      depth,
       al_cons(op, acc),
       xao_append_fast(lcerts, certs),
       (all_ok && al_truthy(ok)),
@@ -1085,7 +1119,7 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Optimizes `(if-some bnds then [else])` or `(when-some bnds body ...)` with sequential binder scoping.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_t18_opt_some(auto hd, auto expr, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_t18_opt_some(auto hd, auto expr, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth) {
   const auto sp = xao_t18_parse_some(expr, epset);
   if (al_is_null(sp)) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
@@ -1109,6 +1143,7 @@ inline std::string al_string_downcase(std::string s) {
       has_setq,
       epset,
       muts,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1117,7 +1152,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto ok1 = al_at_c<0>(binfo);
     const auto chg1 = al_at_c<1>(binfo);
     const auto bcerts = al_at_c<2>(binfo);
-    const auto [obody, ok2, chg2, body_certs] = xao_opt_expr_list(
+    const auto [obody, ok2, chg2, body_certs] = xao_opt_expr_list_d(
       body,
       laws,
       max_iters,
@@ -1127,6 +1162,7 @@ inline std::string al_string_downcase(std::string s) {
       biv,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1134,7 +1170,7 @@ inline std::string al_string_downcase(std::string s) {
     );
     const auto [oelse, ok3, chg3, ecert] = [&]() -> std::tuple<AlVal, AlVal, AlVal, AlVal> {
       if (al_truthy(has_else)) {
-        const auto [oe, _es, okc, chgc, epc] = xao_optimize_expr_rec(
+        const auto [oe, _es, okc, chgc, epc] = xao_optimize_expr_rec_d(
           else_e,
           laws,
           max_iters,
@@ -1143,7 +1179,8 @@ inline std::string al_string_downcase(std::string s) {
           shadow,
           iv0,
           has_setq,
-          epset
+          epset,
+          depth
         );
         return std::make_tuple(oe, okc, chgc, al_list(epc));
       } else {
@@ -1160,7 +1197,7 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Optimizes `(if-match pat e then [else])` or `(when-match pat e body ...)` with pattern scoping over then/body only.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_t18_opt_ifmatch(auto hd, auto expr, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_t18_opt_ifmatch(auto hd, auto expr, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth) {
   const auto sp = xao_t18_parse_ifmatch(expr);
   if (al_is_null(sp)) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
@@ -1170,7 +1207,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto body = al_at_c<2>(sp);
     const auto has_else = al_at_c<3>(sp);
     const auto else_e = al_at_c<4>(sp);
-    const auto [oscrut, _ss, ok0, chg0, spc] = xao_optimize_expr_rec(
+    const auto [oscrut, _ss, ok0, chg0, spc] = xao_optimize_expr_rec_d(
       scrut,
       laws,
       max_iters,
@@ -1179,7 +1216,8 @@ inline std::string al_string_downcase(std::string s) {
       shadow,
       int_vars,
       has_setq,
-      epset
+      epset,
+      depth
     );
     const auto scrut_k = xao_scrutinee_pvar_kind_ctx(
       scrut,
@@ -1189,7 +1227,7 @@ inline std::string al_string_downcase(std::string s) {
       epset
     );
     const auto iv0 = xao_drop_setq_iv(scrut, has_setq, int_vars);
-    const auto [opat, ok1, chg1, pcerts] = xao_t18_opt_pat(
+    const auto [opat, ok1, chg1, pcerts] = xao_t18_opt_pat_d(
       pat,
       laws,
       max_iters,
@@ -1198,13 +1236,14 @@ inline std::string al_string_downcase(std::string s) {
       shadow,
       iv0,
       has_setq,
-      epset
+      epset,
+      depth
     );
     const auto iv1 = xao_drop_setq_iv_list(xao_t18_collect_pat_dflts(pat, nullptr), has_setq, iv0);
     const auto pvars = xao_collect_match_pat_vars(pat, nullptr);
     const auto csh = xao_shadow_add_syms(pvars, shadow);
     const auto civ = xao_match_clause_iv(pat, scrut, scrut_k, shadow, iv1, epset);
-    const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list(
+    const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list_d(
       body,
       laws,
       max_iters,
@@ -1214,6 +1253,7 @@ inline std::string al_string_downcase(std::string s) {
       civ,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1221,7 +1261,7 @@ inline std::string al_string_downcase(std::string s) {
     );
     const auto [oelse, ok3, chg3, ecert] = [&]() -> std::tuple<AlVal, AlVal, AlVal, AlVal> {
       if (al_truthy(has_else)) {
-        const auto [oe, _es, okc, chgc, epc] = xao_optimize_expr_rec(
+        const auto [oe, _es, okc, chgc, epc] = xao_optimize_expr_rec_d(
           else_e,
           laws,
           max_iters,
@@ -1230,7 +1270,8 @@ inline std::string al_string_downcase(std::string s) {
           shadow,
           iv0,
           has_setq,
-          epset
+          epset,
+          depth
         );
         return std::make_tuple(oe, okc, chgc, al_list(epc));
       } else {

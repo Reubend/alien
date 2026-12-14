@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 210 fns, 0 structs | 6 effectful]
+% [Alien pure view (erlang) | 216 fns, 0 structs | 6 effectful]
 -module(alien_mod).
 -export([xae_ok_sentinel/0, xae_ret_sentinel/0, xae_err_sentinel/0, xae_mv_sentinel/0, xae_lam_ret_tag/0, xae_future_sentinel/0, xae_raw_struct_tag/0, xae_nan_map_tag/0, xae_make_raw_struct/2, xae_raw_struct_p/1, xae_raw_struct_rkind/1, xae_raw_struct_inner/1, xae_make_nan_map/2, xae_nan_map_p/1, xae_nan_map_base/1, xae_nan_map_entries/1, xae_mapp/1, xae_vecp/1, xae_plain_vec_p/1, xae_map_len_val/1, xae_vec_unwrap/1, xae_raise/1, xae_raise_nonl/1, xae_err_text/1, xae_mvp/1, xae_single/1, xae_fix61p/1, xae_to_fix61/1, xae_clo_flags/6, xae_make_clo_trc/12, xae_make_clo_tr/11, xae_make_clo_t/10, xae_make_lam_clo/7, xae_make_clo_cd/8, xae_make_clo_c/7, xae_make_clo/5, xae_make_builtin/1, xae_make_raw_ctor/7, xae_make_future_id/2, xae_make_future/1, xae_futurep/1, xae_genv_node/1, xae_genv_peers/1, xae_genv_crashed/1, xae_genv_is_child/1, xae_genv_structs/1, xae_genv_stash/1, xae_genv_id/1, xae_genv_pure_p/1, xae_genv_ctr/1, xae_genv_chk/1, xae_genv_fcache/1, xae_genv_barrier/1, xae_genv_try_depth/1, xae_genv_nest_try/1, xae_genv_arena_depth/1, xae_genv_with_bindings/2, xae_genv_with_node/2, xae_genv_with_peers/2, xae_genv_with_crashed/2, xae_genv_with_structs/2, xae_genv_with_stash/2, xae_genv_with_depth/2, xae_genv_with_ctr/2, xae_genv_with_chk/2, xae_genv_with_fcache/2, xae_genv_with_barrier/2, xae_genv_with_try_depth/2, xae_genv_with_nest_try/2, xae_genv_with_arena_depth/2, xae_genv_caps/1, xae_genv_with_caps/2, xae_lenv_find/2, xae_unbound_sentinel/0, xae_hot_bi_p/1, xae_env_define_global/3, xae_list_all_p/2, xae_list_any_p/2, xae_list_map_acc/3, xae_proper_list_len_loop/2, xae_check_proper_list/2, xae_type_name/1, xae_arity_display_name/1, xae_raise_arity/3, xae_raise_arity_min/3, xae_len_gt_p/2, xae_arity0/2, xae_arity1/2, xae_arity2/2, xae_arity3/2, xae_arity4/2, xae_expect_int/2, xae_expect_idx/2, xae_expect_cidx/2, xae_expect_i64/2, xae_expect_str/2, xae_expect_vec/2, xae_expect_map/2, xae_expect_pid/2, xae_expect_slice/2, xae_expect_f64num/2, xae_check_str_list/2, xae_check_str_list_long/1, xae_check_sym_list/2, xae_esc_char/2, xae_esc_loop/4, xae_escape_str/1, xae_is_quote_form/1, xae_collect_list/2, xae_push_rev_elems/2, xae_push_vec_elems/3, xae_fmt_loop/2, xae_format_sexp/1, xae_spaces_loop/2, xae_spaces/1, xae_fmt_list_sep/3, xae_fmt_pretty_items/4, xae_format_pretty/2, xae_format_program_loop/2, xae_format_program/1, xae_unesc_char/2, xae_scan_str/6, xae_all_digits/3, xae_is_int_str/1, xae_fl_digits/3, xae_fl_exp_end/3, xae_fl_lit_p/1, xae_wrap_quotes/2, xae_dot_marker/0, xae_dot_p/1, xae_undot/1, xae_fix_dots/2, xae_build_dotted_rev/2, xae_has_dot_penult/1, xae_close_frame/2, xae_skip_shebang/2, xae_parse_lisp/1, xae_assq/2, xae_eqt_new/0, xae_eqt_has/2, xae_eqt_add/2, xae_eqt_get/2, xae_eqt_put/3, xae_push_vec_work/3, xae_push_map_work/3, xae_push_entries_work/2, xae_pure_loop/2, xae_is_pure_p/1, xae_check_pure/2, xae_wire_needs_pack_loop/2, xae_wire_needs_pack_p/1, xae_wp_take/3, xae_wp_split/3, xae_wp_pair_slots/2, xae_wp_push_vec/3, xae_wp_push_map/3, xae_wp_push_entries/2, xae_wp_build/2, xae_wire_pack_loop/5, xae_wire_pack_go/4, xae_wire_pack/1, xae_dag_resolve/2, xae_dag_resolve_list/3, xae_dag_resolve_map/3, xae_dag_resolve_entries/3, xae_wire_unpack_dag_loop/4, xae_wire_unpack/1, xae_pid_node_id/1, xae_pid_local_id/1, xae_snap_clo/2, xae_snap_lenv/3, xae_snap_fn/1, xae_snap_genv_loop/3, xae_snap_genv/1, xae_restore_lenv/3, xae_restore_val/2, xae_restore_genv_loop/3, xae_actor_entry/4, xae_recv_raw_blocking/1, xae_recv_raw_timeout/2, xae_recv_mbox_until/2, xae_recv_loop/1, xae_recv_timeout_loop/2]).
 -export_type([xae_str_list/0, xae_sym_list/0, xae_str_set/0, xae_str_map/0, xae_str_int_map/0, xae_sym_map/0, xae_str_pair/0, xae_lenv/0, xae_tagged_list/0, xae_callable/0, xae_try_res/0, xae_pred/1]).
@@ -1756,122 +1756,197 @@ xae_skip_shebang(S, N) ->
         false -> 0
     end.
 
-%% Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors.
+%% Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 % local
-% -spec xae_intern_vec_loop(list(), integer(), integer(), map(), list(any()), boolean()) -> any().
-xae_intern_vec_loop(V, I, N, M, Acc, Chg) ->
-    case (I >= N) of
-        true ->
-            {values, case al_truthy(Chg) of
-    true -> al_apply(vec, lists:reverse(Acc));
-    false -> V
-end, M};
+% -spec xae_intern_push_vec_raw(list(), integer(), any()) -> any().
+xae_intern_push_vec_raw(V, I, Stk) ->
+    case (I < 0) of
+        true -> Stk;
+        false -> xae_intern_push_vec_raw(V, al_wrap((I - 1)), al_cons(al_at(V, I), Stk))
+    end.
+
+%% O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning.
+% local
+% -spec xae_intern_need_p(any()) -> boolean().
+xae_intern_need_p(Stk) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
         false ->
-            El = al_at(V, I),
-            {values, Nel, M1} = xae_intern_ast(El, M),
-            xae_intern_vec_loop(
-                V,
-                al_wrap((I + 1)),
-                N,
-                M1,
-                al_cons(Nel, Acc),
-                case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (not (Nel =:= El)) end
-            )
-    end.
-
-%% Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes.
-% local
-% -spec xae_intern_copy_pfx(any(), integer(), any()) -> any().
-xae_intern_copy_pfx(Xs, N, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xae_intern_copy_pfx(al_cdr(Xs), al_wrap((N - 1)), al_cons(al_car(Xs), Acc))
-    end.
-
-%% Finishes interning a list once an element has changed pointer identity, preserving dotted tails.
-% local
-% -spec xae_intern_list_chg(any(), map(), any()) -> any().
-xae_intern_list_chg(Xs, M, Acc) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> A = al_car(Xs),
-        case (is_atom(A) orelse
-            (A =:= nil orelse A =:= []) orelse
-            (A =:= true) orelse
-            is_float(A) orelse
-            (is_number(A) andalso al_truthy(xae_fix61p(A)))) of
-            true -> xae_intern_list_chg(al_cdr(Xs), M, al_cons(A, Acc));
-            false ->
-                {values, Na, M1} = xae_intern_ast(A, M),
-                xae_intern_list_chg(al_cdr(Xs), M1, al_cons(Na, Acc))
-        end;
-        false -> case (Xs =:= nil orelse Xs =:= []) of
-            true -> {values, lists:reverse(Acc), M};
-            false -> {values, Nt, M1_1} = xae_intern_ast(Xs, M),
-            {values, xae_intern_rev_append(Acc, Nt), M1_1}
-        end
-    end.
-
-%% Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change.
-% local
-% -spec xae_intern_list_scan(any(), map(), any(), integer()) -> any().
-xae_intern_list_scan(Xs, M, Orig, N) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> A = al_car(Xs),
-        case (is_atom(A) orelse
-            (A =:= nil orelse A =:= []) orelse
-            (A =:= true) orelse
-            is_float(A) orelse
-            (is_number(A) andalso al_truthy(xae_fix61p(A)))) of
-            true -> xae_intern_list_scan(al_cdr(Xs), M, Orig, al_wrap((N + 1)));
-            false ->
-                {values, Na, M1} = xae_intern_ast(A, M),
-                case (Na =:= A) of
-                    true -> xae_intern_list_scan(al_cdr(Xs), M1, Orig, al_wrap((N + 1)));
-                    false -> xae_intern_list_chg(al_cdr(Xs), M1, al_cons(Na, xae_intern_copy_pfx(Orig, N, nil)))
+            X = al_car(Stk),
+            Rest = al_cdr(Stk),
+            case is_list(X) of
+                true -> true;
+                false -> case (is_list(X) andalso X =/= []) of
+                    true -> xae_intern_need_p([al_car(X) | al_cons(al_cdr(X), Rest)]);
+                    false -> case (is_number(X) andalso (not al_truthy(xae_fix61p(X)))) of
+                        true -> true;
+                        false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
+                            true -> xae_intern_need_p(xae_intern_push_vec_raw(X, al_wrap((al_len(X) - 1)), Rest));
+                            false -> xae_intern_need_p(Rest)
+                        end
+                    end
                 end
-        end;
-        false -> case (Xs =:= nil orelse Xs =:= []) of
-            true -> {values, Orig, M};
-            false -> {values, Nt, M1_1} = xae_intern_ast(Xs, M),
-            case (Nt =:= Xs) of
-                true -> {values, Orig, M1_1};
-                false -> {values, xae_intern_rev_append(xae_intern_copy_pfx(Orig, N, nil), Nt), M1_1}
             end
+    end.
+
+%% Counts cons cells along the spine of a possibly improper list (O(1) stack).
+% local
+% -spec xae_intern_list_len(any(), integer()) -> integer().
+xae_intern_list_len(X, N) ->
+    case (is_list(X) andalso X =/= []) of
+        true -> xae_intern_list_len(al_cdr(X), al_wrap((N + 1)));
+        false -> N
+    end.
+
+%% Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack).
+% local
+xae_intern_list_tail(X) ->
+    case (is_list(X) andalso X =/= []) of
+        true -> xae_intern_list_tail(al_cdr(X));
+        false -> X
+    end.
+
+%% Collects the spine elements of a possibly improper list in reverse order (O(1) stack).
+% local
+xae_intern_rev_spine(X, Acc) ->
+    case (is_list(X) andalso X =/= []) of
+        true -> xae_intern_rev_spine(al_cdr(X), al_cons(al_car(X), Acc));
+        false -> Acc
+    end.
+
+%% Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order.
+% local
+xae_intern_push_rev(Rxs, Stk) ->
+    case (Rxs =:= nil orelse Rxs =:= []) of
+        true -> Stk;
+        false -> xae_intern_push_rev(al_cdr(Rxs), al_cons(al_cons(0, al_car(Rxs)), Stk))
+    end.
+
+%% Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order.
+% local
+% -spec xae_intern_push_vec(list(), integer(), any()) -> any().
+xae_intern_push_vec(V, I, Stk) ->
+    case (I < 0) of
+        true -> Stk;
+        false -> xae_intern_push_vec(V, al_wrap((I - 1)), al_cons(al_cons(0, al_at(V, I)), Stk))
+    end.
+
+%% Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`.
+% local
+% -spec xae_intern_pop_n(integer(), any(), any()) -> any().
+xae_intern_pop_n(N, Vals, Acc) ->
+    case (N =< 0) of
+        true -> al_cons(Acc, Vals);
+        false -> xae_intern_pop_n(al_wrap((N - 1)), al_cdr(Vals), al_cons(al_car(Vals), Acc))
+    end.
+
+%% True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write).
+% local
+% -spec xae_intern_same_p(any(), any()) -> boolean().
+xae_intern_same_p(A, B) ->
+    case (A =:= B) of
+        true -> true;
+        false -> case ((is_list(A) andalso A =/= []) andalso
+            (is_list(B) andalso B =/= []) andalso
+            (al_car(A) =:= al_car(B))) of
+            true -> xae_intern_same_p(al_cdr(A), al_cdr(B));
+            false -> nil
         end
     end.
 
-%% Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists.
+%% True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack).
 % local
-xae_intern_rev_append(Rxs, Tl) ->
-    case (Rxs =:= nil orelse Rxs =:= []) of
-        true -> Tl;
-        false -> xae_intern_rev_append(al_cdr(Rxs), al_cons(al_car(Rxs), Tl))
+% -spec xae_intern_vec_same_p(any(), list(), integer()) -> boolean().
+xae_intern_vec_same_p(Xs, V, I) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> true;
+        false ->
+            case (al_car(Xs) =:= al_at(V, I)) of
+                true ->
+                    xae_intern_vec_same_p(al_cdr(Xs), V, al_wrap((I + 1)));
+                false -> nil
+            end
     end.
 
-%% Interns string and BigInt literals across a parsed AST in source order for eq parity.
+%% O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing.
+% local
+% -spec xae_intern_loop(any(), any(), map()) -> any().
+xae_intern_loop(Stk, Vals, M) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> {values, al_car(Vals), M};
+        false ->
+            Fr = al_car(Stk),
+            Kind = al_car(Fr),
+            X = al_cdr(Fr),
+            Rest = al_cdr(Stk),
+            case (Kind =:= 0) of
+                true -> case (is_list(X) orelse (is_number(X) andalso (not al_truthy(xae_fix61p(X))))) of
+                    true -> Hit = al_map_get_or(M, X, nil),
+                    case (Hit =:= nil orelse Hit =:= []) of
+                        true -> xae_intern_loop(Rest, al_cons(X, Vals), al_put(M, X, X));
+                        false -> xae_intern_loop(Rest, al_cons(Hit, Vals), M)
+                    end;
+                    false -> case (is_list(X) andalso X =/= []) of
+                        true -> N = xae_intern_list_len(X, 0),
+                        Tl = xae_intern_list_tail(X),
+                        Rxs = xae_intern_rev_spine(X, nil),
+                        St1 = case (Tl =:= nil orelse Tl =:= []) of
+                            true -> al_cons([1 | al_cons(N, X)], Rest);
+                            false -> [al_cons(0, Tl) | al_cons([2 | al_cons(N, X)], Rest)]
+                        end,
+                        xae_intern_loop(xae_intern_push_rev(Rxs, St1), Vals, M);
+                        false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
+                            true -> N_1 = al_len(X),
+                            xae_intern_loop(
+                                xae_intern_push_vec(X, al_wrap((N_1 - 1)), al_cons([3 | al_cons(N_1, X)], Rest)),
+                                Vals,
+                                M
+                            );
+                            false -> xae_intern_loop(Rest, al_cons(X, Vals), M)
+                        end
+                    end
+                end;
+                false -> case (Kind =:= 1) of
+                    true -> Pr = xae_intern_pop_n(al_car(X), Vals, nil),
+                    xae_intern_loop(
+                        Rest,
+                        al_cons(case al_truthy(xae_intern_same_p(al_car(Pr), al_cdr(X))) of
+                            true -> al_cdr(X);
+                            false -> al_car(Pr)
+                        end, al_cdr(Pr)),
+                        M
+                    );
+                    false -> case (Kind =:= 2) of
+                        true -> Pr_1 = xae_intern_pop_n(al_car(X), al_cdr(Vals), al_car(Vals)),
+                        xae_intern_loop(
+                            Rest,
+                            al_cons(case al_truthy(xae_intern_same_p(al_car(Pr_1), al_cdr(X))) of
+                                true -> al_cdr(X);
+                                false -> al_car(Pr_1)
+                            end, al_cdr(Pr_1)),
+                            M
+                        );
+                        false -> Pr_2 = xae_intern_pop_n(al_car(X), Vals, nil),
+                        xae_intern_loop(
+                            Rest,
+                            al_cons(case al_truthy(xae_intern_vec_same_p(al_car(Pr_2), al_cdr(X), 0)) of
+                                true -> al_cdr(X);
+                                false -> al_apply(vec, al_car(Pr_2))
+                            end, al_cdr(Pr_2)),
+                            M
+                        )
+                    end
+                end
+            end
+    end.
+
+%% Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack.
 % local
 % -spec xae_intern_ast(any(), map()) -> any().
 xae_intern_ast(X, M) ->
-    case is_list(X) of
-        true -> Hit = al_map_get_or(M, X, nil),
-        case (Hit =:= nil orelse Hit =:= []) of
-            true -> {values, X, al_put(M, X, X)};
-            false -> {values, Hit, M}
-        end;
-        false -> case (is_list(X) andalso X =/= []) of
-            true -> xae_intern_list_scan(X, M, X, 0);
-            false -> case (is_number(X) andalso (not al_truthy(xae_fix61p(X)))) of
-                true -> Hit_1 = al_map_get_or(M, X, nil),
-                case (Hit_1 =:= nil orelse Hit_1 =:= []) of
-                    true -> {values, X, al_put(M, X, X)};
-                    false -> {values, Hit_1, M}
-                end;
-                false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
-                    true -> xae_intern_vec_loop(X, 0, al_len(X), M, nil, nil);
-                    false -> {values, X, M}
-                end
-            end
-        end
+    case al_truthy(xae_intern_need_p([X])) of
+        true -> xae_intern_loop([al_cons(0, X)], nil, M);
+        false -> {values, X, M}
     end.
 
 %% Parses Alien source via the native builtin `try-parse-lisp` and interns string/BigInt literals for eq parity.

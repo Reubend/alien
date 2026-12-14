@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 155 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -398,42 +398,47 @@ export function xaoDropSetqIvList(exprs: unknown, hasSetq: unknown, iv: unknown)
   }
 }
 
-/** Optimize a sequence of expressions in order while invalidating type facts after any setq. */
-export function xaoOptExprList(exprs: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
+/** Depth-bounded sequence optimizer invalidating type facts after any setq. */
+export function xaoOptExprListD(exprs: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
   if ((exprs === null)) {
     return [reverse(acc), allOk, anyChg, reverse(certs)];
   } else {
-    const [oe, steps, ok, chg, pcert] = xaoOptimizeExprRec(head(exprs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+    const [oe, steps, ok, chg, pcert] = xaoOptimizeExprRecD(head(exprs), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
     const iv1 = xaoDropSetqIv(head(exprs), hasSetq, intVars);
-    return xaoOptExprList(tail(exprs), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, cons(oe, acc), cons(pcert, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+    return xaoOptExprListD(tail(exprs), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, depth, cons(oe, acc), cons(pcert, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
   }
 }
 
+/** Optimize a sequence of expressions in order while invalidating type facts after any setq. */
+export function xaoOptExprList(exprs: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
+  return xaoOptExprListD(exprs, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0n, acc, certs, allOk, anyChg);
+}
+
 /** Optimize parallel let/par-let binding RHS expressions and collect per-binding proof certs. */
-export function xaoOptBindings(binds: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, acc: unknown, bcerts: unknown, allOk: unknown, anyChg: unknown): unknown {
+export function xaoOptBindings(binds: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint, acc: unknown, bcerts: unknown, allOk: unknown, anyChg: unknown): unknown {
   if ((binds === null)) {
     return [reverse(acc), allOk, anyChg, reverse(bcerts)];
   } else {
     const b = head(binds);
     if ((pairp(b) && al_truthy(xaoListLenEqFast(b, 2n)))) {
-      const [ov, steps, ok, chg, pcert] = xaoOptimizeExprRec(head(tail(b)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [ov, steps, ok, chg, pcert] = xaoOptimizeExprRecD(head(tail(b)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
       const iv1 = xaoDropSetqIv(head(tail(b)), hasSetq, intVars);
       const bc = [xaoBindVarSym(b), head(tail(b)), ov, pcert, head(b)];
-      return xaoOptBindings(tail(binds), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, cons([head(b), ov], acc), cons(bc, bcerts), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+      return xaoOptBindings(tail(binds), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, depth, cons([head(b), ov], acc), cons(bc, bcerts), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
     } else {
-      return xaoOptBindings(tail(binds), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, cons(b, acc), cons(null, bcerts), allOk, anyChg);
+      return xaoOptBindings(tail(binds), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, cons(b, acc), cons(null, bcerts), allOk, anyChg);
     }
   }
 }
 
 /** Optimize sequential let* binding RHSes while incrementally updating lexical shadow and type maps. */
-export function xaoOptLetstarBindings(binds: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, muts: unknown, acc: unknown, bcerts: unknown, allOk: unknown, anyChg: unknown): unknown {
+export function xaoOptLetstarBindings(binds: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, muts: unknown, depth: bigint, acc: unknown, bcerts: unknown, allOk: unknown, anyChg: unknown): unknown {
   if ((binds === null)) {
     return [reverse(acc), shadow, intVars, [allOk, anyChg, reverse(bcerts)]];
   } else {
     const b = head(binds);
     if ((pairp(b) && al_truthy(xaoListLenEqFast(b, 2n)))) {
-      const [ov, steps, ok, chg, pcert] = xaoOptimizeExprRec(head(tail(b)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [ov, steps, ok, chg, pcert] = xaoOptimizeExprRecD(head(tail(b)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
       const nb = [head(b), ov];
       const vs = xaoBindVarSym(nb);
       const sh1 = ((vs === null) ? shadow : mapPut(shadow, vs, true));
@@ -444,9 +449,9 @@ export function xaoOptLetstarBindings(binds: unknown, laws: unknown, maxIters: u
           : xaoIntvarsDelMutSyms(muts, xaoBindUpdateIntvarsCtx(nb, shadow, iv0, epset))
       );
       const bc = [vs, head(tail(b)), ov, pcert, head(b)];
-      return xaoOptLetstarBindings(tail(binds), laws, maxIters, nodeCap, impureFns, sh1, iv1, hasSetq, epset, muts, cons(nb, acc), cons(bc, bcerts), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+      return xaoOptLetstarBindings(tail(binds), laws, maxIters, nodeCap, impureFns, sh1, iv1, hasSetq, epset, muts, depth, cons(nb, acc), cons(bc, bcerts), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
     } else {
-      return xaoOptLetstarBindings(tail(binds), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, muts, cons(b, acc), cons(null, bcerts), allOk, anyChg);
+      return xaoOptLetstarBindings(tail(binds), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, muts, depth, cons(b, acc), cons(null, bcerts), allOk, anyChg);
     }
   }
 }
@@ -484,7 +489,7 @@ export function xaoGuardlessBodyFix(body: unknown, obody: unknown): unknown {
 }
 
 /** Optimize cond clause tests and bodies while preserving else/t markers and tracking setq mutations. */
-export function xaoOptCondClauses(clauses: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
+export function xaoOptCondClauses(clauses: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
   if ((clauses === null)) {
     return [reverse(acc), allOk, anyChg, [sym("opaque"), certs]];
   } else {
@@ -492,10 +497,10 @@ export function xaoOptCondClauses(clauses: unknown, laws: unknown, maxIters: unk
     if ((pairp(cl) && al_truthy(xaoProperListP(cl)))) {
       const iv1 = xaoDropSetqIvList(cl, hasSetq, intVars);
       if ((pairp(tail(cl)) && (al_eq(head(cl), sym("else")) || al_eq(head(cl), true)))) {
-        const [obody, ok, chg, bcerts] = xaoOptExprList(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
-        return xaoOptCondClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, cons(cons(head(cl), obody), acc), xaoAppendFast(bcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+        const [obody, ok, chg, bcerts] = xaoOptExprListD(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, null, null, true, null);
+        return xaoOptCondClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, depth, cons(cons(head(cl), obody), acc), xaoAppendFast(bcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
       } else {
-        const [ocl0, ok, chg0, ccerts] = xaoOptExprList(cl, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+        const [ocl0, ok, chg0, ccerts] = xaoOptExprListD(cl, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, null, null, true, null);
         const ocl = (
           ((!(al_equal(head(ocl0), head(cl)))) && al_truthy(xaoCondMarkerP(head(ocl0))))
             ? cons(head(cl), tail(ocl0))
@@ -503,25 +508,25 @@ export function xaoOptCondClauses(clauses: unknown, laws: unknown, maxIters: unk
         );
         const chg = (al_truthy(chg0) ? (al_eq(ocl, ocl0) || al_bool((!(al_equal(ocl, cl))))) : null);
         const ccerts1 = (al_eq(ocl, ocl0) ? ccerts : cons(null, tail(ccerts)));
-        return xaoOptCondClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, cons(ocl, acc), xaoAppendFast(ccerts1, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+        return xaoOptCondClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, depth, cons(ocl, acc), xaoAppendFast(ccerts1, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
       }
     } else {
-      return xaoOptCondClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, cons(cl, acc), certs, allOk, anyChg);
+      return xaoOptCondClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, cons(cl, acc), certs, allOk, anyChg);
     }
   }
 }
 
 /** Optimize case branch bodies while keeping literal dispatch keys untouched. */
-export function xaoOptCaseClauses(clauses: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
+export function xaoOptCaseClauses(clauses: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
   if ((clauses === null)) {
     return [reverse(acc), allOk, anyChg, [sym("opaque"), certs]];
   } else {
     const cl = head(clauses);
     if ((pairp(cl) && al_truthy(xaoProperListP(cl)) && pairp(tail(cl)))) {
-      const [obody, ok, chg, bcerts] = xaoOptExprList(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
-      return xaoOptCaseClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, cons(cons(head(cl), obody), acc), xaoAppendFast(bcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+      const [obody, ok, chg, bcerts] = xaoOptExprListD(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, null, null, true, null);
+      return xaoOptCaseClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, cons(cons(head(cl), obody), acc), xaoAppendFast(bcerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
     } else {
-      return xaoOptCaseClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, cons(cl, acc), certs, allOk, anyChg);
+      return xaoOptCaseClauses(tail(clauses), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, cons(cl, acc), certs, allOk, anyChg);
     }
   }
 }
@@ -531,20 +536,20 @@ export function xaoOptCaseClauses(clauses: unknown, laws: unknown, maxIters: unk
  * `scrut-k` supply the scrutinee expression and kind used to taint pattern binders against declared ADT/struct fields.
  */
 // local
-function xaoOptPatternClause(cl: unknown, scrut: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, scrutK: unknown): unknown {
+function xaoOptPatternClause(cl: unknown, scrut: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, scrutK: unknown, depth: bigint): unknown {
   const [pat, hasG, guard, body, wkw] = xaoSplitMatchClause(cl);
-  const [opat, ok0, chgP, pcerts] = xaoT18OptPat(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+  const [opat, ok0, chgP, pcerts] = xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
   const ivD = xaoDropSetqIvList(xaoT18CollectPatDflts(pat, null), hasSetq, intVars);
   const pvars = xaoCollectMatchPatVars(pat, null);
   const csh = xaoShadowAddSyms(pvars, shadow);
   const civ = xaoMatchClauseIv(pat, scrut, scrutK, shadow, ivD, epset);
   if (al_truthy(hasG)) {
-    const [og, _gs, ok1, chg1, gpc] = xaoOptimizeExprRec(guard, laws, maxIters, nodeCap, impureFns, csh, civ, hasSetq, epset);
+    const [og, _gs, ok1, chg1, gpc] = xaoOptimizeExprRecD(guard, laws, maxIters, nodeCap, impureFns, csh, civ, hasSetq, epset, depth);
     const civ1 = xaoDropSetqIv(guard, hasSetq, civ);
-    const [obody, ok2, chg2, bcerts] = xaoOptExprList(body, laws, maxIters, nodeCap, impureFns, csh, civ1, hasSetq, epset, null, null, true, null);
+    const [obody, ok2, chg2, bcerts] = xaoOptExprListD(body, laws, maxIters, nodeCap, impureFns, csh, civ1, hasSetq, epset, depth, null, null, true, null);
     return [cons(opat, cons(wkw, cons(og, obody))), (al_truthy(ok0) ? (al_truthy(ok1) ? ok2 : null) : null), (al_truthy(chgP) ? chgP : (al_truthy(chg1) ? chg1 : chg2)), xaoAppendFast(pcerts, cons(gpc, bcerts))];
   } else {
-    const [obody0, ok, chg0, bcerts] = xaoOptExprList(body, laws, maxIters, nodeCap, impureFns, csh, civ, hasSetq, epset, null, null, true, null);
+    const [obody0, ok, chg0, bcerts] = xaoOptExprListD(body, laws, maxIters, nodeCap, impureFns, csh, civ, hasSetq, epset, depth, null, null, true, null);
     const obody = xaoGuardlessBodyFix(body, obody0);
     const chgB = (al_truthy(chg0) ? (al_eq(obody, obody0) || al_bool((!(al_equal(obody, body))))) : null);
     const bcerts1 = (al_eq(obody, obody0) ? bcerts : cons(null, tail(bcerts)));
@@ -554,22 +559,22 @@ function xaoOptPatternClause(cl: unknown, scrut: unknown, laws: unknown, maxIter
 
 /** Optimize a receive timeout before its body so assignments in the timeout invalidate body type facts. */
 // local
-function xaoOptTimeoutClause(cl: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown): unknown {
+function xaoOptTimeoutClause(cl: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, depth: bigint): unknown {
   const a0 = head(cl);
   if (pairp(tail(a0))) {
-    const [oto, _ts, ok1, chg1, tpc] = xaoOptimizeExprRec(head(tail(a0)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+    const [oto, _ts, ok1, chg1, tpc] = xaoOptimizeExprRecD(head(tail(a0)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth);
     const iv1 = xaoDropSetqIv(head(tail(a0)), hasSetq, intVars);
-    const [obody, ok2, chg2, bcerts] = xaoOptExprList(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, null, null, true, null);
+    const [obody, ok2, chg2, bcerts] = xaoOptExprListD(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, depth, null, null, true, null);
     return [cons(cons(head(a0), cons(oto, tail(tail(a0)))), obody), (al_truthy(ok1) ? ok2 : null), (al_truthy(chg1) ? chg1 : chg2), cons(tpc, bcerts)];
   } else {
-    const [obody, ok, chg, bcerts] = xaoOptExprList(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+    const [obody, ok, chg, bcerts] = xaoOptExprListD(tail(cl), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, null, null, true, null);
     return [cons(a0, obody), ok, chg, bcerts];
   }
 }
 
 /** Traverse match and receive clauses in source order, keeping opaque certificate order and malformed clauses intact. */
 // local
-function xaoOptPatternClauses(clauses: unknown, scrut: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, recv: boolean, scrutK: unknown, acc: unknown, certs: unknown, allOk: boolean, anyChg: boolean): unknown {
+function xaoOptPatternClauses(clauses: unknown, scrut: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown, recv: boolean, scrutK: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: boolean, anyChg: boolean): unknown {
   if ((clauses === null)) {
     return [reverse(acc), allOk, anyChg, [sym("opaque"), certs]];
   } else {
@@ -577,19 +582,19 @@ function xaoOptPatternClauses(clauses: unknown, scrut: unknown, laws: unknown, m
     const [out, ok, chg, localCerts] = ((!(pairp(cl) && al_truthy(xaoProperListP(cl)))) ? [cl, true, null, null] : ((al_truthy(recv) &&
   pairp(head(cl)) &&
   symbolp(head(head(cl))) &&
-  al_equal(stringDowncase(al_str(head(head(cl)))), ":after")) ? xaoOptTimeoutClause(cl, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset) : (pairp(tail(cl)) ? xaoOptPatternClause(cl, scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, scrutK) : [cl, true, null, null])));
-    return xaoOptPatternClauses(tail(clauses), scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, recv, scrutK, cons(out, acc), xaoAppendFast(localCerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
+  al_equal(stringDowncase(al_str(head(head(cl)))), ":after")) ? xaoOptTimeoutClause(cl, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth) : (pairp(tail(cl)) ? xaoOptPatternClause(cl, scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, scrutK, depth) : [cl, true, null, null])));
+    return xaoOptPatternClauses(tail(clauses), scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, recv, scrutK, depth, cons(out, acc), xaoAppendFast(localCerts, certs), (al_truthy(allOk) ? ok : null), (al_truthy(anyChg) ? anyChg : chg));
   }
 }
 
 /** Match patterns inherit the caller's scrutinee expression and classification. */
-export function xaoOptMatchClauses(clauses: unknown, scrut: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, scrutK: unknown, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
-  return xaoOptPatternClauses(clauses, scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, scrutK, acc, certs, allOk, anyChg);
+export function xaoOptMatchClauses(clauses: unknown, scrut: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, scrutK: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
+  return xaoOptPatternClauses(clauses, scrut, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, scrutK, depth, acc, certs, allOk, anyChg);
 }
 
 /** Actor messages may be any value including BigInts, and only receive allows an `:after` timeout clause. */
-export function xaoOptRecvClauses(clauses: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
-  return xaoOptPatternClauses(clauses, null, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, true, sym("num"), acc, certs, allOk, anyChg);
+export function xaoOptRecvClauses(clauses: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint, acc: unknown, certs: unknown, allOk: unknown, anyChg: unknown): unknown {
+  return xaoOptPatternClauses(clauses, null, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, true, sym("num"), depth, acc, certs, allOk, anyChg);
 }
 
 /**
@@ -627,23 +632,34 @@ export function xaoClassifyExprLoop(stk: unknown, relOps: unknown, shadow: unkno
   }
 }
 
+/** Depth-bounded bottom-up AST optimizer without root return-class exception. */
+export function xaoOptimizeExprRecD(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint): unknown {
+  return xaoOptimizeExprRecKD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, depth);
+}
+
 /** Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs. */
 export function xaoOptimizeExprRec(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown): unknown {
-  return xaoOptimizeExprRecK(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null);
+  return xaoOptimizeExprRecKD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, 0n);
 }
 
 /**
  * xao-optimize-expr-rec where root-k (nil or a declared return class) applies the root exception to expr itself only;
- * every nested call goes through xao-optimize-expr-rec, so no subexpression can narrow.
+ * every nested call goes through xao-optimize-expr-rec-d, so no subexpression can narrow.
  */
 export function xaoOptimizeExprRecK(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, rootK: unknown): unknown {
-  if (((!pairp(expr)) || (!al_truthy(xaoProperListP(expr))))) {
+  return xaoOptimizeExprRecKD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, rootK, 0n);
+}
+
+/** Depth-bounded implementation of xao-optimize-expr-rec-k (leaves expressions past depth 256 verbatim without stack overflow). */
+export function xaoOptimizeExprRecKD(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, rootK: unknown, depth: bigint): unknown {
+  if (((depth >= 256n) || (!pairp(expr)) || (!al_truthy(xaoProperListP(expr))))) {
     return [expr, null, true, null, null];
   } else {
     const hd = head(expr);
+    const nd = al_wrap((depth + 1n));
     if ((!symbolp(hd))) {
       const iv1 = xaoDropSetqIv(hd, hasSetq, intVars);
-      const [oargs, ok2, chg2, acerts] = xaoOptExprList(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, null, null, true, null);
+      const [oargs, ok2, chg2, acerts] = xaoOptExprListD(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, iv1, hasSetq, epset, nd, null, null, true, null);
       return [(al_truthy(chg2) ? cons(hd, oargs) : expr), null, ok2, chg2, (al_truthy(chg2) ? [sym("opaque"), cons(null, acerts)] : null)];
     } else if ((al_eq(hd, sym("quote")) ||
       al_eq(hd, sym("quasiquote")) ||
@@ -651,47 +667,47 @@ export function xaoOptimizeExprRecK(expr: unknown, laws: unknown, maxIters: unkn
       al_eq(hd, sym("unquote-splicing")))) {
       return [expr, null, true, null, null];
     } else if (((al_eq(hd, sym("let")) || al_eq(hd, sym("par-let"))) && (xaoProperListLen(expr) >= 3n))) {
-      return xaoOptRecLet(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      return xaoOptRecLet(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
     } else if (al_eq(hd, sym("pack-dyn"))) {
-      return xaoT18bOptPack(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      return xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
     } else if (al_eq(hd, sym("par-let"))) {
       return [expr, null, true, null, null];
     } else if ((al_eq(hd, sym("future")) && al_truthy(xaoListLenEqFast(expr, 2n)))) {
-      const [obody, _fsteps, ok, chg, fpc] = xaoOptimizeExprRec(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [obody, _fsteps, ok, chg, fpc] = xaoOptimizeExprRecD(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
       return [(al_truthy(chg) ? [sym("future"), obody] : expr), null, ok, chg, (al_truthy(chg) ? [sym("opaque"), [fpc]] : null)];
     } else if (al_eq(hd, sym("future"))) {
       return [expr, null, true, null, null];
     } else if (al_eq(hd, sym("->>"))) {
       return [expr, null, true, null, null];
     } else if ((al_eq(hd, sym("let*")) && (xaoProperListLen(expr) >= 3n))) {
-      return xaoOptRecLetstar(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      return xaoOptRecLetstar(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
     } else if (al_eq(hd, sym("lambda"))) {
-      return xaoOptRecLambda(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      return xaoOptRecLambda(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
     } else if ((al_eq(hd, sym("mv-let")) || al_eq(hd, sym("bind")))) {
       if ((!((xaoProperListLen(expr) >= 4n) &&
         al_truthy(xaoProperListP(head(tail(expr)))) &&
         al_truthy(xaoValidTypedBindersWithP(head(tail(expr)), epset))))) {
         return [expr, null, true, null, null];
       } else {
-        const [orhs, rsteps, ok1, chg1, rpc] = xaoOptimizeExprRec(nth(2n, expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+        const [orhs, rsteps, ok1, chg1, rpc] = xaoOptimizeExprRecD(nth(2n, expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
         const bsh = xaoShadowAddParams(head(tail(expr)), shadow);
         const iv0 = xaoDropSetqIv(nth(2n, expr), hasSetq, intVars);
         const biv = xaoBindUpdateMvIntvars(head(tail(expr)), nth(2n, expr), shadow, intVars, iv0, epset);
-        const [obody, ok2, chg2, bcerts] = xaoOptExprList(tail(tail(tail(expr))), laws, maxIters, nodeCap, impureFns, bsh, biv, hasSetq, epset, null, null, true, null);
+        const [obody, ok2, chg2, bcerts] = xaoOptExprListD(tail(tail(tail(expr))), laws, maxIters, nodeCap, impureFns, bsh, biv, hasSetq, epset, nd, null, null, true, null);
         const anyc = (al_truthy(chg1) ? chg1 : chg2);
         return [(al_truthy(anyc) ? cons(hd, cons(head(tail(expr)), cons(orhs, obody))) : expr), null, (al_truthy(ok1) ? ok2 : null), anyc, (al_truthy(anyc) ? [sym("opaque"), cons(rpc, bcerts)] : null)];
       }
     } else if (al_eq(hd, sym("cond"))) {
-      const [ocl, ok, chg, cpc] = xaoOptCondClauses(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+      const [ocl, ok, chg, cpc] = xaoOptCondClauses(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd, null, null, true, null);
       return [(al_truthy(chg) ? cons(sym("cond"), ocl) : expr), null, ok, chg, (al_truthy(chg) ? cpc : null)];
     } else if ((al_eq(hd, sym("case")) && (xaoProperListLen(expr) >= 2n))) {
-      const [oscrut, ssteps, ok1, chg1, spc] = xaoOptimizeExprRec(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [oscrut, ssteps, ok1, chg1, spc] = xaoOptimizeExprRecD(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
       const civ = xaoDropSetqIv(head(tail(expr)), hasSetq, intVars);
-      const [ocl, ok2, chg2, cpc] = xaoOptCaseClauses(tail(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, civ, hasSetq, epset, null, null, true, null);
+      const [ocl, ok2, chg2, cpc] = xaoOptCaseClauses(tail(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, civ, hasSetq, epset, nd, null, null, true, null);
       const anyc = (al_truthy(chg1) ? chg1 : chg2);
       return [(al_truthy(anyc) ? cons(sym("case"), cons(oscrut, ocl)) : expr), null, (al_truthy(ok1) ? ok2 : null), anyc, (al_truthy(anyc) ? [sym("opaque"), [spc, cpc]] : null)];
     } else if ((al_eq(hd, sym("match")) && (xaoProperListLen(expr) >= 2n))) {
-      const [oscrut, ssteps, ok1, chg1, spc] = xaoOptimizeExprRec(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [oscrut, ssteps, ok1, chg1, spc] = xaoOptimizeExprRecD(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
       const scrutK = xaoScrutineePvarKindCtx(
         head(tail(expr)),
         xaoExprMayBeNonIntCtxP(head(tail(expr)), shadow, intVars, epset),
@@ -700,50 +716,50 @@ export function xaoOptimizeExprRecK(expr: unknown, laws: unknown, maxIters: unkn
         epset
       );
       const iv0 = xaoDropSetqIv(head(tail(expr)), hasSetq, intVars);
-      const [ocl, ok2, chg2, cpc] = xaoOptMatchClauses(tail(tail(expr)), head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, scrutK, null, null, true, null);
+      const [ocl, ok2, chg2, cpc] = xaoOptMatchClauses(tail(tail(expr)), head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, scrutK, nd, null, null, true, null);
       const anyc = (al_truthy(chg1) ? chg1 : chg2);
       return [(al_truthy(anyc) ? cons(sym("match"), cons(oscrut, ocl)) : expr), null, (al_truthy(ok1) ? ok2 : null), anyc, (al_truthy(anyc) ? [sym("opaque"), [spc, cpc]] : null)];
     } else if ((al_eq(hd, sym("recv-match")) && (xaoProperListLen(expr) >= 1n))) {
-      const [ocl, ok, chg, cpc] = xaoOptRecvClauses(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+      const [ocl, ok, chg, cpc] = xaoOptRecvClauses(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd, null, null, true, null);
       return [(al_truthy(chg) ? cons(sym("recv-match"), ocl) : expr), null, ok, chg, (al_truthy(chg) ? cpc : null)];
     } else if ((al_eq(hd, sym("if-some")) || al_eq(hd, sym("when-some")))) {
-      return xaoT18OptSome(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      return xaoT18OptSome(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
     } else if ((al_eq(hd, sym("if-match")) || al_eq(hd, sym("when-match")))) {
-      return xaoT18OptIfmatch(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      return xaoT18OptIfmatch(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
     } else if ((al_eq(hd, sym("module")) || al_eq(hd, sym("import")))) {
       return [expr, null, true, null, null];
     } else if (al_eq(hd, sym("while"))) {
       const ivW = xaoDropSetqIvList(tail(expr), hasSetq, intVars);
-      const [oargs, ok, chg, certs] = xaoOptExprList(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, ivW, hasSetq, epset, null, null, true, null);
+      const [oargs, ok, chg, certs] = xaoOptExprListD(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, ivW, hasSetq, epset, nd, null, null, true, null);
       return [(al_truthy(chg) ? cons(sym("while"), oargs) : expr), null, ok, chg, (al_truthy(chg) ? [sym("opaque"), certs] : null)];
     } else if ((al_eq(hd, sym("progn")) ||
       al_eq(hd, sym("with-arena")) ||
       al_eq(hd, sym("catch-return")) ||
       al_eq(hd, sym("return-val")))) {
-      const [oargs, ok, chg, certs] = xaoOptExprList(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+      const [oargs, ok, chg, certs] = xaoOptExprListD(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd, null, null, true, null);
       return [(al_truthy(chg) ? cons(hd, oargs) : expr), null, ok, chg, (al_truthy(chg) ? [sym("opaque"), certs] : null)];
     } else if ((al_eq(hd, sym("setq")) && al_truthy(xaoListLenEqFast(expr, 3n)))) {
-      const [ov, vsteps, ok, chg, vpc] = xaoOptimizeExprRec(nth(2n, expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset);
+      const [ov, vsteps, ok, chg, vpc] = xaoOptimizeExprRecD(nth(2n, expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd);
       return [(al_truthy(chg) ? [sym("setq"), head(tail(expr)), ov] : expr), null, ok, chg, (al_truthy(chg) ? [sym("opaque"), [vpc]] : null)];
     } else if (al_eq(hd, sym("defvar"))) {
       return [expr, null, true, null, null];
     } else if (shadow.has(hd)) {
-      const [oargs0, ok, chg0, certs0] = xaoOptExprList(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+      const [oargs0, ok, chg0, certs0] = xaoOptExprListD(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd, null, null, true, null);
       const oargs = xaoKeepVecTag(hd, tail(expr), oargs0);
       const chg = (al_truthy(chg0) ? al_bool((!(al_equal(oargs, tail(expr))))) : null);
       const certs = (al_eq(oargs, oargs0) ? certs0 : cons(null, tail(certs0)));
       return [(al_truthy(chg) ? cons(hd, oargs) : expr), null, ok, chg, (al_truthy(chg) ? [sym("opaque"), certs] : null)];
     } else {
-      return xaoOptRecApp(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, rootK);
+      return xaoOptRecApp(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, rootK, nd);
     }
   }
 }
 
 /**
- * xao-optimize-expr-rec-k arm for let/par-let: optimizes the bindings and then the body under the parallel
+ * xao-optimize-expr-rec-k-d arm for let/par-let: optimizes the bindings and then the body under the parallel
  * binding envs, returning (values expr steps ok changed cert) with a let cert when the shape allows it.
  */
-export function xaoOptRecLet(hd: unknown, expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown): unknown {
+export function xaoOptRecLet(hd: unknown, expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint): unknown {
   if ((!(al_truthy(xaoProperListP(head(tail(expr)))) &&
     al_truthy(xaoValidLetBindsWithP(head(tail(expr)), null, epset))))) {
     return [expr, null, true, null, null];
@@ -754,10 +770,10 @@ export function xaoOptRecLet(hd: unknown, expr: unknown, laws: unknown, maxIters
         : null
     );
     const iv0 = ((muts === null) ? intVars : xaoIntvarsDelMutSyms(muts, intVars));
-    const [obinds, ok1, chg1, bcerts] = xaoOptBindings(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, null, null, true, null);
+    const [obinds, ok1, chg1, bcerts] = xaoOptBindings(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, depth, null, null, true, null);
     const [bsh, biv0] = xaoLetUpdateEnvsCtx(obinds, shadow, iv0, shadow, iv0, epset);
     const biv = ((muts === null) ? biv0 : xaoIntvarsDelMutSyms(muts, biv0));
-    const [obody, ok2, chg2, bodyCerts] = xaoOptExprList(tail(tail(expr)), laws, maxIters, nodeCap, impureFns, bsh, biv, hasSetq, epset, null, null, true, null);
+    const [obody, ok2, chg2, bodyCerts] = xaoOptExprListD(tail(tail(expr)), laws, maxIters, nodeCap, impureFns, bsh, biv, hasSetq, epset, depth, null, null, true, null);
     const anyc = (al_truthy(chg1) ? chg1 : chg2);
     const pc = ((!al_truthy(anyc)) ? null : ((al_eq(hd, sym("let")) &&
       al_truthy(xaoListLenEqFast(obody, 1n)) &&
@@ -767,10 +783,10 @@ export function xaoOptRecLet(hd: unknown, expr: unknown, laws: unknown, maxIters
 }
 
 /**
- * xao-optimize-expr-rec-k arm for let*: optimizes the bindings sequentially and the body under the final
+ * xao-optimize-expr-rec-k-d arm for let*: optimizes the bindings sequentially and the body under the final
  * envs, returning (values expr steps ok changed cert) with a let* cert when the shape allows it.
  */
-export function xaoOptRecLetstar(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown): unknown {
+export function xaoOptRecLetstar(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint): unknown {
   if ((!(al_truthy(xaoProperListP(head(tail(expr)))) &&
     al_truthy(xaoValidLetBindsWithP(head(tail(expr)), null, epset))))) {
     return [expr, null, true, null, null];
@@ -781,11 +797,11 @@ export function xaoOptRecLetstar(expr: unknown, laws: unknown, maxIters: unknown
         : null
     );
     const iv0 = ((muts === null) ? intVars : xaoIntvarsDelMutSyms(muts, intVars));
-    const [obinds, bsh, biv, binfo] = xaoOptLetstarBindings(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, muts, null, null, true, null);
+    const [obinds, bsh, biv, binfo] = xaoOptLetstarBindings(head(tail(expr)), laws, maxIters, nodeCap, impureFns, shadow, iv0, hasSetq, epset, muts, depth, null, null, true, null);
     const ok1 = al_at(binfo, 0n);
     const chg1 = al_at(binfo, 1n);
     const bcerts = al_at(binfo, 2n);
-    const [obody, ok2, chg2, bodyCerts] = xaoOptExprList(tail(tail(expr)), laws, maxIters, nodeCap, impureFns, bsh, biv, hasSetq, epset, null, null, true, null);
+    const [obody, ok2, chg2, bodyCerts] = xaoOptExprListD(tail(tail(expr)), laws, maxIters, nodeCap, impureFns, bsh, biv, hasSetq, epset, depth, null, null, true, null);
     const anyc = (al_truthy(chg1) ? chg1 : chg2);
     const pc = ((!al_truthy(anyc)) ? null : ((al_truthy(xaoListLenEqFast(obody, 1n)) &&
       al_truthy(xaoValidLetBindsWithP(head(tail(expr)), null, epset))) ? [sym("let*"), bcerts, head(bodyCerts)] : [sym("opaque"), xaoAppendFast(xaoBcertsPcerts(bcerts, null), bodyCerts)]));
@@ -794,10 +810,10 @@ export function xaoOptRecLetstar(expr: unknown, laws: unknown, maxIters: unknown
 }
 
 /**
- * xao-optimize-expr-rec-k arm for lambda: optimizes the body under the param-shadowed envs and never lets a
+ * xao-optimize-expr-rec-k-d arm for lambda: optimizes the body under the param-shadowed envs and never lets a
  * rewritten first body form be re-read as a -> return annotation.
  */
-export function xaoOptRecLambda(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown): unknown {
+export function xaoOptRecLambda(expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, depth: bigint): unknown {
   const [lok, params, rpre, body] = xaoSplitLambdaPartsWith(expr, epset);
   if ((lok === null)) {
     return [expr, null, true, null, null];
@@ -805,7 +821,7 @@ export function xaoOptRecLambda(expr: unknown, laws: unknown, maxIters: unknown,
     const psh = xaoShadowAddParams(params, shadow);
     const piv0 = xaoIntvarsUpdateBinderParamsAl(params, intVars, xaoTctxCallerAliases(epset));
     const piv = xaoDropSetqIvList(body, hasSetq, piv0);
-    const [obody0, ok, chg0, certs0] = xaoOptExprList(body, laws, maxIters, nodeCap, impureFns, psh, piv, hasSetq, epset, null, null, true, null);
+    const [obody0, ok, chg0, certs0] = xaoOptExprListD(body, laws, maxIters, nodeCap, impureFns, psh, piv, hasSetq, epset, depth, null, null, true, null);
     const hijack = (
       al_truthy(chg0)
         ? (
@@ -835,10 +851,10 @@ export function xaoOptRecLambda(expr: unknown, laws: unknown, maxIters: unknown,
 }
 
 /**
- * xao-optimize-expr-rec-k arm for a regular call: classifies special descendants and relevant law ops, then
+ * xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
  * optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
  */
-export function xaoOptRecApp(hd: unknown, expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, rootK: unknown): unknown {
+export function xaoOptRecApp(hd: unknown, expr: unknown, laws: unknown, maxIters: unknown, nodeCap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: unknown, epset: unknown, rootK: unknown, depth: bigint): unknown {
   const lawIdx = xaoEnsureLawIndex(laws);
   const litRules = al_at(lawIdx, 2n);
   const relOps = al_at(lawIdx, 3n);
@@ -846,7 +862,7 @@ export function xaoOptRecApp(hd: unknown, expr: unknown, laws: unknown, maxIters
   if (((cls === 0n) && (litRules === null))) {
     return [expr, null, true, null, null];
   } else if ((cls === 2n)) {
-    const [oargs0, ok1, chg10, argCerts0] = xaoOptExprList(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, null, null, true, null);
+    const [oargs0, ok1, chg10, argCerts0] = xaoOptExprListD(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, null, null, true, null);
     const oargs = xaoKeepVecTag(hd, tail(expr), oargs0);
     const chg1 = (al_truthy(chg10) ? al_bool((!(al_equal(oargs, tail(expr))))) : null);
     const argCerts = (al_eq(oargs, oargs0) ? argCerts0 : cons(null, tail(argCerts0)));

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -512,12 +512,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xao_push_path_items(auto xs, auto path, auto stk);
 [[nodiscard]] bool xao_some_key_grew_p(auto ks, auto mc, auto me);
 [[nodiscard]] AlVal xao_egraph_optimize_single_k(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto k);
-[[nodiscard]] AlVal xao_optimize_expr_rec(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_optimize_expr_rec_k(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_let(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_letstar(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_lambda(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset);
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_app(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k);
+[[nodiscard]] AlVal xao_optimize_expr_rec_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_optimize_expr_rec_k_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k, int64_t depth);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_let(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_letstar(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_lambda(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_app(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k, int64_t depth);
 [[nodiscard]] bool xao_known_field_type_p(auto x);
 [[nodiscard]] std::vector<std::string> xao_tparam_names_loop(std::vector<AlVal> tps, std::vector<std::string> acc);
 [[nodiscard]] bool xao_list_all_pairs_p(std::vector<AlVal> xs);
@@ -907,12 +907,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Optimize a sequence of expressions in order while invalidating type facts after any setq.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_expr_list(auto exprs, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto acc, auto certs, auto all_ok, auto any_chg) {
+/// Depth-bounded sequence optimizer invalidating type facts after any setq.
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_expr_list_d(auto exprs, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth, auto acc, auto certs, auto all_ok, auto any_chg) {
   if (al_is_null(exprs)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, al_reverse(certs));
   } else {
-    const auto [oe, steps, ok, chg, pcert] = xao_optimize_expr_rec(
+    const auto [oe, steps, ok, chg, pcert] = xao_optimize_expr_rec_d(
       al_head(exprs),
       laws,
       max_iters,
@@ -921,10 +921,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       shadow,
       int_vars,
       has_setq,
-      epset
+      epset,
+      depth
     );
     const auto iv1 = xao_drop_setq_iv(al_head(exprs), has_setq, int_vars);
-    return xao_opt_expr_list(
+    return xao_opt_expr_list_d(
       al_tail(exprs),
       laws,
       max_iters,
@@ -934,6 +935,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       iv1,
       has_setq,
       epset,
+      depth,
       al_cons(oe, acc),
       al_cons(pcert, certs),
       al_and(all_ok, [&]() -> AlVal { return ok; }),
@@ -942,14 +944,34 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// Optimize a sequence of expressions in order while invalidating type facts after any setq.
+[[nodiscard]] AlVal xao_opt_expr_list(auto exprs, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto acc, auto certs, auto all_ok, auto any_chg) {
+  return xao_opt_expr_list_d(
+    exprs,
+    laws,
+    max_iters,
+    node_cap,
+    impure_fns,
+    shadow,
+    int_vars,
+    has_setq,
+    epset,
+    int64_t{0},
+    acc,
+    certs,
+    all_ok,
+    any_chg
+  );
+}
+
 /// Optimize parallel let/par-let binding RHS expressions and collect per-binding proof certs.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_bindings(auto binds, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto acc, auto bcerts, auto all_ok, auto any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_bindings(auto binds, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth, auto acc, auto bcerts, auto all_ok, auto any_chg) {
   if (al_is_null(binds)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, al_reverse(bcerts));
   } else {
     const auto b = al_head(binds);
     if (al_is_pair(b) && al_truthy(xao_list_len_eq_fast(b, int64_t{2}))) {
-      const auto [ov, steps, ok, chg, pcert] = xao_optimize_expr_rec(
+      const auto [ov, steps, ok, chg, pcert] = xao_optimize_expr_rec_d(
         al_head(al_tail(b)),
         laws,
         max_iters,
@@ -958,7 +980,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        depth
       );
       const auto iv1 = xao_drop_setq_iv(al_head(al_tail(b)), has_setq, int_vars);
       const auto bc = std::vector<AlVal>{xao_bind_var_sym(b), al_head(al_tail(b)), ov, pcert, al_head(b)};
@@ -972,6 +995,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         iv1,
         has_setq,
         epset,
+        depth,
         al_cons(al_list(al_head(b), ov), acc),
         al_cons(bc, bcerts),
         al_and(all_ok, [&]() -> AlVal { return ok; }),
@@ -988,6 +1012,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        depth,
         al_cons(b, acc),
         al_cons(nullptr, bcerts),
         all_ok,
@@ -998,13 +1023,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Optimize sequential let* binding RHSes while incrementally updating lexical shadow and type maps.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_letstar_bindings(auto binds, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto muts, auto acc, auto bcerts, auto all_ok, auto any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_letstar_bindings(auto binds, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto muts, int64_t depth, auto acc, auto bcerts, auto all_ok, auto any_chg) {
   if (al_is_null(binds)) {
     return std::make_tuple(al_reverse(acc), shadow, int_vars, std::vector<AlVal>{all_ok, any_chg, al_reverse(bcerts)});
   } else {
     const auto b = al_head(binds);
     if (al_is_pair(b) && al_truthy(xao_list_len_eq_fast(b, int64_t{2}))) {
-      const auto [ov, steps, ok, chg, pcert] = xao_optimize_expr_rec(
+      const auto [ov, steps, ok, chg, pcert] = xao_optimize_expr_rec_d(
         al_head(al_tail(b)),
         laws,
         max_iters,
@@ -1013,7 +1038,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        depth
       );
       const auto nb = al_list(al_head(b), ov);
       const auto vs = xao_bind_var_sym(nb);
@@ -1032,6 +1058,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         has_setq,
         epset,
         muts,
+        depth,
         al_cons(nb, acc),
         al_cons(bc, bcerts),
         al_and(all_ok, [&]() -> AlVal { return ok; }),
@@ -1049,6 +1076,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         has_setq,
         epset,
         muts,
+        depth,
         al_cons(b, acc),
         al_cons(nullptr, bcerts),
         all_ok,
@@ -1084,7 +1112,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Optimize cond clause tests and bodies while preserving else/t markers and tracking setq mutations.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_cond_clauses(auto clauses, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto acc, auto certs, auto all_ok, auto any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_cond_clauses(auto clauses, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth, auto acc, auto certs, auto all_ok, auto any_chg) {
   if (al_is_null(clauses)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, std::vector<AlVal>{al_sym("opaque"), certs});
   } else {
@@ -1093,7 +1121,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto iv1 = xao_drop_setq_iv_list(cl, has_setq, int_vars);
       if (al_is_pair(al_tail(cl)) &&
         (al_eq(al_head(cl), al_sym("else")) || al_eq(al_head(cl), true))) {
-        const auto [obody, ok, chg, bcerts] = xao_opt_expr_list(
+        const auto [obody, ok, chg, bcerts] = xao_opt_expr_list_d(
           al_tail(cl),
           laws,
           max_iters,
@@ -1103,6 +1131,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           int_vars,
           has_setq,
           epset,
+          depth,
           nullptr,
           nullptr,
           true,
@@ -1118,13 +1147,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           iv1,
           has_setq,
           epset,
+          depth,
           al_cons(al_cons(al_head(cl), obody), acc),
           xao_append_fast(bcerts, certs),
           al_and(all_ok, [&]() -> AlVal { return ok; }),
           al_or(any_chg, [&]() -> AlVal { return chg; })
         );
       } else {
-        const auto [ocl0, ok, chg0, ccerts] = xao_opt_expr_list(
+        const auto [ocl0, ok, chg0, ccerts] = xao_opt_expr_list_d(
           cl,
           laws,
           max_iters,
@@ -1134,6 +1164,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           int_vars,
           has_setq,
           epset,
+          depth,
           nullptr,
           nullptr,
           true,
@@ -1152,6 +1183,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           iv1,
           has_setq,
           epset,
+          depth,
           al_cons(ocl, acc),
           xao_append_fast(ccerts1, certs),
           al_and(all_ok, [&]() -> AlVal { return ok; }),
@@ -1169,6 +1201,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        depth,
         al_cons(cl, acc),
         certs,
         all_ok,
@@ -1179,13 +1212,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Optimize case branch bodies while keeping literal dispatch keys untouched.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_case_clauses(auto clauses, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto acc, auto certs, auto all_ok, auto any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_case_clauses(auto clauses, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth, auto acc, auto certs, auto all_ok, auto any_chg) {
   if (al_is_null(clauses)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, std::vector<AlVal>{al_sym("opaque"), certs});
   } else {
     const auto cl = al_head(clauses);
     if (al_is_pair(cl) && al_truthy(xao_proper_list_p(cl)) && al_is_pair(al_tail(cl))) {
-      const auto [obody, ok, chg, bcerts] = xao_opt_expr_list(
+      const auto [obody, ok, chg, bcerts] = xao_opt_expr_list_d(
         al_tail(cl),
         laws,
         max_iters,
@@ -1195,6 +1228,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        depth,
         nullptr,
         nullptr,
         true,
@@ -1210,6 +1244,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        depth,
         al_cons(al_cons(al_head(cl), obody), acc),
         xao_append_fast(bcerts, certs),
         al_and(all_ok, [&]() -> AlVal { return ok; }),
@@ -1226,6 +1261,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        depth,
         al_cons(cl, acc),
         certs,
         all_ok,
@@ -1238,9 +1274,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Optimize a pattern clause without leaking pattern bindings or guard mutations into adjacent clauses; `scrut` and
 /// `scrut-k` supply the scrutinee expression and kind used to taint pattern binders against declared ADT/struct fields.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_pattern_clause(auto cl, auto scrut, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, auto scrut_k) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_pattern_clause(auto cl, auto scrut, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, auto scrut_k, int64_t depth) {
   const auto [pat, has_g, guard, body, wkw] = xao_split_match_clause(cl);
-  const auto [opat, ok0, chg_p, pcerts] = xao_t18_opt_pat(
+  const auto [opat, ok0, chg_p, pcerts] = xao_t18_opt_pat_d(
     pat,
     laws,
     max_iters,
@@ -1249,14 +1285,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     shadow,
     int_vars,
     has_setq,
-    epset
+    epset,
+    depth
   );
   const auto iv_d = xao_drop_setq_iv_list(xao_t18_collect_pat_dflts(pat, nullptr), has_setq, int_vars);
   const auto pvars = xao_collect_match_pat_vars(pat, nullptr);
   const auto csh = xao_shadow_add_syms(pvars, shadow);
   const auto civ = xao_match_clause_iv(pat, scrut, scrut_k, shadow, iv_d, epset);
   if (al_truthy(has_g)) {
-    const auto [og, _gs, ok1, chg1, gpc] = xao_optimize_expr_rec(
+    const auto [og, _gs, ok1, chg1, gpc] = xao_optimize_expr_rec_d(
       guard,
       laws,
       max_iters,
@@ -1265,10 +1302,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       csh,
       civ,
       has_setq,
-      epset
+      epset,
+      depth
     );
     const auto civ1 = xao_drop_setq_iv(guard, has_setq, civ);
-    const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list(
+    const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list_d(
       body,
       laws,
       max_iters,
@@ -1278,6 +1316,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       civ1,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1285,7 +1324,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     return std::make_tuple(al_cons(opat, al_cons(wkw, al_cons(og, obody))), al_and(ok0, [&]() -> AlVal { return al_and(ok1, [&]() -> AlVal { return ok2; }); }), al_or(chg_p, [&]() -> AlVal { return al_or(chg1, [&]() -> AlVal { return chg2; }); }), xao_append_fast(pcerts, al_cons(gpc, bcerts)));
   } else {
-    const auto [obody0, ok, chg0, bcerts] = xao_opt_expr_list(
+    const auto [obody0, ok, chg0, bcerts] = xao_opt_expr_list_d(
       body,
       laws,
       max_iters,
@@ -1295,6 +1334,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       civ,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1314,10 +1354,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Optimize a receive timeout before its body so assignments in the timeout invalidate body type facts.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_timeout_clause(auto cl, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_timeout_clause(auto cl, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, int64_t depth) {
   const auto a0 = al_head(cl);
   if (al_is_pair(al_tail(a0))) {
-    const auto [oto, _ts, ok1, chg1, tpc] = xao_optimize_expr_rec(
+    const auto [oto, _ts, ok1, chg1, tpc] = xao_optimize_expr_rec_d(
       al_head(al_tail(a0)),
       laws,
       max_iters,
@@ -1326,10 +1366,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       shadow,
       int_vars,
       has_setq,
-      epset
+      epset,
+      depth
     );
     const auto iv1 = xao_drop_setq_iv(al_head(al_tail(a0)), has_setq, int_vars);
-    const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list(
+    const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list_d(
       al_tail(cl),
       laws,
       max_iters,
@@ -1339,6 +1380,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       iv1,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1346,7 +1388,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     return std::make_tuple(al_cons(al_cons(al_head(a0), al_cons(oto, al_tail(al_tail(a0)))), obody), al_and(ok1, [&]() -> AlVal { return ok2; }), al_or(chg1, [&]() -> AlVal { return chg2; }), al_cons(tpc, bcerts));
   } else {
-    const auto [obody, ok, chg, bcerts] = xao_opt_expr_list(
+    const auto [obody, ok, chg, bcerts] = xao_opt_expr_list_d(
       al_tail(cl),
       laws,
       max_iters,
@@ -1356,6 +1398,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       int_vars,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1367,7 +1410,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Traverse match and receive clauses in source order, keeping opaque certificate order and malformed clauses intact.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_pattern_clauses(auto clauses, auto scrut, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, bool recv, auto scrut_k, auto acc, auto certs, bool all_ok, bool any_chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_opt_pattern_clauses(auto clauses, auto scrut, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset, bool recv, auto scrut_k, int64_t depth, auto acc, auto certs, bool all_ok, bool any_chg) {
   if (al_is_null(clauses)) {
     return std::make_tuple(al_reverse(acc), all_ok, any_chg, std::vector<AlVal>{al_sym("opaque"), certs});
   } else {
@@ -1388,7 +1431,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           shadow,
           int_vars,
           has_setq,
-          epset
+          epset,
+          depth
         );
       } else if (al_is_pair(al_tail(cl))) {
         return xao_opt_pattern_clause(
@@ -1402,7 +1446,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           int_vars,
           has_setq,
           epset,
-          scrut_k
+          scrut_k,
+          depth
         );
       } else {
         return std::make_tuple(cl, true, nullptr, nullptr);
@@ -1421,6 +1466,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       epset,
       recv,
       scrut_k,
+      depth,
       al_cons(out, acc),
       xao_append_fast(local_certs, certs),
       (all_ok && al_truthy(ok)),
@@ -1430,7 +1476,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Match patterns inherit the caller's scrutinee expression and classification.
-[[nodiscard]] AlVal xao_opt_match_clauses(auto clauses, auto scrut, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto scrut_k, auto acc, auto certs, auto all_ok, auto any_chg) {
+[[nodiscard]] AlVal xao_opt_match_clauses(auto clauses, auto scrut, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto scrut_k, int64_t depth, auto acc, auto certs, auto all_ok, auto any_chg) {
   return xao_opt_pattern_clauses(
     clauses,
     scrut,
@@ -1444,6 +1490,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     epset,
     false,
     scrut_k,
+    depth,
     acc,
     certs,
     al_truthy(all_ok),
@@ -1452,7 +1499,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Actor messages may be any value including BigInts, and only receive allows an `:after` timeout clause.
-[[nodiscard]] AlVal xao_opt_recv_clauses(auto clauses, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto acc, auto certs, auto all_ok, auto any_chg) {
+[[nodiscard]] AlVal xao_opt_recv_clauses(auto clauses, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth, auto acc, auto certs, auto all_ok, auto any_chg) {
   return xao_opt_pattern_clauses(
     clauses,
     nullptr,
@@ -1466,6 +1513,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     epset,
     true,
     al_sym("num"),
+    depth,
     acc,
     certs,
     al_truthy(all_ok),
@@ -1511,9 +1559,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs.
-[[nodiscard]] AlVal xao_optimize_expr_rec(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
-  return xao_optimize_expr_rec_k(
+/// Depth-bounded bottom-up AST optimizer without root return-class exception.
+[[nodiscard]] AlVal xao_optimize_expr_rec_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth) {
+  return xao_optimize_expr_rec_k_d(
     expr,
     laws,
     max_iters,
@@ -1523,20 +1571,56 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     int_vars,
     has_setq,
     epset,
-    nullptr
+    nullptr,
+    depth
+  );
+}
+
+/// Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs.
+[[nodiscard]] AlVal xao_optimize_expr_rec(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
+  return xao_optimize_expr_rec_k_d(
+    expr,
+    laws,
+    max_iters,
+    node_cap,
+    impure_fns,
+    shadow,
+    int_vars,
+    has_setq,
+    epset,
+    nullptr,
+    int64_t{0}
   );
 }
 
 /// xao-optimize-expr-rec where root-k (nil or a declared return class) applies the root exception to expr itself only;
-/// every nested call goes through xao-optimize-expr-rec, so no subexpression can narrow.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_optimize_expr_rec_k(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k) {
-  if ((!al_is_pair(expr)) || (!al_truthy(xao_proper_list_p(expr)))) {
+/// every nested call goes through xao-optimize-expr-rec-d, so no subexpression can narrow.
+[[nodiscard]] AlVal xao_optimize_expr_rec_k(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k) {
+  return xao_optimize_expr_rec_k_d(
+    expr,
+    laws,
+    max_iters,
+    node_cap,
+    impure_fns,
+    shadow,
+    int_vars,
+    has_setq,
+    epset,
+    root_k,
+    int64_t{0}
+  );
+}
+
+/// Depth-bounded implementation of xao-optimize-expr-rec-k (leaves expressions past depth 256 verbatim without stack overflow).
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_optimize_expr_rec_k_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k, int64_t depth) {
+  if ((depth >= int64_t{256}) || (!al_is_pair(expr)) || (!al_truthy(xao_proper_list_p(expr)))) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
   } else {
     const auto hd = al_head(expr);
+    const auto nd = al_fx_add(depth, int64_t{1});
     if (!al_is_sym(hd)) {
       const auto iv1 = xao_drop_setq_iv(hd, has_setq, int_vars);
-      const auto [oargs, ok2, chg2, acerts] = xao_opt_expr_list(
+      const auto [oargs, ok2, chg2, acerts] = xao_opt_expr_list_d(
         al_tail(expr),
         laws,
         max_iters,
@@ -1546,6 +1630,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         iv1,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1569,10 +1654,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
     } else if (al_eq(hd, al_sym("pack-dyn"))) {
-      return xao_t18b_opt_pack(
+      return xao_t18b_opt_pack_d(
         expr,
         laws,
         max_iters,
@@ -1581,12 +1667,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
     } else if (al_eq(hd, al_sym("par-let"))) {
       return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
     } else if (al_eq(hd, al_sym("future")) && al_truthy(xao_list_len_eq_fast(expr, int64_t{2}))) {
-      const auto [obody, _fsteps, ok, chg, fpc] = xao_optimize_expr_rec(
+      const auto [obody, _fsteps, ok, chg, fpc] = xao_optimize_expr_rec_d(
         al_head(al_tail(expr)),
         laws,
         max_iters,
@@ -1595,7 +1682,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
       return std::make_tuple(al_if(al_truthy(chg), [&]() { return al_list(al_sym("future"), obody); }, [&]() { return expr; }), nullptr, ok, chg, al_if(al_truthy(chg), [&]() { return std::vector<AlVal>{al_sym("opaque"), al_list(fpc)}; }, [&]() { return nullptr; }));
     } else if (al_eq(hd, al_sym("future"))) {
@@ -1612,7 +1700,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
     } else if (al_eq(hd, al_sym("lambda"))) {
       return xao_opt_rec_lambda(
@@ -1624,7 +1713,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
     } else if (al_eq(hd, al_sym("mv-let")) || al_eq(hd, al_sym("bind"))) {
       if (!((xao_proper_list_len(expr) >= int64_t{4}) &&
@@ -1632,7 +1722,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         al_truthy(xao_valid_typed_binders_with_p(al_head(al_tail(expr)), epset)))) {
         return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
       } else {
-        const auto [orhs, rsteps, ok1, chg1, rpc] = xao_optimize_expr_rec(
+        const auto [orhs, rsteps, ok1, chg1, rpc] = xao_optimize_expr_rec_d(
           al_nth(int64_t{2}, expr),
           laws,
           max_iters,
@@ -1641,7 +1731,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           shadow,
           int_vars,
           has_setq,
-          epset
+          epset,
+          nd
         );
         const auto bsh = xao_shadow_add_params(al_head(al_tail(expr)), shadow);
         const auto iv0 = xao_drop_setq_iv(al_nth(int64_t{2}, expr), has_setq, int_vars);
@@ -1653,7 +1744,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           iv0,
           epset
         );
-        const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list(
+        const auto [obody, ok2, chg2, bcerts] = xao_opt_expr_list_d(
           al_tail(al_tail(al_tail(expr))),
           laws,
           max_iters,
@@ -1663,6 +1754,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           biv,
           has_setq,
           epset,
+          nd,
           nullptr,
           nullptr,
           true,
@@ -1682,6 +1774,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1689,7 +1782,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
       return std::make_tuple(al_if(al_truthy(chg), [&]() { return al_cons(al_sym("cond"), ocl); }, [&]() { return expr; }), nullptr, ok, chg, al_if(al_truthy(chg), [&]() { return cpc; }, [&]() { return nullptr; }));
     } else if (al_eq(hd, al_sym("case")) && (xao_proper_list_len(expr) >= int64_t{2})) {
-      const auto [oscrut, ssteps, ok1, chg1, spc] = xao_optimize_expr_rec(
+      const auto [oscrut, ssteps, ok1, chg1, spc] = xao_optimize_expr_rec_d(
         al_head(al_tail(expr)),
         laws,
         max_iters,
@@ -1698,7 +1791,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
       const auto civ = xao_drop_setq_iv(al_head(al_tail(expr)), has_setq, int_vars);
       const auto [ocl, ok2, chg2, cpc] = xao_opt_case_clauses(
@@ -1711,6 +1805,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         civ,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1719,7 +1814,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto anyc = al_or(chg1, [&]() -> AlVal { return chg2; });
       return std::make_tuple(al_if(al_truthy(anyc), [&]() { return al_cons(al_sym("case"), al_cons(oscrut, ocl)); }, [&]() { return expr; }), nullptr, al_and(ok1, [&]() -> AlVal { return ok2; }), anyc, al_if(al_truthy(anyc), [&]() { return std::vector<AlVal>{al_sym("opaque"), al_list(spc, cpc)}; }, [&]() { return nullptr; }));
     } else if (al_eq(hd, al_sym("match")) && (xao_proper_list_len(expr) >= int64_t{2})) {
-      const auto [oscrut, ssteps, ok1, chg1, spc] = xao_optimize_expr_rec(
+      const auto [oscrut, ssteps, ok1, chg1, spc] = xao_optimize_expr_rec_d(
         al_head(al_tail(expr)),
         laws,
         max_iters,
@@ -1728,7 +1823,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
       const auto scrut_k = xao_scrutinee_pvar_kind_ctx(
         al_head(al_tail(expr)),
@@ -1750,6 +1846,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         has_setq,
         epset,
         scrut_k,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1768,6 +1865,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1785,7 +1883,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
     } else if (al_eq(hd, al_sym("if-match")) || al_eq(hd, al_sym("when-match"))) {
       return xao_t18_opt_ifmatch(
@@ -1798,13 +1897,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
     } else if (al_eq(hd, al_sym("module")) || al_eq(hd, al_sym("import"))) {
       return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
     } else if (al_eq(hd, al_sym("while"))) {
       const auto iv_w = xao_drop_setq_iv_list(al_tail(expr), has_setq, int_vars);
-      const auto [oargs, ok, chg, certs] = xao_opt_expr_list(
+      const auto [oargs, ok, chg, certs] = xao_opt_expr_list_d(
         al_tail(expr),
         laws,
         max_iters,
@@ -1814,6 +1914,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         iv_w,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1824,7 +1925,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_eq(hd, al_sym("with-arena")) ||
       al_eq(hd, al_sym("catch-return")) ||
       al_eq(hd, al_sym("return-val"))) {
-      const auto [oargs, ok, chg, certs] = xao_opt_expr_list(
+      const auto [oargs, ok, chg, certs] = xao_opt_expr_list_d(
         al_tail(expr),
         laws,
         max_iters,
@@ -1834,6 +1935,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1841,7 +1943,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
       return std::make_tuple(al_if(al_truthy(chg), [&]() { return al_cons(hd, oargs); }, [&]() { return expr; }), nullptr, ok, chg, al_if(al_truthy(chg), [&]() { return std::vector<AlVal>{al_sym("opaque"), certs}; }, [&]() { return nullptr; }));
     } else if (al_eq(hd, al_sym("setq")) && al_truthy(xao_list_len_eq_fast(expr, int64_t{3}))) {
-      const auto [ov, vsteps, ok, chg, vpc] = xao_optimize_expr_rec(
+      const auto [ov, vsteps, ok, chg, vpc] = xao_optimize_expr_rec_d(
         al_nth(int64_t{2}, expr),
         laws,
         max_iters,
@@ -1850,13 +1952,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         shadow,
         int_vars,
         has_setq,
-        epset
+        epset,
+        nd
       );
       return std::make_tuple(al_if(al_truthy(chg), [&]() { return al_list(al_sym("setq"), al_head(al_tail(expr)), ov); }, [&]() { return expr; }), nullptr, ok, chg, al_if(al_truthy(chg), [&]() { return std::vector<AlVal>{al_sym("opaque"), al_list(vpc)}; }, [&]() { return nullptr; }));
     } else if (al_eq(hd, al_sym("defvar"))) {
       return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
     } else if (al_has(shadow, hd)) {
-      const auto [oargs0, ok, chg0, certs0] = xao_opt_expr_list(
+      const auto [oargs0, ok, chg0, certs0] = xao_opt_expr_list_d(
         al_tail(expr),
         laws,
         max_iters,
@@ -1866,6 +1969,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
+        nd,
         nullptr,
         nullptr,
         true,
@@ -1887,15 +1991,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         int_vars,
         has_setq,
         epset,
-        root_k
+        root_k,
+        nd
       );
     }
   }
 }
 
-/// xao-optimize-expr-rec-k arm for let/par-let: optimizes the bindings and then the body under the parallel
+/// xao-optimize-expr-rec-k-d arm for let/par-let: optimizes the bindings and then the body under the parallel
 /// binding envs, returning (values expr steps ok changed cert) with a let cert when the shape allows it.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_let(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_let(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth) {
   if (!(al_truthy(xao_proper_list_p(al_head(al_tail(expr)))) &&
     al_truthy(xao_valid_let_binds_with_p(al_head(al_tail(expr)), nullptr, epset)))) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
@@ -1921,6 +2026,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       iv0,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1928,7 +2034,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     const auto [bsh, biv0] = xao_let_update_envs_ctx(obinds, shadow, iv0, shadow, iv0, epset);
     const auto biv = al_if(al_is_null(muts), [&]() { return biv0; }, [&]() { return xao_intvars_del_mut_syms(muts, biv0); });
-    const auto [obody, ok2, chg2, body_certs] = xao_opt_expr_list(
+    const auto [obody, ok2, chg2, body_certs] = xao_opt_expr_list_d(
       al_tail(al_tail(expr)),
       laws,
       max_iters,
@@ -1938,6 +2044,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       biv,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1962,9 +2069,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// xao-optimize-expr-rec-k arm for let*: optimizes the bindings sequentially and the body under the final
+/// xao-optimize-expr-rec-k-d arm for let*: optimizes the bindings sequentially and the body under the final
 /// envs, returning (values expr steps ok changed cert) with a let* cert when the shape allows it.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_letstar(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_letstar(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth) {
   if (!(al_truthy(xao_proper_list_p(al_head(al_tail(expr)))) &&
     al_truthy(xao_valid_let_binds_with_p(al_head(al_tail(expr)), nullptr, epset)))) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
@@ -1991,6 +2098,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       has_setq,
       epset,
       muts,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -1999,7 +2107,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto ok1 = al_at_c<0>(binfo);
     const auto chg1 = al_at_c<1>(binfo);
     const auto bcerts = al_at_c<2>(binfo);
-    const auto [obody, ok2, chg2, body_certs] = xao_opt_expr_list(
+    const auto [obody, ok2, chg2, body_certs] = xao_opt_expr_list_d(
       al_tail(al_tail(expr)),
       laws,
       max_iters,
@@ -2009,6 +2117,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       biv,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -2032,9 +2141,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// xao-optimize-expr-rec-k arm for lambda: optimizes the body under the param-shadowed envs and never lets a
+/// xao-optimize-expr-rec-k-d arm for lambda: optimizes the body under the param-shadowed envs and never lets a
 /// rewritten first body form be re-read as a -> return annotation.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_lambda(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_lambda(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth) {
   const auto [lok, params, rpre, body] = xao_split_lambda_parts_with(expr, epset);
   if (al_is_null(lok)) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
@@ -2042,7 +2151,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto psh = xao_shadow_add_params(params, shadow);
     const auto piv0 = xao_intvars_update_binder_params_al(params, int_vars, xao_tctx_caller_aliases(epset));
     const auto piv = xao_drop_setq_iv_list(body, has_setq, piv0);
-    const auto [obody0, ok, chg0, certs0] = xao_opt_expr_list(
+    const auto [obody0, ok, chg0, certs0] = xao_opt_expr_list_d(
       body,
       laws,
       max_iters,
@@ -2052,6 +2161,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       piv,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,
@@ -2089,9 +2199,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// xao-optimize-expr-rec-k arm for a regular call: classifies special descendants and relevant law ops, then
+/// xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 /// optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_app(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k) {
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_app(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k, int64_t depth) {
   const auto law_idx = xao_ensure_law_index(laws);
   const auto lit_rules = al_at_c<2>(law_idx);
   const auto rel_ops = al_at_c<3>(law_idx);
@@ -2099,7 +2209,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if ((cls == int64_t{0}) && al_is_null(lit_rules)) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
   } else if (cls == int64_t{2}) {
-    const auto [oargs0, ok1, chg10, arg_certs0] = xao_opt_expr_list(
+    const auto [oargs0, ok1, chg10, arg_certs0] = xao_opt_expr_list_d(
       al_tail(expr),
       laws,
       max_iters,
@@ -2109,6 +2219,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       int_vars,
       has_setq,
       epset,
+      depth,
       nullptr,
       nullptr,
       true,

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 57 fns, 0 structs | 53 effectful]
+# [Alien pure view (python) | 60 fns, 0 structs | 54 effectful]
 # effects: sys-exec=20, spawn=2
 from __future__ import annotations
 from typing import Annotated
@@ -5699,6 +5699,7 @@ def xao_run_self_test_in(tmp_dir):
         xao_st_test_t18b(laws),
         xao_st_test_t21(laws),
         xao_st_test_t21a(laws),
+        xao_st_deep_and_wide_ast(laws),
         (
             lambda sym_tgt:
                 (
@@ -5799,6 +5800,78 @@ def xao_self_test_dir_ok_p(dir: str) -> bool:
             )), 0))
         )
     )
+
+# Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack).
+# local
+def xao_st_nest_src(open: str, leaf: str, close: str, n: int, acc: list[str]) -> str:
+    if (n <= 0):
+        return (string_join(acc, "") + leaf + string_join(xao_st_rep_list(close, al_len(acc), None), ""))
+    else:
+        return xao_st_nest_src(open, leaf, close, al_wrap((n - 1)), cons(open, acc))
+
+# Build a list of n copies of s (O(1) stack).
+# local
+def xao_st_rep_list(s: str, n: int, acc: list[str]) -> list[str]:
+    if (n <= 0):
+        return acc
+    else:
+        return xao_st_rep_list(s, al_wrap((n - 1)), cons(s, acc))
+
+# Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow.
+# local
+# !caps: !io
+def xao_st_deep_and_wide_ast(laws) -> bool:
+    s_add = ("(def f ((x i64)) -> i64 " + xao_st_nest_src("(+ x ", "0", ")", 20000, None) + ")\n")
+    s_wide = ("(def f () -> i64 (+ " + string_join(xao_st_rep_list("1", 100000, None), " ") + "))\n")
+    s_match = ("(def f ((x i64)) -> i64 " + xao_st_nest_src("(match x (_ ", "x", "))", 20000, None) + ")\n")
+    s_let = ("(def f ((x i64)) -> i64 " + xao_st_nest_src("(let ((y x)) ", "y", ")", 20000, None) + ")\n")
+    ok1 = (
+        lambda r:
+            (
+                (
+                    lambda of, _sv, _cr:
+                        pairp(of)
+                )(*(xao_optimize_program_cert_with_shadow_ex_tl(tail(r), laws, 4, 250, None, {}, {}, {}, True)))
+                if al_truthy(head(r))
+                else None
+            )
+    )(xao_parse_program_raw(s_add))
+    ok2 = (
+        lambda r:
+            (
+                (
+                    lambda of, _sv, _cr:
+                        pairp(of)
+                )(*(xao_optimize_program_cert_with_shadow_ex_tl(tail(r), laws, 4, 250, None, {}, {}, {}, True)))
+                if al_truthy(head(r))
+                else None
+            )
+    )(xao_parse_program_raw(s_wide))
+    ok3 = (
+        lambda r:
+            (
+                (
+                    lambda of, _sv, _cr:
+                        pairp(of)
+                )(*(xao_optimize_program_cert_with_shadow_ex_tl(tail(r), laws, 4, 250, None, {}, {}, {}, True)))
+                if al_truthy(head(r))
+                else None
+            )
+    )(xao_parse_program_raw(s_match))
+    ok4 = (
+        lambda r:
+            (
+                (
+                    lambda of, _sv, _cr:
+                        pairp(of)
+                )(*(xao_optimize_program_cert_with_shadow_ex_tl(tail(r), laws, 4, 250, None, {}, {}, {}, True)))
+                if al_truthy(head(r))
+                else None
+            )
+    )(xao_parse_program_raw(s_let))
+    ok = (((ok4 if al_truthy(ok3) else None) if al_truthy(ok2) else None) if al_truthy(ok1) else None)
+    print(("  [" + ("PASS" if al_truthy(ok) else "FAIL") + "] hostile-deep-20k-and-wide-100k-no-stack-overflow"))
+    return ok
 
 # Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents.
 # !caps: (!io !fs !exec !actors !try)

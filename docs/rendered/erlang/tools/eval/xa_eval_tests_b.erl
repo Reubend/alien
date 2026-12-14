@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 36 fns, 0 structs | 36 effectful]
+% [Alien pure view (erlang) | 38 fns, 0 structs | 37 effectful]
 % effects: sys-exec=3
 -module(alien_mod).
--export([xae_run_suite_by_name/1, xae_parity_state_reuse/0, xae_parity_error_wording/0, xae_test_reserved_twins/0, xae_test_parity/0, xae_parity_wave2_typing/0, xae_parity_t7_types/0, xae_run_all_suites/3, xae_run_self_test/0]).
+-export([xae_run_suite_by_name/1, xae_parity_state_reuse/0, xae_parity_error_wording/0, xae_test_reserved_twins/0, xae_test_parity/0, xae_parity_wave2_typing/0, xae_parity_deep_quoted_intern/0, xae_parity_t7_types/0, xae_run_all_suites/3, xae_run_self_test/0]).
 
 %% Dispatches a single built-in self-test suite by short name across all 18 verification suites.
 % !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3261,6 +3261,28 @@ xae_parity_malformed_dotted_forms() ->
         false -> nil
     end.
 
+%% Builds a list of n copies of string s in O(1) stack for deep-quoted-AST parity tests.
+% local
+% -spec xae_test_rep_strs(string(), integer(), list(string())) -> list(string()).
+xae_test_rep_strs(S, N, Acc) ->
+    case (N =< 0) of
+        true -> Acc;
+        false -> xae_test_rep_strs(S, al_wrap((N - 1)), al_cons(S, Acc))
+    end.
+
+%% Verifies O(1)-stack literal interning in xae-parse-lisp on 20k-deep quoted lists with and without strings/BigInts.
+% !caps: (!io !fs !net !exec !actors !jit !try)
+xae_parity_deep_quoted_intern() ->
+    Op = string_join(xae_test_rep_strs("(", 20000, nil), ""),
+    Cl = string_join(xae_test_rep_strs(")", 20000, nil), ""),
+    SrcPlain = ("(def main () (pairp '" ++ Op ++ "1" ++ Cl ++ ")) (main)"),
+    SrcLit = ("(def main () (let ((x '" ++ Op ++ "(\"hi\" 11529215046068469760)" ++ Cl ++ "))" ++ " (list (pairp x) (eq \"hi\" \"hi\") (eq 11529215046068469760 11529215046068469760)))) (main)"),
+    case al_truthy(xae_assert_run("deep-quoted-20k-no-stack-overflow", SrcPlain, true, xae_make_env())) of
+        true ->
+            xae_assert_run("deep-quoted-20k-intern-eq-parity", SrcLit, [true, true, true], xae_make_env());
+        false -> nil
+    end.
+
 %% Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 %% typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 % !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3273,29 +3295,33 @@ xae_parity_t7_types() ->
                         true ->
                             case al_truthy(xae_parity_malformed_dotted_forms()) of
                                 true ->
-                                    case al_truthy(xae_parity_t7_types_nullable_tuple_future()) of
+                                    case al_truthy(xae_parity_deep_quoted_intern()) of
                                         true ->
-                                            case al_truthy(xae_parity_t7_types_effects()) of
+                                            case al_truthy(xae_parity_t7_types_nullable_tuple_future()) of
                                                 true ->
-                                                    case al_truthy(xae_parity_t7_types_typed_binders()) of
+                                                    case al_truthy(xae_parity_t7_types_effects()) of
                                                         true ->
-                                                            case al_truthy(xae_parity_t7_types_typed_return_regressions()) of
+                                                            case al_truthy(xae_parity_t7_types_typed_binders()) of
                                                                 true ->
-                                                                    case al_truthy(xae_parity_t7_types_typed_representation_guards()) of
+                                                                    case al_truthy(xae_parity_t7_types_typed_return_regressions()) of
                                                                         true ->
-                                                                            case al_truthy(xae_parity_t7_types_raw_structs()) of
+                                                                            case al_truthy(xae_parity_t7_types_typed_representation_guards()) of
                                                                                 true ->
-                                                                                    case al_truthy(xae_parity_t7_types_wave8_eval()) of
+                                                                                    case al_truthy(xae_parity_t7_types_raw_structs()) of
                                                                                         true ->
-                                                                                            case al_truthy(xae_parity_t7_types_wave8_review()) of
+                                                                                            case al_truthy(xae_parity_t7_types_wave8_eval()) of
                                                                                                 true ->
-                                                                                                    case al_truthy(xae_parity_t7_types_unions_and_pids()) of
+                                                                                                    case al_truthy(xae_parity_t7_types_wave8_review()) of
                                                                                                         true ->
-                                                                                                            case al_truthy(xae_parity_t7_types_typed_rest()) of
+                                                                                                            case al_truthy(xae_parity_t7_types_unions_and_pids()) of
                                                                                                                 true ->
-                                                                                                                    case al_truthy(xae_parity_t7_types_effect_headers()) of
+                                                                                                                    case al_truthy(xae_parity_t7_types_typed_rest()) of
                                                                                                                         true ->
-                                                                                                                            xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                                                                            case al_truthy(xae_parity_t7_types_effect_headers()) of
+                                                                                                                                true ->
+                                                                                                                                    xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                                                                                false -> nil
+                                                                                                                            end;
                                                                                                                         false -> nil
                                                                                                                     end;
                                                                                                                 false -> nil

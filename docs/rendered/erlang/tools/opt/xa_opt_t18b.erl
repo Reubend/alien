@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 15 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 17 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_t18b_eff_token_p/1, xao_t18b_eff_arg_p/1, xao_t18b_eff_tail_p/1, xao_t18b_trait_args_ok_p/3, xao_t18b_trait_params_ok_p/3, xao_t18b_has_effect_p/1, xao_t18b_shadow_trait/2, xao_t18b_preserve_impl_p/2, xao_t18b_dyn_types/1, xao_t18b_litget_pack/4, xao_t18b_opt_pack/9]).
+-export([xao_t18b_eff_token_p/1, xao_t18b_eff_arg_p/1, xao_t18b_eff_tail_p/1, xao_t18b_trait_args_ok_p/3, xao_t18b_trait_params_ok_p/3, xao_t18b_has_effect_p/1, xao_t18b_shadow_trait/2, xao_t18b_preserve_impl_p/2, xao_t18b_dyn_types/1, xao_t18b_litget_pack_d/5, xao_t18b_litget_pack/4, xao_t18b_opt_pack_d/10, xao_t18b_opt_pack/9]).
 
 %% Classify effect arguments without mistaking !vec-style target types for effects.
 % -spec xao_t18b_eff_token_p(any()) -> boolean().
@@ -244,11 +244,12 @@ xao_t18b_dyn_types(Args) ->
             end
     end.
 
-%% Rewrite literal map accesses in the receiver without traversing the static trait specification.
-xao_t18b_litget_pack(E, Shadow, IntVars, ImpureFns) ->
+%% Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec.
+% -spec xao_t18b_litget_pack_d(any(), any(), any(), any(), integer()) -> any().
+xao_t18b_litget_pack_d(E, Shadow, IntVars, ImpureFns, Depth) ->
     case al_truthy(xao_list_len_eq(E, 3)) of
         true ->
-            Out = xao_t15_lg_expr(al_nth(2, E), Shadow, IntVars, ImpureFns),
+            Out = xao_t15_lg_expr_d(al_nth(2, E), Shadow, IntVars, ImpureFns, Depth),
             case (al_cdr(Out) =:= 0) of
                 true -> al_cons(E, 0);
                 false -> al_cons(['pack-dyn', al_car(al_cdr(E)), al_car(Out)], al_cdr(Out))
@@ -256,11 +257,16 @@ xao_t18b_litget_pack(E, Shadow, IntVars, ImpureFns) ->
         false -> al_cons(E, 0)
     end.
 
-%% Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-xao_t18b_opt_pack(Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
+%% Rewrite literal map accesses in the receiver without traversing the static trait specification.
+xao_t18b_litget_pack(E, Shadow, IntVars, ImpureFns) ->
+    xao_t18b_litget_pack_d(E, Shadow, IntVars, ImpureFns, 0).
+
+%% Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
+% -spec xao_t18b_opt_pack_d(any(), any(), any(), any(), any(), any(), any(), any(), any(), integer()) -> any().
+xao_t18b_opt_pack_d(Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, Depth) ->
     case al_truthy(xao_list_len_eq(Expr, 3)) of
         true ->
-            {values, Value, _Steps, Ok, Changed, _Cert} = xao_optimize_expr_rec(
+            {values, Value, _Steps, Ok, Changed, _Cert} = xao_optimize_expr_rec_d(
                 al_nth(2, Expr),
                 Laws,
                 MaxIters,
@@ -269,7 +275,8 @@ xao_t18b_opt_pack(Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, Has
                 Shadow,
                 IntVars,
                 HasSetq,
-                Epset
+                Epset,
+                Depth
             ),
             {values, case al_truthy(Changed) of
     true -> ['pack-dyn', al_car(al_cdr(Expr)), Value];
@@ -277,6 +284,10 @@ xao_t18b_opt_pack(Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, Has
 end, nil, Ok, Changed, nil};
         false -> {values, Expr, nil, true, nil, nil}
     end.
+
+%% Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
+xao_t18b_opt_pack(Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
+    xao_t18b_opt_pack_d(Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, 0).
 
 %% Alien semantics helpers
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 81 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1096,23 +1096,37 @@ func xaoT15FormIv(e any, intVars any) any {
 	return xaoIntvarsDelSyms(xaoT15BinderNames(e), intVars)
 }
 
-// Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
+// Rewrite the forms of a list iteratively (O(1) stack across wide calls) under one shadow map and depth cap.
 // local
-func xaoT15LgList(xs any, shadow any, intVars any, impureFns any) any {
+func xaoT15LgListLoop(xs any, orig any, shadow any, intVars any, impureFns any, depth int64, acc any, cnt int64) any {
 	if (!pairp(xs)) {
-		return alCons(xs, 0)
+		return alCons(func() any { if (cnt == 0) { return orig }; return reverse(acc) }(), cnt)
 	} else {
-		a := xaoT15LgExpr(alHead(xs), shadow, intVars, impureFns)
-		d := xaoT15LgList(alTail(xs), shadow, intVars, impureFns)
-		return alCons(func() any { if ((alTail(a) == 0) && (alTail(d) == 0)) { return xs }; return alCons(alHead(a), alHead(d)) }(), alWrap((alTail(a) + alTail(d))))
+		a := xaoT15LgExprD(alHead(xs), shadow, intVars, impureFns, depth)
+		return xaoT15LgListLoop(
+			alTail(xs),
+			orig,
+			shadow,
+			intVars,
+			impureFns,
+			depth,
+			alCons(alHead(a), acc),
+			alWrap((cnt + alTail(a))),
+		)
 	}
 }
 
-// Rewrite the bodies of `match` clauses, each under its pattern's binders.
+// Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
 // local
-func xaoT15LgClauses(cls any, shadow any, intVars any, impureFns any) any {
+func xaoT15LgList(xs any, shadow any, intVars any, impureFns any, depth int64) any {
+	return xaoT15LgListLoop(xs, xs, shadow, intVars, impureFns, depth, nil, 0)
+}
+
+// Rewrite the bodies of `match` clauses iteratively (O(1) stack across wide match forms), each under its pattern's binders.
+// local
+func xaoT15LgClausesLoop(cls any, orig any, shadow any, intVars any, impureFns any, depth int64, acc any, cnt int64) any {
 	if (!pairp(cls)) {
-		return alCons(cls, 0)
+		return alCons(func() any { if (cnt == 0) { return orig }; return reverse(acc) }(), cnt)
 	} else {
 		cl := alHead(cls)
 		a := func() any {
@@ -1122,23 +1136,38 @@ func xaoT15LgClauses(cls any, shadow any, intVars any, impureFns any) any {
 					xaoT15PatSyms(alHead(cl), shadow),
 					xaoIntvarsDelSyms(mapKeys(xaoT15PatSyms(alHead(cl), map[any]any{})), intVars),
 					impureFns,
+					depth,
 				)
 				return alCons(func() any { if (alTail(r) == 0) { return cl }; return alCons(alHead(cl), alHead(r)) }(), alTail(r))
 			} else {
 				return alCons(cl, 0)
 			}
 		}()
-		d := xaoT15LgClauses(alTail(cls), shadow, intVars, impureFns)
-		return alCons(func() any { if ((alTail(a) == 0) && (alTail(d) == 0)) { return cls }; return alCons(alHead(a), alHead(d)) }(), alWrap((alTail(a) + alTail(d))))
+		return xaoT15LgClausesLoop(
+			alTail(cls),
+			orig,
+			shadow,
+			intVars,
+			impureFns,
+			depth,
+			alCons(alHead(a), acc),
+			alWrap((cnt + alTail(a))),
+		)
 	}
+}
+
+// Rewrite the bodies of `match` clauses, each under its pattern's binders.
+// local
+func xaoT15LgClauses(cls any, shadow any, intVars any, impureFns any, depth int64) any {
+	return xaoT15LgClausesLoop(cls, cls, shadow, intVars, impureFns, depth, nil, 0)
 }
 
 // Rewrite a binding form whose binders (in `binder-part`) shadow names for the remaining subforms.
 // local
-func xaoT15LgBinding(e any, nskip int64, sh2 any, shadow any, intVars any, impureFns any) any {
+func xaoT15LgBinding(e any, nskip int64, sh2 any, shadow any, intVars any, impureFns any, depth int64) any {
 	head := xaoT15Take(e, nskip)
 	tailf := xaoT15Drop(e, nskip)
-	r := xaoT15LgList(tailf, sh2, intVars, impureFns)
+	r := xaoT15LgList(tailf, sh2, intVars, impureFns, depth)
 	if (alTail(r) == 0) {
 		return alCons(e, 0)
 	} else {
@@ -1166,16 +1195,16 @@ func xaoT15Drop(xs any, n int64) any {
 	}
 }
 
-// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-// Returns `(new-expr . count)`.
-func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
-	if (!(pairp(e) && alTruthy(xaoProperListP(e)))) {
+// Depth-bounded literal-get rewriter (capped at depth 512 so hostile deep ASTs stay untouched without stack overflow).
+func xaoT15LgExprD(e any, shadow any, intVars any, impureFns any, depth int64) any {
+	if (depth >= 512) {
+		return alCons(e, 0)
+	} else if (!(pairp(e) && alTruthy(xaoProperListP(e)))) {
 		return alCons(e, 0)
 	} else if (!symbolp(alHead(e))) {
-		return xaoT15LgList(e, shadow, intVars, impureFns)
+		return xaoT15LgList(e, shadow, intVars, impureFns, alWrap((depth + 1)))
 	} else if alEq(alHead(e), alSym("pack-dyn")) {
-		return xaoT18bLitgetPack(e, shadow, intVars, impureFns)
+		return xaoT18bLitgetPackD(e, shadow, intVars, impureFns, alWrap((depth + 1)))
 	} else if alTruthy(xaoT15LgOpaqueHeadP(alHead(e))) {
 		return alCons(e, 0)
 	} else if alTruthy(member(alHead(e), []any{alSym("let"), alSym("let*"), alSym("par-let")})) {
@@ -1187,6 +1216,7 @@ func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
 				shadow,
 				xaoT15FormIv(e, intVars),
 				impureFns,
+				alWrap((depth + 1)),
 			)
 		} else {
 			return alCons(e, 0)
@@ -1200,6 +1230,7 @@ func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
 				shadow,
 				xaoT15FormIv(e, intVars),
 				impureFns,
+				alWrap((depth + 1)),
 			)
 		} else {
 			return alCons(e, 0)
@@ -1213,14 +1244,15 @@ func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
 				shadow,
 				xaoT15FormIv(e, intVars),
 				impureFns,
+				alWrap((depth + 1)),
 			)
 		} else {
 			return alCons(e, 0)
 		}
 	} else if alEq(alHead(e), alSym("match")) {
 		if pairp(alTail(e)) {
-			s := xaoT15LgExpr(alHead(alTail(e)), shadow, intVars, impureFns)
-			c := xaoT15LgClauses(alTail(alTail(e)), shadow, intVars, impureFns)
+			s := xaoT15LgExprD(alHead(alTail(e)), shadow, intVars, impureFns, alWrap((depth + 1)))
+			c := xaoT15LgClauses(alTail(alTail(e)), shadow, intVars, impureFns, alWrap((depth + 1)))
 			if ((alTail(s) == 0) && (alTail(c) == 0)) {
 				return alCons(e, 0)
 			} else {
@@ -1230,7 +1262,7 @@ func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
 			return alCons(e, 0)
 		}
 	} else if alHas(shadow, alHead(e)) {
-		r := xaoT15LgList(alTail(e), shadow, intVars, impureFns)
+		r := xaoT15LgList(alTail(e), shadow, intVars, impureFns, alWrap((depth + 1)))
 		if (alTail(r) == 0) {
 			return alCons(e, 0)
 		} else {
@@ -1239,17 +1271,24 @@ func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
 	} else {
 		v := xaoT15LitgetStep(e, shadow, intVars, impureFns)
 		if alEq(v, alSym("none")) {
-			r := xaoT15LgList(alTail(e), shadow, intVars, impureFns)
+			r := xaoT15LgList(alTail(e), shadow, intVars, impureFns, alWrap((depth + 1)))
 			if (alTail(r) == 0) {
 				return alCons(e, 0)
 			} else {
 				return alCons(alCons(alHead(e), alHead(r)), alTail(r))
 			}
 		} else {
-			r := xaoT15LgExpr(v, shadow, intVars, impureFns)
+			r := xaoT15LgExprD(v, shadow, intVars, impureFns, alWrap((depth + 1)))
 			return alCons(alHead(r), alWrap((alTail(r) + 1)))
 		}
 	}
+}
+
+// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
+// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
+// Returns `(new-expr . count)`.
+func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
+	return xaoT15LgExprD(e, shadow, intVars, impureFns, 0)
 }
 
 // Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
@@ -1303,7 +1342,7 @@ func xaoT15LitgetBody(body any, shadow any, intVars any, impureFns any) any {
 	if alTruthy(xaoT15LitgetShadowedP(shadow)) {
 		return alCons(body, 0)
 	} else {
-		return xaoT15LgList(body, shadow, intVars, impureFns)
+		return xaoT15LgList(body, shadow, intVars, impureFns, 0)
 	}
 }
 

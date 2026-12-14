@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 15 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 17 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -568,10 +568,10 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Rewrite literal map accesses in the receiver without traversing the static trait specification.
-[[nodiscard]] AlVal xao_t18b_litget_pack(auto e, auto shadow, auto int_vars, auto impure_fns) {
+/// Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec.
+[[nodiscard]] AlVal xao_t18b_litget_pack_d(auto e, auto shadow, auto int_vars, auto impure_fns, int64_t depth) {
   if (al_truthy(xao_list_len_eq(e, int64_t{3}))) {
-    const auto out = xao_t15_lg_expr(al_nth(int64_t{2}, e), shadow, int_vars, impure_fns);
+    const auto out = xao_t15_lg_expr_d(al_nth(int64_t{2}, e), shadow, int_vars, impure_fns, depth);
     if (al_tail(out) == int64_t{0}) {
       return al_cons(e, int64_t{0});
     } else {
@@ -582,10 +582,15 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_t18b_opt_pack(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
+/// Rewrite literal map accesses in the receiver without traversing the static trait specification.
+[[nodiscard]] AlVal xao_t18b_litget_pack(auto e, auto shadow, auto int_vars, auto impure_fns) {
+  return xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, int64_t{0});
+}
+
+/// Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_t18b_opt_pack_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth) {
   if (al_truthy(xao_list_len_eq(expr, int64_t{3}))) {
-    const auto [value, _steps, ok, changed, _cert] = xao_optimize_expr_rec(
+    const auto [value, _steps, ok, changed, _cert] = xao_optimize_expr_rec_d(
       al_nth(int64_t{2}, expr),
       laws,
       max_iters,
@@ -594,11 +599,28 @@ inline std::string al_string_downcase(std::string s) {
       shadow,
       int_vars,
       has_setq,
-      epset
+      epset,
+      depth
     );
     return std::make_tuple(al_if(al_truthy(changed), [&]() { return al_list(al_sym("pack-dyn"), al_head(al_tail(expr)), value); }, [&]() { return expr; }), nullptr, ok, changed, nullptr);
   } else {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
   }
+}
+
+/// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
+[[nodiscard]] AlVal xao_t18b_opt_pack(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset) {
+  return xao_t18b_opt_pack_d(
+    expr,
+    laws,
+    max_iters,
+    node_cap,
+    impure_fns,
+    shadow,
+    int_vars,
+    has_setq,
+    epset,
+    int64_t{0}
+  );
 }
 

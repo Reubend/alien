@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 57 fns, 0 structs | 53 effectful]
+// [Alien pure view (cpp) | 60 fns, 0 structs | 54 effectful]
 // effects: sys-exec=20, spawn=2
 
 #include <any>
@@ -470,6 +470,13 @@ template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
 [[noreturn]] inline AlVal al_big_int(const char* s) { throw std::overflow_error(std::string("Alien integer literal ") + s + " exceeds the C++20 view's 64-bit range"); }
 inline AlVal al_recv() { return nullptr; }
 inline std::string al_format_sexp(const AlVal&) { return {}; }
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
+}
 inline AlVal al_print(const AlVal&) { return nullptr; }
 template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline std::string al_read_file(const std::string&) { return {}; }
@@ -506,6 +513,8 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
 [[nodiscard]] AlVal xao_st_test_t11_taint(auto laws);
 [[nodiscard]] AlVal xao_st_test_t11_decl_taint(auto laws);
 [[nodiscard]] AlVal xao_st_test_t11_traits(auto laws, auto tmp_dir);
+[[nodiscard]] std::vector<std::string> xao_st_rep_list(std::string s, int64_t n, std::vector<std::string> acc);
+[[nodiscard]] bool xao_st_deep_and_wide_ast(auto laws);
 
 /// Self-test review round 3: the declared-return root exception (cancel-demo in plain and Lean-cert mode, no exception
 /// without a plain matching return type or below the root), trivial dropped if branches, and the run_verify live module.
@@ -8230,6 +8239,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
     xao_st_test_t18b(laws),
     xao_st_test_t21(laws),
     xao_st_test_t21a(laws),
+    xao_st_deep_and_wide_ast(laws),
     [&]() -> AlVal {
       const auto sym_tgt = al_cat(tmp_dir, "/opt_sym_tgt.txt");
       const auto sym_out = al_cat(tmp_dir, "/opt_sym.out");
@@ -8283,6 +8293,132 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       "_",
       dir
     ), "")) == int64_t{0}));
+}
+
+/// Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack).
+// local
+[[nodiscard]] std::string xao_st_nest_src(std::string open, std::string leaf, std::string close, int64_t n, std::vector<std::string> acc) {
+  if (n <= int64_t{0}) {
+    return al_cat(al_string_join(acc, ""), leaf, al_string_join(xao_st_rep_list(close, al_len(acc), {}), ""));
+  } else {
+    return xao_st_nest_src(open, leaf, close, al_fx_sub(n, int64_t{1}), al_cons(open, acc));
+  }
+}
+
+/// Build a list of n copies of s (O(1) stack).
+// local
+[[nodiscard]] std::vector<std::string> xao_st_rep_list(std::string s, int64_t n, std::vector<std::string> acc) {
+  if (n <= int64_t{0}) {
+    return acc;
+  } else {
+    return xao_st_rep_list(s, al_fx_sub(n, int64_t{1}), al_cons(s, acc));
+  }
+}
+
+/// Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow.
+// local
+// effects: !io
+[[nodiscard]] bool xao_st_deep_and_wide_ast(auto laws) {
+  const auto s_add = al_cat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(+ x ", "0", ")", int64_t{20000}, {}), ")\n");
+  const auto s_wide = al_cat("(def f () -> i64 (+ ", al_string_join(xao_st_rep_list("1", int64_t{100000}, {}), " "), "))\n");
+  const auto s_match = al_cat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(match x (_ ", "x", "))", int64_t{20000}, {}), ")\n");
+  const auto s_let = al_cat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(let ((y x)) ", "y", ")", int64_t{20000}, {}), ")\n");
+  const auto ok1 = [&]() -> AlVal {
+    const auto r = xao_parse_program_raw(s_add);
+    return al_and(
+      al_head(r),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto [of, _sv, _cr] = xao_optimize_program_cert_with_shadow_ex_tl(
+            al_tail(r),
+            laws,
+            int64_t{4},
+            int64_t{250},
+            nullptr,
+            AlMap{},
+            AlMap{},
+            AlMap{},
+            true
+          );
+          return al_is_pair(of);
+        }();
+      }
+    );
+  }();
+  const auto ok2 = [&]() -> AlVal {
+    const auto r = xao_parse_program_raw(s_wide);
+    return al_and(
+      al_head(r),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto [of, _sv, _cr] = xao_optimize_program_cert_with_shadow_ex_tl(
+            al_tail(r),
+            laws,
+            int64_t{4},
+            int64_t{250},
+            nullptr,
+            AlMap{},
+            AlMap{},
+            AlMap{},
+            true
+          );
+          return al_is_pair(of);
+        }();
+      }
+    );
+  }();
+  const auto ok3 = [&]() -> AlVal {
+    const auto r = xao_parse_program_raw(s_match);
+    return al_and(
+      al_head(r),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto [of, _sv, _cr] = xao_optimize_program_cert_with_shadow_ex_tl(
+            al_tail(r),
+            laws,
+            int64_t{4},
+            int64_t{250},
+            nullptr,
+            AlMap{},
+            AlMap{},
+            AlMap{},
+            true
+          );
+          return al_is_pair(of);
+        }();
+      }
+    );
+  }();
+  const auto ok4 = [&]() -> AlVal {
+    const auto r = xao_parse_program_raw(s_let);
+    return al_and(
+      al_head(r),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto [of, _sv, _cr] = xao_optimize_program_cert_with_shadow_ex_tl(
+            al_tail(r),
+            laws,
+            int64_t{4},
+            int64_t{250},
+            nullptr,
+            AlMap{},
+            AlMap{},
+            AlMap{},
+            true
+          );
+          return al_is_pair(of);
+        }();
+      }
+    );
+  }();
+  const auto ok = al_and(
+    ok1,
+    [&]() -> AlVal {
+      return al_and(ok2, [&]() -> AlVal { return al_and(ok3, [&]() -> AlVal { return ok4; }); });
+    }
+  );
+  (void)(al_print(al_cat("  [", (al_truthy(ok) ? "PASS" : "FAIL"), "] hostile-deep-20k-and-wide-100k-no-stack-overflow")));
+  return al_truthy(ok);
 }
 
 /// Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents.

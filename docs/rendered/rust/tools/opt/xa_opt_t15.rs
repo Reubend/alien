@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 81 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1053,50 +1053,54 @@ pub fn xao_t15_form_iv(e: Val, int_vars: Val) -> Val {
     xao_intvars_del_syms(xao_t15_binder_names(e), int_vars)
 }
 
-/// Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
+/// Rewrite the forms of a list iteratively (O(1) stack across wide calls) under one shadow map and depth cap.
 // local
-fn xao_t15_lg_list(xs: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
+fn xao_t15_lg_list_loop(xs: Val, orig: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64, acc: Val, cnt: i64) -> Val {
     if (!pairp(xs)) {
-        cons(xs, 0)
+        cons((if (cnt == 0) { orig } else { reverse(acc) }), cnt)
     } else {
-        let a = xao_t15_lg_expr(head(xs), shadow, int_vars, impure_fns);
-        let d = xao_t15_lg_list(tail(xs), shadow, int_vars, impure_fns);
-        cons(
-            (if ((tail(a) == 0) && (tail(d) == 0)) { xs } else { cons(head(a), head(d)) }),
-            al_wrap((tail(a) + tail(d)))
-        )
+        let a = xao_t15_lg_expr_d(head(xs), shadow, int_vars, impure_fns, depth);
+        xao_t15_lg_list_loop(tail(xs), orig, shadow, int_vars, impure_fns, depth, cons(head(a), acc), al_wrap((cnt + tail(a))))
     }
 }
 
-/// Rewrite the bodies of `match` clauses, each under its pattern's binders.
+/// Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
 // local
-fn xao_t15_lg_clauses(cls: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
+fn xao_t15_lg_list(xs: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64) -> Val {
+    xao_t15_lg_list_loop(xs, xs, shadow, int_vars, impure_fns, depth, None, 0)
+}
+
+/// Rewrite the bodies of `match` clauses iteratively (O(1) stack across wide match forms), each under its pattern's binders.
+// local
+fn xao_t15_lg_clauses_loop(cls: Val, orig: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64, acc: Val, cnt: i64) -> Val {
     if (!pairp(cls)) {
-        cons(cls, 0)
+        cons((if (cnt == 0) { orig } else { reverse(acc) }), cnt)
     } else {
         let cl = head(cls);
         let a = if (pairp(cl) && al_truthy(&(xao_proper_list_p(cl)))) {
             {
-                let r = xao_t15_lg_list(tail(cl), xao_t15_pat_syms(head(cl), shadow), xao_intvars_del_syms(map_keys(xao_t15_pat_syms(head(cl), HashMap::new())), int_vars), impure_fns);
+                let r = xao_t15_lg_list(tail(cl), xao_t15_pat_syms(head(cl), shadow), xao_intvars_del_syms(map_keys(xao_t15_pat_syms(head(cl), HashMap::new())), int_vars), impure_fns, depth);
                 cons((if (tail(r) == 0) { cl } else { cons(head(cl), head(r)) }), tail(r))
             }
         } else {
             cons(cl, 0)
         };
-        let d = xao_t15_lg_clauses(tail(cls), shadow, int_vars, impure_fns);
-        cons(
-            (if ((tail(a) == 0) && (tail(d) == 0)) { cls } else { cons(head(a), head(d)) }),
-            al_wrap((tail(a) + tail(d)))
-        )
+        xao_t15_lg_clauses_loop(tail(cls), orig, shadow, int_vars, impure_fns, depth, cons(head(a), acc), al_wrap((cnt + tail(a))))
     }
+}
+
+/// Rewrite the bodies of `match` clauses, each under its pattern's binders.
+// local
+fn xao_t15_lg_clauses(cls: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64) -> Val {
+    xao_t15_lg_clauses_loop(cls, cls, shadow, int_vars, impure_fns, depth, None, 0)
 }
 
 /// Rewrite a binding form whose binders (in `binder-part`) shadow names for the remaining subforms.
 // local
-fn xao_t15_lg_binding(e: Val, nskip: i64, sh2: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
+fn xao_t15_lg_binding(e: Val, nskip: i64, sh2: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64) -> Val {
     let head_2 = xao_t15_take(e, nskip);
     let tailf = xao_t15_drop(e, nskip);
-    let r = xao_t15_lg_list(tailf, sh2, int_vars, impure_fns);
+    let r = xao_t15_lg_list(tailf, sh2, int_vars, impure_fns, depth);
     if (tail(r) == 0) {
         cons(e, 0)
     } else {
@@ -1124,40 +1128,40 @@ fn xao_t15_drop(xs: Val, n: i64) -> Val {
     }
 }
 
-/// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-/// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-/// Returns `(new-expr . count)`.
-pub fn xao_t15_lg_expr(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
-    if (!(pairp(e) && al_truthy(&(xao_proper_list_p(e))))) {
+/// Depth-bounded literal-get rewriter (capped at depth 512 so hostile deep ASTs stay untouched without stack overflow).
+pub fn xao_t15_lg_expr_d(e: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64) -> Val {
+    if (depth >= 512) {
+        cons(e, 0)
+    } else if (!(pairp(e) && al_truthy(&(xao_proper_list_p(e))))) {
         cons(e, 0)
     } else if (!symbolp(head(e))) {
-        xao_t15_lg_list(e, shadow, int_vars, impure_fns)
+        xao_t15_lg_list(e, shadow, int_vars, impure_fns, al_wrap((depth + 1)))
     } else if al_eq(head(e), sym("pack-dyn")) {
-        xao_t18b_litget_pack(e, shadow, int_vars, impure_fns)
+        xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, al_wrap((depth + 1)))
     } else if al_truthy(&(xao_t15_lg_opaque_head_p(head(e)))) {
         cons(e, 0)
     } else if al_truthy(&(member(head(e), vec![sym("let"), sym("let*"), sym("par-let")]))) {
         if pairp(tail(e)) {
-            xao_t15_lg_binding(e, 2, xao_t15_let_binders(head(tail(e)), shadow), shadow, xao_t15_form_iv(e, int_vars), impure_fns)
+            xao_t15_lg_binding(e, 2, xao_t15_let_binders(head(tail(e)), shadow), shadow, xao_t15_form_iv(e, int_vars), impure_fns, al_wrap((depth + 1)))
         } else {
             cons(e, 0)
         }
     } else if al_eq(head(e), sym("lambda")) {
         if (pairp(tail(e)) && al_truthy(&(xao_proper_list_p(head(tail(e)))))) {
-            xao_t15_lg_binding(e, 2, xao_shadow_add_params(head(tail(e)), shadow), shadow, xao_t15_form_iv(e, int_vars), impure_fns)
+            xao_t15_lg_binding(e, 2, xao_shadow_add_params(head(tail(e)), shadow), shadow, xao_t15_form_iv(e, int_vars), impure_fns, al_wrap((depth + 1)))
         } else {
             cons(e, 0)
         }
     } else if al_truthy(&(member(head(e), vec![sym("bind"), sym("mv-let")]))) {
         if (pairp(tail(e)) && pairp(tail(tail(e))) && al_truthy(&(xao_proper_list_p(head(tail(e)))))) {
-            xao_t15_lg_binding(e, 3, xao_shadow_add_params(head(tail(e)), shadow), shadow, xao_t15_form_iv(e, int_vars), impure_fns)
+            xao_t15_lg_binding(e, 3, xao_shadow_add_params(head(tail(e)), shadow), shadow, xao_t15_form_iv(e, int_vars), impure_fns, al_wrap((depth + 1)))
         } else {
             cons(e, 0)
         }
     } else if al_eq(head(e), sym("match")) {
         if pairp(tail(e)) {
-            let s = xao_t15_lg_expr(head(tail(e)), shadow, int_vars, impure_fns);
-            let c = xao_t15_lg_clauses(tail(tail(e)), shadow, int_vars, impure_fns);
+            let s = xao_t15_lg_expr_d(head(tail(e)), shadow, int_vars, impure_fns, al_wrap((depth + 1)));
+            let c = xao_t15_lg_clauses(tail(tail(e)), shadow, int_vars, impure_fns, al_wrap((depth + 1)));
             if ((tail(s) == 0) && (tail(c) == 0)) {
                 cons(e, 0)
             } else {
@@ -1167,7 +1171,7 @@ pub fn xao_t15_lg_expr(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> V
             cons(e, 0)
         }
     } else if shadow.contains_key(head(e)) {
-        let r = xao_t15_lg_list(tail(e), shadow, int_vars, impure_fns);
+        let r = xao_t15_lg_list(tail(e), shadow, int_vars, impure_fns, al_wrap((depth + 1)));
         if (tail(r) == 0) {
             cons(e, 0)
         } else {
@@ -1176,17 +1180,24 @@ pub fn xao_t15_lg_expr(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> V
     } else {
         let v = xao_t15_litget_step(e, shadow, int_vars, impure_fns);
         if al_eq(v, sym("none")) {
-            let r = xao_t15_lg_list(tail(e), shadow, int_vars, impure_fns);
+            let r = xao_t15_lg_list(tail(e), shadow, int_vars, impure_fns, al_wrap((depth + 1)));
             if (tail(r) == 0) {
                 cons(e, 0)
             } else {
                 cons(cons(head(e), head(r)), tail(r))
             }
         } else {
-            let r = xao_t15_lg_expr(v, shadow, int_vars, impure_fns);
+            let r = xao_t15_lg_expr_d(v, shadow, int_vars, impure_fns, al_wrap((depth + 1)));
             cons(head(r), al_wrap((tail(r) + 1)))
         }
     }
+}
+
+/// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
+/// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
+/// Returns `(new-expr . count)`.
+pub fn xao_t15_lg_expr(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
+    xao_t15_lg_expr_d(e, shadow, int_vars, impure_fns, 0)
 }
 
 /// Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
@@ -1242,7 +1253,7 @@ pub fn xao_t15_litget_body(body: Val, shadow: Val, int_vars: Val, impure_fns: Va
     if al_truthy(&(xao_t15_litget_shadowed_p(shadow))) {
         cons(body, 0)
     } else {
-        xao_t15_lg_list(body, shadow, int_vars, impure_fns)
+        xao_t15_lg_list(body, shadow, int_vars, impure_fns, 0)
     }
 }
 

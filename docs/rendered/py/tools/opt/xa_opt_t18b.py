@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 15 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 17 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -222,10 +222,10 @@ def xao_t18b_dyn_types(args):
         else:
             return sym("bad")
 
-# Rewrite literal map accesses in the receiver without traversing the static trait specification.
-def xao_t18b_litget_pack(e, shadow, int_vars, impure_fns):
+# Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec.
+def xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, depth: int):
     if al_truthy(xao_list_len_eq(e, 3)):
-        out = xao_t15_lg_expr(nth(2, e), shadow, int_vars, impure_fns)
+        out = xao_t15_lg_expr_d(nth(2, e), shadow, int_vars, impure_fns, depth)
         if al_num_eq(tail(out), 0):
             return cons(e, 0)
         else:
@@ -233,10 +233,14 @@ def xao_t18b_litget_pack(e, shadow, int_vars, impure_fns):
     else:
         return cons(e, 0)
 
-# Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-def xao_t18b_opt_pack(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset):
+# Rewrite literal map accesses in the receiver without traversing the static trait specification.
+def xao_t18b_litget_pack(e, shadow, int_vars, impure_fns):
+    return xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, 0)
+
+# Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
+def xao_t18b_opt_pack_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth: int):
     if al_truthy(xao_list_len_eq(expr, 3)):
-        value, _steps, ok, changed, _cert = xao_optimize_expr_rec(
+        value, _steps, ok, changed, _cert = xao_optimize_expr_rec_d(
     nth(2, expr),
     laws,
     max_iters,
@@ -245,9 +249,14 @@ def xao_t18b_opt_pack(expr, laws, max_iters, node_cap, impure_fns, shadow, int_v
     shadow,
     int_vars,
     has_setq,
-    epset
+    epset,
+    depth
 )
         return (([sym("pack-dyn"), head(tail(expr)), value] if al_truthy(changed) else expr), None, ok, changed, None)
     else:
         return (expr, None, True, None, None)
+
+# Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
+def xao_t18b_opt_pack(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset):
+    return xao_t18b_opt_pack_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0)
 

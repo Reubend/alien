@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 210 fns, 0 structs | 6 effectful]
+# [Alien pure view (python) | 216 fns, 0 structs | 6 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1546,97 +1546,149 @@ def xae_skip_shebang(s: str, n: int) -> int:
     else:
         return 0
 
-# Interns string and BigInt literals inside a parsed vector literal, sharing unchanged vectors.
+# Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 # local
-def xae_intern_vec_loop(v: list[Any], i: int, n: int, m: dict[Any, Any], acc: list[Any], chg: bool):
-    if (i >= n):
-        return ((vec(*reverse(acc)) if al_truthy(chg) else v), m)
+def xae_intern_push_vec_raw(v: list[Any], i: int, stk):
+    if (i < 0):
+        return stk
     else:
-        el = al_at(v, i)
-        nel, m1 = xae_intern_ast(el, m)
-        return xae_intern_vec_loop(v, al_wrap((i + 1)), n, m1, cons(nel, acc), (chg if al_truthy(chg) else al_bool((not al_eq(nel, el)))))
+        return xae_intern_push_vec_raw(v, al_wrap((i - 1)), cons(al_at(v, i), stk))
 
-# Copies the unchanged `n`-element prefix of `xs` into reversed accumulator `acc` only after an interned literal changes.
+# O(1)-stack fast-path check: true iff `stk` contains any string or BigInt literal that may need eq-interning.
 # local
-def xae_intern_copy_pfx(xs, n: int, acc):
-    if (n <= 0):
+def xae_intern_need_p(stk) -> bool:
+    if (stk is None):
+        return None
+    else:
+        x = head(stk)
+        rest = tail(stk)
+        if stringp(x):
+            return True
+        elif pairp(x):
+            return xae_intern_need_p(cons(head(x), cons(tail(x), rest)))
+        elif (numberp(x) and (not al_truthy(xae_fix61p(x)))):
+            return True
+        elif vecp(x):
+            return xae_intern_need_p(xae_intern_push_vec_raw(x, al_wrap((al_len(x) - 1)), rest))
+        else:
+            return xae_intern_need_p(rest)
+
+# Counts cons cells along the spine of a possibly improper list (O(1) stack).
+# local
+def xae_intern_list_len(x, n: int) -> int:
+    if pairp(x):
+        return xae_intern_list_len(tail(x), al_wrap((n + 1)))
+    else:
+        return n
+
+# Returns the terminating tail (nil or dotted atom) of a pair chain (O(1) stack).
+# local
+def xae_intern_list_tail(x):
+    if pairp(x):
+        return xae_intern_list_tail(tail(x))
+    else:
+        return x
+
+# Collects the spine elements of a possibly improper list in reverse order (O(1) stack).
+# local
+def xae_intern_rev_spine(x, acc):
+    if pairp(x):
+        return xae_intern_rev_spine(tail(x), cons(head(x), acc))
+    else:
         return acc
-    else:
-        return xae_intern_copy_pfx(tail(xs), al_wrap((n - 1)), cons(head(xs), acc))
 
-# Finishes interning a list once an element has changed pointer identity, preserving dotted tails.
+# Pushes reversed list items as `(0 . item)` visit frames onto `stk` so they run in source order.
 # local
-def xae_intern_list_chg(xs, m: dict[Any, Any], acc):
-    if pairp(xs):
-        a = head(xs)
-        if (symbolp(a) or
-            (a is None) or
-            al_eq(a, True) or
-            f64p(a) or
-            (numberp(a) and al_truthy(xae_fix61p(a)))):
-            return xae_intern_list_chg(tail(xs), m, cons(a, acc))
-        else:
-            na, m1 = xae_intern_ast(a, m)
-            return xae_intern_list_chg(tail(xs), m1, cons(na, acc))
-    elif (xs is None):
-        return (reverse(acc), m)
-    else:
-        nt, m1 = xae_intern_ast(xs, m)
-        return (xae_intern_rev_append(acc, nt), m1)
-
-# Scans a parsed list without allocating cons cells while elements keep pointer identity; switches to `xae-intern-list-chg` on first change.
-# local
-def xae_intern_list_scan(xs, m: dict[Any, Any], orig, n: int):
-    if pairp(xs):
-        a = head(xs)
-        if (symbolp(a) or
-            (a is None) or
-            al_eq(a, True) or
-            f64p(a) or
-            (numberp(a) and al_truthy(xae_fix61p(a)))):
-            return xae_intern_list_scan(tail(xs), m, orig, al_wrap((n + 1)))
-        else:
-            na, m1 = xae_intern_ast(a, m)
-            if al_eq(na, a):
-                return xae_intern_list_scan(tail(xs), m1, orig, al_wrap((n + 1)))
-            else:
-                return xae_intern_list_chg(tail(xs), m1, cons(na, xae_intern_copy_pfx(orig, n, None)))
-    elif (xs is None):
-        return (orig, m)
-    else:
-        nt, m1 = xae_intern_ast(xs, m)
-        if al_eq(nt, xs):
-            return (orig, m1)
-        else:
-            return (xae_intern_rev_append(xae_intern_copy_pfx(orig, n, None), nt), m1)
-
-# Prepends reversed list `rxs` onto tail `tl` to rebuild modified dotted lists.
-# local
-def xae_intern_rev_append(rxs, tl):
+def xae_intern_push_rev(rxs, stk):
     if (rxs is None):
-        return tl
+        return stk
     else:
-        return xae_intern_rev_append(tail(rxs), cons(head(rxs), tl))
+        return xae_intern_push_rev(tail(rxs), cons(cons(0, head(rxs)), stk))
 
-# Interns string and BigInt literals across a parsed AST in source order for eq parity.
+# Pushes vector elements `0..i` as `(0 . item)` visit frames onto `stk` so they run in source order.
+# local
+def xae_intern_push_vec(v: list[Any], i: int, stk):
+    if (i < 0):
+        return stk
+    else:
+        return xae_intern_push_vec(v, al_wrap((i - 1)), cons(cons(0, al_at(v, i)), stk))
+
+# Pops `n` interned values from `vals` onto `acc` (nil or dotted tail), returning `(built . rest-vals)`.
+# local
+def xae_intern_pop_n(n: int, vals, acc):
+    if (n <= 0):
+        return cons(acc, vals)
+    else:
+        return xae_intern_pop_n(al_wrap((n - 1)), tail(vals), cons(head(vals), acc))
+
+# True when rebuilt spine `a` has every element and its terminal tail `eq` to `b` (O(1) stack copy-on-write).
+# local
+def xae_intern_same_p(a, b) -> bool:
+    if al_eq(a, b):
+        return True
+    elif (pairp(a) and pairp(b) and al_eq(head(a), head(b))):
+        return xae_intern_same_p(tail(a), tail(b))
+    else:
+        return None
+
+# True when rebuilt element list `xs` matches vector `v` from index `i` elementwise by `eq` (O(1) stack).
+# local
+def xae_intern_vec_same_p(xs, v: list[Any], i: int) -> bool:
+    if (xs is None):
+        return True
+    else:
+        return (xae_intern_vec_same_p(tail(xs), v, al_wrap((i + 1))) if al_eq(head(xs), al_at(v, i)) else None)
+
+# O(1)-stack iterative worklist interning strings and BigInts in source order with copy-on-write sharing.
+# local
+def xae_intern_loop(stk, vals, m: dict[Any, Any]):
+    if (stk is None):
+        return (head(vals), m)
+    else:
+        fr = head(stk)
+        kind = head(fr)
+        x = tail(fr)
+        rest = tail(stk)
+        if al_num_eq(kind, 0):
+            if (stringp(x) or (numberp(x) and (not al_truthy(xae_fix61p(x))))):
+                hit = al_map_get_or(m, x, None)
+                if (hit is None):
+                    return xae_intern_loop(rest, cons(x, vals), map_put(m, x, x))
+                else:
+                    return xae_intern_loop(rest, cons(hit, vals), m)
+            elif pairp(x):
+                n = xae_intern_list_len(x, 0)
+                tl = xae_intern_list_tail(x)
+                rxs = xae_intern_rev_spine(x, None)
+                st1 = (
+                    cons(cons(1, cons(n, x)), rest)
+                    if (tl is None)
+                    else cons(cons(0, tl), cons(cons(2, cons(n, x)), rest))
+                )
+                return xae_intern_loop(xae_intern_push_rev(rxs, st1), vals, m)
+            elif vecp(x):
+                n = al_len(x)
+                return xae_intern_loop(xae_intern_push_vec(x, al_wrap((n - 1)), cons(cons(3, cons(n, x)), rest)), vals, m)
+            else:
+                return xae_intern_loop(rest, cons(x, vals), m)
+        elif al_num_eq(kind, 1):
+            pr = xae_intern_pop_n(head(x), vals, None)
+            return xae_intern_loop(rest, cons((tail(x) if al_truthy(xae_intern_same_p(head(pr), tail(x))) else head(pr)), tail(pr)), m)
+        elif al_num_eq(kind, 2):
+            pr = xae_intern_pop_n(head(x), tail(vals), head(vals))
+            return xae_intern_loop(rest, cons((tail(x) if al_truthy(xae_intern_same_p(head(pr), tail(x))) else head(pr)), tail(pr)), m)
+        else:
+            pr = xae_intern_pop_n(head(x), vals, None)
+            return xae_intern_loop(rest, cons(
+                (tail(x) if al_truthy(xae_intern_vec_same_p(head(pr), tail(x), 0)) else vec(*head(pr))),
+                tail(pr)
+            ), m)
+
+# Interns string and BigInt literals across a parsed AST in source order for eq parity in O(1) call stack.
 # local
 def xae_intern_ast(x, m: dict[Any, Any]):
-    if stringp(x):
-        hit = al_map_get_or(m, x, None)
-        if (hit is None):
-            return (x, map_put(m, x, x))
-        else:
-            return (hit, m)
-    elif pairp(x):
-        return xae_intern_list_scan(x, m, x, 0)
-    elif (numberp(x) and (not al_truthy(xae_fix61p(x)))):
-        hit = al_map_get_or(m, x, None)
-        if (hit is None):
-            return (x, map_put(m, x, x))
-        else:
-            return (hit, m)
-    elif vecp(x):
-        return xae_intern_vec_loop(x, 0, al_len(x), m, None, None)
+    if al_truthy(xae_intern_need_p([x])):
+        return xae_intern_loop([cons(0, x)], None, m)
     else:
         return (x, m)
 

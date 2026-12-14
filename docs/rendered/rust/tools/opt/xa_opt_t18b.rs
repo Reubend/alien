@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 15 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 17 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -229,10 +229,10 @@ pub fn xao_t18b_dyn_types(args: Val) -> Val {
     }
 }
 
-/// Rewrite literal map accesses in the receiver without traversing the static trait specification.
-pub fn xao_t18b_litget_pack(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
+/// Depth-bounded literal-get rewrite on the value operand of pack-dyn without traversing the static trait spec.
+pub fn xao_t18b_litget_pack_d(e: Val, shadow: Val, int_vars: Val, impure_fns: Val, depth: i64) -> Val {
     if al_truthy(&(xao_list_len_eq(e, 3))) {
-        let out = xao_t15_lg_expr(nth(2, e), shadow, int_vars, impure_fns);
+        let out = xao_t15_lg_expr_d(nth(2, e), shadow, int_vars, impure_fns, depth);
         if (tail(out) == 0) {
             cons(e, 0)
         } else {
@@ -243,10 +243,15 @@ pub fn xao_t18b_litget_pack(e: Val, shadow: Val, int_vars: Val, impure_fns: Val)
     }
 }
 
-/// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-pub fn xao_t18b_opt_pack(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: Val, epset: Val) -> Val {
+/// Rewrite literal map accesses in the receiver without traversing the static trait specification.
+pub fn xao_t18b_litget_pack(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
+    xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, 0)
+}
+
+/// Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
+pub fn xao_t18b_opt_pack_d(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: Val, epset: Val, depth: i64) -> Val {
     if al_truthy(&(xao_list_len_eq(expr, 3))) {
-        let (value, _steps, ok, changed, _cert) = xao_optimize_expr_rec(
+        let (value, _steps, ok, changed, _cert) = xao_optimize_expr_rec_d(
     nth(2, expr),
     laws,
     max_iters,
@@ -255,11 +260,17 @@ pub fn xao_t18b_opt_pack(expr: Val, laws: Val, max_iters: Val, node_cap: Val, im
     shadow,
     int_vars,
     has_setq,
-    epset
+    epset,
+    depth
 );
         ((if al_truthy(&(changed)) { vec![sym("pack-dyn"), head(tail(expr)), value] } else { expr }), None, ok, changed, None)
     } else {
         (expr, None, true, None, None)
     }
+}
+
+/// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
+pub fn xao_t18b_opt_pack(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: Val, epset: Val) -> Val {
+    xao_t18b_opt_pack_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0)
 }
 

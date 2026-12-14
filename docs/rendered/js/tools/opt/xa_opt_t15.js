@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 81 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1121,51 +1121,59 @@ function xaoT15FormIv(e, intVars) {
   return xaoIntvarsDelSyms(xaoT15BinderNames(e), intVars);
 }
 
-/** Rewrite the forms of a list under one shadow map, returning `(new-list . count)`. */
+/** Rewrite the forms of a list iteratively (O(1) stack across wide calls) under one shadow map and depth cap. */
 // local
-function xaoT15LgList(xs, shadow, intVars, impureFns) {
+/** @param {bigint} depth @param {bigint} cnt */
+function xaoT15LgListLoop(xs, orig, shadow, intVars, impureFns, depth, acc, cnt) {
   if ((!pairp(xs))) {
-    return cons(xs, 0n);
+    return cons(((cnt === 0n) ? orig : reverse(acc)), cnt);
   } else {
-    const a = xaoT15LgExpr(head(xs), shadow, intVars, impureFns);
-    const d = xaoT15LgList(tail(xs), shadow, intVars, impureFns);
-    return cons(
-      (((tail(a) === 0n) && (tail(d) === 0n)) ? xs : cons(head(a), head(d))),
-      al_wrap((tail(a) + tail(d)))
-    );
+    const a = xaoT15LgExprD(head(xs), shadow, intVars, impureFns, depth);
+    return xaoT15LgListLoop(tail(xs), orig, shadow, intVars, impureFns, depth, cons(head(a), acc), al_wrap((cnt + tail(a))));
   }
 }
 
-/** Rewrite the bodies of `match` clauses, each under its pattern's binders. */
+/** Rewrite the forms of a list under one shadow map, returning `(new-list . count)`. */
 // local
-function xaoT15LgClauses(cls, shadow, intVars, impureFns) {
+/** @param {bigint} depth */
+function xaoT15LgList(xs, shadow, intVars, impureFns, depth) {
+  return xaoT15LgListLoop(xs, xs, shadow, intVars, impureFns, depth, null, 0n);
+}
+
+/** Rewrite the bodies of `match` clauses iteratively (O(1) stack across wide match forms), each under its pattern's binders. */
+// local
+/** @param {bigint} depth @param {bigint} cnt */
+function xaoT15LgClausesLoop(cls, orig, shadow, intVars, impureFns, depth, acc, cnt) {
   if ((!pairp(cls))) {
-    return cons(cls, 0n);
+    return cons(((cnt === 0n) ? orig : reverse(acc)), cnt);
   } else {
     const cl = head(cls);
     const a = (
       (pairp(cl) && al_truthy(xaoProperListP(cl)))
         ? (() => {
-          const r = xaoT15LgList(tail(cl), xaoT15PatSyms(head(cl), shadow), xaoIntvarsDelSyms(mapKeys(xaoT15PatSyms(head(cl), new Map())), intVars), impureFns);
+          const r = xaoT15LgList(tail(cl), xaoT15PatSyms(head(cl), shadow), xaoIntvarsDelSyms(mapKeys(xaoT15PatSyms(head(cl), new Map())), intVars), impureFns, depth);
           return cons(((tail(r) === 0n) ? cl : cons(head(cl), head(r))), tail(r));
         })()
         : cons(cl, 0n)
     );
-    const d = xaoT15LgClauses(tail(cls), shadow, intVars, impureFns);
-    return cons(
-      (((tail(a) === 0n) && (tail(d) === 0n)) ? cls : cons(head(a), head(d))),
-      al_wrap((tail(a) + tail(d)))
-    );
+    return xaoT15LgClausesLoop(tail(cls), orig, shadow, intVars, impureFns, depth, cons(head(a), acc), al_wrap((cnt + tail(a))));
   }
+}
+
+/** Rewrite the bodies of `match` clauses, each under its pattern's binders. */
+// local
+/** @param {bigint} depth */
+function xaoT15LgClauses(cls, shadow, intVars, impureFns, depth) {
+  return xaoT15LgClausesLoop(cls, cls, shadow, intVars, impureFns, depth, null, 0n);
 }
 
 /** Rewrite a binding form whose binders (in `binder-part`) shadow names for the remaining subforms. */
 // local
-/** @param {bigint} nskip */
-function xaoT15LgBinding(e, nskip, sh2, shadow, intVars, impureFns) {
+/** @param {bigint} nskip @param {bigint} depth */
+function xaoT15LgBinding(e, nskip, sh2, shadow, intVars, impureFns, depth) {
   const head_2 = xaoT15Take(e, nskip);
   const tailf = xaoT15Drop(e, nskip);
-  const r = xaoT15LgList(tailf, sh2, intVars, impureFns);
+  const r = xaoT15LgList(tailf, sh2, intVars, impureFns, depth);
   if ((tail(r) === 0n)) {
     return cons(e, 0n);
   } else {
@@ -1195,42 +1203,41 @@ function xaoT15Drop(xs, n) {
   }
 }
 
-/**
- * Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
- * `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
- * Returns `(new-expr . count)`.
- */
-function xaoT15LgExpr(e, shadow, intVars, impureFns) {
-  if ((!(pairp(e) && al_truthy(xaoProperListP(e))))) {
+/** Depth-bounded literal-get rewriter (capped at depth 512 so hostile deep ASTs stay untouched without stack overflow). */
+/** @param {bigint} depth */
+function xaoT15LgExprD(e, shadow, intVars, impureFns, depth) {
+  if ((depth >= 512n)) {
+    return cons(e, 0n);
+  } else if ((!(pairp(e) && al_truthy(xaoProperListP(e))))) {
     return cons(e, 0n);
   } else if ((!symbolp(head(e)))) {
-    return xaoT15LgList(e, shadow, intVars, impureFns);
+    return xaoT15LgList(e, shadow, intVars, impureFns, al_wrap((depth + 1n)));
   } else if (al_eq(head(e), sym("pack-dyn"))) {
-    return xaoT18bLitgetPack(e, shadow, intVars, impureFns);
+    return xaoT18bLitgetPackD(e, shadow, intVars, impureFns, al_wrap((depth + 1n)));
   } else if (al_truthy(xaoT15LgOpaqueHeadP(head(e)))) {
     return cons(e, 0n);
   } else if (al_truthy(member(head(e), [sym("let"), sym("let*"), sym("par-let")]))) {
     if (pairp(tail(e))) {
-      return xaoT15LgBinding(e, 2n, xaoT15LetBinders(head(tail(e)), shadow), shadow, xaoT15FormIv(e, intVars), impureFns);
+      return xaoT15LgBinding(e, 2n, xaoT15LetBinders(head(tail(e)), shadow), shadow, xaoT15FormIv(e, intVars), impureFns, al_wrap((depth + 1n)));
     } else {
       return cons(e, 0n);
     }
   } else if (al_eq(head(e), sym("lambda"))) {
     if ((pairp(tail(e)) && al_truthy(xaoProperListP(head(tail(e)))))) {
-      return xaoT15LgBinding(e, 2n, xaoShadowAddParams(head(tail(e)), shadow), shadow, xaoT15FormIv(e, intVars), impureFns);
+      return xaoT15LgBinding(e, 2n, xaoShadowAddParams(head(tail(e)), shadow), shadow, xaoT15FormIv(e, intVars), impureFns, al_wrap((depth + 1n)));
     } else {
       return cons(e, 0n);
     }
   } else if (al_truthy(member(head(e), [sym("bind"), sym("mv-let")]))) {
     if ((pairp(tail(e)) && pairp(tail(tail(e))) && al_truthy(xaoProperListP(head(tail(e)))))) {
-      return xaoT15LgBinding(e, 3n, xaoShadowAddParams(head(tail(e)), shadow), shadow, xaoT15FormIv(e, intVars), impureFns);
+      return xaoT15LgBinding(e, 3n, xaoShadowAddParams(head(tail(e)), shadow), shadow, xaoT15FormIv(e, intVars), impureFns, al_wrap((depth + 1n)));
     } else {
       return cons(e, 0n);
     }
   } else if (al_eq(head(e), sym("match"))) {
     if (pairp(tail(e))) {
-      const s = xaoT15LgExpr(head(tail(e)), shadow, intVars, impureFns);
-      const c = xaoT15LgClauses(tail(tail(e)), shadow, intVars, impureFns);
+      const s = xaoT15LgExprD(head(tail(e)), shadow, intVars, impureFns, al_wrap((depth + 1n)));
+      const c = xaoT15LgClauses(tail(tail(e)), shadow, intVars, impureFns, al_wrap((depth + 1n)));
       if (((tail(s) === 0n) && (tail(c) === 0n))) {
         return cons(e, 0n);
       } else {
@@ -1240,7 +1247,7 @@ function xaoT15LgExpr(e, shadow, intVars, impureFns) {
       return cons(e, 0n);
     }
   } else if (shadow.has(head(e))) {
-    const r = xaoT15LgList(tail(e), shadow, intVars, impureFns);
+    const r = xaoT15LgList(tail(e), shadow, intVars, impureFns, al_wrap((depth + 1n)));
     if ((tail(r) === 0n)) {
       return cons(e, 0n);
     } else {
@@ -1249,17 +1256,26 @@ function xaoT15LgExpr(e, shadow, intVars, impureFns) {
   } else {
     const v = xaoT15LitgetStep(e, shadow, intVars, impureFns);
     if (al_eq(v, sym("none"))) {
-      const r = xaoT15LgList(tail(e), shadow, intVars, impureFns);
+      const r = xaoT15LgList(tail(e), shadow, intVars, impureFns, al_wrap((depth + 1n)));
       if ((tail(r) === 0n)) {
         return cons(e, 0n);
       } else {
         return cons(cons(head(e), head(r)), tail(r));
       }
     } else {
-      const r = xaoT15LgExpr(v, shadow, intVars, impureFns);
+      const r = xaoT15LgExprD(v, shadow, intVars, impureFns, al_wrap((depth + 1n)));
       return cons(head(r), al_wrap((tail(r) + 1n)));
     }
   }
+}
+
+/**
+ * Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
+ * `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
+ * Returns `(new-expr . count)`.
+ */
+function xaoT15LgExpr(e, shadow, intVars, impureFns) {
+  return xaoT15LgExprD(e, shadow, intVars, impureFns, 0n);
 }
 
 /**
@@ -1320,7 +1336,7 @@ function xaoT15LitgetBody(body, shadow, intVars, impureFns) {
   if (al_truthy(xaoT15LitgetShadowedP(shadow))) {
     return cons(body, 0n);
   } else {
-    return xaoT15LgList(body, shadow, intVars, impureFns);
+    return xaoT15LgList(body, shadow, intVars, impureFns, 0n);
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -536,12 +536,12 @@ func xaoDropSetqIvList(exprs any, hasSetq any, iv any) any {
 	}
 }
 
-// Optimize a sequence of expressions in order while invalidating type facts after any setq.
-func xaoOptExprList(exprs any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, acc any, certs any, allOk any, anyChg any) (any, any, any, any) {
+// Depth-bounded sequence optimizer invalidating type facts after any setq.
+func xaoOptExprListD(exprs any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64, acc any, certs any, allOk any, anyChg any) (any, any, any, any) {
 	if (exprs == nil) {
 		return reverse(acc), allOk, anyChg, reverse(certs)
 	} else {
-		oe, _, ok, chg, pcert := xaoOptimizeExprRec(
+		oe, _, ok, chg, pcert := xaoOptimizeExprRecD(
 	alHead(exprs),
 	laws,
 	maxIters,
@@ -551,9 +551,10 @@ func xaoOptExprList(exprs any, laws any, maxIters any, nodeCap any, impureFns an
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 		iv1 := xaoDropSetqIv(alHead(exprs), hasSetq, intVars)
-		return xaoOptExprList(
+		return xaoOptExprListD(
 			alTail(exprs),
 			laws,
 			maxIters,
@@ -563,6 +564,7 @@ func xaoOptExprList(exprs any, laws any, maxIters any, nodeCap any, impureFns an
 			iv1,
 			hasSetq,
 			epset,
+			depth,
 			alCons(oe, acc),
 			alCons(pcert, certs),
 			alAnd(allOk, func() any { return ok }),
@@ -571,14 +573,34 @@ func xaoOptExprList(exprs any, laws any, maxIters any, nodeCap any, impureFns an
 	}
 }
 
+// Optimize a sequence of expressions in order while invalidating type facts after any setq.
+func xaoOptExprList(exprs any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, acc any, certs any, allOk any, anyChg any) any {
+	return xaoOptExprListD(
+		exprs,
+		laws,
+		maxIters,
+		nodeCap,
+		impureFns,
+		shadow,
+		intVars,
+		hasSetq,
+		epset,
+		0,
+		acc,
+		certs,
+		allOk,
+		anyChg,
+	)
+}
+
 // Optimize parallel let/par-let binding RHS expressions and collect per-binding proof certs.
-func xaoOptBindings(binds any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, acc any, bcerts any, allOk any, anyChg any) (any, any, any, any) {
+func xaoOptBindings(binds any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64, acc any, bcerts any, allOk any, anyChg any) (any, any, any, any) {
 	if (binds == nil) {
 		return reverse(acc), allOk, anyChg, reverse(bcerts)
 	} else {
 		b := alHead(binds)
 		if (pairp(b) && alTruthy(xaoListLenEqFast(b, 2))) {
-			ov, _, ok, chg, pcert := xaoOptimizeExprRec(
+			ov, _, ok, chg, pcert := xaoOptimizeExprRecD(
 	alHead(alTail(b)),
 	laws,
 	maxIters,
@@ -588,6 +610,7 @@ func xaoOptBindings(binds any, laws any, maxIters any, nodeCap any, impureFns an
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 			iv1 := xaoDropSetqIv(alHead(alTail(b)), hasSetq, intVars)
 			bc := []any{xaoBindVarSym(b), alHead(alTail(b)), ov, pcert, alHead(b)}
@@ -601,6 +624,7 @@ func xaoOptBindings(binds any, laws any, maxIters any, nodeCap any, impureFns an
 				iv1,
 				hasSetq,
 				epset,
+				depth,
 				alCons([]any{alHead(b), ov}, acc),
 				alCons(bc, bcerts),
 				alAnd(allOk, func() any { return ok }),
@@ -617,6 +641,7 @@ func xaoOptBindings(binds any, laws any, maxIters any, nodeCap any, impureFns an
 				intVars,
 				hasSetq,
 				epset,
+				depth,
 				alCons(b, acc),
 				alCons(nil, bcerts),
 				allOk,
@@ -627,13 +652,13 @@ func xaoOptBindings(binds any, laws any, maxIters any, nodeCap any, impureFns an
 }
 
 // Optimize sequential let* binding RHSes while incrementally updating lexical shadow and type maps.
-func xaoOptLetstarBindings(binds any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, muts any, acc any, bcerts any, allOk any, anyChg any) (any, any, any, any) {
+func xaoOptLetstarBindings(binds any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, muts any, depth int64, acc any, bcerts any, allOk any, anyChg any) (any, any, any, any) {
 	if (binds == nil) {
 		return reverse(acc), shadow, intVars, []any{allOk, anyChg, reverse(bcerts)}
 	} else {
 		b := alHead(binds)
 		if (pairp(b) && alTruthy(xaoListLenEqFast(b, 2))) {
-			ov, _, ok, chg, pcert := xaoOptimizeExprRec(
+			ov, _, ok, chg, pcert := xaoOptimizeExprRecD(
 	alHead(alTail(b)),
 	laws,
 	maxIters,
@@ -643,6 +668,7 @@ func xaoOptLetstarBindings(binds any, laws any, maxIters any, nodeCap any, impur
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 			nb := []any{alHead(b), ov}
 			vs := xaoBindVarSym(nb)
@@ -661,6 +687,7 @@ func xaoOptLetstarBindings(binds any, laws any, maxIters any, nodeCap any, impur
 				hasSetq,
 				epset,
 				muts,
+				depth,
 				alCons(nb, acc),
 				alCons(bc, bcerts),
 				alAnd(allOk, func() any { return ok }),
@@ -678,6 +705,7 @@ func xaoOptLetstarBindings(binds any, laws any, maxIters any, nodeCap any, impur
 				hasSetq,
 				epset,
 				muts,
+				depth,
 				alCons(b, acc),
 				alCons(nil, bcerts),
 				allOk,
@@ -713,7 +741,7 @@ func xaoGuardlessBodyFix(body any, obody any) any {
 }
 
 // Optimize cond clause tests and bodies while preserving else/t markers and tracking setq mutations.
-func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, acc any, certs any, allOk any, anyChg any) (any, any, any, any) {
+func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64, acc any, certs any, allOk any, anyChg any) (any, any, any, any) {
 	if (clauses == nil) {
 		return reverse(acc), allOk, anyChg, []any{alSym("opaque"), certs}
 	} else {
@@ -721,7 +749,7 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 		if (pairp(cl) && alTruthy(xaoProperListP(cl))) {
 			iv1 := xaoDropSetqIvList(cl, hasSetq, intVars)
 			if (pairp(alTail(cl)) && (alEq(alHead(cl), alSym("else")) || alEq(alHead(cl), true))) {
-				obody, ok, chg, bcerts := xaoOptExprList(
+				obody, ok, chg, bcerts := xaoOptExprListD(
 	alTail(cl),
 	laws,
 	maxIters,
@@ -731,6 +759,7 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -746,13 +775,14 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 					iv1,
 					hasSetq,
 					epset,
+					depth,
 					alCons(alCons(alHead(cl), obody), acc),
 					xaoAppendFast(bcerts, certs),
 					alAnd(allOk, func() any { return ok }),
 					alOr(anyChg, func() any { return chg }),
 				)
 			} else {
-				ocl0, ok, chg0, ccerts := xaoOptExprList(
+				ocl0, ok, chg0, ccerts := xaoOptExprListD(
 	cl,
 	laws,
 	maxIters,
@@ -762,6 +792,7 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -780,6 +811,7 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 					iv1,
 					hasSetq,
 					epset,
+					depth,
 					alCons(ocl, acc),
 					xaoAppendFast(ccerts1, certs),
 					alAnd(allOk, func() any { return ok }),
@@ -797,6 +829,7 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 				intVars,
 				hasSetq,
 				epset,
+				depth,
 				alCons(cl, acc),
 				certs,
 				allOk,
@@ -807,13 +840,13 @@ func xaoOptCondClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 }
 
 // Optimize case branch bodies while keeping literal dispatch keys untouched.
-func xaoOptCaseClauses(clauses any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, acc any, certs any, allOk any, anyChg any) (any, any, any, any) {
+func xaoOptCaseClauses(clauses any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64, acc any, certs any, allOk any, anyChg any) (any, any, any, any) {
 	if (clauses == nil) {
 		return reverse(acc), allOk, anyChg, []any{alSym("opaque"), certs}
 	} else {
 		cl := alHead(clauses)
 		if (pairp(cl) && alTruthy(xaoProperListP(cl)) && pairp(alTail(cl))) {
-			obody, ok, chg, bcerts := xaoOptExprList(
+			obody, ok, chg, bcerts := xaoOptExprListD(
 	alTail(cl),
 	laws,
 	maxIters,
@@ -823,6 +856,7 @@ func xaoOptCaseClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -838,6 +872,7 @@ func xaoOptCaseClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 				intVars,
 				hasSetq,
 				epset,
+				depth,
 				alCons(alCons(alHead(cl), obody), acc),
 				xaoAppendFast(bcerts, certs),
 				alAnd(allOk, func() any { return ok }),
@@ -854,6 +889,7 @@ func xaoOptCaseClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 				intVars,
 				hasSetq,
 				epset,
+				depth,
 				alCons(cl, acc),
 				certs,
 				allOk,
@@ -866,17 +902,17 @@ func xaoOptCaseClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 // Optimize a pattern clause without leaking pattern bindings or guard mutations into adjacent clauses; `scrut` and
 // `scrut-k` supply the scrutinee expression and kind used to taint pattern binders against declared ADT/struct fields.
 // local
-func xaoOptPatternClause(cl any, scrut any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, scrutK any) (any, any, any, any) {
+func xaoOptPatternClause(cl any, scrut any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, scrutK any, depth int64) (any, any, any, any) {
 	pat, hasG, guard, body, wkw := xaoSplitMatchClause(cl)
-	opat, ok0, chgP, pcerts := xaoT18OptPat(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+	opat, ok0, chgP, pcerts := xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth)
 	ivD := xaoDropSetqIvList(xaoT18CollectPatDflts(pat, nil), hasSetq, intVars)
 	pvars := xaoCollectMatchPatVars(pat, nil)
 	csh := xaoShadowAddSyms(pvars, shadow)
 	civ := xaoMatchClauseIv(pat, scrut, scrutK, shadow, ivD, epset)
 	if alTruthy(hasG) {
-		og, _, ok1, chg1, gpc := xaoOptimizeExprRec(guard, laws, maxIters, nodeCap, impureFns, csh, civ, hasSetq, epset)
+		og, _, ok1, chg1, gpc := xaoOptimizeExprRecD(guard, laws, maxIters, nodeCap, impureFns, csh, civ, hasSetq, epset, depth)
 		civ1 := xaoDropSetqIv(guard, hasSetq, civ)
-		obody, ok2, chg2, bcerts := xaoOptExprList(
+		obody, ok2, chg2, bcerts := xaoOptExprListD(
 	body,
 	laws,
 	maxIters,
@@ -886,6 +922,7 @@ func xaoOptPatternClause(cl any, scrut any, laws any, maxIters int64, nodeCap in
 	civ1,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -893,7 +930,7 @@ func xaoOptPatternClause(cl any, scrut any, laws any, maxIters int64, nodeCap in
 )
 		return alCons(opat, alCons(wkw, alCons(og, obody))), alAnd(ok0, func() any { return alAnd(ok1, func() any { return ok2 }) }), alOr(chgP, func() any { return alOr(chg1, func() any { return chg2 }) }), xaoAppendFast(pcerts, alCons(gpc, bcerts))
 	} else {
-		obody0, ok, chg0, bcerts := xaoOptExprList(
+		obody0, ok, chg0, bcerts := xaoOptExprListD(
 	body,
 	laws,
 	maxIters,
@@ -903,6 +940,7 @@ func xaoOptPatternClause(cl any, scrut any, laws any, maxIters int64, nodeCap in
 	civ,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -917,10 +955,10 @@ func xaoOptPatternClause(cl any, scrut any, laws any, maxIters int64, nodeCap in
 
 // Optimize a receive timeout before its body so assignments in the timeout invalidate body type facts.
 // local
-func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any) (any, any, any, any) {
+func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, depth int64) (any, any, any, any) {
 	a0 := alHead(cl)
 	if pairp(alTail(a0)) {
-		oto, _, ok1, chg1, tpc := xaoOptimizeExprRec(
+		oto, _, ok1, chg1, tpc := xaoOptimizeExprRecD(
 	alHead(alTail(a0)),
 	laws,
 	maxIters,
@@ -930,9 +968,10 @@ func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impure
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 )
 		iv1 := xaoDropSetqIv(alHead(alTail(a0)), hasSetq, intVars)
-		obody, ok2, chg2, bcerts := xaoOptExprList(
+		obody, ok2, chg2, bcerts := xaoOptExprListD(
 	alTail(cl),
 	laws,
 	maxIters,
@@ -942,6 +981,7 @@ func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impure
 	iv1,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -949,7 +989,7 @@ func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impure
 )
 		return alCons(alCons(alHead(a0), alCons(oto, alTail(alTail(a0)))), obody), alAnd(ok1, func() any { return ok2 }), alOr(chg1, func() any { return chg2 }), alCons(tpc, bcerts)
 	} else {
-		obody, ok, chg, bcerts := xaoOptExprList(
+		obody, ok, chg, bcerts := xaoOptExprListD(
 	alTail(cl),
 	laws,
 	maxIters,
@@ -959,6 +999,7 @@ func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impure
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -970,7 +1011,7 @@ func xaoOptTimeoutClause(cl any, laws any, maxIters int64, nodeCap int64, impure
 
 // Traverse match and receive clauses in source order, keeping opaque certificate order and malformed clauses intact.
 // local
-func xaoOptPatternClauses(clauses any, scrut any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, recv bool, scrutK any, acc any, certs any, allOk bool, anyChg bool) (any, any, any, any) {
+func xaoOptPatternClauses(clauses any, scrut any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any, recv bool, scrutK any, depth int64, acc any, certs any, allOk bool, anyChg bool) (any, any, any, any) {
 	if (clauses == nil) {
 		return reverse(acc), allOk, anyChg, []any{alSym("opaque"), certs}
 	} else {
@@ -982,7 +1023,18 @@ func xaoOptPatternClauses(clauses any, scrut any, laws any, maxIters int64, node
 		pairp(alHead(cl)) &&
 		symbolp(alHead(alHead(cl))) &&
 		alEqual(stringDowncase(alStr(alHead(alHead(cl)))), ":after")) {
-		return xaoOptTimeoutClause(cl, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+		return xaoOptTimeoutClause(
+			cl,
+			laws,
+			maxIters,
+			nodeCap,
+			impureFns,
+			shadow,
+			intVars,
+			hasSetq,
+			epset,
+			depth,
+		)
 	} else if pairp(alTail(cl)) {
 		return xaoOptPatternClause(
 			cl,
@@ -996,6 +1048,7 @@ func xaoOptPatternClauses(clauses any, scrut any, laws any, maxIters int64, node
 			hasSetq,
 			epset,
 			scrutK,
+			depth,
 		)
 	} else {
 		return alValues(cl, true, nil, nil)
@@ -1014,6 +1067,7 @@ func xaoOptPatternClauses(clauses any, scrut any, laws any, maxIters int64, node
 			epset,
 			recv,
 			scrutK,
+			depth,
 			alCons(out, acc),
 			xaoAppendFast(localCerts, certs),
 			alAnd(allOk, func() any { return ok }),
@@ -1023,7 +1077,7 @@ func xaoOptPatternClauses(clauses any, scrut any, laws any, maxIters int64, node
 }
 
 // Match patterns inherit the caller's scrutinee expression and classification.
-func xaoOptMatchClauses(clauses any, scrut any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, scrutK any, acc any, certs any, allOk any, anyChg any) any {
+func xaoOptMatchClauses(clauses any, scrut any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, scrutK any, depth int64, acc any, certs any, allOk any, anyChg any) any {
 	return xaoOptPatternClauses(
 		clauses,
 		scrut,
@@ -1037,6 +1091,7 @@ func xaoOptMatchClauses(clauses any, scrut any, laws any, maxIters any, nodeCap 
 		epset,
 		nil,
 		scrutK,
+		depth,
 		acc,
 		certs,
 		allOk,
@@ -1045,7 +1100,7 @@ func xaoOptMatchClauses(clauses any, scrut any, laws any, maxIters any, nodeCap 
 }
 
 // Actor messages may be any value including BigInts, and only receive allows an `:after` timeout clause.
-func xaoOptRecvClauses(clauses any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, acc any, certs any, allOk any, anyChg any) any {
+func xaoOptRecvClauses(clauses any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64, acc any, certs any, allOk any, anyChg any) any {
 	return xaoOptPatternClauses(
 		clauses,
 		nil,
@@ -1059,6 +1114,7 @@ func xaoOptRecvClauses(clauses any, laws any, maxIters any, nodeCap any, impureF
 		epset,
 		true,
 		alSym("num"),
+		depth,
 		acc,
 		certs,
 		allOk,
@@ -1104,9 +1160,9 @@ func xaoClassifyExprLoop(stk any, relOps any, shadow any, hasRel any) any {
 	}
 }
 
-// Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs.
-func xaoOptimizeExprRec(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) any {
-	return xaoOptimizeExprRecK(
+// Depth-bounded bottom-up AST optimizer without root return-class exception.
+func xaoOptimizeExprRecD(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64) any {
+	return xaoOptimizeExprRecKD(
 		expr,
 		laws,
 		maxIters,
@@ -1117,19 +1173,55 @@ func xaoOptimizeExprRec(expr any, laws any, maxIters any, nodeCap any, impureFns
 		hasSetq,
 		epset,
 		nil,
+		depth,
+	)
+}
+
+// Bottom-up AST optimizer preserving special forms, lexical shadowing, setq invalidation, effect scope, and proof certs.
+func xaoOptimizeExprRec(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) any {
+	return xaoOptimizeExprRecKD(
+		expr,
+		laws,
+		maxIters,
+		nodeCap,
+		impureFns,
+		shadow,
+		intVars,
+		hasSetq,
+		epset,
+		nil,
+		0,
 	)
 }
 
 // xao-optimize-expr-rec where root-k (nil or a declared return class) applies the root exception to expr itself only;
-// every nested call goes through xao-optimize-expr-rec, so no subexpression can narrow.
-func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, rootK any) (any, any, any, any, any) {
-	if ((!pairp(expr)) || (!alTruthy(xaoProperListP(expr)))) {
+// every nested call goes through xao-optimize-expr-rec-d, so no subexpression can narrow.
+func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, rootK any) any {
+	return xaoOptimizeExprRecKD(
+		expr,
+		laws,
+		maxIters,
+		nodeCap,
+		impureFns,
+		shadow,
+		intVars,
+		hasSetq,
+		epset,
+		rootK,
+		0,
+	)
+}
+
+// Depth-bounded implementation of xao-optimize-expr-rec-k (leaves expressions past depth 256 verbatim without stack overflow).
+func xaoOptimizeExprRecKD(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, rootK any, depth int64) (any, any, any, any, any) {
+	if ((depth >= 256) || (!pairp(expr)) || (!alTruthy(xaoProperListP(expr)))) {
 		return expr, nil, true, nil, nil
 	} else {
 		hd := alHead(expr)
+		nd := alWrap((depth + 1))
 		if (!symbolp(hd)) {
 			iv1 := xaoDropSetqIv(hd, hasSetq, intVars)
-			oargs, ok2, chg2, acerts := xaoOptExprList(
+			oargs, ok2, chg2, acerts := xaoOptExprListD(
 	alTail(expr),
 	laws,
 	maxIters,
@@ -1139,6 +1231,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	iv1,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1151,13 +1244,13 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 			alEq(hd, alSym("unquote-splicing"))) {
 			return expr, nil, true, nil, nil
 		} else if ((alEq(hd, alSym("let")) || alEq(hd, alSym("par-let"))) && (xaoProperListLen(expr) >= 3)) {
-			return xaoOptRecLet(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			return xaoOptRecLet(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd)
 		} else if alEq(hd, alSym("pack-dyn")) {
-			return xaoT18bOptPack(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			return xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd)
 		} else if alEq(hd, alSym("par-let")) {
 			return expr, nil, true, nil, nil
 		} else if (alEq(hd, alSym("future")) && alTruthy(xaoListLenEqFast(expr, 2))) {
-			obody, _, ok, chg, fpc := xaoOptimizeExprRec(
+			obody, _, ok, chg, fpc := xaoOptimizeExprRecD(
 	alHead(alTail(expr)),
 	laws,
 	maxIters,
@@ -1167,6 +1260,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 )
 			return func() any { if alTruthy(chg) { return []any{alSym("future"), obody} }; return expr }(), nil, ok, chg, func() any { if alTruthy(chg) { return []any{alSym("opaque"), []any{fpc}} }; return nil }()
 		} else if alEq(hd, alSym("future")) {
@@ -1174,16 +1268,16 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 		} else if alEq(hd, alSym("->>")) {
 			return expr, nil, true, nil, nil
 		} else if (alEq(hd, alSym("let*")) && (xaoProperListLen(expr) >= 3)) {
-			return xaoOptRecLetstar(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			return xaoOptRecLetstar(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd)
 		} else if alEq(hd, alSym("lambda")) {
-			return xaoOptRecLambda(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			return xaoOptRecLambda(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd)
 		} else if (alEq(hd, alSym("mv-let")) || alEq(hd, alSym("bind"))) {
 			if (!((xaoProperListLen(expr) >= 4) &&
 				alTruthy(xaoProperListP(alHead(alTail(expr)))) &&
 				alTruthy(xaoValidTypedBindersWithP(alHead(alTail(expr)), epset)))) {
 				return expr, nil, true, nil, nil
 			} else {
-				orhs, _, ok1, chg1, rpc := xaoOptimizeExprRec(
+				orhs, _, ok1, chg1, rpc := xaoOptimizeExprRecD(
 	nth(2, expr),
 	laws,
 	maxIters,
@@ -1193,11 +1287,12 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 )
 				bsh := xaoShadowAddParams(alHead(alTail(expr)), shadow)
 				iv0 := xaoDropSetqIv(nth(2, expr), hasSetq, intVars)
 				biv := xaoBindUpdateMvIntvars(alHead(alTail(expr)), nth(2, expr), shadow, intVars, iv0, epset)
-				obody, ok2, chg2, bcerts := xaoOptExprList(
+				obody, ok2, chg2, bcerts := xaoOptExprListD(
 	alTail(alTail(alTail(expr))),
 	laws,
 	maxIters,
@@ -1207,6 +1302,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	biv,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1226,6 +1322,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1233,7 +1330,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 )
 			return func() any { if alTruthy(chg) { return alCons(alSym("cond"), ocl) }; return expr }(), nil, ok, chg, func() any { if alTruthy(chg) { return cpc }; return nil }()
 		} else if (alEq(hd, alSym("case")) && (xaoProperListLen(expr) >= 2)) {
-			oscrut, _, ok1, chg1, spc := xaoOptimizeExprRec(
+			oscrut, _, ok1, chg1, spc := xaoOptimizeExprRecD(
 	alHead(alTail(expr)),
 	laws,
 	maxIters,
@@ -1243,6 +1340,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 )
 			civ := xaoDropSetqIv(alHead(alTail(expr)), hasSetq, intVars)
 			ocl, ok2, chg2, cpc := xaoOptCaseClauses(
@@ -1255,6 +1353,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	civ,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1263,7 +1362,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 			anyc := alOr(chg1, func() any { return chg2 })
 			return func() any { if alTruthy(anyc) { return alCons(alSym("case"), alCons(oscrut, ocl)) }; return expr }(), nil, alAnd(ok1, func() any { return ok2 }), anyc, func() any { if alTruthy(anyc) { return []any{alSym("opaque"), []any{spc, cpc}} }; return nil }()
 		} else if (alEq(hd, alSym("match")) && (xaoProperListLen(expr) >= 2)) {
-			oscrut, _, ok1, chg1, spc := xaoOptimizeExprRec(
+			oscrut, _, ok1, chg1, spc := xaoOptimizeExprRecD(
 	alHead(alTail(expr)),
 	laws,
 	maxIters,
@@ -1273,6 +1372,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 )
 			scrutK := xaoScrutineePvarKindCtx(
 				alHead(alTail(expr)),
@@ -1294,6 +1394,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	hasSetq,
 	epset,
 	scrutK,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1312,6 +1413,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1319,14 +1421,26 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 )
 			return func() any { if alTruthy(chg) { return alCons(alSym("recv-match"), ocl) }; return expr }(), nil, ok, chg, func() any { if alTruthy(chg) { return cpc }; return nil }()
 		} else if (alEq(hd, alSym("if-some")) || alEq(hd, alSym("when-some"))) {
-			return xaoT18OptSome(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			return xaoT18OptSome(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, nd)
 		} else if (alEq(hd, alSym("if-match")) || alEq(hd, alSym("when-match"))) {
-			return xaoT18OptIfmatch(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset)
+			return xaoT18OptIfmatch(
+				hd,
+				expr,
+				laws,
+				maxIters,
+				nodeCap,
+				impureFns,
+				shadow,
+				intVars,
+				hasSetq,
+				epset,
+				nd,
+			)
 		} else if (alEq(hd, alSym("module")) || alEq(hd, alSym("import"))) {
 			return expr, nil, true, nil, nil
 		} else if alEq(hd, alSym("while")) {
 			ivW := xaoDropSetqIvList(alTail(expr), hasSetq, intVars)
-			oargs, ok, chg, certs := xaoOptExprList(
+			oargs, ok, chg, certs := xaoOptExprListD(
 	alTail(expr),
 	laws,
 	maxIters,
@@ -1336,6 +1450,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	ivW,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1346,7 +1461,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 			alEq(hd, alSym("with-arena")) ||
 			alEq(hd, alSym("catch-return")) ||
 			alEq(hd, alSym("return-val"))) {
-			oargs, ok, chg, certs := xaoOptExprList(
+			oargs, ok, chg, certs := xaoOptExprListD(
 	alTail(expr),
 	laws,
 	maxIters,
@@ -1356,6 +1471,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1363,7 +1479,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 )
 			return func() any { if alTruthy(chg) { return alCons(hd, oargs) }; return expr }(), nil, ok, chg, func() any { if alTruthy(chg) { return []any{alSym("opaque"), certs} }; return nil }()
 		} else if (alEq(hd, alSym("setq")) && alTruthy(xaoListLenEqFast(expr, 3))) {
-			ov, _, ok, chg, vpc := xaoOptimizeExprRec(
+			ov, _, ok, chg, vpc := xaoOptimizeExprRecD(
 	nth(2, expr),
 	laws,
 	maxIters,
@@ -1373,12 +1489,13 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 )
 			return func() any { if alTruthy(chg) { return []any{alSym("setq"), alHead(alTail(expr)), ov} }; return expr }(), nil, ok, chg, func() any { if alTruthy(chg) { return []any{alSym("opaque"), []any{vpc}} }; return nil }()
 		} else if alEq(hd, alSym("defvar")) {
 			return expr, nil, true, nil, nil
 		} else if alHas(shadow, hd) {
-			oargs0, ok, chg0, certs0 := xaoOptExprList(
+			oargs0, ok, chg0, certs0 := xaoOptExprListD(
 	alTail(expr),
 	laws,
 	maxIters,
@@ -1388,6 +1505,7 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 	intVars,
 	hasSetq,
 	epset,
+	nd,
 	nil,
 	nil,
 	true,
@@ -1410,14 +1528,15 @@ func xaoOptimizeExprRecK(expr any, laws any, maxIters any, nodeCap any, impureFn
 				hasSetq,
 				epset,
 				rootK,
+				nd,
 			)
 		}
 	}
 }
 
-// xao-optimize-expr-rec-k arm for let/par-let: optimizes the bindings and then the body under the parallel
+// xao-optimize-expr-rec-k-d arm for let/par-let: optimizes the bindings and then the body under the parallel
 // binding envs, returning (values expr steps ok changed cert) with a let cert when the shape allows it.
-func xaoOptRecLet(hd any, expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) (any, any, any, any, any) {
+func xaoOptRecLet(hd any, expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64) (any, any, any, any, any) {
 	if (!(alTruthy(xaoProperListP(alHead(alTail(expr)))) &&
 		alTruthy(xaoValidLetBindsWithP(alHead(alTail(expr)), nil, epset)))) {
 		return expr, nil, true, nil, nil
@@ -1434,6 +1553,7 @@ func xaoOptRecLet(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	iv0,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -1441,7 +1561,7 @@ func xaoOptRecLet(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 )
 		bsh, biv0 := xaoLetUpdateEnvsCtx(obinds, shadow, iv0, shadow, iv0, epset)
 		biv := func() any { if (muts == nil) { return biv0 }; return xaoIntvarsDelMutSyms(muts, biv0) }()
-		obody, ok2, chg2, bodyCerts := xaoOptExprList(
+		obody, ok2, chg2, bodyCerts := xaoOptExprListD(
 	alTail(alTail(expr)),
 	laws,
 	maxIters,
@@ -1451,6 +1571,7 @@ func xaoOptRecLet(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	biv,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -1472,9 +1593,9 @@ func xaoOptRecLet(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	}
 }
 
-// xao-optimize-expr-rec-k arm for let*: optimizes the bindings sequentially and the body under the final
+// xao-optimize-expr-rec-k-d arm for let*: optimizes the bindings sequentially and the body under the final
 // envs, returning (values expr steps ok changed cert) with a let* cert when the shape allows it.
-func xaoOptRecLetstar(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) (any, any, any, any, any) {
+func xaoOptRecLetstar(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64) (any, any, any, any, any) {
 	if (!(alTruthy(xaoProperListP(alHead(alTail(expr)))) &&
 		alTruthy(xaoValidLetBindsWithP(alHead(alTail(expr)), nil, epset)))) {
 		return expr, nil, true, nil, nil
@@ -1492,6 +1613,7 @@ func xaoOptRecLetstar(expr any, laws any, maxIters any, nodeCap any, impureFns a
 	hasSetq,
 	epset,
 	muts,
+	depth,
 	nil,
 	nil,
 	true,
@@ -1500,7 +1622,7 @@ func xaoOptRecLetstar(expr any, laws any, maxIters any, nodeCap any, impureFns a
 		ok1 := alAt(binfo, 0)
 		chg1 := alAt(binfo, 1)
 		bcerts := alAt(binfo, 2)
-		obody, ok2, chg2, bodyCerts := xaoOptExprList(
+		obody, ok2, chg2, bodyCerts := xaoOptExprListD(
 	alTail(alTail(expr)),
 	laws,
 	maxIters,
@@ -1510,6 +1632,7 @@ func xaoOptRecLetstar(expr any, laws any, maxIters any, nodeCap any, impureFns a
 	biv,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -1530,9 +1653,9 @@ func xaoOptRecLetstar(expr any, laws any, maxIters any, nodeCap any, impureFns a
 	}
 }
 
-// xao-optimize-expr-rec-k arm for lambda: optimizes the body under the param-shadowed envs and never lets a
+// xao-optimize-expr-rec-k-d arm for lambda: optimizes the body under the param-shadowed envs and never lets a
 // rewritten first body form be re-read as a -> return annotation.
-func xaoOptRecLambda(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any) (any, any, any, any, any) {
+func xaoOptRecLambda(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, depth int64) (any, any, any, any, any) {
 	lok, params, rpre, body := xaoSplitLambdaPartsWith(expr, epset)
 	if (lok == nil) {
 		return expr, nil, true, nil, nil
@@ -1540,7 +1663,7 @@ func xaoOptRecLambda(expr any, laws any, maxIters any, nodeCap any, impureFns an
 		psh := xaoShadowAddParams(params, shadow)
 		piv0 := xaoIntvarsUpdateBinderParamsAl(params, intVars, xaoTctxCallerAliases(epset))
 		piv := xaoDropSetqIvList(body, hasSetq, piv0)
-		obody0, ok, chg0, certs0 := xaoOptExprList(
+		obody0, ok, chg0, certs0 := xaoOptExprListD(
 	body,
 	laws,
 	maxIters,
@@ -1550,6 +1673,7 @@ func xaoOptRecLambda(expr any, laws any, maxIters any, nodeCap any, impureFns an
 	piv,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
@@ -1572,9 +1696,9 @@ func xaoOptRecLambda(expr any, laws any, maxIters any, nodeCap any, impureFns an
 	}
 }
 
-// xao-optimize-expr-rec-k arm for a regular call: classifies special descendants and relevant law ops, then
+// xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 // optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
-func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, rootK any) any {
+func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, rootK any, depth int64) any {
 	lawIdx := xaoEnsureLawIndex(laws)
 	litRules := alAt(lawIdx, 2)
 	relOps := alAt(lawIdx, 3)
@@ -1582,7 +1706,7 @@ func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	if ((cls == 0) && (litRules == nil)) {
 		return alValues(expr, nil, true, nil, nil)
 	} else if (cls == 2) {
-		oargs0, ok1, chg10, argCerts0 := xaoOptExprList(
+		oargs0, ok1, chg10, argCerts0 := xaoOptExprListD(
 	alTail(expr),
 	laws,
 	maxIters,
@@ -1592,6 +1716,7 @@ func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	intVars,
 	hasSetq,
 	epset,
+	depth,
 	nil,
 	nil,
 	true,
