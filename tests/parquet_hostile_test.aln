@@ -417,6 +417,48 @@
          (fx= (pby/seg-start fg1 0) 0) (fx= (pby/seg-length fg1 0) 0) (equal (pby/seg-value fg1 0) "")
          (fx= (pby/seg-start fg2 0) 0) (fx= (pby/seg-length fg2 0) 0) (equal (pby/seg-value fg2 0) ""))))
 
+;; Builds n required Snappy PLAIN INT64 schema/column entries sharing one tiny chunk extent (for bomb testing).
+(def- snappy-bomb-cols ((i i64) (ncols i64) (clen i64) (acc-s (list tc/Compact)) (acc-c (list tc/Compact)))
+  -> (pair (list tc/Compact) (list tc/Compact))
+  (if (fx>= i ncols) (cons (reverse acc-s) (reverse acc-c))
+    (let* ((nm (cat "c" (str i)))
+           (se (fields (list (cons 1 (i32f 2)) (cons 3 (i32f 0)) (cons 4 (tc/Binary nm))) (map)))
+           (cm (fields (list (cons 1 (i32f 2)) (cons 2 (tc/Seq 9 5 (list (i32f 0))))
+                             (cons 3 (tc/Seq 9 8 (list (tc/Binary nm))))
+                             (cons 4 (i32f 1)) (cons 5 (i64f 8388608))
+                             (cons 6 (i64f 67108864)) (cons 7 (i64f clen)) (cons 9 (i64f 4))) (map)))
+           (cc (fields (list (cons 2 (i64f 4)) (cons 3 cm)) (map))))
+      (snappy-bomb-cols (fx+ i 1) ncols clen (cons se acc-s) (cons cc acc-c)))))
+
+;; Runs k reads of a forged Snappy PLAIN bomb to verify zero 64 MiB pre-allocation per call.
+(def- snappy-bomb-reads ((f pq/File) (k i64)) -> bool
+  (or (fx<= k 0) (and (r/err-p (pq/read f)) (snappy-bomb-reads f (fx- k 1)))))
+
+;; Regression: <1 KiB multi-page Snappy PLAIN bomb (page 0 valid 8 B, page 1 claims 64 MiB in 0..1 B) must fail
+;; in scan-sp-headers without pre-allocating a 64 MiB u8-vec per column in read or read-parallel.
+(def- snappy-plain-bomb-ok? () -> bool !io
+  (let* ((z0 (cat (bytes-byte 8) (bytes-byte 28) (bytes-u64 42)))
+         (dph0 (fields (list (cons 1 (i32f 1)) (cons 2 (i32f 0)) (cons 3 (i32f 3)) (cons 4 (i32f 3))) (map)))
+         (ph0 (enc (fields (list (cons 1 (i32f 0)) (cons 2 (i32f 8)) (cons 3 (i32f (len z0))) (cons 5 dph0)) (map))))
+         (dph1 (fields (list (cons 1 (i32f 8388607)) (cons 2 (i32f 0)) (cons 3 (i32f 3)) (cons 4 (i32f 3))) (map)))
+         (ph1 (enc (fields (list (cons 1 (i32f 0)) (cons 2 (i32f 67108856)) (cons 3 (i32f 0)) (cons 5 dph1)) (map))))
+         (cbytes (cat ph0 z0 ph1))
+         (clen (len cbytes))
+         (mk (lambda ((ncols i64)) -> str
+               (let* ((sc (snappy-bomb-cols 0 ncols clen nil nil))
+                      (root (fields (list (cons 4 (tc/Binary "schema")) (cons 5 (i32f ncols))) (map)))
+                      (rg (fields (list (cons 1 (tc/Seq 9 12 (cdr sc))) (cons 2 (i64f 67108864)) (cons 3 (i64f 8388608))
+                                        (cons 5 (i64f 4)) (cons 6 (i64f clen))) (map)))
+                      (ftr (enc (fields (list (cons 1 (i32f 1)) (cons 2 (tc/Seq 9 12 (cons root (car sc))))
+                                              (cons 3 (i64f 8388608)) (cons 4 (tc/Seq 9 12 (list rg)))) (map)))))
+                 (cat "PAR1" cbytes ftr (bytes-u32 (len ftr)) "PAR1"))))
+         (b1 (funcall mk 1))
+         (b8 (funcall mk 8))
+         (t0 (sys-time-ns))
+         (ok1 (match (pq/open b1) ((r/Ok f) (snappy-bomb-reads f 12)) (_ nil)))
+         (ok8 (match (pq/open b8) ((r/Ok f) (r/err-p (pq/read-parallel f nil nil (pq/default-limits)))) (_ nil))))
+    (and (fx< (len b1) 256) (fx< (len b8) 512) ok1 ok8 (fx< (fx- (sys-time-ns) t0) 150000000))))
+
 ;; Runs every check (io only for the clock).
 (def main () -> str !io
   (cond
@@ -439,4 +481,5 @@
     ((not (dict-pad-wrap-ok?)) "FAIL: PARQUET-816 dict-header-pad 61-bit wrap")
     ((not (bytes-mul-wrap-ok?)) "FAIL: parquet_bytes dict-seg/bss-seg 61-bit mul wrap")
     ((not (prealloc-and-forged-seg-ok?)) "FAIL: parquet pre-alloc bomb or forged Seg guard")
+    ((not (snappy-plain-bomb-ok?)) "FAIL: multi-page Snappy PLAIN pre-alloc bomb")
     (t "ALL_TESTS_PASSED")))
