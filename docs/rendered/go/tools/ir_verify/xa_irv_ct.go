@@ -3194,12 +3194,19 @@ func xcbClobber(st any, mask int64, base int64, r int64) any {
 	}
 }
 
-// True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-func xcbRtExtraArgP(name string) bool {
+// Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+func xcbRtExtraArgc(name string) int64 {
 	kind := xctRtKind(name)
-	return (alEqual(kind, "argon2-fill") ||
+	if alEqual(kind, "sslot-quic-seal") {
+		return 2
+	} else if (alEqual(kind, "argon2-fill") ||
 		alEqual(kind, "sslot-seal-into") ||
-		alEqual(kind, "sslot-open-into"))
+		alEqual(kind, "sslot-open-into") ||
+		alEqual(kind, "sslot-quic-open")) {
+		return 1
+	} else {
+		return 0
+	}
 }
 
 // Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
@@ -3305,9 +3312,14 @@ func xcbRtCall(c XaiCfgMap, st any, name string, idx int64) any {
 		baseArgs := xcbArgAvs(st)
 		site := alCat(alGet(c, "fn"), "@", alStr(idx))
 		c1, args := func() any {
-	if alTruthy(xcbRtExtraArgP(name)) {
+	ec := xcbRtExtraArgc(name)
+	if (ec == 1) {
 		ce, a6 := xcbTcPathLoad(c0, st, 512, where)
 		return alValues(ce, append(baseArgs, []any{a6}))
+	} else if (ec == 2) {
+		ce1, a6 := xcbTcPathLoad(c0, st, 512, where)
+		ce2, a7 := xcbTcPathLoad(ce1, st, 520, where)
+		return alValues(ce2, append(baseArgs, []any{a6, a7}))
 	} else {
 		return alValues(c0, baseArgs)
 	}
@@ -3361,7 +3373,9 @@ func xcbRtWriteAv(name string, args []any) any {
 			alEqual(kind, "sbpush-slice") ||
 			alEqual(kind, "argon2-fill") ||
 			alEqual(kind, "sslot-seal-into") ||
-			alEqual(kind, "sslot-open-into"))) {
+			alEqual(kind, "sslot-open-into") ||
+			alEqual(kind, "sslot-quic-seal") ||
+			alEqual(kind, "sslot-quic-open"))) {
 		return xctSec()
 	} else {
 		return nil

@@ -3472,27 +3472,43 @@ function xaRtAeadNeededP(rtNames) {
                                                                                     (!(xaSbHasP("rt_b_secret_slot_tls13_open", rtNames) === null))
                                                                                       ? true
                                                                                       : (
-                                                                                        (!(xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames) === null))
+                                                                                        (!(xaSbHasP("rt_b_secret_slot_quic_1rtt_seal_into", rtNames) === null))
                                                                                           ? true
                                                                                           : (
-                                                                                            (!(xaSbHasP("rt_b_secret_slot_hmac_into", rtNames) === null))
+                                                                                            (!(xaSbHasP("rt_fbip_secret_slot_quic_1rtt_seal_into", rtNames) === null))
                                                                                               ? true
                                                                                               : (
-                                                                                                (!(xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames) === null))
+                                                                                                (!(xaSbHasP("rt_b_secret_slot_quic_1rtt_open_into", rtNames) === null))
                                                                                                   ? true
                                                                                                   : (
-                                                                                                    (!(xaSbHasP("rt_b_bytes_sha512", rtNames) === null))
+                                                                                                    (!(xaSbHasP("rt_fbip_secret_slot_quic_1rtt_open_into", rtNames) === null))
                                                                                                       ? true
                                                                                                       : (
-                                                                                                        (!(xaSbHasP("rt_b_bytes_sha384", rtNames) === null))
+                                                                                                        (!(xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames) === null))
                                                                                                           ? true
                                                                                                           : (
-                                                                                                            (!(xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames) === null))
+                                                                                                            (!(xaSbHasP("rt_b_secret_slot_hmac_into", rtNames) === null))
                                                                                                               ? true
                                                                                                               : (
-                                                                                                                (!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) === null))
+                                                                                                                (!(xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames) === null))
                                                                                                                   ? true
-                                                                                                                  : ((!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) === null)) ? true : xaRtAeadSimdNeededP(rtNames))
+                                                                                                                  : (
+                                                                                                                    (!(xaSbHasP("rt_b_bytes_sha512", rtNames) === null))
+                                                                                                                      ? true
+                                                                                                                      : (
+                                                                                                                        (!(xaSbHasP("rt_b_bytes_sha384", rtNames) === null))
+                                                                                                                          ? true
+                                                                                                                          : (
+                                                                                                                            (!(xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames) === null))
+                                                                                                                              ? true
+                                                                                                                              : (
+                                                                                                                                (!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) === null))
+                                                                                                                                  ? true
+                                                                                                                                  : ((!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) === null)) ? true : xaRtAeadSimdNeededP(rtNames))
+                                                                                                                              )
+                                                                                                                          )
+                                                                                                                      )
+                                                                                                                  )
                                                                                                               )
                                                                                                           )
                                                                                                       )

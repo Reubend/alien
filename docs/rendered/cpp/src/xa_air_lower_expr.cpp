@@ -1695,12 +1695,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (al_equal(bn, "u8-vec-blit-2d") ||
         al_equal(bn, "u8-vec-macc-u8") ||
         al_equal(bn, "u8-vec-resample-h") ||
-        al_equal(bn, "u8-vec-resample-v16"))) ||
+        al_equal(bn, "u8-vec-resample-v16") ||
+        al_equal(bn, "secret-slot-quic-1rtt-seal-into"))) ||
     ((argc == int64_t{7}) &&
       (al_equal(bn, "u8-vec-deinterleave") ||
         al_equal(bn, "u8-vec-interleave") ||
         al_equal(bn, "secret-slot-aead-seal-into") ||
         al_equal(bn, "secret-slot-aead-open-into") ||
+        al_equal(bn, "secret-slot-quic-1rtt-open-into") ||
         al_equal(bn, "i32-vec-argon2-fill-block") ||
         al_equal(bn, "i64-vec-jpeg-fdct8x8"))) ||
     ((argc == int64_t{6}) && (al_equal(bn, "u8-vec-lut256") || al_equal(bn, "u8-vec-swizzle4"))) ||
@@ -1750,7 +1752,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(bn, "u8-vec-png-unfilter-row") ||
     al_equal(bn, "u8-vec-vp8-lpf") ||
     al_equal(bn, "secret-slot-aead-seal-into") ||
-    al_equal(bn, "secret-slot-aead-open-into")) {
+    al_equal(bn, "secret-slot-aead-open-into") ||
+    al_equal(bn, "secret-slot-quic-1rtt-seal-into") ||
+    al_equal(bn, "secret-slot-quic-1rtt-open-into")) {
     return "u8-vec";
   } else if (al_equal(bn, "i64-vec-ntt") ||
     al_equal(bn, "i64-vec-pqmul") ||

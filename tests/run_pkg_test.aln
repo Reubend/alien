@@ -1430,7 +1430,8 @@
         (list "crypto_pqc_slhdsa_hpke" "tests/crypto/pqc_slhdsa_hpke_test.aln" "ALL_TESTS_PASSED")
         (list "crypto_webauth_jwks" "tests/crypto/webauth_jwks_test.aln" "WEBAUTH_JWKS_ALL_PASSED")
         (list "crypto_p256_fast" "tests/crypto/p256_fast_test.aln" "ALL_TESTS_PASSED")
-        (list "crypto_safe" "tests/crypto/crypto_safe_suite.aln" "ALL_TESTS_PASSED")))
+        (list "crypto_safe" "tests/crypto/crypto_safe_suite.aln" "ALL_TESTS_PASSED")
+        (list "crypto_quic_1rtt_zc" "tests/crypto/quic_1rtt_zc_suite.aln" "ALL_TESTS_PASSED")))
 
 ;; Runs one pure crypto suite on AArch64 -O2 under qemu-aarch64 with its expected success marker.
 (def- run-crypto-suite-a64 (repo-dir alien tmp-dir name file marker tally) (!io !fs-ro !exec)

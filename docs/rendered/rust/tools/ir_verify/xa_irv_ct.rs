@@ -2800,10 +2800,19 @@ pub fn xcb_clobber(st: Val, mask: i64, base: i64, r: i64) -> Val {
     }
 }
 
-/// True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-pub fn xcb_rt_extra_arg_p(name: String) -> bool {
+/// Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+pub fn xcb_rt_extra_argc(name: String) -> i64 {
     let kind = xct_rt_kind(name);
-    ((kind == "argon2-fill") || ((kind == "sslot-seal-into") || (kind == "sslot-open-into")))
+    if (kind == "sslot-quic-seal") {
+        2
+    } else if ((kind == "argon2-fill") ||
+        (kind == "sslot-seal-into") ||
+        (kind == "sslot-open-into") ||
+        (kind == "sslot-quic-open")) {
+        1
+    } else {
+        0
+    }
 }
 
 /// Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
@@ -2911,13 +2920,18 @@ pub fn xcb_rt_call(c: XaiCfgMap, st: Val, name: String, idx: i64) -> Val {
         let c0 = xcb_rt_self_check(c, st, name, idx);
         let base_args = xcb_arg_avs(st);
         let site = concat(c.get("fn"), "@", idx.to_string());
-        let (c1, args) = if al_truthy(&(xcb_rt_extra_arg_p(name))) {
-    {
+        let (c1, args) = {
+    let ec = xcb_rt_extra_argc(name);
+    if (ec == 1) {
         let (ce, a6) = xcb_tc_path_load(c0, st, 512, where_);
         (ce, append(base_args, vec![a6]))
+    } else if (ec == 2) {
+        let (ce1, a6) = xcb_tc_path_load(c0, st, 512, where_);
+        let (ce2, a7) = xcb_tc_path_load(ce1, st, 520, where_);
+        (ce2, append(base_args, vec![a6, a7]))
+    } else {
+        (c0, base_args)
     }
-} else {
-    (c0, base_args)
 };
         let (c2, r, handled) = xct_rt_apply(c1, name, args, site, where_);
         if (!al_truthy(&(handled))) {
@@ -2968,7 +2982,9 @@ pub fn xcb_rt_write_av(name: String, args: Vec<Val>) -> Val {
             (kind == "sbpush-slice") ||
             (kind == "argon2-fill") ||
             (kind == "sslot-seal-into") ||
-            (kind == "sslot-open-into"))) {
+            (kind == "sslot-open-into") ||
+            (kind == "sslot-quic-seal") ||
+            (kind == "sslot-quic-open"))) {
         xct_sec()
     } else {
         None

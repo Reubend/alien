@@ -27,7 +27,7 @@ build/alien-run --lib-dir lib tests/crypto/crypto_safe_test.aln
 
 Alien embeds constant-time verification directly into the compiler's IR verifier ([`tools/ir_verify/`](../tools/ir_verify/)) so both library authors and application developers can check secret-handling functions against compiled output:
 
-- **Two-level compiler IR taint (`alien-ir-verify --ct-check`):** analyzes both AIR-L (Level A) and post-register-allocation MIR (Level B) on **x86-64 and AArch64** at `-O1` and `-O2`, with field-sensitive struct tracking and cross-label GPR equality tracking (`2,484` checks in [`tests/crypto/ct_taint_test.aln`](../tests/crypto/ct_taint_test.aln) plus `20` SLH-DSA checks in [`tests/crypto/slhdsa_ct_taint_test.aln`](../tests/crypto/slhdsa_ct_taint_test.aln), zero pinned findings). Rejects secret-dependent branches, secret memory addresses, variable-latency divides/shifts, secret allocation lengths, and unmodeled opcodes fail-closed.
+- **Two-level compiler IR taint (`alien-ir-verify --ct-check`):** analyzes both AIR-L (Level A) and post-register-allocation MIR (Level B) on **x86-64 and AArch64** at `-O1` and `-O2`, with field-sensitive struct tracking and cross-label GPR equality tracking (`2,548` checks in [`tests/crypto/ct_taint_test.aln`](../tests/crypto/ct_taint_test.aln) plus `20` SLH-DSA checks in [`tests/crypto/slhdsa_ct_taint_test.aln`](../tests/crypto/slhdsa_ct_taint_test.aln), zero pinned findings). Rejects secret-dependent branches, secret memory addresses, variable-latency divides/shifts, secret allocation lengths, and unmodeled opcodes fail-closed.
 - **User-facing annotations (`--ct-check-all`):** annotate any function with `;; ct-check: 0s,1s` and run `--ct-check-all` to get actionable violation classes (`secret branch`, `secret address`, etc.) with offending IR/MIR locations and remediation hints. See [`examples/crypto_ct_verified.aln`](../examples/crypto_ct_verified.aln) (52 checks in [`tests/crypto/user_ct_ergonomics_test.aln`](../tests/crypto/user_ct_ergonomics_test.aln)).
 - **Machine-code leaf auditor (`alien-ir-verify --ct-leaf`):** decodes raw machine bytes of every hand-emitted crypto leaf (x86-64 VAES/VPCLMULQDQ/AVX-512/AVX-512 IFMA/AVX2/BMI2/ADX/SHA-NI and AArch64 AESE/PMULL/NEON/SHA-1/SHA-2/SHA-3) directly from `-g` ELF binaries, verifying modeled opcodes, public addresses/branches, exact verdict-branch budgets, and vector-register/stack-frame zeroization at `ret` (`174` end-to-end checks in [`tests/crypto/ct_leaf_audit_test.aln`](../tests/crypto/ct_leaf_audit_test.aln) + `96/96` decoder/taint unit tests).
 
@@ -86,7 +86,7 @@ build/alien-run --lib-dir lib tests/crypto/crypto_footgun_audit.aln --caps
 ```bash
 # Run all 8 verification steps (0 skips allowed in strict mode):
 VERIFY_CRYPTO_STRICT=1 VERIFY_JOBS=16 make verify-crypto
-# Verifies 32 Lean 4.36.0 files / 1,440 public theorems, 8 OpenSSL diff drivers, 2,484 CT-taint + 174 CT-leaf checks,
+# Verifies 32 Lean 4.36.0 files / 1,440 public theorems, 8 OpenSSL diff drivers, 2,548 CT-taint + 174 CT-leaf checks,
 # 7/7 live OpenSSL 3.5.9 libssl interop cases, Wasm32 parity, and 34 pure --caps none modules.
 ```
 

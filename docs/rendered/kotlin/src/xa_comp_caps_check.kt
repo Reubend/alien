@@ -1021,7 +1021,14 @@ fun xaUqRoUpdIdx(hn: Any?, argc: Any?): Any? {
             return 1L
         }
         ((argc == 8L &&
-                (xaStrIn(hn, "u8-vec-blit-2d", "u8-vec-macc-u8", "u8-vec-resample-h", "u8-vec-resample-v16")) != null) ||
+                (xaStrIn(
+                    hn,
+                    "u8-vec-blit-2d",
+                    "u8-vec-macc-u8",
+                    "u8-vec-resample-h",
+                    "u8-vec-resample-v16",
+                    "secret-slot-quic-1rtt-seal-into"
+                )) != null) ||
             (argc == 7L &&
                 (xaStrIn(
                     hn,
@@ -1029,6 +1036,7 @@ fun xaUqRoUpdIdx(hn: Any?, argc: Any?): Any? {
                     "u8-vec-interleave",
                     "secret-slot-aead-seal-into",
                     "secret-slot-aead-open-into",
+                    "secret-slot-quic-1rtt-open-into",
                     "i32-vec-argon2-fill-block",
                     "i64-vec-jpeg-fdct8x8"
                 )) != null) ||
@@ -1108,6 +1116,8 @@ fun xaUqRoUpdBorrows(hn: Any?, ro: Any?, targ: Any?, env: Any?): Any? {
             "i64-vec-jpeg-fdct8x8",
             "secret-slot-aead-seal-into",
             "secret-slot-aead-open-into",
+            "secret-slot-quic-1rtt-seal-into",
+            "secret-slot-quic-1rtt-open-into",
             "i32-vec-argon2-fill-block"
         )) != null &&
         symbolp(targ) &&

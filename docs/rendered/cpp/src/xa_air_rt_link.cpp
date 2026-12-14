@@ -1471,6 +1471,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       sexp("secret_slot_from_ffi", int64_t{2}),
       sexp("secret_slot_aead_seal_into", int64_t{7}),
       sexp("secret_slot_aead_open_into", int64_t{7}),
+      sexp("secret_slot_quic_1rtt_seal_into", int64_t{8}),
+      sexp("secret_slot_quic_1rtt_open_into", int64_t{7}),
       sexp("bytes_sha256_midstate", int64_t{1}),
       sexp("bytes_sha256_from_midstate", int64_t{5}),
       sexp("bytes_sha256_slice", int64_t{4}),

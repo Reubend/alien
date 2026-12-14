@@ -237,7 +237,7 @@ All core codecs compile under `--caps none --strict-types` using one zero-GC too
 
 - **Zero OpenSSL/EVP indirection:** Eliminates OpenSSL's `EVP_*` provider dispatch, heap-allocated context structs, `OSSL_PARAM` lookups, and PLT calls by invoking CPUID-gated, tree-shaken machine-code SIMD leaves directly ([`xa_comp_aead_x64.aln`](../src/xa_comp_aead_x64.aln), [`xa_comp_aead_simd_x64.aln`](../src/xa_comp_aead_simd_x64.aln), [`xa_comp_aead_a64.aln`](../src/xa_comp_aead_a64.aln)).
 - **Non-moving `SecretSlot` slabs + zero-alloc FBIP AEAD ([`xa_air_rt_w1_data_siv.aln`](../src/xa_air_rt_w1_data_siv.aln)):** Lock-free 16-shard pre-expanded AES-GCM, TLS 1.3, and zero-frame AES-128-ECB HP key caches live in `MADV_DONTDUMP`/`MADV_WIPEONFORK` slabs with zero GC tracing, zero per-call key expansion, linear multi-core scaling, and Linux x86-64 `--lib` HW parity, feeding affine `AeadStream` into TLS 1.3, gRPC, QUIC, and Noise.
-- **Hand-emitted SIMD leaves audited by `--ct-leaf` (174 machine-code ELF checks), alongside `--ct-check` (2,484 IR/MIR checks):**
+- **Hand-emitted SIMD leaves audited by `--ct-leaf` (174 machine-code ELF checks), alongside `--ct-check` (2,548 IR/MIR checks):**
   - 16-block ZMM VAES + Karatsuba GHASH (with fused 11/8/4-block AVX-512 tails and stitched seal flush) and Montgomery POLYVAL: **7,743 MB/s** `AES-256-GCM-SIV` (**22.6x** OpenSSL `342 MB/s`, separate pinned measurement).
   - Stitched 16-block ZMM ChaCha20 + 8-way AVX-512 IFMA Poly1305: **1,606 MB/s** (**1.17x** OpenSSL).
   - Pure 128-bit EVEX AVX-512VL Keccak in `xmm0..xmm24` (zero 512-bit downclocking, zero stack frame) + 4-lane AVX2 SHAKE + 4-lane AVX2 PQC NTT: **59.2k ops/s** ML-KEM-768 encap (**2.44x** OpenSSL, **4.59x** Go).

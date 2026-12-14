@@ -4210,12 +4210,19 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-[[nodiscard]] bool xcb_rt_extra_arg_p(std::string name) {
+/// Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+[[nodiscard]] int64_t xcb_rt_extra_argc(std::string name) {
   const auto kind = xct_rt_kind(name);
-  return (al_equal(kind, "argon2-fill") ||
+  if (al_equal(kind, "sslot-quic-seal")) {
+    return int64_t{2};
+  } else if (al_equal(kind, "argon2-fill") ||
     al_equal(kind, "sslot-seal-into") ||
-    al_equal(kind, "sslot-open-into"));
+    al_equal(kind, "sslot-open-into") ||
+    al_equal(kind, "sslot-quic-open")) {
+    return int64_t{1};
+  } else {
+    return int64_t{0};
+  }
 }
 
 /// Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
@@ -4347,9 +4354,14 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto base_args = xcb_arg_avs(st);
     const auto site = al_cat(al_get(c, "fn"), "@", al_str(idx));
     const auto [c1, args] = [&]() -> std::tuple<AlVal, AlVal> {
-      if (xcb_rt_extra_arg_p(name)) {
+      const auto ec = xcb_rt_extra_argc(name);
+      if (ec == int64_t{1}) {
         const auto [ce, a6] = xcb_tc_path_load(c0, st, int64_t{512}, where);
         return std::make_tuple(ce, al_append(base_args, al_list(a6)));
+      } else if (ec == int64_t{2}) {
+        const auto [ce1, a6] = xcb_tc_path_load(c0, st, int64_t{512}, where);
+        const auto [ce2, a7] = xcb_tc_path_load(ce1, st, int64_t{520}, where);
+        return std::make_tuple(ce2, al_append(base_args, al_list(a6, a7)));
       } else {
         return std::make_tuple(c0, base_args);
       }
@@ -4416,7 +4428,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
       al_equal(kind, "sbpush-slice") ||
       al_equal(kind, "argon2-fill") ||
       al_equal(kind, "sslot-seal-into") ||
-      al_equal(kind, "sslot-open-into"))) {
+      al_equal(kind, "sslot-open-into") ||
+      al_equal(kind, "sslot-quic-seal") ||
+      al_equal(kind, "sslot-quic-open"))) {
     return xct_sec();
   } else {
     return nullptr;

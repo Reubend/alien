@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 254 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -555,6 +555,7 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
 [[nodiscard]] bool xct_exact_nil_p(auto v);
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_argon2_fill(XaiCfgMap c, std::string name, std::vector<AlVal> args, std::string site, std::string where);
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_sslot_aead_into(XaiCfgMap c, bool opn, std::string name, std::vector<AlVal> args, std::string site, std::string where);
+[[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_sslot_quic(XaiCfgMap c, bool opn, std::string name, std::vector<AlVal> args, std::string site, std::string where);
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_sslot_tls13(XaiCfgMap c, bool opn, std::string name, std::vector<AlVal> args, std::string site, std::string where);
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_modexp(XaiCfgMap c, std::string name, std::vector<AlVal> args, std::string site, std::string where);
 [[nodiscard]] AlVal xct_hash_ln(std::string name, auto a3);
@@ -2368,6 +2369,12 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   } else if (al_equal(name, "rt_b_secret_slot_aead_open_into") ||
     al_equal(name, "rt_fbip_secret_slot_aead_open_into")) {
     return "sslot-open-into";
+  } else if (al_equal(name, "rt_b_secret_slot_quic_1rtt_seal_into") ||
+    al_equal(name, "rt_fbip_secret_slot_quic_1rtt_seal_into")) {
+    return "sslot-quic-seal";
+  } else if (al_equal(name, "rt_b_secret_slot_quic_1rtt_open_into") ||
+    al_equal(name, "rt_fbip_secret_slot_quic_1rtt_open_into")) {
+    return "sslot-quic-open";
   } else if (al_equal(name, "rt_b_secret_slot_tls13_seal")) {
     return "sslot-tls13-seal";
   } else if (al_equal(name, "rt_b_secret_slot_tls13_open")) {
@@ -2639,6 +2646,8 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     return xct_rt_aead(c, kind, name, args, site, where);
   } else if (al_equal(kind, "sslot-seal-into") || al_equal(kind, "sslot-open-into")) {
     return xct_rt_sslot_aead_into(c, al_equal(kind, "sslot-open-into"), name, args, site, where);
+  } else if (al_equal(kind, "sslot-quic-seal") || al_equal(kind, "sslot-quic-open")) {
+    return xct_rt_sslot_quic(c, al_equal(kind, "sslot-quic-open"), name, args, site, where);
   } else if (al_equal(kind, "sslot-tls13-seal") || al_equal(kind, "sslot-tls13-open")) {
     return xct_rt_sslot_tls13(c, al_equal(kind, "sslot-tls13-open"), name, args, site, where);
   } else if (al_equal(kind, "argon2-fill")) {
@@ -3441,6 +3450,101 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   return std::make_tuple(c5, ret);
 }
 
+/// CT summary of `secret-slot-quic-1rtt-{seal,open}-into` (`rt_b_` copy, `rt_fbip_` in place): all buffer pointers,
+/// suite, handle, packet numbers, offsets, lengths, and container metadata must be public; SecretSlot key + input bytes
+/// taint output bytes (`open-into` returns a declassified `u8-vec | nil` verdict while keeping plaintext secret-tainted).
+[[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_sslot_quic(XaiCfgMap c, bool opn, std::string name, std::vector<AlVal> args, std::string site, std::string where) {
+  const auto a0 = xct_arg(args, int64_t{0});
+  const auto a1 = xct_arg(args, int64_t{1});
+  const auto a2 = xct_arg(args, int64_t{2});
+  const auto a3 = xct_arg(args, int64_t{3});
+  const auto a4 = xct_arg(args, int64_t{4});
+  const auto a5 = xct_arg(args, int64_t{5});
+  const auto a6 = al_if((al_len(args) < int64_t{7}), [&]() { return xct_top(); }, [&]() { return xct_arg(args, int64_t{6}); });
+  const auto a7 = [&]() -> AlVal {
+    if (opn) {
+      return xct_pub();
+    } else if (al_len(args) < int64_t{8}) {
+      return xct_top();
+    } else {
+      return xct_arg(args, int64_t{7});
+    }
+  }();
+  const auto c1 = xct_need_pub(
+    xct_need_pub(
+      xct_need_pub(c, a0, al_cat("dst pointer passed to ", name), where),
+      a1,
+      al_cat("suite passed to ", name),
+      where
+    ),
+    a2,
+    al_cat("secret-slot handle passed to ", name),
+    where
+  );
+  const auto c2 = [&]() -> AlVal {
+    if (opn) {
+      return xct_need_pub(
+        xct_need_pub(
+          xct_need_pub(
+            xct_need_pub(c1, a3, al_cat("largest-pn passed to ", name), where),
+            a4,
+            al_cat("pn-off passed to ", name),
+            where
+          ),
+          a5,
+          al_cat("pkt pointer passed to ", name),
+          where
+        ),
+        a6,
+        al_cat("pkt-len passed to ", name),
+        where
+      );
+    } else {
+      return xct_need_pub(
+        xct_need_pub(
+          xct_need_pub(
+            xct_need_pub(
+              xct_need_pub(c1, a3, al_cat("pn passed to ", name), where),
+              a4,
+              al_cat("pn-off passed to ", name),
+              where
+            ),
+            a5,
+            al_cat("pn-len passed to ", name),
+            where
+          ),
+          a6,
+          al_cat("pt pointer passed to ", name),
+          where
+        ),
+        a7,
+        al_cat("pt-len passed to ", name),
+        where
+      );
+    }
+  }();
+  const auto dids = xct_base_ids(a0);
+  const auto sids = xct_base_ids(al_if(opn, [&]() { return a5; }, [&]() { return a6; }));
+  const auto ids = al_append(dids, sids);
+  const auto fb = xav_str_starts_with_p(name, "rt_fbip_");
+  const auto ms = xct_rg_meta_sec_p(c2, ids, false);
+  const auto c3 = al_if(al_truthy(ms), [&]() { return xct_viol(c2, al_cat(where, ": secret length or metadata passed to ", name)); }, [&]() { return c2; });
+  const auto c4 = al_if(al_truthy(fb), [&]() { return xct_rg_write_loop(c3, dids, int64_t{16}, true, nullptr); }, [&]() { return c3; });
+  const auto c5 = xct_rg_put(c4, site, nullptr, true, nullptr, "i64vec");
+  const auto rs = al_if(al_truthy(fb), [&]() { return xct_rs_union(al_put(AlMap{}, site, true), xct_mem_rs(a0)); }, [&]() { return al_put(AlMap{}, site, true); });
+  const auto ret = [&]() -> AlVal {
+    if (opn) {
+      return xct_with_po(
+        xct_mk(nullptr, int64_t{0}, int64_t{0}, nullptr, nullptr, rs, nullptr),
+        int64_t{5}
+      );
+    } else {
+      return xct_with_rs(xct_ptr_av(site, "i64vec"), rs, nullptr);
+    }
+  }();
+  return std::make_tuple(c5, ret);
+}
+
 /// CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
 /// must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_sslot_tls13(XaiCfgMap c, bool opn, std::string name, std::vector<AlVal> args, std::string site, std::string where) {
@@ -3814,7 +3918,9 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     return "fix";
   } else if (xct_facts_kind_p(fs, "string")) {
     return "str";
-  } else if (xct_facts_kind_p(fs, "i64-vec")) {
+  } else if (xct_facts_kind_p(fs, "i64-vec") ||
+    xct_facts_kind_p(fs, "i32-vec") ||
+    xct_facts_kind_p(fs, "u8-vec")) {
     return "i64vec";
   } else {
     return "val";

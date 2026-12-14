@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 254 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1811,6 +1811,12 @@ export function xctRtKind(name: string): unknown {
   } else if ((al_equal(name, "rt_b_secret_slot_aead_open_into") ||
     al_equal(name, "rt_fbip_secret_slot_aead_open_into"))) {
     return "sslot-open-into";
+  } else if ((al_equal(name, "rt_b_secret_slot_quic_1rtt_seal_into") ||
+    al_equal(name, "rt_fbip_secret_slot_quic_1rtt_seal_into"))) {
+    return "sslot-quic-seal";
+  } else if ((al_equal(name, "rt_b_secret_slot_quic_1rtt_open_into") ||
+    al_equal(name, "rt_fbip_secret_slot_quic_1rtt_open_into"))) {
+    return "sslot-quic-open";
   } else if (al_equal(name, "rt_b_secret_slot_tls13_seal")) {
     return "sslot-tls13-seal";
   } else if (al_equal(name, "rt_b_secret_slot_tls13_open")) {
@@ -2038,6 +2044,8 @@ export function xctRtWrite(c: XaiCfgMap, kind: string, name: string, args: reado
     return xctRtAead(c, kind, name, args, site, where);
   } else if ((al_equal(kind, "sslot-seal-into") || al_equal(kind, "sslot-open-into"))) {
     return xctRtSslotAeadInto(c, al_equal(kind, "sslot-open-into"), name, args, site, where);
+  } else if ((al_equal(kind, "sslot-quic-seal") || al_equal(kind, "sslot-quic-open"))) {
+    return xctRtSslotQuic(c, al_equal(kind, "sslot-quic-open"), name, args, site, where);
   } else if ((al_equal(kind, "sslot-tls13-seal") || al_equal(kind, "sslot-tls13-open"))) {
     return xctRtSslotTls13(c, al_equal(kind, "sslot-tls13-open"), name, args, site, where);
   } else if (al_equal(kind, "argon2-fill")) {
@@ -2558,6 +2566,47 @@ export function xctRtSslotAeadInto(c: XaiCfgMap, opn: boolean, name: string, arg
 }
 
 /**
+ * CT summary of `secret-slot-quic-1rtt-{seal,open}-into` (`rt_b_` copy, `rt_fbip_` in place): all buffer pointers,
+ * suite, handle, packet numbers, offsets, lengths, and container metadata must be public; SecretSlot key + input bytes
+ * taint output bytes (`open-into` returns a declassified `u8-vec | nil` verdict while keeping plaintext secret-tainted).
+ */
+export function xctRtSslotQuic(c: XaiCfgMap, opn: boolean, name: string, args: readonly unknown[], site: string, where: string): unknown {
+  const a0 = xctArg(args, 0n);
+  const a1 = xctArg(args, 1n);
+  const a2 = xctArg(args, 2n);
+  const a3 = xctArg(args, 3n);
+  const a4 = xctArg(args, 4n);
+  const a5 = xctArg(args, 5n);
+  const a6 = ((al_len(args) < 7n) ? xctTop() : xctArg(args, 6n));
+  const a7 = (al_truthy(opn) ? xctPub() : ((al_len(args) < 8n) ? xctTop() : xctArg(args, 7n)));
+  const c1 = xctNeedPub(xctNeedPub(xctNeedPub(c, a0, ("dst pointer passed to " + name), where), a1, ("suite passed to " + name), where), a2, ("secret-slot handle passed to " + name), where);
+  const c2 = (
+    al_truthy(opn)
+      ? xctNeedPub(xctNeedPub(xctNeedPub(xctNeedPub(c1, a3, ("largest-pn passed to " + name), where), a4, ("pn-off passed to " + name), where), a5, ("pkt pointer passed to " + name), where), a6, ("pkt-len passed to " + name), where)
+      : xctNeedPub(xctNeedPub(xctNeedPub(xctNeedPub(xctNeedPub(c1, a3, ("pn passed to " + name), where), a4, ("pn-off passed to " + name), where), a5, ("pn-len passed to " + name), where), a6, ("pt pointer passed to " + name), where), a7, ("pt-len passed to " + name), where)
+  );
+  const dids = xctBaseIds(a0);
+  const sids = xctBaseIds((al_truthy(opn) ? a5 : a6));
+  const ids = append(dids, sids);
+  const fb = xavStrStartsWithP(name, "rt_fbip_");
+  const ms = xctRgMetaSecP(c2, ids, null);
+  const c3 = (al_truthy(ms) ? xctViol(c2, (where + ": secret length or metadata passed to " + name)) : c2);
+  const c4 = (al_truthy(fb) ? xctRgWriteLoop(c3, dids, 16n, true, null) : c3);
+  const c5 = xctRgPut(c4, site, null, true, null, "i64vec");
+  const rs = (
+    al_truthy(fb)
+      ? xctRsUnion(mapPut(new Map(), site, true), xctMemRs(a0))
+      : mapPut(new Map(), site, true)
+  );
+  const ret = (
+    al_truthy(opn)
+      ? xctWithPo(xctMk(null, 0n, 0n, null, null, rs, null), 5n)
+      : xctWithRs(xctPtrAv(site, "i64vec"), rs, null)
+  );
+  return [c5, ret];
+}
+
+/**
  * CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
  * must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
  */
@@ -2837,7 +2886,9 @@ export function xctParamKind(p: unknown): string {
     return "fix";
   } else if (al_truthy(xctFactsKindP(fs, "string"))) {
     return "str";
-  } else if (al_truthy(xctFactsKindP(fs, "i64-vec"))) {
+  } else if ((al_truthy(xctFactsKindP(fs, "i64-vec")) ||
+    al_truthy(xctFactsKindP(fs, "i32-vec")) ||
+    al_truthy(xctFactsKindP(fs, "u8-vec")))) {
     return "i64vec";
   } else {
     return "val";

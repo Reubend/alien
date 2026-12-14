@@ -880,6 +880,8 @@ function xaAirRtBcloTableB(m1) {
     ["secret_slot_from_ffi", 2n],
     ["secret_slot_aead_seal_into", 7n],
     ["secret_slot_aead_open_into", 7n],
+    ["secret_slot_quic_1rtt_seal_into", 8n],
+    ["secret_slot_quic_1rtt_open_into", 7n],
     ["bytes_sha256_midstate", 1n],
     ["bytes_sha256_from_midstate", 5n],
     ["bytes_sha256_slice", 4n],

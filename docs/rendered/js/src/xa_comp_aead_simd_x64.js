@@ -4239,7 +4239,19 @@ function xaRtAeadSimdNeededP(rtNames) {
         al_bool((!(xaSbHasP("rt_b_bytes_aes256_ecb_decrypt_block", rtNames) === null))) ||
         (
           al_bool((!(xaSbHasP("rt_b_bytes_aes128_cbc_mac", rtNames) === null))) ||
-          al_bool((!(xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames) === null)))
+          (
+            al_bool((!(xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames) === null))) ||
+            (
+              al_bool((!(xaSbHasP("rt_b_secret_slot_quic_1rtt_seal_into", rtNames) === null))) ||
+              (
+                al_bool((!(xaSbHasP("rt_fbip_secret_slot_quic_1rtt_seal_into", rtNames) === null))) ||
+                (
+                  al_bool((!(xaSbHasP("rt_b_secret_slot_quic_1rtt_open_into", rtNames) === null))) ||
+                  al_bool((!(xaSbHasP("rt_fbip_secret_slot_quic_1rtt_open_into", rtNames) === null)))
+                )
+              )
+            )
+          )
         )
       )
     )

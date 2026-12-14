@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 22 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 25 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -15,7 +15,7 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 
 pub mod acr_quic_sansio {
-    // export: acr-quic-sansio-init-ctx, acr-quic-sansio-port, acr-quic-sansio-discard-hs-keys!, acr-quic-sansio-ku-retire-prev!, acr-quic-sansio-slots-live-p, acr-quic-sansio-epoch-keys-open, acr-quic-sansio-epoch-keys-live-p, acr-quic-sansio-epoch-seal-1rtt, acr-quic-sansio-epoch-open-1rtt, acr-quic-sansio-epoch-hp-mask, acr-quic-sansio-epoch-keys-wipe!, acr-quic-sansio-build-server-flight, acr-quic-sansio-srv-seal-1rtt, acr-quic-sansio-srv-open-1rtt, acr-quic-sansio-srv-ku-advance!
+    // export: acr-quic-sansio-init-ctx, acr-quic-sansio-port, acr-quic-sansio-discard-hs-keys!, acr-quic-sansio-ku-retire-prev!, acr-quic-sansio-slots-live-p, acr-quic-sansio-epoch-keys-open, acr-quic-sansio-epoch-keys-live-p, acr-quic-sansio-epoch-seal-1rtt, acr-quic-sansio-epoch-open-1rtt, acr-quic-sansio-epoch-hp-mask, acr-quic-sansio-epoch-protect-1rtt-into, acr-quic-sansio-epoch-unprotect-1rtt-into, acr-quic-sansio-epoch-unprotect-1rtt-into!, acr-quic-sansio-epoch-keys-wipe!, acr-quic-sansio-build-server-flight, acr-quic-sansio-srv-seal-1rtt, acr-quic-sansio-srv-open-1rtt, acr-quic-sansio-srv-ku-advance!
 
     use result as res;
 
@@ -187,6 +187,24 @@ pub mod acr_quic_sansio {
     /// Compute 5-byte 1-RTT AES-128-ECB header protection mask using cached HP key slot.
     pub fn acr_quic_sansio_epoch_hp_mask(k: core::Qso1rttkeys, tx_p: bool, sample16: String) -> res::Result<String, String> {
         core::qso_epoch_hp_mask(k, tx_p, sample16)
+    }
+
+    /// Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB HP in place) using cached 44 B key bundle.
+    // !unique: pkt: !u8-vec, -> !u8-vec
+    pub fn acr_quic_sansio_epoch_protect_1rtt_into(pkt: Vec<u8>, k: core::Qso1rttkeys, pn: i64, pn_off: i64, pn_len: i64, pt: &[u8], pt_len: i64) -> Vec<u8> {
+        core::qso_epoch_protect_1rtt_into(pkt, k, pn, pn_off, pn_len, pt, pt_len)
+    }
+
+    /// Zero-allocation 1-RTT packet unprotection (HP removal + PN recovery + AEAD open); nil on auth failure.
+    // !unique: dst: !u8-vec
+    pub fn acr_quic_sansio_epoch_unprotect_1rtt_into(dst: Vec<u8>, k: core::Qso1rttkeys, largest_pn: i64, pn_off: i64, pkt: &[u8], pkt_len: i64) -> Option<Vec<u8>> {
+        core::qso_epoch_unprotect_1rtt_into(dst, k, largest_pn, pn_off, pkt, pkt_len)
+    }
+
+    /// Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+    // !unique: dst: !u8-vec, -> !u8-vec
+    pub fn acr_quic_sansio_epoch_unprotect_1rtt_into_bang(dst: Vec<u8>, k: core::Qso1rttkeys, largest_pn: i64, pn_off: i64, pkt: &[u8], pkt_len: i64) -> Vec<u8> {
+        core::qso_epoch_unprotect_1rtt_into_bang(dst, k, largest_pn, pn_off, pkt, pkt_len)
     }
 
     /// Deterministically wipe every SecretSlot in Qso1RttKeys k.

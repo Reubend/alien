@@ -4277,6 +4277,10 @@ fun xaRtAeadNeededP(rtNames: Any?): Any? {
         (xaSbHasP("rt_fbip_secret_slot_aead_open_into", rtNames)) != null ||
         (xaSbHasP("rt_b_secret_slot_tls13_seal", rtNames)) != null ||
         (xaSbHasP("rt_b_secret_slot_tls13_open", rtNames)) != null ||
+        (xaSbHasP("rt_b_secret_slot_quic_1rtt_seal_into", rtNames)) != null ||
+        (xaSbHasP("rt_fbip_secret_slot_quic_1rtt_seal_into", rtNames)) != null ||
+        (xaSbHasP("rt_b_secret_slot_quic_1rtt_open_into", rtNames)) != null ||
+        (xaSbHasP("rt_fbip_secret_slot_quic_1rtt_open_into", rtNames)) != null ||
         (xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames)) != null ||
         (xaSbHasP("rt_b_secret_slot_hmac_into", rtNames)) != null ||
         (xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames)) != null ||

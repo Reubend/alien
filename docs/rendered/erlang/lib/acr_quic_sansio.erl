@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 22 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 25 fns, 0 structs | 0 effectful]
 -module(acr_quic_sansio).
--export([acr_quic_sansio_init_ctx/5, acr_quic_sansio_discard_hs_keys_bang/1, acr_quic_sansio_ku_retire_prev_bang/1, acr_quic_sansio_slots_live_p/1, acr_quic_sansio_epoch_keys_open/1, acr_quic_sansio_epoch_keys_live_p/1, acr_quic_sansio_epoch_seal_1rtt/4, acr_quic_sansio_epoch_open_1rtt/4, acr_quic_sansio_epoch_hp_mask/3, acr_quic_sansio_epoch_keys_wipe_bang/1, acr_quic_sansio_port/3, acr_quic_sansio_build_server_flight/7, acr_quic_sansio_srv_seal_1rtt/4, acr_quic_sansio_srv_open_1rtt/4, acr_quic_sansio_srv_ku_advance_bang/3]).
+-export([acr_quic_sansio_init_ctx/5, acr_quic_sansio_discard_hs_keys_bang/1, acr_quic_sansio_ku_retire_prev_bang/1, acr_quic_sansio_slots_live_p/1, acr_quic_sansio_epoch_keys_open/1, acr_quic_sansio_epoch_keys_live_p/1, acr_quic_sansio_epoch_seal_1rtt/4, acr_quic_sansio_epoch_open_1rtt/4, acr_quic_sansio_epoch_hp_mask/3, acr_quic_sansio_epoch_protect_1rtt_into/7, acr_quic_sansio_epoch_unprotect_1rtt_into/6, acr_quic_sansio_epoch_unprotect_1rtt_into_bang/6, acr_quic_sansio_epoch_keys_wipe_bang/1, acr_quic_sansio_port/3, acr_quic_sansio_build_server_flight/7, acr_quic_sansio_srv_seal_1rtt/4, acr_quic_sansio_srv_open_1rtt/4, acr_quic_sansio_srv_ku_advance_bang/3]).
 
 % module acr_quic_sansio
 
@@ -161,6 +161,27 @@ acr_quic_sansio_epoch_open_1rtt(K, Pn, Hdr, Ct) ->
 % -spec acr_quic_sansio_epoch_hp_mask(acr_quic_sansio_core:qso1rttkeys(), boolean(), string()) -> result:result(string(), string()).
 acr_quic_sansio_epoch_hp_mask(K, TxP, Sample16) ->
     acr_quic_sansio_core:qso_epoch_hp_mask(K, TxP, Sample16).
+
+%% Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB HP in place) using cached 44 B key bundle.
+% !unique: Pkt: !u8-vec, -> !u8-vec
+% &borrow: Pt: &u8-vec
+% -spec acr_quic_sansio_epoch_protect_1rtt_into(list(integer()), acr_quic_sansio_core:qso1rttkeys(), integer(), integer(), integer(), list(integer()), integer()) -> list(integer()).
+acr_quic_sansio_epoch_protect_1rtt_into(Pkt, K, Pn, PnOff, PnLen, Pt, PtLen) ->
+    acr_quic_sansio_core:qso_epoch_protect_1rtt_into(Pkt, K, Pn, PnOff, PnLen, Pt, PtLen).
+
+%% Zero-allocation 1-RTT packet unprotection (HP removal + PN recovery + AEAD open); nil on auth failure.
+% !unique: Dst: !u8-vec
+% &borrow: Pkt: &u8-vec
+% -spec acr_quic_sansio_epoch_unprotect_1rtt_into(list(integer()), acr_quic_sansio_core:qso1rttkeys(), integer(), integer(), list(integer()), integer()) -> list(integer()) | nil.
+acr_quic_sansio_epoch_unprotect_1rtt_into(Dst, K, LargestPn, PnOff, Pkt, PktLen) ->
+    acr_quic_sansio_core:qso_epoch_unprotect_1rtt_into(Dst, K, LargestPn, PnOff, Pkt, PktLen).
+
+%% Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+% !unique: Dst: !u8-vec, -> !u8-vec
+% &borrow: Pkt: &u8-vec
+% -spec acr_quic_sansio_epoch_unprotect_1rtt_into_bang(list(integer()), acr_quic_sansio_core:qso1rttkeys(), integer(), integer(), list(integer()), integer()) -> list(integer()).
+acr_quic_sansio_epoch_unprotect_1rtt_into_bang(Dst, K, LargestPn, PnOff, Pkt, PktLen) ->
+    acr_quic_sansio_core:qso_epoch_unprotect_1rtt_into_bang(Dst, K, LargestPn, PnOff, Pkt, PktLen).
 
 %% Deterministically wipe every SecretSlot in Qso1RttKeys k.
 % -spec acr_quic_sansio_epoch_keys_wipe_bang(acr_quic_sansio_core:qso1rttkeys()) -> acr_quic_sansio_core:qso1rttkeys().

@@ -1,0 +1,414 @@
+#!/usr/bin/env alien-run
+;;; tests/crypto/quic_1rtt_zc_test.aln -- End-to-end verification driver for zero-allocation QUIC v1 1-RTT
+;;; packet protection builtins (`secret-slot-quic-1rtt-seal-into`, `secret-slot-quic-1rtt-open-into`).
+;;;
+;;; Verifies:
+;;;   1. Pure `--caps none --strict-types` suite (`tests/crypto/quic_1rtt_zc_suite.aln`) across x86-64 -O1, -O2,
+;;;      -O2 GC64K, portable `ALIEN_NO_HW_AEAD=1` (-O1 & -O2), and AArch64 -O2 HW + portable under qemu-aarch64.
+;;;   2. Zero heap allocation proof via `--gc-stats` (`ALLOC_BYTES(10100) == ALLOC_BYTES(100)` and 0 GC collections)
+;;;      across all 3 cipher suites (AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305) in both separate and in-place modes.
+;;;   3. Complete fail-closed bounds, length, handle, suite, and type validation matrix (`!try`).
+;;;   4. Live `/proc/self/mem` output-zeroing verification on tampered tag (positive control + 0 plaintext residue).
+;;;   5. Multi-threaded `pmap-vec` concurrency stress test (4 workers across all 3 suites + wipe).
+;;;   6. Live OpenSSL 3.5+ differential parity across all 3 suites, all 4 PN lengths, short/long headers, and lengths.
+
+(import sh :as sh)
+(import str :as s)
+
+;; True iff needle occurs in s.
+(def- has-sub ((s str) (needle str)) -> bool
+  (fx>= (string-find s needle 0) 0))
+
+;; Run argv with optional env prefix via /usr/bin/env, returning (exit-code . stdout++stderr).
+(def- run-cmd ((argv (list str))) -> (pair i64 str) !exec
+  (let ((ex (sys-exec argv "")))
+    (cons (car ex) (cat (cadr ex) (nth 2 ex)))))
+
+;; Last 450 bytes of s for concise failure diagnostics.
+(def- tail ((s str)) -> str
+  (if (fx> (len s) 450) (sub s (fx- (len s) 450) (len s)) s))
+
+;; Test accumulator holding newest-first failures and total check count.
+(struct Acc (fails (list str)) (n i64))
+
+;; Record one test outcome.
+(def- note ((acc Acc) (ok bool) (label str) (detail str)) -> Acc !io
+  (progn
+    (print (cat (if ok "[PASS] " "[FAIL] ") label))
+    (make-acc (if ok (acc-fails acc) (cons (cat label ": " detail) (acc-fails acc))) (fx+ (acc-n acc) 1))))
+
+;; Parse integer after key= (e.g. "ALLOC_BYTES=") from `--gc-stats` output, or -1 if absent.
+(def- parse-kv-int ((out str) (key str)) -> i64
+  (let ((p (string-find out key 0)))
+    (if (fx< p 0) -1
+      (let* ((st (fx+ p (len key)))
+             (e1 (string-find out " " st))
+             (e2 (string-find out "\n" st))
+             (end (cond
+                    ((and (fx>= e1 0) (fx>= e2 0)) (if (fx< e1 e2) e1 e2))
+                    ((fx>= e1 0) e1)
+                    ((fx>= e2 0) e2)
+                    (t (len out)))))
+        (int (sub out st end))))))
+
+;; Build `tests/crypto/quic_1rtt_zc_suite.aln` with given compile flags into out-bin.
+(def- build-suite ((alien str) (flags (list str)) (out-bin str)) -> (pair i64 str) !exec
+  (run-cmd (append (cons alien flags)
+             (list "--strict-types" "--caps" "none" "--lib-dir" "lib"
+                   "--file" "tests/crypto/quic_1rtt_zc_suite.aln" "--bin" out-bin))))
+
+;; Verify one compiled suite binary passes `main` in HW mode and optionally `ALIEN_NO_HW_AEAD=1` portable mode.
+(def- run-suite-bin ((label str) (argv (list str)) (acc Acc)) -> Acc (!io !exec)
+  (let* ((r (run-cmd argv))
+         (ok (and (fx= (car r) 0) (has-sub (cdr r) "ALL_TESTS_PASSED quic_1rtt_zc_suite"))))
+    (note acc ok label (cat "rc=" (str (car r)) " " (tail (cdr r))))))
+
+;; Verify zero heap allocation (`ALLOC_BYTES(10100) == ALLOC_BYTES(100)` and `GC_COLLECTIONS == 0`) for one (suite, mode).
+(def- check-zero-alloc ((bin str) (suite i64) (mode str) (acc Acc)) -> Acc (!io !exec)
+  (let* ((s-str (str suite))
+         (r1 (run-cmd (list bin "--gc-stats" "--call" "main-alloc" "--args" (cat "(\"" s-str "\" \"" mode "\" \"100\")"))))
+         (r2 (run-cmd (list bin "--gc-stats" "--call" "main-alloc" "--args" (cat "(\"" s-str "\" \"" mode "\" \"10100\")"))))
+         (a1 (parse-kv-int (cdr r1) "ALLOC_BYTES="))
+         (a2 (parse-kv-int (cdr r2) "ALLOC_BYTES="))
+         (g2 (parse-kv-int (cdr r2) "GC_COLLECTIONS="))
+         (ok (and (fx= (car r1) 0) (fx= (car r2) 0) (fx> a1 0) (fx= a1 a2) (fx= g2 0))))
+    (note acc ok (cat "zero-alloc suite=" s-str " mode=" mode " (delta=" (str (fx- a2 a1)) " B, gc=" (str g2) ")")
+          (cat "a1=" (str a1) " a2=" (str a2) " gc=" (str g2) " " (tail (cdr r2))))))
+
+;; Emit part 1 of the bounds/mem-zero/MT guest source (bounds & dynamic type-trap checks).
+(def- bounds-part-1 () -> str
+  (cat
+    "(import crypto :as c)\n"
+    "(def- traps-p ((f (fn () i64))) -> bool !try (let ((r (xa-try f))) (and (vecp r) (not (eq (at r 0) 'ok)))))\n"
+    "(def- ck ((ok bool) (msg str) (n i64)) -> i64 (if ok (fx+ n 1) (error (cat \"FAIL: \" msg))))\n"
+    "(def- test-bounds ((n0 i64)) -> i64 !try\n"
+    "  (let* ((k44 (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcdef\"))\n"
+    "         (k76 (secret-slot-from-bytes (cat \"0123456789abcdef0123456789abcdef\" \"0123456789ab\" \"fedcba9876543210fedcba9876543210\")))\n"
+    "         (k16 (secret-slot-from-bytes \"0123456789abcdef\"))\n"
+    "         (k43 (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcde\"))\n"
+    "         (k45 (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcdef0\"))\n"
+    "         (k75 (secret-slot-from-bytes (cat \"0123456789abcdef0123456789abcdef\" \"0123456789ab\" \"fedcba9876543210fedcba987654321\")))\n"
+    "         (kw (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcdef\"))\n"
+    "         (_ww (secret-slot-wipe! kw))\n"
+    "         (pt (u8-vec-make 32 65))\n"
+    "         (pkt (u8-vec-make 64 67))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 0 k44 1 9 4 pt 32) 0))) \"seal suite 0\" n0))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 4 k44 1 9 4 pt 32) 0))) \"seal suite 4\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k16 1 9 4 pt 32) 0))) \"seal klen 16\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k43 1 9 4 pt 32) 0))) \"seal klen 43\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k45 1 9 4 pt 32) 0))) \"seal klen 45\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 2 k75 1 9 4 pt 32) 0))) \"seal klen 75\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 2 k44 1 9 4 pt 32) 0))) \"seal s2 k44\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 kw 1 9 4 pt 32) 0))) \"seal wiped\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 -1 9 4 pt 32) 0))) \"seal neg pn\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 4611686018427387904 9 4 pt 32) 0))) \"seal pn>=2^62\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 0 4 pt 32) 0))) \"seal pnoff 0\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 9 0 pt 32) 0))) \"seal pnlen 0\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 9 5 pt 32) 0))) \"seal pnlen 5\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 9 1 pt 2) 0))) \"seal pnlen+ptlen<4\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 9 4 pt -1) 0))) \"seal neg ptlen\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 9 4 pt 33) 0))) \"seal ptlen>len(pt)\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into (u8-vec-make 60 67) 1 k44 1 9 4 pt 32) 0))) \"seal dst too small\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 0 k44 0 9 pkt 61) 0))) \"open suite 0\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 4 k44 0 9 pkt 61) 0))) \"open suite 4\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 kw 0 9 pkt 61) 0))) \"open wiped\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 -2 9 pkt 61) 0))) \"open largest<-1\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 4611686018427387904 9 pkt 61) 0))) \"open largest>=2^62\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 0 0 pkt 61) 0))) \"open pnoff 0\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 0 9 pkt -1) 0))) \"open neg pktlen\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 0 9 pkt 65) 0))) \"open pktlen>src\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into (u8-vec-make 60 0) 1 k44 0 9 pkt 61) 0))) \"open pktlen>dst\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into \"bad\" 1 k44 1 9 4 pt 32) 0))) \"seal non-u8v dst\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 1 9 4 \"bad\" 32) 0))) \"seal non-u8v pt\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt \"bad\" k44 1 9 4 pt 32) 0))) \"seal non-num suite\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-seal-into pkt 1 k44 \"bad\" 9 4 pt 32) 0))) \"seal non-num pn\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into \"bad\" 1 k44 0 9 pkt 61) 0))) \"open non-u8v dst\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 0 9 \"bad\" 61) 0))) \"open non-u8v pkt\" n))\n"
+    "         (n (ck (traps-p (lambda () -> i64 (progn (secret-slot-quic-1rtt-open-into pkt 1 k44 \"bad\" 9 pkt 61) 0))) \"open non-num largest\" n))\n"
+    "         (_w1 (secret-slot-wipe! k44)) (_w2 (secret-slot-wipe! k76)) (_w3 (secret-slot-wipe! k16))\n"
+    "         (_w4 (secret-slot-wipe! k43)) (_w5 (secret-slot-wipe! k45)) (_w6 (secret-slot-wipe! k75)))\n"
+    "    n))\n"))
+
+;; Emit part 2 of the guest source (live `/proc/self/mem` output zeroing + cache wipe + 4-thread MT stress).
+(def- bounds-part-2 () -> str
+  (cat
+    "(def- hex-digit ((c i64)) -> i64\n"
+    "  (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48)) ((and (fx>= c 97) (fx<= c 102)) (fx- c 87)) (t -1)))\n"
+    "(def- parse-hex ((s str) (i i64) (end i64) (acc i64)) -> i64\n"
+    "  (if (fx>= i end) acc (parse-hex s (fx+ i 1) end (fxor (fxshl acc 4) (hex-digit (byte s i))))))\n"
+    "(def- match-at ((chunk str) (pos i64) (i i64) (n i64) (salt i64)) -> bool\n"
+    "  (cond ((fx>= i n) t)\n"
+    "        ((not (fx= (byte chunk (fx+ pos i)) (fxxor (fxand (fx+ (fx* i 37) salt) 255) 90))) nil)\n"
+    "        (t (match-at chunk pos (fx+ i 1) n salt))))\n"
+    "(def- scan-chunk ((chunk str) (pos i64) (lim i64) (n i64) (salt i64) (b0 i64) (acc i64)) -> i64\n"
+    "  (if (fx> pos lim) acc\n"
+    "    (let ((p (bytes-find-byte chunk pos b0)))\n"
+    "      (if (or (fx< p 0) (fx> p lim)) acc\n"
+    "        (scan-chunk chunk (fx+ p 1) lim n salt b0 (if (match-at chunk p 0 n salt) (fx+ acc 1) acc))))))\n"
+    "(def- count-in-fd ((fd i64) (pos i64) (end i64) (salt i64) (acc i64)) -> i64 (!fs-ro !fs-rw !try)\n"
+    "  (if (fx>= pos end) acc\n"
+    "    (let* ((rem (fx- end pos))\n"
+    "           (want (if (fx> rem 65536) 65536 rem))\n"
+    "           (r (xa-try (lambda () (fd-pread fd want pos)))))\n"
+    "      (if (not (and (vecp r) (eq (at r 0) 'ok)))\n"
+    "        (count-in-fd fd (fx+ pos want) end salt acc)\n"
+    "        (let ((chunk (at r 1)))\n"
+    "          (if (fx< (len chunk) 48) (count-in-fd fd (fx+ pos want) end salt acc)\n"
+    "            (let ((hits (scan-chunk chunk 0 (fx- (len chunk) 48) 48 salt (fxxor (fxand salt 255) 90) 0)))\n"
+    "              (count-in-fd fd (fx+ pos (len chunk)) end salt (fx+ acc hits)))))))))\n"
+    "(def- scan-maps ((lines (list str)) (fd i64) (salt i64) (acc i64)) -> i64 (!fs-ro !fs-rw !try)\n"
+    "  (if (null lines) acc\n"
+    "    (let* ((ln (car lines)) (sp (string-find ln \" \" 0)) (da (string-find ln \"-\" 0)))\n"
+    "      (if (or (fx< da 1) (fx< sp da) (fx> (fx+ sp 5) (len ln)) (not (fx= (byte ln (fx+ sp 1)) 114))\n"
+    "              (not (fx= (byte ln (fx+ sp 2)) 119)) (fx>= (string-find ln \"/\" 0) 0) (fx>= (string-find ln \"[\" 0) 0))\n"
+    "        (scan-maps (cdr lines) fd salt acc)\n"
+    "        (let* ((lo (parse-hex ln 0 da 0)) (hi (parse-hex ln (fx+ da 1) sp 0)) (sz (fx- hi lo)))\n"
+    "          (if (or (fx<= sz 0) (fx> sz 16777216))\n"
+    "            (scan-maps (cdr lines) fd salt acc)\n"
+    "            (scan-maps (cdr lines) fd salt (count-in-fd fd lo hi salt acc))))))))\n"
+    "(def- split-nl ((s str) (p i64) (acc (list str))) -> (list str)\n"
+    "  (let ((nl (string-find s \"\\n\" p)))\n"
+    "    (if (fx< nl 0) (reverse acc) (split-nl s (fx+ nl 1) (cons (sub s p nl) acc)))))\n"
+    "(def- mem-hits ((salt i64)) -> i64 (!fs-ro !fs-rw !try)\n"
+    "  (let* ((maps (read-file \"/proc/self/maps\"))\n"
+    "         (fd (fd-open \"/proc/self/mem\" 0 0))\n"
+    "         (hits (scan-maps (split-nl maps 0 nil) fd salt 0))\n"
+    "         (_c (fd-close fd)))\n"
+    "    hits))\n"
+    "(def- mk-secret-u8 ((i i64) (n i64) (salt i64) (v !u8-vec)) -> !u8-vec\n"
+    "  (if (fx>= i n) v (mk-secret-u8 (fx+ i 1) n salt (u8-vec-set v i (fxxor (fxand (fx+ (fx* i 37) salt) 255) 90)))))\n"
+    "(def- test-mem-zero ((suite i64) (salt i64) (tamper bool) (n0 i64)) -> i64 (!fs-ro !fs-rw !try)\n"
+    "  (let* ((kl (if (fx= suite 1) 16 32))\n"
+    "         (kbuf (bytes-from-tvec (u8-vec-make (fx+ (fx+ kl 12) kl) (fx+ 33 suite)) 0 (fx+ (fx+ kl 12) kl)))\n"
+    "         (kh (secret-slot-from-bytes kbuf))\n"
+    "         ((pt0 !u8-vec) (mk-secret-u8 0 48 salt (u8-vec-make 48 0)))\n"
+    "         ((pkt0 !u8-vec) (u8-vec-copy-str (u8-vec-make 77 0) 0 (cat (bytes-byte 67) \"MEMZDCID\")))\n"
+    "         ((pkt1 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt0 suite kh 7 9 4 pt0 48))\n"
+    "         ((_ptz !u8-vec) (u8-vec-fill pt0 0 48 0))\n"
+    "         ((pkt2 !u8-vec) (if tamper (u8-vec-set pkt1 76 (fxxor (u8-vec-ref pkt1 76) 1)) pkt1))\n"
+    "         ((dst0 !u8-vec) (u8-vec-make 77 165))\n"
+    "         (opened (secret-slot-quic-1rtt-open-into dst0 suite kh 6 9 pkt2 77))\n"
+    "         (_wk (secret-slot-wipe! kh))\n"
+    "         (hits (mem-hits salt))\n"
+    "         (keep (if (u8-vecp opened) (u8-vec-ref opened 13) -1))\n"
+    "         (ok (if tamper (and (null opened) (fx= hits 0)) (and (fx>= keep 0) (fx>= hits 1)))))\n"
+    "    (ck ok (cat \"mem-zero suite=\" (str suite) \" tamper=\" (str tamper) \" hits=\" (str hits)) n0)))\n"
+    "(def- test-trunc-zero ((salt i64) (n0 i64)) -> i64 (!fs-ro !fs-rw !try)\n"
+    "  (let* ((kh (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcdef\"))\n"
+    "         ((dst0 !u8-vec) (mk-secret-u8 0 48 salt (u8-vec-make 64 0)))\n"
+    "         (pkt (u8-vec-make 64 1))\n"
+    "         ;; pn_off=40, pkt_len=56 -> pn_off > pkt_len - 20 (truncated), must return nil and wipe dst0[0..56).\n"
+    "         (res (secret-slot-quic-1rtt-open-into dst0 1 kh 0 40 pkt 56))\n"
+    "         (_wk (secret-slot-wipe! kh))\n"
+    "         (hits (mem-hits salt)))\n"
+    "    (ck (and (null res) (fx= hits 0)) (cat \"trunc-zero hits=\" (str hits)) n0)))\n"
+    "(def- mt-loop ((i i64) (n i64) (suite i64) (kh i64) (pt &u8-vec) (pkt !u8-vec) (dst !u8-vec) (acc i64)) -> i64\n"
+    "  (if (fx>= i n) acc\n"
+    "    (let* (((p0 !u8-vec) (u8-vec-set pkt 0 67))\n"
+    "           ((p1 !u8-vec) (secret-slot-quic-1rtt-seal-into p0 suite kh i 9 4 pt 256))\n"
+    "           ((r (? !u8-vec)) (secret-slot-quic-1rtt-open-into dst suite kh (fx- i 1) 9 p1 285))\n"
+    "           ((d1 !u8-vec) (if (u8-vecp r) r (error \"mt open failed\")))\n"
+    "           (b0 (u8-vec-ref d1 13)))\n"
+    "      (mt-loop (fx+ i 1) n suite kh pt p1 d1 (fx+ acc b0)))))\n"
+    "(def- mt-worker ((wid i64)) -> i64\n"
+    "  (let* ((s (fx+ 1 (fxmod wid 3)))\n"
+    "         (kl (if (fx= s 1) 16 32))\n"
+    "         (kh (secret-slot-from-bytes (bytes-from-tvec (u8-vec-make (fx+ (fx+ kl 12) kl) (fx+ 40 wid)) 0 (fx+ (fx+ kl 12) kl))))\n"
+    "         ((pt !u8-vec) (u8-vec-make 256 (fx+ 10 wid)))\n"
+    "         ((pkt !u8-vec) (u8-vec-copy-str (u8-vec-make 285 0) 0 (cat (bytes-byte 67) \"MTDCID00\")))\n"
+    "         ((dst !u8-vec) (u8-vec-make 285 0))\n"
+    "         (sum (mt-loop 0 200 s kh pt pkt dst 0))\n"
+    "         (_w (secret-slot-wipe! kh)))\n"
+    "    sum))\n"
+    "(def- mt-shared-worker ((arg (pair i64 i64))) -> i64\n"
+    "  (let* ((wid (car arg)) (kh (cdr arg))\n"
+    "         ((pt !u8-vec) (u8-vec-make 256 (fx+ 20 wid)))\n"
+    "         ((pkt !u8-vec) (u8-vec-copy-str (u8-vec-make 285 0) 0 (cat (bytes-byte 67) \"SHDCID00\")))\n"
+    "         ((dst !u8-vec) (u8-vec-make 285 0)))\n"
+    "    (mt-loop 0 200 1 kh pt pkt dst 0)))\n"
+    "(def main () -> str (!try !fs-ro !fs-rw)\n"
+    "  (let* ((n1 (test-bounds 0))\n"
+    "         (n2 (test-mem-zero 1 11 nil n1))\n"
+    "         (n3 (test-mem-zero 1 17 t n2))\n"
+    "         (n4 (test-mem-zero 2 23 nil n3))\n"
+    "         (n5 (test-mem-zero 2 29 t n4))\n"
+    "         (n6 (test-mem-zero 3 31 nil n5))\n"
+    "         (n7 (test-mem-zero 3 37 t n6))\n"
+    "         (n7b (test-trunc-zero 41 n7))\n"
+    "         (ws (pmap-vec mt-worker (vec 0 1 2 3)))\n"
+    "         (mt-ok (and (fx= (at ws 0) 2000) (fx= (at ws 1) 2200) (fx= (at ws 2) 2400) (fx= (at ws 3) 2600)))\n"
+    "         (sh-kh (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcdef\"))\n"
+    "         (sw (pmap-vec mt-shared-worker (vec (cons 0 sh-kh) (cons 1 sh-kh) (cons 2 sh-kh) (cons 3 sh-kh))))\n"
+    "         (_wsh (secret-slot-wipe! sh-kh))\n"
+    "         (sh-ok (and (fx= (at sw 0) 4000) (fx= (at sw 1) 4200) (fx= (at sw 2) 4400) (fx= (at sw 3) 4600)))\n"
+    "         (n8 (ck (and mt-ok sh-ok) \"4-thread per-worker + shared-handle pmap-vec contention\" n7b)))\n"
+    "    (cat \"BOUNDS_MEM_MT_PASSED checks=\" (str n8))))\n"))
+
+;; Combine both parts of the bounds, `/proc/self/mem` zeroing, and multi-threaded stress guest source.
+(def- bounds-and-mem-src () -> str (cat (bounds-part-1) (bounds-part-2)))
+
+;; Emit a small Python3 script that cross-checks the compiled Alien suite binary against OpenSSL 3.5+ libcrypto.
+(def- openssl-diff-py () -> str
+  (cat
+    "import ctypes, hashlib, os, subprocess, sys\n"
+    "bin_path = sys.argv[1]\n"
+    "try:\n"
+    "    lib = ctypes.CDLL('libcrypto.so.3')\n"
+    "except OSError:\n"
+    "    print('[SKIP] quic_1rtt_zc OpenSSL parity: libcrypto.so.3 not found')\n"
+    "    sys.exit(0)\n"
+    "vp, ci, cp = ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p\n"
+    "lib.EVP_CIPHER_fetch.restype = vp\n"
+    "lib.EVP_CIPHER_fetch.argtypes = [vp, cp, cp]\n"
+    "lib.EVP_CIPHER_CTX_new.restype = vp\n"
+    "lib.EVP_CIPHER_CTX_free.argtypes = [vp]\n"
+    "lib.EVP_EncryptInit_ex.argtypes = [vp, vp, vp, cp, cp]\n"
+    "lib.EVP_EncryptUpdate.argtypes = [vp, cp, ctypes.POINTER(ci), cp, ci]\n"
+    "lib.EVP_EncryptFinal_ex.argtypes = [vp, cp, ctypes.POINTER(ci)]\n"
+    "lib.EVP_CIPHER_CTX_ctrl.argtypes = [vp, ci, ci, vp]\n"
+    "lib.EVP_CIPHER_CTX_set_padding.argtypes = [vp, ci]\n"
+    "def aead_seal(name, key, nonce, aad, pt):\n"
+    "    c = lib.EVP_CIPHER_fetch(None, name, None)\n"
+    "    ctx = lib.EVP_CIPHER_CTX_new()\n"
+    "    lib.EVP_EncryptInit_ex(ctx, c, None, key, nonce)\n"
+    "    ol = ci(0)\n"
+    "    lib.EVP_EncryptUpdate(ctx, None, ctypes.byref(ol), aad, len(aad))\n"
+    "    ct = ctypes.create_string_buffer(len(pt) + 16)\n"
+    "    if len(pt) > 0:\n"
+    "        lib.EVP_EncryptUpdate(ctx, ct, ctypes.byref(ol), pt, len(pt))\n"
+    "    fin = ctypes.create_string_buffer(16)\n"
+    "    fl = ci(0)\n"
+    "    lib.EVP_EncryptFinal_ex(ctx, fin, ctypes.byref(fl))\n"
+    "    tag = ctypes.create_string_buffer(16)\n"
+    "    lib.EVP_CIPHER_CTX_ctrl(ctx, 0x10, 16, tag)\n"
+    "    lib.EVP_CIPHER_CTX_free(ctx)\n"
+    "    return ct.raw[:len(pt)] + tag.raw\n"
+    "def hp_mask(suite, hp_key, sample):\n"
+    "    if suite in (1, 2):\n"
+    "        c = lib.EVP_CIPHER_fetch(None, b'AES-128-ECB' if suite == 1 else b'AES-256-ECB', None)\n"
+    "        ctx = lib.EVP_CIPHER_CTX_new()\n"
+    "        lib.EVP_EncryptInit_ex(ctx, c, None, hp_key, None)\n"
+    "        lib.EVP_CIPHER_CTX_set_padding(ctx, 0)\n"
+    "        out = ctypes.create_string_buffer(16)\n"
+    "        ol = ci(0)\n"
+    "        lib.EVP_EncryptUpdate(ctx, out, ctypes.byref(ol), sample, 16)\n"
+    "        lib.EVP_CIPHER_CTX_free(ctx)\n"
+    "        return out.raw[:5]\n"
+    "    c = lib.EVP_CIPHER_fetch(None, b'ChaCha20', None)\n"
+    "    ctx = lib.EVP_CIPHER_CTX_new()\n"
+    "    lib.EVP_EncryptInit_ex(ctx, c, None, hp_key, sample)\n"
+    "    out = ctypes.create_string_buffer(16)\n"
+    "    ol = ci(0)\n"
+    "    lib.EVP_EncryptUpdate(ctx, out, ctypes.byref(ol), bytes(5), 5)\n"
+    "    lib.EVP_CIPHER_CTX_free(ctx)\n"
+    "    return out.raw[:5]\n"
+    "def gen(n, seed):\n"
+    "    return bytes((i * 131 + seed) & 255 for i in range(n))\n"
+    "cnames = {1: b'AES-128-GCM', 2: b'AES-256-GCM', 3: b'ChaCha20-Poly1305'}\n"
+    "cases = []\n"
+    "for suite in (1, 2, 3):\n"
+    "    for pn_len, pt_len, b0, dlen, pn, largest in [\n"
+    "        (1, 3, 0x40, 0, 5, -1),\n"
+    "        (2, 16, 0x41, 4, 2821692210, 2821664994),\n"
+    "        (3, 64, 0x46, 8, 654360564, 654360000),\n"
+    "        (4, 0, 0x43, 8, 1000, 999),\n"
+    "        (4, 1200, 0x43, 8, 123456789, 123456700),\n"
+    "        (4, 257, 0xc3, 12, 4294967301, 4294967280),\n"
+    "    ]:\n"
+    "        cases.append((suite, pn_len, pt_len, b0, dlen, pn, largest))\n"
+    "for idx, (suite, pn_len, pt_len, b0, dlen, pn, largest) in enumerate(cases):\n"
+    "    kl = 16 if suite == 1 else 32\n"
+    "    key, iv, hp = gen(kl, 10 + idx), gen(12, 50 + idx), gen(kl, 90 + idx)\n"
+    "    dcid = gen(dlen, 130 + idx)\n"
+    "    hdr_pfx = bytes([b0]) + dcid\n"
+    "    pt = gen(pt_len, 170 + idx)\n"
+    "    aad = bytes([(b0 & 0xfc) | (pn_len - 1)]) + dcid + pn.to_bytes(8, 'big')[8 - pn_len:]\n"
+    "    nonce = bytes(iv[j] ^ pn.to_bytes(12, 'big')[j] for j in range(12))\n"
+    "    ct = aead_seal(cnames[suite], key, nonce, aad, pt)\n"
+    "    pkt = bytearray(aad + ct)\n"
+    "    pn_off = len(hdr_pfx)\n"
+    "    mask = hp_mask(suite, hp, bytes(pkt[pn_off + 4 : pn_off + 20]))\n"
+    "    pkt[0] ^= mask[0] & (0x0f if (b0 & 0x80) else 0x1f)\n"
+    "    for j in range(pn_len): pkt[pn_off + j] ^= mask[1 + j]\n"
+    "    args_s = f'(\"{suite}\" \"{key.hex()}\" \"{iv.hex()}\" \"{hp.hex()}\" \"{hdr_pfx.hex()}\" \"{pn}\" \"{largest}\" \"{pn_len}\" \"{pt.hex()}\")'\n"
+    "    out = subprocess.check_output([bin_path, '--call', 'main-oracle', '--args', args_s], text=True).strip()\n"
+    "    if out.startswith('\"') and out.endswith('\"'): out = out[1:-1]\n"
+    "    w_h, rpn_s, rb0_s, rpt_h = out.split('|')\n"
+    "    assert w_h == bytes(pkt).hex(), f'wire mismatch case {idx} suite={suite}'\n"
+    "    assert int(rpn_s) == pn, f'pn mismatch case {idx}'\n"
+    "    assert int(rb0_s) == ((b0 & 0xfc) | (pn_len - 1)), f'b0 mismatch case {idx}'\n"
+    "    assert rpt_h == pt.hex(), f'pt mismatch case {idx}'\n"
+    "print(f'OPENSSL_PARITY_OK cases={len(cases)}')\n"))
+
+;; Return executable python3 path preferring system /usr/bin/python3 (libcrypto.so.3), else PATH lookup, or nil.
+(def- find-python3 () -> (? str) (!fs-ro !exec)
+  (let ((st (sys-stat "/usr/bin/python3")))
+    (if (and (not (null st)) (not (fx= (fxand (nth 2 st) 61440) 16384)) (not (fx= (fxand (nth 2 st) 73) 0)))
+      "/usr/bin/python3"
+      (sh/which "python3"))))
+
+;; Run all verification phases of `quic_1rtt_zc_test.aln` and return process exit code.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
+  (let* ((alien "build/alien")
+         (t0 (run-cmd (list "/usr/bin/env" "mktemp" "-d" "/tmp/quic1rtt_zc.XXXXXX")))
+         (dir (if (fx> (len (cdr t0)) 1) (sub (cdr t0) 0 (fx- (len (cdr t0)) 1)) ""))
+         (b-o1 (cat dir "/suite_o1"))
+         (b-o2 (cat dir "/suite_o2"))
+         (b-a64 (cat dir "/suite_a64"))
+         (b-bnd (cat dir "/bounds"))
+         (bnd-aln (cat dir "/bounds.aln"))
+         (py-path (cat dir "/diff_ossl.py"))
+         (_w1 (write-file bnd-aln (bounds-and-mem-src)))
+         (_w2 (write-file py-path (openssl-diff-py)))
+         (c1 (build-suite alien (list "-O1") b-o1))
+         (c2 (build-suite alien (list "-O2") b-o2))
+         (acc0 (make-acc nil 0))
+         (acc1 (note acc0 (and (fx= (car c1) 0) (fx= (car c2) 0)) "compile quic_1rtt_zc_suite (-O1, -O2)"
+                     (cat (tail (cdr c1)) " " (tail (cdr c2)))))
+         (acc2 (run-suite-bin "x86-64 -O1 (HW)" (list b-o1 "--call" "main") acc1))
+         (acc3 (run-suite-bin "x86-64 -O1 (portable ALIEN_NO_HW_AEAD=1)"
+                              (list "/usr/bin/env" "ALIEN_NO_HW_AEAD=1" b-o1 "--call" "main") acc2))
+         (acc4 (run-suite-bin "x86-64 -O2 (HW)" (list b-o2 "--call" "main") acc3))
+         (acc5 (run-suite-bin "x86-64 -O2 (portable ALIEN_NO_HW_AEAD=1)"
+                              (list "/usr/bin/env" "ALIEN_NO_HW_AEAD=1" b-o2 "--call" "main") acc4))
+         (acc6 (run-suite-bin "x86-64 -O2 GC64K" (list b-o2 "--gc-size" "65536" "--call" "main") acc5))
+         ;; Zero-allocation proofs across all 3 suites x {sep, inplace}
+         (acc7 (check-zero-alloc b-o2 1 "sep" acc6))
+         (acc8 (check-zero-alloc b-o2 1 "inplace" acc7))
+         (acc9 (check-zero-alloc b-o2 2 "sep" acc8))
+         (acc10 (check-zero-alloc b-o2 2 "inplace" acc9))
+         (acc11 (check-zero-alloc b-o2 3 "sep" acc10))
+         (acc12 (check-zero-alloc b-o2 3 "inplace" acc11))
+         ;; Bounds + mem-zero + 4-thread pmap-vec contention
+         (cb (run-cmd (list alien "-O2" "--no-typecheck" "--lib-dir" "lib" "--file" bnd-aln "--bin" b-bnd)))
+         (rb (if (fx= (car cb) 0) (run-cmd (list b-bnd "--gc-size" "4194304" "--call" "main")) cb))
+         (acc13 (note acc12 (and (fx= (car rb) 0) (has-sub (cdr rb) "BOUNDS_MEM_MT_PASSED"))
+                      "bounds + mem-zero + 4-thread MT stress" (tail (cdr rb))))
+         ;; AArch64 HW + portable parity under qemu-aarch64
+         (qemu (sh/find-qemu-aarch64))
+         (acc14
+           (if (null qemu)
+             (progn (print "[SKIP] quic_1rtt_zc_suite aarch64 -O2: qemu-aarch64 not found") acc13)
+             (let ((ca (build-suite alien (list "-O2" "--target" "aarch64-linux") b-a64)))
+               (->> (note acc13 (fx= (car ca) 0) "compile quic_1rtt_zc_suite (aarch64 -O2)" (tail (cdr ca)))
+                 (run-suite-bin "aarch64 -O2 (HW, qemu)"
+                   (list qemu b-a64 "--call" "main"))
+                 (run-suite-bin
+                   "aarch64 -O2 (portable ALIEN_NO_HW_AEAD=1, qemu)"
+                   (list "/usr/bin/env" "ALIEN_NO_HW_AEAD=1" qemu b-a64 "--call" "main"))))))
+         ;; OpenSSL 3.5+ differential parity (preflight python3 so minimal hosts emit [SKIP] instead of FAIL).
+         (pybin (find-python3))
+         (acc15 (if (null pybin)
+                  (progn (print "[SKIP] quic_1rtt_zc OpenSSL parity: python3 not found") acc14)
+                  (let ((ro (run-cmd (list pybin py-path b-o2))))
+                    (if (and (fx= (car ro) 0) (has-sub (cdr ro) "[SKIP]"))
+                      (progn (print (s/trim (cdr ro))) acc14)
+                      (note acc14 (and (fx= (car ro) 0) (has-sub (cdr ro) "OPENSSL_PARITY_OK"))
+                            "OpenSSL 3.5+ differential parity (18 cases across suites 1..3)" (tail (cdr ro)))))))
+         (_rm (if (fx> (len dir) 0) (run-cmd (list "/usr/bin/env" "rm" "-rf" dir)) (cons 0 ""))))
+    (if (null (acc-fails acc15))
+      (progn (print (cat "PASS quic_1rtt_zc_test checks=" (str (acc-n acc15)))) 0)
+      (progn
+        (print-err (cat "FAIL quic_1rtt_zc_test (" (str (len (acc-fails acc15))) " failures):"))
+        (print-err (string-join (reverse (acc-fails acc15)) "\n"))
+        1))))

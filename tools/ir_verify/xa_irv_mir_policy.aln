@@ -805,7 +805,8 @@
     (115 (cond
            ((or (equal nm "rt_b_sys_argv") (equal nm "rt_b_sys_time_ns") (equal nm "rt_b_sys_wall_seconds")
                 (equal nm "rt_b_sys_getcwd") (equal nm "rt_b_self")) 0)
-           ((or (equal nm "rt_b_secret_slot_aead_seal_into") (equal nm "rt_b_secret_slot_aead_open_into")) 6)
+           ((or (equal nm "rt_b_secret_slot_aead_seal_into") (equal nm "rt_b_secret_slot_aead_open_into")
+                (equal nm "rt_b_secret_slot_quic_1rtt_seal_into") (equal nm "rt_b_secret_slot_quic_1rtt_open_into")) 6)
            ((or (equal nm "rt_b_secret_slot_aead_seal") (equal nm "rt_b_secret_slot_aead_open")
                 (equal nm "rt_b_secret_slot_tls13_seal")) 5)
            ((or (equal nm "rt_b_sys_fd_write_bytes") (equal nm "rt_b_secret_slot_hkdf_expand")

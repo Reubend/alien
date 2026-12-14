@@ -1754,7 +1754,10 @@ private fun xavAmirRtArityBHi(nm: String, c5: Long): Long {
                     nm == "rt_b_self") -> {
                     return 0L
                 }
-                (nm == "rt_b_secret_slot_aead_seal_into" || nm == "rt_b_secret_slot_aead_open_into") -> {
+                (nm == "rt_b_secret_slot_aead_seal_into" ||
+                    nm == "rt_b_secret_slot_aead_open_into" ||
+                    nm == "rt_b_secret_slot_quic_1rtt_seal_into" ||
+                    nm == "rt_b_secret_slot_quic_1rtt_open_into") -> {
                     return 6L
                 }
                 (nm == "rt_b_secret_slot_aead_seal" ||

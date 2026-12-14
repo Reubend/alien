@@ -40,7 +40,8 @@
     ;; Cached per-epoch 1-RTT SecretSlot packet-protection keys (zero per-packet HKDF, 100% AES-GCM cache hits)
     Qso1RttKeys qso1rttkeys-tx-epoch qso1rttkeys-rx-epoch qso1rttkeys-wiped
     qso-epoch-keys-open qso-epoch-keys-live-p qso-epoch-seal-1rtt qso-epoch-open-1rtt
-    qso-epoch-seal-1rtt-into qso-epoch-open-1rtt-into qso-epoch-open-1rtt-into! qso-epoch-hp-mask qso-epoch-hp-mask! qso-epoch-keys-wipe!
+    qso-epoch-seal-1rtt-into qso-epoch-open-1rtt-into qso-epoch-open-1rtt-into! qso-epoch-hp-mask qso-epoch-hp-mask!
+    qso-epoch-protect-1rtt-into qso-epoch-unprotect-1rtt-into qso-epoch-unprotect-1rtt-into! qso-epoch-keys-wipe!
     ;; Deterministic RFC 9001 server peer fixture for zero-I/O end-to-end & KeyUpdate tests
     QsoSrvFlight make-qsosrvflight qsosrvflight-sh qsosrvflight-hs-flight
     qsosrvflight-init-slot qsosrvflight-hs-slot qsosrvflight-app-slot
@@ -276,11 +277,20 @@
       (bytes-patch-u32 iv 8 (fxxor w2 (bswap32 pn)))
       (pn-nonce-w w0 w1 w2 pn)))
 
-  ;; Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots + pre-decoded IVs + HP slots).
-  ;; Hits the runtime's 2048 B MADV_DONTDUMP AES-GCM schedule cache with zero per-packet HKDF or slot churn.
+  ;; Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots, pre-decoded IVs, HP slots,
+  ;; and packed 44-byte `key(16) || iv(12) || hp(16)` bundles for single-call zero-allocation 1-RTT packet protection).
   (struct Qso1RttKeys
     (tx-epoch i64) (rx-epoch i64) (tx-key-sl i64) (tx-iv str) (tx-w0 i64) (tx-w1 i64) (tx-w2 i64)
-    (rx-key-sl i64) (rx-iv str) (rx-w0 i64) (rx-w1 i64) (rx-w2 i64) (tx-hp-sl i64) (rx-hp-sl i64) (wiped bool))
+    (rx-key-sl i64) (rx-iv str) (rx-w0 i64) (rx-w1 i64) (rx-w2 i64) (tx-hp-sl i64) (rx-hp-sl i64)
+    (tx-quic-sl i64) (rx-quic-sl i64) (wiped bool))
+
+  ;; Pack `key(16) || iv(12) || hp(16)` into one 44-byte SecretSlot without copying secret bytes onto the GC heap.
+  (def- pack-quic-44 ((ks i64) (sec i64) (hp i64)) -> i64
+    (let* ((iv-sl (secret-slot-hkdf-expand 1 sec (hkdf-quic-iv) 12))
+           (kiv (secret-slot-concat ks iv-sl))
+           (all (secret-slot-concat kiv hp))
+           (_w1 (wipe-sl iv-sl)) (_w2 (wipe-sl kiv)))
+      all))
 
   ;; Derive a persistent per-epoch Qso1RttKeys cache from an established 1-RTT QsoCtx.
   (def qso-epoch-keys-open ((cr QsoCtx)) -> (r/Result Qso1RttKeys str)
@@ -295,11 +305,13 @@
              (rx-iv (secret-slot-hkdf-iv12 1 rx-sec (hkdf-quic-iv)))
              (tx-hp (secret-slot-slice sl 64 16))
              (rx-hp (secret-slot-slice sl 80 16))
+             (tx-qsl (pack-quic-44 tx-ks tx-sec tx-hp))
+             (rx-qsl (pack-quic-44 rx-ks rx-sec rx-hp))
              (_w1 (wipe-sl tx-sec)) (_w2 (wipe-sl rx-sec)))
         (r/Ok (make-qso1rttkeys (qsoctx-tx-ku-epoch cr) (qsoctx-rx-ku-epoch cr)
                 tx-ks tx-iv (bytes-u32-at tx-iv 0) (bytes-u32-at tx-iv 4) (bytes-u32-at tx-iv 8)
                 rx-ks rx-iv (bytes-u32-at rx-iv 0) (bytes-u32-at rx-iv 4) (bytes-u32-at rx-iv 8)
-                tx-hp rx-hp nil)))))
+                tx-hp rx-hp tx-qsl rx-qsl nil)))))
 
   ;; True iff every SecretSlot inside Qso1RttKeys k is live and unwiped.
   (def qso-epoch-keys-live-p ((k Qso1RttKeys)) -> bool
@@ -307,7 +319,9 @@
          (fx> (qso1rttkeys-tx-key-sl k) 0) (secret-slot-live-p (qso1rttkeys-tx-key-sl k))
          (fx> (qso1rttkeys-rx-key-sl k) 0) (secret-slot-live-p (qso1rttkeys-rx-key-sl k))
          (fx> (qso1rttkeys-tx-hp-sl k) 0) (secret-slot-live-p (qso1rttkeys-tx-hp-sl k))
-         (fx> (qso1rttkeys-rx-hp-sl k) 0) (secret-slot-live-p (qso1rttkeys-rx-hp-sl k))))
+         (fx> (qso1rttkeys-rx-hp-sl k) 0) (secret-slot-live-p (qso1rttkeys-rx-hp-sl k))
+         (fx> (qso1rttkeys-tx-quic-sl k) 0) (secret-slot-live-p (qso1rttkeys-tx-quic-sl k))
+         (fx> (qso1rttkeys-rx-quic-sl k) 0) (secret-slot-live-p (qso1rttkeys-rx-quic-sl k))))
 
   ;; Seal a 1-RTT packet using cached TX AES-128-GCM key slot (zero per-packet HKDF/slot churn).
   (def qso-epoch-seal-1rtt ((k Qso1RttKeys) (pn i64) (hdr str) (pt str)) -> (r/Result str str)
@@ -375,13 +389,40 @@
         (error "qso: wiped or invalid 1-RTT HP key")
         (sub (secret-slot-aes128-ecb hps sample16) 0 5))))
 
-  ;; Deterministically wipe all four SecretSlots in Qso1RttKeys k.
+  ;; Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB header protection in place inside `pkt`).
+  (def qso-epoch-protect-1rtt-into ((pkt !u8-vec) (k Qso1RttKeys) (pn i64) (pn-off i64) (pn-len i64)
+                                    (pt &u8-vec) (pt-len i64)) -> !u8-vec
+    (let ((qsl (qso1rttkeys-tx-quic-sl k)))
+      (if (or (qso1rttkeys-wiped k) (fx<= qsl 0) (fx< pn 0))
+        (error "qso: wiped or invalid 1-RTT epoch key")
+        (secret-slot-quic-1rtt-seal-into pkt 1 qsl pn pn-off pn-len pt pt-len))))
+
+  ;; Zero-allocation 1-RTT packet unprotection (HP removal + RFC 9000 App A.3 PN recovery + AEAD open); nil on failure.
+  (def qso-epoch-unprotect-1rtt-into ((dst !u8-vec) (k Qso1RttKeys) (largest-pn i64) (pn-off i64)
+                                      (pkt &u8-vec) (pkt-len i64)) -> (? u8-vec)
+    (let ((qsl (qso1rttkeys-rx-quic-sl k)))
+      (if (or (qso1rttkeys-wiped k) (fx<= qsl 0) (not (secret-slot-live-p qsl)) (fx< largest-pn -1))
+        nil
+        (secret-slot-quic-1rtt-open-into dst 1 qsl largest-pn pn-off pkt pkt-len))))
+
+  ;; Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+  (def qso-epoch-unprotect-1rtt-into! ((dst !u8-vec) (k Qso1RttKeys) (largest-pn i64) (pn-off i64)
+                                       (pkt &u8-vec) (pkt-len i64)) -> !u8-vec
+    (let ((qsl (qso1rttkeys-rx-quic-sl k)))
+      (if (or (qso1rttkeys-wiped k) (fx<= qsl 0) (fx< largest-pn -1))
+        (error "qso: wiped or invalid 1-RTT epoch key")
+        (let (((res (? !u8-vec)) (secret-slot-quic-1rtt-open-into dst 1 qsl largest-pn pn-off pkt pkt-len)))
+          (if (u8-vecp res) res (error "qso: 1-RTT authentication failed"))))))
+
+  ;; Deterministically wipe all six SecretSlots in Qso1RttKeys k.
   (def qso-epoch-keys-wipe! ((k Qso1RttKeys)) -> Qso1RttKeys
     (let ((_1 (wipe-sl (qso1rttkeys-tx-key-sl k)))
           (_2 (wipe-sl (qso1rttkeys-rx-key-sl k)))
           (_3 (wipe-sl (qso1rttkeys-tx-hp-sl k)))
-          (_4 (wipe-sl (qso1rttkeys-rx-hp-sl k))))
-      (make-qso1rttkeys (qso1rttkeys-tx-epoch k) (qso1rttkeys-rx-epoch k) 0 "" 0 0 0 0 "" 0 0 0 0 0 t)))
+          (_4 (wipe-sl (qso1rttkeys-rx-hp-sl k)))
+          (_5 (wipe-sl (qso1rttkeys-tx-quic-sl k)))
+          (_6 (wipe-sl (qso1rttkeys-rx-quic-sl k))))
+      (make-qso1rttkeys (qso1rttkeys-tx-epoch k) (qso1rttkeys-rx-epoch k) 0 "" 0 0 0 0 "" 0 0 0 0 0 0 0 t)))
 
   ;; Compute 5-byte AES-128-ECB HP mask directly from 16-byte HP key at [off..off+16) inside 96 B 1-RTT slot.
   (def- hp-from-1rtt-slice ((slot96 i64) (off i64) (sample16 str)) -> (? str)

@@ -851,6 +851,8 @@ fn xa_air_rt_bclo_table_b(m1: Val) -> Val {
         vec!["secret_slot_from_ffi", 2],
         vec!["secret_slot_aead_seal_into", 7],
         vec!["secret_slot_aead_open_into", 7],
+        vec!["secret_slot_quic_1rtt_seal_into", 8],
+        vec!["secret_slot_quic_1rtt_open_into", 7],
         vec!["bytes_sha256_midstate", 1],
         vec!["bytes_sha256_from_midstate", 5],
         vec!["bytes_sha256_slice", 4],

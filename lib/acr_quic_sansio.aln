@@ -19,6 +19,9 @@
     acr-quic-sansio-epoch-seal-1rtt
     acr-quic-sansio-epoch-open-1rtt
     acr-quic-sansio-epoch-hp-mask
+    acr-quic-sansio-epoch-protect-1rtt-into
+    acr-quic-sansio-epoch-unprotect-1rtt-into
+    acr-quic-sansio-epoch-unprotect-1rtt-into!
     acr-quic-sansio-epoch-keys-wipe!
     ;; Deterministic RFC 9001 server flight re-exports for zero-I/O loopback and boot qualification
     acr-quic-sansio-build-server-flight
@@ -136,6 +139,21 @@
   ;; Compute 5-byte 1-RTT AES-128-ECB header protection mask using cached HP key slot.
   (def acr-quic-sansio-epoch-hp-mask ((k core/Qso1RttKeys) (tx-p bool) (sample16 str)) -> (res/Result str str)
     (core/qso-epoch-hp-mask k tx-p sample16))
+
+  ;; Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB HP in place) using cached 44 B key bundle.
+  (def acr-quic-sansio-epoch-protect-1rtt-into ((pkt !u8-vec) (k core/Qso1RttKeys) (pn i64) (pn-off i64) (pn-len i64)
+                                                (pt &u8-vec) (pt-len i64)) -> !u8-vec
+    (core/qso-epoch-protect-1rtt-into pkt k pn pn-off pn-len pt pt-len))
+
+  ;; Zero-allocation 1-RTT packet unprotection (HP removal + PN recovery + AEAD open); nil on auth failure.
+  (def acr-quic-sansio-epoch-unprotect-1rtt-into ((dst !u8-vec) (k core/Qso1RttKeys) (largest-pn i64) (pn-off i64)
+                                                  (pkt &u8-vec) (pkt-len i64)) -> (? u8-vec)
+    (core/qso-epoch-unprotect-1rtt-into dst k largest-pn pn-off pkt pkt-len))
+
+  ;; Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+  (def acr-quic-sansio-epoch-unprotect-1rtt-into! ((dst !u8-vec) (k core/Qso1RttKeys) (largest-pn i64) (pn-off i64)
+                                                   (pkt &u8-vec) (pkt-len i64)) -> !u8-vec
+    (core/qso-epoch-unprotect-1rtt-into! dst k largest-pn pn-off pkt pkt-len))
 
   ;; Deterministically wipe every SecretSlot in Qso1RttKeys k.
   (def acr-quic-sansio-epoch-keys-wipe! ((k core/Qso1RttKeys)) -> core/Qso1RttKeys

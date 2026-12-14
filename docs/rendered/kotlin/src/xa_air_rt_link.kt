@@ -815,6 +815,8 @@ private fun xaAirRtBcloTableB(m1: Any?): Any? {
             listOf("secret_slot_from_ffi", 2L),
             listOf("secret_slot_aead_seal_into", 7L),
             listOf("secret_slot_aead_open_into", 7L),
+            listOf("secret_slot_quic_1rtt_seal_into", 8L),
+            listOf("secret_slot_quic_1rtt_open_into", 7L),
             listOf("bytes_sha256_midstate", 1L),
             listOf("bytes_sha256_from_midstate", 5L),
             listOf("bytes_sha256_slice", 4L),

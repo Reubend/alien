@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 22 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 25 fns, 0 structs | 0 effectful]
 package acr_quic_sansio
 
 // Alien semantics helpers used below
@@ -47,7 +47,7 @@ func alTail(x any) any { return x.(AlPair).Tail }
 
 // module acr_quic_sansio
 
-// export: acr-quic-sansio-init-ctx, acr-quic-sansio-port, acr-quic-sansio-discard-hs-keys!, acr-quic-sansio-ku-retire-prev!, acr-quic-sansio-slots-live-p, acr-quic-sansio-epoch-keys-open, acr-quic-sansio-epoch-keys-live-p, acr-quic-sansio-epoch-seal-1rtt, acr-quic-sansio-epoch-open-1rtt, acr-quic-sansio-epoch-hp-mask, acr-quic-sansio-epoch-keys-wipe!, acr-quic-sansio-build-server-flight, acr-quic-sansio-srv-seal-1rtt, acr-quic-sansio-srv-open-1rtt, acr-quic-sansio-srv-ku-advance!
+// export: acr-quic-sansio-init-ctx, acr-quic-sansio-port, acr-quic-sansio-discard-hs-keys!, acr-quic-sansio-ku-retire-prev!, acr-quic-sansio-slots-live-p, acr-quic-sansio-epoch-keys-open, acr-quic-sansio-epoch-keys-live-p, acr-quic-sansio-epoch-seal-1rtt, acr-quic-sansio-epoch-open-1rtt, acr-quic-sansio-epoch-hp-mask, acr-quic-sansio-epoch-protect-1rtt-into, acr-quic-sansio-epoch-unprotect-1rtt-into, acr-quic-sansio-epoch-unprotect-1rtt-into!, acr-quic-sansio-epoch-keys-wipe!, acr-quic-sansio-build-server-flight, acr-quic-sansio-srv-seal-1rtt, acr-quic-sansio-srv-open-1rtt, acr-quic-sansio-srv-ku-advance!
 
 // import result as res
 
@@ -219,6 +219,27 @@ func acrQuicSansioEpochOpen1rtt(k core.Qso1rttkeys, pn int64, hdr string, ct str
 // Compute 5-byte 1-RTT AES-128-ECB header protection mask using cached HP key slot.
 func acrQuicSansioEpochHpMask(k core.Qso1rttkeys, txP bool, sample16 string) res.Result[string, string] {
 	return core.qsoEpochHpMask(k, txP, sample16)
+}
+
+// Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB HP in place) using cached 44 B key bundle.
+// !unique: pkt: !u8-vec, -> !u8-vec
+// &borrow: pt: &u8-vec
+func acrQuicSansioEpochProtect1rttInto(pkt []uint8, k core.Qso1rttkeys, pn int64, pnOff int64, pnLen int64, pt []uint8, ptLen int64) []uint8 {
+	return core.qsoEpochProtect1rttInto(pkt, k, pn, pnOff, pnLen, pt, ptLen)
+}
+
+// Zero-allocation 1-RTT packet unprotection (HP removal + PN recovery + AEAD open); nil on auth failure.
+// !unique: dst: !u8-vec
+// &borrow: pkt: &u8-vec
+func acrQuicSansioEpochUnprotect1rttInto(dst []uint8, k core.Qso1rttkeys, largestPn int64, pnOff int64, pkt []uint8, pktLen int64) *[]uint8 {
+	return core.qsoEpochUnprotect1rttInto(dst, k, largestPn, pnOff, pkt, pktLen)
+}
+
+// Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+// !unique: dst: !u8-vec, -> !u8-vec
+// &borrow: pkt: &u8-vec
+func acrQuicSansioEpochUnprotect1rttIntoBang(dst []uint8, k core.Qso1rttkeys, largestPn int64, pnOff int64, pkt []uint8, pktLen int64) []uint8 {
+	return core.qsoEpochUnprotect1rttIntoBang(dst, k, largestPn, pnOff, pkt, pktLen)
 }
 
 // Deterministically wipe every SecretSlot in Qso1RttKeys k.

@@ -1765,7 +1765,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         "u8-vec-blit-2d",
         "u8-vec-macc-u8",
         "u8-vec-resample-h",
-        "u8-vec-resample-v16"
+        "u8-vec-resample-v16",
+        "secret-slot-quic-1rtt-seal-into"
       ))) ||
     (al_equal(argc, int64_t{7}) &&
       al_truthy(xa_str_in(
@@ -1774,6 +1775,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         "u8-vec-interleave",
         "secret-slot-aead-seal-into",
         "secret-slot-aead-open-into",
+        "secret-slot-quic-1rtt-open-into",
         "i32-vec-argon2-fill-block",
         "i64-vec-jpeg-fdct8x8"
       ))) ||
@@ -1843,6 +1845,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       "i64-vec-jpeg-fdct8x8",
       "secret-slot-aead-seal-into",
       "secret-slot-aead-open-into",
+      "secret-slot-quic-1rtt-seal-into",
+      "secret-slot-quic-1rtt-open-into",
       "i32-vec-argon2-fill-block"
     )) &&
     al_is_sym(targ) &&

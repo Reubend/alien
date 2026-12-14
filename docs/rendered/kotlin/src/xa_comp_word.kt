@@ -164,6 +164,12 @@ fun xaWordBuiltinInfo(name: Any?): Any? {
         name == "secret-slot-tls13-open" -> {
             return listOf(4L, "rt_b_secret_slot_tls13_open", "rt_clo_secret_slot_tls13_open")
         }
+        name == "secret-slot-quic-1rtt-seal-into" -> {
+            return listOf(8L, "rt_b_secret_slot_quic_1rtt_seal_into", "rt_clo_secret_slot_quic_1rtt_seal_into")
+        }
+        name == "secret-slot-quic-1rtt-open-into" -> {
+            return listOf(7L, "rt_b_secret_slot_quic_1rtt_open_into", "rt_clo_secret_slot_quic_1rtt_open_into")
+        }
         name == "secret-slot-hmac-into" -> {
             return listOf(3L, "rt_b_secret_slot_hmac_into", "rt_clo_secret_slot_hmac_into")
         }
@@ -559,6 +565,12 @@ fun xaWordRetType(hn: Any?, argc: Any?): Any? {
         (argc == 7L && hn == "secret-slot-aead-open-into") -> {
             return "opt:u8-vec"
         }
+        (argc == 8L && hn == "secret-slot-quic-1rtt-seal-into") -> {
+            return "u8-vec"
+        }
+        (argc == 7L && hn == "secret-slot-quic-1rtt-open-into") -> {
+            return "opt:u8-vec"
+        }
         (argc == 7L && hn == "i32-vec-argon2-fill-block") -> {
             return "i32-vec"
         }
@@ -739,6 +751,32 @@ fun xaWordArgType(hn: Any?, argc: Any?, idx: Any?): Any? {
                 }
                 (idx == 3L || idx == 4L) -> {
                     return "str"
+                }
+                else -> {
+                    return 1L
+                }
+            }
+        }
+        (argc == 8L && hn == "secret-slot-quic-1rtt-seal-into") -> {
+            when {
+                (idx == 0L || idx == 6L) -> {
+                    return "u8-vec"
+                }
+                idx == 3L -> {
+                    return "int"
+                }
+                else -> {
+                    return 1L
+                }
+            }
+        }
+        (argc == 7L && hn == "secret-slot-quic-1rtt-open-into") -> {
+            when {
+                (idx == 0L || idx == 5L) -> {
+                    return "u8-vec"
+                }
+                idx == 3L -> {
+                    return "int"
                 }
                 else -> {
                     return 1L
@@ -1042,6 +1080,8 @@ fun xaWordRtKind(rtn: Any?): Any? {
             "rt_fbip_u8_vec_fill",
             "rt_b_secret_slot_aead_seal_into",
             "rt_fbip_secret_slot_aead_seal_into",
+            "rt_b_secret_slot_quic_1rtt_seal_into",
+            "rt_fbip_secret_slot_quic_1rtt_seal_into",
             "rt_b_u8_vec_byte_op",
             "rt_fbip_u8_vec_byte_op",
             "rt_b_u8_vec_lut256",
@@ -1394,6 +1434,8 @@ fun xaWordRtArity7P(rtn: Any?): Any? {
         "rt_fbip_u8_vec_deinterleave",
         "rt_b_u8_vec_interleave",
         "rt_fbip_u8_vec_interleave",
+        "rt_b_secret_slot_quic_1rtt_open_into",
+        "rt_fbip_secret_slot_quic_1rtt_open_into",
         "rt_b_i32_vec_argon2_fill_block",
         "rt_fbip_i32_vec_argon2_fill_block",
         "rt_b_i64_vec_jpeg_fdct8x8",
@@ -1412,7 +1454,9 @@ fun xaWordRtArity8P(rtn: Any?): Any? {
         "rt_b_u8_vec_resample_h",
         "rt_fbip_u8_vec_resample_h",
         "rt_b_u8_vec_resample_v16",
-        "rt_fbip_u8_vec_resample_v16"
+        "rt_fbip_u8_vec_resample_v16",
+        "rt_b_secret_slot_quic_1rtt_seal_into",
+        "rt_fbip_secret_slot_quic_1rtt_seal_into"
     )
 }
 

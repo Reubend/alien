@@ -1096,12 +1096,14 @@ func xaAirLRoUpdIdx(bn any, argc any) any {
 			(alEqual(bn, "u8-vec-blit-2d") ||
 				alEqual(bn, "u8-vec-macc-u8") ||
 				alEqual(bn, "u8-vec-resample-h") ||
-				alEqual(bn, "u8-vec-resample-v16"))) ||
+				alEqual(bn, "u8-vec-resample-v16") ||
+				alEqual(bn, "secret-slot-quic-1rtt-seal-into"))) ||
 		((argc == 7) &&
 			(alEqual(bn, "u8-vec-deinterleave") ||
 				alEqual(bn, "u8-vec-interleave") ||
 				alEqual(bn, "secret-slot-aead-seal-into") ||
 				alEqual(bn, "secret-slot-aead-open-into") ||
+				alEqual(bn, "secret-slot-quic-1rtt-open-into") ||
 				alEqual(bn, "i32-vec-argon2-fill-block") ||
 				alEqual(bn, "i64-vec-jpeg-fdct8x8"))) ||
 		((argc == 6) && (alEqual(bn, "u8-vec-lut256") || alEqual(bn, "u8-vec-swizzle4"))) ||
@@ -1147,7 +1149,9 @@ func xaAirLRoUpdBase(bn any) any {
 		alEqual(bn, "u8-vec-png-unfilter-row") ||
 		alEqual(bn, "u8-vec-vp8-lpf") ||
 		alEqual(bn, "secret-slot-aead-seal-into") ||
-		alEqual(bn, "secret-slot-aead-open-into")) {
+		alEqual(bn, "secret-slot-aead-open-into") ||
+		alEqual(bn, "secret-slot-quic-1rtt-seal-into") ||
+		alEqual(bn, "secret-slot-quic-1rtt-open-into")) {
 		return "u8-vec"
 	} else if (alEqual(bn, "i64-vec-ntt") ||
 		alEqual(bn, "i64-vec-pqmul") ||

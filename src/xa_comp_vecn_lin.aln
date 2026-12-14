@@ -684,6 +684,7 @@
          (equal rtn "rt_b_u8_vec_copy") (equal rtn "rt_fbip_u8_vec_copy")
          (equal rtn "rt_b_u8_vec_fill") (equal rtn "rt_fbip_u8_vec_fill")
          (equal rtn "rt_b_secret_slot_aead_seal_into") (equal rtn "rt_fbip_secret_slot_aead_seal_into")
+         (equal rtn "rt_b_secret_slot_quic_1rtt_seal_into") (equal rtn "rt_fbip_secret_slot_quic_1rtt_seal_into")
          (equal rtn "rt_b_u8_vec_lut256") (equal rtn "rt_fbip_u8_vec_lut256")
          (equal rtn "rt_b_u8_vec_swizzle4") (equal rtn "rt_fbip_u8_vec_swizzle4")
          (equal rtn "rt_b_u8_vec_deinterleave") (equal rtn "rt_fbip_u8_vec_deinterleave")

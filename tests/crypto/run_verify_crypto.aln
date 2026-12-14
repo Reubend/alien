@@ -363,6 +363,9 @@
        (step g (cat f " (live OpenSSL 3.5+ libssl interop)") (list runner "--lib-dir" "lib" f) "TLS_SANSIO_OPENSSL_INTEROP_PASSED"))
       ((equal name "secret_slot_mt_lib_test.aln")
        (step g (cat f " (MT SecretSlot + --lib AEAD parity)") (list runner "--lib-dir" "lib" f) "SECRET_SLOT_MT_LIB_PASSED"))
+      ((equal name "quic_1rtt_zc_test.aln")
+       (step g (cat f " (zero-alloc QUIC 1-RTT vectors, GC stats, AArch64 & OpenSSL parity)")
+             (list runner "--lib-dir" "lib" f) "PASS quic_1rtt_zc_test"))
       ((s/starts-with (sh/read-file-or f "") "#!")
        (step g (cat f " (alien-run)") (list runner "--lib-dir" "lib" f) ""))
       (t

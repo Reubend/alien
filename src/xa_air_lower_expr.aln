@@ -562,8 +562,8 @@
     ((and (fx= argc 4) (equal bn "ext-bytes-f32-beam-search")) 3)
     ((and (fx= argc 9) (equal bn "u8-vec-png-unfilter-row")) 2)
     ((or (and (fx= argc 8) (equal bn "u8-vec-byte-op")) (and (fx= argc 6) (or (equal bn "i32-vec-vp8l-xform") (equal bn "u8-vec-vp8-lpf")))) 1)
-    ((or (and (fx= argc 8) (or (equal bn "u8-vec-blit-2d") (equal bn "u8-vec-macc-u8") (equal bn "u8-vec-resample-h") (equal bn "u8-vec-resample-v16")))
-         (and (fx= argc 7) (or (equal bn "u8-vec-deinterleave") (equal bn "u8-vec-interleave") (equal bn "secret-slot-aead-seal-into") (equal bn "secret-slot-aead-open-into") (equal bn "i32-vec-argon2-fill-block") (equal bn "i64-vec-jpeg-fdct8x8")))
+    ((or (and (fx= argc 8) (or (equal bn "u8-vec-blit-2d") (equal bn "u8-vec-macc-u8") (equal bn "u8-vec-resample-h") (equal bn "u8-vec-resample-v16") (equal bn "secret-slot-quic-1rtt-seal-into")))
+         (and (fx= argc 7) (or (equal bn "u8-vec-deinterleave") (equal bn "u8-vec-interleave") (equal bn "secret-slot-aead-seal-into") (equal bn "secret-slot-aead-open-into") (equal bn "secret-slot-quic-1rtt-open-into") (equal bn "i32-vec-argon2-fill-block") (equal bn "i64-vec-jpeg-fdct8x8")))
          (and (fx= argc 6) (or (equal bn "u8-vec-lut256") (equal bn "u8-vec-swizzle4")))
          (and (fx= argc 5) (or (equal bn "u8-vec-copy") (equal bn "i32-vec-jpeg-idct8x8")))) 0)
     ((and (fx= argc 7) (equal bn "f32-vec-dot-rows")) 6)
@@ -587,7 +587,7 @@
 (def xa-air-l-ro-upd-base (bn)
   (cond
     ((or (equal bn "f32-vec-rng-select") (equal bn "u8-vec-resample-h") (equal bn "i32-vec-argon2-fill-block") (equal bn "i32-vec-vp8l-xform") (equal bn "i32-vec-jpeg-idct8x8")) "i32-vec")
-    ((or (equal bn "u8-vec-blit-2d") (equal bn "u8-vec-copy") (equal bn "u8-vec-byte-op") (equal bn "u8-vec-lut256") (equal bn "u8-vec-swizzle4") (equal bn "u8-vec-deinterleave") (equal bn "u8-vec-interleave") (equal bn "u8-vec-macc-u8") (equal bn "u8-vec-resample-v16") (equal bn "u8-vec-png-unfilter-row") (equal bn "u8-vec-vp8-lpf") (equal bn "secret-slot-aead-seal-into") (equal bn "secret-slot-aead-open-into")) "u8-vec")
+    ((or (equal bn "u8-vec-blit-2d") (equal bn "u8-vec-copy") (equal bn "u8-vec-byte-op") (equal bn "u8-vec-lut256") (equal bn "u8-vec-swizzle4") (equal bn "u8-vec-deinterleave") (equal bn "u8-vec-interleave") (equal bn "u8-vec-macc-u8") (equal bn "u8-vec-resample-v16") (equal bn "u8-vec-png-unfilter-row") (equal bn "u8-vec-vp8-lpf") (equal bn "secret-slot-aead-seal-into") (equal bn "secret-slot-aead-open-into") (equal bn "secret-slot-quic-1rtt-seal-into") (equal bn "secret-slot-quic-1rtt-open-into")) "u8-vec")
     ((or (equal bn "i64-vec-ntt") (equal bn "i64-vec-pqmul") (equal bn "i64-vec-ecc") (equal bn "i64-vec-jpeg-fdct8x8")) "i64-vec")
     (t "f64-vec")))
 

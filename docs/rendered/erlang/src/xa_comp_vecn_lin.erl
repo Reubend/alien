@@ -1212,6 +1212,8 @@ xa_vlin_sv_set_subtag(Rtn) ->
                         (Rtn =:= "rt_fbip_u8_vec_fill") orelse
                         (Rtn =:= "rt_b_secret_slot_aead_seal_into") orelse
                         (Rtn =:= "rt_fbip_secret_slot_aead_seal_into") orelse
+                        (Rtn =:= "rt_b_secret_slot_quic_1rtt_seal_into") orelse
+                        (Rtn =:= "rt_fbip_secret_slot_quic_1rtt_seal_into") orelse
                         (Rtn =:= "rt_b_u8_vec_lut256") orelse
                         (Rtn =:= "rt_fbip_u8_vec_lut256") orelse
                         (Rtn =:= "rt_b_u8_vec_swizzle4") orelse

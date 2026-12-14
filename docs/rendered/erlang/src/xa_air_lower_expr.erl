@@ -959,12 +959,14 @@ xa_air_l_ro_upd_idx(Bn, Argc) ->
                                 ((Bn =:= "u8-vec-blit-2d") orelse
                                     (Bn =:= "u8-vec-macc-u8") orelse
                                     (Bn =:= "u8-vec-resample-h") orelse
-                                    (Bn =:= "u8-vec-resample-v16"))) orelse
+                                    (Bn =:= "u8-vec-resample-v16") orelse
+                                    (Bn =:= "secret-slot-quic-1rtt-seal-into"))) orelse
                             ((Argc =:= 7) andalso
                                 ((Bn =:= "u8-vec-deinterleave") orelse
                                     (Bn =:= "u8-vec-interleave") orelse
                                     (Bn =:= "secret-slot-aead-seal-into") orelse
                                     (Bn =:= "secret-slot-aead-open-into") orelse
+                                    (Bn =:= "secret-slot-quic-1rtt-open-into") orelse
                                     (Bn =:= "i32-vec-argon2-fill-block") orelse
                                     (Bn =:= "i64-vec-jpeg-fdct8x8"))) orelse
                             ((Argc =:= 6) andalso ((Bn =:= "u8-vec-lut256") orelse (Bn =:= "u8-vec-swizzle4"))) orelse
@@ -1016,7 +1018,9 @@ xa_air_l_ro_upd_base(Bn) ->
             (Bn =:= "u8-vec-png-unfilter-row") orelse
             (Bn =:= "u8-vec-vp8-lpf") orelse
             (Bn =:= "secret-slot-aead-seal-into") orelse
-            (Bn =:= "secret-slot-aead-open-into")) of
+            (Bn =:= "secret-slot-aead-open-into") orelse
+            (Bn =:= "secret-slot-quic-1rtt-seal-into") orelse
+            (Bn =:= "secret-slot-quic-1rtt-open-into")) of
             true -> "u8-vec";
             false -> case ((Bn =:= "i64-vec-ntt") orelse
                 (Bn =:= "i64-vec-pqmul") orelse

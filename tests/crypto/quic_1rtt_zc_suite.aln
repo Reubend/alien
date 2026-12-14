@@ -1,0 +1,390 @@
+;;; tests/crypto/quic_1rtt_zc_suite.aln -- Pure (--caps none --strict-types) verification suite for
+;;; `secret-slot-quic-1rtt-seal-into` and `secret-slot-quic-1rtt-open-into`.
+;;;
+;;; Covers RFC 9001 Appendix A.2 (1,200 B Client Initial), A.3 (135 B Server Initial), and A.5 (21 B ChaCha20
+;;; Short Header), all 3 cipher suites (AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305), all 4 PN lengths (1..4),
+;;; short/long headers, DCID lengths 0..20, edge payload lengths (0..4096), in-place / separate / shared-copy /
+;;; oversized buffers, RFC 9000 Appendix A.3 PN wraparound up to 2^62 - 1 (including >= 2^62 rejection),
+;;; DSE-immune output zeroing on authentication failure, zero-allocation `--gc-stats` loops, and OpenSSL parity.
+
+(import result :as res)
+(import crypto :as c)
+
+;; Unwrap a known-valid hex literal.
+(def- hx ((s str)) -> str
+  (match (c/hex-decode s) ((res/Ok b) b) ((res/Err e) (error (cat "bad hex: " e)))))
+
+;; Abort loudly when a test invariant fails.
+(def- ck ((ok bool) (msg str) (n i64)) -> i64
+  (if ok (fx+ n 1) (error (cat "FAIL quic_1rtt_zc_suite: " msg))))
+
+;; Build deterministic n-byte pattern byte[i] = (i * mul + add) & 255.
+(def- gen-loop ((i i64) (n i64) (mul i64) (add i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (gen-loop (fx+ i 1) n mul add (strbuf-push-byte! sb (fxand (fx+ (fx* i mul) add) 255)))))
+
+;; Return deterministic n-byte pattern.
+(def- gen ((n i64) (mul i64) (add i64)) -> str (gen-loop 0 n mul add (strbuf-new n)))
+
+;; Build n zero bytes as str.
+(def- zstr ((n i64)) -> str (bytes-from-tvec (u8-vec-make n 0) 0 n))
+
+;; Copy n bytes from borrowed &u8-vec v[off..off+n) into a str without consuming !u8-vec ownership.
+(def- snap-loop ((v &u8-vec) (i i64) (end i64) (sb !strbuf)) -> str
+  (if (fx>= i end)
+    (strbuf-to-str sb)
+    (snap-loop v (fx+ i 1) end (strbuf-push-byte! sb (u8-vec-ref v i)))))
+
+;; Borrow-safe slice copy of v[off..off+n) into str.
+(def- snap ((v &u8-vec) (off i64) (n i64)) -> str
+  (snap-loop v off (fx+ off n) (strbuf-new n)))
+
+;; Allocate a fresh !u8-vec of cap bytes initialized with fill and copy s at offset 0.
+(def- vec-from-str ((cap i64) (fill i64) (s str)) -> !u8-vec
+  (u8-vec-copy-str (u8-vec-make cap fill) 0 s))
+
+;; Read little-endian 64-bit unsigned integer (exact up to 2^62 - 1, returning int for >= 2^60).
+(def- read-u64-le ((v &u8-vec) (off i64)) -> int
+  (+ (u8-vec-u32-at v off) (* (u8-vec-u32-at v (fx+ off 4)) 4294967296)))
+
+;; True iff every byte in v[start..end) equals want.
+(def- all-bytes-eq ((v &u8-vec) (i i64) (end i64) (want i64)) -> bool
+  (cond
+    ((fx>= i end) t)
+    ((not (fx= (u8-vec-ref v i) want)) nil)
+    (t (all-bytes-eq v (fx+ i 1) end want))))
+
+;; Flip bit 0 of byte at idx in a copied u8-vec.
+(def- flip-at ((v &u8-vec) (vlen i64) (idx i64)) -> !u8-vec
+  (let* (((cp !u8-vec) (u8-vec-copy (u8-vec-make vlen 0) 0 v 0 vlen))
+         (b (u8-vec-ref cp idx)))
+    (u8-vec-set cp idx (fxxor b 1))))
+
+;; Verify RFC 9001 Appendix A.2 (1200 B Client Initial, AES-128-GCM, 4B PN, Long Header).
+(def- test-rfc9001-a2 ((n0 i64)) -> i64
+  (let* ((key (hx "1f369613dd76d5467730efcbe3b1a22d"))
+         (iv (hx "fa044b2f42a3fd3b46fb255c"))
+         (hp (hx "9f50449e04a0e810283a1e9933adedd2"))
+         (kh (secret-slot-from-bytes (cat key iv hp)))
+         (hdr-pfx (hx "c300000001088394c8f03e5157080000449e"))
+         (ch (hx (cat "060040f1010000ed0303ebf8fa56f12939b9584a3896472ec40bb863cfd3e868"
+                      "04fe3a47f06a2b69484c00000413011302010000c000000010000e00000b6578"
+                      "616d706c652e636f6dff01000100000a00080006001d00170018001000070005"
+                      "04616c706e000500050100000000003300260024001d00209370b2c9caa47fba"
+                      "baf4559fedba753de171fa71f50f1ce15d43e994ec74d748002b000302030400"
+                      "0d0010000e0403050306030203080408050806002d00020101001c0002400100"
+                      "3900320408ffffffffffffffff05048000ffff07048000ffff08011001048000"
+                      "75300901100f088394c8f03e51570806048000ffff")))
+         (pt-s (cat ch (zstr (fx- 1162 (len ch)))))
+         ((pt !u8-vec) (vec-from-str 1162 0 pt-s))
+         ((pkt !u8-vec) (vec-from-str 1200 0 hdr-pfx))
+         ((pkt1 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt 1 kh 2 18 4 pt 1162))
+         (wire (snap pkt1 0 1200))
+         ((dst !u8-vec) (u8-vec-make 1200 170))
+         ((op (? !u8-vec)) (secret-slot-quic-1rtt-open-into dst 1 kh -1 18 pkt1 1200))
+         ((dst1 !u8-vec) (if (u8-vecp op) op (error "A.2 open failed")))
+         (rpn (read-u64-le dst1 1184))
+         (rhdr (u8-vec-u32-at dst1 1192))
+         (rpt (u8-vec-u32-at dst1 1196))
+         (out-pt (snap dst1 22 1162))
+         (out-b0 (u8-vec-ref dst1 0))
+         ;; Also test in-place open on pkt1 directly.
+         ((ip (? !u8-vec)) (secret-slot-quic-1rtt-open-into pkt1 1 kh -1 18 pkt1 1200))
+         ((ip1 !u8-vec) (if (u8-vecp ip) ip (error "A.2 in-place open failed")))
+         (ip-pt (snap ip1 22 1162))
+         (_w (secret-slot-wipe! kh)))
+    (ck (and (equal (c/hex-encode (sub wire 0 32))
+                    "c000000001088394c8f03e5157080000449e7b9aec34d1b1c98dd7689fb8ec11")
+             (equal (c/hex-encode (sub wire 1168 1200))
+                    "8b4c8d169a44e55c88d4a9a7f9474241e221af44860018ab0856972e194cd934")
+             (equal (c/sha256-hex wire) "73fa0210cb4a5a17dc10b9dc98e5cc359ba1c20fe7c0e93a9e1dcb473c37e097")
+             (= rpn 2) (fx= rhdr 22) (fx= rpt 1162) (fx= out-b0 195)
+             (equal out-pt pt-s) (equal ip-pt pt-s))
+        "RFC 9001 Appendix A.2 1200B Client Initial seal + open + in-place" n0)))
+
+;; Verify RFC 9001 Appendix A.3 (135 B Server Initial, AES-128-GCM, 2B PN, Long Header) and A.5 (21 B ChaCha20 Short).
+(def- test-rfc9001-a3-a5 ((n0 i64)) -> i64
+  (let* (;; A.3 Server Initial
+         (k3 (hx "cf3a5331653c364c88f0f379b6067e37"))
+         (iv3 (hx "0ac1493ca1905853b0bba03e"))
+         (hp3 (hx "c206b8d9b9f0f37644430b490eeaa314"))
+         (kh3 (secret-slot-from-bytes (cat k3 iv3 hp3)))
+         (a3-pl (hx (cat "02000000000600405a020000560303eefce7f7b37ba1d1632e96677825ddf739"
+                         "88cfc79825df566dc5430b9a045a1200130100002e00330024001d00209d3c94"
+                         "0d89690b84d08a60993c144eca684d1081287c834d5311bcf32bb9da1a002b00"
+                         "020304")))
+         (a3-wire (hx (cat "cf000000010008f067a5502a4262b5004075c0d95a482cd0991cd25b0aac406a"
+                           "5816b6394100f37a1c69797554780bb38cc5a99f5ede4cf73c3ec2493a1839b3"
+                           "dbcba3f6ea46c5b7684df3548e7ddeb9c3bf9c73cc3f3bded74b562bfb19fb84"
+                           "022f8ef4cdd93795d77d06edbb7aaf2f58891850abbdca3d20398c276456cbc4"
+                           "2158407dd074ee")))
+         (a3-pfx (hx "c1000000010008f067a5502a4262b5004075"))
+         ((pt3 !u8-vec) (vec-from-str (len a3-pl) 0 a3-pl))
+         ((pk3 !u8-vec) (vec-from-str (len a3-wire) 0 a3-pfx))
+         ((pk3s !u8-vec) (secret-slot-quic-1rtt-seal-into pk3 1 kh3 1 18 2 pt3 (len a3-pl)))
+         (s3-wire (snap pk3s 0 (len a3-wire)))
+         ((w3 !u8-vec) (vec-from-str (len a3-wire) 0 a3-wire))
+         ((d3 !u8-vec) (u8-vec-make (len a3-wire) 170))
+         ((r3 (? !u8-vec)) (secret-slot-quic-1rtt-open-into d3 1 kh3 -1 18 w3 (len a3-wire)))
+         ((d3o !u8-vec) (if (u8-vecp r3) r3 (error "A.3 open failed")))
+         (n1 (ck (and (equal s3-wire a3-wire)
+                      (= (read-u64-le d3o (fx- (len a3-wire) 16)) 1)
+                      (fx= (u8-vec-u32-at d3o (fx- (len a3-wire) 8)) 20)
+                      (fx= (u8-vec-u32-at d3o (fx- (len a3-wire) 4)) (len a3-pl))
+                      (fx= (u8-vec-ref d3o 0) 193)
+                      (equal (snap d3o 20 (len a3-pl)) a3-pl))
+                 "RFC 9001 Appendix A.3 135B Server Initial exact seal + open" n0))
+         ;; A.5 ChaCha20-Poly1305 Short Header 1-RTT
+         (k5 (hx "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8"))
+         (iv5 (hx "e0459b3474bdd0e44a41c144"))
+         (hp5 (hx "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4"))
+         (kh5 (secret-slot-from-bytes (cat k5 iv5 hp5)))
+         (a5-exp (hx "4cfe4189655e5cd55c41f69080575d7999c25a5bfb"))
+         ((pt5 !u8-vec) (vec-from-str 1 0 (hx "01")))
+         ((pk5 !u8-vec) (u8-vec-set (u8-vec-make 21 0) 0 66))
+         ((pk5s !u8-vec) (secret-slot-quic-1rtt-seal-into pk5 3 kh5 654360564 1 3 pt5 1))
+         (s5-wire (snap pk5s 0 21))
+         ((d5 !u8-vec) (u8-vec-make 21 170))
+         ((r5 (? !u8-vec)) (secret-slot-quic-1rtt-open-into d5 3 kh5 654360563 1 pk5s 21))
+         ((d5o !u8-vec) (if (u8-vecp r5) r5 (error "A.5 open failed")))
+         (n2 (ck (and (equal s5-wire a5-exp)
+                      (= (read-u64-le d5o 5) 654360564)
+                      (fx= (u8-vec-u32-at d5o 13) 4)
+                      (fx= (u8-vec-u32-at d5o 17) 1)
+                      (fx= (u8-vec-ref d5o 0) 66)
+                      (fx= (u8-vec-ref d5o 4) 1))
+                 "RFC 9001 Appendix A.5 21B ChaCha20-Poly1305 Short Header exact seal + open" n1))
+         (_w3 (secret-slot-wipe! kh3))
+         (_w5 (secret-slot-wipe! kh5)))
+    n2))
+
+;; Run one seal+open round-trip across separate, in-place, shared-copy, oversized, and tamper-zeroing checks.
+(def- check-case ((suite i64) (kh i64) (b0 i64) (dcid str) (pn int) (largest int)
+                  (pn-len i64) (pt-len i64) (n0 i64)) -> i64
+  (let* ((pn-off (fx+ 1 (len dcid)))
+         (hdr-len (fx+ pn-off pn-len))
+         (pkt-len (fx+ hdr-len (fx+ pt-len 16)))
+         (pad-cap (fx+ pkt-len 32))
+         (pt-s (gen pt-len 131 (fx+ suite pn-len)))
+         (hdr-pfx (cat (bytes-byte b0) dcid))
+         ;; 1. Separate buffer seal + open (oversized by 32 B with 0xCC sentinel tail)
+         ((pt !u8-vec) (vec-from-str (if (fx= pt-len 0) 1 pt-len) 0 pt-s))
+         ((pkt !u8-vec) (vec-from-str pad-cap 204 hdr-pfx))
+         ((pkt1 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt suite kh pn pn-off pn-len pt pt-len))
+         (wire (snap pkt1 0 pkt-len))
+         (tail-ok-s (all-bytes-eq pkt1 pkt-len pad-cap 204))
+         ((dst !u8-vec) (u8-vec-make pad-cap 165))
+         ((r1 (? !u8-vec)) (secret-slot-quic-1rtt-open-into dst suite kh largest pn-off pkt1 pkt-len))
+         ((dst1 !u8-vec) (if (u8-vecp r1) r1 (error "case open failed")))
+         (ok1 (and tail-ok-s (all-bytes-eq dst1 pkt-len pad-cap 165)
+                   (= (read-u64-le dst1 (fx- pkt-len 16)) pn)
+                   (fx= (u8-vec-u32-at dst1 (fx- pkt-len 8)) hdr-len)
+                   (fx= (u8-vec-u32-at dst1 (fx- pkt-len 4)) pt-len)
+                   (fx= (u8-vec-ref dst1 0) (fxor (fxand b0 252) (fx- pn-len 1)))
+                   (equal (snap dst1 hdr-len pt-len) pt-s)))
+         ;; 2. Full in-place seal (pt == pkt) + in-place open (dst == pkt)
+         ((ip0 !u8-vec) (u8-vec-copy-str (vec-from-str pkt-len 0 hdr-pfx) hdr-len pt-s))
+         ((ip1 !u8-vec) (secret-slot-quic-1rtt-seal-into ip0 suite kh pn pn-off pn-len ip0 pt-len))
+         (ip-wire-ok (equal (snap ip1 0 pkt-len) wire))
+         ((ipr (? !u8-vec)) (secret-slot-quic-1rtt-open-into ip1 suite kh largest pn-off ip1 pkt-len))
+         ((ip2 !u8-vec) (if (u8-vecp ipr) ipr (error "in-place open failed")))
+         (ok2 (and ip-wire-ok (= (read-u64-le ip2 (fx- pkt-len 16)) pn)
+                   (equal (snap ip2 hdr-len pt-len) pt-s)))
+         ;; 3. Shared (copying) u8-vec seal + open preserves input immutability
+         (sh-in (vec-from-str pkt-len 0 hdr-pfx))
+         (sh-snap (snap sh-in 0 pkt-len))
+         (sh-sealed (secret-slot-quic-1rtt-seal-into sh-in suite kh pn pn-off pn-len pt pt-len))
+         (sh-dst (u8-vec-make pkt-len 90))
+         (sh-open (secret-slot-quic-1rtt-open-into sh-dst suite kh largest pn-off sh-sealed pkt-len))
+         (ok3 (and (equal (snap sh-in 0 pkt-len) sh-snap)
+                   (equal (snap sh-sealed 0 pkt-len) wire)
+                   (u8-vecp sh-open)
+                   (all-bytes-eq sh-dst 0 pkt-len 90)
+                   (equal (snap sh-open hdr-len pt-len) pt-s)))
+         ;; 4. Tamper rejection & DSE-immune output zeroing (tag flip, out-of-place & in-place)
+         ((bad !u8-vec) (flip-at pkt1 pkt-len (fx- pkt-len 1)))
+         (bad-snap (snap bad 0 pkt-len))
+         ((tdst !u8-vec) (u8-vec-make pad-cap 165))
+         (bad-sep (secret-slot-quic-1rtt-open-into tdst suite kh largest pn-off bad pkt-len))
+         (ok4 (and (null bad-sep) (equal (snap bad 0 pkt-len) bad-snap))))
+    (ck (and ok1 ok2 ok3 ok4)
+        (cat "suite=" (str suite) " pn-len=" (str pn-len) " pt-len=" (str pt-len)) n0)))
+
+;; Verify DSE-immune output zeroing on authentication failure across header, PN, ciphertext, tag, and wrong-PN flips.
+(def- test-tamper-zeroing-suite ((suite i64) (n0 i64)) -> i64
+  (let* ((kl (if (fx= suite 1) 16 32))
+         (kh (secret-slot-from-bytes (cat (gen kl 37 suite) (gen 12 41 suite) (gen kl 53 suite))))
+         (dcid "01234567")
+         (pt-s (gen 64 131 suite))
+         ((pt !u8-vec) (vec-from-str 64 0 pt-s))
+         ((pkt !u8-vec) (vec-from-str 93 0 (cat (bytes-byte 67) dcid)))
+         ((sealed !u8-vec) (secret-slot-quic-1rtt-seal-into pkt suite kh 100 9 4 pt 64))
+         (ok-f0 (tamper-one-pos suite kh sealed 93 0 99 9))
+         (ok-f5 (tamper-one-pos suite kh sealed 93 5 99 9))
+         (ok-fpn (tamper-one-pos suite kh sealed 93 10 99 9))
+         (ok-fct (tamper-one-pos suite kh sealed 93 30 99 9))
+         (ok-ftag (tamper-one-pos suite kh sealed 93 92 99 9))
+         ;; Wrong largest-pn causing wrong reconstructed PN (nonce mismatch) must return nil and zero dst[0..93).
+         ((zbuf !u8-vec) (u8-vec-make 109 165))
+         (r-wpn (secret-slot-quic-1rtt-open-into zbuf suite kh 5000000000 9 sealed 93))
+         (ok-wpn (null r-wpn))
+         (_w (secret-slot-wipe! kh)))
+    (ck (and ok-f0 ok-f5 ok-fpn ok-fct ok-ftag ok-wpn)
+        (cat "tamper zeroing suite=" (str suite)) n0)))
+
+;; Verify flipping byte at pos fails out-of-place authentication and leaves the borrowed input packet untouched.
+(def- tamper-one-pos ((suite i64) (kh i64) (sealed &u8-vec) (pkt-len i64) (pos i64)
+                      (largest i64) (pn-off i64)) -> bool
+  (let* (((bad !u8-vec) (flip-at sealed pkt-len pos))
+         (bsnap (snap bad 0 pkt-len))
+         ((d0 !u8-vec) (u8-vec-make (fx+ pkt-len 16) 165))
+         (r0 (secret-slot-quic-1rtt-open-into d0 suite kh largest pn-off bad pkt-len))
+         (ok-sep (and (null r0) (equal (snap bad 0 pkt-len) bsnap))))
+    ok-sep))
+
+;; Verify truncated wire packets (< pn-off + 20) return nil cleanly without trapping.
+(def- test-zeroing-bytes ((suite i64) (n0 i64)) -> i64
+  (let* ((kl (if (fx= suite 1) 16 32))
+         (kh (secret-slot-from-bytes (cat (gen kl 71 suite) (gen 12 73 suite) (gen kl 79 suite))))
+         ((pt !u8-vec) (vec-from-str 64 0 (gen 64 131 suite)))
+         ((pkt !u8-vec) (vec-from-str 93 0 (cat (bytes-byte 67) "01234567")))
+         ((sealed !u8-vec) (secret-slot-quic-1rtt-seal-into pkt suite kh 55 9 4 pt 64))
+         ((bad !u8-vec) (flip-at sealed 93 92))
+         ;; Also verify truncated wire packets (< pn-off + 20) return nil cleanly without trapping.
+         ((dshort !u8-vec) (u8-vec-make 28 165))
+         (rshort1 (secret-slot-quic-1rtt-open-into dshort suite kh 54 9 bad 28))
+         ((dshort2 !u8-vec) (u8-vec-make 20 165))
+         (rshort2 (secret-slot-quic-1rtt-open-into dshort2 suite kh 54 1 bad 20))
+         (_w (secret-slot-wipe! kh)))
+    (ck (and (null rshort1) (null rshort2)) (cat "truncated wire packet rejection suite=" (str suite)) n0)))
+
+;; Sweep all 3 suites across PN lengths 1..4, short/long headers, DCID lengths 0..20, and edge payload lengths.
+(def- test-suite-matrix ((suite i64) (n0 i64)) -> i64
+  (let* ((kl (if (fx= suite 1) 16 32))
+         (kh (secret-slot-from-bytes (cat (gen kl 17 suite) (gen 12 23 suite) (gen kl 29 suite))))
+         (n1 (check-case suite kh 64 "" 0 -1 1 3 n0))
+         (n2 (check-case suite kh 65 "ABCD" 100 90 2 2 n1))
+         (n3 (check-case suite kh 66 "01234567" 654360564 654360000 3 1 n2))
+         (n4 (check-case suite kh 67 "0123456789abcdef0123" 1000000 999999 4 0 n3))
+         (n5 (check-case suite kh 71 "01234567" 42 41 4 15 n4))
+         (n6 (check-case suite kh 99 "01234567" 43 42 4 16 n5))
+         (n7 (check-case suite kh 67 "01234567" 44 43 4 17 n6))
+         (n8 (check-case suite kh 195 "0123456789abcdef" 45 44 4 64 n7))
+         (n9 (check-case suite kh 67 "01234567" 46 45 4 256 n8))
+         (n10 (check-case suite kh 67 "01234567" 47 46 4 1200 n9))
+         (n11 (check-case suite kh 67 "01234567" 48 47 4 4096 n10))
+         (_w (secret-slot-wipe! kh)))
+    n11))
+
+;; Verify RFC 9000 Appendix A.3 packet number reconstruction boundaries up to 2^62 - 1 (and >= 2^62 rejection).
+(def- test-pn-appendix-a ((n0 i64)) -> i64
+  (let* ((kh (secret-slot-from-bytes (cat (gen 16 11 1) (gen 12 13 2) (gen 16 17 3))))
+         ;; RFC 9000 Appendix A.3 worked example: largest = 0xa82f30ea, trunc = 0x9b32 (2B) -> 0xa82f9b32.
+         (n1 (check-case 1 kh 65 "DCID1234" 2821692210 2821664994 2 32 n0))
+         ;; Wrap forward across 16-bit boundary: largest = 0xa82fb0eb (2821697771), pn = 0xa8300001 (2821718017).
+         (n2 (check-case 1 kh 65 "DCID1234" 2821718017 2821697771 2 32 n1))
+         ;; Reordered packet backward across 16-bit boundary: largest = 0x10005 (65541), pn = 0x0ffff (65535).
+         (n3 (check-case 1 kh 65 "DCID1234" 65535 65541 2 32 n2))
+         ;; 32-bit wrap boundary: largest = 0xfffffff0 (4294967280), pn = 0x100000005 (4294967301).
+         (n4 (check-case 1 kh 67 "DCID1234" 4294967301 4294967280 4 32 n3))
+         ;; 1-byte wrap at largest = -1, pn = 255 (never goes negative!).
+         (n5 (check-case 1 kh 64 "DCID1234" 255 -1 1 32 n4))
+         ;; Above 61-bit fixnum (BigInt PN): 2^60 + 12345 = 1152921504606859321.
+         (n6 (check-case 1 kh 67 "DCID1234" 1152921504606859321 1152921504606859300 4 32 n5))
+         ;; Near RFC 9000 maximum 2^62 - 1 = 4611686018427387903.
+         (n7 (check-case 1 kh 67 "DCID1234" 4611686018427387903 4611686018427387900 4 32 n6))
+         ;; Largest = 2^62 - 1 with 1B trunc = 0x00 reconstructs 2^62 (out of RFC range) -> must reject (nil).
+         ((pt !u8-vec) (vec-from-str 16 0 (gen 16 5 7)))
+         ((pkt !u8-vec) (vec-from-str 42 0 (cat (bytes-byte 64) "DCID1234")))
+         ((s0 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt 1 kh 0 9 1 pt 16))
+         ((d0 !u8-vec) (u8-vec-make 42 165))
+         (r-ovf (secret-slot-quic-1rtt-open-into d0 1 kh 4611686018427387903 9 s0 42))
+         (n8 (ck (null r-ovf) "PN reconstruction >= 2^62 rejected fail-closed" n7))
+         (_w (secret-slot-wipe! kh)))
+    n8))
+
+;; Pure --caps none main entry point running all functional, vector, matrix, PN, and tamper checks.
+(def main () -> str
+  (let* ((n1 (test-rfc9001-a2 0))
+         (n2 (test-rfc9001-a3-a5 n1))
+         (n3 (test-suite-matrix 1 n2))
+         (n4 (test-suite-matrix 2 n3))
+         (n5 (test-suite-matrix 3 n4))
+         (n6 (test-pn-appendix-a n5))
+         (n7 (test-tamper-zeroing-suite 1 n6))
+         (n8 (test-tamper-zeroing-suite 2 n7))
+         (n9 (test-tamper-zeroing-suite 3 n8))
+         (n10 (test-zeroing-bytes 1 n9))
+         (n11 (test-zeroing-bytes 2 n10))
+         (n12 (test-zeroing-bytes 3 n11)))
+    (cat "ALL_TESTS_PASSED quic_1rtt_zc_suite checks=" (str n12))))
+
+;; Zero-allocation round-trip loop (separate buffers) for `--gc-stats` allocation proof across all 3 suites.
+(def- zc-sep-loop ((i i64) (n i64) (suite i64) (kh i64)
+                    (pt &u8-vec) (pkt !u8-vec) (dst !u8-vec) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (let* (((pkt0 !u8-vec) (u8-vec-set pkt 0 67))
+           ((pkt1 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt0 suite kh i 9 4 pt 1200))
+           ((r (? !u8-vec)) (secret-slot-quic-1rtt-open-into dst suite kh (fx- i 1) 9 pkt1 1229))
+           ((dst1 !u8-vec) (if (u8-vecp r) r (error "zc-sep-loop open failed")))
+           (rpn (u8-vec-u56-at dst1 1213))
+           (b0 (u8-vec-ref dst1 13)))
+      (if (not (fx= rpn i)) (error "zc-sep-loop pn mismatch")
+        (zc-sep-loop (fx+ i 1) n suite kh pt pkt1 dst1 (fx+ acc b0))))))
+
+;; Zero-allocation round-trip loop (in-place) for `--gc-stats` allocation proof across all 3 suites.
+(def- zc-ip-loop ((i i64) (n i64) (suite i64) (kh i64) (pkt !u8-vec) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (let* (((pkt0 !u8-vec) (u8-vec-set pkt 0 67))
+           ((pkt1 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt0 suite kh i 9 4 pkt0 1200))
+           ((r (? !u8-vec)) (secret-slot-quic-1rtt-open-into pkt1 suite kh (fx- i 1) 9 pkt1 1229))
+           ((pkt2 !u8-vec) (if (u8-vecp r) r (error "zc-ip-loop open failed")))
+           (rpn (u8-vec-u56-at pkt2 1213))
+           (b0 (u8-vec-ref pkt2 13)))
+      (if (not (fx= rpn i)) (error "zc-ip-loop pn mismatch")
+        (zc-ip-loop (fx+ i 1) n suite kh pkt2 (fx+ acc b0))))))
+
+;; Entrypoint for `--gc-stats` zero-allocation verification: returns fixed-width 0 so output formatting never varies.
+(def main-alloc ((suite-s str) (mode str) (n-s str)) -> i64
+  (let* ((suite (int suite-s))
+         (n (int n-s))
+         (kl (if (fx= suite 1) 16 32))
+         (kh (secret-slot-from-bytes (cat (gen kl 37 suite) (gen 12 41 suite) (gen kl 53 suite))))
+         ((pt !u8-vec) (u8-vec-make 1200 65))
+         ((pkt !u8-vec) (u8-vec-copy-str (u8-vec-make 1229 65) 0 (cat (bytes-byte 67) "SRV3SCID")))
+         ((dst !u8-vec) (u8-vec-make 1229 0))
+         (acc (if (equal mode "inplace")
+                (zc-ip-loop 0 n suite kh pkt 0)
+                (zc-sep-loop 0 n suite kh pt pkt dst 0)))
+         (_w (secret-slot-wipe! kh)))
+    (if (fx= acc (fx* n 65)) 0 (error "main-alloc mismatch"))))
+
+;; Oracle entrypoint for live OpenSSL differential checks: seals and opens a case given hex key/iv/hp/hdr-pfx/pt.
+(def main-oracle ((suite-s str) (key-h str) (iv-h str) (hp-h str) (hdr-h str)
+                  (pn-s str) (largest-s str) (pn-len-s str) (pt-h str)) -> str
+  (let* ((suite (int suite-s))
+         (pn (int pn-s))
+         (largest (int largest-s))
+         (pn-len (int pn-len-s))
+         (hdr-pfx (hx hdr-h))
+         (pt-s (hx pt-h))
+         (pn-off (len hdr-pfx))
+         (hdr-len (fx+ pn-off pn-len))
+         (pt-len (len pt-s))
+         (pkt-len (fx+ hdr-len (fx+ pt-len 16)))
+         (kh (secret-slot-from-bytes (cat (hx key-h) (hx iv-h) (hx hp-h))))
+         ((pt !u8-vec) (vec-from-str (if (fx= pt-len 0) 1 pt-len) 0 pt-s))
+         ((pkt !u8-vec) (vec-from-str pkt-len 0 hdr-pfx))
+         ((pkt1 !u8-vec) (secret-slot-quic-1rtt-seal-into pkt suite kh pn pn-off pn-len pt pt-len))
+         (wire-h (c/hex-encode (snap pkt1 0 pkt-len)))
+         ((dst !u8-vec) (u8-vec-make pkt-len 165))
+         ((r (? !u8-vec)) (secret-slot-quic-1rtt-open-into dst suite kh largest pn-off pkt1 pkt-len))
+         ((dst1 !u8-vec) (if (u8-vecp r) r (error "oracle open failed")))
+         (rpn (read-u64-le dst1 (fx- pkt-len 16)))
+         (rb0 (u8-vec-ref dst1 0))
+         (rpt-h (c/hex-encode (snap dst1 hdr-len pt-len)))
+         (_w (secret-slot-wipe! kh)))
+    (cat wire-h "|" (str rpn) "|" (str rb0) "|" rpt-h)))

@@ -887,7 +887,14 @@ pub fn xa_uq_ro_upd_idx(hn: Val, argc: Val) -> Val {
         ((argc == 6) && al_truthy(&(xa_str_in(hn, "i32-vec-vp8l-xform", "u8-vec-vp8-lpf"))))) {
         1
     } else if (((argc == 8) &&
-            al_truthy(&(xa_str_in(hn, "u8-vec-blit-2d", "u8-vec-macc-u8", "u8-vec-resample-h", "u8-vec-resample-v16")))) ||
+            al_truthy(&(xa_str_in(
+                hn,
+                "u8-vec-blit-2d",
+                "u8-vec-macc-u8",
+                "u8-vec-resample-h",
+                "u8-vec-resample-v16",
+                "secret-slot-quic-1rtt-seal-into"
+            )))) ||
         ((argc == 7) &&
             al_truthy(&(xa_str_in(
                 hn,
@@ -895,6 +902,7 @@ pub fn xa_uq_ro_upd_idx(hn: Val, argc: Val) -> Val {
                 "u8-vec-interleave",
                 "secret-slot-aead-seal-into",
                 "secret-slot-aead-open-into",
+                "secret-slot-quic-1rtt-open-into",
                 "i32-vec-argon2-fill-block",
                 "i64-vec-jpeg-fdct8x8"
             )))) ||
@@ -961,6 +969,8 @@ pub fn xa_uq_ro_upd_borrows(hn: Val, ro: Val, targ: Val, env: Val) -> Val {
             "i64-vec-jpeg-fdct8x8",
             "secret-slot-aead-seal-into",
             "secret-slot-aead-open-into",
+            "secret-slot-quic-1rtt-seal-into",
+            "secret-slot-quic-1rtt-open-into",
             "i32-vec-argon2-fill-block"
         ))) &&
         symbolp(targ) &&

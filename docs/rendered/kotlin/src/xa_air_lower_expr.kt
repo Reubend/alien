@@ -961,12 +961,14 @@ fun xaAirLRoUpdIdx(bn: Any?, argc: Any?): Any? {
                 (bn == "u8-vec-blit-2d" ||
                     bn == "u8-vec-macc-u8" ||
                     bn == "u8-vec-resample-h" ||
-                    bn == "u8-vec-resample-v16")) ||
+                    bn == "u8-vec-resample-v16" ||
+                    bn == "secret-slot-quic-1rtt-seal-into")) ||
             (argc == 7L &&
                 (bn == "u8-vec-deinterleave" ||
                     bn == "u8-vec-interleave" ||
                     bn == "secret-slot-aead-seal-into" ||
                     bn == "secret-slot-aead-open-into" ||
+                    bn == "secret-slot-quic-1rtt-open-into" ||
                     bn == "i32-vec-argon2-fill-block" ||
                     bn == "i64-vec-jpeg-fdct8x8")) ||
             (argc == 6L && (bn == "u8-vec-lut256" || bn == "u8-vec-swizzle4")) ||
@@ -1018,7 +1020,9 @@ fun xaAirLRoUpdBase(bn: Any?): Any? {
             bn == "u8-vec-png-unfilter-row" ||
             bn == "u8-vec-vp8-lpf" ||
             bn == "secret-slot-aead-seal-into" ||
-            bn == "secret-slot-aead-open-into") -> {
+            bn == "secret-slot-aead-open-into" ||
+            bn == "secret-slot-quic-1rtt-seal-into" ||
+            bn == "secret-slot-quic-1rtt-open-into") -> {
             return "u8-vec"
         }
         (bn == "i64-vec-ntt" ||

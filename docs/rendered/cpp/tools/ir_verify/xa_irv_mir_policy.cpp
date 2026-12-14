@@ -2395,7 +2395,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(nm, "rt_b_self")) {
         return int64_t{0};
       } else if (al_equal(nm, "rt_b_secret_slot_aead_seal_into") ||
-        al_equal(nm, "rt_b_secret_slot_aead_open_into")) {
+        al_equal(nm, "rt_b_secret_slot_aead_open_into") ||
+        al_equal(nm, "rt_b_secret_slot_quic_1rtt_seal_into") ||
+        al_equal(nm, "rt_b_secret_slot_quic_1rtt_open_into")) {
         return int64_t{6};
       } else if (al_equal(nm, "rt_b_secret_slot_aead_seal") ||
         al_equal(nm, "rt_b_secret_slot_aead_open") ||

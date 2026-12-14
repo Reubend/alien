@@ -1001,7 +1001,14 @@ func xaUqRoUpdIdx(_ hn: Any?, _ argc: Any?) -> Any? {
         (argc == 6 && (xaStrIn(hn, "i32-vec-vp8l-xform", "u8-vec-vp8-lpf")) != nil)) {
         return 1
     } else if ((argc == 8 &&
-            (xaStrIn(hn, "u8-vec-blit-2d", "u8-vec-macc-u8", "u8-vec-resample-h", "u8-vec-resample-v16")) != nil) ||
+            (xaStrIn(
+                hn,
+                "u8-vec-blit-2d",
+                "u8-vec-macc-u8",
+                "u8-vec-resample-h",
+                "u8-vec-resample-v16",
+                "secret-slot-quic-1rtt-seal-into"
+            )) != nil) ||
         (argc == 7 &&
             (xaStrIn(
                 hn,
@@ -1009,6 +1016,7 @@ func xaUqRoUpdIdx(_ hn: Any?, _ argc: Any?) -> Any? {
                 "u8-vec-interleave",
                 "secret-slot-aead-seal-into",
                 "secret-slot-aead-open-into",
+                "secret-slot-quic-1rtt-open-into",
                 "i32-vec-argon2-fill-block",
                 "i64-vec-jpeg-fdct8x8"
             )) != nil) ||
@@ -1075,6 +1083,8 @@ func xaUqRoUpdBorrows(_ hn: Any?, _ ro: Any?, _ targ: Any?, _ env: Any?) -> Any?
             "i64-vec-jpeg-fdct8x8",
             "secret-slot-aead-seal-into",
             "secret-slot-aead-open-into",
+            "secret-slot-quic-1rtt-seal-into",
+            "secret-slot-quic-1rtt-open-into",
             "i32-vec-argon2-fill-block"
         )) != nil &&
         symbolp(targ) &&
