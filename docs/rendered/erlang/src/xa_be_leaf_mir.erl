@@ -351,7 +351,8 @@ xa_be_x64_leaf_pre_ins_ex_p(Ins, FrameLo, FrameHi) ->
                     183,
                     191,
                     207,
-                    263
+                    263,
+                    266
                 ]
             ) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -753,7 +754,8 @@ xa_be_leaf_x64_touches_fp_sp_p(Ins) ->
                         141,
                         142,
                         183,
-                        207
+                        207,
+                        266
                     ]
                 )) of
                     true -> xa_be_leaf_x64_fp_sp_p(al_nth(1, Ins));
@@ -2324,7 +2326,8 @@ xa_be_x64_leaf_writes_p(Ins, R) ->
                                     207,
                                     245,
                                     246,
-                                    247
+                                    247,
+                                    266
                                 ]
                             )) of
                                 true -> (al_nth(1, Ins) =:= R);

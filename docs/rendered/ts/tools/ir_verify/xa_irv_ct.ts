@@ -1121,7 +1121,9 @@ export function xcbSoImm(r: unknown, a: unknown, k: unknown): unknown {
 
 /** Register-register / register-immediate ALU op result and flags source: (values av src). */
 export function xcbAlu(op: bigint, a: unknown, b: unknown): unknown {
-  if (((op === 23n) || (op === 11n))) {
+  if ((op === 266n)) {
+    return [xctAnd(xctAddsub(a, b, null), xctConst(4294967295n)), null];
+  } else if (((op === 23n) || (op === 11n))) {
     const r = xctAddsub(a, b, null);
     return [r, xcbArithSrc(r)];
   } else if (((op === 24n) || (op === 12n))) {
@@ -1153,7 +1155,10 @@ export function xcbStepAlu(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
     al_bool((op === 11n)) ||
     (
       al_bool((op === 12n)) ||
-      (al_bool((op === 31n)) || (al_bool((op === 32n)) || al_bool((op === 33n))))
+      (
+        al_bool((op === 31n)) ||
+        (al_bool((op === 32n)) || (al_bool((op === 33n)) || al_bool((op === 266n))))
+      )
     )
   );
   const s2 = nth(2n, ins);
@@ -3841,7 +3846,7 @@ export function xcbStep(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): u
     ((x: bigint): boolean => {
       return al_bool((x === op));
     }),
-    [11n, 12n, 23n, 24n, 25n, 26n, 27n, 31n, 32n, 33n, 37n]
+    [11n, 12n, 23n, 24n, 25n, 26n, 27n, 31n, 32n, 33n, 37n, 266n]
   ))) {
     return xcbStepAlu(c, st, ins, idx);
   } else if (((op === 34n) || (op === 35n) || (op === 36n))) {

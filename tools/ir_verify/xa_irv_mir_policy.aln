@@ -152,6 +152,11 @@
          (if (and (fx>= k 33) (fx<= k 63))
            (values (put ubnds d (xav-ubnd-pow2 (fx- 64 k))) (fxor um (xav-bitm d)))
            (xav-ubnd-del-reg ubnds um d))))
+      (140
+       (let ((d (xav-i2 ins)))
+         (if (and (not (fx= (fxand um (xav-bitm d)) 0)) (fx<= (get ubnds d) 1))
+           (values (put ubnds d 2) (fxor um (xav-bitm d)))
+           (xav-ubnd-del-reg ubnds um d))))
       (141
        (let ((d (xav-i1 ins)))
          (values (put ubnds d 256) (fxor um (xav-bitm d)))))

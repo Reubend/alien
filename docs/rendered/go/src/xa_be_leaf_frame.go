@@ -1038,6 +1038,7 @@ func xaBeX64LeafMirRegs(ins any, lm any, rmask any, win64P any, mo any) any {
 			64,
 			65,
 			66,
+			266,
 		},
 	)) {
 		return xaBeX64LeafRbits(
@@ -1875,6 +1876,7 @@ func xaBeLeafPromoStep(ins any, isa any, scratch any) any {
 					245,
 					246,
 					247,
+					266,
 				},
 			)) {
 				if alEqual(nth(1, ins), scratch) {

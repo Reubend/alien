@@ -988,7 +988,9 @@ func xcbSoImm(_ r: Any?, _ a: Any?, _ k: Any?) -> Any? {
 
 /// Register-register / register-immediate ALU op result and flags source: (values av src).
 func xcbAlu(_ op: Int64, _ a: Any?, _ b: Any?) -> Any? {
-    if (op == 23 || op == 11) {
+    if op == 266 {
+        return (xctAnd(xctAddsub(a, b, nil), xctConst(4294967295)), nil)
+    } else if (op == 23 || op == 11) {
         let r = xctAddsub(a, b, nil)
         return (r, xcbArithSrc(r))
     } else if (op == 24 || op == 12) {
@@ -1014,7 +1016,7 @@ func xcbStepAlu(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
     let op = nth(0, ins)
     let al = xavListLen(ins)
     let d = nth(1, ins)
-    let ri = (op == 11 || op == 12 || op == 31 || op == 32 || op == 33)
+    let ri = (op == 11 || op == 12 || op == 31 || op == 32 || op == 33 || op == 266)
     let s2 = nth(2, ins)
     if !(al == 3) {
         return (xctViol(c, xcbWhere(c, idx) + ": malformed ALU operand arity (fail closed)"), st, 3, nil)
@@ -3510,7 +3512,10 @@ func xcbStep(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
         return (c, st, 0, nil)
     } else if ((op == 11 || op == 12 || op == 31) && nth(1, ins) == 4) {
         return xcbStepRsp(c, st, ins, idx)
-    } else if (xavListAnyP({ (x: Int64) -> Bool in x == op }, [11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37])) != nil {
+    } else if (xavListAnyP(
+        { (x: Int64) -> Bool in x == op },
+        [11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37, 266]
+    )) != nil {
         return xcbStepAlu(c, st, ins, idx)
     } else if (op == 34 || op == 35 || op == 36) {
         return xcbStepShiftK(c, st, ins, idx)

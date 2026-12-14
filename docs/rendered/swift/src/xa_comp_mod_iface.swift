@@ -3289,7 +3289,7 @@ func xaLeanInstChecks(_ ins: Any?, _ va: Any?, _ tbl: Any?, _ acc: Any?) -> Any?
         return xaLeanPushBr8(8, nth(1, ins), va + 2, tbl, acc)
     case 9:
         return xaLeanPushBr(9, nth(1, ins), va + 5, tbl, acc)
-    case 10, 11, 12, 13, 31, 32, 33, 70:
+    case 10, 11, 12, 13, 31, 32, 33, 70, 266:
         return xaLeanPushAluimm(op, nth(1, ins), nth(2, ins), acc)
     case 15, 16:
         let a1 = xaLeanPushRegreg(op, nth(1, ins), nth(1, ins), acc)

@@ -1381,7 +1381,8 @@ func xaDwsX64DstLoc(_ ins: Any?) -> Any? {
             op == 135 ||
             op == 141 ||
             op == 145 ||
-            op == 148) {
+            op == 148 ||
+            op == 266) {
             return ("gpr", a1)
         } else {
             return nil

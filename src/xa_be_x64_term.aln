@@ -2396,8 +2396,8 @@
       (cond
         ((not (numberp op))
          (cons (cat "non-integer opcode at #" (str idx)) errs))
-        ((or (fx< op 0) (fx> op 265) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-         (cons (cat "opcode out of range 0..265 at #" (str idx)) errs))
+        ((or (fx< op 0) (fx> op 266) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+         (cons (cat "opcode out of range 0..266 at #" (str idx)) errs))
         ((fx= op 191)
          (if (or (null (cdr ins))
                  (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
@@ -2430,7 +2430,7 @@
          (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (numberp (nth 2 ins)))
            errs
            (cons (cat "invalid mov-ri operand at #" (str idx)) errs)))
-        ((or (fx= op 10) (fx= op 11) (fx= op 12) (fx= op 13) (fx= op 31) (fx= op 32) (fx= op 33))
+        ((or (fx= op 10) (fx= op 11) (fx= op 12) (fx= op 13) (fx= op 31) (fx= op 32) (fx= op 33) (fx= op 266))
          (if (and (xa-be-x64-chk-reg-p (nth 1 ins))
                   (numberp (nth 2 ins))
                   (xa-be-x64-i32-fits (nth 2 ins)))

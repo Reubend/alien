@@ -3915,8 +3915,8 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 265L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..265 at #" + idx.toString(), errs)
+            (op < 0L || op > 266L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..266 at #" + idx.toString(), errs)
             }
             op == 191L -> {
                 if (ins.second == null ||
@@ -3978,7 +3978,14 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
                     return Pair("invalid mov-ri operand at #" + idx.toString(), errs)
                 }
             }
-            (op == 10L || op == 11L || op == 12L || op == 13L || op == 31L || op == 32L || op == 33L) -> {
+            (op == 10L ||
+                op == 11L ||
+                op == 12L ||
+                op == 13L ||
+                op == 31L ||
+                op == 32L ||
+                op == 33L ||
+                op == 266L) -> {
                 if ((xaBeX64ChkRegP(nth(1L, ins))) != null &&
                     numberp(nth(2L, ins)) &&
                     (xaBeX64I32Fits(nth(2L, ins))) != null) {

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 221 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -193,6 +193,8 @@ function xaX64MirUnknownErr(op) {
 function xaOpIdA(op) {
   if (al_equal(op, "add-ri")) {
     return 11n;
+  } else if (al_equal(op, "add32-ri")) {
+    return 266n;
   } else if (al_equal(op, "add-rr")) {
     return 23n;
   } else if (al_equal(op, "and-ri")) {
@@ -2604,6 +2606,7 @@ function xaPeepFwdDst(x) {
     case 246n:
     case 247n:
     case 261n:
+    case 266n:
     {
       return nth(1n, x);
     }
@@ -2931,6 +2934,7 @@ function xaPeepOpModifiesRegP(ins, reg) {
     case 177n:
     case 260n:
     case 261n:
+    case 266n:
     {
       return al_bool((nth(1n, ins) === reg));
     }
@@ -2971,6 +2975,7 @@ function xaPeepEflagsSafeNextP(ins) {
       case 33n:
       case 59n:
       case 163n:
+      case 266n:
       {
         return true;
       }
@@ -4162,6 +4167,7 @@ function xaGcdRegpos(op) {
     case 235n:
     case 236n:
     case 260n:
+    case 266n:
     {
       return [1n];
     }
@@ -4714,6 +4720,7 @@ function xaGcdFwd(xs, i, gen, kill, evs, st) {
       case 183n:
       case 138n:
       case 207n:
+      case 266n:
       {
         if ((al_eq(head(tail(ins)), 5n) || (!(al_vec_ref(st, 5n) === null)))) {
           return xaGcdFwdGen(xs, i, gen, kill, evs, st);
@@ -5905,6 +5912,10 @@ function xaGasInstHigh(op, ins) {
     {
       return xaCat5("  bt ", xaRegName(nth(1n, ins)), ", ", xaRegName(nth(2n, ins)), "\n");
     }
+    case 266n:
+    {
+      return xaCat5("  add ", xaReg32Name(nth(1n, ins)), ", ", al_str(nth(2n, ins)), "\n");
+    }
     case 136n:
     {
       return xaCat5("  mov dword ptr ", xaGasMem(nth(1n, ins), nth(2n, ins)), ", ", xaReg32Name(nth(3n, ins)), "\n");
@@ -6688,5 +6699,41 @@ function xaEmitGas(codeinsts, datainsts, bsssize) {
   const dtxt = xaEmitGasLoop(xaNormInsts(datainsts), null);
   const btxt = xaCat3("\n.bss\n.p2align 3\nxa_bss_base:\n  .zero ", al_str(bsssize), "\n");
   return xaCat5(hdr, ctxt, dhdr, dtxt, btxt);
+}
+
+/** Size & raw byte encoding for 32-bit `add r32, imm` (`op 266`, sets 32-bit OF/ZF and zero-extends dst). */
+/** @param {bigint} dst @param {bigint} imm @returns {bigint} */
+function xaAdd32riSize(dst, imm) {
+  const hi = xaRegHi(dst);
+  if (al_truthy(xaI8Fits(imm))) {
+    return al_wrap((3n + hi));
+  } else if ((dst === 0n)) {
+    return 5n;
+  } else {
+    return al_wrap((6n + hi));
+  }
+}
+
+function xaEncAdd32riRaw(dst, imm, acc) {
+  const d = (
+    (numberp(dst) && (dst >= 0n) && (dst <= 15n))
+      ? dst
+      : (() => { throw new Error("add32-ri: reg out of range"); })()
+  );
+  const hi = xaRegHi(d);
+  const mrm = xaModrm(3n, 0n, xaRegLo(d));
+  if (al_truthy(xaI8Fits(imm))) {
+    if ((hi === 0n)) {
+      return cons(xaPk3(131n, mrm, imm), acc);
+    } else {
+      return cons(xaPk4(65n, 131n, mrm, imm), acc);
+    }
+  } else if ((d === 0n)) {
+    return cons(xaPk1U32(5n, xaChkI32(imm, "add32-ri")), acc);
+  } else if ((hi === 0n)) {
+    return cons(xaPk2U32(129n, mrm, xaChkI32(imm, "add32-ri")), acc);
+  } else {
+    return cons(xaPk3U32(65n, 129n, mrm, xaChkI32(imm, "add32-ri")), acc);
+  }
 }
 

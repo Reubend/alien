@@ -2766,6 +2766,7 @@ function xavCheckInstOperands(ins, fnName, idx, op, alen) {
     case 32n:
     case 33n:
     case 70n:
+    case 266n:
     {
       if (((alen === 3n) && al_truthy(xavRegOkP(xavI1(ins))) && al_truthy(xavI32OkP(xavI2(ins))))) {
         return null;

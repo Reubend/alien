@@ -1092,6 +1092,9 @@ fun xcbSoImm(r: Any?, a: Any?, k: Any?): Any? {
 // Register-register / register-immediate ALU op result and flags source: (values av src).
 fun xcbAlu(op: Long, a: Any?, b: Any?): Any? {
     when {
+        op == 266L -> {
+            return Pair(xctAnd(xctAddsub(a, b, null), xctConst(4294967295L)), null)
+        }
         (op == 23L || op == 11L) -> {
             val r = xctAddsub(a, b, null)
             return Pair(r, xcbArithSrc(r))
@@ -1124,7 +1127,7 @@ fun xcbStepAlu(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
     val op = nth(0L, ins)
     val al = xavListLen(ins)
     val d = nth(1L, ins)
-    val ri = (op == 11L || op == 12L || op == 31L || op == 32L || op == 33L)
+    val ri = (op == 11L || op == 12L || op == 31L || op == 32L || op == 33L || op == 266L)
     val s2 = nth(2L, ins)
     when {
         !(al == 3L) -> {
@@ -4365,7 +4368,7 @@ fun xcbStep(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         }
         (xavListAnyP(
             { x: Long -> x == op },
-            listOf(11L, 12L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 37L)
+            listOf(11L, 12L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 37L, 266L)
         )) != null -> {
             return xcbStepAlu(c, st, ins, idx)
         }

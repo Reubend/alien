@@ -426,7 +426,7 @@ def xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p):
             if al_truthy(xa_be_x64_leaf_reg_ok_p_win(nth(1, ins), win64_p))
             else None
         )
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [4, 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 57, 58, 61, 62, 67, 137, 183, 138, 207, 141])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [4, 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 57, 58, 61, 62, 67, 137, 183, 138, 207, 141, 266])):
         return xa_be_x64_leaf_reg_ok_p_win(nth(1, ins), win64_p)
     elif al_num_eq(op, 148):
         return (
@@ -496,7 +496,7 @@ def xa_be_x64_leaf_all_flags():
 # masked count of 0, any shift by cl, rotates' SF/ZF/PF) is not defined and may still hold its earlier value.
 def xa_be_x64_leaf_flags_def(ins):
     op = head(ins)
-    if al_truthy(xa_be_x64_leaf_in_p(op, [10, 11, 12, 13, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 61, 69, 91, 163])):
+    if al_truthy(xa_be_x64_leaf_in_p(op, [10, 11, 12, 13, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 61, 69, 91, 163, 266])):
         return xa_be_x64_leaf_all_flags()
     elif al_num_eq(op, 263):
         return ["cf", "of", "sf", "af", "pf"]
@@ -624,7 +624,8 @@ def xa_be_x64_leaf_flags_dead_p(xs, live, tails, seen):
         141,
         145,
         148,
-        163
+        163,
+        266
     ])):
         return xa_be_x64_leaf_flags_dead_p(tail(xs), xa_be_x64_leaf_minus(live, xa_be_x64_leaf_flags_def(head(xs)), None), tails, seen)
     else:
@@ -689,7 +690,7 @@ def xa_be_x64_leaf_reads_reg_p(ins, r):
         return xa_be_x64_leaf_in_p(r, tail(tail(ins)))
     elif al_truthy(xa_be_x64_leaf_in_p(op, [57, 58, 67])):
         return (al_equal(nth(1, ins), r) or al_equal(r, 1))
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141, 266])):
         return al_equal(nth(1, ins), r)
     elif al_truthy(xa_be_x64_leaf_in_p(op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189, 263])):
         return (al_equal(nth(1, ins), r) or al_equal(nth(2, ins), r))

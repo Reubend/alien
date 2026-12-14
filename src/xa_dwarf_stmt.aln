@@ -862,7 +862,7 @@
         ((or (fx= op 1) (fx= op 2) (fx= op 4) (fx= op 11) (fx= op 12) (fx= op 14) (fx= op 15) (fx= op 16)
              (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 31) (fx= op 32) (fx= op 33)
              (fx= op 34) (fx= op 35) (fx= op 36) (fx= op 37) (fx= op 38) (fx= op 56) (fx= op 61) (fx= op 62)
-             (fx= op 77) (fx= op 80) (fx= op 93) (fx= op 120) (fx= op 135) (fx= op 141) (fx= op 145) (fx= op 148))
+             (fx= op 77) (fx= op 80) (fx= op 93) (fx= op 120) (fx= op 135) (fx= op 141) (fx= op 145) (fx= op 148) (fx= op 266))
          (cons 'gpr a1))
         (t nil)))))
 

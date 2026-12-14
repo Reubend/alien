@@ -347,7 +347,8 @@ pub fn xa_be_x64_leaf_pre_ins_ex_p(ins: Val, frame_lo: Val, frame_hi: Val) -> Va
                     183,
                     191,
                     207,
-                    263
+                    263,
+                    266
                 ]
             ),
             || al_or(
@@ -751,7 +752,8 @@ pub fn xa_be_leaf_x64_touches_fp_sp_p(ins: Val) -> Val {
             141,
             142,
             183,
-            207
+            207,
+            266
         ]
     ))) {
         xa_be_leaf_x64_fp_sp_p(nth(1, ins))
@@ -2155,7 +2157,8 @@ pub fn xa_be_x64_leaf_writes_p(ins: Val, r: Val) -> Val {
             207,
             245,
             246,
-            247
+            247,
+            266
         ]
     ))) {
         (nth(1, ins) == r)

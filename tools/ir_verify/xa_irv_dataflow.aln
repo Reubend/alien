@@ -847,7 +847,7 @@
       ((4 15 16 70) (values 0 (xav-bitm (xav-i1 ins)) 0 0))
       (9 (values 0 0 0 0)) ;; handled specially in call transfer
       ((10 13) (values (xav-bitm (xav-i1 ins)) 0 0 0))
-      ((11 12 31 32 33 34 35 36 61 62 137 138 207 183)
+      ((11 12 31 32 33 34 35 36 61 62 137 138 207 183 266)
        (let ((b (xav-bitm (xav-i1 ins)))) (values b b 0 0)))
       ((17 71) (values (xav-bitm (xav-i2 ins)) 0 0 0))
       (18 (values (xav-bitm (xav-i1 ins)) 0 0 0))
@@ -1141,7 +1141,7 @@
   (let ((op (car ins)))
     (case op
       ;; Unconditional raw producers -> 2 ('raw)
-      ((38 40 42 56 69 78 189 80 84 93 120 132 135 137 138 207 139 177 183 235 236 245 246 247 260 261)
+      ((38 40 42 56 69 78 189 80 84 93 120 132 135 137 138 207 139 177 183 235 236 245 246 247 260 261 266)
        (let ((d (xav-i1 ins)))
          (values (xav-vk-set vk d 2) rslots (xav-nfx-clr nfx d))))
       (53
@@ -1668,7 +1668,7 @@
 ;; True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 (def- xav-slot-eq-pure-op-p ((op i64)) -> bool
   (case op
-    ((0 1 2 4 5 6 7 8 10 11 12 13 14 15 16 21 22 23 24 25 26 27 28 263 29 31 32 33 34 35 36 37
+    ((0 1 2 4 5 6 7 8 10 11 12 13 14 15 16 21 22 23 24 25 26 27 28 263 266 29 31 32 33 34 35 36 37
       38 40 42 44 50 51 52 56 57 58 60 61 62 63 64 65 66 67 68 69 70 71 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90
       91 92 93 94 95 97 99 100 101 102 114 116 117 118 119 120 135 139 140 141
       143 145 148 150 152 153 154 155 156 157 163 168 169 170 179 180 181 183 184 185 186
@@ -2130,6 +2130,15 @@
                ((not (and (fx= (car ins2) 140) (stringp (nth 1 ins2)) (equal (nth 2 ins2) r))) (values -1 "" nil))
                ((equal cc0 (nth 1 ins2)) (values r "ne" nil))
                ((equal cc0 (xav-cc-neg (nth 1 ins2))) (values r "e" nil))
+               (t (values -1 "" nil)))))
+          ((and (fx= op1 140) (stringp (nth 1 ins1)) (numberp (nth 2 ins1)) (fx>= (fx- k 2) s))
+           (let ((ins2 (at imap (fx- k 1))) (ins3 (at imap (fx- k 2))) (r (nth 2 ins1)))
+             (cond
+               ((not (and (or (fx= (car ins2) 10) (fx= (car ins2) 22))
+                          (fx= (car ins3) 163) (equal (nth 1 ins3) r) (equal (nth 2 ins3) r)))
+                (values -1 "" nil))
+               ((equal cc0 (nth 1 ins1)) (values r "ne" nil))
+               ((equal cc0 (xav-cc-neg (nth 1 ins1))) (values r "e" nil))
                (t (values -1 "" nil)))))
           (t (values -1 "" nil)))))))
 

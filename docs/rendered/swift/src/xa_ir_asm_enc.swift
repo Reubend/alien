@@ -109,6 +109,8 @@ func xaInstSize(_ ins: Any?, _ pos: Any?) -> Any? {
         return 5
     case 10, 11, 12, 31, 32, 33:
         return xaAluriSize(nth(1, ins), nth(2, ins))
+    case 266:
+        return xaAdd32riSize(nth(1, ins), nth(2, ins))
     case 13:
         return xaTestriSize(nth(1, ins), nth(2, ins))
     case 15, 16, 17:
@@ -860,6 +862,8 @@ private func xaEncInstRawHigh(_ ins: Any?, _ vaddr: Any?, _ lbls: Any?, _ acc: A
         let b = nth(1, ins)
         let k = nth(2, ins)
         return (xaPk4(xaRex(1, xaRegHi(k), 0, xaRegHi(b)), 15, 163, xaModrm(3, xaRegLo(k), xaRegLo(b))), acc)
+    case 266:
+        return xaEncAdd32riRaw(nth(1, ins), nth(2, ins), acc)
     case 136:
         return xaEncMemop32Raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)
     case 137:
@@ -2926,9 +2930,9 @@ private func xaStreamPass1AlignCursor(_ insts: Any?, _ pos: Any?, _ origin: Any?
             )
         case 9:
             return xaStreamPass1AlignCursor(rest, pos + 5, origin, evts, meta)
-        case 10, 11, 12, 31, 32, 33:
+        case 10, 11, 12, 31, 32, 33, 266:
             let args = ins.1
-            let sz = xaAluriSize(args.0, cadr(args))
+            let sz = (op == 266 ? xaAdd32riSize(args.0, cadr(args)) : xaAluriSize(args.0, cadr(args)))
             return xaStreamPass1AlignCursor(rest, pos + sz, origin, evts, meta)
         case 13:
             let t1 = ins.1
@@ -3416,17 +3420,17 @@ func xaStreamFnPass2Loop(_ insts: Any?, _ va: Any?, _ gtbl: Any?, _ ltbl: Any?, 
                 brflags,
                 xaStreamEncRel5(232, lbl, va, (numberp(lbl) ? ltbl : gtbl), acc)
             )
-        case 10, 11, 12, 31, 32, 33:
+        case 10, 11, 12, 31, 32, 33, 266:
             let args = ins.1
             let dst = args.0
             let imm = cadr(args)
             return xaStreamFnPass2Loop(
                 rest,
-                va + xaAluriSize(dst, imm),
+                va + ((op == 266 ? xaAdd32riSize(dst, imm) : xaAluriSize(dst, imm))),
                 gtbl,
                 ltbl,
                 brflags,
-                xaEncAluriRaw(op, dst, imm, acc)
+                (op == 266 ? xaEncAdd32riRaw(dst, imm, acc) : xaEncAluriRaw(op, dst, imm, acc))
             )
         case 13:
             let t1 = ins.1
@@ -4790,7 +4794,7 @@ func xaObjX64UnwPreOkP(_ ins: Any?) -> Any? {
     switch op {
     case 19:
         return nil
-    case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 238, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 145, 148, 163, 183, 260, 261:
+    case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 238, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 145, 148, 163, 183, 260, 261, 266:
         let d = nth(1, ins)
         return !(d == 4 || d == 5)
     case 76:

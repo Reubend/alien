@@ -4368,12 +4368,12 @@ xa_be_x64_chk_one_inst(Ins, Idx, Errs) ->
             case (not is_number(Op)) of
                 true -> al_cons(("non-integer opcode at #" ++ al_str(Idx)), Errs);
                 false -> case ((Op < 0) orelse
-                    (Op > 265) orelse
+                    (Op > 266) orelse
                     (Op =:= 146) orelse
                     (Op =:= 147) orelse
                     (Op =:= 149) orelse
                     (Op =:= 182)) of
-                    true -> al_cons(("opcode out of range 0..265 at #" ++ al_str(Idx)), Errs);
+                    true -> al_cons(("opcode out of range 0..266 at #" ++ al_str(Idx)), Errs);
                     false -> case (Op =:= 191) of
                         true -> case (al_null(al_cdr(Ins)) orelse
                             (al_null(al_cdr(al_cdr(Ins))) andalso
@@ -4426,7 +4426,8 @@ xa_be_x64_chk_one_inst(Ins, Idx, Errs) ->
                                                     (Op =:= 13) orelse
                                                     (Op =:= 31) orelse
                                                     (Op =:= 32) orelse
-                                                    (Op =:= 33)) of
+                                                    (Op =:= 33) orelse
+                                                    (Op =:= 266)) of
                                                     true -> case (al_truthy(xa_be_x64_chk_reg_p(al_nth(1, Ins))) andalso
                                                         is_number(al_nth(2, Ins)) andalso
                                                         al_truthy(xa_be_x64_i32_fits(al_nth(2, Ins)))) of

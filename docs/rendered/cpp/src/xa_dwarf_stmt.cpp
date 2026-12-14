@@ -2193,7 +2193,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       (op == int64_t{135}) ||
       (op == int64_t{141}) ||
       (op == int64_t{145}) ||
-      (op == int64_t{148})) {
+      (op == int64_t{148}) ||
+      (op == int64_t{266})) {
       return al_cons(al_sym("gpr"), a1);
     } else {
       return nullptr;

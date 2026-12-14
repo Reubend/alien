@@ -66,7 +66,7 @@ pub fn xa_be_x64_lv_call_use_mask(tgt: Val, call_arity_m: Val) -> Val {
             (tgt == "rt_sandbox_fuel_err") ||
             (tgt == "rt_sb_stack_err") ||
             (tgt == "rt_err_catch_depth")) {
-            13360
+            12336
         } else if (tgt == "rt_fatal_str") {
             13488
         } else if al_truthy(&(xa_be_x64_rt_variadic_p(tgt))) {
@@ -123,7 +123,7 @@ pub fn xa_be_x64_lv_step(ins: Val, live: Val, lbl_to_bid: Val, live_in_m: Val, c
             let tgt = nth(2, ins);
             let tbid = lbl_to_bid.get(tgt);
             let t_raw = (if tbid.is_none() { None } else { xa_be_x64_lv_get(live_in_m, tbid) });
-            let t_in = (if (!tbid.is_none()) { (if t_raw.is_none() { 0 } else { t_raw }) } else { (if (tgt == "rt_sb_stack_err") { 13360 } else { 65535 }) });
+            let t_in = (if (!tbid.is_none()) { (if t_raw.is_none() { 0 } else { t_raw }) } else { (if (tgt == "rt_sb_stack_err") { 12336 } else { 65535 }) });
             (live | (65536 | t_in))
         }
         7 | 8 => {
@@ -172,7 +172,7 @@ pub fn xa_be_x64_lv_step(ins: Val, live: Val, lbl_to_bid: Val, live_in_m: Val, c
         10 | 13 => {
             ((live & 65535) | al_wrap((1 << (head(tail(ins)) & 63))))
         }
-        11 | 12 | 31 | 32 | 33 => {
+        11 | 12 | 31 | 32 | 33 | 266 => {
             let db = al_wrap((1 << (head(tail(ins)) & 63)));
             if al_truthy(&(xa_peep_nop_p(ins))) {
                 (live | db)
@@ -338,7 +338,7 @@ pub fn xa_be_x64_lv_body_ud(rev_body: Val, u: Val, k: Val, call_arity_m: Val) ->
             10 | 13 => {
                 xa_be_x64_lv_body_ud(rem, ((u & 65535) | al_wrap((1 << (head(tail(ins)) & 63)))), (k | 65536), call_arity_m)
             }
-            11 | 12 | 31 | 32 | 33 => {
+            11 | 12 | 31 | 32 | 33 | 266 => {
                 let db = al_wrap((1 << (head(tail(ins)) & 63)));
                 if al_truthy(&(xa_peep_nop_p(ins))) {
                     xa_be_x64_lv_body_ud(rem, (u | db), k, call_arity_m)
@@ -518,7 +518,7 @@ fn xa_be_x64_lv_jcc_segments(rev_body: Val, lbl_to_bid: Val, call_arity_m: Val, 
         let rest = tail(uk);
         let tgt = nth(2, head(rest));
         let bid = lbl_to_bid.get(tgt);
-        let edge = (if bid.is_none() { (if (tgt == "rt_sb_stack_err") { -13361 } else { -65536 }) } else { bid });
+        let edge = (if bid.is_none() { (if (tgt == "rt_sb_stack_err") { -12337 } else { -65536 }) } else { bid });
         xa_be_x64_lv_jcc_segments(tail(rest), lbl_to_bid, call_arity_m, cons(cons(head(uk), edge), acc))
     }
 }
@@ -717,7 +717,7 @@ pub fn xa_be_x64_lv_dead_def_p(ins: Val, live: Val) -> Val {
                 )
             )
         }
-        11 | 12 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 61 | 62 | 69 | 77 | 137 | 183 | 138 | 207 | 163 => {
+        11 | 12 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 61 | 62 | 69 | 77 | 137 | 183 | 138 | 207 | 163 | 266 => {
             let d = nth(1, ins);
             (
                 (!(d == 4)) &&
@@ -1513,7 +1513,7 @@ pub fn xa_be_x64_lv_straight_rw_mask(ins: Val) -> Val {
         1 | 2 | 14 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 37 | 38 | 56 | 69 | 77 | 78 | 189 | 135 | 139 | 143 | 245 | 261 | 163 => {
             (al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
-        4 | 10 | 11 | 12 | 13 | 15 | 16 | 31 | 32 | 33 | 34 | 35 | 36 | 61 | 62 | 70 | 80 | 84 | 93 | 96 | 98 | 107 | 115 | 122 | 128 | 132 | 137 | 183 | 138 | 207 | 141 | 142 | 151 => {
+        4 | 10 | 11 | 12 | 13 | 15 | 16 | 31 | 32 | 33 | 34 | 35 | 36 | 61 | 62 | 70 | 80 | 84 | 93 | 96 | 98 | 107 | 115 | 122 | 128 | 132 | 137 | 183 | 138 | 207 | 141 | 142 | 151 | 266 => {
             al_wrap((1 << (nth(1, ins) & 63)))
         }
         71 | 79 | 81 | 92 | 95 | 97 | 106 | 111 | 114 | 121 | 126 | 127 | 134 | 140 | 171 => {

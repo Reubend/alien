@@ -82,7 +82,8 @@ export function xavAmirMkStf(ins: readonly unknown[], prevIns: unknown, st: XaiA
     (opF === 61n) ||
     (opF === 69n) ||
     (opF === 91n) ||
-    (opF === 163n)) ? (cd & (144115188075855872n ^ -1n)) : cd));
+    (opF === 163n) ||
+    (opF === 266n)) ? (cd & (144115188075855872n ^ -1n)) : cd));
   const m = (al_truthy(xavFpmBareP(fpm)) ? 0n : (al_map_get_or(fpm, 36n, 0n) | al_map_get_or(fpm, 37n, 0n)));
   if (((m === 0n) && ((sw & 12884901888n) === 0n))) {
     if ((((sw & 17179869184n) === 0n) &&
@@ -4036,8 +4037,8 @@ function xavAmirPreInsts(insts: unknown, idx: bigint, fname: string, codeLbls: X
   } else {
     const ins = head(insts);
     const alen = (pairp(ins) ? xavListLen(ins) : -1n);
-    if ((!((alen > 0n) && numberp(head(ins)) && (head(ins) >= 0n) && (head(ins) <= 265n)))) {
-      return [(fname + "@" + al_str(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..265): " + al_str(ins)), codeLbls, owners, dupErr, ll];
+    if ((!((alen > 0n) && numberp(head(ins)) && (head(ins) >= 0n) && (head(ins) <= 266n)))) {
+      return [(fname + "@" + al_str(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " + al_str(ins)), codeLbls, owners, dupErr, ll];
     } else if (((!(al_eq(head(ins), 0n))) || (alen < 2n))) {
       return xavAmirPreInsts(tail(insts), al_wrap((idx + 1n)), fname, codeLbls, owners, dupErr, ll);
     } else {

@@ -2431,7 +2431,7 @@ xav_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries) ->
 % -spec xav_check_inst_operands(any(), string(), integer(), any(), integer()) -> any().
 xav_check_inst_operands(Ins, FnName, Idx, Op, Alen) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 70 -> case ((Alen =:= 3) andalso
+        AlCase_1 when AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 70; AlCase_1 =:= 266 -> case ((Alen =:= 3) andalso
             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
             al_truthy(xav_i32_ok_p(xav_i2(Ins)))) of
             true -> nil;

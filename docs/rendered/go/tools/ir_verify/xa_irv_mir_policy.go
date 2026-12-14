@@ -448,6 +448,13 @@ func xavUbndStepInst(ins []any, ubnds XaiIntIntMap, um int64) (XaiIntIntMap, int
 		} else {
 			return xavUbndDelReg(ubnds, um, d)
 		}
+	case 140:
+		d := xavI2(ins)
+		if ((!((um & xavBitm(d)) == 0)) && (alGet(ubnds, d) <= 1)) {
+			return alPut(ubnds, d, 2), (um | xavBitm(d))
+		} else {
+			return xavUbndDelReg(ubnds, um, d)
+		}
 	case 141:
 		d := xavI1(ins)
 		return alPut(ubnds, d, 256), (um | xavBitm(d))

@@ -219,6 +219,13 @@ func xavUbndStepInst(_ ins: [Any], _ ubnds: XaiIntIntMap, _ um: Int64) -> (XaiIn
         } else {
             return xavUbndDelReg(ubnds, um, d)
         }
+    case 140:
+        let d = xavI2(ins)
+        if (!((um & xavBitm(d)) == 0) && ubnds[d] <= 1) {
+            return (ubnds.merging([d: 2]) { _, new in new }, um | xavBitm(d))
+        } else {
+            return xavUbndDelReg(ubnds, um, d)
+        }
     case 141:
         let d = xavI1(ins)
         return (ubnds.merging([d: 256]) { _, new in new }, um | xavBitm(d))

@@ -1070,7 +1070,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{183},
       int64_t{138},
       int64_t{207},
-      int64_t{141}
+      int64_t{141},
+      int64_t{266}
     )
   ))) {
     return xa_be_x64_leaf_reg_ok_p_win(al_nth(int64_t{1}, ins), win64_p);
@@ -1200,7 +1201,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{61},
       int64_t{69},
       int64_t{91},
-      int64_t{163}
+      int64_t{163},
+      int64_t{266}
     )
   ))) {
     return xa_be_x64_leaf_all_flags();
@@ -1358,7 +1360,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{141},
       int64_t{145},
       int64_t{148},
-      int64_t{163}
+      int64_t{163},
+      int64_t{266}
     )
   ))) {
     return xa_be_x64_leaf_flags_dead_p(
@@ -1490,7 +1493,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{183},
       int64_t{138},
       int64_t{207},
-      int64_t{141}
+      int64_t{141},
+      int64_t{266}
     )
   ))) {
     return al_equal(al_nth(int64_t{1}, ins), r);

@@ -459,7 +459,7 @@
 ;; Return true if `op` overwrites RFLAGS without reading it (O(1) jump-table dispatch).
 (def xa-be-x64-peep-flag-sink-p (op)
   (case op
-    ((9 10 11 12 13 21 22 23 24 25 26 27 28 31 32 33 59 60 69 91 163) t)
+    ((9 10 11 12 13 21 22 23 24 25 26 27 28 31 32 33 59 60 69 91 163 266) t)
     (else nil)))
 
 ;; Allow straight-line copies and address calculations between a zero and its flag overwrite.
@@ -536,7 +536,7 @@
 (def xa-be-x64-peep-single-gpr-def-p (op)
   (case op
     ((1 2 4 11 12 14 15 16 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 187 245 246 247
-      56 57 58 61 62 67 69 70 77 78 189 80 84 93 120 132 135 137 183 138 207 139 141 143 148 261) t)
+      56 57 58 61 62 67 69 70 77 78 189 80 84 93 120 132 135 137 183 138 207 139 141 143 148 261 266) t)
     (else nil)))
 
 ;; Fold `(14 r base disp)` + load OR scale-0 `lea-sib` consuming `r` and overwriting `r`.
@@ -1280,7 +1280,7 @@
      (xa-be-x64-peep-arm-34 ins r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc))
     (24
      (xa-be-x64-peep-arm-24 ins r1 ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m back-m edge-cm acc))
-    ((23 29 30 35 36 37 57 58 61 62 67 69 78 137 183 138 207 139 163)
+    ((23 29 30 35 36 37 57 58 61 62 67 69 78 137 183 138 207 139 163 266)
      (let* ((d (cadr ins))
             (cm1 (if (null copy-m) nil (xa-be-x64-peep-al-del-copy d copy-m nil)))
             (am1 (if (null and-m) nil (xa-be-x64-peep-al-del-and d and-m nil)))
@@ -2069,7 +2069,7 @@
   (cond
     ((or (null xs) (fx<= fuel 0)) nil)
     ((let ((op (car (car xs))))
-       (or (fx= op 61) (fx= op 21) (fx= op 9)
+       (or (fx= op 61) (fx= op 21) (fx= op 9) (fx= op 266)
            (and (or (fx= op 34) (fx= op 35) (fx= op 36))
                 (numberp (nth 2 (car xs))) (fx>= (nth 2 (car xs)) 1) (fx<= (nth 2 (car xs)) 63))))
      t)
@@ -2134,7 +2134,7 @@
          ;; general noreturn traps conservatively keep SysV arg regs (`rcx/rdx/rsi/rdi/r8/r9`) live.
          ((and (or (fx= op 7) (fx= op 9)) (xa-be-x64-noreturn-rt-p (nth 1 ins)))
           (cond
-            ((or (fx= r 4) (fx= r 5)) nil)
+            ((or (fx= r 3) (fx= r 4) (fx= r 5) (fx>= r 12)) nil)
             ((and (not (xa-be-x64-noreturn-rt0-p (nth 1 ins)))
                   (or (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9)))
              nil)
@@ -2613,7 +2613,7 @@
                        (if (cdr r2) (car r2) ir1))))
            (ir-hb (xa-be-x64-pp-r2-hdr-bounce-loop ir-mid no-mv-ret-p hb-lbl-ok-p (map) 4))
            (ir-hc (xa-be-x64-pp-hoist-cmov-consts ir-hb no-mv-ret-p)))
-      (xa-be-x64-pp-hoist-bt-mask ir-hc no-mv-ret-p))))
+      (xa-be-x64-pp-hoist-bt-mask-ex ir-hc no-mv-ret-p hb-lbl-ok-p))))
 
 ;; Match `[0..2 non-flag mov-rr/mov-ri] + (76 "ne"|"e" dst src)` after `(140 cc c) (141 c) (28 c c)` when post-cmov
 ;; flags are dead; returns `(cons rev-emitted rest)` or nil.

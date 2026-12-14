@@ -1348,7 +1348,7 @@ func xavInstRwMasks(_ ins: Any?) -> Any? {
         return (0, 0, 0, 0)
     case 10, 13:
         return (xavBitm(xavI1(ins)), 0, 0, 0)
-    case 11, 12, 31, 32, 33, 34, 35, 36, 61, 62, 137, 138, 207, 183:
+    case 11, 12, 31, 32, 33, 34, 35, 36, 61, 62, 137, 138, 207, 183, 266:
         let b = xavBitm(xavI1(ins))
         return (b, b, 0, 0)
     case 17, 71:
@@ -1814,7 +1814,7 @@ func xavRtNonfxRetP(_ tgt: Any?) -> Any? {
 func xavUpdateVkind(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ prevNfx: Int64, _ rsp: Int64, _ framed: Bool, _ nslots: Int64, _ vk: Int64, _ rslots: XaiRslotsMap, _ r10Alloc: Bool, _ nfx: Int64, _ codeLbls: XaiStrSet, _ fpm: XaiFpMap) -> Any? {
     let op = ins.0
     switch op {
-    case 38, 40, 42, 56, 69, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 177, 183, 235, 236, 245, 246, 247, 260, 261:
+    case 38, 40, 42, 56, 69, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 177, 183, 235, 236, 245, 246, 247, 260, 261, 266:
         let d = xavI1(ins)
         return (xavVkSet(vk, d, 2), rslots, xavNfxClr(nfx, d))
     case 53:
@@ -2555,7 +2555,7 @@ private func xavImplTag7W(_ imap: XaiInstVec, _ lo: Int64, _ idx: Int64, _ f: In
 /// True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 private func xavSlotEqPureOpP(_ op: Int64) -> Bool {
     switch op {
-    case 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 263, 29, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 50, 51, 52, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 99, 100, 101, 102, 114, 116, 117, 118, 119, 120, 135, 139, 140, 141, 143, 145, 148, 150, 152, 153, 154, 155, 156, 157, 163, 168, 169, 170, 179, 180, 181, 183, 184, 185, 186, 187, 189, 191, 192, 193, 195, 196, 197, 199, 200, 201, 202, 203, 204, 205, 206, 210, 212, 213, 214, 215, 216, 225, 226, 238, 239, 240, 241, 242, 245, 246, 247, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 264, 265:
+    case 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 263, 266, 29, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 50, 51, 52, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 99, 100, 101, 102, 114, 116, 117, 118, 119, 120, 135, 139, 140, 141, 143, 145, 148, 150, 152, 153, 154, 155, 156, 157, 163, 168, 169, 170, 179, 180, 181, 183, 184, 185, 186, 187, 189, 191, 192, 193, 195, 196, 197, 199, 200, 201, 202, 203, 204, 205, 206, 210, 212, 213, 214, 215, 216, 225, 226, 238, 239, 240, 241, 242, 245, 246, 247, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 264, 265:
         return true
     default:
         return nil
@@ -3297,6 +3297,19 @@ private func xavZeroGuardShape(_ imap: XaiInstVec, _ s: Int64, _ i0: Int64) -> (
             } else if cc0 == nth(1, ins2) {
                 return (r, "ne", nil)
             } else if cc0 == xavCcNeg(nth(1, ins2)) {
+                return (r, "e", nil)
+            } else {
+                return (-1, "", nil)
+            }
+        } else if (op1 == 140 && stringp(nth(1, ins1)) && numberp(nth(2, ins1)) && (k - 2) >= s) {
+            let ins2 = imap[Int(k - 1)]
+            let ins3 = imap[Int(k - 2)]
+            let r = nth(2, ins1)
+            if !((ins2.0 == 10 || ins2.0 == 22) && ins3.0 == 163 && nth(1, ins3) == r && nth(2, ins3) == r) {
+                return (-1, "", nil)
+            } else if cc0 == nth(1, ins1) {
+                return (r, "ne", nil)
+            } else if cc0 == xavCcNeg(nth(1, ins1)) {
                 return (r, "e", nil)
             } else {
                 return (-1, "", nil)

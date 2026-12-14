@@ -349,7 +349,8 @@ def xa_be_x64_leaf_pre_ins_ex_p(ins, frame_lo, frame_hi):
                     183,
                     191,
                     207,
-                    263
+                    263,
+                    266
                 ]
             ),
             lambda: al_or(
@@ -698,7 +699,8 @@ def xa_be_leaf_x64_touches_fp_sp_p(ins):
             141,
             142,
             183,
-            207
+            207,
+            266
         ]
     )):
         return xa_be_leaf_x64_fp_sp_p(nth(1, ins))
@@ -2016,7 +2018,8 @@ def xa_be_x64_leaf_writes_p(ins, r):
             207,
             245,
             246,
-            247
+            247,
+            266
         ]
     )):
         return al_equal(nth(1, ins), r)

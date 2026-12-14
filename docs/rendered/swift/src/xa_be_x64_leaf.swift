@@ -435,7 +435,7 @@ func xaBeX64LeafMinsOkPOpts(_ ins: Any?, _ lm: Any?, _ win64P: Any?) -> Any? {
             (xaBeX64LeafRegOkPWin(nth(2, ins), win64P)) != nil)
     } else if (xaBeX64LeafInP(
         op,
-        [4, 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 57, 58, 61, 62, 67, 137, 183, 138, 207, 141]
+        [4, 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 57, 58, 61, 62, 67, 137, 183, 138, 207, 141, 266]
     )) != nil {
         return xaBeX64LeafRegOkPWin(nth(1, ins), win64P)
     } else if op == 148 {
@@ -482,7 +482,10 @@ func xaBeX64LeafAllFlags() -> Any? {
 /// masked count of 0, any shift by cl, rotates' SF/ZF/PF) is not defined and may still hold its earlier value.
 func xaBeX64LeafFlagsDef(_ ins: Any?) -> Any? {
     let op = ins.0
-    if (xaBeX64LeafInP(op, [10, 11, 12, 13, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 61, 69, 91, 163])) != nil {
+    if (xaBeX64LeafInP(
+        op,
+        [10, 11, 12, 13, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 61, 69, 91, 163, 266]
+    )) != nil {
         return xaBeX64LeafAllFlags()
     } else if op == 263 {
         return ["cf", "of", "sf", "af", "pf"]
@@ -627,7 +630,8 @@ func xaBeX64LeafFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen: Any?
             141,
             145,
             148,
-            163
+            163,
+            266
         ]
     )) != nil {
         return xaBeX64LeafFlagsDeadP(xs.1, xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(xs.0), nil), tails, seen)
@@ -698,7 +702,10 @@ func xaBeX64LeafReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
         return xaBeX64LeafInP(r, ins.1.1)
     } else if (xaBeX64LeafInP(op, [57, 58, 67])) != nil {
         return (nth(1, ins) == r || r == 1)
-    } else if (xaBeX64LeafInP(op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])) != nil {
+    } else if (xaBeX64LeafInP(
+        op,
+        [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141, 266]
+    )) != nil {
         return nth(1, ins) == r
     } else if (xaBeX64LeafInP(op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189, 263])) != nil {
         return (nth(1, ins) == r || nth(2, ins) == r)

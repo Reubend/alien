@@ -226,6 +226,12 @@ def xav_ubnd_step_inst(ins: list[Any], ubnds: XaiIntIntMap, um: int) -> tuple[Xa
             return (map_put(ubnds, d, xav_ubnd_pow2(al_wrap((64 - k)))), (um | xav_bitm(d)))
         else:
             return xav_ubnd_del_reg(ubnds, um, d)
+    elif al_equal(__xar_case_k, 140):
+        d = xav_i2(ins)
+        if ((not al_num_eq((um & xav_bitm(d)), 0)) and (ubnds.get(d) <= 1)):
+            return (map_put(ubnds, d, 2), (um | xav_bitm(d)))
+        else:
+            return xav_ubnd_del_reg(ubnds, um, d)
     elif al_equal(__xar_case_k, 141):
         d = xav_i1(ins)
         return (map_put(ubnds, d, 256), (um | xav_bitm(d)))

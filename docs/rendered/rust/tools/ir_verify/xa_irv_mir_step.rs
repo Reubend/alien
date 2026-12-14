@@ -135,7 +135,8 @@ pub fn xav_amir_mk_stf(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, sw: i64, l2b
         (op_f == 61) ||
         (op_f == 69) ||
         (op_f == 91) ||
-        (op_f == 163)) { (cd & (144115188075855872 ^ -1)) } else { cd }) });
+        (op_f == 163) ||
+        (op_f == 266)) { (cd & (144115188075855872 ^ -1)) } else { cd }) });
     let m = if al_truthy(&(xav_fpm_bare_p(fpm))) {
         0
     } else {
@@ -4082,8 +4083,8 @@ fn xav_amir_pre_insts(insts: Val, idx: i64, fname: String, code_lbls: XaiStrSet,
     } else {
         let ins = head(insts);
         let alen = (if pairp(ins) { xav_list_len(ins) } else { -1 });
-        if (!((alen > 0) && numberp(head(ins)) && (head(ins) >= 0) && (head(ins) <= 265))) {
-            (concat(fname, "@", idx.to_string(), ": malformed IR instruction (expected a proper list headed by an opcode 0..265): ", ins.to_string()), code_lbls, owners, dup_err, ll)
+        if (!((alen > 0) && numberp(head(ins)) && (head(ins) >= 0) && (head(ins) <= 266))) {
+            (concat(fname, "@", idx.to_string(), ": malformed IR instruction (expected a proper list headed by an opcode 0..266): ", ins.to_string()), code_lbls, owners, dup_err, ll)
         } else if ((!(al_eq(head(ins), 0))) || (alen < 2)) {
             xav_amir_pre_insts(tail(insts), al_wrap((idx + 1)), fname, code_lbls, owners, dup_err, ll)
         } else {

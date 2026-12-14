@@ -861,7 +861,7 @@ pub fn xa_be_x64_peep_skip_dead_to_lbl(xs: Val) -> Val {
 /// Return true if `op` overwrites RFLAGS without reading it (O(1) jump-table dispatch).
 pub fn xa_be_x64_peep_flag_sink_p(op: Val) -> Val {
     match op {
-        9 | 10 | 11 | 12 | 13 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 59 | 60 | 69 | 91 | 163 => {
+        9 | 10 | 11 | 12 | 13 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 59 | 60 | 69 | 91 | 163 | 266 => {
             true
         }
         _ => {
@@ -970,7 +970,7 @@ pub fn xa_be_x64_peep_trim_acc_lbl(acc: Val, lbl: Val) -> Val {
 /// Return true if `op` defines a single destination GPR in operand slot 1 (O(1) jump-table dispatch).
 pub fn xa_be_x64_peep_single_gpr_def_p(op: Val) -> Val {
     match op {
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 183 | 138 | 207 | 139 | 141 | 143 | 148 | 261 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 183 | 138 | 207 | 139 | 141 | 143 | 148 | 261 | 266 => {
             true
         }
         _ => {
@@ -2309,7 +2309,7 @@ pub fn xa_be_x64_peep_run_ex_tail_b(ins: Val, op: Val, r1: Val, ref_m: Val, safe
         24 => {
             xa_be_x64_peep_arm_24(ins, r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, const_m, back_m, edge_cm, acc)
         }
-        23 | 29 | 30 | 35 | 36 | 37 | 57 | 58 | 61 | 62 | 67 | 69 | 78 | 137 | 183 | 138 | 207 | 139 | 163 => {
+        23 | 29 | 30 | 35 | 36 | 37 | 57 | 58 | 61 | 62 | 67 | 69 | 78 | 137 | 183 | 138 | 207 | 139 | 163 | 266 => {
             let d = head(tail(ins));
             let cm1 = (if copy_m.is_none() { None } else { xa_be_x64_peep_al_del_copy(d, copy_m, None) });
             let am1 = (if and_m.is_none() { None } else { xa_be_x64_peep_al_del_and(d, and_m, None) });
@@ -3937,8 +3937,11 @@ pub fn xa_be_x64_pp_r2_flags_dead_lt_p(xs: Val, lt_m: Val, fuel: i64) -> Val {
                 (
                     (op == 9) ||
                     (
-                        ((op == 34) || ((op == 35) || (op == 36))) &&
-                        (numberp(nth(2, head(xs))) && ((nth(2, head(xs)) >= 1) && (nth(2, head(xs)) <= 63)))
+                        (op == 266) ||
+                        (
+                            ((op == 34) || ((op == 35) || (op == 36))) &&
+                            (numberp(nth(2, head(xs))) && ((nth(2, head(xs)) >= 1) && (nth(2, head(xs)) <= 63)))
+                        )
                     )
                 )
             )
@@ -4153,7 +4156,7 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
         } else if ((op == 19) && (!(nth(1, ins) == r)) && (!(r == 4))) {
             xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if (((op == 7) || (op == 9)) && al_truthy(&(xa_be_x64_noreturn_rt_p(nth(1, ins))))) {
-            if ((r == 4) || (r == 5)) {
+            if ((r == 3) || (r == 4) || (r == 5) || (r >= 12)) {
                 None
             } else if ((!(al_truthy(&(xa_be_x64_noreturn_rt0_p(nth(1, ins)))))) &&
                 ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9))) {
@@ -5117,7 +5120,7 @@ pub fn xa_be_x64_pp_r2_pass_ex4(ir: Val, no_mv_ret_p: Val, unref_ok_p: Val, hb_l
         };
         let ir_hb = xa_be_x64_pp_r2_hdr_bounce_loop(ir_mid, no_mv_ret_p, hb_lbl_ok_p, HashMap::new(), 4);
         let ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p);
-        xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p)
+        xa_be_x64_pp_hoist_bt_mask_ex(ir_hc, no_mv_ret_p, hb_lbl_ok_p)
     }
 }
 

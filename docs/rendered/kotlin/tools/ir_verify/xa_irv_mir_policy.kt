@@ -244,6 +244,14 @@ fun xavUbndStepInst(ins: List<Any?>, ubnds: XaiIntIntMap, um: Long): Pair<XaiInt
                 return xavUbndDelReg(ubnds, um, d)
             }
         }
+        140L -> {
+            val d = xavI2(ins)
+            if (!((um and xavBitm(d)) == 0L) && ubnds[d] <= 1L) {
+                return Pair((ubnds + (d to 2L)), um or xavBitm(d))
+            } else {
+                return xavUbndDelReg(ubnds, um, d)
+            }
+        }
         141L -> {
             val d = xavI1(ins)
             return Pair((ubnds + (d to 256L)), um or xavBitm(d))

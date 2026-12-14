@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 221 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -135,6 +135,8 @@ pub fn xa_x64_mir_unknown_err(op: Val) -> Val {
 pub fn xa_op_id_a(op: String) -> i64 {
     if (op == "add-ri") {
         11
+    } else if (op == "add32-ri") {
+        266
     } else if (op == "add-rr") {
         23
     } else if (op == "and-ri") {
@@ -2287,7 +2289,7 @@ pub fn xa_o2_thread_inst(ins: Val, ftbl: Val) -> Val {
 /// forwarded across: returns its destination register, -1 if it writes only flags, or nil if it is not such an op.
 pub fn xa_peep_fwd_dst(x: Val) -> Val {
     match head(x) {
-        1 | 2 | 4 | 14 | 15 | 16 | 11 | 12 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 77 | 61 | 62 | 38 | 40 | 42 | 44 | 187 | 163 | 245 | 246 | 247 | 261 => {
+        1 | 2 | 4 | 14 | 15 | 16 | 11 | 12 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 77 | 61 | 62 | 38 | 40 | 42 | 44 | 187 | 163 | 245 | 246 | 247 | 261 | 266 => {
             nth(1, x)
         }
         10 | 13 | 22 | 28 | 263 => {
@@ -2406,7 +2408,7 @@ pub fn xa_peep_op_modifies_reg_p(ins: Val, reg: Val) -> Val {
         3 | 10 | 13 | 17 | 22 | 28 | 263 | 39 | 41 | 43 | 45 | 188 | 190 | 248 | 71 | 75 | 136 | 142 | 144 | 150 | 79 | 81 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 94 | 95 | 96 | 97 | 98 | 99 | 100 | 101 | 102 | 105 | 106 | 107 | 108 | 109 | 110 | 111 | 112 | 113 | 114 | 115 | 116 | 117 | 118 | 119 | 121 | 122 | 123 | 124 | 125 | 126 | 127 | 128 | 129 | 130 | 131 | 133 | 134 | 161 | 162 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 171 | 172 | 173 | 174 | 175 | 176 | 178 | 179 | 180 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 196 | 197 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 210 | 211 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 262 | 264 | 265 => {
             None
         }
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 183 | 138 | 207 | 139 | 141 | 143 | 148 | 163 | 177 | 260 | 261 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 183 | 138 | 207 | 139 | 141 | 143 | 148 | 163 | 177 | 260 | 261 | 266 => {
             (nth(1, ins) == reg)
         }
         76 | 140 | 145 => {
@@ -2424,7 +2426,7 @@ pub fn xa_peep_eflags_safe_next_p(ins: Val) -> Val {
         None
     } else {
         match head(ins) {
-            9 | 10 | 11 | 12 | 13 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 59 | 163 => {
+            9 | 10 | 11 | 12 | 13 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 59 | 163 | 266 => {
                 true
             }
             _ => {
@@ -3319,7 +3321,7 @@ pub fn xa_gcd_regpos(op: Val) -> Val {
         1 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 37 | 56 | 69 | 77 | 78 | 189 | 139 | 163 | 263 => {
             vec![1, 2]
         }
-        4 | 10 | 11 | 12 | 13 | 31 | 32 | 33 | 34 | 35 | 36 | 15 | 16 | 18 | 19 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 70 | 80 | 84 | 93 | 132 | 137 | 183 | 138 | 207 | 141 | 177 | 178 | 235 | 236 | 260 => {
+        4 | 10 | 11 | 12 | 13 | 31 | 32 | 33 | 34 | 35 | 36 | 15 | 16 | 18 | 19 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 70 | 80 | 84 | 93 | 132 | 137 | 183 | 138 | 207 | 141 | 177 | 178 | 235 | 236 | 260 | 266 => {
             vec![1]
         }
         2 | 14 | 38 | 135 | 143 | 245 | 261 => {
@@ -3657,7 +3659,7 @@ pub fn xa_gcd_fwd(xs: Val, i: Val, gen: Val, kill: Val, evs: Val, st: Val) -> Va
         let ins = head(xs);
         let op = head(ins);
         match op {
-            10 | 11 | 12 | 13 | 31 | 32 | 33 | 34 | 35 | 36 | 4 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 57 | 58 | 67 | 18 | 20 | 70 | 137 | 183 | 138 | 207 => {
+            10 | 11 | 12 | 13 | 31 | 32 | 33 | 34 | 35 | 36 | 4 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 57 | 58 | 67 | 18 | 20 | 70 | 137 | 183 | 138 | 207 | 266 => {
                 if (al_eq(head(tail(ins)), 5) || (!st[5].is_none())) {
                     xa_gcd_fwd_gen(xs, i, gen, kill, evs, st)
                 } else {
@@ -4611,6 +4613,9 @@ fn xa_gas_inst_high(op: Val, ins: Val) -> Val {
         263 => {
             xa_cat5("  bt ", xa_reg_name(nth(1, ins)), ", ", xa_reg_name(nth(2, ins)), "\n")
         }
+        266 => {
+            xa_cat5("  add ", xa_reg32_name(nth(1, ins)), ", ", (nth(2, ins)).to_string(), "\n")
+        }
         136 => {
             xa_cat5("  mov dword ptr ", xa_gas_mem(nth(1, ins), nth(2, ins)), ", ", xa_reg32_name(nth(3, ins)), "\n")
         }
@@ -5207,5 +5212,40 @@ pub fn xa_emit_gas(codeinsts: Vec<Val>, datainsts: Vec<Val>, bsssize: i64) -> St
     let dtxt = xa_emit_gas_loop(xa_norm_insts(datainsts), None);
     let btxt = xa_cat3("\n.bss\n.p2align 3\nxa_bss_base:\n  .zero ", bsssize.to_string(), "\n");
     xa_cat5(hdr, ctxt, dhdr, dtxt, btxt)
+}
+
+/// Size & raw byte encoding for 32-bit `add r32, imm` (`op 266`, sets 32-bit OF/ZF and zero-extends dst).
+pub fn xa_add32ri_size(dst: i64, imm: i64) -> i64 {
+    let hi = xa_reg_hi(dst);
+    if al_truthy(&(xa_i8_fits(imm))) {
+        al_wrap((3 + hi))
+    } else if (dst == 0) {
+        5
+    } else {
+        al_wrap((6 + hi))
+    }
+}
+
+pub fn xa_enc_add32ri_raw(dst: Val, imm: Val, acc: Val) -> Val {
+    let d = if (numberp(dst) && (dst >= 0) && (dst <= 15)) {
+        dst
+    } else {
+        panic!("{}", "add32-ri: reg out of range")
+    };
+    let hi = xa_reg_hi(d);
+    let mrm = xa_modrm(3, 0, xa_reg_lo(d));
+    if al_truthy(&(xa_i8_fits(imm))) {
+        if (hi == 0) {
+            cons(xa_pk3(131, mrm, imm), acc)
+        } else {
+            cons(xa_pk4(65, 131, mrm, imm), acc)
+        }
+    } else if (d == 0) {
+        cons(xa_pk1_u32(5, xa_chk_i32(imm, "add32-ri")), acc)
+    } else if (hi == 0) {
+        cons(xa_pk2_u32(129, mrm, xa_chk_i32(imm, "add32-ri")), acc)
+    } else {
+        cons(xa_pk3_u32(65, 129, mrm, xa_chk_i32(imm, "add32-ri")), acc)
+    }
 }
 

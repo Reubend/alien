@@ -1110,22 +1110,25 @@ xcb_so_imm(R, A, K) ->
 %% Register-register / register-immediate ALU op result and flags source: (values av src).
 % -spec xcb_alu(integer(), any(), any()) -> any().
 xcb_alu(Op, A, B) ->
-    case ((Op =:= 23) orelse (Op =:= 11)) of
-        true -> R = xct_addsub(A, B, nil),
-        {values, R, xcb_arith_src(R)};
-        false -> case ((Op =:= 24) orelse (Op =:= 12)) of
-            true -> R_1 = xct_addsub(A, B, true),
-            {values, R_1, xcb_arith_src(R_1)};
-            false -> case ((Op =:= 26) orelse (Op =:= 31)) of
-                true -> R_2 = xct_and(A, B),
-                {values, R_2, xcb_logic_src(R_2)};
-                false -> case ((Op =:= 25) orelse (Op =:= 32)) of
-                    true -> R_3 = xct_or(A, B),
-                    {values, R_3, xcb_logic_src(R_3)};
-                    false -> case ((Op =:= 27) orelse (Op =:= 33)) of
-                        true -> R_4 = xct_xor(A, B),
-                        {values, R_4, xcb_logic_src(R_4)};
-                        false -> {values, xct_mul(A, B), nil}
+    case (Op =:= 266) of
+        true -> {values, xct_and(xct_addsub(A, B, nil), xct_const(4294967295)), nil};
+        false -> case ((Op =:= 23) orelse (Op =:= 11)) of
+            true -> R = xct_addsub(A, B, nil),
+            {values, R, xcb_arith_src(R)};
+            false -> case ((Op =:= 24) orelse (Op =:= 12)) of
+                true -> R_1 = xct_addsub(A, B, true),
+                {values, R_1, xcb_arith_src(R_1)};
+                false -> case ((Op =:= 26) orelse (Op =:= 31)) of
+                    true -> R_2 = xct_and(A, B),
+                    {values, R_2, xcb_logic_src(R_2)};
+                    false -> case ((Op =:= 25) orelse (Op =:= 32)) of
+                        true -> R_3 = xct_or(A, B),
+                        {values, R_3, xcb_logic_src(R_3)};
+                        false -> case ((Op =:= 27) orelse (Op =:= 33)) of
+                            true -> R_4 = xct_xor(A, B),
+                            {values, R_4, xcb_logic_src(R_4)};
+                            false -> {values, xct_mul(A, B), nil}
+                        end
                     end
                 end
             end
@@ -1139,7 +1142,12 @@ xcb_step_alu(C, St, Ins, Idx) ->
     Op = al_nth(0, Ins),
     Al = xav_list_len(Ins),
     D = al_nth(1, Ins),
-    Ri = ((Op =:= 11) orelse (Op =:= 12) orelse (Op =:= 31) orelse (Op =:= 32) orelse (Op =:= 33)),
+    Ri = ((Op =:= 11) orelse
+        (Op =:= 12) orelse
+        (Op =:= 31) orelse
+        (Op =:= 32) orelse
+        (Op =:= 33) orelse
+        (Op =:= 266)),
     S2 = al_nth(2, Ins),
     case (not (Al =:= 3)) of
         true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed ALU operand arity (fail closed)")), St, 3, nil};
@@ -4287,7 +4295,7 @@ xcb_step(C, St, Ins, Idx) ->
             true -> {values, C, St, 0, nil};
             false -> case (((Op =:= 11) orelse (Op =:= 12) orelse (Op =:= 31)) andalso (al_nth(1, Ins) =:= 4)) of
                 true -> xcb_step_rsp(C, St, Ins, Idx);
-                false -> case al_truthy(xav_list_any_p(fun(X) -> (X =:= Op) end, [11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37])) of
+                false -> case al_truthy(xav_list_any_p(fun(X) -> (X =:= Op) end, [11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37, 266])) of
                     true -> xcb_step_alu(C, St, Ins, Idx);
                     false -> case ((Op =:= 34) orelse (Op =:= 35) orelse (Op =:= 36)) of
                         true -> xcb_step_shift_k(C, St, Ins, Idx);

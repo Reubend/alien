@@ -41,7 +41,7 @@ func xaBeX64LvCallUseMask(_ tgt: Any?, _ callArityM: Any?) -> Any? {
             tgt == "rt_sandbox_fuel_err" ||
             tgt == "rt_sb_stack_err" ||
             tgt == "rt_err_catch_depth") {
-            return 13360
+            return 12336
         } else if tgt == "rt_fatal_str" {
             return 13488
         } else if xaBeX64RtVariadicP(tgt) != nil {
@@ -105,7 +105,7 @@ func xaBeX64LvStep(_ ins: Any?, _ live: Any?, _ lblToBid: Any?, _ liveInM: Any?,
                     return tRaw
                 }
             } else if tgt == "rt_sb_stack_err" {
-                return 13360
+                return 12336
             } else {
                 return 65535
             }
@@ -147,7 +147,7 @@ func xaBeX64LvStep(_ ins: Any?, _ live: Any?, _ lblToBid: Any?, _ liveInM: Any?,
         return live & (131071 ^ (1 << cadr(ins)))
     case 10, 13:
         return (live & 65535) | (1 << cadr(ins))
-    case 11, 12, 31, 32, 33:
+    case 11, 12, 31, 32, 33, 266:
         let db = 1 << cadr(ins)
         if xaPeepNopP(ins) != nil {
             return live | db
@@ -273,7 +273,7 @@ func xaBeX64LvBodyUd(_ revBody: Any?, _ u: Any?, _ k: Any?, _ callArityM: Any?) 
             return xaBeX64LvBodyUd(rem, u & (131071 ^ db), k | db, callArityM)
         case 10, 13:
             return xaBeX64LvBodyUd(rem, (u & 65535) | (1 << cadr(ins)), k | 65536, callArityM)
-        case 11, 12, 31, 32, 33:
+        case 11, 12, 31, 32, 33, 266:
             let db = 1 << cadr(ins)
             if xaPeepNopP(ins) != nil {
                 return xaBeX64LvBodyUd(rem, u | db, k, callArityM)
@@ -464,7 +464,7 @@ private func xaBeX64LvJccSegments(_ revBody: Any?, _ lblToBid: Any?, _ callArity
         let rest = uk.1
         let tgt = nth(2, rest.0)
         let bid = lblToBid[tgt]
-        let edge = (bid == nil ? (tgt == "rt_sb_stack_err" ? -13361 : -65536) : bid)
+        let edge = (bid == nil ? (tgt == "rt_sb_stack_err" ? -12337 : -65536) : bid)
         return xaBeX64LvJccSegments(rest.1, lblToBid, callArityM, ((uk.0, edge), acc))
     }
 }
@@ -683,7 +683,7 @@ func xaBeX64LvDeadDefP(_ ins: Any?, _ live: Any?) -> Any? {
             !(d == 4) &&
             !(d == 5) &&
             (live & (1 << d)) == 0)
-    case 11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 61, 62, 69, 77, 137, 183, 138, 207, 163:
+    case 11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 61, 62, 69, 77, 137, 183, 138, 207, 163, 266:
         let d = nth(1, ins)
         return (!(d == 4) && !(d == 5) && (live & (1 << d)) == 0 && (live & 65536) == 0)
     default:
@@ -1373,7 +1373,7 @@ func xaBeX64LvStraightRwMask(_ ins: Any?) -> Any? {
     switch ins.0 {
     case 1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 263, 37, 38, 56, 69, 77, 78, 189, 135, 139, 143, 245, 261, 163:
         return (1 << nth(1, ins)) | (1 << nth(2, ins))
-    case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 61, 62, 70, 80, 84, 93, 96, 98, 107, 115, 122, 128, 132, 137, 183, 138, 207, 141, 142, 151:
+    case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 61, 62, 70, 80, 84, 93, 96, 98, 107, 115, 122, 128, 132, 137, 183, 138, 207, 141, 142, 151, 266:
         return 1 << nth(1, ins)
     case 71, 79, 81, 92, 95, 97, 106, 111, 114, 121, 126, 127, 134, 140, 171:
         return 1 << nth(2, ins)

@@ -1495,7 +1495,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       int64_t{63},
       int64_t{64},
       int64_t{65},
-      int64_t{66}
+      int64_t{66},
+      int64_t{266}
     )
   ))) {
     return xa_be_x64_leaf_rbits(
@@ -2457,7 +2458,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           int64_t{207},
           int64_t{245},
           int64_t{246},
-          int64_t{247}
+          int64_t{247},
+          int64_t{266}
         )
       ))) {
         if (al_equal(al_nth(int64_t{1}, ins), scratch)) {

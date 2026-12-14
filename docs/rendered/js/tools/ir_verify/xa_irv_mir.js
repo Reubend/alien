@@ -1170,12 +1170,12 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
     const alen = xavListLen(ins);
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 265n) ||
+      (op > 266n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
       (op === 182n))) {
-      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..265: " + al_str(op));
+      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..266: " + al_str(op));
     } else {
       switch (op) {
         case 0n:
@@ -1622,6 +1622,14 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
             return (fnName + "@" + al_str(idx) + ": invalid unary reg operand in op " + al_str(op));
           }
         }
+        case 266n:
+        {
+          if (((alen === 3n) && al_truthy(xavRegOkP(xavI1(ins))) && al_truthy(xavI32OkP(xavI2(ins))))) {
+            return null;
+          } else {
+            return (fnName + "@" + al_str(idx) + ": invalid add32-ri operands");
+          }
+        }
         default:
         {
           return xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries);
@@ -2015,6 +2023,7 @@ function xavFpxKeepSmP(op) {
     case 263n:
     case 264n:
     case 265n:
+    case 266n:
     {
       return true;
     }
@@ -2351,6 +2360,7 @@ function xavAmirRwMasks(ins) {
     case 34n:
     case 35n:
     case 36n:
+    case 266n:
     {
       const b = xavBitm(xavI1(ins));
       return [b, b, 0n, 0n];
@@ -2427,6 +2437,7 @@ function xavAmirMemInfo(ins) {
     case 27n:
     case 28n:
     case 263n:
+    case 266n:
     case 31n:
     case 32n:
     case 33n:
@@ -3330,7 +3341,7 @@ function xavAmirNhrScanInsts(insts, idx, blkStart, imap, l2b, strictNoalloc, all
     );
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 265n) ||
+      (op > 266n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||

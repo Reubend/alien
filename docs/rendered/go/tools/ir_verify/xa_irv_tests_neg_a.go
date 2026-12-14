@@ -8926,7 +8926,7 @@ func xavAirNegGroup51() []any {
 			0,
 			true,
 			[]any{0, "xfn_avx2_6"},
-			[]any{266, 0, 1},
+			[]any{267, 0, 1},
 			[]any{21},
 		),
 		xavAmirNeg(

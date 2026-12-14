@@ -597,6 +597,7 @@
 ;; Register-register / register-immediate ALU op result and flags source: (values av src).
 (def xcb-alu ((op i64) a b)
   (cond
+    ((fx= op 266) (values (xct-and (xct-addsub a b nil) (xct-const 4294967295)) nil))
     ((or (fx= op 23) (fx= op 11)) (let ((r (xct-addsub a b nil))) (values r (xcb-arith-src r))))
     ((or (fx= op 24) (fx= op 12)) (let ((r (xct-addsub a b t))) (values r (xcb-arith-src r))))
     ((or (fx= op 26) (fx= op 31)) (let ((r (xct-and a b))) (values r (xcb-logic-src r))))
@@ -610,7 +611,7 @@
   (let* ((op (nth 0 ins))
          (al (xav-list-len ins))
          (d (nth 1 ins))
-         (ri (or (fx= op 11) (fx= op 12) (fx= op 31) (fx= op 32) (fx= op 33)))
+         (ri (or (fx= op 11) (fx= op 12) (fx= op 31) (fx= op 32) (fx= op 33) (fx= op 266)))
          (s2 (nth 2 ins)))
     (cond
       ((not (fx= al 3))
@@ -2026,7 +2027,7 @@
       ((not (fixnump op)) (values (xct-viol c (cat (xcb-where c idx) ": malformed or non-numeric MIR opcode")) st 3 nil))
       ((fx= op 0) (values c st 0 nil))
       ((and (or (fx= op 11) (fx= op 12) (fx= op 31)) (equal (nth 1 ins) 4)) (xcb-step-rsp c st ins idx))
-      ((xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 11 12 23 24 25 26 27 31 32 33 37)) (xcb-step-alu c st ins idx))
+      ((xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 11 12 23 24 25 26 27 31 32 33 37 266)) (xcb-step-alu c st ins idx))
       ((or (fx= op 34) (fx= op 35) (fx= op 36)) (xcb-step-shift-k c st ins idx))
       ((or (fx= op 57) (fx= op 58) (fx= op 67)) (xcb-step-shift-cl c st ins idx))
       ((or (fx= op 10) (fx= op 22) (fx= op 13) (fx= op 28) (fx= op 263)) (xcb-step-cmp c st ins idx))

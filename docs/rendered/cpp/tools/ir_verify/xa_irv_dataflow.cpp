@@ -2070,6 +2070,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{138}:
       case int64_t{207}:
       case int64_t{183}:
+      case int64_t{266}:
       {
         const auto b = xav_bitm(xav_i1(ins));
         return std::make_tuple(b, b, int64_t{0}, int64_t{0});
@@ -2960,6 +2961,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{247}:
       case int64_t{260}:
       case int64_t{261}:
+      case int64_t{266}:
       {
         const auto d = xav_i1(ins);
         return std::make_tuple(xav_vk_set(vk, d, int64_t{2}), rslots, xav_nfx_clr(nfx, d));
@@ -4183,6 +4185,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{27}:
     case int64_t{28}:
     case int64_t{263}:
+    case int64_t{266}:
     case int64_t{29}:
     case int64_t{31}:
     case int64_t{32}:
@@ -5231,6 +5234,25 @@ template <typename C> inline auto al_reverse(const C& xs) {
       } else if (al_equal(cc0, al_nth(int64_t{1}, ins2))) {
         return std::make_tuple(r, "ne", false);
       } else if (al_equal(cc0, xav_cc_neg(al_nth(int64_t{1}, ins2)))) {
+        return std::make_tuple(r, "e", false);
+      } else {
+        return std::make_tuple(int64_t{-1}, "", false);
+      }
+    } else if ((op1 == int64_t{140}) &&
+      al_is_str(al_nth(int64_t{1}, ins1)) &&
+      al_is_int(al_nth(int64_t{2}, ins1)) &&
+      (al_fx_sub(k, int64_t{2}) >= s)) {
+      const auto ins2 = al_at(imap, al_fx_sub(k, int64_t{1}));
+      const auto ins3 = al_at(imap, al_fx_sub(k, int64_t{2}));
+      const auto r = al_nth(int64_t{2}, ins1);
+      if (!(((al_head(ins2) == int64_t{10}) || (al_head(ins2) == int64_t{22})) &&
+        (al_head(ins3) == int64_t{163}) &&
+        al_equal(al_nth(int64_t{1}, ins3), r) &&
+        al_equal(al_nth(int64_t{2}, ins3), r))) {
+        return std::make_tuple(int64_t{-1}, "", false);
+      } else if (al_equal(cc0, al_nth(int64_t{1}, ins1))) {
+        return std::make_tuple(r, "ne", false);
+      } else if (al_equal(cc0, xav_cc_neg(al_nth(int64_t{1}, ins1)))) {
         return std::make_tuple(r, "e", false);
       } else {
         return std::make_tuple(int64_t{-1}, "", false);

@@ -1536,7 +1536,8 @@ fun xaDwsX64DstLoc(ins: Any?): Any? {
                 op == 135L ||
                 op == 141L ||
                 op == 145L ||
-                op == 148L) -> {
+                op == 148L ||
+                op == 266L) -> {
                 return Pair("gpr", a1)
             }
             else -> {

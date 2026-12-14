@@ -439,7 +439,7 @@
       ((fx= op 14) (if (xa-be-x64-leaf-i32-p (nth 3 ins)) (xa-be-x64-leaf-rbits ins '(1 2) rmask 0) -1))
       ((xa-be-x64-leaf-in-p op '(1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263))
        (xa-be-x64-leaf-rbits ins '(1 2) rmask 0))
-      ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 31 32 33 34 35 36 57 58 61 62 67 137 183 138 207 141 63 64 65 66))
+      ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 31 32 33 34 35 36 57 58 61 62 67 137 183 138 207 141 63 64 65 66 266))
        (xa-be-x64-leaf-rbits ins '(1) rmask (if (xa-be-x64-leaf-in-p op '(57 58 67 63 64 65 66)) 7 0)))
       ((fx= op 148) (xa-be-x64-leaf-rbits ins '(1 2 3) rmask 0))
       ((fx= op 76) (xa-be-x64-leaf-rbits ins '(2 3) rmask 0))
@@ -750,7 +750,7 @@
            ((xa-be-x64-leaf-in-p op '(76 140 145)) (if (equal (nth 2 ins) scratch) 'kill 'keep))
            ((xa-be-x64-leaf-in-p op
               '(1 2 4 11 12 14 16 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 77 78 80
-                120 135 137 138 139 141 143 148 163 183 187 189 207 245 246 247))
+                120 135 137 138 139 141 143 148 163 183 187 189 207 245 246 247 266))
             (if (equal (nth 1 ins) scratch) 'kill 'keep))
            (t 'bad)))
         ((not (symbolp op)) 'bad)

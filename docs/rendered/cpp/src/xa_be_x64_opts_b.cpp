@@ -1640,6 +1640,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{148}:
       case int64_t{163}:
       case int64_t{261}:
+      case int64_t{266}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -2012,6 +2013,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{132}:
       case int64_t{137}:
       case int64_t{183}:
+      case int64_t{266}:
       {
         return al_list(
           op,
@@ -2396,6 +2398,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         (op == int64_t{115}) ||
         (op == int64_t{137}) ||
         (op == int64_t{183}) ||
+        (op == int64_t{266}) ||
         (op == int64_t{138}) ||
         (op == int64_t{207}) ||
         (op == int64_t{151})) {
@@ -2657,6 +2660,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{138}:
       case int64_t{207}:
       case int64_t{141}:
+      case int64_t{266}:
       {
         const auto b = al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
         return al_cons(b, b);
@@ -5320,6 +5324,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{138}:
       case int64_t{207}:
       case int64_t{141}:
+      case int64_t{266}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -7011,6 +7016,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               case int64_t{141}:
               case int64_t{142}:
               case int64_t{183}:
+              case int64_t{266}:
               {
                 return (p == int64_t{1});
               }
@@ -7203,6 +7209,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           case int64_t{141}:
           case int64_t{142}:
           case int64_t{183}:
+          case int64_t{266}:
           {
             if (p == int64_t{1}) {
               return int64_t{1};

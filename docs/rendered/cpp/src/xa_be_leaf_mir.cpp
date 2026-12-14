@@ -787,7 +787,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
             int64_t{183},
             int64_t{191},
             int64_t{207},
-            int64_t{263}
+            int64_t{263},
+            int64_t{266}
           )
         ),
         [&]() -> AlVal {
@@ -1259,7 +1260,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{141},
       int64_t{142},
       int64_t{183},
-      int64_t{207}
+      int64_t{207},
+      int64_t{266}
     )
   ))) {
     return xa_be_leaf_x64_fp_sp_p(al_nth(int64_t{1}, ins));
@@ -3025,7 +3027,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{207},
       int64_t{245},
       int64_t{246},
-      int64_t{247}
+      int64_t{247},
+      int64_t{266}
     )
   ))) {
     return al_equal(al_nth(int64_t{1}, ins), r);

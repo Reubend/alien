@@ -1568,6 +1568,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{69}:
       case int64_t{91}:
       case int64_t{163}:
+      case int64_t{266}:
       {
         return true;
       }
@@ -1835,6 +1836,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{143}:
       case int64_t{148}:
       case int64_t{261}:
+      case int64_t{266}:
       {
         return true;
       }
@@ -4426,6 +4428,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{207}:
       case int64_t{139}:
       case int64_t{163}:
+      case int64_t{266}:
       {
         const auto d = al_head(al_tail(ins));
         const auto cm1 = al_if(al_is_null(copy_m), [&]() { return nullptr; }, [&]() { return xa_be_x64_peep_al_del_copy(d, copy_m, nullptr); });
@@ -6891,6 +6894,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return ((op == int64_t{61}) ||
       (op == int64_t{21}) ||
       (op == int64_t{9}) ||
+      (op == int64_t{266}) ||
       (((op == int64_t{34}) || (op == int64_t{35}) || (op == int64_t{36})) &&
         al_is_int(al_nth(int64_t{2}, al_head(xs))) &&
         (al_nth(int64_t{2}, al_head(xs)) >= int64_t{1}) &&
@@ -7046,7 +7050,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     } else if (((op == int64_t{7}) || (op == int64_t{9})) &&
       al_truthy(xa_be_x64_noreturn_rt_p(al_nth(int64_t{1}, ins)))) {
-      if ((r == int64_t{4}) || (r == int64_t{5})) {
+      if ((r == int64_t{3}) || (r == int64_t{4}) || (r == int64_t{5}) || (r >= int64_t{12})) {
         return nullptr;
       } else if ((!(al_truthy(xa_be_x64_noreturn_rt0_p(al_nth(int64_t{1}, ins))))) &&
         ((r == int64_t{1}) ||
@@ -8412,7 +8416,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     }();
     const auto ir_hb = xa_be_x64_pp_r2_hdr_bounce_loop(ir_mid, no_mv_ret_p, hb_lbl_ok_p, AlMap{}, int64_t{4});
     const auto ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p);
-    return xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p);
+    return xa_be_x64_pp_hoist_bt_mask_ex(ir_hc, no_mv_ret_p, hb_lbl_ok_p);
   }
 }
 

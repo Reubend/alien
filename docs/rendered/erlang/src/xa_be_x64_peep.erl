@@ -915,7 +915,7 @@ xa_be_x64_peep_skip_dead_to_lbl(Xs) ->
 %% Return true if `op` overwrites RFLAGS without reading it (O(1) jump-table dispatch).
 xa_be_x64_peep_flag_sink_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 9; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 59; AlCase_1 =:= 60; AlCase_1 =:= 69; AlCase_1 =:= 91; AlCase_1 =:= 163 -> true;
+        AlCase_1 when AlCase_1 =:= 9; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 59; AlCase_1 =:= 60; AlCase_1 =:= 69; AlCase_1 =:= 91; AlCase_1 =:= 163; AlCase_1 =:= 266 -> true;
         _ -> nil
     end.
 
@@ -1012,7 +1012,7 @@ xa_be_x64_peep_trim_acc_lbl(Acc, Lbl) ->
 %% Return true if `op` defines a single destination GPR in operand slot 1 (O(1) jump-table dispatch).
 xa_be_x64_peep_single_gpr_def_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 40; AlCase_1 =:= 42; AlCase_1 =:= 44; AlCase_1 =:= 187; AlCase_1 =:= 245; AlCase_1 =:= 246; AlCase_1 =:= 247; AlCase_1 =:= 56; AlCase_1 =:= 57; AlCase_1 =:= 58; AlCase_1 =:= 61; AlCase_1 =:= 62; AlCase_1 =:= 67; AlCase_1 =:= 69; AlCase_1 =:= 70; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 189; AlCase_1 =:= 80; AlCase_1 =:= 84; AlCase_1 =:= 93; AlCase_1 =:= 120; AlCase_1 =:= 132; AlCase_1 =:= 135; AlCase_1 =:= 137; AlCase_1 =:= 183; AlCase_1 =:= 138; AlCase_1 =:= 207; AlCase_1 =:= 139; AlCase_1 =:= 141; AlCase_1 =:= 143; AlCase_1 =:= 148; AlCase_1 =:= 261 -> true;
+        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 40; AlCase_1 =:= 42; AlCase_1 =:= 44; AlCase_1 =:= 187; AlCase_1 =:= 245; AlCase_1 =:= 246; AlCase_1 =:= 247; AlCase_1 =:= 56; AlCase_1 =:= 57; AlCase_1 =:= 58; AlCase_1 =:= 61; AlCase_1 =:= 62; AlCase_1 =:= 67; AlCase_1 =:= 69; AlCase_1 =:= 70; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 189; AlCase_1 =:= 80; AlCase_1 =:= 84; AlCase_1 =:= 93; AlCase_1 =:= 120; AlCase_1 =:= 132; AlCase_1 =:= 135; AlCase_1 =:= 137; AlCase_1 =:= 183; AlCase_1 =:= 138; AlCase_1 =:= 207; AlCase_1 =:= 139; AlCase_1 =:= 141; AlCase_1 =:= 143; AlCase_1 =:= 148; AlCase_1 =:= 261; AlCase_1 =:= 266 -> true;
         _ -> nil
     end.
 
@@ -3505,7 +3505,7 @@ xa_be_x64_peep_run_ex_tail_b(Ins, Op, R1, RefM, SafeSlotMin, HasJtblP, CopyM, An
             EdgeCm,
             Acc
         );
-        AlCase_7 when AlCase_7 =:= 23; AlCase_7 =:= 29; AlCase_7 =:= 30; AlCase_7 =:= 35; AlCase_7 =:= 36; AlCase_7 =:= 37; AlCase_7 =:= 57; AlCase_7 =:= 58; AlCase_7 =:= 61; AlCase_7 =:= 62; AlCase_7 =:= 67; AlCase_7 =:= 69; AlCase_7 =:= 78; AlCase_7 =:= 137; AlCase_7 =:= 183; AlCase_7 =:= 138; AlCase_7 =:= 207; AlCase_7 =:= 139; AlCase_7 =:= 163 -> D_5 = al_car(al_cdr(Ins)),
+        AlCase_7 when AlCase_7 =:= 23; AlCase_7 =:= 29; AlCase_7 =:= 30; AlCase_7 =:= 35; AlCase_7 =:= 36; AlCase_7 =:= 37; AlCase_7 =:= 57; AlCase_7 =:= 58; AlCase_7 =:= 61; AlCase_7 =:= 62; AlCase_7 =:= 67; AlCase_7 =:= 69; AlCase_7 =:= 78; AlCase_7 =:= 137; AlCase_7 =:= 183; AlCase_7 =:= 138; AlCase_7 =:= 207; AlCase_7 =:= 139; AlCase_7 =:= 163; AlCase_7 =:= 266 -> D_5 = al_car(al_cdr(Ins)),
         Cm1_6 = case (CopyM =:= nil orelse CopyM =:= []) of
             true -> nil;
             false -> xa_be_x64_peep_al_del_copy(D_5, CopyM, nil)
@@ -5951,6 +5951,7 @@ xa_be_x64_pp_r2_flags_dead_lt_p(Xs, LtM, Fuel) ->
             ((Op =:= 61) orelse
                 (Op =:= 21) orelse
                 (Op =:= 9) orelse
+                (Op =:= 266) orelse
                 (((Op =:= 34) orelse (Op =:= 35) orelse (Op =:= 36)) andalso
                     is_number(al_nth(2, al_car(Xs))) andalso
                     (al_nth(2, al_car(Xs)) >= 1) andalso
@@ -6085,7 +6086,7 @@ xa_be_x64_pp_r2_dead_wl(R, Xs, Wl, Seen, LtM, SingleRetP, Fuel) ->
                 false -> case ((Op =:= 19) andalso (not (al_nth(1, Ins) =:= R)) andalso (not (R =:= 4))) of
                     true -> xa_be_x64_pp_r2_dead_wl(R, al_cdr(Xs), Wl, Seen, LtM, SingleRetP, al_wrap((Fuel - 1)));
                     false -> case (((Op =:= 7) orelse (Op =:= 9)) andalso al_truthy(xa_be_x64_noreturn_rt_p(al_nth(1, Ins)))) of
-                        true -> case ((R =:= 4) orelse (R =:= 5)) of
+                        true -> case ((R =:= 3) orelse (R =:= 4) orelse (R =:= 5) orelse (R >= 12)) of
                             true -> nil;
                             false -> case ((not al_truthy(xa_be_x64_noreturn_rt0_p(al_nth(1, Ins)))) andalso
                                 ((R =:= 1) orelse (R =:= 2) orelse (R =:= 6) orelse (R =:= 7) orelse (R =:= 8) orelse (R =:= 9))) of
@@ -7229,7 +7230,7 @@ xa_be_x64_pp_r2_pass_ex4(Ir, NoMvRetP, UnrefOkP, HbLblOkP) ->
             end,
             IrHb = xa_be_x64_pp_r2_hdr_bounce_loop(IrMid, NoMvRetP, HbLblOkP, #{}, 4),
             IrHc = xa_be_x64_pp_hoist_cmov_consts(IrHb, NoMvRetP),
-            xa_be_x64_pp_hoist_bt_mask(IrHc, NoMvRetP)
+            xa_be_x64_pp_hoist_bt_mask_ex(IrHc, NoMvRetP, HbLblOkP)
     end.
 
 %% Match `[0..2 non-flag mov-rr/mov-ri] + (76 "ne"|"e" dst src)` after `(140 cc c) (141 c) (28 c c)` when post-cmov

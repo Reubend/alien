@@ -222,6 +222,10 @@ export function xaInstSize(ins: unknown, pos: unknown): unknown {
     {
       return xaAluriSize(nth(1n, ins), nth(2n, ins));
     }
+    case 266n:
+    {
+      return xaAdd32riSize(nth(1n, ins), nth(2n, ins));
+    }
     case 13n:
     {
       return xaTestriSize(nth(1n, ins), nth(2n, ins));
@@ -1536,6 +1540,10 @@ function xaEncInstRawHigh(ins: unknown, vaddr: unknown, lbls: unknown, acc: unkn
         xaPk4(xaRex(1n, xaRegHi(k), 0n, xaRegHi(b)), 15n, 163n, xaModrm(3n, xaRegLo(k), xaRegLo(b))),
         acc
       );
+    }
+    case 266n:
+    {
+      return xaEncAdd32riRaw(nth(1n, ins), nth(2n, ins), acc);
     }
     case 136n:
     {
@@ -3993,9 +4001,14 @@ function xaStreamPass1AlignCursor(insts: unknown, pos: unknown, origin: unknown,
       case 31n:
       case 32n:
       case 33n:
+      case 266n:
       {
         const args = tail(ins);
-        const sz = xaAluriSize(head(args), head(tail(args)));
+        const sz = (
+          (op === 266n)
+            ? xaAdd32riSize(head(args), head(tail(args)))
+            : xaAluriSize(head(args), head(tail(args)))
+        );
         return xaStreamPass1AlignCursor(rest, al_wrap((pos + sz)), origin, evts, meta);
       }
       case 13n:
@@ -4399,11 +4412,12 @@ export function xaStreamFnPass2Loop(insts: unknown, va: unknown, gtbl: unknown, 
       case 31n:
       case 32n:
       case 33n:
+      case 266n:
       {
         const args = tail(ins);
         const dst = head(args);
         const imm = head(tail(args));
-        return xaStreamFnPass2Loop(rest, al_wrap((va + xaAluriSize(dst, imm))), gtbl, ltbl, brflags, xaEncAluriRaw(op, dst, imm, acc));
+        return xaStreamFnPass2Loop(rest, al_wrap((va + ((op === 266n) ? xaAdd32riSize(dst, imm) : xaAluriSize(dst, imm)))), gtbl, ltbl, brflags, ((op === 266n) ? xaEncAdd32riRaw(dst, imm, acc) : xaEncAluriRaw(op, dst, imm, acc)));
       }
       case 13n:
       {
@@ -5820,6 +5834,7 @@ export function xaObjX64UnwPreOkP(ins: unknown): unknown {
     case 183n:
     case 260n:
     case 261n:
+    case 266n:
     {
       const d = nth(1n, ins);
       return al_bool((!(al_equal(d, 4n) || al_equal(d, 5n))));

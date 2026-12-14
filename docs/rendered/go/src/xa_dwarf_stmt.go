@@ -1736,7 +1736,8 @@ func xaDwsX64DstLoc(ins any) any {
 			(op == 135) ||
 			(op == 141) ||
 			(op == 145) ||
-			(op == 148)) {
+			(op == 148) ||
+			(op == 266)) {
 			return alCons(alSym("gpr"), a1)
 		} else {
 			return nil

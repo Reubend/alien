@@ -306,6 +306,15 @@ export function xavUbndStepInst(ins: readonly unknown[], ubnds: XaiIntIntMap, um
         return xavUbndDelReg(ubnds, um, d);
       }
     }
+    case 140n:
+    {
+      const d = xavI2(ins);
+      if (((!((um & xavBitm(d)) === 0n)) && ((ubnds.get(d) ?? null) <= 1n))) {
+        return [mapPut(ubnds, d, 2n), (um | xavBitm(d))];
+      } else {
+        return xavUbndDelReg(ubnds, um, d);
+      }
+    }
     case 141n:
     {
       const d = xavI1(ins);

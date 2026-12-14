@@ -112,7 +112,7 @@ function xaBeX64LvCallUseMask(tgt, callArityM) {
       al_equal(tgt, "rt_sandbox_fuel_err") ||
       al_equal(tgt, "rt_sb_stack_err") ||
       al_equal(tgt, "rt_err_catch_depth"))) {
-      return 13360n;
+      return 12336n;
     } else if (al_equal(tgt, "rt_fatal_str")) {
       return 13488n;
     } else if (al_truthy(xaBeX64RtVariadicP(tgt))) {
@@ -178,7 +178,7 @@ function xaBeX64LvStep(ins, live, lblToBid, liveInM, callArityM, retMask) {
       const tgt = nth(2n, ins);
       const tbid = (lblToBid.get(tgt) ?? null);
       const tRaw = ((tbid === null) ? null : xaBeX64LvGet(liveInM, tbid));
-      const tIn = ((!(tbid === null)) ? ((tRaw === null) ? 0n : tRaw) : (al_equal(tgt, "rt_sb_stack_err") ? 13360n : 65535n));
+      const tIn = ((!(tbid === null)) ? ((tRaw === null) ? 0n : tRaw) : (al_equal(tgt, "rt_sb_stack_err") ? 12336n : 65535n));
       return (live | (65536n | tIn));
     }
     case 7n:
@@ -260,6 +260,7 @@ function xaBeX64LvStep(ins, live, lblToBid, liveInM, callArityM, retMask) {
     case 31n:
     case 32n:
     case 33n:
+    case 266n:
     {
       const db = al_wrap((1n << (head(tail(ins)) & 63n)));
       if (al_truthy(xaPeepNopP(ins))) {
@@ -749,6 +750,7 @@ function xaBeX64LvBodyUd(revBody, u, k, callArityM) {
       case 31n:
       case 32n:
       case 33n:
+      case 266n:
       {
         const db = al_wrap((1n << (head(tail(ins)) & 63n)));
         if (al_truthy(xaPeepNopP(ins))) {
@@ -1023,7 +1025,7 @@ function xaBeX64LvJccSegments(revBody, lblToBid, callArityM, acc) {
     const rest = tail(uk);
     const tgt = nth(2n, head(rest));
     const bid = (lblToBid.get(tgt) ?? null);
-    const edge = ((bid === null) ? (al_equal(tgt, "rt_sb_stack_err") ? -13361n : -65536n) : bid);
+    const edge = ((bid === null) ? (al_equal(tgt, "rt_sb_stack_err") ? -12337n : -65536n) : bid);
     return xaBeX64LvJccSegments(tail(rest), lblToBid, callArityM, cons(cons(head(uk), edge), acc));
   }
 }
@@ -1301,6 +1303,7 @@ function xaBeX64LvDeadDefP(ins, live) {
     case 138n:
     case 207n:
     case 163n:
+    case 266n:
     {
       const d = nth(1n, ins);
       return (
@@ -2383,6 +2386,7 @@ function xaBeX64LvStraightRwMask(ins) {
     case 141n:
     case 142n:
     case 151n:
+    case 266n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }

@@ -3705,8 +3705,8 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
         let op = head(ins);
         if (!numberp(op)) {
             cons(concat("non-integer opcode at #", idx.to_string()), errs)
-        } else if ((op < 0) || (op > 265) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-            cons(concat("opcode out of range 0..265 at #", idx.to_string()), errs)
+        } else if ((op < 0) || (op > 266) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+            cons(concat("opcode out of range 0..266 at #", idx.to_string()), errs)
         } else if (op == 191) {
             if (tail(ins).is_none() ||
                 (tail(tail(ins)).is_none() &&
@@ -3760,7 +3760,14 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
             } else {
                 cons(concat("invalid mov-ri operand at #", idx.to_string()), errs)
             }
-        } else if ((op == 10) || (op == 11) || (op == 12) || (op == 13) || (op == 31) || (op == 32) || (op == 33)) {
+        } else if ((op == 10) ||
+            (op == 11) ||
+            (op == 12) ||
+            (op == 13) ||
+            (op == 31) ||
+            (op == 32) ||
+            (op == 33) ||
+            (op == 266)) {
             if (al_truthy(&(xa_be_x64_chk_reg_p(nth(1, ins)))) &&
                 numberp(nth(2, ins)) &&
                 al_truthy(&(xa_be_x64_i32_fits(nth(2, ins))))) {

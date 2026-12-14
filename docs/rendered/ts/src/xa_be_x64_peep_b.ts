@@ -730,6 +730,7 @@ function xaBeX64ExtDefMask(ins: unknown): unknown {
     case 246n:
     case 247n:
     case 261n:
+    case 266n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }
@@ -1322,7 +1323,8 @@ function xaBeX64SpMentionsRegP(ins: unknown, r: unknown): unknown {
     (op === 207n) ||
     (op === 141n) ||
     (op === 142n) ||
-    (op === 183n))) {
+    (op === 183n) ||
+    (op === 266n))) {
     return al_bool((nth(1n, ins) === r));
   } else if (((op === 40n) ||
     (op === 41n) ||

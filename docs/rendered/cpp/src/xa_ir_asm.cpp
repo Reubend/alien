@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 221 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -667,6 +667,8 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
 [[nodiscard]] int64_t xa_op_id_a(std::string op) {
   if (al_equal(op, "add-ri")) {
     return int64_t{11};
+  } else if (al_equal(op, "add32-ri")) {
+    return int64_t{266};
   } else if (al_equal(op, "add-rr")) {
     return int64_t{23};
   } else if (al_equal(op, "and-ri")) {
@@ -3319,6 +3321,7 @@ template <typename A = AlVal>
       case int64_t{246}:
       case int64_t{247}:
       case int64_t{261}:
+      case int64_t{266}:
       {
         return al_nth(int64_t{1}, x);
       }
@@ -3662,6 +3665,7 @@ template <typename A = AlVal>
       case int64_t{177}:
       case int64_t{260}:
       case int64_t{261}:
+      case int64_t{266}:
       {
         return (al_nth(int64_t{1}, ins) == reg);
       }
@@ -3703,6 +3707,7 @@ template <typename A = AlVal>
         case int64_t{33}:
         case int64_t{59}:
         case int64_t{163}:
+        case int64_t{266}:
         {
           return true;
         }
@@ -4994,6 +4999,7 @@ template <typename A = AlVal>
       case int64_t{235}:
       case int64_t{236}:
       case int64_t{260}:
+      case int64_t{266}:
       {
         return sexp(int64_t{1});
       }
@@ -5614,6 +5620,7 @@ template <typename A = AlVal>
         case int64_t{183}:
         case int64_t{138}:
         case int64_t{207}:
+        case int64_t{266}:
         {
           if (al_eq(al_head(al_tail(ins)), int64_t{5}) || (!al_is_null(al_at_c<5>(st)))) {
             return xa_gcd_fwd_gen(xs, i, gen, kill, evs, st);
@@ -7291,6 +7298,16 @@ template <typename A = AlVal>
           "\n"
         );
       }
+      case int64_t{266}:
+      {
+        return xa_cat5(
+          "  add ",
+          xa_reg32_name(al_nth(int64_t{1}, ins)),
+          ", ",
+          al_str(al_nth(int64_t{2}, ins)),
+          "\n"
+        );
+      }
       case int64_t{136}:
       {
         return xa_cat5(
@@ -8458,5 +8475,42 @@ template <typename A = AlVal>
   const auto dtxt = xa_emit_gas_loop(xa_norm_insts(datainsts), {});
   const auto btxt = xa_cat3("\n.bss\n.p2align 3\nxa_bss_base:\n  .zero ", al_str(bsssize), "\n");
   return xa_cat5(hdr, ctxt, dhdr, dtxt, btxt);
+}
+
+/// Size & raw byte encoding for 32-bit `add r32, imm` (`op 266`, sets 32-bit OF/ZF and zero-extends dst).
+[[nodiscard]] int64_t xa_add32ri_size(int64_t dst, int64_t imm) {
+  const auto hi = xa_reg_hi(dst);
+  if (xa_i8_fits(imm)) {
+    return al_fx_add(int64_t{3}, hi);
+  } else if (dst == int64_t{0}) {
+    return int64_t{5};
+  } else {
+    return al_fx_add(int64_t{6}, hi);
+  }
+}
+
+[[nodiscard]] AlVal xa_enc_add32ri_raw(auto dst, auto imm, auto acc) {
+  const auto d = [&]() -> AlVal {
+    if (al_is_int(dst) && (dst >= int64_t{0}) && (dst <= int64_t{15})) {
+      return dst;
+    } else {
+      throw std::runtime_error(al_str("add32-ri: reg out of range"));
+    }
+  }();
+  const auto hi = xa_reg_hi(d);
+  const auto mrm = xa_modrm(int64_t{3}, int64_t{0}, xa_reg_lo(d));
+  if (xa_i8_fits(al_narrow<int64_t>(imm))) {
+    if (hi == int64_t{0}) {
+      return al_cons(xa_pk3(int64_t{131}, mrm, al_narrow<int64_t>(imm)), acc);
+    } else {
+      return al_cons(xa_pk4(int64_t{65}, int64_t{131}, mrm, al_narrow<int64_t>(imm)), acc);
+    }
+  } else if (d == int64_t{0}) {
+    return al_cons(xa_pk1_u32(int64_t{5}, xa_chk_i32(imm, "add32-ri")), acc);
+  } else if (hi == int64_t{0}) {
+    return al_cons(xa_pk2_u32(int64_t{129}, mrm, xa_chk_i32(imm, "add32-ri")), acc);
+  } else {
+    return al_cons(xa_pk3_u32(int64_t{65}, int64_t{129}, mrm, xa_chk_i32(imm, "add32-ri")), acc);
+  }
 }
 

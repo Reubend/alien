@@ -9999,7 +9999,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{0},
       true,
       al_list(int64_t{0}, "xfn_avx2_6"),
-      al_list(int64_t{266}, int64_t{0}, int64_t{1}),
+      al_list(int64_t{267}, int64_t{0}, int64_t{1}),
       al_list(int64_t{21})
     ),
     xav_amir_neg(

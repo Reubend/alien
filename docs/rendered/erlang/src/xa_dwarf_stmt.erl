@@ -1679,7 +1679,8 @@ xa_dws_x64_dst_loc(Ins) ->
                                 (Op =:= 135) orelse
                                 (Op =:= 141) orelse
                                 (Op =:= 145) orelse
-                                (Op =:= 148)) of
+                                (Op =:= 148) orelse
+                                (Op =:= 266)) of
                                 true -> al_cons(gpr, A1);
                                 false -> nil
                             end

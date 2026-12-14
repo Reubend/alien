@@ -2219,7 +2219,7 @@ def xav_check_inst_bounds[V](ins, fn_name: str, idx: int, local_lbls: dict[str, 
 # local
 def xav_check_inst_operands(ins, fn_name: str, idx: int, op, alen: int):
     __xar_case_k = op
-    if al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 70):
+    if al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 70) or al_equal(__xar_case_k, 266):
         if (al_num_eq(alen, 3) and
             al_truthy(xav_reg_ok_p(xav_i1(ins))) and
             al_truthy(xav_i32_ok_p(xav_i2(ins)))):

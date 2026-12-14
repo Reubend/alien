@@ -1072,7 +1072,9 @@ pub fn xcb_so_imm(r: Val, a: Val, k: Val) -> Val {
 
 /// Register-register / register-immediate ALU op result and flags source: (values av src).
 pub fn xcb_alu(op: i64, a: Val, b: Val) -> Val {
-    if ((op == 23) || (op == 11)) {
+    if (op == 266) {
+        (xct_and(xct_addsub(a, b, None), xct_const(4294967295)), None)
+    } else if ((op == 23) || (op == 11)) {
         let r = xct_addsub(a, b, None);
         (r, xcb_arith_src(r))
     } else if ((op == 24) || (op == 12)) {
@@ -1098,7 +1100,7 @@ pub fn xcb_step_alu(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let al = xav_list_len(ins);
     let d = nth(1, ins);
-    let ri = ((op == 11) || ((op == 12) || ((op == 31) || ((op == 32) || (op == 33)))));
+    let ri = ((op == 11) || ((op == 12) || ((op == 31) || ((op == 32) || ((op == 33) || (op == 266))))));
     let s2 = nth(2, ins);
     if (!(al == 3)) {
         (xct_viol(c, concat(xcb_where(c, idx), ": malformed ALU operand arity (fail closed)")), st, 3, None)
@@ -3736,7 +3738,7 @@ pub fn xcb_step(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         (|x: i64| -> bool {
             (x == op)
         }),
-        vec![11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37]
+        vec![11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37, 266]
     ))) {
         xcb_step_alu(c, st, ins, idx)
     } else if ((op == 34) || (op == 35) || (op == 36)) {

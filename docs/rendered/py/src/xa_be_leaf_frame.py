@@ -739,7 +739,8 @@ def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
             63,
             64,
             65,
-            66
+            66,
+            266
         ]
     )):
         return xa_be_x64_leaf_rbits(ins, [1], rmask, (7 if al_truthy(xa_be_x64_leaf_in_p(op, [57, 58, 67, 63, 64, 65, 66])) else 0))
@@ -1423,7 +1424,8 @@ def xa_be_leaf_promo_step(ins, isa, scratch):
                     207,
                     245,
                     246,
-                    247
+                    247,
+                    266
                 ]
             )):
                 if al_equal(nth(1, ins), scratch):

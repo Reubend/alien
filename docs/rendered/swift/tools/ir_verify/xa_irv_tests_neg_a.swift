@@ -8101,7 +8101,7 @@ private func xavAirNegGroup51() -> [Any] {
             0,
             true,
             [0, "xfn_avx2_6"],
-            [266, 0, 1],
+            [267, 0, 1],
             [21]
         ),
         xavAmirNeg(

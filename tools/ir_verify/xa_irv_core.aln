@@ -1240,8 +1240,8 @@
 ;; Analysis 1 operand checks for immediate ALU, rip-relative, push/pop, shift/rotate and SIB opcodes.
 (def- xav-check-inst-operands (ins (fn-name str) (idx i64) op (alen i64))
   (case op
-    ;; 10,11,12,13,31,32,33,70: (op dst imm32)
-    ((10 11 12 13 31 32 33 70)
+    ;; 10,11,12,13,31,32,33,70,266: (op dst imm32)
+    ((10 11 12 13 31 32 33 70 266)
      (if (and (fx= alen 3) (xav-reg-ok-p (xav-i1 ins)) (xav-i32-ok-p (xav-i2 ins)))
        nil
        (cat fn-name "@" (str idx) ": invalid alu/gs imm32 operand in op " (str op))))

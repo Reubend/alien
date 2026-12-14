@@ -1781,7 +1781,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
 
 /// Register-register / register-immediate ALU op result and flags source: (values av src).
 [[nodiscard]] std::tuple<AlVal, AlVal> xcb_alu(int64_t op, auto a, auto b) {
-  if ((op == int64_t{23}) || (op == int64_t{11})) {
+  if (op == int64_t{266}) {
+    return std::make_tuple(xct_and(xct_addsub(a, b, nullptr), xct_const(int64_t{4294967295LL})), nullptr);
+  } else if ((op == int64_t{23}) || (op == int64_t{11})) {
     const auto r = xct_addsub(a, b, nullptr);
     return std::make_tuple(r, xcb_arith_src(r));
   } else if ((op == int64_t{24}) || (op == int64_t{12})) {
@@ -1811,7 +1813,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     (op == int64_t{12}) ||
     (op == int64_t{31}) ||
     (op == int64_t{32}) ||
-    (op == int64_t{33}));
+    (op == int64_t{33}) ||
+    (op == int64_t{266}));
   const auto s2 = al_nth(int64_t{2}, ins);
   if (!(al == int64_t{3})) {
     return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": malformed ALU operand arity (fail closed)")), st, int64_t{3}, nullptr);
@@ -5328,7 +5331,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       int64_t{31},
       int64_t{32},
       int64_t{33},
-      int64_t{37}
+      int64_t{37},
+      int64_t{266}
     )
   ))) {
     return xcb_step_alu(c, st, ins, idx);

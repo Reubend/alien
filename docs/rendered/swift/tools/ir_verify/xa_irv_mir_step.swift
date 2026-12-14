@@ -58,7 +58,8 @@ func xavAmirMkStf(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64, _
             opF == 61 ||
             opF == 69 ||
             opF == 91 ||
-            opF == 163) {
+            opF == 163 ||
+            opF == 266) {
             return cd & (144115188075855872 ^ -1)
         } else {
             return cd
@@ -4402,8 +4403,8 @@ private func xavAmirPreInsts(_ insts: Any?, _ idx: Int64, _ fname: String, _ cod
     } else {
         let ins = insts.0
         let alen = (pairp(ins) ? xavListLen(ins) : -1)
-        if !(alen > 0 && numberp(ins.0) && ins.0 >= 0 && ins.0 <= 265) {
-            return (fname + "@" + String(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..265): " + String(ins), codeLbls, owners, dupErr, ll)
+        if !(alen > 0 && numberp(ins.0) && ins.0 >= 0 && ins.0 <= 266) {
+            return (fname + "@" + String(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " + String(ins), codeLbls, owners, dupErr, ll)
         } else if (!(ins.0 == 0) || alen < 2) {
             return xavAmirPreInsts(insts.1, idx + 1, fname, codeLbls, owners, dupErr, ll)
         } else {

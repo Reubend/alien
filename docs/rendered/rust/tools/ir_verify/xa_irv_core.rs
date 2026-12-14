@@ -2480,7 +2480,7 @@ pub fn xav_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_lbls:
 // local
 fn xav_check_inst_operands(ins: Val, fn_name: String, idx: i64, op: Val, alen: i64) -> Val {
     match op {
-        10 | 11 | 12 | 13 | 31 | 32 | 33 | 70 => {
+        10 | 11 | 12 | 13 | 31 | 32 | 33 | 70 | 266 => {
             if ((alen == 3) &&
                 al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
                 al_truthy(&(xav_i32_ok_p(xav_i2(ins))))) {

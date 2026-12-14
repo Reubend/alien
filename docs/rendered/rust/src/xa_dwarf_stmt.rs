@@ -1459,7 +1459,8 @@ pub fn xa_dws_x64_dst_loc(ins: Val) -> Val {
             (op == 135) ||
             (op == 141) ||
             (op == 145) ||
-            (op == 148)) {
+            (op == 148) ||
+            (op == 266)) {
             cons(sym("gpr"), a1)
         } else {
             None

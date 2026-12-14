@@ -8544,7 +8544,7 @@ fn xav_air_neg_group_51() -> Vec<Val> {
             0,
             true,
             vec![0, "xfn_avx2_6"],
-            vec![266, 0, 1],
+            vec![267, 0, 1],
             vec![21]
         ),
         xav_amir_neg(

@@ -131,6 +131,9 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
         10L, 11L, 12L, 31L, 32L, 33L -> {
             return xaAluriSize(nth(1L, ins), nth(2L, ins))
         }
+        266L -> {
+            return xaAdd32riSize(nth(1L, ins), nth(2L, ins))
+        }
         13L -> {
             return xaTestriSize(nth(1L, ins), nth(2L, ins))
         }
@@ -1104,6 +1107,9 @@ private fun xaEncInstRawHigh(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any
             val b = nth(1L, ins)
             val k = nth(2L, ins)
             return Pair(xaPk4(xaRex(1L, xaRegHi(k), 0L, xaRegHi(b)), 15L, 163L, xaModrm(3L, xaRegLo(k), xaRegLo(b))), acc)
+        }
+        266L -> {
+            return xaEncAdd32riRaw(nth(1L, ins), nth(2L, ins), acc)
         }
         136L -> {
             return xaEncMemop32Raw(137L, nth(3L, ins), nth(1L, ins), nth(2L, ins), acc)
@@ -3504,9 +3510,9 @@ private fun xaStreamPass1AlignCursor(insts: Any?, pos: Any?, origin: Any?, evts:
             9L -> {
                 return xaStreamPass1AlignCursor(rest, pos + 5L, origin, evts, meta)
             }
-            10L, 11L, 12L, 31L, 32L, 33L -> {
+            10L, 11L, 12L, 31L, 32L, 33L, 266L -> {
                 val args = ins.second
-                val sz = xaAluriSize(args.first, cadr(args))
+                val sz = if (op == 266L) xaAdd32riSize(args.first, cadr(args)) else xaAluriSize(args.first, cadr(args))
                 return xaStreamPass1AlignCursor(rest, pos + sz, origin, evts, meta)
             }
             13L -> {
@@ -4049,17 +4055,17 @@ fun xaStreamFnPass2Loop(insts: Any?, va: Any?, gtbl: Any?, ltbl: Any?, brflags: 
                     xaStreamEncRel5(232L, lbl, va, if (numberp(lbl)) ltbl else gtbl, acc)
                 )
             }
-            10L, 11L, 12L, 31L, 32L, 33L -> {
+            10L, 11L, 12L, 31L, 32L, 33L, 266L -> {
                 val args = ins.second
                 val dst = args.first
                 val imm = cadr(args)
                 return xaStreamFnPass2Loop(
                     rest,
-                    va + xaAluriSize(dst, imm),
+                    va + (if (op == 266L) xaAdd32riSize(dst, imm) else xaAluriSize(dst, imm)),
                     gtbl,
                     ltbl,
                     brflags,
-                    xaEncAluriRaw(op, dst, imm, acc)
+                    if (op == 266L) xaEncAdd32riRaw(dst, imm, acc) else xaEncAluriRaw(op, dst, imm, acc)
                 )
             }
             13L -> {
@@ -5624,7 +5630,7 @@ fun xaObjX64UnwPreOkP(ins: Any?): Any? {
         19L -> {
             return null
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 145L, 148L, 163L, 183L, 260L, 261L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 145L, 148L, 163L, 183L, 260L, 261L, 266L -> {
             val d = nth(1L, ins)
             return !(d == 4L || d == 5L)
         }

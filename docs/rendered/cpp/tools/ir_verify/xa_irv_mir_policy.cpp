@@ -818,6 +818,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return xav_ubnd_del_reg(ubnds, um, d);
         }
       }
+      case int64_t{140}:
+      {
+        const auto d = xav_i2(ins);
+        if ((!((um & xav_bitm(d)) == int64_t{0})) && (al_get(ubnds, d) <= int64_t{1})) {
+          return std::make_tuple(al_put(ubnds, d, int64_t{2}), (um | xav_bitm(d)));
+        } else {
+          return xav_ubnd_del_reg(ubnds, um, d);
+        }
+      }
       case int64_t{141}:
       {
         const auto d = xav_i1(ins);

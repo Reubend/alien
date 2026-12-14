@@ -142,6 +142,9 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
         10 | 11 | 12 | 31 | 32 | 33 => {
             xa_aluri_size(nth(1, ins), nth(2, ins))
         }
+        266 => {
+            xa_add32ri_size(nth(1, ins), nth(2, ins))
+        }
         13 => {
             xa_testri_size(nth(1, ins), nth(2, ins))
         }
@@ -1045,6 +1048,9 @@ fn xa_enc_inst_raw_high(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
                 xa_pk4(xa_rex(1, xa_reg_hi(k), 0, xa_reg_hi(b)), 15, 163, xa_modrm(3, xa_reg_lo(k), xa_reg_lo(b))),
                 acc
             )
+        }
+        266 => {
+            xa_enc_add32ri_raw(nth(1, ins), nth(2, ins), acc)
         }
         136 => {
             xa_enc_memop32_raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)
@@ -3212,9 +3218,13 @@ fn xa_stream_pass1_align_cursor(insts: Val, pos: Val, origin: Val, evts: Val, me
             9 => {
                 xa_stream_pass1_align_cursor(rest, al_wrap((pos + 5)), origin, evts, meta)
             }
-            10 | 11 | 12 | 31 | 32 | 33 => {
+            10 | 11 | 12 | 31 | 32 | 33 | 266 => {
                 let args = tail(ins);
-                let sz = xa_aluri_size(head(args), head(tail(args)));
+                let sz = if (op == 266) {
+                    xa_add32ri_size(head(args), head(tail(args)))
+                } else {
+                    xa_aluri_size(head(args), head(tail(args)))
+                };
                 xa_stream_pass1_align_cursor(rest, al_wrap((pos + sz)), origin, evts, meta)
             }
             13 => {
@@ -3568,11 +3578,15 @@ pub fn xa_stream_fn_pass2_loop(insts: Val, va: Val, gtbl: Val, ltbl: Val, brflag
                 let lbl = head(tail(ins));
                 xa_stream_fn_pass2_loop(rest, al_wrap((va + 5)), gtbl, ltbl, brflags, xa_stream_enc_rel5(232, lbl, va, (if numberp(lbl) { ltbl } else { gtbl }), acc))
             }
-            10 | 11 | 12 | 31 | 32 | 33 => {
+            10 | 11 | 12 | 31 | 32 | 33 | 266 => {
                 let args = tail(ins);
                 let dst = head(args);
                 let imm = head(tail(args));
-                xa_stream_fn_pass2_loop(rest, al_wrap((va + xa_aluri_size(dst, imm))), gtbl, ltbl, brflags, xa_enc_aluri_raw(op, dst, imm, acc))
+                xa_stream_fn_pass2_loop(rest, al_wrap((va + (if (op == 266) { xa_add32ri_size(dst, imm) } else { xa_aluri_size(dst, imm) }))), gtbl, ltbl, brflags, if (op == 266) {
+                    xa_enc_add32ri_raw(dst, imm, acc)
+                } else {
+                    xa_enc_aluri_raw(op, dst, imm, acc)
+                })
             }
             13 => {
                 let t1 = tail(ins);
@@ -4833,7 +4847,7 @@ pub fn xa_obj_x64_unw_pre_ok_p(ins: Val) -> Val {
         19 => {
             None
         }
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 52 | 56 | 57 | 58 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 145 | 148 | 163 | 183 | 260 | 261 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 52 | 56 | 57 | 58 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 145 | 148 | 163 | 183 | 260 | 261 | 266 => {
             let d = nth(1, ins);
             (!((d == 4) || (d == 5)))
         }

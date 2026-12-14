@@ -5125,12 +5125,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (!al_is_int(op)) {
       return al_cons(al_cat("non-integer opcode at #", al_str(idx)), errs);
     } else if ((op < int64_t{0}) ||
-      (op > int64_t{265}) ||
+      (op > int64_t{266}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cons(al_cat("opcode out of range 0..265 at #", al_str(idx)), errs);
+      return al_cons(al_cat("opcode out of range 0..266 at #", al_str(idx)), errs);
     } else if (op == int64_t{191}) {
       if (al_is_null(al_tail(ins)) ||
         (al_is_null(al_tail(al_tail(ins))) &&
@@ -5192,7 +5192,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       (op == int64_t{13}) ||
       (op == int64_t{31}) ||
       (op == int64_t{32}) ||
-      (op == int64_t{33})) {
+      (op == int64_t{33}) ||
+      (op == int64_t{266})) {
       if (al_truthy(xa_be_x64_chk_reg_p(al_nth(int64_t{1}, ins))) &&
         al_is_int(al_nth(int64_t{2}, ins)) &&
         al_truthy(xa_be_x64_i32_fits(al_nth(int64_t{2}, ins)))) {

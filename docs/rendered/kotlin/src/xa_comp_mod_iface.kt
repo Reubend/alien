@@ -3656,7 +3656,7 @@ fun xaLeanInstChecks(ins: Any?, va: Any?, tbl: Any?, acc: Any?): Any? {
         9L -> {
             return xaLeanPushBr(9L, nth(1L, ins), va + 5L, tbl, acc)
         }
-        10L, 11L, 12L, 13L, 31L, 32L, 33L, 70L -> {
+        10L, 11L, 12L, 13L, 31L, 32L, 33L, 70L, 266L -> {
             return xaLeanPushAluimm(op, nth(1L, ins), nth(2L, ins), acc)
         }
         15L, 16L -> {

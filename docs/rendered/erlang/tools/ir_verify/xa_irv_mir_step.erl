@@ -26,7 +26,8 @@ xav_amir_mk_stf(Ins, PrevIns, St, Sw, L2b, CodeLbls, Rsp, Nslots, Flags, Amask, 
             (OpF =:= 61) orelse
             (OpF =:= 69) orelse
             (OpF =:= 91) orelse
-            (OpF =:= 163)) of
+            (OpF =:= 163) orelse
+            (OpF =:= 266)) of
             true -> (Cd band (144115188075855872 bxor -1));
             false -> Cd
         end
@@ -5426,8 +5427,8 @@ xav_amir_pre_insts(Insts, Idx, Fname, CodeLbls, Owners, DupErr, Ll) ->
             case (not ((Alen > 0) andalso
                 is_number(al_car(Ins)) andalso
                 (al_car(Ins) >= 0) andalso
-                (al_car(Ins) =< 265))) of
-                true -> {values, (Fname ++ "@" ++ al_str(Idx) ++ ": malformed IR instruction (expected a proper list headed by an opcode 0..265): " ++ al_str(Ins)), CodeLbls, Owners, DupErr, Ll};
+                (al_car(Ins) =< 266))) of
+                true -> {values, (Fname ++ "@" ++ al_str(Idx) ++ ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " ++ al_str(Ins)), CodeLbls, Owners, DupErr, Ll};
                 false -> case ((not (al_car(Ins) =:= 0)) orelse (Alen < 2)) of
                     true -> xav_amir_pre_insts(al_cdr(Insts), al_wrap((Idx + 1)), Fname, CodeLbls, Owners, DupErr, Ll);
                     false -> L = xav_i1(Ins),

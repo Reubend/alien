@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 221 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -289,6 +289,8 @@ func xaX64MirUnknownErr(op any) any {
 func xaOpIdA(op string) int64 {
 	if alEqual(op, "add-ri") {
 		return 11
+	} else if alEqual(op, "add32-ri") {
+		return 266
 	} else if alEqual(op, "add-rr") {
 		return 23
 	} else if alEqual(op, "and-ri") {
@@ -2557,7 +2559,7 @@ func xaO2ThreadInst(ins any, ftbl any) any {
 func xaPeepFwdDst(x any) any {
 	__xar_case_k := alHead(x)
 	switch __xar_case_k {
-	case 1, 2, 4, 14, 15, 16, 11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 77, 61, 62, 38, 40, 42, 44, 187, 163, 245, 246, 247, 261:
+	case 1, 2, 4, 14, 15, 16, 11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 77, 61, 62, 38, 40, 42, 44, 187, 163, 245, 246, 247, 261, 266:
 		return nth(1, x)
 	case 10, 13, 22, 28, 263:
 		return -1
@@ -2673,7 +2675,7 @@ func xaPeepOpModifiesRegP(ins any, reg any) any {
 	switch __xar_case_k {
 	case 3, 10, 13, 17, 22, 28, 263, 39, 41, 43, 45, 188, 190, 248, 71, 75, 136, 142, 144, 150, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 178, 179, 180, 181, 184, 185, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 262, 264, 265:
 		return nil
-	case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 183, 138, 207, 139, 141, 143, 148, 163, 177, 260, 261:
+	case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 183, 138, 207, 139, 141, 143, 148, 163, 177, 260, 261, 266:
 		return (nth(1, ins) == reg)
 	case 76, 140, 145:
 		return (nth(2, ins) == reg)
@@ -2689,7 +2691,7 @@ func xaPeepEflagsSafeNextP(ins any) any {
 	} else {
 		__xar_case_k := alHead(ins)
 		switch __xar_case_k {
-		case 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 59, 163:
+		case 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 59, 163, 266:
 			return true
 		default:
 			return nil
@@ -3601,7 +3603,7 @@ func xaGcdRegpos(op any) any {
 		return nil
 	case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263:
 		return []any{1, 2}
-	case 4, 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 15, 16, 18, 19, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 238, 67, 70, 80, 84, 93, 132, 137, 183, 138, 207, 141, 177, 178, 235, 236, 260:
+	case 4, 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 15, 16, 18, 19, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 238, 67, 70, 80, 84, 93, 132, 137, 183, 138, 207, 141, 177, 178, 235, 236, 260, 266:
 		return []any{1}
 	case 2, 14, 38, 135, 143, 245, 261:
 		return []any{1}
@@ -3946,7 +3948,7 @@ func xaGcdFwd(xs any, i any, gen any, kill any, evs any, st any) any {
 		op := alHead(ins)
 		__xar_case_k := op
 		switch __xar_case_k {
-		case 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 4, 61, 62, 63, 64, 65, 66, 238, 57, 58, 67, 18, 20, 70, 137, 183, 138, 207:
+		case 10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 4, 61, 62, 63, 64, 65, 66, 238, 57, 58, 67, 18, 20, 70, 137, 183, 138, 207, 266:
 			if (alEq(alHead(alTail(ins)), 5) || (!(alVecRef(st, 5) == nil))) {
 				return xaGcdFwdGen(xs, i, gen, kill, evs, st)
 			} else {
@@ -5005,6 +5007,8 @@ func xaGasInstHigh(op any, ins any) any {
 		)
 	case 263:
 		return xaCat5("  bt ", xaRegName(nth(1, ins)), ", ", xaRegName(nth(2, ins)), "\n")
+	case 266:
+		return xaCat5("  add ", xaReg32Name(nth(1, ins)), ", ", alStr(nth(2, ins)), "\n")
 	case 136:
 		return xaCat5(
 			"  mov dword ptr ",
@@ -5596,5 +5600,36 @@ func xaEmitGas(codeinsts []any, datainsts []any, bsssize int64) string {
 	dtxt := xaEmitGasLoop(xaNormInsts(datainsts), nil)
 	btxt := xaCat3("\n.bss\n.p2align 3\nxa_bss_base:\n  .zero ", alStr(bsssize), "\n")
 	return xaCat5(hdr, ctxt, dhdr, dtxt, btxt)
+}
+
+// Size & raw byte encoding for 32-bit `add r32, imm` (`op 266`, sets 32-bit OF/ZF and zero-extends dst).
+func xaAdd32riSize(dst int64, imm int64) int64 {
+	hi := xaRegHi(dst)
+	if alTruthy(xaI8Fits(imm)) {
+		return alWrap((3 + hi))
+	} else if (dst == 0) {
+		return 5
+	} else {
+		return alWrap((6 + hi))
+	}
+}
+
+func xaEncAdd32riRaw(dst any, imm any, acc any) any {
+	d := func() any { if (numberp(dst) && (dst >= 0) && (dst <= 15)) { return dst }; return func() any { panic("add32-ri: reg out of range") }() }()
+	hi := xaRegHi(d)
+	mrm := xaModrm(3, 0, xaRegLo(d))
+	if alTruthy(xaI8Fits(imm)) {
+		if (hi == 0) {
+			return alCons(xaPk3(131, mrm, imm), acc)
+		} else {
+			return alCons(xaPk4(65, 131, mrm, imm), acc)
+		}
+	} else if (d == 0) {
+		return alCons(xaPk1U32(5, xaChkI32(imm, "add32-ri")), acc)
+	} else if (hi == 0) {
+		return alCons(xaPk2U32(129, mrm, xaChkI32(imm, "add32-ri")), acc)
+	} else {
+		return alCons(xaPk3U32(65, 129, mrm, xaChkI32(imm, "add32-ri")), acc)
+	}
 }
 

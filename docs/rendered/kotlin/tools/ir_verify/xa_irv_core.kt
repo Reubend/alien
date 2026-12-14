@@ -2490,7 +2490,7 @@ fun <V> xavCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: Map<
 // Analysis 1 operand checks for immediate ALU, rip-relative, push/pop, shift/rotate and SIB opcodes.
 private fun xavCheckInstOperands(ins: Any?, fnName: String, idx: Long, op: Any?, alen: Long): Any? {
     when (op) {
-        10L, 11L, 12L, 13L, 31L, 32L, 33L, 70L -> {
+        10L, 11L, 12L, 13L, 31L, 32L, 33L, 70L, 266L -> {
             if (alen == 3L && xavRegOkP(xavI1(ins)) && xavI32OkP(xavI2(ins))) {
                 return null
             } else {

@@ -26,7 +26,7 @@
          (cd (cond
                ((fx= op-f 263) (fxor cd 144115188075855872))
                ((or (and (fx>= op-f 10) (fx<= op-f 13)) (and (fx>= op-f 22) (fx<= op-f 33))
-                    (fx= op-f 9) (fx= op-f 59) (fx= op-f 61) (fx= op-f 69) (fx= op-f 91) (fx= op-f 163))
+                    (fx= op-f 9) (fx= op-f 59) (fx= op-f 61) (fx= op-f 69) (fx= op-f 91) (fx= op-f 163) (fx= op-f 266))
                 (fxand cd (fxxor 144115188075855872 -1)))
                (t cd)))
          (m (if (xav-fpm-bare-p fpm) 0 (fxor (get-or fpm 36 0) (get-or fpm 37 0)))))
@@ -2395,8 +2395,8 @@
      (let* ((ins (car insts))
             (alen (if (pairp ins) (xav-list-len ins) -1)))
        (cond
-         ((not (and (fx> alen 0) (numberp (car ins)) (>= (car ins) 0) (<= (car ins) 265)))
-          (values (cat fname "@" (str idx) ": malformed IR instruction (expected a proper list headed by an opcode 0..265): "
+         ((not (and (fx> alen 0) (numberp (car ins)) (>= (car ins) 0) (<= (car ins) 266)))
+          (values (cat fname "@" (str idx) ": malformed IR instruction (expected a proper list headed by an opcode 0..266): "
                        (str ins))
                   code-lbls owners dup-err ll))
          ((or (not (eq (car ins) 0)) (fx< alen 2))

@@ -537,7 +537,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(tgt, "rt_sandbox_fuel_err") ||
       al_equal(tgt, "rt_sb_stack_err") ||
       al_equal(tgt, "rt_err_catch_depth")) {
-      return int64_t{13360};
+      return int64_t{12336};
     } else if (al_equal(tgt, "rt_fatal_str")) {
       return int64_t{13488};
     } else if (al_truthy(xa_be_x64_rt_variadic_p(tgt))) {
@@ -611,7 +611,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               return t_raw;
             }
           } else if (al_equal(tgt, "rt_sb_stack_err")) {
-            return int64_t{13360};
+            return int64_t{12336};
           } else {
             return int64_t{65535};
           }
@@ -697,6 +697,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{31}:
       case int64_t{32}:
       case int64_t{33}:
+      case int64_t{266}:
       {
         const auto db = al_shl(int64_t{1}, al_head(al_tail(ins)));
         if (al_truthy(xa_peep_nop_p(ins))) {
@@ -1210,6 +1211,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         case int64_t{31}:
         case int64_t{32}:
         case int64_t{33}:
+        case int64_t{266}:
         {
           const auto db = al_shl(int64_t{1}, al_head(al_tail(ins)));
           if (al_truthy(xa_peep_nop_p(ins))) {
@@ -1678,7 +1680,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto edge = [&]() -> AlVal {
       if (al_is_null(bid)) {
         if (al_equal(tgt, "rt_sb_stack_err")) {
-          return int64_t{-13361};
+          return int64_t{-12337};
         } else {
           return int64_t{-65536};
         }
@@ -2071,6 +2073,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{138}:
       case int64_t{207}:
       case int64_t{163}:
+      case int64_t{266}:
       {
         const auto d = al_nth(int64_t{1}, ins);
         return ((!(d == int64_t{4})) &&
@@ -3277,6 +3280,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{141}:
       case int64_t{142}:
       case int64_t{151}:
+      case int64_t{266}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }

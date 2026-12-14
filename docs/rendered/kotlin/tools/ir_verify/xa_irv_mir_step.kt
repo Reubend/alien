@@ -75,7 +75,8 @@ fun xavAmirMkStf(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, l2b: X
                 opF == 61L ||
                 opF == 69L ||
                 opF == 91L ||
-                opF == 163L) -> {
+                opF == 163L ||
+                opF == 266L) -> {
                 cd and (144115188075855872L xor -1L)
             }
             else -> {
@@ -4702,9 +4703,9 @@ private fun xavAmirPreInsts(insts: Any?, idx: Long, fname: String, codeLbls: Xai
             val ins = insts.first
             val alen = if (pairp(ins)) xavListLen(ins) else -1L
             when {
-                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 265L) -> {
+                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 266L) -> {
                     return listOf(
-                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..265): " + ins.toString(),
+                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..266): " + ins.toString(),
                         codeLbls,
                         owners,
                         dupErr,

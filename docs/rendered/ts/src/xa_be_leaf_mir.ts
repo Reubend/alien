@@ -383,7 +383,8 @@ export function xaBeX64LeafPreInsExP(ins: unknown, frameLo: unknown, frameHi: un
             183n,
             191n,
             207n,
-            263n
+            263n,
+            266n
           ]
         ),
         () => al_or(
@@ -772,7 +773,8 @@ export function xaBeLeafX64TouchesFpSpP(ins: unknown): unknown {
       141n,
       142n,
       183n,
-      207n
+      207n,
+      266n
     ]
   ))) {
     return xaBeLeafX64FpSpP(nth(1n, ins));
@@ -2208,7 +2210,8 @@ export function xaBeX64LeafWritesP(ins: unknown, r: unknown): unknown {
       207n,
       245n,
       246n,
-      247n
+      247n,
+      266n
     ]
   ))) {
     return al_equal(nth(1n, ins), r);

@@ -1586,6 +1586,7 @@ export function xavInstRwMasks(ins: unknown): unknown {
     case 138n:
     case 207n:
     case 183n:
+    case 266n:
     {
       const b = xavBitm(xavI1(ins));
       return [b, b, 0n, 0n];
@@ -2474,6 +2475,7 @@ export function xavUpdateVkind(ins: readonly unknown[], prevIns: unknown, prevVk
     case 247n:
     case 260n:
     case 261n:
+    case 266n:
     {
       const d = xavI1(ins);
       return [xavVkSet(vk, d, 2n), rslots, xavNfxClr(nfx, d)];
@@ -3466,6 +3468,7 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 27n:
     case 28n:
     case 263n:
+    case 266n:
     case 29n:
     case 31n:
     case 32n:
@@ -4400,6 +4403,22 @@ function xavZeroGuardShape(imap: XaiInstVec, s: bigint, i0: bigint): [bigint, st
       } else if (al_equal(cc0, nth(1n, ins2))) {
         return [r, "ne", null];
       } else if (al_equal(cc0, xavCcNeg(nth(1n, ins2)))) {
+        return [r, "e", null];
+      } else {
+        return [-1n, "", null];
+      }
+    } else if (((op1 === 140n) && stringp(nth(1n, ins1)) && numberp(nth(2n, ins1)) && (al_wrap((k - 2n)) >= s))) {
+      const ins2 = al_at(imap, al_wrap((k - 1n)));
+      const ins3 = al_at(imap, al_wrap((k - 2n)));
+      const r = nth(2n, ins1);
+      if ((!(((head(ins2) === 10n) || (head(ins2) === 22n)) &&
+        (head(ins3) === 163n) &&
+        al_equal(nth(1n, ins3), r) &&
+        al_equal(nth(2n, ins3), r)))) {
+        return [-1n, "", null];
+      } else if (al_equal(cc0, nth(1n, ins1))) {
+        return [r, "ne", null];
+      } else if (al_equal(cc0, xavCcNeg(nth(1n, ins1)))) {
         return [r, "e", null];
       } else {
         return [-1n, "", null];

@@ -53,7 +53,7 @@ fun xaBeX64LvCallUseMask(tgt: Any?, callArityM: Any?): Any? {
                     tgt == "rt_sandbox_fuel_err" ||
                     tgt == "rt_sb_stack_err" ||
                     tgt == "rt_err_catch_depth") -> {
-                    return 13360L
+                    return 12336L
                 }
                 tgt == "rt_fatal_str" -> {
                     return 13488L
@@ -128,7 +128,7 @@ fun xaBeX64LvStep(ins: Any?, live: Any?, lblToBid: Any?, liveInM: Any?, callArit
                         }
                     }
                     tgt == "rt_sb_stack_err" -> {
-                        13360L
+                        12336L
                     }
                     else -> {
                         65535L
@@ -183,7 +183,7 @@ fun xaBeX64LvStep(ins: Any?, live: Any?, lblToBid: Any?, liveInM: Any?, callArit
         10L, 13L -> {
             return (live and 65535L) or (1L shl cadr(ins))
         }
-        11L, 12L, 31L, 32L, 33L -> {
+        11L, 12L, 31L, 32L, 33L, 266L -> {
             val db = 1L shl cadr(ins)
             if (xaPeepNopP(ins) != null) {
                 return live or db
@@ -354,7 +354,7 @@ fun xaBeX64LvBodyUd(revBody: Any?, u: Any?, k: Any?, callArityM: Any?): Any? {
             10L, 13L -> {
                 return xaBeX64LvBodyUd(rem, (u and 65535L) or (1L shl cadr(ins)), k or 65536L, callArityM)
             }
-            11L, 12L, 31L, 32L, 33L -> {
+            11L, 12L, 31L, 32L, 33L, 266L -> {
                 val db = 1L shl cadr(ins)
                 if (xaPeepNopP(ins) != null) {
                     return xaBeX64LvBodyUd(rem, u or db, k, callArityM)
@@ -623,7 +623,7 @@ private fun xaBeX64LvJccSegments(revBody: Any?, lblToBid: Any?, callArityM: Any?
         val rest = uk.second
         val tgt = nth(2L, rest.first)
         val bid = lblToBid[tgt]
-        val edge = if (bid == null) if (tgt == "rt_sb_stack_err") -13361L else -65536L else bid
+        val edge = if (bid == null) if (tgt == "rt_sb_stack_err") -12337L else -65536L else bid
         return xaBeX64LvJccSegments(rest.second, lblToBid, callArityM, Pair(Pair(uk.first, edge), acc))
     }
 }
@@ -868,7 +868,7 @@ fun xaBeX64LvDeadDefP(ins: Any?, live: Any?): Any? {
                 !(d == 5L) &&
                 (live and (1L shl d)) == 0L)
         }
-        11L, 12L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 61L, 62L, 69L, 77L, 137L, 183L, 138L, 207L, 163L -> {
+        11L, 12L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 61L, 62L, 69L, 77L, 137L, 183L, 138L, 207L, 163L, 266L -> {
             val d = nth(1L, ins)
             return (!(d == 4L) && !(d == 5L) && (live and (1L shl d)) == 0L && (live and 65536L) == 0L)
         }
@@ -1696,7 +1696,7 @@ fun xaBeX64LvStraightRwMask(ins: Any?): Any? {
         1L, 2L, 14L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 37L, 38L, 56L, 69L, 77L, 78L, 189L, 135L, 139L, 143L, 245L, 261L, 163L -> {
             return (1L shl nth(1L, ins)) or (1L shl nth(2L, ins))
         }
-        4L, 10L, 11L, 12L, 13L, 15L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 70L, 80L, 84L, 93L, 96L, 98L, 107L, 115L, 122L, 128L, 132L, 137L, 183L, 138L, 207L, 141L, 142L, 151L -> {
+        4L, 10L, 11L, 12L, 13L, 15L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 70L, 80L, 84L, 93L, 96L, 98L, 107L, 115L, 122L, 128L, 132L, 137L, 183L, 138L, 207L, 141L, 142L, 151L, 266L -> {
             return 1L shl nth(1L, ins)
         }
         71L, 79L, 81L, 92L, 95L, 97L, 106L, 111L, 114L, 121L, 126L, 127L, 134L, 140L, 171L -> {

@@ -3521,12 +3521,12 @@ def xa_be_x64_chk_one_inst(ins, idx, errs):
         if (not numberp(op)):
             return cons(("non-integer opcode at #" + str(idx)), errs)
         elif ((op < 0) or
-            (op > 265) or
+            (op > 266) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or
             al_num_eq(op, 182)):
-            return cons(("opcode out of range 0..265 at #" + str(idx)), errs)
+            return cons(("opcode out of range 0..266 at #" + str(idx)), errs)
         elif al_num_eq(op, 191):
             if ((tail(ins) is None) or
                 ((tail(tail(ins)) is None) and
@@ -3579,7 +3579,8 @@ def xa_be_x64_chk_one_inst(ins, idx, errs):
             al_num_eq(op, 13) or
             al_num_eq(op, 31) or
             al_num_eq(op, 32) or
-            al_num_eq(op, 33)):
+            al_num_eq(op, 33) or
+            al_num_eq(op, 266)):
             if (al_truthy(xa_be_x64_chk_reg_p(nth(1, ins))) and
                 numberp(nth(2, ins)) and
                 al_truthy(xa_be_x64_i32_fits(nth(2, ins)))):

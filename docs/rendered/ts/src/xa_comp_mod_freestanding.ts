@@ -1102,6 +1102,7 @@ function xaFsX64OpBaseP(op: unknown): unknown {
     case 248n:
     case 261n:
     case 263n:
+    case 266n:
     {
       return true;
     }
@@ -1190,6 +1191,7 @@ function xaFsX64DefMask(ins: unknown): unknown {
     case 246n:
     case 247n:
     case 261n:
+    case 266n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }

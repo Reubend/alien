@@ -1056,7 +1056,7 @@ func xaBeX64PeepSkipDeadToLbl(xs any) any {
 func xaBeX64PeepFlagSinkP(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 59, 60, 69, 91, 163:
+	case 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 59, 60, 69, 91, 163, 266:
 		return true
 	default:
 		return nil
@@ -1160,7 +1160,7 @@ func xaBeX64PeepTrimAccLbl(acc any, lbl any) any {
 func xaBeX64PeepSingleGprDefP(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 183, 138, 207, 139, 141, 143, 148, 261:
+	case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 183, 138, 207, 139, 141, 143, 148, 261, 266:
 		return true
 	default:
 		return nil
@@ -3421,7 +3421,7 @@ func xaBeX64PeepRunExTailB(ins any, op any, r1 any, refM any, safeSlotMin any, h
 			edgeCm,
 			acc,
 		)
-	case 23, 29, 30, 35, 36, 37, 57, 58, 61, 62, 67, 69, 78, 137, 183, 138, 207, 139, 163:
+	case 23, 29, 30, 35, 36, 37, 57, 58, 61, 62, 67, 69, 78, 137, 183, 138, 207, 139, 163, 266:
 		d := alHead(alTail(ins))
 		cm1 := func() any { if (copyM == nil) { return nil }; return xaBeX64PeepAlDelCopy(d, copyM, nil) }()
 		am1 := func() any { if (andM == nil) { return nil }; return xaBeX64PeepAlDelAnd(d, andM, nil) }()
@@ -5667,6 +5667,7 @@ func xaBeX64PpR2FlagsDeadLtP(xs any, ltM any, fuel int64) any {
 		return ((op == 61) ||
 			(op == 21) ||
 			(op == 9) ||
+			(op == 266) ||
 			(((op == 34) || (op == 35) || (op == 36)) &&
 				numberp(nth(2, alHead(xs))) &&
 				(nth(2, alHead(xs)) >= 1) &&
@@ -5797,7 +5798,7 @@ func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP an
 		} else if ((op == 19) && (!(nth(1, ins) == r)) && (!(r == 4))) {
 			return xaBeX64PpR2DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if (((op == 7) || (op == 9)) && alTruthy(xaBeX64NoreturnRtP(nth(1, ins)))) {
-			if ((r == 4) || (r == 5)) {
+			if ((r == 3) || (r == 4) || (r == 5) || (r >= 12)) {
 				return nil
 			} else if ((!(alTruthy(xaBeX64NoreturnRt0P(nth(1, ins))))) &&
 				((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9))) {
@@ -6811,7 +6812,7 @@ func xaBeX64PpR2PassEx4(ir any, noMvRetP any, unrefOkP any, hbLblOkP any) any {
 		}()
 		irHb := xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, map[any]any{}, 4)
 		irHc := xaBeX64PpHoistCmovConsts(irHb, noMvRetP)
-		return xaBeX64PpHoistBtMask(irHc, noMvRetP)
+		return xaBeX64PpHoistBtMaskEx(irHc, noMvRetP, hbLblOkP)
 	}
 }
 

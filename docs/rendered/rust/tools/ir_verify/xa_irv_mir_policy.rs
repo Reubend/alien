@@ -334,6 +334,14 @@ pub fn xav_ubnd_step_inst(ins: Vec<Val>, ubnds: XaiIntIntMap, um: i64) -> (XaiIn
                 xav_ubnd_del_reg(ubnds, um, d)
             }
         }
+        140 => {
+            let d = xav_i2(ins);
+            if ((!((um & xav_bitm(d)) == 0)) && (ubnds.get(d) <= 1)) {
+                (map_put(ubnds, d, 2), (um | xav_bitm(d)))
+            } else {
+                xav_ubnd_del_reg(ubnds, um, d)
+            }
+        }
         141 => {
             let d = xav_i1(ins);
             (map_put(ubnds, d, 256), (um | xav_bitm(d)))

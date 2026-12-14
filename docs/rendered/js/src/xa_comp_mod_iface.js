@@ -3620,6 +3620,7 @@ function xaLeanInstChecks(ins, va, tbl, acc) {
     case 32n:
     case 33n:
     case 70n:
+    case 266n:
     {
       return xaLeanPushAluimm(op, nth(1n, ins), nth(2n, ins), acc);
     }

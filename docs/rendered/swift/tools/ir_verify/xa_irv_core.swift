@@ -2232,7 +2232,7 @@ func xavCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ localL
 /// Analysis 1 operand checks for immediate ALU, rip-relative, push/pop, shift/rotate and SIB opcodes.
 private func xavCheckInstOperands(_ ins: Any?, _ fnName: String, _ idx: Int64, _ op: Any?, _ alen: Int64) -> Any? {
     switch op {
-    case 10, 11, 12, 13, 31, 32, 33, 70:
+    case 10, 11, 12, 13, 31, 32, 33, 70, 266:
         if (alen == 3 && xavRegOkP(xavI1(ins)) && xavI32OkP(xavI2(ins))) {
             return nil
         } else {

@@ -635,7 +635,7 @@ private fun xaBeX64ExtDefMask(ins: Any?): Any? {
         17L -> {
             return 2048L
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 245L, 246L, 247L, 261L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 245L, 246L, 247L, 261L, 266L -> {
             return 1L shl nth(1L, ins)
         }
         76L, 140L, 145L -> {
@@ -1208,7 +1208,8 @@ private fun xaBeX64SpMentionsRegP(ins: Any?, r: Any?): Any? {
             op == 207L ||
             op == 141L ||
             op == 142L ||
-            op == 183L) -> {
+            op == 183L ||
+            op == 266L) -> {
             return nth(1L, ins) == r
         }
         (op == 40L ||

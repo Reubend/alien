@@ -3014,7 +3014,7 @@ def xa_lean_inst_checks(ins, va, tbl, acc):
         return xa_lean_push_br8(8, nth(1, ins), (va + 2), tbl, acc)
     elif al_equal(__xar_case_k, 9):
         return xa_lean_push_br(9, nth(1, ins), (va + 5), tbl, acc)
-    elif al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 70):
+    elif al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 70) or al_equal(__xar_case_k, 266):
         return xa_lean_push_aluimm(op, nth(1, ins), nth(2, ins), acc)
     elif al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16):
         a1 = xa_lean_push_regreg(op, nth(1, ins), nth(1, ins), acc)

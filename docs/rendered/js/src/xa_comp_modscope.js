@@ -1919,6 +1919,7 @@ function xaObjFsX64OpOkP(op) {
     case 207n:
     case 261n:
     case 263n:
+    case 266n:
     {
       return true;
     }
@@ -2022,7 +2023,8 @@ function xaObjFsX64DstReg(ins) {
     (op === 183n) ||
     (op === 189n) ||
     (op === 207n) ||
-    (op === 261n))) {
+    (op === 261n) ||
+    (op === 266n))) {
     return nth(1n, ins);
   } else if (((op === 76n) || (op === 140n) || (op === 145n))) {
     return nth(2n, ins);

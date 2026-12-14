@@ -890,7 +890,8 @@ xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
                                             63,
                                             64,
                                             65,
-                                            66
+                                            66,
+                                            266
                                         ]
                                     )) of
                                         true -> xa_be_x64_leaf_rbits(
@@ -1766,7 +1767,8 @@ xa_be_leaf_promo_step(Ins, Isa, Scratch) ->
                                             207,
                                             245,
                                             246,
-                                            247
+                                            247,
+                                            266
                                         ]
                                     )) of
                                         true -> case (al_nth(1, Ins) =:= Scratch) of

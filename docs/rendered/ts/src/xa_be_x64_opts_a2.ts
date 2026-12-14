@@ -1719,6 +1719,7 @@ function xaBeX64NtsMidOkP(ins: unknown, off: unknown, r: unknown): unknown {
     case 246n:
     case 247n:
     case 261n:
+    case 266n:
     {
       const d = nth(1n, ins);
       return (al_bool((!(d === r))) && al_bool((!(d === 5n))));
@@ -1860,6 +1861,7 @@ function xaBeX64NtsDefBit(ins: unknown): unknown {
     case 246n:
     case 247n:
     case 261n:
+    case 266n:
     {
       const d = nth(1n, ins);
       if ((numberp(d) && (d >= 0n) && (d <= 15n))) {
@@ -2892,6 +2894,7 @@ function xaBeX64FcsWriteCsMask(ins: unknown): unknown {
     case 246n:
     case 247n:
     case 261n:
+    case 266n:
     {
       const r = nth(1n, ins);
       if (((r === 3n) || (r === 12n) || (r === 13n) || (r === 14n) || (r === 15n))) {
@@ -3304,6 +3307,7 @@ function xaBeX64FcsSubstIns(ins: unknown, dupM: unknown): unknown {
     case 36n:
     case 137n:
     case 183n:
+    case 266n:
     {
       return cons(true, [op, xaBeX64FcsSubstReg(nth(1n, ins), dupM), nth(2n, ins)]);
     }
@@ -3680,6 +3684,7 @@ function xaBeX64CrfRw11(ins: unknown, cs: unknown, saveOff: unknown): unknown {
       case 207n:
       case 141n:
       case 183n:
+      case 266n:
       {
         return (xaBeX64CrfWk(nth(1n, ins), cs) | xaBeX64CrfRd(nth(1n, ins), cs));
       }
@@ -3945,7 +3950,8 @@ export function xaBeX64PpFlagsDeadP(xs: unknown, fuel: bigint): unknown {
       (op === 31n) ||
       (op === 32n) ||
       (op === 33n) ||
-      (op === 163n))) {
+      (op === 163n) ||
+      (op === 266n))) {
       return true;
     } else if (((op === 5n) ||
       (op === 6n) ||
@@ -4340,6 +4346,7 @@ function xaBeX64PpOwWork(a: unknown, work: unknown, ltM: unknown, singleRetP: un
             (op === 137n) ||
             (op === 138n) ||
             (op === 207n) ||
+            (op === 266n) ||
             (op === 141n) ||
             (op === 142n) ||
             (op === 183n)) &&
@@ -6887,6 +6894,7 @@ export function xaBeX64LrFnOk(xs: unknown, gcLo: unknown, safeMin: unknown, slot
         case 236n:
         case 238n:
         case 260n:
+        case 266n:
         {
           return al_bool((!(al_truthy(xaBeX64LrGprP(nth(1n, ins))))));
         }
@@ -7081,6 +7089,7 @@ function xaBeX64LrInsInfo(ins: unknown, gcLo: unknown, safeMin: unknown, initBad
     case 33n:
     case 61n:
     case 62n:
+    case 266n:
     {
       const d = nth(1n, ins);
       if (al_truthy(xaBeX64LrGprP(d))) {
@@ -7371,9 +7380,11 @@ function xaBeX64LrSymRun(xs: unknown, regM: unknown, slotM: unknown, fl: unknown
       case 35n:
       case 36n:
       case 183n:
+      case 266n:
       {
         const v = [op, xaBeX64LrRg(regM, nth(1n, ins)), nth(2n, ins)];
-        return xaBeX64LrSymRun(tail(xs), mapPut(regM, nth(1n, ins), v), slotM, (((op >= 34n) && ((nth(2n, ins) & 63n) === 0n)) ? fl : ((op === 183n) ? [sym("f"), fl, v] : v)), wsl);
+        return xaBeX64LrSymRun(tail(xs), mapPut(regM, nth(1n, ins), v), slotM, ((((op === 34n) || (op === 35n) || (op === 36n) || (op === 183n)) &&
+          ((nth(2n, ins) & 63n) === 0n)) ? fl : ((op === 183n) ? [sym("f"), fl, v] : v)), wsl);
       }
       case 61n:
       case 62n:

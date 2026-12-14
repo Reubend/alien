@@ -671,11 +671,12 @@ xav_build_enc_code_ir() ->
     A_64 = xav_gen_sse_mem(261, Xregs, MBases, MDisps, A_63),
     A_65 = xav_gen_sse_mem(136, Xregs, MBases, MDisps, A_64),
     A_66 = xav_gen_aluri_ops([137], [0, 1, 3, 8, 12, 15], [0, 1, 7, 13, 16, 31], A_65),
-    A_67 = xav_gen_aluri_ops([183], xav_int_range(0, 16, nil), xav_int_range(1, 64, nil), A_66),
-    A_68 = xav_push_insts(A_67, (186)(0), (186)(1), (186)(2)),
-    A_69 = xav_push_insts(A_68, (138)(0), (138)(1), (138)(3), (138)(7), (138)(8), (138)(12), (138)(15)),
-    A_70 = xav_push_insts(
-        A_69,
+    A_67 = xav_gen_aluri_ops([266], [0, 1, 3, 8, 12, 15], [-128, -1, 0, 1, 127, 1000, -1000], A_66),
+    A_68 = xav_gen_aluri_ops([183], xav_int_range(0, 16, nil), xav_int_range(1, 64, nil), A_67),
+    A_69 = xav_push_insts(A_68, (186)(0), (186)(1), (186)(2)),
+    A_70 = xav_push_insts(A_69, (138)(0), (138)(1), (138)(3), (138)(7), (138)(8), (138)(12), (138)(15)),
+    A_71 = xav_push_insts(
+        A_70,
         (207)(0),
         (207)(1),
         (207)(3),
@@ -687,19 +688,19 @@ xav_build_enc_code_ir() ->
         (207)(13),
         (207)(15)
     ),
-    A_71 = xav_gen_sse_mem(122, Xregs, MBases, MDisps, A_70),
-    A_72 = xav_push_insts(A_71, (123)(0, 7, 8), (123)(8, 12, 15), (123)(15, 0, 12)),
-    A_73 = xav_push_insts(A_72, (124)(0, 7, 8), (124)(12, 15, 0), (124)(8, 8, 15)),
-    A_74 = xav_push_insts(A_73, (125)(0, 7, 8), (125)(8, 12, 15), (125)(15, 8, 0), (125)(0, 15, 8, 0)),
-    A_75 = xav_gen_sse_mem(126, Xregs, MBases, MDisps, A_74),
-    A_76 = xav_gen_sse_mem(127, Xregs, MBases, MDisps, A_75),
-    A_77 = xav_gen_sse_mem(128, Xregs, MBases, MDisps, A_76),
-    A_78 = xav_push_insts(A_77, (129)(0, 7, 8), (129)(8, 12, 15), (129)(15, 0, 12)),
-    A_79 = xav_push_insts(A_78, (130)(0, 7, 8), (130)(12, 15, 0), (130)(8, 8, 15)),
-    A_80 = xav_push_insts(A_79, (131)(0, 7, 8), (131)(8, 12, 15), (131)(15, 8, 0)),
-    A_81 = xav_gen_r5_ops(Ccs, A_80),
-    A_82 = xav_push_insts(A_81, (21)(), (0)(".Lfar")),
-    lists:reverse(A_82).
+    A_72 = xav_gen_sse_mem(122, Xregs, MBases, MDisps, A_71),
+    A_73 = xav_push_insts(A_72, (123)(0, 7, 8), (123)(8, 12, 15), (123)(15, 0, 12)),
+    A_74 = xav_push_insts(A_73, (124)(0, 7, 8), (124)(12, 15, 0), (124)(8, 8, 15)),
+    A_75 = xav_push_insts(A_74, (125)(0, 7, 8), (125)(8, 12, 15), (125)(15, 8, 0), (125)(0, 15, 8, 0)),
+    A_76 = xav_gen_sse_mem(126, Xregs, MBases, MDisps, A_75),
+    A_77 = xav_gen_sse_mem(127, Xregs, MBases, MDisps, A_76),
+    A_78 = xav_gen_sse_mem(128, Xregs, MBases, MDisps, A_77),
+    A_79 = xav_push_insts(A_78, (129)(0, 7, 8), (129)(8, 12, 15), (129)(15, 0, 12)),
+    A_80 = xav_push_insts(A_79, (130)(0, 7, 8), (130)(12, 15, 0), (130)(8, 8, 15)),
+    A_81 = xav_push_insts(A_80, (131)(0, 7, 8), (131)(8, 12, 15), (131)(15, 8, 0)),
+    A_82 = xav_gen_r5_ops(Ccs, A_81),
+    A_83 = xav_push_insts(A_82, (21)(), (0)(".Lfar")),
+    lists:reverse(A_83).
 
 %% Build IR for xa-check-enc-sizes covering all 177 active opcodes in 0..179 (adds data pseudos 46..50).
 % -spec xav_build_enc_all114_ir() -> list().

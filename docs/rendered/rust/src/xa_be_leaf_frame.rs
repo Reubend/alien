@@ -823,7 +823,8 @@ pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: 
             63,
             64,
             65,
-            66
+            66,
+            266
         ]
     ))) {
         xa_be_x64_leaf_rbits(ins, vec![1], rmask, (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![57, 58, 67, 63, 64, 65, 66]))) { 7 } else { 0 }))
@@ -1561,7 +1562,8 @@ pub fn xa_be_leaf_promo_step(ins: Val, isa: Val, scratch: Val) -> Val {
                     207,
                     245,
                     246,
-                    247
+                    247,
+                    266
                 ]
             ))) {
                 if (nth(1, ins) == scratch) {

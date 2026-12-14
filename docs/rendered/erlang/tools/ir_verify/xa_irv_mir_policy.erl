@@ -226,8 +226,13 @@ xav_ubnd_step_inst(Ins, Ubnds, Um) ->
             true -> {values, al_put(Ubnds, D_4, xav_ubnd_pow2(al_wrap((64 - K)))), (Um bor xav_bitm(D_4))};
             false -> xav_ubnd_del_reg(Ubnds, Um, D_4)
         end;
-        141 -> D_5 = xav_i1(Ins),
-        {values, al_put(Ubnds, D_5, 256), (Um bor xav_bitm(D_5))};
+        140 -> D_5 = xav_i2(Ins),
+        case ((not ((Um band xav_bitm(D_5)) =:= 0)) andalso (maps:get(D_5, Ubnds, nil) =< 1)) of
+            true -> {values, al_put(Ubnds, D_5, 2), (Um bor xav_bitm(D_5))};
+            false -> xav_ubnd_del_reg(Ubnds, Um, D_5)
+        end;
+        141 -> D_6 = xav_i1(Ins),
+        {values, al_put(Ubnds, D_6, 256), (Um bor xav_bitm(D_6))};
         AlCase_3 when AlCase_3 =:= 9; AlCase_3 =:= 59; AlCase_3 =:= 53 -> xav_ubnd_del_mask(Ubnds, Um, 4039);
         _ -> case (Um =:= 0) of
             true -> {values, Ubnds, 0};

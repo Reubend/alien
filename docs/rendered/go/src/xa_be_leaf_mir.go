@@ -471,6 +471,7 @@ func xaBeX64LeafPreInsExP(ins any, frameLo any, frameHi any) any {
 						191,
 						207,
 						263,
+						266,
 					},
 				),
 				func() any {
@@ -921,6 +922,7 @@ func xaBeLeafX64TouchesFpSpP(ins any) any {
 			142,
 			183,
 			207,
+			266,
 		},
 	)) {
 		return xaBeLeafX64FpSpP(nth(1, ins))
@@ -2412,6 +2414,7 @@ func xaBeX64LeafWritesP(ins any, r any) any {
 			245,
 			246,
 			247,
+			266,
 		},
 	)) {
 		return alEqual(nth(1, ins), r)

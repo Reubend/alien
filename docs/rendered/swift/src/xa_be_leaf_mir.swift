@@ -324,7 +324,8 @@ func xaBeX64LeafPreInsExP(_ ins: Any?, _ frameLo: Any?, _ frameHi: Any?) -> Any?
                     183,
                     191,
                     207,
-                    263
+                    263,
+                    266
                 ]
             )) != nil ||
             (ins.0 == 2 && nth(2, ins) == 5 && (xaBeLeafPrivSlotP(nth(3, ins), frameLo, frameHi)) != nil) ||
@@ -654,7 +655,8 @@ func xaBeLeafX64TouchesFpSpP(_ ins: Any?) -> Any? {
             141,
             142,
             183,
-            207
+            207,
+            266
         ]
     )) != nil {
         return xaBeLeafX64FpSpP(nth(1, ins))
@@ -1933,7 +1935,8 @@ func xaBeX64LeafWritesP(_ ins: Any?, _ r: Any?) -> Any? {
             207,
             245,
             246,
-            247
+            247,
+            266
         ]
     )) != nil {
         return nth(1, ins) == r

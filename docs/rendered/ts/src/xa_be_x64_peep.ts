@@ -1022,6 +1022,7 @@ export function xaBeX64PeepFlagSinkP(op: unknown): unknown {
     case 69n:
     case 91n:
     case 163n:
+    case 266n:
     {
       return true;
     }
@@ -1285,6 +1286,7 @@ export function xaBeX64PeepSingleGprDefP(op: unknown): unknown {
     case 143n:
     case 148n:
     case 261n:
+    case 266n:
     {
       return true;
     }
@@ -2776,6 +2778,7 @@ export function xaBeX64PeepRunExTailB(ins: unknown, op: unknown, r1: unknown, re
     case 207n:
     case 139n:
     case 163n:
+    case 266n:
     {
       const d = head(tail(ins));
       const cm1 = ((copyM === null) ? null : xaBeX64PeepAlDelCopy(d, copyM, null));
@@ -4433,10 +4436,13 @@ export function xaBeX64PpR2FlagsDeadLtP(xs: unknown, ltM: unknown, fuel: bigint)
         (
           al_bool((op === 9n)) ||
           (
-            (al_bool((op === 34n)) || (al_bool((op === 35n)) || al_bool((op === 36n)))) &&
+            al_bool((op === 266n)) ||
             (
-              numberp(nth(2n, head(xs))) &&
-              (al_bool((nth(2n, head(xs)) >= 1n)) && al_bool((nth(2n, head(xs)) <= 63n)))
+              (al_bool((op === 34n)) || (al_bool((op === 35n)) || al_bool((op === 36n)))) &&
+              (
+                numberp(nth(2n, head(xs))) &&
+                (al_bool((nth(2n, head(xs)) >= 1n)) && al_bool((nth(2n, head(xs)) <= 63n)))
+              )
             )
           )
         )
@@ -4669,7 +4675,7 @@ function xaBeX64PpR2DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown, l
     } else if (((op === 19n) && (!(nth(1n, ins) === r)) && (!(r === 4n)))) {
       return xaBeX64PpR2DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if ((((op === 7n) || (op === 9n)) && al_truthy(xaBeX64NoreturnRtP(nth(1n, ins))))) {
-      if (((r === 4n) || (r === 5n))) {
+      if (((r === 3n) || (r === 4n) || (r === 5n) || (r >= 12n))) {
         return null;
       } else if (((!(al_truthy(xaBeX64NoreturnRt0P(nth(1n, ins))))) &&
         ((r === 1n) || (r === 2n) || (r === 6n) || (r === 7n) || (r === 8n) || (r === 9n)))) {
@@ -5644,7 +5650,7 @@ export function xaBeX64PpR2PassEx4(ir: unknown, noMvRetP: unknown, unrefOkP: unk
     );
     const irHb = xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, new Map(), 4n);
     const irHc = xaBeX64PpHoistCmovConsts(irHb, noMvRetP);
-    return xaBeX64PpHoistBtMask(irHc, noMvRetP);
+    return xaBeX64PpHoistBtMaskEx(irHc, noMvRetP, hbLblOkP);
   }
 }
 

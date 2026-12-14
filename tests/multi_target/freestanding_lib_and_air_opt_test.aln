@@ -3001,7 +3001,7 @@
                                  "(((1 8 6) (43 7 15 6 51) (10 8 -1) (140 \"ne\" 6) (141 6) (4 8 0) (21)) t)") ""))
          (ubv1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 16 0) 0 nil)") ""))
          (ubv2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 0 16) 0 nil)") ""))
-         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((266 0 1) 0 nil)") ""))
+         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((267 0 1) 0 nil)") ""))
          ;; Direct `bt-rr` (op 263) encoder REX/ModRM packed 4B words (`48 0F A3 C1` & `4D 0F A3 D1`), leaf flags-def, Rule 26, and `'leaf-cfg` Win64/forbid tests!
          (uenc1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 1 0) 0 nil nil)") ""))
          (uenc2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 9 10) 0 nil nil)") ""))
@@ -3048,12 +3048,12 @@
                   (fx= (at ub2d 0) 0) (not (s/contains (at ub2d 1) "(263 "))
                   (fx= (at ub2e 0) 0) (not (s/contains (at ub2e 1) "(263 "))
                   (fx= (at ub3 0) 0) (not (s/contains (at ub3 1) "(22 1 1)"))
-                  (fx= (at ub4 0) 0) (s/contains (at ub4 1) "(140 \"ne\" 6) (141 6)")
+                  (fx= (at ub4 0) 0) (s/contains (at ub4 1) "(163 6 6) (10 8 -1) (140 \"ne\" 6)") (not (s/contains (at ub4 1) "(141 6)"))
                   (fx= (at ub4n 0) 0) (equal (s/trim (at ub4n 1)) "nil")
                   (fx= (at ub5 0) 0) (not (s/contains (at ub5 1) "(1 8 6)")) (s/contains (at ub5 1) "(10 6 -1)")
                   (fx= (at ubv1 0) 0) (s/contains (at ubv1 1) "invalid reg")
                   (fx= (at ubv2 0) 0) (s/contains (at ubv2 1) "invalid reg")
-                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..265")
+                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..266")
                   (fx= (at uenc1 0) 0) (equal (s/trim (at uenc1 1)) "(288230379400400712)")
                   (fx= (at uenc2 0) 0) (equal (s/trim (at uenc2 1)) "(288230379668836173)")
                   (fx= (at ufdef 0) 0) (equal (s/trim (at ufdef 1)) "(\"cf\" \"of\" \"sf\" \"af\" \"pf\")")
@@ -4418,7 +4418,7 @@
          (a64-ok (and (fx= (at ra64 0) 0) (or (not a64-ran) (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) golden-r21)))))
          ;; --- Direct exact-equality x86-64 MIR unit tests ---
          (inc-p-in   "((0 \"xfn_ip\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
-         (inc-p-want "((0 \"xfn_ip\") (135 10 2 11) (10 10 2147483647) (5 \"e\" \".Ltrp\") (11 10 1) (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
+         (inc-p-want "((0 \"xfn_ip\") (135 10 2 11) (266 10 1) (5 \"o\" \".Ltrp\") (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
          ;; Negatives: (1) d live at .Ltrp, (2) d live after store, (3) flags live after store, (4) d == base,
          ;; (5) flags live at taken target `.Ltrp` (`(5 "g" ".L2")` reads SF^OF/ZF -> MUST NOT change `jg` to `je`!).
          (inc-n1-in  "((0 \"xfn_in1\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (1 0 10) (21))")
@@ -4659,7 +4659,7 @@
          (or-n-in   "((0 \"xfn_orn\") (120 0 7 3 47) (120 1 7 3 131) (25 0 1) (5 \"g\" \".L2\") (4 0 1) (21) (0 \".L2\") (4 0 2) (21))")
          ;; (d) i32-inc-try across unref local label (pos) vs referenced label (neg: branch ref + op 180 ref)
          (il-p-in   "((0 \"xfn_ilp\") (135 10 7 35) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Lt\") (0 \".Lm\") (136 7 35 10) (4 0 1) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75))")
-         (il-p-want "((0 \"xfn_ilp\") (135 10 7 35) (10 10 2147483647) (5 \"e\" \".Lt\") (11 10 1) (136 7 35 10) (4 0 1) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75))")
+         (il-p-want "((0 \"xfn_ilp\") (135 10 7 35) (266 10 1) (5 \"o\" \".Lt\") (136 7 35 10) (4 0 1) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75))")
          (il-n-in   "((0 \"xfn_iln\") (5 \"e\" \".Lm\") (135 10 7 35) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Lt\") (0 \".Lm\") (136 7 35 10) (4 0 1) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75))")
          (il-n2-in  "((0 \"xfn_il2\") (180 0 \".Lm\") (135 10 7 35) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Lt\") (0 \".Lm\") (136 7 35 10) (4 0 1) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75))")
          ;; (e) R22-C `xa-be-x64-crf-self-nogc-ok-p`: 1 pos + 8 negs (ext call, r12, trap-jmp, cross-exit,
@@ -5034,10 +5034,10 @@
                   (fx= (at uhn7 0) 0) (s/contains sh7 "(4 1 -1)") (not (s/contains sh7 (cat "(4 1 " kv ")")))
                   (fx= (at uhn8 0) 0) (s/contains sh8 "(4 3 -1)") (not (s/contains sh8 (cat "(4 3 " kv ")")))
                   (fx= (at uc43p 0) 0) (equal (s/trim (at uc43p 1)) cp43-p-want)
-                  (fx= (at uc43n 0) 0) (equal (s/trim (at uc43n 1)) cp43-n-in)
+                  (fx= (at uc43n 0) 0) (s/contains (at uc43n 1) "(1 10 8) (43 10 6 8 51)")
                   (fx= (at um1 0) 0) (equal (s/trim (at um1 1)) "12336")
                   (fx= (at um2 0) 0) (equal (s/trim (at um2 1)) "12336")
-                  (fx= (at um3 0) 0) (equal (s/trim (at um3 1)) "13360")
+                  (fx= (at um3 0) 0) (equal (s/trim (at um3 1)) "12336")
                   (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at rg 0) 0)
                   (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
                   (equal (s/trim (at x1 1)) golden-r23) (equal (s/trim (at x2 1)) golden-r23) (equal (s/trim (at xg 1)) golden-r23)
@@ -5216,6 +5216,190 @@
                              " irv=" (str (at irv 0)) " c64=" (str (at c64 0)) " cw32=" (str (at cw32 0))
                              " dup=" (s/trim (at u-dup 1)) " nodup=" (s/trim (at u-nodup 1)) " w3=" (str (at u-w3 0)))) 1))))
 
+;; AWFY R24 general-purpose x86-64 MIR soundness regressions:
+;;   1) R24-1 (`xa-be-x64-pp-reloc-bridge`): relocates tiny fallthrough bridge blocks across align NOPs, preserves
+;;      fallthrough via `(7 H)`, widens pre-existing `op 6/8` short branches + live `xa-stream-add-fn-ir` assembly,
+;;      and rejects indirect-label functions and non-matching targets.
+;;   2) R24-2 (`setcc-z-try` + dead copy + zero-arg `rt_*` 12336 mask): `xor32 + setcc` (distinct & aliased-with-scratch),
+;;      dead `(1 b a)` & `(145 32 d d)` low-32 drop, and `rt_prim_oob`/`rt_div_zero`/`rt_gc_oom` = `12336` (zero `%r10`).
+;;   3) R24-3 (`op 266` `add32-ri` + `jo` overflow fusion): exact GAS bytes (`83 c0 01`, `41 83 c0 ff`, `05 ...`),
+;;      `i32-inc-try` & `i32-dec-try` (with and without trailing `cmp $1; je`), and live execution of `INT32_MAX+1` /
+;;      `INT32_MIN-1` traps plus boundary `INT32_MAX-1`, `INT32_MIN+1`, `1->0`, `0->-1`, `-1->0` parity (`-O1/-O2/-O2 -g`).
+;;   4) R24-4a (`sink-shl-try`): sinks `(1 t s) (34 t k)` past `(10 s c) (5 "e"|"ne" L) (1 d t)` (pos + live-`t` neg).
+;;   5) R24-5 (`xa-be-x64-pp-cmov-stlf-fwd`): Variant 1 (constant store `o1 == d_ld + 4*(K<<sh)`) and Variant 2 (dynamic
+;;      strided store modularly disjoint from `o2`), fn-scoped unique labels `.Lr24cs_<fn>_<k>`, plus adversarial negatives
+;;      (aliasing `|o1-o2|<4`, `b == idx` V1 & V2, negative mask `m`, non-nft / bare-`pause` tail, split-frame `push rbp`,
+;;      live flags, `op 6/8` widening + live `xa-stream-add-fn-ir`).
+;;   6) Audit regressions: `dm120-rw` preserves `(1 12 11)`/`r12..r15`/`rbx` before `rt_b_error` (+ live `boom` E2E),
+;;      `reloc-bridge` treats bare `(75)` (`pause`) as fallthrough, `liveness-opt-r3` preserves `(266 7 64)` flag clobber,
+;;      `i32-inc-try` preserves unref label under indirect-label fns, `xa-fs-audit-mir` accepts `op 266`, and standalone
+;;      `alien-ir-verify` accepts `(163 6 6)(10 7 7)(140 "e" 6)`, NHR `op 266`, and `bench/awfy/aln/Richards.aln`!
+(def- run-awfy-r24-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((comp "build/alien-compiler")
+         ;; (1) R24-1 reloc-bridge: pos (with fallthrough + `(51)` + unref label inside body + `op 6/8` widening + live asm!) + negs
+         (rb-in "(((0 \"f\") (0 100) (120 6 0 6 43) (34 6 3) (10 6 114) (6 \"ae\" 999) (7 200) (51) (0 300) (42 7 0 6 59) (28 7 7) (5 \"ne\" 400) (21) (0 400) (136 0 19 7) (0 200) (42 7 0 6 55) (263 1 7) (5 \"ae\" 100) (0 250) (10 7 3) (5 \"e\" 500) (7 300) (0 500) (21) (0 999) (21)))")
+         (urb1 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-reloc-bridge" "--args" rb-in) ""))
+         (rb-neg "(((0 \"f\") (15 0 \"g\") (0 100) (7 200) (0 300) (21) (0 200) (1 7 6) (7 300)))")
+         (urb-n (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-reloc-bridge" "--args" rb-neg) ""))
+         ;; H1 audit regression: bare `(75)` (`pause`) falls through and MUST leave `(7 ".LH")` when relocating `.LH`!
+         (urb-p (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-reloc-bridge" "--args"
+                  "(((0 \"f\") (75) (0 \".LH\") (4 0 1) (7 \".LF\") (3 3 0 0) (7 \".LH\") (0 \".LF\") (21)))") ""))
+         (urb-asm (sh/exec-cmd (list comp "--call" "xa-stream-add-fn-ir" "--args"
+                    (cat "(" (s/trim (at urb1 1)) " 0 (0 nil nil))")) ""))
+         ;; (2) R24-2: zero-arg rt_* 12336 + setcc-z-try + C1 regression (r12..r15/rbx moves before rt_b_error preserved!)
+         (um-oob (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_prim_oob\" nil)") ""))
+         (um-oom (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_gc_oom\" nil)") ""))
+         (um-stk (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_sb_stack_err\" nil)") ""))
+         (uc1-nr (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                   "(((0 \"xfn_t1\") (1 12 11) (1 13 0) (1 14 7) (1 15 0) (1 3 8) (9 \"rt_b_error\") (75)) sr1)") ""))
+         (usc1 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                 "(((0 \"f\") (10 8 -1) (140 \"ne\" 9) (141 9) (1 0 9) (21)) sr1)") ""))
+         (usc2 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                 "(((0 \"f\") (10 8 -1) (140 \"ne\" 8) (141 8) (43 0 6 8 55) (4 8 0) (21)) sr1)") ""))
+         (uscn (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                 "(((0 \"f\") (10 8 -1) (140 \"ne\" 8) (141 8) (43 0 6 8 55) (1 0 8) (21)) sr1)") ""))
+         ;; (3) R24-3: op 266 encoding + i32-inc-try (+ M5 indirect-label neg) + i32-dec-try + H3 lr-sym-run + M3 freestanding audit
+         (u266-a (sh/exec-cmd (list comp "--call" "xa-enc-inst-raw" "--args" "((266 0 1) 0 nil nil)") ""))
+         (u266-b (sh/exec-cmd (list comp "--call" "xa-enc-inst-raw" "--args" "((266 8 -1) 0 nil nil)") ""))
+         (u266-s (sh/exec-cmd (list comp "--call" "xa-inst-size" "--args" "((266 0 1000) 0)") ""))
+         (u266-chk (sh/exec-cmd (list comp "--call" "xa-be-x64-chk-one-inst" "--args" "((266 16 1) 0 nil)") ""))
+         (u266-chk2 (sh/exec-cmd (list comp "--call" "xa-be-x64-chk-one-inst" "--args" "((266 0 2147483648) 0 nil)") ""))
+         (uinc (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                 "(((0 \"f\") (135 8 0 11) (145 32 8 8) (11 8 1) (10 8 2147483647) (5 \"g\" \".Lt\") (136 0 11 8) (4 0 0) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75)) sr1)") ""))
+         ;; M5 audit regression: indirect-label fn must NOT drop intervening local label `.Lm` in i32-inc-try!
+         (uinc-ind (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                     "(((0 \"f\") (15 9 \"g\") (135 8 0 11) (145 32 8 8) (11 8 1) (10 8 2147483647) (5 \"g\" \".Lt\") (0 \".Lm\") (136 0 11 8) (4 0 0) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75)) sr1)") ""))
+         (udec (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                 "(((0 \"f\") (120 8 0 6 67) (14 9 8 -1) (10 9 -2147483648) (5 \"l\" \".Lt\") (43 0 6 9 67) (10 8 1) (5 \"e\" \".Lz\") (4 0 1) (21) (0 \".Lz\") (4 0 2) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75)) sr1)") ""))
+         (udecn (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                  "(((0 \"f\") (120 8 0 6 67) (14 9 8 -1) (10 9 -2147483648) (5 \"l\" \".Lt\") (43 0 6 9 67) (1 0 9) (21) (0 \".Lt\") (9 \"rt_err_i32_rng\") (75)) sr1)") ""))
+         ;; H3 audit regression: `(266 7 64)` MUST clobber flags in `xa-be-x64-lr-sym-run` (must NOT move past `(5 "e" 2)`!)
+         (u266-lr (sh/exec-cmd (list comp "--call" "xa-be-x64-liveness-opt-r3" "--args"
+                    "(((0 \"xfn_t\") (0 1) (10 6 0) (266 7 64) (183 8 1) (5 \"e\" 2) (23 6 8) (4 7 99) (7 1) (0 2) (1 0 7) (21)) nil nil nil 0 nil)") ""))
+         ;; M3 audit regression: freestanding MIR audit accepts `op 266` cleanly
+         (u266-fs (sh/exec-cmd (list comp "--call" "xa-fs-audit-mir" "--args"
+                    "((((0 \"f\") (266 0 1) (21))) ((\"f\" \"f\" () \"i64\" nil nil)) \"x86-64\" nil nil nil nil)") ""))
+         ;; (4) R24-4a: sink-shl-try pos & neg (t live at branch target)
+         (ush-p (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                  "(((0 \"f\") (1 10 9) (34 10 3) (10 9 -1) (5 \"e\" \".Le\") (1 14 10) (4 0 1) (21) (0 \".Le\") (4 0 2) (21)) sr1)") ""))
+         (ush-n (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                  "(((0 \"f\") (1 10 9) (34 10 3) (10 9 -1) (5 \"e\" \".Le\") (1 14 10) (4 0 1) (21) (0 \".Le\") (1 0 10) (21)) sr1)") ""))
+         ;; (5) R24-5: cmov-stlf-fwd Variant 1 + Variant 2 + V2b + 9 adversarial negatives + live assembly
+         (v1-in "(((0 \"f\") (135 7 0 183) (31 7 3) (136 0 183 7) (261 7 0 175) (120 8 0 6 47) (36 6 3) (22 7 8) (4 11 4) (76 \"g\" 6 11) (136 0 19 6) (34 6 3) (42 7 0 6 55) (263 1 7) (5 \"ae\" \".Lsk\") (10 7 3) (21) (0 \".Lsk\") (10 6 0) (21)) sr1 nil)")
+         (ucv1 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args" v1-in) ""))
+         (v2-in "(((0 \"f\") (1 7 9) (34 7 3) (120 3 0 7 51) (10 3 -1) (6 \"ne\" \".Ls\") (43 0 7 8 51) (42 8 0 7 55) (32 8 1) (43 0 7 8 55) (120 7 0 7 47) (120 6 0 6 47) (22 7 6) (1 6 10) (76 \"g\" 6 9) (136 0 19 6) (34 6 3) (42 7 0 6 55) (263 1 7) (5 \"ae\" \".Ls\") (10 7 3) (21) (0 \".Ls\") (10 6 0) (21)) sr1 nil)")
+         (ucv2 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args" v2-in) ""))
+         ;; V2b: d == r1 == 7 (uses dead caller-saved tr=11) AND rtb=9 != r1,r2 (uses direct mov (1 6 9), zero shl!)
+         (v2b-in "(((0 \"f\") (1 9 8) (34 9 3) (42 7 0 9 55) (32 7 1) (43 0 9 7 55) (120 7 0 9 47) (120 6 0 6 47) (22 7 6) (1 6 10) (76 \"g\" 6 8) (136 0 19 6) (34 6 3) (42 7 0 6 55) (263 1 7) (5 \"ae\" \".Ls\") (10 7 3) (21) (0 \".Ls\") (10 6 0) (21)) sr1 nil)")
+         (ucv2b (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args" v2b-in) ""))
+         ;; Negatives: N1 o1==o2, N2 m=-1, N3 fallthrough tail, N4 V2 o2=55 alias, N5 flags live,
+         ;;            N6 V1 b==idx (H2), N7 V2 b==idx (H2), N8 bare (75) tail (M6), N9 split-frame push rbp (M6)
+         (ucvn1 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (135 7 0 183) (31 7 3) (136 0 183 7) (261 7 0 175) (120 8 0 6 47) (36 6 3) (22 7 8) (4 11 4) (76 \"g\" 6 11) (136 0 183 6) (34 6 3) (42 7 0 6 55) (10 7 3) (21)) sr1 nil)") ""))
+         (ucvn2 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (135 7 0 183) (32 7 -1) (136 0 183 7) (261 7 0 175) (120 8 0 6 47) (36 6 3) (22 7 8) (4 11 4) (76 \"g\" 6 11) (136 0 19 6) (34 6 3) (42 7 0 6 55) (10 7 3) (21)) sr1 nil)") ""))
+         (ucvn3 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (135 7 0 183) (31 7 3) (136 0 183 7) (261 7 0 175) (120 8 0 6 47) (36 6 3) (22 7 8) (4 11 4) (76 \"g\" 6 11) (136 0 19 6) (34 6 3) (42 7 0 6 55) (10 7 3) (1 0 7)) sr1 nil)") ""))
+         (ucvn4 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (1 7 9) (34 7 3) (42 8 0 7 55) (32 8 1) (43 0 7 8 55) (120 7 0 7 47) (120 6 0 6 47) (22 7 6) (1 6 10) (76 \"g\" 6 9) (136 0 55 6) (34 6 3) (42 7 0 6 55) (10 7 3) (21)) sr1 nil)") ""))
+         (ucvn5 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (1 7 9) (34 7 3) (42 8 0 7 55) (32 8 1) (43 0 7 8 55) (120 7 0 7 47) (120 6 0 6 47) (22 7 6) (1 6 10) (76 \"g\" 6 9) (136 0 19 6) (34 6 3) (42 7 0 6 55) (5 \"e\" \".Ls\") (21) (0 \".Ls\") (21)) sr1 nil)") ""))
+         (ucvn6 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (135 7 3 183) (31 7 3) (136 3 183 7) (261 7 3 175) (120 8 3 3 47) (36 3 3) (22 7 8) (4 11 4) (76 \"g\" 3 11) (136 3 19 3) (34 3 3) (42 9 3 3 55) (4 0 0) (21)) sr1 nil)") ""))
+         (ucvn7 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (1 7 9) (34 7 3) (42 8 3 7 55) (32 8 1) (43 3 7 8 55) (120 7 3 7 47) (120 6 3 3 47) (22 7 6) (1 3 10) (76 \"g\" 3 9) (136 3 19 3) (34 3 3) (42 7 3 3 55) (10 7 3) (21)) sr1 nil)") ""))
+         (ucvn8 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (135 7 0 183) (31 7 3) (136 0 183 7) (261 7 0 175) (120 8 0 6 47) (36 6 3) (22 7 8) (4 11 4) (76 \"g\" 6 11) (136 0 19 6) (34 6 3) (42 7 0 6 55) (10 7 3) (75)) sr1 nil)") ""))
+         (ucvn9 (sh/exec-cmd (list comp "--call" "xa-be-x64-pp-cmov-stlf-fwd" "--args"
+                   "(((0 \"f\") (135 7 0 183) (31 7 3) (136 0 183 7) (261 7 0 175) (120 8 0 6 47) (36 6 3) (22 7 8) (4 11 4) (76 \"g\" 6 11) (136 0 19 6) (34 6 3) (42 7 0 6 55) (10 7 3) (5 \"e\" \".Lf\") (21) (0 \".Lf\") (18 5) (1 5 4) (19 5) (21)) sr1 nil)") ""))
+         (ucv2-asm (sh/exec-cmd (list comp "--call" "xa-stream-add-fn-ir" "--args"
+                     (cat "(" (s/trim (at ucv2 1)) " 0 (0 nil nil))")) ""))
+         ;; (6) Standalone alien-ir-verify regressions: M4 zero-guard (163 d d)(10 ...)(140 cc d) + M1/M2 Richards & NHR op 266
+         (f-zgd (cat work "/r24_zgd.sexp"))
+         (_ (write-file f-zgd
+              "(xa-air-mir-dump \"v1pol\" nil nil ((\"xfn_r24_zgd\" 0 80 nil ((0 \"xfn_r24_zgd\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 2) (18 3) (20 7) (12 4 64) (163 6 6) (10 7 7) (140 \"e\" 6) (5 \"e\" 9) (3 5 -24 6) (9 \"rt_b_cons\") (0 9) (2 3 5 -16) (1 4 5) (19 5) (21))) (\"xfn_r24_nhr266\" 0 0 nil ((0 \"xfn_r24_nhr266\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 12) (4 12 42) (266 12 1) (1 0 12) (19 12) (21)))))\n"))
+         (uv-zgd (sh/exec-cmd (list "build/alien-ir-verify" "--air-file" f-zgd) ""))
+         (uv-rich (sh/exec-cmd (list "build/alien-ir-verify" "--file" "bench/awfy/aln/Richards.aln") ""))
+         ;; (7) Live E2E: i32 overflow boundaries (emitting live op 266!) + C1 boom `(cons x 42); (error "bad" p)` via xa-try!
+         (f-aln (cat work "/r24_e2e.aln")) (f-o1 (cat work "/r24_e2e_o1")) (f-o2 (cat work "/r24_e2e_o2")) (f-o2g (cat work "/r24_e2e_o2g"))
+         (src-e2e (cat
+           "(def- inc-loop ((v !i32-vec) (n i64)) -> !i32-vec\n"
+           "  (if (fx<= n 0) v (inc-loop (i32-vec-set v 0 (fx+ (i32-vec-ref v 0) 1)) (fx- n 1))))\n"
+           "(def- dec-idx ((v !i32-vec) (k i64)) -> i64\n"
+           "  (let* ((x (fx- (i32-vec-ref v k) 1)) ((v1 !i32-vec) (i32-vec-set v k x)))\n"
+           "    (fx+ (i32-vec-ref v1 k) (fx* (if (fx= x 0) 77 11) 10000000000))))\n"
+           "(def- boom ((x i64)) -> i64 (let ((p (cons x 42))) (error \"bad\" p)))\n"
+           "(def- try-inc ((init i64)) -> i64 (!try)\n"
+           "  (let ((r (xa-try (lambda () (let* (((v !i32-vec) (i32-vec-make 4 init)) ((v1 !i32-vec) (inc-loop v 1))) (i32-vec-ref v1 0))))))\n"
+           "    (if (eq (vec-ref r 0) 'ok) (int (vec-ref r 1)) -999)))\n"
+           "(def- try-dec ((init i64)) -> i64 (!try)\n"
+           "  (let ((r (xa-try (lambda () (dec-idx (i32-vec-make 4 init) 2)))))\n"
+           "    (if (eq (vec-ref r 0) 'ok) (int (vec-ref r 1)) -888)))\n"
+           "(def- try-boom () -> i64 (!try)\n"
+           "  (let ((r (xa-try (lambda () (boom 99))))) (if (eq (vec-ref r 0) 'err) 555 -1)))\n"
+           "(def xa-cli-main () -> i64 (!io !try)\n"
+           "  (print (cat (str (try-inc 2147483647)) \"|\" (str (try-inc 2147483646)) \"|\"\n"
+           "              (str (try-inc -1)) \"|\" (str (try-inc -2147483648)) \"|\"\n"
+           "              (str (try-dec -2147483648)) \"|\" (str (try-dec -2147483647)) \"|\"\n"
+           "              (str (try-dec 1)) \"|\" (str (try-dec 0)) \"|\" (str (try-boom)))) 0)\n"))
+         (_ (write-file f-aln src-e2e))
+         (e1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (e2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (eg (sh/exec-cmd (list "build/alien" "-O2" "-g" "--verify-ir" "--file" f-aln "--out-elf" f-o2g) ""))
+         (uv-e2e (sh/exec-cmd (list "build/alien-ir-verify" "--file" f-aln) ""))
+         (x1 (if (fx= (at e1 0) 0) (sh/exec-cmd (list f-o1) "") (list 1 "" "")))
+         (x2 (if (fx= (at e2 0) 0) (sh/exec-cmd (list f-o2) "") (list 1 "" "")))
+         (xg (if (fx= (at eg 0) 0) (sh/exec-cmd (list f-o2g) "") (list 1 "" "")))
+         (want-e2e "-999|2147483647|0|-2147483647|-888|107852516352|770000000000|109999999999|555")
+         (srb1 (s/trim (at urb1 1))) (scv1 (s/trim (at ucv1 1))) (scv2 (s/trim (at ucv2 1))) (scv2b (s/trim (at ucv2b 1)))
+         (ok (and (fx= (at urb1 0) 0) (s/contains srb1 "(5 \"ae\" 999) (0 200)") (s/contains srb1 "(5 \"e\" 500) (0 300)")
+                  (s/contains srb1 "(136 0 19 7) (7 200)") (not (s/contains srb1 "(6 ")) (not (s/contains srb1 "(0 250)"))
+                  (fx= (at urb-n 0) 0) (s/contains (at urb-n 1) "(7 200) (0 300)")
+                  (fx= (at urb-p 0) 0) (s/contains (at urb-p 1) "(75) (7 \".LH\") (3 3 0 0)")
+                  (fx= (at urb-asm 0) 0)
+                  (fx= (at um-oob 0) 0) (equal (s/trim (at um-oob 1)) "12336")
+                  (fx= (at um-oom 0) 0) (equal (s/trim (at um-oom 1)) "12336")
+                  (fx= (at um-stk 0) 0) (equal (s/trim (at um-stk 1)) "12336")
+                  (fx= (at uc1-nr 0) 0) (s/contains (at uc1-nr 1) "(1 12 11) (1 13 0) (1 14 7) (1 15 0) (1 3 8)")
+                  (fx= (at usc1 0) 0) (s/contains (at usc1 1) "(163 9 9) (10 8 -1) (140 \"ne\" 9)") (not (s/contains (at usc1 1) "(141 9)"))
+                  (fx= (at usc2 0) 0) (s/contains (at usc2 1) "(163 11 11) (10 8 -1) (140 \"ne\" 11) (43 0 6 11 55)") (not (s/contains (at usc2 1) "(141 8)"))
+                  (fx= (at uscn 0) 0) (s/contains (at uscn 1) "(140 \"ne\" 8) (141 8)")
+                  (fx= (at u266-a 0) 0) (equal (s/trim (at u266-a 1)) "(216172782113898627)")
+                  (fx= (at u266-b 0) 0) (equal (s/trim (at u266-b 1)) "(288230380442518337)")
+                  (fx= (at u266-s 0) 0) (equal (s/trim (at u266-s 1)) "5")
+                  (fx= (at u266-chk 0) 0) (s/contains (at u266-chk 1) "invalid reg")
+                  (fx= (at u266-chk2 0) 0) (s/contains (at u266-chk2 1) "invalid reg")
+                  (fx= (at uinc 0) 0) (s/contains (at uinc 1) "(135 8 0 11) (266 8 1) (5 \"o\" \".Lt\") (136 0 11 8)")
+                  (fx= (at uinc-ind 0) 0) (s/contains (at uinc-ind 1) "(0 \".Lm\")") (not (s/contains (at uinc-ind 1) "(266 "))
+                  (fx= (at udec 0) 0) (s/contains (at udec 1) "(42 8 0 6 67) (266 8 -1) (5 \"o\" \".Lt\") (43 0 6 8 67) (5 \"e\" \".Lz\")")
+                  (fx= (at udecn 0) 0) (s/contains (at udecn 1) "(120 8 0 6 67)") (not (s/contains (at udecn 1) "(266 "))
+                  (fx= (at u266-lr 0) 0) (s/contains (at u266-lr 1) "(266 7 64) (183 8 1) (5 \"e\" 2)")
+                  (fx= (at u266-fs 0) 0) (equal (s/trim (at u266-fs 1)) "t")
+                  (fx= (at ush-p 0) 0) (s/contains (at ush-p 1) "(10 9 -1) (5 \"e\" \".Le\") (1 14 9) (34 14 3)")
+                  (fx= (at ush-n 0) 0) (s/contains (at ush-n 1) "(1 10 9) (34 10 3) (10 9 -1)")
+                  (fx= (at ucv1 0) 0) (s/contains scv1 "(5 \"le\" \".Lr24cs_f_0\")") (s/contains scv1 "(4 6 32)") (s/contains scv1 "(0 \".Lr24cs_f_0\")")
+                  (fx= (at ucv2 0) 0) (s/contains scv2 "(5 \"le\" \".Lr24cs_f_0\")") (s/contains scv2 "(1 7 8)") (not (s/contains scv2 "(6 "))
+                  (fx= (at ucv2b 0) 0) (s/contains scv2b "(42 11 0 9 55) (32 11 1) (43 0 9 11 55)") (s/contains scv2b "(5 \"le\" \".Lr24cs_f_0\") (136 0 19 8) (1 6 9) (1 7 11) (0 \".Lr24cj_f_0\")")
+                  (fx= (at ucvn1 0) 0) (not (s/contains (at ucvn1 1) ".Lr24cs_"))
+                  (fx= (at ucvn2 0) 0) (not (s/contains (at ucvn2 1) ".Lr24cs_"))
+                  (fx= (at ucvn3 0) 0) (not (s/contains (at ucvn3 1) ".Lr24cs_"))
+                  (fx= (at ucvn4 0) 0) (not (s/contains (at ucvn4 1) ".Lr24cs_"))
+                  (fx= (at ucvn5 0) 0) (not (s/contains (at ucvn5 1) ".Lr24cs_"))
+                  (fx= (at ucvn6 0) 0) (not (s/contains (at ucvn6 1) ".Lr24cs_"))
+                  (fx= (at ucvn7 0) 0) (not (s/contains (at ucvn7 1) ".Lr24cs_"))
+                  (fx= (at ucvn8 0) 0) (not (s/contains (at ucvn8 1) ".Lr24cs_"))
+                  (fx= (at ucvn9 0) 0) (not (s/contains (at ucvn9 1) ".Lr24cs_"))
+                  (fx= (at ucv2-asm 0) 0)
+                  (fx= (at uv-zgd 0) 0) (fx= (at uv-rich 0) 0) (fx= (at uv-e2e 0) 0)
+                  (fx= (at e1 0) 0) (fx= (at e2 0) 0) (fx= (at eg 0) 0)
+                  (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (s/trim (at x1 1)) want-e2e) (equal (s/trim (at x2 1)) want-e2e) (equal (s/trim (at xg 1)) want-e2e))))
+    (if ok
+      (progn (print "[PASS] AWFY R24 soundness: reloc-bridge(pos+pause-ft+widen+asm+neg)+setcc-xor32(2x-pos+neg+irv-zgd)+rt0-12336+dm120-c1-boom+op266(enc+inc+ind-neg+dec+lr64+fs-audit+nhr+irv-richards+e2e)+sink-shl+cmov-stlf-fwd(V1+V2+V2b+9x-neg+asm)") 0)
+      (progn (print-err (cat "[FAIL] AWFY R24 soundness: rb1=" srb1 " rbp=" (at urb-p 1) " c1=" (at uc1-nr 1)
+                             " lr=" (at u266-lr 1) " fs=" (at u266-fs 1) " zgd=" (str (at uv-zgd 0)) "/" (at uv-zgd 1)
+                             " rich=" (str (at uv-rich 0)) " cv1=" scv1 " cv2=" scv2 " cv2b=" scv2b " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -5270,7 +5454,8 @@
          (raw33 (run-awfy-r22-soundness-tests work))
          (raw34 (run-awfy-r23-soundness-tests work))
          (r202 (run-swing202-ptw-wdisp-fbip-tests work))
+         (raw35 (run-awfy-r24-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 r202))))))))))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 (fx+ r202 raw35)))))))))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

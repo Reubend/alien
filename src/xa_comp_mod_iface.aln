@@ -2228,7 +2228,7 @@
       (7 (xa-lean-push-br 7 (nth 1 ins) (+ va 5) tbl acc))
       (8 (xa-lean-push-br8 8 (nth 1 ins) (+ va 2) tbl acc))
       (9 (xa-lean-push-br 9 (nth 1 ins) (+ va 5) tbl acc))
-      ((10 11 12 13 31 32 33 70)
+      ((10 11 12 13 31 32 33 70 266)
         (xa-lean-push-aluimm op (nth 1 ins) (nth 2 ins) acc))
       ((15 16)
         (let ((a1 (xa-lean-push-regreg op (nth 1 ins) (nth 1 ins) acc)))

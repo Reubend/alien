@@ -3350,6 +3350,7 @@ template <typename V = AlVal>
       case int64_t{32}:
       case int64_t{33}:
       case int64_t{70}:
+      case int64_t{266}:
       {
         if ((alen == int64_t{3}) && xav_reg_ok_p(xav_i1(ins)) && xav_i32_ok_p(xav_i2(ins))) {
           return nullptr;

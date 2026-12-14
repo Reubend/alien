@@ -4782,6 +4782,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{32}:
       case int64_t{33}:
       case int64_t{70}:
+      case int64_t{266}:
       {
         return xa_lean_push_aluimm(op, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins), acc);
       }

@@ -2662,7 +2662,7 @@ func xavCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls map[
 func xavCheckInstOperands(ins any, fnName string, idx int64, op any, alen int64) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 10, 11, 12, 13, 31, 32, 33, 70:
+	case 10, 11, 12, 13, 31, 32, 33, 70, 266:
 		if ((alen == 3) && alTruthy(xavRegOkP(xavI1(ins))) && alTruthy(xavI32OkP(xavI2(ins)))) {
 			return nil
 		} else {

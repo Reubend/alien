@@ -892,7 +892,9 @@ def xcb_so_imm(r, a, k):
 
 # Register-register / register-immediate ALU op result and flags source: (values av src).
 def xcb_alu(op: int, a, b):
-    if (al_num_eq(op, 23) or al_num_eq(op, 11)):
+    if al_num_eq(op, 266):
+        return (xct_and(xct_addsub(a, b, None), xct_const(4294967295)), None)
+    elif (al_num_eq(op, 23) or al_num_eq(op, 11)):
         r = xct_addsub(a, b, None)
         return (r, xcb_arith_src(r))
     elif (al_num_eq(op, 24) or al_num_eq(op, 12)):
@@ -920,7 +922,10 @@ def xcb_step_alu(c: XaiCfgMap, st, ins, idx: int):
         al_bool(al_num_eq(op, 11)) or
         (
             al_bool(al_num_eq(op, 12)) or
-            (al_bool(al_num_eq(op, 31)) or (al_bool(al_num_eq(op, 32)) or al_bool(al_num_eq(op, 33))))
+            (
+                al_bool(al_num_eq(op, 31)) or
+                (al_bool(al_num_eq(op, 32)) or (al_bool(al_num_eq(op, 33)) or al_bool(al_num_eq(op, 266))))
+            )
         )
     )
     s2 = nth(2, ins)
@@ -3230,7 +3235,10 @@ def xcb_step(c: XaiCfgMap, st, ins, idx: int):
         return (c, st, 0, None)
     elif ((al_num_eq(op, 11) or al_num_eq(op, 12) or al_num_eq(op, 31)) and al_equal(nth(1, ins), 4)):
         return xcb_step_rsp(c, st, ins, idx)
-    elif al_truthy(xav_list_any_p((lambda x: al_bool(al_num_eq(x, op))), [11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37])):
+    elif al_truthy(xav_list_any_p(
+        (lambda x: al_bool(al_num_eq(x, op))),
+        [11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 37, 266]
+    )):
         return xcb_step_alu(c, st, ins, idx)
     elif (al_num_eq(op, 34) or al_num_eq(op, 35) or al_num_eq(op, 36)):
         return xcb_step_shift_k(c, st, ins, idx)

@@ -790,6 +790,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       {
         return xa_aluri_size(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
       }
+      case int64_t{266}:
+      {
+        return xa_add32ri_size(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
+      }
       case int64_t{13}:
       {
         return xa_testri_size(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
@@ -2463,6 +2467,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           int64_t{163},
           xa_modrm(int64_t{3}, xa_reg_lo(k), xa_reg_lo(b))
         ), acc);
+      }
+      case int64_t{266}:
+      {
+        return xa_enc_add32ri_raw(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins), acc);
       }
       case int64_t{136}:
       {
@@ -5554,9 +5562,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         case int64_t{31}:
         case int64_t{32}:
         case int64_t{33}:
+        case int64_t{266}:
         {
           const auto args = al_tail(ins);
-          const auto sz = xa_aluri_size(al_head(args), al_head(al_tail(args)));
+          const auto sz = al_if((op == int64_t{266}), [&]() { return xa_add32ri_size(al_head(args), al_head(al_tail(args))); }, [&]() { return xa_aluri_size(al_head(args), al_head(al_tail(args))); });
           return xa_stream_pass1_align_cursor(rest, al_fx_add(pos, sz), origin, evts, meta);
         }
         case int64_t{13}:
@@ -6342,17 +6351,18 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         case int64_t{31}:
         case int64_t{32}:
         case int64_t{33}:
+        case int64_t{266}:
         {
           const auto args = al_tail(ins);
           const auto dst = al_head(args);
           const auto imm = al_head(al_tail(args));
           return xa_stream_fn_pass2_loop(
             rest,
-            al_fx_add(va, xa_aluri_size(dst, imm)),
+            al_fx_add(va, al_if((op == int64_t{266}), [&]() { return xa_add32ri_size(dst, imm); }, [&]() { return xa_aluri_size(dst, imm); })),
             gtbl,
             ltbl,
             brflags,
-            xa_enc_aluri_raw(op, dst, imm, acc)
+            al_if((op == int64_t{266}), [&]() { return xa_enc_add32ri_raw(dst, imm, acc); }, [&]() { return xa_enc_aluri_raw(op, dst, imm, acc); })
           );
         }
         case int64_t{13}:
@@ -8403,6 +8413,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{183}:
       case int64_t{260}:
       case int64_t{261}:
+      case int64_t{266}:
       {
         const auto d = al_nth(int64_t{1}, ins);
         return (!(al_equal(d, int64_t{4}) || al_equal(d, int64_t{5})));

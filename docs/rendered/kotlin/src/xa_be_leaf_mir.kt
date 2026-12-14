@@ -158,7 +158,7 @@ fun xaBeX64LeafPreInsExP(ins: Any?, frameLo: Any?, frameHi: Any?): Any? {
                     0L, 1L, 4L, 5L, 6L, 7L, 8L, 10L, 11L, 12L, 13L, 14L, 21L, 22L, 23L, 24L,
                     25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 52L,
                     56L, 57L, 58L, 61L, 62L, 63L, 64L, 67L, 76L, 77L, 78L, 137L, 138L, 139L,
-                    140L, 141L, 145L, 148L, 163L, 183L, 191L, 207L, 263L
+                    140L, 141L, 145L, 148L, 163L, 183L, 191L, 207L, 263L, 266L
                 )
             )) != null ||
             (ins.first == 2L &&
@@ -405,7 +405,7 @@ fun xaBeLeafX64TouchesFpSpP(ins: Any?): Any? {
             listOf(
                 4L, 10L, 11L, 12L, 13L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 57L, 58L, 61L,
                 62L, 63L, 64L, 65L, 66L, 67L, 80L, 96L, 115L, 137L, 138L, 141L, 142L, 183L,
-                207L
+                207L, 266L
             )
         )) != null -> {
             return xaBeLeafX64FpSpP(nth(1L, ins))
@@ -1438,7 +1438,7 @@ fun xaBeX64LeafWritesP(ins: Any?, r: Any?): Any? {
                 1L, 2L, 4L, 11L, 12L, 14L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L,
                 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L,
                 69L, 77L, 78L, 80L, 120L, 135L, 137L, 138L, 139L, 141L, 143L, 148L, 163L,
-                183L, 187L, 189L, 207L, 245L, 246L, 247L
+                183L, 187L, 189L, 207L, 245L, 246L, 247L, 266L
             )
         )) != null -> {
             return nth(1L, ins) == r

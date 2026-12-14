@@ -864,7 +864,8 @@ export function xaBeX64LeafMirRegs(ins: unknown, lm: unknown, rmask: unknown, wi
       63n,
       64n,
       65n,
-      66n
+      66n,
+      266n
     ]
   ))) {
     return xaBeX64LeafRbits(ins, [1n], rmask, (al_truthy(xaBeX64LeafInP(op, [57n, 58n, 67n, 63n, 64n, 65n, 66n])) ? 7n : 0n));
@@ -1636,7 +1637,8 @@ export function xaBeLeafPromoStep(ins: unknown, isa: unknown, scratch: unknown):
           207n,
           245n,
           246n,
-          247n
+          247n,
+          266n
         ]
       ))) {
         if (al_equal(nth(1n, ins), scratch)) {
