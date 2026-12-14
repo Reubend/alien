@@ -213,40 +213,45 @@
   ;; Automatically picks DirectArray (0 hashing!) whenever build key span <= 131072!
   (def dw-fast-build-star-ht-items ((rsc s/DwSchema) (items (pvec (pair c/DwChunk (? c/DwSelVec))))
                                     (rk i64) (gcol i64)) -> (? FastStarHT)
-    (let ((gty (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) gcol))) (nc (pvec-len items)))
-      (if (or (fx= nc 0) (not (match gty (s/DwI32 t) (s/DwI64 t) (s/DwDate32 t) (_ nil))))
+    (let ((nsc (s/dw-schema-col-count rsc)) (nc (pvec-len items)))
+      (if (or (fx= nc 0) (fx< rk 0) (fx>= rk nsc) (fx< gcol 0) (fx>= gcol nsc))
         nil
-        (let ((b5 (scan-items-bounds items 0 nc rk gcol 0 0 nil
-                                     (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil) 0 0 0 0 0)))
-          (if (null b5) nil
-            (let* ((kmin (vec-ref b5 0)) (kmax (vec-ref b5 1)) (smin (vec-ref b5 2)) (sspan (vec-ref b5 3)) (seen (vec-ref b5 4))
-                   (kdiff-ok (and (fx>= kmax kmin) (c/dw-zone-span-below-p kmin kmax 131072))))
-              (if kdiff-ok
-                (let ((kspan (fx+ (fx- kmax kmin) 1)))
-                  (fill-direct-star-lp items 0 nc rk gcol 0 0 nil
-                                       (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil)
-                                       kmin kmax smin sspan gty (i32-vec-make kspan -1)))
-                (let ((cap (next-pow2 (fx* (if (fx< seen 16) 16 seen) 2) 64)))
-                  (items-ht-lp items 0 nc rk gcol 0 0 nil
-                               (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil)
-                               (fx- cap 1) kmin kmax smin sspan gty
-                               (i64-vec-make cap 0) (i32-vec-make cap 0) (u8-vec-make cap 0))))))))))
+        (let ((gty (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) gcol))))
+          (if (not (match gty (s/DwI32 t) (s/DwI64 t) (s/DwDate32 t) (_ nil)))
+            nil
+            (let ((b5 (scan-items-bounds items 0 nc rk gcol 0 0 nil
+                                         (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil) 0 0 0 0 0)))
+              (if (null b5) nil
+                (let* ((kmin (vec-ref b5 0)) (kmax (vec-ref b5 1)) (smin (vec-ref b5 2)) (sspan (vec-ref b5 3)) (seen (vec-ref b5 4))
+                       (kdiff-ok (and (fx>= kmax kmin) (c/dw-zone-span-below-p kmin kmax 131072))))
+                  (if kdiff-ok
+                    (let ((kspan (fx+ (fx- kmax kmin) 1)))
+                      (fill-direct-star-lp items 0 nc rk gcol 0 0 nil
+                                           (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil)
+                                           kmin kmax smin sspan gty (i32-vec-make kspan -1)))
+                    (let ((cap (next-pow2 (fx* (if (fx< seen 16) 16 seen) 2) 64)))
+                      (items-ht-lp items 0 nc rk gcol 0 0 nil
+                                   (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil)
+                                   (fx- cap 1) kmin kmax smin sspan gty
+                                   (i64-vec-make cap 0) (i32-vec-make cap 0) (u8-vec-make cap 0))))))))))))
 
   ;; Build compact unique-key FastStarHT from build table `btbl` for join key `rk` and group key `gcol`.
   ;; Returns nil if build table has duplicate keys, NULL group keys, or span > 4096 (safe fallback!).
   (def dw-fast-build-star-ht ((btbl c/DwTable) (rk i64) (gcol i64)) -> (? FastStarHT)
-    (let* ((sc (c/dwtable-schema btbl)) (tot (c/dwtable-total-rows btbl))
-           (gty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) gcol))))
-      (if (or (fx= tot 0) (not (match gty (s/DwI32 t) (s/DwI64 t) (s/DwDate32 t) (_ nil))))
+    (let* ((sc (c/dwtable-schema btbl)) (nsc (s/dw-schema-col-count sc)) (tot (c/dwtable-total-rows btbl)))
+      (if (or (fx= tot 0) (fx< rk 0) (fx>= rk nsc) (fx< gcol 0) (fx>= gcol nsc))
         nil
-        (let* ((chs (all-chs-st (c/dwtable-stripes btbl) 0 (pvec-len (c/dwtable-stripes btbl)) (pvec-empty)))
-               (nc (pvec-len chs))
-               (dom (scan-seg-bounds chs 0 nc gcol 0 0 (c/ChunkI32 (i32-vec-make 0 0) nil) 0 0 0)))
-          (if (null dom) nil
-            (let ((cap (next-pow2 (fx* (if (fx< tot 16) 16 tot) 2) 64)))
-              (star-build-lp chs 0 nc rk gcol (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil)
-                             0 0 (fx- cap 1) (car dom) (cdr dom) gty 0 0 0
-                             (i64-vec-make cap 0) (i32-vec-make cap 0) (u8-vec-make cap 0))))))))
+        (let ((gty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) gcol))))
+          (if (not (match gty (s/DwI32 t) (s/DwI64 t) (s/DwDate32 t) (_ nil)))
+            nil
+            (let* ((chs (all-chs-st (c/dwtable-stripes btbl) 0 (pvec-len (c/dwtable-stripes btbl)) (pvec-empty)))
+                   (nc (pvec-len chs))
+                   (dom (scan-seg-bounds chs 0 nc gcol 0 0 (c/ChunkI32 (i32-vec-make 0 0) nil) 0 0 0)))
+              (if (null dom) nil
+                (let ((cap (next-pow2 (fx* (if (fx< tot 16) 16 tot) 2) 64)))
+                  (star-build-lp chs 0 nc rk gcol (c/ChunkI64 (i64-vec-make 0 0) nil) (c/ChunkI32 (i32-vec-make 0 0) nil)
+                                 0 0 (fx- cap 1) (car dom) (cdr dom) gty 0 0 0
+                                 (i64-vec-make cap 0) (i32-vec-make cap 0) (u8-vec-make cap 0))))))))))
 
   ;; Tight inline probe-0 + collide loop directly updating affine (cnts, sums) for 1-pass star-join + group-by!
   (def- star-probe-collide ((hks i64-vec) (hsegs i32-vec) (hus u8-vec) (k i64) (sl i64) (mask i64)) -> i64
@@ -991,14 +996,16 @@
 
   ;; Match Q6-shaped SUM(a*b) over non-null i32/f64 range conjuncts; returns Q6Mul2Plan or nil.
   (def dw-fast-match-q6-mul2 ((sc s/DwSchema) (sts (pvec c/DwStripe)) (pr p/DwPred) (ac i64) (bc i64)) -> (? Q6Mul2Plan)
-    (let ((qp (q6-match-ps sc (q6-flat-and pr nil) ac bc -1 (s/DW-I61-MIN) (s/DW-I61-MAX) 0.0 0.0 nil nil -1 (s/DW-I61-MAX))))
-      (if (null qp) nil
-        (let ((ns (pvec-len sts)))
-          (if (and (q6-col-nn-p sts (q6mul2plan-c0 qp) 0 ns)
-                   (q6-col-nn-p sts (q6mul2plan-c2 qp) 0 ns)
-                   (q6-col-nn-p sts ac 0 ns)
-                   (q6-col-nn-p sts bc 0 ns))
-            qp nil)))))
+    (let ((nsc (s/dw-schema-col-count sc)))
+      (if (or (fx< ac 0) (fx>= ac nsc) (fx< bc 0) (fx>= bc nsc)) nil
+        (let ((qp (q6-match-ps sc (q6-flat-and pr nil) ac bc -1 (s/DW-I61-MIN) (s/DW-I61-MAX) 0.0 0.0 nil nil -1 (s/DW-I61-MAX))))
+          (if (null qp) nil
+            (let ((ns (pvec-len sts)))
+              (if (and (q6-col-nn-p sts (q6mul2plan-c0 qp) 0 ns)
+                       (q6-col-nn-p sts (q6mul2plan-c2 qp) 0 ns)
+                       (q6-col-nn-p sts ac 0 ns)
+                       (q6-col-nn-p sts bc 0 ns))
+                qp nil)))))))
 
   ;; Hot 1-pass zero-SelVec Q6 inner loop: filters c0 (14.6%) -> bc (4%) -> c2 (1.8%) -> lazy ac load!
   (def- q6-mul2-row ((v0 i32-vec) (vb f64-vec) (v2 i32-vec) (va f64-vec)
@@ -1658,13 +1665,15 @@
              (fp (match-i32-rng-pred pred))
              (ch (find-chg-cols aggs 0 (pvec-len aggs))))
         (if (or (fx= ns 0) (null fp) (null ch)) nil
-          (let* ((fcol (vec-ref fp 0)) (flo (vec-ref fp 1)) (fhi (vec-ref fp 2))
+          (let* ((nc (s/dw-schema-col-count sc))
+                 (fcol (vec-ref fp 0)) (flo (vec-ref fp 1)) (fhi (vec-ref fp 2))
                  (ce (vec-ref ch 0)) (cd (vec-ref ch 1)) (ct (vec-ref ch 2))
                  (gpl (av/dw-vec-plan-grp tbl gcs aggs))
-                 (fok (or (fx< fcol 0)
-                          (and (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) fcol))
-                                 (s/DwI32 t) (s/DwDate32 t) (s/DwI64 t) (_ nil))
-                               (col-nonnull-all-st sts fcol 0 ns)))))
+                 (fok (if (null pred) t
+                        (and (fx>= fcol 0) (fx< fcol nc)
+                             (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) fcol))
+                               (s/DwI32 t) (s/DwDate32 t) (s/DwI64 t) (_ nil))
+                             (col-nonnull-all-st sts fcol 0 ns)))))
             (if (or (null gpl) (not (fx= (av/dwgrpplan-mode gpl) 3)) (not fok)
                     (fx> (fx* (av/dwgrpplan-dom0 gpl) (av/dwgrpplan-dom1 gpl)) 256)
                     (not (col-nonnull-all-st sts g0 0 ns)) (not (col-nonnull-all-st sts g1 0 ns))

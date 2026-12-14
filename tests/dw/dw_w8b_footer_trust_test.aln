@@ -21,6 +21,7 @@
 (import dw.aql :as aql)
 (import dw.aql_exec_par :as apar)
 (import dw.aql_exec_vec :as avec)
+(import dw.aql_exec_fast :as sf)
 (import dw.ref_eval :as ref)
 
 ;; Footer lies, combined as a bit mask: dictionary-only encoding_stats, statistics.null_count = 0, statistics
@@ -1064,6 +1065,40 @@
                 (match r1 ((res/Err (s/DwErrMemLimit _)) t) (_ nil))
                 (match r2 ((res/Err (s/DwErrMemLimit _)) t) (_ nil))))))
 
+;; Regression: fast direct-plan matchers reject forged negative and OOB column indices cleanly (zero OOB trap or dropped filter).
+(def- test-fast-plan-oob-guards () -> bool !io
+  (let* ((sc (schema-of (list (s/make-dwcoldef "g0" (s/DwI32) nil) (s/make-dwcoldef "g1" (s/DwI32) nil)
+                              (s/make-dwcoldef "ep" (s/DwF64) nil) (s/make-dwcoldef "disc" (s/DwF64) nil)
+                              (s/make-dwcoldef "tax" (s/DwF64) nil))))
+         (c0 (c/ChunkI32 (i32-vec-make 2 1) nil)) (c1 (c/ChunkI32 (i32-vec-make 2 2) nil))
+         (c2 (c/ChunkF64 (f64-vec-make 2 10.0) nil)) (c3 (c/ChunkF64 (f64-vec-make 2 0.1) nil))
+         (c4 (c/ChunkF64 (f64-vec-make 2 0.05) nil))
+         (cols (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-empty) c0) c1) c2) c3) c4))
+         (zms (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-empty)
+                (c/dw-zone-build-col c0)) (c/dw-zone-build-col c1)) (c/dw-zone-build-col c2))
+                (c/dw-zone-build-col c3)) (c/dw-zone-build-col c4)))
+         (ch (c/make-dwchunk 2 cols))
+         (sts (pvec-push (pvec-empty) (c/make-dwstripe 2 (pvec-push (pvec-empty) ch) zms (pvec-empty) (pvec-empty))))
+         (tbl (c/dw-table-from-stripes sc sts))
+         (gcs (pvec-push (pvec-push (pvec-empty) 0) 1))
+         (chg-ex (p/ExprBin (p/BinMul)
+                   (p/ExprBin (p/BinMul) (p/ExprCol 2) (p/ExprBin (p/BinSub) (p/ExprLit (s/DwValF64 1.0)) (p/ExprCol 3)))
+                   (p/ExprBin (p/BinAdd) (p/ExprLit (s/DwValF64 1.0)) (p/ExprCol 4))))
+         (aggs (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggSum) -1 chg-ex "chg")))
+         (p-neg (p/PredCmp (p/CmpLe) (p/ExprCol -5) (p/ExprLit (s/DwValI32 10))))
+         (p-oob (p/PredCmp (p/CmpLe) (p/ExprCol 99) (p/ExprLit (s/DwValI32 10))))
+         (items (pvec-push (pvec-empty) (cons ch nil))))
+    (check "FAST-OOB-1: dw-fast-plan-d2-q1, q6-mul2, and star-ht matchers return nil on negative/OOB column indices"
+           (and (null (sf/dw-fast-plan-d2-q1 tbl p-neg gcs aggs))
+                (null (sf/dw-fast-plan-d2-q1 tbl p-oob gcs aggs))
+                (null (sf/dw-fast-plan-d2-q1 tbl nil (pvec-push (pvec-push (pvec-empty) 0) 99) aggs))
+                (null (sf/dw-fast-match-q6-mul2 sc sts p-oob 99 3))
+                (null (sf/dw-fast-match-q6-mul2 sc sts p-neg -1 3))
+                (null (sf/dw-fast-build-star-ht tbl 0 99))
+                (null (sf/dw-fast-build-star-ht tbl -1 0))
+                (null (sf/dw-fast-build-star-ht-items sc items 0 99))
+                (null (sf/dw-fast-build-star-ht-items sc items -1 0))))))
+
 ;; Run every footer-trust regression in a private temporary directory.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)
   (sh/with-temp-dir "alien_dw_w8b_footer"
@@ -1076,6 +1111,6 @@
                         (test-r487-zone-and-dict dir) (test-multipage-plain-and-hostile)
                         (test-parquet-q6-worker-parity dir) (test-q1-q6-streaming-guards)
                         (test-footer-opt-pad-and-bounds dir) (test-par-oob-guards)
-                        (test-parquet-dict-str-bomb)))
+                        (test-parquet-dict-str-bomb) (test-fast-plan-oob-guards)))
         (progn (print "DW_W8B_FOOTER_OK ALL_TESTS_PASSED") 0)
         (progn (print "DW_W8B_FOOTER FAILED") 1)))))
