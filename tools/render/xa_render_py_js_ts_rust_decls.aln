@@ -270,8 +270,8 @@
 
 ;; Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 (def xar-impl-label-in ((tkey str) (tname str) ty env stbl kw (lang str)) -> str
-  (let* ((tmod (xar-key-mod tkey))
-         (tbase (xar-key-base tkey))
+  (let* ((tmod (xar-trait-key-mod tkey stbl))
+         (tbase (xar-trait-key-base tkey stbl))
          (stem (if (and (equal lang "ts") (not (null tmod)) (not (equal (xar-env-curmod env) tmod)))
                  (let* ((hit (if (null stbl) nil (get stbl (cat "__trait_pascal_" tkey))))
                         (pbase (xar-fix-ident-head (if (null hit) (xar-pascal-loop tbase 0 (len tbase) t nil) hit) kw)))
@@ -903,7 +903,7 @@
   (if (null mlows)
     (bytes-concat (reverse acc))
     (let* ((mlow (car mlows))
-           (tmod (xar-key-mod tkey))
+           (tmod (xar-trait-key-mod tkey stbl))
            (entries (xar-impl-entries-for mlow tkey recs lang kw env emit-mod stbl nil))
            (skip (or (null entries) (not (xar-trait-owns-method-p tkey mlow stbl))))
            (nm (xar-trait-fwd-ident mlow tmod lang kw))
@@ -925,7 +925,7 @@
          (recs (xar-trait-impl-recs tkey stbl))
          (impls (xar-trait-impls tkey stbl))
          (kw (xar-env-kw env))
-         (tmod (xar-key-mod tkey))
+         (tmod (xar-trait-key-mod tkey stbl))
          (cm (xar-env-curmod env))
          (ts-wrap-ns (and (equal lang "ts") (null cm) (not (null tmod))))
          (ts-assign (and (equal lang "ts") (not (null cm)) (not (null tmod)) (not (equal cm tmod))))
@@ -1034,7 +1034,7 @@
     (let* ((kw (xar-env-kw env))
            (cm (xar-env-curmod env))
            (tkey (xar-resolve-trait-key-env traw env stbl))
-           (tmod (xar-key-mod tkey))
+           (tmod (xar-trait-key-mod tkey stbl))
            (has-trait (not (null (xar-trait-form-of tkey stbl))))
            (tname (xar-trait-pascal-in traw env stbl kw lang))
            (label (xar-impl-label-in tkey tname ty env stbl kw lang))

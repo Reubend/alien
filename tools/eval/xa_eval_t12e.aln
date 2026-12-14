@@ -51,9 +51,13 @@
     ((null (cdr effs)) (car effs))
     (t (cat "(" (xae-t12e-join effs "") ")"))))
 
-;; Space-separated join of effect names.
+;; Space-separated join of effect names in O(N) time.
 (def xae-t12e-join (xs (acc str)) -> str
-  (if (not (pairp xs)) acc (xae-t12e-join (cdr xs) (if (equal acc "") (car xs) (cat acc " " (car xs))))))
+  (let ((joined (string-join xs " ")))
+    (cond
+      ((equal acc "") joined)
+      ((equal joined "") acc)
+      (t (cat acc " " joined)))))
 
 ;;; ============================================================================
 ;;; Declared structs

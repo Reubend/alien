@@ -432,17 +432,22 @@
 (def xao-t15-lit-key-name (k) -> str
   (string-downcase (str (cadr k))))
 
+;; Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time.
+(def- xao-t15-litmap-entries-loop (m tail)
+  (cond
+    ((not (and (pairp m) (xao-proper-list-p m))) 'bad)
+    ((and (member (car m) '(make-map map)) (null (cdr m))) tail)
+    ((eq (car m) 'map)
+     (let ((ps (xao-t15-litmap-pairs (cdr m) nil)))
+       (if (eq ps 'bad) 'bad (xao-append-fast ps tail))))
+    ((and (member (car m) '(map-put put)) (xao-list-len-eq m 4) (xao-t15-lit-key-p (nth 2 m)))
+     (xao-t15-litmap-entries-loop (cadr m) (cons (cons (nth 2 m) (nth 3 m)) tail)))
+    (t 'bad)))
+
 ;; Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
 ;; an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
 (def xao-t15-litmap-entries (m)
-  (cond
-    ((not (and (pairp m) (xao-proper-list-p m))) 'bad)
-    ((and (member (car m) '(make-map map)) (null (cdr m))) nil)
-    ((eq (car m) 'map) (xao-t15-litmap-pairs (cdr m) nil))
-    ((and (member (car m) '(map-put put)) (xao-list-len-eq m 4) (xao-t15-lit-key-p (nth 2 m)))
-     (let ((base (xao-t15-litmap-entries (cadr m))))
-       (if (eq base 'bad) 'bad (xao-append-fast base (list (cons (nth 2 m) (nth 3 m)))))))
-    (t 'bad)))
+  (xao-t15-litmap-entries-loop m nil))
 
 ;; Pair up the arguments of a `map` literal, every key a literal key.
 (def- xao-t15-litmap-pairs (xs acc)

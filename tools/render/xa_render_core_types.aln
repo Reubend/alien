@@ -918,16 +918,39 @@
 (def xar-dedup-strs (xs)
   (xar-dedup-strs-loop xs (map) nil))
 
+;; Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping.
+(def- xar-strip-ws-fwd ((s str) (i i64) (end i64)) -> i64
+  (if (and (fx< i end) (let ((c (at s i))) (or (fx= c 32) (fx= c 9) (fx= c 10) (fx= c 13))))
+    (xar-strip-ws-fwd s (fx+ i 1) end)
+    i))
+
+;; Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping.
+(def- xar-strip-ws-bwd ((s str) (lo i64) (end i64)) -> i64
+  (if (and (fx> end lo) (let ((c (at s (fx- end 1)))) (or (fx= c 32) (fx= c 9) (fx= c 10) (fx= c 13))))
+    (xar-strip-ws-bwd s lo (fx- end 1))
+    end))
+
+;; Single-pass O(N) scanner stripping every closed `/* ... */` span while matching iterative prefix trimming.
+(def- xar-strip-blk-cmts-loop ((s str) (pos i64) (n i64) (have-text bool) acc) -> str
+  (let ((i (string-find s "/*" pos)))
+    (if (fx< i 0)
+      (if (and (null acc) (fx= pos 0))
+        s
+        (bytes-concat (reverse (if (fx< pos n) (cons (sub s pos n) acc) acc))))
+      (let ((e (string-find s "*/" (fx+ i 2))))
+        (if (fx< e 0)
+          (if (and (null acc) (fx= pos 0))
+            s
+            (bytes-concat (reverse (if (fx< pos n) (cons (sub s pos n) acc) acc))))
+          (let* ((lo (if have-text pos (xar-strip-ws-fwd s pos i)))
+                 (hi (xar-strip-ws-bwd s lo i))
+                 (acc1 (if (fx< lo hi) (cons (sub s lo hi) acc) acc)))
+            (xar-strip-blk-cmts-loop s (fx+ e 2) n (or have-text (fx< lo hi)) acc1)))))))
+
 ;; Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
 ;; an enclosing union comment (block comments nest in neither Go nor C++).
 (def xar-strip-blk-cmts (s)
-  (let ((i (string-find s "/*" 0)))
-    (if (fx< i 0)
-      s
-      (let ((e (string-find s "*/" (fx+ i 2))))
-        (if (fx< e 0)
-          s
-          (xar-strip-blk-cmts (cat (xar-trim (sub s 0 i)) (sub s (fx+ e 2) (len s)))))))))
+  (xar-strip-blk-cmts-loop s 0 (len s) nil nil))
 
 ;; Strip embedded block comments from every rendered union alternative in order.
 (def xar-strip-blk-cmts-list (xs acc)
@@ -1915,27 +1938,39 @@
 (def xar-ctx-unqual (mod-ctx)
   (if (null mod-ctx) (map) (xar-ctx-extract-pfx-loop (map-keys mod-ctx) mod-ctx "__uq_" 5 (map))))
 
-;; Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`).
+;; Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key.
 (def xar-resolve-trait-key-raw ((traw str) curmod aliases unqual stbl) -> str
-  (let* ((n (len traw))
-         (sl (xar-last-slash-loop traw 0 n -1)))
-    (if (and (fx> sl 0) (fx< (fx+ sl 1) n))
-      (let* ((pfx (string-downcase (sub traw 0 sl)))
-             (mem (string-downcase (sub traw (fx+ sl 1) n)))
-             (tm (if (null aliases) pfx (get-or aliases pfx pfx))))
-        (cat tm "/" mem))
-      (let* ((low (string-downcase traw))
-             (uq-m (if (null unqual) nil (get unqual low))))
-        (cond
-          ((and (not (null curmod)) (not (null stbl)) (has stbl (cat "__trait_" curmod "/" low)))
-           (cat curmod "/" low))
-          ((and (not (null uq-m)) (not (null stbl)) (has stbl (cat "__trait_" uq-m "/" low)))
-           (cat uq-m "/" low))
-          ((and (not (null stbl)) (has stbl (cat "__trait_" low)))
-           low)
-          ((and (not (null uq-m)) (not (null stbl)) (xar-inline-mod-p uq-m stbl))
-           (cat uq-m "/" low))
-          (t low))))))
+  (let* ((low (string-downcase traw))
+         (uq-m (if (null unqual) nil (get unqual low))))
+    (cond
+      ((and (not (null curmod)) (not (null stbl)) (has stbl (cat "__trait_" curmod "/" low)))
+       (cat curmod "/" low))
+      ((and (not (null uq-m)) (not (null stbl)) (has stbl (cat "__trait_" uq-m "/" low)))
+       (cat uq-m "/" low))
+      ((and (not (null stbl)) (has stbl (cat "__trait_" low)))
+       low)
+      (t
+       (let* ((n (len traw))
+              (fsl (bytes-find-byte traw 0 47))
+              (sl (xar-last-slash-loop traw 0 n -1)))
+         (cond
+           ((and (fx> fsl 0) (fx< (fx+ fsl 1) n) (not (null stbl))
+                 (let* ((pfx0 (string-downcase (sub traw 0 fsl)))
+                        (mem0 (string-downcase (sub traw (fx+ fsl 1) n)))
+                        (tm0 (if (null aliases) pfx0 (get-or aliases pfx0 pfx0))))
+                   (has stbl (cat "__trait_" tm0 "/" mem0))))
+            (let* ((pfx0 (string-downcase (sub traw 0 fsl)))
+                   (mem0 (string-downcase (sub traw (fx+ fsl 1) n)))
+                   (tm0 (if (null aliases) pfx0 (get-or aliases pfx0 pfx0))))
+              (cat tm0 "/" mem0)))
+           ((and (fx> sl 0) (fx< (fx+ sl 1) n))
+            (let* ((pfx (string-downcase (sub traw 0 sl)))
+                   (mem (string-downcase (sub traw (fx+ sl 1) n)))
+                   (tm (if (null aliases) pfx (get-or aliases pfx pfx))))
+              (cat tm "/" mem)))
+           ((and (not (null uq-m)) (not (null stbl)) (xar-inline-mod-p uq-m stbl))
+            (cat uq-m "/" low))
+           (t low)))))))
 
 ;; Resolve a surface trait name in a rendering scope `env` to its canonical trait key.
 (def xar-resolve-trait-key-env ((traw str) env stbl) -> str
@@ -1947,51 +1982,75 @@
 (def xar-resolve-trait-key-ctx ((traw str) mod-ctx stbl) -> str
   (if (null mod-ctx)
     (xar-resolve-trait-key-raw traw nil nil nil stbl)
-    (let* ((n (len traw))
-           (sl (xar-last-slash-loop traw 0 n -1)))
-      (if (and (fx> sl 0) (fx< (fx+ sl 1) n))
-        (let* ((pfx (string-downcase (sub traw 0 sl)))
-               (mem (string-downcase (sub traw (fx+ sl 1) n)))
-               (tm (get-or mod-ctx (cat "__al_" pfx) pfx)))
-          (cat tm "/" mem))
-        (let* ((low (string-downcase traw))
-               (cm (get mod-ctx "__curmod"))
-               (uq-m (get mod-ctx (cat "__uq_" low))))
-          (cond
-            ((and (not (null cm)) (not (null stbl)) (has stbl (cat "__trait_" cm "/" low)))
-             (cat cm "/" low))
-            ((and (not (null uq-m)) (not (null stbl)) (has stbl (cat "__trait_" uq-m "/" low)))
-             (cat uq-m "/" low))
-            ((and (not (null stbl)) (has stbl (cat "__trait_" low)))
-             low)
-            ((and (not (null uq-m)) (not (null stbl)) (xar-inline-mod-p uq-m stbl))
-             (cat uq-m "/" low))
-            (t low)))))))
+    (let* ((low (string-downcase traw))
+           (cm (get mod-ctx "__curmod"))
+           (uq-m (get mod-ctx (cat "__uq_" low))))
+      (cond
+        ((and (not (null cm)) (not (null stbl)) (has stbl (cat "__trait_" cm "/" low)))
+         (cat cm "/" low))
+        ((and (not (null uq-m)) (not (null stbl)) (has stbl (cat "__trait_" uq-m "/" low)))
+         (cat uq-m "/" low))
+        ((and (not (null stbl)) (has stbl (cat "__trait_" low)))
+         low)
+        (t
+         (let* ((n (len traw))
+                (fsl (bytes-find-byte traw 0 47))
+                (sl (xar-last-slash-loop traw 0 n -1)))
+           (cond
+             ((and (fx> fsl 0) (fx< (fx+ fsl 1) n) (not (null stbl))
+                   (let* ((pfx0 (string-downcase (sub traw 0 fsl)))
+                          (mem0 (string-downcase (sub traw (fx+ fsl 1) n)))
+                          (tm0 (get-or mod-ctx (cat "__al_" pfx0) pfx0)))
+                     (has stbl (cat "__trait_" tm0 "/" mem0))))
+              (let* ((pfx0 (string-downcase (sub traw 0 fsl)))
+                     (mem0 (string-downcase (sub traw (fx+ fsl 1) n)))
+                     (tm0 (get-or mod-ctx (cat "__al_" pfx0) pfx0)))
+                (cat tm0 "/" mem0)))
+             ((and (fx> sl 0) (fx< (fx+ sl 1) n))
+              (let* ((pfx (string-downcase (sub traw 0 sl)))
+                     (mem (string-downcase (sub traw (fx+ sl 1) n)))
+                     (tm (get-or mod-ctx (cat "__al_" pfx) pfx)))
+                (cat tm "/" mem)))
+             ((and (not (null uq-m)) (not (null stbl)) (xar-inline-mod-p uq-m stbl))
+              (cat uq-m "/" low))
+             (t low))))))))
 
-;; Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`.
+;; Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`.
 (def xar-method-trait-in ((raw str) env stbl)
   (if (null stbl)
     (values nil (string-downcase raw))
-    (let* ((n (len raw))
-           (sl (if (or (equal raw "/") (equal raw "fx/") (equal raw "f64/"))
-                 -1
-                 (xar-last-slash-loop raw 0 n -1))))
-      (if (and (fx> sl 0) (fx< (fx+ sl 1) n))
-        (let* ((pfx (string-downcase (sub raw 0 sl)))
-               (mem (string-downcase (sub raw (fx+ sl 1) n)))
-               (al (if (null env) nil (xar-env-aliases env)))
-               (tm (if (null al) pfx (get-or al pfx pfx))))
-          (values (get stbl (cat "__trait_of_" tm "/" mem)) mem))
-        (let* ((low (string-downcase raw))
-               (cm (if (null env) nil (xar-env-curmod env)))
-               (uq (if (null env) nil (xar-env-unqual env)))
-               (tm (if (null uq) nil (get uq low)))
-               (hit-cm (if (null cm) nil (get stbl (cat "__trait_of_" cm "/" low))))
-               (hit-uq (if (null tm) nil (get stbl (cat "__trait_of_" tm "/" low)))))
-          (cond
-            ((not (null hit-cm)) (values hit-cm low))
-            ((not (null hit-uq)) (values hit-uq low))
-            (t (values (get stbl (cat "__trait_of_" low)) low))))))))
+    (let* ((low (string-downcase raw))
+           (cm (if (null env) nil (xar-env-curmod env)))
+           (uq (if (null env) nil (xar-env-unqual env)))
+           (tm-uq (if (null uq) nil (get uq low)))
+           (hit-cm (if (null cm) nil (get stbl (cat "__trait_of_" cm "/" low))))
+           (hit-uq (if (null tm-uq) nil (get stbl (cat "__trait_of_" tm-uq "/" low))))
+           (hit-top (get stbl (cat "__trait_of_" low))))
+      (cond
+        ((not (null hit-cm)) (values hit-cm low))
+        ((not (null hit-uq)) (values hit-uq low))
+        ((not (null hit-top)) (values hit-top low))
+        (t
+         (let* ((n (len raw))
+                (fsl (if (or (equal raw "/") (equal raw "fx/") (equal raw "f64/")) -1 (bytes-find-byte raw 0 47)))
+                (sl (if (or (equal raw "/") (equal raw "fx/") (equal raw "f64/")) -1 (xar-last-slash-loop raw 0 n -1)))
+                (al (if (null env) nil (xar-env-aliases env))))
+           (cond
+             ((and (fx> fsl 0) (fx< (fx+ fsl 1) n)
+                   (let* ((pfx0 (string-downcase (sub raw 0 fsl)))
+                          (mem0 (string-downcase (sub raw (fx+ fsl 1) n)))
+                          (tm0 (if (null al) pfx0 (get-or al pfx0 pfx0))))
+                     (not (null (get stbl (cat "__trait_of_" tm0 "/" mem0))))))
+              (let* ((pfx0 (string-downcase (sub raw 0 fsl)))
+                     (mem0 (string-downcase (sub raw (fx+ fsl 1) n)))
+                     (tm0 (if (null al) pfx0 (get-or al pfx0 pfx0))))
+                (values (get stbl (cat "__trait_of_" tm0 "/" mem0)) mem0)))
+             ((and (fx> sl 0) (fx< (fx+ sl 1) n))
+              (let* ((pfx (string-downcase (sub raw 0 sl)))
+                     (mem (string-downcase (sub raw (fx+ sl 1) n)))
+                     (tm (if (null al) pfx (get-or al pfx pfx))))
+                (values (get stbl (cat "__trait_of_" tm "/" mem)) mem)))
+             (t (values nil low)))))))))
 
 ;; Record each trait method's owning canonical trait key, module def entry, and lowercased name list.
 (def xar-prescan-trait-methods ((tkey str) mod-pfx ms stbl macc)
@@ -2010,9 +2069,11 @@
   (bind (traw _tv) (xar-trait-hdr f)
     (let* ((tlow (string-downcase traw))
            (tkey (if (null mod-pfx) tlow (cat mod-pfx "/" tlow)))
-           (s0 (put (put (put (put (xar-mod-put-def stbl mod-pfx tlow)
-                                   (cat "__trait_" tkey) f)
-                              (cat "__trait_pascal_" tkey) (xar-pascal-base-for traw cases))
+           (s0 (put (put (put (put (put (put (xar-mod-put-def stbl mod-pfx tlow)
+                                             (cat "__trait_" tkey) f)
+                                        (cat "__trait_pascal_" tkey) (xar-pascal-base-for traw cases))
+                                   (cat "__trait_mod_" tkey) (if (null mod-pfx) "" mod-pfx))
+                              (cat "__trait_base_" tkey) tlow)
                          "__has_traits" t)
                     "__has_trait_decl" t))
            (syn (xar-trait-synth-names f))
@@ -2113,11 +2174,24 @@
 (def xar-method-trait (mkey stbl)
   (if (null stbl) nil (get stbl (cat "__trait_of_" mkey))))
 
+;; Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`).
+(def xar-trait-key-mod ((tkey str) stbl)
+  (if (and (not (null stbl)) (has stbl (cat "__trait_mod_" tkey)))
+    (let ((m (get stbl (cat "__trait_mod_" tkey))))
+      (if (equal m "") nil m))
+    (xar-key-mod tkey)))
+
+;; Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name.
+(def xar-trait-key-base ((tkey str) stbl) -> str
+  (if (and (not (null stbl)) (has stbl (cat "__trait_base_" tkey)))
+    (get stbl (cat "__trait_base_" tkey))
+    (xar-key-base tkey)))
+
 ;; True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
 ;; that module must not define `mlow` as an ordinary function, and no earlier trait in that module
 ;; may declare the same method.
 (def xar-trait-owns-method-p ((tkey str) (mlow str) stbl) -> bool
-  (let* ((tmod (xar-key-mod tkey))
+  (let* ((tmod (xar-trait-key-mod tkey stbl))
          (mkey (if (null tmod) mlow (cat tmod "/" mlow))))
     (and (not (has stbl (cat "__def_name_" mkey)))
          (let ((owner (xar-method-trait mkey stbl)))
@@ -2127,8 +2201,8 @@
 ;; (`M__Ord`), TS (`Ord` / `m.Ord`), and Rust (`Ord` / `crate::m::Ord` / `crate::Ord`).
 (def xar-trait-pascal-in ((traw str) env stbl kw (lang str)) -> str
   (let* ((tkey (xar-resolve-trait-key-env traw env stbl))
-         (tmod (xar-key-mod tkey))
-         (tbase (xar-key-base tkey))
+         (tmod (xar-trait-key-mod tkey stbl))
+         (tbase (xar-trait-key-base tkey stbl))
          (hit (if (null stbl) nil (get stbl (cat "__trait_pascal_" tkey))))
          (pbase (xar-fix-ident-head (if (null hit) (xar-pascal-loop tbase 0 (len tbase) t nil) hit) kw))
          (cm (if (null env) nil (xar-env-curmod env))))

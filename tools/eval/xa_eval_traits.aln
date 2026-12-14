@@ -2058,22 +2058,31 @@
 (def xae-xat-hex ((v i64)) -> str
   (sub "0123456789abcdef" v (fx+ v 1)))
 
+;; Z-encodes one already lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
+(def- xae-xat-sanitize-chunks ((s str) (i i64) (n i64) (seg i64) acc) -> str
+  (if (fx>= i n)
+    (if (and (null acc) (fx= seg 0))
+      s
+      (bytes-concat (reverse (if (fx< seg n) (cons (sub s seg n) acc) acc))))
+    (let ((c (at s i)))
+      (if (and (not (fx= c 122))
+               (or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57))))
+        (xae-xat-sanitize-chunks s (fx+ i 1) n seg acc)
+        (let* ((acc1 (if (fx> i seg) (cons (sub s seg i) acc) acc))
+               (esc (if (fx= c 122)
+                      "zz"
+                      (cat "z" (xae-xat-hex (fxshr c 4)) (xae-xat-hex (fxand c 15))))))
+          (xae-xat-sanitize-chunks s (fx+ i 1) n (fx+ i 1) (cons esc acc1)))))))
+
 ;; Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
 (def xae-xat-sanitize-loop ((s str) (i i64) (n i64) (acc str)) -> str
-  (if (fx>= i n)
-    acc
-    (let ((c (at s i)))
-      (xae-xat-sanitize-loop s (fx+ i 1) n
-        (cat acc
-          (cond
-            ((fx= c 122) "zz")
-            ((or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57))) (sub s i (fx+ i 1)))
-            (t (cat "z" (xae-xat-hex (/ c 16)) (xae-xat-hex (mod c 16))))))))))
+  (let ((body (xae-xat-sanitize-chunks s i n i nil)))
+    (if (fx= (len acc) 0) body (cat acc body))))
 
 ;; Lowercases and z-encodes a trait, type or method component of a generated name.
 (def xae-xat-sanitize ((s str)) -> str
   (let ((low (string-downcase s)))
-    (xae-xat-sanitize-loop low 0 (len low) "")))
+    (xae-xat-sanitize-chunks low 0 (len low) 0 nil)))
 
 ;; Value of one lowercase hex digit of a `z<hh>` escape, or -1 for any other byte.
 (def xae-xat-hex-val ((c i64)) -> i64
@@ -2082,20 +2091,36 @@
     ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
     (t -1)))
 
-;; Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
-;; `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
-(def xae-xat-unsanitize-loop ((s str) (i i64) (n i64) (acc str))
+;; Decodes one z-encoded component left to right in O(N) time using chunk accumulation; nil on malformed input.
+(def- xae-xat-unsanitize-chunks ((s str) (i i64) (n i64) (seg i64) acc)
   (cond
-    ((fx>= i n) acc)
-    ((not (fx= (at s i) 122)) (xae-xat-unsanitize-loop s (fx+ i 1) n (cat acc (sub s i (fx+ i 1)))))
-    ((and (fx< (fx+ i 1) n) (fx= (at s (fx+ i 1)) 122)) (xae-xat-unsanitize-loop s (fx+ i 2) n (cat acc "z")))
+    ((fx>= i n)
+     (if (and (null acc) (fx= seg 0))
+       s
+       (bytes-concat (reverse (if (fx< seg n) (cons (sub s seg n) acc) acc)))))
+    ((not (fx= (at s i) 122))
+     (xae-xat-unsanitize-chunks s (fx+ i 1) n seg acc))
+    ((and (fx< (fx+ i 1) n) (fx= (at s (fx+ i 1)) 122))
+     (let ((acc1 (if (fx> i seg) (cons (sub s seg i) acc) acc)))
+       (xae-xat-unsanitize-chunks s (fx+ i 2) n (fx+ i 2) (cons "z" acc1))))
     ((fx>= (fx+ i 2) n) nil)
     (t
      (let ((hi (xae-xat-hex-val (at s (fx+ i 1))))
            (lo (xae-xat-hex-val (at s (fx+ i 2)))))
        (if (or (fx< hi 0) (fx< lo 0))
          nil
-         (xae-xat-unsanitize-loop s (fx+ i 3) n (cat acc (bytes-byte (fx+ (fx* hi 16) lo)))))))))
+         (let ((acc1 (if (fx> i seg) (cons (sub s seg i) acc) acc)))
+           (xae-xat-unsanitize-chunks s (fx+ i 3) n (fx+ i 3)
+             (cons (bytes-byte (fx+ (fx* hi 16) lo)) acc1))))))))
+
+;; Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
+;; `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
+(def xae-xat-unsanitize-loop ((s str) (i i64) (n i64) (acc str))
+  (let ((body (xae-xat-unsanitize-chunks s i n i nil)))
+    (cond
+      ((null body) nil)
+      ((fx= (len acc) 0) body)
+      (t (cat acc body)))))
 
 ;; Trait an impl helper `__xat_impl_<trait>_<type>_<method>` implements a method of (`mz2ford` -> `m/ord`), or nil for
 ;; any other name; module privacy checks a helper reference as this trait (the compiler's `xa-tr-helper-trait`).

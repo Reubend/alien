@@ -1603,21 +1603,24 @@
 ;; Lowercase hex digit of one nibble, the alphabet of the `z<hh>` escape of the shared naming contract.
 (def- xal-t9c-hex ((v i64)) -> str (sub "0123456789abcdef" v (fx+ v 1)))
 
-;; Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
-;; doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
-(def- xal-t9c-zenc-loop ((s str) (i i64) (n i64) (acc str)) -> str
+;; Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
+(def- xal-t9c-zenc-loop ((s str) (i i64) (n i64) (seg i64) acc) -> str
   (if (fx>= i n)
-    acc
+    (if (and (null acc) (fx= seg 0))
+      s
+      (bytes-concat (reverse (if (fx< seg n) (cons (sub s seg n) acc) acc))))
     (let ((c (at s i)))
-      (xal-t9c-zenc-loop s (fx+ i 1) n
-        (cat acc
-          (cond
-            ((fx= c 122) "zz")
-            ((or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57))) (sub s i (fx+ i 1)))
-            (t (cat "z" (xal-t9c-hex (/ c 16)) (xal-t9c-hex (mod c 16))))))))))
+      (if (and (not (fx= c 122))
+               (or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57))))
+        (xal-t9c-zenc-loop s (fx+ i 1) n seg acc)
+        (let* ((acc1 (if (fx> i seg) (cons (sub s seg i) acc) acc))
+               (esc (if (fx= c 122)
+                      "zz"
+                      (cat "z" (xal-t9c-hex (fxshr c 4)) (xal-t9c-hex (fxand c 15))))))
+          (xal-t9c-zenc-loop s (fx+ i 1) n (fx+ i 1) (cons esc acc1)))))))
 
 ;; Z-encoded component of a generated name.
-(def- xal-t9c-zenc ((s str)) -> str (xal-t9c-zenc-loop s 0 (len s) ""))
+(def- xal-t9c-zenc ((s str)) -> str (xal-t9c-zenc-loop s 0 (len s) 0 nil))
 
 ;; The compiler's impl helper name `__xat_impl_<trait>_<type>_<method>`, so an extracted theorem names the very
 ;; function the compiled binary calls.  The trait component carries the qualified `m/ord`, while the method
@@ -1937,11 +1940,15 @@
     acc
     (xal-t9c-tvset (cdr cs) (put acc (string-downcase (str (car (car cs)))) (cdr (car cs))))))
 
+;; Collects z-encoded instance type suffixes in O(N) time.
+(def- xal-t9c-inst-parts ((tys (list str)) acc) -> (list str)
+  (if (null tys)
+    (reverse acc)
+    (xal-t9c-inst-parts (cdr tys) (cons (xal-t9c-zenc (car tys)) (cons "_" acc)))))
+
 ;; Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`.
 (def- xal-t9c-inst-name ((fname sym) (tys (list str)) (acc str)) -> str
-  (if (null tys)
-    (cat (str fname) "__xat" acc)
-    (xal-t9c-inst-name fname (cdr tys) (cat acc "_" (xal-t9c-zenc (car tys))))))
+  (bytes-concat (cons (str fname) (cons "__xat" (cons acc (xal-t9c-inst-parts tys nil))))))
 
 ;; Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too).
 (def- xal-t9c-subst-binder ((bv any) (sub (map str any))) -> any

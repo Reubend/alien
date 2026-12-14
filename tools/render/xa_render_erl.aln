@@ -707,7 +707,7 @@
             ((xar-impl-form-p f)
              (bind (traw _ty) (xar-impl-hdr f)
                (let* ((tkey (xar-resolve-trait-key-ctx traw mod-ctx stbl))
-                      (tmod (xar-key-mod tkey)))
+                      (tmod (xar-trait-key-mod tkey stbl)))
                  (bind (mems fwds)
                    (if (xar-t15-impl-p f nil stbl)
                      (xar-t15-erl-collect-impl-funs f tkey curmod kw stbl)

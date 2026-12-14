@@ -1502,7 +1502,7 @@
                  (fx< (bytes-find-byte raw 0 47) 0)
                  (not (xar-mod-has-def-p cm (string-downcase raw) stbl))
                  (bind (tl mlow) (xar-method-trait-in raw env stbl)
-                   (and (not (null tl)) (null (xar-key-mod tl)) (xar-trait-owns-method-p tl mlow stbl))))
+                   (and (not (null tl)) (null (xar-trait-key-mod tl stbl)) (xar-trait-owns-method-p tl mlow stbl))))
             (cat "crate::" id))
            (t id))))
       (t (xar-sanitize-ident raw lang (xar-env-kw env))))))

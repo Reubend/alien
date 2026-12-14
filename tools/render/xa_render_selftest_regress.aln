@@ -2259,9 +2259,10 @@
                        (list "py" "js" "ts" "rust" "go" "erl" "cpp" "swift" "kotlin") "Match error:"))
          (erl-wide-ok (xar-st-erl-wide-ok))
          (wd-ok (xar-st-wide-deep-ok))
+         (tr-st-ok (xar-st-slash-trait-and-strip-ok))
          (cmp-ok (and (eq (at cr1 0) 'ok) (equal (car (at cr1 1)) cf1)
                       (eq (at cr2 0) 'ok) (equal (car (at cr2 1)) cf2)
-                      dp-ok sh-ok ann-ok vc-ok bd-ok sw-u-ok rec-dot-ok rec-fld-ok erl-wide-ok wd-ok))
+                      dp-ok sh-ok ann-ok vc-ok bd-ok sw-u-ok rec-dot-ok rec-fld-ok erl-wide-ok wd-ok tr-st-ok))
          (ok (and (fx= (len fail) 0) cmp-ok)))
     (xar-st-report "render-malformed"
       ok
@@ -2270,6 +2271,39 @@
          "malformed, dotted & compact bar-sym/ctrl-str round-trip clean across all 10 targets")
         ((fx> (len fail) 0) fail)
         (t "compact flat bar-symbol or ctrl-char string round-trip mismatch")))))
+
+;; Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
+(def- xar-st-slash-trait-and-strip-ok () -> bool
+  (let* ((src (cat "(module m\n"
+                   "  (export |S*/a| |f*/1|)\n"
+                   "  (trait (|S*/a| a) (|f*/1| ((x a)) -> i64))\n"
+                   "  (struct |B*/a| (|v| i64))\n"
+                   "  (impl (|S*/a| |B*/a|) (def |f*/1| ((x |B*/a|)) -> i64 (|B*/a-v| x))))\n"
+                   "(trait (|Top*/Tr| a) (|top*/m| ((x a)) -> i64))\n"
+                   "(struct |Box*/S| (|val| i64))\n"
+                   "(impl (|Top*/Tr| |Box*/S|) (def |top*/m| ((x |Box*/S|)) -> i64 (|Box*/S-val| x)))\n"))
+         (forms (cdr (xar-parse-lisp src)))
+         (py (xar-st-m-rs src forms "py" nil))
+         (ts (xar-st-m-rs src forms "ts" nil))
+         (rs (xar-st-m-rs src forms "rust" nil))
+         (go (xar-st-m-rs src forms "go" nil))
+         (cpp (xar-st-m-rs src forms "cpp" nil))
+         (st-ok (and (equal (xar-strip-blk-cmts "a  /* c1 */  /* c2 */  d") "a  d")
+                     (equal (xar-strip-blk-cmts "  /* c1 */  b  /* c2 */  d") "b  d")
+                     (equal (xar-strip-blk-cmts "  /* c1 */  b") "  b")
+                     (equal (xar-strip-blk-cmts "a /* unclosed") "a /* unclosed"))))
+    (and st-ok
+         (xar-has-all py "class M__SStarDivA[A](Protocol):" "class TopStarDivTr[A](Protocol):")
+         (xar-has-all ts "export interface SStarDivA<A = unknown> {" "export interface TopStarDivTr<A = unknown> {")
+         (not (xar-str-contains-p ts "sStar.A"))
+         (not (xar-str-contains-p ts "topStar.TopStarDivTr"))
+         (xar-has-all rs "pub trait SStarDivA {" "pub trait TopStarDivTr {")
+         (not (xar-str-contains-p rs "crate::s_star_::"))
+         (not (xar-str-contains-p rs "crate::top_star_::"))
+         (xar-has-all go "type M__SStarDivA[A any] interface {" "type TopStarDivTr[A any] interface {")
+         (xar-has-all cpp "struct BStarDivA;" "concept SStarDivA =" "struct BoxStarDivS;" "concept TopStarDivTr =")
+         (not (xar-str-contains-p cpp "s_star_::"))
+         (not (xar-str-contains-p cpp "top_star_::")))))
 
 ;; Alien source exercising every Wave-T9B typing form: effect-parameterized `struct`/`data`/`type`
 ;; declarations and their `!io` applications, plus all six length-indexed vector annotations.
