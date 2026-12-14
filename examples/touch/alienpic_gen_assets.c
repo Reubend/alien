@@ -337,13 +337,13 @@ static void draw_alien_character(float cx, float cy, float size, float tilt, int
     }
 
     /* RAZOR-SHARP SINGLE-PASS SDF RENDERING OF EXACT alien-logo.svg STROKES! */
-    /* Outer open parentheses ( ) — #14b8a6 -> #0f766e */
+    /* Outer open parentheses ( ): #14b8a6 -> #0f766e */
     draw_2cubic_svg(&xf, 56, 14, 28, 14, 14, 28, 14, 52, 14, 81, 30, 103, 56, 114,
                     6.8f, 45, 212, 191, 15, 138, 128, 7.5f, 0.34f);
     draw_2cubic_svg(&xf, 72, 14, 100, 14, 114, 28, 114, 52, 114, 81, 98, 103, 72, 114,
                     6.8f, 45, 212, 191, 15, 138, 128, 7.5f, 0.34f);
 
-    /* Inner nested parentheses ( ) — #2dd4bf -> #0d9488 */
+    /* Inner nested parentheses ( ): #2dd4bf -> #0d9488 */
     draw_2cubic_svg(&xf, 51, 26, 33, 26, 25, 36, 25, 52, 25, 75, 36, 93, 51, 102,
                     4.6f, 94, 234, 212, 20, 184, 166, 5.5f, 0.28f);
     draw_2cubic_svg(&xf, 77, 26, 95, 26, 103, 36, 103, 52, 103, 75, 92, 93, 77, 102,
@@ -634,7 +634,7 @@ static void render_photo_3(void) {
     draw_alien_character(310, 246, 158, -0.06f, 3, 192, 132, 252);
 }
 
-/* PHOTO 4: Cloud Citadel, Titan Sky — sleek floating diamond citadels + billowing golden clouds! */
+/* PHOTO 4: Cloud Citadel, Titan Sky: sleek floating diamond citadels + billowing golden clouds! */
 static void render_photo_4(void) {
     for (int y = 0; y < H; ++y) {
         float fy = (float)y / H;
@@ -678,7 +678,7 @@ static void render_photo_4(void) {
     draw_alien_character(318, 226, 150, 0.10f, 4, 250, 204, 21);
 }
 
-/* PHOTO 5: Plasma Reef, Gliese-581 — organic branching coral & kelp + bubble-helmet Alien! */
+/* PHOTO 5: Plasma Reef, Gliese-581: organic branching coral & kelp + bubble-helmet Alien! */
 static void draw_coral_branch(float x, float y, float angle, float len, float rad,
                               int depth, float r, float g, float b) {
     if (depth <= 0 || len < 8.0f) return;

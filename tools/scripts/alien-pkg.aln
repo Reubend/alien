@@ -1921,6 +1921,8 @@
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((args (cdr (sys-argv))) (cmd (if (null args) "" (car args))) (rest (if (null args) nil (cdr args))))
     (cond
+      ((and (or (equal cmd "--help") (equal cmd "-h")) (null rest))
+       (progn (print "usage: alien-pkg.aln anchors|build|sign|verify|inspect|release|install-verify|rotate-pub|ota-stage|board-qual ... (see header)") 0))
       ((not (equal (bad-opt rest (cmd-values cmd) (cmd-switches cmd)) "")) (usage))
       ((and (not (equal cmd "inspect")) (not (null (operands rest nil)))) (usage))
       ((repeated-opt-p rest (cmd-values cmd) (cmd-switches cmd) nil) (usage))

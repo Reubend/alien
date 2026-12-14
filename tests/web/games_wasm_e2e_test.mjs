@@ -18,7 +18,7 @@ const WASM_PATH = path.join(ROOT, 'build', 'games', 'saucer_breaker.wasm');
 const HOST_PATH = path.join(ROOT, 'ext', 'game', 'web', 'alien_game_host.mjs');
 
 async function main() {
-  assert.ok(fs.existsSync(WASM_PATH), `Missing ${WASM_PATH} — run build-games-site.aln first`);
+  assert.ok(fs.existsSync(WASM_PATH), `Missing ${WASM_PATH}; run build-games-site.aln first`);
   const wasmBytes = new Uint8Array(fs.readFileSync(WASM_PATH));
   const wasmGz = zlib.gzipSync(wasmBytes, { level: 9 }).byteLength;
   const hostGz = zlib.gzipSync(fs.readFileSync(HOST_PATH), { level: 9 }).byteLength;

@@ -349,9 +349,9 @@
          (cond
            ((not (equal ech ch)) (cons cur nil))
            ((touchsynccursor-needs-resync cur) (cons cur nil))
-           ((or (< egen gen) (> seq (fx+ last 1)))
-            (cons (make-touchsynccursor ch last gen t) nil))
+           ((< egen gen) (cons (make-touchsynccursor ch last gen t) nil))
            ((<= seq last) (cons cur nil))
+           ((> seq (fx+ last 1)) (cons (make-touchsynccursor ch last gen t) nil))
            (t (cons (make-touchsynccursor ch seq egen nil) t)))))))
 
   ;; True iff src begins with prefix pfx.

@@ -1178,19 +1178,19 @@
                  (cat "failed to write SVG (symlink or I/O error): " (car p))))
         (sync-all! (cdr pairs) check-p)))))
 
-;; Returns t when target string appears in xs.
-(def- has-flag-p ((target str) (xs (list str))) -> bool
-  (cond
-    ((null xs) nil)
-    ((equal target (car xs)) t)
-    (t (has-flag-p target (cdr xs)))))
-
-;; Returns value after key in argv or default.
-(def- flag-or ((argv (list str)) (key str) (dflt str)) -> str
-  (cond
-    ((or (null argv) (null (cdr argv))) dflt)
-    ((equal (car argv) key) (car (cdr argv)))
-    (t (flag-or (cdr argv) key dflt))))
+;; Strictly parses CLI arguments for gen-recsys-svgs.aln; returns (list ok help check root err).
+(def- parse-cli-args ((args (list str)) (check-p bool) (root str)) -> (list any)
+  (if (null args)
+    (list t nil check-p root "")
+    (let ((a (car args)))
+      (cond
+        ((or (equal a "--help") (equal a "-h")) (list t t check-p root ""))
+        ((equal a "--check") (parse-cli-args (cdr args) t root))
+        ((equal a "--root")
+         (if (or (null (cdr args)) (fx= (len (car (cdr args))) 0) (s/starts-with (car (cdr args)) "--"))
+           (list nil nil check-p root "missing directory argument after --root")
+           (parse-cli-args (cdr (cdr args)) check-p (car (cdr args)))))
+        (t (list nil nil check-p root (cat "unknown argument '" a "'")))))))
 
 ;; Builds 8 Light/Dark 386x416 RecSys panel SVGs from bench/ml/results_a100_recsys.json when present.
 (def- build-recsys-pairs ((root str) (bdir str)) -> (list (pair str str)) (!fs-ro)
@@ -1276,34 +1276,48 @@
 
 ;; Reads A100/H100/B300 ML/RecSys/Tabular/GBDT JSONs and writes (or --check verifies) up to 88 SVGs.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !try)
-  (let* ((argv (sys-argv))
-         (check-p (has-flag-p "--check" argv))
-         (root (flag-or argv "--root" "."))
-         (bdir (sh/path-join root "docs/assets/bench"))
-         (pairs (append (build-recsys-pairs root bdir)
-                        (append (build-tabular-pairs root bdir)
-                                (append (build-cross-pairs root bdir)
-                                        (append (build-gbdt-pairs root bdir)
-                                                (append (build-gbdt-lw-pairs root bdir)
-                                                        (append (build-gbdt-mt-pairs root bdir)
-                                                                (append (build-loss-pairs root bdir)
-                                                                        (append (build-attn-pairs root bdir)
-                                                                                (append (build-e2e-pairs root bdir)
-                                                                                        (append (build-emb-pairs root bdir)
-                                                                                                (append (build-mmoe-pairs root bdir)
-                                                                                                        (append (build-fullstack-pairs root bdir)
-                                                                                                                (append (build-fullstack-v2-pairs root bdir)
-                                                                                                                        (append (build-fp8-pairs root bdir)
-                                                                                                                                (append (build-ln-pairs root bdir)
-                                                                                                                                        (append (build-hstu-pairs root bdir)
-                                                                                                                                                (append (build-adamw-pairs root bdir)
-                                                                                                                                                        (append (build-swiglu-pairs root bdir)
-                                                                                                                                                                (append (build-qkv-rope-pairs root bdir)
-                                                                                                                                                                        (append (build-h100-pairs root bdir)
-                                                                                                                                                                                (build-b300-pairs root bdir))))))))))))))))))))))
-         (ntot (len pairs)))
-    (sync-all! pairs check-p)
-    (print (if check-p
-             (cat "[OK] All " (str ntot) " A100/H100/B300 ML/RecSys/Tabular SVG charts are up to date.")
-             (cat "[OK] Generated " (str ntot) " A100/H100/B300 ML/RecSys/Tabular Light/Dark SVG charts under docs/assets/bench/.")))
-    0))
+  (let* ((parsed (parse-cli-args (cdr (sys-argv)) nil "."))
+         (ok (nth 0 parsed))
+         (help-p (nth 1 parsed))
+         (check-p (nth 2 parsed))
+         (root (nth 3 parsed))
+         (err-msg (nth 4 parsed)))
+    (cond
+      ((not ok)
+       (progn
+         (print-err (cat "gen-recsys-svgs: " err-msg))
+         (print-err "usage: tools/scripts/gen-recsys-svgs.aln [--root <repo>] [--check] [--help]")
+         2))
+      (help-p
+       (progn
+         (print "usage: tools/scripts/gen-recsys-svgs.aln [--root <repo>] [--check] [--help]")
+         0))
+      (t
+       (let* ((bdir (sh/path-join root "docs/assets/bench"))
+              (pairs (append (build-recsys-pairs root bdir)
+                             (append (build-tabular-pairs root bdir)
+                                     (append (build-cross-pairs root bdir)
+                                             (append (build-gbdt-pairs root bdir)
+                                                     (append (build-gbdt-lw-pairs root bdir)
+                                                             (append (build-gbdt-mt-pairs root bdir)
+                                                                     (append (build-loss-pairs root bdir)
+                                                                             (append (build-attn-pairs root bdir)
+                                                                                     (append (build-e2e-pairs root bdir)
+                                                                                             (append (build-emb-pairs root bdir)
+                                                                                                     (append (build-mmoe-pairs root bdir)
+                                                                                                             (append (build-fullstack-pairs root bdir)
+                                                                                                                     (append (build-fullstack-v2-pairs root bdir)
+                                                                                                                             (append (build-fp8-pairs root bdir)
+                                                                                                                                     (append (build-ln-pairs root bdir)
+                                                                                                                                             (append (build-hstu-pairs root bdir)
+                                                                                                                                                     (append (build-adamw-pairs root bdir)
+                                                                                                                                                             (append (build-swiglu-pairs root bdir)
+                                                                                                                                                                     (append (build-qkv-rope-pairs root bdir)
+                                                                                                                                                                             (append (build-h100-pairs root bdir)
+                                                                                                                                                                                     (build-b300-pairs root bdir))))))))))))))))))))))
+              (ntot (len pairs)))
+         (sync-all! pairs check-p)
+         (print (if check-p
+                  (cat "[OK] All " (str ntot) " A100/H100/B300 ML/RecSys/Tabular SVG charts are up to date.")
+                  (cat "[OK] Generated " (str ntot) " A100/H100/B300 ML/RecSys/Tabular Light/Dark SVG charts under docs/assets/bench/.")))
+         0)))))

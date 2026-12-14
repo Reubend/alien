@@ -256,8 +256,15 @@
                               "event: mvc-op\ndata: {\"meta\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"ch\":\"c\",\"seq\":1,\"gen\":1,\"a\":\"update\",\"t\":\"x\",\"h\":\"ok\"}\n\n")
                        ((mvc/SyncInvalid _) t)
                        (_ nil))
-                     "skip-json-nested fails closed at 61 nested levels (fixnum stack never wraps)")))
-    (+ f1 (+ f2 (+ f3 (+ f4 (+ f5 (+ f6 (+ f7 (+ f7b (+ f8 (+ f9 (+ f10 (+ f11 (+ f12 (+ f13 (+ f14 (+ f15 f16))))))))))))))))))
+                     "skip-json-nested fails closed at 61 nested levels (fixnum stack never wraps)"))
+         (cur-max (mvc/sync-cursor-init "c" 1152921504606846975 5))
+         (dup-max (mvc/sync-cursor-advance cur-max (mvc/SyncOp "c" 1 5 "u" "t" "{}")))
+         (f17 (check (and (not (cdr dup-max)) (not (mvc/touchsynccursor-needs-resync (car dup-max))))
+                     "sync-cursor-advance drops duplicate seq at max fixnum without fx+ wraparound"))
+         (reg-max (mvc/sync-cursor-advance cur-max (mvc/SyncOp "c" 1 4 "u" "t" "{}")))
+         (f18 (check (and (not (cdr reg-max)) (mvc/touchsynccursor-needs-resync (car reg-max)))
+                     "sync-cursor-advance still triggers resync on db-gen regression at max fixnum")))
+    (+ f1 (+ f2 (+ f3 (+ f4 (+ f5 (+ f6 (+ f7 (+ f7b (+ f8 (+ f9 (+ f10 (+ f11 (+ f12 (+ f13 (+ f14 (+ f15 (+ f16 (+ f17 f18))))))))))))))))))))
 
 ;; Entry point invoked by run_touch_tests.aln --call main.
 (def main () -> i64 !io

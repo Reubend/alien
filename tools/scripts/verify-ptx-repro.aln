@@ -795,29 +795,33 @@
     (if (not (cli/ok-p parsed))
       (progn (print-err (cdr parsed)) 2)
       (let ((opts (cdr parsed)))
-        (if (get opts "help")
-          (progn
-            (print (cli/format-usage "verify-ptx-repro.aln"
-                                     "Verify or regenerate Alien-ML CUDA-source-backed PTX headers"
-                                     specs))
-            0)
-          (let* ((repo-raw (get opts "repo"))
-                 (repo-abs (sh/realpath repo-raw))
-                 (repo (if (stringp repo-abs) repo-abs repo-raw))
-                 (w-stem (get opts "write"))
-                 (o-stem (get opts "only"))
-                 (pins-only (not (null (get opts "check-pins-only"))))
-                 (gens (generators-list)))
-            (cond
-              (pins-only
-               (run-check-pins-only repo (ptx-only-list) nil))
-              ((and (fx= (len w-stem) 0) (fx= (len o-stem) 0))
-               (run-all-generators (car (sys-argv)) repo gens nil))
-              (t
-               (let* ((target (if (fx> (len w-stem) 0) w-stem o-stem))
-                      (compiler (lookup-generator target gens)))
-                 (if (null compiler)
-                   (progn
-                     (print-err (cat "Unknown generator stem: " target))
-                     2)
-                   (check-single-header repo target compiler (fx> (len w-stem) 0) (find-nvcc))))))))))))
+        (cond
+          ((get opts "help")
+           (progn
+             (print (cli/format-usage "verify-ptx-repro.aln"
+                                      "Verify or regenerate Alien-ML CUDA-source-backed PTX headers"
+                                      specs))
+             0))
+          ((not (null (get opts "_pos")))
+           (progn (print-err (cat "ERROR: unexpected argument '" (car (get opts "_pos")) "'")) 2))
+          (t
+           (let* ((repo-raw (get opts "repo"))
+                  (repo-abs (sh/realpath repo-raw))
+                  (repo (if (stringp repo-abs) repo-abs repo-raw))
+                  (w-stem (get opts "write"))
+                  (o-stem (get opts "only"))
+                  (pins-only (not (null (get opts "check-pins-only"))))
+                  (gens (generators-list)))
+             (cond
+               (pins-only
+                (run-check-pins-only repo (ptx-only-list) nil))
+               ((and (fx= (len w-stem) 0) (fx= (len o-stem) 0))
+                (run-all-generators (car (sys-argv)) repo gens nil))
+               (t
+                (let* ((target (if (fx> (len w-stem) 0) w-stem o-stem))
+                       (compiler (lookup-generator target gens)))
+                  (if (null compiler)
+                    (progn
+                      (print-err (cat "Unknown generator stem: " target))
+                      2)
+                    (check-single-header repo target compiler (fx> (len w-stem) 0) (find-nvcc)))))))))))))

@@ -844,5 +844,18 @@
     (test-w24b-bundler)
     (test-r536-template-stack)
     (test-template-and-hazard-regressions)
+    ;; Regression: prefix-colliding identifiers must prune unused constants cleanly in linear time.
+    (let ((many-pfx (s/repeat "let FOOBAR_0 = 1, FOOBAR_1 = 2;\n" 600)))
+      (match (wb/bundle-core-js-checked
+               "export const FOOBAR = 42;\n"
+               (cat "import * as AM from \"./am_web_protocol.mjs\";\nexport { AM };\n" many-pfx)
+               "export class TextMeasurer {}\n"
+               "export class AlienWebNativeRegistry {}\nexport function installStandardServices() {}\nexport function scanFlatJson() {}\n"
+               "" ""
+               "export class AlienWebHost {}\nexport function boot() {}\n")
+        ((res/Err msg) (error (cat "prefix-colliding bundle must succeed: " msg)))
+        ((res/Ok out)
+         (need (and (not (s/contains out "FOOBAR = 42")) (s/contains out "FOOBAR_0"))
+               "contains-word? must prune unused whole-word FOOBAR while keeping FOOBAR_0"))))
     (print "[PASS] test_web_bundle: constant folding, root-preserving tree-shaking, ASI-safe JS/CSS minifier & fail-closed gates PASS")
     0))
