@@ -4067,6 +4067,7 @@ xa_be_x64_lower_blks_loop(Ord, AirFn, Ctx, St) ->
             end,
             StAl = case (al_truthy(LhAlignP) andalso
                 (al_truthy(xa_cmod_o2_p(al_nth(2, St))) orelse
+                    (not al_null(xa_be_leaf_ctx_of(al_at(Ctx, 1)))) orelse
                     al_truthy(begin
                         Nm = al_str(xa_air_fn_name(AirFn)),
                         case (al_len(Nm) >= 3) of true -> string_eq_at(Nm, 0, "rt_"); false -> nil end

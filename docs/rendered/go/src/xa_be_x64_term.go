@@ -3773,6 +3773,7 @@ func xaBeX64LowerBlksLoop(ord any, airFn any, ctx any, st any) any {
 		stAl := func() any {
 			if (alTruthy(lhAlignP) &&
 				(alTruthy(xaCmodO2P(nth(2, st))) ||
+					(!(xaBeLeafCtxOf(alAt(ctx, 1)) == nil)) ||
 					alTruthy(func() any {
 						nm := alStr(xaAirFnName(airFn))
 						return alAnd((alLen(nm) >= 3), func() any { return stringEqAt(nm, 0, "rt_") })

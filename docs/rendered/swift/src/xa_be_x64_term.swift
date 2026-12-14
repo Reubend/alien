@@ -3263,6 +3263,7 @@ func xaBeX64LowerBlksLoop(_ ord: Any?, _ airFn: Any?, _ ctx: Any?, _ st: Any?) -
         let stAl = ({
             if (lhAlignP != nil &&
                 ((xaCmodO2P(nth(2, st))) != nil ||
+                    xaBeLeafCtxOf(ctx[1]) != nil ||
                     ({
                         let nm = String(xaAirFnName(airFn))
                         return (Int64(nm.count) >= 3 && (stringEqAt(nm, 0, "rt_")) != nil)

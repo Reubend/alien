@@ -4812,6 +4812,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto st_al = [&]() -> AlVal {
       if (al_truthy(lh_align_p) &&
         (al_truthy(xa_cmod_o2_p(al_nth(int64_t{2}, st))) ||
+          (!al_is_null(xa_be_leaf_ctx_of(al_at_c<1>(ctx)))) ||
           al_truthy([&]() -> AlVal {
             const auto nm = al_str(xa_air_fn_name(air_fn));
             return ((al_len(nm) >= int64_t{3}) && al_string_eq_at(nm, int64_t{0}, "rt_"));

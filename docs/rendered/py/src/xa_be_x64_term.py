@@ -3288,6 +3288,7 @@ def xa_be_x64_lower_blks_loop(ord, air_fn, ctx, st):
             xa_be_x64_emit([(191 if al_truthy(xa_air_v_has_attr_p(battrs, "lv-bce-fh")) else 51)], st)
             if (al_truthy(lh_align_p) and
                 (al_truthy(xa_cmod_o2_p(nth(2, st))) or
+                    (not (xa_be_leaf_ctx_of(al_at(ctx, 1)) is None)) or
                     al_truthy((
                         lambda nm:
                             (string_eq_at(nm, 0, "rt_") if (al_len(nm) >= 3) else None)

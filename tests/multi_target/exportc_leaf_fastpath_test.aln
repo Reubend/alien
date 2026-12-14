@@ -384,7 +384,7 @@
     "(def gen-fadd ((a f64) (b f64)) -> f64 (+ a b))\n"
     "(def gen-f32 ((a f64)) -> f64 (* a 2.0))\n"
     "(def gen-err ((tag i64)) -> i64 (error (cat \"boom-\" (str tag))))\n"
-    "(def gen-alloc ((n i64)) -> i64 (len (vec n n n)))\n"
+    "(def gen-alloc ((n i64)) -> i64 (len (vec-make n n)))\n"
     "(def gen-reent ((x i64)) -> i64 !ffi (fx+ (c-reenter x) 1))\n"
     "(def gen-seven ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64)) -> i64\n"
     "  (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ e f) g)))\n"
