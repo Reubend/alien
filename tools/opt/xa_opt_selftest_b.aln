@@ -2046,6 +2046,7 @@
              (xao-st-test-t18b laws)
              (xao-st-test-t21 laws)
              (xao-st-test-t21a laws)
+             (xao-st-deep-and-wide-ast laws)
              (let* ((sym-tgt (cat tmp-dir "/opt_sym_tgt.txt"))
                     (sym-out (cat tmp-dir "/opt_sym.out"))
                     (el-a (cat tmp-dir "/opt_eloop_a.aln"))
@@ -2086,6 +2087,35 @@
        (fx= (car (sys-exec (list "/bin/sh" "-c"
          "d=$1; case $d in */) exit 1;; esac; [ ! -L \"$d\" ] && [ -d \"$d\" ] && [ \"$(/usr/bin/stat -c '%u %a' -- \"$d\")\" = \"$(/usr/bin/id -u) 700\" ] && [ -z \"$(/bin/ls -A -- \"$d\")\" ]"
          "_" dir) "")) 0)))
+
+;; Build an n-deep nested expression wrapping leaf with open/close fragments (O(N), O(1) stack).
+(def- xao-st-nest-src ((open str) (leaf str) (close str) (n i64) (acc (list str))) -> str
+  (if (fx<= n 0)
+    (cat (string-join acc "") leaf (string-join (xao-st-rep-list close (len acc) nil) ""))
+    (xao-st-nest-src open leaf close (fx- n 1) (cons open acc))))
+
+;; Build a list of n copies of s (O(1) stack).
+(def- xao-st-rep-list ((s str) (n i64) (acc (list str))) -> (list str)
+  (if (fx<= n 0) acc (xao-st-rep-list s (fx- n 1) (cons s acc))))
+
+;; Verify hostile deep (20k add/match/let) and wide (100k args) ASTs optimize without stack overflow.
+(def- xao-st-deep-and-wide-ast (laws) -> bool !io
+  (let* ((s-add (cat "(def f ((x i64)) -> i64 " (xao-st-nest-src "(+ x " "0" ")" 20000 nil) ")\n"))
+         (s-wide (cat "(def f () -> i64 (+ " (string-join (xao-st-rep-list "1" 100000 nil) " ") "))\n"))
+         (s-match (cat "(def f ((x i64)) -> i64 " (xao-st-nest-src "(match x (_ " "x" "))" 20000 nil) ")\n"))
+         (s-let (cat "(def f ((x i64)) -> i64 " (xao-st-nest-src "(let ((y x)) " "y" ")" 20000 nil) ")\n"))
+         (ok1 (let ((r (xao-parse-program-raw s-add)))
+                (and (car r) (bind (of _sv _cr) (xao-optimize-program-cert-with-shadow-ex-tl (cdr r) laws 4 250 nil (map) (map) (map) t) (pairp of)))))
+         (ok2 (let ((r (xao-parse-program-raw s-wide)))
+                (and (car r) (bind (of _sv _cr) (xao-optimize-program-cert-with-shadow-ex-tl (cdr r) laws 4 250 nil (map) (map) (map) t) (pairp of)))))
+         (ok3 (let ((r (xao-parse-program-raw s-match)))
+                (and (car r) (bind (of _sv _cr) (xao-optimize-program-cert-with-shadow-ex-tl (cdr r) laws 4 250 nil (map) (map) (map) t) (pairp of)))))
+         (ok4 (let ((r (xao-parse-program-raw s-let)))
+                (and (car r) (bind (of _sv _cr) (xao-optimize-program-cert-with-shadow-ex-tl (cdr r) laws 4 250 nil (map) (map) (map) t) (pairp of)))))
+         (ok (and ok1 ok2 ok3 ok4)))
+    (progn
+      (print (cat "  [" (if ok "PASS" "FAIL") "] hostile-deep-20k-and-wide-100k-no-stack-overflow"))
+      ok)))
 
 ;; Validate the scratch directory passed to --self-test-in, run the suite, and delete all scratch contents.
 (def xao-run-self-test-in-guarded ((dir str)) -> i64 (!io !fs !exec !actors !try)

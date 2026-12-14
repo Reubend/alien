@@ -2145,6 +2145,21 @@
       "(trait (Show a) (m ((x a)) -> i64)) (impl (Show i64) (def m ((x i64)) -> i64 (decreases . x) 0))"
       "improper argument list")))
 
+;; Builds a list of n copies of string s in O(1) stack for deep-quoted-AST parity tests.
+(def- xae-test-rep-strs ((s str) (n i64) (acc (list str))) -> (list str)
+  (if (fx<= n 0) acc (xae-test-rep-strs s (fx- n 1) (cons s acc))))
+
+;; Verifies O(1)-stack literal interning in xae-parse-lisp on 20k-deep quoted lists with and without strings/BigInts.
+(def xae-parity-deep-quoted-intern () (!io !fs !net !exec !actors !jit !try)
+  (let* ((op (string-join (xae-test-rep-strs "(" 20000 nil) ""))
+         (cl (string-join (xae-test-rep-strs ")" 20000 nil) ""))
+         (src-plain (cat "(def main () (pairp '" op "1" cl ")) (main)"))
+         (src-lit (cat "(def main () (let ((x '" op "(\"hi\" 11529215046068469760)" cl "))"
+                       " (list (pairp x) (eq \"hi\" \"hi\") (eq 11529215046068469760 11529215046068469760)))) (main)")))
+    (and
+      (xae-assert-run "deep-quoted-20k-no-stack-overflow" src-plain t (xae-make-env))
+      (xae-assert-run "deep-quoted-20k-intern-eq-parity" src-lit (list t t t) (xae-make-env)))))
+
 ;; Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 ;; typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 (def xae-parity-t7-types () (!io !fs !net !exec !actors !jit !try)
@@ -2153,6 +2168,7 @@
     (xae-parity-shift-shadow-and-u64)
     (xae-parity-nan-map-and-raw-vec-guards)
     (xae-parity-malformed-dotted-forms)
+    (xae-parity-deep-quoted-intern)
     (xae-parity-t7-types-nullable-tuple-future)
     (xae-parity-t7-types-effects)
     (xae-parity-t7-types-typed-binders)

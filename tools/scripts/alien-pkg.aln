@@ -146,13 +146,16 @@
 (def- bad-key ((sp Spec) (allowed (list str)) (repeatable (list str))) -> str
   (bad-key-in (spec-lines sp) allowed repeatable nil))
 
-;; Scan lines, remembering the keys seen.
+;; Scan lines, remembering only non-repeatable keys seen so repeatable lines stay O(N).
 (def- bad-key-in ((ls (list (pair str (list str)))) (allowed (list str)) (repeatable (list str)) (seen (list str))) -> str
-  (cond
-    ((null ls) "")
-    ((not (member (car (car ls)) allowed)) (car (car ls)))
-    ((and (member (car (car ls)) seen) (not (member (car (car ls)) repeatable))) (car (car ls)))
-    (t (bad-key-in (cdr ls) allowed repeatable (cons (car (car ls)) seen)))))
+  (if (null ls)
+      ""
+    (let ((k (car (car ls))))
+      (cond
+        ((not (member k allowed)) k)
+        ((member k repeatable) (bad-key-in (cdr ls) allowed repeatable seen))
+        ((member k seen) k)
+        (t (bad-key-in (cdr ls) allowed repeatable (cons k seen)))))))
 
 ;; The first key of a spec whose line has the wrong number of tokens ("" when none): text keys take one or more,
 ;; version three, entry three, resource four, fs eight, ipc two, every other key exactly one.
@@ -229,17 +232,10 @@
   (let ((ts (sget sp key)))
     (if (or (null ts) (null (car ts))) -1 (int-tok (car ts)))))
 
-;; The rest of a key's line as text (tokens joined by one space), or "".
+;; The rest of a key's line as text (tokens joined by one space in O(N)), or "".
 (def- stext ((sp Spec) (key str)) -> str
   (let ((ts (sget sp key)))
-    (if (null ts) "" (join-sp ts ""))))
-
-;; Join tokens with single spaces.
-(def- join-sp ((ts (list str)) (acc str)) -> str
-  (cond
-    ((null ts) acc)
-    ((equal acc "") (join-sp (cdr ts) (car ts)))
-    (t (join-sp (cdr ts) (cat acc " " (car ts))))))
+    (if (null ts) "" (string-join ts " "))))
 
 ;; A path token relative to the spec directory.
 (def- spath ((sp Spec) (p str)) -> str
@@ -553,24 +549,47 @@
      (bc/bpk-bytes-lt-p (bc/fsrequest-space-name a) (bc/fsrequest-space-name b)))
     (t (fx< (bc/fsrequest-cap-kind a) (bc/fsrequest-cap-kind b)))))
 
-;; Insertion sort of AlienFS requests into canonical order.
-(def- sort-fs ((xs (list bc/FsRequest)) (acc (list bc/FsRequest))) -> (list bc/FsRequest)
-  (if (null xs) acc (sort-fs (cdr xs) (ins-fs (car xs) acc))))
+;; Prepend reversed list rxs onto tail tl in O(1) call stack.
+(def- (rev-onto a) ((rxs (list a)) (tl (list a))) -> (list a)
+  (if (null rxs) tl (rev-onto (cdr rxs) (cons (car rxs) tl))))
 
-;; Insert one AlienFS request.
-(def- ins-fs ((x bc/FsRequest) (xs (list bc/FsRequest))) -> (list bc/FsRequest)
-  (cond ((null xs) (list x)) ((fs-lt-p x (car xs)) (cons x xs)) (t (cons (car xs) (ins-fs x (cdr xs))))))
+;; Wrap each element of xs into a singleton run in original order.
+(def- (msort-runs a) ((xs (list a)) (acc (list (list a)))) -> (list (list a))
+  (if (null xs) (reverse acc) (msort-runs (cdr xs) (cons (list (car xs)) acc))))
 
-;; Insertion sort of IPC requests by service.
-(def- sort-ipc ((xs (list bc/IpcRequest)) (acc (list bc/IpcRequest))) -> (list bc/IpcRequest)
-  (if (null xs) acc (sort-ipc (cdr xs) (ins-ipc (car xs) acc))))
-
-;; Insert one IPC request.
-(def- ins-ipc ((x bc/IpcRequest) (xs (list bc/IpcRequest))) -> (list bc/IpcRequest)
+;; Stable O(1)-stack merge of two sorted runs under strict comparator lt.
+(def- (msort-merge a) ((xs (list a)) (ys (list a)) (lt (fn (a a) bool)) (acc (list a))) -> (list a)
   (cond
-    ((null xs) (list x))
-    ((bc/bpk-bytes-lt-p (bc/ipcrequest-service x) (bc/ipcrequest-service (car xs))) (cons x xs))
-    (t (cons (car xs) (ins-ipc x (cdr xs))))))
+    ((null xs) (rev-onto acc ys))
+    ((null ys) (rev-onto acc xs))
+    ((funcall lt (car ys) (car xs)) (msort-merge xs (cdr ys) lt (cons (car ys) acc)))
+    (t (msort-merge (cdr xs) ys lt (cons (car xs) acc)))))
+
+;; Merge adjacent runs pairwise in one bottom-up pass.
+(def- (msort-pass a) ((rs (list (list a))) (lt (fn (a a) bool)) (acc (list (list a)))) -> (list (list a))
+  (cond
+    ((null rs) (reverse acc))
+    ((null (cdr rs)) (reverse (cons (car rs) acc)))
+    (t (msort-pass (cdr (cdr rs)) lt (cons (msort-merge (car rs) (car (cdr rs)) lt nil) acc)))))
+
+;; Repeat bottom-up merge passes until one sorted run remains (O(N log N) time, O(1) stack).
+(def- (msort-loop a) ((rs (list (list a))) (lt (fn (a a) bool))) -> (list a)
+  (cond
+    ((null rs) nil)
+    ((null (cdr rs)) (car rs))
+    (t (msort-loop (msort-pass rs lt nil) lt))))
+
+;; Stable O(N log N) sort of AlienFS requests into canonical order.
+(def- sort-fs ((xs (list bc/FsRequest)) (_acc (list bc/FsRequest))) -> (list bc/FsRequest)
+  (msort-loop (msort-runs xs nil) fs-lt-p))
+
+;; True when IPC request a sorts strictly before b by service name.
+(def- ipc-lt-p ((a bc/IpcRequest) (b bc/IpcRequest)) -> bool
+  (bc/bpk-bytes-lt-p (bc/ipcrequest-service a) (bc/ipcrequest-service b)))
+
+;; Stable O(N log N) sort of IPC requests by service.
+(def- sort-ipc ((xs (list bc/IpcRequest)) (_acc (list bc/IpcRequest))) -> (list bc/IpcRequest)
+  (msort-loop (msort-runs xs nil) ipc-lt-p))
 
 ;; `build`: write the SysBundle of a manifest spec (read once, at most 1 MiB) and print its aosa1.
 (def- cmd-build ((args (list str))) -> i64 (!io !fs !try !exec)
@@ -1927,8 +1946,11 @@
   (cond
     ((null args) nil)
     ((member (car args) values)
-     (or (and (member (car args) seen) (not (repeatable-opt-p (car args))))
-         (repeated-opt-p (if (null (cdr args)) nil (cdr (cdr args))) values switches (cons (car args) seen))))
+     (let ((o (car args)) (next (if (null (cdr args)) nil (cdr (cdr args)))))
+       (cond
+         ((repeatable-opt-p o) (repeated-opt-p next values switches seen))
+         ((member o seen) t)
+         (t (repeated-opt-p next values switches (cons o seen))))))
     ((member (car args) switches)
      (or (member (car args) seen)
          (repeated-opt-p (cdr args) values switches (cons (car args) seen))))

@@ -1101,12 +1101,50 @@
                 (fx= (lu/hex4 "1234" 1 100) -1)
                 (fx= (lu/hex4 "12ab" 0 4) 4779))))))
 
+;; Appends `(f<i> i64) ` for i in [i..n) into sb for wide-struct O(N) field-params regression testing.
+(def- build-wide-fields ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (build-wide-fields (fx+ i 1) n (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb " (f") (str i)) " i64)"))))
+
+;; Appends `(def f<i> () <i>) ` for i in [i..n) into sb for single-line workspace/symbol regression testing.
+(def- build-line-defs ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (build-line-defs (fx+ i 1) n
+      (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb " (def f") (str i)) " () ") (cat (str i) ")")))))
+
+;; Regression checks for O(N) struct constructor signatures (field-params) and O(L) cursor-walk workspace/symbol.
+(def- test-linear-struct-and-ws-syms () -> bool
+  (let* ((wide (cat "(struct Big" (build-wide-fields 0 3000 (strbuf-new 32768)) ")\n"))
+         (ix (lsp/index-source wide))
+         (mk (the-def ix "make-big"))
+         (sig (lsp/def-sig mk))
+         (one-line (cat "(" (rep-lsp-s "a " 20000 (strbuf-new 40000)) ")" (build-line-defs 0 120 (strbuf-new 4096))))
+         (o (lsp/session-run (lsp/server-new)
+              (cat (req 1 "initialize" "{\"capabilities\":{},\"rootUri\":null,\"initializationOptions\":{\"checkOnChange\":false}}")
+                   (note "textDocument/didOpen"
+                     (cat "{\"textDocument\":{\"uri\":\"file:///tmp/ll.aln\",\"languageId\":\"alien\",\"version\":1,\"text\":" (lsp/json-quote one-line) "}}"))
+                   (req 2 "workspace/symbol" "{\"query\":\"f119\"}")
+                   (req 3 "shutdown" "null")
+                   (note "exit" "{}"))))
+         (all (string-join (lsp/out-msgs o) "\n"))
+         (ls (lsp/line-starts one-line))
+         (ix2 (lsp/index-source one-line))
+         (d119 (the-def ix2 "f119"))
+         (p0 (lsp/offset-to-pos one-line ls (lsp/def-ns d119) 16))
+         (want-pos (cat "\"line\":" (str (car p0)) ",\"character\":" (str (cdr p0)))))
+    (and (check "wide 3000-field struct builds exact make-big signature linearly"
+           (and (lu/starts-with sig "(make-big f0 f1 ")
+                (lu/ends-with sig " f2999) -> Big")))
+         (check-has "single-line workspace/symbol cursor walk matches exact UTF-16 position" all want-pos))))
+
 (def main () -> str
   (if (and (test-json) (test-framing) (test-positions) (test-uris) (test-reader) (test-index) (test-protocol) (test-features)
            (test-diagnostics) (test-formatting) (test-api-docs) (test-review) (test-audit-r33) (test-audit-r39) (test-audit-r39-scope)
            (test-audit-rev4-r39) (test-audit-sol2-r65) (test-audit-opus-r169) (test-audit-opus-r169-syms) (test-audit-opus-r169b-qual)
            (test-audit-framing-edge) (test-audit-r357-hardening) (test-wasm-stack-and-utf8-overflow)
-           (test-o1-stack-and-wrap-guards)
+           (test-o1-stack-and-wrap-guards) (test-linear-struct-and-ws-syms)
            (check-eq "check argv"
                      "alien --json --lib-dir /l --strict-types --caps none --file /f.aln --emit-air --out /dev/null"
                      (string-join (lsp/check-argv "alien" "/l" "/f.aln" t "none") " ")))

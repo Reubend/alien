@@ -539,34 +539,41 @@
 (def xao-t15-form-iv (e int-vars)
   (xao-intvars-del-syms (xao-t15-binder-names e) int-vars))
 
-;; Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
-(def- xao-t15-lg-list (xs shadow int-vars impure-fns)
+;; Rewrite the forms of a list iteratively (O(1) stack across wide calls) under one shadow map and depth cap.
+(def- xao-t15-lg-list-loop (xs orig shadow int-vars impure-fns (depth i64) acc (cnt i64))
   (if (not (pairp xs))
-    (cons xs 0)
-    (let ((a (xao-t15-lg-expr (car xs) shadow int-vars impure-fns))
-          (d (xao-t15-lg-list (cdr xs) shadow int-vars impure-fns)))
-      (cons (if (and (fx= (cdr a) 0) (fx= (cdr d) 0)) xs (cons (car a) (car d)))
-            (fx+ (cdr a) (cdr d))))))
+    (cons (if (fx= cnt 0) orig (reverse acc)) cnt)
+    (let ((a (xao-t15-lg-expr-d (car xs) shadow int-vars impure-fns depth)))
+      (xao-t15-lg-list-loop (cdr xs) orig shadow int-vars impure-fns depth
+        (cons (car a) acc) (fx+ cnt (cdr a))))))
 
-;; Rewrite the bodies of `match` clauses, each under its pattern's binders.
-(def- xao-t15-lg-clauses (cls shadow int-vars impure-fns)
+;; Rewrite the forms of a list under one shadow map, returning `(new-list . count)`.
+(def- xao-t15-lg-list (xs shadow int-vars impure-fns (depth i64))
+  (xao-t15-lg-list-loop xs xs shadow int-vars impure-fns depth nil 0))
+
+;; Rewrite the bodies of `match` clauses iteratively (O(1) stack across wide match forms), each under its pattern's binders.
+(def- xao-t15-lg-clauses-loop (cls orig shadow int-vars impure-fns (depth i64) acc (cnt i64))
   (if (not (pairp cls))
-    (cons cls 0)
+    (cons (if (fx= cnt 0) orig (reverse acc)) cnt)
     (let* ((cl (car cls))
            (a (if (and (pairp cl) (xao-proper-list-p cl))
                 (let ((r (xao-t15-lg-list (cdr cl) (xao-t15-pat-syms (car cl) shadow)
-                                          (xao-intvars-del-syms (map-keys (xao-t15-pat-syms (car cl) (map))) int-vars) impure-fns)))
+                                          (xao-intvars-del-syms (map-keys (xao-t15-pat-syms (car cl) (map))) int-vars)
+                                          impure-fns depth)))
                   (cons (if (fx= (cdr r) 0) cl (cons (car cl) (car r))) (cdr r)))
-                (cons cl 0)))
-           (d (xao-t15-lg-clauses (cdr cls) shadow int-vars impure-fns)))
-      (cons (if (and (fx= (cdr a) 0) (fx= (cdr d) 0)) cls (cons (car a) (car d)))
-            (fx+ (cdr a) (cdr d))))))
+                (cons cl 0))))
+      (xao-t15-lg-clauses-loop (cdr cls) orig shadow int-vars impure-fns depth
+        (cons (car a) acc) (fx+ cnt (cdr a))))))
+
+;; Rewrite the bodies of `match` clauses, each under its pattern's binders.
+(def- xao-t15-lg-clauses (cls shadow int-vars impure-fns (depth i64))
+  (xao-t15-lg-clauses-loop cls cls shadow int-vars impure-fns depth nil 0))
 
 ;; Rewrite a binding form whose binders (in `binder-part`) shadow names for the remaining subforms.
-(def- xao-t15-lg-binding (e (nskip i64) sh2 shadow int-vars impure-fns)
+(def- xao-t15-lg-binding (e (nskip i64) sh2 shadow int-vars impure-fns (depth i64))
   (let* ((head (xao-t15-take e nskip))
          (tailf (xao-t15-drop e nskip))
-         (r (xao-t15-lg-list tailf sh2 int-vars impure-fns)))
+         (r (xao-t15-lg-list tailf sh2 int-vars impure-fns depth)))
     (if (fx= (cdr r) 0) (cons e 0) (cons (xao-append-fast head (car r)) (cdr r)))))
 
 ;; First `n` elements of a list.
@@ -577,43 +584,48 @@
 (def- xao-t15-drop (xs (n i64))
   (if (or (fx<= n 0) (not (pairp xs))) xs (xao-t15-drop (cdr xs) (fx- n 1))))
 
-;; Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-;; `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-;; Returns `(new-expr . count)`.
-(def xao-t15-lg-expr (e shadow int-vars impure-fns)
+;; Depth-bounded literal-get rewriter (capped at depth 512 so hostile deep ASTs stay untouched without stack overflow).
+(def xao-t15-lg-expr-d (e shadow int-vars impure-fns (depth i64))
   (cond
+    ((fx>= depth 512) (cons e 0))
     ((not (and (pairp e) (xao-proper-list-p e))) (cons e 0))
-    ((not (symbolp (car e))) (xao-t15-lg-list e shadow int-vars impure-fns))
-    ((eq (car e) 'pack-dyn) (xao-t18b-litget-pack e shadow int-vars impure-fns))
+    ((not (symbolp (car e))) (xao-t15-lg-list e shadow int-vars impure-fns (fx+ depth 1)))
+    ((eq (car e) 'pack-dyn) (xao-t18b-litget-pack-d e shadow int-vars impure-fns (fx+ depth 1)))
     ((xao-t15-lg-opaque-head-p (car e)) (cons e 0))
     ((member (car e) '(let let* par-let))
-     (if (pairp (cdr e)) (xao-t15-lg-binding e 2 (xao-t15-let-binders (cadr e) shadow) shadow (xao-t15-form-iv e int-vars) impure-fns) (cons e 0)))
+     (if (pairp (cdr e)) (xao-t15-lg-binding e 2 (xao-t15-let-binders (cadr e) shadow) shadow (xao-t15-form-iv e int-vars) impure-fns (fx+ depth 1)) (cons e 0)))
     ((eq (car e) 'lambda)
      (if (and (pairp (cdr e)) (xao-proper-list-p (cadr e)))
-       (xao-t15-lg-binding e 2 (xao-shadow-add-params (cadr e) shadow) shadow (xao-t15-form-iv e int-vars) impure-fns)
+       (xao-t15-lg-binding e 2 (xao-shadow-add-params (cadr e) shadow) shadow (xao-t15-form-iv e int-vars) impure-fns (fx+ depth 1))
        (cons e 0)))
     ;; The producer of `bind` / `mv-let` is outside its binders' scope: it is left untouched (element 2 stays in the
     ;; head) and only the body sees the binders.
     ((member (car e) '(bind mv-let))
      (if (and (pairp (cdr e)) (pairp (cddr e)) (xao-proper-list-p (cadr e)))
-       (xao-t15-lg-binding e 3 (xao-shadow-add-params (cadr e) shadow) shadow (xao-t15-form-iv e int-vars) impure-fns)
+       (xao-t15-lg-binding e 3 (xao-shadow-add-params (cadr e) shadow) shadow (xao-t15-form-iv e int-vars) impure-fns (fx+ depth 1))
        (cons e 0)))
     ((eq (car e) 'match)
      (if (pairp (cdr e))
-       (let ((s (xao-t15-lg-expr (cadr e) shadow int-vars impure-fns))
-             (c (xao-t15-lg-clauses (cddr e) shadow int-vars impure-fns)))
+       (let ((s (xao-t15-lg-expr-d (cadr e) shadow int-vars impure-fns (fx+ depth 1)))
+             (c (xao-t15-lg-clauses (cddr e) shadow int-vars impure-fns (fx+ depth 1))))
          (if (and (fx= (cdr s) 0) (fx= (cdr c) 0)) (cons e 0)
            (cons (cons 'match (cons (car s) (car c))) (fx+ (cdr s) (cdr c)))))
        (cons e 0)))
-    ((has shadow (car e)) (let ((r (xao-t15-lg-list (cdr e) shadow int-vars impure-fns)))
+    ((has shadow (car e)) (let ((r (xao-t15-lg-list (cdr e) shadow int-vars impure-fns (fx+ depth 1))))
                             (if (fx= (cdr r) 0) (cons e 0) (cons (cons (car e) (car r)) (cdr r)))))
     (t
      (let ((v (xao-t15-litget-step e shadow int-vars impure-fns)))
        (if (eq v 'none)
-         (let ((r (xao-t15-lg-list (cdr e) shadow int-vars impure-fns)))
+         (let ((r (xao-t15-lg-list (cdr e) shadow int-vars impure-fns (fx+ depth 1))))
            (if (fx= (cdr r) 0) (cons e 0) (cons (cons (car e) (car r)) (cdr r))))
-         (let ((r (xao-t15-lg-expr v shadow int-vars impure-fns)))
+         (let ((r (xao-t15-lg-expr-d v shadow int-vars impure-fns (fx+ depth 1))))
            (cons (car r) (fx+ (cdr r) 1))))))))
+
+;; Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
+;; `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
+;; Returns `(new-expr . count)`.
+(def xao-t15-lg-expr (e shadow int-vars impure-fns)
+  (xao-t15-lg-expr-d e shadow int-vars impure-fns 0))
 
 ;; Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
 ;; binding form. The verifier uses it for all subforms; the rewriter never rewrites the subforms outside a binder's
@@ -636,7 +648,7 @@
 (def xao-t15-litget-body (body shadow int-vars impure-fns)
   (if (xao-t15-litget-shadowed-p shadow)
     (cons body 0)
-    (xao-t15-lg-list body shadow int-vars impure-fns)))
+    (xao-t15-lg-list body shadow int-vars impure-fns 0)))
 
 ;; Sentinel entry in the builtin-law name map that enables the literal-get law. Its space-led name can never be a
 ;; law name (custom law names that start with a space are rejected), and it is added only outside both certifying

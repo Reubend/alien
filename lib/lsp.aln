@@ -792,7 +792,7 @@
     (let ((lo (string-downcase (def-name d))))
       (struct-derived-fields lo fields
         (cons (derive d (cat "make-" lo) "struct-ctor" 9 (def-ns d) (def-ne d)
-                (cat "(make-" lo (field-params fields "") ") -> " (def-name d)))
+                (cat "(make-" lo (field-params fields nil) ") -> " (def-name d)))
               (cons (derive d (cat lo "-p") "struct-pred" 12 (def-ns d) (def-ne d) (cat "(" lo "-p v) -> bool")) acc)))))
 
   ;; Accessor and updater entries for each field.
@@ -808,9 +808,9 @@
                         (cat "(" lo "-with-" fname " v new) ; field " (def-sig fd)))
                       acc))))))
 
-  ;; Space-prefixed field names for a constructor signature.
-  (def- field-params ((fields (list Def)) (acc str)) -> str
-    (if (null fields) acc (field-params (cdr fields) (cat acc " " (def-name (car fields))))))
+  ;; Space-prefixed field names for a constructor signature (linear in field count via cat-rev).
+  (def- field-params ((fields (list Def)) (acc (list str))) -> str
+    (if (null fields) (cat-rev acc) (field-params (cdr fields) (cons (def-name (car fields)) (cons " " acc)))))
 
   ;; Lookup entry derived from d with a new name, kind, symbol kind, name range and signature.
   (def- derive ((d Def) (name str) (kind str) (sk i64) (ns i64) (ne i64) (sig str)) -> Def
@@ -1765,24 +1765,27 @@
       ((equal (def-kind (car ds)) "import") (flat-defs (cdr ds) acc))
       (t (flat-defs (cdr ds) (flat-defs (def-kids (car ds)) (cons (car ds) acc))))))
 
-  ;; SymbolInformation objects of a document's definitions matching the lowercase query.
-  (def- ws-syms ((d Doc) (enc i64) (q str) (ds (list Def)) (limit i64) (acc (list Json))) -> (list Json)
+  ;; SymbolInformation objects of a document's definitions matching the lowercase query (one cursor walk in O(L)).
+  (def- ws-syms ((d Doc) (enc i64) (q str) (st (pair i64 (pair i64 i64))) (ds (list Def)) (limit i64) (acc (list Json))) -> (list Json)
     (cond
       ((or (null ds) (fx<= limit 0)) acc)
       ((and (fx> (len (def-name (car ds))) 0) (has-sub (string-downcase (def-name (car ds))) q))
-       (let ((x (car ds)))
-         (ws-syms d enc q (cdr ds) (fx- limit 1)
+       (let* ((x (car ds))
+              (ns (span-pos-step (doc-text d) (doc-ls d) (def-ns x) enc st))
+              (ne (span-pos-step (doc-text d) (doc-ls d) (def-ne x) enc ns)))
+         (ws-syms d enc q ne (cdr ds) (fx- limit 1)
            (cons (json-obj "name" (JStr (def-name x)) "kind" (JInt (def-sk x))
-                           "location" (json-obj "uri" (JStr (doc-uri d)) "range" (range-json (doc-text d) (doc-ls d) (def-ns x) (def-ne x) enc))
+                           "location" (json-obj "uri" (JStr (doc-uri d))
+                                                "range" (json-obj "start" (pos-json (cdr ns)) "end" (pos-json (cdr ne))))
                            "containerName" (JStr (def-cont x)))
                  acc))))
-      (t (ws-syms d enc q (cdr ds) limit acc))))
+      (t (ws-syms d enc q st (cdr ds) limit acc))))
 
   ;; Workspace symbols across documents, at most limit in total.
   (def- ws-all ((docs (list Doc)) (enc i64) (q str) (limit i64) (acc (list Json))) -> (list Json)
     (if (or (null docs) (fx<= limit 0))
       acc
-      (let ((acc2 (ws-syms (car docs) enc q (reverse (flat-defs (index-defs (doc-idx (car docs))) nil)) limit acc)))
+      (let ((acc2 (ws-syms (car docs) enc q (cons 0 (cons 0 0)) (reverse (flat-defs (index-defs (doc-idx (car docs))) nil)) limit acc)))
         (ws-all (cdr docs) enc q (fx- limit (fx- (length acc2) (length acc))) acc2))))
 
   ;; workspace/symbol over open documents and loaded modules.

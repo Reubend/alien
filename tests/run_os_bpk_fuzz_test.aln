@@ -340,6 +340,27 @@
                      (cat "alien-pkg inspect fuzz " tag "#" (str i) " rc=" (str rc)) ok)))
       (cli-fuzz-inspect-loop to-bin pkg-bin td tag valid strict-len (fx+ i 1) n (at mr 1) ok2))))
 
+;; Repeat s n times into sb (O(N)) for hostile spec DoS regression fixtures.
+(def- rep-spec-str ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-spec-str s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Emit n descending `ipc s<i> 0` lines into sb to exercise O(N) bad-key-in and O(N log N) sort-ipc.
+(def- build-desc-ipc-lines ((i i64) (sb !strbuf)) -> str
+  (if (fx<= i 0)
+    (strbuf-to-str sb)
+    (build-desc-ipc-lines (fx- i 1)
+      (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb "ipc s") (str i)) " 0\n"))))
+
+;; Verify hostile <1 MiB specs (50k display_name tokens and 10k reverse-sorted ipc lines) fail closed rapidly (rc=1).
+(def- fuzz-alien-pkg-spec-dos ((to-bin (? str)) (pkg-bin str) (td str) (prev bool)) -> bool (!io !fs !exec)
+  (let* ((hdr "app_id com.test.app\nversion 1 0 0\napp_svn 1\nmin_os_svn 1\nchunk_size 4096\ntier_mask 1\nisolation 0\ndom_sinks_cap 0\ndata_schema 0\n")
+         (f-toks (sh/path-join td "h_toks.spec"))
+         (f-ipcs (sh/path-join td "h_ipcs.spec"))
+         (_w1 (write-file f-toks (cat hdr "display_name " (rep-spec-str "a " 50000 (strbuf-new 100000)) "\n")))
+         (_w2 (write-file f-ipcs (cat hdr "display_name Test\n" (build-desc-ipc-lines 10000 (strbuf-new 131072)))))
+         (ok1 (cli-expect-rc to-bin pkg-bin (list "build" "--spec" f-toks "--out" (sh/path-join td "toks.bin")) 1 "build-50k-display-tokens" prev)))
+    (cli-expect-rc to-bin pkg-bin (list "build" "--spec" f-ipcs "--out" (sh/path-join td "ipcs.bin")) 1 "build-10k-desc-ipc-lines" ok1)))
+
 ;; Fuzz live compiled build/alien-pkg CLI across all 8 inspect formats, directed hostile wire files, and subcommands.
 (def- fuzz-alien-pkg-cli ((root str) (aosa1 str) (aosu1 str) (aost1 str) (aosi1 str)
                           (aospr1 str) (aosupd1 str) (aosuf1 str) (aoskw1 str)) -> (pair bool i64) (!io !fs !fs-ro !exec !try)
@@ -412,6 +433,7 @@
                                                "--key" "demo:4" "--out" (sh/path-join td "neg0.aost1"))
                                  1 "anchors-neg-zero-thr" ok2))
              (ok2 (cli-expect-rc to-bin pkg-bin (list "inspect" "--partition-size" "-0" f-aost) 2 "inspect-neg-zero-part" ok2))
+             (ok2 (fuzz-alien-pkg-spec-dos to-bin pkg-bin td ok2))
              ;; Non-blocking FIFO refusal tests: BOTH direct fd-open 384 (NONBLOCK|REGONLY -> -22/-EINVAL, bypassing
              ;; sys-stat) AND live build/alien-pkg inspect must refuse a FIFO immediately without blocking!
              (ok2 (if (null mkf-bin) ok2
@@ -422,7 +444,7 @@
                                      (cat "direct fd-open NONBLOCK|REGONLY on FIFO: expected -22, got " (str fd-reg)) ok2)))
                       (cli-expect-rc to-bin pkg-bin (list "inspect" f-fifo) 1 "inspect-fifo-nonblock" okf))))
              (_rm (sh/rm-rf td)))
-        (cons ok2 (if (null mkf-bin) 66 67))))))
+        (cons ok2 (if (null mkf-bin) 68 69))))))
 
 ;; Build all 12 canonical golden fixtures + field-directed overflow vectors and fuzz every decoder + C11 differential parity + CLI fuzzer.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
