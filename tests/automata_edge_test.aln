@@ -372,17 +372,19 @@
          ;; Spliced 16-symbol ('a'..'p') text >= 262144B:
          ;;   "ppppa" occurs twice at pos=1 (q0==0, preceded by 'b') and pos>=3 (preceded by "cde")
          ;;   "ppppb" occurs twice, both pos>=3 (preceded by "abc" and "def")
-         ;;   "ppppc" occurs 3x (single-word c5-ovf), "ppppd" occurs 6x (multi-word c5-ovf)
+         ;;   "ppppc" occurs 3x, "ppppf" occurs 4x (inline-4 c5 max), "ppppg" occurs 5x (first ovf + rpmask), "ppppd" 6x.
          (s5 (cat "bppppa" "cdeppppa" "abcppppb" "defppppb"
                   "aaappppc" "bbbppppc" "aaappppc"
+                  "aaappppf" "bbbppppf" "cccppppf" "aaappppf"
+                  "aaappppg" "bbbppppg" "cccppppg" "dddppppg" "aaappppg"
                   "aaappppd" "bbbppppd" "cccppppd" "dddppppd" "eeeppppd" "aaappppd"
                   bulk))
          (f5 (ok (fm/fm-build s5)))
          (sa5 (ok (sa/sa-build s5)))
-         (q-hit (sub s5 120 128))
-         ;; Tight limits: c5 disabled (bytes=10M: fits bs+s5, not c5) and ovf-capped (bytes=12.98M: tiny ovf, triggers -1 fallback).
-         (lim-noc5 (ok (l/automata-limits 8388608 16777216 1048576 10000000)))
-         (lim-noovf (ok (l/automata-limits 8388608 16777216 1048576 12977000)))
+         (q-hit (sub s5 180 188))
+         ;; Tight limits: c5 disabled (bytes=8M: fits bs, not c5) and ovf-capped (bytes=8.782M: fits bs+c5, 0 ovf -> -1 fallback).
+         (lim-noc5 (ok (l/automata-limits 8388608 16777216 1048576 8000000)))
+         (lim-noovf (ok (l/automata-limits 8388608 16777216 1048576 8782000)))
          (f5-noc5 (ok (fm/fm-build-with-limits s5 lim-noc5)))
          (f5-noovf (ok (fm/fm-build-with-limits s5 lim-noovf)))
          ;; Non-contiguous 16-symbol text >= 262144B exercising count8-general with c5 + c5-ovf.
@@ -411,10 +413,16 @@
                      (fx= (fm/fm-count f5 "abcppppb") 1)
                      (fx= (fm/fm-count f5 "defppppb") 1)
                      (fx= (fm/fm-count f5 "abxppppb") 0)) "seeded5-bs cnt==2 absent-6B reject")
-         ;; c5 + single-word (cnt==3) and multi-word (cnt==6) c5-ovf + absent (cnt==0) parity vs SA
+         ;; c5 inline (cnt==3,4) and multi-word (cnt==5,6 + rpmask reject) c5-ovf + absent (cnt==0) parity vs SA
          (check (and (fx= (fm/fm-count f5 "aaappppc") 2)
                      (fx= (fm/fm-count f5 "bbbppppc") 1)
                      (fx= (fm/fm-count f5 "cccppppc") 0)
+                     (fx= (fm/fm-count f5 "aaappppf") 2)
+                     (fx= (fm/fm-count f5 "cccppppf") 1)
+                     (fx= (fm/fm-count f5 "dddppppf") 0)
+                     (fx= (fm/fm-count f5 "aaappppg") 2)
+                     (fx= (fm/fm-count f5 "dddppppg") 1)
+                     (fx= (fm/fm-count f5 "eeeppppg") 0)
                      (fx= (fm/fm-count f5 "aaappppd") 2)
                      (fx= (fm/fm-count f5 "eeeppppd") 1)
                      (fx= (fm/fm-count f5 "fffppppd") 0)
@@ -439,15 +447,23 @@
   (let* ((s4096 (mk-lcg16 0 4096 777 (strbuf-new 4096)))
          (s4097 (cat s4096 "a"))
          (s4099 (cat s4096 "abc"))
+         (s4101 (cat s4096 "abcde"))
+         (s4103 (cat s4096 "abcdefg"))
+         (bin4k (rep-str (bytes-ascending 0 (strbuf-new 256)) 17 (strbuf-new 4352)))
          (same5k (rep-str "a" 5000 (strbuf-new 5000)))
          (per5k (rep-str "abcde" 1000 (strbuf-new 5000)))
+         (per16k (rep-str "abc" 5461 (strbuf-new 16383)))
          (big-c16 (mk-lcg16 0 524300 9001 (strbuf-new 524300)))
          (big-gap (mk-lcg16-gap 0 524300 9002 (strbuf-new 524300))))
-    (and (check (verify-sa-lcp s4096 (ok (sa/sa-build s4096))) "SA/PLCP-2 4096")
-         (check (verify-sa-lcp s4097 (ok (sa/sa-build s4097))) "SA/PLCP-2 4097")
-         (check (verify-sa-lcp s4099 (ok (sa/sa-build s4099))) "SA/PLCP-2 4099")
-         (check (verify-sa-lcp same5k (ok (sa/sa-build same5k))) "SA/PLCP-2 5000 all-same")
-         (check (verify-sa-lcp per5k (ok (sa/sa-build per5k))) "SA/PLCP-2 5000 periodic")
+    (and (check (verify-sa-lcp s4096 (ok (sa/sa-build s4096))) "SA/PLCP-8 4096")
+         (check (verify-sa-lcp s4097 (ok (sa/sa-build s4097))) "SA/PLCP-8 4097")
+         (check (verify-sa-lcp s4099 (ok (sa/sa-build s4099))) "SA/PLCP-8 4099")
+         (check (verify-sa-lcp s4101 (ok (sa/sa-build s4101))) "SA/PLCP-8 4101")
+         (check (verify-sa-lcp s4103 (ok (sa/sa-build s4103))) "SA/PLCP-8 4103")
+         (check (verify-sa-lcp bin4k (ok (sa/sa-build bin4k))) "SA/PLCP-8 4352B binary 0..255")
+         (check (verify-sa-lcp same5k (ok (sa/sa-build same5k))) "SA/PLCP-8 5000 all-same")
+         (check (verify-sa-lcp per5k (ok (sa/sa-build per5k))) "SA/PLCP-8 5000 periodic")
+         (check (verify-sa-lcp per16k (ok (sa/sa-build per16k))) "SA/PLCP-8 16383 periodic pb fallback")
          (check (verify-sa-lcp big-c16 (ok (sa/sa-build big-c16))) "SA 524300B 19-bit contiguous radix")
          (check (verify-sa-lcp big-gap (ok (sa/sa-build big-gap))) "SA 524300B 18-bit non-contiguous radix"))))
 
