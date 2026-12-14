@@ -23,7 +23,10 @@
 (import void_sentinel_3d :as vs)
 
 (def- clamp255 ((v i64)) -> i64
-  (if (fx< v 0) 0 (if (fx> v 255) 255 v)))
+  (cond
+    ((fx< v 0) 0)
+    ((fx> v 255) 255)
+    (t v)))
 
 (def- rgba-r ((c i64)) -> i64 (fxand (fxshr c 24) 255))
 (def- rgba-g ((c i64)) -> i64 (fxand (fxshr c 16) 255))
@@ -35,21 +38,23 @@
   (if (or (fx< x 0) (fx>= x cw) (fx< y 0) (fx>= y ch) (fx<= a0 0))
     buf
     (let ((idx (fx* (fx+ (fx* y cw) x) 3)))
-      (if add
-        (let* ((br (u8-vec-ref buf idx))
-               (bg (u8-vec-ref buf (fx+ idx 1)))
-               (bb (u8-vec-ref buf (fx+ idx 2)))
-               (nr (clamp255 (fx+ br (fx/ (fx* r0 a0) 255))))
-               (ng (clamp255 (fx+ bg (fx/ (fx* g0 a0) 255))))
-               (nb (clamp255 (fx+ bb (fx/ (fx* b0 a0) 255)))))
-          (u8-vec-set (u8-vec-set (u8-vec-set buf idx nr) (fx+ idx 1) ng) (fx+ idx 2) nb))
-        (if (fx>= a0 250)
-          (u8-vec-set (u8-vec-set (u8-vec-set buf idx r0) (fx+ idx 1) g0) (fx+ idx 2) b0)
-          (let* ((ia (fx- 255 a0))
-                 (nr (clamp255 (fx/ (fx+ (fx* r0 a0) (fx* (u8-vec-ref buf idx) ia)) 255)))
-                 (ng (clamp255 (fx/ (fx+ (fx* g0 a0) (fx* (u8-vec-ref buf (fx+ idx 1)) ia)) 255)))
-                 (nb (clamp255 (fx/ (fx+ (fx* b0 a0) (fx* (u8-vec-ref buf (fx+ idx 2)) ia)) 255))))
-            (u8-vec-set (u8-vec-set (u8-vec-set buf idx nr) (fx+ idx 1) ng) (fx+ idx 2) nb)))))))
+      (cond
+        (add
+         (let* ((br (u8-vec-ref buf idx))
+                (bg (u8-vec-ref buf (fx+ idx 1)))
+                (bb (u8-vec-ref buf (fx+ idx 2)))
+                (nr (clamp255 (fx+ br (fx/ (fx* r0 a0) 255))))
+                (ng (clamp255 (fx+ bg (fx/ (fx* g0 a0) 255))))
+                (nb (clamp255 (fx+ bb (fx/ (fx* b0 a0) 255)))))
+           (u8-vec-set (u8-vec-set (u8-vec-set buf idx nr) (fx+ idx 1) ng) (fx+ idx 2) nb)))
+        ((fx>= a0 250)
+         (u8-vec-set (u8-vec-set (u8-vec-set buf idx r0) (fx+ idx 1) g0) (fx+ idx 2) b0))
+        (t
+         (let* ((ia (fx- 255 a0))
+                (nr (clamp255 (fx/ (fx+ (fx* r0 a0) (fx* (u8-vec-ref buf idx) ia)) 255)))
+                (ng (clamp255 (fx/ (fx+ (fx* g0 a0) (fx* (u8-vec-ref buf (fx+ idx 1)) ia)) 255)))
+                (nb (clamp255 (fx/ (fx+ (fx* b0 a0) (fx* (u8-vec-ref buf (fx+ idx 2)) ia)) 255))))
+           (u8-vec-set (u8-vec-set (u8-vec-set buf idx nr) (fx+ idx 1) ng) (fx+ idx 2) nb)))))))
 
 (def- fill-row ((buf !u8-vec) (cw i64) (ch i64) (x i64) (x1 i64) (y i64)
                 (r0 i64) (g0 i64) (b0 i64) (a0 i64) (add bool)) -> !u8-vec
@@ -174,7 +179,8 @@
 ;; Full AGDL v1 software rasterizer (supporting op=1..12 incl. op=5 shaded tris, op=12 gradients & flags&1 additive glow)
 (def- raster-agdl-loop ((buf !u8-vec) (cw i64) (ch i64) (dl str) (off i64) (end i64)
                         (px0 i64) (py0 i64) (pw i64) (ph i64) (has-grad bool)) -> !u8-vec
-  (if (fx>= off end) buf
+  (if (fx>= off end)
+    buf
     (let* ((hdr (bytes-u32-at dl off))
            (op (fxand hdr 255))
            (add (not (fx= (fxand (fxshr hdr 8) 1) 0)))
@@ -205,7 +211,12 @@
         ((and (fx= op 3) (fx<= (fx+ off 24) end))
          (let* ((cx (fx+ px0 (f64->int (f64* (bytes-f32-at dl (fx+ off 4)) sx))))
                 (cy (fx+ py0 (f64->int (f64* (bytes-f32-at dl (fx+ off 8)) sy))))
-                (rad (let ((rr (f64->int (f64* (bytes-f32-at dl (fx+ off 12)) sx)))) (if (fx< rr 2) 2 (if (fx> rr 64) 64 rr))))
+                (rad
+                  (let ((rr (f64->int (f64* (bytes-f32-at dl (fx+ off 12)) sx))))
+                    (cond
+                      ((fx< rr 2) 2)
+                      ((fx> rr 64) 64)
+                      (t rr))))
                 (c (bytes-u32-at dl (fx+ off 16))))
            (raster-agdl-loop (draw-circle-loop buf cw ch cx cy rad (fx* rad rad) 0 (fx- cy rad) (fx+ cy rad)
                                                px0 py0 (fx+ px0 pw) (fx+ py0 ph) (rgba-r c) (rgba-g c) (rgba-b c) (rgba-a c) add)
@@ -217,9 +228,14 @@
                 (y1 (f64+ (gcore/ag-i64->f64 py0) (f64* (bytes-f32-at dl (fx+ off 16)) sy)))
                 (lw (bytes-f32-at dl (fx+ off 20)))
                 (c (bytes-u32-at dl (fx+ off 24)))
-                (dx (f64- x1 x0)) (dy (f64- y1 y0))
-                (steps (let ((s (f64->int (f64+ (gcore/ag-f64-abs dx) (gcore/ag-f64-abs dy)))))
-                         (if (fx< s 8) 8 (if (fx> s 160) 160 s)))))
+                (dx (f64- x1 x0))
+                (dy (f64- y1 y0))
+                (steps
+                  (let ((s (f64->int (f64+ (gcore/ag-f64-abs dx) (gcore/ag-f64-abs dy)))))
+                    (cond
+                      ((fx< s 8) 8)
+                      ((fx> s 160) 160)
+                      (t s)))))
            (raster-agdl-loop (draw-line-steps buf cw ch x0 y0 dx dy 0 steps
                                               px0 py0 (fx+ px0 pw) (fx+ py0 ph)
                                               (rgba-r c) (rgba-g c) (rgba-b c) (rgba-a c) add (f64> lw 1.9))
@@ -247,7 +263,12 @@
          (let* ((cx (fx+ px0 (f64->int (f64* (bytes-f32-at dl (fx+ off 4)) sx))))
                 (cy (fx+ py0 (f64->int (f64* (bytes-f32-at dl (fx+ off 8)) sy))))
                 (ri (f64->int (f64* (bytes-f32-at dl (fx+ off 12)) sx)))
-                (ro (let ((rr (f64->int (f64* (bytes-f32-at dl (fx+ off 16)) sx)))) (if (fx< rr 3) 3 (if (fx> rr 76) 76 rr))))
+                (ro
+                  (let ((rr (f64->int (f64* (bytes-f32-at dl (fx+ off 16)) sx))))
+                    (cond
+                      ((fx< rr 3) 3)
+                      ((fx> rr 76) 76)
+                      (t rr))))
                 (c (bytes-u32-at dl (fx+ off 20))))
            (raster-agdl-loop (draw-circle-loop buf cw ch cx cy ro (fx* ro ro) (fx* ri ri) (fx- cy ro) (fx+ cy ro)
                                                px0 py0 (fx+ px0 pw) (fx+ py0 ph) (rgba-r c) (rgba-g c) (rgba-b c) (rgba-a c) t)
@@ -386,13 +407,14 @@
                 (draw-text p1 cw ch "GEN 1 LIVE!" 0 (fx+ pill-x 6) (fx+ pill-y 5) 1 110 231 183)))))
          ;; Commit flash additive wash + thick neon emerald border on phase 2
          ((b2 !u8-vec)
-           (if (fx= phase 2)
-             (let* (((f0 !u8-vec) (fill-rect b1 cw ch px0 py0 (fx+ px0 pw) (fx+ py0 ph) 34 211 153 56 t))
-                    ((f1 !u8-vec) (draw-border-w f0 cw ch px0 py0 pw ph 4 110 231 183)))
-               f1)
-             (if (fx>= phase 3)
-               (draw-border-w b1 cw ch px0 py0 pw ph 2 52 211 153)
-               b1)))
+           (cond
+             ((fx= phase 2)
+              (let* (((f0 !u8-vec) (fill-rect b1 cw ch px0 py0 (fx+ px0 pw) (fx+ py0 ph) 34 211 153 56 t))
+                     ((f1 !u8-vec) (draw-border-w f0 cw ch px0 py0 pw ph 4 110 231 183)))
+                f1))
+             ((fx>= phase 3)
+              (draw-border-w b1 cw ch px0 py0 pw ph 2 52 211 153))
+             (t b1)))
          ;; Bottom dark-glass Live Code Drawer during phases 1, 2, 3
          (dh (if solo 86 68))
          (dy (fx- (fx+ py0 ph) (fx+ dh 6)))
@@ -445,9 +467,21 @@
                       ((fx= phase 1) "ALIENGAMES  LIVE .ALN CODE EDIT...")
                       ((fx= phase 2) "HOT RELOAD! GEN 1  2.1MS  0 RESET")
                       (t "ALIENGAMES  GEN 1 LIVE OVERDRIVE!")))
-         (tr (if (fx= phase 1) 253 (if (fx= phase 2) 110 52)))
-         (tg (if (fx= phase 1) 224 (if (fx= phase 2) 255 211)))
-         (tb (if (fx= phase 1) 71  (if (fx= phase 2) 190 153)))
+         (tr
+           (cond
+             ((fx= phase 1) 253)
+             ((fx= phase 2) 110)
+             (t 52)))
+         (tg
+           (cond
+             ((fx= phase 1) 224)
+             ((fx= phase 2) 255)
+             (t 211)))
+         (tb
+           (cond
+             ((fx= phase 1) 71)
+             ((fx= phase 2) 190)
+             (t 153)))
          ((b3 !u8-vec) (draw-text b2 640 400 top-title 0 18 11 2 tr tg tb))
          (dl2 (pr/pr-render s2d))
          (dl3 (h3/h3-render s3d))
@@ -584,7 +618,9 @@
          (rc2 (emit-or-check "docs/assets/alien-games-3d-hyperion.gif" (build-solo-3d s3 ov3 0 30 20 nil nil) "showcase-3d" chk))
          (rc3 (emit-or-check "docs/assets/alien-games-3d-aether-drift.gif" (build-solo-ad sa ova 0 30 20 nil nil) "showcase-aether-3d" chk))
          (rc4 (emit-or-check "docs/assets/alien-games-3d-void-sentinel.gif" (build-solo-vs sv ovv 0 30 24 nil nil) "showcase-void-sentinel-3d" chk)))
-    (if (and (fx= rc0 0) (fx= rc1 0) (fx= rc2 0) (fx= rc3 0) (fx= rc4 0)) 0 1)))
+    (if (and (fx= rc0 0) (fx= rc1 0) (fx= rc2 0) (fx= rc3 0) (fx= rc4 0))
+      0
+      (error "render_showcase_gif_core: one or more showcase GIF checks failed"))))
 
 (def main-gen () -> i64 (!io !fs !fs-ro) (run-all nil))
 (def main-check () -> i64 (!io !fs !fs-ro) (run-all t))

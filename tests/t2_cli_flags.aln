@@ -480,25 +480,9 @@
       (check-target-args alien args-aln tdir env-base "x86-64")
       (check-target-args alien args-aln tdir env-base "aarch64"))))
 
-;; Run group 13: security & lifecycle regressions (#1 symlink traversal/CWD, #7/#9 noexec mounts, #10 unlinked CWD, #11 setgid daemon-dir).
-(def run-audit-sec-group (alien alien-run comp m5-aln tdir env-base fail) (!io !fs !exec)
-  (let* ((sec-d (sh/path-join tdir "sec"))
-         (victim (sh/path-join sec-d "victim"))
-         (src-d (sh/path-join sec-d "src"))
-         (lib-real (sh/path-join sec-d "lib_real"))
-         (sym-c (sh/path-join sec-d "sym_cache"))
-         (sym-l (sh/path-join sec-d "sym_lib"))
-         (_m1 (sh/mkdir-p victim))
-         (_m2 (sh/mkdir-p src-d))
-         (_m3 (sh/mkdir-p lib-real))
-         (_chv (sh/chmod "700" victim))
-         (_l1 (sh/exec-cmd (list "ln" "-s" "--" victim sym-c) ""))
-         (_l2 (sh/exec-cmd (list "ln" "-s" "--" lib-real sym-l) ""))
-         (m-aln (sh/path-join src-d "m.aln"))
-         (app-aln (sh/path-join src-d "app.aln"))
-         (_wm (write-file m-aln "(module m (export f) (def f () 42))\n"))
-         (_wa (write-file app-aln "(import m)\n(def main () (f))\n"))
-         ;; #1a: ghost/../sym_cache/sub with multi-file --xao-cache
+;; Run group 13a: symlink traversal and symlinked-CWD rejections (#1a..#1j).
+(def- run-audit-sec-symlinks-group (alien m5-aln sec-d victim sym-c app-aln env-base fail) (!io !fs !exec)
+  (let* (;; #1a: ghost/../sym_cache/sub with multi-file --xao-cache
          (r1a (sh/exec-env env-base (list alien "--file" app-aln "--xao-cache" (sh/path-join sec-d "ghost/../sym_cache/sub") "--bin" (sh/path-join sec-d "app_bin")) ""))
          (f1a (chk (and (not (fx= (at r1a 0) 0))
                         (s/contains (combined-out r1a) "symlink")
@@ -560,12 +544,15 @@
                         (not (sh/exists-p (sh/path-join victim "sub3"))))
                    "#1i --xao-cache rejects ghost/../dang_sym/../sub traversal"
                    f1h))
-         (r1j (sh/exec-env env-base (list alien "--expand-macros" "--file" app-aln "--out" (sh/path-join sec-d "ghost/../sym_cache/../escaped3.aln")) ""))
-         (f1j (chk (and (not (fx= (at r1j 0) 0))
-                        (s/contains (combined-out r1j) "symlink"))
-                   "#1j --expand-macros --out rejects ghost/../sym/../file traversal"
-                   f1i))
-         ;; Rev-FixCLIRun #3: trailing LF in --xao-cache, --out, --daemon-dir rejected
+         (r1j (sh/exec-env env-base (list alien "--expand-macros" "--file" app-aln "--out" (sh/path-join sec-d "ghost/../sym_cache/../escaped3.aln")) "")))
+    (chk (and (not (fx= (at r1j 0) 0))
+              (s/contains (combined-out r1j) "symlink"))
+         "#1j --expand-macros --out rejects ghost/../sym/../file traversal"
+         f1i)))
+
+;; Run group 13b: trailing-LF path rejections (Rev #3a..#3c) and --daemon-dir / XDG_RUNTIME_DIR symlink guards (Rev #2a..#2e).
+(def- run-audit-sec-nl-daemon-group (alien sec-d app-aln env-base fail) (!io !fs !exec)
+  (let* (;; Rev-FixCLIRun #3: trailing LF in --xao-cache, --out, --daemon-dir rejected
          (v-nl (sh/path-join sec-d "victim_nl"))
          (_mnl (sh/mkdir-p v-nl))
          (_cnl (sh/chmod "700" v-nl))
@@ -575,7 +562,7 @@
                           (s/contains (combined-out r-nl1) "invalid --xao-cache path")
                           (equal (s/trim (at nl-ls 1)) ""))
                      "Rev #3a --xao-cache rejects trailing newline and writes nothing"
-                     f1j))
+                     fail))
          (r-nl2 (sh/exec-env env-base (list alien "--expand-macros" "--file" app-aln "--out" (cat (sh/path-join v-nl "esc.aln") "\n")) ""))
          (f-nl2 (chk (and (not (fx= (at r-nl2 0) 0))
                           (s/contains (combined-out r-nl2) "invalid --out path")
@@ -618,13 +605,16 @@
                      "Rev #2d --daemon-dir rejects ghost/../sym/.. traversal"
                      f-dd3))
          (r-dd5 (sh/exec-env (cons (cons "XDG_RUNTIME_DIR" (cat sym-d "/")) env-base) (list alien "--daemon-start") ""))
-         (vd-ls (sh/exec-cmd (list "/bin/sh" "-c" "ls -A -- \"$1\"" "_" vd) ""))
-         (f-dd5 (chk (and (not (fx= (at r-dd5 0) 0))
-                          (s/contains (combined-out r-dd5) "symlink")
-                          (equal (s/trim (at vd-ls 1)) ""))
-                     "Rev #2e XDG_RUNTIME_DIR symlink rejected before touching target"
-                     f-dd4))
-         ;; #10: unlinked CWD fails cleanly without uncaught LispError
+         (vd-ls (sh/exec-cmd (list "/bin/sh" "-c" "ls -A -- \"$1\"" "_" vd) "")))
+    (chk (and (not (fx= (at r-dd5 0) 0))
+              (s/contains (combined-out r-dd5) "symlink")
+              (equal (s/trim (at vd-ls 1)) ""))
+         "Rev #2e XDG_RUNTIME_DIR symlink rejected before touching target"
+         f-dd4)))
+
+;; Run group 13c: unlinked CWD (#10), setgid parent dir (#11), and live noexec mount/over-mount (#7/#9) checks.
+(def- run-audit-sec-cwd-mount-group (alien alien-run comp m5-aln tdir sec-d env-base fail) (!io !fs !exec)
+  (let* (;; #10: unlinked CWD fails cleanly without uncaught LispError
          (r10a (sh/exec-env env-base
                  (list "/bin/sh" "-c"
                        "d=\"$1/doomed1\"; mkdir -p -- \"$d\" && cd -- \"$d\" && rmdir -- \"$d\" && \"$2\" --json --file \"$3\" --bin rel_bin"
@@ -635,7 +625,7 @@
                          (not (s/contains o10a "LispError"))
                          (s/contains o10a "\"ok\":false"))
                     "#10a unlinked CWD --bin exits cleanly without LispError"
-                    f-dd5))
+                    fail))
          (r10b (sh/exec-env env-base
                  (list "/bin/sh" "-c"
                        "d=\"$1/doomed2\"; mkdir -p -- \"$d\" && cd -- \"$d\" && rmdir -- \"$d\" && \"$2\" --json --daemon-status --daemon-dir rel_d"
@@ -697,6 +687,41 @@
                   (not (s/contains o7 "sys-exec: cannot execute")))
              "#7 alien-run respects noexec over-mount hiding earlier child mount"
              f9)))))
+
+;; Run group 13: security & lifecycle regressions (#1 symlink traversal/CWD, #7/#9 noexec mounts, #10 unlinked CWD, #11 setgid daemon-dir).
+(def run-audit-sec-group (alien alien-run comp m5-aln tdir env-base fail) (!io !fs !exec)
+  (let* ((sec-d (sh/path-join tdir "sec"))
+         (victim (sh/path-join sec-d "victim"))
+         (src-d (sh/path-join sec-d "src"))
+         (lib-real (sh/path-join sec-d "lib_real"))
+         (sym-c (sh/path-join sec-d "sym_cache"))
+         (sym-l (sh/path-join sec-d "sym_lib"))
+         (_m1 (sh/mkdir-p victim))
+         (_m2 (sh/mkdir-p src-d))
+         (_m3 (sh/mkdir-p lib-real))
+         (_chv (sh/chmod "700" victim))
+         (_l1 (sh/exec-cmd (list "ln" "-s" "--" victim sym-c) ""))
+         (_l2 (sh/exec-cmd (list "ln" "-s" "--" lib-real sym-l) ""))
+         (m-aln (sh/path-join src-d "m.aln"))
+         (app-aln (sh/path-join src-d "app.aln"))
+         (_wm (write-file m-aln "(module m (export f) (def f () 42))\n"))
+         (_wa (write-file app-aln "(import m)\n(def main () (f))\n")))
+    (->> fail
+      (run-audit-sec-symlinks-group alien
+        m5-aln
+        sec-d
+        victim
+        sym-c
+        app-aln
+        env-base)
+      (run-audit-sec-nl-daemon-group alien sec-d app-aln env-base)
+      (run-audit-sec-cwd-mount-group alien
+        alien-run
+        comp
+        m5-aln
+        tdir
+        sec-d
+        env-base))))
 
 ;; Run group 14 (M-2): unreadable paths and symlink loops yield clean CLI/runner diagnostics, never raw LispError + backtrace.
 (def run-m2-stat-diag-group (alien alien-run tdir env-base fail) (!io !fs !exec)
@@ -1808,11 +1833,16 @@
          (r-sfx (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/emit-game-sfx.aln" sfx-out) ""))
          (f6 (chk (and (not (fx= (at r-sfx 0) 0)) (not (sh/file-p (sh/path-join sreal-sub "out.wasm"))))
                   "emit-game-sfx refuses symlinked ancestor directory" f5))
+         (r-sfx-flag (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/emit-game-sfx.aln" "--bogus-flag") ""))
+         (r-hyg-flag (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/check-test-hygiene.aln" "--bogus-flag") ""))
+         (f6b (chk (and (fx= (at r-sfx-flag 0) 2) (not (sh/exists-p "--bogus-flag"))
+                        (fx= (at r-hyg-flag 0) 2))
+                   "emit-game-sfx and check-test-hygiene fail closed (exit 2) on unknown flags" f6))
          (r-u64 (sh/exec-env env-base (list alien-eval "--eval" "(u64-div 1 0)") ""))
          (r-shd (sh/exec-env env-base (list alien-eval "--eval" "(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))") ""))
          (f7 (chk (and (not (fx= (at r-u64 0) 0)) (not (s/contains (combined-out r-u64) "Backtrace:"))
                        (fx= (at r-shd 0) 0) (equal (s/trim (at r-shd 1)) "1152921504606846976"))
-                  "alien-eval catches u64-div error cleanly and preserves shadowed fxshl BigInt arg" f6))
+                  "alien-eval catches u64-div error cleanly and preserves shadowed fxshl BigInt arg" f6b))
          (r-mut (sh/exec-env env-base (list alien-fmt "--check" "tools/scripts/alien-games-mutator-srv.aln") ""))
          (f8 (chk (fx= (at r-mut 0) 0) "tools/scripts/alien-games-mutator-srv.aln passes alien-fmt --check" f7)))
     f8))
