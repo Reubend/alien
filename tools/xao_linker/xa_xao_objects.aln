@@ -1576,7 +1576,10 @@
                      (xal-validate-rels-bin raw (at pv 10) (at pv 11) sec-lens nsyms t is-a64)
                      (xal-validate-rels-bin raw (at pv 11) (at pv 12) sec-lens nsyms nil is-a64)
                      (xal-validate-exports-bin raw (at pv 13) (at pv 14) l-cb)
-                     (xal-validate-defs-bin raw (at pv 14) (at pv 15) -1)
+                     (if (fx= (at pv 14) (at pv 15))
+                       t
+                       (and (fx>= l-cb 16)
+                            (xal-validate-defs-bin raw (at pv 14) (at pv 15) (fx- l-cb 16))))
                      (xal-validate-u64-tbl-bin raw (at pv 15) (at pv 16))
                      (xal-validate-u64-tbl-bin raw (at pv 16) (at pv 17))
                      (xal-validate-u64-tbl-bin raw (at pv 17) (at pv 18))))
