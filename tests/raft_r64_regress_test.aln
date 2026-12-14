@@ -718,6 +718,40 @@
          (fx= ff 11)
          (match rp ((r/Ok ps) (equal ps (list 1 2 3))) (_ nil)))))
 
+;; Forged RLRaw logs with count < 0 or count > (pvec-len entries) must never OOB-panic in any raft_log operation,
+;; while raft-log-valid-for-restart-p and raft-encode-state must still reject them fail-closed.
+(def- test-forged-raw-log-bounds () -> bool
+  (let* ((e1 (rl/make-logentry 1 1 (rl/EntryNormal) "a"))
+         (pv0 (pvec-empty))
+         (pv1 (pvec-push pv0 e1))
+         (over0 (rl/make-raftlog 0 0 "" (list 1) pv0 5))
+         (over1 (rl/make-raftlog 0 0 "" (list 1) pv1 5))
+         (neg0 (rl/make-raftlog 0 0 "" (list 1) pv0 -1))
+         (tm0 (rl/raft-log-last-term over0))
+         (tm1 (rl/raft-log-last-term over1))
+         (tmn (rl/raft-log-last-term neg0))
+         (apn (rl/raft-log-append-one neg0 e1))
+         (ff0 (rl/raft-log-find-first-term over0 3 1))
+         (fl0 (rl/raft-log-find-last-term over0 1))
+         (rp0 (rl/raft-log-recompute-peers over0 3 16))
+         (lc0 (rl/raft-log-last-conf-index over0))
+         (cp1 (rl/raft-log-compact over1 1 1 "" (list 1)))
+         (tr1 (rl/raft-log-truncate-from over1 4))
+         (enc-neg (rl/raft-encode-state (rl/make-persistentstate 1 1 1 neg0) (rl/raft-default-limits))))
+    (bind ((_si i64) (li i64) (lt i64)) (rl/raft-log-tail-meta over0)
+      (bind ((_lg2 rl/RaftLog) (_e rl/LogEntry) (ol i64) (ot i64)) (rl/raft-log-propose-one over0 1 "x")
+        (and (fx= tm0 0) (fx= tm1 1) (fx= tmn 0)
+             (fx= li 0) (fx= lt 0)
+             (fx= (rl/raftlog-count apn) 1)
+             (fx= ol 0) (fx= ot 0)
+             (fx= ff0 1) (fx= fl0 -1) (fx= lc0 0)
+             (fx= (rl/raftlog-count cp1) 0)
+             (fx= (rl/raftlog-count tr1) 5)
+             (match rp0 ((r/Ok ps) (equal ps (list 1))) (_ nil))
+             (not (rl/raft-log-valid-for-restart-p neg0 1))
+             (not (rl/raft-log-valid-for-restart-p over1 1))
+             (match enc-neg ((r/Err _) t) (_ nil)))))))
+
 ;; Entry point: the marker prints only when every regression and the campaign hold.
 (def main () -> str
   (cond ((not (test-non-member-clock)) "FAIL: non-member election clock frozen")
@@ -727,6 +761,7 @@
         ((not (test-install-snap-conf-suffix)) "FAIL: InstallSnapshot retained incompatible ConfChange suffix")
         ((not (test-timeout-now-max-term-persist)) "FAIL: TimeoutNow dropped PersistHardState at max term")
         ((not (test-log-boundary-wrap)) "FAIL: raft_log 61-bit boundary wraparound")
+        ((not (test-forged-raw-log-bounds)) "FAIL: raft_log forged RLRaw count bounds")
         ((not (oracle-is-live)) "FAIL: persist oracle missed a host that drops term updates")
         (t (let* ((tl (run-profiles (profiles) 1 400 (run-seeds (canary-seeds) (car (profiles)) (make-tally 0 0 0 "" (vec-make 7 0)))))
                   (sv (tally-stats tl)))

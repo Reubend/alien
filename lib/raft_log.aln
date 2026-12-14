@@ -221,6 +221,15 @@
   (def raftlog-count ((lg RaftLog)) -> i64
     (match lg ((RLChunked _ _ cnt _ _ _ _ _ _) cnt) ((RLRaw _ _ _ _ _ cnt) cnt)))
 
+  ;; Clamp an RLRaw count into [0, pvec-len pv] so forged external logs never index out of bounds.
+  (def- raw-eff-count ((pv (pvec LogEntry)) (cnt i64)) -> i64
+    (let ((plen (pvec-len pv)))
+      (cond ((fx<= cnt 0) 0) ((fx> cnt plen) plen) (t cnt))))
+
+  ;; Effective entry count bounded by backing storage (RLChunked fast path returns cnt directly).
+  (def- log-eff-count ((lg RaftLog)) -> i64
+    (match lg ((RLChunked _ _ cnt _ _ _ _ _ _) cnt) ((RLRaw _ _ _ _ pv cnt) (raw-eff-count pv cnt))))
+
   ;; Durable Raft node state persisted across crashes and restarts.
   (struct PersistentState
     (node-id i64)
@@ -572,14 +581,16 @@
     (match lg
       ((RLChunked _ _ _ _ lt _ _ _ _) lt)
       ((RLRaw _ stm _ _ pv cnt)
-       (if (fx= cnt 0) stm (logentry-term (pvec-ref pv (fx- cnt 1)))))))
+       (let ((ec (raw-eff-count pv cnt)))
+         (if (fx= ec 0) stm (logentry-term (pvec-ref pv (fx- ec 1))))))))
 
   ;; Return (values snap-index last-index last-term) in a single RaftLog tag unpack.
   (def raft-log-tail-meta ((lg RaftLog)) -> (values i64 i64 i64)
     (match lg
       ((RLChunked si _ cnt _ lt _ _ _ _) (values si (fx+ si cnt) lt))
       ((RLRaw si stm _ _ pv cnt)
-       (values si (fx+ si cnt) (if (fx= cnt 0) stm (logentry-term (pvec-ref pv (fx- cnt 1))))))))
+       (let ((ec (raw-eff-count pv cnt)))
+         (values si (fx+ si ec) (if (fx= ec 0) stm (logentry-term (pvec-ref pv (fx- ec 1)))))))))
 
   ;; O(1) term lookup at 1-based index; returns snap-term at snap-index and -1 outside range.
   (def raft-log-term ((lg RaftLog) (idx i64)) -> i64
@@ -755,8 +766,9 @@
            (RLChunked si sn (fx+ cnt 1) bc tm -1 blks cb (cons e tl))
            (flush-tail-chunk lg si sn cnt bc -1 blks cb (cons e tl) tm))))
       ((RLRaw si stm sd sps pv cnt)
-       (let ((pv2 (if (fx< cnt (pvec-len pv)) (pvec-set pv cnt e) (pvec-push pv e))))
-         (RLRaw si stm sd sps pv2 (fx+ cnt 1))))))
+       (let* ((ec (raw-eff-count pv cnt))
+              (pv2 (if (fx< ec (pvec-len pv)) (pvec-set pv ec e) (pvec-push pv e))))
+         (RLRaw si stm sd sps pv2 (fx+ ec 1))))))
 
   ;; Fused leader propose helper: unpacks lg once, constructs EntryNormal at last+1, appends with incremental
   ;; fast-u tracking, and returns (values lg2 entry old-last old-term).
@@ -773,11 +785,12 @@
                      (flush-tail-chunk lg si sn cnt bc fu2 blks cb (cons e tl) term))))
          (values lg2 e old-last lt)))
       ((RLRaw si stm sd sps pv cnt)
-       (let* ((old-last (fx+ si cnt))
-              (old-term (if (fx= cnt 0) stm (logentry-term (pvec-ref pv (fx- cnt 1)))))
+       (let* ((ec (raw-eff-count pv cnt))
+              (old-last (fx+ si ec))
+              (old-term (if (fx= ec 0) stm (logentry-term (pvec-ref pv (fx- ec 1)))))
               (e (make-logentry term (fx+ old-last 1) (EntryNormal) data))
-              (pv2 (if (fx< cnt (pvec-len pv)) (pvec-set pv cnt e) (pvec-push pv e))))
-         (values (RLRaw si stm sd sps pv2 (fx+ cnt 1)) e old-last old-term)))))
+              (pv2 (if (fx< ec (pvec-len pv)) (pvec-set pv ec e) (pvec-push pv e))))
+         (values (RLRaw si stm sd sps pv2 (fx+ ec 1)) e old-last old-term)))))
 
   ;; Sentinel miss return for raft-log-try-append-one (cold path only).
   (def- try-append-miss ((lg RaftLog)) -> (values RaftLog i64 LogEntry (list LogEntry) AppendResp)
@@ -869,7 +882,7 @@
   ;; Return up to max-n uncompacted entries starting at from-idx.
   (def raft-log-slice ((lg RaftLog) (from-idx i64) (max-n i64)) -> (list LogEntry)
     (let ((si (raftlog-snap-index lg))
-          (cnt (match lg ((RLChunked _ _ c _ _ _ _ _ _) c) ((RLRaw _ _ _ _ pv c) (if (fx< c (pvec-len pv)) c (pvec-len pv))))))
+          (cnt (log-eff-count lg)))
       (if (or (fx<= max-n 0) (fx<= from-idx si))
         nil
         (let ((d (fx- from-idx si)))
@@ -896,7 +909,7 @@
   ;; always returning at least 1 entry when one exists at from-idx.
   (def raft-log-slice-bytes ((lg RaftLog) (from-idx i64) (max-n i64) (max-bytes i64)) -> (list LogEntry)
     (let ((si (raftlog-snap-index lg))
-          (cnt (match lg ((RLChunked _ _ c _ _ _ _ _ _) c) ((RLRaw _ _ _ _ pv c) (if (fx< c (pvec-len pv)) c (pvec-len pv))))))
+          (cnt (log-eff-count lg)))
       (if (or (fx<= max-n 0) (fx<= from-idx si))
         nil
         (let ((d (fx- from-idx si)))
@@ -963,17 +976,18 @@
              ((or (fx<= d 0) (fx> d cnt)) lg)
              (t (truncate-chunked si sn cnt bc blks cb tl (fx- d 1)))))))
       ((RLRaw si stm sd sps pv cnt)
-       (if (fx<= from-idx si)
-         (if (fx= cnt 0) lg (make-raftlog si stm sd sps (pvec-empty) 0))
-         (let ((d (fx- from-idx si)))
-           (cond
-             ((fx= d 1) (if (fx= cnt 0) lg (make-raftlog si stm sd sps (pvec-empty) 0)))
-             ((or (fx<= d 0) (fx> d cnt)) lg)
-             (t (let* ((keep (fx- d 1))
-                       (pv2 (if (fx> (fx- (pvec-len pv) keep) 256)
-                              (copy-pvec-range pv 0 keep (pvec-empty))
-                              pv)))
-                  (RLRaw si stm sd sps pv2 keep)))))))))
+       (let ((ec (raw-eff-count pv cnt)))
+         (if (fx<= from-idx si)
+           (if (fx= ec 0) lg (make-raftlog si stm sd sps (pvec-empty) 0))
+           (let ((d (fx- from-idx si)))
+             (cond
+               ((fx= d 1) (if (fx= ec 0) lg (make-raftlog si stm sd sps (pvec-empty) 0)))
+               ((or (fx<= d 0) (fx> d ec)) lg)
+               (t (let* ((keep (fx- d 1))
+                         (pv2 (if (fx> (fx- (pvec-len pv) keep) 256)
+                                (copy-pvec-range pv 0 keep (pvec-empty))
+                                pv)))
+                    (RLRaw si stm sd sps pv2 keep))))))))))
 
   ;; Walk backward from slot i while entry term equals target-term to find earliest index.
   (def- first-term-loop ((lg RaftLog) (si i64) (i i64) (target-term i64)) -> i64
@@ -984,7 +998,7 @@
   ;; Find the earliest uncompacted index <= from-idx whose term equals target-term.
   (def raft-log-find-first-term ((lg RaftLog) (from-idx i64) (target-term i64)) -> i64
     (let ((si (raftlog-snap-index lg))
-          (cnt (raftlog-count lg)))
+          (cnt (log-eff-count lg)))
       (if (fx<= from-idx si)
         (fx+ si 1)
         (let ((d (fx- from-idx si)))
@@ -1004,7 +1018,7 @@
 
   ;; Find the highest index in lg whose term equals target-term, or -1 if absent.
   (def raft-log-find-last-term ((lg RaftLog) (target-term i64)) -> i64
-    (last-term-scan lg (raftlog-snap-index lg) (raftlog-snap-term lg) (fx- (raftlog-count lg) 1) target-term))
+    (last-term-scan lg (raftlog-snap-index lg) (raftlog-snap-term lg) (fx- (log-eff-count lg) 1) target-term))
 
   ;; Replay EntryConfChange records from slot i up to end (exclusive) on peers, skipping normal entries cheaply.
   (def- replay-conf-loop ((lg RaftLog) (si1 i64) (i i64) (end i64) (peers (list i64)) (max-p i64)) -> (r/Result (list i64) str)
@@ -1026,7 +1040,7 @@
   ;; Recompute active cluster peers at min(up-to-idx, last-index) from snap-peers and log entries.
   (def raft-log-recompute-peers ((lg RaftLog) (up-to-idx i64) (max-peers i64)) -> (r/Result (list i64) str)
     (let* ((si (raftlog-snap-index lg))
-           (cnt (raftlog-count lg))
+           (cnt (log-eff-count lg))
            (end (if (fx<= up-to-idx si)
                   0
                   (let ((k (fx- up-to-idx si)))
@@ -1044,7 +1058,7 @@
 
   ;; Return the index of the latest uncompacted EntryConfChange, or snap-index if none.
   (def raft-log-last-conf-index ((lg RaftLog)) -> i64
-    (last-conf-loop lg (raftlog-snap-index lg) (fx- (raftlog-count lg) 1)))
+    (last-conf-loop lg (raftlog-snap-index lg) (fx- (log-eff-count lg) 1)))
 
   ;; Append retained suffix entries [i..end) from old-lg into fresh compacted log dst.
   (def- compact-copy-loop ((old-lg RaftLog) (si1 i64) (i i64) (end i64) (dst RaftLog)) -> RaftLog
@@ -1055,7 +1069,7 @@
   ;; Compact or install a snapshot at snap-idx; retains suffix only if term matches (Figure 13).
   (def raft-log-compact ((lg RaftLog) (snap-idx i64) (snap-term i64) (snap-data str) (snap-peers (list i64))) -> RaftLog
     (let* ((old-si (raftlog-snap-index lg))
-           (cnt (raftlog-count lg))
+           (cnt (log-eff-count lg))
            (fresh (empty-chunked-at snap-idx (make-logsnap snap-term snap-data snap-peers))))
       (if (fx<= snap-idx old-si)
         lg
@@ -1095,7 +1109,7 @@
          (and (valid-tail-indices tl (fx+ si cnt))
               (valid-chunked-terms cnt bc blks cb tl 0 min-tm term))))
       ((RLRaw si stm _ _ pv cnt)
-       (and (fx<= cnt (pvec-len pv))
+       (and (fx>= cnt 0) (fx<= cnt (pvec-len pv))
             (valid-raw-pvec pv 0 cnt si (if (fx> stm 1) stm 1) term)))))
 
   ;; Validate that es runs contiguously from exp-idx with positive, monotonic, bounded terms starting from prev-tm.
@@ -1384,7 +1398,7 @@
            (sd (raftlog-snap-data lg))
            (sps (raftlog-snap-peers lg))
            (cnt (raftlog-count lg))
-           (raw-short? (match lg ((RLRaw _ _ _ _ pv _) (fx> cnt (pvec-len pv))) (_ nil)))
+           (raw-short? (match lg ((RLRaw _ _ _ _ pv _) (or (fx< cnt 0) (fx> cnt (pvec-len pv)))) (_ nil)))
            (max-sb (lim-state-bytes lim))
            (max-e (lim-entries lim))
            (max-eb (lim-entry-bytes lim))

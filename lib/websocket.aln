@@ -402,6 +402,11 @@
   (def ws-hard-max-message-bytes () -> i64
     67108864)
 
+  ;; Clamps a potentially forged WsLimits frame cap into [0, ws-hard-max-frame-bytes].
+  (def- clamp-frame-cap ((lim WsLimits)) -> i64
+    (let ((m (wslimits-max-frame-bytes lim)))
+      (cond ((fx< m 0) 0) ((fx> m 33554432) 33554432) (t m))))
+
   ;; Builds limits with every size clamped to its hard cap.
   (def ws-limits ((max-frame i64) (max-message i64) (max-fragments i64) (require-mask bool) (reject-mask bool) (rsv i64))
     -> WsLimits
@@ -575,7 +580,7 @@
                                   (cond ((fx>= hi 2147483648) -2) ((fx> hi 0) -3) ((fx< lo 65536) -1) (t lo)))))))
                     (cond
                       ((or (fx= n -1) (fx= n -2)) (values -1002 0 0 0))
-                      ((or (fx= n -3) (fx> n (wslimits-max-frame-bytes lim))) (values -1009 0 0 0))
+                      ((or (fx= n -3) (fx> n (clamp-frame-cap lim))) (values -1009 0 0 0))
                       ((fx< avail (fx+ hl n)) (values -1 0 0 (fx+ hl n)))
                       (t (let ((p (fx+ off hl))
                                (tag (fxor (fxor (fxand b0 15) (fxand b0 112))
@@ -691,7 +696,7 @@
                (t (let ((n (ext-len buf off l7)))
                     (cond
                       ((or (fx= n -1) (fx= n -2)) (values -1002 0 0 0))
-                      ((or (fx= n -3) (fx> n (wslimits-max-frame-bytes lim))) (values -1009 0 0 0))
+                      ((or (fx= n -3) (fx> n (clamp-frame-cap lim))) (values -1009 0 0 0))
                       ((fx< avail (fx+ hl n)) (values -1 0 0 (fx+ hl n)))
                       (t (let ((p (fx+ off hl))
                                (tag (fxor (fxor (fxand b0 15) (fxand b0 112))
@@ -718,7 +723,7 @@
                     (cond
                       ((fx= n -1) (WsFail 1002 "websocket: non-minimal payload length"))
                       ((fx= n -2) (WsFail 1002 "websocket: 64-bit payload length with the most significant bit set"))
-                      ((or (fx= n -3) (fx> n (wslimits-max-frame-bytes lim))) (WsFail 1009 "websocket: frame exceeds max-frame-bytes"))
+                      ((or (fx= n -3) (fx> n (clamp-frame-cap lim))) (WsFail 1009 "websocket: frame exceeds max-frame-bytes"))
                       ((fx< avail (fx+ hl n)) (WsNeedMore (fx+ hl n)))
                       (t (let ((p (fx+ off hl)))
                            (WsGot (make-wsframe (fx>= b0 128) (fxand (fxshr b0 4) 7) (fxand b0 15) masked
@@ -894,12 +899,13 @@
     (counter i64))
 
   ;; A connection: a server (masked input required) or a client whose masking keys derive from seed (supply at
-  ;; least 16 octets of OS entropy). The mask policy of lim is forced to match the role.
+  ;; least 16 octets of OS entropy). The mask policy of lim is forced to match the role and every cap is clamped.
   (def ws-conn-new ((server bool) (lim WsLimits) (seed str)) -> WsConn
-    (make-wsconn server 0 (in-empty) (make-wslimits (wslimits-max-frame-bytes lim) (wslimits-max-message-bytes lim)
-                                            (wslimits-max-fragments lim) server (not server) (wslimits-allowed-rsv lim)
-                                            (wslimits-max-reply-bytes lim))
-                 0 nil 0 0 0 seed 0))
+    (let ((sane (ws-limits-with-max-reply-bytes
+                  (ws-limits (wslimits-max-frame-bytes lim) (wslimits-max-message-bytes lim)
+                             (wslimits-max-fragments lim) server (not server) (wslimits-allowed-rsv lim))
+                  (wslimits-max-reply-bytes lim))))
+      (make-wsconn server 0 (in-empty) sane 0 nil 0 0 0 seed 0)))
 
   ;; Connection state: 0 open, 1 closing (our CLOSE sent), 2 closed.
   (def ws-conn-state ((c WsConn)) -> i64

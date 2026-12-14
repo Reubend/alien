@@ -330,6 +330,19 @@
                      (if (fx< (h2settings-max-header-list-size s) 0) -1 (imin (h2settings-max-header-list-size s) 67108864))
                      (if (fx= (h2settings-enable-connect-protocol s) 1) 1 0)))
 
+  ;; Clamps local H2Limits into safe runtime bounds so forged records cannot raise or trip spurious floods.
+  (def- limits-sane ((lim H2Limits)) -> H2Limits
+    (make-h2limits (imax 0 (imin (h2limits-max-header-block lim) 67108864))
+                   (imax 0 (imin (h2limits-max-continuations lim) 65536))
+                   (imax 0 (imin (h2limits-max-header-fields lim) 65536))
+                   (imax 0 (imin (h2limits-max-closed lim) 65536))
+                   (imax 65535 (imin (h2limits-conn-window lim) 2147483647))
+                   (h2limits-auto-window lim)
+                   (imax 1 (imin (h2limits-max-reply-bytes lim) 33554432))
+                   (imax 0 (imin (h2limits-max-resets lim) 1048576))
+                   (imax 0 (imin (h2limits-max-empty-frames lim) 1048576))
+                   (imax 1 (imin (h2limits-max-control-frames lim) 1048576))))
+
   ;; HPACK decoder limits implied by the effective local settings.
   (def- dec-limits ((s H2Settings) (lim H2Limits)) -> hp/HpackLimits
     (let ((ls (if (fx< (h2settings-max-header-list-size s) 0) 1048576 (h2settings-max-header-list-size s))))
@@ -346,12 +359,13 @@
   ;; A new connection (server t or client nil) announcing settings s, plus its first outbound bytes: the client
   ;; preface (clients only), our SETTINGS, and a connection WINDOW_UPDATE when limits ask for a larger window. The
   ;; concurrency, header list and push limits of s hold from the start (see settings-hard).
-  (def h2-conn-new ((server bool) (s0 H2Settings) (lim H2Limits)) -> (values H2Conn str)
+  (def h2-conn-new ((server bool) (s0 H2Settings) (lim0 H2Limits)) -> (values H2Conn str)
     (let* ((s (settings-sane s0))
+           (lim (limits-sane lim0))
            (proto (h2-settings-protocol))
            (acked (settings-hard proto s))
            (eff (settings-max acked s))
-           (cw (imax 65535 (imin (h2limits-conn-window lim) 2147483647)))
+           (cw (h2limits-conn-window lim))
            (dec0 (hp/hpack-decoder-new-limits (dec-limits eff lim)))
            (dec (hp/hpack-decoder-set-max-table-size dec0 (h2settings-header-table-size eff)))
            (c (make-h2conn server (if server 0 1) (in-empty) eff acked (list s) proto lim (hp/hpack-encoder-new) dec (map)

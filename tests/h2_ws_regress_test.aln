@@ -1185,6 +1185,72 @@
       (ck "packed 29-bit ETable/HTable and full-byte hash round-trip across every length branch (1,5,13,21,35,42,45)"
           (fullbyte-lens-ok base45 (list 1 5 13 21 35 42 45))))))
 
+;; Repeats s k times into sb in O(k) without intermediate string allocations.
+(def- rep-str-sb ((s str) (k i64) (sb !strbuf)) -> str
+  (if (fx<= k 0) (strbuf-to-str sb) (rep-str-sb s (fx- k 1) (strbuf-push-str! sb s))))
+
+;; Feeds frame f into c k times, returning the final connection and events from the last feed.
+(def- feed-n-h2 ((c h2/H2Conn) (f str) (k i64)) -> (values h2/H2Conn (list h2/H2Event))
+  (if (fx<= k 0)
+    (values c nil)
+    (bind ((c2 h2/H2Conn) (ev (list h2/H2Event)) (_out str)) (h2/h2-conn-feed c f)
+      (if (fx= k 1) (values c2 ev) (feed-n-h2 c2 f (fx- k 1))))))
+
+;; Copies bytes of s into a fresh u8-vec for ws-frame-parse-header-u8 forged-limit checks.
+(def- str-to-u8 ((s str) (i i64) (n i64) (dst !u8-vec)) -> u8-vec
+  (if (fx>= i n) dst (str-to-u8 s (fx+ i 1) n (u8-vec-set dst i (byte s i)))))
+
+;; Forged WsLimits and H2Limits must clamp to hard ceilings (preventing 100 MiB frame bypasses, spurious reply-flood
+;; closes on negative max-reply-bytes, and 64 MiB bytes-concat crashes on reassembly/CONTINUATION).
+(def- t-forged-limits-hardening ((tl Tally)) -> Tally
+  (let* ((bad-ws (ws/make-wslimits 1000000000 1000000000 1000000000 nil nil 255 -5))
+         (hdr100m (cat (bytes-byte 130) (bytes-byte 127)
+                       (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
+                       (bytes-byte 5) (bytes-byte 245) (bytes-byte 225) (bytes-byte 0)))
+         (hdr100m-u8 (str-to-u8 hdr100m 0 (len hdr100m) (u8-vec-make (len hdr100m) 0)))
+         (c-ws (ws/ws-conn-new nil bad-ws "0123456789abcdef"))
+         (ok-f (ws/ws-frame-encode t 0 2 "hi" ""))
+         (big16m (rep-str-sb "aaaaaaaaaaaaaaaa" 1048576 (strbuf-new 16777216)))
+         (big1m (rep-str-sb "aaaaaaaaaaaaaaaa" 65536 (strbuf-new 1048576)))
+         (bad-h2 (h2/make-h2limits 100000000 1000 256 -1 -1 t -1 -1 -1 -1)))
+    (->> tl
+      (ck "forged WsLimits clamps max-frame-bytes to 32 MiB in decode/parse-header/parse-header-u8"
+          (and (match (ws/ws-frame-decode hdr100m 0 bad-ws) ((ws/WsFail code _) (fx= code 1009)) (_ nil))
+               (bind ((st i64) (_p i64) (_n i64) (_nx i64)) (ws/ws-frame-parse-header hdr100m 0 bad-ws) (fx= st -1009))
+               (bind ((st i64) (_p i64) (_n i64) (_nx i64)) (ws/ws-frame-parse-header-u8 hdr100m-u8 0 bad-ws) (fx= st -1009))))
+      (ck "forged WsLimits negative max-reply-bytes clamps to >= 1 so zero-reply data frame succeeds"
+          (bind ((_c2 ws/WsConn) (ev (list ws/WsEvent)) (_o str)) (ws/ws-conn-feed c-ws ok-f)
+            (match ev ((cons (ws/WsBinary d) nil) (equal d "hi")) (_ nil))))
+      (ck "forged WsLimits max-message-bytes > 64 MiB fails cleanly with 1009 instead of bytes-concat crash"
+          (let* ((lim (ws/make-wslimits 33554432 100000000 100 nil t 0 33554432))
+                 (c0 (ws/ws-conn-new nil lim "0123456789abcdef"))
+                 (f0 (ws/ws-frame-encode nil 0 2 big16m ""))
+                 (fm (ws/ws-frame-encode nil 0 0 big16m ""))
+                 (fl (ws/ws-frame-encode t 0 0 big16m "")))
+            (bind ((c1 ws/WsConn) (_e1 (list ws/WsEvent)) (_o1 str)) (ws/ws-conn-feed c0 f0)
+              (bind ((c2 ws/WsConn) (_e2 (list ws/WsEvent)) (_o2 str)) (ws/ws-conn-feed c1 fm)
+                (bind ((c3 ws/WsConn) (_e3 (list ws/WsEvent)) (_o3 str)) (ws/ws-conn-feed c2 fm)
+                  (bind ((c4 ws/WsConn) (_e4 (list ws/WsEvent)) (_o4 str)) (ws/ws-conn-feed c3 fm)
+                    (bind ((_c5 ws/WsConn) (e5 (list ws/WsEvent)) (_o5 str)) (ws/ws-conn-feed c4 fl)
+                      (match e5 ((cons (ws/WsError code _) nil) (fx= code 1009)) (_ nil)))))))))
+      (ck "forged H2Limits negative max-reply-bytes clamps to >= 1 and parses client preface/SETTINGS before ACK limit"
+          (bind ((c0 h2/H2Conn) (_o0 str)) (h2/h2-conn-new t (h2/h2-settings-default) bad-h2)
+            (bind ((_c1 h2/H2Conn) (ev (list h2/H2Event)) (_o1 str))
+                  (h2/h2-conn-feed c0 (cat (h2/h2-preface) (fr/h2-encode-settings nil)))
+              (match ev ((cons (h2/EvSettings _) (cons (h2/EvConnError 11 _) nil)) t) (_ nil)))))
+      (ck "forged H2Limits max-header-block > 64 MiB fails cleanly with ENHANCE_YOUR_CALM instead of bytes-concat crash"
+          (let ((s (h2/h2settings-with-max-frame-size (h2/h2-settings-default) 1048576))
+                (lim (h2/make-h2limits 100000000 1000 256 256 65535 t 33554432 100 16 16384)))
+            (bind ((c0 h2/H2Conn) (_o0 str)) (h2/h2-conn-new t s lim)
+              (let ((hello (cat (h2/h2-preface) (fr/h2-encode-settings nil)))
+                    (h0 (fr/h2-encode-headers 1 big1m t nil -1 16 nil))
+                    (cm (fr/h2-encode-continuation 1 big1m nil))
+                    (cl (fr/h2-encode-continuation 1 big1m t)))
+                (bind ((c1 h2/H2Conn) (_e1 (list h2/H2Event)) (_o1 str)) (h2/h2-conn-feed c0 (cat hello h0))
+                  (bind ((c2 h2/H2Conn) (_e2 (list h2/H2Event))) (feed-n-h2 c1 cm 63)
+                    (bind ((_c3 h2/H2Conn) (e3 (list h2/H2Event)) (_o3 str)) (h2/h2-conn-feed c2 cl)
+                      (match e3 ((cons (h2/EvConnError 11 _) nil) t) (_ nil))))))))))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -1208,7 +1274,8 @@
               (t-h2-span-and-into)
               (t-hpack-huff-and-ws-edge)
               (t-ws-u8-hardening)
-              (t-hpack-fastpath-edge))))
+              (t-hpack-fastpath-edge)
+              (t-forged-limits-hardening))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "h2_ws_regress_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"
