@@ -1330,9 +1330,9 @@ func xcaSimdOpErr(_ op: Any?, _ ins: [Any]) -> String? {
         switch op {
         case "v-movi0":
             return (al == 2 && xcaRegOkP(a1))
-        case "fmov-dd", "fmov-ss", "fmov-dx", "fmov-sx", "fmov-xd", "fmov-xs", "scvtf-dx", "fcvtzs-xd", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fsqrt-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "fcmp-d", "fcmp-s", "cnt-8b", "addv-8b", "v-mov", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-sxtl", "v-addp-d", "v-faddp-d", "v-rev32", "v-sha1h", "v-sha1su1", "v-sha256su0":
+        case "fmov-dd", "fmov-ss", "fmov-dx", "fmov-sx", "fmov-xd", "fmov-xs", "scvtf-dx", "fcvtzs-xd", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fsqrt-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "fcmp-d", "fcmp-s", "cnt-8b", "addv-8b", "v-mov", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-sxtl", "v-addp-d", "v-faddp-d", "v-rev32", "v-sha1h", "v-sha1su1", "v-sha256su0", "v-saddlp-s4":
             return (al == 3 && xcaRegOkP(a1) && xcaRegOkP(a2))
-        case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha256h", "v-sha256h2", "v-sha256su1", "v-sdot-s4":
+        case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha256h", "v-sha256h2", "v-sha256su1", "v-sdot-s4", "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-zip1-d":
             return (al == 4 && xcaRegOkP(a1) && xcaRegOkP(a2) && xcaRegOkP(a3))
         case "fmadd-d", "fmsub-d", "fmadd-s", "fmsub-s":
             return (al == 5 && xcaRegOkP(a1) && xcaRegOkP(a2) && xcaRegOkP(a3) && xcaRegOkP(a4))
@@ -1401,7 +1401,7 @@ func xcaSimdSrcs(_ ins: [Any]) -> [Any] {
         return [xcaV(nth(1, ins)), xcaV(nth(2, ins)), xcaV(nth(3, ins))]
     case "v-sha1su1", "v-sha256su0", "v-fcvtn2-h":
         return [xcaV(nth(1, ins)), xcaV(nth(2, ins))]
-    case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s":
+    case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-zip1-d":
         return [xcaV(nth(2, ins)), xcaV(nth(3, ins))]
     case "fmadd-d", "fmsub-d", "fmadd-s", "fmsub-s":
         return [xcaV(nth(2, ins)), xcaV(nth(3, ins)), xcaV(nth(4, ins))]
@@ -1967,7 +1967,7 @@ func xcaSimdOpP(_ op: Any?) -> Bool {
     return (xcaFloatOpP(op) ||
         ({
             switch op {
-            case "fmov-dd", "fmov-dx", "fmov-xd", "fmov-ss", "fmov-sx", "fmov-xs", "cnt-8b", "addv-8b", "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-mov", "v-sxtl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-addp-d", "v-dup-gpr", "v-dup-elt", "v-dup-s", "v-dup-d", "v-movi0", "v-umov-b", "v-umov-h", "v-umov-s", "v-umov-d", "v-smov-b", "v-smov-h", "v-smov-s", "v-rev32", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha1h", "v-sha1su1", "v-sha256h", "v-sha256h2", "v-sha256su0", "v-sha256su1", "v-sdot-s4":
+            case "fmov-dd", "fmov-dx", "fmov-xd", "fmov-ss", "fmov-sx", "fmov-xs", "cnt-8b", "addv-8b", "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-mov", "v-sxtl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-addp-d", "v-dup-gpr", "v-dup-elt", "v-dup-s", "v-dup-d", "v-movi0", "v-umov-b", "v-umov-h", "v-umov-s", "v-umov-d", "v-smov-b", "v-smov-h", "v-smov-s", "v-rev32", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha1h", "v-sha1su1", "v-sha256h", "v-sha256h2", "v-sha256su0", "v-sha256su1", "v-sdot-s4", "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-saddlp-s4", "v-zip1-d":
                 return true
             default:
                 return nil

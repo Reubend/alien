@@ -1724,10 +1724,10 @@ fun xcaSimdOpErr(op: Any?, ins: List<Any?>): String? {
             "v-movi0" -> {
                 (al == 2L && xcaRegOkP(a1))
             }
-            "fmov-dd", "fmov-ss", "fmov-dx", "fmov-sx", "fmov-xd", "fmov-xs", "scvtf-dx", "fcvtzs-xd", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fsqrt-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "fcmp-d", "fcmp-s", "cnt-8b", "addv-8b", "v-mov", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-sxtl", "v-addp-d", "v-faddp-d", "v-rev32", "v-sha1h", "v-sha1su1", "v-sha256su0" -> {
+            "fmov-dd", "fmov-ss", "fmov-dx", "fmov-sx", "fmov-xd", "fmov-xs", "scvtf-dx", "fcvtzs-xd", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fsqrt-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "fcmp-d", "fcmp-s", "cnt-8b", "addv-8b", "v-mov", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-sxtl", "v-addp-d", "v-faddp-d", "v-rev32", "v-sha1h", "v-sha1su1", "v-sha256su0", "v-saddlp-s4" -> {
                 (al == 3L && xcaRegOkP(a1) && xcaRegOkP(a2))
             }
-            "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha256h", "v-sha256h2", "v-sha256su1", "v-sdot-s4" -> {
+            "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha256h", "v-sha256h2", "v-sha256su1", "v-sdot-s4", "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-zip1-d" -> {
                 (al == 4L && xcaRegOkP(a1) && xcaRegOkP(a2) && xcaRegOkP(a3))
             }
             "fmadd-d", "fmsub-d", "fmadd-s", "fmsub-s" -> {
@@ -1817,7 +1817,7 @@ fun xcaSimdSrcs(ins: List<Any?>): List<Any?> {
         "v-sha1su1", "v-sha256su0", "v-fcvtn2-h" -> {
             return listOf(xcaV(nth(1L, ins)), xcaV(nth(2L, ins)))
         }
-        "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s" -> {
+        "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-zip1-d" -> {
             return listOf(xcaV(nth(2L, ins)), xcaV(nth(3L, ins)))
         }
         "fmadd-d", "fmsub-d", "fmadd-s", "fmsub-s" -> {
@@ -2632,7 +2632,7 @@ fun xcaSimdOpP(op: Any?): Boolean {
     return (xcaFloatOpP(op) ||
         (run {
             when (op) {
-                "fmov-dd", "fmov-dx", "fmov-xd", "fmov-ss", "fmov-sx", "fmov-xs", "cnt-8b", "addv-8b", "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-mov", "v-sxtl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-addp-d", "v-dup-gpr", "v-dup-elt", "v-dup-s", "v-dup-d", "v-movi0", "v-umov-b", "v-umov-h", "v-umov-s", "v-umov-d", "v-smov-b", "v-smov-h", "v-smov-s", "v-rev32", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha1h", "v-sha1su1", "v-sha256h", "v-sha256h2", "v-sha256su0", "v-sha256su1", "v-sdot-s4" -> {
+                "fmov-dd", "fmov-dx", "fmov-xd", "fmov-ss", "fmov-sx", "fmov-xs", "cnt-8b", "addv-8b", "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-mov", "v-sxtl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-addp-d", "v-dup-gpr", "v-dup-elt", "v-dup-s", "v-dup-d", "v-movi0", "v-umov-b", "v-umov-h", "v-umov-s", "v-umov-d", "v-smov-b", "v-smov-h", "v-smov-s", "v-rev32", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha1h", "v-sha1su1", "v-sha256h", "v-sha256h2", "v-sha256su0", "v-sha256su1", "v-sdot-s4", "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-saddlp-s4", "v-zip1-d" -> {
                     true
                 }
                 else -> {

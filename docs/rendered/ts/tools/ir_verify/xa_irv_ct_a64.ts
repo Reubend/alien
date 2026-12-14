@@ -1545,6 +1545,7 @@ export function xcaSimdOpErr(op: unknown, ins: readonly unknown[]): string | nul
       case sym("v-sha1h"):
       case sym("v-sha1su1"):
       case sym("v-sha256su0"):
+      case sym("v-saddlp-s4"):
       {
         return ((al === 3n) ? (al_truthy(xcaRegOkP(a1)) ? xcaRegOkP(a2) : null) : null);
       }
@@ -1564,6 +1565,12 @@ export function xcaSimdOpErr(op: unknown, ins: readonly unknown[]): string | nul
       case sym("v-sha256h2"):
       case sym("v-sha256su1"):
       case sym("v-sdot-s4"):
+      case sym("v-smull-h8"):
+      case sym("v-smull2-h8"):
+      case sym("v-smull-s4"):
+      case sym("v-smull2-s4"):
+      case sym("v-addp-s4"):
+      case sym("v-zip1-d"):
       {
         return (
           (al === 4n)
@@ -1815,6 +1822,12 @@ export function xcaSimdSrcs(ins: readonly unknown[]): readonly unknown[] {
     case sym("fsub-s"):
     case sym("fmul-s"):
     case sym("fdiv-s"):
+    case sym("v-smull-h8"):
+    case sym("v-smull2-h8"):
+    case sym("v-smull-s4"):
+    case sym("v-smull2-s4"):
+    case sym("v-addp-s4"):
+    case sym("v-zip1-d"):
     {
       return [xcaV(nth(2n, ins)), xcaV(nth(3n, ins))];
     }
@@ -2750,6 +2763,13 @@ export function xcaSimdOpP(op: unknown): boolean {
         case sym("v-sha256su0"):
         case sym("v-sha256su1"):
         case sym("v-sdot-s4"):
+        case sym("v-smull-h8"):
+        case sym("v-smull2-h8"):
+        case sym("v-smull-s4"):
+        case sym("v-smull2-s4"):
+        case sym("v-addp-s4"):
+        case sym("v-saddlp-s4"):
+        case sym("v-zip1-d"):
         {
           return true;
         }
