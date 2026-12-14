@@ -1570,12 +1570,13 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/embedded-wasm-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/embedded-wasm-light.svg"><img src="assets/bench/embedded-wasm-light.svg" alt="Embedded Wasm32 MCU Benchmarks" width="49%"></picture>
 </p>
 
-- **Native Unboxed 64-Bit Wrapping `u64` ALU (`-O2 --verify-ir` vs GCC 15.2.1 / Clang 23.1.3 `-O3 -march=x86-64-v3`, 11 interleaved pinned-core trials on AMD EPYC Genoa, exact checksum parity; [`results.json`](../bench/u64/results.json), [Design](ALIEN-U64-DESIGN.md)):**
-  - `SplitMix64` (100M iters): **#1** at **51.27 ms** median (`0.081 ms` IQR, unimodal; **40.51x** vs pre-`u64`, **1.28x** faster than GCC `65.42 ms` and **1.13x** faster than Clang `57.91 ms`).
-  - Two-accumulator `pair` loop (20M iters): **#1** at **2.24 ms** (`0.052 ms` IQR; **1.55x** faster than GCC `3.46 ms` and **1.08x** faster than Clang `2.41 ms`).
-  - `TwangMix64` (100M iters): **#1** at **484.33 ms** (`0.384 ms` IQR; **3.54x** vs pre-`u64`, **1.21x** faster than GCC `587.88 ms` and **1.14x** faster than Clang `553.26 ms`).
-  - `128-bit mul-accumulate` (100M iters): **#1** at **69.34 ms** (`0.152 ms` IQR; **23.30x** vs pre-`u64`, **1.19x** faster than GCC `82.68 ms` and **1.03x** faster than Clang `71.73 ms`).
-  - `xxHash64` (64 MiB): built-in `bytes-xxh64` (**5.91 ms**) beats GCC (`5.97 ms`, **1.1%**) and Clang (`5.99 ms`, **1.4%**), while pure-Alien runs **5.99 ms** (**29.50x** vs pre-`u64`, within `0.3%` of GCC and `0.1%` of Clang); `MurmurHash64A` runs **12.00 ms** (**15.71x** vs pre-`u64`, within `2.5%` of GCC `11.71 ms` and `2.1%` of Clang `11.75 ms`).
+- **Native Unboxed 64-Bit Wrapping `u64` ALU (`-O2 --verify-ir` vs GCC 15.2.1 / Clang 23.1.3 `-O3 -march=x86-64-v3`, 11 interleaved pinned-core trials on AMD EPYC Genoa, exact checksum parity, beats GCC 6/6 and Clang 5/6 + `0.4%` tie; [`results.json`](../bench/u64/results.json), [Design](ALIEN-U64-DESIGN.md)):**
+  - `xxHash64` (64 MiB): **#1** at **4.70 ms** (`0.143 ms` IQR; **37.8x** vs pre-`u64`, **1.27x** faster than GCC `5.99 ms` and **1.29x** faster than Clang `6.04 ms` via CPUID-gated EVEX `vpmullq`/`vprolq`).
+  - `SplitMix64` (100M iters): **#1** at **51.52 ms** (`1.236 ms` IQR; **40.7x** vs pre-`u64`, **1.27x** GCC `65.57 ms`, **1.12x** Clang `57.94 ms`).
+  - Two-accumulator `pair` loop (20M iters): **#1** at **2.27 ms** (`0.101 ms` IQR; **1.52x** GCC `3.45 ms`, **1.09x** Clang `2.48 ms`).
+  - `TwangMix64` (100M iters): **#1** at **486.44 ms** (`4.415 ms` IQR; **3.54x** vs pre-`u64`, **1.22x** GCC `593.44 ms`, **1.14x** Clang `555.45 ms`).
+  - `128-bit mul-accumulate` (100M iters): **#1** at **69.16 ms** (`1.001 ms` IQR; **23.5x** vs pre-`u64`, **1.20x** GCC `83.02 ms`, **1.04x** Clang `72.06 ms`).
+  - `MurmurHash64A` (64 MiB): **11.77 ms** (`0.099 ms` IQR; **17.1x** vs pre-`u64`, beats GCC `11.80 ms` and within `0.4%` of Clang `11.73 ms`).
 
 Interleaved harnesses compare two compiler builds, or Alien against other languages, on focused workloads; each benchmark prints a checksum, digest prefix or certified answer so the results can be compared:
 
