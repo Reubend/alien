@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 105 fns, 23 structs | 80 effectful]
+// [Alien pure view (cpp) | 109 fns, 23 structs | 81 effectful]
 // effects: spawn=9
 
 #include <any>
@@ -793,7 +793,7 @@ struct WsPendingDowns {
   return WsPendingDowns{std::move(conns), std::move(writers), std::move(readers)};
 }
 
-/// Result of reading one raw WebSocket frame from the buffered TCP stream.
+/// Result of reading one raw WebSocket frame from the buffered TCP stream at cursor (next-buf, next-off).
 struct WsFrameOk {
   bool fin;
   int64_t rsv;
@@ -801,16 +801,19 @@ struct WsFrameOk {
   bool masked;
   std::string payload;
   std::string next_buf;
+  int64_t next_off;
 };
 
 struct WsFrameProtoErr {
   int64_t code;
   std::string detail;
   std::string next_buf;
+  int64_t next_off;
 };
 
 struct WsFrameTimeout {
   std::string partial_buf;
+  int64_t partial_off;
 };
 
 struct WsFrameEof {};
@@ -865,17 +868,18 @@ struct WsPongWin {
   return WsPongWin{std::move(out), std::move(pend)};
 }
 
-/// Outcome of one ws-read-message-loop invocation: decoded message, leftover buf, fragment state, pong window, and terminal flag.
+/// Outcome of one ws-read-message-loop invocation: decoded message, leftover cursor, fragment state, pong window, and terminal flag.
 struct WsReadStep {
   std::optional<WsMessage> msg;
   std::string next_buf;
+  int64_t next_off;
   WsFragState frag;
   WsPongWin pong;
   bool terminal;
 };
 
-[[nodiscard]] inline WsReadStep make_wsreadstep(std::optional<WsMessage> msg, std::string next_buf, WsFragState frag, WsPongWin pong, bool terminal) {
-  return WsReadStep{std::move(msg), std::move(next_buf), std::move(frag), std::move(pong), std::move(terminal)};
+[[nodiscard]] inline WsReadStep make_wsreadstep(std::optional<WsMessage> msg, std::string next_buf, int64_t next_off, WsFragState frag, WsPongWin pong, bool terminal) {
+  return WsReadStep{std::move(msg), std::move(next_buf), std::move(next_off), std::move(frag), std::move(pong), std::move(terminal)};
 }
 
 /// Result of reading an HTTP Upgrade header block from a TLS stream; both carry the latest TLS state.
@@ -964,7 +968,7 @@ struct WsPongWin;
 struct WsReadStep;
 struct WssRd;
 struct WssRdOut;
-[[nodiscard]] WsHdrReadRes read_http_hdr_loop(int64_t fd, std::string buf, int64_t max_bytes, int64_t deadline_ns, int64_t scan_from);
+[[nodiscard]] std::string ws_join_chunks(std::vector<std::string> chunks);
 [[nodiscard]] int64_t wss_ms_left(int64_t deadline_ns);
 [[nodiscard]] int64_t wss_deadline(int64_t timeout_ms);
 [[nodiscard]] WssParse wss_parse_frame(std::string buf, int64_t off, bool is_client, int64_t max_frame_bytes);
@@ -994,12 +998,15 @@ struct WssRdOut;
   return wire::acr_ws_rand_bytes(n);
 }
 
-/// Read HTTP headers until "\r\n\r\n" (bounded by max-bytes and one deadline of timeout-ms across all reads,
-/// like the WSS handshake, so a 1-byte trickle cannot hold the handshake open), returning WsHdrReadRes.
+/// Return the last n bytes of s (or all of s when shorter) for O(N) delimiter overlap probing.
 // local
-// effects: !io
-[[nodiscard]] WsHdrReadRes read_http_hdr_block(int64_t fd, std::string buf, int64_t max_bytes, int64_t timeout_ms, int64_t scan_from) {
-  return read_http_hdr_loop(fd, buf, max_bytes, wss_deadline(timeout_ms), scan_from);
+[[nodiscard]] std::string ws_tail(std::string s, int64_t n) {
+  const auto m = al_len(s);
+  if (m <= n) {
+    return s;
+  } else {
+    return al_sub(s, al_fx_sub(m, n), m);
+  }
 }
 
 /// Timeout for the next header read: -1 (wait forever) for the infinite deadline -1, 0 once it expired.
@@ -1013,49 +1020,81 @@ struct WssRdOut;
   }
 }
 
-/// Header-read loop behind read-http-hdr-block; every read waits at most until deadline-ns.
+/// Split a completed HTTP Upgrade header buffer at "\r\n\r\n" offset idx, failing closed above max-bytes.
+// local
+[[nodiscard]] WsHdrReadRes ws_hdr_split(std::string full, int64_t idx, int64_t max_bytes) {
+  if (idx > max_bytes) {
+    return WsHdrErr{al_sym("too-large"), "header too large"};
+  } else {
+    const auto after = al_fx_add(idx, int64_t{4});
+    const auto flen = al_len(full);
+    return WsHdrOk{al_sub(full, int64_t{0}, idx), ((after == flen) ? al_str("") : al_str(al_sub(full, after, flen)))};
+  }
+}
+
+/// O(N) gather loop behind read-http-hdr-block: accumulates chunks in parts and probes only (tail + chunk)
+/// for "\r\n\r\n" under one monotonic deadline-ns (prevents quadratic copying on 1-byte TCP trickles).
 // local
 // effects: !io
-[[nodiscard]] WsHdrReadRes read_http_hdr_loop(int64_t fd, std::string buf, int64_t max_bytes, int64_t deadline_ns, int64_t scan_from) {
-  const auto blen = al_len(buf);
+[[nodiscard]] WsHdrReadRes read_http_hdr_gather(int64_t fd, std::vector<std::string> parts, int64_t total, std::string tail, int64_t max_bytes, int64_t deadline_ns) {
   const auto ms = ws_hdr_ms_left(deadline_ns);
-  if (blen == int64_t{0}) {
-    const auto want = al_if((max_bytes < int64_t{4096}), [&]() { return al_fx_add(max_bytes, int64_t{4}); }, [&]() { return int64_t{4096}; });
-    const auto chunk = al_if((ms == int64_t{0}), [&]() { return nullptr; }, [&]() { return net::acr_tcp_read_opt(fd, want, ms); });
+  if (total >= al_fx_add(max_bytes, int64_t{4})) {
+    return WsHdrErr{al_sym("too-large"), "header too large"};
+  } else if (ms == int64_t{0}) {
+    return WsHdrErr{al_sym("timeout"), "header read timeout"};
+  } else {
+    const auto rem = al_fx_sub(al_fx_add(max_bytes, int64_t{4}), total);
+    const auto want = al_if((rem < int64_t{4096}), [&]() { return rem; }, [&]() { return int64_t{4096}; });
+    const auto chunk = net::acr_tcp_read_opt(fd, want, ms);
     if (al_is_null(chunk)) {
       return WsHdrErr{al_sym("timeout"), "header read timeout"};
     } else if (al_len(chunk) == int64_t{0}) {
-      return WsHdrErr{al_sym("eof"), "unexpected eof"};
+      return WsHdrErr{al_sym("eof"), ((total == int64_t{0}) ? al_str("unexpected eof") : al_str("unexpected eof in headers"))};
     } else {
-      return read_http_hdr_loop(fd, chunk, max_bytes, deadline_ns, int64_t{0});
+      const auto probe = al_if((al_len(tail) == int64_t{0}), [&]() { return chunk; }, [&]() { return al_cat(tail, chunk); });
+      const auto k = al_string_find(probe, "\r\n\r\n", int64_t{0});
+      const auto next_parts = al_cons(chunk, parts);
+      const auto next_total = al_fx_add(total, al_len(chunk));
+      if (k >= int64_t{0}) {
+        return ws_hdr_split(
+          ws_join_chunks(next_parts),
+          al_fx_add(al_fx_sub(total, al_len(tail)), k),
+          max_bytes
+        );
+      } else {
+        return read_http_hdr_gather(
+          fd,
+          next_parts,
+          next_total,
+          ws_tail(probe, int64_t{3}),
+          max_bytes,
+          deadline_ns
+        );
+      }
     }
+  }
+}
+
+/// Read HTTP headers until "\r\n\r\n" (bounded by max-bytes and one deadline of timeout-ms across all reads,
+/// like the WSS handshake, so a 1-byte trickle cannot hold the handshake open or cause O(N^2) copying).
+// local
+// effects: !io
+[[nodiscard]] WsHdrReadRes read_http_hdr_block(int64_t fd, std::string buf, int64_t max_bytes, int64_t timeout_ms, int64_t scan_from) {
+  const auto blen = al_len(buf);
+  const auto idx = ((blen == int64_t{0}) ? int64_t{-1} : al_string_find(buf, "\r\n\r\n", scan_from));
+  if (idx >= int64_t{0}) {
+    return ws_hdr_split(buf, idx, max_bytes);
+  } else if (blen >= al_fx_add(max_bytes, int64_t{4})) {
+    return WsHdrErr{al_sym("too-large"), "header too large"};
   } else {
-    const auto idx = al_string_find(buf, "\r\n\r\n", scan_from);
-    if (idx >= int64_t{0}) {
-      if (idx > max_bytes) {
-        return WsHdrErr{al_sym("too-large"), "header too large"};
-      } else {
-        const auto after = al_fx_add(idx, int64_t{4});
-        return WsHdrOk{al_sub(buf, int64_t{0}, idx), ((after == blen) ? al_str("") : al_str(al_sub(buf, after, blen)))};
-      }
-    } else if (blen >= al_fx_add(max_bytes, int64_t{4})) {
-      return WsHdrErr{al_sym("too-large"), "header too large"};
-    } else if (ms == int64_t{0}) {
-      return WsHdrErr{al_sym("timeout"), "header read timeout"};
-    } else {
-      const auto rem = al_fx_sub(al_fx_add(max_bytes, int64_t{4}), blen);
-      const auto want = al_if((rem < int64_t{4096}), [&]() { return rem; }, [&]() { return int64_t{4096}; });
-      const auto chunk = net::acr_tcp_read_opt(fd, want, ms);
-      if (al_is_null(chunk)) {
-        return WsHdrErr{al_sym("timeout"), "header read timeout"};
-      } else if (al_len(chunk) == int64_t{0}) {
-        return WsHdrErr{al_sym("eof"), "unexpected eof in headers"};
-      } else {
-        const auto next_buf = al_cat(buf, chunk);
-        const auto next_scan = al_if((blen > int64_t{3}), [&]() { return al_fx_sub(blen, int64_t{3}); }, [&]() { return int64_t{0}; });
-        return read_http_hdr_loop(fd, next_buf, max_bytes, deadline_ns, next_scan);
-      }
-    }
+    return read_http_hdr_gather(
+      fd,
+      al_if((blen == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(buf); }),
+      blen,
+      ws_tail(buf, int64_t{3}),
+      max_bytes,
+      wss_deadline(timeout_ms)
+    );
   }
 }
 
@@ -1201,43 +1240,49 @@ struct WssRdOut;
   return ((!al_is_null(nw)) && (nw == al_len(data)));
 }
 
-/// Read and validate one RFC 6455 frame from fd + buf using the shared wss-parse-frame parser.
-/// Enforces RSV==0, valid opcodes, control frame <=125 & FIN==1, client/server masking rules,
-/// minimal length encoding, 64-bit MSB==0, and max-frame-bytes; preserves partial bytes on timeout.
+/// Read and validate one RFC 6455 frame from fd + buf[off..) in O(wire) time using wss-parse-frame:
+/// advances off in place without copying the unread remainder, compacting only when more bytes are needed.
 // local
 // effects: !io
-[[nodiscard]] WsFrameRes read_one_frame(int64_t fd, std::string buf, bool is_client, int64_t max_frame_bytes, int64_t deadline_ns) {
-  const auto xar_m = wss_parse_frame(buf, int64_t{0}, is_client, max_frame_bytes);
+[[nodiscard]] WsFrameRes read_one_frame(int64_t fd, std::string buf, int64_t off, bool is_client, int64_t max_frame_bytes, int64_t deadline_ns) {
+  const auto xar_m = wss_parse_frame(buf, off, is_client, max_frame_bytes);
   if (const auto* xar_v = al_get_if<WssParseFrame>(xar_m)) {
     const auto fin = xar_v->fin;
     const auto opcode = xar_v->opcode;
     const auto payload = xar_v->payload;
     const auto used = xar_v->used;
+    const auto off1 = al_fx_add(off, used);
     const auto blen = al_len(buf);
-    return WsFrameOk{al_truthy(fin), int64_t{0}, opcode, false, payload, ((used == blen) ? al_str("") : al_str(al_sub(buf, used, blen)))};
+    if (off1 == blen) {
+      return WsFrameOk{al_truthy(fin), int64_t{0}, opcode, false, payload, "", int64_t{0}};
+    } else {
+      return WsFrameOk{al_truthy(fin), int64_t{0}, opcode, false, payload, buf, off1};
+    }
   }
   if (const auto* xar_v = al_get_if<WssParseErr>(xar_m)) {
     const auto code = xar_v->code;
     const auto detail = xar_v->detail;
-    return WsFrameProtoErr{code, detail, buf};
+    return WsFrameProtoErr{code, detail, buf, off};
   }
   if (const auto* xar_v = al_get_if<WssParseNeed>(xar_m)) {
     const auto need = xar_v->need;
     const auto blen = al_len(buf);
+    const auto rest = al_if((off == int64_t{0}), [&]() { return buf; }, [&]() { return al_sub(buf, off, blen); });
+    const auto rlen = al_len(rest);
     const auto xar_m_2 = read_at_least_more(
       fd,
       need,
-      blen,
+      rlen,
       deadline_ns,
-      al_if((blen == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(buf); })
+      al_if((rlen == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(rest); })
     );
     if (const auto* xar_v_2 = al_get_if<WsExactOk>(xar_m_2)) {
       const auto buf1 = xar_v_2->data;
-      return read_one_frame(fd, buf1, is_client, max_frame_bytes, deadline_ns);
+      return read_one_frame(fd, buf1, int64_t{0}, is_client, max_frame_bytes, deadline_ns);
     }
     if (const auto* xar_v_2 = al_get_if<WsExactTimeout>(xar_m_2)) {
       const auto partial = xar_v_2->partial_buf;
-      return WsFrameTimeout{partial};
+      return WsFrameTimeout{partial, int64_t{0}};
     }
     if (const auto* xar_v_2 = al_get_if<WsExactErr>(xar_m_2)) {
       (void)xar_v_2;
@@ -1421,31 +1466,34 @@ template <typename M = AlVal>
 /// Read one complete WebSocket message (handling fragmentation, credit-bounded auto-Pong on Ping, and
 /// Close reply) under one shared monotonic deadline-ns (-1 = infinite, -2 = non-blocking poll, >= 0 = ns)
 /// so Ping floods or Slowloris frames cannot stretch a receive past its timeout while preserving partial
-/// bytes, fragment state, and in-flight Pong state across timeouts.
+/// cursor, fragment state, and in-flight Pong state across timeouts.
 // local
 // effects: (!io !actors)
-[[nodiscard]] WsReadStep ws_read_message_loop(int64_t fd, std::string buf, bool is_client, int64_t max_frame_bytes, int64_t deadline_ns, AlPid<WsWriterCmd> writer, WsFragState frag, WsPongWin pong) {
+[[nodiscard]] WsReadStep ws_read_message_loop(int64_t fd, std::string buf, int64_t off, bool is_client, int64_t max_frame_bytes, int64_t deadline_ns, AlPid<WsWriterCmd> writer, WsFragState frag, WsPongWin pong) {
   const auto frag_op = frag.op;
   const auto frag_len = frag.total_len;
   const auto frag_parts = frag.parts;
   const auto frag_count = frag.count;
-  const auto xar_m = read_one_frame(fd, buf, is_client, max_frame_bytes, deadline_ns);
+  const auto xar_m = read_one_frame(fd, buf, off, is_client, max_frame_bytes, deadline_ns);
   if (const auto* xar_v = al_get_if<WsFrameTimeout>(xar_m)) {
     const auto partial_buf = xar_v->partial_buf;
-    return make_wsreadstep(nullptr, partial_buf, frag, pong, nullptr);
+    const auto partial_off = xar_v->partial_off;
+    return make_wsreadstep(nullptr, partial_buf, partial_off, frag, pong, nullptr);
   }
   if (const auto* xar_v = al_get_if<WsFrameEof>(xar_m)) {
     (void)xar_v;
-    return make_wsreadstep(nullptr, "", ws_empty_frag(), ws_empty_pong(), true);
+    return make_wsreadstep(nullptr, "", int64_t{0}, ws_empty_frag(), ws_empty_pong(), true);
   }
   if (const auto* xar_v = al_get_if<WsFrameProtoErr>(xar_m)) {
     const auto code = xar_v->code;
     const auto detail = xar_v->detail;
     const auto buf1 = xar_v->next_buf;
+    const auto off1 = xar_v->next_off;
     (void)(wss_post_close(writer, code, detail, false));
     return make_wsreadstep(
       make_wsmessage(al_sym("error"), detail, code),
       buf1,
+      off1,
       ws_empty_frag(),
       ws_empty_pong(),
       true
@@ -1458,14 +1506,16 @@ template <typename M = AlVal>
     [[maybe_unused]] const auto _masked = xar_v->masked;
     const auto payload = xar_v->payload;
     const auto buf1 = xar_v->next_buf;
+    const auto off1 = xar_v->next_off;
     if (opcode == int64_t{9}) {
       const auto pong1 = ws_queue_pong(pong, writer, payload);
       if (ws_deadline_expired_p(deadline_ns)) {
-        return make_wsreadstep(nullptr, buf1, frag, pong1, nullptr);
+        return make_wsreadstep(nullptr, buf1, off1, frag, pong1, nullptr);
       } else {
         return ws_read_message_loop(
           fd,
           buf1,
+          off1,
           is_client,
           max_frame_bytes,
           deadline_ns,
@@ -1477,11 +1527,12 @@ template <typename M = AlVal>
     } else if (opcode == int64_t{10}) {
       if (frag_op > int64_t{0}) {
         if (ws_deadline_expired_p(deadline_ns)) {
-          return make_wsreadstep(nullptr, buf1, frag, pong, nullptr);
+          return make_wsreadstep(nullptr, buf1, off1, frag, pong, nullptr);
         } else {
           return ws_read_message_loop(
             fd,
             buf1,
+            off1,
             is_client,
             max_frame_bytes,
             deadline_ns,
@@ -1494,6 +1545,7 @@ template <typename M = AlVal>
         return make_wsreadstep(
           make_wsmessage(al_sym("pong"), payload, int64_t{0}),
           buf1,
+          off1,
           ws_empty_frag(),
           pong,
           nullptr
@@ -1506,6 +1558,7 @@ template <typename M = AlVal>
         return make_wsreadstep(
           make_wsmessage(al_sym("close"), "", int64_t{1005}),
           buf1,
+          off1,
           ws_empty_frag(),
           ws_empty_pong(),
           true
@@ -1515,6 +1568,7 @@ template <typename M = AlVal>
         return make_wsreadstep(
           make_wsmessage(al_sym("error"), "invalid close payload length", int64_t{1002}),
           buf1,
+          off1,
           ws_empty_frag(),
           ws_empty_pong(),
           true
@@ -1527,6 +1581,7 @@ template <typename M = AlVal>
           return make_wsreadstep(
             make_wsmessage(al_sym("error"), "invalid close status code", int64_t{1002}),
             buf1,
+            off1,
             ws_empty_frag(),
             ws_empty_pong(),
             true
@@ -1536,6 +1591,7 @@ template <typename M = AlVal>
           return make_wsreadstep(
             make_wsmessage(al_sym("error"), "invalid UTF-8 in close reason", int64_t{1007}),
             buf1,
+            off1,
             ws_empty_frag(),
             ws_empty_pong(),
             true
@@ -1545,6 +1601,7 @@ template <typename M = AlVal>
           return make_wsreadstep(
             make_wsmessage(al_sym("close"), reason, code),
             buf1,
+            off1,
             ws_empty_frag(),
             ws_empty_pong(),
             true
@@ -1557,6 +1614,7 @@ template <typename M = AlVal>
         return make_wsreadstep(
           make_wsmessage(al_sym("error"), "unexpected continuation frame", int64_t{1002}),
           buf1,
+          off1,
           ws_empty_frag(),
           ws_empty_pong(),
           true
@@ -1575,6 +1633,7 @@ template <typename M = AlVal>
             int64_t{1009}
           ),
           buf1,
+          off1,
           ws_empty_frag(),
           ws_empty_pong(),
           true
@@ -1584,6 +1643,7 @@ template <typename M = AlVal>
         return make_wsreadstep(
           make_wsmessage(al_sym("error"), "fragmented message has too many frames", int64_t{1009}),
           buf1,
+          off1,
           ws_empty_frag(),
           ws_empty_pong(),
           true
@@ -1603,6 +1663,7 @@ template <typename M = AlVal>
             return make_wsreadstep(
               make_wsmessage(al_sym("error"), "invalid UTF-8 in text message", int64_t{1007}),
               buf1,
+              off1,
               ws_empty_frag(),
               ws_empty_pong(),
               true
@@ -1612,17 +1673,19 @@ template <typename M = AlVal>
             return make_wsreadstep(
               make_wsmessage(kind, full, int64_t{0}),
               buf1,
+              off1,
               ws_empty_frag(),
               pong,
               nullptr
             );
           }
         } else if (ws_deadline_expired_p(deadline_ns)) {
-          return make_wsreadstep(nullptr, buf1, frag1, pong, nullptr);
+          return make_wsreadstep(nullptr, buf1, off1, frag1, pong, nullptr);
         } else {
           return ws_read_message_loop(
             fd,
             buf1,
+            off1,
             is_client,
             max_frame_bytes,
             deadline_ns,
@@ -1647,6 +1710,7 @@ template <typename M = AlVal>
             int64_t{1002}
           ),
           buf1,
+          off1,
           ws_empty_frag(),
           ws_empty_pong(),
           true
@@ -1657,6 +1721,7 @@ template <typename M = AlVal>
           return make_wsreadstep(
             make_wsmessage(al_sym("error"), "invalid UTF-8 in text frame", int64_t{1007}),
             buf1,
+            off1,
             ws_empty_frag(),
             ws_empty_pong(),
             true
@@ -1666,6 +1731,7 @@ template <typename M = AlVal>
           return make_wsreadstep(
             make_wsmessage(kind, payload, int64_t{0}),
             buf1,
+            off1,
             ws_empty_frag(),
             pong,
             nullptr
@@ -1679,11 +1745,12 @@ template <typename M = AlVal>
           int64_t{1}
         );
         if (ws_deadline_expired_p(deadline_ns)) {
-          return make_wsreadstep(nullptr, buf1, frag1, pong, nullptr);
+          return make_wsreadstep(nullptr, buf1, off1, frag1, pong, nullptr);
         } else {
           return ws_read_message_loop(
             fd,
             buf1,
+            off1,
             is_client,
             max_frame_bytes,
             deadline_ns,
@@ -1702,13 +1769,14 @@ template <typename M = AlVal>
 /// peer's Close, a protocol error, EOF, or the shared deadline; returns the terminating message or nil.
 // local
 // effects: (!io !actors)
-[[nodiscard]] std::optional<WsMessage> ws_drain_close_loop(int64_t fd, std::string buf, bool is_client, int64_t max_frame_bytes, AlPid<WsWriterCmd> writer, WsFragState frag, WsPongWin pong, int64_t deadline_ns) {
+[[nodiscard]] std::optional<WsMessage> ws_drain_close_loop(int64_t fd, std::string buf, int64_t off, bool is_client, int64_t max_frame_bytes, AlPid<WsWriterCmd> writer, WsFragState frag, WsPongWin pong, int64_t deadline_ns) {
   if (ws_hdr_ms_left(deadline_ns) == int64_t{0}) {
     return std::nullopt;
   } else {
     const auto step = ws_read_message_loop(
       fd,
       buf,
+      off,
       is_client,
       max_frame_bytes,
       deadline_ns,
@@ -1725,6 +1793,7 @@ template <typename M = AlVal>
       return ws_drain_close_loop(
         fd,
         step.next_buf,
+        step.next_off,
         is_client,
         max_frame_bytes,
         writer,
@@ -1736,11 +1805,11 @@ template <typename M = AlVal>
   }
 }
 
-/// Dedicated per-connection reader actor owning the leftover byte buffer, reassembly state, and Pong window.
+/// Dedicated per-connection reader actor owning the leftover byte cursor, reassembly state, and Pong window.
 /// Retires in-flight auto-Pong acknowledgements between reads so Pong bursts never backpressure the reader.
 // local
 // effects: (!io !actors)
-[[nodiscard]] AlSym ws_reader_loop(int64_t fd, std::string buf, bool is_client, int64_t max_frame_bytes, AlPid<WsWriterCmd> writer, WsFragState frag, WsPongWin pong, bool closed, std::optional<AlPid<WsConnReply>> owner) {
+[[nodiscard]] AlSym ws_reader_loop(int64_t fd, std::string buf, int64_t off, bool is_client, int64_t max_frame_bytes, AlPid<WsWriterCmd> writer, WsFragState frag, WsPongWin pong, bool closed, std::optional<AlPid<WsConnReply>> owner) {
   const auto rself = al_self();
   const auto xar_msg = al_recv(); // recv-match
   if (al_is_pair(xar_msg) &&
@@ -1757,6 +1826,7 @@ template <typename M = AlVal>
     return ws_reader_loop(
       fd,
       buf,
+      off,
       is_client,
       max_frame_bytes,
       writer,
@@ -1774,6 +1844,7 @@ template <typename M = AlVal>
       return ws_reader_loop(
         fd,
         "",
+        int64_t{0},
         is_client,
         max_frame_bytes,
         writer,
@@ -1786,6 +1857,7 @@ template <typename M = AlVal>
       const auto step = ws_read_message_loop(
         fd,
         buf,
+        off,
         is_client,
         max_frame_bytes,
         ws_read_deadline(timeout_ms),
@@ -1795,6 +1867,7 @@ template <typename M = AlVal>
       );
       const auto msg = step.msg;
       const auto buf1 = step.next_buf;
+      const auto off1 = step.next_off;
       const auto frag1 = step.frag;
       const auto pong1 = step.pong;
       const auto is_term = step.terminal;
@@ -1802,6 +1875,7 @@ template <typename M = AlVal>
       return ws_reader_loop(
         fd,
         (al_truthy(is_term) ? al_str("") : al_str(buf1)),
+        al_if(al_truthy(is_term), [&]() { return int64_t{0}; }, [&]() { return off1; }),
         is_client,
         max_frame_bytes,
         writer,
@@ -1822,6 +1896,7 @@ template <typename M = AlVal>
       const auto msg = ws_drain_close_loop(
         fd,
         buf,
+        off,
         is_client,
         max_frame_bytes,
         writer,
@@ -1838,7 +1913,18 @@ template <typename M = AlVal>
     (void)(al_send(reply_to, WsReadAns{rself, std::nullopt}));
     return al_sym("stopped");
   }
-  return ws_reader_loop(fd, buf, is_client, max_frame_bytes, writer, frag, pong, closed, owner);
+  return ws_reader_loop(
+    fd,
+    buf,
+    off,
+    is_client,
+    max_frame_bytes,
+    writer,
+    frag,
+    pong,
+    closed,
+    owner
+  );
 }
 
 /// Construct a WsConn spawning its dedicated writer and reader green actors (monitoring owner when set).
@@ -1861,6 +1947,7 @@ template <typename M = AlVal>
     return ws_reader_loop(
       fd,
       leftover,
+      int64_t{0},
       is_client,
       max_fb,
       writer,
@@ -3172,21 +3259,24 @@ template <typename R = AlVal>
   }
 }
 
-/// Read HTTP headers from TLS until "\r\n\r\n" (bounded by max-bytes and one absolute deadline). A nil
-/// TLS read is terminal, so every error returns the latest state for the caller to close.
+/// Split a completed WSS TLS Upgrade header buffer at "\r\n\r\n" offset idx, failing closed above max-bytes.
+// local
+[[nodiscard]] WssTlsHdr wss_tls_hdr_split(tls::Tlsconnection conn, std::string full, int64_t idx, int64_t max_bytes) {
+  if (idx > max_bytes) {
+    return WssTlsHdrErr{conn, al_sym("too-large"), "header too large"};
+  } else {
+    const auto after = al_fx_add(idx, int64_t{4});
+    const auto flen = al_len(full);
+    return WssTlsHdrOk{conn, al_sub(full, int64_t{0}, idx), ((after == flen) ? al_str("") : al_str(al_sub(full, after, flen)))};
+  }
+}
+
+/// O(N) TLS header gather loop: accumulates decrypted records in parts and probes only (tail + data)
+/// for "\r\n\r\n" under one deadline-ns (prevents quadratic copying on 1-byte TLS record trickles).
 // local
 // effects: !io
-[[nodiscard]] WssTlsHdr wss_tls_read_http_hdr(tls::Tlsconnection conn, std::string buf, int64_t max_bytes, int64_t deadline_ns, int64_t scan_from, int64_t empty_budget) {
-  const auto blen = al_len(buf);
-  const auto idx = ((blen == int64_t{0}) ? int64_t{-1} : al_string_find(buf, "\r\n\r\n", scan_from));
-  if (idx >= int64_t{0}) {
-    if (idx > max_bytes) {
-      return WssTlsHdrErr{conn, al_sym("too-large"), "header too large"};
-    } else {
-      const auto after = al_fx_add(idx, int64_t{4});
-      return WssTlsHdrOk{conn, al_sub(buf, int64_t{0}, idx), ((after == blen) ? al_str("") : al_str(al_sub(buf, after, blen)))};
-    }
-  } else if (blen >= al_fx_add(max_bytes, int64_t{4})) {
+[[nodiscard]] WssTlsHdr wss_tls_hdr_gather(tls::Tlsconnection conn, std::vector<std::string> parts, int64_t total, std::string tail, int64_t max_bytes, int64_t deadline_ns, int64_t empty_budget) {
+  if (total >= al_fx_add(max_bytes, int64_t{4})) {
     return WssTlsHdrErr{conn, al_sym("too-large"), "header too large"};
   } else {
     const auto ms = ws_hdr_ms_left(deadline_ns);
@@ -3202,26 +3292,66 @@ template <typename R = AlVal>
         if (empty_budget <= int64_t{0}) {
           return WssTlsHdrErr{al_head(rd), al_sym("eof"), "empty record flood"};
         } else {
-          return wss_tls_read_http_hdr(
+          return wss_tls_hdr_gather(
             al_head(rd),
-            buf,
+            parts,
+            total,
+            tail,
             max_bytes,
             deadline_ns,
-            scan_from,
             al_fx_sub(empty_budget, int64_t{1})
           );
         }
       } else {
-        return wss_tls_read_http_hdr(
-          al_head(rd),
-          al_cat(buf, al_tail(rd)),
-          max_bytes,
-          deadline_ns,
-          al_if((blen > int64_t{3}), [&]() { return al_fx_sub(blen, int64_t{3}); }, [&]() { return int64_t{0}; }),
-          int64_t{32}
-        );
+        const auto data = al_tail(rd);
+        const auto probe = al_if((al_len(tail) == int64_t{0}), [&]() { return data; }, [&]() { return al_cat(tail, data); });
+        const auto k = al_string_find(probe, "\r\n\r\n", int64_t{0});
+        const auto next_parts = al_cons(data, parts);
+        const auto next_total = al_fx_add(total, al_len(data));
+        if (k >= int64_t{0}) {
+          return wss_tls_hdr_split(
+            al_head(rd),
+            ws_join_chunks(next_parts),
+            al_fx_add(al_fx_sub(total, al_len(tail)), k),
+            max_bytes
+          );
+        } else {
+          return wss_tls_hdr_gather(
+            al_head(rd),
+            next_parts,
+            next_total,
+            ws_tail(probe, int64_t{3}),
+            max_bytes,
+            deadline_ns,
+            int64_t{32}
+          );
+        }
       }
     }
+  }
+}
+
+/// Read HTTP headers from TLS until "\r\n\r\n" (bounded by max-bytes and one absolute deadline) in O(N) time.
+/// A nil TLS read is terminal, so every error returns the latest state for the caller to close.
+// local
+// effects: !io
+[[nodiscard]] WssTlsHdr wss_tls_read_http_hdr(tls::Tlsconnection conn, std::string buf, int64_t max_bytes, int64_t deadline_ns, int64_t scan_from, int64_t empty_budget) {
+  const auto blen = al_len(buf);
+  const auto idx = ((blen == int64_t{0}) ? int64_t{-1} : al_string_find(buf, "\r\n\r\n", scan_from));
+  if (idx >= int64_t{0}) {
+    return wss_tls_hdr_split(conn, buf, idx, max_bytes);
+  } else if (blen >= al_fx_add(max_bytes, int64_t{4})) {
+    return WssTlsHdrErr{conn, al_sym("too-large"), "header too large"};
+  } else {
+    return wss_tls_hdr_gather(
+      conn,
+      al_if((blen == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_list(buf); }),
+      blen,
+      ws_tail(buf, int64_t{3}),
+      max_bytes,
+      deadline_ns,
+      empty_budget
+    );
   }
 }
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 121 fns, 21 structs | 70 effectful]
+# [Alien pure view (python) | 123 fns, 22 structs | 72 effectful]
 # effects: spawn=4
 from __future__ import annotations
 from dataclasses import dataclass
@@ -45,11 +45,13 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 
 # module acr_grpc_stream
 
-# export: grpctlslink, make-grpctlslink, grpctlslink-transport, grpctlslink-ctl, grpctlslink-cipher, grpctlslink-alpn, grpctlslink-peer-cert, grpcstreamresponse, make-grpcstreamresponse, grpcstreamresponse-status, grpcstreamresponse-message, grpcstreamresponse-messages, grpcstreamresponse-headers, grpcstreamresponse-trailers, grpcrecvitem, grpcrecvmsg, grpcrecveof, grpcrecverr, grpcfeedres, grpcfeedres-buf, grpcfeedres-msgs, grpcfeedres-err, grpcinput, grpc-input-empty, grpc-input-pending-p, grpc-feed-frames, grpc-msgs-bytes, msgqueue, make-msgqueue, msgqueue-front, msgqueue-back, msgqueue-count, msgqueue-bytes, mq-empty, mq-empty-p, mq-push-one, mq-push-list, mq-pop, mq-peek, mq-to-list, mq-pressure-bytes, mq-max-queued-msgs, grpc-max-conn-buf, grpc-in-buffered, grpc-buf-sub, grpc-tls-link, grpc-h2-tls-transport, grpc-h2-start-tls, grpc-h2-connect-tls, grpc-h2-tls-rekey, grpc-status-name-impl, grpc-code-impl, gs-decode-frame-impl, gs-write-loop-impl, tls-opts-ok-impl, gs-hs-ms-impl, grpcresponse, make-grpcresponse, grpcresponse-status, grpcresponse-message, grpcresponse-payload, grpcresponse-headers, grpcresponse-trailers, grpcclient, make-grpcclient, grpcclient-h2, grpcclient-transport, grpcclient-ctl, grpcclient-authority, grpcclient-cipher, grpcclient-alpn, grpcclient-peer-cert, grpc-connect-impl, grpc-connect-tls-impl, grpc-call-raw-impl, grpc-call-stream-impl, grpc-call-impl, grpc-rekey-impl, grpc-close-impl, grpcstreamconn, grpcstreamconn-transport, grpcstreamconn-ctl, grpcstreamconn-authority, grpcstreamconn-cipher, grpcstreamconn-alpn, grpcstreamconn-peer-cert, grpcclientstream, grpcclientstream-sid, grpc-stream-connect, grpc-stream-connect-opts, grpc-stream-connect-tls, grpc-stream-connect-tls-opts, grpc-open-bidi, grpc-open-client-stream, grpc-client-send, grpc-client-close-send, grpc-client-recv, grpc-client-recv-timeout, grpc-client-cancel, grpc-client-finish, grpc-stream-rekey, grpc-stream-close, gsmgrmsg, gsmgraccept, gsmgracceptordone, gsmgrstop, gspoolmsg, gshsdone, gsacceptack, gsacceptacked, gsmgrreply, gsmgrstopped, gs-tcp-accept-loop, gs-tls-accept-loop
+# export: grpctlslink, make-grpctlslink, grpctlslink-transport, grpctlslink-ctl, grpctlslink-cipher, grpctlslink-alpn, grpctlslink-peer-cert, grpcstreamresponse, make-grpcstreamresponse, grpcstreamresponse-status, grpcstreamresponse-message, grpcstreamresponse-messages, grpcstreamresponse-headers, grpcstreamresponse-trailers, grpcrecvitem, grpcrecvmsg, grpcrecveof, grpcrecverr, grpcfeedres, grpcfeedres-buf, grpcfeedres-msgs, grpcfeedres-err, grpcinput, grpc-input-empty, grpc-input-pending-p, grpc-feed-frames, grpc-msgs-bytes, msgqueue, make-msgqueue, msgqueue-front, msgqueue-back, msgqueue-count, msgqueue-bytes, mq-empty, mq-empty-p, mq-push-one, mq-push-list, mq-pop, mq-peek, mq-to-list, mq-pressure-bytes, mq-max-queued-msgs, grpc-max-conn-buf, grpc-in-buffered, grpc-buf-sub, grpc-tls-link, grpc-h2-tls-transport, grpc-h2-start-tls, grpc-h2-connect-tls, grpc-h2-tls-rekey, grpc-status-name-impl, grpc-code-impl, gs-decode-frame-impl, gs-write-loop-impl, tls-opts-ok-impl, gs-hs-ms-impl, gsreadframe, gsrfok, gsrferr, gsrfeof, gs-read-frame-step, grpcresponse, make-grpcresponse, grpcresponse-status, grpcresponse-message, grpcresponse-payload, grpcresponse-headers, grpcresponse-trailers, grpcclient, make-grpcclient, grpcclient-h2, grpcclient-transport, grpcclient-ctl, grpcclient-authority, grpcclient-cipher, grpcclient-alpn, grpcclient-peer-cert, grpc-connect-impl, grpc-connect-tls-impl, grpc-call-raw-impl, grpc-call-stream-impl, grpc-call-impl, grpc-rekey-impl, grpc-close-impl, grpcstreamconn, grpcstreamconn-transport, grpcstreamconn-ctl, grpcstreamconn-authority, grpcstreamconn-cipher, grpcstreamconn-alpn, grpcstreamconn-peer-cert, grpcclientstream, grpcclientstream-sid, grpc-stream-connect, grpc-stream-connect-opts, grpc-stream-connect-tls, grpc-stream-connect-tls-opts, grpc-open-bidi, grpc-open-client-stream, grpc-client-send, grpc-client-close-send, grpc-client-recv, grpc-client-recv-timeout, grpc-client-cancel, grpc-client-finish, grpc-stream-rekey, grpc-stream-close, gsmgrmsg, gsmgraccept, gsmgracceptordone, gsmgrstop, gspoolmsg, gshsdone, gsacceptack, gsacceptacked, gsmgrreply, gsmgrstopped, gs-tcp-accept-loop, gs-tls-accept-loop
 
 import acr_net as net
 
 import acr_h2 as h2
+
+import acr_h2_hpack as hp
 
 import acr_h2_conn as h2c
 
@@ -167,6 +169,84 @@ def acr_grpc_stream__gs_decode_frame_impl(buf: str) -> h2.H2framedecoderes:
         )
     else:
         return h2.acr_h2_decode_frame(buf, 16384)
+
+# Result of one O(N) cursor-based HTTP/2 frame read on a gRPC transport (zero per-read or per-frame O(N^2) copy).
+@dataclass(frozen=True)
+class AcrGrpcStream__GsRfOk:
+    frame: h2.H2frame
+    buf: str
+    off: int
+
+@dataclass(frozen=True)
+class AcrGrpcStream__GsRfErr:
+    code: int
+    detail: str
+
+@dataclass(frozen=True)
+class AcrGrpcStream__GsRfEof:
+    pass
+
+AcrGrpcStream__GsReadFrame = AcrGrpcStream__GsRfOk | AcrGrpcStream__GsRfErr | AcrGrpcStream__GsRfEof
+
+# Gather transport chunks in O(N) until at least need bytes are collected, joining once; returns nil on EOF.
+# local
+# !caps: (!io !actors !try)
+def acr_grpc_stream__gs_gather_at_least(tr: h2.H2transport, chunks: list[str], got: int, need: int) -> str | None:
+    if (got >= need):
+        if (tail(chunks) is None):
+            return head(chunks)
+        else:
+            return bytes_concat(reverse(chunks))
+    else:
+        chunk = gt.tr_read(tr, 65536)
+        if ((chunk is None) or al_num_eq(al_len(chunk), 0)):
+            return None
+        else:
+            return acr_grpc_stream__gs_gather_at_least(tr, cons(chunk, chunks), al_wrap((got + al_len(chunk))), need)
+
+# Read and validate one HTTP/2 frame from tr + buf[off..) in strictly O(wire) time, advancing off in place and
+# compacting only when more bytes must be read from tr (preserving zero WINDOW_UPDATE stream IDs for scoped checks).
+# !caps: (!io !actors !try)
+def acr_grpc_stream__gs_read_frame_step(tr: h2.H2transport, buf: str, off: int) -> AcrGrpcStream__GsReadFrame:
+    blen = al_len(buf)
+    avail = al_wrap((blen - off))
+    if (avail < 9):
+        nb = acr_grpc_stream__gs_gather_at_least(tr, (None if al_num_eq(avail, 0) else [(buf if al_num_eq(off, 0) else al_sub(buf, off, blen))]), avail, 9)
+        if (nb is None):
+            return AcrGrpcStream__GsRfEof()
+        else:
+            return acr_grpc_stream__gs_read_frame_step(tr, nb, 0)
+    else:
+        plen = hp.read_u24_be(buf, off)
+        ftype = al_at(buf, al_wrap((off + 3)))
+        flags = al_at(buf, al_wrap((off + 4)))
+        sid = hp.read_u31_be(buf, al_wrap((off + 5)))
+        if (plen > 16384):
+            return AcrGrpcStream__GsRfErr(6, "frame length exceeds SETTINGS_MAX_FRAME_SIZE")
+        else:
+            need = al_wrap((9 + plen))
+            if (avail < need):
+                nb = acr_grpc_stream__gs_gather_at_least(tr, [(buf if al_num_eq(off, 0) else al_sub(buf, off, blen))], avail, need)
+                if (nb is None):
+                    return AcrGrpcStream__GsRfEof()
+                else:
+                    return acr_grpc_stream__gs_read_frame_step(tr, nb, 0)
+            else:
+                pstart = al_wrap((off + 9))
+                next = al_wrap((off + need))
+                payload = ("" if al_num_eq(plen, 0) else al_sub(buf, pstart, next))
+                nbuf = ("" if al_num_eq(next, blen) else buf)
+                noff = (0 if al_num_eq(next, blen) else next)
+                frame = h2.make_h2frame(ftype, flags, sid, payload)
+                if (al_num_eq(ftype, 8) and al_num_eq(plen, 4) and al_num_eq(hp.read_u31_be(payload, 0), 0)):
+                    return AcrGrpcStream__GsRfOk(frame, nbuf, noff)
+                else:
+                    __xar_t18_tmp802 = hp.validate_h2_frame(frame)
+                    if (__xar_t18_tmp802 is None):
+                        return AcrGrpcStream__GsRfOk(frame, nbuf, noff)
+                    else:
+                        verr = __xar_t18_tmp802
+                        return AcrGrpcStream__GsRfErr(head(verr), tail(verr))
 
 # Write data from off in 256 KiB chunks, each under its own ms budget.
 # !caps: (!io !actors !try)
@@ -2000,37 +2080,31 @@ def acr_grpc_stream__gc_closed_loop(st: AcrGrpcStream__GcConn) -> str:
                     gt.grpc_send(reply_to, AcrGrpcStream__GcBoolRes(tok, True))
                     return sym("closed")
 
-# Frame reader actor for a streaming client connection.
+# Frame reader actor for a streaming client connection (O(wire) cursor + chunk-gather framing).
 # local
 # !caps: (!io !actors !try)
-def acr_grpc_stream__gc_reader_loop(tr: h2.H2transport, buf: str, coord: Pid[AcrGrpcStream__GcMsg]) -> str:
-    __xar_m = acr_grpc_stream__gs_decode_frame_impl(buf)
-    if False:
-        if (not al_truthy(gt.grpc_send(coord, AcrGrpcStream__GcInFrame(frame)))):
-            return sym("coord-gone")
-        else:
-            __xar_msg = recv_timeout(20000)  # recv-match
-            if __xar_msg is None:
-                return sym("coord-timeout")
+def acr_grpc_stream__gc_reader_loop(tr: h2.H2transport, buf: str, off: int, coord: Pid[AcrGrpcStream__GcMsg]) -> str:
+    match acr_grpc_stream__gs_read_frame_step(tr, buf, off):
+        case AcrGrpcStream__GsRfOk(frame, nbuf, noff):
+            if (not al_truthy(gt.grpc_send(coord, AcrGrpcStream__GcInFrame(frame)))):
+                return sym("coord-gone")
             else:
-                __xar_m_2 = __xar_msg[1]
-                match __xar_m_2:
-                    case AcrGrpcStream__GcReadNext():
-                        return acr_grpc_stream__gc_reader_loop(tr, rest, coord)
-                    case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, coord)):
-                        return sym("coord-down")
-    elif False:
-        gt.grpc_send(coord, AcrGrpcStream__GcInEnd(code, detail))
-        return sym("proto-err")
-    elif False:
-        chunk = gt.tr_read(tr, 65536)
-        if ((chunk is None) or al_num_eq(al_len(chunk), 0)):
+                __xar_msg = recv_timeout(20000)  # recv-match
+                if __xar_msg is None:
+                    return sym("coord-timeout")
+                else:
+                    __xar_m = __xar_msg[1]
+                    match __xar_m:
+                        case AcrGrpcStream__GcReadNext():
+                            return acr_grpc_stream__gc_reader_loop(tr, nbuf, noff, coord)
+                        case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, coord)):
+                            return sym("coord-down")
+        case AcrGrpcStream__GsRfErr(code, detail):
+            gt.grpc_send(coord, AcrGrpcStream__GcInEnd(code, detail))
+            return sym("proto-err")
+        case AcrGrpcStream__GsRfEof():
             gt.grpc_send(coord, AcrGrpcStream__GcInEnd(0, "eof"))
             return sym("eof")
-        else:
-            return acr_grpc_stream__gc_reader_loop(tr, (buf + chunk), coord)
-    else:
-        return None
 
 # Handle one coordinator message, returning updated state or nil when connection closed.
 # local
@@ -2148,7 +2222,7 @@ def acr_grpc_stream__gc_start_conn(tr: h2.H2transport, ctl: Pid[gt.Grpctlsctl] |
                                     None
                                 ))
                     )(spawn(
-                            (lambda : (monitor(me), gt.tr_watch(tr), acr_grpc_stream__gc_reader_loop(tr, "", me))[-1]),
+                            (lambda : (monitor(me), gt.tr_watch(tr), acr_grpc_stream__gc_reader_loop(tr, "", 0, me))[-1]),
                             None
                         ))
             )(self())),

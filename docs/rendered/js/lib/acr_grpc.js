@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 232 fns, 26 structs | 134 effectful]
+// [Alien pure view (js) | 231 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1075,13 +1075,6 @@ function acr_grpc__grpcH2TlsRekey(ctl, requestPeer) {
   return gs.grpcH2TlsRekey(ctl, requestPeer);
 }
 
-/** Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation. */
-// local
-/** @param {string} buf @returns {h2.H2framedecoderes} */
-function acr_grpc__gsDecodeFrame(buf) {
-  return gs.gsDecodeFrameImpl(buf);
-}
-
 /**
  * If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
  * the transport exactly once (avoiding double-close on raw TCP fds).
@@ -1104,11 +1097,11 @@ function acr_grpc__gsReaderEnd(coord, code, detail) {
   }
 }
 
-/** Deliver one frame at a time, aborting when the coordinator cannot keep up. */
+/** Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up. */
 // local
-/** @param {h2.H2transport} tr @param {string} buf @param {Pid<AcrGrpc__GsMsg>} coord @caps (!io !actors !try) @returns {string} */
-function acr_grpc__gsReaderLoop(tr, buf, coord) {
-  const __xar_m = acr_grpc__gsDecodeFrame(buf);
+/** @param {h2.H2transport} tr @param {string} buf @param {bigint} off @param {Pid<AcrGrpc__GsMsg>} coord @caps (!io !actors !try) @returns {string} */
+function acr_grpc__gsReaderLoop(tr, buf, off, coord) {
+  const __xar_m = gs.gsReadFrameStep(tr, buf, off);
   if (false) {
     if ((!(al_truthy(gt.grpcSend(coord, AcrGrpc__GsInFrame(frame, net.acrMonotonicNs())))))) {
       return acr_grpc__gsReaderAbort(coord);
@@ -1119,7 +1112,7 @@ function acr_grpc__gsReaderLoop(tr, buf, coord) {
       } else {
         const __xar_m_2 = __xar_msg[1];
         if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "AcrGrpc__GsReadNext")) {
-          return acr_grpc__gsReaderLoop(tr, rest, coord);
+          return acr_grpc__gsReaderLoop(tr, nbuf, noff, coord);
         }
         if ((isPair(__xar_m_2) && (head(__xar_m_2) === sym("down")) && (isPair(tail(__xar_m_2)) && true && (isPair(tail(tail(__xar_m_2))) && true && (tail(tail(tail(__xar_m_2))) === null))))) {
           const p = head(tail(__xar_m_2));
@@ -1135,12 +1128,7 @@ function acr_grpc__gsReaderLoop(tr, buf, coord) {
     return acr_grpc__gsReaderEnd(coord, code, detail);
   }
   if (false) {
-    const chunk = gt.trRead(tr, 65536n);
-    if (((chunk === null) || (al_len(chunk) === 0n))) {
-      return acr_grpc__gsReaderEnd(coord, 0n, "eof");
-    } else {
-      return acr_grpc__gsReaderLoop(tr, (buf + chunk), coord);
-    }
+    return acr_grpc__gsReaderEnd(coord, 0n, "eof");
   }
   return null;
 }
@@ -1154,7 +1142,7 @@ function acr_grpc__gsReaderPreface(tr, buf, coord) {
   if ((!(al_equal(al_sub(buf, 0n, n), al_sub(pre, 0n, n))))) {
     return acr_grpc__gsReaderEnd(coord, 1n, "invalid connection preface");
   } else if ((al_len(buf) >= 24n)) {
-    return acr_grpc__gsReaderLoop(tr, al_sub(buf, 24n, al_len(buf)), coord);
+    return acr_grpc__gsReaderLoop(tr, buf, 24n, coord);
   } else {
     const chunk = gt.trRead(tr, 65536n);
     if (((chunk === null) || (al_len(chunk) === 0n))) {

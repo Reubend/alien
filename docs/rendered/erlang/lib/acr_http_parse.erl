@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 149 fns, 4 structs | 39 effectful]
+% [Alien pure view (erlang) | 150 fns, 4 structs | 39 effectful]
 -module(acr_http_parse).
 -export([int_to_hex/1, starts_with_p/2, format_status_line/1, wire_atom_p/1, http_intern_method/1, http_no_ctl_p/3, http_trim_left/3, http_trim_right/3, http_common_prefix_len/4, parse_status_line/1, read_header_block/5, read_until_eof_loop/5, tls_read_header_block/5, tls_read_exact_body/4, tls_read_chunked_loop/6, tls_read_until_eof_loop/5, dl_left_ms/1, read_header_range_dl/5, read_exact_loop_dl/4, read_line_crlf_dl/4, read_chunked_trailers_dl/3, read_chunked_loop_dl/6, read_until_eof_dl/5, sanitize_hdr_str/1, format_headers_tracked/9, http_ascii_lower/1, http_trim_ows/1, http_parse_nonneg_int/1, http_eq_ci_slice_p/4, http_token_range_p/3, http_header_has_token_ci_p/2, http_should_keep_alive_p/2, http_head_framing_ok_p/1, http_parse_headers/3, http_read_exact_body/4, http_read_chunked/4, try_delta_step/5, repeat_http_request/3, make_prev_req/2, no_prev_req/0, read_http_request_from/8, read_http_request/4, tls_read_http_request/3, status_no_body_p/1, status_interim_p/1, valid_http_status/1, headers_closes_conn_p/1, hdrs_closes_conn_p/1, canonical_content_type_line/1, format_simple_response/6, format_http_response_parts/5, strip_framing_loop/2, copy_str_headers/3, stream_head_wire/5]).
 -export_type([httpheaders/0, httpcfg/0, rdres/0, reqline/0, statusline/0, hdrstate/0, deltamemo/0, httprespheaders/0]).
@@ -280,15 +280,20 @@ parse_hex_loop(S, I, N, Acc, Digits) ->
             end
     end.
 
+%% Parses an HTTP/1.1 chunk-size line directly from s[lo..hi) without slicing.
+% local
+% -spec parse_hex_int_ext_range(string(), integer(), integer()) -> {integer(), integer()}.
+parse_hex_int_ext_range(S, Lo, Hi) ->
+    case (Lo >= Hi) of
+        true -> {values, -1, 0};
+        false -> parse_hex_loop(S, Lo, Hi, 0, 0)
+    end.
+
 %% Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
 % local
 % -spec parse_hex_int_ext(string()) -> {integer(), integer()}.
 parse_hex_int_ext(S) ->
-    N = al_len(S),
-    case (N =:= 0) of
-        true -> {values, -1, 0};
-        false -> parse_hex_loop(S, 0, N, 0, 0)
-    end.
+    parse_hex_int_ext_range(S, 0, al_len(S)).
 
 %% Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
 % local
@@ -1517,25 +1522,59 @@ consume_trailers(Fd, Buf, TimeoutMs, MaxLines) ->
 chunk_budget_init() ->
     68719542272.
 
-%% Reads HTTP/1.1 chunked body with packed chunk-count (<= 65536) and cumulative extension-byte (<= 64 KiB) bounds.
+%% Reads HTTP/1.1 chunked body from buf[pos..) and fd in O(wire) time with packed chunk-count (<= 65536) and
+%% cumulative extension-byte (<= 64 KiB) bounds; advances cursor pos in place without copying the unread remainder.
 % local
 % !caps: !io
-% -spec read_chunked_bounded(integer(), string(), integer(), integer(), integer(), integer(), list(string())) -> rdres().
-read_chunked_bounded(Fd, Buf, MaxBody, TimeoutMs, Total, Budget, Parts) ->
-    Lr = read_line_crlf(Fd, Buf, 1024, TimeoutMs, 0),
-    case (not (al_at(Lr, 0) =:= ok)) of
-        true -> Lr;
-        false ->
-            Buf1 = al_at(Lr, 2),
+% -spec read_chunked_bounded(integer(), string(), integer(), integer(), integer(), integer(), integer(), list(string())) -> rdres().
+read_chunked_bounded(Fd, Buf, Pos, MaxBody, TimeoutMs, Total, Budget, Parts) ->
+    Blen = al_len(Buf),
+    Eol = string_find(Buf, "\r\n", Pos),
+    case (Eol < 0) of
+        true -> Lr = read_line_crlf(
+            Fd,
+            case (Pos =:= 0) of
+                true -> Buf;
+                false -> al_sub(Buf, Pos, Blen)
+            end,
+            1024,
+            TimeoutMs,
+            0
+        ),
+        case (not (al_at(Lr, 0) =:= ok)) of
+            true -> Lr;
+            false ->
+                read_chunked_bounded(
+                    Fd,
+                    (al_at(Lr, 1) ++ "\r\n" ++ al_at(Lr, 2)),
+                    0,
+                    MaxBody,
+                    TimeoutMs,
+                    Total,
+                    Budget,
+                    Parts
+                )
+        end;
+        false -> case (al_wrap((Eol - Pos)) > 1024) of
+            true -> al_vec([err, "line too long", ""]);
+            false -> Pos1 = al_wrap((Eol + 2)),
             ChunksLeft = (Budget bsr 20),
             ExtLeft = (Budget band 1048575),
-            {values, Sz, Elen} = parse_hex_int_ext(al_at(Lr, 1)),
+            {values, Sz, Elen} = parse_hex_int_ext_range(Buf, Pos, Eol),
             case (Sz < 0) of
                 true -> al_vec([err, "invalid chunk size", ""]);
                 false -> case (Elen > ExtLeft) of
                     true -> al_vec([err, "chunk extensions too large", ""]);
                     false -> case (Sz =:= 0) of
-                        true -> Tr = consume_trailers(Fd, Buf1, TimeoutMs, 64),
+                        true -> Tr = consume_trailers(
+                            Fd,
+                            case (Pos1 =:= Blen) of
+                                true -> "";
+                                false -> al_sub(Buf, Pos1, Blen)
+                            end,
+                            TimeoutMs,
+                            64
+                        ),
                         case (not (al_at(Tr, 0) =:= ok)) of
                             true -> Tr;
                             false -> al_vec([ok, bytes_concat(lists:reverse(Parts)), al_at(Tr, 2)])
@@ -1546,24 +1585,50 @@ read_chunked_bounded(Fd, Buf, MaxBody, TimeoutMs, Total, Budget, Parts) ->
                                 true -> al_vec([err, "chunk size overflow", ""]);
                                 false -> case (Sz > al_wrap((MaxBody - Total))) of
                                     true -> al_vec(['body-too-large', "chunked body too large", ""]);
-                                    false -> Br = read_exact_body(Fd, Buf1, al_wrap((Sz + 2)), TimeoutMs),
-                                    case (not (al_at(Br, 0) =:= ok)) of
-                                        true -> Br;
-                                        false ->
-                                            ChunkWire = al_at(Br, 1),
-                                            case (not al_truthy(string_eq_at(ChunkWire, Sz, "\r\n"))) of
-                                                true -> al_vec([err, "missing chunk CRLF", ""]);
-                                                false ->
-                                                    read_chunked_bounded(
-                                                        Fd,
-                                                        al_at(Br, 2),
-                                                        MaxBody,
-                                                        TimeoutMs,
-                                                        al_wrap((Total + Sz)),
-                                                        al_wrap((al_wrap((Budget - 1048576)) - Elen)),
-                                                        al_cons(al_sub(ChunkWire, 0, Sz), Parts)
-                                                    )
-                                            end
+                                    false -> case ((al_wrap((Blen - Pos1)) >= 2) andalso (Sz =< al_wrap((al_wrap((Blen - Pos1)) - 2)))) of
+                                        true -> Dend = al_wrap((Pos1 + Sz)),
+                                        case ((al_at(Buf, Dend) =:= 13) andalso (al_at(Buf, al_wrap((Dend + 1))) =:= 10)) of
+                                            true ->
+                                                read_chunked_bounded(
+                                                    Fd,
+                                                    Buf,
+                                                    al_wrap((Dend + 2)),
+                                                    MaxBody,
+                                                    TimeoutMs,
+                                                    al_wrap((Total + Sz)),
+                                                    al_wrap((al_wrap((Budget - 1048576)) - Elen)),
+                                                    al_cons(al_sub(Buf, Pos1, Dend), Parts)
+                                                );
+                                            false -> al_vec([err, "missing chunk CRLF", ""])
+                                        end;
+                                        false -> Br = read_exact_body(
+                                            Fd,
+                                            case (Pos1 =:= Blen) of
+                                                true -> "";
+                                                false -> al_sub(Buf, Pos1, Blen)
+                                            end,
+                                            al_wrap((Sz + 2)),
+                                            TimeoutMs
+                                        ),
+                                        case (not (al_at(Br, 0) =:= ok)) of
+                                            true -> Br;
+                                            false ->
+                                                ChunkWire = al_at(Br, 1),
+                                                case (not al_truthy(string_eq_at(ChunkWire, Sz, "\r\n"))) of
+                                                    true -> al_vec([err, "missing chunk CRLF", ""]);
+                                                    false ->
+                                                        read_chunked_bounded(
+                                                            Fd,
+                                                            al_at(Br, 2),
+                                                            0,
+                                                            MaxBody,
+                                                            TimeoutMs,
+                                                            al_wrap((Total + Sz)),
+                                                            al_wrap((al_wrap((Budget - 1048576)) - Elen)),
+                                                            al_cons(al_sub(ChunkWire, 0, Sz), Parts)
+                                                        )
+                                                end
+                                        end
                                     end
                                 end
                             end
@@ -1571,6 +1636,7 @@ read_chunked_bounded(Fd, Buf, MaxBody, TimeoutMs, Total, Budget, Parts) ->
                     end
                 end
             end
+        end
     end.
 
 %% Reads HTTP/1.1 chunked transfer-encoded body chunks, returning #('ok body rest-buf),
@@ -1579,7 +1645,7 @@ read_chunked_bounded(Fd, Buf, MaxBody, TimeoutMs, Total, Budget, Parts) ->
 % !caps: !io
 % -spec read_chunked_loop(integer(), string(), integer(), integer(), integer(), list(string())) -> rdres().
 read_chunked_loop(Fd, Buf, MaxBody, TimeoutMs, Total, Parts) ->
-    read_chunked_bounded(Fd, Buf, MaxBody, TimeoutMs, Total, chunk_budget_init(), Parts).
+    read_chunked_bounded(Fd, Buf, 0, MaxBody, TimeoutMs, Total, chunk_budget_init(), Parts).
 
 %% Reads all remaining bytes from fd until clean EOF, allowing up to max-body bytes inclusively.
 % !caps: !io
@@ -1785,64 +1851,121 @@ tls_consume_trailers(Conn, Buf, TimeoutMs, MaxLines) ->
             end
     end.
 
-%% Reads HTTP/1.1 chunked body over TLS 1.3 with packed chunk-count and cumulative extension-byte bounds.
+%% Reads HTTP/1.1 chunked body over TLS 1.3 from buf[pos..) in O(wire) time with packed chunk-count and
+%% cumulative extension-byte bounds; advances cursor pos in place without copying the unread remainder.
 % local
 % !caps: !io
-% -spec tls_read_chunked_bounded(acr_tls:tlsconnection(), string(), integer(), integer(), integer(), integer(), list(string())) -> tlsbufres().
-tls_read_chunked_bounded(Conn, Buf, MaxBody, TimeoutMs, Total, Budget, Parts) ->
-    case tls_read_line_crlf(Conn, Buf, 1024, TimeoutMs, 0) of
-        {tlsbuferr, C1, Msg} -> {tlsbuferr, C1, Msg};
-        {tlsbuftoolarge, C1_1, Msg_1} -> {tlsbuftoolarge, C1_1, Msg_1};
-        {tlsbufok, C1_2, SzLine, Buf1} -> ChunksLeft = (Budget bsr 20),
-        ExtLeft = (Budget band 1048575),
-        {values, Sz, Elen} = parse_hex_int_ext(SzLine),
-        case (Sz < 0) of
-            true -> {tlsbuferr, C1_2, "invalid chunk size"};
-            false -> case (Elen > ExtLeft) of
-                true -> {tlsbuferr, C1_2, "chunk extensions too large"};
-                false -> case (Sz =:= 0) of
-                    true -> case tls_consume_trailers(C1_2, Buf1, TimeoutMs, 64) of
-                        {tlsbuferr, C2, Msg_2} -> {tlsbuferr, C2, Msg_2};
-                        {tlsbuftoolarge, C2_1, Msg_3} -> {tlsbuftoolarge, C2_1, Msg_3};
-                        {tlsbufok, C2_2, _, Rest} -> {tlsbufok, C2_2, bytes_concat(lists:reverse(Parts)), Rest};
-                        _ -> nil
-                    end;
-                    false -> case (ChunksLeft =< 0) of
-                        true -> {tlsbuferr, C1_2, "too many chunks"};
-                        false -> case (Sz > al_wrap((1152921504606846973 - Total))) of
-                            true -> {tlsbuferr, C1_2, "chunk size overflow"};
-                            false -> case (Sz > al_wrap((MaxBody - Total))) of
-                                true -> {tlsbuftoolarge, C1_2, "chunked body too large"};
-                                false -> case tls_read_exact_body(C1_2, Buf1, Sz, TimeoutMs) of
-                                    {tlsbuferr, C2_3, Msg_4} -> {tlsbuferr, C2_3, Msg_4};
-                                    {tlsbuftoolarge, C2_4, Msg_5} -> {tlsbuftoolarge, C2_4, Msg_5};
-                                    {tlsbufok, C2_5, ChunkData, Buf2} -> case tls_read_exact_body(C2_5, Buf2, 2, TimeoutMs) of
-                                        {tlsbuferr, C3, Msg_6} -> {tlsbuferr, C3, Msg_6};
-                                        {tlsbuftoolarge, C3_1, Msg_7} -> {tlsbuftoolarge, C3_1, Msg_7};
-                                        {tlsbufok, C3_2, Crlf, Buf3} -> case (not (Crlf =:= "\r\n")) of
-                                            true -> {tlsbuferr, C3_2, "missing chunk CRLF"};
-                                            false ->
+% -spec tls_read_chunked_bounded(acr_tls:tlsconnection(), string(), integer(), integer(), integer(), integer(), integer(), list(string())) -> tlsbufres().
+tls_read_chunked_bounded(Conn, Buf, Pos, MaxBody, TimeoutMs, Total, Budget, Parts) ->
+    Blen = al_len(Buf),
+    Eol = string_find(Buf, "\r\n", Pos),
+    case (Eol < 0) of
+        true -> case tls_read_line_crlf(
+    Conn,
+    case (Pos =:= 0) of
+        true -> Buf;
+        false -> al_sub(Buf, Pos, Blen)
+    end,
+    1024,
+    TimeoutMs,
+    0
+) of
+            {tlsbuferr, C1, Msg} -> {tlsbuferr, C1, Msg};
+            {tlsbuftoolarge, C1_1, Msg_1} -> {tlsbuftoolarge, C1_1, Msg_1};
+            {tlsbufok, C1_2, SzLine, Buf1} -> tls_read_chunked_bounded(
+                C1_2,
+                (SzLine ++ "\r\n" ++ Buf1),
+                0,
+                MaxBody,
+                TimeoutMs,
+                Total,
+                Budget,
+                Parts
+            );
+            _ -> nil
+        end;
+        false -> case (al_wrap((Eol - Pos)) > 1024) of
+            true -> {tlsbuferr, Conn, "line too long"};
+            false -> Pos1 = al_wrap((Eol + 2)),
+            ChunksLeft = (Budget bsr 20),
+            ExtLeft = (Budget band 1048575),
+            {values, Sz, Elen} = parse_hex_int_ext_range(Buf, Pos, Eol),
+            case (Sz < 0) of
+                true -> {tlsbuferr, Conn, "invalid chunk size"};
+                false -> case (Elen > ExtLeft) of
+                    true -> {tlsbuferr, Conn, "chunk extensions too large"};
+                    false -> case (Sz =:= 0) of
+                        true -> case tls_consume_trailers(
+    Conn,
+    case (Pos1 =:= Blen) of
+        true -> "";
+        false -> al_sub(Buf, Pos1, Blen)
+    end,
+    TimeoutMs,
+    64
+) of
+                            {tlsbuferr, C2, Msg_2} -> {tlsbuferr, C2, Msg_2};
+                            {tlsbuftoolarge, C2_1, Msg_3} -> {tlsbuftoolarge, C2_1, Msg_3};
+                            {tlsbufok, C2_2, _, Rest} -> {tlsbufok, C2_2, bytes_concat(lists:reverse(Parts)), Rest};
+                            _ -> nil
+                        end;
+                        false -> case (ChunksLeft =< 0) of
+                            true -> {tlsbuferr, Conn, "too many chunks"};
+                            false -> case (Sz > al_wrap((1152921504606846973 - Total))) of
+                                true -> {tlsbuferr, Conn, "chunk size overflow"};
+                                false -> case (Sz > al_wrap((MaxBody - Total))) of
+                                    true -> {tlsbuftoolarge, Conn, "chunked body too large"};
+                                    false -> case ((al_wrap((Blen - Pos1)) >= 2) andalso (Sz =< al_wrap((al_wrap((Blen - Pos1)) - 2)))) of
+                                        true -> Dend = al_wrap((Pos1 + Sz)),
+                                        case ((al_at(Buf, Dend) =:= 13) andalso (al_at(Buf, al_wrap((Dend + 1))) =:= 10)) of
+                                            true ->
                                                 tls_read_chunked_bounded(
-                                                    C3_2,
-                                                    Buf3,
+                                                    Conn,
+                                                    Buf,
+                                                    al_wrap((Dend + 2)),
                                                     MaxBody,
                                                     TimeoutMs,
                                                     al_wrap((Total + Sz)),
                                                     al_wrap((al_wrap((Budget - 1048576)) - Elen)),
-                                                    al_cons(ChunkData, Parts)
-                                                )
+                                                    al_cons(al_sub(Buf, Pos1, Dend), Parts)
+                                                );
+                                            false -> {tlsbuferr, Conn, "missing chunk CRLF"}
                                         end;
-                                        _ -> nil
-                                    end;
-                                    _ -> nil
+                                        false -> case tls_read_exact_body(
+    Conn,
+    case (Pos1 =:= Blen) of
+        true -> "";
+        false -> al_sub(Buf, Pos1, Blen)
+    end,
+    al_wrap((Sz + 2)),
+    TimeoutMs
+) of
+                                            {tlsbuferr, C2_3, Msg_4} -> {tlsbuferr, C2_3, Msg_4};
+                                            {tlsbuftoolarge, C2_4, Msg_5} -> {tlsbuftoolarge, C2_4, Msg_5};
+                                            {tlsbufok, C2_5, ChunkWire, Buf2} -> case (not al_truthy(string_eq_at(ChunkWire, Sz, "\r\n"))) of
+                                                true -> {tlsbuferr, C2_5, "missing chunk CRLF"};
+                                                false ->
+                                                    tls_read_chunked_bounded(
+                                                        C2_5,
+                                                        Buf2,
+                                                        0,
+                                                        MaxBody,
+                                                        TimeoutMs,
+                                                        al_wrap((Total + Sz)),
+                                                        al_wrap((al_wrap((Budget - 1048576)) - Elen)),
+                                                        al_cons(al_sub(ChunkWire, 0, Sz), Parts)
+                                                    )
+                                            end;
+                                            _ -> nil
+                                        end
+                                    end
                                 end
                             end
                         end
                     end
                 end
             end
-        end;
-        _ -> nil
+        end
     end.
 
 %% Reads HTTP/1.1 chunked transfer-encoded body chunks over TLS 1.3.
@@ -1850,7 +1973,7 @@ tls_read_chunked_bounded(Conn, Buf, MaxBody, TimeoutMs, Total, Budget, Parts) ->
 % !caps: !io
 % -spec tls_read_chunked_loop(acr_tls:tlsconnection(), string(), integer(), integer(), integer(), list(string())) -> tlsbufres().
 tls_read_chunked_loop(Conn, Buf, MaxBody, TimeoutMs, Total, Parts) ->
-    tls_read_chunked_bounded(Conn, Buf, MaxBody, TimeoutMs, Total, chunk_budget_init(), Parts).
+    tls_read_chunked_bounded(Conn, Buf, 0, MaxBody, TimeoutMs, Total, chunk_budget_init(), Parts).
 
 %% Reads all remaining TLS application data until authenticated close_notify EOF, allowing up to max-body bytes inclusively.
 % !caps: !io
@@ -2114,49 +2237,107 @@ trailers_dl(S, Buf, Dl, N) ->
 read_chunked_trailers_dl(S, Buf, Dl) ->
     trailers_dl(S, Buf, Dl, 64).
 
-%% Deadline-bounded chunked body loop with packed chunk-count and cumulative extension-byte bounds.
+%% Deadline-bounded chunked body loop from buf[pos..) in O(wire) time with packed chunk-count and
+%% cumulative extension-byte bounds; advances cursor pos in place without copying the unread remainder.
 % local
 % !caps: !io
-% -spec read_chunked_dl_bounded(dlsrc(), string(), integer(), integer(), integer(), integer(), list(string())) -> dlres().
-read_chunked_dl_bounded(S, Buf, MaxBody, Dl, Total, Budget, Parts) ->
-    Lr = read_line_crlf_dl(S, Buf, 1024, Dl),
-    case (not (dlres_tag(Lr) =:= ok)) of
-        true -> Lr;
-        false ->
-            S1 = dlres_src(Lr),
+% -spec read_chunked_dl_bounded(dlsrc(), string(), integer(), integer(), integer(), integer(), integer(), list(string())) -> dlres().
+read_chunked_dl_bounded(S, Buf, Pos, MaxBody, Dl, Total, Budget, Parts) ->
+    Blen = al_len(Buf),
+    Eol = string_find(Buf, "\r\n", Pos),
+    case (Eol < 0) of
+        true -> Lr = read_line_crlf_dl(
+            S,
+            case (Pos =:= 0) of
+                true -> Buf;
+                false -> al_sub(Buf, Pos, Blen)
+            end,
+            1024,
+            Dl
+        ),
+        case (not (dlres_tag(Lr) =:= ok)) of
+            true -> Lr;
+            false ->
+                read_chunked_dl_bounded(
+                    dlres_src(Lr),
+                    (dlres_data(Lr) ++ "\r\n" ++ dlres_rest(Lr)),
+                    0,
+                    MaxBody,
+                    Dl,
+                    Total,
+                    Budget,
+                    Parts
+                )
+        end;
+        false -> case (al_wrap((Eol - Pos)) > 1024) of
+            true -> make_dlres(bad, "line too long", "", S);
+            false -> Pos1 = al_wrap((Eol + 2)),
             ChunksLeft = (Budget bsr 20),
             ExtLeft = (Budget band 1048575),
-            {values, Sz, Elen} = parse_hex_int_ext(dlres_data(Lr)),
+            {values, Sz, Elen} = parse_hex_int_ext_range(Buf, Pos, Eol),
             case (Sz < 0) of
-                true -> make_dlres(bad, "invalid chunk size", "", S1);
+                true -> make_dlres(bad, "invalid chunk size", "", S);
                 false -> case (Elen > ExtLeft) of
-                    true -> make_dlres(bad, "chunk extensions too large", "", S1);
+                    true -> make_dlres(bad, "chunk extensions too large", "", S);
                     false -> case (Sz =:= 0) of
-                        true -> Tr = read_chunked_trailers_dl(S1, dlres_rest(Lr), Dl),
+                        true -> Tr = read_chunked_trailers_dl(
+                            S,
+                            case (Pos1 =:= Blen) of
+                                true -> "";
+                                false -> al_sub(Buf, Pos1, Blen)
+                            end,
+                            Dl
+                        ),
                         case (dlres_tag(Tr) =:= ok) of
                             true -> make_dlres(ok, dl_join(Parts), dlres_rest(Tr), dlres_src(Tr));
                             false -> Tr
                         end;
                         false -> case (ChunksLeft =< 0) of
-                            true -> make_dlres(bad, "too many chunks", "", S1);
+                            true -> make_dlres(bad, "too many chunks", "", S);
                             false -> case (Sz > al_wrap((1152921504606846973 - Total))) of
-                                true -> make_dlres(bad, "chunk size overflow", "", S1);
+                                true -> make_dlres(bad, "chunk size overflow", "", S);
                                 false -> case (Sz > al_wrap((MaxBody - Total))) of
-                                    true -> make_dlres('too-large', "chunked body too large", "", S1);
-                                    false -> Br = read_exact_loop_dl(S1, dlres_rest(Lr), al_wrap((Sz + 2)), Dl),
-                                    case (not (dlres_tag(Br) =:= ok)) of
-                                        true -> Br;
-                                        false -> case (not al_truthy(string_eq_at(dlres_data(Br), Sz, "\r\n"))) of
-                                            true -> make_dlres(bad, "missing chunk CRLF", "", dlres_src(Br));
-                                            false -> read_chunked_dl_bounded(
-                                                dlres_src(Br),
-                                                dlres_rest(Br),
-                                                MaxBody,
-                                                Dl,
-                                                al_wrap((Total + Sz)),
-                                                al_wrap((al_wrap((Budget - 1048576)) - Elen)),
-                                                al_cons(al_sub(dlres_data(Br), 0, Sz), Parts)
-                                            )
+                                    true -> make_dlres('too-large', "chunked body too large", "", S);
+                                    false -> case ((al_wrap((Blen - Pos1)) >= 2) andalso (Sz =< al_wrap((al_wrap((Blen - Pos1)) - 2)))) of
+                                        true -> Dend = al_wrap((Pos1 + Sz)),
+                                        case ((al_at(Buf, Dend) =:= 13) andalso (al_at(Buf, al_wrap((Dend + 1))) =:= 10)) of
+                                            true ->
+                                                read_chunked_dl_bounded(
+                                                    S,
+                                                    Buf,
+                                                    al_wrap((Dend + 2)),
+                                                    MaxBody,
+                                                    Dl,
+                                                    al_wrap((Total + Sz)),
+                                                    al_wrap((al_wrap((Budget - 1048576)) - Elen)),
+                                                    al_cons(al_sub(Buf, Pos1, Dend), Parts)
+                                                );
+                                            false -> make_dlres(bad, "missing chunk CRLF", "", S)
+                                        end;
+                                        false -> Br = read_exact_loop_dl(
+                                            S,
+                                            case (Pos1 =:= Blen) of
+                                                true -> "";
+                                                false -> al_sub(Buf, Pos1, Blen)
+                                            end,
+                                            al_wrap((Sz + 2)),
+                                            Dl
+                                        ),
+                                        case (not (dlres_tag(Br) =:= ok)) of
+                                            true -> Br;
+                                            false -> case (not al_truthy(string_eq_at(dlres_data(Br), Sz, "\r\n"))) of
+                                                true -> make_dlres(bad, "missing chunk CRLF", "", dlres_src(Br));
+                                                false -> read_chunked_dl_bounded(
+                                                    dlres_src(Br),
+                                                    dlres_rest(Br),
+                                                    0,
+                                                    MaxBody,
+                                                    Dl,
+                                                    al_wrap((Total + Sz)),
+                                                    al_wrap((al_wrap((Budget - 1048576)) - Elen)),
+                                                    al_cons(al_sub(dlres_data(Br), 0, Sz), Parts)
+                                                )
+                                            end
                                         end
                                     end
                                 end
@@ -2165,13 +2346,14 @@ read_chunked_dl_bounded(S, Buf, MaxBody, Dl, Total, Budget, Parts) ->
                     end
                 end
             end
+        end
     end.
 
 %% Chunked body of at most max-body bytes before dl ('too-large past max-body, 'bad on malformed framing).
 % !caps: !io
 % -spec read_chunked_loop_dl(dlsrc(), string(), integer(), integer(), integer(), list(string())) -> dlres().
 read_chunked_loop_dl(S, Buf, MaxBody, Dl, Total, Parts) ->
-    read_chunked_dl_bounded(S, Buf, MaxBody, Dl, Total, chunk_budget_init(), Parts).
+    read_chunked_dl_bounded(S, Buf, 0, MaxBody, Dl, Total, chunk_budget_init(), Parts).
 
 %% Body delimited by connection close: every byte until EOF, at most max-body bytes, before dl.
 % !caps: !io
@@ -3069,11 +3251,11 @@ format_http_response_parts(Status0, Hdrs, Body0, KeepAlive, HeadP) ->
             format_simple_response(
                 StatusLine,
                 begin
-                    _XarT18Tmp538 = canonical_content_type_line(Ct),
-                    case (_XarT18Tmp538 =:= nil orelse _XarT18Tmp538 =:= false) of
+                    _XarT18Tmp536 = canonical_content_type_line(Ct),
+                    case (_XarT18Tmp536 =:= nil orelse _XarT18Tmp536 =:= false) of
                         true -> ("content-type: " ++ sanitize_hdr_str(al_str(Ct)) ++ "\r\n");
                         false ->
-                            Line = _XarT18Tmp538,
+                            Line = _XarT18Tmp536,
                             Line
                     end
                 end,

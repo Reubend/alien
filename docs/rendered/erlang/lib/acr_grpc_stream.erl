@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 121 fns, 21 structs | 70 effectful]
+% [Alien pure view (erlang) | 123 fns, 22 structs | 72 effectful]
 % effects: spawn=4
 -module(acr_grpc_stream).
--export([grpc_status_name_impl/1, grpc_code_impl/1, gs_decode_frame_impl/1, gs_write_loop_impl/4, tls_opts_ok_impl/3, gs_hs_ms_impl/2, grpc_msgs_bytes/2, mq_empty/0, mq_empty_p/1, mq_push_one/2, mq_push_list/2, mq_pop/1, mq_peek/1, mq_to_list/1, mq_pressure_bytes/1, mq_max_queued_msgs/0, grpc_max_conn_buf/0, grpc_in_buffered/2, grpc_buf_sub/2, grpc_input_empty/0, grpc_input_pending_p/1, grpc_feed_frames/4, grpc_h2_tls_transport/1, grpc_tls_link/1, grpc_h2_start_tls/4, grpc_h2_connect_tls/4, grpc_h2_tls_rekey/2, grpc_call_raw_impl/5, grpc_connect_impl/2, grpc_connect_tls_impl/4, grpc_call_stream_impl/6, grpc_call_impl/6, grpc_rekey_impl/2, grpc_close_impl/1, grpc_stream_connect_opts/4, grpc_stream_connect/2, grpc_stream_connect_tls_opts/6, grpc_stream_connect_tls/4, grpc_open_bidi/5, grpc_open_client_stream/5, grpc_client_send/2, grpc_client_close_send/1, grpc_client_recv_timeout/2, grpc_client_recv/1, grpc_client_cancel/1, grpc_client_finish/1, grpc_stream_rekey/2, grpc_stream_close/1, gs_tls_accept_loop/5, gs_tcp_accept_loop/2]).
+-export([grpc_status_name_impl/1, grpc_code_impl/1, gs_decode_frame_impl/1, gs_read_frame_step/3, gs_write_loop_impl/4, tls_opts_ok_impl/3, gs_hs_ms_impl/2, grpc_msgs_bytes/2, mq_empty/0, mq_empty_p/1, mq_push_one/2, mq_push_list/2, mq_pop/1, mq_peek/1, mq_to_list/1, mq_pressure_bytes/1, mq_max_queued_msgs/0, grpc_max_conn_buf/0, grpc_in_buffered/2, grpc_buf_sub/2, grpc_input_empty/0, grpc_input_pending_p/1, grpc_feed_frames/4, grpc_h2_tls_transport/1, grpc_tls_link/1, grpc_h2_start_tls/4, grpc_h2_connect_tls/4, grpc_h2_tls_rekey/2, grpc_call_raw_impl/5, grpc_connect_impl/2, grpc_connect_tls_impl/4, grpc_call_stream_impl/6, grpc_call_impl/6, grpc_rekey_impl/2, grpc_close_impl/1, grpc_stream_connect_opts/4, grpc_stream_connect/2, grpc_stream_connect_tls_opts/6, grpc_stream_connect_tls/4, grpc_open_bidi/5, grpc_open_client_stream/5, grpc_client_send/2, grpc_client_close_send/1, grpc_client_recv_timeout/2, grpc_client_recv/1, grpc_client_cancel/1, grpc_client_finish/1, grpc_stream_rekey/2, grpc_stream_close/1, gs_tls_accept_loop/5, gs_tcp_accept_loop/2]).
 -export_type([gshs/0]).
 
 %% An established TLS 1.3 ALPN h2 link: actor-backed H2 transport, writer control handle,
@@ -42,6 +42,9 @@
 
 %% Result of one outbound DATA drain pass on the streaming client.
 -record(gcpass, {st, progressed}).
+
+%% Result of one O(N) cursor-based HTTP/2 frame read on a gRPC transport (zero per-read or per-frame O(N^2) copy).
+%% -type gsreadframe() :: {gsrfok, acr_h2:h2frame(), string(), integer()} | {gsrferr, integer(), string()} | {gsrfeof}.
 
 %% One item received incrementally from a server or client gRPC stream.
 %% -type grpcrecvitem() :: {grpcrecvmsg, string()} | {grpcrecveof} | {grpcrecverr, integer(), string()}.
@@ -203,6 +206,110 @@ gs_decode_frame_impl(Buf) ->
                 al_sub(Buf, 13, al_len(Buf))
             );
         false -> acr_h2:acr_h2_decode_frame(Buf, 16384)
+    end.
+
+%% Gather transport chunks in O(N) until at least need bytes are collected, joining once; returns nil on EOF.
+% local
+% !caps: (!io !actors !try)
+% -spec gs_gather_at_least(acr_h2:h2transport(), list(string()), integer(), integer()) -> string() | nil.
+gs_gather_at_least(Tr, Chunks, Got, Need) ->
+    case (Got >= Need) of
+        true ->
+            case al_null(al_cdr(Chunks)) of
+                true -> al_car(Chunks);
+                false -> bytes_concat(lists:reverse(Chunks))
+            end;
+        false ->
+            Chunk = acr_grpc_tls:tr_read(Tr, 65536),
+            case ((Chunk =:= nil orelse Chunk =:= []) orelse (al_len(Chunk) =:= 0)) of
+                true -> nil;
+                false -> gs_gather_at_least(Tr, al_cons(Chunk, Chunks), al_wrap((Got + al_len(Chunk))), Need)
+            end
+    end.
+
+%% Read and validate one HTTP/2 frame from tr + buf[off..) in strictly O(wire) time, advancing off in place and
+%% compacting only when more bytes must be read from tr (preserving zero WINDOW_UPDATE stream IDs for scoped checks).
+% !caps: (!io !actors !try)
+% -spec gs_read_frame_step(acr_h2:h2transport(), string(), integer()) -> gsreadframe().
+gs_read_frame_step(Tr, Buf, Off) ->
+    Blen = al_len(Buf),
+    Avail = al_wrap((Blen - Off)),
+    case (Avail < 9) of
+        true ->
+            Nb = gs_gather_at_least(
+                Tr,
+                case (Avail =:= 0) of
+                    true -> nil;
+                    false ->
+                        [
+                            case (Off =:= 0) of
+                                true -> Buf;
+                                false -> al_sub(Buf, Off, Blen)
+                            end
+                        ]
+                end,
+                Avail,
+                9
+            ),
+            case (Nb =:= nil orelse Nb =:= []) of
+                true -> {gsrfeof};
+                false -> gs_read_frame_step(Tr, Nb, 0)
+            end;
+        false ->
+            Plen = acr_h2_hpack:read_u24_be(Buf, Off),
+            Ftype = al_at(Buf, al_wrap((Off + 3))),
+            Flags = al_at(Buf, al_wrap((Off + 4))),
+            Sid = acr_h2_hpack:read_u31_be(Buf, al_wrap((Off + 5))),
+            case (Plen > 16384) of
+                true -> {gsrferr, 6, "frame length exceeds SETTINGS_MAX_FRAME_SIZE"};
+                false ->
+                    Need = al_wrap((9 + Plen)),
+                    case (Avail < Need) of
+                        true ->
+                            Nb_1 = gs_gather_at_least(
+                                Tr,
+                                [
+                                    case (Off =:= 0) of
+                                        true -> Buf;
+                                        false -> al_sub(Buf, Off, Blen)
+                                    end
+                                ],
+                                Avail,
+                                Need
+                            ),
+                            case (Nb_1 =:= nil orelse Nb_1 =:= []) of
+                                true -> {gsrfeof};
+                                false -> gs_read_frame_step(Tr, Nb_1, 0)
+                            end;
+                        false ->
+                            Pstart = al_wrap((Off + 9)),
+                            Next = al_wrap((Off + Need)),
+                            Payload = case (Plen =:= 0) of
+                                true -> "";
+                                false -> al_sub(Buf, Pstart, Next)
+                            end,
+                            Nbuf = case (Next =:= Blen) of
+                                true -> "";
+                                false -> Buf
+                            end,
+                            Noff = case (Next =:= Blen) of
+                                true -> 0;
+                                false -> Next
+                            end,
+                            Frame = acr_h2:make_h2frame(Ftype, Flags, Sid, Payload),
+                            case ((Ftype =:= 8) andalso (Plen =:= 4) andalso (acr_h2_hpack:read_u31_be(Payload, 0) =:= 0)) of
+                                true -> {gsrfok, Frame, Nbuf, Noff};
+                                false ->
+                                    _XarT18Tmp802 = acr_h2_hpack:validate_h2_frame(Frame),
+                                    case (_XarT18Tmp802 =:= nil orelse _XarT18Tmp802 =:= false) of
+                                        true -> {gsrfok, Frame, Nbuf, Noff};
+                                        false ->
+                                            Verr = _XarT18Tmp802,
+                                            {gsrferr, al_car(Verr), al_cdr(Verr)}
+                                    end
+                            end
+                    end
+            end
     end.
 
 %% Write data from off in 256 KiB chunks, each under its own ms budget.
@@ -2246,31 +2353,26 @@ gc_closed_loop(St) ->
             end
     end.
 
-%% Frame reader actor for a streaming client connection.
+%% Frame reader actor for a streaming client connection (O(wire) cursor + chunk-gather framing).
 % local
 % !caps: (!io !actors !try)
-% -spec gc_reader_loop(acr_h2:h2transport(), string(), pid()) -> atom().
-gc_reader_loop(Tr, Buf, Coord) ->
-    case gs_decode_frame_impl(Buf) of
-        _ -> case (not al_truthy(acr_grpc_tls:grpc_send(Coord, {gcinframe, frame}))) of
+% -spec gc_reader_loop(acr_h2:h2transport(), string(), integer(), pid()) -> atom().
+gc_reader_loop(Tr, Buf, Off, Coord) ->
+    case gs_read_frame_step(Tr, Buf, Off) of
+        {gsrfok, Frame, Nbuf, Noff} -> case (not al_truthy(acr_grpc_tls:grpc_send(Coord, {gcinframe, Frame}))) of
             true -> 'coord-gone';
             false ->
                 receive
-                    {gcreadnext} -> gc_reader_loop(Tr, rest, Coord);
+                    {gcreadnext} -> gc_reader_loop(Tr, Nbuf, Noff, Coord);
                     [down, P, _] when (P =:= Coord) -> 'coord-down'
                 after 20000 ->
                     'coord-timeout'
                 end
         end;
-        _ -> acr_grpc_tls:grpc_send(Coord, {gcinend, code, detail}),
+        {gsrferr, Code, Detail} -> acr_grpc_tls:grpc_send(Coord, {gcinend, Code, Detail}),
         'proto-err';
-        _ -> Chunk = acr_grpc_tls:tr_read(Tr, 65536),
-        case ((Chunk =:= nil orelse Chunk =:= []) orelse (al_len(Chunk) =:= 0)) of
-            true ->
-                acr_grpc_tls:grpc_send(Coord, {gcinend, 0, "eof"}),
-                eof;
-            false -> gc_reader_loop(Tr, (Buf ++ Chunk), Coord)
-        end;
+        {gsrfeof} -> acr_grpc_tls:grpc_send(Coord, {gcinend, 0, "eof"}),
+        eof;
         _ -> nil
     end.
 
@@ -2362,7 +2464,7 @@ gc_start_conn(Tr, Ctl, Scheme, Auth, Cipher, Alpn, PeerCert, MaxRecv, MaxSend) -
             Coord = spawn(fun() -> al_apply(fun() -> Me = self(),
     Reader = spawn(fun() -> al_apply(fun() -> erlang:monitor(process, Me),
     acr_grpc_tls:tr_watch(Tr),
-    gc_reader_loop(Tr, "", Me) end, nil) end),
+    gc_reader_loop(Tr, "", 0, Me) end, nil) end),
     St = make_gcconn(
         Tr,
         Scheme,

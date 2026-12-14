@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 232 fns, 26 structs | 134 effectful]
+// [Alien pure view (ts) | 231 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -923,12 +923,6 @@ export namespace acr_grpc {
     return gs.grpcH2TlsRekey(ctl, requestPeer);
   }
 
-  /** Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation. */
-  // local
-  function gsDecodeFrame(buf: string): h2.H2framedecoderes {
-    return gs.gsDecodeFrameImpl(buf);
-  }
-
   /**
    * If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
    * the transport exactly once (avoiding double-close on raw TCP fds).
@@ -951,11 +945,11 @@ export namespace acr_grpc {
     }
   }
 
-  /** Deliver one frame at a time, aborting when the coordinator cannot keep up. */
+  /** Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up. */
   // local
   /** @caps (!io !actors !try) */
-  function gsReaderLoop(tr: h2.H2transport, buf: string, coord: Pid<GsMsg>): string {
-    const __xar_m = gsDecodeFrame(buf);
+  function gsReaderLoop(tr: h2.H2transport, buf: string, off: bigint, coord: Pid<GsMsg>): string {
+    const __xar_m = gs.gsReadFrameStep(tr, buf, off);
     if (false) {
       if ((!(al_truthy(gt.grpcSend(coord, GsInFrame(frame, net.acrMonotonicNs())))))) {
         return gsReaderAbort(coord);
@@ -966,7 +960,7 @@ export namespace acr_grpc {
         } else {
           const __xar_m_2 = __xar_msg[1];
           if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "GsReadNext")) {
-            return gsReaderLoop(tr, rest, coord);
+            return gsReaderLoop(tr, nbuf, noff, coord);
           }
           if ((isPair(__xar_m_2) && (head(__xar_m_2) === sym("down")) && (isPair(tail(__xar_m_2)) && true && (isPair(tail(tail(__xar_m_2))) && true && (tail(tail(tail(__xar_m_2))) === null))))) {
             const p = head(tail(__xar_m_2));
@@ -982,12 +976,7 @@ export namespace acr_grpc {
       return gsReaderEnd(coord, code, detail);
     }
     if (false) {
-      const chunk = gt.trRead(tr, 65536n);
-      if (((chunk === null) || (al_len(chunk) === 0n))) {
-        return gsReaderEnd(coord, 0n, "eof");
-      } else {
-        return gsReaderLoop(tr, (buf + chunk), coord);
-      }
+      return gsReaderEnd(coord, 0n, "eof");
     }
     return null;
   }
@@ -1001,7 +990,7 @@ export namespace acr_grpc {
     if ((!(al_equal(al_sub(buf, 0n, n), al_sub(pre, 0n, n))))) {
       return gsReaderEnd(coord, 1n, "invalid connection preface");
     } else if ((al_len(buf) >= 24n)) {
-      return gsReaderLoop(tr, al_sub(buf, 24n, al_len(buf)), coord);
+      return gsReaderLoop(tr, buf, 24n, coord);
     } else {
       const chunk = gt.trRead(tr, 65536n);
       if (((chunk === null) || (al_len(chunk) === 0n))) {

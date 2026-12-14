@@ -734,11 +734,11 @@ func acrH2DecodeFrame(buf string, maxFrameSize int64) H2FrameDecodeRes {
 			payload := alSub(buf, 9, alWrap((9 + plen)))
 			rest := func() any { if (blen == alWrap((9 + plen))) { return "" }; return alSub(buf, alWrap((9 + plen)), blen) }()
 			frame := makeH2frame(ftype, flags, sid, payload)
-			__xar_t18_tmp926 := hp.validateH2Frame(frame)
-			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+			__xar_t18_tmp930 := hp.validateH2Frame(frame)
+			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 				return H2FrameOk{Frame: frame, Rest: rest}
 			} else {
-				verr := __xar_t18_tmp926
+				verr := __xar_t18_tmp930
 				return H2FrameErr{Code: alHead(verr), Detail: alTail(verr)}
 			}
 		}
@@ -1166,11 +1166,11 @@ func transportWriteAll(tr H2Transport, data string, timeoutMs int64) bool {
 	if (n == 0) {
 		return true
 	} else {
-		__xar_t18_tmp926 := transportWrite(tr, data, timeoutMs)
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := transportWrite(tr, data, timeoutMs)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			return nil
 		} else {
-			wrote := __xar_t18_tmp926
+			wrote := __xar_t18_tmp930
 			if (wrote <= 0) {
 				return nil
 			} else if (wrote >= n) {
@@ -1182,15 +1182,15 @@ func transportWriteAll(tr H2Transport, data string, timeoutMs int64) bool {
 	}
 }
 
-// Gather short transport reads without recopying the accumulated prefix on every read.
+// Gather short transport reads without recopying the accumulated prefix or unread tail on every read.
 // local
 // !caps: (!io !actors)
 func transportReadMore(tr H2Transport, rem int64, timeoutMs int64, chunks []string) H2exactres {
-	__xar_t18_tmp926 := transportRead(tr, hp.fxMax(4096, rem), timeoutMs)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+	__xar_t18_tmp930 := transportRead(tr, hp.fxMax(4096, rem), timeoutMs)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 		return h2exacteof()
 	} else {
-		chunk := __xar_t18_tmp926
+		chunk := __xar_t18_tmp930
 		n := alLen(chunk)
 		if (n == 0) {
 			return h2exacteof()
@@ -1200,29 +1200,31 @@ func transportReadMore(tr H2Transport, rem int64, timeoutMs int64, chunks []stri
 			last := func() any { if (n == rem) { return chunk }; return alSub(chunk, 0, rem) }()
 			return h2exactok(
 				func() any { if (chunks == nil) { return last }; return bytesConcat(reverse(alCons(last, chunks))) }(),
-				func() any { if (n == rem) { return "" }; return alSub(chunk, rem, n) }(),
+				func() any { if (n == rem) { return "" }; return chunk }(),
+				func() any { if (n == rem) { return 0 }; return rem }(),
 			)
 		}
 	}
 }
 
-// Read exactly need bytes, keeping any overread separate from the concatenated payload.
+// Read exactly need bytes from buf[off..) then tr, advancing off in place with zero O(N^2) tail copying.
 // local
 // !caps: (!io !actors)
-func transportReadExact(tr H2Transport, buf string, need int64, timeoutMs int64) H2exactres {
+func transportReadExact(tr H2Transport, buf string, off int64, need int64, timeoutMs int64) H2exactres {
 	blen := alLen(buf)
+	avail := alWrap((blen - off))
 	if (need == 0) {
-		return h2exactok("", buf)
-	} else if (blen == need) {
-		return h2exactok(buf, "")
-	} else if (blen > need) {
-		return h2exactok(alSub(buf, 0, need), alSub(buf, need, blen))
+		return h2exactok("", buf, off)
+	} else if (avail == need) {
+		return h2exactok(func() any { if (off == 0) { return buf }; return alSub(buf, off, blen) }(), "", 0)
+	} else if (avail > need) {
+		return h2exactok(alSub(buf, off, alWrap((off + need))), buf, alWrap((off + need)))
 	} else {
 		return transportReadMore(
 			tr,
-			alWrap((need - blen)),
+			alWrap((need - avail)),
 			timeoutMs,
-			func() any { if (blen == 0) { return nil }; return []any{buf} }(),
+			func() any { if (avail == 0) { return nil }; return []any{func() any { if (off == 0) { return buf }; return alSub(buf, off, blen) }()} }(),
 		)
 	}
 }
@@ -1234,10 +1236,10 @@ func acrH2Response(status int64, headers map[string]string, body string) H2RespM
 
 // Return the :method string from an HTTP/2 request record.
 func acrH2ReqMethod(req H2ReqMap) string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":method"))) {
-		m := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":method")))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":method"))) {
+		m := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":method")))
 		return m
 	} else {
 		panic("Match failure")
@@ -1246,10 +1248,10 @@ func acrH2ReqMethod(req H2ReqMap) string {
 
 // Return the :path string from an HTTP/2 request record.
 func acrH2ReqPath(req H2ReqMap) string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":path"))) {
-		p := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":path")))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":path"))) {
+		p := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":path")))
 		return p
 	} else {
 		panic("Match failure")
@@ -1258,10 +1260,10 @@ func acrH2ReqPath(req H2ReqMap) string {
 
 // Return the :scheme string from an HTTP/2 request record.
 func acrH2ReqScheme(req H2ReqMap) string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":scheme"))) {
-		s := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":scheme")))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":scheme"))) {
+		s := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":scheme")))
 		return s
 	} else {
 		panic("Match failure")
@@ -1270,10 +1272,10 @@ func acrH2ReqScheme(req H2ReqMap) string {
 
 // Return the :authority string from an HTTP/2 request record.
 func acrH2ReqAuthority(req H2ReqMap) string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":authority"))) {
-		a := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":authority")))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":authority"))) {
+		a := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":authority")))
 		return a
 	} else {
 		panic("Match failure")
@@ -1282,10 +1284,10 @@ func acrH2ReqAuthority(req H2ReqMap) string {
 
 // Return the :headers map from an HTTP/2 request record.
 func acrH2ReqHeaders(req H2ReqMap) map[string]string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":headers"))) {
-		h := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":headers"))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":headers"))) {
+		h := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":headers"))
 		return h
 	} else {
 		panic("Match failure")
@@ -1294,10 +1296,10 @@ func acrH2ReqHeaders(req H2ReqMap) map[string]string {
 
 // Return the :body string from an HTTP/2 request record.
 func acrH2ReqBody(req H2ReqMap) string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":body"))) {
-		b := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":body")))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":body"))) {
+		b := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":body")))
 		return b
 	} else {
 		panic("Match failure")
@@ -1306,10 +1308,10 @@ func acrH2ReqBody(req H2ReqMap) string {
 
 // Return the :status code from an HTTP/2 response record.
 func acrH2RespStatus(resp H2RespMap) int64 {
-	__xar_t18_tmp926 := resp
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":status"))) {
-		s := alNarrow[int64](func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":status")))
+	__xar_t18_tmp930 := resp
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":status"))) {
+		s := alNarrow[int64](func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":status")))
 		return s
 	} else {
 		panic("Match failure")
@@ -1318,10 +1320,10 @@ func acrH2RespStatus(resp H2RespMap) int64 {
 
 // Return the :headers map from an HTTP/2 response record.
 func acrH2RespHeaders(resp H2RespMap) map[string]string {
-	__xar_t18_tmp926 := resp
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":headers"))) {
-		h := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":headers"))
+	__xar_t18_tmp930 := resp
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":headers"))) {
+		h := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":headers"))
 		return h
 	} else {
 		panic("Match failure")
@@ -1330,10 +1332,10 @@ func acrH2RespHeaders(resp H2RespMap) map[string]string {
 
 // Return the :body string from an HTTP/2 response record.
 func acrH2RespBody(resp H2RespMap) string {
-	__xar_t18_tmp926 := resp
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":body"))) {
-		b := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":body")))
+	__xar_t18_tmp930 := resp
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":body"))) {
+		b := func(x any) string { if p, ok := x.(*string); ok && p != nil { return *p }; return x.(string) }(func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":body")))
 		return b
 	} else {
 		panic("Match failure")
@@ -1342,10 +1344,10 @@ func acrH2RespBody(resp H2RespMap) string {
 
 // Return the request trailer fields (kept apart from :headers so trailers never override them).
 func acrH2ReqTrailers(req H2ReqMap) map[string]string {
-	__xar_t18_tmp926 := req
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":trailers"))) {
-		tr := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":trailers"))
+	__xar_t18_tmp930 := req
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":trailers"))) {
+		tr := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":trailers"))
 		return tr
 	} else {
 		panic("Match failure")
@@ -1453,36 +1455,36 @@ func writerEmitEvs(ws H2WState, evs []int64) bool {
 		ev := alHead(evs)
 		if (ev < 0) {
 			{
-				__xar_t18_tmp926 := so
-				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+				__xar_t18_tmp930 := so
+				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 					_ = nil
 				} else {
-					s := __xar_t18_tmp926
+					s := __xar_t18_tmp930
 					send(s, h2srvctlack())
 				}
 			}
-			__xar_t18_tmp926 := co
-			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+			__xar_t18_tmp930 := co
+			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 				_ = nil
 			} else {
-				c := __xar_t18_tmp926
+				c := __xar_t18_tmp930
 				send(c, H2CliCtlAck{})
 			}
 		} else {
 			{
-				__xar_t18_tmp926 := so
-				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+				__xar_t18_tmp930 := so
+				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 					_ = nil
 				} else {
-					s := __xar_t18_tmp926
+					s := __xar_t18_tmp930
 					send(s, h2srvwriterev(alWrap(alDiv(ev, 2)), (ev & 1)))
 				}
 			}
-			__xar_t18_tmp926 := co
-			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+			__xar_t18_tmp930 := co
+			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 				_ = nil
 			} else {
-				c := __xar_t18_tmp926
+				c := __xar_t18_tmp930
 				send(c, H2CliWriterEv{Sid: alWrap(alDiv(ev, 2)), Kind: (ev & 1)})
 			}
 		}
@@ -1924,13 +1926,13 @@ func h2WriterLoop(ws H2WState) AlSym {
 	}
 }
 
-// Read one full validated RFC 9113 frame from tr + buf into a ReadFrameRes record.
+// Read one full validated RFC 9113 frame from tr + buf[off..) into a ReadFrameRes record in O(wire) time.
 // local
 // !caps: (!io !actors)
-func readFrameFromTransport(tr H2Transport, buf string, maxFrame int64) Readframeres {
-	_ = transportReadExact(tr, buf, 9, -1)
+func readFrameFromTransport(tr H2Transport, buf string, off int64, maxFrame int64) Readframeres {
+	_ = transportReadExact(tr, buf, off, 9, -1)
 	if false {
-		return makeReadframeres(alSym("eof"), nil, 0, "", "")
+		return makeReadframeres(alSym("eof"), nil, 0, "", "", 0)
 	}
 	if false {
 		plen := hp.readU24Be(hdr9, 0)
@@ -1938,20 +1940,20 @@ func readFrameFromTransport(tr H2Transport, buf string, maxFrame int64) Readfram
 		flags := alAt(hdr9, 4)
 		sid := hp.readU31Be(hdr9, 5)
 		if (plen > maxFrame) {
-			return makeReadframeres(alSym("err"), nil, 6, "frame exceeds SETTINGS_MAX_FRAME_SIZE", "")
+			return makeReadframeres(alSym("err"), nil, 6, "frame exceeds SETTINGS_MAX_FRAME_SIZE", "", 0)
 		} else {
-			_ = transportReadExact(tr, buf1, plen, -1)
+			_ = transportReadExact(tr, buf1, off1, plen, -1)
 			if false {
-				return makeReadframeres(alSym("eof"), nil, 0, "", "")
+				return makeReadframeres(alSym("eof"), nil, 0, "", "", 0)
 			}
 			if false {
 				frame := makeH2frame(ftype, flags, sid, payload)
-				__xar_t18_tmp926 := hp.validateH2Frame(frame)
-				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
-					return makeReadframeres(alSym("ok"), frame, 0, "", buf2)
+				__xar_t18_tmp930 := hp.validateH2Frame(frame)
+				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
+					return makeReadframeres(alSym("ok"), frame, 0, "", buf2, off2)
 				} else {
-					verr := __xar_t18_tmp926
-					return makeReadframeres(alSym("err"), nil, alHead(verr), alTail(verr), "")
+					verr := __xar_t18_tmp930
+					return makeReadframeres(alSym("err"), nil, alHead(verr), alTail(verr), "", 0)
 				}
 			}
 			panic("non-exhaustive")
@@ -1964,17 +1966,17 @@ func readFrameFromTransport(tr H2Transport, buf string, maxFrame int64) Readfram
 // than acr-h2-reader-window ahead of it.
 // local
 // !caps: (!io !actors)
-func h2CliReaderLoop(tr H2Transport, buf string, maxFrame int64, coord AlPid[H2ClientCmd], credits int64) AlSym {
+func h2CliReaderLoop(tr H2Transport, buf string, off int64, maxFrame int64, coord AlPid[H2ClientCmd], credits int64) AlSym {
 	cr := readerAwaitCredit(credits)
 	if (cr < 0) {
 		return alSym("stopped")
 	} else {
-		r := readFrameFromTransport(tr, buf, maxFrame)
+		r := readFrameFromTransport(tr, buf, off, maxFrame)
 		tag := readframeresTag(r)
 		mframe := readframeresFrame(r)
 		if (alEq(tag, alSym("ok")) && (!(mframe == nil))) {
 			send(coord, H2CliInFrame{Frame: mframe})
-			return h2CliReaderLoop(tr, readframeresRest(r), maxFrame, coord, alWrap((cr - 1)))
+			return h2CliReaderLoop(tr, readframeresRest(r), readframeresOff(r), maxFrame, coord, alWrap((cr - 1)))
 		} else if alEq(tag, alSym("err")) {
 			send(coord, H2CliInErr{Code: readframeresErrCode(r), Detail: readframeresErrDetail(r)})
 			return alSym("err")
@@ -1989,17 +1991,17 @@ func h2CliReaderLoop(tr H2Transport, buf string, maxFrame int64, coord AlPid[H2C
 // than acr-h2-reader-window ahead of it.
 // local
 // !caps: (!io !actors)
-func h2SrvReaderLoop(tr H2Transport, buf string, maxFrame int64, coord AlPid[H2srvcoordmsg], credits int64) AlSym {
+func h2SrvReaderLoop(tr H2Transport, buf string, off int64, maxFrame int64, coord AlPid[H2srvcoordmsg], credits int64) AlSym {
 	cr := readerAwaitCredit(credits)
 	if (cr < 0) {
 		return alSym("stopped")
 	} else {
-		r := readFrameFromTransport(tr, buf, maxFrame)
+		r := readFrameFromTransport(tr, buf, off, maxFrame)
 		tag := readframeresTag(r)
 		mframe := readframeresFrame(r)
 		if (alEq(tag, alSym("ok")) && (!(mframe == nil))) {
 			send(coord, h2srvinframe(mframe))
-			return h2SrvReaderLoop(tr, readframeresRest(r), maxFrame, coord, alWrap((cr - 1)))
+			return h2SrvReaderLoop(tr, readframeresRest(r), readframeresOff(r), maxFrame, coord, alWrap((cr - 1)))
 		} else if alEq(tag, alSym("err")) {
 			send(coord, h2srvinerr(readframeresErrCode(r), readframeresErrDetail(r)))
 			return alSym("err")
@@ -2017,14 +2019,14 @@ func h2SrvReaderLoop(tr H2Transport, buf string, maxFrame int64, coord AlPid[H2s
 // local
 // !caps: (!io !actors !e)
 func srvWorkerRun(handler func(H2ReqMap) H2RespMap, writer AlPid[H2writercmd], coord AlPid[H2srvcoordmsg], sid int64, req H2ReqMap) bool {
-	__xar_t18_tmp926 := handler(req)
-	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp926) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":status")) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":headers")) &&
-		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp926, alSym(":body"))) {
-		status := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":status"))
-		hdrs := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":headers"))
-		body := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp926, alSym(":body"))
+	__xar_t18_tmp930 := handler(req)
+	if (func(x any) bool { switch m := x.(type) { case map[any]any: return m != nil; case *map[any]any: return m != nil && *m != nil; case map[AlSym]any: return m != nil; case *map[AlSym]any: return m != nil && *m != nil; default: return false } }(__xar_t18_tmp930) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":status")) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":headers")) &&
+		func(m any, k any) bool { switch mp := m.(type) { case map[any]any: _, ok := mp[k]; return ok; case *map[any]any: if mp == nil || *mp == nil { return false }; _, ok := (*mp)[k]; return ok; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return false }; _, ok = mp[ks]; return ok; case *map[AlSym]any: if mp == nil || *mp == nil { return false }; ks, ok := k.(AlSym); if !ok { return false }; _, ok = (*mp)[ks]; return ok; default: return false } }(__xar_t18_tmp930, alSym(":body"))) {
+		status := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":status"))
+		hdrs := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":headers"))
+		body := func(m any, k any) any { switch mp := m.(type) { case map[any]any: return mp[k]; case *map[any]any: if mp == nil || *mp == nil { return nil }; return (*mp)[k]; case map[AlSym]any: ks, ok := k.(AlSym); if !ok { return nil }; return mp[ks]; case *map[AlSym]any: if mp == nil || *mp == nil { return nil }; ks, ok := k.(AlSym); if !ok { return nil }; return (*mp)[ks]; default: return nil } }(__xar_t18_tmp930, alSym(":body"))
 		send(coord, h2srvworkerdone(sid, self(), srvSmallJobP(acrH2ReqBody(req), body)))
 		srvSendResp(writer, sid, status, hdrs, body)
 		return true
@@ -2103,11 +2105,11 @@ func spawnSrvWorker(handler func(H2ReqMap) H2RespMap, writer AlPid[H2writercmd])
 // !caps: (!io !actors !e)
 func srvDispatch(ss H2srvstate, sid int64, method string, path string, scheme string, authority string, headers map[string]string, trailers map[string]string, body string, handler func(H2ReqMap) H2RespMap) H2srvstate {
 	w := func() any {
-		__xar_t18_tmp926 := srvWorkerTake(ss)
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := srvWorkerTake(ss)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			return spawnSrvWorker(handler, h2srvstateWriter(ss))
 		} else {
-			pooled := __xar_t18_tmp926
+			pooled := __xar_t18_tmp930
 			return pooled
 		}
 	}()
@@ -2496,22 +2498,22 @@ func h2SrvCoordLoop(ss H2srvstate, tr H2Transport, handler func(H2ReqMap) H2Resp
 		return alSym("proto-err")
 	}
 	if false {
-		__xar_t18_tmp926 := srvCheckWriterFlood(srvApplyWriterEv(ss, sid, kind))
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := srvCheckWriterFlood(srvApplyWriterEv(ss, sid, kind))
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			srvStopWorkers(ss)
 			return alSym("closed")
 		} else {
-			r := __xar_t18_tmp926
+			r := __xar_t18_tmp930
 			return h2SrvCoordLoop(r, tr, handler)
 		}
 	}
 	if false {
-		__xar_t18_tmp926 := srvCheckWriterFlood(srvApplyWriterEvs(ss, evs))
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := srvCheckWriterFlood(srvApplyWriterEvs(ss, evs))
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			srvStopWorkers(ss)
 			return alSym("closed")
 		} else {
-			r := __xar_t18_tmp926
+			r := __xar_t18_tmp930
 			return h2SrvCoordLoop(r, tr, handler)
 		}
 	}
@@ -2539,12 +2541,12 @@ func h2SrvCoordLoop(ss H2srvstate, tr H2Transport, handler func(H2ReqMap) H2Resp
 		return h2SrvCoordLoop(srvWorkerIdleExit(ss, w), tr, handler)
 	}
 	if false {
-		__xar_t18_tmp926 := srvOnFrame(ss, frame, handler)
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := srvOnFrame(ss, frame, handler)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			srvStopWorkers(ss)
 			return alSym("closed")
 		} else {
-			r := __xar_t18_tmp926
+			r := __xar_t18_tmp930
 			return h2SrvCoordLoop(srvGrantCredit(r), tr, handler)
 		}
 	}
@@ -2555,7 +2557,7 @@ func h2SrvCoordLoop(ss H2srvstate, tr H2Transport, handler func(H2ReqMap) H2Resp
 // concurrent-stream bounds (advertised as SETTINGS_MAX_CONCURRENT_STREAMS).
 // !caps: (!io !actors !e)
 func acrH2ServeTransportOpts(tr H2Transport, handler func(H2ReqMap) H2RespMap, maxBody int64, maxStreams int64) AlSym {
-	_ = transportReadExact(tr, "", 24, 10000)
+	_ = transportReadExact(tr, "", 0, 24, 10000)
 	if false {
 		transportClose(tr, 5000)
 		return alSym("bad-preface")
@@ -2605,7 +2607,7 @@ func acrH2ServeTransportOpts(tr H2Transport, handler func(H2ReqMap) H2RespMap, m
 					func() any {
 						sup.link(coord)
 						transportWatch(tr)
-						return h2SrvReaderLoop(tr, rest, 16384, coord, acrH2ReaderWindow())
+						return h2SrvReaderLoop(tr, rest, roff, 16384, coord, acrH2ReaderWindow())
 					},
 					nil,
 				)
@@ -2692,11 +2694,11 @@ func h2SrvMgrLoop(handler func(H2ReqMap) H2RespMap, lfd int64, maxBody int64, ma
 // Start a multiplexed HTTP/2 (h2c) server with explicit max request body and max concurrent streams.
 // !caps: (!io !actors !e)
 func acrH2StartOpts(port int64, handler func(H2ReqMap) H2RespMap, maxBody int64, maxStreams int64) *H2Server {
-	__xar_t18_tmp926 := net.acrTcpListenOpt(port)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+	__xar_t18_tmp930 := net.acrTcpListenOpt(port)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 		return nil
 	} else {
-		lp := __xar_t18_tmp926
+		lp := __xar_t18_tmp930
 		lfd := alHead(lp)
 		bport := alTail(lp)
 		mgr := spawn(
@@ -2790,11 +2792,11 @@ func failAllPingWaiters(waiters map[string]H2PingWait, ks []string, cself AlPid[
 	} else {
 		w := waiters[alHead(ks)]
 		{
-			__xar_t18_tmp926 := h2pingwaitReplyTo(w)
-			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+			__xar_t18_tmp930 := h2pingwaitReplyTo(w)
+			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 				_ = nil
 			} else {
-				rt := __xar_t18_tmp926
+				rt := __xar_t18_tmp930
 				send(rt, H2PingAns{From: cself, Token: h2pingwaitToken(w), Opaque: nil})
 			}
 		}
@@ -2862,11 +2864,11 @@ func cliCtlEmit(cs H2CliState, wire string) H2CliState {
 // local
 // !caps: !actors
 func cliSendCtl(cs H2CliState, wire string) *H2CliState {
-	__xar_t18_tmp926 := cliCtlReserve(cs)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+	__xar_t18_tmp930 := cliCtlReserve(cs)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 		return nil
 	} else {
-		res := __xar_t18_tmp926
+		res := __xar_t18_tmp930
 		return cliCtlEmit(res, wire)
 	}
 }
@@ -3190,11 +3192,11 @@ func cliOnSettings(cs H2CliState, payload string) *H2CliState {
 	if (!alTruthy(hp.h2settingsvalsOk(sv))) {
 		return cliFatal(cs, hp.h2settingsvalsErrCode(sv), "invalid peer SETTINGS")
 	} else {
-		__xar_t18_tmp926 := cliCtlReserve(cs)
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := cliCtlReserve(cs)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			return nil
 		} else {
-			acked := __xar_t18_tmp926
+			acked := __xar_t18_tmp930
 			writer := h2clistateWriter(acked)
 			send(
 				writer,
@@ -3276,11 +3278,11 @@ func cliOnPing(cs H2CliState, flags int64, payload string) *H2CliState {
 	} else {
 		w := alGet(pings, payload)
 		{
-			__xar_t18_tmp926 := h2pingwaitReplyTo(w)
-			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+			__xar_t18_tmp930 := h2pingwaitReplyTo(w)
+			if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 				_ = nil
 			} else {
-				rt := __xar_t18_tmp926
+				rt := __xar_t18_tmp930
 				send(rt, H2PingAns{From: self(), Token: h2pingwaitToken(w), Opaque: payload})
 			}
 		}
@@ -3584,11 +3586,11 @@ func h2CliCoordLoop(cs H2CliState) AlSym {
 	if __xar_v, ok := __xar_msg.(H2CliInFrame); ok {
 		frame := __xar_v.Frame
 		_ = frame
-		__xar_t18_tmp926 := cliOnFrame(cs, frame)
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+		__xar_t18_tmp930 := cliOnFrame(cs, frame)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 			return alSym("closed")
 		} else {
-			r := __xar_t18_tmp926
+			r := __xar_t18_tmp930
 			return h2CliCoordLoop(cliGrantCredit(r))
 		}
 	}
@@ -3632,7 +3634,7 @@ func acrH2ConnectTransportOpts(tr H2Transport, authority string, scheme string, 
 				var reader AlPid[H2readermsg] = spawn(
 					func() any {
 						transportWatch(tr)
-						return h2CliReaderLoop(tr, "", 16384, cself, acrH2ReaderWindow())
+						return h2CliReaderLoop(tr, "", 0, 16384, cself, acrH2ReaderWindow())
 					},
 					nil,
 				)
@@ -3682,11 +3684,11 @@ func acrH2ConnectTransport(tr H2Transport, authority string, scheme string) *H2C
 // Connect a cleartext HTTP/2 (h2c) client to host:port with an explicit response body bound.
 // !caps: (!io !actors)
 func acrH2ConnectOpts(host string, port int64, maxBody int64) *H2Client {
-	__xar_t18_tmp926 := net.acrTcpConnectOpt(host, port, 10000)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp926) {
+	__xar_t18_tmp930 := net.acrTcpConnectOpt(host, port, 10000)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp930) {
 		return nil
 	} else {
-		fd := __xar_t18_tmp926
+		fd := __xar_t18_tmp930
 		return acrH2ConnectTransportOpts(acrH2TcpTransport(fd), alCat(host, ":", alStr(port)), "http", maxBody)
 	}
 }

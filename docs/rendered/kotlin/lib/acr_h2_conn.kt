@@ -2,7 +2,7 @@
 // [Alien pure view (kotlin) | 96 fns, 16 structs | 31 effectful]
 
 object AcrH2Conn {
-    // export: h2pendingdata, make-h2pendingdata, h2pendingdata-sid, h2pendingdata-data, h2pendingdata-off, h2pendingdata-end-stream, h2writercmd, h2wsendraw, h2wsendctl, h2wopenstream, h2wsendreq, h2wsendresp, h2wwindowupdate, h2wpeersettings, h2wcancelstream, h2wcancelandreset, h2wresetifopen, h2wgoaway, h2wgoawayandclose, h2wstop, h2srvstream, make-h2srvstream, h2srvstream-method, h2srvstream-path, h2srvstream-scheme, h2srvstream-authority, h2srvstream-headers, h2srvstream-body-chunks, h2srvstream-recv-bytes, h2srvstream-clen, h2srvstream-recv-win, h2srvstream-recv-consumed, h2srvcoordmsg, h2srvinframe, h2srvinerr, h2srvineof, h2srvwriterev, h2srvwriterevs, h2srvctlack, h2srvworkerdone, h2srvworkeridleexit, h2srvstopconn, h2readermsg, h2rdcredit, h2rdstop, h2srvstate, make-h2srvstate, h2srvstate-writer, h2srvstate-hpack, h2srvstate-streams, h2srvstate-active, h2srvstate-cont-sid, h2srvstate-cont-chunks, h2srvstate-cont-es, h2srvstate-conn-win, h2srvstate-conn-consumed, h2srvstate-last-sid, h2srvstate-got-settings, h2srvstate-max-body, h2srvstate-max-streams, h2srvstate-buffered, h2srvstate-buf-max, h2srvstate-ctl-pending, h2srvstate-with-hpack, h2srvstate-with-streams, h2srvstate-with-active, h2srvstate-with-cont-sid, h2srvstate-with-cont-chunks, h2srvstate-with-cont-es, h2srvstate-with-conn-win, h2srvstate-with-conn-consumed, h2srvstate-with-last-sid, h2srvstate-with-buffered, h2srvstate-with-ctl-pending, h2srvstate-workers, h2srvstate-idle, h2srvstate-wsid, h2workermsg, h2wkrun, h2wkpooled, h2wkstop, h2srvmgrmsg, h2mgraccept, h2mgraccepterdone, h2mgrconndone, h2mgrstop, h2mgrstopped, h2acceptmsg, h2acceptstop, h2exactres, h2exactok, h2exacteof, h2parsedheaders, h2parsedheaders-err, h2parsedheaders-method, h2parsedheaders-path, h2parsedheaders-scheme, h2parsedheaders-authority, h2parsedheaders-status, h2parsedheaders-headers, h2parsedheaders-clen, readframeres, make-readframeres, readframeres-tag, readframeres-frame, readframeres-err-code, readframeres-err-detail, readframeres-rest, reader-refill, parse-header-block, map-to-header-pairs, drop-pending-stream, adjust-stream-wins, stream-wins-overflow-p, writer-ack, writer-ack-close, reader-await-credit, header-block-too-big, active-set, active-clear, srv-idle-p, srv-wake-reader, srv-goaway, srv-drop-stream, srv-send-ctl, srv-grant-credit, srv-reset-stream, srv-reset-stream-checked, srv-check-writer-flood, srv-apply-writer-ev, srv-apply-writer-evs, srv-await-slot, srv-clear-cont, srv-on-settings, stop-all-srv-conns, h2-srv-mgr-drain, h2-accept-loop, h2writerack, h2wdone, h2wcloseresult, srv-pool-cap, srv-worker-take, srv-worker-assign, srv-worker-cancel, srv-worker-done, srv-worker-down, srv-worker-idle-exit, srv-stop-workers, srv-worker-verdict, srv-small-job-p, h2srvmgrreply, h2outbuf, h2outbuf-bytes, h2outbuf-evs, outbuf-new, outbuf-push, outbuf-defer, outbuf-drop-bytes, outbuf-wire, outbuf-fits-p, outbuf-full-p, outbuf-idle-p, outbuf-data-limit, h2resphpcache, resp-hpack-encode, h2wsendinfo, srv-send-resp, srv-note-open, srv-on-rst
+    // export: h2pendingdata, make-h2pendingdata, h2pendingdata-sid, h2pendingdata-data, h2pendingdata-off, h2pendingdata-end-stream, h2writercmd, h2wsendraw, h2wsendctl, h2wopenstream, h2wsendreq, h2wsendresp, h2wwindowupdate, h2wpeersettings, h2wcancelstream, h2wcancelandreset, h2wresetifopen, h2wgoaway, h2wgoawayandclose, h2wstop, h2srvstream, make-h2srvstream, h2srvstream-method, h2srvstream-path, h2srvstream-scheme, h2srvstream-authority, h2srvstream-headers, h2srvstream-body-chunks, h2srvstream-recv-bytes, h2srvstream-clen, h2srvstream-recv-win, h2srvstream-recv-consumed, h2srvcoordmsg, h2srvinframe, h2srvinerr, h2srvineof, h2srvwriterev, h2srvwriterevs, h2srvctlack, h2srvworkerdone, h2srvworkeridleexit, h2srvstopconn, h2readermsg, h2rdcredit, h2rdstop, h2srvstate, make-h2srvstate, h2srvstate-writer, h2srvstate-hpack, h2srvstate-streams, h2srvstate-active, h2srvstate-cont-sid, h2srvstate-cont-chunks, h2srvstate-cont-es, h2srvstate-conn-win, h2srvstate-conn-consumed, h2srvstate-last-sid, h2srvstate-got-settings, h2srvstate-max-body, h2srvstate-max-streams, h2srvstate-buffered, h2srvstate-buf-max, h2srvstate-ctl-pending, h2srvstate-with-hpack, h2srvstate-with-streams, h2srvstate-with-active, h2srvstate-with-cont-sid, h2srvstate-with-cont-chunks, h2srvstate-with-cont-es, h2srvstate-with-conn-win, h2srvstate-with-conn-consumed, h2srvstate-with-last-sid, h2srvstate-with-buffered, h2srvstate-with-ctl-pending, h2srvstate-workers, h2srvstate-idle, h2srvstate-wsid, h2workermsg, h2wkrun, h2wkpooled, h2wkstop, h2srvmgrmsg, h2mgraccept, h2mgraccepterdone, h2mgrconndone, h2mgrstop, h2mgrstopped, h2acceptmsg, h2acceptstop, h2exactres, h2exactok, h2exacteof, h2parsedheaders, h2parsedheaders-err, h2parsedheaders-method, h2parsedheaders-path, h2parsedheaders-scheme, h2parsedheaders-authority, h2parsedheaders-status, h2parsedheaders-headers, h2parsedheaders-clen, readframeres, make-readframeres, readframeres-tag, readframeres-frame, readframeres-err-code, readframeres-err-detail, readframeres-rest, readframeres-off, reader-refill, parse-header-block, map-to-header-pairs, drop-pending-stream, adjust-stream-wins, stream-wins-overflow-p, writer-ack, writer-ack-close, reader-await-credit, header-block-too-big, active-set, active-clear, srv-idle-p, srv-wake-reader, srv-goaway, srv-drop-stream, srv-send-ctl, srv-grant-credit, srv-reset-stream, srv-reset-stream-checked, srv-check-writer-flood, srv-apply-writer-ev, srv-apply-writer-evs, srv-await-slot, srv-clear-cont, srv-on-settings, stop-all-srv-conns, h2-srv-mgr-drain, h2-accept-loop, h2writerack, h2wdone, h2wcloseresult, srv-pool-cap, srv-worker-take, srv-worker-assign, srv-worker-cancel, srv-worker-done, srv-worker-down, srv-worker-idle-exit, srv-stop-workers, srv-worker-verdict, srv-small-job-p, h2srvmgrreply, h2outbuf, h2outbuf-bytes, h2outbuf-evs, outbuf-new, outbuf-push, outbuf-defer, outbuf-drop-bytes, outbuf-wire, outbuf-fits-p, outbuf-full-p, outbuf-idle-p, outbuf-data-limit, h2resphpcache, resp-hpack-encode, h2wsendinfo, srv-send-resp, srv-note-open, srv-on-rst
 
     // import acr_net as net
 
@@ -159,9 +159,9 @@ object AcrH2Conn {
         data object H2acceptstop : H2AcceptMsg
     }
 
-    // Result of reading exact byte count from a transport with leftover buffer.
+    // Result of reading exact byte count from a transport with leftover cursor (rest, off).
     sealed interface H2ExactRes {
-        data class H2exactok(val data: String, val rest: String) : H2ExactRes
+        data class H2exactok(val data: String, val rest: String, val off: Long) : H2ExactRes
         data object H2exacteof : H2ExactRes
     }
 
@@ -178,13 +178,14 @@ object AcrH2Conn {
         val clen: Long
     )
 
-    // Result of reading one full validated frame from a transport.
+    // Result of reading one full validated frame from a transport with leftover cursor (rest, off).
     data class ReadFrameRes(
         val tag: String,
         val frame: H2frame?,
         val errCode: Long,
         val errDetail: String,
-        val rest: String
+        val rest: String,
+        val off: Long
     )
 
     // Frames a coordinator consumes before granting the reader another batch of credit.
@@ -1035,11 +1036,11 @@ object AcrH2Conn {
     // Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     fun srvResetStreamChecked(ss: H2SrvState, sid: Long, errCode: Long): H2SrvState? {
-        val __xar_t18_tmp501 = srvCountRst(ss)
-        if ((__xar_t18_tmp501 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp502 = srvCountRst(ss)
+        if ((__xar_t18_tmp502 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val ss1 = (__xar_t18_tmp501!!)
+            val ss1 = (__xar_t18_tmp502!!)
             return srvResetStream(ss1, sid, errCode)
         }
     }
@@ -1133,11 +1134,11 @@ object AcrH2Conn {
     // (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     fun srvOnRst(ss: H2SrvState, sid: Long): H2SrvState? {
-        val __xar_t18_tmp501 = srvCountRst(ss)
-        if ((__xar_t18_tmp501 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp502 = srvCountRst(ss)
+        if ((__xar_t18_tmp502 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val ss1 = (__xar_t18_tmp501!!)
+            val ss1 = (__xar_t18_tmp502!!)
             send(ss1.writer, H2WriterCmd.H2wcancelstream(sid))
             return srvWorkerCancel((srvDropStream(ss1, sid)).copy(active = activeClear(ss1.active, sid, 1L)), sid)
         }
@@ -1445,11 +1446,11 @@ object AcrH2Conn {
     // (no END_STREAM), then the final HEADERS and DATA.
     // !caps: !actors
     fun srvSendResp(writer: Any? /* pid<H2WriterCmd> */, sid: Long, status: Long, headers: Map<String, String>, body: String): Boolean {
-        val __xar_t18_tmp501 = respEarlyHintsInfo(status, headers)
-        if ((__xar_t18_tmp501 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp502 = respEarlyHintsInfo(status, headers)
+        if ((__xar_t18_tmp502 as Any?).let { _x -> _x == null || _x == false }) {
             null
         } else {
-            val info = (__xar_t18_tmp501!!)
+            val info = (__xar_t18_tmp502!!)
             send(writer, H2WriterCmd.H2wsendinfo(sid, info))
         }
         send(writer, H2WriterCmd.H2wsendresp(sid, status, respStripEarlyHints(headers), body))

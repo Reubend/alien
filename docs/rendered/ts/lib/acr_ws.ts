@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 105 fns, 23 structs | 80 effectful]
+// [Alien pure view (ts) | 109 fns, 23 structs | 81 effectful]
 // effects: spawn=9
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -172,11 +172,11 @@ export namespace acr_ws {
     readonly readers: ReadonlyMap<Pid<WsReaderCmd>, boolean>;
   }
 
-  /** Result of reading one raw WebSocket frame from the buffered TCP stream. */
-  export type WsFrameRes = { tag: "WsFrameOk"; fin: boolean; rsv: bigint; opcode: bigint; masked: boolean; payload: string; nextBuf: string } | { tag: "WsFrameProtoErr"; code: bigint; detail: string; nextBuf: string } | { tag: "WsFrameTimeout"; partialBuf: string } | { tag: "WsFrameEof" };
-  export function WsFrameOk(fin: boolean, rsv: bigint, opcode: bigint, masked: boolean, payload: string, nextBuf: string): WsFrameRes { return { tag: "WsFrameOk", fin, rsv, opcode, masked, payload, nextBuf }; }
-  export function WsFrameProtoErr(code: bigint, detail: string, nextBuf: string): WsFrameRes { return { tag: "WsFrameProtoErr", code, detail, nextBuf }; }
-  export function WsFrameTimeout(partialBuf: string): WsFrameRes { return { tag: "WsFrameTimeout", partialBuf }; }
+  /** Result of reading one raw WebSocket frame from the buffered TCP stream at cursor (next-buf, next-off). */
+  export type WsFrameRes = { tag: "WsFrameOk"; fin: boolean; rsv: bigint; opcode: bigint; masked: boolean; payload: string; nextBuf: string; nextOff: bigint } | { tag: "WsFrameProtoErr"; code: bigint; detail: string; nextBuf: string; nextOff: bigint } | { tag: "WsFrameTimeout"; partialBuf: string; partialOff: bigint } | { tag: "WsFrameEof" };
+  export function WsFrameOk(fin: boolean, rsv: bigint, opcode: bigint, masked: boolean, payload: string, nextBuf: string, nextOff: bigint): WsFrameRes { return { tag: "WsFrameOk", fin, rsv, opcode, masked, payload, nextBuf, nextOff }; }
+  export function WsFrameProtoErr(code: bigint, detail: string, nextBuf: string, nextOff: bigint): WsFrameRes { return { tag: "WsFrameProtoErr", code, detail, nextBuf, nextOff }; }
+  export function WsFrameTimeout(partialBuf: string, partialOff: bigint): WsFrameRes { return { tag: "WsFrameTimeout", partialBuf, partialOff }; }
   export function WsFrameEof(): WsFrameRes { return { tag: "WsFrameEof" }; }
 
   /** Result of reading an HTTP Upgrade header block from a socket. */
@@ -204,10 +204,11 @@ export namespace acr_ws {
     readonly pend: string | null;
   }
 
-  /** Outcome of one ws-read-message-loop invocation: decoded message, leftover buf, fragment state, pong window, and terminal flag. */
+  /** Outcome of one ws-read-message-loop invocation: decoded message, leftover cursor, fragment state, pong window, and terminal flag. */
   export interface WsReadStep {
     readonly msg: WsMessage | null;
     readonly nextBuf: string;
+    readonly nextOff: bigint;
     readonly frag: WsFragState;
     readonly pong: WsPongWin;
     readonly terminal: boolean;
@@ -234,14 +235,15 @@ export namespace acr_ws {
     return wire.acrWsRandBytes(n);
   }
 
-  /**
-   * Read HTTP headers until "\r\n\r\n" (bounded by max-bytes and one deadline of timeout-ms across all reads,
-   * like the WSS handshake, so a 1-byte trickle cannot hold the handshake open), returning WsHdrReadRes.
-   */
+  /** Return the last n bytes of s (or all of s when shorter) for O(N) delimiter overlap probing. */
   // local
-  /** @caps !io */
-  function readHttpHdrBlock(fd: bigint, buf: string, maxBytes: bigint, timeoutMs: bigint, scanFrom: bigint): WsHdrReadRes {
-    return readHttpHdrLoop(fd, buf, maxBytes, wssDeadline(timeoutMs), scanFrom);
+  function wsTail(s: string, n: bigint): string {
+    const m = al_len(s);
+    if ((m <= n)) {
+      return s;
+    } else {
+      return al_sub(s, al_wrap((m - n)), m);
+    }
   }
 
   /** Timeout for the next header read: -1 (wait forever) for the infinite deadline -1, 0 once it expired. */
@@ -255,49 +257,67 @@ export namespace acr_ws {
     }
   }
 
-  /** Header-read loop behind read-http-hdr-block; every read waits at most until deadline-ns. */
+  /** Split a completed HTTP Upgrade header buffer at "\r\n\r\n" offset idx, failing closed above max-bytes. */
+  // local
+  function wsHdrSplit(full: string, idx: bigint, maxBytes: bigint): WsHdrReadRes {
+    if ((idx > maxBytes)) {
+      return WsHdrErr(sym("too-large"), "header too large");
+    } else {
+      const after = al_wrap((idx + 4n));
+      const flen = al_len(full);
+      return WsHdrOk(al_sub(full, 0n, idx), ((after === flen) ? "" : al_sub(full, after, flen)));
+    }
+  }
+
+  /**
+   * O(N) gather loop behind read-http-hdr-block: accumulates chunks in parts and probes only (tail + chunk)
+   * for "\r\n\r\n" under one monotonic deadline-ns (prevents quadratic copying on 1-byte TCP trickles).
+   */
   // local
   /** @caps !io */
-  function readHttpHdrLoop(fd: bigint, buf: string, maxBytes: bigint, deadlineNs: bigint, scanFrom: bigint): WsHdrReadRes {
-    const blen = al_len(buf);
+  function readHttpHdrGather(fd: bigint, parts: readonly string[], total: bigint, tail_2: string, maxBytes: bigint, deadlineNs: bigint): WsHdrReadRes {
     const ms = wsHdrMsLeft(deadlineNs);
-    if ((blen === 0n)) {
-      const want = ((maxBytes < 4096n) ? al_wrap((maxBytes + 4n)) : 4096n);
-      const chunk = ((ms === 0n) ? null : net.acrTcpReadOpt(fd, want, ms));
+    if ((total >= al_wrap((maxBytes + 4n)))) {
+      return WsHdrErr(sym("too-large"), "header too large");
+    } else if ((ms === 0n)) {
+      return WsHdrErr(sym("timeout"), "header read timeout");
+    } else {
+      const rem = al_wrap((al_wrap((maxBytes + 4n)) - total));
+      const want = ((rem < 4096n) ? rem : 4096n);
+      const chunk = net.acrTcpReadOpt(fd, want, ms);
       if ((chunk === null)) {
         return WsHdrErr(sym("timeout"), "header read timeout");
       } else if ((al_len(chunk) === 0n)) {
-        return WsHdrErr(sym("eof"), "unexpected eof");
+        return WsHdrErr(sym("eof"), ((total === 0n) ? "unexpected eof" : "unexpected eof in headers"));
       } else {
-        return readHttpHdrLoop(fd, chunk, maxBytes, deadlineNs, 0n);
+        const probe = ((al_len(tail_2) === 0n) ? chunk : (tail_2 + chunk));
+        const k = stringFind(probe, "\r\n\r\n", 0n);
+        const nextParts = cons(chunk, parts);
+        const nextTotal = al_wrap((total + al_len(chunk)));
+        if ((k >= 0n)) {
+          return wsHdrSplit(wsJoinChunks(nextParts), al_wrap((al_wrap((total - al_len(tail_2))) + k)), maxBytes);
+        } else {
+          return readHttpHdrGather(fd, nextParts, nextTotal, wsTail(probe, 3n), maxBytes, deadlineNs);
+        }
       }
+    }
+  }
+
+  /**
+   * Read HTTP headers until "\r\n\r\n" (bounded by max-bytes and one deadline of timeout-ms across all reads,
+   * like the WSS handshake, so a 1-byte trickle cannot hold the handshake open or cause O(N^2) copying).
+   */
+  // local
+  /** @caps !io */
+  function readHttpHdrBlock(fd: bigint, buf: string, maxBytes: bigint, timeoutMs: bigint, scanFrom: bigint): WsHdrReadRes {
+    const blen = al_len(buf);
+    const idx = ((blen === 0n) ? -1n : stringFind(buf, "\r\n\r\n", scanFrom));
+    if ((idx >= 0n)) {
+      return wsHdrSplit(buf, idx, maxBytes);
+    } else if ((blen >= al_wrap((maxBytes + 4n)))) {
+      return WsHdrErr(sym("too-large"), "header too large");
     } else {
-      const idx = stringFind(buf, "\r\n\r\n", scanFrom);
-      if ((idx >= 0n)) {
-        if ((idx > maxBytes)) {
-          return WsHdrErr(sym("too-large"), "header too large");
-        } else {
-          const after = al_wrap((idx + 4n));
-          return WsHdrOk(al_sub(buf, 0n, idx), ((after === blen) ? "" : al_sub(buf, after, blen)));
-        }
-      } else if ((blen >= al_wrap((maxBytes + 4n)))) {
-        return WsHdrErr(sym("too-large"), "header too large");
-      } else if ((ms === 0n)) {
-        return WsHdrErr(sym("timeout"), "header read timeout");
-      } else {
-        const rem = al_wrap((al_wrap((maxBytes + 4n)) - blen));
-        const want = ((rem < 4096n) ? rem : 4096n);
-        const chunk = net.acrTcpReadOpt(fd, want, ms);
-        if ((chunk === null)) {
-          return WsHdrErr(sym("timeout"), "header read timeout");
-        } else if ((al_len(chunk) === 0n)) {
-          return WsHdrErr(sym("eof"), "unexpected eof in headers");
-        } else {
-          const nextBuf = (buf + chunk);
-          const nextScan = ((blen > 3n) ? al_wrap((blen - 3n)) : 0n);
-          return readHttpHdrLoop(fd, nextBuf, maxBytes, deadlineNs, nextScan);
-        }
-      }
+      return readHttpHdrGather(fd, ((blen === 0n) ? null : [buf]), blen, wsTail(buf, 3n), maxBytes, wssDeadline(timeoutMs));
     }
   }
 
@@ -425,38 +445,44 @@ export namespace acr_ws {
   }
 
   /**
-   * Read and validate one RFC 6455 frame from fd + buf using the shared wss-parse-frame parser.
-   * Enforces RSV==0, valid opcodes, control frame <=125 & FIN==1, client/server masking rules,
-   * minimal length encoding, 64-bit MSB==0, and max-frame-bytes; preserves partial bytes on timeout.
+   * Read and validate one RFC 6455 frame from fd + buf[off..) in O(wire) time using wss-parse-frame:
+   * advances off in place without copying the unread remainder, compacting only when more bytes are needed.
    */
   // local
   /** @caps !io */
-  function readOneFrame(fd: bigint, buf: string, isClient: boolean, maxFrameBytes: bigint, deadlineNs: bigint): WsFrameRes {
-    const __xar_m = wssParseFrame(buf, 0n, isClient, maxFrameBytes);
+  function readOneFrame(fd: bigint, buf: string, off: bigint, isClient: boolean, maxFrameBytes: bigint, deadlineNs: bigint): WsFrameRes {
+    const __xar_m = wssParseFrame(buf, off, isClient, maxFrameBytes);
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WssParseFrame")) {
       const fin = __xar_m.fin;
       const opcode = __xar_m.opcode;
       const payload = __xar_m.payload;
       const used = __xar_m.used;
+      const off1 = al_wrap((off + used));
       const blen = al_len(buf);
-      return WsFrameOk(fin, 0n, opcode, null, payload, ((used === blen) ? "" : al_sub(buf, used, blen)));
+      if ((off1 === blen)) {
+        return WsFrameOk(fin, 0n, opcode, null, payload, "", 0n);
+      } else {
+        return WsFrameOk(fin, 0n, opcode, null, payload, buf, off1);
+      }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WssParseErr")) {
       const code = __xar_m.code;
       const detail = __xar_m.detail;
-      return WsFrameProtoErr(code, detail, buf);
+      return WsFrameProtoErr(code, detail, buf, off);
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WssParseNeed")) {
       const need = __xar_m.need;
       const blen = al_len(buf);
-      const __xar_m_2 = readAtLeastMore(fd, need, blen, deadlineNs, ((blen === 0n) ? null : [buf]));
+      const rest = ((off === 0n) ? buf : al_sub(buf, off, blen));
+      const rlen = al_len(rest);
+      const __xar_m_2 = readAtLeastMore(fd, need, rlen, deadlineNs, ((rlen === 0n) ? null : [rest]));
       if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "WsExactOk")) {
         const buf1 = __xar_m_2.data;
-        return readOneFrame(fd, buf1, isClient, maxFrameBytes, deadlineNs);
+        return readOneFrame(fd, buf1, 0n, isClient, maxFrameBytes, deadlineNs);
       }
       if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "WsExactTimeout")) {
         const partial = __xar_m_2.partialBuf;
-        return WsFrameTimeout(partial);
+        return WsFrameTimeout(partial, 0n);
       }
       if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "WsExactErr")) {
         return WsFrameEof();
@@ -635,29 +661,38 @@ export namespace acr_ws {
    * Read one complete WebSocket message (handling fragmentation, credit-bounded auto-Pong on Ping, and
    * Close reply) under one shared monotonic deadline-ns (-1 = infinite, -2 = non-blocking poll, >= 0 = ns)
    * so Ping floods or Slowloris frames cannot stretch a receive past its timeout while preserving partial
-   * bytes, fragment state, and in-flight Pong state across timeouts.
+   * cursor, fragment state, and in-flight Pong state across timeouts.
    */
   // local
   /** @caps (!io !actors) */
-  function wsReadMessageLoop(fd: bigint, buf: string, isClient: boolean, maxFrameBytes: bigint, deadlineNs: bigint, writer: Pid<WsWriterCmd>, frag: WsFragState, pong: WsPongWin): WsReadStep {
+  function wsReadMessageLoop(fd: bigint, buf: string, off: bigint, isClient: boolean, maxFrameBytes: bigint, deadlineNs: bigint, writer: Pid<WsWriterCmd>, frag: WsFragState, pong: WsPongWin): WsReadStep {
     const fragOp = wsfragstateOp(frag);
     const fragLen = wsfragstateTotalLen(frag);
     const fragParts = wsfragstateParts(frag);
     const fragCount = wsfragstateCount(frag);
-    const __xar_m = readOneFrame(fd, buf, isClient, maxFrameBytes, deadlineNs);
+    const __xar_m = readOneFrame(fd, buf, off, isClient, maxFrameBytes, deadlineNs);
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WsFrameTimeout")) {
       const partialBuf = __xar_m.partialBuf;
-      return makeWsreadstep(null, partialBuf, frag, pong, null);
+      const partialOff = __xar_m.partialOff;
+      return makeWsreadstep(null, partialBuf, partialOff, frag, pong, null);
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WsFrameEof")) {
-      return makeWsreadstep(null, "", wsEmptyFrag(), wsEmptyPong(), true);
+      return makeWsreadstep(null, "", 0n, wsEmptyFrag(), wsEmptyPong(), true);
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WsFrameProtoErr")) {
       const code = __xar_m.code;
       const detail = __xar_m.detail;
       const buf1 = __xar_m.nextBuf;
+      const off1 = __xar_m.nextOff;
       wssPostClose(writer, code, detail, null);
-      return makeWsreadstep(makeWsmessage(sym("error"), detail, code), buf1, wsEmptyFrag(), wsEmptyPong(), true);
+      return makeWsreadstep(
+        makeWsmessage(sym("error"), detail, code),
+        buf1,
+        off1,
+        wsEmptyFrag(),
+        wsEmptyPong(),
+        true
+      );
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "WsFrameOk")) {
       const fin = __xar_m.fin;
@@ -666,33 +701,42 @@ export namespace acr_ws {
       const _masked = __xar_m.masked;
       const payload = __xar_m.payload;
       const buf1 = __xar_m.nextBuf;
+      const off1 = __xar_m.nextOff;
       if ((opcode === 9n)) {
         const pong1 = wsQueuePong(pong, writer, payload);
         if (al_truthy(wsDeadlineExpiredP(deadlineNs))) {
-          return makeWsreadstep(null, buf1, frag, pong1, null);
+          return makeWsreadstep(null, buf1, off1, frag, pong1, null);
         } else {
-          return wsReadMessageLoop(fd, buf1, isClient, maxFrameBytes, deadlineNs, writer, frag, pong1);
+          return wsReadMessageLoop(fd, buf1, off1, isClient, maxFrameBytes, deadlineNs, writer, frag, pong1);
         }
       } else if ((opcode === 10n)) {
         if ((fragOp > 0n)) {
           if (al_truthy(wsDeadlineExpiredP(deadlineNs))) {
-            return makeWsreadstep(null, buf1, frag, pong, null);
+            return makeWsreadstep(null, buf1, off1, frag, pong, null);
           } else {
-            return wsReadMessageLoop(fd, buf1, isClient, maxFrameBytes, deadlineNs, writer, frag, pong);
+            return wsReadMessageLoop(fd, buf1, off1, isClient, maxFrameBytes, deadlineNs, writer, frag, pong);
           }
         } else {
-          return makeWsreadstep(makeWsmessage(sym("pong"), payload, 0n), buf1, wsEmptyFrag(), pong, null);
+          return makeWsreadstep(makeWsmessage(sym("pong"), payload, 0n), buf1, off1, wsEmptyFrag(), pong, null);
         }
       } else if ((opcode === 8n)) {
         const plen = al_len(payload);
         if ((plen === 0n)) {
           wssPostClose(writer, 0n, "", null);
-          return makeWsreadstep(makeWsmessage(sym("close"), "", 1005n), buf1, wsEmptyFrag(), wsEmptyPong(), true);
+          return makeWsreadstep(
+            makeWsmessage(sym("close"), "", 1005n),
+            buf1,
+            off1,
+            wsEmptyFrag(),
+            wsEmptyPong(),
+            true
+          );
         } else if ((plen === 1n)) {
           wssPostClose(writer, 1002n, "invalid close payload length", null);
           return makeWsreadstep(
             makeWsmessage(sym("error"), "invalid close payload length", 1002n),
             buf1,
+            off1,
             wsEmptyFrag(),
             wsEmptyPong(),
             true
@@ -705,6 +749,7 @@ export namespace acr_ws {
             return makeWsreadstep(
               makeWsmessage(sym("error"), "invalid close status code", 1002n),
               buf1,
+              off1,
               wsEmptyFrag(),
               wsEmptyPong(),
               true
@@ -714,13 +759,21 @@ export namespace acr_ws {
             return makeWsreadstep(
               makeWsmessage(sym("error"), "invalid UTF-8 in close reason", 1007n),
               buf1,
+              off1,
               wsEmptyFrag(),
               wsEmptyPong(),
               true
             );
           } else {
             wssPostClose(writer, code, reason, null);
-            return makeWsreadstep(makeWsmessage(sym("close"), reason, code), buf1, wsEmptyFrag(), wsEmptyPong(), true);
+            return makeWsreadstep(
+              makeWsmessage(sym("close"), reason, code),
+              buf1,
+              off1,
+              wsEmptyFrag(),
+              wsEmptyPong(),
+              true
+            );
           }
         }
       } else if ((opcode === 0n)) {
@@ -729,6 +782,7 @@ export namespace acr_ws {
           return makeWsreadstep(
             makeWsmessage(sym("error"), "unexpected continuation frame", 1002n),
             buf1,
+            off1,
             wsEmptyFrag(),
             wsEmptyPong(),
             true
@@ -738,6 +792,7 @@ export namespace acr_ws {
           return makeWsreadstep(
             makeWsmessage(sym("error"), "fragmented message exceeds max-frame-bytes", 1009n),
             buf1,
+            off1,
             wsEmptyFrag(),
             wsEmptyPong(),
             true
@@ -747,6 +802,7 @@ export namespace acr_ws {
           return makeWsreadstep(
             makeWsmessage(sym("error"), "fragmented message has too many frames", 1009n),
             buf1,
+            off1,
             wsEmptyFrag(),
             wsEmptyPong(),
             true
@@ -761,18 +817,19 @@ export namespace acr_ws {
               return makeWsreadstep(
                 makeWsmessage(sym("error"), "invalid UTF-8 in text message", 1007n),
                 buf1,
+                off1,
                 wsEmptyFrag(),
                 wsEmptyPong(),
                 true
               );
             } else {
               const kind = ((fragOp === 1n) ? sym("text") : sym("binary"));
-              return makeWsreadstep(makeWsmessage(kind, full, 0n), buf1, wsEmptyFrag(), pong, null);
+              return makeWsreadstep(makeWsmessage(kind, full, 0n), buf1, off1, wsEmptyFrag(), pong, null);
             }
           } else if (al_truthy(wsDeadlineExpiredP(deadlineNs))) {
-            return makeWsreadstep(null, buf1, frag1, pong, null);
+            return makeWsreadstep(null, buf1, off1, frag1, pong, null);
           } else {
-            return wsReadMessageLoop(fd, buf1, isClient, maxFrameBytes, deadlineNs, writer, frag1, pong);
+            return wsReadMessageLoop(fd, buf1, off1, isClient, maxFrameBytes, deadlineNs, writer, frag1, pong);
           }
         }
       } else {
@@ -781,6 +838,7 @@ export namespace acr_ws {
           return makeWsreadstep(
             makeWsmessage(sym("error"), "data frame interleaved in fragmented message", 1002n),
             buf1,
+            off1,
             wsEmptyFrag(),
             wsEmptyPong(),
             true
@@ -791,20 +849,21 @@ export namespace acr_ws {
             return makeWsreadstep(
               makeWsmessage(sym("error"), "invalid UTF-8 in text frame", 1007n),
               buf1,
+              off1,
               wsEmptyFrag(),
               wsEmptyPong(),
               true
             );
           } else {
             const kind = ((opcode === 1n) ? sym("text") : sym("binary"));
-            return makeWsreadstep(makeWsmessage(kind, payload, 0n), buf1, wsEmptyFrag(), pong, null);
+            return makeWsreadstep(makeWsmessage(kind, payload, 0n), buf1, off1, wsEmptyFrag(), pong, null);
           }
         } else {
           const frag1 = makeWsfragstate(opcode, al_len(payload), ((al_len(payload) === 0n) ? null : [payload]), 1n);
           if (al_truthy(wsDeadlineExpiredP(deadlineNs))) {
-            return makeWsreadstep(null, buf1, frag1, pong, null);
+            return makeWsreadstep(null, buf1, off1, frag1, pong, null);
           } else {
-            return wsReadMessageLoop(fd, buf1, isClient, maxFrameBytes, deadlineNs, writer, frag1, pong);
+            return wsReadMessageLoop(fd, buf1, off1, isClient, maxFrameBytes, deadlineNs, writer, frag1, pong);
           }
         }
       }
@@ -818,29 +877,29 @@ export namespace acr_ws {
    */
   // local
   /** @caps (!io !actors) */
-  function wsDrainCloseLoop(fd: bigint, buf: string, isClient: boolean, maxFrameBytes: bigint, writer: Pid<WsWriterCmd>, frag: WsFragState, pong: WsPongWin, deadlineNs: bigint): WsMessage | null {
+  function wsDrainCloseLoop(fd: bigint, buf: string, off: bigint, isClient: boolean, maxFrameBytes: bigint, writer: Pid<WsWriterCmd>, frag: WsFragState, pong: WsPongWin, deadlineNs: bigint): WsMessage | null {
     if ((wsHdrMsLeft(deadlineNs) === 0n)) {
       return null;
     } else {
-      const step = wsReadMessageLoop(fd, buf, isClient, maxFrameBytes, deadlineNs, writer, frag, pong);
+      const step = wsReadMessageLoop(fd, buf, off, isClient, maxFrameBytes, deadlineNs, writer, frag, pong);
       const msg = wsreadstepMsg(step);
       if (((msg === null) || al_truthy(wsreadstepTerminal(step)))) {
         return msg;
       } else if ((al_eq(wsmessageKind(msg), sym("close")) || al_eq(wsmessageKind(msg), sym("error")))) {
         return msg;
       } else {
-        return wsDrainCloseLoop(fd, wsreadstepNextBuf(step), isClient, maxFrameBytes, writer, wsreadstepFrag(step), wsreadstepPong(step), deadlineNs);
+        return wsDrainCloseLoop(fd, wsreadstepNextBuf(step), wsreadstepNextOff(step), isClient, maxFrameBytes, writer, wsreadstepFrag(step), wsreadstepPong(step), deadlineNs);
       }
     }
   }
 
   /**
-   * Dedicated per-connection reader actor owning the leftover byte buffer, reassembly state, and Pong window.
+   * Dedicated per-connection reader actor owning the leftover byte cursor, reassembly state, and Pong window.
    * Retires in-flight auto-Pong acknowledgements between reads so Pong bursts never backpressure the reader.
    */
   // local
   /** @caps (!io !actors) */
-  function wsReaderLoop(fd: bigint, buf: string, isClient: boolean, maxFrameBytes: bigint, writer: Pid<WsWriterCmd>, frag: WsFragState, pong: WsPongWin, closed: boolean, owner: Pid<WsConnReply> | null): string {
+  function wsReaderLoop(fd: bigint, buf: string, off: bigint, isClient: boolean, maxFrameBytes: bigint, writer: Pid<WsWriterCmd>, frag: WsFragState, pong: WsPongWin, closed: boolean, owner: Pid<WsConnReply> | null): string {
     const rself = self();
     const __xar_msg = recv(); // recv-match
     if ((isPair(__xar_msg) && (head(__xar_msg) === sym("down")) && (isPair(tail(__xar_msg)) && true && (isPair(tail(tail(__xar_msg))) && true && (tail(tail(tail(__xar_msg))) === null))))) {
@@ -850,23 +909,24 @@ export namespace acr_ws {
       }
     }
     if ((__xar_msg !== null && typeof __xar_msg === "object" && __xar_msg.tag === "WsWriteAck")) {
-      return wsReaderLoop(fd, buf, isClient, maxFrameBytes, writer, frag, wsPongAcked(pong, writer, closed), closed, owner);
+      return wsReaderLoop(fd, buf, off, isClient, maxFrameBytes, writer, frag, wsPongAcked(pong, writer, closed), closed, owner);
     }
     if ((__xar_msg !== null && typeof __xar_msg === "object" && __xar_msg.tag === "WsReadMsg")) {
       const replyTo = __xar_msg.replyTo;
       const timeoutMs = __xar_msg.timeoutMs;
       if (al_truthy(closed)) {
         send(replyTo, WsReadAns(rself, null));
-        return wsReaderLoop(fd, "", isClient, maxFrameBytes, writer, wsEmptyFrag(), wsEmptyPong(), true, owner);
+        return wsReaderLoop(fd, "", 0n, isClient, maxFrameBytes, writer, wsEmptyFrag(), wsEmptyPong(), true, owner);
       } else {
-        const step = wsReadMessageLoop(fd, buf, isClient, maxFrameBytes, wsReadDeadline(timeoutMs), writer, frag, pong);
+        const step = wsReadMessageLoop(fd, buf, off, isClient, maxFrameBytes, wsReadDeadline(timeoutMs), writer, frag, pong);
         const msg = wsreadstepMsg(step);
         const buf1 = wsreadstepNextBuf(step);
+        const off1 = wsreadstepNextOff(step);
         const frag1 = wsreadstepFrag(step);
         const pong1 = wsreadstepPong(step);
         const isTerm = wsreadstepTerminal(step);
         send(replyTo, WsReadAns(rself, msg));
-        return wsReaderLoop(fd, (al_truthy(isTerm) ? "" : buf1), isClient, maxFrameBytes, writer, (al_truthy(isTerm) ? wsEmptyFrag() : frag1), (al_truthy(isTerm) ? wsEmptyPong() : pong1), isTerm, owner);
+        return wsReaderLoop(fd, (al_truthy(isTerm) ? "" : buf1), (al_truthy(isTerm) ? 0n : off1), isClient, maxFrameBytes, writer, (al_truthy(isTerm) ? wsEmptyFrag() : frag1), (al_truthy(isTerm) ? wsEmptyPong() : pong1), isTerm, owner);
       }
     }
     if ((__xar_msg !== null && typeof __xar_msg === "object" && __xar_msg.tag === "WsReaderDrainClose")) {
@@ -876,7 +936,7 @@ export namespace acr_ws {
         send(replyTo, WsReadAns(rself, null));
         return sym("stopped");
       } else {
-        const msg = wsDrainCloseLoop(fd, buf, isClient, maxFrameBytes, writer, frag, pong, wssDeadline(timeoutMs));
+        const msg = wsDrainCloseLoop(fd, buf, off, isClient, maxFrameBytes, writer, frag, pong, wssDeadline(timeoutMs));
         send(replyTo, WsReadAns(rself, msg));
         return sym("stopped");
       }
@@ -886,7 +946,7 @@ export namespace acr_ws {
       send(replyTo, WsReadAns(rself, null));
       return sym("stopped");
     }
-    return wsReaderLoop(fd, buf, isClient, maxFrameBytes, writer, frag, pong, closed, owner);
+    return wsReaderLoop(fd, buf, off, isClient, maxFrameBytes, writer, frag, pong, closed, owner);
   }
 
   /** Construct a WsConn spawning its dedicated writer and reader green actors (monitoring owner when set). */
@@ -910,7 +970,7 @@ export namespace acr_ws {
         if ((!(owner === null))) {
           monitor(owner);
         }
-        return wsReaderLoop(fd, leftover, isClient, maxFb, writer, wsEmptyFrag(), wsEmptyPong(), null, owner);
+        return wsReaderLoop(fd, leftover, 0n, isClient, maxFb, writer, wsEmptyFrag(), wsEmptyPong(), null, owner);
       }),
       null
     );
@@ -1897,23 +1957,26 @@ export namespace acr_ws {
     }
   }
 
+  /** Split a completed WSS TLS Upgrade header buffer at "\r\n\r\n" offset idx, failing closed above max-bytes. */
+  // local
+  function wssTlsHdrSplit(conn: tls.Tlsconnection, full: string, idx: bigint, maxBytes: bigint): WssTlsHdr {
+    if ((idx > maxBytes)) {
+      return WssTlsHdrErr(conn, sym("too-large"), "header too large");
+    } else {
+      const after = al_wrap((idx + 4n));
+      const flen = al_len(full);
+      return WssTlsHdrOk(conn, al_sub(full, 0n, idx), ((after === flen) ? "" : al_sub(full, after, flen)));
+    }
+  }
+
   /**
-   * Read HTTP headers from TLS until "\r\n\r\n" (bounded by max-bytes and one absolute deadline). A nil
-   * TLS read is terminal, so every error returns the latest state for the caller to close.
+   * O(N) TLS header gather loop: accumulates decrypted records in parts and probes only (tail + data)
+   * for "\r\n\r\n" under one deadline-ns (prevents quadratic copying on 1-byte TLS record trickles).
    */
   // local
   /** @caps !io */
-  function wssTlsReadHttpHdr(conn: tls.Tlsconnection, buf: string, maxBytes: bigint, deadlineNs: bigint, scanFrom: bigint, emptyBudget: bigint): WssTlsHdr {
-    const blen = al_len(buf);
-    const idx = ((blen === 0n) ? -1n : stringFind(buf, "\r\n\r\n", scanFrom));
-    if ((idx >= 0n)) {
-      if ((idx > maxBytes)) {
-        return WssTlsHdrErr(conn, sym("too-large"), "header too large");
-      } else {
-        const after = al_wrap((idx + 4n));
-        return WssTlsHdrOk(conn, al_sub(buf, 0n, idx), ((after === blen) ? "" : al_sub(buf, after, blen)));
-      }
-    } else if ((blen >= al_wrap((maxBytes + 4n)))) {
+  function wssTlsHdrGather(conn: tls.Tlsconnection, parts: readonly string[], total: bigint, tail_2: string, maxBytes: bigint, deadlineNs: bigint, emptyBudget: bigint): WssTlsHdr {
+    if ((total >= al_wrap((maxBytes + 4n)))) {
       return WssTlsHdrErr(conn, sym("too-large"), "header too large");
     } else {
       const ms = wsHdrMsLeft(deadlineNs);
@@ -1929,12 +1992,39 @@ export namespace acr_ws {
           if ((emptyBudget <= 0n)) {
             return WssTlsHdrErr(head(rd), sym("eof"), "empty record flood");
           } else {
-            return wssTlsReadHttpHdr(head(rd), buf, maxBytes, deadlineNs, scanFrom, al_wrap((emptyBudget - 1n)));
+            return wssTlsHdrGather(head(rd), parts, total, tail_2, maxBytes, deadlineNs, al_wrap((emptyBudget - 1n)));
           }
         } else {
-          return wssTlsReadHttpHdr(head(rd), (buf + tail(rd)), maxBytes, deadlineNs, ((blen > 3n) ? al_wrap((blen - 3n)) : 0n), 32n);
+          const data = tail(rd);
+          const probe = ((al_len(tail_2) === 0n) ? data : (tail_2 + data));
+          const k = stringFind(probe, "\r\n\r\n", 0n);
+          const nextParts = cons(data, parts);
+          const nextTotal = al_wrap((total + al_len(data)));
+          if ((k >= 0n)) {
+            return wssTlsHdrSplit(head(rd), wsJoinChunks(nextParts), al_wrap((al_wrap((total - al_len(tail_2))) + k)), maxBytes);
+          } else {
+            return wssTlsHdrGather(head(rd), nextParts, nextTotal, wsTail(probe, 3n), maxBytes, deadlineNs, 32n);
+          }
         }
       }
+    }
+  }
+
+  /**
+   * Read HTTP headers from TLS until "\r\n\r\n" (bounded by max-bytes and one absolute deadline) in O(N) time.
+   * A nil TLS read is terminal, so every error returns the latest state for the caller to close.
+   */
+  // local
+  /** @caps !io */
+  function wssTlsReadHttpHdr(conn: tls.Tlsconnection, buf: string, maxBytes: bigint, deadlineNs: bigint, scanFrom: bigint, emptyBudget: bigint): WssTlsHdr {
+    const blen = al_len(buf);
+    const idx = ((blen === 0n) ? -1n : stringFind(buf, "\r\n\r\n", scanFrom));
+    if ((idx >= 0n)) {
+      return wssTlsHdrSplit(conn, buf, idx, maxBytes);
+    } else if ((blen >= al_wrap((maxBytes + 4n)))) {
+      return WssTlsHdrErr(conn, sym("too-large"), "header too large");
+    } else {
+      return wssTlsHdrGather(conn, ((blen === 0n) ? null : [buf]), blen, wsTail(buf, 3n), maxBytes, deadlineNs, emptyBudget);
     }
   }
 

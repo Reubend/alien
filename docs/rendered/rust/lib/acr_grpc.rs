@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 232 fns, 26 structs | 134 effectful]
+// [Alien pure view (rust) | 231 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -949,12 +949,6 @@ pub mod acr_grpc {
         gs::grpc_h2_tls_rekey(ctl, request_peer)
     }
 
-    /// Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation.
-    // local
-    fn gs_decode_frame(buf: String) -> h2::H2framedecoderes {
-        gs::gs_decode_frame_impl(buf)
-    }
-
     /// If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
     /// the transport exactly once (avoiding double-close on raw TCP fds).
     // local
@@ -975,11 +969,11 @@ pub mod acr_grpc {
         }
     }
 
-    /// Deliver one frame at a time, aborting when the coordinator cannot keep up.
+    /// Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up.
     // local
     // !caps: (!io !actors !try)
-    fn gs_reader_loop(tr: h2::H2transport, buf: String, coord: Pid<GsMsg>) -> Symbol {
-        let __xar_m = gs_decode_frame(buf);
+    fn gs_reader_loop(tr: h2::H2transport, buf: String, off: i64, coord: Pid<GsMsg>) -> Symbol {
+        let __xar_m = gs::gs_read_frame_step(tr, buf, off);
         if false {
             if (!(al_truthy(&(gt::grpc_send(coord, acr_grpc::GsMsg::GsInFrame(frame, net::acr_monotonic_ns())))))) {
                 gs_reader_abort(coord)
@@ -991,7 +985,7 @@ pub mod acr_grpc {
                     }
                     Some(__xar_m_2) => {
                         if matches!(__xar_m_2, acr_grpc::GsReadAck::GsReadNext) {
-                            gs_reader_loop(tr, rest, coord)
+                            gs_reader_loop(tr, nbuf, noff, coord)
                         } else if ((is_pair(__xar_m_2) && (head(__xar_m_2) == sym("down")) && (is_pair(tail(__xar_m_2)) && (is_pair(tail(tail(__xar_m_2))) && tail(tail(tail(__xar_m_2))).is_none()))) &&
                             (|p| (p == coord))(head(tail(__xar_m_2)))) {
                             let p = head(tail(__xar_m_2));
@@ -1005,12 +999,7 @@ pub mod acr_grpc {
         } else if false {
             gs_reader_end(coord, code, detail)
         } else if false {
-            let chunk = gt::tr_read(tr, 65536);
-            if (chunk.is_none() || (chunk.len() == 0)) {
-                gs_reader_end(coord, 0, "eof")
-            } else {
-                gs_reader_loop(tr, concat(buf, chunk), coord)
-            }
+            gs_reader_end(coord, 0, "eof")
         } else {
             None
         }
@@ -1025,7 +1014,7 @@ pub mod acr_grpc {
         if (!((&buf[0..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == (&pre[0..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */))) {
             gs_reader_end(coord, 1, "invalid connection preface")
         } else if (buf.len() >= 24) {
-            gs_reader_loop(tr, (&buf[24..buf.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), coord)
+            gs_reader_loop(tr, buf, 24, coord)
         } else {
             let chunk = gt::tr_read(tr, 65536);
             if (chunk.is_none() || (chunk.len() == 0)) {

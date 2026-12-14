@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 121 fns, 21 structs | 70 effectful]
+// [Alien pure view (go) | 123 fns, 22 structs | 72 effectful]
 // effects: spawn=4
 package acr_grpc_stream
 
@@ -192,14 +192,21 @@ func alDel(m any, k any) map[any]any {
 }
 func alRecv() any { return nil }
 func alRecvTimeout(ms int64) any { _ = ms; return nil }
+func alSliceHeadOpt[T any](xs []T) *T {
+	if len(xs) == 0 { return nil }
+	v := xs[0]
+	return &v
+}
 
 // module acr_grpc_stream
 
-// export: grpctlslink, make-grpctlslink, grpctlslink-transport, grpctlslink-ctl, grpctlslink-cipher, grpctlslink-alpn, grpctlslink-peer-cert, grpcstreamresponse, make-grpcstreamresponse, grpcstreamresponse-status, grpcstreamresponse-message, grpcstreamresponse-messages, grpcstreamresponse-headers, grpcstreamresponse-trailers, grpcrecvitem, grpcrecvmsg, grpcrecveof, grpcrecverr, grpcfeedres, grpcfeedres-buf, grpcfeedres-msgs, grpcfeedres-err, grpcinput, grpc-input-empty, grpc-input-pending-p, grpc-feed-frames, grpc-msgs-bytes, msgqueue, make-msgqueue, msgqueue-front, msgqueue-back, msgqueue-count, msgqueue-bytes, mq-empty, mq-empty-p, mq-push-one, mq-push-list, mq-pop, mq-peek, mq-to-list, mq-pressure-bytes, mq-max-queued-msgs, grpc-max-conn-buf, grpc-in-buffered, grpc-buf-sub, grpc-tls-link, grpc-h2-tls-transport, grpc-h2-start-tls, grpc-h2-connect-tls, grpc-h2-tls-rekey, grpc-status-name-impl, grpc-code-impl, gs-decode-frame-impl, gs-write-loop-impl, tls-opts-ok-impl, gs-hs-ms-impl, grpcresponse, make-grpcresponse, grpcresponse-status, grpcresponse-message, grpcresponse-payload, grpcresponse-headers, grpcresponse-trailers, grpcclient, make-grpcclient, grpcclient-h2, grpcclient-transport, grpcclient-ctl, grpcclient-authority, grpcclient-cipher, grpcclient-alpn, grpcclient-peer-cert, grpc-connect-impl, grpc-connect-tls-impl, grpc-call-raw-impl, grpc-call-stream-impl, grpc-call-impl, grpc-rekey-impl, grpc-close-impl, grpcstreamconn, grpcstreamconn-transport, grpcstreamconn-ctl, grpcstreamconn-authority, grpcstreamconn-cipher, grpcstreamconn-alpn, grpcstreamconn-peer-cert, grpcclientstream, grpcclientstream-sid, grpc-stream-connect, grpc-stream-connect-opts, grpc-stream-connect-tls, grpc-stream-connect-tls-opts, grpc-open-bidi, grpc-open-client-stream, grpc-client-send, grpc-client-close-send, grpc-client-recv, grpc-client-recv-timeout, grpc-client-cancel, grpc-client-finish, grpc-stream-rekey, grpc-stream-close, gsmgrmsg, gsmgraccept, gsmgracceptordone, gsmgrstop, gspoolmsg, gshsdone, gsacceptack, gsacceptacked, gsmgrreply, gsmgrstopped, gs-tcp-accept-loop, gs-tls-accept-loop
+// export: grpctlslink, make-grpctlslink, grpctlslink-transport, grpctlslink-ctl, grpctlslink-cipher, grpctlslink-alpn, grpctlslink-peer-cert, grpcstreamresponse, make-grpcstreamresponse, grpcstreamresponse-status, grpcstreamresponse-message, grpcstreamresponse-messages, grpcstreamresponse-headers, grpcstreamresponse-trailers, grpcrecvitem, grpcrecvmsg, grpcrecveof, grpcrecverr, grpcfeedres, grpcfeedres-buf, grpcfeedres-msgs, grpcfeedres-err, grpcinput, grpc-input-empty, grpc-input-pending-p, grpc-feed-frames, grpc-msgs-bytes, msgqueue, make-msgqueue, msgqueue-front, msgqueue-back, msgqueue-count, msgqueue-bytes, mq-empty, mq-empty-p, mq-push-one, mq-push-list, mq-pop, mq-peek, mq-to-list, mq-pressure-bytes, mq-max-queued-msgs, grpc-max-conn-buf, grpc-in-buffered, grpc-buf-sub, grpc-tls-link, grpc-h2-tls-transport, grpc-h2-start-tls, grpc-h2-connect-tls, grpc-h2-tls-rekey, grpc-status-name-impl, grpc-code-impl, gs-decode-frame-impl, gs-write-loop-impl, tls-opts-ok-impl, gs-hs-ms-impl, gsreadframe, gsrfok, gsrferr, gsrfeof, gs-read-frame-step, grpcresponse, make-grpcresponse, grpcresponse-status, grpcresponse-message, grpcresponse-payload, grpcresponse-headers, grpcresponse-trailers, grpcclient, make-grpcclient, grpcclient-h2, grpcclient-transport, grpcclient-ctl, grpcclient-authority, grpcclient-cipher, grpcclient-alpn, grpcclient-peer-cert, grpc-connect-impl, grpc-connect-tls-impl, grpc-call-raw-impl, grpc-call-stream-impl, grpc-call-impl, grpc-rekey-impl, grpc-close-impl, grpcstreamconn, grpcstreamconn-transport, grpcstreamconn-ctl, grpcstreamconn-authority, grpcstreamconn-cipher, grpcstreamconn-alpn, grpcstreamconn-peer-cert, grpcclientstream, grpcclientstream-sid, grpc-stream-connect, grpc-stream-connect-opts, grpc-stream-connect-tls, grpc-stream-connect-tls-opts, grpc-open-bidi, grpc-open-client-stream, grpc-client-send, grpc-client-close-send, grpc-client-recv, grpc-client-recv-timeout, grpc-client-cancel, grpc-client-finish, grpc-stream-rekey, grpc-stream-close, gsmgrmsg, gsmgraccept, gsmgracceptordone, gsmgrstop, gspoolmsg, gshsdone, gsacceptack, gsacceptacked, gsmgrreply, gsmgrstopped, gs-tcp-accept-loop, gs-tls-accept-loop
 
 // import acr_net as net
 
 // import acr_h2 as h2
+
+// import acr_h2_hpack as hp
 
 // import acr_h2_conn as h2c
 
@@ -338,6 +345,112 @@ func gsDecodeFrameImpl(buf string) h2.H2framedecoderes {
 		)
 	} else {
 		return h2.acrH2DecodeFrame(buf, 16384)
+	}
+}
+
+// Result of one O(N) cursor-based HTTP/2 frame read on a gRPC transport (zero per-read or per-frame O(N^2) copy).
+type GsReadFrame interface {
+	isGsReadFrame()
+}
+
+type GsRfOk struct {
+	Frame h2.H2frame
+	Buf string
+	Off int64
+}
+
+func (GsRfOk) isGsReadFrame() {}
+
+type GsRfErr struct {
+	Code int64
+	Detail string
+}
+
+func (GsRfErr) isGsReadFrame() {}
+
+type GsRfEof struct{}
+
+func (GsRfEof) isGsReadFrame() {}
+
+// Gather transport chunks in O(N) until at least need bytes are collected, joining once; returns nil on EOF.
+// local
+// !caps: (!io !actors !try)
+func gsGatherAtLeast(tr h2.H2transport, chunks []string, got int64, need int64) *string {
+	if (got >= need) {
+		if (alTail(chunks) == nil) {
+			return alSliceHeadOpt(chunks)
+		} else {
+			return bytesConcat(reverse(chunks))
+		}
+	} else {
+		chunk := gt.trRead(tr, 65536)
+		if ((chunk == nil) || (alLen(chunk) == 0)) {
+			return nil
+		} else {
+			return gsGatherAtLeast(tr, alCons(chunk, chunks), alWrap((got + alLen(chunk))), need)
+		}
+	}
+}
+
+// Read and validate one HTTP/2 frame from tr + buf[off..) in strictly O(wire) time, advancing off in place and
+// compacting only when more bytes must be read from tr (preserving zero WINDOW_UPDATE stream IDs for scoped checks).
+// !caps: (!io !actors !try)
+func gsReadFrameStep(tr h2.H2transport, buf string, off int64) GsReadFrame {
+	blen := alLen(buf)
+	avail := alWrap((blen - off))
+	if (avail < 9) {
+		nb := gsGatherAtLeast(
+			tr,
+			func() any { if (avail == 0) { return nil }; return []any{func() any { if (off == 0) { return buf }; return alSub(buf, off, blen) }()} }(),
+			avail,
+			9,
+		)
+		if (nb == nil) {
+			return GsRfEof{}
+		} else {
+			return gsReadFrameStep(tr, nb, 0)
+		}
+	} else {
+		plen := hp.readU24Be(buf, off)
+		ftype := alAt(buf, alWrap((off + 3)))
+		flags := alAt(buf, alWrap((off + 4)))
+		sid := hp.readU31Be(buf, alWrap((off + 5)))
+		if (plen > 16384) {
+			return GsRfErr{Code: 6, Detail: "frame length exceeds SETTINGS_MAX_FRAME_SIZE"}
+		} else {
+			need := alWrap((9 + plen))
+			if (avail < need) {
+				nb := gsGatherAtLeast(
+					tr,
+					[]any{func() any { if (off == 0) { return buf }; return alSub(buf, off, blen) }()},
+					avail,
+					need,
+				)
+				if (nb == nil) {
+					return GsRfEof{}
+				} else {
+					return gsReadFrameStep(tr, nb, 0)
+				}
+			} else {
+				pstart := alWrap((off + 9))
+				next := alWrap((off + need))
+				payload := func() any { if (plen == 0) { return "" }; return alSub(buf, pstart, next) }()
+				nbuf := func() any { if (next == blen) { return "" }; return buf }()
+				noff := func() any { if (next == blen) { return 0 }; return next }()
+				frame := h2.makeH2frame(ftype, flags, sid, payload)
+				if ((ftype == 8) && (plen == 4) && (hp.readU31Be(payload, 0) == 0)) {
+					return GsRfOk{Frame: frame, Buf: nbuf, Off: noff}
+				} else {
+					__xar_t18_tmp802 := hp.validateH2Frame(frame)
+					if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp802) {
+						return GsRfOk{Frame: frame, Buf: nbuf, Off: noff}
+					} else {
+						verr := __xar_t18_tmp802
+						return GsRfErr{Code: alHead(verr), Detail: alTail(verr)}
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -2565,12 +2678,18 @@ func gcClosedLoop(st GcConn) AlSym {
 	}
 }
 
-// Frame reader actor for a streaming client connection.
+// Frame reader actor for a streaming client connection (O(wire) cursor + chunk-gather framing).
 // local
 // !caps: (!io !actors !try)
-func gcReaderLoop(tr h2.H2transport, buf string, coord AlPid[GcMsg]) AlSym {
-	__xar_m := gsDecodeFrameImpl(buf)
-	if false {
+func gcReaderLoop(tr h2.H2transport, buf string, off int64, coord AlPid[GcMsg]) AlSym {
+	__xar_m := gsReadFrameStep(tr, buf, off)
+	if __xar_v, ok := __xar_m.(GsRfOk); ok {
+		frame := __xar_v.Frame
+		_ = frame
+		nbuf := __xar_v.Buf
+		_ = nbuf
+		noff := __xar_v.Off
+		_ = noff
 		if (!(alTruthy(gt.grpcSend(coord, GcInFrame{Frame: frame})))) {
 			return alSym("coord-gone")
 		} else {
@@ -2580,7 +2699,7 @@ func gcReaderLoop(tr h2.H2transport, buf string, coord AlPid[GcMsg]) AlSym {
 			} else {
 				__xar_m_2 := alAt(__xar_msg, 1)
 				if _, ok := __xar_m_2.(GcReadNext); ok {
-					return gcReaderLoop(tr, rest, coord)
+					return gcReaderLoop(tr, nbuf, noff, coord)
 				}
 				if (alIsPair(__xar_m_2) &&
 					(alHead(__xar_m_2) == alSym("down")) &&
@@ -2596,18 +2715,17 @@ func gcReaderLoop(tr h2.H2transport, buf string, coord AlPid[GcMsg]) AlSym {
 			}
 		}
 	}
-	if false {
+	if __xar_v, ok := __xar_m.(GsRfErr); ok {
+		code := __xar_v.Code
+		_ = code
+		detail := __xar_v.Detail
+		_ = detail
 		gt.grpcSend(coord, GcInEnd{Code: code, Detail: detail})
 		return alSym("proto-err")
 	}
-	if false {
-		chunk := gt.trRead(tr, 65536)
-		if ((chunk == nil) || (alLen(chunk) == 0)) {
-			gt.grpcSend(coord, GcInEnd{Code: 0, Detail: "eof"})
-			return alSym("eof")
-		} else {
-			return gcReaderLoop(tr, alCat(buf, chunk), coord)
-		}
+	if _, ok := __xar_m.(GsRfEof); ok {
+		gt.grpcSend(coord, GcInEnd{Code: 0, Detail: "eof"})
+		return alSym("eof")
 	}
 	panic("non-exhaustive")
 }
@@ -2789,7 +2907,7 @@ func gcStartConn(tr h2.H2transport, ctl *AlPid[gt.Grpctlsctl], scheme string, au
 					func() any {
 						monitor(me)
 						gt.trWatch(tr)
-						return gcReaderLoop(tr, "", me)
+						return gcReaderLoop(tr, "", 0, me)
 					},
 					nil,
 				)

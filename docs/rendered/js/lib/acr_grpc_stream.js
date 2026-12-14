@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 121 fns, 21 structs | 70 effectful]
+// [Alien pure view (js) | 123 fns, 22 structs | 72 effectful]
 // effects: spawn=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -61,11 +61,13 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 
 // module acr_grpc_stream
 
-// export: grpctlslink, make-grpctlslink, grpctlslink-transport, grpctlslink-ctl, grpctlslink-cipher, grpctlslink-alpn, grpctlslink-peer-cert, grpcstreamresponse, make-grpcstreamresponse, grpcstreamresponse-status, grpcstreamresponse-message, grpcstreamresponse-messages, grpcstreamresponse-headers, grpcstreamresponse-trailers, grpcrecvitem, grpcrecvmsg, grpcrecveof, grpcrecverr, grpcfeedres, grpcfeedres-buf, grpcfeedres-msgs, grpcfeedres-err, grpcinput, grpc-input-empty, grpc-input-pending-p, grpc-feed-frames, grpc-msgs-bytes, msgqueue, make-msgqueue, msgqueue-front, msgqueue-back, msgqueue-count, msgqueue-bytes, mq-empty, mq-empty-p, mq-push-one, mq-push-list, mq-pop, mq-peek, mq-to-list, mq-pressure-bytes, mq-max-queued-msgs, grpc-max-conn-buf, grpc-in-buffered, grpc-buf-sub, grpc-tls-link, grpc-h2-tls-transport, grpc-h2-start-tls, grpc-h2-connect-tls, grpc-h2-tls-rekey, grpc-status-name-impl, grpc-code-impl, gs-decode-frame-impl, gs-write-loop-impl, tls-opts-ok-impl, gs-hs-ms-impl, grpcresponse, make-grpcresponse, grpcresponse-status, grpcresponse-message, grpcresponse-payload, grpcresponse-headers, grpcresponse-trailers, grpcclient, make-grpcclient, grpcclient-h2, grpcclient-transport, grpcclient-ctl, grpcclient-authority, grpcclient-cipher, grpcclient-alpn, grpcclient-peer-cert, grpc-connect-impl, grpc-connect-tls-impl, grpc-call-raw-impl, grpc-call-stream-impl, grpc-call-impl, grpc-rekey-impl, grpc-close-impl, grpcstreamconn, grpcstreamconn-transport, grpcstreamconn-ctl, grpcstreamconn-authority, grpcstreamconn-cipher, grpcstreamconn-alpn, grpcstreamconn-peer-cert, grpcclientstream, grpcclientstream-sid, grpc-stream-connect, grpc-stream-connect-opts, grpc-stream-connect-tls, grpc-stream-connect-tls-opts, grpc-open-bidi, grpc-open-client-stream, grpc-client-send, grpc-client-close-send, grpc-client-recv, grpc-client-recv-timeout, grpc-client-cancel, grpc-client-finish, grpc-stream-rekey, grpc-stream-close, gsmgrmsg, gsmgraccept, gsmgracceptordone, gsmgrstop, gspoolmsg, gshsdone, gsacceptack, gsacceptacked, gsmgrreply, gsmgrstopped, gs-tcp-accept-loop, gs-tls-accept-loop
+// export: grpctlslink, make-grpctlslink, grpctlslink-transport, grpctlslink-ctl, grpctlslink-cipher, grpctlslink-alpn, grpctlslink-peer-cert, grpcstreamresponse, make-grpcstreamresponse, grpcstreamresponse-status, grpcstreamresponse-message, grpcstreamresponse-messages, grpcstreamresponse-headers, grpcstreamresponse-trailers, grpcrecvitem, grpcrecvmsg, grpcrecveof, grpcrecverr, grpcfeedres, grpcfeedres-buf, grpcfeedres-msgs, grpcfeedres-err, grpcinput, grpc-input-empty, grpc-input-pending-p, grpc-feed-frames, grpc-msgs-bytes, msgqueue, make-msgqueue, msgqueue-front, msgqueue-back, msgqueue-count, msgqueue-bytes, mq-empty, mq-empty-p, mq-push-one, mq-push-list, mq-pop, mq-peek, mq-to-list, mq-pressure-bytes, mq-max-queued-msgs, grpc-max-conn-buf, grpc-in-buffered, grpc-buf-sub, grpc-tls-link, grpc-h2-tls-transport, grpc-h2-start-tls, grpc-h2-connect-tls, grpc-h2-tls-rekey, grpc-status-name-impl, grpc-code-impl, gs-decode-frame-impl, gs-write-loop-impl, tls-opts-ok-impl, gs-hs-ms-impl, gsreadframe, gsrfok, gsrferr, gsrfeof, gs-read-frame-step, grpcresponse, make-grpcresponse, grpcresponse-status, grpcresponse-message, grpcresponse-payload, grpcresponse-headers, grpcresponse-trailers, grpcclient, make-grpcclient, grpcclient-h2, grpcclient-transport, grpcclient-ctl, grpcclient-authority, grpcclient-cipher, grpcclient-alpn, grpcclient-peer-cert, grpc-connect-impl, grpc-connect-tls-impl, grpc-call-raw-impl, grpc-call-stream-impl, grpc-call-impl, grpc-rekey-impl, grpc-close-impl, grpcstreamconn, grpcstreamconn-transport, grpcstreamconn-ctl, grpcstreamconn-authority, grpcstreamconn-cipher, grpcstreamconn-alpn, grpcstreamconn-peer-cert, grpcclientstream, grpcclientstream-sid, grpc-stream-connect, grpc-stream-connect-opts, grpc-stream-connect-tls, grpc-stream-connect-tls-opts, grpc-open-bidi, grpc-open-client-stream, grpc-client-send, grpc-client-close-send, grpc-client-recv, grpc-client-recv-timeout, grpc-client-cancel, grpc-client-finish, grpc-stream-rekey, grpc-stream-close, gsmgrmsg, gsmgraccept, gsmgracceptordone, gsmgrstop, gspoolmsg, gshsdone, gsacceptack, gsacceptacked, gsmgrreply, gsmgrstopped, gs-tcp-accept-loop, gs-tls-accept-loop
 
 // import acr_net as net
 
 // import acr_h2 as h2
+
+// import acr_h2_hpack as hp
 
 // import acr_h2_conn as h2c
 
@@ -205,6 +207,89 @@ function acr_grpc_stream__gsDecodeFrameImpl(buf) {
     );
   } else {
     return h2.acrH2DecodeFrame(buf, 16384n);
+  }
+}
+
+/** Result of one O(N) cursor-based HTTP/2 frame read on a gRPC transport (zero per-read or per-frame O(N^2) copy). */
+/** @typedef {{ tag: "AcrGrpcStream__GsRfOk", frame: h2.H2frame, buf: string, off: bigint } | { tag: "AcrGrpcStream__GsRfErr", code: bigint, detail: string } | { tag: "AcrGrpcStream__GsRfEof" }} AcrGrpcStream__GsReadFrame */
+/** @param {h2.H2frame} frame @param {string} buf @param {bigint} off @returns {AcrGrpcStream__GsReadFrame} */
+function AcrGrpcStream__GsRfOk(frame, buf, off) { return { tag: "AcrGrpcStream__GsRfOk", frame, buf, off }; }
+/** @param {bigint} code @param {string} detail @returns {AcrGrpcStream__GsReadFrame} */
+function AcrGrpcStream__GsRfErr(code, detail) { return { tag: "AcrGrpcStream__GsRfErr", code, detail }; }
+/** @returns {AcrGrpcStream__GsReadFrame} */
+function AcrGrpcStream__GsRfEof() { return { tag: "AcrGrpcStream__GsRfEof" }; }
+
+/** Gather transport chunks in O(N) until at least need bytes are collected, joining once; returns nil on EOF. */
+// local
+/** @param {h2.H2transport} tr @param {readonly string[]} chunks @param {bigint} got @param {bigint} need @caps (!io !actors !try) @returns {(string | null)} */
+function acr_grpc_stream__gsGatherAtLeast(tr, chunks, got, need) {
+  if ((got >= need)) {
+    if ((tail(chunks) === null)) {
+      return head(chunks);
+    } else {
+      return bytesConcat(reverse(chunks));
+    }
+  } else {
+    const chunk = gt.trRead(tr, 65536n);
+    if (((chunk === null) || (al_len(chunk) === 0n))) {
+      return null;
+    } else {
+      return acr_grpc_stream__gsGatherAtLeast(tr, cons(chunk, chunks), al_wrap((got + al_len(chunk))), need);
+    }
+  }
+}
+
+/**
+ * Read and validate one HTTP/2 frame from tr + buf[off..) in strictly O(wire) time, advancing off in place and
+ * compacting only when more bytes must be read from tr (preserving zero WINDOW_UPDATE stream IDs for scoped checks).
+ */
+/** @param {h2.H2transport} tr @param {string} buf @param {bigint} off @caps (!io !actors !try) @returns {AcrGrpcStream__GsReadFrame} */
+function acr_grpc_stream__gsReadFrameStep(tr, buf, off) {
+  const blen = al_len(buf);
+  const avail = al_wrap((blen - off));
+  if ((avail < 9n)) {
+    const nb = acr_grpc_stream__gsGatherAtLeast(tr, ((avail === 0n) ? null : [((off === 0n) ? buf : al_sub(buf, off, blen))]), avail, 9n);
+    if ((nb === null)) {
+      return AcrGrpcStream__GsRfEof();
+    } else {
+      return acr_grpc_stream__gsReadFrameStep(tr, nb, 0n);
+    }
+  } else {
+    const plen = hp.readU24Be(buf, off);
+    const ftype = al_at(buf, al_wrap((off + 3n)));
+    const flags = al_at(buf, al_wrap((off + 4n)));
+    const sid = hp.readU31Be(buf, al_wrap((off + 5n)));
+    if ((plen > 16384n)) {
+      return AcrGrpcStream__GsRfErr(6n, "frame length exceeds SETTINGS_MAX_FRAME_SIZE");
+    } else {
+      const need = al_wrap((9n + plen));
+      if ((avail < need)) {
+        const nb = acr_grpc_stream__gsGatherAtLeast(tr, [((off === 0n) ? buf : al_sub(buf, off, blen))], avail, need);
+        if ((nb === null)) {
+          return AcrGrpcStream__GsRfEof();
+        } else {
+          return acr_grpc_stream__gsReadFrameStep(tr, nb, 0n);
+        }
+      } else {
+        const pstart = al_wrap((off + 9n));
+        const next = al_wrap((off + need));
+        const payload = ((plen === 0n) ? "" : al_sub(buf, pstart, next));
+        const nbuf = ((next === blen) ? "" : buf);
+        const noff = ((next === blen) ? 0n : next);
+        const frame = h2.makeH2frame(ftype, flags, sid, payload);
+        if (((ftype === 8n) && (plen === 4n) && (hp.readU31Be(payload, 0n) === 0n))) {
+          return AcrGrpcStream__GsRfOk(frame, nbuf, noff);
+        } else {
+          const __xar_t18_tmp802 = hp.validateH2Frame(frame);
+          if ((__xar_t18_tmp802 === null)) {
+            return AcrGrpcStream__GsRfOk(frame, nbuf, noff);
+          } else {
+            const verr = __xar_t18_tmp802;
+            return AcrGrpcStream__GsRfErr(head(verr), tail(verr));
+          }
+        }
+      }
+    }
   }
 }
 
@@ -2320,12 +2405,15 @@ function acr_grpc_stream__gcClosedLoop(st) {
   }
 }
 
-/** Frame reader actor for a streaming client connection. */
+/** Frame reader actor for a streaming client connection (O(wire) cursor + chunk-gather framing). */
 // local
-/** @param {h2.H2transport} tr @param {string} buf @param {Pid<AcrGrpcStream__GcMsg>} coord @caps (!io !actors !try) @returns {string} */
-function acr_grpc_stream__gcReaderLoop(tr, buf, coord) {
-  const __xar_m = acr_grpc_stream__gsDecodeFrameImpl(buf);
-  if (false) {
+/** @param {h2.H2transport} tr @param {string} buf @param {bigint} off @param {Pid<AcrGrpcStream__GcMsg>} coord @caps (!io !actors !try) @returns {string} */
+function acr_grpc_stream__gcReaderLoop(tr, buf, off, coord) {
+  const __xar_m = acr_grpc_stream__gsReadFrameStep(tr, buf, off);
+  if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrGrpcStream__GsRfOk")) {
+    const frame = __xar_m.frame;
+    const nbuf = __xar_m.buf;
+    const noff = __xar_m.off;
     if ((!(al_truthy(gt.grpcSend(coord, AcrGrpcStream__GcInFrame(frame)))))) {
       return sym("coord-gone");
     } else {
@@ -2335,7 +2423,7 @@ function acr_grpc_stream__gcReaderLoop(tr, buf, coord) {
       } else {
         const __xar_m_2 = __xar_msg[1];
         if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "AcrGrpcStream__GcReadNext")) {
-          return acr_grpc_stream__gcReaderLoop(tr, rest, coord);
+          return acr_grpc_stream__gcReaderLoop(tr, nbuf, noff, coord);
         }
         if ((isPair(__xar_m_2) && (head(__xar_m_2) === sym("down")) && (isPair(tail(__xar_m_2)) && true && (isPair(tail(tail(__xar_m_2))) && true && (tail(tail(tail(__xar_m_2))) === null))))) {
           const p = head(tail(__xar_m_2));
@@ -2347,18 +2435,15 @@ function acr_grpc_stream__gcReaderLoop(tr, buf, coord) {
       }
     }
   }
-  if (false) {
+  if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrGrpcStream__GsRfErr")) {
+    const code = __xar_m.code;
+    const detail = __xar_m.detail;
     gt.grpcSend(coord, AcrGrpcStream__GcInEnd(code, detail));
     return sym("proto-err");
   }
-  if (false) {
-    const chunk = gt.trRead(tr, 65536n);
-    if (((chunk === null) || (al_len(chunk) === 0n))) {
-      gt.grpcSend(coord, AcrGrpcStream__GcInEnd(0n, "eof"));
-      return sym("eof");
-    } else {
-      return acr_grpc_stream__gcReaderLoop(tr, (buf + chunk), coord);
-    }
+  if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrGrpcStream__GsRfEof")) {
+    gt.grpcSend(coord, AcrGrpcStream__GcInEnd(0n, "eof"));
+    return sym("eof");
   }
   return null;
 }
@@ -2506,7 +2591,7 @@ function acr_grpc_stream__gcStartConn(tr, ctl, scheme, auth, cipher, alpn, peerC
           (() => {
             monitor(me);
             gt.trWatch(tr);
-            return acr_grpc_stream__gcReaderLoop(tr, "", me);
+            return acr_grpc_stream__gcReaderLoop(tr, "", 0n, me);
           }),
           null
         );

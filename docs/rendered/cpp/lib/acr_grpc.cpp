@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 232 fns, 26 structs | 134 effectful]
+// [Alien pure view (cpp) | 231 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 
 #include <any>
@@ -1629,12 +1629,6 @@ struct GsMgr;
   return al_truthy(gs::grpc_h2_tls_rekey(ctl, request_peer));
 }
 
-/// Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation.
-// local
-[[nodiscard]] h2::H2framedecoderes gs_decode_frame(std::string buf) {
-  return gs::gs_decode_frame_impl(buf);
-}
-
 /// If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
 /// the transport exactly once (avoiding double-close on raw TCP fds).
 // local
@@ -1655,11 +1649,11 @@ struct GsMgr;
   }
 }
 
-/// Deliver one frame at a time, aborting when the coordinator cannot keep up.
+/// Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up.
 // local
 // effects: (!io !actors !try)
-[[nodiscard]] AlSym gs_reader_loop(h2::H2transport tr, std::string buf, AlPid<GsMsg> coord) {
-  const auto xar_m = gs_decode_frame(buf);
+[[nodiscard]] AlSym gs_reader_loop(h2::H2transport tr, std::string buf, int64_t off, AlPid<GsMsg> coord) {
+  const auto xar_m = gs::gs_read_frame_step(tr, buf, off);
   if (false) {
     if (!(al_truthy(gt::grpc_send(coord, GsInFrame{frame, net::acr_monotonic_ns()})))) {
       return gs_reader_abort(coord);
@@ -1671,7 +1665,7 @@ struct GsMgr;
         const auto xar_m_2 = al_at_c<1>(xar_msg);
         if (const auto* xar_v = al_get_if<GsReadNext>(xar_m_2)) {
           (void)xar_v;
-          return gs_reader_loop(tr, rest, coord);
+          return gs_reader_loop(tr, nbuf, noff, coord);
         }
         if (al_is_pair(xar_m_2) &&
           al_eq(al_head(xar_m_2), al_sym("down")) &&
@@ -1690,12 +1684,7 @@ struct GsMgr;
     return gs_reader_end(coord, code, detail);
   }
   if (false) {
-    const auto chunk = gt::tr_read(tr, int64_t{65536});
-    if (al_is_null(chunk) || (al_len(chunk) == int64_t{0})) {
-      return gs_reader_end(coord, int64_t{0}, "eof");
-    } else {
-      return gs_reader_loop(tr, al_cat(buf, chunk), coord);
-    }
+    return gs_reader_end(coord, int64_t{0}, "eof");
   }
   return {};
 }
@@ -1709,7 +1698,7 @@ struct GsMgr;
   if (!(al_equal(al_sub(buf, int64_t{0}, n), al_sub(pre, int64_t{0}, n)))) {
     return gs_reader_end(coord, int64_t{1}, "invalid connection preface");
   } else if (al_len(buf) >= int64_t{24}) {
-    return gs_reader_loop(tr, al_sub(buf, int64_t{24}, al_len(buf)), coord);
+    return gs_reader_loop(tr, buf, int64_t{24}, coord);
   } else {
     const auto chunk = gt::tr_read(tr, int64_t{65536});
     if (al_is_null(chunk) || (al_len(chunk) == int64_t{0})) {

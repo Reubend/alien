@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 232 fns, 26 structs | 134 effectful]
+// [Alien pure view (go) | 231 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 package acr_grpc
 
@@ -1254,12 +1254,6 @@ func grpcH2TlsRekey(ctl AlPid[GrpcTlsCtl], requestPeer bool) bool {
 	return gs.grpcH2TlsRekey(ctl, requestPeer)
 }
 
-// Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation.
-// local
-func gsDecodeFrame(buf string) h2.H2framedecoderes {
-	return gs.gsDecodeFrameImpl(buf)
-}
-
 // If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
 // the transport exactly once (avoiding double-close on raw TCP fds).
 // local
@@ -1280,11 +1274,11 @@ func gsReaderEnd(coord AlPid[GsMsg], code int64, detail string) AlSym {
 	}
 }
 
-// Deliver one frame at a time, aborting when the coordinator cannot keep up.
+// Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up.
 // local
 // !caps: (!io !actors !try)
-func gsReaderLoop(tr h2.H2transport, buf string, coord AlPid[GsMsg]) AlSym {
-	__xar_m := gsDecodeFrame(buf)
+func gsReaderLoop(tr h2.H2transport, buf string, off int64, coord AlPid[GsMsg]) AlSym {
+	__xar_m := gs.gsReadFrameStep(tr, buf, off)
 	if false {
 		if (!(alTruthy(gt.grpcSend(coord, GsInFrame{Frame: frame, AtNs: net.acrMonotonicNs()})))) {
 			return gsReaderAbort(coord)
@@ -1295,7 +1289,7 @@ func gsReaderLoop(tr h2.H2transport, buf string, coord AlPid[GsMsg]) AlSym {
 			} else {
 				__xar_m_2 := alAt(__xar_msg, 1)
 				if _, ok := __xar_m_2.(GsReadNext); ok {
-					return gsReaderLoop(tr, rest, coord)
+					return gsReaderLoop(tr, nbuf, noff, coord)
 				}
 				if (alIsPair(__xar_m_2) &&
 					(alHead(__xar_m_2) == alSym("down")) &&
@@ -1315,12 +1309,7 @@ func gsReaderLoop(tr h2.H2transport, buf string, coord AlPid[GsMsg]) AlSym {
 		return gsReaderEnd(coord, code, detail)
 	}
 	if false {
-		chunk := gt.trRead(tr, 65536)
-		if ((chunk == nil) || (alLen(chunk) == 0)) {
-			return gsReaderEnd(coord, 0, "eof")
-		} else {
-			return gsReaderLoop(tr, alCat(buf, chunk), coord)
-		}
+		return gsReaderEnd(coord, 0, "eof")
 	}
 	panic("non-exhaustive")
 }
@@ -1334,7 +1323,7 @@ func gsReaderPreface(tr h2.H2transport, buf string, coord AlPid[GsMsg]) AlSym {
 	if (!(alEqual(alSub(buf, 0, n), alSub(pre, 0, n)))) {
 		return gsReaderEnd(coord, 1, "invalid connection preface")
 	} else if (alLen(buf) >= 24) {
-		return gsReaderLoop(tr, alSub(buf, 24, alLen(buf)), coord)
+		return gsReaderLoop(tr, buf, 24, coord)
 	} else {
 		chunk := gt.trRead(tr, 65536)
 		if ((chunk == nil) || (alLen(chunk) == 0)) {

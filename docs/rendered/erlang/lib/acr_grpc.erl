@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 232 fns, 26 structs | 134 effectful]
+% [Alien pure view (erlang) | 231 fns, 26 structs | 134 effectful]
 % effects: spawn=9
 -module(acr_grpc).
 -export([grpc_ok/0, grpc_cancelled/0, grpc_unknown/0, grpc_invalid_argument/0, grpc_deadline_exceeded/0, grpc_not_found/0, grpc_already_exists/0, grpc_permission_denied/0, grpc_resource_exhausted/0, grpc_failed_precondition/0, grpc_aborted/0, grpc_out_of_range/0, grpc_unimplemented/0, grpc_internal/0, grpc_unavailable/0, grpc_data_loss/0, grpc_unauthenticated/0, grpc_status_name/1, grpc_code/1, grpctlskeyupdate/1, make_grpctlslink/5, grpctlslink_transport/1, grpctlslink_ctl/1, grpctlslink_cipher/1, grpctlslink_alpn/1, grpctlslink_peer_cert/1, grpcrecvmsg/1, grpcrecveof/0, grpcrecverr/2, grpcstreamconn_transport/1, grpcstreamconn_ctl/1, grpcstreamconn_authority/1, grpcstreamconn_cipher/1, grpcstreamconn_alpn/1, grpcstreamconn_peer_cert/1, grpcclientstream_sid/1, make_grpcresponse/5, grpcresponse_status/1, grpcresponse_message/1, grpcresponse_payload/1, grpcresponse_headers/1, grpcresponse_trailers/1, make_grpcstreamresponse/5, grpcstreamresponse_status/1, grpcstreamresponse_message/1, grpcstreamresponse_messages/1, grpcstreamresponse_headers/1, grpcstreamresponse_trailers/1, grpcclient_h2/1, grpcclient_transport/1, grpcclient_ctl/1, grpcclient_authority/1, grpcclient_cipher/1, grpcclient_alpn/1, grpcclient_peer_cert/1, grpc_pct_encode/1, grpc_pct_decode/1, grpc_base64_encode/1, grpc_base64_decode/1, grpc_binary_metadata_values/2, grpc_parse_timeout/1, grpc_format_timeout/1, grpc_http_status_to_code/1, grpc_reply_full/4, grpc_ok/1, grpc_error/2, grpc_status_ok/0, grpc_status_error/2, grpc_new_routes/0, make_grpcroutes/2, grpcroutes_unary/1, grpcroutes_stream/1, grpc_route_unary/4, grpc_route_stream/4, grpc_route_client_stream/4, grpc_route_bidi/4, grpc_with_interceptor/2, grpc_with_post_interceptor/2, grpc_default_server_opts/0, grpc_max_message/0, grpc_h2_tls_transport/1, grpc_h2_start_tls/4, grpc_h2_connect_tls/4, grpc_h2_tls_rekey/2, grpc_dispatch_unary/5, grpc_dispatch_stream/5, grpc_emit/2, grpc_stream_send/2, grpc_stream_recv_timeout/2, grpc_stream_recv/1, grpc_server_start_dispatch_opts/4, grpc_server_start_opts/3, grpc_server_start/2, grpc_server_start_dispatch_tls_opts/7, grpc_server_start_tls_opts/6, grpc_server_start_tls/5, grpc_server_port/1, grpc_server_stop/1, grpc_connect/2, grpc_connect_tls/4, grpc_call_raw/5, grpc_call_stream/6, grpc_call/6, grpc_rekey/2, grpc_close/1, grpc_stream_connect/2, grpc_stream_connect_opts/4, grpc_stream_connect_tls/4, grpc_stream_connect_tls_opts/6, grpc_open_bidi/5, grpc_open_client_stream/5, grpc_client_send/2, grpc_client_close_send/1, grpc_client_recv/1, grpc_client_recv_timeout/2, grpc_client_cancel/1, grpc_client_finish/1, grpc_stream_rekey/2, grpc_stream_close/1]).
@@ -973,12 +973,6 @@ grpc_h2_connect_tls(Host, Port, Sni, Opts) ->
 grpc_h2_tls_rekey(Ctl, RequestPeer) ->
     acr_grpc_stream:grpc_h2_tls_rekey(Ctl, RequestPeer).
 
-%% Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation.
-% local
-% -spec gs_decode_frame(string()) -> acr_h2:h2framedecoderes().
-gs_decode_frame(Buf) ->
-    acr_grpc_stream:gs_decode_frame_impl(Buf).
-
 %% If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
 %% the transport exactly once (avoiding double-close on raw TCP fds).
 % local
@@ -998,28 +992,24 @@ gs_reader_end(Coord, Code, Detail) ->
         false -> gs_reader_abort(Coord)
     end.
 
-%% Deliver one frame at a time, aborting when the coordinator cannot keep up.
+%% Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up.
 % local
 % !caps: (!io !actors !try)
-% -spec gs_reader_loop(acr_h2:h2transport(), string(), pid()) -> atom().
-gs_reader_loop(Tr, Buf, Coord) ->
-    case gs_decode_frame(Buf) of
+% -spec gs_reader_loop(acr_h2:h2transport(), string(), integer(), pid()) -> atom().
+gs_reader_loop(Tr, Buf, Off, Coord) ->
+    case acr_grpc_stream:gs_read_frame_step(Tr, Buf, Off) of
         _ -> case (not al_truthy(acr_grpc_tls:grpc_send(Coord, {gsinframe, frame, acr_net:acr_monotonic_ns()}))) of
             true -> gs_reader_abort(Coord);
             false ->
                 receive
-                    {gsreadnext} -> gs_reader_loop(Tr, rest, Coord);
+                    {gsreadnext} -> gs_reader_loop(Tr, nbuf, noff, Coord);
                     [down, P, _] when (P =:= Coord) -> 'coord-down'
                 after 20000 ->
                     gs_reader_abort(Coord)
                 end
         end;
         _ -> gs_reader_end(Coord, code, detail);
-        _ -> Chunk = acr_grpc_tls:tr_read(Tr, 65536),
-        case ((Chunk =:= nil orelse Chunk =:= []) orelse (al_len(Chunk) =:= 0)) of
-            true -> gs_reader_end(Coord, 0, "eof");
-            false -> gs_reader_loop(Tr, (Buf ++ Chunk), Coord)
-        end;
+        _ -> gs_reader_end(Coord, 0, "eof");
         _ -> nil
     end.
 
@@ -1033,7 +1023,7 @@ gs_reader_preface(Tr, Buf, Coord) ->
     case (not (al_sub(Buf, 0, N) =:= al_sub(Pre, 0, N))) of
         true -> gs_reader_end(Coord, 1, "invalid connection preface");
         false -> case (al_len(Buf) >= 24) of
-            true -> gs_reader_loop(Tr, al_sub(Buf, 24, al_len(Buf)), Coord);
+            true -> gs_reader_loop(Tr, Buf, 24, Coord);
             false -> Chunk = acr_grpc_tls:tr_read(Tr, 65536),
             case ((Chunk =:= nil orelse Chunk =:= []) orelse (al_len(Chunk) =:= 0)) of
                 true -> gs_reader_end(Coord, 0, "eof");

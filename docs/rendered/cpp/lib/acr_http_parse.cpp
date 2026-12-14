@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 149 fns, 4 structs | 39 effectful]
+// [Alien pure view (cpp) | 150 fns, 4 structs | 39 effectful]
 
 #include <any>
 #include <cstddef>
@@ -919,15 +919,20 @@ struct DlRes;
   }
 }
 
+/// Parses an HTTP/1.1 chunk-size line directly from s[lo..hi) without slicing.
+// local
+[[nodiscard]] std::tuple<int64_t, int64_t> parse_hex_int_ext_range(std::string s, int64_t lo, int64_t hi) {
+  if (lo >= hi) {
+    return std::make_tuple(int64_t{-1}, int64_t{0});
+  } else {
+    return parse_hex_loop(s, lo, hi, int64_t{0}, int64_t{0});
+  }
+}
+
 /// Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
 // local
 [[nodiscard]] std::tuple<int64_t, int64_t> parse_hex_int_ext(std::string s) {
-  const auto n = al_len(s);
-  if (n == int64_t{0}) {
-    return std::make_tuple(int64_t{-1}, int64_t{0});
-  } else {
-    return parse_hex_loop(s, int64_t{0}, n, int64_t{0}, int64_t{0});
-  }
+  return parse_hex_int_ext_range(s, int64_t{0}, al_len(s));
 }
 
 /// Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
@@ -2192,24 +2197,53 @@ struct DlRes;
   return int64_t{68719542272LL};
 }
 
-/// Reads HTTP/1.1 chunked body with packed chunk-count (<= 65536) and cumulative extension-byte (<= 64 KiB) bounds.
+/// Reads HTTP/1.1 chunked body from buf[pos..) and fd in O(wire) time with packed chunk-count (<= 65536) and
+/// cumulative extension-byte (<= 64 KiB) bounds; advances cursor pos in place without copying the unread remainder.
 // local
 // effects: !io
-[[nodiscard]] RdRes read_chunked_bounded(int64_t fd, std::string buf, int64_t max_body, int64_t timeout_ms, int64_t total, int64_t budget, std::vector<std::string> parts) {
-  const auto lr = read_line_crlf(fd, buf, int64_t{1024}, timeout_ms, int64_t{0});
-  if (!(al_eq(al_at_c<0>(lr), al_sym("ok")))) {
-    return lr;
+[[nodiscard]] RdRes read_chunked_bounded(int64_t fd, std::string buf, int64_t pos, int64_t max_body, int64_t timeout_ms, int64_t total, int64_t budget, std::vector<std::string> parts) {
+  const auto blen = al_len(buf);
+  const auto eol = al_string_find(buf, "\r\n", pos);
+  if (eol < int64_t{0}) {
+    const auto lr = read_line_crlf(
+      fd,
+      ((pos == int64_t{0}) ? al_str(buf) : al_str(al_sub(buf, pos, blen))),
+      int64_t{1024},
+      timeout_ms,
+      int64_t{0}
+    );
+    if (!(al_eq(al_at_c<0>(lr), al_sym("ok")))) {
+      return lr;
+    } else {
+      return read_chunked_bounded(
+        fd,
+        al_cat(al_at_c<1>(lr), "\r\n", al_at_c<2>(lr)),
+        int64_t{0},
+        max_body,
+        timeout_ms,
+        total,
+        budget,
+        parts
+      );
+    }
+  } else if (al_fx_sub(eol, pos) > int64_t{1024}) {
+    return std::make_tuple(al_sym("err"), "line too long", "");
   } else {
-    const auto buf1 = al_at_c<2>(lr);
+    const auto pos1 = al_fx_add(eol, int64_t{2});
     const auto chunks_left = al_shr(budget, int64_t{20});
     const auto ext_left = (budget & int64_t{1048575});
-    const auto [sz, elen] = parse_hex_int_ext(al_at_c<1>(lr));
+    const auto [sz, elen] = parse_hex_int_ext_range(buf, pos, eol);
     if (sz < int64_t{0}) {
       return std::make_tuple(al_sym("err"), "invalid chunk size", "");
     } else if (elen > ext_left) {
       return std::make_tuple(al_sym("err"), "chunk extensions too large", "");
     } else if (sz == int64_t{0}) {
-      const auto tr = consume_trailers(fd, buf1, timeout_ms, int64_t{64});
+      const auto tr = consume_trailers(
+        fd,
+        ((pos1 == blen) ? al_str("") : al_str(al_sub(buf, pos1, blen))),
+        timeout_ms,
+        int64_t{64}
+      );
       if (!(al_eq(al_at_c<0>(tr), al_sym("ok")))) {
         return tr;
       } else {
@@ -2221,8 +2255,31 @@ struct DlRes;
       return std::make_tuple(al_sym("err"), "chunk size overflow", "");
     } else if (sz > al_fx_sub(max_body, total)) {
       return std::make_tuple(al_sym("body-too-large"), "chunked body too large", "");
+    } else if ((al_fx_sub(blen, pos1) >= int64_t{2}) &&
+      (sz <= al_fx_sub(al_fx_sub(blen, pos1), int64_t{2}))) {
+      const auto dend = al_fx_add(pos1, sz);
+      if ((al_at(buf, dend) == int64_t{13}) &&
+        (al_at(buf, al_fx_add(dend, int64_t{1})) == int64_t{10})) {
+        return read_chunked_bounded(
+          fd,
+          buf,
+          al_fx_add(dend, int64_t{2}),
+          max_body,
+          timeout_ms,
+          al_fx_add(total, sz),
+          al_fx_sub(al_fx_sub(budget, int64_t{1048576}), elen),
+          al_cons(al_sub(buf, pos1, dend), parts)
+        );
+      } else {
+        return std::make_tuple(al_sym("err"), "missing chunk CRLF", "");
+      }
     } else {
-      const auto br = read_exact_body(fd, buf1, al_fx_add(sz, int64_t{2}), timeout_ms);
+      const auto br = read_exact_body(
+        fd,
+        ((pos1 == blen) ? al_str("") : al_str(al_sub(buf, pos1, blen))),
+        al_fx_add(sz, int64_t{2}),
+        timeout_ms
+      );
       if (!(al_eq(al_at_c<0>(br), al_sym("ok")))) {
         return br;
       } else {
@@ -2233,6 +2290,7 @@ struct DlRes;
           return read_chunked_bounded(
             fd,
             al_at_c<2>(br),
+            int64_t{0},
             max_body,
             timeout_ms,
             al_fx_add(total, sz),
@@ -2250,7 +2308,16 @@ struct DlRes;
 // local
 // effects: !io
 [[nodiscard]] RdRes read_chunked_loop(int64_t fd, std::string buf, int64_t max_body, int64_t timeout_ms, int64_t total, std::vector<std::string> parts) {
-  return read_chunked_bounded(fd, buf, max_body, timeout_ms, total, chunk_budget_init(), parts);
+  return read_chunked_bounded(
+    fd,
+    buf,
+    int64_t{0},
+    max_body,
+    timeout_ms,
+    total,
+    chunk_budget_init(),
+    parts
+  );
 }
 
 /// Reads all remaining bytes from fd until clean EOF, allowing up to max-body bytes inclusively.
@@ -2446,107 +2513,144 @@ struct DlRes;
   }
 }
 
-/// Reads HTTP/1.1 chunked body over TLS 1.3 with packed chunk-count and cumulative extension-byte bounds.
+/// Reads HTTP/1.1 chunked body over TLS 1.3 from buf[pos..) in O(wire) time with packed chunk-count and
+/// cumulative extension-byte bounds; advances cursor pos in place without copying the unread remainder.
 // local
 // effects: !io
-[[nodiscard]] TlsBufRes tls_read_chunked_bounded(tls::Tlsconnection conn, std::string buf, int64_t max_body, int64_t timeout_ms, int64_t total, int64_t budget, std::vector<std::string> parts) {
-  const auto xar_m = tls_read_line_crlf(conn, buf, int64_t{1024}, timeout_ms, int64_t{0});
-  if (const auto* xar_v = al_get_if<TlsBufErr>(xar_m)) {
-    const auto c1 = xar_v->conn;
-    const auto msg = xar_v->detail;
-    return TlsBufErr{c1, msg};
-  }
-  if (const auto* xar_v = al_get_if<TlsBufTooLarge>(xar_m)) {
-    const auto c1 = xar_v->conn;
-    const auto msg = xar_v->detail;
-    return TlsBufTooLarge{c1, msg};
-  }
-  if (const auto* xar_v = al_get_if<TlsBufOk>(xar_m)) {
-    const auto c1 = xar_v->conn;
-    const auto sz_line = xar_v->data;
-    const auto buf1 = xar_v->rest;
+[[nodiscard]] TlsBufRes tls_read_chunked_bounded(tls::Tlsconnection conn, std::string buf, int64_t pos, int64_t max_body, int64_t timeout_ms, int64_t total, int64_t budget, std::vector<std::string> parts) {
+  const auto blen = al_len(buf);
+  const auto eol = al_string_find(buf, "\r\n", pos);
+  if (eol < int64_t{0}) {
+    const auto xar_m = tls_read_line_crlf(
+      conn,
+      ((pos == int64_t{0}) ? al_str(buf) : al_str(al_sub(buf, pos, blen))),
+      int64_t{1024},
+      timeout_ms,
+      int64_t{0}
+    );
+    if (const auto* xar_v = al_get_if<TlsBufErr>(xar_m)) {
+      const auto c1 = xar_v->conn;
+      const auto msg = xar_v->detail;
+      return TlsBufErr{c1, msg};
+    }
+    if (const auto* xar_v = al_get_if<TlsBufTooLarge>(xar_m)) {
+      const auto c1 = xar_v->conn;
+      const auto msg = xar_v->detail;
+      return TlsBufTooLarge{c1, msg};
+    }
+    if (const auto* xar_v = al_get_if<TlsBufOk>(xar_m)) {
+      const auto c1 = xar_v->conn;
+      const auto sz_line = xar_v->data;
+      const auto buf1 = xar_v->rest;
+      return tls_read_chunked_bounded(
+        c1,
+        al_cat(sz_line, "\r\n", buf1),
+        int64_t{0},
+        max_body,
+        timeout_ms,
+        total,
+        budget,
+        parts
+      );
+    }
+    return {};
+  } else if (al_fx_sub(eol, pos) > int64_t{1024}) {
+    return TlsBufErr{conn, "line too long"};
+  } else {
+    const auto pos1 = al_fx_add(eol, int64_t{2});
     const auto chunks_left = al_shr(budget, int64_t{20});
     const auto ext_left = (budget & int64_t{1048575});
-    const auto [sz, elen] = parse_hex_int_ext(sz_line);
+    const auto [sz, elen] = parse_hex_int_ext_range(buf, pos, eol);
     if (sz < int64_t{0}) {
-      return TlsBufErr{c1, "invalid chunk size"};
+      return TlsBufErr{conn, "invalid chunk size"};
     } else if (elen > ext_left) {
-      return TlsBufErr{c1, "chunk extensions too large"};
+      return TlsBufErr{conn, "chunk extensions too large"};
     } else if (sz == int64_t{0}) {
-      const auto xar_m_2 = tls_consume_trailers(c1, buf1, timeout_ms, int64_t{64});
-      if (const auto* xar_v_2 = al_get_if<TlsBufErr>(xar_m_2)) {
-        const auto c2 = xar_v_2->conn;
-        const auto msg = xar_v_2->detail;
+      const auto xar_m = tls_consume_trailers(
+        conn,
+        ((pos1 == blen) ? al_str("") : al_str(al_sub(buf, pos1, blen))),
+        timeout_ms,
+        int64_t{64}
+      );
+      if (const auto* xar_v = al_get_if<TlsBufErr>(xar_m)) {
+        const auto c2 = xar_v->conn;
+        const auto msg = xar_v->detail;
         return TlsBufErr{c2, msg};
       }
-      if (const auto* xar_v_2 = al_get_if<TlsBufTooLarge>(xar_m_2)) {
-        const auto c2 = xar_v_2->conn;
-        const auto msg = xar_v_2->detail;
+      if (const auto* xar_v = al_get_if<TlsBufTooLarge>(xar_m)) {
+        const auto c2 = xar_v->conn;
+        const auto msg = xar_v->detail;
         return TlsBufTooLarge{c2, msg};
       }
-      if (const auto* xar_v_2 = al_get_if<TlsBufOk>(xar_m_2)) {
-        const auto c2 = xar_v_2->conn;
-        const auto rest = xar_v_2->rest;
+      if (const auto* xar_v = al_get_if<TlsBufOk>(xar_m)) {
+        const auto c2 = xar_v->conn;
+        const auto rest = xar_v->rest;
         return TlsBufOk{c2, al_bytes_concat(al_reverse(parts)), rest};
       }
       return {};
     } else if (chunks_left <= int64_t{0}) {
-      return TlsBufErr{c1, "too many chunks"};
+      return TlsBufErr{conn, "too many chunks"};
     } else if (sz > al_fx_sub(int64_t{1152921504606846973LL}, total)) {
-      return TlsBufErr{c1, "chunk size overflow"};
+      return TlsBufErr{conn, "chunk size overflow"};
     } else if (sz > al_fx_sub(max_body, total)) {
-      return TlsBufTooLarge{c1, "chunked body too large"};
+      return TlsBufTooLarge{conn, "chunked body too large"};
+    } else if ((al_fx_sub(blen, pos1) >= int64_t{2}) &&
+      (sz <= al_fx_sub(al_fx_sub(blen, pos1), int64_t{2}))) {
+      const auto dend = al_fx_add(pos1, sz);
+      if ((al_at(buf, dend) == int64_t{13}) &&
+        (al_at(buf, al_fx_add(dend, int64_t{1})) == int64_t{10})) {
+        return tls_read_chunked_bounded(
+          conn,
+          buf,
+          al_fx_add(dend, int64_t{2}),
+          max_body,
+          timeout_ms,
+          al_fx_add(total, sz),
+          al_fx_sub(al_fx_sub(budget, int64_t{1048576}), elen),
+          al_cons(al_sub(buf, pos1, dend), parts)
+        );
+      } else {
+        return TlsBufErr{conn, "missing chunk CRLF"};
+      }
     } else {
-      const auto xar_m_2 = tls_read_exact_body(c1, buf1, sz, timeout_ms);
-      if (const auto* xar_v_2 = al_get_if<TlsBufErr>(xar_m_2)) {
-        const auto c2 = xar_v_2->conn;
-        const auto msg = xar_v_2->detail;
+      const auto xar_m = tls_read_exact_body(
+        conn,
+        ((pos1 == blen) ? al_str("") : al_str(al_sub(buf, pos1, blen))),
+        al_fx_add(sz, int64_t{2}),
+        timeout_ms
+      );
+      if (const auto* xar_v = al_get_if<TlsBufErr>(xar_m)) {
+        const auto c2 = xar_v->conn;
+        const auto msg = xar_v->detail;
         return TlsBufErr{c2, msg};
       }
-      if (const auto* xar_v_2 = al_get_if<TlsBufTooLarge>(xar_m_2)) {
-        const auto c2 = xar_v_2->conn;
-        const auto msg = xar_v_2->detail;
+      if (const auto* xar_v = al_get_if<TlsBufTooLarge>(xar_m)) {
+        const auto c2 = xar_v->conn;
+        const auto msg = xar_v->detail;
         return TlsBufTooLarge{c2, msg};
       }
-      if (const auto* xar_v_2 = al_get_if<TlsBufOk>(xar_m_2)) {
-        const auto c2 = xar_v_2->conn;
-        const auto chunk_data = xar_v_2->data;
-        const auto buf2 = xar_v_2->rest;
-        const auto xar_m_3 = tls_read_exact_body(c2, buf2, int64_t{2}, timeout_ms);
-        if (const auto* xar_v_3 = al_get_if<TlsBufErr>(xar_m_3)) {
-          const auto c3 = xar_v_3->conn;
-          const auto msg = xar_v_3->detail;
-          return TlsBufErr{c3, msg};
+      if (const auto* xar_v = al_get_if<TlsBufOk>(xar_m)) {
+        const auto c2 = xar_v->conn;
+        const auto chunk_wire = xar_v->data;
+        const auto buf2 = xar_v->rest;
+        if (!(al_string_eq_at(chunk_wire, sz, "\r\n"))) {
+          return TlsBufErr{c2, "missing chunk CRLF"};
+        } else {
+          return tls_read_chunked_bounded(
+            c2,
+            buf2,
+            int64_t{0},
+            max_body,
+            timeout_ms,
+            al_fx_add(total, sz),
+            al_fx_sub(al_fx_sub(budget, int64_t{1048576}), elen),
+            al_cons(al_sub(chunk_wire, int64_t{0}, sz), parts)
+          );
         }
-        if (const auto* xar_v_3 = al_get_if<TlsBufTooLarge>(xar_m_3)) {
-          const auto c3 = xar_v_3->conn;
-          const auto msg = xar_v_3->detail;
-          return TlsBufTooLarge{c3, msg};
-        }
-        if (const auto* xar_v_3 = al_get_if<TlsBufOk>(xar_m_3)) {
-          const auto c3 = xar_v_3->conn;
-          const auto crlf = xar_v_3->data;
-          const auto buf3 = xar_v_3->rest;
-          if (!(al_equal(crlf, "\r\n"))) {
-            return TlsBufErr{c3, "missing chunk CRLF"};
-          } else {
-            return tls_read_chunked_bounded(
-              c3,
-              buf3,
-              max_body,
-              timeout_ms,
-              al_fx_add(total, sz),
-              al_fx_sub(al_fx_sub(budget, int64_t{1048576}), elen),
-              al_cons(chunk_data, parts)
-            );
-          }
-        }
-        return {};
       }
       return {};
     }
   }
-  return {};
 }
 
 /// Reads HTTP/1.1 chunked transfer-encoded body chunks over TLS 1.3.
@@ -2556,6 +2660,7 @@ struct DlRes;
   return tls_read_chunked_bounded(
     conn,
     buf,
+    int64_t{0},
     max_body,
     timeout_ms,
     total,
@@ -2810,37 +2915,87 @@ struct DlRes;
   return trailers_dl(s, buf, dl, int64_t{64});
 }
 
-/// Deadline-bounded chunked body loop with packed chunk-count and cumulative extension-byte bounds.
+/// Deadline-bounded chunked body loop from buf[pos..) in O(wire) time with packed chunk-count and
+/// cumulative extension-byte bounds; advances cursor pos in place without copying the unread remainder.
 // local
 // effects: !io
-[[nodiscard]] DlRes read_chunked_dl_bounded(DlSrc s, std::string buf, int64_t max_body, int64_t dl, int64_t total, int64_t budget, std::vector<std::string> parts) {
-  const auto lr = read_line_crlf_dl(s, buf, int64_t{1024}, dl);
-  if (!(al_eq(lr.tag, al_sym("ok")))) {
-    return lr;
+[[nodiscard]] DlRes read_chunked_dl_bounded(DlSrc s, std::string buf, int64_t pos, int64_t max_body, int64_t dl, int64_t total, int64_t budget, std::vector<std::string> parts) {
+  const auto blen = al_len(buf);
+  const auto eol = al_string_find(buf, "\r\n", pos);
+  if (eol < int64_t{0}) {
+    const auto lr = read_line_crlf_dl(
+      s,
+      ((pos == int64_t{0}) ? al_str(buf) : al_str(al_sub(buf, pos, blen))),
+      int64_t{1024},
+      dl
+    );
+    if (!(al_eq(lr.tag, al_sym("ok")))) {
+      return lr;
+    } else {
+      return read_chunked_dl_bounded(
+        lr.src,
+        al_cat(lr.data, "\r\n", lr.rest),
+        int64_t{0},
+        max_body,
+        dl,
+        total,
+        budget,
+        parts
+      );
+    }
+  } else if (al_fx_sub(eol, pos) > int64_t{1024}) {
+    return make_dlres(al_sym("bad"), "line too long", "", s);
   } else {
-    const auto s1 = lr.src;
+    const auto pos1 = al_fx_add(eol, int64_t{2});
     const auto chunks_left = al_shr(budget, int64_t{20});
     const auto ext_left = (budget & int64_t{1048575});
-    const auto [sz, elen] = parse_hex_int_ext(lr.data);
+    const auto [sz, elen] = parse_hex_int_ext_range(buf, pos, eol);
     if (sz < int64_t{0}) {
-      return make_dlres(al_sym("bad"), "invalid chunk size", "", s1);
+      return make_dlres(al_sym("bad"), "invalid chunk size", "", s);
     } else if (elen > ext_left) {
-      return make_dlres(al_sym("bad"), "chunk extensions too large", "", s1);
+      return make_dlres(al_sym("bad"), "chunk extensions too large", "", s);
     } else if (sz == int64_t{0}) {
-      const auto tr = read_chunked_trailers_dl(s1, lr.rest, dl);
+      const auto tr = read_chunked_trailers_dl(
+        s,
+        ((pos1 == blen) ? al_str("") : al_str(al_sub(buf, pos1, blen))),
+        dl
+      );
       if (al_eq(tr.tag, al_sym("ok"))) {
         return make_dlres(al_sym("ok"), dl_join(parts), tr.rest, tr.src);
       } else {
         return tr;
       }
     } else if (chunks_left <= int64_t{0}) {
-      return make_dlres(al_sym("bad"), "too many chunks", "", s1);
+      return make_dlres(al_sym("bad"), "too many chunks", "", s);
     } else if (sz > al_fx_sub(int64_t{1152921504606846973LL}, total)) {
-      return make_dlres(al_sym("bad"), "chunk size overflow", "", s1);
+      return make_dlres(al_sym("bad"), "chunk size overflow", "", s);
     } else if (sz > al_fx_sub(max_body, total)) {
-      return make_dlres(al_sym("too-large"), "chunked body too large", "", s1);
+      return make_dlres(al_sym("too-large"), "chunked body too large", "", s);
+    } else if ((al_fx_sub(blen, pos1) >= int64_t{2}) &&
+      (sz <= al_fx_sub(al_fx_sub(blen, pos1), int64_t{2}))) {
+      const auto dend = al_fx_add(pos1, sz);
+      if ((al_at(buf, dend) == int64_t{13}) &&
+        (al_at(buf, al_fx_add(dend, int64_t{1})) == int64_t{10})) {
+        return read_chunked_dl_bounded(
+          s,
+          buf,
+          al_fx_add(dend, int64_t{2}),
+          max_body,
+          dl,
+          al_fx_add(total, sz),
+          al_fx_sub(al_fx_sub(budget, int64_t{1048576}), elen),
+          al_cons(al_sub(buf, pos1, dend), parts)
+        );
+      } else {
+        return make_dlres(al_sym("bad"), "missing chunk CRLF", "", s);
+      }
     } else {
-      const auto br = read_exact_loop_dl(s1, lr.rest, al_fx_add(sz, int64_t{2}), dl);
+      const auto br = read_exact_loop_dl(
+        s,
+        ((pos1 == blen) ? al_str("") : al_str(al_sub(buf, pos1, blen))),
+        al_fx_add(sz, int64_t{2}),
+        dl
+      );
       if (!(al_eq(br.tag, al_sym("ok")))) {
         return br;
       } else if (!(al_string_eq_at(br.data, sz, "\r\n"))) {
@@ -2849,6 +3004,7 @@ struct DlRes;
         return read_chunked_dl_bounded(
           br.src,
           br.rest,
+          int64_t{0},
           max_body,
           dl,
           al_fx_add(total, sz),
@@ -2863,7 +3019,16 @@ struct DlRes;
 /// Chunked body of at most max-body bytes before dl ('too-large past max-body, 'bad on malformed framing).
 // effects: !io
 [[nodiscard]] DlRes read_chunked_loop_dl(DlSrc s, std::string buf, int64_t max_body, int64_t dl, int64_t total, std::vector<std::string> parts) {
-  return read_chunked_dl_bounded(s, buf, max_body, dl, total, chunk_budget_init(), parts);
+  return read_chunked_dl_bounded(
+    s,
+    buf,
+    int64_t{0},
+    max_body,
+    dl,
+    total,
+    chunk_budget_init(),
+    parts
+  );
 }
 
 /// Body delimited by connection close: every byte until EOF, at most max-body bytes, before dl.
@@ -3778,11 +3943,11 @@ template <typename U = AlVal>
     return format_simple_response(
       status_line,
       [&]() -> AlVal {
-        [[maybe_unused]] const auto _x_xar_t18_tmp538 = canonical_content_type_line(ct);
-        if (al_is_null(_x_xar_t18_tmp538)) {
+        [[maybe_unused]] const auto _x_xar_t18_tmp536 = canonical_content_type_line(ct);
+        if (al_is_null(_x_xar_t18_tmp536)) {
           return al_cat("content-type: ", sanitize_hdr_str(al_str(ct)), "\r\n");
         } else {
-          const auto line = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp538);
+          const auto line = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp536);
           return line;
         }
       }(),

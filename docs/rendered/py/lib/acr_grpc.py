@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 232 fns, 26 structs | 134 effectful]
+# [Alien pure view (python) | 231 fns, 26 structs | 134 effectful]
 # effects: spawn=9
 from __future__ import annotations
 from dataclasses import dataclass
@@ -865,11 +865,6 @@ def acr_grpc__grpc_h2_connect_tls(host: str, port: int, sni: str, opts: dict[str
 def acr_grpc__grpc_h2_tls_rekey(ctl: Pid[AcrGrpc__GrpcTlsCtl], request_peer: bool) -> bool:
     return gs.grpc_h2_tls_rekey(ctl, request_peer)
 
-# Decode frames, preserving the stream ID of a zero WINDOW_UPDATE for scoped validation.
-# local
-def acr_grpc__gs_decode_frame(buf: str) -> h2.H2framedecoderes:
-    return gs.gs_decode_frame_impl(buf)
-
 # If a mailbox cannot take the terminal message, kill the coordinator so the manager's monitor closes
 # the transport exactly once (avoiding double-close on raw TCP fds).
 # local
@@ -887,11 +882,11 @@ def acr_grpc__gs_reader_end(coord: Pid[AcrGrpc__GsMsg], code: int, detail: str) 
     else:
         return acr_grpc__gs_reader_abort(coord)
 
-# Deliver one frame at a time, aborting when the coordinator cannot keep up.
+# Deliver one frame at a time in O(wire) time, aborting when the coordinator cannot keep up.
 # local
 # !caps: (!io !actors !try)
-def acr_grpc__gs_reader_loop(tr: h2.H2transport, buf: str, coord: Pid[AcrGrpc__GsMsg]) -> str:
-    __xar_m = acr_grpc__gs_decode_frame(buf)
+def acr_grpc__gs_reader_loop(tr: h2.H2transport, buf: str, off: int, coord: Pid[AcrGrpc__GsMsg]) -> str:
+    __xar_m = gs.gs_read_frame_step(tr, buf, off)
     if False:
         if (not al_truthy(gt.grpc_send(coord, AcrGrpc__GsInFrame(frame, net.acr_monotonic_ns())))):
             return acr_grpc__gs_reader_abort(coord)
@@ -903,17 +898,13 @@ def acr_grpc__gs_reader_loop(tr: h2.H2transport, buf: str, coord: Pid[AcrGrpc__G
                 __xar_m_2 = __xar_msg[1]
                 match __xar_m_2:
                     case AcrGrpc__GsReadNext():
-                        return acr_grpc__gs_reader_loop(tr, rest, coord)
+                        return acr_grpc__gs_reader_loop(tr, nbuf, noff, coord)
                     case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, coord)):
                         return sym("coord-down")
     elif False:
         return acr_grpc__gs_reader_end(coord, code, detail)
     elif False:
-        chunk = gt.tr_read(tr, 65536)
-        if ((chunk is None) or al_num_eq(al_len(chunk), 0)):
-            return acr_grpc__gs_reader_end(coord, 0, "eof")
-        else:
-            return acr_grpc__gs_reader_loop(tr, (buf + chunk), coord)
+        return acr_grpc__gs_reader_end(coord, 0, "eof")
     else:
         return None
 
@@ -926,7 +917,7 @@ def acr_grpc__gs_reader_preface(tr: h2.H2transport, buf: str, coord: Pid[AcrGrpc
     if (not al_equal(al_sub(buf, 0, n), al_sub(pre, 0, n))):
         return acr_grpc__gs_reader_end(coord, 1, "invalid connection preface")
     elif (al_len(buf) >= 24):
-        return acr_grpc__gs_reader_loop(tr, al_sub(buf, 24, al_len(buf)), coord)
+        return acr_grpc__gs_reader_loop(tr, buf, 24, coord)
     else:
         chunk = gt.tr_read(tr, 65536)
         if ((chunk is None) or al_num_eq(al_len(chunk), 0)):

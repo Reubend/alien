@@ -29,8 +29,8 @@
 %% and clen is the declared content-length or -1.
 -record(h2parsedheaders, {err, method, path, scheme, authority, status, headers, clen}).
 
-%% Result of reading one full validated frame from a transport.
--record(readframeres, {tag, frame, err_code, err_detail, rest}).
+%% Result of reading one full validated frame from a transport with leftover cursor (rest, off).
+-record(readframeres, {tag, frame, err_code, err_detail, rest, off}).
 
 %% Commands accepted by a connection's dedicated writer actor.
 %% -type h2writercmd() :: {h2wsendraw, string()} | {h2wsendctl, string()} | {h2wopenstream, integer()} | {h2wsendreq, integer(), string(), string(), string(), string(), #{string() => string()}, string()} | {h2wsendresp, integer(), integer(), #{string() => string()}, string()} | {h2wsendinfo, integer(), #{string() => string()}} | {h2wwindowupdate, integer(), integer()} | {h2wpeersettings, integer(), integer(), integer(), integer(), integer()} | {h2wcancelstream, integer()} | {h2wcancelandreset, integer(), integer()} | {h2wresetifopen, integer(), integer()} | {h2wgoaway, integer(), integer(), string()} | {h2wgoawayandclose, integer(), integer(), string(), pid() | nil} | {h2wstop, pid() | nil}.
@@ -60,8 +60,8 @@
 %% Stop request for the server accept loop actor.
 %% -type h2acceptmsg() :: {h2acceptstop}.
 
-%% Result of reading exact byte count from a transport with leftover buffer.
-%% -type h2exactres() :: {h2exactok, string(), string()} | {h2exacteof}.
+%% Result of reading exact byte count from a transport with leftover cursor (rest, off).
+%% -type h2exactres() :: {h2exactok, string(), string(), integer()} | {h2exacteof}.
 
 % module acr_h2_conn
 
@@ -197,7 +197,7 @@ h2parsedheaders_with_headers(Rec, Val) -> Rec#h2parsedheaders{headers = Val}.
 h2parsedheaders_clen(#h2parsedheaders{clen = Val}) -> Val.
 h2parsedheaders_with_clen(Rec, Val) -> Rec#h2parsedheaders{clen = Val}.
 
-make_readframeres(Tag, Frame, ErrCode, ErrDetail, Rest) -> #readframeres{tag = Tag, frame = Frame, err_code = ErrCode, err_detail = ErrDetail, rest = Rest}.
+make_readframeres(Tag, Frame, ErrCode, ErrDetail, Rest, Off) -> #readframeres{tag = Tag, frame = Frame, err_code = ErrCode, err_detail = ErrDetail, rest = Rest, off = Off}.
 readframeres_p(X) -> is_record(X, readframeres).
 readframeres_tag(#readframeres{tag = Val}) -> Val.
 readframeres_with_tag(Rec, Val) -> Rec#readframeres{tag = Val}.
@@ -209,6 +209,8 @@ readframeres_err_detail(#readframeres{err_detail = Val}) -> Val.
 readframeres_with_err_detail(Rec, Val) -> Rec#readframeres{err_detail = Val}.
 readframeres_rest(#readframeres{rest = Val}) -> Val.
 readframeres_with_rest(Rec, Val) -> Rec#readframeres{rest = Val}.
+readframeres_off(#readframeres{off = Val}) -> Val.
+readframeres_with_off(Rec, Val) -> Rec#readframeres{off = Val}.
 
 %% Frames a coordinator consumes before granting the reader another batch of credit.
 % -spec reader_refill() -> integer().
@@ -1075,11 +1077,11 @@ srv_count_rst(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_reset_stream_checked(h2srvstate(), integer(), integer()) -> h2srvstate() | nil.
 srv_reset_stream_checked(Ss, Sid, ErrCode) ->
-    _XarT18Tmp501 = srv_count_rst(Ss),
-    case (_XarT18Tmp501 =:= nil orelse _XarT18Tmp501 =:= false) of
+    _XarT18Tmp502 = srv_count_rst(Ss),
+    case (_XarT18Tmp502 =:= nil orelse _XarT18Tmp502 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp501,
+            Ss1 = _XarT18Tmp502,
             srv_reset_stream(Ss1, Sid, ErrCode)
     end.
 
@@ -1157,11 +1159,11 @@ srv_note_open(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_on_rst(h2srvstate(), integer()) -> h2srvstate() | nil.
 srv_on_rst(Ss, Sid) ->
-    _XarT18Tmp501 = srv_count_rst(Ss),
-    case (_XarT18Tmp501 =:= nil orelse _XarT18Tmp501 =:= false) of
+    _XarT18Tmp502 = srv_count_rst(Ss),
+    case (_XarT18Tmp502 =:= nil orelse _XarT18Tmp502 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp501,
+            Ss1 = _XarT18Tmp502,
             (h2srvstate_writer(Ss1) ! {h2wcancelstream, Sid}),
             srv_worker_cancel(
                 h2srvstate_with_active(srv_drop_stream(Ss1, Sid), active_clear(h2srvstate_active(Ss1), Sid, 1)),
@@ -1498,11 +1500,11 @@ resp_strip_early_hints(Headers) ->
 % -spec srv_send_resp(pid(), integer(), integer(), #{string() => string()}, string()) -> boolean().
 srv_send_resp(Writer, Sid, Status, Headers, Body) ->
     begin
-        _XarT18Tmp501 = resp_early_hints_info(Status, Headers),
-        case (_XarT18Tmp501 =:= nil orelse _XarT18Tmp501 =:= false) of
+        _XarT18Tmp502 = resp_early_hints_info(Status, Headers),
+        case (_XarT18Tmp502 =:= nil orelse _XarT18Tmp502 =:= false) of
             true -> nil;
             false ->
-                Info = _XarT18Tmp501,
+                Info = _XarT18Tmp502,
                 (Writer ! {h2wsendinfo, Sid, Info})
         end
     end,

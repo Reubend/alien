@@ -265,11 +265,11 @@ object AcrH2 {
                     val payload = sub(buf, 9L, 9L + plen)
                     val rest = if (blen == (9L + plen)) "" else sub(buf, 9L + plen, blen)
                     val frame = makeH2frame(ftype, flags, sid, payload)
-                    val __xar_t18_tmp926 = Hp.validateH2Frame(frame)
-                    if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                    val __xar_t18_tmp930 = Hp.validateH2Frame(frame)
+                    if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                         return H2FrameDecodeRes.H2frameok(frame, rest)
                     } else {
-                        val verr = (__xar_t18_tmp926!!)
+                        val verr = (__xar_t18_tmp930!!)
                         return H2FrameDecodeRes.H2frameerr(verr.first, verr.second)
                     }
                 }
@@ -645,11 +645,11 @@ object AcrH2 {
         if (n == 0L) {
             return true
         } else {
-            val __xar_t18_tmp926 = transportWrite(tr, data, timeoutMs)
-            if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+            val __xar_t18_tmp930 = transportWrite(tr, data, timeoutMs)
+            if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                 return null
             } else {
-                val wrote = (__xar_t18_tmp926!!)
+                val wrote = (__xar_t18_tmp930!!)
                 when {
                     wrote <= 0L -> {
                         return null
@@ -665,14 +665,14 @@ object AcrH2 {
         }
     }
 
-    // Gather short transport reads without recopying the accumulated prefix on every read.
+    // Gather short transport reads without recopying the accumulated prefix or unread tail on every read.
     // !caps: (!io !actors)
     private fun transportReadMore(tr: H2Transport, rem: Long, timeoutMs: Long, chunks: List<String>): H2exactres {
-        val __xar_t18_tmp926 = transportRead(tr, Hp.fxMax(4096L, rem), timeoutMs)
-        if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp930 = transportRead(tr, Hp.fxMax(4096L, rem), timeoutMs)
+        if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
             return h2exacteof()
         } else {
-            val chunk = (__xar_t18_tmp926!!)
+            val chunk = (__xar_t18_tmp930!!)
             val n = chunk.size
             when {
                 n == 0L -> {
@@ -685,29 +685,36 @@ object AcrH2 {
                     val last = if (n == rem) chunk else sub(chunk, 0L, rem)
                     return h2exactok(
                         if (chunks == null) last else bytesConcat(reverse(Pair(last, chunks))),
-                        if (n == rem) "" else sub(chunk, rem, n)
+                        if (n == rem) "" else chunk,
+                        if (n == rem) 0L else rem
                     )
                 }
             }
         }
     }
 
-    // Read exactly need bytes, keeping any overread separate from the concatenated payload.
+    // Read exactly need bytes from buf[off..) then tr, advancing off in place with zero O(N^2) tail copying.
     // !caps: (!io !actors)
-    private fun transportReadExact(tr: H2Transport, buf: String, need: Long, timeoutMs: Long): H2exactres {
+    private fun transportReadExact(tr: H2Transport, buf: String, off: Long, need: Long, timeoutMs: Long): H2exactres {
         val blen = buf.length
+        val avail = blen - off
         when {
             need == 0L -> {
-                return h2exactok("", buf)
+                return h2exactok("", buf, off)
             }
-            blen == need -> {
-                return h2exactok(buf, "")
+            avail == need -> {
+                return h2exactok(if (off == 0L) buf else sub(buf, off, blen), "", 0L)
             }
-            blen > need -> {
-                return h2exactok(sub(buf, 0L, need), sub(buf, need, blen))
+            avail > need -> {
+                return h2exactok(sub(buf, off, off + need), buf, off + need)
             }
             else -> {
-                return transportReadMore(tr, need - blen, timeoutMs, if (blen == 0L) null else listOf(buf))
+                return transportReadMore(
+                    tr,
+                    need - avail,
+                    timeoutMs,
+                    if (avail == 0L) null else listOf(if (off == 0L) buf else sub(buf, off, blen))
+                )
             }
         }
     }
@@ -719,10 +726,10 @@ object AcrH2 {
 
     // Return the :method string from an HTTP/2 request record.
     fun acrH2ReqMethod(req: H2ReqMap): String {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":method") })) {
-            val m = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":method"] else null }) as Any?) as String)
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":method") })) {
+            val m = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":method"] else null }) as Any?) as String)
             return m
         } else {
             error("Match failure")
@@ -731,10 +738,10 @@ object AcrH2 {
 
     // Return the :path string from an HTTP/2 request record.
     fun acrH2ReqPath(req: H2ReqMap): String {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":path") })) {
-            val p = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":path"] else null }) as Any?) as String)
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":path") })) {
+            val p = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":path"] else null }) as Any?) as String)
             return p
         } else {
             error("Match failure")
@@ -743,10 +750,10 @@ object AcrH2 {
 
     // Return the :scheme string from an HTTP/2 request record.
     fun acrH2ReqScheme(req: H2ReqMap): String {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":scheme") })) {
-            val s = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":scheme"] else null }) as Any?) as String)
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":scheme") })) {
+            val s = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":scheme"] else null }) as Any?) as String)
             return s
         } else {
             error("Match failure")
@@ -755,10 +762,10 @@ object AcrH2 {
 
     // Return the :authority string from an HTTP/2 request record.
     fun acrH2ReqAuthority(req: H2ReqMap): String {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":authority") })) {
-            val a = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":authority"] else null }) as Any?) as String)
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":authority") })) {
+            val a = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":authority"] else null }) as Any?) as String)
             return a
         } else {
             error("Match failure")
@@ -767,10 +774,10 @@ object AcrH2 {
 
     // Return the :headers map from an HTTP/2 request record.
     fun acrH2ReqHeaders(req: H2ReqMap): Map<String, String> {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":headers") })) {
-            val h = ((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":headers"] else null })
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":headers") })) {
+            val h = ((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":headers"] else null })
             return h
         } else {
             error("Match failure")
@@ -779,10 +786,10 @@ object AcrH2 {
 
     // Return the :body string from an HTTP/2 request record.
     fun acrH2ReqBody(req: H2ReqMap): String {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":body") })) {
-            val b = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":body"] else null }) as Any?) as String)
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":body") })) {
+            val b = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":body"] else null }) as Any?) as String)
             return b
         } else {
             error("Match failure")
@@ -791,10 +798,10 @@ object AcrH2 {
 
     // Return the :status code from an HTTP/2 response record.
     fun acrH2RespStatus(resp: H2RespMap): Long {
-        val __xar_t18_tmp926 = resp
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":status") })) {
-            val s = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":status"] else null }) as Any?).let { _x -> when (_x) { is Long -> _x; is Int -> _x.toLong(); else -> _x as Long } })
+        val __xar_t18_tmp930 = resp
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":status") })) {
+            val s = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":status"] else null }) as Any?).let { _x -> when (_x) { is Long -> _x; is Int -> _x.toLong(); else -> _x as Long } })
             return s
         } else {
             error("Match failure")
@@ -803,10 +810,10 @@ object AcrH2 {
 
     // Return the :headers map from an HTTP/2 response record.
     fun acrH2RespHeaders(resp: H2RespMap): Map<String, String> {
-        val __xar_t18_tmp926 = resp
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":headers") })) {
-            val h = ((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":headers"] else null })
+        val __xar_t18_tmp930 = resp
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":headers") })) {
+            val h = ((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":headers"] else null })
             return h
         } else {
             error("Match failure")
@@ -815,10 +822,10 @@ object AcrH2 {
 
     // Return the :body string from an HTTP/2 response record.
     fun acrH2RespBody(resp: H2RespMap): String {
-        val __xar_t18_tmp926 = resp
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":body") })) {
-            val b = ((((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":body"] else null }) as Any?) as String)
+        val __xar_t18_tmp930 = resp
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":body") })) {
+            val b = ((((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":body"] else null }) as Any?) as String)
             return b
         } else {
             error("Match failure")
@@ -827,10 +834,10 @@ object AcrH2 {
 
     // Return the request trailer fields (kept apart from :headers so trailers never override them).
     fun acrH2ReqTrailers(req: H2ReqMap): Map<String, String> {
-        val __xar_t18_tmp926 = req
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":trailers") })) {
-            val tr = ((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":trailers"] else null })
+        val __xar_t18_tmp930 = req
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":trailers") })) {
+            val tr = ((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":trailers"] else null })
             return tr
         } else {
             error("Match failure")
@@ -924,34 +931,34 @@ object AcrH2 {
             val ev = evs.first
             when {
                 ev < 0L -> {
-                    val __xar_t18_tmp926 = so
-                    if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                    val __xar_t18_tmp930 = so
+                    if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                         null
                     } else {
-                        val s = (__xar_t18_tmp926!!)
+                        val s = (__xar_t18_tmp930!!)
                         send(s, h2srvctlack())
                     }
-                    val __xar_t18_tmp926 = co
-                    if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                    val __xar_t18_tmp930 = co
+                    if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                         null
                     } else {
-                        val c = (__xar_t18_tmp926!!)
+                        val c = (__xar_t18_tmp930!!)
                         send(c, H2ClientCmd.H2clictlack)
                     }
                 }
                 else -> {
-                    val __xar_t18_tmp926 = so
-                    if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                    val __xar_t18_tmp930 = so
+                    if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                         null
                     } else {
-                        val s = (__xar_t18_tmp926!!)
+                        val s = (__xar_t18_tmp930!!)
                         send(s, h2srvwriterev(ev / 2L, ev and 1L))
                     }
-                    val __xar_t18_tmp926 = co
-                    if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                    val __xar_t18_tmp930 = co
+                    if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                         null
                     } else {
-                        val c = (__xar_t18_tmp926!!)
+                        val c = (__xar_t18_tmp930!!)
                         send(c, H2ClientCmd.H2cliwriterev(ev / 2L, ev and 1L))
                     }
                 }
@@ -1252,13 +1259,13 @@ object AcrH2 {
         }
     }
 
-    // Read one full validated RFC 9113 frame from tr + buf into a ReadFrameRes record.
+    // Read one full validated RFC 9113 frame from tr + buf[off..) into a ReadFrameRes record in O(wire) time.
     // !caps: (!io !actors)
-    private fun readFrameFromTransport(tr: H2Transport, buf: String, maxFrame: Long): Readframeres {
-        val __match = transportReadExact(tr, buf, 9L, -1L)
+    private fun readFrameFromTransport(tr: H2Transport, buf: String, off: Long, maxFrame: Long): Readframeres {
+        val __match = transportReadExact(tr, buf, off, 9L, -1L)
         when {
             else -> {
-                return makeReadframeres("eof", null, 0L, "", "")
+                return makeReadframeres("eof", null, 0L, "", "", 0L)
             }
         }
     }
@@ -1266,18 +1273,18 @@ object AcrH2 {
     // Reader actor for a client connection: pushes decoded frames to the client coordinator, never more
     // than acr-h2-reader-window ahead of it.
     // !caps: (!io !actors)
-    private fun h2CliReaderLoop(tr: H2Transport, buf: String, maxFrame: Long, coord: Any? /* pid<H2ClientCmd> */, credits: Long): String {
+    private fun h2CliReaderLoop(tr: H2Transport, buf: String, off: Long, maxFrame: Long, coord: Any? /* pid<H2ClientCmd> */, credits: Long): String {
         val cr = readerAwaitCredit(credits)
         if (cr < 0L) {
             return "stopped"
         } else {
-            val r = readFrameFromTransport(tr, buf, maxFrame)
+            val r = readFrameFromTransport(tr, buf, off, maxFrame)
             val tag = readframeresTag(r)
             val mframe = readframeresFrame(r)
             when {
                 (tag == "ok" && mframe != null) -> {
                     send(coord, H2ClientCmd.H2cliinframe(mframe))
-                    return h2CliReaderLoop(tr, readframeresRest(r), maxFrame, coord, cr - 1L)
+                    return h2CliReaderLoop(tr, readframeresRest(r), readframeresOff(r), maxFrame, coord, cr - 1L)
                 }
                 tag == "err" -> {
                     send(coord, H2ClientCmd.H2cliinerr(readframeresErrCode(r), readframeresErrDetail(r)))
@@ -1294,18 +1301,18 @@ object AcrH2 {
     // Reader actor for a server connection: pushes decoded frames to the server coordinator, never more
     // than acr-h2-reader-window ahead of it.
     // !caps: (!io !actors)
-    private fun h2SrvReaderLoop(tr: H2Transport, buf: String, maxFrame: Long, coord: Any? /* pid<H2srvcoordmsg> */, credits: Long): String {
+    private fun h2SrvReaderLoop(tr: H2Transport, buf: String, off: Long, maxFrame: Long, coord: Any? /* pid<H2srvcoordmsg> */, credits: Long): String {
         val cr = readerAwaitCredit(credits)
         if (cr < 0L) {
             return "stopped"
         } else {
-            val r = readFrameFromTransport(tr, buf, maxFrame)
+            val r = readFrameFromTransport(tr, buf, off, maxFrame)
             val tag = readframeresTag(r)
             val mframe = readframeresFrame(r)
             when {
                 (tag == "ok" && mframe != null) -> {
                     send(coord, h2srvinframe(mframe))
-                    return h2SrvReaderLoop(tr, readframeresRest(r), maxFrame, coord, cr - 1L)
+                    return h2SrvReaderLoop(tr, readframeresRest(r), readframeresOff(r), maxFrame, coord, cr - 1L)
                 }
                 tag == "err" -> {
                     send(coord, h2srvinerr(readframeresErrCode(r), readframeresErrDetail(r)))
@@ -1325,14 +1332,14 @@ object AcrH2 {
     // to retire the worker (srv-small-job-p).
     // !caps: (!io !actors !e)
     private fun srvWorkerRun(handler: (H2ReqMap) -> H2RespMap, writer: Any? /* pid<H2writercmd> */, coord: Any? /* pid<H2srvcoordmsg> */, sid: Long, req: H2ReqMap): Boolean {
-        val __xar_t18_tmp926 = handler(req)
-        if (((__xar_t18_tmp926 as Any?) is Map<*, *>) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":status") }) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":headers") }) &&
-            ((__xar_t18_tmp926 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":body") })) {
-            val status = ((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":status"] else null })
-            val hdrs = ((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":headers"] else null })
-            val body = ((__xar_t18_tmp926 as Any?).let { _m -> if (_m is Map<*, *>) _m[":body"] else null })
+        val __xar_t18_tmp930 = handler(req)
+        if (((__xar_t18_tmp930 as Any?) is Map<*, *>) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":status") }) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":headers") }) &&
+            ((__xar_t18_tmp930 as Any?).let { _m -> _m is Map<*, *> && _m.containsKey(":body") })) {
+            val status = ((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":status"] else null })
+            val hdrs = ((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":headers"] else null })
+            val body = ((__xar_t18_tmp930 as Any?).let { _m -> if (_m is Map<*, *>) _m[":body"] else null })
             send(coord, h2srvworkerdone(sid, self(), srvSmallJobP(acrH2ReqBody(req), body)))
             srvSendResp(writer, sid, status, hdrs, body)
             return true
@@ -1395,11 +1402,11 @@ object AcrH2 {
     // !caps: (!io !actors !e)
     private fun srvDispatch(ss: H2srvstate, sid: Long, method: String, path: String, scheme: String, authority: String, headers: Map<String, String>, trailers: Map<String, String>, body: String, handler: (H2ReqMap) -> H2RespMap): H2srvstate {
         val w = run {
-            val __xar_t18_tmp926 = srvWorkerTake(ss)
-            if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+            val __xar_t18_tmp930 = srvWorkerTake(ss)
+            if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                 spawnSrvWorker(handler, h2srvstateWriter(ss))
             } else {
-                val pooled = (__xar_t18_tmp926!!)
+                val pooled = (__xar_t18_tmp930!!)
                 pooled
             }
         }
@@ -1810,7 +1817,7 @@ object AcrH2 {
     // concurrent-stream bounds (advertised as SETTINGS_MAX_CONCURRENT_STREAMS).
     // !caps: (!io !actors !e)
     fun acrH2ServeTransportOpts(tr: H2Transport, handler: (H2ReqMap) -> H2RespMap, maxBody: Long, maxStreams: Long): String {
-        val __match = transportReadExact(tr, "", 24L, 10000L)
+        val __match = transportReadExact(tr, "", 0L, 24L, 10000L)
         when {
             else -> {
                 transportClose(tr, 5000L)
@@ -1849,11 +1856,11 @@ object AcrH2 {
     // Start a multiplexed HTTP/2 (h2c) server with explicit max request body and max concurrent streams.
     // !caps: (!io !actors !e)
     fun acrH2StartOpts(port: Long, handler: (H2ReqMap) -> H2RespMap, maxBody: Long, maxStreams: Long): H2Server? {
-        val __xar_t18_tmp926 = Net.acrTcpListenOpt(port)
-        if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp930 = Net.acrTcpListenOpt(port)
+        if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val lp = (__xar_t18_tmp926!!)
+            val lp = (__xar_t18_tmp930!!)
             val lfd = lp.first
             val bport = lp.second
             val mgr = spawn(
@@ -1939,11 +1946,11 @@ object AcrH2 {
             return true
         } else {
             val w = waiters[ks.first]
-            val __xar_t18_tmp926 = w.replyTo
-            if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+            val __xar_t18_tmp930 = w.replyTo
+            if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                 null
             } else {
-                val rt = (__xar_t18_tmp926!!)
+                val rt = (__xar_t18_tmp930!!)
                 send(rt, H2ClientReply.H2pingans(cself, w.token, null))
             }
             return failAllPingWaiters(waiters, ks.second, cself)
@@ -2001,11 +2008,11 @@ object AcrH2 {
     // Reserve credit for one control reply and queue it.
     // !caps: !actors
     private fun cliSendCtl(cs: H2CliState, wire: String): H2CliState? {
-        val __xar_t18_tmp926 = cliCtlReserve(cs)
-        if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp930 = cliCtlReserve(cs)
+        if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val res = (__xar_t18_tmp926!!)
+            val res = (__xar_t18_tmp930!!)
             return cliCtlEmit(res, wire)
         }
     }
@@ -2259,11 +2266,11 @@ object AcrH2 {
         if (!(Hp.h2settingsvalsOk(sv) != null)) {
             return cliFatal(cs, Hp.h2settingsvalsErrCode(sv), "invalid peer SETTINGS")
         } else {
-            val __xar_t18_tmp926 = cliCtlReserve(cs)
-            if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+            val __xar_t18_tmp930 = cliCtlReserve(cs)
+            if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                 return null
             } else {
-                val acked = (__xar_t18_tmp926!!)
+                val acked = (__xar_t18_tmp930!!)
                 val writer = acked.writer
                 send(
                     writer,
@@ -2325,11 +2332,11 @@ object AcrH2 {
             }
             else -> {
                 val w = pings[payload]
-                val __xar_t18_tmp926 = w.replyTo
-                if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                val __xar_t18_tmp930 = w.replyTo
+                if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                     null
                 } else {
-                    val rt = (__xar_t18_tmp926!!)
+                    val rt = (__xar_t18_tmp930!!)
                     send(rt, H2ClientReply.H2pingans(self(), w.token, payload))
                 }
                 return cs.copy(pings = (pings - payload))
@@ -2617,11 +2624,11 @@ object AcrH2 {
             }
             is H2ClientCmd.H2cliinframe -> {
                 val frame = __msg.frame
-                val __xar_t18_tmp926 = cliOnFrame(cs, frame)
-                if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+                val __xar_t18_tmp930 = cliOnFrame(cs, frame)
+                if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
                     return "closed"
                 } else {
-                    val r = (__xar_t18_tmp926!!)
+                    val r = (__xar_t18_tmp930!!)
                     return h2CliCoordLoop(cliGrantCredit(r))
                 }
             }
@@ -2650,7 +2657,7 @@ object AcrH2 {
                     val reader: Any? /* pid<H2readermsg> */ = spawn(
                         {
                             transportWatch(tr)
-                            h2CliReaderLoop(tr, "", 16384L, cself, acrH2ReaderWindow())
+                            h2CliReaderLoop(tr, "", 0L, 16384L, cself, acrH2ReaderWindow())
                         },
                         null
                     )
@@ -2671,11 +2678,11 @@ object AcrH2 {
     // Connect a cleartext HTTP/2 (h2c) client to host:port with an explicit response body bound.
     // !caps: (!io !actors)
     fun acrH2ConnectOpts(host: String, port: Long, maxBody: Long): H2Client? {
-        val __xar_t18_tmp926 = Net.acrTcpConnectOpt(host, port, 10000L)
-        if ((__xar_t18_tmp926 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp930 = Net.acrTcpConnectOpt(host, port, 10000L)
+        if ((__xar_t18_tmp930 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val fd = (__xar_t18_tmp926!!)
+            val fd = (__xar_t18_tmp930!!)
             return acrH2ConnectTransportOpts(acrH2TcpTransport(fd), host + ":" + port.toString(), "http", maxBody)
         }
     }
