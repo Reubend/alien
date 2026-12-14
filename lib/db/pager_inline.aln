@@ -86,17 +86,19 @@
         ((dbt/DbBytes s) (enc-vals (strbuf-push-str! (push-uv sb (len s)) s) vs (fx+ i 1) n))
         (_ (enc-vals sb vs (fx+ i 1) n)))))
 
-  ;; Compact encoding of the row values vs (already checked against the schema).
+  ;; Compact encoding of the row values vs (already checked against the schema; returns "" if > 20 columns).
   (def inl-encode ((vs (vec dbt/DbVal))) -> str
     (let ((n (len vs)))
-      (strbuf-to-str (enc-vals (push-le (strbuf-new 64) (bitmap vs 0 n 0) (fxshr (fx+ n 3) 2)) vs 0 n))))
+      (if (fx> n 20) "" (strbuf-to-str (enc-vals (push-le (strbuf-new 64) (bitmap vs 0 n 0) (fxshr (fx+ n 3) 2)) vs 0 n)))))
 
   ;; inl-encode that also checks every value against its column type in the bitmap pass (packed 3-bit codes: 1 i64,
   ;; 2 finite f64, 3 str, 4 bool, 5 jsonb; null fits any column), returning "" at the first mismatch.
   (def inl-encode-typed ((vs (vec dbt/DbVal)) (types i64)) -> str
-    (let* ((n (len vs))
-           (bm (bitmap-typed vs types 0 n 0)))
-      (if (fx< bm 0) "" (strbuf-to-str (enc-vals (push-le (strbuf-new 64) bm (fxshr (fx+ n 3) 2)) vs 0 n)))))
+    (let ((n (len vs)))
+      (if (fx> n 20)
+        ""
+        (let ((bm (bitmap-typed vs types 0 n 0)))
+          (if (fx< bm 0) "" (strbuf-to-str (enc-vals (push-le (strbuf-new 64) bm (fxshr (fx+ n 3) 2)) vs 0 n)))))))
 
   ;; bitmap of vs[i..n), or -1 when a value does not fit its column's type code.
   (def- bitmap-typed ((vs (vec dbt/DbVal)) (types i64) (i i64) (n i64) (acc i64)) -> i64
@@ -206,23 +208,35 @@
   ;; a reader walks the rows from the end (inl-batch-head, inl-batch-data reassemble inl-encode-typed's byte order). A
   ;; length that is not a multiple of 7 (fail-row) means a value does not fit its column type or a row exceeds INL-MAX.
   (def inl-encode-batch ((rows (vec dbt/DbRow)) (types i64) (ncols i64)) -> str
-    (let ((n (len rows)))
-      (strbuf-to-str (batch-enc (strbuf-new (fx+ (fx* n 16) 64)) rows types (fxshr (fx+ ncols 3) 2) (bytes-u64 0) 0 n))))
+    (if (or (fx< ncols 0) (fx> ncols 20))
+      "!"
+      (let* ((n (len rows))
+             (cap0 (if (fx> n 4194300) 67108864 (fx+ (fx* n 16) 64)))
+             (cap (if (fx> cap0 67108864) 67108864 cap0)))
+        (strbuf-to-str (batch-enc (strbuf-new cap) rows types (fxshr (fx+ ncols 3) 2) (bytes-u64 0) 0 n)))))
 
   ;; Head word of the batch row whose 7 k bytes start at byte o of bs (k entries, data words from slot base, nb bitmap
-  ;; bytes stored just before the last byte): the bitmap, then the first 6 - nb value bytes.
+  ;; bytes stored just before the last byte): the bitmap, then the first 6 - nb value bytes (0 when out of bounds).
   (def inl-batch-head ((bs str) (o i64) (k i64) (base i64) (nb i64)) -> i64
-    (let* ((e (fx+ o (fx* 7 k)))
-           (bm (le-at bs (fx- (fx- e 1) nb) nb 0))
-           (lo (fx+ (bytes-u32-at bs o) (fxshl (bytes-u16-at bs (fx+ o 4)) 32)))
-           (vb (fx- 6 nb))
-           (d (fxor bm (fxshl (fxand lo (fx- (fxshl 1 (fx* 8 vb)) 1)) (fx* 8 nb)))))
-      (fx+ (HM60) (fx+ d (fx+ (fxshl k 48) (fxshl base 52))))))
+    (let ((blen (len bs)))
+      (if (or (fx< o 0) (fx< k 1) (fx> k 10) (fx< nb 0) (fx> nb 5) (fx> o blen) (fx> (fx* 7 k) (fx- blen o)))
+        0
+        (let* ((e (fx+ o (fx* 7 k)))
+               (bm (le-at bs (fx- (fx- e 1) nb) nb 0))
+               (lo (fx+ (bytes-u32-at bs o) (fxshl (bytes-u16-at bs (fx+ o 4)) 32)))
+               (vb (fx- 6 nb))
+               (d (fxor bm (fxshl (fxand lo (fx- (fxshl 1 (fx* 8 vb)) 1)) (fx* 8 nb)))))
+          (fx+ (HM60) (fx+ d (fx+ (fxshl k 48) (fxshl base 52))))))))
 
   ;; Data word j (1 .. k-1) of the batch row starting at byte o of bs with nb bitmap bytes: inl-encode-typed's bytes
-  ;; 7 j - 1 .. 7 j + 5, stored nb bytes earlier.
+  ;; 7 j - 1 .. 7 j + 5, stored nb bytes earlier (-1 when out of bounds, which fails inl-word-ok-p).
   (def inl-batch-data ((bs str) (o i64) (j i64) (nb i64)) -> i64
-    (bytes-u56-at bs (fx- (fx+ o (fx* 7 j)) (fx+ 1 nb))))
+    (if (or (fx< o 0) (fx< j 1) (fx> j 10) (fx< nb 0) (fx> nb 5))
+      -1
+      (let ((pos (fx- (fx+ o (fx* 7 j)) (fx+ 1 nb))))
+        (if (or (fx< pos 0) (fx> pos (len bs)) (fx> 7 (fx- (len bs) pos)))
+          -1
+          (bytes-u56-at bs pos)))))
 
   ;; Entries an encoding of ln bytes takes: the head (6 bytes) plus 7 bytes per data word.
   (def inl-count ((ln i64)) -> i64
@@ -240,10 +254,12 @@
     (let ((d (if (fx>= (len s) 6) (fx+ (bytes-u32-at s 0) (fxshl (bytes-u16-at s 4) 32)) (le-at s 0 6 0))))
       (fx+ (HM60) (fx+ d (fx+ (fxshl k 48) (fxshl base 52))))))
 
-  ;; Data word j (1 .. k-1) of encoding s (one 7-byte load when the bytes are all inside s).
+  ;; Data word j (1 .. k-1) of encoding s (one 7-byte load when the bytes are all inside s; 0 for invalid j).
   (def inl-data ((s str) (j i64)) -> i64
-    (let ((o (fx+ 6 (fx* 7 (fx- j 1)))))
-      (if (fx<= (fx+ o 7) (len s)) (bytes-u56-at s o) (le-at s o 7 0))))
+    (if (or (fx< j 1) (fx> j 10))
+      0
+      (let ((o (fx+ 6 (fx* 7 (fx- j 1)))))
+        (if (fx<= (fx+ o 7) (len s)) (bytes-u56-at s o) (le-at s o 7 0)))))
 
   ;; Entry count of head word h.
   (def inl-head-count ((h i64)) -> i64

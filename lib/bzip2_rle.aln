@@ -59,14 +59,19 @@
             (cond ((fx> b left) (res/Err "bzip2: output exceeds limit"))
                   ((fx= b 0) (expand s (fx+ p 1) cap -1 0 out))
                   (t (expand s (fx+ p 1) cap -1 0 (strbuf-push-backref! out 1 b)))))
-           ((fx= left 0) (res/Err "bzip2: output exceeds limit"))
+           ((fx<= left 0) (res/Err "bzip2: output exceeds limit"))
            (t
             (expand s (fx+ p 1) cap b (if (fx= b last) (fx+ n 1) 1) (strbuf-push-byte! out b))))))))
 
   ;; Rebuilds original block bytes, checking every run against the remaining output budget.
   (def decode ((s str) (randomized bool) (cap i64)) -> (res/Result str str)
-    (let ((data (if randomized (derandomize s 0 0 0 (countdowns) (strbuf-new (len s))) s)))
-      (expand data 0 cap -1 0 (strbuf-new (if (fx< (len data) cap) (len data) cap)))))
+    (if (fx< cap 0)
+      (res/Err "bzip2: output exceeds limit")
+      (let* ((lim (if (fx> cap 67108864) 67108864 cap))
+             (data (if randomized (derandomize s 0 0 0 (countdowns) (strbuf-new (len s))) s))
+             (hint0 (if (fx< (len data) lim) (len data) lim))
+             (hint (if (fx> hint0 1048576) 1048576 hint0)))
+        (expand data 0 lim -1 0 (strbuf-new hint)))))
 
   ;; Finds a homogeneous span of at most 255 bytes, the writer's canonical maximum.
   (def- run-end ((s str) (p i64) (end i64) (b i64)) -> i64
@@ -84,5 +89,9 @@
               (t (let (((o1 !strbuf) (strbuf-push-u32! out (fx* b 16843009))))
                    (pack s q end (strbuf-push-byte! o1 (fx- n 4)))))))))
 
-  ;; Encodes a checked source slice without adding any framing.
-  (def encode ((s str) (start i64) (end i64)) -> str (pack s start end (strbuf-new (fx- end start)))))
+  ;; Encodes a checked source slice without adding any framing (clamping out-of-range bounds safely).
+  (def encode ((s str) (start i64) (end i64)) -> str
+    (let* ((n (len s))
+           (lo (cond ((fx< start 0) 0) ((fx> start n) n) (t start)))
+           (hi (cond ((fx< end lo) lo) ((fx> end n) n) (t end))))
+      (if (fx>= lo hi) "" (pack s lo hi (strbuf-new (fx- hi lo)))))))

@@ -446,6 +446,29 @@
          (_ (assert-true (va/vec-acr-pool-stop rp) "stop >64 MiB graph replicated worker")))
     0))
 
+;; Verify invalid dimensions and forged Bq1Index/Pq8Index structs fail closed without OOB or OOM.
+(def test-quant-forged-and-dim-bounds () -> i64 !io
+  (let* ((b0 (vq/bq1-build (vec/VecDistL2) -1 (i64-vec-make 0 0) (vec) 1 1 1))
+         (b1 (vq/bq1-build (vec/VecDistL2) 0 (i64-vec-make 0 0) (vec) 1 1 1))
+         (p0 (vq/pq8-build (vec/VecDistL2) -1 1 (i64-vec-make 0 0) (vec) 1 1))
+         (p1 (vq/pq8-build (vec/VecDistL2) 0 1 (i64-vec-make 0 0) (vec) 1 1))
+         (bad-bq (vq/make-bq1index (vec/VecDistL2) 0 8 1 5 4 1 1
+                   (f32-vec-make 0 0.0) (i64-vec-make 0 0) (i64-vec-make 0 0) (u8-vec-make 0 0) 8 (f32-vec-make 0 0.0)))
+         (bad-pq (vq/make-pq8index (vec/VecDistL2) 0 8 2 4 4 5 0
+                   (f32-vec-make 0 0.0) (u8-vec-make 0 0) (i64-vec-make 0 0) 8 (f32-vec-make 0 0.0)))
+         (q (f32-vec-make 8 0.0))
+         (_ (assert-true (= (vq/bq1-count b0) 0) "bq1-build dim -1 empty"))
+         (_ (assert-true (= (vq/bq1-count b1) 0) "bq1-build dim 0 empty"))
+         (_ (assert-true (= (vq/pq8-count p0) 0) "pq8-build dim -1 empty"))
+         (_ (assert-true (= (vq/pq8-count p1) 0) "pq8-build dim 0 empty"))
+         (_ (assert-true (null (vq/bq1-search bad-bq q 2)) "forged bq1-search nil"))
+         (_ (assert-true (= (i64-vec-ref (vq/bq1-search-batch bad-bq (vec q) 2) 0) -1) "forged bq1-search-batch -1"))
+         (_ (assert-true (equal (vq/bq1-encode bad-bq) "") "forged bq1-encode empty"))
+         (_ (assert-true (null (vq/pq8-search bad-pq q 2)) "forged pq8-search nil"))
+         (_ (assert-true (= (i64-vec-ref (vq/pq8-search-batch bad-pq (vec q) 2) 0) -1) "forged pq8-search-batch -1"))
+         (_ (assert-true (equal (vq/pq8-encode bad-pq) "") "forged pq8-encode empty")))
+    0))
+
 ;; Run all Wave 7 Track 2 vector tests.
 (def main () -> i64 (!io !actors)
   (let* ((_ (test-parity-and-edges))
@@ -454,5 +477,6 @@
          (_ (test-slab-over-64mib))
          (_ (test-graph-over-64mib))
          (_ (test-quant-and-avq1))
+         (_ (test-quant-forged-and-dim-bounds))
          (_ (print "All vector W7 tests PASSED\n")))
     0))

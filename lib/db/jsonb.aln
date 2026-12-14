@@ -919,20 +919,47 @@
   (def- render-node ((sb !strbuf) (s str) (off i64)) -> !strbuf
     (render-work sb s (RWNode off) nil))
 
-  ;; Render Jsonb back to canonical compact JSON text (keys sorted lexicographically).
+  ;; O(1) header and root-node size check for a Jsonb payload (rejects forged empty/truncated/corrupt roots).
+  (def- jsonb-root-ok? ((s str)) -> bool
+    (let ((n (len s)))
+      (and (fx>= n 9)
+           (string-eq-at s 0 "AJNB")
+           (fx= (byte s 4) 1)
+           (fx= (byte s 5) 0) (fx= (byte s 6) 0) (fx= (byte s 7) 0)
+           (let ((t0 (byte s 8)))
+             (cond
+               ((or (fx= t0 0) (fx= t0 1) (fx= t0 2)) (fx= n 9))
+               ((or (fx= t0 3) (fx= t0 4)) (fx= n 17))
+               ((fx= t0 5) (and (fx>= n 13) (fx= (fx+ 13 (bytes-u32-at s 9)) n)))
+               ((or (fx= t0 6) (fx= t0 7))
+                (and (fx>= n 17)
+                     (let ((tot (bytes-u32-at s 9))
+                           (cnt (bytes-u32-at s 13))
+                           (es (if (fx= t0 6) 4 8)))
+                       (and (fx>= tot 9) (fx= (fx+ 8 tot) n)
+                            (fx<= cnt (fx/ (fx- tot 9) es))))))
+               (t nil))))))
+
+  ;; Render Jsonb back to canonical compact JSON text (keys sorted lexicographically; "null" on forged root).
   (def jsonb-to-json ((j Jsonb)) -> str
-    (strbuf-to-str (render-node (strbuf-new 64) (jsonb-raw j) (AJNB-ROOT))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        "null"
+        (strbuf-to-str (render-node (strbuf-new 64) s (AJNB-ROOT))))))
 
   ;; Return the JSON type name ("null", "boolean", "number", "string", "array", "object").
   (def jsonb-type ((j Jsonb)) -> str
-    (let ((tag (byte (jsonb-raw j) (AJNB-ROOT))))
-      (cond
-        ((fx= tag 0) "null")
-        ((or (fx= tag 1) (fx= tag 2)) "boolean")
-        ((or (fx= tag 3) (fx= tag 4)) "number")
-        ((fx= tag 5) "string")
-        ((fx= tag 6) "array")
-        (t "object"))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        "null"
+        (let ((tag (byte s (AJNB-ROOT))))
+          (cond
+            ((fx= tag 0) "null")
+            ((or (fx= tag 1) (fx= tag 2)) "boolean")
+            ((or (fx= tag 3) (fx= tag 4)) "number")
+            ((fx= tag 5) "string")
+            ((fx= tag 6) "array")
+            (t "object"))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Binary-Search Key Lookup & PostgreSQL Operators (->, ->>, #>, #>>, ?, ?|, ?&, @>)
@@ -1026,44 +1053,56 @@
            (sub s (fx+ off 5) (fx+ (fx+ off 5) n))))
         (t (strbuf-to-str (render-node (strbuf-new 32) s off))))))
 
-  ;; PostgreSQL `->` operator for object key (returns nil if missing or not an object).
+  ;; PostgreSQL `->` operator for object key (returns nil if missing, not an object, or forged root).
   (def jsonb-get ((j Jsonb) (key str)) -> (? Jsonb)
-    (let* ((s (jsonb-raw j))
-           (voff (node-obj-get s (AJNB-ROOT) key)))
-      (if (fx< voff 0) nil (extract-sub s voff))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        nil
+        (let ((voff (node-obj-get s (AJNB-ROOT) key)))
+          (if (fx< voff 0) nil (extract-sub s voff))))))
 
-  ;; PostgreSQL `->` operator for array index (supports negative indices; nil if OOB).
+  ;; PostgreSQL `->` operator for array index (supports negative indices; nil if OOB or forged root).
   (def jsonb-get-idx ((j Jsonb) (idx i64)) -> (? Jsonb)
-    (let* ((s (jsonb-raw j))
-           (eoff (node-arr-get s (AJNB-ROOT) idx)))
-      (if (fx< eoff 0) nil (extract-sub s eoff))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        nil
+        (let ((eoff (node-arr-get s (AJNB-ROOT) idx)))
+          (if (fx< eoff 0) nil (extract-sub s eoff))))))
 
-  ;; PostgreSQL `->>` operator: extract object key value as text (nil if missing or JSON null).
+  ;; PostgreSQL `->>` operator: extract object key value as text (nil if missing, JSON null, or forged root).
   (def jsonb-get-text ((j Jsonb) (key str)) -> (? str)
-    (let* ((s (jsonb-raw j))
-           (voff (node-obj-get s (AJNB-ROOT) key)))
-      (if (fx< voff 0) nil (node-as-text s voff))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        nil
+        (let ((voff (node-obj-get s (AJNB-ROOT) key)))
+          (if (fx< voff 0) nil (node-as-text s voff))))))
 
   ;; PostgreSQL `#>` operator: extract nested Jsonb at path (list of object keys or array indices).
   (def jsonb-get-path ((j Jsonb) (path (list str))) -> (? Jsonb)
-    (let* ((s (jsonb-raw j))
-           (off (walk-path s (AJNB-ROOT) path)))
-      (if (fx< off 0) nil (extract-sub s off))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        nil
+        (let ((off (walk-path s (AJNB-ROOT) path)))
+          (if (fx< off 0) nil (extract-sub s off))))))
 
   ;; PostgreSQL `#>>` operator: extract nested value at path as text.
   (def jsonb-get-path-text ((j Jsonb) (path (list str))) -> (? str)
-    (let* ((s (jsonb-raw j))
-           (off (walk-path s (AJNB-ROOT) path)))
-      (if (fx< off 0) nil (node-as-text s off))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        nil
+        (let ((off (walk-path s (AJNB-ROOT) path)))
+          (if (fx< off 0) nil (node-as-text s off))))))
 
   ;; PostgreSQL `?` operator: true when top-level object has key (or array contains string key).
   (def jsonb-has-key? ((j Jsonb) (key str)) -> bool
-    (let* ((s (jsonb-raw j))
-           (tag (byte s (AJNB-ROOT))))
-      (cond
-        ((fx= tag 7) (fx>= (node-obj-get s (AJNB-ROOT) key) 0))
-        ((fx= tag 6) (arr-contains-str? s (AJNB-ROOT) 0 (bytes-u32-at s (fx+ (AJNB-ROOT) 5)) key))
-        (t nil))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        nil
+        (let ((tag (byte s (AJNB-ROOT))))
+          (cond
+            ((fx= tag 7) (fx>= (node-obj-get s (AJNB-ROOT) key) 0))
+            ((fx= tag 6) (arr-contains-str? s (AJNB-ROOT) 0 (bytes-u32-at s (fx+ (AJNB-ROOT) 5)) key))
+            (t nil))))))
 
   ;; True when array at off contains string element equal to key.
   (def- arr-contains-str? ((s str) (off i64) (i i64) (cnt i64) (key str)) -> bool
@@ -1301,10 +1340,13 @@
 
   ;; 8-byte little-endian two's complement encoding of an integral f64 accepted by f64-i64-integral?. The
   ;; integer may be a BigInt (|f| >= 2^60), so it goes straight to the builtin, never via an i64 parameter.
+  ;; Returns 8 zero bytes if f is NaN, infinite, or outside [-2^63, 2^63) instead of trapping f64->int.
   (def int-f64-bytes ((f f64)) -> str
-    (let* (((sb0 !strbuf) (strbuf-new 8))
-           ((sb1 !strbuf) (strbuf-push-u64! sb0 (f64->int f))))
-      (strbuf-to-str sb1)))
+    (if (not (and (not (f64< f -9223372036854775808.0)) (f64< f 9223372036854775808.0)))
+      (bytes-u64 0)
+      (let* (((sb0 !strbuf) (strbuf-new 8))
+             ((sb1 !strbuf) (strbuf-push-u64! sb0 (f64->int f))))
+        (strbuf-to-str sb1))))
 
   ;; Exact numeric equality between the Tag 3 integer node at s[off] and IEEE 754 f64 f over the whole i64
   ;; range (2^53+1 != 2^53.0, 10^16 == 1e16, 2^62 == 2^62.0), compared on the canonical 8-byte encoding.
@@ -1316,10 +1358,12 @@
   (def jsonb-contains? ((haystack Jsonb) (needle Jsonb)) -> bool
     (let ((hs (jsonb-raw haystack))
           (ns (jsonb-raw needle)))
-      (if (and (fx= (byte hs (AJNB-ROOT)) 6) (fx< (byte ns (AJNB-ROOT)) 6))
-        (contains-loop hs ns 2 0 0
-          (list (CKAny (AJNB-ROOT) 0 (bytes-u32-at hs (fx+ (AJNB-ROOT) 5)) (AJNB-ROOT) nil)))
-        (contains-loop hs ns 0 (AJNB-ROOT) (AJNB-ROOT) nil))))
+      (cond
+        ((or (not (jsonb-root-ok? hs)) (not (jsonb-root-ok? ns))) nil)
+        ((and (fx= (byte hs (AJNB-ROOT)) 6) (fx< (byte ns (AJNB-ROOT)) 6))
+         (contains-loop hs ns 2 0 0
+           (list (CKAny (AJNB-ROOT) 0 (bytes-u32-at hs (fx+ (AJNB-ROOT) 5)) (AJNB-ROOT) nil))))
+        (t (contains-loop hs ns 0 (AJNB-ROOT) (AJNB-ROOT) nil)))))
 
   ;; ---------------------------------------------------------------------------
   ;; 5. Immutable Path Update (jsonb-set) & Key Deletion (jsonb-delete-key)
@@ -1444,18 +1488,22 @@
   ;; deeper than the 128 levels jsonb-parse and jsonb-from-u8-vec accept, or when a new object key is not
   ;; valid UTF-8 (either way it could never be reloaded).
   (def jsonb-set ((j Jsonb) (path (list str)) (new-val Jsonb)) -> (res/Result Jsonb dbt/DbErr)
-    (let* ((ns (jsonb-raw new-val))
-           (new-node (sub ns (AJNB-ROOT) (len ns))))
-      (if (fx> (fx+ (len path) (node-depth ns (AJNB-ROOT))) 128)
-        (res/Err (dbt/DbErrSql "jsonb-set: nesting depth exceeded"))
-        (match (set-path-loop (jsonb-raw j) (AJNB-ROOT) path new-node nil)
-          ((res/Err e) (res/Err e))
-          ((res/Ok updated) (res/Ok (wrap-node updated)))))))
+    (let ((js (jsonb-raw j))
+          (ns (jsonb-raw new-val)))
+      (if (or (not (jsonb-root-ok? js)) (not (jsonb-root-ok? ns)))
+        (res/Err (dbt/DbErrCorruptCkpt "jsonb-set: malformed jsonb payload"))
+        (let ((new-node (sub ns (AJNB-ROOT) (len ns))))
+          (if (fx> (fx+ (len path) (node-depth ns (AJNB-ROOT))) 128)
+            (res/Err (dbt/DbErrSql "jsonb-set: nesting depth exceeded"))
+            (match (set-path-loop js (AJNB-ROOT) path new-node nil)
+              ((res/Err e) (res/Err e))
+              ((res/Ok updated) (res/Ok (wrap-node updated)))))))))
 
-  ;; Immutably delete top-level key from object j (no-op if not an object or key absent).
+  ;; Immutably delete top-level key from object j (no-op if not an object, key absent, or forged root).
   (def jsonb-delete-key ((j Jsonb) (key str)) -> Jsonb
     (let ((s (jsonb-raw j)))
       (cond
+        ((not (jsonb-root-ok? s)) j)
         ((not (fx= (byte s (AJNB-ROOT)) 7)) j)
         ((fx< (node-obj-get s (AJNB-ROOT) key) 0) j)
         (t
@@ -1478,6 +1526,9 @@
               (rebuild-path-frames (sub s off (fx+ off (node-byte-len s off))) frames)
               (del-path-loop s voff rest (cons (PFObj kvs seg) frames))))))))
 
-  ;; Immutably delete nested path from j (no-op if path absent) in O(1) stack.
+  ;; Immutably delete nested path from j (no-op if path absent or forged root) in O(1) stack.
   (def jsonb-delete-path ((j Jsonb) (path (list str))) -> Jsonb
-    (wrap-node (del-path-loop (jsonb-raw j) (AJNB-ROOT) path nil))))
+    (let ((s (jsonb-raw j)))
+      (if (not (jsonb-root-ok? s))
+        j
+        (wrap-node (del-path-loop s (AJNB-ROOT) path nil))))))

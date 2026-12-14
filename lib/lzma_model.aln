@@ -18,8 +18,13 @@
         (if (fx> (fx+ lc lp) 4) (res/None) (res/Some (make-props lc lp pb code))))))
 
   ;; The model starts with 16 scratch lanes, 1846 fixed models, and 768 models per literal context.
+  ;; Clamps forged Props so lc + lp stays within the LZMA wire bound (0..4) and never overflows i32-vec allocation.
   (def new-model ((p Props)) -> !i32-vec
-    (i32-vec-make (fx+ 1862 (fxshl 768 (fx+ (props-lc p) (props-lp p)))) 1024))
+    (let* ((lc0 (props-lc p))
+           (lp0 (props-lp p))
+           (lc (cond ((fx< lc0 0) 0) ((fx> lc0 4) 4) (t lc0)))
+           (lp (cond ((fx< lp0 0) 0) ((fx> lp0 (fx- 4 lc)) (fx- 4 lc)) (t lp0))))
+      (i32-vec-make (fx+ 1862 (fxshl 768 (fx+ lc lp))) 1024)))
 
   ;; Interpret a packed signed lane as an unsigned range-coder word.
   (def as-u32 ((w i64)) -> i64 (fxand w 4294967295))
@@ -28,12 +33,19 @@
   (def as-s32 ((w i64)) -> i64 (if (fx>= w 2147483648) (fx- w 4294967296) w))
 
   ;; The position state is based on dictionary position, not chunk-relative output.
-  (def pos-state ((p Props) (pos i64)) -> i64 (fxand pos (fx- (fxshl 1 (props-pb p)) 1)))
+  (def pos-state ((p Props) (pos i64)) -> i64
+    (let* ((pb0 (props-pb p))
+           (pb (cond ((fx< pb0 0) 0) ((fx> pb0 4) 4) (t pb0))))
+      (fxand pos (fx- (fxshl 1 pb) 1))))
 
   ;; LC uses the previous byte's high bits; LP uses the low bits of dictionary position.
   (def literal-base ((p Props) (pos i64) (prev i64)) -> i64
-    (let* ((lc (props-lc p)) (a (fxshl (fxand pos (fx- (fxshl 1 (props-lp p)) 1)) lc))
-           (ctx (fxor a (fxshr prev (fx- 8 lc)))))
+    (let* ((lc0 (props-lc p))
+           (lp0 (props-lp p))
+           (lc (cond ((fx< lc0 0) 0) ((fx> lc0 4) 4) (t lc0)))
+           (lp (cond ((fx< lp0 0) 0) ((fx> lp0 (fx- 4 lc)) (fx- 4 lc)) (t lp0)))
+           (a (fxshl (fxand pos (fx- (fxshl 1 lp) 1)) lc))
+           (ctx (fxor a (fxshr (fxand prev 255) (fx- 8 lc)))))
       (fx+ 1862 (fx* 768 ctx))))
 
   ;; Long matches share the fourth distance-slot tree.

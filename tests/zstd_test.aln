@@ -3,6 +3,7 @@
 (import zstd_fse :as zf)
 (import zstd_seq :as zs)
 (import compress_bytes :as b)
+(import compress_output :as co)
 (import result :as res)
 
 ;; Converts a trusted lowercase hex fixture without importing another library package.
@@ -290,9 +291,22 @@
                          (fx= (zf/decorate-entry 0 53 2) 0))))
     (and ok-many ok-huff rej-1tib ok-neg-seq rej-huff-4 rej-huff-1 forged-ok)))
 
+;; Dummy failing block opener for testing zstd_seq hint clamping without allocating block state.
+(def- seq-fail-open ((p i64) (e zs/Entropy) (b i64) (w i64)) -> (co/Step zs/Cursor)
+  (co/Fail "sentinel"))
+
+;; Verifies negative and > 64 MiB capacity hints in zstd_seq do not crash strbuf-new.
+(def- seq-hint-bounds () -> bool
+  (and (match (zs/expand-frame "" "" 1024 seq-fail-open 0 (zs/empty-entropy) -1 1024)
+         ((co/BInvalid _) t) (_ nil))
+       (match (zs/expand-frame "" "" 1024 seq-fail-open 0 (zs/empty-entropy) 300000000 1024)
+         ((co/BInvalid _) t) (_ nil))
+       (match (zs/expand-stream-budget "" 1024 seq-fail-open 0 (zs/empty-entropy) -99 1024 1024 16)
+         ((zs/SInvalid _) t) (_ nil))))
+
 ;; Tests unsigned XXH64 values as well as parsing and history semantics.
 (def main () -> str
-  (if (and (frames) (entropy) (limits) (sequence-budget) (stream-budget) (paired-literals) (grouped-literals) (empty-fourth-stream) (hostile-offsets-and-d11-streams) (o1-stack-regressions)
+  (if (and (frames) (entropy) (limits) (sequence-budget) (stream-budget) (paired-literals) (grouped-literals) (empty-fourth-stream) (hostile-offsets-and-d11-streams) (o1-stack-regressions) (seq-hint-bounds)
            (= (z/xxh64 "") 17241709254077376921) (= (z/xxh64 "hello") 2794345569481354659)
            (= (z/xxh64 "123456789") 10139926970967174787)
            (= (z/xxh64 "0123456789abcdef0123456789abcdef:xxxxx") 12564517234210189167)

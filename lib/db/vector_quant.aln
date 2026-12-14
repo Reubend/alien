@@ -355,25 +355,55 @@
   (def- permute-ids ((ids i64-vec) (perm i64-vec) (p i64) (out !i64-vec)) -> i64-vec
     (if (fx>= p (i64-vec-len perm)) out (permute-ids ids perm (fx+ p 1) (i64-vec-set out p (i64-vec-ref ids (i64-vec-ref perm p))))))
 
+  ;; Verify that coarse list offset table offs[0..nl] is non-decreasing and bounded by [0, n].
+  (def- bq1-offs-ok? ((offs i64-vec) (i i64) (nl i64) (prev i64) (n i64)) -> bool
+    (if (fx> i nl) t
+      (let ((cur (i64-vec-ref offs i)))
+        (and (fx>= cur prev) (fx<= cur n) (bq1-offs-ok? offs (fx+ i 1) nl cur n)))))
+
+  ;; O(1) structural invariant check for a Bq1Index (seals forged make-bq1index OOB/OOM traps at entry).
+  (def- bq1-valid? ((ix Bq1Index)) -> bool
+    (let ((mc (bq1index-mc ix)) (dim (bq1index-dim ix)) (nb (bq1index-nb ix)) (n (bq1index-n ix))
+          (os (bq1index-oversample ix)) (nl (bq1index-nlist ix)) (np (bq1index-nprobe ix))
+          (rw (bq1index-rw ix)))
+      (and (fx>= mc 0) (fx<= mc 2) (fx> dim 0) (fx<= dim 65536)
+           (fx= nb (fxshr (fx+ dim 7) 3)) (fx= rw (row-width dim))
+           (fx>= n 0) (fx<= n 33554432) (fx>= os 1)
+           (fx>= nl 1) (fx<= nl 256) (fx>= np 1) (fx<= np nl)
+           (fx<= n (fx/ 134217724 rw))
+           (fx>= (f32-vec-len (bq1index-cents ix)) (fx* nl rw))
+           (fx>= (i64-vec-len (bq1index-offs ix)) (fx+ nl 1))
+           (fx>= (i64-vec-len (bq1index-ids ix)) n)
+           (fx>= (u8-vec-len (bq1index-codes ix)) (fx* n nb))
+           (fx>= (f32-vec-len (bq1index-flat ix)) (fx* n rw))
+           (bq1-offs-ok? (bq1index-offs ix) 0 nl 0 n))))
+
+  ;; Empty Bq1Index returned when bq1-build receives an invalid dim (<= 0 or > 65536).
+  (def- empty-bq1 ((metric vec/VecDist)) -> Bq1Index
+    (make-bq1index metric (metric-code metric) 0 0 0 1 1 1
+      (f32-vec-make 0 0.0) (i64-vec-make 2 0) (i64-vec-make 0 0) (u8-vec-make 0 0) 0 (f32-vec-make 0 0.0)))
+
   ;; Build a BQ1 index over data (external ids[i], or i when ids is empty): nlist (1..256) coarse lists, nprobe lists
   ;; scanned per query and oversample (>= 1) Hamming candidates per result reranked exactly.
   (def bq1-build ((metric vec/VecDist) (dim i64) (ids i64-vec) (data (vec f32-vec)) (nlist i64) (nprobe i64) (oversample i64))
       -> Bq1Index
-    (let* ((mc (metric-code metric))
-           (vs (prep-all mc dim data (fx- (len data) 1) nil))
-           (n (len vs))
-           (nb (fxshr (fx+ dim 7) 3))
-           (rw (row-width dim))
-           (nl (imax 1 (imin 256 (imin nlist (imax 1 n)))))
-           (km (make-km 1 dim rw nl))
-           (cents (if (fx= nl 1) (bytes-to-f32-vec (row-bytes 0 (mean-vec vs dim) dim rw) 0 rw) (km-train vs km 8)))
-           (asg (if (fx= nl 1) (u8-vec-make n 0) (km-codes cents vs km)))
-           (offs (prefix-offs (count-lists asg 0 (i64-vec-make nl 0)) 0 0 (i64-vec-make (fx+ nl 1) 0)))
-           (perm (place asg 0 (copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0)) (i64-vec-make n 0))))
-      (make-bq1index metric mc dim nb n (clamp-u31 1 oversample) nl (imax 1 (imin nprobe nl)) cents offs
-        (permute-ids (ids-or-range ids n) perm 0 (i64-vec-make n 0))
-        (bq-codes vs perm asg cents rw dim nb 0 (u8-vec-make (fx* n nb) 0)) rw
-        (slab-of mc (permute vs perm (fx- n 1) nil) dim rw))))
+    (if (or (fx<= dim 0) (fx> dim 65536))
+      (empty-bq1 metric)
+      (let* ((mc (metric-code metric))
+             (vs (prep-all mc dim data (fx- (len data) 1) nil))
+             (n (len vs))
+             (nb (fxshr (fx+ dim 7) 3))
+             (rw (row-width dim))
+             (nl (imax 1 (imin 256 (imin nlist (imax 1 n)))))
+             (km (make-km 1 dim rw nl))
+             (cents (if (fx= nl 1) (bytes-to-f32-vec (row-bytes 0 (mean-vec vs dim) dim rw) 0 rw) (km-train vs km 8)))
+             (asg (if (fx= nl 1) (u8-vec-make n 0) (km-codes cents vs km)))
+             (offs (prefix-offs (count-lists asg 0 (i64-vec-make nl 0)) 0 0 (i64-vec-make (fx+ nl 1) 0)))
+             (perm (place asg 0 (copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0)) (i64-vec-make n 0))))
+        (make-bq1index metric mc dim nb n (clamp-u31 1 oversample) nl (imax 1 (imin nprobe nl)) cents offs
+          (permute-ids (ids-or-range ids n) perm 0 (i64-vec-make n 0))
+          (bq-codes vs perm asg cents rw dim nb 0 (u8-vec-make (fx* n nb) 0)) rw
+          (slab-of mc (permute vs perm (fx- n 1) nil) dim rw)))))
 
   ;; Number of indexed vectors.
   (def bq1-count ((ix Bq1Index)) -> i64 (bq1index-n ix))
@@ -415,7 +445,7 @@
   ;; Top-k (external id . exact distance) ascending: rank the coarse centroids, Hamming-scan the nprobe nearest lists
   ;; into k*oversample candidates, then rerank them exactly.
   (def bq1-search ((ix Bq1Index) (query f32-vec) (k i64)) -> (list (pair i64 f64))
-    (if (or (fx<= k 0) (fx= (bq1index-n ix) 0) (not (query-ok query (bq1index-dim ix)))) nil
+    (if (or (fx<= k 0) (not (bq1-valid? ix)) (fx= (bq1index-n ix) 0) (not (query-ok query (bq1index-dim ix)))) nil
       (let* ((mc (bq1index-mc ix))
              (rw (bq1index-rw ix))
              (q (prep mc query))
@@ -485,7 +515,7 @@
     (let* ((kk0 (imax 0 k))
            (nq (len qs))
            (n (bq1index-n ix)))
-      (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0)) (i64-vec-make (batch-lanes nq kk0) -1)
+      (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0) (not (bq1-valid? ix))) (i64-vec-make (batch-lanes nq kk0) -1)
         (let* ((kk (imin kk0 n))
                (r (if raw kk (safe-mul-cap n kk (bq1index-oversample ix))))
                (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r)))
@@ -514,21 +544,44 @@
     (metric vec/VecDist) (mc i64) (dim i64) (m i64) (dsub i64) (srw i64) (n i64) (rerank i64)
     (cents f32-vec) (codes u8-vec) (ids i64-vec) (rw i64) (flat f32-vec))
 
+  ;; O(1) structural invariant check for a Pq8Index (seals forged make-pq8index OOB/OOM traps at entry).
+  (def- pq8-valid? ((ix Pq8Index)) -> bool
+    (let ((mc (pq8index-mc ix)) (dim (pq8index-dim ix)) (m (pq8index-m ix)) (ds (pq8index-dsub ix))
+          (srw (pq8index-srw ix)) (n (pq8index-n ix)) (rr (pq8index-rerank ix)) (rw (pq8index-rw ix))
+          (fl (f32-vec-len (pq8index-flat ix))))
+      (and (fx>= mc 0) (fx<= mc 2) (fx> dim 0) (fx<= dim 65536)
+           (fx>= m 1) (fx<= m dim) (fx= ds (fx/ (fx+ dim (fx- m 1)) m))
+           (fx= srw (row-width ds)) (fx= rw (row-width dim))
+           (fx>= n 0) (fx<= n 33554432) (fx>= rr 0)
+           (fx<= m (fx/ 134217724 (fx* 256 srw)))
+           (fx<= n (fx/ 134217724 (imax m rw)))
+           (fx>= (f32-vec-len (pq8index-cents ix)) (fx* (fx* m 256) srw))
+           (fx>= (u8-vec-len (pq8index-codes ix)) (fx* n m))
+           (fx>= (i64-vec-len (pq8index-ids ix)) n)
+           (or (fx= fl 0) (fx>= fl (fx* n rw))))))
+
+  ;; Empty Pq8Index returned when pq8-build receives an invalid dim (<= 0 or > 65536).
+  (def- empty-pq8 ((metric vec/VecDist)) -> Pq8Index
+    (make-pq8index metric (metric-code metric) 0 0 0 0 0 0
+      (f32-vec-make 0 0.0) (u8-vec-make 0 0) (i64-vec-make 0 0) 0 (f32-vec-make 0 0.0)))
+
   ;; Build a PQ8 index: m (1..dim) subspaces of ceil(dim/m) lanes, 256 centroids each trained by iters Lloyd rounds on at
   ;; most 20000 sampled vectors; rerank > 0 keeps the f32 slab and reranks rerank*k ADC candidates exactly.
   (def pq8-build ((metric vec/VecDist) (dim i64) (m i64) (ids i64-vec) (data (vec f32-vec)) (iters i64) (rerank i64))
       -> Pq8Index
-    (let* ((mc (metric-code metric))
-           (vs (prep-all mc dim data (fx- (len data) 1) nil))
-           (n (len vs))
-           (mm (imax 1 (imin m (imax 1 dim))))
-           (ds (fx/ (fx+ dim (fx- mm 1)) mm))
-           (srw (row-width ds))
-           (km (make-km mm ds srw 256))
-           (cents (km-train (if (fx= n 0) (vec (f32-vec-make dim 0.0)) vs) km iters)))
-      (make-pq8index metric mc dim mm ds srw n (clamp-u31 0 rerank) cents
-        (km-codes cents vs km) (ids-or-range ids n) (row-width dim)
-        (if (fx> rerank 0) (slab-of mc vs dim (row-width dim)) (f32-vec-make 0 0.0)))))
+    (if (or (fx<= dim 0) (fx> dim 65536))
+      (empty-pq8 metric)
+      (let* ((mc (metric-code metric))
+             (vs (prep-all mc dim data (fx- (len data) 1) nil))
+             (n (len vs))
+             (mm (imax 1 (imin m (imax 1 dim))))
+             (ds (fx/ (fx+ dim (fx- mm 1)) mm))
+             (srw (row-width ds))
+             (km (make-km mm ds srw 256))
+             (cents (km-train (if (fx= n 0) (vec (f32-vec-make dim 0.0)) vs) km iters)))
+        (make-pq8index metric mc dim mm ds srw n (clamp-u31 0 rerank) cents
+          (km-codes cents vs km) (ids-or-range ids n) (row-width dim)
+          (if (fx> rerank 0) (slab-of mc vs dim (row-width dim)) (f32-vec-make 0 0.0))))))
 
   ;; Number of indexed vectors.
   (def pq8-count ((ix Pq8Index)) -> i64 (pq8index-n ix))
@@ -564,7 +617,7 @@
 
   ;; Top-k (external id . distance) ascending by ADC, reranked exactly when the index keeps its f32 slab.
   (def pq8-search ((ix Pq8Index) (query f32-vec) (k i64)) -> (list (pair i64 f64))
-    (if (or (fx<= k 0) (fx= (pq8index-n ix) 0) (not (query-ok query (pq8index-dim ix)))) nil
+    (if (or (fx<= k 0) (not (pq8-valid? ix)) (fx= (pq8index-n ix) 0) (not (query-ok query (pq8index-dim ix)))) nil
       (let* ((mc (pq8index-mc ix))
              (q (prep mc query))
              (m (pq8index-m ix))
@@ -626,7 +679,7 @@
     (let* ((kk0 (imax 0 k))
            (nq (len qs))
            (n (pq8index-n ix)))
-      (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0)) (i64-vec-make (batch-lanes nq kk0) -1)
+      (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0) (not (pq8-valid? ix))) (i64-vec-make (batch-lanes nq kk0) -1)
         (let* ((kk (imin kk0 n))
                (r (if (fx> (pq8index-rerank ix) 0) (safe-mul-cap n kk (pq8index-rerank ix)) kk))
                (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r))))
@@ -645,24 +698,29 @@
   (def- seal ((body str)) -> str (cat body (dbt/enc-u32 (bytes-crc32c body 0 (len body)))))
 
   ;; Encode a BQ1 index: header (kind 1, metric, dim, n, oversample, nlist, nprobe) then the coarse centroid, list
-  ;; offset, code, id and slab sections.
+  ;; offset, code, id and slab sections (returns "" for a forged/invalid Bq1Index).
   (def bq1-encode ((ix Bq1Index)) -> str
-    (seal (bytes-concat (list "AVQ1" (u64b 1) (u64b (bq1index-mc ix)) (u64b (bq1index-dim ix)) (u64b (bq1index-n ix))
-                          (u64b (bq1index-oversample ix)) (u64b (bq1index-nlist ix)) (u64b (bq1index-nprobe ix))
-                          (bytes-from-tvec (bq1index-cents ix) 0 (f32-vec-len (bq1index-cents ix)))
-                          (bytes-from-tvec (bq1index-offs ix) 0 (i64-vec-len (bq1index-offs ix)))
-                          (bytes-from-tvec (bq1index-codes ix) 0 (u8-vec-len (bq1index-codes ix)))
-                          (bytes-from-tvec (bq1index-ids ix) 0 (bq1index-n ix))
-                          (bytes-from-tvec (bq1index-flat ix) 0 (f32-vec-len (bq1index-flat ix)))))))
+    (if (not (bq1-valid? ix))
+      ""
+      (seal (bytes-concat (list "AVQ1" (u64b 1) (u64b (bq1index-mc ix)) (u64b (bq1index-dim ix)) (u64b (bq1index-n ix))
+                            (u64b (bq1index-oversample ix)) (u64b (bq1index-nlist ix)) (u64b (bq1index-nprobe ix))
+                            (bytes-from-tvec (bq1index-cents ix) 0 (f32-vec-len (bq1index-cents ix)))
+                            (bytes-from-tvec (bq1index-offs ix) 0 (i64-vec-len (bq1index-offs ix)))
+                            (bytes-from-tvec (bq1index-codes ix) 0 (u8-vec-len (bq1index-codes ix)))
+                            (bytes-from-tvec (bq1index-ids ix) 0 (bq1index-n ix))
+                            (bytes-from-tvec (bq1index-flat ix) 0 (f32-vec-len (bq1index-flat ix))))))))
 
-  ;; Encode a PQ8 index: header (kind 2, metric, dim, n, m, rerank) then centroid, codes, ids and slab sections.
+  ;; Encode a PQ8 index: header (kind 2, metric, dim, n, m, rerank) then centroid, codes, ids and slab sections
+  ;; (returns "" for a forged/invalid Pq8Index).
   (def pq8-encode ((ix Pq8Index)) -> str
-    (seal (bytes-concat (list "AVQ1" (u64b 2) (u64b (pq8index-mc ix)) (u64b (pq8index-dim ix)) (u64b (pq8index-n ix))
-                          (u64b (pq8index-m ix)) (u64b (pq8index-rerank ix))
-                          (bytes-from-tvec (pq8index-cents ix) 0 (f32-vec-len (pq8index-cents ix)))
-                          (bytes-from-tvec (pq8index-codes ix) 0 (u8-vec-len (pq8index-codes ix)))
-                          (bytes-from-tvec (pq8index-ids ix) 0 (pq8index-n ix))
-                          (bytes-from-tvec (pq8index-flat ix) 0 (f32-vec-len (pq8index-flat ix)))))))
+    (if (not (pq8-valid? ix))
+      ""
+      (seal (bytes-concat (list "AVQ1" (u64b 2) (u64b (pq8index-mc ix)) (u64b (pq8index-dim ix)) (u64b (pq8index-n ix))
+                            (u64b (pq8index-m ix)) (u64b (pq8index-rerank ix))
+                            (bytes-from-tvec (pq8index-cents ix) 0 (f32-vec-len (pq8index-cents ix)))
+                            (bytes-from-tvec (pq8index-codes ix) 0 (u8-vec-len (pq8index-codes ix)))
+                            (bytes-from-tvec (pq8index-ids ix) 0 (pq8index-n ix))
+                            (bytes-from-tvec (pq8index-flat ix) 0 (f32-vec-len (pq8index-flat ix))))))))
 
   ;; Signed 8-byte header field at off, or -1 when it lies outside the 61-bit fixnum range (bytes-i64-at returns a
   ;; BigInt there, and a forged field must be rejected by the range checks, never trap a fixnum comparison).

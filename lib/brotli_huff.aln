@@ -628,26 +628,28 @@
   ;; Decode an RFC 7932 section 7.3 context map of map-size entries over 1..num-trees prefix codes.
   (def br-read-context-map ((st BrBits) (map-size i64) (num-trees i64))
     -> (res/Result (pair i32-vec BrBits) HuffErr)
-    (if (fx<= num-trees 1)
-      (res/Ok (cons (i32-vec-make 0 0) st))
-      ;; Reserve context map + 256-entry MTF scratch against peak auxiliary limit.
-      (match (br-charge-aux st map-size 256)
-        ((res/Err e) (res/Err e))
-        ((res/Ok st0)
-         (let ((base-aux (brbits-aux st0)))
-           (match (br-read-bits st0 1)
-             ((res/Err e) (res/Err e))
-             ((res/Ok p0)
-              (match (if (fx= (car p0) 0) (res/Ok (cons 0 (cdr p0))) (br-read-bits (cdr p0) 4))
-                ((res/Err e) (res/Err e))
-                ((res/Ok p1)
-                 (let ((rle-max (if (fx= (car p0) 0) 0 (fx+ (car p1) 1))))
-                   (match (br-read-prefix-code (cdr p1) (fx+ num-trees rle-max))
-                     ((res/Err e) (res/Err e))
-                     ((res/Ok p2)
-                      ;; The decode loop releases the temporary prefix table (keeping map-size in aux) before IMTF.
-                      (cmap-decode-loop (cdr p2) (car p2) rle-max num-trees 0 map-size base-aux
-                                        (i32-vec-make map-size 0))))))))))))))
+    (cond
+      ((or (fx< map-size 0) (fx> map-size 16777216)) (res/Err (HuffAux)))
+      ((fx<= num-trees 1) (res/Ok (cons (i32-vec-make 0 0) st)))
+      (t
+       ;; Reserve context map + 256-entry MTF scratch against peak auxiliary limit.
+       (match (br-charge-aux st map-size 256)
+         ((res/Err e) (res/Err e))
+         ((res/Ok st0)
+          (let ((base-aux (brbits-aux st0)))
+            (match (br-read-bits st0 1)
+              ((res/Err e) (res/Err e))
+              ((res/Ok p0)
+               (match (if (fx= (car p0) 0) (res/Ok (cons 0 (cdr p0))) (br-read-bits (cdr p0) 4))
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok p1)
+                  (let ((rle-max (if (fx= (car p0) 0) 0 (fx+ (car p1) 1))))
+                    (match (br-read-prefix-code (cdr p1) (fx+ num-trees rle-max))
+                      ((res/Err e) (res/Err e))
+                      ((res/Ok p2)
+                       ;; The decode loop releases the temporary prefix table (keeping map-size in aux) before IMTF.
+                       (cmap-decode-loop (cdr p2) (car p2) rle-max num-trees 0 map-size base-aux
+                                         (i32-vec-make map-size 0)))))))))))))))
 
   ;; RFC 7932 section 6 block-count base table (symbols 0..25).
   (def- bcount-base () -> (vec i64)
@@ -798,31 +800,41 @@
   ;; Decode count prefix codes directly into (flat-table . info-vec) capped by remaining aux headroom.
   (def br-read-prefix-trees-flat ((st BrBits) (count i64) (alpha i64))
     -> (res/Result (pair (pair i32-vec i32-vec) BrBits) HuffErr)
-    (if (fx<= count 1)
-      (match (br-read-prefix-code st alpha)
-        ((res/Err e) (res/Err e))
-        ((res/Ok p)
-         (let* ((ht (car p))
-                (rbits (hufftable-root-bits ht))
-                (rmask (if (fx= rbits 0) 0 (fx- (fxshl 1 rbits) 1))))
-           (res/Ok (cons (cons (hufftable-table ht) (i32-vec-make 1 rmask)) (cdr p))))))
-      (let* ((rem-aux (let ((r (fx- (brbits-max-aux st) (brbits-aux st)))) (if (fx< r 0) 0 r)))
-             (cap0 (fxshl count 4))
-             (cap1 (if (fx> cap0 rem-aux) rem-aux cap0)))
-        (read-trees-flat-loop st 0 count alpha 0 (i32-vec-make cap1 0) (i32-vec-make count 0)))))
+    (cond
+      ((fx< count 0) (res/Err (HuffCorrupt "bad-tree-count")))
+      ((fx<= count 1)
+       (match (br-read-prefix-code st alpha)
+         ((res/Err e) (res/Err e))
+         ((res/Ok p)
+          (let* ((ht (car p))
+                 (rbits (hufftable-root-bits ht))
+                 (rmask (if (fx= rbits 0) 0 (fx- (fxshl 1 rbits) 1))))
+            (res/Ok (cons (cons (hufftable-table ht) (i32-vec-make 1 rmask)) (cdr p)))))))
+      ((fx> count 16777216) (res/Err (HuffAux)))
+      (t
+       (let* ((rem-aux (let ((r (fx- (brbits-max-aux st) (brbits-aux st)))) (if (fx< r 0) 0 r)))
+              (cap-lim (if (fx> rem-aux 16777216) 16777216 rem-aux)))
+         (if (fx> count rem-aux)
+           (res/Err (HuffAux))
+           (let* ((cap0 (fxshl count 4))
+                  (cap1 (if (fx> cap0 cap-lim) cap-lim cap0)))
+             (read-trees-flat-loop st 0 count alpha 0 (i32-vec-make cap1 0) (i32-vec-make count 0))))))))
 
-  ;; Rewrite context-map indices cmap[i..n) to packed (base << 8) | rmask descriptors from info.
-  (def- pack-cmap-loop ((cmap i32-vec) (info i32-vec) (i i64) (n i64) (dst !i32-vec)) -> i32-vec
+  ;; Rewrite context-map indices cmap[i..n) to packed (base << 8) | rmask descriptors from info (OOB-safe).
+  (def- pack-cmap-loop ((cmap i32-vec) (info i32-vec) (ilen i64) (i i64) (n i64) (dst !i32-vec)) -> i32-vec
     (if (fx>= i n)
       dst
-      (pack-cmap-loop cmap info (fx+ i 1) n (i32-vec-set dst i (i32-vec-ref info (i32-vec-ref cmap i))))))
+      (let* ((idx (i32-vec-ref cmap i))
+             (desc (if (and (fx>= idx 0) (fx< idx ilen)) (i32-vec-ref info idx) 0)))
+        (pack-cmap-loop cmap info ilen (fx+ i 1) n (i32-vec-set dst i desc)))))
 
   ;; Pack a context map with flattened tree descriptors so each lookup needs one i32-vec-ref.
   (def br-pack-cmap ((cmap i32-vec) (info i32-vec) (multi bool)) -> i32-vec
     (if (not multi)
       cmap
-      (let ((n (i32-vec-len cmap)))
-        (pack-cmap-loop cmap info 0 n (i32-vec-make n 0)))))
+      (let ((n (i32-vec-len cmap))
+            (ilen (i32-vec-len info)))
+        (pack-cmap-loop cmap info ilen 0 n (i32-vec-make n 0)))))
 
   ;; Placeholder empty Huffman table used when a block category has only one block type.
   (def- empty-ht () -> HuffTable (make-hufftable (i32-vec-make 0 0) 0 0))
@@ -858,9 +870,11 @@
         ((res/Err e) (res/Err e))
         ((res/Ok p) (read-cmodes-loop (cdr p) (fx+ i 1) n (i32-vec-set acc i (car p)))))))
 
-  ;; Read n 2-bit literal context modes for a compressed meta-block.
+  ;; Read n 2-bit literal context modes for a compressed meta-block (RFC 7932 NBLTYPESL is in 1..256).
   (def br-read-cmodes ((st BrBits) (n i64)) -> (res/Result (pair i32-vec BrBits) HuffErr)
-    (read-cmodes-loop st 0 n (i32-vec-make n 0)))
+    (if (or (fx< n 0) (fx> n 256))
+      (res/Err (HuffCorrupt "bad-cmodes-count"))
+      (read-cmodes-loop st 0 n (i32-vec-make n 0))))
 
   ;; Forward 7-byte word copy loop (valid whenever dst-i - src-i >= 7, including overlapping matches).
   (def- copy-fwd-u56 ((out !u8-vec) (src-i i64) (dst-i i64) (rem i64)) -> !u8-vec

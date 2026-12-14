@@ -1010,6 +1010,29 @@
                             (not (jb/jsonb-contains? nan-o4 nan-o4))
                             (not (jb/jsonb-contains? nan-o16 nan-o16))))))))))
 
+;; Verify int-f64-bytes on NaN/Inf/huge floats and forged make-jsonb payloads fail closed without crashing.
+(def test-jsonb-forged-and-nan () -> i64 !io
+  (let* ((nan-b (jb/int-f64-bytes (f64/ 0.0 0.0)))
+         (inf-b (jb/int-f64-bytes (f64/ 1.0 0.0)))
+         (big-b (jb/int-f64-bytes 1.0e30))
+         (bad0 (jb/make-jsonb ""))
+         (bad1 (jb/make-jsonb "AJNB\x01\x00\x00\x00\x07\x00\x00\x00\x00\xff\xff\xff\x7f"))
+         (ok-b (and (fx= (len nan-b) 8) (fx= (len inf-b) 8) (fx= (len big-b) 8)))
+         (ok-f (and (equal (jb/jsonb-to-json bad0) "null")
+                    (equal (jb/jsonb-to-json bad1) "null")
+                    (equal (jb/jsonb-type bad0) "null")
+                    (null (jb/jsonb-get bad0 "a"))
+                    (null (jb/jsonb-get-idx bad0 0))
+                    (null (jb/jsonb-get-text bad0 "a"))
+                    (null (jb/jsonb-get-path bad0 (list "a")))
+                    (null (jb/jsonb-get-path-text bad0 (list "a")))
+                    (not (jb/jsonb-has-key? bad0 "a"))
+                    (not (jb/jsonb-contains? bad0 bad0))
+                    (match (jb/jsonb-set bad0 (list "a") bad1) ((res/Err _) t) (_ nil))
+                    (equal (jb/jsonb-raw (jb/jsonb-delete-key bad0 "a")) "")
+                    (equal (jb/jsonb-raw (jb/jsonb-delete-path bad0 (list "a"))) ""))))
+    (if (and ok-b ok-f) 0 (progn (print "FAIL: test-jsonb-forged-and-nan\n") 1))))
+
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io
   (let* ((f1 (test-fts-bm25))
@@ -1027,7 +1050,8 @@
          (f13 (test-r696-deep-jsonb-and-crc-wrap))
          (f14 (test-fts-hybrid-rrf-i61-ids))
          (f15 (test-fts-kmp-and-jsonb-arr-contains))
-         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) f15))))))))
+         (f16 (test-jsonb-forged-and-nan))
+         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) (+ f15 f16)))))))))
     (progn
       (if (fx= tot 0)
         (print "PASS: all FTS BM25 + Hybrid RRF + JSONB + GIN tests passed!\n")

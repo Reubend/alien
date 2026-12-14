@@ -387,7 +387,7 @@
       ((ParsedOk transformed orig rand end counts)
        (let ((decoded (if (fx= rand 1)
                         (rle/decode (bwt/inverse transformed orig) t output-cap)
-                        (bwt/inverse-rle transformed orig counts output-cap))))
+                        (bwt/inverse-rle-trusted transformed orig counts output-cap))))
          (match decoded
            ((res/Err err) (out/Invalid err))
            ((res/Ok data) (out/Decoded data end))))))))

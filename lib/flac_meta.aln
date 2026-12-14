@@ -302,16 +302,25 @@
     (if (fx< v 0) (push-be32 (push-be32 sb 4294967295) 4294967295)
       (push-be32 (push-be32 sb (fxshr v 32)) (fxand v 4294967295))))
 
-  ;; Appends k zero bytes.
-  (def- push-zeros ((sb !strbuf) (k i64)) -> !strbuf
-    (if (fx<= k 0) sb (push-zeros (strbuf-push-byte! sb 0) (fx- k 1))))
+  ;; RFC 9639 maximum 24-bit metadata block body length (16,777,215 bytes).
+  (def- MAX-META-BODY () -> i64 16777215)
 
-  ;; A metadata block: the 4-byte header (last flag, type, 24-bit length) followed by body.
+  ;; Appends k zero bytes using 8-byte word stores where possible.
+  (def- push-zeros ((sb !strbuf) (k i64)) -> !strbuf
+    (cond
+      ((fx>= k 8) (push-zeros (strbuf-push-u64! sb 0) (fx- k 8)))
+      ((fx<= k 0) sb)
+      (t (push-zeros (strbuf-push-byte! sb 0) (fx- k 1)))))
+
+  ;; A metadata block: the 4-byte header (last flag, type, 24-bit length) followed by body (clamped to 24-bit RFC max).
   (def meta-block ((ty i64) (last bool) (body str)) -> str
-    (let* (((sb !strbuf) (strbuf-new (fx+ 4 (len body))))
+    (let* ((raw-len (len body))
+           (blen (if (fx> raw-len (MAX-META-BODY)) (MAX-META-BODY) raw-len))
+           (bstr (if (fx= blen raw-len) body (sub body 0 blen)))
+           ((sb !strbuf) (strbuf-new (fx+ 4 blen)))
            ((s1 !strbuf) (strbuf-push-byte! sb (fxor (if last 128 0) (fxand ty 127))))
-           ((s2 !strbuf) (strbuf-push-byte! (push-be16 s1 (fxshr (len body) 8)) (fxand (len body) 255))))
-      (strbuf-to-str (strbuf-push-str! s2 body))))
+           ((s2 !strbuf) (strbuf-push-byte! (push-be16 s1 (fxshr blen 8)) (fxand blen 255))))
+      (strbuf-to-str (strbuf-push-str! s2 bstr))))
 
   ;; The 34-byte STREAMINFO body.
   (def streaminfo-body ((si StreamInfo)) -> str
@@ -339,20 +348,23 @@
            ((s1 !strbuf) (strbuf-push-str! (strbuf-push-u32! sb (len vendor)) vendor)))
       (meta-block 4 last (strbuf-to-str (push-comments (strbuf-push-u32! s1 (len cs)) cs)))))
 
-  ;; Appends 18-byte seek points.
-  (def- push-seeks ((sb !strbuf) (ps (list SeekPoint))) -> !strbuf
-    (if (null ps) sb
+  ;; Appends up to rem 18-byte seek points.
+  (def- push-seeks ((sb !strbuf) (ps (list SeekPoint)) (rem i64)) -> !strbuf
+    (if (or (null ps) (fx<= rem 0)) sb
       (let ((sp (car ps)))
         (push-seeks (push-be16 (push-be64 (push-be64 sb (seekpoint-sample sp)) (seekpoint-offset sp)) (seekpoint-samples sp))
-                    (cdr ps)))))
+                    (cdr ps) (fx- rem 1)))))
 
-  ;; A SEEKTABLE block.
+  ;; A SEEKTABLE block (bounded to RFC 9639 24-bit metadata body limit of 932,067 points).
   (def seektable-block ((ps (list SeekPoint)) (last bool)) -> str
-    (meta-block 3 last (strbuf-to-str (push-seeks (strbuf-new (fx* 18 (len ps))) ps))))
+    (let* ((cnt0 (len ps))
+           (cnt (if (fx> cnt0 932067) 932067 cnt0)))
+      (meta-block 3 last (strbuf-to-str (push-seeks (strbuf-new (fx* 18 cnt)) ps cnt)))))
 
-  ;; A PADDING block of n zero bytes.
+  ;; A PADDING block of n zero bytes (clamped to [0, 16777215] per RFC 9639 24-bit block length).
   (def padding-block ((n i64) (last bool)) -> str
-    (meta-block 1 last (strbuf-to-str (push-zeros (strbuf-new (if (fx> n 0) n 0)) n))))
+    (let ((k (cond ((fx<= n 0) 0) ((fx> n (MAX-META-BODY)) (MAX-META-BODY)) (t n))))
+      (meta-block 1 last (strbuf-to-str (push-zeros (strbuf-new k) k)))))
 
   ;; Appends a u32-length-prefixed string.
   (def- push-str32 ((sb !strbuf) (s str)) -> !strbuf
@@ -360,7 +372,9 @@
 
   ;; A PICTURE block.
   (def picture-block ((pc Picture) (last bool)) -> str
-    (let* (((sb !strbuf) (strbuf-new (fx+ 32 (len (picture-data pc)))))
+    (let* ((dlen (len (picture-data pc)))
+           (hint (if (fx> dlen (MAX-META-BODY)) (MAX-META-BODY) (fx+ 32 dlen)))
+           ((sb !strbuf) (strbuf-new hint))
            ((s1 !strbuf) (push-str32 (push-str32 (push-be32 sb (picture-type pc)) (picture-mime pc)) (picture-desc pc)))
            ((s2 !strbuf) (push-be32 (push-be32 (push-be32 (push-be32 s1 (picture-width pc)) (picture-height pc)) (picture-depth pc))
                                     (picture-colors pc))))

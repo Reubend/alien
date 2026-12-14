@@ -106,6 +106,22 @@
       sb
       (drain-prefix-copy (cdr segs) (fx- cnt 1) (strbuf-push-str! sb (cdr (car segs))))))
 
+  ;; Maximum safe byte allocation cap for QUIC reassembly and Initial zero-padding helpers (16 MiB).
+  (def- QUIC-MAX-ALLOC-BYTES () -> i64 16777216)
+
+  ;; Verify that incoming ooo segments are sorted, non-overlapping, non-empty, and within [min-off, cap].
+  (def- ooo-valid-p ((segs (list (pair i64 str))) (min-off i64) (cap i64) (cnt i64)) -> bool
+    (cond
+      ((null segs) t)
+      ((fx>= cnt (QUIC-REASM-MAX-SEGS)) nil)
+      (t
+       (let* ((h (car segs))
+              (s-off (car h))
+              (s-len (len (cdr h))))
+         (if (or (fx< s-off min-off) (fx<= s-len 0) (fx> s-off cap) (fx> s-len (fx- cap s-off)))
+           nil
+           (ooo-valid-p (cdr segs) (fx+ s-off s-len) cap (fx+ cnt 1)))))))
+
   ;; Insert one incoming (off, data) slice into a reassembly buffer bounded by cap bytes and
   ;; QUIC-REASM-MAX-SEGS non-overlapping segments, draining any contiguous prefix from cur-off.
   (def os-net-quic-reasm-step ((cur-off i64) (highest-off i64) (ooo (list (pair i64 str)))
@@ -113,8 +129,10 @@
     (let ((dlen (len data)))
       (cond
         ((or (fx< cur-off 0) (fx< highest-off cur-off) (fx< off 0) (fx< cap 0)
+             (fx> cap (QUIC-MAX-ALLOC-BYTES))
              (fx> cur-off cap) (fx> highest-off cap)
-             (fx> off cap) (fx> dlen (fx- cap off)))
+             (fx> off cap) (fx> dlen (fx- cap off))
+             (not (ooo-valid-p ooo cur-off cap 0)))
          (res/Err "ERR_PROTO"))
         (t
          (let* ((end-off (fx+ off dlen))
@@ -153,17 +171,19 @@
         nil
         (ct-eq-bytes a b 0 na 0))))
 
-  ;; Append n zero bytes to sb for Initial datagram padding.
+  ;; Append n zero bytes to sb for Initial datagram padding using 8-byte word stores where possible.
   (def- push-zeros ((sb !strbuf) (n i64)) -> !strbuf
-    (if (fx<= n 0)
-      sb
-      (push-zeros (strbuf-push-byte! sb 0) (fx- n 1))))
+    (cond
+      ((fx>= n 8) (push-zeros (strbuf-push-u64! sb 0) (fx- n 8)))
+      ((fx<= n 0) sb)
+      (t (push-zeros (strbuf-push-byte! sb 0) (fx- n 1)))))
 
-  ;; Build a string of n zero bytes.
+  ;; Build a string of n zero bytes (clamped to QUIC-MAX-ALLOC-BYTES to prevent OOM bombs).
   (def os-net-quic-make-zeros ((n i64)) -> str
     (if (fx<= n 0)
       ""
-      (strbuf-to-str (push-zeros (strbuf-new n) n))))
+      (let ((k (if (fx> n (QUIC-MAX-ALLOC-BYTES)) (QUIC-MAX-ALLOC-BYTES) n)))
+        (strbuf-to-str (push-zeros (strbuf-new k) k)))))
 
   ;; Compute clamped RFC 9002 PTO duration in [1, max-pto-ms] with 25 ms max_ack_delay & backoff.
   (def os-net-quic-compute-pto-from-rtt ((srtt i64) (rvar i64) (probes i64) (max-pto-ms i64)) -> i64
@@ -364,15 +384,17 @@
       (strbuf-to-str (push-be32 s8 pn))))
 
   ;; Pad a Client Initial plaintext so hdr || ct reaches >= min-dgram bytes (RFC 9000 §14.1), returning (hdr . pt).
-  ;; Handles the edge case where a huge Retry token makes 4+len(pt)+16 < 64 (1B VLQ vs 2B probe VLQ).
+  ;; Handles the edge case where a huge Retry token makes 4+len(pt)+16 < 64 (1B VLQ vs 2B probe VLQ), and clamps
+  ;; min-dgram to 65535 (max UDP datagram length) so hostile callers cannot trigger an OOM allocation.
   (def os-net-quic-pad-initial-hdr-pt ((dcid str) (scid str) (tok str) (pn i64)
                                        (body str) (min-dgram i64)) -> (pair str str)
-    (let* ((probe (os-net-quic-build-long-hdr 0 dcid scid tok min-dgram pn))
-           (min-pt (fx- min-dgram (fx+ (len probe) 16)))
+    (let* ((target (cond ((fx< min-dgram 0) 0) ((fx> min-dgram 65535) 65535) (t min-dgram)))
+           (probe (os-net-quic-build-long-hdr 0 dcid scid tok target pn))
+           (min-pt (fx- target (fx+ (len probe) 16)))
            (pad-len (if (fx> min-pt (len body)) (fx- min-pt (len body)) 0))
            (pt0 (if (fx> pad-len 0) (cat body (os-net-quic-make-zeros pad-len)) body))
            (hdr0 (os-net-quic-build-long-hdr 0 dcid scid tok (fx+ (len pt0) 16) pn))
-           (short (fx- min-dgram (fx+ (len hdr0) (fx+ (len pt0) 16)))))
+           (short (fx- target (fx+ (len hdr0) (fx+ (len pt0) 16)))))
       (if (fx> short 0)
         (let* ((pt1 (cat pt0 (os-net-quic-make-zeros short)))
                (hdr1 (os-net-quic-build-long-hdr 0 dcid scid tok (fx+ (len pt1) 16) pn)))
@@ -426,7 +448,7 @@
         ((and (fx= olen 0) (null (cdr rcs))) (car rcs))
         (t
          (let ((actual (sum-rx-chunks-len rcs 0)))
-           (if (fx<= actual 0)
+           (if (or (fx<= actual 0) (fx> actual (fx- 67108864 olen)))
              old
              (let* (((sb !strbuf) (strbuf-new (fx+ olen actual)))
                     ((sb !strbuf) (if (fx= olen 0) sb (strbuf-push-str! sb old))))
