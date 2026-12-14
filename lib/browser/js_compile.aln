@@ -844,9 +844,11 @@
       (reverse (push-stmt s st n acc))
       (let ((b (byte s i)) (b2 (if (< (+ i 1) n) (byte s (+ i 1)) 0)))
         (cond
-          ((and (= b 10) (= d 0) (= lastc 1)
-                (let ((j (skip-wsc s (+ i 1) n))) (and (< j n) (let ((c (byte s j))) (or (id-byte? c) (= c 34) (= c 39) (= c 96))))))
-           (split-go s (+ i 1) n (+ i 1) 0 0 nil (push-stmt s st i acc)))
+          ((and (= b 10) (= d 0) (= lastc 1))
+           (let ((j (skip-wsc s (+ i 1) n)))
+             (if (and (< j n) (let ((c (byte s j))) (or (id-byte? c) (= c 34) (= c 39) (= c 96))))
+               (split-go s j n (+ i 1) 0 0 nil (push-stmt s st i acc))
+               (split-go s j n st d lastc hdr acc))))
           ((bi/fg-ws? b) (split-go s (+ i 1) n st d lastc hdr acc))
           ((and (= b 47) (= b2 47)) (split-go s (line-end s i n) n st d lastc hdr acc))
           ((and (= b 47) (= b2 42)) (split-go s (cmt-end s (+ i 2) n) n st d lastc hdr acc))
@@ -889,27 +891,30 @@
           (and (equal w "function") (= c 42)))))
 
   ;; `for (let x of e) {` / `for (k in e) {` header at i (just after `for`) rewritten into an indexed loop over e (or
-  ;; Object.keys(e)) binding x first in the body: (header . index after the `{`), or ("" . -1) when not that form.
-  (def- forof-head ((s str) (i i64) (n i64) (k i64) (dp i64)) -> (pair str i64)
+  ;; Object.keys(e)) binding x first in the body: `(vec header next-i fail-scan-bytes)`, next-i -1 when not that form.
+  (def- forof-head ((s str) (i i64) (n i64) (k i64) (dp i64)) -> (tuple str i64 i64)
     (let ((j (skip-wsc s i n)))
       (if (or (>= j n) (not (= (byte s j) 40)))
-        (cons "" -1)
+        (vec "" -1 0)
         (let* ((j2 (skip-wsc s (+ j 1) n))
                (w1 (sub s j2 (word-end s j2 n)))
                (decl? (or (equal w1 "let") (equal w1 "const") (equal w1 "var")))
                (j3 (if decl? (skip-wsc s (+ j2 (len w1)) n) j2))
                (nm (sub s j3 (word-end s j3 n)))
                (j4 (skip-wsc s (+ j3 (len nm)) n))
-               (kw (sub s j4 (word-end s j4 n)))
-               (pe (subst-end-paren s (+ j 1) n 0 dp))
-               (bi (if (< pe 0) n (skip-wsc s (+ pe 1) n))))
-          (if (or (= (len nm) 0) (not (or (equal kw "of") (equal kw "in"))) (< pe (+ j4 2)) (>= bi n) (not (= (byte s bi) 123)))
-            (cons "" -1)
-            (let* ((ks (str k)) (iv (cat "__i" ks)) (av (cat "__a" ks))
-                   (ex (rw-src (sub s (+ j4 2) pe) (+ dp 1)))
-                   (coll (if (equal kw "in") (cat "Object.keys(" ex ")") (cat "(" ex ")"))))
-              (cons (cat "for (var " iv " = 0, " av " = " coll "; " iv " < " av ".length; " iv "++) { var " nm " = " av "[" iv "];")
-                    (+ bi 1))))))))
+               (kw (sub s j4 (word-end s j4 n))))
+          (if (or (= (len nm) 0) (not (or (equal kw "of") (equal kw "in"))))
+            (vec "" -1 0)
+            (let* ((e0 (+ j4 2))
+                   (pe (subst-end-paren s e0 n 0 dp))
+                   (bi (if (< pe 0) n (skip-wsc s (+ pe 1) n))))
+              (if (or (< pe e0) (>= bi n) (not (= (byte s bi) 123)))
+                (vec "" -1 (if (< pe 0) (- n e0) (- pe e0)))
+                (let* ((ks (str k)) (iv (cat "__i" ks)) (av (cat "__a" ks))
+                       (ex (rw-src (sub s e0 pe) (+ dp 1)))
+                       (coll (if (equal kw "in") (cat "Object.keys(" ex ")") (cat "(" ex ")"))))
+                  (vec (cat "for (var " iv " = 0, " av " = " coll "; " iv " < " av ".length; " iv "++) { var " nm " = " av "[" iv "];")
+                       (+ bi 1) 0)))))))))
 
   ;; Index of the `)` closing the parenthesis opened before i (strings, templates and comments skipped), or -1.
   (def- subst-end-paren ((s str) (i i64) (n i64) (d i64) (dp i64)) -> i64
@@ -925,30 +930,32 @@
               ((or (= b 93) (= b 125)) (subst-end-paren s (+ i 1) n (if (> d 0) (- d 1) 0) dp))
               (t (subst-end-paren s (+ i 1) n d dp))))))
 
-  ;; Rewrite for-of/for-in into indexed loops. Copy strings, templates and comments unchanged.
-  (def- rw-go ((s str) (i i64) (n i64) (st i64) (sb !strbuf) (dp i64)) -> !strbuf
-    (if (>= i n)
+  ;; Rewrite for-of/for-in into indexed loops. Copy strings, templates and comments unchanged; cap failed header rescans.
+  (def- rw-go ((s str) (i i64) (n i64) (st i64) (sb !strbuf) (dp i64) (bud i64)) -> !strbuf
+    (if (or (>= i n) (fx<= bud 0))
       (strbuf-push-slice! sb s st n)
       (let ((b (byte s i)) (b2 (if (< (+ i 1) n) (byte s (+ i 1)) 0)))
         (cond
-          ((or (= b 34) (= b 39)) (rw-go s (str-end s (+ i 1) n b) n st sb dp))
-          ((and (= b 47) (= b2 47)) (rw-go s (line-end s i n) n st sb dp))
-          ((and (= b 47) (= b2 42)) (rw-go s (cmt-end s (+ i 2) n) n st sb dp))
-          ((= b 96) (rw-go s (tpl-end s (+ i 1) n dp) n st sb dp))
+          ((or (= b 34) (= b 39)) (rw-go s (str-end s (+ i 1) n b) n st sb dp bud))
+          ((and (= b 47) (= b2 47)) (rw-go s (line-end s i n) n st sb dp bud))
+          ((and (= b 47) (= b2 42)) (rw-go s (cmt-end s (+ i 2) n) n st sb dp bud))
+          ((= b 96) (rw-go s (tpl-end s (+ i 1) n dp) n st sb dp bud))
           ((id-byte? b)
            (let* ((e (word-end s i n))
                   (fh (if (and (= (- e i) 3) (equal (sub s i e) "for") (or (= i 0) (not (id-byte? (byte s (- i 1))))))
-                        (forof-head s e n i dp) (cons "" -1))))
-             (if (< (cdr fh) 0)
-               (rw-go s e n st sb dp)
-               (rw-go s (cdr fh) n (cdr fh) (strbuf-push-str! (strbuf-push-slice! sb s st i) (car fh)) dp))))
-          (t (rw-go s (+ i 1) n st sb dp))))))
+                        (forof-head s e n i dp) (vec "" -1 0))))
+             (if (< (at fh 1) 0)
+               (rw-go s e n st sb dp (fx- bud (at fh 2)))
+               (rw-go s (at fh 1) n (at fh 1) (strbuf-push-str! (strbuf-push-slice! sb s st i) (at fh 0)) dp bud))))
+          (t (rw-go s (+ i 1) n st sb dp bud))))))
 
   ;; Bound the optional loop rewrite by source size and nesting; native templates require no rewrite.
   (def- rw-src ((s str) (dp i64)) -> str
-    (if (or (fx> dp 16) (> (len s) 65536) (< (string-find s "for" 0) 0))
-      s
-      (strbuf-to-str (rw-go s 0 (len s) 0 (strbuf-new (+ (len s) 32)) dp))))
+    (let ((n (len s)))
+      (if (or (fx> dp 16) (> n 65536) (< (string-find s "for" 0) 0)
+              (fx< (bytes-find-byte s 0 41) 0) (fx< (bytes-find-byte s 0 123) 0))
+        s
+        (strbuf-to-str (rw-go s 0 n 0 (strbuf-new (+ n 32)) dp (fx+ (fx* n 4) 1024))))))
 
   ;; True for resource-exhaustion errors, which stop the whole script.
   (def- resource-err? ((e str)) -> bool

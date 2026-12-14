@@ -453,10 +453,45 @@
                      ((res/Err _) nil)
                      ((res/Ok ps) (and (fx= (len ps) 1) (equal (up/multipartpart-data (car ps)) "val")))))))))))))))
 
+;; Build s repeated n times in O(N) via !strbuf for large multipart linear-scan regressions.
+(def- rep-str-sb ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-str-sb s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Return the last MultipartPart in a non-empty list.
+(def- last-part ((ps (list up/MultipartPart))) -> up/MultipartPart
+  (if (null (cdr ps)) (car ps) (last-part (cdr ps))))
+
+;; 10. O(N) cursor regression: 1000 tiny parts before a 1 MiB tail must parse linearly with exact content & streaming parity.
+(def- test-linear-cursor-multipart () -> bool
+  (let* ((cfg (up/make-multipartcfg 1100 2097152 2097152 8192 nil))
+         (tiny "--b0\r\nContent-Disposition: form-data; name=\"k\"\r\n\r\nx\r\n")
+         (big-hdr "--b0\r\nContent-Disposition: form-data; name=\"tail\"\r\n\r\n")
+         (big-data (rep-str-sb "Z" 1048576 (strbuf-new 1048576)))
+         (body (cat (rep-str-sb tiny 1000 (strbuf-new 60000)) big-hdr big-data "\r\n--b0--\r\n"))
+         (r-one (up/multipart-parse cfg "b0" body))
+         (r-split (stream-parse-step cfg "b0" body 65536)))
+    (and
+      (chk "linear-cursor-1000-parts-plus-1mib-oneshot"
+        (match r-one
+          ((res/Ok ps)
+           (let ((lp (last-part ps)))
+             (and (fx= (len ps) 1001)
+                  (equal (up/multipartpart-name (car ps)) "k")
+                  (equal (up/multipartpart-data (car ps)) "x")
+                  (equal (up/multipartpart-name lp) "tail")
+                  (fx= (len (up/multipartpart-data lp)) 1048576))))
+          (_ nil)))
+      (chk "linear-cursor-1000-parts-plus-1mib-chunked-parity"
+        (match r-split
+          ((res/Ok ps)
+           (and (fx= (len ps) 1001)
+                (fx= (len (up/multipartpart-data (last-part ps))) 1048576)))
+          (_ nil))))))
+
 ;; Run all web.upload tests.
 (def main () -> i64
   (if (and (test-extract-boundary) (test-sanitize-filename)
            (test-streaming-parity) (test-limits-and-errors) (test-quoted-semicolons) (test-param-smuggling)
-           (test-w4-header-ctl) (test-w4-framing) (test-w4-sanitize-fuzz))
+           (test-w4-header-ctl) (test-w4-framing) (test-w4-sanitize-fuzz) (test-linear-cursor-multipart))
     0
     1))

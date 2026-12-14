@@ -107,7 +107,7 @@
   (def- eval-unary-run ((toks (vec bi/JTok)) (pos i64) (tok str) (odd bool) (r JsRealm) (lims lim/BrowserLimits) (depth i64)) -> JsStep
     (if (tok-punc? toks pos tok)
       (with-fuel r 1 0 lims r1 (eval-unary-run toks (+ pos 1) tok (not odd) r1 lims depth))
-      (with-step (eval-primary toks pos r lims (+ depth 1)) v p1 r1
+      (with-step (eval-primary toks pos r lims (+ depth 8)) v p1 r1
         (if (equal tok "!")
           (StepOk (JBool (if odd (not (js-truthy? v)) (js-truthy? v))) p1 r1)
           (StepOk (match v ((JNum x) (JNum (if odd (f64* -1.0 x) x))) (_ (JNum (f64/ 0.0 0.0)))) p1 r1)))))
@@ -193,7 +193,7 @@
        (match (bi/check-forbidden-tokens expr 0 (len expr) (web? r))
          ((res/Err e) (StepFatal e r))
          ((res/Ok _)
-          (with-step (eval-expr expr 0 r lims (+ depth 1)) v p r1
+          (with-step (eval-expr expr 0 r lims (+ depth 16)) v p r1
             (if (kind-is? (bi/tok-at expr p) "eof") (StepOk v p r1)
               (StepFatal "SyntaxError: expected one expression in template substitution" r1))))))))
   ;; Append cooked segments and substitutions in order, charging bytes before growing the result.
@@ -344,7 +344,7 @@
     (d13/v13-cap-ids (d11/query-dom (jsrealm-dom r) sel t) (d13/V13-MAX-QUERY-MATCHES)))
   ;; Evaluate document.querySelector(sel) / document.querySelectorAll(sel) via `js_dom_v11`/`js_dom_v13` (<= 256).
   (def- eval-dom-query ((toks (vec bi/JTok)) (pos i64) (r JsRealm) (lims lim/BrowserLimits) (depth i64) (all? bool)) -> JsStep
-    (with-step (eval-expr toks pos r lims (+ depth 1)) vsel p1 r1
+    (with-step (eval-expr toks pos r lims (+ depth 24)) vsel p1 r1
       (if (not (tok-punc? toks p1 ")")) (StepFatal "SyntaxError: expected ')' after querySelector" r1)
         (match (d11/core-dom-query (to-core r1) (js-val-to-str vsel) all? lims)
           ((res/Err e) (StepFatal e r1))
@@ -360,7 +360,7 @@
                        (t (StepOk (JStr hit) p2 r2)))))))))))
   ;; Handle mediated document.getElementById(id)[.textContent | .setAttribute | .classList | .addEventListener].
   (def- eval-dom-by-id ((toks (vec bi/JTok)) (pos i64) (r JsRealm) (lims lim/BrowserLimits) (depth i64)) -> JsStep
-    (with-step (eval-expr toks pos r lims (+ depth 1)) vid p1 r1
+    (with-step (eval-expr toks pos r lims (+ depth 24)) vid p1 r1
       (if (not (tok-punc? toks p1 ")")) (StepFatal "SyntaxError: expected ')' after getElementById" r1)
         (let ((id-s (js-val-to-str vid)) (p2 (+ p1 1)))
           (if (not (tok-punc? toks p2 "."))
