@@ -283,13 +283,43 @@
            (nstk (if (and (pairp b) (pairp (cdr b))) (cons (cons (nth 1 b) evallex) stk) stk)))
       (xa-scan-pre-ho-let (cdr bnds) isstar olex nlex body nstk best))))
 
-;; Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
-(def xa-scan-pre-defun-ho (f)
+;; Pushes 3-element inline parameter refinement predicates `(name T pred)` under `lex` onto `stk`.
+(def xa-scan-pre-push-param-preds (ps lex stk)
+  (if (null (pairp ps))
+    stk
+    (let ((p (car ps)))
+      (xa-scan-pre-push-param-preds (cdr ps) lex
+        (if (and (pairp p) (pairp (cdr p)) (pairp (cdr (cdr p))))
+          (cons (cons (nth 2 p) lex) stk)
+          stk)))))
+
+;; Pushes an inline return refinement predicate `(T pred)` under `lex` + `result` onto `stk`.
+(def xa-scan-pre-push-ret-pred (hdr sig st lex stk)
+  (if (null (car sig))
+    stk
+    (let* ((tps (if (pairp hdr) (nth 2 (xa-parse-fn-hdr hdr "Function error")) nil))
+           (tpset (if (null tps) nil (xa-str-list-to-avl tps nil)))
+           (sp (xa-split-ret-refinement-tp (nth 1 sig) st t tpset)))
+      (if (null (cdr sp))
+        stk
+        (cons (cons (cdr sp) (xa-avl-put "result" t lex)) stk)))))
+
+;; Classifies higher-order constructs inside a `defun`/`defun-local` body and (when `ccp` holds) its inline refinements.
+(def xa-scan-pre-defun-ho-in (f st ccp)
   (if (not (and (pairp (cdr f)) (pairp (cdr (cdr f))) (pairp (cdr (cdr (cdr f))))))
     0
     (let* ((sig (xa-split-defun-sig (cdr (cdr (cdr f)))))
-           (lex0 (xa-scan-pre-add-syms (nth 2 f) nil)))
-      (xa-scan-pre-ho-loop (xa-nt-gref-push-pol (nth 4 sig) lex0 nil) 0))))
+           (lex0 (xa-scan-pre-add-syms (nth 2 f) nil))
+           (stk0 (xa-nt-gref-push-pol (nth 4 sig) lex0 nil))
+           (stk1 (if ccp
+                   (xa-scan-pre-push-ret-pred (nth 1 f) sig st lex0
+                     (xa-scan-pre-push-param-preds (nth 2 f) lex0 stk0))
+                   stk0)))
+      (xa-scan-pre-ho-loop stk1 0))))
+
+;; Classifies higher-order constructs inside a `defun`/`defun-local` body (`2` strong, `1` soft, `0` none).
+(def xa-scan-pre-defun-ho (f)
+  (xa-scan-pre-defun-ho-in f nil nil))
 
 ;; Records `" ?has_ho"` in the module's struct table so typed modules with lambdas/non-sym calls run `xa-gtyp-check-mod-lim`.
 (def xa-scan-pre-mark-ho (mod)
@@ -395,12 +425,13 @@
               (xa-scan-pre-metas-loop (cdr forms) mod1 instd ngl strict-p))
              ((and (null hasg) (xa-scan-pre-defun-has-param-p f st))
               (let* ((mod2 (xa-scan-pre-mark-gen mod1))
-                     (mod3 (if (and (null instd) (null hasla) (equal (xa-scan-pre-defun-ho f) 3))
+                     (mod3 (if (and (null instd) (null hasla)
+                                    (equal (xa-scan-pre-defun-ho-in f st (xa-cmod-contracts-p mod1)) 3))
                              (xa-scan-pre-mark-let-ann mod2)
                              mod2)))
                 (xa-scan-pre-metas-loop (cdr forms) mod3 instd ngl strict-p)))
              ((null instd)
-              (let ((hk (xa-scan-pre-defun-ho f)))
+              (let ((hk (xa-scan-pre-defun-ho-in f st (xa-cmod-contracts-p mod1))))
                 (cond
                   ((equal hk 3) (xa-scan-pre-metas-loop (cdr forms) (xa-scan-pre-mark-let-ann mod1) instd ngl strict-p))
                   (hasg (xa-scan-pre-metas-loop (cdr forms) mod1 instd ngl strict-p))

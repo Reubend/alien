@@ -1,0 +1,10 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Macro-emitted improper `match` patterns must be rejected by both AOT and alien-eval rather than dropping dotted tails.
+
+;; Emits a `match` form with an improper `cons` pattern.
+(defmacro bad-pat ()
+  '(match '(1 2) ((cons a b . 3) a) (_ 0)))
+
+;; Triggers expansion of `bad-pat`.
+(def main ()
+  (bad-pat))

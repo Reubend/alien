@@ -1298,7 +1298,7 @@
                  (error (cat "Impl error: duplicate impl of trait " (cat tdisp (cat " for " tydisp))))
                  t))
          (ds (cdr (cdr f)))
-         (_d0 (if (pairp ds)
+         (_d0 (if (or (pairp ds) (xa-tr-all-default-p (nth 2 trec) tlow ctx))
                 t
                 (error (cat "Impl error: impl of trait " (cat tdisp (cat " for " (cat tydisp " has no methods")))))))
          (lr (xa-tr-lower-methods ds trec tlow tdisp tycomp tydisp tysym nil nil nil ctx))
@@ -1414,7 +1414,7 @@
          (hps (xa-tref-pimpl-hps (xa-tr-pimpl-hps tps0 nil) (nth 1 psplit) (nth 2 psplit)))
          (hcomp (xa-tr-zenc chead))
          (ds (cdr (cdr (cdr f))))
-         (_d0 (if (pairp ds)
+         (_d0 (if (or (pairp ds) (xa-tr-all-default-p (nth 2 trec) tlow ctx))
                 t
                 (error (cat "Impl error: impl of trait " (cat tdisp (cat " for " (cat tydisp " has no methods")))))))
          (lr (xa-tr-lower-methods ds trec tlow tdisp hcomp tydisp tysym hps nil nil ctx))
@@ -2621,3 +2621,11 @@
     (if (or (< n 0) (>= e (len k)) (not (equal (at k e) 124)))
       nil
       (cons (sub k (+ c 1) e) (sub k (+ e 1) (len k))))))
+
+;; True when every method of a trait carries a local or cross-unit default body, allowing an empty `(impl ...)` block.
+(def xa-tr-all-default-p (recs tlow ctx)
+  (cond
+    ((null recs) t)
+    ((or (not (null (xa-nth-safe 7 (car recs)))) (xa-trxu-tdef-known-p tlow (nth 0 (car recs)) ctx))
+     (xa-tr-all-default-p (cdr recs) tlow ctx))
+    (t nil)))

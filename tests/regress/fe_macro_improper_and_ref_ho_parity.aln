@@ -1,0 +1,97 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; End-to-end AOT and alien-eval parity checks for:
+;; (1) inline parameter/return refinement higher-order type checking under --check-contracts,
+;; (2) macro-emitted improper let/let*/par-let bindings (host and sandbox-JIT walkers),
+;; (3) macro-emitted improper if-some/when-some bindings, extra else arms, and improper match/record patterns.
+
+;; Runs `src` through `./build/alien` (optionally `--check-only`) and `./build/alien-eval`, returning `(aot-rc aot-out eval-rc eval-out)`.
+(def- run-both ((tag str) (src str) (ctr bool) (chk-only bool)) -> (list any) (!io !fs !exec)
+  (let* ((p (cat "/tmp/alien_fe_mpref_" tag "_" (str (sys-time-ns)) ".aln"))
+         (_w (write-file p src))
+         (abase (list "./build/alien" "--compiler" "./build/alien-compiler" "--no-macro-cache" "--file" p))
+         (acmd0 (if ctr (append abase (list "--check-contracts")) abase))
+         (acmd (if chk-only (append acmd0 (list "--check-only")) (append acmd0 (list "--run" "main"))))
+         (ecmd (if ctr
+                 (list "./build/alien-eval" "--check-contracts" "--eval-file" p "--call" "main")
+                 (list "./build/alien-eval" "--eval-file" p "--call" "main")))
+         (ar (sys-exec acmd ""))
+         (er (sys-exec ecmd ""))
+         (_u (sys-unlink p)))
+    (list (car ar) (cat (cadr ar) (nth 2 ar)) (car er) (cat (cadr er) (nth 2 er)))))
+
+;; True when AOT rejects `src` with `aneed` (and never `Expected pair`) and alien-eval rejects with `eneed`.
+(def- both-rej-p ((tag str) (src str) (ctr bool) (chk-only bool) (aneed str) (eneed str)) -> bool (!io !fs !exec)
+  (let ((r (run-both tag src ctr chk-only)))
+    (and (not (fx= (nth 0 r) 0))
+         (fx>= (string-find (nth 1 r) aneed 0) 0)
+         (fx< (string-find (nth 1 r) "Expected pair" 0) 0)
+         (not (fx= (nth 2 r) 0))
+         (fx>= (string-find (nth 3 r) eneed 0) 0))))
+
+;; True when both AOT and alien-eval succeed and print `want` on their final output line.
+(def- both-ok-p ((tag str) (src str) (ctr bool) (want str)) -> bool (!io !fs !exec)
+  (let* ((r (run-both tag src ctr nil))
+         (aout (nth 1 r))
+         (eout (nth 3 r))
+         (asfx (cat "\n" want "\n"))
+         (ewant (cat want "\n")))
+    (and (fx= (nth 0 r) 0)
+         (fx>= (len aout) (len asfx))
+         (equal (sub aout (fx- (len aout) (len asfx)) (len aout)) asfx)
+         (fx= (nth 2 r) 0)
+         (equal eout ewant))))
+
+;; Verifies inline refinement HO typecheck soundness and macro improper-form parity across AOT and alien-eval.
+(def main () -> (list bool) (!io !fs !exec)
+  (list
+    ;; 1. Inline parameter/return refinement HO typecheck soundness (--check-contracts)
+    (both-rej-p "ref_funcall"
+      "(def f ((x i64 (funcall 42 x))) -> i64 x)\n(def main () (f 5))\n"
+      t t "Type error in f:" "Not callable")
+    (both-rej-p "ref_ret_funcall"
+      "(def f ((x i64)) -> (i64 (funcall 42 result)) x)\n(def main () (f 5))\n"
+      t t "Type error in f:" "Not callable")
+    (both-rej-p "ref_lam_arity"
+      "(def f ((x i64 ((lambda (a b) (= a b)) x))) -> i64 x)\n(def main () (f 5))\n"
+      t t "Type error in f:" "Arity mismatch")
+    (both-rej-p "ref_param_shadow"
+      "(def helper ((x i64)) -> bool (> x 0))\n(def f ((x i64 (helper x)) (helper i64)) -> i64 (+ x helper))\n(def main () (f 5 10))\n"
+      t t "Type error in f:" "Not callable")
+    (both-rej-p "ref_ret_shadow"
+      "(def helper ((x i64)) -> bool (> x 0))\n(def f ((x i64) (helper i64)) -> (i64 (helper result)) (+ x helper))\n(def main () (f 5 10))\n"
+      t t "Type error in f:" "Not callable")
+    (both-ok-p "ref_valid_ho"
+      "(def f ((x i64 (funcall pred x)) (pred (fn (i64) bool))) -> i64 x)\n(def main () (f 5 (lambda ((v i64)) (> v 0))))\n"
+      t "5")
+    ;; 2. Macro-emitted improper let*/par-let and sandbox-JIT fallback let bindings
+    (both-rej-p "mac_letstar_imp"
+      "(defmacro bad () '(let* ((x 1) . 2) x))\n(def main () (bad))\n"
+      nil t "Malformed let* bindings list" "Malformed let* bindings list")
+    (both-rej-p "mac_parlet_imp"
+      "(defmacro bad () '(par-let ((x 1) . 2) x))\n(def main () (bad))\n"
+      nil t "Malformed par-let bindings list" "Malformed par-let bindings list")
+    (both-rej-p "mac_let_jit_imp"
+      "(defmacro bad () (let ((d (if-match (record (:a x)) (map ':a 1) x 0))) (list 'let (cons (list 'x d) 2) 'x)))\n(def main () (bad))\n"
+      nil t "Malformed let bindings list" "Malformed let bindings list")
+    ;; 3. Macro-emitted improper if-some/when-some bindings, extra else arms, and improper record patterns
+    (both-rej-p "mac_ifsome_imp"
+      "(defmacro bad () '(if-some ((x 1) . 2) x 0))\n(def main () (bad))\n"
+      nil t "improper argument list" "if-some: expected")
+    (both-rej-p "mac_whensome_imp"
+      "(defmacro bad () '(when-some ((x 1) . 2) x))\n(def main () (bad))\n"
+      nil t "improper argument list" "when-some: expected")
+    (both-rej-p "mac_ifsome_bnd3"
+      "(defmacro bad () '(if-some (x 1 2) x 0))\n(def main () (bad))\n"
+      nil t "if-some: expected" "if-some: expected")
+    (both-rej-p "mac_ifsome_extra"
+      "(defmacro bad () '(if-some (x 1) x 0 99))\n(def main () (bad))\n"
+      nil t "at most 1 else expression" "at most 1 else expression")
+    (both-rej-p "mac_ifmatch_extra"
+      "(defmacro bad () '(if-match x 1 x 0 99))\n(def main () (bad))\n"
+      nil t "if-match: expected" "if-match: expected")
+    (both-rej-p "mac_rec_imp"
+      "(defmacro bad () '(match (map ':a 1) ((record (:a 1) . 2) 1) (_ 0)))\n(def main () (bad))\n"
+      nil t "Match error:" "match: invalid pattern list")
+    (both-rej-p "mac_ifmatch_rec_imp"
+      "(defmacro bad () '(if-match (record (:a 1) . 2) (map ':a 1) 1 0))\n(def main () (bad))\n"
+      nil t "improper argument list" "match: invalid pattern list")))

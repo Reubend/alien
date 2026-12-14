@@ -1,0 +1,10 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Macro-emitted improper `let` binding lists must produce a clean syntax diagnostic rather than crashing with Expected pair.
+
+;; Emits a `let` form with an improper dotted binding list.
+(defmacro bad-let ()
+  '(let ((x 1) . 2) x))
+
+;; Triggers expansion of `bad-let`.
+(def main ()
+  (bad-let))

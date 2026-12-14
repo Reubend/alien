@@ -1,0 +1,54 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Empty `(impl ...)` declarations for unary, module, supertrait-diamond, and parameterized traits
+;; whose methods all provide default bodies must compile and execute identically across AOT and alien-eval.
+
+(trait (TA a)
+  (def fa ((x a)) -> i64
+    1))
+
+(trait (TB a) :super (TA a)
+  (def fb ((x a)) -> i64
+    (+ (fa x) 10)))
+
+(trait (TC a) :super (TA a)
+  (def fc ((x a)) -> i64
+    (+ (fa x) 100)))
+
+(trait (TD a) :super ((TB a) (TC a))
+  (def fd ((x a)) -> i64
+    (+ (fb x) (fc x))))
+
+(struct BoxVal ((v i64)))
+
+(impl (TA BoxVal)
+  ;; Overrides TA/fa for BoxVal.
+  (def fa ((x BoxVal)) -> i64
+    (boxval-v x)))
+
+(impl (TB BoxVal))
+
+(impl (TC BoxVal))
+
+(impl (TD BoxVal))
+
+(module tm_def
+  (export Foo f)
+  (trait (Foo a)
+    (def f ((x a)) -> i64
+      42)))
+
+(import tm_def)
+
+(impl (tm_def/Foo i64))
+
+(trait (Tag a)
+  (def tag-of ((x a)) -> str
+    "ok"))
+
+(impl (Tag i64))
+
+(impl ((a Tag)) (Tag (list a)))
+
+;; Exercises empty all-default impls across diamond supertraits, module traits, and parameterized impls.
+(def main () -> (list any)
+  (list (fd (make-boxval 5)) (tm_def/f 1) (tag-of (list 1 2))))
