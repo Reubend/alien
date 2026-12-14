@@ -1347,7 +1347,30 @@
          (chk "ckpt-read-chunk mid-to-eof slice & done=true" (and (equal (list-bytes r-mid 0) "_CKPT") (list-bool r-mid 2)))
          (chk "ckpt-read-chunk partial slice & done=false" (and (equal (list-bytes r-part 0) "HELLO") (not (list-bool r-part 2)))))))
 
-;; Run all Wave 2A pure step & FFI-slot test groups; returns 0 iff all pass, else failing group 1..16.
+;; Build n column patches cycling over columns 0..ncols-1 for patch-row-vals O(C+P) regression.
+(def- mk-col-patches ((i i64) (n i64) (ncols i64) (acc (!vec pr/Mv))) -> (vec pr/Mv)
+  (if (fx>= i n)
+    (let ((done acc)) done)
+    (mk-col-patches (fx+ i 1) n ncols
+                    (vec-set acc i (pr/MvList (vec (pr/MvInt (fxmod i ncols)) (pr/MvInt (fx+ i 1))))))))
+
+;; Verify patch-row-vals applies many patches across a 256-column row in place and rejects OOB indices cleanly.
+(def- test-patch-row-vals-linear () -> bool
+  (let* ((vs (vec-make 256 (dbt/DbInt 0)))
+         (ps (mk-col-patches 0 2048 256 (vec-make 2048 (pr/MvNull))))
+         (ok-r (match (loc/patch-row-vals vs ps 0 2048)
+                 ((res/Ok out)
+                  (and (fx= (vec-len out) 256)
+                       (equal (vec-ref out 0) (dbt/DbInt 1793))
+                       (equal (vec-ref out 255) (dbt/DbInt 2048))))
+                 ((res/Err _) nil)))
+         (bad-r (match (loc/patch-row-vals vs (vec (pr/MvList (vec (pr/MvInt 256) (pr/MvInt 1)))) 0 1)
+                  ((res/Err c) (fx= c (sc/STATUS-BAD-REQUEST)))
+                  ((res/Ok _) nil))))
+    (and (chk "patch-row-vals 256-col x 2048 patches matches last-write-wins" ok-r)
+         (chk "patch-row-vals rejects OOB column index" bad-r))))
+
+;; Run all Wave 2A pure step & FFI-slot test groups; returns 0 iff all pass, else failing group 1..17.
 (def main () -> i64
   (cond
     ((not (test-ffi-slot)) 1)
@@ -1366,4 +1389,5 @@
     ((not (test-write-ok-crc-edge-lengths)) 14)
     ((not (test-sync-heap-clamp-accounting)) 15)
     ((not (test-ckpt-read-chunk-i61-wrap)) 16)
+    ((not (test-patch-row-vals-linear)) 17)
     (t 0)))

@@ -499,22 +499,34 @@
   ;; Shared Write Overlay Helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Apply column patches [[col-idx, mv-val], ...] to an existing DbRow values vector.
-  (def patch-row-vals ((vs (vec dbt/DbVal)) (patches (vec pr/Mv)) (i i64) (n i64))
+  ;; Copy immutable DbVal vector src[i..n) into a fresh affine !vec for O(1) in-place patching (tail-rec).
+  (def- copy-dbvals-mut ((src (vec dbt/DbVal)) (i i64) (n i64) (dst (!vec dbt/DbVal))) -> (!vec dbt/DbVal)
+    (if (fx>= i n) dst (copy-dbvals-mut src (fx+ i 1) n (vec-set dst i (vec-ref src i)))))
+
+  ;; Mutate affine DbVal vector vs in place across column patches[i..n) in O(n) total time and 1 allocation.
+  (def- patch-row-vals-mut ((vs (!vec dbt/DbVal)) (ncols i64) (patches (vec pr/Mv)) (i i64) (n i64))
       -> (res/Result (vec dbt/DbVal) i64)
     (if (fx>= i n)
-      (res/Ok vs)
+      (let ((done vs)) (res/Ok done))
       (match (vec-ref patches i)
         ((pr/MvList pr0)
          (if (not (fx= (vec-len pr0) 2))
            (res/Err (sc/STATUS-BAD-REQUEST))
            (let ((ci (sc/mv-as-int (vec-ref pr0 0))))
-             (if (or (null ci) (fx< ci 0) (fx>= ci (vec-len vs)))
+             (if (or (null ci) (fx< ci 0) (fx>= ci ncols))
                (res/Err (sc/STATUS-BAD-REQUEST))
                (match (sc/mv-to-dbval (vec-ref pr0 1))
                  ((res/Err e) (res/Err e))
-                 ((res/Ok dv) (patch-row-vals (vec-set vs ci dv) patches (fx+ i 1) n)))))))
+                 ((res/Ok dv) (patch-row-vals-mut (vec-set vs ci dv) ncols patches (fx+ i 1) n)))))))
         (_ (res/Err (sc/STATUS-BAD-REQUEST))))))
+
+  ;; Apply column patches [[col-idx, mv-val], ...] to an existing DbRow values vector in O(C + P).
+  (def patch-row-vals ((vs (vec dbt/DbVal)) (patches (vec pr/Mv)) (i i64) (n i64))
+      -> (res/Result (vec dbt/DbVal) i64)
+    (if (fx>= i n)
+      (res/Ok vs)
+      (let ((nc (vec-len vs)))
+        (patch-row-vals-mut (copy-dbvals-mut vs 0 nc (vec-make nc (dbt/DbNull))) nc patches i n))))
 
   ;; Lookup current visible row across in-batch overlay falling back to O(1)/O(log N) staged-head-snap with vcache.
   (def lookup-staged-row-vcache ((eng en/Engine) (ov (map i64 (map i64 (? dbt/DbRow)))) (tid i64) (pk i64)

@@ -393,6 +393,53 @@
          bad-real1 bad-real2 bad-real3 bad-neg0-lim bad-utf8-lit
          ambig-sel ambig-whr ambig-gb ambig-ord nan-ok neg0-ok)))
 
+;; Repeat token `tok` separated by `sep` `n` times into sb (tail-rec).
+(def- repeat-sql-tok ((tok str) (sep str) (n i64) (first bool) (sb !strbuf)) -> str
+  (if (fx<= n 0)
+    (strbuf-to-str sb)
+    (let (((s1 !strbuf) (if first sb (strbuf-push-str! sb sep))))
+      (repeat-sql-tok tok sep (fx- n 1) nil (strbuf-push-str! s1 tok)))))
+
+;; Build n SqlAggCount(-1) specs for linear-time aggregate folding regression.
+(def- mk-count-aggs ((n i64) (acc (list sm/SqlAggKind))) -> (list sm/SqlAggKind)
+  (if (fx<= n 0) acc (mk-count-aggs (fx- n 1) (cons (sm/SqlAggCount -1) acc))))
+
+;; Build n identical 2-column rows for aggregate folding regression.
+(def- mk-agg-rows ((n i64) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+  (if (fx<= n 0) acc (mk-agg-rows (fx- n 1) (cons (vec (dbt/DbInt 1) (dbt/DbInt 2)) acc))))
+
+;; Group 5: Fail-closed SQL DoS caps (query bytes, projections, GROUP BY, WHERE), non-finite SUM, and O(R*A) aggs.
+(def- g5-sql-dos-and-finite () -> bool
+  (let* ((e0 (mk-seeded-engine))
+         (snap (en/engine-pub-snap e0))
+         (q-proj (cat "SELECT " (cat (repeat-sql-tok "id" "," 260 t (strbuf-new 1024)) " FROM users")))
+         (rej-proj (match (sm/sql-exec-snap snap q-proj 1000) ((res/Err e) (fx= (sm/sql-err-code e) 4)) (_ nil)))
+         (q-gb (cat "SELECT id, COUNT(*) FROM users GROUP BY " (repeat-sql-tok "id" "," 260 t (strbuf-new 1024))))
+         (rej-gb (match (sm/sql-exec-snap snap q-gb 1000) ((res/Err e) (fx= (sm/sql-err-code e) 4)) (_ nil)))
+         (q-whr (cat "SELECT id FROM users WHERE " (repeat-sql-tok "id = 1" " AND " 260 t (strbuf-new 4096))))
+         (rej-whr (match (sm/sql-exec-snap snap q-whr 1000) ((res/Err e) (fx= (sm/sql-err-code e) 4)) (_ nil)))
+         (q-big (cat "SELECT id FROM users WHERE region = '"
+                     (cat (repeat-sql-tok "aaaaaaaaaa" "" 6600 t (strbuf-new 66500)) "'")))
+         (rej-big (match (sm/sql-exec-snap snap q-big 1000) ((res/Err e) (fx= (sm/sql-err-code e) 4)) (_ nil)))
+         (t-real (val/make-mobiletable
+                   (dbt/make-tableschema 10 "reals" 1 "id"
+                     (list (dbt/make-coldef "id" 'i64 nil "") (dbt/make-coldef "x" 'f64 nil ""))
+                     nil 'local)
+                   (vec 1 2) (vec (val/col-limit-none) (val/col-limit-none))
+                   (val/SyncLocal) nil 0))
+         (re0 (match (en/eng-create (list t-real) 1 1 2 16777216 0 7 "SALT0001")
+                ((res/Ok cr) (en/createresult-engine cr)) ((res/Err _) (error "re0"))))
+         (re1 (commit-ops re0 (list (cd/OpPut 10 (dbt/make-dbrow 1 (vec (dbt/DbInt 1) (dbt/DbReal 1.0e308))))
+                                    (cd/OpPut 10 (dbt/make-dbrow 2 (vec (dbt/DbInt 2) (dbt/DbReal 1.0e308)))))))
+         (rsnap (en/engine-pub-snap re1))
+         (rej-inf (match (sm/sql-exec-snap rsnap "SELECT SUM(x) FROM reals" 1000)
+                    ((res/Err e) (fx= (sm/sql-err-code e) 5)) (_ nil)))
+         (grs (sm/group-rows-multi (mk-agg-rows 200 nil) (list 0) (mk-count-aggs 100 nil)))
+         (agg-ok (and (fx= (len grs) 1)
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car grs)) 0) (dbt/DbInt 200))
+                      (equal (vec-ref (sm/sqlgrouprow-aggs (car grs)) 99) (dbt/DbInt 200)))))
+    (and rej-proj rej-gb rej-whr rej-big rej-inf agg-ok)))
+
 ;; Run all test groups; return 0 on pass else 1-based failing group index.
 (def main () -> i64
   (cond
@@ -400,4 +447,5 @@
     ((not (g2-sql-join-groupby)) 2)
     ((not (g3-sql-hardening)) 3)
     ((not (g4-sql-join-lit-regress)) 4)
+    ((not (g5-sql-dos-and-finite)) 5)
     (t 0)))

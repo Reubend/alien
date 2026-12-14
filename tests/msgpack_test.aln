@@ -471,6 +471,29 @@
          (fx= (strbuf-len sb1) 0)
          (fx= (strbuf-len sb2) 0))))
 
+;; Builds a depth-d single-element nested MessagePack array holding integer 7.
+(def- mk-nested-arr ((d i64)) -> mp/MpVal
+  (if (fx<= d 0)
+    (val (mp/mp-int 7))
+    (val (mp/mp-array (list (mk-nested-arr (fx- d 1)))))))
+
+;; Builds a list of n ascending MessagePack integers [i..n-1] for deep-wide mp-to-json checks.
+(def- mk-asc-mp-ints ((i i64) (acc (list mp/MpVal))) -> (list mp/MpVal)
+  (if (fx< i 0) acc (mk-asc-mp-ints (fx- i 1) (cons (val (mp/mp-int i)) acc))))
+
+;; Regression: deep (depth > 16) wide array mp-to-json must stay O(N) (no immutable vec-set quadratic copies) and preserve order.
+(def- deep-wide-to-json-regression? () -> bool
+  (let* ((n 10000)
+         (arr (val (mp/mp-array (cons (mk-nested-arr 17) (mk-asc-mp-ints (fx- n 1) nil))))))
+    (match (mp/mp-to-json arr)
+      ((res/Err _) nil)
+      ((res/Ok jv)
+       (and (vecp jv)
+            (fx= (vec-len jv) (fx+ n 1))
+            (equal (vec-ref jv 1) 0)
+            (equal (vec-ref jv 5000) 4999)
+            (equal (vec-ref jv n) (fx- n 1)))))))
+
 ;; Returns the success marker only after every pure conformance section passes.
 (def main () -> str
   (cond
@@ -490,4 +513,5 @@
     ((not (wide-flat-o1-stack?)) "FAIL wide-flat O(1)-stack Wasm32 parity")
     ((not (tape-regressions?)) "FAIL >=256B tape regressions")
     ((not (ext-tape-wrap-regression?)) "FAIL ext tape 61-bit wraparound regression")
+    ((not (deep-wide-to-json-regression?)) "FAIL deep-wide mp-to-json O(N) regression")
     (t "ALL_TESTS_PASSED")))
