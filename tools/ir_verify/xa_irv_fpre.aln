@@ -639,7 +639,7 @@
       (and (fx= map-sel 3) (or (fx= op 56) (fx= op 57)))
       (and (fx= map-sel 1)
            (or (fx= op 251) (fx= op 219) (fx= op 244) (fx= op 108) (fx= op 115) (fx= op 112)
-               (fx= op 212) (fx= op 239) (fx= op 235) (fx= op 116) (fx= op 111) (fx= op 127)))))
+               (fx= op 212) (fx= op 239) (fx= op 235) (fx= op 116) (fx= op 100) (fx= op 102) (fx= op 111) (fx= op 127)))))
 
 ;; Decode a 2-byte (`C5`) or 3-byte (`C4`) VEX instruction starting at `p`.
 (def- xav-fp-dec-vex ((s str) (p0 i64) (p i64) (end i64) (pc i64)) -> vec
