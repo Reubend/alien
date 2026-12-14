@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 181 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2691,47 +2691,100 @@ def xav_fx_guard_edge(imap: XaiInstVec, s: int, e: int, l2b: XaiStrIntMap, fall_
             else:
                 return (-1, 0)
 
+# Exact x86-64 condition-code inversion for zero-extended `setcc` + `jcc` zero-guard refinement, or `""` if unknown.
+# local
+def xav_cc_neg(cc: str) -> str:
+    match cc:
+        case "e":
+            return "ne"
+        case "ne":
+            return "e"
+        case "g":
+            return "le"
+        case "le":
+            return "g"
+        case "ge":
+            return "l"
+        case "l":
+            return "ge"
+        case "a":
+            return "be"
+        case "be":
+            return "a"
+        case "ae":
+            return "b"
+        case "b":
+            return "ae"
+        case "s":
+            return "ns"
+        case "ns":
+            return "s"
+        case "o":
+            return "no"
+        case "no":
+            return "o"
+        case _:
+            return ""
+
+# Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
+# local
+def xav_zero_guard_skip_xmm(imap: XaiInstVec, s: int, k: int) -> int:
+    if (k < s):
+        return k
+    else:
+        __xar_case_k = head(al_at(imap, k))
+        if al_equal(__xar_case_k, 94) or al_equal(__xar_case_k, 95) or al_equal(__xar_case_k, 96) or al_equal(__xar_case_k, 97) or al_equal(__xar_case_k, 98) or al_equal(__xar_case_k, 152) or al_equal(__xar_case_k, 168) or al_equal(__xar_case_k, 180):
+            return xav_zero_guard_skip_xmm(imap, s, al_wrap((k - 1)))
+        else:
+            return k
+
 # Zero-equality guard shape ending at the jcc `i0` of a block starting at `s`: `(values r pol copies-p)` with the
 # guarded register `r` (-1 for no shape), the jcc polarity `pol` of its ZF=1-like edge ("e": the jcc target, "ne": the
 # fallthrough) and whether registers proven equal to `r` share the proof. `(28 r r)` and `(10 r imm)` prove r == 0 or
-# r == imm on ZF=1; `(31 r imm)` (`and r, imm`, always REX.W) leaves the written r == 0 on ZF=1, but that says nothing
-# about the value r held before, so its copies do not share the proof (`copies-p` nil); `(140 cc r) (141 r)` (setcc
-# and its zero extension, no flag write between them and the jcc) leave r = 0 exactly where cc is false: the
-# fallthrough of a jcc on cc itself, or the target of one on its e/ne negation.
+# r == imm on ZF=1; 64-bit `(31 r imm)` (`and r, imm`) and `(25|26|27 r s)` (`or/and/xor r, s`) leave the written
+# r == 0 on ZF=1 without constraining prior copies (`copies-p` nil); `(140 cc r) (141 r)` (setcc + movzx, with optional
+# pure flag-preserving XMM ops before the jcc) leave r == 0 where cc is false (fallthrough of cc, target of neg(cc)).
 # local
 def xav_zero_guard_shape(imap: XaiInstVec, s: int, i0: int) -> tuple[int, str, bool]:
-    cc0 = nth(1, al_at(imap, i0))
-    ins1 = al_at(imap, al_wrap((i0 - 1)))
-    op1 = head(ins1)
-    if (al_num_eq(op1, 28) and numberp(nth(1, ins1)) and al_equal(nth(1, ins1), nth(2, ins1))):
-        return (nth(1, ins1), cc0, True)
-    elif (al_num_eq(op1, 10) and
-        numberp(nth(1, ins1)) and
-        numberp(nth(2, ins1)) and
-        (not f64p(nth(2, ins1))) and
-        al_truthy(xav_i32_ok_p(nth(2, ins1))) and
-        al_num_eq((nth(2, ins1) & 7), 0)):
-        return (nth(1, ins1), cc0, True)
-    elif (al_num_eq(op1, 31) and
-        numberp(nth(1, ins1)) and
-        numberp(nth(2, ins1)) and
-        (not f64p(nth(2, ins1))) and
-        al_truthy(xav_i32_ok_p(nth(2, ins1)))):
-        return (nth(1, ins1), cc0, None)
-    elif (al_num_eq(op1, 141) and numberp(nth(1, ins1)) and (al_wrap((i0 - 2)) >= s)):
-        ins2 = al_at(imap, al_wrap((i0 - 2)))
-        r = nth(1, ins1)
-        if (not (al_num_eq(head(ins2), 140) and stringp(nth(1, ins2)) and al_equal(nth(2, ins2), r))):
-            return (-1, "", None)
-        elif al_equal(cc0, nth(1, ins2)):
-            return (r, "ne", None)
-        elif ((al_equal(cc0, "e") and al_equal(nth(1, ins2), "ne")) or
-            (al_equal(cc0, "ne") and al_equal(nth(1, ins2), "e"))):
-            return (r, "e", None)
+    k = xav_zero_guard_skip_xmm(imap, s, al_wrap((i0 - 1)))
+    if (k < s):
+        return (-1, "", None)
+    else:
+        cc0 = nth(1, al_at(imap, i0))
+        ins1 = al_at(imap, k)
+        op1 = head(ins1)
+        if (al_num_eq(op1, 28) and numberp(nth(1, ins1)) and al_equal(nth(1, ins1), nth(2, ins1))):
+            return (nth(1, ins1), cc0, True)
+        elif (al_num_eq(op1, 10) and
+            numberp(nth(1, ins1)) and
+            numberp(nth(2, ins1)) and
+            (not f64p(nth(2, ins1))) and
+            al_truthy(xav_i32_ok_p(nth(2, ins1))) and
+            al_num_eq((nth(2, ins1) & 7), 0)):
+            return (nth(1, ins1), cc0, True)
+        elif (al_num_eq(op1, 31) and
+            numberp(nth(1, ins1)) and
+            numberp(nth(2, ins1)) and
+            (not f64p(nth(2, ins1))) and
+            al_truthy(xav_i32_ok_p(nth(2, ins1)))):
+            return (nth(1, ins1), cc0, None)
+        elif ((al_num_eq(op1, 25) or al_num_eq(op1, 26) or al_num_eq(op1, 27)) and
+            al_truthy(xav_reg_ok_p(nth(1, ins1))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins1)))):
+            return (nth(1, ins1), cc0, None)
+        elif (al_num_eq(op1, 141) and numberp(nth(1, ins1)) and (al_wrap((k - 1)) >= s)):
+            ins2 = al_at(imap, al_wrap((k - 1)))
+            r = nth(1, ins1)
+            if (not (al_num_eq(head(ins2), 140) and stringp(nth(1, ins2)) and al_equal(nth(2, ins2), r))):
+                return (-1, "", None)
+            elif al_equal(cc0, nth(1, ins2)):
+                return (r, "ne", None)
+            elif al_equal(cc0, xav_cc_neg(nth(1, ins2))):
+                return (r, "e", None)
+            else:
+                return (-1, "", None)
         else:
             return (-1, "", None)
-    else:
-        return (-1, "", None)
 
 # Identify a 64-bit fixnum-constant equality branch ending block `[s, e)` (xav-zero-guard-shape: `(28 r r)` proving
 # `r == 0`, `(10 r imm)` with `(imm & 7) == 0` proving `r == sign_ext(imm32)`, `(31 r imm)` leaving the written

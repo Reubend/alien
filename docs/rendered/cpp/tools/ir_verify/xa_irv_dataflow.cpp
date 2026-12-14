@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 181 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4986,54 +4986,125 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Exact x86-64 condition-code inversion for zero-extended `setcc` + `jcc` zero-guard refinement, or `""` if unknown.
+// local
+[[nodiscard]] std::string xav_cc_neg(std::string cc) {
+  const auto xar_case_k = cc;
+  if (al_equal(xar_case_k, "e")) {
+    return "ne";
+  } else if (al_equal(xar_case_k, "ne")) {
+    return "e";
+  } else if (al_equal(xar_case_k, "g")) {
+    return "le";
+  } else if (al_equal(xar_case_k, "le")) {
+    return "g";
+  } else if (al_equal(xar_case_k, "ge")) {
+    return "l";
+  } else if (al_equal(xar_case_k, "l")) {
+    return "ge";
+  } else if (al_equal(xar_case_k, "a")) {
+    return "be";
+  } else if (al_equal(xar_case_k, "be")) {
+    return "a";
+  } else if (al_equal(xar_case_k, "ae")) {
+    return "b";
+  } else if (al_equal(xar_case_k, "b")) {
+    return "ae";
+  } else if (al_equal(xar_case_k, "s")) {
+    return "ns";
+  } else if (al_equal(xar_case_k, "ns")) {
+    return "s";
+  } else if (al_equal(xar_case_k, "o")) {
+    return "no";
+  } else if (al_equal(xar_case_k, "no")) {
+    return "o";
+  } else {
+    return "";
+  }
+}
+
+/// Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
+// local
+[[nodiscard]] int64_t xav_zero_guard_skip_xmm(XaiInstVec imap, int64_t s, int64_t k) {
+  if (k < s) {
+    return k;
+  } else {
+    const auto xar_case_k = al_head(al_at(imap, k));
+    if (al_is_int(xar_case_k)) {
+      switch (al_int(xar_case_k)) {
+        case int64_t{94}:
+        case int64_t{95}:
+        case int64_t{96}:
+        case int64_t{97}:
+        case int64_t{98}:
+        case int64_t{152}:
+        case int64_t{168}:
+        case int64_t{180}:
+        {
+          return xav_zero_guard_skip_xmm(imap, s, al_fx_sub(k, int64_t{1}));
+        }
+        default: break;
+      }
+    }
+    return k;
+  }
+}
+
 /// Zero-equality guard shape ending at the jcc `i0` of a block starting at `s`: `(values r pol copies-p)` with the
 /// guarded register `r` (-1 for no shape), the jcc polarity `pol` of its ZF=1-like edge ("e": the jcc target, "ne": the
 /// fallthrough) and whether registers proven equal to `r` share the proof. `(28 r r)` and `(10 r imm)` prove r == 0 or
-/// r == imm on ZF=1; `(31 r imm)` (`and r, imm`, always REX.W) leaves the written r == 0 on ZF=1, but that says nothing
-/// about the value r held before, so its copies do not share the proof (`copies-p` nil); `(140 cc r) (141 r)` (setcc
-/// and its zero extension, no flag write between them and the jcc) leave r = 0 exactly where cc is false: the
-/// fallthrough of a jcc on cc itself, or the target of one on its e/ne negation.
+/// r == imm on ZF=1; 64-bit `(31 r imm)` (`and r, imm`) and `(25|26|27 r s)` (`or/and/xor r, s`) leave the written
+/// r == 0 on ZF=1 without constraining prior copies (`copies-p` nil); `(140 cc r) (141 r)` (setcc + movzx, with optional
+/// pure flag-preserving XMM ops before the jcc) leave r == 0 where cc is false (fallthrough of cc, target of neg(cc)).
 // local
 [[nodiscard]] std::tuple<int64_t, std::string, bool> xav_zero_guard_shape(XaiInstVec imap, int64_t s, int64_t i0) {
-  const auto cc0 = al_nth(int64_t{1}, al_at(imap, i0));
-  const auto ins1 = al_at(imap, al_fx_sub(i0, int64_t{1}));
-  const auto op1 = al_head(ins1);
-  if ((op1 == int64_t{28}) &&
-    al_is_int(al_nth(int64_t{1}, ins1)) &&
-    al_equal(al_nth(int64_t{1}, ins1), al_nth(int64_t{2}, ins1))) {
-    return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, true);
-  } else if ((op1 == int64_t{10}) &&
-    al_is_int(al_nth(int64_t{1}, ins1)) &&
-    al_is_int(al_nth(int64_t{2}, ins1)) &&
-    (!(al_is_f64(al_nth(int64_t{2}, ins1)))) &&
-    al_truthy(xav_i32_ok_p(al_nth(int64_t{2}, ins1))) &&
-    ((al_nth(int64_t{2}, ins1) & int64_t{7}) == int64_t{0})) {
-    return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, true);
-  } else if ((op1 == int64_t{31}) &&
-    al_is_int(al_nth(int64_t{1}, ins1)) &&
-    al_is_int(al_nth(int64_t{2}, ins1)) &&
-    (!(al_is_f64(al_nth(int64_t{2}, ins1)))) &&
-    al_truthy(xav_i32_ok_p(al_nth(int64_t{2}, ins1)))) {
-    return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, false);
-  } else if ((op1 == int64_t{141}) &&
-    al_is_int(al_nth(int64_t{1}, ins1)) &&
-    (al_fx_sub(i0, int64_t{2}) >= s)) {
-    const auto ins2 = al_at(imap, al_fx_sub(i0, int64_t{2}));
-    const auto r = al_nth(int64_t{1}, ins1);
-    if (!((al_head(ins2) == int64_t{140}) &&
-      al_is_str(al_nth(int64_t{1}, ins2)) &&
-      al_equal(al_nth(int64_t{2}, ins2), r))) {
-      return std::make_tuple(int64_t{-1}, "", false);
-    } else if (al_equal(cc0, al_nth(int64_t{1}, ins2))) {
-      return std::make_tuple(r, "ne", false);
-    } else if ((al_equal(cc0, "e") && al_equal(al_nth(int64_t{1}, ins2), "ne")) ||
-      (al_equal(cc0, "ne") && al_equal(al_nth(int64_t{1}, ins2), "e"))) {
-      return std::make_tuple(r, "e", false);
+  const auto k = xav_zero_guard_skip_xmm(imap, s, al_fx_sub(i0, int64_t{1}));
+  if (k < s) {
+    return std::make_tuple(int64_t{-1}, "", false);
+  } else {
+    const auto cc0 = al_nth(int64_t{1}, al_at(imap, i0));
+    const auto ins1 = al_at(imap, k);
+    const auto op1 = al_head(ins1);
+    if ((op1 == int64_t{28}) &&
+      al_is_int(al_nth(int64_t{1}, ins1)) &&
+      al_equal(al_nth(int64_t{1}, ins1), al_nth(int64_t{2}, ins1))) {
+      return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, true);
+    } else if ((op1 == int64_t{10}) &&
+      al_is_int(al_nth(int64_t{1}, ins1)) &&
+      al_is_int(al_nth(int64_t{2}, ins1)) &&
+      (!(al_is_f64(al_nth(int64_t{2}, ins1)))) &&
+      al_truthy(xav_i32_ok_p(al_nth(int64_t{2}, ins1))) &&
+      ((al_nth(int64_t{2}, ins1) & int64_t{7}) == int64_t{0})) {
+      return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, true);
+    } else if ((op1 == int64_t{31}) &&
+      al_is_int(al_nth(int64_t{1}, ins1)) &&
+      al_is_int(al_nth(int64_t{2}, ins1)) &&
+      (!(al_is_f64(al_nth(int64_t{2}, ins1)))) &&
+      al_truthy(xav_i32_ok_p(al_nth(int64_t{2}, ins1)))) {
+      return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, false);
+    } else if (((op1 == int64_t{25}) || (op1 == int64_t{26}) || (op1 == int64_t{27})) &&
+      al_truthy(xav_reg_ok_p(al_nth(int64_t{1}, ins1))) &&
+      al_truthy(xav_reg_ok_p(al_nth(int64_t{2}, ins1)))) {
+      return std::make_tuple(al_nth(int64_t{1}, ins1), cc0, false);
+    } else if ((op1 == int64_t{141}) &&
+      al_is_int(al_nth(int64_t{1}, ins1)) &&
+      (al_fx_sub(k, int64_t{1}) >= s)) {
+      const auto ins2 = al_at(imap, al_fx_sub(k, int64_t{1}));
+      const auto r = al_nth(int64_t{1}, ins1);
+      if (!((al_head(ins2) == int64_t{140}) &&
+        al_is_str(al_nth(int64_t{1}, ins2)) &&
+        al_equal(al_nth(int64_t{2}, ins2), r))) {
+        return std::make_tuple(int64_t{-1}, "", false);
+      } else if (al_equal(cc0, al_nth(int64_t{1}, ins2))) {
+        return std::make_tuple(r, "ne", false);
+      } else if (al_equal(cc0, xav_cc_neg(al_nth(int64_t{1}, ins2)))) {
+        return std::make_tuple(r, "e", false);
+      } else {
+        return std::make_tuple(int64_t{-1}, "", false);
+      }
     } else {
       return std::make_tuple(int64_t{-1}, "", false);
     }
-  } else {
-    return std::make_tuple(int64_t{-1}, "", false);
   }
 }
 

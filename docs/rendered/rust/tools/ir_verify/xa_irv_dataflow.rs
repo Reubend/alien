@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 181 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3228,47 +3228,124 @@ pub fn xav_fx_guard_edge(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, fa
     }
 }
 
+/// Exact x86-64 condition-code inversion for zero-extended `setcc` + `jcc` zero-guard refinement, or `""` if unknown.
+// local
+fn xav_cc_neg(cc: String) -> String {
+    match cc {
+        "e" => {
+            "ne"
+        }
+        "ne" => {
+            "e"
+        }
+        "g" => {
+            "le"
+        }
+        "le" => {
+            "g"
+        }
+        "ge" => {
+            "l"
+        }
+        "l" => {
+            "ge"
+        }
+        "a" => {
+            "be"
+        }
+        "be" => {
+            "a"
+        }
+        "ae" => {
+            "b"
+        }
+        "b" => {
+            "ae"
+        }
+        "s" => {
+            "ns"
+        }
+        "ns" => {
+            "s"
+        }
+        "o" => {
+            "no"
+        }
+        "no" => {
+            "o"
+        }
+        _ => {
+            ""
+        }
+    }
+}
+
+/// Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
+// local
+fn xav_zero_guard_skip_xmm(imap: XaiInstVec, s: i64, k: i64) -> i64 {
+    if (k < s) {
+        k
+    } else {
+        match head(al_at(imap, k)) {
+            94 | 95 | 96 | 97 | 98 | 152 | 168 | 180 => {
+                xav_zero_guard_skip_xmm(imap, s, al_wrap((k - 1)))
+            }
+            _ => {
+                k
+            }
+        }
+    }
+}
+
 /// Zero-equality guard shape ending at the jcc `i0` of a block starting at `s`: `(values r pol copies-p)` with the
 /// guarded register `r` (-1 for no shape), the jcc polarity `pol` of its ZF=1-like edge ("e": the jcc target, "ne": the
 /// fallthrough) and whether registers proven equal to `r` share the proof. `(28 r r)` and `(10 r imm)` prove r == 0 or
-/// r == imm on ZF=1; `(31 r imm)` (`and r, imm`, always REX.W) leaves the written r == 0 on ZF=1, but that says nothing
-/// about the value r held before, so its copies do not share the proof (`copies-p` nil); `(140 cc r) (141 r)` (setcc
-/// and its zero extension, no flag write between them and the jcc) leave r = 0 exactly where cc is false: the
-/// fallthrough of a jcc on cc itself, or the target of one on its e/ne negation.
+/// r == imm on ZF=1; 64-bit `(31 r imm)` (`and r, imm`) and `(25|26|27 r s)` (`or/and/xor r, s`) leave the written
+/// r == 0 on ZF=1 without constraining prior copies (`copies-p` nil); `(140 cc r) (141 r)` (setcc + movzx, with optional
+/// pure flag-preserving XMM ops before the jcc) leave r == 0 where cc is false (fallthrough of cc, target of neg(cc)).
 // local
 fn xav_zero_guard_shape(imap: XaiInstVec, s: i64, i0: i64) -> (i64, String, bool) {
-    let cc0 = nth(1, al_at(imap, i0));
-    let ins1 = al_at(imap, al_wrap((i0 - 1)));
-    let op1 = head(ins1);
-    if ((op1 == 28) && numberp(nth(1, ins1)) && (nth(1, ins1) == nth(2, ins1))) {
-        (nth(1, ins1), cc0, true)
-    } else if ((op1 == 10) &&
-        numberp(nth(1, ins1)) &&
-        numberp(nth(2, ins1)) &&
-        (!(f64p(nth(2, ins1)))) &&
-        al_truthy(&(xav_i32_ok_p(nth(2, ins1)))) &&
-        ((nth(2, ins1) & 7) == 0)) {
-        (nth(1, ins1), cc0, true)
-    } else if ((op1 == 31) &&
-        numberp(nth(1, ins1)) &&
-        numberp(nth(2, ins1)) &&
-        (!(f64p(nth(2, ins1)))) &&
-        al_truthy(&(xav_i32_ok_p(nth(2, ins1))))) {
-        (nth(1, ins1), cc0, None)
-    } else if ((op1 == 141) && numberp(nth(1, ins1)) && (al_wrap((i0 - 2)) >= s)) {
-        let ins2 = al_at(imap, al_wrap((i0 - 2)));
-        let r = nth(1, ins1);
-        if (!((head(ins2) == 140) && stringp(nth(1, ins2)) && (nth(2, ins2) == r))) {
-            (-1, "", None)
-        } else if (cc0 == nth(1, ins2)) {
-            (r, "ne", None)
-        } else if (((cc0 == "e") && (nth(1, ins2) == "ne")) || ((cc0 == "ne") && (nth(1, ins2) == "e"))) {
-            (r, "e", None)
+    let k = xav_zero_guard_skip_xmm(imap, s, al_wrap((i0 - 1)));
+    if (k < s) {
+        (-1, "", None)
+    } else {
+        let cc0 = nth(1, al_at(imap, i0));
+        let ins1 = al_at(imap, k);
+        let op1 = head(ins1);
+        if ((op1 == 28) && numberp(nth(1, ins1)) && (nth(1, ins1) == nth(2, ins1))) {
+            (nth(1, ins1), cc0, true)
+        } else if ((op1 == 10) &&
+            numberp(nth(1, ins1)) &&
+            numberp(nth(2, ins1)) &&
+            (!(f64p(nth(2, ins1)))) &&
+            al_truthy(&(xav_i32_ok_p(nth(2, ins1)))) &&
+            ((nth(2, ins1) & 7) == 0)) {
+            (nth(1, ins1), cc0, true)
+        } else if ((op1 == 31) &&
+            numberp(nth(1, ins1)) &&
+            numberp(nth(2, ins1)) &&
+            (!(f64p(nth(2, ins1)))) &&
+            al_truthy(&(xav_i32_ok_p(nth(2, ins1))))) {
+            (nth(1, ins1), cc0, None)
+        } else if (((op1 == 25) || (op1 == 26) || (op1 == 27)) &&
+            al_truthy(&(xav_reg_ok_p(nth(1, ins1)))) &&
+            al_truthy(&(xav_reg_ok_p(nth(2, ins1))))) {
+            (nth(1, ins1), cc0, None)
+        } else if ((op1 == 141) && numberp(nth(1, ins1)) && (al_wrap((k - 1)) >= s)) {
+            let ins2 = al_at(imap, al_wrap((k - 1)));
+            let r = nth(1, ins1);
+            if (!((head(ins2) == 140) && stringp(nth(1, ins2)) && (nth(2, ins2) == r))) {
+                (-1, "", None)
+            } else if (cc0 == nth(1, ins2)) {
+                (r, "ne", None)
+            } else if (cc0 == xav_cc_neg(nth(1, ins2))) {
+                (r, "e", None)
+            } else {
+                (-1, "", None)
+            }
         } else {
             (-1, "", None)
         }
-    } else {
-        (-1, "", None)
     }
 }
 

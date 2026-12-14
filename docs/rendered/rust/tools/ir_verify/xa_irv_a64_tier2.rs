@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 197 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4230,10 +4230,30 @@ fn xav_t2_set_inter(ks: Val, a: Val, b: Val, acc: Val) -> Val {
     }
 }
 
+/// Update must-defined GPR bitmask `defs` across x86-64 direct call `(9 tgt)` using `cand`, `mvmin`, and `(rax-only . cca-set)`.
+// local
+fn xav_t2_x64_call_defs(tgt: Val, defs: i64, cand: Val, mvmin: Val, rt_p: Val) -> i64 {
+    if (tgt == "rt_x64_wr_slow") {
+        (defs & 63487)
+    } else if (stringp(tgt) && head(rt_p).contains_key(tgt)) {
+        (defs | 1)
+    } else if (stringp(tgt) && tail(rt_p).contains_key(tgt)) {
+        ((defs & 65465) | 1)
+    } else if (stringp(tgt) && al_truthy(&(xav_str_ends_with_p(tgt, "$f64")))) {
+        (defs & 61480)
+    } else {
+        let ntgt = (if stringp(tgt) { xav_norm_callee_fn(tgt) } else { None });
+        let c1 = (if (stringp(ntgt) && cand.contains_key(ntgt)) { cand.get(ntgt) } else { 1 });
+        let c2 = (if (stringp(ntgt) && mvmin.contains_key(ntgt)) { mvmin.get(ntgt) } else { 1 });
+        let cnv = (if (c1 > c2) { c1 } else { c2 });
+        ((defs & 61480) | xav_t2_x64_ret_mask(cnv))
+    }
+}
+
 /// Step must-defined GPR bitmask `defs` and must-written `[rbp+disp]` frame-slot set `slots` through x86-64 basic
 /// block `[i, end)` under candidate `raw-mv` map `cand` and already-verified `mvmin`. Returns `(values ok out-defs out-slots)`.
 // local
-fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots: Val, cand: Val, mvmin: Val) -> (bool, i64, HashMap<Val, Val>) {
+fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots: Val, cand: Val, mvmin: Val, rt_p: Val) -> (bool, i64, HashMap<Val, Val>) {
     if (i >= end) {
         (true, defs, slots)
     } else {
@@ -4241,19 +4261,30 @@ fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots:
         let op = (if pairp(ins) { head(ins) } else { -1 });
         if (op == 21) {
             if ((defs & need) == need) {
-                xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, slots, cand, mvmin)
+                xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, slots, cand, mvmin, rt_p)
             } else {
                 (None, defs, slots)
             }
         } else if (op == 9) {
             let tgt = (if (pairp(tail(ins)) && stringp(nth(1, ins))) { nth(1, ins) } else { None });
-            let c1 = (if (stringp(tgt) && cand.contains_key(tgt)) { cand.get(tgt) } else { 1 });
-            let c2 = (if (stringp(tgt) && mvmin.contains_key(tgt)) { mvmin.get(tgt) } else { 1 });
-            let cnv = (if (c1 > c2) { c1 } else { c2 });
-            let d1 = ((defs & 61480) | xav_t2_x64_ret_mask(cnv));
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin)
+            let d1 = xav_t2_x64_call_defs(tgt, defs, cand, mvmin, rt_p);
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin, rt_p)
         } else if (op == 59) {
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, ((defs & 61480) | 1), slots, cand, mvmin)
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, ((defs & 61480) | 1), slots, cand, mvmin, rt_p)
+        } else if ((op == 141) &&
+            (xav_list_len(ins) >= 2) &&
+            al_truthy(&(fixnump(nth(1, ins)))) &&
+            (i > 0) &&
+            al_truthy(&({
+                let prev = al_vec_ref(imap, al_wrap((i - 1)));
+                (
+                    pairp(prev) &&
+                    ((head(prev) == 140) && ((xav_list_len(prev) >= 3) && (nth(2, prev) == nth(1, ins))))
+                )
+            }))) {
+            let dst = nth(1, ins);
+            let d1 = (defs | al_wrap((1 << (dst & 63))));
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, (if (dst == 5) { HashMap::new() } else { slots }), cand, mvmin, rt_p)
         } else if ((op == 76) &&
             (xav_list_len(ins) >= 4) &&
             (nth(1, ins) == "le") &&
@@ -4266,7 +4297,7 @@ fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots:
             let mv_k = (if (dst == 2) { 1 } else { (if (dst == 1) { 2 } else { (if (dst == 8) { 3 } else { -1 }) }) });
             let mv_cmov = ((mv_k > 0) && ((prev == vec![10, 11, mv_k]) && (!((defs & al_wrap((1 << (src & 63)))) == 0))));
             let d1 = (if al_truthy(&(mv_cmov)) { (defs | al_wrap((1 << (dst & 63)))) } else { defs });
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin)
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin, rt_p)
         } else if ((op == 3) &&
             (xav_list_len(ins) >= 4) &&
             (nth(1, ins) == 5) &&
@@ -4277,12 +4308,12 @@ fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots:
             let known = ((defs | 12304) & 65535);
             let src_ok = (!((known & al_wrap((1 << (src & 63)))) == 0));
             let s1 = (if al_truthy(&(src_ok)) { map_put(slots, disp, true) } else { map_del(slots, disp) });
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, s1, cand, mvmin)
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, s1, cand, mvmin, rt_p)
         } else if ((op == 142) &&
             (xav_list_len(ins) >= 4) &&
             (nth(1, ins) == 5) &&
             al_truthy(&(fixnump(nth(2, ins))))) {
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, map_put(slots, nth(2, ins), true), cand, mvmin)
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, map_put(slots, nth(2, ins), true), cand, mvmin, rt_p)
         } else if ((op == 2) &&
             (xav_list_len(ins) >= 4) &&
             al_truthy(&(fixnump(nth(1, ins)))) &&
@@ -4292,7 +4323,7 @@ fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots:
             let disp = nth(3, ins);
             let bit = al_wrap((1 << (dst & 63)));
             let d1 = (if slots.contains_key(disp) { (defs | bit) } else { (defs & (bit ^ 65535)) });
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, (if (dst == 5) { HashMap::new() } else { slots }), cand, mvmin)
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, (if (dst == 5) { HashMap::new() } else { slots }), cand, mvmin, rt_p)
         } else {
             let (rm, wm, _xr, _xw) = xav_amir_rw_masks(ins);
             let full_w = (!((op == 76) || (op == 140) || (op == 78) || (op == 139) || (op == 53)));
@@ -4302,7 +4333,7 @@ fn xav_t2_cfg_blk_step(imap: Val, i: i64, end: i64, need: i64, defs: i64, slots:
             let undef_r = (rm16 & (known ^ 65535));
             let d1 = (if (al_truthy(&(full_w)) && (undef_r == 0)) { (defs | wm16) } else { (if (!(undef_r == 0)) { (defs & (wm16 ^ 65535)) } else { defs }) });
             let s1 = (if (!((wm & 32) == 0)) { HashMap::new() } else { slots });
-            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, s1, cand, mvmin)
+            xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, s1, cand, mvmin, rt_p)
         }
     }
 }
@@ -4333,7 +4364,7 @@ fn xav_t2_cfg_meet_succs(succs: Val, out_defs: i64, out_slots: Val, in_m: Val, w
 
 /// Forward must-def CFG worklist checking that every reachable `ret` defines all bits in `need`.
 // local
-fn xav_t2_cfg_wl(wl: Val, in_m: Val, need: i64, nb: i64, bmap: Val, imap: Val, llist: Val, l2b: Val, fn_name: String, has_jtbl: bool, jmap: Val, cand: Val, mvmin: Val, fuel: i64) -> bool {
+fn xav_t2_cfg_wl(wl: Val, in_m: Val, need: i64, nb: i64, bmap: Val, imap: Val, llist: Val, l2b: Val, fn_name: String, has_jtbl: bool, jmap: Val, cand: Val, mvmin: Val, rt_p: Val, fuel: i64) -> bool {
     if wl.is_none() {
         true
     } else if (fuel <= 0) {
@@ -4342,7 +4373,7 @@ fn xav_t2_cfg_wl(wl: Val, in_m: Val, need: i64, nb: i64, bmap: Val, imap: Val, l
         let b = head(wl);
         let br = al_at(bmap, b);
         let st0 = in_m.get(b);
-        let (ok, out_d, out_s) = xav_t2_cfg_blk_step(imap, head(br), tail(br), need, head(st0), tail(st0), cand, mvmin);
+        let (ok, out_d, out_s) = xav_t2_cfg_blk_step(imap, head(br), tail(br), need, head(st0), tail(st0), cand, mvmin, rt_p);
         if (!al_truthy(&(ok))) {
             None
         } else {
@@ -4351,7 +4382,7 @@ fn xav_t2_cfg_wl(wl: Val, in_m: Val, need: i64, nb: i64, bmap: Val, imap: Val, l
                 None
             } else {
                 let (in_m1, wl1) = xav_t2_cfg_meet_succs(succs, out_d, out_s, in_m, tail(wl));
-                xav_t2_cfg_wl(wl1, in_m1, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, al_wrap((fuel - 1)))
+                xav_t2_cfg_wl(wl1, in_m1, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, rt_p, al_wrap((fuel - 1)))
             }
         }
     }
@@ -4377,7 +4408,7 @@ fn xav_t2_seed_x64_addr_blks(imap: Val, i: i64, n: i64, l2b: Val, in_m: Val, wl:
 /// Path-sensitive CFG must-def check for x86-64 MIR entry `fe`: every path to every `ret` must define all `nv` GPR
 /// return registers (`rax`, `rdx`, `rcx`, `r8`). Fails closed on missing `icache`, unresolved CFG edges, or fuel limit.
 // local
-fn xav_t2_x64_ret_paths_ok_p(fn_name: String, fe: Val, nv: i64, entry_m: i64, icache: Val, cand: Val, mvmin: Val) -> bool {
+fn xav_t2_x64_ret_paths_ok_p(fn_name: String, fe: Val, nv: i64, entry_m: i64, icache: Val, cand: Val, mvmin: Val, rt_p: Val) -> bool {
     let idx_res = (if ((!icache.is_none()) && icache.contains_key(fn_name)) { icache.get(fn_name) } else { None });
     if idx_res.is_none() {
         None
@@ -4405,7 +4436,7 @@ fn xav_t2_x64_ret_paths_ok_p(fn_name: String, fe: Val, nv: i64, entry_m: i64, ic
             None
         } else {
             let (in_m0, wl0) = xav_t2_seed_x64_addr_blks(imap, 0, imap.len(), l2b, map_put(HashMap::new(), 0, cons(entry_m, HashMap::new())), vec![0]);
-            xav_t2_cfg_wl(wl0, in_m0, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, al_wrap((64 + al_wrap((nb * 16)))))
+            xav_t2_cfg_wl(wl0, in_m0, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, rt_p, al_wrap((64 + al_wrap((nb * 16)))))
         }
     }
 }
@@ -4438,31 +4469,31 @@ fn xav_t2_seed_mvmin_cands(fents: Val, pos_afns: Val, fmap: Val, cand: Val, meta
 
 /// One greatest-fixpoint pruning pass of candidate `raw-mv` map `cand` via path-sensitive CFG must-def checks.
 // local
-fn xav_t2_mvmin_cfg_pass(meta: Val, cand: Val, mvmin: Val, icache: Val, chg: bool) -> Val {
+fn xav_t2_mvmin_cfg_pass(meta: Val, cand: Val, mvmin: Val, icache: Val, rt_p: Val, chg: bool) -> Val {
     if (!pairp(meta)) {
         (cand, chg)
     } else {
         let m = head(meta);
         let fn_name = nth(0, m);
         if (!cand.contains_key(fn_name)) {
-            xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, chg)
-        } else if al_truthy(&(xav_t2_x64_ret_paths_ok_p(fn_name, nth(3, m), nth(1, m), nth(2, m), icache, cand, mvmin))) {
-            xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, chg)
+            xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, rt_p, chg)
+        } else if al_truthy(&(xav_t2_x64_ret_paths_ok_p(fn_name, nth(3, m), nth(1, m), nth(2, m), icache, cand, mvmin, rt_p))) {
+            xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, rt_p, chg)
         } else {
-            xav_t2_mvmin_cfg_pass(tail(meta), map_del(cand, fn_name), mvmin, icache, true)
+            xav_t2_mvmin_cfg_pass(tail(meta), map_del(cand, fn_name), mvmin, icache, rt_p, true)
         }
     }
 }
 
 /// Iterate path-sensitive CFG must-def pruning to its greatest fixpoint (fails closed to empty map on fuel exhaustion).
 // local
-fn xav_t2_mvmin_cfg_fix(meta: Val, cand: Val, mvmin: Val, icache: Val, steps: i64) -> Val {
+fn xav_t2_mvmin_cfg_fix(meta: Val, cand: Val, mvmin: Val, icache: Val, rt_p: Val, steps: i64) -> Val {
     if (steps <= 0) {
         HashMap::new()
     } else {
-        let (c2, chg) = xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, None);
+        let (c2, chg) = xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, rt_p, None);
         if al_truthy(&(chg)) {
-            xav_t2_mvmin_cfg_fix(meta, c2, mvmin, icache, al_wrap((steps - 1)))
+            xav_t2_mvmin_cfg_fix(meta, c2, mvmin, icache, rt_p, al_wrap((steps - 1)))
         } else {
             c2
         }
@@ -4604,7 +4635,8 @@ pub fn xav_t2_seed_raw_mv_mvmin(fents: Val, lmod: Val, mvmin: Val, icache: Val) 
         if (cand0.len() == 0) {
             mvmin
         } else {
-            let cand1 = xav_t2_mvmin_cfg_fix(meta, cand0, mvmin, icache, al_wrap((2 + cand0.len())));
+            let rt_p = cons(xav_rt_rax_only_set(), xav_rt_cca_preserve_set());
+            let cand1 = xav_t2_mvmin_cfg_fix(meta, cand0, mvmin, icache, rt_p, al_wrap((2 + cand0.len())));
             let m1 = xav_t2_merge_mvmin(map_keys(cand1), cand1, mvmin);
             let fset = xav_t2_fn_name_set(fents, HashMap::new());
             let edges = xav_t2_collect_tail_edges(fents, fset, icache, None);

@@ -2459,10 +2459,17 @@ end, 0, 0};
         end
     end,
     NauxFx = begin
-        CsFx = ((Aux1 bsr 16) band case al_truthy(IsWrs) of
-    true -> Keep;
-    false -> 49160
-end),
+        FxKeep = case al_truthy(IsWrs) of
+            true -> Keep;
+            false -> case ((not al_truthy(IpraCallP)) andalso
+                is_list(Tgt) andalso
+                (maps:is_key(Tgt, xav_rt_tbl(RtTbls, 1, #{})) orelse
+                    maps:is_key(Tgt, xav_rt_tbl(RtTbls, 2, #{})))) of
+                true -> (Keep band 53199);
+                false -> 49160
+            end
+        end,
+        CsFx = ((Aux1 bsr 16) band FxKeep),
         case (al_truthy(xav_rt_fx_ret_p(Tgt)) orelse
             (al_truthy(WritesRax) andalso
                 (not al_truthy(IsF64abiTgt)) andalso

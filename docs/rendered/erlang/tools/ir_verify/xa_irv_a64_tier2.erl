@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 196 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 197 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_t2_find_ev_sec/2, xav_t2_find_section/1, xav_t2_find_air_fn_tag/1, xav_t2_conv_has_p/2, xav_t2_recompute_layout/3, xav_t2_bytes/1, xav_t2_lmod_funcs/1, xav_t2_find_air_fn/2, xav_t2_air_fn_parts/1, xav_t2_check_air_abi_mod/1, xav_t2_scan_air_calls/5, xav_a64_tier2_check/4, xav_t2_seed_raw_mv_mvmin/4, xav_tier2_verify_mod/4, xav_t2_raw_mv_set/2, xav_x64_tier2_verify_mod/3, xav_a64_tier2_verify_mod/3]).
 
@@ -5461,11 +5461,45 @@ xav_t2_set_inter(Ks, A, B, Acc) ->
             )
     end.
 
+%% Update must-defined GPR bitmask `defs` across x86-64 direct call `(9 tgt)` using `cand`, `mvmin`, and `(rax-only . cca-set)`.
+% local
+% -spec xav_t2_x64_call_defs(any(), integer(), any(), any(), any()) -> integer().
+xav_t2_x64_call_defs(Tgt, Defs, Cand, Mvmin, RtP) ->
+    case (Tgt =:= "rt_x64_wr_slow") of
+        true -> (Defs band 63487);
+        false -> case (is_list(Tgt) andalso maps:is_key(Tgt, al_car(RtP))) of
+            true -> (Defs bor 1);
+            false -> case (is_list(Tgt) andalso maps:is_key(Tgt, al_cdr(RtP))) of
+                true -> ((Defs band 65465) bor 1);
+                false -> case (is_list(Tgt) andalso al_truthy(xav_str_ends_with_p(Tgt, "$f64"))) of
+                    true -> (Defs band 61480);
+                    false -> Ntgt = case is_list(Tgt) of
+                        true -> xav_norm_callee_fn(Tgt);
+                        false -> nil
+                    end,
+                    C1 = case (is_list(Ntgt) andalso maps:is_key(Ntgt, Cand)) of
+                        true -> maps:get(Ntgt, Cand, nil);
+                        false -> 1
+                    end,
+                    C2 = case (is_list(Ntgt) andalso maps:is_key(Ntgt, Mvmin)) of
+                        true -> maps:get(Ntgt, Mvmin, nil);
+                        false -> 1
+                    end,
+                    Cnv = case (C1 > C2) of
+                        true -> C1;
+                        false -> C2
+                    end,
+                    ((Defs band 61480) bor xav_t2_x64_ret_mask(Cnv))
+                end
+            end
+        end
+    end.
+
 %% Step must-defined GPR bitmask `defs` and must-written `[rbp+disp]` frame-slot set `slots` through x86-64 basic
 %% block `[i, end)` under candidate `raw-mv` map `cand` and already-verified `mvmin`. Returns `(values ok out-defs out-slots)`.
 % local
-% -spec xav_t2_cfg_blk_step(any(), integer(), integer(), integer(), integer(), any(), any(), any()) -> {boolean(), integer(), map()}.
-xav_t2_cfg_blk_step(Imap, I, End, Need, Defs, Slots, Cand, Mvmin) ->
+% -spec xav_t2_cfg_blk_step(any(), integer(), integer(), integer(), integer(), any(), any(), any(), any()) -> {boolean(), integer(), map()}.
+xav_t2_cfg_blk_step(Imap, I, End, Need, Defs, Slots, Cand, Mvmin, RtP) ->
     case (I >= End) of
         true -> {values, true, Defs, Slots};
         false ->
@@ -5476,7 +5510,7 @@ xav_t2_cfg_blk_step(Imap, I, End, Need, Defs, Slots, Cand, Mvmin) ->
             end,
             case (Op =:= 21) of
                 true -> case ((Defs band Need) =:= Need) of
-                    true -> xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, Defs, Slots, Cand, Mvmin);
+                    true -> xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, Defs, Slots, Cand, Mvmin, RtP);
                     false -> {values, nil, Defs, Slots}
                 end;
                 false -> case (Op =:= 9) of
@@ -5484,20 +5518,8 @@ xav_t2_cfg_blk_step(Imap, I, End, Need, Defs, Slots, Cand, Mvmin) ->
                         true -> al_nth(1, Ins);
                         false -> nil
                     end,
-                    C1 = case (is_list(Tgt) andalso maps:is_key(Tgt, Cand)) of
-                        true -> maps:get(Tgt, Cand, nil);
-                        false -> 1
-                    end,
-                    C2 = case (is_list(Tgt) andalso maps:is_key(Tgt, Mvmin)) of
-                        true -> maps:get(Tgt, Mvmin, nil);
-                        false -> 1
-                    end,
-                    Cnv = case (C1 > C2) of
-                        true -> C1;
-                        false -> C2
-                    end,
-                    D1 = ((Defs band 61480) bor xav_t2_x64_ret_mask(Cnv)),
-                    xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, D1, Slots, Cand, Mvmin);
+                    D1 = xav_t2_x64_call_defs(Tgt, Defs, Cand, Mvmin, RtP),
+                    xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, D1, Slots, Cand, Mvmin, RtP);
                     false -> case (Op =:= 59) of
                         true -> xav_t2_cfg_blk_step(
                             Imap,
@@ -5507,106 +5529,137 @@ xav_t2_cfg_blk_step(Imap, I, End, Need, Defs, Slots, Cand, Mvmin) ->
                             ((Defs band 61480) bor 1),
                             Slots,
                             Cand,
-                            Mvmin
+                            Mvmin,
+                            RtP
                         );
-                        false -> case ((Op =:= 76) andalso
-                            (xav_list_len(Ins) >= 4) andalso
-                            (al_nth(1, Ins) =:= "le") andalso
-                            al_truthy(fixnump(al_nth(2, Ins))) andalso
-                            al_truthy(fixnump(al_nth(3, Ins))) andalso
-                            (I > 0)) of
-                            true -> Dst = al_nth(2, Ins),
-                            Src = al_nth(3, Ins),
-                            Prev = al_at(Imap, al_wrap((I - 1))),
-                            MvK = case (Dst =:= 2) of
-                                true -> 1;
-                                false -> case (Dst =:= 1) of
-                                    true -> 2;
-                                    false -> case (Dst =:= 8) of
-                                        true -> 3;
-                                        false -> -1
-                                    end
-                                end
-                            end,
-                            MvCmov = ((MvK > 0) andalso
-                                (Prev =:= [10, 11, MvK]) andalso
-                                (not ((Defs band al_wrap((1 bsl (Src band 63)))) =:= 0))),
-                            D1_1 = case al_truthy(MvCmov) of
-                                true -> (Defs bor al_wrap((1 bsl (Dst band 63))));
-                                false -> Defs
-                            end,
-                            xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, D1_1, Slots, Cand, Mvmin);
-                            false -> case ((Op =:= 3) andalso
-                                (xav_list_len(Ins) >= 4) andalso
-                                (al_nth(1, Ins) =:= 5) andalso
-                                al_truthy(fixnump(al_nth(2, Ins))) andalso
-                                al_truthy(fixnump(al_nth(3, Ins)))) of
-                                true -> Disp = al_nth(2, Ins),
-                                Src_1 = al_nth(3, Ins),
-                                Known = ((Defs bor 12304) band 65535),
-                                SrcOk = (not ((Known band al_wrap((1 bsl (Src_1 band 63)))) =:= 0)),
-                                S1 = case al_truthy(SrcOk) of
-                                    true -> al_put(Slots, Disp, true);
-                                    false -> maps:remove(Disp, Slots)
+                        false -> case ((Op =:= 141) andalso
+                            (xav_list_len(Ins) >= 2) andalso
+                            al_truthy(fixnump(al_nth(1, Ins))) andalso
+                            (I > 0) andalso
+                            al_truthy(begin
+                                Prev = al_at(Imap, al_wrap((I - 1))),
+                                ((is_list(Prev) andalso Prev =/= []) andalso
+                                    (al_car(Prev) =:= 140) andalso
+                                    (xav_list_len(Prev) >= 3) andalso
+                                    (al_nth(2, Prev) =:= al_nth(1, Ins)))
+                            end)) of
+                            true -> Dst = al_nth(1, Ins),
+                            D1_1 = (Defs bor al_wrap((1 bsl (Dst band 63)))),
+                            xav_t2_cfg_blk_step(
+                                Imap,
+                                al_wrap((I + 1)),
+                                End,
+                                Need,
+                                D1_1,
+                                case (Dst =:= 5) of
+                                    true -> #{};
+                                    false -> Slots
                                 end,
-                                xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, Defs, S1, Cand, Mvmin);
-                                false -> case ((Op =:= 142) andalso
+                                Cand,
+                                Mvmin,
+                                RtP
+                            );
+                            false -> case ((Op =:= 76) andalso
+                                (xav_list_len(Ins) >= 4) andalso
+                                (al_nth(1, Ins) =:= "le") andalso
+                                al_truthy(fixnump(al_nth(2, Ins))) andalso
+                                al_truthy(fixnump(al_nth(3, Ins))) andalso
+                                (I > 0)) of
+                                true -> Dst_1 = al_nth(2, Ins),
+                                Src = al_nth(3, Ins),
+                                Prev_1 = al_at(Imap, al_wrap((I - 1))),
+                                MvK = case (Dst_1 =:= 2) of
+                                    true -> 1;
+                                    false -> case (Dst_1 =:= 1) of
+                                        true -> 2;
+                                        false -> case (Dst_1 =:= 8) of
+                                            true -> 3;
+                                            false -> -1
+                                        end
+                                    end
+                                end,
+                                MvCmov = ((MvK > 0) andalso
+                                    (Prev_1 =:= [10, 11, MvK]) andalso
+                                    (not ((Defs band al_wrap((1 bsl (Src band 63)))) =:= 0))),
+                                D1_2 = case al_truthy(MvCmov) of
+                                    true -> (Defs bor al_wrap((1 bsl (Dst_1 band 63))));
+                                    false -> Defs
+                                end,
+                                xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, D1_2, Slots, Cand, Mvmin, RtP);
+                                false -> case ((Op =:= 3) andalso
                                     (xav_list_len(Ins) >= 4) andalso
                                     (al_nth(1, Ins) =:= 5) andalso
-                                    al_truthy(fixnump(al_nth(2, Ins)))) of
-                                    true -> xav_t2_cfg_blk_step(
-                                        Imap,
-                                        al_wrap((I + 1)),
-                                        End,
-                                        Need,
-                                        Defs,
-                                        al_put(Slots, al_nth(2, Ins), true),
-                                        Cand,
-                                        Mvmin
-                                    );
-                                    false -> case ((Op =:= 2) andalso
+                                    al_truthy(fixnump(al_nth(2, Ins))) andalso
+                                    al_truthy(fixnump(al_nth(3, Ins)))) of
+                                    true -> Disp = al_nth(2, Ins),
+                                    Src_1 = al_nth(3, Ins),
+                                    Known = ((Defs bor 12304) band 65535),
+                                    SrcOk = (not ((Known band al_wrap((1 bsl (Src_1 band 63)))) =:= 0)),
+                                    S1 = case al_truthy(SrcOk) of
+                                        true -> al_put(Slots, Disp, true);
+                                        false -> maps:remove(Disp, Slots)
+                                    end,
+                                    xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, Defs, S1, Cand, Mvmin, RtP);
+                                    false -> case ((Op =:= 142) andalso
                                         (xav_list_len(Ins) >= 4) andalso
-                                        al_truthy(fixnump(al_nth(1, Ins))) andalso
-                                        (al_nth(2, Ins) =:= 5) andalso
-                                        al_truthy(fixnump(al_nth(3, Ins)))) of
-                                        true -> Dst_1 = al_nth(1, Ins),
-                                        Disp_1 = al_nth(3, Ins),
-                                        Bit = al_wrap((1 bsl (Dst_1 band 63))),
-                                        D1_2 = case maps:is_key(Disp_1, Slots) of
-                                            true -> (Defs bor Bit);
-                                            false -> (Defs band (Bit bxor 65535))
-                                        end,
-                                        xav_t2_cfg_blk_step(
+                                        (al_nth(1, Ins) =:= 5) andalso
+                                        al_truthy(fixnump(al_nth(2, Ins)))) of
+                                        true -> xav_t2_cfg_blk_step(
                                             Imap,
                                             al_wrap((I + 1)),
                                             End,
                                             Need,
-                                            D1_2,
-                                            case (Dst_1 =:= 5) of
+                                            Defs,
+                                            al_put(Slots, al_nth(2, Ins), true),
+                                            Cand,
+                                            Mvmin,
+                                            RtP
+                                        );
+                                        false -> case ((Op =:= 2) andalso
+                                            (xav_list_len(Ins) >= 4) andalso
+                                            al_truthy(fixnump(al_nth(1, Ins))) andalso
+                                            (al_nth(2, Ins) =:= 5) andalso
+                                            al_truthy(fixnump(al_nth(3, Ins)))) of
+                                            true -> Dst_2 = al_nth(1, Ins),
+                                            Disp_1 = al_nth(3, Ins),
+                                            Bit = al_wrap((1 bsl (Dst_2 band 63))),
+                                            D1_3 = case maps:is_key(Disp_1, Slots) of
+                                                true -> (Defs bor Bit);
+                                                false -> (Defs band (Bit bxor 65535))
+                                            end,
+                                            xav_t2_cfg_blk_step(
+                                                Imap,
+                                                al_wrap((I + 1)),
+                                                End,
+                                                Need,
+                                                D1_3,
+                                                case (Dst_2 =:= 5) of
+                                                    true -> #{};
+                                                    false -> Slots
+                                                end,
+                                                Cand,
+                                                Mvmin,
+                                                RtP
+                                            );
+                                            false -> {values, Rm, Wm, _Xr, _Xw} = xav_amir_rw_masks(Ins),
+                                            FullW = (not ((Op =:= 76) orelse (Op =:= 140) orelse (Op =:= 78) orelse (Op =:= 139) orelse (Op =:= 53))),
+                                            Rm16 = (Rm band 65535),
+                                            Wm16 = (Wm band 65535),
+                                            Known_1 = ((Defs bor 12304) band 65535),
+                                            UndefR = (Rm16 band (Known_1 bxor 65535)),
+                                            D1_4 = case (al_truthy(FullW) andalso (UndefR =:= 0)) of
+                                                true -> (Defs bor Wm16);
+                                                false -> case (not (UndefR =:= 0)) of
+                                                    true -> (Defs band (Wm16 bxor 65535));
+                                                    false -> Defs
+                                                end
+                                            end,
+                                            S1_1 = case (not ((Wm band 32) =:= 0)) of
                                                 true -> #{};
                                                 false -> Slots
                                             end,
-                                            Cand,
-                                            Mvmin
-                                        );
-                                        false -> {values, Rm, Wm, _Xr, _Xw} = xav_amir_rw_masks(Ins),
-                                        FullW = (not ((Op =:= 76) orelse (Op =:= 140) orelse (Op =:= 78) orelse (Op =:= 139) orelse (Op =:= 53))),
-                                        Rm16 = (Rm band 65535),
-                                        Wm16 = (Wm band 65535),
-                                        Known_1 = ((Defs bor 12304) band 65535),
-                                        UndefR = (Rm16 band (Known_1 bxor 65535)),
-                                        D1_3 = case (al_truthy(FullW) andalso (UndefR =:= 0)) of
-                                            true -> (Defs bor Wm16);
-                                            false -> case (not (UndefR =:= 0)) of
-                                                true -> (Defs band (Wm16 bxor 65535));
-                                                false -> Defs
-                                            end
-                                        end,
-                                        S1_1 = case (not ((Wm band 32) =:= 0)) of
-                                            true -> #{};
-                                            false -> Slots
-                                        end,
-                                        xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, D1_3, S1_1, Cand, Mvmin)
+                                            xav_t2_cfg_blk_step(Imap, al_wrap((I + 1)), End, Need, D1_4, S1_1, Cand, Mvmin, RtP)
+                                        end
                                     end
                                 end
                             end
@@ -5655,8 +5708,8 @@ xav_t2_cfg_meet_succs(Succs, OutDefs, OutSlots, InM, Wl) ->
 
 %% Forward must-def CFG worklist checking that every reachable `ret` defines all bits in `need`.
 % local
-% -spec xav_t2_cfg_wl(any(), any(), integer(), integer(), any(), any(), any(), any(), string(), boolean(), any(), any(), any(), integer()) -> boolean().
-xav_t2_cfg_wl(Wl, InM, Need, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtbl, Jmap, Cand, Mvmin, Fuel) ->
+% -spec xav_t2_cfg_wl(any(), any(), integer(), integer(), any(), any(), any(), any(), string(), boolean(), any(), any(), any(), any(), integer()) -> boolean().
+xav_t2_cfg_wl(Wl, InM, Need, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtbl, Jmap, Cand, Mvmin, RtP, Fuel) ->
     case (Wl =:= nil orelse Wl =:= []) of
         true -> true;
         false -> case (Fuel =< 0) of
@@ -5664,7 +5717,7 @@ xav_t2_cfg_wl(Wl, InM, Need, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtbl, Jmap, 
             false -> B = al_car(Wl),
             Br = al_at(Bmap, B),
             St0 = maps:get(B, InM, nil),
-            {values, Ok, OutD, OutS} = xav_t2_cfg_blk_step(Imap, al_car(Br), al_cdr(Br), Need, al_car(St0), al_cdr(St0), Cand, Mvmin),
+            {values, Ok, OutD, OutS} = xav_t2_cfg_blk_step(Imap, al_car(Br), al_cdr(Br), Need, al_car(St0), al_cdr(St0), Cand, Mvmin, RtP),
             case (not al_truthy(Ok)) of
                 true -> nil;
                 false ->
@@ -5687,6 +5740,7 @@ xav_t2_cfg_wl(Wl, InM, Need, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtbl, Jmap, 
                                 Jmap,
                                 Cand,
                                 Mvmin,
+                                RtP,
                                 al_wrap((Fuel - 1))
                             )
                     end
@@ -5721,8 +5775,8 @@ xav_t2_seed_x64_addr_blks(Imap, I, N, L2b, InM, Wl) ->
 %% Path-sensitive CFG must-def check for x86-64 MIR entry `fe`: every path to every `ret` must define all `nv` GPR
 %% return registers (`rax`, `rdx`, `rcx`, `r8`). Fails closed on missing `icache`, unresolved CFG edges, or fuel limit.
 % local
-% -spec xav_t2_x64_ret_paths_ok_p(string(), any(), integer(), integer(), any(), any(), any()) -> boolean().
-xav_t2_x64_ret_paths_ok_p(FnName, Fe, Nv, EntryM, Icache, Cand, Mvmin) ->
+% -spec xav_t2_x64_ret_paths_ok_p(string(), any(), integer(), integer(), any(), any(), any(), any()) -> boolean().
+xav_t2_x64_ret_paths_ok_p(FnName, Fe, Nv, EntryM, Icache, Cand, Mvmin, RtP) ->
     IdxRes = case ((not (Icache =:= nil orelse Icache =:= [])) andalso maps:is_key(FnName, Icache)) of
         true -> maps:get(FnName, Icache, nil);
         false -> nil
@@ -5764,6 +5818,7 @@ xav_t2_x64_ret_paths_ok_p(FnName, Fe, Nv, EntryM, Icache, Cand, Mvmin) ->
                         Jmap,
                         Cand,
                         Mvmin,
+                        RtP,
                         al_wrap((64 + al_wrap((Nb * 16))))
                     )
             end
@@ -5836,32 +5891,41 @@ xav_t2_seed_mvmin_cands(Fents, PosAfns, Fmap, Cand, Meta) ->
 
 %% One greatest-fixpoint pruning pass of candidate `raw-mv` map `cand` via path-sensitive CFG must-def checks.
 % local
-% -spec xav_t2_mvmin_cfg_pass(any(), any(), any(), any(), boolean()) -> any().
-xav_t2_mvmin_cfg_pass(Meta, Cand, Mvmin, Icache, Chg) ->
+% -spec xav_t2_mvmin_cfg_pass(any(), any(), any(), any(), any(), boolean()) -> any().
+xav_t2_mvmin_cfg_pass(Meta, Cand, Mvmin, Icache, RtP, Chg) ->
     case (not (is_list(Meta) andalso Meta =/= [])) of
         true -> {values, Cand, Chg};
         false ->
             M = al_car(Meta),
             FnName = al_nth(0, M),
             case (not maps:is_key(FnName, Cand)) of
-                true -> xav_t2_mvmin_cfg_pass(al_cdr(Meta), Cand, Mvmin, Icache, Chg);
-                false -> case al_truthy(xav_t2_x64_ret_paths_ok_p(FnName, al_nth(3, M), al_nth(1, M), al_nth(2, M), Icache, Cand, Mvmin)) of
-                    true -> xav_t2_mvmin_cfg_pass(al_cdr(Meta), Cand, Mvmin, Icache, Chg);
-                    false -> xav_t2_mvmin_cfg_pass(al_cdr(Meta), maps:remove(FnName, Cand), Mvmin, Icache, true)
+                true -> xav_t2_mvmin_cfg_pass(al_cdr(Meta), Cand, Mvmin, Icache, RtP, Chg);
+                false -> case al_truthy(xav_t2_x64_ret_paths_ok_p(
+                    FnName,
+                    al_nth(3, M),
+                    al_nth(1, M),
+                    al_nth(2, M),
+                    Icache,
+                    Cand,
+                    Mvmin,
+                    RtP
+                )) of
+                    true -> xav_t2_mvmin_cfg_pass(al_cdr(Meta), Cand, Mvmin, Icache, RtP, Chg);
+                    false -> xav_t2_mvmin_cfg_pass(al_cdr(Meta), maps:remove(FnName, Cand), Mvmin, Icache, RtP, true)
                 end
             end
     end.
 
 %% Iterate path-sensitive CFG must-def pruning to its greatest fixpoint (fails closed to empty map on fuel exhaustion).
 % local
-% -spec xav_t2_mvmin_cfg_fix(any(), any(), any(), any(), integer()) -> any().
-xav_t2_mvmin_cfg_fix(Meta, Cand, Mvmin, Icache, Steps) ->
+% -spec xav_t2_mvmin_cfg_fix(any(), any(), any(), any(), any(), integer()) -> any().
+xav_t2_mvmin_cfg_fix(Meta, Cand, Mvmin, Icache, RtP, Steps) ->
     case (Steps =< 0) of
         true -> #{};
         false ->
-            {values, C2, Chg} = xav_t2_mvmin_cfg_pass(Meta, Cand, Mvmin, Icache, nil),
+            {values, C2, Chg} = xav_t2_mvmin_cfg_pass(Meta, Cand, Mvmin, Icache, RtP, nil),
             case al_truthy(Chg) of
-                true -> xav_t2_mvmin_cfg_fix(Meta, C2, Mvmin, Icache, al_wrap((Steps - 1)));
+                true -> xav_t2_mvmin_cfg_fix(Meta, C2, Mvmin, Icache, RtP, al_wrap((Steps - 1)));
                 false -> C2
             end
     end.
@@ -6064,7 +6128,8 @@ xav_t2_seed_raw_mv_mvmin(Fents, Lmod, Mvmin, Icache) ->
             case (al_len(Cand0) =:= 0) of
                 true -> Mvmin;
                 false ->
-                    Cand1 = xav_t2_mvmin_cfg_fix(Meta, Cand0, Mvmin, Icache, al_wrap((2 + al_len(Cand0)))),
+                    RtP = al_cons(xav_rt_rax_only_set(), xav_rt_cca_preserve_set()),
+                    Cand1 = xav_t2_mvmin_cfg_fix(Meta, Cand0, Mvmin, Icache, RtP, al_wrap((2 + al_len(Cand0)))),
                     M1 = xav_t2_merge_mvmin(maps:keys(Cand1), Cand1, Mvmin),
                     Fset = xav_t2_fn_name_set(Fents, #{}),
                     Edges = xav_t2_collect_tail_edges(Fents, Fset, Icache, nil),

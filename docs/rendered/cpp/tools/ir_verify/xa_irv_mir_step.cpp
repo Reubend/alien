@@ -3015,7 +3015,19 @@ inline std::string al_read_file(const std::string&) { return {}; }
     }
   }();
   const auto naux_fx = [&]() -> AlVal {
-    const auto cs_fx = (al_shr(aux1, int64_t{16}) & al_if(al_truthy(is_wrs), [&]() { return keep; }, [&]() { return int64_t{49160}; }));
+    const auto fx_keep = [&]() -> AlVal {
+      if (al_truthy(is_wrs)) {
+        return keep;
+      } else if ((!al_truthy(ipra_call_p)) &&
+        al_is_str(tgt) &&
+        (al_has(xav_rt_tbl(rt_tbls, int64_t{1}, AlMap{}), tgt) ||
+          al_has(xav_rt_tbl(rt_tbls, int64_t{2}, AlMap{}), tgt))) {
+        return (keep & int64_t{53199});
+      } else {
+        return int64_t{49160};
+      }
+    }();
+    const auto cs_fx = (al_shr(aux1, int64_t{16}) & fx_keep);
     if (al_truthy(xav_rt_fx_ret_p(tgt)) ||
       (al_truthy(writes_rax) &&
         (!al_truthy(is_f64abi_tgt)) &&

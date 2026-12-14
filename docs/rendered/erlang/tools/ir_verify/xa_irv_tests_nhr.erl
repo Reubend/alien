@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 25 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 27 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([]).
 
@@ -3499,7 +3499,326 @@ xav_pol_neg_t2_rmv_cases() ->
         ],
         "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
     ]
-] ++ xav_pol_neg_bsx_fpx_cases()).
+] ++ (xav_pol_neg_bsx_fpx_cases() ++ xav_pol_neg_t2_wrs_zgrd_cases())).
+
+%% Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.
+% local
+% -spec xav_pol_neg_t2_wrs_zgrd_cases() -> list().
+xav_pol_neg_t2_wrs_zgrd_cases() ->
+    [
+        [
+            "t2-neg-x64-raw-mv-wr-slow-clobbers-r11",
+            nil,
+            [
+                'xa-air-mir-dump-v2',
+                "m4b",
+                nil,
+                [
+                    'air-module',
+                    "m",
+                    [
+                        func,
+                        "f_wrs_bad",
+                        [[x, val], [y, val]],
+                        '->',
+                        [val, val],
+                        [attrs, [conv, 'raw-mv']],
+                        [block, entry, nil, [ret, x, y]]
+                    ],
+                    [
+                        func,
+                        "caller",
+                        [[a, val], [b, val]],
+                        '->',
+                        [val],
+                        [
+                            block,
+                            entry,
+                            nil,
+                            [
+                                '=',
+                                [[r0, val], [r1, val]],
+                                [call, [sym, f_wrs_bad], a, b],
+                                [attr, abi, [['raw-mv'], [params, val, val], [rets, val, val]]]
+                            ],
+                            [ret, r1]
+                        ]
+                    ]
+                ],
+                [
+                    [
+                        "xfn_f_wrs_bad",
+                        0,
+                        0,
+                        0,
+                        [
+                            [0, "xfn_f_wrs_bad"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [4, 11, 0],
+                            [1, 10, 7],
+                            [9, "rt_x64_wr_slow"],
+                            [1, 0, 7],
+                            [1, 2, 11],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "f_wrs_bad"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val, val], ['raw-mv']],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ],
+                    [
+                        "xfn_caller",
+                        0,
+                        0,
+                        0,
+                        [
+                            [0, "xfn_caller"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [9, "xfn_f_wrs_bad"],
+                            [1, 0, 2],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "caller"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val], legacy],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ]
+                ]
+            ],
+            "xfn_caller@9: call-clobbered register passed in rax to <return>"
+        ],
+        [
+            "t2-neg-x64-raw-mv-f64-clobbers-rax",
+            nil,
+            [
+                'xa-air-mir-dump-v2',
+                "m4b",
+                nil,
+                [
+                    'air-module',
+                    "m",
+                    [func, "f_dbl$f64", [[x, f64]], '->', [f64], [block, entry, nil, [ret, x]]],
+                    [
+                        func,
+                        "caller",
+                        [[a, val], [b, val]],
+                        '->',
+                        [val],
+                        [
+                            block,
+                            entry,
+                            nil,
+                            [
+                                '=',
+                                [[r0, val], [r1, val]],
+                                [call, [sym, f_rmv_f64], a, b],
+                                [attr, abi, [['raw-mv'], [params, val, val], [rets, val, val]]]
+                            ],
+                            [ret, r1]
+                        ]
+                    ],
+                    [
+                        func,
+                        "f_rmv_f64",
+                        [[x, val], [y, val]],
+                        '->',
+                        [val, val],
+                        [attrs, [conv, 'raw-mv']],
+                        [block, entry, nil, [ret, x, y]]
+                    ]
+                ],
+                [
+                    [
+                        "xfn_f_dbl$f64",
+                        0,
+                        0,
+                        0,
+                        [[0, "xfn_f_dbl$f64"], [168, 0, 0], [21]],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "f_dbl$f64"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, f64], [rets, f64], legacy],
+                                [layout, [0, f64, fp, xmm0]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ],
+                    [
+                        "xfn_caller",
+                        0,
+                        0,
+                        0,
+                        [
+                            [0, "xfn_caller"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [9, "xfn_f_rmv_f64"],
+                            [1, 0, 2],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "caller"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val], legacy],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ],
+                    [
+                        "xfn_f_rmv_f64",
+                        0,
+                        0,
+                        0,
+                        [
+                            [0, "xfn_f_rmv_f64"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [9, "xfn_f_dbl$f64"],
+                            [4, 2, 0],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "f_rmv_f64"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val, val], ['raw-mv']],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ]
+                ]
+            ],
+            "xfn_caller@9: call-clobbered register passed in rax to <return>"
+        ],
+        [
+            "zgrd-neg-and-rr-ucomisd-clobbers-flags",
+            nil,
+            xav_pol_dump(
+                "xfn_zgn1",
+                1,
+                [
+                    [0, "xfn_zgn1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [20, 7],
+                    [4, 2, 1],
+                    [4, 1, 3],
+                    [26, 2, 1],
+                    [91, 0, 1],
+                    [5, "e", 9610],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21],
+                    [0, 9610],
+                    [3, 5, -16, 2],
+                    [4, 7, 16],
+                    [9, "rt_alloc"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "xfn_zgn1@17: R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "zgrd-neg-setg-movzx-jge-wrong-cc",
+            nil,
+            xav_pol_dump(
+                "xfn_zgn2",
+                1,
+                [
+                    [0, "xfn_zgn2"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [20, 7],
+                    [1, 1, 7],
+                    [28, 1, 1],
+                    [140, "g", 1],
+                    [141, 1],
+                    [5, "ge", 9611],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21],
+                    [0, 9611],
+                    [3, 5, -16, 1],
+                    [4, 7, 16],
+                    [9, "rt_alloc"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "xfn_zgn2@17: R1 violation: raw/uninit value live in GC-root slot"
+        ]
+    ].
 
 %% Negative regressions for bsf/bsr+cmove call-clobber hygiene and MIR-level FMA3/F16C (215/216/225/226) guards.
 % local
@@ -4418,7 +4737,342 @@ xav_pol_pos_s1_nhr_fphdr_cases() ->
             ]
         )
     ]
-] ++ xav_pol_pos_bsx_fpx_cases()).
+] ++ (xav_pol_pos_bsx_fpx_cases() ++ xav_pol_pos_t2_wrs_zgrd_cases())).
+
+%% Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
+%% `aux.fx` preservation, and `xav-zero-guard-shape` (`and-rr` + pure XMM `pxor` + full x86-64 `setcc` cc-negation).
+% local
+% -spec xav_pol_pos_t2_wrs_zgrd_cases() -> list().
+xav_pol_pos_t2_wrs_zgrd_cases() ->
+    [
+        [
+            "t2-pos-x64-raw-mv-wr-slow-gc-slot",
+            nil,
+            [
+                'xa-air-mir-dump-v2',
+                "m4b",
+                nil,
+                [
+                    'air-module',
+                    "m",
+                    [
+                        func,
+                        "f_wrs_mv",
+                        [[x, val], [y, val]],
+                        '->',
+                        [val, val, val],
+                        [attrs, [conv, 'raw-mv']],
+                        [block, entry, nil, [ret, x, y, x]]
+                    ],
+                    [
+                        func,
+                        "caller",
+                        [[a, val], [b, val]],
+                        '->',
+                        [val],
+                        [
+                            block,
+                            entry,
+                            nil,
+                            [
+                                '=',
+                                [[r0, val], [r1, val], [r2, val]],
+                                [call, [sym, f_wrs_mv], a, b],
+                                [attr, abi, [['raw-mv'], [params, val, val], [rets, val, val, val]]]
+                            ],
+                            [ret, r2]
+                        ]
+                    ]
+                ],
+                [
+                    [
+                        "xfn_f_wrs_mv",
+                        0,
+                        0,
+                        0,
+                        [
+                            [0, "xfn_f_wrs_mv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [1, 0, 7],
+                            [1, 10, 7],
+                            [9, "rt_x64_wr_slow"],
+                            [28, 10, 10],
+                            [140, "e", 1],
+                            [141, 1],
+                            [34, 1, 3],
+                            [1, 2, 6],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "f_wrs_mv"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val, val, val], ['raw-mv']],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ],
+                    [
+                        "xfn_caller",
+                        3,
+                        48,
+                        0,
+                        [
+                            [0, "xfn_caller"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 3],
+                            [20, 7],
+                            [20, 7],
+                            [20, 7],
+                            [9, "xfn_f_wrs_mv"],
+                            [3, 5, -16, 0],
+                            [3, 5, -24, 2],
+                            [3, 5, -32, 1],
+                            [4, 7, 16],
+                            [9, "rt_alloc"],
+                            [2, 0, 5, -32],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "caller"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val], legacy],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            "t2-pos-x64-raw-mv-rax-only-and-cca",
+            nil,
+            [
+                'xa-air-mir-dump-v2',
+                "m4b",
+                nil,
+                [
+                    'air-module',
+                    "m",
+                    [
+                        func,
+                        "f_rt_mv",
+                        [[x, val], [y, val]],
+                        '->',
+                        [val, val],
+                        [attrs, [conv, 'raw-mv']],
+                        [block, entry, nil, [ret, x, y]]
+                    ],
+                    [
+                        func,
+                        "caller",
+                        [[a, val], [b, val]],
+                        '->',
+                        [val],
+                        [
+                            block,
+                            entry,
+                            nil,
+                            [
+                                '=',
+                                [[r0, val], [r1, val]],
+                                [call, [sym, f_rt_mv], a, b],
+                                [attr, abi, [['raw-mv'], [params, val, val], [rets, val, val]]]
+                            ],
+                            [ret, r1]
+                        ]
+                    ]
+                ],
+                [
+                    [
+                        "xfn_f_rt_mv",
+                        0,
+                        0,
+                        0,
+                        [
+                            [0, "xfn_f_rt_mv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [1, 8, 6],
+                            [9, "rt_b_vec_len"],
+                            [9, "rt_cmp"],
+                            [1, 2, 8],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "f_rt_mv"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val, val], ['raw-mv']],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ],
+                    [
+                        "xfn_caller",
+                        1,
+                        32,
+                        0,
+                        [
+                            [0, "xfn_caller"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [20, 7],
+                            [9, "xfn_f_rt_mv"],
+                            [3, 5, -16, 2],
+                            [4, 7, 16],
+                            [9, "rt_alloc"],
+                            [2, 0, 5, -16],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ],
+                        nil,
+                        [
+                            ev,
+                            1,
+                            ['air-fn', "caller"],
+                            [
+                                'tier2-v1',
+                                [sig, [params, val, val], [rets, val], legacy],
+                                [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                                0,
+                                0,
+                                ['entry-copy', 0, 0],
+                                [calls]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            "wrs-pos-preserves-aux-fx",
+            nil,
+            xav_pol_dump(
+                "xfn_wrsp1",
+                1,
+                [
+                    [0, "xfn_wrsp1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [20, 7],
+                    [4, 8, 16],
+                    [1, 10, 7],
+                    [9, "rt_x64_wr_slow"],
+                    [4, 1, 3],
+                    [37, 8, 1],
+                    [3, 5, -16, 8],
+                    [4, 7, 16],
+                    [9, "rt_alloc"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "zgrd-pos-and-rr-pxor-je",
+            nil,
+            xav_pol_dump(
+                "xfn_zgp1",
+                1,
+                [
+                    [0, "xfn_zgp1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [20, 7],
+                    [4, 2, 1],
+                    [4, 1, 3],
+                    [26, 2, 1],
+                    [168, 2, 2],
+                    [5, "e", 9601],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21],
+                    [0, 9601],
+                    [3, 5, -16, 2],
+                    [4, 7, 16],
+                    [9, "rt_alloc"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "zgrd-pos-setg-movzx-jle",
+            nil,
+            xav_pol_dump(
+                "xfn_zgp2",
+                1,
+                [
+                    [0, "xfn_zgp2"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [20, 7],
+                    [1, 1, 7],
+                    [28, 1, 1],
+                    [140, "g", 1],
+                    [141, 1],
+                    [5, "le", 9602],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21],
+                    [0, 9602],
+                    [3, 5, -16, 1],
+                    [4, 7, 16],
+                    [9, "rt_alloc"],
+                    [4, 0, 7],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ]
+    ].
 
 %% Alien semantics helpers
 

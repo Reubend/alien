@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 197 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5829,10 +5829,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Update must-defined GPR bitmask `defs` across x86-64 direct call `(9 tgt)` using `cand`, `mvmin`, and `(rax-only . cca-set)`.
+// local
+[[nodiscard]] int64_t xav_t2_x64_call_defs(auto tgt, int64_t defs, auto cand, auto mvmin, auto rt_p) {
+  if (al_equal(tgt, "rt_x64_wr_slow")) {
+    return (defs & int64_t{63487});
+  } else if (al_is_str(tgt) && al_has(al_head(rt_p), tgt)) {
+    return (defs | int64_t{1});
+  } else if (al_is_str(tgt) && al_has(al_tail(rt_p), tgt)) {
+    return ((defs & int64_t{65465}) | int64_t{1});
+  } else if (al_is_str(tgt) && al_truthy(xav_str_ends_with_p(tgt, "$f64"))) {
+    return (defs & int64_t{61480});
+  } else {
+    const auto ntgt = al_if(al_is_str(tgt), [&]() { return xav_norm_callee_fn(tgt); }, [&]() { return nullptr; });
+    const auto c1 = al_if((al_is_str(ntgt) && al_has(cand, ntgt)), [&]() { return al_get(cand, ntgt); }, [&]() { return int64_t{1}; });
+    const auto c2 = al_if((al_is_str(ntgt) && al_has(mvmin, ntgt)), [&]() { return al_get(mvmin, ntgt); }, [&]() { return int64_t{1}; });
+    const auto cnv = al_if((c1 > c2), [&]() { return c1; }, [&]() { return c2; });
+    return ((defs & int64_t{61480}) | xav_t2_x64_ret_mask(cnv));
+  }
+}
+
 /// Step must-defined GPR bitmask `defs` and must-written `[rbp+disp]` frame-slot set `slots` through x86-64 basic
 /// block `[i, end)` under candidate `raw-mv` map `cand` and already-verified `mvmin`. Returns `(values ok out-defs out-slots)`.
 // local
-[[nodiscard]] std::tuple<bool, int64_t, AlMap> xav_t2_cfg_blk_step(auto imap, int64_t i, int64_t end, int64_t need, int64_t defs, auto slots, auto cand, auto mvmin) {
+[[nodiscard]] std::tuple<bool, int64_t, AlMap> xav_t2_cfg_blk_step(auto imap, int64_t i, int64_t end, int64_t need, int64_t defs, auto slots, auto cand, auto mvmin, auto rt_p) {
   if (i >= end) {
     return std::make_tuple(true, defs, al_narrow<AlMap>(slots));
   } else {
@@ -5840,17 +5860,34 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return int64_t{-1}; });
     if (al_equal(op, int64_t{21})) {
       if ((defs & need) == need) {
-        return xav_t2_cfg_blk_step(imap, al_fx_add(i, int64_t{1}), end, need, defs, slots, cand, mvmin);
+        return xav_t2_cfg_blk_step(
+          imap,
+          al_fx_add(i, int64_t{1}),
+          end,
+          need,
+          defs,
+          slots,
+          cand,
+          mvmin,
+          rt_p
+        );
       } else {
         return std::make_tuple(false, defs, al_narrow<AlMap>(slots));
       }
     } else if (al_equal(op, int64_t{9})) {
       const auto tgt = al_if((al_is_pair(al_tail(ins)) && al_is_str(al_nth(int64_t{1}, ins))), [&]() { return al_nth(int64_t{1}, ins); }, [&]() { return nullptr; });
-      const auto c1 = al_if((al_is_str(tgt) && al_has(cand, tgt)), [&]() { return al_get(cand, tgt); }, [&]() { return int64_t{1}; });
-      const auto c2 = al_if((al_is_str(tgt) && al_has(mvmin, tgt)), [&]() { return al_get(mvmin, tgt); }, [&]() { return int64_t{1}; });
-      const auto cnv = al_if((c1 > c2), [&]() { return c1; }, [&]() { return c2; });
-      const auto d1 = ((defs & int64_t{61480}) | xav_t2_x64_ret_mask(cnv));
-      return xav_t2_cfg_blk_step(imap, al_fx_add(i, int64_t{1}), end, need, d1, slots, cand, mvmin);
+      const auto d1 = xav_t2_x64_call_defs(tgt, defs, cand, mvmin, rt_p);
+      return xav_t2_cfg_blk_step(
+        imap,
+        al_fx_add(i, int64_t{1}),
+        end,
+        need,
+        d1,
+        slots,
+        cand,
+        mvmin,
+        rt_p
+      );
     } else if (al_equal(op, int64_t{59})) {
       return xav_t2_cfg_blk_step(
         imap,
@@ -5860,7 +5897,32 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ((defs & int64_t{61480}) | int64_t{1}),
         slots,
         cand,
-        mvmin
+        mvmin,
+        rt_p
+      );
+    } else if (al_equal(op, int64_t{141}) &&
+      (xav_list_len(ins) >= int64_t{2}) &&
+      al_truthy(fixnump(al_nth(int64_t{1}, ins))) &&
+      (i > int64_t{0}) &&
+      al_truthy([&]() -> AlVal {
+        const auto prev = al_vec_ref(imap, al_fx_sub(i, int64_t{1}));
+        return (al_is_pair(prev) &&
+          al_equal(al_head(prev), int64_t{140}) &&
+          (xav_list_len(prev) >= int64_t{3}) &&
+          al_equal(al_nth(int64_t{2}, prev), al_nth(int64_t{1}, ins)));
+      }())) {
+      const auto dst = al_nth(int64_t{1}, ins);
+      const auto d1 = (defs | al_shl(int64_t{1}, dst));
+      return xav_t2_cfg_blk_step(
+        imap,
+        al_fx_add(i, int64_t{1}),
+        end,
+        need,
+        d1,
+        al_if((dst == int64_t{5}), [&]() { return AlMap{}; }, [&]() { return slots; }),
+        cand,
+        mvmin,
+        rt_p
       );
     } else if (al_equal(op, int64_t{76}) &&
       (xav_list_len(ins) >= int64_t{4}) &&
@@ -5886,7 +5948,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(prev, al_list(int64_t{10}, int64_t{11}, mv_k)) &&
         (!((defs & al_shl(int64_t{1}, src)) == int64_t{0})));
       const auto d1 = al_if(al_truthy(mv_cmov), [&]() { return (defs | al_shl(int64_t{1}, dst)); }, [&]() { return defs; });
-      return xav_t2_cfg_blk_step(imap, al_fx_add(i, int64_t{1}), end, need, d1, slots, cand, mvmin);
+      return xav_t2_cfg_blk_step(
+        imap,
+        al_fx_add(i, int64_t{1}),
+        end,
+        need,
+        d1,
+        slots,
+        cand,
+        mvmin,
+        rt_p
+      );
     } else if (al_equal(op, int64_t{3}) &&
       (xav_list_len(ins) >= int64_t{4}) &&
       al_equal(al_nth(int64_t{1}, ins), int64_t{5}) &&
@@ -5897,7 +5969,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto known = ((defs | int64_t{12304}) & int64_t{65535});
       const auto src_ok = (!((known & al_shl(int64_t{1}, src)) == int64_t{0}));
       const auto s1 = al_if(al_truthy(src_ok), [&]() { return al_put(slots, disp, true); }, [&]() { return al_del(slots, disp); });
-      return xav_t2_cfg_blk_step(imap, al_fx_add(i, int64_t{1}), end, need, defs, s1, cand, mvmin);
+      return xav_t2_cfg_blk_step(
+        imap,
+        al_fx_add(i, int64_t{1}),
+        end,
+        need,
+        defs,
+        s1,
+        cand,
+        mvmin,
+        rt_p
+      );
     } else if (al_equal(op, int64_t{142}) &&
       (xav_list_len(ins) >= int64_t{4}) &&
       al_equal(al_nth(int64_t{1}, ins), int64_t{5}) &&
@@ -5910,7 +5992,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         defs,
         al_put(slots, al_nth(int64_t{2}, ins), true),
         cand,
-        mvmin
+        mvmin,
+        rt_p
       );
     } else if (al_equal(op, int64_t{2}) &&
       (xav_list_len(ins) >= int64_t{4}) &&
@@ -5929,7 +6012,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         d1,
         al_if((dst == int64_t{5}), [&]() { return AlMap{}; }, [&]() { return slots; }),
         cand,
-        mvmin
+        mvmin,
+        rt_p
       );
     } else {
       const auto [rm, wm, _xr, _xw] = xav_amir_rw_masks(ins);
@@ -5952,7 +6036,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         }
       }();
       const auto s1 = al_if((!((wm & int64_t{32}) == int64_t{0})), [&]() { return AlMap{}; }, [&]() { return slots; });
-      return xav_t2_cfg_blk_step(imap, al_fx_add(i, int64_t{1}), end, need, d1, s1, cand, mvmin);
+      return xav_t2_cfg_blk_step(
+        imap,
+        al_fx_add(i, int64_t{1}),
+        end,
+        need,
+        d1,
+        s1,
+        cand,
+        mvmin,
+        rt_p
+      );
     }
   }
 }
@@ -5995,7 +6089,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Forward must-def CFG worklist checking that every reachable `ret` defines all bits in `need`.
 // local
-[[nodiscard]] bool xav_t2_cfg_wl(auto wl, auto in_m, int64_t need, int64_t nb, auto bmap, auto imap, auto llist, auto l2b, std::string fn_name, bool has_jtbl, auto jmap, auto cand, auto mvmin, int64_t fuel) {
+[[nodiscard]] bool xav_t2_cfg_wl(auto wl, auto in_m, int64_t need, int64_t nb, auto bmap, auto imap, auto llist, auto l2b, std::string fn_name, bool has_jtbl, auto jmap, auto cand, auto mvmin, auto rt_p, int64_t fuel) {
   if (al_is_null(wl)) {
     return true;
   } else if (fuel <= int64_t{0}) {
@@ -6012,7 +6106,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_head(st0),
       al_tail(st0),
       cand,
-      mvmin
+      mvmin,
+      rt_p
     );
     if (!al_truthy(ok)) {
       return false;
@@ -6036,6 +6131,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           jmap,
           cand,
           mvmin,
+          rt_p,
           al_fx_sub(fuel, int64_t{1})
         );
       }
@@ -6070,7 +6166,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Path-sensitive CFG must-def check for x86-64 MIR entry `fe`: every path to every `ret` must define all `nv` GPR
 /// return registers (`rax`, `rdx`, `rcx`, `r8`). Fails closed on missing `icache`, unresolved CFG edges, or fuel limit.
 // local
-[[nodiscard]] bool xav_t2_x64_ret_paths_ok_p(std::string fn_name, auto fe, int64_t nv, int64_t entry_m, auto icache, auto cand, auto mvmin) {
+[[nodiscard]] bool xav_t2_x64_ret_paths_ok_p(std::string fn_name, auto fe, int64_t nv, int64_t entry_m, auto icache, auto cand, auto mvmin, auto rt_p) {
   const auto idx_res = al_if(((!al_is_null(icache)) && al_has(icache, fn_name)), [&]() { return al_get(icache, fn_name); }, [&]() { return nullptr; });
   if (al_is_null(idx_res)) {
     return false;
@@ -6119,6 +6215,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         jmap,
         cand,
         mvmin,
+        rt_p,
         al_fx_add(int64_t{64}, al_fx_mul(nb, int64_t{16}))
       );
     }
@@ -6161,14 +6258,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// One greatest-fixpoint pruning pass of candidate `raw-mv` map `cand` via path-sensitive CFG must-def checks.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal> xav_t2_mvmin_cfg_pass(auto meta, auto cand, auto mvmin, auto icache, bool chg) {
+[[nodiscard]] std::tuple<AlVal, AlVal> xav_t2_mvmin_cfg_pass(auto meta, auto cand, auto mvmin, auto icache, auto rt_p, bool chg) {
   if (!al_is_pair(meta)) {
     return std::make_tuple(cand, chg);
   } else {
     const auto m = al_head(meta);
     const auto fn_name = al_nth(int64_t{0}, m);
     if (!(al_has(cand, fn_name))) {
-      return xav_t2_mvmin_cfg_pass(al_tail(meta), cand, mvmin, icache, chg);
+      return xav_t2_mvmin_cfg_pass(al_tail(meta), cand, mvmin, icache, rt_p, chg);
     } else if (xav_t2_x64_ret_paths_ok_p(
       fn_name,
       al_nth(int64_t{3}, m),
@@ -6176,24 +6273,25 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_nth(int64_t{2}, m),
       icache,
       cand,
-      mvmin
+      mvmin,
+      rt_p
     )) {
-      return xav_t2_mvmin_cfg_pass(al_tail(meta), cand, mvmin, icache, chg);
+      return xav_t2_mvmin_cfg_pass(al_tail(meta), cand, mvmin, icache, rt_p, chg);
     } else {
-      return xav_t2_mvmin_cfg_pass(al_tail(meta), al_del(cand, fn_name), mvmin, icache, true);
+      return xav_t2_mvmin_cfg_pass(al_tail(meta), al_del(cand, fn_name), mvmin, icache, rt_p, true);
     }
   }
 }
 
 /// Iterate path-sensitive CFG must-def pruning to its greatest fixpoint (fails closed to empty map on fuel exhaustion).
 // local
-[[nodiscard]] AlVal xav_t2_mvmin_cfg_fix(auto meta, auto cand, auto mvmin, auto icache, int64_t steps) {
+[[nodiscard]] AlVal xav_t2_mvmin_cfg_fix(auto meta, auto cand, auto mvmin, auto icache, auto rt_p, int64_t steps) {
   if (steps <= int64_t{0}) {
     return AlMap{};
   } else {
-    const auto [c2, chg] = xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, false);
+    const auto [c2, chg] = xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, rt_p, false);
     if (al_truthy(chg)) {
-      return xav_t2_mvmin_cfg_fix(meta, c2, mvmin, icache, al_fx_sub(steps, int64_t{1}));
+      return xav_t2_mvmin_cfg_fix(meta, c2, mvmin, icache, rt_p, al_fx_sub(steps, int64_t{1}));
     } else {
       return c2;
     }
@@ -6405,7 +6503,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (al_len(cand0) == int64_t{0}) {
       return mvmin;
     } else {
-      const auto cand1 = xav_t2_mvmin_cfg_fix(meta, cand0, mvmin, icache, al_fx_add(int64_t{2}, al_len(cand0)));
+      const auto rt_p = al_cons(xav_rt_rax_only_set(), xav_rt_cca_preserve_set());
+      const auto cand1 = xav_t2_mvmin_cfg_fix(
+        meta,
+        cand0,
+        mvmin,
+        icache,
+        rt_p,
+        al_fx_add(int64_t{2}, al_len(cand0))
+      );
       const auto m1 = xav_t2_merge_mvmin(al_map_keys(cand1), cand1, mvmin);
       const auto fset = xav_t2_fn_name_set(fents, AlMap{});
       const auto edges = xav_t2_collect_tail_edges(fents, fset, icache, nullptr);

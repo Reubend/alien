@@ -1815,7 +1815,11 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
     let nam = (if al_truthy(&(is_gc_call)) { (if al_truthy(&(is_alloc_call)) { 4097 } else { 4096 }) } else { (if al_truthy(&(is_wrs)) { (am1 & keep) } else { (if al_truthy(&(r12_nhr_p)) { (am1 & 49160) } else { ((am1 & 53256) | 4096) }) }) });
     let nb1 = (if al_truthy(&(is_gc_call)) { 0 } else { (if al_truthy(&(is_wrs)) { (b1 & keep) } else { (b1 & 53256) }) });
     let naux_fx = {
-        let cs_fx = ((aux1 >> 16) & (if al_truthy(&(is_wrs)) { keep } else { 49160 }));
+        let fx_keep = (if al_truthy(&(is_wrs)) { keep } else { (if ((!al_truthy(&(ipra_call_p))) &&
+            stringp(tgt) &&
+            ((xav_rt_tbl(rt_tbls, 1, HashMap::new())).contains_key(tgt) ||
+                (xav_rt_tbl(rt_tbls, 2, HashMap::new())).contains_key(tgt))) { (keep & 53199) } else { 49160 }) });
+        let cs_fx = ((aux1 >> 16) & fx_keep);
         if (al_truthy(&(xav_rt_fx_ret_p(tgt))) ||
             (al_truthy(&(writes_rax)) &&
                 (!al_truthy(&(is_f64abi_tgt))) &&

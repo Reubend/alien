@@ -1622,20 +1622,25 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
     nam = ((4097 if al_truthy(is_alloc_call) else 4096) if al_truthy(is_gc_call) else ((am1 & keep) if al_truthy(is_wrs) else ((am1 & 49160) if al_truthy(r12_nhr_p) else ((am1 & 53256) | 4096))))
     nb1 = (0 if al_truthy(is_gc_call) else ((b1 & keep) if al_truthy(is_wrs) else (b1 & 53256)))
     naux_fx = (
-        lambda cs_fx:
+        lambda fx_keep:
             (
-                (cs_fx | 1)
-                if (al_truthy(xav_rt_fx_ret_p(tgt)) or
-                    (al_truthy(writes_rax) and
-                        (not al_truthy(is_f64abi_tgt)) and
-                        stringp(tgt) and
-                        al_truthy((
-                            lambda fxm:
-                                (al_bool((not (fxm is None))) and al_bool((xav_norm_callee_fn(tgt) in fxm)))
-                        )(xav_rt_tbl(rt_tbls, 22, None)))))
-                else cs_fx
-            )
-    )(((aux1 >> 16) & (keep if al_truthy(is_wrs) else 49160)))
+                lambda cs_fx:
+                    (
+                        (cs_fx | 1)
+                        if (al_truthy(xav_rt_fx_ret_p(tgt)) or
+                            (al_truthy(writes_rax) and
+                                (not al_truthy(is_f64abi_tgt)) and
+                                stringp(tgt) and
+                                al_truthy((
+                                    lambda fxm:
+                                        (al_bool((not (fxm is None))) and al_bool((xav_norm_callee_fn(tgt) in fxm)))
+                                )(xav_rt_tbl(rt_tbls, 22, None)))))
+                        else cs_fx
+                    )
+            )(((aux1 >> 16) & fx_keep))
+    )((keep if al_truthy(is_wrs) else ((keep & 53199) if ((not al_truthy(ipra_call_p)) and
+            stringp(tgt) and
+            ((tgt in xav_rt_tbl(rt_tbls, 1, {})) or (tgt in xav_rt_tbl(rt_tbls, 2, {})))) else 49160)))
     naux = xav_amir_pack_aux(0, naux_fx, 0)
     nnfx0 = (nfx & keep)
     nnfx = (xav_nfx_put(nnfx0, 0, xav_rt_nonfx_ret_p(tgt)) if al_truthy(writes_rax) else nnfx0)

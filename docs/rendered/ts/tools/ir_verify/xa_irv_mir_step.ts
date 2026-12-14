@@ -1729,7 +1729,10 @@ function xavAmirCallPostSt(ins: readonly unknown[], prevIns: unknown, st: XaiAmi
   const nam = (al_truthy(isGcCall) ? (al_truthy(isAllocCall) ? 4097n : 4096n) : (al_truthy(isWrs) ? (am1 & keep) : (al_truthy(r12NhrP) ? (am1 & 49160n) : ((am1 & 53256n) | 4096n))));
   const nb1 = (al_truthy(isGcCall) ? 0n : (al_truthy(isWrs) ? (b1 & keep) : (b1 & 53256n)));
   const nauxFx = (() => {
-    const csFx = ((aux1 >> 16n) & (al_truthy(isWrs) ? keep : 49160n));
+    const fxKeep = (al_truthy(isWrs) ? keep : (((!al_truthy(ipraCallP)) &&
+      stringp(tgt) &&
+      ((xavRtTbl(rtTbls, 1n, new Map())).has(tgt) || (xavRtTbl(rtTbls, 2n, new Map())).has(tgt))) ? (keep & 53199n) : 49160n));
+    const csFx = ((aux1 >> 16n) & fxKeep);
     if ((al_truthy(xavRtFxRetP(tgt)) ||
       (al_truthy(writesRax) &&
         (!al_truthy(isF64abiTgt)) &&

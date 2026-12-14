@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 197 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4936,10 +4936,30 @@ func xavT2SetInter(ks any, a any, b any, acc any) any {
 	}
 }
 
+// Update must-defined GPR bitmask `defs` across x86-64 direct call `(9 tgt)` using `cand`, `mvmin`, and `(rax-only . cca-set)`.
+// local
+func xavT2X64CallDefs(tgt any, defs int64, cand any, mvmin any, rtP any) int64 {
+	if alEqual(tgt, "rt_x64_wr_slow") {
+		return (defs & 63487)
+	} else if (stringp(tgt) && alHas(alHead(rtP), tgt)) {
+		return (defs | 1)
+	} else if (stringp(tgt) && alHas(alTail(rtP), tgt)) {
+		return ((defs & 65465) | 1)
+	} else if (stringp(tgt) && alTruthy(xavStrEndsWithP(tgt, "$f64"))) {
+		return (defs & 61480)
+	} else {
+		ntgt := func() any { if stringp(tgt) { return xavNormCalleeFn(tgt) }; return nil }()
+		c1 := func() any { if (stringp(ntgt) && alHas(cand, ntgt)) { return alGet(cand, ntgt) }; return 1 }()
+		c2 := func() any { if (stringp(ntgt) && alHas(mvmin, ntgt)) { return alGet(mvmin, ntgt) }; return 1 }()
+		cnv := func() any { if (c1 > c2) { return c1 }; return c2 }()
+		return ((defs & 61480) | xavT2X64RetMask(cnv))
+	}
+}
+
 // Step must-defined GPR bitmask `defs` and must-written `[rbp+disp]` frame-slot set `slots` through x86-64 basic
 // block `[i, end)` under candidate `raw-mv` map `cand` and already-verified `mvmin`. Returns `(values ok out-defs out-slots)`.
 // local
-func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots any, cand any, mvmin any) (bool, int64, map[any]any) {
+func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots any, cand any, mvmin any, rtP any) (bool, int64, map[any]any) {
 	if (i >= end) {
 		return true, defs, slots
 	} else {
@@ -4947,19 +4967,40 @@ func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots
 		op := func() any { if pairp(ins) { return alHead(ins) }; return -1 }()
 		if alEqual(op, 21) {
 			if ((defs & need) == need) {
-				return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, defs, slots, cand, mvmin)
+				return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, defs, slots, cand, mvmin, rtP)
 			} else {
 				return nil, defs, slots
 			}
 		} else if alEqual(op, 9) {
 			tgt := func() any { if (pairp(alTail(ins)) && stringp(nth(1, ins))) { return nth(1, ins) }; return nil }()
-			c1 := func() any { if (stringp(tgt) && alHas(cand, tgt)) { return alGet(cand, tgt) }; return 1 }()
-			c2 := func() any { if (stringp(tgt) && alHas(mvmin, tgt)) { return alGet(mvmin, tgt) }; return 1 }()
-			cnv := func() any { if (c1 > c2) { return c1 }; return c2 }()
-			d1 := ((defs & 61480) | xavT2X64RetMask(cnv))
-			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, d1, slots, cand, mvmin)
+			d1 := xavT2X64CallDefs(tgt, defs, cand, mvmin, rtP)
+			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, d1, slots, cand, mvmin, rtP)
 		} else if alEqual(op, 59) {
-			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, ((defs & 61480) | 1), slots, cand, mvmin)
+			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, ((defs & 61480) | 1), slots, cand, mvmin, rtP)
+		} else if (alEqual(op, 141) &&
+			(xavListLen(ins) >= 2) &&
+			alTruthy(fixnump(nth(1, ins))) &&
+			(i > 0) &&
+			alTruthy(func() any {
+				prev := alVecRef(imap, alWrap((i - 1)))
+				return (pairp(prev) &&
+					alEqual(alHead(prev), 140) &&
+					(xavListLen(prev) >= 3) &&
+					alEqual(nth(2, prev), nth(1, ins)))
+			}())) {
+			dst := nth(1, ins)
+			d1 := (defs | alWrap(alShl(1, dst)))
+			return xavT2CfgBlkStep(
+				imap,
+				alWrap((i + 1)),
+				end,
+				need,
+				d1,
+				func() any { if (dst == 5) { return map[any]any{} }; return slots }(),
+				cand,
+				mvmin,
+				rtP,
+			)
 		} else if (alEqual(op, 76) &&
 			(xavListLen(ins) >= 4) &&
 			alEqual(nth(1, ins), "le") &&
@@ -4982,7 +5023,7 @@ func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots
 			}()
 			mvCmov := ((mvK > 0) && alEqual(prev, []any{10, 11, mvK}) && (!((defs & alWrap(alShl(1, src))) == 0)))
 			d1 := func() any { if alTruthy(mvCmov) { return (defs | alWrap(alShl(1, dst))) }; return defs }()
-			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, d1, slots, cand, mvmin)
+			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, d1, slots, cand, mvmin, rtP)
 		} else if (alEqual(op, 3) &&
 			(xavListLen(ins) >= 4) &&
 			alEqual(nth(1, ins), 5) &&
@@ -4993,7 +5034,7 @@ func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots
 			known := ((defs | 12304) & 65535)
 			srcOk := (!((known & alWrap(alShl(1, src))) == 0))
 			s1 := func() any { if alTruthy(srcOk) { return alPut(slots, disp, true) }; return alDel(slots, disp) }()
-			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, defs, s1, cand, mvmin)
+			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, defs, s1, cand, mvmin, rtP)
 		} else if (alEqual(op, 142) &&
 			(xavListLen(ins) >= 4) &&
 			alEqual(nth(1, ins), 5) &&
@@ -5007,6 +5048,7 @@ func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots
 				alPut(slots, nth(2, ins), true),
 				cand,
 				mvmin,
+				rtP,
 			)
 		} else if (alEqual(op, 2) &&
 			(xavListLen(ins) >= 4) &&
@@ -5026,6 +5068,7 @@ func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots
 				func() any { if (dst == 5) { return map[any]any{} }; return slots }(),
 				cand,
 				mvmin,
+				rtP,
 			)
 		} else {
 			rm, wm, _, _ := xavAmirRwMasks(ins)
@@ -5044,7 +5087,7 @@ func xavT2CfgBlkStep(imap any, i int64, end int64, need int64, defs int64, slots
 				}
 			}()
 			s1 := func() any { if (!((wm & 32) == 0)) { return map[any]any{} }; return slots }()
-			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, d1, s1, cand, mvmin)
+			return xavT2CfgBlkStep(imap, alWrap((i + 1)), end, need, d1, s1, cand, mvmin, rtP)
 		}
 	}
 }
@@ -5087,7 +5130,7 @@ func xavT2CfgMeetSuccs(succs any, outDefs int64, outSlots any, inM any, wl any) 
 
 // Forward must-def CFG worklist checking that every reachable `ret` defines all bits in `need`.
 // local
-func xavT2CfgWl(wl any, inM any, need int64, nb int64, bmap any, imap any, llist any, l2b any, fnName string, hasJtbl bool, jmap any, cand any, mvmin any, fuel int64) bool {
+func xavT2CfgWl(wl any, inM any, need int64, nb int64, bmap any, imap any, llist any, l2b any, fnName string, hasJtbl bool, jmap any, cand any, mvmin any, rtP any, fuel int64) bool {
 	if (wl == nil) {
 		return true
 	} else if (fuel <= 0) {
@@ -5096,7 +5139,7 @@ func xavT2CfgWl(wl any, inM any, need int64, nb int64, bmap any, imap any, llist
 		b := alHead(wl)
 		br := alAt(bmap, b)
 		st0 := alGet(inM, b)
-		ok, outD, outS := xavT2CfgBlkStep(imap, alHead(br), alTail(br), need, alHead(st0), alTail(st0), cand, mvmin)
+		ok, outD, outS := xavT2CfgBlkStep(imap, alHead(br), alTail(br), need, alHead(st0), alTail(st0), cand, mvmin, rtP)
 		if (!alTruthy(ok)) {
 			return nil
 		} else {
@@ -5119,6 +5162,7 @@ func xavT2CfgWl(wl any, inM any, need int64, nb int64, bmap any, imap any, llist
 					jmap,
 					cand,
 					mvmin,
+					rtP,
 					alWrap((fuel - 1)),
 				)
 			}
@@ -5153,7 +5197,7 @@ func xavT2SeedX64AddrBlks(imap any, i int64, n int64, l2b any, inM any, wl any) 
 // Path-sensitive CFG must-def check for x86-64 MIR entry `fe`: every path to every `ret` must define all `nv` GPR
 // return registers (`rax`, `rdx`, `rcx`, `r8`). Fails closed on missing `icache`, unresolved CFG edges, or fuel limit.
 // local
-func xavT2X64RetPathsOkP(fnName string, fe any, nv int64, entryM int64, icache any, cand any, mvmin any) bool {
+func xavT2X64RetPathsOkP(fnName string, fe any, nv int64, entryM int64, icache any, cand any, mvmin any, rtP any) bool {
 	idxRes := func() any { if ((!(icache == nil)) && alHas(icache, fnName)) { return alGet(icache, fnName) }; return nil }()
 	if (idxRes == nil) {
 		return nil
@@ -5202,6 +5246,7 @@ func xavT2X64RetPathsOkP(fnName string, fe any, nv int64, entryM int64, icache a
 				jmap,
 				cand,
 				mvmin,
+				rtP,
 				alWrap((64 + alWrap((nb * 16)))),
 			)
 		}
@@ -5244,31 +5289,31 @@ func xavT2SeedMvminCands(fents any, posAfns any, fmap any, cand any, meta any) (
 
 // One greatest-fixpoint pruning pass of candidate `raw-mv` map `cand` via path-sensitive CFG must-def checks.
 // local
-func xavT2MvminCfgPass(meta any, cand any, mvmin any, icache any, chg bool) (any, any) {
+func xavT2MvminCfgPass(meta any, cand any, mvmin any, icache any, rtP any, chg bool) (any, any) {
 	if (!pairp(meta)) {
 		return cand, chg
 	} else {
 		m := alHead(meta)
 		fnName := nth(0, m)
 		if (!(alHas(cand, fnName))) {
-			return xavT2MvminCfgPass(alTail(meta), cand, mvmin, icache, chg)
-		} else if alTruthy(xavT2X64RetPathsOkP(fnName, nth(3, m), nth(1, m), nth(2, m), icache, cand, mvmin)) {
-			return xavT2MvminCfgPass(alTail(meta), cand, mvmin, icache, chg)
+			return xavT2MvminCfgPass(alTail(meta), cand, mvmin, icache, rtP, chg)
+		} else if alTruthy(xavT2X64RetPathsOkP(fnName, nth(3, m), nth(1, m), nth(2, m), icache, cand, mvmin, rtP)) {
+			return xavT2MvminCfgPass(alTail(meta), cand, mvmin, icache, rtP, chg)
 		} else {
-			return xavT2MvminCfgPass(alTail(meta), alDel(cand, fnName), mvmin, icache, true)
+			return xavT2MvminCfgPass(alTail(meta), alDel(cand, fnName), mvmin, icache, rtP, true)
 		}
 	}
 }
 
 // Iterate path-sensitive CFG must-def pruning to its greatest fixpoint (fails closed to empty map on fuel exhaustion).
 // local
-func xavT2MvminCfgFix(meta any, cand any, mvmin any, icache any, steps int64) any {
+func xavT2MvminCfgFix(meta any, cand any, mvmin any, icache any, rtP any, steps int64) any {
 	if (steps <= 0) {
 		return map[any]any{}
 	} else {
-		c2, chg := xavT2MvminCfgPass(meta, cand, mvmin, icache, nil)
+		c2, chg := xavT2MvminCfgPass(meta, cand, mvmin, icache, rtP, nil)
 		if alTruthy(chg) {
-			return xavT2MvminCfgFix(meta, c2, mvmin, icache, alWrap((steps - 1)))
+			return xavT2MvminCfgFix(meta, c2, mvmin, icache, rtP, alWrap((steps - 1)))
 		} else {
 			return c2
 		}
@@ -5436,7 +5481,8 @@ func xavT2SeedRawMvMvmin(fents any, lmod any, mvmin any, icache any) any {
 		if (alLen(cand0) == 0) {
 			return mvmin
 		} else {
-			cand1 := xavT2MvminCfgFix(meta, cand0, mvmin, icache, alWrap((2 + alLen(cand0))))
+			rtP := alCons(xavRtRaxOnlySet(), xavRtCcaPreserveSet())
+			cand1 := xavT2MvminCfgFix(meta, cand0, mvmin, icache, rtP, alWrap((2 + alLen(cand0))))
 			m1 := xavT2MergeMvmin(mapKeys(cand1), cand1, mvmin)
 			fset := xavT2FnNameSet(fents, map[any]any{})
 			edges := xavT2CollectTailEdges(fents, fset, icache, nil)

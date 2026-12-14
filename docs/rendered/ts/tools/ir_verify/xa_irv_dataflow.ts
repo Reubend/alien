@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 181 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -4138,50 +4138,150 @@ export function xavFxGuardEdge(imap: XaiInstVec, s: bigint, e: bigint, l2b: XaiS
   }
 }
 
+/** Exact x86-64 condition-code inversion for zero-extended `setcc` + `jcc` zero-guard refinement, or `""` if unknown. */
+// local
+function xavCcNeg(cc: string): string {
+  switch (cc) {
+    case "e":
+    {
+      return "ne";
+    }
+    case "ne":
+    {
+      return "e";
+    }
+    case "g":
+    {
+      return "le";
+    }
+    case "le":
+    {
+      return "g";
+    }
+    case "ge":
+    {
+      return "l";
+    }
+    case "l":
+    {
+      return "ge";
+    }
+    case "a":
+    {
+      return "be";
+    }
+    case "be":
+    {
+      return "a";
+    }
+    case "ae":
+    {
+      return "b";
+    }
+    case "b":
+    {
+      return "ae";
+    }
+    case "s":
+    {
+      return "ns";
+    }
+    case "ns":
+    {
+      return "s";
+    }
+    case "o":
+    {
+      return "no";
+    }
+    case "no":
+    {
+      return "o";
+    }
+    default:
+    {
+      return "";
+    }
+  }
+}
+
+/** Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`. */
+// local
+function xavZeroGuardSkipXmm(imap: XaiInstVec, s: bigint, k: bigint): bigint {
+  if ((k < s)) {
+    return k;
+  } else {
+    switch (head(al_at(imap, k))) {
+      case 94n:
+      case 95n:
+      case 96n:
+      case 97n:
+      case 98n:
+      case 152n:
+      case 168n:
+      case 180n:
+      {
+        return xavZeroGuardSkipXmm(imap, s, al_wrap((k - 1n)));
+      }
+      default:
+      {
+        return k;
+      }
+    }
+  }
+}
+
 /**
  * Zero-equality guard shape ending at the jcc `i0` of a block starting at `s`: `(values r pol copies-p)` with the
  * guarded register `r` (-1 for no shape), the jcc polarity `pol` of its ZF=1-like edge ("e": the jcc target, "ne": the
  * fallthrough) and whether registers proven equal to `r` share the proof. `(28 r r)` and `(10 r imm)` prove r == 0 or
- * r == imm on ZF=1; `(31 r imm)` (`and r, imm`, always REX.W) leaves the written r == 0 on ZF=1, but that says nothing
- * about the value r held before, so its copies do not share the proof (`copies-p` nil); `(140 cc r) (141 r)` (setcc
- * and its zero extension, no flag write between them and the jcc) leave r = 0 exactly where cc is false: the
- * fallthrough of a jcc on cc itself, or the target of one on its e/ne negation.
+ * r == imm on ZF=1; 64-bit `(31 r imm)` (`and r, imm`) and `(25|26|27 r s)` (`or/and/xor r, s`) leave the written
+ * r == 0 on ZF=1 without constraining prior copies (`copies-p` nil); `(140 cc r) (141 r)` (setcc + movzx, with optional
+ * pure flag-preserving XMM ops before the jcc) leave r == 0 where cc is false (fallthrough of cc, target of neg(cc)).
  */
 // local
 function xavZeroGuardShape(imap: XaiInstVec, s: bigint, i0: bigint): [bigint, string, boolean] {
-  const cc0 = nth(1n, al_at(imap, i0));
-  const ins1 = al_at(imap, al_wrap((i0 - 1n)));
-  const op1 = head(ins1);
-  if (((op1 === 28n) && numberp(nth(1n, ins1)) && al_equal(nth(1n, ins1), nth(2n, ins1)))) {
-    return [nth(1n, ins1), cc0, true];
-  } else if (((op1 === 10n) &&
-    numberp(nth(1n, ins1)) &&
-    numberp(nth(2n, ins1)) &&
-    (!(f64p(nth(2n, ins1)))) &&
-    al_truthy(xavI32OkP(nth(2n, ins1))) &&
-    ((nth(2n, ins1) & 7n) === 0n))) {
-    return [nth(1n, ins1), cc0, true];
-  } else if (((op1 === 31n) &&
-    numberp(nth(1n, ins1)) &&
-    numberp(nth(2n, ins1)) &&
-    (!(f64p(nth(2n, ins1)))) &&
-    al_truthy(xavI32OkP(nth(2n, ins1))))) {
-    return [nth(1n, ins1), cc0, null];
-  } else if (((op1 === 141n) && numberp(nth(1n, ins1)) && (al_wrap((i0 - 2n)) >= s))) {
-    const ins2 = al_at(imap, al_wrap((i0 - 2n)));
-    const r = nth(1n, ins1);
-    if ((!((head(ins2) === 140n) && stringp(nth(1n, ins2)) && al_equal(nth(2n, ins2), r)))) {
-      return [-1n, "", null];
-    } else if (al_equal(cc0, nth(1n, ins2))) {
-      return [r, "ne", null];
-    } else if (((al_equal(cc0, "e") && al_equal(nth(1n, ins2), "ne")) ||
-      (al_equal(cc0, "ne") && al_equal(nth(1n, ins2), "e")))) {
-      return [r, "e", null];
+  const k = xavZeroGuardSkipXmm(imap, s, al_wrap((i0 - 1n)));
+  if ((k < s)) {
+    return [-1n, "", null];
+  } else {
+    const cc0 = nth(1n, al_at(imap, i0));
+    const ins1 = al_at(imap, k);
+    const op1 = head(ins1);
+    if (((op1 === 28n) && numberp(nth(1n, ins1)) && al_equal(nth(1n, ins1), nth(2n, ins1)))) {
+      return [nth(1n, ins1), cc0, true];
+    } else if (((op1 === 10n) &&
+      numberp(nth(1n, ins1)) &&
+      numberp(nth(2n, ins1)) &&
+      (!(f64p(nth(2n, ins1)))) &&
+      al_truthy(xavI32OkP(nth(2n, ins1))) &&
+      ((nth(2n, ins1) & 7n) === 0n))) {
+      return [nth(1n, ins1), cc0, true];
+    } else if (((op1 === 31n) &&
+      numberp(nth(1n, ins1)) &&
+      numberp(nth(2n, ins1)) &&
+      (!(f64p(nth(2n, ins1)))) &&
+      al_truthy(xavI32OkP(nth(2n, ins1))))) {
+      return [nth(1n, ins1), cc0, null];
+    } else if ((((op1 === 25n) || (op1 === 26n) || (op1 === 27n)) &&
+      al_truthy(xavRegOkP(nth(1n, ins1))) &&
+      al_truthy(xavRegOkP(nth(2n, ins1))))) {
+      return [nth(1n, ins1), cc0, null];
+    } else if (((op1 === 141n) && numberp(nth(1n, ins1)) && (al_wrap((k - 1n)) >= s))) {
+      const ins2 = al_at(imap, al_wrap((k - 1n)));
+      const r = nth(1n, ins1);
+      if ((!((head(ins2) === 140n) && stringp(nth(1n, ins2)) && al_equal(nth(2n, ins2), r)))) {
+        return [-1n, "", null];
+      } else if (al_equal(cc0, nth(1n, ins2))) {
+        return [r, "ne", null];
+      } else if (al_equal(cc0, xavCcNeg(nth(1n, ins2)))) {
+        return [r, "e", null];
+      } else {
+        return [-1n, "", null];
+      }
     } else {
       return [-1n, "", null];
     }
-  } else {
-    return [-1n, "", null];
   }
 }
 

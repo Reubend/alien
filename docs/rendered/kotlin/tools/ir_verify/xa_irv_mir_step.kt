@@ -2071,7 +2071,23 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
         }
     }
     val nauxFx = run {
-        val csFx = (aux1 shr 16L) and (if (isWrs != null) keep else 49160L)
+        val fxKeep = run {
+            when {
+                isWrs != null -> {
+                    keep
+                }
+                (!(ipraCallP != null) &&
+                    stringp(tgt) &&
+                    ((xavRtTbl(rtTbls, 1L, emptyMap())).containsKey(tgt) ||
+                        (xavRtTbl(rtTbls, 2L, emptyMap())).containsKey(tgt))) -> {
+                    keep and 53199L
+                }
+                else -> {
+                    49160L
+                }
+            }
+        }
+        val csFx = (aux1 shr 16L) and fxKeep
         if (xavRtFxRetP(tgt) != null ||
             (writesRax != null &&
                 !(isF64abiTgt != null) &&

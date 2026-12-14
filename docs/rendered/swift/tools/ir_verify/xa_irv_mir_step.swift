@@ -1993,7 +1993,19 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
         }
     }())
     let nauxFx = ({
-        let csFx = (aux1 >> 16) & ((isWrs != nil ? keep : 49160))
+        let fxKeep = ({
+            if isWrs != nil {
+                return keep
+            } else if (!(ipraCallP != nil) &&
+                stringp(tgt) &&
+                (((xavRtTbl(rtTbls, 1, [:])).index(forKey: tgt) != nil) ||
+                    ((xavRtTbl(rtTbls, 2, [:])).index(forKey: tgt) != nil))) {
+                return keep & 53199
+            } else {
+                return 49160
+            }
+        }())
+        let csFx = (aux1 >> 16) & fxKeep
         if (xavRtFxRetP(tgt) != nil ||
             (writesRax != nil &&
                 !(isF64abiTgt != nil) &&

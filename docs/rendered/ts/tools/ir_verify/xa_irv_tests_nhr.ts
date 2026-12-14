@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 25 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 27 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3748,8 +3748,352 @@ function xavPolNegT2RmvCases(): readonly unknown[] {
         "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
       ]
     ],
-    xavPolNegBsxFpxCases()
+    append(xavPolNegBsxFpxCases(), xavPolNegT2WrsZgrdCases())
   );
+}
+
+/** Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds. */
+// local
+function xavPolNegT2WrsZgrdCases(): readonly unknown[] {
+  return [
+    [
+      "t2-neg-x64-raw-mv-wr-slow-clobbers-r11",
+      null,
+      [
+        sym("xa-air-mir-dump-v2"),
+        "m4b",
+        null,
+        [
+          sym("air-module"),
+          "m",
+          [
+            sym("func"),
+            "f_wrs_bad",
+            [[sym("x"), sym("val")], [sym("y"), sym("val")]],
+            sym("->"),
+            [sym("val"), sym("val")],
+            [sym("attrs"), [sym("conv"), sym("raw-mv")]],
+            [sym("block"), sym("entry"), null, [sym("ret"), sym("x"), sym("y")]]
+          ],
+          [
+            sym("func"),
+            "caller",
+            [[sym("a"), sym("val")], [sym("b"), sym("val")]],
+            sym("->"),
+            [sym("val")],
+            [
+              sym("block"),
+              sym("entry"),
+              null,
+              [
+                sym("="),
+                [[sym("r0"), sym("val")], [sym("r1"), sym("val")]],
+                [sym("call"), [sym("sym"), sym("f_wrs_bad")], sym("a"), sym("b")],
+                [
+                  sym("attr"),
+                  sym("abi"),
+                  [[sym("raw-mv")], [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val"), sym("val")]]
+                ]
+              ],
+              [sym("ret"), sym("r1")]
+            ]
+          ]
+        ],
+        [
+          [
+            "xfn_f_wrs_bad",
+            0n,
+            0n,
+            0n,
+            [
+              [0n, "xfn_f_wrs_bad"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [4n, 11n, 0n],
+              [1n, 10n, 7n],
+              [9n, "rt_x64_wr_slow"],
+              [1n, 0n, 7n],
+              [1n, 2n, 11n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "f_wrs_bad"],
+              [
+                sym("tier2-v1"),
+                [
+                  sym("sig"),
+                  [sym("params"), sym("val"), sym("val")],
+                  [sym("rets"), sym("val"), sym("val")],
+                  [sym("raw-mv")]
+                ],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ],
+          [
+            "xfn_caller",
+            0n,
+            0n,
+            0n,
+            [
+              [0n, "xfn_caller"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [9n, "xfn_f_wrs_bad"],
+              [1n, 0n, 2n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "caller"],
+              [
+                sym("tier2-v1"),
+                [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "xfn_caller@9: call-clobbered register passed in rax to <return>"
+    ],
+    [
+      "t2-neg-x64-raw-mv-f64-clobbers-rax",
+      null,
+      [
+        sym("xa-air-mir-dump-v2"),
+        "m4b",
+        null,
+        [
+          sym("air-module"),
+          "m",
+          [
+            sym("func"),
+            "f_dbl$f64",
+            [[sym("x"), sym("f64")]],
+            sym("->"),
+            [sym("f64")],
+            [sym("block"), sym("entry"), null, [sym("ret"), sym("x")]]
+          ],
+          [
+            sym("func"),
+            "caller",
+            [[sym("a"), sym("val")], [sym("b"), sym("val")]],
+            sym("->"),
+            [sym("val")],
+            [
+              sym("block"),
+              sym("entry"),
+              null,
+              [
+                sym("="),
+                [[sym("r0"), sym("val")], [sym("r1"), sym("val")]],
+                [sym("call"), [sym("sym"), sym("f_rmv_f64")], sym("a"), sym("b")],
+                [
+                  sym("attr"),
+                  sym("abi"),
+                  [[sym("raw-mv")], [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val"), sym("val")]]
+                ]
+              ],
+              [sym("ret"), sym("r1")]
+            ]
+          ],
+          [
+            sym("func"),
+            "f_rmv_f64",
+            [[sym("x"), sym("val")], [sym("y"), sym("val")]],
+            sym("->"),
+            [sym("val"), sym("val")],
+            [sym("attrs"), [sym("conv"), sym("raw-mv")]],
+            [sym("block"), sym("entry"), null, [sym("ret"), sym("x"), sym("y")]]
+          ]
+        ],
+        [
+          [
+            "xfn_f_dbl$f64",
+            0n,
+            0n,
+            0n,
+            [[0n, "xfn_f_dbl$f64"], [168n, 0n, 0n], [21n]],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "f_dbl$f64"],
+              [
+                sym("tier2-v1"),
+                [sym("sig"), [sym("params"), sym("f64")], [sym("rets"), sym("f64")], sym("legacy")],
+                [sym("layout"), [0n, sym("f64"), sym("fp"), sym("xmm0")]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ],
+          [
+            "xfn_caller",
+            0n,
+            0n,
+            0n,
+            [
+              [0n, "xfn_caller"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [9n, "xfn_f_rmv_f64"],
+              [1n, 0n, 2n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "caller"],
+              [
+                sym("tier2-v1"),
+                [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ],
+          [
+            "xfn_f_rmv_f64",
+            0n,
+            0n,
+            0n,
+            [
+              [0n, "xfn_f_rmv_f64"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [9n, "xfn_f_dbl$f64"],
+              [4n, 2n, 0n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "f_rmv_f64"],
+              [
+                sym("tier2-v1"),
+                [
+                  sym("sig"),
+                  [sym("params"), sym("val"), sym("val")],
+                  [sym("rets"), sym("val"), sym("val")],
+                  [sym("raw-mv")]
+                ],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "xfn_caller@9: call-clobbered register passed in rax to <return>"
+    ],
+    [
+      "zgrd-neg-and-rr-ucomisd-clobbers-flags",
+      null,
+      xavPolDump(
+        "xfn_zgn1",
+        1n,
+        [
+          [0n, "xfn_zgn1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [4n, 2n, 1n],
+          [4n, 1n, 3n],
+          [26n, 2n, 1n],
+          [91n, 0n, 1n],
+          [5n, "e", 9610n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n],
+          [0n, 9610n],
+          [3n, 5n, -16n, 2n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_zgn1@17: R1 violation: raw/uninit value live in GC-root slot"
+    ],
+    [
+      "zgrd-neg-setg-movzx-jge-wrong-cc",
+      null,
+      xavPolDump(
+        "xfn_zgn2",
+        1n,
+        [
+          [0n, "xfn_zgn2"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [1n, 1n, 7n],
+          [28n, 1n, 1n],
+          [140n, "g", 1n],
+          [141n, 1n],
+          [5n, "ge", 9611n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n],
+          [0n, 9611n],
+          [3n, 5n, -16n, 1n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_zgn2@17: R1 violation: raw/uninit value live in GC-root slot"
+    ]
+  ];
 }
 
 /** Negative regressions for bsf/bsr+cmove call-clobber hygiene and MIR-level FMA3/F16C (215/216/225/226) guards. */
@@ -4687,7 +5031,366 @@ function xavPolPosS1NhrFphdrCases(): readonly unknown[] {
         )
       ]
     ],
-    xavPolPosBsxFpxCases()
+    append(xavPolPosBsxFpxCases(), xavPolPosT2WrsZgrdCases())
   );
+}
+
+/**
+ * Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
+ * `aux.fx` preservation, and `xav-zero-guard-shape` (`and-rr` + pure XMM `pxor` + full x86-64 `setcc` cc-negation).
+ */
+// local
+function xavPolPosT2WrsZgrdCases(): readonly unknown[] {
+  return [
+    [
+      "t2-pos-x64-raw-mv-wr-slow-gc-slot",
+      null,
+      [
+        sym("xa-air-mir-dump-v2"),
+        "m4b",
+        null,
+        [
+          sym("air-module"),
+          "m",
+          [
+            sym("func"),
+            "f_wrs_mv",
+            [[sym("x"), sym("val")], [sym("y"), sym("val")]],
+            sym("->"),
+            [sym("val"), sym("val"), sym("val")],
+            [sym("attrs"), [sym("conv"), sym("raw-mv")]],
+            [sym("block"), sym("entry"), null, [sym("ret"), sym("x"), sym("y"), sym("x")]]
+          ],
+          [
+            sym("func"),
+            "caller",
+            [[sym("a"), sym("val")], [sym("b"), sym("val")]],
+            sym("->"),
+            [sym("val")],
+            [
+              sym("block"),
+              sym("entry"),
+              null,
+              [
+                sym("="),
+                [[sym("r0"), sym("val")], [sym("r1"), sym("val")], [sym("r2"), sym("val")]],
+                [sym("call"), [sym("sym"), sym("f_wrs_mv")], sym("a"), sym("b")],
+                [
+                  sym("attr"),
+                  sym("abi"),
+                  [
+                    [sym("raw-mv")],
+                    [sym("params"), sym("val"), sym("val")],
+                    [sym("rets"), sym("val"), sym("val"), sym("val")]
+                  ]
+                ]
+              ],
+              [sym("ret"), sym("r2")]
+            ]
+          ]
+        ],
+        [
+          [
+            "xfn_f_wrs_mv",
+            0n,
+            0n,
+            0n,
+            [
+              [0n, "xfn_f_wrs_mv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [1n, 0n, 7n],
+              [1n, 10n, 7n],
+              [9n, "rt_x64_wr_slow"],
+              [28n, 10n, 10n],
+              [140n, "e", 1n],
+              [141n, 1n],
+              [34n, 1n, 3n],
+              [1n, 2n, 6n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "f_wrs_mv"],
+              [
+                sym("tier2-v1"),
+                [
+                  sym("sig"),
+                  [sym("params"), sym("val"), sym("val")],
+                  [sym("rets"), sym("val"), sym("val"), sym("val")],
+                  [sym("raw-mv")]
+                ],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ],
+          [
+            "xfn_caller",
+            3n,
+            48n,
+            0n,
+            [
+              [0n, "xfn_caller"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 3n],
+              [20n, 7n],
+              [20n, 7n],
+              [20n, 7n],
+              [9n, "xfn_f_wrs_mv"],
+              [3n, 5n, -16n, 0n],
+              [3n, 5n, -24n, 2n],
+              [3n, 5n, -32n, 1n],
+              [4n, 7n, 16n],
+              [9n, "rt_alloc"],
+              [2n, 0n, 5n, -32n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "caller"],
+              [
+                sym("tier2-v1"),
+                [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "t2-pos-x64-raw-mv-rax-only-and-cca",
+      null,
+      [
+        sym("xa-air-mir-dump-v2"),
+        "m4b",
+        null,
+        [
+          sym("air-module"),
+          "m",
+          [
+            sym("func"),
+            "f_rt_mv",
+            [[sym("x"), sym("val")], [sym("y"), sym("val")]],
+            sym("->"),
+            [sym("val"), sym("val")],
+            [sym("attrs"), [sym("conv"), sym("raw-mv")]],
+            [sym("block"), sym("entry"), null, [sym("ret"), sym("x"), sym("y")]]
+          ],
+          [
+            sym("func"),
+            "caller",
+            [[sym("a"), sym("val")], [sym("b"), sym("val")]],
+            sym("->"),
+            [sym("val")],
+            [
+              sym("block"),
+              sym("entry"),
+              null,
+              [
+                sym("="),
+                [[sym("r0"), sym("val")], [sym("r1"), sym("val")]],
+                [sym("call"), [sym("sym"), sym("f_rt_mv")], sym("a"), sym("b")],
+                [
+                  sym("attr"),
+                  sym("abi"),
+                  [[sym("raw-mv")], [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val"), sym("val")]]
+                ]
+              ],
+              [sym("ret"), sym("r1")]
+            ]
+          ]
+        ],
+        [
+          [
+            "xfn_f_rt_mv",
+            0n,
+            0n,
+            0n,
+            [
+              [0n, "xfn_f_rt_mv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [1n, 8n, 6n],
+              [9n, "rt_b_vec_len"],
+              [9n, "rt_cmp"],
+              [1n, 2n, 8n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "f_rt_mv"],
+              [
+                sym("tier2-v1"),
+                [
+                  sym("sig"),
+                  [sym("params"), sym("val"), sym("val")],
+                  [sym("rets"), sym("val"), sym("val")],
+                  [sym("raw-mv")]
+                ],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ],
+          [
+            "xfn_caller",
+            1n,
+            32n,
+            0n,
+            [
+              [0n, "xfn_caller"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [20n, 7n],
+              [9n, "xfn_f_rt_mv"],
+              [3n, 5n, -16n, 2n],
+              [4n, 7n, 16n],
+              [9n, "rt_alloc"],
+              [2n, 0n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ],
+            null,
+            [
+              sym("ev"),
+              1n,
+              [sym("air-fn"), "caller"],
+              [
+                sym("tier2-v1"),
+                [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+                [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+                0n,
+                0n,
+                [sym("entry-copy"), 0n, 0n],
+                [sym("calls")]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "wrs-pos-preserves-aux-fx",
+      null,
+      xavPolDump(
+        "xfn_wrsp1",
+        1n,
+        [
+          [0n, "xfn_wrsp1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [4n, 8n, 16n],
+          [1n, 10n, 7n],
+          [9n, "rt_x64_wr_slow"],
+          [4n, 1n, 3n],
+          [37n, 8n, 1n],
+          [3n, 5n, -16n, 8n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "zgrd-pos-and-rr-pxor-je",
+      null,
+      xavPolDump(
+        "xfn_zgp1",
+        1n,
+        [
+          [0n, "xfn_zgp1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [4n, 2n, 1n],
+          [4n, 1n, 3n],
+          [26n, 2n, 1n],
+          [168n, 2n, 2n],
+          [5n, "e", 9601n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n],
+          [0n, 9601n],
+          [3n, 5n, -16n, 2n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "zgrd-pos-setg-movzx-jle",
+      null,
+      xavPolDump(
+        "xfn_zgp2",
+        1n,
+        [
+          [0n, "xfn_zgp2"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [1n, 1n, 7n],
+          [28n, 1n, 1n],
+          [140n, "g", 1n],
+          [141n, 1n],
+          [5n, "le", 9602n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n],
+          [0n, 9602n],
+          [3n, 5n, -16n, 1n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ]
+  ];
 }
 

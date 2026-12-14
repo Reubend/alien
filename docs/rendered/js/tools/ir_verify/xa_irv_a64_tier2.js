@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 197 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4576,13 +4576,34 @@ function xavT2SetInter(ks, a, b, acc) {
   }
 }
 
+/** Update must-defined GPR bitmask `defs` across x86-64 direct call `(9 tgt)` using `cand`, `mvmin`, and `(rax-only . cca-set)`. */
+// local
+/** @param {bigint} defs @returns {bigint} */
+function xavT2X64CallDefs(tgt, defs, cand, mvmin, rtP) {
+  if (al_equal(tgt, "rt_x64_wr_slow")) {
+    return (defs & 63487n);
+  } else if ((stringp(tgt) && head(rtP).has(tgt))) {
+    return (defs | 1n);
+  } else if ((stringp(tgt) && tail(rtP).has(tgt))) {
+    return ((defs & 65465n) | 1n);
+  } else if ((stringp(tgt) && al_truthy(xavStrEndsWithP(tgt, "$f64")))) {
+    return (defs & 61480n);
+  } else {
+    const ntgt = (stringp(tgt) ? xavNormCalleeFn(tgt) : null);
+    const c1 = ((stringp(ntgt) && cand.has(ntgt)) ? (cand.get(ntgt) ?? null) : 1n);
+    const c2 = ((stringp(ntgt) && mvmin.has(ntgt)) ? (mvmin.get(ntgt) ?? null) : 1n);
+    const cnv = ((c1 > c2) ? c1 : c2);
+    return ((defs & 61480n) | xavT2X64RetMask(cnv));
+  }
+}
+
 /**
  * Step must-defined GPR bitmask `defs` and must-written `[rbp+disp]` frame-slot set `slots` through x86-64 basic
  * block `[i, end)` under candidate `raw-mv` map `cand` and already-verified `mvmin`. Returns `(values ok out-defs out-slots)`.
  */
 // local
 /** @param {bigint} i @param {bigint} end @param {bigint} need @param {bigint} defs @returns {[boolean, bigint, ReadonlyMap<unknown, unknown>]} */
-function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin) {
+function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin, rtP) {
   if ((i >= end)) {
     return [true, defs, slots];
   } else {
@@ -4590,19 +4611,33 @@ function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin) {
     const op = (pairp(ins) ? head(ins) : -1n);
     if (al_equal(op, 21n)) {
       if (((defs & need) === need)) {
-        return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, defs, slots, cand, mvmin);
+        return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, defs, slots, cand, mvmin, rtP);
       } else {
         return [null, defs, slots];
       }
     } else if (al_equal(op, 9n)) {
       const tgt = ((pairp(tail(ins)) && stringp(nth(1n, ins))) ? nth(1n, ins) : null);
-      const c1 = ((stringp(tgt) && cand.has(tgt)) ? (cand.get(tgt) ?? null) : 1n);
-      const c2 = ((stringp(tgt) && mvmin.has(tgt)) ? (mvmin.get(tgt) ?? null) : 1n);
-      const cnv = ((c1 > c2) ? c1 : c2);
-      const d1 = ((defs & 61480n) | xavT2X64RetMask(cnv));
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, slots, cand, mvmin);
+      const d1 = xavT2X64CallDefs(tgt, defs, cand, mvmin, rtP);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, slots, cand, mvmin, rtP);
     } else if (al_equal(op, 59n)) {
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, ((defs & 61480n) | 1n), slots, cand, mvmin);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, ((defs & 61480n) | 1n), slots, cand, mvmin, rtP);
+    } else if ((al_equal(op, 141n) &&
+      (xavListLen(ins) >= 2n) &&
+      al_truthy(fixnump(nth(1n, ins))) &&
+      (i > 0n) &&
+      al_truthy((() => {
+        const prev = al_vec_ref(imap, al_wrap((i - 1n)));
+        return (
+          pairp(prev) &&
+          (
+            al_equal(head(prev), 140n) &&
+            (al_bool((xavListLen(prev) >= 3n)) && al_equal(nth(2n, prev), nth(1n, ins)))
+          )
+        );
+      })()))) {
+      const dst = nth(1n, ins);
+      const d1 = (defs | al_wrap((1n << (dst & 63n))));
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, ((dst === 5n) ? new Map() : slots), cand, mvmin, rtP);
     } else if ((al_equal(op, 76n) &&
       (xavListLen(ins) >= 4n) &&
       al_equal(nth(1n, ins), "le") &&
@@ -4618,7 +4653,7 @@ function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin) {
         (al_equal(prev, [10n, 11n, mvK]) && al_bool((!((defs & al_wrap((1n << (src & 63n)))) === 0n))))
       );
       const d1 = (al_truthy(mvCmov) ? (defs | al_wrap((1n << (dst & 63n)))) : defs);
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, slots, cand, mvmin);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, slots, cand, mvmin, rtP);
     } else if ((al_equal(op, 3n) &&
       (xavListLen(ins) >= 4n) &&
       al_equal(nth(1n, ins), 5n) &&
@@ -4629,12 +4664,12 @@ function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin) {
       const known = ((defs | 12304n) & 65535n);
       const srcOk = al_bool((!((known & al_wrap((1n << (src & 63n)))) === 0n)));
       const s1 = (al_truthy(srcOk) ? mapPut(slots, disp, true) : mapDel(slots, disp));
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, defs, s1, cand, mvmin);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, defs, s1, cand, mvmin, rtP);
     } else if ((al_equal(op, 142n) &&
       (xavListLen(ins) >= 4n) &&
       al_equal(nth(1n, ins), 5n) &&
       al_truthy(fixnump(nth(2n, ins))))) {
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, defs, mapPut(slots, nth(2n, ins), true), cand, mvmin);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, defs, mapPut(slots, nth(2n, ins), true), cand, mvmin, rtP);
     } else if ((al_equal(op, 2n) &&
       (xavListLen(ins) >= 4n) &&
       al_truthy(fixnump(nth(1n, ins))) &&
@@ -4644,7 +4679,7 @@ function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin) {
       const disp = nth(3n, ins);
       const bit = al_wrap((1n << (dst & 63n)));
       const d1 = (slots.has(disp) ? (defs | bit) : (defs & (bit ^ 65535n)));
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, ((dst === 5n) ? new Map() : slots), cand, mvmin);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, ((dst === 5n) ? new Map() : slots), cand, mvmin, rtP);
     } else {
       const [rm, wm, _xr, _xw] = xavAmirRwMasks(ins);
       const fullW = al_bool((!(al_equal(op, 76n) ||
@@ -4658,7 +4693,7 @@ function xavT2CfgBlkStep(imap, i, end, need, defs, slots, cand, mvmin) {
       const undefR = (rm16 & (known ^ 65535n));
       const d1 = ((al_truthy(fullW) && (undefR === 0n)) ? (defs | wm16) : ((!(undefR === 0n)) ? (defs & (wm16 ^ 65535n)) : defs));
       const s1 = ((!((wm & 32n) === 0n)) ? new Map() : slots);
-      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, s1, cand, mvmin);
+      return xavT2CfgBlkStep(imap, al_wrap((i + 1n)), end, need, d1, s1, cand, mvmin, rtP);
     }
   }
 }
@@ -4691,7 +4726,7 @@ function xavT2CfgMeetSuccs(succs, outDefs, outSlots, inM, wl) {
 /** Forward must-def CFG worklist checking that every reachable `ret` defines all bits in `need`. */
 // local
 /** @param {bigint} need @param {bigint} nb @param {string} fnName @param {boolean} hasJtbl @param {bigint} fuel @returns {boolean} */
-function xavT2CfgWl(wl, inM, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, jmap, cand, mvmin, fuel) {
+function xavT2CfgWl(wl, inM, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, jmap, cand, mvmin, rtP, fuel) {
   if ((wl === null)) {
     return true;
   } else if ((fuel <= 0n)) {
@@ -4700,7 +4735,7 @@ function xavT2CfgWl(wl, inM, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, 
     const b = head(wl);
     const br = al_at(bmap, b);
     const st0 = (inM.get(b) ?? null);
-    const [ok, outD, outS] = xavT2CfgBlkStep(imap, head(br), tail(br), need, head(st0), tail(st0), cand, mvmin);
+    const [ok, outD, outS] = xavT2CfgBlkStep(imap, head(br), tail(br), need, head(st0), tail(st0), cand, mvmin, rtP);
     if ((!al_truthy(ok))) {
       return null;
     } else {
@@ -4709,7 +4744,7 @@ function xavT2CfgWl(wl, inM, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, 
         return null;
       } else {
         const [inM1, wl1] = xavT2CfgMeetSuccs(succs, outD, outS, inM, tail(wl));
-        return xavT2CfgWl(wl1, inM1, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, jmap, cand, mvmin, al_wrap((fuel - 1n)));
+        return xavT2CfgWl(wl1, inM1, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, jmap, cand, mvmin, rtP, al_wrap((fuel - 1n)));
       }
     }
   }
@@ -4741,7 +4776,7 @@ function xavT2SeedX64AddrBlks(imap, i, n, l2b, inM, wl) {
  */
 // local
 /** @param {string} fnName @param {bigint} nv @param {bigint} entryM @returns {boolean} */
-function xavT2X64RetPathsOkP(fnName, fe, nv, entryM, icache, cand, mvmin) {
+function xavT2X64RetPathsOkP(fnName, fe, nv, entryM, icache, cand, mvmin, rtP) {
   const idxRes = (((!(icache === null)) && icache.has(fnName)) ? (icache.get(fnName) ?? null) : null);
   if ((idxRes === null)) {
     return null;
@@ -4769,7 +4804,7 @@ function xavT2X64RetPathsOkP(fnName, fe, nv, entryM, icache, cand, mvmin) {
       return null;
     } else {
       const [inM0, wl0] = xavT2SeedX64AddrBlks(imap, 0n, al_len(imap), l2b, mapPut(new Map(), 0n, cons(entryM, new Map())), [0n]);
-      return xavT2CfgWl(wl0, inM0, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, jmap, cand, mvmin, al_wrap((64n + al_wrap((nb * 16n)))));
+      return xavT2CfgWl(wl0, inM0, need, nb, bmap, imap, llist, l2b, fnName, hasJtbl, jmap, cand, mvmin, rtP, al_wrap((64n + al_wrap((nb * 16n)))));
     }
   }
 }
@@ -4803,18 +4838,18 @@ function xavT2SeedMvminCands(fents, posAfns, fmap, cand, meta) {
 /** One greatest-fixpoint pruning pass of candidate `raw-mv` map `cand` via path-sensitive CFG must-def checks. */
 // local
 /** @param {boolean} chg */
-function xavT2MvminCfgPass(meta, cand, mvmin, icache, chg) {
+function xavT2MvminCfgPass(meta, cand, mvmin, icache, rtP, chg) {
   if ((!pairp(meta))) {
     return [cand, chg];
   } else {
     const m = head(meta);
     const fnName = nth(0n, m);
     if ((!cand.has(fnName))) {
-      return xavT2MvminCfgPass(tail(meta), cand, mvmin, icache, chg);
-    } else if (al_truthy(xavT2X64RetPathsOkP(fnName, nth(3n, m), nth(1n, m), nth(2n, m), icache, cand, mvmin))) {
-      return xavT2MvminCfgPass(tail(meta), cand, mvmin, icache, chg);
+      return xavT2MvminCfgPass(tail(meta), cand, mvmin, icache, rtP, chg);
+    } else if (al_truthy(xavT2X64RetPathsOkP(fnName, nth(3n, m), nth(1n, m), nth(2n, m), icache, cand, mvmin, rtP))) {
+      return xavT2MvminCfgPass(tail(meta), cand, mvmin, icache, rtP, chg);
     } else {
-      return xavT2MvminCfgPass(tail(meta), mapDel(cand, fnName), mvmin, icache, true);
+      return xavT2MvminCfgPass(tail(meta), mapDel(cand, fnName), mvmin, icache, rtP, true);
     }
   }
 }
@@ -4822,13 +4857,13 @@ function xavT2MvminCfgPass(meta, cand, mvmin, icache, chg) {
 /** Iterate path-sensitive CFG must-def pruning to its greatest fixpoint (fails closed to empty map on fuel exhaustion). */
 // local
 /** @param {bigint} steps */
-function xavT2MvminCfgFix(meta, cand, mvmin, icache, steps) {
+function xavT2MvminCfgFix(meta, cand, mvmin, icache, rtP, steps) {
   if ((steps <= 0n)) {
     return new Map();
   } else {
-    const [c2, chg] = xavT2MvminCfgPass(meta, cand, mvmin, icache, null);
+    const [c2, chg] = xavT2MvminCfgPass(meta, cand, mvmin, icache, rtP, null);
     if (al_truthy(chg)) {
-      return xavT2MvminCfgFix(meta, c2, mvmin, icache, al_wrap((steps - 1n)));
+      return xavT2MvminCfgFix(meta, c2, mvmin, icache, rtP, al_wrap((steps - 1n)));
     } else {
       return c2;
     }
@@ -4978,7 +5013,8 @@ function xavT2SeedRawMvMvmin(fents, lmod, mvmin, icache) {
     if ((al_len(cand0) === 0n)) {
       return mvmin;
     } else {
-      const cand1 = xavT2MvminCfgFix(meta, cand0, mvmin, icache, al_wrap((2n + al_len(cand0))));
+      const rtP = cons(xavRtRaxOnlySet(), xavRtCcaPreserveSet());
+      const cand1 = xavT2MvminCfgFix(meta, cand0, mvmin, icache, rtP, al_wrap((2n + al_len(cand0))));
       const m1 = xavT2MergeMvmin(mapKeys(cand1), cand1, mvmin);
       const fset = xavT2FnNameSet(fents, new Map());
       const edges = xavT2CollectTailEdges(fents, fset, icache, null);

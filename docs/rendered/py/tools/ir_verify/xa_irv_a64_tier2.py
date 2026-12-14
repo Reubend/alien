@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 196 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 197 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3773,10 +3773,28 @@ def xav_t2_set_inter(ks, a, b, acc):
         k = head(ks)
         return xav_t2_set_inter(tail(ks), a, b, (map_put(acc, k, True) if (k in b) else acc))
 
+# Update must-defined GPR bitmask `defs` across x86-64 direct call `(9 tgt)` using `cand`, `mvmin`, and `(rax-only . cca-set)`.
+# local
+def xav_t2_x64_call_defs(tgt, defs: int, cand, mvmin, rt_p) -> int:
+    if al_equal(tgt, "rt_x64_wr_slow"):
+        return (defs & 63487)
+    elif (stringp(tgt) and (tgt in head(rt_p))):
+        return (defs | 1)
+    elif (stringp(tgt) and (tgt in tail(rt_p))):
+        return ((defs & 65465) | 1)
+    elif (stringp(tgt) and al_truthy(xav_str_ends_with_p(tgt, "$f64"))):
+        return (defs & 61480)
+    else:
+        ntgt = (xav_norm_callee_fn(tgt) if stringp(tgt) else None)
+        c1 = (cand.get(ntgt) if (stringp(ntgt) and (ntgt in cand)) else 1)
+        c2 = (mvmin.get(ntgt) if (stringp(ntgt) and (ntgt in mvmin)) else 1)
+        cnv = (c1 if (c1 > c2) else c2)
+        return ((defs & 61480) | xav_t2_x64_ret_mask(cnv))
+
 # Step must-defined GPR bitmask `defs` and must-written `[rbp+disp]` frame-slot set `slots` through x86-64 basic
 # block `[i, end)` under candidate `raw-mv` map `cand` and already-verified `mvmin`. Returns `(values ok out-defs out-slots)`.
 # local
-def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, cand, mvmin) -> tuple[bool, int, dict[Any, Any]]:
+def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, cand, mvmin, rt_p) -> tuple[bool, int, dict[Any, Any]]:
     if (i >= end):
         return (True, defs, slots)
     else:
@@ -3784,18 +3802,32 @@ def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, can
         op = (head(ins) if pairp(ins) else -1)
         if al_equal(op, 21):
             if al_num_eq((defs & need), need):
-                return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, slots, cand, mvmin)
+                return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, slots, cand, mvmin, rt_p)
             else:
                 return (None, defs, slots)
         elif al_equal(op, 9):
             tgt = (nth(1, ins) if (pairp(tail(ins)) and stringp(nth(1, ins))) else None)
-            c1 = (cand.get(tgt) if (stringp(tgt) and (tgt in cand)) else 1)
-            c2 = (mvmin.get(tgt) if (stringp(tgt) and (tgt in mvmin)) else 1)
-            cnv = (c1 if (c1 > c2) else c2)
-            d1 = ((defs & 61480) | xav_t2_x64_ret_mask(cnv))
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin)
+            d1 = xav_t2_x64_call_defs(tgt, defs, cand, mvmin, rt_p)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin, rt_p)
         elif al_equal(op, 59):
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, ((defs & 61480) | 1), slots, cand, mvmin)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, ((defs & 61480) | 1), slots, cand, mvmin, rt_p)
+        elif (al_equal(op, 141) and
+            (xav_list_len(ins) >= 2) and
+            al_truthy(fixnump(nth(1, ins))) and
+            (i > 0) and
+            al_truthy((
+                lambda prev:
+                    (
+                        pairp(prev) and
+                        (
+                            al_equal(head(prev), 140) and
+                            (al_bool((xav_list_len(prev) >= 3)) and al_equal(nth(2, prev), nth(1, ins)))
+                        )
+                    )
+            )(al_vec_ref(imap, al_wrap((i - 1)))))):
+            dst = nth(1, ins)
+            d1 = (defs | al_wrap((1 << (dst & 63))))
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, ({} if al_num_eq(dst, 5) else slots), cand, mvmin, rt_p)
         elif (al_equal(op, 76) and
             (xav_list_len(ins) >= 4) and
             al_equal(nth(1, ins), "le") and
@@ -3814,7 +3846,7 @@ def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, can
                 )
             )
             d1 = ((defs | al_wrap((1 << (dst & 63)))) if al_truthy(mv_cmov) else defs)
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, slots, cand, mvmin, rt_p)
         elif (al_equal(op, 3) and
             (xav_list_len(ins) >= 4) and
             al_equal(nth(1, ins), 5) and
@@ -3825,12 +3857,12 @@ def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, can
             known = ((defs | 12304) & 65535)
             src_ok = al_bool((not al_num_eq((known & al_wrap((1 << (src & 63)))), 0)))
             s1 = (map_put(slots, disp, True) if al_truthy(src_ok) else map_del(slots, disp))
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, s1, cand, mvmin)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, s1, cand, mvmin, rt_p)
         elif (al_equal(op, 142) and
             (xav_list_len(ins) >= 4) and
             al_equal(nth(1, ins), 5) and
             al_truthy(fixnump(nth(2, ins)))):
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, map_put(slots, nth(2, ins), True), cand, mvmin)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, defs, map_put(slots, nth(2, ins), True), cand, mvmin, rt_p)
         elif (al_equal(op, 2) and
             (xav_list_len(ins) >= 4) and
             al_truthy(fixnump(nth(1, ins))) and
@@ -3840,7 +3872,7 @@ def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, can
             disp = nth(3, ins)
             bit = al_wrap((1 << (dst & 63)))
             d1 = ((defs | bit) if (disp in slots) else (defs & (bit ^ 65535)))
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, ({} if al_num_eq(dst, 5) else slots), cand, mvmin)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, ({} if al_num_eq(dst, 5) else slots), cand, mvmin, rt_p)
         else:
             rm, wm, _xr, _xw = xav_amir_rw_masks(ins)
             full_w = al_bool((not (al_equal(op, 76) or
@@ -3854,7 +3886,7 @@ def xav_t2_cfg_blk_step(imap, i: int, end: int, need: int, defs: int, slots, can
             undef_r = (rm16 & (known ^ 65535))
             d1 = ((defs | wm16) if (al_truthy(full_w) and al_num_eq(undef_r, 0)) else ((defs & (wm16 ^ 65535)) if (not al_num_eq(undef_r, 0)) else defs))
             s1 = ({} if (not al_num_eq((wm & 32), 0)) else slots)
-            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, s1, cand, mvmin)
+            return xav_t2_cfg_blk_step(imap, al_wrap((i + 1)), end, need, d1, s1, cand, mvmin, rt_p)
 
 # Propagate `(out-defs . out-slots)` to every CFG successor in `succs` using must-def meet, returning `(values in-m wl)`.
 # local
@@ -3878,7 +3910,7 @@ def xav_t2_cfg_meet_succs(succs, out_defs: int, out_slots, in_m, wl):
 
 # Forward must-def CFG worklist checking that every reachable `ret` defines all bits in `need`.
 # local
-def xav_t2_cfg_wl(wl, in_m, need: int, nb: int, bmap, imap, llist, l2b, fn_name: str, has_jtbl: bool, jmap, cand, mvmin, fuel: int) -> bool:
+def xav_t2_cfg_wl(wl, in_m, need: int, nb: int, bmap, imap, llist, l2b, fn_name: str, has_jtbl: bool, jmap, cand, mvmin, rt_p, fuel: int) -> bool:
     if (wl is None):
         return True
     elif (fuel <= 0):
@@ -3887,7 +3919,7 @@ def xav_t2_cfg_wl(wl, in_m, need: int, nb: int, bmap, imap, llist, l2b, fn_name:
         b = head(wl)
         br = al_at(bmap, b)
         st0 = in_m.get(b)
-        ok, out_d, out_s = xav_t2_cfg_blk_step(imap, head(br), tail(br), need, head(st0), tail(st0), cand, mvmin)
+        ok, out_d, out_s = xav_t2_cfg_blk_step(imap, head(br), tail(br), need, head(st0), tail(st0), cand, mvmin, rt_p)
         if (not al_truthy(ok)):
             return None
         else:
@@ -3896,7 +3928,7 @@ def xav_t2_cfg_wl(wl, in_m, need: int, nb: int, bmap, imap, llist, l2b, fn_name:
                 return None
             else:
                 in_m1, wl1 = xav_t2_cfg_meet_succs(succs, out_d, out_s, in_m, tail(wl))
-                return xav_t2_cfg_wl(wl1, in_m1, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, al_wrap((fuel - 1)))
+                return xav_t2_cfg_wl(wl1, in_m1, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, rt_p, al_wrap((fuel - 1)))
 
 # Seed every address-taken local label block `(15 dst lbl)` in `imap[i..n)` with zero must-def state `(0 . {})`
 # into `(values in-m wl)` so catch handlers and their post-join successors are checked by `xav-t2-cfg-wl`.
@@ -3915,7 +3947,7 @@ def xav_t2_seed_x64_addr_blks(imap, i: int, n: int, l2b, in_m, wl):
 # Path-sensitive CFG must-def check for x86-64 MIR entry `fe`: every path to every `ret` must define all `nv` GPR
 # return registers (`rax`, `rdx`, `rcx`, `r8`). Fails closed on missing `icache`, unresolved CFG edges, or fuel limit.
 # local
-def xav_t2_x64_ret_paths_ok_p(fn_name: str, fe, nv: int, entry_m: int, icache, cand, mvmin) -> bool:
+def xav_t2_x64_ret_paths_ok_p(fn_name: str, fe, nv: int, entry_m: int, icache, cand, mvmin, rt_p) -> bool:
     idx_res = (icache.get(fn_name) if ((not (icache is None)) and (fn_name in icache)) else None)
     if (idx_res is None):
         return None
@@ -3939,7 +3971,7 @@ def xav_t2_x64_ret_paths_ok_p(fn_name: str, fe, nv: int, entry_m: int, icache, c
             return None
         else:
             in_m0, wl0 = xav_t2_seed_x64_addr_blks(imap, 0, al_len(imap), l2b, map_put({}, 0, cons(entry_m, {})), [0])
-            return xav_t2_cfg_wl(wl0, in_m0, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, al_wrap((64 + al_wrap((nb * 16)))))
+            return xav_t2_cfg_wl(wl0, in_m0, need, nb, bmap, imap, llist, l2b, fn_name, has_jtbl, jmap, cand, mvmin, rt_p, al_wrap((64 + al_wrap((nb * 16)))))
 
 # Collect candidate `raw-mv` entries from `fents` + bound `lmod` AIR-L headers: `(values cand meta)`.
 # local
@@ -3966,28 +3998,28 @@ def xav_t2_seed_mvmin_cands(fents, pos_afns, fmap, cand, meta):
 
 # One greatest-fixpoint pruning pass of candidate `raw-mv` map `cand` via path-sensitive CFG must-def checks.
 # local
-def xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, chg: bool):
+def xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, rt_p, chg: bool):
     if (not pairp(meta)):
         return (cand, chg)
     else:
         m = head(meta)
         fn_name = nth(0, m)
         if (not (fn_name in cand)):
-            return xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, chg)
-        elif al_truthy(xav_t2_x64_ret_paths_ok_p(fn_name, nth(3, m), nth(1, m), nth(2, m), icache, cand, mvmin)):
-            return xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, chg)
+            return xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, rt_p, chg)
+        elif al_truthy(xav_t2_x64_ret_paths_ok_p(fn_name, nth(3, m), nth(1, m), nth(2, m), icache, cand, mvmin, rt_p)):
+            return xav_t2_mvmin_cfg_pass(tail(meta), cand, mvmin, icache, rt_p, chg)
         else:
-            return xav_t2_mvmin_cfg_pass(tail(meta), map_del(cand, fn_name), mvmin, icache, True)
+            return xav_t2_mvmin_cfg_pass(tail(meta), map_del(cand, fn_name), mvmin, icache, rt_p, True)
 
 # Iterate path-sensitive CFG must-def pruning to its greatest fixpoint (fails closed to empty map on fuel exhaustion).
 # local
-def xav_t2_mvmin_cfg_fix(meta, cand, mvmin, icache, steps: int):
+def xav_t2_mvmin_cfg_fix(meta, cand, mvmin, icache, rt_p, steps: int):
     if (steps <= 0):
         return {}
     else:
-        c2, chg = xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, None)
+        c2, chg = xav_t2_mvmin_cfg_pass(meta, cand, mvmin, icache, rt_p, None)
         if al_truthy(chg):
-            return xav_t2_mvmin_cfg_fix(meta, c2, mvmin, icache, al_wrap((steps - 1)))
+            return xav_t2_mvmin_cfg_fix(meta, c2, mvmin, icache, rt_p, al_wrap((steps - 1)))
         else:
             return c2
 
@@ -4107,7 +4139,8 @@ def xav_t2_seed_raw_mv_mvmin(fents, lmod, mvmin, icache):
         if al_num_eq(al_len(cand0), 0):
             return mvmin
         else:
-            cand1 = xav_t2_mvmin_cfg_fix(meta, cand0, mvmin, icache, al_wrap((2 + al_len(cand0))))
+            rt_p = cons(xav_rt_rax_only_set(), xav_rt_cca_preserve_set())
+            cand1 = xav_t2_mvmin_cfg_fix(meta, cand0, mvmin, icache, rt_p, al_wrap((2 + al_len(cand0))))
             m1 = xav_t2_merge_mvmin(map_keys(cand1), cand1, mvmin)
             fset = xav_t2_fn_name_set(fents, {})
             edges = xav_t2_collect_tail_edges(fents, fset, icache, None)

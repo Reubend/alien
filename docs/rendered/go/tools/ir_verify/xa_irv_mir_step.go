@@ -2412,7 +2412,19 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 		}
 	}()
 	nauxFx := func() any {
-		csFx := (alShr(aux1, 16) & func() any { if alTruthy(isWrs) { return keep }; return 49160 }())
+		fxKeep := func() any {
+			if alTruthy(isWrs) {
+				return keep
+			} else if ((!alTruthy(ipraCallP)) &&
+				stringp(tgt) &&
+				(alHas(xavRtTbl(rtTbls, 1, map[any]any{}), tgt) ||
+					alHas(xavRtTbl(rtTbls, 2, map[any]any{}), tgt))) {
+				return (keep & 53199)
+			} else {
+				return 49160
+			}
+		}()
+		csFx := (alShr(aux1, 16) & fxKeep)
 		if (alTruthy(xavRtFxRetP(tgt)) ||
 			(alTruthy(writesRax) &&
 				(!alTruthy(isF64abiTgt)) &&
