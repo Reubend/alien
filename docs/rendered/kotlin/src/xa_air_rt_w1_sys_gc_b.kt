@@ -1788,6 +1788,11 @@ private fun xaAirRtW1sRtGcRunPathCInner(acrPoolP: Any?): Any? {
                 listOf(
                     "progn",
                     listOf("set!", "ne", listOf("call", "rt_w1s_nursery_soft_end", "ns", "ne")),
+                    listOf(
+                        "if",
+                        listOf("!=", listOf("tc-load", "sandbox"), 2L),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L, 0L)
+                    ),
                     listOf("tc-store", "nursery-end", "ne"),
                     listOf("hp-set", "ns"),
                     listOf("hl-set", "ne"),

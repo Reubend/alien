@@ -936,42 +936,54 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
                 ],
                 [
                     'let',
-                    [[nne, i64, ['+', ne, step]]],
+                    [[tcb, i64, ['tc-load', base]], [cur, i64, ['-', ne, ns]], [nne, i64, ne]],
+                    [
+                        'if',
+                        ['==', [load, i64, ['i64->ptr', ['+', tcb, 73768]], 0], 0],
+                        [store, i64, ['i64->ptr', ['+', tcb, 73768]], 0, ne]
+                    ],
+                    [
+                        'if',
+                        ['and', ['u<', cur, step], ['>', cur, 0]],
+                        [
+                            'let',
+                            [[tgt, i64, cur]],
+                            [while, ['and', ['u<', tgt, step], ['u<', ['+', ns, tgt], need]], ['set!', tgt, [shl, tgt, 1]]],
+                            ['if', ['u>', tgt, step], ['set!', tgt, step]],
+                            ['set!', nne, ['+', ns, tgt]]
+                        ]
+                    ],
                     [while, ['u<', nne, need], ['set!', nne, ['+', nne, step]]],
                     ['if', ['u>', nne, re], ['set!', nne, re]],
                     ['tc-store', 'nursery-end', nne],
                     ['hl-set', nne],
                     [
-                        'let',
-                        [[tcb, i64, ['tc-load', base]]],
+                        'if',
                         [
-                            'if',
+                            'and',
+                            ['u>=', ['-', nne, ne], 4194304],
+                            ['==', ['tc-load', sandbox], 0],
+                            ['==', [load, i64, ['i64->ptr', ['sym-addr', "rt_opt_sbworker"]], 0], 0],
+                            ['==', ['tc-load', 'non-main'], 0],
+                            ['==', [load, i64, ['i64->ptr', ['+', tcb, 122888]], 0], 0],
+                            ['==', [load, i64, ['i64->ptr', ['+', tcb, 123000]], 0], 0],
+                            ['==', [call, "rt_w1s_env_flag1", [data, "rt_d_w1s_env_noprefault"], 18], 0]
+                        ],
+                        [
+                            'let*',
                             [
-                                'and',
-                                ['u>=', ['-', nne, ne], 4194304],
-                                ['==', ['tc-load', sandbox], 0],
-                                ['==', [load, i64, ['i64->ptr', ['sym-addr', "rt_opt_sbworker"]], 0], 0],
-                                ['==', ['tc-load', 'non-main'], 0],
-                                ['==', [load, i64, ['i64->ptr', ['+', tcb, 122888]], 0], 0],
-                                ['==', [load, i64, ['i64->ptr', ['+', tcb, 123000]], 0], 0],
-                                ['==', [call, "rt_w1s_env_flag1", [data, "rt_d_w1s_env_noprefault"], 18], 0]
+                                [hwm, i64, [load, i64, ['i64->ptr', ['+', tcb, 73760]], 0]],
+                                [pf_lo0, i64, ['+', need, 262144]],
+                                [pf_lo, i64, ['if', ['u>', hwm, pf_lo0], hwm, pf_lo0]],
+                                [pf_hi, i64, ['if', ['u<', ['+', pf_lo, 67108864], nne], ['+', pf_lo, 67108864], nne]]
                             ],
                             [
-                                'let*',
+                                'if',
+                                ['and', ['u>', pf_lo0, need], ['u<', pf_lo, pf_hi]],
                                 [
-                                    [hwm, i64, [load, i64, ['i64->ptr', ['+', tcb, 73760]], 0]],
-                                    [pf_lo0, i64, ['+', need, 262144]],
-                                    [pf_lo, i64, ['if', ['u>', hwm, pf_lo0], hwm, pf_lo0]],
-                                    [pf_hi, i64, ['if', ['u<', ['+', pf_lo, 67108864], nne], ['+', pf_lo, 67108864], nne]]
-                                ],
-                                [
-                                    'if',
-                                    ['and', ['u>', pf_lo0, need], ['u<', pf_lo, pf_hi]],
-                                    [
-                                        progn,
-                                        [store, i64, ['i64->ptr', ['+', tcb, 73760]], 0, pf_hi],
-                                        ['let', [['_pid', i64, [call, "rt_w1s_helper_spawn", 1, pf_lo, pf_hi]]], [ret, 1]]
-                                    ]
+                                    progn,
+                                    [store, i64, ['i64->ptr', ['+', tcb, 73760]], 0, pf_hi],
+                                    ['let', [['_pid', i64, [call, "rt_w1s_helper_spawn", 1, pf_lo, pf_hi]]], [ret, 1]]
                                 ]
                             ]
                         ]
@@ -1005,7 +1017,18 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
                 'let*',
                 [
                     [rb, i64, ['load-acq', i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0]],
-                    [cur, i64, ['-', ne, ns]],
+                    [sne, i64, [load, i64, ['i64->ptr', ['+', ['tc-load', base], 73768]], 0]],
+                    [
+                        base_ne,
+                        i64,
+                        [
+                            'if',
+                            ['and', ['!=', rb, 0], ['==', ns, rb], ['!=', sne, 0], ['u>', sne, ns], ['u<', sne, ne]],
+                            sne,
+                            ne
+                        ]
+                    ],
+                    [cur, i64, ['-', base_ne, ns]],
                     [lim, i64, ['if', ['and', ['!=', rb, 0], ['==', ns, rb]], ['tc-load', 'nursery-size'], cur]]
                 ],
                 [ret, ['+', ns, [call, "rt_w1s_clamp_cap", ['if', ['u<', lim, cur], lim, cur]]]]
@@ -1022,6 +1045,7 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
             [
                 'let*',
                 [
+                    [tc, i64, ['tc-load', base]],
                     [ns, i64, ['tc-load', 'nursery-start']],
                     [ne, i64, ['tc-load', 'nursery-end']],
                     [se, i64, [call, "rt_w1s_nursery_soft_end", ns, ne]]
@@ -1029,7 +1053,17 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
                 [
                     'if',
                     ['and', ['u<', se, ne], ['u<=', ['hp-get'], se], ['==', ['hl-get'], ne]],
-                    [progn, ['tc-store', 'nursery-end', se], ['hl-set', se]]
+                    [
+                        progn,
+                        ['tc-store', 'nursery-end', se],
+                        ['hl-set', se],
+                        [store, i64, ['i64->ptr', ['+', tc, 73768]], 0, 0]
+                    ],
+                    [
+                        'if',
+                        ['and', ['u<=', ne, se], ['!=', [load, i64, ['i64->ptr', ['+', tc, 73768]], 0], 0]],
+                        [store, i64, ['i64->ptr', ['+', tc, 73768]], 0, 0]
+                    ]
                 ]
             ]
         ],
@@ -1055,6 +1089,7 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
                         progn,
                         ['store-rel', i64, rbp_a, 0, 0],
                         ['store-rel', i64, rep_a, 0, 0],
+                        [store, i64, ['i64->ptr', ['+', ['tc-load', base], 73768]], 0, 0],
                         ['sys-void', munmap, rb, ['-', re, rb]]
                     ],
                     ['sys-void', munmap, ns, ['-', ne, ns]]
@@ -2091,11 +2126,7 @@ xa_air_rt_w1s_gc_arena_routines_part_07() ->
                     'if',
                     [
                         'or',
-                        [
-                            'and',
-                            ['!=', ['tc-load', sandbox], 2],
-                            ['u<', ['+', ['tc-load', 'nursery-start'], ['tc-load', 'nursery-size']], ['tc-load', 'nursery-end']]
-                        ],
+                        ['and', ['!=', ['tc-load', sandbox], 2], ['!=', [load, i64, ['i64->ptr', ['+', tc, 73768]], 0], 0]],
                         [
                             'and',
                             ['!=', [load, i64, ['i64->ptr', ['+', tc, 122888]], 0], 0],
@@ -2199,7 +2230,7 @@ xa_air_rt_w1s_gc_arena_routines_part_08() ->
                             'if',
                             [
                                 'or',
-                                ['u<', ['+', ['tc-load', 'nursery-start'], ['tc-load', 'nursery-size']], ['tc-load', 'nursery-end']],
+                                ['!=', [load, i64, ['i64->ptr', ['+', tc, 73768]], 0], 0],
                                 [
                                     'and',
                                     ['!=', [load, i64, ['i64->ptr', ['+', tc, 122888]], 0], 0],
@@ -3878,14 +3909,36 @@ xa_air_rt_w1s_nursery_routines() ->
             [
                 'let*',
                 [
+                    [tc, i64, ['tc-load', base]],
                     [rb, i64, ['load-acq', i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0]],
                     [nsz, i64, [call, "rt_w1s_clamp_cap", ['tc-load', 'nursery-size']]],
-                    [cur, i64, ['-', ne, ns]]
+                    [sne, i64, [load, i64, ['i64->ptr', ['+', tc, 73768]], 0]],
+                    [sb2, b1, ['==', ['tc-load', sandbox], 2]],
+                    [
+                        base_ne,
+                        i64,
+                        [
+                            'if',
+                            [
+                                'and',
+                                ['not', sb2],
+                                ['!=', rb, 0],
+                                ['==', ns, rb],
+                                ['!=', sne, 0],
+                                ['u>', sne, ns],
+                                ['u<', sne, ne]
+                            ],
+                            sne,
+                            ne
+                        ]
+                    ],
+                    [cur, i64, ['-', base_ne, ns]]
                 ],
+                ['if', ['and', ['not', sb2], ['!=', sne, 0]], [store, i64, ['i64->ptr', ['+', tc, 73768]], 0, 0]],
                 [
                     'if',
-                    ['or', ['==', rb, 0], ['!=', ns, rb], ['==', ['tc-load', sandbox], 2], ['u>=', cur, nsz]],
-                    [tailcall, "rt_w1s_nursery_soft_end", ns, ne]
+                    ['or', ['==', rb, 0], ['!=', ns, rb], sb2, ['u>=', cur, nsz]],
+                    [tailcall, "rt_w1s_nursery_soft_end", ns, base_ne]
                 ],
                 [
                     'let*',
@@ -3965,6 +4018,7 @@ xa_air_rt_w1s_nursery_routines() ->
                 ],
                 [while, ['u<', ['+', ns, tgt], need], ['set!', tgt, [shl, tgt, 1]]],
                 ['if', ['u>', tgt, nsz], ['set!', tgt, nsz]],
+                [store, i64, ['i64->ptr', ['+', ['tc-load', base], 73768]], 0, 0],
                 ['tc-store', 'nursery-end', ['+', ns, tgt]],
                 ['hl-set', ['+', ns, tgt]],
                 [ret, 1]
@@ -3995,7 +4049,12 @@ xa_air_rt_w1s_nursery_routines() ->
                         ['==', ['hl-get'], ne],
                         ['u<', ne, full]
                     ],
-                    [progn, ['tc-store', 'nursery-end', full], ['hl-set', full]]
+                    [
+                        progn,
+                        [store, i64, ['i64->ptr', ['+', ['tc-load', base], 73768]], 0, 0],
+                        ['tc-store', 'nursery-end', full],
+                        ['hl-set', full]
+                    ]
                 ],
                 [ret, ['hl-get']]
             ]

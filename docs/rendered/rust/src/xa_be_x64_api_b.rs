@@ -119,10 +119,14 @@ pub fn xa_be_x64_compute_sv_lbls(funcs: Val, fn_lbl_map: Val) -> Val {
 
 /// Classify a call for transitive GC analysis. Only explicit, audited runtime
 /// entries qualify; an instruction-level `nogc` hint is not a transitive proof.
+/// Tail calls carrying `(attr ret-guard ...)` lower through `rt_tail_guard`, so
+/// they are excluded to stay aligned with MIR verification.
 // local
 fn xa_be_x64_nogc_call_deps(op: Val, args: Val, attrs: Val, deps: Val) -> Val {
     let callee = xa_air_v_callee_name(args);
-    if (callee.is_none() || al_truthy(&(xa_air_v_has_attr_p(attrs, "safepoint")))) {
+    if (callee.is_none() ||
+        al_truthy(&(xa_air_v_has_attr_p(attrs, "safepoint"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(attrs, "ret-guard")))) {
         None
     } else if al_truthy(&(xa_air_v_call_op_p(op))) {
         cons(callee, (if al_eq(deps, true) { None } else { deps }))
@@ -312,12 +316,15 @@ pub fn xa_be_x64_leaf_call_p(op: Val, callee: Val, attrs: Val, leaf_m: Val) -> V
     }
 }
 
-/// Classify a call for transitive no-heap-regs analysis (strictly stronger than `nogc`: rejects heap-reg RT helpers
-/// and variadic staging calls so `r12`/`r13` can be unlocked as callee-saved GPRs in uncounted frames).
+/// Classify a call for transitive no-heap-regs analysis (strictly stronger than `nogc`: rejects heap-reg RT helpers,
+/// variadic staging calls, and `ret-guard` tail calls lowered through `rt_tail_guard`, so `r12`/`r13` can be
+/// unlocked as callee-saved GPRs in uncounted frames).
 // local
 fn xa_be_x64_nhr_call_deps(op: Val, args: Val, attrs: Val, deps: Val, leaf_m: Val) -> Val {
     let callee = xa_air_v_callee_name(args);
-    if (callee.is_none() || al_truthy(&(xa_air_v_has_attr_p(attrs, "safepoint")))) {
+    if (callee.is_none() ||
+        al_truthy(&(xa_air_v_has_attr_p(attrs, "safepoint"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(attrs, "ret-guard")))) {
         None
     } else if al_truthy(&(xa_air_v_call_op_p(op))) {
         cons(callee, (if al_eq(deps, true) { None } else { deps }))

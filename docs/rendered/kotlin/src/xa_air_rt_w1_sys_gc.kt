@@ -1275,62 +1275,82 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
                 ),
                 listOf(
                     "let",
-                    listOf(listOf("nne", "i64", listOf("+", "ne", "step"))),
+                    listOf(
+                        listOf("tcb", "i64", listOf("tc-load", "base")),
+                        listOf("cur", "i64", listOf("-", "ne", "ns")),
+                        listOf("nne", "i64", "ne")
+                    ),
+                    listOf(
+                        "if",
+                        listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 73768L)), 0L), 0L),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcb", 73768L)), 0L, "ne")
+                    ),
+                    listOf(
+                        "if",
+                        listOf("and", listOf("u<", "cur", "step"), listOf(">", "cur", 0L)),
+                        listOf(
+                            "let",
+                            listOf(listOf("tgt", "i64", "cur")),
+                            listOf(
+                                "while",
+                                listOf("and", listOf("u<", "tgt", "step"), listOf("u<", listOf("+", "ns", "tgt"), "need")),
+                                listOf("set!", "tgt", listOf("shl", "tgt", 1L))
+                            ),
+                            listOf("if", listOf("u>", "tgt", "step"), listOf("set!", "tgt", "step")),
+                            listOf("set!", "nne", listOf("+", "ns", "tgt"))
+                        )
+                    ),
                     listOf("while", listOf("u<", "nne", "need"), listOf("set!", "nne", listOf("+", "nne", "step"))),
                     listOf("if", listOf("u>", "nne", "re"), listOf("set!", "nne", "re")),
                     listOf("tc-store", "nursery-end", "nne"),
                     listOf("hl-set", "nne"),
                     listOf(
-                        "let",
-                        listOf(listOf("tcb", "i64", listOf("tc-load", "base"))),
+                        "if",
                         listOf(
-                            "if",
+                            "and",
+                            listOf("u>=", listOf("-", "nne", "ne"), 4194304L),
+                            listOf("==", listOf("tc-load", "sandbox"), 0L),
                             listOf(
-                                "and",
-                                listOf("u>=", listOf("-", "nne", "ne"), 4194304L),
-                                listOf("==", listOf("tc-load", "sandbox"), 0L),
+                                "==",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_opt_sbworker")), 0L),
+                                0L
+                            ),
+                            listOf("==", listOf("tc-load", "non-main"), 0L),
+                            listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 122888L)), 0L), 0L),
+                            listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 123000L)), 0L), 0L),
+                            listOf(
+                                "==",
+                                listOf("call", "rt_w1s_env_flag1", listOf("data", "rt_d_w1s_env_noprefault"), 18L),
+                                0L
+                            )
+                        ),
+                        listOf(
+                            "let*",
+                            listOf(
+                                listOf("hwm", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 73760L)), 0L)),
+                                listOf("pf_lo0", "i64", listOf("+", "need", 262144L)),
+                                listOf("pf_lo", "i64", listOf("if", listOf("u>", "hwm", "pf_lo0"), "hwm", "pf_lo0")),
                                 listOf(
-                                    "==",
-                                    listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_opt_sbworker")), 0L),
-                                    0L
-                                ),
-                                listOf("==", listOf("tc-load", "non-main"), 0L),
-                                listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 122888L)), 0L), 0L),
-                                listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 123000L)), 0L), 0L),
-                                listOf(
-                                    "==",
-                                    listOf("call", "rt_w1s_env_flag1", listOf("data", "rt_d_w1s_env_noprefault"), 18L),
-                                    0L
+                                    "pf_hi",
+                                    "i64",
+                                    listOf(
+                                        "if",
+                                        listOf("u<", listOf("+", "pf_lo", 67108864L), "nne"),
+                                        listOf("+", "pf_lo", 67108864L),
+                                        "nne"
+                                    )
                                 )
                             ),
                             listOf(
-                                "let*",
+                                "if",
+                                listOf("and", listOf("u>", "pf_lo0", "need"), listOf("u<", "pf_lo", "pf_hi")),
                                 listOf(
-                                    listOf("hwm", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 73760L)), 0L)),
-                                    listOf("pf_lo0", "i64", listOf("+", "need", 262144L)),
-                                    listOf("pf_lo", "i64", listOf("if", listOf("u>", "hwm", "pf_lo0"), "hwm", "pf_lo0")),
+                                    "progn",
+                                    listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcb", 73760L)), 0L, "pf_hi"),
                                     listOf(
-                                        "pf_hi",
-                                        "i64",
-                                        listOf(
-                                            "if",
-                                            listOf("u<", listOf("+", "pf_lo", 67108864L), "nne"),
-                                            listOf("+", "pf_lo", 67108864L),
-                                            "nne"
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("and", listOf("u>", "pf_lo0", "need"), listOf("u<", "pf_lo", "pf_hi")),
-                                    listOf(
-                                        "progn",
-                                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcb", 73760L)), 0L, "pf_hi"),
-                                        listOf(
-                                            "let",
-                                            listOf(listOf("_pid", "i64", listOf("call", "rt_w1s_helper_spawn", 1L, "pf_lo", "pf_hi"))),
-                                            listOf("ret", 1L)
-                                        )
+                                        "let",
+                                        listOf(listOf("_pid", "i64", listOf("call", "rt_w1s_helper_spawn", 1L, "pf_lo", "pf_hi"))),
+                                        listOf("ret", 1L)
                                     )
                                 )
                             )
@@ -1372,7 +1392,29 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
                         "i64",
                         listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_base")), 0L)
                     ),
-                    listOf("cur", "i64", listOf("-", "ne", "ns")),
+                    listOf(
+                        "sne",
+                        "i64",
+                        listOf("load", "i64", listOf("i64->ptr", listOf("+", listOf("tc-load", "base"), 73768L)), 0L)
+                    ),
+                    listOf(
+                        "base_ne",
+                        "i64",
+                        listOf(
+                            "if",
+                            listOf(
+                                "and",
+                                listOf("!=", "rb", 0L),
+                                listOf("==", "ns", "rb"),
+                                listOf("!=", "sne", 0L),
+                                listOf("u>", "sne", "ns"),
+                                listOf("u<", "sne", "ne")
+                            ),
+                            "sne",
+                            "ne"
+                        )
+                    ),
+                    listOf("cur", "i64", listOf("-", "base_ne", "ns")),
                     listOf(
                         "lim",
                         "i64",
@@ -1405,6 +1447,7 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
             listOf(
                 "let*",
                 listOf(
+                    listOf("tc", "i64", listOf("tc-load", "base")),
                     listOf("ns", "i64", listOf("tc-load", "nursery-start")),
                     listOf("ne", "i64", listOf("tc-load", "nursery-end")),
                     listOf("se", "i64", listOf("call", "rt_w1s_nursery_soft_end", "ns", "ne"))
@@ -1417,7 +1460,21 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
                         listOf("u<=", listOf("hp-get"), "se"),
                         listOf("==", listOf("hl-get"), "ne")
                     ),
-                    listOf("progn", listOf("tc-store", "nursery-end", "se"), listOf("hl-set", "se"))
+                    listOf(
+                        "progn",
+                        listOf("tc-store", "nursery-end", "se"),
+                        listOf("hl-set", "se"),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L, 0L)
+                    ),
+                    listOf(
+                        "if",
+                        listOf(
+                            "and",
+                            listOf("u<=", "ne", "se"),
+                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L), 0L)
+                        ),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L, 0L)
+                    )
                 )
             )
         ),
@@ -1443,6 +1500,13 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
                         "progn",
                         listOf("store-rel", "i64", "rbp_a", 0L, 0L),
                         listOf("store-rel", "i64", "rep_a", 0L, 0L),
+                        listOf(
+                            "store",
+                            "i64",
+                            listOf("i64->ptr", listOf("+", listOf("tc-load", "base"), 73768L)),
+                            0L,
+                            0L
+                        ),
                         listOf("sys-void", "munmap", "rb", listOf("-", "re", "rb"))
                     ),
                     listOf("sys-void", "munmap", "ns", listOf("-", "ne", "ns"))
@@ -2970,11 +3034,7 @@ private fun xaAirRtW1sGcArenaRoutinesPart07(): Any? {
                         listOf(
                             "and",
                             listOf("!=", listOf("tc-load", "sandbox"), 2L),
-                            listOf(
-                                "u<",
-                                listOf("+", listOf("tc-load", "nursery-start"), listOf("tc-load", "nursery-size")),
-                                listOf("tc-load", "nursery-end")
-                            )
+                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L), 0L)
                         ),
                         listOf(
                             "and",
@@ -3138,11 +3198,7 @@ private fun xaAirRtW1sGcArenaRoutinesPart08(): Any? {
                             "if",
                             listOf(
                                 "or",
-                                listOf(
-                                    "u<",
-                                    listOf("+", listOf("tc-load", "nursery-start"), listOf("tc-load", "nursery-size")),
-                                    listOf("tc-load", "nursery-end")
-                                ),
+                                listOf("!=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L), 0L),
                                 listOf(
                                     "and",
                                     listOf("!=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 122888L)), 0L), 0L),
@@ -5509,13 +5565,39 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
             listOf(
                 "let*",
                 listOf(
+                    listOf("tc", "i64", listOf("tc-load", "base")),
                     listOf(
                         "rb",
                         "i64",
                         listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_base")), 0L)
                     ),
                     listOf("nsz", "i64", listOf("call", "rt_w1s_clamp_cap", listOf("tc-load", "nursery-size"))),
-                    listOf("cur", "i64", listOf("-", "ne", "ns"))
+                    listOf("sne", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L)),
+                    listOf("sb2", "b1", listOf("==", listOf("tc-load", "sandbox"), 2L)),
+                    listOf(
+                        "base_ne",
+                        "i64",
+                        listOf(
+                            "if",
+                            listOf(
+                                "and",
+                                listOf("not", "sb2"),
+                                listOf("!=", "rb", 0L),
+                                listOf("==", "ns", "rb"),
+                                listOf("!=", "sne", 0L),
+                                listOf("u>", "sne", "ns"),
+                                listOf("u<", "sne", "ne")
+                            ),
+                            "sne",
+                            "ne"
+                        )
+                    ),
+                    listOf("cur", "i64", listOf("-", "base_ne", "ns"))
+                ),
+                listOf(
+                    "if",
+                    listOf("and", listOf("not", "sb2"), listOf("!=", "sne", 0L)),
+                    listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 73768L)), 0L, 0L)
                 ),
                 listOf(
                     "if",
@@ -5523,10 +5605,10 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                         "or",
                         listOf("==", "rb", 0L),
                         listOf("!=", "ns", "rb"),
-                        listOf("==", listOf("tc-load", "sandbox"), 2L),
+                        "sb2",
                         listOf("u>=", "cur", "nsz")
                     ),
-                    listOf("tailcall", "rt_w1s_nursery_soft_end", "ns", "ne")
+                    listOf("tailcall", "rt_w1s_nursery_soft_end", "ns", "base_ne")
                 ),
                 listOf(
                     "let*",
@@ -5639,6 +5721,13 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                     listOf("set!", "tgt", listOf("shl", "tgt", 1L))
                 ),
                 listOf("if", listOf("u>", "tgt", "nsz"), listOf("set!", "tgt", "nsz")),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", listOf("+", listOf("tc-load", "base"), 73768L)),
+                    0L,
+                    0L
+                ),
                 listOf("tc-store", "nursery-end", listOf("+", "ns", "tgt")),
                 listOf("hl-set", listOf("+", "ns", "tgt")),
                 listOf("ret", 1L)
@@ -5677,7 +5766,18 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                         listOf("==", listOf("hl-get"), "ne"),
                         listOf("u<", "ne", "full")
                     ),
-                    listOf("progn", listOf("tc-store", "nursery-end", "full"), listOf("hl-set", "full"))
+                    listOf(
+                        "progn",
+                        listOf(
+                            "store",
+                            "i64",
+                            listOf("i64->ptr", listOf("+", listOf("tc-load", "base"), 73768L)),
+                            0L,
+                            0L
+                        ),
+                        listOf("tc-store", "nursery-end", "full"),
+                        listOf("hl-set", "full")
+                    )
                 ),
                 listOf("ret", listOf("hl-get"))
             )

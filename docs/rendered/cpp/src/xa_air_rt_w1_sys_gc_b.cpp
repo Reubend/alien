@@ -3243,6 +3243,17 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
             al_sym("ne"),
             sexp(al_sym("call"), "rt_w1s_nursery_soft_end", al_sym("ns"), al_sym("ne"))
           ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("!="), sexp(al_sym("tc-load"), al_sym("sandbox")), int64_t{2}),
+            sexp(
+              al_sym("store"),
+              al_sym("i64"),
+              sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tc"), int64_t{73768})),
+              int64_t{0},
+              int64_t{0}
+            )
+          ),
           sexp(al_sym("tc-store"), al_sym("nursery-end"), al_sym("ne")),
           sexp(al_sym("hp-set"), al_sym("ns")),
           sexp(al_sym("hl-set"), al_sym("ne")),

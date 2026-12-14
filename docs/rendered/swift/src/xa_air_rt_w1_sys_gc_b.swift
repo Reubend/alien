@@ -1418,6 +1418,11 @@ private func xaAirRtW1sRtGcRunPathCInner(_ acrPoolP: Any?) -> Any? {
                 [
                     "progn",
                     ["set!", "ne", ["call", "rt_w1s_nursery_soft_end", "ns", "ne"]],
+                    [
+                        "if",
+                        ["!=", ["tc-load", "sandbox"], 2],
+                        ["store", "i64", ["i64->ptr", ["+", "tc", 73768]], 0, 0]
+                    ],
                     ["tc-store", "nursery-end", "ne"],
                     ["hp-set", "ns"],
                     ["hl-set", "ne"],

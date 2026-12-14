@@ -121,10 +121,14 @@ def xa_be_x64_compute_sv_lbls(funcs, fn_lbl_map):
 
 # Classify a call for transitive GC analysis. Only explicit, audited runtime
 # entries qualify; an instruction-level `nogc` hint is not a transitive proof.
+# Tail calls carrying `(attr ret-guard ...)` lower through `rt_tail_guard`, so
+# they are excluded to stay aligned with MIR verification.
 # local
 def xa_be_x64_nogc_call_deps(op, args, attrs, deps):
     callee = xa_air_v_callee_name(args)
-    if ((callee is None) or al_truthy(xa_air_v_has_attr_p(attrs, "safepoint"))):
+    if ((callee is None) or
+        al_truthy(xa_air_v_has_attr_p(attrs, "safepoint")) or
+        al_truthy(xa_air_v_has_attr_p(attrs, "ret-guard"))):
         return None
     elif al_truthy(xa_air_v_call_op_p(op)):
         return cons(callee, (None if al_eq(deps, True) else deps))
@@ -314,12 +318,15 @@ def xa_be_x64_leaf_call_p(op, callee, attrs, leaf_m):
         else None
     )
 
-# Classify a call for transitive no-heap-regs analysis (strictly stronger than `nogc`: rejects heap-reg RT helpers
-# and variadic staging calls so `r12`/`r13` can be unlocked as callee-saved GPRs in uncounted frames).
+# Classify a call for transitive no-heap-regs analysis (strictly stronger than `nogc`: rejects heap-reg RT helpers,
+# variadic staging calls, and `ret-guard` tail calls lowered through `rt_tail_guard`, so `r12`/`r13` can be
+# unlocked as callee-saved GPRs in uncounted frames).
 # local
 def xa_be_x64_nhr_call_deps(op, args, attrs, deps, leaf_m):
     callee = xa_air_v_callee_name(args)
-    if ((callee is None) or al_truthy(xa_air_v_has_attr_p(attrs, "safepoint"))):
+    if ((callee is None) or
+        al_truthy(xa_air_v_has_attr_p(attrs, "safepoint")) or
+        al_truthy(xa_air_v_has_attr_p(attrs, "ret-guard"))):
         return None
     elif al_truthy(xa_air_v_call_op_p(op)):
         return cons(callee, (None if al_eq(deps, True) else deps))
