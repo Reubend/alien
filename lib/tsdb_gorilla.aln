@@ -64,13 +64,27 @@
   ;; Decoded samples with the values as raw little-endian IEEE-754 bytes (8 per sample).
   (struct BitSamples (ts i64-vec) (bits str))
 
-  ;; Effective per-chunk sample ceiling: the caller's limit clamped to the packed-vector ceiling.
-  (def- sample-cap ((lim TsdbLimits)) -> i64
-    (let ((m (tsdblimits-max-samples lim))) (if (fx< m (vec-cap)) m (vec-cap))))
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
 
-  ;; Effective byte ceiling: the caller's limit clamped to the string-builder ceiling.
+  ;; True when lim is a well-formed TsdbLimits record with fixnum ceilings.
+  (def- limits-raw-ok? ((lim TsdbLimits)) -> bool
+    (if (vecp lim)
+      (let (((v (vec i64)) (unsafe-cast lim)))
+        (and (fx= (len v) 8) (tsdblimits-p lim)
+             (fixnump (at v 1)) (fixnump (at v 2)) (fixnump (at v 3)) (fixnump (at v 4))
+             (fixnump (at v 5)) (fixnump (at v 6)) (fixnump (at v 7))))
+      nil))
+
+  ;; Effective per-chunk sample ceiling: the caller's limit clamped to the packed-vector ceiling (-1 on forged limits).
+  (def- sample-cap ((lim TsdbLimits)) -> i64
+    (if (not (limits-raw-ok? lim)) -1
+      (let ((m (tsdblimits-max-samples lim))) (if (fx< m (vec-cap)) m (vec-cap)))))
+
+  ;; Effective byte ceiling: the caller's limit clamped to the string-builder ceiling (-1 on forged limits).
   (def- bytes-cap ((lim TsdbLimits)) -> i64
-    (let ((m (tsdblimits-max-bytes lim))) (if (fx< m (byte-cap)) m (byte-cap))))
+    (if (not (limits-raw-ok? lim)) -1
+      (let ((m (tsdblimits-max-bytes lim))) (if (fx< m (byte-cap)) m (byte-cap)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Native IEEE-754 bit casts and hardware bit counting
@@ -362,6 +376,7 @@
   ;; (the worst case is 23 bytes per sample after the 24-byte header).
   (def- enc-check ((n i64) (m i64) (lim TsdbLimits)) -> (r/Result i64 str)
     (cond
+      ((not (limits-raw-ok? lim)) (r/Err "tsdb: invalid limits"))
       ((not (fx= n m)) (r/Err "tsdb: timestamp and value counts differ"))
       ((fx> n (sample-cap lim)) (r/Err "tsdb: sample count exceeds limit"))
       ((fx> (fx+ 24 (fx* n 23)) (bytes-cap lim)) (r/Err "tsdb: encoded size exceeds limit"))
@@ -619,15 +634,16 @@
   ;; Validates a chunk header against lim: Ok n (and the stream budget), or Err before any allocation. Each
   ;; sample after the first needs at least two bits.
   (def- dec-check ((chunk str) (lim TsdbLimits)) -> (r/Result i64 str)
-    (let ((n (gorilla-count chunk)) (sz (len chunk)))
-      (cond
-        ((fx> sz (bytes-cap lim)) (r/Err "tsdb: chunk exceeds byte limit"))
-        ((fx< n 0) (r/Err "tsdb: bad chunk magic"))
-        ((fx> n (sample-cap lim)) (r/Err "tsdb: sample count exceeds limit"))
-        ((fx= n 0) (if (fx= sz 8) (r/Ok 0) (r/Err "tsdb: trailing chunk data")))
-        ((fx< sz 24) (r/Err "tsdb: truncated chunk header"))
-        ((fx> (fx* (fx- n 1) 2) (fx* (fx- sz 24) 8)) (r/Err "tsdb: truncated chunk"))
-        (t (r/Ok n)))))
+    (if (not (limits-raw-ok? lim)) (r/Err "tsdb: invalid limits")
+      (let ((n (gorilla-count chunk)) (sz (len chunk)))
+        (cond
+          ((fx> sz (bytes-cap lim)) (r/Err "tsdb: chunk exceeds byte limit"))
+          ((fx< n 0) (r/Err "tsdb: bad chunk magic"))
+          ((fx> n (sample-cap lim)) (r/Err "tsdb: sample count exceeds limit"))
+          ((fx= n 0) (if (fx= sz 8) (r/Ok 0) (r/Err "tsdb: trailing chunk data")))
+          ((fx< sz 24) (r/Err "tsdb: truncated chunk header"))
+          ((fx> (fx* (fx- n 1) 2) (fx* (fx- sz 24) 8)) (r/Err "tsdb: truncated chunk"))
+          (t (r/Ok n))))))
 
   ;; Appends k zero words to sb.
   (def- zero-words ((sb !strbuf) (k i64)) -> !strbuf
@@ -686,18 +702,19 @@
   (def zigzag-decode ((u int)) -> int
     (if (= (mod u 2) 0) (/ u 2) (- 0 (/ (+ u 1) 2))))
 
-  ;; Appends the LEB128 varint of the nonnegative exact integer u (below 2^64: at most 10 bytes).
+  ;; Appends the LEB128 varint of the nonnegative exact integer u (below 2^64: at most 10 bytes; no-op on u < 0).
   (def varint-push ((sb !strbuf) (u int)) -> !strbuf
     (cond
+      ((< u 0) sb)
       ((and (fixnump u) (fx< u 128)) (strbuf-push-byte! sb u))
       ((fixnump u) (varint-push (strbuf-push-byte! sb (fxor 128 (fxand u 127))) (fxshr u 7)))
       (t (let ((lo (+ 128 (mod u 128))))
            (varint-push (strbuf-push-byte! sb (if (fixnump lo) lo 128)) (/ u 128))))))
 
-  ;; The varint at byte p of s as (values u next-p); next-p is -1 when it is truncated, longer than 10 bytes,
+  ;; The varint at byte p of s as (values u next-p); next-p is -1 when p < 0, truncated, longer than 10 bytes,
   ;; not minimal or at least 2^64.
   (def varint-read ((s str) (p i64)) -> (values int i64)
-    (varint-loop s p 0 0 1))
+    (if (fx< p 0) (values 0 -1) (varint-loop s p 0 0 1)))
 
   ;; Accumulates varint bytes from p: acc so far, k bytes read, scale = 128^k.
   (def- varint-loop ((s str) (p i64) (acc int) (k i64) (scale int)) -> (values int i64)
@@ -730,6 +747,7 @@
   (def int-encode ((vs i64-vec) (lim TsdbLimits)) -> (r/Result str str)
     (let ((n (i64-vec-len vs)))
       (cond
+        ((not (limits-raw-ok? lim)) (r/Err "tsdb: invalid limits"))
         ((fx> n (sample-cap lim)) (r/Err "tsdb: sample count exceeds limit"))
         ((fx> (fx+ 15 (fx* n 10)) (bytes-cap lim)) (r/Err "tsdb: encoded size exceeds limit"))
         ((fx= n 0) (r/Ok (strbuf-to-str (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-str! (strbuf-new 6) "TSI1") 1) 0))))
@@ -771,9 +789,10 @@
         (if (fx< q 0) (r/Err "tsdb: bad integer value")
           (int-read-big s q (fx+ i 1) n mode (if (fx= mode 0) base x) (cons x acc))))))
 
-  ;; Decodes an integer chunk into its int64 series, refusing counts above lim before allocating.
+  ;; Decodes an integer chunk into its int64 series, refusing forged limits or counts above lim before allocating.
   (def int-decode ((s str) (lim TsdbLimits)) -> (r/Result i64-vec str)
-    (if (or (fx< (len s) 6) (not (string-eq-at s 0 "TSI1")) (fx> (len s) (bytes-cap lim))) (r/Err "tsdb: bad integer chunk")
+    (if (or (not (limits-raw-ok? lim)) (fx< (len s) 6) (not (string-eq-at s 0 "TSI1")) (fx> (len s) (bytes-cap lim)))
+      (r/Err "tsdb: bad integer chunk")
       (let ((mode (byte s 4)))
         (bind ((cnt int) (p i64) ) (varint-read s 5)
           (cond

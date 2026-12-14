@@ -1,11 +1,33 @@
 ;;; Shared resource policy and byte primitives for the library automata.
 (module automata_limits
-  (export AutomataLimits automata-limits default-automata-limits automatalimits-text
+  (export AutomataLimits automata-limits default-automata-limits automata-limits-valid? automatalimits-text
     automatalimits-lanes automatalimits-results automatalimits-bytes common-prefix byte-compare sort-offsets)
   (import result :as res)
 
   ;; All limits constrain individual allocations or logical inputs, not the process heap.
   (struct AutomataLimits (text i64) (lanes i64) (results i64) (bytes i64))
+
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Checks an arbitrary boxed field is a fixnum in [lo, hi] inline without monomorphized struct-param guards.
+  (defmacro range-any? (x lo hi)
+    `(let ((ra# ,x) (uc# 1))
+       (if (fixnump ra#)
+         (let (((xi# i64) (at (vec 0 ra#) uc#))) (and (fx>= xi# ,lo) (fx<= xi# ,hi)))
+         nil)))
+
+  ;; Rejects forged or out-of-range AutomataLimits before arithmetic or allocation.
+  (def (automata-limits-valid? a) ((l a)) -> bool
+    (if (vecp l)
+      (let (((v (vec a)) (unsafe-cast l)) (uc 1))
+        (and (fx= (len v) 5) (automatalimits-p (unsafe-cast l))
+             (range-any? (at v 1) 0 33554431)
+             (range-any? (at v 2) 257 33554432)
+             (let (((lanes i64) (at (vec 0 (at v 2)) uc)))
+               (range-any? (at v 3) 0 lanes))
+             (range-any? (at v 4) 0 67108864)))
+      nil))
 
   ;; Constructs a policy within the runtime's string and packed-vector ceilings.
   (def automata-limits ((text int) (lanes int) (results int) (bytes int)) -> (res/Result AutomataLimits str)

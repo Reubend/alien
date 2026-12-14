@@ -1072,23 +1072,75 @@
                             (linear-run ctx (fx+ y-off m) (fx+ at (fx* stride 2)) sum nil 0.0
                               o1 xc1 pc1 xpr1 ppr1 w1a w2 w3 gm cm sm lm vm)))))))))))))))
 
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Validates a raw Gaussian record's tag, arity, and f64-vec field types before typed access.
+  (def- (gaussian-raw-ok? a) ((g a)) -> bool
+    (if (vecp g)
+      (let (((v (vec a)) (unsafe-cast g)))
+        (and (fx= (len v) 3) (gaussian-p g) (f64-vecp (at v 1)) (f64-vecp (at v 2))))
+      nil))
+
+  ;; Validates a raw LinearModel record's tag, arity, and field types before typed access.
+  (def- (linearmodel-raw-ok? a) ((m a)) -> bool
+    (if (vecp m)
+      (let (((v (vec a)) (unsafe-cast m)))
+        (and (fx= (len v) 7) (linearmodel-p m) (fixnump (at v 1)) (fixnump (at v 2))
+             (f64-vecp (at v 3)) (f64-vecp (at v 4)) (f64-vecp (at v 5)) (f64-vecp (at v 6))))
+      nil))
+
+  ;; Validates a raw UnscentedModel record's tag, arity, and field types before typed access.
+  (def- (unscentedmodel-raw-ok? a) ((m a)) -> bool
+    (if (vecp m)
+      (let (((v (vec a)) (unsafe-cast m)))
+        (and (fx= (len v) 10) (unscentedmodel-p m) (fixnump (at v 1)) (fixnump (at v 2))
+             (functionp (at v 3)) (functionp (at v 4)) (f64-vecp (at v 5)) (f64-vecp (at v 6))
+             (f64p (at v 7)) (f64p (at v 8)) (f64p (at v 9))))
+      nil))
+
+  ;; Validates a raw LinearDynamics record's tag, arity, and field types before typed access.
+  (def- (lineardynamics-raw-ok? a) ((d a)) -> bool
+    (if (vecp d)
+      (let (((v (vec a)) (unsafe-cast d)))
+        (and (fx= (len v) 3) (lineardynamics-p d) (f64-vecp (at v 1)) (f64-vecp (at v 2))))
+      nil))
+
+  ;; Validates a raw FilterResult record's tag, arity, and field types before typed access.
+  (def- (filterresult-raw-ok? a) ((tr a)) -> bool
+    (if (vecp tr)
+      (let (((v (vec a)) (unsafe-cast tr)))
+        (and (fx= (len v) 6) (filterresult-p tr) (fixnump (at v 1)) (fixnump (at v 2))
+             (f64p (at v 3)) (f64-vecp (at v 4)) (res/option-p (at v 5))))
+      nil))
+
+  ;; Validates a raw StateTrace record's tag, arity, and field types before typed access.
+  (def- (statetrace-raw-ok? a) ((tr a)) -> bool
+    (if (vecp tr)
+      (let (((v (vec a)) (unsafe-cast tr)))
+        (and (fx= (len v) 4) (statetrace-p tr) (fixnump (at v 1)) (fixnump (at v 2))
+             (f64-vecp (at v 3))))
+      nil))
+
   ;; Predicts once before the first measurement. NaN denotes a missing channel, not an invalid row.
   (def kalman-filter ((model LinearModel) (init Gaussian) (obs f64-vec) (lim core/TsLimits)) -> (res/Result FilterResult str)
-    (let ((n (linearmodel-n model)) (m (linearmodel-m model)) (f (linearmodel-f model)) (h (linearmodel-h model)))
-      (if (and (dimensions? obs n m lim) (fx= (f64-vec-len f) (fx* n n)) (fx= (f64-vec-len h) (fx* m n))
-               (k/finite-vec? f) (k/finite-vec? h)
-               (input? init n m (linearmodel-q model) (linearmodel-r model) obs))
-        (let* ((nn (fx* n n)) (nm (fx* n m)) (mm (fx* m m)) (stride (fx+ n nn))
-               (y-len (f64-vec-len obs))
-               (ctx (make-linearctx model f h (make-transpose h m n) (linearmodel-q model) (linearmodel-r model)
-                      obs y-len n nn m stride))
-               ((xcur !f64-vec) (copy-slice! (f64-vec-make n 0.0) (gaussian-mean init) 0 0 0 n))
-               ((pcur !f64-vec) (copy-slice! (f64-vec-make nn 0.0) (gaussian-cov init) 0 0 0 nn)))
-          (linear-run ctx 0 0 0.0 nil 0.0 (f64-vec-make (fx* (fx/ y-len m) (fx* 2 stride)) 0.0)
-            xcur pcur (f64-vec-make n 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
-            (f64-vec-make nn 0.0) (f64-vec-make nm 0.0) (f64-vec-make nm 0.0) (f64-vec-make mm 0.0)
-            (f64-vec-make mm 0.0) (f64-vec-make m 0.0)))
-        (res/Err "kalman: invalid dimensions, observations, covariance, or limits"))))
+    (if (not (and (linearmodel-raw-ok? model) (gaussian-raw-ok? init) (f64-vecp obs)))
+      (res/Err "kalman: invalid dimensions, observations, covariance, or limits")
+      (let ((n (linearmodel-n model)) (m (linearmodel-m model)) (f (linearmodel-f model)) (h (linearmodel-h model)))
+        (if (and (dimensions? obs n m lim) (fx= (f64-vec-len f) (fx* n n)) (fx= (f64-vec-len h) (fx* m n))
+                 (k/finite-vec? f) (k/finite-vec? h)
+                 (input? init n m (linearmodel-q model) (linearmodel-r model) obs))
+          (let* ((nn (fx* n n)) (nm (fx* n m)) (mm (fx* m m)) (stride (fx+ n nn))
+                 (y-len (f64-vec-len obs))
+                 (ctx (make-linearctx model f h (make-transpose h m n) (linearmodel-q model) (linearmodel-r model)
+                        obs y-len n nn m stride))
+                 ((xcur !f64-vec) (copy-slice! (f64-vec-make n 0.0) (gaussian-mean init) 0 0 0 n))
+                 ((pcur !f64-vec) (copy-slice! (f64-vec-make nn 0.0) (gaussian-cov init) 0 0 0 nn)))
+            (linear-run ctx 0 0 0.0 nil 0.0 (f64-vec-make (fx* (fx/ y-len m) (fx* 2 stride)) 0.0)
+              xcur pcur (f64-vec-make n 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
+              (f64-vec-make nn 0.0) (f64-vec-make nm 0.0) (f64-vec-make nm 0.0) (f64-vec-make mm 0.0)
+              (f64-vec-make mm 0.0) (f64-vec-make m 0.0)))
+          (res/Err "kalman: invalid dimensions, observations, covariance, or limits")))))
 
   ;; Verifies packed buffer geometry len * mult * (n + n^2) == f64-vec-len(v) without fixnum overflow.
   (def- packed-trace-ok? ((v f64-vec) (tlen i64) (n i64) (mult i64)) -> bool
@@ -1101,11 +1153,13 @@
 
   ;; Bounds the time index and packed buffer geometry before slicing either filter state.
   (def- at-state ((trace FilterResult) (i i64) (offset i64)) -> (res/Option Gaussian)
-    (let ((tlen (filterresult-length trace)) (n (filterresult-n trace)) (v (filterresult-packed trace)))
-      (if (and (fx>= i 0) (fx< i tlen) (packed-trace-ok? v tlen n 2))
-        (let ((stride (fx+ n (fx* n n))))
-          (res/Some (read-state v (fx* stride (fx+ (fx* i 2) offset)) n)))
-        (res/None))))
+    (if (not (filterresult-raw-ok? trace))
+      (res/None)
+      (let ((tlen (filterresult-length trace)) (n (filterresult-n trace)) (v (filterresult-packed trace)))
+        (if (and (fx>= i 0) (fx< i tlen) (packed-trace-ok? v tlen n 2))
+          (let ((stride (fx+ n (fx* n n))))
+            (res/Some (read-state v (fx* stride (fx+ (fx* i 2) offset)) n)))
+          (res/None)))))
 
   ;; Obtains the distribution conditioned on observations strictly before i.
   (def kalman-predicted ((trace FilterResult) (i i64)) -> (res/Option Gaussian) (at-state trace i 0))
@@ -1167,42 +1221,48 @@
 
   ;; Smooths a linear trace; the last posterior is unchanged and singular predictions return Err.
   (def kalman-smooth ((trace FilterResult) (lim core/TsLimits)) -> (res/Result StateTrace str)
-    (match (filterresult-linear trace)
-      ((res/None) (res/Err "rts: expected a linear Kalman trace"))
-      ((res/Some dynamics)
-       (let* ((tlen (filterresult-length trace)) (n (filterresult-n trace)) (v (filterresult-packed trace)))
-         (if (not (packed-trace-ok? v tlen n 2))
-           (res/Err "rts: malformed or forged filter trace")
-           (let* ((nn (fx* n n)) (stride (fx+ n nn)) (i (fx- tlen 1))
-                  (f (lineardynamics-f dynamics)) (q (lineardynamics-q dynamics)))
-             (cond
-               ((not (and (fx= (f64-vec-len f) nn) (fx= (f64-vec-len q) nn)
-                          (range-fin? f 0 nn 0.0) (covariance? q n)))
-                (res/Err "rts: malformed or forged linear dynamics"))
-               ((not (and (core/limits? lim) (core/fits? tlen stride (core/tslimits-max-elems lim))
-                          (core/fits? tlen (fx* n nn) (core/tslimits-max-work lim))))
-                (res/Err "rts: workspace exceeded"))
-               (t
-                (let* ((last-off (fx* stride (fx+ (fx* i 2) 1)))
-                       (last (read-state v last-off n)))
-                  (if (and (range-fin? (gaussian-mean last) 0 n 0.0) (covariance? (gaussian-cov last) n))
-                    (let (((out0 !f64-vec) (put-state (f64-vec-make (fx* tlen stride) 0.0) last (fx* stride i) n)))
-                      (if (fx<= i 0)
-                        (res/Ok (make-statetrace tlen n out0))
-                        (let* ((ctx (make-smoothctx v f (make-transpose f n n) q tlen n nn stride))
-                               ((xnext !f64-vec) (copy-slice! (f64-vec-make n 0.0) v 0 last-off 0 n))
-                               ((pnext !f64-vec) (copy-slice! (f64-vec-make nn 0.0) v 0 (fx+ last-off n) 0 nn)))
-                          (smooth-back-ws ctx (fx- i 1) nil out0 xnext pnext
-                            (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
-                            (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
-                            (f64-vec-make n 0.0)))))
-                    (res/Err "rts: terminal covariance is not PSD")))))))))))
+    (if (not (filterresult-raw-ok? trace))
+      (res/Err "rts: malformed or forged filter trace")
+      (match (filterresult-linear trace)
+        ((res/None) (res/Err "rts: expected a linear Kalman trace"))
+        ((res/Some dynamics)
+         (if (not (lineardynamics-raw-ok? dynamics))
+           (res/Err "rts: malformed or forged linear dynamics")
+           (let* ((tlen (filterresult-length trace)) (n (filterresult-n trace)) (v (filterresult-packed trace)))
+             (if (not (packed-trace-ok? v tlen n 2))
+               (res/Err "rts: malformed or forged filter trace")
+               (let* ((nn (fx* n n)) (stride (fx+ n nn)) (i (fx- tlen 1))
+                      (f (lineardynamics-f dynamics)) (q (lineardynamics-q dynamics)))
+                 (cond
+                   ((not (and (fx= (f64-vec-len f) nn) (fx= (f64-vec-len q) nn)
+                              (range-fin? f 0 nn 0.0) (covariance? q n)))
+                    (res/Err "rts: malformed or forged linear dynamics"))
+                   ((not (and (core/limits? lim) (core/fits? tlen stride (core/tslimits-max-elems lim))
+                              (core/fits? tlen (fx* n nn) (core/tslimits-max-work lim))))
+                    (res/Err "rts: workspace exceeded"))
+                   (t
+                    (let* ((last-off (fx* stride (fx+ (fx* i 2) 1)))
+                           (last (read-state v last-off n)))
+                      (if (and (range-fin? (gaussian-mean last) 0 n 0.0) (covariance? (gaussian-cov last) n))
+                        (let (((out0 !f64-vec) (put-state (f64-vec-make (fx* tlen stride) 0.0) last (fx* stride i) n)))
+                          (if (fx<= i 0)
+                            (res/Ok (make-statetrace tlen n out0))
+                            (let* ((ctx (make-smoothctx v f (make-transpose f n n) q tlen n nn stride))
+                                   ((xnext !f64-vec) (copy-slice! (f64-vec-make n 0.0) v 0 last-off 0 n))
+                                   ((pnext !f64-vec) (copy-slice! (f64-vec-make nn 0.0) v 0 (fx+ last-off n) 0 nn)))
+                              (smooth-back-ws ctx (fx- i 1) nil out0 xnext pnext
+                                (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
+                                (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
+                                (f64-vec-make n 0.0)))))
+                        (res/Err "rts: terminal covariance is not PSD")))))))))))))
 
   ;; Bounds the time index and packed buffer geometry before unpacking a smoothed distribution.
   (def kalman-smoothed ((trace StateTrace) (i i64)) -> (res/Option Gaussian)
-    (let ((tlen (statetrace-length trace)) (n (statetrace-n trace)) (v (statetrace-packed trace)))
-      (if (and (fx>= i 0) (fx< i tlen) (packed-trace-ok? v tlen n 1))
-        (res/Some (read-state v (fx* i (fx+ n (fx* n n))) n)) (res/None))))
+    (if (not (statetrace-raw-ok? trace))
+      (res/None)
+      (let ((tlen (statetrace-length trace)) (n (statetrace-n trace)) (v (statetrace-packed trace)))
+        (if (and (fx>= i 0) (fx< i tlen) (packed-trace-ok? v tlen n 1))
+          (res/Some (read-state v (fx* i (fx+ n (fx* n n))) n)) (res/None)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Zero-Allocation Scaled Unscented Kalman Filter (UKF)
@@ -1409,26 +1469,28 @@
 
   ;; Runs the additive-noise scaled UKF with preallocated zero-allocation workspaces.
   (def ukf-filter ((model UnscentedModel) (init Gaussian) (obs f64-vec) (lim core/TsLimits)) -> (res/Result FilterResult str)
-    (let* ((n (unscentedmodel-n model)) (m (unscentedmodel-m model)) (alpha (unscentedmodel-alpha model))
-           (beta (unscentedmodel-beta model)) (kappa (unscentedmodel-kappa model)) (a2 (f64* alpha alpha)))
-      (if (not (and (dimensions? obs n m lim) (core/probability? alpha) (f64> alpha 0.0)
-                 (fin? beta) (not (f64< beta 0.0)) (fin? kappa)))
-        (res/Err "ukf: invalid dimensions, weights, or limits")
-        (let ((scale2 (f64* a2 (f64+ (f64 n) kappa))))
-          (if (not (and (fin? scale2) (f64> scale2 0.0))) (res/Err "ukf: invalid sigma scale")
-            (let* ((side (f64/ 0.5 scale2)) (central (f64+ (f64- 2.0 (f64+ a2 (f64/ (f64 n) scale2))) beta)))
-              (if (and (fin? side) (fin? central)
-                    (input? init n m (unscentedmodel-q model) (unscentedmodel-r model) obs))
-                (let* ((w (make-weights (f64sqrt scale2) side central))
-                       (nn (fx* n n)) (mm (fx* m m)) (nm (fx* n m)) (stride (fx+ n nn))
-                       (size (fx+ (fx* 2 n) 1)) (sn (fx* size n)) (sm (fx* size m))
-                       (prop-sz (if (fx> sn sm) sn sm)) (l-sz (if (fx> nn mm) nn mm)) (w1-sz (if (fx> nn nm) nn nm))
-                       ((xc !f64-vec) (copy-slice! (f64-vec-make n 0.0) (gaussian-mean init) 0 0 0 n))
-                       ((pc !f64-vec) (copy-slice! (f64-vec-make nn 0.0) (gaussian-cov init) 0 0 0 nn)))
-                  (ukf-run-ws model w obs n m nn stride 0 0 0.0
-                    (f64-vec-make (fx* (fx/ (f64-vec-len obs) m) (fx* 2 stride)) 0.0)
-                    xc pc (f64-vec-make n 0.0) (f64-vec-make nn 0.0)
-                    (f64-vec-make sn 0.0) (f64-vec-make prop-sz 0.0)
-                    (f64-vec-make l-sz 0.0) (f64-vec-make mm 0.0) (f64-vec-make nm 0.0)
-                    (f64-vec-make w1-sz 0.0) (f64-vec-make m 0.0) (f64-vec-make m 0.0)))
-                (res/Err "ukf: invalid initial distribution, observations, or weights")))))))))
+    (if (not (and (unscentedmodel-raw-ok? model) (gaussian-raw-ok? init) (f64-vecp obs)))
+      (res/Err "ukf: invalid dimensions, weights, or limits")
+      (let* ((n (unscentedmodel-n model)) (m (unscentedmodel-m model)) (alpha (unscentedmodel-alpha model))
+             (beta (unscentedmodel-beta model)) (kappa (unscentedmodel-kappa model)) (a2 (f64* alpha alpha)))
+        (if (not (and (dimensions? obs n m lim) (core/probability? alpha) (f64> alpha 0.0)
+                   (fin? beta) (not (f64< beta 0.0)) (fin? kappa)))
+          (res/Err "ukf: invalid dimensions, weights, or limits")
+          (let ((scale2 (f64* a2 (f64+ (f64 n) kappa))))
+            (if (not (and (fin? scale2) (f64> scale2 0.0))) (res/Err "ukf: invalid sigma scale")
+              (let* ((side (f64/ 0.5 scale2)) (central (f64+ (f64- 2.0 (f64+ a2 (f64/ (f64 n) scale2))) beta)))
+                (if (and (fin? side) (fin? central)
+                      (input? init n m (unscentedmodel-q model) (unscentedmodel-r model) obs))
+                  (let* ((w (make-weights (f64sqrt scale2) side central))
+                         (nn (fx* n n)) (mm (fx* m m)) (nm (fx* n m)) (stride (fx+ n nn))
+                         (size (fx+ (fx* 2 n) 1)) (sn (fx* size n)) (sm (fx* size m))
+                         (prop-sz (if (fx> sn sm) sn sm)) (l-sz (if (fx> nn mm) nn mm)) (w1-sz (if (fx> nn nm) nn nm))
+                         ((xc !f64-vec) (copy-slice! (f64-vec-make n 0.0) (gaussian-mean init) 0 0 0 n))
+                         ((pc !f64-vec) (copy-slice! (f64-vec-make nn 0.0) (gaussian-cov init) 0 0 0 nn)))
+                    (ukf-run-ws model w obs n m nn stride 0 0 0.0
+                      (f64-vec-make (fx* (fx/ (f64-vec-len obs) m) (fx* 2 stride)) 0.0)
+                      xc pc (f64-vec-make n 0.0) (f64-vec-make nn 0.0)
+                      (f64-vec-make sn 0.0) (f64-vec-make prop-sz 0.0)
+                      (f64-vec-make l-sz 0.0) (f64-vec-make mm 0.0) (f64-vec-make nm 0.0)
+                      (f64-vec-make w1-sz 0.0) (f64-vec-make m 0.0) (f64-vec-make m 0.0)))
+                  (res/Err "ukf: invalid initial distribution, observations, or weights"))))))))))

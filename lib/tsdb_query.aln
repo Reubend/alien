@@ -18,21 +18,46 @@
           quantile-of ewma roll-stddev zscore-anomalies Anomaly make-anomaly anomaly-ts anomaly-value anomaly-z
           floor-to iv-slice fv-slice samples-len)
 
-  ;; Number of samples in sm.
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; True when sm is a well-formed Samples record whose timestamp and value vectors have identical length.
+  (def- samples-ok? ((sm g/Samples)) -> bool
+    (if (vecp sm)
+      (let (((v (vec i64)) (unsafe-cast sm)))
+        (and (fx= (len v) 3) (g/samples-p sm) (i64-vecp (at v 1)) (f64-vecp (at v 2))
+             (fx= (i64-vec-len (g/samples-ts sm)) (f64-vec-len (g/samples-vals sm)))))
+      nil))
+
+  ;; Number of samples in sm (0 on forged or length-mismatched Samples).
   (def samples-len ((sm g/Samples)) -> i64
-    (i64-vec-len (g/samples-ts sm)))
+    (if (samples-ok? sm) (i64-vec-len (g/samples-ts sm)) 0))
 
-  ;; First index in ts[lo..hi) whose timestamp is >= x (hi when none).
+  ;; Inner binary search for lower-bound on validated [lo..hi).
+  (def- lb-loop ((ts i64-vec) (x int) (lo i64) (hi i64)) -> i64
+    (if (fx>= lo hi) lo
+      (let ((mid (fxshr (fx+ lo hi) 1)))
+        (if (< (i64-vec-ref ts mid) x) (lb-loop ts x (fx+ mid 1) hi) (lb-loop ts x lo mid)))))
+
+  ;; First index in ts[lo..hi) whose timestamp is >= x (hi when none; bounds clamped safely).
   (def lower-bound ((ts i64-vec) (x int) (lo i64) (hi i64)) -> i64
-    (if (fx>= lo hi) lo
-      (let ((mid (fxshr (fx+ lo hi) 1)))
-        (if (< (i64-vec-ref ts mid) x) (lower-bound ts x (fx+ mid 1) hi) (lower-bound ts x lo mid)))))
+    (let* ((n (i64-vec-len ts))
+           (lo0 (cond ((fx< lo 0) 0) ((fx> lo n) n) (t lo)))
+           (hi0 (cond ((fx< hi lo0) lo0) ((fx> hi n) n) (t hi))))
+      (lb-loop ts x lo0 hi0)))
 
-  ;; First index in ts[lo..hi) whose timestamp is > x (hi when none).
-  (def upper-bound ((ts i64-vec) (x int) (lo i64) (hi i64)) -> i64
+  ;; Inner binary search for upper-bound on validated [lo..hi).
+  (def- ub-loop ((ts i64-vec) (x int) (lo i64) (hi i64)) -> i64
     (if (fx>= lo hi) lo
       (let ((mid (fxshr (fx+ lo hi) 1)))
-        (if (<= (i64-vec-ref ts mid) x) (upper-bound ts x (fx+ mid 1) hi) (upper-bound ts x lo mid)))))
+        (if (<= (i64-vec-ref ts mid) x) (ub-loop ts x (fx+ mid 1) hi) (ub-loop ts x lo mid)))))
+
+  ;; First index in ts[lo..hi) whose timestamp is > x (hi when none; bounds clamped safely).
+  (def upper-bound ((ts i64-vec) (x int) (lo i64) (hi i64)) -> i64
+    (let* ((n (i64-vec-len ts))
+           (lo0 (cond ((fx< lo 0) 0) ((fx> lo n) n) (t lo)))
+           (hi0 (cond ((fx< hi lo0) lo0) ((fx> hi n) n) (t hi))))
+      (ub-loop ts x lo0 hi0)))
 
   ;; Copies v[a..b) into out from index i while the elements are fixnums, then through a list.
   (def- iv-copy ((v i64-vec) (a i64) (b i64) (i i64) (out !i64-vec)) -> i64-vec
@@ -45,22 +70,31 @@
   (def- iv-list ((v i64-vec) (a i64) (b i64) (acc (list int))) -> (list int)
     (if (fx>= a b) (reverse acc) (iv-list v (fx+ a 1) b (cons (i64-vec-ref v a) acc))))
 
-  ;; The sub-vector v[a..b).
+  ;; The sub-vector v[a..b) (empty on invalid or OOB bounds).
   (def iv-slice ((v i64-vec) (a i64) (b i64)) -> i64-vec
-    (if (and (fx= a 0) (fx= b (i64-vec-len v))) v (iv-copy v a b 0 (i64-vec-make (fx- b a) 0))))
+    (let ((n (i64-vec-len v)))
+      (cond
+        ((or (fx< a 0) (fx< b a) (fx> b n)) (i64-vec-make 0 0))
+        ((and (fx= a 0) (fx= b n)) v)
+        (t (iv-copy v a b 0 (i64-vec-make (fx- b a) 0))))))
 
   ;; Copies v[a..b) into out (bit-exact lane copies).
   (def- fv-copy ((v f64-vec) (a i64) (b i64) (i i64) (out !f64-vec)) -> f64-vec
     (if (fx>= (fx+ a i) b) out (fv-copy v a b (fx+ i 1) (f64-vec-set out i (f64-vec-ref v (fx+ a i))))))
 
-  ;; The sub-vector v[a..b).
+  ;; The sub-vector v[a..b) (empty on invalid or OOB bounds).
   (def fv-slice ((v f64-vec) (a i64) (b i64)) -> f64-vec
-    (if (and (fx= a 0) (fx= b (f64-vec-len v))) v (fv-copy v a b 0 (f64-vec-make (fx- b a) 0.0))))
+    (let ((n (f64-vec-len v)))
+      (cond
+        ((or (fx< a 0) (fx< b a) (fx> b n)) (f64-vec-make 0 0.0))
+        ((and (fx= a 0) (fx= b n)) v)
+        (t (fv-copy v a b 0 (f64-vec-make (fx- b a) 0.0))))))
 
-  ;; The samples of sm with lo <= ts <= hi.
+  ;; The samples of sm with lo <= ts <= hi (empty on forged or mismatched Samples).
   (def slice-range ((sm g/Samples) (lo int) (hi int)) -> g/Samples
-    (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts)) (a (lower-bound ts lo 0 n)) (b (upper-bound ts hi a n)))
-      (g/make-samples (iv-slice ts a b) (fv-slice (g/samples-vals sm) a b))))
+    (if (not (samples-ok? sm)) (no-samples)
+      (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts)) (a (lower-bound ts lo 0 n)) (b (upper-bound ts hi a n)))
+        (g/make-samples (iv-slice ts a b) (fv-slice (g/samples-vals sm) a b)))))
 
   ;; ---------------------------------------------------------------------------
   ;; rate, increase, irate
@@ -138,9 +172,10 @@
 
   ;; kind at time te over (te - win, te] of sm (the single-evaluation entry points).
   (def- eval-at ((sm g/Samples) (te int) (win int) (kind i64)) -> (values bool f64)
-    (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts))
-           (b (upper-bound ts te 0 n)) (a (upper-bound ts (- te win) 0 b)))
-      (window-value ts vs (resets-of vs a b) a b te win kind)))
+    (if (not (samples-ok? sm)) (values nil 0.0)
+      (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts))
+             (b (upper-bound ts te 0 n)) (a (upper-bound ts (- te win) 0 b)))
+        (window-value ts vs (resets-of vs a b) a b te win kind))))
 
   ;; rate(x[win]) at time te: (values ok value).
   (def rate-at ((sm g/Samples) (te int) (win int)) -> (values bool f64)
@@ -288,9 +323,9 @@
   ;; Tumbling-bucket rollups
   ;; ---------------------------------------------------------------------------
 
-  ;; x rounded down to a multiple of the positive size (floor semantics for negative timestamps).
+  ;; x rounded down to a multiple of the positive size (floor semantics for negative timestamps; 0 when size <= 0).
   (def floor-to ((x int) (size int)) -> int
-    (- x (mod x size)))
+    (if (<= size 0) 0 (- x (mod x size))))
 
   ;; Aggregation code of a symbol: 0 avg, 1 min, 2 max, 3 sum, 4 count, 5 first, 6 last, 7 p50, 8 p95, 9 p99;
   ;; -1 for an unknown name.
@@ -370,12 +405,14 @@
   ;; (so an infinity is never multiplied by 0.0). NaN when there are no values or q is NaN; -Inf for q < 0 and
   ;; +Inf for q > 1.
   (def quantile-of ((vs f64-vec) (i i64) (j i64) (q f64)) -> f64
-    (let* ((xs (non-nan vs i j nil)) (n (length xs)))
-      (cond
-        ((or (fx= n 0) (not (f64= q q))) (qnan))
-        ((f64< q 0.0) (f64/ -1.0 0.0))
-        ((f64> q 1.0) (f64/ 1.0 0.0))
-        (t (quantile-sorted (f64-vec-from-list (fsort xs n)) n q)))))
+    (let ((vlen (f64-vec-len vs)))
+      (if (or (fx< i 0) (fx< j i) (fx> j vlen)) (qnan)
+        (let* ((xs (non-nan vs i j nil)) (n (length xs)))
+          (cond
+            ((or (fx= n 0) (not (f64= q q))) (qnan))
+            ((f64< q 0.0) (f64/ -1.0 0.0))
+            ((f64> q 1.0) (f64/ 1.0 0.0))
+            (t (quantile-sorted (f64-vec-from-list (fsort xs n)) n q)))))))
 
   ;; Quantile 0 <= q <= 1 of the n sorted values sv.
   (def- quantile-sorted ((sv f64-vec) (n i64) (q f64)) -> f64
@@ -418,9 +455,9 @@
         (bucket-loop ts vs j n size c (cons (cons (bucket-start bt) (agg-value vs i j c)) acc)))))
 
   ;; Tumbling-bucket rollup of sm with aggregation code c (agg-code) over buckets of the positive size: one
-  ;; sample per non-empty bucket, at its aligned start (empty when size <= 0).
+  ;; sample per non-empty bucket, at its aligned start (empty when size <= 0 or sm is malformed).
   (def bucket-agg ((sm g/Samples) (size int) (c i64)) -> g/Samples
-    (if (<= size 0) (no-samples)
+    (if (or (<= size 0) (not (samples-ok? sm))) (no-samples)
       (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts))
              (ps (reverse (bucket-loop ts (g/samples-vals sm) 0 n size c nil))))
         (pairs-samples ps (length ps)))))
@@ -432,19 +469,22 @@
         (bounds-loop ts j n size (cons (cons (bucket-start bt) (cons i j)) acc)))))
 
   ;; The non-empty tumbling buckets of sm as (start . (first-index . end-index)), in time order: computed once
-  ;; and shared by bucket-values for several aggregations (nil when size <= 0).
+  ;; and shared by bucket-values for several aggregations (nil when size <= 0 or sm is malformed).
   (def bucket-bounds ((sm g/Samples) (size int)) -> (list (pair int (pair i64 i64)))
-    (if (<= size 0) nil
+    (if (or (<= size 0) (not (samples-ok? sm))) nil
       (let ((ts (g/samples-ts sm))) (reverse (bounds-loop ts 0 (i64-vec-len ts) size nil)))))
 
   ;; Writes aggregation c of each bucket of bs into out from lane k.
   (def- values-loop ((vs f64-vec) (bs (list (pair int (pair i64 i64)))) (c i64) (k i64) (out !f64-vec)) -> f64-vec
     (if (null bs) out
-      (let ((ij (cdr (car bs)))) (values-loop vs (cdr bs) c (fx+ k 1) (f64-vec-set out k (agg-value vs (car ij) (cdr ij) c))))))
+      (let* ((ij (cdr (car bs))) (lo (car ij)) (hi (cdr ij)) (vn (f64-vec-len vs))
+             (val (if (and (fx>= lo 0) (fx< lo hi) (fx<= hi vn)) (agg-value vs lo hi c) (qnan))))
+        (values-loop vs (cdr bs) c (fx+ k 1) (f64-vec-set out k val)))))
 
   ;; Aggregation code c over each bucket of bs (from bucket-bounds of sm), one lane per bucket.
   (def bucket-values ((sm g/Samples) (bs (list (pair int (pair i64 i64)))) (c i64)) -> f64-vec
-    (values-loop (g/samples-vals sm) bs c 0 (f64-vec-make (length bs) 0.0)))
+    (if (not (samples-ok? sm)) (f64-vec-make 0 0.0)
+      (values-loop (g/samples-vals sm) bs c 0 (f64-vec-make (length bs) 0.0))))
 
   ;; Sample count of each bucket of bs as exact integers.
   (def bucket-counts ((bs (list (pair int (pair i64 i64))))) -> (list i64)
@@ -494,25 +534,27 @@
   ;; Single-pass tumbling-bucket rollup computing (values count starts counts avg max) in packed vectors
   ;; with zero intermediate lists; works for any timestamp order and falls back cleanly on BigInt timestamps.
   (def bucket-avg-max ((sm g/Samples) (size int)) -> (values i64 i64-vec i64-vec f64-vec f64-vec)
-    (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts)))
-      (if (or (fx= n 0) (<= size 0))
-        (values 0 (i64-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
-        (let ((tfirst (i64-vec-ref ts 0)))
-          (if (and (fixnump size) (> size 0) (fixnump tfirst))
-            (bind ((ok-fx bool) (mn i64) (mx i64)) (ts-fx-bounds ts 1 n tfirst tfirst)
-              (if (and ok-fx (fixnump (+ mx (* 2 size))) (fixnump (- mn size)))
-                (let* ((sz (fx+ size 0))
-                       (t0 (floor-to-fx tfirst sz))
-                       (bmin (floor-to-fx mn sz))
-                       (bmax (floor-to-fx mx sz))
-                       (cap (if (fixnump (- bmax bmin))
-                              (let ((est (fx+ (fx/ (fx- bmax bmin) sz) 1)))
-                                (if (and (fx> est 0) (fx< est n)) est n))
-                              n)))
-                  (bkt-loop-fx ts vs 0 n sz t0 0 (i64-vec-make cap 0) (i64-vec-make cap 0)
-                               (f64-vec-make cap 0.0) (f64-vec-make cap 0.0)))
-                (bucket-avg-max-slow sm size)))
-            (bucket-avg-max-slow sm size))))))
+    (if (or (<= size 0) (not (samples-ok? sm)))
+      (values 0 (i64-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+      (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts)))
+        (if (fx= n 0)
+          (values 0 (i64-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+          (let ((tfirst (i64-vec-ref ts 0)))
+            (if (and (fixnump size) (> size 0) (fixnump tfirst))
+              (bind ((ok-fx bool) (mn i64) (mx i64)) (ts-fx-bounds ts 1 n tfirst tfirst)
+                (if (and ok-fx (fixnump (+ mx (* 2 size))) (fixnump (- mn size)))
+                  (let* ((sz (fx+ size 0))
+                         (t0 (floor-to-fx tfirst sz))
+                         (bmin (floor-to-fx mn sz))
+                         (bmax (floor-to-fx mx sz))
+                         (cap (if (fixnump (- bmax bmin))
+                                (let ((est (fx+ (fx/ (fx- bmax bmin) sz) 1)))
+                                  (if (and (fx> est 0) (fx< est n)) est n))
+                                n)))
+                    (bkt-loop-fx ts vs 0 n sz t0 0 (i64-vec-make cap 0) (i64-vec-make cap 0)
+                                 (f64-vec-make cap 0.0) (f64-vec-make cap 0.0)))
+                  (bucket-avg-max-slow sm size)))
+              (bucket-avg-max-slow sm size)))))))
 
   ;; Exact BigInt/general fallback for bucket-avg-max via bucket-bounds and bucket-values.
   (def- bucket-avg-max-slow ((sm g/Samples) (size int)) -> (values i64 i64-vec i64-vec f64-vec f64-vec)
@@ -546,13 +588,14 @@
   ;; Count, sequential sum and NaN-ignoring min and max of the samples with lo <= ts <= hi in a single pass:
   ;; (values count sum min max); min and max are the canonical NaN when no value qualifies.
   (def range-summary ((sm g/Samples) (lo int) (hi int)) -> (values i64 f64 f64 f64)
-    (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts)) (a (lower-bound ts lo 0 n)) (b (upper-bound ts hi a n))
-           (vs (g/samples-vals sm)) (k (first-number vs a b)))
-      (if (fx>= k b)
-        (values (fx- b a) (fsum vs a b 0.0) (qnan) (qnan))
-        (let ((v0 (f64-vec-ref vs k)) (s0 (if (fx= k a) 0.0 (fsum vs a k 0.0))))
-          (bind ((s f64) (mn f64) (mx f64)) (summary-loop4 vs (fx+ k 1) (fx- b 3) b (f64+ s0 v0) v0 v0)
-            (values (fx- b a) s mn mx))))))
+    (if (not (samples-ok? sm)) (values 0 0.0 (qnan) (qnan))
+      (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts)) (a (lower-bound ts lo 0 n)) (b (upper-bound ts hi a n))
+             (vs (g/samples-vals sm)) (k (first-number vs a b)))
+        (if (fx>= k b)
+          (values (fx- b a) (fsum vs a b 0.0) (qnan) (qnan))
+          (let ((v0 (f64-vec-ref vs k)) (s0 (if (fx= k a) 0.0 (fsum vs a k 0.0))))
+            (bind ((s f64) (mn f64) (mx f64)) (summary-loop4 vs (fx+ k 1) (fx- b 3) b (f64+ s0 v0) v0 v0)
+              (values (fx- b a) s mn mx)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Rolling statistics and anomalies
@@ -566,10 +609,11 @@
 
   ;; Exponentially weighted moving average: s0 = v0, s_i = alpha * v_i + (1 - alpha) * s_(i-1).
   (def ewma ((sm g/Samples) (alpha f64)) -> g/Samples
-    (let* ((vs (g/samples-vals sm)) (n (f64-vec-len vs)))
-      (if (fx= n 0) sm
-        (let (((out !f64-vec) (f64-vec-set (f64-vec-make n 0.0) 0 (f64-vec-ref vs 0))))
-          (g/make-samples (g/samples-ts sm) (ewma-loop vs 1 n alpha (f64- 1.0 alpha) (f64-vec-ref vs 0) out))))))
+    (if (not (samples-ok? sm)) (no-samples)
+      (let* ((vs (g/samples-vals sm)) (n (f64-vec-len vs)))
+        (if (fx= n 0) sm
+          (let (((out !f64-vec) (f64-vec-set (f64-vec-make n 0.0) 0 (f64-vec-ref vs 0))))
+            (g/make-samples (g/samples-ts sm) (ewma-loop vs 1 n alpha (f64- 1.0 alpha) (f64-vec-ref vs 0) out)))))))
 
   ;; Sequential sum of (vs[k] - mean)^2 over [i, j).
   (def- sq-dev ((vs f64-vec) (i i64) (j i64) (mean f64) (s f64) (acc f64)) -> f64
@@ -628,34 +672,174 @@
             (t (let* ((mh (f64* mean 0.5)) (sh (abs-dev-max-half vs i j mh 0.0)))
                  (f64* sh (f64* 2.0 (f64sqrt (f64/ (sq-dev-half vs i j mh sh 0.0) (f64 (fx- j i)))))))))))))
 
-  ;; Writes the rolling standard deviation of each window ending at i into out[i - k + 1].
+  ;; Exact power-of-two factor moving magnitude m into [2^-400, 2^480] in 2^32 steps.
+  (def- pow2-step ((m f64) (s f64)) -> f64
+    (let ((v (f64* m s)))
+      (cond ((f64> v 3.1217485503159922e+144) (pow2-step m (f64* s 2.3283064365386963e-10)))
+            ((and (f64< v 3.8725919148493183e-121) (f64> v 0.0)) (pow2-step m (f64* s 4294967296.0)))
+            (t s))))
+
+  ;; Exact power-of-two scale for x - a, falling back to max(|x|, |a|) when x - a overflows f64.
+  (def- diff-scale ((x f64) (a f64)) -> f64
+    (let ((d (f64- x a)))
+      (if (finite-p d)
+        (pow2-step (if (f64< d 0.0) (f64- 0.0 d) d) 1.0)
+        (let ((ax (if (f64< x 0.0) (f64- 0.0 x) x)) (aa (if (f64< a 0.0) (f64- 0.0 a) a)))
+          (pow2-step (if (f64> ax aa) ax aa) 1.0)))))
+
+  ;; Adaptive power-of-two-scaled Welford step for x relative to anchor (sc = -1.0 marks non-finite).
+  (def- scaled-welford ((x f64) (anchor f64) (sc f64) (mu f64) (m2 f64) (cnt f64)) -> (values f64 f64 f64)
+    (cond
+      ((or (f64< sc 0.0) (not (finite-p x))) (values -1.0 0.0 0.0))
+      ((f64= m2 0.0)
+       (if (f64= x anchor) (values sc 0.0 0.0)
+         (let* ((sc2 (diff-scale x anchor)) (d (f64- (f64* sc2 x) (f64* sc2 anchor))))
+           (values sc2 (f64/ d cnt) (f64* d (f64* d (f64/ (f64- cnt 1.0) cnt)))))))
+      (t (let* ((sx (f64* sc x)) (sa (f64* sc anchor)) (raw (f64- sx sa))
+                (araw (if (f64< raw 0.0) (f64- 0.0 raw) raw)))
+           (if (and (finite-p sx) (finite-p sa) (finite-p raw) (not (f64> araw 6.243497100631985e+144)))
+             (let* ((d (f64- raw mu)) (next (f64+ mu (f64/ d cnt))))
+               (values sc next (f64+ m2 (f64* d (f64* d (f64/ (f64- cnt 1.0) cnt))))))
+             (let* ((sc0 (diff-scale x anchor)) (sc2 (if (f64< sc0 sc) sc0 sc)) (r (f64/ sc2 sc))
+                    (mu0 (f64* mu r)) (m20 (f64* (f64* m2 r) r))
+                    (d (f64- (f64- (f64* sc2 x) (f64* sc2 anchor)) mu0))
+                    (next (f64+ mu0 (f64/ d cnt))))
+               (values sc2 next (f64+ m20 (f64* d (f64* d (f64/ (f64- cnt 1.0) cnt)))))))))))
+
+  ;; Fills right-to-left scaled suffix moments for block [base..base+k) anchored at a = vs[base+k-1].
+  (def- fill-suffix ((vs f64-vec) (base i64) (r i64) (a f64) (sc f64) (mu f64) (m2 f64) (cnt f64)
+                     (ss !f64-vec) (sm !f64-vec) (sq !f64-vec)) -> (values f64-vec f64-vec f64-vec)
+    (if (fx< r 0) (values ss sm sq)
+      (bind ((sc2 f64) (mu2 f64) (m22 f64)) (scaled-welford (f64-vec-ref vs (fx+ base r)) a sc mu m2 cnt)
+        (fill-suffix vs base (fx- r 1) a sc2 mu2 m22 (f64+ cnt 1.0)
+          (f64-vec-set ss r sc2) (f64-vec-set sm r mu2) (f64-vec-set sq r m22)))))
+
+  ;; Merges scaled suffix (c1, a, s1, mu1, m21) and prefix (c2, b, s2, mu2, m22) into exact (values mean sd).
+  (def- merge-moments ((a f64) (s1 f64) (mu1 f64) (m21 f64) (c1 f64)
+                       (b f64) (s2 f64) (mu2 f64) (m22 f64) (c2 f64) (kf f64)) -> (values f64 f64)
+    (cond
+      ((or (f64< s1 0.0) (f64< s2 0.0)) (values (qnan) (qnan)))
+      ((f64= c2 0.0)
+       (let ((sd (if (f64= s1 1.0) (f64sqrt (f64/ m21 kf)) (f64/ (f64sqrt (f64/ m21 kf)) s1)))
+             (mn (if (f64= s1 1.0) (f64+ a mu1) (f64/ (f64+ (f64* s1 a) mu1) s1))))
+         (values mn sd)))
+      (t (let* ((sc0 (if (f64< s1 s2) s1 s2))
+                (sc (if (f64= a b) sc0 (let ((ds (diff-scale b a))) (if (f64< ds sc0) ds sc0))))
+                (k1 (f64/ sc s1)) (u1 (f64* mu1 k1)) (q1 (f64* (f64* m21 k1) k1))
+                (k2 (f64/ sc s2)) (u2 (f64* mu2 k2)) (q2 (f64* (f64* m22 k2) k2))
+                (d (f64+ (f64- (f64* sc b) (f64* sc a)) (f64- u2 u1)))
+                (m2 (f64+ (f64+ q1 q2) (f64* (f64* d d) (f64* c1 (f64/ c2 kf)))))
+                (sd (if (f64= sc 1.0) (f64sqrt (f64/ m2 kf)) (f64/ (f64sqrt (f64/ m2 kf)) sc)))
+                (shift (f64+ u1 (f64* (f64/ c2 kf) d)))
+                (mn (if (f64= sc 1.0) (f64+ a shift) (f64/ (f64+ (f64* sc a) shift) sc))))
+           (values mn sd)))))
+
+  ;; Emits O(k) rolling stddevs for block [base..base+lim) by merging precomputed suffix with running prefix.
+  (def- sd-block-range ((vs f64-vec) (base i64) (end i64) (r i64) (lim i64) (a f64) (b f64) (kf f64)
+                        (s2 f64) (mu2 f64) (m22 f64) (ss &f64-vec) (sm &f64-vec) (sq &f64-vec)
+                        (out !f64-vec)) -> !f64-vec
+    (if (fx>= r lim) out
+      (let* ((rf (f64 r)) (c1 (f64- kf rf)))
+        (bind ((_mn f64) (sd f64))
+          (merge-moments a (f64-vec-ref ss r) (f64-vec-ref sm r) (f64-vec-ref sq r) c1 b s2 mu2 m22 rf kf)
+          (let (((o1 !f64-vec) (f64-vec-set out (fx+ base r) sd)) (r1 (fx+ r 1)))
+            (if (fx>= r1 lim) o1
+              (bind ((ns f64) (nm f64) (nq f64))
+                (scaled-welford (f64-vec-ref vs (fx+ end r)) b s2 mu2 m22 (f64 (fx+ r 1)))
+                (sd-block-range vs base end r1 lim a b kf ns nm nq ss sm sq o1))))))))
+
+  ;; O(N) Chan block-suffix rolling population stddev over all count = n - k + 1 windows.
+  (def- sd-blocks ((vs f64-vec) (base i64) (k i64) (kf f64) (count i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= base count) out
+      (let* ((end (fx+ base k)) (last (fx- end 1)) (a (f64-vec-ref vs last))
+             (sa0 (if (finite-p a) 1.0 -1.0))
+             (rem (fx- count base)) (lim (if (fx< rem k) rem k)))
+        (bind ((ss1 f64-vec) (sm1 f64-vec) (sq1 f64-vec))
+              (fill-suffix vs base (fx- k 2) a sa0 0.0 0.0 2.0
+                (f64-vec-set (f64-vec-make k 0.0) (fx- k 1) sa0) (f64-vec-make k 0.0) (f64-vec-make k 0.0))
+          (bind ((_m0 f64) (sd0 f64))
+            (merge-moments a (f64-vec-ref ss1 0) (f64-vec-ref sm1 0) (f64-vec-ref sq1 0) kf 0.0 1.0 0.0 0.0 0.0 kf)
+            (let (((o0 !f64-vec) (f64-vec-set out base sd0)))
+              (if (fx<= lim 1)
+                (sd-blocks vs end k kf count o0)
+                (let* ((b (f64-vec-ref vs end)) (sb0 (if (finite-p b) 1.0 -1.0))
+                       ((o1 !f64-vec) (sd-block-range vs base end 1 lim a b kf sb0 0.0 0.0 ss1 sm1 sq1 o0)))
+                  (sd-blocks vs end k kf count o1)))))))))
+
+  ;; Writes the rolling standard deviation of each window ending at i into out[i - k + 1] (small-k bit-exact path).
   (def- sd-loop ((vs f64-vec) (i i64) (n i64) (k i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out (sd-loop vs (fx+ i 1) n k (f64-vec-set out (fx+ (fx- i k) 1) (sd-of vs (fx+ (fx- i k) 1) (fx+ i 1))))))
 
   ;; Rolling population standard deviation over the last k (>= 1) samples: one output per full window,
-  ;; stamped with the window's last timestamp.
+  ;; stamped with the window's last timestamp (O(N) Chan block merge for k > 32, bit-exact sd-of for k <= 32).
   (def roll-stddev ((sm g/Samples) (k i64)) -> g/Samples
-    (let* ((vs (g/samples-vals sm)) (n (f64-vec-len vs)))
-      (if (or (fx< k 1) (fx< n k)) (g/make-samples (i64-vec-make 0 0) (f64-vec-make 0 0.0))
-        (g/make-samples (iv-slice (g/samples-ts sm) (fx- k 1) n) (sd-loop vs (fx- k 1) n k (f64-vec-make (fx+ (fx- n k) 1) 0.0))))))
+    (if (not (samples-ok? sm)) (no-samples)
+      (let* ((vs (g/samples-vals sm)) (n (f64-vec-len vs)))
+        (if (or (fx< k 1) (fx< n k)) (no-samples)
+          (let ((count (fx+ (fx- n k) 1)))
+            (g/make-samples (iv-slice (g/samples-ts sm) (fx- k 1) n)
+              (if (fx<= k 32)
+                (sd-loop vs (fx- k 1) n k (f64-vec-make count 0.0))
+                (sd-blocks vs 0 k (f64 k) count (f64-vec-make count 0.0)))))))))
 
   ;; An anomalous sample: its timestamp, value and z-score.
   (struct Anomaly (ts int) (value f64) (z f64))
 
-  ;; Collects anomalies for samples i..n-1 (reversed), half-scaling when x - mean overflows on finite extremes.
-  (def- z-loop ((ts i64-vec) (vs f64-vec) (i i64) (n i64) (k i64) (thr f64) (acc (list Anomaly))) -> (list Anomaly)
-    (if (fx>= i n) acc
-      (let* ((a (fx- i k)) (mean (mean-of vs a i)) (sd (sd-of vs a i)) (x (f64-vec-ref vs i))
-             (dx (f64- x mean))
+  ;; Evaluates the overflow-safe z-score of sample x against window (mean, sd) and prepends if |z| > thr.
+  (def- z-check ((ts i64-vec) (idx i64) (x f64) (mean f64) (sd f64) (thr f64) (acc (list Anomaly))) -> (list Anomaly)
+    (if (not (f64> sd 0.0)) acc
+      (let* ((dx (f64- x mean))
              (z (if (or (finite-p dx) (not (finite-p x)) (not (finite-p mean)))
                   (f64/ dx sd)
                   (f64/ (f64- (f64* x 0.5) (f64* mean 0.5)) (f64* sd 0.5)))))
-        (z-loop ts vs (fx+ i 1) n k thr
-          (if (and (f64> sd 0.0) (or (f64> z thr) (f64< z (f64- 0.0 thr)))) (cons (make-anomaly (i64-vec-ref ts i) x z) acc) acc)))))
+        (if (or (f64> z thr) (f64< z (f64- 0.0 thr))) (cons (make-anomaly (i64-vec-ref ts idx) x z) acc) acc))))
+
+  ;; Collects O(k) anomalies for block [base..base+lim) by merging suffix with running prefix.
+  (def- z-block-range ((ts i64-vec) (vs f64-vec) (base i64) (end i64) (r i64) (lim i64) (a f64) (b f64) (kf f64)
+                       (thr f64) (s2 f64) (mu2 f64) (m22 f64) (ss &f64-vec) (sm &f64-vec) (sq &f64-vec)
+                       (acc (list Anomaly))) -> (list Anomaly)
+    (if (fx>= r lim) acc
+      (let* ((rf (f64 r)) (c1 (f64- kf rf)) (idx (fx+ end r)))
+        (bind ((mn f64) (sd f64))
+          (merge-moments a (f64-vec-ref ss r) (f64-vec-ref sm r) (f64-vec-ref sq r) c1 b s2 mu2 m22 rf kf)
+          (let ((acc1 (z-check ts idx (f64-vec-ref vs idx) mn sd thr acc)) (r1 (fx+ r 1)))
+            (if (fx>= r1 lim) acc1
+              (bind ((ns f64) (nm f64) (nq f64))
+                (scaled-welford (f64-vec-ref vs idx) b s2 mu2 m22 (f64 (fx+ r 1)))
+                (z-block-range ts vs base end r1 lim a b kf thr ns nm nq ss sm sq acc1))))))))
+
+  ;; O(N) Chan block-suffix z-score anomaly scan over samples k..n-1 (reversed).
+  (def- z-blocks ((ts i64-vec) (vs f64-vec) (base i64) (k i64) (kf f64) (count i64) (thr f64)
+                  (acc (list Anomaly))) -> (list Anomaly)
+    (if (fx>= base count) acc
+      (let* ((end (fx+ base k)) (last (fx- end 1)) (a (f64-vec-ref vs last))
+             (sa0 (if (finite-p a) 1.0 -1.0))
+             (rem (fx- count base)) (lim (if (fx< rem k) rem k)))
+        (bind ((ss1 f64-vec) (sm1 f64-vec) (sq1 f64-vec))
+              (fill-suffix vs base (fx- k 2) a sa0 0.0 0.0 2.0
+                (f64-vec-set (f64-vec-make k 0.0) (fx- k 1) sa0) (f64-vec-make k 0.0) (f64-vec-make k 0.0))
+          (bind ((mn0 f64) (sd0 f64))
+            (merge-moments a (f64-vec-ref ss1 0) (f64-vec-ref sm1 0) (f64-vec-ref sq1 0) kf 0.0 1.0 0.0 0.0 0.0 kf)
+            (let ((acc0 (z-check ts end (f64-vec-ref vs end) mn0 sd0 thr acc)))
+              (if (fx<= lim 1)
+                (z-blocks ts vs end k kf count thr acc0)
+                (let* ((b (f64-vec-ref vs end)) (sb0 (if (finite-p b) 1.0 -1.0))
+                       (acc1 (z-block-range ts vs base end 1 lim a b kf thr sb0 0.0 0.0 ss1 sm1 sq1 acc0)))
+                  (z-blocks ts vs end k kf count thr acc1)))))))))
+
+  ;; Collects anomalies for samples i..n-1 (reversed), half-scaling when x - mean overflows on finite extremes.
+  (def- z-loop ((ts i64-vec) (vs f64-vec) (i i64) (n i64) (k i64) (thr f64) (acc (list Anomaly))) -> (list Anomaly)
+    (if (fx>= i n) acc
+      (let* ((a (fx- i k)) (mean (mean-of vs a i)) (sd (sd-of vs a i)))
+        (z-loop ts vs (fx+ i 1) n k thr (z-check ts i (f64-vec-ref vs i) mean sd thr acc)))))
 
   ;; Samples whose z-score against the previous k (>= 2) samples exceeds threshold in magnitude (windows with
-  ;; zero or NaN deviation never flag), in timestamp order.
+  ;; zero or NaN deviation never flag), in timestamp order (O(N) Chan block merge for k > 32).
   (def zscore-anomalies ((sm g/Samples) (k i64) (threshold f64)) -> (list Anomaly)
     (let ((n (samples-len sm)))
       (if (or (fx< k 2) (fx<= n k)) nil
-        (reverse (z-loop (g/samples-ts sm) (g/samples-vals sm) k n k threshold nil))))))
+        (let ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)))
+          (reverse
+            (if (fx<= k 32)
+              (z-loop ts vs k n k threshold nil)
+              (z-blocks ts vs 0 k (f64 k) (fx- n k) threshold nil))))))))

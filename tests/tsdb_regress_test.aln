@@ -347,6 +347,62 @@
     ((r/Ok xs) (and (fx= (length xs) 5000) (labels-sorted? xs)))
     ((r/Err _) nil)))
 
+;; Reinterprets a raw struct vector as a typed TSDB record for forged-struct rejection regressions.
+(def- (forge-tsdb a b) ((raw a)) -> b (let ((i 1)) (at (vec 0 raw) i)))
+
+;; Fills ascending millisecond timestamps 0, 1000, ... into an i64-vec.
+(def- mk-ts-vec ((v !i64-vec) (i i64) (n i64)) -> i64-vec
+  (if (fx>= i n) v (mk-ts-vec (i64-vec-set v i (fx* i 1000)) (fx+ i 1) n)))
+
+;; Fills alternating values a, b of length n for large-k rolling variance accuracy checks.
+(def- mk-alt-vec ((v !f64-vec) (i i64) (n i64) (a f64) (b f64)) -> f64-vec
+  (if (fx>= i n) v (mk-alt-vec (f64-vec-set v i (if (fx= (fxand i 1) 0) a b)) (fx+ i 1) n a b)))
+
+;; W5: O(N) large-window roll-stddev/zscore-anomalies (including extremes and NaN), forged Samples/TsdbLimits, and varint guards.
+(def- w5-roll-on-and-forged () -> bool
+  (let* ((n 20000) (ts (mk-ts-vec (i64-vec-make n 0) 0 n))
+         (vs0 (mk-alt-vec (f64-vec-make n 0.0) 0 n 1.0 3.0))
+         (vs (f64-vec-set vs0 15000 100.0))
+         (sm (g/make-samples ts vs))
+         (rs (q/roll-stddev sm 10000))
+         (za (q/zscore-anomalies sm 10000 10.0))
+         (ts80 (mk-ts-vec (i64-vec-make 80 0) 0 80))
+         (big-sm (g/make-samples ts80 (mk-alt-vec (f64-vec-make 80 0.0) 0 80 1.5e308 -1.5e308)))
+         (tiny-sm (g/make-samples ts80 (mk-alt-vec (f64-vec-make 80 0.0) 0 80 1.0e-200 3.0e-200)))
+         (nan-v (f64-vec-set (mk-alt-vec (f64-vec-make 80 0.0) 0 80 1.0 3.0) 40 (f64/ 0.0 0.0)))
+         (nan-sm (g/make-samples ts80 nan-v))
+         (big-sd (f64-vec-ref (g/samples-vals (q/roll-stddev big-sm 40)) 0))
+         (tiny-sd (f64-vec-ref (g/samples-vals (q/roll-stddev tiny-sm 40)) 0))
+         (nan-out (g/samples-vals (q/roll-stddev nan-sm 40)))
+         (bad-sm (g/make-samples (i64-vec-make 1 100) (f64-vec-make 10 1.0)))
+         (bad-lim (forge-tsdb (vec '__struct_tsdb_gorilla/tsdblimits "bad" 1 1 1 1 1 1)))
+         (v0 (f64-vec-ref (g/samples-vals rs) 0)))
+    (and (fx= (i64-vec-len (g/samples-ts rs)) 10001)
+         (near v0 1.0)
+         (fx= (length za) 1)
+         (= (q/anomaly-ts (car za)) 15000000)
+         (near big-sd 1.5e308)
+         (near tiny-sd 1.0e-200)
+         (near (f64-vec-ref nan-out 0) 1.0)
+         (not (f64= (f64-vec-ref nan-out 1) (f64-vec-ref nan-out 1)))
+         (fx= (q/samples-len bad-sm) 0)
+         (fx= (i64-vec-len (g/samples-ts (q/slice-range bad-sm 0 1000))) 0)
+         (fx= (i64-vec-len (g/samples-ts (q/roll-stddev bad-sm 2))) 0)
+         (null (q/zscore-anomalies bad-sm 2 3.0))
+         (fx= (i64-vec-len (g/samples-ts (q/bucket-agg bad-sm 100 0))) 0)
+         (null (q/bucket-bounds bad-sm 100))
+         (fx= (i64-vec-len (g/samples-ts (q/ewma bad-sm 0.5))) 0)
+         (= (q/floor-to 10 0) 0)
+         (fx= (i64-vec-len (q/iv-slice ts -1 5)) 0)
+         (fx= (f64-vec-len (q/fv-slice vs 10 5)) 0)
+         (let ((qbad (q/quantile-of vs -1 5 0.5))) (not (f64= qbad qbad)))
+         (bind ((_u int) (p i64)) (g/varint-read "abc" -1) (fx= p -1))
+         (fx= (len (strbuf-to-str (g/varint-push (strbuf-new 8) -5))) 0)
+         (r/err-p (g/gorilla-decode "TSG1" bad-lim))
+         (r/err-p (g/gorilla-encode ts vs bad-lim))
+         (r/err-p (g/int-encode ts bad-lim))
+         (r/err-p (g/int-decode "TSI1\0\0" bad-lim)))))
+
 ;; ---------------------------------------------------------------------------
 ;; Driver
 ;; ---------------------------------------------------------------------------
@@ -355,7 +411,7 @@
 ;; a raise, nil or overrun prints a FAIL line.
 (def- run-check ((name str) (f (fn () bool))) -> bool (!io !try)
   (let* ((t0 (sys-time-ns)) (res (xa-try (lambda () (funcall f)))) (ms (fx/ (fx- (sys-time-ns) t0) 1000000))
-         (bound (if (equal name "l1-head-appends") 10000 600000)))
+         (bound (if (or (equal name "l1-head-appends") (equal name "w5-roll-on-and-forged")) 10000 600000)))
     (cond
       ((equal (at res 0) 'err) (progn (print (cat "FAIL " name ": raised " (format-sexp (at res 1)))) nil))
       ((not (at res 1)) (progn (print (cat "FAIL " name " (" (str ms) " ms)")) nil))
@@ -369,7 +425,8 @@
         (cons "c4-wide-span" c4-wide-span) (cons "h1-dotall" h1-dotall) (cons "h2-precision" h2-precision)
         (cons "h3-quantile" h3-quantile) (cons "m1-variance" m1-variance) (cons "m2-max-chunks" m2-max-chunks)
         (cons "m3-options" m3-options) (cons "l1-head-appends" l1-head-appends)
-        (cons "w4-labels-o1-stack" w4-labels-o1-stack)))
+        (cons "w4-labels-o1-stack" w4-labels-o1-stack)
+        (cons "w5-roll-on-and-forged" w5-roll-on-and-forged)))
 
 ;; Runs every check (or only the one named only) and counts failures.
 (def- run-all ((cs (list (pair str (fn () bool)))) (only str) (fails i64) (ran i64)) -> (pair i64 i64) (!io !try)

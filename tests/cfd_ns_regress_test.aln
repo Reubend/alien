@@ -2,7 +2,9 @@
 
 (import result :as r)
 (import cfd :as c)
+(import cfd_limits :as cl)
 (import cfd_ns :as n)
+(import cfd_lbm :as lb)
 
 ;; Preserve the solver's reason when a required projection fails.
 (def- (ok a) ((v (r/Result a str))) -> a
@@ -79,7 +81,62 @@
          (done (ok (n/cfd-ns-run s 4000))))
     (certified done)))
 
+;; Reinterprets a raw struct vector as a typed CFD record for forged-struct rejection regressions.
+(def- (forge-cfd a b) ((raw a)) -> b (let ((k 1)) (at (vec 0 raw) k)))
+
+;; Polymorphic fake NsSeal closure attempting to bypass NsState validation without an NsTok.
+(def- (fake-ns-seal a b c d) ((_k a) (_u b) (_v c) (_p d)) -> bool nil)
+
+;; Polymorphic fake LbmSeal closure attempting to bypass LbmState validation without an LbmTok.
+(def- (fake-lbm-seal a b c) ((_k a) (_m b) (_p c)) -> bool nil)
+
+;; Rejects forged CfdLimits, NsState, and LbmState records (OOB, div-by-zero, OOM, fake/transplanted seal).
+(def forged-cfd-structs-rejected () -> bool
+  (let* ((lim (c/cfd-limits))
+         (emp (f64-vec-make 0 0.0))
+         (u0 (u8-vec-make 0 0))
+         (real-ns (ok (n/cfd-ns-init 4 4 1.0 0.1 0.1 0.0 0.0 (n/NsPeriodic) (n/Upwind) lim)))
+         (real-lb (ok (lb/cfd-lbm-init 4 4 (lb/Periodic) (lb/BGK) 0.8 0.0 0.0 0.0 0.0 (r/None) lim)))
+         (ns-v (forge-cfd real-ns))
+         (lb-v (forge-cfd real-lb))
+         (ns-sl (at ns-v 15))
+         (lb-sl (at lb-v 13))
+         (bad-ns-trunc (forge-cfd (vec '__struct_cfd_ns/nsstate 10 10 1.0 0.01 0.1 0.01 0.0 0.0
+                                    (n/NsPeriodic) (n/Upwind) lim emp emp emp ns-sl)))
+         (bad-ns-oom (forge-cfd (vec '__struct_cfd_ns/nsstate 100000 100000 1.0 0.01 0.1 0.01 0.0 0.0
+                                  (n/NsPeriodic) (n/Upwind) lim emp emp emp fake-ns-seal)))
+         (bad-lb-zero (forge-cfd (vec '__struct_cfd_lbm/lbmstate 0 10 (lb/Periodic) (lb/BGK) 1.0 0.0 0.0
+                                   u0 emp lim 0.0 0.0 fake-lbm-seal)))
+         (bad-lb-trunc (forge-cfd (vec '__struct_cfd_lbm/lbmstate 10 10 (lb/Periodic) (lb/BGK) 1.0 0.0 0.0
+                                    u0 emp lim 0.0 0.0 lb-sl)))
+         (d-ns (n/cfd-ns-max-divergence bad-ns-trunc))
+         (d-lb (lb/cfd-lbm-max-divergence bad-lb-zero))
+         (f-ns (n/cfd-ns-fields bad-ns-oom))
+         (f-lb (lb/cfd-lbm-fields bad-lb-trunc))
+         (m-ns (c/cfd-mass (c/NsFlow bad-ns-oom)))
+         (e-lb (c/cfd-enstrophy (c/LbmFlow bad-lb-zero))))
+    (and (not (cl/cfd-limits-valid? (vec '__struct_cfd_limits/cfdlimits 10)))
+         (not (cl/cfd-limits-valid? (vec '__struct_cfd_limits/cfdlimits "bad" 1 1)))
+         (not (n/cfd-ns-state-valid? (vec '__struct_cfd_ns/nsstate 1)))
+         (not (lb/cfd-lbm-state-valid? (vec '__struct_cfd_lbm/lbmstate 1)))
+         (n/cfd-ns-state-valid? real-ns)
+         (lb/cfd-lbm-state-valid? real-lb)
+         (r/err-p (n/cfd-ns-step bad-ns-trunc))
+         (r/err-p (n/cfd-ns-run bad-ns-oom 2))
+         (r/err-p (n/cfd-ns-seed bad-ns-trunc emp emp))
+         (r/err-p (lb/cfd-lbm-step bad-lb-zero))
+         (r/err-p (lb/cfd-lbm-step-par bad-lb-trunc 2))
+         (r/err-p (lb/cfd-lbm-run bad-lb-zero 2 1))
+         (r/err-p (lb/cfd-lbm-seed bad-lb-trunc emp emp))
+         (not (f64= d-ns d-ns))
+         (not (f64= d-lb d-lb))
+         (fx= (f64-vec-len (n/nsfields-ux f-ns)) 0)
+         (fx= (f64-vec-len (lb/lbmfields-ux f-lb)) 0)
+         (not (f64= m-ns m-ns))
+         (not (f64= e-lb e-lb)))))
+
 ;; Run every regression under the same zero-capability compiler and runtime matrix.
 (def main () -> str
-  (if (and (lid-zero) (forced-seed) (divergent-seed) (open-sixteen) (open-eight) (lid-four) (cold-reseed) (wasm-multistep-rb))
+  (if (and (lid-zero) (forced-seed) (divergent-seed) (open-sixteen) (open-eight) (lid-four) (cold-reseed)
+           (wasm-multistep-rb) (forged-cfd-structs-rejected))
     "CFD_NS_REGRESS_OK 7 cases" (error "MAC regression")))

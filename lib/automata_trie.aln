@@ -47,11 +47,28 @@
                       ((s3 !i32-vec) (create-children xs (if exact (fx+ lo 1) lo) hi depth node next s2)))
                  (expand xs (fx+ node 1) level-end depth (i32-vec-ref s3 (fx+ lane 1)) slen s3))))))
 
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Validates a raw Trie record's tag, arity, backing i32-vec shape (multiple of 5 lanes), and depth field.
+  (def- trie-raw-ok? ((tr Trie)) -> bool
+    (if (vecp tr)
+      (let (((v (vec i64)) (unsafe-cast tr)))
+        (and (fx= (len v) 3) (trie-p tr) (i32-vecp (at v 1)) (fixnump (at v 2))
+             (let ((sl (len (trie-shape tr)))) (and (fx> sl 0) (fx= (fxmod sl 5) 0)))))
+      nil))
+
+  ;; True when node lies within [0, node-count) of a validated Trie.
+  (def- node-ok? ((tr Trie) (node i64)) -> bool
+    (and (trie-raw-ok? tr) (fx>= node 0) (fx< node (fx/ (len (trie-shape tr)) 5))))
+
   ;; Shares the exact BFS admission budget with alternate layouts of the same prefixes.
   (def (preflight-count a) ((xs (vec (pair str a))) (limits lim/AutomataLimits)) -> (res/Result i64 str)
-    (let ((nxs (len xs)) (max-lanes (lim/automatalimits-lanes limits)))
-      (if (fx> nxs max-lanes) (res/Err "trie: key count limit")
-        (preflight xs 0 nxs "" 1 0 (lim/automatalimits-text limits) (lim/automatalimits-bytes limits) max-lanes))))
+    (if (not (lim/automata-limits-valid? limits))
+      (res/Err "trie: invalid limits")
+      (let ((nxs (len xs)) (max-lanes (lim/automatalimits-lanes limits)))
+        (if (fx> nxs max-lanes) (res/Err "trie: key count limit")
+          (preflight xs 0 nxs "" 1 0 (lim/automatalimits-text limits) (lim/automatalimits-bytes limits) max-lanes)))))
 
   ;; Builds only after exact preflight. The edge labels are unsigned bytes, including NUL.
   (def (build a) ((xs (vec (pair str a))) (limits lim/AutomataLimits)) -> (res/Result Trie str)
@@ -61,50 +78,63 @@
        (let ((slen (fx* n 5)))
          (res/Ok (expand xs 0 1 0 1 slen (i32-vec-set (i32-vec-make slen 0) 4 (len xs))))))))
 
-  ;; Gives callers a bounded row count for auxiliary flat tables.
-  (def node-count ((tr Trie)) -> i64 (fx/ (len (trie-shape tr)) 5))
+  ;; Gives callers a bounded row count for auxiliary flat tables (0 on forged Trie).
+  (def node-count ((tr Trie)) -> i64 (if (trie-raw-ok? tr) (fx/ (len (trie-shape tr)) 5) 0))
 
-  ;; Marks the start of the contiguous BFS child span.
-  (def first-child ((tr Trie) (node i64)) -> i64 (i32-vec-ref (trie-shape tr) (fx* node 5)))
+  ;; Marks the start of the contiguous BFS child span (0 on OOB or forged Trie).
+  (def first-child ((tr Trie) (node i64)) -> i64
+    (if (node-ok? tr node) (i32-vec-ref (trie-shape tr) (fx* node 5)) 0))
 
-  ;; Marks the exclusive end of the contiguous BFS child span.
-  (def end-child ((tr Trie) (node i64)) -> i64 (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 1)))
+  ;; Marks the exclusive end of the contiguous BFS child span (0 on OOB or forged Trie).
+  (def end-child ((tr Trie) (node i64)) -> i64
+    (if (node-ok? tr node) (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 1)) 0))
 
-  ;; Resolves the parent for suffix-link construction or allocation-free DFS ascent.
-  (def parent ((tr Trie) (node i64)) -> i64 (fxshr (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 2)) 8))
+  ;; Resolves the parent for suffix-link construction or allocation-free DFS ascent (0 on OOB or forged Trie).
+  (def parent ((tr Trie) (node i64)) -> i64
+    (if (node-ok? tr node) (fxshr (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 2)) 8) 0))
 
-  ;; Reads the incoming unsigned byte, excluding the packed parent ID.
-  (def label ((tr Trie) (node i64)) -> i64 (fxand (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 2)) 255))
+  ;; Reads the incoming unsigned byte, excluding the packed parent ID (0 on OOB or forged Trie).
+  (def label ((tr Trie) (node i64)) -> i64
+    (if (node-ok? tr node) (fxand (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 2)) 255) 0))
 
-  ;; Decodes the first sorted key with this prefix, terminal or not.
+  ;; Decodes the first sorted key with this prefix, terminal or not (0 on OOB or forged Trie).
   (def lower ((tr Trie) (node i64)) -> i64
-    (let ((n (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 3)))) (if (fx< n 0) (fx- -1 n) n)))
+    (if (not (node-ok? tr node)) 0
+      (let ((n (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 3)))) (if (fx< n 0) (fx- -1 n) n))))
 
-  ;; Returns the exclusive upper bound of all keys with this prefix.
-  (def upper ((tr Trie) (node i64)) -> i64 (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 4)))
+  ;; Returns the exclusive upper bound of all keys with this prefix (0 on OOB or forged Trie).
+  (def upper ((tr Trie) (node i64)) -> i64
+    (if (node-ok? tr node) (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 4)) 0))
 
-  ;; A negative signed slot identifies the exact key, otherwise this is a nonterminal.
+  ;; A negative signed slot identifies the exact key, otherwise this is a nonterminal (-1 on OOB or forged Trie).
   (def terminal ((tr Trie) (node i64)) -> i64
-    (let ((n (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 3)))) (if (fx< n 0) (fx- -1 n) -1)))
+    (if (not (node-ok? tr node)) -1
+      (let ((n (i32-vec-ref (trie-shape tr) (fx+ (fx* node 5) 3)))) (if (fx< n 0) (fx- -1 n) -1))))
 
-  ;; Binary search directly over the hoisted shape vector stays within a single byte alphabet.
-  (def- arc ((shape i32-vec) (b i64) (lo i64) (hi i64)) -> i64
-    (if (fx= lo hi) 0
+  ;; Binary search directly over the hoisted shape vector with safe bounds against forged lo > hi or OOB spans.
+  (def- arc ((shape i32-vec) (b i64) (lo i64) (hi i64) (nodes i64)) -> i64
+    (if (or (fx>= lo hi) (fx< lo 0) (fx> hi nodes)) 0
       (let* ((m (fxshr (fx+ lo hi) 1)) (c (fxand (i32-vec-ref shape (fx+ (fx* m 5) 2)) 255)))
-        (cond ((fx= c b) m) ((fx< c b) (arc shape b (fx+ m 1) hi)) (t (arc shape b lo m))))))
+        (cond ((fx= c b) m) ((fx< c b) (arc shape b (fx+ m 1) hi nodes)) (t (arc shape b lo m nodes))))))
 
-  ;; Returns zero for an absent edge. No actual edge points to the root.
+  ;; Returns zero for an absent edge, invalid node, or forged Trie. No actual edge points to the root.
   (def child ((tr Trie) (node i64) (b i64)) -> i64
-    (let* ((shape (trie-shape tr)) (lane (fx* node 5)))
-      (arc shape b (i32-vec-ref shape lane) (i32-vec-ref shape (fx+ lane 1)))))
+    (if (not (node-ok? tr node)) 0
+      (let* ((shape (trie-shape tr)) (nodes (fx/ (len shape) 5)) (lane (fx* node 5)))
+        (arc shape b (i32-vec-ref shape lane) (i32-vec-ref shape (fx+ lane 1)) nodes))))
 
-  ;; Walks a key directly over the hoisted shape vector and cached key length.
-  (def- walk-shape ((shape i32-vec) (node i64) (key str) (i i64) (n i64)) -> i64
-    (if (fx= i n) node
-      (let* ((lane (fx* node 5))
-             (next (arc shape (byte key i) (i32-vec-ref shape lane) (i32-vec-ref shape (fx+ lane 1)))))
-        (if (fx= next 0) -1 (walk-shape shape next key (fx+ i 1) n)))))
+  ;; Walks a key directly over the hoisted shape vector and cached key length (guards forged/OOB transitions).
+  (def- walk-shape ((shape i32-vec) (nodes i64) (node i64) (key str) (i i64) (n i64)) -> i64
+    (cond
+      ((fx= i n) node)
+      ((or (fx< node 0) (fx>= node nodes)) -1)
+      (t (let* ((lane (fx* node 5))
+                (next (arc shape (byte key i) (i32-vec-ref shape lane) (i32-vec-ref shape (fx+ lane 1)) nodes)))
+           (if (fx<= next 0) -1 (walk-shape shape nodes next key (fx+ i 1) n))))))
 
-  ;; Traverses a complete key or prefix, distinguishing the root from an absent path.
+  ;; Traverses a complete key or prefix, distinguishing the root from an absent path (-1 on forged Trie or OOB offset).
   (def walk ((tr Trie) (node i64) (key str) (i i64)) -> i64
-    (walk-shape (trie-shape tr) node key i (len key))))
+    (let ((n (len key)))
+      (if (or (not (node-ok? tr node)) (fx< i 0) (fx> i n)) -1
+        (let ((shape (trie-shape tr)))
+          (walk-shape shape (fx/ (len shape) 5) node key i n))))))
