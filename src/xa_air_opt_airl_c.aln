@@ -1236,7 +1236,8 @@
              nil)))
         ((and term-unreach-p (equal op "call.rt") (fx= (fx+ i 1) n) (pairp as))
          (let ((rtn (xa-air-v-callee-name as)))
-           (and (stringp rtn) (or (string-eq-at rtn 0 "rt_err_") (string-eq-at rtn 0 "rt_prim_")))))
+           (and (stringp rtn) (not (equal rtn "rt_err_i64_msg"))
+                (or (string-eq-at rtn 0 "rt_err_") (string-eq-at rtn 0 "rt_prim_")))))
         (t nil)))))
 
 (def- xa-air-opt-l-sl-blks-nogc-p (blks bi nb self-nm partner-nm)

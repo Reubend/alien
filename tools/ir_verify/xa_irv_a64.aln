@@ -405,7 +405,7 @@
 ;; Return true when `lbl` is a noreturn runtime trap or unwind label (never wildcarding `rt_sb_`, since
 ;; `rt_sandbox_tick` and `rt_sb_chk_cap` return normally).
 (def xav-a64-trap-lbl-p (lbl) -> bool
-  (and (stringp lbl)
+  (and (stringp lbl) (not (equal lbl "rt_err_i64_msg"))
        (or (xav-trap-label-p lbl)
            (xav-str-starts-with-p lbl "rt_err_")
            (equal lbl "rt_sb_stack_err")

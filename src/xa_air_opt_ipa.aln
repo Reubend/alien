@@ -2537,7 +2537,7 @@
 
 ;; True when `lbl` is a known noreturn runtime error/trap target that never returns to clobber `tc[512..]`.
 (def- xa-be-x64-tc-ovf-noreturn-p (lbl)
-  (and (stringp lbl)
+  (and (stringp lbl) (not (equal lbl "rt_err_i64_msg"))
        (or (and (fx> (len lbl) 7) (equal (sub lbl 0 7) "rt_err_"))
            (equal lbl "rt_prim_oob") (equal lbl "rt_prim_oob_val") (equal lbl "rt_div_zero")
            (equal lbl "rt_sb_cap_err") (equal lbl "rt_sb_stack_err") (equal lbl "rt_sandbox_fuel_err")

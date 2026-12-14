@@ -889,7 +889,7 @@
 
 ;; True when `lbl` is a verified noreturn trap target safe inside a deduplicated cold `(brk ...)` stub.
 (def- xa-be-a64-peep-trap-bl-ok-p (lbl)
-  (and (stringp lbl)
+  (and (stringp lbl) (not (equal lbl "rt_err_i64_msg"))
        (or (xa-be-a64-peep-noreturn-trap-p lbl)
            (xa-be-a64-str-pfx-p lbl "rt_err_")
            (equal lbl "rt_b_error")

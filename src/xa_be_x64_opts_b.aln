@@ -1381,7 +1381,7 @@
     (let* ((ins (car xs)) (op (car ins)))
       (cond
         ((and (fx= op 75) (fx>= calls 1)) t)
-        ((and (fx= op 9) (fx< calls 2) (stringp (nth 1 ins))
+        ((and (fx= op 9) (fx< calls 2) (stringp (nth 1 ins)) (not (equal (nth 1 ins) "rt_err_i64_msg"))
               (or (string-eq-at (nth 1 ins) 0 "rt_err_") (string-eq-at (nth 1 ins) 0 "rt_prim_")))
          (xa-be-x64-sw-cold-err-trap-p (cdr xs) (fx+ calls 1)))
         (t nil)))))

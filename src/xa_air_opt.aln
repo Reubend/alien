@@ -412,27 +412,45 @@
     (reverse acc)
     (xa-air-opt-subst-ops (cdr ops) subst (cons (xa-air-opt-subst-op (car ops) subst) acc))))
 
-;; Checks whether any fact in a list is a ("len-of" v) whose referenced variable appears in subst.
+;; True when any `(C P)` term of a `len-lin` fact references a variable in `subst`.
+(def- xa-air-opt-subst-ll-need-p (terms subst)
+  (cond ((null terms) nil)
+        ((and (pairp (car terms)) (pairp (cdr (car terms))) (has subst (nth 1 (car terms)))) t)
+        (t (xa-air-opt-subst-ll-need-p (cdr terms) subst))))
+
+;; Rewrite `(C P)` terms of a `len-lin` fact through `subst`, returning `'drop` if any peer folds to a non-var.
+(def- xa-air-opt-subst-ll-terms (terms subst acc)
+  (if (null terms) (reverse acc)
+    (let* ((tm (car terms)) (p (nth 1 tm))
+           (rep (if (has subst p) (xa-air-opt-subst-resolve (list 'var p) subst 0) (list 'var p))))
+      (if (and (pairp rep) (eq (car rep) 'var))
+        (xa-air-opt-subst-ll-terms (cdr terms) subst (cons (list (nth 0 tm) (cadr rep)) acc))
+        'drop))))
+
+;; Checks whether any fact in a list is a `len-of` or `len-lin` referencing a variable in subst.
 (def xa-air-opt-subst-facts-need-p (facts subst)
   (cond
     ((null facts) nil)
     ((and (pairp (car facts)) (equal (car (car facts)) "len-of") (pairp (cdr (car facts)))
-          (has subst (nth 1 (car facts))))
-     t)
+          (has subst (nth 1 (car facts)))) t)
+    ((and (pairp (car facts)) (equal (car (car facts)) "len-lin") (pairp (cdr (car facts)))
+          (xa-air-opt-subst-ll-need-p (cdr (cdr (car facts))) subst)) t)
     (t (xa-air-opt-subst-facts-need-p (cdr facts) subst))))
 
-;; Rewrites ("len-of" v) variable references inside an instruction's fact list through subst (dropping non-var rewrites).
+;; Rewrites `len-of` and `len-lin` peer references inside a fact list through subst (dropping non-var rewrites).
 (def xa-air-opt-subst-facts (facts subst acc)
-  (if (null facts)
-    (reverse acc)
+  (if (null facts) (reverse acc)
     (let ((f (car facts)))
-      (if (and (pairp f) (equal (car f) "len-of") (pairp (cdr f)) (has subst (nth 1 f)))
-        (let ((rep (xa-air-opt-subst-resolve (list 'var (nth 1 f)) subst 0)))
-          (xa-air-opt-subst-facts (cdr facts) subst
-            (if (and (pairp rep) (eq (car rep) 'var))
-              (cons (list "len-of" (cadr rep)) acc)
-              acc)))
-        (xa-air-opt-subst-facts (cdr facts) subst (cons f acc))))))
+      (cond
+        ((and (pairp f) (equal (car f) "len-of") (pairp (cdr f)) (has subst (nth 1 f)))
+         (let ((rep (xa-air-opt-subst-resolve (list 'var (nth 1 f)) subst 0)))
+           (xa-air-opt-subst-facts (cdr facts) subst
+             (if (and (pairp rep) (eq (car rep) 'var)) (cons (list "len-of" (cadr rep)) acc) acc))))
+        ((and (pairp f) (equal (car f) "len-lin") (pairp (cdr f)) (xa-air-opt-subst-ll-need-p (cdr (cdr f)) subst))
+         (let ((nts (xa-air-opt-subst-ll-terms (cdr (cdr f)) subst nil)))
+           (xa-air-opt-subst-facts (cdr facts) subst
+             (if (eq nts 'drop) acc (cons (cons "len-lin" (cons (nth 1 f) nts)) acc)))))
+        (t (xa-air-opt-subst-facts (cdr facts) subst (cons f acc)))))))
 
 ;; Rewrites an instruction's operands and ("len-of" v) facts via a substitution map, keeping h.refine's first arg a 'var
 ;; so verifier invariants hold when a refined value folds to a constant.

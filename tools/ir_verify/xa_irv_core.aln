@@ -1085,9 +1085,10 @@
        ;; Only clear MV regs (rdx/rcx/r8) when callee is statically proven to ALWAYS return >= 2/3/4 values!
        ;; Otherwise rdx/rcx/r8 are marked clobbered (4038) and only readable via mv-let's guarded cmovge.
        (let* ((is-f64abi (and (stringp lbl) (xav-str-ends-with-p lbl "$f64")))
-              (mvn (if (and (not (null lbl)) (not (xav-str-starts-with-p lbl "rt_")))
-                     (get-or fn-mv-min (xav-norm-callee-fn lbl) 1)
-                     1))
+              (mvn0 (if (and (not (null lbl)) (not (xav-str-starts-with-p lbl "rt_")))
+                      (get-or fn-mv-min (xav-norm-callee-fn lbl) 1)
+                      1))
+              (mvn (if (fx> mvn0 4) 1 mvn0))
               (gclr (cond ((fx>= mvn 4) 263)
                           ((fx= mvn 3) 7)
                           ((fx= mvn 2) 5)
