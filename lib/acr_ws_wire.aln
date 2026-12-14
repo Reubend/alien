@@ -469,18 +469,22 @@
   ;; byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
   (def ws-fast-plen ((buf str) (len7 i64) (ext i64) (max-frame-bytes i64)) -> i64
     (cond
-      ((fx= ext 0) (if (fx> len7 max-frame-bytes) -1 len7))
+      ((fx< max-frame-bytes 0) -1)
+      ((fx= ext 0) (if (or (fx< len7 0) (fx> len7 max-frame-bytes)) -1 len7))
       ((fx= ext 2)
-       (let ((plen (u16-be-at buf 2)))
-         (if (or (fx< plen 126) (fx> plen max-frame-bytes)) -1 plen)))
-      (t
-       (let ((hi (u32-be-at buf 2))
-             (lo (u32-be-at buf 6))
-             (max-hi (fxshr max-frame-bytes 32))
-             (max-lo (fxand max-frame-bytes 4294967295)))
-         (if (or (not (fx= (fxand hi 2147483648) 0))
-                 (and (fx= hi 0) (fx< lo 65536))
-                 (fx> hi max-hi)
-                 (and (fx= hi max-hi) (fx> lo max-lo)))
-           -1
-           (fxor (fxshl hi 32) lo)))))))
+       (if (fx< (len buf) 4) -1
+         (let ((plen (u16-be-at buf 2)))
+           (if (or (fx< plen 126) (fx> plen max-frame-bytes)) -1 plen))))
+      ((fx= ext 8)
+       (if (fx< (len buf) 10) -1
+         (let ((hi (u32-be-at buf 2))
+               (lo (u32-be-at buf 6))
+               (max-hi (fxshr max-frame-bytes 32))
+               (max-lo (fxand max-frame-bytes 4294967295)))
+           (if (or (not (fx= (fxand hi 2147483648) 0))
+                   (and (fx= hi 0) (fx< lo 65536))
+                   (fx> hi max-hi)
+                   (and (fx= hi max-hi) (fx> lo max-lo)))
+             -1
+             (fxor (fxshl hi 32) lo)))))
+      (t -1))))

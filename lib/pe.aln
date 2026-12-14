@@ -393,7 +393,7 @@
 
   ;; Walk backward while legacy prefix max-ends[idx] > rva for manually constructed PeRvaMap values.
   (def- scan-back-rva ((secs (vec PeSection)) (max-ends i64-vec) (rva i64) (idx i64)) -> i64
-    (if (or (fx< idx 0) (fx<= (i64-vec-ref max-ends idx) rva))
+    (if (or (fx< idx 0) (fx>= idx (len max-ends)) (fx<= (i64-vec-ref max-ends idx) rva))
       -1
       (let* ((sc (at secs idx))
              (va (pesection-virtual-address sc)))
@@ -434,7 +434,7 @@
                               (fx+ (pesection-raw-ptr sc2) (fx- rva va2))
                               -1)))))
                      ((not (fx= (len seg) n)) -1)
-                     ((fx<= (i64-vec-ref seg pos) rva) -1)
+                     ((or (fx>= pos (len seg)) (fx<= (i64-vec-ref seg pos) rva)) -1)
                      (t (scan-back-rva secs seg rva (fx- pos 1)))))))))))))
 
   ;; Translate a PE Relative Virtual Address (RVA) to a file byte offset, or -1 if unmapped.

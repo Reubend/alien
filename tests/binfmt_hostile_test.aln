@@ -294,6 +294,16 @@
       (must-err-fast "pe huge export counts" (lambda () -> bool (r/err-p (pe/pe-parse exp-bomb))) max-ns)
       (must-err-fast "pe import thunk cap" (lambda () -> bool (r/err-p (pe/pe-parse-opts imp-flood lim-imp))) max-ns)
       (must-err-fast "coff num-aux overshoot" (lambda () -> bool (r/err-p (pe/pe-parse-coff-obj bad-aux))) max-ns)
+      (must-err-fast "pe forged PeRvaMap short seg"
+        (lambda () -> bool
+          (let* ((s0 (pe/make-pesection ".a" 16 4096 16 512 0 0 0))
+                 (s1 (pe/make-pesection ".b" 16 8192 16 1024 0 0 0))
+                 (s2 (pe/make-pesection ".c" 16 12288 16 1536 0 0 0))
+                 (rm0 (pe/make-pervamap (vec s0 s1) (i64-vec-make 0 0)))
+                 (rm1 (pe/make-pervamap (vec s0 s1 s2) (i64-vec-make 2 99999))))
+            (and (fx= (pe/pe-rva-map-lookup rm0 8220) -1)
+                 (fx= (pe/pe-rva-map-lookup rm1 12320) -1))))
+        max-ns)
       (must-err-trunc "pe dos hdr" exp-bomb (lambda ((x str)) -> bool (r/err-p (pe/pe-parse x))) 0 63)
       (must-err-trunc "coff obj hdr" bad-aux (lambda ((x str)) -> bool (r/err-p (pe/pe-parse-coff-obj x))) 0 19))))
 
