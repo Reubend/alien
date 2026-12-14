@@ -202,7 +202,9 @@
         (h-i64 (cat dir "/h_i64.aln"))
         (h-max (cat dir "/h_max.aln"))
         (h-xsz (cat dir "/h_xsz.aln"))
-        (h-pfn (cat dir "/h_pfn.aln")))
+        (h-pfn (cat dir "/h_pfn.aln"))
+        (h-tof (cat dir "/h_tof.aln"))
+        (h-tofu (cat dir "/h_tofu.aln")))
     (write-file qd-f
       (cat "(def d0 () '((def f0 ((x i64)) -> i64 (return x))))\n"
            "(def d1 () (append (d0) (d0))) (def d2 () (append (d1) (d1)))\n"
@@ -221,6 +223,8 @@
     (write-file h-max "(def INT64_MAX ((x i64)) -> i64 (return x))\n")
     (write-file h-xsz "(struct-layout X (a u64)) (def X_SIZEOF ((x i64)) -> i64 (return x))\n")
     (write-file h-pfn "(def helper ((x i64)) -> i64 (return x)) (def caller ((helper i64)) -> i64 (return helper))\n")
+    (write-file h-tof "(def typeof ((x i64)) -> i64 (return x))\n")
+    (write-file h-tofu "(def f ((typeof_unqual i64)) -> i64 (return typeof_unqual))\n")
     (fs-expect-fail comp "--quoted-def cycle rejected" "cycle"
       (list "--target" "x86-64-none" "--file" qd-f "--quoted-def" "cyc_a" "--out-bin" (cat dir "/cyc.bin")))
     (fs-expect-fail comp "--quoted-def exponential diamond cap rejected" "4096"
@@ -239,6 +243,10 @@
       (list "--target" "x86-64-none" "--file" h-xsz "--out-obj" (cat dir "/h5.o") "--emit-header" (cat dir "/h5.h")))
     (fs-expect-fail comp "header rejects param colliding with exported fn name" "collision"
       (list "--target" "x86-64-none" "--file" h-pfn "--out-obj" (cat dir "/h6.o") "--emit-header" (cat dir "/h6.h")))
+    (fs-expect-fail comp "header rejects C23/GNU keyword typeof" "keyword"
+      (list "--target" "x86-64-none" "--file" h-tof "--out-obj" (cat dir "/h7.o") "--emit-header" (cat dir "/h7.h")))
+    (fs-expect-fail comp "header rejects C23 keyword typeof_unqual" "keyword"
+      (list "--target" "x86-64-none" "--file" h-tofu "--out-obj" (cat dir "/h8.o") "--emit-header" (cat dir "/h8.h")))
     (fs-expect-fail comp "noncanonical base VA rejected" "noncanonical"
       (list "--target" "x86-64-none" "--file" mod1 "--out-elf" (cat dir "/va1.elf") "--base-addr" "0x0000800000000000"))
     (fs-expect-fail comp "high-half VA without --phys-addr rejected" "--phys-addr"

@@ -1819,13 +1819,20 @@
          (pfx (if (stringp (get opts "lib-prefix")) (get opts "lib-prefix") ""))
          (_mchk (if (and has-mm (not has-hdr))
                   (error "acr-compile-obj: --emit-modulemap requires --emit-header <path>")
-                  t)))
+                  t))
+         (hdr-text (if has-hdr
+                     (xa-ffi-emit-header-ext (if (pairp ffi) (cdr ffi) nil) (if (pairp ffi) (car ffi) nil) pfx)
+                     nil))
+         (mm-text (if has-mm
+                    (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr)
+                      (xa-obj-modmap-hdr-ref mm hdr (xa-obj-safe-cwd)))
+                    nil)))
+    (if has-hdr (xa-obj-check-out-path-safe hdr "--emit-header") t)
+    (if has-mm (xa-obj-check-out-path-safe mm "--emit-modulemap") t)
+    (xa-obj-check-out-path-safe out-obj "--out-obj")
+    (if has-hdr (write-file hdr hdr-text) nil)
+    (if has-mm (write-file mm mm-text) nil)
     (xa-obj-write-file out-obj (car res))
-    (if has-hdr
-      (write-file hdr (xa-ffi-emit-header-ext (if (pairp ffi) (cdr ffi) nil) (if (pairp ffi) (car ffi) nil) pfx)))
-    (if has-mm
-      (write-file mm (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr)
-                       (xa-obj-modmap-hdr-ref mm hdr (xa-obj-safe-cwd)))))
     out-obj))
 
 ;;; ============================================================================
