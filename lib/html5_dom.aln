@@ -15,7 +15,8 @@
     create-element clone-element insert-element insert-node-at reset-mode reconstruct-afe html-elem? is-tag?
     special? set-reg reg ws-only? first-non-ws text-append-piece node-magic set-redo redo-at set-use insert-ws-runs
     fp-resize-i64 fp-fill-neg1 fp-flush-lasts
-    fp-put-ord fp-put-attr fp-ret3 fp-put-attr-ret3 fp-slow-ret fp-put-plain-text fp-cold-text)
+    fp-put-ord fp-put-attr fp-ret2 fp-ret3 fp-put-attr-ret2 fp-put-attr-ret3 fp-slow-ret fp-put-plain-text fp-cold-text
+    fp-nonbody-text)
   (import html5_tags :as tg)
   (import html5_tok :as tok)
 
@@ -160,12 +161,12 @@
     (i64-vec-set m (rg redo) (fx+ mode 1)))
 
   ;; Allocates a parser memory with n heap words (the caller's estimate; it regrows by doubling) under the given
-  ;; limits, with every register and the flat token-attribute scratch region initialized.
+  ;; limits, with constant afl=64 (1024-word fast-path class cache) and stack=1088 so hot paths avoid register loads.
   (def mem-new ((n i64) (lim-depth i64) (lim-nodes i64) (lim-attrs i64) (lim-heap i64)) -> !i64-vec
     (let* ((sc (fx+ lim-depth 8))
-           (stack 64)
-           (afl (fx+ stack sc))
-           (tms (fx+ afl 1024))
+           (afl 64)
+           (stack 1088)
+           (tms (fx+ stack sc))
            (tattr (fx+ tms sc))
            (heap0 (fx+ tattr (fx* 3 lim-attrs)))
            (want (fx+ heap0 (fx+ n 4096)))
@@ -1132,37 +1133,61 @@
            ((m1 !i64-vec) (if (fx> sp 0) (put m0 (fx+ docid 9) (fxand (at m0 sbase) 33554431)) m0)))
       (if (fx> sp 1) (fp-flush-anc m1 sbase 0 (fx- sp 1)) m1)))
 
-  ;; Writes one 3-word pre-order element entry into the selector order vector (kept out of fp-loop for L1i residency).
+  ;; Writes one 3-word pre-order element entry into the selector order vector (ok and ok+2 first for full PWF BCE fusion!).
   (def fp-put-ord ((ord !i64-vec) (ok i64) (id-tag i64) (cls i64) (anc i64)) -> !i64-vec
-    (put (put (put ord ok id-tag) (fx+ ok 1) cls) (fx+ ok 2) anc))
+    (put (put (put ord ok id-tag) (fx+ ok 2) anc) (fx+ ok 1) cls))
 
   ;; Writes one 3-word packed attribute slot at p (src word 0 already initialized to -1 in the arena).
   (def fp-put-attr ((m !i64-vec) (p i64) (na i64) (nb i64) (va i64) (vb i64)) -> !i64-vec
     (put (put m (fx+ p 1) (attr-pack-span na nb)) (fx+ p 2) (attr-pack-span va vb)))
 
+  ;; Writes packed return pair (tmp0 = nx0 | acnt<<25, tmp2 = cls) for fp-attrs-clean (saves 1 put + 2 at-m reads!).
+  (def fp-ret2 ((m !i64-vec) (r0-r1 i64) (r2 i64)) -> !i64-vec
+    (set-reg (set-reg m tmp2 r2) tmp0 r0-r1))
+
   ;; Writes the 3 return registers (tmp0, tmp1, tmp2) of fp-attrs-clean in one out-of-line call.
   (def fp-ret3 ((m !i64-vec) (r0 i64) (r1 i64) (r2 i64)) -> !i64-vec
     (set-reg (set-reg (set-reg m tmp0 r0) tmp1 r1) tmp2 r2))
 
-  ;; Writes one 3-word packed attribute at p and the 3 return registers of fp-attrs-clean in one call.
+  ;; Writes one 3-word packed attribute at p and packed return pair (tmp0 = nx0 | acnt<<25, tmp2 = cls) in 4 puts!
+  (def fp-put-attr-ret2 ((m !i64-vec) (p i64) (na-nb i64) (va-vb i64) (r0-r1 i64) (r2 i64)) -> !i64-vec
+    (set-reg (set-reg (put (put m (fx+ p 2) va-vb) (fx+ p 1) na-nb) tmp2 r2) tmp0 r0-r1))
+
+  ;; Writes one 3-word packed attribute at p and the 3 return registers of fp-attrs-clean in one call (PWF-fused order!).
   (def fp-put-attr-ret3 ((m !i64-vec) (p i64) (na-nb i64) (va-vb i64) (r0-r1 i64) (r2 i64)) -> !i64-vec
-    (set-reg (set-reg (set-reg (put (put m (fx+ p 1) na-nb) (fx+ p 2) va-vb) tmp0 (fxand r0-r1 33554431)) tmp1 (fxshr r0-r1 25)) tmp2 r2))
+    (set-reg (set-reg (set-reg (put (put m (fx+ p 2) va-vb) (fx+ p 1) na-nb) tmp0 (fxand r0-r1 33554431)) tmp2 r2) tmp1 (fxshr r0-r1 25)))
 
   ;; Writes the 5 return registers (tmp0, tmp1, tmp2, ra, res) of fp-start-slow in one out-of-line call.
   (def fp-slow-ret ((m !i64-vec) (nx i64) (cc1 i64) (ht i64) (st1 i64) (cls i64)) -> !i64-vec
     (set-reg (set-reg (set-reg (set-reg (set-reg m tmp0 nx) tmp1 cc1) tmp2 ht) ra st1) res cls))
 
-  ;; Writes one compact 7-word plain-text node (src=-1 & next=-1 already in arena, a|b<<28 in word 5).
-  (def fp-put-plain-text ((m !i64-vec) (h i64) (cur i64) (clast i64) (a i64) (b i64) (idx0 i64)) -> !i64-vec
-    (let ((lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
-      (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 2) cur)
-                          (fx+ h 4) clast) (fx+ h 5) (attr-pack-span a b)) (fx+ h 6) idx0) lnk h)))
+  ;; Writes one compact 7-word plain-text node and updates cur.last directly (zero close-tag FBIP flush!).
+  (def fp-put-plain-text ((m !i64-vec) (hc i64) (clast i64) (a i64) (b i64) (idx0 i64)) -> !i64-vec
+    (let* ((h (fxand hc 33554431)) (cur (fxshr hc 25))
+           (lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
+      (put (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 2) cur)
+                               (fx+ h 4) clast) (fx+ h 5) (attr-pack-span a b)) (fx+ h 6) idx0)
+           (fx+ cur 9) h) lnk h)))
 
-  ;; Writes one compact 7-word text node for non-body whitespace or entity-decoded text runs.
+  ;; Writes one compact 7-word text node for non-body whitespace or entity-decoded text runs, updating cur.last directly.
   (def fp-cold-text ((m !i64-vec) (hc i64) (clast i64) (ab i64) (nodes i64)) -> !i64-vec
     (let* ((h (fxand hc 33554431)) (cur (fxshr hc 25))
            (a (fxand ab 33554431)) (b (fxand (fxshr ab 25) 33554431))
            (src (if (fx>= ab 1125899906842624) 2 -1))
            (lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
-      (put (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 1) src) (fx+ h 2) cur)
-                               (fx+ h 4) clast) (fx+ h 5) (attr-pack-span a b)) (fx+ h 6) nodes) lnk h))))
+      (put (put (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 1) src) (fx+ h 2) cur)
+                                    (fx+ h 4) clast) (fx+ h 5) (attr-pack-span a b)) (fx+ h 6) nodes)
+           (fx+ cur 9) h) lnk h)))
+
+  ;; Cold out-of-line handler for non-body whitespace text (<0.1% of tokens, non-acyclic keeps it OUT of fp-loop!).
+  (def fp-nonbody-text ((m !i64-vec) (s str) (pos i64) (lt i64) (hc i64) (clast i64) (nodes i64) (st i64) (ln2 i64)) -> !i64-vec
+    (if (fx< pos 0) (fp-nonbody-text m s 0 lt hc clast nodes st ln2)
+      (let ((mode (fxand (fxshr st 16) 255)) (h (fxand hc 33554431)))
+        (cond
+          ((and (fx<= mode 2) (tok/tok-ws-only? s pos lt)) (set-reg m tmp0 0))
+          ((and (or (fx= mode 3) (fx= mode 5) (and (or (fx= mode 8) (fx= mode 12) (fx= mode 13)) (tok/tok-table-flush-at? s lt (len s))))
+                (fx< st 4503599627370496) (tok/tok-ws-only? s pos lt) (fx<= (fx+ h 14) (len m)) (fx<= nodes ln2) (fx< h 16777000))
+           (let* ((cur (fxshr hc 25)) (lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
+             (set-reg (put (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 6) nodes) (fx+ h 2) cur)
+                                            (fx+ h 4) clast) (fx+ h 5) (attr-pack-span pos lt)) (fx+ cur 9) h) lnk h) tmp0 1)))
+          (t (set-reg m tmp0 -1)))))))

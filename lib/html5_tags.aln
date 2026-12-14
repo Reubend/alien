@@ -4,7 +4,8 @@
   (export tag tag-case pbit tag-unknown-base tag-count html-tag-id html-tag-id-i64 html-tag-name
           html-tag-props html-tag-props-i64 html-svg-tag-case html-foreign-attr-case
           html-tag-fast-cat html-tag-close-len html-tag-close-word
-          html-fast-cat-table html-close-len-table html-close-words-table
+          html-fast-cat-table html-close-len-table html-close-words-table html-close-u64-table
+          html-close-u64-slash html-close-mask-tid html-close-mask-tid7 html-tag-fast-ht
           html-fp-start-plan html-fp-end-plan)
 
   ;; Lists every element name the tree builder, serializer, sanitizer or selector engine names directly; ids are the
@@ -291,6 +292,123 @@
   ;; Returns the static 7-byte packed closing-tag match table.
   (def html-close-words-table () -> str
     (make-close-words))
+
+  ;; Builds the static 8-byte-per-tag u64 closing-match table: "<name>>" padded with NUL for len<=7 (covers article/section!).
+  (defmacro make-close-u64s ()
+    (let* ((pad8 (lambda (s)
+                   (let ((go (lambda (me k acc) (if (>= k 8) (bytes-concat (reverse acc))
+                                                  (me me (+ k 1) (cons (bytes-byte (if (< k (len s)) (byte s k) 0)) acc))))))
+                     (go go 0 nil))))
+           (entry (lambda (nm) (if (<= (len nm) 7) (pad8 (cat nm ">")) (pad8 ""))))
+           (go (lambda (self xs acc)
+                 (if (null xs) (bytes-concat (reverse acc))
+                   (self self (cdr xs) (cons (entry (symbol-to-string (car xs))) acc))))))
+      (go go (tag-list) (list (pad8 "")))))
+
+  ;; Returns the static stride-8 u64 closing-tag match table (clen <= 7 matches in one unshifted u64 compare).
+  (def html-close-u64-table () -> str
+    (make-close-u64s))
+
+  ;; Builds stride-8 u64 table of "/<name>>" padded with NUL for clen <= 6 (matches `</name>` from pos+1 without '/' check!).
+  (defmacro make-close-u64-slash ()
+    (let* ((pad8 (lambda (s)
+                   (let ((go (lambda (me k acc) (if (>= k 8) (bytes-concat (reverse acc))
+                                                  (me me (+ k 1) (cons (bytes-byte (if (< k (len s)) (byte s k) 0)) acc))))))
+                     (go go 0 nil))))
+           (entry (lambda (nm) (if (<= (len nm) 6) (pad8 (cat "/" (cat nm ">"))) (pad8 ""))))
+           (go (lambda (self xs acc)
+                 (if (null xs) (bytes-concat (reverse acc))
+                   (self self (cdr xs) (cons (entry (symbol-to-string (car xs))) acc))))))
+      (go go (tag-list) (list (pad8 "")))))
+
+  ;; Returns static stride-8 u64 "/<name>>" closing-tag match table (clen <= 6).
+  (def html-close-u64-slash () -> str (make-close-u64-slash))
+
+  ;; Builds stride-8 u64 mask table indexed directly by tid<<3 ((clen+2) bytes of 0xFF for clen <= 6, else 0).
+  (defmacro make-close-mask-tid ()
+    (let* ((row (lambda (m)
+                  (let ((go (lambda (me k acc) (if (>= k 8) (bytes-concat (reverse acc))
+                                                 (me me (+ k 1) (cons (bytes-byte (if (< k m) 255 0)) acc))))))
+                    (go go 0 nil))))
+           (entry (lambda (nm) (let ((n (len nm))) (if (<= n 6) (row (+ n 2)) (row 0)))))
+           (go (lambda (self xs acc)
+                 (if (null xs) (bytes-concat (reverse acc))
+                   (self self (cdr xs) (cons (entry (symbol-to-string (car xs))) acc))))))
+      (go go (tag-list) (list (row 0)))))
+
+  ;; Returns static stride-8 u64 closing-tag mask table indexed by tid<<3 (parallel load with slash word!).
+  (def html-close-mask-tid () -> str (make-close-mask-tid))
+
+  ;; Builds stride-8 u64 mask table indexed by tid<<3 for "<name>>" (clen+1 bytes of 0xFF for clen <= 7, covers article/section!).
+  (defmacro make-close-mask-tid7 ()
+    (let* ((row (lambda (m)
+                  (let ((go (lambda (me k acc) (if (>= k 8) (bytes-concat (reverse acc))
+                                                 (me me (+ k 1) (cons (bytes-byte (if (< k m) 255 0)) acc))))))
+                    (go go 0 nil))))
+           (entry (lambda (nm) (let ((n (len nm))) (if (<= n 7) (row (+ n 1)) (row 0)))))
+           (go (lambda (self xs acc)
+                 (if (null xs) (bytes-concat (reverse acc))
+                   (self self (cdr xs) (cons (entry (symbol-to-string (car xs))) acc))))))
+      (go go (tag-list) (list (row 0)))))
+
+  ;; Returns static stride-8 u64 closing-tag mask table for html-close-u64-table (clen <= 7, incl. article & section!).
+  (def html-close-mask-tid7 () -> str (make-close-mask-tid7))
+
+  ;; Builds a zero-collision 256-slot (2 KiB = 32 L1d cache lines!) stride-8 u56 perfect-hash table for 66 hot 1..4-char tags.
+  ;; Slot = ((key * 88381353) >> 23) & 255; entry = key[0..31] | (tlen<<32) | (tid<<35) | (cat<<47).
+  (defmacro make-tag-fast-ht ()
+    (let* ((cats (make-fast-cats))
+           (tlist (tag-list))
+           (id-of (lambda (sym)
+                    (let ((go (lambda (me xs i) (cond ((null xs) 0) ((eq (car xs) sym) i) (t (me me (cdr xs) (+ i 1)))))))
+                      (go go tlist 1))))
+           (u64-le (lambda (v)
+                     (let ((go (lambda (me k x acc) (if (= k 8) (bytes-concat (reverse acc))
+                                                      (me me (+ k 1) (fxshr x 8) (cons (bytes-byte (fxand x 255)) acc))))))
+                       (go go 0 v nil))))
+           (pack-entry (lambda (key tlen sym gt)
+                         (let* ((tid (id-of sym)) (cat (byte cats tid)))
+                           (+ key (+ (* tlen 4294967296) (+ (* tid 34359738368) (+ (* cat 140737488355328) (* gt 18014398509481984))))))))
+           (slot-of (lambda (key) (fxand (fxshr (* key 88381353) 23) 255)))
+           (add-k (lambda (tbl key val) (cons (cons (slot-of key) val) tbl)))
+           (k1 (lambda (s d) (+ (byte s 0) (* d 256))))
+           (k2 (lambda (s d) (+ (byte s 0) (+ (* (byte s 1) 256) (* d 65536)))))
+           (k3 (lambda (s d) (+ (byte s 0) (+ (* (byte s 1) 256) (+ (* (byte s 2) 65536) (* d 16777216))))))
+           (k4 (lambda (s) (+ (byte s 0) (+ (* (byte s 1) 256) (+ (* (byte s 2) 65536) (* (byte s 3) 16777216))))))
+           (t1 '(a p b i u q s))
+           (t2 '(li td tr th ul ol h1 h2 h3 h4 h5 h6 em br hr))
+           (t3 '(div img nav pre sub sup))
+           (t4 '(span time code form meta link head body html main))
+           (al1 (let ((go (lambda (me xs acc)
+                            (if (null xs) acc
+                              (let* ((sy (car xs)) (nm (symbol-to-string sy)) (ka (k1 nm 32)) (kb (k1 nm 62)))
+                                (me me (cdr xs) (add-k (add-k acc ka (pack-entry ka 1 sy 0)) kb (pack-entry kb 1 sy 1))))))))
+                  (go go t1 nil)))
+           (al2 (let ((go (lambda (me xs acc)
+                            (if (null xs) acc
+                              (let* ((sy (car xs)) (nm (symbol-to-string sy)) (ka (k2 nm 32)) (kb (k2 nm 62)))
+                                (me me (cdr xs) (add-k (add-k acc ka (pack-entry ka 2 sy 0)) kb (pack-entry kb 2 sy 1))))))))
+                  (go go t2 al1)))
+           (al3 (let ((go (lambda (me xs acc)
+                            (if (null xs) acc
+                              (let* ((sy (car xs)) (nm (symbol-to-string sy)) (ka (k3 nm 32)) (kb (k3 nm 62)))
+                                (me me (cdr xs) (add-k (add-k acc ka (pack-entry ka 3 sy 0)) kb (pack-entry kb 3 sy 1))))))))
+                  (go go t3 al2)))
+           (al4 (let ((go (lambda (me xs acc)
+                            (if (null xs) acc
+                              (let* ((sy (car xs)) (nm (symbol-to-string sy)) (k (k4 nm)))
+                                (me me (cdr xs) (add-k acc k (pack-entry k 4 sy 0))))))))
+                  (go go t4 al3)))
+           (find-slot (lambda (sl)
+                        (let ((go (lambda (me xs) (cond ((null xs) 0) ((= (car (car xs)) sl) (cdr (car xs))) (t (me me (cdr xs)))))))
+                          (go go al4))))
+           (emit (lambda (me sl acc)
+                   (if (= sl 256) (bytes-concat (reverse acc))
+                     (me me (+ sl 1) (cons (u64-le (find-slot sl)) acc))))))
+      (emit emit 0 nil)))
+
+  ;; Returns static 256-slot (2 KiB L1d-resident!) stride-8 u56 zero-collision hash table for 1..4-char start tags.
+  (def html-tag-fast-ht () -> str (make-tag-fast-ht))
 
   ;; Returns the packed 56-bit closing-tag match word for known tag id i (0 for len > 7 or unknown).
   (def html-tag-close-word ((i i64)) -> i64

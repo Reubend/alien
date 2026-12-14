@@ -12,20 +12,25 @@
   ;; Default work bounds for simultaneous Aberth iterations.
   (def poly-default-limits () -> PolyLimits (make-polylimits 256 160))
 
-  ;; Body-only inline scalar macros to eliminate call overhead and f64 boxing in hot Aberth loops.
-  (defmacro fabs-m (x) `(let ((pf-x ,x)) (if (f64< pf-x 0.0) (f64- 0.0 pf-x) pf-x)))
-  ;; Inline complex infinity norm max(|x|, |y|) without call overhead.
+  ;; Body-only inline scalar macros keeping parameter occurrences as direct f64 builtin operands for unboxed CC.
+  (defmacro fabs-m (x) `(let ((pf-x (f64+ ,x 0.0))) (if (f64< pf-x 0.0) (f64- 0.0 pf-x) pf-x)))
+  ;; Inline branchless minimum of two already-unboxed f64 expressions (no redundant +0.0).
+  (defmacro fmin-u (a b) `(let ((pn-a ,a) (pn-b ,b)) (if (f64< pn-a pn-b) pn-a pn-b)))
+  ;; Inline branchless maximum of two already-unboxed f64 expressions (no redundant +0.0).
+  (defmacro fmax-u (a b) `(let ((px-a ,a) (px-b ,b)) (if (f64> px-a px-b) px-a px-b)))
+  ;; Inline complex infinity norm max(|x|, |y|) without call overhead or parameter boxing.
   (defmacro magmax-m (x y) `(let ((pm-a (fabs-m ,x)) (pm-b (fabs-m ,y))) (if (f64> pm-a pm-b) pm-a pm-b)))
   ;; Inline IEEE-754 finiteness test without cross-module boxing.
-  (defmacro fin-m (x) `(let ((pn-x ,x)) (f64= (f64- pn-x pn-x) 0.0)))
+  (defmacro fin-m (x) `(let ((pn-x (f64+ ,x 0.0))) (f64= (f64- pn-x pn-x) 0.0)))
   ;; Inline ordered f64 <= comparison without cross-module boxing.
-  (defmacro fle-m (a b) `(let ((pl-a ,a) (pl-b ,b)) (or (f64< pl-a pl-b) (f64= pl-a pl-b))))
+  (defmacro fle-m (a b) `(let ((pl-a (f64+ ,a 0.0)) (pl-b (f64+ ,b 0.0))) (or (f64< pl-a pl-b) (f64= pl-a pl-b))))
   ;; Inline test for |z| > 1 selecting inverted Horner evaluation.
   (defmacro out-unit-m (x y)
-    `(let ((po-x ,x) (po-y ,y)) (or (f64> (magmax-m po-x po-y) 1.0) (f64> (f64+ (f64* po-x po-x) (f64* po-y po-y)) 1.0))))
+    `(let* ((po-x (fabs-m ,x)) (po-y (fabs-m ,y)) (po-s (if (f64> po-x po-y) po-x po-y)))
+       (or (f64> po-s 1.0) (f64> (f64+ (f64* po-x po-x) (f64* po-y po-y)) 1.0))))
   ;; Inline Euclidean complex magnitude with overflow-safe scaling fallback.
   (defmacro mag-m (x y)
-    `(let* ((mg-x ,x) (mg-y ,y) (mg-s (magmax-m mg-x mg-y)))
+    `(let* ((mg-x (fabs-m ,x)) (mg-y (fabs-m ,y)) (mg-s (if (f64> mg-x mg-y) mg-x mg-y)))
        (cond ((f64= mg-s 0.0) 0.0)
              ((and (f64> mg-s 1.0e-150) (f64< mg-s 1.0e+150)) (f64sqrt (f64+ (f64* mg-x mg-x) (f64* mg-y mg-y))))
              (t (let ((mg-u (f64/ mg-x mg-s)) (mg-v (f64/ mg-y mg-s)))
@@ -47,33 +52,87 @@
   (def- first-nonzero ((re f64-vec) (im f64-vec) (i i64)) -> i64
     (if (zero-at re im i) (first-nonzero re im (fx+ i 1)) i))
 
-  ;; Scratch tail in z[nz..nz+7]: [0]=re [1]=im [2]=dr [3]=di [4]=bound [5]=sr [6]=si [7]=unused.
+  ;; Scratch tail in z[nz..nz+7]: [0]=re [1]=im [2]=dr [3]=di [4]=bound [5]=sr/ex [6]=si/ey [7]=unused.
 
-  ;; Downward unboxed complex Horner over interleaved riw (3*i: re, im, w): 4 GPRs + 8 XMMs, zero alloc.
-  (def- horner-down ((riw f64-vec) (z !f64-vec) (k i64) (nz i64)
+  ;; 1-way ascending counted-loop BCE complex Horner over stride-4 arr (re, im, w, 0) for tiny |z| < 1e-100.
+  (def- horner1-asc ((arr f64-vec) (z !f64-vec) (k i64) (end i64) (nz i64)
                       (x f64) (y f64) (r f64) (p f64) (q f64) (u f64) (v f64) (b f64)) -> !f64-vec
-    (if (fx< k 0)
+    (if (fx>= k end)
       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z nz p) (fx+ nz 1) q)
                                 (fx+ nz 2) u) (fx+ nz 3) v) (fx+ nz 4) b)
-      (horner-down riw z (fx- k 3) nz x y r
-        (f64+ (f64-vec-ref riw k) (f64- (f64* x p) (f64* y q)))
-        (f64+ (f64-vec-ref riw (fx+ k 1)) (f64+ (f64* x q) (f64* y p)))
+      (horner1-asc arr z (fx+ k 4) end nz x y r
+        (f64+ (f64-vec-ref arr k) (f64- (f64* x p) (f64* y q)))
+        (f64+ (f64-vec-ref arr (fx+ k 1)) (f64+ (f64* x q) (f64* y p)))
         (f64+ p (f64- (f64* x u) (f64* y v)))
         (f64+ q (f64+ (f64* x v) (f64* y u)))
-        (f64+ (f64-vec-ref riw (fx+ k 2)) (f64* r b)))))
+        (f64+ (f64-vec-ref arr (fx+ k 2)) (f64* r b)))))
 
-  ;; Upward unboxed inverted complex Horner over interleaved riw: 5 GPRs + 8 XMMs, zero alloc.
-  (def- horner-up ((riw f64-vec) (z !f64-vec) (k i64) (end i64) (nz i64)
-                    (x f64) (y f64) (r f64) (p f64) (q f64) (u f64) (v f64) (b f64)) -> !f64-vec
-    (if (fx= k end)
+  ;; 2-way ascending power-of-2-stride BCE complex Horner in w = z^2 (stride 4: [re,im,w,0], step 8 -> shift BCE, 6-cyc b).
+  ;; Consumes (u1,v1), (p1,q1), (u0,v0), (p0,q0) sequentially with inline loads so all 12 XMMs stay spill-free.
+  (def- horner2-asc ((arr f64-vec) (z !f64-vec) (k i64) (end i64) (nz i64)
+                      (wx f64) (wy f64) (r f64)
+                      (p0 f64) (q0 f64) (u0 f64) (v0 f64)
+                      (p1 f64) (q1 f64) (u1 f64) (v1 f64) (b f64)) -> !f64-vec
+    (if (fx>= k end)
+      (let* ((x (f64-vec-ref z (fx+ nz 5))) (y (f64-vec-ref z (fx+ nz 6)))
+             (pr (f64+ p0 (f64- (f64* x p1) (f64* y q1))))
+             (pi (f64+ q0 (f64+ (f64* x q1) (f64* y p1))))
+             (tr (f64+ u0 (f64- (f64* x u1) (f64* y v1))))
+             (ti (f64+ v0 (f64+ (f64* x v1) (f64* y u1))))
+             (x2 (f64+ x x)) (y2 (f64+ y y))
+             (dr (f64+ p1 (f64- (f64* x2 tr) (f64* y2 ti))))
+             (di (f64+ q1 (f64+ (f64* x2 ti) (f64* y2 tr)))))
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z nz pr) (fx+ nz 1) pi)
+                                  (fx+ nz 2) dr) (fx+ nz 3) di) (fx+ nz 4) b))
+      (let* ((nu1 (f64+ p1 (f64- (f64* wx u1) (f64* wy v1))))
+             (nv1 (f64+ q1 (f64+ (f64* wx v1) (f64* wy u1))))
+             (np1 (f64+ (f64-vec-ref arr k) (f64- (f64* wx p1) (f64* wy q1))))
+             (nq1 (f64+ (f64-vec-ref arr (fx+ k 1)) (f64+ (f64* wx q1) (f64* wy p1))))
+             (nu0 (f64+ p0 (f64- (f64* wx u0) (f64* wy v0))))
+             (nv0 (f64+ q0 (f64+ (f64* wx v0) (f64* wy u0))))
+             (np0 (f64+ (f64-vec-ref arr (fx+ k 4)) (f64- (f64* wx p0) (f64* wy q0))))
+             (nq0 (f64+ (f64-vec-ref arr (fx+ k 5)) (f64+ (f64* wx q0) (f64* wy p0))))
+             (nb (f64+ (f64+ (f64-vec-ref arr (fx+ k 6)) (f64* r (f64-vec-ref arr (fx+ k 2)))) (f64* (f64* r r) b))))
+        (horner2-asc arr z (fx+ k 8) end nz wx wy r np0 nq0 nu0 nv0 np1 nq1 nu1 nv1 nb))))
+
+  ;; Binary exponentiation computing (e^m, r^m) for m >= 0 with |e| <= 1, writing (re, im, rm) into z[nz+5..nz+7].
+  (def- cpow-into ((z !f64-vec) (nz i64) (m i64)
+                   (bx f64) (by f64) (br f64) (ax f64) (ay f64) (ar f64)) -> !f64-vec
+    (if (fx<= m 0)
+      (f64-vec-set (f64-vec-set (f64-vec-set z (fx+ nz 5) ax) (fx+ nz 6) ay) (fx+ nz 7) ar)
+      (let ((m1 (fxshr m 1)))
+        (if (fx= (fxand m 1) 1)
+          (let ((nx (f64- (f64* ax bx) (f64* ay by))) (ny (f64+ (f64* ax by) (f64* ay bx))) (nr (f64* ar br)))
+            (if (fx= m1 0)
+              (f64-vec-set (f64-vec-set (f64-vec-set z (fx+ nz 5) nx) (fx+ nz 6) ny) (fx+ nz 7) nr)
+              (cpow-into z nz m1 (f64- (f64* bx bx) (f64* by by)) (f64* 2.0 (f64* bx by)) (f64* br br) nx ny nr)))
+          (cpow-into z nz m1 (f64- (f64* bx bx) (f64* by by)) (f64* 2.0 (f64* bx by)) (f64* br br) ax ay ar)))))
+
+  ;; Sparse-gap complex Horner over nonzero terms (sc stride 4, sg exponent gaps) using exact binary exponentiation.
+  (def- horner-sparse ((sc f64-vec) (sg i64-vec) (z !f64-vec) (k i64) (nnz i64) (nz i64)
+                       (x f64) (y f64) (r f64) (p f64) (q f64) (u f64) (v f64) (b f64)) -> !f64-vec
+    (if (fx>= k nnz)
       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z nz p) (fx+ nz 1) q)
                                 (fx+ nz 2) u) (fx+ nz 3) v) (fx+ nz 4) b)
-      (horner-up riw z (fx+ k 3) end nz x y r
-        (f64+ (f64-vec-ref riw k) (f64- (f64* x p) (f64* y q)))
-        (f64+ (f64-vec-ref riw (fx+ k 1)) (f64+ (f64* x q) (f64* y p)))
-        (f64+ p (f64- (f64* x u) (f64* y v)))
-        (f64+ q (f64+ (f64* x v) (f64* y u)))
-        (f64+ (f64-vec-ref riw (fx+ k 2)) (f64* r b)))))
+      (let* ((g (i64-vec-ref sg k)) (off (fxshl k 2))
+             (cr (f64-vec-ref sc off)) (ci (f64-vec-ref sc (fx+ off 1))) (cw (f64-vec-ref sc (fx+ off 2))))
+        (if (fx= g 1)
+          (horner-sparse sc sg z (fx+ k 1) nnz nz x y r
+            (f64+ cr (f64- (f64* x p) (f64* y q)))
+            (f64+ ci (f64+ (f64* x q) (f64* y p)))
+            (f64+ p (f64- (f64* x u) (f64* y v)))
+            (f64+ q (f64+ (f64* x v) (f64* y u)))
+            (f64+ cw (f64* r b)))
+          (let* (((z1 !f64-vec) (cpow-into z nz (fx- g 1) x y r 1.0 0.0 1.0))
+                 (ax (f64-vec-ref z1 (fx+ nz 5))) (ay (f64-vec-ref z1 (fx+ nz 6))) (ar (f64-vec-ref z1 (fx+ nz 7)))
+                 (gx (f64- (f64* ax x) (f64* ay y))) (gy (f64+ (f64* ax y) (f64* ay x))) (gr (f64* ar r))
+                 (gf (f64 g)))
+            (horner-sparse sc sg z1 (fx+ k 1) nnz nz x y r
+              (f64+ cr (f64- (f64* gx p) (f64* gy q)))
+              (f64+ ci (f64+ (f64* gx q) (f64* gy p)))
+              (f64+ (f64* gf (f64- (f64* ax p) (f64* ay q))) (f64- (f64* gx u) (f64* gy v)))
+              (f64+ (f64* gf (f64+ (f64* ax q) (f64* ay p))) (f64+ (f64* gx v) (f64* gy u)))
+              (f64+ cw (f64* gr b))))))))
 
   ;; Direct real Horner, without allocations proportional to degree.
   (def- real-eval ((c f64-vec) (x f64) (i i64) (acc f64)) -> f64
@@ -104,37 +163,92 @@
   (def- component-scale ((v f64-vec) (i i64) (n i64) (s f64)) -> f64
     (if (fx= i n) s (component-scale v (fx+ i 1) n (magmax-m s (f64-vec-ref v i)))))
 
-  ;; Packs scaled (re, im, weight) interleaved into riw[3*i..3*i+2] and fails if any nonzero entry underflows.
-  (def- pack-riw ((re f64-vec) (im f64-vec) (lo i64) (scale f64) (shifted bool) (riw !f64-vec) (i i64) (n i64)) -> (? f64-vec)
-    (if (fx= i n) riw
+  ;; Packs scaled (re, im, weight, 0) stride-4 ascending into riw and descending into rev for power-of-2 BCE.
+  (def- pack-riw-both ((re f64-vec) (im f64-vec) (lo i64) (scale f64) (shifted bool)
+                       (riw !f64-vec) (rev !f64-vec) (i i64) (n i64)) -> (? (pair f64-vec f64-vec))
+    (if (fx= i n) (cons riw rev)
       (let* ((a0 (f64-vec-ref re (fx+ i lo))) (b0 (f64-vec-ref im (fx+ i lo)))
              (a (if shifted (f64* a0 scale) a0)) (b (if shifted (f64* b0 scale) b0)))
         (if (or (and (not (f64= a0 0.0)) (f64= a 0.0)) (and (not (f64= b0 0.0)) (f64= b 0.0))) nil
-          (let ((k (fx* i 3)))
-            (pack-riw re im lo scale shifted
-              (f64-vec-set (f64-vec-set (f64-vec-set riw k a) (fx+ k 1) b) (fx+ k 2) (mag-m a b))
+          (let ((k (fxshl i 2)) (kr (fxshl (fx- (fx- n 1) i) 2)) (w (mag-m a b)))
+            (pack-riw-both re im lo scale shifted
+              (f64-vec-set (f64-vec-set (f64-vec-set riw k a) (fx+ k 1) b) (fx+ k 2) w)
+              (f64-vec-set (f64-vec-set (f64-vec-set rev kr a) (fx+ kr 1) b) (fx+ kr 2) w)
               (fx+ i 1) n))))))
 
-  ;; A deflated coefficient table storing interleaved (re, im, weight) triples for 1-stream cache-friendly Horner.
-  (struct Poly (riw f64-vec) (deg i64))
+  ;; Counts nonzero coefficients in stride-4 riw[0..4*n).
+  (def- count-nnz ((riw f64-vec) (i i64) (n i64) (acc i64)) -> i64
+    (if (fx= i n) acc
+      (count-nnz riw (fx+ i 1) n (if (f64> (f64-vec-ref riw (fx+ (fxshl i 2) 2)) 0.0) (fx+ acc 1) acc))))
+
+  ;; Packs ascending nonzero terms from stride-4 riw into (sc, sg) for sparse inverted Horner.
+  (def- pack-sparse-asc ((riw f64-vec) (i i64) (n i64) (prev i64) (j i64) (sc !f64-vec) (sg !i64-vec)) -> (pair f64-vec i64-vec)
+    (if (fx= i n) (cons sc sg)
+      (let* ((k (fxshl i 2)) (w (f64-vec-ref riw (fx+ k 2))))
+        (if (f64= w 0.0) (pack-sparse-asc riw (fx+ i 1) n prev j sc sg)
+          (let ((o (fxshl j 2)))
+            (pack-sparse-asc riw (fx+ i 1) n i (fx+ j 1)
+              (f64-vec-set (f64-vec-set (f64-vec-set sc o (f64-vec-ref riw k)) (fx+ o 1) (f64-vec-ref riw (fx+ k 1))) (fx+ o 2) w)
+              (i64-vec-set sg j (if (fx< prev 0) 0 (fx- i prev)))))))))
+
+  ;; Packs descending nonzero terms from stride-4 rev into (sc, sg) for sparse inner Horner.
+  (def- pack-sparse-desc ((rev f64-vec) (i i64) (n i64) (prev i64) (j i64) (sc !f64-vec) (sg !i64-vec)) -> (pair f64-vec i64-vec)
+    (if (fx= i n) (cons sc sg)
+      (let* ((k (fxshl i 2)) (w (f64-vec-ref rev (fx+ k 2))))
+        (if (f64= w 0.0) (pack-sparse-desc rev (fx+ i 1) n prev j sc sg)
+          (let ((o (fxshl j 2)))
+            (pack-sparse-desc rev (fx+ i 1) n i (fx+ j 1)
+              (f64-vec-set (f64-vec-set (f64-vec-set sc o (f64-vec-ref rev k)) (fx+ o 1) (f64-vec-ref rev (fx+ k 1))) (fx+ o 2) w)
+              (i64-vec-set sg j (if (fx< prev 0) 0 (fx- i prev)))))))))
+
+  ;; A deflated coefficient table storing dense (riw/rev) and optional sparse-gap tables (nnz > 0 when 2*nnz <= deg).
+  (struct Poly (riw f64-vec) (rev f64-vec) (sriw f64-vec) (sriw-g i64-vec) (srev f64-vec) (srev-g i64-vec) (deg i64) (nnz i64))
 
   ;; Preserves all coefficients unless their dynamic range cannot be retained in binary64.
   (def- prepare ((re f64-vec) (im f64-vec) (lo i64) (hi i64)) -> (? Poly)
     (let* ((m (magmax-m (component-scale re lo (len re) 0.0) (component-scale im lo (len im) 0.0)))
            (shift (cond ((f64> m 1.0e+288) -128) ((f64< m 1.0e-288) 128) (t 0)))
            (shifted (not (fx= shift 0))) (scale (if shifted (mp/exp2 (f64 shift)) 1.0))
-           (n (fx+ (fx- hi lo) 1))
-           (riw (pack-riw re im lo scale shifted (f64-vec-make (fx* n 3) 0.0) 0 n)))
-      (if (null riw) nil (make-poly riw (fx- n 1)))))
+           (n (fx+ (fx- hi lo) 1)) (n4 (fxshl n 2)) (d (fx- n 1))
+           (pair (pack-riw-both re im lo scale shifted (f64-vec-make n4 0.0) (f64-vec-make n4 0.0) 0 n)))
+      (if (null pair) nil
+        (let* ((riw (car pair)) (rev (cdr pair))
+               (nnz0 (if (fx>= d 8) (count-nnz riw 0 n 0) 0))
+               (sparse? (and (fx>= d 8) (fx> nnz0 0) (fx<= (fx* nnz0 5) d))))
+          (if sparse?
+            (let ((pa (pack-sparse-asc riw 0 n -1 0 (f64-vec-make (fxshl nnz0 2) 0.0) (i64-vec-make nnz0 0)))
+                  (pd (pack-sparse-desc rev 0 n -1 0 (f64-vec-make (fxshl nnz0 2) 0.0) (i64-vec-make nnz0 0))))
+              (make-poly riw rev (car pa) (cdr pa) (car pd) (cdr pd) d nnz0))
+            (let ((ef (f64-vec-make 0 0.0)) (ei (i64-vec-make 0 0)))
+              (make-poly riw rev ef ei ef ei d 0)))))))
+
+  ;; Runs sparse-gap Horner (when nnz > 0 and |e| > 0.25) or 2-way ascending BCE Horner over stride-4 arr at (ex, ey).
+  (def- horner-eval ((arr f64-vec) (sc f64-vec) (sg i64-vec) (nnz i64) (z !f64-vec) (n i64) (nz i64) (ex f64) (ey f64)) -> !f64-vec
+    (let ((r (mag-m ex ey)))
+      (cond
+        ((and (fx> nnz 0) (f64> r 0.25))
+         (horner-sparse sc sg z 1 nnz nz ex ey r (f64-vec-ref sc 0) (f64-vec-ref sc 1) 0.0 0.0 (f64-vec-ref sc 2)))
+        ((f64< r 1.0e-100)
+         (horner1-asc arr z 0 (fxshl (fx+ n 1) 2) nz ex ey r 0.0 0.0 0.0 0.0 0.0))
+        (t
+         (let* ((end (fxshl (fx+ n 1) 2))
+                (wx (f64- (f64* ex ex) (f64* ey ey)))
+                (wy (f64* 2.0 (f64* ex ey)))
+                ((z0 !f64-vec) (f64-vec-set (f64-vec-set z (fx+ nz 5) ex) (fx+ nz 6) ey)))
+           (if (fx= (fxand n 1) 0)
+             (horner2-asc arr z0 4 end nz wx wy r
+               (f64-vec-ref arr 0) (f64-vec-ref arr 1) 0.0 0.0 0.0 0.0 0.0 0.0 (f64-vec-ref arr 2))
+             (horner2-asc arr z0 0 end nz wx wy r 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))))))
 
   ;; Switches to inverted Horner when |z|>1, storing [p, q, dr, di, bound] in z[nz..nz+4] with zero allocation.
   (def- eval-scaled-into ((p Poly) (z !f64-vec) (nz i64) (x f64) (y f64) (outer bool)) -> !f64-vec
-    (let ((riw (poly-riw p)) (n (poly-deg p)))
+    (let ((n (poly-deg p)) (nnz (poly-nnz p)))
       (if outer
-        (let* ((s (magmax-m x y)) (a (f64/ x s)) (b (f64/ y s))
-               (q (f64+ (f64* a a) (f64* b b))) (u (f64/ (f64/ a q) s)) (v (f64/ (f64/ (f64- 0.0 b) q) s)))
-          (horner-up riw z 0 (fx* (fx+ n 1) 3) nz u v (mag-m u v) 0.0 0.0 0.0 0.0 0.0))
-        (horner-down riw z (fx* n 3) nz x y (mag-m x y) 0.0 0.0 0.0 0.0 0.0))))
+        (let* ((s (magmax-m x y)) (inv-s (f64/ 1.0 s)) (a (f64* x inv-s)) (b (f64* y inv-s))
+               (inv-qs (f64* inv-s (f64/ 1.0 (f64+ (f64* a a) (f64* b b)))))
+               (u (f64* a inv-qs)) (v (f64* (f64- 0.0 b) inv-qs)))
+          (horner-eval (poly-riw p) (poly-sriw p) (poly-sriw-g p) nnz z n nz u v))
+        (horner-eval (poly-rev p) (poly-srev p) (poly-srev-g p) nnz z n nz x y))))
 
   ;; Error-free residual of an addition (TwoSum), evaluated in binary64.
   (defmacro add-err-m (a b s) `(let ((ae-v (f64- ,s ,a))) (f64+ (f64- ,a (f64- ,s ae-v)) (f64- ,b ae-v))))
@@ -157,29 +271,40 @@
         (compensated-into riw z nz (fx+ k step) end step x y u v
           (f64+ rr (f64- (f64* x er) (f64* y ei))) (f64+ ri (f64+ (f64* x ei) (f64* y er)))))))
 
-  ;; Evaluates polynomial, derivative and majorant into z[nz..nz+4]; refines value only on cancellation.
+  ;; Cold cancellation refiner: runs compensated Horner only when |p|/bd < 1e-10 and derivative scale < 1e-4*bd.
+  (def- refine-horner-into ((p Poly) (z1 !f64-vec) (nz i64) (x f64) (y f64) (outer bool)
+                            (pr f64) (pi f64) (dr f64) (di f64) (bd f64)) -> !f64-vec
+    (let* ((n (poly-deg p)) (nf (f64 n))
+           (ds (if outer (magmax-m x y) 1.0))
+           (xu (if outer (f64/ x ds) 1.0)) (xv (if outer (f64/ y ds) 0.0))
+           (xn (f64+ (f64* xu xu) (f64* xv xv)))
+           (dx0 (if outer (f64/ dr ds) 0.0)) (dy0 (if outer (f64/ di ds) 0.0))
+           (wr (if outer (f64/ (f64+ (f64* dx0 xu) (f64* dy0 xv)) xn) 0.0))
+           (wi (if outer (f64/ (f64- (f64* dy0 xu) (f64* dx0 xv)) xn) 0.0))
+           (ddr (if outer (f64- (f64* nf pr) wr) dr))
+           (ddi (if outer (f64- (f64* nf pi) wi) di))
+           (sc (f64* (magmax-m ddr ddi) (if outer 1.0 (magmax-m x y)))))
+      (if (not (f64< sc (f64* 1.0e-4 bd))) z1
+        (let ((riw (poly-riw p)))
+          (if outer
+            (let* ((ix (f64/ (f64/ xu xn) ds)) (iy (f64/ (f64/ (f64- 0.0 xv) xn) ds)))
+              (compensated-into riw z1 nz 0 (fxshl (fx+ n 1) 2) 4 ix iy 0.0 0.0 0.0 0.0))
+            (compensated-into riw z1 nz (fxshl n 2) -4 -4 x y 0.0 0.0 0.0 0.0))))))
+
+  ;; Evaluates polynomial, derivative and majorant into z[nz..nz+4]; refines value only on cancellation (zero sqrt fast test).
   (def- robust-horner-into ((p Poly) (z !f64-vec) (nz i64) (x f64) (y f64) (outer bool)) -> !f64-vec
     (let* (((z1 !f64-vec) (eval-scaled-into p z nz x y outer))
            (pr (f64-vec-ref z1 nz)) (pi (f64-vec-ref z1 (fx+ nz 1)))
-           (dr (f64-vec-ref z1 (fx+ nz 2))) (di (f64-vec-ref z1 (fx+ nz 3))) (bd (f64-vec-ref z1 (fx+ nz 4)))
-           (res0 (if (f64> bd 0.0) (f64/ (mag-m pr pi) bd) 0.0)))
-      (if (not (f64< res0 1.0e-10)) z1
-        (let* ((n (poly-deg p)) (nf (f64 n))
-               (ds (if outer (magmax-m x y) 1.0))
-               (xu (if outer (f64/ x ds) 1.0)) (xv (if outer (f64/ y ds) 0.0))
-               (xn (f64+ (f64* xu xu) (f64* xv xv)))
-               (dx0 (if outer (f64/ dr ds) 0.0)) (dy0 (if outer (f64/ di ds) 0.0))
-               (wr (if outer (f64/ (f64+ (f64* dx0 xu) (f64* dy0 xv)) xn) 0.0))
-               (wi (if outer (f64/ (f64- (f64* dy0 xu) (f64* dx0 xv)) xn) 0.0))
-               (ddr (if outer (f64- (f64* nf pr) wr) dr))
-               (ddi (if outer (f64- (f64* nf pi) wi) di))
-               (sc (f64* (magmax-m ddr ddi) (if outer 1.0 (magmax-m x y)))))
-          (if (not (f64< sc (f64* 1.0e-4 bd))) z1
-            (let ((riw (poly-riw p)))
-              (if outer
-                (let* ((ix (f64/ (f64/ xu xn) ds)) (iy (f64/ (f64/ (f64- 0.0 xv) xn) ds)))
-                  (compensated-into riw z1 nz 0 (fx* (fx+ n 1) 3) 3 ix iy 0.0 0.0 0.0 0.0))
-                (compensated-into riw z1 nz (fx* n 3) -3 -3 x y 0.0 0.0 0.0 0.0))))))))
+           (bd (f64-vec-ref z1 (fx+ nz 4)))
+           (small? (cond
+                     ((not (f64> bd 0.0)) t)
+                     ((and (f64> bd 1.0e-100) (f64< bd 1.0e+100))
+                      (let ((t10 (f64* 1.0e-10 bd)))
+                        (f64< (f64+ (f64* pr pr) (f64* pi pi)) (f64* t10 t10))))
+                     (t (f64< (f64/ (mag-m pr pi) bd) 1.0e-10)))))
+      (if (not small?) z1
+        (let ((dr (f64-vec-ref z1 (fx+ nz 2))) (di (f64-vec-ref z1 (fx+ nz 3))))
+          (refine-horner-into p z1 nz x y outer pr pi dr di bd)))))
 
   ;; Computes the scaled residual for independent verification, including exact zero roots.
   (def poly-root-residual ((re f64-vec) (im f64-vec) (x f64) (y f64)) -> (res/Result f64 str)
@@ -209,23 +334,22 @@
   ;; Retains only nonzero Newton polygon vertices (pure self-tail, O(1) Wasm32 stack).
   (def- build-hull ((h !i64-vec) (logs f64-vec) (riw f64-vec) (n i64) (i i64) (nw i64)) -> (pair i64-vec i64)
     (cond ((fx= i nw) (cons h n))
-      ((f64= (f64-vec-ref riw (fx+ (fx* i 3) 2)) 0.0) (build-hull h logs riw n (fx+ i 1) nw))
+      ((f64= (f64-vec-ref riw (fx+ (fxshl i 2) 2)) 0.0) (build-hull h logs riw n (fx+ i 1) nw))
       (t (let ((n1 (hull-trim h logs n i)))
            (build-hull (i64-vec-set h n1 i) logs riw (fx+ n1 1) (fx+ i 1) nw)))))
 
   ;; Computes log magnitudes once for initialization, skipping exactly zero coefficients.
   (def- logs-of ((riw f64-vec) (out !f64-vec) (i i64) (n i64)) -> f64-vec
     (if (fx= i n) out
-      (let ((wi (f64-vec-ref riw (fx+ (fx* i 3) 2))))
+      (let ((wi (f64-vec-ref riw (fx+ (fxshl i 2) 2))))
         (logs-of riw (f64-vec-set out i (if (f64> wi 0.0) (mp/log2 wi) 0.0)) (fx+ i 1) n))))
 
-  ;; Writes a phase-offset circle with equal angular spacing and no real-axis symmetry lock.
-  (def- seed-circle ((z !f64-vec) (a i64) (b i64) (i i64) (r f64) (phase f64)) -> !f64-vec
+  ;; Fills a phase-offset circle via complex rotation recurrence (only 4 trig calls per hull edge instead of 2*(b-a)).
+  (def- seed-circle-rot ((z !f64-vec) (i i64) (b i64) (cx f64) (cy f64) (dc f64) (ds f64)) -> !f64-vec
     (if (fx= i b) z
-      (let* ((theta (f64+ phase (f64* 6.283185307179586 (f64/ (f64 (fx- i a)) (f64 (fx- b a))))))
-             (j (fx+ i i)))
-        (seed-circle (f64-vec-set (f64-vec-set z j (f64* r (mp/cos theta))) (fx+ j 1) (f64* r (mp/sin theta)))
-                     a b (fx+ i 1) r phase))))
+      (let ((j (fx+ i i)))
+        (seed-circle-rot (f64-vec-set (f64-vec-set z j cx) (fx+ j 1) cy) (fx+ i 1) b
+          (f64- (f64* cx dc) (f64* cy ds)) (f64+ (f64* cx ds) (f64* cy dc)) dc ds))))
 
   ;; Seeds Bini circles, one root per horizontal unit of each upper-hull edge.
   (def- seed ((h i64-vec) (logs f64-vec) (n i64) (k i64) (out !f64-vec)) -> !f64-vec
@@ -233,8 +357,10 @@
       (let* ((a (i64-vec-ref h (fx- k 1))) (b (i64-vec-ref h k))
              (lr (f64/ (f64- (f64-vec-ref logs a) (f64-vec-ref logs b)) (f64 (fx- b a))))
              (r (mp/exp2 (if (f64> lr 1023.0) 1023.0 (if (f64< lr -1073.0) -1073.0 lr))))
-             (phase (f64+ 0.2718281828459045 (f64* 0.6180339887498949 (f64 k)))))
-        (seed h logs n (fx+ k 1) (seed-circle out a b a r phase)))))
+             (phase (f64+ 0.2718281828459045 (f64* 0.6180339887498949 (f64 k))))
+             (dth (f64/ 6.283185307179586 (f64 (fx- b a)))))
+        (seed h logs n (fx+ k 1)
+          (seed-circle-rot out a b (f64* r (mp/cos phase)) (f64* r (mp/sin phase)) (mp/cos dth) (mp/sin dth))))))
 
   ;; Scaled single-pair repulsion fallback reading z[j..j+1] and writing accumulated (s, t0) into z[nz+5..nz+6].
   (def- repel-scaled-tail ((z !f64-vec) (j i64) (nz i64) (outer bool) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
@@ -246,67 +372,166 @@
                (scale (if overflow m 1.0))
                (dr (if overflow (f64- (f64/ x m) (f64/ a m)) u))
                (di (if overflow (f64- (f64/ y m) (f64/ b m)) v))
-               (nr (f64/ (if outer x 1.0) scale)) (ni (if outer (f64/ y scale) 0.0))
+               (nr (if outer (f64/ x scale) (f64/ 1.0 scale)))
+               (ni (if outer (f64/ y scale) 0.0))
                (ds (magmax-m dr di)) (du (f64/ dr ds)) (dv (f64/ di ds))
                (nx (f64/ nr ds)) (ny (f64/ ni ds)) (dn (f64+ (f64* du du) (f64* dv dv)))
                (qr (f64/ (f64+ (f64* nx du) (f64* ny dv)) dn))
                (qi (f64/ (f64- (f64* ny du) (f64* nx dv)) dn)))
           (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64+ s qr)) (fx+ nz 6) (f64+ t0 qi))))))
 
-  ;; Pure 4-GPR + 4-XMM 2x-unrolled repulsion leaf (|z| <= 1, zero TLS spills, zero alloc, dual pipelined divides).
-  (def- repel-in-leaf ((z !f64-vec) (j i64) (end i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
-    (cond
-      ((fx<= (fx+ j 4) end)
-       (let* ((u0 (f64- x (f64-vec-ref z j))) (v0 (f64- y (f64-vec-ref z (fx+ j 1))))
-              (u1 (f64- x (f64-vec-ref z (fx+ j 2)))) (v1 (f64- y (f64-vec-ref z (fx+ j 3))))
-              (m0 (f64+ (f64* u0 u0) (f64* v0 v0))) (m1 (f64+ (f64* u1 u1) (f64* v1 v1))))
-         (if (and (f64> m0 1.0e-200) (f64< m0 1.0e+200) (f64> m1 1.0e-200) (f64< m1 1.0e+200))
-           (let ((r0 (f64/ 1.0 m0)) (r1 (f64/ 1.0 m1)))
-             (repel-in-leaf z (fx+ j 4) end nz x y
-               (f64+ (f64+ s (f64* u0 r0)) (f64* u1 r1))
-               (f64- (f64- t0 (f64* v0 r0)) (f64* v1 r1))))
-           (let* (((z1 !f64-vec) (repel-scaled-tail z j nz nil x y s t0))
-                  (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6)))
-                  ((z2 !f64-vec) (repel-scaled-tail z1 (fx+ j 2) nz nil x y s1 t1))
-                  (s2 (f64-vec-ref z2 (fx+ nz 5))) (t2 (f64-vec-ref z2 (fx+ nz 6))))
-             (repel-in-leaf z2 (fx+ j 4) end nz x y s2 t2)))))
-      ((fx< j end)
-       (let* ((u (f64- x (f64-vec-ref z j))) (v (f64- y (f64-vec-ref z (fx+ j 1))))
-              (m (f64+ (f64* u u) (f64* v v))))
-         (if (and (f64> m 1.0e-200) (f64< m 1.0e+200))
-           (let ((r (f64/ 1.0 m)))
-             (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64+ s (f64* u r))) (fx+ nz 6) (f64- t0 (f64* v r))))
-           (repel-scaled-tail z j nz nil x y s t0))))
-      (t (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0))))
+  ;; Fallback 1-pair-at-a-time repulsion over [j..end) when a 4-root group leaves the (1e-50, 1e+50) batch-inv window.
+  (def- repel-pair-fallback ((z !f64-vec) (j i64) (end i64) (nz i64) (outer bool) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (if (fx>= j end) (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0)
+      (let* (((z1 !f64-vec) (repel-scaled-tail z j nz outer x y s t0))
+             (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
+        (repel-pair-fallback z1 (fx+ j 2) end nz outer x y s1 t1))))
 
-  ;; Pure 4-GPR + 4-XMM 2x-unrolled repulsion leaf (|z| > 1, max(|x|,|y|) < 1e100, zero TLS spills).
-  (def- repel-out-leaf ((z !f64-vec) (j i64) (end i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+  ;; Single-exit counted-loop BCE 4-way batch-inv repulsion (|z| <= 1, ZERO bounds checks, ZERO calls, 1 divsd/4 roots).
+  ;; Writes (s, t0, bad) into z[nz+5..nz+7]; bad != 0 triggers exact repel-pair-fallback in caller.
+  (def- repel-in-4 ((z !f64-vec) (j i64) (end4 i64) (nz i64) (bad i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (if (fx>= j end4)
+      (f64-vec-set (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0) (fx+ nz 7) (f64 bad))
+      (let* ((m0 (let ((u (f64- x (f64-vec-ref z j))) (v (f64- y (f64-vec-ref z (fx+ j 1))))) (f64+ (f64* u u) (f64* v v))))
+             (m1 (let ((u (f64- x (f64-vec-ref z (fx+ j 2)))) (v (f64- y (f64-vec-ref z (fx+ j 3))))) (f64+ (f64* u u) (f64* v v))))
+             (m2 (let ((u (f64- x (f64-vec-ref z (fx+ j 4)))) (v (f64- y (f64-vec-ref z (fx+ j 5))))) (f64+ (f64* u u) (f64* v v))))
+             (m3 (let ((u (f64- x (f64-vec-ref z (fx+ j 6)))) (v (f64- y (f64-vec-ref z (fx+ j 7))))) (f64+ (f64* u u) (f64* v v))))
+             (lo (fmin-u (fmin-u m0 m1) (fmin-u m2 m3)))
+             (hi (fmax-u (fmax-u m0 m1) (fmax-u m2 m3))))
+        (if (and (f64> lo 1.0e-50) (f64< hi 1.0e+50))
+          (let* ((p01 (f64* m0 m1)) (p23 (f64* m2 m3)) (inv (f64/ 1.0 (f64* p01 p23)))
+                 (i01 (f64* p23 inv)) (i23 (f64* p01 inv))
+                 (r0 (f64* m1 i01)) (r1 (f64* m0 i01)) (r2 (f64* m3 i23)) (r3 (f64* m2 i23))
+                 (s1 (f64+ s (f64+ (f64+ (f64* (f64- x (f64-vec-ref z j)) r0) (f64* (f64- x (f64-vec-ref z (fx+ j 2))) r1))
+                                   (f64+ (f64* (f64- x (f64-vec-ref z (fx+ j 4))) r2) (f64* (f64- x (f64-vec-ref z (fx+ j 6))) r3)))))
+                 (t1 (f64- t0 (f64+ (f64+ (f64* (f64- y (f64-vec-ref z (fx+ j 1))) r0) (f64* (f64- y (f64-vec-ref z (fx+ j 3))) r1))
+                                    (f64+ (f64* (f64- y (f64-vec-ref z (fx+ j 5))) r2) (f64* (f64- y (f64-vec-ref z (fx+ j 7))) r3))))))
+            (repel-in-4 z (fx+ j 8) end4 nz bad x y s1 t1))
+          (repel-in-4 z (fx+ j 8) end4 nz 1 x y s t0)))))
+
+  ;; Runs single-exit BCE repel-in-4 on [j..end4); on rare bad != 0, falls back to exact repel-pair-fallback on [j..end4).
+  (def- repel-in-run ((z !f64-vec) (j i64) (end4 i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (if (fx>= j end4)
+      (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0)
+      (let (((z1 !f64-vec) (repel-in-4 z j end4 nz 0 x y s t0)))
+        (if (f64= (f64-vec-ref z1 (fx+ nz 7)) 0.0) z1
+          (repel-pair-fallback z1 j end4 nz nil x y s t0)))))
+
+  ;; Handles one 3-root self-excluded block (j0, j1, j2) with 1 single divsd (3-way Montgomery batch inversion).
+  (def- repel-in-3 ((z !f64-vec) (j0 i64) (j1 i64) (j2 i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (let* ((u0 (f64- x (f64-vec-ref z j0))) (v0 (f64- y (f64-vec-ref z (fx+ j0 1))))
+           (u1 (f64- x (f64-vec-ref z j1))) (v1 (f64- y (f64-vec-ref z (fx+ j1 1))))
+           (u2 (f64- x (f64-vec-ref z j2))) (v2 (f64- y (f64-vec-ref z (fx+ j2 1))))
+           (m0 (f64+ (f64* u0 u0) (f64* v0 v0)))
+           (m1 (f64+ (f64* u1 u1) (f64* v1 v1)))
+           (m2 (f64+ (f64* u2 u2) (f64* v2 v2)))
+           (lo (fmin-u (fmin-u m0 m1) m2))
+           (hi (fmax-u (fmax-u m0 m1) m2)))
+      (if (and (f64> lo 1.0e-65) (f64< hi 1.0e+65))
+        (let* ((p01 (f64* m0 m1)) (inv (f64/ 1.0 (f64* p01 m2)))
+               (i01 (f64* m2 inv)) (r0 (f64* m1 i01)) (r1 (f64* m0 i01)) (r2 (f64* p01 inv)))
+          (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64+ s (f64+ (f64+ (f64* u0 r0) (f64* u1 r1)) (f64* u2 r2))))
+                       (fx+ nz 6) (f64- t0 (f64+ (f64+ (f64* v0 r0) (f64* v1 r1)) (f64* v2 r2)))))
+        (let* (((z1 !f64-vec) (repel-scaled-tail z j0 nz nil x y s t0))
+               (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6)))
+               ((z2 !f64-vec) (repel-scaled-tail z1 j1 nz nil x y s1 t1))
+               (s2 (f64-vec-ref z2 (fx+ nz 5))) (t2 (f64-vec-ref z2 (fx+ nz 6))))
+          (repel-scaled-tail z2 j2 nz nil x y s2 t2)))))
+
+  ;; Handles the 0..3 leftover roots in [j..end) excluding self i.
+  (def- repel-in-rem ((z !f64-vec) (i i64) (j i64) (end i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
     (cond
-      ((fx<= (fx+ j 4) end)
-       (let* ((u0 (f64- x (f64-vec-ref z j))) (v0 (f64- y (f64-vec-ref z (fx+ j 1))))
-              (u1 (f64- x (f64-vec-ref z (fx+ j 2)))) (v1 (f64- y (f64-vec-ref z (fx+ j 3))))
-              (m0 (f64+ (f64* u0 u0) (f64* v0 v0))) (m1 (f64+ (f64* u1 u1) (f64* v1 v1))))
-         (if (and (f64> m0 1.0e-200) (f64< m0 1.0e+200) (f64> m1 1.0e-200) (f64< m1 1.0e+200))
-           (let* ((r0 (f64/ 1.0 m0)) (r1 (f64/ 1.0 m1))
-                  (ur0 (f64* u0 r0)) (vr0 (f64* v0 r0)) (ur1 (f64* u1 r1)) (vr1 (f64* v1 r1))
-                  (ur (f64+ ur0 ur1)) (vr (f64+ vr0 vr1)))
-             (repel-out-leaf z (fx+ j 4) end nz x y
-               (f64+ s (f64+ (f64* x ur) (f64* y vr)))
-               (f64+ t0 (f64- (f64* y ur) (f64* x vr)))))
-           (let* (((z1 !f64-vec) (repel-scaled-tail z j nz t x y s t0))
-                  (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6)))
-                  ((z2 !f64-vec) (repel-scaled-tail z1 (fx+ j 2) nz t x y s1 t1))
-                  (s2 (f64-vec-ref z2 (fx+ nz 5))) (t2 (f64-vec-ref z2 (fx+ nz 6))))
-             (repel-out-leaf z2 (fx+ j 4) end nz x y s2 t2)))))
-      ((fx< j end)
-       (let* ((u (f64- x (f64-vec-ref z j))) (v (f64- y (f64-vec-ref z (fx+ j 1))))
-              (m (f64+ (f64* u u) (f64* v v))))
-         (if (and (f64> m 1.0e-200) (f64< m 1.0e+200))
-           (let* ((r (f64/ 1.0 m)) (ur (f64* u r)) (vr (f64* v r)))
-             (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64+ s (f64+ (f64* x ur) (f64* y vr))))
-                          (fx+ nz 6) (f64+ t0 (f64- (f64* y ur) (f64* x vr)))))
-           (repel-scaled-tail z j nz t x y s t0))))
-      (t (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0))))
+      ((fx>= j end) (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0))
+      ((fx= j i) (repel-in-rem z i (fx+ j 2) end nz x y s t0))
+      (t (let* ((u (f64- x (f64-vec-ref z j))) (v (f64- y (f64-vec-ref z (fx+ j 1))))
+                (m (f64+ (f64* u u) (f64* v v))))
+           (if (and (f64> m 1.0e-200) (f64< m 1.0e+200))
+             (let ((r (f64/ 1.0 m)))
+               (repel-in-rem z i (fx+ j 2) end nz x y (f64+ s (f64* u r)) (f64- t0 (f64* v r))))
+             (let* (((z1 !f64-vec) (repel-scaled-tail z j nz nil x y s t0))
+                    (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
+               (repel-in-rem z1 i (fx+ j 2) end nz x y s1 t1)))))))
+
+  ;; Aligned 4-root-block inner repulsion: [0..iblk), 3-way sibling block, [iblk+8..end4), [end4..nz).
+  (def- repel-in-all ((z !f64-vec) (i i64) (nz i64) (x f64) (y f64)) -> !f64-vec
+    (let* ((end4 (fxand nz -8))
+           (iblk (fxand i -8)))
+      (if (fx>= iblk end4)
+        (let* (((z1 !f64-vec) (if (fx> end4 0) (repel-in-run z 0 end4 nz x y 0.0 0.0)
+                                (f64-vec-set (f64-vec-set z (fx+ nz 5) 0.0) (fx+ nz 6) 0.0)))
+               (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
+          (repel-in-rem z1 i end4 nz nz x y s1 t1))
+        (let* (((z1 !f64-vec) (if (fx> iblk 0) (repel-in-run z 0 iblk nz x y 0.0 0.0)
+                                (f64-vec-set (f64-vec-set z (fx+ nz 5) 0.0) (fx+ nz 6) 0.0)))
+               (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6)))
+               (slot (fxshr (fx- i iblk) 1))
+               (j0 (if (fx= slot 0) (fx+ iblk 2) iblk))
+               (j1 (if (fx<= slot 1) (fx+ iblk 4) (fx+ iblk 2)))
+               (j2 (if (fx= slot 3) (fx+ iblk 4) (fx+ iblk 6)))
+               ((z2 !f64-vec) (repel-in-3 z1 j0 j1 j2 nz x y s1 t1))
+               (s2 (f64-vec-ref z2 (fx+ nz 5))) (t2 (f64-vec-ref z2 (fx+ nz 6)))
+               (next (fx+ iblk 8))
+               ((z3 !f64-vec) (if (fx< next end4) (repel-in-run z2 next end4 nz x y s2 t2) z2)))
+          (if (fx< end4 nz)
+            (let ((s3 (f64-vec-ref z3 (fx+ nz 5))) (t3 (f64-vec-ref z3 (fx+ nz 6))))
+              (repel-in-rem z3 i end4 nz nz x y s3 t3))
+            z3)))))
+
+  ;; Single-exit counted-loop BCE 4-way outer batch-inv repulsion (|z| > 1, max(|x|,|y|) < 1e100).
+  (def- repel-out-4 ((z !f64-vec) (j i64) (end4 i64) (nz i64) (bad i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (if (fx>= j end4)
+      (f64-vec-set (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0) (fx+ nz 7) (f64 bad))
+      (let* ((m0 (let ((u (f64- x (f64-vec-ref z j))) (v (f64- y (f64-vec-ref z (fx+ j 1))))) (f64+ (f64* u u) (f64* v v))))
+             (m1 (let ((u (f64- x (f64-vec-ref z (fx+ j 2)))) (v (f64- y (f64-vec-ref z (fx+ j 3))))) (f64+ (f64* u u) (f64* v v))))
+             (m2 (let ((u (f64- x (f64-vec-ref z (fx+ j 4)))) (v (f64- y (f64-vec-ref z (fx+ j 5))))) (f64+ (f64* u u) (f64* v v))))
+             (m3 (let ((u (f64- x (f64-vec-ref z (fx+ j 6)))) (v (f64- y (f64-vec-ref z (fx+ j 7))))) (f64+ (f64* u u) (f64* v v))))
+             (lo (fmin-u (fmin-u m0 m1) (fmin-u m2 m3)))
+             (hi (fmax-u (fmax-u m0 m1) (fmax-u m2 m3))))
+        (if (and (f64> lo 1.0e-50) (f64< hi 1.0e+50))
+          (let* ((p01 (f64* m0 m1)) (p23 (f64* m2 m3)) (inv (f64/ 1.0 (f64* p01 p23)))
+                 (i01 (f64* p23 inv)) (i23 (f64* p01 inv))
+                 (r0 (f64* m1 i01)) (r1 (f64* m0 i01)) (r2 (f64* m3 i23)) (r3 (f64* m2 i23))
+                 (ur (f64+ (f64+ (f64* (f64- x (f64-vec-ref z j)) r0) (f64* (f64- x (f64-vec-ref z (fx+ j 2))) r1))
+                           (f64+ (f64* (f64- x (f64-vec-ref z (fx+ j 4))) r2) (f64* (f64- x (f64-vec-ref z (fx+ j 6))) r3))))
+                 (vr (f64+ (f64+ (f64* (f64- y (f64-vec-ref z (fx+ j 1))) r0) (f64* (f64- y (f64-vec-ref z (fx+ j 3))) r1))
+                           (f64+ (f64* (f64- y (f64-vec-ref z (fx+ j 5))) r2) (f64* (f64- y (f64-vec-ref z (fx+ j 7))) r3)))))
+            (repel-out-4 z (fx+ j 8) end4 nz bad x y
+              (f64+ s (f64+ (f64* x ur) (f64* y vr)))
+              (f64+ t0 (f64- (f64* y ur) (f64* x vr)))))
+          (repel-out-4 z (fx+ j 8) end4 nz 1 x y s t0)))))
+
+  ;; Runs single-exit BCE repel-out-4 on [j..end4); on rare bad != 0, falls back to exact repel-pair-fallback.
+  (def- repel-out-run ((z !f64-vec) (j i64) (end4 i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (if (fx>= j end4)
+      (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0)
+      (let (((z1 !f64-vec) (repel-out-4 z j end4 nz 0 x y s t0)))
+        (if (f64= (f64-vec-ref z1 (fx+ nz 7)) 0.0) z1
+          (repel-pair-fallback z1 j end4 nz t x y s t0)))))
+
+  ;; Handles the 0..3 leftover outer roots in [j..end).
+  (def- repel-out-rem ((z !f64-vec) (j i64) (end i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (if (fx>= j end)
+      (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0)
+      (let* ((u (f64- x (f64-vec-ref z j))) (v (f64- y (f64-vec-ref z (fx+ j 1))))
+             (m (f64+ (f64* u u) (f64* v v))))
+        (if (and (f64> m 1.0e-200) (f64< m 1.0e+200))
+          (let* ((r (f64/ 1.0 m)) (ur (f64* u r)) (vr (f64* v r)))
+            (repel-out-rem z (fx+ j 2) end nz x y
+              (f64+ s (f64+ (f64* x ur) (f64* y vr)))
+              (f64+ t0 (f64- (f64* y ur) (f64* x vr)))))
+          (let* (((z1 !f64-vec) (repel-scaled-tail z j nz t x y s t0))
+                 (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
+            (repel-out-rem z1 (fx+ j 2) end nz x y s1 t1))))))
+
+  ;; Runs frameless BCE 4-way outer repulsion over [j..end) plus 0..3 remainder roots.
+  (def- repel-out-leaf ((z !f64-vec) (j i64) (end i64) (nz i64) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
+    (let* ((end4 (fx+ j (fxand (fx- end j) -8)))
+           ((z1 !f64-vec) (if (fx> end4 j) (repel-out-run z j end4 nz x y s t0)
+                            (f64-vec-set (f64-vec-set z (fx+ nz 5) s) (fx+ nz 6) t0))))
+      (if (fx< end4 end)
+        (let ((s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
+          (repel-out-rem z1 end4 end nz x y s1 t1))
+        z1)))
 
   ;; Scaled repulsion fallback leaf when max(|x|,|y|) >= 1e100.
   (def- repel-huge-leaf ((z !f64-vec) (i i64) (j i64) (nz i64) (outer bool) (x f64) (y f64) (s f64) (t0 f64)) -> !f64-vec
@@ -317,7 +542,7 @@
                 (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
            (repel-huge-leaf z1 i (fx+ j 2) nz outer x y s1 t1)))))
 
-  ;; Dispatches split [0..i) and [i+2..nz) repulsion leaves writing final (sr, si) into z[nz+5..nz+6].
+  ;; Dispatches repulsion writing final (sr, si) into z[nz+5..nz+6].
   (def- repel-tail ((z !f64-vec) (i i64) (nz i64) (outer bool) (x f64) (y f64)) -> !f64-vec
     (cond
       ((not (f64< (magmax-m x y) 1.0e+100))
@@ -326,10 +551,25 @@
        (let* (((z1 !f64-vec) (repel-out-leaf z 0 i nz x y 0.0 0.0))
               (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
          (repel-out-leaf z1 (fx+ i 2) nz nz x y s1 t1)))
-      (t
-       (let* (((z1 !f64-vec) (repel-in-leaf z 0 i nz x y 0.0 0.0))
-              (s1 (f64-vec-ref z1 (fx+ nz 5))) (t1 (f64-vec-ref z1 (fx+ nz 6))))
-         (repel-in-leaf z1 (fx+ i 2) nz nz x y s1 t1)))))
+      (t (repel-in-all z i nz x y))))
+
+  ;; Tests |p|/bd <= tol without sqrt or division on the common (1e-100, 1e+100) scale window.
+  (def- res-ok? ((pr f64) (pi f64) (bd f64) (tol f64)) -> bool
+    (cond
+      ((not (f64> bd 0.0)) t)
+      ((and (f64> bd 1.0e-100) (f64< bd 1.0e+100))
+       (let ((tb (f64* tol bd)))
+         (fle-m (f64+ (f64* pr pr) (f64* pi pi)) (f64* tb tb))))
+      (t (fle-m (f64/ (mag-m pr pi) bd) tol))))
+
+  ;; Inline complex division writing (u, v) into let bindings with 1 divsd on the safe (1e-100, 1e+100) scale window.
+  (def- cdiv-scaled ((pr f64) (pi f64) (cr f64) (ci f64) (z !f64-vec) (nz i64)) -> !f64-vec
+    (let* ((cs (magmax-m cr ci)) (inv-cs (f64/ 1.0 cs))
+           (cu (f64* cr inv-cs)) (cv (f64* ci inv-cs))
+           (px0 (f64* pr inv-cs)) (py0 (f64* pi inv-cs))
+           (inv-cn (f64/ 1.0 (f64+ (f64* cu cu) (f64* cv cv)))))
+      (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64* (f64+ (f64* px0 cu) (f64* py0 cv)) inv-cn))
+                   (fx+ nz 6) (f64* (f64- (f64* py0 cu) (f64* px0 cv)) inv-cn))))
 
   ;; Zero-allocation Gauss-Seidel Aberth-Ehrlich loop updating unique z[0..nz) in place with tail scratch z[nz..nz+7].
   (def- gs-sweep ((p Poly) (z !f64-vec) (i i64) (nz i64) (tol f64) (done bool) (left i64)) -> (res/Result f64-vec str)
@@ -346,41 +586,49 @@
           (gs-sweep p z1 (fx+ i 2) nz tol done left)
           (let* ((dr0 (f64-vec-ref z1 (fx+ nz 2))) (di0 (f64-vec-ref z1 (fx+ nz 3)))
                  (bd (f64-vec-ref z1 (fx+ nz 4)))
-                 (r (if (f64> bd 0.0) (f64/ (mag-m pr pi) bd) 0.0))
                  (rel (if outer 1.0 (magmax-m x y)))
-                 (nf (f64 (poly-deg p)))
-                 (ds (if outer (magmax-m x y) 1.0))
-                 (xu (if outer (f64/ x ds) 1.0)) (xv (if outer (f64/ y ds) 0.0))
-                 (xn (f64+ (f64* xu xu) (f64* xv xv)))
-                 (dx0 (if outer (f64/ dr0 ds) 0.0)) (dy0 (if outer (f64/ di0 ds) 0.0))
-                 (dr (if outer (f64- (f64* nf pr) (f64/ (f64+ (f64* dx0 xu) (f64* dy0 xv)) xn)) dr0))
-                 (di (if outer (f64- (f64* nf pi) (f64/ (f64- (f64* dy0 xu) (f64* dx0 xv)) xn)) di0))
+                 (dr (if outer
+                       (let* ((ds (magmax-m x y)) (inv-ds (f64/ 1.0 ds))
+                              (xu (f64* x inv-ds)) (xv (f64* y inv-ds))
+                              (inv-xn (f64/ 1.0 (f64+ (f64* xu xu) (f64* xv xv))))
+                              (dx0 (f64* dr0 inv-ds)) (dy0 (f64* di0 inv-ds)))
+                         (f64- (f64* (f64 (poly-deg p)) pr) (f64* (f64+ (f64* dx0 xu) (f64* dy0 xv)) inv-xn)))
+                       dr0))
+                 (di (if outer
+                       (let* ((ds (magmax-m x y)) (inv-ds (f64/ 1.0 ds))
+                              (xu (f64* x inv-ds)) (xv (f64* y inv-ds))
+                              (inv-xn (f64/ 1.0 (f64+ (f64* xu xu) (f64* xv xv))))
+                              (dx0 (f64* dr0 inv-ds)) (dy0 (f64* di0 inv-ds)))
+                         (f64- (f64* (f64 (poly-deg p)) pi) (f64* (f64- (f64* dy0 xu) (f64* dx0 xv)) inv-xn)))
+                       di0))
                  ((z2 !f64-vec) (repel-tail z1 i nz outer x y))
                  (sr (f64-vec-ref z2 (fx+ nz 5))) (si (f64-vec-ref z2 (fx+ nz 6)))
                  (cr (f64- dr (f64- (f64* pr sr) (f64* pi si))))
                  (ci (f64- di (f64+ (f64* pr si) (f64* pi sr))))
-                 (cs (magmax-m cr ci)) (cu (f64/ cr cs)) (cv (f64/ ci cs))
-                 (px0 (f64/ pr cs)) (py0 (f64/ pi cs)) (cn (f64+ (f64* cu cu) (f64* cv cv)))
-                 (u (f64/ (f64+ (f64* px0 cu) (f64* py0 cv)) cn))
-                 (v (f64/ (f64- (f64* py0 cu) (f64* px0 cv)) cn))
+                 (cs (magmax-m cr ci)) (ps (magmax-m pr pi))
+                 (fast-d (and (f64> cs 1.0e-100) (f64< cs 1.0e+100) (f64< ps 1.0e+100) (or (f64> ps 1.0e-100) (f64= ps 0.0))))
+                 ((z3 !f64-vec) (if fast-d z2 (cdiv-scaled pr pi cr ci z2 nz)))
+                 (inv (if fast-d (f64/ 1.0 (f64+ (f64* cr cr) (f64* ci ci))) 0.0))
+                 (u (if fast-d (f64* (f64+ (f64* pr cr) (f64* pi ci)) inv) (f64-vec-ref z3 (fx+ nz 5))))
+                 (v (if fast-d (f64* (f64- (f64* pi cr) (f64* pr ci)) inv) (f64-vec-ref z3 (fx+ nz 6))))
                  (corr (magmax-m u v))
                  (nx (if outer (f64+ (f64* x (f64- 1.0 u)) (f64* y v)) (f64- x u)))
                  (ny (if outer (f64- (f64* y (f64- 1.0 u)) (f64* x v)) (f64- y v)))
-                 (small (and (fle-m r tol) (fle-m corr (f64* 1.7763568394002505e-15 rel)))))
+                 (small (and (fle-m corr (f64* 1.7763568394002505e-15 rel)) (res-ok? pr pi bd tol))))
             (cond
-              (small (gs-sweep p z2 (fx+ i 2) nz tol done left))
+              (small (gs-sweep p z3 (fx+ i 2) nz tol done left))
               ((and (fin-m nx) (fin-m ny) (or (not (f64= nx 0.0)) (not (f64= ny 0.0))))
-               (gs-sweep p (f64-vec-set (f64-vec-set z2 i nx) (fx+ i 1) ny) (fx+ i 2) nz tol nil left))
-              (t (gs-sweep p z2 (fx+ i 2) nz tol nil left))))))))
+               (gs-sweep p (f64-vec-set (f64-vec-set z3 i nx) (fx+ i 1) ny) (fx+ i 2) nz tol nil left))
+              (t (gs-sweep p z3 (fx+ i 2) nz tol nil left))))))))
 
   ;; Verifies every returned root against the requested backward-error inequality using tail scratch in z.
   (def- verify-res ((p Poly) (z !f64-vec) (i i64) (nz i64) (tol f64)) -> (res/Result f64-vec str)
     (if (fx= i nz) (res/Ok z)
       (let* ((x (f64-vec-ref z i)) (y (f64-vec-ref z (fx+ i 1)))
              ((z1 !f64-vec) (robust-horner-into p z nz x y (out-unit-m x y)))
-             (bd (f64-vec-ref z1 (fx+ nz 4)))
-             (r (if (f64> bd 0.0) (f64/ (mag-m (f64-vec-ref z1 nz) (f64-vec-ref z1 (fx+ nz 1))) bd) 0.0)))
-        (if (fle-m r tol) (verify-res p z1 (fx+ i 2) nz tol)
+             (bd (f64-vec-ref z1 (fx+ nz 4))))
+        (if (res-ok? (f64-vec-ref z1 nz) (f64-vec-ref z1 (fx+ nz 1)) bd tol)
+          (verify-res p z1 (fx+ i 2) nz tol)
           (res/Err "poly: Aberth did not converge within iteration budget")))))
 
   ;; Entry for Gauss-Seidel Aberth iteration where z has length nz+8 (roots + inline scratch).

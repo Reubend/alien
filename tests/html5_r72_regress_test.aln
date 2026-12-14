@@ -363,8 +363,57 @@
         (lambda () -> str (sstat (sz/html-sanitize-doc c-small copts))) "html5: sanitized output exceeds max-output bytes"
         (lambda () -> str (sstat (sz/html-sanitize-doc c-big copts))) "html5: sanitized output exceeds max-output bytes" 4 20))))
 
+;; Fast-path parser & single-pass u8 entity decoder regressions: entity-at-EOF, short/long prefixes, hex/dec/invalid
+;; refs, pool growth and 6-byte expansions, push-with-first-text, trailing ws, 256-slot tag HT, and class cache miss.
+(def- fastpath-regress ((fails (list str))) -> (list str) (!io !try)
+  (let* ((doc-a (cat "<!DOCTYPE html><html><head><title>T &amp; U</title></head><body>"
+                     "<section class=\"s\" id=\"s1\" data-idx=\"0\">\n"
+                     "<article class=\"post\" id=\"a1\" data-author=\"me\">\n"
+                     "<p>prose &#8217;s &mdash; &#x1F600; &#x41; &#xD800; &#x110000; <em>emphasis</em> and <strong>strong &amp; bold</strong></p>\n"
+                     "<div class=\"m\"><span class=\"author\">by <a href=\"/u?a=1&amp;b=2\" class=\"brand-new-1\" title=\"x &lt; y\">Author 1</a></span> <time class=\"d\" datetime=\"2026-07-16\">Day</time></div>\n"
+                     "<a href=\"/long\" class=\"very-long-second-attr-class-name-over-13-bytes\">L</a>\n"
+                     "<img src=\"/i.png\" alt=\"pic\" class=\"brand-new-2\" width=\"1\" height=\"2\" onerror=\"f()\" alt=\"dup\"><!-- short -->\n"
+                     "<!-- long comment exceeding twenty four bytes for SWAR fallback -->\n"
+                     "<blockquote class=\"q\"><p>plain <em>em</em></p></blockquote>\n"
+                     "</article>\n</section></body></html>\n"))
+         (doc-eof "<!DOCTYPE html><html><body><p>tail&amp;")
+         (doc-uncl "<!DOCTYPE html><html><body><p>&amp</p></body></html>")
+         (doc-grow (cat "<!DOCTYPE html><html><body><p>" (rep "abcdefg&mdash;hijklmnop&quot;q&quot;&#x1F600;" 400) "</p></body></html>"))
+         (lim-cust (h/html-limits 65536 8 100 2 65536))
+         (fffd (cat (bytes-byte 239) (cat (bytes-byte 191) (bytes-byte 189))))
+         (emdash (cat (bytes-byte 226) (cat (bytes-byte 128) (bytes-byte 148))))
+         (rsq (cat (bytes-byte 226) (cat (bytes-byte 128) (bytes-byte 153))))
+         (grin (cat (bytes-byte 240) (cat (bytes-byte 159) (cat (bytes-byte 152) (bytes-byte 128))))))
+    (->> fails
+      (probe "fastpath push-with-first-text, 256-slot tag HT, class-miss, comments, hex/dec/invalid refs" 10000
+        (lambda () -> bool
+          (let ((out (ser (h/html-parse doc-a))))
+            (and (fx>= (string-find out (cat "<p>prose " rsq "s " emdash " " grin " A " fffd " " fffd " <em>emphasis</em> and <strong>strong &amp; bold</strong></p>\n") 0) 0)
+                 (fx>= (string-find out "<span class=\"author\">by <a href=\"/u?a=1&amp;b=2\" class=\"brand-new-1\" title=\"x &lt; y\">Author 1</a></span> <time class=\"d\" datetime=\"2026-07-16\">Day</time></div>\n<a href=\"/long\" class=\"very-long-second-attr-class-name-over-13-bytes\">L</a>\n" 0) 0)
+                 (fx>= (string-find out "<img src=\"/i.png\" alt=\"pic\" class=\"brand-new-2\" width=\"1\" height=\"2\" onerror=\"f()\"><!-- short -->\n" 0) 0)
+                 (fx>= (string-find out "<!-- long comment exceeding twenty four bytes for SWAR fallback -->\n<blockquote class=\"q\"><p>plain <em>em</em></p></blockquote>\n</article>\n</section>\n</body></html>" 0) 0)))))
+      (probe "fastpath entity-at-EOF, unclosed entity before <, pool auto-growth, and custom limits" 10000
+        (lambda () -> bool
+          (and (equal (ser (h/html-parse doc-eof)) "<!DOCTYPE html><html><head></head><body><p>tail&amp;</p></body></html>")
+               (equal (ser (h/html-parse doc-uncl)) "<!DOCTYPE html><html><head></head><body><p>&amp;</p></body></html>")
+               (fx> (len (ser (h/html-parse doc-grow))) 10000)
+               (equal (pstat (h/html-parse-opts "<!DOCTYPE html><html><body><p a=\"1\" b=\"2\" c=\"3\">x</p></body></html>" lim-cust))
+                      "html5: element exceeds max-attrs"))))
+      (probe "fastpath 6-byte &nGt;/&nLt; pool reserve, whitespace after </html>, and long class values" 10000
+        (lambda () -> bool
+          (let ((ngt (cat (bytes-byte 226) (cat (bytes-byte 137) (cat (bytes-byte 171) (cat (bytes-byte 226) (cat (bytes-byte 131) (bytes-byte 146)))))))
+                (nlt (cat (bytes-byte 226) (cat (bytes-byte 137) (cat (bytes-byte 170) (cat (bytes-byte 226) (cat (bytes-byte 131) (bytes-byte 146))))))))
+            (and (equal (ser (h/html-parse (cat "<!DOCTYPE html><html><head></head><body><p title=\"" (rep "&nGt;" 900) "\">x</p></body></html>")))
+                        (cat "<!DOCTYPE html><html><head></head><body><p title=\"" (rep ngt 900) "\">x</p></body></html>"))
+                 (equal (ser (h/html-parse (cat "<!DOCTYPE html><html><head><title>" (rep "&nLt;" 900) "</title></head><body></body></html>")))
+                        (cat "<!DOCTYPE html><html><head><title>" (rep nlt 900) "</title></head><body></body></html>"))
+                 (equal (ser (h/html-parse "<!DOCTYPE html><html><head></head><body><p>x</p></body></html>\n"))
+                        "<!DOCTYPE html><html><head></head><body><p>x</p>\n</body></html>")
+                 (equal (ser (h/html-parse "<!DOCTYPE html><html><head></head><body class=\"page-template-default\"><p>x</p></body></html>"))
+                        "<!DOCTYPE html><html><head></head><body class=\"page-template-default\"><p>x</p></body></html>"))))))))
+
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str (!io !try)
-  (let ((fails (reverse (->> nil (r1) (r2) (r3) (r4) (r5) (r74-1) (r74-2) (r74-3) (r74-4) (r74-5) (r76-1) (r76-2) (san-cap-regress)))))
+  (let ((fails (reverse (->> nil (r1) (r2) (r3) (r4) (r5) (r74-1) (r74-2) (r74-3) (r74-4) (r74-5) (r76-1) (r76-2) (san-cap-regress) (fastpath-regress)))))
     (if (null fails) "REGRESS_R72_OK ALL_TESTS_PASSED"
       (error (cat "R72 REGRESSIONS FAILED (" (str (length fails)) "): " (string-join fails "; "))))))
