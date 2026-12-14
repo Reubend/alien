@@ -1,0 +1,55 @@
+;; regress: modes=o1,o2,noa64
+;; Regression: xav-fx-guard-pre-jcc must step back past lone flag-preserving `setcc` (`op 140`) emitted by
+;; `xa-be-x64-pp-setcc-z-try` (`(163 f f) (10 tmp 0) (140 cc f) (5 "ne" L)`), while still masking `f` out of
+;; proven fixnum registers and rejecting clobbers of `tmp` or the guarded register.
+
+;; Strip a single trailing newline from `s`, if present.
+(def- chomp ((s str)) -> str
+  (let ((n (len s)))
+    (if (and (fx> n 0) (fx= (byte s (fx- n 1)) 10)) (sub s 0 (fx- n 1)) s)))
+
+;; True when `pat` occurs in `s`.
+(def- has-str ((s str) (pat str)) -> bool
+  (fx>= (string-find s pat 0) 0))
+
+;; Verify `setcc-z-try` rewrite + positive & negative `alien-ir-verify` fixnum-guard cases.
+(def main () (!exec !io !fs)
+  (let* ((md (sys-exec (list "mktemp" "-d") ""))
+         (td (chomp (nth 1 md)))
+         (f-pos (cat td "/pos.sexp"))
+         (f-neg1 (cat td "/neg_clob_r.sexp"))
+         (f-neg2 (cat td "/neg_clob_tmp.sexp"))
+         (_ (write-file f-pos
+              (cat "(xa-air-mir-dump \"v1pol\" nil nil ((\"xfn_fx_scz_pos\" 1 80 nil ("
+                   "(0 \"xfn_fx_scz_pos\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") "
+                   "(18 5) (1 5 4) (20 2) (18 3) (20 7) (12 4 64) "
+                   "(2 7 5 -24) (1 8 7) (31 8 7) (163 6 6) (10 8 0) (140 \"e\" 6) (5 \"ne\" 9) "
+                   "(11 7 8) (3 5 -24 7) (4 6 0) (1 7 6) (9 \"rt_b_cons\") "
+                   "(2 3 5 -16) (1 4 5) (19 5) (21) "
+                   "(0 9) (4 0 0) (2 3 5 -16) (1 4 5) (19 5) (21)))))\n")))
+         (_ (write-file f-neg1
+              (cat "(xa-air-mir-dump \"v1pol\" nil nil ((\"xfn_fx_scz_n1\" 1 80 nil ("
+                   "(0 \"xfn_fx_scz_n1\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") "
+                   "(18 5) (1 5 4) (20 2) (18 3) (20 7) (12 4 64) "
+                   "(2 7 5 -24) (1 8 7) (31 8 7) (10 8 0) (140 \"e\" 7) (5 \"ne\" 11) "
+                   "(11 7 8) (3 5 -24 7) (4 6 0) (1 7 6) (9 \"rt_b_cons\") "
+                   "(2 3 5 -16) (1 4 5) (19 5) (21) "
+                   "(0 11) (4 0 0) (2 3 5 -16) (1 4 5) (19 5) (21)))))\n")))
+         (_ (write-file f-neg2
+              (cat "(xa-air-mir-dump \"v1pol\" nil nil ((\"xfn_fx_scz_n2\" 1 80 nil ("
+                   "(0 \"xfn_fx_scz_n2\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") "
+                   "(18 5) (1 5 4) (20 2) (18 3) (20 7) (12 4 64) "
+                   "(2 7 5 -24) (1 8 7) (31 8 7) (163 8 8) (10 8 0) (140 \"e\" 6) (5 \"ne\" 12) "
+                   "(11 7 8) (3 5 -24 7) (4 6 0) (1 7 6) (9 \"rt_b_cons\") "
+                   "(2 3 5 -16) (1 4 5) (19 5) (21) "
+                   "(0 12) (4 0 0) (2 3 5 -16) (1 4 5) (19 5) (21)))))\n")))
+         (rw (sys-exec (list "./build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args"
+                             "(((0 \"xfn_t\") (1 8 7) (31 8 7) (10 8 0) (140 \"e\" 6) (141 6) (5 \"ne\" 9) (11 7 8) (21) (0 9) (21)) nil)") ""))
+         (rp (sys-exec (list "./build/alien-ir-verify" "--air-file" f-pos) ""))
+         (rn1 (sys-exec (list "./build/alien-ir-verify" "--air-file" f-neg1) ""))
+         (rn2 (sys-exec (list "./build/alien-ir-verify" "--air-file" f-neg2) ""))
+         (_ (sys-exec (list "rm" "-rf" td) "")))
+    (list (and (fx= (nth 0 rw) 0) (has-str (nth 1 rw) "(163 6 6) (10 8 0) (140 \"e\" 6) (5 \"ne\" 9)"))
+          (fx= (nth 0 rp) 0)
+          (and (not (fx= (nth 0 rn1) 0)) (has-str (nth 2 rn1) "R1 violation"))
+          (and (not (fx= (nth 0 rn2) 0)) (has-str (nth 2 rn2) "R1 violation")))))
