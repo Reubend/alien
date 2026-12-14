@@ -328,6 +328,60 @@
          (c4 (relative "extreme unscaled gauss" (f64-vec-ref o4 0) 5225179.564886014 1e-12)))
     (cat (bits c1) ":" (bits c2) ":" (bits c3) ":" (bits c4))))
 
+;; Verifies every fast/cold boundary across reciprocal, min-image, cubic/graphene bands, and Debye C_V.
+(def- review-fastpath-boundaries () -> str
+  (let* ((tri (ok (l/cryst-cell 4.1 5.3 6.2 1.15 1.28 1.37)))
+         (big (ok (l/cryst-cell 2e8 3e8 4e8 1.15 1.28 1.37)))
+         (sml (ok (l/cryst-cell 1e-9 2e-9 3e-9 1.2 1.3 1.4)))
+         (d-lo (near "min-image 1.499" (ok (l/cryst-min-image tri 1.499 -0.35 0.42))
+                 (ok (l/cryst-min-image tri 0.499 -0.35 0.42)) 1e-13))
+         (d-eq (near "min-image 1.5" (ok (l/cryst-min-image tri 1.5 -0.35 0.42))
+                 (ok (l/cryst-min-image tri -0.5 -0.35 0.42)) 1e-13))
+         (d-hi (near "min-image 1.501" (ok (l/cryst-min-image tri 1.501 -0.35 0.42))
+                 (ok (l/cryst-min-image tri -0.499 -0.35 0.42)) 1e-13))
+         (d-far (near "min-image 100.25" (ok (l/cryst-min-image tri 100.25 -50.35 25.42))
+                  (ok (l/cryst-min-image tri 0.25 -0.35 0.42)) 1e-13))
+         (r-big (ok (l/cryst-reciprocal big)))
+         (r-sml (ok (l/cryst-reciprocal sml)))
+         (c16a (near "cubic sc 15.99" (ok (b/cryst-cubic-band 'sc 15.99 -1.2 0.7 1.3))
+                 (f64* -2.6 (f64+ (f64+ (trig/geo-cos 15.99) (trig/geo-cos -1.2)) (trig/geo-cos 0.7))) 1e-13))
+         (c16b (near "cubic bcc 16.01" (ok (b/cryst-cubic-band 'bcc 16.01 -1.2 0.7 1.3))
+                 (f64* -10.4 (f64* (f64* (trig/geo-cos 8.005) (trig/geo-cos -0.6)) (trig/geo-cos 0.35))) 1e-13))
+         (c64 (near "cubic fcc 65.0" (ok (b/cryst-cubic-band 'fcc 65.0 0.5 -0.5 1.0))
+                (let ((ca (trig/geo-cos 32.5)) (cb (trig/geo-cos 0.25)) (cc (trig/geo-cos -0.25)))
+                  (f64* -4.0 (f64+ (f64+ (f64* ca cb) (f64* cb cc)) (f64* cc ca)))) 1e-13))
+         (g-in (ok (b/cryst-graphene-band (f64/ 1.97 0.8660254037844386) 0.1 1.0 -2.5)))
+         (g-out (ok (b/cryst-graphene-band (f64/ 1.96 0.8660254037844386) 0.1 1.0 -2.5)))
+         (g-kp (ok (b/cryst-graphene-band (f64/ 1.0471975511965976 0.8660254037844386)
+                     (f64/ 3.141592653589793 1.5) 1.0 2.0)))
+         (g-uf (ok (b/cryst-graphene-band (f64/ 4.1887902047863905 0.8660254037844386) 1e-200 1.0 1.0)))
+         (g-hi (ok (b/cryst-graphene-band 10.5 -2.0 1.0 1e60)))
+         (cv-tiny (near "debye temp 1e-300" (ok (b/cryst-debye-cv 1e-300 1.0 1.0)) 0.0 1e-15))
+         (cv-big (relative "debye nkb 1e151" (ok (b/cryst-debye-cv 1.0 1.0 1e151)) 2.8551964071098383e151 1e-12))
+         (cv-ovf (b/cryst-debye-cv 1.0 1.0 1.7e308))
+         (rb0 (near "recip big a*" (f64* (f64-vec-ref r-big 0) 2e8) 6.283185307179586 1e-13))
+         (rs0 (near "recip sml a*" (f64* (f64-vec-ref r-sml 0) 1e-9) 6.283185307179586 1e-13)))
+    (if (and (f64> rb0 0.0) (f64> rs0 0.0)
+             (f64> (cdr g-in) 0.0) (f64> (cdr g-out) 0.0)
+             (f64< (cdr g-kp) 1e-13) (not (f64< (cdr g-uf) 0.0)) (f64> (cdr g-hi) 1e59)
+             (match cv-ovf ((r/Err _) t) ((r/Ok _) nil)))
+      (cat (bits d-lo) ":" (bits d-eq) ":" (bits d-hi) ":" (bits d-far)
+        " " (bits c16a) ":" (bits c16b) ":" (bits c64) " " (bits cv-tiny) ":" (bits cv-big))
+      (error "unexpected fastpath boundary result"))))
+
+;; Pins tiny-hop graphene scaling, the exact pi/512 Cody-Waite split, small-argument sine (Kronig-Penney) and +0.0 lanes.
+(def- review-scale-trig-pins () -> str
+  (let* ((g1 (relative "graphene hop 1e-170" (cdr (ok (b/cryst-graphene-band 0.0 0.0 1.0 1e-170))) 3e-170 1e-14))
+         (g2 (relative "graphene hop -1e-160" (cdr (ok (b/cryst-graphene-band 0.0 0.0 1.0 -1e-160))) 3e-160 1e-14))
+         (c1 (relative "chain near cos zero" (ok (b/cryst-chain-band 20.420452248333657 1.0)) 0.00019999999966816123 1e-14))
+         (c2 (relative "chain small residual" (ok (b/cryst-chain-band 1.5737963267948964 1.0)) 0.005999991000003711 1e-14))
+         (k1 (relative "kronig edge small p" (car (ok (b/cryst-kronig-edges 1.9266630236845308e-05 0))) 0.006207506483255703 1e-14))
+         (k2 (relative "kronig small p" (ok (b/cryst-kronig-penney 0.0 1.7470360831690553e-05 0)) 0.005911059120477668 1e-14))
+         (rc (ok (l/cryst-reciprocal (ok (l/cryst-bravais 'cubic 4.0 0.0 0.0 0.0 0.0 0.0))))))
+    (if (and (equal (bits (f64-vec-ref rc 1)) "0") (equal (bits (f64-vec-ref rc 2)) "0") (equal (bits (f64-vec-ref rc 5)) "0"))
+      (cat (bits g1) ":" (bits g2) ":" (bits c1) ":" (bits c2) ":" (bits k1) ":" (bits k2))
+      (error "cubic reciprocal off-diagonal lanes must be +0.0"))))
+
 ;; Runs every oracle and emits the underlying values, not just a fixed success string.
 (def main () -> str
   (let ((lim (l/cryst-default-limits)))
@@ -336,6 +390,8 @@
       (more-lattice lim) "\n" (powder lim) "\n" (bands lim) "\n" (delta-comb) "\n"
       (review-neutral) "\n" (review-lp) "\n" (review-cell) "\n" (review-obtuse-triclinic) "\n"
       (review-xrd-edges lim) "\n" (review-xrd-fastpaths lim) "\n" (review-xrd-extreme-pattern lim) "\n"
+      (review-fastpath-boundaries) "\n"
+      (review-scale-trig-pins) "\n"
       (review-reduction) "\n" (review-entropy) "\n"
       (debye '((0.0001 2.3378181848160585e-10 5.8445454620401462e-15 7.7927272827201950e-11)
         (0.001 2.3378181848160585e-7 5.8445454620401462e-11 7.7927272827201950e-8)
