@@ -1566,15 +1566,15 @@
                       (e1 (if corr (ejexec-with-ecc-corr-count e (fx+ (ejexec-ecc-corr-count e) 1)) e)))
                  (cons e1 (res/Ok (make-ejreadout bs corr))))))))))
 
-  ;; Walk logical blocks covering [off, off + rem) collecting bytes and corrected-ECC status.
-  (def- read-loop ((e EjExec) (off i64) (rem i64) (eb i64) (acc str) (corr bool))
+  ;; Walk logical blocks covering [off, off + rem) collecting bytes and corrected-ECC status in O(N) via chunk list.
+  (def- read-loop ((e EjExec) (off i64) (rem i64) (eb i64) (acc (list str)) (corr bool))
       -> (pair EjExec (res/Result EjReadOut EjOpErr))
-    (if (fx<= rem 0) (cons e (res/Ok (make-ejreadout acc corr)))
+    (if (fx<= rem 0) (cons e (res/Ok (make-ejreadout (bytes-concat (reverse acc)) corr)))
       (let* ((blk (fx/ off eb)) (bo (fxmod off eb)) (r0 (fx- eb bo)) (take (if (fx< rem r0) rem r0))
              (rr (read-blk-slice e blk bo (fx+ bo take))))
         (if (res/err-p (cdr rr)) rr
           (let ((out (res/ok-val (cdr rr))))
-            (read-loop (car rr) (fx+ off take) (fx- rem take) eb (cat acc (ejreadout-bytes out))
+            (read-loop (car rr) (fx+ off take) (fx- rem take) eb (cons (ejreadout-bytes out) acc)
               (or corr (ejreadout-ecc-corrected out))))))))
 
   ;; Check a store byte range [off, off + n) against the admitted store size.
@@ -1587,7 +1587,7 @@
     (cond
       ((not (range-ok-p e off n)) (cons e (res/Err (make-ejoperr 5 "ERR_ARG" (ht/DevErrClean "ERR_ARG" 0) nil nil nil))))
       ((fx= n 0) (cons e (res/Ok (make-ejreadout "" nil))))
-      (t (read-loop e off n (ej-block-bytes (ejexec-geometry e)) "" nil))))
+      (t (read-loop e off n (ej-block-bytes (ejexec-geometry e)) nil nil))))
 
   ;; Walk logical blocks checking physical all-0xFF and (when cert=t) clean ECC + Root 24 certification.
   (def- blank-loop ((e EjExec) (off i64) (rem i64) (eb i64) (pu i64) (cert bool))
@@ -1685,32 +1685,33 @@
   ;; Execute a once-programmed, ascending-order AOSEJ2 write with whole-op lane reservation and Root 22 admission.
   ;; Range validation precedes the empty fast path; the latch and veto of every touched block are checked at issue.
   (def ej-exec-write ((e EjExec) (off i64) (data str) (torn-cap i64)) -> (pair EjExec (res/Result bool EjOpErr))
-    (let* ((g (ejexec-geometry e)) (eb (ej-block-bytes g)) (pu (ejgeometry-unit g)) (n (len data))
-           (b0 (fx/ off eb)) (b1 (fx/ (fx+ off (if (fx> n 0) (fx- n 1) 0)) eb)))
-      (cond
-        ((not (range-ok-p e off n)) (exec-err e 5 "ERR_ARG" (ht/DevErrClean "ERR_ARG" 0) nil nil nil))
-        ((or (ejexec-halted e) (veto-range-p e b0 b1)) (ro-fail e))
-        ((fx= n 0) (cons e (res/Ok t)))
-        ((fault-hit-p e "wear-exhaust" b0) (exec-err e 3 "ERR_FLASH_WEAR" (ht/DevErrClean "ERR_LIMIT" 0) nil nil nil))
-        ((fault-hit-p e "prog-before-resv" b0) (exec-err e 4 "ERR_IO" (ht/DevErrClean "ERR_DEV_FAULT" 0) nil nil nil))
-        (t
-         (let ((chk (ej-reclaim-program-blocks (ejexec-replay e) off n torn-cap)))
-           (cond
-             ((res/err-p chk) (let ((tk (res/err-err chk))) (exec-err e 5 tk (ht/DevErrClean tk 0) nil nil nil)))
-             ((not (admit-program-pages g off n (ejexec-ppage e) nil nil))
-              (exec-err e 5 "ERR_ARG" (ht/DevErrClean "ERR_ARG" 0) nil nil nil))
-             (t
-              (let* ((bl (ej-exec-is-blank e off n)) (e0 (car bl)))
-                (cond
-                  ((res/err-p (cdr bl)) (cons e0 (res/Err (res/err-err (cdr bl)))))
-                  ((not (res/ok-val (cdr bl))) (exec-err e0 4 "ERR_IO" (ht/DevErrClean "ERR_IO" 0) nil nil nil))
-                  (t (let* ((slices (split-writes off data 0 eb pu nil))
-                            (sp (ensure-space e0 (fx* 2 (len slices)))))
-                       (if (res/err-p (cdr sp)) sp
-                         (let ((r1 (emit-slice-recs (car sp) 5 slices nil)))
-                           (cond ((res/err-p (cdr r1)) r1)
-                                 ((fault-hit-p (car r1) "prog-after-resv" b0) (io-fail (car r1) t nil))
-                                 (t (prog-verify-ordered (car r1) slices))))))))))))))))
+    (let* ((g (ejexec-geometry e)) (eb (ej-block-bytes g)) (pu (ejgeometry-unit g)) (n (len data)))
+      (if (not (range-ok-p e off n))
+        (exec-err e 5 "ERR_ARG" (ht/DevErrClean "ERR_ARG" 0) nil nil nil)
+        (let ((b0 (fx/ off eb)) (b1 (fx/ (fx+ off (if (fx> n 0) (fx- n 1) 0)) eb)))
+          (cond
+            ((or (ejexec-halted e) (veto-range-p e b0 b1)) (ro-fail e))
+            ((fx= n 0) (cons e (res/Ok t)))
+            ((fault-hit-p e "wear-exhaust" b0) (exec-err e 3 "ERR_FLASH_WEAR" (ht/DevErrClean "ERR_LIMIT" 0) nil nil nil))
+            ((fault-hit-p e "prog-before-resv" b0) (exec-err e 4 "ERR_IO" (ht/DevErrClean "ERR_DEV_FAULT" 0) nil nil nil))
+            (t
+             (let ((chk (ej-reclaim-program-blocks (ejexec-replay e) off n torn-cap)))
+               (cond
+                 ((res/err-p chk) (let ((tk (res/err-err chk))) (exec-err e 5 tk (ht/DevErrClean tk 0) nil nil nil)))
+                 ((not (admit-program-pages g off n (ejexec-ppage e) nil nil))
+                  (exec-err e 5 "ERR_ARG" (ht/DevErrClean "ERR_ARG" 0) nil nil nil))
+                 (t
+                  (let* ((bl (ej-exec-is-blank e off n)) (e0 (car bl)))
+                    (cond
+                      ((res/err-p (cdr bl)) (cons e0 (res/Err (res/err-err (cdr bl)))))
+                      ((not (res/ok-val (cdr bl))) (exec-err e0 4 "ERR_IO" (ht/DevErrClean "ERR_IO" 0) nil nil nil))
+                      (t (let* ((slices (split-writes off data 0 eb pu nil))
+                                (sp (ensure-space e0 (fx* 2 (len slices)))))
+                           (if (res/err-p (cdr sp)) sp
+                             (let ((r1 (emit-slice-recs (car sp) 5 slices nil)))
+                               (cond ((res/err-p (cdr r1)) r1)
+                                     ((fault-hit-p (car r1) "prog-after-resv" b0) (io-fail (car r1) t nil))
+                                     (t (prog-verify-ordered (car r1) slices))))))))))))))))))
 
   ;; Flush durability frontier on the sparse executor; refused at issue on a latched owner.
   (def ej-exec-flush ((e EjExec)) -> (pair EjExec (res/Result bool EjOpErr))
@@ -1839,6 +1840,10 @@
         (make-doorbelloutcome t "" nil 0 t nil)
         (make-doorbelloutcome nil "ERR_KIND" issued fs-out nil nil))))
 
+  ;; Overflow-free inclusive end erase-block index for non-empty [off, off + n), or -1 on 61-bit overflow.
+  (def- range-end-blk ((off i64) (n i64) (eb i64)) -> i64
+    (if (fx> (fx- n 1) (fx- 1152921504606846975 off)) -1 (fx/ (fx+ off (fx- n 1)) eb)))
+
   ;; Common whole-write preflight (checked BEFORE pre-operation rotation, bus evidence reads, or first PROG)
   ;; and per-op=2 check: any non-GenesisOnly data write intersecting logical blocks 2..3 requires a
   ;; session-authorized INTENT->DONE key-write permit and rejects provisioning-blank erase_gen=1 FRESH blocks.
@@ -1848,28 +1853,27 @@
       ((or (fx<= eb 0) (fx< off 0) (fx< n 0)) (res/Err "ERR_ARG"))
       ((fx= n 0) (res/Ok t))
       (t
-       (let* ((b0 (fx/ off eb))
-              (b1 (fx/ (fx+ off (fx- n 1)) eb))
-              (hits-key (and (fx<= b0 3) (fx>= b1 2))))
-         (cond
-           ((not hits-key) (res/Ok t))
-           (is-genesis-writer (if is-prov-blank-fresh (res/Ok t) (res/Err "ERR_KIND")))
-           (is-prov-blank-fresh (res/Err "ERR_KIND"))
-           (has-session-erase-permit (res/Ok t))
-           (t (res/Err "ERR_KIND")))))))
+       (let ((b0 (fx/ off eb)) (b1 (range-end-blk off n eb)))
+         (if (fx< b1 0) (res/Err "ERR_ARG")
+           (let ((hits-key (and (fx<= b0 3) (fx>= b1 2))))
+             (cond
+               ((not hits-key) (res/Ok t))
+               (is-genesis-writer (if is-prov-blank-fresh (res/Ok t) (res/Err "ERR_KIND")))
+               (is-prov-blank-fresh (res/Err "ERR_KIND"))
+               (has-session-erase-permit (res/Ok t))
+               (t (res/Err "ERR_KIND")))))))))
 
   ;; Live executor whole-write preflight over every key block k in {2, 3} intersected by [off, off + n),
   ;; invoked BEFORE evidence reads, rotation, or first PROG reservation.
-  (def- key-blk-preflight ((r EjReplay) (off i64) (n i64) (eb i64) (is-gen bool)
+  (def- key-blk-preflight ((r EjReplay) (b0 i64) (b1 i64) (eb i64) (is-gen bool)
                            (permits (map i64 bool)) (k i64)) -> (res/Result bool str)
-    (let* ((b0 (fx/ off eb))
-           (b1 (fx/ (fx+ off (fx- n 1)) eb)))
-      (if (or (fx< k b0) (fx> k b1))
-        (res/Ok t)
-        (let ((prov-blank (and (fx= (ej-block-state r k) 0) (fx= (ej-meta-gen r k) 1)))
-              (has-perm (has permits k)))
-          (ej-key-write-preflight-ok-p (fx* k eb) eb eb is-gen prov-blank has-perm)))))
+    (if (or (fx< k b0) (fx> k b1))
+      (res/Ok t)
+      (let ((prov-blank (and (fx= (ej-block-state r k) 0) (fx= (ej-meta-gen r k) 1)))
+            (has-perm (has permits k)))
+        (ej-key-write-preflight-ok-p (fx* k eb) eb eb is-gen prov-blank has-perm))))
 
+  ;; Run whole-write key-block preflight on live executor e for [off, off + n), rejecting 61-bit range overflow.
   (def ej-exec-key-write-preflight ((e EjExec) (off i64) (n i64) (is-genesis-writer bool)
                                     (session-permits (map i64 bool))) -> (res/Result bool str)
     (let* ((eb (ej-block-bytes (ejexec-geometry e)))
@@ -1877,14 +1881,21 @@
       (cond
         ((or (fx<= eb 0) (fx< off 0) (fx< n 0)) (res/Err "ERR_ARG"))
         ((fx= n 0) (res/Ok t))
-        (t (let ((c2 (key-blk-preflight r off n eb is-genesis-writer session-permits 2)))
-             (if (res/err-p c2) c2
-               (key-blk-preflight r off n eb is-genesis-writer session-permits 3)))))))
+        (t (let ((b0 (fx/ off eb)) (b1 (range-end-blk off n eb)))
+             (if (fx< b1 0) (res/Err "ERR_ARG")
+               (let ((c2 (key-blk-preflight r b0 b1 eb is-genesis-writer session-permits 2)))
+                 (if (res/err-p c2) c2
+                   (key-blk-preflight r b0 b1 eb is-genesis-writer session-permits 3)))))))))
 
   ;; Consume single-use session key-block erase permits for any key block 2..3 overlapped by [off, off + n).
   (def ej-consume-key-permits ((pm (map i64 bool)) (off i64) (n i64) (eb i64)) -> (map i64 bool)
-    (if (or (fx<= n 0) (fx<= eb 0)) pm
-      (let* ((b0 (fx/ off eb)) (b1 (fx/ (fx+ off (fx- n 1)) eb))
+    (if (or (fx< off 0) (fx<= n 0) (fx<= eb 0)) pm
+      (let* ((b0 (fx/ off eb))
+             (b1-raw (range-end-blk off n eb))
+             (b1 (if (fx>= b1-raw 0) b1-raw
+                   (let* ((q1 (fx/ (fx- n 1) eb))
+                          (c (if (fx>= (fxmod off eb) (fx- eb (fxmod (fx- n 1) eb))) 1 0)))
+                     (if (fx> q1 (fx- 1152921504606846975 (fx+ b0 c))) 1152921504606846975 (fx+ b0 (fx+ q1 c))))))
              (pm1 (if (and (fx<= b0 2) (fx>= b1 2)) (del pm 2) pm)))
         (if (and (fx<= b0 3) (fx>= b1 3)) (del pm1 3) pm1))))
 
