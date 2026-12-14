@@ -353,6 +353,49 @@
 (def- wave-isource-pack-bounds () -> bool
   (and (check-wave-i 4096 4095) (check-wave-i 8192 8191) (check-wave-i 8193 8192)))
 
+;; Compares packed m3-fast transient against forced fallback (via benign floating extra V-source) on all m3code paths (0..10),
+;; res-zrc! edge counts (nr=0, nc=0), and res-d-fresh-cold! (|z|>=700 overdrive).
+(def- m3-schur-codes-and-zrc-edges () -> bool
+  (let* ((l (nl/spice-default-limits))
+         (check-pair
+          (lambda ((text str) (stop f64) (dt f64) (steps i64)) -> bool
+            (let ((ref-text (cat text "V_REF f_ref1 f_ref2 0\nR_REF1 f_ref1 0 1k\nR_REF2 f_ref2 0 1k\n")))
+              (match (nl/spice-parse-netlist text l)
+                ((r/Err _e) nil)
+                ((r/Ok c1)
+                 (match (nl/spice-parse-netlist ref-text l)
+                   ((r/Err _e) nil)
+                   ((r/Ok c2)
+                    (match (tr/spice-transient c1 l stop dt 'trap steps nil)
+                      ((r/Err _e) nil)
+                      ((r/Ok xs1)
+                       (match (tr/spice-transient c2 l stop dt 'trap steps nil)
+                         ((r/Err _e) nil)
+                         ((r/Ok xs2)
+                          (let ((s1 (dc/spiceop-solution (tr/spicesample-op (at xs1 steps))))
+                                (s2 (dc/spiceop-solution (tr/spicesample-op (at xs2 steps)))))
+                            (and (near (f64-vec-ref s1 1) (f64-vec-ref s2 1) 1e-11)
+                                 (near (f64-vec-ref s1 2) (f64-vec-ref s2 2) 1e-11)
+                                 (near (f64-vec-ref s1 3) (f64-vec-ref s2 3) 1e-11))))))))))))))
+         ;; Exercises m3code 0 (shorted p==n), 1..8 (gnd/pin rows 1&2), and 9,10 (direct f1<->f2 antiparallel diodes) + nc=0.
+         (d-all-codes (cat "V1 a 0 SIN(0 1.5 50)\nD1 a p dd\nD2 0 p dd\nD3 m a dd\nD4 m 0 dd\n"
+                           "D5 p m dd\nD6 m p dd\nD7 p p dd\nR1 p m 1k\nRP p 0 1meg\nRN m 0 1meg\n"
+                           ".model dd D(IS=1e-14 N=1 VT=0.025852)\n"))
+         ;; Exercises nr=0, nc>0 in res-zrc! (zero resistors, two capacitors on f1/f2) + |z|>=700 overdrive in res-d-fresh-cold!.
+         (d-no-r-cold (cat "V1 a 0 SIN(0 25 50)\nD1 a p dd\nD2 0 p dd\nD3 m a dd\nD4 m 0 dd\n"
+                           "C1 p m 10u\nC2 p 0 1u\nC3 m 0 1u\n.model dd D(IS=1e-14 N=1 VT=0.025852)\n"))
+         ;; Verifies bit-exact parity between res-v1-merit! (ni=0, n=9) and merit-sm! (ni>0 via benign 0A I-source, n=9).
+         (d-ni0 (cat "V1 a 0 SIN(0 3 100)\nD1 a plus hot\nD2 0 plus hot\nD3 minus a hot\nD4 minus 0 hot\n"
+                     "R1 plus minus 1k\nRP plus 0 10meg\nRN minus 0 10meg\nC1 plus minus 10u\n.model hot D(IS=1p VT=.025852)\n"))
+         (d-ni1 (cat d-ni0 "I_Z 0 0 0\n"))
+         (ni-bit-exact
+          (let ((b0 (final-bits d-ni0 0.01 0.000025 400 'trap))
+                (b1 (final-bits d-ni1 0.01 0.000025 400 'trap)))
+            (and (= (car b0) (car b1)) (= (cdr b0) (cdr b1))))))
+    (and (funcall check-pair d-all-codes 0.005 0.0005 10)
+         (funcall check-pair d-no-r-cold 0.005 0.0005 10)
+         ni-bit-exact)))
+
 ;; Exercises the review's decimal grids, wide scales, roundoff poles, and waveform initial conditions.
 (def main () -> str
   (show (list
@@ -382,4 +425,5 @@
     (cons "parallel-rc-pack-bounds" (parallel-rc-pack-bounds))
     (cons "pack-cap-parity" (pack-cap-parity))
     (cons "fallback-chain-long" (fallback-chain-long))
-    (cons "wave-isource-pack-bounds" (wave-isource-pack-bounds))) "" t))
+    (cons "wave-isource-pack-bounds" (wave-isource-pack-bounds))
+    (cons "m3-schur-codes-and-zrc-edges" (m3-schur-codes-and-zrc-edges))) "" t))
