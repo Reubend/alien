@@ -329,15 +329,19 @@
 
   ;; Reads straight RGBA Color at integer pixel (x, y), returning transparent black if out of bounds or short buffer.
   (def canvas-pixel-at ((cv Canvas) (x i64) (y i64)) -> Color
-    (let ((w (canvas-width cv)) (h (canvas-height cv)))
-      (if (or (fx<= w 0) (fx<= h 0) (fx< x 0) (fx>= x w) (fx< y 0) (fx>= y h))
+    (let* ((w (canvas-width cv))
+           (h (canvas-height cv))
+           (px (canvas-pixels cv))
+           (npx (fxshr (u8-vec-len px) 2)))
+      (if (or (fx<= w 0) (fx<= h 0) (fx< x 0) (fx>= x w) (fx< y 0) (fx>= y h)
+              (fx<= npx 0) (fx> y (fx/ (fx- npx 1) w)))
         (rgba 0 0 0 0)
-        (let ((px (canvas-pixels cv))
-              (off (fxshl (fx+ (fx* y w) x) 2)))
-          (if (fx> (fx+ off 4) (u8-vec-len px))
+        (let ((pidx (fx+ (fx* y w) x)))
+          (if (or (fx< pidx 0) (fx>= pidx npx))
             (rgba 0 0 0 0)
-            (make-color (u8-vec-ref px off) (u8-vec-ref px (fx+ off 1))
-                        (u8-vec-ref px (fx+ off 2)) (u8-vec-ref px (fx+ off 3))))))))
+            (let ((off (fxshl pidx 2)))
+              (make-color (u8-vec-ref px off) (u8-vec-ref px (fx+ off 1))
+                          (u8-vec-ref px (fx+ off 2)) (u8-vec-ref px (fx+ off 3)))))))))
 
   ;; Returns a Canvas sharing pixels with clip rectangle updated to rect.
   (def canvas-set-clip ((cv Canvas) (rect ClipRect)) -> Canvas

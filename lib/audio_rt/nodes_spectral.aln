@@ -137,8 +137,12 @@
   ;; ---- 2. W4 Uniformly Partitioned Stereo Convolution Reverb (`B = 128`, `N = 256`, latency = `128`) ----
 
   ;; Deterministic exponentially decaying stereo room impulse response (`len-s` samples, `sr` Hz) for W4.
+  ;; Fails closed to empty vectors on `len-s <= 0` or `len-s > 33554432`, and falls back to 48000 Hz on invalid `sr`.
   (def make-synth-room-ir ((len-s i64) (sr f64)) -> (pair f64-vec f64-vec)
-    (room-ir-loop (f64-vec-make len-s 0.0) (f64-vec-make len-s 0.0) 0 len-s sr 2463534242 1357924681))
+    (if (or (fx<= len-s 0) (fx> len-s 33554432))
+      (cons (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+      (let ((safe-sr (if (and (f64= (f64- sr sr) 0.0) (f64> sr 0.0)) sr 48000.0)))
+        (room-ir-loop (f64-vec-make len-s 0.0) (f64-vec-make len-s 0.0) 0 len-s safe-sr 2463534242 1357924681))))
 
   ;; Fill synthetic exponentially decaying stereo room IR (early impulse + decorrelated diffuse tail).
   (def- room-ir-loop ((vl !f64-vec) (vr !f64-vec) (i i64) (n i64) (sr f64) (s1 i64) (s2 i64)) -> (pair f64-vec f64-vec)

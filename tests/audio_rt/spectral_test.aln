@@ -322,6 +322,28 @@
 (def- first-fail ((xs (list bool)) (i i64)) -> i64
   (cond ((null xs) 0) ((car xs) (first-fail (cdr xs) (fx+ i 1))) (t i)))
 
+;; Verify hostile invalid inputs to nodes_spectral and nodes_fft fail closed without OOM/NaN/malformed IR.
+(def- t-spectral-hostile-bounds () -> bool
+  (let* ((ir-neg (nsp/make-synth-room-ir -1 48000.0))
+         (ir-big (nsp/make-synth-room-ir 100000000 48000.0))
+         (ir-sr0 (nsp/make-synth-room-ir 8 0.0))
+         (s0 (f64-vec-ref (car ir-sr0) 1))
+         (s1 (f64-vec-ref (cdr ir-sr0) 1)))
+    (and (fx= (f64-vec-len (car ir-neg)) 0)
+         (fx= (f64-vec-len (cdr ir-neg)) 0)
+         (fx= (f64-vec-len (car ir-big)) 0)
+         (fx= (f64-vec-len (car ir-sr0)) 8)
+         (f64= (f64- s0 s0) 0.0)
+         (f64= (f64- s1 s1) 0.0)
+         (null (nfft/fft-perm-values 0))
+         (null (nfft/fft-perm-values 100))
+         (null (nfft/fft-twiddle-values 0))
+         (null (nfft/fft-qcos-values 0))
+         (null (nfft/emit-unpack-fft-qcos "x" 0))
+         (null (nfft/emit-fft-stages 0 nil nil "r" "i" "t"))
+         (null (nfft/emit-fft-scale 0 "r" "i")))))
+
 ;; Main entry point.
 (def main () -> i64
-  (first-fail (list (t-fft-all-sizes) (t-stft-ola) (t-w4-conv-reverb) (t-logmel) (t-freeverb-and-w10a)) 1))
+  (first-fail (list (t-fft-all-sizes) (t-stft-ola) (t-w4-conv-reverb) (t-logmel) (t-freeverb-and-w10a)
+                    (t-spectral-hostile-bounds)) 1))

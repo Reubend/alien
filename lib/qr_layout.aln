@@ -55,11 +55,13 @@
     (let* ((all (fx+ (fx* (fx+ (fx* v 16) 128) v) 64)) (a (fx+ (fx/ v 7) 2)))
       (if (fx= v 1) all (fx- (fx+ (fx- all (fx* (fx- (fx* 25 a) 10) a)) 55) (if (fx>= v 7) 36 0)))))
 
-  ;; Builds the layout for a caller-validated version in 1..40 and level column in 0..3.
+  ;; Builds the layout for a version in 1..40 and level column in 0..3 (returns zeroed QrLayout if out of range).
   (def qr-layout ((v i64) (level i64)) -> QrLayout
-    (let* ((i (fx+ (fx* (fx- v 1) 4) level)) (b (at (block-table) i)) (e (at (parity-table) i))
-           (bits (raw-bits v)) (n (fxshr bits 3)))
-      (make-qrlayout (fx+ (fx* v 4) 17) bits n (fx- n (fx* b e)) b e (fx- (fx/ n b) e) (fx- b (fxmod n b)))))
+    (if (or (fx< v 1) (fx> v 40) (fx< level 0) (fx> level 3))
+      (make-qrlayout 0 0 0 0 0 0 0 0)
+      (let* ((i (fx+ (fx* (fx- v 1) 4) level)) (b (at (block-table) i)) (e (at (parity-table) i))
+             (bits (raw-bits v)) (n (fxshr bits 3)))
+        (make-qrlayout (fx+ (fx* v 4) 17) bits n (fx- n (fx* b e)) b e (fx- (fx/ n b) e) (fx- b (fxmod n b))))))
 
   ;; Long blocks follow short blocks and carry exactly one additional data byte.
   (def qr-block-data ((q QrLayout) (b i64)) -> i64
@@ -159,15 +161,17 @@
            n v version (fx+ i 1))))
       (t (u8-vec-set out (fx+ (fx* (fx- n 8) n) 8) 3))))
 
-  ;; Builds the reserved-module template: 0 writable, 2 fixed light, 3 fixed dark.
+  ;; Builds the reserved-module template: 0 writable, 2 fixed light, 3 fixed dark (empty on invalid v or n).
   (def qr-template ((v i64) (n i64)) -> u8-vec
-    (let* ((a (fx+ (fx/ v 7) 2))
-           (step (if (fx= v 32) 26 (fx* 2 (fx/ (fx+ (fx* v 4) (fx+ (fx* a 2) 1)) (fx- (fx* a 2) 2)))))
-           ((s0 !u8-vec) (timing (u8-vec-make (fx* n n) 0) n 0))
-           ((s1 !u8-vec) (stamp s0 n 3 3 4 -4 -4))
-           ((s2 !u8-vec) (stamp s1 n (fx- n 4) 3 4 -4 -4))
-           ((s3 !u8-vec) (stamp s2 n 3 (fx- n 4) 4 -4 -4)))
-      (metadata (if (fx= v 1) s3 (align s3 n a step 0 0)) n v (qr-version-word v) 0)))
+    (if (or (fx< v 1) (fx> v 40) (not (fx= n (fx+ (fx* v 4) 17))))
+      (u8-vec-make 0 0)
+      (let* ((a (fx+ (fx/ v 7) 2))
+             (step (if (fx= v 32) 26 (fx* 2 (fx/ (fx+ (fx* v 4) (fx+ (fx* a 2) 1)) (fx- (fx* a 2) 2)))))
+             ((s0 !u8-vec) (timing (u8-vec-make (fx* n n) 0) n 0))
+             ((s1 !u8-vec) (stamp s0 n 3 3 4 -4 -4))
+             ((s2 !u8-vec) (stamp s1 n (fx- n 4) 3 4 -4 -4))
+             ((s3 !u8-vec) (stamp s2 n 3 (fx- n 4) 4 -4 -4)))
+        (metadata (if (fx= v 1) s3 (align s3 n a step 0 0)) n v (qr-version-word v) 0))))
 
   ;; Traverses all two-column serpentine strips in one strictly self-tail-recursive loop (O(1) stack on Wasm32).
   ;; nr packs n | (right << 9) | (up << 18) so route-strip stays within 7 GPRs with out at param 0 for PWF.
@@ -182,11 +186,12 @@
                  (dy0 (if up (fx- 0 n) n))
                  (nr1 (fx+ n (fx+ (fxshl right 9) (if up 262144 0)))))
             (route-strip out s p0 dy0 n i nr1))))
-      (let* ((w0 (fx= (u8-vec-ref s p) 0))
+      (let* ((cap (i32-vec-len out))
+             (w0 (and (fx= (u8-vec-ref s p) 0) (fx< i cap)))
              ((o1 !i32-vec) (if w0 (i32-vec-set out i p) out))
              (i1 (if w0 (fx+ i 1) i))
              (p1 (fx- p 1))
-             (w1 (fx= (u8-vec-ref s p1) 0)))
+             (w1 (and (fx= (u8-vec-ref s p1) 0) (fx< i1 cap))))
         (route-strip (if w1 (i32-vec-set o1 i1 p1) o1) s (fx+ p dy) dy (fx- left 1) (if w1 (fx+ i1 1) i1) nr))))
 
   ;; Enters the two-column serpentine route at the rightmost column pair, bypassing the vertical timing lane.
@@ -197,6 +202,10 @@
             (nr (fx+ n (fx+ (fxshl right 9) (if up 262144 0)))))
         (route-strip out s p0 dy n i nr))))
 
-  ;; Materializes the layout-derived order of codeword and remainder modules.
+  ;; Materializes the layout-derived order of codeword and remainder modules (empty on invalid layout or template).
   (def qr-route ((q QrLayout) (template u8-vec)) -> i32-vec
-    (let ((n (qrlayout-size q))) (route-cols (i32-vec-make (qrlayout-bits q) 0) template n (fx- n 1) t 0))))
+    (let ((n (qrlayout-size q)) (bits (qrlayout-bits q)))
+      (if (or (fx< n 21) (fx> n 177) (fx<= bits 0) (fx> bits (fx* n n))
+              (not (fx= (u8-vec-len template) (fx* n n))))
+        (i32-vec-make 0 0)
+        (route-cols (i32-vec-make bits 0) template n (fx- n 1) t 0)))))

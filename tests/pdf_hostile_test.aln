@@ -777,7 +777,20 @@
                    (let* ((cmap (cat "beginbfrange\n" (rep "<000000><01869E><0041>\n" 40) "<01869F><01869F><005A>\nendbfrange\n"))
                           (m (tx/parse-cmap cmap)))
                      (if (and (fx<= (len m) 100000) (not (has m 100000))) "OK" "BUDGET_BYPASSED")))
-                 (fx* b 60)))))
+                 (fx* b 60))
+          (check "writer text-raw/text-spaced/polygon fail closed before oversized strbuf growth" "OK"
+                 (lambda () -> str
+                   (let* ((wlim (po/limits-with-max-output (po/default-limits) 1024))
+                          (w0 (pw/new-writer-with wlim))
+                          (big (rep "A" 2048))
+                          (w1 (pw/text-raw 0.0 0.0 big w0))
+                          (w2 (pw/text-spaced 0.0 0.0 big 1.0 w0))
+                          (pts (let ((p (cons 1.0 2.0))) (list p p p p p p p p p p p p p p p p)))
+                          (w3 (pw/polygon pts 'fill (pw/new-writer-with (po/limits-with-max-output (po/default-limits) 32)))))
+                     (if (and (equal (pw/writer-error w1) "pdf: output exceeds limit")
+                              (equal (pw/writer-error w2) "pdf: output exceeds limit")
+                              (equal (pw/writer-error w3) "pdf: output exceeds limit"))
+                       "OK" "BAD_WRITER_CAP"))) b))))
 
 ;; Entry point.
 ;; Runs every hostile case under a per-case budget in ns.

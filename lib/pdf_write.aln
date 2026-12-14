@@ -311,26 +311,34 @@
       (fail "pdf: output exceeds limit" w)
       (emit (strbuf-to-str (strbuf-push-str! (po/escape-literal-into! sb enc) post)) (use-font (writer-font w) w))))
 
-  ;; Shows already-encoded bytes at (x, y) with the current font.
+  ;; Shows already-encoded bytes at (x, y) with the current font (bounds-checked before strbuf allocation).
   (def text-raw ((x f64) (y f64) (enc str) (w0 Writer)) -> Writer
     (let ((w (opened w0)))
-      (if (not (ok? w)) w
-        (let* (((sb !strbuf) (strbuf-new (fx+ (len enc) 64)))
-               ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! sb "BT /F") (fx+ (writer-font w) 1)) 32))
-               ((s2 !strbuf) (strbuf-push-str! (po/fmt-real-into! s1 (writer-size w)) " Tf "))
-               ((s3 !strbuf) (sb-xy-op s2 x y "Td ")))
-          (show-lit-sb s3 enc " Tj ET\n" w)))))
+      (cond
+        ((not (ok? w)) w)
+        ((fx> (fx+ (len enc) 2) (fx- (out-cap w) (writer-total w))) (fail "pdf: output exceeds limit" w))
+        (t
+         (let* ((init-sz (let ((s (fx+ (len enc) 64))) (if (fx> s 67108864) 67108864 s)))
+                ((sb !strbuf) (strbuf-new init-sz))
+                ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! sb "BT /F") (fx+ (writer-font w) 1)) 32))
+                ((s2 !strbuf) (strbuf-push-str! (po/fmt-real-into! s1 (writer-size w)) " Tf "))
+                ((s3 !strbuf) (sb-xy-op s2 x y "Td ")))
+           (show-lit-sb s3 enc " Tj ET\n" w))))))
 
   ;; Shows already-encoded bytes at (x, y) with word spacing tw (Tw, reset to 0 afterwards), for justified lines.
   (def text-spaced ((x f64) (y f64) (enc str) (tw f64) (w0 Writer)) -> Writer
     (let ((w (opened w0)))
-      (if (not (ok? w)) w
-        (let* (((sb !strbuf) (strbuf-new (fx+ (len enc) 80)))
-               ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! sb "BT /F") (fx+ (writer-font w) 1)) 32))
-               ((s2 !strbuf) (strbuf-push-str! (po/fmt-real-into! s1 (writer-size w)) " Tf "))
-               ((s3 !strbuf) (strbuf-push-str! (po/fmt-real-into! s2 tw) " Tw "))
-               ((s4 !strbuf) (sb-xy-op s3 x y "Td ")))
-          (show-lit-sb s4 enc " Tj 0 Tw ET\n" w)))))
+      (cond
+        ((not (ok? w)) w)
+        ((fx> (fx+ (len enc) 2) (fx- (out-cap w) (writer-total w))) (fail "pdf: output exceeds limit" w))
+        (t
+         (let* ((init-sz (let ((s (fx+ (len enc) 80))) (if (fx> s 67108864) 67108864 s)))
+                ((sb !strbuf) (strbuf-new init-sz))
+                ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! sb "BT /F") (fx+ (writer-font w) 1)) 32))
+                ((s2 !strbuf) (strbuf-push-str! (po/fmt-real-into! s1 (writer-size w)) " Tf "))
+                ((s3 !strbuf) (strbuf-push-str! (po/fmt-real-into! s2 tw) " Tw "))
+                ((s4 !strbuf) (sb-xy-op s3 x y "Td ")))
+           (show-lit-sb s4 enc " Tj 0 Tw ET\n" w))))))
 
   ;; Shows UTF-8 text at (x, y) (baseline origin) with the current font and size.
   (def text ((x f64) (y f64) (s str) (w Writer)) -> Writer (if (not (ok? w)) w (text-raw x y (winansi (writer-font w) s) w)))
@@ -487,21 +495,36 @@
   ;; Minimum of two reals.
   (def- f64min ((a f64) (b f64)) -> f64 (if (f64< b a) b a))
 
-  ;; Appends l segments through the remaining points directly into sb.
-  (def- poly-segs-sb ((pts (list (pair f64 f64))) (sb !strbuf)) -> !strbuf
-    (if (null pts) sb (poly-segs-sb (cdr pts) (sb-xy-op sb (car (car pts)) (cdr (car pts)) "l\n"))))
+  ;; Appends l segments through the remaining points directly into sb and finishes with suffix, or "" if exceeding room.
+  (def- poly-segs-sb ((pts (list (pair f64 f64))) (sb !strbuf) (room i64) (suffix str)) -> str
+    (cond
+      ((fx> (strbuf-len sb) room) "")
+      ((null pts) (strbuf-to-str (strbuf-push-str! sb suffix)))
+      (t (poly-segs-sb (cdr pts) (sb-xy-op sb (car (car pts)) (cdr (car pts)) "l\n") room suffix))))
 
-  ;; A closed polygon through (x . y) points, painted with a style.
-  (def polygon ((pts (list (pair f64 f64))) (style sym) (w Writer)) -> Writer
-    (if (or (null pts) (not (ok? w))) w
-      (let (((s0 !strbuf) (poly-segs-sb (cdr pts) (sb-xy-op (strbuf-new 64) (car (car pts)) (cdr (car pts)) "m\n"))))
-        (emit (strbuf-to-str (strbuf-push-str! (strbuf-push-str! s0 "h\n") (paint-op style))) w))))
+  ;; A closed polygon through (x . y) points, painted with a style (bounded by output cap before growth).
+  (def polygon ((pts (list (pair f64 f64))) (style sym) (w0 Writer)) -> Writer
+    (let ((w (opened w0)))
+      (if (or (null pts) (not (ok? w)))
+        w
+        (let ((room (fx- (out-cap w) (writer-total w))))
+          (if (fx< room 10)
+            (fail "pdf: output exceeds limit" w)
+            (let ((chunk (poly-segs-sb (cdr pts) (sb-xy-op (strbuf-new 64) (car (car pts)) (cdr (car pts)) "m\n")
+                                       (fx- room 4) (cat "h\n" (paint-op style)))))
+              (if (fx= (len chunk) 0) (fail "pdf: output exceeds limit" w) (emit chunk w))))))))
 
-  ;; An open stroked polyline through (x . y) points.
-  (def polyline ((pts (list (pair f64 f64))) (w Writer)) -> Writer
-    (if (or (null pts) (not (ok? w))) w
-      (let (((s0 !strbuf) (poly-segs-sb (cdr pts) (sb-xy-op (strbuf-new 64) (car (car pts)) (cdr (car pts)) "m\n"))))
-        (emit (strbuf-to-str (strbuf-push-str! s0 "S\n")) w))))
+  ;; An open stroked polyline through (x . y) points (bounded by output cap before growth).
+  (def polyline ((pts (list (pair f64 f64))) (w0 Writer)) -> Writer
+    (let ((w (opened w0)))
+      (if (or (null pts) (not (ok? w)))
+        w
+        (let ((room (fx- (out-cap w) (writer-total w))))
+          (if (fx< room 8)
+            (fail "pdf: output exceeds limit" w)
+            (let ((chunk (poly-segs-sb (cdr pts) (sb-xy-op (strbuf-new 64) (car (car pts)) (cdr (car pts)) "m\n")
+                                       (fx- room 2) "S\n")))
+              (if (fx= (len chunk) 0) (fail "pdf: output exceeds limit" w) (emit chunk w))))))))
 
   ;; An ellipse centered at (cx, cy) with radii rx, ry, from four Bezier arcs in one chunk.
   (def ellipse ((cx f64) (cy f64) (rx f64) (ry f64) (style sym) (w Writer)) -> Writer

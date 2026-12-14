@@ -68,11 +68,13 @@
     (cx i64) (cy i64) (sx i64) (sy i64) (has-pt bool))
 
   (def- c2d-check-ok? ((cnt i64) (c CanvasStateV16) (tpx i64) (nops i64) (nrpx i64) (nsegs i64) (is-rd i64)) -> bool
-    (let ((cw (canvasstatev16-w c)) (ch (canvasstatev16-h c)))
+    (let ((cw (canvasstatev16-w c)) (ch (canvasstatev16-h c))
+          (cops (canvasstatev16-ops c)) (crpx (canvasstatev16-raster-px c)) (csegs (canvasstatev16-segs c)))
       (and (fx>= cw 1) (fx<= cw 1024) (fx>= ch 1) (fx<= ch 1024)
+           (fx>= cops 0) (fx<= cops 1024) (fx>= crpx 0) (fx<= crpx 4194304) (fx>= csegs 0) (fx<= csegs 4096)
            (fx>= (u8-vec-len (canvasstatev16-rgba c)) (fxshl (fx* cw ch) 2))
-           (fx>= cnt 0) (fx<= cnt 8) (fx>= tpx 0) (fx<= tpx 2097152) (fx>= nops 0) (fx<= nops 1024)
-           (fx>= nrpx 0) (fx<= nrpx 4194304) (fx>= nsegs 0) (fx<= nsegs 4096)
+           (fx>= cnt 0) (fx<= cnt 8) (fx>= tpx 0) (fx<= tpx 2097152) (fx>= nops cops) (fx<= nops 1024)
+           (fx>= nrpx crpx) (fx<= nrpx 4194304) (fx>= nsegs 0) (fx<= nsegs 4096)
            (fx= (vs/sec-canvas2d-v16-ok cnt cw ch tpx nops nrpx nsegs
                   (len (canvasstatev16-stack c)) (canvasstatev16-lw-q4 c) is-rd (if (canvasstatev16-tainted c) 1 0)) 1))))
 
@@ -81,28 +83,36 @@
   ;; Allocate a new untainted canvas (w, h in [1, 1024], w*h <= 262144, total_px <= 2097152, cnt <= 8).
   (def canvas2d-new ((uid i64) (cturn i64) (w i64) (h i64) (doc-origin str)
                      (canvas-cnt i64) (page-total-px i64)) -> (res/Result CanvasStateV16 str)
-    (if (or (fx< w 1) (fx> w 1024) (fx< h 1) (fx> h 1024) (fx> (fx* w h) 262144))
-      (res/Err "ERR_LIMIT: canvas dimensions exceed 1024x1024 / 262144 px")
-      (let ((tpx (fx+ page-total-px (fx* w h))))
-        (if (or (fx< canvas-cnt 0) (fx> canvas-cnt 8) (fx< tpx 0) (fx> tpx 2097152)
-                (not (fx= (vs/sec-canvas2d-v16-ok canvas-cnt w h tpx 0 0 0 0 16 0 0) 1)))
-          (res/Err "ERR_LIMIT: canvas page budget exceeded")
-          (res/Ok (make-canvasstatev16 uid 1 cturn w h (u8-vec-make (fxshl (fx* w h) 2) 0)
-                    nil doc-origin 255 255 16 255 (fx/v16-mat-id) nil 0 0 nil 0 0 0 0 0 nil))))))
+    (cond
+      ((or (fx< w 1) (fx> w 1024) (fx< h 1) (fx> h 1024) (fx> (fx* w h) 262144))
+       (res/Err "ERR_LIMIT: canvas dimensions exceed 1024x1024 / 262144 px"))
+      ((or (fx< page-total-px 0) (fx> page-total-px 2097152))
+       (res/Err "ERR_LIMIT: canvas page budget exceeded"))
+      (t
+       (let ((tpx (fx+ page-total-px (fx* w h))))
+         (if (or (fx< canvas-cnt 0) (fx> canvas-cnt 8) (fx< tpx 0) (fx> tpx 2097152)
+                 (not (fx= (vs/sec-canvas2d-v16-ok canvas-cnt w h tpx 0 0 0 0 16 0 0) 1)))
+           (res/Err "ERR_LIMIT: canvas page budget exceeded")
+           (res/Ok (make-canvasstatev16 uid 1 cturn w h (u8-vec-make (fxshl (fx* w h) 2) 0)
+                     nil doc-origin 255 255 16 255 (fx/v16-mat-id) nil 0 0 nil 0 0 0 0 0 nil)))))))
 
   ;; Resize canvas (oversize fails closed without reallocating; NEVER clears tainted bit!).
   (def canvas2d-resize ((c CanvasStateV16) (nw i64) (nh i64) (turn-id i64)
                         (canvas-cnt i64) (other-px i64)) -> (res/Result CanvasStateV16 str)
-    (if (or (fx< nw 1) (fx> nw 1024) (fx< nh 1) (fx> nh 1024) (fx> (fx* nw nh) 262144))
-      (res/Err "ERR_LIMIT: canvas resize exceeds cap")
-      (let ((tpx (fx+ other-px (fx* nw nh))))
-        (if (or (fx< canvas-cnt 0) (fx> canvas-cnt 8) (fx< tpx 0) (fx> tpx 2097152)
-                (not (fx= (vs/sec-canvas2d-v16-ok canvas-cnt nw nh tpx 0 0 0 0 16 0 (if (canvasstatev16-tainted c) 1 0)) 1)))
-          (res/Err "ERR_LIMIT: canvas total page pixels exceeded")
-          (res/Ok (make-canvasstatev16 (canvasstatev16-uid c) (fx+ (canvasstatev16-gen c) 1) turn-id
-                    nw nh (u8-vec-make (fxshl (fx* nw nh) 2) 0)
-                    (canvasstatev16-tainted c) (canvasstatev16-doc-origin c)
-                    255 255 16 255 (fx/v16-mat-id) nil 0 0 nil 0 0 0 0 0 nil))))))
+    (cond
+      ((or (fx< nw 1) (fx> nw 1024) (fx< nh 1) (fx> nh 1024) (fx> (fx* nw nh) 262144))
+       (res/Err "ERR_LIMIT: canvas resize exceeds cap"))
+      ((or (fx< other-px 0) (fx> other-px 2097152))
+       (res/Err "ERR_LIMIT: canvas total page pixels exceeded"))
+      (t
+       (let ((tpx (fx+ other-px (fx* nw nh))))
+         (if (or (fx< canvas-cnt 0) (fx> canvas-cnt 8) (fx< tpx 0) (fx> tpx 2097152)
+                 (not (fx= (vs/sec-canvas2d-v16-ok canvas-cnt nw nh tpx 0 0 0 0 16 0 (if (canvasstatev16-tainted c) 1 0)) 1)))
+           (res/Err "ERR_LIMIT: canvas total page pixels exceeded")
+           (res/Ok (make-canvasstatev16 (canvasstatev16-uid c) (fx+ (canvasstatev16-gen c) 1) turn-id
+                     nw nh (u8-vec-make (fxshl (fx* nw nh) 2) 0)
+                     (canvasstatev16-tainted c) (canvasstatev16-doc-origin c)
+                     255 255 16 255 (fx/v16-mat-id) nil 0 0 nil 0 0 0 0 0 nil)))))))
 
   ;; Clear per-turn transient counters/path at end of turn while preserving persistent RGBA, gen, and tainted bit!
   (def canvas2d-end-turn-reset ((c CanvasStateV16)) -> CanvasStateV16

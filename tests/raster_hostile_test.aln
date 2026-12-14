@@ -755,6 +755,24 @@
              ((res/Err m) (equal m "ttf: truncated simple glyph flags"))
              ((res/Ok _) nil))))))))
 
+;; Regression: forged Canvas dimensions and Subpath lengths must not wrap 61-bit fixnums or OOB.
+(def- test-canvas-and-subpath-wrap () -> bool (!io !try)
+  (and
+    (no-raise! "canvas-pixel-at 61-bit y*w<<2 wrap returns transparent black"
+      (lambda () -> bool
+        (let* ((cv (r/make-canvas-u8 1073741824 1073741824 (u8-vec-make 16 0) (r/raster-default-limits)))
+               (c (r/canvas-pixel-at cv 0 268435456)))
+          (and (fx= (r/color-r c) 0) (fx= (r/color-a c) 0)))))
+    (no-raise! "subpaths-to-edges rejects forged subpath-n > buffer length"
+      (lambda () -> bool
+        (is-err? (rp/subpaths-to-edges
+                   (list (rp/make-subpath (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 10 t))
+                   (rp/raster-default-limits)))))
+    (no-raise! "subpaths-to-edges rejects 61-bit edge-count wrap"
+      (lambda () -> bool
+        (let ((sp (rp/make-subpath (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 576460752303423488 t)))
+          (is-err? (rp/subpaths-to-edges (list sp sp) (rp/raster-default-limits))))))))
+
 ;; Default test entry point: crafted hostile cases + adversarial review regressions + 4,000 mutants.
 (def main () -> str (!io !try)
   (let* ((_ (assert! (test-crafted-hostile) "crafted hostile cases"))
@@ -762,6 +780,7 @@
          (_o (assert! (test-overflow-and-finite-regressions) "overflow and finite regressions"))
          (_s (assert! (test-svg-deep-o1-stack) "svg deep O(1)-stack regression"))
          (_t (assert! (test-ttf-flag-prealloc-bomb) "ttf flag prealloc bomb regression"))
+         (_w (assert! (test-canvas-and-subpath-wrap) "canvas and subpath 61-bit wrap regression"))
          (msg (run-fuzz-count 2000)))
     (cat msg " ALL_TESTS_PASSED")))
 
