@@ -251,7 +251,11 @@
 (def- make-dag-geom ((g gio/Geometry) (d i64)) -> gio/Geometry
   (if (fx<= d 0) g (make-dag-geom (gio/GeoCollection 0 (vec g g)) (fx- d 1))))
 
-;; Regression: haversine-distance-r overflow/NaN, sort-ids-by-key bounds, and DAG exponential-expansion guards.
+;; Builds a polygon with one shell and h identical shared triangular holes (low memory for cap tests).
+(def- make-many-holes ((v (!vec f64-vec)) (i i64) (h i64) (hole f64-vec)) -> (vec f64-vec)
+  (if (fx> i h) v (make-many-holes (put v i hole) (fx+ i 1) h hole)))
+
+;; Regression: haversine-distance-r overflow/NaN, sort-ids-by-key bounds, DAG guards, and geo_tri bounds/scale.
 (def- crafted-geo-bounds-and-dag-checks () -> bool
   (let* ((h-same (gd/haversine-distance-r 0.0 0.0 0.0 0.0 1.0e308))
          (h-small (gd/haversine-distance-r 0.0 0.0 0.0 0.001 1.0e308))
@@ -262,7 +266,14 @@
          (s-oob (gg/sort-ids-by-key (i32-vec-from-list (list 999 0)) kx ky))
          (s-one-oob (gg/sort-ids-by-key (i32-vec-from-list (list 5)) kx ky))
          (s-ok (gg/sort-ids-by-key (i32-vec-from-list (list 0 1)) kx ky))
-         (dag (make-dag-geom (gio/GeoPoint 0 (f64-vec-from-list (list 1.0 2.0))) 60)))
+         (dag (make-dag-geom (gio/GeoPoint 0 (f64-vec-from-list (list 1.0 2.0))) 60))
+         ((odd-nan f64-vec) (f64-vec-from-list (list 0.0 0.0 1.0 0.0 0.0 1.0 (f64/ 0.0 0.0))))
+         (tri-hi (gt/triangulate-flat (f64-vec-from-list (list 1.0e200 1.0e200 2.0e200 1.0e200 1.0e200 2.0e200))))
+         (tri-lo (gt/triangulate-flat (f64-vec-from-list (list 0.0 0.0 1.0e-200 0.0 0.0 1.0e-200))))
+         (tri-max (gt/triangulate-flat (f64-vec-from-list (list -1.0e308 -1.0e308 1.0e308 -1.0e308 0.0 1.0e308))))
+         ((shell f64-vec) (f64-vec-from-list (list 0.0 0.0 100.0 0.0 100.0 100.0 0.0 100.0)))
+         ((hole f64-vec) (f64-vec-from-list (list 1.0 1.0 2.0 1.0 1.5 2.0)))
+         (many-holes (make-many-holes (put (vec-make 300001 shell) 0 shell) 1 300000 hole)))
     (and (match h-same ((r/Ok v) (f64= v 0.0)) (_ nil))
       (match h-small ((r/Ok v) (and (gg/finite? v) (f64> v 1.0e303))) (_ nil))
       (err? h-anti)
@@ -275,7 +286,13 @@
       (not (gio/geom-valid? dag))
       (err? (gio/wkb-encode dag))
       (err? (gx/wkt-format dag))
-      (err? (gx/geojson-format dag)))))
+      (err? (gx/geojson-format dag))
+      (err? (gt/triangulate-flat odd-nan))
+      (err? (gt/triangulate-polygon (vec shell odd-nan)))
+      (match tri-hi ((r/Ok v) (fx= (len v) 3)) (_ nil))
+      (match tri-lo ((r/Ok v) (fx= (len v) 3)) (_ nil))
+      (match tri-max ((r/Ok v) (fx= (len v) 3)) (_ nil))
+      (err? (gt/triangulate-polygon many-holes)))))
 
 (def main () -> str (!io !fs-ro)
   (let* ((t0 (sys-time-ns))
