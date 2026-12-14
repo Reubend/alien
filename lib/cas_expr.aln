@@ -13,7 +13,7 @@
   (export max-safe-depth Expr ENum EVar EAdd EMul EPow EFun EBad CasLimits caslimits-max-nodes caslimits-max-depth
           caslimits-max-terms caslimits-max-digits caslimits-max-tokens cas-limits cas-limits-default
           e-num e-int e-var e-zero e-one e-half e-bad bad-p bad-why num-p expr-size expr-depth
-          mk-add mk-add2 mk-mul mk-mul2 mk-pow mk-fun mk-neg mk-sub mk-div expr-cmp expr-eq str-cmp
+          mk-add mk-add2 mk-mul mk-mul2 mk-mul-sorted mk-pow mk-fun mk-neg mk-sub mk-div expr-cmp expr-eq str-cmp
           fun-name-p term-split base-exp free-of subst int-value-p rat-of to-result)
 
   ;; An expression node; compound nodes carry their node count n and depth d.
@@ -564,8 +564,13 @@
       ((EMul fs _n _d) (match (car fs) ((ENum v) v) (_ (q/rat-one))))
       (_ (q/rat-one))))
 
-  ;; Zero-alloc single-pass content scan: short-circuits gcd at 1 and skips lcm for integer denominators.
-  (def- sum-content-scan ((ts (list Expr)) (g int) (l int) (last-s i64)) -> q/Rat
+  ;; Per-sum denominator LCM digit cap so scaling k terms by l never exceeds max-digits total digits.
+  (def- sum-lcm-cap ((lim CasLimits) (ts (list Expr))) -> i64
+    (let* ((k (length ts)) (q (if (fx> k 0) (fx/ (caslimits-max-digits lim) k) (caslimits-max-digits lim))))
+      (if (fx< q 1) 1 q)))
+
+  ;; Zero-alloc single-pass content scan: short-circuits gcd at 1, skips lcm for integer denominators, and stops once lcm exceeds lcap digits.
+  (def- sum-content-scan ((ts (list Expr)) (g int) (l int) (last-s i64) (lcap i64)) -> q/Rat
     (if (null ts)
       (if (and (= g 1) (= l 1) (fx>= last-s 0))
         (q/rat-one)
@@ -573,11 +578,13 @@
       (let* ((c (term-coef (car ts))) (cn (q/rat-num c)) (cd (q/rat-den c))
              (g1 (if (= g 1) 1 (q/igcd g cn)))
              (l1 (if (= cd 1) l (q/ilcm l cd))))
-        (sum-content-scan (cdr ts) g1 l1 (q/rat-sign c)))))
+        (if (and (not (= cd 1)) (q/idigits-over l1 lcap))
+          (q/rat-one)
+          (sum-content-scan (cdr ts) g1 l1 (q/rat-sign c) lcap)))))
 
   ;; (content . primitive part) of a sum (zero-alloc identity fast path when already primitive).
   (def- sum-split ((lim CasLimits) (ts (list Expr))) -> (pair q/Rat Expr)
-    (let ((c (sum-content-scan ts 0 1 1)))
+    (let ((c (sum-content-scan ts 0 1 1 (sum-lcm-cap lim ts))))
       (if (rat-one-m c) (cons c (raw-add lim ts))
         (match (q/rat-inv c)
           ((r/Ok ic) (cons c (finish-add lim (scale-sorted-terms lim ts ic nil))))
@@ -594,9 +601,17 @@
         ((EMul fs _n _d) (flat-factors (cdr xs) (rev-onto fs acc)))
         (_ (flat-factors (cdr xs) (cons (car xs) acc))))))
 
-  ;; The product of the bare constants of xs (integer fast path avoids gcd/lcm).
-  (def- const-product ((xs (list Expr)) (acc q/Rat)) -> q/Rat
-    (if (null xs) acc (const-product (cdr xs) (match (car xs) ((ENum v) (rat-mul-m acc v)) (_ acc)))))
+  ;; True when any bare constant factor in xs is zero (lets mk-mul short-circuit before multiplying huge constants).
+  (def- has-zero-const-p ((xs (list Expr))) -> bool
+    (cond ((null xs) nil)
+          ((match (car xs) ((ENum v) (q/rat-zero-p v)) (_ nil)) t)
+          (t (has-zero-const-p (cdr xs)))))
+
+  ;; The product of the bare constants of xs, stopping early once the running constant exceeds max-digits.
+  (def- const-product ((lim CasLimits) (xs (list Expr)) (acc q/Rat)) -> q/Rat
+    (cond ((null xs) acc)
+          ((big-const-m lim acc) acc)
+          (t (const-product lim (cdr xs) (match (car xs) ((ENum v) (rat-mul-m acc v)) (_ acc))))))
 
   ;; (base . exponent) of a factor.
   (def base-exp ((e Expr)) -> (pair Expr Expr) (cons (pbase e) (pexp e)))
@@ -655,16 +670,24 @@
       (t (let ((b (first-bad xs)))
            (if (not (null b)) b
              (let* ((fs0 (flat-factors xs nil))
-                    (fs (if (and (has-add-p fs0) (fx>= (count-nonnum fs0 0) 2)) (primitive-sums lim fs0 nil) fs0))
-                    (c (const-product fs (q/rat-one))))
-               (cond
-                 ((q/rat-zero-p c) (e-zero))
-                 ((big-const-p lim c) (EBad "cas: limit: constant has too many digits"))
-                 (t
-                  (let* ((ps (powers lim (merge-bases lim (sort-keyed (keyed-factors fs nil)) nil) nil)) (b2 (first-bad ps)))
-                    (cond ((not (null b2)) b2)
-                          ((dirty-p ps) (mk-mul lim (cons (ENum c) (drop-ones ps nil))))
-                          (t (finish-mul lim c ps))))))))))))
+                    (fs (if (and (has-add-p fs0) (fx>= (count-nonnum fs0 0) 2)) (primitive-sums lim fs0 nil) fs0)))
+               (if (has-zero-const-p fs)
+                 (e-zero)
+                 (let ((c (const-product lim fs (q/rat-one))))
+                   (cond
+                     ((q/rat-zero-p c) (e-zero))
+                     ((big-const-p lim c) (EBad "cas: limit: constant has too many digits"))
+                     (t
+                      (let* ((ps (powers lim (merge-bases lim (sort-keyed (keyed-factors fs nil)) nil) nil)) (b2 (first-bad ps)))
+                        (cond ((not (null b2)) b2)
+                              ((dirty-p ps) (mk-mul lim (cons (ENum c) (drop-ones ps nil))))
+                              (t (finish-mul lim c ps))))))))))))))
+
+  ;; Builds a product node directly from an already-canonical sorted non-constant factor list.
+  (def mk-mul-sorted ((lim CasLimits) (fs (list Expr))) -> Expr
+    (cond ((null fs) (e-one))
+          ((null (cdr fs)) (car fs))
+          (t (raw-mul lim fs))))
 
   ;; Assembles coefficient and sorted factors (distributes constant over lone sum in O(|ts|) preserving canonical order!).
   (def- finish-mul ((lim CasLimits) (c q/Rat) (ps (list Expr))) -> Expr
@@ -768,24 +791,62 @@
   ;; Powers
   ;; ---------------------------------------------------------------------------
 
-  ;; The integer k-th root of n >= 0 when exact, else nil (k >= 2, n below 10^4000).
+  ;; Bit length of a positive fixnum.
+  (def- fx-nbits ((n i64) (acc i64)) -> i64
+    (if (fx<= n 0) acc (fx-nbits (fxshr n 1) (fx+ acc 1))))
+
+  ;; Bit length of positive integer n in 56-bit chunks (strictly tail-recursive, O(1) stack).
+  (def- nbits ((n int) (acc i64)) -> i64
+    (if (fixnump n) (fx+ acc (fx-nbits n 0))
+      (nbits (/ n 72057594037927936) (fx+ acc 56))))
+
+  ;; Computes b^k by squaring (k >= 0, strictly tail-recursive).
+  (def- ipow-acc ((b int) (k int) (acc int)) -> int
+    (cond ((<= k 0) acc)
+          ((= (mod k 2) 1)
+           (let ((a1 (* acc b)) (k2 (/ k 2)))
+             (if (= k2 0) a1 (ipow-acc (* b b) k2 a1))))
+          (t (ipow-acc (* b b) (/ k 2) acc))))
+
+  ;; Computes b^k when <= lim (b >= 2, k >= 0), or returns 0 as soon as any intermediate product exceeds lim.
+  (def- ipow-le ((b int) (k int) (lim int) (acc int)) -> int
+    (cond
+      ((<= k 0) acc)
+      ((= (mod k 2) 1)
+       (if (> acc (/ lim b))
+         0
+         (let ((a1 (* acc b))
+               (k2 (/ k 2)))
+           (cond
+             ((= k2 0) a1)
+             ((> b (/ lim b)) 0)
+             (t (ipow-le (* b b) k2 lim a1))))))
+      (t (if (> b (/ lim b)) 0 (ipow-le (* b b) (/ k 2) lim acc)))))
+
+  ;; Refines the bracket lo <= n^(1/k) < hi via up to steps binary-search iterations, then finishes with Newton if needed.
+  (def- root-bisect ((n int) (k int) (lo int) (hi int) (steps i64)) -> int
+    (cond
+      ((>= (+ lo 1) hi) lo)
+      ((fx<= steps 0) (root-newton n k hi))
+      (t (let* ((mid (/ (+ lo hi) 2)) (p (ipow-le mid k n 1)))
+           (cond
+             ((= p n) mid)
+             ((> p 0) (root-bisect n k mid hi (fx- steps 1)))
+             (t (root-bisect n k lo mid (fx- steps 1))))))))
+
+  ;; The integer k-th root of n >= 0 when exact, else nil (k >= 2; O(log bits) steps with zero overshoot allocation).
   (def- iroot ((n int) (k int)) -> (? int)
     (cond ((< n 2) n)
           ((> k 4000) nil)
-          (t (let ((x (root-newton n k (root-start n k))))
-               (if (= (ipow x k) n) x nil)))))
+          (t (let ((bm1 (- (nbits n 0) 1)))
+               (if (< bm1 k) nil
+                 (let* ((lo (ipow-acc 2 (/ bm1 k) 1))
+                        (x (root-bisect n k lo (* lo 2) 32)))
+                   (if (= (ipow-le x k n 1) n) x nil)))))))
 
-  ;; n^k by squaring (k >= 0).
-  (def- ipow ((n int) (k int)) -> int
-    (cond ((= k 0) 1) (t (let* ((h (ipow n (/ k 2))) (sq (* h h))) (if (= (mod k 2) 1) (* sq n) sq)))))
-
-  ;; An upper bound 10^ceil(digits / k) for the k-th root of n.
-  (def- root-start ((n int) (k int)) -> int
-    (let ((dg (q/rat-digits n))) (q/ipow10 (/ (+ dg (- k 1)) k))))
-
-  ;; Newton's iteration for floor(n^(1/k)) from an upper bound x.
+  ;; Newton's iteration for floor(n^(1/k)) from a tight upper bound x (quadratic convergence after bisection).
   (def- root-newton ((n int) (k int) (x int)) -> int
-    (let ((y (/ (+ (* (- k 1) x) (/ n (ipow x (- k 1)))) k)))
+    (let ((y (/ (+ (* (- k 1) x) (/ n (ipow-acc x (- k 1) 1))) k)))
       (if (>= y x) x (root-newton n k y))))
 
   ;; The exact power of a rational base and exponent, or nil when it is irrational.
@@ -828,14 +889,17 @@
       ((EPow b2 x2 _n _d) (mk-pow lim b2 (mk-mul2 lim x2 x)))
       ((EMul fs _n _d) (mk-mul lim (map-pow lim fs x nil)))
       ((EAdd ts _n _d)
-       (let ((c (sum-content-scan ts 0 1 1)))
+       (let ((c (sum-content-scan ts 0 1 1 (sum-lcm-cap lim ts))))
          (if (rat-one-m c)
            (raw-pow lim b x)
-           (match (q/rat-inv c)
-             ((r/Ok ic)
-              (let ((prim (finish-add lim (scale-sorted-terms lim ts ic nil))))
-                (mk-mul2 lim (mk-pow lim (ENum c) x) (mk-pow lim prim x))))
-             ((r/Err _e) (raw-pow lim b x))))))
+           (let ((cp (mk-pow lim (ENum c) x)))
+             (if (and (bad-m cp) (not (= (q/rat-den c) 1)))
+               (raw-pow lim b x)
+               (match (q/rat-inv c)
+                 ((r/Ok ic)
+                  (let ((prim (finish-add lim (scale-sorted-terms lim ts ic nil))))
+                    (mk-mul2 lim cp (mk-pow lim prim x))))
+                 ((r/Err _e) (raw-pow lim b x))))))))
       (_ (raw-pow lim b x))))
 
   ;; Each factor raised to x.
