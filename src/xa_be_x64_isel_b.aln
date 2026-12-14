@@ -422,61 +422,6 @@
 (def xa-be-x64-load-op-xmm-typed (op ety xreg loc-map vmap fr data-map st)
   (xa-be-x64-load-op-xmm-pooled op ety xreg loc-map vmap fr data-map st))
 
-;; Encode AVX2 `vpcmpgtb ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 64 ModRM`) padded with a 3-byte NOP
-;; (`0F 1F 00`) as a positive 56-bit fixnum for opcode 46 (`quad-data`).
-(def- xa-be-x64-vpcmpgtb-q64 (dst src1 src2)
-  (let* ((rb (if (fx>= dst 8) 0 1))
-         (bb (if (fx>= src2 8) 0 1))
-         (b1 (fxor (fxshl rb 7) (fxor 64 (fxor (fxshl bb 5) 1))))
-         (b2 (fxor (fxshl (fx- 15 src1) 3) 5))
-         (modrm (fxor 192 (fxor (fxshl (fxand dst 7) 3) (fxand src2 7))))
-         (lo (fxor 196 (fxor (fxshl b1 8) (fxor (fxshl b2 16) (fxshl 100 24)))))
-         (hi (fxor modrm 2035456)))
-    (fxor lo (fxshl hi 32))))
-
-;; Encode AVX2 `vpcmpgtd ymm_dst, ymm_src1, ymm_src2` (3-byte VEX `C4 b1 b2 66 ModRM` + 3-byte NOP `0F 1F 00`).
-(def- xa-be-x64-vpcmpgtd-q64 (dst src1 src2)
-  (let* ((rb (if (fx>= dst 8) 0 1))
-         (bb (if (fx>= src2 8) 0 1))
-         (b1 (fxor (fxshl rb 7) (fxor 64 (fxor (fxshl bb 5) 1))))
-         (b2 (fxor (fxshl (fx- 15 src1) 3) 5))
-         (modrm (fxor 192 (fxor (fxshl (fxand dst 7) 3) (fxand src2 7))))
-         (lo (fxor 196 (fxor (fxshl b1 8) (fxor (fxshl b2 16) (fxshl 102 24)))))
-         (hi (fxor modrm 2035456)))
-    (fxor lo (fxshl hi 32))))
-
-;; Encode AVX `vmovmskps r32, ymm_src` (3-byte VEX `C4 b1 7C 50 ModRM` + 3-byte NOP `0F 1F 00`).
-(def- xa-be-x64-vmovmskps-q64 (dg sx)
-  (let* ((rb (if (fx>= dg 8) 0 1))
-         (bb (if (fx>= sx 8) 0 1))
-         (b1 (fxor (fxshl rb 7) (fxor 64 (fxor (fxshl bb 5) 1))))
-         (modrm (fxor 192 (fxor (fxshl (fxand dg 7) 3) (fxand sx 7))))
-         (lo (fxor 196 (fxor (fxshl b1 8) (fxor (fxshl 124 16) (fxshl 80 24)))))
-         (hi (fxor modrm 2035456)))
-    (fxor lo (fxshl hi 32))))
-
-;; Encode AVX `vmovmskpd r32, ymm_src` (3-byte VEX `C4 b1 7D 50 ModRM` + 3-byte NOP `0F 1F 00`).
-(def- xa-be-x64-vmovmskpd-q64 (dg sx)
-  (let* ((rb (if (fx>= dg 8) 0 1))
-         (bb (if (fx>= sx 8) 0 1))
-         (b1 (fxor (fxshl rb 7) (fxor 64 (fxor (fxshl bb 5) 1))))
-         (modrm (fxor 192 (fxor (fxshl (fxand dg 7) 3) (fxand sx 7))))
-         (lo (fxor 196 (fxor (fxshl b1 8) (fxor (fxshl 125 16) (fxshl 80 24)))))
-         (hi (fxor modrm 2035456)))
-    (fxor lo (fxshl hi 32))))
-
-;; Encode AVX `vcmppd ymm_dst, ymm_src1, ymm_src2, imm` prefixed with canonical 2-byte NOP `66 90`
-;; with `imm` in `{0 (EQ_OQ), 1 (LT_OS)}` (< 8, so the 8-byte word fits strictly inside a positive 57-bit fixnum).
-(def- xa-be-x64-vcmppd-q64 (dst src1 src2 imm)
-  (let* ((rb (if (fx>= dst 8) 0 1))
-         (bb (if (fx>= src2 8) 0 1))
-         (b1 (fxor (fxshl rb 7) (fxor 64 (fxor (fxshl bb 5) 1))))
-         (b2 (fxor (fxshl (fx- 15 src1) 3) 5))
-         (modrm (fxor 192 (fxor (fxshl (fxand dst 7) 3) (fxand src2 7))))
-         (lo (fxor 102 (fxor (fxshl 144 8) (fxor (fxshl 196 16) (fxshl b1 24)))))
-         (hi (fxor b2 (fxor (fxshl 194 8) (fxor (fxshl modrm 16) (fxshl imm 24))))))
-    (fxor lo (fxshl hi 32))))
-
 ;; Float/SIMD binary op helper on XMM (dst = op-a op op-b; preserves operand order for NaN payload parity;
 ;; `f32-cvt-p` promotes f32->f64->op->f32; `simd16-p` uses 128b save/restore).
 (def xa-be-x64-emit-xmm-binop-ex (xx-op dst-xloc op-a op-b loc-map vmap fr data-map st ety f32-cvt-p simd16-p)
@@ -1787,7 +1732,7 @@
         (cond ((equal ety "f64") 109) ((equal ety "f32") 124) ((equal ety "i32") 130) (t nil)))
        ((equal opstr "v.div") (if (equal ety "f64") 213 nil))
        ((equal opstr "v.cmpeq") (cond ((equal ety "i8") 131) ((equal ety "f64") 'vcmpeqpd) (t nil)))
-       ((equal opstr "v.cmpgt") (cond ((equal ety "i8") 'vpcmpgtb) ((equal ety "i32") 'vpcmpgtd) ((equal ety "f64") 'vcmpgtpd) (t nil)))
+       ((equal opstr "v.cmpgt") (cond ((equal ety "i8") 268) ((equal ety "i32") 269) ((equal ety "f64") 'vcmpgtpd) (t nil)))
        ((equal opstr "v.or") 174)
        ((equal opstr "v.xor") (if (xa-be-x64-v-float-p ety) nil 113))
        (t nil)))
@@ -1818,11 +1763,9 @@
       ((null opc) nil)
       ((fx= tb 32)
        (cond
-         ((eq opc 'vpcmpgtb) (xa-be-x64-emit (list 46 (xa-be-x64-vpcmpgtb-q64 dx ax bx)) st))
-         ((eq opc 'vpcmpgtd) (xa-be-x64-emit (list 46 (xa-be-x64-vpcmpgtd-q64 dx ax bx)) st))
-         ((eq opc 'vcmpeqpd) (xa-be-x64-emit (list 46 (xa-be-x64-vcmppd-q64 dx ax bx 0)) st))
-         ;; Ordered a > b emitted as swapped vcmpltpd dx, bx, ax (imm=1 LT_OS, keeps byte 7 < 8).
-         ((eq opc 'vcmpgtpd) (xa-be-x64-emit (list 46 (xa-be-x64-vcmppd-q64 dx bx ax 1)) st))
+         ((eq opc 'vcmpeqpd) (xa-be-x64-emit (list 270 dx ax bx 0) st))
+         ;; Ordered a > b emitted as swapped vcmpltpd dx, bx, ax (imm=1 LT_OS).
+         ((eq opc 'vcmpgtpd) (xa-be-x64-emit (list 270 dx bx ax 1) st))
          (t (xa-be-x64-emit (list opc dx ax bx) st))))
       ((fx= dx ax) (xa-be-x64-emit (list opc dx bx) st))
       ((not (fx= dx bx)) (->> st (xa-be-x64-emit (list 152 dx ax)) (xa-be-x64-emit (list opc dx bx))))
@@ -1963,20 +1906,12 @@
               (opc (cond
                      ((and (equal ety "i8") (fx= tb 32)) 132)
                      ((and (equal ety "i8") (fx= tb 16)) 84)
-                     ((and (equal ety "i32") (fx= tb 32)) 'vmovmskps)
-                     ((and (equal ety "f64") (fx= tb 32)) 'vmovmskpd)
+                     ((and (equal ety "i32") (fx= tb 32)) 271)
+                     ((and (equal ety "f64") (fx= tb 32)) 272)
                      (t nil)))
               (dg (xa-be-x64-op-gpr-id d0-xloc)))
          (cond
            ((or (null opc) (fx< sx 0)) nil)
-           ((eq opc 'vmovmskps)
-            (if (fx>= dg 0)
-              (xa-be-x64-emit (list 46 (xa-be-x64-vmovmskps-q64 dg sx)) st)
-              (->> st (xa-be-x64-emit (list 46 (xa-be-x64-vmovmskps-q64 11 sx))) (xa-be-x64-store-gpr d0-xloc 11))))
-           ((eq opc 'vmovmskpd)
-            (if (fx>= dg 0)
-              (xa-be-x64-emit (list 46 (xa-be-x64-vmovmskpd-q64 dg sx)) st)
-              (->> st (xa-be-x64-emit (list 46 (xa-be-x64-vmovmskpd-q64 11 sx))) (xa-be-x64-store-gpr d0-xloc 11))))
            ((fx>= dg 0) (xa-be-x64-emit (list opc dg sx) st))
            (t (->> st (xa-be-x64-emit (list opc 11 sx)) (xa-be-x64-store-gpr d0-xloc 11))))))
       ((equal opstr "v.widen")

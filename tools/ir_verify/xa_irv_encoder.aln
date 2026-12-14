@@ -358,6 +358,12 @@
       (xav-gen-cross 262 (list r r '(0 1 2 3 8 9 10 11)))
       (xav-gen-cross 264 rrr)
       (xav-gen-cross 265 (list r r '(0 1 7 31 63 128 255)))
+      ;; First-class 256-bit AVX/AVX2 compare & movemask opcodes 268..272 across low/high GPR+YMM regs & predicates
+      (xav-gen-cross 268 rrr)
+      (xav-gen-cross 269 rrr)
+      (xav-gen-cross 270 (list r r r '(0 1 2 14 17 30 31)))
+      (xav-gen-cross 271 (list '(0 4 5 7 8 12 13 15) r))
+      (xav-gen-cross 272 (list '(0 4 5 7 8 12 13 15) r))
       (append '((227) (228) (229) (230) (231) (232) (233) (234) (237) (243) (244))))))
 
 ;; Build exhaustive executable IR covering all 172 executable opcodes in 0..179 (excluding data pseudos 46..50 and
@@ -863,19 +869,21 @@
             (values t "fpx_bytes=OK")
             (values nil "numeric SIMD x86 fixture: text bytes differ")))))))
 
-;; Pin every 256-bit AVX2 integer & VEX.128 vmovq opcode 249..260 against exact VEX bytes.
+;; Pin every 256-bit AVX/AVX2 integer/compare/movemask & VEX.128 vmovq opcode 249..260, 268..272 against exact VEX bytes.
 (def- xav-check-avx2-int-encoding ((comp str) (td str)) -> (values bool str) (!fs !exec)
   (let* ((path (xav-path-join td "enc_avx2_int.elf"))
          (args (cat "(((0 \"_start\") (249 15 8 12) (250 0 15 8) (251 8 15 0) (252 15 0 8) "
                     "(253 15 8 30) (254 0 15 32) (255 8 15 177) (256 15 8) "
-                    "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) (21)) ((46 1)) 0)"))
+                    "(257 15 8 7 1) (258 8 15 1) (259 15 8) (260 8 15) "
+                    "(268 15 8 12) (269 0 15 8) (270 10 4 10 1) (271 13 10) (272 13 10) (21)) ((46 1)) 0)"))
          (hex (cat "c4413dfbfcc4c105dbc0c46105f4c0c4417d6cf8c4c10573d01ec4c17d73f720"
-                   "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8c3")))
+                   "c4417d70c7b1c4427d59f8c4633d38ff01c4437d39f801c441f96ef8c441f97ef8"
+                   "c4413d64fcc4c10566c0c4415dc2d201c4417c50eac4417d50eac3")))
     (bind (ok msg) (xav-run-cmd (list comp "--call" "xa-emit-elf-packed" "--args" args "--out-elf" path)
                       "AVX2 integer x86 encoder fixture")
       (if (null ok) (values nil msg)
         (let ((raw (read-file path)))
-          (if (and (fx>= (len raw) 258) (xav-enc-hex-at-p raw 192 hex 0))
+          (if (and (fx>= (len raw) 284) (xav-enc-hex-at-p raw 192 hex 0))
             (values t "avx2_int_bytes=OK")
             (values nil "AVX2 integer x86 fixture: text bytes differ")))))))
 

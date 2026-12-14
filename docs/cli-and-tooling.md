@@ -96,7 +96,7 @@ If you already have a native `build/alien-compiler` (or set `BOOTSTRAP_BIN=/path
 - **`make examples`:** Compiles and runs the six core showcase programs in [`examples/`](../examples/) (auto-generates `ALIEN_NODE_COOKIE` for TCP examples). The ML showcases under [`examples/ml/`](../examples/ml/) and mobile demos under [`examples/touch/`](../examples/touch/) run separately.
 - **`make bench`:** Runs the 7-language head-to-head Mini-Alien benchmark suite ([`./bench/run_bench.aln`](../bench/run_bench.aln): Alien `-O1`/`-O2` vs C, Rust, Go, Node.js, Erlang, and Python) and automatically updates benchmark charts and tables (`update-bench-docs`).
 - **`make verify`:**
-  - Runs Workload 5 Lean 4.36.0 extraction, core suite proofs, and live compiler gates (AIR x86-64 `-O1`/`-O2` encoding proofs, optimizer certificates, `seccomp-bpf` bytecode parity, x86-64 encoder over opcodes `0..267`).
+  - Runs Workload 5 Lean 4.36.0 extraction, core suite proofs, and live compiler gates (AIR x86-64 `-O1`/`-O2` encoding proofs, optimizer certificates, `seccomp-bpf` bytecode parity, x86-64 encoder over opcodes `0..272`).
   - Runs all subsystem Make prerequisites before [`./bench/verify/run_verify.aln`](../bench/verify/run_verify.aln): `verify-acr`, `verify-ml`, `verify-crypto`, `verify-mvc`, `verify-domains` (`verify-web-core`, `verify-wave6`, `verify-wave7`, `verify-wave75`, `verify-wave8`, `verify-db`, `verify-db-mobile`, `verify-media`, `verify-dw`, `verify-browser`, `verify-touch`, `verify-contracts` in parallel), `verify-os`, `verify-os-extract`, `verify-os-unified-extract`, `verify-alien-s-extract`, `verify-os-capstone`, `verify-alienfs`, `verify-aliennet`, `verify-alienboot`, `verify-alienhal`, `verify-interlock`, `verify-os-ui`, `verify-audio-rt`, `verify-game`, `verify-ml-mobile`, `verify-os-whole-access`, and `verify-alienvault`.
   - Updates benchmark charts and docs (`update-bench-docs`, skipped when `UPDATE_BENCH_DOCS=0`). **Needs only `lean` (zero `python3`); fails closed (exit 1) if `lean` is missing.**
 - **`make verify-acr` / `verify-ml` / `verify-crypto-lean` / `verify-crypto` / `verify-mvc` / `verify-wave6`:**
@@ -299,7 +299,7 @@ Everything outside the core and the two exceptions above is optional and enables
   - **Behavior when missing:** AArch64 runs `[SKIP]`; cross-compilation still works
 - **`objdump`:**
   - **What it enables when present:** Zero-`(bad)`-opcode disassembly checks, encoder cross-check in `alien-ir-verify`
-  - **Behavior when missing:** `[SKIP]` (the `0..267` opcode size check still runs)
+  - **Behavior when missing:** `[SKIP]` (the `0..272` opcode size check still runs)
 - **`ldd`:**
   - **What it enables when present:** Static-binary (zero `libc`) assertions
   - **Behavior when missing:** `[SKIP]`
