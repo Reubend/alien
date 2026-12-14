@@ -148,8 +148,17 @@
       dst
       (copy-i64-vec src (i64-vec-set dst i (i64-vec-ref src i)) (+ i 1) n)))
 
+  ;; Bounded valid item count of vl consistent with both heights and 1-indexed Fenwick bit vectors.
+  (def- vl-safe-count ((vl VarList)) -> i64
+    (let* ((n0 (varlist-count vl))
+           (hl (i64-vec-len (varlist-heights vl)))
+           (bl (fx- (i64-vec-len (varlist-bit vl)) 1))
+           (n1 (if (fx< n0 hl) n0 hl))
+           (n2 (if (fx< n1 bl) n1 bl)))
+      (if (fx< n2 0) 0 n2)))
+
   (def varlist-set-height ((vl VarList) (idx i64) (new-h-q4 i64)) -> VarList
-    (let ((n (varlist-count vl)))
+    (let ((n (vl-safe-count vl)))
       (if (or (< idx 0) (>= idx n))
         vl
         (let* ((clamped (varlist-clamp-height new-h-q4))
@@ -169,17 +178,16 @@
       (vl-prefix-loop bit (- i (lowbit i)) (+ acc (i64-vec-ref bit i)))))
 
   (def varlist-prefix ((vl VarList) (k i64)) -> i64
-    (let ((n (varlist-count vl)))
+    (let ((n (vl-safe-count vl)))
       (if (or (<= n 0) (<= k 0))
         0
         (vl-prefix-loop (varlist-bit vl) (min2 k n) 0))))
 
   (def varlist-total-height ((vl VarList)) -> i64
-    (varlist-prefix vl (varlist-count vl)))
+    (varlist-prefix vl (vl-safe-count vl)))
 
   (def- highest-pow2 ((step i64) (n i64)) -> i64
-    (let ((nxt (* step 2)))
-      (if (<= nxt n) (highest-pow2 nxt n) step)))
+    (if (fx<= step (fxshr n 1)) (highest-pow2 (fxshl step 1) n) step))
 
   (def- vl-find-loop ((bit i64-vec) (n i64) (y-q4 i64) (step i64) (pos i64) (acc i64)) -> i64
     (if (<= step 0)
@@ -190,7 +198,7 @@
           (vl-find-loop bit n y-q4 (/ step 2) pos acc)))))
 
   (def varlist-find-offset ((vl VarList) (y-q4 i64)) -> i64
-    (let ((n (varlist-count vl)))
+    (let ((n (vl-safe-count vl)))
       (if (or (<= n 0) (<= y-q4 0))
         0
         (vl-find-loop (varlist-bit vl) n y-q4 (highest-pow2 1 n) 0 0))))
@@ -200,7 +208,7 @@
   (def varlist-window ((vl VarList) (scroll-y-q4 i64) (viewport-h-q4 i64) (overscan i64)) -> VarListWindow
     (let* ((ov (p/am-clamp-i64 overscan 0 (p/AM-LAZY-OVERSCAN-MAX)))
            (vp (max2 0 viewport-h-q4))
-           (n (varlist-count vl))
+           (n (vl-safe-count vl))
            (total (varlist-total-height vl))
            (max-scroll (max2 0 (- total vp)))
            (clamped-scroll (p/am-clamp-i64 scroll-y-q4 0 max-scroll)))

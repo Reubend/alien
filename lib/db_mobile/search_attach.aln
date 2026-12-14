@@ -28,7 +28,7 @@
     search-seg-view-tid search-seg-view-def-version search-seg-view-seg-id search-seg-view-nfields
     search-seg-view-doc-count search-seg-view-term-count search-seg-view-block-count
     search-seg-view-pref12-count search-seg-view-rank-has-col search-seg-view-rank-desc
-    search-seg-view-doc-raw search-seg-view-doc-pk search-seg-view-find-pk
+    search-seg-view-doc-raw search-seg-view-doc-pk search-seg-view-find-pk search-seg-view-bounds-ok-p
     search-seg-view-find-term search-seg-view-find-term-inplace search-seg-view-term-at
     search-seg-view-prefix-range search-seg-view-posting-tfs search-seg-view-posting-ords
     search-seg-view-pref12-postings search-seg-view-pref12-top200
@@ -748,9 +748,33 @@
       out
       (read-norms-vec raw off (fx+ i 1) nf (vec-set out i (ext-bytes-u8-at raw (fx+ off i))))))
 
+  ;; O(1) structural bounds check over v's header fields and section offsets against raw ext-bytes length.
+  (def search-seg-view-bounds-ok-p ((v SearchSegView)) -> bool
+    (let* ((n (ext-bytes-len (searchsegview-raw v)))
+           (nf (searchsegview-nfields v)) (nd (searchsegview-doc-count v))
+           (nt (searchsegview-term-count v)) (nb (searchsegview-block-count v))
+           (np12 (searchsegview-pref12-count v))
+           (o-doc (searchsegview-doc-table-off v)) (o-tb (searchsegview-term-blocks-off v))
+           (o-bi (searchsegview-block-index-off v)) (o-po (searchsegview-postings-off v))
+           (o-pi (searchsegview-pref12-index-off v)) (o-pd (searchsegview-pref12-data-off v))
+           (body-end (fx- n 4)))
+      (and (fx>= n (ADMF-MIN-BYTES)) (fx<= n (ADMF-MAX-BYTES))
+           (fx>= nf 1) (fx<= nf (MAX-FIELDS))
+           (fx>= nd 1) (fx<= nd (ADMF-MAX-DOCS))
+           (fx>= nt 0) (fx<= nt (ADMF-MAX-TERMS))
+           (fx>= nb 0) (fx<= nb (ADMF-MAX-TERMS))
+           (fx>= np12 0) (fx<= np12 (ADMF-MAX-PREF12))
+           (fx= o-doc (ADMF-HEADER-BYTES))
+           (fx= o-tb (fx+ o-doc (fx* nd (doc-stride nf))))
+           (fx>= o-bi o-tb) (fx<= o-bi body-end)
+           (fx= o-po (fx+ o-bi (fx* nb (ADMF-BLOCK-IDX-STRIDE))))
+           (fx>= o-pi o-po) (fx<= o-pi body-end)
+           (fx= o-pd (fx+ o-pi (fx* np12 (ADMF-PREF12-IDX-STRIDE))))
+           (fx<= o-pd body-end))))
+
   ;; O(1) direct random-access decode of ViewDoc at ordinal ord in v (returns nil if out of range).
   (def search-seg-view-doc-raw ((v SearchSegView) (ord i64)) -> (? ViewDoc)
-    (if (or (fx< ord 0) (fx>= ord (searchsegview-doc-count v)))
+    (if (or (not (search-seg-view-bounds-ok-p v)) (fx< ord 0) (fx>= ord (searchsegview-doc-count v)))
       nil
       (let* ((raw (searchsegview-raw v))
              (nf (searchsegview-nfields v))
@@ -764,7 +788,7 @@
 
   ;; O(1) zero-alloc PK lookup at ordinal ord in v (returns 0 if out of range).
   (def search-seg-view-doc-pk ((v SearchSegView) (ord i64)) -> i64
-    (if (or (fx< ord 0) (fx>= ord (searchsegview-doc-count v)))
+    (if (or (not (search-seg-view-bounds-ok-p v)) (fx< ord 0) (fx>= ord (searchsegview-doc-count v)))
       0
       (let* ((raw (searchsegview-raw v))
              (off (fx+ (searchsegview-doc-table-off v) (fx* ord (doc-stride (searchsegview-nfields v))))))
@@ -785,12 +809,14 @@
 
   ;; Reverse primary-key lookup in v: O(log N) in-place binary search returning doc ordinal or -1.
   (def search-seg-view-find-pk ((v SearchSegView) (pk i64)) -> i64
-    (view-find-pk-loop (searchsegview-raw v) (searchsegview-doc-table-off v)
-                       (doc-stride (searchsegview-nfields v)) pk 0 (searchsegview-doc-count v)))
+    (if (not (search-seg-view-bounds-ok-p v))
+      -1
+      (view-find-pk-loop (searchsegview-raw v) (searchsegview-doc-table-off v)
+                         (doc-stride (searchsegview-nfields v)) pk 0 (searchsegview-doc-count v))))
 
   ;; Validate block b's index entry and return (ok? first-term-start len0) in O(1) (Lean P5 bounds safety).
   (def- blk-first-span ((v SearchSegView) (b i64)) -> (values bool i64 i64)
-    (if (or (fx< b 0) (fx>= b (searchsegview-block-count v)))
+    (if (or (not (search-seg-view-bounds-ok-p v)) (fx< b 0) (fx>= b (searchsegview-block-count v)))
       (values nil 0 0)
       (let* ((raw (searchsegview-raw v))
              (tb-base (searchsegview-term-blocks-off v)) (bi-base (searchsegview-block-index-off v))
@@ -806,7 +832,7 @@
 
   ;; Validate block b's index entry and return (ok? blk-pos ecnt) in O(1) (Lean P5 bounds safety).
   (def- blk-scan-span ((v SearchSegView) (b i64)) -> (values bool i64 i64)
-    (if (or (fx< b 0) (fx>= b (searchsegview-block-count v)))
+    (if (or (not (search-seg-view-bounds-ok-p v)) (fx< b 0) (fx>= b (searchsegview-block-count v)))
       (values nil 0 0)
       (let* ((raw (searchsegview-raw v))
              (tb-base (searchsegview-term-blocks-off v)) (bi-base (searchsegview-block-index-off v))
@@ -1024,7 +1050,8 @@
   (def- terminfo-bounds-ok-p ((v SearchSegView) (ti TermInfo)) -> bool
     (let* ((df (terminfo-df ti)) (poff (terminfo-post-off ti)) (plen (terminfo-post-len ti))
            (po-base (searchsegview-postings-off v)) (po-end (searchsegview-pref12-index-off v)))
-      (and (fx= (terminfo-owner-crc ti) (searchsegview-crc v))
+      (and (search-seg-view-bounds-ok-p v)
+           (fx= (terminfo-owner-crc ti) (searchsegview-crc v))
            (eq (terminfo-owner-raw ti) (searchsegview-raw v))
            (fx>= df 1) (fx<= df (searchsegview-doc-count v))
            (fx>= poff 0) (fx>= plen 1) (fx<= poff (fx- po-end po-base))
@@ -1135,37 +1162,41 @@
 
   ;; O(log P) lookup of ascending ordinals for 1- or 2-cp prefix pref in v (nil if absent or out-of-bounds).
   (def search-seg-view-pref12-postings ((v SearchSegView) (pref str)) -> (? (list i64))
-    (let* ((raw (searchsegview-raw v))
-           (base (searchsegview-pref12-index-off v))
-           (idx (find-pref12-idx raw base pref 0 (searchsegview-pref12-count v))))
-      (if (fx< idx 0)
-        nil
-        (let* ((ioff (fx+ base (fx* idx (ADMF-PREF12-IDX-STRIDE))))
-               (poff (ext-bytes-u32-at raw (fx+ ioff 12)))
-               (pcnt (ext-bytes-u32-at raw (fx+ ioff 16)))
-               (nd (searchsegview-doc-count v))
-               (start (fx+ (searchsegview-pref12-data-off v) poff))
-               (end (fx- (ext-bytes-len raw) 4)))
-          (if (or (fx< poff 0) (fx> start end) (fx< pcnt 1) (fx> pcnt nd))
-            nil
-            (read-delta-ords raw start end 0 pcnt nd nil 0 nil))))))
+    (if (not (search-seg-view-bounds-ok-p v))
+      nil
+      (let* ((raw (searchsegview-raw v))
+             (base (searchsegview-pref12-index-off v))
+             (idx (find-pref12-idx raw base pref 0 (searchsegview-pref12-count v))))
+        (if (fx< idx 0)
+          nil
+          (let* ((ioff (fx+ base (fx* idx (ADMF-PREF12-IDX-STRIDE))))
+                 (poff (ext-bytes-u32-at raw (fx+ ioff 12)))
+                 (pcnt (ext-bytes-u32-at raw (fx+ ioff 16)))
+                 (nd (searchsegview-doc-count v))
+                 (start (fx+ (searchsegview-pref12-data-off v) poff))
+                 (end (fx- (ext-bytes-len raw) 4)))
+            (if (or (fx< poff 0) (fx> start end) (fx< pcnt 1) (fx> pcnt nd))
+              nil
+              (read-delta-ords raw start end 0 pcnt nd nil 0 nil)))))))
 
   ;; O(log P) lookup of top-200 static-rank ordinals for 1- or 2-cp prefix pref in v (nil if absent or OOB).
   (def search-seg-view-pref12-top200 ((v SearchSegView) (pref str)) -> (? (list i64))
-    (let* ((raw (searchsegview-raw v))
-           (base (searchsegview-pref12-index-off v))
-           (idx (find-pref12-idx raw base pref 0 (searchsegview-pref12-count v))))
-      (if (fx< idx 0)
-        nil
-        (let* ((ioff (fx+ base (fx* idx (ADMF-PREF12-IDX-STRIDE))))
-               (toff (ext-bytes-u32-at raw (fx+ ioff 20)))
-               (tcnt (ext-bytes-u32-at raw (fx+ ioff 24)))
-               (nd (searchsegview-doc-count v))
-               (start (fx+ (searchsegview-pref12-data-off v) toff))
-               (end (fx- (ext-bytes-len raw) 4)))
-          (if (or (fx< toff 0) (fx> start end) (fx< tcnt 1) (fx> tcnt nd))
-            nil
-            (read-raw-ords raw start end 0 tcnt nd nil))))))
+    (if (not (search-seg-view-bounds-ok-p v))
+      nil
+      (let* ((raw (searchsegview-raw v))
+             (base (searchsegview-pref12-index-off v))
+             (idx (find-pref12-idx raw base pref 0 (searchsegview-pref12-count v))))
+        (if (fx< idx 0)
+          nil
+          (let* ((ioff (fx+ base (fx* idx (ADMF-PREF12-IDX-STRIDE))))
+                 (toff (ext-bytes-u32-at raw (fx+ ioff 20)))
+                 (tcnt (ext-bytes-u32-at raw (fx+ ioff 24)))
+                 (nd (searchsegview-doc-count v))
+                 (start (fx+ (searchsegview-pref12-data-off v) toff))
+                 (end (fx- (ext-bytes-len raw) 4)))
+            (if (or (fx< toff 0) (fx> start end) (fx< tcnt 1) (fx> tcnt nd))
+              nil
+              (read-raw-ords raw start end 0 tcnt nd nil)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; ADMD v1 Decode, Attach, and R15-1 Zero-Allocation Completeness Check
@@ -1233,14 +1264,14 @@
   (def search-del-decode ((raw str)) -> (res/Result SearchDelRec SearchSegErr)
     (search-del-decode-ext (ext-bytes-from-str raw)))
 
-  ;; O(1) bit check whether document ordinal ord is deleted in dr.
+  ;; O(1) bit check whether document ordinal ord is deleted in dr (bounds-safe on forged bitmap).
   (def search-del-is-deleted-p ((dr SearchDelRec) (ord i64)) -> bool
-    (if (or (fx< ord 0) (fx>= ord (searchdelrec-doc-count dr)))
-      nil
-      (let* ((bm (searchdelrec-bitmap dr))
-             (b (char-code-at bm (fxshr ord 3)))
-             (bit (fxshl 1 (fxand ord 7))))
-        (not (fx= (fxand b bit) 0)))))
+    (let ((bi (fxshr ord 3)) (bm (searchdelrec-bitmap dr)))
+      (if (or (fx< ord 0) (fx>= ord (searchdelrec-doc-count dr)) (fx>= bi (len bm)))
+        nil
+        (let ((b (char-code-at bm bi))
+              (bit (fxshl 1 (fxand ord 7))))
+          (not (fx= (fxand b bit) 0))))))
 
   ;; Stream-count exact deleted ordinals in raw[pos..end) against bitmap dr (zero alloc; 100% tail-recursive).
   (def- count-del-in-raw-postings ((raw ext-bytes) (pos i64) (end i64) (i i64) (df i64) (nf i64)

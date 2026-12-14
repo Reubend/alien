@@ -794,6 +794,10 @@
             (cons (ble-hci-fence-handle st2) (res/Err "ERR_STALE: att_db_out_of_sync_fenced"))
             (cons st2 (res/Ok sdu)))))))
 
+  ;; Sum exact byte lengths of a chunk list so forged cur-len/expected-len never OOM or OOB.
+  (def- sum-reasm-chunks ((xs (list str)) (acc i64)) -> i64
+    (if (null xs) acc (sum-reasm-chunks (cdr xs) (fx+ acc (len (car xs))))))
+
   ;; Handle a PB = 0b01 continuation fragment against an active L2CAP reassembly buffer, fencing on error.
   (def- intake-cont-frag ((st BleHciState) (frag str))
       -> (pair BleHciState (res/Result (? BleSduOut) str))
@@ -805,10 +809,14 @@
         ((fx= (len frag) 0)
          (cons (ensure-fenced st) (res/Err "ERR_NET_PROTO: empty_continuation_fenced")))
         (t
-         (let* ((new-len (fx+ (blereasmbuf-cur-len r) (len frag)))
-                (exp-len (blereasmbuf-expected-len r))
-                (cid (blereasmbuf-cid r)))
+         (let* ((exp-len (blereasmbuf-expected-len r))
+                (cid (blereasmbuf-cid r))
+                (max-len (cid-max-sdu-len cid))
+                (cur-len (blereasmbuf-cur-len r))
+                (new-len (fx+ cur-len (len frag))))
            (cond
+             ((or (fx<= max-len 0) (fx<= exp-len 0) (fx> exp-len max-len) (fx< cur-len 0))
+              (cons (ensure-fenced st) (res/Err "ERR_NET_PROTO: invalid_reasm_state_fenced")))
              ((fx> new-len exp-len)
               (cons (ensure-fenced st) (res/Err "ERR_NET_PROTO: sdu_len_overflow_fenced")))
              ((fx< new-len exp-len)
@@ -820,15 +828,18 @@
                     (new-c (ctrl-after-partial-first c nil)))
                 (cons (with-ctrl-reasm st new-c new-r) (res/Ok nil))))
              (t
-              (let ((new-buf (materialize-chunks (reverse (cons frag (blereasmbuf-chunks r)))
-                                                 (strbuf-new exp-len))))
-                (if (and (fx= cid (BLE-CID-ATT)) (fx> (blereasmbuf-att-req-gen r) 0)
-                         (fx= (byte new-buf 0) (ATT-OP-ERROR-RSP))
-                         (or (not (fx= new-len 5))
-                             (not (fx= (byte new-buf 1) (bleconnctrl-pending-att-opcode c)))))
-                  (cons (ensure-fenced st) (res/Err "ERR_NET_PROTO: att_error_rsp_op_mismatch_fenced"))
-                  (emit-complete-sdu st cid (blereasmbuf-conn-gen r) (blereasmbuf-sec-gen r)
-                                     (blereasmbuf-att-req-gen r) new-buf))))))))))
+              (let* ((all-chunks (cons frag (blereasmbuf-chunks r)))
+                     (actual-len (sum-reasm-chunks all-chunks 0)))
+                (if (not (fx= actual-len exp-len))
+                  (cons (ensure-fenced st) (res/Err "ERR_NET_PROTO: reasm_len_mismatch_fenced"))
+                  (let ((new-buf (materialize-chunks (reverse all-chunks) (strbuf-new actual-len))))
+                    (if (and (fx= cid (BLE-CID-ATT)) (fx> (blereasmbuf-att-req-gen r) 0)
+                             (fx= (byte new-buf 0) (ATT-OP-ERROR-RSP))
+                             (or (not (fx= actual-len 5))
+                                 (not (fx= (byte new-buf 1) (bleconnctrl-pending-att-opcode c)))))
+                      (cons (ensure-fenced st) (res/Err "ERR_NET_PROTO: att_error_rsp_op_mismatch_fenced"))
+                      (emit-complete-sdu st cid (blereasmbuf-conn-gen r) (blereasmbuf-sec-gen r)
+                                         (blereasmbuf-att-req-gen r) new-buf))))))))))))
 
   ;; Handle a PB = 0b00 / 0b10 first fragment with L2CAP/CID/security/ATT checks, fencing on every error.
   (def- intake-first-frag ((st BleHciState) (frag str))

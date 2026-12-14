@@ -252,7 +252,8 @@
                    (let ((fr (car (cdr (cdr (lg/scan-frames sc))))))
                      (and (fx= (lg/frame-start fr) (fx+ 36 (fx+ (fx+ 5 24) (fx+ 6 24))))
                           (fx= (lg/frame-end fr) (len l3))
-                          (equal (lg/adml-frame-payload l3 fr) "third"))))
+                          (equal (lg/adml-frame-payload l3 fr) "third")
+                          (equal (lg/adml-frame-payload "" fr) ""))))
                   ((res/Err _) nil))))
          (chk "first LSN other than the manifest's"
               (equal (match (lg/adml-scan log 1 (salt-a) 11 0 12 -1 nil 1000000) ((res/Err e) (lg/log-err-msg e)) (_ ""))

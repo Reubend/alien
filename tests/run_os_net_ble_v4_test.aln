@@ -460,6 +460,24 @@
                   "ble-v4-cmd-enqueue handles 2500 commands in O(1) stack with strict priority ordering" t)))
     ok))
 
+;; Verify forged BleReasmBuf states in both os_net_ble_hci and os_net_ble_v4 fail closed without OOB or OOM.
+(def- test-forged-ble-reasm-bounds () -> bool !io
+  (let* ((st0 (hci/ble-hci-state-new 4 t nil))
+         (hw (wlabi/make-blehandleword nil nil 2 0))
+         (c1 (hci/make-bleconnctrl 1 1 nil nil 0 nil 0 t 1 10 -1 0 0 0 4 4 t nil nil nil))
+         (r-oob (hci/make-blereasmbuf t 4 5 "" 1 1 1 0 nil 4))
+         (st-oob (hci/make-blehcistate hw (hci/blehcistate-tx-gate st0) c1 r-oob 0 900000 "" nil 0 nil))
+         (res-oob (cdr (hci/ble-hci-intake-acl-frag st-oob 1 (bytes-byte 1))))
+         (r-oom (hci/make-blereasmbuf t 5 100000000 "" 0 1 1 0 (list "a") 99999999))
+         (st-oom (hci/make-blehcistate hw (hci/blehcistate-tx-gate st0) c1 r-oom 0 900000 "" nil 0 nil))
+         (res-oom (cdr (hci/ble-hci-intake-acl-frag st-oom 1 "b")))
+         (sl-bad (bv4/make-blev4slot 0 (bv4/BLE-V4-SLOT-ACTIVE) 100 1 1 t 8 0 nil nil nil nil r-oom))
+         (p-bad (bv4/make-blev4pool 1 1 t t t nil nil nil 0 0 nil 0 2 nil nil nil nil nil nil nil (list sl-bad)))
+         (rx (v4abi/make-wlrxcompletionv4 0 100 1 0 0 "b"))
+         (res-v4 (bv4/ble-v4-acl-rx-slot p-bad rx 1)))
+    (chk (and (res/err-p res-oob) (res/err-p res-oom) (res/err-p res-v4))
+         "forged BleReasmBuf fails closed in os_net_ble_hci and os_net_ble_v4 without OOB or OOM" t)))
+
 ;; CLI entrypoint for Wave awl-v4-1 BLE 5.x & Vault Bond gate.
 (def xa-cli-main () -> i64 !io
   (let* ((ok t)
@@ -469,7 +487,8 @@
          (ok (and (test-bonded-lesc-and-smp3) ok))
          (ok (and (test-vault-bond-lifecycle) ok))
          (ok (and (test-4slot-pool-buf-parity) ok))
-         (ok (and (test-cmd-queue-o1-stack) ok)))
+         (ok (and (test-cmd-queue-o1-stack) ok))
+         (ok (and (test-forged-ble-reasm-bounds) ok)))
     (if ok
       (progn (print "[PASS] run_os_net_ble_v4_test: 4-slot BLE, retirement, UsbDrainToken, Phase 3 & Vault bond OK") 0)
       (progn (print-err "[FAIL] run_os_net_ble_v4_test") 1))))

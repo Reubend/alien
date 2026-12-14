@@ -87,13 +87,16 @@
       (lis-reconstruct vals tp n (i64-vec-ref tp (fx+ n cur))
                        (cons (i64-vec-ref vals cur) acc))))
 
-  ;; Mark LIS elements in marks[vals[cur]] = 1 by walking packed prev[] links backward.
+  ;; Mark LIS elements in marks[vals[cur]] = 1 by walking packed prev[] links backward, skipping out-of-range values.
   (def- lis-mark-loop ((vals i64-vec) (tp i64-vec) (n i64)
                        (cur i64) (marks !i64-vec)) -> !i64-vec
-    (if (< cur 0)
+    (if (or (< cur 0) (>= cur n))
       marks
-      (lis-mark-loop vals tp n (i64-vec-ref tp (fx+ n cur))
-                     (i64-vec-set marks (i64-vec-ref vals cur) 1))))
+      (let ((v (i64-vec-ref vals cur))
+            (prev (i64-vec-ref tp (fx+ n cur))))
+        (if (and (>= v 0) (< v n))
+          (lis-mark-loop vals tp n prev (i64-vec-set marks v 1))
+          (lis-mark-loop vals tp n prev marks)))))
 
   ;; Compute exact deterministic LIS values over old-indices using lower_bound on tails[] + prev[].
   (def compute-lis-indices ((old-indices (list i64))) -> (list i64)
@@ -109,25 +112,30 @@
 
   ;; Compute LIS membership mask directly over vals[0..k-1] without allocating a list or copying.
   (def compute-lis-mask-vec ((vals i64-vec) (k i64)) -> i64-vec
-    (let* ((tp (lis-fill-packed vals (i64-vec-make (fx+ (fx* 2 k) 1) -1) 0 k 0))
-           (tlen (i64-vec-ref tp (fx* 2 k))))
-      (if (<= tlen 0)
-        (i64-vec-make k 0)
-        (lis-mark-loop vals tp k (i64-vec-ref tp (fx- tlen 1)) (i64-vec-make k 0)))))
+    (let* ((vlen (i64-vec-len vals))
+           (n (cond ((<= k 0) 0) ((> k vlen) vlen) (t k))))
+      (if (= n 0)
+        (i64-vec-make 0 0)
+        (let* ((tp (lis-fill-packed vals (i64-vec-make (fx+ (fx* 2 n) 1) -1) 0 n 0))
+               (tlen (i64-vec-ref tp (fx* 2 n))))
+          (if (<= tlen 0)
+            (i64-vec-make n 0)
+            (lis-mark-loop vals tp n (i64-vec-ref tp (fx- tlen 1)) (i64-vec-make n 0)))))))
 
   ;; Compute LIS membership mask (marks[old_idx] = 1 iff in LIS) for a permutation of 0..k-1.
   (def compute-lis-mask ((old-indices (list i64)) (k i64)) -> i64-vec
     (compute-lis-mask-vec (i64-vec-from-list old-indices) k))
 
-  ;; Initialize 1-indexed Fenwick tree bit[1..k] representing an array of k ones.
+  ;; Initialize 1-indexed Fenwick tree bit[1..k] representing an array of k ones (clamped to bit bounds).
   (def bit-init ((bit !i64-vec) (i i64) (k i64)) -> !i64-vec
-    (if (> i k)
-      bit
-      (bit-init (i64-vec-set bit i (fxand i (fx- 0 i))) (fx+ i 1) k)))
+    (let ((lim (let ((m (fx- (i64-vec-len bit) 1))) (if (< k m) k m))))
+      (if (or (< i 1) (> i lim))
+        bit
+        (bit-init (i64-vec-set bit i (fxand i (fx- 0 i))) (fx+ i 1) lim))))
 
   ;; Decrement 1-indexed Fenwick tree entry idx1 by 1 in O(log k).
   (def- bit-dec ((bit !i64-vec) (idx1 i64) (k i64)) -> !i64-vec
-    (if (> idx1 k)
+    (if (or (< idx1 1) (> idx1 k))
       bit
       (let ((cur (i64-vec-ref bit idx1)))
         (bit-dec (i64-vec-set bit idx1 (fx- cur 1))
@@ -149,42 +157,51 @@
   (def plan-moves-bit ((rev-ids (list i64)) (rev-pos (list i64)) (in-lis i64-vec)
                        (bit !i64-vec) (k i64) (active-r i64) (end-cnt i64)
                        (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
-    (if (null rev-ids)
+    (if (or (null rev-ids) (null rev-pos) (< k 0) (> (fx+ k 1) (i64-vec-len bit)))
       (reverse acc)
       (let ((u (car rev-ids))
             (p (car rev-pos)))
-        (if (= (i64-vec-ref in-lis p) 1)
-          (plan-moves-bit (cdr rev-ids) (cdr rev-pos) in-lis bit k p 0 acc)
-          (let* (((bit1 !i64-vec) (bit-dec bit (fx+ p 1) k)))
-            (if (< active-r 0)
-              (plan-moves-bit (cdr rev-ids) (cdr rev-pos) in-lis bit1 k
-                              active-r (fx+ end-cnt 1)
-                              (cons (cons u (fx- (fx- k 1) end-cnt)) acc))
-              (let* (((bit2 !i64-vec) (bit-sum-slot0 bit1 active-r 0))
-                     (tidx (i64-vec-ref bit2 0)))
-                (plan-moves-bit (cdr rev-ids) (cdr rev-pos) in-lis bit2 k
-                                active-r end-cnt (cons (cons u tidx) acc)))))))))
+        (cond
+          ((or (< p 0) (>= p (i64-vec-len in-lis)) (>= p k)) (reverse acc))
+          ((= (i64-vec-ref in-lis p) 1)
+           (plan-moves-bit (cdr rev-ids) (cdr rev-pos) in-lis bit k p 0 acc))
+          (t
+           (let* (((bit1 !i64-vec) (bit-dec bit (fx+ p 1) k)))
+             (if (< active-r 0)
+               (plan-moves-bit (cdr rev-ids) (cdr rev-pos) in-lis bit1 k
+                               active-r (fx+ end-cnt 1)
+                               (cons (cons u (fx- (fx- k 1) end-cnt)) acc))
+               (let* ((ar (if (> active-r k) k active-r))
+                      ((bit2 !i64-vec) (bit-sum-slot0 bit1 ar 0))
+                      (tidx (i64-vec-ref bit2 0)))
+                 (plan-moves-bit (cdr rev-ids) (cdr rev-pos) in-lis bit2 k
+                                 active-r end-cnt (cons (cons u tidx) acc))))))))))
 
   ;; Flat vector variant of plan-moves-bit: walks idx = k-1 down to 0 over mb[0..k-1] (kept old-idxs)
   ;; and mb[id-base..id-base+k-1] (kept node-ids) with zero intermediate lists or reverses.
   (def plan-moves-bit-vec ((mb i64-vec) (id-base i64) (in-lis i64-vec)
                            (bit !i64-vec) (idx i64) (k i64) (active-r i64) (end-cnt i64)
                            (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
-    (if (< idx 0)
+    (if (or (< idx 0) (< k 0) (> (fx+ k 1) (i64-vec-len bit))
+            (>= idx (i64-vec-len mb)) (< (fx+ id-base idx) 0) (>= (fx+ id-base idx) (i64-vec-len mb)))
       (reverse acc)
       (let ((u (i64-vec-ref mb (fx+ id-base idx)))
             (p (i64-vec-ref mb idx)))
-        (if (= (i64-vec-ref in-lis p) 1)
-          (plan-moves-bit-vec mb id-base in-lis bit (fx- idx 1) k p 0 acc)
-          (let* (((bit1 !i64-vec) (bit-dec bit (fx+ p 1) k)))
-            (if (< active-r 0)
-              (plan-moves-bit-vec mb id-base in-lis bit1 (fx- idx 1) k
-                                  active-r (fx+ end-cnt 1)
-                                  (cons (cons u (fx- (fx- k 1) end-cnt)) acc))
-              (let* (((bit2 !i64-vec) (bit-sum-slot0 bit1 active-r 0))
-                     (tidx (i64-vec-ref bit2 0)))
-                (plan-moves-bit-vec mb id-base in-lis bit2 (fx- idx 1) k
-                                    active-r end-cnt (cons (cons u tidx) acc)))))))))
+        (cond
+          ((or (< p 0) (>= p (i64-vec-len in-lis)) (>= p k)) (reverse acc))
+          ((= (i64-vec-ref in-lis p) 1)
+           (plan-moves-bit-vec mb id-base in-lis bit (fx- idx 1) k p 0 acc))
+          (t
+           (let* (((bit1 !i64-vec) (bit-dec bit (fx+ p 1) k)))
+             (if (< active-r 0)
+               (plan-moves-bit-vec mb id-base in-lis bit1 (fx- idx 1) k
+                                   active-r (fx+ end-cnt 1)
+                                   (cons (cons u (fx- (fx- k 1) end-cnt)) acc))
+               (let* ((ar (if (> active-r k) k active-r))
+                      ((bit2 !i64-vec) (bit-sum-slot0 bit1 ar 0))
+                      (tidx (i64-vec-ref bit2 0)))
+                 (plan-moves-bit-vec mb id-base in-lis bit2 (fx- idx 1) k
+                                     active-r end-cnt (cons (cons u tidx) acc))))))))))
 
   ;; Preserve the public helper's list-splice semantics for non-permutations
   ;; and non-monotonic anchors, which the tree reconciler never produces.
@@ -209,51 +226,65 @@
       (if (or (fx>= c min-cap) (fx>= c 576460752303423488)) c (ht-pow2 (fxshl c 1) min-cap))))
 
   ;; Probe open-addressed i64-vec table [k0, v0, ..., status] (v=0 means empty; supports all i64 keys).
-  ;; Inserts (key -> val) where val > 0; sets ht[status-slot] = 1 on duplicate key.
+  ;; Inserts (key -> val) where val > 0; sets ht[status-slot] = 1 on duplicate key or full table.
   (def- ht-nz-put-probe ((ht !i64-vec) (mask i64) (status-slot i64)
-                         (key i64) (val i64) (slot i64)) -> !i64-vec
-    (let* ((off (fxshl slot 1))
-           (v (i64-vec-ref ht (fx+ off 1))))
-      (cond
-        ((= v 0)
-         (let (((ht1 !i64-vec) (i64-vec-set ht off key)))
-           (i64-vec-set ht1 (fx+ off 1) val)))
-        ((= (i64-vec-ref ht off) key) (i64-vec-set ht status-slot 1))
-        (t (ht-nz-put-probe ht mask status-slot key val (fxand (fx+ slot 1) mask))))))
+                         (key i64) (val i64) (slot i64) (rem i64)) -> !i64-vec
+    (if (<= rem 0)
+      (i64-vec-set ht status-slot 1)
+      (let* ((off (fxshl slot 1))
+             (v (i64-vec-ref ht (fx+ off 1))))
+        (cond
+          ((= v 0)
+           (let (((ht1 !i64-vec) (i64-vec-set ht off key)))
+             (i64-vec-set ht1 (fx+ off 1) val)))
+          ((= (i64-vec-ref ht off) key) (i64-vec-set ht status-slot 1))
+          (t (ht-nz-put-probe ht mask status-slot key val (fxand (fx+ slot 1) mask) (fx- rem 1)))))))
 
   ;; Insert (key -> val > 0) into a 0-empty open-addressed i64-vec table; sets status-slot=1 on dup.
   (def ht-nz-put ((ht !i64-vec) (mask i64) (status-slot i64) (key i64) (val i64)) -> !i64-vec
-    (ht-nz-put-probe ht mask status-slot key val (fxand (fx* key 2654435761) mask)))
+    (let ((hlen (i64-vec-len ht)))
+      (if (or (< mask 0) (> (fxshl (fx+ mask 1) 1) hlen) (< status-slot 0) (>= status-slot hlen))
+        ht
+        (ht-nz-put-probe ht mask status-slot key val (fxand (fx* key 2654435761) mask) (fx+ mask 1)))))
 
   ;; Linear probe lookup in a 0-empty open-addressed i64-vec table, returning stored val > 0 or 0.
-  (def- ht-nz-get-probe ((ht i64-vec) (mask i64) (key i64) (slot i64)) -> i64
-    (let* ((off (fxshl slot 1))
-           (v (i64-vec-ref ht (fx+ off 1))))
-      (cond
-        ((= v 0) 0)
-        ((= (i64-vec-ref ht off) key) v)
-        (t (ht-nz-get-probe ht mask key (fxand (fx+ slot 1) mask))))))
+  (def- ht-nz-get-probe ((ht i64-vec) (mask i64) (key i64) (slot i64) (rem i64)) -> i64
+    (if (<= rem 0)
+      0
+      (let* ((off (fxshl slot 1))
+             (v (i64-vec-ref ht (fx+ off 1))))
+        (cond
+          ((= v 0) 0)
+          ((= (i64-vec-ref ht off) key) v)
+          (t (ht-nz-get-probe ht mask key (fxand (fx+ slot 1) mask) (fx- rem 1)))))))
 
   ;; Lookup key in a 0-empty open-addressed i64-vec table, returning stored val > 0 or 0 if absent.
   (def ht-nz-get ((ht i64-vec) (mask i64) (key i64)) -> i64
-    (ht-nz-get-probe ht mask key (fxand (fx* key 2654435761) mask)))
+    (if (or (< mask 0) (> (fxshl (fx+ mask 1) 1) (i64-vec-len ht)))
+      0
+      (ht-nz-get-probe ht mask key (fxand (fx* key 2654435761) mask) (fx+ mask 1))))
 
   ;; Generation-stamped probe into reusable open-addressed i64-vec set [k0, gen0, ..., status].
-  ;; O(1) logical clear between groups by incrementing gen > 0; sets status-slot = gen on duplicate key.
+  ;; O(1) logical clear between groups by incrementing gen > 0; sets status-slot = gen on dup or full table.
   (def- ht-gen-put-probe ((ht !i64-vec) (mask i64) (status-slot i64) (gen i64)
-                          (key i64) (slot i64)) -> !i64-vec
-    (let* ((off (fxshl slot 1))
-           (g (i64-vec-ref ht (fx+ off 1))))
-      (cond
-        ((not (= g gen))
-         (let (((ht1 !i64-vec) (i64-vec-set ht off key)))
-           (i64-vec-set ht1 (fx+ off 1) gen)))
-        ((= (i64-vec-ref ht off) key) (i64-vec-set ht status-slot gen))
-        (t (ht-gen-put-probe ht mask status-slot gen key (fxand (fx+ slot 1) mask))))))
+                          (key i64) (slot i64) (rem i64)) -> !i64-vec
+    (if (<= rem 0)
+      (i64-vec-set ht status-slot gen)
+      (let* ((off (fxshl slot 1))
+             (g (i64-vec-ref ht (fx+ off 1))))
+        (cond
+          ((not (= g gen))
+           (let (((ht1 !i64-vec) (i64-vec-set ht off key)))
+             (i64-vec-set ht1 (fx+ off 1) gen)))
+          ((= (i64-vec-ref ht off) key) (i64-vec-set ht status-slot gen))
+          (t (ht-gen-put-probe ht mask status-slot gen key (fxand (fx+ slot 1) mask) (fx- rem 1)))))))
 
   ;; Insert key into reusable generation-stamped open-addressed i64-vec set; sets status-slot=gen on dup.
   (def ht-gen-put ((ht !i64-vec) (mask i64) (status-slot i64) (gen i64) (key i64)) -> !i64-vec
-    (ht-gen-put-probe ht mask status-slot gen key (fxand (fx* key 2654435761) mask)))
+    (let ((hlen (i64-vec-len ht)))
+      (if (or (< mask 0) (> (fxshl (fx+ mask 1) 1) hlen) (< status-slot 0) (>= status-slot hlen))
+        ht
+        (ht-gen-put-probe ht mask status-slot gen key (fxand (fx* key 2654435761) mask) (fx+ mask 1)))))
 
   ;; Probe open-addressed i64-vec table [k0, v0, ... , status] to insert (key -> pos); sets status=1 on -1 or dup.
   (def- ht-put-probe ((ht !i64-vec) (mask i64) (status-slot i64)

@@ -172,9 +172,10 @@
                                   fcrc)))
              (res/Ok (strbuf-to-str sb)))))))
 
-  ;; The payload bytes of a frame decoded from raw.
+  ;; The payload bytes of a frame decoded from raw (returns "" if fr lies outside raw).
   (def adml-frame-payload ((raw str) (fr Frame)) -> str
-    (sub raw (fx+ (frame-start fr) 20) (fx- (frame-end fr) 4)))
+    (let ((s (fx+ (frame-start fr) 20)) (e (fx- (frame-end fr) 4)))
+      (if (or (fx< s 0) (fx< e s) (fx> e (len raw))) "" (sub raw s e))))
 
   ;; Check the 20-byte frame header at off: its CRC, opcode, length and the expected LSN.
   (def- check-head ((raw str) (off i64) (salt str) (expected i64)) -> (? str)

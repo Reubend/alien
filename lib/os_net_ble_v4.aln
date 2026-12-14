@@ -527,14 +527,20 @@
            ((fx<= fl 0)
             (res/Err "ERR_NET_PROTO: empty_continuation_fenced (0-byte PB=1 forbidden)"))
            (t
-            (let* ((nlen (fx+ (hci/blereasmbuf-cur-len rb) fl))
+            (let* ((clen (hci/blereasmbuf-cur-len rb))
+                   (nlen (fx+ clen fl))
                    (elen (hci/blereasmbuf-expected-len rb))
                    (cid (hci/blereasmbuf-cid rb))
                    (cs (cons frag (hci/blereasmbuf-chunks rb))))
               (cond
+                ((or (fx< clen 0) (fx< elen 1) (fx> elen 517))
+                 (res/Err "ERR_SIZE: L2CAP SDU length out of 1..517"))
                 ((fx> nlen elen) (res/Err "ERR_NET_PROTO: L2CAP continuation overflows SDU"))
                 ((fx= nlen elen)
-                 (res/Ok (cons (mk-empty-reasm) (cons cid (join-chunks-rev (reverse cs) (strbuf-new elen))))))
+                 (let ((sdu (join-chunks-rev (reverse cs) (strbuf-new elen))))
+                   (if (not (fx= (len sdu) elen))
+                     (res/Err "ERR_NET_PROTO: L2CAP reassembly length mismatch")
+                     (res/Ok (cons (mk-empty-reasm) (cons cid sdu))))))
                 (t (res/Ok (cons (hci/make-blereasmbuf t cid elen "" 0 0 0 0 cs nlen) nil))))))))
         (t (res/Err "ERR_NET_PROTO: invalid BLE ACL PB flag")))))
 

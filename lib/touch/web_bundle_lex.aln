@@ -738,16 +738,19 @@
 
   ;; Return UTF-8 byte length (2 or 3) if src[i..] begins with ECMAScript non-ASCII whitespace (NBSP, BOM, Zs), else 0.
   (def unicode-ws-len ((src str) (i i64)) -> i64
-    (let ((n (len src)) (b0 (byte src i)))
-      (cond
-        ((and (= b0 194) (< (fx+ i 1) n) (= (byte src (fx+ i 1)) 160)) 2) ; U+00A0 NBSP
-        ((and (= b0 239) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 187) (= (byte src (fx+ i 2)) 191)) 3) ; U+FEFF BOM
-        ((and (= b0 225) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 154) (= (byte src (fx+ i 2)) 128)) 3) ; U+1680
-        ((and (= b0 226) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 128)
-              (let ((b2 (byte src (fx+ i 2)))) (or (and (>= b2 128) (<= b2 138)) (= b2 175)))) 3) ; U+2000..200A, 202F
-        ((and (= b0 226) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 129) (= (byte src (fx+ i 2)) 159)) 3) ; U+205F
-        ((and (= b0 227) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 128) (= (byte src (fx+ i 2)) 128)) 3) ; U+3000
-        (t 0))))
+    (let ((n (len src)))
+      (if (or (< i 0) (>= i n))
+        0
+        (let ((b0 (byte src i)))
+          (cond
+            ((and (= b0 194) (< (fx+ i 1) n) (= (byte src (fx+ i 1)) 160)) 2) ; U+00A0 NBSP
+            ((and (= b0 239) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 187) (= (byte src (fx+ i 2)) 191)) 3) ; U+FEFF BOM
+            ((and (= b0 225) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 154) (= (byte src (fx+ i 2)) 128)) 3) ; U+1680
+            ((and (= b0 226) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 128)
+                  (let ((b2 (byte src (fx+ i 2)))) (or (and (>= b2 128) (<= b2 138)) (= b2 175)))) 3) ; U+2000..200A, 202F
+            ((and (= b0 226) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 129) (= (byte src (fx+ i 2)) 159)) 3) ; U+205F
+            ((and (= b0 227) (< (fx+ i 2) n) (= (byte src (fx+ i 1)) 128) (= (byte src (fx+ i 2)) 128)) 3) ; U+3000
+            (t 0))))))
 
   ;; Compute next top-level import/export state for an identifier token in rewrite-imports-lex.
   (def- rewrite-next-imp-st ((src str) (j i64) (n i64) (id str) (imp-st i64) (top-lvl bool)
