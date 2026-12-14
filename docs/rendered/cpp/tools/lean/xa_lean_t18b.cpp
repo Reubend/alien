@@ -457,6 +457,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 inline std::string al_format_sexp(const AlVal&) { return {}; }
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
+}
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
@@ -713,15 +720,16 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Join a list of strings with single spaces.
+/// Join a list of strings with single spaces in O(N) time.
 // local
 [[nodiscard]] std::string xal_t18b_join_sp(auto xs, std::string acc) {
-  if (al_is_null(xs)) {
+  const auto joined = al_string_join(xs, " ");
+  if (al_len(acc) == int64_t{0}) {
+    return joined;
+  } else if (al_len(joined) == int64_t{0}) {
     return acc;
-  } else if (al_len(acc) == int64_t{0}) {
-    return xal_t18b_join_sp(al_tail(xs), al_head(xs));
   } else {
-    return xal_t18b_join_sp(al_tail(xs), al_cat(acc, " ", al_head(xs)));
+    return al_cat(acc, " ", joined);
   }
 }
 

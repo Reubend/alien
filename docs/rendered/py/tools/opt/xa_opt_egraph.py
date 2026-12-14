@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 121 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1611,26 +1611,34 @@ def xao_explain_nodes(u, v, adj, rawtbl, depth):
             path = xao_bfs_path(u, v, adj)
             return xao_expand_path(path, adj, rawtbl, depth, None)
 
-# Locate a later proof step returning to an already-seen expression so redundant cycles can be cut.
-def xao_find_loop_tail(target, steps):
+# Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning.
+# local
+def xao_index_step_tails(steps, idx: int, acc):
     if (steps is None):
-        return None
-    elif al_equal(nth(1, head(steps)), target):
-        return cons(True, tail(steps))
+        return acc
     else:
-        return xao_find_loop_tail(target, tail(steps))
+        st = head(steps)
+        return xao_index_step_tails(tail(steps), al_wrap((idx + 1)), map_put(acc, nth(1, st), cons(idx, tail(steps))))
 
-# Excise redundant rewrite loops from a generated proof step chain.
-def xao_prune_steps(steps, acc):
+# Single-pass O(K) loop excision jumping directly past the last step that returns to `src`.
+# local
+def xao_prune_steps_indexed(steps, idx: int, last_tail, acc):
     if (steps is None):
         return reverse(acc)
     else:
         st = head(steps)
-        loop = xao_find_loop_tail(nth(0, st), steps)
-        if (not (loop is None)):
-            return xao_prune_steps(tail(loop), acc)
+        hit = al_map_get_or(last_tail, nth(0, st), None)
+        if ((not (hit is None)) and (head(hit) >= idx)):
+            return xao_prune_steps_indexed(tail(hit), al_wrap((head(hit) + 1)), last_tail, acc)
         else:
-            return xao_prune_steps(tail(steps), cons(st, acc))
+            return xao_prune_steps_indexed(tail(steps), al_wrap((idx + 1)), last_tail, cons(st, acc))
+
+# Excise redundant rewrite loops from a generated proof step chain in O(K) time.
+def xao_prune_steps(steps, acc):
+    if (steps is None):
+        return reverse(acc)
+    else:
+        return xao_prune_steps_indexed(steps, 0, xao_index_step_tails(steps, 0, {}), acc)
 
 # Extract a pruned, shortest-path equational proof certificate between original and extracted e-nodes.
 def xao_explain(src, dst, eg):

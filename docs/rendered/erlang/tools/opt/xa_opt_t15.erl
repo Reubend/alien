@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 81 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 82 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xao_t15_space_name_p/1, xao_t15_kw_sym_p/1, xao_t15_rec_head_p/1, xao_t15_pimpl_shape_p/1, xao_t15_tvar_p/1, xao_t15_impl_head_ok_p/1, xao_t15_pimpl_form_p/1, xao_t15_cimpl_form_p/1, xao_t15_assoc_decl_p/1, xao_t15_trait_form_p/1, xao_t15_hdr_pre/1, xao_t15_hdr_where/1, xao_t15_hdr_has_where_p/1, xao_t15_constraint_ok_p/1, xao_t15_hdr_where_ok_p/1, xao_t15_max_rec_depth/0, xao_t15_rec_depth/2, xao_t15_rec_key_p/1, xao_t15_rec_field_types/4, xao_t15_rec_app_fields/3, xao_t15_assoc_key/1, xao_t15_assoc_name_p/2, xao_t15_decl_kind/3, xao_t15_reg_assoc/3, xao_t15_unsafe_forms_p/1, xao_t15_litget_names/0, xao_t15_lit_key_p/1, xao_t15_lit_key_name/1, xao_t15_litmap_entries/1, xao_t15_litget_step/4, xao_t15_binder_names/1, xao_t15_form_iv/2, xao_t15_lg_expr_d/5, xao_t15_lg_expr/4, xao_t15_form_shadow/2, xao_t15_lg_opaque_head_p/1, xao_t15_litget_body/4, xao_t15_litget_flag/0, xao_t15_litget_on_p/2, xao_t15_assoc_binding_p/1, xao_t15_drop_assoc_bindings/1]).
 
@@ -920,28 +920,33 @@ xao_t15_lit_key_p(K) ->
 xao_t15_lit_key_name(K) ->
     string:lowercase(al_str(al_car(al_cdr(K)))).
 
-%% Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
-%% an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
-xao_t15_litmap_entries(M) ->
+%% Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time.
+% local
+xao_t15_litmap_entries_loop(M, Tail) ->
     case (not ((is_list(M) andalso M =/= []) andalso al_truthy(xao_proper_list_p(M)))) of
         true -> bad;
         false -> case (al_truthy(member(al_car(M), ['make-map', map])) andalso al_null(al_cdr(M))) of
-            true -> nil;
+            true -> Tail;
             false -> case (al_car(M) =:= map) of
-                true -> xao_t15_litmap_pairs(al_cdr(M), nil);
+                true -> Ps = xao_t15_litmap_pairs(al_cdr(M), nil),
+                case (Ps =:= bad) of
+                    true -> bad;
+                    false -> xao_append_fast(Ps, Tail)
+                end;
                 false -> case (al_truthy(member(al_car(M), ['map-put', put])) andalso
                     al_truthy(xao_list_len_eq(M, 4)) andalso
                     al_truthy(xao_t15_lit_key_p(al_nth(2, M)))) of
-                    true -> Base = xao_t15_litmap_entries(al_car(al_cdr(M))),
-                    case (Base =:= bad) of
-                        true -> bad;
-                        false -> xao_append_fast(Base, [al_cons(al_nth(2, M), al_nth(3, M))])
-                    end;
+                    true -> xao_t15_litmap_entries_loop(al_car(al_cdr(M)), al_cons(al_cons(al_nth(2, M), al_nth(3, M)), Tail));
                     false -> bad
                 end
             end
         end
     end.
+
+%% Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
+%% an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
+xao_t15_litmap_entries(M) ->
+    xao_t15_litmap_entries_loop(M, nil).
 
 %% Pair up the arguments of a `map` literal, every key a literal key.
 % local

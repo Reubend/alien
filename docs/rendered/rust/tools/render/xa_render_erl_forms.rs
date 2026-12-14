@@ -1165,7 +1165,7 @@ pub fn xar_erl_render_trait(f: Val, env: Val, stbl: Val, doc: Val, annotate: Val
         let kw = xar_erl_env_kw(env);
         let cm = xar_erl_env_curmod(env);
         let tkey = xar_resolve_trait_key_raw(traw, cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl);
-        let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_key_base(tkey));
+        let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
         let tname = if ((!cm.is_none()) && (!(al_truthy(&(xar_erl_is_single_mod_p(cm, stbl)))))) {
             concat(xar_erl_mod_atom(cm, kw), "__", tbase)
         } else {
@@ -1438,7 +1438,7 @@ pub fn xar_erl_trait_dispatchers(mlows: Val, tkey: String, recs: Val, env: Val, 
         bytes_concat(reverse(acc))
     } else {
         let mlow = head(mlows);
-        let tmod = xar_key_mod(tkey);
+        let tmod = xar_trait_key_mod(tkey, stbl);
         let kw = xar_erl_env_kw(env);
         let defs = xar_filter(
             recs,
@@ -1522,8 +1522,8 @@ pub fn xar_erl_render_impl(f: Val, env: Val, stbl: Val, doc: Val, annotate: Val)
         let cm = xar_erl_env_curmod(env);
         let kw = xar_erl_env_kw(env);
         let tkey = xar_resolve_trait_key_raw(traw, cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl);
-        let tmod = xar_key_mod(tkey);
-        let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_key_base(tkey));
+        let tmod = xar_trait_key_mod(tkey, stbl);
+        let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
         let tname = if ((!tmod.is_none()) && (!(al_truthy(&(xar_erl_is_single_mod_p(tmod, stbl)))))) {
             concat(xar_erl_mod_atom(tmod, kw), "__", tbase)
         } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2199,6 +2199,56 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// True when list `xs` has strictly more than `lim` elements without computing its full length.
+// local
+[[nodiscard]] bool xao_list_len_gt_p(auto xs, int64_t lim) {
+  if (!al_is_pair(xs)) {
+    return false;
+  } else if (lim <= int64_t{0}) {
+    return true;
+  } else {
+    return xao_list_len_gt_p(al_tail(xs), al_fx_sub(lim, int64_t{1}));
+  }
+}
+
+/// True when any directed rule in `drs` has a root pattern matching `arity` arguments.
+// local
+[[nodiscard]] bool xao_dr_list_arity_p(std::vector<std::vector<AlVal>> drs, int64_t arity) {
+  if (al_list_empty(drs)) {
+    return false;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto pat = al_at_c<2>(al_head(drs));
+    return al_and(
+      al_is_pair(pat),
+      [&]() -> AlVal {
+        return al_and(
+          al_eq(al_head(pat), al_sym("papp")),
+          [&]() -> AlVal {
+            return xao_list_len_eq(al_nth(int64_t{2}, pat), arity);
+          }
+        );
+      }
+    );
+  }())) {
+    return true;
+  } else {
+    return xao_dr_list_arity_p(al_tail(drs), arity);
+  }
+}
+
+/// True when a call `(hd a1 ... aN)` can match any directed rule or root constant-fold pass at its own head.
+// local
+[[nodiscard]] bool xao_root_can_match_p(auto hd, int64_t arity, auto law_idx, auto root_k) {
+  return (((arity == int64_t{2}) &&
+      (al_truthy(xao_const_fold_op_p(hd)) ||
+        (al_eq(root_k, al_sym("i64")) &&
+          (al_eq(hd, al_sym("+")) || al_eq(hd, al_sym("-")) || al_eq(hd, al_sym("*")))))) ||
+    xao_dr_list_arity_p(
+      al_narrow<std::vector<std::vector<AlVal>>>(al_map_get_or(al_at_c<1>(law_idx), hd, nullptr)),
+      arity
+    ));
+}
+
 /// xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 /// optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_app(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k, int64_t depth) {
@@ -2206,9 +2256,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto lit_rules = al_at_c<2>(law_idx);
   const auto rel_ops = al_at_c<3>(law_idx);
   const auto cls = xao_classify_expr_loop(al_tail(expr), rel_ops, shadow, al_has(rel_ops, hd));
+  const auto wide_split = ((cls == int64_t{1}) &&
+    al_is_null(lit_rules) &&
+    xao_list_len_gt_p(al_tail(expr), int64_t{8}) &&
+    (!(xao_root_can_match_p(hd, xao_proper_list_len(al_tail(expr)), law_idx, root_k))));
   if ((cls == int64_t{0}) && al_is_null(lit_rules)) {
     return std::make_tuple(expr, nullptr, true, nullptr, nullptr);
-  } else if (cls == int64_t{2}) {
+  } else if ((cls == int64_t{2}) || al_truthy(wide_split)) {
     const auto [oargs0, ok1, chg10, arg_certs0] = xao_opt_expr_list_d(
       al_tail(expr),
       laws,
@@ -2230,19 +2284,23 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto arg_certs = al_if(al_eq(oargs, oargs0), [&]() { return arg_certs0; }, [&]() { return al_cons(nullptr, al_tail(arg_certs0)); });
     const auto rebuilt = al_if(al_truthy(chg1), [&]() { return al_cons(hd, oargs); }, [&]() { return expr; });
     const auto iv_outer = xao_drop_setq_iv_list(oargs, has_setq, int_vars);
-    const auto [opt2, steps2, ok2, chg2] = xao_egraph_optimize_single_k_ctx(
-      rebuilt,
-      law_idx,
-      max_iters,
-      node_cap,
-      impure_fns,
-      shadow,
-      iv_outer,
-      root_k,
-      epset
-    );
-    const auto anyc = al_or(chg1, [&]() -> AlVal { return chg2; });
-    return std::make_tuple(opt2, steps2, al_and(ok1, [&]() -> AlVal { return ok2; }), anyc, al_if(al_truthy(anyc), [&]() { return std::vector<AlVal>{al_sym("app"), hd, al_tail(expr), oargs, arg_certs, steps2}; }, [&]() { return nullptr; }));
+    if (al_truthy(wide_split)) {
+      return std::make_tuple(rebuilt, nullptr, ok1, chg1, al_if(al_truthy(chg1), [&]() { return std::vector<AlVal>{al_sym("app"), hd, al_tail(expr), oargs, arg_certs, nullptr}; }, [&]() { return nullptr; }));
+    } else {
+      const auto [opt2, steps2, ok2, chg2] = xao_egraph_optimize_single_k_ctx(
+        rebuilt,
+        law_idx,
+        max_iters,
+        node_cap,
+        impure_fns,
+        shadow,
+        iv_outer,
+        root_k,
+        epset
+      );
+      const auto anyc = al_or(chg1, [&]() -> AlVal { return chg2; });
+      return std::make_tuple(opt2, steps2, al_and(ok1, [&]() -> AlVal { return ok2; }), anyc, al_if(al_truthy(anyc), [&]() { return std::vector<AlVal>{al_sym("app"), hd, al_tail(expr), oargs, arg_certs, steps2}; }, [&]() { return nullptr; }));
+    }
   } else {
     const auto [opt1, steps1, ok1, chg1] = xao_egraph_optimize_single_k_ctx(
       expr,

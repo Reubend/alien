@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 309 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -57,8 +57,6 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
-func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
-func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
@@ -4317,30 +4315,27 @@ func xalT15cHex(v any) any {
 
 // Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`).
 func xalT15cZenc(s any) any {
-	return xalT15cZencLoop(s, 0, alLen(s), "")
+	return xalT15cZencLoop(s, 0, alLen(s), 0, nil)
 }
 
-// Loop of xal-t15c-zenc.
+// Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`.
 // local
-func xalT15cZencLoop(s any, i any, n any, acc any) any {
+func xalT15cZencLoop(s any, i any, n any, seg any, acc any) any {
 	if (i >= n) {
-		return acc
+		if ((acc == nil) && (seg == 0)) {
+			return s
+		} else {
+			return bytesConcat(reverse(func() any { if (seg < n) { return alCons(alSub(s, seg, n), acc) }; return acc }()))
+		}
 	} else {
 		c := alAt(s, i)
-		return xalT15cZencLoop(
-			s,
-			alWrap((i + 1)),
-			n,
-			alCat(acc, func() any {
-				if (c == 122) {
-					return "zz"
-				} else if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57))) {
-					return alSub(s, i, alWrap((i + 1)))
-				} else {
-					return alCat("z", xalT15cHex(alDiv(c, 16)), xalT15cHex(alMod(c, 16)))
-				}
-			}()),
-		)
+		if ((!(c == 122)) && (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)))) {
+			return xalT15cZencLoop(s, alWrap((i + 1)), n, seg, acc)
+		} else {
+			acc1 := func() any { if (i > seg) { return alCons(alSub(s, seg, i), acc) }; return acc }()
+			esc := func() any { if (c == 122) { return "zz" }; return alCat("z", xalT15cHex(alShr(c, 4)), xalT15cHex((c & 15))) }()
+			return xalT15cZencLoop(s, alWrap((i + 1)), n, alWrap((i + 1)), alCons(esc, acc1))
+		}
 	}
 }
 
@@ -4776,16 +4771,26 @@ func xalT15LfieldLoop(fs any, k string) any {
 	}
 }
 
+// Collect declared record field key names for O(N) comma joining.
+// local
+func xalT15LkeysList(fs any, acc any) any {
+	if (fs == nil) {
+		return reverse(acc)
+	} else {
+		return xalT15LkeysList(alTail(fs), alCons(alAt(alHead(fs), 0), acc))
+	}
+}
+
 // Declared keys, comma separated.
 // local
 func xalT15Lkeys(fs any, acc string) string {
-	if (fs == nil) {
+	joined := stringJoin(xalT15LkeysList(fs, nil), ", ")
+	if alEqual(acc, "") {
+		return joined
+	} else if alEqual(joined, "") {
 		return acc
 	} else {
-		return xalT15Lkeys(
-			alTail(fs),
-			func() any { if alEqual(acc, "") { return alAt(alHead(fs), 0) }; return alCat(acc, ", ", alAt(alHead(fs), 0)) }(),
-		)
+		return alCat(acc, ", ", joined)
 	}
 }
 

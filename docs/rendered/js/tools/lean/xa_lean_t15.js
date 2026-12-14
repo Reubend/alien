@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 309 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -48,20 +48,6 @@ function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside 
 function al_map_get_or(m, k, d) { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
-}
-function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
-  if (typeof a === "bigint" && typeof b === "bigint") {
-    if (b === 0n) throw new Error("division by zero");
-    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
-  }
-  if (typeof a === "number" && typeof b === "number") return a / b;
-  throw new TypeError("Cannot mix integer and float operands");
-}
-function al_mod(a, b) { // integer floored modulo: result has the sign of b
-  if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
-  if (b === 0n) throw new Error("division by zero");
-  const m = a % b;
-  return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -4122,17 +4108,27 @@ function xalT15cHex(v) {
 
 /** Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`). */
 function xalT15cZenc(s) {
-  return xalT15cZencLoop(s, 0n, al_len(s), "");
+  return xalT15cZencLoop(s, 0n, al_len(s), 0n, null);
 }
 
-/** Loop of xal-t15c-zenc. */
+/** Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`. */
 // local
-function xalT15cZencLoop(s, i, n, acc) {
+function xalT15cZencLoop(s, i, n, seg, acc) {
   if ((i >= n)) {
-    return acc;
+    if (((acc === null) && (seg === 0n))) {
+      return s;
+    } else {
+      return bytesConcat(reverse(((seg < n) ? cons(al_sub(s, seg, n), acc) : acc)));
+    }
   } else {
     const c = al_at(s, i);
-    return xalT15cZencLoop(s, al_wrap((i + 1n)), n, (acc + ((c === 122n) ? "zz" : ((((c >= 97n) && (c <= 122n)) || ((c >= 48n) && (c <= 57n))) ? al_sub(s, i, al_wrap((i + 1n))) : ("z" + xalT15cHex(al_div(c, 16n)) + xalT15cHex(al_mod(c, 16n)))))));
+    if (((!(c === 122n)) && (((c >= 97n) && (c <= 122n)) || ((c >= 48n) && (c <= 57n))))) {
+      return xalT15cZencLoop(s, al_wrap((i + 1n)), n, seg, acc);
+    } else {
+      const acc1 = ((i > seg) ? cons(al_sub(s, seg, i), acc) : acc);
+      const esc = ((c === 122n) ? "zz" : ("z" + xalT15cHex((c >> 4n)) + xalT15cHex((c & 15n))));
+      return xalT15cZencLoop(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), cons(esc, acc1));
+    }
   }
 }
 
@@ -4573,14 +4569,27 @@ function xalT15LfieldLoop(fs, k) {
   }
 }
 
+/** Collect declared record field key names for O(N) comma joining. */
+// local
+function xalT15LkeysList(fs, acc) {
+  if ((fs === null)) {
+    return reverse(acc);
+  } else {
+    return xalT15LkeysList(tail(fs), cons(al_at(head(fs), 0n), acc));
+  }
+}
+
 /** Declared keys, comma separated. */
 // local
 /** @param {string} acc @returns {string} */
 function xalT15Lkeys(fs, acc) {
-  if ((fs === null)) {
+  const joined = stringJoin(xalT15LkeysList(fs, null), ", ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xalT15Lkeys(tail(fs), (al_equal(acc, "") ? al_at(head(fs), 0n) : (acc + ", " + al_at(head(fs), 0n))));
+    return (acc + ", " + joined);
   }
 }
 

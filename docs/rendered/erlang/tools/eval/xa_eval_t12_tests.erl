@@ -2466,12 +2466,36 @@ xae_test_t12_t21pc() ->
                                                                                                                                                 xae_make_env()
                                                                                                                                             )) of
                                                                                                                                                 true ->
-                                                                                                                                                    xae_assert_err_msg(
+                                                                                                                                                    case al_truthy(xae_assert_err_msg(
                                                                                                                                                         "t21-forbid-op-in-type-veclit",
                                                                                                                                                         "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
                                                                                                                                                         "Forbidden internal compiler op in user code: __xa_contract_fail",
                                                                                                                                                         xae_make_env()
-                                                                                                                                                    );
+                                                                                                                                                    )) of
+                                                                                                                                                        true ->
+                                                                                                                                                            case (xae_t12_mems_name(["a", "b", "c"], "") =:= "'a | 'b | 'c") of
+                                                                                                                                                                true ->
+                                                                                                                                                                    case (xae_t12s_uniq(["a", "b", "a", "c", "b"], nil) =:= ["a", "b", "c"]) of
+                                                                                                                                                                        true ->
+                                                                                                                                                                            case al_truthy(xae_t12s_subset_p(["a", "c"], ["c", "b", "a"])) of
+                                                                                                                                                                                true ->
+                                                                                                                                                                                    ((not al_truthy(xae_t12s_subset_p(["a", "d"], ["c", "b", "a"]))) andalso
+                                                                                                                                                                                        (xae_t12_missing(["a", "b", "c"], ["b"], nil) =:= ["a", "c"]) andalso
+                                                                                                                                                                                        (xae_pt_dedup(["str", 1, "str", "bool", 1], nil) =:= ["str", 1, "bool"]) andalso
+                                                                                                                                                                                        (xae_xat_unsanitize_loop(
+                                                                                                                                                                                            xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                                                                                                            0,
+                                                                                                                                                                                            al_len(xae_xat_sanitize("m/foo-bar_z")),
+                                                                                                                                                                                            ""
+                                                                                                                                                                                        ) =:= "m/foo-bar_z"));
+                                                                                                                                                                                false -> nil
+                                                                                                                                                                            end;
+                                                                                                                                                                        false -> nil
+                                                                                                                                                                    end;
+                                                                                                                                                                false -> nil
+                                                                                                                                                            end;
+                                                                                                                                                        false -> nil
+                                                                                                                                                    end;
                                                                                                                                                 false -> nil
                                                                                                                                             end;
                                                                                                                                         false -> nil
@@ -2516,4 +2540,10 @@ al_truthy(false) -> false;
 al_truthy(_) -> true.
 
 al_vec(Xs) -> {al_vec, Xs}.
+
+al_len(nil) -> 0;
+al_len({al_vec, L}) -> length(L);
+al_len(M) when is_map(M) -> map_size(M);
+al_len(L) when is_list(L) -> length(L);
+al_len(B) when is_binary(B) -> byte_size(B).
 

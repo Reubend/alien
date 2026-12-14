@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 78 fns, 0 structs | 36 effectful]
+% [Alien pure view (erlang) | 79 fns, 0 structs | 36 effectful]
 % effects: sys-exec=14
 -module(alien_mod).
 -export([xar_st_wave2_typing/1, xar_st_sol_1_shebang_eof/1, xar_st_neon_n23_n24_n25/1, xar_st_t7_types_all_langs/1, xar_st_max_line_len_loop/4, xar_st_readable_multiline/1, xar_st_r17_improper_case_ok/2, xar_st_check_erl_str/2, xar_st_neon_r1_r9/1, xar_st_run_erl/5, xar_st_repeat_a/2, xar_st_neon_r10_r17/1, xar_st_neon_r1_r17/1, xar_st_repeat_byte/3, xar_st_neon_adv_h1_h6/1, xar_st_neon_adv_m1_l2/1, xar_st_neon_adv_extra/1, xar_st_neon_adv_12/1, xar_st_render_all7/2, xar_st_validate_all7/4, xar_st_w8_slash_adt_ok/1, xar_st_w8_slash_mod_ok/2, xar_st_w8_ctor_mangle/1, xar_st_w8_bug_render/1, xar_st_t9a_src/0, xar_st_t9a_rs_src/0, xar_st_t9a_rs_shim/0, xar_st_t9a_py_tail/0, xar_st_t9a_js_tail/0, xar_st_t9a_py_ok/1, xar_st_t9a_js_ok/1, xar_st_t9a_ts_ok/1, xar_st_t9a_rs_ok/1, xar_st_t9a_go_ok/1, xar_st_t9a_erl_ok/1, xar_st_t9a_cpp_extra_src/0, xar_st_t9a_cpp_ok/2, xar_st_t9a_cmp_ok/2, xar_st_t9a_types_all_langs/1, xar_st_cpp_check_one/3, xar_st_cpp/1, xar_st_t9a_fix_src/0, xar_st_t9a_fix_rs_src/0, xar_st_t9a_fix_or_src/0, xar_st_t9a_fix_py_tail/0, xar_st_t9a_fix_js_tail/0, xar_st_t9a_fix_py_ok/1, xar_st_t9a_fix_js_ok/1, xar_st_t9a_fix_ts_ok/1, xar_st_t9a_fix_rs_ok/2, xar_st_t9a_fix_go_ok/1, xar_st_t9a_fix_erl_ok/1, xar_st_t9a_fix_cpp_ok/1, xar_st_t9a_fixes/1, xar_st_cpp_nest_acc/2, xar_st_cpp_regress/1, xar_st_audit_len_nan/1, xar_st_render_esc_inject/1, xar_st_render_malformed/0, xar_st_t9b_src/0]).
@@ -3808,6 +3808,7 @@ xar_st_render_malformed() ->
     ),
     ErlWideOk = xar_st_erl_wide_ok(),
     WdOk = xar_st_wide_deep_ok(),
+    TrStOk = xar_st_slash_trait_and_strip_ok(),
     CmpOk = case (al_at(Cr1, 0) =:= ok) of
         true ->
             case (al_car(al_at(Cr1, 1)) =:= Cf1) of
@@ -3832,7 +3833,11 @@ xar_st_render_malformed() ->
                                                                                         true ->
                                                                                             case al_truthy(RecFldOk) of
                                                                                                 true ->
-                                                                                                    case al_truthy(ErlWideOk) of true -> WdOk; false -> nil end;
+                                                                                                    case al_truthy(ErlWideOk) of
+                                                                                                        true ->
+                                                                                                            case al_truthy(WdOk) of true -> TrStOk; false -> nil end;
+                                                                                                        false -> nil
+                                                                                                    end;
                                                                                                 false -> nil
                                                                                             end;
                                                                                         false -> nil
@@ -3869,6 +3874,74 @@ xar_st_render_malformed() ->
             end
         end
     ).
+
+%% Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
+% local
+% -spec xar_st_slash_trait_and_strip_ok() -> boolean().
+xar_st_slash_trait_and_strip_ok() ->
+    Src = ("(module m\n" ++ "  (export |S*/a| |f*/1|)\n" ++ "  (trait (|S*/a| a) (|f*/1| ((x a)) -> i64))\n" ++ "  (struct |B*/a| (|v| i64))\n" ++ "  (impl (|S*/a| |B*/a|) (def |f*/1| ((x |B*/a|)) -> i64 (|B*/a-v| x))))\n" ++ "(trait (|Top*/Tr| a) (|top*/m| ((x a)) -> i64))\n" ++ "(struct |Box*/S| (|val| i64))\n" ++ "(impl (|Top*/Tr| |Box*/S|) (def |top*/m| ((x |Box*/S|)) -> i64 (|Box*/S-val| x)))\n"),
+    Forms = al_cdr(xar_parse_lisp(Src)),
+    Py = xar_st_m_rs(Src, Forms, "py", nil),
+    Ts = xar_st_m_rs(Src, Forms, "ts", nil),
+    Rs = xar_st_m_rs(Src, Forms, "rust", nil),
+    Go = xar_st_m_rs(Src, Forms, "go", nil),
+    Cpp = xar_st_m_rs(Src, Forms, "cpp", nil),
+    StOk = ((xar_strip_blk_cmts("a  /* c1 */  /* c2 */  d") =:= "a  d") andalso
+        (xar_strip_blk_cmts("  /* c1 */  b  /* c2 */  d") =:= "b  d") andalso
+        (xar_strip_blk_cmts("  /* c1 */  b") =:= "  b") andalso
+        (xar_strip_blk_cmts("a /* unclosed") =:= "a /* unclosed")),
+    case al_truthy(StOk) of
+        true ->
+            case al_truthy(xar_has_all(Py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) of
+                true ->
+                    case al_truthy(xar_has_all(
+                        Ts,
+                        "export interface SStarDivA<A = unknown> {",
+                        "export interface TopStarDivTr<A = unknown> {"
+                    )) of
+                        true ->
+                            case (not al_truthy(xar_str_contains_p(Ts, "sStar.A"))) of
+                                true ->
+                                    case (not al_truthy(xar_str_contains_p(Ts, "topStar.TopStarDivTr"))) of
+                                        true ->
+                                            case al_truthy(xar_has_all(Rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {")) of
+                                                true ->
+                                                    case (not al_truthy(xar_str_contains_p(Rs, "crate::s_star_::"))) of
+                                                        true ->
+                                                            case (not al_truthy(xar_str_contains_p(Rs, "crate::top_star_::"))) of
+                                                                true ->
+                                                                    case al_truthy(xar_has_all(Go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {")) of
+                                                                        true ->
+                                                                            case al_truthy(xar_has_all(
+                                                                                Cpp,
+                                                                                "struct BStarDivA;",
+                                                                                "concept SStarDivA =",
+                                                                                "struct BoxStarDivS;",
+                                                                                "concept TopStarDivTr ="
+                                                                            )) of
+                                                                                true ->
+                                                                                    ((not al_truthy(xar_str_contains_p(Cpp, "s_star_::"))) andalso
+                                                                                        (not al_truthy(xar_str_contains_p(Cpp, "top_star_::"))));
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
 
 %% Alien source exercising every Wave-T9B typing form: effect-parameterized `struct`/`data`/`type`
 %% declarations and their `!io` applications, plus all six length-indexed vector annotations.

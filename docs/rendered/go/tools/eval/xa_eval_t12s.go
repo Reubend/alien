@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 120 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -215,14 +215,42 @@ func xaeT12sWrap(tag any, inner any) any {
 	}
 }
 
-// Drops repeated member names from a singleton member list, keeping first occurrences in order.
-func xaeT12sUniq(ms any, acc any) any {
+// Seed a string membership map from a list of lowercase member names for O(N) set queries.
+// local
+func xaeT12sStrSet(xs any, m any) any {
+	if (!pairp(xs)) {
+		return m
+	} else {
+		return xaeT12sStrSet(alTail(xs), alPut(m, alHead(xs), true))
+	}
+}
+
+// Map-backed O(N) helper for `xae-t12s-uniq`.
+// local
+func xaeT12sUniqSeen(ms any, seen any, acc any) any {
 	if (!pairp(ms)) {
 		return reverse(acc)
-	} else if alTruthy(xaeT12MemP(alHead(ms), acc)) {
-		return xaeT12sUniq(alTail(ms), acc)
+	} else if alHas(seen, alHead(ms)) {
+		return xaeT12sUniqSeen(alTail(ms), seen, acc)
 	} else {
-		return xaeT12sUniq(alTail(ms), alCons(alHead(ms), acc))
+		return xaeT12sUniqSeen(alTail(ms), alPut(seen, alHead(ms), true), alCons(alHead(ms), acc))
+	}
+}
+
+// Drops repeated member names from a singleton member list, keeping first occurrences in order.
+func xaeT12sUniq(ms any, acc any) any {
+	return xaeT12sUniqSeen(ms, xaeT12sStrSet(acc, map[any]any{}), acc)
+}
+
+// Map-backed O(N) subset loop for `xae-t12s-subset-p`.
+// local
+func xaeT12sSubsetMapP(a any, bset any) bool {
+	if (!pairp(a)) {
+		return true
+	} else if alHas(bset, alHead(a)) {
+		return xaeT12sSubsetMapP(alTail(a), bset)
+	} else {
+		return nil
 	}
 }
 
@@ -230,10 +258,8 @@ func xaeT12sUniq(ms any, acc any) any {
 func xaeT12sSubsetP(a any, b any) bool {
 	if (!pairp(a)) {
 		return true
-	} else if alTruthy(xaeT12MemP(alHead(a), b)) {
-		return xaeT12sSubsetP(alTail(a), b)
 	} else {
-		return nil
+		return xaeT12sSubsetMapP(a, xaeT12sStrSet(b, map[any]any{}))
 	}
 }
 
@@ -418,15 +444,25 @@ func xaeT12sDeclSty(texpr any, smap any, tpset any) any {
 	return xaeT12sEtySty(texpr, smap, tpset)
 }
 
+// Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+// local
+func xaeT12sFmtParts(xs any, acc any) any {
+	if (!pairp(xs)) {
+		return reverse(acc)
+	} else {
+		return xaeT12sFmtParts(alTail(xs), alCons(xaeT12sFmt(alHead(xs)), acc))
+	}
+}
+
 // Space-separated display of a list of type expressions.
 func xaeT12sFmtList(xs any, acc string) string {
-	if (!pairp(xs)) {
+	joined := stringJoin(xaeT12sFmtParts(xs, nil), " ")
+	if alEqual(acc, "") {
+		return joined
+	} else if alEqual(joined, "") {
 		return acc
 	} else {
-		return xaeT12sFmtList(
-			alTail(xs),
-			func() any { if alEqual(acc, "") { return xaeT12sFmt(alHead(xs)) }; return alCat(acc, " ", xaeT12sFmt(alHead(xs))) }(),
-		)
+		return alCat(acc, " ", joined)
 	}
 }
 
@@ -491,12 +527,22 @@ func xaeT12sSymsDisp(ms any) string {
 	}
 }
 
+// Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`.
+// local
+func xaeT12sSymsParts(ms any, acc any) any {
+	if (!pairp(ms)) {
+		return reverse(acc)
+	} else {
+		return xaeT12sSymsParts(alTail(ms), alCons(alHead(ms), alCons(" '", acc)))
+	}
+}
+
 // Appends ` 'member` for every singleton member.
 func xaeT12sSymsJoin(ms any, acc string) string {
 	if (!pairp(ms)) {
 		return acc
 	} else {
-		return xaeT12sSymsJoin(alTail(ms), alCat(acc, " '", alHead(ms)))
+		return alCat(acc, bytesConcat(xaeT12sSymsParts(ms, nil)))
 	}
 }
 

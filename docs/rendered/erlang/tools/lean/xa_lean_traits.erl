@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 160 fns, 0 structs | 12 effectful]
+% [Alien pure view (erlang) | 161 fns, 0 structs | 12 effectful]
 % effects: sys-exec=2
 -module(alien_mod).
 -export([xal_t9c_desugar/1, xal_resolve_lean/1, xal_st_run_lean_opts/6, xal_st_build_prelude/4, xal_st_report/3, xal_st_skip/1, xal_st_all_rejected_p/1, xal_st_all_parse_fail_p/1, xal_st_purity_reject/0, xal_st_allowed_axiom_p/1, xal_st_ax_items_ok_p/3, xal_trim_left_ws/3, xal_st_axioms_allowed_loop/2, xal_st_no_sorry_ax_p/2, xal_st_no_warn_p/2]).
@@ -1491,12 +1491,12 @@ xal_t9c_unify_ty(Pty, Aty, Tvset, Sol) ->
         end
     end.
 
-%% Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+%% Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N).
 % local
-% -spec xal_t9c_inst_suffix(list(any()), #{string() => string()}, #{string() => boolean()}, string()) -> xal_respair().
-xal_t9c_inst_suffix(Cs, Sol, Impls, Acc) ->
+% -spec xal_t9c_inst_suffix_loop(list(any()), #{string() => string()}, #{string() => boolean()}, any()) -> xal_respair().
+xal_t9c_inst_suffix_loop(Cs, Sol, Impls, Acc) ->
     case (Cs =:= nil orelse Cs =:= []) of
-        true -> al_cons(true, Acc);
+        true -> al_cons(true, bytes_concat(lists:reverse(Acc)));
         false ->
             Tv = string:lowercase(al_str(al_car(al_car(Cs)))),
             TrList = al_cdr(al_car(Cs)),
@@ -1505,10 +1505,16 @@ xal_t9c_inst_suffix(Cs, Sol, Impls, Acc) ->
                 true -> al_cons(nil, ("Trait error: unsolved type variable " ++ Tv ++ " at a constrained generic call"));
                 false -> case (not al_truthy(xal_t9c_has_all_impls_p(TrList, Ty, Impls))) of
                     true -> al_cons(nil, ("Trait error: missing impl: " ++ Ty ++ " does not implement trait " ++ al_car(TrList)));
-                    false -> xal_t9c_inst_suffix(al_cdr(Cs), Sol, Impls, (Acc ++ "_" ++ xal_t9c_zenc(Ty)))
+                    false -> xal_t9c_inst_suffix_loop(al_cdr(Cs), Sol, Impls, [xal_t9c_zenc(Ty) | al_cons("_", Acc)])
                 end
             end
     end.
+
+%% Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+% local
+% -spec xal_t9c_inst_suffix(list(any()), #{string() => string()}, #{string() => boolean()}, string()) -> xal_respair().
+xal_t9c_inst_suffix(Cs, Sol, Impls, Acc) ->
+    xal_let_ok((sfx(xal_t9c_inst_suffix_loop(Cs, Sol, Impls, nil)))(), al_cons(true, (Acc ++ sfx))).
 
 %% Verifies that each callee constraint solved in `'check` mode is satisfied by either the caller's trait bounds
 %% (for a caller type variable) or declared impls (for a concrete type).

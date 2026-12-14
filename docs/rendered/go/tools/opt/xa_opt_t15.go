@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 81 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 82 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -902,27 +902,33 @@ func xaoT15LitKeyName(k any) string {
 	return stringDowncase(alStr(alHead(alTail(k))))
 }
 
-// Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
-// an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
-func xaoT15LitmapEntries(m any) any {
+// Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time.
+// local
+func xaoT15LitmapEntriesLoop(m any, tail any) any {
 	if (!(pairp(m) && alTruthy(xaoProperListP(m)))) {
 		return alSym("bad")
 	} else if (alTruthy(member(alHead(m), []any{alSym("make-map"), alSym("map")})) && (alTail(m) == nil)) {
-		return nil
+		return tail
 	} else if alEq(alHead(m), alSym("map")) {
-		return xaoT15LitmapPairs(alTail(m), nil)
+		ps := xaoT15LitmapPairs(alTail(m), nil)
+		if alEq(ps, alSym("bad")) {
+			return alSym("bad")
+		} else {
+			return xaoAppendFast(ps, tail)
+		}
 	} else if (alTruthy(member(alHead(m), []any{alSym("map-put"), alSym("put")})) &&
 		alTruthy(xaoListLenEq(m, 4)) &&
 		alTruthy(xaoT15LitKeyP(nth(2, m)))) {
-		base := xaoT15LitmapEntries(alHead(alTail(m)))
-		if alEq(base, alSym("bad")) {
-			return alSym("bad")
-		} else {
-			return xaoAppendFast(base, []any{alCons(nth(2, m), nth(3, m))})
-		}
+		return xaoT15LitmapEntriesLoop(alHead(alTail(m)), alCons(alCons(nth(2, m), nth(3, m)), tail))
 	} else {
 		return alSym("bad")
 	}
+}
+
+// Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
+// an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
+func xaoT15LitmapEntries(m any) any {
+	return xaoT15LitmapEntriesLoop(m, nil)
 }
 
 // Pair up the arguments of a `map` literal, every key a literal key.

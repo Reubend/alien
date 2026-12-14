@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1888,29 +1888,39 @@ pub fn xao_explain_nodes(u: Val, v: Val, adj: Val, rawtbl: Val, depth: Val) -> V
     }
 }
 
-/// Locate a later proof step returning to an already-seen expression so redundant cycles can be cut.
-pub fn xao_find_loop_tail(target: Val, steps: Val) -> Val {
+/// Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning.
+// local
+fn xao_index_step_tails(steps: Val, idx: i64, acc: Val) -> Val {
     if steps.is_none() {
-        None
-    } else if (nth(1, head(steps)) == target) {
-        cons(true, tail(steps))
+        acc
     } else {
-        xao_find_loop_tail(target, tail(steps))
+        let st = head(steps);
+        xao_index_step_tails(tail(steps), al_wrap((idx + 1)), map_put(acc, nth(1, st), cons(idx, tail(steps))))
     }
 }
 
-/// Excise redundant rewrite loops from a generated proof step chain.
-pub fn xao_prune_steps(steps: Val, acc: Val) -> Val {
+/// Single-pass O(K) loop excision jumping directly past the last step that returns to `src`.
+// local
+fn xao_prune_steps_indexed(steps: Val, idx: i64, last_tail: Val, acc: Val) -> Val {
     if steps.is_none() {
         reverse(acc)
     } else {
         let st = head(steps);
-        let loop_ = xao_find_loop_tail(nth(0, st), steps);
-        if (!loop_.is_none()) {
-            xao_prune_steps(tail(loop_), acc)
+        let hit = al_map_get_or(last_tail, nth(0, st), None);
+        if ((!hit.is_none()) && (head(hit) >= idx)) {
+            xao_prune_steps_indexed(tail(hit), al_wrap((head(hit) + 1)), last_tail, acc)
         } else {
-            xao_prune_steps(tail(steps), cons(st, acc))
+            xao_prune_steps_indexed(tail(steps), al_wrap((idx + 1)), last_tail, cons(st, acc))
         }
+    }
+}
+
+/// Excise redundant rewrite loops from a generated proof step chain in O(K) time.
+pub fn xao_prune_steps(steps: Val, acc: Val) -> Val {
+    if steps.is_none() {
+        reverse(acc)
+    } else {
+        xao_prune_steps_indexed(steps, 0, xao_index_step_tails(steps, 0, HashMap::new()), acc)
     }
 }
 

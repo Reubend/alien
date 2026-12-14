@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 138 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1628,6 +1628,16 @@ pub fn xal_collect_typed_callees_loop(work: Val, cg: Val, nf: Val, tsigs: Val, v
     }
 }
 
+/// Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments in O(N) time.
+// local
+fn xal_fmt_try_unfolds_loop(callees: XalStrlist, acc: Val) -> String {
+    if callees.is_none() {
+        bytes_concat(reverse(acc))
+    } else {
+        xal_fmt_try_unfolds_loop(tail(callees), cons(concat("(try unfold ", head(callees), " at *); "), acc))
+    }
+}
+
 /// Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments.
 /// `unfold` in Lean 4 is strict and aborts when any listed identifier is absent from
 /// the goal, so we must guard each callee individually (a helper called only inside
@@ -1637,7 +1647,7 @@ fn xal_fmt_try_unfolds(callees: XalStrlist, acc: String) -> String {
     if callees.is_none() {
         acc
     } else {
-        xal_fmt_try_unfolds(tail(callees), concat(acc, "(try unfold ", head(callees), " at *); "))
+        concat(acc, xal_fmt_try_unfolds_loop(callees, None))
     }
 }
 
@@ -1924,8 +1934,36 @@ fn xal_tsig_ret_exact_p(sig: Val) -> Val {
     ((sig.len() >= 5) && (!((al_at(sig, 4)).is_none())))
 }
 
-/// Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-pub fn xal_try_emit_typed_defun(d: Val, tsigs: Val, tenv: Val, cg: Val, nf: Val, is_rec: Val, in_mutual: Val) -> Val {
+/// Build the `(fn-vlens . fn-fix61)` incremental cache once from an existing `tsigs` map.
+// local
+fn xal_tsigs_make_cache(tsigs: Val) -> Val {
+    if (tsigs.is_none() || (tsigs.len() == 0)) {
+        cons(HashMap::new(), HashMap::new())
+    } else {
+        let ks = map_keys(tsigs);
+        cons(
+            xal_tsigs_ret_vlens_loop(ks, tsigs, HashMap::new()),
+            xal_tsigs_fix61_fns_loop(ks, tsigs, HashMap::new())
+        )
+    }
+}
+
+/// Update the `(fn-vlens . fn-fix61)` cache in O(1) when one new typed signature is registered.
+// local
+fn xal_tsigs_cache_add(cache: Val, nm: Val, sig: Val) -> Val {
+    let vl = al_at(sig, 3);
+    let vlens = (if vl.is_none() { head(cache) } else { map_put(head(cache), nm, cons(vl, al_at(sig, 2))) });
+    let fix61 = if (al_eq(al_at(sig, 0), sym("int")) && (!al_truthy(&(xal_tsig_ret_exact_p(sig))))) {
+        map_put(tail(cache), nm, true)
+    } else {
+        tail(cache)
+    };
+    cons(vlens, fix61)
+}
+
+/// Emits a native `<name>_typed` companion using pre-indexed `tcache = (fn-vlens . fn-fix61)` in O(1) per defun.
+// local
+fn xal_try_emit_typed_defun_c(d: Val, tsigs: Val, tcache: Val, tenv: Val, cg: Val, nf: Val, is_rec: Val, in_mutual: Val) -> Val {
     let nm = al_at(d, 0);
     let lname = xal_lean_ident(nm);
     let params = al_at(d, 1);
@@ -1996,22 +2034,14 @@ pub fn xal_try_emit_typed_defun(d: Val, tsigs: Val, tenv: Val, cg: Val, nf: Val,
                 let rfacts = xal_t18_rec_param_facts(params, ptypes, xal_tenv_rmap(tenv1), None);
                 let param_vlens = xal_param_vlens_list(ptypes, None);
                 let ret_vlen = xal_packed_vec_type_len(ret_ty);
-                let fn_vlens = if tsigs.is_none() {
-                    HashMap::new()
-                } else {
-                    xal_tsigs_ret_vlens_loop(map_keys(tsigs), tsigs, HashMap::new())
-                };
-                let fn_fix61 = if (tsigs.is_none() || (!allow_big.is_none())) {
-                    HashMap::new()
-                } else {
-                    xal_tsigs_fix61_fns_loop(map_keys(tsigs), tsigs, HashMap::new())
-                };
+                let fn_vlens = (if tcache.is_none() { HashMap::new() } else { head(tcache) });
+                let fn_fix61 = (if (tcache.is_none() || (!allow_big.is_none())) { HashMap::new() } else { tail(tcache) });
                 let vt0a = xal_vt_mark_vlen_params(
                     vfacts,
                     xal_typed_bind_vars(params, pkinds, ptypes, HashMap::new(), allow_big)
                 );
-                let vt0b = (if map_keys(fn_vlens).is_none() { vt0a } else { map_put(vt0a, 14, fn_vlens) });
-                let vt0 = (if map_keys(fn_fix61).is_none() { vt0b } else { map_put(vt0b, 15, fn_fix61) });
+                let vt0b = (if (fn_vlens.len() == 0) { vt0a } else { map_put(vt0a, 14, fn_vlens) });
+                let vt0 = (if (fn_fix61.len() == 0) { vt0b } else { map_put(vt0b, 15, fn_fix61) });
                 let has_reqs = (!reqs.is_none());
                 let rr_res = if al_truthy(&(has_reqs)) {
                     xal_rec_req_binders(reqs, 0, vt0, tsigs, tenv1, None)
@@ -2126,6 +2156,11 @@ pub fn xal_try_emit_typed_defun(d: Val, tsigs: Val, tenv: Val, cg: Val, nf: Val,
     }
 }
 
+/// Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
+pub fn xal_try_emit_typed_defun(d: Val, tsigs: Val, tenv: Val, cg: Val, nf: Val, is_rec: Val, in_mutual: Val) -> Val {
+    xal_try_emit_typed_defun_c(d, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg, nf, is_rec, in_mutual)
+}
+
 /// Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 pub fn xal_tenv_with_tparams(tenv: Val, tps: Val) -> Val {
     if tenv.is_none() {
@@ -2135,9 +2170,10 @@ pub fn xal_tenv_with_tparams(tenv: Val, tps: Val) -> Val {
     }
 }
 
-/// Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-pub fn xal_emit_nonfuel_defun(d: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val) -> Val {
-    let tres = xal_try_emit_typed_defun(d, tsigs, tenv, cg, nf, None, None);
+/// Emits a non-recursive `AVal` function plus optional `_int`, `_typed`, and `_spec` companions using cached `tcache`.
+// local
+fn xal_emit_nonfuel_defun_c(d: Val, nf: Val, tsigs: Val, tcache: Val, tenv: Val, cg: Val) -> Val {
+    let tres = xal_try_emit_typed_defun_c(d, tsigs, tcache, tenv, cg, nf, None, None);
     if (al_at(tres, 0)).is_none() {
         tres
     } else {
@@ -2173,6 +2209,11 @@ pub fn xal_emit_nonfuel_defun(d: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val) -
     }
 }
 
+/// Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
+pub fn xal_emit_nonfuel_defun(d: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val) -> Val {
+    xal_emit_nonfuel_defun_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg)
+}
+
 /// Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 pub fn xal_emit_mutual_defun(d: Val, nf: Val, tenv: Val) -> Val {
     let nm = al_at(d, 0);
@@ -2205,11 +2246,12 @@ pub fn xal_emit_wrapper_defun(d: Val, nf: Val, tenv: Val) -> Val {
     concat(doc, "def ", lname, " ", sig, " : AVal :=\n  ", bstr, "\n\n")
 }
 
-/// Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-pub fn xal_emit_nonfuel_defun_arena(d: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val) -> Val {
+/// Emit one non-fuel Lean definition inside a scratch arena using cached `tcache`.
+// local
+fn xal_emit_nonfuel_defun_arena_c(d: Val, nf: Val, tsigs: Val, tcache: Val, tenv: Val, cg: Val) -> Val {
     {
         // with-arena
-        let res = xal_emit_nonfuel_defun(d, nf, tsigs, tenv, cg);
+        let res = xal_emit_nonfuel_defun_c(d, nf, tsigs, tcache, tenv, cg);
         if (al_at(res, 0)).is_none() {
             vec![None, al_at(res, 1), None]
         } else {
@@ -2221,20 +2263,32 @@ pub fn xal_emit_nonfuel_defun_arena(d: Val, nf: Val, tsigs: Val, tenv: Val, cg: 
     }
 }
 
-/// Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
-pub fn xal_emit_nonfuel_defuns_loop(defuns: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val, acc: Val) -> Val {
+/// Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
+pub fn xal_emit_nonfuel_defun_arena(d: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val) -> Val {
+    xal_emit_nonfuel_defun_arena_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg)
+}
+
+/// Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+// local
+fn xal_emit_nonfuel_defuns_loop_c(defuns: Val, nf: Val, tsigs: Val, tcache: Val, tenv: Val, cg: Val, acc: Val) -> Val {
     if defuns.is_none() {
         vec![true, bytes_concat(reverse(acc)), tsigs]
     } else {
-        let res = xal_emit_nonfuel_defun_arena(head(defuns), nf, tsigs, tenv, cg);
+        let res = xal_emit_nonfuel_defun_arena_c(head(defuns), nf, tsigs, tcache, tenv, cg);
         if (al_at(res, 0)).is_none() {
             vec![None, al_at(res, 1), tsigs]
         } else {
             let sig = al_at(res, 2);
             let tsigs2 = (if sig.is_none() { tsigs } else { map_put(tsigs, head(sig), tail(sig)) });
-            xal_emit_nonfuel_defuns_loop(tail(defuns), nf, tsigs2, tenv, cg, cons(al_at(res, 1), acc))
+            let tcache2 = (if sig.is_none() { tcache } else { xal_tsigs_cache_add(tcache, head(sig), tail(sig)) });
+            xal_emit_nonfuel_defuns_loop_c(tail(defuns), nf, tsigs2, tcache2, tenv, cg, cons(al_at(res, 1), acc))
         }
     }
+}
+
+/// Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
+pub fn xal_emit_nonfuel_defuns_loop(defuns: Val, nf: Val, tsigs: Val, tenv: Val, cg: Val, acc: Val) -> Val {
+    xal_emit_nonfuel_defuns_loop_c(defuns, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg, acc)
 }
 
 /// Emits either a mutual-block (`kind=2`) or wrapper-block list of fuel-indexed `AVal` functions.
@@ -2256,14 +2310,15 @@ pub fn xal_emit_defuns_loop(defuns: Val, kind: Val, nf: Val, tenv: Val, acc: Val
     }
 }
 
-/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-pub fn xal_emit_rec_typed_arena(d: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, tenv: Val) -> Val {
+/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena using cached `tcache`.
+// local
+fn xal_emit_rec_typed_arena_c(d: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, tcache: Val, tenv: Val) -> Val {
     {
         // with-arena
         let nm = al_at(d, 0);
         let is_rec = cyc.contains_key(nm);
         let in_mut = al_eq(cyc.get(nm), sym("mutual"));
-        let res = xal_try_emit_typed_defun(d, tsigs, tenv, cg, nf, is_rec, in_mut);
+        let res = xal_try_emit_typed_defun_c(d, tsigs, tcache, tenv, cg, nf, is_rec, in_mut);
         if (al_at(res, 0)).is_none() {
             vec![None, al_at(res, 1), None]
         } else {
@@ -2274,20 +2329,32 @@ pub fn xal_emit_rec_typed_arena(d: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, 
     }
 }
 
-/// Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
-pub fn xal_emit_rec_typed_loop(defuns: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, tenv: Val, acc: Val) -> Val {
+/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
+pub fn xal_emit_rec_typed_arena(d: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, tenv: Val) -> Val {
+    xal_emit_rec_typed_arena_c(d, cyc, cg, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv)
+}
+
+/// Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+// local
+fn xal_emit_rec_typed_loop_c(defuns: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, tcache: Val, tenv: Val, acc: Val) -> Val {
     if defuns.is_none() {
         vec![true, bytes_concat(reverse(acc)), tsigs]
     } else {
-        let res = xal_emit_rec_typed_arena(head(defuns), cyc, cg, nf, tsigs, tenv);
+        let res = xal_emit_rec_typed_arena_c(head(defuns), cyc, cg, nf, tsigs, tcache, tenv);
         if (al_at(res, 0)).is_none() {
             vec![None, al_at(res, 1), tsigs]
         } else {
             let sig = al_at(res, 2);
             let tsigs2 = (if sig.is_none() { tsigs } else { map_put(tsigs, head(sig), tail(sig)) });
-            xal_emit_rec_typed_loop(tail(defuns), cyc, cg, nf, tsigs2, tenv, cons(al_at(res, 1), acc))
+            let tcache2 = (if sig.is_none() { tcache } else { xal_tsigs_cache_add(tcache, head(sig), tail(sig)) });
+            xal_emit_rec_typed_loop_c(tail(defuns), cyc, cg, nf, tsigs2, tcache2, tenv, cons(al_at(res, 1), acc))
         }
     }
+}
+
+/// Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
+pub fn xal_emit_rec_typed_loop(defuns: Val, cyc: Val, cg: Val, nf: Val, tsigs: Val, tenv: Val, acc: Val) -> Val {
+    xal_emit_rec_typed_loop_c(defuns, cyc, cg, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, acc)
 }
 
 /// Law / verify-theorem emission

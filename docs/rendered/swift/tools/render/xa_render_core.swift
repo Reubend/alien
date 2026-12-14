@@ -2302,7 +2302,7 @@ func xarEnvLookupInOpt(_ raw: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ q
             !((xarModHasDefP(cm, stringDowncase(raw), stbl)) != nil) &&
             ({
                 let (tl, mlow) = xarMethodTraitIn(raw, env, stbl)
-                return (tl != nil && xarKeyMod(tl) == nil && (xarTraitOwnsMethodP(tl, mlow, stbl)) != nil)
+                return (tl != nil && (xarTraitKeyMod(tl, stbl)) == nil && (xarTraitOwnsMethodP(tl, mlow, stbl)) != nil)
             }()) != nil) {
             return "crate::" + id
         } else {

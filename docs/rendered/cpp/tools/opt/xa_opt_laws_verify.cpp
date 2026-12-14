@@ -4753,7 +4753,8 @@ template <typename A = AlVal>
           (!al_is_null(db)),
           [&]() -> AlVal {
             return al_and(
-              (!(al_is_sym(al_head(al_at_c<0>(al_tail(db)))) &&
+              (!(al_is_pair(al_at_c<0>(al_tail(db))) &&
+                al_is_sym(al_head(al_at_c<0>(al_tail(db)))) &&
                 al_equal(al_string_downcase(al_str(al_head(al_at_c<0>(al_tail(db))))), ":when"))),
               [&]() -> AlVal {
                 return [&]() -> AlVal {

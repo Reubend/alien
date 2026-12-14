@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 78 fns, 0 structs | 36 effectful]
+// [Alien pure view (js) | 79 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3937,6 +3937,7 @@ function xarStRenderMalformed() {
   const recFldOk = xarStCleanErrAll("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
   const erlWideOk = xarStErlWideOk();
   const wdOk = xarStWideDeepOk();
+  const trStOk = xarStSlashTraitAndStripOk();
   const cmpOk = (
     al_eq(al_at(cr1, 0n), sym("ok"))
       ? (
@@ -3959,7 +3960,7 @@ function xarStRenderMalformed() {
                                         al_truthy(swUOk)
                                           ? (
                                             al_truthy(recDotOk)
-                                              ? (al_truthy(recFldOk) ? (al_truthy(erlWideOk) ? wdOk : null) : null)
+                                              ? (al_truthy(recFldOk) ? (al_truthy(erlWideOk) ? (al_truthy(wdOk) ? trStOk : null) : null) : null)
                                               : null
                                           )
                                           : null
@@ -3987,6 +3988,83 @@ function xarStRenderMalformed() {
     "render-malformed",
     ok,
     (al_truthy(ok) ? "malformed, dotted & compact bar-sym/ctrl-str round-trip clean across all 10 targets" : ((al_len(fail) > 0n) ? fail : "compact flat bar-symbol or ctrl-char string round-trip mismatch"))
+  );
+}
+
+/** Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N). */
+// local
+/** @returns {boolean} */
+function xarStSlashTraitAndStripOk() {
+  const src = ("(module m\n" + "  (export |S*/a| |f*/1|)\n" + "  (trait (|S*/a| a) (|f*/1| ((x a)) -> i64))\n" + "  (struct |B*/a| (|v| i64))\n" + "  (impl (|S*/a| |B*/a|) (def |f*/1| ((x |B*/a|)) -> i64 (|B*/a-v| x))))\n" + "(trait (|Top*/Tr| a) (|top*/m| ((x a)) -> i64))\n" + "(struct |Box*/S| (|val| i64))\n" + "(impl (|Top*/Tr| |Box*/S|) (def |top*/m| ((x |Box*/S|)) -> i64 (|Box*/S-val| x)))\n");
+  const forms = tail(xarParseLisp(src));
+  const py = xarStMRs(src, forms, "py", null);
+  const ts = xarStMRs(src, forms, "ts", null);
+  const rs = xarStMRs(src, forms, "rust", null);
+  const go = xarStMRs(src, forms, "go", null);
+  const cpp = xarStMRs(src, forms, "cpp", null);
+  const stOk = (
+    al_equal(xarStripBlkCmts("a  /* c1 */  /* c2 */  d"), "a  d") &&
+    (
+      al_equal(xarStripBlkCmts("  /* c1 */  b  /* c2 */  d"), "b  d") &&
+      (
+        al_equal(xarStripBlkCmts("  /* c1 */  b"), "  b") &&
+        al_equal(xarStripBlkCmts("a /* unclosed"), "a /* unclosed")
+      )
+    )
+  );
+  return (
+    al_truthy(stOk)
+      ? (
+        al_truthy(xarHasAll(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))
+          ? (
+            al_truthy(xarHasAll(
+              ts,
+              "export interface SStarDivA<A = unknown> {",
+              "export interface TopStarDivTr<A = unknown> {"
+            ))
+              ? (
+                (!(al_truthy(xarStrContainsP(ts, "sStar.A"))))
+                  ? (
+                    (!(al_truthy(xarStrContainsP(ts, "topStar.TopStarDivTr"))))
+                      ? (
+                        al_truthy(xarHasAll(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))
+                          ? (
+                            (!(al_truthy(xarStrContainsP(rs, "crate::s_star_::"))))
+                              ? (
+                                (!(al_truthy(xarStrContainsP(rs, "crate::top_star_::"))))
+                                  ? (
+                                    al_truthy(xarHasAll(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))
+                                      ? (
+                                        al_truthy(xarHasAll(
+                                          cpp,
+                                          "struct BStarDivA;",
+                                          "concept SStarDivA =",
+                                          "struct BoxStarDivS;",
+                                          "concept TopStarDivTr ="
+                                        ))
+                                          ? (
+                                            al_bool((!(al_truthy(xarStrContainsP(cpp, "s_star_::"))))) &&
+                                            al_bool((!(al_truthy(xarStrContainsP(cpp, "top_star_::")))))
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
   );
 }
 

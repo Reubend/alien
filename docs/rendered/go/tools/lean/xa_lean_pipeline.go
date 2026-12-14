@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 220 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -57,9 +57,8 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
-func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
-func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -2721,35 +2720,31 @@ func xalT9cHex(v int64) string {
 	return alSub("0123456789abcdef", v, alWrap((v + 1)))
 }
 
-// Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
-// doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
+// Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
 // local
-func xalT9cZencLoop(s string, i int64, n int64, acc string) string {
+func xalT9cZencLoop(s string, i int64, n int64, seg int64, acc any) string {
 	if (i >= n) {
-		return acc
+		if ((acc == nil) && (seg == 0)) {
+			return s
+		} else {
+			return bytesConcat(reverse(func() any { if (seg < n) { return alCons(alSub(s, seg, n), acc) }; return acc }()))
+		}
 	} else {
 		c := alAt(s, i)
-		return xalT9cZencLoop(
-			s,
-			alWrap((i + 1)),
-			n,
-			alCat(acc, func() any {
-				if (c == 122) {
-					return "zz"
-				} else if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57))) {
-					return alSub(s, i, alWrap((i + 1)))
-				} else {
-					return alCat("z", xalT9cHex(alDiv(c, 16)), xalT9cHex(alMod(c, 16)))
-				}
-			}()),
-		)
+		if ((!(c == 122)) && (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)))) {
+			return xalT9cZencLoop(s, alWrap((i + 1)), n, seg, acc)
+		} else {
+			acc1 := func() any { if (i > seg) { return alCons(alSub(s, seg, i), acc) }; return acc }()
+			esc := func() any { if (c == 122) { return "zz" }; return alCat("z", xalT9cHex(alShr(c, 4)), xalT9cHex((c & 15))) }()
+			return xalT9cZencLoop(s, alWrap((i + 1)), n, alWrap((i + 1)), alCons(esc, acc1))
+		}
 	}
 }
 
 // Z-encoded component of a generated name.
 // local
 func xalT9cZenc(s string) string {
-	return xalT9cZencLoop(s, 0, alLen(s), "")
+	return xalT9cZencLoop(s, 0, alLen(s), 0, nil)
 }
 
 // The compiler's impl helper name `__xat_impl_<trait>_<type>_<method>`, so an extracted theorem names the very
@@ -3221,14 +3216,20 @@ func xalT9cTvset(cs []any, acc map[string]any) map[string]any {
 	}
 }
 
+// Collects z-encoded instance type suffixes in O(N) time.
+// local
+func xalT9cInstParts(tys []string, acc any) []string {
+	if (tys == nil) {
+		return reverse(acc)
+	} else {
+		return xalT9cInstParts(alTail(tys), alCons(xalT9cZenc(alHead(tys)), alCons("_", acc)))
+	}
+}
+
 // Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`.
 // local
 func xalT9cInstName(fname AlSym, tys []string, acc string) string {
-	if (tys == nil) {
-		return alCat(alStr(fname), "__xat", acc)
-	} else {
-		return xalT9cInstName(fname, alTail(tys), alCat(acc, "_", xalT9cZenc(alHead(tys))))
-	}
+	return bytesConcat(alCons(alStr(fname), alCons("__xat", alCons(acc, xalT9cInstParts(tys, nil)))))
 }
 
 // Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too).

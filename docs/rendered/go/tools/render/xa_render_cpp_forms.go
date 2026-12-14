@@ -3114,11 +3114,14 @@ func xarCppFindFwdTypes(forms any, idx any, lastTy any, allTys any, defined any,
 				stbl,
 				needFwd,
 			)
-		} else if ((cm == nil) && alTruthy(xarImplFormP(f))) {
+		} else if alTruthy(xarImplFormP(f)) {
 			traw, ty := xarImplHdr(f)
 			tkey := xarResolveTraitKeyEnv(traw, env, stbl)
+			tmod := xarTraitKeyMod(tkey, stbl)
+			hoisted := (((cm == nil) && (!(tmod == nil))) ||
+				(alEqual(cm, tmod) && (!(xarTraitFormOf(tkey, stbl) == nil))))
 			nf2 := func() any {
-				if (!(xarKeyMod(tkey) == nil)) {
+				if alTruthy(hoisted) {
 					refs := xarCppImplTyRefsLoop(xarImplMembers(f), allTys, xarCppCollectTyRefs(ty, allTys, map[any]any{}))
 					return xarCppMarkUndefRefs(mapKeys(refs), map[any]any{}, "", needFwd)
 				} else {

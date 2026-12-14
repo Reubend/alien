@@ -2034,7 +2034,7 @@ def xar_env_lookup_in_opt(raw, env, stbl, lang, qual_bound: bool):
             al_truthy((
                 lambda tl, mlow:
                     (
-                        (xar_trait_owns_method_p(tl, mlow, stbl) if (xar_key_mod(tl) is None) else None)
+                        (xar_trait_owns_method_p(tl, mlow, stbl) if (xar_trait_key_mod(tl, stbl) is None) else None)
                         if (not (tl is None))
                         else None
                     )

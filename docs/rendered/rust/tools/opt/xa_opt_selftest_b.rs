@@ -6473,6 +6473,7 @@ fn xao_st_deep_and_wide_ast(laws: Val) -> bool {
     let s_wide = concat("(def f () -> i64 (+ ", string_join(xao_st_rep_list("1", 100000, None), " "), "))\n");
     let s_match = concat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(match x (_ ", "x", "))", 20000, None), ")\n");
     let s_let = concat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(let ((y x)) ", "y", ")", 20000, None), ")\n");
+    let s_wlist = concat("(def f ((x i64)) (list ", string_join(xao_st_rep_list("(fx+ x 0)", 600, None), " "), "))\n");
     let ok1 = {
         let r = xao_parse_program_raw(s_add);
         if al_truthy(&(head(r))) {
@@ -6557,8 +6558,58 @@ fn xao_st_deep_and_wide_ast(laws: Val) -> bool {
             None
         }
     };
+    let ok5 = {
+        let r = xao_parse_program_raw(s_wlist);
+        if al_truthy(&(head(r))) {
+            {
+                let (of, sv, _cr) = xao_optimize_program_cert_with_shadow_ex_tl(
+                tail(r),
+                laws,
+                4,
+                250,
+                None,
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                true
+            );
+                (
+                    pairp(of) &&
+                    (
+                        (al_at(sv, 1) == 1) &&
+                        ((al_at(sv, 2) == 1) && (!(al_truthy(&(xao_str_contains_p(format_sexp(head(of)), "fx+"))))))
+                    )
+                )
+            }
+        } else {
+            None
+        }
+    };
+    let ok6 = {
+        let lm = xao_build_law_map(laws);
+        (xao_vstep_match(
+            sym("match"),
+            vec![sym("match"), sym("x"), vec![0, sym("a")]],
+            vec![sym("match"), sym("x"), vec![0, vec![sym("fx+"), sym("a"), 0]]],
+            sym("fxadd-zero-r"),
+            sym("fwd"),
+            lm,
+            None,
+            HashMap::new(),
+            HashMap::new(),
+            None
+        )).is_none()
+    };
     let ok = if al_truthy(&(ok1)) {
-        (if al_truthy(&(ok2)) { (if al_truthy(&(ok3)) { ok4 } else { None }) } else { None })
+        if al_truthy(&(ok2)) {
+            if al_truthy(&(ok3)) {
+                (if al_truthy(&(ok4)) { (if al_truthy(&(ok5)) { ok6 } else { None }) } else { None })
+            } else {
+                None
+            }
+        } else {
+            None
+        }
     } else {
         None
     };

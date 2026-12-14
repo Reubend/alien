@@ -4,6 +4,29 @@
 // Alien semantics helpers used below
 const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
+const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
+function al_equal(a, b) { // equal: structural (NaN != NaN even in shared containers); returns true or null
+  if (a === null || typeof a !== "object") return a === b ? true : null;
+  if (b === null || typeof b !== "object") return null;
+  if (Array.isArray(a) !== Array.isArray(b)) return null;
+  if (a instanceof Map && b instanceof Map) return (a.size === b.size && [...a].every(([k, v]) => b.has(k) && al_equal(k, k) === true && al_equal(v, b.get(k)) === true)) ? true : null;
+  if (a.constructor !== b.constructor) return null;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return (ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && al_equal(a[k], b[k]) === true)) ? true : null;
+}
+function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DCFF stands for the raw byte 0x80..0xFF
+  const out = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c >= 0xDC80 && c <= 0xDCFF) out.push(c - 0xDC00);
+    else for (const b of new TextEncoder().encode(ch)) out.push(b);
+  }
+  return Uint8Array.from(out);
+}
+function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
+  if (v === null) return 0n;
+  return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
+}
 
 /**
  * Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
@@ -2534,11 +2557,36 @@ function xaeTestT12T21pc() {
                                                                           "Forbidden internal compiler op in user code: __xae_b_eq",
                                                                           xaeMakeEnv()
                                                                         ))
-                                                                          ? xaeAssertErrMsg(
-                                                                            "t21-forbid-op-in-type-veclit",
-                                                                            "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
-                                                                            "Forbidden internal compiler op in user code: __xa_contract_fail",
-                                                                            xaeMakeEnv()
+                                                                          ? (
+                                                                            al_truthy(xaeAssertErrMsg(
+                                                                              "t21-forbid-op-in-type-veclit",
+                                                                              "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
+                                                                              "Forbidden internal compiler op in user code: __xa_contract_fail",
+                                                                              xaeMakeEnv()
+                                                                            ))
+                                                                              ? (
+                                                                                al_equal(xaeT12MemsName(["a", "b", "c"], ""), "'a | 'b | 'c")
+                                                                                  ? (
+                                                                                    al_equal(xaeT12sUniq(["a", "b", "a", "c", "b"], null), ["a", "b", "c"])
+                                                                                      ? (
+                                                                                        al_truthy(xaeT12sSubsetP(["a", "c"], ["c", "b", "a"]))
+                                                                                          ? (
+                                                                                            al_bool((!(al_truthy(xaeT12sSubsetP(["a", "d"], ["c", "b", "a"]))))) &&
+                                                                                            (
+                                                                                              al_equal(xaeT12Missing(["a", "b", "c"], ["b"], null), ["a", "c"]) &&
+                                                                                              (
+                                                                                                al_equal(xaePtDedup(["str", 1n, "str", "bool", 1n], null), ["str", 1n, "bool"]) &&
+                                                                                                al_equal(xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0n, al_len(xaeXatSanitize("m/foo-bar_z")), ""), "m/foo-bar_z")
+                                                                                              )
+                                                                                            )
+                                                                                          )
+                                                                                          : null
+                                                                                      )
+                                                                                      : null
+                                                                                  )
+                                                                                  : null
+                                                                              )
+                                                                              : null
                                                                           )
                                                                           : null
                                                                       )

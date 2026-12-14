@@ -811,8 +811,8 @@ xar_go_fmt_tparams_decl(Tvars, Acc) ->
 % -spec xar_go_trait_name_in(string(), any(), any(), any()) -> string().
 xar_go_trait_name_in(Traw, Env, Stbl, Kw) ->
     Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-    Tmod = xar_key_mod(Tkey),
-    Tbase = xar_key_base(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
+    Tbase = xar_trait_key_base(Tkey, Stbl),
     Pbase = xar_go_pascal_ident(al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), Tbase), Kw),
     case ((not (Tmod =:= nil orelse Tmod =:= [])) andalso (not al_truthy(xar_go_sole_mod_p(Tmod, Stbl)))) of
         true -> xar_go_fix_head((xar_go_mod_pascal_pfx(Tmod, Kw) ++ "__" ++ Pbase), Kw);
@@ -1122,7 +1122,7 @@ xar_go_trait_forwarders(Mlows, Tkey, Tf, Recs, Env, Stbl, Kw, Acc) ->
         true -> bytes_concat(lists:reverse(Acc));
         false ->
             Mlow = al_car(Mlows),
-            Tmod = xar_key_mod(Tkey),
+            Tmod = xar_trait_key_mod(Tkey, Stbl),
             Defs = xar_filter(Recs, fun(R) -> xar_impl_has_member_p(xar_impl_rec_form(R), Mlow) end),
             Skip = ((Defs =:= nil orelse Defs =:= []) orelse
                 (not al_truthy(xar_trait_owns_method_p(Tkey, Mlow, Stbl)))),

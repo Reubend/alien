@@ -349,8 +349,8 @@ func xarImplTyLabel(_ ty: Any?) -> String {
 
 /// Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 func xarImplLabelIn(_ tkey: String, _ tname: String, _ ty: Any?, _ env: Any?, _ stbl: Any?, _ kw: Any?, _ lang: String) -> String {
-    let tmod = xarKeyMod(tkey)
-    let tbase = xarKeyBase(tkey)
+    let tmod = xarTraitKeyMod(tkey, stbl)
+    let tbase = xarTraitKeyBase(tkey, stbl)
     let stem = ({
         if (lang == "ts" && tmod != nil && !(xarEnvCurmod(env) == tmod)) {
             let hit = (stbl == nil ? nil : stbl["__trait_pascal_" + tkey])
@@ -1258,7 +1258,7 @@ func xarRenderTraitForwardersLoop(_ mlows: Any?, _ tkey: String, _ tf: Any?, _ r
         return bytesConcat(reverse(acc))
     } else {
         let mlow = mlows.0
-        let tmod = xarKeyMod(tkey)
+        let tmod = xarTraitKeyMod(tkey, stbl)
         let entries = xarImplEntriesFor(mlow, tkey, recs, lang, kw, env, emitMod, stbl, nil)
         let skip = (entries == nil || !((xarTraitOwnsMethodP(tkey, mlow, stbl)) != nil))
         let nm = xarTraitFwdIdent(mlow, tmod, lang, kw)
@@ -1303,7 +1303,7 @@ func xarRenderTraitForwarders(_ tkey: String, _ env: Any?, _ stbl: Any?, _ lang:
     let recs = xarTraitImplRecs(tkey, stbl)
     let impls = xarTraitImpls(tkey, stbl)
     let kw = xarEnvKw(env)
-    let tmod = xarKeyMod(tkey)
+    let tmod = xarTraitKeyMod(tkey, stbl)
     let cm = xarEnvCurmod(env)
     let tsWrapNs = (lang == "ts" && cm == nil && tmod != nil)
     let tsAssign = (lang == "ts" && cm != nil && tmod != nil && !(cm == tmod))
@@ -1446,7 +1446,7 @@ func xarRenderImplEnv(_ f: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?) -> Any
         let kw = xarEnvKw(env)
         let cm = xarEnvCurmod(env)
         let tkey = xarResolveTraitKeyEnv(traw, env, stbl)
-        let tmod = xarKeyMod(tkey)
+        let tmod = xarTraitKeyMod(tkey, stbl)
         let hasTrait = (xarTraitFormOf(tkey, stbl)) != nil
         let tname = xarTraitPascalIn(traw, env, stbl, kw, lang)
         let label = xarImplLabelIn(tkey, tname, ty, env, stbl, kw, lang)

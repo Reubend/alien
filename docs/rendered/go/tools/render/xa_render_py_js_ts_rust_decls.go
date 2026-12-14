@@ -599,8 +599,8 @@ func xarImplTyLabel(ty any) string {
 
 // Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 func xarImplLabelIn(tkey string, tname string, ty any, env any, stbl any, kw any, lang string) string {
-	tmod := xarKeyMod(tkey)
-	tbase := xarKeyBase(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
+	tbase := xarTraitKeyBase(tkey, stbl)
 	stem := func() any {
 		if (alEqual(lang, "ts") && (!(tmod == nil)) && (!(alEqual(xarEnvCurmod(env), tmod)))) {
 			hit := func() any { if (stbl == nil) { return nil }; return alGet(stbl, alCat("__trait_pascal_", tkey)) }()
@@ -1595,7 +1595,7 @@ func xarRenderTraitForwardersLoop(mlows any, tkey string, tf any, recs any, impl
 		return bytesConcat(reverse(acc))
 	} else {
 		mlow := alHead(mlows)
-		tmod := xarKeyMod(tkey)
+		tmod := xarTraitKeyMod(tkey, stbl)
 		entries := xarImplEntriesFor(mlow, tkey, recs, lang, kw, env, emitMod, stbl, nil)
 		skip := ((entries == nil) || (!(alTruthy(xarTraitOwnsMethodP(tkey, mlow, stbl)))))
 		nm := xarTraitFwdIdent(mlow, tmod, lang, kw)
@@ -1640,7 +1640,7 @@ func xarRenderTraitForwarders(tkey string, env any, stbl any, lang any) string {
 	recs := xarTraitImplRecs(tkey, stbl)
 	impls := xarTraitImpls(tkey, stbl)
 	kw := xarEnvKw(env)
-	tmod := xarKeyMod(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
 	cm := xarEnvCurmod(env)
 	tsWrapNs := (alEqual(lang, "ts") && (cm == nil) && (!(tmod == nil)))
 	tsAssign := (alEqual(lang, "ts") && (!(cm == nil)) && (!(tmod == nil)) && (!(alEqual(cm, tmod))))
@@ -1804,7 +1804,7 @@ func xarRenderImplEnv(f any, env any, stbl any, lang any) any {
 		kw := xarEnvKw(env)
 		cm := xarEnvCurmod(env)
 		tkey := xarResolveTraitKeyEnv(traw, env, stbl)
-		tmod := xarKeyMod(tkey)
+		tmod := xarTraitKeyMod(tkey, stbl)
 		hasTrait := (!(xarTraitFormOf(tkey, stbl) == nil))
 		tname := xarTraitPascalIn(traw, env, stbl, kw, lang)
 		label := xarImplLabelIn(tkey, tname, ty, env, stbl, kw, lang)

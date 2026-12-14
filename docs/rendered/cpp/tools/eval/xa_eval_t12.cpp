@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 271 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -485,6 +485,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
+}
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
 }
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
@@ -1489,26 +1496,52 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return (al_is_pair(mems) && (al_equal(al_head(mems), s) || xae_t12_mem_p(s, al_tail(mems))));
 }
 
-/// Members of a closed union that no `case` arm key covers, in declaration order.
-[[nodiscard]] AlVal xae_t12_missing(auto mems, auto keys, auto acc) {
+/// Seed a string membership map from `keys` for O(N) missing-member scanning.
+// local
+[[nodiscard]] AlVal xae_t12_key_set(auto ks, auto m) {
+  if (!al_is_pair(ks)) {
+    return m;
+  } else {
+    return xae_t12_key_set(al_tail(ks), al_put(m, al_head(ks), true));
+  }
+}
+
+/// Map-backed O(N) loop collecting uncovered singleton union members in declaration order.
+// local
+[[nodiscard]] AlVal xae_t12_missing_set(auto mems, auto kset, auto acc) {
   if (!al_is_pair(mems)) {
     return al_reverse(acc);
-  } else if (xae_t12_mem_p(al_head(mems), keys)) {
-    return xae_t12_missing(al_tail(mems), keys, acc);
+  } else if (al_has(kset, al_head(mems))) {
+    return xae_t12_missing_set(al_tail(mems), kset, acc);
   } else {
-    return xae_t12_missing(al_tail(mems), keys, al_cons(al_head(mems), acc));
+    return xae_t12_missing_set(al_tail(mems), kset, al_cons(al_head(mems), acc));
+  }
+}
+
+/// Members of a closed union that no `case` arm key covers, in declaration order.
+[[nodiscard]] AlVal xae_t12_missing(auto mems, auto keys, auto acc) {
+  return xae_t12_missing_set(mems, xae_t12_key_set(keys, AlMap{}), acc);
+}
+
+/// Collect `'member` chunks in O(N) time for singleton union formatting.
+// local
+[[nodiscard]] AlVal xae_t12_mems_chunks(auto mems, auto acc) {
+  if (!al_is_pair(mems)) {
+    return al_reverse(acc);
+  } else {
+    return xae_t12_mems_chunks(al_tail(mems), al_cons(al_cat("'", al_head(mems)), acc));
   }
 }
 
 /// Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic.
 [[nodiscard]] std::string xae_t12_mems_name(auto mems, std::string acc) {
-  if (!al_is_pair(mems)) {
+  const auto joined = al_string_join(xae_t12_mems_chunks(mems, nullptr), " | ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xae_t12_mems_name(
-      al_tail(mems),
-      (al_equal(acc, "") ? al_str(al_cat("'", al_head(mems))) : al_str(al_cat(acc, " | '", al_head(mems))))
-    );
+    return al_cat(acc, " | ", joined);
   }
 }
 

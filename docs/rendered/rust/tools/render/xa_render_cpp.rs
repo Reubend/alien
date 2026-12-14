@@ -1248,8 +1248,8 @@ pub fn xar_cpp_tuple_alval_loop(n: Val, acc: Val) -> Val {
 /// C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`.
 pub fn xar_cpp_trait_name_in(traw: String, env: Val, stbl: Val, kw: Val) -> String {
     let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-    let tmod = xar_key_mod(tkey);
-    let tbase = xar_key_base(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
+    let tbase = xar_trait_key_base(tkey, stbl);
     let pbase = xar_pascal_ident(al_map_get_or(stbl, concat("__trait_pascal_", tkey), tbase), kw);
     let cm = (if env.is_none() { None } else { xar_env_curmod(env) });
     if ((!tmod.is_none()) && (!(cm == tmod))) {
@@ -1343,8 +1343,8 @@ pub fn xar_cpp_impl_has_sig_p(ds: Val, sig: String, tkey: String, env: Val, stbl
 
 /// Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 /// impls reopen the trait's module namespace so they share overload resolution with its own impls.
-pub fn xar_cpp_eff_impl_mod(imod: Val, tkey: String) -> Val {
-    let tmod = xar_key_mod(tkey);
+pub fn xar_cpp_eff_impl_mod(imod: Val, tkey: String, stbl: Val) -> Val {
+    let tmod = xar_trait_key_mod(tkey, stbl);
     if (imod.is_none() && (!tmod.is_none())) {
         tmod
     } else {
@@ -1362,7 +1362,7 @@ pub fn xar_cpp_earlier_has_sig_p(recs: Val, target: Val, target_mod: Val, sig: S
         let rf = xar_impl_rec_form(rec);
         let rm = xar_impl_rec_mod(rec);
         let renv = xar_impl_rec_env(rec, env);
-        let same_ns = (xar_cpp_eff_impl_mod(rm, tkey) == xar_cpp_eff_impl_mod(target_mod, tkey));
+        let same_ns = (xar_cpp_eff_impl_mod(rm, tkey, stbl) == xar_cpp_eff_impl_mod(target_mod, tkey, stbl));
         if ((rf == target) && (rm == target_mod)) {
             None
         } else if (al_truthy(&(same_ns)) &&
@@ -1463,7 +1463,7 @@ pub fn xar_cpp_bool_wrap_decl(f: Val, d: Val, tkey: String, env: Val, stbl: Val)
 /// a parameterized impl's own type variables ride along on every shape.
 pub fn xar_cpp_impl_member_for(f: Val, d: Val, tkey: String, env: Val, stbl: Val) -> Val {
     let cm = xar_env_curmod(env);
-    let tmod = xar_key_mod(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
     let cross_ns = ((!cm.is_none()) && ((!tmod.is_none()) && (!(cm == tmod))));
     let mraw = xar_impl_member_name(d);
     let cs = xar_map_list(
@@ -1666,7 +1666,7 @@ pub fn xar_cpp_render_impl_env(f: Val, env: Val, stbl: Val) -> Val {
         let kw = xar_env_kw(env);
         let cm = xar_env_curmod(env);
         let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-        let tmod = xar_key_mod(tkey);
+        let tmod = xar_trait_key_mod(tkey, stbl);
         let cname = xar_cpp_trait_name_in(traw, env, stbl, kw);
         let wraps = if (xar_trait_form_of(tkey, stbl)).is_none() {
             xar_cpp_impl_bool_wraps(f, xar_impl_members(f), tkey, env, stbl, None)
@@ -1779,7 +1779,7 @@ fn xar_cpp_bounds_outside_p(bounds: Val, cm: String, env: Val, stbl: Val) -> boo
 fn xar_cpp_cs_outside_p(cs: Val, cm: String, env: Val, stbl: Val) -> bool {
     if cs.is_none() {
         None
-    } else if (!(xar_key_mod(xar_resolve_trait_key_env(head(cs), env, stbl)) == cm)) {
+    } else if (!(xar_trait_key_mod(xar_resolve_trait_key_env(head(cs), env, stbl), stbl) == cm)) {
         true
     } else {
         xar_cpp_cs_outside_p(tail(cs), cm, env, stbl)

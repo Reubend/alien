@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 78 fns, 0 structs | 36 effectful]
+// [Alien pure view (go) | 79 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 package alien
 
@@ -4288,6 +4288,7 @@ func xarStRenderMalformed() any {
 	)
 	erlWideOk := xarStErlWideOk()
 	wdOk := xarStWideDeepOk()
+	trStOk := xarStSlashTraitAndStripOk()
 	cmpOk := alAnd(
 		alEq(alAt(cr1, 0), alSym("ok")),
 		func() any {
@@ -4321,7 +4322,12 @@ func xarStRenderMalformed() any {
 																					return alAnd(
 																						recDotOk,
 																						func() any {
-																							return alAnd(recFldOk, func() any { return alAnd(erlWideOk, func() any { return wdOk }) })
+																							return alAnd(
+																								recFldOk,
+																								func() any {
+																									return alAnd(erlWideOk, func() any { return alAnd(wdOk, func() any { return trStOk }) })
+																								},
+																							)
 																						},
 																					)
 																				},
@@ -4358,6 +4364,44 @@ func xarStRenderMalformed() any {
 			}
 		}(),
 	)
+}
+
+// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
+// local
+func xarStSlashTraitAndStripOk() bool {
+	src := alCat("(module m\n", "  (export |S*/a| |f*/1|)\n", "  (trait (|S*/a| a) (|f*/1| ((x a)) -> i64))\n", "  (struct |B*/a| (|v| i64))\n", "  (impl (|S*/a| |B*/a|) (def |f*/1| ((x |B*/a|)) -> i64 (|B*/a-v| x))))\n", "(trait (|Top*/Tr| a) (|top*/m| ((x a)) -> i64))\n", "(struct |Box*/S| (|val| i64))\n", "(impl (|Top*/Tr| |Box*/S|) (def |top*/m| ((x |Box*/S|)) -> i64 (|Box*/S-val| x)))\n")
+	forms := alTail(xarParseLisp(src))
+	py := xarStMRs(src, forms, "py", nil)
+	ts := xarStMRs(src, forms, "ts", nil)
+	rs := xarStMRs(src, forms, "rust", nil)
+	go_ := xarStMRs(src, forms, "go", nil)
+	cpp := xarStMRs(src, forms, "cpp", nil)
+	stOk := (alEqual(xarStripBlkCmts("a  /* c1 */  /* c2 */  d"), "a  d") &&
+		alEqual(xarStripBlkCmts("  /* c1 */  b  /* c2 */  d"), "b  d") &&
+		alEqual(xarStripBlkCmts("  /* c1 */  b"), "  b") &&
+		alEqual(xarStripBlkCmts("a /* unclosed"), "a /* unclosed"))
+	return (alTruthy(stOk) &&
+		alTruthy(xarHasAll(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) &&
+		alTruthy(xarHasAll(
+			ts,
+			"export interface SStarDivA<A = unknown> {",
+			"export interface TopStarDivTr<A = unknown> {",
+		)) &&
+		(!(alTruthy(xarStrContainsP(ts, "sStar.A")))) &&
+		(!(alTruthy(xarStrContainsP(ts, "topStar.TopStarDivTr")))) &&
+		alTruthy(xarHasAll(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {")) &&
+		(!(alTruthy(xarStrContainsP(rs, "crate::s_star_::")))) &&
+		(!(alTruthy(xarStrContainsP(rs, "crate::top_star_::")))) &&
+		alTruthy(xarHasAll(go_, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {")) &&
+		alTruthy(xarHasAll(
+			cpp,
+			"struct BStarDivA;",
+			"concept SStarDivA =",
+			"struct BoxStarDivS;",
+			"concept TopStarDivTr =",
+		)) &&
+		(!(alTruthy(xarStrContainsP(cpp, "s_star_::")))) &&
+		(!(alTruthy(xarStrContainsP(cpp, "top_star_::")))))
 }
 
 // Alien source exercising every Wave-T9B typing form: effect-parameterized `struct`/`data`/`type`

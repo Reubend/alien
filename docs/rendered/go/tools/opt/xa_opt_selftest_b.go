@@ -7345,6 +7345,7 @@ func xaoStDeepAndWideAst(laws any) bool {
 	sWide := alCat("(def f () -> i64 (+ ", stringJoin(xaoStRepList("1", 100000, nil), " "), "))\n")
 	sMatch := alCat("(def f ((x i64)) -> i64 ", xaoStNestSrc("(match x (_ ", "x", "))", 20000, nil), ")\n")
 	sLet := alCat("(def f ((x i64)) -> i64 ", xaoStNestSrc("(let ((y x)) ", "y", ")", 20000, nil), ")\n")
+	sWlist := alCat("(def f ((x i64)) (list ", stringJoin(xaoStRepList("(fx+ x 0)", 600, nil), " "), "))\n")
 	ok1 := func() any {
 		r := xaoParseProgramRaw(sAdd)
 		return alAnd(
@@ -7433,10 +7434,60 @@ func xaoStDeepAndWideAst(laws any) bool {
 			},
 		)
 	}()
+	ok5 := func() any {
+		r := xaoParseProgramRaw(sWlist)
+		return alAnd(
+			alHead(r),
+			func() any {
+				return func() any {
+					of, sv, _ := xaoOptimizeProgramCertWithShadowExTl(
+					alTail(r),
+					laws,
+					4,
+					250,
+					nil,
+					map[any]any{},
+					map[any]any{},
+					map[any]any{},
+					true,
+				)
+					return (pairp(of) &&
+						(alAt(sv, 1) == 1) &&
+						(alAt(sv, 2) == 1) &&
+						(!(alTruthy(xaoStrContainsP(formatSexp(alHead(of)), "fx+")))))
+				}()
+			},
+		)
+	}()
+	ok6 := func() any {
+		lm := xaoBuildLawMap(laws)
+		return (xaoVstepMatch(
+			alSym("match"),
+			[]any{alSym("match"), alSym("x"), []any{0, alSym("a")}},
+			[]any{alSym("match"), alSym("x"), []any{0, []any{alSym("fx+"), alSym("a"), 0}}},
+			alSym("fxadd-zero-r"),
+			alSym("fwd"),
+			lm,
+			nil,
+			map[any]any{},
+			map[any]any{},
+			nil,
+		) == nil)
+	}()
 	ok := alAnd(
 		ok1,
 		func() any {
-			return alAnd(ok2, func() any { return alAnd(ok3, func() any { return ok4 }) })
+			return alAnd(
+				ok2,
+				func() any {
+					return alAnd(
+						ok3,
+						func() any {
+							return alAnd(ok4, func() any { return alAnd(ok5, func() any { return ok6 }) })
+						},
+					)
+				},
+			)
 		},
 	)
 	print(alCat("  [", func() any { if alTruthy(ok) { return "PASS" }; return "FAIL" }(), "] hostile-deep-20k-and-wide-100k-no-stack-overflow"))

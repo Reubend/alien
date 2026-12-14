@@ -4024,7 +4024,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     xar_erl_env_unqual(env),
     stbl
   );
-  const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_key_base(tkey));
+  const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
   const auto tname = al_if(((!al_is_null(cm)) && (!(al_truthy(xar_erl_is_single_mod_p(cm, stbl))))), [&]() { return al_cat(xar_erl_mod_atom(cm, kw), "__", tbase); }, [&]() { return tbase; });
   const auto tps = xar_map_list(
     xar_t15_trait_params(f),
@@ -4111,8 +4111,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     xar_erl_env_unqual(env),
     stbl
   );
-  const auto tmod = xar_key_mod(tkey);
-  const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_key_base(tkey));
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
+  const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
   const auto tname = al_if(((!al_is_null(tmod)) && (!(al_truthy(xar_erl_is_single_mod_p(tmod, stbl))))), [&]() { return al_cat(xar_erl_mod_atom(tmod, kw), "__", tbase); }, [&]() { return tbase; });
   const auto ann = al_if(al_truthy(annotate), [&]() { return xar_erl_annotate_line(f); }, [&]() { return ""; });
   const auto mems = xar_t15_erl_impl_renamed_members(f, kw, stbl);
@@ -4468,12 +4468,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto trait = xar_t15_impl_trait(f);
   const auto patterns = xar_t15_impl_types(f);
   const auto tkey = xar_resolve_trait_key_env(al_str(trait), env, stbl);
-  const auto tmod = xar_key_mod(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
   const auto ns_wrap = al_if((al_is_null(cm) && (!al_is_null(tmod))), [&]() { return xar_cpp_fmt_mod_path(tmod, kw); }, [&]() { return nullptr; });
   const auto tname = [&]() -> AlVal {
     if (!al_is_null(ns_wrap)) {
       return xar_pascal_ident(
-        al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_key_base(tkey)),
+        al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl)),
         kw
       );
     } else {
@@ -6158,8 +6158,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// module scoping and PascalCase trait spelling across Python, JS, and TypeScript.
 [[nodiscard]] std::string xar_t15_pjtr_witness_name(std::string traw, auto patterns, auto env, auto stbl, auto kw, std::string lang) {
   const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
-  const auto tmod = xar_key_mod(tkey);
-  const auto tbase = xar_key_base(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
+  const auto tbase = xar_trait_key_base(tkey, stbl);
   const auto tname = xar_trait_pascal_in(traw, env, stbl, kw, lang);
   const auto stem = [&]() -> AlVal {
     if (al_equal(lang, "ts") && (!al_is_null(tmod)) && (!(al_equal(xar_env_curmod(env), tmod)))) {

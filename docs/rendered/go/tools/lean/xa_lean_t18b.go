@@ -328,15 +328,16 @@ func xalT18bEffFmt(eff any) string {
 	}
 }
 
-// Join a list of strings with single spaces.
+// Join a list of strings with single spaces in O(N) time.
 // local
 func xalT18bJoinSp(xs any, acc string) string {
-	if (xs == nil) {
+	joined := stringJoin(xs, " ")
+	if (alLen(acc) == 0) {
+		return joined
+	} else if (alLen(joined) == 0) {
 		return acc
-	} else if (alLen(acc) == 0) {
-		return xalT18bJoinSp(alTail(xs), alHead(xs))
 	} else {
-		return xalT18bJoinSp(alTail(xs), alCat(acc, " ", alHead(xs)))
+		return alCat(acc, " ", joined)
 	}
 }
 

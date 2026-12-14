@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 237 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -57,9 +57,9 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
-func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -3453,33 +3453,41 @@ func xaeXatHex(v int64) string {
 	return alSub("0123456789abcdef", v, alWrap((v + 1)))
 }
 
-// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-func xaeXatSanitizeLoop(s string, i int64, n int64, acc string) string {
+// Z-encodes one already lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
+// local
+func xaeXatSanitizeChunks(s string, i int64, n int64, seg int64, acc any) string {
 	if (i >= n) {
-		return acc
+		if ((acc == nil) && (seg == 0)) {
+			return s
+		} else {
+			return bytesConcat(reverse(func() any { if (seg < n) { return alCons(alSub(s, seg, n), acc) }; return acc }()))
+		}
 	} else {
 		c := alAt(s, i)
-		return xaeXatSanitizeLoop(
-			s,
-			alWrap((i + 1)),
-			n,
-			alCat(acc, func() any {
-				if (c == 122) {
-					return "zz"
-				} else if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57))) {
-					return alSub(s, i, alWrap((i + 1)))
-				} else {
-					return alCat("z", xaeXatHex(alDiv(c, 16)), xaeXatHex(alMod(c, 16)))
-				}
-			}()),
-		)
+		if ((!(c == 122)) && (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)))) {
+			return xaeXatSanitizeChunks(s, alWrap((i + 1)), n, seg, acc)
+		} else {
+			acc1 := func() any { if (i > seg) { return alCons(alSub(s, seg, i), acc) }; return acc }()
+			esc := func() any { if (c == 122) { return "zz" }; return alCat("z", xaeXatHex(alShr(c, 4)), xaeXatHex((c & 15))) }()
+			return xaeXatSanitizeChunks(s, alWrap((i + 1)), n, alWrap((i + 1)), alCons(esc, acc1))
+		}
+	}
+}
+
+// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
+func xaeXatSanitizeLoop(s string, i int64, n int64, acc string) string {
+	body := xaeXatSanitizeChunks(s, i, n, i, nil)
+	if (alLen(acc) == 0) {
+		return body
+	} else {
+		return alCat(acc, body)
 	}
 }
 
 // Lowercases and z-encodes a trait, type or method component of a generated name.
 func xaeXatSanitize(s string) string {
 	low := stringDowncase(s)
-	return xaeXatSanitizeLoop(low, 0, alLen(low), "")
+	return xaeXatSanitizeChunks(low, 0, alLen(low), 0, nil)
 }
 
 // Value of one lowercase hex digit of a `z<hh>` escape, or -1 for any other byte.
@@ -3493,15 +3501,20 @@ func xaeXatHexVal(c int64) int64 {
 	}
 }
 
-// Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
-// `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
-func xaeXatUnsanitizeLoop(s string, i int64, n int64, acc string) any {
+// Decodes one z-encoded component left to right in O(N) time using chunk accumulation; nil on malformed input.
+// local
+func xaeXatUnsanitizeChunks(s string, i int64, n int64, seg int64, acc any) any {
 	if (i >= n) {
-		return acc
+		if ((acc == nil) && (seg == 0)) {
+			return s
+		} else {
+			return bytesConcat(reverse(func() any { if (seg < n) { return alCons(alSub(s, seg, n), acc) }; return acc }()))
+		}
 	} else if (!(alAt(s, i) == 122)) {
-		return xaeXatUnsanitizeLoop(s, alWrap((i + 1)), n, alCat(acc, alSub(s, i, alWrap((i + 1)))))
+		return xaeXatUnsanitizeChunks(s, alWrap((i + 1)), n, seg, acc)
 	} else if ((alWrap((i + 1)) < n) && (alAt(s, alWrap((i + 1))) == 122)) {
-		return xaeXatUnsanitizeLoop(s, alWrap((i + 2)), n, alCat(acc, "z"))
+		acc1 := func() any { if (i > seg) { return alCons(alSub(s, seg, i), acc) }; return acc }()
+		return xaeXatUnsanitizeChunks(s, alWrap((i + 2)), n, alWrap((i + 2)), alCons("z", acc1))
 	} else if (alWrap((i + 2)) >= n) {
 		return nil
 	} else {
@@ -3510,13 +3523,28 @@ func xaeXatUnsanitizeLoop(s string, i int64, n int64, acc string) any {
 		if ((hi < 0) || (lo < 0)) {
 			return nil
 		} else {
-			return xaeXatUnsanitizeLoop(
+			acc1 := func() any { if (i > seg) { return alCons(alSub(s, seg, i), acc) }; return acc }()
+			return xaeXatUnsanitizeChunks(
 				s,
 				alWrap((i + 3)),
 				n,
-				alCat(acc, bytesByte(alWrap((alWrap((hi * 16)) + lo)))),
+				alWrap((i + 3)),
+				alCons(bytesByte(alWrap((alWrap((hi * 16)) + lo))), acc1),
 			)
 		}
+	}
+}
+
+// Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
+// `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
+func xaeXatUnsanitizeLoop(s string, i int64, n int64, acc string) any {
+	body := xaeXatUnsanitizeChunks(s, i, n, i, nil)
+	if (body == nil) {
+		return nil
+	} else if (alLen(acc) == 0) {
+		return body
+	} else {
+		return alCat(acc, body)
 	}
 }
 

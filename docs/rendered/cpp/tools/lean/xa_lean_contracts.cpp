@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 138 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -186,13 +186,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else if constexpr (requires { x.has_value(); }) return !x.has_value();
   else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
   else { (void)x; return false; }
-}
-template <typename T> inline bool al_list_empty(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (requires { x.has_value(); *x; }) return !x.has_value() || al_list_empty(*x);
-  else if constexpr (!std::is_same_v<D, std::string> &&
-                     requires { typename D::value_type; x.empty(); std::declval<D&>().push_back(std::declval<typename D::value_type>()); }) return x.empty();
-  else return al_is_null(x);
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
@@ -2291,6 +2284,19 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
+/// Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments in O(N) time.
+// local
+[[nodiscard]] std::string xal_fmt_try_unfolds_loop(XalStrlist callees, auto acc) {
+  if (al_is_null(callees)) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    return xal_fmt_try_unfolds_loop(
+      al_tail(callees),
+      al_cons(al_cat("(try unfold ", al_head(callees), " at *); "), acc)
+    );
+  }
+}
+
 /// Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments.
 /// `unfold` in Lean 4 is strict and aborts when any listed identifier is absent from
 /// the goal, so we must guard each callee individually (a helper called only inside
@@ -2300,10 +2306,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   if (al_is_null(callees)) {
     return acc;
   } else {
-    return xal_fmt_try_unfolds(
-      al_tail(callees),
-      al_cat(acc, "(try unfold ", al_head(callees), " at *); ")
-    );
+    return al_cat(acc, xal_fmt_try_unfolds_loop(callees, nullptr));
   }
 }
 
@@ -2644,8 +2647,29 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return ((al_len(sig) >= int64_t{5}) && (!al_is_null(al_at_c<4>(sig))));
 }
 
-/// Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-[[nodiscard]] AlVal xal_try_emit_typed_defun(auto d, auto tsigs, auto tenv, auto cg, auto nf, auto is_rec, auto in_mutual) {
+/// Build the `(fn-vlens . fn-fix61)` incremental cache once from an existing `tsigs` map.
+// local
+[[nodiscard]] AlVal xal_tsigs_make_cache(auto tsigs) {
+  if (al_is_null(tsigs) || (al_len(tsigs) == int64_t{0})) {
+    return al_cons(AlMap{}, AlMap{});
+  } else {
+    const auto ks = al_map_keys(tsigs);
+    return al_cons(xal_tsigs_ret_vlens_loop(ks, tsigs, AlMap{}), xal_tsigs_fix61_fns_loop(ks, tsigs, AlMap{}));
+  }
+}
+
+/// Update the `(fn-vlens . fn-fix61)` cache in O(1) when one new typed signature is registered.
+// local
+[[nodiscard]] AlVal xal_tsigs_cache_add(auto cache, auto nm, auto sig) {
+  const auto vl = al_at_c<3>(sig);
+  const auto vlens = al_if(al_is_null(vl), [&]() { return al_head(cache); }, [&]() { return al_put(al_head(cache), nm, al_cons(vl, al_at_c<2>(sig))); });
+  const auto fix61 = al_if((al_eq(al_at_c<0>(sig), al_sym("int")) && (!al_truthy(xal_tsig_ret_exact_p(sig)))), [&]() { return al_put(al_tail(cache), nm, true); }, [&]() { return al_tail(cache); });
+  return al_cons(vlens, fix61);
+}
+
+/// Emits a native `<name>_typed` companion using pre-indexed `tcache = (fn-vlens . fn-fix61)` in O(1) per defun.
+// local
+[[nodiscard]] AlVal xal_try_emit_typed_defun_c(auto d, auto tsigs, auto tcache, auto tenv, auto cg, auto nf, auto is_rec, auto in_mutual) {
   const auto nm = al_at_c<0>(d);
   const auto lname = xal_lean_ident(nm);
   const auto params = al_at_c<1>(d);
@@ -2725,14 +2749,14 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         const auto rfacts = xal_t18_rec_param_facts(params, ptypes, xal_tenv_rmap(tenv1), nullptr);
         const auto param_vlens = xal_param_vlens_list(ptypes, nullptr);
         const auto ret_vlen = xal_packed_vec_type_len(ret_ty);
-        const auto fn_vlens = al_if(al_is_null(tsigs), [&]() { return AlMap{}; }, [&]() { return xal_tsigs_ret_vlens_loop(al_map_keys(tsigs), tsigs, AlMap{}); });
-        const auto fn_fix61 = al_if((al_is_null(tsigs) || (!al_is_null(allow_big))), [&]() { return AlMap{}; }, [&]() { return xal_tsigs_fix61_fns_loop(al_map_keys(tsigs), tsigs, AlMap{}); });
+        const auto fn_vlens = al_if(al_is_null(tcache), [&]() { return AlMap{}; }, [&]() { return al_head(tcache); });
+        const auto fn_fix61 = al_if((al_is_null(tcache) || (!al_is_null(allow_big))), [&]() { return AlMap{}; }, [&]() { return al_tail(tcache); });
         const auto vt0a = xal_vt_mark_vlen_params(
           vfacts,
           xal_typed_bind_vars(params, pkinds, ptypes, AlMap{}, allow_big)
         );
-        const auto vt0b = al_if(al_list_empty(al_map_keys(fn_vlens)), [&]() { return vt0a; }, [&]() { return al_put(vt0a, int64_t{14}, fn_vlens); });
-        const auto vt0 = al_if(al_list_empty(al_map_keys(fn_fix61)), [&]() { return vt0b; }, [&]() { return al_put(vt0b, int64_t{15}, fn_fix61); });
+        const auto vt0b = al_if((al_len(fn_vlens) == int64_t{0}), [&]() { return vt0a; }, [&]() { return al_put(vt0a, int64_t{14}, fn_vlens); });
+        const auto vt0 = al_if((al_len(fn_fix61) == int64_t{0}), [&]() { return vt0b; }, [&]() { return al_put(vt0b, int64_t{15}, fn_fix61); });
         const auto has_reqs = (!al_is_null(reqs));
         const auto rr_res = al_if(al_truthy(has_reqs), [&]() { return xal_rec_req_binders(reqs, int64_t{0}, vt0, tsigs, tenv1, nullptr); }, [&]() { return al_cons(true, nullptr); });
         if (al_is_null(al_head(rr_res))) {
@@ -2890,6 +2914,20 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
+/// Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
+[[nodiscard]] AlVal xal_try_emit_typed_defun(auto d, auto tsigs, auto tenv, auto cg, auto nf, auto is_rec, auto in_mutual) {
+  return xal_try_emit_typed_defun_c(
+    d,
+    tsigs,
+    xal_tsigs_make_cache(tsigs),
+    tenv,
+    cg,
+    nf,
+    is_rec,
+    in_mutual
+  );
+}
+
 /// Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 [[nodiscard]] AlVal xal_tenv_with_tparams(auto tenv, auto tps) {
   if (al_is_null(tenv)) {
@@ -2906,9 +2944,10 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-[[nodiscard]] AlVal xal_emit_nonfuel_defun(auto d, auto nf, auto tsigs, auto tenv, auto cg) {
-  const auto tres = xal_try_emit_typed_defun(d, tsigs, tenv, cg, nf, nullptr, nullptr);
+/// Emits a non-recursive `AVal` function plus optional `_int`, `_typed`, and `_spec` companions using cached `tcache`.
+// local
+[[nodiscard]] AlVal xal_emit_nonfuel_defun_c(auto d, auto nf, auto tsigs, auto tcache, auto tenv, auto cg) {
+  const auto tres = xal_try_emit_typed_defun_c(d, tsigs, tcache, tenv, cg, nf, nullptr, nullptr);
   if (al_is_null(al_at_c<0>(tres))) {
     return tres;
   } else {
@@ -2938,6 +2977,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     }();
     return std::vector<AlVal>{true, al_cat(head, ihead, al_at_c<1>(tres)), al_at_c<2>(tres)};
   }
+}
+
+/// Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
+[[nodiscard]] AlVal xal_emit_nonfuel_defun(auto d, auto nf, auto tsigs, auto tenv, auto cg) {
+  return xal_emit_nonfuel_defun_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg);
 }
 
 /// Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
@@ -2972,10 +3016,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return al_cat(doc, "def ", lname, " ", sig, " : AVal :=\n  ", bstr, "\n\n");
 }
 
-/// Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-[[nodiscard]] AlVal xal_emit_nonfuel_defun_arena(auto d, auto nf, auto tsigs, auto tenv, auto cg) {
+/// Emit one non-fuel Lean definition inside a scratch arena using cached `tcache`.
+// local
+[[nodiscard]] AlVal xal_emit_nonfuel_defun_arena_c(auto d, auto nf, auto tsigs, auto tcache, auto tenv, auto cg) {
   // with-arena
-  const auto res = xal_emit_nonfuel_defun(d, nf, tsigs, tenv, cg);
+  const auto res = xal_emit_nonfuel_defun_c(d, nf, tsigs, tcache, tenv, cg);
   if (al_is_null(al_at_c<0>(res))) {
     return std::vector<AlVal>{nullptr, al_at_c<1>(res), nullptr};
   } else {
@@ -2986,27 +3031,48 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
-[[nodiscard]] AlVal xal_emit_nonfuel_defuns_loop(auto defuns, auto nf, auto tsigs, auto tenv, auto cg, auto acc) {
+/// Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
+[[nodiscard]] AlVal xal_emit_nonfuel_defun_arena(auto d, auto nf, auto tsigs, auto tenv, auto cg) {
+  return xal_emit_nonfuel_defun_arena_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg);
+}
+
+/// Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+// local
+[[nodiscard]] AlVal xal_emit_nonfuel_defuns_loop_c(auto defuns, auto nf, auto tsigs, auto tcache, auto tenv, auto cg, auto acc) {
   if (al_is_null(defuns)) {
     return std::vector<AlVal>{true, al_bytes_concat(al_reverse(acc)), tsigs};
   } else {
-    const auto res = xal_emit_nonfuel_defun_arena(al_head(defuns), nf, tsigs, tenv, cg);
+    const auto res = xal_emit_nonfuel_defun_arena_c(al_head(defuns), nf, tsigs, tcache, tenv, cg);
     if (al_is_null(al_at_c<0>(res))) {
       return std::vector<AlVal>{nullptr, al_at_c<1>(res), tsigs};
     } else {
       const auto sig = al_at_c<2>(res);
       const auto tsigs2 = al_if(al_is_null(sig), [&]() { return tsigs; }, [&]() { return al_put(tsigs, al_head(sig), al_tail(sig)); });
-      return xal_emit_nonfuel_defuns_loop(
+      const auto tcache2 = al_if(al_is_null(sig), [&]() { return tcache; }, [&]() { return xal_tsigs_cache_add(tcache, al_head(sig), al_tail(sig)); });
+      return xal_emit_nonfuel_defuns_loop_c(
         al_tail(defuns),
         nf,
         tsigs2,
+        tcache2,
         tenv,
         cg,
         al_cons(al_at_c<1>(res), acc)
       );
     }
   }
+}
+
+/// Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
+[[nodiscard]] AlVal xal_emit_nonfuel_defuns_loop(auto defuns, auto nf, auto tsigs, auto tenv, auto cg, auto acc) {
+  return xal_emit_nonfuel_defuns_loop_c(
+    defuns,
+    nf,
+    tsigs,
+    xal_tsigs_make_cache(tsigs),
+    tenv,
+    cg,
+    acc
+  );
 }
 
 /// Emits either a mutual-block (`kind=2`) or wrapper-block list of fuel-indexed `AVal` functions.
@@ -3032,13 +3098,14 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-[[nodiscard]] AlVal xal_emit_rec_typed_arena(auto d, auto cyc, auto cg, auto nf, auto tsigs, auto tenv) {
+/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena using cached `tcache`.
+// local
+[[nodiscard]] AlVal xal_emit_rec_typed_arena_c(auto d, auto cyc, auto cg, auto nf, auto tsigs, auto tcache, auto tenv) {
   // with-arena
   const auto nm = al_at_c<0>(d);
   const auto is_rec = al_has(cyc, nm);
   const auto in_mut = al_eq(al_get(cyc, nm), al_sym("mutual"));
-  const auto res = xal_try_emit_typed_defun(d, tsigs, tenv, cg, nf, is_rec, in_mut);
+  const auto res = xal_try_emit_typed_defun_c(d, tsigs, tcache, tenv, cg, nf, is_rec, in_mut);
   if (al_is_null(al_at_c<0>(res))) {
     return std::vector<AlVal>{nullptr, al_at_c<1>(res), nullptr};
   } else {
@@ -3048,28 +3115,50 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
-[[nodiscard]] AlVal xal_emit_rec_typed_loop(auto defuns, auto cyc, auto cg, auto nf, auto tsigs, auto tenv, auto acc) {
+/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
+[[nodiscard]] AlVal xal_emit_rec_typed_arena(auto d, auto cyc, auto cg, auto nf, auto tsigs, auto tenv) {
+  return xal_emit_rec_typed_arena_c(d, cyc, cg, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv);
+}
+
+/// Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+// local
+[[nodiscard]] AlVal xal_emit_rec_typed_loop_c(auto defuns, auto cyc, auto cg, auto nf, auto tsigs, auto tcache, auto tenv, auto acc) {
   if (al_is_null(defuns)) {
     return std::vector<AlVal>{true, al_bytes_concat(al_reverse(acc)), tsigs};
   } else {
-    const auto res = xal_emit_rec_typed_arena(al_head(defuns), cyc, cg, nf, tsigs, tenv);
+    const auto res = xal_emit_rec_typed_arena_c(al_head(defuns), cyc, cg, nf, tsigs, tcache, tenv);
     if (al_is_null(al_at_c<0>(res))) {
       return std::vector<AlVal>{nullptr, al_at_c<1>(res), tsigs};
     } else {
       const auto sig = al_at_c<2>(res);
       const auto tsigs2 = al_if(al_is_null(sig), [&]() { return tsigs; }, [&]() { return al_put(tsigs, al_head(sig), al_tail(sig)); });
-      return xal_emit_rec_typed_loop(
+      const auto tcache2 = al_if(al_is_null(sig), [&]() { return tcache; }, [&]() { return xal_tsigs_cache_add(tcache, al_head(sig), al_tail(sig)); });
+      return xal_emit_rec_typed_loop_c(
         al_tail(defuns),
         cyc,
         cg,
         nf,
         tsigs2,
+        tcache2,
         tenv,
         al_cons(al_at_c<1>(res), acc)
       );
     }
   }
+}
+
+/// Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
+[[nodiscard]] AlVal xal_emit_rec_typed_loop(auto defuns, auto cyc, auto cg, auto nf, auto tsigs, auto tenv, auto acc) {
+  return xal_emit_rec_typed_loop_c(
+    defuns,
+    cyc,
+    cg,
+    nf,
+    tsigs,
+    xal_tsigs_make_cache(tsigs),
+    tenv,
+    acc
+  );
 }
 
 /// Law / verify-theorem emission

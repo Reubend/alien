@@ -2650,7 +2650,12 @@ func xarEnvLookupInOpt(raw any, env any, stbl any, lang any, qualBound bool) any
 				return alAnd(
 					(!(tl == nil)),
 					func() any {
-						return alAnd((xarKeyMod(tl) == nil), func() any { return xarTraitOwnsMethodP(tl, mlow, stbl) })
+						return alAnd(
+							(xarTraitKeyMod(tl, stbl) == nil),
+							func() any {
+								return xarTraitOwnsMethodP(tl, mlow, stbl)
+							},
+						)
 					},
 				)
 			}())) {

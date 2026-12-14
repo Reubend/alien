@@ -69,12 +69,15 @@ func xaeT12eEffDisp(_ effs: Any?) -> String {
     }
 }
 
-/// Space-separated join of effect names.
+/// Space-separated join of effect names in O(N) time.
 func xaeT12eJoin(_ xs: Any?, _ acc: String) -> String {
-    if !pairp(xs) {
+    let joined = stringJoin(xs, " ")
+    if acc == "" {
+        return joined
+    } else if joined == "" {
         return acc
     } else {
-        return xaeT12eJoin(xs.1, (acc == "" ? xs.0 : acc + " " + xs.0))
+        return acc + " " + joined
     }
 }
 

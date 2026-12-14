@@ -171,15 +171,16 @@ pub fn xal_t18b_eff_fmt(eff: Val) -> String {
     }
 }
 
-/// Join a list of strings with single spaces.
+/// Join a list of strings with single spaces in O(N) time.
 // local
 fn xal_t18b_join_sp(xs: Val, acc: String) -> String {
-    if xs.is_none() {
+    let joined = string_join(xs, " ");
+    if (acc.len() == 0) {
+        joined
+    } else if (joined.len() == 0) {
         acc
-    } else if (acc.len() == 0) {
-        xal_t18b_join_sp(tail(xs), head(xs))
     } else {
-        xal_t18b_join_sp(tail(xs), concat(acc, " ", head(xs)))
+        concat(acc, " ", joined)
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 271 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -971,23 +971,52 @@ pub fn xae_t12_mem_p(s: String, mems: Val) -> bool {
     }
 }
 
-/// Members of a closed union that no `case` arm key covers, in declaration order.
-pub fn xae_t12_missing(mems: Val, keys: Val, acc: Val) -> Val {
+/// Seed a string membership map from `keys` for O(N) missing-member scanning.
+// local
+fn xae_t12_key_set(ks: Val, m: Val) -> Val {
+    if (!pairp(ks)) {
+        m
+    } else {
+        xae_t12_key_set(tail(ks), map_put(m, head(ks), true))
+    }
+}
+
+/// Map-backed O(N) loop collecting uncovered singleton union members in declaration order.
+// local
+fn xae_t12_missing_set(mems: Val, kset: Val, acc: Val) -> Val {
     if (!pairp(mems)) {
         reverse(acc)
-    } else if al_truthy(&(xae_t12_mem_p(head(mems), keys))) {
-        xae_t12_missing(tail(mems), keys, acc)
+    } else if kset.contains_key(head(mems)) {
+        xae_t12_missing_set(tail(mems), kset, acc)
     } else {
-        xae_t12_missing(tail(mems), keys, cons(head(mems), acc))
+        xae_t12_missing_set(tail(mems), kset, cons(head(mems), acc))
+    }
+}
+
+/// Members of a closed union that no `case` arm key covers, in declaration order.
+pub fn xae_t12_missing(mems: Val, keys: Val, acc: Val) -> Val {
+    xae_t12_missing_set(mems, xae_t12_key_set(keys, HashMap::new()), acc)
+}
+
+/// Collect `'member` chunks in O(N) time for singleton union formatting.
+// local
+fn xae_t12_mems_chunks(mems: Val, acc: Val) -> Val {
+    if (!pairp(mems)) {
+        reverse(acc)
+    } else {
+        xae_t12_mems_chunks(tail(mems), cons(concat("'", head(mems)), acc))
     }
 }
 
 /// Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic.
 pub fn xae_t12_mems_name(mems: Val, acc: String) -> String {
-    if (!pairp(mems)) {
+    let joined = string_join(xae_t12_mems_chunks(mems, None), " | ");
+    if (acc == "") {
+        joined
+    } else if (joined == "") {
         acc
     } else {
-        xae_t12_mems_name(tail(mems), (if (acc == "") { concat("'", head(mems)) } else { concat(acc, " | '", head(mems)) }))
+        concat(acc, " | ", joined)
     }
 }
 

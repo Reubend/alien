@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 309 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -230,28 +230,6 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
-template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
-    return static_cast<double>(a) / static_cast<double>(b);
-  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("division by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return static_cast<int64_t>(-9223372036854775807LL - 1);
-    const int64_t q = x / y, r = x % y;
-    return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
-template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("modulo by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
-    const int64_t m = x % y;
-    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
 template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -522,6 +500,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 inline std::string al_format_sexp(const AlVal&) { return {}; }
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
+}
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
@@ -529,6 +514,11 @@ inline std::string al_string_downcase(std::string s) {
 inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
+}
+template <typename C> inline std::string al_bytes_concat(const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; for (const auto& s : xs) out += al_str(s); return out;
+  } else { (void)xs; return {}; }
 }
 inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 
@@ -661,7 +651,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] bool xal_t15c_cap_form_p(auto c0);
 [[nodiscard]] bool xal_t15c_bigint_p(auto v);
 [[nodiscard]] AlVal xal_t15c_zenc(auto s);
-[[nodiscard]] AlVal xal_t15c_zenc_loop(auto s, auto i, auto n, auto acc);
+[[nodiscard]] AlVal xal_t15c_zenc_loop(auto s, auto i, auto n, auto seg, auto acc);
 [[nodiscard]] AlVal xal_t15c_car_ty(auto ty);
 [[nodiscard]] AlVal xal_t15c_cdr_ty(auto ty);
 [[nodiscard]] bool xal_t15c_bool_op_p(auto s);
@@ -5034,30 +5024,34 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 
 /// Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`).
 [[nodiscard]] AlVal xal_t15c_zenc(auto s) {
-  return xal_t15c_zenc_loop(s, int64_t{0}, al_len(s), "");
+  return xal_t15c_zenc_loop(s, int64_t{0}, al_len(s), int64_t{0}, nullptr);
 }
 
-/// Loop of xal-t15c-zenc.
+/// Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`.
 // local
-[[nodiscard]] AlVal xal_t15c_zenc_loop(auto s, auto i, auto n, auto acc) {
+[[nodiscard]] AlVal xal_t15c_zenc_loop(auto s, auto i, auto n, auto seg, auto acc) {
   if (i >= n) {
-    return acc;
+    if (al_is_null(acc) && (seg == int64_t{0})) {
+      return s;
+    } else {
+      return al_bytes_concat(al_reverse(al_if((seg < n), [&]() { return al_cons(al_sub(s, seg, n), acc); }, [&]() { return acc; })));
+    }
   } else {
     const auto c = al_at(s, i);
-    return xal_t15c_zenc_loop(
-      s,
-      al_fx_add(i, int64_t{1}),
-      n,
-      al_cat(acc, [&]() -> AlVal {
-        if (c == int64_t{122}) {
-          return "zz";
-        } else if (((c >= int64_t{97}) && (c <= int64_t{122})) || ((c >= int64_t{48}) && (c <= int64_t{57}))) {
-          return al_sub(s, i, al_fx_add(i, int64_t{1}));
-        } else {
-          return al_cat("z", xal_t15c_hex(al_div(c, int64_t{16})), xal_t15c_hex(al_mod(c, int64_t{16})));
-        }
-      }())
-    );
+    if ((!(c == int64_t{122})) &&
+      (((c >= int64_t{97}) && (c <= int64_t{122})) || ((c >= int64_t{48}) && (c <= int64_t{57})))) {
+      return xal_t15c_zenc_loop(s, al_fx_add(i, int64_t{1}), n, seg, acc);
+    } else {
+      const auto acc1 = al_if((i > seg), [&]() { return al_cons(al_sub(s, seg, i), acc); }, [&]() { return acc; });
+      const auto esc = al_if((c == int64_t{122}), [&]() { return "zz"; }, [&]() { return al_cat("z", xal_t15c_hex(al_shr(c, int64_t{4})), xal_t15c_hex((c & int64_t{15}))); });
+      return xal_t15c_zenc_loop(
+        s,
+        al_fx_add(i, int64_t{1}),
+        n,
+        al_fx_add(i, int64_t{1}),
+        al_cons(esc, acc1)
+      );
+    }
   }
 }
 
@@ -5492,16 +5486,26 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
+/// Collect declared record field key names for O(N) comma joining.
+// local
+[[nodiscard]] AlVal xal_t15_lkeys_list(auto fs, auto acc) {
+  if (al_is_null(fs)) {
+    return al_reverse(acc);
+  } else {
+    return xal_t15_lkeys_list(al_tail(fs), al_cons(al_at_c<0>(al_head(fs)), acc));
+  }
+}
+
 /// Declared keys, comma separated.
 // local
 [[nodiscard]] std::string xal_t15_lkeys(auto fs, std::string acc) {
-  if (al_is_null(fs)) {
+  const auto joined = al_string_join(xal_t15_lkeys_list(fs, nullptr), ", ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xal_t15_lkeys(
-      al_tail(fs),
-      (al_equal(acc, "") ? al_str(al_at_c<0>(al_head(fs))) : al_str(al_cat(acc, ", ", al_at_c<0>(al_head(fs)))))
-    );
+    return al_cat(acc, ", ", joined);
   }
 }
 

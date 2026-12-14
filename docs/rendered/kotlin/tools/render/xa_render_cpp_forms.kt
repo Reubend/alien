@@ -3063,11 +3063,13 @@ fun xarCppFindFwdTypes(forms: Any?, idx: Any?, lastTy: Any?, allTys: Any?, defin
                     needFwd
                 )
             }
-            (cm == null && xarImplFormP(f) != null) -> {
+            xarImplFormP(f) != null -> {
                 val (traw, ty) = xarImplHdr(f)
                 val tkey = xarResolveTraitKeyEnv(traw, env, stbl)
+                val tmod = xarTraitKeyMod(tkey, stbl)
+                val hoisted = ((cm == null && tmod != null) || (cm == tmod && (xarTraitFormOf(tkey, stbl)) != null))
                 val nf2 = run {
-                    if (xarKeyMod(tkey) != null) {
+                    if (hoisted != null) {
                         val refs = xarCppImplTyRefsLoop(xarImplMembers(f), allTys, xarCppCollectTyRefs(ty, allTys, emptyMap()))
                         xarCppMarkUndefRefs(mapKeys(refs), emptyMap(), "", needFwd)
                     } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1682,20 +1682,71 @@ func xarDedupStrs(xs any) any {
 	return xarDedupStrsLoop(xs, map[any]any{}, nil)
 }
 
-// Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
-// an enclosing union comment (block comments nest in neither Go nor C++).
-func xarStripBlkCmts(s any) any {
-	i := stringFind(s, "/*", 0)
+// Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping.
+// local
+func xarStripWsFwd(s string, i int64, end int64) int64 {
+	if ((i < end) &&
+		alTruthy(func() any {
+			c := alAt(s, i)
+			return ((c == 32) || (c == 9) || (c == 10) || (c == 13))
+		}())) {
+		return xarStripWsFwd(s, alWrap((i + 1)), end)
+	} else {
+		return i
+	}
+}
+
+// Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping.
+// local
+func xarStripWsBwd(s string, lo int64, end int64) int64 {
+	if ((end > lo) &&
+		alTruthy(func() any {
+			c := alAt(s, alWrap((end - 1)))
+			return ((c == 32) || (c == 9) || (c == 10) || (c == 13))
+		}())) {
+		return xarStripWsBwd(s, lo, alWrap((end - 1)))
+	} else {
+		return end
+	}
+}
+
+// Single-pass O(N) scanner stripping every closed `/* ... */` span while matching iterative prefix trimming.
+// local
+func xarStripBlkCmtsLoop(s string, pos int64, n int64, haveText bool, acc any) string {
+	i := stringFind(s, "/*", pos)
 	if (i < 0) {
-		return s
+		if ((acc == nil) && (pos == 0)) {
+			return s
+		} else {
+			return bytesConcat(reverse(func() any { if (pos < n) { return alCons(alSub(s, pos, n), acc) }; return acc }()))
+		}
 	} else {
 		e := stringFind(s, "*/", alWrap((i + 2)))
 		if (e < 0) {
-			return s
+			if ((acc == nil) && (pos == 0)) {
+				return s
+			} else {
+				return bytesConcat(reverse(func() any { if (pos < n) { return alCons(alSub(s, pos, n), acc) }; return acc }()))
+			}
 		} else {
-			return xarStripBlkCmts(alCat(xarTrim(alSub(s, 0, i)), alSub(s, alWrap((e + 2)), alLen(s))))
+			lo := func() any { if alTruthy(haveText) { return pos }; return xarStripWsFwd(s, pos, i) }()
+			hi := xarStripWsBwd(s, lo, i)
+			acc1 := func() any { if (lo < hi) { return alCons(alSub(s, lo, hi), acc) }; return acc }()
+			return xarStripBlkCmtsLoop(
+				s,
+				alWrap((e + 2)),
+				n,
+				alOr(haveText, func() any { return (lo < hi) }),
+				acc1,
+			)
 		}
 	}
+}
+
+// Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
+// an enclosing union comment (block comments nest in neither Go nor C++).
+func xarStripBlkCmts(s any) any {
+	return xarStripBlkCmtsLoop(s, 0, alLen(s), nil, nil)
 }
 
 // Strip embedded block comments from every rendered union alternative in order.
@@ -3373,24 +3424,38 @@ func xarCtxUnqual(modCtx any) any {
 	}
 }
 
-// Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`).
+// Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key.
 func xarResolveTraitKeyRaw(traw string, curmod any, aliases any, unqual any, stbl any) string {
-	n := alLen(traw)
-	sl := xarLastSlashLoop(traw, 0, n, -1)
-	if ((sl > 0) && (alWrap((sl + 1)) < n)) {
-		pfx := stringDowncase(alSub(traw, 0, sl))
-		mem := stringDowncase(alSub(traw, alWrap((sl + 1)), n))
-		tm := func() any { if (aliases == nil) { return pfx }; return alMapGetOr(aliases, pfx, pfx) }()
-		return alCat(tm, "/", mem)
+	low := stringDowncase(traw)
+	uqM := func() any { if (unqual == nil) { return nil }; return alGet(unqual, low) }()
+	if ((!(curmod == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", curmod, "/", low))) {
+		return alCat(curmod, "/", low)
+	} else if ((!(uqM == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", uqM, "/", low))) {
+		return alCat(uqM, "/", low)
+	} else if ((!(stbl == nil)) && alHas(stbl, alCat("__trait_", low))) {
+		return low
 	} else {
-		low := stringDowncase(traw)
-		uqM := func() any { if (unqual == nil) { return nil }; return alGet(unqual, low) }()
-		if ((!(curmod == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", curmod, "/", low))) {
-			return alCat(curmod, "/", low)
-		} else if ((!(uqM == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", uqM, "/", low))) {
-			return alCat(uqM, "/", low)
-		} else if ((!(stbl == nil)) && alHas(stbl, alCat("__trait_", low))) {
-			return low
+		n := alLen(traw)
+		fsl := bytesFindByte(traw, 0, 47)
+		sl := xarLastSlashLoop(traw, 0, n, -1)
+		if ((fsl > 0) &&
+			(alWrap((fsl + 1)) < n) &&
+			(!(stbl == nil)) &&
+			alTruthy(func() any {
+				pfx0 := stringDowncase(alSub(traw, 0, fsl))
+				mem0 := stringDowncase(alSub(traw, alWrap((fsl + 1)), n))
+				tm0 := func() any { if (aliases == nil) { return pfx0 }; return alMapGetOr(aliases, pfx0, pfx0) }()
+				return alHas(stbl, alCat("__trait_", tm0, "/", mem0))
+			}())) {
+			pfx0 := stringDowncase(alSub(traw, 0, fsl))
+			mem0 := stringDowncase(alSub(traw, alWrap((fsl + 1)), n))
+			tm0 := func() any { if (aliases == nil) { return pfx0 }; return alMapGetOr(aliases, pfx0, pfx0) }()
+			return alCat(tm0, "/", mem0)
+		} else if ((sl > 0) && (alWrap((sl + 1)) < n)) {
+			pfx := stringDowncase(alSub(traw, 0, sl))
+			mem := stringDowncase(alSub(traw, alWrap((sl + 1)), n))
+			tm := func() any { if (aliases == nil) { return pfx }; return alMapGetOr(aliases, pfx, pfx) }()
+			return alCat(tm, "/", mem)
 		} else if ((!(uqM == nil)) && (!(stbl == nil)) && alTruthy(xarInlineModP(uqM, stbl))) {
 			return alCat(uqM, "/", low)
 		} else {
@@ -3413,23 +3478,37 @@ func xarResolveTraitKeyCtx(traw string, modCtx any, stbl any) string {
 	if (modCtx == nil) {
 		return xarResolveTraitKeyRaw(traw, nil, nil, nil, stbl)
 	} else {
-		n := alLen(traw)
-		sl := xarLastSlashLoop(traw, 0, n, -1)
-		if ((sl > 0) && (alWrap((sl + 1)) < n)) {
-			pfx := stringDowncase(alSub(traw, 0, sl))
-			mem := stringDowncase(alSub(traw, alWrap((sl + 1)), n))
-			tm := alMapGetOr(modCtx, alCat("__al_", pfx), pfx)
-			return alCat(tm, "/", mem)
+		low := stringDowncase(traw)
+		cm := alGet(modCtx, "__curmod")
+		uqM := alGet(modCtx, alCat("__uq_", low))
+		if ((!(cm == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", cm, "/", low))) {
+			return alCat(cm, "/", low)
+		} else if ((!(uqM == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", uqM, "/", low))) {
+			return alCat(uqM, "/", low)
+		} else if ((!(stbl == nil)) && alHas(stbl, alCat("__trait_", low))) {
+			return low
 		} else {
-			low := stringDowncase(traw)
-			cm := alGet(modCtx, "__curmod")
-			uqM := alGet(modCtx, alCat("__uq_", low))
-			if ((!(cm == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", cm, "/", low))) {
-				return alCat(cm, "/", low)
-			} else if ((!(uqM == nil)) && (!(stbl == nil)) && alHas(stbl, alCat("__trait_", uqM, "/", low))) {
-				return alCat(uqM, "/", low)
-			} else if ((!(stbl == nil)) && alHas(stbl, alCat("__trait_", low))) {
-				return low
+			n := alLen(traw)
+			fsl := bytesFindByte(traw, 0, 47)
+			sl := xarLastSlashLoop(traw, 0, n, -1)
+			if ((fsl > 0) &&
+				(alWrap((fsl + 1)) < n) &&
+				(!(stbl == nil)) &&
+				alTruthy(func() any {
+					pfx0 := stringDowncase(alSub(traw, 0, fsl))
+					mem0 := stringDowncase(alSub(traw, alWrap((fsl + 1)), n))
+					tm0 := alMapGetOr(modCtx, alCat("__al_", pfx0), pfx0)
+					return alHas(stbl, alCat("__trait_", tm0, "/", mem0))
+				}())) {
+				pfx0 := stringDowncase(alSub(traw, 0, fsl))
+				mem0 := stringDowncase(alSub(traw, alWrap((fsl + 1)), n))
+				tm0 := alMapGetOr(modCtx, alCat("__al_", pfx0), pfx0)
+				return alCat(tm0, "/", mem0)
+			} else if ((sl > 0) && (alWrap((sl + 1)) < n)) {
+				pfx := stringDowncase(alSub(traw, 0, sl))
+				mem := stringDowncase(alSub(traw, alWrap((sl + 1)), n))
+				tm := alMapGetOr(modCtx, alCat("__al_", pfx), pfx)
+				return alCat(tm, "/", mem)
 			} else if ((!(uqM == nil)) && (!(stbl == nil)) && alTruthy(xarInlineModP(uqM, stbl))) {
 				return alCat(uqM, "/", low)
 			} else {
@@ -3439,32 +3518,48 @@ func xarResolveTraitKeyCtx(traw string, modCtx any, stbl any) string {
 	}
 }
 
-// Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`.
+// Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`.
 func xarMethodTraitIn(raw string, env any, stbl any) (any, any) {
 	if (stbl == nil) {
 		return nil, stringDowncase(raw)
 	} else {
-		n := alLen(raw)
-		sl := func() any { if (alEqual(raw, "/") || alEqual(raw, "fx/") || alEqual(raw, "f64/")) { return -1 }; return xarLastSlashLoop(raw, 0, n, -1) }()
-		if ((sl > 0) && (alWrap((sl + 1)) < n)) {
-			pfx := stringDowncase(alSub(raw, 0, sl))
-			mem := stringDowncase(alSub(raw, alWrap((sl + 1)), n))
-			al := func() any { if (env == nil) { return nil }; return xarEnvAliases(env) }()
-			tm := func() any { if (al == nil) { return pfx }; return alMapGetOr(al, pfx, pfx) }()
-			return alGet(stbl, alCat("__trait_of_", tm, "/", mem)), mem
+		low := stringDowncase(raw)
+		cm := func() any { if (env == nil) { return nil }; return xarEnvCurmod(env) }()
+		uq := func() any { if (env == nil) { return nil }; return xarEnvUnqual(env) }()
+		tmUq := func() any { if (uq == nil) { return nil }; return alGet(uq, low) }()
+		hitCm := func() any { if (cm == nil) { return nil }; return alGet(stbl, alCat("__trait_of_", cm, "/", low)) }()
+		hitUq := func() any { if (tmUq == nil) { return nil }; return alGet(stbl, alCat("__trait_of_", tmUq, "/", low)) }()
+		hitTop := alGet(stbl, alCat("__trait_of_", low))
+		if (!(hitCm == nil)) {
+			return hitCm, low
+		} else if (!(hitUq == nil)) {
+			return hitUq, low
+		} else if (!(hitTop == nil)) {
+			return hitTop, low
 		} else {
-			low := stringDowncase(raw)
-			cm := func() any { if (env == nil) { return nil }; return xarEnvCurmod(env) }()
-			uq := func() any { if (env == nil) { return nil }; return xarEnvUnqual(env) }()
-			tm := func() any { if (uq == nil) { return nil }; return alGet(uq, low) }()
-			hitCm := func() any { if (cm == nil) { return nil }; return alGet(stbl, alCat("__trait_of_", cm, "/", low)) }()
-			hitUq := func() any { if (tm == nil) { return nil }; return alGet(stbl, alCat("__trait_of_", tm, "/", low)) }()
-			if (!(hitCm == nil)) {
-				return hitCm, low
-			} else if (!(hitUq == nil)) {
-				return hitUq, low
+			n := alLen(raw)
+			fsl := func() any { if (alEqual(raw, "/") || alEqual(raw, "fx/") || alEqual(raw, "f64/")) { return -1 }; return bytesFindByte(raw, 0, 47) }()
+			sl := func() any { if (alEqual(raw, "/") || alEqual(raw, "fx/") || alEqual(raw, "f64/")) { return -1 }; return xarLastSlashLoop(raw, 0, n, -1) }()
+			al := func() any { if (env == nil) { return nil }; return xarEnvAliases(env) }()
+			if ((fsl > 0) &&
+				(alWrap((fsl + 1)) < n) &&
+				alTruthy(func() any {
+					pfx0 := stringDowncase(alSub(raw, 0, fsl))
+					mem0 := stringDowncase(alSub(raw, alWrap((fsl + 1)), n))
+					tm0 := func() any { if (al == nil) { return pfx0 }; return alMapGetOr(al, pfx0, pfx0) }()
+					return (!(alGet(stbl, alCat("__trait_of_", tm0, "/", mem0)) == nil))
+				}())) {
+				pfx0 := stringDowncase(alSub(raw, 0, fsl))
+				mem0 := stringDowncase(alSub(raw, alWrap((fsl + 1)), n))
+				tm0 := func() any { if (al == nil) { return pfx0 }; return alMapGetOr(al, pfx0, pfx0) }()
+				return alGet(stbl, alCat("__trait_of_", tm0, "/", mem0)), mem0
+			} else if ((sl > 0) && (alWrap((sl + 1)) < n)) {
+				pfx := stringDowncase(alSub(raw, 0, sl))
+				mem := stringDowncase(alSub(raw, alWrap((sl + 1)), n))
+				tm := func() any { if (al == nil) { return pfx }; return alMapGetOr(al, pfx, pfx) }()
+				return alGet(stbl, alCat("__trait_of_", tm, "/", mem)), mem
 			} else {
-				return alGet(stbl, alCat("__trait_of_", low)), low
+				return nil, low
 			}
 		}
 	}
@@ -3490,7 +3585,7 @@ func xarPrescanTrait(f any, stbl any, cases any, modPfx any) any {
 	traw, _ := xarTraitHdr(f)
 	tlow := stringDowncase(traw)
 	tkey := func() any { if (modPfx == nil) { return tlow }; return alCat(modPfx, "/", tlow) }()
-	s0 := alPut(alPut(alPut(alPut(xarModPutDef(stbl, modPfx, tlow), alCat("__trait_", tkey), f), alCat("__trait_pascal_", tkey), xarPascalBaseFor(traw, cases)), "__has_traits", true), "__has_trait_decl", true)
+	s0 := alPut(alPut(alPut(alPut(alPut(alPut(xarModPutDef(stbl, modPfx, tlow), alCat("__trait_", tkey), f), alCat("__trait_pascal_", tkey), xarPascalBaseFor(traw, cases)), alCat("__trait_mod_", tkey), func() any { if (modPfx == nil) { return "" }; return modPfx }()), alCat("__trait_base_", tkey), tlow), "__has_traits", true), "__has_trait_decl", true)
 	syn := xarTraitSynthNames(f)
 	s1 := func() any { if (syn == nil) { return s0 }; return alPut(s0, "__synth_defs", xarRevSetAdd(syn, alMapGetOr(s0, "__synth_defs", map[any]any{}))) }()
 	return xarPrescanTraitMethods(
@@ -3662,11 +3757,34 @@ func xarMethodTrait(mkey any, stbl any) any {
 	}
 }
 
+// Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`).
+func xarTraitKeyMod(tkey string, stbl any) any {
+	if ((!(stbl == nil)) && alHas(stbl, alCat("__trait_mod_", tkey))) {
+		m := alGet(stbl, alCat("__trait_mod_", tkey))
+		if alEqual(m, "") {
+			return nil
+		} else {
+			return m
+		}
+	} else {
+		return xarKeyMod(tkey)
+	}
+}
+
+// Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name.
+func xarTraitKeyBase(tkey string, stbl any) string {
+	if ((!(stbl == nil)) && alHas(stbl, alCat("__trait_base_", tkey))) {
+		return alNarrow[string](alGet(stbl, alCat("__trait_base_", tkey)))
+	} else {
+		return xarKeyBase(tkey)
+	}
+}
+
 // True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
 // that module must not define `mlow` as an ordinary function, and no earlier trait in that module
 // may declare the same method.
 func xarTraitOwnsMethodP(tkey string, mlow string, stbl any) bool {
-	tmod := xarKeyMod(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
 	mkey := func() any { if (tmod == nil) { return mlow }; return alCat(tmod, "/", mlow) }()
 	return ((!(alHas(stbl, alCat("__def_name_", mkey)))) &&
 		alTruthy(func() any {
@@ -3679,8 +3797,8 @@ func xarTraitOwnsMethodP(tkey string, mlow string, stbl any) bool {
 // (`M__Ord`), TS (`Ord` / `m.Ord`), and Rust (`Ord` / `crate::m::Ord` / `crate::Ord`).
 func xarTraitPascalIn(traw string, env any, stbl any, kw any, lang string) string {
 	tkey := xarResolveTraitKeyEnv(traw, env, stbl)
-	tmod := xarKeyMod(tkey)
-	tbase := xarKeyBase(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
+	tbase := xarTraitKeyBase(tkey, stbl)
 	hit := func() any { if (stbl == nil) { return nil }; return alGet(stbl, alCat("__trait_pascal_", tkey)) }()
 	pbase := xarFixIdentHead(
 		func() any { if (hit == nil) { return xarPascalLoop(tbase, 0, alLen(tbase), true, nil) }; return hit }(),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 219 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -29,14 +29,6 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
         return True
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
-def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixing int and float is an error
-    if type(a) is int and type(b) is int: return a // b
-    if type(a) is float and type(b) is float:
-        if b == 0.0:
-            if a == 0.0 or a != a: return float("nan")
-            return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
-        return a / b
-    raise TypeError("Cannot mix integer and float operands")
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
@@ -2325,20 +2317,27 @@ def xal_t9c_subst_contract(e: Any, psub: dict[str, Any], tsub: dict[str, Any], t
 def xal_t9c_hex(v: int) -> str:
     return al_sub("0123456789abcdef", v, al_wrap((v + 1)))
 
-# Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
-# doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
+# Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
 # local
-def xal_t9c_zenc_loop(s: str, i: int, n: int, acc: str) -> str:
+def xal_t9c_zenc_loop(s: str, i: int, n: int, seg: int, acc) -> str:
     if (i >= n):
-        return acc
+        if ((acc is None) and al_num_eq(seg, 0)):
+            return s
+        else:
+            return bytes_concat(reverse((cons(al_sub(s, seg, n), acc) if (seg < n) else acc)))
     else:
         c = al_at(s, i)
-        return xal_t9c_zenc_loop(s, al_wrap((i + 1)), n, (acc + ("zz" if al_num_eq(c, 122) else (al_sub(s, i, al_wrap((i + 1))) if (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57))) else ("z" + xal_t9c_hex(al_div(c, 16)) + xal_t9c_hex((c % 16)))))))
+        if ((not al_num_eq(c, 122)) and (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57)))):
+            return xal_t9c_zenc_loop(s, al_wrap((i + 1)), n, seg, acc)
+        else:
+            acc1 = (cons(al_sub(s, seg, i), acc) if (i > seg) else acc)
+            esc = ("zz" if al_num_eq(c, 122) else ("z" + xal_t9c_hex((c >> 4)) + xal_t9c_hex((c & 15))))
+            return xal_t9c_zenc_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
 
 # Z-encoded component of a generated name.
 # local
 def xal_t9c_zenc(s: str) -> str:
-    return xal_t9c_zenc_loop(s, 0, al_len(s), "")
+    return xal_t9c_zenc_loop(s, 0, al_len(s), 0, None)
 
 # The compiler's impl helper name `__xat_impl_<trait>_<type>_<method>`, so an extracted theorem names the very
 # function the compiled binary calls.  The trait component carries the qualified `m/ord`, while the method
@@ -2768,13 +2767,18 @@ def xal_t9c_tvset(cs: list[Any], acc: dict[str, Any]) -> dict[str, Any]:
     else:
         return xal_t9c_tvset(tail(cs), map_put(acc, string_downcase(str(head(head(cs)))), tail(head(cs))))
 
+# Collects z-encoded instance type suffixes in O(N) time.
+# local
+def xal_t9c_inst_parts(tys: list[str], acc) -> list[str]:
+    if (tys is None):
+        return reverse(acc)
+    else:
+        return xal_t9c_inst_parts(tail(tys), cons(xal_t9c_zenc(head(tys)), cons("_", acc)))
+
 # Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`.
 # local
 def xal_t9c_inst_name(fname: str, tys: list[str], acc: str) -> str:
-    if (tys is None):
-        return (str(fname) + "__xat" + acc)
-    else:
-        return xal_t9c_inst_name(fname, tail(tys), (acc + "_" + xal_t9c_zenc(head(tys))))
+    return bytes_concat(cons(str(fname), cons("__xat", cons(acc, xal_t9c_inst_parts(tys, None)))))
 
 # Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too).
 # local

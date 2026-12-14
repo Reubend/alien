@@ -795,8 +795,8 @@ function xarGoFmtTparamsDecl(tvars, acc) {
 /** @param {string} traw @returns {string} */
 function xarGoTraitNameIn(traw, env, stbl, kw) {
   const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-  const tmod = xarKeyMod(tkey);
-  const tbase = xarKeyBase(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = xarTraitKeyBase(tkey, stbl);
   const pbase = xarGoPascalIdent(al_map_get_or(stbl, ("__trait_pascal_" + tkey), tbase), kw);
   if (((!(tmod === null)) && (!(al_truthy(xarGoSoleModP(tmod, stbl)))))) {
     return xarGoFixHead((xarGoModPascalPfx(tmod, kw) + "__" + pbase), kw);
@@ -1105,7 +1105,7 @@ function xarGoTraitForwarders(mlows, tkey, tf, recs, env, stbl, kw, acc) {
     return bytesConcat(reverse(acc));
   } else {
     const mlow = head(mlows);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const defs = xarFilter(
       recs,
       ((r) => {

@@ -114,12 +114,15 @@ def xae_t12e_eff_disp(effs) -> str:
     else:
         return ("(" + xae_t12e_join(effs, "") + ")")
 
-# Space-separated join of effect names.
+# Space-separated join of effect names in O(N) time.
 def xae_t12e_join(xs, acc: str) -> str:
-    if (not pairp(xs)):
+    joined = string_join(xs, " ")
+    if al_equal(acc, ""):
+        return joined
+    elif al_equal(joined, ""):
         return acc
     else:
-        return xae_t12e_join(tail(xs), (head(xs) if al_equal(acc, "") else (acc + " " + head(xs))))
+        return (acc + " " + joined)
 
 # Key under which the audit stores its struct table in its private copy of the declaration map.
 def xae_t12e_skey():

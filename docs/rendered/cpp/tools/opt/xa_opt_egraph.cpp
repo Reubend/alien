@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3100,29 +3100,58 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Locate a later proof step returning to an already-seen expression so redundant cycles can be cut.
-[[nodiscard]] AlVal xao_find_loop_tail(auto target, auto steps) {
+/// Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning.
+// local
+[[nodiscard]] AlVal xao_index_step_tails(auto steps, int64_t idx, auto acc) {
   if (al_is_null(steps)) {
-    return nullptr;
-  } else if (al_equal(al_nth(int64_t{1}, al_head(steps)), target)) {
-    return al_cons(true, al_tail(steps));
+    return acc;
   } else {
-    return xao_find_loop_tail(target, al_tail(steps));
+    const auto st = al_head(steps);
+    return xao_index_step_tails(
+      al_tail(steps),
+      al_fx_add(idx, int64_t{1}),
+      al_put(acc, al_nth(int64_t{1}, st), al_cons(idx, al_tail(steps)))
+    );
   }
 }
 
-/// Excise redundant rewrite loops from a generated proof step chain.
-[[nodiscard]] AlVal xao_prune_steps(auto steps, auto acc) {
+/// Single-pass O(K) loop excision jumping directly past the last step that returns to `src`.
+// local
+[[nodiscard]] AlVal xao_prune_steps_indexed(auto steps, int64_t idx, auto last_tail, auto acc) {
   if (al_is_null(steps)) {
     return al_reverse(acc);
   } else {
     const auto st = al_head(steps);
-    const auto loop = xao_find_loop_tail(al_nth(int64_t{0}, st), steps);
-    if (!al_is_null(loop)) {
-      return xao_prune_steps(al_tail(loop), acc);
+    const auto hit = al_map_get_or(last_tail, al_nth(int64_t{0}, st), nullptr);
+    if ((!al_is_null(hit)) && (al_head(hit) >= idx)) {
+      return xao_prune_steps_indexed(
+        al_tail(hit),
+        al_fx_add(al_head(hit), int64_t{1}),
+        last_tail,
+        acc
+      );
     } else {
-      return xao_prune_steps(al_tail(steps), al_cons(st, acc));
+      return xao_prune_steps_indexed(
+        al_tail(steps),
+        al_fx_add(idx, int64_t{1}),
+        last_tail,
+        al_cons(st, acc)
+      );
     }
+  }
+}
+
+/// Excise redundant rewrite loops from a generated proof step chain in O(K) time.
+[[nodiscard]] AlVal xao_prune_steps(auto steps, auto acc) {
+  if (al_is_null(steps)) {
+    return al_reverse(acc);
+  } else {
+    return xao_prune_steps_indexed(
+      steps,
+      int64_t{0},
+      xao_index_step_tails(steps, int64_t{0}, AlMap{}),
+      acc
+    );
   }
 }
 

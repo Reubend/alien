@@ -3434,7 +3434,7 @@ func xarT15ErlRenderTrait(f any, env any, stbl any, doc any, annotate any) strin
 	kw := xarErlEnvKw(env)
 	cm := xarErlEnvCurmod(env)
 	tkey := xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-	tbase := alMapGetOr(stbl, alCat("__trait_pascal_", tkey), xarKeyBase(tkey))
+	tbase := alMapGetOr(stbl, alCat("__trait_pascal_", tkey), xarTraitKeyBase(tkey, stbl))
 	tname := func() any { if ((!(cm == nil)) && (!(alTruthy(xarErlIsSingleModP(cm, stbl))))) { return alCat(xarErlModAtom(cm, kw), "__", tbase) }; return tbase }()
 	tps := xarMapList(
 		xarT15TraitParams(f),
@@ -3513,8 +3513,8 @@ func xarT15ErlRenderImpl(f any, env any, stbl any, doc any, annotate any) string
 	trait := xarT15ImplTrait(f)
 	patterns := xarT15ImplTypes(f)
 	tkey := xarResolveTraitKeyRaw(alStr(trait), cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-	tmod := xarKeyMod(tkey)
-	tbase := alMapGetOr(stbl, alCat("__trait_pascal_", tkey), xarKeyBase(tkey))
+	tmod := xarTraitKeyMod(tkey, stbl)
+	tbase := alMapGetOr(stbl, alCat("__trait_pascal_", tkey), xarTraitKeyBase(tkey, stbl))
 	tname := func() any { if ((!(tmod == nil)) && (!(alTruthy(xarErlIsSingleModP(tmod, stbl))))) { return alCat(xarErlModAtom(tmod, kw), "__", tbase) }; return tbase }()
 	ann := func() any { if alTruthy(annotate) { return xarErlAnnotateLine(f) }; return "" }()
 	mems := xarT15ErlImplRenamedMembers(f, kw, stbl)
@@ -3829,9 +3829,18 @@ func xarT15CppImplParts(f any, env any, stbl any) (any, any, any, any, any, any)
 	trait := xarT15ImplTrait(f)
 	patterns := xarT15ImplTypes(f)
 	tkey := xarResolveTraitKeyEnv(alStr(trait), env, stbl)
-	tmod := xarKeyMod(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
 	nsWrap := func() any { if ((cm == nil) && (!(tmod == nil))) { return xarCppFmtModPath(tmod, kw) }; return nil }()
-	tname := func() any { if (!(nsWrap == nil)) { return xarPascalIdent(alMapGetOr(stbl, alCat("__trait_pascal_", tkey), xarKeyBase(tkey)), kw) }; return xarCppTraitNameIn(alStr(trait), env, stbl, kw) }()
+	tname := func() any {
+		if (!(nsWrap == nil)) {
+			return xarPascalIdent(
+				alMapGetOr(stbl, alCat("__trait_pascal_", tkey), xarTraitKeyBase(tkey, stbl)),
+				kw,
+			)
+		} else {
+			return xarCppTraitNameIn(alStr(trait), env, stbl, kw)
+		}
+	}()
 	ivars := xarT15NatImplConsVars(f)
 	icons := xarT15NatImplConsWhere(f)
 	tvars, tpset := xarCppDisambigTparams(ivars, kw, env, stbl, []any{tname})
@@ -5378,8 +5387,8 @@ func xarT15PjtrPatLabel(ty any) string {
 // module scoping and PascalCase trait spelling across Python, JS, and TypeScript.
 func xarT15PjtrWitnessName(traw string, patterns any, env any, stbl any, kw any, lang string) string {
 	tkey := xarResolveTraitKeyEnv(traw, env, stbl)
-	tmod := xarKeyMod(tkey)
-	tbase := xarKeyBase(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
+	tbase := xarTraitKeyBase(tkey, stbl)
 	tname := xarTraitPascalIn(traw, env, stbl, kw, lang)
 	stem := func() any {
 		if (alEqual(lang, "ts") && (!(tmod == nil)) && (!(alEqual(xarEnvCurmod(env), tmod)))) {

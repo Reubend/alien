@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 115 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 120 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xae_t12s_nm/1, xae_t12s_hd/1, xae_t12s_tag/1, xae_t12s_wrap/2, xae_t12s_uniq/2, xae_t12s_subset_p/2, xae_t12s_len_slot/2, xae_t12s_vn_sty/5, xae_t12s_ety_sty/3, xae_t12s_ety_app/4, xae_t12s_subst/2, xae_t12s_sub_map/3, xae_t12s_resolve/4, xae_t12s_resolve_all/4, xae_t12s_decl_sty/3, xae_t12s_fmt_list/2, xae_t12s_pure_eff_p/1, xae_t12s_fmt/1, xae_t12s_len_disp/1, xae_t12s_vn_disp/2, xae_t12s_syms_disp/1, xae_t12s_syms_join/2, xae_t12s_disp/1, xae_t12s_sym_bad/2, xae_t12s_join/2, xae_t12s_has_var_p/1, xae_t12s_len_msg/2, xae_t12s_vn_arg/3, xae_t12s_ret_bad/2, xae_t12s_variadic_p/1, xae_t12s_param_stys/4, xae_t12s_ret_texpr/1, xae_t12s_ret_sty/3, xae_t12s_ret_contract_p/1, xae_t12s_sig/2, xae_t12s_def_head_p/1, xae_t12s_def_name/1, xae_t12s_count_defs/2, xae_t12s_count_variants/2, xae_t12s_collect/4, xae_t12s_cx_fn/1, xae_t12s_cx_tps/1, xae_t12s_cx_sigs/1, xae_t12s_cx_smap/1, xae_t12s_cx_counts/1, xae_t12s_cx_effmap/1, xae_t12s_call_sig/4, xae_t12s_bi_p/3, xae_t12s_lit_list_len/3, xae_t12s_fromlist_kind/1, xae_t12s_make_kind/1, xae_t12s_keeplen_kind/1, xae_t12s_packed_sty/4, xae_t12s_call_binds/5, xae_t12s_call_ret/4, xae_t12s_join_all/4, xae_t12s_last/1, xae_t12s_sty_form/4, xae_t12s_uncond_p/2, xae_t12s_cond_sty/4, xae_t12s_sty/3, xae_t12s_drop_mentioned/2, xae_t12s_dead/1, xae_t12s_dead_p/1, xae_t12s_mentions_local_p/2, xae_t12s_narrow_eq/3, xae_t12s_cmp_head_p/1, xae_t12s_inert_test_p/3, xae_t12s_narrow/4, xae_t12s_narrow_fold/4, xae_t12s_bind_param/3, xae_t12s_bind_def_params/3, xae_t12s_bind_def_loop/3, xae_t12s_bind_params/3, xae_t12s_bnd_ty/3, xae_t12s_bnd_name/1, xae_t12s_let_env/4, xae_t12s_let_env_loop/5, xae_t12s_bind_all_syms/2, xae_t12s_fail/2, xae_t12s_chk_args/8, xae_t12s_chk_send/3, xae_t12s_chk_call/4, xae_t12s_chk_bnd/3, xae_t12s_chk_tail/4, xae_t12s_chk_cond_tails/4, xae_t12s_chk_ret_one/4, xae_t12s_vecn_parse/1, xae_t12s_len_arg_p/1, xae_t12s_roles_push_args/2, xae_t12s_rec_roles_push/2, xae_t12s_roles_push/2, xae_t12s_roles_loop/4, xae_t12s_sig_types/3, xae_t12s_first_clash/2, xae_t12s_chk_roles/4, xae_t12s_walk_list/3, xae_t12s_body/1, xae_t12s_walk_def/3, xae_t12s_walk_lambda/3, xae_t12s_walk_bnds/5, xae_t12s_walk_let/4, xae_t12s_walk_par_let/3, xae_t12s_par_env/3, xae_t12s_walk_bind/3, xae_t12s_walk_if/3, xae_t12s_walk_cond/3, xae_t12s_walk_sc/4, xae_t12s_walk_case/3, xae_t12s_walk_arms/4, xae_t12s_walk_match/4, xae_t12s_opaque_p/1, xae_t12s_walk_form/4, xae_t12s_walk/3, xae_t12s_program/2]).
 
@@ -30,13 +30,38 @@ xae_t12s_wrap(Tag, Inner) ->
         false -> al_vec([Tag, Inner])
     end.
 
-%% Drops repeated member names from a singleton member list, keeping first occurrences in order.
-xae_t12s_uniq(Ms, Acc) ->
+%% Seed a string membership map from a list of lowercase member names for O(N) set queries.
+% local
+xae_t12s_str_set(Xs, M) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> M;
+        false -> xae_t12s_str_set(al_cdr(Xs), al_put(M, al_car(Xs), true))
+    end.
+
+%% Map-backed O(N) helper for `xae-t12s-uniq`.
+% local
+xae_t12s_uniq_seen(Ms, Seen, Acc) ->
     case (not (is_list(Ms) andalso Ms =/= [])) of
         true -> lists:reverse(Acc);
-        false -> case al_truthy(xae_t12_mem_p(al_car(Ms), Acc)) of
-            true -> xae_t12s_uniq(al_cdr(Ms), Acc);
-            false -> xae_t12s_uniq(al_cdr(Ms), al_cons(al_car(Ms), Acc))
+        false -> case maps:is_key(al_car(Ms), Seen) of
+            true -> xae_t12s_uniq_seen(al_cdr(Ms), Seen, Acc);
+            false -> xae_t12s_uniq_seen(al_cdr(Ms), al_put(Seen, al_car(Ms), true), al_cons(al_car(Ms), Acc))
+        end
+    end.
+
+%% Drops repeated member names from a singleton member list, keeping first occurrences in order.
+xae_t12s_uniq(Ms, Acc) ->
+    xae_t12s_uniq_seen(Ms, xae_t12s_str_set(Acc, #{}), Acc).
+
+%% Map-backed O(N) subset loop for `xae-t12s-subset-p`.
+% local
+% -spec xae_t12s_subset_map_p(any(), any()) -> boolean().
+xae_t12s_subset_map_p(A, Bset) ->
+    case (not (is_list(A) andalso A =/= [])) of
+        true -> true;
+        false -> case maps:is_key(al_car(A), Bset) of
+            true -> xae_t12s_subset_map_p(al_cdr(A), Bset);
+            false -> nil
         end
     end.
 
@@ -45,10 +70,7 @@ xae_t12s_uniq(Ms, Acc) ->
 xae_t12s_subset_p(A, B) ->
     case (not (is_list(A) andalso A =/= [])) of
         true -> true;
-        false -> case al_truthy(xae_t12_mem_p(al_car(A), B)) of
-            true -> xae_t12s_subset_p(al_cdr(A), B);
-            false -> nil
-        end
+        false -> xae_t12s_subset_map_p(A, xae_t12s_str_set(B, #{}))
     end.
 
 %% Length slot of a declared length-indexed type: an integer literal stays a count, a header parameter becomes its
@@ -232,19 +254,24 @@ xae_t12s_resolve_all(Xs, Smap, Tpset, Acc) ->
 xae_t12s_decl_sty(Texpr, Smap, Tpset) ->
     xae_t12s_ety_sty(Texpr, Smap, Tpset).
 
+%% Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+% local
+xae_t12s_fmt_parts(Xs, Acc) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> lists:reverse(Acc);
+        false -> xae_t12s_fmt_parts(al_cdr(Xs), al_cons(xae_t12s_fmt(al_car(Xs)), Acc))
+    end.
+
 %% Space-separated display of a list of type expressions.
 % -spec xae_t12s_fmt_list(any(), string()) -> string().
 xae_t12s_fmt_list(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> Acc;
-        false ->
-            xae_t12s_fmt_list(
-                al_cdr(Xs),
-                case (Acc =:= "") of
-                    true -> xae_t12s_fmt(al_car(Xs));
-                    false -> (Acc ++ " " ++ xae_t12s_fmt(al_car(Xs)))
-                end
-            )
+    Joined = string_join(xae_t12s_fmt_parts(Xs, nil), " "),
+    case (Acc =:= "") of
+        true -> Joined;
+        false -> case (Joined =:= "") of
+            true -> Acc;
+            false -> (Acc ++ " " ++ Joined)
+        end
     end.
 
 %% True for an effect clause that constrains nothing (`!pure` or `()`), which the compiler's display omits.
@@ -307,12 +334,20 @@ xae_t12s_syms_disp(Ms) ->
         false -> ("(or" ++ xae_t12s_syms_join(Ms, "") ++ ")")
     end.
 
+%% Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`.
+% local
+xae_t12s_syms_parts(Ms, Acc) ->
+    case (not (is_list(Ms) andalso Ms =/= [])) of
+        true -> lists:reverse(Acc);
+        false -> xae_t12s_syms_parts(al_cdr(Ms), [al_car(Ms) | al_cons(" '", Acc)])
+    end.
+
 %% Appends ` 'member` for every singleton member.
 % -spec xae_t12s_syms_join(any(), string()) -> string().
 xae_t12s_syms_join(Ms, Acc) ->
     case (not (is_list(Ms) andalso Ms =/= [])) of
         true -> Acc;
-        false -> xae_t12s_syms_join(al_cdr(Ms), (Acc ++ " '" ++ al_car(Ms)))
+        false -> (Acc ++ bytes_concat(xae_t12s_syms_parts(Ms, nil)))
     end.
 
 %% Compiler-style display of a static type record.

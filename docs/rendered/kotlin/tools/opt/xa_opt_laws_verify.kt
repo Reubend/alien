@@ -3872,7 +3872,9 @@ fun xaoVstepMatch(hd: Any?, from: Any?, to_2: Any?, ruleName: Any?, dir: Any?, l
                         val civ = xaoMatchClauseIv(c1.first, if (isM != null) s1 else null, scrutK, shadow, iv0, tctx)
                         val db = xaoFindSingleDiffPrefix(c1.second, c2.second, civ, null)
                         return (db != null &&
-                            !(symbolp(db.second[0].first) && stringDowncase(db.second[0].first.toString()) == ":when") &&
+                            !(pairp(db.second[0]) &&
+                                symbolp(db.second[0].first) &&
+                                stringDowncase(db.second[0].first.toString()) == ":when") &&
                             (run {
                                 val rec = db.second
                                 xaoVerifyOneStepCtxEff(rec[0], rec[1], ruleName, dir, lawMap, impureFns, csh, rec[2], tctx)

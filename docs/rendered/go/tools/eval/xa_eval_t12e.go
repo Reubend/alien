@@ -247,15 +247,15 @@ func xaeT12eEffDisp(effs any) string {
 	}
 }
 
-// Space-separated join of effect names.
+// Space-separated join of effect names in O(N) time.
 func xaeT12eJoin(xs any, acc string) string {
-	if (!pairp(xs)) {
+	joined := stringJoin(xs, " ")
+	if alEqual(acc, "") {
+		return joined
+	} else if alEqual(joined, "") {
 		return acc
 	} else {
-		return xaeT12eJoin(
-			alTail(xs),
-			func() any { if alEqual(acc, "") { return alHead(xs) }; return alCat(acc, " ", alHead(xs)) }(),
-		)
+		return alCat(acc, " ", joined)
 	}
 }
 

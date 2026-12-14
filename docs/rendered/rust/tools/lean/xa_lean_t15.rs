@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 309 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -16,8 +16,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
-fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
-fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Case-folded name test, the reader's symbol identity.
@@ -4013,17 +4011,39 @@ fn xal_t15c_hex(v: Val) -> Val {
 
 /// Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`).
 pub fn xal_t15c_zenc(s: Val) -> Val {
-    xal_t15c_zenc_loop(s, 0, s.len(), "")
+    xal_t15c_zenc_loop(s, 0, s.len(), 0, None)
 }
 
-/// Loop of xal-t15c-zenc.
+/// Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`.
 // local
-fn xal_t15c_zenc_loop(s: Val, i: Val, n: Val, acc: Val) -> Val {
+fn xal_t15c_zenc_loop(s: Val, i: Val, n: Val, seg: Val, acc: Val) -> Val {
     if (i >= n) {
-        acc
+        if (acc.is_none() && (seg == 0)) {
+            s
+        } else {
+            bytes_concat(
+                reverse(
+                    if (seg < n) {
+                        cons((&s[seg..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+                    } else {
+                        acc
+                    }
+                )
+            )
+        }
     } else {
         let c = al_at(s, i);
-        xal_t15c_zenc_loop(s, al_wrap((i + 1)), n, concat(acc, (if (c == 122) { "zz" } else { (if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57))) { (&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { concat("z", xal_t15c_hex(al_div(c, 16)), xal_t15c_hex(al_mod(c, 16))) }) })))
+        if ((!(c == 122)) && (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)))) {
+            xal_t15c_zenc_loop(s, al_wrap((i + 1)), n, seg, acc)
+        } else {
+            let acc1 = if (i > seg) {
+                cons((&s[seg..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+            } else {
+                acc
+            };
+            let esc = (if (c == 122) { "zz" } else { concat("z", xal_t15c_hex((c >> 4)), xal_t15c_hex((c & 15))) });
+            xal_t15c_zenc_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
+        }
     }
 }
 
@@ -4458,13 +4478,26 @@ fn xal_t15_lfield_loop(fs: Val, k: String) -> Val {
     }
 }
 
+/// Collect declared record field key names for O(N) comma joining.
+// local
+fn xal_t15_lkeys_list(fs: Val, acc: Val) -> Val {
+    if fs.is_none() {
+        reverse(acc)
+    } else {
+        xal_t15_lkeys_list(tail(fs), cons(al_at(head(fs), 0), acc))
+    }
+}
+
 /// Declared keys, comma separated.
 // local
 fn xal_t15_lkeys(fs: Val, acc: String) -> String {
-    if fs.is_none() {
+    let joined = string_join(xal_t15_lkeys_list(fs, None), ", ");
+    if (acc == "") {
+        joined
+    } else if (joined == "") {
         acc
     } else {
-        xal_t15_lkeys(tail(fs), (if (acc == "") { al_at(head(fs), 0) } else { concat(acc, ", ", al_at(head(fs), 0)) }))
+        concat(acc, ", ", joined)
     }
 }
 

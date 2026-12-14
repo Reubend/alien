@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 155 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 158 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xao_filter_unshadowed_laws_loop/3, xao_filter_unshadowed_laws/2, xao_expr_has_relevant_op_loop/3, xao_lambda_paths_loop/2, xao_push_path_items/3, xao_lambda_moved_p/2, xao_vec_like_head_p/1, xao_tag_lit_p/1, xao_vec_tags_loop/2, xao_count_keys/2, xao_vec_tag_created_p/2, xao_some_key_grew_p/3, xao_keep_vec_tag/3, xao_egraph_optimize_single/7, xao_egraph_optimize_single_k_ctx/9, xao_egraph_optimize_single_k/8, xao_bcerts_pcerts/2, xao_drop_setq_iv/3, xao_drop_setq_iv_list/3, xao_opt_expr_list_d/14, xao_opt_expr_list/13, xao_opt_bindings/14, xao_opt_letstar_bindings/15, xao_cond_marker_p/1, xao_when_kw_p/1, xao_guardless_body_fix/2, xao_opt_cond_clauses/14, xao_opt_case_clauses/14, xao_opt_match_clauses/16, xao_opt_recv_clauses/14, xao_classify_expr_loop/4, xao_optimize_expr_rec_d/10, xao_optimize_expr_rec/9, xao_optimize_expr_rec_k/10, xao_optimize_expr_rec_k_d/11, xao_opt_rec_let/11, xao_opt_rec_letstar/10, xao_opt_rec_lambda/10, xao_opt_rec_app/12, xao_optimize_expr/4, xao_put_sym_both/2, xao_put_sym_type/2, xao_shadow_struct_fields/3, xao_shadow_data_var_fields/3, xao_shadow_data_variants/2, xao_known_field_type_p/1, xao_tparams_set/2, xao_eparams_set/2, xao_extract_struct_fields_with/2, xao_extract_struct_fields/1, xao_trait_super_kw_p/1, xao_decl_result_taint_kind/1, xao_decl_result_taint_kind_al/2, xao_collect_taint_decls_al/3, xao_collect_taint_decls/2, xao_collect_module_taints_al/4, xao_collect_module_taints/3, xao_taints_merge/3, xao_shadow_trait_members/2, xao_collect_top_shadow/2, xao_shadow_prefix_all/4, xao_shadow_merge_op_only_loop/2, xao_shadow_merge_op_only/2, xao_shadow_merge_preserve_loop/3, xao_shadow_merge_preserve_val/2, xao_shadow_merge_loop/3, xao_shadow_merge/2, xao_defun_certifiable_p/9, xao_collect_mod_body_exps/3, xao_put_sym_both_shared/2, xao_append_syms_to_map/2, xao_export_kind/2, xao_rekind_exports_loop/3, xao_rekind_exports/2, xao_append_only_syms/3, xao_collect_mod_exports_with_imps/2, xao_has_top_module_p/2, xao_collect_ext_mod_exports/3, xao_collect_mod_exports/2, xao_mod_seg_start_p/1, xao_mod_seg_char_p/1, xao_valid_mod_seg_loop/3, xao_valid_mod_seg_p/1, xao_valid_mod_name_loop/5, xao_valid_mod_name_p/1, xao_split_mod_segs_loop/5, xao_mod_name_to_relpath/1, xao_all_syms_no_slash_p/1, xao_parse_import_opts_strict/4, xao_apply_import_shadow/3, xao_apply_imports_in_body/3, xao_any_custom_name_p/2, xao_certs_use_custom_p/2, xao_cert_shadow_keys/0, xao_narrow_cert_shadow_loop/3, xao_narrow_cert_shadow/1, xao_user_struct_base_p/1, xao_opt_one_defun_form_a/9, xao_opt_one_defun_form/8, xao_opt_impl_members_loop/14, xao_opt_one_top_form_a/11, xao_opt_one_top_form/10, xao_opt_one_form_task/8, xao_opt_program_seq_loop_m_a/16, xao_opt_program_seq_loop_m/15, xao_opt_program_seq_loop/14, xao_pair_forms_with_shadow/4, xao_opt_pforms_seq_loop_a/14, xao_opt_program_chunk_a/9, xao_opt_program_chunk/8, xao_form_opt_weight/1, xao_weigh_items_loop/4, xao_unwrap_wforms_loop/2, xao_take_weight_chunk/4, xao_split_4_chunks_by/2, xao_split_4_chunks/1, xao_pmap_chunks/2, xao_merge_chunk_results/1, xao_has_top_import_p/1, xao_opt_forms_chunk_uniform_a/10, xao_opt_forms_chunk_uniform/9, xao_split_4_chunks_plain/1, xao_opt_program_loop_ex_a/11, xao_opt_program_loop_ex/10, xao_opt_program_loop/8, xao_optimize_program_cert_with_shadow_ex_tl/9, xao_optimize_program_cert_with_shadow_ex/7, xao_optimize_program_cert_with_shadow/6, xao_optimize_program_cert_ex/5, xao_optimize_program_cert/4, xao_optimize_program/4]).
 
@@ -1662,6 +1662,55 @@ end, nil, Ok, Chg, case al_truthy(Chg) of
 end}
     end.
 
+%% True when list `xs` has strictly more than `lim` elements without computing its full length.
+% local
+% -spec xao_list_len_gt_p(any(), integer()) -> boolean().
+xao_list_len_gt_p(Xs, Lim) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> nil;
+        false -> case (Lim =< 0) of
+            true -> true;
+            false -> xao_list_len_gt_p(al_cdr(Xs), al_wrap((Lim - 1)))
+        end
+    end.
+
+%% True when any directed rule in `drs` has a root pattern matching `arity` arguments.
+% local
+% -spec xao_dr_list_arity_p(list(list()), integer()) -> boolean().
+xao_dr_list_arity_p(Drs, Arity) ->
+    case (Drs =:= nil orelse Drs =:= []) of
+        true -> nil;
+        false -> case al_truthy(begin
+            Pat = al_at(al_car(Drs), 2),
+            case (is_list(Pat) andalso Pat =/= []) of
+                true ->
+                    case (al_car(Pat) =:= papp) of true -> xao_list_len_eq(al_nth(2, Pat), Arity); false -> nil end;
+                false -> nil
+            end
+        end) of
+            true -> true;
+            false -> xao_dr_list_arity_p(al_cdr(Drs), Arity)
+        end
+    end.
+
+%% True when a call `(hd a1 ... aN)` can match any directed rule or root constant-fold pass at its own head.
+% local
+% -spec xao_root_can_match_p(any(), integer(), any(), any()) -> boolean().
+xao_root_can_match_p(Hd, Arity, LawIdx, RootK) ->
+    case case (Arity =:= 2) of
+        true ->
+            case xao_const_fold_op_p(Hd) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    ((RootK =:= i64) andalso ((Hd =:= '+') orelse (Hd =:= '-') orelse (Hd =:= '*')))
+            end;
+        false -> nil
+    end of
+        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+        _ ->
+            xao_dr_list_arity_p(al_map_get_or(al_at(LawIdx, 1), Hd, nil), Arity)
+    end.
+
 %% xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 %% optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
 % -spec xao_opt_rec_app(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), integer()) -> any().
@@ -1670,9 +1719,22 @@ xao_opt_rec_app(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, H
     LitRules = al_at(LawIdx, 2),
     RelOps = al_at(LawIdx, 3),
     Cls = xao_classify_expr_loop(al_cdr(Expr), RelOps, Shadow, maps:is_key(Hd, RelOps)),
+    WideSplit = case (Cls =:= 1) of
+        true ->
+            case (LitRules =:= nil orelse LitRules =:= []) of
+                true ->
+                    case al_truthy(xao_list_len_gt_p(al_cdr(Expr), 8)) of
+                        true ->
+                            (not al_truthy(xao_root_can_match_p(Hd, xao_proper_list_len(al_cdr(Expr)), LawIdx, RootK)));
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end,
     case ((Cls =:= 0) andalso (LitRules =:= nil orelse LitRules =:= [])) of
         true -> {values, Expr, nil, true, nil, nil};
-        false -> case (Cls =:= 2) of
+        false -> case ((Cls =:= 2) orelse al_truthy(WideSplit)) of
             true -> {values, Oargs0, Ok1, Chg10, ArgCerts0} = xao_opt_expr_list_d(
                 al_cdr(Expr),
                 Laws,
@@ -1700,22 +1762,30 @@ xao_opt_rec_app(Hd, Expr, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, H
                 false -> Expr
             end,
             IvOuter = xao_drop_setq_iv_list(Oargs, HasSetq, IntVars),
-            {values, Opt2, Steps2, Ok2, Chg2} = xao_egraph_optimize_single_k_ctx(
-                Rebuilt,
-                LawIdx,
-                MaxIters,
-                NodeCap,
-                ImpureFns,
-                Shadow,
-                IvOuter,
-                RootK,
-                Epset
-            ),
-            Anyc = case Chg1 of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Chg2 end,
-            {values, Opt2, Steps2, case al_truthy(Ok1) of true -> Ok2; false -> nil end, Anyc, case al_truthy(Anyc) of
-    true -> al_vec([app, Hd, al_cdr(Expr), Oargs, ArgCerts, Steps2]);
+            case al_truthy(WideSplit) of
+                true ->
+                    {values, Rebuilt, nil, Ok1, Chg1, case al_truthy(Chg1) of
+    true -> al_vec([app, Hd, al_cdr(Expr), Oargs, ArgCerts, nil]);
     false -> nil
 end};
+                false ->
+                    {values, Opt2, Steps2, Ok2, Chg2} = xao_egraph_optimize_single_k_ctx(
+                        Rebuilt,
+                        LawIdx,
+                        MaxIters,
+                        NodeCap,
+                        ImpureFns,
+                        Shadow,
+                        IvOuter,
+                        RootK,
+                        Epset
+                    ),
+                    Anyc = case Chg1 of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Chg2 end,
+                    {values, Opt2, Steps2, case al_truthy(Ok1) of true -> Ok2; false -> nil end, Anyc, case al_truthy(Anyc) of
+    true -> al_vec([app, Hd, al_cdr(Expr), Oargs, ArgCerts, Steps2]);
+    false -> nil
+end}
+            end;
             false -> {values, Opt1, Steps1, Ok1_1, Chg1_1} = xao_egraph_optimize_single_k_ctx(
                 Expr,
                 LawIdx,

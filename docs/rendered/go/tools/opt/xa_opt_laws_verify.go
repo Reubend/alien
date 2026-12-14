@@ -3821,7 +3821,8 @@ func xaoVstepMatch(hd any, from any, to_2 any, ruleName any, dir any, lawMap any
 					(!(db == nil)),
 					func() any {
 						return alAnd(
-							(!(symbolp(alHead(alAt(alTail(db), 0))) &&
+							(!(pairp(alAt(alTail(db), 0)) &&
+								symbolp(alHead(alAt(alTail(db), 0))) &&
 								alEqual(stringDowncase(alStr(alHead(alAt(alTail(db), 0)))), ":when"))),
 							func() any {
 								return func() any {

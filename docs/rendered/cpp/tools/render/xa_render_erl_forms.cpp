@@ -1873,7 +1873,7 @@ inline double al_f64_trunc(double x) { return std::trunc(x); }
       xar_erl_env_unqual(env),
       stbl
     );
-    const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_key_base(tkey));
+    const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
     const auto tname = al_if(((!al_is_null(cm)) && (!(al_truthy(xar_erl_is_single_mod_p(cm, stbl))))), [&]() { return al_cat(xar_erl_mod_atom(cm, kw), "__", tbase); }, [&]() { return tbase; });
     const auto tpset = al_if(al_equal(tyvar, ""), [&]() { return nullptr; }, [&]() { return xar_tparam_strs_to_set(al_list(tyvar), AlMap{}); });
     const auto stbl_tp = xar_stbl_with_tpset(stbl, tpset);
@@ -2167,7 +2167,7 @@ inline double al_f64_trunc(double x) { return std::trunc(x); }
     return al_bytes_concat(al_reverse(acc));
   } else {
     const auto mlow = al_head(mlows);
-    const auto tmod = xar_key_mod(tkey);
+    const auto tmod = xar_trait_key_mod(tkey, stbl);
     const auto kw = xar_erl_env_kw(env);
     const auto defs = xar_filter(
       recs,
@@ -2285,8 +2285,8 @@ inline double al_f64_trunc(double x) { return std::trunc(x); }
       xar_erl_env_unqual(env),
       stbl
     );
-    const auto tmod = xar_key_mod(tkey);
-    const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_key_base(tkey));
+    const auto tmod = xar_trait_key_mod(tkey, stbl);
+    const auto tbase = al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
     const auto tname = al_if(((!al_is_null(tmod)) && (!(al_truthy(xar_erl_is_single_mod_p(tmod, stbl))))), [&]() { return al_cat(xar_erl_mod_atom(tmod, kw), "__", tbase); }, [&]() { return tbase; });
     const auto recs = xar_trait_impl_recs(tkey, stbl);
     const auto impls = xar_trait_impls(tkey, stbl);

@@ -3436,7 +3436,7 @@ template <typename A = AlVal>
           (!al_is_null(tl)),
           [&]() -> AlVal {
             return al_and(
-              al_is_null(xar_key_mod(tl)),
+              al_is_null(xar_trait_key_mod(tl, stbl)),
               [&]() -> AlVal {
                 return xar_trait_owns_method_p(tl, mlow, stbl);
               }

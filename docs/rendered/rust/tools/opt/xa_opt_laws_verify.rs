@@ -3540,7 +3540,8 @@ pub fn xao_vstep_match(hd: Val, from: Val, to: Val, rule_name: Val, dir: Val, la
                 let civ = xao_match_clause_iv(head(c1), (if al_truthy(&(is_m)) { s1 } else { None }), scrut_k, shadow, iv0, tctx);
                 let db = xao_find_single_diff_prefix(tail(c1), tail(c2), civ, None);
                 if (!db.is_none()) {
-                    if (!(symbolp(head(al_at(tail(db), 0))) &&
+                    if (!(pairp(al_at(tail(db), 0)) &&
+                            symbolp(head(al_at(tail(db), 0))) &&
                             (string_downcase((head(al_at(tail(db), 0))).to_string()) == ":when"))) {
                         {
                             let rec = tail(db);

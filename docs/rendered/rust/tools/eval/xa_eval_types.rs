@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 193 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 196 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1979,13 +1979,34 @@ pub fn xae_pt_member_p(pt: Val, xs: Val) -> bool {
     }
 }
 
-/// Deduplicates union member descriptors while preserving their declaration order.
-pub fn xae_pt_dedup(xs: Val, acc: Val) -> Val {
+/// Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
+// local
+fn xae_pt_dedup_seen(xs: Val, seen: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else {
-        xae_pt_dedup(tail(xs), (if al_truthy(&(xae_pt_member_p(head(xs), acc))) { acc } else { cons(head(xs), acc) }))
+        let x = head(xs);
+        if seen.contains_key(x) {
+            xae_pt_dedup_seen(tail(xs), seen, acc)
+        } else {
+            xae_pt_dedup_seen(tail(xs), map_put(seen, x, true), cons(x, acc))
+        }
     }
+}
+
+/// Seed a deduplication map from an initial reversed accumulator list.
+// local
+fn xae_pt_seed_seen(xs: Val, seen: Val) -> Val {
+    if xs.is_none() {
+        seen
+    } else {
+        xae_pt_seed_seen(tail(xs), map_put(seen, head(xs), true))
+    }
+}
+
+/// Deduplicates union member descriptors while preserving their declaration order.
+pub fn xae_pt_dedup(xs: Val, acc: Val) -> Val {
+    xae_pt_dedup_seen(xs, xae_pt_seed_seen(acc, HashMap::new()), acc)
 }
 
 /// Detects a union member that imposes no runtime check, which makes the whole union unchecked.
@@ -2289,16 +2310,25 @@ pub fn xae_union_ok_p(ms: Val, v: Val, smap: Val) -> bool {
     }
 }
 
+/// Collect rendered union member names in O(N) time for `xae-union-name`.
+// local
+fn xae_union_name_parts(ms: Val, acc: Val) -> Val {
+    if ms.is_none() {
+        reverse(acc)
+    } else {
+        xae_union_name_parts(tail(ms), cons(xae_type_expected_name(head(ms)), acc))
+    }
+}
+
 /// Joins union member names with " | " so a failed union guard can name every accepted alternative.
 pub fn xae_union_name(ms: Val, acc: String) -> String {
-    if ms.is_none() {
+    let joined = string_join(xae_union_name_parts(ms, None), " | ");
+    if (acc == "") {
+        joined
+    } else if (joined == "") {
         acc
     } else {
-        xae_union_name(tail(ms), if (acc == "") {
-            xae_type_expected_name(head(ms))
-        } else {
-            concat(acc, " | ", xae_type_expected_name(head(ms)))
-        })
+        concat(acc, " | ", joined)
     }
 }
 

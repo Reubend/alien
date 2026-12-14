@@ -3014,7 +3014,7 @@ fun xarT15ErlRenderTrait(f: Any?, env: Any?, stbl: Any?, doc: Any?, annotate: An
     val kw = xarErlEnvKw(env)
     val cm = xarErlEnvCurmod(env)
     val tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-    val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarKeyBase(tkey))
+    val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarTraitKeyBase(tkey, stbl))
     val tname = if (cm != null && !((xarErlIsSingleModP(cm, stbl)) != null)) xarErlModAtom(cm, kw) + "__" + tbase else tbase
     val tps = xarMapList(xarT15TraitParams(f), { p -> stringDowncase(p.toString()) })
     val `as` = xarMapList(xarT15NatTraitAssocNames(f), { a -> stringDowncase(a.toString()) })
@@ -3080,8 +3080,8 @@ fun xarT15ErlRenderImpl(f: Any?, env: Any?, stbl: Any?, doc: Any?, annotate: Any
     val trait = xarT15ImplTrait(f)
     val patterns = xarT15ImplTypes(f)
     val tkey = xarResolveTraitKeyRaw(trait.toString(), cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-    val tmod = xarKeyMod(tkey)
-    val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarKeyBase(tkey))
+    val tmod = xarTraitKeyMod(tkey, stbl)
+    val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarTraitKeyBase(tkey, stbl))
     val tname = if (tmod != null && !((xarErlIsSingleModP(tmod, stbl)) != null)) xarErlModAtom(tmod, kw) + "__" + tbase else tbase
     val ann = if (annotate != null) xarErlAnnotateLine(f) else ""
     val mems = xarT15ErlImplRenamedMembers(f, kw, stbl)
@@ -3345,9 +3345,9 @@ private fun xarT15CppImplParts(f: Any?, env: Any?, stbl: Any?): Any? {
     val trait = xarT15ImplTrait(f)
     val patterns = xarT15ImplTypes(f)
     val tkey = xarResolveTraitKeyEnv(trait.toString(), env, stbl)
-    val tmod = xarKeyMod(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
     val nsWrap = if (cm == null && tmod != null) xarCppFmtModPath(tmod, kw) else null
-    val tname = if (nsWrap != null) xarPascalIdent(stbl.getOrDefault("__trait_pascal_" + tkey, xarKeyBase(tkey)), kw) else xarCppTraitNameIn(trait.toString(), env, stbl, kw)
+    val tname = if (nsWrap != null) xarPascalIdent(stbl.getOrDefault("__trait_pascal_" + tkey, xarTraitKeyBase(tkey, stbl)), kw) else xarCppTraitNameIn(trait.toString(), env, stbl, kw)
     val ivars = xarT15NatImplConsVars(f)
     val icons = xarT15NatImplConsWhere(f)
     val (tvars, tpset) = xarCppDisambigTparams(ivars, kw, env, stbl, listOf(tname))
@@ -4752,8 +4752,8 @@ private fun xarT15PjtrPatLabel(ty: Any?): String {
 // module scoping and PascalCase trait spelling across Python, JS, and TypeScript.
 fun xarT15PjtrWitnessName(traw: String, patterns: Any?, env: Any?, stbl: Any?, kw: Any?, lang: String): String {
     val tkey = xarResolveTraitKeyEnv(traw, env, stbl)
-    val tmod = xarKeyMod(tkey)
-    val tbase = xarKeyBase(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
+    val tbase = xarTraitKeyBase(tkey, stbl)
     val tname = xarTraitPascalIn(traw, env, stbl, kw, lang)
     val stem = run {
         if (lang == "ts" && tmod != null && !(xarEnvCurmod(env) == tmod)) {

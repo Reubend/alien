@@ -1993,8 +1993,8 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`.
 [[nodiscard]] std::string xar_cpp_trait_name_in(std::string traw, auto env, auto stbl, auto kw) {
   const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
-  const auto tmod = xar_key_mod(tkey);
-  const auto tbase = xar_key_base(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
+  const auto tbase = xar_trait_key_base(tkey, stbl);
   const auto pbase = xar_pascal_ident(al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), tbase), kw);
   const auto cm = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_curmod(env); });
   if ((!al_is_null(tmod)) && (!(al_equal(cm, tmod)))) {
@@ -2097,8 +2097,8 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 
 /// Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 /// impls reopen the trait's module namespace so they share overload resolution with its own impls.
-[[nodiscard]] AlVal xar_cpp_eff_impl_mod(auto imod, std::string tkey) {
-  const auto tmod = xar_key_mod(tkey);
+[[nodiscard]] AlVal xar_cpp_eff_impl_mod(auto imod, std::string tkey, auto stbl) {
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
   if (al_is_null(imod) && (!al_is_null(tmod))) {
     return tmod;
   } else {
@@ -2116,7 +2116,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     const auto rf = xar_impl_rec_form(rec);
     const auto rm = xar_impl_rec_mod(rec);
     const auto renv = xar_impl_rec_env(rec, env);
-    const auto same_ns = al_equal(xar_cpp_eff_impl_mod(rm, tkey), xar_cpp_eff_impl_mod(target_mod, tkey));
+    const auto same_ns = al_equal(xar_cpp_eff_impl_mod(rm, tkey, stbl), xar_cpp_eff_impl_mod(target_mod, tkey, stbl));
     if (al_equal(rf, target) && al_equal(rm, target_mod)) {
       return false;
     } else if (al_truthy(same_ns) && xar_cpp_impl_has_sig_p(xar_impl_members(rf), sig, tkey, renv, stbl)) {
@@ -2243,7 +2243,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// a parameterized impl's own type variables ride along on every shape.
 [[nodiscard]] AlVal xar_cpp_impl_member_for(auto f, auto d, std::string tkey, auto env, auto stbl) {
   const auto cm = xar_env_curmod(env);
-  const auto tmod = xar_key_mod(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
   const auto cross_ns = ((!al_is_null(cm)) && (!al_is_null(tmod)) && (!(al_equal(cm, tmod))));
   const auto mraw = xar_impl_member_name(d);
   const auto cs = xar_map_list(
@@ -2454,7 +2454,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     const auto kw = xar_env_kw(env);
     const auto cm = xar_env_curmod(env);
     const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
-    const auto tmod = xar_key_mod(tkey);
+    const auto tmod = xar_trait_key_mod(tkey, stbl);
     const auto cname = xar_cpp_trait_name_in(traw, env, stbl, kw);
     const auto wraps = al_if(al_is_null(xar_trait_form_of(tkey, stbl)), [&]() { return xar_cpp_impl_bool_wraps(f, xar_impl_members(f), tkey, env, stbl, nullptr); }, [&]() { return ""; });
     const auto defs = xar_cpp_render_impl_defs(
@@ -2571,7 +2571,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 [[nodiscard]] bool xar_cpp_cs_outside_p(auto cs, std::string cm, auto env, auto stbl) {
   if (al_is_null(cs)) {
     return false;
-  } else if (!(al_equal(xar_key_mod(xar_resolve_trait_key_env(al_head(cs), env, stbl)), cm))) {
+  } else if (!(al_equal(xar_trait_key_mod(xar_resolve_trait_key_env(al_head(cs), env, stbl), stbl), cm))) {
     return true;
   } else {
     return xar_cpp_cs_outside_p(al_tail(cs), cm, env, stbl);

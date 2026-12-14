@@ -1356,7 +1356,7 @@ fun xarErlRenderTrait(f: Any?, env: Any?, stbl: Any?, doc: Any?, annotate: Any?)
         val kw = xarErlEnvKw(env)
         val cm = xarErlEnvCurmod(env)
         val tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-        val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarKeyBase(tkey))
+        val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarTraitKeyBase(tkey, stbl))
         val tname = if (cm != null && !((xarErlIsSingleModP(cm, stbl)) != null)) xarErlModAtom(cm, kw) + "__" + tbase else tbase
         val tpset = if (tyvar == "") null else xarTparamStrsToSet(listOf(tyvar), emptyMap())
         val stblTp = xarStblWithTpset(stbl, tpset)
@@ -1633,7 +1633,7 @@ fun xarErlTraitDispatchers(mlows: Any?, tkey: String, recs: Any?, env: Any?, stb
         return bytesConcat(reverse(acc))
     } else {
         val mlow = mlows.first
-        val tmod = xarKeyMod(tkey)
+        val tmod = xarTraitKeyMod(tkey, stbl)
         val kw = xarErlEnvKw(env)
         val defs = xarFilter(recs, { r -> xarImplHasMemberP(xarImplRecForm(r), mlow) })
         return xarErlTraitDispatchers(
@@ -1726,8 +1726,8 @@ fun xarErlRenderImpl(f: Any?, env: Any?, stbl: Any?, doc: Any?, annotate: Any?):
         val cm = xarErlEnvCurmod(env)
         val kw = xarErlEnvKw(env)
         val tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-        val tmod = xarKeyMod(tkey)
-        val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarKeyBase(tkey))
+        val tmod = xarTraitKeyMod(tkey, stbl)
+        val tbase = stbl.getOrDefault("__trait_pascal_" + tkey, xarTraitKeyBase(tkey, stbl))
         val tname = if (tmod != null && !((xarErlIsSingleModP(tmod, stbl)) != null)) xarErlModAtom(tmod, kw) + "__" + tbase else tbase
         val recs = xarTraitImplRecs(tkey, stbl)
         val impls = xarTraitImpls(tkey, stbl)

@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 152 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_cpp_spaces_loop/2, xar_cpp_indent/1, xar_cpp_oct_byte/1, xar_cpp_bidi_len/3, xar_cpp_oct_span/4, xar_cpp_escape_str_loop/6, xar_cpp_escape_str/1, xar_cpp_ends_with_bs_p/2, xar_cpp_sanitize_comment_loop/6, xar_cpp_sanitize_comment/2, xar_cpp_render_doc_prefix_loop/2, xar_cpp_render_docblock_for/4, xar_cpp_annotate_line/1, xar_cpp_fix_utf8/1, xar_cpp_kw_map/0, xar_cpp_helper_names/0, xar_cpp_internal_names/0, xar_cpp_no_dunder_loop/5, xar_cpp_fix_head/2, xar_cpp_sanitize_ident_base/2, xar_cpp_decl_pascal/4, xar_cpp_user_defs_loop/2, xar_cpp_top_slash_defs_loop/3, xar_cpp_build_mangle/2, xar_cpp_fn_name_for/3, xar_cpp_lookup_pascal/4, xar_cpp_env_lookup/3, xar_cpp_collect_top_defs/4, xar_cpp_seed_def_names/4, xar_cpp_env_seed_top_defs/2, xar_cpp_tparam_fresh/2, xar_cpp_add_str_set/2, xar_cpp_disambig_tparams_loop/5, xar_cpp_disambig_tparams/5, xar_cpp_erased_t15_impl_key/3, xar_cpp_check_t15_labels/4, xar_cpp_render_type_tp/5, xar_cpp_render_ret_type_tp/5, xar_cpp_tuple_alval_loop/2, xar_cpp_trait_name_in/4, xar_cpp_trait_name/3, xar_cpp_concept_pname/3, xar_cpp_concept_params_one/7, xar_cpp_concept_params/7, xar_cpp_method_raw/3, xar_cpp_member_ptys_loop/5, xar_cpp_member_sig_key/4, xar_cpp_impl_has_sig_p/5, xar_cpp_eff_impl_mod/2, xar_cpp_earlier_has_sig_p/7, xar_cpp_has_bool_pty_p/1, xar_cpp_bool_wrap_p/5, xar_cpp_bool_wrap_parts/7, xar_cpp_bool_wrap_decl/5, xar_cpp_impl_member_for/5, xar_cpp_impl_members_named/4, xar_cpp_concept_reqs/7, xar_cpp_concept_args/4, xar_cpp_impl_protos_for/6, xar_cpp_impl_bool_wraps/6, xar_cpp_trait_impl_protos/6, xar_cpp_impl_protos/4, xar_cpp_render_trait_env/3, xar_cpp_cons_note/3, xar_cpp_render_impl_env/3, xar_cpp_render_impl_defs/4, xar_cpp_fmt_tparams_decl_opts/3, xar_cpp_fmt_tparams_decl/2, xar_cpp_tparam_entry/7, xar_cpp_requires_terms/6, xar_cpp_bound_out_of_ns_p/3, xar_cpp_tparams_decl_b/7, xar_cpp_tparam_entries/8, xar_cpp_fmt_tparams_use/1, xar_cpp_resolve_alias_loop/4, xar_cpp_resolve_alias/3, xar_cpp_split_targs_loop/6, xar_cpp_trim_spaces_l/3, xar_cpp_trim_spaces_r/3, xar_cpp_trim_spaces/1, xar_cpp_split_targs/1, xar_cpp_tuple_elem_tys/1, xar_cpp_in_fn_p/1, xar_cpp_cap_ref/1, xar_cpp_cap_val/1, xar_cpp_stbl_in_fn/1, xar_cpp_keyword_sym_p/1, xar_cpp_int_lit/1, xar_cpp_render_quote_list/2, xar_cpp_render_qq_list/5, xar_cpp_wrap_recv/1, xar_cpp_static_bool_p/3, xar_cpp_all_static_bool_p/3, xar_cpp_alien_ty_is_list_p/3, xar_cpp_expr_is_list_p/3, xar_cpp_render_cond/3, xar_cpp_render_andor/4, xar_cpp_infix_op/1, xar_cpp_cmp_op_p/1, xar_cpp_all_atoms_p/1, xar_cpp_cmp_bind_loop/5, xar_cpp_render_cmp_chain_safe/5, xar_cpp_render_infix/4, xar_cpp_render_map_pairs/2, xar_cpp_render_map_expr/3, xar_cpp_short_type_name/1, xar_cpp_last_colons/4, xar_cpp_type_matches_p/2, xar_cpp_extract_targs_any/2, xar_cpp_default_targs_loop/2, xar_cpp_zip_tmap/3, xar_cpp_render_adt_fields/8, xar_cpp_render_adt_lit_ty/5, xar_cpp_env_for_callee_mod/3, xar_cpp_ty_mentions_tpset_p/2, xar_cpp_render_call_args/7, xar_cpp_expr_is_boxed_p/3, xar_cpp_try_struct_acc/4, xar_cpp_try_type_pred/4, xar_cpp_render_iife_ret/5, xar_cpp_render_iife/3, xar_cpp_mutates_outer_p/3, xar_cpp_param_raw_set/3, xar_cpp_render_lambda_expr/4, xar_cpp_static_int_expr_p/2, xar_cpp_static_ty/3, xar_cpp_ternary_same_kind_p/4, xar_cpp_render_tuple_args/5, xar_cpp_render_typed_expr/4, xar_cpp_render_ret_expr/3, xar_cpp_binding_ty/2, xar_cpp_dyn_alias_p/2, xar_cpp_ret_needs_narrow_p/5, xar_cpp_pack_args_loop/3, xar_cpp_pack_args/2, xar_cpp_render_user_call/4, xar_cpp_render_index_call/5, xar_cpp_render_builtin_expr/3, xar_cpp_render_expr/3, xar_cpp_pat_list/4]).
+-export([xar_cpp_spaces_loop/2, xar_cpp_indent/1, xar_cpp_oct_byte/1, xar_cpp_bidi_len/3, xar_cpp_oct_span/4, xar_cpp_escape_str_loop/6, xar_cpp_escape_str/1, xar_cpp_ends_with_bs_p/2, xar_cpp_sanitize_comment_loop/6, xar_cpp_sanitize_comment/2, xar_cpp_render_doc_prefix_loop/2, xar_cpp_render_docblock_for/4, xar_cpp_annotate_line/1, xar_cpp_fix_utf8/1, xar_cpp_kw_map/0, xar_cpp_helper_names/0, xar_cpp_internal_names/0, xar_cpp_no_dunder_loop/5, xar_cpp_fix_head/2, xar_cpp_sanitize_ident_base/2, xar_cpp_decl_pascal/4, xar_cpp_user_defs_loop/2, xar_cpp_top_slash_defs_loop/3, xar_cpp_build_mangle/2, xar_cpp_fn_name_for/3, xar_cpp_lookup_pascal/4, xar_cpp_env_lookup/3, xar_cpp_collect_top_defs/4, xar_cpp_seed_def_names/4, xar_cpp_env_seed_top_defs/2, xar_cpp_tparam_fresh/2, xar_cpp_add_str_set/2, xar_cpp_disambig_tparams_loop/5, xar_cpp_disambig_tparams/5, xar_cpp_erased_t15_impl_key/3, xar_cpp_check_t15_labels/4, xar_cpp_render_type_tp/5, xar_cpp_render_ret_type_tp/5, xar_cpp_tuple_alval_loop/2, xar_cpp_trait_name_in/4, xar_cpp_trait_name/3, xar_cpp_concept_pname/3, xar_cpp_concept_params_one/7, xar_cpp_concept_params/7, xar_cpp_method_raw/3, xar_cpp_member_ptys_loop/5, xar_cpp_member_sig_key/4, xar_cpp_impl_has_sig_p/5, xar_cpp_eff_impl_mod/3, xar_cpp_earlier_has_sig_p/7, xar_cpp_has_bool_pty_p/1, xar_cpp_bool_wrap_p/5, xar_cpp_bool_wrap_parts/7, xar_cpp_bool_wrap_decl/5, xar_cpp_impl_member_for/5, xar_cpp_impl_members_named/4, xar_cpp_concept_reqs/7, xar_cpp_concept_args/4, xar_cpp_impl_protos_for/6, xar_cpp_impl_bool_wraps/6, xar_cpp_trait_impl_protos/6, xar_cpp_impl_protos/4, xar_cpp_render_trait_env/3, xar_cpp_cons_note/3, xar_cpp_render_impl_env/3, xar_cpp_render_impl_defs/4, xar_cpp_fmt_tparams_decl_opts/3, xar_cpp_fmt_tparams_decl/2, xar_cpp_tparam_entry/7, xar_cpp_requires_terms/6, xar_cpp_bound_out_of_ns_p/3, xar_cpp_tparams_decl_b/7, xar_cpp_tparam_entries/8, xar_cpp_fmt_tparams_use/1, xar_cpp_resolve_alias_loop/4, xar_cpp_resolve_alias/3, xar_cpp_split_targs_loop/6, xar_cpp_trim_spaces_l/3, xar_cpp_trim_spaces_r/3, xar_cpp_trim_spaces/1, xar_cpp_split_targs/1, xar_cpp_tuple_elem_tys/1, xar_cpp_in_fn_p/1, xar_cpp_cap_ref/1, xar_cpp_cap_val/1, xar_cpp_stbl_in_fn/1, xar_cpp_keyword_sym_p/1, xar_cpp_int_lit/1, xar_cpp_render_quote_list/2, xar_cpp_render_qq_list/5, xar_cpp_wrap_recv/1, xar_cpp_static_bool_p/3, xar_cpp_all_static_bool_p/3, xar_cpp_alien_ty_is_list_p/3, xar_cpp_expr_is_list_p/3, xar_cpp_render_cond/3, xar_cpp_render_andor/4, xar_cpp_infix_op/1, xar_cpp_cmp_op_p/1, xar_cpp_all_atoms_p/1, xar_cpp_cmp_bind_loop/5, xar_cpp_render_cmp_chain_safe/5, xar_cpp_render_infix/4, xar_cpp_render_map_pairs/2, xar_cpp_render_map_expr/3, xar_cpp_short_type_name/1, xar_cpp_last_colons/4, xar_cpp_type_matches_p/2, xar_cpp_extract_targs_any/2, xar_cpp_default_targs_loop/2, xar_cpp_zip_tmap/3, xar_cpp_render_adt_fields/8, xar_cpp_render_adt_lit_ty/5, xar_cpp_env_for_callee_mod/3, xar_cpp_ty_mentions_tpset_p/2, xar_cpp_render_call_args/7, xar_cpp_expr_is_boxed_p/3, xar_cpp_try_struct_acc/4, xar_cpp_try_type_pred/4, xar_cpp_render_iife_ret/5, xar_cpp_render_iife/3, xar_cpp_mutates_outer_p/3, xar_cpp_param_raw_set/3, xar_cpp_render_lambda_expr/4, xar_cpp_static_int_expr_p/2, xar_cpp_static_ty/3, xar_cpp_ternary_same_kind_p/4, xar_cpp_render_tuple_args/5, xar_cpp_render_typed_expr/4, xar_cpp_render_ret_expr/3, xar_cpp_binding_ty/2, xar_cpp_dyn_alias_p/2, xar_cpp_ret_needs_narrow_p/5, xar_cpp_pack_args_loop/3, xar_cpp_pack_args/2, xar_cpp_render_user_call/4, xar_cpp_render_index_call/5, xar_cpp_render_builtin_expr/3, xar_cpp_render_expr/3, xar_cpp_pat_list/4]).
 
 %% Build 2-space indentation strings in 8-space chunks for C++20 nesting depths beyond the fast-path cache.
 xar_cpp_spaces_loop(N, Acc) ->
@@ -1394,8 +1394,8 @@ xar_cpp_tuple_alval_loop(N, Acc) ->
 % -spec xar_cpp_trait_name_in(string(), any(), any(), any()) -> string().
 xar_cpp_trait_name_in(Traw, Env, Stbl, Kw) ->
     Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-    Tmod = xar_key_mod(Tkey),
-    Tbase = xar_key_base(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
+    Tbase = xar_trait_key_base(Tkey, Stbl),
     Pbase = xar_pascal_ident(al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), Tbase), Kw),
     Cm = case (Env =:= nil orelse Env =:= []) of
         true -> nil;
@@ -1506,9 +1506,9 @@ xar_cpp_impl_has_sig_p(Ds, Sig, Tkey, Env, Stbl) ->
 
 %% Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 %% impls reopen the trait's module namespace so they share overload resolution with its own impls.
-% -spec xar_cpp_eff_impl_mod(any(), string()) -> any().
-xar_cpp_eff_impl_mod(Imod, Tkey) ->
-    Tmod = xar_key_mod(Tkey),
+% -spec xar_cpp_eff_impl_mod(any(), string(), any()) -> any().
+xar_cpp_eff_impl_mod(Imod, Tkey, Stbl) ->
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
     case ((Imod =:= nil orelse Imod =:= []) andalso (not (Tmod =:= nil orelse Tmod =:= []))) of
         true -> Tmod;
         false -> Imod
@@ -1525,7 +1525,7 @@ xar_cpp_earlier_has_sig_p(Recs, Target, TargetMod, Sig, Tkey, Env, Stbl) ->
             Rf = xar_impl_rec_form(Rec),
             Rm = xar_impl_rec_mod(Rec),
             Renv = xar_impl_rec_env(Rec, Env),
-            SameNs = (xar_cpp_eff_impl_mod(Rm, Tkey) =:= xar_cpp_eff_impl_mod(TargetMod, Tkey)),
+            SameNs = (xar_cpp_eff_impl_mod(Rm, Tkey, Stbl) =:= xar_cpp_eff_impl_mod(TargetMod, Tkey, Stbl)),
             case ((Rf =:= Target) andalso (Rm =:= TargetMod)) of
                 true -> nil;
                 false -> case (al_truthy(SameNs) andalso
@@ -1649,7 +1649,7 @@ xar_cpp_bool_wrap_decl(F, D, Tkey, Env, Stbl) ->
 % -spec xar_cpp_impl_member_for(any(), any(), string(), any(), any()) -> any().
 xar_cpp_impl_member_for(F, D, Tkey, Env, Stbl) ->
     Cm = xar_env_curmod(Env),
-    Tmod = xar_key_mod(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
     CrossNs = ((not (Cm =:= nil orelse Cm =:= [])) andalso
         (not (Tmod =:= nil orelse Tmod =:= [])) andalso
         (not (Cm =:= Tmod))),
@@ -1876,7 +1876,7 @@ xar_cpp_render_impl_env(F, Env, Stbl) ->
             Kw = xar_env_kw(Env),
             Cm = xar_env_curmod(Env),
             Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-            Tmod = xar_key_mod(Tkey),
+            Tmod = xar_trait_key_mod(Tkey, Stbl),
             Cname = xar_cpp_trait_name_in(Traw, Env, Stbl, Kw),
             Wraps = case al_null(xar_trait_form_of(Tkey, Stbl)) of
                 true -> xar_cpp_impl_bool_wraps(F, xar_impl_members(F), Tkey, Env, Stbl, nil);
@@ -2005,7 +2005,7 @@ xar_cpp_bounds_outside_p(Bounds, Cm, Env, Stbl) ->
 xar_cpp_cs_outside_p(Cs, Cm, Env, Stbl) ->
     case (Cs =:= nil orelse Cs =:= []) of
         true -> nil;
-        false -> case (not (xar_key_mod(xar_resolve_trait_key_env(al_car(Cs), Env, Stbl)) =:= Cm)) of
+        false -> case (not (xar_trait_key_mod(xar_resolve_trait_key_env(al_car(Cs), Env, Stbl), Stbl) =:= Cm)) of
             true -> true;
             false -> xar_cpp_cs_outside_p(al_cdr(Cs), Cm, Env, Stbl)
         end

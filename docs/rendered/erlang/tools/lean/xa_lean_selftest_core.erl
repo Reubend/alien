@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 81 fns, 0 structs | 39 effectful]
+% [Alien pure view (erlang) | 82 fns, 0 structs | 39 effectful]
 % effects: spawn=1
 -module(alien_mod).
 -export([xal_st_get_lean_res/6, xal_st_lean_worker/5, xal_st_spawn_lean_workers/7, xal_st_dispatch_init/4, xal_st_fail_queued/3, xal_st_init_live/2, xal_st_pool_loop/6, xal_st_run_lean_pool/6, xal_st_collect_jobs/2, xal_st_prep_live/3, xal_st_finish_live/5, xal_st_prep_typed/3, xal_st_finish_typed/5, xal_st_prep_contracts/3, xal_st_finish_contracts/5, xal_st_prep_adt/3, xal_st_finish_adt/5, xal_st_prep_decreases/3, xal_st_finish_decreases/5, xal_st_prep_hardening/3, xal_st_finish_hardening/5, xal_st_prep_sprint234/3, xal_st_finish_sprint234/5, xal_st_fid_pos_checks/0, xal_st_fid_tac_decide/0, xal_st_fid_entry/5, xal_st_fid_entry_shape/5, xal_st_fid_table/0, xal_st_fid_pos_lines/1, xal_st_fid_neg_lines/1, xal_st_count_nl/4, xal_st_digit_p/1, xal_st_digits_back/2, xal_st_err_lines_loop/4, xal_st_err_lines/1, xal_st_sublist_p/2, xal_st_seq_lines/3, xal_st_next_err/3, xal_st_any_contains_p/2, xal_st_refutation_kind_p/1, xal_st_kinds_loop/3, xal_st_err_kinds_ok/1, xal_st_fid_prep_neg/4, xal_st_fid_eval_neg/2, xal_st_prep_model_fidelity/3, xal_st_finish_model_fidelity/5, xal_st_translates_with_p/3, xal_st_reader_corpus/0, xal_st_reader_float_bad/0, xal_st_reader_all_agree_p/1, xal_st_reader_parity/0, xal_st_kernel_trust_reject/0, xal_st_bare_ctor_reject/0, xal_st_native_prim_reject/0, xal_st_sound2_entries/0, xal_st_sound2_plain/0, xal_st_sound2_plain_lines/1, xal_st_prep_soundness2/3, xal_st_finish_soundness2/5, xal_st_prep_thread/3, xal_st_finish_thread/5, xal_st_prep_dep_if_req/3, xal_st_finish_dep_if_req/5, xal_st_callgraph_cycles/0, xal_st_r5_soundness/0, xal_st_all_rejected_with_p/2, xal_st_prep_wave2/3, xal_st_finish_wave2/5, xal_st_ta_pos_src/0, xal_st_ta_extract_negs/0, xal_st_ta_kernel_negs/0, xal_st_wide_match/0]).
@@ -2996,19 +2996,35 @@ xal_st_wide_match_arms(I, N, Acc) ->
             )
     end.
 
-%% Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
-%% when only the final fallthrough arm differs.
+%% Build N small typed defs `(def g0 ((x i64)) -> i64 (fx+ x 0)) ...` for O(N) `tsigs`-cache regression testing.
+% local
+% -spec xal_st_many_typed_defs(integer(), integer(), list(string())) -> string().
+xal_st_many_typed_defs(I, N, Acc) ->
+    case (I >= N) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            xal_st_many_typed_defs(
+                al_wrap((I + 1)),
+                N,
+                al_cons(("(def g" ++ al_str(I) ++ " ((x i64)) -> i64 (fx+ x " ++ al_str(I) ++ "))\n"), Acc)
+            )
+    end.
+
+%% Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
 % !caps: !io
 xal_st_wide_match() ->
     Arms = xal_st_wide_match_arms(0, 1500, nil),
     S1 = ("(def wm ((x i64)) -> i64 (match x " ++ Arms ++ "(_ 0)))\n"),
     S2 = ("(def wm ((x i64)) -> i64 (match x " ++ Arms ++ "(_ 1)))\n"),
+    S3 = xal_st_many_typed_defs(0, 600, nil),
     P1 = xal_parse_lisp(S1),
     P2 = xal_parse_lisp(S2),
-    Ok = case (al_truthy(al_car(P1)) andalso al_truthy(al_car(P2))) of
+    P3 = xal_parse_lisp(S3),
+    Ok = case (al_truthy(al_car(P1)) andalso al_truthy(al_car(P2)) andalso al_truthy(al_car(P3))) of
         true ->
             {values, Ok1, C1, _D1, _L1} = xal_translate_program_opts(al_cdr(P1), "WideMatch1", true),
             {values, Ok2, C2, _D2, _L2} = xal_translate_program_opts(al_cdr(P2), "WideMatch2", true),
+            {values, Ok3, C3, D3, _L3} = xal_translate_program_opts(al_cdr(P3), "WideTyped", true),
             I1 = case al_truthy(Ok1) of
                 true -> string_find(C1, "match:", 0);
                 false -> -1
@@ -3021,9 +3037,21 @@ xal_st_wide_match() ->
                 true ->
                     case al_truthy(Ok2) of
                         true ->
-                            ((I1 >= 0) andalso
-                                (I2 >= 0) andalso
-                                (not (al_sub(C1, I1, al_wrap((I1 + 48))) =:= al_sub(C2, I2, al_wrap((I2 + 48))))));
+                            case al_truthy(Ok3) of
+                                true ->
+                                    case (D3 =:= 600) of
+                                        true ->
+                                            case al_truthy(xal_str_contains_p(C3, "def g599_typed")) of
+                                                true ->
+                                                    ((I1 >= 0) andalso
+                                                        (I2 >= 0) andalso
+                                                        (not (al_sub(C1, I1, al_wrap((I1 + 48))) =:= al_sub(C2, I2, al_wrap((I2 + 48))))));
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
                         false -> nil
                     end;
                 false -> nil
@@ -3034,8 +3062,8 @@ xal_st_wide_match() ->
         "wide-match-linear-digest",
         Ok,
         case al_truthy(Ok) of
-            true -> "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests";
-            false -> "wide match extraction failed or produced identical digests"
+            true -> "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests";
+            false -> "wide match or 600-def typed extraction failed"
         end
     ).
 

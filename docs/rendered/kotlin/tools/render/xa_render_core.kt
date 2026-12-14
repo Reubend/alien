@@ -2468,7 +2468,9 @@ fun xarEnvLookupInOpt(raw: Any?, env: Any?, stbl: Any?, lang: Any?, qualBound: B
                     !((xarModHasDefP(cm, stringDowncase(raw), stbl)) != null) &&
                     (run {
                         val (tl, mlow) = xarMethodTraitIn(raw, env, stbl)
-                        (tl != null && xarKeyMod(tl) == null && (xarTraitOwnsMethodP(tl, mlow, stbl)) != null)
+                        (tl != null &&
+                            (xarTraitKeyMod(tl, stbl)) == null &&
+                            (xarTraitOwnsMethodP(tl, mlow, stbl)) != null)
                     }) != null) -> {
                     return "crate::" + id
                 }

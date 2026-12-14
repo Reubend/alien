@@ -1755,6 +1755,18 @@ func xaeTestT12T21pc() -> Any? {
             "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
             "Forbidden internal compiler op in user code: __xa_contract_fail",
             xaeMakeEnv()
-        )) != nil)
+        )) != nil &&
+        xaeT12MemsName(["a", "b", "c"], "") == "'a | 'b | 'c" &&
+        xaeT12sUniq(["a", "b", "a", "c", "b"], nil) == ["a", "b", "c"] &&
+        (xaeT12sSubsetP(["a", "c"], ["c", "b", "a"])) != nil &&
+        !((xaeT12sSubsetP(["a", "d"], ["c", "b", "a"])) != nil) &&
+        xaeT12Missing(["a", "b", "c"], ["b"], nil) == ["a", "c"] &&
+        xaePtDedup(["str", 1, "str", "bool", 1], nil) == ["str", 1, "bool"] &&
+        xaeXatUnsanitizeLoop(
+            xaeXatSanitize("m/foo-bar_z"),
+            0,
+            Int64(xaeXatSanitize("m/foo-bar_z").count),
+            ""
+        ) == "m/foo-bar_z")
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 220 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -16,8 +16,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
-fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
-fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Rejects special forms and declarations from being used as thread-last (`->>`) pipeline steps.
@@ -2612,22 +2610,43 @@ fn xal_t9c_hex(v: i64) -> String {
     (&"0123456789abcdef"[v..al_wrap((v + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
 }
 
-/// Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
-/// doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
+/// Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
 // local
-fn xal_t9c_zenc_loop(s: String, i: i64, n: i64, acc: String) -> String {
+fn xal_t9c_zenc_loop(s: String, i: i64, n: i64, seg: i64, acc: Val) -> String {
     if (i >= n) {
-        acc
+        if (acc.is_none() && (seg == 0)) {
+            s
+        } else {
+            bytes_concat(
+                reverse(
+                    if (seg < n) {
+                        cons((&s[seg..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+                    } else {
+                        acc
+                    }
+                )
+            )
+        }
     } else {
         let c = al_at(s, i);
-        xal_t9c_zenc_loop(s, al_wrap((i + 1)), n, concat(acc, (if (c == 122) { "zz" } else { (if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57))) { (&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { concat("z", xal_t9c_hex(al_div(c, 16)), xal_t9c_hex(al_mod(c, 16))) }) })))
+        if ((!(c == 122)) && (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)))) {
+            xal_t9c_zenc_loop(s, al_wrap((i + 1)), n, seg, acc)
+        } else {
+            let acc1 = if (i > seg) {
+                cons((&s[seg..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+            } else {
+                acc
+            };
+            let esc = (if (c == 122) { "zz" } else { concat("z", xal_t9c_hex((c >> 4)), xal_t9c_hex((c & 15))) });
+            xal_t9c_zenc_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
+        }
     }
 }
 
 /// Z-encoded component of a generated name.
 // local
 fn xal_t9c_zenc(s: String) -> String {
-    xal_t9c_zenc_loop(s, 0, s.len(), "")
+    xal_t9c_zenc_loop(s, 0, s.len(), 0, None)
 }
 
 /// The compiler's impl helper name `__xat_impl_<trait>_<type>_<method>`, so an extracted theorem names the very
@@ -3117,14 +3136,20 @@ fn xal_t9c_tvset(cs: Vec<Val>, acc: HashMap<String, Val>) -> HashMap<String, Val
     }
 }
 
+/// Collects z-encoded instance type suffixes in O(N) time.
+// local
+fn xal_t9c_inst_parts(tys: Vec<String>, acc: Val) -> Vec<String> {
+    if tys.is_none() {
+        reverse(acc)
+    } else {
+        xal_t9c_inst_parts(tail(tys), cons(xal_t9c_zenc(head(tys)), cons("_", acc)))
+    }
+}
+
 /// Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`.
 // local
 fn xal_t9c_inst_name(fname: Symbol, tys: Vec<String>, acc: String) -> String {
-    if tys.is_none() {
-        concat(fname.to_string(), "__xat", acc)
-    } else {
-        xal_t9c_inst_name(fname, tail(tys), concat(acc, "_", xal_t9c_zenc(head(tys))))
-    }
+    bytes_concat(cons(fname.to_string(), cons("__xat", cons(acc, xal_t9c_inst_parts(tys, None)))))
 }
 
 /// Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too).

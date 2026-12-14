@@ -781,8 +781,8 @@ fun xarGoFmtTparamsDecl(tvars: Any?, acc: Any?): Any? {
 // and honoring the declaration's own casing.
 fun xarGoTraitNameIn(traw: String, env: Any?, stbl: Any?, kw: Any?): String {
     val tkey = xarResolveTraitKeyEnv(traw, env, stbl)
-    val tmod = xarKeyMod(tkey)
-    val tbase = xarKeyBase(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
+    val tbase = xarTraitKeyBase(tkey, stbl)
     val pbase = xarGoPascalIdent(stbl.getOrDefault("__trait_pascal_" + tkey, tbase), kw)
     if (tmod != null && !((xarGoSoleModP(tmod, stbl)) != null)) {
         return xarGoFixHead(xarGoModPascalPfx(tmod, kw) + "__" + pbase, kw)
@@ -1066,7 +1066,7 @@ fun xarGoTraitForwarders(mlows: Any?, tkey: String, tf: Any?, recs: Any?, env: A
         return bytesConcat(reverse(acc))
     } else {
         val mlow = mlows.first
-        val tmod = xarKeyMod(tkey)
+        val tmod = xarTraitKeyMod(tkey, stbl)
         val defs = xarFilter(recs, { r -> xarImplHasMemberP(xarImplRecForm(r), mlow) })
         val skip = (defs == null || !((xarTraitOwnsMethodP(tkey, mlow, stbl)) != null))
         return xarGoTraitForwarders(

@@ -1136,7 +1136,7 @@ func xarErlCollectFunsLoop(_ forms: Any?, _ curmod: Any?, _ modCtx: Any?, _ kw: 
             } else if xarImplFormP(f) != nil {
                 let (traw, _ty) = xarImplHdr(f)
                 let tkey = xarResolveTraitKeyCtx(traw, modCtx, stbl)
-                let tmod = xarKeyMod(tkey)
+                let tmod = xarTraitKeyMod(tkey, stbl)
                 let (mems, fwds) = ((xarT15ImplP(f, nil, stbl)) != nil ? xarT15ErlCollectImplFuns(f, tkey, curmod, kw, stbl) : xarImplExpansionPartsIn(f, tkey, curmod, stbl))
                 let (f1, v1, e1) = xarErlCollectFunsLoop(mems, curmod, modCtx, kw, stbl, funs, vars, nil, expSeen)
                 let exps1 = xarRevAppend(e1, exps)

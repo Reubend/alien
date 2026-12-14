@@ -1010,7 +1010,7 @@ def xar_erl_collect_funs_loop(forms, curmod, mod_ctx, kw, stbl, funs, vars, exps
             elif al_truthy(xar_impl_form_p(f)):
                 traw, _ty = xar_impl_hdr(f)
                 tkey = xar_resolve_trait_key_ctx(traw, mod_ctx, stbl)
-                tmod = xar_key_mod(tkey)
+                tmod = xar_trait_key_mod(tkey, stbl)
                 mems, fwds = (
     xar_t15_erl_collect_impl_funs(f, tkey, curmod, kw, stbl)
     if al_truthy(xar_t15_impl_p(f, None, stbl))

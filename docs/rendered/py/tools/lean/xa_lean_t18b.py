@@ -176,15 +176,16 @@ def xal_t18b_eff_fmt(eff) -> str:
     else:
         return ("(" + xal_t18b_join_sp(eff, "") + ")")
 
-# Join a list of strings with single spaces.
+# Join a list of strings with single spaces in O(N) time.
 # local
 def xal_t18b_join_sp(xs, acc: str) -> str:
-    if (xs is None):
+    joined = string_join(xs, " ")
+    if al_num_eq(al_len(acc), 0):
+        return joined
+    elif al_num_eq(al_len(joined), 0):
         return acc
-    elif al_num_eq(al_len(acc), 0):
-        return xal_t18b_join_sp(tail(xs), head(xs))
     else:
-        return xal_t18b_join_sp(tail(xs), (acc + " " + head(xs)))
+        return (acc + " " + joined)
 
 # Convert a normalized effect list back into an AST capability clause (nil for pure, symbol, or list).
 # local

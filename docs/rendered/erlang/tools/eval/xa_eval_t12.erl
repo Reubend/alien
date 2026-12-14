@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 268 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 271 fns, 0 structs | 2 effectful]
 -module(alien_mod).
 -export([xae_t12_quote_type_p/1, xae_t12_singleton_name/1, xae_t12_chk_singleton/1, xae_t12_singleton_pt/1, xae_t12_singleton_ok_p/2, xae_t12_lenvar_pt_p/1, xae_t12_lenvar_head/1, xae_t12_lenvar_var/1, xae_t12_lenvar_name/1, xae_t12_len_pfx/1, xae_t12_lenvar_pt/2, xae_t12_len_sym_p/1, xae_t12_chk_lenvar_scope/3, xae_t12_val_len/1, xae_t12_any_lenvar_p/1, xae_t12_lookup_lenvar/3, xae_t12_lenvar_loop/4, xae_t12_check_lenvars/3, xae_t12_rt_lenvar/3, xae_t12_refine_bad_head_p/1, xae_t12_all_pairs_p/1, xae_t12_binder_p/1, xae_t12_refine_shape_p/1, xae_t12_refine_base_p/3, xae_t12_refine_p/3, xae_t12_binder_tp_p/3, xae_t12_chk_binder_tp/3, xae_t12_raise_tapp/2, xae_t12_chk_binder_tp_own/3, xae_t12_subst_sym/3, xae_t12_structured_p/1, xae_t12_push_elems/2, xae_t12_mentions_p/2, xae_t12_rebind_pred/3, xae_t12_subst_preds/4, xae_t12_lvl_p/1, xae_t12_refine_merge/5, xae_t12_base_lvls/4, xae_t12_validate_refine/4, xae_t12_mod_refine_base_arity_p/5, xae_t12_mod_refine_base_p/3, xae_t12_maybe_refined_p/3, xae_t12_refine_of/3, xae_t12_preds_for/4, xae_t12_lvl_preds/4, xae_t12_lvl_lets/5, xae_t12_conj/1, xae_t12_values_ret_preds/5, xae_t12_ret_refine/3, xae_t12_check_typed_binder/4, xae_t12_check_bind_list/4, xae_t12_bind_ens_results/2, xae_t12_bind_ens_slots/3, xae_t12_ret_alias2/3, xae_t12_unrefine/2, xae_t12_unrefine_list/3, xae_t12_field_reqs/4, xae_t12_field_upd_reqs/3, xae_t12_tscope/1, xae_t12_base_type/3, xae_t12_trait_sig/5, xae_t12_trait_params/5, xae_t12_reqs_onto/2, xae_t12_trait_ret/3, xae_t12_ret_pred_form_p/3, xae_t12_mem_p/2, xae_t12_missing/3, xae_t12_mems_name/2, xae_t12_singleton_members/2, xae_t12_static_ty/4, xae_t12_union_nom/2, xae_t12_case_keys/3, xae_t12_reject_quoted_key/1, xae_t12_chk_case_keys/4, xae_t12_key_names/2, xae_t12_chk_case_arms/3, xae_t12_env_ty/2, xae_t12_drop_mem/3, xae_t12_eq_pair/1, xae_t12_narrow_sym_ty/3, xae_t12_narrow_env/3, xae_t12_narrow_list/3, xae_t12_find_tparam_idx/3, xae_t12_expr_ty/5, xae_t12_collect_fsigs/2, xae_t12_raw_param_tys/2, xae_t12_walk_list/5, xae_t12_bind_one/5, xae_t12_bind_params/5, xae_t12_walk_def/5, xae_t12_walk_lambda/5, xae_t12_walk_let/6, xae_t12_walk_letstar_bnds/6, xae_t12_walk_bnd_inits/5, xae_t12_bind_bnds/4, xae_t12_walk_bind/5, xae_t12_walk_cl_bodies/6, xae_t12_walk_if/5, xae_t12_walk_cond/5, xae_t12_walk_case/5, xae_t12_walk_store/6, xae_t12_walk_sc/6, xae_t12_walk/5, xae_t12_field_refined_p/2, xae_t12_any_refined_field_p/2, xae_t12_collect_noms/3, xae_t12_add_nom/2, xae_t12_fv_lim/0, xae_t12_fv_binder_head_p/1, xae_t12_fv_opaque_head_p/1, xae_t12_qq_form_p/1, xae_t12_qq_code/1, xae_t12_qq_holes/2, xae_t12_qq_push_vec/4, xae_t12_qq_push_elems/3, xae_t12_special_p/1, xae_t12_fv_literal_sym_p/1, xae_t12_fv_bnd_name/1, xae_t12_fv_add_names/2, xae_t12_fv_push_inits/3, xae_t12_fv_push_body/3, xae_t12_fv_push_inits_seq/3, xae_t12_fv_pat_var_p/2, xae_t12_collect_vars/2, xae_t12_put_vars/2, xae_t12_fv_pat_names/3, xae_t12_fv_def_head_p/1, xae_t12_recv_after_p/1, xae_t12_clause_binds/3, xae_t12_fv_push_clauses/5, xae_t12_fv_push_spec/4, xae_t12_ctr_elems/2, xae_t12_ctr_ref_elems/2, xae_t12_len_idx_p/1, xae_t12_fv_push_leaves/4, xae_t12_rec_leaves/2, xae_t12_rec_types/2, xae_t12_unwrap_opt/1, xae_t12_type_kids/2, xae_t12_spec_leaves/3, xae_t12_ctr_form_p/2, xae_t12_typed_bnd_p/1, xae_t12_fv_push_bnd_specs/5, xae_t12_fv_push_var_specs/4, xae_t12_fv_push_lam_refs/5, xae_t12_fv_push_param_refs/4, xae_t12_fv_push_binder/4, xae_t12_fv_lam_body/1, xae_t12_fv_add_head/4, xae_t12_fv_scan/6, xae_t12_fv_chk_preds/4, xae_t12_chk_alias_fv/4, xae_t12_rec_self_hit/4, xae_t12_rec_alias_set/1, xae_t12_type_forms/2, xae_t12_rec_alias_seed/2, xae_t12_rec_alias_fix/3, xae_t12_rec_alias_step/2, xae_t12_ctr_alias_set/3, xae_t12_ctr_rec_set/3, xae_t12_ctr_reaches_p/4, xae_t12_fv_chk_rec/4, xae_t12_names_alias/3, xae_t12_names_alias_loop/3, xae_t12_collect_ref_aliases/3, xae_t12_chk_aliases/4, xae_t12_hy_heads/3, xae_t12_free_refs/3, xae_t12_alias_part/5, xae_t12_rec_alias_part/4, xae_t12_ctr_alias_part/4, xae_t12_ctr_alias_rhs/3, xae_t12_ctr_full_parts/7, xae_t12_alias_parts/5, xae_t12_opt_type_p/1, xae_t12_values_type_p/1, xae_t12_hy_chk_ret/5, xae_t12_slot_specs/3, xae_t12_hy_first_hit/2, xae_t12_hy_chk/4, xae_t12_hy_chk_binders/5, xae_t12_hy_chk_def/3, xae_t12_hdr_tps/2, xae_t12_ctr_tps/2, xae_t12_hy_chk_fields/4, xae_t12_hy_chk_struct/2, xae_t12_hy_chk_vars/4, xae_t12_hy_chk_data/2, xae_t12_req_method_p/1, xae_t12_hy_trait/3, xae_t12_hy_program/3, xae_t12_tp_chk_type/4, xae_t12_tp_chk_loop/3, xae_t12_fn_type_p/1, xae_t12_tp_push_elems/2, xae_t12_tp_push/3, xae_t12_rec_push/2, xae_t12_tail/2, xae_t12_nth_or/2, xae_t12_def_hs_p/1, xae_t12_arrow_p/1, xae_t12_sc_tps/3, xae_t12_sc_env_add/2, xae_t12_sc_env_put/2, xae_t12_sc_push_list/3, xae_t12_sc_push_decls/3, xae_t12_sc_walk/2, xae_t12_decl_hs_p/1, xae_t12_sc_decl/4, xae_t12_sc_chk_decl/4, xae_t12_sc_push_decl/5, xae_t12_sc_push_raw_leaves/4, xae_t12_sc_push/5, xae_t12_sc_push_inits/3, xae_t12_sc_push_seq/4, xae_t12_sc_push_bnd_specs/5, xae_t12_sc_push_var_specs/4, xae_t12_sc_push_def/5, xae_t12_sc_push_lam/5, xae_t12_skip_cap/2, xae_t12_sc_push_ret/5, xae_t12_sc_push_slots/4, xae_t12_sc_push_spec/4, xae_t12_sc_push_recal/6, xae_t12_sc_push_leaves/4, xae_t12_sc_push_specs/4, xae_t12_sc_push_fields/4, xae_t12_sc_push_vars/4, xae_t12_sc_push_body/3, xae_t12_sc_push_cls/4, xae_t12_sc_push_case/3, xae_t12_sc_push_trait/4, xae_t12_sc_push_sig/4, xae_t12_sc_chk_node/4, xae_t12_sc_chk_sig/5, xae_t12_sc_chk_fields/3, xae_t12_sc_chk_variants/3, xae_t12_sc_chk_trait/3, xae_t12_typed_var_p/1, xae_t12_sc_chk_bnd/5, xae_t12_sc_chk_let/5, xae_t12_sc_chk_seq/4, xae_t12_sc_chk_vars/5, xae_t12_priv_hit/2, xae_t12_vec_onto/3, xae_t12_chk_exported/3, xae_t12_rec_reach/6, xae_t12_recal_name/3, xae_t12_recal_rhs/3, xae_t12_ctral_name/3, xae_t12_ctral_rhs/3, xae_t12_mod_rw_rtype/4, xae_mod_rw_type_lex/4, xae_t12_mod_ctr_p/3, xae_t12_mod_ctr_spec_p/3, xae_t12_mod_spec_leaf_p/4, xae_t12_ctr_spec_p/3, xae_t12_any_refine_p/3, xae_t12_wrap_type_p/1, xae_mod_rw_wrap_types/5, xae_t12_field_lex/1, xae_t12_mod_rw_field_tail/2, xae_mtp_rw_rtype/4, xae_mtp_rw_hole_items/5, xae_mtp_rw_rec_items/5, xae_mtp_rw_wrap_types/5, xae_t12_mtp_no_hole_tail_p/1, xae_t12_static_program/3]).
 
@@ -941,29 +941,47 @@ xae_t12_mem_p(S, Mems) ->
         false -> nil
     end.
 
-%% Members of a closed union that no `case` arm key covers, in declaration order.
-xae_t12_missing(Mems, Keys, Acc) ->
+%% Seed a string membership map from `keys` for O(N) missing-member scanning.
+% local
+xae_t12_key_set(Ks, M) ->
+    case (not (is_list(Ks) andalso Ks =/= [])) of
+        true -> M;
+        false -> xae_t12_key_set(al_cdr(Ks), al_put(M, al_car(Ks), true))
+    end.
+
+%% Map-backed O(N) loop collecting uncovered singleton union members in declaration order.
+% local
+xae_t12_missing_set(Mems, Kset, Acc) ->
     case (not (is_list(Mems) andalso Mems =/= [])) of
         true -> lists:reverse(Acc);
-        false -> case al_truthy(xae_t12_mem_p(al_car(Mems), Keys)) of
-            true -> xae_t12_missing(al_cdr(Mems), Keys, Acc);
-            false -> xae_t12_missing(al_cdr(Mems), Keys, al_cons(al_car(Mems), Acc))
+        false -> case maps:is_key(al_car(Mems), Kset) of
+            true -> xae_t12_missing_set(al_cdr(Mems), Kset, Acc);
+            false -> xae_t12_missing_set(al_cdr(Mems), Kset, al_cons(al_car(Mems), Acc))
         end
+    end.
+
+%% Members of a closed union that no `case` arm key covers, in declaration order.
+xae_t12_missing(Mems, Keys, Acc) ->
+    xae_t12_missing_set(Mems, xae_t12_key_set(Keys, #{}), Acc).
+
+%% Collect `'member` chunks in O(N) time for singleton union formatting.
+% local
+xae_t12_mems_chunks(Mems, Acc) ->
+    case (not (is_list(Mems) andalso Mems =/= [])) of
+        true -> lists:reverse(Acc);
+        false -> xae_t12_mems_chunks(al_cdr(Mems), al_cons(("'" ++ al_car(Mems)), Acc))
     end.
 
 %% Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic.
 % -spec xae_t12_mems_name(any(), string()) -> string().
 xae_t12_mems_name(Mems, Acc) ->
-    case (not (is_list(Mems) andalso Mems =/= [])) of
-        true -> Acc;
-        false ->
-            xae_t12_mems_name(
-                al_cdr(Mems),
-                case (Acc =:= "") of
-                    true -> ("'" ++ al_car(Mems));
-                    false -> (Acc ++ " | '" ++ al_car(Mems))
-                end
-            )
+    Joined = string_join(xae_t12_mems_chunks(Mems, nil), " | "),
+    case (Acc =:= "") of
+        true -> Joined;
+        false -> case (Joined =:= "") of
+            true -> Acc;
+            false -> (Acc ++ " | " ++ Joined)
+        end
     end.
 
 %% Collects the singleton member names of a closed union, or nil when any member is not a singleton (a mixed

@@ -3683,7 +3683,8 @@ xao_vstep_match(Hd, From, To, RuleName, Dir, LawMap, ImpureFns, Shadow, IntVars,
                                 Db_1 = xao_find_single_diff_prefix(al_cdr(C1), al_cdr(C2), Civ, nil),
                                 case (not (Db_1 =:= nil orelse Db_1 =:= [])) of
                                     true ->
-                                        case (not (is_atom(al_car(al_at(al_cdr(Db_1), 0))) andalso
+                                        case (not (al_pairp(al_at(al_cdr(Db_1), 0)) andalso
+                                            is_atom(al_car(al_at(al_cdr(Db_1), 0))) andalso
                                             (string:lowercase(al_str(al_car(al_at(al_cdr(Db_1), 0)))) =:= ":when"))) of
                                             true ->
                                                 begin

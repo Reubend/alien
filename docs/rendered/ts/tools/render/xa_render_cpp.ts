@@ -1265,8 +1265,8 @@ export function xarCppTupleAlvalLoop(n: unknown, acc: unknown): unknown {
 /** C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`. */
 export function xarCppTraitNameIn(traw: string, env: unknown, stbl: unknown, kw: unknown): string {
   const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-  const tmod = xarKeyMod(tkey);
-  const tbase = xarKeyBase(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = xarTraitKeyBase(tkey, stbl);
   const pbase = xarPascalIdent(al_map_get_or(stbl, ("__trait_pascal_" + tkey), tbase), kw);
   const cm = ((env === null) ? null : xarEnvCurmod(env));
   if (((!(tmod === null)) && (!(al_equal(cm, tmod))))) {
@@ -1364,8 +1364,8 @@ export function xarCppImplHasSigP(ds: unknown, sig: string, tkey: string, env: u
  * Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
  * impls reopen the trait's module namespace so they share overload resolution with its own impls.
  */
-export function xarCppEffImplMod(imod: unknown, tkey: string): unknown {
-  const tmod = xarKeyMod(tkey);
+export function xarCppEffImplMod(imod: unknown, tkey: string, stbl: unknown): unknown {
+  const tmod = xarTraitKeyMod(tkey, stbl);
   if (((imod === null) && (!(tmod === null)))) {
     return tmod;
   } else {
@@ -1385,7 +1385,7 @@ export function xarCppEarlierHasSigP(recs: unknown, target: unknown, targetMod: 
     const rf = xarImplRecForm(rec);
     const rm = xarImplRecMod(rec);
     const renv = xarImplRecEnv(rec, env);
-    const sameNs = al_equal(xarCppEffImplMod(rm, tkey), xarCppEffImplMod(targetMod, tkey));
+    const sameNs = al_equal(xarCppEffImplMod(rm, tkey, stbl), xarCppEffImplMod(targetMod, tkey, stbl));
     if ((al_equal(rf, target) && al_equal(rm, targetMod))) {
       return null;
     } else if ((al_truthy(sameNs) && al_truthy(xarCppImplHasSigP(xarImplMembers(rf), sig, tkey, renv, stbl)))) {
@@ -1489,7 +1489,7 @@ export function xarCppBoolWrapDecl(f: unknown, d: unknown, tkey: string, env: un
  */
 export function xarCppImplMemberFor(f: unknown, d: unknown, tkey: string, env: unknown, stbl: unknown): unknown {
   const cm = xarEnvCurmod(env);
-  const tmod = xarKeyMod(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
   const crossNs = (al_bool((!(cm === null))) && (al_bool((!(tmod === null))) && al_bool((!(al_equal(cm, tmod))))));
   const mraw = xarImplMemberName(d);
   const cs = xarMapList(
@@ -1692,7 +1692,7 @@ export function xarCppRenderImplEnv(f: unknown, env: unknown, stbl: unknown): un
     const kw = xarEnvKw(env);
     const cm = xarEnvCurmod(env);
     const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const cname = xarCppTraitNameIn(traw, env, stbl, kw);
     const wraps = (
       (xarTraitFormOf(tkey, stbl) === null)
@@ -1809,7 +1809,7 @@ function xarCppBoundsOutsideP(bounds: unknown, cm: string, env: unknown, stbl: u
 function xarCppCsOutsideP(cs: unknown, cm: string, env: unknown, stbl: unknown): boolean {
   if ((cs === null)) {
     return null;
-  } else if ((!(al_equal(xarKeyMod(xarResolveTraitKeyEnv(head(cs), env, stbl)), cm)))) {
+  } else if ((!(al_equal(xarTraitKeyMod(xarResolveTraitKeyEnv(head(cs), env, stbl), stbl), cm)))) {
     return true;
   } else {
     return xarCppCsOutsideP(tail(cs), cm, env, stbl);

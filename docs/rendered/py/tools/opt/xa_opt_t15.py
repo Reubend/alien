@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 81 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 82 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -788,25 +788,30 @@ def xao_t15_lit_key_p(k) -> bool:
 def xao_t15_lit_key_name(k) -> str:
     return string_downcase(str(head(tail(k))))
 
-# Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
-# an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
-def xao_t15_litmap_entries(m):
+# Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time.
+# local
+def xao_t15_litmap_entries_loop(m, tail_2):
     if (not (pairp(m) and al_truthy(xao_proper_list_p(m)))):
         return sym("bad")
     elif (al_truthy(member(head(m), [sym("make-map"), sym("map")])) and (tail(m) is None)):
-        return None
+        return tail_2
     elif al_eq(head(m), sym("map")):
-        return xao_t15_litmap_pairs(tail(m), None)
+        ps = xao_t15_litmap_pairs(tail(m), None)
+        if al_eq(ps, sym("bad")):
+            return sym("bad")
+        else:
+            return xao_append_fast(ps, tail_2)
     elif (al_truthy(member(head(m), [sym("map-put"), sym("put")])) and
         al_truthy(xao_list_len_eq(m, 4)) and
         al_truthy(xao_t15_lit_key_p(nth(2, m)))):
-        base = xao_t15_litmap_entries(head(tail(m)))
-        if al_eq(base, sym("bad")):
-            return sym("bad")
-        else:
-            return xao_append_fast(base, [cons(nth(2, m), nth(3, m))])
+        return xao_t15_litmap_entries_loop(head(tail(m)), cons(cons(nth(2, m), nth(3, m)), tail_2))
     else:
         return sym("bad")
+
+# Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
+# an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
+def xao_t15_litmap_entries(m):
+    return xao_t15_litmap_entries_loop(m, None)
 
 # Pair up the arguments of a `map` literal, every key a literal key.
 # local

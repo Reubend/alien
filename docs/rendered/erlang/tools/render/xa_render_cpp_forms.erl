@@ -3460,10 +3460,13 @@ xar_cpp_find_fwd_types(Forms, Idx, LastTy, AllTys, Defined, Env, Stbl, NeedFwd) 
                     Stbl,
                     NeedFwd
                 );
-                false -> case ((Cm =:= nil orelse Cm =:= []) andalso al_truthy(xar_impl_form_p(F))) of
+                false -> case al_truthy(xar_impl_form_p(F)) of
                     true -> {values, Traw, Ty} = xar_impl_hdr(F),
                     Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-                    Nf2 = case (not al_null(xar_key_mod(Tkey))) of
+                    Tmod = xar_trait_key_mod(Tkey, Stbl),
+                    Hoisted = (((Cm =:= nil orelse Cm =:= []) andalso (not (Tmod =:= nil orelse Tmod =:= []))) orelse
+                        ((Cm =:= Tmod) andalso (not al_null(xar_trait_form_of(Tkey, Stbl))))),
+                    Nf2 = case al_truthy(Hoisted) of
                         true ->
                             Refs = xar_cpp_impl_ty_refs_loop(xar_impl_members(F), AllTys, xar_cpp_collect_ty_refs(Ty, AllTys, #{})),
                             xar_cpp_mark_undef_refs(maps:keys(Refs), #{}, "", NeedFwd);

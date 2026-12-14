@@ -483,8 +483,8 @@ function xarImplTyLabel(ty) {
 /** Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`). */
 /** @param {string} tkey @param {string} tname @param {string} lang @returns {string} */
 function xarImplLabelIn(tkey, tname, ty, env, stbl, kw, lang) {
-  const tmod = xarKeyMod(tkey);
-  const tbase = xarKeyBase(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = xarTraitKeyBase(tkey, stbl);
   const stem = (
     (al_equal(lang, "ts") && (!(tmod === null)) && (!(al_equal(xarEnvCurmod(env), tmod))))
       ? (() => {
@@ -1517,7 +1517,7 @@ function xarRenderTraitForwardersLoop(mlows, tkey, tf, recs, impls, env, emitMod
     return bytesConcat(reverse(acc));
   } else {
     const mlow = head(mlows);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const entries = xarImplEntriesFor(mlow, tkey, recs, lang, kw, env, emitMod, stbl, null);
     const skip = (al_bool((entries === null)) || al_bool((!(al_truthy(xarTraitOwnsMethodP(tkey, mlow, stbl))))));
     const nm = xarTraitFwdIdent(mlow, tmod, lang, kw);
@@ -1545,7 +1545,7 @@ function xarRenderTraitForwarders(tkey, env, stbl, lang) {
   const recs = xarTraitImplRecs(tkey, stbl);
   const impls = xarTraitImpls(tkey, stbl);
   const kw = xarEnvKw(env);
-  const tmod = xarKeyMod(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
   const cm = xarEnvCurmod(env);
   const tsWrapNs = (al_equal(lang, "ts") && (al_bool((cm === null)) && al_bool((!(tmod === null)))));
   const tsAssign = (
@@ -1686,7 +1686,7 @@ function xarRenderImplEnv(f, env, stbl, lang) {
     const kw = xarEnvKw(env);
     const cm = xarEnvCurmod(env);
     const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const hasTrait = al_bool((!(xarTraitFormOf(tkey, stbl) === null)));
     const tname = xarTraitPascalIn(traw, env, stbl, kw, lang);
     const label = xarImplLabelIn(tkey, tname, ty, env, stbl, kw, lang);

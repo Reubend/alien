@@ -1139,7 +1139,7 @@ pub fn xar_erl_collect_funs_loop(forms: Val, curmod: Val, mod_ctx: Val, kw: Val,
             } else if al_truthy(&(xar_impl_form_p(f))) {
                 let (traw, _ty) = xar_impl_hdr(f);
                 let tkey = xar_resolve_trait_key_ctx(traw, mod_ctx, stbl);
-                let tmod = xar_key_mod(tkey);
+                let tmod = xar_trait_key_mod(tkey, stbl);
                 let (mems, fwds) = if al_truthy(&(xar_t15_impl_p(f, None, stbl))) {
     xar_t15_erl_collect_impl_funs(f, tkey, curmod, kw, stbl)
 } else {

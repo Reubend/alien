@@ -1477,8 +1477,8 @@ func xarCppTupleAlvalLoop(n any, acc any) any {
 // C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`.
 func xarCppTraitNameIn(traw string, env any, stbl any, kw any) string {
 	tkey := xarResolveTraitKeyEnv(traw, env, stbl)
-	tmod := xarKeyMod(tkey)
-	tbase := xarKeyBase(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
+	tbase := xarTraitKeyBase(tkey, stbl)
 	pbase := xarPascalIdent(alMapGetOr(stbl, alCat("__trait_pascal_", tkey), tbase), kw)
 	cm := func() any { if (env == nil) { return nil }; return xarEnvCurmod(env) }()
 	if ((!(tmod == nil)) && (!(alEqual(cm, tmod)))) {
@@ -1581,8 +1581,8 @@ func xarCppImplHasSigP(ds any, sig string, tkey string, env any, stbl any) bool 
 
 // Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 // impls reopen the trait's module namespace so they share overload resolution with its own impls.
-func xarCppEffImplMod(imod any, tkey string) any {
-	tmod := xarKeyMod(tkey)
+func xarCppEffImplMod(imod any, tkey string, stbl any) any {
+	tmod := xarTraitKeyMod(tkey, stbl)
 	if ((imod == nil) && (!(tmod == nil))) {
 		return tmod
 	} else {
@@ -1600,7 +1600,7 @@ func xarCppEarlierHasSigP(recs any, target any, targetMod any, sig string, tkey 
 		rf := xarImplRecForm(rec)
 		rm := xarImplRecMod(rec)
 		renv := xarImplRecEnv(rec, env)
-		sameNs := alEqual(xarCppEffImplMod(rm, tkey), xarCppEffImplMod(targetMod, tkey))
+		sameNs := alEqual(xarCppEffImplMod(rm, tkey, stbl), xarCppEffImplMod(targetMod, tkey, stbl))
 		if (alEqual(rf, target) && alEqual(rm, targetMod)) {
 			return nil
 		} else if (alTruthy(sameNs) && alTruthy(xarCppImplHasSigP(xarImplMembers(rf), sig, tkey, renv, stbl))) {
@@ -1717,7 +1717,7 @@ func xarCppBoolWrapDecl(f any, d any, tkey string, env any, stbl any) string {
 // a parameterized impl's own type variables ride along on every shape.
 func xarCppImplMemberFor(f any, d any, tkey string, env any, stbl any) any {
 	cm := xarEnvCurmod(env)
-	tmod := xarKeyMod(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
 	crossNs := ((!(cm == nil)) && (!(tmod == nil)) && (!(alEqual(cm, tmod))))
 	mraw := xarImplMemberName(d)
 	cs := xarMapList(
@@ -1927,7 +1927,7 @@ func xarCppRenderImplEnv(f any, env any, stbl any) any {
 		kw := xarEnvKw(env)
 		cm := xarEnvCurmod(env)
 		tkey := xarResolveTraitKeyEnv(traw, env, stbl)
-		tmod := xarKeyMod(tkey)
+		tmod := xarTraitKeyMod(tkey, stbl)
 		cname := xarCppTraitNameIn(traw, env, stbl, kw)
 		wraps := func() any { if (xarTraitFormOf(tkey, stbl) == nil) { return xarCppImplBoolWraps(f, xarImplMembers(f), tkey, env, stbl, nil) }; return "" }()
 		defs := xarCppRenderImplDefs(xarCppImplMembersNamed(f, tkey, env, stbl), env, stbl, nil)
@@ -2036,7 +2036,7 @@ func xarCppBoundsOutsideP(bounds any, cm string, env any, stbl any) bool {
 func xarCppCsOutsideP(cs any, cm string, env any, stbl any) bool {
 	if (cs == nil) {
 		return nil
-	} else if (!(alEqual(xarKeyMod(xarResolveTraitKeyEnv(alHead(cs), env, stbl)), cm))) {
+	} else if (!(alEqual(xarTraitKeyMod(xarResolveTraitKeyEnv(alHead(cs), env, stbl), stbl), cm))) {
 		return true
 	} else {
 		return xarCppCsOutsideP(alTail(cs), cm, env, stbl)

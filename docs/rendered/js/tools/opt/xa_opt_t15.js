@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 81 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 82 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -928,29 +928,35 @@ function xaoT15LitKeyName(k) {
   return stringDowncase(al_str(head(tail(k))));
 }
 
+/** Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time. */
+// local
+function xaoT15LitmapEntriesLoop(m, tail_2) {
+  if ((!(pairp(m) && al_truthy(xaoProperListP(m))))) {
+    return sym("bad");
+  } else if ((al_truthy(member(head(m), [sym("make-map"), sym("map")])) && (tail(m) === null))) {
+    return tail_2;
+  } else if (al_eq(head(m), sym("map"))) {
+    const ps = xaoT15LitmapPairs(tail(m), null);
+    if (al_eq(ps, sym("bad"))) {
+      return sym("bad");
+    } else {
+      return xaoAppendFast(ps, tail_2);
+    }
+  } else if ((al_truthy(member(head(m), [sym("map-put"), sym("put")])) &&
+    al_truthy(xaoListLenEq(m, 4n)) &&
+    al_truthy(xaoT15LitKeyP(nth(2n, m))))) {
+    return xaoT15LitmapEntriesLoop(head(tail(m)), cons(cons(nth(2n, m), nth(3n, m)), tail_2));
+  } else {
+    return sym("bad");
+  }
+}
+
 /**
  * Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
  * an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
  */
 function xaoT15LitmapEntries(m) {
-  if ((!(pairp(m) && al_truthy(xaoProperListP(m))))) {
-    return sym("bad");
-  } else if ((al_truthy(member(head(m), [sym("make-map"), sym("map")])) && (tail(m) === null))) {
-    return null;
-  } else if (al_eq(head(m), sym("map"))) {
-    return xaoT15LitmapPairs(tail(m), null);
-  } else if ((al_truthy(member(head(m), [sym("map-put"), sym("put")])) &&
-    al_truthy(xaoListLenEq(m, 4n)) &&
-    al_truthy(xaoT15LitKeyP(nth(2n, m))))) {
-    const base = xaoT15LitmapEntries(head(tail(m)));
-    if (al_eq(base, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return xaoAppendFast(base, [cons(nth(2n, m), nth(3n, m))]);
-    }
-  } else {
-    return sym("bad");
-  }
+  return xaoT15LitmapEntriesLoop(m, null);
 }
 
 /** Pair up the arguments of a `map` literal, every key a literal key. */

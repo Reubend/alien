@@ -3183,7 +3183,8 @@ def xao_vstep_match(hd, from_, to, rule_name, dir, law_map, impure_fns, shadow, 
                             lambda rec:
                                 xao_verify_one_step_ctx_eff(al_at(rec, 0), al_at(rec, 1), rule_name, dir, law_map, impure_fns, csh, al_at(rec, 2), tctx)
                         )(tail(db))
-                        if (not (symbolp(head(al_at(tail(db), 0))) and
+                        if (not (pairp(al_at(tail(db), 0)) and
+                            symbolp(head(al_at(tail(db), 0))) and
                             al_equal(string_downcase(str(head(al_at(tail(db), 0)))), ":when")))
                         else None
                     )

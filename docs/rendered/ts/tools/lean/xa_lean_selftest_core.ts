@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 81 fns, 0 structs | 39 effectful]
+// [Alien pure view (ts) | 82 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2651,22 +2651,32 @@ function xalStWideMatchArms(i: bigint, n: bigint, acc: readonly string[]): strin
   }
 }
 
-/**
- * Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
- * when only the final fallthrough arm differs.
- */
+/** Build N small typed defs `(def g0 ((x i64)) -> i64 (fx+ x 0)) ...` for O(N) `tsigs`-cache regression testing. */
+// local
+function xalStManyTypedDefs(i: bigint, n: bigint, acc: readonly string[]): string {
+  if ((i >= n)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    return xalStManyTypedDefs(al_wrap((i + 1n)), n, cons(("(def g" + al_str(i) + " ((x i64)) -> i64 (fx+ x " + al_str(i) + "))\n"), acc));
+  }
+}
+
+/** Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags. */
 /** @caps !io */
 export function xalStWideMatch(): unknown {
   const arms = xalStWideMatchArms(0n, 1500n, null);
   const s1 = ("(def wm ((x i64)) -> i64 (match x " + arms + "(_ 0)))\n");
   const s2 = ("(def wm ((x i64)) -> i64 (match x " + arms + "(_ 1)))\n");
+  const s3 = xalStManyTypedDefs(0n, 600n, null);
   const p1 = xalParseLisp(s1);
   const p2 = xalParseLisp(s2);
+  const p3 = xalParseLisp(s3);
   const ok = (
-    (al_truthy(head(p1)) && al_truthy(head(p2)))
+    (al_truthy(head(p1)) && al_truthy(head(p2)) && al_truthy(head(p3)))
       ? (() => {
         const [ok1, c1, _d1, _l1] = xalTranslateProgramOpts(tail(p1), "WideMatch1", true);
         const [ok2, c2, _d2, _l2] = xalTranslateProgramOpts(tail(p2), "WideMatch2", true);
+        const [ok3, c3, d3, _l3] = xalTranslateProgramOpts(tail(p3), "WideTyped", true);
         const i1 = (al_truthy(ok1) ? stringFind(c1, "match:", 0n) : -1n);
         const i2 = (al_truthy(ok2) ? stringFind(c2, "match:", 0n) : -1n);
         return (
@@ -2674,11 +2684,23 @@ export function xalStWideMatch(): unknown {
             ? (
               al_truthy(ok2)
                 ? (
-                  al_bool((i1 >= 0n)) &&
-                  (
-                    al_bool((i2 >= 0n)) &&
-                    al_bool((!(al_equal(al_sub(c1, i1, al_wrap((i1 + 48n))), al_sub(c2, i2, al_wrap((i2 + 48n)))))))
-                  )
+                  al_truthy(ok3)
+                    ? (
+                      (d3 === 600n)
+                        ? (
+                          al_truthy(xalStrContainsP(c3, "def g599_typed"))
+                            ? (
+                              al_bool((i1 >= 0n)) &&
+                              (
+                                al_bool((i2 >= 0n)) &&
+                                al_bool((!(al_equal(al_sub(c1, i1, al_wrap((i1 + 48n))), al_sub(c2, i2, al_wrap((i2 + 48n)))))))
+                              )
+                            )
+                            : null
+                        )
+                        : null
+                    )
+                    : null
                 )
                 : null
             )
@@ -2692,8 +2714,8 @@ export function xalStWideMatch(): unknown {
     ok,
     (
       al_truthy(ok)
-        ? "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests"
-        : "wide match extraction failed or produced identical digests"
+        ? "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests"
+        : "wide match or 600-def typed extraction failed"
     )
   );
 }

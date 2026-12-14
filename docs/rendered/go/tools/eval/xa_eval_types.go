@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 193 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 196 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2191,16 +2191,34 @@ func xaePtMemberP(pt any, xs any) bool {
 	return (pairp(xs) && (alEqual(pt, alHead(xs)) || alTruthy(xaePtMemberP(pt, alTail(xs)))))
 }
 
-// Deduplicates union member descriptors while preserving their declaration order.
-func xaePtDedup(xs any, acc any) any {
+// Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
+// local
+func xaePtDedupSeen(xs any, seen any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
 	} else {
-		return xaePtDedup(
-			alTail(xs),
-			func() any { if alTruthy(xaePtMemberP(alHead(xs), acc)) { return acc }; return alCons(alHead(xs), acc) }(),
-		)
+		x := alHead(xs)
+		if alHas(seen, x) {
+			return xaePtDedupSeen(alTail(xs), seen, acc)
+		} else {
+			return xaePtDedupSeen(alTail(xs), alPut(seen, x, true), alCons(x, acc))
+		}
 	}
+}
+
+// Seed a deduplication map from an initial reversed accumulator list.
+// local
+func xaePtSeedSeen(xs any, seen any) any {
+	if (xs == nil) {
+		return seen
+	} else {
+		return xaePtSeedSeen(alTail(xs), alPut(seen, alHead(xs), true))
+	}
+}
+
+// Deduplicates union member descriptors while preserving their declaration order.
+func xaePtDedup(xs any, acc any) any {
+	return xaePtDedupSeen(xs, xaePtSeedSeen(acc, map[any]any{}), acc)
 }
 
 // Detects a union member that imposes no runtime check, which makes the whole union unchecked.
@@ -2494,15 +2512,25 @@ func xaeUnionOkP(ms any, v any, smap any) bool {
 		(alTruthy(xaeTypeOkP(alHead(ms), v, smap)) || alTruthy(xaeUnionOkP(alTail(ms), v, smap))))
 }
 
+// Collect rendered union member names in O(N) time for `xae-union-name`.
+// local
+func xaeUnionNameParts(ms any, acc any) any {
+	if (ms == nil) {
+		return reverse(acc)
+	} else {
+		return xaeUnionNameParts(alTail(ms), alCons(xaeTypeExpectedName(alHead(ms)), acc))
+	}
+}
+
 // Joins union member names with " | " so a failed union guard can name every accepted alternative.
 func xaeUnionName(ms any, acc string) string {
-	if (ms == nil) {
+	joined := stringJoin(xaeUnionNameParts(ms, nil), " | ")
+	if alEqual(acc, "") {
+		return joined
+	} else if alEqual(joined, "") {
 		return acc
 	} else {
-		return xaeUnionName(
-			alTail(ms),
-			func() any { if alEqual(acc, "") { return xaeTypeExpectedName(alHead(ms)) }; return alCat(acc, " | ", xaeTypeExpectedName(alHead(ms))) }(),
-		)
+		return alCat(acc, " | ", joined)
 	}
 }
 

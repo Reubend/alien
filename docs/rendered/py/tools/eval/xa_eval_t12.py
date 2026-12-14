@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 268 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 271 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -872,21 +872,45 @@ def xae_t12_ret_pred_form_p(p0, smap, tpset) -> bool:
 def xae_t12_mem_p(s: str, mems) -> bool:
     return ((True if al_equal(head(mems), s) else xae_t12_mem_p(s, tail(mems))) if pairp(mems) else None)
 
-# Members of a closed union that no `case` arm key covers, in declaration order.
-def xae_t12_missing(mems, keys, acc):
+# Seed a string membership map from `keys` for O(N) missing-member scanning.
+# local
+def xae_t12_key_set(ks, m):
+    if (not pairp(ks)):
+        return m
+    else:
+        return xae_t12_key_set(tail(ks), map_put(m, head(ks), True))
+
+# Map-backed O(N) loop collecting uncovered singleton union members in declaration order.
+# local
+def xae_t12_missing_set(mems, kset, acc):
     if (not pairp(mems)):
         return reverse(acc)
-    elif al_truthy(xae_t12_mem_p(head(mems), keys)):
-        return xae_t12_missing(tail(mems), keys, acc)
+    elif (head(mems) in kset):
+        return xae_t12_missing_set(tail(mems), kset, acc)
     else:
-        return xae_t12_missing(tail(mems), keys, cons(head(mems), acc))
+        return xae_t12_missing_set(tail(mems), kset, cons(head(mems), acc))
+
+# Members of a closed union that no `case` arm key covers, in declaration order.
+def xae_t12_missing(mems, keys, acc):
+    return xae_t12_missing_set(mems, xae_t12_key_set(keys, {}), acc)
+
+# Collect `'member` chunks in O(N) time for singleton union formatting.
+# local
+def xae_t12_mems_chunks(mems, acc):
+    if (not pairp(mems)):
+        return reverse(acc)
+    else:
+        return xae_t12_mems_chunks(tail(mems), cons(("'" + head(mems)), acc))
 
 # Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic.
 def xae_t12_mems_name(mems, acc: str) -> str:
-    if (not pairp(mems)):
+    joined = string_join(xae_t12_mems_chunks(mems, None), " | ")
+    if al_equal(acc, ""):
+        return joined
+    elif al_equal(joined, ""):
         return acc
     else:
-        return xae_t12_mems_name(tail(mems), (("'" + head(mems)) if al_equal(acc, "") else (acc + " | '" + head(mems))))
+        return (acc + " | " + joined)
 
 # Collects the singleton member names of a closed union, or nil when any member is not a singleton (a mixed
 # union such as `(or 'ok str)` is deliberately not exhaustiveness-checked).

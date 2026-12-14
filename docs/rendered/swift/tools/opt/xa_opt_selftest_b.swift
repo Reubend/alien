@@ -3190,6 +3190,7 @@ private func xaoStDeepAndWideAst(_ laws: Any?) -> Bool {
     let sWide = "(def f () -> i64 (+ " + stringJoin(xaoStRepList("1", 100000, nil), " ") + "))\n"
     let sMatch = "(def f ((x i64)) -> i64 " + xaoStNestSrc("(match x (_ ", "x", "))", 20000, nil) + ")\n"
     let sLet = "(def f ((x i64)) -> i64 " + xaoStNestSrc("(let ((y x)) ", "y", ")", 20000, nil) + ")\n"
+    let sWlist = "(def f ((x i64)) (list " + stringJoin(xaoStRepList("(fx+ x 0)", 600, nil), " ") + "))\n"
     let ok1 = ({
         let r = xaoParseProgramRaw(sAdd)
         return (r.0 != nil &&
@@ -3222,7 +3223,30 @@ private func xaoStDeepAndWideAst(_ laws: Any?) -> Bool {
                 return pairp(of)
             }()))
     }())
-    let ok = (ok1 != nil && ok2 != nil && ok3 != nil && ok4 != nil)
+    let ok5 = ({
+        let r = xaoParseProgramRaw(sWlist)
+        return (r.0 != nil &&
+            ({
+                let (of, sv, _cr) = xaoOptimizeProgramCertWithShadowExTl(r.1, laws, 4, 250, nil, [:], [:], [:], true)
+                return (pairp(of) && sv[1] == 1 && sv[2] == 1 && !((xaoStrContainsP(formatSexp(of.0), "fx+")) != nil))
+            }()))
+    }())
+    let ok6 = ({
+        let lm = xaoBuildLawMap(laws)
+        return (xaoVstepMatch(
+            "match",
+            ["match", "x", [0, "a"]],
+            ["match", "x", [0, ["fx+", "a", 0]]],
+            "fxadd-zero-r",
+            "fwd",
+            lm,
+            nil,
+            [:],
+            [:],
+            nil
+        )) == nil
+    }())
+    let ok = (ok1 != nil && ok2 != nil && ok3 != nil && ok4 != nil && ok5 != nil && ok6 != nil)
     print("  [" + ((ok != nil ? "PASS" : "FAIL")) + "] hostile-deep-20k-and-wide-100k-no-stack-overflow")
     return ok
 }

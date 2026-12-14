@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 235 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 237 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -30,14 +30,6 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
         return True
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
-def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixing int and float is an error
-    if type(a) is int and type(b) is int: return a // b
-    if type(a) is float and type(b) is float:
-        if b == 0.0:
-            if a == 0.0 or a != a: return float("nan")
-            return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
-        return a / b
-    raise TypeError("Cannot mix integer and float operands")
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
@@ -2730,18 +2722,35 @@ def xae_chk_not_trait_method(nm: str, smap) -> bool:
 def xae_xat_hex(v: int) -> str:
     return al_sub("0123456789abcdef", v, al_wrap((v + 1)))
 
-# Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-def xae_xat_sanitize_loop(s: str, i: int, n: int, acc: str) -> str:
+# Z-encodes one already lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
+# local
+def xae_xat_sanitize_chunks(s: str, i: int, n: int, seg: int, acc) -> str:
     if (i >= n):
-        return acc
+        if ((acc is None) and al_num_eq(seg, 0)):
+            return s
+        else:
+            return bytes_concat(reverse((cons(al_sub(s, seg, n), acc) if (seg < n) else acc)))
     else:
         c = al_at(s, i)
-        return xae_xat_sanitize_loop(s, al_wrap((i + 1)), n, (acc + ("zz" if al_num_eq(c, 122) else (al_sub(s, i, al_wrap((i + 1))) if (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57))) else ("z" + xae_xat_hex(al_div(c, 16)) + xae_xat_hex((c % 16)))))))
+        if ((not al_num_eq(c, 122)) and (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57)))):
+            return xae_xat_sanitize_chunks(s, al_wrap((i + 1)), n, seg, acc)
+        else:
+            acc1 = (cons(al_sub(s, seg, i), acc) if (i > seg) else acc)
+            esc = ("zz" if al_num_eq(c, 122) else ("z" + xae_xat_hex((c >> 4)) + xae_xat_hex((c & 15))))
+            return xae_xat_sanitize_chunks(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
+
+# Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
+def xae_xat_sanitize_loop(s: str, i: int, n: int, acc: str) -> str:
+    body = xae_xat_sanitize_chunks(s, i, n, i, None)
+    if al_num_eq(al_len(acc), 0):
+        return body
+    else:
+        return (acc + body)
 
 # Lowercases and z-encodes a trait, type or method component of a generated name.
 def xae_xat_sanitize(s: str) -> str:
     low = string_downcase(s)
-    return xae_xat_sanitize_loop(low, 0, al_len(low), "")
+    return xae_xat_sanitize_chunks(low, 0, al_len(low), 0, None)
 
 # Value of one lowercase hex digit of a `z<hh>` escape, or -1 for any other byte.
 def xae_xat_hex_val(c: int) -> int:
@@ -2752,15 +2761,19 @@ def xae_xat_hex_val(c: int) -> int:
     else:
         return -1
 
-# Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
-# `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
-def xae_xat_unsanitize_loop(s: str, i: int, n: int, acc: str):
+# Decodes one z-encoded component left to right in O(N) time using chunk accumulation; nil on malformed input.
+# local
+def xae_xat_unsanitize_chunks(s: str, i: int, n: int, seg: int, acc):
     if (i >= n):
-        return acc
+        if ((acc is None) and al_num_eq(seg, 0)):
+            return s
+        else:
+            return bytes_concat(reverse((cons(al_sub(s, seg, n), acc) if (seg < n) else acc)))
     elif (not al_num_eq(al_at(s, i), 122)):
-        return xae_xat_unsanitize_loop(s, al_wrap((i + 1)), n, (acc + al_sub(s, i, al_wrap((i + 1)))))
+        return xae_xat_unsanitize_chunks(s, al_wrap((i + 1)), n, seg, acc)
     elif ((al_wrap((i + 1)) < n) and al_num_eq(al_at(s, al_wrap((i + 1))), 122)):
-        return xae_xat_unsanitize_loop(s, al_wrap((i + 2)), n, (acc + "z"))
+        acc1 = (cons(al_sub(s, seg, i), acc) if (i > seg) else acc)
+        return xae_xat_unsanitize_chunks(s, al_wrap((i + 2)), n, al_wrap((i + 2)), cons("z", acc1))
     elif (al_wrap((i + 2)) >= n):
         return None
     else:
@@ -2769,7 +2782,19 @@ def xae_xat_unsanitize_loop(s: str, i: int, n: int, acc: str):
         if ((hi < 0) or (lo < 0)):
             return None
         else:
-            return xae_xat_unsanitize_loop(s, al_wrap((i + 3)), n, (acc + bytes_byte(al_wrap((al_wrap((hi * 16)) + lo)))))
+            acc1 = (cons(al_sub(s, seg, i), acc) if (i > seg) else acc)
+            return xae_xat_unsanitize_chunks(s, al_wrap((i + 3)), n, al_wrap((i + 3)), cons(bytes_byte(al_wrap((al_wrap((hi * 16)) + lo))), acc1))
+
+# Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
+# `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
+def xae_xat_unsanitize_loop(s: str, i: int, n: int, acc: str):
+    body = xae_xat_unsanitize_chunks(s, i, n, i, None)
+    if (body is None):
+        return None
+    elif al_num_eq(al_len(acc), 0):
+        return body
+    else:
+        return (acc + body)
 
 # Trait an impl helper `__xat_impl_<trait>_<type>_<method>` implements a method of (`mz2ford` -> `m/ord`), or nil for
 # any other name; module privacy checks a helper reference as this trait (the compiler's `xa-tr-helper-trait`).

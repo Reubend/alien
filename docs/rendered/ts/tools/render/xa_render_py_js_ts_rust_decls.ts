@@ -464,8 +464,8 @@ export function xarImplTyLabel(ty: unknown): string {
 
 /** Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`). */
 export function xarImplLabelIn(tkey: string, tname: string, ty: unknown, env: unknown, stbl: unknown, kw: unknown, lang: string): string {
-  const tmod = xarKeyMod(tkey);
-  const tbase = xarKeyBase(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = xarTraitKeyBase(tkey, stbl);
   const stem = (
     (al_equal(lang, "ts") && (!(tmod === null)) && (!(al_equal(xarEnvCurmod(env), tmod))))
       ? (() => {
@@ -1458,7 +1458,7 @@ export function xarRenderTraitForwardersLoop(mlows: unknown, tkey: string, tf: u
     return bytesConcat(reverse(acc));
   } else {
     const mlow = head(mlows);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const entries = xarImplEntriesFor(mlow, tkey, recs, lang, kw, env, emitMod, stbl, null);
     const skip = (al_bool((entries === null)) || al_bool((!(al_truthy(xarTraitOwnsMethodP(tkey, mlow, stbl))))));
     const nm = xarTraitFwdIdent(mlow, tmod, lang, kw);
@@ -1485,7 +1485,7 @@ export function xarRenderTraitForwarders(tkey: string, env: unknown, stbl: unkno
   const recs = xarTraitImplRecs(tkey, stbl);
   const impls = xarTraitImpls(tkey, stbl);
   const kw = xarEnvKw(env);
-  const tmod = xarKeyMod(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
   const cm = xarEnvCurmod(env);
   const tsWrapNs = (al_equal(lang, "ts") && (al_bool((cm === null)) && al_bool((!(tmod === null)))));
   const tsAssign = (
@@ -1621,7 +1621,7 @@ export function xarRenderImplEnv(f: unknown, env: unknown, stbl: unknown, lang: 
     const kw = xarEnvKw(env);
     const cm = xarEnvCurmod(env);
     const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const hasTrait = al_bool((!(xarTraitFormOf(tkey, stbl) === null)));
     const tname = xarTraitPascalIn(traw, env, stbl, kw, lang);
     const label = xarImplLabelIn(tkey, tname, ty, env, stbl, kw, lang);

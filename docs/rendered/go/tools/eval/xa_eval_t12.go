@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 271 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1053,26 +1053,52 @@ func xaeT12MemP(s string, mems any) bool {
 	return (pairp(mems) && (alEqual(alHead(mems), s) || alTruthy(xaeT12MemP(s, alTail(mems)))))
 }
 
-// Members of a closed union that no `case` arm key covers, in declaration order.
-func xaeT12Missing(mems any, keys any, acc any) any {
+// Seed a string membership map from `keys` for O(N) missing-member scanning.
+// local
+func xaeT12KeySet(ks any, m any) any {
+	if (!pairp(ks)) {
+		return m
+	} else {
+		return xaeT12KeySet(alTail(ks), alPut(m, alHead(ks), true))
+	}
+}
+
+// Map-backed O(N) loop collecting uncovered singleton union members in declaration order.
+// local
+func xaeT12MissingSet(mems any, kset any, acc any) any {
 	if (!pairp(mems)) {
 		return reverse(acc)
-	} else if alTruthy(xaeT12MemP(alHead(mems), keys)) {
-		return xaeT12Missing(alTail(mems), keys, acc)
+	} else if alHas(kset, alHead(mems)) {
+		return xaeT12MissingSet(alTail(mems), kset, acc)
 	} else {
-		return xaeT12Missing(alTail(mems), keys, alCons(alHead(mems), acc))
+		return xaeT12MissingSet(alTail(mems), kset, alCons(alHead(mems), acc))
+	}
+}
+
+// Members of a closed union that no `case` arm key covers, in declaration order.
+func xaeT12Missing(mems any, keys any, acc any) any {
+	return xaeT12MissingSet(mems, xaeT12KeySet(keys, map[any]any{}), acc)
+}
+
+// Collect `'member` chunks in O(N) time for singleton union formatting.
+// local
+func xaeT12MemsChunks(mems any, acc any) any {
+	if (!pairp(mems)) {
+		return reverse(acc)
+	} else {
+		return xaeT12MemsChunks(alTail(mems), alCons(alCat("'", alHead(mems)), acc))
 	}
 }
 
 // Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic.
 func xaeT12MemsName(mems any, acc string) string {
-	if (!pairp(mems)) {
+	joined := stringJoin(xaeT12MemsChunks(mems, nil), " | ")
+	if alEqual(acc, "") {
+		return joined
+	} else if alEqual(joined, "") {
 		return acc
 	} else {
-		return xaeT12MemsName(
-			alTail(mems),
-			func() any { if alEqual(acc, "") { return alCat("'", alHead(mems)) }; return alCat(acc, " | '", alHead(mems)) }(),
-		)
+		return alCat(acc, " | ", joined)
 	}
 }
 

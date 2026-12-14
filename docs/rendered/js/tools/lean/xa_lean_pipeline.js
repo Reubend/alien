@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 220 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -48,20 +48,6 @@ function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside 
 function al_map_get_or(m, k, d) { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
-}
-function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
-  if (typeof a === "bigint" && typeof b === "bigint") {
-    if (b === 0n) throw new Error("division by zero");
-    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
-  }
-  if (typeof a === "number" && typeof b === "number") return a / b;
-  throw new TypeError("Cannot mix integer and float operands");
-}
-function al_mod(a, b) { // integer floored modulo: result has the sign of b
-  if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
-  if (b === 0n) throw new Error("division by zero");
-  const m = a % b;
-  return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -2788,18 +2774,25 @@ function xalT9cHex(v) {
   return al_sub("0123456789abcdef", v, al_wrap((v + 1n)));
 }
 
-/**
- * Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
- * doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
- */
+/** Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`. */
 // local
-/** @param {string} s @param {bigint} i @param {bigint} n @param {string} acc @returns {string} */
-function xalT9cZencLoop(s, i, n, acc) {
+/** @param {string} s @param {bigint} i @param {bigint} n @param {bigint} seg @returns {string} */
+function xalT9cZencLoop(s, i, n, seg, acc) {
   if ((i >= n)) {
-    return acc;
+    if (((acc === null) && (seg === 0n))) {
+      return s;
+    } else {
+      return bytesConcat(reverse(((seg < n) ? cons(al_sub(s, seg, n), acc) : acc)));
+    }
   } else {
     const c = al_at(s, i);
-    return xalT9cZencLoop(s, al_wrap((i + 1n)), n, (acc + ((c === 122n) ? "zz" : ((((c >= 97n) && (c <= 122n)) || ((c >= 48n) && (c <= 57n))) ? al_sub(s, i, al_wrap((i + 1n))) : ("z" + xalT9cHex(al_div(c, 16n)) + xalT9cHex(al_mod(c, 16n)))))));
+    if (((!(c === 122n)) && (((c >= 97n) && (c <= 122n)) || ((c >= 48n) && (c <= 57n))))) {
+      return xalT9cZencLoop(s, al_wrap((i + 1n)), n, seg, acc);
+    } else {
+      const acc1 = ((i > seg) ? cons(al_sub(s, seg, i), acc) : acc);
+      const esc = ((c === 122n) ? "zz" : ("z" + xalT9cHex((c >> 4n)) + xalT9cHex((c & 15n))));
+      return xalT9cZencLoop(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), cons(esc, acc1));
+    }
   }
 }
 
@@ -2807,7 +2800,7 @@ function xalT9cZencLoop(s, i, n, acc) {
 // local
 /** @param {string} s @returns {string} */
 function xalT9cZenc(s) {
-  return xalT9cZencLoop(s, 0n, al_len(s), "");
+  return xalT9cZencLoop(s, 0n, al_len(s), 0n, null);
 }
 
 /**
@@ -3318,15 +3311,22 @@ function xalT9cTvset(cs, acc) {
   }
 }
 
+/** Collects z-encoded instance type suffixes in O(N) time. */
+// local
+/** @param {readonly string[]} tys @returns {readonly string[]} */
+function xalT9cInstParts(tys, acc) {
+  if ((tys === null)) {
+    return reverse(acc);
+  } else {
+    return xalT9cInstParts(tail(tys), cons(xalT9cZenc(head(tys)), cons("_", acc)));
+  }
+}
+
 /** Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`. */
 // local
 /** @param {string} fname @param {readonly string[]} tys @param {string} acc @returns {string} */
 function xalT9cInstName(fname, tys, acc) {
-  if ((tys === null)) {
-    return (al_str(fname) + "__xat" + acc);
-  } else {
-    return xalT9cInstName(fname, tail(tys), (acc + "_" + xalT9cZenc(head(tys))));
-  }
+  return bytesConcat(cons(al_str(fname), cons("__xat", cons(acc, xalT9cInstParts(tys, null)))));
 }
 
 /** Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too). */

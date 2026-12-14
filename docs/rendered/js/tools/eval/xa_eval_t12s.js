@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 120 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -87,14 +87,43 @@ function xaeT12sWrap(tag, inner) {
   }
 }
 
-/** Drops repeated member names from a singleton member list, keeping first occurrences in order. */
-function xaeT12sUniq(ms, acc) {
+/** Seed a string membership map from a list of lowercase member names for O(N) set queries. */
+// local
+function xaeT12sStrSet(xs, m) {
+  if ((!pairp(xs))) {
+    return m;
+  } else {
+    return xaeT12sStrSet(tail(xs), mapPut(m, head(xs), true));
+  }
+}
+
+/** Map-backed O(N) helper for `xae-t12s-uniq`. */
+// local
+function xaeT12sUniqSeen(ms, seen, acc) {
   if ((!pairp(ms))) {
     return reverse(acc);
-  } else if (al_truthy(xaeT12MemP(head(ms), acc))) {
-    return xaeT12sUniq(tail(ms), acc);
+  } else if (seen.has(head(ms))) {
+    return xaeT12sUniqSeen(tail(ms), seen, acc);
   } else {
-    return xaeT12sUniq(tail(ms), cons(head(ms), acc));
+    return xaeT12sUniqSeen(tail(ms), mapPut(seen, head(ms), true), cons(head(ms), acc));
+  }
+}
+
+/** Drops repeated member names from a singleton member list, keeping first occurrences in order. */
+function xaeT12sUniq(ms, acc) {
+  return xaeT12sUniqSeen(ms, xaeT12sStrSet(acc, new Map()), acc);
+}
+
+/** Map-backed O(N) subset loop for `xae-t12s-subset-p`. */
+// local
+/** @returns {boolean} */
+function xaeT12sSubsetMapP(a, bset) {
+  if ((!pairp(a))) {
+    return true;
+  } else if (bset.has(head(a))) {
+    return xaeT12sSubsetMapP(tail(a), bset);
+  } else {
+    return null;
   }
 }
 
@@ -103,10 +132,8 @@ function xaeT12sUniq(ms, acc) {
 function xaeT12sSubsetP(a, b) {
   if ((!pairp(a))) {
     return true;
-  } else if (al_truthy(xaeT12MemP(head(a), b))) {
-    return xaeT12sSubsetP(tail(a), b);
   } else {
-    return null;
+    return xaeT12sSubsetMapP(a, xaeT12sStrSet(b, new Map()));
   }
 }
 
@@ -287,13 +314,26 @@ function xaeT12sDeclSty(texpr, smap, tpset) {
   return xaeT12sEtySty(texpr, smap, tpset);
 }
 
+/** Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`. */
+// local
+function xaeT12sFmtParts(xs, acc) {
+  if ((!pairp(xs))) {
+    return reverse(acc);
+  } else {
+    return xaeT12sFmtParts(tail(xs), cons(xaeT12sFmt(head(xs)), acc));
+  }
+}
+
 /** Space-separated display of a list of type expressions. */
 /** @param {string} acc @returns {string} */
 function xaeT12sFmtList(xs, acc) {
-  if ((!pairp(xs))) {
+  const joined = stringJoin(xaeT12sFmtParts(xs, null), " ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xaeT12sFmtList(tail(xs), (al_equal(acc, "") ? xaeT12sFmt(head(xs)) : (acc + " " + xaeT12sFmt(head(xs)))));
+    return (acc + " " + joined);
   }
 }
 
@@ -365,13 +405,23 @@ function xaeT12sSymsDisp(ms) {
   }
 }
 
+/** Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`. */
+// local
+function xaeT12sSymsParts(ms, acc) {
+  if ((!pairp(ms))) {
+    return reverse(acc);
+  } else {
+    return xaeT12sSymsParts(tail(ms), cons(head(ms), cons(" '", acc)));
+  }
+}
+
 /** Appends ` 'member` for every singleton member. */
 /** @param {string} acc @returns {string} */
 function xaeT12sSymsJoin(ms, acc) {
   if ((!pairp(ms))) {
     return acc;
   } else {
-    return xaeT12sSymsJoin(tail(ms), (acc + " '" + head(ms)));
+    return (acc + bytesConcat(xaeT12sSymsParts(ms, null)));
   }
 }
 

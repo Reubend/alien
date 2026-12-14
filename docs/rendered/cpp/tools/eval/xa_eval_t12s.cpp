@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 120 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -491,9 +491,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
+}
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
+}
+template <typename C> inline std::string al_bytes_concat(const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; for (const auto& s : xs) out += al_str(s); return out;
+  } else { (void)xs; return {}; }
 }
 
 [[nodiscard]] AlVal xae_t12s_ety_app(auto et, auto hd, auto smap, auto tpset);
@@ -554,14 +566,46 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Drops repeated member names from a singleton member list, keeping first occurrences in order.
-[[nodiscard]] AlVal xae_t12s_uniq(auto ms, auto acc) {
+/// Seed a string membership map from a list of lowercase member names for O(N) set queries.
+// local
+[[nodiscard]] AlVal xae_t12s_str_set(auto xs, auto m) {
+  if (!al_is_pair(xs)) {
+    return m;
+  } else {
+    return xae_t12s_str_set(al_tail(xs), al_put(m, al_head(xs), true));
+  }
+}
+
+/// Map-backed O(N) helper for `xae-t12s-uniq`.
+// local
+[[nodiscard]] AlVal xae_t12s_uniq_seen(auto ms, auto seen, auto acc) {
   if (!al_is_pair(ms)) {
     return al_reverse(acc);
-  } else if (al_truthy(xae_t12_mem_p(al_head(ms), acc))) {
-    return xae_t12s_uniq(al_tail(ms), acc);
+  } else if (al_has(seen, al_head(ms))) {
+    return xae_t12s_uniq_seen(al_tail(ms), seen, acc);
   } else {
-    return xae_t12s_uniq(al_tail(ms), al_cons(al_head(ms), acc));
+    return xae_t12s_uniq_seen(
+      al_tail(ms),
+      al_put(seen, al_head(ms), true),
+      al_cons(al_head(ms), acc)
+    );
+  }
+}
+
+/// Drops repeated member names from a singleton member list, keeping first occurrences in order.
+[[nodiscard]] AlVal xae_t12s_uniq(auto ms, auto acc) {
+  return xae_t12s_uniq_seen(ms, xae_t12s_str_set(acc, AlMap{}), acc);
+}
+
+/// Map-backed O(N) subset loop for `xae-t12s-subset-p`.
+// local
+[[nodiscard]] bool xae_t12s_subset_map_p(auto a, auto bset) {
+  if (!al_is_pair(a)) {
+    return true;
+  } else if (al_has(bset, al_head(a))) {
+    return xae_t12s_subset_map_p(al_tail(a), bset);
+  } else {
+    return false;
   }
 }
 
@@ -569,10 +613,8 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] bool xae_t12s_subset_p(auto a, auto b) {
   if (!al_is_pair(a)) {
     return true;
-  } else if (al_truthy(xae_t12_mem_p(al_head(a), b))) {
-    return xae_t12s_subset_p(al_tail(a), b);
   } else {
-    return false;
+    return xae_t12s_subset_map_p(a, xae_t12s_str_set(b, AlMap{}));
   }
 }
 
@@ -760,15 +802,25 @@ inline std::string al_string_downcase(std::string s) {
   return xae_t12s_ety_sty(texpr, smap, tpset);
 }
 
+/// Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+// local
+[[nodiscard]] AlVal xae_t12s_fmt_parts(auto xs, auto acc) {
+  if (!al_is_pair(xs)) {
+    return al_reverse(acc);
+  } else {
+    return xae_t12s_fmt_parts(al_tail(xs), al_cons(xae_t12s_fmt(al_head(xs)), acc));
+  }
+}
+
 /// Space-separated display of a list of type expressions.
 [[nodiscard]] std::string xae_t12s_fmt_list(auto xs, std::string acc) {
-  if (!al_is_pair(xs)) {
+  const auto joined = al_string_join(xae_t12s_fmt_parts(xs, nullptr), " ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xae_t12s_fmt_list(
-      al_tail(xs),
-      (al_equal(acc, "") ? al_str(xae_t12s_fmt(al_head(xs))) : al_str(al_cat(acc, " ", xae_t12s_fmt(al_head(xs)))))
-    );
+    return al_cat(acc, " ", joined);
   }
 }
 
@@ -836,12 +888,22 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`.
+// local
+[[nodiscard]] AlVal xae_t12s_syms_parts(auto ms, auto acc) {
+  if (!al_is_pair(ms)) {
+    return al_reverse(acc);
+  } else {
+    return xae_t12s_syms_parts(al_tail(ms), al_cons(al_head(ms), al_cons(" '", acc)));
+  }
+}
+
 /// Appends ` 'member` for every singleton member.
 [[nodiscard]] std::string xae_t12s_syms_join(auto ms, std::string acc) {
   if (!al_is_pair(ms)) {
     return acc;
   } else {
-    return xae_t12s_syms_join(al_tail(ms), al_cat(acc, " '", al_head(ms)));
+    return al_cat(acc, al_bytes_concat(xae_t12s_syms_parts(ms, nullptr)));
   }
 }
 

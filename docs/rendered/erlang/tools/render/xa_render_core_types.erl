@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 213 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 218 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_num_type_uses/1, xar_np_expr/4, xar_np_def/4, xar_t11_num_pass/2, xar_num_impls_last/2, xar_t11_prepare/2, xar_t11_stbl/3, xar_t11_fresh/2, xar_t11_int_name/2, xar_t11_num_name/1, xar_t11_num_prelude/2, xar_t11_erl_num_helpers/1, xar_def_sig_parts/1, xar_bang_sym_p/1, xar_bang_sym_name/1, xar_cap_type_arg_p/1, xar_evset_eff_arg_p/3, xar_builtin_type_ctor_p/1, xar_eff_type_arg_p/3, xar_strip_eff_args_loop/4, xar_any_eff_shaped_arg_p/1, xar_strip_eff_type_args/4, xar_vec_len_lit/1, xar_vec_tail_len/1, xar_prim_vec_len/1, xar_prim_vec_head_p/1, xar_len_cmt/1, xar_prim_vec_elem/2, xar_go_prim_vec_elem/1, xar_cpp_prim_vec_elem/1, xar_erl_prim_vec_elem/1, xar_disambig_tparams/3, xar_known_prim_type_p/1, xar_all_tparams_has_p/2, xar_resolve_type_tparams/3, xar_has_zero_type_in_ctx_p/3, xar_is_type_expr_list_ctx_p/4, xar_is_type_expr_ctx_p/4, xar_is_type_expr_in_p/3, xar_is_type_expr_p/2, xar_split_typed_param/1, xar_split_typed_item/1, xar_split_let_lhs/1, xar_paren_close_idx/4, xar_paren_wrapped_p/1, xar_flatten_or_args_loop/2, xar_flatten_or_args/1, xar_ty_nil_member_p/1, xar_or_split_nil_loop/3, xar_ty_opt_p/1, xar_canon_or_nil_ty/1, xar_type_alias_target/3, xar_expand_ty_alias/4, xar_dedup_strs_loop/3, xar_dedup_strs/1, xar_strip_blk_cmts/1, xar_strip_blk_cmts_list/2, xar_render_type_list_in/6, xar_render_type_list/5, xar_ts_fn_args_loop/3, xar_render_type_in/5, xar_render_type/4, xar_tparam_strs_to_set/2, xar_ext_type_app_p/2, xar_any_eff_arg_for_evset_p/2, xar_struct_fields_ctx/4, xar_struct_fields_with/3, xar_struct_fields/2, xar_field_names_loop/2, xar_field_tys_loop/3, xar_split_contracts_loop/4, xar_cap_name_valid_p/1, xar_cap_sym_valid_p/1, xar_cap_sym_valid_ev_p/2, xar_cap_list_valid_p/1, xar_cap_list_valid_ev_p/2, xar_cap_spec_valid_p/1, xar_cap_spec_valid_ev_p/2, xar_eff_sym_valid_p/1, xar_eff_spec_valid_p/1, xar_cap_spec_pure_p/1, xar_split_defun_cap_ev/2, xar_split_defun_cap/1, xar_fmt_cap_spec_list/2, xar_fmt_cap_spec/1, xar_split_ret_refinement_tp/4, xar_split_ret_refinement_ctx/3, xar_split_ret_refinement/2, xar_split_defun_body/1, xar_split_defun_parts_ev/2, xar_split_defun_parts_ex/1, xar_split_defun_parts/1, xar_push_list_rev/2, xar_is_io_builtin_p/1, xar_prescan_expr_loop/6, xar_data_fields_have_name_p/3, xar_data_variants_have_field_p/3, xar_data_pick_dtag_loop/3, xar_data_pick_dtag/1, xar_data_self_flags/3, xar_scan_decl_cases/1, xar_doc_strip_semi/3, xar_doc_strip_cr/3, xar_doc_divider_loop/4, xar_doc_add_comment_line/4, xar_doc_blank_loop/3, xar_doc_blank_line_p/1, xar_doc_trim_head/1, xar_doc_finalize/1, xar_doc_put/3, xar_doc_skip_ws/5, xar_scan_docblocks_loop/11, xar_scan_docblocks/1, xar_pascal_base_for/2, xar_add_tparams_map/2, xar_mod_add_struct_def_names/3, xar_mod_add_data_var_defs/2, xar_mod_add_variant_field_defs/3, xar_prescan_mod_exps/3, xar_mod_put_def/3, xar_data_var_raws/2, xar_prescan_data_variants/5, xar_impl_rec_form/1, xar_impl_rec_mod/1, xar_impl_rec_al/1, xar_impl_rec_uq/1, xar_impl_rec_env/2, xar_ctx_extract_pfx_loop/5, xar_ctx_aliases/1, xar_ctx_unqual/1, xar_resolve_trait_key_raw/5, xar_resolve_trait_key_env/3, xar_resolve_trait_key_ctx/3, xar_method_trait_in/3, xar_prescan_trait_methods/5, xar_prescan_trait/4, xar_put_exp_list/2, xar_prescan_expand_trait_exps_loop/4, xar_prescan_expand_trait_exps/2, xar_prescan_impl_names/3, xar_prescan_impl_ctx/4, xar_trait_form_of/2, xar_trait_impl_recs/2, xar_trait_impls/2, xar_impl_is_last_rec_p/3, xar_impl_is_last_in_mod_p/4, xar_trait_has_impl_in_mod_p/2, xar_method_trait/2, xar_trait_owns_method_p/3, xar_trait_pascal_in/5, xar_trait_pascal/3, xar_prescan_type_hdrs_loop/4, xar_mod_ctx_empty/1, xar_mod_ctx_add_only/3, xar_mod_ctx_add_all_mod/3, xar_mod_ctx_add_only_keys/3, xar_mod_ctx_apply_import/3, xar_prescan_type_fields_loop/4, xar_prescan_param_preds/2, xar_prescan_top_loop_mod/13, xar_prescan_varfns_loop/3, xar_lambda_rest_k/1, xar_prescan_lamvars_put/3, xar_prescan_lamvars_binds/2, xar_prescan_lamvars_params/2, xar_prescan_lamvars_push/2, xar_prescan_lamvars_loop/2, xar_lamvar_call_k/2, xar_sized_vec_push/3, xar_sized_vec_child_tpset/2, xar_sized_vec_form_p/3, xar_prescan_sized_vec_loop/2, xar_prescan_top_loop/11, xar_prescan_with_cases/2, xar_prescan/1, xar_format_effects/1, xar_render_py_tvar_names/2, xar_render_banner/2]).
+-export([xar_num_type_uses/1, xar_np_expr/4, xar_np_def/4, xar_t11_num_pass/2, xar_num_impls_last/2, xar_t11_prepare/2, xar_t11_stbl/3, xar_t11_fresh/2, xar_t11_int_name/2, xar_t11_num_name/1, xar_t11_num_prelude/2, xar_t11_erl_num_helpers/1, xar_def_sig_parts/1, xar_bang_sym_p/1, xar_bang_sym_name/1, xar_cap_type_arg_p/1, xar_evset_eff_arg_p/3, xar_builtin_type_ctor_p/1, xar_eff_type_arg_p/3, xar_strip_eff_args_loop/4, xar_any_eff_shaped_arg_p/1, xar_strip_eff_type_args/4, xar_vec_len_lit/1, xar_vec_tail_len/1, xar_prim_vec_len/1, xar_prim_vec_head_p/1, xar_len_cmt/1, xar_prim_vec_elem/2, xar_go_prim_vec_elem/1, xar_cpp_prim_vec_elem/1, xar_erl_prim_vec_elem/1, xar_disambig_tparams/3, xar_known_prim_type_p/1, xar_all_tparams_has_p/2, xar_resolve_type_tparams/3, xar_has_zero_type_in_ctx_p/3, xar_is_type_expr_list_ctx_p/4, xar_is_type_expr_ctx_p/4, xar_is_type_expr_in_p/3, xar_is_type_expr_p/2, xar_split_typed_param/1, xar_split_typed_item/1, xar_split_let_lhs/1, xar_paren_close_idx/4, xar_paren_wrapped_p/1, xar_flatten_or_args_loop/2, xar_flatten_or_args/1, xar_ty_nil_member_p/1, xar_or_split_nil_loop/3, xar_ty_opt_p/1, xar_canon_or_nil_ty/1, xar_type_alias_target/3, xar_expand_ty_alias/4, xar_dedup_strs_loop/3, xar_dedup_strs/1, xar_strip_blk_cmts/1, xar_strip_blk_cmts_list/2, xar_render_type_list_in/6, xar_render_type_list/5, xar_ts_fn_args_loop/3, xar_render_type_in/5, xar_render_type/4, xar_tparam_strs_to_set/2, xar_ext_type_app_p/2, xar_any_eff_arg_for_evset_p/2, xar_struct_fields_ctx/4, xar_struct_fields_with/3, xar_struct_fields/2, xar_field_names_loop/2, xar_field_tys_loop/3, xar_split_contracts_loop/4, xar_cap_name_valid_p/1, xar_cap_sym_valid_p/1, xar_cap_sym_valid_ev_p/2, xar_cap_list_valid_p/1, xar_cap_list_valid_ev_p/2, xar_cap_spec_valid_p/1, xar_cap_spec_valid_ev_p/2, xar_eff_sym_valid_p/1, xar_eff_spec_valid_p/1, xar_cap_spec_pure_p/1, xar_split_defun_cap_ev/2, xar_split_defun_cap/1, xar_fmt_cap_spec_list/2, xar_fmt_cap_spec/1, xar_split_ret_refinement_tp/4, xar_split_ret_refinement_ctx/3, xar_split_ret_refinement/2, xar_split_defun_body/1, xar_split_defun_parts_ev/2, xar_split_defun_parts_ex/1, xar_split_defun_parts/1, xar_push_list_rev/2, xar_is_io_builtin_p/1, xar_prescan_expr_loop/6, xar_data_fields_have_name_p/3, xar_data_variants_have_field_p/3, xar_data_pick_dtag_loop/3, xar_data_pick_dtag/1, xar_data_self_flags/3, xar_scan_decl_cases/1, xar_doc_strip_semi/3, xar_doc_strip_cr/3, xar_doc_divider_loop/4, xar_doc_add_comment_line/4, xar_doc_blank_loop/3, xar_doc_blank_line_p/1, xar_doc_trim_head/1, xar_doc_finalize/1, xar_doc_put/3, xar_doc_skip_ws/5, xar_scan_docblocks_loop/11, xar_scan_docblocks/1, xar_pascal_base_for/2, xar_add_tparams_map/2, xar_mod_add_struct_def_names/3, xar_mod_add_data_var_defs/2, xar_mod_add_variant_field_defs/3, xar_prescan_mod_exps/3, xar_mod_put_def/3, xar_data_var_raws/2, xar_prescan_data_variants/5, xar_impl_rec_form/1, xar_impl_rec_mod/1, xar_impl_rec_al/1, xar_impl_rec_uq/1, xar_impl_rec_env/2, xar_ctx_extract_pfx_loop/5, xar_ctx_aliases/1, xar_ctx_unqual/1, xar_resolve_trait_key_raw/5, xar_resolve_trait_key_env/3, xar_resolve_trait_key_ctx/3, xar_method_trait_in/3, xar_prescan_trait_methods/5, xar_prescan_trait/4, xar_put_exp_list/2, xar_prescan_expand_trait_exps_loop/4, xar_prescan_expand_trait_exps/2, xar_prescan_impl_names/3, xar_prescan_impl_ctx/4, xar_trait_form_of/2, xar_trait_impl_recs/2, xar_trait_impls/2, xar_impl_is_last_rec_p/3, xar_impl_is_last_in_mod_p/4, xar_trait_has_impl_in_mod_p/2, xar_method_trait/2, xar_trait_key_mod/2, xar_trait_key_base/2, xar_trait_owns_method_p/3, xar_trait_pascal_in/5, xar_trait_pascal/3, xar_prescan_type_hdrs_loop/4, xar_mod_ctx_empty/1, xar_mod_ctx_add_only/3, xar_mod_ctx_add_all_mod/3, xar_mod_ctx_add_only_keys/3, xar_mod_ctx_apply_import/3, xar_prescan_type_fields_loop/4, xar_prescan_param_preds/2, xar_prescan_top_loop_mod/13, xar_prescan_varfns_loop/3, xar_lambda_rest_k/1, xar_prescan_lamvars_put/3, xar_prescan_lamvars_binds/2, xar_prescan_lamvars_params/2, xar_prescan_lamvars_push/2, xar_prescan_lamvars_loop/2, xar_lamvar_call_k/2, xar_sized_vec_push/3, xar_sized_vec_child_tpset/2, xar_sized_vec_form_p/3, xar_prescan_sized_vec_loop/2, xar_prescan_top_loop/11, xar_prescan_with_cases/2, xar_prescan/1, xar_format_effects/1, xar_render_py_tvar_names/2, xar_render_banner/2]).
 
 %% Walk every form for an `int`, `num` or `number` symbol outside call-head and quoted positions,
 %% returning `(values uses-int uses-num)` straight from the AST (comments and strings never count).
@@ -1630,19 +1630,87 @@ xar_dedup_strs_loop(Xs, Seen, Acc) ->
 xar_dedup_strs(Xs) ->
     xar_dedup_strs_loop(Xs, #{}, nil).
 
-%% Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
-%% an enclosing union comment (block comments nest in neither Go nor C++).
-xar_strip_blk_cmts(S) ->
-    I = string_find(S, "/*", 0),
+%% Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping.
+% local
+% -spec xar_strip_ws_fwd(string(), integer(), integer()) -> integer().
+xar_strip_ws_fwd(S, I, End) ->
+    case ((I < End) andalso
+        al_truthy(begin
+            C = al_at(S, I),
+            ((C =:= 32) orelse (C =:= 9) orelse (C =:= 10) orelse (C =:= 13))
+        end)) of
+        true -> xar_strip_ws_fwd(S, al_wrap((I + 1)), End);
+        false -> I
+    end.
+
+%% Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping.
+% local
+% -spec xar_strip_ws_bwd(string(), integer(), integer()) -> integer().
+xar_strip_ws_bwd(S, Lo, End) ->
+    case ((End > Lo) andalso
+        al_truthy(begin
+            C = al_at(S, al_wrap((End - 1))),
+            ((C =:= 32) orelse (C =:= 9) orelse (C =:= 10) orelse (C =:= 13))
+        end)) of
+        true -> xar_strip_ws_bwd(S, Lo, al_wrap((End - 1)));
+        false -> End
+    end.
+
+%% Single-pass O(N) scanner stripping every closed `/* ... */` span while matching iterative prefix trimming.
+% local
+% -spec xar_strip_blk_cmts_loop(string(), integer(), integer(), boolean(), any()) -> string().
+xar_strip_blk_cmts_loop(S, Pos, N, HaveText, Acc) ->
+    I = string_find(S, "/*", Pos),
     case (I < 0) of
-        true -> S;
+        true ->
+            case ((Acc =:= nil orelse Acc =:= []) andalso (Pos =:= 0)) of
+                true -> S;
+                false ->
+                    bytes_concat(
+                        lists:reverse(case (Pos < N) of
+                            true -> al_cons(al_sub(S, Pos, N), Acc);
+                            false -> Acc
+                        end)
+                    )
+            end;
         false ->
             E = string_find(S, "*/", al_wrap((I + 2))),
             case (E < 0) of
-                true -> S;
-                false -> xar_strip_blk_cmts((xar_trim(al_sub(S, 0, I)) ++ al_sub(S, al_wrap((E + 2)), al_len(S))))
+                true ->
+                    case ((Acc =:= nil orelse Acc =:= []) andalso (Pos =:= 0)) of
+                        true -> S;
+                        false ->
+                            bytes_concat(
+                                lists:reverse(case (Pos < N) of
+                                    true -> al_cons(al_sub(S, Pos, N), Acc);
+                                    false -> Acc
+                                end)
+                            )
+                    end;
+                false ->
+                    Lo = case al_truthy(HaveText) of
+                        true -> Pos;
+                        false -> xar_strip_ws_fwd(S, Pos, I)
+                    end,
+                    Hi = xar_strip_ws_bwd(S, Lo, I),
+                    Acc1 = case (Lo < Hi) of
+                        true -> al_cons(al_sub(S, Lo, Hi), Acc);
+                        false -> Acc
+                    end,
+                    xar_strip_blk_cmts_loop(
+                        S,
+                        al_wrap((E + 2)),
+                        N,
+                        case HaveText of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (Lo < Hi) end,
+                        Acc1
+                    )
             end
     end.
+
+%% Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
+%% an enclosing union comment (block comments nest in neither Go nor C++).
+xar_strip_blk_cmts(S) ->
+    xar_strip_blk_cmts_loop(S, 0, al_len(S), nil, nil).
 
 %% Strip embedded block comments from every rendered union alternative in order.
 xar_strip_blk_cmts_list(Xs, Acc) ->
@@ -3515,36 +3583,54 @@ xar_ctx_unqual(ModCtx) ->
         false -> xar_ctx_extract_pfx_loop(maps:keys(ModCtx), ModCtx, "__uq_", 5, #{})
     end.
 
-%% Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`).
+%% Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key.
 % -spec xar_resolve_trait_key_raw(string(), any(), any(), any(), any()) -> string().
 xar_resolve_trait_key_raw(Traw, Curmod, Aliases, Unqual, Stbl) ->
-    N = al_len(Traw),
-    Sl = xar_last_slash_loop(Traw, 0, N, -1),
-    case ((Sl > 0) andalso (al_wrap((Sl + 1)) < N)) of
-        true ->
-            Pfx = string:lowercase(al_sub(Traw, 0, Sl)),
-            Mem = string:lowercase(al_sub(Traw, al_wrap((Sl + 1)), N)),
-            Tm = case (Aliases =:= nil orelse Aliases =:= []) of
-                true -> Pfx;
-                false -> al_map_get_or(Aliases, Pfx, Pfx)
-            end,
-            (Tm ++ "/" ++ Mem);
-        false ->
-            Low = string:lowercase(Traw),
-            UqM = case (Unqual =:= nil orelse Unqual =:= []) of
-                true -> nil;
-                false -> maps:get(Low, Unqual, nil)
-            end,
-            case ((not (Curmod =:= nil orelse Curmod =:= [])) andalso
-                (not (Stbl =:= nil orelse Stbl =:= [])) andalso
-                maps:is_key(("__trait_" ++ Curmod ++ "/" ++ Low), Stbl)) of
-                true -> (Curmod ++ "/" ++ Low);
-                false -> case ((not (UqM =:= nil orelse UqM =:= [])) andalso
+    Low = string:lowercase(Traw),
+    UqM = case (Unqual =:= nil orelse Unqual =:= []) of
+        true -> nil;
+        false -> maps:get(Low, Unqual, nil)
+    end,
+    case ((not (Curmod =:= nil orelse Curmod =:= [])) andalso
+        (not (Stbl =:= nil orelse Stbl =:= [])) andalso
+        maps:is_key(("__trait_" ++ Curmod ++ "/" ++ Low), Stbl)) of
+        true -> (Curmod ++ "/" ++ Low);
+        false -> case ((not (UqM =:= nil orelse UqM =:= [])) andalso
+            (not (Stbl =:= nil orelse Stbl =:= [])) andalso
+            maps:is_key(("__trait_" ++ UqM ++ "/" ++ Low), Stbl)) of
+            true -> (UqM ++ "/" ++ Low);
+            false -> case ((not (Stbl =:= nil orelse Stbl =:= [])) andalso maps:is_key(("__trait_" ++ Low), Stbl)) of
+                true -> Low;
+                false -> N = al_len(Traw),
+                Fsl = bytes_find_byte(Traw, 0, 47),
+                Sl = xar_last_slash_loop(Traw, 0, N, -1),
+                case ((Fsl > 0) andalso
+                    (al_wrap((Fsl + 1)) < N) andalso
                     (not (Stbl =:= nil orelse Stbl =:= [])) andalso
-                    maps:is_key(("__trait_" ++ UqM ++ "/" ++ Low), Stbl)) of
-                    true -> (UqM ++ "/" ++ Low);
-                    false -> case ((not (Stbl =:= nil orelse Stbl =:= [])) andalso maps:is_key(("__trait_" ++ Low), Stbl)) of
-                        true -> Low;
+                    al_truthy(begin
+                        Pfx0 = string:lowercase(al_sub(Traw, 0, Fsl)),
+                        Mem0 = string:lowercase(al_sub(Traw, al_wrap((Fsl + 1)), N)),
+                        Tm0 = case (Aliases =:= nil orelse Aliases =:= []) of
+                            true -> Pfx0;
+                            false -> al_map_get_or(Aliases, Pfx0, Pfx0)
+                        end,
+                        maps:is_key(("__trait_" ++ Tm0 ++ "/" ++ Mem0), Stbl)
+                    end)) of
+                    true -> Pfx0_1 = string:lowercase(al_sub(Traw, 0, Fsl)),
+                    Mem0_1 = string:lowercase(al_sub(Traw, al_wrap((Fsl + 1)), N)),
+                    Tm0_1 = case (Aliases =:= nil orelse Aliases =:= []) of
+                        true -> Pfx0_1;
+                        false -> al_map_get_or(Aliases, Pfx0_1, Pfx0_1)
+                    end,
+                    (Tm0_1 ++ "/" ++ Mem0_1);
+                    false -> case ((Sl > 0) andalso (al_wrap((Sl + 1)) < N)) of
+                        true -> Pfx = string:lowercase(al_sub(Traw, 0, Sl)),
+                        Mem = string:lowercase(al_sub(Traw, al_wrap((Sl + 1)), N)),
+                        Tm = case (Aliases =:= nil orelse Aliases =:= []) of
+                            true -> Pfx;
+                            false -> al_map_get_or(Aliases, Pfx, Pfx)
+                        end,
+                        (Tm ++ "/" ++ Mem);
                         false -> case ((not (UqM =:= nil orelse UqM =:= [])) andalso
                             (not (Stbl =:= nil orelse Stbl =:= [])) andalso
                             al_truthy(xar_inline_mod_p(UqM, Stbl))) of
@@ -3554,6 +3640,7 @@ xar_resolve_trait_key_raw(Traw, Curmod, Aliases, Unqual, Stbl) ->
                     end
                 end
             end
+        end
     end.
 
 %% Resolve a surface trait name in a rendering scope `env` to its canonical trait key.
@@ -3577,28 +3664,40 @@ xar_resolve_trait_key_ctx(Traw, ModCtx, Stbl) ->
     case (ModCtx =:= nil orelse ModCtx =:= []) of
         true -> xar_resolve_trait_key_raw(Traw, nil, nil, nil, Stbl);
         false ->
-            N = al_len(Traw),
-            Sl = xar_last_slash_loop(Traw, 0, N, -1),
-            case ((Sl > 0) andalso (al_wrap((Sl + 1)) < N)) of
-                true ->
-                    Pfx = string:lowercase(al_sub(Traw, 0, Sl)),
-                    Mem = string:lowercase(al_sub(Traw, al_wrap((Sl + 1)), N)),
-                    Tm = al_map_get_or(ModCtx, ("__al_" ++ Pfx), Pfx),
-                    (Tm ++ "/" ++ Mem);
-                false ->
-                    Low = string:lowercase(Traw),
-                    Cm = maps:get("__curmod", ModCtx, nil),
-                    UqM = maps:get(("__uq_" ++ Low), ModCtx, nil),
-                    case ((not (Cm =:= nil orelse Cm =:= [])) andalso
-                        (not (Stbl =:= nil orelse Stbl =:= [])) andalso
-                        maps:is_key(("__trait_" ++ Cm ++ "/" ++ Low), Stbl)) of
-                        true -> (Cm ++ "/" ++ Low);
-                        false -> case ((not (UqM =:= nil orelse UqM =:= [])) andalso
+            Low = string:lowercase(Traw),
+            Cm = maps:get("__curmod", ModCtx, nil),
+            UqM = maps:get(("__uq_" ++ Low), ModCtx, nil),
+            case ((not (Cm =:= nil orelse Cm =:= [])) andalso
+                (not (Stbl =:= nil orelse Stbl =:= [])) andalso
+                maps:is_key(("__trait_" ++ Cm ++ "/" ++ Low), Stbl)) of
+                true -> (Cm ++ "/" ++ Low);
+                false -> case ((not (UqM =:= nil orelse UqM =:= [])) andalso
+                    (not (Stbl =:= nil orelse Stbl =:= [])) andalso
+                    maps:is_key(("__trait_" ++ UqM ++ "/" ++ Low), Stbl)) of
+                    true -> (UqM ++ "/" ++ Low);
+                    false -> case ((not (Stbl =:= nil orelse Stbl =:= [])) andalso maps:is_key(("__trait_" ++ Low), Stbl)) of
+                        true -> Low;
+                        false -> N = al_len(Traw),
+                        Fsl = bytes_find_byte(Traw, 0, 47),
+                        Sl = xar_last_slash_loop(Traw, 0, N, -1),
+                        case ((Fsl > 0) andalso
+                            (al_wrap((Fsl + 1)) < N) andalso
                             (not (Stbl =:= nil orelse Stbl =:= [])) andalso
-                            maps:is_key(("__trait_" ++ UqM ++ "/" ++ Low), Stbl)) of
-                            true -> (UqM ++ "/" ++ Low);
-                            false -> case ((not (Stbl =:= nil orelse Stbl =:= [])) andalso maps:is_key(("__trait_" ++ Low), Stbl)) of
-                                true -> Low;
+                            al_truthy(begin
+                                Pfx0 = string:lowercase(al_sub(Traw, 0, Fsl)),
+                                Mem0 = string:lowercase(al_sub(Traw, al_wrap((Fsl + 1)), N)),
+                                Tm0 = al_map_get_or(ModCtx, ("__al_" ++ Pfx0), Pfx0),
+                                maps:is_key(("__trait_" ++ Tm0 ++ "/" ++ Mem0), Stbl)
+                            end)) of
+                            true -> Pfx0_1 = string:lowercase(al_sub(Traw, 0, Fsl)),
+                            Mem0_1 = string:lowercase(al_sub(Traw, al_wrap((Fsl + 1)), N)),
+                            Tm0_1 = al_map_get_or(ModCtx, ("__al_" ++ Pfx0_1), Pfx0_1),
+                            (Tm0_1 ++ "/" ++ Mem0_1);
+                            false -> case ((Sl > 0) andalso (al_wrap((Sl + 1)) < N)) of
+                                true -> Pfx = string:lowercase(al_sub(Traw, 0, Sl)),
+                                Mem = string:lowercase(al_sub(Traw, al_wrap((Sl + 1)), N)),
+                                Tm = al_map_get_or(ModCtx, ("__al_" ++ Pfx), Pfx),
+                                (Tm ++ "/" ++ Mem);
                                 false -> case ((not (UqM =:= nil orelse UqM =:= [])) andalso
                                     (not (Stbl =:= nil orelse Stbl =:= [])) andalso
                                     al_truthy(xar_inline_mod_p(UqM, Stbl))) of
@@ -3608,62 +3707,88 @@ xar_resolve_trait_key_ctx(Traw, ModCtx, Stbl) ->
                             end
                         end
                     end
+                end
             end
     end.
 
-%% Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`.
+%% Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`.
 % -spec xar_method_trait_in(string(), any(), any()) -> any().
 xar_method_trait_in(Raw, Env, Stbl) ->
     case (Stbl =:= nil orelse Stbl =:= []) of
         true -> {values, nil, string:lowercase(Raw)};
         false ->
-            N = al_len(Raw),
-            Sl = case ((Raw =:= "/") orelse (Raw =:= "fx/") orelse (Raw =:= "f64/")) of
-                true -> -1;
-                false -> xar_last_slash_loop(Raw, 0, N, -1)
+            Low = string:lowercase(Raw),
+            Cm = case (Env =:= nil orelse Env =:= []) of
+                true -> nil;
+                false -> xar_env_curmod(Env)
             end,
-            case ((Sl > 0) andalso (al_wrap((Sl + 1)) < N)) of
-                true ->
-                    Pfx = string:lowercase(al_sub(Raw, 0, Sl)),
-                    Mem = string:lowercase(al_sub(Raw, al_wrap((Sl + 1)), N)),
-                    Al = case (Env =:= nil orelse Env =:= []) of
-                        true -> nil;
-                        false -> xar_env_aliases(Env)
-                    end,
-                    Tm = case (Al =:= nil orelse Al =:= []) of
-                        true -> Pfx;
-                        false -> al_map_get_or(Al, Pfx, Pfx)
-                    end,
-                    {values, maps:get(("__trait_of_" ++ Tm ++ "/" ++ Mem), Stbl, nil), Mem};
-                false ->
-                    Low = string:lowercase(Raw),
-                    Cm = case (Env =:= nil orelse Env =:= []) of
-                        true -> nil;
-                        false -> xar_env_curmod(Env)
-                    end,
-                    Uq = case (Env =:= nil orelse Env =:= []) of
-                        true -> nil;
-                        false -> xar_env_unqual(Env)
-                    end,
-                    Tm_1 = case (Uq =:= nil orelse Uq =:= []) of
-                        true -> nil;
-                        false -> maps:get(Low, Uq, nil)
-                    end,
-                    HitCm = case (Cm =:= nil orelse Cm =:= []) of
-                        true -> nil;
-                        false -> maps:get(("__trait_of_" ++ Cm ++ "/" ++ Low), Stbl, nil)
-                    end,
-                    HitUq = case (Tm_1 =:= nil orelse Tm_1 =:= []) of
-                        true -> nil;
-                        false -> maps:get(("__trait_of_" ++ Tm_1 ++ "/" ++ Low), Stbl, nil)
-                    end,
-                    case (not (HitCm =:= nil orelse HitCm =:= [])) of
-                        true -> {values, HitCm, Low};
-                        false -> case (not (HitUq =:= nil orelse HitUq =:= [])) of
-                            true -> {values, HitUq, Low};
-                            false -> {values, maps:get(("__trait_of_" ++ Low), Stbl, nil), Low}
+            Uq = case (Env =:= nil orelse Env =:= []) of
+                true -> nil;
+                false -> xar_env_unqual(Env)
+            end,
+            TmUq = case (Uq =:= nil orelse Uq =:= []) of
+                true -> nil;
+                false -> maps:get(Low, Uq, nil)
+            end,
+            HitCm = case (Cm =:= nil orelse Cm =:= []) of
+                true -> nil;
+                false -> maps:get(("__trait_of_" ++ Cm ++ "/" ++ Low), Stbl, nil)
+            end,
+            HitUq = case (TmUq =:= nil orelse TmUq =:= []) of
+                true -> nil;
+                false -> maps:get(("__trait_of_" ++ TmUq ++ "/" ++ Low), Stbl, nil)
+            end,
+            HitTop = maps:get(("__trait_of_" ++ Low), Stbl, nil),
+            case (not (HitCm =:= nil orelse HitCm =:= [])) of
+                true -> {values, HitCm, Low};
+                false -> case (not (HitUq =:= nil orelse HitUq =:= [])) of
+                    true -> {values, HitUq, Low};
+                    false -> case (not (HitTop =:= nil orelse HitTop =:= [])) of
+                        true -> {values, HitTop, Low};
+                        false -> N = al_len(Raw),
+                        Fsl = case ((Raw =:= "/") orelse (Raw =:= "fx/") orelse (Raw =:= "f64/")) of
+                            true -> -1;
+                            false -> bytes_find_byte(Raw, 0, 47)
+                        end,
+                        Sl = case ((Raw =:= "/") orelse (Raw =:= "fx/") orelse (Raw =:= "f64/")) of
+                            true -> -1;
+                            false -> xar_last_slash_loop(Raw, 0, N, -1)
+                        end,
+                        Al = case (Env =:= nil orelse Env =:= []) of
+                            true -> nil;
+                            false -> xar_env_aliases(Env)
+                        end,
+                        case ((Fsl > 0) andalso
+                            (al_wrap((Fsl + 1)) < N) andalso
+                            al_truthy(begin
+                                Pfx0 = string:lowercase(al_sub(Raw, 0, Fsl)),
+                                Mem0 = string:lowercase(al_sub(Raw, al_wrap((Fsl + 1)), N)),
+                                Tm0 = case (Al =:= nil orelse Al =:= []) of
+                                    true -> Pfx0;
+                                    false -> al_map_get_or(Al, Pfx0, Pfx0)
+                                end,
+                                (not al_null(maps:get(("__trait_of_" ++ Tm0 ++ "/" ++ Mem0), Stbl, nil)))
+                            end)) of
+                            true -> Pfx0_1 = string:lowercase(al_sub(Raw, 0, Fsl)),
+                            Mem0_1 = string:lowercase(al_sub(Raw, al_wrap((Fsl + 1)), N)),
+                            Tm0_1 = case (Al =:= nil orelse Al =:= []) of
+                                true -> Pfx0_1;
+                                false -> al_map_get_or(Al, Pfx0_1, Pfx0_1)
+                            end,
+                            {values, maps:get(("__trait_of_" ++ Tm0_1 ++ "/" ++ Mem0_1), Stbl, nil), Mem0_1};
+                            false -> case ((Sl > 0) andalso (al_wrap((Sl + 1)) < N)) of
+                                true -> Pfx = string:lowercase(al_sub(Raw, 0, Sl)),
+                                Mem = string:lowercase(al_sub(Raw, al_wrap((Sl + 1)), N)),
+                                Tm = case (Al =:= nil orelse Al =:= []) of
+                                    true -> Pfx;
+                                    false -> al_map_get_or(Al, Pfx, Pfx)
+                                end,
+                                {values, maps:get(("__trait_of_" ++ Tm ++ "/" ++ Mem), Stbl, nil), Mem};
+                                false -> {values, nil, Low}
+                            end
                         end
                     end
+                end
             end
     end.
 
@@ -3696,7 +3821,10 @@ xar_prescan_trait(F, Stbl, Cases, ModPfx) ->
         true -> Tlow;
         false -> (ModPfx ++ "/" ++ Tlow)
     end,
-    S0 = al_put(al_put(al_put(al_put(xar_mod_put_def(Stbl, ModPfx, Tlow), ("__trait_" ++ Tkey), F), ("__trait_pascal_" ++ Tkey), xar_pascal_base_for(Traw, Cases)), "__has_traits", true), "__has_trait_decl", true),
+    S0 = al_put(al_put(al_put(al_put(al_put(al_put(xar_mod_put_def(Stbl, ModPfx, Tlow), ("__trait_" ++ Tkey), F), ("__trait_pascal_" ++ Tkey), xar_pascal_base_for(Traw, Cases)), ("__trait_mod_" ++ Tkey), case (ModPfx =:= nil orelse ModPfx =:= []) of
+    true -> "";
+    false -> ModPfx
+end), ("__trait_base_" ++ Tkey), Tlow), "__has_traits", true), "__has_trait_decl", true),
     Syn = xar_trait_synth_names(F),
     S1 = case (Syn =:= nil orelse Syn =:= []) of
         true -> S0;
@@ -3848,12 +3976,33 @@ xar_method_trait(Mkey, Stbl) ->
         false -> maps:get(("__trait_of_" ++ Mkey), Stbl, nil)
     end.
 
+%% Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`).
+% -spec xar_trait_key_mod(string(), any()) -> any().
+xar_trait_key_mod(Tkey, Stbl) ->
+    case ((not (Stbl =:= nil orelse Stbl =:= [])) andalso maps:is_key(("__trait_mod_" ++ Tkey), Stbl)) of
+        true ->
+            M = maps:get(("__trait_mod_" ++ Tkey), Stbl, nil),
+            case (M =:= "") of
+                true -> nil;
+                false -> M
+            end;
+        false -> xar_key_mod(Tkey)
+    end.
+
+%% Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name.
+% -spec xar_trait_key_base(string(), any()) -> string().
+xar_trait_key_base(Tkey, Stbl) ->
+    case ((not (Stbl =:= nil orelse Stbl =:= [])) andalso maps:is_key(("__trait_base_" ++ Tkey), Stbl)) of
+        true -> maps:get(("__trait_base_" ++ Tkey), Stbl, nil);
+        false -> xar_key_base(Tkey)
+    end.
+
 %% True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
 %% that module must not define `mlow` as an ordinary function, and no earlier trait in that module
 %% may declare the same method.
 % -spec xar_trait_owns_method_p(string(), string(), any()) -> boolean().
 xar_trait_owns_method_p(Tkey, Mlow, Stbl) ->
-    Tmod = xar_key_mod(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
     Mkey = case (Tmod =:= nil orelse Tmod =:= []) of
         true -> Mlow;
         false -> (Tmod ++ "/" ++ Mlow)
@@ -3872,8 +4021,8 @@ xar_trait_owns_method_p(Tkey, Mlow, Stbl) ->
 % -spec xar_trait_pascal_in(string(), any(), any(), any(), string()) -> string().
 xar_trait_pascal_in(Traw, Env, Stbl, Kw, Lang) ->
     Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-    Tmod = xar_key_mod(Tkey),
-    Tbase = xar_key_base(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
+    Tbase = xar_trait_key_base(Tkey, Stbl),
     Hit = case (Stbl =:= nil orelse Stbl =:= []) of
         true -> nil;
         false -> maps:get(("__trait_pascal_" ++ Tkey), Stbl, nil)

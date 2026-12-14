@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 122 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1979,29 +1979,39 @@ export function xaoExplainNodes(u: unknown, v: unknown, adj: unknown, rawtbl: un
   }
 }
 
-/** Locate a later proof step returning to an already-seen expression so redundant cycles can be cut. */
-export function xaoFindLoopTail(target: unknown, steps: unknown): unknown {
+/** Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning. */
+// local
+function xaoIndexStepTails(steps: unknown, idx: bigint, acc: unknown): unknown {
   if ((steps === null)) {
-    return null;
-  } else if (al_equal(nth(1n, head(steps)), target)) {
-    return cons(true, tail(steps));
+    return acc;
   } else {
-    return xaoFindLoopTail(target, tail(steps));
+    const st = head(steps);
+    return xaoIndexStepTails(tail(steps), al_wrap((idx + 1n)), mapPut(acc, nth(1n, st), cons(idx, tail(steps))));
   }
 }
 
-/** Excise redundant rewrite loops from a generated proof step chain. */
-export function xaoPruneSteps(steps: unknown, acc: unknown): unknown {
+/** Single-pass O(K) loop excision jumping directly past the last step that returns to `src`. */
+// local
+function xaoPruneStepsIndexed(steps: unknown, idx: bigint, lastTail: unknown, acc: unknown): unknown {
   if ((steps === null)) {
     return reverse(acc);
   } else {
     const st = head(steps);
-    const loop = xaoFindLoopTail(nth(0n, st), steps);
-    if ((!(loop === null))) {
-      return xaoPruneSteps(tail(loop), acc);
+    const hit = al_map_get_or(lastTail, nth(0n, st), null);
+    if (((!(hit === null)) && (head(hit) >= idx))) {
+      return xaoPruneStepsIndexed(tail(hit), al_wrap((head(hit) + 1n)), lastTail, acc);
     } else {
-      return xaoPruneSteps(tail(steps), cons(st, acc));
+      return xaoPruneStepsIndexed(tail(steps), al_wrap((idx + 1n)), lastTail, cons(st, acc));
     }
+  }
+}
+
+/** Excise redundant rewrite loops from a generated proof step chain in O(K) time. */
+export function xaoPruneSteps(steps: unknown, acc: unknown): unknown {
+  if ((steps === null)) {
+    return reverse(acc);
+  } else {
+    return xaoPruneStepsIndexed(steps, 0n, xaoIndexStepTails(steps, 0n, new Map()), acc);
   }
 }
 

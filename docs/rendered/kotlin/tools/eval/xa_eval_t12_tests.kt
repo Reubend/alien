@@ -1760,6 +1760,13 @@ fun xaeTestT12T21pc(): Any? {
             "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
             "Forbidden internal compiler op in user code: __xa_contract_fail",
             xaeMakeEnv()
-        )) != null)
+        )) != null &&
+        xaeT12MemsName(listOf("a", "b", "c"), "") == "'a | 'b | 'c" &&
+        xaeT12sUniq(listOf("a", "b", "a", "c", "b"), null) == listOf("a", "b", "c") &&
+        (xaeT12sSubsetP(listOf("a", "c"), listOf("c", "b", "a"))) != null &&
+        !((xaeT12sSubsetP(listOf("a", "d"), listOf("c", "b", "a"))) != null) &&
+        xaeT12Missing(listOf("a", "b", "c"), listOf("b"), null) == listOf("a", "c") &&
+        xaePtDedup(listOf("str", 1L, "str", "bool", 1L), null) == listOf("str", 1L, "bool") &&
+        xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0L, xaeXatSanitize("m/foo-bar_z").size, "") == "m/foo-bar_z")
 }
 

@@ -2571,7 +2571,7 @@ def xar_t15_erl_render_trait(f, env, stbl, doc, annotate) -> str:
     kw = xar_erl_env_kw(env)
     cm = xar_erl_env_curmod(env)
     tkey = xar_resolve_trait_key_raw(traw, cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl)
-    tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_key_base(tkey))
+    tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_trait_key_base(tkey, stbl))
     tname = (
         (xar_erl_mod_atom(cm, kw) + "__" + tbase)
         if ((not (cm is None)) and (not al_truthy(xar_erl_is_single_mod_p(cm, stbl))))
@@ -2633,8 +2633,8 @@ def xar_t15_erl_render_impl(f, env, stbl, doc, annotate) -> str:
     trait = xar_t15_impl_trait(f)
     patterns = xar_t15_impl_types(f)
     tkey = xar_resolve_trait_key_raw(str(trait), cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl)
-    tmod = xar_key_mod(tkey)
-    tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_key_base(tkey))
+    tmod = xar_trait_key_mod(tkey, stbl)
+    tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_trait_key_base(tkey, stbl))
     tname = (
         (xar_erl_mod_atom(tmod, kw) + "__" + tbase)
         if ((not (tmod is None)) and (not al_truthy(xar_erl_is_single_mod_p(tmod, stbl))))
@@ -2882,10 +2882,13 @@ def xar_t15_cpp_impl_parts(f, env, stbl):
     trait = xar_t15_impl_trait(f)
     patterns = xar_t15_impl_types(f)
     tkey = xar_resolve_trait_key_env(str(trait), env, stbl)
-    tmod = xar_key_mod(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
     ns_wrap = (xar_cpp_fmt_mod_path(tmod, kw) if ((cm is None) and (not (tmod is None))) else None)
     tname = (
-        xar_pascal_ident(al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_key_base(tkey)), kw)
+        xar_pascal_ident(
+            al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_trait_key_base(tkey, stbl)),
+            kw
+        )
         if (not (ns_wrap is None))
         else xar_cpp_trait_name_in(str(trait), env, stbl, kw)
     )
@@ -3994,8 +3997,8 @@ def xar_t15_pjtr_pat_label(ty) -> str:
 # module scoping and PascalCase trait spelling across Python, JS, and TypeScript.
 def xar_t15_pjtr_witness_name(traw: str, patterns, env, stbl, kw, lang: str) -> str:
     tkey = xar_resolve_trait_key_env(traw, env, stbl)
-    tmod = xar_key_mod(tkey)
-    tbase = xar_key_base(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
+    tbase = xar_trait_key_base(tkey, stbl)
     tname = xar_trait_pascal_in(traw, env, stbl, kw, lang)
     stem = (
         (

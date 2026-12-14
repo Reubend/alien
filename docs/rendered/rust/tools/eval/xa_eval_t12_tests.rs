@@ -2490,12 +2490,42 @@ pub fn xae_test_t12_t21pc() -> Val {
                                                                                 "Forbidden internal compiler op in user code: __xae_b_eq",
                                                                                 xae_make_env()
                                                                             ))) {
-                                                                            xae_assert_err_msg(
-                                                                                "t21-forbid-op-in-type-veclit",
-                                                                                "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
-                                                                                "Forbidden internal compiler op in user code: __xa_contract_fail",
-                                                                                xae_make_env()
-                                                                            )
+                                                                            if al_truthy(&(xae_assert_err_msg(
+                                                                                    "t21-forbid-op-in-type-veclit",
+                                                                                    "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
+                                                                                    "Forbidden internal compiler op in user code: __xa_contract_fail",
+                                                                                    xae_make_env()
+                                                                                ))) {
+                                                                                if (xae_t12_mems_name(vec!["a", "b", "c"], "") == "'a | 'b | 'c") {
+                                                                                    if (xae_t12s_uniq(vec!["a", "b", "a", "c", "b"], None) == vec!["a", "b", "c"]) {
+                                                                                        if al_truthy(&(xae_t12s_subset_p(vec!["a", "c"], vec!["c", "b", "a"]))) {
+                                                                                            (
+                                                                                                (!(al_truthy(&(xae_t12s_subset_p(vec!["a", "d"], vec!["c", "b", "a"]))))) &&
+                                                                                                (
+                                                                                                    (xae_t12_missing(vec!["a", "b", "c"], vec!["b"], None) == vec!["a", "c"]) &&
+                                                                                                    (
+                                                                                                        (xae_pt_dedup(vec!["str", 1, "str", "bool", 1], None) == vec!["str", 1, "bool"]) &&
+                                                                                                        (xae_xat_unsanitize_loop(
+                                                                                                            xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                            0,
+                                                                                                            xae_xat_sanitize("m/foo-bar_z").len(),
+                                                                                                            ""
+                                                                                                        ) == "m/foo-bar_z")
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        } else {
+                                                                                            None
+                                                                                        }
+                                                                                    } else {
+                                                                                        None
+                                                                                    }
+                                                                                } else {
+                                                                                    None
+                                                                                }
+                                                                            } else {
+                                                                                None
+                                                                            }
                                                                         } else {
                                                                             None
                                                                         }

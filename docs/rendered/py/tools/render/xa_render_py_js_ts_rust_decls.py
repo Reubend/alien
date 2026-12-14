@@ -360,8 +360,8 @@ def xar_impl_ty_label(ty) -> str:
 
 # Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 def xar_impl_label_in(tkey: str, tname: str, ty, env, stbl, kw, lang: str) -> str:
-    tmod = xar_key_mod(tkey)
-    tbase = xar_key_base(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
+    tbase = xar_trait_key_base(tkey, stbl)
     stem = (
         (
             lambda hit:
@@ -1135,7 +1135,7 @@ def xar_render_trait_forwarders_loop(mlows, tkey: str, tf, recs, impls, env, emi
         return bytes_concat(reverse(acc))
     else:
         mlow = head(mlows)
-        tmod = xar_key_mod(tkey)
+        tmod = xar_trait_key_mod(tkey, stbl)
         entries = xar_impl_entries_for(mlow, tkey, recs, lang, kw, env, emit_mod, stbl, None)
         skip = (
             al_bool((entries is None)) or
@@ -1161,7 +1161,7 @@ def xar_render_trait_forwarders(tkey: str, env, stbl, lang) -> str:
     recs = xar_trait_impl_recs(tkey, stbl)
     impls = xar_trait_impls(tkey, stbl)
     kw = xar_env_kw(env)
-    tmod = xar_key_mod(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
     cm = xar_env_curmod(env)
     ts_wrap_ns = (al_equal(lang, "ts") and (al_bool((cm is None)) and al_bool((not (tmod is None)))))
     ts_assign = (
@@ -1271,7 +1271,7 @@ def xar_render_impl_env(f, env, stbl, lang):
         kw = xar_env_kw(env)
         cm = xar_env_curmod(env)
         tkey = xar_resolve_trait_key_env(traw, env, stbl)
-        tmod = xar_key_mod(tkey)
+        tmod = xar_trait_key_mod(tkey, stbl)
         has_trait = al_bool((not (xar_trait_form_of(tkey, stbl) is None)))
         tname = xar_trait_pascal_in(traw, env, stbl, kw, lang)
         label = xar_impl_label_in(tkey, tname, ty, env, stbl, kw, lang)

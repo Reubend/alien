@@ -4,9 +4,91 @@ package alien
 // Alien semantics helpers used below
 type AlSym string
 
+type AlPair struct {
+	Head any
+	Tail any
+}
+
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
+func alEq(a, b any) (eq bool) {
+	switch a.(type) {
+	case []any, map[any]any:
+		return false
+	}
+	defer func() {
+		if recover() != nil {
+			eq = false
+		}
+	}()
+	return a == b
+}
+func alEqual(a, b any) bool { // structural equality
+	switch x := a.(type) {
+	case []any:
+		y, ok := b.([]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if !alEqual(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	case map[any]any:
+		y, ok := b.(map[any]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for k, v := range x {
+			yv, exists := y[k]
+			if !exists || !alEqual(v, yv) {
+				return false
+			}
+		}
+		return true
+	case AlPair:
+		y, ok := b.(AlPair)
+		return ok && alEqual(x.Head, y.Head) && alEqual(x.Tail, y.Tail)
+	default:
+		return alEq(a, b)
+	}
+}
+func alLen(v any) int64 {
+	switch x := v.(type) {
+	case string:
+		return int64(len(x))
+	case []any:
+		return int64(len(x))
+	case []float64:
+		return int64(len(x))
+	case []int64:
+		return int64(len(x))
+	case []float32:
+		return int64(len(x))
+	case []int32:
+		return int64(len(x))
+	case []uint8:
+		return int64(len(x))
+	case map[any]any:
+		return int64(len(x))
+	case AlPair:
+		var n int64
+		cur := v
+		for p, ok := cur.(AlPair); ok; p, ok = cur.(AlPair) {
+			n++
+			cur = p.Tail
+		}
+		if s, ok := cur.([]any); ok {
+			n += int64(len(s))
+		}
+		return n
+	default:
+		return 0
+	}
+}
 func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
 
 // Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
@@ -2762,11 +2844,34 @@ func xaeTestT12T21pc() any {
 																																					xaeMakeEnv(),
 																																				),
 																																				func() any {
-																																					return xaeAssertErrMsg(
-																																						"t21-forbid-op-in-type-veclit",
-																																						"(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
-																																						"Forbidden internal compiler op in user code: __xa_contract_fail",
-																																						xaeMakeEnv(),
+																																					return alAnd(
+																																						xaeAssertErrMsg(
+																																							"t21-forbid-op-in-type-veclit",
+																																							"(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
+																																							"Forbidden internal compiler op in user code: __xa_contract_fail",
+																																							xaeMakeEnv(),
+																																						),
+																																						func() any {
+																																							return alAnd(
+																																								alEqual(xaeT12MemsName([]any{"a", "b", "c"}, ""), "'a | 'b | 'c"),
+																																								func() any {
+																																									return alAnd(
+																																										alEqual(xaeT12sUniq([]any{"a", "b", "a", "c", "b"}, nil), []any{"a", "b", "c"}),
+																																										func() any {
+																																											return alAnd(
+																																												xaeT12sSubsetP([]any{"a", "c"}, []any{"c", "b", "a"}),
+																																												func() any {
+																																													return ((!(alTruthy(xaeT12sSubsetP([]any{"a", "d"}, []any{"c", "b", "a"})))) &&
+																																														alEqual(xaeT12Missing([]any{"a", "b", "c"}, []any{"b"}, nil), []any{"a", "c"}) &&
+																																														alEqual(xaePtDedup([]any{"str", 1, "str", "bool", 1}, nil), []any{"str", 1, "bool"}) &&
+																																														alEqual(xaeXatUnsanitizeLoop(xaeXatSanitize("m/foo-bar_z"), 0, alLen(xaeXatSanitize("m/foo-bar_z")), ""), "m/foo-bar_z"))
+																																												},
+																																											)
+																																										},
+																																									)
+																																								},
+																																							)
+																																						},
 																																					)
 																																				},
 																																			)

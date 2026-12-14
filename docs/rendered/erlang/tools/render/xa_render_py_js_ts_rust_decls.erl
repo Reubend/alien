@@ -507,8 +507,8 @@ xar_impl_ty_label(Ty) ->
 %% Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 % -spec xar_impl_label_in(string(), string(), any(), any(), any(), any(), string()) -> string().
 xar_impl_label_in(Tkey, Tname, Ty, Env, Stbl, Kw, Lang) ->
-    Tmod = xar_key_mod(Tkey),
-    Tbase = xar_key_base(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
+    Tbase = xar_trait_key_base(Tkey, Stbl),
     Stem = case ((Lang =:= "ts") andalso
         (not (Tmod =:= nil orelse Tmod =:= [])) andalso
         (not (xar_env_curmod(Env) =:= Tmod))) of
@@ -1534,7 +1534,7 @@ xar_render_trait_forwarders_loop(Mlows, Tkey, Tf, Recs, Impls, Env, EmitMod, TsA
         true -> bytes_concat(lists:reverse(Acc));
         false ->
             Mlow = al_car(Mlows),
-            Tmod = xar_key_mod(Tkey),
+            Tmod = xar_trait_key_mod(Tkey, Stbl),
             Entries = xar_impl_entries_for(Mlow, Tkey, Recs, Lang, Kw, Env, EmitMod, Stbl, nil),
             Skip = ((Entries =:= nil orelse Entries =:= []) orelse
                 (not al_truthy(xar_trait_owns_method_p(Tkey, Mlow, Stbl)))),
@@ -1584,7 +1584,7 @@ xar_render_trait_forwarders(Tkey, Env, Stbl, Lang) ->
     Recs = xar_trait_impl_recs(Tkey, Stbl),
     Impls = xar_trait_impls(Tkey, Stbl),
     Kw = xar_env_kw(Env),
-    Tmod = xar_key_mod(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
     Cm = xar_env_curmod(Env),
     TsWrapNs = ((Lang =:= "ts") andalso
         (Cm =:= nil orelse Cm =:= []) andalso
@@ -1757,7 +1757,7 @@ xar_render_impl_env(F, Env, Stbl, Lang) ->
             Kw = xar_env_kw(Env),
             Cm = xar_env_curmod(Env),
             Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-            Tmod = xar_key_mod(Tkey),
+            Tmod = xar_trait_key_mod(Tkey, Stbl),
             HasTrait = (not al_null(xar_trait_form_of(Tkey, Stbl))),
             Tname = xar_trait_pascal_in(Traw, Env, Stbl, Kw, Lang),
             Label = xar_impl_label_in(Tkey, Tname, Ty, Env, Stbl, Kw, Lang),

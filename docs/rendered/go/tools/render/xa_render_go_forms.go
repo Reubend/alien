@@ -1157,8 +1157,8 @@ func xarGoFmtTparamsDecl(tvars any, acc any) any {
 // and honoring the declaration's own casing.
 func xarGoTraitNameIn(traw string, env any, stbl any, kw any) string {
 	tkey := xarResolveTraitKeyEnv(traw, env, stbl)
-	tmod := xarKeyMod(tkey)
-	tbase := xarKeyBase(tkey)
+	tmod := xarTraitKeyMod(tkey, stbl)
+	tbase := xarTraitKeyBase(tkey, stbl)
 	pbase := xarGoPascalIdent(alMapGetOr(stbl, alCat("__trait_pascal_", tkey), tbase), kw)
 	if ((!(tmod == nil)) && (!(alTruthy(xarGoSoleModP(tmod, stbl))))) {
 		return xarGoFixHead(alCat(xarGoModPascalPfx(tmod, kw), "__", pbase), kw)
@@ -1475,7 +1475,7 @@ func xarGoTraitForwarders(mlows any, tkey string, tf any, recs any, env any, stb
 		return bytesConcat(reverse(acc))
 	} else {
 		mlow := alHead(mlows)
-		tmod := xarKeyMod(tkey)
+		tmod := xarTraitKeyMod(tkey, stbl)
 		defs := xarFilter(
 			recs,
 			func(r any) any {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 78 fns, 0 structs | 36 effectful]
+// [Alien pure view (rust) | 79 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3958,6 +3958,7 @@ pub fn xar_st_render_malformed() -> Val {
     let rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
     let erl_wide_ok = xar_st_erl_wide_ok();
     let wd_ok = xar_st_wide_deep_ok();
+    let tr_st_ok = xar_st_slash_trait_and_strip_ok();
     let cmp_ok = if al_eq(al_at(cr1, 0), sym("ok")) {
         if (head(al_at(cr1, 1)) == cf1) {
             if al_eq(al_at(cr2, 0), sym("ok")) {
@@ -3970,7 +3971,11 @@ pub fn xar_st_render_malformed() -> Val {
                                         if al_truthy(&(sw_u_ok)) {
                                             if al_truthy(&(rec_dot_ok)) {
                                                 if al_truthy(&(rec_fld_ok)) {
-                                                    (if al_truthy(&(erl_wide_ok)) { wd_ok } else { None })
+                                                    if al_truthy(&(erl_wide_ok)) {
+                                                        (if al_truthy(&(wd_ok)) { tr_st_ok } else { None })
+                                                    } else {
+                                                        None
+                                                    }
                                                 } else {
                                                     None
                                                 }
@@ -4013,6 +4018,82 @@ pub fn xar_st_render_malformed() -> Val {
         ok,
         (if al_truthy(&(ok)) { "malformed, dotted & compact bar-sym/ctrl-str round-trip clean across all 10 targets" } else { (if (fail.len() > 0) { fail } else { "compact flat bar-symbol or ctrl-char string round-trip mismatch" }) })
     )
+}
+
+/// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
+// local
+fn xar_st_slash_trait_and_strip_ok() -> bool {
+    let src = concat("(module m\n", "  (export |S*/a| |f*/1|)\n", "  (trait (|S*/a| a) (|f*/1| ((x a)) -> i64))\n", "  (struct |B*/a| (|v| i64))\n", "  (impl (|S*/a| |B*/a|) (def |f*/1| ((x |B*/a|)) -> i64 (|B*/a-v| x))))\n", "(trait (|Top*/Tr| a) (|top*/m| ((x a)) -> i64))\n", "(struct |Box*/S| (|val| i64))\n", "(impl (|Top*/Tr| |Box*/S|) (def |top*/m| ((x |Box*/S|)) -> i64 (|Box*/S-val| x)))\n");
+    let forms = tail(xar_parse_lisp(src));
+    let py = xar_st_m_rs(src, forms, "py", None);
+    let ts = xar_st_m_rs(src, forms, "ts", None);
+    let rs = xar_st_m_rs(src, forms, "rust", None);
+    let go = xar_st_m_rs(src, forms, "go", None);
+    let cpp = xar_st_m_rs(src, forms, "cpp", None);
+    let st_ok = (
+        (xar_strip_blk_cmts("a  /* c1 */  /* c2 */  d") == "a  d") &&
+        (
+            (xar_strip_blk_cmts("  /* c1 */  b  /* c2 */  d") == "b  d") &&
+            (
+                (xar_strip_blk_cmts("  /* c1 */  b") == "  b") &&
+                (xar_strip_blk_cmts("a /* unclosed") == "a /* unclosed")
+            )
+        )
+    );
+    if al_truthy(&(st_ok)) {
+        if al_truthy(&(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):"))) {
+            if al_truthy(&(xar_has_all(
+                    ts,
+                    "export interface SStarDivA<A = unknown> {",
+                    "export interface TopStarDivTr<A = unknown> {"
+                ))) {
+                if (!(al_truthy(&(xar_str_contains_p(ts, "sStar.A"))))) {
+                    if (!(al_truthy(&(xar_str_contains_p(ts, "topStar.TopStarDivTr"))))) {
+                        if al_truthy(&(xar_has_all(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {"))) {
+                            if (!(al_truthy(&(xar_str_contains_p(rs, "crate::s_star_::"))))) {
+                                if (!(al_truthy(&(xar_str_contains_p(rs, "crate::top_star_::"))))) {
+                                    if al_truthy(&(xar_has_all(go, "type M__SStarDivA[A any] interface {", "type TopStarDivTr[A any] interface {"))) {
+                                        if al_truthy(&(xar_has_all(
+                                                cpp,
+                                                "struct BStarDivA;",
+                                                "concept SStarDivA =",
+                                                "struct BoxStarDivS;",
+                                                "concept TopStarDivTr ="
+                                            ))) {
+                                            (
+                                                (!(al_truthy(&(xar_str_contains_p(cpp, "s_star_::"))))) &&
+                                                (!(al_truthy(&(xar_str_contains_p(cpp, "top_star_::")))))
+                                            )
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
 }
 
 /// Alien source exercising every Wave-T9B typing form: effect-parameterized `struct`/`data`/`type`

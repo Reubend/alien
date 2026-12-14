@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 158 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -842,6 +842,56 @@ pub fn xao_opt_rec_lambda(expr: Val, laws: Val, max_iters: Val, node_cap: Val, i
     }
 }
 
+/// True when list `xs` has strictly more than `lim` elements without computing its full length.
+// local
+fn xao_list_len_gt_p(xs: Val, lim: i64) -> bool {
+    if (!pairp(xs)) {
+        None
+    } else if (lim <= 0) {
+        true
+    } else {
+        xao_list_len_gt_p(tail(xs), al_wrap((lim - 1)))
+    }
+}
+
+/// True when any directed rule in `drs` has a root pattern matching `arity` arguments.
+// local
+fn xao_dr_list_arity_p(drs: Vec<Vec<Val>>, arity: i64) -> bool {
+    if drs.is_none() {
+        None
+    } else if al_truthy(&({
+        let pat = al_at(head(drs), 2);
+        if pairp(pat) {
+            (if al_eq(head(pat), sym("papp")) { xao_list_len_eq(nth(2, pat), arity) } else { None })
+        } else {
+            None
+        }
+    })) {
+        true
+    } else {
+        xao_dr_list_arity_p(tail(drs), arity)
+    }
+}
+
+/// True when a call `(hd a1 ... aN)` can match any directed rule or root constant-fold pass at its own head.
+// local
+fn xao_root_can_match_p(hd: Val, arity: i64, law_idx: Val, root_k: Val) -> bool {
+    al_or(
+        if (arity == 2) {
+            al_or(
+                xao_const_fold_op_p(hd),
+                || (
+                    al_eq(root_k, sym("i64")) &&
+                    (al_eq(hd, sym("+")) || (al_eq(hd, sym("-")) || al_eq(hd, sym("*"))))
+                )
+            )
+        } else {
+            None
+        },
+        || xao_dr_list_arity_p(al_map_get_or(al_at(law_idx, 1), hd, None), arity)
+    )
+}
+
 /// xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 /// optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
 pub fn xao_opt_rec_app(hd: Val, expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: Val, epset: Val, root_k: Val, depth: i64) -> Val {
@@ -849,22 +899,43 @@ pub fn xao_opt_rec_app(hd: Val, expr: Val, laws: Val, max_iters: Val, node_cap: 
     let lit_rules = al_at(law_idx, 2);
     let rel_ops = al_at(law_idx, 3);
     let cls = xao_classify_expr_loop(tail(expr), rel_ops, shadow, rel_ops.contains_key(hd));
+    let wide_split = if (cls == 1) {
+        if lit_rules.is_none() {
+            if al_truthy(&(xao_list_len_gt_p(tail(expr), 8))) {
+                (!(al_truthy(&(xao_root_can_match_p(hd, xao_proper_list_len(tail(expr)), law_idx, root_k)))))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     if ((cls == 0) && lit_rules.is_none()) {
         (expr, None, true, None, None)
-    } else if (cls == 2) {
+    } else if ((cls == 2) || al_truthy(&(wide_split))) {
         let (oargs0, ok1, chg10, arg_certs0) = xao_opt_expr_list_d(tail(expr), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, depth, None, None, true, None);
         let oargs = xao_keep_vec_tag(hd, tail(expr), oargs0);
         let chg1 = (if al_truthy(&(chg10)) { (!(oargs == tail(expr))) } else { None });
         let arg_certs = (if al_eq(oargs, oargs0) { arg_certs0 } else { cons(None, tail(arg_certs0)) });
         let rebuilt = (if al_truthy(&(chg1)) { cons(hd, oargs) } else { expr });
         let iv_outer = xao_drop_setq_iv_list(oargs, has_setq, int_vars);
-        let (opt2, steps2, ok2, chg2) = xao_egraph_optimize_single_k_ctx(rebuilt, law_idx, max_iters, node_cap, impure_fns, shadow, iv_outer, root_k, epset);
-        let anyc = (if al_truthy(&(chg1)) { chg1 } else { chg2 });
-        (opt2, steps2, (if al_truthy(&(ok1)) { ok2 } else { None }), anyc, if al_truthy(&(anyc)) {
-            vec![sym("app"), hd, tail(expr), oargs, arg_certs, steps2]
+        if al_truthy(&(wide_split)) {
+            (rebuilt, None, ok1, chg1, if al_truthy(&(chg1)) {
+                vec![sym("app"), hd, tail(expr), oargs, arg_certs, None]
+            } else {
+                None
+            })
         } else {
-            None
-        })
+            let (opt2, steps2, ok2, chg2) = xao_egraph_optimize_single_k_ctx(rebuilt, law_idx, max_iters, node_cap, impure_fns, shadow, iv_outer, root_k, epset);
+            let anyc = (if al_truthy(&(chg1)) { chg1 } else { chg2 });
+            (opt2, steps2, (if al_truthy(&(ok1)) { ok2 } else { None }), anyc, if al_truthy(&(anyc)) {
+                vec![sym("app"), hd, tail(expr), oargs, arg_certs, steps2]
+            } else {
+                None
+            })
+        }
     } else {
         let (opt1, steps1, ok1, chg1) = xao_egraph_optimize_single_k_ctx(expr, law_idx, max_iters, node_cap, impure_fns, shadow, int_vars, root_k, epset);
         (opt1, steps1, ok1, chg1, (if al_truthy(&(chg1)) { vec![sym("steps"), steps1] } else { None }))

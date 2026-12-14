@@ -2322,15 +2322,20 @@ def xar_cpp_find_fwd_types(forms, idx, last_ty, all_tys, defined, env, stbl, nee
         cm = xar_env_curmod(env)
         if (pairp(f) and symbolp(head(f)) and al_equal(str(head(f)), "import")):
             return xar_cpp_find_fwd_types(rem, al_wrap((idx + 1)), last_ty, all_tys, defined, xar_cpp_env_apply_import(env, f, stbl), stbl, need_fwd)
-        elif ((cm is None) and al_truthy(xar_impl_form_p(f))):
+        elif al_truthy(xar_impl_form_p(f)):
             traw, ty = xar_impl_hdr(f)
             tkey = xar_resolve_trait_key_env(traw, env, stbl)
+            tmod = xar_trait_key_mod(tkey, stbl)
+            hoisted = (
+                (al_bool((cm is None)) and al_bool((not (tmod is None)))) or
+                (al_equal(cm, tmod) and al_bool((not (xar_trait_form_of(tkey, stbl) is None))))
+            )
             nf2 = (
                 (
                     lambda refs:
                         xar_cpp_mark_undef_refs(map_keys(refs), {}, "", need_fwd)
                 )(xar_cpp_impl_ty_refs_loop(xar_impl_members(f), all_tys, xar_cpp_collect_ty_refs(ty, all_tys, {})))
-                if (not (xar_key_mod(tkey) is None))
+                if al_truthy(hoisted)
                 else need_fwd
             )
             return xar_cpp_find_fwd_types(rem, al_wrap((idx + 1)), last_ty, all_tys, defined, env, stbl, nf2)

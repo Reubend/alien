@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 138 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1671,6 +1671,17 @@ function xalCollectTypedCalleesLoop(work, cg, nf, tsigs, visited, acc) {
   }
 }
 
+/** Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments in O(N) time. */
+// local
+/** @param {XalStrlist} callees @returns {string} */
+function xalFmtTryUnfoldsLoop(callees, acc) {
+  if ((callees === null)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    return xalFmtTryUnfoldsLoop(tail(callees), cons(("(try unfold " + head(callees) + " at *); "), acc));
+  }
+}
+
 /**
  * Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments.
  * `unfold` in Lean 4 is strict and aborts when any listed identifier is absent from
@@ -1683,7 +1694,7 @@ function xalFmtTryUnfolds(callees, acc) {
   if ((callees === null)) {
     return acc;
   } else {
-    return xalFmtTryUnfolds(tail(callees), (acc + "(try unfold " + head(callees) + " at *); "));
+    return (acc + xalFmtTryUnfoldsLoop(callees, null));
   }
 }
 
@@ -1960,8 +1971,33 @@ function xalTsigRetExactP(sig) {
   return (al_bool((al_len(sig) >= 5n)) && al_bool((!(al_at(sig, 4n) === null))));
 }
 
-/** Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower. */
-function xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, isRec, inMutual) {
+/** Build the `(fn-vlens . fn-fix61)` incremental cache once from an existing `tsigs` map. */
+// local
+function xalTsigsMakeCache(tsigs) {
+  if (((tsigs === null) || (al_len(tsigs) === 0n))) {
+    return cons(new Map(), new Map());
+  } else {
+    const ks = mapKeys(tsigs);
+    return cons(xalTsigsRetVlensLoop(ks, tsigs, new Map()), xalTsigsFix61FnsLoop(ks, tsigs, new Map()));
+  }
+}
+
+/** Update the `(fn-vlens . fn-fix61)` cache in O(1) when one new typed signature is registered. */
+// local
+function xalTsigsCacheAdd(cache, nm, sig) {
+  const vl = al_at(sig, 3n);
+  const vlens = ((vl === null) ? head(cache) : mapPut(head(cache), nm, cons(vl, al_at(sig, 2n))));
+  const fix61 = (
+    (al_eq(al_at(sig, 0n), sym("int")) && (!al_truthy(xalTsigRetExactP(sig))))
+      ? mapPut(tail(cache), nm, true)
+      : tail(cache)
+  );
+  return cons(vlens, fix61);
+}
+
+/** Emits a native `<name>_typed` companion using pre-indexed `tcache = (fn-vlens . fn-fix61)` in O(1) per defun. */
+// local
+function xalTryEmitTypedDefunC(d, tsigs, tcache, tenv, cg, nf, isRec, inMutual) {
   const nm = al_at(d, 0n);
   const lname = xalLeanIdent(nm);
   const params = al_at(d, 1n);
@@ -2016,15 +2052,11 @@ function xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, isRec, inMutual) {
         const rfacts = xalT18RecParamFacts(params, ptypes, xalTenvRmap(tenv1), null);
         const paramVlens = xalParamVlensList(ptypes, null);
         const retVlen = xalPackedVecTypeLen(retTy);
-        const fnVlens = ((tsigs === null) ? new Map() : xalTsigsRetVlensLoop(mapKeys(tsigs), tsigs, new Map()));
-        const fnFix61 = (
-          ((tsigs === null) || (!(allowBig === null)))
-            ? new Map()
-            : xalTsigsFix61FnsLoop(mapKeys(tsigs), tsigs, new Map())
-        );
+        const fnVlens = ((tcache === null) ? new Map() : head(tcache));
+        const fnFix61 = (((tcache === null) || (!(allowBig === null))) ? new Map() : tail(tcache));
         const vt0a = xalVtMarkVlenParams(vfacts, xalTypedBindVars(params, pkinds, ptypes, new Map(), allowBig));
-        const vt0b = ((mapKeys(fnVlens) === null) ? vt0a : mapPut(vt0a, 14n, fnVlens));
-        const vt0 = ((mapKeys(fnFix61) === null) ? vt0b : mapPut(vt0b, 15n, fnFix61));
+        const vt0b = ((al_len(fnVlens) === 0n) ? vt0a : mapPut(vt0a, 14n, fnVlens));
+        const vt0 = ((al_len(fnFix61) === 0n) ? vt0b : mapPut(vt0b, 15n, fnFix61));
         const hasReqs = al_bool((!(reqs === null)));
         const rrRes = (al_truthy(hasReqs) ? xalRecReqBinders(reqs, 0n, vt0, tsigs, tenv1, null) : cons(true, null));
         if ((head(rrRes) === null)) {
@@ -2135,6 +2167,11 @@ function xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, isRec, inMutual) {
   }
 }
 
+/** Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower. */
+function xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, isRec, inMutual) {
+  return xalTryEmitTypedDefunC(d, tsigs, xalTsigsMakeCache(tsigs), tenv, cg, nf, isRec, inMutual);
+}
+
 /** Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards. */
 function xalTenvWithTparams(tenv, tps) {
   if ((tenv === null)) {
@@ -2144,9 +2181,10 @@ function xalTenvWithTparams(tenv, tps) {
   }
 }
 
-/** Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions. */
-function xalEmitNonfuelDefun(d, nf, tsigs, tenv, cg) {
-  const tres = xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, null, null);
+/** Emits a non-recursive `AVal` function plus optional `_int`, `_typed`, and `_spec` companions using cached `tcache`. */
+// local
+function xalEmitNonfuelDefunC(d, nf, tsigs, tcache, tenv, cg) {
+  const tres = xalTryEmitTypedDefunC(d, tsigs, tcache, tenv, cg, nf, null, null);
   if ((al_at(tres, 0n) === null)) {
     return tres;
   } else {
@@ -2182,6 +2220,11 @@ function xalEmitNonfuelDefun(d, nf, tsigs, tenv, cg) {
   }
 }
 
+/** Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions. */
+function xalEmitNonfuelDefun(d, nf, tsigs, tenv, cg) {
+  return xalEmitNonfuelDefunC(d, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg);
+}
+
 /** Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block. */
 function xalEmitMutualDefun(d, nf, tenv) {
   const nm = al_at(d, 0n);
@@ -2214,11 +2257,12 @@ function xalEmitWrapperDefun(d, nf, tenv) {
   return (doc + "def " + lname + " " + sig + " : AVal :=\n  " + bstr + "\n\n");
 }
 
-/** Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry. */
-function xalEmitNonfuelDefunArena(d, nf, tsigs, tenv, cg) {
+/** Emit one non-fuel Lean definition inside a scratch arena using cached `tcache`. */
+// local
+function xalEmitNonfuelDefunArenaC(d, nf, tsigs, tcache, tenv, cg) {
   {
     // with-arena
-    const res = xalEmitNonfuelDefun(d, nf, tsigs, tenv, cg);
+    const res = xalEmitNonfuelDefunC(d, nf, tsigs, tcache, tenv, cg);
     if ((al_at(res, 0n) === null)) {
       return [null, al_at(res, 1n), null];
     } else {
@@ -2230,20 +2274,32 @@ function xalEmitNonfuelDefunArena(d, nf, tsigs, tenv, cg) {
   }
 }
 
-/** Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`. */
-function xalEmitNonfuelDefunsLoop(defuns, nf, tsigs, tenv, cg, acc) {
+/** Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry. */
+function xalEmitNonfuelDefunArena(d, nf, tsigs, tenv, cg) {
+  return xalEmitNonfuelDefunArenaC(d, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg);
+}
+
+/** Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun. */
+// local
+function xalEmitNonfuelDefunsLoopC(defuns, nf, tsigs, tcache, tenv, cg, acc) {
   if ((defuns === null)) {
     return [true, bytesConcat(reverse(acc)), tsigs];
   } else {
-    const res = xalEmitNonfuelDefunArena(head(defuns), nf, tsigs, tenv, cg);
+    const res = xalEmitNonfuelDefunArenaC(head(defuns), nf, tsigs, tcache, tenv, cg);
     if ((al_at(res, 0n) === null)) {
       return [null, al_at(res, 1n), tsigs];
     } else {
       const sig = al_at(res, 2n);
       const tsigs2 = ((sig === null) ? tsigs : mapPut(tsigs, head(sig), tail(sig)));
-      return xalEmitNonfuelDefunsLoop(tail(defuns), nf, tsigs2, tenv, cg, cons(al_at(res, 1n), acc));
+      const tcache2 = ((sig === null) ? tcache : xalTsigsCacheAdd(tcache, head(sig), tail(sig)));
+      return xalEmitNonfuelDefunsLoopC(tail(defuns), nf, tsigs2, tcache2, tenv, cg, cons(al_at(res, 1n), acc));
     }
   }
+}
+
+/** Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`. */
+function xalEmitNonfuelDefunsLoop(defuns, nf, tsigs, tenv, cg, acc) {
+  return xalEmitNonfuelDefunsLoopC(defuns, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg, acc);
 }
 
 /** Emits either a mutual-block (`kind=2`) or wrapper-block list of fuel-indexed `AVal` functions. */
@@ -2267,14 +2323,15 @@ function xalEmitDefunsLoop(defuns, kind, nf, tenv, acc) {
   }
 }
 
-/** Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted. */
-function xalEmitRecTypedArena(d, cyc, cg, nf, tsigs, tenv) {
+/** Attempt typed Lean emission for a recursive or mutual function inside a scratch arena using cached `tcache`. */
+// local
+function xalEmitRecTypedArenaC(d, cyc, cg, nf, tsigs, tcache, tenv) {
   {
     // with-arena
     const nm = al_at(d, 0n);
     const isRec = al_bool(cyc.has(nm));
     const inMut = al_eq((cyc.get(nm) ?? null), sym("mutual"));
-    const res = xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, isRec, inMut);
+    const res = xalTryEmitTypedDefunC(d, tsigs, tcache, tenv, cg, nf, isRec, inMut);
     if ((al_at(res, 0n) === null)) {
       return [null, al_at(res, 1n), null];
     } else {
@@ -2285,20 +2342,32 @@ function xalEmitRecTypedArena(d, cyc, cg, nf, tsigs, tenv) {
   }
 }
 
-/** Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT). */
-function xalEmitRecTypedLoop(defuns, cyc, cg, nf, tsigs, tenv, acc) {
+/** Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted. */
+function xalEmitRecTypedArena(d, cyc, cg, nf, tsigs, tenv) {
+  return xalEmitRecTypedArenaC(d, cyc, cg, nf, tsigs, xalTsigsMakeCache(tsigs), tenv);
+}
+
+/** Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun. */
+// local
+function xalEmitRecTypedLoopC(defuns, cyc, cg, nf, tsigs, tcache, tenv, acc) {
   if ((defuns === null)) {
     return [true, bytesConcat(reverse(acc)), tsigs];
   } else {
-    const res = xalEmitRecTypedArena(head(defuns), cyc, cg, nf, tsigs, tenv);
+    const res = xalEmitRecTypedArenaC(head(defuns), cyc, cg, nf, tsigs, tcache, tenv);
     if ((al_at(res, 0n) === null)) {
       return [null, al_at(res, 1n), tsigs];
     } else {
       const sig = al_at(res, 2n);
       const tsigs2 = ((sig === null) ? tsigs : mapPut(tsigs, head(sig), tail(sig)));
-      return xalEmitRecTypedLoop(tail(defuns), cyc, cg, nf, tsigs2, tenv, cons(al_at(res, 1n), acc));
+      const tcache2 = ((sig === null) ? tcache : xalTsigsCacheAdd(tcache, head(sig), tail(sig)));
+      return xalEmitRecTypedLoopC(tail(defuns), cyc, cg, nf, tsigs2, tcache2, tenv, cons(al_at(res, 1n), acc));
     }
   }
+}
+
+/** Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT). */
+function xalEmitRecTypedLoop(defuns, cyc, cg, nf, tsigs, tenv, acc) {
+  return xalEmitRecTypedLoopC(defuns, cyc, cg, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, acc);
 }
 
 /**

@@ -1129,8 +1129,8 @@ def xar_cpp_tuple_alval_loop(n, acc):
 # C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`.
 def xar_cpp_trait_name_in(traw: str, env, stbl, kw) -> str:
     tkey = xar_resolve_trait_key_env(traw, env, stbl)
-    tmod = xar_key_mod(tkey)
-    tbase = xar_key_base(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
+    tbase = xar_trait_key_base(tkey, stbl)
     pbase = xar_pascal_ident(al_map_get_or(stbl, ("__trait_pascal_" + tkey), tbase), kw)
     cm = (None if (env is None) else xar_env_curmod(env))
     if ((not (tmod is None)) and (not al_equal(cm, tmod))):
@@ -1205,8 +1205,8 @@ def xar_cpp_impl_has_sig_p(ds, sig: str, tkey: str, env, stbl) -> bool:
 
 # Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 # impls reopen the trait's module namespace so they share overload resolution with its own impls.
-def xar_cpp_eff_impl_mod(imod, tkey: str):
-    tmod = xar_key_mod(tkey)
+def xar_cpp_eff_impl_mod(imod, tkey: str, stbl):
+    tmod = xar_trait_key_mod(tkey, stbl)
     if ((imod is None) and (not (tmod is None))):
         return tmod
     else:
@@ -1222,7 +1222,7 @@ def xar_cpp_earlier_has_sig_p(recs, target, target_mod, sig: str, tkey: str, env
         rf = xar_impl_rec_form(rec)
         rm = xar_impl_rec_mod(rec)
         renv = xar_impl_rec_env(rec, env)
-        same_ns = al_equal(xar_cpp_eff_impl_mod(rm, tkey), xar_cpp_eff_impl_mod(target_mod, tkey))
+        same_ns = al_equal(xar_cpp_eff_impl_mod(rm, tkey, stbl), xar_cpp_eff_impl_mod(target_mod, tkey, stbl))
         if (al_equal(rf, target) and al_equal(rm, target_mod)):
             return None
         elif (al_truthy(same_ns) and
@@ -1310,7 +1310,7 @@ def xar_cpp_bool_wrap_decl(f, d, tkey: str, env, stbl) -> str:
 # a parameterized impl's own type variables ride along on every shape.
 def xar_cpp_impl_member_for(f, d, tkey: str, env, stbl):
     cm = xar_env_curmod(env)
-    tmod = xar_key_mod(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
     cross_ns = (
         al_bool((not (cm is None))) and
         (al_bool((not (tmod is None))) and al_bool((not al_equal(cm, tmod))))
@@ -1479,7 +1479,7 @@ def xar_cpp_render_impl_env(f, env, stbl):
         kw = xar_env_kw(env)
         cm = xar_env_curmod(env)
         tkey = xar_resolve_trait_key_env(traw, env, stbl)
-        tmod = xar_key_mod(tkey)
+        tmod = xar_trait_key_mod(tkey, stbl)
         cname = xar_cpp_trait_name_in(traw, env, stbl, kw)
         wraps = (
             xar_cpp_impl_bool_wraps(f, xar_impl_members(f), tkey, env, stbl, None)
@@ -1571,7 +1571,7 @@ def xar_cpp_bounds_outside_p(bounds, cm: str, env, stbl) -> bool:
 def xar_cpp_cs_outside_p(cs, cm: str, env, stbl) -> bool:
     if (cs is None):
         return None
-    elif (not al_equal(xar_key_mod(xar_resolve_trait_key_env(head(cs), env, stbl)), cm)):
+    elif (not al_equal(xar_trait_key_mod(xar_resolve_trait_key_env(head(cs), env, stbl), stbl), cm)):
         return True
     else:
         return xar_cpp_cs_outside_p(tail(cs), cm, env, stbl)

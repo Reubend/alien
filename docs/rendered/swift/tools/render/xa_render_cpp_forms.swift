@@ -2633,11 +2633,13 @@ func xarCppFindFwdTypes(_ forms: Any?, _ idx: Any?, _ lastTy: Any?, _ allTys: An
                 stbl,
                 needFwd
             )
-        } else if (cm == nil && xarImplFormP(f) != nil) {
+        } else if xarImplFormP(f) != nil {
             let (traw, ty) = xarImplHdr(f)
             let tkey = xarResolveTraitKeyEnv(traw, env, stbl)
+            let tmod = xarTraitKeyMod(tkey, stbl)
+            let hoisted = ((cm == nil && tmod != nil) || (cm == tmod && (xarTraitFormOf(tkey, stbl)) != nil))
             let nf2 = ({
-                if xarKeyMod(tkey) != nil {
+                if hoisted != nil {
                     let refs = xarCppImplTyRefsLoop(xarImplMembers(f), allTys, xarCppCollectTyRefs(ty, allTys, [:]))
                     return xarCppMarkUndefRefs(mapKeys(refs), [:], "", needFwd)
                 } else {

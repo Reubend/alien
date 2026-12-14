@@ -2618,10 +2618,15 @@ pub fn xar_cpp_find_fwd_types(forms: Val, idx: Val, last_ty: Val, all_tys: Val, 
         let cm = xar_env_curmod(env);
         if (pairp(f) && symbolp(head(f)) && (head(f).to_string() == "import")) {
             xar_cpp_find_fwd_types(rem, al_wrap((idx + 1)), last_ty, all_tys, defined, xar_cpp_env_apply_import(env, f, stbl), stbl, need_fwd)
-        } else if (cm.is_none() && al_truthy(&(xar_impl_form_p(f)))) {
+        } else if al_truthy(&(xar_impl_form_p(f))) {
             let (traw, ty) = xar_impl_hdr(f);
             let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-            let nf2 = if (!xar_key_mod(tkey).is_none()) {
+            let tmod = xar_trait_key_mod(tkey, stbl);
+            let hoisted = (
+                (cm.is_none() && (!tmod.is_none())) ||
+                ((cm == tmod) && (!((xar_trait_form_of(tkey, stbl)).is_none())))
+            );
+            let nf2 = if al_truthy(&(hoisted)) {
                 {
                     let refs = xar_cpp_impl_ty_refs_loop(xar_impl_members(f), all_tys, xar_cpp_collect_ty_refs(ty, all_tys, HashMap::new()));
                     xar_cpp_mark_undef_refs(map_keys(refs), HashMap::new(), "", need_fwd)

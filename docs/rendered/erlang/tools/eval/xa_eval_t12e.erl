@@ -70,19 +70,16 @@ xae_t12e_eff_disp(Effs) ->
         end
     end.
 
-%% Space-separated join of effect names.
+%% Space-separated join of effect names in O(N) time.
 % -spec xae_t12e_join(any(), string()) -> string().
 xae_t12e_join(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> Acc;
-        false ->
-            xae_t12e_join(
-                al_cdr(Xs),
-                case (Acc =:= "") of
-                    true -> al_car(Xs);
-                    false -> (Acc ++ " " ++ al_car(Xs))
-                end
-            )
+    Joined = string_join(Xs, " "),
+    case (Acc =:= "") of
+        true -> Joined;
+        false -> case (Joined =:= "") of
+            true -> Acc;
+            false -> (Acc ++ " " ++ Joined)
+        end
     end.
 
 %% Key under which the audit stores its struct table in its private copy of the declaration map.

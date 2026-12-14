@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2200,29 +2200,43 @@ func xaoExplainNodes(u any, v any, adj any, rawtbl any, depth any) any {
 	}
 }
 
-// Locate a later proof step returning to an already-seen expression so redundant cycles can be cut.
-func xaoFindLoopTail(target any, steps any) any {
+// Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning.
+// local
+func xaoIndexStepTails(steps any, idx int64, acc any) any {
 	if (steps == nil) {
-		return nil
-	} else if alEqual(nth(1, alHead(steps)), target) {
-		return alCons(true, alTail(steps))
+		return acc
 	} else {
-		return xaoFindLoopTail(target, alTail(steps))
+		st := alHead(steps)
+		return xaoIndexStepTails(
+			alTail(steps),
+			alWrap((idx + 1)),
+			alPut(acc, nth(1, st), alCons(idx, alTail(steps))),
+		)
 	}
 }
 
-// Excise redundant rewrite loops from a generated proof step chain.
-func xaoPruneSteps(steps any, acc any) any {
+// Single-pass O(K) loop excision jumping directly past the last step that returns to `src`.
+// local
+func xaoPruneStepsIndexed(steps any, idx int64, lastTail any, acc any) any {
 	if (steps == nil) {
 		return reverse(acc)
 	} else {
 		st := alHead(steps)
-		loop := xaoFindLoopTail(nth(0, st), steps)
-		if (!(loop == nil)) {
-			return xaoPruneSteps(alTail(loop), acc)
+		hit := alMapGetOr(lastTail, nth(0, st), nil)
+		if ((!(hit == nil)) && (alHead(hit) >= idx)) {
+			return xaoPruneStepsIndexed(alTail(hit), alWrap((alHead(hit) + 1)), lastTail, acc)
 		} else {
-			return xaoPruneSteps(alTail(steps), alCons(st, acc))
+			return xaoPruneStepsIndexed(alTail(steps), alWrap((idx + 1)), lastTail, alCons(st, acc))
 		}
+	}
+}
+
+// Excise redundant rewrite loops from a generated proof step chain in O(K) time.
+func xaoPruneSteps(steps any, acc any) any {
+	if (steps == nil) {
+		return reverse(acc)
+	} else {
+		return xaoPruneStepsIndexed(steps, 0, xaoIndexStepTails(steps, 0, map[any]any{}), acc)
 	}
 }
 

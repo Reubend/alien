@@ -1381,7 +1381,7 @@ func xarErlCollectFunsLoop(forms any, curmod any, modCtx any, kw any, stbl any, 
 			} else if alTruthy(xarImplFormP(f)) {
 				traw, _ := xarImplHdr(f)
 				tkey := xarResolveTraitKeyCtx(traw, modCtx, stbl)
-				tmod := xarKeyMod(tkey)
+				tmod := xarTraitKeyMod(tkey, stbl)
 				mems, fwds := func() any { if alTruthy(xarT15ImplP(f, nil, stbl)) { return xarT15ErlCollectImplFuns(f, tkey, curmod, kw, stbl) }; return xarImplExpansionPartsIn(f, tkey, curmod, stbl) }()
 				f1, v1, e1 := xarErlCollectFunsLoop(mems, curmod, modCtx, kw, stbl, funs, vars, nil, expSeen)
 				exps1 := xarRevAppend(e1, exps)

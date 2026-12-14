@@ -1230,7 +1230,7 @@ fun xarErlCollectFunsLoop(forms: Any?, curmod: Any?, modCtx: Any?, kw: Any?, stb
                 xarImplFormP(f) != null -> {
                     val (traw, _ty) = xarImplHdr(f)
                     val tkey = xarResolveTraitKeyCtx(traw, modCtx, stbl)
-                    val tmod = xarKeyMod(tkey)
+                    val tmod = xarTraitKeyMod(tkey, stbl)
                     val (mems, fwds) = if ((xarT15ImplP(f, null, stbl)) != null) xarT15ErlCollectImplFuns(f, tkey, curmod, kw, stbl) else xarImplExpansionPartsIn(f, tkey, curmod, stbl)
                     val (f1, v1, e1) = xarErlCollectFunsLoop(mems, curmod, modCtx, kw, stbl, funs, vars, null, expSeen)
                     val exps1 = xarRevAppend(e1, exps)

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 121 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 122 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_eg_empty/0, xao_eg_next/1, xao_eg_uf/1, xao_eg_raw/1, xao_eg_hcons/1, xao_eg_classes/1, xao_eg_pedges/1, xao_eg_reduced/1, xao_eg_opnids/1, xao_nd_enode/1, xao_nd_expr/1, xao_nd_size/1, xao_nd_pure/1, xao_find/2, xao_list_len_eq_fast/2, xao_canon_args_same_p/2, xao_canon_args_loop/3, xao_canon_enode/2, xao_build_expr_args/5, xao_enode_to_ndata/4, xao_add_opnid/3, xao_add_opnid_lin/3, xao_intern_fresh/5, xao_intern_existing/5, xao_intern_raw/4, xao_special_opaque_head_p/1, xao_add_expr_list/5, xao_add_expr/4, xao_union_roots/4, xao_union/4, xao_flatten_uf_loop/3, xao_maybe_queue_merge/4, xao_rebuild_scan_loop/6, xao_apply_cong_merges/2, xao_build_classes_loop/5, xao_rebuild/1, xao_ematch_pvar/3, xao_ematch_plit/4, xao_ematch_arg_envs/5, xao_ematch_args/4, xao_ematch_app_nids/7, xao_ematch_pat/4, xao_rhs_resolve_args/4, xao_rhs_resolve/3, xao_queue_envs/11, xao_ematch_root_nids/13, xao_ematch_rule_dir/4, xao_comm_swap_p/2, xao_rule_tier/3, xao_dir_literal_keys/2, xao_all_match_literals_p/2, xao_make_dir_rule/9, xao_index_add_dr/4, xao_reverse_map_lists/3, xao_add_cf_ops/1, xao_build_law_index_loop/6, xao_build_law_index/1, xao_ensure_law_index/1, xao_merge_two_dr/3, xao_merge_dr_lists/2, xao_collect_active_dr_lists/4, xao_match_active_drs/7, xao_collect_matches_indexed/3, xao_nd_size_eval/1, xao_scan_min_nid/4, xao_pick_min_nid/2, xao_concretize_env_loop/4, xao_check_cenv_pure_ctx/6, xao_check_cenv_pure/5, xao_check_cenv_reqs_ctx/6, xao_check_cenv_reqs/5, xao_cenv_exprs/4, xao_cenv_has_non_int_ctx_p/6, xao_cenv_has_non_int_p/5, xao_cenv_has_nonfix_typed_ctx_p/6, xao_cenv_has_nonfix_typed_p/4, xao_match_type_ok_ctx_p/8, xao_match_type_ok_p/7, xao_intern_subst_list/6, xao_intern_subst/5, xao_mark_reduced/2, xao_apply_one_match_ctx/8, xao_apply_one_match/7, xao_apply_matches_loop_ctx/9, xao_apply_matches_loop/8, xao_find_num_nid/2, xao_try_fold_nid/6, xao_try_fold_nid_g/7, xao_fold_op_nids/7, xao_const_fold_ops_loop/6, xao_const_fold_pass/4, xao_root_fold_pass/5, xao_root_fold_ops/7, xao_root_fold_nids/8, xao_root_const_opt_loop/3, xao_root_optimal_p/2, xao_sat_loop_ctx/11, xao_sat_loop/10, xao_op_cost/1, xao_compute_costs/1, xao_cost_best_nid/2, xao_extract_args_loop/7, xao_extract_best/6, xao_flip_dir/1, xao_add_adj/5, xao_add_adj_lin/5, xao_build_adj_loop/2, xao_trace_bfs/3, xao_bfs_step/8, xao_bfs_path/3, xao_exprs_of_nids/3, xao_lift_arg_steps/5, xao_expand_cong_args/8, xao_expand_one_edge/5, xao_expand_path/5, xao_explain_nodes/5, xao_find_loop_tail/2, xao_prune_steps/2, xao_explain/3, al_toplevel/0]).
+-export([xao_eg_empty/0, xao_eg_next/1, xao_eg_uf/1, xao_eg_raw/1, xao_eg_hcons/1, xao_eg_classes/1, xao_eg_pedges/1, xao_eg_reduced/1, xao_eg_opnids/1, xao_nd_enode/1, xao_nd_expr/1, xao_nd_size/1, xao_nd_pure/1, xao_find/2, xao_list_len_eq_fast/2, xao_canon_args_same_p/2, xao_canon_args_loop/3, xao_canon_enode/2, xao_build_expr_args/5, xao_enode_to_ndata/4, xao_add_opnid/3, xao_add_opnid_lin/3, xao_intern_fresh/5, xao_intern_existing/5, xao_intern_raw/4, xao_special_opaque_head_p/1, xao_add_expr_list/5, xao_add_expr/4, xao_union_roots/4, xao_union/4, xao_flatten_uf_loop/3, xao_maybe_queue_merge/4, xao_rebuild_scan_loop/6, xao_apply_cong_merges/2, xao_build_classes_loop/5, xao_rebuild/1, xao_ematch_pvar/3, xao_ematch_plit/4, xao_ematch_arg_envs/5, xao_ematch_args/4, xao_ematch_app_nids/7, xao_ematch_pat/4, xao_rhs_resolve_args/4, xao_rhs_resolve/3, xao_queue_envs/11, xao_ematch_root_nids/13, xao_ematch_rule_dir/4, xao_comm_swap_p/2, xao_rule_tier/3, xao_dir_literal_keys/2, xao_all_match_literals_p/2, xao_make_dir_rule/9, xao_index_add_dr/4, xao_reverse_map_lists/3, xao_add_cf_ops/1, xao_build_law_index_loop/6, xao_build_law_index/1, xao_ensure_law_index/1, xao_merge_two_dr/3, xao_merge_dr_lists/2, xao_collect_active_dr_lists/4, xao_match_active_drs/7, xao_collect_matches_indexed/3, xao_nd_size_eval/1, xao_scan_min_nid/4, xao_pick_min_nid/2, xao_concretize_env_loop/4, xao_check_cenv_pure_ctx/6, xao_check_cenv_pure/5, xao_check_cenv_reqs_ctx/6, xao_check_cenv_reqs/5, xao_cenv_exprs/4, xao_cenv_has_non_int_ctx_p/6, xao_cenv_has_non_int_p/5, xao_cenv_has_nonfix_typed_ctx_p/6, xao_cenv_has_nonfix_typed_p/4, xao_match_type_ok_ctx_p/8, xao_match_type_ok_p/7, xao_intern_subst_list/6, xao_intern_subst/5, xao_mark_reduced/2, xao_apply_one_match_ctx/8, xao_apply_one_match/7, xao_apply_matches_loop_ctx/9, xao_apply_matches_loop/8, xao_find_num_nid/2, xao_try_fold_nid/6, xao_try_fold_nid_g/7, xao_fold_op_nids/7, xao_const_fold_ops_loop/6, xao_const_fold_pass/4, xao_root_fold_pass/5, xao_root_fold_ops/7, xao_root_fold_nids/8, xao_root_const_opt_loop/3, xao_root_optimal_p/2, xao_sat_loop_ctx/11, xao_sat_loop/10, xao_op_cost/1, xao_compute_costs/1, xao_cost_best_nid/2, xao_extract_args_loop/7, xao_extract_best/6, xao_flip_dir/1, xao_add_adj/5, xao_add_adj_lin/5, xao_build_adj_loop/2, xao_trace_bfs/3, xao_bfs_step/8, xao_bfs_path/3, xao_exprs_of_nids/3, xao_lift_arg_steps/5, xao_expand_cong_args/8, xao_expand_one_edge/5, xao_expand_path/5, xao_explain_nodes/5, xao_prune_steps/2, xao_explain/3, al_toplevel/0]).
 
 %% Construct an empty 8-slot HAMT-backed e-graph state vector.
 xao_eg_empty() ->
@@ -1995,27 +1995,41 @@ xao_explain_nodes(U, V, Adj, Rawtbl, Depth) ->
             end
     end.
 
-%% Locate a later proof step returning to an already-seen expression so redundant cycles can be cut.
-xao_find_loop_tail(Target, Steps) ->
+%% Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning.
+% local
+% -spec xao_index_step_tails(any(), integer(), any()) -> any().
+xao_index_step_tails(Steps, Idx, Acc) ->
     case (Steps =:= nil orelse Steps =:= []) of
-        true -> nil;
-        false -> case (al_nth(1, al_car(Steps)) =:= Target) of
-            true -> al_cons(true, al_cdr(Steps));
-            false -> xao_find_loop_tail(Target, al_cdr(Steps))
-        end
+        true -> Acc;
+        false ->
+            St = al_car(Steps),
+            xao_index_step_tails(
+                al_cdr(Steps),
+                al_wrap((Idx + 1)),
+                al_put(Acc, al_nth(1, St), al_cons(Idx, al_cdr(Steps)))
+            )
     end.
 
-%% Excise redundant rewrite loops from a generated proof step chain.
-xao_prune_steps(Steps, Acc) ->
+%% Single-pass O(K) loop excision jumping directly past the last step that returns to `src`.
+% local
+% -spec xao_prune_steps_indexed(any(), integer(), any(), any()) -> any().
+xao_prune_steps_indexed(Steps, Idx, LastTail, Acc) ->
     case (Steps =:= nil orelse Steps =:= []) of
         true -> lists:reverse(Acc);
         false ->
             St = al_car(Steps),
-            Loop = xao_find_loop_tail(al_nth(0, St), Steps),
-            case (not (Loop =:= nil orelse Loop =:= [])) of
-                true -> xao_prune_steps(al_cdr(Loop), Acc);
-                false -> xao_prune_steps(al_cdr(Steps), al_cons(St, Acc))
+            Hit = al_map_get_or(LastTail, al_nth(0, St), nil),
+            case ((not (Hit =:= nil orelse Hit =:= [])) andalso (al_car(Hit) >= Idx)) of
+                true -> xao_prune_steps_indexed(al_cdr(Hit), al_wrap((al_car(Hit) + 1)), LastTail, Acc);
+                false -> xao_prune_steps_indexed(al_cdr(Steps), al_wrap((Idx + 1)), LastTail, al_cons(St, Acc))
             end
+    end.
+
+%% Excise redundant rewrite loops from a generated proof step chain in O(K) time.
+xao_prune_steps(Steps, Acc) ->
+    case (Steps =:= nil orelse Steps =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xao_prune_steps_indexed(Steps, 0, xao_index_step_tails(Steps, 0, #{}), Acc)
     end.
 
 %% Extract a pruned, shortest-path equational proof certificate between original and extracted e-nodes.

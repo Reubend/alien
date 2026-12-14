@@ -1032,8 +1032,8 @@ fun xarCppTupleAlvalLoop(n: Any?, acc: Any?): Any? {
 // C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`.
 fun xarCppTraitNameIn(traw: String, env: Any?, stbl: Any?, kw: Any?): String {
     val tkey = xarResolveTraitKeyEnv(traw, env, stbl)
-    val tmod = xarKeyMod(tkey)
-    val tbase = xarKeyBase(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
+    val tbase = xarTraitKeyBase(tkey, stbl)
     val pbase = xarPascalIdent(stbl.getOrDefault("__trait_pascal_" + tkey, tbase), kw)
     val cm = if (env == null) null else xarEnvCurmod(env)
     if (tmod != null && !(cm == tmod)) {
@@ -1140,8 +1140,8 @@ fun xarCppImplHasSigP(ds: Any?, sig: String, tkey: String, env: Any?, stbl: Any?
 
 // Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 // impls reopen the trait's module namespace so they share overload resolution with its own impls.
-fun xarCppEffImplMod(imod: Any?, tkey: String): Any? {
-    val tmod = xarKeyMod(tkey)
+fun xarCppEffImplMod(imod: Any?, tkey: String, stbl: Any?): Any? {
+    val tmod = xarTraitKeyMod(tkey, stbl)
     if (imod == null && tmod != null) {
         return tmod
     } else {
@@ -1159,7 +1159,7 @@ fun xarCppEarlierHasSigP(recs: Any?, target: Any?, targetMod: Any?, sig: String,
         val rf = xarImplRecForm(rec)
         val rm = xarImplRecMod(rec)
         val renv = xarImplRecEnv(rec, env)
-        val sameNs = xarCppEffImplMod(rm, tkey) == xarCppEffImplMod(targetMod, tkey)
+        val sameNs = xarCppEffImplMod(rm, tkey, stbl) == xarCppEffImplMod(targetMod, tkey, stbl)
         when {
             (rf == target && rm == targetMod) -> {
                 return null
@@ -1288,7 +1288,7 @@ fun xarCppBoolWrapDecl(f: Any?, d: Any?, tkey: String, env: Any?, stbl: Any?): S
 // a parameterized impl's own type variables ride along on every shape.
 fun xarCppImplMemberFor(f: Any?, d: Any?, tkey: String, env: Any?, stbl: Any?): Any? {
     val cm = xarEnvCurmod(env)
-    val tmod = xarKeyMod(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
     val crossNs = (cm != null && tmod != null && !(cm == tmod))
     val mraw = xarImplMemberName(d)
     val cs = xarMapList(xarImplCons(f), { c -> c.first })
@@ -1481,7 +1481,7 @@ fun xarCppRenderImplEnv(f: Any?, env: Any?, stbl: Any?): Any? {
         val kw = xarEnvKw(env)
         val cm = xarEnvCurmod(env)
         val tkey = xarResolveTraitKeyEnv(traw, env, stbl)
-        val tmod = xarKeyMod(tkey)
+        val tmod = xarTraitKeyMod(tkey, stbl)
         val cname = xarCppTraitNameIn(traw, env, stbl, kw)
         val wraps = if ((xarTraitFormOf(tkey, stbl)) == null) xarCppImplBoolWraps(f, xarImplMembers(f), tkey, env, stbl, null) else ""
         val defs = xarCppRenderImplDefs(xarCppImplMembersNamed(f, tkey, env, stbl), env, stbl, null)
@@ -1589,7 +1589,7 @@ private fun xarCppCsOutsideP(cs: Any?, cm: String, env: Any?, stbl: Any?): Boole
         cs == null -> {
             return null
         }
-        !(xarKeyMod(xarResolveTraitKeyEnv(cs.first, env, stbl)) == cm) -> {
+        !(xarTraitKeyMod(xarResolveTraitKeyEnv(cs.first, env, stbl), stbl) == cm) -> {
             return true
         }
         else -> {

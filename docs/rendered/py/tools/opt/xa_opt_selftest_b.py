@@ -5825,6 +5825,7 @@ def xao_st_deep_and_wide_ast(laws) -> bool:
     s_wide = ("(def f () -> i64 (+ " + string_join(xao_st_rep_list("1", 100000, None), " ") + "))\n")
     s_match = ("(def f ((x i64)) -> i64 " + xao_st_nest_src("(match x (_ ", "x", "))", 20000, None) + ")\n")
     s_let = ("(def f ((x i64)) -> i64 " + xao_st_nest_src("(let ((y x)) ", "y", ")", 20000, None) + ")\n")
+    s_wlist = ("(def f ((x i64)) (list " + string_join(xao_st_rep_list("(fx+ x 0)", 600, None), " ") + "))\n")
     ok1 = (
         lambda r:
             (
@@ -5869,7 +5870,50 @@ def xao_st_deep_and_wide_ast(laws) -> bool:
                 else None
             )
     )(xao_parse_program_raw(s_let))
-    ok = (((ok4 if al_truthy(ok3) else None) if al_truthy(ok2) else None) if al_truthy(ok1) else None)
+    ok5 = (
+        lambda r:
+            (
+                (
+                    lambda of, sv, _cr:
+                        (
+                            pairp(of) and
+                            (
+                                al_bool(al_num_eq(al_at(sv, 1), 1)) and
+                                (
+                                    al_bool(al_num_eq(al_at(sv, 2), 1)) and
+                                    al_bool((not al_truthy(xao_str_contains_p(format_sexp(head(of)), "fx+"))))
+                                )
+                            )
+                        )
+                )(*(xao_optimize_program_cert_with_shadow_ex_tl(tail(r), laws, 4, 250, None, {}, {}, {}, True)))
+                if al_truthy(head(r))
+                else None
+            )
+    )(xao_parse_program_raw(s_wlist))
+    ok6 = (
+        lambda lm:
+            al_bool((xao_vstep_match(
+                sym("match"),
+                [sym("match"), sym("x"), [0, sym("a")]],
+                [sym("match"), sym("x"), [0, [sym("fx+"), sym("a"), 0]]],
+                sym("fxadd-zero-r"),
+                sym("fwd"),
+                lm,
+                None,
+                {},
+                {},
+                None
+            ) is None))
+    )(xao_build_law_map(laws))
+    ok = (
+        (
+            (((ok6 if al_truthy(ok5) else None) if al_truthy(ok4) else None) if al_truthy(ok3) else None)
+            if al_truthy(ok2)
+            else None
+        )
+        if al_truthy(ok1)
+        else None
+    )
     print(("  [" + ("PASS" if al_truthy(ok) else "FAIL") + "] hostile-deep-20k-and-wide-100k-no-stack-overflow"))
     return ok
 

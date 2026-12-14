@@ -698,8 +698,8 @@ pub fn xar_go_fmt_tparams_decl(tvars: Val, acc: Val) -> Val {
 /// and honoring the declaration's own casing.
 pub fn xar_go_trait_name_in(traw: String, env: Val, stbl: Val, kw: Val) -> String {
     let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-    let tmod = xar_key_mod(tkey);
-    let tbase = xar_key_base(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
+    let tbase = xar_trait_key_base(tkey, stbl);
     let pbase = xar_go_pascal_ident(al_map_get_or(stbl, concat("__trait_pascal_", tkey), tbase), kw);
     if ((!tmod.is_none()) && (!(al_truthy(&(xar_go_sole_mod_p(tmod, stbl)))))) {
         xar_go_fix_head(concat(xar_go_mod_pascal_pfx(tmod, kw), "__", pbase), kw)
@@ -994,7 +994,7 @@ pub fn xar_go_trait_forwarders(mlows: Val, tkey: String, tf: Val, recs: Val, env
         bytes_concat(reverse(acc))
     } else {
         let mlow = head(mlows);
-        let tmod = xar_key_mod(tkey);
+        let tmod = xar_trait_key_mod(tkey, stbl);
         let defs = xar_filter(
             recs,
             (|r| {

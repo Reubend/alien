@@ -2522,11 +2522,16 @@ export function xarCppFindFwdTypes(forms: unknown, idx: unknown, lastTy: unknown
     const cm = xarEnvCurmod(env);
     if ((pairp(f) && symbolp(head(f)) && al_equal(al_str(head(f)), "import"))) {
       return xarCppFindFwdTypes(rem, al_wrap((idx + 1n)), lastTy, allTys, defined, xarCppEnvApplyImport(env, f, stbl), stbl, needFwd);
-    } else if (((cm === null) && al_truthy(xarImplFormP(f)))) {
+    } else if (al_truthy(xarImplFormP(f))) {
       const [traw, ty] = xarImplHdr(f);
       const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
+      const tmod = xarTraitKeyMod(tkey, stbl);
+      const hoisted = (
+        (al_bool((cm === null)) && al_bool((!(tmod === null)))) ||
+        (al_equal(cm, tmod) && al_bool((!(xarTraitFormOf(tkey, stbl) === null))))
+      );
       const nf2 = (
-        (!(xarKeyMod(tkey) === null))
+        al_truthy(hoisted)
           ? (() => {
             const refs = xarCppImplTyRefsLoop(xarImplMembers(f), allTys, xarCppCollectTyRefs(ty, allTys, new Map()));
             return xarCppMarkUndefRefs(mapKeys(refs), new Map(), "", needFwd);

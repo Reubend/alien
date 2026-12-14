@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 235 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 237 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
 -export([xae_trait_key/1, xae_trait_m_key/1, xae_impl_key/2, xae_lookup_trait/2, xae_trait_of_method/2, xae_impl_fn_sym/3, xae_lookup_impl/3, xae_trait_method_rec/2, xae_impl_target_ok_p/2, xae_trait_tag_tyname/2, xae_trait_val_tyname/2, xae_trait_val_cands/2, xae_trait_cand_ok_p/2, xae_trait_pick_impl_val/4, xae_trait_name_cands/1, xae_trait_pick_impl/3, xae_trait_resolve_name/3, xae_trait_resolve_val/3, xae_tyname_sub_p/2, xae_tyname_join/2, xae_trait_val_fits_p/3, xae_trait_arg_key/3, xae_trait_join_keys/6, xae_trait_disp_key_trec/6, xae_trait_disp_key/5, xae_impl_par_key/2, xae_trait_sat_chk/6, xae_map_first_val/1, xae_trait_desc_head/2, xae_trait_desc_chk/7, xae_trait_tup_chk/8, xae_trait_slots_chk/8, xae_trait_user_par_chk/6, xae_trait_par_chk/4, xae_trait_supers_of/2, xae_trait_super_par_chk/3, xae_trait_param_want/4, xae_trait_chk_arg_loop/8, xae_trait_chk_arg_tys_trec/6, xae_trait_chk_arg_tys/5, xae_make_trait_disp/4, xae_parse_trait_hdr/2, xae_trait_self_idx/3, xae_trait_chk_params/5, xae_trait_cap_form_p/1, xae_trait_chk_contracts/3, xae_parse_trait_method/5, xae_trait_split_ctrs/2, xae_parse_trait_default/5, xae_list_head/2, xae_parse_trait_methods/6, xae_trait_register_methods/3, xae_trait_chk_free/3, xae_trait_chk_method_mods/2, xae_super_kw_p/1, xae_trait_body_items/1, xae_trait_item_head/1, xae_super_spec_entries/1, xae_parse_super_entries/5, xae_trait_split_super/3, xae_trait_chk_supers/3, xae_trait_chk_defaults/5, xae_eval_trait/2, xae_subst_tparam/3, xae_eff_names/2, xae_eff_member_p/2, xae_eff_subset_p/2, xae_eff_same_p/2, xae_eff_set/1, xae_eff_drop_pure/2, xae_eff_sub_spec_p/2, xae_ty_same_p/2, xae_ty_list_flows_p/3, xae_evar_key/1, xae_ty_args_flows_p/3, xae_fn_ty_flows_p/3, xae_ty_flows_p/3, xae_eff_union_arg/2, xae_syms_of/2, xae_ty_list_join/4, xae_ty_join/3, xae_evar_pol_or/2, xae_evar_flip/1, xae_evar_mark/4, xae_evar_walk_l/6, xae_evar_walk_args/8, xae_evar_walk/6, xae_evar_list/3, xae_evar_register/4, xae_evar_effps/2, xae_evar_expand/4, xae_field_types/2, xae_variant_field_types/2, xae_defun_cap_spec/1, xae_type_has_unique_p/1, xae_params_have_unique_p/1, xae_type_list_has_unique_p/2, xae_trait_chk_unique/4, xae_impl_def_head_p/1, xae_impl_chk_arity/5, xae_type_tree_proper_p/1, xae_struct_ref_type_p/1, xae_type_unstruct/1, xae_type_unstruct_list/2, xae_impl_sig_type/3, xae_impl_chk_type/11, xae_impl_chk_param_types/9, xae_params_bind_result_p/1, xae_trait_ctr_binds/3, xae_trait_wrap_preds/3, xae_trait_ctr_preds/4, xae_impl_chk_ret_pred/9, xae_t12_sig_pred/3, xae_trait_chk_ctr_capture/7, xae_trait_capture_hit/5, xae_trait_capture_key/3, xae_impl_build_method/8, xae_impl_methods_loop/9, xae_subst_param_types/4, xae_trait_default_form/3, xae_impl_fill_defaults/8, xae_trait_all_default_p/1, xae_impl_chk_supers/4, xae_impl_defer_supers/4, xae_impl_chk_pending/2, xae_t15_chk_pending/2, xae_impl_finish/8, xae_impl_chk_complete/4, xae_eval_impl/2, xae_impl_par_form_p/1, xae_impl_plain_hdr_p/2, xae_impl_par_ctor/2, xae_impl_par_chk_cons/4, xae_impl_first_unknown_trait/2, xae_impl_par_targs/6, xae_impl_par_chk_used/4, xae_impl_par_traits/3, xae_eval_impl_par/2, xae_tcon_params_of/3, xae_tcon_spec/3, xae_validate_constraint_traits/4, xae_validate_constraints/3, xae_tcon_chk_traits/4, xae_tcon_arg_vals/3, xae_tcon_bind_key/3, xae_tcon_bind_loop/5, xae_tcon_vals_chk/4, xae_tcon_val_traits_chk/4, xae_tcon_check_one/3, xae_tcon_check/3, xae_tcon_traits_of/2, xae_tcon_has_trait_p/2, xae_trait_closure/3, xae_tcall_pmap/5, xae_tcall_drop_let/2, xae_tcall_drop_params/2, xae_tcall_chk_args/4, xae_tcall_chk_call/4, xae_tcall_walk/3, xae_tcall_walk_let_bnds/5, xae_tcall_walk_cond/3, xae_tcall_walk_case/3, xae_tcall_drop_pat_loop/3, xae_tcall_drop_pat/3, xae_tcall_walk_match_cls/4, xae_tcall_walk_qq/4, xae_tcall_walk_one/3, xae_tcall_chk_body/5, xae_chk_not_trait_method/2, xae_xat_hex/1, xae_xat_sanitize_loop/4, xae_xat_sanitize/1, xae_xat_hex_val/1, xae_xat_unsanitize_loop/4, xae_xat_helper_trait/1, xae_xat_impl_name/3, xae_xat_rfind_loop/4, xae_xat_rfind/2, xae_xat_split_us/4, xae_xat_impls_all_p/3, xae_xat_spec_tys_ok_p/3, xae_xat_comp_type/2, xae_xat_comp_prim/2, xae_xat_comp_decl/2, xae_xat_comp_types/3, xae_xat_spec_lookup/2, xae_xat_heads/2, xae_xat_heads_l/2, xae_xat_heads_all/1, xae_xat_ty_known_p/2, xae_xat_tp_inferable_p/4, xae_xat_chk_cons/5, xae_xat_decl_tyname/3, xae_xat_dvar_owner/2, xae_xat_quote_ty/1, xae_xat_all_ty_p/2, xae_xat_call_ret_ty/3, xae_xat_shadow_params/4, xae_xat_pat_push/2, xae_xat_shadow_pat_loop/3, xae_xat_shadow_pat/3, xae_xat_trait_param_want/4, xae_xat_chk_trait_args/7, xae_xat_chk_gen_tp_ty/6, xae_xat_chk_gen_impls/5, xae_xat_arg_key/3, xae_xat_join_keys/6, xae_xat_disp_ty/7, xae_xat_audit_call/6, xae_xat_audit_args/5, xae_xat_audit_thread/6, xae_xat_audit_case_cls/4, xae_xat_audit_cond_cls/6, xae_xat_audit_match_cls/5, xae_xat_audit_let_bnds/6, xae_xat_audit_qq/5, xae_xat_audit_form/4, xae_xat_audit_seq/4, xae_xat_audit_def_parts/8]).
@@ -3478,32 +3478,54 @@ xae_chk_not_trait_method(Nm, Smap) ->
 xae_xat_hex(V) ->
     al_sub("0123456789abcdef", V, al_wrap((V + 1))).
 
+%% Z-encodes one already lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
+% local
+% -spec xae_xat_sanitize_chunks(string(), integer(), integer(), integer(), any()) -> string().
+xae_xat_sanitize_chunks(S, I, N, Seg, Acc) ->
+    case (I >= N) of
+        true ->
+            case ((Acc =:= nil orelse Acc =:= []) andalso (Seg =:= 0)) of
+                true -> S;
+                false ->
+                    bytes_concat(
+                        lists:reverse(case (Seg < N) of
+                            true -> al_cons(al_sub(S, Seg, N), Acc);
+                            false -> Acc
+                        end)
+                    )
+            end;
+        false ->
+            C = al_at(S, I),
+            case ((not (C =:= 122)) andalso
+                (((C >= 97) andalso (C =< 122)) orelse ((C >= 48) andalso (C =< 57)))) of
+                true -> xae_xat_sanitize_chunks(S, al_wrap((I + 1)), N, Seg, Acc);
+                false ->
+                    Acc1 = case (I > Seg) of
+                        true -> al_cons(al_sub(S, Seg, I), Acc);
+                        false -> Acc
+                    end,
+                    Esc = case (C =:= 122) of
+                        true -> "zz";
+                        false -> ("z" ++ xae_xat_hex((C bsr 4)) ++ xae_xat_hex((C band 15)))
+                    end,
+                    xae_xat_sanitize_chunks(S, al_wrap((I + 1)), N, al_wrap((I + 1)), al_cons(Esc, Acc1))
+            end
+    end.
+
 %% Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
 % -spec xae_xat_sanitize_loop(string(), integer(), integer(), string()) -> string().
 xae_xat_sanitize_loop(S, I, N, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false ->
-            C = al_at(S, I),
-            xae_xat_sanitize_loop(
-                S,
-                al_wrap((I + 1)),
-                N,
-                (Acc ++ case (C =:= 122) of
-                    true -> "zz";
-                    false -> case (((C >= 97) andalso (C =< 122)) orelse ((C >= 48) andalso (C =< 57))) of
-                        true -> al_sub(S, I, al_wrap((I + 1)));
-                        false -> ("z" ++ xae_xat_hex(al_div(C, 16)) ++ xae_xat_hex(al_mod(C, 16)))
-                    end
-                end)
-            )
+    Body = xae_xat_sanitize_chunks(S, I, N, I, nil),
+    case (al_len(Acc) =:= 0) of
+        true -> Body;
+        false -> (Acc ++ Body)
     end.
 
 %% Lowercases and z-encodes a trait, type or method component of a generated name.
 % -spec xae_xat_sanitize(string()) -> string().
 xae_xat_sanitize(S) ->
     Low = string:lowercase(S),
-    xae_xat_sanitize_loop(Low, 0, al_len(Low), "").
+    xae_xat_sanitize_chunks(Low, 0, al_len(Low), 0, nil).
 
 %% Value of one lowercase hex digit of a `z<hh>` escape, or -1 for any other byte.
 % -spec xae_xat_hex_val(integer()) -> integer().
@@ -3516,16 +3538,29 @@ xae_xat_hex_val(C) ->
         end
     end.
 
-%% Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
-%% `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
-% -spec xae_xat_unsanitize_loop(string(), integer(), integer(), string()) -> any().
-xae_xat_unsanitize_loop(S, I, N, Acc) ->
+%% Decodes one z-encoded component left to right in O(N) time using chunk accumulation; nil on malformed input.
+% local
+% -spec xae_xat_unsanitize_chunks(string(), integer(), integer(), integer(), any()) -> any().
+xae_xat_unsanitize_chunks(S, I, N, Seg, Acc) ->
     case (I >= N) of
-        true -> Acc;
+        true -> case ((Acc =:= nil orelse Acc =:= []) andalso (Seg =:= 0)) of
+            true -> S;
+            false ->
+                bytes_concat(
+                    lists:reverse(case (Seg < N) of
+                        true -> al_cons(al_sub(S, Seg, N), Acc);
+                        false -> Acc
+                    end)
+                )
+        end;
         false -> case (not (al_at(S, I) =:= 122)) of
-            true -> xae_xat_unsanitize_loop(S, al_wrap((I + 1)), N, (Acc ++ al_sub(S, I, al_wrap((I + 1)))));
+            true -> xae_xat_unsanitize_chunks(S, al_wrap((I + 1)), N, Seg, Acc);
             false -> case ((al_wrap((I + 1)) < N) andalso (al_at(S, al_wrap((I + 1))) =:= 122)) of
-                true -> xae_xat_unsanitize_loop(S, al_wrap((I + 2)), N, (Acc ++ "z"));
+                true -> Acc1 = case (I > Seg) of
+                    true -> al_cons(al_sub(S, Seg, I), Acc);
+                    false -> Acc
+                end,
+                xae_xat_unsanitize_chunks(S, al_wrap((I + 2)), N, al_wrap((I + 2)), al_cons("z", Acc1));
                 false -> case (al_wrap((I + 2)) >= N) of
                     true -> nil;
                     false -> Hi = xae_xat_hex_val(al_at(S, al_wrap((I + 1)))),
@@ -3533,15 +3568,33 @@ xae_xat_unsanitize_loop(S, I, N, Acc) ->
                     case ((Hi < 0) orelse (Lo < 0)) of
                         true -> nil;
                         false ->
-                            xae_xat_unsanitize_loop(
+                            Acc1_1 = case (I > Seg) of
+                                true -> al_cons(al_sub(S, Seg, I), Acc);
+                                false -> Acc
+                            end,
+                            xae_xat_unsanitize_chunks(
                                 S,
                                 al_wrap((I + 3)),
                                 N,
-                                (Acc ++ bytes_byte(al_wrap((al_wrap((Hi * 16)) + Lo))))
+                                al_wrap((I + 3)),
+                                al_cons(bytes_byte(al_wrap((al_wrap((Hi * 16)) + Lo))), Acc1_1)
                             )
                     end
                 end
             end
+        end
+    end.
+
+%% Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
+%% `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
+% -spec xae_xat_unsanitize_loop(string(), integer(), integer(), string()) -> any().
+xae_xat_unsanitize_loop(S, I, N, Acc) ->
+    Body = xae_xat_unsanitize_chunks(S, I, N, I, nil),
+    case (Body =:= nil orelse Body =:= []) of
+        true -> nil;
+        false -> case (al_len(Acc) =:= 0) of
+            true -> Body;
+            false -> (Acc ++ Body)
         end
     end.
 
@@ -4617,15 +4670,6 @@ xae_xat_audit_def_parts(Body, Reqs, Ens, Decs, Sh, Rty, Smap, ChkImpls) ->
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
-
-al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    Q = A div B,
-    case (A rem B =/= 0) andalso ((A < 0) =/= (B < 0)) of
-        true -> Q - 1;
-        false -> Q
-    end;
-al_div(A, B) when is_float(A), is_float(B) ->
-    A / B.
 
 al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
     M = A rem B,

@@ -1792,7 +1792,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       } else if (al_truthy(xar_impl_form_p(f))) {
         const auto [traw, _ty] = xar_impl_hdr(f);
         const auto tkey = xar_resolve_trait_key_ctx(traw, mod_ctx, stbl);
-        const auto tmod = xar_key_mod(tkey);
+        const auto tmod = xar_trait_key_mod(tkey, stbl);
         const auto [mems, fwds] = [&]() -> std::tuple<AlVal, AlVal> {
           if (al_truthy(xar_t15_impl_p(f, nullptr, stbl))) {
             return xar_t15_erl_collect_impl_funs(f, tkey, curmod, kw, stbl);

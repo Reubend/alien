@@ -416,8 +416,8 @@ pub fn xar_impl_ty_label(ty: Val) -> String {
 
 /// Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 pub fn xar_impl_label_in(tkey: String, tname: String, ty: Val, env: Val, stbl: Val, kw: Val, lang: String) -> String {
-    let tmod = xar_key_mod(tkey);
-    let tbase = xar_key_base(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
+    let tbase = xar_trait_key_base(tkey, stbl);
     let stem = if ((lang == "ts") && (!tmod.is_none()) && (!(xar_env_curmod(env) == tmod))) {
         {
             let hit = (if stbl.is_none() { None } else { stbl.get(concat("__trait_pascal_", tkey)) });
@@ -1381,7 +1381,7 @@ pub fn xar_render_trait_forwarders_loop(mlows: Val, tkey: String, tf: Val, recs:
         bytes_concat(reverse(acc))
     } else {
         let mlow = head(mlows);
-        let tmod = xar_key_mod(tkey);
+        let tmod = xar_trait_key_mod(tkey, stbl);
         let entries = xar_impl_entries_for(mlow, tkey, recs, lang, kw, env, emit_mod, stbl, None);
         let skip = (entries.is_none() || (!(al_truthy(&(xar_trait_owns_method_p(tkey, mlow, stbl))))));
         let nm = xar_trait_fwd_ident(mlow, tmod, lang, kw);
@@ -1406,7 +1406,7 @@ pub fn xar_render_trait_forwarders(tkey: String, env: Val, stbl: Val, lang: Val)
     let recs = xar_trait_impl_recs(tkey, stbl);
     let impls = xar_trait_impls(tkey, stbl);
     let kw = xar_env_kw(env);
-    let tmod = xar_key_mod(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
     let cm = xar_env_curmod(env);
     let ts_wrap_ns = ((lang == "ts") && (cm.is_none() && (!tmod.is_none())));
     let ts_assign = ((lang == "ts") && ((!cm.is_none()) && ((!tmod.is_none()) && (!(cm == tmod)))));
@@ -1536,7 +1536,7 @@ pub fn xar_render_impl_env(f: Val, env: Val, stbl: Val, lang: Val) -> Val {
         let kw = xar_env_kw(env);
         let cm = xar_env_curmod(env);
         let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-        let tmod = xar_key_mod(tkey);
+        let tmod = xar_trait_key_mod(tkey, stbl);
         let has_trait = (!((xar_trait_form_of(tkey, stbl)).is_none()));
         let tname = xar_trait_pascal_in(traw, env, stbl, kw, lang);
         let label = xar_impl_label_in(tkey, tname, ty, env, stbl, kw, lang);

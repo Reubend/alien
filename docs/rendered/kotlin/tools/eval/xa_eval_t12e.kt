@@ -83,12 +83,19 @@ fun xaeT12eEffDisp(effs: Any?): String {
     }
 }
 
-// Space-separated join of effect names.
+// Space-separated join of effect names in O(N) time.
 fun xaeT12eJoin(xs: Any?, acc: String): String {
-    if (!pairp(xs)) {
-        return acc
-    } else {
-        return xaeT12eJoin(xs.second, if (acc == "") xs.first else acc + " " + xs.first)
+    val joined = stringJoin(xs, " ")
+    when {
+        acc == "" -> {
+            return joined
+        }
+        joined == "" -> {
+            return acc
+        }
+        else -> {
+            return acc + " " + joined
+        }
     }
 }
 

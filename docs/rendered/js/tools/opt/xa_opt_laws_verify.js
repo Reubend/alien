@@ -3817,7 +3817,8 @@ function xaoVstepMatch(hd, from, to_2, ruleName, dir, lawMap, impureFns, shadow,
         return (
           (!(db === null))
             ? (
-              (!(symbolp(head(al_at(tail(db), 0n))) &&
+              (!(pairp(al_at(tail(db), 0n)) &&
+                symbolp(head(al_at(tail(db), 0n))) &&
                 al_equal(stringDowncase(al_str(head(al_at(tail(db), 0n)))), ":when")))
                 ? (() => {
                   const rec = tail(db);

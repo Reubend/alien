@@ -94,12 +94,15 @@ pub fn xae_t12e_eff_disp(effs: Val) -> String {
     }
 }
 
-/// Space-separated join of effect names.
+/// Space-separated join of effect names in O(N) time.
 pub fn xae_t12e_join(xs: Val, acc: String) -> String {
-    if (!pairp(xs)) {
+    let joined = string_join(xs, " ");
+    if (acc == "") {
+        joined
+    } else if (joined == "") {
         acc
     } else {
-        xae_t12e_join(tail(xs), (if (acc == "") { head(xs) } else { concat(acc, " ", head(xs)) }))
+        concat(acc, " ", joined)
     }
 }
 

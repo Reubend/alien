@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 81 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 82 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -871,27 +871,33 @@ pub fn xao_t15_lit_key_name(k: Val) -> String {
     string_downcase(head(tail(k)).to_string())
 }
 
-/// Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
-/// an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
-pub fn xao_t15_litmap_entries(m: Val) -> Val {
+/// Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time.
+// local
+fn xao_t15_litmap_entries_loop(m: Val, tail_2: Val) -> Val {
     if (!(pairp(m) && al_truthy(&(xao_proper_list_p(m))))) {
         sym("bad")
     } else if (al_truthy(&(member(head(m), vec![sym("make-map"), sym("map")]))) && tail(m).is_none()) {
-        None
+        tail_2
     } else if al_eq(head(m), sym("map")) {
-        xao_t15_litmap_pairs(tail(m), None)
+        let ps = xao_t15_litmap_pairs(tail(m), None);
+        if al_eq(ps, sym("bad")) {
+            sym("bad")
+        } else {
+            xao_append_fast(ps, tail_2)
+        }
     } else if (al_truthy(&(member(head(m), vec![sym("map-put"), sym("put")]))) &&
         al_truthy(&(xao_list_len_eq(m, 4))) &&
         al_truthy(&(xao_t15_lit_key_p(nth(2, m))))) {
-        let base = xao_t15_litmap_entries(head(tail(m)));
-        if al_eq(base, sym("bad")) {
-            sym("bad")
-        } else {
-            xao_append_fast(base, vec![cons(nth(2, m), nth(3, m))])
-        }
+        xao_t15_litmap_entries_loop(head(tail(m)), cons(cons(nth(2, m), nth(3, m)), tail_2))
     } else {
         sym("bad")
     }
+}
+
+/// Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
+/// an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
+pub fn xao_t15_litmap_entries(m: Val) -> Val {
+    xao_t15_litmap_entries_loop(m, None)
 }
 
 /// Pair up the arguments of a `map` literal, every key a literal key.

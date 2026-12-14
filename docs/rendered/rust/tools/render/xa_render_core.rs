@@ -2355,7 +2355,11 @@ pub fn xar_env_lookup_in_opt(raw: Val, env: Val, stbl: Val, lang: Val, qual_boun
             al_truthy(&({
                 let (tl, mlow) = xar_method_trait_in(raw, env, stbl);
                 if (!tl.is_none()) {
-                    (if xar_key_mod(tl).is_none() { xar_trait_owns_method_p(tl, mlow, stbl) } else { None })
+                    if (xar_trait_key_mod(tl, stbl)).is_none() {
+                        xar_trait_owns_method_p(tl, mlow, stbl)
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }

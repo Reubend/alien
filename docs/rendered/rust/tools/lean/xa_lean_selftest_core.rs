@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 81 fns, 0 structs | 39 effectful]
+// [Alien pure view (rust) | 82 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -2673,30 +2673,54 @@ fn xal_st_wide_match_arms(i: i64, n: i64, acc: Vec<String>) -> String {
     }
 }
 
-/// Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
-/// when only the final fallthrough arm differs.
+/// Build N small typed defs `(def g0 ((x i64)) -> i64 (fx+ x 0)) ...` for O(N) `tsigs`-cache regression testing.
+// local
+fn xal_st_many_typed_defs(i: i64, n: i64, acc: Vec<String>) -> String {
+    if (i >= n) {
+        bytes_concat(reverse(acc))
+    } else {
+        xal_st_many_typed_defs(al_wrap((i + 1)), n, cons(concat("(def g", i.to_string(), " ((x i64)) -> i64 (fx+ x ", i.to_string(), "))\n"), acc))
+    }
+}
+
+/// Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
 // !caps: !io
 pub fn xal_st_wide_match() -> Val {
     let arms = xal_st_wide_match_arms(0, 1500, None);
     let s1 = concat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n");
     let s2 = concat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n");
+    let s3 = xal_st_many_typed_defs(0, 600, None);
     let p1 = xal_parse_lisp(s1);
     let p2 = xal_parse_lisp(s2);
-    let ok = if (al_truthy(&(head(p1))) && al_truthy(&(head(p2)))) {
+    let p3 = xal_parse_lisp(s3);
+    let ok = if (al_truthy(&(head(p1))) && al_truthy(&(head(p2))) && al_truthy(&(head(p3)))) {
         {
             let (ok1, c1, _d1, _l1) = xal_translate_program_opts(tail(p1), "WideMatch1", true);
             let (ok2, c2, _d2, _l2) = xal_translate_program_opts(tail(p2), "WideMatch2", true);
+            let (ok3, c3, d3, _l3) = xal_translate_program_opts(tail(p3), "WideTyped", true);
             let i1 = (if al_truthy(&(ok1)) { string_find(c1, "match:", 0) } else { -1 });
             let i2 = (if al_truthy(&(ok2)) { string_find(c2, "match:", 0) } else { -1 });
             if al_truthy(&(ok1)) {
                 if al_truthy(&(ok2)) {
-                    (
-                        (i1 >= 0) &&
-                        (
-                            (i2 >= 0) &&
-                            (!((&c1[i1..al_wrap((i1 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == (&c2[i2..al_wrap((i2 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
-                        )
-                    )
+                    if al_truthy(&(ok3)) {
+                        if (d3 == 600) {
+                            if al_truthy(&(xal_str_contains_p(c3, "def g599_typed"))) {
+                                (
+                                    (i1 >= 0) &&
+                                    (
+                                        (i2 >= 0) &&
+                                        (!((&c1[i1..al_wrap((i1 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == (&c2[i2..al_wrap((i2 + 48))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
+                                    )
+                                )
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }
@@ -2711,9 +2735,9 @@ pub fn xal_st_wide_match() -> Val {
         "wide-match-linear-digest",
         ok,
         if al_truthy(&(ok)) {
-            "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests"
+            "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests"
         } else {
-            "wide match extraction failed or produced identical digests"
+            "wide match or 600-def typed extraction failed"
         }
     )
 }

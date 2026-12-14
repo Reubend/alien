@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 193 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 196 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2020,13 +2020,34 @@ export function xaePtMemberP(pt: unknown, xs: unknown): boolean {
   return (pairp(xs) ? (al_equal(pt, head(xs)) ? true : xaePtMemberP(pt, tail(xs))) : null);
 }
 
-/** Deduplicates union member descriptors while preserving their declaration order. */
-export function xaePtDedup(xs: unknown, acc: unknown): unknown {
+/** Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order. */
+// local
+function xaePtDedupSeen(xs: unknown, seen: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
   } else {
-    return xaePtDedup(tail(xs), (al_truthy(xaePtMemberP(head(xs), acc)) ? acc : cons(head(xs), acc)));
+    const x = head(xs);
+    if (seen.has(x)) {
+      return xaePtDedupSeen(tail(xs), seen, acc);
+    } else {
+      return xaePtDedupSeen(tail(xs), mapPut(seen, x, true), cons(x, acc));
+    }
   }
+}
+
+/** Seed a deduplication map from an initial reversed accumulator list. */
+// local
+function xaePtSeedSeen(xs: unknown, seen: unknown): unknown {
+  if ((xs === null)) {
+    return seen;
+  } else {
+    return xaePtSeedSeen(tail(xs), mapPut(seen, head(xs), true));
+  }
+}
+
+/** Deduplicates union member descriptors while preserving their declaration order. */
+export function xaePtDedup(xs: unknown, acc: unknown): unknown {
+  return xaePtDedupSeen(xs, xaePtSeedSeen(acc, new Map()), acc);
 }
 
 /** Detects a union member that imposes no runtime check, which makes the whole union unchecked. */
@@ -2334,16 +2355,25 @@ export function xaeUnionOkP(ms: unknown, v: unknown, smap: unknown): boolean {
   return (pairp(ms) ? al_or(xaeTypeOkP(head(ms), v, smap), () => xaeUnionOkP(tail(ms), v, smap)) : null);
 }
 
+/** Collect rendered union member names in O(N) time for `xae-union-name`. */
+// local
+function xaeUnionNameParts(ms: unknown, acc: unknown): unknown {
+  if ((ms === null)) {
+    return reverse(acc);
+  } else {
+    return xaeUnionNameParts(tail(ms), cons(xaeTypeExpectedName(head(ms)), acc));
+  }
+}
+
 /** Joins union member names with " | " so a failed union guard can name every accepted alternative. */
 export function xaeUnionName(ms: unknown, acc: string): string {
-  if ((ms === null)) {
+  const joined = stringJoin(xaeUnionNameParts(ms, null), " | ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xaeUnionName(tail(ms), (
-      al_equal(acc, "")
-        ? xaeTypeExpectedName(head(ms))
-        : (acc + " | " + xaeTypeExpectedName(head(ms)))
-    ));
+    return (acc + " | " + joined);
   }
 }
 

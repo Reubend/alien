@@ -780,8 +780,8 @@ def xar_go_fmt_tparams_decl(tvars, acc):
 # and honoring the declaration's own casing.
 def xar_go_trait_name_in(traw: str, env, stbl, kw) -> str:
     tkey = xar_resolve_trait_key_env(traw, env, stbl)
-    tmod = xar_key_mod(tkey)
-    tbase = xar_key_base(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
+    tbase = xar_trait_key_base(tkey, stbl)
     pbase = xar_go_pascal_ident(al_map_get_or(stbl, ("__trait_pascal_" + tkey), tbase), kw)
     if ((not (tmod is None)) and (not al_truthy(xar_go_sole_mod_p(tmod, stbl)))):
         return xar_go_fix_head((xar_go_mod_pascal_pfx(tmod, kw) + "__" + pbase), kw)
@@ -995,7 +995,7 @@ def xar_go_trait_forwarders(mlows, tkey: str, tf, recs, env, stbl, kw, acc: XarS
         return bytes_concat(reverse(acc))
     else:
         mlow = head(mlows)
-        tmod = xar_key_mod(tkey)
+        tmod = xar_trait_key_mod(tkey, stbl)
         defs = xar_filter(recs, (lambda r: xar_impl_has_member_p(xar_impl_rec_form(r), mlow)))
         skip = (al_bool((defs is None)) or al_bool((not al_truthy(xar_trait_owns_method_p(tkey, mlow, stbl)))))
         return xar_go_trait_forwarders(tail(mlows), tkey, tf, recs, env, stbl, kw, (

@@ -134,14 +134,15 @@ func xalT18bEffFmt(_ eff: Any?) -> String {
     }
 }
 
-/// Join a list of strings with single spaces.
+/// Join a list of strings with single spaces in O(N) time.
 private func xalT18bJoinSp(_ xs: Any?, _ acc: String) -> String {
-    if xs == nil {
+    let joined = stringJoin(xs, " ")
+    if Int64(acc.count) == 0 {
+        return joined
+    } else if Int64(joined.count) == 0 {
         return acc
-    } else if Int64(acc.count) == 0 {
-        return xalT18bJoinSp(xs.1, xs.0)
     } else {
-        return xalT18bJoinSp(xs.1, acc + " " + xs.0)
+        return acc + " " + joined
     }
 }
 

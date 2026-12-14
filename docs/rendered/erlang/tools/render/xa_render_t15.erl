@@ -3379,7 +3379,7 @@ xar_t15_erl_render_trait(F, Env, Stbl, Doc, Annotate) ->
     Kw = xar_erl_env_kw(Env),
     Cm = xar_erl_env_curmod(Env),
     Tkey = xar_resolve_trait_key_raw(Traw, Cm, xar_erl_env_aliases(Env), xar_erl_env_unqual(Env), Stbl),
-    Tbase = al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), xar_key_base(Tkey)),
+    Tbase = al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), xar_trait_key_base(Tkey, Stbl)),
     Tname = case ((not (Cm =:= nil orelse Cm =:= [])) andalso (not al_truthy(xar_erl_is_single_mod_p(Cm, Stbl)))) of
         true -> (xar_erl_mod_atom(Cm, Kw) ++ "__" ++ Tbase);
         false -> Tbase
@@ -3456,8 +3456,8 @@ xar_t15_erl_render_impl(F, Env, Stbl, Doc, Annotate) ->
         xar_erl_env_unqual(Env),
         Stbl
     ),
-    Tmod = xar_key_mod(Tkey),
-    Tbase = al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), xar_key_base(Tkey)),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
+    Tbase = al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), xar_trait_key_base(Tkey, Stbl)),
     Tname = case ((not (Tmod =:= nil orelse Tmod =:= [])) andalso
         (not al_truthy(xar_erl_is_single_mod_p(Tmod, Stbl)))) of
         true -> (xar_erl_mod_atom(Tmod, Kw) ++ "__" ++ Tbase);
@@ -3770,13 +3770,17 @@ xar_t15_cpp_impl_parts(F, Env, Stbl) ->
     Trait = xar_t15_impl_trait(F),
     Patterns = xar_t15_impl_types(F),
     Tkey = xar_resolve_trait_key_env(al_str(Trait), Env, Stbl),
-    Tmod = xar_key_mod(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
     NsWrap = case ((Cm =:= nil orelse Cm =:= []) andalso (not (Tmod =:= nil orelse Tmod =:= []))) of
         true -> xar_cpp_fmt_mod_path(Tmod, Kw);
         false -> nil
     end,
     Tname = case (not (NsWrap =:= nil orelse NsWrap =:= [])) of
-        true -> xar_pascal_ident(al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), xar_key_base(Tkey)), Kw);
+        true ->
+            xar_pascal_ident(
+                al_map_get_or(Stbl, ("__trait_pascal_" ++ Tkey), xar_trait_key_base(Tkey, Stbl)),
+                Kw
+            );
         false -> xar_cpp_trait_name_in(al_str(Trait), Env, Stbl, Kw)
     end,
     Ivars = xar_t15_nat_impl_cons_vars(F),
@@ -5393,8 +5397,8 @@ xar_t15_pjtr_pat_label(Ty) ->
 % -spec xar_t15_pjtr_witness_name(string(), any(), any(), any(), any(), string()) -> string().
 xar_t15_pjtr_witness_name(Traw, Patterns, Env, Stbl, Kw, Lang) ->
     Tkey = xar_resolve_trait_key_env(Traw, Env, Stbl),
-    Tmod = xar_key_mod(Tkey),
-    Tbase = xar_key_base(Tkey),
+    Tmod = xar_trait_key_mod(Tkey, Stbl),
+    Tbase = xar_trait_key_base(Tkey, Stbl),
     Tname = xar_trait_pascal_in(Traw, Env, Stbl, Kw, Lang),
     Stem = case ((Lang =:= "ts") andalso
         (not (Tmod =:= nil orelse Tmod =:= [])) andalso

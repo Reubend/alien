@@ -1123,7 +1123,7 @@ def xar_erl_render_trait(f, env, stbl, doc, annotate):
         kw = xar_erl_env_kw(env)
         cm = xar_erl_env_curmod(env)
         tkey = xar_resolve_trait_key_raw(traw, cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl)
-        tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_key_base(tkey))
+        tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_trait_key_base(tkey, stbl))
         tname = (
             (xar_erl_mod_atom(cm, kw) + "__" + tbase)
             if ((not (cm is None)) and (not al_truthy(xar_erl_is_single_mod_p(cm, stbl))))
@@ -1344,7 +1344,7 @@ def xar_erl_trait_dispatchers(mlows, tkey: str, recs, env, stbl, acc: XarStrlist
         return bytes_concat(reverse(acc))
     else:
         mlow = head(mlows)
-        tmod = xar_key_mod(tkey)
+        tmod = xar_trait_key_mod(tkey, stbl)
         kw = xar_erl_env_kw(env)
         defs = xar_filter(recs, (lambda r: xar_impl_has_member_p(xar_impl_rec_form(r), mlow)))
         return xar_erl_trait_dispatchers(tail(mlows), tkey, recs, env, stbl, (
@@ -1422,8 +1422,8 @@ def xar_erl_render_impl(f, env, stbl, doc, annotate):
         cm = xar_erl_env_curmod(env)
         kw = xar_erl_env_kw(env)
         tkey = xar_resolve_trait_key_raw(traw, cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl)
-        tmod = xar_key_mod(tkey)
-        tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_key_base(tkey))
+        tmod = xar_trait_key_mod(tkey, stbl)
+        tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xar_trait_key_base(tkey, stbl))
         tname = (
             (xar_erl_mod_atom(tmod, kw) + "__" + tbase)
             if ((not (tmod is None)) and (not al_truthy(xar_erl_is_single_mod_p(tmod, stbl))))

@@ -4191,6 +4191,7 @@ private fun xaoStDeepAndWideAst(laws: Any?): Boolean {
     val sWide = "(def f () -> i64 (+ " + stringJoin(xaoStRepList("1", 100000L, null), " ") + "))\n"
     val sMatch = "(def f ((x i64)) -> i64 " + xaoStNestSrc("(match x (_ ", "x", "))", 20000L, null) + ")\n"
     val sLet = "(def f ((x i64)) -> i64 " + xaoStNestSrc("(let ((y x)) ", "y", ")", 20000L, null) + ")\n"
+    val sWlist = "(def f ((x i64)) (list " + stringJoin(xaoStRepList("(fx+ x 0)", 600L, null), " ") + "))\n"
     val ok1 = run {
         val r = xaoParseProgramRaw(sAdd)
         (r.first != null &&
@@ -4263,7 +4264,43 @@ private fun xaoStDeepAndWideAst(laws: Any?): Boolean {
                 pairp(of)
             })
     }
-    val ok = (ok1 != null && ok2 != null && ok3 != null && ok4 != null)
+    val ok5 = run {
+        val r = xaoParseProgramRaw(sWlist)
+        (r.first != null &&
+            run {
+                val (of, sv, _cr) = xaoOptimizeProgramCertWithShadowExTl(
+                    r.second,
+                    laws,
+                    4L,
+                    250L,
+                    null,
+                    emptyMap(),
+                    emptyMap(),
+                    emptyMap(),
+                    true
+                )
+                (pairp(of) &&
+                    sv[1] == 1L &&
+                    sv[2] == 1L &&
+                    !((xaoStrContainsP(formatSexp(of.first), "fx+")) != null))
+            })
+    }
+    val ok6 = run {
+        val lm = xaoBuildLawMap(laws)
+        (xaoVstepMatch(
+            "match",
+            listOf("match", "x", listOf(0L, "a")),
+            listOf("match", "x", listOf(0L, listOf("fx+", "a", 0L))),
+            "fxadd-zero-r",
+            "fwd",
+            lm,
+            null,
+            emptyMap(),
+            emptyMap(),
+            null
+        )) == null
+    }
+    val ok = (ok1 != null && ok2 != null && ok3 != null && ok4 != null && ok5 != null && ok6 != null)
     println("  [" + (if (ok != null) "PASS" else "FAIL") + "] hostile-deep-20k-and-wide-100k-no-stack-overflow")
     return ok
 }

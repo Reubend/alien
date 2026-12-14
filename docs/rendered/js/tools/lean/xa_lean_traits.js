@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 160 fns, 0 structs | 12 effectful]
+// [Alien pure view (js) | 161 fns, 0 structs | 12 effectful]
 // effects: sys-exec=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1584,12 +1584,12 @@ function xalT9cUnifyTy(pty, aty, tvset, sol) {
   }
 }
 
-/** Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix. */
+/** Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N). */
 // local
-/** @param {readonly unknown[]} cs @param {ReadonlyMap<string, string>} sol @param {ReadonlyMap<string, boolean>} impls @param {string} acc @returns {XalRespair} */
-function xalT9cInstSuffix(cs, sol, impls, acc) {
+/** @param {readonly unknown[]} cs @param {ReadonlyMap<string, string>} sol @param {ReadonlyMap<string, boolean>} impls @returns {XalRespair} */
+function xalT9cInstSuffixLoop(cs, sol, impls, acc) {
   if ((cs === null)) {
-    return cons(true, acc);
+    return cons(true, bytesConcat(reverse(acc)));
   } else {
     const tv = stringDowncase(al_str(head(head(cs))));
     const trList = tail(head(cs));
@@ -1599,9 +1599,16 @@ function xalT9cInstSuffix(cs, sol, impls, acc) {
     } else if ((!(al_truthy(xalT9cHasAllImplsP(trList, ty, impls))))) {
       return cons(null, ("Trait error: missing impl: " + ty + " does not implement trait " + head(trList)));
     } else {
-      return xalT9cInstSuffix(tail(cs), sol, impls, (acc + "_" + xalT9cZenc(ty)));
+      return xalT9cInstSuffixLoop(tail(cs), sol, impls, cons(xalT9cZenc(ty), cons("_", acc)));
     }
   }
+}
+
+/** Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix. */
+// local
+/** @param {readonly unknown[]} cs @param {ReadonlyMap<string, string>} sol @param {ReadonlyMap<string, boolean>} impls @param {string} acc @returns {XalRespair} */
+function xalT9cInstSuffix(cs, sol, impls, acc) {
+  return xalLetOk((sfx(xalT9cInstSuffixLoop(cs, sol, impls, null)))(), cons(true, (acc + sfx)));
 }
 
 /**

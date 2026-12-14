@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 237 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -17,7 +17,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
-fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
@@ -3135,20 +3134,53 @@ pub fn xae_xat_hex(v: i64) -> String {
     (&"0123456789abcdef"[v..al_wrap((v + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
 }
 
-/// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-pub fn xae_xat_sanitize_loop(s: String, i: i64, n: i64, acc: String) -> String {
+/// Z-encodes one already lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
+// local
+fn xae_xat_sanitize_chunks(s: String, i: i64, n: i64, seg: i64, acc: Val) -> String {
     if (i >= n) {
-        acc
+        if (acc.is_none() && (seg == 0)) {
+            s
+        } else {
+            bytes_concat(
+                reverse(
+                    if (seg < n) {
+                        cons((&s[seg..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+                    } else {
+                        acc
+                    }
+                )
+            )
+        }
     } else {
         let c = al_at(s, i);
-        xae_xat_sanitize_loop(s, al_wrap((i + 1)), n, concat(acc, (if (c == 122) { "zz" } else { (if (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57))) { (&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { concat("z", xae_xat_hex(al_div(c, 16)), xae_xat_hex(al_mod(c, 16))) }) })))
+        if ((!(c == 122)) && (((c >= 97) && (c <= 122)) || ((c >= 48) && (c <= 57)))) {
+            xae_xat_sanitize_chunks(s, al_wrap((i + 1)), n, seg, acc)
+        } else {
+            let acc1 = if (i > seg) {
+                cons((&s[seg..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+            } else {
+                acc
+            };
+            let esc = (if (c == 122) { "zz" } else { concat("z", xae_xat_hex((c >> 4)), xae_xat_hex((c & 15))) });
+            xae_xat_sanitize_chunks(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
+        }
+    }
+}
+
+/// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
+pub fn xae_xat_sanitize_loop(s: String, i: i64, n: i64, acc: String) -> String {
+    let body = xae_xat_sanitize_chunks(s, i, n, i, None);
+    if (acc.len() == 0) {
+        body
+    } else {
+        concat(acc, body)
     }
 }
 
 /// Lowercases and z-encodes a trait, type or method component of a generated name.
 pub fn xae_xat_sanitize(s: String) -> String {
     let low = string_downcase(s);
-    xae_xat_sanitize_loop(low, 0, low.len(), "")
+    xae_xat_sanitize_chunks(low, 0, low.len(), 0, None)
 }
 
 /// Value of one lowercase hex digit of a `z<hh>` escape, or -1 for any other byte.
@@ -3162,15 +3194,32 @@ pub fn xae_xat_hex_val(c: i64) -> i64 {
     }
 }
 
-/// Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
-/// `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
-pub fn xae_xat_unsanitize_loop(s: String, i: i64, n: i64, acc: String) -> Val {
+/// Decodes one z-encoded component left to right in O(N) time using chunk accumulation; nil on malformed input.
+// local
+fn xae_xat_unsanitize_chunks(s: String, i: i64, n: i64, seg: i64, acc: Val) -> Val {
     if (i >= n) {
-        acc
+        if (acc.is_none() && (seg == 0)) {
+            s
+        } else {
+            bytes_concat(
+                reverse(
+                    if (seg < n) {
+                        cons((&s[seg..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+                    } else {
+                        acc
+                    }
+                )
+            )
+        }
     } else if (!(al_at(s, i) == 122)) {
-        xae_xat_unsanitize_loop(s, al_wrap((i + 1)), n, concat(acc, (&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
+        xae_xat_unsanitize_chunks(s, al_wrap((i + 1)), n, seg, acc)
     } else if ((al_wrap((i + 1)) < n) && (al_at(s, al_wrap((i + 1))) == 122)) {
-        xae_xat_unsanitize_loop(s, al_wrap((i + 2)), n, concat(acc, "z"))
+        let acc1 = if (i > seg) {
+            cons((&s[seg..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+        } else {
+            acc
+        };
+        xae_xat_unsanitize_chunks(s, al_wrap((i + 2)), n, al_wrap((i + 2)), cons("z", acc1))
     } else if (al_wrap((i + 2)) >= n) {
         None
     } else {
@@ -3179,8 +3228,26 @@ pub fn xae_xat_unsanitize_loop(s: String, i: i64, n: i64, acc: String) -> Val {
         if ((hi < 0) || (lo < 0)) {
             None
         } else {
-            xae_xat_unsanitize_loop(s, al_wrap((i + 3)), n, concat(acc, bytes_byte(al_wrap((al_wrap((hi * 16)) + lo)))))
+            let acc1 = if (i > seg) {
+                cons((&s[seg..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+            } else {
+                acc
+            };
+            xae_xat_unsanitize_chunks(s, al_wrap((i + 3)), n, al_wrap((i + 3)), cons(bytes_byte(al_wrap((al_wrap((hi * 16)) + lo))), acc1))
         }
+    }
+}
+
+/// Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
+/// `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
+pub fn xae_xat_unsanitize_loop(s: String, i: i64, n: i64, acc: String) -> Val {
+    let body = xae_xat_unsanitize_chunks(s, i, n, i, None);
+    if body.is_none() {
+        None
+    } else if (acc.len() == 0) {
+        body
+    } else {
+        concat(acc, body)
     }
 }
 

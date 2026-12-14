@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 160 fns, 0 structs | 12 effectful]
+// [Alien pure view (cpp) | 161 fns, 0 structs | 12 effectful]
 // effects: sys-exec=2
 
 #include <any>
@@ -1965,11 +1965,11 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-/// Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+/// Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N).
 // local
-[[nodiscard]] XalRespair xal_t9c_inst_suffix(std::vector<AlVal> cs, std::unordered_map<std::string, std::string> sol, std::unordered_map<std::string, bool> impls, std::string acc) {
+[[nodiscard]] XalRespair xal_t9c_inst_suffix_loop(std::vector<AlVal> cs, std::unordered_map<std::string, std::string> sol, std::unordered_map<std::string, bool> impls, auto acc) {
   if (al_list_empty(cs)) {
-    return al_cons(true, acc);
+    return al_cons(true, al_bytes_concat(al_reverse(acc)));
   } else {
     const auto tv = al_string_downcase(al_str(al_head(al_head(cs))));
     const auto tr_list = al_tail(al_head(cs));
@@ -1979,9 +1979,23 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     } else if (!(al_truthy(xal_t9c_has_all_impls_p(tr_list, ty, impls)))) {
       return al_cons(nullptr, al_cat("Trait error: missing impl: ", ty, " does not implement trait ", al_head(tr_list)));
     } else {
-      return xal_t9c_inst_suffix(al_tail(cs), sol, impls, al_cat(acc, "_", xal_t9c_zenc(ty)));
+      return xal_t9c_inst_suffix_loop(
+        al_tail(cs),
+        sol,
+        impls,
+        al_cons(xal_t9c_zenc(ty), al_cons("_", acc))
+      );
     }
   }
+}
+
+/// Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+// local
+[[nodiscard]] XalRespair xal_t9c_inst_suffix(std::vector<AlVal> cs, std::unordered_map<std::string, std::string> sol, std::unordered_map<std::string, bool> impls, std::string acc) {
+  return xal_let_ok(
+    (sfx(xal_t9c_inst_suffix_loop(cs, sol, impls, nullptr)))(),
+    al_cons(true, al_cat(acc, sfx))
+  );
 }
 
 /// Verifies that each callee constraint solved in `'check` mode is satisfied by either the caller's trait bounds

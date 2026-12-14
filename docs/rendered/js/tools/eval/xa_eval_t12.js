@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 271 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1075,24 +1075,53 @@ function xaeT12MemP(s, mems) {
   return (pairp(mems) ? (al_equal(head(mems), s) ? true : xaeT12MemP(s, tail(mems))) : null);
 }
 
-/** Members of a closed union that no `case` arm key covers, in declaration order. */
-function xaeT12Missing(mems, keys, acc) {
+/** Seed a string membership map from `keys` for O(N) missing-member scanning. */
+// local
+function xaeT12KeySet(ks, m) {
+  if ((!pairp(ks))) {
+    return m;
+  } else {
+    return xaeT12KeySet(tail(ks), mapPut(m, head(ks), true));
+  }
+}
+
+/** Map-backed O(N) loop collecting uncovered singleton union members in declaration order. */
+// local
+function xaeT12MissingSet(mems, kset, acc) {
   if ((!pairp(mems))) {
     return reverse(acc);
-  } else if (al_truthy(xaeT12MemP(head(mems), keys))) {
-    return xaeT12Missing(tail(mems), keys, acc);
+  } else if (kset.has(head(mems))) {
+    return xaeT12MissingSet(tail(mems), kset, acc);
   } else {
-    return xaeT12Missing(tail(mems), keys, cons(head(mems), acc));
+    return xaeT12MissingSet(tail(mems), kset, cons(head(mems), acc));
+  }
+}
+
+/** Members of a closed union that no `case` arm key covers, in declaration order. */
+function xaeT12Missing(mems, keys, acc) {
+  return xaeT12MissingSet(mems, xaeT12KeySet(keys, new Map()), acc);
+}
+
+/** Collect `'member` chunks in O(N) time for singleton union formatting. */
+// local
+function xaeT12MemsChunks(mems, acc) {
+  if ((!pairp(mems))) {
+    return reverse(acc);
+  } else {
+    return xaeT12MemsChunks(tail(mems), cons(("'" + head(mems)), acc));
   }
 }
 
 /** Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic. */
 /** @param {string} acc @returns {string} */
 function xaeT12MemsName(mems, acc) {
-  if ((!pairp(mems))) {
+  const joined = stringJoin(xaeT12MemsChunks(mems, null), " | ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xaeT12MemsName(tail(mems), (al_equal(acc, "") ? ("'" + head(mems)) : (acc + " | '" + head(mems))));
+    return (acc + " | " + joined);
   }
 }
 

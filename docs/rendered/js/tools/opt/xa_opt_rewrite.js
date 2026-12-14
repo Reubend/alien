@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 158 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -875,6 +875,55 @@ function xaoOptRecLambda(expr, laws, maxIters, nodeCap, impureFns, shadow, intVa
   }
 }
 
+/** True when list `xs` has strictly more than `lim` elements without computing its full length. */
+// local
+/** @param {bigint} lim @returns {boolean} */
+function xaoListLenGtP(xs, lim) {
+  if ((!pairp(xs))) {
+    return null;
+  } else if ((lim <= 0n)) {
+    return true;
+  } else {
+    return xaoListLenGtP(tail(xs), al_wrap((lim - 1n)));
+  }
+}
+
+/** True when any directed rule in `drs` has a root pattern matching `arity` arguments. */
+// local
+/** @param {readonly (readonly unknown[])[]} drs @param {bigint} arity @returns {boolean} */
+function xaoDrListArityP(drs, arity) {
+  if ((drs === null)) {
+    return null;
+  } else if (al_truthy((() => {
+    const pat = al_at(head(drs), 2n);
+    return (pairp(pat) ? (al_eq(head(pat), sym("papp")) ? xaoListLenEq(nth(2n, pat), arity) : null) : null);
+  })())) {
+    return true;
+  } else {
+    return xaoDrListArityP(tail(drs), arity);
+  }
+}
+
+/** True when a call `(hd a1 ... aN)` can match any directed rule or root constant-fold pass at its own head. */
+// local
+/** @param {bigint} arity @returns {boolean} */
+function xaoRootCanMatchP(hd, arity, lawIdx, rootK) {
+  return al_or(
+    (
+      (arity === 2n)
+        ? al_or(
+          xaoConstFoldOpP(hd),
+          () => (
+            al_eq(rootK, sym("i64")) &&
+            (al_eq(hd, sym("+")) || (al_eq(hd, sym("-")) || al_eq(hd, sym("*"))))
+          )
+        )
+        : null
+    ),
+    () => xaoDrListArityP(al_map_get_or(al_at(lawIdx, 1n), hd, null), arity)
+  );
+}
+
 /**
  * xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
  * optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
@@ -885,18 +934,35 @@ function xaoOptRecApp(hd, expr, laws, maxIters, nodeCap, impureFns, shadow, intV
   const litRules = al_at(lawIdx, 2n);
   const relOps = al_at(lawIdx, 3n);
   const cls = xaoClassifyExprLoop(tail(expr), relOps, shadow, al_bool(relOps.has(hd)));
+  const wideSplit = (
+    (cls === 1n)
+      ? (
+        (litRules === null)
+          ? (
+            al_truthy(xaoListLenGtP(tail(expr), 8n))
+              ? al_bool((!(al_truthy(xaoRootCanMatchP(hd, xaoProperListLen(tail(expr)), lawIdx, rootK)))))
+              : null
+          )
+          : null
+      )
+      : null
+  );
   if (((cls === 0n) && (litRules === null))) {
     return [expr, null, true, null, null];
-  } else if ((cls === 2n)) {
+  } else if (((cls === 2n) || al_truthy(wideSplit))) {
     const [oargs0, ok1, chg10, argCerts0] = xaoOptExprListD(tail(expr), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth, null, null, true, null);
     const oargs = xaoKeepVecTag(hd, tail(expr), oargs0);
     const chg1 = (al_truthy(chg10) ? al_bool((!(al_equal(oargs, tail(expr))))) : null);
     const argCerts = (al_eq(oargs, oargs0) ? argCerts0 : cons(null, tail(argCerts0)));
     const rebuilt = (al_truthy(chg1) ? cons(hd, oargs) : expr);
     const ivOuter = xaoDropSetqIvList(oargs, hasSetq, intVars);
-    const [opt2, steps2, ok2, chg2] = xaoEgraphOptimizeSingleKCtx(rebuilt, lawIdx, maxIters, nodeCap, impureFns, shadow, ivOuter, rootK, epset);
-    const anyc = (al_truthy(chg1) ? chg1 : chg2);
-    return [opt2, steps2, (al_truthy(ok1) ? ok2 : null), anyc, (al_truthy(anyc) ? [sym("app"), hd, tail(expr), oargs, argCerts, steps2] : null)];
+    if (al_truthy(wideSplit)) {
+      return [rebuilt, null, ok1, chg1, (al_truthy(chg1) ? [sym("app"), hd, tail(expr), oargs, argCerts, null] : null)];
+    } else {
+      const [opt2, steps2, ok2, chg2] = xaoEgraphOptimizeSingleKCtx(rebuilt, lawIdx, maxIters, nodeCap, impureFns, shadow, ivOuter, rootK, epset);
+      const anyc = (al_truthy(chg1) ? chg1 : chg2);
+      return [opt2, steps2, (al_truthy(ok1) ? ok2 : null), anyc, (al_truthy(anyc) ? [sym("app"), hd, tail(expr), oargs, argCerts, steps2] : null)];
+    }
   } else {
     const [opt1, steps1, ok1, chg1] = xaoEgraphOptimizeSingleKCtx(expr, lawIdx, maxIters, nodeCap, impureFns, shadow, intVars, rootK, epset);
     return [opt1, steps1, ok1, chg1, (al_truthy(chg1) ? [sym("steps"), steps1] : null)];

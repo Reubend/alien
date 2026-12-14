@@ -2455,7 +2455,7 @@ xar_env_lookup_in_opt(Raw, Env, Stbl, Lang, QualBound) ->
                                     {values, Tl, Mlow} = xar_method_trait_in(Raw, Env, Stbl),
                                     case (not (Tl =:= nil orelse Tl =:= [])) of
                                         true ->
-                                            case al_null(xar_key_mod(Tl)) of
+                                            case al_null(xar_trait_key_mod(Tl, Stbl)) of
                                                 true ->
                                                     xar_trait_owns_method_p(Tl, Mlow, Stbl);
                                                 false -> nil

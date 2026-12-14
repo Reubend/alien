@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 220 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -237,26 +237,10 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
-template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
-    return static_cast<double>(a) / static_cast<double>(b);
-  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("division by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return static_cast<int64_t>(-9223372036854775807LL - 1);
-    const int64_t q = x / y, r = x % y;
-    return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
-template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
+template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("modulo by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
-    const int64_t m = x % y;
-    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
@@ -3331,35 +3315,38 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return al_sub("0123456789abcdef", v, al_fx_add(v, int64_t{1}));
 }
 
-/// Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
-/// doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
+/// Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
 // local
-[[nodiscard]] std::string xal_t9c_zenc_loop(std::string s, int64_t i, int64_t n, std::string acc) {
+[[nodiscard]] std::string xal_t9c_zenc_loop(std::string s, int64_t i, int64_t n, int64_t seg, auto acc) {
   if (i >= n) {
-    return acc;
+    if (al_is_null(acc) && (seg == int64_t{0})) {
+      return s;
+    } else {
+      return al_bytes_concat(al_reverse(al_if((seg < n), [&]() { return al_cons(al_sub(s, seg, n), acc); }, [&]() { return acc; })));
+    }
   } else {
     const auto c = al_at(s, i);
-    return xal_t9c_zenc_loop(
-      s,
-      al_fx_add(i, int64_t{1}),
-      n,
-      al_cat(acc, [&]() -> AlVal {
-        if (c == int64_t{122}) {
-          return "zz";
-        } else if (((c >= int64_t{97}) && (c <= int64_t{122})) || ((c >= int64_t{48}) && (c <= int64_t{57}))) {
-          return al_sub(s, i, al_fx_add(i, int64_t{1}));
-        } else {
-          return al_cat("z", xal_t9c_hex(al_div(c, int64_t{16})), xal_t9c_hex(al_mod(c, int64_t{16})));
-        }
-      }())
-    );
+    if ((!(c == int64_t{122})) &&
+      (((c >= int64_t{97}) && (c <= int64_t{122})) || ((c >= int64_t{48}) && (c <= int64_t{57})))) {
+      return xal_t9c_zenc_loop(s, al_fx_add(i, int64_t{1}), n, seg, acc);
+    } else {
+      const auto acc1 = al_if((i > seg), [&]() { return al_cons(al_sub(s, seg, i), acc); }, [&]() { return acc; });
+      const auto esc = al_if((c == int64_t{122}), [&]() { return "zz"; }, [&]() { return al_cat("z", xal_t9c_hex(al_shr(c, int64_t{4})), xal_t9c_hex((c & int64_t{15}))); });
+      return xal_t9c_zenc_loop(
+        s,
+        al_fx_add(i, int64_t{1}),
+        n,
+        al_fx_add(i, int64_t{1}),
+        al_cons(esc, acc1)
+      );
+    }
   }
 }
 
 /// Z-encoded component of a generated name.
 // local
 [[nodiscard]] std::string xal_t9c_zenc(std::string s) {
-  return xal_t9c_zenc_loop(s, int64_t{0}, al_len(s), "");
+  return xal_t9c_zenc_loop(s, int64_t{0}, al_len(s), int64_t{0}, nullptr);
 }
 
 /// The compiler's impl helper name `__xat_impl_<trait>_<type>_<method>`, so an extracted theorem names the very
@@ -3856,14 +3843,20 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
+/// Collects z-encoded instance type suffixes in O(N) time.
+// local
+[[nodiscard]] std::vector<std::string> xal_t9c_inst_parts(std::vector<std::string> tys, auto acc) {
+  if (al_list_empty(tys)) {
+    return al_reverse(acc);
+  } else {
+    return xal_t9c_inst_parts(al_tail(tys), al_cons(xal_t9c_zenc(al_head(tys)), al_cons("_", acc)));
+  }
+}
+
 /// Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`.
 // local
 [[nodiscard]] std::string xal_t9c_inst_name(AlSym fname, std::vector<std::string> tys, std::string acc) {
-  if (al_list_empty(tys)) {
-    return al_cat(al_str(fname), "__xat", acc);
-  } else {
-    return xal_t9c_inst_name(fname, al_tail(tys), al_cat(acc, "_", xal_t9c_zenc(al_head(tys))));
-  }
+  return al_bytes_concat(al_cons(al_str(fname), al_cons("__xat", al_cons(acc, xal_t9c_inst_parts(tys, nullptr)))));
 }
 
 /// Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too).

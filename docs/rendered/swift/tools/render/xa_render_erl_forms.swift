@@ -1276,7 +1276,7 @@ func xarErlRenderTrait(_ f: Any?, _ env: Any?, _ stbl: Any?, _ doc: Any?, _ anno
         let kw = xarErlEnvKw(env)
         let cm = xarErlEnvCurmod(env)
         let tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-        let tbase = stbl["__trait_pascal_" + tkey, default: xarKeyBase(tkey)]
+        let tbase = stbl["__trait_pascal_" + tkey, default: xarTraitKeyBase(tkey, stbl)]
         let tname = ((cm != nil && !((xarErlIsSingleModP(cm, stbl)) != nil)) ? xarErlModAtom(cm, kw) + "__" + tbase : tbase)
         let tpset = (tyvar == "" ? nil : xarTparamStrsToSet([tyvar], [:]))
         let stblTp = xarStblWithTpset(stbl, tpset)
@@ -1525,7 +1525,7 @@ func xarErlTraitDispatchers(_ mlows: Any?, _ tkey: String, _ recs: Any?, _ env: 
         return bytesConcat(reverse(acc))
     } else {
         let mlow = mlows.0
-        let tmod = xarKeyMod(tkey)
+        let tmod = xarTraitKeyMod(tkey, stbl)
         let kw = xarErlEnvKw(env)
         let defs = xarFilter(recs, { (r) in xarImplHasMemberP(xarImplRecForm(r), mlow) })
         return xarErlTraitDispatchers(
@@ -1618,8 +1618,8 @@ func xarErlRenderImpl(_ f: Any?, _ env: Any?, _ stbl: Any?, _ doc: Any?, _ annot
         let cm = xarErlEnvCurmod(env)
         let kw = xarErlEnvKw(env)
         let tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl)
-        let tmod = xarKeyMod(tkey)
-        let tbase = stbl["__trait_pascal_" + tkey, default: xarKeyBase(tkey)]
+        let tmod = xarTraitKeyMod(tkey, stbl)
+        let tbase = stbl["__trait_pascal_" + tkey, default: xarTraitKeyBase(tkey, stbl)]
         let tname = ((tmod != nil && !((xarErlIsSingleModP(tmod, stbl)) != nil)) ? xarErlModAtom(tmod, kw) + "__" + tbase : tbase)
         let recs = xarTraitImplRecs(tkey, stbl)
         let impls = xarTraitImpls(tkey, stbl)

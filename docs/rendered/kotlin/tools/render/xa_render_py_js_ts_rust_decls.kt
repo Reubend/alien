@@ -385,8 +385,8 @@ fun xarImplTyLabel(ty: Any?): String {
 
 // Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 fun xarImplLabelIn(tkey: String, tname: String, ty: Any?, env: Any?, stbl: Any?, kw: Any?, lang: String): String {
-    val tmod = xarKeyMod(tkey)
-    val tbase = xarKeyBase(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
+    val tbase = xarTraitKeyBase(tkey, stbl)
     val stem = run {
         if (lang == "ts" && tmod != null && !(xarEnvCurmod(env) == tmod)) {
             val hit = if (stbl == null) null else stbl["__trait_pascal_" + tkey]
@@ -1377,7 +1377,7 @@ fun xarRenderTraitForwardersLoop(mlows: Any?, tkey: String, tf: Any?, recs: Any?
         return bytesConcat(reverse(acc))
     } else {
         val mlow = mlows.first
-        val tmod = xarKeyMod(tkey)
+        val tmod = xarTraitKeyMod(tkey, stbl)
         val entries = xarImplEntriesFor(mlow, tkey, recs, lang, kw, env, emitMod, stbl, null)
         val skip = (entries == null || !((xarTraitOwnsMethodP(tkey, mlow, stbl)) != null))
         val nm = xarTraitFwdIdent(mlow, tmod, lang, kw)
@@ -1422,7 +1422,7 @@ fun xarRenderTraitForwarders(tkey: String, env: Any?, stbl: Any?, lang: Any?): S
     val recs = xarTraitImplRecs(tkey, stbl)
     val impls = xarTraitImpls(tkey, stbl)
     val kw = xarEnvKw(env)
-    val tmod = xarKeyMod(tkey)
+    val tmod = xarTraitKeyMod(tkey, stbl)
     val cm = xarEnvCurmod(env)
     val tsWrapNs = (lang == "ts" && cm == null && tmod != null)
     val tsAssign = (lang == "ts" && cm != null && tmod != null && !(cm == tmod))
@@ -1574,7 +1574,7 @@ fun xarRenderImplEnv(f: Any?, env: Any?, stbl: Any?, lang: Any?): Any? {
             val kw = xarEnvKw(env)
             val cm = xarEnvCurmod(env)
             val tkey = xarResolveTraitKeyEnv(traw, env, stbl)
-            val tmod = xarKeyMod(tkey)
+            val tmod = xarTraitKeyMod(tkey, stbl)
             val hasTrait = (xarTraitFormOf(tkey, stbl)) != null
             val tname = xarTraitPascalIn(traw, env, stbl, kw, lang)
             val label = xarImplLabelIn(tkey, tname, ty, env, stbl, kw, lang)

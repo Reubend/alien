@@ -3257,7 +3257,7 @@ func xaoVstepMatch(_ hd: Any?, _ from: Any?, _ to_2: Any?, _ ruleName: Any?, _ d
                 let civ = xaoMatchClauseIv(c1.0, (isM != nil ? s1 : nil), scrutK, shadow, iv0, tctx)
                 let db = xaoFindSingleDiffPrefix(c1.1, c2.1, civ, nil)
                 return (db != nil &&
-                    !(symbolp(db.1[0].0) && stringDowncase(String(db.1[0].0)) == ":when") &&
+                    !(pairp(db.1[0]) && symbolp(db.1[0].0) && stringDowncase(String(db.1[0].0)) == ":when") &&
                     ({
                         let rec = db.1
                         return xaoVerifyOneStepCtxEff(rec[0], rec[1], ruleName, dir, lawMap, impureFns, csh, rec[2], tctx)

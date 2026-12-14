@@ -1202,7 +1202,7 @@ function xarErlRenderTrait(f, env, stbl, doc, annotate) {
     const kw = xarErlEnvKw(env);
     const cm = xarErlEnvCurmod(env);
     const tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl);
-    const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarKeyBase(tkey));
+    const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarTraitKeyBase(tkey, stbl));
     const tname = (
       ((!(cm === null)) && (!(al_truthy(xarErlIsSingleModP(cm, stbl)))))
         ? (xarErlModAtom(cm, kw) + "__" + tbase)
@@ -1489,7 +1489,7 @@ function xarErlTraitDispatchers(mlows, tkey, recs, env, stbl, acc) {
     return bytesConcat(reverse(acc));
   } else {
     const mlow = head(mlows);
-    const tmod = xarKeyMod(tkey);
+    const tmod = xarTraitKeyMod(tkey, stbl);
     const kw = xarErlEnvKw(env);
     const defs = xarFilter(
       recs,
@@ -1575,8 +1575,8 @@ function xarErlRenderImpl(f, env, stbl, doc, annotate) {
     const cm = xarErlEnvCurmod(env);
     const kw = xarErlEnvKw(env);
     const tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl);
-    const tmod = xarKeyMod(tkey);
-    const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarKeyBase(tkey));
+    const tmod = xarTraitKeyMod(tkey, stbl);
+    const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarTraitKeyBase(tkey, stbl));
     const tname = (
       ((!(tmod === null)) && (!(al_truthy(xarErlIsSingleModP(tmod, stbl)))))
         ? (xarErlModAtom(tmod, kw) + "__" + tbase)

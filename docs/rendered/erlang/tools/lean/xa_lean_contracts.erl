@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 129 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 138 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xal_type_avalfree_p_with/5, xal_all_avalfree_p_with/5, xal_data_avalfree_p_with/5, xal_kind_list_avalfree_p/3, xal_kind_avalfree_p/3, xal_comparison_kind_p/3, xal_contract_cmp_prop_op/1, xal_contract_term_list/6, xal_int_args_contract/6, xal_contract_call_args/6, xal_contract_let_binds_in/9, xal_contract_progn_term/5, xal_contract_progn_prop/4, xal_contract_let_binds/8, xal_contract_var/2, xal_contract_as_float/4, xal_contract_float_list/5, xal_contract_int_list/6, xal_contract_term/5, xal_contract_term_core/5, xal_contract_prop_list/5, xal_contract_prop_and_list/5, xal_contract_prop_and_dep/4, xal_contract_prop_or_dep/4, xal_contract_prop/4, xal_contract_req_params/6, xal_rec_req_binders/6, xal_rec_req_names/3, xal_fmt_param_names/2, xal_expr_mentions_sym_work/2, xal_collect_typed_callees_loop/6, xal_any_i64_type_p/1, xal_any_int_exact_type_p/1, xal_widens_i64_to_int_p/2, xal_fix61_spec_binders/4, xal_try_emit_spec_theorem/18, xal_dec_atom/4, xal_dec_nonneg_obligations/5, xal_dec_list/5, xal_emit_termination_by/4, xal_has_data_param_p/1, xal_map_del_syms/2, xal_try_emit_typed_defun/7, xal_tenv_with_tparams/2, xal_emit_nonfuel_defun/5, xal_emit_mutual_defun/3, xal_emit_wrapper_defun/3, xal_emit_nonfuel_defun_arena/5, xal_emit_nonfuel_defuns_loop/6, xal_emit_defuns_loop/5, xal_emit_rec_typed_arena/6, xal_emit_rec_typed_loop/7, xal_law_is_int_p/3, xal_law_callees_bfs/5, xal_emit_law/5, xal_emit_laws_loop/6, xal_split_defuns_loop/6, xal_check_dup_pvars_or/4, xal_or_alt_vars/3, xal_or_alt_vars_list/3, xal_keys_in_p/2, xal_check_or_alts_sym/2, xal_check_or_alts_sym_loop/3, xal_check_dup_pvars_list/4, xal_check_dup_pvars_pat/4, xal_expand_match_clauses_chk_work/2, xal_expand_match_clauses_chk/2, xal_pat_bool_lit_p/1, xal_pat_builtin_head_p/1, xal_check_one_adt_pat/4, xal_check_adt_pat_wf/4, xal_pat_adt_type/2, xal_match_exhaust_step/13, xal_pats_disjoint_p/3, xal_pat_seq_kind_p/2, xal_pats_disjoint_list_p/3, xal_pat_ctor_name/2, xal_pat_disjoint_all_p/3, xal_or_alts_disjoint_p/2, xal_check_guarded_or/3, xal_check_match_dups_clauses/5, xal_check_match_dups_loop/2, xal_collect_match_stk_loop/3, xal_check_match_dups_forms/3, xal_check_unique_sanitized_syms/3, xal_reg_top_name/4, xal_check_struct_op_names/3, xal_check_variants_sanitized/4, xal_check_tdecls_collisions/4, xal_reg_sibling_name/4, xal_check_defuns_collisions/3, xal_check_laws_collisions/3, xal_scope_push/3, xal_scope_let/4, xal_scope_pattern_vars/3, xal_scope_pattern_list/3, xal_scope_clauses/5, xal_scope_cond_clauses/3, xal_check_call_scope_loop/2, xal_check_defun_scopes/2, xal_check_law_scopes/2, xal_check_lean_collisions/4, xal_safe_eq_imm_p/1, xal_check_div0_loop/1, xal_check_div0_forms/2, xal_bind_i64_params_only/6, xal_collect_pat_vars_list/3, xal_collect_pat_vars/3, xal_extract_bind_syms/2, xal_check_i64vec_list/4, xal_audit_infer_val_kind/2, xal_check_i64vec_let_binds_in/7, xal_check_i64vec_let_binds/6, xal_check_i64vec_cond/4, xal_check_i64vec_match_clauses/5]).
 
@@ -1726,6 +1726,19 @@ xal_collect_typed_callees_loop(Work, Cg, Nf, Tsigs, Visited, Acc) ->
             end
     end.
 
+%% Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments in O(N) time.
+% local
+% -spec xal_fmt_try_unfolds_loop(xal_strlist(), any()) -> string().
+xal_fmt_try_unfolds_loop(Callees, Acc) ->
+    case (Callees =:= nil orelse Callees =:= []) of
+        true -> bytes_concat(lists:reverse(Acc));
+        false ->
+            xal_fmt_try_unfolds_loop(
+                al_cdr(Callees),
+                al_cons(("(try unfold " ++ al_car(Callees) ++ " at *); "), Acc)
+            )
+    end.
+
 %% Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments.
 %% `unfold` in Lean 4 is strict and aborts when any listed identifier is absent from
 %% the goal, so we must guard each callee individually (a helper called only inside
@@ -1735,7 +1748,7 @@ xal_collect_typed_callees_loop(Work, Cg, Nf, Tsigs, Visited, Acc) ->
 xal_fmt_try_unfolds(Callees, Acc) ->
     case (Callees =:= nil orelse Callees =:= []) of
         true -> Acc;
-        false -> xal_fmt_try_unfolds(al_cdr(Callees), (Acc ++ "(try unfold " ++ al_car(Callees) ++ " at *); "))
+        false -> (Acc ++ xal_fmt_try_unfolds_loop(Callees, nil))
     end.
 
 %% Wave-T11 `i64 <: int` widening: reports whether any type in a list is the fix61-ranged `i64`/`fixnum`.
@@ -2082,8 +2095,33 @@ xal_tsigs_fix61_fns_loop(Ks, Tsigs, Acc) ->
 xal_tsig_ret_exact_p(Sig) ->
     ((al_len(Sig) >= 5) andalso (not al_null(al_at(Sig, 4)))).
 
-%% Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, IsRec, InMutual) ->
+%% Build the `(fn-vlens . fn-fix61)` incremental cache once from an existing `tsigs` map.
+% local
+xal_tsigs_make_cache(Tsigs) ->
+    case ((Tsigs =:= nil orelse Tsigs =:= []) orelse (al_len(Tsigs) =:= 0)) of
+        true -> al_cons(#{}, #{});
+        false ->
+            Ks = maps:keys(Tsigs),
+            al_cons(xal_tsigs_ret_vlens_loop(Ks, Tsigs, #{}), xal_tsigs_fix61_fns_loop(Ks, Tsigs, #{}))
+    end.
+
+%% Update the `(fn-vlens . fn-fix61)` cache in O(1) when one new typed signature is registered.
+% local
+xal_tsigs_cache_add(Cache, Nm, Sig) ->
+    Vl = al_at(Sig, 3),
+    Vlens = case (Vl =:= nil orelse Vl =:= []) of
+        true -> al_car(Cache);
+        false -> al_put(al_car(Cache), Nm, al_cons(Vl, al_at(Sig, 2)))
+    end,
+    Fix61 = case ((al_at(Sig, 0) =:= int) andalso (not al_truthy(xal_tsig_ret_exact_p(Sig)))) of
+        true -> al_put(al_cdr(Cache), Nm, true);
+        false -> al_cdr(Cache)
+    end,
+    al_cons(Vlens, Fix61).
+
+%% Emits a native `<name>_typed` companion using pre-indexed `tcache = (fn-vlens . fn-fix61)` in O(1) per defun.
+% local
+xal_try_emit_typed_defun_c(D, Tsigs, Tcache, Tenv, Cg, Nf, IsRec, InMutual) ->
     Nm = al_at(D, 0),
     Lname = xal_lean_ident(Nm),
     Params = al_at(D, 1),
@@ -2162,20 +2200,20 @@ xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, IsRec, InMutual) ->
                             Rfacts = xal_t18_rec_param_facts(Params, Ptypes, xal_tenv_rmap(Tenv1), nil),
                             ParamVlens = xal_param_vlens_list(Ptypes, nil),
                             RetVlen = xal_packed_vec_type_len(RetTy),
-                            FnVlens = case (Tsigs =:= nil orelse Tsigs =:= []) of
+                            FnVlens = case (Tcache =:= nil orelse Tcache =:= []) of
                                 true -> #{};
-                                false -> xal_tsigs_ret_vlens_loop(maps:keys(Tsigs), Tsigs, #{})
+                                false -> al_car(Tcache)
                             end,
-                            FnFix61 = case ((Tsigs =:= nil orelse Tsigs =:= []) orelse (not (AllowBig =:= nil orelse AllowBig =:= []))) of
+                            FnFix61 = case ((Tcache =:= nil orelse Tcache =:= []) orelse (not (AllowBig =:= nil orelse AllowBig =:= []))) of
                                 true -> #{};
-                                false -> xal_tsigs_fix61_fns_loop(maps:keys(Tsigs), Tsigs, #{})
+                                false -> al_cdr(Tcache)
                             end,
                             Vt0a = xal_vt_mark_vlen_params(Vfacts, xal_typed_bind_vars(Params, Pkinds, Ptypes, #{}, AllowBig)),
-                            Vt0b = case al_null(maps:keys(FnVlens)) of
+                            Vt0b = case (al_len(FnVlens) =:= 0) of
                                 true -> Vt0a;
                                 false -> al_put(Vt0a, 14, FnVlens)
                             end,
-                            Vt0 = case al_null(maps:keys(FnFix61)) of
+                            Vt0 = case (al_len(FnFix61) =:= 0) of
                                 true -> Vt0b;
                                 false -> al_put(Vt0b, 15, FnFix61)
                             end,
@@ -2339,6 +2377,10 @@ xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, IsRec, InMutual) ->
             end
     end.
 
+%% Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
+xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, IsRec, InMutual) ->
+    xal_try_emit_typed_defun_c(D, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg, Nf, IsRec, InMutual).
+
 %% Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 xal_tenv_with_tparams(Tenv, Tps) ->
     case (Tenv =:= nil orelse Tenv =:= []) of
@@ -2346,9 +2388,10 @@ xal_tenv_with_tparams(Tenv, Tps) ->
         false -> al_vec([al_at(Tenv, 0), al_at(Tenv, 1), al_at(Tenv, 2), al_at(Tenv, 3), Tps, xal_tenv_rmap(Tenv)])
     end.
 
-%% Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-xal_emit_nonfuel_defun(D, Nf, Tsigs, Tenv, Cg) ->
-    Tres = xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, nil, nil),
+%% Emits a non-recursive `AVal` function plus optional `_int`, `_typed`, and `_spec` companions using cached `tcache`.
+% local
+xal_emit_nonfuel_defun_c(D, Nf, Tsigs, Tcache, Tenv, Cg) ->
+    Tres = xal_try_emit_typed_defun_c(D, Tsigs, Tcache, Tenv, Cg, Nf, nil, nil),
     case al_null(al_at(Tres, 0)) of
         true -> Tres;
         false ->
@@ -2378,6 +2421,10 @@ end),
             end,
             al_vec([true, (Head ++ Ihead ++ al_at(Tres, 1)), al_at(Tres, 2)])
     end.
+
+%% Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
+xal_emit_nonfuel_defun(D, Nf, Tsigs, Tenv, Cg) ->
+    xal_emit_nonfuel_defun_c(D, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg).
 
 %% Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 xal_emit_mutual_defun(D, Nf, Tenv) ->
@@ -2415,10 +2462,11 @@ xal_emit_wrapper_defun(D, Nf, Tenv) ->
     end,
     (Doc ++ "def " ++ Lname ++ " " ++ Sig ++ " : AVal :=\n  " ++ Bstr ++ "\n\n").
 
-%% Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-xal_emit_nonfuel_defun_arena(D, Nf, Tsigs, Tenv, Cg) ->
+%% Emit one non-fuel Lean definition inside a scratch arena using cached `tcache`.
+% local
+xal_emit_nonfuel_defun_arena_c(D, Nf, Tsigs, Tcache, Tenv, Cg) ->
     % with-arena
-    Res = xal_emit_nonfuel_defun(D, Nf, Tsigs, Tenv, Cg),
+    Res = xal_emit_nonfuel_defun_c(D, Nf, Tsigs, Tcache, Tenv, Cg),
     case al_null(al_at(Res, 0)) of
         true -> al_vec([nil, al_at(Res, 1), nil]);
         false ->
@@ -2431,12 +2479,17 @@ xal_emit_nonfuel_defun_arena(D, Nf, Tsigs, Tenv, Cg) ->
             al_vec([true, al_at(Res, 1), Sig])
     end.
 
-%% Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
-xal_emit_nonfuel_defuns_loop(Defuns, Nf, Tsigs, Tenv, Cg, Acc) ->
+%% Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
+xal_emit_nonfuel_defun_arena(D, Nf, Tsigs, Tenv, Cg) ->
+    xal_emit_nonfuel_defun_arena_c(D, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg).
+
+%% Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+% local
+xal_emit_nonfuel_defuns_loop_c(Defuns, Nf, Tsigs, Tcache, Tenv, Cg, Acc) ->
     case (Defuns =:= nil orelse Defuns =:= []) of
         true -> al_vec([true, bytes_concat(lists:reverse(Acc)), Tsigs]);
         false ->
-            Res = xal_emit_nonfuel_defun_arena(al_car(Defuns), Nf, Tsigs, Tenv, Cg),
+            Res = xal_emit_nonfuel_defun_arena_c(al_car(Defuns), Nf, Tsigs, Tcache, Tenv, Cg),
             case al_null(al_at(Res, 0)) of
                 true -> al_vec([nil, al_at(Res, 1), Tsigs]);
                 false ->
@@ -2445,9 +2498,25 @@ xal_emit_nonfuel_defuns_loop(Defuns, Nf, Tsigs, Tenv, Cg, Acc) ->
                         true -> Tsigs;
                         false -> al_put(Tsigs, al_car(Sig), al_cdr(Sig))
                     end,
-                    xal_emit_nonfuel_defuns_loop(al_cdr(Defuns), Nf, Tsigs2, Tenv, Cg, al_cons(al_at(Res, 1), Acc))
+                    Tcache2 = case (Sig =:= nil orelse Sig =:= []) of
+                        true -> Tcache;
+                        false -> xal_tsigs_cache_add(Tcache, al_car(Sig), al_cdr(Sig))
+                    end,
+                    xal_emit_nonfuel_defuns_loop_c(
+                        al_cdr(Defuns),
+                        Nf,
+                        Tsigs2,
+                        Tcache2,
+                        Tenv,
+                        Cg,
+                        al_cons(al_at(Res, 1), Acc)
+                    )
             end
     end.
+
+%% Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
+xal_emit_nonfuel_defuns_loop(Defuns, Nf, Tsigs, Tenv, Cg, Acc) ->
+    xal_emit_nonfuel_defuns_loop_c(Defuns, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg, Acc).
 
 %% Emits either a mutual-block (`kind=2`) or wrapper-block list of fuel-indexed `AVal` functions.
 xal_emit_defuns_loop(Defuns, Kind, Nf, Tenv, Acc) ->
@@ -2464,13 +2533,14 @@ xal_emit_defuns_loop(Defuns, Kind, Nf, Tenv, Acc) ->
             xal_emit_defuns_loop(al_cdr(Defuns), Kind, Nf, Tenv, al_cons(S, Acc))
     end.
 
-%% Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-xal_emit_rec_typed_arena(D, Cyc, Cg, Nf, Tsigs, Tenv) ->
+%% Attempt typed Lean emission for a recursive or mutual function inside a scratch arena using cached `tcache`.
+% local
+xal_emit_rec_typed_arena_c(D, Cyc, Cg, Nf, Tsigs, Tcache, Tenv) ->
     % with-arena
     Nm = al_at(D, 0),
     IsRec = maps:is_key(Nm, Cyc),
     InMut = (maps:get(Nm, Cyc, nil) =:= mutual),
-    Res = xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, IsRec, InMut),
+    Res = xal_try_emit_typed_defun_c(D, Tsigs, Tcache, Tenv, Cg, Nf, IsRec, InMut),
     case al_null(al_at(Res, 0)) of
         true -> al_vec([nil, al_at(Res, 1), nil]);
         false ->
@@ -2482,12 +2552,17 @@ xal_emit_rec_typed_arena(D, Cyc, Cg, Nf, Tsigs, Tenv) ->
             al_vec([true, al_at(Res, 1), Sig])
     end.
 
-%% Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
-xal_emit_rec_typed_loop(Defuns, Cyc, Cg, Nf, Tsigs, Tenv, Acc) ->
+%% Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
+xal_emit_rec_typed_arena(D, Cyc, Cg, Nf, Tsigs, Tenv) ->
+    xal_emit_rec_typed_arena_c(D, Cyc, Cg, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv).
+
+%% Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+% local
+xal_emit_rec_typed_loop_c(Defuns, Cyc, Cg, Nf, Tsigs, Tcache, Tenv, Acc) ->
     case (Defuns =:= nil orelse Defuns =:= []) of
         true -> al_vec([true, bytes_concat(lists:reverse(Acc)), Tsigs]);
         false ->
-            Res = xal_emit_rec_typed_arena(al_car(Defuns), Cyc, Cg, Nf, Tsigs, Tenv),
+            Res = xal_emit_rec_typed_arena_c(al_car(Defuns), Cyc, Cg, Nf, Tsigs, Tcache, Tenv),
             case al_null(al_at(Res, 0)) of
                 true -> al_vec([nil, al_at(Res, 1), Tsigs]);
                 false ->
@@ -2496,9 +2571,26 @@ xal_emit_rec_typed_loop(Defuns, Cyc, Cg, Nf, Tsigs, Tenv, Acc) ->
                         true -> Tsigs;
                         false -> al_put(Tsigs, al_car(Sig), al_cdr(Sig))
                     end,
-                    xal_emit_rec_typed_loop(al_cdr(Defuns), Cyc, Cg, Nf, Tsigs2, Tenv, al_cons(al_at(Res, 1), Acc))
+                    Tcache2 = case (Sig =:= nil orelse Sig =:= []) of
+                        true -> Tcache;
+                        false -> xal_tsigs_cache_add(Tcache, al_car(Sig), al_cdr(Sig))
+                    end,
+                    xal_emit_rec_typed_loop_c(
+                        al_cdr(Defuns),
+                        Cyc,
+                        Cg,
+                        Nf,
+                        Tsigs2,
+                        Tcache2,
+                        Tenv,
+                        al_cons(al_at(Res, 1), Acc)
+                    )
             end
     end.
+
+%% Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
+xal_emit_rec_typed_loop(Defuns, Cyc, Cg, Nf, Tsigs, Tenv, Acc) ->
+    xal_emit_rec_typed_loop_c(Defuns, Cyc, Cg, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Acc).
 
 %% Law / verify-theorem emission
 %% Checks whether both sides of a `law`/`verify-theorem` stay within pure-Int arithmetic to select `Int` vs `AVal` binders.

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1696,6 +1696,48 @@ func xaoOptRecLambda(expr any, laws any, maxIters any, nodeCap any, impureFns an
 	}
 }
 
+// True when list `xs` has strictly more than `lim` elements without computing its full length.
+// local
+func xaoListLenGtP(xs any, lim int64) bool {
+	if (!pairp(xs)) {
+		return nil
+	} else if (lim <= 0) {
+		return true
+	} else {
+		return xaoListLenGtP(alTail(xs), alWrap((lim - 1)))
+	}
+}
+
+// True when any directed rule in `drs` has a root pattern matching `arity` arguments.
+// local
+func xaoDrListArityP(drs [][]any, arity int64) bool {
+	if (drs == nil) {
+		return nil
+	} else if alTruthy(func() any {
+		pat := alAt(alHead(drs), 2)
+		return alAnd(
+			pairp(pat),
+			func() any {
+				return alAnd(alEq(alHead(pat), alSym("papp")), func() any { return xaoListLenEq(nth(2, pat), arity) })
+			},
+		)
+	}()) {
+		return true
+	} else {
+		return xaoDrListArityP(alTail(drs), arity)
+	}
+}
+
+// True when a call `(hd a1 ... aN)` can match any directed rule or root constant-fold pass at its own head.
+// local
+func xaoRootCanMatchP(hd any, arity int64, lawIdx any, rootK any) bool {
+	return (((arity == 2) &&
+			(alTruthy(xaoConstFoldOpP(hd)) ||
+				(alEq(rootK, alSym("i64")) &&
+					(alEq(hd, alSym("+")) || alEq(hd, alSym("-")) || alEq(hd, alSym("*")))))) ||
+		alTruthy(xaoDrListArityP(alMapGetOr(alAt(lawIdx, 1), hd, nil), arity)))
+}
+
 // xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 // optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
 func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, hasSetq any, epset any, rootK any, depth int64) any {
@@ -1703,9 +1745,25 @@ func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	litRules := alAt(lawIdx, 2)
 	relOps := alAt(lawIdx, 3)
 	cls := xaoClassifyExprLoop(alTail(expr), relOps, shadow, alHas(relOps, hd))
+	wideSplit := alAnd(
+		(cls == 1),
+		func() any {
+			return alAnd(
+				(litRules == nil),
+				func() any {
+					return alAnd(
+						xaoListLenGtP(alTail(expr), 8),
+						func() any {
+							return (!(alTruthy(xaoRootCanMatchP(hd, xaoProperListLen(alTail(expr)), lawIdx, rootK))))
+						},
+					)
+				},
+			)
+		},
+	)
 	if ((cls == 0) && (litRules == nil)) {
 		return alValues(expr, nil, true, nil, nil)
-	} else if (cls == 2) {
+	} else if ((cls == 2) || alTruthy(wideSplit)) {
 		oargs0, ok1, chg10, argCerts0 := xaoOptExprListD(
 	alTail(expr),
 	laws,
@@ -1727,7 +1785,10 @@ func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 		argCerts := func() any { if alEq(oargs, oargs0) { return argCerts0 }; return alCons(nil, alTail(argCerts0)) }()
 		rebuilt := func() any { if alTruthy(chg1) { return alCons(hd, oargs) }; return expr }()
 		ivOuter := xaoDropSetqIvList(oargs, hasSetq, intVars)
-		opt2, steps2, ok2, chg2 := xaoEgraphOptimizeSingleKCtx(
+		if alTruthy(wideSplit) {
+			return alValues(rebuilt, nil, ok1, chg1, func() any { if alTruthy(chg1) { return []any{alSym("app"), hd, alTail(expr), oargs, argCerts, nil} }; return nil }())
+		} else {
+			opt2, steps2, ok2, chg2 := xaoEgraphOptimizeSingleKCtx(
 	rebuilt,
 	lawIdx,
 	maxIters,
@@ -1738,8 +1799,9 @@ func xaoOptRecApp(hd any, expr any, laws any, maxIters any, nodeCap any, impureF
 	rootK,
 	epset,
 )
-		anyc := alOr(chg1, func() any { return chg2 })
-		return alValues(opt2, steps2, alAnd(ok1, func() any { return ok2 }), anyc, func() any { if alTruthy(anyc) { return []any{alSym("app"), hd, alTail(expr), oargs, argCerts, steps2} }; return nil }())
+			anyc := alOr(chg1, func() any { return chg2 })
+			return alValues(opt2, steps2, alAnd(ok1, func() any { return ok2 }), anyc, func() any { if alTruthy(anyc) { return []any{alSym("app"), hd, alTail(expr), oargs, argCerts, steps2} }; return nil }())
+		}
 	} else {
 		opt1, steps1, ok1, chg1 := xaoEgraphOptimizeSingleKCtx(
 	expr,

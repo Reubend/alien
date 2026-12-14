@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 78 fns, 0 structs | 36 effectful]
+// [Alien pure view (cpp) | 79 fns, 0 structs | 36 effectful]
 // effects: sys-exec=14
 
 #include <any>
@@ -517,6 +517,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 
 [[nodiscard]] AlVal xar_st_malformed_langs(std::string cname, std::string src, auto forms, auto langs);
 [[nodiscard]] bool xar_st_clean_err_loop(std::string src, auto forms, XarStrlist langs, std::string want);
+[[nodiscard]] bool xar_st_slash_trait_and_strip_ok();
 
 /// Wave 2 typing parity: explicit fn type params, type aliases (concrete/generic/module-scoped/phantom),
 /// and checked `(fn () R)` / `(fn (A B) R)` across all 7 targets with live python3, node, gofmt, and erlc.
@@ -4615,6 +4616,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   );
   const auto erl_wide_ok = xar_st_erl_wide_ok();
   const auto wd_ok = xar_st_wide_deep_ok();
+  const auto tr_st_ok = xar_st_slash_trait_and_strip_ok();
   const auto cmp_ok = al_and(
     al_eq(al_at_c<0>(cr1), al_sym("ok")),
     [&]() -> AlVal {
@@ -4651,7 +4653,12 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
                                               return al_and(
                                                 rec_fld_ok,
                                                 [&]() -> AlVal {
-                                                  return al_and(erl_wide_ok, [&]() -> AlVal { return wd_ok; });
+                                                  return al_and(
+                                                    erl_wide_ok,
+                                                    [&]() -> AlVal {
+                                                      return al_and(wd_ok, [&]() -> AlVal { return tr_st_ok; });
+                                                    }
+                                                  );
                                                 }
                                               );
                                             }
@@ -4690,6 +4697,48 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
       }
     }()
   );
+}
+
+/// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).
+// local
+[[nodiscard]] bool xar_st_slash_trait_and_strip_ok() {
+  const auto src = al_cat("(module m\n", "  (export |S*/a| |f*/1|)\n", "  (trait (|S*/a| a) (|f*/1| ((x a)) -> i64))\n", "  (struct |B*/a| (|v| i64))\n", "  (impl (|S*/a| |B*/a|) (def |f*/1| ((x |B*/a|)) -> i64 (|B*/a-v| x))))\n", "(trait (|Top*/Tr| a) (|top*/m| ((x a)) -> i64))\n", "(struct |Box*/S| (|val| i64))\n", "(impl (|Top*/Tr| |Box*/S|) (def |top*/m| ((x |Box*/S|)) -> i64 (|Box*/S-val| x)))\n");
+  const auto forms = al_tail(xar_parse_lisp(src));
+  const auto py = xar_st_m_rs(src, forms, "py", nullptr);
+  const auto ts = xar_st_m_rs(src, forms, "ts", nullptr);
+  const auto rs = xar_st_m_rs(src, forms, "rust", nullptr);
+  const auto go = xar_st_m_rs(src, forms, "go", nullptr);
+  const auto cpp = xar_st_m_rs(src, forms, "cpp", nullptr);
+  const auto st_ok = (al_equal(xar_strip_blk_cmts("a  /* c1 */  /* c2 */  d"), "a  d") &&
+    al_equal(xar_strip_blk_cmts("  /* c1 */  b  /* c2 */  d"), "b  d") &&
+    al_equal(xar_strip_blk_cmts("  /* c1 */  b"), "  b") &&
+    al_equal(xar_strip_blk_cmts("a /* unclosed"), "a /* unclosed"));
+  return (al_truthy(st_ok) &&
+    al_truthy(xar_has_all(py, "class M__SStarDivA[A](Protocol):", "class TopStarDivTr[A](Protocol):")) &&
+    al_truthy(xar_has_all(
+      ts,
+      "export interface SStarDivA<A = unknown> {",
+      "export interface TopStarDivTr<A = unknown> {"
+    )) &&
+    (!(al_truthy(xar_str_contains_p(ts, "sStar.A")))) &&
+    (!(al_truthy(xar_str_contains_p(ts, "topStar.TopStarDivTr")))) &&
+    al_truthy(xar_has_all(rs, "pub trait SStarDivA {", "pub trait TopStarDivTr {")) &&
+    (!(al_truthy(xar_str_contains_p(rs, "crate::s_star_::")))) &&
+    (!(al_truthy(xar_str_contains_p(rs, "crate::top_star_::")))) &&
+    al_truthy(xar_has_all(
+      go,
+      "type M__SStarDivA[A any] interface {",
+      "type TopStarDivTr[A any] interface {"
+    )) &&
+    al_truthy(xar_has_all(
+      cpp,
+      "struct BStarDivA;",
+      "concept SStarDivA =",
+      "struct BoxStarDivS;",
+      "concept TopStarDivTr ="
+    )) &&
+    (!(al_truthy(xar_str_contains_p(cpp, "s_star_::")))) &&
+    (!(al_truthy(xar_str_contains_p(cpp, "top_star_::")))));
 }
 
 /// Alien source exercising every Wave-T9B typing form: effect-parameterized `struct`/`data`/`type`

@@ -163,15 +163,16 @@ xal_t18b_eff_fmt(Eff) ->
         end
     end.
 
-%% Join a list of strings with single spaces.
+%% Join a list of strings with single spaces in O(N) time.
 % local
 % -spec xal_t18b_join_sp(any(), string()) -> string().
 xal_t18b_join_sp(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> Acc;
-        false -> case (al_len(Acc) =:= 0) of
-            true -> xal_t18b_join_sp(al_cdr(Xs), al_car(Xs));
-            false -> xal_t18b_join_sp(al_cdr(Xs), (Acc ++ " " ++ al_car(Xs)))
+    Joined = string_join(Xs, " "),
+    case (al_len(Acc) =:= 0) of
+        true -> Joined;
+        false -> case (al_len(Joined) =:= 0) of
+            true -> Acc;
+            false -> (Acc ++ " " ++ Joined)
         end
     end.
 

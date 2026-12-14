@@ -1231,7 +1231,7 @@ xar_erl_collect_funs_loop(Forms, Curmod, ModCtx, Kw, Stbl, Funs, Vars, Exps, Exp
                             false -> case al_truthy(xar_impl_form_p(F)) of
                                 true -> {values, Traw, _Ty} = xar_impl_hdr(F),
                                 Tkey = xar_resolve_trait_key_ctx(Traw, ModCtx, Stbl),
-                                Tmod = xar_key_mod(Tkey),
+                                Tmod = xar_trait_key_mod(Tkey, Stbl),
                                 {values, Mems, Fwds} = case al_truthy(xar_t15_impl_p(F, nil, Stbl)) of
                                     true -> xar_t15_erl_collect_impl_funs(F, Tkey, Curmod, Kw, Stbl);
                                     false -> xar_impl_expansion_parts_in(F, Tkey, Curmod, Stbl)

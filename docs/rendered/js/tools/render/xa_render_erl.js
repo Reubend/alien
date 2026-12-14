@@ -1182,7 +1182,7 @@ function xarErlCollectFunsLoop(forms, curmod, modCtx, kw, stbl, funs, vars, exps
       } else if (al_truthy(xarImplFormP(f))) {
         const [traw, _ty] = xarImplHdr(f);
         const tkey = xarResolveTraitKeyCtx(traw, modCtx, stbl);
-        const tmod = xarKeyMod(tkey);
+        const tmod = xarTraitKeyMod(tkey, stbl);
         const [mems, fwds] = (
   al_truthy(xarT15ImplP(f, null, stbl))
     ? xarT15ErlCollectImplFuns(f, tkey, curmod, kw, stbl)

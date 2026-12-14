@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 193 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 196 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xae_parse_type_alias_hdr/1, xae_split_mod_prefix_loop/3, xae_split_mod_prefix/1, xae_lookup_tdecl_arity/2, xae_lookup_tdecl_params/2, xae_lookup_alias/2, xae_alias_refs_list/4, xae_alias_refs_loop/4, xae_alias_check_dfs_list/4, xae_alias_check_dfs/4, xae_alias_check_all/3, xae_union_has_nonnil_p/1, xae_union_nonnil_members/2, xae_validate_union_members/4, xae_validate_union_members_shape/1, xae_validate_type_list/5, xae_validate_type_expr/6, xae_bind_tparam_sub/4, xae_expand_type_list_in/9, xae_subst_eff_list/3, xae_subst_eff/2, xae_alias_eff_item_ok_p/2, xae_alias_eff_list_ok_p/1, xae_alias_eff_syntax_p/1, xae_subst_fn_eff/2, xae_subst_eff_elems/3, xae_expand_type_in/6, xae_expand_type/5, xae_validate_and_expand_type_opts/5, xae_validate_and_expand_type/4, xae_validate_and_expand_ret_type/4, xae_chk_not_values_type/1, xae_validate_type_nobang/4, xae_validate_ret_type_nobang/4, xae_validate_qq_vec_types/7, xae_validate_qq_types/5, xae_validate_cond_types/4, xae_validate_let_bnds_types/4, xae_validate_case_types/4, xae_validate_match_types/5, xae_validate_exprs_types/4, xae_validate_expr_types/4, xae_validate_top_types/2, xae_unbang_type_str/1, xae_type_expr_list_p/3, xae_type_expr_p/3, xae_targ_list_p/3, xae_ret_mentions_result_loop/1, xae_ret_mentions_result_p/1, xae_ret_pred_head_p/1, xae_or_head_p/1, xae_or_members_type_p/3, xae_or_type_expr_p/3, xae_split_ret_refinement/3, xae_split_ret_refinement_tp/3, xae_cap_name_valid_p/1, xae_check_one_cap/2, xae_check_cap_list_loop/2, xae_check_cap_spec/2, xae_split_defun_cap/2, xae_rev_append/2, xae_split_contracts_loop/4, xae_rest_marker_p/1, xae_list_type_p/1, xae_validate_rest_type/6, xae_parse_rest_binder/6, xae_strip_param_types_loop/5, xae_strip_param_types/4, xae_parse_params_with_reqs_loop/8, xae_parse_lambda_bind_params_loop/8, xae_parse_lambda_params_rest/5, xae_parse_lambda_bind_params/5, xae_parse_params_with_reqs/5, xae_struct_pt/1, xae_norm_sym_type/1, xae_norm_sym_type_in/2, xae_str_pfx_p/2, xae_opt_inner_pt/1, xae_or_pt_p/1, xae_opt_pt_p/1, xae_union_pt_p/1, xae_pt_member_p/2, xae_pt_dedup/2, xae_pts_any_trivial_p/1, xae_union_add_member/3, xae_norm_union_members/5, xae_norm_union_type/3, xae_norm_opt_type/1, xae_norm_type/3, xae_values_type_p/1, xae_ret_marker/3, xae_norm_types_list/4, xae_lam_ret_marker/3, xae_fix64p/1, xae_parse_uint_loop/4, xae_raw_struct_kind/2, xae_raw_struct_fields_ok_p/4, xae_union_ok_p/3, xae_union_name/2, xae_type_expected_name/1, xae_type_ok_p/3, xae_t12_named_pt_p/1, xae_exact_num_pt_p/1, xae_check_ptypes/4, xae_check_lam_ptypes/4, xae_check_ret_values_arity/3, xae_mv_pt_p/1, xae_lam_pt_p/1, xae_check_mv_slots/5, xae_check_rets/4, xae_pt_trivial_p/1, xae_pt_remove/3, xae_eval_seq_rt_d/6, xae_norm_rest_ptype/3, xae_params_ptypes/3, xae_all_trivial_p/1, xae_field_texpr_p/3, xae_promotable_builtin_p/1, xae_rewrite_fields_type_promote/4, xae_promote_data_variants/4, xae_defstruct_raw_fields/3, xae_field_pts/3, xae_all_i64_pts_p/1, xae_all_f64_pts_p/1, xae_raw_i64_pts/1, xae_opt_pts/1, xae_collect_sym_strs/2, xae_filter_val_tparams/2, xae_smap_add_all_tparams/2, xae_implicit_tpset/1, xae_implicit_tpset_loop/3, xae_lr_key/1, xae_lr_tp_p/2, xae_tparam_set/2, xae_chk_reserved_name/1, xae_defstruct_fields_loop/9, xae_validate_fields/4, xae_chk_struct_redecl/2, xae_eval_defstruct/2, xae_str_index/3, xae_gslot_desc/2, xae_gslot_wrap/2, xae_gslot_descs_of/3, xae_gslot_descs/3, xae_gslot_variants/3, xae_data_hash_loop/4, xae_data_alloc_base_loop/3, xae_data_base_tag/2, xae_data_fields_loop/8, xae_data_precheck_loop/3, xae_data_validate_loop/7, xae_data_commit_loop/7, xae_eval_data/2, xae_eval_type/2, xae_t15_subst_and_proj/4, xae_t15_subst_proj_list/5, xae_t15_reg_data_form/2, xae_t15_unwrap_opt_ty/3, xae_t15_bind_some_env/3, xae_t15_bind_pat_env/4, xae_t15_infer_raw_ty/3, xae_t15_match_ty/5, xae_t15_match_ty_list/5, xae_t15_strip_bang_ty/1, xae_t15_has_open_ty_p/3, xae_t15_needs_guard_ty_p/3, xae_t15_list_needs_guard_p/3]).
 
@@ -2076,19 +2076,30 @@ xae_pt_member_p(Pt, Xs) ->
         false -> nil
     end.
 
-%% Deduplicates union member descriptors while preserving their declaration order.
-xae_pt_dedup(Xs, Acc) ->
+%% Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
+% local
+xae_pt_dedup_seen(Xs, Seen, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
         false ->
-            xae_pt_dedup(
-                al_cdr(Xs),
-                case al_truthy(xae_pt_member_p(al_car(Xs), Acc)) of
-                    true -> Acc;
-                    false -> al_cons(al_car(Xs), Acc)
-                end
-            )
+            X = al_car(Xs),
+            case maps:is_key(X, Seen) of
+                true -> xae_pt_dedup_seen(al_cdr(Xs), Seen, Acc);
+                false -> xae_pt_dedup_seen(al_cdr(Xs), al_put(Seen, X, true), al_cons(X, Acc))
+            end
     end.
+
+%% Seed a deduplication map from an initial reversed accumulator list.
+% local
+xae_pt_seed_seen(Xs, Seen) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> Seen;
+        false -> xae_pt_seed_seen(al_cdr(Xs), al_put(Seen, al_car(Xs), true))
+    end.
+
+%% Deduplicates union member descriptors while preserving their declaration order.
+xae_pt_dedup(Xs, Acc) ->
+    xae_pt_dedup_seen(Xs, xae_pt_seed_seen(Acc, #{}), Acc).
 
 %% Detects a union member that imposes no runtime check, which makes the whole union unchecked.
 % -spec xae_pts_any_trivial_p(any()) -> boolean().
@@ -2423,19 +2434,24 @@ xae_union_ok_p(Ms, V, Smap) ->
         false -> nil
     end.
 
+%% Collect rendered union member names in O(N) time for `xae-union-name`.
+% local
+xae_union_name_parts(Ms, Acc) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xae_union_name_parts(al_cdr(Ms), al_cons(xae_type_expected_name(al_car(Ms)), Acc))
+    end.
+
 %% Joins union member names with " | " so a failed union guard can name every accepted alternative.
 % -spec xae_union_name(any(), string()) -> string().
 xae_union_name(Ms, Acc) ->
-    case (Ms =:= nil orelse Ms =:= []) of
-        true -> Acc;
-        false ->
-            xae_union_name(
-                al_cdr(Ms),
-                case (Acc =:= "") of
-                    true -> xae_type_expected_name(al_car(Ms));
-                    false -> (Acc ++ " | " ++ xae_type_expected_name(al_car(Ms)))
-                end
-            )
+    Joined = string_join(xae_union_name_parts(Ms, nil), " | "),
+    case (Acc =:= "") of
+        true -> Joined;
+        false -> case (Joined =:= "") of
+            true -> Acc;
+            false -> (Acc ++ " | " ++ Joined)
+        end
     end.
 
 %% Renders a normalized runtime descriptor as the readable type name used in union type-error diagnostics

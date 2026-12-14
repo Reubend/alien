@@ -138,13 +138,16 @@ function xaeT12eEffDisp(effs) {
   }
 }
 
-/** Space-separated join of effect names. */
+/** Space-separated join of effect names in O(N) time. */
 /** @param {string} acc @returns {string} */
 function xaeT12eJoin(xs, acc) {
-  if ((!pairp(xs))) {
+  const joined = stringJoin(xs, " ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xaeT12eJoin(tail(xs), (al_equal(acc, "") ? head(xs) : (acc + " " + head(xs))));
+    return (acc + " " + joined);
   }
 }
 

@@ -200,15 +200,16 @@ export function xalT18bEffFmt(eff: unknown): string {
   }
 }
 
-/** Join a list of strings with single spaces. */
+/** Join a list of strings with single spaces in O(N) time. */
 // local
 function xalT18bJoinSp(xs: unknown, acc: string): string {
-  if ((xs === null)) {
+  const joined = stringJoin(xs, " ");
+  if ((al_len(acc) === 0n)) {
+    return joined;
+  } else if ((al_len(joined) === 0n)) {
     return acc;
-  } else if ((al_len(acc) === 0n)) {
-    return xalT18bJoinSp(tail(xs), head(xs));
   } else {
-    return xalT18bJoinSp(tail(xs), (acc + " " + head(xs)));
+    return (acc + " " + joined);
   }
 }
 

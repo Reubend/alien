@@ -1452,8 +1452,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// and honoring the declaration's own casing.
 [[nodiscard]] std::string xar_go_trait_name_in(std::string traw, auto env, auto stbl, auto kw) {
   const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
-  const auto tmod = xar_key_mod(tkey);
-  const auto tbase = xar_key_base(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
+  const auto tbase = xar_trait_key_base(tkey, stbl);
   const auto pbase = xar_go_pascal_ident(al_map_get_or(stbl, al_cat("__trait_pascal_", tkey), tbase), kw);
   if ((!al_is_null(tmod)) && (!(al_truthy(xar_go_sole_mod_p(tmod, stbl))))) {
     return xar_go_fix_head(al_cat(xar_go_mod_pascal_pfx(tmod, kw), "__", pbase), kw);
@@ -1774,7 +1774,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return al_bytes_concat(al_reverse(acc));
   } else {
     const auto mlow = al_head(mlows);
-    const auto tmod = xar_key_mod(tkey);
+    const auto tmod = xar_trait_key_mod(tkey, stbl);
     const auto defs = xar_filter(
       recs,
       [=](auto r) -> AlVal {

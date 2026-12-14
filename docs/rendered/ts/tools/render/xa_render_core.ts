@@ -2527,7 +2527,7 @@ export function xarEnvLookupInOpt(raw: unknown, env: unknown, stbl: unknown, lan
         const [tl, mlow] = xarMethodTraitIn(raw, env, stbl);
         return (
           (!(tl === null))
-            ? ((xarKeyMod(tl) === null) ? xarTraitOwnsMethodP(tl, mlow, stbl) : null)
+            ? ((xarTraitKeyMod(tl, stbl) === null) ? xarTraitOwnsMethodP(tl, mlow, stbl) : null)
             : null
         );
       })()))) {

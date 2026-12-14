@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 193 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 196 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -519,6 +519,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
+}
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
 }
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
@@ -2722,16 +2729,34 @@ template <typename A>
   return (al_is_pair(xs) && (al_equal(pt, al_head(xs)) || xae_pt_member_p(pt, al_tail(xs))));
 }
 
-/// Deduplicates union member descriptors while preserving their declaration order.
-[[nodiscard]] AlVal xae_pt_dedup(auto xs, auto acc) {
+/// Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
+// local
+[[nodiscard]] AlVal xae_pt_dedup_seen(auto xs, auto seen, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
   } else {
-    return xae_pt_dedup(
-      al_tail(xs),
-      al_if(xae_pt_member_p(al_head(xs), acc), [&]() { return acc; }, [&]() { return al_cons(al_head(xs), acc); })
-    );
+    const auto x = al_head(xs);
+    if (al_has(seen, x)) {
+      return xae_pt_dedup_seen(al_tail(xs), seen, acc);
+    } else {
+      return xae_pt_dedup_seen(al_tail(xs), al_put(seen, x, true), al_cons(x, acc));
+    }
   }
+}
+
+/// Seed a deduplication map from an initial reversed accumulator list.
+// local
+[[nodiscard]] AlVal xae_pt_seed_seen(auto xs, auto seen) {
+  if (al_is_null(xs)) {
+    return seen;
+  } else {
+    return xae_pt_seed_seen(al_tail(xs), al_put(seen, al_head(xs), true));
+  }
+}
+
+/// Deduplicates union member descriptors while preserving their declaration order.
+[[nodiscard]] AlVal xae_pt_dedup(auto xs, auto acc) {
+  return xae_pt_dedup_seen(xs, xae_pt_seed_seen(acc, AlMap{}), acc);
 }
 
 /// Detects a union member that imposes no runtime check, which makes the whole union unchecked.
@@ -3042,15 +3067,25 @@ template <typename A>
     (al_truthy(xae_type_ok_p(al_head(ms), v, smap)) || xae_union_ok_p(al_tail(ms), v, smap)));
 }
 
+/// Collect rendered union member names in O(N) time for `xae-union-name`.
+// local
+[[nodiscard]] AlVal xae_union_name_parts(auto ms, auto acc) {
+  if (al_is_null(ms)) {
+    return al_reverse(acc);
+  } else {
+    return xae_union_name_parts(al_tail(ms), al_cons(xae_type_expected_name(al_head(ms)), acc));
+  }
+}
+
 /// Joins union member names with " | " so a failed union guard can name every accepted alternative.
 [[nodiscard]] std::string xae_union_name(auto ms, std::string acc) {
-  if (al_is_null(ms)) {
+  const auto joined = al_string_join(xae_union_name_parts(ms, nullptr), " | ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xae_union_name(
-      al_tail(ms),
-      (al_equal(acc, "") ? al_str(xae_type_expected_name(al_head(ms))) : al_str(al_cat(acc, " | ", xae_type_expected_name(al_head(ms)))))
-    );
+    return al_cat(acc, " | ", joined);
   }
 }
 

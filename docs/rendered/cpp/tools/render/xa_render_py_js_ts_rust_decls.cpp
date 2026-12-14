@@ -919,8 +919,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 [[nodiscard]] std::string xar_impl_label_in(std::string tkey, std::string tname, auto ty, auto env, auto stbl, auto kw, std::string lang) {
-  const auto tmod = xar_key_mod(tkey);
-  const auto tbase = xar_key_base(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
+  const auto tbase = xar_trait_key_base(tkey, stbl);
   const auto stem = [&]() -> AlVal {
     if (al_equal(lang, "ts") && (!al_is_null(tmod)) && (!(al_equal(xar_env_curmod(env), tmod)))) {
       const auto hit = al_if(al_is_null(stbl), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_pascal_", tkey)); });
@@ -2027,7 +2027,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return al_bytes_concat(al_reverse(acc));
   } else {
     const auto mlow = al_head(mlows);
-    const auto tmod = xar_key_mod(tkey);
+    const auto tmod = xar_trait_key_mod(tkey, stbl);
     const auto entries = xar_impl_entries_for(mlow, tkey, recs, lang, kw, env, emit_mod, stbl, nullptr);
     const auto skip = (al_is_null(entries) || (!(al_truthy(xar_trait_owns_method_p(tkey, mlow, stbl)))));
     const auto nm = xar_trait_fwd_ident(mlow, tmod, al_narrow<std::string>(lang), kw);
@@ -2072,7 +2072,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   const auto recs = xar_trait_impl_recs(tkey, stbl);
   const auto impls = xar_trait_impls(tkey, stbl);
   const auto kw = xar_env_kw(env);
-  const auto tmod = xar_key_mod(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
   const auto cm = xar_env_curmod(env);
   const auto ts_wrap_ns = (al_equal(lang, "ts") && al_is_null(cm) && (!al_is_null(tmod)));
   const auto ts_assign = (al_equal(lang, "ts") &&
@@ -2258,7 +2258,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto kw = xar_env_kw(env);
     const auto cm = xar_env_curmod(env);
     const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
-    const auto tmod = xar_key_mod(tkey);
+    const auto tmod = xar_trait_key_mod(tkey, stbl);
     const auto has_trait = (!(al_is_null(xar_trait_form_of(tkey, stbl))));
     const auto tname = xar_trait_pascal_in(traw, env, stbl, kw, lang);
     const auto label = xar_impl_label_in(tkey, tname, ty, env, stbl, kw, al_narrow<std::string>(lang));

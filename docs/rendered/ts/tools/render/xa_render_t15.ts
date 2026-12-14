@@ -3136,7 +3136,7 @@ export function xarT15ErlRenderTrait(f: unknown, env: unknown, stbl: unknown, do
   const kw = xarErlEnvKw(env);
   const cm = xarErlEnvCurmod(env);
   const tkey = xarResolveTraitKeyRaw(traw, cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl);
-  const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarKeyBase(tkey));
+  const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarTraitKeyBase(tkey, stbl));
   const tname = (
     ((!(cm === null)) && (!(al_truthy(xarErlIsSingleModP(cm, stbl)))))
       ? (xarErlModAtom(cm, kw) + "__" + tbase)
@@ -3215,8 +3215,8 @@ export function xarT15ErlRenderImpl(f: unknown, env: unknown, stbl: unknown, doc
   const trait = xarT15ImplTrait(f);
   const patterns = xarT15ImplTypes(f);
   const tkey = xarResolveTraitKeyRaw(al_str(trait), cm, xarErlEnvAliases(env), xarErlEnvUnqual(env), stbl);
-  const tmod = xarKeyMod(tkey);
-  const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarKeyBase(tkey));
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarTraitKeyBase(tkey, stbl));
   const tname = (
     ((!(tmod === null)) && (!(al_truthy(xarErlIsSingleModP(tmod, stbl)))))
       ? (xarErlModAtom(tmod, kw) + "__" + tbase)
@@ -3532,11 +3532,11 @@ function xarT15CppImplParts(f: unknown, env: unknown, stbl: unknown): unknown {
   const trait = xarT15ImplTrait(f);
   const patterns = xarT15ImplTypes(f);
   const tkey = xarResolveTraitKeyEnv(al_str(trait), env, stbl);
-  const tmod = xarKeyMod(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
   const nsWrap = (((cm === null) && (!(tmod === null))) ? xarCppFmtModPath(tmod, kw) : null);
   const tname = (
     (!(nsWrap === null))
-      ? xarPascalIdent(al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarKeyBase(tkey)), kw)
+      ? xarPascalIdent(al_map_get_or(stbl, ("__trait_pascal_" + tkey), xarTraitKeyBase(tkey, stbl)), kw)
       : xarCppTraitNameIn(al_str(trait), env, stbl, kw)
   );
   const ivars = xarT15NatImplConsVars(f);
@@ -4864,8 +4864,8 @@ function xarT15PjtrPatLabel(ty: unknown): string {
  */
 export function xarT15PjtrWitnessName(traw: string, patterns: unknown, env: unknown, stbl: unknown, kw: unknown, lang: string): string {
   const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-  const tmod = xarKeyMod(tkey);
-  const tbase = xarKeyBase(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = xarTraitKeyBase(tkey, stbl);
   const tname = xarTraitPascalIn(traw, env, stbl, kw, lang);
   const stem = (
     (al_equal(lang, "ts") && (!(tmod === null)) && (!(al_equal(xarEnvCurmod(env), tmod))))

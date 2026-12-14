@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 237 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -55,14 +55,6 @@ function al_vec_get_or(v: any, i: any, d: any): any { // negative i counts from 
   const idx = al_idx(i);
   const k = idx < 0 ? v.length + idx : idx;
   return (k >= 0 && k < v.length) ? v[k] : d;
-}
-function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
-  if (typeof a === "bigint" && typeof b === "bigint") {
-    if (b === 0n) throw new Error("division by zero");
-    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
-  }
-  if (typeof a === "number" && typeof b === "number") return a / b;
-  throw new TypeError("Cannot mix integer and float operands");
 }
 function al_mod(a: any, b: any): any { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
@@ -3284,20 +3276,41 @@ export function xaeXatHex(v: bigint): string {
   return al_sub("0123456789abcdef", v, al_wrap((v + 1n)));
 }
 
-/** Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`). */
-export function xaeXatSanitizeLoop(s: string, i: bigint, n: bigint, acc: string): string {
+/** Z-encodes one already lowercased name component in O(N) time using chunk accumulation and `bytes-concat`. */
+// local
+function xaeXatSanitizeChunks(s: string, i: bigint, n: bigint, seg: bigint, acc: unknown): string {
   if ((i >= n)) {
-    return acc;
+    if (((acc === null) && (seg === 0n))) {
+      return s;
+    } else {
+      return bytesConcat(reverse(((seg < n) ? cons(al_sub(s, seg, n), acc) : acc)));
+    }
   } else {
     const c = al_at(s, i);
-    return xaeXatSanitizeLoop(s, al_wrap((i + 1n)), n, (acc + ((c === 122n) ? "zz" : ((((c >= 97n) && (c <= 122n)) || ((c >= 48n) && (c <= 57n))) ? al_sub(s, i, al_wrap((i + 1n))) : ("z" + xaeXatHex(al_div(c, 16n)) + xaeXatHex(al_mod(c, 16n)))))));
+    if (((!(c === 122n)) && (((c >= 97n) && (c <= 122n)) || ((c >= 48n) && (c <= 57n))))) {
+      return xaeXatSanitizeChunks(s, al_wrap((i + 1n)), n, seg, acc);
+    } else {
+      const acc1 = ((i > seg) ? cons(al_sub(s, seg, i), acc) : acc);
+      const esc = ((c === 122n) ? "zz" : ("z" + xaeXatHex((c >> 4n)) + xaeXatHex((c & 15n))));
+      return xaeXatSanitizeChunks(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), cons(esc, acc1));
+    }
+  }
+}
+
+/** Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`). */
+export function xaeXatSanitizeLoop(s: string, i: bigint, n: bigint, acc: string): string {
+  const body = xaeXatSanitizeChunks(s, i, n, i, null);
+  if ((al_len(acc) === 0n)) {
+    return body;
+  } else {
+    return (acc + body);
   }
 }
 
 /** Lowercases and z-encodes a trait, type or method component of a generated name. */
 export function xaeXatSanitize(s: string): string {
   const low = stringDowncase(s);
-  return xaeXatSanitizeLoop(low, 0n, al_len(low), "");
+  return xaeXatSanitizeChunks(low, 0n, al_len(low), 0n, null);
 }
 
 /** Value of one lowercase hex digit of a `z<hh>` escape, or -1 for any other byte. */
@@ -3311,17 +3324,20 @@ export function xaeXatHexVal(c: bigint): bigint {
   }
 }
 
-/**
- * Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
- * `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
- */
-export function xaeXatUnsanitizeLoop(s: string, i: bigint, n: bigint, acc: string): unknown {
+/** Decodes one z-encoded component left to right in O(N) time using chunk accumulation; nil on malformed input. */
+// local
+function xaeXatUnsanitizeChunks(s: string, i: bigint, n: bigint, seg: bigint, acc: unknown): unknown {
   if ((i >= n)) {
-    return acc;
+    if (((acc === null) && (seg === 0n))) {
+      return s;
+    } else {
+      return bytesConcat(reverse(((seg < n) ? cons(al_sub(s, seg, n), acc) : acc)));
+    }
   } else if ((!(al_at(s, i) === 122n))) {
-    return xaeXatUnsanitizeLoop(s, al_wrap((i + 1n)), n, (acc + al_sub(s, i, al_wrap((i + 1n)))));
+    return xaeXatUnsanitizeChunks(s, al_wrap((i + 1n)), n, seg, acc);
   } else if (((al_wrap((i + 1n)) < n) && (al_at(s, al_wrap((i + 1n))) === 122n))) {
-    return xaeXatUnsanitizeLoop(s, al_wrap((i + 2n)), n, (acc + "z"));
+    const acc1 = ((i > seg) ? cons(al_sub(s, seg, i), acc) : acc);
+    return xaeXatUnsanitizeChunks(s, al_wrap((i + 2n)), n, al_wrap((i + 2n)), cons("z", acc1));
   } else if ((al_wrap((i + 2n)) >= n)) {
     return null;
   } else {
@@ -3330,8 +3346,24 @@ export function xaeXatUnsanitizeLoop(s: string, i: bigint, n: bigint, acc: strin
     if (((hi < 0n) || (lo < 0n))) {
       return null;
     } else {
-      return xaeXatUnsanitizeLoop(s, al_wrap((i + 3n)), n, (acc + bytesByte(al_wrap((al_wrap((hi * 16n)) + lo)))));
+      const acc1 = ((i > seg) ? cons(al_sub(s, seg, i), acc) : acc);
+      return xaeXatUnsanitizeChunks(s, al_wrap((i + 3n)), n, al_wrap((i + 3n)), cons(bytesByte(al_wrap((al_wrap((hi * 16n)) + lo))), acc1));
     }
+  }
+}
+
+/**
+ * Decodes one z-encoded component left to right, the inverse of `xae-xat-sanitize-loop` (the compiler's
+ * `xa-tr-zdec-loop`); nil when the component is not a well-formed encoding.
+ */
+export function xaeXatUnsanitizeLoop(s: string, i: bigint, n: bigint, acc: string): unknown {
+  const body = xaeXatUnsanitizeChunks(s, i, n, i, null);
+  if ((body === null)) {
+    return null;
+  } else if ((al_len(acc) === 0n)) {
+    return body;
+  } else {
+    return (acc + body);
   }
 }
 

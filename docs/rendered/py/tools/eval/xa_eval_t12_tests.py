@@ -8,6 +8,23 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
+def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
+def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
+    if (a is None or a is False) and (b is None or b is False): return True
+    if type(a) is not type(b): return None
+    if type(a) is float: return True if a == b else None
+    if isinstance(a, (list, tuple)): return True if len(a) == len(b) and all(al_equal(x, y) is True for x, y in zip(a, b)) else None
+    if isinstance(a, dict):
+        if len(a) != len(b): return None
+        bm = {(type(bk), bk): (bk, bv) for bk, bv in b.items()}
+        for k, v in a.items():
+            hit = bm.get((type(k), k))
+            if hit is None or al_equal(k, hit[0]) is not True or al_equal(v, hit[1]) is not True: return None
+        return True
+    if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
+    return True if (a is b or a == b) else None
+def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
+    return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 
 # Suite 18: Wave-T12 evaluator surface features. Each part is a separate assertion group so no self-test
 # function approaches the function size cap.
@@ -2365,11 +2382,41 @@ def xae_test_t12_t21pc():
                                                                 (
                                                                     (
                                                                         (
-                                                                            xae_assert_err_msg(
-                                                                                "t21-forbid-op-in-type-veclit",
-                                                                                "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
-                                                                                "Forbidden internal compiler op in user code: __xa_contract_fail",
-                                                                                xae_make_env()
+                                                                            (
+                                                                                (
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                al_bool((not al_truthy(xae_t12s_subset_p(["a", "d"], ["c", "b", "a"])))) and
+                                                                                                (
+                                                                                                    al_equal(xae_t12_missing(["a", "b", "c"], ["b"], None), ["a", "c"]) and
+                                                                                                    (
+                                                                                                        al_equal(xae_pt_dedup(["str", 1, "str", "bool", 1], None), ["str", 1, "bool"]) and
+                                                                                                        al_equal(xae_xat_unsanitize_loop(
+                                                                                                            xae_xat_sanitize("m/foo-bar_z"),
+                                                                                                            0,
+                                                                                                            al_len(xae_xat_sanitize("m/foo-bar_z")),
+                                                                                                            ""
+                                                                                                        ), "m/foo-bar_z")
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                            if al_truthy(xae_t12s_subset_p(["a", "c"], ["c", "b", "a"]))
+                                                                                            else None
+                                                                                        )
+                                                                                        if al_equal(xae_t12s_uniq(["a", "b", "a", "c", "b"], None), ["a", "b", "c"])
+                                                                                        else None
+                                                                                    )
+                                                                                    if al_equal(xae_t12_mems_name(["a", "b", "c"], ""), "'a | 'b | 'c")
+                                                                                    else None
+                                                                                )
+                                                                                if al_truthy(xae_assert_err_msg(
+                                                                                    "t21-forbid-op-in-type-veclit",
+                                                                                    "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
+                                                                                    "Forbidden internal compiler op in user code: __xa_contract_fail",
+                                                                                    xae_make_env()
+                                                                                ))
+                                                                                else None
                                                                             )
                                                                             if al_truthy(xae_assert_err_msg(
                                                                                 "t21-forbid-op-in-type-qq-vec",

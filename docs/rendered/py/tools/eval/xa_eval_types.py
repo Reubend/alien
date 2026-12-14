@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 193 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 196 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1730,12 +1730,29 @@ def xae_union_pt_p(pt) -> bool:
 def xae_pt_member_p(pt, xs) -> bool:
     return ((True if al_equal(pt, head(xs)) else xae_pt_member_p(pt, tail(xs))) if pairp(xs) else None)
 
-# Deduplicates union member descriptors while preserving their declaration order.
-def xae_pt_dedup(xs, acc):
+# Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
+# local
+def xae_pt_dedup_seen(xs, seen, acc):
     if (xs is None):
         return reverse(acc)
     else:
-        return xae_pt_dedup(tail(xs), (acc if al_truthy(xae_pt_member_p(head(xs), acc)) else cons(head(xs), acc)))
+        x = head(xs)
+        if (x in seen):
+            return xae_pt_dedup_seen(tail(xs), seen, acc)
+        else:
+            return xae_pt_dedup_seen(tail(xs), map_put(seen, x, True), cons(x, acc))
+
+# Seed a deduplication map from an initial reversed accumulator list.
+# local
+def xae_pt_seed_seen(xs, seen):
+    if (xs is None):
+        return seen
+    else:
+        return xae_pt_seed_seen(tail(xs), map_put(seen, head(xs), True))
+
+# Deduplicates union member descriptors while preserving their declaration order.
+def xae_pt_dedup(xs, acc):
+    return xae_pt_dedup_seen(xs, xae_pt_seed_seen(acc, {}), acc)
 
 # Detects a union member that imposes no runtime check, which makes the whole union unchecked.
 def xae_pts_any_trivial_p(pts) -> bool:
@@ -2003,16 +2020,23 @@ def xae_union_ok_p(ms, v, smap) -> bool:
         else None
     )
 
+# Collect rendered union member names in O(N) time for `xae-union-name`.
+# local
+def xae_union_name_parts(ms, acc):
+    if (ms is None):
+        return reverse(acc)
+    else:
+        return xae_union_name_parts(tail(ms), cons(xae_type_expected_name(head(ms)), acc))
+
 # Joins union member names with " | " so a failed union guard can name every accepted alternative.
 def xae_union_name(ms, acc: str) -> str:
-    if (ms is None):
+    joined = string_join(xae_union_name_parts(ms, None), " | ")
+    if al_equal(acc, ""):
+        return joined
+    elif al_equal(joined, ""):
         return acc
     else:
-        return xae_union_name(tail(ms), (
-            xae_type_expected_name(head(ms))
-            if al_equal(acc, "")
-            else (acc + " | " + xae_type_expected_name(head(ms)))
-        ))
+        return (acc + " | " + joined)
 
 # Renders a normalized runtime descriptor as the readable type name used in union type-error diagnostics
 # ("i64 | str", "(? (i64 | str))"), falling back to the descriptor's own spelling for atomic types.

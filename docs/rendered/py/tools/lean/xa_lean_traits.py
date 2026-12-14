@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 160 fns, 0 structs | 12 effectful]
+# [Alien pure view (python) | 161 fns, 0 structs | 12 effectful]
 # effects: sys-exec=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1292,11 +1292,11 @@ def xal_t9c_unify_ty(pty: Any, aty: Any, tvset: dict[str, Any], sol: dict[str, s
         else:
             return cons(True, sol)
 
-# Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+# Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N).
 # local
-def xal_t9c_inst_suffix(cs: list[Any], sol: dict[str, str], impls: dict[str, bool], acc: str) -> XalRespair:
+def xal_t9c_inst_suffix_loop(cs: list[Any], sol: dict[str, str], impls: dict[str, bool], acc) -> XalRespair:
     if (cs is None):
-        return cons(True, acc)
+        return cons(True, bytes_concat(reverse(acc)))
     else:
         tv = string_downcase(str(head(head(cs))))
         tr_list = tail(head(cs))
@@ -1306,7 +1306,12 @@ def xal_t9c_inst_suffix(cs: list[Any], sol: dict[str, str], impls: dict[str, boo
         elif (not al_truthy(xal_t9c_has_all_impls_p(tr_list, ty, impls))):
             return cons(None, ("Trait error: missing impl: " + ty + " does not implement trait " + head(tr_list)))
         else:
-            return xal_t9c_inst_suffix(tail(cs), sol, impls, (acc + "_" + xal_t9c_zenc(ty)))
+            return xal_t9c_inst_suffix_loop(tail(cs), sol, impls, cons(xal_t9c_zenc(ty), cons("_", acc)))
+
+# Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+# local
+def xal_t9c_inst_suffix(cs: list[Any], sol: dict[str, str], impls: dict[str, bool], acc: str) -> XalRespair:
+    return xal_let_ok((sfx(xal_t9c_inst_suffix_loop(cs, sol, impls, None)))(), cons(True, (acc + sfx)))
 
 # Verifies that each callee constraint solved in `'check` mode is satisfied by either the caller's trait bounds
 # (for a caller type variable) or declared impls (for a concrete type).

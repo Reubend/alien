@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 308 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 309 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xal_t15_kw_p/1, xal_t15_space_sym_p/1, xal_t15_rec_pfx/0, xal_t15_fnv32_hex/1, xal_t15_rec_form_p/1, xal_t15_rec_op/2, xal_t15_subst_sym_list/3, xal_t15_subst_sym/3, xal_t15_str_lt/3, xal_t15_canon_rec/3, xal_t15_refined_rec_p/2, xal_t15_rw_types/2, xal_t15_pat_syms/2, xal_t15_env_none/2, xal_t15_dropn/2, xal_t15_trait_p/1, xal_t15_pimpl_p/1, xal_t15_tsubst/2, xal_t15_match/5, xal_t15_norm/3, xal_t15_find_inst/3, xal_t15_has_impl1/3, xal_t15_subst_def/2, xal_t15_map_annots/2, xal_t15_zip_map/3, xal_t15_impl_name/3, xal_t15_gen_inst_name/2, xal_t15_tw/4, xal_t15_tw_def/2, xal_t15_alias_names/2, xal_t15_trait_names/2, xal_t15_mentions_alias_p/2, xal_t15_alias_targets/3, xal_t15_traits/1, xal_t15_rec_sym_ok_p/1, xal_t15c_def_head_p/1, xal_t15c_zenc/1, xal_t15_field_guard/1, xal_t15_rec_pred_def/1, xal_t15_ref_lean/2, xal_t15_rec_ref_def/1, xal_t15_ty_rec/2, xal_t15_lkind/3, xal_t15_lchk/3, xal_t15_records/1, xal_t15_rec_impl_err/1, xal_t15_desugar/1]).
 
@@ -4356,27 +4356,39 @@ xal_t15c_hex(V) ->
 
 %% Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`).
 xal_t15c_zenc(S) ->
-    xal_t15c_zenc_loop(S, 0, al_len(S), "").
+    xal_t15c_zenc_loop(S, 0, al_len(S), 0, nil).
 
-%% Loop of xal-t15c-zenc.
+%% Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`.
 % local
-xal_t15c_zenc_loop(S, I, N, Acc) ->
+xal_t15c_zenc_loop(S, I, N, Seg, Acc) ->
     case (I >= N) of
-        true -> Acc;
+        true ->
+            case ((Acc =:= nil orelse Acc =:= []) andalso (Seg =:= 0)) of
+                true -> S;
+                false ->
+                    bytes_concat(
+                        lists:reverse(case (Seg < N) of
+                            true -> al_cons(al_sub(S, Seg, N), Acc);
+                            false -> Acc
+                        end)
+                    )
+            end;
         false ->
             C = al_at(S, I),
-            xal_t15c_zenc_loop(
-                S,
-                al_wrap((I + 1)),
-                N,
-                (Acc ++ case (C =:= 122) of
-                    true -> "zz";
-                    false -> case (((C >= 97) andalso (C =< 122)) orelse ((C >= 48) andalso (C =< 57))) of
-                        true -> al_sub(S, I, al_wrap((I + 1)));
-                        false -> ("z" ++ xal_t15c_hex(al_div(C, 16)) ++ xal_t15c_hex(al_mod(C, 16)))
-                    end
-                end)
-            )
+            case ((not (C =:= 122)) andalso
+                (((C >= 97) andalso (C =< 122)) orelse ((C >= 48) andalso (C =< 57)))) of
+                true -> xal_t15c_zenc_loop(S, al_wrap((I + 1)), N, Seg, Acc);
+                false ->
+                    Acc1 = case (I > Seg) of
+                        true -> al_cons(al_sub(S, Seg, I), Acc);
+                        false -> Acc
+                    end,
+                    Esc = case (C =:= 122) of
+                        true -> "zz";
+                        false -> ("z" ++ xal_t15c_hex((C bsr 4)) ++ xal_t15c_hex((C band 15)))
+                    end,
+                    xal_t15c_zenc_loop(S, al_wrap((I + 1)), N, al_wrap((I + 1)), al_cons(Esc, Acc1))
+            end
     end.
 
 %% Head name of a type application, or "".
@@ -4835,20 +4847,25 @@ xal_t15_lfield_loop(Fs, K) ->
         end
     end.
 
+%% Collect declared record field key names for O(N) comma joining.
+% local
+xal_t15_lkeys_list(Fs, Acc) ->
+    case (Fs =:= nil orelse Fs =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xal_t15_lkeys_list(al_cdr(Fs), al_cons(al_at(al_car(Fs), 0), Acc))
+    end.
+
 %% Declared keys, comma separated.
 % local
 % -spec xal_t15_lkeys(any(), string()) -> string().
 xal_t15_lkeys(Fs, Acc) ->
-    case (Fs =:= nil orelse Fs =:= []) of
-        true -> Acc;
-        false ->
-            xal_t15_lkeys(
-                al_cdr(Fs),
-                case (Acc =:= "") of
-                    true -> al_at(al_car(Fs), 0);
-                    false -> (Acc ++ ", " ++ al_at(al_car(Fs), 0))
-                end
-            )
+    Joined = string_join(xal_t15_lkeys_list(Fs, nil), ", "),
+    case (Acc =:= "") of
+        true -> Joined;
+        false -> case (Joined =:= "") of
+            true -> Acc;
+            false -> (Acc ++ ", " ++ Joined)
+        end
     end.
 
 %% Check one record operation on a record-typed variable; nil when it is modelled, else the diagnostic.
@@ -5474,22 +5491,6 @@ xal_t15_desugar(Forms) ->
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
-
-al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    Q = A div B,
-    case (A rem B =/= 0) andalso ((A < 0) =/= (B < 0)) of
-        true -> Q - 1;
-        false -> Q
-    end;
-al_div(A, B) when is_float(A), is_float(B) ->
-    A / B.
-
-al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    M = A rem B,
-    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
-        true -> M + B;
-        false -> M
-    end.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).

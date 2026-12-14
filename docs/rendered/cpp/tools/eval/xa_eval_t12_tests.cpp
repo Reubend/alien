@@ -181,6 +181,27 @@ template <typename T> inline bool al_is_null(const T& x) {
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
+template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
+  else if constexpr (std::is_same_v<DA, std::nullptr_t> || std::is_same_v<DB, std::nullptr_t>) {
+    if constexpr (std::is_same_v<DA, bool>) { (void)b; return !a; }
+    else if constexpr (std::is_same_v<DB, bool>) { (void)a; return !b; }
+    else if constexpr (requires { a.is_null(); }) { (void)b; return a.is_null(); }
+    else if constexpr (requires { b.is_null(); }) { (void)a; return b.is_null(); }
+    else if constexpr (requires { a.has_value(); }) { (void)b; return !a.has_value(); }
+    else if constexpr (requires { b.has_value(); }) { (void)a; return !b.has_value(); }
+    else { (void)a; (void)b; return false; }
+  } else if constexpr (std::is_same_v<DA, bool> && std::is_same_v<DB, bool>) return a == b;
+  else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
+    return static_cast<double>(a) == static_cast<double>(b);
+  } else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) {
+    return std::string_view(a) == std::string_view(b);
+  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
+  else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
+  else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
+  else { (void)a; (void)b; return false; }
+}
 template <typename T> inline std::string al_str(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_same_v<D, std::string>) return x;
@@ -194,6 +215,21 @@ template <typename T> inline std::string al_str(const T& x) {
   else if constexpr (std::is_same_v<D, AlVal>) return x.is_int() ? std::to_string(x.iv) : (x.is_f64() ? std::to_string(x.fv) : (x.kind == AlVal::Kind::Bool ? std::string("t") : (x.is_null() ? std::string("nil") : x.sv)));
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_str(*x) : std::string("nil");
   else { (void)x; return {}; }
+}
+template <typename C> inline int64_t al_len(const C& c) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
+  else if constexpr (requires { c.is_str(); requires std::is_same_v<std::decay_t<decltype(c.sv)>, std::string>; }) {
+    if (c.is_str()) return static_cast<int64_t>(c.sv.size());
+    if (const auto* vp = c.template try_as<std::vector<D>>()) return static_cast<int64_t>(vp->size());
+    if (const auto* mp = c.template try_as<std::unordered_map<D, D>>()) return static_cast<int64_t>(mp->size());
+    return 0;
+  }
+  else if constexpr (requires { c.has_value(); *c; }) return c.has_value() ? al_len(*c) : int64_t{0};
+  else if constexpr (requires { std::tuple_size<D>::value; }) { (void)c; return static_cast<int64_t>(std::tuple_size_v<D>); }
+  else if constexpr (std::is_array_v<std::remove_reference_t<C>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<C>>>, char>) return static_cast<int64_t>(std::string_view(c).size());
+  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
+  else { (void)c; return 0; }
 }
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
@@ -2990,11 +3026,39 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
                                                                           xae_make_env()
                                                                         ),
                                                                         [&]() -> AlVal {
-                                                                          return xae_assert_err_msg(
-                                                                            "t21-forbid-op-in-type-veclit",
-                                                                            "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
-                                                                            "Forbidden internal compiler op in user code: __xa_contract_fail",
-                                                                            xae_make_env()
+                                                                          return al_and(
+                                                                            xae_assert_err_msg(
+                                                                              "t21-forbid-op-in-type-veclit",
+                                                                              "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0",
+                                                                              "Forbidden internal compiler op in user code: __xa_contract_fail",
+                                                                              xae_make_env()
+                                                                            ),
+                                                                            [&]() -> AlVal {
+                                                                              return al_and(
+                                                                                al_equal(xae_t12_mems_name(al_list("a", "b", "c"), ""), "'a | 'b | 'c"),
+                                                                                [&]() -> AlVal {
+                                                                                  return al_and(
+                                                                                    al_equal(xae_t12s_uniq(al_list("a", "b", "a", "c", "b"), nullptr), al_list("a", "b", "c")),
+                                                                                    [&]() -> AlVal {
+                                                                                      return al_and(
+                                                                                        xae_t12s_subset_p(al_list("a", "c"), al_list("c", "b", "a")),
+                                                                                        [&]() -> AlVal {
+                                                                                          return ((!(al_truthy(xae_t12s_subset_p(al_list("a", "d"), al_list("c", "b", "a"))))) &&
+                                                                                            al_equal(xae_t12_missing(al_list("a", "b", "c"), al_list("b"), nullptr), al_list("a", "c")) &&
+                                                                                            al_equal(xae_pt_dedup(al_list("str", int64_t{1}, "str", "bool", int64_t{1}), nullptr), al_list("str", int64_t{1}, "bool")) &&
+                                                                                            al_equal(xae_xat_unsanitize_loop(
+                                                                                              xae_xat_sanitize("m/foo-bar_z"),
+                                                                                              int64_t{0},
+                                                                                              al_len(xae_xat_sanitize("m/foo-bar_z")),
+                                                                                              ""
+                                                                                            ), "m/foo-bar_z"));
+                                                                                        }
+                                                                                      );
+                                                                                    }
+                                                                                  );
+                                                                                }
+                                                                              );
+                                                                            }
                                                                           );
                                                                         }
                                                                       );

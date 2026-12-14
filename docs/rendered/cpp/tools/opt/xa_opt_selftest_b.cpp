@@ -8323,6 +8323,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
   const auto s_wide = al_cat("(def f () -> i64 (+ ", al_string_join(xao_st_rep_list("1", int64_t{100000}, {}), " "), "))\n");
   const auto s_match = al_cat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(match x (_ ", "x", "))", int64_t{20000}, {}), ")\n");
   const auto s_let = al_cat("(def f ((x i64)) -> i64 ", xao_st_nest_src("(let ((y x)) ", "y", ")", int64_t{20000}, {}), ")\n");
+  const auto s_wlist = al_cat("(def f ((x i64)) (list ", al_string_join(xao_st_rep_list("(fx+ x 0)", int64_t{600}, {}), " "), "))\n");
   const auto ok1 = [&]() -> AlVal {
     const auto r = xao_parse_program_raw(s_add);
     return al_and(
@@ -8411,10 +8412,64 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       }
     );
   }();
+  const auto ok5 = [&]() -> AlVal {
+    const auto r = xao_parse_program_raw(s_wlist);
+    return al_and(
+      al_head(r),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto [of, sv, _cr] = xao_optimize_program_cert_with_shadow_ex_tl(
+            al_tail(r),
+            laws,
+            int64_t{4},
+            int64_t{250},
+            nullptr,
+            AlMap{},
+            AlMap{},
+            AlMap{},
+            true
+          );
+          return (al_is_pair(of) &&
+            (al_at_c<1>(sv) == int64_t{1}) &&
+            (al_at_c<2>(sv) == int64_t{1}) &&
+            (!(al_truthy(xao_str_contains_p(al_format_sexp(al_head(of)), "fx+")))));
+        }();
+      }
+    );
+  }();
+  const auto ok6 = [&]() -> AlVal {
+    const auto lm = xao_build_law_map(laws);
+    return al_is_null(xao_vstep_match(
+      al_sym("match"),
+      sexp(al_sym("match"), al_sym("x"), sexp(int64_t{0}, al_sym("a"))),
+      sexp(
+        al_sym("match"),
+        al_sym("x"),
+        sexp(int64_t{0}, sexp(al_sym("fx+"), al_sym("a"), int64_t{0}))
+      ),
+      al_sym("fxadd-zero-r"),
+      al_sym("fwd"),
+      lm,
+      nullptr,
+      AlMap{},
+      AlMap{},
+      nullptr
+    ));
+  }();
   const auto ok = al_and(
     ok1,
     [&]() -> AlVal {
-      return al_and(ok2, [&]() -> AlVal { return al_and(ok3, [&]() -> AlVal { return ok4; }); });
+      return al_and(
+        ok2,
+        [&]() -> AlVal {
+          return al_and(
+            ok3,
+            [&]() -> AlVal {
+              return al_and(ok4, [&]() -> AlVal { return al_and(ok5, [&]() -> AlVal { return ok6; }); });
+            }
+          );
+        }
+      );
     }
   );
   (void)(al_print(al_cat("  [", (al_truthy(ok) ? "PASS" : "FAIL"), "] hostile-deep-20k-and-wide-100k-no-stack-overflow")));

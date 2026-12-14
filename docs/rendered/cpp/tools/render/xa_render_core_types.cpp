@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2137,20 +2137,71 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return xar_dedup_strs_loop(xs, AlMap{}, nullptr);
 }
 
-/// Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
-/// an enclosing union comment (block comments nest in neither Go nor C++).
-[[nodiscard]] AlVal xar_strip_blk_cmts(auto s) {
-  const auto i = al_string_find(s, "/*", int64_t{0});
+/// Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping.
+// local
+[[nodiscard]] int64_t xar_strip_ws_fwd(std::string s, int64_t i, int64_t end) {
+  if ((i < end) &&
+    al_truthy([&]() -> AlVal {
+      const auto c = al_at(s, i);
+      return ((c == int64_t{32}) || (c == int64_t{9}) || (c == int64_t{10}) || (c == int64_t{13}));
+    }())) {
+    return xar_strip_ws_fwd(s, al_fx_add(i, int64_t{1}), end);
+  } else {
+    return i;
+  }
+}
+
+/// Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping.
+// local
+[[nodiscard]] int64_t xar_strip_ws_bwd(std::string s, int64_t lo, int64_t end) {
+  if ((end > lo) &&
+    al_truthy([&]() -> AlVal {
+      const auto c = al_at(s, al_fx_sub(end, int64_t{1}));
+      return ((c == int64_t{32}) || (c == int64_t{9}) || (c == int64_t{10}) || (c == int64_t{13}));
+    }())) {
+    return xar_strip_ws_bwd(s, lo, al_fx_sub(end, int64_t{1}));
+  } else {
+    return end;
+  }
+}
+
+/// Single-pass O(N) scanner stripping every closed `/* ... */` span while matching iterative prefix trimming.
+// local
+[[nodiscard]] std::string xar_strip_blk_cmts_loop(std::string s, int64_t pos, int64_t n, bool have_text, auto acc) {
+  const auto i = al_string_find(s, "/*", pos);
   if (i < int64_t{0}) {
-    return s;
+    if (al_is_null(acc) && (pos == int64_t{0})) {
+      return s;
+    } else {
+      return al_bytes_concat(al_reverse(al_if((pos < n), [&]() { return al_cons(al_sub(s, pos, n), acc); }, [&]() { return acc; })));
+    }
   } else {
     const auto e = al_string_find(s, "*/", al_fx_add(i, int64_t{2}));
     if (e < int64_t{0}) {
-      return s;
+      if (al_is_null(acc) && (pos == int64_t{0})) {
+        return s;
+      } else {
+        return al_bytes_concat(al_reverse(al_if((pos < n), [&]() { return al_cons(al_sub(s, pos, n), acc); }, [&]() { return acc; })));
+      }
     } else {
-      return xar_strip_blk_cmts(al_cat(xar_trim(al_sub(s, int64_t{0}, i)), al_sub(s, al_fx_add(e, int64_t{2}), al_len(s))));
+      const auto lo = al_if(have_text, [&]() { return pos; }, [&]() { return xar_strip_ws_fwd(s, pos, i); });
+      const auto hi = xar_strip_ws_bwd(s, lo, i);
+      const auto acc1 = al_if((lo < hi), [&]() { return al_cons(al_sub(s, lo, hi), acc); }, [&]() { return acc; });
+      return xar_strip_blk_cmts_loop(s, al_fx_add(e, int64_t{2}), n, (have_text || (lo < hi)), acc1);
     }
   }
+}
+
+/// Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
+/// an enclosing union comment (block comments nest in neither Go nor C++).
+[[nodiscard]] AlVal xar_strip_blk_cmts(auto s) {
+  return xar_strip_blk_cmts_loop(
+    al_narrow<std::string>(s),
+    int64_t{0},
+    al_len(s),
+    false,
+    nullptr
+  );
 }
 
 /// Strip embedded block comments from every rendered union alternative in order.
@@ -4070,28 +4121,42 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`).
+/// Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key.
 [[nodiscard]] std::string xar_resolve_trait_key_raw(std::string traw, auto curmod, auto aliases, auto unqual, auto stbl) {
-  const auto n = al_len(traw);
-  const auto sl = xar_last_slash_loop(traw, int64_t{0}, n, int64_t{-1});
-  if ((sl > int64_t{0}) && (al_fx_add(sl, int64_t{1}) < n)) {
-    const auto pfx = al_string_downcase(al_sub(traw, int64_t{0}, sl));
-    const auto mem = al_string_downcase(al_sub(traw, al_fx_add(sl, int64_t{1}), n));
-    const auto tm = al_if(al_is_null(aliases), [&]() { return pfx; }, [&]() { return al_map_get_or(aliases, pfx, pfx); });
-    return al_cat(tm, "/", mem);
+  const auto low = al_string_downcase(traw);
+  const auto uq_m = al_if(al_is_null(unqual), [&]() { return nullptr; }, [&]() { return al_get(unqual, low); });
+  if ((!al_is_null(curmod)) &&
+    (!al_is_null(stbl)) &&
+    al_has(stbl, al_cat("__trait_", curmod, "/", low))) {
+    return al_cat(curmod, "/", low);
+  } else if ((!al_is_null(uq_m)) &&
+    (!al_is_null(stbl)) &&
+    al_has(stbl, al_cat("__trait_", uq_m, "/", low))) {
+    return al_cat(uq_m, "/", low);
+  } else if ((!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_", low))) {
+    return low;
   } else {
-    const auto low = al_string_downcase(traw);
-    const auto uq_m = al_if(al_is_null(unqual), [&]() { return nullptr; }, [&]() { return al_get(unqual, low); });
-    if ((!al_is_null(curmod)) &&
+    const auto n = al_len(traw);
+    const auto fsl = al_bytes_find_byte(traw, int64_t{0}, int64_t{47});
+    const auto sl = xar_last_slash_loop(traw, int64_t{0}, n, int64_t{-1});
+    if ((fsl > int64_t{0}) &&
+      (al_fx_add(fsl, int64_t{1}) < n) &&
       (!al_is_null(stbl)) &&
-      al_has(stbl, al_cat("__trait_", curmod, "/", low))) {
-      return al_cat(curmod, "/", low);
-    } else if ((!al_is_null(uq_m)) &&
-      (!al_is_null(stbl)) &&
-      al_has(stbl, al_cat("__trait_", uq_m, "/", low))) {
-      return al_cat(uq_m, "/", low);
-    } else if ((!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_", low))) {
-      return low;
+      al_truthy([&]() -> AlVal {
+        const auto pfx0 = al_string_downcase(al_sub(traw, int64_t{0}, fsl));
+        const auto mem0 = al_string_downcase(al_sub(traw, al_fx_add(fsl, int64_t{1}), n));
+        const auto tm0 = al_if(al_is_null(aliases), [&]() { return pfx0; }, [&]() { return al_map_get_or(aliases, pfx0, pfx0); });
+        return al_has(stbl, al_cat("__trait_", tm0, "/", mem0));
+      }())) {
+      const auto pfx0 = al_string_downcase(al_sub(traw, int64_t{0}, fsl));
+      const auto mem0 = al_string_downcase(al_sub(traw, al_fx_add(fsl, int64_t{1}), n));
+      const auto tm0 = al_if(al_is_null(aliases), [&]() { return pfx0; }, [&]() { return al_map_get_or(aliases, pfx0, pfx0); });
+      return al_cat(tm0, "/", mem0);
+    } else if ((sl > int64_t{0}) && (al_fx_add(sl, int64_t{1}) < n)) {
+      const auto pfx = al_string_downcase(al_sub(traw, int64_t{0}, sl));
+      const auto mem = al_string_downcase(al_sub(traw, al_fx_add(sl, int64_t{1}), n));
+      const auto tm = al_if(al_is_null(aliases), [&]() { return pfx; }, [&]() { return al_map_get_or(aliases, pfx, pfx); });
+      return al_cat(tm, "/", mem);
     } else if ((!al_is_null(uq_m)) && (!al_is_null(stbl)) && al_truthy(xar_inline_mod_p(uq_m, stbl))) {
       return al_cat(uq_m, "/", low);
     } else {
@@ -4120,25 +4185,39 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   if (al_is_null(mod_ctx)) {
     return xar_resolve_trait_key_raw(traw, nullptr, nullptr, nullptr, stbl);
   } else {
-    const auto n = al_len(traw);
-    const auto sl = xar_last_slash_loop(traw, int64_t{0}, n, int64_t{-1});
-    if ((sl > int64_t{0}) && (al_fx_add(sl, int64_t{1}) < n)) {
-      const auto pfx = al_string_downcase(al_sub(traw, int64_t{0}, sl));
-      const auto mem = al_string_downcase(al_sub(traw, al_fx_add(sl, int64_t{1}), n));
-      const auto tm = al_map_get_or(mod_ctx, al_cat("__al_", pfx), pfx);
-      return al_cat(tm, "/", mem);
+    const auto low = al_string_downcase(traw);
+    const auto cm = al_get(mod_ctx, "__curmod");
+    const auto uq_m = al_get(mod_ctx, al_cat("__uq_", low));
+    if ((!al_is_null(cm)) && (!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_", cm, "/", low))) {
+      return al_cat(cm, "/", low);
+    } else if ((!al_is_null(uq_m)) &&
+      (!al_is_null(stbl)) &&
+      al_has(stbl, al_cat("__trait_", uq_m, "/", low))) {
+      return al_cat(uq_m, "/", low);
+    } else if ((!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_", low))) {
+      return low;
     } else {
-      const auto low = al_string_downcase(traw);
-      const auto cm = al_get(mod_ctx, "__curmod");
-      const auto uq_m = al_get(mod_ctx, al_cat("__uq_", low));
-      if ((!al_is_null(cm)) && (!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_", cm, "/", low))) {
-        return al_cat(cm, "/", low);
-      } else if ((!al_is_null(uq_m)) &&
+      const auto n = al_len(traw);
+      const auto fsl = al_bytes_find_byte(traw, int64_t{0}, int64_t{47});
+      const auto sl = xar_last_slash_loop(traw, int64_t{0}, n, int64_t{-1});
+      if ((fsl > int64_t{0}) &&
+        (al_fx_add(fsl, int64_t{1}) < n) &&
         (!al_is_null(stbl)) &&
-        al_has(stbl, al_cat("__trait_", uq_m, "/", low))) {
-        return al_cat(uq_m, "/", low);
-      } else if ((!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_", low))) {
-        return low;
+        al_truthy([&]() -> AlVal {
+          const auto pfx0 = al_string_downcase(al_sub(traw, int64_t{0}, fsl));
+          const auto mem0 = al_string_downcase(al_sub(traw, al_fx_add(fsl, int64_t{1}), n));
+          const auto tm0 = al_map_get_or(mod_ctx, al_cat("__al_", pfx0), pfx0);
+          return al_has(stbl, al_cat("__trait_", tm0, "/", mem0));
+        }())) {
+        const auto pfx0 = al_string_downcase(al_sub(traw, int64_t{0}, fsl));
+        const auto mem0 = al_string_downcase(al_sub(traw, al_fx_add(fsl, int64_t{1}), n));
+        const auto tm0 = al_map_get_or(mod_ctx, al_cat("__al_", pfx0), pfx0);
+        return al_cat(tm0, "/", mem0);
+      } else if ((sl > int64_t{0}) && (al_fx_add(sl, int64_t{1}) < n)) {
+        const auto pfx = al_string_downcase(al_sub(traw, int64_t{0}, sl));
+        const auto mem = al_string_downcase(al_sub(traw, al_fx_add(sl, int64_t{1}), n));
+        const auto tm = al_map_get_or(mod_ctx, al_cat("__al_", pfx), pfx);
+        return al_cat(tm, "/", mem);
       } else if ((!al_is_null(uq_m)) && (!al_is_null(stbl)) && al_truthy(xar_inline_mod_p(uq_m, stbl))) {
         return al_cat(uq_m, "/", low);
       } else {
@@ -4148,32 +4227,48 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`.
+/// Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_method_trait_in(std::string raw, auto env, auto stbl) {
   if (al_is_null(stbl)) {
     return std::make_tuple(nullptr, al_string_downcase(raw));
   } else {
-    const auto n = al_len(raw);
-    const auto sl = al_if((al_equal(raw, "/") || al_equal(raw, "fx/") || al_equal(raw, "f64/")), [&]() { return int64_t{-1}; }, [&]() { return xar_last_slash_loop(raw, int64_t{0}, n, int64_t{-1}); });
-    if ((sl > int64_t{0}) && (al_fx_add(sl, int64_t{1}) < n)) {
-      const auto pfx = al_string_downcase(al_sub(raw, int64_t{0}, sl));
-      const auto mem = al_string_downcase(al_sub(raw, al_fx_add(sl, int64_t{1}), n));
-      const auto al = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_aliases(env); });
-      const auto tm = al_if(al_is_null(al), [&]() { return pfx; }, [&]() { return al_map_get_or(al, pfx, pfx); });
-      return std::make_tuple(al_get(stbl, al_cat("__trait_of_", tm, "/", mem)), mem);
+    const auto low = al_string_downcase(raw);
+    const auto cm = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_curmod(env); });
+    const auto uq = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_unqual(env); });
+    const auto tm_uq = al_if(al_is_null(uq), [&]() { return nullptr; }, [&]() { return al_get(uq, low); });
+    const auto hit_cm = al_if(al_is_null(cm), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_of_", cm, "/", low)); });
+    const auto hit_uq = al_if(al_is_null(tm_uq), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_of_", tm_uq, "/", low)); });
+    const auto hit_top = al_get(stbl, al_cat("__trait_of_", low));
+    if (!al_is_null(hit_cm)) {
+      return std::make_tuple(hit_cm, low);
+    } else if (!al_is_null(hit_uq)) {
+      return std::make_tuple(hit_uq, low);
+    } else if (!al_is_null(hit_top)) {
+      return std::make_tuple(hit_top, low);
     } else {
-      const auto low = al_string_downcase(raw);
-      const auto cm = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_curmod(env); });
-      const auto uq = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_unqual(env); });
-      const auto tm = al_if(al_is_null(uq), [&]() { return nullptr; }, [&]() { return al_get(uq, low); });
-      const auto hit_cm = al_if(al_is_null(cm), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_of_", cm, "/", low)); });
-      const auto hit_uq = al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_of_", tm, "/", low)); });
-      if (!al_is_null(hit_cm)) {
-        return std::make_tuple(hit_cm, low);
-      } else if (!al_is_null(hit_uq)) {
-        return std::make_tuple(hit_uq, low);
+      const auto n = al_len(raw);
+      const auto fsl = ((al_equal(raw, "/") || al_equal(raw, "fx/") || al_equal(raw, "f64/")) ? int64_t{-1} : al_bytes_find_byte(raw, int64_t{0}, int64_t{47}));
+      const auto sl = al_if((al_equal(raw, "/") || al_equal(raw, "fx/") || al_equal(raw, "f64/")), [&]() { return int64_t{-1}; }, [&]() { return xar_last_slash_loop(raw, int64_t{0}, n, int64_t{-1}); });
+      const auto al = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_aliases(env); });
+      if ((fsl > int64_t{0}) &&
+        (al_fx_add(fsl, int64_t{1}) < n) &&
+        al_truthy([&]() -> AlVal {
+          const auto pfx0 = al_string_downcase(al_sub(raw, int64_t{0}, fsl));
+          const auto mem0 = al_string_downcase(al_sub(raw, al_fx_add(fsl, int64_t{1}), n));
+          const auto tm0 = al_if(al_is_null(al), [&]() { return pfx0; }, [&]() { return al_map_get_or(al, pfx0, pfx0); });
+          return (!(al_is_null(al_get(stbl, al_cat("__trait_of_", tm0, "/", mem0)))));
+        }())) {
+        const auto pfx0 = al_string_downcase(al_sub(raw, int64_t{0}, fsl));
+        const auto mem0 = al_string_downcase(al_sub(raw, al_fx_add(fsl, int64_t{1}), n));
+        const auto tm0 = al_if(al_is_null(al), [&]() { return pfx0; }, [&]() { return al_map_get_or(al, pfx0, pfx0); });
+        return std::make_tuple(al_get(stbl, al_cat("__trait_of_", tm0, "/", mem0)), mem0);
+      } else if ((sl > int64_t{0}) && (al_fx_add(sl, int64_t{1}) < n)) {
+        const auto pfx = al_string_downcase(al_sub(raw, int64_t{0}, sl));
+        const auto mem = al_string_downcase(al_sub(raw, al_fx_add(sl, int64_t{1}), n));
+        const auto tm = al_if(al_is_null(al), [&]() { return pfx; }, [&]() { return al_map_get_or(al, pfx, pfx); });
+        return std::make_tuple(al_get(stbl, al_cat("__trait_of_", tm, "/", mem)), mem);
       } else {
-        return std::make_tuple(al_get(stbl, al_cat("__trait_of_", low)), low);
+        return std::make_tuple(nullptr, low);
       }
     }
   }
@@ -4199,7 +4294,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   const auto [traw, _tv] = xar_trait_hdr(f);
   const auto tlow = al_string_downcase(traw);
   const auto tkey = al_if(al_is_null(mod_pfx), [&]() { return tlow; }, [&]() { return al_cat(mod_pfx, "/", tlow); });
-  const auto s0 = al_put(al_put(al_put(al_put(xar_mod_put_def(stbl, mod_pfx, tlow), al_cat("__trait_", tkey), f), al_cat("__trait_pascal_", tkey), xar_pascal_base_for(traw, cases)), "__has_traits", true), "__has_trait_decl", true);
+  const auto s0 = al_put(al_put(al_put(al_put(al_put(al_put(xar_mod_put_def(stbl, mod_pfx, tlow), al_cat("__trait_", tkey), f), al_cat("__trait_pascal_", tkey), xar_pascal_base_for(traw, cases)), al_cat("__trait_mod_", tkey), al_if(al_is_null(mod_pfx), [&]() { return ""; }, [&]() { return mod_pfx; })), al_cat("__trait_base_", tkey), tlow), "__has_traits", true), "__has_trait_decl", true);
   const auto syn = xar_trait_synth_names(f);
   const auto s1 = al_if(al_is_null(syn), [&]() { return s0; }, [&]() { return al_put(s0, "__synth_defs", xar_rev_set_add(syn, al_map_get_or(s0, "__synth_defs", AlMap{}))); });
   return xar_prescan_trait_methods(
@@ -4380,11 +4475,34 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
+/// Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`).
+[[nodiscard]] AlVal xar_trait_key_mod(std::string tkey, auto stbl) {
+  if ((!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_mod_", tkey))) {
+    const auto m = al_get(stbl, al_cat("__trait_mod_", tkey));
+    if (al_equal(m, "")) {
+      return nullptr;
+    } else {
+      return m;
+    }
+  } else {
+    return xar_key_mod(tkey);
+  }
+}
+
+/// Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name.
+[[nodiscard]] std::string xar_trait_key_base(std::string tkey, auto stbl) {
+  if ((!al_is_null(stbl)) && al_has(stbl, al_cat("__trait_base_", tkey))) {
+    return al_narrow<std::string>(al_get(stbl, al_cat("__trait_base_", tkey)));
+  } else {
+    return xar_key_base(tkey);
+  }
+}
+
 /// True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
 /// that module must not define `mlow` as an ordinary function, and no earlier trait in that module
 /// may declare the same method.
 [[nodiscard]] bool xar_trait_owns_method_p(std::string tkey, std::string mlow, auto stbl) {
-  const auto tmod = xar_key_mod(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
   const auto mkey = al_if(al_is_null(tmod), [&]() { return mlow; }, [&]() { return al_cat(tmod, "/", mlow); });
   return ((!(al_has(stbl, al_cat("__def_name_", mkey)))) &&
     al_truthy([&]() -> AlVal {
@@ -4397,8 +4515,8 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// (`M__Ord`), TS (`Ord` / `m.Ord`), and Rust (`Ord` / `crate::m::Ord` / `crate::Ord`).
 [[nodiscard]] std::string xar_trait_pascal_in(std::string traw, auto env, auto stbl, auto kw, std::string lang) {
   const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
-  const auto tmod = xar_key_mod(tkey);
-  const auto tbase = xar_key_base(tkey);
+  const auto tmod = xar_trait_key_mod(tkey, stbl);
+  const auto tbase = xar_trait_key_base(tkey, stbl);
   const auto hit = al_if(al_is_null(stbl), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_pascal_", tkey)); });
   const auto pbase = xar_fix_ident_head(
     al_if(al_is_null(hit), [&]() { return xar_pascal_loop(tbase, int64_t{0}, al_len(tbase), true, nullptr); }, [&]() { return hit; }),

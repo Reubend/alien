@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1380,18 +1380,62 @@ def xar_dedup_strs_loop(xs, seen, acc):
 def xar_dedup_strs(xs):
     return xar_dedup_strs_loop(xs, {}, None)
 
-# Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
-# an enclosing union comment (block comments nest in neither Go nor C++).
-def xar_strip_blk_cmts(s):
-    i = string_find(s, "/*", 0)
+# Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping.
+# local
+def xar_strip_ws_fwd(s: str, i: int, end: int) -> int:
+    if ((i < end) and
+        al_truthy((
+            lambda c:
+                (
+                    al_bool(al_num_eq(c, 32)) or
+                    (al_bool(al_num_eq(c, 9)) or (al_bool(al_num_eq(c, 10)) or al_bool(al_num_eq(c, 13))))
+                )
+        )(al_at(s, i)))):
+        return xar_strip_ws_fwd(s, al_wrap((i + 1)), end)
+    else:
+        return i
+
+# Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping.
+# local
+def xar_strip_ws_bwd(s: str, lo: int, end: int) -> int:
+    if ((end > lo) and
+        al_truthy((
+            lambda c:
+                (
+                    al_bool(al_num_eq(c, 32)) or
+                    (al_bool(al_num_eq(c, 9)) or (al_bool(al_num_eq(c, 10)) or al_bool(al_num_eq(c, 13))))
+                )
+        )(al_at(s, al_wrap((end - 1)))))):
+        return xar_strip_ws_bwd(s, lo, al_wrap((end - 1)))
+    else:
+        return end
+
+# Single-pass O(N) scanner stripping every closed `/* ... */` span while matching iterative prefix trimming.
+# local
+def xar_strip_blk_cmts_loop(s: str, pos: int, n: int, have_text: bool, acc) -> str:
+    i = string_find(s, "/*", pos)
     if (i < 0):
-        return s
+        if ((acc is None) and al_num_eq(pos, 0)):
+            return s
+        else:
+            return bytes_concat(reverse((cons(al_sub(s, pos, n), acc) if (pos < n) else acc)))
     else:
         e = string_find(s, "*/", al_wrap((i + 2)))
         if (e < 0):
-            return s
+            if ((acc is None) and al_num_eq(pos, 0)):
+                return s
+            else:
+                return bytes_concat(reverse((cons(al_sub(s, pos, n), acc) if (pos < n) else acc)))
         else:
-            return xar_strip_blk_cmts((xar_trim(al_sub(s, 0, i)) + al_sub(s, al_wrap((e + 2)), al_len(s))))
+            lo = (pos if al_truthy(have_text) else xar_strip_ws_fwd(s, pos, i))
+            hi = xar_strip_ws_bwd(s, lo, i)
+            acc1 = (cons(al_sub(s, lo, hi), acc) if (lo < hi) else acc)
+            return xar_strip_blk_cmts_loop(s, al_wrap((e + 2)), n, (have_text if al_truthy(have_text) else al_bool((lo < hi))), acc1)
+
+# Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
+# an enclosing union comment (block comments nest in neither Go nor C++).
+def xar_strip_blk_cmts(s):
+    return xar_strip_blk_cmts_loop(s, 0, al_len(s), None, None)
 
 # Strip embedded block comments from every rendered union alternative in order.
 def xar_strip_blk_cmts_list(xs, acc):
@@ -2662,26 +2706,44 @@ def xar_ctx_unqual(mod_ctx):
     else:
         return xar_ctx_extract_pfx_loop(map_keys(mod_ctx), mod_ctx, "__uq_", 5, {})
 
-# Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`).
+# Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key.
 def xar_resolve_trait_key_raw(traw: str, curmod, aliases, unqual, stbl) -> str:
-    n = al_len(traw)
-    sl = xar_last_slash_loop(traw, 0, n, -1)
-    if ((sl > 0) and (al_wrap((sl + 1)) < n)):
-        pfx = string_downcase(al_sub(traw, 0, sl))
-        mem = string_downcase(al_sub(traw, al_wrap((sl + 1)), n))
-        tm = (pfx if (aliases is None) else al_map_get_or(aliases, pfx, pfx))
-        return (tm + "/" + mem)
+    low = string_downcase(traw)
+    uq_m = (None if (unqual is None) else unqual.get(low))
+    if ((not (curmod is None)) and
+        (not (stbl is None)) and
+        (("__trait_" + curmod + "/" + low) in stbl)):
+        return (curmod + "/" + low)
+    elif ((not (uq_m is None)) and (not (stbl is None)) and (("__trait_" + uq_m + "/" + low) in stbl)):
+        return (uq_m + "/" + low)
+    elif ((not (stbl is None)) and (("__trait_" + low) in stbl)):
+        return low
     else:
-        low = string_downcase(traw)
-        uq_m = (None if (unqual is None) else unqual.get(low))
-        if ((not (curmod is None)) and
+        n = al_len(traw)
+        fsl = bytes_find_byte(traw, 0, 47)
+        sl = xar_last_slash_loop(traw, 0, n, -1)
+        if ((fsl > 0) and
+            (al_wrap((fsl + 1)) < n) and
             (not (stbl is None)) and
-            (("__trait_" + curmod + "/" + low) in stbl)):
-            return (curmod + "/" + low)
-        elif ((not (uq_m is None)) and (not (stbl is None)) and (("__trait_" + uq_m + "/" + low) in stbl)):
-            return (uq_m + "/" + low)
-        elif ((not (stbl is None)) and (("__trait_" + low) in stbl)):
-            return low
+            al_truthy((
+                lambda pfx0:
+                    (
+                        lambda mem0:
+                            (
+                                lambda tm0:
+                                    al_bool((("__trait_" + tm0 + "/" + mem0) in stbl))
+                            )((pfx0 if (aliases is None) else al_map_get_or(aliases, pfx0, pfx0)))
+                    )(string_downcase(al_sub(traw, al_wrap((fsl + 1)), n)))
+            )(string_downcase(al_sub(traw, 0, fsl))))):
+            pfx0 = string_downcase(al_sub(traw, 0, fsl))
+            mem0 = string_downcase(al_sub(traw, al_wrap((fsl + 1)), n))
+            tm0 = (pfx0 if (aliases is None) else al_map_get_or(aliases, pfx0, pfx0))
+            return (tm0 + "/" + mem0)
+        elif ((sl > 0) and (al_wrap((sl + 1)) < n)):
+            pfx = string_downcase(al_sub(traw, 0, sl))
+            mem = string_downcase(al_sub(traw, al_wrap((sl + 1)), n))
+            tm = (pfx if (aliases is None) else al_map_get_or(aliases, pfx, pfx))
+            return (tm + "/" + mem)
         elif ((not (uq_m is None)) and (not (stbl is None)) and al_truthy(xar_inline_mod_p(uq_m, stbl))):
             return (uq_m + "/" + low)
         else:
@@ -2699,58 +2761,100 @@ def xar_resolve_trait_key_ctx(traw: str, mod_ctx, stbl) -> str:
     if (mod_ctx is None):
         return xar_resolve_trait_key_raw(traw, None, None, None, stbl)
     else:
-        n = al_len(traw)
-        sl = xar_last_slash_loop(traw, 0, n, -1)
-        if ((sl > 0) and (al_wrap((sl + 1)) < n)):
-            pfx = string_downcase(al_sub(traw, 0, sl))
-            mem = string_downcase(al_sub(traw, al_wrap((sl + 1)), n))
-            tm = al_map_get_or(mod_ctx, ("__al_" + pfx), pfx)
-            return (tm + "/" + mem)
+        low = string_downcase(traw)
+        cm = mod_ctx.get("__curmod")
+        uq_m = mod_ctx.get(("__uq_" + low))
+        if ((not (cm is None)) and (not (stbl is None)) and (("__trait_" + cm + "/" + low) in stbl)):
+            return (cm + "/" + low)
+        elif ((not (uq_m is None)) and (not (stbl is None)) and (("__trait_" + uq_m + "/" + low) in stbl)):
+            return (uq_m + "/" + low)
+        elif ((not (stbl is None)) and (("__trait_" + low) in stbl)):
+            return low
         else:
-            low = string_downcase(traw)
-            cm = mod_ctx.get("__curmod")
-            uq_m = mod_ctx.get(("__uq_" + low))
-            if ((not (cm is None)) and (not (stbl is None)) and (("__trait_" + cm + "/" + low) in stbl)):
-                return (cm + "/" + low)
-            elif ((not (uq_m is None)) and (not (stbl is None)) and (("__trait_" + uq_m + "/" + low) in stbl)):
-                return (uq_m + "/" + low)
-            elif ((not (stbl is None)) and (("__trait_" + low) in stbl)):
-                return low
+            n = al_len(traw)
+            fsl = bytes_find_byte(traw, 0, 47)
+            sl = xar_last_slash_loop(traw, 0, n, -1)
+            if ((fsl > 0) and
+                (al_wrap((fsl + 1)) < n) and
+                (not (stbl is None)) and
+                al_truthy((
+                    lambda pfx0:
+                        (
+                            lambda mem0:
+                                (
+                                    lambda tm0:
+                                        al_bool((("__trait_" + tm0 + "/" + mem0) in stbl))
+                                )(al_map_get_or(mod_ctx, ("__al_" + pfx0), pfx0))
+                        )(string_downcase(al_sub(traw, al_wrap((fsl + 1)), n)))
+                )(string_downcase(al_sub(traw, 0, fsl))))):
+                pfx0 = string_downcase(al_sub(traw, 0, fsl))
+                mem0 = string_downcase(al_sub(traw, al_wrap((fsl + 1)), n))
+                tm0 = al_map_get_or(mod_ctx, ("__al_" + pfx0), pfx0)
+                return (tm0 + "/" + mem0)
+            elif ((sl > 0) and (al_wrap((sl + 1)) < n)):
+                pfx = string_downcase(al_sub(traw, 0, sl))
+                mem = string_downcase(al_sub(traw, al_wrap((sl + 1)), n))
+                tm = al_map_get_or(mod_ctx, ("__al_" + pfx), pfx)
+                return (tm + "/" + mem)
             elif ((not (uq_m is None)) and (not (stbl is None)) and al_truthy(xar_inline_mod_p(uq_m, stbl))):
                 return (uq_m + "/" + low)
             else:
                 return low
 
-# Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`.
+# Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`.
 def xar_method_trait_in(raw: str, env, stbl):
     if (stbl is None):
         return (None, string_downcase(raw))
     else:
-        n = al_len(raw)
-        sl = (
-            -1
-            if (al_equal(raw, "/") or al_equal(raw, "fx/") or al_equal(raw, "f64/"))
-            else xar_last_slash_loop(raw, 0, n, -1)
-        )
-        if ((sl > 0) and (al_wrap((sl + 1)) < n)):
-            pfx = string_downcase(al_sub(raw, 0, sl))
-            mem = string_downcase(al_sub(raw, al_wrap((sl + 1)), n))
-            al = (None if (env is None) else xar_env_aliases(env))
-            tm = (pfx if (al is None) else al_map_get_or(al, pfx, pfx))
-            return (stbl.get(("__trait_of_" + tm + "/" + mem)), mem)
+        low = string_downcase(raw)
+        cm = (None if (env is None) else xar_env_curmod(env))
+        uq = (None if (env is None) else xar_env_unqual(env))
+        tm_uq = (None if (uq is None) else uq.get(low))
+        hit_cm = (None if (cm is None) else stbl.get(("__trait_of_" + cm + "/" + low)))
+        hit_uq = (None if (tm_uq is None) else stbl.get(("__trait_of_" + tm_uq + "/" + low)))
+        hit_top = stbl.get(("__trait_of_" + low))
+        if (not (hit_cm is None)):
+            return (hit_cm, low)
+        elif (not (hit_uq is None)):
+            return (hit_uq, low)
+        elif (not (hit_top is None)):
+            return (hit_top, low)
         else:
-            low = string_downcase(raw)
-            cm = (None if (env is None) else xar_env_curmod(env))
-            uq = (None if (env is None) else xar_env_unqual(env))
-            tm = (None if (uq is None) else uq.get(low))
-            hit_cm = (None if (cm is None) else stbl.get(("__trait_of_" + cm + "/" + low)))
-            hit_uq = (None if (tm is None) else stbl.get(("__trait_of_" + tm + "/" + low)))
-            if (not (hit_cm is None)):
-                return (hit_cm, low)
-            elif (not (hit_uq is None)):
-                return (hit_uq, low)
+            n = al_len(raw)
+            fsl = (
+                -1
+                if (al_equal(raw, "/") or al_equal(raw, "fx/") or al_equal(raw, "f64/"))
+                else bytes_find_byte(raw, 0, 47)
+            )
+            sl = (
+                -1
+                if (al_equal(raw, "/") or al_equal(raw, "fx/") or al_equal(raw, "f64/"))
+                else xar_last_slash_loop(raw, 0, n, -1)
+            )
+            al = (None if (env is None) else xar_env_aliases(env))
+            if ((fsl > 0) and
+                (al_wrap((fsl + 1)) < n) and
+                al_truthy((
+                    lambda pfx0:
+                        (
+                            lambda mem0:
+                                (
+                                    lambda tm0:
+                                        al_bool((not (stbl.get(("__trait_of_" + tm0 + "/" + mem0)) is None)))
+                                )((pfx0 if (al is None) else al_map_get_or(al, pfx0, pfx0)))
+                        )(string_downcase(al_sub(raw, al_wrap((fsl + 1)), n)))
+                )(string_downcase(al_sub(raw, 0, fsl))))):
+                pfx0 = string_downcase(al_sub(raw, 0, fsl))
+                mem0 = string_downcase(al_sub(raw, al_wrap((fsl + 1)), n))
+                tm0 = (pfx0 if (al is None) else al_map_get_or(al, pfx0, pfx0))
+                return (stbl.get(("__trait_of_" + tm0 + "/" + mem0)), mem0)
+            elif ((sl > 0) and (al_wrap((sl + 1)) < n)):
+                pfx = string_downcase(al_sub(raw, 0, sl))
+                mem = string_downcase(al_sub(raw, al_wrap((sl + 1)), n))
+                tm = (pfx if (al is None) else al_map_get_or(al, pfx, pfx))
+                return (stbl.get(("__trait_of_" + tm + "/" + mem)), mem)
             else:
-                return (stbl.get(("__trait_of_" + low)), low)
+                return (None, low)
 
 # Record each trait method's owning canonical trait key, module def entry, and lowercased name list.
 def xar_prescan_trait_methods(tkey: str, mod_pfx, ms, stbl, macc):
@@ -2770,7 +2874,7 @@ def xar_prescan_trait(f, stbl, cases, mod_pfx):
     traw, _tv = xar_trait_hdr(f)
     tlow = string_downcase(traw)
     tkey = (tlow if (mod_pfx is None) else (mod_pfx + "/" + tlow))
-    s0 = map_put(map_put(map_put(map_put(xar_mod_put_def(stbl, mod_pfx, tlow), ("__trait_" + tkey), f), ("__trait_pascal_" + tkey), xar_pascal_base_for(traw, cases)), "__has_traits", True), "__has_trait_decl", True)
+    s0 = map_put(map_put(map_put(map_put(map_put(map_put(xar_mod_put_def(stbl, mod_pfx, tlow), ("__trait_" + tkey), f), ("__trait_pascal_" + tkey), xar_pascal_base_for(traw, cases)), ("__trait_mod_" + tkey), ("" if (mod_pfx is None) else mod_pfx)), ("__trait_base_" + tkey), tlow), "__has_traits", True), "__has_trait_decl", True)
     syn = xar_trait_synth_names(f)
     s1 = (
         s0
@@ -2893,11 +2997,29 @@ def xar_method_trait(mkey, stbl):
     else:
         return stbl.get(("__trait_of_" + mkey))
 
+# Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`).
+def xar_trait_key_mod(tkey: str, stbl):
+    if ((not (stbl is None)) and (("__trait_mod_" + tkey) in stbl)):
+        m = stbl.get(("__trait_mod_" + tkey))
+        if al_equal(m, ""):
+            return None
+        else:
+            return m
+    else:
+        return xar_key_mod(tkey)
+
+# Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name.
+def xar_trait_key_base(tkey: str, stbl) -> str:
+    if ((not (stbl is None)) and (("__trait_base_" + tkey) in stbl)):
+        return stbl.get(("__trait_base_" + tkey))
+    else:
+        return xar_key_base(tkey)
+
 # True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
 # that module must not define `mlow` as an ordinary function, and no earlier trait in that module
 # may declare the same method.
 def xar_trait_owns_method_p(tkey: str, mlow: str, stbl) -> bool:
-    tmod = xar_key_mod(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
     mkey = (mlow if (tmod is None) else (tmod + "/" + mlow))
     return (
         (
@@ -2912,8 +3034,8 @@ def xar_trait_owns_method_p(tkey: str, mlow: str, stbl) -> bool:
 # (`M__Ord`), TS (`Ord` / `m.Ord`), and Rust (`Ord` / `crate::m::Ord` / `crate::Ord`).
 def xar_trait_pascal_in(traw: str, env, stbl, kw, lang: str) -> str:
     tkey = xar_resolve_trait_key_env(traw, env, stbl)
-    tmod = xar_key_mod(tkey)
-    tbase = xar_key_base(tkey)
+    tmod = xar_trait_key_mod(tkey, stbl)
+    tbase = xar_trait_key_base(tkey, stbl)
     hit = (None if (stbl is None) else stbl.get(("__trait_pascal_" + tkey)))
     pbase = xar_fix_ident_head(
         (xar_pascal_loop(tbase, 0, al_len(tbase), True, None) if (hit is None) else hit),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 115 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 120 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -70,23 +70,44 @@ def xae_t12s_wrap(tag, inner):
     else:
         return [tag, inner]
 
-# Drops repeated member names from a singleton member list, keeping first occurrences in order.
-def xae_t12s_uniq(ms, acc):
+# Seed a string membership map from a list of lowercase member names for O(N) set queries.
+# local
+def xae_t12s_str_set(xs, m):
+    if (not pairp(xs)):
+        return m
+    else:
+        return xae_t12s_str_set(tail(xs), map_put(m, head(xs), True))
+
+# Map-backed O(N) helper for `xae-t12s-uniq`.
+# local
+def xae_t12s_uniq_seen(ms, seen, acc):
     if (not pairp(ms)):
         return reverse(acc)
-    elif al_truthy(xae_t12_mem_p(head(ms), acc)):
-        return xae_t12s_uniq(tail(ms), acc)
+    elif (head(ms) in seen):
+        return xae_t12s_uniq_seen(tail(ms), seen, acc)
     else:
-        return xae_t12s_uniq(tail(ms), cons(head(ms), acc))
+        return xae_t12s_uniq_seen(tail(ms), map_put(seen, head(ms), True), cons(head(ms), acc))
+
+# Drops repeated member names from a singleton member list, keeping first occurrences in order.
+def xae_t12s_uniq(ms, acc):
+    return xae_t12s_uniq_seen(ms, xae_t12s_str_set(acc, {}), acc)
+
+# Map-backed O(N) subset loop for `xae-t12s-subset-p`.
+# local
+def xae_t12s_subset_map_p(a, bset) -> bool:
+    if (not pairp(a)):
+        return True
+    elif (head(a) in bset):
+        return xae_t12s_subset_map_p(tail(a), bset)
+    else:
+        return None
 
 # True when every member of `a` is also a member of `b`.
 def xae_t12s_subset_p(a, b) -> bool:
     if (not pairp(a)):
         return True
-    elif al_truthy(xae_t12_mem_p(head(a), b)):
-        return xae_t12s_subset_p(tail(a), b)
     else:
-        return None
+        return xae_t12s_subset_map_p(a, xae_t12s_str_set(b, {}))
 
 # Length slot of a declared length-indexed type: an integer literal stays a count, a header parameter becomes its
 # lowercase name (a rigid length inside its own definition, a flexible one at a call site), anything else nil.
@@ -229,12 +250,23 @@ def xae_t12s_resolve_all(xs, smap, tpset, acc):
 def xae_t12s_decl_sty(texpr, smap, tpset):
     return xae_t12s_ety_sty(texpr, smap, tpset)
 
+# Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+# local
+def xae_t12s_fmt_parts(xs, acc):
+    if (not pairp(xs)):
+        return reverse(acc)
+    else:
+        return xae_t12s_fmt_parts(tail(xs), cons(xae_t12s_fmt(head(xs)), acc))
+
 # Space-separated display of a list of type expressions.
 def xae_t12s_fmt_list(xs, acc: str) -> str:
-    if (not pairp(xs)):
+    joined = string_join(xae_t12s_fmt_parts(xs, None), " ")
+    if al_equal(acc, ""):
+        return joined
+    elif al_equal(joined, ""):
         return acc
     else:
-        return xae_t12s_fmt_list(tail(xs), (xae_t12s_fmt(head(xs)) if al_equal(acc, "") else (acc + " " + xae_t12s_fmt(head(xs)))))
+        return (acc + " " + joined)
 
 # True for an effect clause that constrains nothing (`!pure` or `()`), which the compiler's display omits.
 def xae_t12s_pure_eff_p(x) -> bool:
@@ -286,12 +318,20 @@ def xae_t12s_syms_disp(ms) -> str:
     else:
         return ("(or" + xae_t12s_syms_join(ms, "") + ")")
 
+# Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`.
+# local
+def xae_t12s_syms_parts(ms, acc):
+    if (not pairp(ms)):
+        return reverse(acc)
+    else:
+        return xae_t12s_syms_parts(tail(ms), cons(head(ms), cons(" '", acc)))
+
 # Appends ` 'member` for every singleton member.
 def xae_t12s_syms_join(ms, acc: str) -> str:
     if (not pairp(ms)):
         return acc
     else:
-        return xae_t12s_syms_join(tail(ms), (acc + " '" + head(ms)))
+        return (acc + bytes_concat(xae_t12s_syms_parts(ms, None)))
 
 # Compiler-style display of a static type record.
 def xae_t12s_disp(s) -> str:

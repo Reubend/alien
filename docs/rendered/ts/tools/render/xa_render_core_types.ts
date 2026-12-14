@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 218 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1650,22 +1650,73 @@ export function xarDedupStrs(xs: unknown): unknown {
   return xarDedupStrsLoop(xs, new Map(), null);
 }
 
+/** Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping. */
+// local
+function xarStripWsFwd(s: string, i: bigint, end: bigint): bigint {
+  if (((i < end) &&
+    al_truthy((() => {
+      const c = al_at(s, i);
+      return (
+        al_bool((c === 32n)) ||
+        (al_bool((c === 9n)) || (al_bool((c === 10n)) || al_bool((c === 13n))))
+      );
+    })()))) {
+    return xarStripWsFwd(s, al_wrap((i + 1n)), end);
+  } else {
+    return i;
+  }
+}
+
+/** Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping. */
+// local
+function xarStripWsBwd(s: string, lo: bigint, end: bigint): bigint {
+  if (((end > lo) &&
+    al_truthy((() => {
+      const c = al_at(s, al_wrap((end - 1n)));
+      return (
+        al_bool((c === 32n)) ||
+        (al_bool((c === 9n)) || (al_bool((c === 10n)) || al_bool((c === 13n))))
+      );
+    })()))) {
+    return xarStripWsBwd(s, lo, al_wrap((end - 1n)));
+  } else {
+    return end;
+  }
+}
+
+/** Single-pass O(N) scanner stripping every closed `/ * ... * /` span while matching iterative prefix trimming. */
+// local
+function xarStripBlkCmtsLoop(s: string, pos: bigint, n: bigint, haveText: boolean, acc: unknown): string {
+  const i = stringFind(s, "/*", pos);
+  if ((i < 0n)) {
+    if (((acc === null) && (pos === 0n))) {
+      return s;
+    } else {
+      return bytesConcat(reverse(((pos < n) ? cons(al_sub(s, pos, n), acc) : acc)));
+    }
+  } else {
+    const e = stringFind(s, "*/", al_wrap((i + 2n)));
+    if ((e < 0n)) {
+      if (((acc === null) && (pos === 0n))) {
+        return s;
+      } else {
+        return bytesConcat(reverse(((pos < n) ? cons(al_sub(s, pos, n), acc) : acc)));
+      }
+    } else {
+      const lo = (al_truthy(haveText) ? pos : xarStripWsFwd(s, pos, i));
+      const hi = xarStripWsBwd(s, lo, i);
+      const acc1 = ((lo < hi) ? cons(al_sub(s, lo, hi), acc) : acc);
+      return xarStripBlkCmtsLoop(s, al_wrap((e + 2n)), n, (al_truthy(haveText) ? haveText : al_bool((lo < hi))), acc1);
+    }
+  }
+}
+
 /**
  * Remove `/ * ... * /` spans from a rendered type string so a nested union comment never lands inside
  * an enclosing union comment (block comments nest in neither Go nor C++).
  */
 export function xarStripBlkCmts(s: unknown): unknown {
-  const i = stringFind(s, "/*", 0n);
-  if ((i < 0n)) {
-    return s;
-  } else {
-    const e = stringFind(s, "*/", al_wrap((i + 2n)));
-    if ((e < 0n)) {
-      return s;
-    } else {
-      return xarStripBlkCmts((xarTrim(al_sub(s, 0n, i)) + al_sub(s, al_wrap((e + 2n)), al_len(s))));
-    }
-  }
+  return xarStripBlkCmtsLoop(s, 0n, al_len(s), null, null);
 }
 
 /** Strip embedded block comments from every rendered union alternative in order. */
@@ -3127,24 +3178,38 @@ export function xarCtxUnqual(modCtx: unknown): unknown {
   }
 }
 
-/** Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`). */
+/** Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key. */
 export function xarResolveTraitKeyRaw(traw: string, curmod: unknown, aliases: unknown, unqual: unknown, stbl: unknown): string {
-  const n = al_len(traw);
-  const sl = xarLastSlashLoop(traw, 0n, n, -1n);
-  if (((sl > 0n) && (al_wrap((sl + 1n)) < n))) {
-    const pfx = stringDowncase(al_sub(traw, 0n, sl));
-    const mem = stringDowncase(al_sub(traw, al_wrap((sl + 1n)), n));
-    const tm = ((aliases === null) ? pfx : al_map_get_or(aliases, pfx, pfx));
-    return (tm + "/" + mem);
+  const low = stringDowncase(traw);
+  const uqM = ((unqual === null) ? null : (unqual.get(low) ?? null));
+  if (((!(curmod === null)) && (!(stbl === null)) && stbl.has(("__trait_" + curmod + "/" + low)))) {
+    return (curmod + "/" + low);
+  } else if (((!(uqM === null)) && (!(stbl === null)) && stbl.has(("__trait_" + uqM + "/" + low)))) {
+    return (uqM + "/" + low);
+  } else if (((!(stbl === null)) && stbl.has(("__trait_" + low)))) {
+    return low;
   } else {
-    const low = stringDowncase(traw);
-    const uqM = ((unqual === null) ? null : (unqual.get(low) ?? null));
-    if (((!(curmod === null)) && (!(stbl === null)) && stbl.has(("__trait_" + curmod + "/" + low)))) {
-      return (curmod + "/" + low);
-    } else if (((!(uqM === null)) && (!(stbl === null)) && stbl.has(("__trait_" + uqM + "/" + low)))) {
-      return (uqM + "/" + low);
-    } else if (((!(stbl === null)) && stbl.has(("__trait_" + low)))) {
-      return low;
+    const n = al_len(traw);
+    const fsl = bytesFindByte(traw, 0n, 47n);
+    const sl = xarLastSlashLoop(traw, 0n, n, -1n);
+    if (((fsl > 0n) &&
+      (al_wrap((fsl + 1n)) < n) &&
+      (!(stbl === null)) &&
+      al_truthy((() => {
+        const pfx0 = stringDowncase(al_sub(traw, 0n, fsl));
+        const mem0 = stringDowncase(al_sub(traw, al_wrap((fsl + 1n)), n));
+        const tm0 = ((aliases === null) ? pfx0 : al_map_get_or(aliases, pfx0, pfx0));
+        return al_bool(stbl.has(("__trait_" + tm0 + "/" + mem0)));
+      })()))) {
+      const pfx0 = stringDowncase(al_sub(traw, 0n, fsl));
+      const mem0 = stringDowncase(al_sub(traw, al_wrap((fsl + 1n)), n));
+      const tm0 = ((aliases === null) ? pfx0 : al_map_get_or(aliases, pfx0, pfx0));
+      return (tm0 + "/" + mem0);
+    } else if (((sl > 0n) && (al_wrap((sl + 1n)) < n))) {
+      const pfx = stringDowncase(al_sub(traw, 0n, sl));
+      const mem = stringDowncase(al_sub(traw, al_wrap((sl + 1n)), n));
+      const tm = ((aliases === null) ? pfx : al_map_get_or(aliases, pfx, pfx));
+      return (tm + "/" + mem);
     } else if (((!(uqM === null)) && (!(stbl === null)) && al_truthy(xarInlineModP(uqM, stbl)))) {
       return (uqM + "/" + low);
     } else {
@@ -3167,23 +3232,37 @@ export function xarResolveTraitKeyCtx(traw: string, modCtx: unknown, stbl: unkno
   if ((modCtx === null)) {
     return xarResolveTraitKeyRaw(traw, null, null, null, stbl);
   } else {
-    const n = al_len(traw);
-    const sl = xarLastSlashLoop(traw, 0n, n, -1n);
-    if (((sl > 0n) && (al_wrap((sl + 1n)) < n))) {
-      const pfx = stringDowncase(al_sub(traw, 0n, sl));
-      const mem = stringDowncase(al_sub(traw, al_wrap((sl + 1n)), n));
-      const tm = al_map_get_or(modCtx, ("__al_" + pfx), pfx);
-      return (tm + "/" + mem);
+    const low = stringDowncase(traw);
+    const cm = (modCtx.get("__curmod") ?? null);
+    const uqM = (modCtx.get(("__uq_" + low)) ?? null);
+    if (((!(cm === null)) && (!(stbl === null)) && stbl.has(("__trait_" + cm + "/" + low)))) {
+      return (cm + "/" + low);
+    } else if (((!(uqM === null)) && (!(stbl === null)) && stbl.has(("__trait_" + uqM + "/" + low)))) {
+      return (uqM + "/" + low);
+    } else if (((!(stbl === null)) && stbl.has(("__trait_" + low)))) {
+      return low;
     } else {
-      const low = stringDowncase(traw);
-      const cm = (modCtx.get("__curmod") ?? null);
-      const uqM = (modCtx.get(("__uq_" + low)) ?? null);
-      if (((!(cm === null)) && (!(stbl === null)) && stbl.has(("__trait_" + cm + "/" + low)))) {
-        return (cm + "/" + low);
-      } else if (((!(uqM === null)) && (!(stbl === null)) && stbl.has(("__trait_" + uqM + "/" + low)))) {
-        return (uqM + "/" + low);
-      } else if (((!(stbl === null)) && stbl.has(("__trait_" + low)))) {
-        return low;
+      const n = al_len(traw);
+      const fsl = bytesFindByte(traw, 0n, 47n);
+      const sl = xarLastSlashLoop(traw, 0n, n, -1n);
+      if (((fsl > 0n) &&
+        (al_wrap((fsl + 1n)) < n) &&
+        (!(stbl === null)) &&
+        al_truthy((() => {
+          const pfx0 = stringDowncase(al_sub(traw, 0n, fsl));
+          const mem0 = stringDowncase(al_sub(traw, al_wrap((fsl + 1n)), n));
+          const tm0 = al_map_get_or(modCtx, ("__al_" + pfx0), pfx0);
+          return al_bool(stbl.has(("__trait_" + tm0 + "/" + mem0)));
+        })()))) {
+        const pfx0 = stringDowncase(al_sub(traw, 0n, fsl));
+        const mem0 = stringDowncase(al_sub(traw, al_wrap((fsl + 1n)), n));
+        const tm0 = al_map_get_or(modCtx, ("__al_" + pfx0), pfx0);
+        return (tm0 + "/" + mem0);
+      } else if (((sl > 0n) && (al_wrap((sl + 1n)) < n))) {
+        const pfx = stringDowncase(al_sub(traw, 0n, sl));
+        const mem = stringDowncase(al_sub(traw, al_wrap((sl + 1n)), n));
+        const tm = al_map_get_or(modCtx, ("__al_" + pfx), pfx);
+        return (tm + "/" + mem);
       } else if (((!(uqM === null)) && (!(stbl === null)) && al_truthy(xarInlineModP(uqM, stbl)))) {
         return (uqM + "/" + low);
       } else {
@@ -3193,36 +3272,56 @@ export function xarResolveTraitKeyCtx(traw: string, modCtx: unknown, stbl: unkno
   }
 }
 
-/** Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`. */
+/** Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`. */
 export function xarMethodTraitIn(raw: string, env: unknown, stbl: unknown): unknown {
   if ((stbl === null)) {
     return [null, stringDowncase(raw)];
   } else {
-    const n = al_len(raw);
-    const sl = (
-      (al_equal(raw, "/") || al_equal(raw, "fx/") || al_equal(raw, "f64/"))
-        ? -1n
-        : xarLastSlashLoop(raw, 0n, n, -1n)
-    );
-    if (((sl > 0n) && (al_wrap((sl + 1n)) < n))) {
-      const pfx = stringDowncase(al_sub(raw, 0n, sl));
-      const mem = stringDowncase(al_sub(raw, al_wrap((sl + 1n)), n));
-      const al = ((env === null) ? null : xarEnvAliases(env));
-      const tm = ((al === null) ? pfx : al_map_get_or(al, pfx, pfx));
-      return [(stbl.get(("__trait_of_" + tm + "/" + mem)) ?? null), mem];
+    const low = stringDowncase(raw);
+    const cm = ((env === null) ? null : xarEnvCurmod(env));
+    const uq = ((env === null) ? null : xarEnvUnqual(env));
+    const tmUq = ((uq === null) ? null : (uq.get(low) ?? null));
+    const hitCm = ((cm === null) ? null : (stbl.get(("__trait_of_" + cm + "/" + low)) ?? null));
+    const hitUq = ((tmUq === null) ? null : (stbl.get(("__trait_of_" + tmUq + "/" + low)) ?? null));
+    const hitTop = (stbl.get(("__trait_of_" + low)) ?? null);
+    if ((!(hitCm === null))) {
+      return [hitCm, low];
+    } else if ((!(hitUq === null))) {
+      return [hitUq, low];
+    } else if ((!(hitTop === null))) {
+      return [hitTop, low];
     } else {
-      const low = stringDowncase(raw);
-      const cm = ((env === null) ? null : xarEnvCurmod(env));
-      const uq = ((env === null) ? null : xarEnvUnqual(env));
-      const tm = ((uq === null) ? null : (uq.get(low) ?? null));
-      const hitCm = ((cm === null) ? null : (stbl.get(("__trait_of_" + cm + "/" + low)) ?? null));
-      const hitUq = ((tm === null) ? null : (stbl.get(("__trait_of_" + tm + "/" + low)) ?? null));
-      if ((!(hitCm === null))) {
-        return [hitCm, low];
-      } else if ((!(hitUq === null))) {
-        return [hitUq, low];
+      const n = al_len(raw);
+      const fsl = (
+        (al_equal(raw, "/") || al_equal(raw, "fx/") || al_equal(raw, "f64/"))
+          ? -1n
+          : bytesFindByte(raw, 0n, 47n)
+      );
+      const sl = (
+        (al_equal(raw, "/") || al_equal(raw, "fx/") || al_equal(raw, "f64/"))
+          ? -1n
+          : xarLastSlashLoop(raw, 0n, n, -1n)
+      );
+      const al = ((env === null) ? null : xarEnvAliases(env));
+      if (((fsl > 0n) &&
+        (al_wrap((fsl + 1n)) < n) &&
+        al_truthy((() => {
+          const pfx0 = stringDowncase(al_sub(raw, 0n, fsl));
+          const mem0 = stringDowncase(al_sub(raw, al_wrap((fsl + 1n)), n));
+          const tm0 = ((al === null) ? pfx0 : al_map_get_or(al, pfx0, pfx0));
+          return al_bool((!((stbl.get(("__trait_of_" + tm0 + "/" + mem0)) ?? null) === null)));
+        })()))) {
+        const pfx0 = stringDowncase(al_sub(raw, 0n, fsl));
+        const mem0 = stringDowncase(al_sub(raw, al_wrap((fsl + 1n)), n));
+        const tm0 = ((al === null) ? pfx0 : al_map_get_or(al, pfx0, pfx0));
+        return [(stbl.get(("__trait_of_" + tm0 + "/" + mem0)) ?? null), mem0];
+      } else if (((sl > 0n) && (al_wrap((sl + 1n)) < n))) {
+        const pfx = stringDowncase(al_sub(raw, 0n, sl));
+        const mem = stringDowncase(al_sub(raw, al_wrap((sl + 1n)), n));
+        const tm = ((al === null) ? pfx : al_map_get_or(al, pfx, pfx));
+        return [(stbl.get(("__trait_of_" + tm + "/" + mem)) ?? null), mem];
       } else {
-        return [(stbl.get(("__trait_of_" + low)) ?? null), low];
+        return [null, low];
       }
     }
   }
@@ -3250,7 +3349,7 @@ export function xarPrescanTrait(f: unknown, stbl: unknown, cases: unknown, modPf
   const [traw, _tv] = xarTraitHdr(f);
   const tlow = stringDowncase(traw);
   const tkey = ((modPfx === null) ? tlow : (modPfx + "/" + tlow));
-  const s0 = mapPut(mapPut(mapPut(mapPut(xarModPutDef(stbl, modPfx, tlow), ("__trait_" + tkey), f), ("__trait_pascal_" + tkey), xarPascalBaseFor(traw, cases)), "__has_traits", true), "__has_trait_decl", true);
+  const s0 = mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(xarModPutDef(stbl, modPfx, tlow), ("__trait_" + tkey), f), ("__trait_pascal_" + tkey), xarPascalBaseFor(traw, cases)), ("__trait_mod_" + tkey), ((modPfx === null) ? "" : modPfx)), ("__trait_base_" + tkey), tlow), "__has_traits", true), "__has_trait_decl", true);
   const syn = xarTraitSynthNames(f);
   const s1 = (
     (syn === null)
@@ -3419,13 +3518,36 @@ export function xarMethodTrait(mkey: unknown, stbl: unknown): unknown {
   }
 }
 
+/** Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`). */
+export function xarTraitKeyMod(tkey: string, stbl: unknown): unknown {
+  if (((!(stbl === null)) && stbl.has(("__trait_mod_" + tkey)))) {
+    const m = (stbl.get(("__trait_mod_" + tkey)) ?? null);
+    if (al_equal(m, "")) {
+      return null;
+    } else {
+      return m;
+    }
+  } else {
+    return xarKeyMod(tkey);
+  }
+}
+
+/** Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name. */
+export function xarTraitKeyBase(tkey: string, stbl: unknown): string {
+  if (((!(stbl === null)) && stbl.has(("__trait_base_" + tkey)))) {
+    return (stbl.get(("__trait_base_" + tkey)) ?? null);
+  } else {
+    return xarKeyBase(tkey);
+  }
+}
+
 /**
  * True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
  * that module must not define `mlow` as an ordinary function, and no earlier trait in that module
  * may declare the same method.
  */
 export function xarTraitOwnsMethodP(tkey: string, mlow: string, stbl: unknown): boolean {
-  const tmod = xarKeyMod(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
   const mkey = ((tmod === null) ? mlow : (tmod + "/" + mlow));
   return (
     (!(stbl.has(("__def_name_" + mkey))))
@@ -3443,8 +3565,8 @@ export function xarTraitOwnsMethodP(tkey: string, mlow: string, stbl: unknown): 
  */
 export function xarTraitPascalIn(traw: string, env: unknown, stbl: unknown, kw: unknown, lang: string): string {
   const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
-  const tmod = xarKeyMod(tkey);
-  const tbase = xarKeyBase(tkey);
+  const tmod = xarTraitKeyMod(tkey, stbl);
+  const tbase = xarTraitKeyBase(tkey, stbl);
   const hit = ((stbl === null) ? null : (stbl.get(("__trait_pascal_" + tkey)) ?? null));
   const pbase = xarFixIdentHead(((hit === null) ? xarPascalLoop(tbase, 0n, al_len(tbase), true, null) : hit), kw);
   const cm = ((env === null) ? null : xarEnvCurmod(env));

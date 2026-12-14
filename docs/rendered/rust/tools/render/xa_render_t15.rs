@@ -3191,7 +3191,7 @@ pub fn xar_t15_erl_render_trait(f: Val, env: Val, stbl: Val, doc: Val, annotate:
     let kw = xar_erl_env_kw(env);
     let cm = xar_erl_env_curmod(env);
     let tkey = xar_resolve_trait_key_raw(traw, cm, xar_erl_env_aliases(env), xar_erl_env_unqual(env), stbl);
-    let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_key_base(tkey));
+    let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
     let tname = if ((!cm.is_none()) && (!(al_truthy(&(xar_erl_is_single_mod_p(cm, stbl)))))) {
         concat(xar_erl_mod_atom(cm, kw), "__", tbase)
     } else {
@@ -3276,8 +3276,8 @@ pub fn xar_t15_erl_render_impl(f: Val, env: Val, stbl: Val, doc: Val, annotate: 
         xar_erl_env_unqual(env),
         stbl
     );
-    let tmod = xar_key_mod(tkey);
-    let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_key_base(tkey));
+    let tmod = xar_trait_key_mod(tkey, stbl);
+    let tbase = al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl));
     let tname = if ((!tmod.is_none()) && (!(al_truthy(&(xar_erl_is_single_mod_p(tmod, stbl)))))) {
         concat(xar_erl_mod_atom(tmod, kw), "__", tbase)
     } else {
@@ -3599,10 +3599,13 @@ fn xar_t15_cpp_impl_parts(f: Val, env: Val, stbl: Val) -> Val {
     let trait_ = xar_t15_impl_trait(f);
     let patterns = xar_t15_impl_types(f);
     let tkey = xar_resolve_trait_key_env(trait_.to_string(), env, stbl);
-    let tmod = xar_key_mod(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
     let ns_wrap = (if (cm.is_none() && (!tmod.is_none())) { xar_cpp_fmt_mod_path(tmod, kw) } else { None });
     let tname = if (!ns_wrap.is_none()) {
-        xar_pascal_ident(al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_key_base(tkey)), kw)
+        xar_pascal_ident(
+            al_map_get_or(stbl, concat("__trait_pascal_", tkey), xar_trait_key_base(tkey, stbl)),
+            kw
+        )
     } else {
         xar_cpp_trait_name_in(trait_.to_string(), env, stbl, kw)
     };
@@ -4964,8 +4967,8 @@ fn xar_t15_pjtr_pat_label(ty: Val) -> String {
 /// module scoping and PascalCase trait spelling across Python, JS, and TypeScript.
 pub fn xar_t15_pjtr_witness_name(traw: String, patterns: Val, env: Val, stbl: Val, kw: Val, lang: String) -> String {
     let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-    let tmod = xar_key_mod(tkey);
-    let tbase = xar_key_base(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
+    let tbase = xar_trait_key_base(tkey, stbl);
     let tname = xar_trait_pascal_in(traw, env, stbl, kw, lang);
     let stem = if ((lang == "ts") && (!tmod.is_none()) && (!(xar_env_curmod(env) == tmod))) {
         {

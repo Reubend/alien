@@ -5917,6 +5917,7 @@ function xaoStDeepAndWideAst(laws) {
   const sWide = ("(def f () -> i64 (+ " + stringJoin(xaoStRepList("1", 100000n, null), " ") + "))\n");
   const sMatch = ("(def f ((x i64)) -> i64 " + xaoStNestSrc("(match x (_ ", "x", "))", 20000n, null) + ")\n");
   const sLet = ("(def f ((x i64)) -> i64 " + xaoStNestSrc("(let ((y x)) ", "y", ")", 20000n, null) + ")\n");
+  const sWlist = ("(def f ((x i64)) (list " + stringJoin(xaoStRepList("(fx+ x 0)", 600n, null), " ") + "))\n");
   const ok1 = (() => {
     const r = xaoParseProgramRaw(sAdd);
     return (
@@ -6001,7 +6002,60 @@ function xaoStDeepAndWideAst(laws) {
         : null
     );
   })();
-  const ok = (al_truthy(ok1) ? (al_truthy(ok2) ? (al_truthy(ok3) ? ok4 : null) : null) : null);
+  const ok5 = (() => {
+    const r = xaoParseProgramRaw(sWlist);
+    return (
+      al_truthy(head(r))
+        ? (() => {
+          const [of_, sv, _cr] = xaoOptimizeProgramCertWithShadowExTl(
+          tail(r),
+          laws,
+          4n,
+          250n,
+          null,
+          new Map(),
+          new Map(),
+          new Map(),
+          true
+        );
+          return (
+            pairp(of_) &&
+            (
+              al_bool((al_at(sv, 1n) === 1n)) &&
+              (
+                al_bool((al_at(sv, 2n) === 1n)) &&
+                al_bool((!(al_truthy(xaoStrContainsP(formatSexp(head(of_)), "fx+")))))
+              )
+            )
+          );
+        })()
+        : null
+    );
+  })();
+  const ok6 = (() => {
+    const lm = xaoBuildLawMap(laws);
+    return al_bool((xaoVstepMatch(
+      sym("match"),
+      [sym("match"), sym("x"), [0n, sym("a")]],
+      [sym("match"), sym("x"), [0n, [sym("fx+"), sym("a"), 0n]]],
+      sym("fxadd-zero-r"),
+      sym("fwd"),
+      lm,
+      null,
+      new Map(),
+      new Map(),
+      null
+    ) === null));
+  })();
+  const ok = (
+    al_truthy(ok1)
+      ? (
+        al_truthy(ok2)
+          ? (al_truthy(ok3) ? (al_truthy(ok4) ? (al_truthy(ok5) ? ok6 : null) : null) : null)
+          : null
+      )
+      : null
+  );
   print(("  [" + (al_truthy(ok) ? "PASS" : "FAIL") + "] hostile-deep-20k-and-wide-100k-no-stack-overflow"));
   return ok;
 }

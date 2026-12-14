@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 218 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1575,20 +1575,85 @@ pub fn xar_dedup_strs(xs: Val) -> Val {
     xar_dedup_strs_loop(xs, HashMap::new(), None)
 }
 
-/// Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
-/// an enclosing union comment (block comments nest in neither Go nor C++).
-pub fn xar_strip_blk_cmts(s: Val) -> Val {
-    let i = string_find(s, "/*", 0);
+/// Skip ASCII spaces and tabs forward from `i` inside `s[0..end)` for O(N) block-comment stripping.
+// local
+fn xar_strip_ws_fwd(s: String, i: i64, end: i64) -> i64 {
+    if ((i < end) &&
+        al_truthy(&({
+            let c = al_at(s, i);
+            ((c == 32) || ((c == 9) || ((c == 10) || (c == 13))))
+        }))) {
+        xar_strip_ws_fwd(s, al_wrap((i + 1)), end)
+    } else {
+        i
+    }
+}
+
+/// Skip ASCII spaces and tabs backward from `end` inside `s[lo..end)` for O(N) block-comment stripping.
+// local
+fn xar_strip_ws_bwd(s: String, lo: i64, end: i64) -> i64 {
+    if ((end > lo) &&
+        al_truthy(&({
+            let c = al_at(s, al_wrap((end - 1)));
+            ((c == 32) || ((c == 9) || ((c == 10) || (c == 13))))
+        }))) {
+        xar_strip_ws_bwd(s, lo, al_wrap((end - 1)))
+    } else {
+        end
+    }
+}
+
+/// Single-pass O(N) scanner stripping every closed `/* ... */` span while matching iterative prefix trimming.
+// local
+fn xar_strip_blk_cmts_loop(s: String, pos: i64, n: i64, have_text: bool, acc: Val) -> String {
+    let i = string_find(s, "/*", pos);
     if (i < 0) {
-        s
+        if (acc.is_none() && (pos == 0)) {
+            s
+        } else {
+            bytes_concat(
+                reverse(
+                    if (pos < n) {
+                        cons((&s[pos..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+                    } else {
+                        acc
+                    }
+                )
+            )
+        }
     } else {
         let e = string_find(s, "*/", al_wrap((i + 2)));
         if (e < 0) {
-            s
+            if (acc.is_none() && (pos == 0)) {
+                s
+            } else {
+                bytes_concat(
+                    reverse(
+                        if (pos < n) {
+                            cons((&s[pos..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+                        } else {
+                            acc
+                        }
+                    )
+                )
+            }
         } else {
-            xar_strip_blk_cmts(concat(xar_trim((&s[0..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */)), (&s[al_wrap((e + 2))..s.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
+            let lo = (if al_truthy(&(have_text)) { pos } else { xar_strip_ws_fwd(s, pos, i) });
+            let hi = xar_strip_ws_bwd(s, lo, i);
+            let acc1 = if (lo < hi) {
+                cons((&s[lo..hi] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
+            } else {
+                acc
+            };
+            xar_strip_blk_cmts_loop(s, al_wrap((e + 2)), n, (if al_truthy(&(have_text)) { have_text } else { (lo < hi) }), acc1)
         }
     }
+}
+
+/// Remove `/* ... */` spans from a rendered type string so a nested union comment never lands inside
+/// an enclosing union comment (block comments nest in neither Go nor C++).
+pub fn xar_strip_blk_cmts(s: Val) -> Val {
+    xar_strip_blk_cmts_loop(s, 0, s.len(), None, None)
 }
 
 /// Strip embedded block comments from every rendered union alternative in order.
@@ -3047,28 +3112,42 @@ pub fn xar_ctx_unqual(mod_ctx: Val) -> Val {
     }
 }
 
-/// Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`) to its canonical key (`"ord"` or `"m/ord"`).
+/// Resolve a surface trait name (`Ord`, `m/Ord`, `o/Ord`, or a bare slash-containing trait `|S/a|`) to its canonical key.
 pub fn xar_resolve_trait_key_raw(traw: String, curmod: Val, aliases: Val, unqual: Val, stbl: Val) -> String {
-    let n = traw.len();
-    let sl = xar_last_slash_loop(traw, 0, n, -1);
-    if ((sl > 0) && (al_wrap((sl + 1)) < n)) {
-        let pfx = string_downcase((&traw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-        let mem = string_downcase((&traw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-        let tm = (if aliases.is_none() { pfx } else { al_map_get_or(aliases, pfx, pfx) });
-        concat(tm, "/", mem)
+    let low = string_downcase(traw);
+    let uq_m = (if unqual.is_none() { None } else { unqual.get(low) });
+    if ((!curmod.is_none()) &&
+        (!stbl.is_none()) &&
+        stbl.contains_key(concat("__trait_", curmod, "/", low))) {
+        concat(curmod, "/", low)
+    } else if ((!uq_m.is_none()) &&
+        (!stbl.is_none()) &&
+        stbl.contains_key(concat("__trait_", uq_m, "/", low))) {
+        concat(uq_m, "/", low)
+    } else if ((!stbl.is_none()) && stbl.contains_key(concat("__trait_", low))) {
+        low
     } else {
-        let low = string_downcase(traw);
-        let uq_m = (if unqual.is_none() { None } else { unqual.get(low) });
-        if ((!curmod.is_none()) &&
+        let n = traw.len();
+        let fsl = bytes_find_byte(traw, 0, 47);
+        let sl = xar_last_slash_loop(traw, 0, n, -1);
+        if ((fsl > 0) &&
+            (al_wrap((fsl + 1)) < n) &&
             (!stbl.is_none()) &&
-            stbl.contains_key(concat("__trait_", curmod, "/", low))) {
-            concat(curmod, "/", low)
-        } else if ((!uq_m.is_none()) &&
-            (!stbl.is_none()) &&
-            stbl.contains_key(concat("__trait_", uq_m, "/", low))) {
-            concat(uq_m, "/", low)
-        } else if ((!stbl.is_none()) && stbl.contains_key(concat("__trait_", low))) {
-            low
+            al_truthy(&({
+                let pfx0 = string_downcase((&traw[0..fsl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let mem0 = string_downcase((&traw[al_wrap((fsl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let tm0 = (if aliases.is_none() { pfx0 } else { al_map_get_or(aliases, pfx0, pfx0) });
+                stbl.contains_key(concat("__trait_", tm0, "/", mem0))
+            }))) {
+            let pfx0 = string_downcase((&traw[0..fsl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+            let mem0 = string_downcase((&traw[al_wrap((fsl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+            let tm0 = (if aliases.is_none() { pfx0 } else { al_map_get_or(aliases, pfx0, pfx0) });
+            concat(tm0, "/", mem0)
+        } else if ((sl > 0) && (al_wrap((sl + 1)) < n)) {
+            let pfx = string_downcase((&traw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+            let mem = string_downcase((&traw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+            let tm = (if aliases.is_none() { pfx } else { al_map_get_or(aliases, pfx, pfx) });
+            concat(tm, "/", mem)
         } else if ((!uq_m.is_none()) && (!stbl.is_none()) && al_truthy(&(xar_inline_mod_p(uq_m, stbl)))) {
             concat(uq_m, "/", low)
         } else {
@@ -3091,25 +3170,39 @@ pub fn xar_resolve_trait_key_ctx(traw: String, mod_ctx: Val, stbl: Val) -> Strin
     if mod_ctx.is_none() {
         xar_resolve_trait_key_raw(traw, None, None, None, stbl)
     } else {
-        let n = traw.len();
-        let sl = xar_last_slash_loop(traw, 0, n, -1);
-        if ((sl > 0) && (al_wrap((sl + 1)) < n)) {
-            let pfx = string_downcase((&traw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-            let mem = string_downcase((&traw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-            let tm = al_map_get_or(mod_ctx, concat("__al_", pfx), pfx);
-            concat(tm, "/", mem)
+        let low = string_downcase(traw);
+        let cm = mod_ctx.get("__curmod");
+        let uq_m = mod_ctx.get(concat("__uq_", low));
+        if ((!cm.is_none()) && (!stbl.is_none()) && stbl.contains_key(concat("__trait_", cm, "/", low))) {
+            concat(cm, "/", low)
+        } else if ((!uq_m.is_none()) &&
+            (!stbl.is_none()) &&
+            stbl.contains_key(concat("__trait_", uq_m, "/", low))) {
+            concat(uq_m, "/", low)
+        } else if ((!stbl.is_none()) && stbl.contains_key(concat("__trait_", low))) {
+            low
         } else {
-            let low = string_downcase(traw);
-            let cm = mod_ctx.get("__curmod");
-            let uq_m = mod_ctx.get(concat("__uq_", low));
-            if ((!cm.is_none()) && (!stbl.is_none()) && stbl.contains_key(concat("__trait_", cm, "/", low))) {
-                concat(cm, "/", low)
-            } else if ((!uq_m.is_none()) &&
+            let n = traw.len();
+            let fsl = bytes_find_byte(traw, 0, 47);
+            let sl = xar_last_slash_loop(traw, 0, n, -1);
+            if ((fsl > 0) &&
+                (al_wrap((fsl + 1)) < n) &&
                 (!stbl.is_none()) &&
-                stbl.contains_key(concat("__trait_", uq_m, "/", low))) {
-                concat(uq_m, "/", low)
-            } else if ((!stbl.is_none()) && stbl.contains_key(concat("__trait_", low))) {
-                low
+                al_truthy(&({
+                    let pfx0 = string_downcase((&traw[0..fsl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                    let mem0 = string_downcase((&traw[al_wrap((fsl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                    let tm0 = al_map_get_or(mod_ctx, concat("__al_", pfx0), pfx0);
+                    stbl.contains_key(concat("__trait_", tm0, "/", mem0))
+                }))) {
+                let pfx0 = string_downcase((&traw[0..fsl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let mem0 = string_downcase((&traw[al_wrap((fsl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let tm0 = al_map_get_or(mod_ctx, concat("__al_", pfx0), pfx0);
+                concat(tm0, "/", mem0)
+            } else if ((sl > 0) && (al_wrap((sl + 1)) < n)) {
+                let pfx = string_downcase((&traw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let mem = string_downcase((&traw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let tm = al_map_get_or(mod_ctx, concat("__al_", pfx), pfx);
+                concat(tm, "/", mem)
             } else if ((!uq_m.is_none()) && (!stbl.is_none()) && al_truthy(&(xar_inline_mod_p(uq_m, stbl)))) {
                 concat(uq_m, "/", low)
             } else {
@@ -3119,36 +3212,56 @@ pub fn xar_resolve_trait_key_ctx(traw: String, mod_ctx: Val, stbl: Val) -> Strin
     }
 }
 
-/// Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`) in `env` to `(values canonical-trait-key bare-method-low)`.
+/// Resolve a surface method call head (`cmp`, `m/cmp`, `o/cmp`, or a bare slash method) to `(values canonical-trait-key bare-method-low)`.
 pub fn xar_method_trait_in(raw: String, env: Val, stbl: Val) -> Val {
     if stbl.is_none() {
         (None, string_downcase(raw))
     } else {
-        let n = raw.len();
-        let sl = if ((raw == "/") || (raw == "fx/") || (raw == "f64/")) {
-            -1
+        let low = string_downcase(raw);
+        let cm = (if env.is_none() { None } else { xar_env_curmod(env) });
+        let uq = (if env.is_none() { None } else { xar_env_unqual(env) });
+        let tm_uq = (if uq.is_none() { None } else { uq.get(low) });
+        let hit_cm = (if cm.is_none() { None } else { stbl.get(concat("__trait_of_", cm, "/", low)) });
+        let hit_uq = (if tm_uq.is_none() { None } else { stbl.get(concat("__trait_of_", tm_uq, "/", low)) });
+        let hit_top = stbl.get(concat("__trait_of_", low));
+        if (!hit_cm.is_none()) {
+            (hit_cm, low)
+        } else if (!hit_uq.is_none()) {
+            (hit_uq, low)
+        } else if (!hit_top.is_none()) {
+            (hit_top, low)
         } else {
-            xar_last_slash_loop(raw, 0, n, -1)
-        };
-        if ((sl > 0) && (al_wrap((sl + 1)) < n)) {
-            let pfx = string_downcase((&raw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-            let mem = string_downcase((&raw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-            let al = (if env.is_none() { None } else { xar_env_aliases(env) });
-            let tm = (if al.is_none() { pfx } else { al_map_get_or(al, pfx, pfx) });
-            (stbl.get(concat("__trait_of_", tm, "/", mem)), mem)
-        } else {
-            let low = string_downcase(raw);
-            let cm = (if env.is_none() { None } else { xar_env_curmod(env) });
-            let uq = (if env.is_none() { None } else { xar_env_unqual(env) });
-            let tm = (if uq.is_none() { None } else { uq.get(low) });
-            let hit_cm = (if cm.is_none() { None } else { stbl.get(concat("__trait_of_", cm, "/", low)) });
-            let hit_uq = (if tm.is_none() { None } else { stbl.get(concat("__trait_of_", tm, "/", low)) });
-            if (!hit_cm.is_none()) {
-                (hit_cm, low)
-            } else if (!hit_uq.is_none()) {
-                (hit_uq, low)
+            let n = raw.len();
+            let fsl = if ((raw == "/") || (raw == "fx/") || (raw == "f64/")) {
+                -1
             } else {
-                (stbl.get(concat("__trait_of_", low)), low)
+                bytes_find_byte(raw, 0, 47)
+            };
+            let sl = if ((raw == "/") || (raw == "fx/") || (raw == "f64/")) {
+                -1
+            } else {
+                xar_last_slash_loop(raw, 0, n, -1)
+            };
+            let al = (if env.is_none() { None } else { xar_env_aliases(env) });
+            if ((fsl > 0) &&
+                (al_wrap((fsl + 1)) < n) &&
+                al_truthy(&({
+                    let pfx0 = string_downcase((&raw[0..fsl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                    let mem0 = string_downcase((&raw[al_wrap((fsl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                    let tm0 = (if al.is_none() { pfx0 } else { al_map_get_or(al, pfx0, pfx0) });
+                    (!((stbl.get(concat("__trait_of_", tm0, "/", mem0))).is_none()))
+                }))) {
+                let pfx0 = string_downcase((&raw[0..fsl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let mem0 = string_downcase((&raw[al_wrap((fsl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let tm0 = (if al.is_none() { pfx0 } else { al_map_get_or(al, pfx0, pfx0) });
+                (stbl.get(concat("__trait_of_", tm0, "/", mem0)), mem0)
+            } else if ((sl > 0) && (al_wrap((sl + 1)) < n)) {
+                let pfx = string_downcase((&raw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let mem = string_downcase((&raw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                let tm = (if al.is_none() { pfx } else { al_map_get_or(al, pfx, pfx) });
+                (stbl.get(concat("__trait_of_", tm, "/", mem)), mem)
+            } else {
+                (None, low)
             }
         }
     }
@@ -3174,7 +3287,7 @@ pub fn xar_prescan_trait(f: Val, stbl: Val, cases: Val, mod_pfx: Val) -> Val {
     let (traw, _tv) = xar_trait_hdr(f);
     let tlow = string_downcase(traw);
     let tkey = (if mod_pfx.is_none() { tlow } else { concat(mod_pfx, "/", tlow) });
-    let s0 = map_put(map_put(map_put(map_put(xar_mod_put_def(stbl, mod_pfx, tlow), concat("__trait_", tkey), f), concat("__trait_pascal_", tkey), xar_pascal_base_for(traw, cases)), "__has_traits", true), "__has_trait_decl", true);
+    let s0 = map_put(map_put(map_put(map_put(map_put(map_put(xar_mod_put_def(stbl, mod_pfx, tlow), concat("__trait_", tkey), f), concat("__trait_pascal_", tkey), xar_pascal_base_for(traw, cases)), concat("__trait_mod_", tkey), (if mod_pfx.is_none() { "" } else { mod_pfx })), concat("__trait_base_", tkey), tlow), "__has_traits", true), "__has_trait_decl", true);
     let syn = xar_trait_synth_names(f);
     let s1 = if syn.is_none() {
         s0
@@ -3335,11 +3448,34 @@ pub fn xar_method_trait(mkey: Val, stbl: Val) -> Val {
     }
 }
 
+/// Enclosing inline module of canonical trait key `tkey` (nil for top-level traits, even when the trait name contains `/`).
+pub fn xar_trait_key_mod(tkey: String, stbl: Val) -> Val {
+    if ((!stbl.is_none()) && stbl.contains_key(concat("__trait_mod_", tkey))) {
+        let m = stbl.get(concat("__trait_mod_", tkey));
+        if (m == "") {
+            None
+        } else {
+            m
+        }
+    } else {
+        xar_key_mod(tkey)
+    }
+}
+
+/// Unqualified base name of canonical trait key `tkey`, preserving literal `/` inside a declared trait name.
+pub fn xar_trait_key_base(tkey: String, stbl: Val) -> String {
+    if ((!stbl.is_none()) && stbl.contains_key(concat("__trait_base_", tkey))) {
+        stbl.get(concat("__trait_base_", tkey))
+    } else {
+        xar_key_base(tkey)
+    }
+}
+
 /// True when a trait `tkey` may own the monomorphic forwarder of method `mlow` in its declaring module:
 /// that module must not define `mlow` as an ordinary function, and no earlier trait in that module
 /// may declare the same method.
 pub fn xar_trait_owns_method_p(tkey: String, mlow: String, stbl: Val) -> bool {
-    let tmod = xar_key_mod(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
     let mkey = (if tmod.is_none() { mlow } else { concat(tmod, "/", mlow) });
     if (!(stbl.contains_key(concat("__def_name_", mkey)))) {
         {
@@ -3355,8 +3491,8 @@ pub fn xar_trait_owns_method_p(tkey: String, mlow: String, stbl: Val) -> bool {
 /// (`M__Ord`), TS (`Ord` / `m.Ord`), and Rust (`Ord` / `crate::m::Ord` / `crate::Ord`).
 pub fn xar_trait_pascal_in(traw: String, env: Val, stbl: Val, kw: Val, lang: String) -> String {
     let tkey = xar_resolve_trait_key_env(traw, env, stbl);
-    let tmod = xar_key_mod(tkey);
-    let tbase = xar_key_base(tkey);
+    let tmod = xar_trait_key_mod(tkey, stbl);
+    let tbase = xar_trait_key_base(tkey, stbl);
     let hit = (if stbl.is_none() { None } else { stbl.get(concat("__trait_pascal_", tkey)) });
     let pbase = xar_fix_ident_head(
         (if hit.is_none() { xar_pascal_loop(tbase, 0, tbase.len(), true, None) } else { hit }),

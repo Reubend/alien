@@ -4130,11 +4130,14 @@ inline auto al_get_if(const U& x) {
         stbl,
         need_fwd
       );
-    } else if (al_is_null(cm) && al_truthy(xar_impl_form_p(f))) {
+    } else if (al_truthy(xar_impl_form_p(f))) {
       const auto [traw, ty] = xar_impl_hdr(f);
       const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
+      const auto tmod = xar_trait_key_mod(tkey, stbl);
+      const auto hoisted = ((al_is_null(cm) && (!al_is_null(tmod))) ||
+        (al_equal(cm, tmod) && (!(al_is_null(xar_trait_form_of(tkey, stbl))))));
       const auto nf2 = [&]() -> AlVal {
-        if (!al_is_null(xar_key_mod(tkey))) {
+        if (al_truthy(hoisted)) {
           const auto refs = xar_cpp_impl_ty_refs_loop(
             xar_impl_members(f),
             all_tys,

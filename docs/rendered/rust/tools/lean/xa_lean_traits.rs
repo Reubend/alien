@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 160 fns, 0 structs | 12 effectful]
+// [Alien pure view (rust) | 161 fns, 0 structs | 12 effectful]
 // effects: sys-exec=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -1443,11 +1443,11 @@ fn xal_t9c_unify_ty(pty: Val, aty: Val, tvset: HashMap<String, Val>, sol: HashMa
     }
 }
 
-/// Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+/// Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N).
 // local
-fn xal_t9c_inst_suffix(cs: Vec<Val>, sol: HashMap<String, String>, impls: HashMap<String, bool>, acc: String) -> XalRespair {
+fn xal_t9c_inst_suffix_loop(cs: Vec<Val>, sol: HashMap<String, String>, impls: HashMap<String, bool>, acc: Val) -> XalRespair {
     if cs.is_none() {
-        cons(true, acc)
+        cons(true, bytes_concat(reverse(acc)))
     } else {
         let tv = string_downcase(head(head(cs)).to_string());
         let tr_list = tail(head(cs));
@@ -1457,9 +1457,15 @@ fn xal_t9c_inst_suffix(cs: Vec<Val>, sol: HashMap<String, String>, impls: HashMa
         } else if (!(al_truthy(&(xal_t9c_has_all_impls_p(tr_list, ty, impls))))) {
             cons(None, concat("Trait error: missing impl: ", ty, " does not implement trait ", head(tr_list)))
         } else {
-            xal_t9c_inst_suffix(tail(cs), sol, impls, concat(acc, "_", xal_t9c_zenc(ty)))
+            xal_t9c_inst_suffix_loop(tail(cs), sol, impls, cons(xal_t9c_zenc(ty), cons("_", acc)))
         }
     }
+}
+
+/// Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+// local
+fn xal_t9c_inst_suffix(cs: Vec<Val>, sol: HashMap<String, String>, impls: HashMap<String, bool>, acc: String) -> XalRespair {
+    xal_let_ok((sfx(xal_t9c_inst_suffix_loop(cs, sol, impls, None)))(), cons(true, concat(acc, sfx)))
 }
 
 /// Verifies that each callee constraint solved in `'check` mode is satisfied by either the caller's trait bounds

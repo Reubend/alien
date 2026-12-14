@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 219 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 220 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xal_thread_bad_head_p/1, xal_has_thread_loop/1, xal_thread_used_loop/2, xal_thread_fresh/2, xal_thread_apply_step/2, xal_thread_build_letstar/5, xal_thread_expand_list/4, xal_thread_expand_bnds/4, xal_thread_expand_cond/4, xal_thread_expand_case/4, xal_thread_expand_match/4, xal_thread_expand_expr/3, xal_thread_expand_params/4, xal_thread_expand_rest/3, xal_thread_expand_top_loop/4, xal_expand_thread_forms/1, xal_fail_mv4/1, xal_pat_has_or_p/1, xal_pats_have_or_p/1, xal_pat_disj_count/1, xal_pat_disj_count_sum/2, xal_pat_disj_count_prod/2, xal_pat_disjuncts/1, xal_pat_disjuncts_alts/2, xal_pat_combos/1, xal_pat_combos_each/3, xal_cons_each/2, xal_mnorm_pat/1, xal_mnorm_clauses/2, xal_mnorm_match_form/1, xal_mnorm_eval/2, xal_mnorm_cont/2, xal_fail_vec4/1, xal_collect_stk_from_defuns/2, xal_collect_stk_from_laws/2, xal_translate_validate/5, xal_collect_req_names/3, xal_find_req_mention/2, xal_check_untyped_req_calls/3, xal_translate_emit_opts/8, xal_translate_emit/6, xal_roots_prune/2, xal_translate_program_opts/3, xal_translate_program_roots/4, xal_translate_program/2, xal_t9c_precheck_raw/1]).
 
@@ -2653,34 +2653,45 @@ end, Seq);
 xal_t9c_hex(V) ->
     al_sub("0123456789abcdef", V, al_wrap((V + 1))).
 
-%% Z-encodes one lowercased name component exactly as the compiler's `xa-tr-zenc` does: `[a-y0-9]` is kept, `z`
-%% doubles and every other byte becomes `z<hh>`, so components never contain `_` and the names are injective.
+%% Z-encodes one lowercased name component in O(N) time using chunk accumulation and `bytes-concat`.
 % local
-% -spec xal_t9c_zenc_loop(string(), integer(), integer(), string()) -> string().
-xal_t9c_zenc_loop(S, I, N, Acc) ->
+% -spec xal_t9c_zenc_loop(string(), integer(), integer(), integer(), any()) -> string().
+xal_t9c_zenc_loop(S, I, N, Seg, Acc) ->
     case (I >= N) of
-        true -> Acc;
+        true ->
+            case ((Acc =:= nil orelse Acc =:= []) andalso (Seg =:= 0)) of
+                true -> S;
+                false ->
+                    bytes_concat(
+                        lists:reverse(case (Seg < N) of
+                            true -> al_cons(al_sub(S, Seg, N), Acc);
+                            false -> Acc
+                        end)
+                    )
+            end;
         false ->
             C = al_at(S, I),
-            xal_t9c_zenc_loop(
-                S,
-                al_wrap((I + 1)),
-                N,
-                (Acc ++ case (C =:= 122) of
-                    true -> "zz";
-                    false -> case (((C >= 97) andalso (C =< 122)) orelse ((C >= 48) andalso (C =< 57))) of
-                        true -> al_sub(S, I, al_wrap((I + 1)));
-                        false -> ("z" ++ xal_t9c_hex(al_div(C, 16)) ++ xal_t9c_hex(al_mod(C, 16)))
-                    end
-                end)
-            )
+            case ((not (C =:= 122)) andalso
+                (((C >= 97) andalso (C =< 122)) orelse ((C >= 48) andalso (C =< 57)))) of
+                true -> xal_t9c_zenc_loop(S, al_wrap((I + 1)), N, Seg, Acc);
+                false ->
+                    Acc1 = case (I > Seg) of
+                        true -> al_cons(al_sub(S, Seg, I), Acc);
+                        false -> Acc
+                    end,
+                    Esc = case (C =:= 122) of
+                        true -> "zz";
+                        false -> ("z" ++ xal_t9c_hex((C bsr 4)) ++ xal_t9c_hex((C band 15)))
+                    end,
+                    xal_t9c_zenc_loop(S, al_wrap((I + 1)), N, al_wrap((I + 1)), al_cons(Esc, Acc1))
+            end
     end.
 
 %% Z-encoded component of a generated name.
 % local
 % -spec xal_t9c_zenc(string()) -> string().
 xal_t9c_zenc(S) ->
-    xal_t9c_zenc_loop(S, 0, al_len(S), "").
+    xal_t9c_zenc_loop(S, 0, al_len(S), 0, nil).
 
 %% The compiler's impl helper name `__xat_impl_<trait>_<type>_<method>`, so an extracted theorem names the very
 %% function the compiled binary calls.  The trait component carries the qualified `m/ord`, while the method
@@ -3172,14 +3183,20 @@ xal_t9c_tvset(Cs, Acc) ->
             )
     end.
 
+%% Collects z-encoded instance type suffixes in O(N) time.
+% local
+% -spec xal_t9c_inst_parts(list(string()), any()) -> list(string()).
+xal_t9c_inst_parts(Tys, Acc) ->
+    case (Tys =:= nil orelse Tys =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xal_t9c_inst_parts(al_cdr(Tys), [xal_t9c_zenc(al_car(Tys)) | al_cons("_", Acc)])
+    end.
+
 %% Builds the locked instance name `<fname>__xat_<ty1>[_<ty2>...]`.
 % local
 % -spec xal_t9c_inst_name(atom(), list(string()), string()) -> string().
 xal_t9c_inst_name(Fname, Tys, Acc) ->
-    case (Tys =:= nil orelse Tys =:= []) of
-        true -> (al_str(Fname) ++ "__xat" ++ Acc);
-        false -> xal_t9c_inst_name(Fname, al_cdr(Tys), (Acc ++ "_" ++ xal_t9c_zenc(al_car(Tys))))
-    end.
+    bytes_concat([al_str(Fname) | ["__xat" | al_cons(Acc, xal_t9c_inst_parts(Tys, nil))]]).
 
 %% Rewrites a binder's declared type while leaving the bound name alone (supporting inline-refined params too).
 % local
@@ -4681,22 +4698,6 @@ xal_t9c_rw_plain(E, Hn, Env, Ctx) ->
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
-
-al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    Q = A div B,
-    case (A rem B =/= 0) andalso ((A < 0) =/= (B < 0)) of
-        true -> Q - 1;
-        false -> Q
-    end;
-al_div(A, B) when is_float(A), is_float(B) ->
-    A / B.
-
-al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    M = A rem B,
-    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
-        true -> M + B;
-        false -> M
-    end.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).

@@ -4044,6 +4044,7 @@ xao_st_deep_and_wide_ast(Laws) ->
     SWide = ("(def f () -> i64 (+ " ++ string_join(xao_st_rep_list("1", 100000, nil), " ") ++ "))\n"),
     SMatch = ("(def f ((x i64)) -> i64 " ++ xao_st_nest_src("(match x (_ ", "x", "))", 20000, nil) ++ ")\n"),
     SLet = ("(def f ((x i64)) -> i64 " ++ xao_st_nest_src("(let ((y x)) ", "y", ")", 20000, nil) ++ ")\n"),
+    SWlist = ("(def f ((x i64)) (list " ++ string_join(xao_st_rep_list("(fx+ x 0)", 600, nil), " ") ++ "))\n"),
     Ok1 = begin
         R = xao_parse_program_raw(SAdd),
         case al_truthy(al_car(R)) of
@@ -4088,11 +4089,48 @@ xao_st_deep_and_wide_ast(Laws) ->
             false -> nil
         end
     end,
+    Ok5 = begin
+        R_4 = xao_parse_program_raw(SWlist),
+        case al_truthy(al_car(R_4)) of
+            true ->
+                begin
+                    {values, Of_4, Sv, _Cr_4} = xao_optimize_program_cert_with_shadow_ex_tl(al_cdr(R_4), Laws, 4, 250, nil, #{}, #{}, #{}, true),
+                    ((is_list(Of_4) andalso Of_4 =/= []) andalso
+                        (al_at(Sv, 1) =:= 1) andalso
+                        (al_at(Sv, 2) =:= 1) andalso
+                        (not al_truthy(xao_str_contains_p(format_sexp(al_car(Of_4)), "fx+"))))
+                end;
+            false -> nil
+        end
+    end,
+    Ok6 = begin
+        Lm = xao_build_law_map(Laws),
+        al_null(xao_vstep_match(
+    match,
+    [match, x, [0, a]],
+    [match, x, [0, ['fx+', a, 0]]],
+    'fxadd-zero-r',
+    fwd,
+    Lm,
+    nil,
+    #{},
+    #{},
+    nil
+))
+    end,
     Ok = case al_truthy(Ok1) of
         true ->
             case al_truthy(Ok2) of
                 true ->
-                    case al_truthy(Ok3) of true -> Ok4; false -> nil end;
+                    case al_truthy(Ok3) of
+                        true ->
+                            case al_truthy(Ok4) of
+                                true ->
+                                    case al_truthy(Ok5) of true -> Ok6; false -> nil end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
                 false -> nil
             end;
         false -> nil

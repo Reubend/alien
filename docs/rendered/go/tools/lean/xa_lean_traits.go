@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 160 fns, 0 structs | 12 effectful]
+// [Alien pure view (go) | 161 fns, 0 structs | 12 effectful]
 // effects: sys-exec=2
 package alien
 
@@ -1536,11 +1536,11 @@ func xalT9cUnifyTy(pty any, aty any, tvset map[string]any, sol map[string]string
 	}
 }
 
-// Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+// Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N).
 // local
-func xalT9cInstSuffix(cs []any, sol map[string]string, impls map[string]bool, acc string) XalRespair {
+func xalT9cInstSuffixLoop(cs []any, sol map[string]string, impls map[string]bool, acc any) XalRespair {
 	if (cs == nil) {
-		return alCons(true, acc)
+		return alCons(true, bytesConcat(reverse(acc)))
 	} else {
 		tv := stringDowncase(alStr(alHead(alHead(cs))))
 		trList := alTail(alHead(cs))
@@ -1550,9 +1550,15 @@ func xalT9cInstSuffix(cs []any, sol map[string]string, impls map[string]bool, ac
 		} else if (!(alTruthy(xalT9cHasAllImplsP(trList, ty, impls)))) {
 			return alCons(nil, alCat("Trait error: missing impl: ", ty, " does not implement trait ", alHead(trList)))
 		} else {
-			return xalT9cInstSuffix(alTail(cs), sol, impls, alCat(acc, "_", xalT9cZenc(ty)))
+			return xalT9cInstSuffixLoop(alTail(cs), sol, impls, alCons(xalT9cZenc(ty), alCons("_", acc)))
 		}
 	}
+}
+
+// Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+// local
+func xalT9cInstSuffix(cs []any, sol map[string]string, impls map[string]bool, acc string) XalRespair {
+	return xalLetOk((sfx(xalT9cInstSuffixLoop(cs, sol, impls, nil)))(), alCons(true, alCat(acc, sfx)))
 }
 
 // Verifies that each callee constraint solved in `'check` mode is satisfied by either the caller's trait bounds

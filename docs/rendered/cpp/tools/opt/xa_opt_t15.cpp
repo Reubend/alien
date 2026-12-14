@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 81 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 82 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -170,14 +170,6 @@ using AlMap = std::unordered_map<AlVal, AlVal>;
 
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
-template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
-template <typename... Args> struct al_list_elem { using type = void; };
-template <typename T, typename... Rest> struct al_list_elem<T, Rest...> { using type = std::conditional_t<(std::is_same_v<al_list_decay_t<T>, al_list_decay_t<Rest>> && ...), al_list_decay_t<T>, void>; };
-template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed elements build a real vector
-  using E = typename al_list_elem<Args...>::type;
-  if constexpr (std::is_void_v<E>) { ((void)xs, ...); return AlVal{}; }
-  else return std::vector<E>{E(std::forward<Args>(xs))...};
-}
 template <typename T> inline bool al_is_null(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return true; }
@@ -1238,28 +1230,37 @@ inline std::string al_string_downcase(std::string s) {
   return al_string_downcase(al_str(al_head(al_tail(k))));
 }
 
-/// Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
-/// an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
-[[nodiscard]] AlVal xao_t15_litmap_entries(auto m) {
+/// Tail-recursively flatten nested `put`/`map-put` chains onto a literal map base in O(N) time.
+// local
+[[nodiscard]] AlVal xao_t15_litmap_entries_loop(auto m, auto tail) {
   if (!(al_is_pair(m) && al_truthy(xao_proper_list_p(m)))) {
     return al_sym("bad");
   } else if (al_truthy(al_member(al_head(m), sexp(al_sym("make-map"), al_sym("map")))) &&
     al_is_null(al_tail(m))) {
-    return nullptr;
+    return tail;
   } else if (al_eq(al_head(m), al_sym("map"))) {
-    return xao_t15_litmap_pairs(al_tail(m), nullptr);
+    const auto ps = xao_t15_litmap_pairs(al_tail(m), nullptr);
+    if (al_eq(ps, al_sym("bad"))) {
+      return al_sym("bad");
+    } else {
+      return xao_append_fast(ps, tail);
+    }
   } else if (al_truthy(al_member(al_head(m), sexp(al_sym("map-put"), al_sym("put")))) &&
     al_truthy(xao_list_len_eq(m, int64_t{4})) &&
     xao_t15_lit_key_p(al_nth(int64_t{2}, m))) {
-    const auto base = xao_t15_litmap_entries(al_head(al_tail(m)));
-    if (al_eq(base, al_sym("bad"))) {
-      return al_sym("bad");
-    } else {
-      return xao_append_fast(base, al_list(al_cons(al_nth(int64_t{2}, m), al_nth(int64_t{3}, m))));
-    }
+    return xao_t15_litmap_entries_loop(
+      al_head(al_tail(m)),
+      al_cons(al_cons(al_nth(int64_t{2}, m), al_nth(int64_t{3}, m)), tail)
+    );
   } else {
     return al_sym("bad");
   }
+}
+
+/// Flatten a literal map construction into an ordered `((key . value) ...)` list, or `'bad`: `(map 'k v ...)` with
+/// an even argument count, `(make-map)`, `(map)`, and `map-put` / `put` chains over one of those.
+[[nodiscard]] AlVal xao_t15_litmap_entries(auto m) {
+  return xao_t15_litmap_entries_loop(m, nullptr);
 }
 
 /// Pair up the arguments of a `map` literal, every key a literal key.

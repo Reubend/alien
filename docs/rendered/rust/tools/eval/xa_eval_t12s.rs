@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 120 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -52,14 +52,42 @@ pub fn xae_t12s_wrap(tag: Val, inner: Val) -> Val {
     }
 }
 
-/// Drops repeated member names from a singleton member list, keeping first occurrences in order.
-pub fn xae_t12s_uniq(ms: Val, acc: Val) -> Val {
+/// Seed a string membership map from a list of lowercase member names for O(N) set queries.
+// local
+fn xae_t12s_str_set(xs: Val, m: Val) -> Val {
+    if (!pairp(xs)) {
+        m
+    } else {
+        xae_t12s_str_set(tail(xs), map_put(m, head(xs), true))
+    }
+}
+
+/// Map-backed O(N) helper for `xae-t12s-uniq`.
+// local
+fn xae_t12s_uniq_seen(ms: Val, seen: Val, acc: Val) -> Val {
     if (!pairp(ms)) {
         reverse(acc)
-    } else if al_truthy(&(xae_t12_mem_p(head(ms), acc))) {
-        xae_t12s_uniq(tail(ms), acc)
+    } else if seen.contains_key(head(ms)) {
+        xae_t12s_uniq_seen(tail(ms), seen, acc)
     } else {
-        xae_t12s_uniq(tail(ms), cons(head(ms), acc))
+        xae_t12s_uniq_seen(tail(ms), map_put(seen, head(ms), true), cons(head(ms), acc))
+    }
+}
+
+/// Drops repeated member names from a singleton member list, keeping first occurrences in order.
+pub fn xae_t12s_uniq(ms: Val, acc: Val) -> Val {
+    xae_t12s_uniq_seen(ms, xae_t12s_str_set(acc, HashMap::new()), acc)
+}
+
+/// Map-backed O(N) subset loop for `xae-t12s-subset-p`.
+// local
+fn xae_t12s_subset_map_p(a: Val, bset: Val) -> bool {
+    if (!pairp(a)) {
+        true
+    } else if bset.contains_key(head(a)) {
+        xae_t12s_subset_map_p(tail(a), bset)
+    } else {
+        None
     }
 }
 
@@ -67,10 +95,8 @@ pub fn xae_t12s_uniq(ms: Val, acc: Val) -> Val {
 pub fn xae_t12s_subset_p(a: Val, b: Val) -> bool {
     if (!pairp(a)) {
         true
-    } else if al_truthy(&(xae_t12_mem_p(head(a), b))) {
-        xae_t12s_subset_p(tail(a), b)
     } else {
-        None
+        xae_t12s_subset_map_p(a, xae_t12s_str_set(b, HashMap::new()))
     }
 }
 
@@ -239,12 +265,25 @@ pub fn xae_t12s_decl_sty(texpr: Val, smap: Val, tpset: Val) -> Val {
     xae_t12s_ety_sty(texpr, smap, tpset)
 }
 
+/// Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+// local
+fn xae_t12s_fmt_parts(xs: Val, acc: Val) -> Val {
+    if (!pairp(xs)) {
+        reverse(acc)
+    } else {
+        xae_t12s_fmt_parts(tail(xs), cons(xae_t12s_fmt(head(xs)), acc))
+    }
+}
+
 /// Space-separated display of a list of type expressions.
 pub fn xae_t12s_fmt_list(xs: Val, acc: String) -> String {
-    if (!pairp(xs)) {
+    let joined = string_join(xae_t12s_fmt_parts(xs, None), " ");
+    if (acc == "") {
+        joined
+    } else if (joined == "") {
         acc
     } else {
-        xae_t12s_fmt_list(tail(xs), (if (acc == "") { xae_t12s_fmt(head(xs)) } else { concat(acc, " ", xae_t12s_fmt(head(xs))) }))
+        concat(acc, " ", joined)
     }
 }
 
@@ -309,12 +348,22 @@ pub fn xae_t12s_syms_disp(ms: Val) -> String {
     }
 }
 
+/// Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`.
+// local
+fn xae_t12s_syms_parts(ms: Val, acc: Val) -> Val {
+    if (!pairp(ms)) {
+        reverse(acc)
+    } else {
+        xae_t12s_syms_parts(tail(ms), cons(head(ms), cons(" '", acc)))
+    }
+}
+
 /// Appends ` 'member` for every singleton member.
 pub fn xae_t12s_syms_join(ms: Val, acc: String) -> String {
     if (!pairp(ms)) {
         acc
     } else {
-        xae_t12s_syms_join(tail(ms), concat(acc, " '", head(ms)))
+        concat(acc, bytes_concat(xae_t12s_syms_parts(ms, None)))
     }
 }
 

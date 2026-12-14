@@ -164,17 +164,18 @@ fun xalT18bEffFmt(eff: Any?): String {
     }
 }
 
-// Join a list of strings with single spaces.
+// Join a list of strings with single spaces in O(N) time.
 private fun xalT18bJoinSp(xs: Any?, acc: String): String {
+    val joined = stringJoin(xs, " ")
     when {
-        xs == null -> {
+        acc.length == 0L -> {
+            return joined
+        }
+        joined.length == 0L -> {
             return acc
         }
-        acc.length == 0L -> {
-            return xalT18bJoinSp(xs.second, xs.first)
-        }
         else -> {
-            return xalT18bJoinSp(xs.second, acc + " " + xs.first)
+            return acc + " " + joined
         }
     }
 }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 308 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 309 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -29,14 +29,6 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
         return True
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
-def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixing int and float is an error
-    if type(a) is int and type(b) is int: return a // b
-    if type(a) is float and type(b) is float:
-        if b == 0.0:
-            if a == 0.0 or a != a: return float("nan")
-            return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
-        return a / b
-    raise TypeError("Cannot mix integer and float operands")
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
@@ -3439,16 +3431,24 @@ def xal_t15c_hex(v):
 
 # Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`).
 def xal_t15c_zenc(s):
-    return xal_t15c_zenc_loop(s, 0, al_len(s), "")
+    return xal_t15c_zenc_loop(s, 0, al_len(s), 0, None)
 
-# Loop of xal-t15c-zenc.
+# Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`.
 # local
-def xal_t15c_zenc_loop(s, i, n, acc):
+def xal_t15c_zenc_loop(s, i, n, seg, acc):
     if (i >= n):
-        return acc
+        if ((acc is None) and al_num_eq(seg, 0)):
+            return s
+        else:
+            return bytes_concat(reverse((cons(al_sub(s, seg, n), acc) if (seg < n) else acc)))
     else:
         c = al_at(s, i)
-        return xal_t15c_zenc_loop(s, al_wrap((i + 1)), n, (acc + ("zz" if al_num_eq(c, 122) else (al_sub(s, i, al_wrap((i + 1))) if (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57))) else ("z" + xal_t15c_hex(al_div(c, 16)) + xal_t15c_hex((c % 16)))))))
+        if ((not al_num_eq(c, 122)) and (((c >= 97) and (c <= 122)) or ((c >= 48) and (c <= 57)))):
+            return xal_t15c_zenc_loop(s, al_wrap((i + 1)), n, seg, acc)
+        else:
+            acc1 = (cons(al_sub(s, seg, i), acc) if (i > seg) else acc)
+            esc = ("zz" if al_num_eq(c, 122) else ("z" + xal_t15c_hex((c >> 4)) + xal_t15c_hex((c & 15))))
+            return xal_t15c_zenc_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
 
 # Head name of a type application, or "".
 # local
@@ -3815,13 +3815,24 @@ def xal_t15_lfield_loop(fs, k: str):
     else:
         return xal_t15_lfield_loop(tail(fs), k)
 
+# Collect declared record field key names for O(N) comma joining.
+# local
+def xal_t15_lkeys_list(fs, acc):
+    if (fs is None):
+        return reverse(acc)
+    else:
+        return xal_t15_lkeys_list(tail(fs), cons(al_at(head(fs), 0), acc))
+
 # Declared keys, comma separated.
 # local
 def xal_t15_lkeys(fs, acc: str) -> str:
-    if (fs is None):
+    joined = string_join(xal_t15_lkeys_list(fs, None), ", ")
+    if al_equal(acc, ""):
+        return joined
+    elif al_equal(joined, ""):
         return acc
     else:
-        return xal_t15_lkeys(tail(fs), (al_at(head(fs), 0) if al_equal(acc, "") else (acc + ", " + al_at(head(fs), 0))))
+        return (acc + ", " + joined)
 
 # Check one record operation on a record-typed variable; nil when it is modelled, else the diagnostic.
 # local

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 81 fns, 0 structs | 39 effectful]
+// [Alien pure view (go) | 82 fns, 0 structs | 39 effectful]
 // effects: spawn=1
 package alien
 
@@ -3010,19 +3010,35 @@ func xalStWideMatchArms(i int64, n int64, acc []string) string {
 	}
 }
 
-// Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
-// when only the final fallthrough arm differs.
+// Build N small typed defs `(def g0 ((x i64)) -> i64 (fx+ x 0)) ...` for O(N) `tsigs`-cache regression testing.
+// local
+func xalStManyTypedDefs(i int64, n int64, acc []string) string {
+	if (i >= n) {
+		return bytesConcat(reverse(acc))
+	} else {
+		return xalStManyTypedDefs(
+			alWrap((i + 1)),
+			n,
+			alCons(alCat("(def g", alStr(i), " ((x i64)) -> i64 (fx+ x ", alStr(i), "))\n"), acc),
+		)
+	}
+}
+
+// Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
 // !caps: !io
 func xalStWideMatch() any {
 	arms := xalStWideMatchArms(0, 1500, nil)
 	s1 := alCat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 0)))\n")
 	s2 := alCat("(def wm ((x i64)) -> i64 (match x ", arms, "(_ 1)))\n")
+	s3 := xalStManyTypedDefs(0, 600, nil)
 	p1 := xalParseLisp(s1)
 	p2 := xalParseLisp(s2)
+	p3 := xalParseLisp(s3)
 	ok := func() any {
-		if (alTruthy(alHead(p1)) && alTruthy(alHead(p2))) {
+		if (alTruthy(alHead(p1)) && alTruthy(alHead(p2)) && alTruthy(alHead(p3))) {
 			ok1, c1, _, _ := xalTranslateProgramOpts(alTail(p1), "WideMatch1", true)
 			ok2, c2, _, _ := xalTranslateProgramOpts(alTail(p2), "WideMatch2", true)
+			ok3, c3, d3, _ := xalTranslateProgramOpts(alTail(p3), "WideTyped", true)
 			i1 := func() any { if alTruthy(ok1) { return stringFind(c1, "match:", 0) }; return -1 }()
 			i2 := func() any { if alTruthy(ok2) { return stringFind(c2, "match:", 0) }; return -1 }()
 			return alAnd(
@@ -3031,9 +3047,24 @@ func xalStWideMatch() any {
 					return alAnd(
 						ok2,
 						func() any {
-							return ((i1 >= 0) &&
-								(i2 >= 0) &&
-								(!(alEqual(alSub(c1, i1, alWrap((i1 + 48))), alSub(c2, i2, alWrap((i2 + 48)))))))
+							return alAnd(
+								ok3,
+								func() any {
+									return alAnd(
+										(d3 == 600),
+										func() any {
+											return alAnd(
+												xalStrContainsP(c3, "def g599_typed"),
+												func() any {
+													return ((i1 >= 0) &&
+														(i2 >= 0) &&
+														(!(alEqual(alSub(c1, i1, alWrap((i1 + 48))), alSub(c2, i2, alWrap((i2 + 48)))))))
+												},
+											)
+										},
+									)
+								},
+							)
 						},
 					)
 				},
@@ -3045,7 +3076,7 @@ func xalStWideMatch() any {
 	return xalStReport(
 		"wide-match-linear-digest",
 		ok,
-		func() any { if alTruthy(ok) { return "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests" }; return "wide match extraction failed or produced identical digests" }(),
+		func() any { if alTruthy(ok) { return "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests" }; return "wide match or 600-def typed extraction failed" }(),
 	)
 }
 

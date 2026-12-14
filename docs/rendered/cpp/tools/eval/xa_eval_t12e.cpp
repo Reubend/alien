@@ -460,6 +460,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
+}
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
@@ -559,15 +566,15 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Space-separated join of effect names.
+/// Space-separated join of effect names in O(N) time.
 [[nodiscard]] std::string xae_t12e_join(auto xs, std::string acc) {
-  if (!al_is_pair(xs)) {
+  const auto joined = al_string_join(xs, " ");
+  if (al_equal(acc, "")) {
+    return joined;
+  } else if (al_equal(joined, "")) {
     return acc;
   } else {
-    return xae_t12e_join(
-      al_tail(xs),
-      (al_equal(acc, "") ? al_str(al_head(xs)) : al_str(al_cat(acc, " ", al_head(xs))))
-    );
+    return al_cat(acc, " ", joined);
   }
 }
 
