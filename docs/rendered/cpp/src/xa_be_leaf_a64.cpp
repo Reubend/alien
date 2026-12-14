@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 88 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -495,7 +495,9 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_be_a64_leaf_div_scan(auto code, auto preds, auto i, auto wits, auto zin, auto done);
 [[nodiscard]] AlVal xa_be_a64_leaf_final_scan(auto code, auto i, auto lbls, auto d, auto epi_n, auto slow);
 [[nodiscard]] AlVal xa_be_a64_leaf_param_homes_loop(auto params, auto cls_list, auto tags, auto loc_map, auto vmap, auto live_m, auto fr, auto acc);
+[[nodiscard]] AlVal xa_be_a64_leaf_u_try_fin(auto d, auto flbl, auto idx, auto td, auto r);
 [[nodiscard]] AlVal xa_be_a64_leaf_u_try_td_opt(auto d, auto flbl, auto idx, auto td, auto untag_p);
+[[nodiscard]] AlVal xa_be_a64_leaf_u_try_td_opt_u(auto d, auto flbl, auto idx, auto td, auto untag_p, auto pu);
 [[nodiscard]] AlVal xa_be_a64_leaf_u_assemble(auto c_sym, auto ps, auto r, auto tags, auto stk_cls);
 
 /// Allowed GPR mask: x0..x17 always, x19..x27 when cs-p; never x18 (platform), x28 (TC), x29/x30, sp.
@@ -4120,6 +4122,25 @@ inline std::string al_string_downcase(std::string s) {
 /// Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 [[nodiscard]] AlVal xa_be_a64_leaf_u_try_td(auto d, auto flbl, auto idx, auto td) {
   const auto r = xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, true);
+  if (al_truthy(xa_be_leaf_loopraw_retry_p(al_tail(r)))) {
+    return xa_be_leaf_pick_loopraw_td(
+      al_head(r),
+      xa_be_a64_leaf_u_try_fin(
+        d,
+        flbl,
+        idx,
+        td,
+        xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, al_sym("base"), al_tail(al_tail(r)))
+      ),
+      td
+    );
+  } else {
+    return xa_be_a64_leaf_u_try_fin(d, flbl, idx, td, r);
+  }
+}
+
+/// Finish a driver attempt r: its clone, or the retry without untagging when an untagged clone declined.
+[[nodiscard]] AlVal xa_be_a64_leaf_u_try_fin(auto d, auto flbl, auto idx, auto td, auto r) {
   if (al_is_null(al_head(r)) && al_truthy(al_tail(r))) {
     return al_head(xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, nullptr));
   } else {
@@ -4131,6 +4152,11 @@ inline std::string al_string_downcase(std::string s) {
 /// when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
 /// such a clone is retried without the untagging passes.
 [[nodiscard]] AlVal xa_be_a64_leaf_u_try_td_opt(auto d, auto flbl, auto idx, auto td, auto untag_p) {
+  return xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, untag_p, nullptr);
+}
+
+/// The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+[[nodiscard]] AlVal xa_be_a64_leaf_u_try_td_opt_u(auto d, auto flbl, auto idx, auto td, auto untag_p, auto pu) {
   const auto hit = al_if(al_is_null(idx), [&]() { return nullptr; }, [&]() { return al_get(idx, flbl); });
   const auto c_sym = xa_ffi_exp_c_sym(d);
   const auto ps = xa_ffi_exp_params(d);
@@ -4149,7 +4175,11 @@ inline std::string al_string_downcase(std::string s) {
   const auto cls_list = al_if(al_truthy(ok), [&]() { return xa_be_a64_classify_args(ps, td, int64_t{0}); }, [&]() { return nullptr; });
   const auto has_stk_p = al_and(ok, [&]() -> AlVal { return xa_be_leaf_cls_has_stack_p(cls_list); });
   const auto u = [&]() -> AlVal {
-    if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(ps) <= int64_t{16}))) {
+    if (!(al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(ps) <= int64_t{16})))) {
+      return nullptr;
+    } else if (al_is_pair(pu)) {
+      return pu;
+    } else {
       return xa_be_leaf_unbox_air_wits_mod_data_opt(
         al_head(hit),
         al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
@@ -4158,8 +4188,6 @@ inline std::string al_string_downcase(std::string s) {
         xa_be_leaf_idx_mod_data(idx),
         untag_p
       );
-    } else {
-      return nullptr;
     }
   }();
   return al_cons([&]() -> AlVal {
@@ -4244,7 +4272,7 @@ inline std::string al_string_downcase(std::string s) {
         );
       }
     }
-  }(), al_and(al_is_pair(u), [&]() -> AlVal { return al_nth(int64_t{3}, u); }));
+  }(), xa_be_leaf_u_retry(u));
 }
 
 /// Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.

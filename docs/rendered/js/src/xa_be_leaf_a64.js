@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 88 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2650,6 +2650,19 @@ function xaBeA64LeafUSigP(ps, rt) {
 /** Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil. */
 function xaBeA64LeafUTryTd(d, flbl, idx, td) {
   const r = xaBeA64LeafUTryTdOpt(d, flbl, idx, td, true);
+  if (al_truthy(xaBeLeafLooprawRetryP(tail(r)))) {
+    return xaBeLeafPickLooprawTd(
+      head(r),
+      xaBeA64LeafUTryFin(d, flbl, idx, td, xaBeA64LeafUTryTdOptU(d, flbl, idx, td, sym("base"), tail(tail(r)))),
+      td
+    );
+  } else {
+    return xaBeA64LeafUTryFin(d, flbl, idx, td, r);
+  }
+}
+
+/** Finish a driver attempt r: its clone, or the retry without untagging when an untagged clone declined. */
+function xaBeA64LeafUTryFin(d, flbl, idx, td, r) {
   if (((head(r) === null) && al_truthy(tail(r)))) {
     return head(xaBeA64LeafUTryTdOpt(d, flbl, idx, td, null));
   } else {
@@ -2663,6 +2676,11 @@ function xaBeA64LeafUTryTd(d, flbl, idx, td) {
  * such a clone is retried without the untagging passes.
  */
 function xaBeA64LeafUTryTdOpt(d, flbl, idx, td, untagP) {
+  return xaBeA64LeafUTryTdOptU(d, flbl, idx, td, untagP, null);
+}
+
+/** The same attempt on the precomputed driver view pu of the unified pipeline when it is a list. */
+function xaBeA64LeafUTryTdOptU(d, flbl, idx, td, untagP, pu) {
   const hit = ((idx === null) ? null : (idx.get(flbl) ?? null));
   const cSym = xaFfiExpCSym(d);
   const ps = xaFfiExpParams(d);
@@ -2678,18 +2696,14 @@ function xaBeA64LeafUTryTdOpt(d, flbl, idx, td, untagP) {
   );
   const clsList = (al_truthy(ok) ? xaBeA64ClassifyArgs(ps, td, 0n) : null);
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
-  const u = (
-    (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(ps) <= 16n)))
-      ? xaBeLeafUnboxAirWitsModDataOpt(
-        head(hit),
-        (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
-        ps,
-        rt,
-        xaBeLeafIdxModData(idx),
-        untagP
-      )
-      : null
-  );
+  const u = ((!(al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(ps) <= 16n)))) ? null : (pairp(pu) ? pu : xaBeLeafUnboxAirWitsModDataOpt(
+    head(hit),
+    (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
+    ps,
+    rt,
+    xaBeLeafIdxModData(idx),
+    untagP
+  )));
   return cons(
     (
       (u === null)
@@ -2727,7 +2741,7 @@ function xaBeA64LeafUTryTdOpt(d, flbl, idx, td, untagP) {
           }
         })()
     ),
-    (pairp(u) ? nth(3n, u) : null)
+    xaBeLeafURetry(u)
   );
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 196 fns, 0 structs | 22 effectful]
+// [Alien pure view (js) | 195 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -134,7 +134,7 @@ function xaAirPrepCmodMtStash(forms, capsStr, shk, o2, contracts, tcMode, mtOpts
   const noTc = (al_bool((!al_truthy(strictTc))) && al_bool((!(tcMode === null))));
   const cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc);
   const cflags = xaCflagsWithMt(cflags1, mtOpts);
-  const modInfo0 = xaAirShakeUformsInfo(forms, null, null);
+  const modInfo = xaAirShakeUformsInfo(forms, null, null);
   const upm = xaExpandUserMacrosPm(forms, allowStash, null);
   const uforms = head(upm);
   const hasUserStd = al_bool((!(xaPrepUserStdDefs(uforms, null) === null)));
@@ -146,7 +146,6 @@ function xaAirPrepCmodMtStash(forms, capsStr, shk, o2, contracts, tcMode, mtOpts
       : (al_truthy(needsPlp) ? needsPlp : al_bool((!((hmask & 96n) === 0n))))
   );
   const pforms = xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), tail(upm));
-  const modInfo = xaAirShakeMkInfo(modInfo0, null, pforms);
   const stdRoots0a = xaAirStdRoots(true, (al_truthy(shk) ? 0n : hmask), null);
   const stdRoots0 = (al_truthy(needsPlp) ? cons("xa-std-proper-list-p", stdRoots0a) : stdRoots0a);
   const mod0a = xaCmodNew();
@@ -162,7 +161,7 @@ function xaAirPrepCmodMtStash(forms, capsStr, shk, o2, contracts, tcMode, mtOpts
   const stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)));
   const mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, al_bool((shk === null))));
   const mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo);
-  const _dead = xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo));
+  const _dead = xaAirCheckDroppedUserFns(mod1u, mod1s);
   const mod1c = xaCheckCapsMod((((shk === null) || (xaCmodCaps(mod1s) === null)) ? mod1s : xaCheckFnCapsMod(mod1s, true)));
   const mres0 = (al_truthy(o2) ? xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), null) : null);
   const prety = (al_truthy(o2) ? xaO2PrecheckTypesWith(mod1c, mres0) : null);
@@ -661,26 +660,11 @@ function xaObjA64CompileFnsNhr(funcs, fnLblMap, dataMap, cmod, raTgt, nhr, check
   }
 }
 
-/** True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call. */
-function xaObjA64IrUsesBlP(ir, sym_2) {
-  if ((ir === null)) {
-    return null;
-  } else if ((pairp(head(ir)) && al_eq(head(head(ir)), sym("bl")) && al_equal(nth(1n, head(ir)), sym_2))) {
-    return true;
-  } else {
-    return xaObjA64IrUsesBlP(tail(ir), sym_2);
-  }
-}
-
 /** Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry. */
 function xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, acc) {
   if ((exps === null)) {
     const base = xaObjFlattenIrsRev(reverse(acc), null);
-    if ((al_eq(outP, sym("size")) && al_truthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_enter_os")))) {
-      return xaAppendFast(base, xaBeA64TrampSharedHelpersOs(libP, tgtDesc, lseP));
-    } else if ((al_truthy(outP) &&
-      (!(al_eq(outP, sym("size")))) &&
-      al_truthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_tc_save")))) {
+    if (al_truthy(outP)) {
       return xaAppendFast(base, xaBeA64TrampSharedHelpers());
     } else {
       return base;
@@ -696,12 +680,6 @@ function xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, id
 /** Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers. */
 function xaObjA64EmitTrampsIndexed(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, acc) {
   return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, pairp(exps), acc);
-}
-
-/** Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`. */
-function xaObjA64EmitTrampsIndexedSize(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, sizeP, acc) {
-  const outP = ((!pairp(exps)) ? null : (al_truthy(sizeP) ? sym("size") : true));
-  return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, acc);
 }
 
 /**
@@ -2268,7 +2246,7 @@ function xaObjA64BuildIr(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, mi
         ? mapPut(expIdx0, sym("xa-leaf-mod-data"), expMd)
         : expIdx0
     );
-    const expIr = xaObjA64EmitTrampsIndexedSize(exps, libPfx, tgtDesc, fnLblMap, libP, expIdx, xaBeA64UseLseP(cmod0), xaObjLmodOptSizeP(lmod1), null);
+    const expIr = xaObjA64EmitTrampsIndexed(exps, libPfx, tgtDesc, fnLblMap, libP, expIdx, xaBeA64UseLseP(cmod0), null);
     const cbIr = xaBeA64EmitCallbackTrampsLse(cbs, libP, tgtDesc, fnLblMap, xaBeA64UseLseP(cmod0));
     const saP = xaObjSaAnchorP(libP, exps, cbs);
     const mainIr0 = (al_truthy(libP) ? null : (al_truthy(appleP) ? xaBeA64EmitDarwinMainSized(xaObjPickEntryLbl(fnLblMap), tgtDesc, nurseryBytes) : xaBeA64EmitLinuxCMain(xaObjPickEntryLbl(fnLblMap), nurseryBytes)));
@@ -3250,6 +3228,8 @@ function xaObjCliParse(av, opts) {
       return xaObjCliParse(rest, mapPut(opts_2, "strict-c-abi", true));
     } else if (al_equal(a, "--win64-leaf-tier2")) {
       return xaObjCliParse(rest, mapPut(opts_2, "win64-leaf-tier2", true));
+    } else if (al_equal(a, "--leaf-force-loopraw")) {
+      return xaObjCliParse(rest, mapPut(opts_2, "leaf-force-loopraw", true));
     } else if (al_equal(a, "--shake")) {
       return xaObjCliParse(rest, mapPut(opts_2, "shake", true));
     } else if (al_equal(a, "--no-shake")) {
@@ -3444,6 +3424,31 @@ function xaTgtWithWin64LeafTier2(td) {
   }
 }
 
+/**
+ * Return td with the test-only `"leaf-force-loopraw"` tag on its implementation chain: the leaf drivers then keep any
+ * loop-raw clone that survives the AIR-level gate (Section 7.9), so live tests execute clones the machine-level choice
+ * would drop. Set only by the object CLI's harness flag `--leaf-force-loopraw`.
+ */
+function xaTgtWithLeafForceLoopraw(td) {
+  if (((td === null) || al_truthy(xaTgtImplHasP(nth(7n, td), "leaf-force-loopraw")))) {
+    return td;
+  } else {
+    return xaAppendFast(
+      [
+        nth(0n, td),
+        nth(1n, td),
+        nth(2n, td),
+        nth(3n, td),
+        nth(4n, td),
+        nth(5n, td),
+        nth(6n, td),
+        cons("leaf-force-loopraw", nth(7n, td))
+      ],
+      tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+    );
+  }
+}
+
 /** Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets. */
 // local
 /** @caps (!io !fs !exec !try !jit) */
@@ -3510,7 +3515,8 @@ function xaCompileAirObjCliOpts(opts) {
       ? (() => { throw new Error("Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc"); })()
       : true
   );
-  const td0b = (al_equal(libTc, "r15") ? xaTgtWithTcR15(td0) : (al_truthy(w64t2) ? xaTgtWithWin64LeafTier2(td0) : td0));
+  const td0a = (al_equal(libTc, "r15") ? xaTgtWithTcR15(td0) : (al_truthy(w64t2) ? xaTgtWithWin64LeafTier2(td0) : td0));
+  const td0b = (al_truthy((opts.get("leaf-force-loopraw") ?? null)) ? xaTgtWithLeafForceLoopraw(td0a) : td0a);
   const adbg = (((opts.get("debug-comp-dir") ?? null) === null) ? null : ((al_truthy(xaTgtAppleP(td0b)) ||
     al_truthy(xaTgtAndroidP(td0b)) ||
     al_truthy(xaTgtCoffP(td0b)) ||

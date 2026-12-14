@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 131 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 133 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_bail_lbl/1, xa_be_leaf_fast_lbl/1, xa_be_leaf_slow_lbl/1, xa_be_leaf_ctx_data_map/2, xa_be_leaf_nojt_fn/2, xa_be_leaf_nojt_arms/5, xa_be_leaf_nojt_bmap/3, xa_be_leaf_nojt_succs/1, xa_be_leaf_nojt_reach_p/5, xa_be_leaf_nojt_p/1, xa_be_leaf_nojt_max_arms/0, xa_be_leaf_nojt_jinfo/2, xa_be_leaf_ctx_of/1, xa_be_x64_leaf_bail_lower/2, xa_be_a64_leaf_bail_lower/2, xa_be_leaf_tag_div/7, xa_be_leaf_tag_seg/4, xa_be_leaf_tag_seg_acc/5, xa_be_leaf_op_tag_loc/2, xa_be_x64_leaf_tag_div/9, xa_be_a64_leaf_tag_div/9, xa_be_leaf_div_tag_p/1, xa_be_leaf_keep_div_tag/2, xa_be_leaf_strip_div_tags/2, xa_be_leaf_last/1, xa_be_leaf_butlast/1, xa_be_leaf_mk_desc/7, xa_be_leaf_desc_isa/1, xa_be_leaf_desc_abi/1, xa_be_leaf_desc_framed_p/1, xa_be_leaf_desc_raw_p/1, xa_be_leaf_desc_cs/1, xa_be_leaf_desc_n/1, xa_be_leaf_desc_saves/1, xa_be_leaf_frameless_desc/2, xa_be_leaf_align16/1, xa_be_leaf_save_slots/3, xa_be_leaf_c_abi_plan/1, xa_be_leaf_cls_has_stack_p/1, xa_be_leaf_cls_reg_counts/3, xa_be_x64_leaf_mk_desc_ex/6, xa_be_a64_leaf_mk_desc_ex/5, xa_be_leaf_uniq_p/2, xa_be_leaf_saves_ok_p/5, xa_be_leaf_cs_allowed/2, xa_be_leaf_subset_p/2, xa_be_leaf_desc_ok_p/2, xa_be_x64_leaf_arg_regs/6, xa_be_x64_leaf_slot_moves/3, xa_be_x64_leaf_prologue/1, xa_be_x64_leaf_push_list/2, xa_be_x64_leaf_epilogue/2, xa_be_x64_leaf_pop_rev/2, xa_be_x64_leaf_bail_stub/2, xa_be_x64_leaf_frame_rets/3, xa_be_x64_leaf_fast_body/5, xa_be_x64_leaf_rmask/2, xa_be_x64_leaf_rbit/2, xa_be_x64_leaf_rbits/4, xa_be_x64_leaf_xmms_ok_p/3, xa_be_x64_leaf_i32_p/1, xa_be_x64_leaf_idx_disp/1, xa_be_x64_leaf_idx_ok_p/1, xa_be_x64_leaf_mir_regs/5, xa_be_x64_leaf_spill_p/2, xa_be_x64_leaf_stk_p/3, xa_be_x64_leaf_mir_mem_regs/4, xa_be_x64_leaf_u_succs/4, xa_be_x64_leaf_u_reach/6, xa_be_x64_leaf_u_emit_insts/8, xa_be_x64_leaf_u_emit_blks/8, xa_be_leaf_bail_refs/3, xa_be_leaf_used_cs/3, xa_be_x64_leaf_ra_unframe/1, xa_be_x64_leaf_unframe_exits/2, xa_be_x64_leaf_remap_spills/3, xa_be_x64_leaf_min_neg_rbp/2, xa_be_x64_leaf_uses_rbp_off_p/2, xa_be_leaf_stk_desc_matches_cls_p/3, xa_be_leaf_stk_has_gpr_p/2, xa_be_leaf_promo_find_load/6, xa_be_leaf_promo_skip_conv/4, xa_be_leaf_promo_fp_load_p/2, xa_be_leaf_promo_priv_store_p/2, xa_be_leaf_promo_step/3, xa_be_leaf_promo_walk/8, xa_be_leaf_promo_forwarded_p/7, xa_be_leaf_remap_stk_desc_body_ex/6, xa_be_leaf_remap_stk_desc_loop/10, xa_be_x64_leaf_clone_u_ex/9, xa_be_leaf_c_params_ok_p/1, xa_be_x64_leaf_u_sig_p/3, xa_be_x64_leaf_cabi_split/9, xa_be_x64_leaf_cabi_load_stk/3, xa_be_x64_emit_entry_params_leaf_c_abi/9, xa_be_x64_leaf_param_homes/5, xa_be_x64_leaf_param_homes_loop/8, xa_be_x64_leaf_arg_regs_cls/3, xa_be_x64_leaf_fix_regs_cls/4, xa_be_leaf_cnt_tag61/2, xa_be_x64_leaf_chk_cls/5, xa_be_x64_leaf_chk_cls_loop/6, xa_be_x64_leaf_tag_cls/4, xa_be_x64_leaf_ra_tgt_cs/1, xa_be_x64_leaf_u_compile_plan/6, xa_be_leaf_fn_has_op_p/2, xa_be_leaf_has_op_blks/3, xa_be_leaf_has_op_insts/3, xa_be_leaf_mem_ok_p/2, xa_be_leaf_addr_tag_p/1, xa_be_x64_leaf_u_clone_checked_ex/9, xa_be_x64_leaf_u_try/4, xa_be_x64_leaf_u_try_plain/1, xa_be_x64_leaf_u_try_opt/5, xa_be_leaf_win64_t2_p/1, xa_be_x64_leaf_u_assemble/6, xa_be_x64_leaf_final_ok_p/4, xa_be_leaf_mir_max/0, xa_be_leaf_mir_cap_ok_p/2, xa_be_leaf_prefix_eq_p/3, xa_be_x64_leaf_final_scan/7, xa_be_x64_leaf_emit_tramp3/8, xa_be_x64_leaf_g_early/3, xa_obj_x64_leaf_fast_p/1, xa_obj_x64_unw_has_alloc_p/1, xa_obj_x64_leaf_unw_close/6, xa_be_x64_leaf_code_pushes/3, xa_be_x64_leaf_code_alloc/1, xa_be_x64_leaf_code_alloc_at/2, xa_be_x64_leaf_epi_indep_p/4, xa_be_x64_leaf_epi_pops_p/4]).
+-export([xa_be_leaf_bail_lbl/1, xa_be_leaf_fast_lbl/1, xa_be_leaf_slow_lbl/1, xa_be_leaf_ctx_data_map/2, xa_be_leaf_nojt_fn/2, xa_be_leaf_nojt_arms/5, xa_be_leaf_nojt_bmap/3, xa_be_leaf_nojt_succs/1, xa_be_leaf_nojt_reach_p/5, xa_be_leaf_nojt_p/1, xa_be_leaf_nojt_max_arms/0, xa_be_leaf_nojt_jinfo/2, xa_be_leaf_ctx_of/1, xa_be_x64_leaf_bail_lower/2, xa_be_a64_leaf_bail_lower/2, xa_be_leaf_tag_div/7, xa_be_leaf_tag_seg/4, xa_be_leaf_tag_seg_acc/5, xa_be_leaf_op_tag_loc/2, xa_be_x64_leaf_tag_div/9, xa_be_a64_leaf_tag_div/9, xa_be_leaf_div_tag_p/1, xa_be_leaf_keep_div_tag/2, xa_be_leaf_strip_div_tags/2, xa_be_leaf_last/1, xa_be_leaf_butlast/1, xa_be_leaf_mk_desc/7, xa_be_leaf_desc_isa/1, xa_be_leaf_desc_abi/1, xa_be_leaf_desc_framed_p/1, xa_be_leaf_desc_raw_p/1, xa_be_leaf_desc_cs/1, xa_be_leaf_desc_n/1, xa_be_leaf_desc_saves/1, xa_be_leaf_frameless_desc/2, xa_be_leaf_align16/1, xa_be_leaf_save_slots/3, xa_be_leaf_c_abi_plan/1, xa_be_leaf_cls_has_stack_p/1, xa_be_leaf_cls_reg_counts/3, xa_be_x64_leaf_mk_desc_ex/6, xa_be_a64_leaf_mk_desc_ex/5, xa_be_leaf_uniq_p/2, xa_be_leaf_saves_ok_p/5, xa_be_leaf_cs_allowed/2, xa_be_leaf_subset_p/2, xa_be_leaf_desc_ok_p/2, xa_be_x64_leaf_arg_regs/6, xa_be_x64_leaf_slot_moves/3, xa_be_x64_leaf_prologue/1, xa_be_x64_leaf_push_list/2, xa_be_x64_leaf_epilogue/2, xa_be_x64_leaf_pop_rev/2, xa_be_x64_leaf_bail_stub/2, xa_be_x64_leaf_frame_rets/3, xa_be_x64_leaf_fast_body/5, xa_be_x64_leaf_rmask/2, xa_be_x64_leaf_rbit/2, xa_be_x64_leaf_rbits/4, xa_be_x64_leaf_xmms_ok_p/3, xa_be_x64_leaf_i32_p/1, xa_be_x64_leaf_idx_disp/1, xa_be_x64_leaf_idx_ok_p/1, xa_be_x64_leaf_mir_regs/5, xa_be_x64_leaf_spill_p/2, xa_be_x64_leaf_stk_p/3, xa_be_x64_leaf_mir_mem_regs/4, xa_be_x64_leaf_u_succs/4, xa_be_x64_leaf_u_reach/6, xa_be_x64_leaf_u_emit_insts/8, xa_be_x64_leaf_u_emit_blks/8, xa_be_leaf_bail_refs/3, xa_be_leaf_used_cs/3, xa_be_x64_leaf_ra_unframe/1, xa_be_x64_leaf_unframe_exits/2, xa_be_x64_leaf_remap_spills/3, xa_be_x64_leaf_min_neg_rbp/2, xa_be_x64_leaf_uses_rbp_off_p/2, xa_be_leaf_stk_desc_matches_cls_p/3, xa_be_leaf_stk_has_gpr_p/2, xa_be_leaf_promo_find_load/6, xa_be_leaf_promo_skip_conv/4, xa_be_leaf_promo_fp_load_p/2, xa_be_leaf_promo_priv_store_p/2, xa_be_leaf_promo_step/3, xa_be_leaf_promo_walk/8, xa_be_leaf_promo_forwarded_p/7, xa_be_leaf_remap_stk_desc_body_ex/6, xa_be_leaf_remap_stk_desc_loop/10, xa_be_x64_leaf_clone_u_ex/9, xa_be_leaf_c_params_ok_p/1, xa_be_x64_leaf_u_sig_p/3, xa_be_x64_leaf_cabi_split/9, xa_be_x64_leaf_cabi_load_stk/3, xa_be_x64_emit_entry_params_leaf_c_abi/9, xa_be_x64_leaf_param_homes/5, xa_be_x64_leaf_param_homes_loop/8, xa_be_x64_leaf_arg_regs_cls/3, xa_be_x64_leaf_fix_regs_cls/4, xa_be_leaf_cnt_tag61/2, xa_be_x64_leaf_chk_cls/5, xa_be_x64_leaf_chk_cls_loop/6, xa_be_x64_leaf_tag_cls/4, xa_be_x64_leaf_ra_tgt_cs/1, xa_be_x64_leaf_u_compile_plan/6, xa_be_leaf_fn_has_op_p/2, xa_be_leaf_has_op_blks/3, xa_be_leaf_has_op_insts/3, xa_be_leaf_mem_ok_p/2, xa_be_leaf_addr_tag_p/1, xa_be_x64_leaf_u_clone_checked_ex/9, xa_be_x64_leaf_u_try/4, xa_be_x64_leaf_u_try_fin/5, xa_be_x64_leaf_u_try_plain/1, xa_be_x64_leaf_u_try_opt/5, xa_be_x64_leaf_u_try_opt_u/6, xa_be_leaf_win64_t2_p/1, xa_be_x64_leaf_u_assemble/6, xa_be_x64_leaf_final_ok_p/4, xa_be_leaf_mir_max/0, xa_be_leaf_mir_cap_ok_p/2, xa_be_leaf_prefix_eq_p/3, xa_be_x64_leaf_final_scan/7, xa_be_x64_leaf_emit_tramp3/8, xa_be_x64_leaf_g_early/3, xa_obj_x64_leaf_fast_p/1, xa_obj_x64_unw_has_alloc_p/1, xa_obj_x64_leaf_unw_close/6, xa_be_x64_leaf_code_pushes/3, xa_be_x64_leaf_code_alloc/1, xa_be_x64_leaf_code_alloc_at/2, xa_be_x64_leaf_epi_indep_p/4, xa_be_x64_leaf_epi_pops_p/4]).
 
 %% Private bailout label of export c-sym (a dot label: never a symbol).
 xa_be_leaf_bail_lbl(CSym) ->
@@ -3011,9 +3011,29 @@ xa_be_x64_leaf_u_clone_checked_ex(IrH, Flbl, CSym, Fixr, Win64P, CsP, MemP, Spil
 %% it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
 %% `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
 %% Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
-%% fallback in `xa-be-leaf-ub-finish-pick`.
+%% fallback in `xa-be-leaf-ub-finish-pick`. A clone with a loop-raw R14 step is compared against the base variant's
+%% (`xa-be-leaf-pick-loopraw`).
 xa_be_x64_leaf_u_try(D, Flbl, Idx, Td) ->
     R = xa_be_x64_leaf_u_try_opt(D, Flbl, Idx, Td, true),
+    case al_truthy(xa_be_leaf_loopraw_retry_p(al_cdr(R))) of
+        true ->
+            xa_be_leaf_pick_loopraw_td(
+                al_car(R),
+                xa_be_x64_leaf_u_try_fin(
+                    D,
+                    Flbl,
+                    Idx,
+                    Td,
+                    xa_be_x64_leaf_u_try_opt_u(D, Flbl, Idx, Td, base, al_cdr(al_cdr(R)))
+                ),
+                Td
+            );
+        false -> xa_be_x64_leaf_u_try_fin(D, Flbl, Idx, Td, R)
+    end.
+
+%% Finish a driver attempt r of `xa-be-x64-leaf-u-try-opt`: its clone, or the retry without untagging on a decline (a
+%% Win64-default Tier-2 refusal only for an R9g-carrying script).
+xa_be_x64_leaf_u_try_fin(D, Flbl, Idx, Td, R) ->
     case (al_car(R) =:= 't2-refused') of
         true -> case (al_cdr(R) =:= r9g) of
             true -> xa_be_x64_leaf_u_try_plain(al_car(xa_be_x64_leaf_u_try_opt(D, Flbl, Idx, Td, nil)));
@@ -3037,6 +3057,10 @@ xa_be_x64_leaf_u_try_plain(C) ->
 %% `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
 %% a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
 xa_be_x64_leaf_u_try_opt(D, Flbl, Idx, Td, UntagP) ->
+    xa_be_x64_leaf_u_try_opt_u(D, Flbl, Idx, Td, UntagP, nil).
+
+%% The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+xa_be_x64_leaf_u_try_opt_u(D, Flbl, Idx, Td, UntagP, Pu) ->
     Params = xa_ffi_exp_params(D),
     RetTy = al_str(xa_ffi_exp_ret(D)),
     CSym = xa_ffi_exp_c_sym(D),
@@ -3063,9 +3087,11 @@ xa_be_x64_leaf_u_try_opt(D, Flbl, Idx, Td, UntagP) ->
         false -> nil
     end,
     HasStkP = case al_truthy(Ok) of true -> xa_be_leaf_cls_has_stack_p(ClsList); false -> nil end,
-    U = case (al_truthy(Ok) andalso ((not al_truthy(HasStkP)) orelse (xa_list_len(Params) =< 16))) of
-        true ->
-            xa_be_leaf_unbox_air_wits_mod_data_opt(
+    U = case (not (al_truthy(Ok) andalso ((not al_truthy(HasStkP)) orelse (xa_list_len(Params) =< 16)))) of
+        true -> nil;
+        false -> case (is_list(Pu) andalso Pu =/= []) of
+            true -> Pu;
+            false -> xa_be_leaf_unbox_air_wits_mod_data_opt(
                 al_car(Hit),
                 case al_truthy(xa_be_leaf_fn_has_calls_p(al_car(Hit))) of
                     true -> xa_be_leaf_idx_fn_map(Idx);
@@ -3075,8 +3101,8 @@ xa_be_x64_leaf_u_try_opt(D, Flbl, Idx, Td, UntagP) ->
                 RetTy,
                 xa_be_leaf_idx_mod_data(Idx),
                 UntagP
-            );
-        false -> nil
+            )
+        end
     end,
     al_cons(case (U =:= nil orelse U =:= []) of
     true -> nil;
@@ -3167,7 +3193,7 @@ xa_be_x64_leaf_u_try_opt(D, Flbl, Idx, Td, UntagP) ->
                 )
             end
         end
-end, case (is_list(U) andalso U =/= []) of true -> al_nth(3, U); false -> nil end).
+end, xa_be_leaf_u_retry(U)).
 
 %% Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
 %% `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).

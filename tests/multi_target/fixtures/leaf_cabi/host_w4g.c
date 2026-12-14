@@ -42,6 +42,7 @@ D2(i64, w4g_stride, void *, i32)
 D1(i64, w4g_ptr_id, void *)
 D2(i64, w4g_ptr_diff, void *, void *)
 D2(i64, w4g_wr, void *, i64)
+D2(i64, w4g_mix, void *, i32)
 typedef void *P;
 i64 w4g_many(P, P, P, P, P, P, P, P, P, P); i64 xa_lf_slow_w4g_many(P, P, P, P, P, P, P, P, P, P);
 i64 w4g_pick(P, P, P, P, P, P, P, P, P, P); i64 xa_lf_slow_w4g_pick(P, P, P, P, P, P, P, P, P, P);
@@ -63,6 +64,7 @@ static i64 ref_chase(const u8 *p, i64 n) {
   }
   return acc;
 }
+static i64 ref_mix(const u8 *p, i64 n) { u64 acc = 0; for (i64 i = 0; i < n; i++) acc = ((acc << 3) + p[i]) & ((1ul << 60) - 1); return (i64)acc; }
 static i64 ref_stride(const u8 *p, i64 n) { i64 acc = 0; for (i64 i = 0; i < n; i += 3) acc += p[2 * i]; return acc; }
 
 int main(void) {
@@ -135,6 +137,10 @@ int main(void) {
     FAST_MARK(); r1 = w4g_many(0, buf, buf, buf, buf, buf, buf, buf, buf, bad); BAIL_CHK(); CHECK(r1 == -1);
     FAST_MARK(); r1 = w4g_ptr_id(bad); BAIL_CHK(); CHECK(r1 == (i64)(1ul << 56));
   }
+
+  /* 9. w4g_mix: the tagged accumulator wraps past 64 bits every few steps; the raw loop carrier must match exactly. */
+  for (i32 n = 0; n <= 4096; n += 97) { PAR_FAST(w4g_mix, buf, n); CHECK(w4g_mix(buf, n) == ref_mix(buf, n)); }
+  PAR_FAST(w4g_mix, buf, 4097); PAR_FAST(w4g_mix, (P)0, 3);
 
   say("W4G_OK\n", 7);
   return 0;

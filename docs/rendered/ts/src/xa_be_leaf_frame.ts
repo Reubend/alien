@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 133 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2596,10 +2596,27 @@ export function xaBeX64LeafUCloneCheckedEx(irH: unknown, flbl: unknown, cSym: un
  * it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
  * `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
  * Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
- * fallback in `xa-be-leaf-ub-finish-pick`.
+ * fallback in `xa-be-leaf-ub-finish-pick`. A clone with a loop-raw R14 step is compared against the base variant's
+ * (`xa-be-leaf-pick-loopraw`).
  */
 export function xaBeX64LeafUTry(d: unknown, flbl: unknown, idx: unknown, td: unknown): unknown {
   const r = xaBeX64LeafUTryOpt(d, flbl, idx, td, true);
+  if (al_truthy(xaBeLeafLooprawRetryP(tail(r)))) {
+    return xaBeLeafPickLooprawTd(
+      head(r),
+      xaBeX64LeafUTryFin(d, flbl, idx, td, xaBeX64LeafUTryOptU(d, flbl, idx, td, sym("base"), tail(tail(r)))),
+      td
+    );
+  } else {
+    return xaBeX64LeafUTryFin(d, flbl, idx, td, r);
+  }
+}
+
+/**
+ * Finish a driver attempt r of `xa-be-x64-leaf-u-try-opt`: its clone, or the retry without untagging on a decline (a
+ * Win64-default Tier-2 refusal only for an R9g-carrying script).
+ */
+export function xaBeX64LeafUTryFin(d: unknown, flbl: unknown, idx: unknown, td: unknown, r: unknown): unknown {
   if (al_eq(head(r), sym("t2-refused"))) {
     if (al_eq(tail(r), sym("r9g"))) {
       return xaBeX64LeafUTryPlain(head(xaBeX64LeafUTryOpt(d, flbl, idx, td, null)));
@@ -2629,6 +2646,11 @@ export function xaBeX64LeafUTryPlain(c: unknown): unknown {
  * a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
  */
 export function xaBeX64LeafUTryOpt(d: unknown, flbl: unknown, idx: unknown, td: unknown, untagP: unknown): unknown {
+  return xaBeX64LeafUTryOptU(d, flbl, idx, td, untagP, null);
+}
+
+/** The same attempt on the precomputed driver view pu of the unified pipeline when it is a list. */
+export function xaBeX64LeafUTryOptU(d: unknown, flbl: unknown, idx: unknown, td: unknown, untagP: unknown, pu: unknown): unknown {
   const params = xaFfiExpParams(d);
   const retTy = al_str(xaFfiExpRet(d));
   const cSym = xaFfiExpCSym(d);
@@ -2646,18 +2668,14 @@ export function xaBeX64LeafUTryOpt(d: unknown, flbl: unknown, idx: unknown, td: 
   );
   const clsList = (al_truthy(ok) ? xaFfiClassifyArgs(params, td0, 0n) : null);
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
-  const u = (
-    (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(params) <= 16n)))
-      ? xaBeLeafUnboxAirWitsModDataOpt(
-        head(hit),
-        (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
-        params,
-        retTy,
-        xaBeLeafIdxModData(idx),
-        untagP
-      )
-      : null
-  );
+  const u = ((!(al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(params) <= 16n)))) ? null : (pairp(pu) ? pu : xaBeLeafUnboxAirWitsModDataOpt(
+    head(hit),
+    (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
+    params,
+    retTy,
+    xaBeLeafIdxModData(idx),
+    untagP
+  )));
   return cons(
     (
       (u === null)
@@ -2700,7 +2718,7 @@ export function xaBeX64LeafUTryOpt(d: unknown, flbl: unknown, idx: unknown, td: 
           }
         })()
     ),
-    (pairp(u) ? nth(3n, u) : null)
+    xaBeLeafURetry(u)
   );
 }
 

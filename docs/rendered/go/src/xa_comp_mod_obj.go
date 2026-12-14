@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 196 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 195 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -254,7 +254,7 @@ func xaAirPrepCmodMtStash(forms any, capsStr any, shk any, o2 any, contracts any
 	noTc := ((!alTruthy(strictTc)) && (!(tcMode == nil)))
 	cflags1 := xaCflagsWithTc(cflags0, noTc, strictTc)
 	cflags := xaCflagsWithMt(cflags1, mtOpts)
-	modInfo0 := xaAirShakeUformsInfo(forms, nil, nil)
+	modInfo := xaAirShakeUformsInfo(forms, nil, nil)
 	upm := xaExpandUserMacrosPm(forms, allowStash, nil)
 	uforms := alHead(upm)
 	hasUserStd := (!(xaPrepUserStdDefs(uforms, nil) == nil))
@@ -267,7 +267,6 @@ func xaAirPrepCmodMtStash(forms any, capsStr any, shk any, o2 any, contracts any
 		},
 	)
 	pforms := xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), alTail(upm))
-	modInfo := xaAirShakeMkInfo(modInfo0, nil, pforms)
 	stdRoots0a := xaAirStdRoots(true, func() any { if alTruthy(shk) { return 0 }; return hmask }(), nil)
 	stdRoots0 := func() any { if alTruthy(needsPlp) { return alCons("xa-std-proper-list-p", stdRoots0a) }; return stdRoots0a }()
 	mod0a := xaCmodNew()
@@ -283,7 +282,7 @@ func xaAirPrepCmodMtStash(forms any, capsStr any, shk any, o2 any, contracts any
 	stdRoots := xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)))
 	mod1u := xaCheckUniqueMod(xaCheckFnCapsMod(mod1, (shk == nil)))
 	mod1s := xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo)
-	_dead := xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo))
+	_dead := xaAirCheckDroppedUserFns(mod1u, mod1s)
 	mod1c := xaCheckCapsMod(func() any { if ((shk == nil) || (xaCmodCaps(mod1s) == nil)) { return mod1s }; return xaCheckFnCapsMod(mod1s, true) }())
 	mres0 := func() any { if alTruthy(o2) { return xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), nil) }; return nil }()
 	prety := func() any { if alTruthy(o2) { return xaO2PrecheckTypesWith(mod1c, mres0) }; return nil }()
@@ -855,26 +854,11 @@ func xaObjA64CompileFnsNhr(funcs any, fnLblMap any, dataMap any, cmod any, raTgt
 	}
 }
 
-// True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
-func xaObjA64IrUsesBlP(ir any, sym any) any {
-	if (ir == nil) {
-		return nil
-	} else if (pairp(alHead(ir)) && alEq(alHead(alHead(ir)), alSym("bl")) && alEqual(nth(1, alHead(ir)), sym)) {
-		return true
-	} else {
-		return xaObjA64IrUsesBlP(alTail(ir), sym)
-	}
-}
-
 // Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 func xaObjA64EmitTrampsIndexedLoop(exps any, libPfx any, tgtDesc any, fnLblMap any, libP any, idx any, lseP any, outP any, acc any) any {
 	if (exps == nil) {
 		base := xaObjFlattenIrsRev(reverse(acc), nil)
-		if (alEq(outP, alSym("size")) && alTruthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_enter_os"))) {
-			return xaAppendFast(base, xaBeA64TrampSharedHelpersOs(libP, tgtDesc, lseP))
-		} else if (alTruthy(outP) &&
-			(!(alEq(outP, alSym("size")))) &&
-			alTruthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_tc_save"))) {
+		if alTruthy(outP) {
 			return xaAppendFast(base, xaBeA64TrampSharedHelpers())
 		} else {
 			return base
@@ -910,20 +894,6 @@ func xaObjA64EmitTrampsIndexed(exps any, libPfx any, tgtDesc any, fnLblMap any, 
 		pairp(exps),
 		acc,
 	)
-}
-
-// Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
-func xaObjA64EmitTrampsIndexedSize(exps any, libPfx any, tgtDesc any, fnLblMap any, libP any, idx any, lseP any, sizeP any, acc any) any {
-	outP := func() any {
-		if (!pairp(exps)) {
-			return nil
-		} else if alTruthy(sizeP) {
-			return alSym("size")
-		} else {
-			return true
-		}
-	}()
-	return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, acc)
 }
 
 // Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
@@ -2687,7 +2657,7 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 		expIdx0 := func() any { if (alTruthy(libP) && pairp(exps) && (!alTruthy(skipLeaf))) { return xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, map[any]any{}) }; return nil }()
 		expMd := func() any { if (alTruthy(expIdx0) && pairp(xaAirModData(lmod1))) { return xaBeLeafModDataPack(xaAirModData(lmod1)) }; return nil }()
 		expIdx := func() any { if (alTruthy(expIdx0) && alTruthy(expMd)) { return alPut(expIdx0, alSym("xa-leaf-mod-data"), expMd) }; return expIdx0 }()
-		expIr := xaObjA64EmitTrampsIndexedSize(
+		expIr := xaObjA64EmitTrampsIndexed(
 			exps,
 			libPfx,
 			tgtDesc,
@@ -2695,7 +2665,6 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 			libP,
 			expIdx,
 			xaBeA64UseLseP(cmod0),
-			xaObjLmodOptSizeP(lmod1),
 			nil,
 		)
 		cbIr := xaBeA64EmitCallbackTrampsLse(cbs, libP, tgtDesc, fnLblMap, xaBeA64UseLseP(cmod0))
@@ -3892,6 +3861,8 @@ func xaObjCliParse(av any, opts any) any {
 			return xaObjCliParse(rest, alPut(opts_2, "strict-c-abi", true))
 		} else if alEqual(a, "--win64-leaf-tier2") {
 			return xaObjCliParse(rest, alPut(opts_2, "win64-leaf-tier2", true))
+		} else if alEqual(a, "--leaf-force-loopraw") {
+			return xaObjCliParse(rest, alPut(opts_2, "leaf-force-loopraw", true))
 		} else if alEqual(a, "--shake") {
 			return xaObjCliParse(rest, alPut(opts_2, "shake", true))
 		} else if alEqual(a, "--no-shake") {
@@ -4081,6 +4052,29 @@ func xaTgtWithWin64LeafTier2(td any) any {
 	}
 }
 
+// Return td with the test-only `"leaf-force-loopraw"` tag on its implementation chain: the leaf drivers then keep any
+// loop-raw clone that survives the AIR-level gate (Section 7.9), so live tests execute clones the machine-level choice
+// would drop. Set only by the object CLI's harness flag `--leaf-force-loopraw`.
+func xaTgtWithLeafForceLoopraw(td any) any {
+	if ((td == nil) || alTruthy(xaTgtImplHasP(nth(7, td), "leaf-force-loopraw"))) {
+		return td
+	} else {
+		return xaAppendFast(
+			[]any{
+				nth(0, td),
+				nth(1, td),
+				nth(2, td),
+				nth(3, td),
+				nth(4, td),
+				nth(5, td),
+				nth(6, td),
+				alCons("leaf-force-loopraw", nth(7, td)),
+			},
+			alTail(alTail(alTail(alTail(alTail(alTail(alTail(alTail(td)))))))),
+		)
+	}
+}
+
 // Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // !caps: (!io !fs !exec !try !jit)
@@ -4151,7 +4145,7 @@ func xaCompileAirObjCliOpts(opts any) any {
 	}()
 	w64t2 := alGet(opts, "win64-leaf-tier2")
 	_w64chk := func() any { if (alTruthy(w64t2) && (!(alTruthy(libP) && alEqual(tname, "x86-64-pc-windows-msvc")))) { return func() any { panic("Target error: --win64-leaf-tier2 requires --lib on x86-64-pc-windows-msvc") }() }; return true }()
-	td0b := func() any {
+	td0a := func() any {
 		if alEqual(libTc, "r15") {
 			return xaTgtWithTcR15(td0)
 		} else if alTruthy(w64t2) {
@@ -4160,6 +4154,7 @@ func xaCompileAirObjCliOpts(opts any) any {
 			return td0
 		}
 	}()
+	td0b := func() any { if alTruthy(alGet(opts, "leaf-force-loopraw")) { return xaTgtWithLeafForceLoopraw(td0a) }; return td0a }()
 	adbg := func() any {
 		if (alGet(opts, "debug-comp-dir") == nil) {
 			return nil

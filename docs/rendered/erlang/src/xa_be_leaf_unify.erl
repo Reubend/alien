@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 170 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 205 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_ub_step/2, xa_be_leaf_ub_try/2, xa_be_leaf_ub_try_each/4, xa_be_leaf_ub_try_each_capped/4, xa_be_leaf_ub_shared_cold/2, xa_be_leaf_ub_shared_cold_acc/4, xa_be_leaf_ub_blks_by_top/3, xa_be_leaf_ub_blks_by_top_acc/4, xa_be_leaf_ub_has_u64_big_p/1, xa_be_leaf_ub_has_u64_big_ks/2, xa_be_leaf_ub_defer_r8_u64_p/2, xa_be_leaf_ub_defer_is_p/3, xa_be_leaf_ub_bail_cands_tch/4, xa_be_leaf_ub_bail_cands_raw/4, xa_be_leaf_ub_bail_step/2, xa_be_leaf_ub_bail_fix/4, xa_be_leaf_ub_has_rtsym_p/3, xa_be_leaf_ub_is_rtsym_p/2, xa_be_leaf_ub_r3_cands/1, xa_be_leaf_ub_r3_cands_acc/4, xa_be_leaf_ub_r3w_cands/1, xa_be_leaf_ub_r3w_cands_acc/4, xa_be_leaf_ub_r5u_cands/3, xa_be_leaf_ub_r5u_is/2, xa_be_leaf_ub_has_bool_seed_p/1, xa_be_leaf_ub_has_bconst_ns/2, xa_be_leaf_ub_has_bconst_is/1, xa_be_leaf_ub_has_f64_box_p/1, xa_be_leaf_ub_has_fbox_ns/2, xa_be_leaf_ub_has_fbox_is/1, xa_be_leaf_ub_insts_where/5, xa_be_leaf_ub_iw/4, xa_be_leaf_ub_dead_params/3, xa_be_leaf_ub_dead_params_uc/4, xa_be_leaf_ub_dp/5, xa_be_leaf_ub_try_dps/3, xa_be_leaf_ub_dead_dsts/1, xa_be_leaf_ub_dd_blks/4, xa_be_leaf_ub_dd_is/3, xa_be_leaf_ub_dd_all_zero_p/2, xa_be_leaf_ub_dce/3, xa_be_leaf_ub_phase0/1, xa_be_leaf_ub_carriers/2, xa_be_leaf_ub_warm/1, xa_be_leaf_ub_keep_w2_map/1, xa_be_leaf_ub_kw2_blks/5, xa_be_leaf_ub_kw2_is/6, xa_be_leaf_ub_kw2_arm_ok_p/2, xa_be_leaf_ub_sp_blks/1, xa_be_leaf_ub_sp_loop/4, xa_be_leaf_ub_round/2, xa_be_leaf_ub_merge_cands/1, xa_be_leaf_ub_mc_loop/4, xa_be_leaf_ub_merge/3, xa_be_leaf_ub_count_bails/3, xa_be_leaf_ub_irred_count/1, xa_be_leaf_ub_ic_loop/5, xa_be_leaf_ub_rounds/4, xa_be_leaf_ub_finish/3, xa_be_leaf_ub_finish_pick/4, xa_be_leaf_ub_r9g_bail_p/1, xa_be_leaf_ub_finish_better/4, xa_be_leaf_ub_finish_tail/2, xa_be_leaf_ub_finish_ok_p/2, xa_be_leaf_ub_untag/2, xa_be_leaf_ub_try_each_w/4, xa_be_leaf_ub_ptr_params/3, xa_be_leaf_ub_iv8_cands/3, xa_be_leaf_ub_iv8_ps/3, xa_be_leaf_ub_sar3_site_p/2, xa_be_leaf_ub_r12_fix/3, xa_be_leaf_ub_r12_cands/3, xa_be_leaf_ub_r12_is/3, xa_be_leaf_ub_r12_reads_p/2, xa_be_leaf_ub_op_ok_p/1, xa_be_leaf_ub_ptr_p/2, xa_be_leaf_ub_inst_ok_p/2, xa_be_leaf_ub_insts_ok_p/2, xa_be_leaf_ub_is_ok_p/2, xa_be_leaf_ub_terms_ok_p/3, xa_be_leaf_ub_vals_fx_p/3, xa_be_leaf_ub_blk_vals_fx_p/3, xa_be_leaf_ub_val_names/2, xa_be_leaf_ub_val_dsts/2, xa_be_leaf_ub_names_fx_p/3, xa_be_leaf_ub_tags_ok_p/2, xa_be_leaf_ub_has_bail_p/2, xa_be_leaf_ub_has_i2p_p/1, xa_be_leaf_ub_final_ok_p/1, xa_be_leaf_ub_used_eff/1, xa_be_leaf_ub_retreat_p/3, xa_be_leaf_ub_retreat_rs/3, xa_be_leaf_ub_mk_unpriv/1, xa_be_leaf_ub_inst_key/1, xa_be_leaf_ub_term_key/1, xa_be_leaf_ub_insts_key/4, xa_be_leaf_ub_blk_key/1, xa_be_leaf_ub_blks_key/4, xa_be_leaf_ub_fn_equal_p/2, xa_be_leaf_ub_effects/4, xa_be_leaf_ub_eff_sfx/3, xa_be_leaf_ub_eff_init/4, xa_be_leaf_ub_eff_r0/4, xa_be_leaf_ub_eff_replay/3, xa_be_leaf_ub_effects_ok_p/3, xa_be_leaf_ub_blk_index/3, xa_be_leaf_ub_effects_chk/5, xa_be_leaf_ub_eff_split/3, xa_be_leaf_ub_exit_maps/5, xa_be_leaf_ub_owner_memo/3, xa_be_leaf_ub_owner_walk/5, xa_be_leaf_ub_memo_fill/3, xa_be_leaf_ub_exits_ok_p/3, xa_be_leaf_ub_exits_blks/8, xa_be_leaf_ub_replay/2, xa_be_leaf_mod_data_pack/1, xa_be_leaf_mod_bigs/2, xa_be_leaf_md_vdm/1, xa_be_leaf_md_bigs/1, xa_be_leaf_idx_mod_data/1, xa_be_leaf_ub_verify_fn_ref_data/6, xa_be_leaf_ub_wits/2, xa_be_leaf_ub_wits_b/4, xa_be_leaf_ub_wits_is/4, xa_be_leaf_ub_verify_air_dm_p/3, xa_be_leaf_ub_verify_air_p/2, xa_be_leaf_ub_pre_max_blks/0, xa_be_leaf_ub_pre_max_insts/0, xa_be_leaf_ub_max_blks/0, xa_be_leaf_ub_max_insts/0, xa_be_leaf_ub_ninsts/4, xa_be_leaf_ub_pre_size_ok_p/1, xa_be_leaf_ub_size_ok_p/1, xa_be_leaf_ub_sig_p/2, xa_be_leaf_ub_cps_ok_p/1, xa_be_leaf_ub_r8nc_idom_scan/6, xa_be_leaf_ub_dom_any_tch_p/6, xa_be_leaf_ub_r8nc_cands/1, xa_be_leaf_ub_r8nc_nondef/3, xa_be_leaf_ub_r8nc_scan/4, xa_be_leaf_ub_irred_bidxs/4, xa_be_leaf_ub_dom_any_p/3, xa_be_leaf_ub_r8nc_dom_scan/6, xa_be_leaf_ub_r8nc_phase/5, xa_be_leaf_ub_r8nc_profitable_p/1, xa_be_leaf_ub_has_mem_op_p/2, xa_be_leaf_ub_is_mem_p/1, xa_be_leaf_ub_has_good_ret_p/4, xa_be_leaf_ub_search_data/4, xa_be_leaf_ub_search_data_opt/5, xa_be_leaf_unify_data/4, xa_be_leaf_unify_data_opt/5, xa_be_leaf_unify/3, xa_be_leaf_ub_attrs_delta_p/2, xa_be_leaf_fn_has_bail_p/1, xa_be_leaf_fn_bail_blks/2, xa_be_leaf_ub_tag_list/2, xa_be_leaf_ub_tag_list_acc/3, xa_be_leaf_unbox_air_tags/3, xa_be_leaf_unify_mod_data/5, xa_be_leaf_unify_mod_data_opt/6, xa_be_leaf_unbox_air_wits_mod_data/5, xa_be_leaf_unbox_air_wits_mod_data_opt/6, xa_be_leaf_ub_rule_in_p/2, xa_be_leaf_ub_untag_script_p/1, xa_be_leaf_legacy_tags_p/1, xa_be_leaf_entry_params/2, xa_be_leaf_entry_params_acc/3, xa_be_leaf_tagged_fty_p/1, xa_be_leaf_clone_ret_ty/1]).
+-export([xa_be_leaf_ub_step/2, xa_be_leaf_ub_try/2, xa_be_leaf_ub_try_each/4, xa_be_leaf_ub_try_each_capped/4, xa_be_leaf_ub_shared_cold/2, xa_be_leaf_ub_shared_cold_acc/4, xa_be_leaf_ub_blks_by_top/3, xa_be_leaf_ub_blks_by_top_acc/4, xa_be_leaf_ub_has_u64_big_p/1, xa_be_leaf_ub_has_u64_big_ks/2, xa_be_leaf_ub_defer_r8_u64_p/2, xa_be_leaf_ub_defer_is_p/3, xa_be_leaf_ub_bail_cands_tch/4, xa_be_leaf_ub_bail_cands_raw/4, xa_be_leaf_ub_bail_step/2, xa_be_leaf_ub_bail_fix/4, xa_be_leaf_ub_has_rtsym_p/3, xa_be_leaf_ub_is_rtsym_p/2, xa_be_leaf_ub_r3_cands/1, xa_be_leaf_ub_r3_cands_acc/4, xa_be_leaf_ub_r3w_cands/1, xa_be_leaf_ub_r3w_cands_acc/4, xa_be_leaf_ub_r5u_cands/3, xa_be_leaf_ub_r5u_is/2, xa_be_leaf_ub_has_bool_seed_p/1, xa_be_leaf_ub_has_bconst_ns/2, xa_be_leaf_ub_has_bconst_is/1, xa_be_leaf_ub_has_f64_box_p/1, xa_be_leaf_ub_has_fbox_ns/2, xa_be_leaf_ub_has_fbox_is/1, xa_be_leaf_ub_insts_where/5, xa_be_leaf_ub_iw/4, xa_be_leaf_ub_dead_params/3, xa_be_leaf_ub_dead_params_uc/4, xa_be_leaf_ub_dp/5, xa_be_leaf_ub_try_dps/3, xa_be_leaf_ub_dead_dsts/1, xa_be_leaf_ub_dd_blks/4, xa_be_leaf_ub_dd_is/3, xa_be_leaf_ub_dd_all_zero_p/2, xa_be_leaf_ub_dce/3, xa_be_leaf_ub_phase0/1, xa_be_leaf_ub_carriers/2, xa_be_leaf_ub_warm/1, xa_be_leaf_ub_keep_w2_map/1, xa_be_leaf_ub_kw2_blks/5, xa_be_leaf_ub_kw2_is/6, xa_be_leaf_ub_kw2_arm_ok_p/2, xa_be_leaf_ub_sp_blks/1, xa_be_leaf_ub_sp_loop/4, xa_be_leaf_ub_round/2, xa_be_leaf_ub_merge_cands/1, xa_be_leaf_ub_mc_loop/4, xa_be_leaf_ub_merge/3, xa_be_leaf_ub_count_bails/3, xa_be_leaf_ub_irred_count/1, xa_be_leaf_ub_ic_loop/5, xa_be_leaf_ub_rounds/4, xa_be_leaf_ub_finish/3, xa_be_leaf_ub_finish_loopraw/3, xa_be_leaf_ub_cost/1, xa_be_leaf_ub_cost_ns/3, xa_be_leaf_ub_live_cost/1, xa_be_leaf_ub_live_cost_ns/3, xa_be_leaf_ub_live_insts/3, xa_be_leaf_ub_real_insts/2, xa_be_leaf_ub_cyclic_p/2, xa_be_leaf_ub_reach_p/4, xa_be_leaf_ub_succs/2, xa_be_leaf_ub_succ_names/2, xa_be_leaf_ub_finish_pick/4, xa_be_leaf_ub_r9g_bail_p/1, xa_be_leaf_ub_finish_better/4, xa_be_leaf_ub_finish_tail/2, xa_be_leaf_ub_finish_ok_p/2, xa_be_leaf_ub_untag/3, xa_be_leaf_ub_try_each_w/4, xa_be_leaf_ub_r14_cands/3, xa_be_leaf_ub_r14_ps/2, xa_be_leaf_ub_ptr_params/3, xa_be_leaf_ub_iv8_cands/3, xa_be_leaf_ub_iv8_ps/3, xa_be_leaf_ub_sar3_site_p/2, xa_be_leaf_ub_r12_shr_read_p/2, xa_be_leaf_ub_r12_fix/4, xa_be_leaf_ub_r12w_pending_p/1, xa_be_leaf_ub_r12w_close/2, xa_be_leaf_ub_r12_cands/4, xa_be_leaf_ub_r12_is/4, xa_be_leaf_ub_r12_reads_p/2, xa_be_leaf_ub_op_ok_p/1, xa_be_leaf_ub_ptr_p/2, xa_be_leaf_ub_inst_ok_p/2, xa_be_leaf_ub_insts_ok_p/2, xa_be_leaf_ub_is_ok_p/2, xa_be_leaf_ub_terms_ok_p/3, xa_be_leaf_ub_vals_fx_p/3, xa_be_leaf_ub_blk_vals_fx_p/3, xa_be_leaf_ub_val_names/2, xa_be_leaf_ub_val_dsts/2, xa_be_leaf_ub_names_fx_p/3, xa_be_leaf_ub_tags_ok_p/2, xa_be_leaf_ub_has_bail_p/2, xa_be_leaf_ub_has_i2p_p/1, xa_be_leaf_ub_final_ok_p/1, xa_be_leaf_ub_used_eff/1, xa_be_leaf_ub_retreat_p/3, xa_be_leaf_ub_retreat_rs/3, xa_be_leaf_ub_mk_unpriv/1, xa_be_leaf_ub_inst_key/1, xa_be_leaf_ub_term_key/1, xa_be_leaf_ub_insts_key/4, xa_be_leaf_ub_blk_key/1, xa_be_leaf_ub_blks_key/4, xa_be_leaf_ub_fn_equal_p/2, xa_be_leaf_ub_effects/4, xa_be_leaf_ub_eff_sfx/3, xa_be_leaf_ub_eff_init/4, xa_be_leaf_ub_eff_r0/4, xa_be_leaf_ub_eff_replay/3, xa_be_leaf_ub_effects_ok_p/3, xa_be_leaf_ub_blk_index/3, xa_be_leaf_ub_effects_chk/5, xa_be_leaf_ub_eff_split/3, xa_be_leaf_ub_exit_maps/5, xa_be_leaf_ub_owner_memo/3, xa_be_leaf_ub_owner_walk/5, xa_be_leaf_ub_memo_fill/3, xa_be_leaf_ub_exits_ok_p/3, xa_be_leaf_ub_exits_blks/8, xa_be_leaf_ub_replay/2, xa_be_leaf_mod_data_pack/1, xa_be_leaf_mod_bigs/2, xa_be_leaf_md_vdm/1, xa_be_leaf_md_bigs/1, xa_be_leaf_idx_mod_data/1, xa_be_leaf_ub_verify_fn_ref_data/6, xa_be_leaf_ub_verify_fn_ref_from/7, xa_be_leaf_ub_wits/2, xa_be_leaf_ub_wits_b/4, xa_be_leaf_ub_wits_is/4, xa_be_leaf_ub_verify_air_dm_p/3, xa_be_leaf_ub_verify_air_p/2, xa_be_leaf_ub_pre_max_blks/0, xa_be_leaf_ub_pre_max_insts/0, xa_be_leaf_ub_max_blks/0, xa_be_leaf_ub_max_insts/0, xa_be_leaf_ub_ninsts/4, xa_be_leaf_ub_pre_size_ok_p/1, xa_be_leaf_ub_size_ok_p/1, xa_be_leaf_ub_sig_p/2, xa_be_leaf_ub_cps_ok_p/1, xa_be_leaf_ub_r8nc_idom_scan/6, xa_be_leaf_ub_dom_any_tch_p/6, xa_be_leaf_ub_r8nc_cands/1, xa_be_leaf_ub_r8nc_nondef/3, xa_be_leaf_ub_r8nc_scan/4, xa_be_leaf_ub_irred_bidxs/4, xa_be_leaf_ub_dom_any_p/3, xa_be_leaf_ub_r8nc_dom_scan/6, xa_be_leaf_ub_r8nc_phase/5, xa_be_leaf_ub_r8nc_profitable_p/1, xa_be_leaf_ub_has_mem_op_p/2, xa_be_leaf_ub_is_mem_p/1, xa_be_leaf_ub_has_good_ret_p/4, xa_be_leaf_ub_search_data/4, xa_be_leaf_ub_search_data_opt/5, xa_be_leaf_ub_search_out/2, xa_be_leaf_unify_data/4, xa_be_leaf_unify_data_opt/5, xa_be_leaf_ub_shared_pre/6, xa_be_leaf_ub_common_len/3, xa_be_leaf_ub_replay_n/3, xa_be_leaf_ub_drop/2, xa_be_leaf_unify_check/6, xa_be_leaf_unify/3, xa_be_leaf_ub_attrs_delta_p/2, xa_be_leaf_fn_has_bail_p/1, xa_be_leaf_fn_bail_blks/2, xa_be_leaf_ub_tag_list/2, xa_be_leaf_ub_tag_list_acc/3, xa_be_leaf_unbox_air_tags/3, xa_be_leaf_unify_mod_data/5, xa_be_leaf_unify_mod_data_opt/6, xa_be_leaf_unbox_air_wits_mod_data/5, xa_be_leaf_unbox_air_wits_mod_data_opt/6, xa_be_leaf_unbox_wits_of/2, xa_be_leaf_unbox_wits_1/2, xa_be_leaf_u_retry/1, xa_be_leaf_loopraw_retry_p/1, xa_be_leaf_pick_loopraw_td/3, xa_be_leaf_pick_loopraw/2, xa_be_leaf_mc_cost/1, xa_be_leaf_mc_lbl_p/1, xa_be_leaf_mc_loops/5, xa_be_leaf_mc_last/1, xa_be_leaf_mc_cost_at/5, xa_be_leaf_mc_in_span_p/2, xa_be_leaf_ub_rule_in_p/2, xa_be_leaf_ub_untag_script_p/1, xa_be_leaf_legacy_tags_p/1, xa_be_leaf_entry_params/2, xa_be_leaf_entry_params_acc/3, xa_be_leaf_tagged_fty_p/1, xa_be_leaf_clone_ret_ty/1]).
 
 %% Apply one script step `(round rule a b)` to ref through its checked applier, returning the new ref or 'fail. A step
 %% of a later round first discards the cached analysis, so every round re-proves on a fresh post-fixpoint.
@@ -84,10 +84,19 @@ xa_be_leaf_ub_step(Ref, Step) ->
                                                                                                                                 false -> case (Rule =:= r11p) of
                                                                                                                                     true -> xa_be_leaf_rw_r11_ptr(Ref0, A);
                                                                                                                                     false -> case (Rule =:= r12) of
-                                                                                                                                        true -> xa_be_leaf_rw_r12(Ref0, A);
-                                                                                                                                        false -> case (Rule =:= r13) of
-                                                                                                                                            true -> xa_be_leaf_rw_r13(Ref0, A);
-                                                                                                                                            false -> fail
+                                                                                                                                        true -> xa_be_leaf_rw_r12_opt(Ref0, A, nil);
+                                                                                                                                        false -> case (Rule =:= r12g) of
+                                                                                                                                            true -> xa_be_leaf_rw_r12_opt(Ref0, A, true);
+                                                                                                                                            false -> case (Rule =:= r12w) of
+                                                                                                                                                true -> xa_be_leaf_rw_dirty(Ref0);
+                                                                                                                                                false -> case (Rule =:= r13) of
+                                                                                                                                                    true -> xa_be_leaf_rw_r13(Ref0, A);
+                                                                                                                                                    false -> case (Rule =:= r14) of
+                                                                                                                                                        true -> xa_be_leaf_rw_r14(Ref0, A);
+                                                                                                                                                        false -> fail
+                                                                                                                                                    end
+                                                                                                                                                end
+                                                                                                                                            end
                                                                                                                                         end
                                                                                                                                     end
                                                                                                                                 end
@@ -1074,7 +1083,135 @@ xa_be_leaf_ub_finish(S, F, UsedNc) ->
     S2 = xa_be_leaf_ub_try(S1, [F, r6final]),
     case al_truthy(maps:get("no-untag", al_nth(0, S2), nil)) of
         true -> xa_be_leaf_ub_finish_tail(S2, F);
-        false -> xa_be_leaf_ub_finish_pick(S2, xa_be_leaf_ub_untag(S2, F), F, UsedNc)
+        false -> case al_truthy(maps:get("no-loopraw", al_nth(0, S2), nil)) of
+            true -> xa_be_leaf_ub_finish_pick(S2, xa_be_leaf_ub_untag(S2, F, nil), F, UsedNc);
+            false -> xa_be_leaf_ub_finish_loopraw(S2, F, UsedNc)
+        end
+    end.
+
+%% Final-round completion with the two untagging variants: the base variant (R11p, R12, R13) completed through
+%% `xa-be-leaf-ub-finish-pick`, and the loop-raw variant (R11p, R14 raw loop carriers, R12g generalized distribution,
+%% R13), carried past R14 only when R14 applied and completed only when its live cost could still win. The loop-raw
+%% completion is kept only when it passes every completion check with no more bailout blocks and a loop-weighted
+%% instruction cost (`xa-be-leaf-ub-cost`) lower by at least one loop instruction (16); otherwise the base result
+%% stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
+%% a fifth element, the base-variant result the drivers compare it against at machine level.
+xa_be_leaf_ub_finish_loopraw(S2, F, UsedNc) ->
+    Rb = xa_be_leaf_ub_finish_pick(S2, xa_be_leaf_ub_untag(S2, F, nil), F, UsedNc),
+    Sa = xa_be_leaf_ub_untag(S2, F, true),
+    case ((not al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(1, Sa), r14))) orelse
+        (al_wrap((xa_be_leaf_ub_live_cost(al_nth(0, Sa)) + 16)) > xa_be_leaf_ub_cost(al_nth(0, Rb)))) of
+        true -> Rb;
+        false ->
+            Ra = xa_be_leaf_ub_finish_tail(Sa, F),
+            case (al_truthy(xa_be_leaf_ub_finish_ok_p(Ra, UsedNc)) andalso
+                (xa_be_leaf_ub_count_bails(al_nth(0, Ra), maps:get("order", al_nth(0, Ra), nil), 0) =< xa_be_leaf_ub_count_bails(al_nth(0, Rb), maps:get("order", al_nth(0, Rb), nil), 0)) andalso
+                (al_wrap((xa_be_leaf_ub_cost(al_nth(0, Ra)) + 16)) =< xa_be_leaf_ub_cost(al_nth(0, Rb)))) of
+                true -> [al_nth(0, Ra), al_nth(1, Ra), al_nth(2, Ra), al_nth(3, Ra), Rb];
+                false -> Rb
+            end
+    end.
+
+%% Loop-weighted static instruction cost of ref: every code-emitting instruction counts 1, or 16 inside a block on a
+%% CFG cycle (the dynamic count a loop-carried rewrite saves dominates the entry and exit code it adds).
+xa_be_leaf_ub_cost(Ref) ->
+    xa_be_leaf_ub_cost_ns(Ref, maps:get("order", Ref, nil), 0).
+
+xa_be_leaf_ub_cost_ns(Ref, Ns, Acc) ->
+    case (Ns =:= nil orelse Ns =:= []) of
+        true -> Acc;
+        false ->
+            K = xa_be_leaf_ub_real_insts(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(Ref, al_car(Ns))), 0),
+            xa_be_leaf_ub_cost_ns(
+                Ref,
+                al_cdr(Ns),
+                al_wrap((Acc + case al_truthy(xa_be_leaf_ub_cyclic_p(Ref, al_car(Ns))) of
+                    true -> al_wrap((16 * K));
+                    false -> K
+                end))
+            )
+    end.
+
+%% Loop-weighted cost of the instructions of ref whose results are read (or that have no result), an estimate of the
+%% cost after dead-code removal used to skip completing a loop-raw variant that cannot win.
+xa_be_leaf_ub_live_cost(Ref) ->
+    xa_be_leaf_ub_live_cost_ns(Ref, maps:get("order", Ref, nil), 0).
+
+xa_be_leaf_ub_live_cost_ns(Ref, Ns, Acc) ->
+    case (Ns =:= nil orelse Ns =:= []) of
+        true -> Acc;
+        false ->
+            K = xa_be_leaf_ub_live_insts(Ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(Ref, al_car(Ns))), 0),
+            xa_be_leaf_ub_live_cost_ns(
+                Ref,
+                al_cdr(Ns),
+                al_wrap((Acc + case al_truthy(xa_be_leaf_ub_cyclic_p(Ref, al_car(Ns))) of
+                    true -> al_wrap((16 * K));
+                    false -> K
+                end))
+            )
+    end.
+
+xa_be_leaf_ub_live_insts(Ref, Is, N) ->
+    case (Is =:= nil orelse Is =:= []) of
+        true -> N;
+        false -> case (al_truthy(xa_be_x64_leaf_in_p(
+                xa_be_leaf_rw_op(al_car(Is)),
+                ["l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const"]
+            )) orelse
+            (al_truthy(xa_be_leaf_rw_d0(al_car(Is))) andalso
+                al_truthy(xa_be_leaf_rw_pure_p(al_car(Is))) andalso
+                (xa_be_leaf_rw_nuses(Ref, xa_be_leaf_rw_d0(al_car(Is))) =:= 0))) of
+            true -> xa_be_leaf_ub_live_insts(Ref, al_cdr(Is), N);
+            false -> xa_be_leaf_ub_live_insts(Ref, al_cdr(Is), al_wrap((N + 1)))
+        end
+    end.
+
+%% Number of instructions of is that emit machine code (`l.val.bits`, `l.fix.word`, `l.i64.to.ptr` and `h.const` are
+%% representation views or folded immediates and cost nothing).
+xa_be_leaf_ub_real_insts(Is, N) ->
+    case (Is =:= nil orelse Is =:= []) of
+        true -> N;
+        false -> case al_truthy(xa_be_x64_leaf_in_p(
+            xa_be_leaf_rw_op(al_car(Is)),
+            ["l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const"]
+        )) of
+            true -> xa_be_leaf_ub_real_insts(al_cdr(Is), N);
+            false -> xa_be_leaf_ub_real_insts(al_cdr(Is), al_wrap((N + 1)))
+        end
+    end.
+
+%% True when block bn reaches itself through CFG successors (a visited-set walk).
+xa_be_leaf_ub_cyclic_p(Ref, Bn) ->
+    xa_be_leaf_ub_reach_p(Ref, Bn, xa_be_leaf_ub_succs(Ref, Bn), #{}).
+
+xa_be_leaf_ub_reach_p(Ref, Target, Work, Seen) ->
+    case (Work =:= nil orelse Work =:= []) of
+        true -> nil;
+        false -> case (al_car(Work) =:= Target) of
+            true -> true;
+            false -> case maps:is_key(al_car(Work), Seen) of
+                true -> xa_be_leaf_ub_reach_p(Ref, Target, al_cdr(Work), Seen);
+                false -> xa_be_leaf_ub_reach_p(
+                    Ref,
+                    Target,
+                    xa_append_fast(xa_be_leaf_ub_succs(Ref, al_car(Work)), al_cdr(Work)),
+                    al_put(Seen, al_car(Work), true)
+                )
+            end
+        end
+    end.
+
+xa_be_leaf_ub_succs(Ref, Bn) ->
+    xa_be_leaf_ub_succ_names(
+        xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(Ref, Bn))),
+        nil
+    ).
+
+xa_be_leaf_ub_succ_names(Rs, Acc) ->
+    case (Rs =:= nil orelse Rs =:= []) of
+        true -> Acc;
+        false -> xa_be_leaf_ub_succ_names(al_cdr(Rs), al_cons(al_nth(1, al_car(Rs)), Acc))
     end.
 
 %% Completion of the final round from the pre-untag state s2 and its untagged successor s2u: the tail on s2u when no
@@ -1175,14 +1312,34 @@ xa_be_leaf_ub_finish_ok_p(S, UsedNc) ->
 %% descale. They draw on their own attempt counter (the global budget is restored afterwards), and
 %% `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 %% never turn a qualifying clone into a decline.
-xa_be_leaf_ub_untag(S, F) ->
-    S1 = xa_be_leaf_ub_try_each(
+xa_be_leaf_ub_untag(S, F, G) ->
+    S1p = xa_be_leaf_ub_try_each(
         S,
         F,
         r11p,
         xa_be_leaf_ub_ptr_params(al_nth(0, S), maps:get("params", al_nth(0, S), nil), nil)
     ),
-    S2 = xa_be_leaf_ub_r12_fix(S1, F, 4),
+    C14 = case al_truthy(G) of
+        true -> xa_be_leaf_ub_r14_cands(al_nth(0, S1p), al_cdr(maps:get("order", al_nth(0, S1p), nil)), nil);
+        false -> nil
+    end,
+    S1 = case (C14 =:= nil orelse C14 =:= []) of
+        true -> S1p;
+        false -> xa_be_leaf_ub_try_each(S1p, F, r14, C14)
+    end,
+    S2 = case (al_truthy(G) andalso (not al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(1, S1), r14)))) of
+        true -> S1;
+        false ->
+            xa_be_leaf_ub_r12_fix(
+                S1,
+                F,
+                case al_truthy(G) of
+                    true -> 8;
+                    false -> 4
+                end,
+                G
+            )
+    end,
     C13 = xa_be_leaf_ub_iv8_cands(al_nth(0, S2), al_cdr(maps:get("order", al_nth(0, S2), nil)), nil),
     S3 = case (C13 =:= nil orelse C13 =:= []) of
         true -> S2;
@@ -1204,6 +1361,27 @@ xa_be_leaf_ub_try_each_w(S, Rnd, Rule, Xs) ->
                 Rule,
                 al_cdr(Xs)
             )
+    end.
+
+%% `val` parameters of non-entry blocks (R14 seeds), block order.
+xa_be_leaf_ub_r14_cands(Ref, Ns, Acc) ->
+    case (Ns =:= nil orelse Ns =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            xa_be_leaf_ub_r14_cands(
+                Ref,
+                al_cdr(Ns),
+                xa_be_leaf_ub_r14_ps(xa_be_leaf_rb_params(xa_be_leaf_rw_blk(Ref, al_car(Ns))), Acc)
+            )
+    end.
+
+xa_be_leaf_ub_r14_ps(Ps, Acc) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> Acc;
+        false -> case (al_str(xa_air_v_param_type(al_car(Ps))) =:= "val") of
+            true -> xa_be_leaf_ub_r14_ps(al_cdr(Ps), al_cons(al_car(al_car(Ps)), Acc));
+            false -> xa_be_leaf_ub_r14_ps(al_cdr(Ps), Acc)
+        end
     end.
 
 %% Function parameters still carrying `tagged-56-ptr` (R11p candidates), in parameter order.
@@ -1250,45 +1428,113 @@ xa_be_leaf_ub_sar3_site_p(Ss, N) ->
         end
     end.
 
-%% R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref.
-xa_be_leaf_ub_r12_fix(S, Rnd, Fuel) ->
+%% True when some operand of os is an `l.sar` or `l.shr` result (an R12 mask-arm candidate).
+xa_be_leaf_ub_r12_shr_read_p(Ref, Os) ->
+    case (Os =:= nil orelse Os =:= []) of
+        true -> nil;
+        false -> case al_truthy(begin
+            Y = xa_be_leaf_rw_vname(al_car(Os)),
+            case al_truthy(Y) of
+                true ->
+                    case xa_be_leaf_rw_dop(Ref, Y, "l.sar") of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            xa_be_leaf_rw_dop(Ref, Y, "l.shr")
+                    end;
+                false -> nil
+            end
+        end) of
+            true -> true;
+            false -> xa_be_leaf_ub_r12_shr_read_p(Ref, al_cdr(Os))
+        end
+    end.
+
+%% R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref; an R12g pass starts with
+%% an explicit `R12w` analysis refresh (a script step, so the replay refreshes at the same point), because R12g's
+%% distributions keep the cached analysis within a pass, and a g fixpoint that ends with an R12g step after its last
+%% `R12w` (stopped by fuel or budget, or by a pass with no candidates) closes with one more `R12w`, budget or not, so the
+%% later rules never read an analysis older than the last R12g step.
+xa_be_leaf_ub_r12_fix(S, Rnd, Fuel, G) ->
     Cs = case (al_nth(3, S) =< 0) of
         true -> nil;
-        false -> xa_be_leaf_ub_r12_cands(al_nth(0, S), maps:get("order", al_nth(0, S), nil), nil)
+        false -> xa_be_leaf_ub_r12_cands(al_nth(0, S), maps:get("order", al_nth(0, S), nil), nil, G)
+    end,
+    S0 = case (al_truthy(G) andalso al_truthy(Cs)) of
+        true -> xa_be_leaf_ub_try([al_nth(0, S), al_nth(1, S), nil, al_nth(3, S)], [Rnd, r12w]);
+        false -> [al_nth(0, S), al_nth(1, S), nil, al_nth(3, S)]
     end,
     S1 = case (Cs =:= nil orelse Cs =:= []) of
-        true -> [al_nth(0, S), al_nth(1, S), nil, al_nth(3, S)];
-        false -> xa_be_leaf_ub_try_each_w([al_nth(0, S), al_nth(1, S), nil, al_nth(3, S)], Rnd, r12, Cs)
+        true -> S0;
+        false ->
+            xa_be_leaf_ub_try_each_w(
+                [al_nth(0, S0), al_nth(1, S0), nil, al_nth(3, S0)],
+                Rnd,
+                case al_truthy(G) of
+                    true -> r12g;
+                    false -> r12
+                end,
+                Cs
+            )
     end,
     case ((not al_truthy(al_nth(2, S1))) orelse (Fuel =< 1) orelse (al_nth(3, S1) =< 0)) of
         true ->
+            S2 = case (al_truthy(G) andalso al_truthy(xa_be_leaf_ub_r12w_pending_p(al_nth(1, S1)))) of
+                true -> xa_be_leaf_ub_r12w_close(S1, Rnd);
+                false -> S1
+            end,
             [
-                al_nth(0, S1),
-                al_nth(1, S1),
+                al_nth(0, S2),
+                al_nth(1, S2),
                 case al_nth(2, S) of
                     AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                     _ ->
                         al_nth(2, S1)
                 end,
-                al_nth(3, S1)
+                al_nth(3, S2)
             ];
-        false -> xa_be_leaf_ub_r12_fix([al_nth(0, S1), al_nth(1, S1), true, al_nth(3, S1)], Rnd, al_wrap((Fuel - 1)))
+        false ->
+            xa_be_leaf_ub_r12_fix(
+                [al_nth(0, S1), al_nth(1, S1), true, al_nth(3, S1)],
+                Rnd,
+                al_wrap((Fuel - 1)),
+                G
+            )
     end.
+
+%% True when script sc (newest step first) has an R12g step after its last R12w step: the cached analysis predates it.
+xa_be_leaf_ub_r12w_pending_p(Sc) ->
+    case (Sc =:= nil orelse Sc =:= []) of
+        true -> nil;
+        false -> case (al_nth(1, al_car(Sc)) =:= r12w) of
+            true -> nil;
+            false -> case (al_nth(1, al_car(Sc)) =:= r12g) of
+                true -> true;
+                false -> xa_be_leaf_ub_r12w_pending_p(al_cdr(Sc))
+            end
+        end
+    end.
+
+%% Close an R12g fixpoint with an `R12w` refresh step regardless of the remaining budget, through the shared step
+%% dispatcher (R12w only marks the analysis dirty and cannot fail; the replay applies it at the same point).
+xa_be_leaf_ub_r12w_close(S, Rnd) ->
+    Step = [Rnd, r12w],
+    [xa_be_leaf_ub_step(al_nth(0, S), Step), al_cons(Step, al_nth(1, S)), al_nth(2, S), al_nth(3, S)].
 
 %% Destinations of `l.sar`/`l.shr`/`l.add`/`l.sub`/compare instructions reading a `(l.shl x (i a))` word and of `l.shl` instructions
 %% reading a `(l.sar x (i a))` word, `a <= 3` (R12 candidates), block order.
-xa_be_leaf_ub_r12_cands(Ref, Ns, Acc) ->
+xa_be_leaf_ub_r12_cands(Ref, Ns, Acc, G) ->
     case (Ns =:= nil orelse Ns =:= []) of
         true -> lists:reverse(Acc);
         false ->
             xa_be_leaf_ub_r12_cands(
                 Ref,
                 al_cdr(Ns),
-                xa_be_leaf_ub_r12_is(Ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(Ref, al_car(Ns))), Acc)
+                xa_be_leaf_ub_r12_is(Ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(Ref, al_car(Ns))), Acc, G),
+                G
             )
     end.
 
-xa_be_leaf_ub_r12_is(Ref, Is, Acc) ->
+xa_be_leaf_ub_r12_is(Ref, Is, Acc, G) ->
     case (Is =:= nil orelse Is =:= []) of
         true -> Acc;
         false -> case al_truthy(begin
@@ -1299,24 +1545,37 @@ xa_be_leaf_ub_r12_is(Ref, Is, Acc) ->
                         (Op =:= "l.shr") orelse
                         (Op =:= "l.add") orelse
                         (Op =:= "l.sub") orelse
-                        al_truthy(xa_be_leaf_iv_cmp_op_p(Op))) of
+                        al_truthy(xa_be_leaf_iv_cmp_op_p(Op)) orelse
+                        (al_truthy(G) andalso al_truthy(xa_be_x64_leaf_in_p(Op, ["l.and", "l.or", "l.xor"])))) of
                         true ->
                             xa_be_leaf_ub_r12_reads_p(Ref, xa_air_inst_args(al_car(Is)));
                         false -> nil
                     end of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            case (Op =:= "l.shl") of
+                            case case al_truthy(G) of
                                 true ->
-                                    xa_be_leaf_rw_sar_src(Ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(al_car(Is), 0)));
+                                    case (Op =:= "l.and") of
+                                        true ->
+                                            xa_be_leaf_ub_r12_shr_read_p(Ref, xa_air_inst_args(al_car(Is)));
+                                        false -> nil
+                                    end;
                                 false -> nil
+                            end of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    case (Op =:= "l.shl") of
+                                        true ->
+                                            xa_be_leaf_rw_sar_src(Ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(al_car(Is), 0)));
+                                        false -> nil
+                                    end
                             end
                     end;
                 false -> nil
             end
         end) of
-            true -> xa_be_leaf_ub_r12_is(Ref, al_cdr(Is), al_cons(xa_be_leaf_rw_d0(al_car(Is)), Acc));
-            false -> xa_be_leaf_ub_r12_is(Ref, al_cdr(Is), Acc)
+            true -> xa_be_leaf_ub_r12_is(Ref, al_cdr(Is), al_cons(xa_be_leaf_rw_d0(al_car(Is)), Acc), G);
+            false -> xa_be_leaf_ub_r12_is(Ref, al_cdr(Is), Acc, G)
         end
     end.
 
@@ -2174,10 +2433,22 @@ xa_be_leaf_idx_mod_data(Idx) ->
 
 %% Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
 xa_be_leaf_ub_verify_fn_ref_data(FnPre, LfnUnpriv, Cps, Cret, Script, Mdata) ->
-    Ref = case (al_truthy(xa_be_leaf_ub_pre_size_ok_p(FnPre)) andalso
-        al_truthy(xa_be_leaf_ub_size_ok_p(LfnUnpriv))) of
-        true -> xa_be_leaf_ub_replay(xa_be_leaf_rw_of_fn_ex(FnPre, Cps, Cret, xa_be_leaf_md_bigs(Mdata)), Script);
-        false -> fail
+    xa_be_leaf_ub_verify_fn_ref_from(FnPre, LfnUnpriv, Cps, Cret, Script, Mdata, nil).
+
+%% The same, with pre `(k . ref-k)` (or nil) the replay of script's first k steps from fn-pre, computed once and shared by
+%% two scripts with that common prefix (replay is a pure function of the steps, so replaying the rest from ref-k is
+%% the replay of the whole script).
+xa_be_leaf_ub_verify_fn_ref_from(FnPre, LfnUnpriv, Cps, Cret, Script, Mdata, Pre) ->
+    Ref = case (not (al_truthy(xa_be_leaf_ub_pre_size_ok_p(FnPre)) andalso
+        al_truthy(xa_be_leaf_ub_size_ok_p(LfnUnpriv)))) of
+        true -> fail;
+        false -> case (is_list(Pre) andalso Pre =/= []) of
+            true -> case (al_cdr(Pre) =:= fail) of
+                true -> fail;
+                false -> xa_be_leaf_ub_replay(al_cdr(Pre), xa_be_leaf_ub_drop(Script, al_car(Pre)))
+            end;
+            false -> xa_be_leaf_ub_replay(xa_be_leaf_rw_of_fn_ex(FnPre, Cps, Cret, xa_be_leaf_md_bigs(Mdata)), Script)
+        end
     end,
     case ((not (Ref =:= fail)) andalso
         (not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(LfnUnpriv), "no-tc"))) andalso
@@ -2657,13 +2928,14 @@ xa_be_leaf_ub_has_good_ret_p(Ref, An, Ns, SeenNonneg) ->
 xa_be_leaf_ub_search_data(FnPre, Cps, Cret, Mdata) ->
     xa_be_leaf_ub_search_data_opt(FnPre, Cps, Cret, Mdata, true).
 
-%% The unboxer search with the untagging passes (R11p, R12, R13) enabled only when untag-p.
+%% The unboxer search with the untagging passes enabled only when untag-p: t tries both untagging variants, 'base
+%% only the base variant (R11p, R12, R13, no loop-raw R14 / R12g), nil none.
 xa_be_leaf_ub_search_data_opt(FnPre, Cps, Cret, Mdata, UntagP) ->
     Bs = xa_air_fn_blocks(FnPre),
     Nb0 = xa_air_v_nblks(Bs),
     Ni0 = xa_be_leaf_ub_ninsts(Bs, 0, Nb0, 0),
     Budget = al_wrap((1024 + al_wrap((12 * al_wrap((Nb0 + Ni0)))))),
-    Ref0 = al_put(xa_be_leaf_rw_of_fn_ex(FnPre, Cps, Cret, xa_be_leaf_md_bigs(Mdata)), "no-untag", (not al_truthy(UntagP))),
+    Ref0 = al_put(al_put(xa_be_leaf_rw_of_fn_ex(FnPre, Cps, Cret, xa_be_leaf_md_bigs(Mdata)), "no-untag", (not al_truthy(UntagP))), "no-loopraw", (UntagP =:= base)),
     S0 = xa_be_leaf_ub_phase0([Ref0, nil, nil, Budget]),
     Cap = xa_be_leaf_iv_min(64, al_wrap((xa_list_len(maps:get("order", al_nth(0, S0), nil)) + 8))),
     Rr0 = xa_be_leaf_ub_rounds(S0, 1, Cap, xa_be_leaf_ub_irred_count(al_nth(0, S0))),
@@ -2685,6 +2957,16 @@ xa_be_leaf_ub_search_data_opt(FnPre, Cps, Cret, Mdata, UntagP) ->
         true -> Sm;
         false -> xa_be_leaf_ub_finish(Sm, al_wrap((RNc + 2)), UsedNc)
     end,
+    Out = xa_be_leaf_ub_search_out(S1, UsedNc),
+    case (al_truthy(Out) andalso
+        al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(1, Out), r14)) andalso
+        (xa_list_len(S1) > 4)) of
+        true -> [al_nth(0, Out), al_nth(1, Out), al_nth(2, Out), xa_be_leaf_ub_search_out(al_nth(4, S1), UsedNc)];
+        false -> Out
+    end.
+
+%% Final checks of a finished search state: `(u script ref)` or nil.
+xa_be_leaf_ub_search_out(S1, UsedNc) ->
     Ref = al_nth(0, S1),
     case ((al_nth(3, S1) > 0) andalso
         (xa_list_len(maps:get("order", Ref, nil)) =< xa_be_leaf_ub_max_blks()) andalso
@@ -2705,9 +2987,10 @@ xa_be_leaf_ub_search_data_opt(FnPre, Cps, Cret, Mdata, UntagP) ->
 xa_be_leaf_unify_data(Fn, Cps, Cret, Mdata) ->
     xa_be_leaf_unify_data_opt(Fn, Cps, Cret, Mdata, true).
 
-%% The unified pipeline with the untagging passes enabled only when untag-p. An untagged search whose clone the
-%% unprivileged verifier or the replay rejects is redone without them (and the drivers retry with them off when an
-%% untagged clone declines in the backend), so untagging never costs an export its leaf.
+%% The unified pipeline with the untagging passes enabled only when untag-p (t, 'base or nil, as in
+%% `xa-be-leaf-ub-search-data-opt`). A search whose clone the unprivileged verifier or the replay rejects is redone
+%% with the base variant when it carried a loop-raw R14 step, and otherwise without untagging (the drivers likewise
+%% retry when an untagged clone declines in the backend), so untagging never costs an export its leaf.
 xa_be_leaf_unify_data_opt(Fn, Cps, Cret, Mdata, UntagP) ->
     case ((not al_truthy(xa_be_leaf_ub_sig_p(Cps, Cret))) orelse
         (not (xa_list_len(xa_air_fn_params(Fn)) =:= xa_list_len(Cps))) orelse
@@ -2716,43 +2999,103 @@ xa_be_leaf_unify_data_opt(Fn, Cps, Cret, Mdata, UntagP) ->
         true -> nil;
         false ->
             Sr = xa_be_leaf_ub_search_data_opt(Fn, Cps, Cret, Mdata, UntagP),
-            Vref = case (al_truthy(Sr) andalso al_truthy(xa_be_leaf_ub_verify_air_p(al_nth(0, Sr), true))) of
-                true -> xa_be_leaf_ub_verify_fn_ref_data(Fn, al_nth(0, Sr), Cps, Cret, al_nth(1, Sr), Mdata);
+            Pre = case (al_truthy(Sr) andalso al_pairp(al_nth(3, Sr))) of
+                true -> xa_be_leaf_ub_shared_pre(Fn, Cps, Cret, Mdata, al_nth(1, Sr), al_nth(1, al_nth(3, Sr)));
                 false -> nil
             end,
-            case (Vref =:= nil orelse Vref =:= []) of
-                true ->
-                    case (al_truthy(Sr) andalso
-                        al_truthy(UntagP) andalso
-                        al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(1, Sr)))) of
-                        true -> xa_be_leaf_unify_data_opt(Fn, Cps, Cret, Mdata, nil);
-                        false -> nil
-                    end;
-                false ->
-                    U = al_nth(0, Sr),
-                    Lfn = xa_air_mk_fn(
-                        xa_air_fn_name(U),
-                        xa_air_fn_params(U),
-                        xa_air_fn_rets(U),
-                        xa_air_fn_effects(U),
-                        xa_air_fn_caps(U),
-                        xa_air_fn_blocks(U),
-                        xa_air_fn_valtbl(U),
-                        xa_air_fn_valord(U),
-                        xa_air_fn_blkidx(U),
-                        xa_append_fast(xa_air_fn_attrs(U), ["no-tc", "noguard"])
-                    ),
-                    case al_truthy(xa_be_leaf_ub_attrs_delta_p(Lfn, U)) of
-                        true ->
-                            [
-                                Lfn,
-                                U,
-                                al_nth(1, Sr),
-                                maps:get("tags", Vref, nil),
-                                xa_be_leaf_ub_wits(U, maps:get("nz", Vref, nil))
-                            ];
-                        false -> nil
+            R = case al_truthy(Sr) of
+                true -> xa_be_leaf_unify_check(Fn, Sr, Cps, Cret, Mdata, Pre);
+                false -> nil
+            end,
+            case (is_list(R) andalso R =/= []) of
+                true -> case al_truthy(al_nth(3, Sr)) of
+                    true -> xa_append_fast(R, [xa_be_leaf_unify_check(Fn, al_nth(3, Sr), Cps, Cret, Mdata, Pre)]);
+                    false -> R
+                end;
+                false -> case (R =:= bad) of
+                    true -> nil;
+                    false -> case (al_truthy(Sr) andalso
+                        (UntagP =:= true) andalso
+                        al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(1, Sr), r14))) of
+                        true -> xa_be_leaf_unify_data_opt(Fn, Cps, Cret, Mdata, base);
+                        false -> case (al_truthy(Sr) andalso
+                            al_truthy(UntagP) andalso
+                            al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(1, Sr)))) of
+                            true -> xa_be_leaf_unify_data_opt(Fn, Cps, Cret, Mdata, nil);
+                            false -> nil
+                        end
                     end
+                end
+            end
+    end.
+
+%% Shared prefix replay `(k . ref-k)` of scripts a and b: k their common prefix length and ref-k the replay of those
+%% steps from fn ('fail when the prefix fails), so the loop-raw and base results each replay only their own suffix.
+xa_be_leaf_ub_shared_pre(Fn, Cps, Cret, Mdata, A, B) ->
+    K = xa_be_leaf_ub_common_len(A, B, 0),
+    al_cons(K, xa_be_leaf_ub_replay_n(xa_be_leaf_rw_of_fn_ex(Fn, Cps, Cret, xa_be_leaf_md_bigs(Mdata)), A, K)).
+
+%% Length of the common prefix of step lists a and b.
+xa_be_leaf_ub_common_len(A, B, K) ->
+    case ((is_list(A) andalso A =/= []) andalso
+        (is_list(B) andalso B =/= []) andalso
+        (al_car(A) =:= al_car(B))) of
+        true -> xa_be_leaf_ub_common_len(al_cdr(A), al_cdr(B), al_wrap((K + 1)));
+        false -> K
+    end.
+
+%% Replay the first n steps of steps on ref: the resulting ref, or 'fail.
+xa_be_leaf_ub_replay_n(Ref, Steps, N) ->
+    case ((N =< 0) orelse (Steps =:= nil orelse Steps =:= [])) of
+        true -> Ref;
+        false -> R = xa_be_leaf_ub_step(Ref, al_car(Steps)),
+        case (R =:= fail) of
+            true -> fail;
+            false -> xa_be_leaf_ub_replay_n(R, al_cdr(Steps), al_wrap((N - 1)))
+        end
+    end.
+
+%% steps without its first n elements.
+xa_be_leaf_ub_drop(Steps, N) ->
+    case ((N =< 0) orelse (Steps =:= nil orelse Steps =:= [])) of
+        true -> Steps;
+        false -> xa_be_leaf_ub_drop(al_cdr(Steps), al_wrap((N - 1)))
+    end.
+
+%% Verify and replay one search result sr `(u script ref ...)`: `(lfn u script tags wits)`, nil when the unprivileged
+%% verifier or the replay rejects it, or 'bad when only the final attribute check fails. pre is the shared prefix
+%% replay of `xa-be-leaf-ub-verify-fn-ref-from` (or nil).
+xa_be_leaf_unify_check(Fn, Sr, Cps, Cret, Mdata, Pre) ->
+    Vref = case (al_truthy(Sr) andalso al_truthy(xa_be_leaf_ub_verify_air_p(al_nth(0, Sr), true))) of
+        true -> xa_be_leaf_ub_verify_fn_ref_from(Fn, al_nth(0, Sr), Cps, Cret, al_nth(1, Sr), Mdata, Pre);
+        false -> nil
+    end,
+    case (Vref =:= nil orelse Vref =:= []) of
+        true -> nil;
+        false ->
+            U = al_nth(0, Sr),
+            Lfn = xa_air_mk_fn(
+                xa_air_fn_name(U),
+                xa_air_fn_params(U),
+                xa_air_fn_rets(U),
+                xa_air_fn_effects(U),
+                xa_air_fn_caps(U),
+                xa_air_fn_blocks(U),
+                xa_air_fn_valtbl(U),
+                xa_air_fn_valord(U),
+                xa_air_fn_blkidx(U),
+                xa_append_fast(xa_air_fn_attrs(U), ["no-tc", "noguard"])
+            ),
+            case al_truthy(xa_be_leaf_ub_attrs_delta_p(Lfn, U)) of
+                true ->
+                    [
+                        Lfn,
+                        U,
+                        al_nth(1, Sr),
+                        maps:get("tags", Vref, nil),
+                        xa_be_leaf_ub_wits(U, maps:get("nz", Vref, nil))
+                    ];
+                false -> bad
             end
     end.
 
@@ -2798,9 +3141,10 @@ xa_be_leaf_ub_tag_list_acc(Fps, M, Acc) ->
             )
     end.
 
-%% Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil.
+%% Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil. These f64 entries
+%% compile one clone with no machine-level variant choice, so they use the base untagging variant.
 xa_be_leaf_unbox_air_tags(Fn, Params, RetTy) ->
-    R = xa_be_leaf_unify(Fn, Params, RetTy),
+    R = xa_be_leaf_unify_data_opt(Fn, Params, RetTy, nil, base),
     case (R =:= nil orelse R =:= []) of
         true -> nil;
         false -> al_cons(al_nth(0, R), xa_be_leaf_ub_tag_list(xa_air_fn_params(Fn), al_nth(3, R)))
@@ -2827,24 +3171,163 @@ xa_be_leaf_unbox_air_wits_mod_data(Fn, FnMap, Params, RetTy, Mdata) ->
 %% The same with the untagging passes enabled only when untag-p: `(lfn tags wits retry)`, retry non-nil when the
 %% replayed script applied an untagging step (R11p, R12, R13), so a backend decline of this clone is retried without
 %% them (a clone that qualifies is never compiled twice); retry is 'r9g when the script also has a guarded W2 injection
-%% (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one.
+%% (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one, and 'loopraw when it
+%% has a loop-raw R14 step, so the driver also compiles the base variant and keeps the better machine code.
 xa_be_leaf_unbox_air_wits_mod_data_opt(Fn, FnMap, Params, RetTy, Mdata, UntagP) ->
     R = xa_be_leaf_unify_mod_data_opt(Fn, FnMap, Params, RetTy, Mdata, UntagP),
+    xa_be_leaf_unbox_wits_of(Fn, R).
+
+%% Driver view `(lfn tags wits retry [base])` of a unified result r (nil passes through); base is the driver view of the
+%% base-variant result r carries as its sixth element, when present.
+xa_be_leaf_unbox_wits_of(Fn, R) ->
     case (R =:= nil orelse R =:= []) of
         true -> nil;
         false ->
-            [
-                al_nth(0, R),
-                xa_be_leaf_ub_tag_list(xa_air_fn_params(Fn), al_nth(3, R)),
-                al_nth(4, R),
-                case (not al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(2, R)))) of
-                    true -> nil;
-                    false -> case al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(2, R), r9g)) of
-                        true -> r9g;
-                        false -> true
-                    end
+            xa_append_fast(
+                xa_be_leaf_unbox_wits_1(Fn, R),
+                case al_pairp(al_nth(5, R)) of
+                    true -> [xa_be_leaf_unbox_wits_1(Fn, al_nth(5, R))];
+                    false -> nil
                 end
-            ]
+            )
+    end.
+
+%% Driver view `(lfn tags wits retry)` of one unified result r.
+xa_be_leaf_unbox_wits_1(Fn, R) ->
+    [
+        al_nth(0, R),
+        xa_be_leaf_ub_tag_list(xa_air_fn_params(Fn), al_nth(3, R)),
+        al_nth(4, R),
+        case (not al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(2, R)))) of
+            true -> nil;
+            false -> case al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(2, R), r14)) of
+                true -> loopraw;
+                false -> case al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(2, R), r9g)) of
+                    true -> r9g;
+                    false -> true
+                end
+            end
+        end
+    ].
+
+%% Retry marker of a driver attempt on driver view u: `('loopraw . base-view)` for a loop-raw clone (base-view the
+%% precomputed base-variant view, or nil to recompute it), else u's retry (nil, t or 'r9g).
+xa_be_leaf_u_retry(U) ->
+    case (not (is_list(U) andalso U =/= [])) of
+        true -> nil;
+        false -> case (al_nth(3, U) =:= loopraw) of
+            true -> al_cons(loopraw, al_nth(4, U));
+            false -> al_nth(3, U)
+        end
+    end.
+
+%% True when retry marker m names a loop-raw clone.
+xa_be_leaf_loopraw_retry_p(M) ->
+    ((is_list(M) andalso M =/= []) andalso (al_car(M) =:= loopraw)).
+
+%% Machine-level choice between a loop-raw clone a and the base-variant clone b (each `#(leaf-clone fast desc tier
+%% ...)`, or a non-vector for a decline): a only when it is a clone of no higher tier whose fast body has a strictly
+%% lower loop-weighted machine cost (`xa-be-leaf-mc-cost`), so the loop-raw variant never makes an export worse.
+%% Target td with the test-only `"leaf-force-loopraw"` tag keeps any loop-raw clone a (live tests of rejected clones).
+xa_be_leaf_pick_loopraw_td(A, B, Td) ->
+    case ((is_tuple(A) andalso element(1, A) =:= al_vec) andalso
+        (is_list(Td) andalso Td =/= []) andalso
+        al_truthy(xa_tgt_impl_has_p(al_nth(7, Td), "leaf-force-loopraw"))) of
+        true -> A;
+        false -> xa_be_leaf_pick_loopraw(A, B)
+    end.
+
+xa_be_leaf_pick_loopraw(A, B) ->
+    case (not (is_tuple(A) andalso element(1, A) =:= al_vec)) of
+        true -> B;
+        false -> case (not (is_tuple(B) andalso element(1, B) =:= al_vec)) of
+            true -> A;
+            false -> case ((al_at(A, 3) =< al_at(B, 3)) andalso
+                (xa_be_leaf_mc_cost(al_at(A, 1)) < xa_be_leaf_mc_cost(al_at(B, 1)))) of
+                true -> A;
+                false -> B
+            end
+        end
+    end.
+
+%% Loop-weighted machine cost of a fast body (x86-64 or AArch64 instruction list): every instruction counts 1 and 16
+%% inside a loop, a span from a label to a later branch back to it (labels are `(0 name)` or `(lbl name)` items).
+xa_be_leaf_mc_cost(Is) ->
+    V = xa_air_list_to_vec(Is),
+    xa_be_leaf_mc_cost_at(V, 0, al_len(V), xa_be_leaf_mc_loops(V, 0, al_len(V), #{}, nil), 0).
+
+%% True when instruction x is a label item.
+xa_be_leaf_mc_lbl_p(X) ->
+    ((is_list(X) andalso X =/= []) andalso
+        ((al_car(X) =:= 0) orelse (al_car(X) =:= lbl)) andalso
+        al_pairp(al_cdr(X)) andalso
+        is_list(al_nth(1, X))).
+
+%% Loop spans `(start . end)` of v: a non-label item at i whose last operand names a label already seen at j < i.
+xa_be_leaf_mc_loops(V, I, N, Seen, Acc) ->
+    case (I >= N) of
+        true -> Acc;
+        false ->
+            X = al_at(V, I),
+            Lp = xa_be_leaf_mc_lbl_p(X),
+            Tl = case ((is_list(X) andalso X =/= []) andalso (not al_truthy(Lp))) of
+                true -> xa_be_leaf_mc_last(X);
+                false -> nil
+            end,
+            J = case is_list(Tl) of
+                true -> maps:get(Tl, Seen, nil);
+                false -> nil
+            end,
+            xa_be_leaf_mc_loops(
+                V,
+                al_wrap((I + 1)),
+                N,
+                case al_truthy(Lp) of
+                    true -> al_put(Seen, al_nth(1, X), I);
+                    false -> Seen
+                end,
+                case (J =:= nil orelse J =:= []) of
+                    true -> Acc;
+                    false -> al_cons(al_cons(J, I), Acc)
+                end
+            )
+    end.
+
+%% Last element of list x.
+xa_be_leaf_mc_last(X) ->
+    case al_null(al_cdr(X)) of
+        true -> al_car(X);
+        false -> xa_be_leaf_mc_last(al_cdr(X))
+    end.
+
+%% Sum of item costs of v from i: labels 0, items inside a loop span 16, others 1.
+xa_be_leaf_mc_cost_at(V, I, N, Spans, Acc) ->
+    case (I >= N) of
+        true -> Acc;
+        false ->
+            xa_be_leaf_mc_cost_at(
+                V,
+                al_wrap((I + 1)),
+                N,
+                Spans,
+                al_wrap((Acc + case al_truthy(xa_be_leaf_mc_lbl_p(al_at(V, I))) of
+                    true -> 0;
+                    false -> case al_truthy(xa_be_leaf_mc_in_span_p(I, Spans)) of
+                        true -> 16;
+                        false -> 1
+                    end
+                end))
+            )
+    end.
+
+%% True when position i lies in one of spans.
+xa_be_leaf_mc_in_span_p(I, Spans) ->
+    case (Spans =:= nil orelse Spans =:= []) of
+        true -> nil;
+        false -> case ((I >= al_car(al_car(Spans))) andalso (I =< al_cdr(al_car(Spans)))) of
+            true -> true;
+            false -> xa_be_leaf_mc_in_span_p(I, al_cdr(Spans))
+        end
     end.
 
 %% True when script sc holds a step of rule.
@@ -2861,7 +3344,7 @@ xa_be_leaf_ub_rule_in_p(Sc, Rule) ->
 xa_be_leaf_ub_untag_script_p(Sc) ->
     case (Sc =:= nil orelse Sc =:= []) of
         true -> nil;
-        false -> case al_truthy(member(al_nth(1, al_car(Sc)), [r11p, r12, r13])) of
+        false -> case al_truthy(member(al_nth(1, al_car(Sc)), [r11p, r12, r12g, r13, r14])) of
             true -> true;
             false -> xa_be_leaf_ub_untag_script_p(al_cdr(Sc))
         end

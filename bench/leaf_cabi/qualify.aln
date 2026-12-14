@@ -388,7 +388,7 @@
 ;; Expected tiers of `pc_w4g.aln`, identical on all 8 targets (Win64 objects built with `--win64-leaf-tier2`).
 (def- q-w4g-want (target)
   (list (list "w4g_chase" 1) (list "w4g_pkt" 1) (list "w4g_many" 1) (list "w4g_stride" 1) (list "w4g_ptr_id" 1)
-        (list "w4g_ptr_diff" 1) (list "w4g_wr" 2) (list "w4g_pick" 2)))
+        (list "w4g_ptr_diff" 1) (list "w4g_wr" 2) (list "w4g_pick" 2) (list "w4g_mix" 1)))
 
 ;; Gate `pc_w4g.aln` on every target (tiers plus every per-object rule), then pin the untagging on the `-O2` object.
 (def- q-w4g-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
@@ -407,7 +407,8 @@
 ;; logical right shift by 3 (no pointer untag); the `w4g_chase` and `w4g_stride` fast bodies hold no more right shifts by
 ;; 3 than returns (each return converts the tagged sum once; R13 removed every per-load offset untag); and the
 ;; `w4g_pick` c-sym checks all ten pointers with the 56-bit test, its stack-passed ones (4 on SysV, 6 on Win64, 2 on
-;; AArch64) each loaded from the caller stack and tested.
+;; AArch64) each loaded from the caller stack and tested; and the `w4g_chase` fast body never applies the tagged
+;; 32-bit mask (R14 raw loop carrier), and the `w4g_mix` fast body stays within its size pin.
 (def- q-w4g-pins (st od target path) (!io !fs-ro !exec)
   (let* ((o (q-read path)) (dis (if (null o) nil (q-disasm od path)))
          (recs (if (null o) nil (car (q-meta-decode (q-o-meta o) (q-o-tsz o))))))
@@ -416,7 +417,7 @@
       (->> st
         (q-w4g-pin-csym target dis recs "w4g_pkt" nil) (q-w4g-pin-csym target dis recs "w4g_many" nil)
         (q-w4g-pin-csym target dis recs "w4g_ptr_id" nil) (q-w4g-pin-csym target dis recs "w4g_ptr_diff" t)
-        (q-w4g-pin-chk56 target dis recs)
+        (q-w4g-pin-chk56 target dis recs) (q-w4g-pin-nomask target dis recs) (q-w4g-pin-mixcap target dis recs)
         (q-w4g-pin-lsr target dis recs "w4g_pkt") (q-w4g-pin-lsr target dis recs "w4g_chase")
         (q-w4g-pin-lsr target dis recs "w4g_stride") (q-w4g-pin-lsr target dis recs "w4g_many")
         (q-w4g-pin-sar target dis recs "w4g_chase") (q-w4g-pin-sar target dis recs "w4g_stride")))))
@@ -461,6 +462,22 @@
          (want (cond ((equal target "x86-64-pc-windows-msvc") 6) ((s/starts-with target "x86-64") 4) (t 2))))
     (q-chk st (cat target ": W4G w4g_pick c-sym checks all 10 pointers with the 56-bit test (" (str k) "), " (str ks) " of them stack-passed (want " (str want) ")")
       (and (pairp rows) (fx= k 10) (fx= ks want)))))
+;; Loop-raw pin: the `w4g_chase` fast body never applies the tagged 32-bit mask `0x7fffffff8` (the accumulator is
+;; carried raw by R14 and masked with `0xffffffff` or a 32-bit move instead).
+(def- q-w4g-pin-nomask (target dis recs st) !io
+  (let* ((r (q-w4g-rec recs "w4g_chase")) (rows (if r (q-w4g-rows dis (q-r-foff r) (fx+ (q-r-foff r) (q-r-flen r)) nil) nil)))
+    (q-chk st (cat target ": W4G w4g_chase fast body carries its accumulator raw (no tagged 0x7fffffff8 mask)")
+      (and (pairp rows) (fx= (q-w4g-count rows q-w4g-tagmask-p 0) 0)))))
+;; Size pin (a static instruction count, not the loop-weighted machine cost the selector compares): the `w4g_mix` fast
+;; body, whose loop-raw clone the machine-level choice drops on x86-64, holds no more instructions than the base
+;; untagging variant's did when the pin was set (111 SysV, 112 Android, 129 Win64, 84 AArch64).
+(def- q-w4g-pin-mixcap (target dis recs st) !io
+  (let* ((r (q-w4g-rec recs "w4g_mix")) (rows (if r (q-w4g-rows dis (q-r-foff r) (fx+ (q-r-foff r) (q-r-flen r)) nil) nil))
+         (k (len rows))
+         (cap (cond ((equal target "x86-64-pc-windows-msvc") 129) ((equal target "x86-64-linux-android") 112) ((s/starts-with target "x86-64") 111) (t 84))))
+    (q-chk st (cat target ": W4G w4g_mix fast body size pin: " (str k) " instructions <= " (str cap) " (base untagging variant)")
+      (and (pairp rows) (fx<= k cap)))))
+(def- q-w4g-tagmask-p (r) (s/contains (vec-ref r 3) "0x7fffffff8"))
 (def- q-w4g-pin-lsr (target dis recs nm st) !io
   (let* ((r (q-w4g-rec recs nm)) (rows (if r (q-w4g-rows dis (q-r-foff r) (fx+ (q-r-foff r) (q-r-flen r)) nil) nil)))
     (q-chk st (cat target ": W4G " nm " fast body has no pointer untag (logical right shift by 3)")

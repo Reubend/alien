@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 88 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2326,6 +2326,19 @@ pub fn xa_be_a64_leaf_u_sig_p(ps: Val, rt: Val) -> Val {
 /// Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 pub fn xa_be_a64_leaf_u_try_td(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     let r = xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, true);
+    if al_truthy(&(xa_be_leaf_loopraw_retry_p(tail(r)))) {
+        xa_be_leaf_pick_loopraw_td(
+            head(r),
+            xa_be_a64_leaf_u_try_fin(d, flbl, idx, td, xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, sym("base"), tail(tail(r)))),
+            td
+        )
+    } else {
+        xa_be_a64_leaf_u_try_fin(d, flbl, idx, td, r)
+    }
+}
+
+/// Finish a driver attempt r: its clone, or the retry without untagging when an untagged clone declined.
+pub fn xa_be_a64_leaf_u_try_fin(d: Val, flbl: Val, idx: Val, td: Val, r: Val) -> Val {
     if (head(r).is_none() && al_truthy(&(tail(r)))) {
         head(xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, None))
     } else {
@@ -2337,6 +2350,11 @@ pub fn xa_be_a64_leaf_u_try_td(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
 /// when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
 /// such a clone is retried without the untagging passes.
 pub fn xa_be_a64_leaf_u_try_td_opt(d: Val, flbl: Val, idx: Val, td: Val, untag_p: Val) -> Val {
+    xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, untag_p, None)
+}
+
+/// The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+pub fn xa_be_a64_leaf_u_try_td_opt_u(d: Val, flbl: Val, idx: Val, td: Val, untag_p: Val, pu: Val) -> Val {
     let hit = (if idx.is_none() { None } else { idx.get(flbl) });
     let c_sym = xa_ffi_exp_c_sym(d);
     let ps = xa_ffi_exp_params(d);
@@ -2352,22 +2370,18 @@ pub fn xa_be_a64_leaf_u_try_td_opt(d: Val, flbl: Val, idx: Val, td: Val, untag_p
     };
     let cls_list = (if al_truthy(&(ok)) { xa_be_a64_classify_args(ps, td, 0) } else { None });
     let has_stk_p = (if al_truthy(&(ok)) { xa_be_leaf_cls_has_stack_p(cls_list) } else { None });
-    let u = if (al_truthy(&(ok)) && ((!al_truthy(&(has_stk_p))) || (xa_list_len(ps) <= 16))) {
-        xa_be_leaf_unbox_air_wits_mod_data_opt(
-            head(hit),
-            if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {
-                xa_be_leaf_idx_fn_map(idx)
-            } else {
-                None
-            },
-            ps,
-            rt,
-            xa_be_leaf_idx_mod_data(idx),
-            untag_p
-        )
-    } else {
-        None
-    };
+    let u = (if (!(al_truthy(&(ok)) && ((!al_truthy(&(has_stk_p))) || (xa_list_len(ps) <= 16)))) { None } else { (if pairp(pu) { pu } else { xa_be_leaf_unbox_air_wits_mod_data_opt(
+        head(hit),
+        if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {
+            xa_be_leaf_idx_fn_map(idx)
+        } else {
+            None
+        },
+        ps,
+        rt,
+        xa_be_leaf_idx_mod_data(idx),
+        untag_p
+    ) }) });
     cons(
         if u.is_none() {
             None
@@ -2414,7 +2428,7 @@ pub fn xa_be_a64_leaf_u_try_td_opt(d: Val, flbl: Val, idx: Val, td: Val, untag_p
                 }
             }
         },
-        (if pairp(u) { nth(3, u) } else { None })
+        xa_be_leaf_u_retry(u)
     )
 }
 

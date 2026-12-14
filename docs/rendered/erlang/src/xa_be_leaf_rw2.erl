@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 267 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 295 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_rw_imm_p/2, xa_be_leaf_rw_dop/3, xa_be_leaf_rw_rt_sym/1, xa_be_leaf_rw_arg/2, xa_be_leaf_rw_single_entry_p/4, xa_be_leaf_rw_retype_param/3, xa_be_leaf_rw_retype_ps/3, xa_be_leaf_rw_retype_ps_acc/4, xa_be_leaf_rw_retype_dst/4, xa_be_leaf_rw_pass_closure/2, xa_be_leaf_rw_pass_step/3, xa_be_leaf_rw_pass_ps/4, xa_be_leaf_rw_all_args_in_p/3, xa_be_leaf_rw_edge_site_p/4, xa_be_leaf_rw_count_ref_args/3, xa_be_leaf_rw_edge_args_ok_p/4, xa_be_leaf_rw_edge_args_in_p/4, xa_be_leaf_rw_r4_match/3, xa_be_leaf_rw_jump_tgt/2, xa_be_leaf_rw_word_of_p/3, xa_be_leaf_rw_r4_apply/4, xa_be_leaf_rw_int_guard/2, xa_be_leaf_rw_int_guard_ns/3, xa_be_leaf_rw_int_guard_n1/5, xa_be_leaf_rw_int_guard_at/3, xa_be_leaf_rw_word_eq_p/3, xa_be_leaf_rw_type_trap_p/1, xa_be_leaf_rw_sweep/2, xa_be_leaf_rw_sweep_pass/3, xa_be_leaf_rw_all_dsts/1, xa_be_leaf_rw_all_dsts_ns/3, xa_be_leaf_rw_entry_pass_p/2, xa_be_leaf_rw_pidx/3, xa_be_leaf_rw_u64_closure/5, xa_be_leaf_rw_u64_q/6, xa_be_leaf_rw_u64_w/4, xa_be_leaf_rw_tag_uses_ok_p/2, xa_be_leaf_rw_tag_sites_ok_p/2, xa_be_leaf_rw_diamond_heads/5, xa_be_leaf_rw_collapse_all/3, xa_be_leaf_rw_collapse_q/3, xa_be_leaf_rw_closure_empty_p/2, xa_be_leaf_rw_no_val_reads_p/1, xa_be_leaf_rw_retype_all/3, xa_be_leaf_rw_r11_u64/2, xa_be_leaf_rw_cdrs/2, xa_be_leaf_rw_tag_eqs/3, xa_be_leaf_rw_site_dsts/1, xa_be_leaf_rw_site_dsts_acc/2, xa_be_leaf_rw_u64_guard/3, xa_be_leaf_rw_u64_guard_ws/4, xa_be_leaf_rw_guard_fold_keep/2, xa_be_leaf_rw_bool_closure/4, xa_be_leaf_rw_bool_q/5, xa_be_leaf_rw_truthy_sites_p/2, xa_be_leaf_rw_truthy_rewrite/2, xa_be_leaf_rw_truthy_sites/3, xa_be_leaf_rw_r11_bool/2, xa_be_leaf_rw_bool_word_canon/3, xa_be_leaf_rw_bool_sel_op_p/4, xa_be_leaf_rw_bool_sel_op_wl/5, xa_be_leaf_rw_bool_word_ok_p/4, xa_be_leaf_rw_bool_word_ok_wl/3, xa_be_leaf_rw_bool_words_rw/3, xa_be_leaf_rw_bool_word_sites/6, xa_be_leaf_rw_bool_word_sites_wl/3, xa_be_leaf_rw_bool_sel_sib_rw/6, xa_be_leaf_rw_bool_sel_sib_wl/6, xa_be_leaf_rw_bool_op_rw/5, xa_be_leaf_rw_bool_closure_ext/4, xa_be_leaf_rw_bool_q_ext/5, xa_be_leaf_rw_pending_bool/2, xa_be_leaf_rw_pending_bool_acc/3, xa_be_leaf_rw_all_entry_pass_p/2, xa_be_leaf_rw_r11_bool_joint/1, xa_be_leaf_rw_set_add/2, xa_be_leaf_rw_f64_var_p/2, xa_be_leaf_rw_find_param/2, xa_be_leaf_rw_boxes/1, xa_be_leaf_rw_boxes_ns/3, xa_be_leaf_rw_boxes_is/4, xa_be_leaf_rw_box_tail/4, xa_be_leaf_rw_f64_admit/3, xa_be_leaf_rw_f64_admit_ps/2, xa_be_leaf_rw_f64_admit_boxes/2, xa_be_leaf_rw_f64_promote/2, xa_be_leaf_rw_f64_promote_ns/3, xa_be_leaf_rw_f64_promote_is/2, xa_be_leaf_rw_f64_promote_ps/4, xa_be_leaf_rw_f64_trues/4, xa_be_leaf_rw_f64_trues_is/4, xa_be_leaf_rw_f64_true_p/3, xa_be_leaf_rw_f64_base_p/3, xa_be_leaf_rw_hdr_load_p/3, xa_be_leaf_rw_pay_load_p/3, xa_be_leaf_rw_fold_trues/3, xa_be_leaf_rw_fold_trues_ns/3, xa_be_leaf_rw_true_params/3, xa_be_leaf_rw_true_ps/4, xa_be_leaf_rw_f64_sites/6, xa_be_leaf_rw_tagword_ok_p/3, xa_be_leaf_rw_hdr_uses_ok_p/3, xa_be_leaf_rw_chain_ok_p/5, xa_be_leaf_rw_true_uses_ok_p/3, xa_be_leaf_rw_true_edge_uses_ok_p/3, xa_be_leaf_rw_true_edge_sites_p/4, xa_be_leaf_rw_refine_ok_p/4, xa_be_leaf_rw_refine_sites_p/4, xa_be_leaf_rw_f64_classify/5, xa_be_leaf_rw_f64_payload/3, xa_be_leaf_rw_f64_apply/5, xa_be_leaf_rw_f64_payloads/3, xa_be_leaf_rw_f64_payloads_is/3, xa_be_leaf_rw_prune_true_params/3, xa_be_leaf_rw_prune_tps/4, xa_be_leaf_rw_f64_del_chains/2, xa_be_leaf_rw_f64_del_pass/4, xa_be_leaf_rw_f64_chain_inst_p/3, xa_be_leaf_rw_f64_del_boxes/2, xa_be_leaf_rw_box_named/2, xa_be_leaf_rw_box_insts/3, xa_be_leaf_rw_del_insts/3, xa_be_leaf_rw_f64_retype/2, xa_be_leaf_rw_f64_tx/3, xa_be_leaf_rw_adm_sub_p/3, xa_be_leaf_rw_f64_live/2, xa_be_leaf_rw_f64_live_acc/3, xa_be_leaf_rw_boxes_gone_p/2, xa_be_leaf_rw_tag_all/3, xa_be_leaf_rw_r11_f64/1, xa_be_leaf_rw_pending_f64/2, xa_be_leaf_rw_pending_f64_acc/3, xa_be_leaf_rw_r5f/1, xa_be_leaf_rw_r5s_info/3, xa_be_leaf_rw_r5s_after/2, xa_be_leaf_rw_r5s_scan/5, xa_be_leaf_rw_r5s_immut_p/3, xa_be_leaf_rw_r5s_w_ok_p/2, xa_be_leaf_rw_sym_const/2, xa_be_leaf_rw_r5s_fold_symeq/2, xa_be_leaf_rw_r5s_fsy_w/2, xa_be_leaf_rw_r5s_fsy_c/2, xa_be_leaf_rw_r5s_fwd_sites/9, xa_be_leaf_rw_r5s_fold_tag/3, xa_be_leaf_rw_r5s_ft_a/4, xa_be_leaf_rw_r5s_ft_eq/4, xa_be_leaf_rw_r5s/2, xa_be_leaf_rw_add_blk/3, xa_be_leaf_rw_r5u64a_big/2, xa_be_leaf_rw_r5u64a_imm/1, xa_be_leaf_rw_r5u64a_uconst/2, xa_be_leaf_rw_r5u64a_sconst/2, xa_be_leaf_rw_r5u64a_fx_rng/3, xa_be_leaf_rw_r5u64a_head/2, xa_be_leaf_rw_r5u64a_cold_call/2, xa_be_leaf_rw_r5u64a_same_cold_p/3, xa_be_leaf_rw_r5u64a_defs_in_p/3, xa_be_leaf_rw_r5u64a_bdefs_ok_p/3, xa_be_leaf_rw_r5u64a_ds_in_p/3, xa_be_leaf_rw_r5u64a_ss_in_p/2, xa_be_leaf_rw_r5u64a_fblks/10, xa_be_leaf_rw_r5u64a_preds_in_p/3, xa_be_leaf_rw_r5u64a_step_nx/8, xa_be_leaf_rw_r5u64a_rsort/3, xa_be_leaf_rw_r5u64a_closed_dia_p/7, xa_be_leaf_rw_r5u64a_jpreds_ok_p/5, xa_be_leaf_rw_r5u64a_cpreds_ok_p/3, xa_be_leaf_rw_r5u64a_in_br_dia_p/3, xa_be_leaf_rw_r5u64a_any_br_pred_p/2, xa_be_leaf_rw_r5u64a_sline/5, xa_be_leaf_rw_r5u64a_sl_is/6, xa_be_leaf_rw_r5u64a_wop_p/3, xa_be_leaf_rw_r5u64a_rop_p/3, xa_be_leaf_rw_r5u64a_fixconst_p/2, xa_be_leaf_rw_r5u64a_mv_ok_p/6, xa_be_leaf_rw_r5u64a_sdiv_inst_p/4, xa_be_leaf_rw_r5u64a_sdiv_of_p/4, xa_be_leaf_rw_r5u64a_fval_ok_p/5, xa_be_leaf_rw_r5u64a_fblks_ok_p/6, xa_be_leaf_rw_r5u64a_fis_ok_p/2, xa_be_leaf_rw_r5u64a_frefs_ok_p/6, xa_be_leaf_rw_r5u64a_cmp_fb_ok_p/6, xa_be_leaf_rw_r5u64a_arith/5, xa_be_leaf_rw_r5u64a_cmp_op/2, xa_be_leaf_rw_r5u64a_cmp/4, xa_be_leaf_rw_r5u64a_grow/5, xa_be_leaf_rw_r5u64a_grow_ar/6, xa_be_leaf_rw_r5u64a_grow_ps/3, xa_be_leaf_rw_r5u64a_gp/5, xa_be_leaf_rw_r5u64a_pargs_sort/6, xa_be_leaf_rw_r5u64a_cmps/5, xa_be_leaf_rw_r5u64a_owned/3, xa_be_leaf_rw_r5u64a_own_ar/5, xa_be_leaf_rw_r5u64a_own_cmp/5, xa_be_leaf_rw_r5u64a_bref_ok_p/6, xa_be_leaf_rw_r5u64a_bargs_ok_p/6, xa_be_leaf_rw_r5u64a_term_ok_p/5, xa_be_leaf_rw_r5u64a_tops_ok_p/5, xa_be_leaf_rw_r5u64a_tag_ok_p/5, xa_be_leaf_rw_r5u64a_eq_br_ok_p/3, xa_be_leaf_rw_r5u64a_uses_ok_p/5, xa_be_leaf_rw_r5u64a_w_ok_p/5, xa_be_leaf_rw_r5u64a_or_ok_p/4, xa_be_leaf_rw_r5u64a_prune/5, xa_be_leaf_rw_r5u64a_keep/8, xa_be_leaf_rw_r5u64a_raw/4, xa_be_leaf_rw_r5u64a_apply_cmps/3, xa_be_leaf_rw_r5u64a_maybe_rebox/5, xa_be_leaf_rw_r5u64a_needs_rebox_p/4, xa_be_leaf_rw_r5u64a_subst_as/6, xa_be_leaf_rw_r5u64a_apply_ar/4, xa_be_leaf_rw_r5u64a_one_ar/3, xa_be_leaf_rw_r5u64a_one_sl/10, xa_be_leaf_rw_r5u64a_edges/3, xa_be_leaf_rw_r5u64a_eops/4, xa_be_leaf_rw_r5u64a_eargs/5, xa_be_leaf_rw_r5u64a_retype/2, xa_be_leaf_rw_r5u64a_guards/2, xa_be_leaf_rw_r5u64a_sweep/2, xa_be_leaf_rw_r5u64a_all_words/3, xa_be_leaf_rw_r5u64a_op_uses/4, xa_be_leaf_rw_r5u64a_ou_ss/3, xa_be_leaf_rw_r5u64a_bails_ok_p/1, xa_be_leaf_rw_r5u64a_bo_ns/3, xa_be_leaf_rw_r5u64a/1, xa_be_leaf_rw_ptr_closure/4, xa_be_leaf_rw_ptr_q/5, xa_be_leaf_rw_ptr_words/2, xa_be_leaf_rw_val_params_p/2, xa_be_leaf_rw_ptr_deref_p/2, xa_be_leaf_rw_untag3_p/1, xa_be_leaf_rw_ptr_free_p/2, xa_be_leaf_rw_ptr_free_ss/1, xa_be_leaf_rw_r11_ptr/2, xa_be_leaf_rw_shift_src/4, xa_be_leaf_rw_shl_src/2, xa_be_leaf_rw_sar_src/2, xa_be_leaf_rw_imm_s/1, xa_be_leaf_rw_shamt/1, xa_be_leaf_rw_src_in_p/5, xa_be_leaf_rw_r12_opnd/7, xa_be_leaf_rw_r12_round/2, xa_be_leaf_rw_i64_opnds_p/2, xa_be_leaf_rw_r12_cmp_a/2, xa_be_leaf_rw_keep_an/1, xa_be_leaf_rw_r12_set/7, xa_be_leaf_rw_r12_dopnd/3, xa_be_leaf_rw_sar_a_uses_p/3, xa_be_leaf_rw_r12_dist/5, xa_be_leaf_rw_r12/2, xa_be_leaf_rw_imm8_p/1, xa_be_leaf_rw_iv8_step/1, xa_be_leaf_rw_iv8_close/5, xa_be_leaf_rw_iv8_def/4, xa_be_leaf_rw_iv8_ins/5, xa_be_leaf_rw_iv8_uses/5, xa_be_leaf_rw_iv8_targets/4, xa_be_leaf_rw_iv8_tgt_ps/4, xa_be_leaf_rw_iv8_arg/2, xa_be_leaf_rw_iv8_nth/4, xa_be_leaf_rw_iv8_ops/5, xa_be_leaf_rw_iv8_edges/4, xa_be_leaf_rw_iv8_params/2, xa_be_leaf_rw_iv8_adds/2, xa_be_leaf_rw_iv8_ops_imm/2, xa_be_leaf_rw_iv8_cons/2, xa_be_leaf_rw_r13/2]).
+-export([xa_be_leaf_rw_imm_p/2, xa_be_leaf_rw_dop/3, xa_be_leaf_rw_rt_sym/1, xa_be_leaf_rw_arg/2, xa_be_leaf_rw_single_entry_p/4, xa_be_leaf_rw_retype_param/3, xa_be_leaf_rw_retype_ps/3, xa_be_leaf_rw_retype_ps_acc/4, xa_be_leaf_rw_retype_dst/4, xa_be_leaf_rw_pass_closure/2, xa_be_leaf_rw_pass_step/3, xa_be_leaf_rw_pass_ps/4, xa_be_leaf_rw_all_args_in_p/3, xa_be_leaf_rw_edge_site_p/4, xa_be_leaf_rw_count_ref_args/3, xa_be_leaf_rw_edge_args_ok_p/4, xa_be_leaf_rw_edge_args_in_p/4, xa_be_leaf_rw_r4_match/3, xa_be_leaf_rw_jump_tgt/2, xa_be_leaf_rw_word_of_p/3, xa_be_leaf_rw_r4_apply/4, xa_be_leaf_rw_int_guard/2, xa_be_leaf_rw_int_guard_ns/3, xa_be_leaf_rw_int_guard_n1/5, xa_be_leaf_rw_int_guard_at/3, xa_be_leaf_rw_word_eq_p/3, xa_be_leaf_rw_type_trap_p/1, xa_be_leaf_rw_sweep/2, xa_be_leaf_rw_sweep_pass/3, xa_be_leaf_rw_all_dsts/1, xa_be_leaf_rw_all_dsts_ns/3, xa_be_leaf_rw_entry_pass_p/2, xa_be_leaf_rw_pidx/3, xa_be_leaf_rw_u64_closure/5, xa_be_leaf_rw_u64_q/6, xa_be_leaf_rw_u64_w/4, xa_be_leaf_rw_tag_uses_ok_p/2, xa_be_leaf_rw_tag_sites_ok_p/2, xa_be_leaf_rw_diamond_heads/5, xa_be_leaf_rw_collapse_all/3, xa_be_leaf_rw_collapse_q/3, xa_be_leaf_rw_closure_empty_p/2, xa_be_leaf_rw_no_val_reads_p/1, xa_be_leaf_rw_retype_all/3, xa_be_leaf_rw_r11_u64/2, xa_be_leaf_rw_cdrs/2, xa_be_leaf_rw_tag_eqs/3, xa_be_leaf_rw_site_dsts/1, xa_be_leaf_rw_site_dsts_acc/2, xa_be_leaf_rw_u64_guard/3, xa_be_leaf_rw_u64_guard_ws/4, xa_be_leaf_rw_guard_fold_keep/2, xa_be_leaf_rw_bool_closure/4, xa_be_leaf_rw_bool_q/5, xa_be_leaf_rw_truthy_sites_p/2, xa_be_leaf_rw_truthy_rewrite/2, xa_be_leaf_rw_truthy_sites/3, xa_be_leaf_rw_r11_bool/2, xa_be_leaf_rw_bool_word_canon/3, xa_be_leaf_rw_bool_sel_op_p/4, xa_be_leaf_rw_bool_sel_op_wl/5, xa_be_leaf_rw_bool_word_ok_p/4, xa_be_leaf_rw_bool_word_ok_wl/3, xa_be_leaf_rw_bool_words_rw/3, xa_be_leaf_rw_bool_word_sites/6, xa_be_leaf_rw_bool_word_sites_wl/3, xa_be_leaf_rw_bool_sel_sib_rw/6, xa_be_leaf_rw_bool_sel_sib_wl/6, xa_be_leaf_rw_bool_op_rw/5, xa_be_leaf_rw_bool_closure_ext/4, xa_be_leaf_rw_bool_q_ext/5, xa_be_leaf_rw_pending_bool/2, xa_be_leaf_rw_pending_bool_acc/3, xa_be_leaf_rw_all_entry_pass_p/2, xa_be_leaf_rw_r11_bool_joint/1, xa_be_leaf_rw_set_add/2, xa_be_leaf_rw_f64_var_p/2, xa_be_leaf_rw_find_param/2, xa_be_leaf_rw_boxes/1, xa_be_leaf_rw_boxes_ns/3, xa_be_leaf_rw_boxes_is/4, xa_be_leaf_rw_box_tail/4, xa_be_leaf_rw_f64_admit/3, xa_be_leaf_rw_f64_admit_ps/2, xa_be_leaf_rw_f64_admit_boxes/2, xa_be_leaf_rw_f64_promote/2, xa_be_leaf_rw_f64_promote_ns/3, xa_be_leaf_rw_f64_promote_is/2, xa_be_leaf_rw_f64_promote_ps/4, xa_be_leaf_rw_f64_trues/4, xa_be_leaf_rw_f64_trues_is/4, xa_be_leaf_rw_f64_true_p/3, xa_be_leaf_rw_f64_base_p/3, xa_be_leaf_rw_hdr_load_p/3, xa_be_leaf_rw_pay_load_p/3, xa_be_leaf_rw_fold_trues/3, xa_be_leaf_rw_fold_trues_ns/3, xa_be_leaf_rw_true_params/3, xa_be_leaf_rw_true_ps/4, xa_be_leaf_rw_f64_sites/6, xa_be_leaf_rw_tagword_ok_p/3, xa_be_leaf_rw_hdr_uses_ok_p/3, xa_be_leaf_rw_chain_ok_p/5, xa_be_leaf_rw_true_uses_ok_p/3, xa_be_leaf_rw_true_edge_uses_ok_p/3, xa_be_leaf_rw_true_edge_sites_p/4, xa_be_leaf_rw_refine_ok_p/4, xa_be_leaf_rw_refine_sites_p/4, xa_be_leaf_rw_f64_classify/5, xa_be_leaf_rw_f64_payload/3, xa_be_leaf_rw_f64_apply/5, xa_be_leaf_rw_f64_payloads/3, xa_be_leaf_rw_f64_payloads_is/3, xa_be_leaf_rw_prune_true_params/3, xa_be_leaf_rw_prune_tps/4, xa_be_leaf_rw_f64_del_chains/2, xa_be_leaf_rw_f64_del_pass/4, xa_be_leaf_rw_f64_chain_inst_p/3, xa_be_leaf_rw_f64_del_boxes/2, xa_be_leaf_rw_box_named/2, xa_be_leaf_rw_box_insts/3, xa_be_leaf_rw_del_insts/3, xa_be_leaf_rw_f64_retype/2, xa_be_leaf_rw_f64_tx/3, xa_be_leaf_rw_adm_sub_p/3, xa_be_leaf_rw_f64_live/2, xa_be_leaf_rw_f64_live_acc/3, xa_be_leaf_rw_boxes_gone_p/2, xa_be_leaf_rw_tag_all/3, xa_be_leaf_rw_r11_f64/1, xa_be_leaf_rw_pending_f64/2, xa_be_leaf_rw_pending_f64_acc/3, xa_be_leaf_rw_r5f/1, xa_be_leaf_rw_r5s_info/3, xa_be_leaf_rw_r5s_after/2, xa_be_leaf_rw_r5s_scan/5, xa_be_leaf_rw_r5s_immut_p/3, xa_be_leaf_rw_r5s_w_ok_p/2, xa_be_leaf_rw_sym_const/2, xa_be_leaf_rw_r5s_fold_symeq/2, xa_be_leaf_rw_r5s_fsy_w/2, xa_be_leaf_rw_r5s_fsy_c/2, xa_be_leaf_rw_r5s_fwd_sites/9, xa_be_leaf_rw_r5s_fold_tag/3, xa_be_leaf_rw_r5s_ft_a/4, xa_be_leaf_rw_r5s_ft_eq/4, xa_be_leaf_rw_r5s/2, xa_be_leaf_rw_add_blk/3, xa_be_leaf_rw_r5u64a_big/2, xa_be_leaf_rw_r5u64a_imm/1, xa_be_leaf_rw_r5u64a_uconst/2, xa_be_leaf_rw_r5u64a_sconst/2, xa_be_leaf_rw_r5u64a_fx_rng/3, xa_be_leaf_rw_r5u64a_head/2, xa_be_leaf_rw_r5u64a_cold_call/2, xa_be_leaf_rw_r5u64a_same_cold_p/3, xa_be_leaf_rw_r5u64a_defs_in_p/3, xa_be_leaf_rw_r5u64a_bdefs_ok_p/3, xa_be_leaf_rw_r5u64a_ds_in_p/3, xa_be_leaf_rw_r5u64a_ss_in_p/2, xa_be_leaf_rw_r5u64a_fblks/10, xa_be_leaf_rw_r5u64a_preds_in_p/3, xa_be_leaf_rw_r5u64a_step_nx/8, xa_be_leaf_rw_r5u64a_rsort/3, xa_be_leaf_rw_r5u64a_closed_dia_p/7, xa_be_leaf_rw_r5u64a_jpreds_ok_p/5, xa_be_leaf_rw_r5u64a_cpreds_ok_p/3, xa_be_leaf_rw_r5u64a_in_br_dia_p/3, xa_be_leaf_rw_r5u64a_any_br_pred_p/2, xa_be_leaf_rw_r5u64a_sline/5, xa_be_leaf_rw_r5u64a_sl_is/6, xa_be_leaf_rw_r5u64a_wop_p/3, xa_be_leaf_rw_r5u64a_rop_p/3, xa_be_leaf_rw_r5u64a_fixconst_p/2, xa_be_leaf_rw_r5u64a_mv_ok_p/6, xa_be_leaf_rw_r5u64a_sdiv_inst_p/4, xa_be_leaf_rw_r5u64a_sdiv_of_p/4, xa_be_leaf_rw_r5u64a_fval_ok_p/5, xa_be_leaf_rw_r5u64a_fblks_ok_p/6, xa_be_leaf_rw_r5u64a_fis_ok_p/2, xa_be_leaf_rw_r5u64a_frefs_ok_p/6, xa_be_leaf_rw_r5u64a_cmp_fb_ok_p/6, xa_be_leaf_rw_r5u64a_arith/5, xa_be_leaf_rw_r5u64a_cmp_op/2, xa_be_leaf_rw_r5u64a_cmp/4, xa_be_leaf_rw_r5u64a_grow/5, xa_be_leaf_rw_r5u64a_grow_ar/6, xa_be_leaf_rw_r5u64a_grow_ps/3, xa_be_leaf_rw_r5u64a_gp/5, xa_be_leaf_rw_r5u64a_pargs_sort/6, xa_be_leaf_rw_r5u64a_cmps/5, xa_be_leaf_rw_r5u64a_owned/3, xa_be_leaf_rw_r5u64a_own_ar/5, xa_be_leaf_rw_r5u64a_own_cmp/5, xa_be_leaf_rw_r5u64a_bref_ok_p/6, xa_be_leaf_rw_r5u64a_bargs_ok_p/6, xa_be_leaf_rw_r5u64a_term_ok_p/5, xa_be_leaf_rw_r5u64a_tops_ok_p/5, xa_be_leaf_rw_r5u64a_tag_ok_p/5, xa_be_leaf_rw_r5u64a_eq_br_ok_p/3, xa_be_leaf_rw_r5u64a_uses_ok_p/5, xa_be_leaf_rw_r5u64a_w_ok_p/5, xa_be_leaf_rw_r5u64a_or_ok_p/4, xa_be_leaf_rw_r5u64a_prune/5, xa_be_leaf_rw_r5u64a_keep/8, xa_be_leaf_rw_r5u64a_raw/4, xa_be_leaf_rw_r5u64a_apply_cmps/3, xa_be_leaf_rw_r5u64a_maybe_rebox/5, xa_be_leaf_rw_r5u64a_needs_rebox_p/4, xa_be_leaf_rw_r5u64a_subst_as/6, xa_be_leaf_rw_r5u64a_apply_ar/4, xa_be_leaf_rw_r5u64a_one_ar/3, xa_be_leaf_rw_r5u64a_one_sl/10, xa_be_leaf_rw_r5u64a_edges/3, xa_be_leaf_rw_r5u64a_eops/4, xa_be_leaf_rw_r5u64a_eargs/5, xa_be_leaf_rw_r5u64a_retype/2, xa_be_leaf_rw_r5u64a_guards/2, xa_be_leaf_rw_r5u64a_sweep/2, xa_be_leaf_rw_r5u64a_all_words/3, xa_be_leaf_rw_r5u64a_op_uses/4, xa_be_leaf_rw_r5u64a_ou_ss/3, xa_be_leaf_rw_r5u64a_bails_ok_p/1, xa_be_leaf_rw_r5u64a_bo_ns/3, xa_be_leaf_rw_r5u64a/1, xa_be_leaf_rw_ptr_closure/4, xa_be_leaf_rw_ptr_q/5, xa_be_leaf_rw_ptr_words/2, xa_be_leaf_rw_val_params_p/2, xa_be_leaf_rw_ptr_deref_p/2, xa_be_leaf_rw_untag3_p/1, xa_be_leaf_rw_ptr_free_p/2, xa_be_leaf_rw_ptr_free_ss/1, xa_be_leaf_rw_r11_ptr/2, xa_be_leaf_rw_shift_src/4, xa_be_leaf_rw_shl_src/2, xa_be_leaf_rw_sar_src/2, xa_be_leaf_rw_imm_s/1, xa_be_leaf_rw_shamt/1, xa_be_leaf_rw_src_in_p/5, xa_be_leaf_rw_r12_opnd/7, xa_be_leaf_rw_r12_round/2, xa_be_leaf_rw_i64_opnds_p/2, xa_be_leaf_rw_r12_cmp_a/2, xa_be_leaf_rw_keep_an/1, xa_be_leaf_rw_r12_set/7, xa_be_leaf_rw_r12_dopnd/3, xa_be_leaf_rw_sar_a_uses_p/4, xa_be_leaf_rw_r12_yfold/3, xa_be_leaf_rw_r12_mask/2, xa_be_leaf_rw_r12_dist/6, xa_be_leaf_rw_r12_dist_emit/10, xa_be_leaf_rw_r12_dist_mask/8, xa_be_leaf_rw_r12/2, xa_be_leaf_rw_r12_opt/3, xa_be_leaf_rw_imm8_p/1, xa_be_leaf_rw_iv8_step/1, xa_be_leaf_rw_iv8_close/5, xa_be_leaf_rw_iv8_def/4, xa_be_leaf_rw_iv8_ins/5, xa_be_leaf_rw_iv8_uses/5, xa_be_leaf_rw_iv8_targets/4, xa_be_leaf_rw_iv8_tgt_ps/4, xa_be_leaf_rw_iv8_arg/2, xa_be_leaf_rw_iv8_nth/4, xa_be_leaf_rw_iv8_ops/5, xa_be_leaf_rw_iv8_edges/4, xa_be_leaf_rw_iv8_params/2, xa_be_leaf_rw_iv8_adds/2, xa_be_leaf_rw_iv8_ops_imm/2, xa_be_leaf_rw_iv8_cons/2, xa_be_leaf_rw_r13/2, xa_be_leaf_rw_r14_close/4, xa_be_leaf_rw_r14_ins/4, xa_be_leaf_rw_r14_uses/5, xa_be_leaf_rw_r14_cmp_read_p/1, xa_be_leaf_rw_r14_set_arg/6, xa_be_leaf_rw_r14_args/8, xa_be_leaf_rw_r14_nth/4, xa_be_leaf_rw_append_insts/3, xa_be_leaf_rw_r14_raw/4, xa_be_leaf_rw_r14_z_p/4, xa_be_leaf_rw_r14_zs_p/2, xa_be_leaf_rw_r14_m8_p/1, xa_be_leaf_rw_r14_need_an_p/3, xa_be_leaf_rw_r14_need_rs/4, xa_be_leaf_rw_r14_const/2, xa_be_leaf_rw_r14_edges/4, xa_be_leaf_rw_r14_refs/6, xa_be_leaf_rw_r14/2, xa_be_leaf_rw_r14_loop_p/3, xa_be_leaf_rw_r14_masked_p/3, xa_be_leaf_rw_r14_masked_rs/4, xa_be_leaf_rw_r14_closed_p/3, xa_be_leaf_rw_r14_edges_in_p/4]).
 
 %% True when operand o is `(imm-i v)`.
 xa_be_leaf_rw_imm_p(O, V) ->
@@ -5414,10 +5414,12 @@ xa_be_leaf_rw_r12_cmp_a(Ref, Os) ->
 
 %% R12's in-place rewrites (shift cancellation and compare descale) keep the cached interval analysis: each preserves
 %% the value of every surviving SSA name (and the truth of every rewritten compare) and creates no name, so the
-%% analysis of the earlier program stays a sound over-approximation of the new one. The distribution rewrite creates a
-%% name and dirties the analysis, and `xa-be-leaf-rw-fresh` never hands out a name the cached analysis still knows (a
-%% name deleted since the last analysis keeps its old interval there). Search and replay both reuse the analysis computed
-%% at the last dirtying step, so they decide identically.
+%% analysis of the earlier program stays a sound over-approximation of the new one. The base R12 distribution creates a
+%% name and dirties the analysis; the R12g distribution keeps it (the rewritten name keeps its value, and its fresh names
+%% read as top) until the explicit `R12w` refresh steps that open each R12g pass and close the R12g fixpoint.
+%% `xa-be-leaf-rw-fresh` never hands out a name the cached analysis still knows (a name deleted since the last analysis
+%% keeps its old interval there). Search and replay both reuse the analysis computed at the last dirtying step, so they
+%% decide identically.
 xa_be_leaf_rw_keep_an(Ref) ->
     Ref.
 
@@ -5454,15 +5456,16 @@ xa_be_leaf_rw_r12_dopnd(Ref, O, A) ->
         end
     end.
 
-%% True when every read of nm is an instruction `(l.sar nm (i a))` or `(l.shr nm (i a))`.
-xa_be_leaf_rw_sar_a_uses_p(Ss, Nm, A) ->
+%% True when every read of nm is an instruction `(l.sar nm (i a))` or `(l.shr nm (i a))`, or (g) an `i64` `l.add`,
+%% `l.sub`, `l.and`, `l.or` or `l.xor` (a distribution candidate itself, so a scaled chain unwinds bottom-up).
+xa_be_leaf_rw_sar_a_uses_p(Ss, Nm, A, G) ->
     case (Ss =:= nil orelse Ss =:= []) of
         true -> true;
         false -> case al_truthy(begin
             I = al_nth(2, al_car(Ss)),
             case (al_nth(1, al_car(Ss)) =:= inst) of
                 true ->
-                    case ((xa_be_leaf_rw_op(I) =:= "l.sar") orelse (xa_be_leaf_rw_op(I) =:= "l.shr")) of
+                    case case ((xa_be_leaf_rw_op(I) =:= "l.sar") orelse (xa_be_leaf_rw_op(I) =:= "l.shr")) of
                         true ->
                             case al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(I, 0), Nm)) of
                                 true ->
@@ -5470,58 +5473,168 @@ xa_be_leaf_rw_sar_a_uses_p(Ss, Nm, A) ->
                                 false -> nil
                             end;
                         false -> nil
+                    end of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            case al_truthy(G) of
+                                true ->
+                                    case al_truthy(xa_be_x64_leaf_in_p(xa_be_leaf_rw_op(I), ["l.add", "l.sub", "l.and", "l.or", "l.xor"])) of
+                                        true ->
+                                            (xa_be_leaf_rw_dty(I) =:= "i64");
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end
                     end;
                 false -> nil
             end
         end) of
-            true -> xa_be_leaf_rw_sar_a_uses_p(al_cdr(Ss), Nm, A);
+            true -> xa_be_leaf_rw_sar_a_uses_p(al_cdr(Ss), Nm, A, G);
             false -> nil
         end
     end.
 
-%% (R12, distribution) `(l.add|l.sub w0 w1)` over shift words `(l.shl x (i a))` (single-use) and immediate multiples
-%% of 2^a, read only by right shifts by a, becomes `t = (op x0 x1)` then `(l.shl t (i a))`: `x0 * 2^a +/- x1 * 2^a` is
-%% `(x0 +/- x1) * 2^a` modulo 2^64, so the value is unchanged and the right shifts can then cancel on t.
-xa_be_leaf_rw_r12_dist(Ref, Bn, Ins, Nm, Op) ->
-    A = xa_be_leaf_rw_r12_cmp_a(Ref, xa_air_inst_args(Ins)),
+%% Folded right shift of y by a for the R12 mask arm: `(l.sar x (i k+a))` when y is `(l.sar x (i k))`, `(l.shr x (i k+a))`
+%% when y is `(l.shr x (i k))` with `k >= 1` (both exact: shifts by k then a compose, a sar past 63 is a sar by 63),
+%% as `(op x k')`, else nil. The shifts are matched by `xa-be-leaf-rw-shift-src` (two operands, `i64` only).
+xa_be_leaf_rw_r12_yfold(Ref, O, A) ->
+    Y = xa_be_leaf_rw_vname(O),
+    Si = case al_truthy(Y) of
+        true -> xa_be_leaf_rw_shift_src(Ref, Y, "l.sar", 63);
+        false -> nil
+    end,
+    Hi = case (al_truthy(Y) andalso (Si =:= nil orelse Si =:= [])) of
+        true -> xa_be_leaf_rw_shift_src(Ref, Y, "l.shr", 63);
+        false -> nil
+    end,
+    case al_truthy(Si) of
+        true -> ["l.sar", al_car(Si), xa_be_leaf_iv_min(63, al_wrap((al_cdr(Si) + A)))];
+        false -> case (al_truthy(Hi) andalso (al_wrap((al_cdr(Hi) + A)) =< 63)) of
+            true -> ["l.shr", al_car(Hi), al_wrap((al_cdr(Hi) + A))];
+            false -> nil
+        end
+    end.
+
+%% Mask immediate m = s / 2^a of operand o for the R12 mask arm: its signed word s is a multiple of 2^a with
+%% `0 <= s / 2^a < 2^(64-a)` (no bit at or above 64 - a, so the sign bits a right shift brings in are masked off), else nil.
+xa_be_leaf_rw_r12_mask(O, A) ->
+    Sw = xa_be_leaf_rw_imm_s(O),
+    case (al_truthy(Sw) andalso
+        (Sw >= 0) andalso
+        (al_mod(Sw, xa_be_leaf_iv_pow2(A)) == 0) andalso
+        (al_div(Sw, xa_be_leaf_iv_pow2(A)) < xa_be_leaf_iv_pow2(al_wrap((64 - A))))) of
+        true -> al_div(Sw, xa_be_leaf_iv_pow2(A));
+        false -> nil
+    end.
+
+%% (R12, distribution) `(op w0 w1)`, op one of `l.add`/`l.sub`/`l.and`/`l.or`/`l.xor`, over single-use shift words
+%% `(l.shl x (i a))` and immediate multiples of 2^a, becomes `t = (op x0 x1)` then `(l.shl t (i a))`: every op commutes
+%% with a left shift modulo 2^64. Mask arm: `(l.and y (i m * 2^a))` with y a right shift folded as above and
+%% `0 <= m < 2^(64-a)` becomes `t = (l.and (y >> a) m)`, `(l.shl t (i a))` (a defaults to 3 when no shift word is
+%% present). Applied only when every read of the result is a right shift by a or another distribution candidate.
+xa_be_leaf_rw_r12_dist(Ref, Bn, Ins, Nm, Op, G) ->
+    As = xa_air_inst_args(Ins),
+    A0 = xa_be_leaf_rw_r12_cmp_a(Ref, As),
+    A = case al_truthy(A0) of
+        true -> A0;
+        false -> case ((Op =:= "l.and") andalso
+            (al_truthy(xa_be_leaf_rw_r12_mask(al_nth(0, As), 3)) orelse
+                al_truthy(xa_be_leaf_rw_r12_mask(al_nth(1, As), 3)))) of
+            true -> 3;
+            false -> nil
+        end
+    end,
     P = case al_truthy(A) of
-        true -> xa_be_leaf_rw_r12_dopnd(Ref, xa_be_leaf_rw_arg(Ins, 0), A);
+        true -> xa_be_leaf_rw_r12_dopnd(Ref, al_nth(0, As), A);
         false -> nil
     end,
     Q = case al_truthy(A) of
-        true -> xa_be_leaf_rw_r12_dopnd(Ref, xa_be_leaf_rw_arg(Ins, 1), A);
+        true -> xa_be_leaf_rw_r12_dopnd(Ref, al_nth(1, As), A);
         false -> nil
     end,
+    Fy = case ((A =:= nil orelse A =:= []) orelse (not al_truthy(G)) orelse (not (Op =:= "l.and"))) of
+        true -> nil;
+        false -> case ((P =:= nil orelse P =:= []) andalso
+            (is_list(Q) andalso Q =/= []) andalso
+            (al_car(Q) =:= 'imm-i') andalso
+            al_truthy(xa_be_leaf_rw_r12_mask(al_nth(1, As), A))) of
+            true -> al_cons(0, xa_be_leaf_rw_r12_yfold(Ref, al_nth(0, As), A));
+            false -> case ((Q =:= nil orelse Q =:= []) andalso
+                (is_list(P) andalso P =/= []) andalso
+                (al_car(P) =:= 'imm-i') andalso
+                al_truthy(xa_be_leaf_rw_r12_mask(al_nth(0, As), A))) of
+                true -> al_cons(1, xa_be_leaf_rw_r12_yfold(Ref, al_nth(1, As), A));
+                false -> nil
+            end
+        end
+    end,
     Ss = xa_be_leaf_rw_sites(Ref, Nm),
-    case ((P =:= nil orelse P =:= []) orelse
-        (Q =:= nil orelse Q =:= []) orelse
+    case ((A =:= nil orelse A =:= []) orelse
         (not (is_list(Ss) andalso Ss =/= [])) orelse
-        (not al_truthy(xa_be_leaf_rw_sar_a_uses_p(Ss, Nm, A)))) of
+        (not al_truthy(xa_be_leaf_rw_sar_a_uses_p(Ss, Nm, A, G)))) of
         true -> fail;
-        false ->
-            Fr = xa_be_leaf_rw_fresh(Ref, (Nm ++ "_r12t")),
-            Tn = al_car(Fr),
-            xa_be_leaf_rw_dirty(
-                xa_be_leaf_rw_log(
-                    xa_be_leaf_rw_repl_inst_many(
-                        al_cdr(Fr),
-                        Bn,
-                        Ins,
-                        [
-                            xa_be_leaf_rw_mk(Tn, "i64", Op, [P, Q]),
-                            xa_air_mk_inst(
-                                xa_air_inst_dsts(Ins),
-                                "l.shl",
-                                [[var, Tn], ['imm-i', A]],
-                                nil,
-                                xa_air_inst_src(Ins),
-                                nil
-                            )
-                        ]
-                    ),
-                    [r12, Bn, Nm]
-                )
+        false -> case (al_truthy(P) andalso al_truthy(Q) andalso ((al_car(P) =:= var) orelse (al_car(Q) =:= var))) of
+            true -> xa_be_leaf_rw_r12_dist_emit(Ref, Bn, Ins, Nm, Op, A, P, Q, nil, G);
+            false -> case (al_truthy(Fy) andalso al_truthy(al_cdr(Fy))) of
+                true -> xa_be_leaf_rw_r12_dist_mask(
+                    Ref,
+                    Bn,
+                    Ins,
+                    Nm,
+                    A,
+                    al_car(Fy),
+                    al_cdr(Fy),
+                    case (al_car(Fy) =:= 0) of
+                        true -> Q;
+                        false -> P
+                    end
+                );
+                false -> fail
+            end
+        end
+    end.
+
+%% Emit `[pre...] t = (op p q)`, `nm = (l.shl t (i a))` in place of ins. R12 dirties the analysis; R12g keeps it (nm keeps
+%% its value, and the fresh names, never known to the cached analysis, read as top until the explicit R12w refresh
+%% that starts the next R12g pass).
+xa_be_leaf_rw_r12_dist_emit(Ref, Bn, Ins, Nm, Op, A, P, Q, Pre, G) ->
+    Fr = xa_be_leaf_rw_fresh(Ref, (Nm ++ "_r12t")),
+    Tn = al_car(Fr),
+    R1 = xa_be_leaf_rw_log(
+        xa_be_leaf_rw_repl_inst_many(
+            al_cdr(Fr),
+            Bn,
+            Ins,
+            xa_append_fast(
+                Pre,
+                [
+                    xa_be_leaf_rw_mk(Tn, "i64", Op, [P, Q]),
+                    xa_air_mk_inst(
+                        xa_air_inst_dsts(Ins),
+                        "l.shl",
+                        [[var, Tn], ['imm-i', A]],
+                        nil,
+                        xa_air_inst_src(Ins),
+                        nil
+                    )
+                ]
             )
+        ),
+        [r12, Bn, Nm]
+    ),
+    case al_truthy(G) of
+        true -> xa_be_leaf_rw_keep_an(R1);
+        false -> xa_be_leaf_rw_dirty(R1)
+    end.
+
+%% Mask arm: `y' = (op x k)` (the folded right shift), then `t = (l.and y' m)` in the original operand order.
+xa_be_leaf_rw_r12_dist_mask(Ref, Bn, Ins, Nm, A, Side, Fold, M) ->
+    Fr = xa_be_leaf_rw_fresh(Ref, (Nm ++ "_r12y")),
+    Yn = al_car(Fr),
+    Yi = xa_be_leaf_rw_mk(Yn, "i64", al_nth(0, Fold), [[var, al_nth(1, Fold)], ['imm-i', al_nth(2, Fold)]]),
+    case (Side =:= 0) of
+        true -> xa_be_leaf_rw_r12_dist_emit(al_cdr(Fr), Bn, Ins, Nm, "l.and", A, [var, Yn], M, [Yi], true);
+        false -> xa_be_leaf_rw_r12_dist_emit(al_cdr(Fr), Bn, Ins, Nm, "l.and", A, M, [var, Yn], [Yi], true)
     end.
 
 %% (R12) Exact shift-pair cancellation on `i64` words (Tier-1 untagging). With `w = (l.shl x (i a))`:
@@ -5534,6 +5647,11 @@ xa_be_leaf_rw_r12_dist(Ref, Bn, Ins, Nm, Op) ->
 %% `[-2^(63-a), 2^(63-a) - 1]` (unsigned compares: `[0, 2^(63-a) - 1]` and immediate words `>= 0`), because
 %% `x -> x * 2^a` is then exact and strictly monotonic in both views.
 xa_be_leaf_rw_r12(Ref, Nm) ->
+    xa_be_leaf_rw_r12_opt(Ref, Nm, nil).
+
+%% R12 (g nil) or R12g (g t: the distribution also covers `l.and`/`l.or`/`l.xor`, the mask arm, and results read by
+%% further distribution candidates).
+xa_be_leaf_rw_r12_opt(Ref, Nm, G) ->
     Ra = xa_be_leaf_rw_an(Ref),
     Ref1 = al_car(Ra),
     An = al_cdr(Ra),
@@ -5610,9 +5728,10 @@ xa_be_leaf_rw_r12(Ref, Nm) ->
                 end
             end;
             false -> case (al_truthy(Two) andalso
-                ((Op =:= "l.add") orelse (Op =:= "l.sub")) andalso
-                al_truthy(xa_be_leaf_rw_r12_cmp_a(Ref1, xa_air_inst_args(Ins)))) of
-                true -> xa_be_leaf_rw_r12_dist(Ref1, Bn, Ins, Nm, Op);
+                ((Op =:= "l.add") orelse
+                    (Op =:= "l.sub") orelse
+                    (al_truthy(G) andalso al_truthy(xa_be_x64_leaf_in_p(Op, ["l.and", "l.or", "l.xor"]))))) of
+                true -> xa_be_leaf_rw_r12_dist(Ref1, Bn, Ins, Nm, Op, G);
                 false -> case (al_truthy(Two) andalso
                     al_truthy(xa_be_leaf_iv_cmp_op_p(Op)) andalso
                     al_truthy(xa_be_leaf_rw_r12_cmp_a(Ref1, xa_air_inst_args(Ins))) andalso
@@ -6042,6 +6161,573 @@ xa_be_leaf_rw_r13(Ref, Q) ->
             R2 = xa_be_leaf_rw_iv8_adds(R1, al_nth(1, St)),
             R3 = xa_be_leaf_rw_iv8_cons(R2, al_nth(3, St)),
             xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(R3, [r13, Q]))
+    end.
+
+%% Closure state `(seen members words)` of R14 from the worklist: member parameters are non-entry `val` block
+%% parameters connected through block edges (a member's incoming member arguments and the parameters its edges reach);
+%% every read of a member is a single-operand `(l.val.bits m)` word (collected as `(bn . ins)`) or an edge argument into
+%% a member; every incoming argument is a variable of type `val`. Anything else fails ('fail).
+xa_be_leaf_rw_r14_close(Ref, Work, St, Fuel) ->
+    case (Work =:= nil orelse Work =:= []) of
+        true -> St;
+        false -> case (Fuel =< 0) of
+            true -> fail;
+            false -> case maps:is_key(al_car(Work), al_nth(0, St)) of
+                true -> xa_be_leaf_rw_r14_close(Ref, al_cdr(Work), St, Fuel);
+                false -> N = al_car(Work),
+                D = xa_be_leaf_rw_def(Ref, N),
+                Bn = case ((is_list(D) andalso D =/= []) andalso (al_cdr(D) =:= param)) of
+                    true -> al_car(D);
+                    false -> nil
+                end,
+                J = case al_truthy(Bn) of
+                    true -> xa_be_leaf_rw_pidx(xa_be_leaf_rb_params(xa_be_leaf_rw_blk(Ref, Bn)), N, 0);
+                    false -> nil
+                end,
+                case ((J =:= nil orelse J =:= []) orelse
+                    (Bn =:= al_car(maps:get("order", Ref, nil))) orelse
+                    (not (xa_be_leaf_rw_ty(Ref, N) =:= "val"))) of
+                    true -> fail;
+                    false ->
+                        Ins = xa_be_leaf_rw_r14_ins(Ref, xa_be_leaf_rw_refs_to(Ref, Bn), J, nil),
+                        Us = case (Ins =:= fail) of
+                            true -> fail;
+                            false -> xa_be_leaf_rw_r14_uses(Ref, N, xa_be_leaf_rw_sites(Ref, N), nil, al_nth(2, St))
+                        end,
+                        case (Us =:= fail) of
+                            true -> fail;
+                            false ->
+                                xa_be_leaf_rw_r14_close(
+                                    Ref,
+                                    xa_append_fast(Ins, xa_append_fast(al_car(Us), al_cdr(Work))),
+                                    [al_put(al_nth(0, St), N, al_cons(Bn, J)), al_cons(N, al_nth(1, St)), al_cdr(Us)],
+                                    al_wrap((Fuel - 1))
+                                )
+                        end
+                end
+            end
+        end
+    end.
+
+%% Incoming arguments at position j: the `val` parameters of non-entry blocks among them (to visit), or 'fail when an
+%% argument is not a `val` variable.
+xa_be_leaf_rw_r14_ins(Ref, Rs, J, Acc) ->
+    case (Rs =:= nil orelse Rs =:= []) of
+        true -> Acc;
+        false ->
+            A = al_nth(J, al_nth(2, al_car(Rs))),
+            Y = xa_be_leaf_rw_vname(A),
+            D = case al_truthy(Y) of
+                true -> xa_be_leaf_rw_def(Ref, Y);
+                false -> nil
+            end,
+            case ((Y =:= nil orelse Y =:= []) orelse (not (xa_be_leaf_rw_ty(Ref, Y) =:= "val"))) of
+                true -> fail;
+                false -> case ((is_list(D) andalso D =/= []) andalso
+                    (al_cdr(D) =:= param) andalso
+                    (not (al_car(D) =:= al_car(maps:get("order", Ref, nil))))) of
+                    true -> xa_be_leaf_rw_r14_ins(Ref, al_cdr(Rs), J, al_cons(Y, Acc));
+                    false -> xa_be_leaf_rw_r14_ins(Ref, al_cdr(Rs), J, Acc)
+                end
+            end
+    end.
+
+%% Reads of member n over its sites ss: `(params-to-visit . words)` or 'fail.
+xa_be_leaf_rw_r14_uses(Ref, N, Ss, Work, Ws) ->
+    case (Ss =:= nil orelse Ss =:= []) of
+        true -> al_cons(Work, Ws);
+        false ->
+            S = al_car(Ss),
+            Ins = al_nth(2, S),
+            case ((al_nth(1, S) =:= inst) andalso
+                (xa_be_leaf_rw_op(Ins) =:= "l.val.bits") andalso
+                (xa_list_len(xa_air_inst_args(Ins)) =:= 1) andalso
+                al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(Ins, 0), N)) andalso
+                (xa_be_leaf_rw_dty(Ins) =:= "i64") andalso
+                (not al_truthy(xa_be_leaf_rw_r14_cmp_read_p(xa_be_leaf_rw_sites(Ref, xa_be_leaf_rw_d0(Ins)))))) of
+                true -> xa_be_leaf_rw_r14_uses(Ref, N, al_cdr(Ss), Work, al_cons(al_cons(al_nth(0, S), Ins), Ws));
+                false -> case ((al_nth(1, S) =:= term) andalso
+                    (not (al_str(xa_air_term_op(Ins)) =:= "switch")) andalso
+                    (xa_be_leaf_rw_count_ops(xa_air_term_args(Ins), N, 0) =:= xa_be_leaf_rw_count_ref_args(xa_be_leaf_iv_term_refs(Ins), N, 0))) of
+                    true -> xa_be_leaf_rw_r14_uses(
+                        Ref,
+                        N,
+                        al_cdr(Ss),
+                        xa_be_leaf_rw_iv8_targets(Ref, xa_be_leaf_iv_term_refs(Ins), N, Work),
+                        Ws
+                    );
+                    false -> fail
+                end
+            end
+    end.
+
+%% True when some read in ss is a compare: a carrier whose word is compared is a loop counter or bound, which the
+%% interval analysis models as a counted-loop closed form over the tagged word, so R14 leaves it tagged.
+xa_be_leaf_rw_r14_cmp_read_p(Ss) ->
+    case (Ss =:= nil orelse Ss =:= []) of
+        true -> nil;
+        false -> case ((al_nth(1, al_car(Ss)) =:= inst) andalso
+            al_truthy(xa_be_leaf_iv_cmp_op_p(xa_be_leaf_rw_op(al_nth(2, al_car(Ss)))))) of
+            true -> true;
+            false -> xa_be_leaf_rw_r14_cmp_read_p(al_cdr(Ss))
+        end
+    end.
+
+%% Replace argument j of the block reference into bn at slot (the `xa-be-leaf-iv-term-refs` numbering: 0 jump, 1/2 br,
+%% 3.. switch targets over arms and default) of block pbn's terminator by operand o; 'fail unless exactly one reference
+%% sits at that slot, targets bn and has an argument j.
+xa_be_leaf_rw_r14_set_arg(Ref, Pbn, Bn, Slot, J, O) ->
+    Tm = xa_be_leaf_rb_term(xa_be_leaf_rw_blk(Ref, Pbn)),
+    Op = al_str(xa_air_term_op(Tm)),
+    Ta = xa_air_term_args(Tm),
+    R = case (Op =:= "jump") of
+        true -> xa_be_leaf_rw_r14_args(Ta, 0, Bn, Slot, J, O, nil, 0);
+        false -> case (((Op =:= "br") orelse (Op =:= "switch")) andalso (is_list(Ta) andalso Ta =/= [])) of
+            true -> Rr = xa_be_leaf_rw_r14_args(
+                al_cdr(Ta),
+                case (Op =:= "br") of
+                    true -> 1;
+                    false -> 3
+                end,
+                Bn,
+                Slot,
+                J,
+                O,
+                nil,
+                0
+            ),
+            al_cons(al_cons(al_car(Ta), al_car(Rr)), al_cdr(Rr));
+            false -> al_cons(nil, 0)
+        end
+    end,
+    case (not (al_cdr(R) =:= 1)) of
+        true -> fail;
+        false ->
+            xa_be_leaf_rw_set_term(
+                Ref,
+                Pbn,
+                xa_air_mk_term(xa_air_term_op(Tm), al_car(R), xa_air_term_src(Tm), xa_air_term_attrs(Tm))
+            )
+    end.
+
+%% Walk terminator operands as from slot k like `xa-be-leaf-iv-brefs` (a bare `blk-ref` or a `sw-arm` around one takes a
+%% slot): `(operands . hits)` with the reference at slot rewritten when it targets bn and has an argument j.
+xa_be_leaf_rw_r14_args(As, K, Bn, Slot, J, O, Acc, Hit) ->
+    case (As =:= nil orelse As =:= []) of
+        true -> al_cons(lists:reverse(Acc), Hit);
+        false -> case (al_pairp(al_car(As)) andalso (al_car(al_car(As)) =:= 'blk-ref')) of
+            true -> Ok = ((K =:= Slot) andalso
+                (al_nth(1, al_car(As)) =:= Bn) andalso
+                (J < xa_list_len(al_nth(2, al_car(As))))),
+            xa_be_leaf_rw_r14_args(
+                al_cdr(As),
+                al_wrap((K + 1)),
+                Bn,
+                Slot,
+                J,
+                O,
+                al_cons(case al_truthy(Ok) of
+                    true -> ['blk-ref', Bn, xa_be_leaf_rw_r14_nth(al_nth(2, al_car(As)), J, O, nil)];
+                    false -> al_car(As)
+                end, Acc),
+                case al_truthy(Ok) of
+                    true -> al_wrap((Hit + 1));
+                    false -> Hit
+                end
+            );
+            false -> case (al_pairp(al_car(As)) andalso
+                (al_car(al_car(As)) =:= 'sw-arm') andalso
+                al_pairp(al_cdr(al_cdr(al_car(As)))) andalso
+                al_pairp(al_nth(2, al_car(As))) andalso
+                (al_car(al_nth(2, al_car(As))) =:= 'blk-ref')) of
+                true -> Br = al_nth(2, al_car(As)),
+                Ok_1 = ((K =:= Slot) andalso (al_nth(1, Br) =:= Bn) andalso (J < xa_list_len(al_nth(2, Br)))),
+                xa_be_leaf_rw_r14_args(
+                    al_cdr(As),
+                    al_wrap((K + 1)),
+                    Bn,
+                    Slot,
+                    J,
+                    O,
+                    al_cons(case al_truthy(Ok_1) of
+                        true -> ['sw-arm', al_nth(1, al_car(As)), ['blk-ref', Bn, xa_be_leaf_rw_r14_nth(al_nth(2, Br), J, O, nil)]];
+                        false -> al_car(As)
+                    end, Acc),
+                    case al_truthy(Ok_1) of
+                        true -> al_wrap((Hit + 1));
+                        false -> Hit
+                    end
+                );
+                false -> xa_be_leaf_rw_r14_args(al_cdr(As), K, Bn, Slot, J, O, al_cons(al_car(As), Acc), Hit)
+            end
+        end
+    end.
+
+xa_be_leaf_rw_r14_nth(Xs, J, O, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> lists:reverse(Acc);
+        false -> case (J =:= 0) of
+            true -> xa_rev_prepend(Acc, al_cons(O, al_cdr(Xs)));
+            false -> xa_be_leaf_rw_r14_nth(al_cdr(Xs), al_wrap((J - 1)), O, al_cons(al_car(Xs), Acc))
+        end
+    end.
+
+%% Append instructions is to the end of block bn (before its terminator).
+xa_be_leaf_rw_append_insts(Ref, Bn, Is) ->
+    B = xa_be_leaf_rw_blk(Ref, Bn),
+    xa_be_leaf_rw_put_blk(
+        Ref,
+        xa_be_leaf_rb_mk(
+            Bn,
+            xa_be_leaf_rb_params(B),
+            xa_append_fast(xa_be_leaf_rb_insts(B), Is),
+            xa_be_leaf_rb_term(B),
+            xa_be_leaf_rb_attrs(B)
+        )
+    ).
+
+%% Raw entering value of a non-member `val` argument y, computed at the end of predecessor pbn: the immediate n when y
+%% is the fixnum constant `(h.const (i n))`, `(l.sar w (i 3))` when y is `(l.fix.word w)` (whose bits are w with the
+%% low 3 bits cleared), else `(l.sar (l.val.bits y) (i 3))`. A `(attr tag0 t)` fix.word emits a plain move (its bits are
+%% w itself), so it is unwrapped only when the analysis an (of the ref before R14) proves `Z(w)`; otherwise the third
+%% form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
+xa_be_leaf_rw_r14_raw(Ref, An, Pbn, Y) ->
+    Fi = xa_be_leaf_rw_dop(Ref, Y, "l.fix.word"),
+    W0 = case (al_truthy(Fi) andalso
+        (xa_list_len(xa_air_inst_args(Fi)) =:= 1) andalso
+        al_truthy(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(Fi, 0))) andalso
+        (xa_be_leaf_rw_ty(Ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(Fi, 0))) =:= "i64")) of
+        true -> xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(Fi, 0));
+        false -> nil
+    end,
+    W = case (al_truthy(W0) andalso
+        ((not al_truthy(xa_be_x64_attr_flag_p(xa_air_inst_attrs(Fi), "tag0"))) orelse
+            al_truthy(xa_be_leaf_rw_r14_z_p(Ref, An, Y, W0)))) of
+        true -> W0;
+        false -> nil
+    end,
+    Fr = xa_be_leaf_rw_freshes(Ref, [(Y ++ "_r14w"), (Y ++ "_r14r")], nil),
+    Wn = al_nth(0, al_car(Fr)),
+    Tn = al_nth(1, al_car(Fr)),
+    case al_truthy(xa_be_leaf_rw_r14_const(Ref, Y)) of
+        true -> [Ref | ['imm-i', xa_be_leaf_rw_r14_const(Ref, Y)]];
+        false -> case al_truthy(W) of
+            true -> [xa_be_leaf_rw_append_insts(
+    al_cdr(Fr),
+    Pbn,
+    [xa_be_leaf_rw_mk(Tn, "i64", "l.sar", [[var, W], ['imm-i', 3]])]
+) | [var, Tn]];
+            false -> [xa_be_leaf_rw_append_insts(
+    al_cdr(Fr),
+    Pbn,
+    [
+        xa_be_leaf_rw_mk(Wn, "i64", "l.val.bits", [[var, Y]]),
+        xa_be_leaf_rw_mk(Tn, "i64", "l.sar", [[var, Wn], ['imm-i', 3]])
+    ]
+) | [var, Tn]]
+        end
+    end.
+
+%% True when `Z(w)` (low 3 bits zero) holds: structurally for `(l.and x (i m))` with m a multiple of 8 or `(l.shl x (i k))`
+%% with `3 <= k <= 63`, else when the analysis an proves it at the block defining y (false when an is nil or 'fail).
+xa_be_leaf_rw_r14_z_p(Ref, An, Y, W) ->
+    D = xa_be_leaf_rw_def(Ref, Y),
+    case xa_be_leaf_rw_r14_zs_p(Ref, W) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case al_truthy(An) of
+                true ->
+                    case (not (An =:= fail)) of
+                        true ->
+                            case (is_list(D) andalso D =/= []) of
+                                true ->
+                                    case (not (xa_be_leaf_rw_av(An, al_car(D), [var, W]) =:= bot)) of
+                                        true ->
+                                            xa_be_leaf_iv_z(xa_be_leaf_rw_av(An, al_car(D), [var, W]));
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end
+    end.
+
+%% Structural `Z(w)`: w is an `i64` `(l.and x (i m))` (either operand order) with m's word a multiple of 8, or
+%% `(l.shl x (i k))` with `3 <= k <= 63`.
+xa_be_leaf_rw_r14_zs_p(Ref, W) ->
+    Ai = xa_be_leaf_rw_dop(Ref, W, "l.and"),
+    Si = xa_be_leaf_rw_shift_src(Ref, W, "l.shl", 63),
+    case case al_truthy(Si) of true -> (al_cdr(Si) >= 3); false -> nil end of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case al_truthy(Ai) of
+                true ->
+                    case (xa_list_len(xa_air_inst_args(Ai)) =:= 2) of
+                        true ->
+                            case (xa_be_leaf_rw_dty(Ai) =:= "i64") of
+                                true ->
+                                    case xa_be_leaf_rw_r14_m8_p(xa_be_leaf_rw_arg(Ai, 0)) of
+                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                        _ ->
+                                            xa_be_leaf_rw_r14_m8_p(xa_be_leaf_rw_arg(Ai, 1))
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end
+    end.
+
+xa_be_leaf_rw_r14_m8_p(O) ->
+    V = xa_be_leaf_rw_imm_s(O),
+    case al_truthy(V) of true -> (al_mod(V, 8) == 0); false -> nil end.
+
+%% True when some non-member argument entering a member is a `tag0` fix.word whose `Z` is not structural (the
+%% analysis is then needed by `xa-be-leaf-rw-r14-raw`).
+xa_be_leaf_rw_r14_need_an_p(Ref, Mem, Ms) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_be_leaf_rw_r14_need_rs(
+            Ref,
+            Mem,
+            xa_be_leaf_rw_refs_to(Ref, al_car(maps:get(al_car(Ms), Mem, nil))),
+            al_cdr(maps:get(al_car(Ms), Mem, nil))
+        )) of
+            true -> true;
+            false -> xa_be_leaf_rw_r14_need_an_p(Ref, Mem, al_cdr(Ms))
+        end
+    end.
+
+xa_be_leaf_rw_r14_need_rs(Ref, Mem, Rs, J) ->
+    case (Rs =:= nil orelse Rs =:= []) of
+        true -> nil;
+        false ->
+            Y = xa_be_leaf_rw_vname(al_nth(J, al_nth(2, al_car(Rs)))),
+            Fi = case (al_truthy(Y) andalso (not maps:is_key(Y, Mem))) of
+                true -> xa_be_leaf_rw_dop(Ref, Y, "l.fix.word");
+                false -> nil
+            end,
+            W = case (al_truthy(Fi) andalso al_pairp(xa_air_inst_args(Fi))) of
+                true -> xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(Fi, 0));
+                false -> nil
+            end,
+            case case al_truthy(W) of
+                true ->
+                    case al_truthy(xa_be_x64_attr_flag_p(xa_air_inst_attrs(Fi), "tag0")) of
+                        true ->
+                            (not al_truthy(xa_be_leaf_rw_r14_zs_p(Ref, W)));
+                        false -> nil
+                    end;
+                false -> nil
+            end of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    xa_be_leaf_rw_r14_need_rs(Ref, Mem, al_cdr(Rs), J)
+            end
+    end.
+
+%% The fixnum n of y when y is `(h.const (i n))` with n in the signed 61-bit range (its word is `n << 3`), else nil.
+xa_be_leaf_rw_r14_const(Ref, Y) ->
+    I = xa_be_leaf_rw_dop(Ref, Y, "h.const"),
+    A = case al_truthy(I) of
+        true -> xa_be_leaf_rw_arg(I, 0);
+        false -> nil
+    end,
+    case ((is_list(A) andalso A =/= []) andalso
+        (al_car(A) =:= 'imm-i') andalso
+        al_truthy(xa_be_leaf_iv_fix_p(al_nth(1, A)))) of
+        true -> al_nth(1, A);
+        false -> nil
+    end.
+
+%% Rewrite every non-member argument of every reference into member parameter (bn . j) to its raw entering value,
+%% deleting an argument definition (such as its `l.fix.word`) that is pure and left unread.
+xa_be_leaf_rw_r14_edges(Ref, An, Mem, Ms) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> Ref;
+        false ->
+            Bj = maps:get(al_car(Ms), Mem, nil),
+            R1 = xa_be_leaf_rw_r14_refs(Ref, An, Mem, al_car(Bj), xa_be_leaf_rw_refs_to(Ref, al_car(Bj)), al_cdr(Bj)),
+            case (R1 =:= fail) of
+                true -> fail;
+                false -> xa_be_leaf_rw_r14_edges(R1, An, Mem, al_cdr(Ms))
+            end
+    end.
+
+%% Rewrite the references rs `(pbn slot args)` into member parameter (bn . j); 'fail when one cannot be matched.
+xa_be_leaf_rw_r14_refs(Ref, An, Mem, Bn, Rs, J) ->
+    case (Rs =:= nil orelse Rs =:= []) of
+        true -> Ref;
+        false ->
+            R = al_car(Rs),
+            Y = xa_be_leaf_rw_vname(al_nth(J, al_nth(2, R))),
+            case maps:is_key(Y, Mem) of
+                true -> xa_be_leaf_rw_r14_refs(Ref, An, Mem, Bn, al_cdr(Rs), J);
+                false ->
+                    Rr = xa_be_leaf_rw_r14_raw(Ref, An, al_nth(0, R), Y),
+                    R1 = xa_be_leaf_rw_r14_set_arg(al_car(Rr), al_nth(0, R), Bn, al_nth(1, R), J, al_cdr(Rr)),
+                    Yi = case (R1 =:= fail) of
+                        true -> nil;
+                        false -> xa_be_leaf_rw_dinst(R1, Y)
+                    end,
+                    case (R1 =:= fail) of
+                        true -> fail;
+                        false ->
+                            xa_be_leaf_rw_r14_refs(
+                                case (al_truthy(Yi) andalso
+                                    (xa_be_leaf_rw_nuses(R1, Y) =:= 0) andalso
+                                    al_truthy(xa_be_leaf_rw_pure_p(Yi))) of
+                                    true -> xa_be_leaf_rw_del_def(R1, Y, r14);
+                                    false -> R1
+                                end,
+                                An,
+                                Mem,
+                                Bn,
+                                al_cdr(Rs),
+                                J
+                            )
+                    end
+            end
+    end.
+
+%% (R14) Raw loop-carried fixnum carriers: a closed network of non-entry `val` block parameters (seeded at q) whose
+%% only reads are `(l.val.bits m)` words and edges into the network becomes `i64` parameters holding `w >> 3` (w the
+%% fixnum word). Every word becomes `(l.shl m (i 3))`; every entering non-member argument becomes `(l.sar w (i 3))` of
+%% its fix.word operand or of its `l.val.bits`. Exact: a fixnum word has its low 3 bits zero (every `val` left in the
+%% clone is re-checked `Z` by the final obligations), so `shl (sar w 3) 3` is the word itself.
+xa_be_leaf_rw_r14(Ref, Q) ->
+    St = xa_be_leaf_rw_r14_close(Ref, [Q], [#{}, nil, nil], 64),
+    case ((St =:= fail) orelse
+        al_null(al_nth(1, St)) orelse
+        (not al_truthy(xa_be_leaf_rw_r14_closed_p(Ref, al_nth(1, St), al_nth(1, St)))) orelse
+        (not al_truthy(xa_be_leaf_rw_r14_loop_p(Ref, al_nth(0, St), al_nth(1, St)))) orelse
+        (not al_truthy(xa_be_leaf_rw_r14_masked_p(Ref, al_nth(0, St), al_nth(1, St))))) of
+        true -> fail;
+        false ->
+            An = case al_truthy(xa_be_leaf_rw_r14_need_an_p(Ref, al_nth(0, St), al_nth(1, St))) of
+                true -> al_cdr(xa_be_leaf_rw_an(Ref));
+                false -> nil
+            end,
+            R1 = xa_be_leaf_rw_r14_edges(Ref, An, al_nth(0, St), al_nth(1, St)),
+            R2 = case (R1 =:= fail) of
+                true -> fail;
+                false -> xa_be_leaf_rw_ptr_words(R1, al_nth(2, St))
+            end,
+            R3 = case (R2 =:= fail) of
+                true -> fail;
+                false -> xa_be_leaf_rw_retype_all(R2, al_nth(1, St), "i64")
+            end,
+            case ((R3 =:= fail) orelse (not al_truthy(xa_be_leaf_rw_closure_empty_p(R3, al_nth(1, St))))) of
+                true -> fail;
+                false -> xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(R3, [r14, Q]))
+            end
+    end.
+
+%% True when some member of ms is a parameter of a block on a CFG cycle (a loop-carried value; straight-line joins keep
+%% their tagged carriers, where the raw form only adds rescaling).
+xa_be_leaf_rw_r14_loop_p(Ref, Mem, Ms) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_be_leaf_ub_cyclic_p(Ref, al_car(maps:get(al_car(Ms), Mem, nil)))) of
+            true -> true;
+            false -> xa_be_leaf_rw_r14_loop_p(Ref, Mem, al_cdr(Ms))
+        end
+    end.
+
+%% Profitability filter of R14: every non-member value entering a member from a predecessor on a CFG cycle is
+%% `(l.fix.word (l.and x (i m)))` with `m >= 0` (a masked value) or `(l.fix.word (l.shl x (i 3)))` (a re-tagged raw value),
+%% whose raw forms need no wrap normalization (an unmasked loop-carried sum keeps a `shl 3` / `sar 3` pair per iteration
+%% in raw form, so it stays tagged).
+xa_be_leaf_rw_r14_masked_p(Ref, Mem, Ms) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> true;
+        false -> case al_truthy(xa_be_leaf_rw_r14_masked_rs(
+            Ref,
+            Mem,
+            xa_be_leaf_rw_refs_to(Ref, al_car(maps:get(al_car(Ms), Mem, nil))),
+            al_cdr(maps:get(al_car(Ms), Mem, nil))
+        )) of
+            true -> xa_be_leaf_rw_r14_masked_p(Ref, Mem, al_cdr(Ms));
+            false -> nil
+        end
+    end.
+
+xa_be_leaf_rw_r14_masked_rs(Ref, Mem, Rs, J) ->
+    case (Rs =:= nil orelse Rs =:= []) of
+        true -> true;
+        false ->
+            Y = xa_be_leaf_rw_vname(al_nth(J, al_nth(2, al_car(Rs)))),
+            Fi = case al_truthy(Y) of
+                true -> xa_be_leaf_rw_dop(Ref, Y, "l.fix.word");
+                false -> nil
+            end,
+            Wn = case al_truthy(Fi) of
+                true -> xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(Fi, 0));
+                false -> nil
+            end,
+            Ai = case al_truthy(Wn) of
+                true -> xa_be_leaf_rw_dop(Ref, Wn, "l.and");
+                false -> nil
+            end,
+            Ok = case maps:is_key(Y, Mem) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case (not al_truthy(xa_be_leaf_ub_cyclic_p(Ref, al_nth(0, al_car(Rs))))) of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            case case al_truthy(Ai) of
+                                true ->
+                                    case xa_be_leaf_rw_r12_mask(xa_be_leaf_rw_arg(Ai, 1), 0) of
+                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                        _ ->
+                                            xa_be_leaf_rw_r12_mask(xa_be_leaf_rw_arg(Ai, 0), 0)
+                                    end;
+                                false -> nil
+                            end of
+                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                _ ->
+                                    case al_truthy(Wn) of
+                                        true ->
+                                            case al_truthy(xa_be_leaf_rw_shl_src(Ref, Wn)) of
+                                                true ->
+                                                    (al_cdr(xa_be_leaf_rw_shl_src(Ref, Wn)) =:= 3);
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end
+                            end
+                    end
+            end,
+            case al_truthy(Ok) of
+                true ->
+                    xa_be_leaf_rw_r14_masked_rs(Ref, Mem, al_cdr(Rs), J);
+                false -> nil
+            end
+    end.
+
+%% True when every edge read of each member of ms passes it only into members of pset.
+xa_be_leaf_rw_r14_closed_p(Ref, Ms, Pset) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> true;
+        false -> case al_truthy(xa_be_leaf_rw_r14_edges_in_p(Ref, al_car(Ms), xa_be_leaf_rw_sites(Ref, al_car(Ms)), Pset)) of
+            true -> xa_be_leaf_rw_r14_closed_p(Ref, al_cdr(Ms), Pset);
+            false -> nil
+        end
+    end.
+
+xa_be_leaf_rw_r14_edges_in_p(Ref, N, Ss, Pset) ->
+    case (Ss =:= nil orelse Ss =:= []) of
+        true -> true;
+        false -> case (al_nth(1, al_car(Ss)) =:= inst) of
+            true -> xa_be_leaf_rw_r14_edges_in_p(Ref, N, al_cdr(Ss), Pset);
+            false -> case al_truthy(xa_be_leaf_rw_edge_site_p(Ref, al_car(Ss), N, Pset)) of
+                true -> xa_be_leaf_rw_r14_edges_in_p(Ref, N, al_cdr(Ss), Pset);
+                false -> nil
+            end
+        end
     end.
 
 %% Alien semantics helpers

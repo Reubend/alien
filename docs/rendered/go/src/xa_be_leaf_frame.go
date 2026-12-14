@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 133 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3028,9 +3028,30 @@ func xaBeX64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, win64P an
 // it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
 // `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
 // Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
-// fallback in `xa-be-leaf-ub-finish-pick`.
+// fallback in `xa-be-leaf-ub-finish-pick`. A clone with a loop-raw R14 step is compared against the base variant's
+// (`xa-be-leaf-pick-loopraw`).
 func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 	r := xaBeX64LeafUTryOpt(d, flbl, idx, td, true)
+	if alTruthy(xaBeLeafLooprawRetryP(alTail(r))) {
+		return xaBeLeafPickLooprawTd(
+			alHead(r),
+			xaBeX64LeafUTryFin(
+				d,
+				flbl,
+				idx,
+				td,
+				xaBeX64LeafUTryOptU(d, flbl, idx, td, alSym("base"), alTail(alTail(r))),
+			),
+			td,
+		)
+	} else {
+		return xaBeX64LeafUTryFin(d, flbl, idx, td, r)
+	}
+}
+
+// Finish a driver attempt r of `xa-be-x64-leaf-u-try-opt`: its clone, or the retry without untagging on a decline (a
+// Win64-default Tier-2 refusal only for an R9g-carrying script).
+func xaBeX64LeafUTryFin(d any, flbl any, idx any, td any, r any) any {
 	if alEq(alHead(r), alSym("t2-refused")) {
 		if alEq(alTail(r), alSym("r9g")) {
 			return xaBeX64LeafUTryPlain(alHead(xaBeX64LeafUTryOpt(d, flbl, idx, td, nil)))
@@ -3058,6 +3079,11 @@ func xaBeX64LeafUTryPlain(c any) any {
 // `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
 // a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
 func xaBeX64LeafUTryOpt(d any, flbl any, idx any, td any, untagP any) any {
+	return xaBeX64LeafUTryOptU(d, flbl, idx, td, untagP, nil)
+}
+
+// The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+func xaBeX64LeafUTryOptU(d any, flbl any, idx any, td any, untagP any, pu any) any {
 	params := xaFfiExpParams(d)
 	retTy := alStr(xaFfiExpRet(d))
 	cSym := xaFfiExpCSym(d)
@@ -3078,7 +3104,11 @@ func xaBeX64LeafUTryOpt(d any, flbl any, idx any, td any, untagP any) any {
 	clsList := func() any { if alTruthy(ok) { return xaFfiClassifyArgs(params, td0, 0) }; return nil }()
 	hasStkP := alAnd(ok, func() any { return xaBeLeafClsHasStackP(clsList) })
 	u := func() any {
-		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(params) <= 16))) {
+		if (!(alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(params) <= 16)))) {
+			return nil
+		} else if pairp(pu) {
+			return pu
+		} else {
 			return xaBeLeafUnboxAirWitsModDataOpt(
 				alHead(hit),
 				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
@@ -3087,8 +3117,6 @@ func xaBeX64LeafUTryOpt(d any, flbl any, idx any, td any, untagP any) any {
 				xaBeLeafIdxModData(idx),
 				untagP,
 			)
-		} else {
-			return nil
 		}
 	}()
 	return alCons(func() any {
@@ -3174,7 +3202,7 @@ func xaBeX64LeafUTryOpt(d any, flbl any, idx any, td any, untagP any) any {
 				)
 			}
 		}
-	}(), alAnd(pairp(u), func() any { return nth(3, u) }))
+	}(), xaBeLeafURetry(u))
 }
 
 // Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries

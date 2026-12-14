@@ -715,6 +715,468 @@
 ;;; Entries
 ;;; ============================================================================
 
+;;; ============================================================================
+;;; Loop-raw untagging: R14 raw loop-carried fixnum carriers and R12g generalized distribution
+;;; ============================================================================
+
+;; The R14 unit fixture with the accumulator entering as the entry parameter n itself (the third raw form,
+;; `(l.sar (l.val.bits n) (i 3))`).
+(def xa-be-leaf-st-lr-src-n ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func lr ((n val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn))"
+      "    (block entry ((n val))"
+      "      (jump hd n n))"
+      "    (block hd ((acc val) (k val))"
+      "      (= (aw i64) (l.val.bits acc))"
+      "      (= (kw i64) (l.val.bits k))"
+      "      (= (c b1) (l.gt kw (i 0)))"
+      "      (br c bd ex))"
+      "    (block bd ()"
+      "      (= (a1 i64) (l.add aw (i 24)))"
+      "      (= (a2 i64) (l.and a1 (i 8184)))"
+      "      (= (na val) (l.fix.word a2) (attr tag0 t))"
+      "      (= (k1 i64) (l.sub kw (i 8)))"
+      "      (= (nk val) (l.fix.word k1) (attr tag0 t))"
+      "      (jump hd na nk))"
+      "    (block ex ()"
+      "      (= (r i64) (l.sar aw (i 3)))"
+      "      (= (rs i64) (l.shl r (i 3)))"
+      "      (= (rv val) (l.fix.word rs) (attr tag0 t))"
+      "      (ret rv)))")))
+;; R14 unit fixture: a loop with a masked accumulator acc (entering as the constant 0, re-entering as a fix.word) and a
+;; compared down-counter k; loop-p nil turns the back edge into a forward join, call-p adds a cold call reading acc.
+(def xa-be-leaf-st-lr-src (loop-p call-p)
+  (xa-be-leaf-st-lr-src-m loop-p call-p t))
+;; The same with the accumulator's mask present only when mask-p (an unmasked loop-carried sum stays tagged).
+(def xa-be-leaf-st-lr-src-m (loop-p call-p mask-p)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func lr ((n val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn))"
+      "    (block entry ((n val))"
+      "      (= (z val) (h.const (i 0)) (facts fix))"
+      "      (jump hd z n))"
+      "    (block hd ((acc val) (k val))"
+      "      (= (aw i64) (l.val.bits acc))"
+      "      (= (kw i64) (l.val.bits k))"
+      "      (= (c b1) (l.gt kw (i 0)))"
+      "      (br c bd ex))"
+      "    (block bd ()"
+      "      (= (a1 i64) (l.add aw (i 24)))"
+      (if mask-p "      (= (a2 i64) (l.and a1 (i 8184)))" "      (= (a2 i64) (l.add a1 (i 0)))")
+      "      (= (na val) (l.fix.word a2) (attr tag0 t))"
+      "      (= (k1 i64) (l.sub kw (i 8)))"
+      "      (= (nk val) (l.fix.word k1) (attr tag0 t))"
+      (if loop-p "      (jump hd na nk))" "      (jump ex2 na))")
+      "    (block ex ()"
+      (if call-p "      (attrs cold)" "")
+      (if call-p "      (= (cc val) (call.rt (sym rt_b_gt) acc n))" "")
+      "      (= (r i64) (l.sar aw (i 3)))"
+      "      (= (rs i64) (l.shl r (i 3)))"
+      "      (= (rv val) (l.fix.word rs) (attr tag0 t))"
+      "      (ret rv))"
+      "    (block ex2 ((j val))"
+      "      (= (jw i64) (l.val.bits j))"
+      "      (= (jr i64) (l.sar jw (i 3)))"
+      "      (= (js i64) (l.shl jr (i 3)))"
+      "      (= (jv val) (l.fix.word js) (attr tag0 t))"
+      "      (ret jv)))")))
+
+;; R14 switch-predecessor fixture: entry switches into the masked-accumulator loop hd (arm 0 with the constant 0, and
+;; with three arms also arm 16 with the constant 1) and into an unrelated block oth (arm 8 and the default), which
+;; returns its argument and, with store-p, first stores it through p (the void-store reproducer of a slot mix-up).
+(def xa-be-leaf-st-lsw-src (three-p store-p)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func lsw ((p val) (n val)) -> (val)"
+      "    (attrs (effects read write) (caps ffi))"
+      "    (block entry ((p val) (n val))"
+      "      (= (z val) (h.const (i 0)) (facts fix))"
+      "      (= (o val) (h.const (i 1)) (facts fix))"
+      "      (= (nw i64) (l.val.bits n))"
+      "      (= (sel i64) (l.and nw (i 24)))"
+      (if three-p "      (switch sel ((i 0) (hd z n)) ((i 8) (oth n)) ((i 16) (hd o n)) (default (oth n))))"
+                  "      (switch sel ((i 0) (hd z n)) ((i 8) (oth n)) (default (oth n))))")
+      "    (block hd ((acc val) (k val))"
+      "      (= (aw i64) (l.val.bits acc))"
+      "      (= (kw i64) (l.val.bits k))"
+      "      (= (c b1) (l.gt kw (i 0)))"
+      "      (br c bd ex))"
+      "    (block bd ()"
+      "      (= (a1 i64) (l.add aw (i 24)))"
+      "      (= (a2 i64) (l.and a1 (i 8184)))"
+      "      (= (na val) (l.fix.word a2) (attr tag0 t))"
+      "      (= (k1 i64) (l.sub kw (i 8)))"
+      "      (= (nk val) (l.fix.word k1) (attr tag0 t))"
+      "      (jump hd na nk))"
+      "    (block ex ()"
+      "      (= (r i64) (l.sar aw (i 3)))"
+      "      (= (rs i64) (l.shl r (i 3)))"
+      "      (= (rv val) (l.fix.word rs) (attr tag0 t))"
+      "      (ret rv))"
+      "    (block oth ((x val))"
+      (if store-p "      (= (pw i64) (l.val.bits p))" "")
+      (if store-p "      (= (pb i64) (l.shr pw (i 3)))" "")
+      (if store-p "      (= (pp ptr) (l.i64.to.ptr pb) (cap ffi))" "")
+      (if store-p "      (= (xw i64) (l.val.bits x))" "")
+      (if store-p "      (= (xi i64) (l.sar xw (i 3)))" "")
+      (if store-p "      (l.store (type i64) pp (i 0) xi)" "")
+      "      (ret x)))")))
+;; Untrusted `tag0` fixture: a masked accumulator loop returning the low bit of its tagged word on exit. With back-p the
+;; loop's own `(l.fix.word a2) (attr tag0 t)` re-enters it, else the entry passes `(l.fix.word w0) (attr tag0 t)`. With
+;; bad-p the word has an unproven low-3-bits-zero fact (`l.or ... 1`, mask 8185), so a plain-move tag0 fix.word keeps the
+;; low bit and the function can return 1; R14 must not turn it into `w & -8` (returning 0). With bad-p 'prov
+;; the word `(l.add (l.and nw (i -8)) (i 16))` has low bits zero by the interval analysis but not structurally; with back-p
+;; and 'prov the back edge is `(l.and (l.add aw 24) 8185)`, whose low bits the analysis proves zero over the loop.
+(def xa-be-leaf-st-bt-src (back-p bad-p)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func bt ((n val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn) loop-opt)"
+      "    (block entry ((n val))"
+      "      (= (nw i64) (l.val.bits n))"
+      "      (= (t7 i64) (l.and nw (i 7)))"
+      "      (= (g b1) (l.eq t7 (i 0)))"
+      "      (br g bod tr))"
+      "    (block tr ()"
+      "      (attrs cold)"
+      "      (trap (sym type)))"
+      "    (block bod ()"
+      (cond ((eq bad-p 'prov) "      (= (w0a i64) (l.and nw (i -8)))") (t ""))
+      (cond ((eq bad-p 'prov) "      (= (w0 i64) (l.add w0a (i 16)))")
+            ((and bad-p (not back-p)) "      (= (w0 i64) (l.or nw (i 1)))")
+            (t "      (= (w0 i64) (l.and nw (i -8)))"))
+      "      (= (z0 val) (l.fix.word w0) (attr tag0 t))"
+      "      (= (z val) (h.const (i 0)) (facts fix))"
+      (if back-p "      (jump hd z n))" "      (jump hd z0 n))")
+      "    (block hd ((acc val) (k val))"
+      "      (= (aw i64) (l.val.bits acc))"
+      "      (= (kw i64) (l.val.bits k))"
+      "      (= (c b1) (l.gt kw (i 0)))"
+      "      (br c bd ex))"
+      "    (block bd ()"
+      "      (= (a1 i64) (l.add aw (i 24)))"
+      (if (and bad-p back-p (not (eq bad-p 'prov))) "      (= (a1o i64) (l.or a1 (i 1)))" "      (= (a1o i64) (l.add a1 (i 0)))")
+      (if (and bad-p back-p) "      (= (a2 i64) (l.and a1o (i 8185)))" "      (= (a2 i64) (l.and a1o (i 8184)))")
+      "      (= (na val) (l.fix.word a2) (attr tag0 t))"
+      "      (= (k1 i64) (l.sub kw (i 8)))"
+      "      (= (nk val) (l.fix.word k1) (attr tag0 t))"
+      "      (jump hd na nk))"
+      "    (block ex ()"
+      "      (= (lb i64) (l.and aw (i 1)))"
+      "      (= (ls i64) (l.shl lb (i 3)))"
+      "      (= (rv val) (l.fix.word ls) (attr tag0 t))"
+      "      (ret rv)))")))
+;; `(declined-or-no-r14 rules)` of the unified bt variant: t in the first slot when unify declined or applied no R14.
+(def xa-be-leaf-st-bt (back-p bad-p)
+  (let ((u (xa-be-leaf-st-unify (xa-be-leaf-st-bt-src back-p bad-p) '(("n" . "i64")) "i64")))
+    (if (null u) (list t 'declined) (list (not (member "r14" (xa-be-leaf-st-rules (nth 2 u)))) (xa-be-leaf-st-rules (nth 2 u))))))
+;; R14 on the bt variant's accumulator: `(raw-defs ...)` the definitions of the raw values entering hd, or 'fail.
+(def xa-be-leaf-st-bt-r14 (back-p bad-p)
+  (let ((r (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-bt-src back-p bad-p) '(("n" . "i64"))) "acc")))
+    (if (eq r 'fail) 'fail (xa-be-leaf-st-bt-defs r (xa-be-leaf-st-ref-args r "hd") nil))))
+(def xa-be-leaf-st-bt-defs (r rr acc)
+  (if (null rr)
+    (reverse acc)
+    (let ((a (car (car rr))))
+      (xa-be-leaf-st-bt-defs r (cdr rr) (cons (if (eq (car a) 'var) (xa-be-leaf-stc-w4g-def r (nth 1 a)) a) acc)))))
+;; End-to-end R14 fixture with a `switch` predecessor: a guarded entry switches into a 32-bit masked hash-accumulator
+;; loop (arm 0 with 0, the default with 1) and into an unrelated block oth (arm 8); loop-raw saves the per-iteration
+;; re-tagging shift, so the full pipeline and the drivers select it.
+(def xa-be-leaf-st-lse-src ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func lse ((n val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn) loop-opt)"
+      "    (block entry ((n val))"
+      "      (= (nw i64) (l.val.bits n))"
+      "      (= (t7 i64) (l.and nw (i 7)))"
+      "      (= (g b1) (l.eq t7 (i 0)))"
+      "      (br g bod tr))"
+      "    (block tr ()"
+      "      (attrs cold)"
+      "      (trap (sym type)))"
+      "    (block bod ()"
+      "      (= (z val) (h.const (i 0)) (facts fix))"
+      "      (= (o val) (h.const (i 1)) (facts fix))"
+      "      (= (sel i64) (l.and nw (i 24)))"
+      "      (switch sel ((i 0) (hd z n)) ((i 8) (oth n)) (default (hd o n))))"
+      "    (block hd ((acc val) (k val))"
+      "      (= (aw i64) (l.val.bits acc))"
+      "      (= (kw i64) (l.val.bits k))"
+      "      (= (c b1) (l.gt kw (i 0)))"
+      "      (br c bd ex))"
+      "    (block bd ()"
+      "      (= (kr i64) (l.sar kw (i 3)))"
+      "      (= (x i64) (l.mul kr (i 2654435761)))"
+      "      (= (xs i64) (l.shl x (i 3)))"
+      "      (= (yv i64) (l.xor x kr))"
+      "      (= (ys i64) (l.shl yv (i 3)))"
+      "      (= (a0 i64) (l.add aw xs))"
+      "      (= (a1 i64) (l.add a0 ys))"
+      "      (= (a2 i64) (l.and a1 (i 34359738360)))"
+      "      (= (na val) (l.fix.word a2) (attr tag0 t))"
+      "      (= (k1 i64) (l.sub kw (i 8)))"
+      "      (= (nk val) (l.fix.word k1) (attr tag0 t))"
+      "      (jump hd na nk))"
+      "    (block ex ()"
+      "      (= (r i64) (l.sar aw (i 3)))"
+      "      (= (rs i64) (l.shl r (i 3)))"
+      "      (= (rv val) (l.fix.word rs) (attr tag0 t))"
+      "      (ret rv))"
+      "    (block oth ((y val))"
+      "      (ret y)))")))
+;; Argument lists of every reference into block bn of ref (or 'fail).
+(def xa-be-leaf-st-ref-args (ref bn) (if (eq ref 'fail) 'fail (xa-be-leaf-st-ref-args-acc (xa-be-leaf-rw-refs-to ref bn) nil)))
+(def xa-be-leaf-st-ref-args-acc (rs acc) (if (null rs) (reverse acc) (xa-be-leaf-st-ref-args-acc (cdr rs) (cons (nth 2 (car rs)) acc))))
+;; R12g unit fixture: word-level distributions over `l.and`/`l.xor`, the mask arm over folded right shifts, and refusals.
+(def xa-be-leaf-st-lg-src ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func lg ((p val) (n val)) -> (val)"
+      "    (attrs (effects read) (caps ffi))"
+      "    (block entry ((p val) (n val))"
+      "      (= (w i64) (l.val.bits n))"
+      "      (= (x i64) (l.sar w (i 3)))"
+      "      (= (z i64) (l.and x (i 65535)))"
+      "      (= (s1 i64) (l.shl z (i 3)))"
+      "      (= (m1 i64) (l.and s1 (i 524280)))"
+      "      (= (u1 i64) (l.sar m1 (i 3)))"
+      "      (= (k1 i64) (l.sar x (i 13)))"
+      "      (= (m2 i64) (l.and k1 (i 32760)))"
+      "      (= (u2 i64) (l.sar m2 (i 3)))"
+      "      (= (k3 i64) (l.sar x (i 62)))"
+      "      (= (m3 i64) (l.and k3 (i 8)))"
+      "      (= (u3 i64) (l.sar m3 (i 3)))"
+      "      (= (k4 i64) (l.shr x (i 62)))"
+      "      (= (m4 i64) (l.and k4 (i 8)))"
+      "      (= (u4 i64) (l.sar m4 (i 3)))"
+      "      (= (m5 i64) (l.and k1 (i -8)))"
+      "      (= (u5 i64) (l.sar m5 (i 3)))"
+      "      (= (s6 i64) (l.shl z (i 3)))"
+      "      (= (s7 i64) (l.shl x (i 3)))"
+      "      (= (m6 i64) (l.xor s6 s7))"
+      "      (= (u6 i64) (l.sar m6 (i 3)))"
+      "      (= (m7 i64) (l.and k1 (i 32760)))"
+      "      (= (u7 i64) (l.mul m7 (i 3)))"
+      "      (= (m8 i64) (l.and k1 (i 18446744073709551608)))"
+      "      (= (u8 i64) (l.sar m8 (i 3)))"
+      "      (= (s9a i64) (l.shl z (i 3)))"
+      "      (= (s9b i64) (l.shl x (i 3)))"
+      "      (= (m9 i64) (l.or s9a s9b))"
+      "      (= (u9 i64) (l.sar m9 (i 3)))"
+      "      (= (m10 i64) (l.and (i 32760) k1))"
+      "      (= (u10 i64) (l.sar m10 (i 3)))"
+      "      (= (k11 i64) (l.shr x (i 13)))"
+      "      (= (m11 i64) (l.and k11 (i 32760)))"
+      "      (= (u11 i64) (l.sar m11 (i 3)))"
+      "      (= (t32 i32) (l.trunc (type i32) x))"
+      "      (= (k12 i32) (l.sar t32 (i 13)))"
+      "      (= (m12 i64) (l.and k12 (i 32760)))"
+      "      (= (u12 i64) (l.sar m12 (i 3)))"
+      "      (= (k13 i64) (l.sar x (i 13) (i 1)))"
+      "      (= (m13 i64) (l.and k13 (i 32760)))"
+      "      (= (u13 i64) (l.sar m13 (i 3)))"
+      "      (= (k14 i64) (l.shr x (i 13) (i 1)))"
+      "      (= (m14 i64) (l.and k14 (i 32760)))"
+      "      (= (u14 i64) (l.sar m14 (i 3)))"
+      "      (ret n)))")))
+
+;; R12 (g nil) or R12g (g t) on nm of ref: `(t-def y-def)` where nm became `(l.shl t (i a))`, t's definition, and the
+;; definition of t's first operand when it is a fresh folded shift (else nil); 'fail on refusal.
+(def xa-be-leaf-st-lg (ref nm g)
+  (let ((r (xa-be-leaf-rw-r12-opt ref nm g)))
+    (if (eq r 'fail)
+      'fail
+      (let* ((d (xa-be-leaf-stc-w4g-def r nm))
+             (tn (if (and (pairp d) (equal (car d) "l.shl")) (nth 1 (car (nth 1 d))) nil))
+             (td (if tn (xa-be-leaf-stc-w4g-def r tn) nil))
+             (yn (if (pairp td) (nth 1 (car (nth 1 td))) nil)))
+        (list td
+          (cond
+            ((and yn (xa-be-leaf-rw-dinst ref yn)) nil)
+            (yn (xa-be-leaf-stc-w4g-def r yn))
+            (t nil)))))))
+;; True when the printed form of AIR function f mentions text.
+(def xa-be-leaf-st-mentions-p (f text) (fx>= (string-find (xa-air-print-fn f) text 0) 0))
+
+;; Script sc with every step of rule from relabelled as rule to.
+(def xa-be-leaf-st-relabel-all (sc from to) (xa-be-leaf-st-relabel-all-acc sc from to nil))
+(def xa-be-leaf-st-relabel-all-acc (sc from to acc)
+  (if (null sc)
+    (reverse acc)
+    (xa-be-leaf-st-relabel-all-acc (cdr sc) from to
+      (cons (if (eq (nth 1 (car sc)) from) (cons (nth 0 (car sc)) (cons to (cdr (cdr (car sc))))) (car sc)) acc))))
+;; Validator results of script sc with each step of rule dropped in turn (positions from k).
+(def xa-be-leaf-st-drop-each (src cps lfn sc rule k acc)
+  (cond ((fx>= k (xa-list-len sc)) (reverse acc))
+        ((eq (nth 1 (nth k sc)) rule)
+         (xa-be-leaf-st-drop-each src cps lfn sc rule (fx+ k 1) (cons (not (null (xa-be-leaf-st-val src cps "i64" lfn (xa-be-leaf-st-drop-nth sc k)))) acc)))
+        (t (xa-be-leaf-st-drop-each src cps lfn sc rule (fx+ k 1) acc))))
+;; Rule of the newest R12, R12g or R12w step of the newest-first script rs, or nil.
+(def xa-be-leaf-st-last-r12 (rs)
+  (cond ((null rs) nil) ((member (nth 1 (car rs)) '(R12 R12g R12w)) (nth 1 (car rs))) (t (xa-be-leaf-st-last-r12 (cdr rs)))))
+;; Full leaf driver result for fixture src exported as "t" on isa ("x86-64", "win64" or "aarch64"), and with base t the
+;; driver's base-variant-only result (the comparison clone of `xa-be-leaf-pick-loopraw`).
+(def xa-be-leaf-st-drv (src cps cret isa base)
+  (let* ((f (xa-be-leaf-st-fn src "")) (d (xa-ffi-mk-export "t" (str (xa-air-fn-name f)) cps cret)) (idx (put (map) "f" (list f)))
+         (td (xa-tgt-lookup (cond ((equal isa "win64") "x86-64-pc-windows-msvc") ((equal isa "x86-64") "x86-64-linux") (t "aarch64-linux")))))
+    (cond ((and (equal isa "aarch64") base) (xa-be-a64-leaf-u-try-fin d "f" idx td (xa-be-a64-leaf-u-try-td-opt d "f" idx td 'base)))
+          ((equal isa "aarch64") (xa-be-a64-leaf-u-try-td d "f" idx td))
+          (base (xa-be-x64-leaf-u-try-fin d "f" idx td (xa-be-x64-leaf-u-try-opt d "f" idx td 'base)))
+          (t (xa-be-x64-leaf-u-try d "f" idx td)))))
+;; True when the x86-64 SysV base clone the driver builds from the base view memoized by the loop-raw search equals the
+;; one a fresh 'base search builds.
+(def xa-be-leaf-st-drv-memo-p (src cps cret)
+  (let* ((f (xa-be-leaf-st-fn src "")) (d (xa-ffi-mk-export "t" (str (xa-air-fn-name f)) cps cret)) (idx (put (map) "f" (list f)))
+         (td (xa-tgt-lookup "x86-64-linux")) (r (xa-be-x64-leaf-u-try-opt d "f" idx td t)))
+    (and (xa-be-leaf-loopraw-retry-p (cdr r)) (pairp (cdr (cdr r)))
+         (equal (car (xa-be-x64-leaf-u-try-opt-u d "f" idx td 'base (cdr (cdr r)))) (car (xa-be-x64-leaf-u-try-opt d "f" idx td 'base))))))
+;; `(tier-full tier-base cost-full<=cost-base cost-full<cost-base)` of the driver on isa for src.
+(def xa-be-leaf-st-drv-cmp (src cps cret isa)
+  (let ((a (xa-be-leaf-st-drv src cps cret isa nil)) (b (xa-be-leaf-st-drv src cps cret isa t)))
+    (if (or (not (vecp a)) (not (vecp b)))
+      'declined
+      (list (vec-ref a 3) (vec-ref b 3) (fx<= (xa-be-leaf-mc-cost (vec-ref a 1)) (xa-be-leaf-mc-cost (vec-ref b 1)))
+            (fx< (xa-be-leaf-mc-cost (vec-ref a 1)) (xa-be-leaf-mc-cost (vec-ref b 1)))))))
+;; A stand-in clone vector `#(nil fast nil tier)` for the machine-level variant choice units.
+(def xa-be-leaf-st-mcv (fast tier) (vec nil fast nil tier nil nil))
+;; Machine-level loop-raw choice units: loop-weighted machine cost on x86-64 and AArch64 item lists, and the pick order
+;; (loop-raw only at no higher tier and strictly lower cost; ties and declines go to the base clone).
+(def xa-be-leaf-st-mc-cases ()
+  (let* ((lp (list '(0 "a") '(1 2) '(0 "L") '(3) '(5 "l" "L") '(21)))
+         (lp2 (list '(0 "a") '(1 2) '(0 "L") '(3) '(3) '(5 "l" "L") '(21)))
+         (fw (list '(5 "e" "X") '(1) '(0 "X") '(21)))
+         (al (list '(lbl "L") '(add-r 0 0 1) '(bcond "lt" "L") '(ret))))
+    (list
+      (list "mc-cost-x64-loop-weighted" (xa-be-leaf-mc-cost lp) 34)
+      (list "mc-cost-forward-branch-no-loop" (xa-be-leaf-mc-cost fw) 3)
+      (list "mc-cost-a64-loop-weighted" (xa-be-leaf-mc-cost al) 33)
+      (list "shared-prefix-common-len" (xa-be-leaf-ub-common-len '((1 R6 "a") (1 R12 "b") (2 R14 "c")) '((1 R6 "a") (1 R12 "b") (2 R13 "c")) 0) 2)
+      (list "shared-prefix-common-len-empty" (xa-be-leaf-ub-common-len '((1 R6 "a")) '((1 R7 "a")) 0) 0)
+      (list "shared-prefix-drop" (xa-be-leaf-ub-drop '(1 2 3 4) 2) '(3 4))
+      (list "mc-cost-straight-line" (xa-be-leaf-mc-cost (list '(1 2) '(21))) 2)
+      (list "pick-lower-cost-loopraw-is-a" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp 1) (xa-be-leaf-st-mcv lp2 1)) 1) lp)
+      (list "pick-costlier-loopraw-keeps-base" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp2 1) (xa-be-leaf-st-mcv lp 1)) 1) lp)
+      (list "pick-equal-cost-keeps-base" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp 1) (xa-be-leaf-st-mcv (list '(0 "a") '(9 9) '(0 "L") '(3) '(5 "l" "L") '(21)) 1)) 1)
+        (list '(0 "a") '(9 9) '(0 "L") '(3) '(5 "l" "L") '(21)))
+      (list "pick-cheaper-but-higher-tier-keeps-base" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp 2) (xa-be-leaf-st-mcv lp2 1)) 3) 1)
+      (list "pick-lower-tier-but-costlier-keeps-base" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp2 1) (xa-be-leaf-st-mcv lp 2)) 3) 2)
+      (list "pick-lower-tier-equal-cost-keeps-base" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp 1) (xa-be-leaf-st-mcv lp 2)) 3) 2)
+      (list "pick-lower-tier-and-cheaper-loopraw-wins" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp 1) (xa-be-leaf-st-mcv lp2 2)) 3) 1)
+      (list "pick-declined-loopraw-keeps-base" (vec-ref (xa-be-leaf-pick-loopraw 't2-refused (xa-be-leaf-st-mcv lp 1)) 1) lp)
+      (list "pick-declined-base-keeps-loopraw" (vec-ref (xa-be-leaf-pick-loopraw (xa-be-leaf-st-mcv lp 1) nil) 1) lp))))
+
+;; R14 / R12g units, the chase and stride kernels through the full pipeline (variant selection), and forged scripts.
+(def xa-be-leaf-st-loopraw-cases ()
+  (let* ((cp '(("n" . "i64"))) (pc '(("p" . "c-ptr") ("n" . "i64"))) (cn cp)
+         (use (xa-be-leaf-st-unify (xa-be-leaf-st-lse-src) cp "i64"))
+         (usw (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lsw-src nil t) pc) "acc"))
+         (usw3 (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lsw-src t t) pc) "acc"))
+         (lr (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lr-src t nil) cp))
+         (r14 (xa-be-leaf-rw-r14 lr "acc"))
+         (lg (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lg-src) '(("p" . "c-ptr") ("n" . "i64"))))
+         (ch (xa-be-leaf-fx-w4g-chase)) (chc '(("p" . "c-ptr") ("n" . "i32")))
+         (u (xa-be-leaf-st-unify ch chc "i64")) (sc (if u (nth 2 u) nil)) (rs (xa-be-leaf-st-rules sc))
+         (k14 (xa-be-leaf-stc-w4g-pos sc 'R14 0)) (k12g (xa-be-leaf-stc-w4g-pos sc 'R12g 0)) (k12w (xa-be-leaf-stc-w4g-pos sc 'R12w 0))
+         (r14n (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lr-src-n) cp) "acc"))
+         (us (xa-be-leaf-st-unify (xa-be-leaf-fx-w4g-stride) '(("p" . "c-ptr") ("n" . "i32")) "i64")))
+    (list
+      (list "lr-r14-acc-raw-param" (if (eq r14 'fail) 'fail (xa-be-leaf-rw-ty r14 "acc")) "i64")
+      (list "lr-r14-word-is-shl3" (xa-be-leaf-stc-w4g-def r14 "aw") '("l.shl" ((var "acc") (imm-i 3))))
+      (list "lr-r14-const-entry-imm" (if (eq r14 'fail) 'fail (xa-air-term-args (xa-be-leaf-rb-term (xa-be-leaf-rw-blk r14 "entry"))))
+        '((blk-ref "hd" ((imm-i 0) (var "n")))))
+      (list "lr-r14-fixword-dead" (xa-be-leaf-stc-w4g-def r14 "na") 'gone)
+      (list "lr-r14-counter-kept-tagged" (if (eq r14 'fail) 'fail (xa-be-leaf-rw-ty r14 "k")) "val")
+      (list "lr-r14-compared-counter-declines" (xa-be-leaf-rw-r14 lr "k") 'fail)
+      (list "lr-r14-entry-param-declines" (xa-be-leaf-rw-r14 lr "n") 'fail)
+      (list "lr-r14-forward-join-declines" (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lr-src nil nil) cp) "j") 'fail)
+      (list "lr-r14-unmasked-loop-sum-declines" (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lr-src-m t nil nil) cp) "acc") 'fail)
+      (list "chase-loopraw-r12w-refresh" (not (null (member "r12w" rs))) t)
+      (list "lsw2-r14-switch-arm-raw" (xa-be-leaf-st-ref-args (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lsw-src nil nil) pc) "acc") "hd")
+        (list (list (list 'imm-i 0) (list 'var "n")) (list (list 'var "na_r14r__lf1") (list 'var "nk"))))
+      (list "lsw2-r14-unrelated-arm-and-default-untouched"
+        (xa-be-leaf-st-ref-args (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lsw-src nil nil) pc) "acc") "oth")
+        (list (list (list 'var "n")) (list (list 'var "n"))))
+      (list "lsw3-r14-both-switch-arms-raw"
+        (xa-be-leaf-st-ref-args (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lsw-src t nil) pc) "acc") "hd")
+        (list (list (list 'imm-i 0) (list 'var "n")) (list (list 'imm-i 1) (list 'var "n")) (list (list 'var "na_r14r__lf1") (list 'var "nk"))))
+      (list "lsw3-r14-unrelated-arm-and-default-untouched"
+        (xa-be-leaf-st-ref-args (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lsw-src t nil) pc) "acc") "oth")
+        (list (list (list 'var "n")) (list (list 'var "n"))))
+      (list "lsw-store-r14-default-edge-intact" (xa-be-leaf-st-ref-args usw "oth") (list (list (list 'var "n")) (list (list 'var "n"))))
+      (list "lsw-store-r14-clone-verifies" (and (not (eq usw 'fail)) (xa-be-leaf-ub-verify-air-p (xa-be-leaf-ub-mk-unpriv usw) t)) t)
+      (list "lsw3-store-r14-default-edge-intact" (xa-be-leaf-st-ref-args usw3 "oth") (list (list (list 'var "n")) (list (list 'var "n"))))
+      (list "lsw3-store-r14-clone-verifies" (and (not (eq usw3 'fail)) (xa-be-leaf-ub-verify-air-p (xa-be-leaf-ub-mk-unpriv usw3) t)) t)
+      (list "lr-r14-entry-val-raw-sar" (xa-be-leaf-stc-w4g-def r14n (nth 1 (car (car (xa-be-leaf-st-ref-args r14n "hd")))))
+        (list "l.sar" (list (list 'var "n_r14w__lf0") (list 'imm-i 3))))
+      (list "lr-r14-entry-val-raw-bits" (xa-be-leaf-stc-w4g-def r14n "n_r14w__lf0") (list "l.val.bits" (list (list 'var "n"))))
+      (list "lg-r12g-or-of-words" (car (xa-be-leaf-st-lg lg "m9" t)) '("l.or" ((var "z") (var "x"))))
+      (list "lg-r12-base-or-declines" (xa-be-leaf-st-lg lg "m9" nil) 'fail)
+      (list "lg-r12g-mask-on-left" (car (xa-be-leaf-st-lg lg "m10" t)) '("l.and" ((imm-i 4095) (var "m10_r12y__lf0"))))
+      (list "lg-r12g-mask-arm-shr-fold" (nth 1 (xa-be-leaf-st-lg lg "m11" t)) '("l.shr" ((var "x") (imm-i 16))))
+      (list "lg-r12g-i32-shift-declines" (xa-be-leaf-st-lg lg "m12" t) 'fail)
+      (list "lg-r12g-three-operand-sar-declines" (xa-be-leaf-st-lg lg "m13" t) 'fail)
+      (list "lg-r12g-three-operand-shr-declines" (xa-be-leaf-st-lg lg "m14" t) 'fail)
+      (list "chase-forged-every-r12g-as-r12-rejects"
+        (and u k12g (xa-be-leaf-st-val ch chc "i64" (nth 1 u) (xa-be-leaf-st-relabel-all sc 'R12g 'R12))) nil)
+      (list "chase-some-dropped-r12w-is-load-bearing-and-rejected"
+        (and u (not (null (member nil (xa-be-leaf-st-drop-each ch chc (nth 1 u) sc 'R12w 0 nil))))) t)
+      (list "chase-inserted-final-r12w-replays-to-the-same-clone"
+        (and u (xa-be-leaf-st-val ch chc "i64" (nth 1 u) (xa-append-fast sc (list (list (nth 0 (car (reverse sc))) 'R12w))))) t)
+      (list "chase-r12g-script-closes-with-r12w" (and u (xa-be-leaf-st-last-r12 (reverse sc))) 'R12w)
+      (list "lse-r12g-script-closes-with-r12w" (and use (xa-be-leaf-st-last-r12 (reverse (nth 2 use)))) 'R12w)
+      (list "chase-dropped-r12w-replay-accepts-only-the-identical-clone"
+        (and u k12w (xa-be-leaf-st-val ch chc "i64" (nth 1 u) (xa-be-leaf-st-drop-nth sc k12w)) t) (if (and u k12w) t nil))
+      (list "lse-e2e-switch-pred-r14-selected" (and use (not (null (member "r14" (xa-be-leaf-st-rules (nth 2 use)))))) t)
+      (list "lse-e2e-switch-pred-validates" (and use (xa-be-leaf-st-val (xa-be-leaf-st-lse-src) cn "i64" (nth 1 use) (nth 2 use))) t)
+      (list "lse-e2e-switch-pred-unrelated-edges-intact" (and use (xa-be-leaf-st-ref-args (xa-be-leaf-rw-of-fn (nth 1 use) cn "i64") "oth"))
+        (list (list (list 'var "n"))))
+      (list "lse-e2e-switch-pred-x64-driver" (xa-be-leaf-st-drv-cmp (xa-be-leaf-st-lse-src) cn "i64" "x86-64") '(1 1 t t))
+      (list "lse-e2e-switch-pred-a64-driver" (xa-be-leaf-st-drv-cmp (xa-be-leaf-st-lse-src) cn "i64" "aarch64") '(1 1 t t))
+      (list "bt-entry-proven-tag0-unwrapped" (xa-be-leaf-st-bt-r14 nil nil) '(("l.sar" ((var "w0") (imm-i 3))) ("l.sar" ((var "a2") (imm-i 3)))))
+      (list "bt-entry-unproven-tag0-keeps-y" (xa-be-leaf-st-bt-r14 nil t) '(("l.sar" ((var "z0_r14w__lf0") (imm-i 3))) ("l.sar" ((var "a2") (imm-i 3)))))
+      (list "bt-entry-analysis-proven-tag0-unwrapped" (car (xa-be-leaf-st-bt-r14 nil 'prov)) '("l.sar" ((var "w0") (imm-i 3))))
+      (list "bt-back-proven-tag0-unwrapped" (xa-be-leaf-st-bt-r14 t nil) '((imm-i 0) ("l.sar" ((var "a2") (imm-i 3)))))
+      (list "bt-back-analysis-proven-tag0-unwrapped" (xa-be-leaf-st-bt-r14 t 'prov) '((imm-i 0) ("l.sar" ((var "a2") (imm-i 3)))))
+      (list "bt-back-unproven-tag0-keeps-y" (xa-be-leaf-st-bt-r14 t t) '((imm-i 0) ("l.sar" ((var "na_r14w__lf0") (imm-i 3)))))
+      (list "bt-entry-unproven-pipeline-no-loopraw" (car (xa-be-leaf-st-bt nil t)) t)
+      (list "bt-back-unproven-pipeline-no-loopraw" (car (xa-be-leaf-st-bt t t)) t)
+      (list "bt-entry-unproven-x64-driver-declines" (vecp (xa-be-leaf-st-drv (xa-be-leaf-st-bt-src nil t) '(("n" . "i64")) "i64" "x86-64" nil)) nil)
+      (list "bt-back-unproven-x64-driver-declines" (vecp (xa-be-leaf-st-drv (xa-be-leaf-st-bt-src t t) '(("n" . "i64")) "i64" "x86-64" nil)) nil)
+      (list "bt-entry-unproven-a64-driver-declines" (vecp (xa-be-leaf-st-drv (xa-be-leaf-st-bt-src nil t) '(("n" . "i64")) "i64" "aarch64" nil)) nil)
+      (list "bt-back-unproven-a64-driver-declines" (vecp (xa-be-leaf-st-drv (xa-be-leaf-st-bt-src t t) '(("n" . "i64")) "i64" "aarch64" nil)) nil)
+      (list "lr-r14-cold-call-read-declines" (xa-be-leaf-rw-r14 (xa-be-leaf-stc-w4g-ref (xa-be-leaf-st-lr-src t t) cp) "acc") 'fail)
+      (list "lg-r12g-and-shift-word" (xa-be-leaf-st-lg lg "m1" t) '(("l.and" ((var "z") (imm-i 65535))) nil))
+      (list "lg-r12-base-and-declines" (xa-be-leaf-st-lg lg "m1" nil) 'fail)
+      (list "lg-r12g-mask-arm-sar-fold" (xa-be-leaf-st-lg lg "m2" t) '(("l.and" ((var "m2_r12y__lf0") (imm-i 4095))) ("l.sar" ((var "x") (imm-i 16)))))
+      (list "lg-r12g-mask-arm-sar-fold-caps-63" (nth 1 (xa-be-leaf-st-lg lg "m3" t)) '("l.sar" ((var "x") (imm-i 63))))
+      (list "lg-r12g-mask-arm-shr-past-63-declines" (xa-be-leaf-st-lg lg "m4" t) 'fail)
+      (list "lg-r12g-negative-mask-declines" (xa-be-leaf-st-lg lg "m5" t) 'fail)
+      (list "lg-r12g-wrapped-negative-mask-declines" (xa-be-leaf-st-lg lg "m8" t) 'fail)
+      (list "lg-r12g-xor-of-words" (car (xa-be-leaf-st-lg lg "m6" t)) '("l.xor" ((var "z") (var "x"))))
+      (list "lg-r12-base-xor-declines" (xa-be-leaf-st-lg lg "m6" nil) 'fail)
+      (list "lg-r12g-non-shift-read-declines" (xa-be-leaf-st-lg lg "m7" t) 'fail)
+      (list "chase-loopraw-r14" (not (null (member "r14" rs))) t)
+      (list "chase-loopraw-r12g" (not (null (member "r12g" rs))) t)
+      (list "chase-loopraw-tagged-mask-gone" (and u (xa-be-leaf-st-mentions-p (nth 1 u) "(i 34359738360)")) nil)
+      (list "chase-loopraw-validates" (and u (xa-be-leaf-st-val ch chc "i64" (nth 1 u) sc)) t)
+      (list "chase-loopraw-missing-r14-rejects" (and u k14 (xa-be-leaf-st-val ch chc "i64" (nth 1 u) (xa-be-leaf-st-drop-nth sc k14))) nil)
+      (list "chase-loopraw-forged-r14-on-param-rejects"
+        (and u (xa-be-leaf-st-val ch chc "i64" (nth 1 u) (xa-append-fast sc (list (list (nth 0 (car (reverse sc))) 'R14 "p"))))) nil)
+      (list "chase-loopraw-x64-tier1" (xa-be-leaf-st-x64-tier ch chc "i64" nil) 1)
+      (list "chase-loopraw-a64-tier1" (xa-be-leaf-st-a64-tier ch chc "i64") 1)
+      (list "chase-unify-carries-base-variant" (and u (pairp (nth 5 u)) (not (xa-be-leaf-ub-rule-in-p (nth 2 (nth 5 u)) 'R14))) t)
+      (list "chase-driver-memo-base-equals-fresh" (xa-be-leaf-st-drv-memo-p ch chc "i64") t)
+      (list "chase-driver-x64-loopraw-chosen" (xa-be-leaf-st-drv-cmp ch chc "i64" "x86-64") '(1 1 t t))
+      (list "chase-driver-win64-loopraw-chosen" (xa-be-leaf-st-drv-cmp ch chc "i64" "win64") '(1 1 t t))
+      (list "chase-driver-a64-loopraw-chosen" (xa-be-leaf-st-drv-cmp ch chc "i64" "aarch64") '(1 1 t t))
+      (list "stride-driver-x64-never-worse" (xa-be-leaf-st-drv-cmp (xa-be-leaf-fx-w4g-stride) chc "i64" "x86-64") '(1 1 t nil))
+      (list "stride-loopraw-not-better-keeps-base" (and us (or (member "r14" (xa-be-leaf-st-rules (nth 2 us))) (member "r12g" (xa-be-leaf-st-rules (nth 2 us))))) nil)
+      (list "stride-loopraw-base-untag-kept" (and us (not (null (member "r13" (xa-be-leaf-st-rules (nth 2 us)))))) t))))
+
 ;; Part B backend self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-backend-selftest ()
   (let ((n (xa-be-leaf-st-loop "xa-be-leaf-backend-selftest"
@@ -728,6 +1190,6 @@
                            (xa-append-fast (xa-be-leaf-st-div-r2-cases)
                              (xa-append-fast (xa-be-leaf-st-div-r3-cases)
                                (xa-append-fast (xa-be-leaf-st-cap-cases)
-                                 (xa-append-fast (xa-be-leaf-st-misc-cases) (xa-be-leaf-st-spill142-cases))))))))))))
+                                 (xa-append-fast (xa-be-leaf-st-misc-cases) (xa-append-fast (xa-be-leaf-st-spill142-cases) (xa-append-fast (xa-be-leaf-st-mc-cases) (xa-be-leaf-st-loopraw-cases))))))))))))))
              0)))
     (cat "OK " (str n))))

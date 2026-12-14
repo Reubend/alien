@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 196 fns, 0 structs | 22 effectful]
+// [Alien pure view (cpp) | 195 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -598,7 +598,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto no_tc = ((!al_truthy(strict_tc)) && (!al_is_null(tc_mode)));
   const auto cflags1 = xa_cflags_with_tc(cflags0, no_tc, strict_tc);
   const auto cflags = xa_cflags_with_mt(cflags1, mt_opts);
-  const auto mod_info0 = xa_air_shake_uforms_info(forms, nullptr, nullptr);
+  const auto mod_info = xa_air_shake_uforms_info(forms, nullptr, nullptr);
   const auto upm = xa_expand_user_macros_pm(forms, allow_stash, nullptr);
   const auto uforms = al_head(upm);
   const auto has_user_std = (!(al_is_null(xa_prep_user_std_defs(uforms, nullptr))));
@@ -614,7 +614,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_prep_forms_opts(uforms, need_embed, allow_stash),
     al_tail(upm)
   );
-  const auto mod_info = xa_air_shake_mk_info(mod_info0, nullptr, pforms);
   const auto std_roots0a = xa_air_std_roots(
     true,
     al_if(al_truthy(shk), [&]() { return int64_t{0}; }, [&]() { return hmask; }),
@@ -645,7 +644,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
   const auto mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_is_null(shk)));
   const auto mod1s = xa_air_shake_mod_u(mod1u, shk, std_roots, has_user_std, mod_info);
-  [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns_u(mod1u, mod1s, xa_air_shake_info_exp(mod_info));
+  [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns(mod1u, mod1s);
   const auto mod1c = xa_check_caps_mod(al_if((al_is_null(shk) || al_is_null(xa_cmod_caps(mod1s))), [&]() { return mod1s; }, [&]() { return xa_check_fn_caps_mod(mod1s, true); }));
   const auto mres0 = al_if(al_truthy(o2), [&]() { return xa_o2_mres_build(xa_cmod_xcmfunord(mod1c), xa_cmod_xcmfuns(mod1c), nullptr); }, [&]() { return nullptr; });
   const auto prety = al_if(al_truthy(o2), [&]() { return xa_o2_precheck_types_with(mod1c, mres0); }, [&]() { return nullptr; });
@@ -1285,29 +1284,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
-[[nodiscard]] AlVal xa_obj_a64_ir_uses_bl_p(auto ir, auto sym) {
-  if (al_is_null(ir)) {
-    return nullptr;
-  } else if (al_is_pair(al_head(ir)) &&
-    al_eq(al_head(al_head(ir)), al_sym("bl")) &&
-    al_equal(al_nth(int64_t{1}, al_head(ir)), sym)) {
-    return true;
-  } else {
-    return xa_obj_a64_ir_uses_bl_p(al_tail(ir), sym);
-  }
-}
-
 /// Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 [[nodiscard]] AlVal xa_obj_a64_emit_tramps_indexed_loop(auto exps, auto lib_pfx, auto tgt_desc, auto fn_lbl_map, auto lib_p, auto idx, auto lse_p, auto out_p, auto acc) {
   if (al_is_null(exps)) {
     const auto base = xa_obj_flatten_irs_rev(al_reverse(acc), nullptr);
-    if (al_eq(out_p, al_sym("size")) &&
-      al_truthy(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_enter_os"))) {
-      return xa_append_fast(base, xa_be_a64_tramp_shared_helpers_os(lib_p, tgt_desc, lse_p));
-    } else if (al_truthy(out_p) &&
-      (!(al_eq(out_p, al_sym("size")))) &&
-      al_truthy(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_tc_save"))) {
+    if (al_truthy(out_p)) {
       return xa_append_fast(base, xa_be_a64_tramp_shared_helpers());
     } else {
       return base;
@@ -1349,30 +1330,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     idx,
     lse_p,
     al_is_pair(exps),
-    acc
-  );
-}
-
-/// Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
-[[nodiscard]] AlVal xa_obj_a64_emit_tramps_indexed_size(auto exps, auto lib_pfx, auto tgt_desc, auto fn_lbl_map, auto lib_p, auto idx, auto lse_p, auto size_p, auto acc) {
-  const auto out_p = [&]() -> AlVal {
-    if (!al_is_pair(exps)) {
-      return nullptr;
-    } else if (al_truthy(size_p)) {
-      return al_sym("size");
-    } else {
-      return true;
-    }
-  }();
-  return xa_obj_a64_emit_tramps_indexed_loop(
-    exps,
-    lib_pfx,
-    tgt_desc,
-    fn_lbl_map,
-    lib_p,
-    idx,
-    lse_p,
-    out_p,
     acc
   );
 }
@@ -3471,7 +3428,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto exp_idx0 = al_if((al_truthy(lib_p) && al_is_pair(exps) && (!al_truthy(skip_leaf))), [&]() { return xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, AlMap{}); }, [&]() { return nullptr; });
     const auto exp_md = al_if((al_truthy(exp_idx0) && al_is_pair(xa_air_mod_data(lmod1))), [&]() { return xa_be_leaf_mod_data_pack(xa_air_mod_data(lmod1)); }, [&]() { return nullptr; });
     const auto exp_idx = al_if((al_truthy(exp_idx0) && al_truthy(exp_md)), [&]() { return al_put(exp_idx0, al_sym("xa-leaf-mod-data"), exp_md); }, [&]() { return exp_idx0; });
-    const auto exp_ir = xa_obj_a64_emit_tramps_indexed_size(
+    const auto exp_ir = xa_obj_a64_emit_tramps_indexed(
       exps,
       lib_pfx,
       tgt_desc,
@@ -3479,7 +3436,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       lib_p,
       exp_idx,
       xa_be_a64_use_lse_p(cmod0),
-      xa_obj_lmod_opt_size_p(lmod1),
       nullptr
     );
     const auto cb_ir = xa_be_a64_emit_callback_tramps_lse(
@@ -4832,6 +4788,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_obj_cli_parse(rest, al_put(opts_2, "strict-c-abi", true));
     } else if (al_equal(a, "--win64-leaf-tier2")) {
       return xa_obj_cli_parse(rest, al_put(opts_2, "win64-leaf-tier2", true));
+    } else if (al_equal(a, "--leaf-force-loopraw")) {
+      return xa_obj_cli_parse(rest, al_put(opts_2, "leaf-force-loopraw", true));
     } else if (al_equal(a, "--shake")) {
       return xa_obj_cli_parse(rest, al_put(opts_2, "shake", true));
     } else if (al_equal(a, "--no-shake")) {
@@ -5053,6 +5011,30 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// Return td with the test-only `"leaf-force-loopraw"` tag on its implementation chain: the leaf drivers then keep any
+/// loop-raw clone that survives the AIR-level gate (Section 7.9), so live tests execute clones the machine-level choice
+/// would drop. Set only by the object CLI's harness flag `--leaf-force-loopraw`.
+[[nodiscard]] AlVal xa_tgt_with_leaf_force_loopraw(auto td) {
+  if (al_is_null(td) ||
+    al_truthy(xa_tgt_impl_has_p(al_nth(int64_t{7}, td), "leaf-force-loopraw"))) {
+    return td;
+  } else {
+    return xa_append_fast(
+      al_list(
+        al_nth(int64_t{0}, td),
+        al_nth(int64_t{1}, td),
+        al_nth(int64_t{2}, td),
+        al_nth(int64_t{3}, td),
+        al_nth(int64_t{4}, td),
+        al_nth(int64_t{5}, td),
+        al_nth(int64_t{6}, td),
+        al_cons("leaf-force-loopraw", al_nth(int64_t{7}, td))
+      ),
+      al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(td))))))))
+    );
+  }
+}
+
 /// Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // effects: (!io !fs !exec !try !jit)
@@ -5155,7 +5137,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return true;
     }
   }();
-  const auto td0b = [&]() -> AlVal {
+  const auto td0a = [&]() -> AlVal {
     if (al_equal(lib_tc, "r15")) {
       return xa_tgt_with_tc_r15(td0);
     } else if (al_truthy(w64t2)) {
@@ -5164,6 +5146,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return td0;
     }
   }();
+  const auto td0b = al_if(al_truthy(al_get(opts, "leaf-force-loopraw")), [&]() { return xa_tgt_with_leaf_force_loopraw(td0a); }, [&]() { return td0a; });
   const auto adbg = [&]() -> AlVal {
     if (al_is_null(al_get(opts, "debug-comp-dir"))) {
       return nullptr;

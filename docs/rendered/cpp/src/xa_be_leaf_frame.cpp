@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 131 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 133 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -490,8 +490,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_has_op_blks(auto bs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_has_op_insts(auto xs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_addr_tag_p(auto tags);
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_fin(auto d, auto flbl, auto idx, auto td, auto r);
 [[nodiscard]] AlVal xa_be_x64_leaf_u_try_plain(auto c);
 [[nodiscard]] AlVal xa_be_x64_leaf_u_try_opt(auto d, auto flbl, auto idx, auto td, auto untag_p);
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_opt_u(auto d, auto flbl, auto idx, auto td, auto untag_p, auto pu);
 [[nodiscard]] AlVal xa_be_leaf_win64_t2_p(auto td);
 [[nodiscard]] AlVal xa_be_x64_leaf_u_assemble(auto c_sym, auto params, auto r, auto td, auto tags, auto stk_cls);
 [[nodiscard]] AlVal xa_be_x64_leaf_final_ok_p(auto fast, auto d, auto tier, auto c_sym);
@@ -3727,9 +3729,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
 /// `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
 /// Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
-/// fallback in `xa-be-leaf-ub-finish-pick`.
+/// fallback in `xa-be-leaf-ub-finish-pick`. A clone with a loop-raw R14 step is compared against the base variant's
+/// (`xa-be-leaf-pick-loopraw`).
 [[nodiscard]] AlVal xa_be_x64_leaf_u_try(auto d, auto flbl, auto idx, auto td) {
   const auto r = xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, true);
+  if (al_truthy(xa_be_leaf_loopraw_retry_p(al_tail(r)))) {
+    return xa_be_leaf_pick_loopraw_td(
+      al_head(r),
+      xa_be_x64_leaf_u_try_fin(
+        d,
+        flbl,
+        idx,
+        td,
+        xa_be_x64_leaf_u_try_opt_u(d, flbl, idx, td, al_sym("base"), al_tail(al_tail(r)))
+      ),
+      td
+    );
+  } else {
+    return xa_be_x64_leaf_u_try_fin(d, flbl, idx, td, r);
+  }
+}
+
+/// Finish a driver attempt r of `xa-be-x64-leaf-u-try-opt`: its clone, or the retry without untagging on a decline (a
+/// Win64-default Tier-2 refusal only for an R9g-carrying script).
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_fin(auto d, auto flbl, auto idx, auto td, auto r) {
   if (al_eq(al_head(r), al_sym("t2-refused"))) {
     if (al_eq(al_tail(r), al_sym("r9g"))) {
       return xa_be_x64_leaf_u_try_plain(al_head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, nullptr)));
@@ -3757,6 +3780,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
 /// a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
 [[nodiscard]] AlVal xa_be_x64_leaf_u_try_opt(auto d, auto flbl, auto idx, auto td, auto untag_p) {
+  return xa_be_x64_leaf_u_try_opt_u(d, flbl, idx, td, untag_p, nullptr);
+}
+
+/// The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+[[nodiscard]] AlVal xa_be_x64_leaf_u_try_opt_u(auto d, auto flbl, auto idx, auto td, auto untag_p, auto pu) {
   const auto params = xa_ffi_exp_params(d);
   const auto ret_ty = al_str(xa_ffi_exp_ret(d));
   const auto c_sym = xa_ffi_exp_c_sym(d);
@@ -3777,7 +3805,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto cls_list = al_if(al_truthy(ok), [&]() { return xa_ffi_classify_args(params, td0, int64_t{0}); }, [&]() { return nullptr; });
   const auto has_stk_p = al_and(ok, [&]() -> AlVal { return xa_be_leaf_cls_has_stack_p(cls_list); });
   const auto u = [&]() -> AlVal {
-    if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(params) <= int64_t{16}))) {
+    if (!(al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(params) <= int64_t{16})))) {
+      return nullptr;
+    } else if (al_is_pair(pu)) {
+      return pu;
+    } else {
       return xa_be_leaf_unbox_air_wits_mod_data_opt(
         al_head(hit),
         al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
@@ -3786,8 +3818,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         xa_be_leaf_idx_mod_data(idx),
         untag_p
       );
-    } else {
-      return nullptr;
     }
   }();
   return al_cons([&]() -> AlVal {
@@ -3882,7 +3912,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }
-  }(), al_and(al_is_pair(u), [&]() -> AlVal { return al_nth(int64_t{3}, u); }));
+  }(), xa_be_leaf_u_retry(u));
 }
 
 /// Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries

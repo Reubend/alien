@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 205 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -33,6 +33,7 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
+def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Apply one script step `(round rule a b)` to ref through its checked applier, returning the new ref or 'fail. A step
@@ -115,9 +116,15 @@ def xa_be_leaf_ub_step(ref, step):
     elif al_eq(rule, sym("r11p")):
         return xa_be_leaf_rw_r11_ptr(ref0, a)
     elif al_eq(rule, sym("r12")):
-        return xa_be_leaf_rw_r12(ref0, a)
+        return xa_be_leaf_rw_r12_opt(ref0, a, None)
+    elif al_eq(rule, sym("r12g")):
+        return xa_be_leaf_rw_r12_opt(ref0, a, True)
+    elif al_eq(rule, sym("r12w")):
+        return xa_be_leaf_rw_dirty(ref0)
     elif al_eq(rule, sym("r13")):
         return xa_be_leaf_rw_r13(ref0, a)
+    elif al_eq(rule, sym("r14")):
+        return xa_be_leaf_rw_r14(ref0, a)
     else:
         return sym("fail")
 
@@ -835,8 +842,106 @@ def xa_be_leaf_ub_finish(s, f, used_nc):
     s2 = xa_be_leaf_ub_try(s1, [f, sym("r6final")])
     if al_truthy((nth(0, s2)).get("no-untag")):
         return xa_be_leaf_ub_finish_tail(s2, f)
+    elif al_truthy((nth(0, s2)).get("no-loopraw")):
+        return xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f, None), f, used_nc)
     else:
-        return xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f), f, used_nc)
+        return xa_be_leaf_ub_finish_loopraw(s2, f, used_nc)
+
+# Final-round completion with the two untagging variants: the base variant (R11p, R12, R13) completed through
+# `xa-be-leaf-ub-finish-pick`, and the loop-raw variant (R11p, R14 raw loop carriers, R12g generalized distribution,
+# R13), carried past R14 only when R14 applied and completed only when its live cost could still win. The loop-raw
+# completion is kept only when it passes every completion check with no more bailout blocks and a loop-weighted
+# instruction cost (`xa-be-leaf-ub-cost`) lower by at least one loop instruction (16); otherwise the base result
+# stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
+# a fifth element, the base-variant result the drivers compare it against at machine level.
+def xa_be_leaf_ub_finish_loopraw(s2, f, used_nc):
+    rb = xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f, None), f, used_nc)
+    sa = xa_be_leaf_ub_untag(s2, f, True)
+    if ((not al_truthy(xa_be_leaf_ub_rule_in_p(nth(1, sa), sym("r14")))) or
+        (al_wrap((xa_be_leaf_ub_live_cost(nth(0, sa)) + 16)) > xa_be_leaf_ub_cost(nth(0, rb)))):
+        return rb
+    else:
+        ra = xa_be_leaf_ub_finish_tail(sa, f)
+        if (al_truthy(xa_be_leaf_ub_finish_ok_p(ra, used_nc)) and
+            (xa_be_leaf_ub_count_bails(nth(0, ra), (nth(0, ra)).get("order"), 0) <= xa_be_leaf_ub_count_bails(nth(0, rb), (nth(0, rb)).get("order"), 0)) and
+            (al_wrap((xa_be_leaf_ub_cost(nth(0, ra)) + 16)) <= xa_be_leaf_ub_cost(nth(0, rb)))):
+            return [nth(0, ra), nth(1, ra), nth(2, ra), nth(3, ra), rb]
+        else:
+            return rb
+
+# Loop-weighted static instruction cost of ref: every code-emitting instruction counts 1, or 16 inside a block on a
+# CFG cycle (the dynamic count a loop-carried rewrite saves dominates the entry and exit code it adds).
+def xa_be_leaf_ub_cost(ref):
+    return xa_be_leaf_ub_cost_ns(ref, ref.get("order"), 0)
+
+def xa_be_leaf_ub_cost_ns(ref, ns, acc):
+    if (ns is None):
+        return acc
+    else:
+        k = xa_be_leaf_ub_real_insts(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, head(ns))), 0)
+        return xa_be_leaf_ub_cost_ns(ref, tail(ns), al_wrap((acc + (al_wrap((16 * k)) if al_truthy(xa_be_leaf_ub_cyclic_p(ref, head(ns))) else k))))
+
+# Loop-weighted cost of the instructions of ref whose results are read (or that have no result), an estimate of the
+# cost after dead-code removal used to skip completing a loop-raw variant that cannot win.
+def xa_be_leaf_ub_live_cost(ref):
+    return xa_be_leaf_ub_live_cost_ns(ref, ref.get("order"), 0)
+
+def xa_be_leaf_ub_live_cost_ns(ref, ns, acc):
+    if (ns is None):
+        return acc
+    else:
+        k = xa_be_leaf_ub_live_insts(ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, head(ns))), 0)
+        return xa_be_leaf_ub_live_cost_ns(ref, tail(ns), al_wrap((acc + (al_wrap((16 * k)) if al_truthy(xa_be_leaf_ub_cyclic_p(ref, head(ns))) else k))))
+
+def xa_be_leaf_ub_live_insts(ref, is_, n):
+    if (is_ is None):
+        return n
+    elif (al_truthy(xa_be_x64_leaf_in_p(
+            xa_be_leaf_rw_op(head(is_)),
+            ["l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const"]
+        )) or
+        (al_truthy(xa_be_leaf_rw_d0(head(is_))) and
+            al_truthy(xa_be_leaf_rw_pure_p(head(is_))) and
+            al_num_eq(xa_be_leaf_rw_nuses(ref, xa_be_leaf_rw_d0(head(is_))), 0))):
+        return xa_be_leaf_ub_live_insts(ref, tail(is_), n)
+    else:
+        return xa_be_leaf_ub_live_insts(ref, tail(is_), al_wrap((n + 1)))
+
+# Number of instructions of is that emit machine code (`l.val.bits`, `l.fix.word`, `l.i64.to.ptr` and `h.const` are
+# representation views or folded immediates and cost nothing).
+def xa_be_leaf_ub_real_insts(is_, n):
+    if (is_ is None):
+        return n
+    elif al_truthy(xa_be_x64_leaf_in_p(
+        xa_be_leaf_rw_op(head(is_)),
+        ["l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const"]
+    )):
+        return xa_be_leaf_ub_real_insts(tail(is_), n)
+    else:
+        return xa_be_leaf_ub_real_insts(tail(is_), al_wrap((n + 1)))
+
+# True when block bn reaches itself through CFG successors (a visited-set walk).
+def xa_be_leaf_ub_cyclic_p(ref, bn):
+    return xa_be_leaf_ub_reach_p(ref, bn, xa_be_leaf_ub_succs(ref, bn), {})
+
+def xa_be_leaf_ub_reach_p(ref, target, work, seen):
+    if (work is None):
+        return None
+    elif al_equal(head(work), target):
+        return True
+    elif (head(work) in seen):
+        return xa_be_leaf_ub_reach_p(ref, target, tail(work), seen)
+    else:
+        return xa_be_leaf_ub_reach_p(ref, target, xa_append_fast(xa_be_leaf_ub_succs(ref, head(work)), tail(work)), map_put(seen, head(work), True))
+
+def xa_be_leaf_ub_succs(ref, bn):
+    return xa_be_leaf_ub_succ_names(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref, bn))), None)
+
+def xa_be_leaf_ub_succ_names(rs, acc):
+    if (rs is None):
+        return acc
+    else:
+        return xa_be_leaf_ub_succ_names(tail(rs), cons(nth(1, head(rs)), acc))
 
 # Completion of the final round from the pre-untag state s2 and its untagged successor s2u: the tail on s2u when no
 # untagging step applied or its result passes every completion check, else the tail on s2 (the result without
@@ -908,9 +1013,19 @@ def xa_be_leaf_ub_finish_ok_p(s, used_nc):
 # descale. They draw on their own attempt counter (the global budget is restored afterwards), and
 # `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 # never turn a qualifying clone into a decline.
-def xa_be_leaf_ub_untag(s, f):
-    s1 = xa_be_leaf_ub_try_each(s, f, sym("r11p"), xa_be_leaf_ub_ptr_params(nth(0, s), (nth(0, s)).get("params"), None))
-    s2 = xa_be_leaf_ub_r12_fix(s1, f, 4)
+def xa_be_leaf_ub_untag(s, f, g):
+    s1p = xa_be_leaf_ub_try_each(s, f, sym("r11p"), xa_be_leaf_ub_ptr_params(nth(0, s), (nth(0, s)).get("params"), None))
+    c14 = (
+        xa_be_leaf_ub_r14_cands(nth(0, s1p), tail((nth(0, s1p)).get("order")), None)
+        if al_truthy(g)
+        else None
+    )
+    s1 = (s1p if (c14 is None) else xa_be_leaf_ub_try_each(s1p, f, sym("r14"), c14))
+    s2 = (
+        s1
+        if (al_truthy(g) and (not al_truthy(xa_be_leaf_ub_rule_in_p(nth(1, s1), sym("r14")))))
+        else xa_be_leaf_ub_r12_fix(s1, f, (8 if al_truthy(g) else 4), g)
+    )
     c13 = xa_be_leaf_ub_iv8_cands(nth(0, s2), tail((nth(0, s2)).get("order")), None)
     s3 = (s2 if (c13 is None) else xa_be_leaf_ub_try_each_w(s2, f, sym("r13"), c13))
     return [nth(0, s3), nth(1, s3), nth(2, s3), nth(3, s)]
@@ -924,6 +1039,21 @@ def xa_be_leaf_ub_try_each_w(s, rnd, rule, xs):
         return s
     else:
         return xa_be_leaf_ub_try_each_w(xa_be_leaf_ub_try(xa_be_leaf_ub_warm(s), [rnd, rule, head(xs)]), rnd, rule, tail(xs))
+
+# `val` parameters of non-entry blocks (R14 seeds), block order.
+def xa_be_leaf_ub_r14_cands(ref, ns, acc):
+    if (ns is None):
+        return reverse(acc)
+    else:
+        return xa_be_leaf_ub_r14_cands(ref, tail(ns), xa_be_leaf_ub_r14_ps(xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref, head(ns))), acc))
+
+def xa_be_leaf_ub_r14_ps(ps, acc):
+    if (ps is None):
+        return acc
+    elif al_equal(str(xa_air_v_param_type(head(ps))), "val"):
+        return xa_be_leaf_ub_r14_ps(tail(ps), cons(head(head(ps)), acc))
+    else:
+        return xa_be_leaf_ub_r14_ps(tail(ps), acc)
 
 # Function parameters still carrying `tagged-56-ptr` (R11p candidates), in parameter order.
 def xa_be_leaf_ub_ptr_params(ref, ps, acc):
@@ -961,32 +1091,79 @@ def xa_be_leaf_ub_sar3_site_p(ss, n):
     else:
         return xa_be_leaf_ub_sar3_site_p(tail(ss), n)
 
-# R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref.
-def xa_be_leaf_ub_r12_fix(s, rnd, fuel):
+# True when some operand of os is an `l.sar` or `l.shr` result (an R12 mask-arm candidate).
+def xa_be_leaf_ub_r12_shr_read_p(ref, os):
+    if (os is None):
+        return None
+    elif al_truthy((
+        lambda y:
+            (
+                al_or(xa_be_leaf_rw_dop(ref, y, "l.sar"), lambda: xa_be_leaf_rw_dop(ref, y, "l.shr"))
+                if al_truthy(y)
+                else None
+            )
+    )(xa_be_leaf_rw_vname(head(os)))):
+        return True
+    else:
+        return xa_be_leaf_ub_r12_shr_read_p(ref, tail(os))
+
+# R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref; an R12g pass starts with
+# an explicit `R12w` analysis refresh (a script step, so the replay refreshes at the same point), because R12g's
+# distributions keep the cached analysis within a pass, and a g fixpoint that ends with an R12g step after its last
+# `R12w` (stopped by fuel or budget, or by a pass with no candidates) closes with one more `R12w`, budget or not, so the
+# later rules never read an analysis older than the last R12g step.
+def xa_be_leaf_ub_r12_fix(s, rnd, fuel, g):
     cs = (
         None
         if (nth(3, s) <= 0)
-        else xa_be_leaf_ub_r12_cands(nth(0, s), (nth(0, s)).get("order"), None)
+        else xa_be_leaf_ub_r12_cands(nth(0, s), (nth(0, s)).get("order"), None, g)
+    )
+    s0 = (
+        xa_be_leaf_ub_try([nth(0, s), nth(1, s), None, nth(3, s)], [rnd, sym("r12w")])
+        if (al_truthy(g) and al_truthy(cs))
+        else [nth(0, s), nth(1, s), None, nth(3, s)]
     )
     s1 = (
-        [nth(0, s), nth(1, s), None, nth(3, s)]
+        s0
         if (cs is None)
-        else xa_be_leaf_ub_try_each_w([nth(0, s), nth(1, s), None, nth(3, s)], rnd, sym("r12"), cs)
+        else xa_be_leaf_ub_try_each_w([nth(0, s0), nth(1, s0), None, nth(3, s0)], rnd, (sym("r12g") if al_truthy(g) else sym("r12")), cs)
     )
     if ((not al_truthy(nth(2, s1))) or (fuel <= 1) or (nth(3, s1) <= 0)):
-        return [nth(0, s1), nth(1, s1), al_or(nth(2, s), lambda: nth(2, s1)), nth(3, s1)]
+        s2 = (
+            xa_be_leaf_ub_r12w_close(s1, rnd)
+            if (al_truthy(g) and al_truthy(xa_be_leaf_ub_r12w_pending_p(nth(1, s1))))
+            else s1
+        )
+        return [nth(0, s2), nth(1, s2), al_or(nth(2, s), lambda: nth(2, s1)), nth(3, s2)]
     else:
-        return xa_be_leaf_ub_r12_fix([nth(0, s1), nth(1, s1), True, nth(3, s1)], rnd, al_wrap((fuel - 1)))
+        return xa_be_leaf_ub_r12_fix([nth(0, s1), nth(1, s1), True, nth(3, s1)], rnd, al_wrap((fuel - 1)), g)
+
+# True when script sc (newest step first) has an R12g step after its last R12w step: the cached analysis predates it.
+def xa_be_leaf_ub_r12w_pending_p(sc):
+    if (sc is None):
+        return None
+    elif al_eq(nth(1, head(sc)), sym("r12w")):
+        return None
+    elif al_eq(nth(1, head(sc)), sym("r12g")):
+        return True
+    else:
+        return xa_be_leaf_ub_r12w_pending_p(tail(sc))
+
+# Close an R12g fixpoint with an `R12w` refresh step regardless of the remaining budget, through the shared step
+# dispatcher (R12w only marks the analysis dirty and cannot fail; the replay applies it at the same point).
+def xa_be_leaf_ub_r12w_close(s, rnd):
+    step = [rnd, sym("r12w")]
+    return [xa_be_leaf_ub_step(nth(0, s), step), cons(step, nth(1, s)), nth(2, s), nth(3, s)]
 
 # Destinations of `l.sar`/`l.shr`/`l.add`/`l.sub`/compare instructions reading a `(l.shl x (i a))` word and of `l.shl` instructions
 # reading a `(l.sar x (i a))` word, `a <= 3` (R12 candidates), block order.
-def xa_be_leaf_ub_r12_cands(ref, ns, acc):
+def xa_be_leaf_ub_r12_cands(ref, ns, acc, g):
     if (ns is None):
         return reverse(acc)
     else:
-        return xa_be_leaf_ub_r12_cands(ref, tail(ns), xa_be_leaf_ub_r12_is(ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, head(ns))), acc))
+        return xa_be_leaf_ub_r12_cands(ref, tail(ns), xa_be_leaf_ub_r12_is(ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, head(ns))), acc, g), g)
 
-def xa_be_leaf_ub_r12_is(ref, is_, acc):
+def xa_be_leaf_ub_r12_is(ref, is_, acc, g):
     if (is_ is None):
         return acc
     elif al_truthy((
@@ -1004,25 +1181,43 @@ def xa_be_leaf_ub_r12_is(ref, is_, acc):
                                 else (
                                     True
                                     if al_equal(op, "l.add")
-                                    else (True if al_equal(op, "l.sub") else xa_be_leaf_iv_cmp_op_p(op))
+                                    else (
+                                        True
+                                        if al_equal(op, "l.sub")
+                                        else al_or(
+                                            xa_be_leaf_iv_cmp_op_p(op),
+                                            lambda: (xa_be_x64_leaf_in_p(op, ["l.and", "l.or", "l.xor"]) if al_truthy(g) else None)
+                                        )
+                                    )
                                 )
                             )
                         ))
                         else None
                     ),
-                    lambda: (
-                        xa_be_leaf_rw_sar_src(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(head(is_), 0)))
-                        if al_equal(op, "l.shl")
-                        else None
+                    lambda: al_or(
+                        (
+                            (
+                                xa_be_leaf_ub_r12_shr_read_p(ref, xa_air_inst_args(head(is_)))
+                                if al_equal(op, "l.and")
+                                else None
+                            )
+                            if al_truthy(g)
+                            else None
+                        ),
+                        lambda: (
+                            xa_be_leaf_rw_sar_src(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(head(is_), 0)))
+                            if al_equal(op, "l.shl")
+                            else None
+                        )
                     )
                 )
                 if al_truthy(xa_be_leaf_rw_d0(head(is_)))
                 else None
             )
     )(xa_be_leaf_rw_op(head(is_)))):
-        return xa_be_leaf_ub_r12_is(ref, tail(is_), cons(xa_be_leaf_rw_d0(head(is_)), acc))
+        return xa_be_leaf_ub_r12_is(ref, tail(is_), cons(xa_be_leaf_rw_d0(head(is_)), acc), g)
     else:
-        return xa_be_leaf_ub_r12_is(ref, tail(is_), acc)
+        return xa_be_leaf_ub_r12_is(ref, tail(is_), acc, g)
 
 def xa_be_leaf_ub_r12_reads_p(ref, os):
     if (os is None):
@@ -1692,12 +1887,18 @@ def xa_be_leaf_idx_mod_data(idx):
 
 # Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
 def xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, mdata):
-    ref = (
-        xa_be_leaf_ub_replay(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), script)
-        if (al_truthy(xa_be_leaf_ub_pre_size_ok_p(fn_pre)) and
-            al_truthy(xa_be_leaf_ub_size_ok_p(lfn_unpriv)))
-        else sym("fail")
-    )
+    return xa_be_leaf_ub_verify_fn_ref_from(fn_pre, lfn_unpriv, cps, cret, script, mdata, None)
+
+# The same, with pre `(k . ref-k)` (or nil) the replay of script's first k steps from fn-pre, computed once and shared by
+# two scripts with that common prefix (replay is a pure function of the steps, so replaying the rest from ref-k is
+# the replay of the whole script).
+def xa_be_leaf_ub_verify_fn_ref_from(fn_pre, lfn_unpriv, cps, cret, script, mdata, pre):
+    ref = (sym("fail") if (not (al_truthy(xa_be_leaf_ub_pre_size_ok_p(fn_pre)) and
+        al_truthy(xa_be_leaf_ub_size_ok_p(lfn_unpriv)))) else ((
+        sym("fail")
+        if al_eq(tail(pre), sym("fail"))
+        else xa_be_leaf_ub_replay(tail(pre), xa_be_leaf_ub_drop(script, head(pre)))
+    ) if pairp(pre) else xa_be_leaf_ub_replay(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), script)))
     if ((not al_eq(ref, sym("fail"))) and
         (not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(lfn_unpriv), "no-tc"))) and
         (not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(lfn_unpriv), "noguard"))) and
@@ -2061,13 +2262,14 @@ def xa_be_leaf_ub_has_good_ret_p(ref, an, ns, seen_nonneg):
 def xa_be_leaf_ub_search_data(fn_pre, cps, cret, mdata):
     return xa_be_leaf_ub_search_data_opt(fn_pre, cps, cret, mdata, True)
 
-# The unboxer search with the untagging passes (R11p, R12, R13) enabled only when untag-p.
+# The unboxer search with the untagging passes enabled only when untag-p: t tries both untagging variants, 'base
+# only the base variant (R11p, R12, R13, no loop-raw R14 / R12g), nil none.
 def xa_be_leaf_ub_search_data_opt(fn_pre, cps, cret, mdata, untag_p):
     bs = xa_air_fn_blocks(fn_pre)
     nb0 = xa_air_v_nblks(bs)
     ni0 = xa_be_leaf_ub_ninsts(bs, 0, nb0, 0)
     budget = al_wrap((1024 + al_wrap((12 * al_wrap((nb0 + ni0))))))
-    ref0 = map_put(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), "no-untag", al_bool((not al_truthy(untag_p))))
+    ref0 = map_put(map_put(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), "no-untag", al_bool((not al_truthy(untag_p)))), "no-loopraw", al_eq(untag_p, sym("base")))
     s0 = xa_be_leaf_ub_phase0([ref0, None, None, budget])
     cap = xa_be_leaf_iv_min(64, al_wrap((xa_list_len((nth(0, s0)).get("order")) + 8)))
     rr0 = xa_be_leaf_ub_rounds(s0, 1, cap, xa_be_leaf_ub_irred_count(nth(0, s0)))
@@ -2090,6 +2292,16 @@ def xa_be_leaf_ub_search_data_opt(fn_pre, cps, cret, mdata, untag_p):
         if ((nth(3, sm) <= 0) or (xa_list_len((nth(0, sm)).get("order")) > xa_be_leaf_ub_max_blks()))
         else xa_be_leaf_ub_finish(sm, al_wrap((r_nc + 2)), used_nc)
     )
+    out = xa_be_leaf_ub_search_out(s1, used_nc)
+    if (al_truthy(out) and
+        al_truthy(xa_be_leaf_ub_rule_in_p(nth(1, out), sym("r14"))) and
+        (xa_list_len(s1) > 4)):
+        return [nth(0, out), nth(1, out), nth(2, out), xa_be_leaf_ub_search_out(nth(4, s1), used_nc)]
+    else:
+        return out
+
+# Final checks of a finished search state: `(u script ref)` or nil.
+def xa_be_leaf_ub_search_out(s1, used_nc):
     ref = nth(0, s1)
     if ((nth(3, s1) > 0) and
         (xa_list_len(ref.get("order")) <= xa_be_leaf_ub_max_blks()) and
@@ -2109,9 +2321,10 @@ def xa_be_leaf_ub_search_data_opt(fn_pre, cps, cret, mdata, untag_p):
 def xa_be_leaf_unify_data(fn, cps, cret, mdata):
     return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, True)
 
-# The unified pipeline with the untagging passes enabled only when untag-p. An untagged search whose clone the
-# unprivileged verifier or the replay rejects is redone without them (and the drivers retry with them off when an
-# untagged clone declines in the backend), so untagging never costs an export its leaf.
+# The unified pipeline with the untagging passes enabled only when untag-p (t, 'base or nil, as in
+# `xa-be-leaf-ub-search-data-opt`). A search whose clone the unprivileged verifier or the replay rejects is redone
+# with the base variant when it carried a loop-raw R14 step, and otherwise without untagging (the drivers likewise
+# retry when an untagged clone declines in the backend), so untagging never costs an export its leaf.
 def xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, untag_p):
     if ((not al_truthy(xa_be_leaf_ub_sig_p(cps, cret))) or
         (not al_num_eq(xa_list_len(xa_air_fn_params(fn)), xa_list_len(cps))) or
@@ -2120,34 +2333,91 @@ def xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, untag_p):
         return None
     else:
         sr = xa_be_leaf_ub_search_data_opt(fn, cps, cret, mdata, untag_p)
-        vref = (
-            xa_be_leaf_ub_verify_fn_ref_data(fn, nth(0, sr), cps, cret, nth(1, sr), mdata)
-            if (al_truthy(sr) and al_truthy(xa_be_leaf_ub_verify_air_p(nth(0, sr), True)))
+        pre = (
+            xa_be_leaf_ub_shared_pre(fn, cps, cret, mdata, nth(1, sr), nth(1, nth(3, sr)))
+            if (al_truthy(sr) and pairp(nth(3, sr)))
             else None
         )
-        if (vref is None):
-            if (al_truthy(sr) and al_truthy(untag_p) and al_truthy(xa_be_leaf_ub_untag_script_p(nth(1, sr)))):
-                return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, None)
+        r = (xa_be_leaf_unify_check(fn, sr, cps, cret, mdata, pre) if al_truthy(sr) else None)
+        if pairp(r):
+            if al_truthy(nth(3, sr)):
+                return xa_append_fast(r, [xa_be_leaf_unify_check(fn, nth(3, sr), cps, cret, mdata, pre)])
             else:
-                return None
+                return r
+        elif al_eq(r, sym("bad")):
+            return None
+        elif (al_truthy(sr) and
+            al_eq(untag_p, True) and
+            al_truthy(xa_be_leaf_ub_rule_in_p(nth(1, sr), sym("r14")))):
+            return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, sym("base"))
+        elif (al_truthy(sr) and al_truthy(untag_p) and al_truthy(xa_be_leaf_ub_untag_script_p(nth(1, sr)))):
+            return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, None)
         else:
-            u = nth(0, sr)
-            lfn = xa_air_mk_fn(
-                xa_air_fn_name(u),
-                xa_air_fn_params(u),
-                xa_air_fn_rets(u),
-                xa_air_fn_effects(u),
-                xa_air_fn_caps(u),
-                xa_air_fn_blocks(u),
-                xa_air_fn_valtbl(u),
-                xa_air_fn_valord(u),
-                xa_air_fn_blkidx(u),
-                xa_append_fast(xa_air_fn_attrs(u), ["no-tc", "noguard"])
-            )
-            if al_truthy(xa_be_leaf_ub_attrs_delta_p(lfn, u)):
-                return [lfn, u, nth(1, sr), vref.get("tags"), xa_be_leaf_ub_wits(u, vref.get("nz"))]
-            else:
-                return None
+            return None
+
+# Shared prefix replay `(k . ref-k)` of scripts a and b: k their common prefix length and ref-k the replay of those
+# steps from fn ('fail when the prefix fails), so the loop-raw and base results each replay only their own suffix.
+def xa_be_leaf_ub_shared_pre(fn, cps, cret, mdata, a, b):
+    k = xa_be_leaf_ub_common_len(a, b, 0)
+    return cons(
+        k,
+        xa_be_leaf_ub_replay_n(xa_be_leaf_rw_of_fn_ex(fn, cps, cret, xa_be_leaf_md_bigs(mdata)), a, k)
+    )
+
+# Length of the common prefix of step lists a and b.
+def xa_be_leaf_ub_common_len(a, b, k):
+    if (pairp(a) and pairp(b) and al_equal(head(a), head(b))):
+        return xa_be_leaf_ub_common_len(tail(a), tail(b), al_wrap((k + 1)))
+    else:
+        return k
+
+# Replay the first n steps of steps on ref: the resulting ref, or 'fail.
+def xa_be_leaf_ub_replay_n(ref, steps, n):
+    if ((n <= 0) or (steps is None)):
+        return ref
+    else:
+        r = xa_be_leaf_ub_step(ref, head(steps))
+        if al_eq(r, sym("fail")):
+            return sym("fail")
+        else:
+            return xa_be_leaf_ub_replay_n(r, tail(steps), al_wrap((n - 1)))
+
+# steps without its first n elements.
+def xa_be_leaf_ub_drop(steps, n):
+    if ((n <= 0) or (steps is None)):
+        return steps
+    else:
+        return xa_be_leaf_ub_drop(tail(steps), al_wrap((n - 1)))
+
+# Verify and replay one search result sr `(u script ref ...)`: `(lfn u script tags wits)`, nil when the unprivileged
+# verifier or the replay rejects it, or 'bad when only the final attribute check fails. pre is the shared prefix
+# replay of `xa-be-leaf-ub-verify-fn-ref-from` (or nil).
+def xa_be_leaf_unify_check(fn, sr, cps, cret, mdata, pre):
+    vref = (
+        xa_be_leaf_ub_verify_fn_ref_from(fn, nth(0, sr), cps, cret, nth(1, sr), mdata, pre)
+        if (al_truthy(sr) and al_truthy(xa_be_leaf_ub_verify_air_p(nth(0, sr), True)))
+        else None
+    )
+    if (vref is None):
+        return None
+    else:
+        u = nth(0, sr)
+        lfn = xa_air_mk_fn(
+            xa_air_fn_name(u),
+            xa_air_fn_params(u),
+            xa_air_fn_rets(u),
+            xa_air_fn_effects(u),
+            xa_air_fn_caps(u),
+            xa_air_fn_blocks(u),
+            xa_air_fn_valtbl(u),
+            xa_air_fn_valord(u),
+            xa_air_fn_blkidx(u),
+            xa_append_fast(xa_air_fn_attrs(u), ["no-tc", "noguard"])
+        )
+        if al_truthy(xa_be_leaf_ub_attrs_delta_p(lfn, u)):
+            return [lfn, u, nth(1, sr), vref.get("tags"), xa_be_leaf_ub_wits(u, vref.get("nz"))]
+        else:
+            return sym("bad")
 
 def xa_be_leaf_unify(fn, cps, cret):
     return xa_be_leaf_unify_data(fn, cps, cret, None)
@@ -2199,9 +2469,10 @@ def xa_be_leaf_ub_tag_list_acc(fps, m, acc):
     else:
         return xa_be_leaf_ub_tag_list_acc(tail(fps), m, cons(m.get(xa_air_v_param_name(head(fps))), acc))
 
-# Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil.
+# Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil. These f64 entries
+# compile one clone with no machine-level variant choice, so they use the base untagging variant.
 def xa_be_leaf_unbox_air_tags(fn, params, ret_ty):
-    r = xa_be_leaf_unify(fn, params, ret_ty)
+    r = xa_be_leaf_unify_data_opt(fn, params, ret_ty, None, sym("base"))
     if (r is None):
         return None
     else:
@@ -2228,18 +2499,115 @@ def xa_be_leaf_unbox_air_wits_mod_data(fn, fn_map, params, ret_ty, mdata):
 # The same with the untagging passes enabled only when untag-p: `(lfn tags wits retry)`, retry non-nil when the
 # replayed script applied an untagging step (R11p, R12, R13), so a backend decline of this clone is retried without
 # them (a clone that qualifies is never compiled twice); retry is 'r9g when the script also has a guarded W2 injection
-# (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one.
+# (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one, and 'loopraw when it
+# has a loop-raw R14 step, so the driver also compiles the base variant and keeps the better machine code.
 def xa_be_leaf_unbox_air_wits_mod_data_opt(fn, fn_map, params, ret_ty, mdata, untag_p):
     r = xa_be_leaf_unify_mod_data_opt(fn, fn_map, params, ret_ty, mdata, untag_p)
+    return xa_be_leaf_unbox_wits_of(fn, r)
+
+# Driver view `(lfn tags wits retry [base])` of a unified result r (nil passes through); base is the driver view of the
+# base-variant result r carries as its sixth element, when present.
+def xa_be_leaf_unbox_wits_of(fn, r):
     if (r is None):
         return None
     else:
-        return [
-            nth(0, r),
-            xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), nth(3, r)),
-            nth(4, r),
-            (None if (not al_truthy(xa_be_leaf_ub_untag_script_p(nth(2, r)))) else (sym("r9g") if al_truthy(xa_be_leaf_ub_rule_in_p(nth(2, r), sym("r9g"))) else True))
-        ]
+        return xa_append_fast(
+            xa_be_leaf_unbox_wits_1(fn, r),
+            ([xa_be_leaf_unbox_wits_1(fn, nth(5, r))] if pairp(nth(5, r)) else None)
+        )
+
+# Driver view `(lfn tags wits retry)` of one unified result r.
+def xa_be_leaf_unbox_wits_1(fn, r):
+    return [
+        nth(0, r),
+        xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), nth(3, r)),
+        nth(4, r),
+        (None if (not al_truthy(xa_be_leaf_ub_untag_script_p(nth(2, r)))) else (sym("loopraw") if al_truthy(xa_be_leaf_ub_rule_in_p(nth(2, r), sym("r14"))) else (sym("r9g") if al_truthy(xa_be_leaf_ub_rule_in_p(nth(2, r), sym("r9g"))) else True)))
+    ]
+
+# Retry marker of a driver attempt on driver view u: `('loopraw . base-view)` for a loop-raw clone (base-view the
+# precomputed base-variant view, or nil to recompute it), else u's retry (nil, t or 'r9g).
+def xa_be_leaf_u_retry(u):
+    if (not pairp(u)):
+        return None
+    elif al_eq(nth(3, u), sym("loopraw")):
+        return cons(sym("loopraw"), nth(4, u))
+    else:
+        return nth(3, u)
+
+# True when retry marker m names a loop-raw clone.
+def xa_be_leaf_loopraw_retry_p(m):
+    return (pairp(m) and al_eq(head(m), sym("loopraw")))
+
+# Machine-level choice between a loop-raw clone a and the base-variant clone b (each `#(leaf-clone fast desc tier
+# ...)`, or a non-vector for a decline): a only when it is a clone of no higher tier whose fast body has a strictly
+# lower loop-weighted machine cost (`xa-be-leaf-mc-cost`), so the loop-raw variant never makes an export worse.
+# Target td with the test-only `"leaf-force-loopraw"` tag keeps any loop-raw clone a (live tests of rejected clones).
+def xa_be_leaf_pick_loopraw_td(a, b, td):
+    if (vecp(a) and pairp(td) and al_truthy(xa_tgt_impl_has_p(nth(7, td), "leaf-force-loopraw"))):
+        return a
+    else:
+        return xa_be_leaf_pick_loopraw(a, b)
+
+def xa_be_leaf_pick_loopraw(a, b):
+    if (not vecp(a)):
+        return b
+    elif (not vecp(b)):
+        return a
+    elif ((a[3] <= b[3]) and (xa_be_leaf_mc_cost(a[1]) < xa_be_leaf_mc_cost(b[1]))):
+        return a
+    else:
+        return b
+
+# Loop-weighted machine cost of a fast body (x86-64 or AArch64 instruction list): every instruction counts 1 and 16
+# inside a loop, a span from a label to a later branch back to it (labels are `(0 name)` or `(lbl name)` items).
+def xa_be_leaf_mc_cost(is_):
+    v = xa_air_list_to_vec(is_)
+    return xa_be_leaf_mc_cost_at(v, 0, al_len(v), xa_be_leaf_mc_loops(v, 0, al_len(v), {}, None), 0)
+
+# True when instruction x is a label item.
+def xa_be_leaf_mc_lbl_p(x):
+    return (
+        pairp(x) and
+        (
+            (al_equal(head(x), 0) or al_eq(head(x), sym("lbl"))) and
+            (pairp(tail(x)) and stringp(nth(1, x)))
+        )
+    )
+
+# Loop spans `(start . end)` of v: a non-label item at i whose last operand names a label already seen at j < i.
+def xa_be_leaf_mc_loops(v, i, n, seen, acc):
+    if (i >= n):
+        return acc
+    else:
+        x = al_vec_ref(v, i)
+        lp = xa_be_leaf_mc_lbl_p(x)
+        tl = (xa_be_leaf_mc_last(x) if (pairp(x) and (not al_truthy(lp))) else None)
+        j = (seen.get(tl) if stringp(tl) else None)
+        return xa_be_leaf_mc_loops(v, al_wrap((i + 1)), n, (map_put(seen, nth(1, x), i) if al_truthy(lp) else seen), (acc if (j is None) else cons(cons(j, i), acc)))
+
+# Last element of list x.
+def xa_be_leaf_mc_last(x):
+    if (tail(x) is None):
+        return head(x)
+    else:
+        return xa_be_leaf_mc_last(tail(x))
+
+# Sum of item costs of v from i: labels 0, items inside a loop span 16, others 1.
+def xa_be_leaf_mc_cost_at(v, i, n, spans, acc):
+    if (i >= n):
+        return acc
+    else:
+        return xa_be_leaf_mc_cost_at(v, al_wrap((i + 1)), n, spans, al_wrap((acc + (0 if al_truthy(xa_be_leaf_mc_lbl_p(al_vec_ref(v, i))) else (16 if al_truthy(xa_be_leaf_mc_in_span_p(i, spans)) else 1)))))
+
+# True when position i lies in one of spans.
+def xa_be_leaf_mc_in_span_p(i, spans):
+    if (spans is None):
+        return None
+    elif ((i >= head(head(spans))) and (i <= tail(head(spans)))):
+        return True
+    else:
+        return xa_be_leaf_mc_in_span_p(i, tail(spans))
 
 # True when script sc holds a step of rule.
 def xa_be_leaf_ub_rule_in_p(sc, rule):
@@ -2254,7 +2622,7 @@ def xa_be_leaf_ub_rule_in_p(sc, rule):
 def xa_be_leaf_ub_untag_script_p(sc):
     if (sc is None):
         return None
-    elif al_truthy(member(nth(1, head(sc)), [sym("r11p"), sym("r12"), sym("r13")])):
+    elif al_truthy(member(nth(1, head(sc)), [sym("r11p"), sym("r12"), sym("r12g"), sym("r13"), sym("r14")])):
         return True
     else:
         return xa_be_leaf_ub_untag_script_p(tail(sc))

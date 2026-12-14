@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 196 fns, 0 structs | 22 effectful]
+# [Alien pure view (python) | 195 fns, 0 structs | 22 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -108,7 +108,7 @@ def xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2, contracts, tc_mode, mt_o
     no_tc = (al_bool((not al_truthy(strict_tc))) and al_bool((not (tc_mode is None))))
     cflags1 = xa_cflags_with_tc(cflags0, no_tc, strict_tc)
     cflags = xa_cflags_with_mt(cflags1, mt_opts)
-    mod_info0 = xa_air_shake_uforms_info(forms, None, None)
+    mod_info = xa_air_shake_uforms_info(forms, None, None)
     upm = xa_expand_user_macros_pm(forms, allow_stash, None)
     uforms = head(upm)
     has_user_std = al_bool((not (xa_prep_user_std_defs(uforms, None) is None)))
@@ -120,7 +120,6 @@ def xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2, contracts, tc_mode, mt_o
         else (needs_plp if al_truthy(needs_plp) else al_bool((not al_num_eq((hmask & 96), 0))))
     )
     pforms = xa_mod_localize_gen_privs(xa_prep_forms_opts(uforms, need_embed, allow_stash), tail(upm))
-    mod_info = xa_air_shake_mk_info(mod_info0, None, pforms)
     std_roots0a = xa_air_std_roots(True, (0 if al_truthy(shk) else hmask), None)
     std_roots0 = (cons("xa-std-proper-list-p", std_roots0a) if al_truthy(needs_plp) else std_roots0a)
     mod0a = xa_cmod_new()
@@ -136,7 +135,7 @@ def xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2, contracts, tc_mode, mt_o
     std_roots = xa_append_fast(ent_roots, xa_append_fast(cb_roots, xa_append_fast(exp_roots, std_roots0)))
     mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_bool((shk is None))))
     mod1s = xa_air_shake_mod_u(mod1u, shk, std_roots, has_user_std, mod_info)
-    _dead = xa_air_check_dropped_user_fns_u(mod1u, mod1s, xa_air_shake_info_exp(mod_info))
+    _dead = xa_air_check_dropped_user_fns(mod1u, mod1s)
     mod1c = xa_check_caps_mod(
         (
             mod1s
@@ -588,25 +587,11 @@ def xa_obj_a64_compile_fns_nhr(funcs, fn_lbl_map, data_map, cmod, ra_tgt, nhr, c
             ncmod = xa_be_a64_cmod_reset_code(nth(1, pl))
             return xa_obj_a64_compile_fns_nhr(tail(funcs), fn_lbl_map, data_map, ncmod, ra_tgt, nhr, check_p, cons(ir, acc))
 
-# True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
-def xa_obj_a64_ir_uses_bl_p(ir, sym_2):
-    if (ir is None):
-        return None
-    elif (pairp(head(ir)) and al_eq(head(head(ir)), sym("bl")) and al_equal(nth(1, head(ir)), sym_2)):
-        return True
-    else:
-        return xa_obj_a64_ir_uses_bl_p(tail(ir), sym_2)
-
 # Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 def xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, acc):
     if (exps is None):
         base = xa_obj_flatten_irs_rev(reverse(acc), None)
-        if (al_eq(out_p, sym("size")) and
-            al_truthy(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_enter_os"))):
-            return xa_append_fast(base, xa_be_a64_tramp_shared_helpers_os(lib_p, tgt_desc, lse_p))
-        elif (al_truthy(out_p) and
-            (not al_eq(out_p, sym("size"))) and
-            al_truthy(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_tc_save"))):
+        if al_truthy(out_p):
             return xa_append_fast(base, xa_be_a64_tramp_shared_helpers())
         else:
             return base
@@ -619,11 +604,6 @@ def xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib
 # Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 def xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, acc):
     return xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, pairp(exps), acc)
-
-# Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
-def xa_obj_a64_emit_tramps_indexed_size(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, size_p, acc):
-    out_p = (None if (not pairp(exps)) else (sym("size") if al_truthy(size_p) else True))
-    return xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, acc)
 
 # Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
 # placeholder that the runtime shaker kept because rt_pal_thread_spawn_tc is reachable).
@@ -2174,7 +2154,7 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
             if (al_truthy(exp_idx0) and al_truthy(exp_md))
             else exp_idx0
         )
-        exp_ir = xa_obj_a64_emit_tramps_indexed_size(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, exp_idx, xa_be_a64_use_lse_p(cmod0), xa_obj_lmod_opt_size_p(lmod1), None)
+        exp_ir = xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, exp_idx, xa_be_a64_use_lse_p(cmod0), None)
         cb_ir = xa_be_a64_emit_callback_tramps_lse(cbs, lib_p, tgt_desc, fn_lbl_map, xa_be_a64_use_lse_p(cmod0))
         sa_p = xa_obj_sa_anchor_p(lib_p, exps, cbs)
         main_ir0 = (None if al_truthy(lib_p) else (xa_be_a64_emit_darwin_main_sized(xa_obj_pick_entry_lbl(fn_lbl_map), tgt_desc, nursery_bytes) if al_truthy(apple_p) else xa_be_a64_emit_linux_c_main(xa_obj_pick_entry_lbl(fn_lbl_map), nursery_bytes)))
@@ -3078,6 +3058,8 @@ def xa_obj_cli_parse(av, opts):
             return xa_obj_cli_parse(rest, map_put(opts_2, "strict-c-abi", True))
         elif al_equal(a, "--win64-leaf-tier2"):
             return xa_obj_cli_parse(rest, map_put(opts_2, "win64-leaf-tier2", True))
+        elif al_equal(a, "--leaf-force-loopraw"):
+            return xa_obj_cli_parse(rest, map_put(opts_2, "leaf-force-loopraw", True))
         elif al_equal(a, "--shake"):
             return xa_obj_cli_parse(rest, map_put(opts_2, "shake", True))
         elif al_equal(a, "--no-shake"):
@@ -3232,6 +3214,27 @@ def xa_tgt_with_win64_leaf_tier2(td):
             tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
         )
 
+# Return td with the test-only `"leaf-force-loopraw"` tag on its implementation chain: the leaf drivers then keep any
+# loop-raw clone that survives the AIR-level gate (Section 7.9), so live tests execute clones the machine-level choice
+# would drop. Set only by the object CLI's harness flag `--leaf-force-loopraw`.
+def xa_tgt_with_leaf_force_loopraw(td):
+    if ((td is None) or al_truthy(xa_tgt_impl_has_p(nth(7, td), "leaf-force-loopraw"))):
+        return td
+    else:
+        return xa_append_fast(
+            [
+                nth(0, td),
+                nth(1, td),
+                nth(2, td),
+                nth(3, td),
+                nth(4, td),
+                nth(5, td),
+                nth(6, td),
+                cons("leaf-force-loopraw", nth(7, td))
+            ],
+            tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+        )
+
 # Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 # local
 # !caps: (!io !fs !exec !try !jit)
@@ -3288,7 +3291,8 @@ def xa_compile_air_obj_cli_opts(opts):
         if (al_truthy(w64t2) and (not (al_truthy(lib_p) and al_equal(tname, "x86-64-pc-windows-msvc"))))
         else True
     )
-    td0b = (xa_tgt_with_tc_r15(td0) if al_equal(lib_tc, "r15") else (xa_tgt_with_win64_leaf_tier2(td0) if al_truthy(w64t2) else td0))
+    td0a = (xa_tgt_with_tc_r15(td0) if al_equal(lib_tc, "r15") else (xa_tgt_with_win64_leaf_tier2(td0) if al_truthy(w64t2) else td0))
+    td0b = (xa_tgt_with_leaf_force_loopraw(td0a) if al_truthy(opts.get("leaf-force-loopraw")) else td0a)
     adbg = (None if (opts.get("debug-comp-dir") is None) else ((lambda d0: append(d0, [xa_dws_ctx(nth(1, d0))]))(xa_dwarf_obj_cli_dbg(opts)) if (al_truthy(xa_tgt_apple_p(td0b)) or
         al_truthy(xa_tgt_android_p(td0b)) or
         al_truthy(xa_tgt_coff_p(td0b)) or

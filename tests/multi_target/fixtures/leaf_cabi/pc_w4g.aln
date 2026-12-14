@@ -11,6 +11,8 @@
 ;;;   8. `w4g_pick`: ten pointers, the last one `raw-ptr56` in a stack slot on every ABI; a null first pointer returns
 ;;;      the last one without dereferencing it, so hosts can pass a stack pointer >= 2^56 and see the entry bail (Tier 2:
 ;;;      its fast body bails to the slow path for a null last pointer on the dereferencing arm).
+;;;   9. `w4g_mix`: loop-carried accumulator `((acc << 3) + p[i]) & (2^60 - 1)` whose tagged form wraps past 64 bits
+;;;      (R14 raw carrier, R12g distribution, exact under wraparound, Tier 1).
 
 (def- w4g-chase-loop ((p int) (i i64) (n i64) (acc i64)) -> i64 (!ffi)
   (if (fx>= i n)
@@ -60,3 +62,10 @@
 (def w4g-pick ((a int) (b int) (c int) (d int) (e int) (f int) (g int) (h int) (i int) (j int)) -> int (!ffi)
   (if (> a 0) (ffi-read-u8 j 0) j))
 (export-c "w4g_pick" w4g-pick ((a c-ptr) (b c-ptr) (c c-ptr) (d c-ptr) (e c-ptr) (f c-ptr) (g c-ptr) (h c-ptr) (i c-ptr) (j c-ptr)) -> int)
+
+(def- w4g-mix-loop ((p int) (i i64) (n i64) (acc i64)) -> i64 (!ffi)
+  (if (fx>= i n) acc (w4g-mix-loop p (fx+ i 1) n (fxand (fx+ (fxshl acc 3) (ffi-read-u8 p i)) 1152921504606846975))))
+;; Shift-and-add hash of n bytes at p kept to 60 bits, or -1 for a null pointer or n outside [0, 4096].
+(def w4g-mix ((p int) (n i64)) -> i64 (!ffi)
+  (if (and (> p 0) (fx>= n 0) (fx<= n 4096)) (w4g-mix-loop p 0 n 0) -1))
+(export-c "w4g_mix" w4g-mix ((p c-ptr) (n i32)) -> i64)

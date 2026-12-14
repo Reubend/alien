@@ -5,6 +5,9 @@
 ;;;      x86-64-linux-android, and freestanding aarch64-linux under qemu-aarch64 (zero TC lookups on every fast call,
 ;;;      real Tier-2 bailouts, pointers straddling the 2^56 entry bound, ten pointers with stack-passed tails).
 ;;;   2. Live Win64 COFF ms_abi execution (zero TlsGetValue calls, LastError preserved, stack-passed pointers).
+;;;   3. Forced loop-raw arms (Section 7.9): objects built through the compiler's object CLI with the harness flag
+;;;      `--leaf-force-loopraw` differ from the default ones on x86-64 SysV and Win64 (the machine-level choice drops a
+;;;      loop-raw clone there) and pass the same live SysV and Win64 parity checks.
 
 (module leaf_cabi_w4g
   (import sh :as sh)
@@ -40,16 +43,19 @@
       ((pairp fbs) (if (sh/file-p (car fbs)) (car fbs) (w4g-tool-scan nil (cdr fbs))))
       (t nil)))
 
-  ;; Build one target object with `--verify-ir`.
+  ;; Build one target object with `--verify-ir`; alien is the CLI path or an argv prefix (the compiler's object CLI).
   (def w4g-build-res (alien src tgt flags out) (!fs-ro !exec)
-    (w4g-run-cmd (append (list alien "--target" tgt) (append flags (list "--out-obj" out "--file" src)))))
+    (w4g-run-cmd (append (if (pairp alien) alien (list alien)) (append (list "--target" tgt) (append flags (list "--out-obj" out "--file" src))))))
+  ;; Argv prefix of the compiler's object CLI, which also takes the harness flag `--leaf-force-loopraw`.
+  (def w4g-objcli (comp) (list comp "--call" "xa-compile-air-obj-cli" "--"))
 
   ;; objcopy flags that expose `xa_lf_slow_*` for direct fast-vs-slow live parity testing.
   (def w4g-slow-flags ()
     '("--globalize-symbol=xa_lf_slow_w4g_chase" "--globalize-symbol=xa_lf_slow_w4g_pkt"
       "--globalize-symbol=xa_lf_slow_w4g_many" "--globalize-symbol=xa_lf_slow_w4g_stride"
       "--globalize-symbol=xa_lf_slow_w4g_ptr_id" "--globalize-symbol=xa_lf_slow_w4g_ptr_diff"
-      "--globalize-symbol=xa_lf_slow_w4g_wr" "--globalize-symbol=xa_lf_slow_w4g_pick"))
+      "--globalize-symbol=xa_lf_slow_w4g_wr" "--globalize-symbol=xa_lf_slow_w4g_pick"
+      "--globalize-symbol=xa_lf_slow_w4g_mix"))
 
   ;; Live x86-64 ELF parity arm (SysV gs:, Linux --lib-tc=r15, or Android tc-r15).
   (def w4g-live-x64 (st alien oc gcc dir tag tgt extra) (!io !fs-ro !exec)
@@ -65,7 +71,8 @@
            (rx (if (w4g-ok-p lr) (w4g-run-cmd (list exe)) lr))
            (ok (and (w4g-ok-p lr) (w4g-ok-p rx) (s/contains (at rx 1) "W4G_OK"))))
       (if (not ok) (print (cat "    w4g-" tag ": rc=" (str (at rx 0)) " " (s/trim (w4g-out rx)))) nil)
-      (w4g-chk st (cat "W4G live " tag ": --verify-ir, raw c-ptr (R11p), R12, R13 fast == slow == C reference, 2^56 bound, Tier-2 bailout") ok)))
+      (w4g-chk st (cat "W4G live " tag ": --verify-ir, raw c-ptr (R11p), R12, R13" (if (member "--leaf-force-loopraw" extra) ", forced loop-raw clones (R14)" "")
+                       " fast == slow == C reference, 2^56 bound, Tier-2 bailout") ok)))
 
   ;; Live freestanding AArch64 parity arm under qemu-aarch64.
   (def w4g-live-a64 (st alien dir) (!io !fs-ro !exec)
@@ -97,28 +104,41 @@
           (w4g-chk st "W4G live aarch64-linux (qemu-aarch64): --verify-ir, raw c-ptr fast paths with zero TC reads, real Tier-2 bailouts" ok)))))
 
   ;; Live Win64 COFF ms_abi parity arm.
-  (def w4g-live-win64 (st alien gcc dir) (!io !fs-ro !exec)
+  (def w4g-live-win64 (st alien gcc dir tag extra) (!io !fs-ro !exec)
     (let* ((src (cat (w4g-fix) "/pc_w4g.aln"))
            (host (cat (w4g-fix) "/host_w4g_win64.c"))
-           (obj (cat dir "/w4g_win64.obj"))
-           (exe (cat dir "/w4g_win64_exe"))
+           (obj (cat dir "/w4g_" tag ".obj"))
+           (exe (cat dir "/w4g_" tag "_exe"))
            (br (w4g-build-res alien src "x86-64-pc-windows-msvc"
-                 '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir" "--win64-leaf-tier2") obj))
+                 (append '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir" "--win64-leaf-tier2") extra) obj))
            (cr (if (w4g-ok-p br) (w4g-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host "-lm" "-pthread")) br))
            (rx (if (w4g-ok-p cr) (w4g-run-cmd (list exe obj)) cr))
            (ok (and (w4g-ok-p cr) (w4g-ok-p rx) (s/contains (at rx 1) "W4G_WIN64_OK"))))
       (if (not ok) (print (cat "    w4g-win64: rc=" (str (at rx 0)) " " (s/trim (w4g-out rx)))) nil)
-      (w4g-chk st "W4G live Win64 COFF ms_abi: --verify-ir, raw c-ptr leaves zero-TlsGetValue + LastError, stack pointer >= 2^56 bails, Tier-2 bail" ok)))
+      (w4g-chk st (cat "W4G live Win64 COFF ms_abi" (if (null extra) "" " (forced loop-raw clones, R14)")
+                       ": --verify-ir, raw c-ptr leaves zero-TlsGetValue + LastError, stack pointer >= 2^56 bails, Tier-2 bail") ok)))
+  ;; The forced object differs from the default one: the machine-level choice drops at least one loop-raw clone there
+  ;; (`w4g_mix` on x86-64), so the forced arms execute code the default build never emits.
+  (def w4g-forced-differs (st comp dir tgt extra) (!io !fs-ro !exec)
+    (let* ((src (cat (w4g-fix) "/pc_w4g.aln")) (fl '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi"))
+           (a (cat dir "/w4g_def_" tgt ".o")) (b (cat dir "/w4g_frc_" tgt ".o"))
+           (ra (w4g-build-res (w4g-objcli comp) src tgt (append fl extra) a))
+           (rb (w4g-build-res (w4g-objcli comp) src tgt (append fl (append extra '("--leaf-force-loopraw"))) b)))
+      (w4g-chk st (cat "W4G " tgt ": --leaf-force-loopraw emits loop-raw clones the default machine-level choice drops")
+        (and (w4g-ok-p ra) (w4g-ok-p rb) (not (equal (read-file a) (read-file b)))))))
 
   ;; Entrypoint called by tests/multi_target/leaf_cabi_test.aln.
   (def w4g-run (st comp alien dir) (!io !fs !fs-ro !exec)
-    (let ((_comp comp)
-          (oc (w4g-tool "OBJCOPY" '("objcopy" "llvm-objcopy") '("/usr/bin/objcopy" "/usr/bin/llvm-objcopy")))
+    (let ((oc (w4g-tool "OBJCOPY" '("objcopy" "llvm-objcopy") '("/usr/bin/objcopy" "/usr/bin/llvm-objcopy")))
           (gcc (w4g-tool "CC" '("gcc" "cc" "clang") '("/usr/bin/gcc" "/usr/bin/cc" "/usr/bin/clang"))))
       (if (or (null oc) (null gcc))
         (w4g-skip st "W4G live parity suite" "objcopy or gcc")
         (let* ((s1 (w4g-live-x64 st alien oc gcc dir "sysv" "x86-64-linux" nil))
                (s2 (w4g-live-x64 s1 alien oc gcc dir "r15" "x86-64-linux" '("--lib-tc=r15")))
                (s3 (w4g-live-x64 s2 alien oc gcc dir "android" "x86-64-linux-android" nil))
-               (s4 (w4g-live-a64 s3 alien dir)))
-          (w4g-live-win64 s4 alien gcc dir))))))
+               (s4 (w4g-live-a64 s3 alien dir))
+               (s5 (w4g-live-win64 s4 alien gcc dir "win64" nil))
+               (s6 (w4g-forced-differs s5 comp dir "x86-64-linux" nil))
+               (s7 (w4g-forced-differs s6 comp dir "x86-64-pc-windows-msvc" '("--win64-leaf-tier2")))
+               (s8 (w4g-live-x64 s7 (w4g-objcli comp) oc gcc dir "sysv-forced" "x86-64-linux" '("--leaf-force-loopraw"))))
+          (w4g-live-win64 s8 (w4g-objcli comp) gcc dir "win64-forced" '("--leaf-force-loopraw")))))))

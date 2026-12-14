@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 205 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -258,9 +258,15 @@ func xaBeLeafUbStep(ref any, step any) any {
 	} else if alEq(rule, alSym("r11p")) {
 		return xaBeLeafRwR11Ptr(ref0, a)
 	} else if alEq(rule, alSym("r12")) {
-		return xaBeLeafRwR12(ref0, a)
+		return xaBeLeafRwR12Opt(ref0, a, nil)
+	} else if alEq(rule, alSym("r12g")) {
+		return xaBeLeafRwR12Opt(ref0, a, true)
+	} else if alEq(rule, alSym("r12w")) {
+		return xaBeLeafRwDirty(ref0)
 	} else if alEq(rule, alSym("r13")) {
 		return xaBeLeafRwR13(ref0, a)
+	} else if alEq(rule, alSym("r14")) {
+		return xaBeLeafRwR14(ref0, a)
 	} else {
 		return alSym("fail")
 	}
@@ -1138,8 +1144,138 @@ func xaBeLeafUbFinish(s any, f any, usedNc any) any {
 	s2 := xaBeLeafUbTry(s1, []any{f, alSym("r6final")})
 	if alTruthy(alGet(nth(0, s2), "no-untag")) {
 		return xaBeLeafUbFinishTail(s2, f)
+	} else if alTruthy(alGet(nth(0, s2), "no-loopraw")) {
+		return xaBeLeafUbFinishPick(s2, xaBeLeafUbUntag(s2, f, nil), f, usedNc)
 	} else {
-		return xaBeLeafUbFinishPick(s2, xaBeLeafUbUntag(s2, f), f, usedNc)
+		return xaBeLeafUbFinishLoopraw(s2, f, usedNc)
+	}
+}
+
+// Final-round completion with the two untagging variants: the base variant (R11p, R12, R13) completed through
+// `xa-be-leaf-ub-finish-pick`, and the loop-raw variant (R11p, R14 raw loop carriers, R12g generalized distribution,
+// R13), carried past R14 only when R14 applied and completed only when its live cost could still win. The loop-raw
+// completion is kept only when it passes every completion check with no more bailout blocks and a loop-weighted
+// instruction cost (`xa-be-leaf-ub-cost`) lower by at least one loop instruction (16); otherwise the base result
+// stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
+// a fifth element, the base-variant result the drivers compare it against at machine level.
+func xaBeLeafUbFinishLoopraw(s2 any, f any, usedNc any) any {
+	rb := xaBeLeafUbFinishPick(s2, xaBeLeafUbUntag(s2, f, nil), f, usedNc)
+	sa := xaBeLeafUbUntag(s2, f, true)
+	if ((!(alTruthy(xaBeLeafUbRuleInP(nth(1, sa), alSym("r14"))))) ||
+		(alWrap((xaBeLeafUbLiveCost(nth(0, sa)) + 16)) > xaBeLeafUbCost(nth(0, rb)))) {
+		return rb
+	} else {
+		ra := xaBeLeafUbFinishTail(sa, f)
+		if (alTruthy(xaBeLeafUbFinishOkP(ra, usedNc)) &&
+			(xaBeLeafUbCountBails(nth(0, ra), alGet(nth(0, ra), "order"), 0) <= xaBeLeafUbCountBails(nth(0, rb), alGet(nth(0, rb), "order"), 0)) &&
+			(alWrap((xaBeLeafUbCost(nth(0, ra)) + 16)) <= xaBeLeafUbCost(nth(0, rb)))) {
+			return []any{nth(0, ra), nth(1, ra), nth(2, ra), nth(3, ra), rb}
+		} else {
+			return rb
+		}
+	}
+}
+
+// Loop-weighted static instruction cost of ref: every code-emitting instruction counts 1, or 16 inside a block on a
+// CFG cycle (the dynamic count a loop-carried rewrite saves dominates the entry and exit code it adds).
+func xaBeLeafUbCost(ref any) any {
+	return xaBeLeafUbCostNs(ref, alGet(ref, "order"), 0)
+}
+
+func xaBeLeafUbCostNs(ref any, ns any, acc any) any {
+	if (ns == nil) {
+		return acc
+	} else {
+		k := xaBeLeafUbRealInsts(xaBeLeafRbInsts(xaBeLeafRwBlk(ref, alHead(ns))), 0)
+		return xaBeLeafUbCostNs(
+			ref,
+			alTail(ns),
+			alWrap((acc + func() any { if alTruthy(xaBeLeafUbCyclicP(ref, alHead(ns))) { return alWrap((16 * k)) }; return k }())),
+		)
+	}
+}
+
+// Loop-weighted cost of the instructions of ref whose results are read (or that have no result), an estimate of the
+// cost after dead-code removal used to skip completing a loop-raw variant that cannot win.
+func xaBeLeafUbLiveCost(ref any) any {
+	return xaBeLeafUbLiveCostNs(ref, alGet(ref, "order"), 0)
+}
+
+func xaBeLeafUbLiveCostNs(ref any, ns any, acc any) any {
+	if (ns == nil) {
+		return acc
+	} else {
+		k := xaBeLeafUbLiveInsts(ref, xaBeLeafRbInsts(xaBeLeafRwBlk(ref, alHead(ns))), 0)
+		return xaBeLeafUbLiveCostNs(
+			ref,
+			alTail(ns),
+			alWrap((acc + func() any { if alTruthy(xaBeLeafUbCyclicP(ref, alHead(ns))) { return alWrap((16 * k)) }; return k }())),
+		)
+	}
+}
+
+func xaBeLeafUbLiveInsts(ref any, is any, n any) any {
+	if (is == nil) {
+		return n
+	} else if (alTruthy(xaBeX64LeafInP(
+			xaBeLeafRwOp(alHead(is)),
+			[]any{"l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const"},
+		)) ||
+		(alTruthy(xaBeLeafRwD0(alHead(is))) &&
+			alTruthy(xaBeLeafRwPureP(alHead(is))) &&
+			(xaBeLeafRwNuses(ref, xaBeLeafRwD0(alHead(is))) == 0))) {
+		return xaBeLeafUbLiveInsts(ref, alTail(is), n)
+	} else {
+		return xaBeLeafUbLiveInsts(ref, alTail(is), alWrap((n + 1)))
+	}
+}
+
+// Number of instructions of is that emit machine code (`l.val.bits`, `l.fix.word`, `l.i64.to.ptr` and `h.const` are
+// representation views or folded immediates and cost nothing).
+func xaBeLeafUbRealInsts(is any, n any) any {
+	if (is == nil) {
+		return n
+	} else if alTruthy(xaBeX64LeafInP(
+		xaBeLeafRwOp(alHead(is)),
+		[]any{"l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const"},
+	)) {
+		return xaBeLeafUbRealInsts(alTail(is), n)
+	} else {
+		return xaBeLeafUbRealInsts(alTail(is), alWrap((n + 1)))
+	}
+}
+
+// True when block bn reaches itself through CFG successors (a visited-set walk).
+func xaBeLeafUbCyclicP(ref any, bn any) any {
+	return xaBeLeafUbReachP(ref, bn, xaBeLeafUbSuccs(ref, bn), map[any]any{})
+}
+
+func xaBeLeafUbReachP(ref any, target any, work any, seen any) any {
+	if (work == nil) {
+		return nil
+	} else if alEqual(alHead(work), target) {
+		return true
+	} else if alHas(seen, alHead(work)) {
+		return xaBeLeafUbReachP(ref, target, alTail(work), seen)
+	} else {
+		return xaBeLeafUbReachP(
+			ref,
+			target,
+			xaAppendFast(xaBeLeafUbSuccs(ref, alHead(work)), alTail(work)),
+			alPut(seen, alHead(work), true),
+		)
+	}
+}
+
+func xaBeLeafUbSuccs(ref any, bn any) any {
+	return xaBeLeafUbSuccNames(xaBeLeafIvTermRefs(xaBeLeafRbTerm(xaBeLeafRwBlk(ref, bn))), nil)
+}
+
+func xaBeLeafUbSuccNames(rs any, acc any) any {
+	if (rs == nil) {
+		return acc
+	} else {
+		return xaBeLeafUbSuccNames(alTail(rs), alCons(nth(1, alHead(rs)), acc))
 	}
 }
 
@@ -1246,14 +1382,16 @@ func xaBeLeafUbFinishOkP(s any, usedNc any) any {
 // descale. They draw on their own attempt counter (the global budget is restored afterwards), and
 // `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 // never turn a qualifying clone into a decline.
-func xaBeLeafUbUntag(s any, f any) any {
-	s1 := xaBeLeafUbTryEach(
+func xaBeLeafUbUntag(s any, f any, g any) any {
+	s1p := xaBeLeafUbTryEach(
 		s,
 		f,
 		alSym("r11p"),
 		xaBeLeafUbPtrParams(nth(0, s), alGet(nth(0, s), "params"), nil),
 	)
-	s2 := xaBeLeafUbR12Fix(s1, f, 4)
+	c14 := func() any { if alTruthy(g) { return xaBeLeafUbR14Cands(nth(0, s1p), alTail(alGet(nth(0, s1p), "order")), nil) }; return nil }()
+	s1 := func() any { if (c14 == nil) { return s1p }; return xaBeLeafUbTryEach(s1p, f, alSym("r14"), c14) }()
+	s2 := func() any { if (alTruthy(g) && (!(alTruthy(xaBeLeafUbRuleInP(nth(1, s1), alSym("r14")))))) { return s1 }; return xaBeLeafUbR12Fix(s1, f, func() any { if alTruthy(g) { return 8 }; return 4 }(), g) }()
 	c13 := xaBeLeafUbIv8Cands(nth(0, s2), alTail(alGet(nth(0, s2), "order")), nil)
 	s3 := func() any { if (c13 == nil) { return s2 }; return xaBeLeafUbTryEachW(s2, f, alSym("r13"), c13) }()
 	return []any{nth(0, s3), nth(1, s3), nth(2, s3), nth(3, s)}
@@ -1273,6 +1411,29 @@ func xaBeLeafUbTryEachW(s any, rnd any, rule any, xs any) any {
 			rule,
 			alTail(xs),
 		)
+	}
+}
+
+// `val` parameters of non-entry blocks (R14 seeds), block order.
+func xaBeLeafUbR14Cands(ref any, ns any, acc any) any {
+	if (ns == nil) {
+		return reverse(acc)
+	} else {
+		return xaBeLeafUbR14Cands(
+			ref,
+			alTail(ns),
+			xaBeLeafUbR14Ps(xaBeLeafRbParams(xaBeLeafRwBlk(ref, alHead(ns))), acc),
+		)
+	}
+}
+
+func xaBeLeafUbR14Ps(ps any, acc any) any {
+	if (ps == nil) {
+		return acc
+	} else if alEqual(alStr(xaAirVParamType(alHead(ps))), "val") {
+		return xaBeLeafUbR14Ps(alTail(ps), alCons(alHead(alHead(ps)), acc))
+	} else {
+		return xaBeLeafUbR14Ps(alTail(ps), acc)
 	}
 }
 
@@ -1324,32 +1485,89 @@ func xaBeLeafUbSar3SiteP(ss any, n any) any {
 	}
 }
 
-// R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref.
-func xaBeLeafUbR12Fix(s any, rnd any, fuel any) any {
-	cs := func() any { if (nth(3, s) <= 0) { return nil }; return xaBeLeafUbR12Cands(nth(0, s), alGet(nth(0, s), "order"), nil) }()
-	s1 := func() any { if (cs == nil) { return []any{nth(0, s), nth(1, s), nil, nth(3, s)} }; return xaBeLeafUbTryEachW([]any{nth(0, s), nth(1, s), nil, nth(3, s)}, rnd, alSym("r12"), cs) }()
-	if ((!(alTruthy(nth(2, s1)))) || (fuel <= 1) || (nth(3, s1) <= 0)) {
-		return []any{nth(0, s1), nth(1, s1), alOr(nth(2, s), func() any { return nth(2, s1) }), nth(3, s1)}
+// True when some operand of os is an `l.sar` or `l.shr` result (an R12 mask-arm candidate).
+func xaBeLeafUbR12ShrReadP(ref any, os any) any {
+	if (os == nil) {
+		return nil
+	} else if alTruthy(func() any {
+		y := xaBeLeafRwVname(alHead(os))
+		return alAnd(
+			y,
+			func() any {
+				return alOr(xaBeLeafRwDop(ref, y, "l.sar"), func() any { return xaBeLeafRwDop(ref, y, "l.shr") })
+			},
+		)
+	}()) {
+		return true
 	} else {
-		return xaBeLeafUbR12Fix([]any{nth(0, s1), nth(1, s1), true, nth(3, s1)}, rnd, alWrap((fuel - 1)))
+		return xaBeLeafUbR12ShrReadP(ref, alTail(os))
 	}
+}
+
+// R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref; an R12g pass starts with
+// an explicit `R12w` analysis refresh (a script step, so the replay refreshes at the same point), because R12g's
+// distributions keep the cached analysis within a pass, and a g fixpoint that ends with an R12g step after its last
+// `R12w` (stopped by fuel or budget, or by a pass with no candidates) closes with one more `R12w`, budget or not, so the
+// later rules never read an analysis older than the last R12g step.
+func xaBeLeafUbR12Fix(s any, rnd any, fuel any, g any) any {
+	cs := func() any { if (nth(3, s) <= 0) { return nil }; return xaBeLeafUbR12Cands(nth(0, s), alGet(nth(0, s), "order"), nil, g) }()
+	s0 := func() any { if (alTruthy(g) && alTruthy(cs)) { return xaBeLeafUbTry([]any{nth(0, s), nth(1, s), nil, nth(3, s)}, []any{rnd, alSym("r12w")}) }; return []any{nth(0, s), nth(1, s), nil, nth(3, s)} }()
+	s1 := func() any {
+		if (cs == nil) {
+			return s0
+		} else {
+			return xaBeLeafUbTryEachW(
+				[]any{nth(0, s0), nth(1, s0), nil, nth(3, s0)},
+				rnd,
+				func() any { if alTruthy(g) { return alSym("r12g") }; return alSym("r12") }(),
+				cs,
+			)
+		}
+	}()
+	if ((!(alTruthy(nth(2, s1)))) || (fuel <= 1) || (nth(3, s1) <= 0)) {
+		s2 := func() any { if (alTruthy(g) && alTruthy(xaBeLeafUbR12wPendingP(nth(1, s1)))) { return xaBeLeafUbR12wClose(s1, rnd) }; return s1 }()
+		return []any{nth(0, s2), nth(1, s2), alOr(nth(2, s), func() any { return nth(2, s1) }), nth(3, s2)}
+	} else {
+		return xaBeLeafUbR12Fix([]any{nth(0, s1), nth(1, s1), true, nth(3, s1)}, rnd, alWrap((fuel - 1)), g)
+	}
+}
+
+// True when script sc (newest step first) has an R12g step after its last R12w step: the cached analysis predates it.
+func xaBeLeafUbR12wPendingP(sc any) any {
+	if (sc == nil) {
+		return nil
+	} else if alEq(nth(1, alHead(sc)), alSym("r12w")) {
+		return nil
+	} else if alEq(nth(1, alHead(sc)), alSym("r12g")) {
+		return true
+	} else {
+		return xaBeLeafUbR12wPendingP(alTail(sc))
+	}
+}
+
+// Close an R12g fixpoint with an `R12w` refresh step regardless of the remaining budget, through the shared step
+// dispatcher (R12w only marks the analysis dirty and cannot fail; the replay applies it at the same point).
+func xaBeLeafUbR12wClose(s any, rnd any) any {
+	step := []any{rnd, alSym("r12w")}
+	return []any{xaBeLeafUbStep(nth(0, s), step), alCons(step, nth(1, s)), nth(2, s), nth(3, s)}
 }
 
 // Destinations of `l.sar`/`l.shr`/`l.add`/`l.sub`/compare instructions reading a `(l.shl x (i a))` word and of `l.shl` instructions
 // reading a `(l.sar x (i a))` word, `a <= 3` (R12 candidates), block order.
-func xaBeLeafUbR12Cands(ref any, ns any, acc any) any {
+func xaBeLeafUbR12Cands(ref any, ns any, acc any, g any) any {
 	if (ns == nil) {
 		return reverse(acc)
 	} else {
 		return xaBeLeafUbR12Cands(
 			ref,
 			alTail(ns),
-			xaBeLeafUbR12Is(ref, xaBeLeafRbInsts(xaBeLeafRwBlk(ref, alHead(ns))), acc),
+			xaBeLeafUbR12Is(ref, xaBeLeafRbInsts(xaBeLeafRwBlk(ref, alHead(ns))), acc, g),
+			g,
 		)
 	}
 }
 
-func xaBeLeafUbR12Is(ref any, is any, acc any) any {
+func xaBeLeafUbR12Is(ref any, is any, acc any, g any) any {
 	if (is == nil) {
 		return acc
 	} else if alTruthy(func() any {
@@ -1368,7 +1586,17 @@ func xaBeLeafUbR12Is(ref any, is any, acc any) any {
 										return alOr(
 											alEqual(op, "l.add"),
 											func() any {
-												return alOr(alEqual(op, "l.sub"), func() any { return xaBeLeafIvCmpOpP(op) })
+												return alOr(
+													alEqual(op, "l.sub"),
+													func() any {
+														return alOr(
+															xaBeLeafIvCmpOpP(op),
+															func() any {
+																return alAnd(g, func() any { return xaBeX64LeafInP(op, []any{"l.and", "l.or", "l.xor"}) })
+															},
+														)
+													},
+												)
 											},
 										)
 									},
@@ -1380,10 +1608,25 @@ func xaBeLeafUbR12Is(ref any, is any, acc any) any {
 						},
 					),
 					func() any {
-						return alAnd(
-							alEqual(op, "l.shl"),
+						return alOr(
+							alAnd(
+								g,
+								func() any {
+									return alAnd(
+										alEqual(op, "l.and"),
+										func() any {
+											return xaBeLeafUbR12ShrReadP(ref, xaAirInstArgs(alHead(is)))
+										},
+									)
+								},
+							),
 							func() any {
-								return xaBeLeafRwSarSrc(ref, xaBeLeafRwVname(xaBeLeafRwArg(alHead(is), 0)))
+								return alAnd(
+									alEqual(op, "l.shl"),
+									func() any {
+										return xaBeLeafRwSarSrc(ref, xaBeLeafRwVname(xaBeLeafRwArg(alHead(is), 0)))
+									},
+								)
 							},
 						)
 					},
@@ -1391,9 +1634,9 @@ func xaBeLeafUbR12Is(ref any, is any, acc any) any {
 			},
 		)
 	}()) {
-		return xaBeLeafUbR12Is(ref, alTail(is), alCons(xaBeLeafRwD0(alHead(is)), acc))
+		return xaBeLeafUbR12Is(ref, alTail(is), alCons(xaBeLeafRwD0(alHead(is)), acc), g)
 	} else {
-		return xaBeLeafUbR12Is(ref, alTail(is), acc)
+		return xaBeLeafUbR12Is(ref, alTail(is), acc, g)
 	}
 }
 
@@ -2252,7 +2495,26 @@ func xaBeLeafIdxModData(idx any) any {
 
 // Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
 func xaBeLeafUbVerifyFnRefData(fnPre any, lfnUnpriv any, cps any, cret any, script any, mdata any) any {
-	ref := func() any { if (alTruthy(xaBeLeafUbPreSizeOkP(fnPre)) && alTruthy(xaBeLeafUbSizeOkP(lfnUnpriv))) { return xaBeLeafUbReplay(xaBeLeafRwOfFnEx(fnPre, cps, cret, xaBeLeafMdBigs(mdata)), script) }; return alSym("fail") }()
+	return xaBeLeafUbVerifyFnRefFrom(fnPre, lfnUnpriv, cps, cret, script, mdata, nil)
+}
+
+// The same, with pre `(k . ref-k)` (or nil) the replay of script's first k steps from fn-pre, computed once and shared by
+// two scripts with that common prefix (replay is a pure function of the steps, so replaying the rest from ref-k is
+// the replay of the whole script).
+func xaBeLeafUbVerifyFnRefFrom(fnPre any, lfnUnpriv any, cps any, cret any, script any, mdata any, pre any) any {
+	ref := func() any {
+		if (!(alTruthy(xaBeLeafUbPreSizeOkP(fnPre)) && alTruthy(xaBeLeafUbSizeOkP(lfnUnpriv)))) {
+			return alSym("fail")
+		} else if pairp(pre) {
+			if alEq(alTail(pre), alSym("fail")) {
+				return alSym("fail")
+			} else {
+				return xaBeLeafUbReplay(alTail(pre), xaBeLeafUbDrop(script, alHead(pre)))
+			}
+		} else {
+			return xaBeLeafUbReplay(xaBeLeafRwOfFnEx(fnPre, cps, cret, xaBeLeafMdBigs(mdata)), script)
+		}
+	}()
 	if ((!(alEq(ref, alSym("fail")))) &&
 		(!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(lfnUnpriv), "no-tc")))) &&
 		(!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(lfnUnpriv), "noguard")))) &&
@@ -2713,13 +2975,14 @@ func xaBeLeafUbSearchData(fnPre any, cps any, cret any, mdata any) any {
 	return xaBeLeafUbSearchDataOpt(fnPre, cps, cret, mdata, true)
 }
 
-// The unboxer search with the untagging passes (R11p, R12, R13) enabled only when untag-p.
+// The unboxer search with the untagging passes enabled only when untag-p: t tries both untagging variants, 'base
+// only the base variant (R11p, R12, R13, no loop-raw R14 / R12g), nil none.
 func xaBeLeafUbSearchDataOpt(fnPre any, cps any, cret any, mdata any, untagP any) any {
 	bs := xaAirFnBlocks(fnPre)
 	nb0 := xaAirVNblks(bs)
 	ni0 := xaBeLeafUbNinsts(bs, 0, nb0, 0)
 	budget := alWrap((1024 + alWrap((12 * alWrap((nb0 + ni0))))))
-	ref0 := alPut(xaBeLeafRwOfFnEx(fnPre, cps, cret, xaBeLeafMdBigs(mdata)), "no-untag", (!alTruthy(untagP)))
+	ref0 := alPut(alPut(xaBeLeafRwOfFnEx(fnPre, cps, cret, xaBeLeafMdBigs(mdata)), "no-untag", (!alTruthy(untagP))), "no-loopraw", alEq(untagP, alSym("base")))
 	s0 := xaBeLeafUbPhase0([]any{ref0, nil, nil, budget})
 	cap_2 := xaBeLeafIvMin(64, alWrap((xaListLen(alGet(nth(0, s0), "order")) + 8)))
 	rr0 := xaBeLeafUbRounds(s0, 1, cap_2, xaBeLeafUbIrredCount(nth(0, s0)))
@@ -2736,6 +2999,16 @@ func xaBeLeafUbSearchDataOpt(fnPre any, cps any, cret any, mdata any, untagP any
 	usedNc := nth(2, nc)
 	sm := func() any { if ((nth(3, sNc) > 0) && (xaListLen(alGet(nth(0, sNc), "order")) > xaBeLeafUbMaxBlks())) { return xaBeLeafUbMerge(sNc, alWrap((rNc + 1)), 16) }; return sNc }()
 	s1 := func() any { if ((nth(3, sm) <= 0) || (xaListLen(alGet(nth(0, sm), "order")) > xaBeLeafUbMaxBlks())) { return sm }; return xaBeLeafUbFinish(sm, alWrap((rNc + 2)), usedNc) }()
+	out := xaBeLeafUbSearchOut(s1, usedNc)
+	if (alTruthy(out) && alTruthy(xaBeLeafUbRuleInP(nth(1, out), alSym("r14"))) && (xaListLen(s1) > 4)) {
+		return []any{nth(0, out), nth(1, out), nth(2, out), xaBeLeafUbSearchOut(nth(4, s1), usedNc)}
+	} else {
+		return out
+	}
+}
+
+// Final checks of a finished search state: `(u script ref)` or nil.
+func xaBeLeafUbSearchOut(s1 any, usedNc any) any {
 	ref := nth(0, s1)
 	if ((nth(3, s1) > 0) &&
 		(xaListLen(alGet(ref, "order")) <= xaBeLeafUbMaxBlks()) &&
@@ -2759,9 +3032,10 @@ func xaBeLeafUnifyData(fn any, cps any, cret any, mdata any) any {
 	return xaBeLeafUnifyDataOpt(fn, cps, cret, mdata, true)
 }
 
-// The unified pipeline with the untagging passes enabled only when untag-p. An untagged search whose clone the
-// unprivileged verifier or the replay rejects is redone without them (and the drivers retry with them off when an
-// untagged clone declines in the backend), so untagging never costs an export its leaf.
+// The unified pipeline with the untagging passes enabled only when untag-p (t, 'base or nil, as in
+// `xa-be-leaf-ub-search-data-opt`). A search whose clone the unprivileged verifier or the replay rejects is redone
+// with the base variant when it carried a loop-raw R14 step, and otherwise without untagging (the drivers likewise
+// retry when an untagged clone declines in the backend), so untagging never costs an export its leaf.
 func xaBeLeafUnifyDataOpt(fn any, cps any, cret any, mdata any, untagP any) any {
 	if ((!(alTruthy(xaBeLeafUbSigP(cps, cret)))) ||
 		(!(xaListLen(xaAirFnParams(fn)) == xaListLen(cps))) ||
@@ -2770,32 +3044,90 @@ func xaBeLeafUnifyDataOpt(fn any, cps any, cret any, mdata any, untagP any) any 
 		return nil
 	} else {
 		sr := xaBeLeafUbSearchDataOpt(fn, cps, cret, mdata, untagP)
-		vref := func() any { if (alTruthy(sr) && alTruthy(xaBeLeafUbVerifyAirP(nth(0, sr), true))) { return xaBeLeafUbVerifyFnRefData(fn, nth(0, sr), cps, cret, nth(1, sr), mdata) }; return nil }()
-		if (vref == nil) {
-			if (alTruthy(sr) && alTruthy(untagP) && alTruthy(xaBeLeafUbUntagScriptP(nth(1, sr)))) {
-				return xaBeLeafUnifyDataOpt(fn, cps, cret, mdata, nil)
+		pre := func() any { if (alTruthy(sr) && pairp(nth(3, sr))) { return xaBeLeafUbSharedPre(fn, cps, cret, mdata, nth(1, sr), nth(1, nth(3, sr))) }; return nil }()
+		r := func() any { if alTruthy(sr) { return xaBeLeafUnifyCheck(fn, sr, cps, cret, mdata, pre) }; return nil }()
+		if pairp(r) {
+			if alTruthy(nth(3, sr)) {
+				return xaAppendFast(r, []any{xaBeLeafUnifyCheck(fn, nth(3, sr), cps, cret, mdata, pre)})
 			} else {
-				return nil
+				return r
 			}
+		} else if alEq(r, alSym("bad")) {
+			return nil
+		} else if (alTruthy(sr) && alEq(untagP, true) && alTruthy(xaBeLeafUbRuleInP(nth(1, sr), alSym("r14")))) {
+			return xaBeLeafUnifyDataOpt(fn, cps, cret, mdata, alSym("base"))
+		} else if (alTruthy(sr) && alTruthy(untagP) && alTruthy(xaBeLeafUbUntagScriptP(nth(1, sr)))) {
+			return xaBeLeafUnifyDataOpt(fn, cps, cret, mdata, nil)
 		} else {
-			u := nth(0, sr)
-			lfn := xaAirMkFn(
-				xaAirFnName(u),
-				xaAirFnParams(u),
-				xaAirFnRets(u),
-				xaAirFnEffects(u),
-				xaAirFnCaps(u),
-				xaAirFnBlocks(u),
-				xaAirFnValtbl(u),
-				xaAirFnValord(u),
-				xaAirFnBlkidx(u),
-				xaAppendFast(xaAirFnAttrs(u), []any{"no-tc", "noguard"}),
-			)
-			if alTruthy(xaBeLeafUbAttrsDeltaP(lfn, u)) {
-				return []any{lfn, u, nth(1, sr), alGet(vref, "tags"), xaBeLeafUbWits(u, alGet(vref, "nz"))}
-			} else {
-				return nil
-			}
+			return nil
+		}
+	}
+}
+
+// Shared prefix replay `(k . ref-k)` of scripts a and b: k their common prefix length and ref-k the replay of those
+// steps from fn ('fail when the prefix fails), so the loop-raw and base results each replay only their own suffix.
+func xaBeLeafUbSharedPre(fn any, cps any, cret any, mdata any, a any, b any) any {
+	k := xaBeLeafUbCommonLen(a, b, 0)
+	return alCons(k, xaBeLeafUbReplayN(xaBeLeafRwOfFnEx(fn, cps, cret, xaBeLeafMdBigs(mdata)), a, k))
+}
+
+// Length of the common prefix of step lists a and b.
+func xaBeLeafUbCommonLen(a any, b any, k any) any {
+	if (pairp(a) && pairp(b) && alEqual(alHead(a), alHead(b))) {
+		return xaBeLeafUbCommonLen(alTail(a), alTail(b), alWrap((k + 1)))
+	} else {
+		return k
+	}
+}
+
+// Replay the first n steps of steps on ref: the resulting ref, or 'fail.
+func xaBeLeafUbReplayN(ref any, steps any, n any) any {
+	if ((n <= 0) || (steps == nil)) {
+		return ref
+	} else {
+		r := xaBeLeafUbStep(ref, alHead(steps))
+		if alEq(r, alSym("fail")) {
+			return alSym("fail")
+		} else {
+			return xaBeLeafUbReplayN(r, alTail(steps), alWrap((n - 1)))
+		}
+	}
+}
+
+// steps without its first n elements.
+func xaBeLeafUbDrop(steps any, n any) any {
+	if ((n <= 0) || (steps == nil)) {
+		return steps
+	} else {
+		return xaBeLeafUbDrop(alTail(steps), alWrap((n - 1)))
+	}
+}
+
+// Verify and replay one search result sr `(u script ref ...)`: `(lfn u script tags wits)`, nil when the unprivileged
+// verifier or the replay rejects it, or 'bad when only the final attribute check fails. pre is the shared prefix
+// replay of `xa-be-leaf-ub-verify-fn-ref-from` (or nil).
+func xaBeLeafUnifyCheck(fn any, sr any, cps any, cret any, mdata any, pre any) any {
+	vref := func() any { if (alTruthy(sr) && alTruthy(xaBeLeafUbVerifyAirP(nth(0, sr), true))) { return xaBeLeafUbVerifyFnRefFrom(fn, nth(0, sr), cps, cret, nth(1, sr), mdata, pre) }; return nil }()
+	if (vref == nil) {
+		return nil
+	} else {
+		u := nth(0, sr)
+		lfn := xaAirMkFn(
+			xaAirFnName(u),
+			xaAirFnParams(u),
+			xaAirFnRets(u),
+			xaAirFnEffects(u),
+			xaAirFnCaps(u),
+			xaAirFnBlocks(u),
+			xaAirFnValtbl(u),
+			xaAirFnValord(u),
+			xaAirFnBlkidx(u),
+			xaAppendFast(xaAirFnAttrs(u), []any{"no-tc", "noguard"}),
+		)
+		if alTruthy(xaBeLeafUbAttrsDeltaP(lfn, u)) {
+			return []any{lfn, u, nth(1, sr), alGet(vref, "tags"), xaBeLeafUbWits(u, alGet(vref, "nz"))}
+		} else {
+			return alSym("bad")
 		}
 	}
 }
@@ -2844,9 +3176,10 @@ func xaBeLeafUbTagListAcc(fps any, m any, acc any) any {
 	}
 }
 
-// Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil.
+// Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil. These f64 entries
+// compile one clone with no machine-level variant choice, so they use the base untagging variant.
 func xaBeLeafUnboxAirTags(fn any, params any, retTy any) any {
-	r := xaBeLeafUnify(fn, params, retTy)
+	r := xaBeLeafUnifyDataOpt(fn, params, retTy, nil, alSym("base"))
 	if (r == nil) {
 		return nil
 	} else {
@@ -2879,26 +3212,162 @@ func xaBeLeafUnboxAirWitsModData(fn any, fnMap any, params any, retTy any, mdata
 // The same with the untagging passes enabled only when untag-p: `(lfn tags wits retry)`, retry non-nil when the
 // replayed script applied an untagging step (R11p, R12, R13), so a backend decline of this clone is retried without
 // them (a clone that qualifies is never compiled twice); retry is 'r9g when the script also has a guarded W2 injection
-// (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one.
+// (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one, and 'loopraw when it
+// has a loop-raw R14 step, so the driver also compiles the base variant and keeps the better machine code.
 func xaBeLeafUnboxAirWitsModDataOpt(fn any, fnMap any, params any, retTy any, mdata any, untagP any) any {
 	r := xaBeLeafUnifyModDataOpt(fn, fnMap, params, retTy, mdata, untagP)
+	return xaBeLeafUnboxWitsOf(fn, r)
+}
+
+// Driver view `(lfn tags wits retry [base])` of a unified result r (nil passes through); base is the driver view of the
+// base-variant result r carries as its sixth element, when present.
+func xaBeLeafUnboxWitsOf(fn any, r any) any {
 	if (r == nil) {
 		return nil
 	} else {
-		return []any{
-			nth(0, r),
-			xaBeLeafUbTagList(xaAirFnParams(fn), nth(3, r)),
-			nth(4, r),
-			func() any {
-				if (!(alTruthy(xaBeLeafUbUntagScriptP(nth(2, r))))) {
-					return nil
-				} else if alTruthy(xaBeLeafUbRuleInP(nth(2, r), alSym("r9g"))) {
-					return alSym("r9g")
+		return xaAppendFast(
+			xaBeLeafUnboxWits1(fn, r),
+			func() any { if pairp(nth(5, r)) { return []any{xaBeLeafUnboxWits1(fn, nth(5, r))} }; return nil }(),
+		)
+	}
+}
+
+// Driver view `(lfn tags wits retry)` of one unified result r.
+func xaBeLeafUnboxWits1(fn any, r any) any {
+	return []any{
+		nth(0, r),
+		xaBeLeafUbTagList(xaAirFnParams(fn), nth(3, r)),
+		nth(4, r),
+		func() any {
+			if (!(alTruthy(xaBeLeafUbUntagScriptP(nth(2, r))))) {
+				return nil
+			} else if alTruthy(xaBeLeafUbRuleInP(nth(2, r), alSym("r14"))) {
+				return alSym("loopraw")
+			} else if alTruthy(xaBeLeafUbRuleInP(nth(2, r), alSym("r9g"))) {
+				return alSym("r9g")
+			} else {
+				return true
+			}
+		}(),
+	}
+}
+
+// Retry marker of a driver attempt on driver view u: `('loopraw . base-view)` for a loop-raw clone (base-view the
+// precomputed base-variant view, or nil to recompute it), else u's retry (nil, t or 'r9g).
+func xaBeLeafURetry(u any) any {
+	if (!pairp(u)) {
+		return nil
+	} else if alEq(nth(3, u), alSym("loopraw")) {
+		return alCons(alSym("loopraw"), nth(4, u))
+	} else {
+		return nth(3, u)
+	}
+}
+
+// True when retry marker m names a loop-raw clone.
+func xaBeLeafLooprawRetryP(m any) any {
+	return (pairp(m) && alEq(alHead(m), alSym("loopraw")))
+}
+
+// Machine-level choice between a loop-raw clone a and the base-variant clone b (each `#(leaf-clone fast desc tier
+// ...)`, or a non-vector for a decline): a only when it is a clone of no higher tier whose fast body has a strictly
+// lower loop-weighted machine cost (`xa-be-leaf-mc-cost`), so the loop-raw variant never makes an export worse.
+// Target td with the test-only `"leaf-force-loopraw"` tag keeps any loop-raw clone a (live tests of rejected clones).
+func xaBeLeafPickLooprawTd(a any, b any, td any) any {
+	if (vecp(a) && pairp(td) && alTruthy(xaTgtImplHasP(nth(7, td), "leaf-force-loopraw"))) {
+		return a
+	} else {
+		return xaBeLeafPickLoopraw(a, b)
+	}
+}
+
+func xaBeLeafPickLoopraw(a any, b any) any {
+	if (!vecp(a)) {
+		return b
+	} else if (!vecp(b)) {
+		return a
+	} else if ((alVecRef(a, 3) <= alVecRef(b, 3)) &&
+		(xaBeLeafMcCost(alVecRef(a, 1)) < xaBeLeafMcCost(alVecRef(b, 1)))) {
+		return a
+	} else {
+		return b
+	}
+}
+
+// Loop-weighted machine cost of a fast body (x86-64 or AArch64 instruction list): every instruction counts 1 and 16
+// inside a loop, a span from a label to a later branch back to it (labels are `(0 name)` or `(lbl name)` items).
+func xaBeLeafMcCost(is any) any {
+	v := xaAirListToVec(is)
+	return xaBeLeafMcCostAt(v, 0, alLen(v), xaBeLeafMcLoops(v, 0, alLen(v), map[any]any{}, nil), 0)
+}
+
+// True when instruction x is a label item.
+func xaBeLeafMcLblP(x any) any {
+	return (pairp(x) &&
+		(alEqual(alHead(x), 0) || alEq(alHead(x), alSym("lbl"))) &&
+		pairp(alTail(x)) &&
+		stringp(nth(1, x)))
+}
+
+// Loop spans `(start . end)` of v: a non-label item at i whose last operand names a label already seen at j < i.
+func xaBeLeafMcLoops(v any, i any, n any, seen any, acc any) any {
+	if (i >= n) {
+		return acc
+	} else {
+		x := alVecRef(v, i)
+		lp := xaBeLeafMcLblP(x)
+		tl := func() any { if (pairp(x) && (!alTruthy(lp))) { return xaBeLeafMcLast(x) }; return nil }()
+		j := func() any { if stringp(tl) { return alGet(seen, tl) }; return nil }()
+		return xaBeLeafMcLoops(
+			v,
+			alWrap((i + 1)),
+			n,
+			func() any { if alTruthy(lp) { return alPut(seen, nth(1, x), i) }; return seen }(),
+			func() any { if (j == nil) { return acc }; return alCons(alCons(j, i), acc) }(),
+		)
+	}
+}
+
+// Last element of list x.
+func xaBeLeafMcLast(x any) any {
+	if (alTail(x) == nil) {
+		return alHead(x)
+	} else {
+		return xaBeLeafMcLast(alTail(x))
+	}
+}
+
+// Sum of item costs of v from i: labels 0, items inside a loop span 16, others 1.
+func xaBeLeafMcCostAt(v any, i any, n any, spans any, acc any) any {
+	if (i >= n) {
+		return acc
+	} else {
+		return xaBeLeafMcCostAt(
+			v,
+			alWrap((i + 1)),
+			n,
+			spans,
+			alWrap((acc + func() any {
+				if alTruthy(xaBeLeafMcLblP(alVecRef(v, i))) {
+					return 0
+				} else if alTruthy(xaBeLeafMcInSpanP(i, spans)) {
+					return 16
 				} else {
-					return true
+					return 1
 				}
-			}(),
-		}
+			}())),
+		)
+	}
+}
+
+// True when position i lies in one of spans.
+func xaBeLeafMcInSpanP(i any, spans any) any {
+	if (spans == nil) {
+		return nil
+	} else if ((i >= alHead(alHead(spans))) && (i <= alTail(alHead(spans)))) {
+		return true
+	} else {
+		return xaBeLeafMcInSpanP(i, alTail(spans))
 	}
 }
 
@@ -2917,7 +3386,10 @@ func xaBeLeafUbRuleInP(sc any, rule any) any {
 func xaBeLeafUbUntagScriptP(sc any) any {
 	if (sc == nil) {
 		return nil
-	} else if alTruthy(member(nth(1, alHead(sc)), []any{alSym("r11p"), alSym("r12"), alSym("r13")})) {
+	} else if alTruthy(member(
+		nth(1, alHead(sc)),
+		[]any{alSym("r11p"), alSym("r12"), alSym("r12g"), alSym("r13"), alSym("r14")},
+	)) {
 		return true
 	} else {
 		return xaBeLeafUbUntagScriptP(alTail(sc))

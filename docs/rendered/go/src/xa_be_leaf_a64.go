@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 88 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2883,6 +2883,25 @@ func xaBeA64LeafUSigP(ps any, rt any) any {
 // Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 func xaBeA64LeafUTryTd(d any, flbl any, idx any, td any) any {
 	r := xaBeA64LeafUTryTdOpt(d, flbl, idx, td, true)
+	if alTruthy(xaBeLeafLooprawRetryP(alTail(r))) {
+		return xaBeLeafPickLooprawTd(
+			alHead(r),
+			xaBeA64LeafUTryFin(
+				d,
+				flbl,
+				idx,
+				td,
+				xaBeA64LeafUTryTdOptU(d, flbl, idx, td, alSym("base"), alTail(alTail(r))),
+			),
+			td,
+		)
+	} else {
+		return xaBeA64LeafUTryFin(d, flbl, idx, td, r)
+	}
+}
+
+// Finish a driver attempt r: its clone, or the retry without untagging when an untagged clone declined.
+func xaBeA64LeafUTryFin(d any, flbl any, idx any, td any, r any) any {
 	if ((alHead(r) == nil) && alTruthy(alTail(r))) {
 		return alHead(xaBeA64LeafUTryTdOpt(d, flbl, idx, td, nil))
 	} else {
@@ -2894,6 +2913,11 @@ func xaBeA64LeafUTryTd(d any, flbl any, idx any, td any) any {
 // when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
 // such a clone is retried without the untagging passes.
 func xaBeA64LeafUTryTdOpt(d any, flbl any, idx any, td any, untagP any) any {
+	return xaBeA64LeafUTryTdOptU(d, flbl, idx, td, untagP, nil)
+}
+
+// The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+func xaBeA64LeafUTryTdOptU(d any, flbl any, idx any, td any, untagP any, pu any) any {
 	hit := func() any { if (idx == nil) { return nil }; return alGet(idx, flbl) }()
 	cSym := xaFfiExpCSym(d)
 	ps := xaFfiExpParams(d)
@@ -2912,7 +2936,11 @@ func xaBeA64LeafUTryTdOpt(d any, flbl any, idx any, td any, untagP any) any {
 	clsList := func() any { if alTruthy(ok) { return xaBeA64ClassifyArgs(ps, td, 0) }; return nil }()
 	hasStkP := alAnd(ok, func() any { return xaBeLeafClsHasStackP(clsList) })
 	u := func() any {
-		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(ps) <= 16))) {
+		if (!(alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(ps) <= 16)))) {
+			return nil
+		} else if pairp(pu) {
+			return pu
+		} else {
 			return xaBeLeafUnboxAirWitsModDataOpt(
 				alHead(hit),
 				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
@@ -2921,8 +2949,6 @@ func xaBeA64LeafUTryTdOpt(d any, flbl any, idx any, td any, untagP any) any {
 				xaBeLeafIdxModData(idx),
 				untagP,
 			)
-		} else {
-			return nil
 		}
 	}()
 	return alCons(func() any {
@@ -3007,7 +3033,7 @@ func xaBeA64LeafUTryTdOpt(d any, flbl any, idx any, td any, untagP any) any {
 				)
 			}
 		}
-	}(), alAnd(pairp(u), func() any { return nth(3, u) }))
+	}(), xaBeLeafURetry(u))
 }
 
 // Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.

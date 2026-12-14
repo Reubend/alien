@@ -1078,22 +1078,29 @@
 ;; Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 (def xa-be-a64-leaf-u-try-td (d flbl idx td)
   (let ((r (xa-be-a64-leaf-u-try-td-opt d flbl idx td t)))
-    (if (and (null (car r)) (cdr r)) (car (xa-be-a64-leaf-u-try-td-opt d flbl idx td nil)) (car r))))
+    (if (xa-be-leaf-loopraw-retry-p (cdr r))
+      (xa-be-leaf-pick-loopraw-td (car r) (xa-be-a64-leaf-u-try-fin d flbl idx td (xa-be-a64-leaf-u-try-td-opt-u d flbl idx td 'base (cdr (cdr r)))) td)
+      (xa-be-a64-leaf-u-try-fin d flbl idx td r))))
+;; Finish a driver attempt r: its clone, or the retry without untagging when an untagged clone declined.
+(def xa-be-a64-leaf-u-try-fin (d flbl idx td r)
+  (if (and (null (car r)) (cdr r)) (car (xa-be-a64-leaf-u-try-td-opt d flbl idx td nil)) (car r)))
 ;; One driver attempt with the untagging passes enabled only when untag-p: `(clone-or-nil . retry-p)`, retry-p true
 ;; when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
 ;; such a clone is retried without the untagging passes.
-(def xa-be-a64-leaf-u-try-td-opt (d flbl idx td untag-p)
+(def xa-be-a64-leaf-u-try-td-opt (d flbl idx td untag-p) (xa-be-a64-leaf-u-try-td-opt-u d flbl idx td untag-p nil))
+;; The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+(def xa-be-a64-leaf-u-try-td-opt-u (d flbl idx td untag-p pu)
   (let* ((hit (if (null idx) nil (get idx flbl)))
          (c-sym (xa-ffi-exp-c-sym d)) (ps (xa-ffi-exp-params d)) (rt (str (xa-ffi-exp-ret d)))
          (ok (and (pairp hit) (xa-be-a64-leaf-u-sig-p ps rt)
                   (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d))))))
          (cls-list (if ok (xa-be-a64-classify-args ps td 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
-         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 16)))
-              (xa-be-leaf-unbox-air-wits-mod-data-opt (car hit)
-                (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
-                ps rt (xa-be-leaf-idx-mod-data idx) untag-p)
-              nil)))
+         (u (cond ((not (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 16)))) nil)
+                  ((pairp pu) pu)
+                  (t (xa-be-leaf-unbox-air-wits-mod-data-opt (car hit)
+                       (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
+                       ps rt (xa-be-leaf-idx-mod-data idx) untag-p)))))
     (cons (if (null u)
       nil
       (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u))
@@ -1114,7 +1121,7 @@
                     flbl c-sym fixr (car rc) (cdr rc) rty nil mem-p t wits)
                   r1)))
         (if (null r) nil (xa-be-a64-leaf-u-assemble c-sym ps r tags (if has-stk-p cls-list nil)))))
-      (and (pairp u) (nth 3 u)))))
+      (xa-be-leaf-u-retry u))))
 
 ;; Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.
 (def xa-be-a64-leaf-u-assemble (c-sym ps r tags stk-cls)

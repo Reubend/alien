@@ -2540,7 +2540,7 @@
          (s2 (list ref sc nil 4096))
          (bad (list ref (cons (list 99 'R12 "forged") sc) nil 0))
          (good (list ref (cons (list 99 'R12 "forged") sc) nil 4096))
-         (u0 (xa-be-leaf-ub-untag (list (xa-be-leaf-rw-of-fn fn cps "i64") nil nil 777) 9)))
+         (u0 (xa-be-leaf-ub-untag (list (xa-be-leaf-rw-of-fn fn cps "i64") nil nil 777) 9 nil)))
     (list
       (list "w4g-untag-own-counter" (nth 3 u0) 777)
       (list "w4g-untag-applied-on-fn-pre" (pairp (nth 1 u0)) t)
@@ -2684,7 +2684,7 @@
          (uo (xa-be-leaf-unify-data-opt fn cps "i64" nil nil)) (sco (if uo (nth 2 uo) nil))
          (rep (if sco (xa-be-leaf-ub-replay (xa-be-leaf-rw-of-fn fn cps "i64") sco) 'fail))
          (rnd (if sco (nth 0 (car (reverse sco))) 0))
-         (step (if (eq rep 'fail) nil (xa-be-leaf-stc-w4g-first-r12 rep rnd (xa-be-leaf-ub-r12-cands rep (get rep "order") nil))))
+         (step (if (eq rep 'fail) nil (xa-be-leaf-stc-w4g-first-r12 rep rnd (xa-be-leaf-ub-r12-cands rep (get rep "order") nil nil))))
          (app (if step (xa-be-leaf-ub-step rep step) 'fail)))
     (list (and step (not (eq app 'fail)) t)
           (and step (not (xa-be-leaf-ub-verify-fn fn (nth 1 uo) cps "i64" (xa-append-fast sco (list step))))))))

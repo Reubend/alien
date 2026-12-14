@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 131 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 133 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2283,9 +2283,22 @@ def xa_be_x64_leaf_u_clone_checked_ex(ir_h, flbl, c_sym, fixr, win64_p, cs_p, me
 # it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
 # `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
 # Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
-# fallback in `xa-be-leaf-ub-finish-pick`.
+# fallback in `xa-be-leaf-ub-finish-pick`. A clone with a loop-raw R14 step is compared against the base variant's
+# (`xa-be-leaf-pick-loopraw`).
 def xa_be_x64_leaf_u_try(d, flbl, idx, td):
     r = xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, True)
+    if al_truthy(xa_be_leaf_loopraw_retry_p(tail(r))):
+        return xa_be_leaf_pick_loopraw_td(
+            head(r),
+            xa_be_x64_leaf_u_try_fin(d, flbl, idx, td, xa_be_x64_leaf_u_try_opt_u(d, flbl, idx, td, sym("base"), tail(tail(r)))),
+            td
+        )
+    else:
+        return xa_be_x64_leaf_u_try_fin(d, flbl, idx, td, r)
+
+# Finish a driver attempt r of `xa-be-x64-leaf-u-try-opt`: its clone, or the retry without untagging on a decline (a
+# Win64-default Tier-2 refusal only for an R9g-carrying script).
+def xa_be_x64_leaf_u_try_fin(d, flbl, idx, td, r):
     if al_eq(head(r), sym("t2-refused")):
         if al_eq(tail(r), sym("r9g")):
             return xa_be_x64_leaf_u_try_plain(head(xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, None)))
@@ -2308,6 +2321,10 @@ def xa_be_x64_leaf_u_try_plain(c):
 # `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
 # a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
 def xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, untag_p):
+    return xa_be_x64_leaf_u_try_opt_u(d, flbl, idx, td, untag_p, None)
+
+# The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+def xa_be_x64_leaf_u_try_opt_u(d, flbl, idx, td, untag_p, pu):
     params = xa_ffi_exp_params(d)
     ret_ty = str(xa_ffi_exp_ret(d))
     c_sym = xa_ffi_exp_c_sym(d)
@@ -2325,18 +2342,14 @@ def xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, untag_p):
     )
     cls_list = (xa_ffi_classify_args(params, td0, 0) if al_truthy(ok) else None)
     has_stk_p = (xa_be_leaf_cls_has_stack_p(cls_list) if al_truthy(ok) else None)
-    u = (
-        xa_be_leaf_unbox_air_wits_mod_data_opt(
-            head(hit),
-            (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
-            params,
-            ret_ty,
-            xa_be_leaf_idx_mod_data(idx),
-            untag_p
-        )
-        if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(params) <= 16)))
-        else None
-    )
+    u = (None if (not (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(params) <= 16)))) else (pu if pairp(pu) else xa_be_leaf_unbox_air_wits_mod_data_opt(
+        head(hit),
+        (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
+        params,
+        ret_ty,
+        xa_be_leaf_idx_mod_data(idx),
+        untag_p
+    )))
     return cons(
         (
             None
@@ -2393,7 +2406,7 @@ def xa_be_x64_leaf_u_try_opt(d, flbl, idx, td, untag_p):
                     )(nth(1, u))
             )(nth(0, u))
         ),
-        (nth(3, u) if pairp(u) else None)
+        xa_be_leaf_u_retry(u)
     )
 
 # Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries

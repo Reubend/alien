@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 267 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 295 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5454,10 +5454,12 @@ func xaBeLeafRwR12CmpA(ref any, os any) any {
 
 // R12's in-place rewrites (shift cancellation and compare descale) keep the cached interval analysis: each preserves
 // the value of every surviving SSA name (and the truth of every rewritten compare) and creates no name, so the
-// analysis of the earlier program stays a sound over-approximation of the new one. The distribution rewrite creates a
-// name and dirties the analysis, and `xa-be-leaf-rw-fresh` never hands out a name the cached analysis still knows (a
-// name deleted since the last analysis keeps its old interval there). Search and replay both reuse the analysis computed
-// at the last dirtying step, so they decide identically.
+// analysis of the earlier program stays a sound over-approximation of the new one. The base R12 distribution creates a
+// name and dirties the analysis; the R12g distribution keeps it (the rewritten name keeps its value, and its fresh names
+// read as top) until the explicit `R12w` refresh steps that open each R12g pass and close the R12g fixpoint.
+// `xa-be-leaf-rw-fresh` never hands out a name the cached analysis still knows (a name deleted since the last analysis
+// keeps its old interval there). Search and replay both reuse the analysis computed at the last dirtying step, so they
+// decide identically.
 func xaBeLeafRwKeepAn(ref any) any {
 	return ref
 }
@@ -5503,8 +5505,9 @@ func xaBeLeafRwR12Dopnd(ref any, o any, a any) any {
 	}
 }
 
-// True when every read of nm is an instruction `(l.sar nm (i a))` or `(l.shr nm (i a))`.
-func xaBeLeafRwSarAUsesP(ss any, nm any, a any) any {
+// True when every read of nm is an instruction `(l.sar nm (i a))` or `(l.shr nm (i a))`, or (g) an `i64` `l.add`,
+// `l.sub`, `l.and`, `l.or` or `l.xor` (a distribution candidate itself, so a scaled chain unwinds bottom-up).
+func xaBeLeafRwSarAUsesP(ss any, nm any, a any, g any) any {
 	if (ss == nil) {
 		return true
 	} else if alTruthy(func() any {
@@ -5512,13 +5515,28 @@ func xaBeLeafRwSarAUsesP(ss any, nm any, a any) any {
 		return alAnd(
 			alEq(nth(1, alHead(ss)), alSym("inst")),
 			func() any {
-				return alAnd(
-					(alEqual(xaBeLeafRwOp(i), "l.sar") || alEqual(xaBeLeafRwOp(i), "l.shr")),
+				return alOr(
+					alAnd(
+						(alEqual(xaBeLeafRwOp(i), "l.sar") || alEqual(xaBeLeafRwOp(i), "l.shr")),
+						func() any {
+							return alAnd(
+								xaBeLeafRwVarP(xaBeLeafRwArg(i, 0), nm),
+								func() any {
+									return xaBeLeafRwImmP(xaBeLeafRwArg(i, 1), a)
+								},
+							)
+						},
+					),
 					func() any {
 						return alAnd(
-							xaBeLeafRwVarP(xaBeLeafRwArg(i, 0), nm),
+							g,
 							func() any {
-								return xaBeLeafRwImmP(xaBeLeafRwArg(i, 1), a)
+								return alAnd(
+									xaBeX64LeafInP(xaBeLeafRwOp(i), []any{"l.add", "l.sub", "l.and", "l.or", "l.xor"}),
+									func() any {
+										return alEqual(xaBeLeafRwDty(i), "i64")
+									},
+								)
 							},
 						)
 					},
@@ -5526,45 +5544,170 @@ func xaBeLeafRwSarAUsesP(ss any, nm any, a any) any {
 			},
 		)
 	}()) {
-		return xaBeLeafRwSarAUsesP(alTail(ss), nm, a)
+		return xaBeLeafRwSarAUsesP(alTail(ss), nm, a, g)
 	} else {
 		return nil
 	}
 }
 
-// (R12, distribution) `(l.add|l.sub w0 w1)` over shift words `(l.shl x (i a))` (single-use) and immediate multiples
-// of 2^a, read only by right shifts by a, becomes `t = (op x0 x1)` then `(l.shl t (i a))`: `x0 * 2^a +/- x1 * 2^a` is
-// `(x0 +/- x1) * 2^a` modulo 2^64, so the value is unchanged and the right shifts can then cancel on t.
-func xaBeLeafRwR12Dist(ref any, bn any, ins any, nm any, op any) any {
-	a := xaBeLeafRwR12CmpA(ref, xaAirInstArgs(ins))
-	p := func() any { if alTruthy(a) { return xaBeLeafRwR12Dopnd(ref, xaBeLeafRwArg(ins, 0), a) }; return nil }()
-	q := func() any { if alTruthy(a) { return xaBeLeafRwR12Dopnd(ref, xaBeLeafRwArg(ins, 1), a) }; return nil }()
-	ss := xaBeLeafRwSites(ref, nm)
-	if ((p == nil) || (q == nil) || (!pairp(ss)) || (!(alTruthy(xaBeLeafRwSarAUsesP(ss, nm, a))))) {
-		return alSym("fail")
+// Folded right shift of y by a for the R12 mask arm: `(l.sar x (i k+a))` when y is `(l.sar x (i k))`, `(l.shr x (i k+a))`
+// when y is `(l.shr x (i k))` with `k >= 1` (both exact: shifts by k then a compose, a sar past 63 is a sar by 63),
+// as `(op x k')`, else nil. The shifts are matched by `xa-be-leaf-rw-shift-src` (two operands, `i64` only).
+func xaBeLeafRwR12Yfold(ref any, o any, a any) any {
+	y := xaBeLeafRwVname(o)
+	si := func() any { if alTruthy(y) { return xaBeLeafRwShiftSrc(ref, y, "l.sar", 63) }; return nil }()
+	hi := func() any { if (alTruthy(y) && (si == nil)) { return xaBeLeafRwShiftSrc(ref, y, "l.shr", 63) }; return nil }()
+	if alTruthy(si) {
+		return []any{"l.sar", alHead(si), xaBeLeafIvMin(63, alWrap((alTail(si) + a)))}
+	} else if (alTruthy(hi) && (alWrap((alTail(hi) + a)) <= 63)) {
+		return []any{"l.shr", alHead(hi), alWrap((alTail(hi) + a))}
 	} else {
-		fr := xaBeLeafRwFresh(ref, alCat(nm, "_r12t"))
-		tn := alHead(fr)
-		return xaBeLeafRwDirty(
-			xaBeLeafRwLog(
-				xaBeLeafRwReplInstMany(
-					alTail(fr),
-					bn,
-					ins,
-					[]any{
-						xaBeLeafRwMk(tn, "i64", op, []any{p, q}),
-						xaAirMkInst(
-							xaAirInstDsts(ins),
-							"l.shl",
-							[]any{[]any{alSym("var"), tn}, []any{alSym("imm-i"), a}},
-							nil,
-							xaAirInstSrc(ins),
-							nil,
-						),
-					},
-				),
-				[]any{alSym("r12"), bn, nm},
+		return nil
+	}
+}
+
+// Mask immediate m = s / 2^a of operand o for the R12 mask arm: its signed word s is a multiple of 2^a with
+// `0 <= s / 2^a < 2^(64-a)` (no bit at or above 64 - a, so the sign bits a right shift brings in are masked off), else nil.
+func xaBeLeafRwR12Mask(o any, a any) any {
+	sw := xaBeLeafRwImmS(o)
+	if (alTruthy(sw) &&
+		(sw >= 0) &&
+		(alMod(sw, xaBeLeafIvPow2(a)) == 0) &&
+		(alDiv(sw, xaBeLeafIvPow2(a)) < xaBeLeafIvPow2(alWrap((64 - a))))) {
+		return alDiv(sw, xaBeLeafIvPow2(a))
+	} else {
+		return nil
+	}
+}
+
+// (R12, distribution) `(op w0 w1)`, op one of `l.add`/`l.sub`/`l.and`/`l.or`/`l.xor`, over single-use shift words
+// `(l.shl x (i a))` and immediate multiples of 2^a, becomes `t = (op x0 x1)` then `(l.shl t (i a))`: every op commutes
+// with a left shift modulo 2^64. Mask arm: `(l.and y (i m * 2^a))` with y a right shift folded as above and
+// `0 <= m < 2^(64-a)` becomes `t = (l.and (y >> a) m)`, `(l.shl t (i a))` (a defaults to 3 when no shift word is
+// present). Applied only when every read of the result is a right shift by a or another distribution candidate.
+func xaBeLeafRwR12Dist(ref any, bn any, ins any, nm any, op any, g any) any {
+	as := xaAirInstArgs(ins)
+	a0 := xaBeLeafRwR12CmpA(ref, as)
+	a := func() any {
+		if alTruthy(a0) {
+			return a0
+		} else if (alEqual(op, "l.and") &&
+			(alTruthy(xaBeLeafRwR12Mask(nth(0, as), 3)) || alTruthy(xaBeLeafRwR12Mask(nth(1, as), 3)))) {
+			return 3
+		} else {
+			return nil
+		}
+	}()
+	p := func() any { if alTruthy(a) { return xaBeLeafRwR12Dopnd(ref, nth(0, as), a) }; return nil }()
+	q := func() any { if alTruthy(a) { return xaBeLeafRwR12Dopnd(ref, nth(1, as), a) }; return nil }()
+	fy := func() any {
+		if ((a == nil) || (!alTruthy(g)) || (!(alEqual(op, "l.and")))) {
+			return nil
+		} else if ((p == nil) &&
+			pairp(q) &&
+			alEq(alHead(q), alSym("imm-i")) &&
+			alTruthy(xaBeLeafRwR12Mask(nth(1, as), a))) {
+			return alCons(0, xaBeLeafRwR12Yfold(ref, nth(0, as), a))
+		} else if ((q == nil) &&
+			pairp(p) &&
+			alEq(alHead(p), alSym("imm-i")) &&
+			alTruthy(xaBeLeafRwR12Mask(nth(0, as), a))) {
+			return alCons(1, xaBeLeafRwR12Yfold(ref, nth(1, as), a))
+		} else {
+			return nil
+		}
+	}()
+	ss := xaBeLeafRwSites(ref, nm)
+	if ((a == nil) || (!pairp(ss)) || (!(alTruthy(xaBeLeafRwSarAUsesP(ss, nm, a, g))))) {
+		return alSym("fail")
+	} else if (alTruthy(p) && alTruthy(q) && (alEq(alHead(p), alSym("var")) || alEq(alHead(q), alSym("var")))) {
+		return xaBeLeafRwR12DistEmit(ref, bn, ins, nm, op, a, p, q, nil, g)
+	} else if (alTruthy(fy) && alTruthy(alTail(fy))) {
+		return xaBeLeafRwR12DistMask(
+			ref,
+			bn,
+			ins,
+			nm,
+			a,
+			alHead(fy),
+			alTail(fy),
+			func() any { if (alHead(fy) == 0) { return q }; return p }(),
+		)
+	} else {
+		return alSym("fail")
+	}
+}
+
+// Emit `[pre...] t = (op p q)`, `nm = (l.shl t (i a))` in place of ins. R12 dirties the analysis; R12g keeps it (nm keeps
+// its value, and the fresh names, never known to the cached analysis, read as top until the explicit R12w refresh
+// that starts the next R12g pass).
+func xaBeLeafRwR12DistEmit(ref any, bn any, ins any, nm any, op any, a any, p any, q any, pre any, g any) any {
+	fr := xaBeLeafRwFresh(ref, alCat(nm, "_r12t"))
+	tn := alHead(fr)
+	r1 := xaBeLeafRwLog(
+		xaBeLeafRwReplInstMany(
+			alTail(fr),
+			bn,
+			ins,
+			xaAppendFast(
+				pre,
+				[]any{
+					xaBeLeafRwMk(tn, "i64", op, []any{p, q}),
+					xaAirMkInst(
+						xaAirInstDsts(ins),
+						"l.shl",
+						[]any{[]any{alSym("var"), tn}, []any{alSym("imm-i"), a}},
+						nil,
+						xaAirInstSrc(ins),
+						nil,
+					),
+				},
 			),
+		),
+		[]any{alSym("r12"), bn, nm},
+	)
+	if alTruthy(g) {
+		return xaBeLeafRwKeepAn(r1)
+	} else {
+		return xaBeLeafRwDirty(r1)
+	}
+}
+
+// Mask arm: `y' = (op x k)` (the folded right shift), then `t = (l.and y' m)` in the original operand order.
+func xaBeLeafRwR12DistMask(ref any, bn any, ins any, nm any, a any, side any, fold any, m any) any {
+	fr := xaBeLeafRwFresh(ref, alCat(nm, "_r12y"))
+	yn := alHead(fr)
+	yi := xaBeLeafRwMk(
+		yn,
+		"i64",
+		nth(0, fold),
+		[]any{[]any{alSym("var"), nth(1, fold)}, []any{alSym("imm-i"), nth(2, fold)}},
+	)
+	if (side == 0) {
+		return xaBeLeafRwR12DistEmit(
+			alTail(fr),
+			bn,
+			ins,
+			nm,
+			"l.and",
+			a,
+			[]any{alSym("var"), yn},
+			m,
+			[]any{yi},
+			true,
+		)
+	} else {
+		return xaBeLeafRwR12DistEmit(
+			alTail(fr),
+			bn,
+			ins,
+			nm,
+			"l.and",
+			a,
+			m,
+			[]any{alSym("var"), yn},
+			[]any{yi},
+			true,
 		)
 	}
 }
@@ -5579,6 +5722,12 @@ func xaBeLeafRwR12Dist(ref any, bn any, ins any, nm any, op any) any {
 // `[-2^(63-a), 2^(63-a) - 1]` (unsigned compares: `[0, 2^(63-a) - 1]` and immediate words `>= 0`), because
 // `x -> x * 2^a` is then exact and strictly monotonic in both views.
 func xaBeLeafRwR12(ref any, nm any) any {
+	return xaBeLeafRwR12Opt(ref, nm, nil)
+}
+
+// R12 (g nil) or R12g (g t: the distribution also covers `l.and`/`l.or`/`l.xor`, the mask arm, and results read by
+// further distribution candidates).
+func xaBeLeafRwR12Opt(ref any, nm any, g any) any {
 	ra := xaBeLeafRwAn(ref)
 	ref1 := alHead(ra)
 	an := alTail(ra)
@@ -5629,9 +5778,10 @@ func xaBeLeafRwR12(ref any, nm any) any {
 			return xaBeLeafRwR12Set(ref1, bn, ins, nm, "l.sar", x, alWrap((a - b)))
 		}
 	} else if (alTruthy(two) &&
-		(alEqual(op, "l.add") || alEqual(op, "l.sub")) &&
-		alTruthy(xaBeLeafRwR12CmpA(ref1, xaAirInstArgs(ins)))) {
-		return xaBeLeafRwR12Dist(ref1, bn, ins, nm, op)
+		(alEqual(op, "l.add") ||
+			alEqual(op, "l.sub") ||
+			(alTruthy(g) && alTruthy(xaBeX64LeafInP(op, []any{"l.and", "l.or", "l.xor"}))))) {
+		return xaBeLeafRwR12Dist(ref1, bn, ins, nm, op, g)
 	} else if (alTruthy(two) &&
 		alTruthy(xaBeLeafIvCmpOpP(op)) &&
 		alTruthy(xaBeLeafRwR12CmpA(ref1, xaAirInstArgs(ins))) &&
@@ -6015,6 +6165,559 @@ func xaBeLeafRwR13(ref any, q any) any {
 		r2 := xaBeLeafRwIv8Adds(r1, nth(1, st))
 		r3 := xaBeLeafRwIv8Cons(r2, nth(3, st))
 		return xaBeLeafRwDirty(xaBeLeafRwLog(r3, []any{alSym("r13"), q}))
+	}
+}
+
+// Closure state `(seen members words)` of R14 from the worklist: member parameters are non-entry `val` block
+// parameters connected through block edges (a member's incoming member arguments and the parameters its edges reach);
+// every read of a member is a single-operand `(l.val.bits m)` word (collected as `(bn . ins)`) or an edge argument into
+// a member; every incoming argument is a variable of type `val`. Anything else fails ('fail).
+func xaBeLeafRwR14Close(ref any, work any, st any, fuel any) any {
+	if (work == nil) {
+		return st
+	} else if (fuel <= 0) {
+		return alSym("fail")
+	} else if alHas(nth(0, st), alHead(work)) {
+		return xaBeLeafRwR14Close(ref, alTail(work), st, fuel)
+	} else {
+		n := alHead(work)
+		d := xaBeLeafRwDef(ref, n)
+		bn := func() any { if (pairp(d) && alEq(alTail(d), alSym("param"))) { return alHead(d) }; return nil }()
+		j := func() any { if alTruthy(bn) { return xaBeLeafRwPidx(xaBeLeafRbParams(xaBeLeafRwBlk(ref, bn)), n, 0) }; return nil }()
+		if ((j == nil) ||
+			alEqual(bn, alHead(alGet(ref, "order"))) ||
+			(!(alEqual(xaBeLeafRwTy(ref, n), "val")))) {
+			return alSym("fail")
+		} else {
+			ins := xaBeLeafRwR14Ins(ref, xaBeLeafRwRefsTo(ref, bn), j, nil)
+			us := func() any { if alEq(ins, alSym("fail")) { return alSym("fail") }; return xaBeLeafRwR14Uses(ref, n, xaBeLeafRwSites(ref, n), nil, nth(2, st)) }()
+			if alEq(us, alSym("fail")) {
+				return alSym("fail")
+			} else {
+				return xaBeLeafRwR14Close(
+					ref,
+					xaAppendFast(ins, xaAppendFast(alHead(us), alTail(work))),
+					[]any{alPut(nth(0, st), n, alCons(bn, j)), alCons(n, nth(1, st)), alTail(us)},
+					alWrap((fuel - 1)),
+				)
+			}
+		}
+	}
+}
+
+// Incoming arguments at position j: the `val` parameters of non-entry blocks among them (to visit), or 'fail when an
+// argument is not a `val` variable.
+func xaBeLeafRwR14Ins(ref any, rs any, j any, acc any) any {
+	if (rs == nil) {
+		return acc
+	} else {
+		a := nth(j, nth(2, alHead(rs)))
+		y := xaBeLeafRwVname(a)
+		d := func() any { if alTruthy(y) { return xaBeLeafRwDef(ref, y) }; return nil }()
+		if ((y == nil) || (!(alEqual(xaBeLeafRwTy(ref, y), "val")))) {
+			return alSym("fail")
+		} else if (pairp(d) &&
+			alEq(alTail(d), alSym("param")) &&
+			(!(alEqual(alHead(d), alHead(alGet(ref, "order")))))) {
+			return xaBeLeafRwR14Ins(ref, alTail(rs), j, alCons(y, acc))
+		} else {
+			return xaBeLeafRwR14Ins(ref, alTail(rs), j, acc)
+		}
+	}
+}
+
+// Reads of member n over its sites ss: `(params-to-visit . words)` or 'fail.
+func xaBeLeafRwR14Uses(ref any, n any, ss any, work any, ws any) any {
+	if (ss == nil) {
+		return alCons(work, ws)
+	} else {
+		s := alHead(ss)
+		ins := nth(2, s)
+		if (alEq(nth(1, s), alSym("inst")) &&
+			alEqual(xaBeLeafRwOp(ins), "l.val.bits") &&
+			(xaListLen(xaAirInstArgs(ins)) == 1) &&
+			alTruthy(xaBeLeafRwVarP(xaBeLeafRwArg(ins, 0), n)) &&
+			alEqual(xaBeLeafRwDty(ins), "i64") &&
+			(!(alTruthy(xaBeLeafRwR14CmpReadP(xaBeLeafRwSites(ref, xaBeLeafRwD0(ins))))))) {
+			return xaBeLeafRwR14Uses(ref, n, alTail(ss), work, alCons(alCons(nth(0, s), ins), ws))
+		} else if (alEq(nth(1, s), alSym("term")) &&
+			(!(alEqual(alStr(xaAirTermOp(ins)), "switch"))) &&
+			(xaBeLeafRwCountOps(xaAirTermArgs(ins), n, 0) == xaBeLeafRwCountRefArgs(xaBeLeafIvTermRefs(ins), n, 0))) {
+			return xaBeLeafRwR14Uses(
+				ref,
+				n,
+				alTail(ss),
+				xaBeLeafRwIv8Targets(ref, xaBeLeafIvTermRefs(ins), n, work),
+				ws,
+			)
+		} else {
+			return alSym("fail")
+		}
+	}
+}
+
+// True when some read in ss is a compare: a carrier whose word is compared is a loop counter or bound, which the
+// interval analysis models as a counted-loop closed form over the tagged word, so R14 leaves it tagged.
+func xaBeLeafRwR14CmpReadP(ss any) any {
+	if (ss == nil) {
+		return nil
+	} else if (alEq(nth(1, alHead(ss)), alSym("inst")) &&
+		alTruthy(xaBeLeafIvCmpOpP(xaBeLeafRwOp(nth(2, alHead(ss)))))) {
+		return true
+	} else {
+		return xaBeLeafRwR14CmpReadP(alTail(ss))
+	}
+}
+
+// Replace argument j of the block reference into bn at slot (the `xa-be-leaf-iv-term-refs` numbering: 0 jump, 1/2 br,
+// 3.. switch targets over arms and default) of block pbn's terminator by operand o; 'fail unless exactly one reference
+// sits at that slot, targets bn and has an argument j.
+func xaBeLeafRwR14SetArg(ref any, pbn any, bn any, slot any, j any, o any) any {
+	tm := xaBeLeafRbTerm(xaBeLeafRwBlk(ref, pbn))
+	op := alStr(xaAirTermOp(tm))
+	ta := xaAirTermArgs(tm)
+	r := func() any {
+		if alEqual(op, "jump") {
+			return xaBeLeafRwR14Args(ta, 0, bn, slot, j, o, nil, 0)
+		} else if ((alEqual(op, "br") || alEqual(op, "switch")) && pairp(ta)) {
+			rr := xaBeLeafRwR14Args(
+				alTail(ta),
+				func() any { if alEqual(op, "br") { return 1 }; return 3 }(),
+				bn,
+				slot,
+				j,
+				o,
+				nil,
+				0,
+			)
+			return alCons(alCons(alHead(ta), alHead(rr)), alTail(rr))
+		} else {
+			return alCons(nil, 0)
+		}
+	}()
+	if (!(alTail(r) == 1)) {
+		return alSym("fail")
+	} else {
+		return xaBeLeafRwSetTerm(
+			ref,
+			pbn,
+			xaAirMkTerm(xaAirTermOp(tm), alHead(r), xaAirTermSrc(tm), xaAirTermAttrs(tm)),
+		)
+	}
+}
+
+// Walk terminator operands as from slot k like `xa-be-leaf-iv-brefs` (a bare `blk-ref` or a `sw-arm` around one takes a
+// slot): `(operands . hits)` with the reference at slot rewritten when it targets bn and has an argument j.
+func xaBeLeafRwR14Args(as any, k any, bn any, slot any, j any, o any, acc any, hit any) any {
+	if (as == nil) {
+		return alCons(reverse(acc), hit)
+	} else if (pairp(alHead(as)) && alEq(alHead(alHead(as)), alSym("blk-ref"))) {
+		ok := ((k == slot) && alEqual(nth(1, alHead(as)), bn) && (j < xaListLen(nth(2, alHead(as)))))
+		return xaBeLeafRwR14Args(
+			alTail(as),
+			alWrap((k + 1)),
+			bn,
+			slot,
+			j,
+			o,
+			alCons(func() any { if alTruthy(ok) { return []any{alSym("blk-ref"), bn, xaBeLeafRwR14Nth(nth(2, alHead(as)), j, o, nil)} }; return alHead(as) }(), acc),
+			func() any { if alTruthy(ok) { return alWrap((hit + 1)) }; return hit }(),
+		)
+	} else if (pairp(alHead(as)) &&
+		alEq(alHead(alHead(as)), alSym("sw-arm")) &&
+		pairp(alTail(alTail(alHead(as)))) &&
+		pairp(nth(2, alHead(as))) &&
+		alEq(alHead(nth(2, alHead(as))), alSym("blk-ref"))) {
+		br := nth(2, alHead(as))
+		ok := ((k == slot) && alEqual(nth(1, br), bn) && (j < xaListLen(nth(2, br))))
+		return xaBeLeafRwR14Args(
+			alTail(as),
+			alWrap((k + 1)),
+			bn,
+			slot,
+			j,
+			o,
+			alCons(func() any {
+				if alTruthy(ok) {
+					return []any{
+						alSym("sw-arm"),
+						nth(1, alHead(as)),
+						[]any{alSym("blk-ref"), bn, xaBeLeafRwR14Nth(nth(2, br), j, o, nil)},
+					}
+				} else {
+					return alHead(as)
+				}
+			}(), acc),
+			func() any { if alTruthy(ok) { return alWrap((hit + 1)) }; return hit }(),
+		)
+	} else {
+		return xaBeLeafRwR14Args(alTail(as), k, bn, slot, j, o, alCons(alHead(as), acc), hit)
+	}
+}
+
+func xaBeLeafRwR14Nth(xs any, j any, o any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else if (j == 0) {
+		return xaRevPrepend(acc, alCons(o, alTail(xs)))
+	} else {
+		return xaBeLeafRwR14Nth(alTail(xs), alWrap((j - 1)), o, alCons(alHead(xs), acc))
+	}
+}
+
+// Append instructions is to the end of block bn (before its terminator).
+func xaBeLeafRwAppendInsts(ref any, bn any, is any) any {
+	b := xaBeLeafRwBlk(ref, bn)
+	return xaBeLeafRwPutBlk(
+		ref,
+		xaBeLeafRbMk(
+			bn,
+			xaBeLeafRbParams(b),
+			xaAppendFast(xaBeLeafRbInsts(b), is),
+			xaBeLeafRbTerm(b),
+			xaBeLeafRbAttrs(b),
+		),
+	)
+}
+
+// Raw entering value of a non-member `val` argument y, computed at the end of predecessor pbn: the immediate n when y
+// is the fixnum constant `(h.const (i n))`, `(l.sar w (i 3))` when y is `(l.fix.word w)` (whose bits are w with the
+// low 3 bits cleared), else `(l.sar (l.val.bits y) (i 3))`. A `(attr tag0 t)` fix.word emits a plain move (its bits are
+// w itself), so it is unwrapped only when the analysis an (of the ref before R14) proves `Z(w)`; otherwise the third
+// form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
+func xaBeLeafRwR14Raw(ref any, an any, pbn any, y any) any {
+	fi := xaBeLeafRwDop(ref, y, "l.fix.word")
+	w0 := func() any {
+		if (alTruthy(fi) &&
+			(xaListLen(xaAirInstArgs(fi)) == 1) &&
+			alTruthy(xaBeLeafRwVname(xaBeLeafRwArg(fi, 0))) &&
+			alEqual(xaBeLeafRwTy(ref, xaBeLeafRwVname(xaBeLeafRwArg(fi, 0))), "i64")) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(fi, 0))
+		} else {
+			return nil
+		}
+	}()
+	w := func() any {
+		if (alTruthy(w0) &&
+			((!(alTruthy(xaBeX64AttrFlagP(xaAirInstAttrs(fi), "tag0")))) ||
+				alTruthy(xaBeLeafRwR14ZP(ref, an, y, w0)))) {
+			return w0
+		} else {
+			return nil
+		}
+	}()
+	fr := xaBeLeafRwFreshes(ref, []any{alCat(y, "_r14w"), alCat(y, "_r14r")}, nil)
+	wn := nth(0, alHead(fr))
+	tn := nth(1, alHead(fr))
+	if alTruthy(xaBeLeafRwR14Const(ref, y)) {
+		return alCons(ref, []any{alSym("imm-i"), xaBeLeafRwR14Const(ref, y)})
+	} else if alTruthy(w) {
+		return alCons(xaBeLeafRwAppendInsts(
+			alTail(fr),
+			pbn,
+			[]any{xaBeLeafRwMk(tn, "i64", "l.sar", []any{[]any{alSym("var"), w}, []any{alSym("imm-i"), 3}})},
+		), []any{alSym("var"), tn})
+	} else {
+		return alCons(xaBeLeafRwAppendInsts(
+			alTail(fr),
+			pbn,
+			[]any{
+				xaBeLeafRwMk(wn, "i64", "l.val.bits", []any{[]any{alSym("var"), y}}),
+				xaBeLeafRwMk(tn, "i64", "l.sar", []any{[]any{alSym("var"), wn}, []any{alSym("imm-i"), 3}}),
+			},
+		), []any{alSym("var"), tn})
+	}
+}
+
+// True when `Z(w)` (low 3 bits zero) holds: structurally for `(l.and x (i m))` with m a multiple of 8 or `(l.shl x (i k))`
+// with `3 <= k <= 63`, else when the analysis an proves it at the block defining y (false when an is nil or 'fail).
+func xaBeLeafRwR14ZP(ref any, an any, y any, w any) any {
+	d := xaBeLeafRwDef(ref, y)
+	return alOr(
+		xaBeLeafRwR14ZsP(ref, w),
+		func() any {
+			return alAnd(
+				an,
+				func() any {
+					return alAnd(
+						(!(alEq(an, alSym("fail")))),
+						func() any {
+							return alAnd(
+								pairp(d),
+								func() any {
+									return alAnd(
+										(!(alEq(xaBeLeafRwAv(an, alHead(d), []any{alSym("var"), w}), alSym("bot")))),
+										func() any {
+											return xaBeLeafIvZ(xaBeLeafRwAv(an, alHead(d), []any{alSym("var"), w}))
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// Structural `Z(w)`: w is an `i64` `(l.and x (i m))` (either operand order) with m's word a multiple of 8, or
+// `(l.shl x (i k))` with `3 <= k <= 63`.
+func xaBeLeafRwR14ZsP(ref any, w any) any {
+	ai := xaBeLeafRwDop(ref, w, "l.and")
+	si := xaBeLeafRwShiftSrc(ref, w, "l.shl", 63)
+	return alOr(
+		alAnd(si, func() any { return (alTail(si) >= 3) }),
+		func() any {
+			return alAnd(
+				ai,
+				func() any {
+					return alAnd(
+						(xaListLen(xaAirInstArgs(ai)) == 2),
+						func() any {
+							return alAnd(
+								alEqual(xaBeLeafRwDty(ai), "i64"),
+								func() any {
+									return alOr(
+										xaBeLeafRwR14M8P(xaBeLeafRwArg(ai, 0)),
+										func() any {
+											return xaBeLeafRwR14M8P(xaBeLeafRwArg(ai, 1))
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+func xaBeLeafRwR14M8P(o any) any {
+	v := xaBeLeafRwImmS(o)
+	return alAnd(v, func() any { return (alMod(v, 8) == 0) })
+}
+
+// True when some non-member argument entering a member is a `tag0` fix.word whose `Z` is not structural (the
+// analysis is then needed by `xa-be-leaf-rw-r14-raw`).
+func xaBeLeafRwR14NeedAnP(ref any, mem any, ms any) any {
+	if (ms == nil) {
+		return nil
+	} else if alTruthy(xaBeLeafRwR14NeedRs(
+		ref,
+		mem,
+		xaBeLeafRwRefsTo(ref, alHead(alGet(mem, alHead(ms)))),
+		alTail(alGet(mem, alHead(ms))),
+	)) {
+		return true
+	} else {
+		return xaBeLeafRwR14NeedAnP(ref, mem, alTail(ms))
+	}
+}
+
+func xaBeLeafRwR14NeedRs(ref any, mem any, rs any, j any) any {
+	if (rs == nil) {
+		return nil
+	} else {
+		y := xaBeLeafRwVname(nth(j, nth(2, alHead(rs))))
+		fi := func() any { if (alTruthy(y) && (!(alHas(mem, y)))) { return xaBeLeafRwDop(ref, y, "l.fix.word") }; return nil }()
+		w := func() any { if (alTruthy(fi) && pairp(xaAirInstArgs(fi))) { return xaBeLeafRwVname(xaBeLeafRwArg(fi, 0)) }; return nil }()
+		return alOr(
+			alAnd(
+				w,
+				func() any {
+					return alAnd(
+						xaBeX64AttrFlagP(xaAirInstAttrs(fi), "tag0"),
+						func() any {
+							return (!(alTruthy(xaBeLeafRwR14ZsP(ref, w))))
+						},
+					)
+				},
+			),
+			func() any {
+				return xaBeLeafRwR14NeedRs(ref, mem, alTail(rs), j)
+			},
+		)
+	}
+}
+
+// The fixnum n of y when y is `(h.const (i n))` with n in the signed 61-bit range (its word is `n << 3`), else nil.
+func xaBeLeafRwR14Const(ref any, y any) any {
+	i := xaBeLeafRwDop(ref, y, "h.const")
+	a := func() any { if alTruthy(i) { return xaBeLeafRwArg(i, 0) }; return nil }()
+	if (pairp(a) && alEq(alHead(a), alSym("imm-i")) && alTruthy(xaBeLeafIvFixP(nth(1, a)))) {
+		return nth(1, a)
+	} else {
+		return nil
+	}
+}
+
+// Rewrite every non-member argument of every reference into member parameter (bn . j) to its raw entering value,
+// deleting an argument definition (such as its `l.fix.word`) that is pure and left unread.
+func xaBeLeafRwR14Edges(ref any, an any, mem any, ms any) any {
+	if (ms == nil) {
+		return ref
+	} else {
+		bj := alGet(mem, alHead(ms))
+		r1 := xaBeLeafRwR14Refs(ref, an, mem, alHead(bj), xaBeLeafRwRefsTo(ref, alHead(bj)), alTail(bj))
+		if alEq(r1, alSym("fail")) {
+			return alSym("fail")
+		} else {
+			return xaBeLeafRwR14Edges(r1, an, mem, alTail(ms))
+		}
+	}
+}
+
+// Rewrite the references rs `(pbn slot args)` into member parameter (bn . j); 'fail when one cannot be matched.
+func xaBeLeafRwR14Refs(ref any, an any, mem any, bn any, rs any, j any) any {
+	if (rs == nil) {
+		return ref
+	} else {
+		r := alHead(rs)
+		y := xaBeLeafRwVname(nth(j, nth(2, r)))
+		if alHas(mem, y) {
+			return xaBeLeafRwR14Refs(ref, an, mem, bn, alTail(rs), j)
+		} else {
+			rr := xaBeLeafRwR14Raw(ref, an, nth(0, r), y)
+			r1 := xaBeLeafRwR14SetArg(alHead(rr), nth(0, r), bn, nth(1, r), j, alTail(rr))
+			yi := func() any { if alEq(r1, alSym("fail")) { return nil }; return xaBeLeafRwDinst(r1, y) }()
+			if alEq(r1, alSym("fail")) {
+				return alSym("fail")
+			} else {
+				return xaBeLeafRwR14Refs(
+					func() any { if (alTruthy(yi) && (xaBeLeafRwNuses(r1, y) == 0) && alTruthy(xaBeLeafRwPureP(yi))) { return xaBeLeafRwDelDef(r1, y, alSym("r14")) }; return r1 }(),
+					an,
+					mem,
+					bn,
+					alTail(rs),
+					j,
+				)
+			}
+		}
+	}
+}
+
+// (R14) Raw loop-carried fixnum carriers: a closed network of non-entry `val` block parameters (seeded at q) whose
+// only reads are `(l.val.bits m)` words and edges into the network becomes `i64` parameters holding `w >> 3` (w the
+// fixnum word). Every word becomes `(l.shl m (i 3))`; every entering non-member argument becomes `(l.sar w (i 3))` of
+// its fix.word operand or of its `l.val.bits`. Exact: a fixnum word has its low 3 bits zero (every `val` left in the
+// clone is re-checked `Z` by the final obligations), so `shl (sar w 3) 3` is the word itself.
+func xaBeLeafRwR14(ref any, q any) any {
+	st := xaBeLeafRwR14Close(ref, []any{q}, []any{map[any]any{}, nil, nil}, 64)
+	if (alEq(st, alSym("fail")) ||
+		(nth(1, st) == nil) ||
+		(!(alTruthy(xaBeLeafRwR14ClosedP(ref, nth(1, st), nth(1, st))))) ||
+		(!(alTruthy(xaBeLeafRwR14LoopP(ref, nth(0, st), nth(1, st))))) ||
+		(!(alTruthy(xaBeLeafRwR14MaskedP(ref, nth(0, st), nth(1, st)))))) {
+		return alSym("fail")
+	} else {
+		an := func() any { if alTruthy(xaBeLeafRwR14NeedAnP(ref, nth(0, st), nth(1, st))) { return alTail(xaBeLeafRwAn(ref)) }; return nil }()
+		r1 := xaBeLeafRwR14Edges(ref, an, nth(0, st), nth(1, st))
+		r2 := func() any { if alEq(r1, alSym("fail")) { return alSym("fail") }; return xaBeLeafRwPtrWords(r1, nth(2, st)) }()
+		r3 := func() any { if alEq(r2, alSym("fail")) { return alSym("fail") }; return xaBeLeafRwRetypeAll(r2, nth(1, st), "i64") }()
+		if (alEq(r3, alSym("fail")) || (!(alTruthy(xaBeLeafRwClosureEmptyP(r3, nth(1, st)))))) {
+			return alSym("fail")
+		} else {
+			return xaBeLeafRwDirty(xaBeLeafRwLog(r3, []any{alSym("r14"), q}))
+		}
+	}
+}
+
+// True when some member of ms is a parameter of a block on a CFG cycle (a loop-carried value; straight-line joins keep
+// their tagged carriers, where the raw form only adds rescaling).
+func xaBeLeafRwR14LoopP(ref any, mem any, ms any) any {
+	if (ms == nil) {
+		return nil
+	} else if alTruthy(xaBeLeafUbCyclicP(ref, alHead(alGet(mem, alHead(ms))))) {
+		return true
+	} else {
+		return xaBeLeafRwR14LoopP(ref, mem, alTail(ms))
+	}
+}
+
+// Profitability filter of R14: every non-member value entering a member from a predecessor on a CFG cycle is
+// `(l.fix.word (l.and x (i m)))` with `m >= 0` (a masked value) or `(l.fix.word (l.shl x (i 3)))` (a re-tagged raw value),
+// whose raw forms need no wrap normalization (an unmasked loop-carried sum keeps a `shl 3` / `sar 3` pair per iteration
+// in raw form, so it stays tagged).
+func xaBeLeafRwR14MaskedP(ref any, mem any, ms any) any {
+	if (ms == nil) {
+		return true
+	} else if alTruthy(xaBeLeafRwR14MaskedRs(
+		ref,
+		mem,
+		xaBeLeafRwRefsTo(ref, alHead(alGet(mem, alHead(ms)))),
+		alTail(alGet(mem, alHead(ms))),
+	)) {
+		return xaBeLeafRwR14MaskedP(ref, mem, alTail(ms))
+	} else {
+		return nil
+	}
+}
+
+func xaBeLeafRwR14MaskedRs(ref any, mem any, rs any, j any) any {
+	if (rs == nil) {
+		return true
+	} else {
+		y := xaBeLeafRwVname(nth(j, nth(2, alHead(rs))))
+		fi := func() any { if alTruthy(y) { return xaBeLeafRwDop(ref, y, "l.fix.word") }; return nil }()
+		wn := func() any { if alTruthy(fi) { return xaBeLeafRwVname(xaBeLeafRwArg(fi, 0)) }; return nil }()
+		ai := func() any { if alTruthy(wn) { return xaBeLeafRwDop(ref, wn, "l.and") }; return nil }()
+		ok := alOr(
+			alHas(mem, y),
+			func() any {
+				return alOr(
+					(!(alTruthy(xaBeLeafUbCyclicP(ref, nth(0, alHead(rs)))))),
+					func() any {
+						return alOr(
+							alAnd(
+								ai,
+								func() any {
+									return alOr(
+										xaBeLeafRwR12Mask(xaBeLeafRwArg(ai, 1), 0),
+										func() any {
+											return xaBeLeafRwR12Mask(xaBeLeafRwArg(ai, 0), 0)
+										},
+									)
+								},
+							),
+							func() any {
+								return alAnd(
+									wn,
+									func() any {
+										return alAnd(xaBeLeafRwShlSrc(ref, wn), func() any { return (alTail(xaBeLeafRwShlSrc(ref, wn)) == 3) })
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+		return alAnd(ok, func() any { return xaBeLeafRwR14MaskedRs(ref, mem, alTail(rs), j) })
+	}
+}
+
+// True when every edge read of each member of ms passes it only into members of pset.
+func xaBeLeafRwR14ClosedP(ref any, ms any, pset any) any {
+	if (ms == nil) {
+		return true
+	} else if alTruthy(xaBeLeafRwR14EdgesInP(ref, alHead(ms), xaBeLeafRwSites(ref, alHead(ms)), pset)) {
+		return xaBeLeafRwR14ClosedP(ref, alTail(ms), pset)
+	} else {
+		return nil
+	}
+}
+
+func xaBeLeafRwR14EdgesInP(ref any, n any, ss any, pset any) any {
+	if (ss == nil) {
+		return true
+	} else if alEq(nth(1, alHead(ss)), alSym("inst")) {
+		return xaBeLeafRwR14EdgesInP(ref, n, alTail(ss), pset)
+	} else if alTruthy(xaBeLeafRwEdgeSiteP(ref, alHead(ss), n, pset)) {
+		return xaBeLeafRwR14EdgesInP(ref, n, alTail(ss), pset)
+	} else {
+		return nil
 	}
 }
 

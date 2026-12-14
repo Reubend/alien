@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 88 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2154,6 +2154,17 @@ def xa_be_a64_leaf_u_sig_p(ps, rt):
 # Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
 def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
     r = xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, True)
+    if al_truthy(xa_be_leaf_loopraw_retry_p(tail(r))):
+        return xa_be_leaf_pick_loopraw_td(
+            head(r),
+            xa_be_a64_leaf_u_try_fin(d, flbl, idx, td, xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, sym("base"), tail(tail(r)))),
+            td
+        )
+    else:
+        return xa_be_a64_leaf_u_try_fin(d, flbl, idx, td, r)
+
+# Finish a driver attempt r: its clone, or the retry without untagging when an untagged clone declined.
+def xa_be_a64_leaf_u_try_fin(d, flbl, idx, td, r):
     if ((head(r) is None) and al_truthy(tail(r))):
         return head(xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, None))
     else:
@@ -2163,6 +2174,10 @@ def xa_be_a64_leaf_u_try_td(d, flbl, idx, td):
 # when the unified clone carries untagging steps (`xa-be-leaf-unbox-air-wits-mod-data-opt`), so any backend decline of
 # such a clone is retried without the untagging passes.
 def xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, untag_p):
+    return xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, untag_p, None)
+
+# The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+def xa_be_a64_leaf_u_try_td_opt_u(d, flbl, idx, td, untag_p, pu):
     hit = (None if (idx is None) else idx.get(flbl))
     c_sym = xa_ffi_exp_c_sym(d)
     ps = xa_ffi_exp_params(d)
@@ -2178,18 +2193,14 @@ def xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, untag_p):
     )
     cls_list = (xa_be_a64_classify_args(ps, td, 0) if al_truthy(ok) else None)
     has_stk_p = (xa_be_leaf_cls_has_stack_p(cls_list) if al_truthy(ok) else None)
-    u = (
-        xa_be_leaf_unbox_air_wits_mod_data_opt(
-            head(hit),
-            (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
-            ps,
-            rt,
-            xa_be_leaf_idx_mod_data(idx),
-            untag_p
-        )
-        if (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(ps) <= 16)))
-        else None
-    )
+    u = (None if (not (al_truthy(ok) and ((not al_truthy(has_stk_p)) or (xa_list_len(ps) <= 16)))) else (pu if pairp(pu) else xa_be_leaf_unbox_air_wits_mod_data_opt(
+        head(hit),
+        (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
+        ps,
+        rt,
+        xa_be_leaf_idx_mod_data(idx),
+        untag_p
+    )))
     return cons(
         (
             None
@@ -2255,7 +2266,7 @@ def xa_be_a64_leaf_u_try_td_opt(d, flbl, idx, td, untag_p):
                     )(nth(1, u))
             )(nth(0, u))
         ),
-        (nth(3, u) if pairp(u) else None)
+        xa_be_leaf_u_retry(u)
     )
 
 # Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.

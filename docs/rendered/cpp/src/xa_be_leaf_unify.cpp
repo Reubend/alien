@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 205 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -306,6 +306,13 @@ template <typename T> inline bool al_is_vec(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_vec(*x);
   else { (void)x; return false; }
 }
+template <typename T> inline bool al_is_str(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, const char*> || std::is_same_v<D, std::string_view>) { (void)x; return true; }
+  else if constexpr (requires { x.is_str(); }) return x.is_str();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_str(*x);
+  else { (void)x; return false; }
+}
 template <typename T> inline bool al_is_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) { (void)x; return true; }
@@ -371,6 +378,7 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
+template <typename C, typename I> inline auto al_vec_ref(const C& c, const I& i) { return al_at(c, i); }
 template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
   if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
     for (const auto& e : xs) { if (al_equal(x, e)) return true; }
@@ -496,20 +504,35 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_mc_loop(auto ref, auto ns, auto pc, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_count_bails(auto ref, auto ns, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_ic_loop(auto ref, auto ns, auto entry, auto pc, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_ub_finish_loopraw(auto s2, auto f, auto used_nc);
+[[nodiscard]] AlVal xa_be_leaf_ub_cost(auto ref);
+[[nodiscard]] AlVal xa_be_leaf_ub_cost_ns(auto ref, auto ns, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_ub_live_cost(auto ref);
+[[nodiscard]] AlVal xa_be_leaf_ub_live_cost_ns(auto ref, auto ns, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_ub_live_insts(auto ref, auto is, auto n);
+[[nodiscard]] AlVal xa_be_leaf_ub_real_insts(auto is, auto n);
+[[nodiscard]] AlVal xa_be_leaf_ub_cyclic_p(auto ref, auto bn);
+[[nodiscard]] AlVal xa_be_leaf_ub_reach_p(auto ref, auto target, auto work, auto seen);
+[[nodiscard]] AlVal xa_be_leaf_ub_succs(auto ref, auto bn);
+[[nodiscard]] AlVal xa_be_leaf_ub_succ_names(auto rs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_finish_pick(auto s2, auto s2u, auto f, auto used_nc);
 [[nodiscard]] AlVal xa_be_leaf_ub_r9g_bail_p(auto r);
 [[nodiscard]] AlVal xa_be_leaf_ub_finish_better(auto s2, auto r, auto f, auto used_nc);
 [[nodiscard]] AlVal xa_be_leaf_ub_finish_tail(auto s2, auto f);
 [[nodiscard]] AlVal xa_be_leaf_ub_finish_ok_p(auto s, auto used_nc);
-[[nodiscard]] AlVal xa_be_leaf_ub_untag(auto s, auto f);
+[[nodiscard]] AlVal xa_be_leaf_ub_untag(auto s, auto f, auto g);
 [[nodiscard]] AlVal xa_be_leaf_ub_try_each_w(auto s, auto rnd, auto rule, auto xs);
+[[nodiscard]] AlVal xa_be_leaf_ub_r14_cands(auto ref, auto ns, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_ub_r14_ps(auto ps, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_ptr_params(auto ref, auto ps, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_iv8_cands(auto ref, auto ns, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_iv8_ps(auto ref, auto ps, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_sar3_site_p(auto ss, auto n);
-[[nodiscard]] AlVal xa_be_leaf_ub_r12_fix(auto s, auto rnd, auto fuel);
-[[nodiscard]] AlVal xa_be_leaf_ub_r12_cands(auto ref, auto ns, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_ub_r12_is(auto ref, auto is, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_fix(auto s, auto rnd, auto fuel, auto g);
+[[nodiscard]] AlVal xa_be_leaf_ub_r12w_pending_p(auto sc);
+[[nodiscard]] AlVal xa_be_leaf_ub_r12w_close(auto s, auto rnd);
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_cands(auto ref, auto ns, auto acc, auto g);
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_is(auto ref, auto is, auto acc, auto g);
 [[nodiscard]] AlVal xa_be_leaf_ub_r12_reads_p(auto ref, auto os);
 [[nodiscard]] AlVal xa_be_leaf_ub_is_ok_p(auto ref, auto is);
 [[nodiscard]] AlVal xa_be_leaf_ub_blk_vals_fx_p(auto ref, auto an, auto bn);
@@ -526,6 +549,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_memo_fill(auto memo, auto trail, auto root);
 [[nodiscard]] AlVal xa_be_leaf_ub_exits_blks(auto bs, auto i, auto lm, auto mm, auto rm, auto r0s, auto r8m, auto memo);
 [[nodiscard]] AlVal xa_be_leaf_mod_bigs(auto ds, auto m);
+[[nodiscard]] AlVal xa_be_leaf_ub_verify_fn_ref_from(auto fn_pre, auto lfn_unpriv, auto cps, auto cret, auto script, auto mdata, auto pre);
 [[nodiscard]] AlVal xa_be_leaf_ub_wits_b(auto bs, auto i, auto nz, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_wits_is(auto is, auto k, auto nz, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_max_blks();
@@ -542,12 +566,26 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_is_mem_p(auto is);
 [[nodiscard]] AlVal xa_be_leaf_ub_has_good_ret_p(auto ref, auto an, auto ns, auto seen_nonneg);
 [[nodiscard]] AlVal xa_be_leaf_ub_search_data_opt(auto fn_pre, auto cps, auto cret, auto mdata, auto untag_p);
+[[nodiscard]] AlVal xa_be_leaf_ub_search_out(auto s1, auto used_nc);
 [[nodiscard]] AlVal xa_be_leaf_unify_data_opt(auto fn, auto cps, auto cret, auto mdata, auto untag_p);
+[[nodiscard]] AlVal xa_be_leaf_ub_shared_pre(auto fn, auto cps, auto cret, auto mdata, auto a, auto b);
+[[nodiscard]] AlVal xa_be_leaf_ub_common_len(auto a, auto b, auto k);
+[[nodiscard]] AlVal xa_be_leaf_ub_replay_n(auto ref, auto steps, auto n);
+[[nodiscard]] AlVal xa_be_leaf_ub_drop(auto steps, auto n);
+[[nodiscard]] AlVal xa_be_leaf_unify_check(auto fn, auto sr, auto cps, auto cret, auto mdata, auto pre);
 [[nodiscard]] AlVal xa_be_leaf_ub_attrs_delta_p(auto lfn, auto u);
 [[nodiscard]] AlVal xa_be_leaf_fn_bail_blks(auto bs, auto i);
 [[nodiscard]] AlVal xa_be_leaf_ub_tag_list_acc(auto fps, auto m, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_unify_mod_data_opt(auto fn, auto fn_map, auto cps, auto cret, auto mdata, auto untag_p);
 [[nodiscard]] AlVal xa_be_leaf_unbox_air_wits_mod_data_opt(auto fn, auto fn_map, auto params, auto ret_ty, auto mdata, auto untag_p);
+[[nodiscard]] AlVal xa_be_leaf_unbox_wits_of(auto fn, auto r);
+[[nodiscard]] AlVal xa_be_leaf_unbox_wits_1(auto fn, auto r);
+[[nodiscard]] AlVal xa_be_leaf_pick_loopraw(auto a, auto b);
+[[nodiscard]] AlVal xa_be_leaf_mc_cost(auto is);
+[[nodiscard]] AlVal xa_be_leaf_mc_loops(auto v, auto i, auto n, auto seen, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_mc_last(auto x);
+[[nodiscard]] AlVal xa_be_leaf_mc_cost_at(auto v, auto i, auto n, auto spans, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_mc_in_span_p(auto i, auto spans);
 [[nodiscard]] AlVal xa_be_leaf_ub_rule_in_p(auto sc, auto rule);
 [[nodiscard]] AlVal xa_be_leaf_ub_untag_script_p(auto sc);
 [[nodiscard]] AlVal xa_be_leaf_entry_params_acc(auto params, auto tags, auto acc);
@@ -632,9 +670,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_eq(rule, al_sym("r11p"))) {
     return xa_be_leaf_rw_r11_ptr(ref0, a);
   } else if (al_eq(rule, al_sym("r12"))) {
-    return xa_be_leaf_rw_r12(ref0, a);
+    return xa_be_leaf_rw_r12_opt(ref0, a, nullptr);
+  } else if (al_eq(rule, al_sym("r12g"))) {
+    return xa_be_leaf_rw_r12_opt(ref0, a, true);
+  } else if (al_eq(rule, al_sym("r12w"))) {
+    return xa_be_leaf_rw_dirty(ref0);
   } else if (al_eq(rule, al_sym("r13"))) {
     return xa_be_leaf_rw_r13(ref0, a);
+  } else if (al_eq(rule, al_sym("r14"))) {
+    return xa_be_leaf_rw_r14(ref0, a);
   } else {
     return al_sym("fail");
   }
@@ -1839,8 +1883,162 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto s2 = xa_be_leaf_ub_try(s1, al_list(f, al_sym("r6final")));
   if (al_truthy(al_get(al_nth(int64_t{0}, s2), "no-untag"))) {
     return xa_be_leaf_ub_finish_tail(s2, f);
+  } else if (al_truthy(al_get(al_nth(int64_t{0}, s2), "no-loopraw"))) {
+    return xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f, nullptr), f, used_nc);
   } else {
-    return xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f), f, used_nc);
+    return xa_be_leaf_ub_finish_loopraw(s2, f, used_nc);
+  }
+}
+
+/// Final-round completion with the two untagging variants: the base variant (R11p, R12, R13) completed through
+/// `xa-be-leaf-ub-finish-pick`, and the loop-raw variant (R11p, R14 raw loop carriers, R12g generalized distribution,
+/// R13), carried past R14 only when R14 applied and completed only when its live cost could still win. The loop-raw
+/// completion is kept only when it passes every completion check with no more bailout blocks and a loop-weighted
+/// instruction cost (`xa-be-leaf-ub-cost`) lower by at least one loop instruction (16); otherwise the base result
+/// stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
+/// a fifth element, the base-variant result the drivers compare it against at machine level.
+[[nodiscard]] AlVal xa_be_leaf_ub_finish_loopraw(auto s2, auto f, auto used_nc) {
+  const auto rb = xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f, nullptr), f, used_nc);
+  const auto sa = xa_be_leaf_ub_untag(s2, f, true);
+  if ((!(al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{1}, sa), al_sym("r14"))))) ||
+    (al_fx_add(xa_be_leaf_ub_live_cost(al_nth(int64_t{0}, sa)), int64_t{16}) > xa_be_leaf_ub_cost(al_nth(int64_t{0}, rb)))) {
+    return rb;
+  } else {
+    const auto ra = xa_be_leaf_ub_finish_tail(sa, f);
+    if (al_truthy(xa_be_leaf_ub_finish_ok_p(ra, used_nc)) &&
+      (xa_be_leaf_ub_count_bails(
+        al_nth(int64_t{0}, ra),
+        al_get(al_nth(int64_t{0}, ra), "order"),
+        int64_t{0}
+      ) <= xa_be_leaf_ub_count_bails(
+        al_nth(int64_t{0}, rb),
+        al_get(al_nth(int64_t{0}, rb), "order"),
+        int64_t{0}
+      )) &&
+      (al_fx_add(xa_be_leaf_ub_cost(al_nth(int64_t{0}, ra)), int64_t{16}) <= xa_be_leaf_ub_cost(al_nth(int64_t{0}, rb)))) {
+      return al_list(
+        al_nth(int64_t{0}, ra),
+        al_nth(int64_t{1}, ra),
+        al_nth(int64_t{2}, ra),
+        al_nth(int64_t{3}, ra),
+        rb
+      );
+    } else {
+      return rb;
+    }
+  }
+}
+
+/// Loop-weighted static instruction cost of ref: every code-emitting instruction counts 1, or 16 inside a block on a
+/// CFG cycle (the dynamic count a loop-carried rewrite saves dominates the entry and exit code it adds).
+[[nodiscard]] AlVal xa_be_leaf_ub_cost(auto ref) {
+  return xa_be_leaf_ub_cost_ns(ref, al_get(ref, "order"), int64_t{0});
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_cost_ns(auto ref, auto ns, auto acc) {
+  if (al_is_null(ns)) {
+    return acc;
+  } else {
+    const auto k = xa_be_leaf_ub_real_insts(
+      xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, al_head(ns))),
+      int64_t{0}
+    );
+    return xa_be_leaf_ub_cost_ns(
+      ref,
+      al_tail(ns),
+      al_fx_add(acc, al_if(al_truthy(xa_be_leaf_ub_cyclic_p(ref, al_head(ns))), [&]() { return al_fx_mul(int64_t{16}, k); }, [&]() { return k; }))
+    );
+  }
+}
+
+/// Loop-weighted cost of the instructions of ref whose results are read (or that have no result), an estimate of the
+/// cost after dead-code removal used to skip completing a loop-raw variant that cannot win.
+[[nodiscard]] AlVal xa_be_leaf_ub_live_cost(auto ref) {
+  return xa_be_leaf_ub_live_cost_ns(ref, al_get(ref, "order"), int64_t{0});
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_live_cost_ns(auto ref, auto ns, auto acc) {
+  if (al_is_null(ns)) {
+    return acc;
+  } else {
+    const auto k = xa_be_leaf_ub_live_insts(
+      ref,
+      xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, al_head(ns))),
+      int64_t{0}
+    );
+    return xa_be_leaf_ub_live_cost_ns(
+      ref,
+      al_tail(ns),
+      al_fx_add(acc, al_if(al_truthy(xa_be_leaf_ub_cyclic_p(ref, al_head(ns))), [&]() { return al_fx_mul(int64_t{16}, k); }, [&]() { return k; }))
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_live_insts(auto ref, auto is, auto n) {
+  if (al_is_null(is)) {
+    return n;
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+      xa_be_leaf_rw_op(al_head(is)),
+      sexp("l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const")
+    )) ||
+    (al_truthy(xa_be_leaf_rw_d0(al_head(is))) &&
+      al_truthy(xa_be_leaf_rw_pure_p(al_head(is))) &&
+      (xa_be_leaf_rw_nuses(ref, xa_be_leaf_rw_d0(al_head(is))) == int64_t{0}))) {
+    return xa_be_leaf_ub_live_insts(ref, al_tail(is), n);
+  } else {
+    return xa_be_leaf_ub_live_insts(ref, al_tail(is), al_fx_add(n, int64_t{1}));
+  }
+}
+
+/// Number of instructions of is that emit machine code (`l.val.bits`, `l.fix.word`, `l.i64.to.ptr` and `h.const` are
+/// representation views or folded immediates and cost nothing).
+[[nodiscard]] AlVal xa_be_leaf_ub_real_insts(auto is, auto n) {
+  if (al_is_null(is)) {
+    return n;
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+    xa_be_leaf_rw_op(al_head(is)),
+    sexp("l.val.bits", "l.fix.word", "l.i64.to.ptr", "h.const")
+  ))) {
+    return xa_be_leaf_ub_real_insts(al_tail(is), n);
+  } else {
+    return xa_be_leaf_ub_real_insts(al_tail(is), al_fx_add(n, int64_t{1}));
+  }
+}
+
+/// True when block bn reaches itself through CFG successors (a visited-set walk).
+[[nodiscard]] AlVal xa_be_leaf_ub_cyclic_p(auto ref, auto bn) {
+  return xa_be_leaf_ub_reach_p(ref, bn, xa_be_leaf_ub_succs(ref, bn), AlMap{});
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_reach_p(auto ref, auto target, auto work, auto seen) {
+  if (al_is_null(work)) {
+    return nullptr;
+  } else if (al_equal(al_head(work), target)) {
+    return true;
+  } else if (al_has(seen, al_head(work))) {
+    return xa_be_leaf_ub_reach_p(ref, target, al_tail(work), seen);
+  } else {
+    return xa_be_leaf_ub_reach_p(
+      ref,
+      target,
+      xa_append_fast(xa_be_leaf_ub_succs(ref, al_head(work)), al_tail(work)),
+      al_put(seen, al_head(work), true)
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_succs(auto ref, auto bn) {
+  return xa_be_leaf_ub_succ_names(
+    xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref, bn))),
+    nullptr
+  );
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_succ_names(auto rs, auto acc) {
+  if (al_is_null(rs)) {
+    return acc;
+  } else {
+    return xa_be_leaf_ub_succ_names(al_tail(rs), al_cons(al_nth(int64_t{1}, al_head(rs)), acc));
   }
 }
 
@@ -1969,8 +2167,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// descale. They draw on their own attempt counter (the global budget is restored afterwards), and
 /// `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 /// never turn a qualifying clone into a decline.
-[[nodiscard]] AlVal xa_be_leaf_ub_untag(auto s, auto f) {
-  const auto s1 = xa_be_leaf_ub_try_each(
+[[nodiscard]] AlVal xa_be_leaf_ub_untag(auto s, auto f, auto g) {
+  const auto s1p = xa_be_leaf_ub_try_each(
     s,
     f,
     al_sym("r11p"),
@@ -1980,7 +2178,26 @@ template <typename C> inline auto al_reverse(const C& xs) {
       nullptr
     )
   );
-  const auto s2 = xa_be_leaf_ub_r12_fix(s1, f, int64_t{4});
+  const auto c14 = [&]() -> AlVal {
+    if (al_truthy(g)) {
+      return xa_be_leaf_ub_r14_cands(
+        al_nth(int64_t{0}, s1p),
+        al_tail(al_get(al_nth(int64_t{0}, s1p), "order")),
+        nullptr
+      );
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto s1 = al_if(al_is_null(c14), [&]() { return s1p; }, [&]() { return xa_be_leaf_ub_try_each(s1p, f, al_sym("r14"), c14); });
+  const auto s2 = [&]() -> AlVal {
+    if (al_truthy(g) &&
+      (!(al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{1}, s1), al_sym("r14")))))) {
+      return s1;
+    } else {
+      return xa_be_leaf_ub_r12_fix(s1, f, (al_truthy(g) ? int64_t{8} : int64_t{4}), g);
+    }
+  }();
   const auto c13 = xa_be_leaf_ub_iv8_cands(
     al_nth(int64_t{0}, s2),
     al_tail(al_get(al_nth(int64_t{0}, s2), "order")),
@@ -2009,6 +2226,29 @@ template <typename C> inline auto al_reverse(const C& xs) {
       rule,
       al_tail(xs)
     );
+  }
+}
+
+/// `val` parameters of non-entry blocks (R14 seeds), block order.
+[[nodiscard]] AlVal xa_be_leaf_ub_r14_cands(auto ref, auto ns, auto acc) {
+  if (al_is_null(ns)) {
+    return al_reverse(acc);
+  } else {
+    return xa_be_leaf_ub_r14_cands(
+      ref,
+      al_tail(ns),
+      xa_be_leaf_ub_r14_ps(xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref, al_head(ns))), acc)
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_ub_r14_ps(auto ps, auto acc) {
+  if (al_is_null(ps)) {
+    return acc;
+  } else if (al_equal(al_str(xa_air_v_param_type(al_head(ps))), "val")) {
+    return xa_be_leaf_ub_r14_ps(al_tail(ps), al_cons(al_head(al_head(ps)), acc));
+  } else {
+    return xa_be_leaf_ub_r14_ps(al_tail(ps), acc);
   }
 }
 
@@ -2070,8 +2310,36 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref.
-[[nodiscard]] AlVal xa_be_leaf_ub_r12_fix(auto s, auto rnd, auto fuel) {
+/// True when some operand of os is an `l.sar` or `l.shr` result (an R12 mask-arm candidate).
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_shr_read_p(auto ref, auto os) {
+  if (al_is_null(os)) {
+    return nullptr;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto y = xa_be_leaf_rw_vname(al_head(os));
+    return al_and(
+      y,
+      [&]() -> AlVal {
+        return al_or(
+          xa_be_leaf_rw_dop(ref, y, "l.sar"),
+          [&]() -> AlVal {
+            return xa_be_leaf_rw_dop(ref, y, "l.shr");
+          }
+        );
+      }
+    );
+  }())) {
+    return true;
+  } else {
+    return xa_be_leaf_ub_r12_shr_read_p(ref, al_tail(os));
+  }
+}
+
+/// R12 passes to a fixpoint (at most fuel passes), each over the candidates of the current ref; an R12g pass starts with
+/// an explicit `R12w` analysis refresh (a script step, so the replay refreshes at the same point), because R12g's
+/// distributions keep the cached analysis within a pass, and a g fixpoint that ends with an R12g step after its last
+/// `R12w` (stopped by fuel or budget, or by a pass with no candidates) closes with one more `R12w`, budget or not, so the
+/// later rules never read an analysis older than the last R12g step.
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_fix(auto s, auto rnd, auto fuel, auto g) {
   const auto cs = [&]() -> AlVal {
     if (al_nth(int64_t{3}, s) <= int64_t{0}) {
       return nullptr;
@@ -2079,18 +2347,29 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_leaf_ub_r12_cands(
         al_nth(int64_t{0}, s),
         al_get(al_nth(int64_t{0}, s), "order"),
-        nullptr
+        nullptr,
+        g
       );
+    }
+  }();
+  const auto s0 = [&]() -> AlVal {
+    if (al_truthy(g) && al_truthy(cs)) {
+      return xa_be_leaf_ub_try(
+        al_list(al_nth(int64_t{0}, s), al_nth(int64_t{1}, s), nullptr, al_nth(int64_t{3}, s)),
+        al_list(rnd, al_sym("r12w"))
+      );
+    } else {
+      return al_list(al_nth(int64_t{0}, s), al_nth(int64_t{1}, s), nullptr, al_nth(int64_t{3}, s));
     }
   }();
   const auto s1 = [&]() -> AlVal {
     if (al_is_null(cs)) {
-      return al_list(al_nth(int64_t{0}, s), al_nth(int64_t{1}, s), nullptr, al_nth(int64_t{3}, s));
+      return s0;
     } else {
       return xa_be_leaf_ub_try_each_w(
-        al_list(al_nth(int64_t{0}, s), al_nth(int64_t{1}, s), nullptr, al_nth(int64_t{3}, s)),
+        al_list(al_nth(int64_t{0}, s0), al_nth(int64_t{1}, s0), nullptr, al_nth(int64_t{3}, s0)),
         rnd,
-        al_sym("r12"),
+        (al_truthy(g) ? al_sym("r12g") : al_sym("r12")),
         cs
       );
     }
@@ -2098,36 +2377,69 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if ((!(al_truthy(al_nth(int64_t{2}, s1)))) ||
     (fuel <= int64_t{1}) ||
     (al_nth(int64_t{3}, s1) <= int64_t{0})) {
+    const auto s2 = al_if((al_truthy(g) && al_truthy(xa_be_leaf_ub_r12w_pending_p(al_nth(int64_t{1}, s1)))), [&]() { return xa_be_leaf_ub_r12w_close(s1, rnd); }, [&]() { return s1; });
     return al_list(
-      al_nth(int64_t{0}, s1),
-      al_nth(int64_t{1}, s1),
+      al_nth(int64_t{0}, s2),
+      al_nth(int64_t{1}, s2),
       al_or(al_nth(int64_t{2}, s), [&]() -> AlVal { return al_nth(int64_t{2}, s1); }),
-      al_nth(int64_t{3}, s1)
+      al_nth(int64_t{3}, s2)
     );
   } else {
     return xa_be_leaf_ub_r12_fix(
       al_list(al_nth(int64_t{0}, s1), al_nth(int64_t{1}, s1), true, al_nth(int64_t{3}, s1)),
       rnd,
-      al_fx_sub(fuel, int64_t{1})
+      al_fx_sub(fuel, int64_t{1}),
+      g
     );
   }
 }
 
+/// True when script sc (newest step first) has an R12g step after its last R12w step: the cached analysis predates it.
+[[nodiscard]] AlVal xa_be_leaf_ub_r12w_pending_p(auto sc) {
+  if (al_is_null(sc)) {
+    return nullptr;
+  } else if (al_eq(al_nth(int64_t{1}, al_head(sc)), al_sym("r12w"))) {
+    return nullptr;
+  } else if (al_eq(al_nth(int64_t{1}, al_head(sc)), al_sym("r12g"))) {
+    return true;
+  } else {
+    return xa_be_leaf_ub_r12w_pending_p(al_tail(sc));
+  }
+}
+
+/// Close an R12g fixpoint with an `R12w` refresh step regardless of the remaining budget, through the shared step
+/// dispatcher (R12w only marks the analysis dirty and cannot fail; the replay applies it at the same point).
+[[nodiscard]] AlVal xa_be_leaf_ub_r12w_close(auto s, auto rnd) {
+  const auto step = al_list(rnd, al_sym("r12w"));
+  return al_list(
+    xa_be_leaf_ub_step(al_nth(int64_t{0}, s), step),
+    al_cons(step, al_nth(int64_t{1}, s)),
+    al_nth(int64_t{2}, s),
+    al_nth(int64_t{3}, s)
+  );
+}
+
 /// Destinations of `l.sar`/`l.shr`/`l.add`/`l.sub`/compare instructions reading a `(l.shl x (i a))` word and of `l.shl` instructions
 /// reading a `(l.sar x (i a))` word, `a <= 3` (R12 candidates), block order.
-[[nodiscard]] AlVal xa_be_leaf_ub_r12_cands(auto ref, auto ns, auto acc) {
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_cands(auto ref, auto ns, auto acc, auto g) {
   if (al_is_null(ns)) {
     return al_reverse(acc);
   } else {
     return xa_be_leaf_ub_r12_cands(
       ref,
       al_tail(ns),
-      xa_be_leaf_ub_r12_is(ref, xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, al_head(ns))), acc)
+      xa_be_leaf_ub_r12_is(
+        ref,
+        xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, al_head(ns))),
+        acc,
+        g
+      ),
+      g
     );
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_ub_r12_is(auto ref, auto is, auto acc) {
+[[nodiscard]] AlVal xa_be_leaf_ub_r12_is(auto ref, auto is, auto acc, auto g) {
   if (al_is_null(is)) {
     return acc;
   } else if (al_truthy([&]() -> AlVal {
@@ -2146,7 +2458,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
                     return al_or(
                       al_equal(op, "l.add"),
                       [&]() -> AlVal {
-                        return al_or(al_equal(op, "l.sub"), [&]() -> AlVal { return xa_be_leaf_iv_cmp_op_p(op); });
+                        return al_or(
+                          al_equal(op, "l.sub"),
+                          [&]() -> AlVal {
+                            return al_or(
+                              xa_be_leaf_iv_cmp_op_p(op),
+                              [&]() -> AlVal {
+                                return al_and(
+                                  g,
+                                  [&]() -> AlVal {
+                                    return xa_be_x64_leaf_in_p(op, sexp("l.and", "l.or", "l.xor"));
+                                  }
+                                );
+                              }
+                            );
+                          }
+                        );
                       }
                     );
                   }
@@ -2158,12 +2485,27 @@ template <typename C> inline auto al_reverse(const C& xs) {
             }
           ),
           [&]() -> AlVal {
-            return al_and(
-              al_equal(op, "l.shl"),
+            return al_or(
+              al_and(
+                g,
+                [&]() -> AlVal {
+                  return al_and(
+                    al_equal(op, "l.and"),
+                    [&]() -> AlVal {
+                      return xa_be_leaf_ub_r12_shr_read_p(ref, xa_air_inst_args(al_head(is)));
+                    }
+                  );
+                }
+              ),
               [&]() -> AlVal {
-                return xa_be_leaf_rw_sar_src(
-                  ref,
-                  xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(al_head(is), int64_t{0}))
+                return al_and(
+                  al_equal(op, "l.shl"),
+                  [&]() -> AlVal {
+                    return xa_be_leaf_rw_sar_src(
+                      ref,
+                      xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(al_head(is), int64_t{0}))
+                    );
+                  }
                 );
               }
             );
@@ -2172,9 +2514,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     );
   }())) {
-    return xa_be_leaf_ub_r12_is(ref, al_tail(is), al_cons(xa_be_leaf_rw_d0(al_head(is)), acc));
+    return xa_be_leaf_ub_r12_is(ref, al_tail(is), al_cons(xa_be_leaf_rw_d0(al_head(is)), acc), g);
   } else {
-    return xa_be_leaf_ub_r12_is(ref, al_tail(is), acc);
+    return xa_be_leaf_ub_r12_is(ref, al_tail(is), acc, g);
   }
 }
 
@@ -3185,15 +3527,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
 [[nodiscard]] AlVal xa_be_leaf_ub_verify_fn_ref_data(auto fn_pre, auto lfn_unpriv, auto cps, auto cret, auto script, auto mdata) {
+  return xa_be_leaf_ub_verify_fn_ref_from(fn_pre, lfn_unpriv, cps, cret, script, mdata, nullptr);
+}
+
+/// The same, with pre `(k . ref-k)` (or nil) the replay of script's first k steps from fn-pre, computed once and shared by
+/// two scripts with that common prefix (replay is a pure function of the steps, so replaying the rest from ref-k is
+/// the replay of the whole script).
+[[nodiscard]] AlVal xa_be_leaf_ub_verify_fn_ref_from(auto fn_pre, auto lfn_unpriv, auto cps, auto cret, auto script, auto mdata, auto pre) {
   const auto ref = [&]() -> AlVal {
-    if (al_truthy(xa_be_leaf_ub_pre_size_ok_p(fn_pre)) &&
-      al_truthy(xa_be_leaf_ub_size_ok_p(lfn_unpriv))) {
+    if (!(al_truthy(xa_be_leaf_ub_pre_size_ok_p(fn_pre)) &&
+      al_truthy(xa_be_leaf_ub_size_ok_p(lfn_unpriv)))) {
+      return al_sym("fail");
+    } else if (al_is_pair(pre)) {
+      if (al_eq(al_tail(pre), al_sym("fail"))) {
+        return al_sym("fail");
+      } else {
+        return xa_be_leaf_ub_replay(al_tail(pre), xa_be_leaf_ub_drop(script, al_head(pre)));
+      }
+    } else {
       return xa_be_leaf_ub_replay(
         xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)),
         script
       );
-    } else {
-      return al_sym("fail");
     }
   }();
   if ((!(al_eq(ref, al_sym("fail")))) &&
@@ -3675,13 +4030,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return xa_be_leaf_ub_search_data_opt(fn_pre, cps, cret, mdata, true);
 }
 
-/// The unboxer search with the untagging passes (R11p, R12, R13) enabled only when untag-p.
+/// The unboxer search with the untagging passes enabled only when untag-p: t tries both untagging variants, 'base
+/// only the base variant (R11p, R12, R13, no loop-raw R14 / R12g), nil none.
 [[nodiscard]] AlVal xa_be_leaf_ub_search_data_opt(auto fn_pre, auto cps, auto cret, auto mdata, auto untag_p) {
   const auto bs = xa_air_fn_blocks(fn_pre);
   const auto nb0 = xa_air_v_nblks(bs);
   const auto ni0 = xa_be_leaf_ub_ninsts(bs, int64_t{0}, nb0, int64_t{0});
   const auto budget = al_fx_add(int64_t{1024}, al_fx_mul(int64_t{12}, al_fx_add(nb0, ni0)));
-  const auto ref0 = al_put(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), "no-untag", (!al_truthy(untag_p)));
+  const auto ref0 = al_put(al_put(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), "no-untag", (!al_truthy(untag_p))), "no-loopraw", al_eq(untag_p, al_sym("base")));
   const auto s0 = xa_be_leaf_ub_phase0(al_list(ref0, nullptr, nullptr, budget));
   const auto cap = xa_be_leaf_iv_min(
     int64_t{64},
@@ -3723,6 +4079,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_leaf_ub_finish(sm, al_fx_add(r_nc, int64_t{2}), used_nc);
     }
   }();
+  const auto out = xa_be_leaf_ub_search_out(s1, used_nc);
+  if (al_truthy(out) &&
+    al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{1}, out), al_sym("r14"))) &&
+    (xa_list_len(s1) > int64_t{4})) {
+    return al_list(
+      al_nth(int64_t{0}, out),
+      al_nth(int64_t{1}, out),
+      al_nth(int64_t{2}, out),
+      xa_be_leaf_ub_search_out(al_nth(int64_t{4}, s1), used_nc)
+    );
+  } else {
+    return out;
+  }
+}
+
+/// Final checks of a finished search state: `(u script ref)` or nil.
+[[nodiscard]] AlVal xa_be_leaf_ub_search_out(auto s1, auto used_nc) {
   const auto ref = al_nth(int64_t{0}, s1);
   if ((al_nth(int64_t{3}, s1) > int64_t{0}) &&
     (xa_list_len(al_get(ref, "order")) <= xa_be_leaf_ub_max_blks()) &&
@@ -3746,9 +4119,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, true);
 }
 
-/// The unified pipeline with the untagging passes enabled only when untag-p. An untagged search whose clone the
-/// unprivileged verifier or the replay rejects is redone without them (and the drivers retry with them off when an
-/// untagged clone declines in the backend), so untagging never costs an export its leaf.
+/// The unified pipeline with the untagging passes enabled only when untag-p (t, 'base or nil, as in
+/// `xa-be-leaf-ub-search-data-opt`). A search whose clone the unprivileged verifier or the replay rejects is redone
+/// with the base variant when it carried a loop-raw R14 step, and otherwise without untagging (the drivers likewise
+/// retry when an untagged clone declines in the backend), so untagging never costs an export its leaf.
 [[nodiscard]] AlVal xa_be_leaf_unify_data_opt(auto fn, auto cps, auto cret, auto mdata, auto untag_p) {
   if ((!(al_truthy(xa_be_leaf_ub_sig_p(cps, cret)))) ||
     (!(xa_list_len(xa_air_fn_params(fn)) == xa_list_len(cps))) ||
@@ -3757,53 +4131,134 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return nullptr;
   } else {
     const auto sr = xa_be_leaf_ub_search_data_opt(fn, cps, cret, mdata, untag_p);
-    const auto vref = [&]() -> AlVal {
-      if (al_truthy(sr) && al_truthy(xa_be_leaf_ub_verify_air_p(al_nth(int64_t{0}, sr), true))) {
-        return xa_be_leaf_ub_verify_fn_ref_data(
+    const auto pre = [&]() -> AlVal {
+      if (al_truthy(sr) && al_is_pair(al_nth(int64_t{3}, sr))) {
+        return xa_be_leaf_ub_shared_pre(
           fn,
-          al_nth(int64_t{0}, sr),
           cps,
           cret,
+          mdata,
           al_nth(int64_t{1}, sr),
-          mdata
+          al_nth(int64_t{1}, al_nth(int64_t{3}, sr))
         );
       } else {
         return nullptr;
       }
     }();
-    if (al_is_null(vref)) {
-      if (al_truthy(sr) &&
-        al_truthy(untag_p) &&
-        al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(int64_t{1}, sr)))) {
-        return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, nullptr);
-      } else {
-        return nullptr;
-      }
-    } else {
-      const auto u = al_nth(int64_t{0}, sr);
-      const auto lfn = xa_air_mk_fn(
-        xa_air_fn_name(u),
-        xa_air_fn_params(u),
-        xa_air_fn_rets(u),
-        xa_air_fn_effects(u),
-        xa_air_fn_caps(u),
-        xa_air_fn_blocks(u),
-        xa_air_fn_valtbl(u),
-        xa_air_fn_valord(u),
-        xa_air_fn_blkidx(u),
-        xa_append_fast(xa_air_fn_attrs(u), al_list("no-tc", "noguard"))
-      );
-      if (al_truthy(xa_be_leaf_ub_attrs_delta_p(lfn, u))) {
-        return al_list(
-          lfn,
-          u,
-          al_nth(int64_t{1}, sr),
-          al_get(vref, "tags"),
-          xa_be_leaf_ub_wits(u, al_get(vref, "nz"))
+    const auto r = al_if(al_truthy(sr), [&]() { return xa_be_leaf_unify_check(fn, sr, cps, cret, mdata, pre); }, [&]() { return nullptr; });
+    if (al_is_pair(r)) {
+      if (al_truthy(al_nth(int64_t{3}, sr))) {
+        return xa_append_fast(
+          r,
+          al_list(xa_be_leaf_unify_check(fn, al_nth(int64_t{3}, sr), cps, cret, mdata, pre))
         );
       } else {
-        return nullptr;
+        return r;
       }
+    } else if (al_eq(r, al_sym("bad"))) {
+      return nullptr;
+    } else if (al_truthy(sr) &&
+      al_eq(untag_p, true) &&
+      al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{1}, sr), al_sym("r14")))) {
+      return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, al_sym("base"));
+    } else if (al_truthy(sr) &&
+      al_truthy(untag_p) &&
+      al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(int64_t{1}, sr)))) {
+      return xa_be_leaf_unify_data_opt(fn, cps, cret, mdata, nullptr);
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Shared prefix replay `(k . ref-k)` of scripts a and b: k their common prefix length and ref-k the replay of those
+/// steps from fn ('fail when the prefix fails), so the loop-raw and base results each replay only their own suffix.
+[[nodiscard]] AlVal xa_be_leaf_ub_shared_pre(auto fn, auto cps, auto cret, auto mdata, auto a, auto b) {
+  const auto k = xa_be_leaf_ub_common_len(a, b, int64_t{0});
+  return al_cons(k, xa_be_leaf_ub_replay_n(
+    xa_be_leaf_rw_of_fn_ex(fn, cps, cret, xa_be_leaf_md_bigs(mdata)),
+    a,
+    k
+  ));
+}
+
+/// Length of the common prefix of step lists a and b.
+[[nodiscard]] AlVal xa_be_leaf_ub_common_len(auto a, auto b, auto k) {
+  if (al_is_pair(a) && al_is_pair(b) && al_equal(al_head(a), al_head(b))) {
+    return xa_be_leaf_ub_common_len(al_tail(a), al_tail(b), al_fx_add(k, int64_t{1}));
+  } else {
+    return k;
+  }
+}
+
+/// Replay the first n steps of steps on ref: the resulting ref, or 'fail.
+[[nodiscard]] AlVal xa_be_leaf_ub_replay_n(auto ref, auto steps, auto n) {
+  if ((n <= int64_t{0}) || al_is_null(steps)) {
+    return ref;
+  } else {
+    const auto r = xa_be_leaf_ub_step(ref, al_head(steps));
+    if (al_eq(r, al_sym("fail"))) {
+      return al_sym("fail");
+    } else {
+      return xa_be_leaf_ub_replay_n(r, al_tail(steps), al_fx_sub(n, int64_t{1}));
+    }
+  }
+}
+
+/// steps without its first n elements.
+[[nodiscard]] AlVal xa_be_leaf_ub_drop(auto steps, auto n) {
+  if ((n <= int64_t{0}) || al_is_null(steps)) {
+    return steps;
+  } else {
+    return xa_be_leaf_ub_drop(al_tail(steps), al_fx_sub(n, int64_t{1}));
+  }
+}
+
+/// Verify and replay one search result sr `(u script ref ...)`: `(lfn u script tags wits)`, nil when the unprivileged
+/// verifier or the replay rejects it, or 'bad when only the final attribute check fails. pre is the shared prefix
+/// replay of `xa-be-leaf-ub-verify-fn-ref-from` (or nil).
+[[nodiscard]] AlVal xa_be_leaf_unify_check(auto fn, auto sr, auto cps, auto cret, auto mdata, auto pre) {
+  const auto vref = [&]() -> AlVal {
+    if (al_truthy(sr) && al_truthy(xa_be_leaf_ub_verify_air_p(al_nth(int64_t{0}, sr), true))) {
+      return xa_be_leaf_ub_verify_fn_ref_from(
+        fn,
+        al_nth(int64_t{0}, sr),
+        cps,
+        cret,
+        al_nth(int64_t{1}, sr),
+        mdata,
+        pre
+      );
+    } else {
+      return nullptr;
+    }
+  }();
+  if (al_is_null(vref)) {
+    return nullptr;
+  } else {
+    const auto u = al_nth(int64_t{0}, sr);
+    const auto lfn = xa_air_mk_fn(
+      xa_air_fn_name(u),
+      xa_air_fn_params(u),
+      xa_air_fn_rets(u),
+      xa_air_fn_effects(u),
+      xa_air_fn_caps(u),
+      xa_air_fn_blocks(u),
+      xa_air_fn_valtbl(u),
+      xa_air_fn_valord(u),
+      xa_air_fn_blkidx(u),
+      xa_append_fast(xa_air_fn_attrs(u), al_list("no-tc", "noguard"))
+    );
+    if (al_truthy(xa_be_leaf_ub_attrs_delta_p(lfn, u))) {
+      return al_list(
+        lfn,
+        u,
+        al_nth(int64_t{1}, sr),
+        al_get(vref, "tags"),
+        xa_be_leaf_ub_wits(u, al_get(vref, "nz"))
+      );
+    } else {
+      return al_sym("bad");
     }
   }
 }
@@ -3856,9 +4311,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil.
+/// Backend entry: the unified clone `(lfn . tags)` (tags in C parameter order) of export fn, or nil. These f64 entries
+/// compile one clone with no machine-level variant choice, so they use the base untagging variant.
 [[nodiscard]] AlVal xa_be_leaf_unbox_air_tags(auto fn, auto params, auto ret_ty) {
-  const auto r = xa_be_leaf_unify(fn, params, ret_ty);
+  const auto r = xa_be_leaf_unify_data_opt(fn, params, ret_ty, nullptr, al_sym("base"));
   if (al_is_null(r)) {
     return nullptr;
   } else {
@@ -3891,26 +4347,170 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// The same with the untagging passes enabled only when untag-p: `(lfn tags wits retry)`, retry non-nil when the
 /// replayed script applied an untagging step (R11p, R12, R13), so a backend decline of this clone is retried without
 /// them (a clone that qualifies is never compiled twice); retry is 'r9g when the script also has a guarded W2 injection
-/// (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one.
+/// (R9g), the one way untagging can add a bailout and so turn a Tier-1 clone into a Tier-2 one, and 'loopraw when it
+/// has a loop-raw R14 step, so the driver also compiles the base variant and keeps the better machine code.
 [[nodiscard]] AlVal xa_be_leaf_unbox_air_wits_mod_data_opt(auto fn, auto fn_map, auto params, auto ret_ty, auto mdata, auto untag_p) {
   const auto r = xa_be_leaf_unify_mod_data_opt(fn, fn_map, params, ret_ty, mdata, untag_p);
+  return xa_be_leaf_unbox_wits_of(fn, r);
+}
+
+/// Driver view `(lfn tags wits retry [base])` of a unified result r (nil passes through); base is the driver view of the
+/// base-variant result r carries as its sixth element, when present.
+[[nodiscard]] AlVal xa_be_leaf_unbox_wits_of(auto fn, auto r) {
   if (al_is_null(r)) {
     return nullptr;
   } else {
-    return al_list(
-      al_nth(int64_t{0}, r),
-      xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), al_nth(int64_t{3}, r)),
-      al_nth(int64_t{4}, r),
-      [&]() -> AlVal {
-        if (!(al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(int64_t{2}, r))))) {
-          return nullptr;
-        } else if (al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{2}, r), al_sym("r9g")))) {
-          return al_sym("r9g");
-        } else {
-          return true;
-        }
-      }()
+    return xa_append_fast(
+      xa_be_leaf_unbox_wits_1(fn, r),
+      al_if(al_is_pair(al_nth(int64_t{5}, r)), [&]() { return al_list(xa_be_leaf_unbox_wits_1(fn, al_nth(int64_t{5}, r))); }, [&]() { return nullptr; })
     );
+  }
+}
+
+/// Driver view `(lfn tags wits retry)` of one unified result r.
+[[nodiscard]] AlVal xa_be_leaf_unbox_wits_1(auto fn, auto r) {
+  return al_list(
+    al_nth(int64_t{0}, r),
+    xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), al_nth(int64_t{3}, r)),
+    al_nth(int64_t{4}, r),
+    [&]() -> AlVal {
+      if (!(al_truthy(xa_be_leaf_ub_untag_script_p(al_nth(int64_t{2}, r))))) {
+        return nullptr;
+      } else if (al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{2}, r), al_sym("r14")))) {
+        return al_sym("loopraw");
+      } else if (al_truthy(xa_be_leaf_ub_rule_in_p(al_nth(int64_t{2}, r), al_sym("r9g")))) {
+        return al_sym("r9g");
+      } else {
+        return true;
+      }
+    }()
+  );
+}
+
+/// Retry marker of a driver attempt on driver view u: `('loopraw . base-view)` for a loop-raw clone (base-view the
+/// precomputed base-variant view, or nil to recompute it), else u's retry (nil, t or 'r9g).
+[[nodiscard]] AlVal xa_be_leaf_u_retry(auto u) {
+  if (!al_is_pair(u)) {
+    return nullptr;
+  } else if (al_eq(al_nth(int64_t{3}, u), al_sym("loopraw"))) {
+    return al_cons(al_sym("loopraw"), al_nth(int64_t{4}, u));
+  } else {
+    return al_nth(int64_t{3}, u);
+  }
+}
+
+/// True when retry marker m names a loop-raw clone.
+[[nodiscard]] AlVal xa_be_leaf_loopraw_retry_p(auto m) {
+  return (al_is_pair(m) && al_eq(al_head(m), al_sym("loopraw")));
+}
+
+/// Machine-level choice between a loop-raw clone a and the base-variant clone b (each `#(leaf-clone fast desc tier
+/// ...)`, or a non-vector for a decline): a only when it is a clone of no higher tier whose fast body has a strictly
+/// lower loop-weighted machine cost (`xa-be-leaf-mc-cost`), so the loop-raw variant never makes an export worse.
+/// Target td with the test-only `"leaf-force-loopraw"` tag keeps any loop-raw clone a (live tests of rejected clones).
+[[nodiscard]] AlVal xa_be_leaf_pick_loopraw_td(auto a, auto b, auto td) {
+  if (al_is_vec(a) &&
+    al_is_pair(td) &&
+    al_truthy(xa_tgt_impl_has_p(al_nth(int64_t{7}, td), "leaf-force-loopraw"))) {
+    return a;
+  } else {
+    return xa_be_leaf_pick_loopraw(a, b);
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_pick_loopraw(auto a, auto b) {
+  if (!al_is_vec(a)) {
+    return b;
+  } else if (!al_is_vec(b)) {
+    return a;
+  } else if ((al_at_c<3>(a) <= al_at_c<3>(b)) &&
+    (xa_be_leaf_mc_cost(al_at_c<1>(a)) < xa_be_leaf_mc_cost(al_at_c<1>(b)))) {
+    return a;
+  } else {
+    return b;
+  }
+}
+
+/// Loop-weighted machine cost of a fast body (x86-64 or AArch64 instruction list): every instruction counts 1 and 16
+/// inside a loop, a span from a label to a later branch back to it (labels are `(0 name)` or `(lbl name)` items).
+[[nodiscard]] AlVal xa_be_leaf_mc_cost(auto is) {
+  const auto v = xa_air_list_to_vec(is);
+  return xa_be_leaf_mc_cost_at(
+    v,
+    int64_t{0},
+    al_len(v),
+    xa_be_leaf_mc_loops(v, int64_t{0}, al_len(v), AlMap{}, nullptr),
+    int64_t{0}
+  );
+}
+
+/// True when instruction x is a label item.
+[[nodiscard]] AlVal xa_be_leaf_mc_lbl_p(auto x) {
+  return (al_is_pair(x) &&
+    (al_equal(al_head(x), int64_t{0}) || al_eq(al_head(x), al_sym("lbl"))) &&
+    al_is_pair(al_tail(x)) &&
+    al_is_str(al_nth(int64_t{1}, x)));
+}
+
+/// Loop spans `(start . end)` of v: a non-label item at i whose last operand names a label already seen at j < i.
+[[nodiscard]] AlVal xa_be_leaf_mc_loops(auto v, auto i, auto n, auto seen, auto acc) {
+  if (i >= n) {
+    return acc;
+  } else {
+    const auto x = al_vec_ref(v, i);
+    const auto lp = xa_be_leaf_mc_lbl_p(x);
+    const auto tl = al_if((al_is_pair(x) && (!al_truthy(lp))), [&]() { return xa_be_leaf_mc_last(x); }, [&]() { return nullptr; });
+    const auto j = al_if(al_is_str(tl), [&]() { return al_get(seen, tl); }, [&]() { return nullptr; });
+    return xa_be_leaf_mc_loops(
+      v,
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_if(al_truthy(lp), [&]() { return al_put(seen, al_nth(int64_t{1}, x), i); }, [&]() { return seen; }),
+      al_if(al_is_null(j), [&]() { return acc; }, [&]() { return al_cons(al_cons(j, i), acc); })
+    );
+  }
+}
+
+/// Last element of list x.
+[[nodiscard]] AlVal xa_be_leaf_mc_last(auto x) {
+  if (al_is_null(al_tail(x))) {
+    return al_head(x);
+  } else {
+    return xa_be_leaf_mc_last(al_tail(x));
+  }
+}
+
+/// Sum of item costs of v from i: labels 0, items inside a loop span 16, others 1.
+[[nodiscard]] AlVal xa_be_leaf_mc_cost_at(auto v, auto i, auto n, auto spans, auto acc) {
+  if (i >= n) {
+    return acc;
+  } else {
+    return xa_be_leaf_mc_cost_at(
+      v,
+      al_fx_add(i, int64_t{1}),
+      n,
+      spans,
+      al_fx_add(acc, [&]() -> AlVal {
+        if (al_truthy(xa_be_leaf_mc_lbl_p(al_vec_ref(v, i)))) {
+          return int64_t{0};
+        } else if (al_truthy(xa_be_leaf_mc_in_span_p(i, spans))) {
+          return int64_t{16};
+        } else {
+          return int64_t{1};
+        }
+      }())
+    );
+  }
+}
+
+/// True when position i lies in one of spans.
+[[nodiscard]] AlVal xa_be_leaf_mc_in_span_p(auto i, auto spans) {
+  if (al_is_null(spans)) {
+    return nullptr;
+  } else if ((i >= al_head(al_head(spans))) && (i <= al_tail(al_head(spans)))) {
+    return true;
+  } else {
+    return xa_be_leaf_mc_in_span_p(i, al_tail(spans));
   }
 }
 
@@ -3929,7 +4529,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_untag_script_p(auto sc) {
   if (al_is_null(sc)) {
     return nullptr;
-  } else if (al_truthy(al_member(al_nth(int64_t{1}, al_head(sc)), sexp(al_sym("r11p"), al_sym("r12"), al_sym("r13"))))) {
+  } else if (al_truthy(al_member(al_nth(int64_t{1}, al_head(sc)), sexp(al_sym("r11p"), al_sym("r12"), al_sym("r12g"), al_sym("r13"), al_sym("r14"))))) {
     return true;
   } else {
     return xa_be_leaf_ub_untag_script_p(al_tail(sc));

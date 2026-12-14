@@ -1160,20 +1160,29 @@
 ;; it a Win64 Tier-2 outcome declines. Its `N <= 1024 B` cap (swept live up to 1016 B) is enforced by
 ;; `xa-be-leaf-desc-ok-p`. A backend decline of a clone with untagging steps is retried without them; a Win64-default
 ;; Tier-2 refusal is retried only for an R9g-carrying untag script, as a backstop to the AIR-level strictly-better-tier
-;; fallback in `xa-be-leaf-ub-finish-pick`.
+;; fallback in `xa-be-leaf-ub-finish-pick`. A clone with a loop-raw R14 step is compared against the base variant's
+;; (`xa-be-leaf-pick-loopraw`).
 (def xa-be-x64-leaf-u-try (d flbl idx td)
   (let ((r (xa-be-x64-leaf-u-try-opt d flbl idx td t)))
-    (cond
-      ((eq (car r) 't2-refused) (if (eq (cdr r) 'r9g) (xa-be-x64-leaf-u-try-plain (car (xa-be-x64-leaf-u-try-opt d flbl idx td nil))) nil))
-      ((and (null (car r)) (cdr r)) (xa-be-x64-leaf-u-try-plain (car (xa-be-x64-leaf-u-try-opt d flbl idx td nil))))
-      (t (car r)))))
+    (if (xa-be-leaf-loopraw-retry-p (cdr r))
+      (xa-be-leaf-pick-loopraw-td (car r) (xa-be-x64-leaf-u-try-fin d flbl idx td (xa-be-x64-leaf-u-try-opt-u d flbl idx td 'base (cdr (cdr r)))) td)
+      (xa-be-x64-leaf-u-try-fin d flbl idx td r))))
+;; Finish a driver attempt r of `xa-be-x64-leaf-u-try-opt`: its clone, or the retry without untagging on a decline (a
+;; Win64-default Tier-2 refusal only for an R9g-carrying script).
+(def xa-be-x64-leaf-u-try-fin (d flbl idx td r)
+  (cond
+    ((eq (car r) 't2-refused) (if (eq (cdr r) 'r9g) (xa-be-x64-leaf-u-try-plain (car (xa-be-x64-leaf-u-try-opt d flbl idx td nil))) nil))
+    ((and (null (car r)) (cdr r)) (xa-be-x64-leaf-u-try-plain (car (xa-be-x64-leaf-u-try-opt d flbl idx td nil))))
+    (t (car r))))
 ;; A no-untag attempt's clone, with the Win64 Tier-2 refusal marker mapped to nil.
 (def xa-be-x64-leaf-u-try-plain (c) (if (eq c 't2-refused) nil c))
 ;; One driver attempt with the untagging passes enabled only when untag-p: `(clone . retry)`, clone nil on a backend
 ;; decline or 't2-refused when only the Win64 Tier-2 opt-in refused it, retry from
 ;; `xa-be-leaf-unbox-air-wits-mod-data-opt`. Declines of an untagged clone are retried without the untagging passes;
 ;; a Win64 Tier-2 refusal only when untagging also added an R9g bailout (otherwise the clone without it is Tier 2 too).
-(def xa-be-x64-leaf-u-try-opt (d flbl idx td untag-p)
+(def xa-be-x64-leaf-u-try-opt (d flbl idx td untag-p) (xa-be-x64-leaf-u-try-opt-u d flbl idx td untag-p nil))
+;; The same attempt on the precomputed driver view pu of the unified pipeline when it is a list.
+(def xa-be-x64-leaf-u-try-opt-u (d flbl idx td untag-p pu)
   (let* ((params (xa-ffi-exp-params d)) (ret-ty (str (xa-ffi-exp-ret d))) (c-sym (xa-ffi-exp-c-sym d))
          (td0 (if (null td) (xa-tgt-lookup "x86-64-linux") td))
          (win64-p (xa-tgt-win64-abi-p td0))
@@ -1182,11 +1191,11 @@
                   (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d))))))
          (cls-list (if ok (xa-ffi-classify-args params td0 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
-         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len params) 16)))
-              (xa-be-leaf-unbox-air-wits-mod-data-opt (car hit)
-                (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
-                params ret-ty (xa-be-leaf-idx-mod-data idx) untag-p)
-              nil)))
+         (u (cond ((not (and ok (or (not has-stk-p) (fx<= (xa-list-len params) 16)))) nil)
+                  ((pairp pu) pu)
+                  (t (xa-be-leaf-unbox-air-wits-mod-data-opt (car hit)
+                       (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
+                       params ret-ty (xa-be-leaf-idx-mod-data idx) untag-p)))))
     (cons (if (null u)
       nil
       (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u))
@@ -1211,7 +1220,7 @@
           ((null r2) nil)
           ((and win64-p (fx= (vec-ref r2 1) 2) (not (xa-be-leaf-win64-t2-p td0))) 't2-refused)
           (t (xa-be-x64-leaf-u-assemble c-sym params r2 td0 tags (if has-stk-p cls-list nil))))))
-      (and (pairp u) (nth 3 u)))))
+      (xa-be-leaf-u-retry u))))
 
 ;; Win64 Tier-2 bailout leaves are opt-in (Section 7.7): true when the target descriptor's implementation chain carries
 ;; `"win64-leaf-tier2"`, which the object CLI adds for `--win64-leaf-tier2` (`xa-tgt-with-win64-leaf-tier2`).

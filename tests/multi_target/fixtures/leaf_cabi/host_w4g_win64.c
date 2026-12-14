@@ -269,6 +269,7 @@ static int64_t ref_chase(const uint8_t *p, int64_t n) {
   for (int64_t i = 0; i < n; i++) { uint32_t w; memcpy(&w, p + 4 * i, 4); acc = (acc + ((w & 65535u) ^ ((w >> 16) & 4095u))) & 4294967295LL; }
   return acc;
 }
+static int64_t ref_mix(const uint8_t *p, int64_t n) { uint64_t acc = 0; for (int64_t i = 0; i < n; i++) acc = ((acc << 3) + p[i]) & ((1ULL << 60) - 1); return (int64_t)acc; }
 static int64_t ref_stride(const uint8_t *p, int64_t n) { int64_t acc = 0; for (int64_t i = 0; i < n; i += 3) acc += p[2 * i]; return acc; }
 
 int main(int argc, char **argv) {
@@ -284,6 +285,7 @@ int main(int argc, char **argv) {
   fnpp_t pdiff = (fnpp_t)coff_find(&img, "w4g_ptr_diff"); CHECK(pdiff);
   fn10p_t pick = (fn10p_t)coff_find(&img, "w4g_pick"); CHECK(pick);
   fnpw_t wr = (fnpw_t)coff_find(&img, "w4g_wr"); CHECK(wr);
+  fnpi_t mix = (fnpi_t)coff_find(&img, "w4g_mix"); CHECK(mix);
   for (int i = 0; i < 8192; i++) buf[i] = (uint8_t)(i * 37 + (i >> 3) + 11);
 
   t_last_err = 0x55aa1234u;
@@ -300,6 +302,8 @@ int main(int argc, char **argv) {
   for (int32_t n = 0; n <= 1000; n += 13) CHECK(stride(buf + 1, n) == ref_stride(buf + 1, n));
   CHECK(pid(buf) == (int64_t)(uintptr_t)buf && pid((void *)0x00ffffffffffffffULL) == 0x00ffffffffffffffLL);
   CHECK(pdiff(buf, buf + 100) == 100 && pdiff(buf + 7, buf) == -7);
+  for (int32_t n = 0; n <= 4096; n += 97) CHECK(mix(buf, n) == ref_mix(buf, n));
+  CHECK(mix(buf, 4097) == -1 && mix(NULL, 3) == -1);
   CHECK(pick(NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, buf) == (int64_t)(uintptr_t)buf);
   CHECK(pick(buf, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, buf + 5) == buf[5]);
   int32_t w32[4] = {0, 0, 0, 0};
