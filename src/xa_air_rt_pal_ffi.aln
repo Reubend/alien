@@ -494,14 +494,23 @@
     m
     (xa-air-rt-pairs-map (cdr pairs) (put m (car (car pairs)) (cons t (cdr (car pairs)))))))
 
+;; Reverse proper list `xs` onto improper or proper tail `tail` in one tail-recursive pass.
+(def- xa-air-rt-rev-tail (xs tail)
+  (if (null xs)
+    tail
+    (xa-air-rt-rev-tail (cdr xs) (cons (car xs) tail))))
+
 ;; Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
+;; Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
 (def- xa-air-rt-sub-walk (stk m)
   (let* ((fr (car stk))
          (pending (car fr))
          (done (cdr fr)))
     (cond
-      ((null pending)
-       (let ((built (reverse done)))
+      ((not (pairp pending))
+       (let* ((thit (if (and (not (null pending)) (symbolp pending)) (get m pending) nil))
+              (tail (if (null thit) pending (cdr thit)))
+              (built (xa-air-rt-rev-tail done tail)))
          (if (null (cdr stk))
            built
            (let ((up (car (cdr stk))))
@@ -529,14 +538,21 @@
     (xa-air-rt-zip-map (cdr keys) (cdr vals) (put m (car keys) (cons t (car vals))))))
 
 ;; Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
-;; Rows may optionally start with a `routine` tag (ignored) so `sync-doc-links` indexes `(routine "<name>"`.
+;; A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
+;; indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
 (def xa-air-rt-sub-rows (tmpl keys rows acc)
   (if (null rows)
     (reverse acc)
     (let* ((r0 (car rows))
-           (vals (if (and (pairp r0) (eq (car r0) 'routine)) (cdr r0) r0)))
-      (xa-air-rt-sub-rows tmpl keys (cdr rows)
-        (cons (car (xa-air-rt-sub-walk (list (cons (list tmpl) nil)) (xa-air-rt-zip-map keys vals (map)))) acc)))))
+           (klen (len keys))
+           (vals (if (and (pairp r0) (eq (car r0) 'routine) (pairp (cdr r0))
+                          (stringp (car (cdr r0))) (= (len (cdr r0)) klen))
+                   (cdr r0)
+                   r0)))
+      (if (not (= (len vals) klen))
+        (error "xa-air-rt-sub-rows: row arity mismatch")
+        (xa-air-rt-sub-rows tmpl keys (cdr rows)
+          (cons (car (xa-air-rt-sub-walk (list (cons (list tmpl) nil)) (xa-air-rt-zip-map keys vals (map)))) acc))))))
 
 ;; Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle.
 (def- xa-air-rt-pal-ffi-expand (forms)

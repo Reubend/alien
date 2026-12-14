@@ -78,11 +78,15 @@
                    (ret (call "rt_acr_probe_stub" x)))))
          (sigs (xa-sb-put "rt_acr_probe_stub" (list "i64") (xa-air-rt-default-sigs)))
          (fns (xa-air-rt-lower-routines body "x86-64" sigs))
-         (res (xa-try (lambda () (xa-acr-check-asm-calls fns roots)))))
+         (res (xa-try (lambda () (xa-acr-check-asm-calls fns roots))))
+         (bad-acr (xa-try (lambda () (xa-acr-rt-core-expand '((@l p))))))
+         (bad-row (xa-try (lambda () (xa-air-rt-sub-rows '(f __a__ __b__) '(__a__ __b__) '((1)) nil)))))
     (if (and (eq (at res 0) 'err)
-             (equal (at res 1) "acr-adapter: ASM call signature mismatch: rt_acr_probe_stub"))
+             (equal (at res 1) "acr-adapter: ASM call signature mismatch: rt_acr_probe_stub")
+             (eq (at bad-acr 0) 'err)
+             (eq (at bad-row 0) 'err))
       "acr-asm-signature-selftest ok (wrong arity rejected)"
-      (error (cat "acr-asm-signature-selftest: unexpected result " (format-sexp res))))))
+      (error (cat "acr-asm-signature-selftest: unexpected result " (format-sexp (list res bad-acr bad-row)))))))
 
 ;; True iff an argv-style token list requests the opt-in soft-real-time QoS build (`--acr-rt-qos`).
 (def xa-acr-rt-qos-flag-p (args)
