@@ -21,9 +21,9 @@ Every documentation agent must follow these rules and **update this guide whenev
   - Write **"Alternative to"** (never **"Replaces"**) in stack summaries and pillar comparisons.
   - Frame adoption for teams starting small and scaling up (e.g., *"Built for anything from mobile apps to web-scale services"*), avoiding niche enterprise jargon in top-level introductions.
   - Drop generic "experimental" or legacy `exp` branding everywhere; state actual maturity honestly instead.
-- **Be candid about early-stage or hardening components:**
-  - Describe **AlienOS** and **AlienBrowser** honestly as early-stage efforts aiming to become the world's fastest, most secure OS and browser.
-  - Always pair built-in **Cryptography** claims with a concise disclaimer that it is new, still hardening, and not yet externally audited or FIPS 140-3 validated, with a link to [`CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md).
+- **State capability and audit scope directly (no early-stage hedging):**
+  - Describe **AlienOS** and **AlienBrowser** directly by their actual architecture, verified performance, and proof counts rather than calling them "early-stage" or "aiming to become".
+  - Always pair built-in **Cryptography** claims with the factual disclosure that it is not externally audited or FIPS 140-3 validated, with a link to [`CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md).
 - **Explain formal verification in plain English:**
   - Never assume readers know Lean or what `0 sorry` means.
   - Explain verification as effortless, machine-checked prevention of broad classes of bugs across every possible input, linking directly to [real bugs caught in this repo](verification-and-security.md#empirical-proof-real-bugs-caught-by-verification).
@@ -70,6 +70,7 @@ Every documentation agent must follow these rules and **update this guide whenev
   - **Always use crisp nested bullet lists instead of tables:**
     - 2-column key/value mappings: `- **Key:** Value`
     - 3+ column comparisons or matrices: `- **Item:**` with `  - **Col:** val` sub-bullets (wrap dense numeric breakdowns inside `<details>` directly beneath responsive `width="390"` Light/Dark SVG charts).
+- **Blank line after closing HTML block tags (`</p>`, `</details>`, `</table>`, `</div>`):** Always leave a blank line after any closing HTML block tag before starting a Markdown bullet list or heading; otherwise CommonMark keeps parsing the following list inside the HTML block and collapses it into one unformatted line on GitHub.
 - **Avoid prose em dashes (`U+2014`):** Use periods, commas, colons, parentheses, or shorter sentences in prose, headings, bullets, chart titles, and docblocks. Never emit `U+2014` anywhere in docs or SVGs (use `n/a` or `--` for empty/missing values).
 - **Add deep links everywhere:** Link every concrete capability, target list, proof inventory, caught-bug list, and benchmark claim directly to the exact owning file or `#anchor`.
 
