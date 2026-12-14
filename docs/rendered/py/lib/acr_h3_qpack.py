@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 78 fns, 6 structs | 0 effectful]
+# [Alien pure view (python) | 79 fns, 6 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -69,13 +69,15 @@ def acr_h3_qpack__qint_tail(v: int, acc: list[str]) -> str:
     else:
         return acr_h3_qpack__qint_tail((v >> 7), cons(bytes_byte((128 | (v & 127))), acc))
 
-# Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte.
+# Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 def acr_h3_qpack__qpack_encode_int(flags: int, n: int, v: int) -> str:
-    maxp = al_wrap((al_wrap((1 << (n & 63))) - 1))
-    if (v < maxp):
-        return bytes_byte((flags | v))
+    nn = (1 if (n < 1) else (8 if (n > 8) else n))
+    vv = (0 if (v < 0) else v)
+    maxp = al_wrap((al_wrap((1 << (nn & 63))) - 1))
+    if (vv < maxp):
+        return bytes_byte(((flags | vv) & 255))
     else:
-        return (bytes_byte((flags | maxp)) + acr_h3_qpack__qint_tail(al_wrap((v - maxp)), None))
+        return (bytes_byte(((flags | maxp) & 255)) + acr_h3_qpack__qint_tail(al_wrap((vv - maxp)), None))
 
 # Fold continuation bytes, rejecting shifts beyond 49 bits and values above qint-max.
 # local
@@ -643,11 +645,44 @@ def acr_h3_qpack__qpack_table_new_encoder(peer_max_cap: int, eff_cap: int, max_b
         mb = (0 if (max_blocked < 0) else (1024 if (max_blocked > 1024) else max_blocked))
         return acr_h3_qpack__make_qpacktable(ec, pmc, ec, 0, 0, 0, 0, mb, {}, {}, 0, huff.acr_huff_build_table())
 
+# True when a QpackTable's counters, caps, and entry map length are structurally consistent.
+# local
+def acr_h3_qpack__table_consistent_p(t: AcrH3Qpack__QpackTable) -> bool:
+    mc = acr_h3_qpack__qpacktable_max_cap(t)
+    cap = acr_h3_qpack__qpacktable_cap(t)
+    sz = acr_h3_qpack__qpacktable_size(t)
+    ic = acr_h3_qpack__qpacktable_insert_count(t)
+    dr = acr_h3_qpack__qpacktable_dropped_count(t)
+    return (
+        al_bool((mc >= 0)) and
+        (
+            al_bool((mc <= acr_h3_qpack__hard_max_table_cap())) and
+            (
+                al_bool((cap >= 0)) and
+                (
+                    al_bool((cap <= mc)) and
+                    (
+                        al_bool((sz >= 0)) and
+                        (
+                            al_bool((dr >= 0)) and
+                            (
+                                al_bool((ic >= dr)) and
+                                al_bool(al_num_eq(al_len(acr_h3_qpack__qpacktable_entries(t)), al_wrap((ic - dr))))
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 # Evict oldest entries (lowest absolute indices) until current size <= target-size.
 # local
 def acr_h3_qpack__evict_loop(entries: dict[int, AcrH3Qpack__QpackEntry], size: int, dropped: int, ic: int, target: int) -> tuple[dict[int, AcrH3Qpack__QpackEntry], tuple[int, int]]:
     if ((size <= target) or (dropped >= ic)):
         return cons(entries, cons(size, dropped))
+    elif (not (dropped in entries)):
+        return cons(entries, cons(0, ic))
     else:
         e = entries.get(dropped)
         ns = al_wrap((size - acr_h3_qpack__qpackentry_size(e)))
@@ -655,7 +690,9 @@ def acr_h3_qpack__evict_loop(entries: dict[int, AcrH3Qpack__QpackEntry], size: i
 
 # Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed.
 def acr_h3_qpack__qpack_table_set_cap(t: AcrH3Qpack__QpackTable, new_cap: int) -> AcrH3Qpack__QpackTable | None:
-    if ((new_cap < 0) or (new_cap > acr_h3_qpack__qpacktable_max_cap(t))):
+    if ((not al_truthy(acr_h3_qpack__table_consistent_p(t))) or
+        (new_cap < 0) or
+        (new_cap > acr_h3_qpack__qpacktable_max_cap(t))):
         return None
     else:
         ev = acr_h3_qpack__evict_loop(acr_h3_qpack__qpacktable_entries(t), acr_h3_qpack__qpacktable_size(t), acr_h3_qpack__qpacktable_dropped_count(t), acr_h3_qpack__qpacktable_insert_count(t), new_cap)
@@ -676,28 +713,31 @@ def acr_h3_qpack__qpack_table_set_cap(t: AcrH3Qpack__QpackTable, new_cap: int) -
 
 # Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity.
 def acr_h3_qpack__qpack_table_insert(t: AcrH3Qpack__QpackTable, name: str, value: str) -> AcrH3Qpack__QpackTable | None:
-    esz = acr_h3_qpack__qpack_entry_size(name, value)
-    cap = acr_h3_qpack__qpacktable_cap(t)
-    if (esz > cap):
+    if (not al_truthy(acr_h3_qpack__table_consistent_p(t))):
         return None
     else:
-        ic = acr_h3_qpack__qpacktable_insert_count(t)
-        ev = acr_h3_qpack__evict_loop(acr_h3_qpack__qpacktable_entries(t), acr_h3_qpack__qpacktable_size(t), acr_h3_qpack__qpacktable_dropped_count(t), ic, al_wrap((cap - esz)))
-        ent = acr_h3_qpack__make_qpackentry(ic, name, value, esz)
-        return acr_h3_qpack__make_qpacktable(
-            acr_h3_qpack__qpacktable_max_cap(t),
-            acr_h3_qpack__qpacktable_peer_max_cap(t),
-            cap,
-            al_wrap((head(tail(ev)) + esz)),
-            al_wrap((ic + 1)),
-            tail(tail(ev)),
-            acr_h3_qpack__qpacktable_known_received(t),
-            acr_h3_qpack__qpacktable_max_blocked(t),
-            map_put(head(ev), ic, ent),
-            acr_h3_qpack__qpacktable_unacked(t),
-            acr_h3_qpack__qpacktable_unacked_count(t),
-            acr_h3_qpack__qpacktable_huff(t)
-        )
+        esz = acr_h3_qpack__qpack_entry_size(name, value)
+        cap = acr_h3_qpack__qpacktable_cap(t)
+        if (esz > cap):
+            return None
+        else:
+            ic = acr_h3_qpack__qpacktable_insert_count(t)
+            ev = acr_h3_qpack__evict_loop(acr_h3_qpack__qpacktable_entries(t), acr_h3_qpack__qpacktable_size(t), acr_h3_qpack__qpacktable_dropped_count(t), ic, al_wrap((cap - esz)))
+            ent = acr_h3_qpack__make_qpackentry(ic, name, value, esz)
+            return acr_h3_qpack__make_qpacktable(
+                acr_h3_qpack__qpacktable_max_cap(t),
+                acr_h3_qpack__qpacktable_peer_max_cap(t),
+                cap,
+                al_wrap((head(tail(ev)) + esz)),
+                al_wrap((ic + 1)),
+                tail(tail(ev)),
+                acr_h3_qpack__qpacktable_known_received(t),
+                acr_h3_qpack__qpacktable_max_blocked(t),
+                map_put(head(ev), ic, ent),
+                acr_h3_qpack__qpacktable_unacked(t),
+                acr_h3_qpack__qpacktable_unacked_count(t),
+                acr_h3_qpack__qpacktable_huff(t)
+            )
 
 # Look up a live dynamic table entry by absolute index, or nil if evicted or out of range.
 def acr_h3_qpack__qpack_table_get_abs(t: AcrH3Qpack__QpackTable, abs_2: int) -> AcrH3Qpack__QpackEntry | None:
@@ -714,6 +754,8 @@ def acr_h3_qpack__qpack_table_get_abs(t: AcrH3Qpack__QpackTable, abs_2: int) -> 
 def acr_h3_qpack__dyn_find_loop(entries: dict[int, AcrH3Qpack__QpackEntry], abs_2: int, dropped: int, name: str, value: str, want_value: bool) -> int:
     if (abs_2 < dropped):
         return -1
+    elif (not (abs_2 in entries)):
+        return -1
     else:
         e = entries.get(abs_2)
         if (al_equal(acr_h3_qpack__qpackentry_name(e), name) and
@@ -724,7 +766,10 @@ def acr_h3_qpack__dyn_find_loop(entries: dict[int, AcrH3Qpack__QpackEntry], abs_
 
 # Find the newest live dynamic table entry matching name (and value when want-value), or -1.
 def acr_h3_qpack__qpack_table_find(t: AcrH3Qpack__QpackTable, name: str, value: str, want_value: bool) -> int:
-    return acr_h3_qpack__dyn_find_loop(acr_h3_qpack__qpacktable_entries(t), al_wrap((acr_h3_qpack__qpacktable_insert_count(t) - 1)), acr_h3_qpack__qpacktable_dropped_count(t), name, value, want_value)
+    if (not al_truthy(acr_h3_qpack__table_consistent_p(t))):
+        return -1
+    else:
+        return acr_h3_qpack__dyn_find_loop(acr_h3_qpack__qpacktable_entries(t), al_wrap((acr_h3_qpack__qpacktable_insert_count(t) - 1)), acr_h3_qpack__qpacktable_dropped_count(t), name, value, want_value)
 
 # RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count.
 def acr_h3_qpack__qpack_encode_ric(max_cap: int, ric: int) -> int:
@@ -1365,7 +1410,7 @@ def acr_h3_qpack__safe_evict_limit(tbl: AcrH3Qpack__QpackTable, cur_min_abs: int
 def acr_h3_qpack__can_evict_to(entries: dict[int, AcrH3Qpack__QpackEntry], size: int, dropped: int, lim: int, target: int) -> bool:
     if (size <= target):
         return True
-    elif (dropped >= lim):
+    elif ((dropped >= lim) or (not (dropped in entries))):
         return None
     else:
         ns = al_wrap((size - acr_h3_qpack__qpackentry_size(entries.get(dropped))))

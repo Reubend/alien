@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 75 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 84 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xaf_count_lead_spaces/3, xaf_reindent_lines/6, xaf_reindent_span/5, xaf_emit_triv/3, xaf_emit_close/3, xaf_emit_item_body/3, xaf_emit_lines_loop/4, xaf_emit_let_bnds/5, xaf_try_emit_item_single/5, xaf_try_emit_inline_args/5, xaf_try_emit_single/4, xaf_emit_cond_clause/3, xaf_emit_cond_clauses/4, xaf_find_last_slash/2, xaf_base_sym_name/1, xaf_emit_defun_hdr/4, xaf_emit_trait_impl/6, xaf_emit_node/3, xaf_emit_top_loop/3, xaf_emit_checked/4, xaf_ref_parse/1, xaf_bar_escape_atom/4, xaf_guard_lead_shebang/2, xaf_checked_out/2, xaf_ind_same_forms_p/2, xaf_indent_normalize/1, xaf_format_source/2]).
+-export([xaf_count_lead_spaces/3, xaf_reindent_lines/6, xaf_reindent_span/5, xaf_emit_triv/3, xaf_emit_close/3, xaf_emit_item_body/3, xaf_emit_lines_loop/4, xaf_try_emit_item_single/5, xaf_try_emit_inline_args/5, xaf_try_emit_single/4, xaf_find_last_slash/2, xaf_base_sym_name/1, xaf_emit_list_default/6, xaf_emit_node/3, xaf_emit_top_loop/3, xaf_emit_checked/4, xaf_ref_parse/1, xaf_bar_escape_atom/4, xaf_guard_lead_shebang/2, xaf_checked_out/2, xaf_ind_same_forms_p/2, xaf_indent_normalize/1, xaf_format_source/2]).
 
 %% Scan string literal state across [i, end)
 %% Tail-recursive counter for leading ASCII spaces on a line.
@@ -68,76 +68,123 @@ xaf_reindent_span(Src, St, En, OldCol, NewCol) ->
             (First ++ xaf_reindent_lines(Raw, al_wrap((Nl + 1)), al_len(Raw), Delta, Instr1, nil))
     end.
 
-%% Render leading blank lines and `;` comments aligned to the target column.
-xaf_emit_triv(Triv, Col, Acc) ->
+%% Push a non-empty fragment onto reversed output list `acc`.
+% local
+% -spec xaf_push(string(), xaf_strlist()) -> xaf_strlist().
+xaf_push(S, Acc) ->
+    case (al_len(S) > 0) of
+        true -> al_cons(S, Acc);
+        false -> Acc
+    end.
+
+%% True when the last non-empty fragment in `acc` ends with a live `;` line comment (O(1) leaf check).
+% local
+% -spec xaf_acc_ends_with_cmt_p(any()) -> boolean().
+xaf_acc_ends_with_cmt_p(Acc) ->
+    case (not (Acc =:= nil orelse Acc =:= [])) of
+        true ->
+            xaf_has_trailing_line_cmt(al_car(Acc));
+        false -> nil
+    end.
+
+%% Stream leading blank lines and `;` comments aligned to `col` directly onto reversed fragment list `acc`.
+% local
+xaf_emit_triv_acc(Triv, Col, Acc) ->
     case (Triv =:= nil orelse Triv =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
+        true -> Acc;
         false ->
             T0 = al_car(Triv),
             case (al_car(T0) =:= blank) of
-                true -> xaf_emit_triv(al_cdr(Triv), Col, al_cons("\n", Acc));
-                false -> xaf_emit_triv(al_cdr(Triv), Col, al_cons((xaf_spaces(Col) ++ al_cdr(T0) ++ "\n"), Acc))
+                true -> xaf_emit_triv_acc(al_cdr(Triv), Col, al_cons("\n", Acc));
+                false -> xaf_emit_triv_acc(al_cdr(Triv), Col, ["\n" | al_cons(al_cdr(T0), xaf_push(xaf_spaces(Col), Acc))])
             end
+    end.
+
+%% Render leading blank lines and `;` comments aligned to the target column.
+xaf_emit_triv(Triv, Col, Acc) ->
+    bytes_concat(lists:reverse(xaf_emit_triv_acc(Triv, Col, Acc))).
+
+%% Close a streamed S-expression in `acc`, breaking onto a new indented line if trailing comments are present.
+% local
+xaf_emit_close_acc(Acc, Trail, Col) ->
+    Tr = xaf_strip_blank_triv(Trail, nil),
+    NeedNl = case (not (Tr =:= nil orelse Tr =:= [])) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            xaf_acc_ends_with_cmt_p(Acc)
+    end,
+    case al_truthy(NeedNl) of
+        true -> al_cons(")", xaf_push(xaf_spaces(Col), xaf_emit_triv_acc(Tr, Col, al_cons("\n", Acc))));
+        false -> al_cons(")", Acc)
     end.
 
 %% Close a formatted S-expression, breaking onto a new indented line if trailing comments are present.
 xaf_emit_close(BodyS, Trail, Col) ->
-    TrS = xaf_emit_triv(xaf_strip_blank_triv(Trail, nil), Col, nil),
-    NeedNl = case (al_len(TrS) > 0) of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            xaf_has_trailing_line_cmt(BodyS)
-    end,
-    case al_truthy(NeedNl) of
-        true -> (BodyS ++ "\n" ++ TrS ++ xaf_spaces(Col) ++ ")");
-        false -> (BodyS ++ ")")
+    bytes_concat(lists:reverse(xaf_emit_close_acc(xaf_push(BodyS, nil), Trail, Col))).
+
+%% Stream a CST item's node followed by any attached same-line EOL comment onto `acc`.
+% local
+xaf_emit_item_body_acc(Src, It, Col, Acc) ->
+    Acc1 = xaf_emit_node_acc(Src, xaf_item_node(It), Col, Acc),
+    Eol = xaf_item_eol(It),
+    case (al_len(Eol) > 0) of
+        true -> [Eol | al_cons(" ", Acc1)];
+        false -> Acc1
     end.
 
 %% Emit a CST item's node followed by any attached same-line EOL comment.
 xaf_emit_item_body(Src, It, Col) ->
-    S = xaf_emit_node(Src, xaf_item_node(It), Col),
-    Eol = xaf_item_eol(It),
-    case (al_len(Eol) > 0) of
-        true -> (S ++ " " ++ Eol);
-        false -> S
+    bytes_concat(lists:reverse(xaf_emit_item_body_acc(Src, It, Col, nil))).
+
+%% Stream a sequence of CST items one per line aligned to `col` onto `acc` without quadratic string copying.
+% local
+xaf_emit_lines_acc(Src, Items, Col, Acc) ->
+    case (Items =:= nil orelse Items =:= []) of
+        true -> Acc;
+        false ->
+            It = al_car(Items),
+            Acc1 = xaf_push(xaf_spaces(Col), xaf_emit_triv_acc(xaf_item_triv(It), Col, Acc)),
+            Acc2 = xaf_emit_item_body_acc(Src, It, Col, Acc1),
+            Acc3 = case al_null(al_cdr(Items)) of
+                true -> Acc2;
+                false -> al_cons("\n", Acc2)
+            end,
+            xaf_emit_lines_acc(Src, al_cdr(Items), Col, Acc3)
     end.
 
 %% Render a sequence of CST items one per line aligned to a common column.
 xaf_emit_lines_loop(Src, Items, Col, Acc) ->
-    case (Items =:= nil orelse Items =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false ->
-            It = al_car(Items),
-            Tr = xaf_emit_triv(xaf_item_triv(It), Col, nil),
-            Bs = xaf_emit_item_body(Src, It, Col),
-            Sep = case al_null(al_cdr(Items)) of
-                true -> "";
-                false -> "\n"
-            end,
-            xaf_emit_lines_loop(Src, al_cdr(Items), Col, al_cons((Tr ++ xaf_spaces(Col) ++ Bs ++ Sep), Acc))
-    end.
+    bytes_concat(lists:reverse(xaf_emit_lines_acc(Src, Items, Col, Acc))).
 
-%% Render `let`/`let*` binding pairs aligned under the opening binding paren, keeping comments intact.
-xaf_emit_let_bnds(Src, Bitems, Bcol, Acc, Firstp) ->
+%% Stream `let`/`let*` binding pairs aligned under the opening binding paren onto `acc`, keeping comments intact.
+% local
+xaf_emit_let_bnds_acc(Src, Bitems, Bcol, Acc, Firstp) ->
     case (Bitems =:= nil orelse Bitems =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
+        true -> Acc;
         false ->
             It = al_car(Bitems),
-            Tr = xaf_emit_triv(xaf_item_triv(It), Bcol, nil),
-            Bs = xaf_emit_item_body(Src, It, Bcol),
-            Sep = case al_null(al_cdr(Bitems)) of
-                true -> "";
-                false -> "\n"
-            end,
-            case (al_truthy(Firstp) andalso (al_len(Tr) =:= 0)) of
-                true -> xaf_emit_let_bnds(Src, al_cdr(Bitems), Bcol, al_cons((Bs ++ Sep), Acc), nil);
+            Tr = xaf_item_triv(It),
+            Acc1 = case (al_truthy(Firstp) andalso (Tr =:= nil orelse Tr =:= [])) of
+                true -> Acc;
                 false ->
-                    Pfx = case al_truthy(Firstp) of
-                        true -> ("\n" ++ Tr ++ xaf_spaces(Bcol));
-                        false -> (Tr ++ xaf_spaces(Bcol))
-                    end,
-                    xaf_emit_let_bnds(Src, al_cdr(Bitems), Bcol, al_cons((Pfx ++ Bs ++ Sep), Acc), nil)
-            end
+                    xaf_push(
+                        xaf_spaces(Bcol),
+                        xaf_emit_triv_acc(
+                            Tr,
+                            Bcol,
+                            case al_truthy(Firstp) of
+                                true -> al_cons("\n", Acc);
+                                false -> Acc
+                            end
+                        )
+                    )
+            end,
+            Acc2 = xaf_emit_item_body_acc(Src, It, Bcol, Acc1),
+            Acc3 = case al_null(al_cdr(Bitems)) of
+                true -> Acc2;
+                false -> al_cons("\n", Acc2)
+            end,
+            xaf_emit_let_bnds_acc(Src, al_cdr(Bitems), Bcol, Acc3, nil)
     end.
 
 %% Return the tighter of two column caps, where a negative cap means unbounded.
@@ -583,77 +630,89 @@ xaf_try_emit_single(Src, Nd, Col, MaxEnd) ->
             end
     end.
 
-%% Render one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block.
-xaf_emit_cond_clause(Src, Ci, Col) ->
+%% Stream one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block onto `acc`.
+% local
+xaf_emit_cond_clause_acc(Src, Ci, Col, Acc) ->
     Cnd = xaf_item_node(Ci),
-    Tr = xaf_emit_triv(xaf_item_triv(Ci), Col, nil),
+    Acc0 = xaf_push(xaf_spaces(Col), xaf_emit_triv_acc(xaf_item_triv(Ci), Col, Acc)),
     Eol = xaf_item_eol(Ci),
-    EolS = case (al_len(Eol) > 0) of
-        true -> (" " ++ Eol);
-        false -> ""
-    end,
+    AddEol = fun(A) -> case (al_len(Eol) > 0) of
+            true -> [Eol | al_cons(" ", A)];
+            false -> A
+        end end,
     case (not (al_at(Cnd, 0) =:= list)) of
-        true -> (Tr ++ xaf_spaces(Col) ++ xaf_emit_node(Src, Cnd, Col) ++ EolS);
+        true -> AddEol(xaf_emit_node_acc(Src, Cnd, Col, Acc0));
         false ->
             Citems = al_at(Cnd, 1),
             case ((Citems =:= nil orelse Citems =:= []) orelse (xaf_node_start(Cnd) >= 0)) of
-                true -> (Tr ++ xaf_spaces(Col) ++ xaf_emit_node(Src, Cnd, Col) ++ EolS);
+                true -> AddEol(xaf_emit_node_acc(Src, Cnd, Col, Acc0));
                 false -> case (xaf_list_len(Citems) =:= 2) of
                     true -> TIt = al_car(Citems),
                     BIt = al_car(al_cdr(Citems)),
                     TTr = xaf_strip_blank_triv(xaf_item_triv(TIt), nil),
-                    Ts = xaf_emit_item_body(Src, TIt, al_wrap((Col + 1))),
                     BTr = xaf_item_triv(BIt),
-                    BsInline = case ((TTr =:= nil orelse TTr =:= []) andalso
+                    TsInl = case ((TTr =:= nil orelse TTr =:= []) andalso
                         (BTr =:= nil orelse BTr =:= []) andalso
-                        al_null(al_at(Cnd, 2)) andalso
-                        (not al_truthy(xaf_has_nl(Ts))) andalso
-                        (not al_truthy(xaf_has_trailing_line_cmt(Ts)))) of
-                        true -> xaf_try_emit_item_single(Src, BIt, ((Col + 2) + al_len(Ts)), 77, nil);
+                        al_null(al_at(Cnd, 2))) of
+                        true -> xaf_try_emit_item_single(Src, TIt, al_wrap((Col + 1)), 77, nil);
+                        false -> nil
+                    end,
+                    BsInline = case ((not (TsInl =:= nil orelse TsInl =:= [])) andalso
+                        (not al_truthy(xaf_has_trailing_line_cmt(TsInl)))) of
+                        true -> xaf_try_emit_item_single(Src, BIt, ((Col + 2) + al_len(TsInl)), 77, nil);
                         false -> nil
                     end,
                     case ((not (BsInline =:= nil orelse BsInline =:= [])) andalso
                         (not al_truthy(xaf_has_trailing_line_cmt(BsInline))) andalso
-                        ((((Col + 3) + al_len(Ts)) + al_len(BsInline)) =< 78)) of
-                        true -> (Tr ++ xaf_spaces(Col) ++ "(" ++ Ts ++ " " ++ BsInline ++ ")" ++ EolS);
+                        ((((Col + 3) + al_len(TsInl)) + al_len(BsInline)) =< 78)) of
+                        true -> AddEol([")" | [BsInline | [" " | [TsInl | al_cons("(", Acc0)]]]]);
                         false ->
                             Bcol = al_wrap((Col + 1)),
-                            TtrS = xaf_emit_triv(TTr, Bcol, nil),
-                            THdr = case (TTr =:= nil orelse TTr =:= []) of
-                                true -> ("(" ++ Ts);
-                                false -> ("(\n" ++ TtrS ++ xaf_spaces(Bcol) ++ Ts)
+                            Acc1 = case (TTr =:= nil orelse TTr =:= []) of
+                                true -> xaf_emit_item_body_acc(Src, TIt, Bcol, al_cons("(", Acc0));
+                                false ->
+                                    xaf_emit_item_body_acc(
+                                        Src,
+                                        TIt,
+                                        Bcol,
+                                        xaf_push(xaf_spaces(Bcol), xaf_emit_triv_acc(TTr, Bcol, al_cons("(\n", Acc0)))
+                                    )
                             end,
-                            BtrS = xaf_emit_triv(BTr, Bcol, nil),
-                            Bs = xaf_emit_item_body(Src, BIt, Bcol),
-                            Inner = (THdr ++ "\n" ++ BtrS ++ xaf_spaces(Bcol) ++ Bs),
-                            (Tr ++ xaf_spaces(Col) ++ xaf_emit_close(Inner, al_at(Cnd, 2), Bcol) ++ EolS)
+                            Acc2 = xaf_push(xaf_spaces(Bcol), xaf_emit_triv_acc(BTr, Bcol, al_cons("\n", Acc1))),
+                            Acc3 = xaf_emit_item_body_acc(Src, BIt, Bcol, Acc2),
+                            AddEol(xaf_emit_close_acc(Acc3, al_at(Cnd, 2), Bcol))
                     end;
                     false -> TIt_1 = al_car(Citems),
                     TTr_1 = xaf_strip_blank_triv(xaf_item_triv(TIt_1), nil),
                     Bcol_1 = al_wrap((Col + 1)),
-                    Ts_1 = xaf_emit_item_body(Src, TIt_1, Bcol_1),
-                    THdr_1 = case (TTr_1 =:= nil orelse TTr_1 =:= []) of
-                        true -> ("(" ++ Ts_1);
-                        false -> ("(\n" ++ xaf_emit_triv(TTr_1, Bcol_1, nil) ++ xaf_spaces(Bcol_1) ++ Ts_1)
+                    Acc1_1 = case (TTr_1 =:= nil orelse TTr_1 =:= []) of
+                        true -> xaf_emit_item_body_acc(Src, TIt_1, Bcol_1, al_cons("(", Acc0));
+                        false ->
+                            xaf_emit_item_body_acc(
+                                Src,
+                                TIt_1,
+                                Bcol_1,
+                                xaf_push(xaf_spaces(Bcol_1), xaf_emit_triv_acc(TTr_1, Bcol_1, al_cons("(\n", Acc0)))
+                            )
                     end,
-                    RestS = xaf_emit_lines_loop(Src, al_cdr(Citems), Bcol_1, nil),
-                    Inner_1 = (THdr_1 ++ "\n" ++ RestS),
-                    (Tr ++ xaf_spaces(Col) ++ xaf_emit_close(Inner_1, al_at(Cnd, 2), Bcol_1) ++ EolS)
+                    Acc2_1 = xaf_emit_lines_acc(Src, al_cdr(Citems), Bcol_1, al_cons("\n", Acc1_1)),
+                    AddEol(xaf_emit_close_acc(Acc2_1, al_at(Cnd, 2), Bcol_1))
                 end
             end
     end.
 
-%% Render all clauses of a `cond` form separated by newlines.
-xaf_emit_cond_clauses(Src, Cls, Col, Acc) ->
+%% Stream all clauses of a `cond` form separated by newlines onto `acc`.
+% local
+xaf_emit_cond_clauses_acc(Src, Cls, Col, Acc) ->
     case (Cls =:= nil orelse Cls =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
+        true -> Acc;
         false ->
-            S = xaf_emit_cond_clause(Src, al_car(Cls), Col),
-            Sep = case al_null(al_cdr(Cls)) of
-                true -> "";
-                false -> "\n"
+            Acc1 = xaf_emit_cond_clause_acc(Src, al_car(Cls), Col, Acc),
+            Acc2 = case al_null(al_cdr(Cls)) of
+                true -> Acc1;
+                false -> al_cons("\n", Acc1)
             end,
-            xaf_emit_cond_clauses(Src, al_cdr(Cls), Col, al_cons((S ++ Sep), Acc))
+            xaf_emit_cond_clauses_acc(Src, al_cdr(Cls), Col, Acc2)
     end.
 
 %% Scan backward for `/` to separate module prefixes from base symbol names.
@@ -688,10 +747,11 @@ xaf_last_line_col(S, StartCol) ->
         false -> al_wrap((al_wrap((al_len(S) - Nl)) - 1))
     end.
 
-%% Render a function definition's optional `-> RetType` and `!cap` annotations inline when single-line, or cleanly aligned when multiline.
-xaf_emit_defun_hdr(Src, Hdr, Col, HdrCol) ->
+%% Stream a function definition's optional `-> RetType` and `!cap` annotations onto `acc`.
+% local
+xaf_emit_defun_hdr_acc(Src, Hdr, Col, HdrCol, Acc) ->
     case (Hdr =:= nil orelse Hdr =:= []) of
-        true -> "";
+        true -> Acc;
         false ->
             Lim = case (al_vec_get_or(xaf_item_node(al_car(Hdr)), 7, nil) =:= 't12-ret') of
                 true -> 88;
@@ -700,7 +760,7 @@ xaf_emit_defun_hdr(Src, Hdr, Col, HdrCol) ->
             Hs = xaf_try_emit_inline_args(Src, Hdr, HdrCol, Lim, nil),
             case ((not (Hs =:= nil orelse Hs =:= [])) andalso
                 ((Lim < 0) orelse (al_wrap((HdrCol + al_len(Hs))) =< 88))) of
-                true -> Hs;
+                true -> xaf_push(Hs, Acc);
                 false ->
                     Hcol = al_wrap((Col + 2)),
                     AIt = al_car(Hdr),
@@ -709,15 +769,14 @@ xaf_emit_defun_hdr(Src, Hdr, Col, HdrCol) ->
                         (al_len(xaf_item_eol(AIt)) =:= 0) andalso
                         al_null(xaf_item_triv(al_car(al_cdr(Hdr))))) of
                         true ->
-                            ATr = xaf_emit_triv(xaf_item_triv(AIt), Hcol, nil),
-                            RS = xaf_emit_item_body(Src, al_car(al_cdr(Hdr)), al_wrap((Hcol + 3))),
+                            Acc1 = al_cons("-> ", xaf_push(xaf_spaces(Hcol), xaf_emit_triv_acc(xaf_item_triv(AIt), Hcol, al_cons("\n", Acc)))),
+                            Acc2 = xaf_emit_item_body_acc(Src, al_car(al_cdr(Hdr)), al_wrap((Hcol + 3)), Acc1),
                             Rest = al_cdr(al_cdr(Hdr)),
-                            RestS = case (Rest =:= nil orelse Rest =:= []) of
-                                true -> "";
-                                false -> ("\n" ++ xaf_emit_lines_loop(Src, Rest, Hcol, nil))
-                            end,
-                            ("\n" ++ ATr ++ xaf_spaces(Hcol) ++ "-> " ++ RS ++ RestS);
-                        false -> ("\n" ++ xaf_emit_lines_loop(Src, Hdr, Hcol, nil))
+                            case (Rest =:= nil orelse Rest =:= []) of
+                                true -> Acc2;
+                                false -> xaf_emit_lines_acc(Src, Rest, Hcol, al_cons("\n", Acc2))
+                            end;
+                        false -> xaf_emit_lines_acc(Src, Hdr, Hcol, al_cons("\n", Acc))
                     end
             end
     end.
@@ -750,9 +809,9 @@ xaf_emit_trait_hdr_rest(Src, Items, Col, CurCol, Acc) ->
             xaf_emit_trait_hdr_rest(Src, al_cdr(Items), Col, NextCol, al_cons((Pfx ++ Bs), Acc))
     end.
 
-%% Wave-T11 trait and impl arm of `xaf-emit-node`: lays out a `trait`/`impl` form's header items and its members,
-%% keeping the first header item on the head line when it carries no leading trivia.
-xaf_emit_trait_impl(Src, Hn, Args, HdS, Trail, Col) ->
+%% Wave-T11 trait and impl arm of `xaf-emit-node-acc`: streams a `trait`/`impl` form's header and members onto `acc`.
+% local
+xaf_emit_trait_impl_acc(Src, Hn, Args, HdS, Trail, Col, Acc) ->
     {values, Hdr, Members} = xaf_split_trait_impl_hdr(Hn, Args),
     A0 = al_car(Hdr),
     HdrS = case al_null(xaf_item_triv(A0)) of
@@ -766,94 +825,113 @@ xaf_emit_trait_impl(Src, Hn, Args, HdS, Trail, Col) ->
             (" " ++ A0S ++ xaf_emit_trait_hdr_rest(Src, al_cdr(Hdr), Col, EndCol, nil));
         false -> xaf_emit_trait_hdr_rest(Src, Hdr, Col, -1, nil)
     end,
-    RestS = case (Members =:= nil orelse Members =:= []) of
-        true -> "";
-        false -> ("\n" ++ xaf_emit_lines_loop(Src, Members, al_wrap((Col + 2)), nil))
+    Acc1 = xaf_push(HdrS, xaf_push(HdS, al_cons("(", Acc))),
+    Acc2 = case (Members =:= nil orelse Members =:= []) of
+        true -> Acc1;
+        false -> xaf_emit_lines_acc(Src, Members, al_wrap((Col + 2)), al_cons("\n", Acc1))
     end,
-    xaf_emit_close(("(" ++ HdS ++ HdrS ++ RestS), Trail, al_wrap((Col + 2))).
+    xaf_emit_close_acc(Acc2, Trail, al_wrap((Col + 2))).
 
-%% Pretty-print a dotted-pair CST node inline when short and comment-free, else multi-line.
+%% Stream a dotted-pair CST node inline when short and comment-free, else multi-line onto `acc`.
 % local
-xaf_emit_dot_node(Src, Nd, Col) ->
+xaf_emit_dot_node_acc(Src, Nd, Col, Acc) ->
     Inl = xaf_try_emit_dot_single(Src, Nd, Col, 80),
     case (not (Inl =:= nil orelse Inl =:= [])) of
-        true -> Inl;
+        true -> al_cons(Inl, Acc);
         false ->
             Items = al_at(Nd, 1),
             TailIt = al_at(Nd, 2),
             Trail = al_at(Nd, 3),
             Bcol = al_wrap((Col + 2)),
-            HdS = xaf_emit_lines_loop(Src, Items, Bcol, nil),
-            TTrS = xaf_emit_triv(xaf_item_triv(TailIt), Bcol, nil),
-            TBs = xaf_emit_item_body(Src, TailIt, al_wrap((Bcol + 2))),
-            xaf_emit_close(("(\n" ++ HdS ++ "\n" ++ TTrS ++ xaf_spaces(Bcol) ++ ". " ++ TBs), Trail, Bcol)
+            Acc1 = xaf_emit_lines_acc(Src, Items, Bcol, al_cons("(\n", Acc)),
+            Acc2 = al_cons(". ", xaf_push(xaf_spaces(Bcol), xaf_emit_triv_acc(xaf_item_triv(TailIt), Bcol, al_cons("\n", Acc1)))),
+            Acc3 = xaf_emit_item_body_acc(Src, TailIt, al_wrap((Bcol + 2)), Acc2),
+            xaf_emit_close_acc(Acc3, Trail, Bcol)
     end.
 
-%% Pretty-print a `let`/`let*`/`par-let` list node with aligned bindings and body lines.
+%% Stream a `let`/`let*`/`par-let` list node with aligned bindings and body lines onto `acc`.
 % local
-xaf_emit_list_let(Src, HdS, Hn, Args, Trail, Col) ->
+xaf_emit_list_let_acc(Src, HdS, Hn, Args, Trail, Col, Acc) ->
     BndsIt = al_car(Args),
     BndsNd = xaf_item_node(BndsIt),
     Bitems = al_at(BndsNd, 1),
     BndsTr = xaf_strip_blank_triv(xaf_item_triv(BndsIt), nil),
     BndsEol = xaf_item_eol(BndsIt),
-    BndsEolS = case (al_len(BndsEol) > 0) of
-        true -> (" " ++ BndsEol);
-        false -> ""
-    end,
     Bcol = case (BndsTr =:= nil orelse BndsTr =:= []) of
         true -> ((Col + al_len(Hn)) + 3);
         false -> al_wrap((Col + 3))
     end,
-    Bstr = case (Bitems =:= nil orelse Bitems =:= []) of
-        true -> xaf_emit_close("(", al_at(BndsNd, 2), Bcol);
-        false -> xaf_emit_close(("(" ++ xaf_emit_let_bnds(Src, Bitems, Bcol, nil, true)), al_at(BndsNd, 2), Bcol)
+    Acc1 = case (BndsTr =:= nil orelse BndsTr =:= []) of
+        true -> al_cons(" ", xaf_push(HdS, al_cons("(", Acc)));
+        false ->
+            xaf_push(
+                xaf_spaces(al_wrap((Col + 2))),
+                xaf_emit_triv_acc(BndsTr, al_wrap((Col + 2)), al_cons("\n", xaf_push(HdS, al_cons("(", Acc))))
+            )
     end,
-    BodyS = xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil),
-    Inner = case (BndsTr =:= nil orelse BndsTr =:= []) of
-        true -> ("(" ++ HdS ++ " " ++ Bstr ++ BndsEolS ++ "\n" ++ BodyS);
-        false -> ("(" ++ HdS ++ "\n" ++ xaf_emit_triv(BndsTr, al_wrap((Col + 2)), nil) ++ xaf_spaces(al_wrap((Col + 2))) ++ Bstr ++ BndsEolS ++ "\n" ++ BodyS)
+    Acc2 = case (Bitems =:= nil orelse Bitems =:= []) of
+        true -> xaf_emit_close_acc(al_cons("(", Acc1), al_at(BndsNd, 2), Bcol);
+        false ->
+            xaf_emit_close_acc(
+                xaf_emit_let_bnds_acc(Src, Bitems, Bcol, al_cons("(", Acc1), true),
+                al_at(BndsNd, 2),
+                Bcol
+            )
     end,
-    xaf_emit_close(Inner, Trail, al_wrap((Col + 2))).
+    Acc3 = case (al_len(BndsEol) > 0) of
+        true -> ["\n" | [BndsEol | al_cons(" ", Acc2)]];
+        false -> al_cons("\n", Acc2)
+    end,
+    Acc4 = xaf_emit_lines_acc(Src, al_cdr(Args), al_wrap((Col + 2)), Acc3),
+    xaf_emit_close_acc(Acc4, Trail, al_wrap((Col + 2))).
 
-%% Pretty-print a `(->> init step ...)` thread form with one step per indented line.
+%% Stream a `(->> init step ...)` thread form with one step per indented line onto `acc`.
 % local
-xaf_emit_list_thread(Src, Args, Trail, Col) ->
+xaf_emit_list_thread_acc(Src, Args, Trail, Col, Acc) ->
     InitIt = al_car(Args),
     Steps = al_cdr(Args),
     InitTr = xaf_strip_blank_triv(xaf_item_triv(InitIt), nil),
     case (Steps =:= nil orelse Steps =:= []) of
         true ->
-            case (InitTr =:= nil orelse InitTr =:= []) of
-                true ->
-                    xaf_emit_close(
-                        ("(->> " ++ xaf_emit_item_body(Src, InitIt, al_wrap((Col + 5)))),
-                        Trail,
-                        al_wrap((Col + 2))
-                    );
+            Acc1 = case (InitTr =:= nil orelse InitTr =:= []) of
+                true -> xaf_emit_item_body_acc(Src, InitIt, al_wrap((Col + 5)), al_cons("(->> ", Acc));
                 false ->
-                    xaf_emit_close(
-                        ("(->>\n" ++ xaf_emit_triv(InitTr, al_wrap((Col + 2)), nil) ++ xaf_spaces(al_wrap((Col + 2))) ++ xaf_emit_item_body(Src, InitIt, al_wrap((Col + 2)))),
-                        Trail,
-                        al_wrap((Col + 2))
+                    xaf_emit_item_body_acc(
+                        Src,
+                        InitIt,
+                        al_wrap((Col + 2)),
+                        xaf_push(
+                            xaf_spaces(al_wrap((Col + 2))),
+                            xaf_emit_triv_acc(InitTr, al_wrap((Col + 2)), al_cons("(->>\n", Acc))
+                        )
                     )
-            end;
+            end,
+            xaf_emit_close_acc(Acc1, Trail, al_wrap((Col + 2)));
         false ->
-            StS = xaf_emit_lines_loop(Src, Steps, al_wrap((Col + 2)), nil),
             InitInl = case (InitTr =:= nil orelse InitTr =:= []) of
                 true -> xaf_try_emit_item_single(Src, InitIt, al_wrap((Col + 5)), -1, true);
                 false -> nil
             end,
-            Hdr = case (not (InitInl =:= nil orelse InitInl =:= [])) of
-                true -> ("(->> " ++ InitInl ++ "\n");
-                false -> ("(->>\n" ++ xaf_emit_triv(InitTr, al_wrap((Col + 2)), nil) ++ xaf_spaces(al_wrap((Col + 2))) ++ xaf_emit_item_body(Src, InitIt, al_wrap((Col + 2))) ++ "\n")
+            Acc1_1 = case (not (InitInl =:= nil orelse InitInl =:= [])) of
+                true -> ["\n" | [InitInl | al_cons("(->> ", Acc)]];
+                false ->
+                    al_cons("\n", xaf_emit_item_body_acc(
+    Src,
+    InitIt,
+    al_wrap((Col + 2)),
+    xaf_push(
+        xaf_spaces(al_wrap((Col + 2))),
+        xaf_emit_triv_acc(InitTr, al_wrap((Col + 2)), al_cons("(->>\n", Acc))
+    )
+))
             end,
-            xaf_emit_close((Hdr ++ StS), Trail, al_wrap((Col + 2)))
+            Acc2 = xaf_emit_lines_acc(Src, Steps, al_wrap((Col + 2)), Acc1_1),
+            xaf_emit_close_acc(Acc2, Trail, al_wrap((Col + 2)))
     end.
 
-%% Pretty-print a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body.
+%% Stream a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body onto `acc`.
 % local
-xaf_emit_list_defun(Src, HdS, Hn, Args, Trail, Col) ->
+xaf_emit_list_defun_acc(Src, HdS, Hn, Args, Trail, Col, Acc) ->
     {values, Hdr, Body} = xaf_skip_defun_header(al_cdr(al_cdr(Args))),
     NmCol = ((Col + al_len(Hn)) + 2),
     NmS = xaf_emit_item_body(Src, al_car(Args), NmCol),
@@ -868,17 +946,14 @@ xaf_emit_list_defun(Src, HdS, Hn, Args, Trail, Col) ->
     end,
     PsS = xaf_emit_item_body(Src, al_car(al_cdr(Args)), PsCol),
     HdrCol = al_wrap((xaf_last_line_col(PsS, PsCol) + 1)),
-    HdrS = xaf_emit_defun_hdr(Src, Hdr, Col, HdrCol),
-    BS = xaf_emit_lines_loop(Src, Body, al_wrap((Col + 2)), nil),
-    xaf_emit_close(
-        ("(" ++ HdS ++ " " ++ NmS ++ PsSep ++ PsS ++ HdrS ++ "\n" ++ BS),
-        Trail,
-        al_wrap((Col + 2))
-    ).
+    Acc1 = xaf_push(PsS, xaf_push(PsSep, xaf_push(NmS, al_cons(" ", xaf_push(HdS, al_cons("(", Acc)))))),
+    Acc2 = xaf_emit_defun_hdr_acc(Src, Hdr, Col, HdrCol, Acc1),
+    Acc3 = xaf_emit_lines_acc(Src, Body, al_wrap((Col + 2)), al_cons("\n", Acc2)),
+    xaf_emit_close_acc(Acc3, Trail, al_wrap((Col + 2))).
 
-%% Pretty-print a `mv-let` or `bind` form, breaking the producer onto its own line when wide.
+%% Stream a `mv-let` or `bind` form onto `acc`, breaking the producer onto its own line when wide.
 % local
-xaf_emit_list_mvlet(Src, HdS, Hn, Args, Trail, Col) ->
+xaf_emit_list_mvlet_acc(Src, HdS, Hn, Args, Trail, Col, Acc) ->
     VsS = xaf_emit_item_body(Src, al_car(Args), ((Col + al_len(Hn)) + 2)),
     PrIt = al_car(al_cdr(Args)),
     PrCol = (((Col + al_len(Hn)) + 3) + al_len(VsS)),
@@ -886,198 +961,281 @@ xaf_emit_list_mvlet(Src, HdS, Hn, Args, Trail, Col) ->
         true -> xaf_try_emit_item_single(Src, PrIt, PrCol, 83, true);
         false -> nil
     end,
-    BS = xaf_emit_lines_loop(Src, al_cdr(al_cdr(Args)), al_wrap((Col + 2)), nil),
-    Hdr = case ((not (PrInl =:= nil orelse PrInl =:= [])) andalso (((PrCol + 1) + al_len(PrInl)) =< 84)) of
-        true -> ("(" ++ HdS ++ " " ++ VsS ++ " " ++ PrInl ++ "\n");
-        false -> ("(" ++ HdS ++ " " ++ VsS ++ "\n" ++ xaf_emit_triv(xaf_item_triv(PrIt), al_wrap((Col + 2)), nil) ++ xaf_spaces(al_wrap((Col + 2))) ++ xaf_emit_item_body(Src, PrIt, al_wrap((Col + 2))) ++ "\n")
+    Acc0 = xaf_push(VsS, al_cons(" ", xaf_push(HdS, al_cons("(", Acc)))),
+    Acc1 = case ((not (PrInl =:= nil orelse PrInl =:= [])) andalso (((PrCol + 1) + al_len(PrInl)) =< 84)) of
+        true -> ["\n" | [PrInl | al_cons(" ", Acc0)]];
+        false ->
+            al_cons("\n", xaf_emit_item_body_acc(
+    Src,
+    PrIt,
+    al_wrap((Col + 2)),
+    xaf_push(
+        xaf_spaces(al_wrap((Col + 2))),
+        xaf_emit_triv_acc(xaf_item_triv(PrIt), al_wrap((Col + 2)), al_cons("\n", Acc0))
+    )
+))
     end,
-    xaf_emit_close((Hdr ++ BS), Trail, al_wrap((Col + 2))).
+    Acc2 = xaf_emit_lines_acc(Src, al_cdr(al_cdr(Args)), al_wrap((Col + 2)), Acc1),
+    xaf_emit_close_acc(Acc2, Trail, al_wrap((Col + 2))).
 
-%% Pretty-print a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise), else one arg per line.
+%% Stream a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise),
+%% else one arg per line onto `acc`, streaming deep non-atom heads directly without materializing quadratic copies.
 % local
-xaf_emit_list_default(Src, Nd, HdS, Args, Trail, Col) ->
+xaf_emit_list_default_acc(Src, Nd, HdNd, Args, Trail, Col, Acc) ->
     Budget = case (al_vec_get_or(Nd, 6, nil) =:= 'type-or') of
         true -> 88;
         false -> 80
     end,
-    Inl = case ((Trail =:= nil orelse Trail =:= []) andalso (not al_truthy(xaf_has_nl(HdS)))) of
-        true -> xaf_try_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), al_wrap((Budget - 1)), nil);
-        false -> nil
+    HdInl = xaf_try_emit_single(Src, HdNd, al_wrap((Col + 1)), al_wrap((Budget - 1))),
+    HdS = case (not (HdInl =:= nil orelse HdInl =:= [])) of
+        true -> HdInl;
+        false -> case ((Args =:= nil orelse Args =:= []) orelse (Col >= 73)) of
+            true -> nil;
+            false -> xaf_emit_node(Src, HdNd, al_wrap((Col + 1)))
+        end
     end,
-    case ((not (Inl =:= nil orelse Inl =:= [])) andalso
-        ((((Col + 2) + al_len(HdS)) + al_len(Inl)) =< Budget)) of
-        true -> ("(" ++ HdS ++ Inl ++ ")");
-        false -> case (Args =:= nil orelse Args =:= []) of
-            true -> xaf_emit_close(("(" ++ HdS), Trail, al_wrap((Col + 2)));
-            false -> A0It = al_car(Args),
-            A0Col = ((Col + 2) + al_len(HdS)),
-            A0S = case al_null(xaf_item_triv(A0It)) of
-                true -> xaf_try_emit_item_single(Src, A0It, A0Col, 75, true);
+    case (HdS =:= nil orelse HdS =:= []) of
+        true ->
+            Acc1 = xaf_emit_node_acc(Src, HdNd, al_wrap((Col + 1)), al_cons("(", Acc)),
+            Acc2 = case (Args =:= nil orelse Args =:= []) of
+                true -> Acc1;
+                false -> xaf_emit_lines_acc(Src, Args, al_wrap((Col + 2)), al_cons("\n", Acc1))
+            end,
+            xaf_emit_close_acc(Acc2, Trail, al_wrap((Col + 2)));
+        false ->
+            Inl = case ((Trail =:= nil orelse Trail =:= []) andalso (not al_truthy(xaf_has_nl(HdS)))) of
+                true -> xaf_try_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), al_wrap((Budget - 1)), nil);
                 false -> nil
             end,
-            case ((not (A0S =:= nil orelse A0S =:= [])) andalso
-                ((((Col + 3) + al_len(HdS)) + al_len(A0S)) =< 76)) of
-                true ->
-                    RestS = case al_null(al_cdr(Args)) of
-                        true -> "";
-                        false -> ("\n" ++ xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil))
+            case ((not (Inl =:= nil orelse Inl =:= [])) andalso
+                ((((Col + 2) + al_len(HdS)) + al_len(Inl)) =< Budget)) of
+                true -> al_cons(")", xaf_push(Inl, xaf_push(HdS, al_cons("(", Acc))));
+                false -> case (Args =:= nil orelse Args =:= []) of
+                    true -> xaf_emit_close_acc(xaf_push(HdS, al_cons("(", Acc)), Trail, al_wrap((Col + 2)));
+                    false -> A0It = al_car(Args),
+                    A0Col = ((Col + 2) + al_len(HdS)),
+                    A0S = case al_null(xaf_item_triv(A0It)) of
+                        true -> xaf_try_emit_item_single(Src, A0It, A0Col, 75, true);
+                        false -> nil
                     end,
-                    xaf_emit_close(("(" ++ HdS ++ " " ++ A0S ++ RestS), Trail, al_wrap((Col + 2)));
-                false ->
-                    xaf_emit_close(
-                        ("(" ++ HdS ++ "\n" ++ xaf_emit_lines_loop(Src, Args, al_wrap((Col + 2)), nil)),
-                        Trail,
-                        al_wrap((Col + 2))
-                    )
+                    case ((not (A0S =:= nil orelse A0S =:= [])) andalso
+                        ((((Col + 3) + al_len(HdS)) + al_len(A0S)) =< 76)) of
+                        true ->
+                            Acc1_1 = [A0S | al_cons(" ", xaf_push(HdS, al_cons("(", Acc)))],
+                            Acc2_1 = case al_null(al_cdr(Args)) of
+                                true -> Acc1_1;
+                                false -> xaf_emit_lines_acc(Src, al_cdr(Args), al_wrap((Col + 2)), al_cons("\n", Acc1_1))
+                            end,
+                            xaf_emit_close_acc(Acc2_1, Trail, al_wrap((Col + 2)));
+                        false ->
+                            xaf_emit_close_acc(
+                                xaf_emit_lines_acc(Src, Args, al_wrap((Col + 2)), al_cons("\n", xaf_push(HdS, al_cons("(", Acc)))),
+                                Trail,
+                                al_wrap((Col + 2))
+                            )
+                    end
+                end
+            end
+    end.
+
+%% Render a general call list using the streaming accumulator emitter (compatibility wrapper for shard callers).
+xaf_emit_list_default(Src, Nd, HdS, Args, Trail, Col) ->
+    HdNd = al_vec([atom, HdS, string:lowercase(HdS), -1, -1, -1, nil]),
+    bytes_concat(lists:reverse(xaf_emit_list_default_acc(Src, Nd, HdNd, Args, Trail, Col, nil))).
+
+%% Stream a tagged special-layout list node (`type-rec`, `t15-where-hdr`, `t18-*`, `t21*`) onto `acc`.
+% local
+xaf_emit_list_tagged_acc(Src, Nd, HdNd, Hn, Args, Trail, Col, Acc) ->
+    Tag = al_vec_get_or(Nd, 6, nil),
+    case (Tag =:= 't15-where-hdr') of
+        true -> xaf_push(xaf_t15_emit_where_hdr(Src, Nd, Col), Acc);
+        false -> case (Tag =:= 't21-len') of
+            true -> Flat = xaf_t21_flat_len_node(Src, Nd, Col),
+            case (not (Flat =:= nil orelse Flat =:= [])) of
+                true -> xaf_push(Flat, Acc);
+                false -> xaf_emit_list_default_acc(Src, Nd, HdNd, Args, Trail, Col, Acc)
+            end;
+            false -> case ((Tag =:= 'type-rec') orelse
+                (Tag =:= 't18-ty-pat') orelse
+                (Tag =:= 't18-bind-form') orelse
+                (Tag =:= 't21a-newtype')) of
+                true -> HdS = xaf_emit_node(Src, HdNd, al_wrap((Col + 1))),
+                xaf_push(
+                    case (Tag =:= 'type-rec') of
+                        true -> xaf_t15_emit_record(Src, Nd, HdS, Args, Trail, Col);
+                        false -> case (Tag =:= 't18-ty-pat') of
+                            true -> xaf_t18_emit_ty_pat(Src, Nd, HdS, Args, Trail, Col);
+                            false -> case (Tag =:= 't18-bind-form') of
+                                true -> xaf_t18_emit_bind_form(Src, Nd, HdS, Hn, Args, Trail, Col);
+                                false -> xaf_t21a_emit_newtype(Src, Nd, HdS, Args, Trail, Col)
+                            end
+                        end
+                    end,
+                    Acc
+                );
+                false -> xaf_emit_list_default_acc(Src, Nd, HdNd, Args, Trail, Col, Acc)
             end
         end
     end.
 
-%% Pretty-print a list CST node by dispatching special forms and macro layouts to focused emitters.
+%% Stream a list CST node onto `acc` by dispatching special forms and macro layouts to focused streaming emitters.
 % local
-xaf_emit_list_node(Src, Nd, Col) ->
+xaf_emit_list_node_acc(Src, Nd, Col, Acc) ->
     Items = al_at(Nd, 1),
     Trail = al_at(Nd, 2),
     case (Items =:= nil orelse Items =:= []) of
-        true -> xaf_emit_close("(", Trail, al_wrap((Col + 2)));
+        true -> xaf_emit_close_acc(al_cons("(", Acc), Trail, al_wrap((Col + 2)));
         false ->
             HdIt = al_car(Items),
             HdNd = xaf_item_node(HdIt),
             Hn = xaf_sym_low(HdNd),
             Args = al_cdr(Items),
-            HdS = xaf_emit_node(Src, HdNd, al_wrap((Col + 1))),
             case al_truthy(xaf_item_has_cmts_p(HdIt)) of
                 true -> HdTr = xaf_strip_blank_triv(xaf_item_triv(HdIt), nil),
-                HdB = xaf_emit_item_body(
-                    Src,
-                    HdIt,
-                    case (HdTr =:= nil orelse HdTr =:= []) of
-                        true -> al_wrap((Col + 1));
-                        false -> al_wrap((Col + 2))
-                    end
-                ),
-                Pfx = case (HdTr =:= nil orelse HdTr =:= []) of
-                    true -> ("(" ++ HdB);
-                    false -> ("(\n" ++ xaf_emit_triv(HdTr, al_wrap((Col + 2)), nil) ++ xaf_spaces(al_wrap((Col + 2))) ++ HdB)
+                Acc1 = case (HdTr =:= nil orelse HdTr =:= []) of
+                    true -> xaf_emit_item_body_acc(Src, HdIt, al_wrap((Col + 1)), al_cons("(", Acc));
+                    false ->
+                        xaf_emit_item_body_acc(
+                            Src,
+                            HdIt,
+                            al_wrap((Col + 2)),
+                            xaf_push(
+                                xaf_spaces(al_wrap((Col + 2))),
+                                xaf_emit_triv_acc(HdTr, al_wrap((Col + 2)), al_cons("(\n", Acc))
+                            )
+                        )
                 end,
-                RestS = case (Args =:= nil orelse Args =:= []) of
-                    true -> "";
-                    false -> ("\n" ++ xaf_emit_lines_loop(Src, Args, al_wrap((Col + 2)), nil))
+                Acc2 = case (Args =:= nil orelse Args =:= []) of
+                    true -> Acc1;
+                    false -> xaf_emit_lines_acc(Src, Args, al_wrap((Col + 2)), al_cons("\n", Acc1))
                 end,
-                xaf_emit_close((Pfx ++ RestS), Trail, al_wrap((Col + 2)));
-                false -> case (((Hn =:= "let") orelse (Hn =:= "let*") orelse (Hn =:= "par-let")) andalso
-                    (is_list(Args) andalso Args =/= []) andalso
-                    al_pairp(al_cdr(Args)) andalso
-                    (al_at(xaf_item_node(al_car(Args)), 0) =:= list)) of
-                    true -> xaf_emit_list_let(Src, HdS, Hn, Args, Trail, Col);
-                    false -> case ((Hn =:= "->>") andalso (is_list(Args) andalso Args =/= [])) of
-                        true -> xaf_emit_list_thread(Src, Args, Trail, Col);
-                        false -> case (Hn =:= "cond") of
-                            true -> case (Args =:= nil orelse Args =:= []) of
-                                true -> xaf_emit_close("(cond", Trail, al_wrap((Col + 2)));
-                                false ->
-                                    Cs = xaf_emit_cond_clauses(Src, Args, al_wrap((Col + 2)), nil),
-                                    xaf_emit_close(("(cond\n" ++ Cs), Trail, al_wrap((Col + 2)))
-                            end;
-                            false -> case ((Hn =:= "if") andalso (xaf_list_len(Args) >= 2)) of
-                                true -> TIt = al_car(Args),
-                                TTr = xaf_strip_blank_triv(xaf_item_triv(TIt), nil),
-                                BS = xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil),
-                                Hdr = case (TTr =:= nil orelse TTr =:= []) of
-                                    true -> ("(if " ++ xaf_emit_item_body(Src, TIt, al_wrap((Col + 4))) ++ "\n");
-                                    false -> ("(if\n" ++ xaf_emit_triv(TTr, al_wrap((Col + 2)), nil) ++ xaf_spaces(al_wrap((Col + 2))) ++ xaf_emit_item_body(Src, TIt, al_wrap((Col + 2))) ++ "\n")
-                                end,
-                                xaf_emit_close((Hdr ++ BS), Trail, al_wrap((Col + 2)));
-                                false -> case (al_truthy(xaf_defun_head_p(Hn)) andalso
-                                    (xaf_list_len(Args) >= 3) andalso
-                                    (not al_truthy(xaf_item_has_cmts_p(al_car(Args)))) andalso
-                                    (not al_truthy(xaf_item_has_cmts_p(al_car(al_cdr(Args)))))) of
-                                    true -> xaf_emit_list_defun(Src, HdS, Hn, Args, Trail, Col);
-                                    false -> case (((Hn =:= "mv-let") orelse (Hn =:= "bind")) andalso
+                xaf_emit_close_acc(Acc2, Trail, al_wrap((Col + 2)));
+                false -> case (Hn =:= nil orelse Hn =:= []) of
+                    true -> xaf_emit_list_tagged_acc(Src, Nd, HdNd, Hn, Args, Trail, Col, Acc);
+                    false -> case (((Hn =:= "let") orelse (Hn =:= "let*") orelse (Hn =:= "par-let")) andalso
+                        (is_list(Args) andalso Args =/= []) andalso
+                        al_pairp(al_cdr(Args)) andalso
+                        (al_at(xaf_item_node(al_car(Args)), 0) =:= list)) of
+                        true -> xaf_emit_list_let_acc(Src, al_at(HdNd, 1), Hn, Args, Trail, Col, Acc);
+                        false -> case ((Hn =:= "->>") andalso (is_list(Args) andalso Args =/= [])) of
+                            true -> xaf_emit_list_thread_acc(Src, Args, Trail, Col, Acc);
+                            false -> case (Hn =:= "cond") of
+                                true -> case (Args =:= nil orelse Args =:= []) of
+                                    true -> xaf_emit_close_acc(al_cons("(cond", Acc), Trail, al_wrap((Col + 2)));
+                                    false ->
+                                        xaf_emit_close_acc(
+                                            xaf_emit_cond_clauses_acc(Src, Args, al_wrap((Col + 2)), al_cons("(cond\n", Acc)),
+                                            Trail,
+                                            al_wrap((Col + 2))
+                                        )
+                                end;
+                                false -> case ((Hn =:= "if") andalso (xaf_list_len(Args) >= 2)) of
+                                    true -> TIt = al_car(Args),
+                                    TTr = xaf_strip_blank_triv(xaf_item_triv(TIt), nil),
+                                    Acc1_1 = case (TTr =:= nil orelse TTr =:= []) of
+                                        true -> al_cons("\n", xaf_emit_item_body_acc(Src, TIt, al_wrap((Col + 4)), al_cons("(if ", Acc)));
+                                        false ->
+                                            al_cons("\n", xaf_emit_item_body_acc(
+    Src,
+    TIt,
+    al_wrap((Col + 2)),
+    xaf_push(
+        xaf_spaces(al_wrap((Col + 2))),
+        xaf_emit_triv_acc(TTr, al_wrap((Col + 2)), al_cons("(if\n", Acc))
+    )
+))
+                                    end,
+                                    Acc2_1 = xaf_emit_lines_acc(Src, al_cdr(Args), al_wrap((Col + 2)), Acc1_1),
+                                    xaf_emit_close_acc(Acc2_1, Trail, al_wrap((Col + 2)));
+                                    false -> case (al_truthy(xaf_defun_head_p(Hn)) andalso
                                         (xaf_list_len(Args) >= 3) andalso
-                                        (not al_truthy(xaf_item_has_cmts_p(al_car(Args))))) of
-                                        true -> xaf_emit_list_mvlet(Src, HdS, Hn, Args, Trail, Col);
-                                        false -> case ((Hn =:= "lambda") andalso
-                                            (is_list(Args) andalso Args =/= []) andalso
+                                        (not al_truthy(xaf_item_has_cmts_p(al_car(Args)))) andalso
+                                        (not al_truthy(xaf_item_has_cmts_p(al_car(al_cdr(Args)))))) of
+                                        true -> xaf_emit_list_defun_acc(Src, al_at(HdNd, 1), Hn, Args, Trail, Col, Acc);
+                                        false -> case (((Hn =:= "mv-let") orelse (Hn =:= "bind")) andalso
+                                            (xaf_list_len(Args) >= 3) andalso
                                             (not al_truthy(xaf_item_has_cmts_p(al_car(Args))))) of
-                                            true -> {values, Lhdr, Lbody} = xaf_skip_lambda_header(al_cdr(Args)),
-                                            PsCol = ((Col + al_len(Hn)) + 2),
-                                            PsS = xaf_emit_item_body(Src, al_car(Args), PsCol),
-                                            HdrCol = al_wrap((xaf_last_line_col(PsS, PsCol) + 1)),
-                                            HdrS = xaf_emit_defun_hdr(Src, Lhdr, Col, HdrCol),
-                                            RestS_1 = case (Lbody =:= nil orelse Lbody =:= []) of
-                                                true -> "";
-                                                false -> ("\n" ++ xaf_emit_lines_loop(Src, Lbody, al_wrap((Col + 2)), nil))
-                                            end,
-                                            xaf_emit_close(("(" ++ HdS ++ " " ++ PsS ++ HdrS ++ RestS_1), Trail, al_wrap((Col + 2)));
-                                            false -> case ((is_list(Args) andalso Args =/= []) andalso
-                                                ((Hn =:= "case") orelse (Hn =:= "match") orelse (Hn =:= "module")) andalso
+                                            true -> xaf_emit_list_mvlet_acc(Src, al_at(HdNd, 1), Hn, Args, Trail, Col, Acc);
+                                            false -> case ((Hn =:= "lambda") andalso
+                                                (is_list(Args) andalso Args =/= []) andalso
                                                 (not al_truthy(xaf_item_has_cmts_p(al_car(Args))))) of
-                                                true -> A0S = xaf_emit_item_body(Src, al_car(Args), ((Col + al_len(Hn)) + 2)),
-                                                RestS_2 = case al_null(al_cdr(Args)) of
-                                                    true -> "";
-                                                    false -> ("\n" ++ xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil))
+                                                true -> {values, Lhdr, Lbody} = xaf_skip_lambda_header(al_cdr(Args)),
+                                                PsCol = ((Col + al_len(Hn)) + 2),
+                                                PsS = xaf_emit_item_body(Src, al_car(Args), PsCol),
+                                                HdrCol = al_wrap((xaf_last_line_col(PsS, PsCol) + 1)),
+                                                Acc1_2 = xaf_push(PsS, al_cons(" ", xaf_push(al_at(HdNd, 1), al_cons("(", Acc)))),
+                                                Acc2_2 = xaf_emit_defun_hdr_acc(Src, Lhdr, Col, HdrCol, Acc1_2),
+                                                Acc3 = case (Lbody =:= nil orelse Lbody =:= []) of
+                                                    true -> Acc2_2;
+                                                    false -> xaf_emit_lines_acc(Src, Lbody, al_wrap((Col + 2)), al_cons("\n", Acc2_2))
                                                 end,
-                                                xaf_emit_close(("(" ++ HdS ++ " " ++ A0S ++ RestS_2), Trail, al_wrap((Col + 2)));
+                                                xaf_emit_close_acc(Acc3, Trail, al_wrap((Col + 2)));
                                                 false -> case ((is_list(Args) andalso Args =/= []) andalso
-                                                    al_truthy(xaf_trait_impl_head_p(Hn)) andalso
-                                                    (al_at(xaf_item_node(al_car(Args)), 0) =:= list)) of
-                                                    true -> xaf_emit_trait_impl(Src, Hn, Args, HdS, Trail, Col);
-                                                    false -> case ((Hn =:= "progn") orelse (Hn =:= "with-arena") orelse (Hn =:= "recv-match")) of
-                                                        true -> case (Args =:= nil orelse Args =:= []) of
-                                                            true -> xaf_emit_close(("(" ++ HdS), Trail, al_wrap((Col + 2)));
-                                                            false ->
-                                                                xaf_emit_close(
-                                                                    ("(" ++ HdS ++ "\n" ++ xaf_emit_lines_loop(Src, Args, al_wrap((Col + 2)), nil)),
-                                                                    Trail,
-                                                                    al_wrap((Col + 2))
-                                                                )
-                                                        end;
-                                                        false -> case al_truthy(begin
-                                                            Bn = xaf_base_sym_name(Hn),
-                                                            ((is_list(Args) andalso Args =/= []) andalso
-                                                                (xaf_list_len(Args) >= 3) andalso
-                                                                ((Bn =:= "if-let") orelse (Bn =:= "when") orelse (Bn =:= "unless") orelse (Bn =:= "when-let")))
-                                                        end) of
-                                                            true -> A0It = al_car(Args),
-                                                            A0S_1 = case al_null(xaf_item_triv(A0It)) of
-                                                                true -> xaf_try_emit_item_single(Src, A0It, ((Col + 2) + al_len(HdS)), 75, true);
-                                                                false -> nil
-                                                            end,
-                                                            case ((not (A0S_1 =:= nil orelse A0S_1 =:= [])) andalso
-                                                                ((((Col + 3) + al_len(HdS)) + al_len(A0S_1)) =< 76)) of
-                                                                true ->
-                                                                    RestS_3 = xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil),
-                                                                    xaf_emit_close(("(" ++ HdS ++ " " ++ A0S_1 ++ "\n" ++ RestS_3), Trail, al_wrap((Col + 2)));
+                                                    ((Hn =:= "case") orelse (Hn =:= "match") orelse (Hn =:= "module")) andalso
+                                                    (not al_truthy(xaf_item_has_cmts_p(al_car(Args))))) of
+                                                    true -> Acc1_3 = xaf_emit_item_body_acc(
+                                                        Src,
+                                                        al_car(Args),
+                                                        ((Col + al_len(Hn)) + 2),
+                                                        al_cons(" ", xaf_push(al_at(HdNd, 1), al_cons("(", Acc)))
+                                                    ),
+                                                    Acc2_3 = case al_null(al_cdr(Args)) of
+                                                        true -> Acc1_3;
+                                                        false -> xaf_emit_lines_acc(Src, al_cdr(Args), al_wrap((Col + 2)), al_cons("\n", Acc1_3))
+                                                    end,
+                                                    xaf_emit_close_acc(Acc2_3, Trail, al_wrap((Col + 2)));
+                                                    false -> case ((is_list(Args) andalso Args =/= []) andalso
+                                                        al_truthy(xaf_trait_impl_head_p(Hn)) andalso
+                                                        (al_at(xaf_item_node(al_car(Args)), 0) =:= list)) of
+                                                        true -> xaf_emit_trait_impl_acc(Src, Hn, Args, al_at(HdNd, 1), Trail, Col, Acc);
+                                                        false -> case ((Hn =:= "progn") orelse (Hn =:= "with-arena") orelse (Hn =:= "recv-match")) of
+                                                            true -> case (Args =:= nil orelse Args =:= []) of
+                                                                true -> xaf_emit_close_acc(xaf_push(al_at(HdNd, 1), al_cons("(", Acc)), Trail, al_wrap((Col + 2)));
                                                                 false ->
-                                                                    xaf_emit_close(
-                                                                        ("(" ++ HdS ++ "\n" ++ xaf_emit_lines_loop(Src, Args, al_wrap((Col + 2)), nil)),
+                                                                    xaf_emit_close_acc(
+                                                                        xaf_emit_lines_acc(
+                                                                            Src,
+                                                                            Args,
+                                                                            al_wrap((Col + 2)),
+                                                                            al_cons("\n", xaf_push(al_at(HdNd, 1), al_cons("(", Acc)))
+                                                                        ),
                                                                         Trail,
                                                                         al_wrap((Col + 2))
                                                                     )
                                                             end;
-                                                            false -> case (al_vec_get_or(Nd, 6, nil) =:= 'type-rec') of
-                                                                true -> xaf_t15_emit_record(Src, Nd, HdS, Args, Trail, Col);
-                                                                false -> case (al_vec_get_or(Nd, 6, nil) =:= 't15-where-hdr') of
-                                                                    true -> xaf_t15_emit_where_hdr(Src, Nd, Col);
-                                                                    false -> case (al_vec_get_or(Nd, 6, nil) =:= 't18-ty-pat') of
-                                                                        true -> xaf_t18_emit_ty_pat(Src, Nd, HdS, Args, Trail, Col);
-                                                                        false -> case (al_vec_get_or(Nd, 6, nil) =:= 't18-bind-form') of
-                                                                            true -> xaf_t18_emit_bind_form(Src, Nd, HdS, Hn, Args, Trail, Col);
-                                                                            false -> case (al_vec_get_or(Nd, 6, nil) =:= 't21-len') of
-                                                                                true -> Flat = xaf_t21_flat_len_node(Src, Nd, Col),
-                                                                                case (not (Flat =:= nil orelse Flat =:= [])) of
-                                                                                    true -> Flat;
-                                                                                    false -> xaf_emit_list_default(Src, Nd, HdS, Args, Trail, Col)
-                                                                                end;
-                                                                                false -> case (al_vec_get_or(Nd, 6, nil) =:= 't21a-newtype') of
-                                                                                    true -> xaf_t21a_emit_newtype(Src, Nd, HdS, Args, Trail, Col);
-                                                                                    false -> xaf_emit_list_default(Src, Nd, HdS, Args, Trail, Col)
-                                                                                end
-                                                                            end
-                                                                        end
-                                                                    end
-                                                                end
+                                                            false -> case al_truthy(begin
+                                                                Bn = xaf_base_sym_name(Hn),
+                                                                ((is_list(Args) andalso Args =/= []) andalso
+                                                                    (xaf_list_len(Args) >= 3) andalso
+                                                                    ((Bn =:= "if-let") orelse (Bn =:= "when") orelse (Bn =:= "unless") orelse (Bn =:= "when-let")))
+                                                            end) of
+                                                                true -> HdS = al_at(HdNd, 1),
+                                                                A0It = al_car(Args),
+                                                                A0S = case al_null(xaf_item_triv(A0It)) of
+                                                                    true -> xaf_try_emit_item_single(Src, A0It, ((Col + 2) + al_len(HdS)), 75, true);
+                                                                    false -> nil
+                                                                end,
+                                                                case ((not (A0S =:= nil orelse A0S =:= [])) andalso
+                                                                    ((((Col + 3) + al_len(HdS)) + al_len(A0S)) =< 76)) of
+                                                                    true ->
+                                                                        xaf_emit_close_acc(
+                                                                            xaf_emit_lines_acc(
+                                                                                Src,
+                                                                                al_cdr(Args),
+                                                                                al_wrap((Col + 2)),
+                                                                                ["\n" | [A0S | al_cons(" ", xaf_push(HdS, al_cons("(", Acc)))]]
+                                                                            ),
+                                                                            Trail,
+                                                                            al_wrap((Col + 2))
+                                                                        );
+                                                                    false ->
+                                                                        xaf_emit_close_acc(
+                                                                            xaf_emit_lines_acc(Src, Args, al_wrap((Col + 2)), al_cons("\n", xaf_push(HdS, al_cons("(", Acc)))),
+                                                                            Trail,
+                                                                            al_wrap((Col + 2))
+                                                                        )
+                                                                end;
+                                                                false -> xaf_emit_list_tagged_acc(Src, Nd, HdNd, Hn, Args, Trail, Col, Acc)
                                                             end
                                                         end
                                                     end
@@ -1093,47 +1251,54 @@ xaf_emit_list_node(Src, Nd, Col) ->
             end
     end.
 
-%% Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly.
-xaf_emit_node(Src, Nd, Col) ->
+%% Stream a CST node onto `acc`: verbatim-reindent unmodified spans and lay out rewritten forms in O(output_size).
+% local
+xaf_emit_node_acc(Src, Nd, Col, Acc) ->
     St = xaf_node_start(Nd),
     case (St >= 0) of
-        true -> xaf_reindent_span(Src, St, xaf_node_end(Nd), xaf_node_col(Nd), Col);
+        true -> xaf_push(xaf_reindent_span(Src, St, xaf_node_end(Nd), xaf_node_col(Nd), Col), Acc);
         false ->
             K = al_at(Nd, 0),
             case (K =:= atom) of
-                true -> al_at(Nd, 1);
+                true -> xaf_push(al_at(Nd, 1), Acc);
                 false -> case (K =:= quote) of
                     true -> Qi = al_at(Nd, 2),
                     Qtr = xaf_strip_blank_triv(xaf_item_triv(Qi), nil),
                     case (Qtr =:= nil orelse Qtr =:= []) of
-                        true -> (al_at(Nd, 1) ++ xaf_emit_item_body(Src, Qi, al_wrap((Col + al_len(al_at(Nd, 1))))));
-                        false -> (al_at(Nd, 1) ++ "\n" ++ xaf_emit_triv(Qtr, Col, nil) ++ xaf_spaces(Col) ++ xaf_emit_item_body(Src, Qi, Col))
+                        true -> xaf_emit_item_body_acc(Src, Qi, al_wrap((Col + al_len(al_at(Nd, 1)))), xaf_push(al_at(Nd, 1), Acc));
+                        false ->
+                            xaf_emit_item_body_acc(
+                                Src,
+                                Qi,
+                                Col,
+                                xaf_push(xaf_spaces(Col), xaf_emit_triv_acc(Qtr, Col, al_cons("\n", xaf_push(al_at(Nd, 1), Acc))))
+                            )
                     end;
                     false -> case (K =:= dot) of
-                        true -> xaf_emit_dot_node(Src, Nd, Col);
+                        true -> xaf_emit_dot_node_acc(Src, Nd, Col, Acc);
                         false -> case (K =:= vec) of
                             true -> Items = al_at(Nd, 1),
                             Trail = al_at(Nd, 2),
                             case (Items =:= nil orelse Items =:= []) of
-                                true -> xaf_emit_close("#(", Trail, al_wrap((Col + 2)));
+                                true -> xaf_emit_close_acc(al_cons("#(", Acc), Trail, al_wrap((Col + 2)));
                                 false ->
                                     Inl = case (Trail =:= nil orelse Trail =:= []) of
                                         true -> xaf_try_emit_inline_args(Src, Items, al_wrap((Col + 2)), 78, nil);
                                         false -> nil
                                     end,
                                     case ((not (Inl =:= nil orelse Inl =:= [])) andalso (((Col + 2) + al_len(Inl)) =< 78)) of
-                                        true -> ("#(" ++ al_sub(Inl, 1, al_len(Inl)) ++ ")");
+                                        true -> al_cons(")", xaf_push(al_sub(Inl, 1, al_len(Inl)), al_cons("#(", Acc)));
                                         false ->
-                                            xaf_emit_close(
-                                                ("#(\n" ++ xaf_emit_lines_loop(Src, Items, al_wrap((Col + 2)), nil)),
+                                            xaf_emit_close_acc(
+                                                xaf_emit_lines_acc(Src, Items, al_wrap((Col + 2)), al_cons("#(\n", Acc)),
                                                 Trail,
                                                 al_wrap((Col + 2))
                                             )
                                     end
                             end;
                             false -> case (K =:= list) of
-                                true -> xaf_emit_list_node(Src, Nd, Col);
-                                false -> ""
+                                true -> xaf_emit_list_node_acc(Src, Nd, Col, Acc);
+                                false -> Acc
                             end
                         end
                     end
@@ -1141,15 +1306,19 @@ xaf_emit_node(Src, Nd, Col) ->
             end
     end.
 
-%% Render top-level CST items as fragments for a single final join with the shebang and trailing trivia.
+%% Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly.
+xaf_emit_node(Src, Nd, Col) ->
+    bytes_concat(lists:reverse(xaf_emit_node_acc(Src, Nd, Col, nil))).
+
+%% Render top-level CST items directly onto reversed fragment list `acc` for a single final `bytes-concat`.
 xaf_emit_top_loop(Src, Items, Acc) ->
     case (Items =:= nil orelse Items =:= []) of
         true -> Acc;
         false ->
             It = al_car(Items),
-            Tr = xaf_emit_triv(xaf_item_triv(It), 0, nil),
-            Bs = xaf_emit_item_body(Src, It, 0),
-            xaf_emit_top_loop(Src, al_cdr(Items), ["\n" | [Bs | al_cons(Tr, Acc)]])
+            Acc1 = xaf_emit_triv_acc(xaf_item_triv(It), 0, Acc),
+            Acc2 = xaf_emit_item_body_acc(Src, It, 0, Acc1),
+            xaf_emit_top_loop(Src, al_cdr(Items), al_cons("\n", Acc2))
     end.
 
 %% Join formatted fragments once before checking the output against the compiler reader.

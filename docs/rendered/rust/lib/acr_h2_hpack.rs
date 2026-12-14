@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 74 fns, 8 structs | 0 effectful]
+// [Alien pure view (rust) | 75 fns, 8 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -409,9 +409,9 @@ pub mod acr_h2_hpack {
         }
     }
 
-    /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
-    /// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
-    pub fn parse_settings_for_role(payload: String, off: i64, plen: i64, st: H2SettingsVals, from_server: bool) -> H2SettingsVals {
+    /// Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen).
+    // local
+    fn parse_settings_for_role_loop(payload: String, off: i64, plen: i64, st: H2SettingsVals, from_server: bool) -> H2SettingsVals {
         if (off >= plen) {
             st
         } else {
@@ -419,23 +419,23 @@ pub mod acr_h2_hpack {
             let val = read_u32_be(payload, al_wrap((off + 2)));
             let next = al_wrap((off + 6));
             if (id == 1) {
-                parse_settings_for_role(payload, next, plen, h2settingsvals_with_min_hdr_tbl(
+                parse_settings_for_role_loop(payload, next, plen, h2settingsvals_with_min_hdr_tbl(
                     h2settingsvals_with_hdr_tbl(st, val),
                     fx_min(h2settingsvals_min_hdr_tbl(st), val)
                 ), from_server)
             } else if (id == 2) {
                 if ((val == 0) || ((!al_truthy(&(from_server))) && (val == 1))) {
-                    parse_settings_for_role(payload, next, plen, st, from_server)
+                    parse_settings_for_role_loop(payload, next, plen, st, from_server)
                 } else {
                     make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
                 }
             } else if (id == 3) {
-                parse_settings_for_role(payload, next, plen, h2settingsvals_with_max_streams(st, val), from_server)
+                parse_settings_for_role_loop(payload, next, plen, h2settingsvals_with_max_streams(st, val), from_server)
             } else if (id == 4) {
                 if (val > 2147483647) {
                     make_h2settingsvals(None, 3, 0, 0, 0, 0, 0, 0)
                 } else {
-                    parse_settings_for_role(payload, next, plen, h2settingsvals_with_peak_init_win(
+                    parse_settings_for_role_loop(payload, next, plen, h2settingsvals_with_peak_init_win(
                         h2settingsvals_with_init_win(st, val),
                         fx_max(h2settingsvals_peak_init_win(st), val)
                     ), from_server)
@@ -444,11 +444,24 @@ pub mod acr_h2_hpack {
                 if ((val < 16384) || (val > 16777215)) {
                     make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
                 } else {
-                    parse_settings_for_role(payload, next, plen, h2settingsvals_with_max_frame(st, val), from_server)
+                    parse_settings_for_role_loop(payload, next, plen, h2settingsvals_with_max_frame(st, val), from_server)
                 }
             } else {
-                parse_settings_for_role(payload, next, plen, st, from_server)
+                parse_settings_for_role_loop(payload, next, plen, st, from_server)
             }
+        }
+    }
+
+    /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+    /// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+    pub fn parse_settings_for_role(payload: String, off: i64, plen: i64, st: H2SettingsVals, from_server: bool) -> H2SettingsVals {
+        if ((off < 0) ||
+            (plen < off) ||
+            (plen > payload.len()) ||
+            (!(al_mod(al_wrap((plen - off)), 6) == 0))) {
+            make_h2settingsvals(None, 6, 0, 0, 0, 0, 0, 0)
+        } else {
+            parse_settings_for_role_loop(payload, off, plen, st, from_server)
         }
     }
 

@@ -741,24 +741,34 @@ struct HuffTrieAcc {
   } else {
     const auto b = al_at(s, i);
     const auto bl = al_at(lens, b);
-    const auto acc1 = (al_shl(acc, bl) | al_vec_ref(codes, b));
-    const auto nb1 = al_fx_add(nbits, bl);
-    return huff_encode_loop(s, al_fx_add(i, int64_t{1}), n, codes, lens, acc1, nb1, sb);
+    if ((bl < int64_t{1}) || (bl > int64_t{30})) {
+      return "";
+    } else {
+      const auto acc1 = (al_shl(acc, bl) | al_vec_ref(codes, b));
+      const auto nb1 = al_fx_add(nbits, bl);
+      return huff_encode_loop(s, al_fx_add(i, int64_t{1}), n, codes, lens, acc1, nb1, sb);
+    }
   }
 }
 
-/// Encode s using a caller-supplied prebuilt Huffman table.
+/// Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
 [[nodiscard]] std::string acr_huff_encode_with(HuffTable ht, std::string s) {
-  return huff_encode_loop(
-    s,
-    int64_t{0},
-    al_len(s),
-    ht.codes,
-    ht.lens,
-    int64_t{0},
-    int64_t{0},
-    strbuf_new(al_len(s))
-  );
+  const auto codes = ht.codes;
+  const auto lens = ht.lens;
+  if ((al_len(codes) < int64_t{256}) || (al_len(lens) < int64_t{256})) {
+    return "";
+  } else {
+    return huff_encode_loop(
+      s,
+      int64_t{0},
+      al_len(s),
+      codes,
+      lens,
+      int64_t{0},
+      int64_t{0},
+      strbuf_new(al_len(s))
+    );
+  }
 }
 
 /// Encode s using RFC 7541 Appendix B Huffman coding.
@@ -769,7 +779,7 @@ struct HuffTrieAcc {
 /// Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
 // local
 // !unique: sb: !strbuf
-[[nodiscard]] res::Result<std::string, std::string> huff_decode_loop(std::string s, int64_t i, int64_t end, int64_t oct, int64_t bit_idx, int64_t node, int64_t bits_in_sym, bool all_ones, std::vector<int64_t> left, std::vector<int64_t> right, std::vector<int64_t> syms, Strbuf sb, int64_t count, int64_t limit) {
+[[nodiscard]] res::Result<std::string, std::string> huff_decode_loop(std::string s, int64_t i, int64_t end, int64_t oct, int64_t bit_idx, int64_t node, int64_t bits_in_sym, bool all_ones, std::vector<int64_t> left, std::vector<int64_t> right, std::vector<int64_t> syms, int64_t tlen, Strbuf sb, int64_t count, int64_t limit) {
   if (bit_idx < int64_t{0}) {
     if (i >= end) {
       if ((bits_in_sym <= int64_t{7}) && ((bits_in_sym == int64_t{0}) || all_ones)) {
@@ -790,6 +800,7 @@ struct HuffTrieAcc {
         left,
         right,
         syms,
+        tlen,
         sb,
         count,
         limit
@@ -799,7 +810,7 @@ struct HuffTrieAcc {
     const auto b = (al_shr(oct, bit_idx) & int64_t{1});
     const auto next = al_if((b == int64_t{0}), [&]() { return al_vec_ref(left, node); }, [&]() { return al_vec_ref(right, node); });
     const auto bit1 = al_fx_sub(bit_idx, int64_t{1});
-    if (next < int64_t{0}) {
+    if ((next < int64_t{0}) || (next >= tlen)) {
       return res::err("huff: invalid codeword");
     } else {
       const auto symbol = al_vec_ref(syms, next);
@@ -818,10 +829,13 @@ struct HuffTrieAcc {
           left,
           right,
           syms,
+          tlen,
           sb,
           count,
           limit
         );
+      } else if (symbol > int64_t{255}) {
+        return res::err("huff: invalid Huffman table");
       } else if (count >= limit) {
         return res::err("huff: decoded length exceeds budget");
       } else {
@@ -837,6 +851,7 @@ struct HuffTrieAcc {
           left,
           right,
           syms,
+          tlen,
           strbuf_push_byte_bang(sb, symbol),
           al_fx_add(count, int64_t{1}),
           limit
@@ -846,15 +861,22 @@ struct HuffTrieAcc {
   }
 }
 
-/// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+/// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
 [[nodiscard]] res::Result<std::string, std::string> acr_huff_decode_range_with(HuffTable ht, std::string s, int64_t start, int64_t end, int64_t limit) {
+  const auto left = ht.left;
+  const auto right = ht.right;
+  const auto syms = ht.syms;
+  const auto tlen = al_len(left);
   if ((start < int64_t{0}) || (end < start) || (end > al_len(s))) {
     return res::err("huff: invalid slice bounds");
   } else if (limit < int64_t{0}) {
     return res::err("huff: negative limit");
+  } else if ((tlen <= int64_t{0}) || (!(al_len(right) == tlen)) || (!(al_len(syms) == tlen))) {
+    return res::err("huff: invalid Huffman table");
   } else {
+    const auto eff_lim = ((limit > int64_t{67108864}) ? int64_t{67108864} : limit);
     const auto raw_len = al_fx_sub(end, start);
-    const auto init_cap = al_if((raw_len < limit), [&]() { return raw_len; }, [&]() { return limit; });
+    const auto init_cap = al_if((raw_len < eff_lim), [&]() { return raw_len; }, [&]() { return eff_lim; });
     return huff_decode_loop(
       s,
       start,
@@ -864,12 +886,13 @@ struct HuffTrieAcc {
       int64_t{0},
       int64_t{0},
       true,
-      ht.left,
-      ht.right,
-      ht.syms,
+      left,
+      right,
+      syms,
+      tlen,
       strbuf_new(init_cap),
       int64_t{0},
-      limit
+      eff_lim
     );
   }
 }

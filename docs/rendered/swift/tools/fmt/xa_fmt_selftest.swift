@@ -2677,13 +2677,17 @@ private func xafStHostileNestingAndLinearEmit() -> Any? {
     let sWh = "(def f () " + xafStRepeat(30, "(when ", nil) + inner + xafStRepeat(30, " 1 2)", nil) + ")\n"
     let sIfc = "(def f () " + xafStRepeat(30, "(if\n ; c\n ", nil) + inner + xafStRepeat(30, " 1 2)", nil) + ")\n"
     let sIm = "(def f (x) " + xafStRepeat(30, "(if-match (Some v) ", nil) + inner + xafStRepeat(30, " v 0)", nil) + ")\n"
+    let sProg = "(if x 1 (if y 2 " + xafStRepeat(1000, "(progn\n", nil) + inner + xafStRepeat(1002, ")", nil) + "\n"
+    let sHd = xafStRepeat(1000, "(", nil) + inner + xafStRepeat(1000, ")", nil) + "\n"
     let okLin = (xafStCheckIdem(sCall, all, true, "(let*") &&
         xafStCheckIdem(sCond, all, true, "(let*") &&
         xafStCheckIdem(sThr, all, true, "(let*") &&
         xafStCheckIdem(sMv, all, true, "(let*") &&
         xafStCheckIdem(sWh, all, true, "(let*") &&
         xafStCheckIdem(sIfc, all, true, "(let*") &&
-        xafStCheckIdem(sIm, all, true, "(let*"))
+        xafStCheckIdem(sIm, all, true, "(let*") &&
+        xafStCheckIdem(sProg, all, true, "(let*") &&
+        xafStCheckIdem(sHd, all, true, "(let*"))
     let sLet = "(def f () " + xafStRepeat(1500, "(let ((a 1)) ", nil) + "a" + xafStRepeat(1500, ")", nil) + ")\n"
     let okLet = xafStCheckIdem(sLet, all, true, "(let* ((a 1)")
     let sDcall = "(def f () " + xafStRepeat(45000, "(id ", nil) + "1" + xafStRepeat(45000, ")", nil) + ")\n"

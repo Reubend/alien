@@ -990,7 +990,8 @@
 (def- rep-blocks ((s str) (k i64) (acc (list str))) -> str
   (if (fx<= k 0) (bytes-concat acc) (rep-blocks s (fx- k 1) (cons s acc))))
 
-;; Verifies tar-pack/unpack handles 5000 entries in O(1) stack on Wasm32 --wasm-no-tail-call
+;; Verifies tar-pack/unpack handles 5000 entries in O(1) stack on Wasm32 --wasm-no-tail-call,
+;; detects duplicates after open-addressing table resizes, honors reject-duplicates=nil,
 ;; and rejects consecutive 'g' global PAX header floods that exceed max-entries.
 (def- t-tar-stack-safety ((tl Tally)) -> Tally
   (let* ((es (mk-many-tar-entries 5000 nil))
@@ -1000,12 +1001,21 @@
                 (match (arc/tar-unpack raw)
                   ((res/Err _) nil)
                   ((res/Ok out) (fx= (length out) 5000))))))
+         (dup-raw (match (arc/tar-pack (append es (list (arc/archive-file "e1.txt" "dup"))))
+                    ((res/Ok r) r)
+                    ((res/Err _) "")))
+         (dup-ok (match (arc/tar-unpack-opts dup-raw (arc/make-archiveunpackopts 6000 1048576 16777216 nil))
+                   ((res/Ok out) (fx= (length out) 5001))
+                   ((res/Err _) nil)))
          (ghdr (raw-tar-hdr "pax_global_header" 0 103 (cat "ustar" (bytes-byte 0)) "00"))
          (g-flood (cat (rep-blocks ghdr 20 nil) (zeros 1024)))
          (g-ok-tar (cat (rep-blocks ghdr 6 nil) (zeros 1024)))
          (lim5 (arc/make-archiveunpackopts 5 1048576 1048576 t)))
     (->> tl
       (ck "tar-pack/unpack 5000 entries stays O(1) stack" ok)
+      (ck-err-ents "tar detects duplicate path after multi-resize open-addressing grow" "duplicate path: e1.txt"
+        (arc/tar-unpack dup-raw))
+      (ck "tar allows 5001 entries with duplicate when reject-duplicates=nil" dup-ok)
       (ck-err-ents "tar rejects 'g' global PAX flood past max-entries" "global PAX header count exceeds max-entries"
         (arc/tar-unpack-opts g-flood lim5))
       (ck-ok-ents "tar accepts bounded 'g' global PAX headers within max-entries+1" nil

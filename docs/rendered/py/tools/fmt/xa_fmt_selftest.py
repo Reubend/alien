@@ -2185,13 +2185,23 @@ def xaf_st_hostile_nesting_and_linear_emit():
     s_wh = ("(def f () " + xaf_st_repeat(30, "(when ", None) + inner + xaf_st_repeat(30, " 1 2)", None) + ")\n")
     s_ifc = ("(def f () " + xaf_st_repeat(30, "(if\n ; c\n ", None) + inner + xaf_st_repeat(30, " 1 2)", None) + ")\n")
     s_im = ("(def f (x) " + xaf_st_repeat(30, "(if-match (Some v) ", None) + inner + xaf_st_repeat(30, " v 0)", None) + ")\n")
+    s_prog = ("(if x 1 (if y 2 " + xaf_st_repeat(1000, "(progn\n", None) + inner + xaf_st_repeat(1002, ")", None) + "\n")
+    s_hd = (xaf_st_repeat(1000, "(", None) + inner + xaf_st_repeat(1000, ")", None) + "\n")
     ok_lin = (
         (
             (
                 (
                     (
                         (
-                            xaf_st_check_idem(s_im, all, True, "(let*")
+                            (
+                                (
+                                    xaf_st_check_idem(s_hd, all, True, "(let*")
+                                    if al_truthy(xaf_st_check_idem(s_prog, all, True, "(let*"))
+                                    else None
+                                )
+                                if al_truthy(xaf_st_check_idem(s_im, all, True, "(let*"))
+                                else None
+                            )
                             if al_truthy(xaf_st_check_idem(s_ifc, all, True, "(let*"))
                             else None
                         )

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 74 fns, 8 structs | 0 effectful]
+% [Alien pure view (erlang) | 75 fns, 8 structs | 0 effectful]
 -module(acr_h2_hpack).
 -export([acr_h2_preface/0, read_u24_be/2, read_u32_be/2, read_u31_be/2, parse_dec/1, fx_min/2, fx_max/2, acr_h2_encode_frame/4, validate_h2_frame/1, acr_h2_frame_settings/1, acr_h2_frame_settings_ack/0, acr_h2_frame_ping/2, acr_h2_frame_goaway/3, acr_h2_frame_rst_stream/2, acr_h2_frame_window_update/2, strip_data_padding/2, strip_headers_envelope/2, parse_settings_for_role/5, parse_settings_loop/4, acr_h2_hpack_int_encode/3, hpack_int_decode/3, acr_h2_huffman_encode/1, acr_h2_huffman_decode/1, hpackctx_entries/1, acr_h2_hpack_new/1, acr_h2_hpack_set_max_size/2, acr_h2_hpack_set_proto_max/2, acr_h2_hpack_encode/3, acr_h2_max_header_list/0, hpack_decode_block/2, acr_h2_default_max_body/0, acr_h2_max_conn_buffer/0, acr_h2_max_pending_ctl/0, acr_h2_max_ctl_frames/0, acr_h2_reader_window/0]).
 
@@ -448,10 +448,10 @@ end)),
             end
     end.
 
-%% Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
-%% When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
-% -spec parse_settings_for_role(string(), integer(), integer(), h2settingsvals(), boolean()) -> h2settingsvals().
-parse_settings_for_role(Payload, Off, Plen, St, FromServer) ->
+%% Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen).
+% local
+% -spec parse_settings_for_role_loop(string(), integer(), integer(), h2settingsvals(), boolean()) -> h2settingsvals().
+parse_settings_for_role_loop(Payload, Off, Plen, St, FromServer) ->
     case (Off >= Plen) of
         true -> St;
         false ->
@@ -459,7 +459,7 @@ parse_settings_for_role(Payload, Off, Plen, St, FromServer) ->
             Val = read_u32_be(Payload, al_wrap((Off + 2))),
             Next = al_wrap((Off + 6)),
             case (Id =:= 1) of
-                true -> parse_settings_for_role(
+                true -> parse_settings_for_role_loop(
                     Payload,
                     Next,
                     Plen,
@@ -471,16 +471,22 @@ parse_settings_for_role(Payload, Off, Plen, St, FromServer) ->
                 );
                 false -> case (Id =:= 2) of
                     true -> case ((Val =:= 0) orelse ((not al_truthy(FromServer)) andalso (Val =:= 1))) of
-                        true -> parse_settings_for_role(Payload, Next, Plen, St, FromServer);
+                        true -> parse_settings_for_role_loop(Payload, Next, Plen, St, FromServer);
                         false -> make_h2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0)
                     end;
                     false -> case (Id =:= 3) of
-                        true -> parse_settings_for_role(Payload, Next, Plen, h2settingsvals_with_max_streams(St, Val), FromServer);
+                        true -> parse_settings_for_role_loop(
+                            Payload,
+                            Next,
+                            Plen,
+                            h2settingsvals_with_max_streams(St, Val),
+                            FromServer
+                        );
                         false -> case (Id =:= 4) of
                             true -> case (Val > 2147483647) of
                                 true -> make_h2settingsvals(nil, 3, 0, 0, 0, 0, 0, 0);
                                 false ->
-                                    parse_settings_for_role(
+                                    parse_settings_for_role_loop(
                                         Payload,
                                         Next,
                                         Plen,
@@ -494,14 +500,33 @@ parse_settings_for_role(Payload, Off, Plen, St, FromServer) ->
                             false -> case (Id =:= 5) of
                                 true -> case ((Val < 16384) orelse (Val > 16777215)) of
                                     true -> make_h2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0);
-                                    false -> parse_settings_for_role(Payload, Next, Plen, h2settingsvals_with_max_frame(St, Val), FromServer)
+                                    false ->
+                                        parse_settings_for_role_loop(
+                                            Payload,
+                                            Next,
+                                            Plen,
+                                            h2settingsvals_with_max_frame(St, Val),
+                                            FromServer
+                                        )
                                 end;
-                                false -> parse_settings_for_role(Payload, Next, Plen, St, FromServer)
+                                false -> parse_settings_for_role_loop(Payload, Next, Plen, St, FromServer)
                             end
                         end
                     end
                 end
             end
+    end.
+
+%% Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+%% When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+% -spec parse_settings_for_role(string(), integer(), integer(), h2settingsvals(), boolean()) -> h2settingsvals().
+parse_settings_for_role(Payload, Off, Plen, St, FromServer) ->
+    case ((Off < 0) orelse
+        (Plen < Off) orelse
+        (Plen > al_len(Payload)) orelse
+        (not (al_mod(al_wrap((Plen - Off)), 6) =:= 0))) of
+        true -> make_h2settingsvals(nil, 6, 0, 0, 0, 0, 0, 0);
+        false -> parse_settings_for_role_loop(Payload, Off, Plen, St, FromServer)
     end.
 
 %% Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 74 fns, 8 structs | 0 effectful]
+# [Alien pure view (python) | 75 fns, 8 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -380,9 +380,9 @@ def acr_h2_hpack__strip_headers_envelope(flags: int, payload: str) -> str:
         else:
             return al_sub(payload, start, end)
 
-# Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
-# When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
-def acr_h2_hpack__parse_settings_for_role(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals, from_server: bool) -> AcrH2Hpack__H2SettingsVals:
+# Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen).
+# local
+def acr_h2_hpack__parse_settings_for_role_loop(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals, from_server: bool) -> AcrH2Hpack__H2SettingsVals:
     if (off >= plen):
         return st
     else:
@@ -390,22 +390,22 @@ def acr_h2_hpack__parse_settings_for_role(payload: str, off: int, plen: int, st:
         val = acr_h2_hpack__read_u32_be(payload, al_wrap((off + 2)))
         next = al_wrap((off + 6))
         if al_num_eq(id, 1):
-            return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_min_hdr_tbl(
+            return acr_h2_hpack__parse_settings_for_role_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_min_hdr_tbl(
                 acr_h2_hpack__h2settingsvals_with_hdr_tbl(st, val),
                 acr_h2_hpack__fx_min(acr_h2_hpack__h2settingsvals_min_hdr_tbl(st), val)
             ), from_server)
         elif al_num_eq(id, 2):
             if (al_num_eq(val, 0) or ((not al_truthy(from_server)) and al_num_eq(val, 1))):
-                return acr_h2_hpack__parse_settings_for_role(payload, next, plen, st, from_server)
+                return acr_h2_hpack__parse_settings_for_role_loop(payload, next, plen, st, from_server)
             else:
                 return acr_h2_hpack__make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
         elif al_num_eq(id, 3):
-            return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_streams(st, val), from_server)
+            return acr_h2_hpack__parse_settings_for_role_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_streams(st, val), from_server)
         elif al_num_eq(id, 4):
             if (val > 2147483647):
                 return acr_h2_hpack__make_h2settingsvals(None, 3, 0, 0, 0, 0, 0, 0)
             else:
-                return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_peak_init_win(
+                return acr_h2_hpack__parse_settings_for_role_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_peak_init_win(
                     acr_h2_hpack__h2settingsvals_with_init_win(st, val),
                     acr_h2_hpack__fx_max(acr_h2_hpack__h2settingsvals_peak_init_win(st), val)
                 ), from_server)
@@ -413,9 +413,20 @@ def acr_h2_hpack__parse_settings_for_role(payload: str, off: int, plen: int, st:
             if ((val < 16384) or (val > 16777215)):
                 return acr_h2_hpack__make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
             else:
-                return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_frame(st, val), from_server)
+                return acr_h2_hpack__parse_settings_for_role_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_frame(st, val), from_server)
         else:
-            return acr_h2_hpack__parse_settings_for_role(payload, next, plen, st, from_server)
+            return acr_h2_hpack__parse_settings_for_role_loop(payload, next, plen, st, from_server)
+
+# Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+# When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+def acr_h2_hpack__parse_settings_for_role(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals, from_server: bool) -> AcrH2Hpack__H2SettingsVals:
+    if ((off < 0) or
+        (plen < off) or
+        (plen > al_len(payload)) or
+        (not al_num_eq((al_wrap((plen - off)) % 6), 0))):
+        return acr_h2_hpack__make_h2settingsvals(None, 6, 0, 0, 0, 0, 0, 0)
+    else:
+        return acr_h2_hpack__parse_settings_for_role_loop(payload, off, plen, st, from_server)
 
 # Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
 def acr_h2_hpack__parse_settings_loop(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals) -> AcrH2Hpack__H2SettingsVals:

@@ -424,15 +424,25 @@ pub mod acr_huff {
         } else {
             let b = al_at(s, i);
             let bl = al_at(lens, b);
-            let acc1 = (al_wrap((acc << (bl & 63))) | al_vec_ref(codes, b));
-            let nb1 = al_wrap((nbits + bl));
-            huff_encode_loop(s, al_wrap((i + 1)), n, codes, lens, acc1, nb1, sb)
+            if ((bl < 1) || (bl > 30)) {
+                ""
+            } else {
+                let acc1 = (al_wrap((acc << (bl & 63))) | al_vec_ref(codes, b));
+                let nb1 = al_wrap((nbits + bl));
+                huff_encode_loop(s, al_wrap((i + 1)), n, codes, lens, acc1, nb1, sb)
+            }
         }
     }
 
-    /// Encode s using a caller-supplied prebuilt Huffman table.
+    /// Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
     pub fn acr_huff_encode_with(ht: HuffTable, s: String) -> String {
-        huff_encode_loop(s, 0, s.len(), hufftable_codes(ht), hufftable_lens(ht), 0, 0, strbuf_new(s.len()))
+        let codes = hufftable_codes(ht);
+        let lens = hufftable_lens(ht);
+        if ((codes.len() < 256) || (lens.len() < 256)) {
+            ""
+        } else {
+            huff_encode_loop(s, 0, s.len(), codes, lens, 0, 0, strbuf_new(s.len()))
+        }
     }
 
     /// Encode s using RFC 7541 Appendix B Huffman coding.
@@ -443,7 +453,7 @@ pub mod acr_huff {
     /// Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
     // local
     // !unique: sb: !strbuf
-    fn huff_decode_loop(s: String, i: i64, end: i64, oct: i64, bit_idx: i64, node: i64, bits_in_sym: i64, all_ones: bool, left: Vec<i64>, right: Vec<i64>, syms: Vec<i64>, sb: Strbuf, count: i64, limit: i64) -> res::Result<String, String> {
+    fn huff_decode_loop(s: String, i: i64, end: i64, oct: i64, bit_idx: i64, node: i64, bits_in_sym: i64, all_ones: bool, left: Vec<i64>, right: Vec<i64>, syms: Vec<i64>, tlen: i64, sb: Strbuf, count: i64, limit: i64) -> res::Result<String, String> {
         if (bit_idx < 0) {
             if (i >= end) {
                 if ((bits_in_sym <= 7) && ((bits_in_sym == 0) || al_truthy(&(all_ones)))) {
@@ -452,39 +462,48 @@ pub mod acr_huff {
                     res::err("huff: invalid RFC 7541 padding")
                 }
             } else {
-                huff_decode_loop(s, al_wrap((i + 1)), end, al_at(s, i), 7, node, bits_in_sym, all_ones, left, right, syms, sb, count, limit)
+                huff_decode_loop(s, al_wrap((i + 1)), end, al_at(s, i), 7, node, bits_in_sym, all_ones, left, right, syms, tlen, sb, count, limit)
             }
         } else {
             let b = ((oct >> (bit_idx & 63)) & 1);
             let next = (if (b == 0) { al_vec_ref(left, node) } else { al_vec_ref(right, node) });
             let bit1 = al_wrap((bit_idx - 1));
-            if (next < 0) {
+            if ((next < 0) || (next >= tlen)) {
                 res::err("huff: invalid codeword")
             } else {
                 let symbol = al_vec_ref(syms, next);
                 if (symbol == 256) {
                     res::err("huff: unexpected EOS symbol")
                 } else if (symbol < 0) {
-                    huff_decode_loop(s, i, end, oct, bit1, next, al_wrap((bits_in_sym + 1)), (if al_truthy(&(all_ones)) { (b == 1) } else { None }), left, right, syms, sb, count, limit)
+                    huff_decode_loop(s, i, end, oct, bit1, next, al_wrap((bits_in_sym + 1)), (if al_truthy(&(all_ones)) { (b == 1) } else { None }), left, right, syms, tlen, sb, count, limit)
+                } else if (symbol > 255) {
+                    res::err("huff: invalid Huffman table")
                 } else if (count >= limit) {
                     res::err("huff: decoded length exceeds budget")
                 } else {
-                    huff_decode_loop(s, i, end, oct, bit1, 0, 0, true, left, right, syms, strbuf_push_byte_bang(sb, symbol), al_wrap((count + 1)), limit)
+                    huff_decode_loop(s, i, end, oct, bit1, 0, 0, true, left, right, syms, tlen, strbuf_push_byte_bang(sb, symbol), al_wrap((count + 1)), limit)
                 }
             }
         }
     }
 
-    /// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+    /// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
     pub fn acr_huff_decode_range_with(ht: HuffTable, s: String, start: i64, end: i64, limit: i64) -> res::Result<String, String> {
+        let left = hufftable_left(ht);
+        let right = hufftable_right(ht);
+        let syms = hufftable_syms(ht);
+        let tlen = left.len();
         if ((start < 0) || (end < start) || (end > s.len())) {
             res::err("huff: invalid slice bounds")
         } else if (limit < 0) {
             res::err("huff: negative limit")
+        } else if ((tlen <= 0) || (!(right.len() == tlen)) || (!(syms.len() == tlen))) {
+            res::err("huff: invalid Huffman table")
         } else {
+            let eff_lim = (if (limit > 67108864) { 67108864 } else { limit });
             let raw_len = al_wrap((end - start));
-            let init_cap = (if (raw_len < limit) { raw_len } else { limit });
-            huff_decode_loop(s, start, end, 0, -1, 0, 0, true, hufftable_left(ht), hufftable_right(ht), hufftable_syms(ht), strbuf_new(init_cap), 0, limit)
+            let init_cap = (if (raw_len < eff_lim) { raw_len } else { eff_lim });
+            huff_decode_loop(s, start, end, 0, -1, 0, 0, true, left, right, syms, tlen, strbuf_new(init_cap), 0, eff_lim)
         }
     }
 

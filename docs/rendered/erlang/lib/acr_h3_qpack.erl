@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 78 fns, 6 structs | 0 effectful]
+% [Alien pure view (erlang) | 79 fns, 6 structs | 0 effectful]
 -module(acr_h3_qpack).
 -export([qpack_encode_int/3, qpack_decode_int/3, qpack_encode_str/5, qpack_decode_str/6, qpack_static_count/0, qpack_static_name/1, qpack_static_val/1, qpack_static_entry/1, qpack_static_find/3, qpack_entry_size/2, qpack_table_new/2, qpack_table_new_encoder/3, qpack_table_set_cap/2, qpack_table_insert/3, qpack_table_get_abs/2, qpack_table_find/4, qpack_encode_ric/2, qpack_decode_ric/3, qpack_enc_set_cap/1, qpack_enc_insert_name_ref/5, qpack_enc_insert_literal/4, qpack_enc_duplicate/1, qpack_enc_section_ack/1, qpack_enc_stream_cancel/1, qpack_enc_ic_inc/1, qpack_enc_stream_need/2, qpack_apply_encoder_stream/2, qpack_apply_decoder_stream/2, qpack_encode_field_section_static/1, qpack_decode_field_section_static/1, qpack_table_blocked_count/1, qpack_encode_section_stream/4, qpack_encode_section_dyn/3, qpack_decode_section_dyn/2]).
 
@@ -63,13 +63,24 @@ qint_tail(V, Acc) ->
         false -> qint_tail((V bsr 7), al_cons(bytes_byte((128 bor (V band 127))), Acc))
     end.
 
-%% Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte.
+%% Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 % -spec qpack_encode_int(integer(), integer(), integer()) -> string().
 qpack_encode_int(Flags, N, V) ->
-    Maxp = al_wrap((al_wrap((1 bsl (N band 63))) - 1)),
-    case (V < Maxp) of
-        true -> bytes_byte((Flags bor V));
-        false -> (bytes_byte((Flags bor Maxp)) ++ qint_tail(al_wrap((V - Maxp)), nil))
+    Nn = case (N < 1) of
+        true -> 1;
+        false -> case (N > 8) of
+            true -> 8;
+            false -> N
+        end
+    end,
+    Vv = case (V < 0) of
+        true -> 0;
+        false -> V
+    end,
+    Maxp = al_wrap((al_wrap((1 bsl (Nn band 63))) - 1)),
+    case (Vv < Maxp) of
+        true -> bytes_byte(((Flags bor Vv) band 255));
+        false -> (bytes_byte(((Flags bor Maxp) band 255)) ++ qint_tail(al_wrap((Vv - Maxp)), nil))
     end.
 
 %% Fold continuation bytes, rejecting shifts beyond 49 bits and values above qint-max.
@@ -543,14 +554,33 @@ qpack_table_new_encoder(PeerMaxCap, EffCap, MaxBlocked) ->
             make_qpacktable(Ec, Pmc, Ec, 0, 0, 0, 0, Mb, #{}, #{}, 0, acr_huff:acr_huff_build_table())
     end.
 
+%% True when a QpackTable's counters, caps, and entry map length are structurally consistent.
+% local
+% -spec table_consistent_p(qpacktable()) -> boolean().
+table_consistent_p(T) ->
+    Mc = qpacktable_max_cap(T),
+    Cap = qpacktable_cap(T),
+    Sz = qpacktable_size(T),
+    Ic = qpacktable_insert_count(T),
+    Dr = qpacktable_dropped_count(T),
+    ((Mc >= 0) andalso
+        (Mc =< hard_max_table_cap()) andalso
+        (Cap >= 0) andalso
+        (Cap =< Mc) andalso
+        (Sz >= 0) andalso
+        (Dr >= 0) andalso
+        (Ic >= Dr) andalso
+        (al_len(qpacktable_entries(T)) =:= al_wrap((Ic - Dr)))).
+
 %% Evict oldest entries (lowest absolute indices) until current size <= target-size.
 % local
 % -spec evict_loop(#{integer() => qpackentry()}, integer(), integer(), integer(), integer()) -> {#{integer() => qpackentry()}, {integer(), integer()}}.
 evict_loop(Entries, Size, Dropped, Ic, Target) ->
     case ((Size =< Target) orelse (Dropped >= Ic)) of
         true -> [Entries | al_cons(Size, Dropped)];
-        false ->
-            E = maps:get(Dropped, Entries, nil),
+        false -> case (not maps:is_key(Dropped, Entries)) of
+            true -> [Entries | al_cons(0, Ic)];
+            false -> E = maps:get(Dropped, Entries, nil),
             Ns = al_wrap((Size - qpackentry_size(E))),
             evict_loop(
                 maps:remove(Dropped, Entries),
@@ -562,12 +592,15 @@ evict_loop(Entries, Size, Dropped, Ic, Target) ->
                 Ic,
                 Target
             )
+        end
     end.
 
 %% Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed.
 % -spec qpack_table_set_cap(qpacktable(), integer()) -> qpacktable() | nil.
 qpack_table_set_cap(T, NewCap) ->
-    case ((NewCap < 0) orelse (NewCap > qpacktable_max_cap(T))) of
+    case ((not al_truthy(table_consistent_p(T))) orelse
+        (NewCap < 0) orelse
+        (NewCap > qpacktable_max_cap(T))) of
         true -> nil;
         false ->
             Ev = evict_loop(
@@ -596,34 +629,38 @@ qpack_table_set_cap(T, NewCap) ->
 %% Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity.
 % -spec qpack_table_insert(qpacktable(), string(), string()) -> qpacktable() | nil.
 qpack_table_insert(T, Name, Value) ->
-    Esz = qpack_entry_size(Name, Value),
-    Cap = qpacktable_cap(T),
-    case (Esz > Cap) of
+    case (not al_truthy(table_consistent_p(T))) of
         true -> nil;
         false ->
-            Ic = qpacktable_insert_count(T),
-            Ev = evict_loop(
-                qpacktable_entries(T),
-                qpacktable_size(T),
-                qpacktable_dropped_count(T),
-                Ic,
-                al_wrap((Cap - Esz))
-            ),
-            Ent = make_qpackentry(Ic, Name, Value, Esz),
-            make_qpacktable(
-                qpacktable_max_cap(T),
-                qpacktable_peer_max_cap(T),
-                Cap,
-                al_wrap((al_car(al_cdr(Ev)) + Esz)),
-                al_wrap((Ic + 1)),
-                al_cdr(al_cdr(Ev)),
-                qpacktable_known_received(T),
-                qpacktable_max_blocked(T),
-                al_put(al_car(Ev), Ic, Ent),
-                qpacktable_unacked(T),
-                qpacktable_unacked_count(T),
-                qpacktable_huff(T)
-            )
+            Esz = qpack_entry_size(Name, Value),
+            Cap = qpacktable_cap(T),
+            case (Esz > Cap) of
+                true -> nil;
+                false ->
+                    Ic = qpacktable_insert_count(T),
+                    Ev = evict_loop(
+                        qpacktable_entries(T),
+                        qpacktable_size(T),
+                        qpacktable_dropped_count(T),
+                        Ic,
+                        al_wrap((Cap - Esz))
+                    ),
+                    Ent = make_qpackentry(Ic, Name, Value, Esz),
+                    make_qpacktable(
+                        qpacktable_max_cap(T),
+                        qpacktable_peer_max_cap(T),
+                        Cap,
+                        al_wrap((al_car(al_cdr(Ev)) + Esz)),
+                        al_wrap((Ic + 1)),
+                        al_cdr(al_cdr(Ev)),
+                        qpacktable_known_received(T),
+                        qpacktable_max_blocked(T),
+                        al_put(al_car(Ev), Ic, Ent),
+                        qpacktable_unacked(T),
+                        qpacktable_unacked_count(T),
+                        qpacktable_huff(T)
+                    )
+            end
     end.
 
 %% Look up a live dynamic table entry by absolute index, or nil if evicted or out of range.
@@ -644,26 +681,32 @@ qpack_table_get_abs(T, Abs) ->
 dyn_find_loop(Entries, Abs, Dropped, Name, Value, WantValue) ->
     case (Abs < Dropped) of
         true -> -1;
-        false ->
-            E = maps:get(Abs, Entries, nil),
+        false -> case (not maps:is_key(Abs, Entries)) of
+            true -> -1;
+            false -> E = maps:get(Abs, Entries, nil),
             case ((qpackentry_name(E) =:= Name) andalso
                 ((not al_truthy(WantValue)) orelse (qpackentry_value(E) =:= Value))) of
                 true -> Abs;
                 false -> dyn_find_loop(Entries, al_wrap((Abs - 1)), Dropped, Name, Value, WantValue)
             end
+        end
     end.
 
 %% Find the newest live dynamic table entry matching name (and value when want-value), or -1.
 % -spec qpack_table_find(qpacktable(), string(), string(), boolean()) -> integer().
 qpack_table_find(T, Name, Value, WantValue) ->
-    dyn_find_loop(
-        qpacktable_entries(T),
-        al_wrap((qpacktable_insert_count(T) - 1)),
-        qpacktable_dropped_count(T),
-        Name,
-        Value,
-        WantValue
-    ).
+    case (not al_truthy(table_consistent_p(T))) of
+        true -> -1;
+        false ->
+            dyn_find_loop(
+                qpacktable_entries(T),
+                al_wrap((qpacktable_insert_count(T) - 1)),
+                qpacktable_dropped_count(T),
+                Name,
+                Value,
+                WantValue
+            )
+    end.
 
 %% RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count.
 % -spec qpack_encode_ric(integer(), integer()) -> integer().
@@ -1447,7 +1490,7 @@ safe_evict_limit(Tbl, CurMinAbs) ->
 can_evict_to(Entries, Size, Dropped, Lim, Target) ->
     case (Size =< Target) of
         true -> true;
-        false -> case (Dropped >= Lim) of
+        false -> case ((Dropped >= Lim) orelse (not maps:is_key(Dropped, Entries))) of
             true -> nil;
             false -> Ns = al_wrap((Size - qpackentry_size(maps:get(Dropped, Entries, nil)))),
             can_evict_to(

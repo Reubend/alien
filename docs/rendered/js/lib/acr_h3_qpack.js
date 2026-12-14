@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 78 fns, 6 structs | 0 effectful]
+// [Alien pure view (js) | 79 fns, 6 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -110,14 +110,16 @@ function acr_h3_qpack__qintTail(v, acc) {
   }
 }
 
-/** Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte. */
+/** Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix. */
 /** @param {bigint} flags @param {bigint} n @param {bigint} v @returns {string} */
 function acr_h3_qpack__qpackEncodeInt(flags, n, v) {
-  const maxp = al_wrap((al_wrap((1n << (n & 63n))) - 1n));
-  if ((v < maxp)) {
-    return bytesByte((flags | v));
+  const nn = ((n < 1n) ? 1n : ((n > 8n) ? 8n : n));
+  const vv = ((v < 0n) ? 0n : v);
+  const maxp = al_wrap((al_wrap((1n << (nn & 63n))) - 1n));
+  if ((vv < maxp)) {
+    return bytesByte(((flags | vv) & 255n));
   } else {
-    return (bytesByte((flags | maxp)) + acr_h3_qpack__qintTail(al_wrap((v - maxp)), null));
+    return (bytesByte(((flags | maxp) & 255n)) + acr_h3_qpack__qintTail(al_wrap((vv - maxp)), null));
   }
 }
 
@@ -1157,12 +1159,47 @@ function acr_h3_qpack__qpackTableNewEncoder(peerMaxCap, effCap, maxBlocked) {
   }
 }
 
+/** True when a QpackTable's counters, caps, and entry map length are structurally consistent. */
+// local
+/** @param {AcrH3Qpack__QpackTable} t @returns {boolean} */
+function acr_h3_qpack__tableConsistentP(t) {
+  const mc = acr_h3_qpack__qpacktableMaxCap(t);
+  const cap = acr_h3_qpack__qpacktableCap(t);
+  const sz = acr_h3_qpack__qpacktableSize(t);
+  const ic = acr_h3_qpack__qpacktableInsertCount(t);
+  const dr = acr_h3_qpack__qpacktableDroppedCount(t);
+  return (
+    al_bool((mc >= 0n)) &&
+    (
+      al_bool((mc <= acr_h3_qpack__hardMaxTableCap())) &&
+      (
+        al_bool((cap >= 0n)) &&
+        (
+          al_bool((cap <= mc)) &&
+          (
+            al_bool((sz >= 0n)) &&
+            (
+              al_bool((dr >= 0n)) &&
+              (
+                al_bool((ic >= dr)) &&
+                al_bool((al_len(acr_h3_qpack__qpacktableEntries(t)) === al_wrap((ic - dr))))
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
 /** Evict oldest entries (lowest absolute indices) until current size <= target-size. */
 // local
 /** @param {ReadonlyMap<bigint, AcrH3Qpack__QpackEntry>} entries @param {bigint} size @param {bigint} dropped @param {bigint} ic @param {bigint} target @returns {[ReadonlyMap<bigint, AcrH3Qpack__QpackEntry>, [bigint, bigint]]} */
 function acr_h3_qpack__evictLoop(entries, size, dropped, ic, target) {
   if (((size <= target) || (dropped >= ic))) {
     return cons(entries, cons(size, dropped));
+  } else if ((!entries.has(dropped))) {
+    return cons(entries, cons(0n, ic));
   } else {
     const e = (entries.get(dropped) ?? null);
     const ns = al_wrap((size - acr_h3_qpack__qpackentrySize(e)));
@@ -1173,7 +1210,9 @@ function acr_h3_qpack__evictLoop(entries, size, dropped, ic, target) {
 /** Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed. */
 /** @param {AcrH3Qpack__QpackTable} t @param {bigint} newCap @returns {(AcrH3Qpack__QpackTable | null)} */
 function acr_h3_qpack__qpackTableSetCap(t, newCap) {
-  if (((newCap < 0n) || (newCap > acr_h3_qpack__qpacktableMaxCap(t)))) {
+  if (((!al_truthy(acr_h3_qpack__tableConsistentP(t))) ||
+    (newCap < 0n) ||
+    (newCap > acr_h3_qpack__qpacktableMaxCap(t)))) {
     return null;
   } else {
     const ev = acr_h3_qpack__evictLoop(acr_h3_qpack__qpacktableEntries(t), acr_h3_qpack__qpacktableSize(t), acr_h3_qpack__qpacktableDroppedCount(t), acr_h3_qpack__qpacktableInsertCount(t), newCap);
@@ -1197,28 +1236,32 @@ function acr_h3_qpack__qpackTableSetCap(t, newCap) {
 /** Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity. */
 /** @param {AcrH3Qpack__QpackTable} t @param {string} name @param {string} value @returns {(AcrH3Qpack__QpackTable | null)} */
 function acr_h3_qpack__qpackTableInsert(t, name, value) {
-  const esz = acr_h3_qpack__qpackEntrySize(name, value);
-  const cap = acr_h3_qpack__qpacktableCap(t);
-  if ((esz > cap)) {
+  if ((!al_truthy(acr_h3_qpack__tableConsistentP(t)))) {
     return null;
   } else {
-    const ic = acr_h3_qpack__qpacktableInsertCount(t);
-    const ev = acr_h3_qpack__evictLoop(acr_h3_qpack__qpacktableEntries(t), acr_h3_qpack__qpacktableSize(t), acr_h3_qpack__qpacktableDroppedCount(t), ic, al_wrap((cap - esz)));
-    const ent = acr_h3_qpack__makeQpackentry(ic, name, value, esz);
-    return acr_h3_qpack__makeQpacktable(
-      acr_h3_qpack__qpacktableMaxCap(t),
-      acr_h3_qpack__qpacktablePeerMaxCap(t),
-      cap,
-      al_wrap((head(tail(ev)) + esz)),
-      al_wrap((ic + 1n)),
-      tail(tail(ev)),
-      acr_h3_qpack__qpacktableKnownReceived(t),
-      acr_h3_qpack__qpacktableMaxBlocked(t),
-      mapPut(head(ev), ic, ent),
-      acr_h3_qpack__qpacktableUnacked(t),
-      acr_h3_qpack__qpacktableUnackedCount(t),
-      acr_h3_qpack__qpacktableHuff(t)
-    );
+    const esz = acr_h3_qpack__qpackEntrySize(name, value);
+    const cap = acr_h3_qpack__qpacktableCap(t);
+    if ((esz > cap)) {
+      return null;
+    } else {
+      const ic = acr_h3_qpack__qpacktableInsertCount(t);
+      const ev = acr_h3_qpack__evictLoop(acr_h3_qpack__qpacktableEntries(t), acr_h3_qpack__qpacktableSize(t), acr_h3_qpack__qpacktableDroppedCount(t), ic, al_wrap((cap - esz)));
+      const ent = acr_h3_qpack__makeQpackentry(ic, name, value, esz);
+      return acr_h3_qpack__makeQpacktable(
+        acr_h3_qpack__qpacktableMaxCap(t),
+        acr_h3_qpack__qpacktablePeerMaxCap(t),
+        cap,
+        al_wrap((head(tail(ev)) + esz)),
+        al_wrap((ic + 1n)),
+        tail(tail(ev)),
+        acr_h3_qpack__qpacktableKnownReceived(t),
+        acr_h3_qpack__qpacktableMaxBlocked(t),
+        mapPut(head(ev), ic, ent),
+        acr_h3_qpack__qpacktableUnacked(t),
+        acr_h3_qpack__qpacktableUnackedCount(t),
+        acr_h3_qpack__qpacktableHuff(t)
+      );
+    }
   }
 }
 
@@ -1241,6 +1284,8 @@ function acr_h3_qpack__qpackTableGetAbs(t, abs_2) {
 function acr_h3_qpack__dynFindLoop(entries, abs_2, dropped, name, value, wantValue) {
   if ((abs_2 < dropped)) {
     return -1n;
+  } else if ((!entries.has(abs_2))) {
+    return -1n;
   } else {
     const e = (entries.get(abs_2) ?? null);
     if ((al_equal(acr_h3_qpack__qpackentryName(e), name) &&
@@ -1255,7 +1300,11 @@ function acr_h3_qpack__dynFindLoop(entries, abs_2, dropped, name, value, wantVal
 /** Find the newest live dynamic table entry matching name (and value when want-value), or -1. */
 /** @param {AcrH3Qpack__QpackTable} t @param {string} name @param {string} value @param {boolean} wantValue @returns {bigint} */
 function acr_h3_qpack__qpackTableFind(t, name, value, wantValue) {
-  return acr_h3_qpack__dynFindLoop(acr_h3_qpack__qpacktableEntries(t), al_wrap((acr_h3_qpack__qpacktableInsertCount(t) - 1n)), acr_h3_qpack__qpacktableDroppedCount(t), name, value, wantValue);
+  if ((!al_truthy(acr_h3_qpack__tableConsistentP(t)))) {
+    return -1n;
+  } else {
+    return acr_h3_qpack__dynFindLoop(acr_h3_qpack__qpacktableEntries(t), al_wrap((acr_h3_qpack__qpacktableInsertCount(t) - 1n)), acr_h3_qpack__qpacktableDroppedCount(t), name, value, wantValue);
+  }
 }
 
 /** RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count. */
@@ -2055,7 +2104,7 @@ function acr_h3_qpack__safeEvictLimit(tbl, curMinAbs) {
 function acr_h3_qpack__canEvictTo(entries, size, dropped, lim, target) {
   if ((size <= target)) {
     return true;
-  } else if ((dropped >= lim)) {
+  } else if (((dropped >= lim) || (!entries.has(dropped)))) {
     return null;
   } else {
     const ns = al_wrap((size - acr_h3_qpack__qpackentrySize((entries.get(dropped) ?? null))));

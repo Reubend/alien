@@ -402,13 +402,21 @@ def acr_huff__huff_encode_loop(s: str, i: int, n: int, codes: list[int], lens: l
     else:
         b = al_at(s, i)
         bl = al_at(lens, b)
-        acc1 = (al_wrap((acc << (bl & 63))) | al_vec_ref(codes, b))
-        nb1 = al_wrap((nbits + bl))
-        return acr_huff__huff_encode_loop(s, al_wrap((i + 1)), n, codes, lens, acc1, nb1, sb)
+        if ((bl < 1) or (bl > 30)):
+            return ""
+        else:
+            acc1 = (al_wrap((acc << (bl & 63))) | al_vec_ref(codes, b))
+            nb1 = al_wrap((nbits + bl))
+            return acr_huff__huff_encode_loop(s, al_wrap((i + 1)), n, codes, lens, acc1, nb1, sb)
 
-# Encode s using a caller-supplied prebuilt Huffman table.
+# Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
 def acr_huff__acr_huff_encode_with(ht: AcrHuff__HuffTable, s: str) -> str:
-    return acr_huff__huff_encode_loop(s, 0, al_len(s), acr_huff__hufftable_codes(ht), acr_huff__hufftable_lens(ht), 0, 0, strbuf_new(al_len(s)))
+    codes = acr_huff__hufftable_codes(ht)
+    lens = acr_huff__hufftable_lens(ht)
+    if ((al_len(codes) < 256) or (al_len(lens) < 256)):
+        return ""
+    else:
+        return acr_huff__huff_encode_loop(s, 0, al_len(s), codes, lens, 0, 0, strbuf_new(al_len(s)))
 
 # Encode s using RFC 7541 Appendix B Huffman coding.
 def acr_huff__acr_huff_encode(s: str) -> str:
@@ -417,7 +425,7 @@ def acr_huff__acr_huff_encode(s: str) -> str:
 # Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
 # local
 # !unique: sb: !strbuf
-def acr_huff__huff_decode_loop(s: str, i: int, end: int, oct: int, bit_idx: int, node: int, bits_in_sym: int, all_ones: bool, left: list[int], right: list[int], syms: list[int], sb: Strbuf, count: int, limit: int) -> res.Result[str, str]:
+def acr_huff__huff_decode_loop(s: str, i: int, end: int, oct: int, bit_idx: int, node: int, bits_in_sym: int, all_ones: bool, left: list[int], right: list[int], syms: list[int], tlen: int, sb: Strbuf, count: int, limit: int) -> res.Result[str, str]:
     if (bit_idx < 0):
         if (i >= end):
             if ((bits_in_sym <= 7) and (al_num_eq(bits_in_sym, 0) or al_truthy(all_ones))):
@@ -425,34 +433,43 @@ def acr_huff__huff_decode_loop(s: str, i: int, end: int, oct: int, bit_idx: int,
             else:
                 return res.err("huff: invalid RFC 7541 padding")
         else:
-            return acr_huff__huff_decode_loop(s, al_wrap((i + 1)), end, al_at(s, i), 7, node, bits_in_sym, all_ones, left, right, syms, sb, count, limit)
+            return acr_huff__huff_decode_loop(s, al_wrap((i + 1)), end, al_at(s, i), 7, node, bits_in_sym, all_ones, left, right, syms, tlen, sb, count, limit)
     else:
         b = ((oct >> (bit_idx & 63)) & 1)
         next = (al_vec_ref(left, node) if al_num_eq(b, 0) else al_vec_ref(right, node))
         bit1 = al_wrap((bit_idx - 1))
-        if (next < 0):
+        if ((next < 0) or (next >= tlen)):
             return res.err("huff: invalid codeword")
         else:
             symbol = al_vec_ref(syms, next)
             if al_num_eq(symbol, 256):
                 return res.err("huff: unexpected EOS symbol")
             elif (symbol < 0):
-                return acr_huff__huff_decode_loop(s, i, end, oct, bit1, next, al_wrap((bits_in_sym + 1)), (al_bool(al_num_eq(b, 1)) if al_truthy(all_ones) else None), left, right, syms, sb, count, limit)
+                return acr_huff__huff_decode_loop(s, i, end, oct, bit1, next, al_wrap((bits_in_sym + 1)), (al_bool(al_num_eq(b, 1)) if al_truthy(all_ones) else None), left, right, syms, tlen, sb, count, limit)
+            elif (symbol > 255):
+                return res.err("huff: invalid Huffman table")
             elif (count >= limit):
                 return res.err("huff: decoded length exceeds budget")
             else:
-                return acr_huff__huff_decode_loop(s, i, end, oct, bit1, 0, 0, True, left, right, syms, strbuf_push_byte_bang(sb, symbol), al_wrap((count + 1)), limit)
+                return acr_huff__huff_decode_loop(s, i, end, oct, bit1, 0, 0, True, left, right, syms, tlen, strbuf_push_byte_bang(sb, symbol), al_wrap((count + 1)), limit)
 
-# Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+# Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
 def acr_huff__acr_huff_decode_range_with(ht: AcrHuff__HuffTable, s: str, start: int, end: int, limit: int) -> res.Result[str, str]:
+    left = acr_huff__hufftable_left(ht)
+    right = acr_huff__hufftable_right(ht)
+    syms = acr_huff__hufftable_syms(ht)
+    tlen = al_len(left)
     if ((start < 0) or (end < start) or (end > al_len(s))):
         return res.err("huff: invalid slice bounds")
     elif (limit < 0):
         return res.err("huff: negative limit")
+    elif ((tlen <= 0) or (not al_num_eq(al_len(right), tlen)) or (not al_num_eq(al_len(syms), tlen))):
+        return res.err("huff: invalid Huffman table")
     else:
+        eff_lim = (67108864 if (limit > 67108864) else limit)
         raw_len = al_wrap((end - start))
-        init_cap = (raw_len if (raw_len < limit) else limit)
-        return acr_huff__huff_decode_loop(s, start, end, 0, -1, 0, 0, True, acr_huff__hufftable_left(ht), acr_huff__hufftable_right(ht), acr_huff__hufftable_syms(ht), strbuf_new(init_cap), 0, limit)
+        init_cap = (raw_len if (raw_len < eff_lim) else eff_lim)
+        return acr_huff__huff_decode_loop(s, start, end, 0, -1, 0, 0, True, left, right, syms, tlen, strbuf_new(init_cap), 0, eff_lim)
 
 # Decode a Huffman-encoded string with an explicit decoded-byte budget limit.
 def acr_huff__acr_huff_decode_limit(s: str, limit: int) -> res.Result[str, str]:

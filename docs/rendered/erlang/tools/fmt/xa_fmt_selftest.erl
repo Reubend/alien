@@ -2884,6 +2884,8 @@ xaf_st_hostile_nesting_and_linear_emit() ->
     SWh = ("(def f () " ++ xaf_st_repeat(30, "(when ", nil) ++ Inner ++ xaf_st_repeat(30, " 1 2)", nil) ++ ")\n"),
     SIfc = ("(def f () " ++ xaf_st_repeat(30, "(if\n ; c\n ", nil) ++ Inner ++ xaf_st_repeat(30, " 1 2)", nil) ++ ")\n"),
     SIm = ("(def f (x) " ++ xaf_st_repeat(30, "(if-match (Some v) ", nil) ++ Inner ++ xaf_st_repeat(30, " v 0)", nil) ++ ")\n"),
+    SProg = ("(if x 1 (if y 2 " ++ xaf_st_repeat(1000, "(progn\n", nil) ++ Inner ++ xaf_st_repeat(1002, ")", nil) ++ "\n"),
+    SHd = (xaf_st_repeat(1000, "(", nil) ++ Inner ++ xaf_st_repeat(1000, ")", nil) ++ "\n"),
     OkLin = case al_truthy(xaf_st_check_idem(SCall, All, true, "(let*")) of
         true ->
             case al_truthy(xaf_st_check_idem(SCond, All, true, "(let*")) of
@@ -2896,7 +2898,15 @@ xaf_st_hostile_nesting_and_linear_emit() ->
                                         true ->
                                             case al_truthy(xaf_st_check_idem(SIfc, All, true, "(let*")) of
                                                 true ->
-                                                    xaf_st_check_idem(SIm, All, true, "(let*");
+                                                    case al_truthy(xaf_st_check_idem(SIm, All, true, "(let*")) of
+                                                        true ->
+                                                            case al_truthy(xaf_st_check_idem(SProg, All, true, "(let*")) of
+                                                                true ->
+                                                                    xaf_st_check_idem(SHd, All, true, "(let*");
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
                                                 false -> nil
                                             end;
                                         false -> nil

@@ -2,7 +2,8 @@
 ;;;
 ;;; Verifies a 100 MiB .tar.gz bomb, honest-header 100 MiB .zip bomb, lying-header 100 MiB .zip bomb,
 ;;; and 200-entry overlapping Fifield-style .zip bomb are all rejected at a 64 KiB cap in under 5 ms
-;;; (best of 7 runs, matching deflate_bomb_time.aln). Run with `--strict-types --caps io`.
+;;; (best of 7 runs, matching deflate_bomb_time.aln), and that a 10,000-entry tar whose paths collide in the
+;;; duplicate-path table decodes within 4x (+2 ms) of a non-colliding control. Run with `--strict-types --caps io`.
 
 (import archive :as arc)
 (import result :as res)
@@ -92,6 +93,32 @@
            (us (fx/ (fx- (sys-time-ns) t0) 1000)))
       (if ok (best-us kind raw (fx- k 1) (if (or (fx< best 0) (fx< us best)) us best)) -1))))
 
+;; Collects left empty files f/<c> whose xxh32 under seed falls in slots [0, k) of every power-of-two table up to 2^18.
+(def- flood-names ((seed i64) (k i64) (c i64) (left i64) (acc (list arc/ArchiveEntry))) -> (list arc/ArchiveEntry)
+  (if (fx<= left 0) (reverse acc)
+    (let ((p (cat "f/" (str c))))
+      (if (fx< (fxand (bytes-xxh32 p 0 (len p) seed) 262143) k)
+        (flood-names seed k (fx+ c 1) (fx- left 1) (cons (arc/archive-file p "") acc))
+        (flood-names seed k (fx+ c 1) left acc)))))
+
+;; Packs n empty files after a fixed first header; k = 4096 crafts duplicate-table collisions, k = 2^18 is the control.
+(def- flood-tar ((n i64) (k i64)) -> str
+  (let* ((e0 (arc/archive-file "seed0000" ""))
+         (h0 (match (arc/tar-pack (list e0)) ((res/Ok r) (sub r 0 512)) ((res/Err _) "")))
+         (seed (bytes-xxh32 h0 0 512 (fxand (fx+ (fx* 512 n) 1024) 2147483647))))
+    (match (arc/tar-pack (cons e0 (flood-names seed k 0 (fx- n 1) nil)))
+      ((res/Ok r) r)
+      ((res/Err _) ""))))
+
+;; Best wall time in microseconds over k default-limit unpacks of raw, or -1 unless all 10,000 entries decode.
+(def- best-unpack-us ((raw str) (k i64) (best i64)) -> i64 !io
+  (if (fx= k 0)
+    best
+    (let* ((t0 (sys-time-ns))
+           (ok (match (arc/tar-unpack raw) ((res/Ok es) (fx= (length es) 10000)) ((res/Err _) nil)))
+           (us (fx/ (fx- (sys-time-ns) t0) 1000)))
+      (if ok (best-unpack-us raw (fx- k 1) (if (or (fx< best 0) (fx< us best)) us best)) -1))))
+
 ;; Times rejection of 100 MiB tar.gz and zip bombs, requiring each under 5000 us.
 (def main () -> str !io
   (let* ((b (bomb-deflate))
@@ -104,12 +131,17 @@
          (t-tgz (best-us 0 tgz 7 -1))
          (t-zh (best-us 1 zh 7 -1))
          (t-zl (best-us 2 zl 7 -1))
-         (t-zo (best-us 3 zo 7 -1)))
+         (t-zo (best-us 3 zo 7 -1))
+         (t-fl (best-unpack-us (flood-tar 10000 4096) 3 -1))
+         (t-ct (best-unpack-us (flood-tar 10000 262144) 3 -1)))
     (cond
       ((or (fx< t-tgz 0) (fx< t-zh 0) (fx< t-zl 0) (fx< t-zo 0))
        "FAIL: bomb was not rejected")
+      ((or (fx< t-fl 0) (fx< t-ct 0)) "FAIL: 10000-entry duplicate-table flood tar did not decode")
+      ((fx> t-fl (fx+ (fx* 4 t-ct) 2000))
+       (cat "FAIL: duplicate-table hash flood took " (str t-fl) " us vs control " (str t-ct) " us"))
       ((or (fx>= t-tgz 5000) (fx>= t-zh 5000) (fx>= t-zl 5000) (fx>= t-zo 5000))
        (cat "FAIL: rejection took targz=" (str t-tgz) " zip_honest=" (str t-zh)
             " zip_lying=" (str t-zl) " zip_overlap=" (str t-zo) " us (limit 5000)"))
       (t (cat "ARCHIVE_BOMB_OK targz=" (str t-tgz) " zip_honest=" (str t-zh)
-              " zip_lying=" (str t-zl) " zip_overlap=" (str t-zo))))))
+              " zip_lying=" (str t-zl) " zip_overlap=" (str t-zo) " flood=" (str t-fl) " control=" (str t-ct))))))

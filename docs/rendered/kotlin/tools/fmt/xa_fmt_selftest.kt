@@ -2737,13 +2737,17 @@ private fun xafStHostileNestingAndLinearEmit(): Any? {
     val sWh = "(def f () " + xafStRepeat(30L, "(when ", null) + inner + xafStRepeat(30L, " 1 2)", null) + ")\n"
     val sIfc = "(def f () " + xafStRepeat(30L, "(if\n ; c\n ", null) + inner + xafStRepeat(30L, " 1 2)", null) + ")\n"
     val sIm = "(def f (x) " + xafStRepeat(30L, "(if-match (Some v) ", null) + inner + xafStRepeat(30L, " v 0)", null) + ")\n"
+    val sProg = "(if x 1 (if y 2 " + xafStRepeat(1000L, "(progn\n", null) + inner + xafStRepeat(1002L, ")", null) + "\n"
+    val sHd = xafStRepeat(1000L, "(", null) + inner + xafStRepeat(1000L, ")", null) + "\n"
     val okLin = (xafStCheckIdem(sCall, all, true, "(let*") &&
         xafStCheckIdem(sCond, all, true, "(let*") &&
         xafStCheckIdem(sThr, all, true, "(let*") &&
         xafStCheckIdem(sMv, all, true, "(let*") &&
         xafStCheckIdem(sWh, all, true, "(let*") &&
         xafStCheckIdem(sIfc, all, true, "(let*") &&
-        xafStCheckIdem(sIm, all, true, "(let*"))
+        xafStCheckIdem(sIm, all, true, "(let*") &&
+        xafStCheckIdem(sProg, all, true, "(let*") &&
+        xafStCheckIdem(sHd, all, true, "(let*"))
     val sLet = "(def f () " + xafStRepeat(1500L, "(let ((a 1)) ", null) + "a" + xafStRepeat(1500L, ")", null) + ")\n"
     val okLet = xafStCheckIdem(sLet, all, true, "(let* ((a 1)")
     val sDcall = "(def f () " + xafStRepeat(45000L, "(id ", null) + "1" + xafStRepeat(45000L, ")", null) + ")\n"

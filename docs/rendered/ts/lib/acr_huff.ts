@@ -444,15 +444,25 @@ export namespace acr_huff {
     } else {
       const b = al_at(s, i);
       const bl = al_at(lens, b);
-      const acc1 = (al_wrap((acc << (bl & 63n))) | al_vec_ref(codes, b));
-      const nb1 = al_wrap((nbits + bl));
-      return huffEncodeLoop(s, al_wrap((i + 1n)), n, codes, lens, acc1, nb1, sb);
+      if (((bl < 1n) || (bl > 30n))) {
+        return "";
+      } else {
+        const acc1 = (al_wrap((acc << (bl & 63n))) | al_vec_ref(codes, b));
+        const nb1 = al_wrap((nbits + bl));
+        return huffEncodeLoop(s, al_wrap((i + 1n)), n, codes, lens, acc1, nb1, sb);
+      }
     }
   }
 
-  /** Encode s using a caller-supplied prebuilt Huffman table. */
+  /** Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table). */
   export function acrHuffEncodeWith(ht: HuffTable, s: string): string {
-    return huffEncodeLoop(s, 0n, al_len(s), hufftableCodes(ht), hufftableLens(ht), 0n, 0n, strbufNew(al_len(s)));
+    const codes = hufftableCodes(ht);
+    const lens = hufftableLens(ht);
+    if (((al_len(codes) < 256n) || (al_len(lens) < 256n))) {
+      return "";
+    } else {
+      return huffEncodeLoop(s, 0n, al_len(s), codes, lens, 0n, 0n, strbufNew(al_len(s)));
+    }
   }
 
   /** Encode s using RFC 7541 Appendix B Huffman coding. */
@@ -463,7 +473,7 @@ export namespace acr_huff {
   /** Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte. */
   // local
   /** @unique sb: !strbuf */
-  function huffDecodeLoop(s: string, i: bigint, end: bigint, oct: bigint, bitIdx: bigint, node: bigint, bitsInSym: bigint, allOnes: boolean, left: bigint[], right: bigint[], syms: bigint[], sb: Strbuf, count: bigint, limit: bigint): res.Result<string, string> {
+  function huffDecodeLoop(s: string, i: bigint, end: bigint, oct: bigint, bitIdx: bigint, node: bigint, bitsInSym: bigint, allOnes: boolean, left: bigint[], right: bigint[], syms: bigint[], tlen: bigint, sb: Strbuf, count: bigint, limit: bigint): res.Result<string, string> {
     if ((bitIdx < 0n)) {
       if ((i >= end)) {
         if (((bitsInSym <= 7n) && ((bitsInSym === 0n) || al_truthy(allOnes)))) {
@@ -472,39 +482,48 @@ export namespace acr_huff {
           return res.err("huff: invalid RFC 7541 padding");
         }
       } else {
-        return huffDecodeLoop(s, al_wrap((i + 1n)), end, al_at(s, i), 7n, node, bitsInSym, allOnes, left, right, syms, sb, count, limit);
+        return huffDecodeLoop(s, al_wrap((i + 1n)), end, al_at(s, i), 7n, node, bitsInSym, allOnes, left, right, syms, tlen, sb, count, limit);
       }
     } else {
       const b = ((oct >> (bitIdx & 63n)) & 1n);
       const next = ((b === 0n) ? al_vec_ref(left, node) : al_vec_ref(right, node));
       const bit1 = al_wrap((bitIdx - 1n));
-      if ((next < 0n)) {
+      if (((next < 0n) || (next >= tlen))) {
         return res.err("huff: invalid codeword");
       } else {
         const symbol = al_vec_ref(syms, next);
         if ((symbol === 256n)) {
           return res.err("huff: unexpected EOS symbol");
         } else if ((symbol < 0n)) {
-          return huffDecodeLoop(s, i, end, oct, bit1, next, al_wrap((bitsInSym + 1n)), (al_truthy(allOnes) ? al_bool((b === 1n)) : null), left, right, syms, sb, count, limit);
+          return huffDecodeLoop(s, i, end, oct, bit1, next, al_wrap((bitsInSym + 1n)), (al_truthy(allOnes) ? al_bool((b === 1n)) : null), left, right, syms, tlen, sb, count, limit);
+        } else if ((symbol > 255n)) {
+          return res.err("huff: invalid Huffman table");
         } else if ((count >= limit)) {
           return res.err("huff: decoded length exceeds budget");
         } else {
-          return huffDecodeLoop(s, i, end, oct, bit1, 0n, 0n, true, left, right, syms, strbufPushByteBang(sb, symbol), al_wrap((count + 1n)), limit);
+          return huffDecodeLoop(s, i, end, oct, bit1, 0n, 0n, true, left, right, syms, tlen, strbufPushByteBang(sb, symbol), al_wrap((count + 1n)), limit);
         }
       }
     }
   }
 
-  /** Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit. */
+  /** Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit. */
   export function acrHuffDecodeRangeWith(ht: HuffTable, s: string, start: bigint, end: bigint, limit: bigint): res.Result<string, string> {
+    const left = hufftableLeft(ht);
+    const right = hufftableRight(ht);
+    const syms = hufftableSyms(ht);
+    const tlen = al_len(left);
     if (((start < 0n) || (end < start) || (end > al_len(s)))) {
       return res.err("huff: invalid slice bounds");
     } else if ((limit < 0n)) {
       return res.err("huff: negative limit");
+    } else if (((tlen <= 0n) || (!(al_len(right) === tlen)) || (!(al_len(syms) === tlen)))) {
+      return res.err("huff: invalid Huffman table");
     } else {
+      const effLim = ((limit > 67108864n) ? 67108864n : limit);
       const rawLen = al_wrap((end - start));
-      const initCap = ((rawLen < limit) ? rawLen : limit);
-      return huffDecodeLoop(s, start, end, 0n, -1n, 0n, 0n, true, hufftableLeft(ht), hufftableRight(ht), hufftableSyms(ht), strbufNew(initCap), 0n, limit);
+      const initCap = ((rawLen < effLim) ? rawLen : effLim);
+      return huffDecodeLoop(s, start, end, 0n, -1n, 0n, 0n, true, left, right, syms, tlen, strbufNew(initCap), 0n, effLim);
     }
   }
 

@@ -461,25 +461,25 @@ huff_encode_loop(S, I, N, Codes, Lens, Acc, Nbits, Sb) ->
             end;
             false -> B = al_at(S, I),
             Bl = al_at(Lens, B),
-            Acc1_1 = (al_wrap((Acc bsl (Bl band 63))) bor al_at(Codes, B)),
-            Nb1 = al_wrap((Nbits + Bl)),
-            huff_encode_loop(S, al_wrap((I + 1)), N, Codes, Lens, Acc1_1, Nb1, Sb)
+            case ((Bl < 1) orelse (Bl > 30)) of
+                true -> "";
+                false ->
+                    Acc1_1 = (al_wrap((Acc bsl (Bl band 63))) bor al_at(Codes, B)),
+                    Nb1 = al_wrap((Nbits + Bl)),
+                    huff_encode_loop(S, al_wrap((I + 1)), N, Codes, Lens, Acc1_1, Nb1, Sb)
+            end
         end
     end.
 
-%% Encode s using a caller-supplied prebuilt Huffman table.
+%% Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
 % -spec acr_huff_encode_with(hufftable(), string()) -> string().
 acr_huff_encode_with(Ht, S) ->
-    huff_encode_loop(
-        S,
-        0,
-        al_len(S),
-        hufftable_codes(Ht),
-        hufftable_lens(Ht),
-        0,
-        0,
-        strbuf_new(al_len(S))
-    ).
+    Codes = hufftable_codes(Ht),
+    Lens = hufftable_lens(Ht),
+    case ((al_len(Codes) < 256) orelse (al_len(Lens) < 256)) of
+        true -> "";
+        false -> huff_encode_loop(S, 0, al_len(S), Codes, Lens, 0, 0, strbuf_new(al_len(S)))
+    end.
 
 %% Encode s using RFC 7541 Appendix B Huffman coding.
 % -spec acr_huff_encode(string()) -> string().
@@ -489,8 +489,8 @@ acr_huff_encode(S) ->
 %% Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
 % local
 % !unique: Sb: !strbuf
-% -spec huff_decode_loop(string(), integer(), integer(), integer(), integer(), integer(), integer(), boolean(), list(integer()), list(integer()), list(integer()), strbuf(), integer(), integer()) -> result:result(string(), string()).
-huff_decode_loop(S, I, End, Oct, BitIdx, Node, BitsInSym, AllOnes, Left, Right, Syms, Sb, Count, Limit) ->
+% -spec huff_decode_loop(string(), integer(), integer(), integer(), integer(), integer(), integer(), boolean(), list(integer()), list(integer()), list(integer()), integer(), strbuf(), integer(), integer()) -> result:result(string(), string()).
+huff_decode_loop(S, I, End, Oct, BitIdx, Node, BitsInSym, AllOnes, Left, Right, Syms, Tlen, Sb, Count, Limit) ->
     case (BitIdx < 0) of
         true -> case (I >= End) of
             true ->
@@ -511,6 +511,7 @@ huff_decode_loop(S, I, End, Oct, BitIdx, Node, BitsInSym, AllOnes, Left, Right, 
                     Left,
                     Right,
                     Syms,
+                    Tlen,
                     Sb,
                     Count,
                     Limit
@@ -522,7 +523,7 @@ huff_decode_loop(S, I, End, Oct, BitIdx, Node, BitsInSym, AllOnes, Left, Right, 
             false -> al_at(Right, Node)
         end,
         Bit1 = al_wrap((BitIdx - 1)),
-        case (Next < 0) of
+        case ((Next < 0) orelse (Next >= Tlen)) of
             true -> result:err("huff: invalid codeword");
             false ->
                 Symbol = al_at(Syms, Next),
@@ -541,62 +542,79 @@ huff_decode_loop(S, I, End, Oct, BitIdx, Node, BitsInSym, AllOnes, Left, Right, 
                             Left,
                             Right,
                             Syms,
+                            Tlen,
                             Sb,
                             Count,
                             Limit
                         );
-                        false -> case (Count >= Limit) of
-                            true -> result:err("huff: decoded length exceeds budget");
-                            false -> huff_decode_loop(
-                                S,
-                                I,
-                                End,
-                                Oct,
-                                Bit1,
-                                0,
-                                0,
-                                true,
-                                Left,
-                                Right,
-                                Syms,
-                                strbuf_push_byte_bang(Sb, Symbol),
-                                al_wrap((Count + 1)),
-                                Limit
-                            )
+                        false -> case (Symbol > 255) of
+                            true -> result:err("huff: invalid Huffman table");
+                            false -> case (Count >= Limit) of
+                                true -> result:err("huff: decoded length exceeds budget");
+                                false -> huff_decode_loop(
+                                    S,
+                                    I,
+                                    End,
+                                    Oct,
+                                    Bit1,
+                                    0,
+                                    0,
+                                    true,
+                                    Left,
+                                    Right,
+                                    Syms,
+                                    Tlen,
+                                    strbuf_push_byte_bang(Sb, Symbol),
+                                    al_wrap((Count + 1)),
+                                    Limit
+                                )
+                            end
                         end
                     end
                 end
         end
     end.
 
-%% Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+%% Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
 % -spec acr_huff_decode_range_with(hufftable(), string(), integer(), integer(), integer()) -> result:result(string(), string()).
 acr_huff_decode_range_with(Ht, S, Start, End, Limit) ->
+    Left = hufftable_left(Ht),
+    Right = hufftable_right(Ht),
+    Syms = hufftable_syms(Ht),
+    Tlen = al_len(Left),
     case ((Start < 0) orelse (End < Start) orelse (End > al_len(S))) of
         true -> result:err("huff: invalid slice bounds");
         false -> case (Limit < 0) of
             true -> result:err("huff: negative limit");
-            false -> RawLen = al_wrap((End - Start)),
-            InitCap = case (RawLen < Limit) of
-                true -> RawLen;
-                false -> Limit
-            end,
-            huff_decode_loop(
-                S,
-                Start,
-                End,
-                0,
-                -1,
-                0,
-                0,
-                true,
-                hufftable_left(Ht),
-                hufftable_right(Ht),
-                hufftable_syms(Ht),
-                strbuf_new(InitCap),
-                0,
-                Limit
-            )
+            false -> case ((Tlen =< 0) orelse (not (al_len(Right) =:= Tlen)) orelse (not (al_len(Syms) =:= Tlen))) of
+                true -> result:err("huff: invalid Huffman table");
+                false -> EffLim = case (Limit > 67108864) of
+                    true -> 67108864;
+                    false -> Limit
+                end,
+                RawLen = al_wrap((End - Start)),
+                InitCap = case (RawLen < EffLim) of
+                    true -> RawLen;
+                    false -> EffLim
+                end,
+                huff_decode_loop(
+                    S,
+                    Start,
+                    End,
+                    0,
+                    -1,
+                    0,
+                    0,
+                    true,
+                    Left,
+                    Right,
+                    Syms,
+                    Tlen,
+                    strbuf_new(InitCap),
+                    0,
+                    EffLim
+                )
+            end
         end
     end.
 

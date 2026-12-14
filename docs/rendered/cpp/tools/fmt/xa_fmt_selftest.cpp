@@ -3349,13 +3349,17 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto s_wh = al_cat("(def f () ", xaf_st_repeat(int64_t{30}, "(when ", nullptr), inner, xaf_st_repeat(int64_t{30}, " 1 2)", nullptr), ")\n");
   const auto s_ifc = al_cat("(def f () ", xaf_st_repeat(int64_t{30}, "(if\n ; c\n ", nullptr), inner, xaf_st_repeat(int64_t{30}, " 1 2)", nullptr), ")\n");
   const auto s_im = al_cat("(def f (x) ", xaf_st_repeat(int64_t{30}, "(if-match (Some v) ", nullptr), inner, xaf_st_repeat(int64_t{30}, " v 0)", nullptr), ")\n");
+  const auto s_prog = al_cat("(if x 1 (if y 2 ", xaf_st_repeat(int64_t{1000}, "(progn\n", nullptr), inner, xaf_st_repeat(int64_t{1002}, ")", nullptr), "\n");
+  const auto s_hd = al_cat(xaf_st_repeat(int64_t{1000}, "(", nullptr), inner, xaf_st_repeat(int64_t{1000}, ")", nullptr), "\n");
   const auto ok_lin = (xaf_st_check_idem(s_call, all, true, "(let*") &&
     xaf_st_check_idem(s_cond, all, true, "(let*") &&
     xaf_st_check_idem(s_thr, all, true, "(let*") &&
     xaf_st_check_idem(s_mv, all, true, "(let*") &&
     xaf_st_check_idem(s_wh, all, true, "(let*") &&
     xaf_st_check_idem(s_ifc, all, true, "(let*") &&
-    xaf_st_check_idem(s_im, all, true, "(let*"));
+    xaf_st_check_idem(s_im, all, true, "(let*") &&
+    xaf_st_check_idem(s_prog, all, true, "(let*") &&
+    xaf_st_check_idem(s_hd, all, true, "(let*"));
   const auto s_let = al_cat("(def f () ", xaf_st_repeat(int64_t{1500}, "(let ((a 1)) ", nullptr), "a", xaf_st_repeat(int64_t{1500}, ")", nullptr), ")\n");
   const auto ok_let = xaf_st_check_idem(s_let, all, true, "(let* ((a 1)");
   const auto s_dcall = al_cat("(def f () ", xaf_st_repeat(int64_t{45000}, "(id ", nullptr), "1", xaf_st_repeat(int64_t{45000}, ")", nullptr), ")\n");

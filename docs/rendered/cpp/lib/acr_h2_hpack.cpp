@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 74 fns, 8 structs | 0 effectful]
+// [Alien pure view (cpp) | 75 fns, 8 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -966,9 +966,9 @@ struct HuffTrieAcc;
   }
 }
 
-/// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
-/// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
-[[nodiscard]] H2SettingsVals parse_settings_for_role(std::string payload, int64_t off, int64_t plen, H2SettingsVals st, bool from_server) {
+/// Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen).
+// local
+[[nodiscard]] H2SettingsVals parse_settings_for_role_loop(std::string payload, int64_t off, int64_t plen, H2SettingsVals st, bool from_server) {
   if (off >= plen) {
     return st;
   } else {
@@ -976,7 +976,7 @@ struct HuffTrieAcc;
     const auto val = read_u32_be(payload, al_fx_add(off, int64_t{2}));
     const auto next = al_fx_add(off, int64_t{6});
     if (id == int64_t{1}) {
-      return parse_settings_for_role(
+      return parse_settings_for_role_loop(
         payload,
         next,
         plen,
@@ -988,7 +988,7 @@ struct HuffTrieAcc;
       );
     } else if (id == int64_t{2}) {
       if ((val == int64_t{0}) || ((!from_server) && (val == int64_t{1}))) {
-        return parse_settings_for_role(payload, next, plen, st, from_server);
+        return parse_settings_for_role_loop(payload, next, plen, st, from_server);
       } else {
         return make_h2settingsvals(
           nullptr,
@@ -1002,7 +1002,7 @@ struct HuffTrieAcc;
         );
       }
     } else if (id == int64_t{3}) {
-      return parse_settings_for_role(
+      return parse_settings_for_role_loop(
         payload,
         next,
         plen,
@@ -1022,7 +1022,7 @@ struct HuffTrieAcc;
           int64_t{0}
         );
       } else {
-        return parse_settings_for_role(
+        return parse_settings_for_role_loop(
           payload,
           next,
           plen,
@@ -1046,7 +1046,7 @@ struct HuffTrieAcc;
           int64_t{0}
         );
       } else {
-        return parse_settings_for_role(
+        return parse_settings_for_role_loop(
           payload,
           next,
           plen,
@@ -1055,8 +1055,30 @@ struct HuffTrieAcc;
         );
       }
     } else {
-      return parse_settings_for_role(payload, next, plen, st, from_server);
+      return parse_settings_for_role_loop(payload, next, plen, st, from_server);
     }
+  }
+}
+
+/// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+/// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+[[nodiscard]] H2SettingsVals parse_settings_for_role(std::string payload, int64_t off, int64_t plen, H2SettingsVals st, bool from_server) {
+  if ((off < int64_t{0}) ||
+    (plen < off) ||
+    (plen > al_len(payload)) ||
+    (!(al_mod(al_fx_sub(plen, off), int64_t{6}) == int64_t{0}))) {
+    return make_h2settingsvals(
+      nullptr,
+      int64_t{6},
+      int64_t{0},
+      int64_t{0},
+      int64_t{0},
+      int64_t{0},
+      int64_t{0},
+      int64_t{0}
+    );
+  } else {
+    return parse_settings_for_role_loop(payload, off, plen, st, from_server);
   }
 }
 

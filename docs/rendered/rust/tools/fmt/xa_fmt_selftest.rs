@@ -2123,13 +2123,23 @@ fn xaf_st_hostile_nesting_and_linear_emit() -> Val {
     let s_wh = concat("(def f () ", xaf_st_repeat(30, "(when ", None), inner, xaf_st_repeat(30, " 1 2)", None), ")\n");
     let s_ifc = concat("(def f () ", xaf_st_repeat(30, "(if\n ; c\n ", None), inner, xaf_st_repeat(30, " 1 2)", None), ")\n");
     let s_im = concat("(def f (x) ", xaf_st_repeat(30, "(if-match (Some v) ", None), inner, xaf_st_repeat(30, " v 0)", None), ")\n");
+    let s_prog = concat("(if x 1 (if y 2 ", xaf_st_repeat(1000, "(progn\n", None), inner, xaf_st_repeat(1002, ")", None), "\n");
+    let s_hd = concat(xaf_st_repeat(1000, "(", None), inner, xaf_st_repeat(1000, ")", None), "\n");
     let ok_lin = if al_truthy(&(xaf_st_check_idem(s_call, all, true, "(let*"))) {
         if al_truthy(&(xaf_st_check_idem(s_cond, all, true, "(let*"))) {
             if al_truthy(&(xaf_st_check_idem(s_thr, all, true, "(let*"))) {
                 if al_truthy(&(xaf_st_check_idem(s_mv, all, true, "(let*"))) {
                     if al_truthy(&(xaf_st_check_idem(s_wh, all, true, "(let*"))) {
                         if al_truthy(&(xaf_st_check_idem(s_ifc, all, true, "(let*"))) {
-                            xaf_st_check_idem(s_im, all, true, "(let*")
+                            if al_truthy(&(xaf_st_check_idem(s_im, all, true, "(let*"))) {
+                                if al_truthy(&(xaf_st_check_idem(s_prog, all, true, "(let*"))) {
+                                    xaf_st_check_idem(s_hd, all, true, "(let*")
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
                         } else {
                             None
                         }

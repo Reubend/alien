@@ -3050,6 +3050,8 @@ func xafStHostileNestingAndLinearEmit() any {
 	sWh := alCat("(def f () ", xafStRepeat(30, "(when ", nil), inner, xafStRepeat(30, " 1 2)", nil), ")\n")
 	sIfc := alCat("(def f () ", xafStRepeat(30, "(if\n ; c\n ", nil), inner, xafStRepeat(30, " 1 2)", nil), ")\n")
 	sIm := alCat("(def f (x) ", xafStRepeat(30, "(if-match (Some v) ", nil), inner, xafStRepeat(30, " v 0)", nil), ")\n")
+	sProg := alCat("(if x 1 (if y 2 ", xafStRepeat(1000, "(progn\n", nil), inner, xafStRepeat(1002, ")", nil), "\n")
+	sHd := alCat(xafStRepeat(1000, "(", nil), inner, xafStRepeat(1000, ")", nil), "\n")
 	okLin := alAnd(
 		xafStCheckIdem(sCall, all, true, "(let*"),
 		func() any {
@@ -3068,7 +3070,17 @@ func xafStHostileNestingAndLinearEmit() any {
 											return alAnd(
 												xafStCheckIdem(sIfc, all, true, "(let*"),
 												func() any {
-													return xafStCheckIdem(sIm, all, true, "(let*")
+													return alAnd(
+														xafStCheckIdem(sIm, all, true, "(let*"),
+														func() any {
+															return alAnd(
+																xafStCheckIdem(sProg, all, true, "(let*"),
+																func() any {
+																	return xafStCheckIdem(sHd, all, true, "(let*")
+																},
+															)
+														},
+													)
 												},
 											)
 										},

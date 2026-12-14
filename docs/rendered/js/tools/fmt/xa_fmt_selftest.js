@@ -2231,6 +2231,8 @@ function xafStHostileNestingAndLinearEmit() {
   const sWh = ("(def f () " + xafStRepeat(30n, "(when ", null) + inner + xafStRepeat(30n, " 1 2)", null) + ")\n");
   const sIfc = ("(def f () " + xafStRepeat(30n, "(if\n ; c\n ", null) + inner + xafStRepeat(30n, " 1 2)", null) + ")\n");
   const sIm = ("(def f (x) " + xafStRepeat(30n, "(if-match (Some v) ", null) + inner + xafStRepeat(30n, " v 0)", null) + ")\n");
+  const sProg = ("(if x 1 (if y 2 " + xafStRepeat(1000n, "(progn\n", null) + inner + xafStRepeat(1002n, ")", null) + "\n");
+  const sHd = (xafStRepeat(1000n, "(", null) + inner + xafStRepeat(1000n, ")", null) + "\n");
   const okLin = (
     al_truthy(xafStCheckIdem(sCall, all, true, "(let*"))
       ? (
@@ -2243,7 +2245,15 @@ function xafStHostileNestingAndLinearEmit() {
                     al_truthy(xafStCheckIdem(sWh, all, true, "(let*"))
                       ? (
                         al_truthy(xafStCheckIdem(sIfc, all, true, "(let*"))
-                          ? xafStCheckIdem(sIm, all, true, "(let*")
+                          ? (
+                            al_truthy(xafStCheckIdem(sIm, all, true, "(let*"))
+                              ? (
+                                al_truthy(xafStCheckIdem(sProg, all, true, "(let*"))
+                                  ? xafStCheckIdem(sHd, all, true, "(let*")
+                                  : null
+                              )
+                              : null
+                          )
                           : null
                       )
                       : null

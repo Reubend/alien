@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 84 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -118,70 +118,113 @@ function xafReindentSpan(src, st, en, oldCol, newCol) {
   }
 }
 
-/** Render leading blank lines and `;` comments aligned to the target column. */
-function xafEmitTriv(triv, col, acc) {
+/** Push a non-empty fragment onto reversed output list `acc`. */
+// local
+/** @param {string} s @param {XafStrlist} acc @returns {XafStrlist} */
+function xafPush(s, acc) {
+  if ((al_len(s) > 0n)) {
+    return cons(s, acc);
+  } else {
+    return acc;
+  }
+}
+
+/** True when the last non-empty fragment in `acc` ends with a live `;` line comment (O(1) leaf check). */
+// local
+/** @returns {boolean} */
+function xafAccEndsWithCmtP(acc) {
+  return ((!(acc === null)) ? xafHasTrailingLineCmt(head(acc)) : null);
+}
+
+/** Stream leading blank lines and `;` comments aligned to `col` directly onto reversed fragment list `acc`. */
+// local
+function xafEmitTrivAcc(triv, col, acc) {
   if ((triv === null)) {
-    return bytesConcat(reverse(acc));
+    return acc;
   } else {
     const t0 = head(triv);
     if (al_eq(head(t0), sym("blank"))) {
-      return xafEmitTriv(tail(triv), col, cons("\n", acc));
+      return xafEmitTrivAcc(tail(triv), col, cons("\n", acc));
     } else {
-      return xafEmitTriv(tail(triv), col, cons((xafSpaces(col) + tail(t0) + "\n"), acc));
+      return xafEmitTrivAcc(tail(triv), col, cons("\n", cons(tail(t0), xafPush(xafSpaces(col), acc))));
     }
+  }
+}
+
+/** Render leading blank lines and `;` comments aligned to the target column. */
+function xafEmitTriv(triv, col, acc) {
+  return bytesConcat(reverse(xafEmitTrivAcc(triv, col, acc)));
+}
+
+/** Close a streamed S-expression in `acc`, breaking onto a new indented line if trailing comments are present. */
+// local
+function xafEmitCloseAcc(acc, trail, col) {
+  const tr = xafStripBlankTriv(trail, null);
+  const needNl = ((!(tr === null)) ? true : xafAccEndsWithCmtP(acc));
+  if (al_truthy(needNl)) {
+    return cons(")", xafPush(xafSpaces(col), xafEmitTrivAcc(tr, col, cons("\n", acc))));
+  } else {
+    return cons(")", acc);
   }
 }
 
 /** Close a formatted S-expression, breaking onto a new indented line if trailing comments are present. */
 function xafEmitClose(bodyS, trail, col) {
-  const trS = xafEmitTriv(xafStripBlankTriv(trail, null), col, null);
-  const needNl = ((al_len(trS) > 0n) ? true : xafHasTrailingLineCmt(bodyS));
-  if (al_truthy(needNl)) {
-    return (bodyS + "\n" + trS + xafSpaces(col) + ")");
+  return bytesConcat(reverse(xafEmitCloseAcc(xafPush(bodyS, null), trail, col)));
+}
+
+/** Stream a CST item's node followed by any attached same-line EOL comment onto `acc`. */
+// local
+function xafEmitItemBodyAcc(src, it, col, acc) {
+  const acc1 = xafEmitNodeAcc(src, xafItemNode(it), col, acc);
+  const eol = xafItemEol(it);
+  if ((al_len(eol) > 0n)) {
+    return cons(eol, cons(" ", acc1));
   } else {
-    return (bodyS + ")");
+    return acc1;
   }
 }
 
 /** Emit a CST item's node followed by any attached same-line EOL comment. */
 function xafEmitItemBody(src, it, col) {
-  const s = xafEmitNode(src, xafItemNode(it), col);
-  const eol = xafItemEol(it);
-  if ((al_len(eol) > 0n)) {
-    return (s + " " + eol);
+  return bytesConcat(reverse(xafEmitItemBodyAcc(src, it, col, null)));
+}
+
+/** Stream a sequence of CST items one per line aligned to `col` onto `acc` without quadratic string copying. */
+// local
+function xafEmitLinesAcc(src, items, col, acc) {
+  if ((items === null)) {
+    return acc;
   } else {
-    return s;
+    const it = head(items);
+    const acc1 = xafPush(xafSpaces(col), xafEmitTrivAcc(xafItemTriv(it), col, acc));
+    const acc2 = xafEmitItemBodyAcc(src, it, col, acc1);
+    const acc3 = ((tail(items) === null) ? acc2 : cons("\n", acc2));
+    return xafEmitLinesAcc(src, tail(items), col, acc3);
   }
 }
 
 /** Render a sequence of CST items one per line aligned to a common column. */
 function xafEmitLinesLoop(src, items, col, acc) {
-  if ((items === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    const it = head(items);
-    const tr = xafEmitTriv(xafItemTriv(it), col, null);
-    const bs = xafEmitItemBody(src, it, col);
-    const sep = ((tail(items) === null) ? "" : "\n");
-    return xafEmitLinesLoop(src, tail(items), col, cons((tr + xafSpaces(col) + bs + sep), acc));
-  }
+  return bytesConcat(reverse(xafEmitLinesAcc(src, items, col, acc)));
 }
 
-/** Render `let`/`let*` binding pairs aligned under the opening binding paren, keeping comments intact. */
-function xafEmitLetBnds(src, bitems, bcol, acc, firstp) {
+/** Stream `let`/`let*` binding pairs aligned under the opening binding paren onto `acc`, keeping comments intact. */
+// local
+function xafEmitLetBndsAcc(src, bitems, bcol, acc, firstp) {
   if ((bitems === null)) {
-    return bytesConcat(reverse(acc));
+    return acc;
   } else {
     const it = head(bitems);
-    const tr = xafEmitTriv(xafItemTriv(it), bcol, null);
-    const bs = xafEmitItemBody(src, it, bcol);
-    const sep = ((tail(bitems) === null) ? "" : "\n");
-    if ((al_truthy(firstp) && (al_len(tr) === 0n))) {
-      return xafEmitLetBnds(src, tail(bitems), bcol, cons((bs + sep), acc), null);
-    } else {
-      const pfx = (al_truthy(firstp) ? ("\n" + tr + xafSpaces(bcol)) : (tr + xafSpaces(bcol)));
-      return xafEmitLetBnds(src, tail(bitems), bcol, cons((pfx + bs + sep), acc), null);
-    }
+    const tr = xafItemTriv(it);
+    const acc1 = (
+      (al_truthy(firstp) && (tr === null))
+        ? acc
+        : xafPush(xafSpaces(bcol), xafEmitTrivAcc(tr, bcol, (al_truthy(firstp) ? cons("\n", acc) : acc)))
+    );
+    const acc2 = xafEmitItemBodyAcc(src, it, bcol, acc1);
+    const acc3 = ((tail(bitems) === null) ? acc2 : cons("\n", acc2));
+    return xafEmitLetBndsAcc(src, tail(bitems), bcol, acc3, null);
   }
 }
 
@@ -561,67 +604,79 @@ function xafTryEmitSingle(src, nd, col, maxEnd) {
   }
 }
 
-/** Render one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block. */
-function xafEmitCondClause(src, ci, col) {
+/** Stream one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block onto `acc`. */
+// local
+function xafEmitCondClauseAcc(src, ci, col, acc) {
   const cnd = xafItemNode(ci);
-  const tr = xafEmitTriv(xafItemTriv(ci), col, null);
+  const acc0 = xafPush(xafSpaces(col), xafEmitTrivAcc(xafItemTriv(ci), col, acc));
   const eol = xafItemEol(ci);
-  const eolS = ((al_len(eol) > 0n) ? (" " + eol) : "");
+  const addEol = ((a) => {
+    if ((al_len(eol) > 0n)) {
+      return cons(eol, cons(" ", a));
+    } else {
+      return a;
+    }
+  });
   if ((!(al_eq(al_at(cnd, 0n), sym("list"))))) {
-    return (tr + xafSpaces(col) + xafEmitNode(src, cnd, col) + eolS);
+    return addEol(xafEmitNodeAcc(src, cnd, col, acc0));
   } else {
     const citems = al_at(cnd, 1n);
     if (((citems === null) || (xafNodeStart(cnd) >= 0n))) {
-      return (tr + xafSpaces(col) + xafEmitNode(src, cnd, col) + eolS);
+      return addEol(xafEmitNodeAcc(src, cnd, col, acc0));
     } else if ((xafListLen(citems) === 2n)) {
       const tIt = head(citems);
       const bIt = head(tail(citems));
       const tTr = xafStripBlankTriv(xafItemTriv(tIt), null);
-      const ts = xafEmitItemBody(src, tIt, al_wrap((col + 1n)));
       const bTr = xafItemTriv(bIt);
+      const tsInl = (
+        ((tTr === null) && (bTr === null) && (al_at(cnd, 2n) === null))
+          ? xafTryEmitItemSingle(src, tIt, al_wrap((col + 1n)), 77n, null)
+          : null
+      );
       const bsInline = (
-        ((tTr === null) &&
-          (bTr === null) &&
-          (al_at(cnd, 2n) === null) &&
-          (!al_truthy(xafHasNl(ts))) &&
-          (!al_truthy(xafHasTrailingLineCmt(ts))))
-          ? xafTryEmitItemSingle(src, bIt, (col + 2n + al_len(ts)), 77n, null)
+        ((!(tsInl === null)) && (!al_truthy(xafHasTrailingLineCmt(tsInl))))
+          ? xafTryEmitItemSingle(src, bIt, (col + 2n + al_len(tsInl)), 77n, null)
           : null
       );
       if (((!(bsInline === null)) &&
         (!al_truthy(xafHasTrailingLineCmt(bsInline))) &&
-        ((col + 3n + al_len(ts) + al_len(bsInline)) <= 78n))) {
-        return (tr + xafSpaces(col) + "(" + ts + " " + bsInline + ")" + eolS);
+        ((col + 3n + al_len(tsInl) + al_len(bsInline)) <= 78n))) {
+        return addEol(cons(")", cons(bsInline, cons(" ", cons(tsInl, cons("(", acc0))))));
       } else {
         const bcol = al_wrap((col + 1n));
-        const ttrS = xafEmitTriv(tTr, bcol, null);
-        const tHdr = ((tTr === null) ? ("(" + ts) : ("(\n" + ttrS + xafSpaces(bcol) + ts));
-        const btrS = xafEmitTriv(bTr, bcol, null);
-        const bs = xafEmitItemBody(src, bIt, bcol);
-        const inner = (tHdr + "\n" + btrS + xafSpaces(bcol) + bs);
-        return (tr + xafSpaces(col) + xafEmitClose(inner, al_at(cnd, 2n), bcol) + eolS);
+        const acc1 = (
+          (tTr === null)
+            ? xafEmitItemBodyAcc(src, tIt, bcol, cons("(", acc0))
+            : xafEmitItemBodyAcc(src, tIt, bcol, xafPush(xafSpaces(bcol), xafEmitTrivAcc(tTr, bcol, cons("(\n", acc0))))
+        );
+        const acc2 = xafPush(xafSpaces(bcol), xafEmitTrivAcc(bTr, bcol, cons("\n", acc1)));
+        const acc3 = xafEmitItemBodyAcc(src, bIt, bcol, acc2);
+        return addEol(xafEmitCloseAcc(acc3, al_at(cnd, 2n), bcol));
       }
     } else {
       const tIt = head(citems);
       const tTr = xafStripBlankTriv(xafItemTriv(tIt), null);
       const bcol = al_wrap((col + 1n));
-      const ts = xafEmitItemBody(src, tIt, bcol);
-      const tHdr = ((tTr === null) ? ("(" + ts) : ("(\n" + xafEmitTriv(tTr, bcol, null) + xafSpaces(bcol) + ts));
-      const restS = xafEmitLinesLoop(src, tail(citems), bcol, null);
-      const inner = (tHdr + "\n" + restS);
-      return (tr + xafSpaces(col) + xafEmitClose(inner, al_at(cnd, 2n), bcol) + eolS);
+      const acc1 = (
+        (tTr === null)
+          ? xafEmitItemBodyAcc(src, tIt, bcol, cons("(", acc0))
+          : xafEmitItemBodyAcc(src, tIt, bcol, xafPush(xafSpaces(bcol), xafEmitTrivAcc(tTr, bcol, cons("(\n", acc0))))
+      );
+      const acc2 = xafEmitLinesAcc(src, tail(citems), bcol, cons("\n", acc1));
+      return addEol(xafEmitCloseAcc(acc2, al_at(cnd, 2n), bcol));
     }
   }
 }
 
-/** Render all clauses of a `cond` form separated by newlines. */
-function xafEmitCondClauses(src, cls, col, acc) {
+/** Stream all clauses of a `cond` form separated by newlines onto `acc`. */
+// local
+function xafEmitCondClausesAcc(src, cls, col, acc) {
   if ((cls === null)) {
-    return bytesConcat(reverse(acc));
+    return acc;
   } else {
-    const s = xafEmitCondClause(src, head(cls), col);
-    const sep = ((tail(cls) === null) ? "" : "\n");
-    return xafEmitCondClauses(src, tail(cls), col, cons((s + sep), acc));
+    const acc1 = xafEmitCondClauseAcc(src, head(cls), col, acc);
+    const acc2 = ((tail(cls) === null) ? acc1 : cons("\n", acc1));
+    return xafEmitCondClausesAcc(src, tail(cls), col, acc2);
   }
 }
 
@@ -662,15 +717,16 @@ function xafLastLineCol(s, startCol) {
   }
 }
 
-/** Render a function definition's optional `-> RetType` and `!cap` annotations inline when single-line, or cleanly aligned when multiline. */
-function xafEmitDefunHdr(src, hdr, col, hdrCol) {
+/** Stream a function definition's optional `-> RetType` and `!cap` annotations onto `acc`. */
+// local
+function xafEmitDefunHdrAcc(src, hdr, col, hdrCol, acc) {
   if ((hdr === null)) {
-    return "";
+    return acc;
   } else {
     const lim = (al_eq(al_vec_get_or(xafItemNode(head(hdr)), 7n, null), sym("t12-ret")) ? 88n : -1n);
     const hs = xafTryEmitInlineArgs(src, hdr, hdrCol, lim, null);
     if (((!(hs === null)) && ((lim < 0n) || (al_wrap((hdrCol + al_len(hs))) <= 88n)))) {
-      return hs;
+      return xafPush(hs, acc);
     } else {
       const hcol = al_wrap((col + 2n));
       const aIt = head(hdr);
@@ -678,13 +734,16 @@ function xafEmitDefunHdr(src, hdr, col, hdrCol) {
         al_equal(xafSymLow(xafItemNode(aIt)), "->") &&
         (al_len(xafItemEol(aIt)) === 0n) &&
         (xafItemTriv(head(tail(hdr))) === null))) {
-        const aTr = xafEmitTriv(xafItemTriv(aIt), hcol, null);
-        const rS = xafEmitItemBody(src, head(tail(hdr)), al_wrap((hcol + 3n)));
+        const acc1 = cons("-> ", xafPush(xafSpaces(hcol), xafEmitTrivAcc(xafItemTriv(aIt), hcol, cons("\n", acc))));
+        const acc2 = xafEmitItemBodyAcc(src, head(tail(hdr)), al_wrap((hcol + 3n)), acc1);
         const rest = tail(tail(hdr));
-        const restS = ((rest === null) ? "" : ("\n" + xafEmitLinesLoop(src, rest, hcol, null)));
-        return ("\n" + aTr + xafSpaces(hcol) + "-> " + rS + restS);
+        if ((rest === null)) {
+          return acc2;
+        } else {
+          return xafEmitLinesAcc(src, rest, hcol, cons("\n", acc2));
+        }
       } else {
-        return ("\n" + xafEmitLinesLoop(src, hdr, hcol, null));
+        return xafEmitLinesAcc(src, hdr, hcol, cons("\n", acc));
       }
     }
   }
@@ -712,11 +771,9 @@ function xafEmitTraitHdrRest(src, items, col, curCol, acc) {
   }
 }
 
-/**
- * Wave-T11 trait and impl arm of `xaf-emit-node`: lays out a `trait`/`impl` form's header items and its members,
- * keeping the first header item on the head line when it carries no leading trivia.
- */
-function xafEmitTraitImpl(src, hn, args, hdS, trail, col) {
+/** Wave-T11 trait and impl arm of `xaf-emit-node-acc`: streams a `trait`/`impl` form's header and members onto `acc`. */
+// local
+function xafEmitTraitImplAcc(src, hn, args, hdS, trail, col, acc) {
   const [hdr, members] = xafSplitTraitImplHdr(hn, args);
   const a0 = head(hdr);
   const hdrS = (
@@ -733,79 +790,88 @@ function xafEmitTraitImpl(src, hn, args, hdS, trail, col) {
       })()
       : xafEmitTraitHdrRest(src, hdr, col, -1n, null)
   );
-  const restS = ((members === null) ? "" : ("\n" + xafEmitLinesLoop(src, members, al_wrap((col + 2n)), null)));
-  return xafEmitClose(("(" + hdS + hdrS + restS), trail, al_wrap((col + 2n)));
+  const acc1 = xafPush(hdrS, xafPush(hdS, cons("(", acc)));
+  const acc2 = (
+    (members === null)
+      ? acc1
+      : xafEmitLinesAcc(src, members, al_wrap((col + 2n)), cons("\n", acc1))
+  );
+  return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
 }
 
-/** Pretty-print a dotted-pair CST node inline when short and comment-free, else multi-line. */
+/** Stream a dotted-pair CST node inline when short and comment-free, else multi-line onto `acc`. */
 // local
-function xafEmitDotNode(src, nd, col) {
+function xafEmitDotNodeAcc(src, nd, col, acc) {
   const inl = xafTryEmitDotSingle(src, nd, col, 80n);
   if ((!(inl === null))) {
-    return inl;
+    return cons(inl, acc);
   } else {
     const items = al_at(nd, 1n);
     const tailIt = al_at(nd, 2n);
     const trail = al_at(nd, 3n);
     const bcol = al_wrap((col + 2n));
-    const hdS = xafEmitLinesLoop(src, items, bcol, null);
-    const tTrS = xafEmitTriv(xafItemTriv(tailIt), bcol, null);
-    const tBs = xafEmitItemBody(src, tailIt, al_wrap((bcol + 2n)));
-    return xafEmitClose(("(\n" + hdS + "\n" + tTrS + xafSpaces(bcol) + ". " + tBs), trail, bcol);
+    const acc1 = xafEmitLinesAcc(src, items, bcol, cons("(\n", acc));
+    const acc2 = cons(". ", xafPush(xafSpaces(bcol), xafEmitTrivAcc(xafItemTriv(tailIt), bcol, cons("\n", acc1))));
+    const acc3 = xafEmitItemBodyAcc(src, tailIt, al_wrap((bcol + 2n)), acc2);
+    return xafEmitCloseAcc(acc3, trail, bcol);
   }
 }
 
-/** Pretty-print a `let`/`let*`/`par-let` list node with aligned bindings and body lines. */
+/** Stream a `let`/`let*`/`par-let` list node with aligned bindings and body lines onto `acc`. */
 // local
-function xafEmitListLet(src, hdS, hn, args, trail, col) {
+function xafEmitListLetAcc(src, hdS, hn, args, trail, col, acc) {
   const bndsIt = head(args);
   const bndsNd = xafItemNode(bndsIt);
   const bitems = al_at(bndsNd, 1n);
   const bndsTr = xafStripBlankTriv(xafItemTriv(bndsIt), null);
   const bndsEol = xafItemEol(bndsIt);
-  const bndsEolS = ((al_len(bndsEol) > 0n) ? (" " + bndsEol) : "");
   const bcol = ((bndsTr === null) ? (col + al_len(hn) + 3n) : al_wrap((col + 3n)));
-  const bstr = (
-    (bitems === null)
-      ? xafEmitClose("(", al_at(bndsNd, 2n), bcol)
-      : xafEmitClose(("(" + xafEmitLetBnds(src, bitems, bcol, null, true)), al_at(bndsNd, 2n), bcol)
-  );
-  const bodyS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
-  const inner = (
+  const acc1 = (
     (bndsTr === null)
-      ? ("(" + hdS + " " + bstr + bndsEolS + "\n" + bodyS)
-      : ("(" + hdS + "\n" + xafEmitTriv(bndsTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + bstr + bndsEolS + "\n" + bodyS)
+      ? cons(" ", xafPush(hdS, cons("(", acc)))
+      : xafPush(xafSpaces(al_wrap((col + 2n))), xafEmitTrivAcc(bndsTr, al_wrap((col + 2n)), cons("\n", xafPush(hdS, cons("(", acc)))))
   );
-  return xafEmitClose(inner, trail, al_wrap((col + 2n)));
+  const acc2 = (
+    (bitems === null)
+      ? xafEmitCloseAcc(cons("(", acc1), al_at(bndsNd, 2n), bcol)
+      : xafEmitCloseAcc(xafEmitLetBndsAcc(src, bitems, bcol, cons("(", acc1), true), al_at(bndsNd, 2n), bcol)
+  );
+  const acc3 = ((al_len(bndsEol) > 0n) ? cons("\n", cons(bndsEol, cons(" ", acc2))) : cons("\n", acc2));
+  const acc4 = xafEmitLinesAcc(src, tail(args), al_wrap((col + 2n)), acc3);
+  return xafEmitCloseAcc(acc4, trail, al_wrap((col + 2n)));
 }
 
-/** Pretty-print a `(->> init step ...)` thread form with one step per indented line. */
+/** Stream a `(->> init step ...)` thread form with one step per indented line onto `acc`. */
 // local
-function xafEmitListThread(src, args, trail, col) {
+function xafEmitListThreadAcc(src, args, trail, col, acc) {
   const initIt = head(args);
   const steps = tail(args);
   const initTr = xafStripBlankTriv(xafItemTriv(initIt), null);
   if ((steps === null)) {
-    if ((initTr === null)) {
-      return xafEmitClose(("(->> " + xafEmitItemBody(src, initIt, al_wrap((col + 5n)))), trail, al_wrap((col + 2n)));
-    } else {
-      return xafEmitClose(("(->>\n" + xafEmitTriv(initTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, initIt, al_wrap((col + 2n)))), trail, al_wrap((col + 2n)));
-    }
-  } else {
-    const stS = xafEmitLinesLoop(src, steps, al_wrap((col + 2n)), null);
-    const initInl = ((initTr === null) ? xafTryEmitItemSingle(src, initIt, al_wrap((col + 5n)), -1n, true) : null);
-    const hdr = (
-      (!(initInl === null))
-        ? ("(->> " + initInl + "\n")
-        : ("(->>\n" + xafEmitTriv(initTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, initIt, al_wrap((col + 2n))) + "\n")
+    const acc1 = (
+      (initTr === null)
+        ? xafEmitItemBodyAcc(src, initIt, al_wrap((col + 5n)), cons("(->> ", acc))
+        : xafEmitItemBodyAcc(src, initIt, al_wrap((col + 2n)), xafPush(xafSpaces(al_wrap((col + 2n))), xafEmitTrivAcc(initTr, al_wrap((col + 2n)), cons("(->>\n", acc))))
     );
-    return xafEmitClose((hdr + stS), trail, al_wrap((col + 2n)));
+    return xafEmitCloseAcc(acc1, trail, al_wrap((col + 2n)));
+  } else {
+    const initInl = ((initTr === null) ? xafTryEmitItemSingle(src, initIt, al_wrap((col + 5n)), -1n, true) : null);
+    const acc1 = (
+      (!(initInl === null))
+        ? cons("\n", cons(initInl, cons("(->> ", acc)))
+        : cons(
+          "\n",
+          xafEmitItemBodyAcc(src, initIt, al_wrap((col + 2n)), xafPush(xafSpaces(al_wrap((col + 2n))), xafEmitTrivAcc(initTr, al_wrap((col + 2n)), cons("(->>\n", acc))))
+        )
+    );
+    const acc2 = xafEmitLinesAcc(src, steps, al_wrap((col + 2n)), acc1);
+    return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
   }
 }
 
-/** Pretty-print a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body. */
+/** Stream a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body onto `acc`. */
 // local
-function xafEmitListDefun(src, hdS, hn, args, trail, col) {
+function xafEmitListDefunAcc(src, hdS, hn, args, trail, col, acc) {
   const [hdr, body] = xafSkipDefunHeader(tail(tail(args)));
   const nmCol = (col + al_len(hn) + 2n);
   const nmS = xafEmitItemBody(src, head(args), nmCol);
@@ -814,140 +880,190 @@ function xafEmitListDefun(src, hdS, hn, args, trail, col) {
   const psSep = (al_truthy(nmMl) ? ("\n" + xafSpaces(psCol)) : " ");
   const psS = xafEmitItemBody(src, head(tail(args)), psCol);
   const hdrCol = al_wrap((xafLastLineCol(psS, psCol) + 1n));
-  const hdrS = xafEmitDefunHdr(src, hdr, col, hdrCol);
-  const bS = xafEmitLinesLoop(src, body, al_wrap((col + 2n)), null);
-  return xafEmitClose(("(" + hdS + " " + nmS + psSep + psS + hdrS + "\n" + bS), trail, al_wrap((col + 2n)));
+  const acc1 = xafPush(psS, xafPush(psSep, xafPush(nmS, cons(" ", xafPush(hdS, cons("(", acc))))));
+  const acc2 = xafEmitDefunHdrAcc(src, hdr, col, hdrCol, acc1);
+  const acc3 = xafEmitLinesAcc(src, body, al_wrap((col + 2n)), cons("\n", acc2));
+  return xafEmitCloseAcc(acc3, trail, al_wrap((col + 2n)));
 }
 
-/** Pretty-print a `mv-let` or `bind` form, breaking the producer onto its own line when wide. */
+/** Stream a `mv-let` or `bind` form onto `acc`, breaking the producer onto its own line when wide. */
 // local
-function xafEmitListMvlet(src, hdS, hn, args, trail, col) {
+function xafEmitListMvletAcc(src, hdS, hn, args, trail, col, acc) {
   const vsS = xafEmitItemBody(src, head(args), (col + al_len(hn) + 2n));
   const prIt = head(tail(args));
   const prCol = (col + al_len(hn) + 3n + al_len(vsS));
   const prInl = ((xafItemTriv(prIt) === null) ? xafTryEmitItemSingle(src, prIt, prCol, 83n, true) : null);
-  const bS = xafEmitLinesLoop(src, tail(tail(args)), al_wrap((col + 2n)), null);
-  const hdr = (
+  const acc0 = xafPush(vsS, cons(" ", xafPush(hdS, cons("(", acc))));
+  const acc1 = (
     ((!(prInl === null)) && ((prCol + 1n + al_len(prInl)) <= 84n))
-      ? ("(" + hdS + " " + vsS + " " + prInl + "\n")
-      : ("(" + hdS + " " + vsS + "\n" + xafEmitTriv(xafItemTriv(prIt), al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, prIt, al_wrap((col + 2n))) + "\n")
+      ? cons("\n", cons(prInl, cons(" ", acc0)))
+      : cons(
+        "\n",
+        xafEmitItemBodyAcc(src, prIt, al_wrap((col + 2n)), xafPush(xafSpaces(al_wrap((col + 2n))), xafEmitTrivAcc(xafItemTriv(prIt), al_wrap((col + 2n)), cons("\n", acc0))))
+      )
   );
-  return xafEmitClose((hdr + bS), trail, al_wrap((col + 2n)));
+  const acc2 = xafEmitLinesAcc(src, tail(tail(args)), al_wrap((col + 2n)), acc1);
+  return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
 }
 
-/** Pretty-print a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise), else one arg per line. */
+/**
+ * Stream a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise),
+ * else one arg per line onto `acc`, streaming deep non-atom heads directly without materializing quadratic copies.
+ */
 // local
-function xafEmitListDefault(src, nd, hdS, args, trail, col) {
+function xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, acc) {
   const budget = (al_eq(al_vec_get_or(nd, 6n, null), sym("type-or")) ? 88n : 80n);
-  const inl = (
-    ((trail === null) && (!al_truthy(xafHasNl(hdS))))
-      ? xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), al_wrap((budget - 1n)), null)
-      : null
-  );
-  if (((!(inl === null)) && ((col + 2n + al_len(hdS) + al_len(inl)) <= budget))) {
-    return ("(" + hdS + inl + ")");
-  } else if ((args === null)) {
-    return xafEmitClose(("(" + hdS), trail, al_wrap((col + 2n)));
+  const hdInl = xafTryEmitSingle(src, hdNd, al_wrap((col + 1n)), al_wrap((budget - 1n)));
+  const hdS = ((!(hdInl === null)) ? hdInl : (((args === null) || (col >= 73n)) ? null : xafEmitNode(src, hdNd, al_wrap((col + 1n)))));
+  if ((hdS === null)) {
+    const acc1 = xafEmitNodeAcc(src, hdNd, al_wrap((col + 1n)), cons("(", acc));
+    const acc2 = ((args === null) ? acc1 : xafEmitLinesAcc(src, args, al_wrap((col + 2n)), cons("\n", acc1)));
+    return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
   } else {
-    const a0It = head(args);
-    const a0Col = (col + 2n + al_len(hdS));
-    const a0S = ((xafItemTriv(a0It) === null) ? xafTryEmitItemSingle(src, a0It, a0Col, 75n, true) : null);
-    if (((!(a0S === null)) && ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
-      const restS = (
-        (tail(args) === null)
-          ? ""
-          : ("\n" + xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null))
-      );
-      return xafEmitClose(("(" + hdS + " " + a0S + restS), trail, al_wrap((col + 2n)));
+    const inl = (
+      ((trail === null) && (!al_truthy(xafHasNl(hdS))))
+        ? xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), al_wrap((budget - 1n)), null)
+        : null
+    );
+    if (((!(inl === null)) && ((col + 2n + al_len(hdS) + al_len(inl)) <= budget))) {
+      return cons(")", xafPush(inl, xafPush(hdS, cons("(", acc))));
+    } else if ((args === null)) {
+      return xafEmitCloseAcc(xafPush(hdS, cons("(", acc)), trail, al_wrap((col + 2n)));
     } else {
-      return xafEmitClose(("(" + hdS + "\n" + xafEmitLinesLoop(src, args, al_wrap((col + 2n)), null)), trail, al_wrap((col + 2n)));
+      const a0It = head(args);
+      const a0Col = (col + 2n + al_len(hdS));
+      const a0S = ((xafItemTriv(a0It) === null) ? xafTryEmitItemSingle(src, a0It, a0Col, 75n, true) : null);
+      if (((!(a0S === null)) && ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
+        const acc1 = cons(a0S, cons(" ", xafPush(hdS, cons("(", acc))));
+        const acc2 = (
+          (tail(args) === null)
+            ? acc1
+            : xafEmitLinesAcc(src, tail(args), al_wrap((col + 2n)), cons("\n", acc1))
+        );
+        return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
+      } else {
+        return xafEmitCloseAcc(xafEmitLinesAcc(src, args, al_wrap((col + 2n)), cons("\n", xafPush(hdS, cons("(", acc)))), trail, al_wrap((col + 2n)));
+      }
     }
   }
 }
 
-/** Pretty-print a list CST node by dispatching special forms and macro layouts to focused emitters. */
+/** Render a general call list using the streaming accumulator emitter (compatibility wrapper for shard callers). */
+function xafEmitListDefault(src, nd, hdS, args, trail, col) {
+  const hdNd = [sym("atom"), hdS, stringDowncase(hdS), -1n, -1n, -1n, null];
+  return bytesConcat(reverse(xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, null)));
+}
+
+/** Stream a tagged special-layout list node (`type-rec`, `t15-where-hdr`, `t18-*`, `t21*`) onto `acc`. */
 // local
-function xafEmitListNode(src, nd, col) {
+function xafEmitListTaggedAcc(src, nd, hdNd, hn, args, trail, col, acc) {
+  const tag = al_vec_get_or(nd, 6n, null);
+  if (al_eq(tag, sym("t15-where-hdr"))) {
+    return xafPush(xafT15EmitWhereHdr(src, nd, col), acc);
+  } else if (al_eq(tag, sym("t21-len"))) {
+    const flat = xafT21FlatLenNode(src, nd, col);
+    if ((!(flat === null))) {
+      return xafPush(flat, acc);
+    } else {
+      return xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, acc);
+    }
+  } else if ((al_eq(tag, sym("type-rec")) ||
+    al_eq(tag, sym("t18-ty-pat")) ||
+    al_eq(tag, sym("t18-bind-form")) ||
+    al_eq(tag, sym("t21a-newtype")))) {
+    const hdS = xafEmitNode(src, hdNd, al_wrap((col + 1n)));
+    return xafPush((al_eq(tag, sym("type-rec")) ? xafT15EmitRecord(src, nd, hdS, args, trail, col) : (al_eq(tag, sym("t18-ty-pat")) ? xafT18EmitTyPat(src, nd, hdS, args, trail, col) : (al_eq(tag, sym("t18-bind-form")) ? xafT18EmitBindForm(src, nd, hdS, hn, args, trail, col) : xafT21aEmitNewtype(src, nd, hdS, args, trail, col)))), acc);
+  } else {
+    return xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, acc);
+  }
+}
+
+/** Stream a list CST node onto `acc` by dispatching special forms and macro layouts to focused streaming emitters. */
+// local
+function xafEmitListNodeAcc(src, nd, col, acc) {
   const items = al_at(nd, 1n);
   const trail = al_at(nd, 2n);
   if ((items === null)) {
-    return xafEmitClose("(", trail, al_wrap((col + 2n)));
+    return xafEmitCloseAcc(cons("(", acc), trail, al_wrap((col + 2n)));
   } else {
     const hdIt = head(items);
     const hdNd = xafItemNode(hdIt);
     const hn = xafSymLow(hdNd);
     const args = tail(items);
-    const hdS = xafEmitNode(src, hdNd, al_wrap((col + 1n)));
     if (al_truthy(xafItemHasCmtsP(hdIt))) {
       const hdTr = xafStripBlankTriv(xafItemTriv(hdIt), null);
-      const hdB = xafEmitItemBody(src, hdIt, ((hdTr === null) ? al_wrap((col + 1n)) : al_wrap((col + 2n))));
-      const pfx = (
+      const acc1 = (
         (hdTr === null)
-          ? ("(" + hdB)
-          : ("(\n" + xafEmitTriv(hdTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + hdB)
+          ? xafEmitItemBodyAcc(src, hdIt, al_wrap((col + 1n)), cons("(", acc))
+          : xafEmitItemBodyAcc(src, hdIt, al_wrap((col + 2n)), xafPush(xafSpaces(al_wrap((col + 2n))), xafEmitTrivAcc(hdTr, al_wrap((col + 2n)), cons("(\n", acc))))
       );
-      const restS = ((args === null) ? "" : ("\n" + xafEmitLinesLoop(src, args, al_wrap((col + 2n)), null)));
-      return xafEmitClose((pfx + restS), trail, al_wrap((col + 2n)));
+      const acc2 = ((args === null) ? acc1 : xafEmitLinesAcc(src, args, al_wrap((col + 2n)), cons("\n", acc1)));
+      return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
+    } else if ((hn === null)) {
+      return xafEmitListTaggedAcc(src, nd, hdNd, hn, args, trail, col, acc);
     } else if (((al_equal(hn, "let") || al_equal(hn, "let*") || al_equal(hn, "par-let")) &&
       pairp(args) &&
       pairp(tail(args)) &&
       al_eq(al_at(xafItemNode(head(args)), 0n), sym("list")))) {
-      return xafEmitListLet(src, hdS, hn, args, trail, col);
+      return xafEmitListLetAcc(src, al_at(hdNd, 1n), hn, args, trail, col, acc);
     } else if ((al_equal(hn, "->>") && pairp(args))) {
-      return xafEmitListThread(src, args, trail, col);
+      return xafEmitListThreadAcc(src, args, trail, col, acc);
     } else if (al_equal(hn, "cond")) {
       if ((args === null)) {
-        return xafEmitClose("(cond", trail, al_wrap((col + 2n)));
+        return xafEmitCloseAcc(cons("(cond", acc), trail, al_wrap((col + 2n)));
       } else {
-        const cs = xafEmitCondClauses(src, args, al_wrap((col + 2n)), null);
-        return xafEmitClose(("(cond\n" + cs), trail, al_wrap((col + 2n)));
+        return xafEmitCloseAcc(xafEmitCondClausesAcc(src, args, al_wrap((col + 2n)), cons("(cond\n", acc)), trail, al_wrap((col + 2n)));
       }
     } else if ((al_equal(hn, "if") && (xafListLen(args) >= 2n))) {
       const tIt = head(args);
       const tTr = xafStripBlankTriv(xafItemTriv(tIt), null);
-      const bS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
-      const hdr = (
+      const acc1 = (
         (tTr === null)
-          ? ("(if " + xafEmitItemBody(src, tIt, al_wrap((col + 4n))) + "\n")
-          : ("(if\n" + xafEmitTriv(tTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, tIt, al_wrap((col + 2n))) + "\n")
+          ? cons("\n", xafEmitItemBodyAcc(src, tIt, al_wrap((col + 4n)), cons("(if ", acc)))
+          : cons(
+            "\n",
+            xafEmitItemBodyAcc(src, tIt, al_wrap((col + 2n)), xafPush(xafSpaces(al_wrap((col + 2n))), xafEmitTrivAcc(tTr, al_wrap((col + 2n)), cons("(if\n", acc))))
+          )
       );
-      return xafEmitClose((hdr + bS), trail, al_wrap((col + 2n)));
+      const acc2 = xafEmitLinesAcc(src, tail(args), al_wrap((col + 2n)), acc1);
+      return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
     } else if ((al_truthy(xafDefunHeadP(hn)) &&
       (xafListLen(args) >= 3n) &&
       (!al_truthy(xafItemHasCmtsP(head(args)))) &&
       (!al_truthy(xafItemHasCmtsP(head(tail(args))))))) {
-      return xafEmitListDefun(src, hdS, hn, args, trail, col);
+      return xafEmitListDefunAcc(src, al_at(hdNd, 1n), hn, args, trail, col, acc);
     } else if (((al_equal(hn, "mv-let") || al_equal(hn, "bind")) &&
       (xafListLen(args) >= 3n) &&
       (!al_truthy(xafItemHasCmtsP(head(args)))))) {
-      return xafEmitListMvlet(src, hdS, hn, args, trail, col);
+      return xafEmitListMvletAcc(src, al_at(hdNd, 1n), hn, args, trail, col, acc);
     } else if ((al_equal(hn, "lambda") && pairp(args) && (!al_truthy(xafItemHasCmtsP(head(args)))))) {
       const [lhdr, lbody] = xafSkipLambdaHeader(tail(args));
       const psCol = (col + al_len(hn) + 2n);
       const psS = xafEmitItemBody(src, head(args), psCol);
       const hdrCol = al_wrap((xafLastLineCol(psS, psCol) + 1n));
-      const hdrS = xafEmitDefunHdr(src, lhdr, col, hdrCol);
-      const restS = ((lbody === null) ? "" : ("\n" + xafEmitLinesLoop(src, lbody, al_wrap((col + 2n)), null)));
-      return xafEmitClose(("(" + hdS + " " + psS + hdrS + restS), trail, al_wrap((col + 2n)));
+      const acc1 = xafPush(psS, cons(" ", xafPush(al_at(hdNd, 1n), cons("(", acc))));
+      const acc2 = xafEmitDefunHdrAcc(src, lhdr, col, hdrCol, acc1);
+      const acc3 = ((lbody === null) ? acc2 : xafEmitLinesAcc(src, lbody, al_wrap((col + 2n)), cons("\n", acc2)));
+      return xafEmitCloseAcc(acc3, trail, al_wrap((col + 2n)));
     } else if ((pairp(args) &&
       (al_equal(hn, "case") || al_equal(hn, "match") || al_equal(hn, "module")) &&
       (!al_truthy(xafItemHasCmtsP(head(args)))))) {
-      const a0S = xafEmitItemBody(src, head(args), (col + al_len(hn) + 2n));
-      const restS = (
+      const acc1 = xafEmitItemBodyAcc(src, head(args), (col + al_len(hn) + 2n), cons(" ", xafPush(al_at(hdNd, 1n), cons("(", acc))));
+      const acc2 = (
         (tail(args) === null)
-          ? ""
-          : ("\n" + xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null))
+          ? acc1
+          : xafEmitLinesAcc(src, tail(args), al_wrap((col + 2n)), cons("\n", acc1))
       );
-      return xafEmitClose(("(" + hdS + " " + a0S + restS), trail, al_wrap((col + 2n)));
+      return xafEmitCloseAcc(acc2, trail, al_wrap((col + 2n)));
     } else if ((pairp(args) &&
       al_truthy(xafTraitImplHeadP(hn)) &&
       al_eq(al_at(xafItemNode(head(args)), 0n), sym("list")))) {
-      return xafEmitTraitImpl(src, hn, args, hdS, trail, col);
+      return xafEmitTraitImplAcc(src, hn, args, al_at(hdNd, 1n), trail, col, acc);
     } else if ((al_equal(hn, "progn") || al_equal(hn, "with-arena") || al_equal(hn, "recv-match"))) {
       if ((args === null)) {
-        return xafEmitClose(("(" + hdS), trail, al_wrap((col + 2n)));
+        return xafEmitCloseAcc(xafPush(al_at(hdNd, 1n), cons("(", acc)), trail, al_wrap((col + 2n)));
       } else {
-        return xafEmitClose(("(" + hdS + "\n" + xafEmitLinesLoop(src, args, al_wrap((col + 2n)), null)), trail, al_wrap((col + 2n)));
+        return xafEmitCloseAcc(xafEmitLinesAcc(src, args, al_wrap((col + 2n)), cons("\n", xafPush(al_at(hdNd, 1n), cons("(", acc)))), trail, al_wrap((col + 2n)));
       }
     } else if (al_truthy((() => {
       const bn = xafBaseSymName(hn);
@@ -962,6 +1078,7 @@ function xafEmitListNode(src, nd, col) {
         )
       );
     })())) {
+      const hdS = al_at(hdNd, 1n);
       const a0It = head(args);
       const a0S = (
         (xafItemTriv(a0It) === null)
@@ -969,83 +1086,71 @@ function xafEmitListNode(src, nd, col) {
           : null
       );
       if (((!(a0S === null)) && ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
-        const restS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
-        return xafEmitClose(("(" + hdS + " " + a0S + "\n" + restS), trail, al_wrap((col + 2n)));
+        return xafEmitCloseAcc(xafEmitLinesAcc(src, tail(args), al_wrap((col + 2n)), cons("\n", cons(a0S, cons(" ", xafPush(hdS, cons("(", acc)))))), trail, al_wrap((col + 2n)));
       } else {
-        return xafEmitClose(("(" + hdS + "\n" + xafEmitLinesLoop(src, args, al_wrap((col + 2n)), null)), trail, al_wrap((col + 2n)));
+        return xafEmitCloseAcc(xafEmitLinesAcc(src, args, al_wrap((col + 2n)), cons("\n", xafPush(hdS, cons("(", acc)))), trail, al_wrap((col + 2n)));
       }
-    } else if (al_eq(al_vec_get_or(nd, 6n, null), sym("type-rec"))) {
-      return xafT15EmitRecord(src, nd, hdS, args, trail, col);
-    } else if (al_eq(al_vec_get_or(nd, 6n, null), sym("t15-where-hdr"))) {
-      return xafT15EmitWhereHdr(src, nd, col);
-    } else if (al_eq(al_vec_get_or(nd, 6n, null), sym("t18-ty-pat"))) {
-      return xafT18EmitTyPat(src, nd, hdS, args, trail, col);
-    } else if (al_eq(al_vec_get_or(nd, 6n, null), sym("t18-bind-form"))) {
-      return xafT18EmitBindForm(src, nd, hdS, hn, args, trail, col);
-    } else if (al_eq(al_vec_get_or(nd, 6n, null), sym("t21-len"))) {
-      const flat = xafT21FlatLenNode(src, nd, col);
-      if ((!(flat === null))) {
-        return flat;
-      } else {
-        return xafEmitListDefault(src, nd, hdS, args, trail, col);
-      }
-    } else if (al_eq(al_vec_get_or(nd, 6n, null), sym("t21a-newtype"))) {
-      return xafT21aEmitNewtype(src, nd, hdS, args, trail, col);
     } else {
-      return xafEmitListDefault(src, nd, hdS, args, trail, col);
+      return xafEmitListTaggedAcc(src, nd, hdNd, hn, args, trail, col, acc);
+    }
+  }
+}
+
+/** Stream a CST node onto `acc`: verbatim-reindent unmodified spans and lay out rewritten forms in O(output_size). */
+// local
+function xafEmitNodeAcc(src, nd, col, acc) {
+  const st = xafNodeStart(nd);
+  if ((st >= 0n)) {
+    return xafPush(xafReindentSpan(src, st, xafNodeEnd(nd), xafNodeCol(nd), col), acc);
+  } else {
+    const k = al_at(nd, 0n);
+    if (al_eq(k, sym("atom"))) {
+      return xafPush(al_at(nd, 1n), acc);
+    } else if (al_eq(k, sym("quote"))) {
+      const qi = al_at(nd, 2n);
+      const qtr = xafStripBlankTriv(xafItemTriv(qi), null);
+      if ((qtr === null)) {
+        return xafEmitItemBodyAcc(src, qi, al_wrap((col + al_len(al_at(nd, 1n)))), xafPush(al_at(nd, 1n), acc));
+      } else {
+        return xafEmitItemBodyAcc(src, qi, col, xafPush(xafSpaces(col), xafEmitTrivAcc(qtr, col, cons("\n", xafPush(al_at(nd, 1n), acc)))));
+      }
+    } else if (al_eq(k, sym("dot"))) {
+      return xafEmitDotNodeAcc(src, nd, col, acc);
+    } else if (al_eq(k, sym("vec"))) {
+      const items = al_at(nd, 1n);
+      const trail = al_at(nd, 2n);
+      if ((items === null)) {
+        return xafEmitCloseAcc(cons("#(", acc), trail, al_wrap((col + 2n)));
+      } else {
+        const inl = ((trail === null) ? xafTryEmitInlineArgs(src, items, al_wrap((col + 2n)), 78n, null) : null);
+        if (((!(inl === null)) && ((col + 2n + al_len(inl)) <= 78n))) {
+          return cons(")", xafPush(al_sub(inl, 1n, al_len(inl)), cons("#(", acc)));
+        } else {
+          return xafEmitCloseAcc(xafEmitLinesAcc(src, items, al_wrap((col + 2n)), cons("#(\n", acc)), trail, al_wrap((col + 2n)));
+        }
+      }
+    } else if (al_eq(k, sym("list"))) {
+      return xafEmitListNodeAcc(src, nd, col, acc);
+    } else {
+      return acc;
     }
   }
 }
 
 /** Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly. */
 function xafEmitNode(src, nd, col) {
-  const st = xafNodeStart(nd);
-  if ((st >= 0n)) {
-    return xafReindentSpan(src, st, xafNodeEnd(nd), xafNodeCol(nd), col);
-  } else {
-    const k = al_at(nd, 0n);
-    if (al_eq(k, sym("atom"))) {
-      return al_at(nd, 1n);
-    } else if (al_eq(k, sym("quote"))) {
-      const qi = al_at(nd, 2n);
-      const qtr = xafStripBlankTriv(xafItemTriv(qi), null);
-      if ((qtr === null)) {
-        return (al_at(nd, 1n) + xafEmitItemBody(src, qi, al_wrap((col + al_len(al_at(nd, 1n))))));
-      } else {
-        return (al_at(nd, 1n) + "\n" + xafEmitTriv(qtr, col, null) + xafSpaces(col) + xafEmitItemBody(src, qi, col));
-      }
-    } else if (al_eq(k, sym("dot"))) {
-      return xafEmitDotNode(src, nd, col);
-    } else if (al_eq(k, sym("vec"))) {
-      const items = al_at(nd, 1n);
-      const trail = al_at(nd, 2n);
-      if ((items === null)) {
-        return xafEmitClose("#(", trail, al_wrap((col + 2n)));
-      } else {
-        const inl = ((trail === null) ? xafTryEmitInlineArgs(src, items, al_wrap((col + 2n)), 78n, null) : null);
-        if (((!(inl === null)) && ((col + 2n + al_len(inl)) <= 78n))) {
-          return ("#(" + al_sub(inl, 1n, al_len(inl)) + ")");
-        } else {
-          return xafEmitClose(("#(\n" + xafEmitLinesLoop(src, items, al_wrap((col + 2n)), null)), trail, al_wrap((col + 2n)));
-        }
-      }
-    } else if (al_eq(k, sym("list"))) {
-      return xafEmitListNode(src, nd, col);
-    } else {
-      return "";
-    }
-  }
+  return bytesConcat(reverse(xafEmitNodeAcc(src, nd, col, null)));
 }
 
-/** Render top-level CST items as fragments for a single final join with the shebang and trailing trivia. */
+/** Render top-level CST items directly onto reversed fragment list `acc` for a single final `bytes-concat`. */
 function xafEmitTopLoop(src, items, acc) {
   if ((items === null)) {
     return acc;
   } else {
     const it = head(items);
-    const tr = xafEmitTriv(xafItemTriv(it), 0n, null);
-    const bs = xafEmitItemBody(src, it, 0n);
-    return xafEmitTopLoop(src, tail(items), cons("\n", cons(bs, cons(tr, acc))));
+    const acc1 = xafEmitTrivAcc(xafItemTriv(it), 0n, acc);
+    const acc2 = xafEmitItemBodyAcc(src, it, 0n, acc1);
+    return xafEmitTopLoop(src, tail(items), cons("\n", acc2));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 78 fns, 6 structs | 0 effectful]
+// [Alien pure view (go) | 79 fns, 6 structs | 0 effectful]
 package acr_h3_qpack
 
 // Alien semantics helpers used below
@@ -220,13 +220,23 @@ func qintTail(v int64, acc []string) string {
 	}
 }
 
-// Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte.
+// Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 func qpackEncodeInt(flags int64, n int64, v int64) string {
-	maxp := alWrap((alWrap(alShl(1, n)) - 1))
-	if (v < maxp) {
-		return bytesByte((flags | v))
+	nn := func() any {
+		if (n < 1) {
+			return 1
+		} else if (n > 8) {
+			return 8
+		} else {
+			return n
+		}
+	}()
+	vv := func() any { if (v < 0) { return 0 }; return v }()
+	maxp := alWrap((alWrap(alShl(1, nn)) - 1))
+	if (vv < maxp) {
+		return bytesByte(((flags | vv) & 255))
 	} else {
-		return alCat(bytesByte((flags | maxp)), qintTail(alWrap((v - maxp)), nil))
+		return alCat(bytesByte(((flags | maxp) & 255)), qintTail(alWrap((vv - maxp)), nil))
 	}
 }
 
@@ -916,11 +926,31 @@ func qpackTableNewEncoder(peerMaxCap int64, effCap int64, maxBlocked int64) *Qpa
 	}
 }
 
+// True when a QpackTable's counters, caps, and entry map length are structurally consistent.
+// local
+func tableConsistentP(t QpackTable) bool {
+	mc := qpacktableMaxCap(t)
+	cap_2 := qpacktableCap(t)
+	sz := qpacktableSize(t)
+	ic := qpacktableInsertCount(t)
+	dr := qpacktableDroppedCount(t)
+	return ((mc >= 0) &&
+		(mc <= hardMaxTableCap()) &&
+		(cap_2 >= 0) &&
+		(cap_2 <= mc) &&
+		(sz >= 0) &&
+		(dr >= 0) &&
+		(ic >= dr) &&
+		(alLen(qpacktableEntries(t)) == alWrap((ic - dr))))
+}
+
 // Evict oldest entries (lowest absolute indices) until current size <= target-size.
 // local
 func evictLoop(entries map[int64]QpackEntry, size int64, dropped int64, ic int64, target int64) struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } } {
 	if ((size <= target) || (dropped >= ic)) {
 		return struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } }{Head: entries, Tail: alCons(size, dropped)}
+	} else if (!(alHas(entries, dropped))) {
+		return struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } }{Head: entries, Tail: alCons(0, ic)}
 	} else {
 		e := entries[dropped]
 		ns := alWrap((size - qpackentrySize(e)))
@@ -936,7 +966,7 @@ func evictLoop(entries map[int64]QpackEntry, size int64, dropped int64, ic int64
 
 // Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed.
 func qpackTableSetCap(t QpackTable, newCap int64) *QpackTable {
-	if ((newCap < 0) || (newCap > qpacktableMaxCap(t))) {
+	if ((!alTruthy(tableConsistentP(t))) || (newCap < 0) || (newCap > qpacktableMaxCap(t))) {
 		return nil
 	} else {
 		ev := evictLoop(
@@ -965,34 +995,38 @@ func qpackTableSetCap(t QpackTable, newCap int64) *QpackTable {
 
 // Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity.
 func qpackTableInsert(t QpackTable, name string, value string) *QpackTable {
-	esz := qpackEntrySize(name, value)
-	cap_2 := qpacktableCap(t)
-	if (esz > cap_2) {
+	if (!alTruthy(tableConsistentP(t))) {
 		return nil
 	} else {
-		ic := qpacktableInsertCount(t)
-		ev := evictLoop(
-			qpacktableEntries(t),
-			qpacktableSize(t),
-			qpacktableDroppedCount(t),
-			ic,
-			alWrap((cap_2 - esz)),
-		)
-		ent := makeQpackentry(ic, name, value, esz)
-		return makeQpacktable(
-			qpacktableMaxCap(t),
-			qpacktablePeerMaxCap(t),
-			cap_2,
-			alWrap((alHead(alTail(ev)) + esz)),
-			alWrap((ic + 1)),
-			alTail(alTail(ev)),
-			qpacktableKnownReceived(t),
-			qpacktableMaxBlocked(t),
-			alPut(alHead(ev), ic, ent),
-			qpacktableUnacked(t),
-			qpacktableUnackedCount(t),
-			qpacktableHuff(t),
-		)
+		esz := qpackEntrySize(name, value)
+		cap_2 := qpacktableCap(t)
+		if (esz > cap_2) {
+			return nil
+		} else {
+			ic := qpacktableInsertCount(t)
+			ev := evictLoop(
+				qpacktableEntries(t),
+				qpacktableSize(t),
+				qpacktableDroppedCount(t),
+				ic,
+				alWrap((cap_2 - esz)),
+			)
+			ent := makeQpackentry(ic, name, value, esz)
+			return makeQpacktable(
+				qpacktableMaxCap(t),
+				qpacktablePeerMaxCap(t),
+				cap_2,
+				alWrap((alHead(alTail(ev)) + esz)),
+				alWrap((ic + 1)),
+				alTail(alTail(ev)),
+				qpacktableKnownReceived(t),
+				qpacktableMaxBlocked(t),
+				alPut(alHead(ev), ic, ent),
+				qpacktableUnacked(t),
+				qpacktableUnackedCount(t),
+				qpacktableHuff(t),
+			)
+		}
 	}
 }
 
@@ -1012,6 +1046,8 @@ func qpackTableGetAbs(t QpackTable, abs int64) *QpackEntry {
 func dynFindLoop(entries map[int64]QpackEntry, abs int64, dropped int64, name string, value string, wantValue bool) int64 {
 	if (abs < dropped) {
 		return -1
+	} else if (!(alHas(entries, abs))) {
+		return -1
 	} else {
 		e := entries[abs]
 		if (alEqual(qpackentryName(e), name) &&
@@ -1025,14 +1061,18 @@ func dynFindLoop(entries map[int64]QpackEntry, abs int64, dropped int64, name st
 
 // Find the newest live dynamic table entry matching name (and value when want-value), or -1.
 func qpackTableFind(t QpackTable, name string, value string, wantValue bool) int64 {
-	return dynFindLoop(
-		qpacktableEntries(t),
-		alWrap((qpacktableInsertCount(t) - 1)),
-		qpacktableDroppedCount(t),
-		name,
-		value,
-		wantValue,
-	)
+	if (!alTruthy(tableConsistentP(t))) {
+		return -1
+	} else {
+		return dynFindLoop(
+			qpacktableEntries(t),
+			alWrap((qpacktableInsertCount(t) - 1)),
+			qpacktableDroppedCount(t),
+			name,
+			value,
+			wantValue,
+		)
+	}
 }
 
 // RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count.
@@ -1778,7 +1818,7 @@ func safeEvictLimit(tbl QpackTable, curMinAbs int64) int64 {
 func canEvictTo(entries map[int64]QpackEntry, size int64, dropped int64, lim int64, target int64) bool {
 	if (size <= target) {
 		return true
-	} else if (dropped >= lim) {
+	} else if ((dropped >= lim) || (!(alHas(entries, dropped)))) {
 		return nil
 	} else {
 		ns := alWrap((size - qpackentrySize(entries[dropped])))

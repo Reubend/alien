@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 78 fns, 6 structs | 0 effectful]
+// [Alien pure view (rust) | 79 fns, 6 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -63,13 +63,15 @@ pub mod acr_h3_qpack {
         }
     }
 
-    /// Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte.
+    /// Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
     pub fn qpack_encode_int(flags: i64, n: i64, v: i64) -> String {
-        let maxp = al_wrap((al_wrap((1 << (n & 63))) - 1));
-        if (v < maxp) {
-            bytes_byte((flags | v))
+        let nn = (if (n < 1) { 1 } else { (if (n > 8) { 8 } else { n }) });
+        let vv = (if (v < 0) { 0 } else { v });
+        let maxp = al_wrap((al_wrap((1 << (nn & 63))) - 1));
+        if (vv < maxp) {
+            bytes_byte(((flags | vv) & 255))
         } else {
-            concat(bytes_byte((flags | maxp)), qint_tail(al_wrap((v - maxp)), None))
+            concat(bytes_byte(((flags | maxp) & 255)), qint_tail(al_wrap((vv - maxp)), None))
         }
     }
 
@@ -907,11 +909,39 @@ pub mod acr_h3_qpack {
         }
     }
 
+    /// True when a QpackTable's counters, caps, and entry map length are structurally consistent.
+    // local
+    fn table_consistent_p(t: QpackTable) -> bool {
+        let mc = qpacktable_max_cap(t);
+        let cap = qpacktable_cap(t);
+        let sz = qpacktable_size(t);
+        let ic = qpacktable_insert_count(t);
+        let dr = qpacktable_dropped_count(t);
+        (
+            (mc >= 0) &&
+            (
+                (mc <= hard_max_table_cap()) &&
+                (
+                    (cap >= 0) &&
+                    (
+                        (cap <= mc) &&
+                        (
+                            (sz >= 0) &&
+                            ((dr >= 0) && ((ic >= dr) && (qpacktable_entries(t).len() == al_wrap((ic - dr)))))
+                        )
+                    )
+                )
+            )
+        )
+    }
+
     /// Evict oldest entries (lowest absolute indices) until current size <= target-size.
     // local
     fn evict_loop(entries: HashMap<i64, QpackEntry>, size: i64, dropped: i64, ic: i64, target: i64) -> (HashMap<i64, QpackEntry>, (i64, i64)) {
         if ((size <= target) || (dropped >= ic)) {
             cons(entries, cons(size, dropped))
+        } else if (!entries.contains_key(dropped)) {
+            cons(entries, cons(0, ic))
         } else {
             let e = entries.get(dropped);
             let ns = al_wrap((size - qpackentry_size(e)));
@@ -921,7 +951,7 @@ pub mod acr_h3_qpack {
 
     /// Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed.
     pub fn qpack_table_set_cap(t: QpackTable, new_cap: i64) -> Option<QpackTable> {
-        if ((new_cap < 0) || (new_cap > qpacktable_max_cap(t))) {
+        if ((!al_truthy(&(table_consistent_p(t)))) || (new_cap < 0) || (new_cap > qpacktable_max_cap(t))) {
             None
         } else {
             let ev = evict_loop(qpacktable_entries(t), qpacktable_size(t), qpacktable_dropped_count(t), qpacktable_insert_count(t), new_cap);
@@ -944,28 +974,32 @@ pub mod acr_h3_qpack {
 
     /// Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity.
     pub fn qpack_table_insert(t: QpackTable, name: String, value: String) -> Option<QpackTable> {
-        let esz = qpack_entry_size(name, value);
-        let cap = qpacktable_cap(t);
-        if (esz > cap) {
+        if (!al_truthy(&(table_consistent_p(t)))) {
             None
         } else {
-            let ic = qpacktable_insert_count(t);
-            let ev = evict_loop(qpacktable_entries(t), qpacktable_size(t), qpacktable_dropped_count(t), ic, al_wrap((cap - esz)));
-            let ent = make_qpackentry(ic, name, value, esz);
-            make_qpacktable(
-                qpacktable_max_cap(t),
-                qpacktable_peer_max_cap(t),
-                cap,
-                al_wrap((head(tail(ev)) + esz)),
-                al_wrap((ic + 1)),
-                tail(tail(ev)),
-                qpacktable_known_received(t),
-                qpacktable_max_blocked(t),
-                map_put(head(ev), ic, ent),
-                qpacktable_unacked(t),
-                qpacktable_unacked_count(t),
-                qpacktable_huff(t)
-            )
+            let esz = qpack_entry_size(name, value);
+            let cap = qpacktable_cap(t);
+            if (esz > cap) {
+                None
+            } else {
+                let ic = qpacktable_insert_count(t);
+                let ev = evict_loop(qpacktable_entries(t), qpacktable_size(t), qpacktable_dropped_count(t), ic, al_wrap((cap - esz)));
+                let ent = make_qpackentry(ic, name, value, esz);
+                make_qpacktable(
+                    qpacktable_max_cap(t),
+                    qpacktable_peer_max_cap(t),
+                    cap,
+                    al_wrap((head(tail(ev)) + esz)),
+                    al_wrap((ic + 1)),
+                    tail(tail(ev)),
+                    qpacktable_known_received(t),
+                    qpacktable_max_blocked(t),
+                    map_put(head(ev), ic, ent),
+                    qpacktable_unacked(t),
+                    qpacktable_unacked_count(t),
+                    qpacktable_huff(t)
+                )
+            }
         }
     }
 
@@ -985,6 +1019,8 @@ pub mod acr_h3_qpack {
     fn dyn_find_loop(entries: HashMap<i64, QpackEntry>, abs_2: i64, dropped: i64, name: String, value: String, want_value: bool) -> i64 {
         if (abs_2 < dropped) {
             -1
+        } else if (!entries.contains_key(abs_2)) {
+            -1
         } else {
             let e = entries.get(abs_2);
             if ((qpackentry_name(e) == name) &&
@@ -998,7 +1034,11 @@ pub mod acr_h3_qpack {
 
     /// Find the newest live dynamic table entry matching name (and value when want-value), or -1.
     pub fn qpack_table_find(t: QpackTable, name: String, value: String, want_value: bool) -> i64 {
-        dyn_find_loop(qpacktable_entries(t), al_wrap((qpacktable_insert_count(t) - 1)), qpacktable_dropped_count(t), name, value, want_value)
+        if (!al_truthy(&(table_consistent_p(t)))) {
+            -1
+        } else {
+            dyn_find_loop(qpacktable_entries(t), al_wrap((qpacktable_insert_count(t) - 1)), qpacktable_dropped_count(t), name, value, want_value)
+        }
     }
 
     /// RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count.
@@ -1760,7 +1800,7 @@ pub mod acr_h3_qpack {
     fn can_evict_to(entries: HashMap<i64, QpackEntry>, size: i64, dropped: i64, lim: i64, target: i64) -> bool {
         if (size <= target) {
             true
-        } else if (dropped >= lim) {
+        } else if ((dropped >= lim) || (!entries.contains_key(dropped))) {
             None
         } else {
             let ns = al_wrap((size - qpackentry_size(entries.get(dropped))));

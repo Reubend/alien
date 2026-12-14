@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 84 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -255,70 +255,124 @@ func xafReindentSpan(src any, st any, en any, oldCol any, newCol any) any {
 	}
 }
 
-// Render leading blank lines and `;` comments aligned to the target column.
-func xafEmitTriv(triv any, col any, acc any) any {
+// Push a non-empty fragment onto reversed output list `acc`.
+// local
+func xafPush(s string, acc XafStrlist) XafStrlist {
+	if (alLen(s) > 0) {
+		return alCons(s, acc)
+	} else {
+		return acc
+	}
+}
+
+// True when the last non-empty fragment in `acc` ends with a live `;` line comment (O(1) leaf check).
+// local
+func xafAccEndsWithCmtP(acc any) bool {
+	return ((!(acc == nil)) && alTruthy(xafHasTrailingLineCmt(alHead(acc))))
+}
+
+// Stream leading blank lines and `;` comments aligned to `col` directly onto reversed fragment list `acc`.
+// local
+func xafEmitTrivAcc(triv any, col any, acc any) any {
 	if (triv == nil) {
-		return bytesConcat(reverse(acc))
+		return acc
 	} else {
 		t0 := alHead(triv)
 		if alEq(alHead(t0), alSym("blank")) {
-			return xafEmitTriv(alTail(triv), col, alCons("\n", acc))
+			return xafEmitTrivAcc(alTail(triv), col, alCons("\n", acc))
 		} else {
-			return xafEmitTriv(alTail(triv), col, alCons(alCat(xafSpaces(col), alTail(t0), "\n"), acc))
+			return xafEmitTrivAcc(
+				alTail(triv),
+				col,
+				alCons("\n", alCons(alTail(t0), xafPush(xafSpaces(col), acc))),
+			)
 		}
+	}
+}
+
+// Render leading blank lines and `;` comments aligned to the target column.
+func xafEmitTriv(triv any, col any, acc any) any {
+	return bytesConcat(reverse(xafEmitTrivAcc(triv, col, acc)))
+}
+
+// Close a streamed S-expression in `acc`, breaking onto a new indented line if trailing comments are present.
+// local
+func xafEmitCloseAcc(acc any, trail any, col any) any {
+	tr := xafStripBlankTriv(trail, nil)
+	needNl := alOr((!(tr == nil)), func() any { return xafAccEndsWithCmtP(acc) })
+	if alTruthy(needNl) {
+		return alCons(")", xafPush(xafSpaces(col), xafEmitTrivAcc(tr, col, alCons("\n", acc))))
+	} else {
+		return alCons(")", acc)
 	}
 }
 
 // Close a formatted S-expression, breaking onto a new indented line if trailing comments are present.
 func xafEmitClose(bodyS any, trail any, col any) any {
-	trS := xafEmitTriv(xafStripBlankTriv(trail, nil), col, nil)
-	needNl := alOr((alLen(trS) > 0), func() any { return xafHasTrailingLineCmt(bodyS) })
-	if alTruthy(needNl) {
-		return alCat(bodyS, "\n", trS, xafSpaces(col), ")")
+	return bytesConcat(reverse(xafEmitCloseAcc(xafPush(bodyS, nil), trail, col)))
+}
+
+// Stream a CST item's node followed by any attached same-line EOL comment onto `acc`.
+// local
+func xafEmitItemBodyAcc(src any, it any, col any, acc any) any {
+	acc1 := xafEmitNodeAcc(src, xafItemNode(it), col, acc)
+	eol := xafItemEol(it)
+	if (alLen(eol) > 0) {
+		return alCons(eol, alCons(" ", acc1))
 	} else {
-		return alCat(bodyS, ")")
+		return acc1
 	}
 }
 
 // Emit a CST item's node followed by any attached same-line EOL comment.
 func xafEmitItemBody(src any, it any, col any) any {
-	s := xafEmitNode(src, xafItemNode(it), col)
-	eol := xafItemEol(it)
-	if (alLen(eol) > 0) {
-		return alCat(s, " ", eol)
+	return bytesConcat(reverse(xafEmitItemBodyAcc(src, it, col, nil)))
+}
+
+// Stream a sequence of CST items one per line aligned to `col` onto `acc` without quadratic string copying.
+// local
+func xafEmitLinesAcc(src any, items any, col any, acc any) any {
+	if (items == nil) {
+		return acc
 	} else {
-		return s
+		it := alHead(items)
+		acc1 := xafPush(xafSpaces(col), xafEmitTrivAcc(xafItemTriv(it), col, acc))
+		acc2 := xafEmitItemBodyAcc(src, it, col, acc1)
+		acc3 := func() any { if (alTail(items) == nil) { return acc2 }; return alCons("\n", acc2) }()
+		return xafEmitLinesAcc(src, alTail(items), col, acc3)
 	}
 }
 
 // Render a sequence of CST items one per line aligned to a common column.
 func xafEmitLinesLoop(src any, items any, col any, acc any) any {
-	if (items == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		it := alHead(items)
-		tr := xafEmitTriv(xafItemTriv(it), col, nil)
-		bs := xafEmitItemBody(src, it, col)
-		sep := func() any { if (alTail(items) == nil) { return "" }; return "\n" }()
-		return xafEmitLinesLoop(src, alTail(items), col, alCons(alCat(tr, xafSpaces(col), bs, sep), acc))
-	}
+	return bytesConcat(reverse(xafEmitLinesAcc(src, items, col, acc)))
 }
 
-// Render `let`/`let*` binding pairs aligned under the opening binding paren, keeping comments intact.
-func xafEmitLetBnds(src any, bitems any, bcol any, acc any, firstp any) any {
+// Stream `let`/`let*` binding pairs aligned under the opening binding paren onto `acc`, keeping comments intact.
+// local
+func xafEmitLetBndsAcc(src any, bitems any, bcol any, acc any, firstp any) any {
 	if (bitems == nil) {
-		return bytesConcat(reverse(acc))
+		return acc
 	} else {
 		it := alHead(bitems)
-		tr := xafEmitTriv(xafItemTriv(it), bcol, nil)
-		bs := xafEmitItemBody(src, it, bcol)
-		sep := func() any { if (alTail(bitems) == nil) { return "" }; return "\n" }()
-		if (alTruthy(firstp) && (alLen(tr) == 0)) {
-			return xafEmitLetBnds(src, alTail(bitems), bcol, alCons(alCat(bs, sep), acc), nil)
-		} else {
-			pfx := func() any { if alTruthy(firstp) { return alCat("\n", tr, xafSpaces(bcol)) }; return alCat(tr, xafSpaces(bcol)) }()
-			return xafEmitLetBnds(src, alTail(bitems), bcol, alCons(alCat(pfx, bs, sep), acc), nil)
-		}
+		tr := xafItemTriv(it)
+		acc1 := func() any {
+			if (alTruthy(firstp) && (tr == nil)) {
+				return acc
+			} else {
+				return xafPush(
+					xafSpaces(bcol),
+					xafEmitTrivAcc(
+						tr,
+						bcol,
+						func() any { if alTruthy(firstp) { return alCons("\n", acc) }; return acc }(),
+					),
+				)
+			}
+		}()
+		acc2 := xafEmitItemBodyAcc(src, it, bcol, acc1)
+		acc3 := func() any { if (alTail(bitems) == nil) { return acc2 }; return alCons("\n", acc2) }()
+		return xafEmitLetBndsAcc(src, alTail(bitems), bcol, acc3, nil)
 	}
 }
 
@@ -710,69 +764,85 @@ func xafTryEmitSingle(src any, nd any, col int64, maxEnd int64) any {
 	}
 }
 
-// Render one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block.
-func xafEmitCondClause(src any, ci any, col any) any {
+// Stream one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block onto `acc`.
+// local
+func xafEmitCondClauseAcc(src any, ci any, col any, acc any) any {
 	cnd := xafItemNode(ci)
-	tr := xafEmitTriv(xafItemTriv(ci), col, nil)
+	acc0 := xafPush(xafSpaces(col), xafEmitTrivAcc(xafItemTriv(ci), col, acc))
 	eol := xafItemEol(ci)
-	eolS := func() any { if (alLen(eol) > 0) { return alCat(" ", eol) }; return "" }()
+	addEol := func(a any) any {
+		if (alLen(eol) > 0) {
+			return alCons(eol, alCons(" ", a))
+		} else {
+			return a
+		}
+	}
 	if (!(alEq(alAt(cnd, 0), alSym("list")))) {
-		return alCat(tr, xafSpaces(col), xafEmitNode(src, cnd, col), eolS)
+		return addEol(xafEmitNodeAcc(src, cnd, col, acc0))
 	} else {
 		citems := alAt(cnd, 1)
 		if ((citems == nil) || (xafNodeStart(cnd) >= 0)) {
-			return alCat(tr, xafSpaces(col), xafEmitNode(src, cnd, col), eolS)
+			return addEol(xafEmitNodeAcc(src, cnd, col, acc0))
 		} else if (xafListLen(citems) == 2) {
 			tIt := alHead(citems)
 			bIt := alHead(alTail(citems))
 			tTr := xafStripBlankTriv(xafItemTriv(tIt), nil)
-			ts := xafEmitItemBody(src, tIt, alWrap((col + 1)))
 			bTr := xafItemTriv(bIt)
-			bsInline := func() any {
-				if ((tTr == nil) &&
-					(bTr == nil) &&
-					(alAt(cnd, 2) == nil) &&
-					(!alTruthy(xafHasNl(ts))) &&
-					(!alTruthy(xafHasTrailingLineCmt(ts)))) {
-					return xafTryEmitItemSingle(src, bIt, (col + 2 + alLen(ts)), 77, nil)
-				} else {
-					return nil
-				}
-			}()
+			tsInl := func() any { if ((tTr == nil) && (bTr == nil) && (alAt(cnd, 2) == nil)) { return xafTryEmitItemSingle(src, tIt, alWrap((col + 1)), 77, nil) }; return nil }()
+			bsInline := func() any { if ((!(tsInl == nil)) && (!alTruthy(xafHasTrailingLineCmt(tsInl)))) { return xafTryEmitItemSingle(src, bIt, (col + 2 + alLen(tsInl)), 77, nil) }; return nil }()
 			if ((!(bsInline == nil)) &&
 				(!alTruthy(xafHasTrailingLineCmt(bsInline))) &&
-				((col + 3 + alLen(ts) + alLen(bsInline)) <= 78)) {
-				return alCat(tr, xafSpaces(col), "(", ts, " ", bsInline, ")", eolS)
+				((col + 3 + alLen(tsInl) + alLen(bsInline)) <= 78)) {
+				return addEol(alCons(")", alCons(bsInline, alCons(" ", alCons(tsInl, alCons("(", acc0))))))
 			} else {
 				bcol := alWrap((col + 1))
-				ttrS := xafEmitTriv(tTr, bcol, nil)
-				tHdr := func() any { if (tTr == nil) { return alCat("(", ts) }; return alCat("(\n", ttrS, xafSpaces(bcol), ts) }()
-				btrS := xafEmitTriv(bTr, bcol, nil)
-				bs := xafEmitItemBody(src, bIt, bcol)
-				inner := alCat(tHdr, "\n", btrS, xafSpaces(bcol), bs)
-				return alCat(tr, xafSpaces(col), xafEmitClose(inner, alAt(cnd, 2), bcol), eolS)
+				acc1 := func() any {
+					if (tTr == nil) {
+						return xafEmitItemBodyAcc(src, tIt, bcol, alCons("(", acc0))
+					} else {
+						return xafEmitItemBodyAcc(
+							src,
+							tIt,
+							bcol,
+							xafPush(xafSpaces(bcol), xafEmitTrivAcc(tTr, bcol, alCons("(\n", acc0))),
+						)
+					}
+				}()
+				acc2 := xafPush(xafSpaces(bcol), xafEmitTrivAcc(bTr, bcol, alCons("\n", acc1)))
+				acc3 := xafEmitItemBodyAcc(src, bIt, bcol, acc2)
+				return addEol(xafEmitCloseAcc(acc3, alAt(cnd, 2), bcol))
 			}
 		} else {
 			tIt := alHead(citems)
 			tTr := xafStripBlankTriv(xafItemTriv(tIt), nil)
 			bcol := alWrap((col + 1))
-			ts := xafEmitItemBody(src, tIt, bcol)
-			tHdr := func() any { if (tTr == nil) { return alCat("(", ts) }; return alCat("(\n", xafEmitTriv(tTr, bcol, nil), xafSpaces(bcol), ts) }()
-			restS := xafEmitLinesLoop(src, alTail(citems), bcol, nil)
-			inner := alCat(tHdr, "\n", restS)
-			return alCat(tr, xafSpaces(col), xafEmitClose(inner, alAt(cnd, 2), bcol), eolS)
+			acc1 := func() any {
+				if (tTr == nil) {
+					return xafEmitItemBodyAcc(src, tIt, bcol, alCons("(", acc0))
+				} else {
+					return xafEmitItemBodyAcc(
+						src,
+						tIt,
+						bcol,
+						xafPush(xafSpaces(bcol), xafEmitTrivAcc(tTr, bcol, alCons("(\n", acc0))),
+					)
+				}
+			}()
+			acc2 := xafEmitLinesAcc(src, alTail(citems), bcol, alCons("\n", acc1))
+			return addEol(xafEmitCloseAcc(acc2, alAt(cnd, 2), bcol))
 		}
 	}
 }
 
-// Render all clauses of a `cond` form separated by newlines.
-func xafEmitCondClauses(src any, cls any, col any, acc any) any {
+// Stream all clauses of a `cond` form separated by newlines onto `acc`.
+// local
+func xafEmitCondClausesAcc(src any, cls any, col any, acc any) any {
 	if (cls == nil) {
-		return bytesConcat(reverse(acc))
+		return acc
 	} else {
-		s := xafEmitCondClause(src, alHead(cls), col)
-		sep := func() any { if (alTail(cls) == nil) { return "" }; return "\n" }()
-		return xafEmitCondClauses(src, alTail(cls), col, alCons(alCat(s, sep), acc))
+		acc1 := xafEmitCondClauseAcc(src, alHead(cls), col, acc)
+		acc2 := func() any { if (alTail(cls) == nil) { return acc1 }; return alCons("\n", acc1) }()
+		return xafEmitCondClausesAcc(src, alTail(cls), col, acc2)
 	}
 }
 
@@ -812,15 +882,16 @@ func xafLastLineCol(s string, startCol int64) int64 {
 	}
 }
 
-// Render a function definition's optional `-> RetType` and `!cap` annotations inline when single-line, or cleanly aligned when multiline.
-func xafEmitDefunHdr(src any, hdr any, col any, hdrCol any) any {
+// Stream a function definition's optional `-> RetType` and `!cap` annotations onto `acc`.
+// local
+func xafEmitDefunHdrAcc(src any, hdr any, col any, hdrCol any, acc any) any {
 	if (hdr == nil) {
-		return ""
+		return acc
 	} else {
 		lim := func() any { if alEq(alVecGetOr(xafItemNode(alHead(hdr)), 7, nil), alSym("t12-ret")) { return 88 }; return -1 }()
 		hs := xafTryEmitInlineArgs(src, hdr, hdrCol, lim, nil)
 		if ((!(hs == nil)) && ((lim < 0) || (alWrap((hdrCol + alLen(hs))) <= 88))) {
-			return hs
+			return xafPush(hs, acc)
 		} else {
 			hcol := alWrap((col + 2))
 			aIt := alHead(hdr)
@@ -828,13 +899,16 @@ func xafEmitDefunHdr(src any, hdr any, col any, hdrCol any) any {
 				alEqual(xafSymLow(xafItemNode(aIt)), "->") &&
 				(alLen(xafItemEol(aIt)) == 0) &&
 				(xafItemTriv(alHead(alTail(hdr))) == nil)) {
-				aTr := xafEmitTriv(xafItemTriv(aIt), hcol, nil)
-				rS := xafEmitItemBody(src, alHead(alTail(hdr)), alWrap((hcol + 3)))
+				acc1 := alCons("-> ", xafPush(xafSpaces(hcol), xafEmitTrivAcc(xafItemTriv(aIt), hcol, alCons("\n", acc))))
+				acc2 := xafEmitItemBodyAcc(src, alHead(alTail(hdr)), alWrap((hcol + 3)), acc1)
 				rest := alTail(alTail(hdr))
-				restS := func() any { if (rest == nil) { return "" }; return alCat("\n", xafEmitLinesLoop(src, rest, hcol, nil)) }()
-				return alCat("\n", aTr, xafSpaces(hcol), "-> ", rS, restS)
+				if (rest == nil) {
+					return acc2
+				} else {
+					return xafEmitLinesAcc(src, rest, hcol, alCons("\n", acc2))
+				}
 			} else {
-				return alCat("\n", xafEmitLinesLoop(src, hdr, hcol, nil))
+				return xafEmitLinesAcc(src, hdr, hcol, alCons("\n", acc))
 			}
 		}
 	}
@@ -859,9 +933,9 @@ func xafEmitTraitHdrRest(src string, items [][]any, col int64, curCol int64, acc
 	}
 }
 
-// Wave-T11 trait and impl arm of `xaf-emit-node`: lays out a `trait`/`impl` form's header items and its members,
-// keeping the first header item on the head line when it carries no leading trivia.
-func xafEmitTraitImpl(src any, hn any, args any, hdS any, trail any, col any) any {
+// Wave-T11 trait and impl arm of `xaf-emit-node-acc`: streams a `trait`/`impl` form's header and members onto `acc`.
+// local
+func xafEmitTraitImplAcc(src any, hn any, args any, hdS any, trail any, col any, acc any) any {
 	hdr, members := xafSplitTraitImplHdr(hn, args)
 	a0 := alHead(hdr)
 	hdrS := func() any {
@@ -874,75 +948,112 @@ func xafEmitTraitImpl(src any, hn any, args any, hdS any, trail any, col any) an
 			return xafEmitTraitHdrRest(src, hdr, col, -1, nil)
 		}
 	}()
-	restS := func() any { if (members == nil) { return "" }; return alCat("\n", xafEmitLinesLoop(src, members, alWrap((col + 2)), nil)) }()
-	return xafEmitClose(alCat("(", hdS, hdrS, restS), trail, alWrap((col + 2)))
+	acc1 := xafPush(hdrS, xafPush(hdS, alCons("(", acc)))
+	acc2 := func() any { if (members == nil) { return acc1 }; return xafEmitLinesAcc(src, members, alWrap((col + 2)), alCons("\n", acc1)) }()
+	return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
 }
 
-// Pretty-print a dotted-pair CST node inline when short and comment-free, else multi-line.
+// Stream a dotted-pair CST node inline when short and comment-free, else multi-line onto `acc`.
 // local
-func xafEmitDotNode(src any, nd any, col any) any {
+func xafEmitDotNodeAcc(src any, nd any, col any, acc any) any {
 	inl := xafTryEmitDotSingle(src, nd, col, 80)
 	if (!(inl == nil)) {
-		return inl
+		return alCons(inl, acc)
 	} else {
 		items := alAt(nd, 1)
 		tailIt := alAt(nd, 2)
 		trail := alAt(nd, 3)
 		bcol := alWrap((col + 2))
-		hdS := xafEmitLinesLoop(src, items, bcol, nil)
-		tTrS := xafEmitTriv(xafItemTriv(tailIt), bcol, nil)
-		tBs := xafEmitItemBody(src, tailIt, alWrap((bcol + 2)))
-		return xafEmitClose(alCat("(\n", hdS, "\n", tTrS, xafSpaces(bcol), ". ", tBs), trail, bcol)
+		acc1 := xafEmitLinesAcc(src, items, bcol, alCons("(\n", acc))
+		acc2 := alCons(". ", xafPush(xafSpaces(bcol), xafEmitTrivAcc(xafItemTriv(tailIt), bcol, alCons("\n", acc1))))
+		acc3 := xafEmitItemBodyAcc(src, tailIt, alWrap((bcol + 2)), acc2)
+		return xafEmitCloseAcc(acc3, trail, bcol)
 	}
 }
 
-// Pretty-print a `let`/`let*`/`par-let` list node with aligned bindings and body lines.
+// Stream a `let`/`let*`/`par-let` list node with aligned bindings and body lines onto `acc`.
 // local
-func xafEmitListLet(src any, hdS any, hn any, args any, trail any, col any) any {
+func xafEmitListLetAcc(src any, hdS any, hn any, args any, trail any, col any, acc any) any {
 	bndsIt := alHead(args)
 	bndsNd := xafItemNode(bndsIt)
 	bitems := alAt(bndsNd, 1)
 	bndsTr := xafStripBlankTriv(xafItemTriv(bndsIt), nil)
 	bndsEol := xafItemEol(bndsIt)
-	bndsEolS := func() any { if (alLen(bndsEol) > 0) { return alCat(" ", bndsEol) }; return "" }()
 	bcol := func() any { if (bndsTr == nil) { return (col + alLen(hn) + 3) }; return alWrap((col + 3)) }()
-	bstr := func() any { if (bitems == nil) { return xafEmitClose("(", alAt(bndsNd, 2), bcol) }; return xafEmitClose(alCat("(", xafEmitLetBnds(src, bitems, bcol, nil, true)), alAt(bndsNd, 2), bcol) }()
-	bodyS := xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)
-	inner := func() any { if (bndsTr == nil) { return alCat("(", hdS, " ", bstr, bndsEolS, "\n", bodyS) }; return alCat("(", hdS, "\n", xafEmitTriv(bndsTr, alWrap((col + 2)), nil), xafSpaces(alWrap((col + 2))), bstr, bndsEolS, "\n", bodyS) }()
-	return xafEmitClose(inner, trail, alWrap((col + 2)))
+	acc1 := func() any {
+		if (bndsTr == nil) {
+			return alCons(" ", xafPush(hdS, alCons("(", acc)))
+		} else {
+			return xafPush(
+				xafSpaces(alWrap((col + 2))),
+				xafEmitTrivAcc(bndsTr, alWrap((col + 2)), alCons("\n", xafPush(hdS, alCons("(", acc)))),
+			)
+		}
+	}()
+	acc2 := func() any {
+		if (bitems == nil) {
+			return xafEmitCloseAcc(alCons("(", acc1), alAt(bndsNd, 2), bcol)
+		} else {
+			return xafEmitCloseAcc(
+				xafEmitLetBndsAcc(src, bitems, bcol, alCons("(", acc1), true),
+				alAt(bndsNd, 2),
+				bcol,
+			)
+		}
+	}()
+	acc3 := func() any { if (alLen(bndsEol) > 0) { return alCons("\n", alCons(bndsEol, alCons(" ", acc2))) }; return alCons("\n", acc2) }()
+	acc4 := xafEmitLinesAcc(src, alTail(args), alWrap((col + 2)), acc3)
+	return xafEmitCloseAcc(acc4, trail, alWrap((col + 2)))
 }
 
-// Pretty-print a `(->> init step ...)` thread form with one step per indented line.
+// Stream a `(->> init step ...)` thread form with one step per indented line onto `acc`.
 // local
-func xafEmitListThread(src any, args any, trail any, col any) any {
+func xafEmitListThreadAcc(src any, args any, trail any, col any, acc any) any {
 	initIt := alHead(args)
 	steps := alTail(args)
 	initTr := xafStripBlankTriv(xafItemTriv(initIt), nil)
 	if (steps == nil) {
-		if (initTr == nil) {
-			return xafEmitClose(
-				alCat("(->> ", xafEmitItemBody(src, initIt, alWrap((col + 5)))),
-				trail,
-				alWrap((col + 2)),
-			)
-		} else {
-			return xafEmitClose(
-				alCat("(->>\n", xafEmitTriv(initTr, alWrap((col + 2)), nil), xafSpaces(alWrap((col + 2))), xafEmitItemBody(src, initIt, alWrap((col + 2)))),
-				trail,
-				alWrap((col + 2)),
-			)
-		}
+		acc1 := func() any {
+			if (initTr == nil) {
+				return xafEmitItemBodyAcc(src, initIt, alWrap((col + 5)), alCons("(->> ", acc))
+			} else {
+				return xafEmitItemBodyAcc(
+					src,
+					initIt,
+					alWrap((col + 2)),
+					xafPush(
+						xafSpaces(alWrap((col + 2))),
+						xafEmitTrivAcc(initTr, alWrap((col + 2)), alCons("(->>\n", acc)),
+					),
+				)
+			}
+		}()
+		return xafEmitCloseAcc(acc1, trail, alWrap((col + 2)))
 	} else {
-		stS := xafEmitLinesLoop(src, steps, alWrap((col + 2)), nil)
 		initInl := func() any { if (initTr == nil) { return xafTryEmitItemSingle(src, initIt, alWrap((col + 5)), -1, true) }; return nil }()
-		hdr := func() any { if (!(initInl == nil)) { return alCat("(->> ", initInl, "\n") }; return alCat("(->>\n", xafEmitTriv(initTr, alWrap((col + 2)), nil), xafSpaces(alWrap((col + 2))), xafEmitItemBody(src, initIt, alWrap((col + 2))), "\n") }()
-		return xafEmitClose(alCat(hdr, stS), trail, alWrap((col + 2)))
+		acc1 := func() any {
+			if (!(initInl == nil)) {
+				return alCons("\n", alCons(initInl, alCons("(->> ", acc)))
+			} else {
+				return alCons("\n", xafEmitItemBodyAcc(
+					src,
+					initIt,
+					alWrap((col + 2)),
+					xafPush(
+						xafSpaces(alWrap((col + 2))),
+						xafEmitTrivAcc(initTr, alWrap((col + 2)), alCons("(->>\n", acc)),
+					),
+				))
+			}
+		}()
+		acc2 := xafEmitLinesAcc(src, steps, alWrap((col + 2)), acc1)
+		return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
 	}
 }
 
-// Pretty-print a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body.
+// Stream a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body onto `acc`.
 // local
-func xafEmitListDefun(src any, hdS any, hn any, args any, trail any, col any) any {
+func xafEmitListDefunAcc(src any, hdS any, hn any, args any, trail any, col any, acc any) any {
 	hdr, body := xafSkipDefunHeader(alTail(alTail(args)))
 	nmCol := (col + alLen(hn) + 2)
 	nmS := xafEmitItemBody(src, alHead(args), nmCol)
@@ -951,125 +1062,240 @@ func xafEmitListDefun(src any, hdS any, hn any, args any, trail any, col any) an
 	psSep := func() any { if alTruthy(nmMl) { return alCat("\n", xafSpaces(psCol)) }; return " " }()
 	psS := xafEmitItemBody(src, alHead(alTail(args)), psCol)
 	hdrCol := alWrap((xafLastLineCol(psS, psCol) + 1))
-	hdrS := xafEmitDefunHdr(src, hdr, col, hdrCol)
-	bS := xafEmitLinesLoop(src, body, alWrap((col + 2)), nil)
-	return xafEmitClose(alCat("(", hdS, " ", nmS, psSep, psS, hdrS, "\n", bS), trail, alWrap((col + 2)))
+	acc1 := xafPush(psS, xafPush(psSep, xafPush(nmS, alCons(" ", xafPush(hdS, alCons("(", acc))))))
+	acc2 := xafEmitDefunHdrAcc(src, hdr, col, hdrCol, acc1)
+	acc3 := xafEmitLinesAcc(src, body, alWrap((col + 2)), alCons("\n", acc2))
+	return xafEmitCloseAcc(acc3, trail, alWrap((col + 2)))
 }
 
-// Pretty-print a `mv-let` or `bind` form, breaking the producer onto its own line when wide.
+// Stream a `mv-let` or `bind` form onto `acc`, breaking the producer onto its own line when wide.
 // local
-func xafEmitListMvlet(src any, hdS any, hn any, args any, trail any, col any) any {
+func xafEmitListMvletAcc(src any, hdS any, hn any, args any, trail any, col any, acc any) any {
 	vsS := xafEmitItemBody(src, alHead(args), (col + alLen(hn) + 2))
 	prIt := alHead(alTail(args))
 	prCol := (col + alLen(hn) + 3 + alLen(vsS))
 	prInl := func() any { if (xafItemTriv(prIt) == nil) { return xafTryEmitItemSingle(src, prIt, prCol, 83, true) }; return nil }()
-	bS := xafEmitLinesLoop(src, alTail(alTail(args)), alWrap((col + 2)), nil)
-	hdr := func() any { if ((!(prInl == nil)) && ((prCol + 1 + alLen(prInl)) <= 84)) { return alCat("(", hdS, " ", vsS, " ", prInl, "\n") }; return alCat("(", hdS, " ", vsS, "\n", xafEmitTriv(xafItemTriv(prIt), alWrap((col + 2)), nil), xafSpaces(alWrap((col + 2))), xafEmitItemBody(src, prIt, alWrap((col + 2))), "\n") }()
-	return xafEmitClose(alCat(hdr, bS), trail, alWrap((col + 2)))
+	acc0 := xafPush(vsS, alCons(" ", xafPush(hdS, alCons("(", acc))))
+	acc1 := func() any {
+		if ((!(prInl == nil)) && ((prCol + 1 + alLen(prInl)) <= 84)) {
+			return alCons("\n", alCons(prInl, alCons(" ", acc0)))
+		} else {
+			return alCons("\n", xafEmitItemBodyAcc(
+				src,
+				prIt,
+				alWrap((col + 2)),
+				xafPush(
+					xafSpaces(alWrap((col + 2))),
+					xafEmitTrivAcc(xafItemTriv(prIt), alWrap((col + 2)), alCons("\n", acc0)),
+				),
+			))
+		}
+	}()
+	acc2 := xafEmitLinesAcc(src, alTail(alTail(args)), alWrap((col + 2)), acc1)
+	return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
 }
 
-// Pretty-print a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise), else one arg per line.
+// Stream a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise),
+// else one arg per line onto `acc`, streaming deep non-atom heads directly without materializing quadratic copies.
 // local
-func xafEmitListDefault(src any, nd any, hdS any, args any, trail any, col any) any {
+func xafEmitListDefaultAcc(src any, nd any, hdNd any, args any, trail any, col any, acc any) any {
 	budget := func() any { if alEq(alVecGetOr(nd, 6, nil), alSym("type-or")) { return 88 }; return 80 }()
-	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafTryEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), alWrap((budget - 1)), nil) }; return nil }()
-	if ((!(inl == nil)) && ((col + 2 + alLen(hdS) + alLen(inl)) <= budget)) {
-		return alCat("(", hdS, inl, ")")
-	} else if (args == nil) {
-		return xafEmitClose(alCat("(", hdS), trail, alWrap((col + 2)))
-	} else {
-		a0It := alHead(args)
-		a0Col := (col + 2 + alLen(hdS))
-		a0S := func() any { if (xafItemTriv(a0It) == nil) { return xafTryEmitItemSingle(src, a0It, a0Col, 75, true) }; return nil }()
-		if ((!(a0S == nil)) && ((col + 3 + alLen(hdS) + alLen(a0S)) <= 76)) {
-			restS := func() any { if (alTail(args) == nil) { return "" }; return alCat("\n", xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)) }()
-			return xafEmitClose(alCat("(", hdS, " ", a0S, restS), trail, alWrap((col + 2)))
+	hdInl := xafTryEmitSingle(src, hdNd, alWrap((col + 1)), alWrap((budget - 1)))
+	hdS := func() any {
+		if (!(hdInl == nil)) {
+			return hdInl
+		} else if ((args == nil) || (col >= 73)) {
+			return nil
 		} else {
-			return xafEmitClose(
-				alCat("(", hdS, "\n", xafEmitLinesLoop(src, args, alWrap((col + 2)), nil)),
-				trail,
-				alWrap((col + 2)),
-			)
+			return xafEmitNode(src, hdNd, alWrap((col + 1)))
+		}
+	}()
+	if (hdS == nil) {
+		acc1 := xafEmitNodeAcc(src, hdNd, alWrap((col + 1)), alCons("(", acc))
+		acc2 := func() any { if (args == nil) { return acc1 }; return xafEmitLinesAcc(src, args, alWrap((col + 2)), alCons("\n", acc1)) }()
+		return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
+	} else {
+		inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafTryEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), alWrap((budget - 1)), nil) }; return nil }()
+		if ((!(inl == nil)) && ((col + 2 + alLen(hdS) + alLen(inl)) <= budget)) {
+			return alCons(")", xafPush(inl, xafPush(hdS, alCons("(", acc))))
+		} else if (args == nil) {
+			return xafEmitCloseAcc(xafPush(hdS, alCons("(", acc)), trail, alWrap((col + 2)))
+		} else {
+			a0It := alHead(args)
+			a0Col := (col + 2 + alLen(hdS))
+			a0S := func() any { if (xafItemTriv(a0It) == nil) { return xafTryEmitItemSingle(src, a0It, a0Col, 75, true) }; return nil }()
+			if ((!(a0S == nil)) && ((col + 3 + alLen(hdS) + alLen(a0S)) <= 76)) {
+				acc1 := alCons(a0S, alCons(" ", xafPush(hdS, alCons("(", acc))))
+				acc2 := func() any { if (alTail(args) == nil) { return acc1 }; return xafEmitLinesAcc(src, alTail(args), alWrap((col + 2)), alCons("\n", acc1)) }()
+				return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
+			} else {
+				return xafEmitCloseAcc(
+					xafEmitLinesAcc(src, args, alWrap((col + 2)), alCons("\n", xafPush(hdS, alCons("(", acc)))),
+					trail,
+					alWrap((col + 2)),
+				)
+			}
 		}
 	}
 }
 
-// Pretty-print a list CST node by dispatching special forms and macro layouts to focused emitters.
+// Render a general call list using the streaming accumulator emitter (compatibility wrapper for shard callers).
+func xafEmitListDefault(src any, nd any, hdS any, args any, trail any, col any) any {
+	hdNd := []any{alSym("atom"), hdS, stringDowncase(hdS), -1, -1, -1, nil}
+	return bytesConcat(reverse(xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, nil)))
+}
+
+// Stream a tagged special-layout list node (`type-rec`, `t15-where-hdr`, `t18-*`, `t21*`) onto `acc`.
 // local
-func xafEmitListNode(src any, nd any, col any) any {
+func xafEmitListTaggedAcc(src any, nd any, hdNd any, hn any, args any, trail any, col any, acc any) any {
+	tag := alVecGetOr(nd, 6, nil)
+	if alEq(tag, alSym("t15-where-hdr")) {
+		return xafPush(xafT15EmitWhereHdr(src, nd, col), acc)
+	} else if alEq(tag, alSym("t21-len")) {
+		flat := xafT21FlatLenNode(src, nd, col)
+		if (!(flat == nil)) {
+			return xafPush(flat, acc)
+		} else {
+			return xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, acc)
+		}
+	} else if (alEq(tag, alSym("type-rec")) ||
+		alEq(tag, alSym("t18-ty-pat")) ||
+		alEq(tag, alSym("t18-bind-form")) ||
+		alEq(tag, alSym("t21a-newtype"))) {
+		hdS := xafEmitNode(src, hdNd, alWrap((col + 1)))
+		return xafPush(
+			func() any {
+				if alEq(tag, alSym("type-rec")) {
+					return xafT15EmitRecord(src, nd, hdS, args, trail, col)
+				} else if alEq(tag, alSym("t18-ty-pat")) {
+					return xafT18EmitTyPat(src, nd, hdS, args, trail, col)
+				} else if alEq(tag, alSym("t18-bind-form")) {
+					return xafT18EmitBindForm(src, nd, hdS, hn, args, trail, col)
+				} else {
+					return xafT21aEmitNewtype(src, nd, hdS, args, trail, col)
+				}
+			}(),
+			acc,
+		)
+	} else {
+		return xafEmitListDefaultAcc(src, nd, hdNd, args, trail, col, acc)
+	}
+}
+
+// Stream a list CST node onto `acc` by dispatching special forms and macro layouts to focused streaming emitters.
+// local
+func xafEmitListNodeAcc(src any, nd any, col any, acc any) any {
 	items := alAt(nd, 1)
 	trail := alAt(nd, 2)
 	if (items == nil) {
-		return xafEmitClose("(", trail, alWrap((col + 2)))
+		return xafEmitCloseAcc(alCons("(", acc), trail, alWrap((col + 2)))
 	} else {
 		hdIt := alHead(items)
 		hdNd := xafItemNode(hdIt)
 		hn := xafSymLow(hdNd)
 		args := alTail(items)
-		hdS := xafEmitNode(src, hdNd, alWrap((col + 1)))
 		if alTruthy(xafItemHasCmtsP(hdIt)) {
 			hdTr := xafStripBlankTriv(xafItemTriv(hdIt), nil)
-			hdB := xafEmitItemBody(
-				src,
-				hdIt,
-				func() any { if (hdTr == nil) { return alWrap((col + 1)) }; return alWrap((col + 2)) }(),
-			)
-			pfx := func() any { if (hdTr == nil) { return alCat("(", hdB) }; return alCat("(\n", xafEmitTriv(hdTr, alWrap((col + 2)), nil), xafSpaces(alWrap((col + 2))), hdB) }()
-			restS := func() any { if (args == nil) { return "" }; return alCat("\n", xafEmitLinesLoop(src, args, alWrap((col + 2)), nil)) }()
-			return xafEmitClose(alCat(pfx, restS), trail, alWrap((col + 2)))
+			acc1 := func() any {
+				if (hdTr == nil) {
+					return xafEmitItemBodyAcc(src, hdIt, alWrap((col + 1)), alCons("(", acc))
+				} else {
+					return xafEmitItemBodyAcc(
+						src,
+						hdIt,
+						alWrap((col + 2)),
+						xafPush(
+							xafSpaces(alWrap((col + 2))),
+							xafEmitTrivAcc(hdTr, alWrap((col + 2)), alCons("(\n", acc)),
+						),
+					)
+				}
+			}()
+			acc2 := func() any { if (args == nil) { return acc1 }; return xafEmitLinesAcc(src, args, alWrap((col + 2)), alCons("\n", acc1)) }()
+			return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
+		} else if (hn == nil) {
+			return xafEmitListTaggedAcc(src, nd, hdNd, hn, args, trail, col, acc)
 		} else if ((alEqual(hn, "let") || alEqual(hn, "let*") || alEqual(hn, "par-let")) &&
 			pairp(args) &&
 			pairp(alTail(args)) &&
 			alEq(alAt(xafItemNode(alHead(args)), 0), alSym("list"))) {
-			return xafEmitListLet(src, hdS, hn, args, trail, col)
+			return xafEmitListLetAcc(src, alAt(hdNd, 1), hn, args, trail, col, acc)
 		} else if (alEqual(hn, "->>") && pairp(args)) {
-			return xafEmitListThread(src, args, trail, col)
+			return xafEmitListThreadAcc(src, args, trail, col, acc)
 		} else if alEqual(hn, "cond") {
 			if (args == nil) {
-				return xafEmitClose("(cond", trail, alWrap((col + 2)))
+				return xafEmitCloseAcc(alCons("(cond", acc), trail, alWrap((col + 2)))
 			} else {
-				cs := xafEmitCondClauses(src, args, alWrap((col + 2)), nil)
-				return xafEmitClose(alCat("(cond\n", cs), trail, alWrap((col + 2)))
+				return xafEmitCloseAcc(
+					xafEmitCondClausesAcc(src, args, alWrap((col + 2)), alCons("(cond\n", acc)),
+					trail,
+					alWrap((col + 2)),
+				)
 			}
 		} else if (alEqual(hn, "if") && (xafListLen(args) >= 2)) {
 			tIt := alHead(args)
 			tTr := xafStripBlankTriv(xafItemTriv(tIt), nil)
-			bS := xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)
-			hdr := func() any { if (tTr == nil) { return alCat("(if ", xafEmitItemBody(src, tIt, alWrap((col + 4))), "\n") }; return alCat("(if\n", xafEmitTriv(tTr, alWrap((col + 2)), nil), xafSpaces(alWrap((col + 2))), xafEmitItemBody(src, tIt, alWrap((col + 2))), "\n") }()
-			return xafEmitClose(alCat(hdr, bS), trail, alWrap((col + 2)))
+			acc1 := func() any {
+				if (tTr == nil) {
+					return alCons("\n", xafEmitItemBodyAcc(src, tIt, alWrap((col + 4)), alCons("(if ", acc)))
+				} else {
+					return alCons("\n", xafEmitItemBodyAcc(
+						src,
+						tIt,
+						alWrap((col + 2)),
+						xafPush(
+							xafSpaces(alWrap((col + 2))),
+							xafEmitTrivAcc(tTr, alWrap((col + 2)), alCons("(if\n", acc)),
+						),
+					))
+				}
+			}()
+			acc2 := xafEmitLinesAcc(src, alTail(args), alWrap((col + 2)), acc1)
+			return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
 		} else if (alTruthy(xafDefunHeadP(hn)) &&
 			(xafListLen(args) >= 3) &&
 			(!alTruthy(xafItemHasCmtsP(alHead(args)))) &&
 			(!alTruthy(xafItemHasCmtsP(alHead(alTail(args)))))) {
-			return xafEmitListDefun(src, hdS, hn, args, trail, col)
+			return xafEmitListDefunAcc(src, alAt(hdNd, 1), hn, args, trail, col, acc)
 		} else if ((alEqual(hn, "mv-let") || alEqual(hn, "bind")) &&
 			(xafListLen(args) >= 3) &&
 			(!alTruthy(xafItemHasCmtsP(alHead(args))))) {
-			return xafEmitListMvlet(src, hdS, hn, args, trail, col)
+			return xafEmitListMvletAcc(src, alAt(hdNd, 1), hn, args, trail, col, acc)
 		} else if (alEqual(hn, "lambda") && pairp(args) && (!alTruthy(xafItemHasCmtsP(alHead(args))))) {
 			lhdr, lbody := xafSkipLambdaHeader(alTail(args))
 			psCol := (col + alLen(hn) + 2)
 			psS := xafEmitItemBody(src, alHead(args), psCol)
 			hdrCol := alWrap((xafLastLineCol(psS, psCol) + 1))
-			hdrS := xafEmitDefunHdr(src, lhdr, col, hdrCol)
-			restS := func() any { if (lbody == nil) { return "" }; return alCat("\n", xafEmitLinesLoop(src, lbody, alWrap((col + 2)), nil)) }()
-			return xafEmitClose(alCat("(", hdS, " ", psS, hdrS, restS), trail, alWrap((col + 2)))
+			acc1 := xafPush(psS, alCons(" ", xafPush(alAt(hdNd, 1), alCons("(", acc))))
+			acc2 := xafEmitDefunHdrAcc(src, lhdr, col, hdrCol, acc1)
+			acc3 := func() any { if (lbody == nil) { return acc2 }; return xafEmitLinesAcc(src, lbody, alWrap((col + 2)), alCons("\n", acc2)) }()
+			return xafEmitCloseAcc(acc3, trail, alWrap((col + 2)))
 		} else if (pairp(args) &&
 			(alEqual(hn, "case") || alEqual(hn, "match") || alEqual(hn, "module")) &&
 			(!alTruthy(xafItemHasCmtsP(alHead(args))))) {
-			a0S := xafEmitItemBody(src, alHead(args), (col + alLen(hn) + 2))
-			restS := func() any { if (alTail(args) == nil) { return "" }; return alCat("\n", xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)) }()
-			return xafEmitClose(alCat("(", hdS, " ", a0S, restS), trail, alWrap((col + 2)))
+			acc1 := xafEmitItemBodyAcc(
+				src,
+				alHead(args),
+				(col + alLen(hn) + 2),
+				alCons(" ", xafPush(alAt(hdNd, 1), alCons("(", acc))),
+			)
+			acc2 := func() any { if (alTail(args) == nil) { return acc1 }; return xafEmitLinesAcc(src, alTail(args), alWrap((col + 2)), alCons("\n", acc1)) }()
+			return xafEmitCloseAcc(acc2, trail, alWrap((col + 2)))
 		} else if (pairp(args) &&
 			alTruthy(xafTraitImplHeadP(hn)) &&
 			alEq(alAt(xafItemNode(alHead(args)), 0), alSym("list"))) {
-			return xafEmitTraitImpl(src, hn, args, hdS, trail, col)
+			return xafEmitTraitImplAcc(src, hn, args, alAt(hdNd, 1), trail, col, acc)
 		} else if (alEqual(hn, "progn") || alEqual(hn, "with-arena") || alEqual(hn, "recv-match")) {
 			if (args == nil) {
-				return xafEmitClose(alCat("(", hdS), trail, alWrap((col + 2)))
+				return xafEmitCloseAcc(xafPush(alAt(hdNd, 1), alCons("(", acc)), trail, alWrap((col + 2)))
 			} else {
-				return xafEmitClose(
-					alCat("(", hdS, "\n", xafEmitLinesLoop(src, args, alWrap((col + 2)), nil)),
+				return xafEmitCloseAcc(
+					xafEmitLinesAcc(
+						src,
+						args,
+						alWrap((col + 2)),
+						alCons("\n", xafPush(alAt(hdNd, 1), alCons("(", acc))),
+					),
 					trail,
 					alWrap((col + 2)),
 				)
@@ -1083,94 +1309,97 @@ func xafEmitListNode(src any, nd any, col any) any {
 					alEqual(bn, "unless") ||
 					alEqual(bn, "when-let")))
 		}()) {
+			hdS := alAt(hdNd, 1)
 			a0It := alHead(args)
 			a0S := func() any { if (xafItemTriv(a0It) == nil) { return xafTryEmitItemSingle(src, a0It, (col + 2 + alLen(hdS)), 75, true) }; return nil }()
 			if ((!(a0S == nil)) && ((col + 3 + alLen(hdS) + alLen(a0S)) <= 76)) {
-				restS := xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)
-				return xafEmitClose(alCat("(", hdS, " ", a0S, "\n", restS), trail, alWrap((col + 2)))
+				return xafEmitCloseAcc(
+					xafEmitLinesAcc(
+						src,
+						alTail(args),
+						alWrap((col + 2)),
+						alCons("\n", alCons(a0S, alCons(" ", xafPush(hdS, alCons("(", acc))))),
+					),
+					trail,
+					alWrap((col + 2)),
+				)
 			} else {
-				return xafEmitClose(
-					alCat("(", hdS, "\n", xafEmitLinesLoop(src, args, alWrap((col + 2)), nil)),
+				return xafEmitCloseAcc(
+					xafEmitLinesAcc(src, args, alWrap((col + 2)), alCons("\n", xafPush(hdS, alCons("(", acc)))),
 					trail,
 					alWrap((col + 2)),
 				)
 			}
-		} else if alEq(alVecGetOr(nd, 6, nil), alSym("type-rec")) {
-			return xafT15EmitRecord(src, nd, hdS, args, trail, col)
-		} else if alEq(alVecGetOr(nd, 6, nil), alSym("t15-where-hdr")) {
-			return xafT15EmitWhereHdr(src, nd, col)
-		} else if alEq(alVecGetOr(nd, 6, nil), alSym("t18-ty-pat")) {
-			return xafT18EmitTyPat(src, nd, hdS, args, trail, col)
-		} else if alEq(alVecGetOr(nd, 6, nil), alSym("t18-bind-form")) {
-			return xafT18EmitBindForm(src, nd, hdS, hn, args, trail, col)
-		} else if alEq(alVecGetOr(nd, 6, nil), alSym("t21-len")) {
-			flat := xafT21FlatLenNode(src, nd, col)
-			if (!(flat == nil)) {
-				return flat
-			} else {
-				return xafEmitListDefault(src, nd, hdS, args, trail, col)
-			}
-		} else if alEq(alVecGetOr(nd, 6, nil), alSym("t21a-newtype")) {
-			return xafT21aEmitNewtype(src, nd, hdS, args, trail, col)
 		} else {
-			return xafEmitListDefault(src, nd, hdS, args, trail, col)
+			return xafEmitListTaggedAcc(src, nd, hdNd, hn, args, trail, col, acc)
 		}
 	}
 }
 
-// Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly.
-func xafEmitNode(src any, nd any, col any) any {
+// Stream a CST node onto `acc`: verbatim-reindent unmodified spans and lay out rewritten forms in O(output_size).
+// local
+func xafEmitNodeAcc(src any, nd any, col any, acc any) any {
 	st := xafNodeStart(nd)
 	if (st >= 0) {
-		return xafReindentSpan(src, st, xafNodeEnd(nd), xafNodeCol(nd), col)
+		return xafPush(xafReindentSpan(src, st, xafNodeEnd(nd), xafNodeCol(nd), col), acc)
 	} else {
 		k := alAt(nd, 0)
 		if alEq(k, alSym("atom")) {
-			return alAt(nd, 1)
+			return xafPush(alAt(nd, 1), acc)
 		} else if alEq(k, alSym("quote")) {
 			qi := alAt(nd, 2)
 			qtr := xafStripBlankTriv(xafItemTriv(qi), nil)
 			if (qtr == nil) {
-				return alCat(alAt(nd, 1), xafEmitItemBody(src, qi, alWrap((col + alLen(alAt(nd, 1))))))
+				return xafEmitItemBodyAcc(src, qi, alWrap((col + alLen(alAt(nd, 1)))), xafPush(alAt(nd, 1), acc))
 			} else {
-				return alCat(alAt(nd, 1), "\n", xafEmitTriv(qtr, col, nil), xafSpaces(col), xafEmitItemBody(src, qi, col))
+				return xafEmitItemBodyAcc(
+					src,
+					qi,
+					col,
+					xafPush(xafSpaces(col), xafEmitTrivAcc(qtr, col, alCons("\n", xafPush(alAt(nd, 1), acc)))),
+				)
 			}
 		} else if alEq(k, alSym("dot")) {
-			return xafEmitDotNode(src, nd, col)
+			return xafEmitDotNodeAcc(src, nd, col, acc)
 		} else if alEq(k, alSym("vec")) {
 			items := alAt(nd, 1)
 			trail := alAt(nd, 2)
 			if (items == nil) {
-				return xafEmitClose("#(", trail, alWrap((col + 2)))
+				return xafEmitCloseAcc(alCons("#(", acc), trail, alWrap((col + 2)))
 			} else {
 				inl := func() any { if (trail == nil) { return xafTryEmitInlineArgs(src, items, alWrap((col + 2)), 78, nil) }; return nil }()
 				if ((!(inl == nil)) && ((col + 2 + alLen(inl)) <= 78)) {
-					return alCat("#(", alSub(inl, 1, alLen(inl)), ")")
+					return alCons(")", xafPush(alSub(inl, 1, alLen(inl)), alCons("#(", acc)))
 				} else {
-					return xafEmitClose(
-						alCat("#(\n", xafEmitLinesLoop(src, items, alWrap((col + 2)), nil)),
+					return xafEmitCloseAcc(
+						xafEmitLinesAcc(src, items, alWrap((col + 2)), alCons("#(\n", acc)),
 						trail,
 						alWrap((col + 2)),
 					)
 				}
 			}
 		} else if alEq(k, alSym("list")) {
-			return xafEmitListNode(src, nd, col)
+			return xafEmitListNodeAcc(src, nd, col, acc)
 		} else {
-			return ""
+			return acc
 		}
 	}
 }
 
-// Render top-level CST items as fragments for a single final join with the shebang and trailing trivia.
+// Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly.
+func xafEmitNode(src any, nd any, col any) any {
+	return bytesConcat(reverse(xafEmitNodeAcc(src, nd, col, nil)))
+}
+
+// Render top-level CST items directly onto reversed fragment list `acc` for a single final `bytes-concat`.
 func xafEmitTopLoop(src any, items any, acc any) any {
 	if (items == nil) {
 		return acc
 	} else {
 		it := alHead(items)
-		tr := xafEmitTriv(xafItemTriv(it), 0, nil)
-		bs := xafEmitItemBody(src, it, 0)
-		return xafEmitTopLoop(src, alTail(items), alCons("\n", alCons(bs, alCons(tr, acc))))
+		acc1 := xafEmitTrivAcc(xafItemTriv(it), 0, acc)
+		acc2 := xafEmitItemBodyAcc(src, it, 0, acc1)
+		return xafEmitTopLoop(src, alTail(items), alCons("\n", acc2))
 	}
 }
 

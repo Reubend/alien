@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 74 fns, 8 structs | 0 effectful]
+// [Alien pure view (go) | 75 fns, 8 structs | 0 effectful]
 package acr_h2_hpack
 
 // Alien semantics helpers used below
@@ -616,9 +616,9 @@ func stripHeadersEnvelope(flags int64, payload string) string {
 	}
 }
 
-// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
-// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
-func parseSettingsForRole(payload string, off int64, plen int64, st H2SettingsVals, fromServer bool) H2SettingsVals {
+// Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen).
+// local
+func parseSettingsForRoleLoop(payload string, off int64, plen int64, st H2SettingsVals, fromServer bool) H2SettingsVals {
 	if (off >= plen) {
 		return st
 	} else {
@@ -626,7 +626,7 @@ func parseSettingsForRole(payload string, off int64, plen int64, st H2SettingsVa
 		val := readU32Be(payload, alWrap((off + 2)))
 		next := alWrap((off + 6))
 		if (id == 1) {
-			return parseSettingsForRole(
+			return parseSettingsForRoleLoop(
 				payload,
 				next,
 				plen,
@@ -638,17 +638,17 @@ func parseSettingsForRole(payload string, off int64, plen int64, st H2SettingsVa
 			)
 		} else if (id == 2) {
 			if ((val == 0) || ((!alTruthy(fromServer)) && (val == 1))) {
-				return parseSettingsForRole(payload, next, plen, st, fromServer)
+				return parseSettingsForRoleLoop(payload, next, plen, st, fromServer)
 			} else {
 				return makeH2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0)
 			}
 		} else if (id == 3) {
-			return parseSettingsForRole(payload, next, plen, h2settingsvalsWithMaxStreams(st, val), fromServer)
+			return parseSettingsForRoleLoop(payload, next, plen, h2settingsvalsWithMaxStreams(st, val), fromServer)
 		} else if (id == 4) {
 			if (val > 2147483647) {
 				return makeH2settingsvals(nil, 3, 0, 0, 0, 0, 0, 0)
 			} else {
-				return parseSettingsForRole(
+				return parseSettingsForRoleLoop(
 					payload,
 					next,
 					plen,
@@ -663,11 +663,24 @@ func parseSettingsForRole(payload string, off int64, plen int64, st H2SettingsVa
 			if ((val < 16384) || (val > 16777215)) {
 				return makeH2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0)
 			} else {
-				return parseSettingsForRole(payload, next, plen, h2settingsvalsWithMaxFrame(st, val), fromServer)
+				return parseSettingsForRoleLoop(payload, next, plen, h2settingsvalsWithMaxFrame(st, val), fromServer)
 			}
 		} else {
-			return parseSettingsForRole(payload, next, plen, st, fromServer)
+			return parseSettingsForRoleLoop(payload, next, plen, st, fromServer)
 		}
+	}
+}
+
+// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+func parseSettingsForRole(payload string, off int64, plen int64, st H2SettingsVals, fromServer bool) H2SettingsVals {
+	if ((off < 0) ||
+		(plen < off) ||
+		(plen > alLen(payload)) ||
+		(!(alMod(alWrap((plen - off)), 6) == 0))) {
+		return makeH2settingsvals(nil, 6, 0, 0, 0, 0, 0, 0)
+	} else {
+		return parseSettingsForRoleLoop(payload, off, plen, st, fromServer)
 	}
 }
 

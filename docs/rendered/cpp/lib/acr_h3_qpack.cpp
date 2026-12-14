@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 78 fns, 6 structs | 0 effectful]
+// [Alien pure view (cpp) | 79 fns, 6 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -607,13 +607,23 @@ struct QpackDecRes {
   }
 }
 
-/// Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte.
+/// Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 [[nodiscard]] std::string qpack_encode_int(int64_t flags, int64_t n, int64_t v) {
-  const auto maxp = al_fx_sub(al_shl(int64_t{1}, n), int64_t{1});
-  if (v < maxp) {
-    return al_bytes_byte((flags | v));
+  const auto nn = [&]() -> AlVal {
+    if (n < int64_t{1}) {
+      return int64_t{1};
+    } else if (n > int64_t{8}) {
+      return int64_t{8};
+    } else {
+      return n;
+    }
+  }();
+  const auto vv = ((v < int64_t{0}) ? int64_t{0} : v);
+  const auto maxp = al_fx_sub(al_shl(int64_t{1}, nn), int64_t{1});
+  if (vv < maxp) {
+    return al_bytes_byte(((flags | vv) & int64_t{255}));
   } else {
-    return al_cat(al_bytes_byte((flags | maxp)), qint_tail(al_fx_sub(v, maxp), {}));
+    return al_cat(al_bytes_byte(((flags | maxp) & int64_t{255})), qint_tail(al_fx_sub(vv, maxp), {}));
   }
 }
 
@@ -1583,11 +1593,31 @@ struct QpackDecRes {
   }
 }
 
+/// True when a QpackTable's counters, caps, and entry map length are structurally consistent.
+// local
+[[nodiscard]] bool table_consistent_p(QpackTable t) {
+  const auto mc = t.max_cap;
+  const auto cap = t.cap;
+  const auto sz = t.size;
+  const auto ic = t.insert_count;
+  const auto dr = t.dropped_count;
+  return ((mc >= int64_t{0}) &&
+    (mc <= hard_max_table_cap()) &&
+    (cap >= int64_t{0}) &&
+    (cap <= mc) &&
+    (sz >= int64_t{0}) &&
+    (dr >= int64_t{0}) &&
+    (ic >= dr) &&
+    (al_len(t.entries) == al_fx_sub(ic, dr)));
+}
+
 /// Evict oldest entries (lowest absolute indices) until current size <= target-size.
 // local
 [[nodiscard]] std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>> evict_loop(std::unordered_map<int64_t, QpackEntry> entries, int64_t size, int64_t dropped, int64_t ic, int64_t target) {
   if ((size <= target) || (dropped >= ic)) {
     return std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>>{entries, al_cons(size, dropped)};
+  } else if (!(al_has(entries, dropped))) {
+    return std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>>{entries, al_cons(int64_t{0}, ic)};
   } else {
     const auto e = al_get(entries, dropped);
     const auto ns = al_fx_sub(size, e.size);
@@ -1603,7 +1633,7 @@ struct QpackDecRes {
 
 /// Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed.
 [[nodiscard]] std::optional<QpackTable> qpack_table_set_cap(QpackTable t, int64_t new_cap) {
-  if ((new_cap < int64_t{0}) || (new_cap > t.max_cap)) {
+  if ((!table_consistent_p(t)) || (new_cap < int64_t{0}) || (new_cap > t.max_cap)) {
     return std::nullopt;
   } else {
     const auto ev = evict_loop(t.entries, t.size, t.dropped_count, t.insert_count, new_cap);
@@ -1626,28 +1656,32 @@ struct QpackDecRes {
 
 /// Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity.
 [[nodiscard]] std::optional<QpackTable> qpack_table_insert(QpackTable t, std::string name, std::string value) {
-  const auto esz = qpack_entry_size(name, value);
-  const auto cap = t.cap;
-  if (esz > cap) {
+  if (!table_consistent_p(t)) {
     return std::nullopt;
   } else {
-    const auto ic = t.insert_count;
-    const auto ev = evict_loop(t.entries, t.size, t.dropped_count, ic, al_fx_sub(cap, esz));
-    const auto ent = make_qpackentry(ic, name, value, esz);
-    return make_qpacktable(
-      t.max_cap,
-      t.peer_max_cap,
-      cap,
-      al_fx_add(al_head(al_tail(ev)), esz),
-      al_fx_add(ic, int64_t{1}),
-      al_tail(al_tail(ev)),
-      t.known_received,
-      t.max_blocked,
-      al_put(al_head(ev), ic, ent),
-      t.unacked,
-      t.unacked_count,
-      t.huff
-    );
+    const auto esz = qpack_entry_size(name, value);
+    const auto cap = t.cap;
+    if (esz > cap) {
+      return std::nullopt;
+    } else {
+      const auto ic = t.insert_count;
+      const auto ev = evict_loop(t.entries, t.size, t.dropped_count, ic, al_fx_sub(cap, esz));
+      const auto ent = make_qpackentry(ic, name, value, esz);
+      return make_qpacktable(
+        t.max_cap,
+        t.peer_max_cap,
+        cap,
+        al_fx_add(al_head(al_tail(ev)), esz),
+        al_fx_add(ic, int64_t{1}),
+        al_tail(al_tail(ev)),
+        t.known_received,
+        t.max_blocked,
+        al_put(al_head(ev), ic, ent),
+        t.unacked,
+        t.unacked_count,
+        t.huff
+      );
+    }
   }
 }
 
@@ -1667,6 +1701,8 @@ struct QpackDecRes {
 [[nodiscard]] int64_t dyn_find_loop(std::unordered_map<int64_t, QpackEntry> entries, int64_t abs, int64_t dropped, std::string name, std::string value, bool want_value) {
   if (abs < dropped) {
     return int64_t{-1};
+  } else if (!(al_has(entries, abs))) {
+    return int64_t{-1};
   } else {
     const auto e = al_get(entries, abs);
     if (al_equal(e.name, name) && ((!want_value) || al_equal(e.value, value))) {
@@ -1679,14 +1715,18 @@ struct QpackDecRes {
 
 /// Find the newest live dynamic table entry matching name (and value when want-value), or -1.
 [[nodiscard]] int64_t qpack_table_find(QpackTable t, std::string name, std::string value, bool want_value) {
-  return dyn_find_loop(
-    t.entries,
-    al_fx_sub(t.insert_count, int64_t{1}),
-    t.dropped_count,
-    name,
-    value,
-    want_value
-  );
+  if (!table_consistent_p(t)) {
+    return int64_t{-1};
+  } else {
+    return dyn_find_loop(
+      t.entries,
+      al_fx_sub(t.insert_count, int64_t{1}),
+      t.dropped_count,
+      name,
+      value,
+      want_value
+    );
+  }
 }
 
 /// RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count.
@@ -2476,7 +2516,7 @@ struct QpackDecRes {
 [[nodiscard]] bool can_evict_to(std::unordered_map<int64_t, QpackEntry> entries, int64_t size, int64_t dropped, int64_t lim, int64_t target) {
   if (size <= target) {
     return true;
-  } else if (dropped >= lim) {
+  } else if ((dropped >= lim) || (!(al_has(entries, dropped)))) {
     return false;
   } else {
     const auto ns = al_fx_sub(size, (al_get(entries, dropped)).size);

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 74 fns, 8 structs | 0 effectful]
+// [Alien pure view (js) | 75 fns, 8 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -472,12 +472,10 @@ function acr_h2_hpack__stripHeadersEnvelope(flags, payload) {
   }
 }
 
-/**
- * Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
- * When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
- */
+/** Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen). */
+// local
 /** @param {string} payload @param {bigint} off @param {bigint} plen @param {AcrH2Hpack__H2SettingsVals} st @param {boolean} fromServer @returns {AcrH2Hpack__H2SettingsVals} */
-function acr_h2_hpack__parseSettingsForRole(payload, off, plen, st, fromServer) {
+function acr_h2_hpack__parseSettingsForRoleLoop(payload, off, plen, st, fromServer) {
   if ((off >= plen)) {
     return st;
   } else {
@@ -485,23 +483,23 @@ function acr_h2_hpack__parseSettingsForRole(payload, off, plen, st, fromServer) 
     const val = acr_h2_hpack__readU32Be(payload, al_wrap((off + 2n)));
     const next = al_wrap((off + 6n));
     if ((id === 1n)) {
-      return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMinHdrTbl(
+      return acr_h2_hpack__parseSettingsForRoleLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMinHdrTbl(
         acr_h2_hpack__h2settingsvalsWithHdrTbl(st, val),
         acr_h2_hpack__fxMin(acr_h2_hpack__h2settingsvalsMinHdrTbl(st), val)
       ), fromServer);
     } else if ((id === 2n)) {
       if (((val === 0n) || ((!al_truthy(fromServer)) && (val === 1n)))) {
-        return acr_h2_hpack__parseSettingsForRole(payload, next, plen, st, fromServer);
+        return acr_h2_hpack__parseSettingsForRoleLoop(payload, next, plen, st, fromServer);
       } else {
         return acr_h2_hpack__makeH2settingsvals(null, 1n, 0n, 0n, 0n, 0n, 0n, 0n);
       }
     } else if ((id === 3n)) {
-      return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxStreams(st, val), fromServer);
+      return acr_h2_hpack__parseSettingsForRoleLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxStreams(st, val), fromServer);
     } else if ((id === 4n)) {
       if ((val > 2147483647n)) {
         return acr_h2_hpack__makeH2settingsvals(null, 3n, 0n, 0n, 0n, 0n, 0n, 0n);
       } else {
-        return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithPeakInitWin(
+        return acr_h2_hpack__parseSettingsForRoleLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithPeakInitWin(
           acr_h2_hpack__h2settingsvalsWithInitWin(st, val),
           acr_h2_hpack__fxMax(acr_h2_hpack__h2settingsvalsPeakInitWin(st), val)
         ), fromServer);
@@ -510,11 +508,27 @@ function acr_h2_hpack__parseSettingsForRole(payload, off, plen, st, fromServer) 
       if (((val < 16384n) || (val > 16777215n))) {
         return acr_h2_hpack__makeH2settingsvals(null, 1n, 0n, 0n, 0n, 0n, 0n, 0n);
       } else {
-        return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxFrame(st, val), fromServer);
+        return acr_h2_hpack__parseSettingsForRoleLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxFrame(st, val), fromServer);
       }
     } else {
-      return acr_h2_hpack__parseSettingsForRole(payload, next, plen, st, fromServer);
+      return acr_h2_hpack__parseSettingsForRoleLoop(payload, next, plen, st, fromServer);
     }
+  }
+}
+
+/**
+ * Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+ * When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+ */
+/** @param {string} payload @param {bigint} off @param {bigint} plen @param {AcrH2Hpack__H2SettingsVals} st @param {boolean} fromServer @returns {AcrH2Hpack__H2SettingsVals} */
+function acr_h2_hpack__parseSettingsForRole(payload, off, plen, st, fromServer) {
+  if (((off < 0n) ||
+    (plen < off) ||
+    (plen > al_len(payload)) ||
+    (!(al_mod(al_wrap((plen - off)), 6n) === 0n)))) {
+    return acr_h2_hpack__makeH2settingsvals(null, 6n, 0n, 0n, 0n, 0n, 0n, 0n);
+  } else {
+    return acr_h2_hpack__parseSettingsForRoleLoop(payload, off, plen, st, fromServer);
   }
 }
 

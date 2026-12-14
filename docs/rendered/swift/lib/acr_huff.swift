@@ -399,15 +399,25 @@ enum AcrHuff {
         } else {
             let b = byte(s, i)
             let bl = lens[Int(b)]
-            let acc1 = (acc << bl) | codes[Int(b)]
-            let nb1 = nbits + bl
-            return huffEncodeLoop(s, i + 1, n, codes, lens, acc1, nb1, sb)
+            if (bl < 1 || bl > 30) {
+                return ""
+            } else {
+                let acc1 = (acc << bl) | codes[Int(b)]
+                let nb1 = nbits + bl
+                return huffEncodeLoop(s, i + 1, n, codes, lens, acc1, nb1, sb)
+            }
         }
     }
 
-    /// Encode s using a caller-supplied prebuilt Huffman table.
+    /// Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
     static func acrHuffEncodeWith(_ ht: HuffTable, _ s: String) -> String {
-        return huffEncodeLoop(s, 0, Int64(s.count), ht.codes, ht.lens, 0, 0, strbufNew(Int64(s.count)))
+        let codes = ht.codes
+        let lens = ht.lens
+        if (Int64(codes.count) < 256 || Int64(lens.count) < 256) {
+            return ""
+        } else {
+            return huffEncodeLoop(s, 0, Int64(s.count), codes, lens, 0, 0, strbufNew(Int64(s.count)))
+        }
     }
 
     /// Encode s using RFC 7541 Appendix B Huffman coding.
@@ -417,7 +427,7 @@ enum AcrHuff {
 
     /// Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
     // !unique: sb: !strbuf
-    private static func huffDecodeLoop(_ s: String, _ i: Int64, _ end: Int64, _ oct: Int64, _ bitIdx: Int64, _ node: Int64, _ bitsInSym: Int64, _ allOnes: Bool, _ left: [Int64], _ right: [Int64], _ syms: [Int64], _ sb: Strbuf, _ count: Int64, _ limit: Int64) -> Res.Result<String, String> {
+    private static func huffDecodeLoop(_ s: String, _ i: Int64, _ end: Int64, _ oct: Int64, _ bitIdx: Int64, _ node: Int64, _ bitsInSym: Int64, _ allOnes: Bool, _ left: [Int64], _ right: [Int64], _ syms: [Int64], _ tlen: Int64, _ sb: Strbuf, _ count: Int64, _ limit: Int64) -> Res.Result<String, String> {
         if bitIdx < 0 {
             if i >= end {
                 if (bitsInSym <= 7 && (bitsInSym == 0 || allOnes)) {
@@ -438,6 +448,7 @@ enum AcrHuff {
                     left,
                     right,
                     syms,
+                    tlen,
                     sb,
                     count,
                     limit
@@ -447,7 +458,7 @@ enum AcrHuff {
             let b = (oct >> bitIdx) & 1
             let next = (b == 0 ? left[Int(node)] : right[Int(node)])
             let bit1 = bitIdx - 1
-            if next < 0 {
+            if (next < 0 || next >= tlen) {
                 return Res.err("huff: invalid codeword")
             } else {
                 let symbol = syms[Int(next)]
@@ -466,10 +477,13 @@ enum AcrHuff {
                         left,
                         right,
                         syms,
+                        tlen,
                         sb,
                         count,
                         limit
                     )
+                } else if symbol > 255 {
+                    return Res.err("huff: invalid Huffman table")
                 } else if count >= limit {
                     return Res.err("huff: decoded length exceeds budget")
                 } else {
@@ -485,6 +499,7 @@ enum AcrHuff {
                         left,
                         right,
                         syms,
+                        tlen,
                         strbufPushByteBang(sb, symbol),
                         count + 1,
                         limit
@@ -494,15 +509,22 @@ enum AcrHuff {
         }
     }
 
-    /// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+    /// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
     static func acrHuffDecodeRangeWith(_ ht: HuffTable, _ s: String, _ start: Int64, _ end: Int64, _ limit: Int64) -> Res.Result<String, String> {
+        let left = ht.left
+        let right = ht.right
+        let syms = ht.syms
+        let tlen = Int64(left.count)
         if (start < 0 || end < start || end > Int64(s.count)) {
             return Res.err("huff: invalid slice bounds")
         } else if limit < 0 {
             return Res.err("huff: negative limit")
+        } else if (tlen <= 0 || !(Int64(right.count) == tlen) || !(Int64(syms.count) == tlen)) {
+            return Res.err("huff: invalid Huffman table")
         } else {
+            let effLim = (limit > 67108864 ? 67108864 : limit)
             let rawLen = end - start
-            let initCap = (rawLen < limit ? rawLen : limit)
+            let initCap = (rawLen < effLim ? rawLen : effLim)
             return huffDecodeLoop(
                 s,
                 start,
@@ -512,12 +534,13 @@ enum AcrHuff {
                 0,
                 0,
                 true,
-                ht.left,
-                ht.right,
-                ht.syms,
+                left,
+                right,
+                syms,
+                tlen,
                 strbufNew(initCap),
                 0,
-                limit
+                effLim
             )
         }
     }

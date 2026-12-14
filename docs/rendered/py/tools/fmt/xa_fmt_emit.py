@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 75 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 84 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -96,60 +96,95 @@ def xaf_reindent_span(src, st, en, old_col, new_col):
         delta = al_wrap((new_col - old_col))
         return (first + xaf_reindent_lines(raw, al_wrap((nl + 1)), al_len(raw), delta, instr1, None))
 
-# Render leading blank lines and `;` comments aligned to the target column.
-def xaf_emit_triv(triv, col, acc):
+# Push a non-empty fragment onto reversed output list `acc`.
+# local
+def xaf_push(s: str, acc: XafStrlist) -> XafStrlist:
+    if (al_len(s) > 0):
+        return cons(s, acc)
+    else:
+        return acc
+
+# True when the last non-empty fragment in `acc` ends with a live `;` line comment (O(1) leaf check).
+# local
+def xaf_acc_ends_with_cmt_p(acc) -> bool:
+    return (xaf_has_trailing_line_cmt(head(acc)) if (not (acc is None)) else None)
+
+# Stream leading blank lines and `;` comments aligned to `col` directly onto reversed fragment list `acc`.
+# local
+def xaf_emit_triv_acc(triv, col, acc):
     if (triv is None):
-        return bytes_concat(reverse(acc))
+        return acc
     else:
         t0 = head(triv)
         if al_eq(head(t0), sym("blank")):
-            return xaf_emit_triv(tail(triv), col, cons("\n", acc))
+            return xaf_emit_triv_acc(tail(triv), col, cons("\n", acc))
         else:
-            return xaf_emit_triv(tail(triv), col, cons((xaf_spaces(col) + tail(t0) + "\n"), acc))
+            return xaf_emit_triv_acc(tail(triv), col, cons("\n", cons(tail(t0), xaf_push(xaf_spaces(col), acc))))
+
+# Render leading blank lines and `;` comments aligned to the target column.
+def xaf_emit_triv(triv, col, acc):
+    return bytes_concat(reverse(xaf_emit_triv_acc(triv, col, acc)))
+
+# Close a streamed S-expression in `acc`, breaking onto a new indented line if trailing comments are present.
+# local
+def xaf_emit_close_acc(acc, trail, col):
+    tr = xaf_strip_blank_triv(trail, None)
+    need_nl = (True if (not (tr is None)) else xaf_acc_ends_with_cmt_p(acc))
+    if al_truthy(need_nl):
+        return cons(")", xaf_push(xaf_spaces(col), xaf_emit_triv_acc(tr, col, cons("\n", acc))))
+    else:
+        return cons(")", acc)
 
 # Close a formatted S-expression, breaking onto a new indented line if trailing comments are present.
 def xaf_emit_close(body_s, trail, col):
-    tr_s = xaf_emit_triv(xaf_strip_blank_triv(trail, None), col, None)
-    need_nl = (True if (al_len(tr_s) > 0) else xaf_has_trailing_line_cmt(body_s))
-    if al_truthy(need_nl):
-        return (body_s + "\n" + tr_s + xaf_spaces(col) + ")")
+    return bytes_concat(reverse(xaf_emit_close_acc(xaf_push(body_s, None), trail, col)))
+
+# Stream a CST item's node followed by any attached same-line EOL comment onto `acc`.
+# local
+def xaf_emit_item_body_acc(src, it, col, acc):
+    acc1 = xaf_emit_node_acc(src, xaf_item_node(it), col, acc)
+    eol = xaf_item_eol(it)
+    if (al_len(eol) > 0):
+        return cons(eol, cons(" ", acc1))
     else:
-        return (body_s + ")")
+        return acc1
 
 # Emit a CST item's node followed by any attached same-line EOL comment.
 def xaf_emit_item_body(src, it, col):
-    s = xaf_emit_node(src, xaf_item_node(it), col)
-    eol = xaf_item_eol(it)
-    if (al_len(eol) > 0):
-        return (s + " " + eol)
+    return bytes_concat(reverse(xaf_emit_item_body_acc(src, it, col, None)))
+
+# Stream a sequence of CST items one per line aligned to `col` onto `acc` without quadratic string copying.
+# local
+def xaf_emit_lines_acc(src, items, col, acc):
+    if (items is None):
+        return acc
     else:
-        return s
+        it = head(items)
+        acc1 = xaf_push(xaf_spaces(col), xaf_emit_triv_acc(xaf_item_triv(it), col, acc))
+        acc2 = xaf_emit_item_body_acc(src, it, col, acc1)
+        acc3 = (acc2 if (tail(items) is None) else cons("\n", acc2))
+        return xaf_emit_lines_acc(src, tail(items), col, acc3)
 
 # Render a sequence of CST items one per line aligned to a common column.
 def xaf_emit_lines_loop(src, items, col, acc):
-    if (items is None):
-        return bytes_concat(reverse(acc))
-    else:
-        it = head(items)
-        tr = xaf_emit_triv(xaf_item_triv(it), col, None)
-        bs = xaf_emit_item_body(src, it, col)
-        sep = ("" if (tail(items) is None) else "\n")
-        return xaf_emit_lines_loop(src, tail(items), col, cons((tr + xaf_spaces(col) + bs + sep), acc))
+    return bytes_concat(reverse(xaf_emit_lines_acc(src, items, col, acc)))
 
-# Render `let`/`let*` binding pairs aligned under the opening binding paren, keeping comments intact.
-def xaf_emit_let_bnds(src, bitems, bcol, acc, firstp):
+# Stream `let`/`let*` binding pairs aligned under the opening binding paren onto `acc`, keeping comments intact.
+# local
+def xaf_emit_let_bnds_acc(src, bitems, bcol, acc, firstp):
     if (bitems is None):
-        return bytes_concat(reverse(acc))
+        return acc
     else:
         it = head(bitems)
-        tr = xaf_emit_triv(xaf_item_triv(it), bcol, None)
-        bs = xaf_emit_item_body(src, it, bcol)
-        sep = ("" if (tail(bitems) is None) else "\n")
-        if (al_truthy(firstp) and al_num_eq(al_len(tr), 0)):
-            return xaf_emit_let_bnds(src, tail(bitems), bcol, cons((bs + sep), acc), None)
-        else:
-            pfx = (("\n" + tr + xaf_spaces(bcol)) if al_truthy(firstp) else (tr + xaf_spaces(bcol)))
-            return xaf_emit_let_bnds(src, tail(bitems), bcol, cons((pfx + bs + sep), acc), None)
+        tr = xaf_item_triv(it)
+        acc1 = (
+            acc
+            if (al_truthy(firstp) and (tr is None))
+            else xaf_push(xaf_spaces(bcol), xaf_emit_triv_acc(tr, bcol, (cons("\n", acc) if al_truthy(firstp) else acc)))
+        )
+        acc2 = xaf_emit_item_body_acc(src, it, bcol, acc1)
+        acc3 = (acc2 if (tail(bitems) is None) else cons("\n", acc2))
+        return xaf_emit_let_bnds_acc(src, tail(bitems), bcol, acc3, None)
 
 # Return the tighter of two column caps, where a negative cap means unbounded.
 # local
@@ -477,67 +512,69 @@ def xaf_try_emit_single(src, nd, col: int, max_end: int):
         else:
             return None
 
-# Render one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block.
-def xaf_emit_cond_clause(src, ci, col):
+# Stream one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block onto `acc`.
+# local
+def xaf_emit_cond_clause_acc(src, ci, col, acc):
     cnd = xaf_item_node(ci)
-    tr = xaf_emit_triv(xaf_item_triv(ci), col, None)
+    acc0 = xaf_push(xaf_spaces(col), xaf_emit_triv_acc(xaf_item_triv(ci), col, acc))
     eol = xaf_item_eol(ci)
-    eol_s = ((" " + eol) if (al_len(eol) > 0) else "")
+    add_eol = (lambda a: (cons(eol, cons(" ", a)) if (al_len(eol) > 0) else a))
     if (not al_eq(al_at(cnd, 0), sym("list"))):
-        return (tr + xaf_spaces(col) + xaf_emit_node(src, cnd, col) + eol_s)
+        return add_eol(xaf_emit_node_acc(src, cnd, col, acc0))
     else:
         citems = al_at(cnd, 1)
         if ((citems is None) or (xaf_node_start(cnd) >= 0)):
-            return (tr + xaf_spaces(col) + xaf_emit_node(src, cnd, col) + eol_s)
+            return add_eol(xaf_emit_node_acc(src, cnd, col, acc0))
         elif al_num_eq(xaf_list_len(citems), 2):
             t_it = head(citems)
             b_it = head(tail(citems))
             t_tr = xaf_strip_blank_triv(xaf_item_triv(t_it), None)
-            ts = xaf_emit_item_body(src, t_it, al_wrap((col + 1)))
             b_tr = xaf_item_triv(b_it)
+            ts_inl = (
+                xaf_try_emit_item_single(src, t_it, al_wrap((col + 1)), 77, None)
+                if ((t_tr is None) and (b_tr is None) and (al_at(cnd, 2) is None))
+                else None
+            )
             bs_inline = (
-                xaf_try_emit_item_single(src, b_it, (col + 2 + al_len(ts)), 77, None)
-                if ((t_tr is None) and
-                    (b_tr is None) and
-                    (al_at(cnd, 2) is None) and
-                    (not al_truthy(xaf_has_nl(ts))) and
-                    (not al_truthy(xaf_has_trailing_line_cmt(ts))))
+                xaf_try_emit_item_single(src, b_it, (col + 2 + al_len(ts_inl)), 77, None)
+                if ((not (ts_inl is None)) and (not al_truthy(xaf_has_trailing_line_cmt(ts_inl))))
                 else None
             )
             if ((not (bs_inline is None)) and
                 (not al_truthy(xaf_has_trailing_line_cmt(bs_inline))) and
-                ((col + 3 + al_len(ts) + al_len(bs_inline)) <= 78)):
-                return (tr + xaf_spaces(col) + "(" + ts + " " + bs_inline + ")" + eol_s)
+                ((col + 3 + al_len(ts_inl) + al_len(bs_inline)) <= 78)):
+                return add_eol(cons(")", cons(bs_inline, cons(" ", cons(ts_inl, cons("(", acc0))))))
             else:
                 bcol = al_wrap((col + 1))
-                ttr_s = xaf_emit_triv(t_tr, bcol, None)
-                t_hdr = (("(" + ts) if (t_tr is None) else ("(\n" + ttr_s + xaf_spaces(bcol) + ts))
-                btr_s = xaf_emit_triv(b_tr, bcol, None)
-                bs = xaf_emit_item_body(src, b_it, bcol)
-                inner = (t_hdr + "\n" + btr_s + xaf_spaces(bcol) + bs)
-                return (tr + xaf_spaces(col) + xaf_emit_close(inner, al_at(cnd, 2), bcol) + eol_s)
+                acc1 = (
+                    xaf_emit_item_body_acc(src, t_it, bcol, cons("(", acc0))
+                    if (t_tr is None)
+                    else xaf_emit_item_body_acc(src, t_it, bcol, xaf_push(xaf_spaces(bcol), xaf_emit_triv_acc(t_tr, bcol, cons("(\n", acc0))))
+                )
+                acc2 = xaf_push(xaf_spaces(bcol), xaf_emit_triv_acc(b_tr, bcol, cons("\n", acc1)))
+                acc3 = xaf_emit_item_body_acc(src, b_it, bcol, acc2)
+                return add_eol(xaf_emit_close_acc(acc3, al_at(cnd, 2), bcol))
         else:
             t_it = head(citems)
             t_tr = xaf_strip_blank_triv(xaf_item_triv(t_it), None)
             bcol = al_wrap((col + 1))
-            ts = xaf_emit_item_body(src, t_it, bcol)
-            t_hdr = (
-                ("(" + ts)
+            acc1 = (
+                xaf_emit_item_body_acc(src, t_it, bcol, cons("(", acc0))
                 if (t_tr is None)
-                else ("(\n" + xaf_emit_triv(t_tr, bcol, None) + xaf_spaces(bcol) + ts)
+                else xaf_emit_item_body_acc(src, t_it, bcol, xaf_push(xaf_spaces(bcol), xaf_emit_triv_acc(t_tr, bcol, cons("(\n", acc0))))
             )
-            rest_s = xaf_emit_lines_loop(src, tail(citems), bcol, None)
-            inner = (t_hdr + "\n" + rest_s)
-            return (tr + xaf_spaces(col) + xaf_emit_close(inner, al_at(cnd, 2), bcol) + eol_s)
+            acc2 = xaf_emit_lines_acc(src, tail(citems), bcol, cons("\n", acc1))
+            return add_eol(xaf_emit_close_acc(acc2, al_at(cnd, 2), bcol))
 
-# Render all clauses of a `cond` form separated by newlines.
-def xaf_emit_cond_clauses(src, cls, col, acc):
+# Stream all clauses of a `cond` form separated by newlines onto `acc`.
+# local
+def xaf_emit_cond_clauses_acc(src, cls, col, acc):
     if (cls is None):
-        return bytes_concat(reverse(acc))
+        return acc
     else:
-        s = xaf_emit_cond_clause(src, head(cls), col)
-        sep = ("" if (tail(cls) is None) else "\n")
-        return xaf_emit_cond_clauses(src, tail(cls), col, cons((s + sep), acc))
+        acc1 = xaf_emit_cond_clause_acc(src, head(cls), col, acc)
+        acc2 = (acc1 if (tail(cls) is None) else cons("\n", acc1))
+        return xaf_emit_cond_clauses_acc(src, tail(cls), col, acc2)
 
 # Scan backward for `/` to separate module prefixes from base symbol names.
 def xaf_find_last_slash(s, i):
@@ -568,15 +605,16 @@ def xaf_last_line_col(s: str, start_col: int) -> int:
     else:
         return al_wrap((al_wrap((al_len(s) - nl)) - 1))
 
-# Render a function definition's optional `-> RetType` and `!cap` annotations inline when single-line, or cleanly aligned when multiline.
-def xaf_emit_defun_hdr(src, hdr, col, hdr_col):
+# Stream a function definition's optional `-> RetType` and `!cap` annotations onto `acc`.
+# local
+def xaf_emit_defun_hdr_acc(src, hdr, col, hdr_col, acc):
     if (hdr is None):
-        return ""
+        return acc
     else:
         lim = (88 if al_eq(al_vec_get_or(xaf_item_node(head(hdr)), 7, None), sym("t12-ret")) else -1)
         hs = xaf_try_emit_inline_args(src, hdr, hdr_col, lim, None)
         if ((not (hs is None)) and ((lim < 0) or (al_wrap((hdr_col + al_len(hs))) <= 88))):
-            return hs
+            return xaf_push(hs, acc)
         else:
             hcol = al_wrap((col + 2))
             a_it = head(hdr)
@@ -584,13 +622,18 @@ def xaf_emit_defun_hdr(src, hdr, col, hdr_col):
                 al_equal(xaf_sym_low(xaf_item_node(a_it)), "->") and
                 al_num_eq(al_len(xaf_item_eol(a_it)), 0) and
                 (xaf_item_triv(head(tail(hdr))) is None)):
-                a_tr = xaf_emit_triv(xaf_item_triv(a_it), hcol, None)
-                r_s = xaf_emit_item_body(src, head(tail(hdr)), al_wrap((hcol + 3)))
+                acc1 = cons(
+                    "-> ",
+                    xaf_push(xaf_spaces(hcol), xaf_emit_triv_acc(xaf_item_triv(a_it), hcol, cons("\n", acc)))
+                )
+                acc2 = xaf_emit_item_body_acc(src, head(tail(hdr)), al_wrap((hcol + 3)), acc1)
                 rest = tail(tail(hdr))
-                rest_s = ("" if (rest is None) else ("\n" + xaf_emit_lines_loop(src, rest, hcol, None)))
-                return ("\n" + a_tr + xaf_spaces(hcol) + "-> " + r_s + rest_s)
+                if (rest is None):
+                    return acc2
+                else:
+                    return xaf_emit_lines_acc(src, rest, hcol, cons("\n", acc2))
             else:
-                return ("\n" + xaf_emit_lines_loop(src, hdr, hcol, None))
+                return xaf_emit_lines_acc(src, hdr, hcol, cons("\n", acc))
 
 # Render additional `trait` (`:super <arg>`) or parameterized `impl` (`<trait-app>`) header items
 # on the opening line when comment-free, breaking to `col + 2` only for leading trivia or prior EOL comments.
@@ -609,9 +652,9 @@ def xaf_emit_trait_hdr_rest(src: str, items: list[list[Any]], col: int, cur_col:
         next_col = (-1 if ((al_len(eol) > 0) or al_truthy(xaf_has_nl(bs))) else al_wrap((icol + al_len(bs))))
         return xaf_emit_trait_hdr_rest(src, tail(items), col, next_col, cons((pfx + bs), acc))
 
-# Wave-T11 trait and impl arm of `xaf-emit-node`: lays out a `trait`/`impl` form's header items and its members,
-# keeping the first header item on the head line when it carries no leading trivia.
-def xaf_emit_trait_impl(src, hn, args, hd_s, trail, col):
+# Wave-T11 trait and impl arm of `xaf-emit-node-acc`: streams a `trait`/`impl` form's header and members onto `acc`.
+# local
+def xaf_emit_trait_impl_acc(src, hn, args, hd_s, trail, col, acc):
     hdr, members = xaf_split_trait_impl_hdr(hn, args)
     a0 = head(hdr)
     hdr_s = (
@@ -632,80 +675,89 @@ def xaf_emit_trait_impl(src, hn, args, hd_s, trail, col):
         if (xaf_item_triv(a0) is None)
         else xaf_emit_trait_hdr_rest(src, hdr, col, -1, None)
     )
-    rest_s = (
-        ""
+    acc1 = xaf_push(hdr_s, xaf_push(hd_s, cons("(", acc)))
+    acc2 = (
+        acc1
         if (members is None)
-        else ("\n" + xaf_emit_lines_loop(src, members, al_wrap((col + 2)), None))
+        else xaf_emit_lines_acc(src, members, al_wrap((col + 2)), cons("\n", acc1))
     )
-    return xaf_emit_close(("(" + hd_s + hdr_s + rest_s), trail, al_wrap((col + 2)))
+    return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
 
-# Pretty-print a dotted-pair CST node inline when short and comment-free, else multi-line.
+# Stream a dotted-pair CST node inline when short and comment-free, else multi-line onto `acc`.
 # local
-def xaf_emit_dot_node(src, nd, col):
+def xaf_emit_dot_node_acc(src, nd, col, acc):
     inl = xaf_try_emit_dot_single(src, nd, col, 80)
     if (not (inl is None)):
-        return inl
+        return cons(inl, acc)
     else:
         items = al_at(nd, 1)
         tail_it = al_at(nd, 2)
         trail = al_at(nd, 3)
         bcol = al_wrap((col + 2))
-        hd_s = xaf_emit_lines_loop(src, items, bcol, None)
-        t_tr_s = xaf_emit_triv(xaf_item_triv(tail_it), bcol, None)
-        t_bs = xaf_emit_item_body(src, tail_it, al_wrap((bcol + 2)))
-        return xaf_emit_close(("(\n" + hd_s + "\n" + t_tr_s + xaf_spaces(bcol) + ". " + t_bs), trail, bcol)
+        acc1 = xaf_emit_lines_acc(src, items, bcol, cons("(\n", acc))
+        acc2 = cons(
+            ". ",
+            xaf_push(xaf_spaces(bcol), xaf_emit_triv_acc(xaf_item_triv(tail_it), bcol, cons("\n", acc1)))
+        )
+        acc3 = xaf_emit_item_body_acc(src, tail_it, al_wrap((bcol + 2)), acc2)
+        return xaf_emit_close_acc(acc3, trail, bcol)
 
-# Pretty-print a `let`/`let*`/`par-let` list node with aligned bindings and body lines.
+# Stream a `let`/`let*`/`par-let` list node with aligned bindings and body lines onto `acc`.
 # local
-def xaf_emit_list_let(src, hd_s, hn, args, trail, col):
+def xaf_emit_list_let_acc(src, hd_s, hn, args, trail, col, acc):
     bnds_it = head(args)
     bnds_nd = xaf_item_node(bnds_it)
     bitems = al_at(bnds_nd, 1)
     bnds_tr = xaf_strip_blank_triv(xaf_item_triv(bnds_it), None)
     bnds_eol = xaf_item_eol(bnds_it)
-    bnds_eol_s = ((" " + bnds_eol) if (al_len(bnds_eol) > 0) else "")
     bcol = ((col + al_len(hn) + 3) if (bnds_tr is None) else al_wrap((col + 3)))
-    bstr = (
-        xaf_emit_close("(", al_at(bnds_nd, 2), bcol)
-        if (bitems is None)
-        else xaf_emit_close(("(" + xaf_emit_let_bnds(src, bitems, bcol, None, True)), al_at(bnds_nd, 2), bcol)
-    )
-    body_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)
-    inner = (
-        ("(" + hd_s + " " + bstr + bnds_eol_s + "\n" + body_s)
+    acc1 = (
+        cons(" ", xaf_push(hd_s, cons("(", acc)))
         if (bnds_tr is None)
-        else ("(" + hd_s + "\n" + xaf_emit_triv(bnds_tr, al_wrap((col + 2)), None) + xaf_spaces(al_wrap((col + 2))) + bstr + bnds_eol_s + "\n" + body_s)
+        else xaf_push(xaf_spaces(al_wrap((col + 2))), xaf_emit_triv_acc(bnds_tr, al_wrap((col + 2)), cons("\n", xaf_push(hd_s, cons("(", acc)))))
     )
-    return xaf_emit_close(inner, trail, al_wrap((col + 2)))
+    acc2 = (
+        xaf_emit_close_acc(cons("(", acc1), al_at(bnds_nd, 2), bcol)
+        if (bitems is None)
+        else xaf_emit_close_acc(xaf_emit_let_bnds_acc(src, bitems, bcol, cons("(", acc1), True), al_at(bnds_nd, 2), bcol)
+    )
+    acc3 = (cons("\n", cons(bnds_eol, cons(" ", acc2))) if (al_len(bnds_eol) > 0) else cons("\n", acc2))
+    acc4 = xaf_emit_lines_acc(src, tail(args), al_wrap((col + 2)), acc3)
+    return xaf_emit_close_acc(acc4, trail, al_wrap((col + 2)))
 
-# Pretty-print a `(->> init step ...)` thread form with one step per indented line.
+# Stream a `(->> init step ...)` thread form with one step per indented line onto `acc`.
 # local
-def xaf_emit_list_thread(src, args, trail, col):
+def xaf_emit_list_thread_acc(src, args, trail, col, acc):
     init_it = head(args)
     steps = tail(args)
     init_tr = xaf_strip_blank_triv(xaf_item_triv(init_it), None)
     if (steps is None):
-        if (init_tr is None):
-            return xaf_emit_close(("(->> " + xaf_emit_item_body(src, init_it, al_wrap((col + 5)))), trail, al_wrap((col + 2)))
-        else:
-            return xaf_emit_close(("(->>\n" + xaf_emit_triv(init_tr, al_wrap((col + 2)), None) + xaf_spaces(al_wrap((col + 2))) + xaf_emit_item_body(src, init_it, al_wrap((col + 2)))), trail, al_wrap((col + 2)))
+        acc1 = (
+            xaf_emit_item_body_acc(src, init_it, al_wrap((col + 5)), cons("(->> ", acc))
+            if (init_tr is None)
+            else xaf_emit_item_body_acc(src, init_it, al_wrap((col + 2)), xaf_push(xaf_spaces(al_wrap((col + 2))), xaf_emit_triv_acc(init_tr, al_wrap((col + 2)), cons("(->>\n", acc))))
+        )
+        return xaf_emit_close_acc(acc1, trail, al_wrap((col + 2)))
     else:
-        st_s = xaf_emit_lines_loop(src, steps, al_wrap((col + 2)), None)
         init_inl = (
             xaf_try_emit_item_single(src, init_it, al_wrap((col + 5)), -1, True)
             if (init_tr is None)
             else None
         )
-        hdr = (
-            ("(->> " + init_inl + "\n")
+        acc1 = (
+            cons("\n", cons(init_inl, cons("(->> ", acc)))
             if (not (init_inl is None))
-            else ("(->>\n" + xaf_emit_triv(init_tr, al_wrap((col + 2)), None) + xaf_spaces(al_wrap((col + 2))) + xaf_emit_item_body(src, init_it, al_wrap((col + 2))) + "\n")
+            else cons(
+                "\n",
+                xaf_emit_item_body_acc(src, init_it, al_wrap((col + 2)), xaf_push(xaf_spaces(al_wrap((col + 2))), xaf_emit_triv_acc(init_tr, al_wrap((col + 2)), cons("(->>\n", acc))))
+            )
         )
-        return xaf_emit_close((hdr + st_s), trail, al_wrap((col + 2)))
+        acc2 = xaf_emit_lines_acc(src, steps, al_wrap((col + 2)), acc1)
+        return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
 
-# Pretty-print a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body.
+# Stream a `def`/`def-`/`defun`/`defun-local` form with its header, return type, and body onto `acc`.
 # local
-def xaf_emit_list_defun(src, hd_s, hn, args, trail, col):
+def xaf_emit_list_defun_acc(src, hd_s, hn, args, trail, col, acc):
     hdr, body = xaf_skip_defun_header(tail(tail(args)))
     nm_col = (col + al_len(hn) + 2)
     nm_s = xaf_emit_item_body(src, head(args), nm_col)
@@ -714,13 +766,14 @@ def xaf_emit_list_defun(src, hd_s, hn, args, trail, col):
     ps_sep = (("\n" + xaf_spaces(ps_col)) if al_truthy(nm_ml) else " ")
     ps_s = xaf_emit_item_body(src, head(tail(args)), ps_col)
     hdr_col = al_wrap((xaf_last_line_col(ps_s, ps_col) + 1))
-    hdr_s = xaf_emit_defun_hdr(src, hdr, col, hdr_col)
-    b_s = xaf_emit_lines_loop(src, body, al_wrap((col + 2)), None)
-    return xaf_emit_close(("(" + hd_s + " " + nm_s + ps_sep + ps_s + hdr_s + "\n" + b_s), trail, al_wrap((col + 2)))
+    acc1 = xaf_push(ps_s, xaf_push(ps_sep, xaf_push(nm_s, cons(" ", xaf_push(hd_s, cons("(", acc))))))
+    acc2 = xaf_emit_defun_hdr_acc(src, hdr, col, hdr_col, acc1)
+    acc3 = xaf_emit_lines_acc(src, body, al_wrap((col + 2)), cons("\n", acc2))
+    return xaf_emit_close_acc(acc3, trail, al_wrap((col + 2)))
 
-# Pretty-print a `mv-let` or `bind` form, breaking the producer onto its own line when wide.
+# Stream a `mv-let` or `bind` form onto `acc`, breaking the producer onto its own line when wide.
 # local
-def xaf_emit_list_mvlet(src, hd_s, hn, args, trail, col):
+def xaf_emit_list_mvlet_acc(src, hd_s, hn, args, trail, col, acc):
     vs_s = xaf_emit_item_body(src, head(args), (col + al_len(hn) + 2))
     pr_it = head(tail(args))
     pr_col = (col + al_len(hn) + 3 + al_len(vs_s))
@@ -729,127 +782,181 @@ def xaf_emit_list_mvlet(src, hd_s, hn, args, trail, col):
         if (xaf_item_triv(pr_it) is None)
         else None
     )
-    b_s = xaf_emit_lines_loop(src, tail(tail(args)), al_wrap((col + 2)), None)
-    hdr = (
-        ("(" + hd_s + " " + vs_s + " " + pr_inl + "\n")
+    acc0 = xaf_push(vs_s, cons(" ", xaf_push(hd_s, cons("(", acc))))
+    acc1 = (
+        cons("\n", cons(pr_inl, cons(" ", acc0)))
         if ((not (pr_inl is None)) and ((pr_col + 1 + al_len(pr_inl)) <= 84))
-        else ("(" + hd_s + " " + vs_s + "\n" + xaf_emit_triv(xaf_item_triv(pr_it), al_wrap((col + 2)), None) + xaf_spaces(al_wrap((col + 2))) + xaf_emit_item_body(src, pr_it, al_wrap((col + 2))) + "\n")
+        else cons(
+            "\n",
+            xaf_emit_item_body_acc(src, pr_it, al_wrap((col + 2)), xaf_push(xaf_spaces(al_wrap((col + 2))), xaf_emit_triv_acc(xaf_item_triv(pr_it), al_wrap((col + 2)), cons("\n", acc0))))
+        )
     )
-    return xaf_emit_close((hdr + b_s), trail, al_wrap((col + 2)))
+    acc2 = xaf_emit_lines_acc(src, tail(tail(args)), al_wrap((col + 2)), acc1)
+    return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
 
-# Pretty-print a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise), else one arg per line.
+# Stream a general call list inline when within budget (88 cols for tagged type-position singleton unions, 80 otherwise),
+# else one arg per line onto `acc`, streaming deep non-atom heads directly without materializing quadratic copies.
 # local
-def xaf_emit_list_default(src, nd, hd_s, args, trail, col):
+def xaf_emit_list_default_acc(src, nd, hd_nd, args, trail, col, acc):
     budget = (88 if al_eq(al_vec_get_or(nd, 6, None), sym("type-or")) else 80)
-    inl = (
-        xaf_try_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), al_wrap((budget - 1)), None)
-        if ((trail is None) and (not al_truthy(xaf_has_nl(hd_s))))
-        else None
-    )
-    if ((not (inl is None)) and ((col + 2 + al_len(hd_s) + al_len(inl)) <= budget)):
-        return ("(" + hd_s + inl + ")")
-    elif (args is None):
-        return xaf_emit_close(("(" + hd_s), trail, al_wrap((col + 2)))
+    hd_inl = xaf_try_emit_single(src, hd_nd, al_wrap((col + 1)), al_wrap((budget - 1)))
+    hd_s = (hd_inl if (not (hd_inl is None)) else (None if ((args is None) or (col >= 73)) else xaf_emit_node(src, hd_nd, al_wrap((col + 1)))))
+    if (hd_s is None):
+        acc1 = xaf_emit_node_acc(src, hd_nd, al_wrap((col + 1)), cons("(", acc))
+        acc2 = (
+            acc1
+            if (args is None)
+            else xaf_emit_lines_acc(src, args, al_wrap((col + 2)), cons("\n", acc1))
+        )
+        return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
     else:
-        a0_it = head(args)
-        a0_col = (col + 2 + al_len(hd_s))
-        a0_s = (
-            xaf_try_emit_item_single(src, a0_it, a0_col, 75, True)
-            if (xaf_item_triv(a0_it) is None)
+        inl = (
+            xaf_try_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), al_wrap((budget - 1)), None)
+            if ((trail is None) and (not al_truthy(xaf_has_nl(hd_s))))
             else None
         )
-        if ((not (a0_s is None)) and ((col + 3 + al_len(hd_s) + al_len(a0_s)) <= 76)):
-            rest_s = (
-                ""
-                if (tail(args) is None)
-                else ("\n" + xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None))
-            )
-            return xaf_emit_close(("(" + hd_s + " " + a0_s + rest_s), trail, al_wrap((col + 2)))
+        if ((not (inl is None)) and ((col + 2 + al_len(hd_s) + al_len(inl)) <= budget)):
+            return cons(")", xaf_push(inl, xaf_push(hd_s, cons("(", acc))))
+        elif (args is None):
+            return xaf_emit_close_acc(xaf_push(hd_s, cons("(", acc)), trail, al_wrap((col + 2)))
         else:
-            return xaf_emit_close(("(" + hd_s + "\n" + xaf_emit_lines_loop(src, args, al_wrap((col + 2)), None)), trail, al_wrap((col + 2)))
+            a0_it = head(args)
+            a0_col = (col + 2 + al_len(hd_s))
+            a0_s = (
+                xaf_try_emit_item_single(src, a0_it, a0_col, 75, True)
+                if (xaf_item_triv(a0_it) is None)
+                else None
+            )
+            if ((not (a0_s is None)) and ((col + 3 + al_len(hd_s) + al_len(a0_s)) <= 76)):
+                acc1 = cons(a0_s, cons(" ", xaf_push(hd_s, cons("(", acc))))
+                acc2 = (
+                    acc1
+                    if (tail(args) is None)
+                    else xaf_emit_lines_acc(src, tail(args), al_wrap((col + 2)), cons("\n", acc1))
+                )
+                return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
+            else:
+                return xaf_emit_close_acc(xaf_emit_lines_acc(src, args, al_wrap((col + 2)), cons("\n", xaf_push(hd_s, cons("(", acc)))), trail, al_wrap((col + 2)))
 
-# Pretty-print a list CST node by dispatching special forms and macro layouts to focused emitters.
+# Render a general call list using the streaming accumulator emitter (compatibility wrapper for shard callers).
+def xaf_emit_list_default(src, nd, hd_s, args, trail, col):
+    hd_nd = [sym("atom"), hd_s, string_downcase(hd_s), -1, -1, -1, None]
+    return bytes_concat(reverse(xaf_emit_list_default_acc(src, nd, hd_nd, args, trail, col, None)))
+
+# Stream a tagged special-layout list node (`type-rec`, `t15-where-hdr`, `t18-*`, `t21*`) onto `acc`.
 # local
-def xaf_emit_list_node(src, nd, col):
+def xaf_emit_list_tagged_acc(src, nd, hd_nd, hn, args, trail, col, acc):
+    tag = al_vec_get_or(nd, 6, None)
+    if al_eq(tag, sym("t15-where-hdr")):
+        return xaf_push(xaf_t15_emit_where_hdr(src, nd, col), acc)
+    elif al_eq(tag, sym("t21-len")):
+        flat = xaf_t21_flat_len_node(src, nd, col)
+        if (not (flat is None)):
+            return xaf_push(flat, acc)
+        else:
+            return xaf_emit_list_default_acc(src, nd, hd_nd, args, trail, col, acc)
+    elif (al_eq(tag, sym("type-rec")) or
+        al_eq(tag, sym("t18-ty-pat")) or
+        al_eq(tag, sym("t18-bind-form")) or
+        al_eq(tag, sym("t21a-newtype"))):
+        hd_s = xaf_emit_node(src, hd_nd, al_wrap((col + 1)))
+        return xaf_push((xaf_t15_emit_record(src, nd, hd_s, args, trail, col) if al_eq(tag, sym("type-rec")) else (xaf_t18_emit_ty_pat(src, nd, hd_s, args, trail, col) if al_eq(tag, sym("t18-ty-pat")) else (xaf_t18_emit_bind_form(src, nd, hd_s, hn, args, trail, col) if al_eq(tag, sym("t18-bind-form")) else xaf_t21a_emit_newtype(src, nd, hd_s, args, trail, col)))), acc)
+    else:
+        return xaf_emit_list_default_acc(src, nd, hd_nd, args, trail, col, acc)
+
+# Stream a list CST node onto `acc` by dispatching special forms and macro layouts to focused streaming emitters.
+# local
+def xaf_emit_list_node_acc(src, nd, col, acc):
     items = al_at(nd, 1)
     trail = al_at(nd, 2)
     if (items is None):
-        return xaf_emit_close("(", trail, al_wrap((col + 2)))
+        return xaf_emit_close_acc(cons("(", acc), trail, al_wrap((col + 2)))
     else:
         hd_it = head(items)
         hd_nd = xaf_item_node(hd_it)
         hn = xaf_sym_low(hd_nd)
         args = tail(items)
-        hd_s = xaf_emit_node(src, hd_nd, al_wrap((col + 1)))
         if al_truthy(xaf_item_has_cmts_p(hd_it)):
             hd_tr = xaf_strip_blank_triv(xaf_item_triv(hd_it), None)
-            hd_b = xaf_emit_item_body(src, hd_it, (al_wrap((col + 1)) if (hd_tr is None) else al_wrap((col + 2))))
-            pfx = (
-                ("(" + hd_b)
+            acc1 = (
+                xaf_emit_item_body_acc(src, hd_it, al_wrap((col + 1)), cons("(", acc))
                 if (hd_tr is None)
-                else ("(\n" + xaf_emit_triv(hd_tr, al_wrap((col + 2)), None) + xaf_spaces(al_wrap((col + 2))) + hd_b)
+                else xaf_emit_item_body_acc(src, hd_it, al_wrap((col + 2)), xaf_push(xaf_spaces(al_wrap((col + 2))), xaf_emit_triv_acc(hd_tr, al_wrap((col + 2)), cons("(\n", acc))))
             )
-            rest_s = ("" if (args is None) else ("\n" + xaf_emit_lines_loop(src, args, al_wrap((col + 2)), None)))
-            return xaf_emit_close((pfx + rest_s), trail, al_wrap((col + 2)))
+            acc2 = (
+                acc1
+                if (args is None)
+                else xaf_emit_lines_acc(src, args, al_wrap((col + 2)), cons("\n", acc1))
+            )
+            return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
+        elif (hn is None):
+            return xaf_emit_list_tagged_acc(src, nd, hd_nd, hn, args, trail, col, acc)
         elif ((al_equal(hn, "let") or al_equal(hn, "let*") or al_equal(hn, "par-let")) and
             pairp(args) and
             pairp(tail(args)) and
             al_eq(al_at(xaf_item_node(head(args)), 0), sym("list"))):
-            return xaf_emit_list_let(src, hd_s, hn, args, trail, col)
+            return xaf_emit_list_let_acc(src, al_at(hd_nd, 1), hn, args, trail, col, acc)
         elif (al_equal(hn, "->>") and pairp(args)):
-            return xaf_emit_list_thread(src, args, trail, col)
+            return xaf_emit_list_thread_acc(src, args, trail, col, acc)
         elif al_equal(hn, "cond"):
             if (args is None):
-                return xaf_emit_close("(cond", trail, al_wrap((col + 2)))
+                return xaf_emit_close_acc(cons("(cond", acc), trail, al_wrap((col + 2)))
             else:
-                cs = xaf_emit_cond_clauses(src, args, al_wrap((col + 2)), None)
-                return xaf_emit_close(("(cond\n" + cs), trail, al_wrap((col + 2)))
+                return xaf_emit_close_acc(xaf_emit_cond_clauses_acc(src, args, al_wrap((col + 2)), cons("(cond\n", acc)), trail, al_wrap((col + 2)))
         elif (al_equal(hn, "if") and (xaf_list_len(args) >= 2)):
             t_it = head(args)
             t_tr = xaf_strip_blank_triv(xaf_item_triv(t_it), None)
-            b_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)
-            hdr = (
-                ("(if " + xaf_emit_item_body(src, t_it, al_wrap((col + 4))) + "\n")
+            acc1 = (
+                cons("\n", xaf_emit_item_body_acc(src, t_it, al_wrap((col + 4)), cons("(if ", acc)))
                 if (t_tr is None)
-                else ("(if\n" + xaf_emit_triv(t_tr, al_wrap((col + 2)), None) + xaf_spaces(al_wrap((col + 2))) + xaf_emit_item_body(src, t_it, al_wrap((col + 2))) + "\n")
+                else cons(
+                    "\n",
+                    xaf_emit_item_body_acc(src, t_it, al_wrap((col + 2)), xaf_push(xaf_spaces(al_wrap((col + 2))), xaf_emit_triv_acc(t_tr, al_wrap((col + 2)), cons("(if\n", acc))))
+                )
             )
-            return xaf_emit_close((hdr + b_s), trail, al_wrap((col + 2)))
+            acc2 = xaf_emit_lines_acc(src, tail(args), al_wrap((col + 2)), acc1)
+            return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
         elif (al_truthy(xaf_defun_head_p(hn)) and
             (xaf_list_len(args) >= 3) and
             (not al_truthy(xaf_item_has_cmts_p(head(args)))) and
             (not al_truthy(xaf_item_has_cmts_p(head(tail(args)))))):
-            return xaf_emit_list_defun(src, hd_s, hn, args, trail, col)
+            return xaf_emit_list_defun_acc(src, al_at(hd_nd, 1), hn, args, trail, col, acc)
         elif ((al_equal(hn, "mv-let") or al_equal(hn, "bind")) and
             (xaf_list_len(args) >= 3) and
             (not al_truthy(xaf_item_has_cmts_p(head(args))))):
-            return xaf_emit_list_mvlet(src, hd_s, hn, args, trail, col)
+            return xaf_emit_list_mvlet_acc(src, al_at(hd_nd, 1), hn, args, trail, col, acc)
         elif (al_equal(hn, "lambda") and pairp(args) and (not al_truthy(xaf_item_has_cmts_p(head(args))))):
             lhdr, lbody = xaf_skip_lambda_header(tail(args))
             ps_col = (col + al_len(hn) + 2)
             ps_s = xaf_emit_item_body(src, head(args), ps_col)
             hdr_col = al_wrap((xaf_last_line_col(ps_s, ps_col) + 1))
-            hdr_s = xaf_emit_defun_hdr(src, lhdr, col, hdr_col)
-            rest_s = ("" if (lbody is None) else ("\n" + xaf_emit_lines_loop(src, lbody, al_wrap((col + 2)), None)))
-            return xaf_emit_close(("(" + hd_s + " " + ps_s + hdr_s + rest_s), trail, al_wrap((col + 2)))
+            acc1 = xaf_push(ps_s, cons(" ", xaf_push(al_at(hd_nd, 1), cons("(", acc))))
+            acc2 = xaf_emit_defun_hdr_acc(src, lhdr, col, hdr_col, acc1)
+            acc3 = (
+                acc2
+                if (lbody is None)
+                else xaf_emit_lines_acc(src, lbody, al_wrap((col + 2)), cons("\n", acc2))
+            )
+            return xaf_emit_close_acc(acc3, trail, al_wrap((col + 2)))
         elif (pairp(args) and
             (al_equal(hn, "case") or al_equal(hn, "match") or al_equal(hn, "module")) and
             (not al_truthy(xaf_item_has_cmts_p(head(args))))):
-            a0_s = xaf_emit_item_body(src, head(args), (col + al_len(hn) + 2))
-            rest_s = (
-                ""
+            acc1 = xaf_emit_item_body_acc(src, head(args), (col + al_len(hn) + 2), cons(" ", xaf_push(al_at(hd_nd, 1), cons("(", acc))))
+            acc2 = (
+                acc1
                 if (tail(args) is None)
-                else ("\n" + xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None))
+                else xaf_emit_lines_acc(src, tail(args), al_wrap((col + 2)), cons("\n", acc1))
             )
-            return xaf_emit_close(("(" + hd_s + " " + a0_s + rest_s), trail, al_wrap((col + 2)))
+            return xaf_emit_close_acc(acc2, trail, al_wrap((col + 2)))
         elif (pairp(args) and
             al_truthy(xaf_trait_impl_head_p(hn)) and
             al_eq(al_at(xaf_item_node(head(args)), 0), sym("list"))):
-            return xaf_emit_trait_impl(src, hn, args, hd_s, trail, col)
+            return xaf_emit_trait_impl_acc(src, hn, args, al_at(hd_nd, 1), trail, col, acc)
         elif (al_equal(hn, "progn") or al_equal(hn, "with-arena") or al_equal(hn, "recv-match")):
             if (args is None):
-                return xaf_emit_close(("(" + hd_s), trail, al_wrap((col + 2)))
+                return xaf_emit_close_acc(xaf_push(al_at(hd_nd, 1), cons("(", acc)), trail, al_wrap((col + 2)))
             else:
-                return xaf_emit_close(("(" + hd_s + "\n" + xaf_emit_lines_loop(src, args, al_wrap((col + 2)), None)), trail, al_wrap((col + 2)))
+                return xaf_emit_close_acc(xaf_emit_lines_acc(src, args, al_wrap((col + 2)), cons("\n", xaf_push(al_at(hd_nd, 1), cons("(", acc)))), trail, al_wrap((col + 2)))
         elif al_truthy((
             lambda bn:
                 (
@@ -863,6 +970,7 @@ def xaf_emit_list_node(src, nd, col):
                     )
                 )
         )(xaf_base_sym_name(hn))):
+            hd_s = al_at(hd_nd, 1)
             a0_it = head(args)
             a0_s = (
                 xaf_try_emit_item_single(src, a0_it, (col + 2 + al_len(hd_s)), 75, True)
@@ -870,52 +978,36 @@ def xaf_emit_list_node(src, nd, col):
                 else None
             )
             if ((not (a0_s is None)) and ((col + 3 + al_len(hd_s) + al_len(a0_s)) <= 76)):
-                rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)
-                return xaf_emit_close(("(" + hd_s + " " + a0_s + "\n" + rest_s), trail, al_wrap((col + 2)))
+                return xaf_emit_close_acc(xaf_emit_lines_acc(src, tail(args), al_wrap((col + 2)), cons("\n", cons(a0_s, cons(" ", xaf_push(hd_s, cons("(", acc)))))), trail, al_wrap((col + 2)))
             else:
-                return xaf_emit_close(("(" + hd_s + "\n" + xaf_emit_lines_loop(src, args, al_wrap((col + 2)), None)), trail, al_wrap((col + 2)))
-        elif al_eq(al_vec_get_or(nd, 6, None), sym("type-rec")):
-            return xaf_t15_emit_record(src, nd, hd_s, args, trail, col)
-        elif al_eq(al_vec_get_or(nd, 6, None), sym("t15-where-hdr")):
-            return xaf_t15_emit_where_hdr(src, nd, col)
-        elif al_eq(al_vec_get_or(nd, 6, None), sym("t18-ty-pat")):
-            return xaf_t18_emit_ty_pat(src, nd, hd_s, args, trail, col)
-        elif al_eq(al_vec_get_or(nd, 6, None), sym("t18-bind-form")):
-            return xaf_t18_emit_bind_form(src, nd, hd_s, hn, args, trail, col)
-        elif al_eq(al_vec_get_or(nd, 6, None), sym("t21-len")):
-            flat = xaf_t21_flat_len_node(src, nd, col)
-            if (not (flat is None)):
-                return flat
-            else:
-                return xaf_emit_list_default(src, nd, hd_s, args, trail, col)
-        elif al_eq(al_vec_get_or(nd, 6, None), sym("t21a-newtype")):
-            return xaf_t21a_emit_newtype(src, nd, hd_s, args, trail, col)
+                return xaf_emit_close_acc(xaf_emit_lines_acc(src, args, al_wrap((col + 2)), cons("\n", xaf_push(hd_s, cons("(", acc)))), trail, al_wrap((col + 2)))
         else:
-            return xaf_emit_list_default(src, nd, hd_s, args, trail, col)
+            return xaf_emit_list_tagged_acc(src, nd, hd_nd, hn, args, trail, col, acc)
 
-# Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly.
-def xaf_emit_node(src, nd, col):
+# Stream a CST node onto `acc`: verbatim-reindent unmodified spans and lay out rewritten forms in O(output_size).
+# local
+def xaf_emit_node_acc(src, nd, col, acc):
     st = xaf_node_start(nd)
     if (st >= 0):
-        return xaf_reindent_span(src, st, xaf_node_end(nd), xaf_node_col(nd), col)
+        return xaf_push(xaf_reindent_span(src, st, xaf_node_end(nd), xaf_node_col(nd), col), acc)
     else:
         k = al_at(nd, 0)
         if al_eq(k, sym("atom")):
-            return al_at(nd, 1)
+            return xaf_push(al_at(nd, 1), acc)
         elif al_eq(k, sym("quote")):
             qi = al_at(nd, 2)
             qtr = xaf_strip_blank_triv(xaf_item_triv(qi), None)
             if (qtr is None):
-                return (al_at(nd, 1) + xaf_emit_item_body(src, qi, al_wrap((col + al_len(al_at(nd, 1))))))
+                return xaf_emit_item_body_acc(src, qi, al_wrap((col + al_len(al_at(nd, 1)))), xaf_push(al_at(nd, 1), acc))
             else:
-                return (al_at(nd, 1) + "\n" + xaf_emit_triv(qtr, col, None) + xaf_spaces(col) + xaf_emit_item_body(src, qi, col))
+                return xaf_emit_item_body_acc(src, qi, col, xaf_push(xaf_spaces(col), xaf_emit_triv_acc(qtr, col, cons("\n", xaf_push(al_at(nd, 1), acc)))))
         elif al_eq(k, sym("dot")):
-            return xaf_emit_dot_node(src, nd, col)
+            return xaf_emit_dot_node_acc(src, nd, col, acc)
         elif al_eq(k, sym("vec")):
             items = al_at(nd, 1)
             trail = al_at(nd, 2)
             if (items is None):
-                return xaf_emit_close("#(", trail, al_wrap((col + 2)))
+                return xaf_emit_close_acc(cons("#(", acc), trail, al_wrap((col + 2)))
             else:
                 inl = (
                     xaf_try_emit_inline_args(src, items, al_wrap((col + 2)), 78, None)
@@ -923,23 +1015,27 @@ def xaf_emit_node(src, nd, col):
                     else None
                 )
                 if ((not (inl is None)) and ((col + 2 + al_len(inl)) <= 78)):
-                    return ("#(" + al_sub(inl, 1, al_len(inl)) + ")")
+                    return cons(")", xaf_push(al_sub(inl, 1, al_len(inl)), cons("#(", acc)))
                 else:
-                    return xaf_emit_close(("#(\n" + xaf_emit_lines_loop(src, items, al_wrap((col + 2)), None)), trail, al_wrap((col + 2)))
+                    return xaf_emit_close_acc(xaf_emit_lines_acc(src, items, al_wrap((col + 2)), cons("#(\n", acc)), trail, al_wrap((col + 2)))
         elif al_eq(k, sym("list")):
-            return xaf_emit_list_node(src, nd, col)
+            return xaf_emit_list_node_acc(src, nd, col, acc)
         else:
-            return ""
+            return acc
 
-# Render top-level CST items as fragments for a single final join with the shebang and trailing trivia.
+# Pretty-print a CST node: verbatim-reindent unmodified spans and lay out rewritten forms cleanly.
+def xaf_emit_node(src, nd, col):
+    return bytes_concat(reverse(xaf_emit_node_acc(src, nd, col, None)))
+
+# Render top-level CST items directly onto reversed fragment list `acc` for a single final `bytes-concat`.
 def xaf_emit_top_loop(src, items, acc):
     if (items is None):
         return acc
     else:
         it = head(items)
-        tr = xaf_emit_triv(xaf_item_triv(it), 0, None)
-        bs = xaf_emit_item_body(src, it, 0)
-        return xaf_emit_top_loop(src, tail(items), cons("\n", cons(bs, cons(tr, acc))))
+        acc1 = xaf_emit_triv_acc(xaf_item_triv(it), 0, acc)
+        acc2 = xaf_emit_item_body_acc(src, it, 0, acc1)
+        return xaf_emit_top_loop(src, tail(items), cons("\n", acc2))
 
 # Join formatted fragments once before checking the output against the compiler reader.
 def xaf_emit_checked(src: str, sb_pfx: str, items, trail):

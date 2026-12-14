@@ -466,16 +466,26 @@ function acr_huff__huffEncodeLoop(s, i, n, codes, lens, acc, nbits, sb) {
   } else {
     const b = al_at(s, i);
     const bl = al_at(lens, b);
-    const acc1 = (al_wrap((acc << (bl & 63n))) | al_vec_ref(codes, b));
-    const nb1 = al_wrap((nbits + bl));
-    return acr_huff__huffEncodeLoop(s, al_wrap((i + 1n)), n, codes, lens, acc1, nb1, sb);
+    if (((bl < 1n) || (bl > 30n))) {
+      return "";
+    } else {
+      const acc1 = (al_wrap((acc << (bl & 63n))) | al_vec_ref(codes, b));
+      const nb1 = al_wrap((nbits + bl));
+      return acr_huff__huffEncodeLoop(s, al_wrap((i + 1n)), n, codes, lens, acc1, nb1, sb);
+    }
   }
 }
 
-/** Encode s using a caller-supplied prebuilt Huffman table. */
+/** Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table). */
 /** @param {AcrHuff__HuffTable} ht @param {string} s @returns {string} */
 function acr_huff__acrHuffEncodeWith(ht, s) {
-  return acr_huff__huffEncodeLoop(s, 0n, al_len(s), acr_huff__hufftableCodes(ht), acr_huff__hufftableLens(ht), 0n, 0n, strbufNew(al_len(s)));
+  const codes = acr_huff__hufftableCodes(ht);
+  const lens = acr_huff__hufftableLens(ht);
+  if (((al_len(codes) < 256n) || (al_len(lens) < 256n))) {
+    return "";
+  } else {
+    return acr_huff__huffEncodeLoop(s, 0n, al_len(s), codes, lens, 0n, 0n, strbufNew(al_len(s)));
+  }
 }
 
 /** Encode s using RFC 7541 Appendix B Huffman coding. */
@@ -486,8 +496,8 @@ function acr_huff__acrHuffEncode(s) {
 
 /** Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte. */
 // local
-/** @param {string} s @param {bigint} i @param {bigint} end @param {bigint} oct @param {bigint} bitIdx @param {bigint} node @param {bigint} bitsInSym @param {boolean} allOnes @param {bigint[]} left @param {bigint[]} right @param {bigint[]} syms @param {Strbuf} sb @param {bigint} count @param {bigint} limit @unique sb: !strbuf @returns {res.Result<string, string>} */
-function acr_huff__huffDecodeLoop(s, i, end, oct, bitIdx, node, bitsInSym, allOnes, left, right, syms, sb, count, limit) {
+/** @param {string} s @param {bigint} i @param {bigint} end @param {bigint} oct @param {bigint} bitIdx @param {bigint} node @param {bigint} bitsInSym @param {boolean} allOnes @param {bigint[]} left @param {bigint[]} right @param {bigint[]} syms @param {bigint} tlen @param {Strbuf} sb @param {bigint} count @param {bigint} limit @unique sb: !strbuf @returns {res.Result<string, string>} */
+function acr_huff__huffDecodeLoop(s, i, end, oct, bitIdx, node, bitsInSym, allOnes, left, right, syms, tlen, sb, count, limit) {
   if ((bitIdx < 0n)) {
     if ((i >= end)) {
       if (((bitsInSym <= 7n) && ((bitsInSym === 0n) || al_truthy(allOnes)))) {
@@ -496,40 +506,49 @@ function acr_huff__huffDecodeLoop(s, i, end, oct, bitIdx, node, bitsInSym, allOn
         return res.err("huff: invalid RFC 7541 padding");
       }
     } else {
-      return acr_huff__huffDecodeLoop(s, al_wrap((i + 1n)), end, al_at(s, i), 7n, node, bitsInSym, allOnes, left, right, syms, sb, count, limit);
+      return acr_huff__huffDecodeLoop(s, al_wrap((i + 1n)), end, al_at(s, i), 7n, node, bitsInSym, allOnes, left, right, syms, tlen, sb, count, limit);
     }
   } else {
     const b = ((oct >> (bitIdx & 63n)) & 1n);
     const next = ((b === 0n) ? al_vec_ref(left, node) : al_vec_ref(right, node));
     const bit1 = al_wrap((bitIdx - 1n));
-    if ((next < 0n)) {
+    if (((next < 0n) || (next >= tlen))) {
       return res.err("huff: invalid codeword");
     } else {
       const symbol = al_vec_ref(syms, next);
       if ((symbol === 256n)) {
         return res.err("huff: unexpected EOS symbol");
       } else if ((symbol < 0n)) {
-        return acr_huff__huffDecodeLoop(s, i, end, oct, bit1, next, al_wrap((bitsInSym + 1n)), (al_truthy(allOnes) ? al_bool((b === 1n)) : null), left, right, syms, sb, count, limit);
+        return acr_huff__huffDecodeLoop(s, i, end, oct, bit1, next, al_wrap((bitsInSym + 1n)), (al_truthy(allOnes) ? al_bool((b === 1n)) : null), left, right, syms, tlen, sb, count, limit);
+      } else if ((symbol > 255n)) {
+        return res.err("huff: invalid Huffman table");
       } else if ((count >= limit)) {
         return res.err("huff: decoded length exceeds budget");
       } else {
-        return acr_huff__huffDecodeLoop(s, i, end, oct, bit1, 0n, 0n, true, left, right, syms, strbufPushByteBang(sb, symbol), al_wrap((count + 1n)), limit);
+        return acr_huff__huffDecodeLoop(s, i, end, oct, bit1, 0n, 0n, true, left, right, syms, tlen, strbufPushByteBang(sb, symbol), al_wrap((count + 1n)), limit);
       }
     }
   }
 }
 
-/** Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit. */
+/** Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit. */
 /** @param {AcrHuff__HuffTable} ht @param {string} s @param {bigint} start @param {bigint} end @param {bigint} limit @returns {res.Result<string, string>} */
 function acr_huff__acrHuffDecodeRangeWith(ht, s, start, end, limit) {
+  const left = acr_huff__hufftableLeft(ht);
+  const right = acr_huff__hufftableRight(ht);
+  const syms = acr_huff__hufftableSyms(ht);
+  const tlen = al_len(left);
   if (((start < 0n) || (end < start) || (end > al_len(s)))) {
     return res.err("huff: invalid slice bounds");
   } else if ((limit < 0n)) {
     return res.err("huff: negative limit");
+  } else if (((tlen <= 0n) || (!(al_len(right) === tlen)) || (!(al_len(syms) === tlen)))) {
+    return res.err("huff: invalid Huffman table");
   } else {
+    const effLim = ((limit > 67108864n) ? 67108864n : limit);
     const rawLen = al_wrap((end - start));
-    const initCap = ((rawLen < limit) ? rawLen : limit);
-    return acr_huff__huffDecodeLoop(s, start, end, 0n, -1n, 0n, 0n, true, acr_huff__hufftableLeft(ht), acr_huff__hufftableRight(ht), acr_huff__hufftableSyms(ht), strbufNew(initCap), 0n, limit);
+    const initCap = ((rawLen < effLim) ? rawLen : effLim);
+    return acr_huff__huffDecodeLoop(s, start, end, 0n, -1n, 0n, 0n, true, left, right, syms, tlen, strbufNew(initCap), 0n, effLim);
   }
 }
 

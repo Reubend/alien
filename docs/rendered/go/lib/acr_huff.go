@@ -518,15 +518,25 @@ func huffEncodeLoop(s string, i int64, n int64, codes []int64, lens []int64, acc
 	} else {
 		b := alAt(s, i)
 		bl := alAt(lens, b)
-		acc1 := (alWrap(alShl(acc, bl)) | alVecRef(codes, b))
-		nb1 := alWrap((nbits + bl))
-		return huffEncodeLoop(s, alWrap((i + 1)), n, codes, lens, acc1, nb1, sb)
+		if ((bl < 1) || (bl > 30)) {
+			return ""
+		} else {
+			acc1 := (alWrap(alShl(acc, bl)) | alVecRef(codes, b))
+			nb1 := alWrap((nbits + bl))
+			return huffEncodeLoop(s, alWrap((i + 1)), n, codes, lens, acc1, nb1, sb)
+		}
 	}
 }
 
-// Encode s using a caller-supplied prebuilt Huffman table.
+// Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
 func acrHuffEncodeWith(ht HuffTable, s string) string {
-	return huffEncodeLoop(s, 0, alLen(s), hufftableCodes(ht), hufftableLens(ht), 0, 0, strbufNew(alLen(s)))
+	codes := hufftableCodes(ht)
+	lens := hufftableLens(ht)
+	if ((alLen(codes) < 256) || (alLen(lens) < 256)) {
+		return ""
+	} else {
+		return huffEncodeLoop(s, 0, alLen(s), codes, lens, 0, 0, strbufNew(alLen(s)))
+	}
 }
 
 // Encode s using RFC 7541 Appendix B Huffman coding.
@@ -537,7 +547,7 @@ func acrHuffEncode(s string) string {
 // Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
 // local
 // !unique: sb: !strbuf
-func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node int64, bitsInSym int64, allOnes bool, left []int64, right []int64, syms []int64, sb Strbuf, count int64, limit int64) res.Result[string, string] {
+func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node int64, bitsInSym int64, allOnes bool, left []int64, right []int64, syms []int64, tlen int64, sb Strbuf, count int64, limit int64) res.Result[string, string] {
 	if (bitIdx < 0) {
 		if (i >= end) {
 			if ((bitsInSym <= 7) && ((bitsInSym == 0) || alTruthy(allOnes))) {
@@ -558,6 +568,7 @@ func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node 
 				left,
 				right,
 				syms,
+				tlen,
 				sb,
 				count,
 				limit,
@@ -567,7 +578,7 @@ func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node 
 		b := (alShr(oct, bitIdx) & 1)
 		next := func() any { if (b == 0) { return alVecRef(left, node) }; return alVecRef(right, node) }()
 		bit1 := alWrap((bitIdx - 1))
-		if (next < 0) {
+		if ((next < 0) || (next >= tlen)) {
 			return res.err("huff: invalid codeword")
 		} else {
 			symbol := alVecRef(syms, next)
@@ -586,10 +597,13 @@ func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node 
 					left,
 					right,
 					syms,
+					tlen,
 					sb,
 					count,
 					limit,
 				)
+			} else if (symbol > 255) {
+				return res.err("huff: invalid Huffman table")
 			} else if (count >= limit) {
 				return res.err("huff: decoded length exceeds budget")
 			} else {
@@ -605,6 +619,7 @@ func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node 
 					left,
 					right,
 					syms,
+					tlen,
 					strbufPushByteBang(sb, symbol),
 					alWrap((count + 1)),
 					limit,
@@ -614,15 +629,22 @@ func huffDecodeLoop(s string, i int64, end int64, oct int64, bitIdx int64, node 
 	}
 }
 
-// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+// Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
 func acrHuffDecodeRangeWith(ht HuffTable, s string, start int64, end int64, limit int64) res.Result[string, string] {
+	left := hufftableLeft(ht)
+	right := hufftableRight(ht)
+	syms := hufftableSyms(ht)
+	tlen := alLen(left)
 	if ((start < 0) || (end < start) || (end > alLen(s))) {
 		return res.err("huff: invalid slice bounds")
 	} else if (limit < 0) {
 		return res.err("huff: negative limit")
+	} else if ((tlen <= 0) || (!(alLen(right) == tlen)) || (!(alLen(syms) == tlen))) {
+		return res.err("huff: invalid Huffman table")
 	} else {
+		effLim := func() any { if (limit > 67108864) { return 67108864 }; return limit }()
 		rawLen := alWrap((end - start))
-		initCap := func() any { if (rawLen < limit) { return rawLen }; return limit }()
+		initCap := func() any { if (rawLen < effLim) { return rawLen }; return effLim }()
 		return huffDecodeLoop(
 			s,
 			start,
@@ -632,12 +654,13 @@ func acrHuffDecodeRangeWith(ht HuffTable, s string, start int64, end int64, limi
 			0,
 			0,
 			true,
-			hufftableLeft(ht),
-			hufftableRight(ht),
-			hufftableSyms(ht),
+			left,
+			right,
+			syms,
+			tlen,
 			strbufNew(initCap),
 			0,
-			limit,
+			effLim,
 		)
 	}
 }

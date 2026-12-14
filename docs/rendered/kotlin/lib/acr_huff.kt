@@ -180,16 +180,26 @@ object AcrHuff {
             else -> {
                 val b = byte(s, i)
                 val bl = lens[b.toInt()]
-                val acc1 = (acc shl bl) or codes[b.toInt()]
-                val nb1 = nbits + bl
-                return huffEncodeLoop(s, i + 1L, n, codes, lens, acc1, nb1, sb)
+                if (bl < 1L || bl > 30L) {
+                    return ""
+                } else {
+                    val acc1 = (acc shl bl) or codes[b.toInt()]
+                    val nb1 = nbits + bl
+                    return huffEncodeLoop(s, i + 1L, n, codes, lens, acc1, nb1, sb)
+                }
             }
         }
     }
 
-    // Encode s using a caller-supplied prebuilt Huffman table.
+    // Encode s using a caller-supplied prebuilt Huffman table (fails closed to "" on malformed table).
     fun acrHuffEncodeWith(ht: HuffTable, s: String): String {
-        return huffEncodeLoop(s, 0L, s.length, ht.codes, ht.lens, 0L, 0L, strbufNew(s.length))
+        val codes = ht.codes
+        val lens = ht.lens
+        if (codes.size < 256L || lens.size < 256L) {
+            return ""
+        } else {
+            return huffEncodeLoop(s, 0L, s.length, codes, lens, 0L, 0L, strbufNew(s.length))
+        }
     }
 
     // Encode s using RFC 7541 Appendix B Huffman coding.
@@ -199,7 +209,7 @@ object AcrHuff {
 
     // Decode bits from s[start..end) into a single !strbuf while enforcing limit before each byte.
     // !unique: sb: !strbuf
-    private fun huffDecodeLoop(s: String, i: Long, end: Long, oct: Long, bitIdx: Long, node: Long, bitsInSym: Long, allOnes: Boolean, left: LongArray, right: LongArray, syms: LongArray, sb: Strbuf, count: Long, limit: Long): Res.Result<String, String> {
+    private fun huffDecodeLoop(s: String, i: Long, end: Long, oct: Long, bitIdx: Long, node: Long, bitsInSym: Long, allOnes: Boolean, left: LongArray, right: LongArray, syms: LongArray, tlen: Long, sb: Strbuf, count: Long, limit: Long): Res.Result<String, String> {
         when {
             bitIdx < 0L -> {
                 if (i >= end) {
@@ -221,6 +231,7 @@ object AcrHuff {
                         left,
                         right,
                         syms,
+                        tlen,
                         sb,
                         count,
                         limit
@@ -231,7 +242,7 @@ object AcrHuff {
                 val b = (oct shr bitIdx) and 1L
                 val next = if (b == 0L) left[node.toInt()] else right[node.toInt()]
                 val bit1 = bitIdx - 1L
-                if (next < 0L) {
+                if (next < 0L || next >= tlen) {
                     return Res.err("huff: invalid codeword")
                 } else {
                     val symbol = syms[next.toInt()]
@@ -252,10 +263,14 @@ object AcrHuff {
                                 left,
                                 right,
                                 syms,
+                                tlen,
                                 sb,
                                 count,
                                 limit
                             )
+                        }
+                        symbol > 255L -> {
+                            return Res.err("huff: invalid Huffman table")
                         }
                         count >= limit -> {
                             return Res.err("huff: decoded length exceeds budget")
@@ -273,6 +288,7 @@ object AcrHuff {
                                 left,
                                 right,
                                 syms,
+                                tlen,
                                 strbufPushByteBang(sb, symbol),
                                 count + 1L,
                                 limit
@@ -284,8 +300,12 @@ object AcrHuff {
         }
     }
 
-    // Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, padding, or output > limit.
+    // Decode a slice s[start..end) using a prebuilt table, rejecting invalid slices, tables, padding, or output > limit.
     fun acrHuffDecodeRangeWith(ht: HuffTable, s: String, start: Long, end: Long, limit: Long): Res.Result<String, String> {
+        val left = ht.left
+        val right = ht.right
+        val syms = ht.syms
+        val tlen = left.size
         when {
             (start < 0L || end < start || end > s.length) -> {
                 return Res.err("huff: invalid slice bounds")
@@ -293,9 +313,13 @@ object AcrHuff {
             limit < 0L -> {
                 return Res.err("huff: negative limit")
             }
+            (tlen <= 0L || !(right.size == tlen) || !(syms.size == tlen)) -> {
+                return Res.err("huff: invalid Huffman table")
+            }
             else -> {
+                val effLim = if (limit > 67108864L) 67108864L else limit
                 val rawLen = end - start
-                val initCap = if (rawLen < limit) rawLen else limit
+                val initCap = if (rawLen < effLim) rawLen else effLim
                 return huffDecodeLoop(
                     s,
                     start,
@@ -305,12 +329,13 @@ object AcrHuff {
                     0L,
                     0L,
                     true,
-                    ht.left,
-                    ht.right,
-                    ht.syms,
+                    left,
+                    right,
+                    syms,
+                    tlen,
                     strbufNew(initCap),
                     0L,
-                    limit
+                    effLim
                 )
             }
         }
