@@ -626,6 +626,13 @@ private func xavAmirNhrReadOkP(_ ins: [Any], _ prevIns: Any?, _ op: Int64, _ r: 
         ((xavAmirSetccZextP(ins, prevIns)) != nil &&
             xavI1(ins) == r &&
             (xavAmirNhrSavedP(fpm, r)) != nil) ||
+        ((op == 78 || op == 139) &&
+            xavI1(ins) == r &&
+            !(xavI2(ins) == r) &&
+            (xavAmirNhrSavedP(fpm, r)) != nil) ||
+        ((xavAmirBsxCmoveP(ins, prevIns)) != nil &&
+            xavI2(ins) == r &&
+            (xavAmirNhrSavedP(fpm, r)) != nil) ||
         ((xavAmirNhrSavedP(fpm, r)) != nil &&
             (xavAmirNhrRegDirtyP(fpm, r)) != nil &&
             !((xavAmirNhrRegPartialP(fpm, r)) != nil)))
@@ -1048,7 +1055,7 @@ private func xavAmirCompactPopCsP(_ op: Int64, _ r: Int64, _ framed: Bool, _ rbp
 /// unframed `push/pop r12/r13`. A save or a reload from the save slot also sets the register's caller-bits flag (16 for
 /// `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 /// write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
-private func xavAmirNhrStepCs(_ nhrCs0: Int64, _ op: Int64, _ ins: [Any], _ isUncountedCsSave: Bool, _ isCpPush: Bool, _ isCpPop: Bool, _ rmDst: Int64, _ rmOff: Int64, _ soffs: Any?, _ w12: Bool, _ w13: Bool) -> Int64 {
+private func xavAmirNhrStepCs(_ nhrCs0: Int64, _ op: Int64, _ ins: [Any], _ prevIns: Any?, _ nzBsxP: Bool, _ isUncountedCsSave: Bool, _ isCpPush: Bool, _ isCpPop: Bool, _ rmDst: Int64, _ rmOff: Int64, _ soffs: Any?, _ w12: Bool, _ w13: Bool) -> Int64 {
     let sreg = ({
         if isUncountedCsSave {
             return xavI3(ins)
@@ -1079,13 +1086,16 @@ private func xavAmirNhrStepCs(_ nhrCs0: Int64, _ op: Int64, _ ins: [Any], _ isUn
             let o = soffs[2]
             return (!(o == 0) && rmOff == o)
         }()))
+    let partialW = (op == 140 ||
+        ((op == 78 || op == 139) && !nzBsxP) ||
+        (op == 76 && !((xavAmirBsxCmoveP(ins, prevIns)) != nil)))
     let c2 = ({
         if r12Pop != nil {
             return c1 & (21 ^ -1)
         } else if r12Rm != nil {
             return (c1 & (20 ^ -1)) | 16
         } else if (w12 && !((c1 & 1) == 0)) {
-            if (op == 140 && ((c1 & 4) == 0 || !((c1 & 16) == 0))) {
+            if (partialW != nil && ((c1 & 4) == 0 || !((c1 & 16) == 0))) {
                 return c1 | 20
             } else {
                 return (c1 | 4) & (16 ^ -1)
@@ -1099,7 +1109,7 @@ private func xavAmirNhrStepCs(_ nhrCs0: Int64, _ op: Int64, _ ins: [Any], _ isUn
     } else if r13Rm != nil {
         return (c2 & (40 ^ -1)) | 32
     } else if (w13 && !((c2 & 2) == 0)) {
-        if (op == 140 && ((c2 & 8) == 0 || !((c2 & 32) == 0))) {
+        if (partialW != nil && ((c2 & 8) == 0 || !((c2 & 32) == 0))) {
             return c2 | 40
         } else {
             return (c2 | 8) & (32 ^ -1)
@@ -1264,6 +1274,8 @@ private func xavAmirStepCs(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ pre
             nhrCs0,
             op,
             ins,
+            prevIns,
+            xavAmirBsxNzP(ins, fpm),
             isUncountedCsSave,
             isCpPush,
             isCpPop,
@@ -1332,7 +1344,14 @@ private func xavAmirStepCs(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ pre
             xavAmirFnT2InB(rtTbls, fnName)
         )
         let fpm1u = xavAmirUsStep(ins, op, mkind, base, disp, width, rsp, framed, fpm, fpm1)
-        let fpm1h = xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u)
+        let fpm1h = xavAmirNzStep(
+            ins,
+            prevIns,
+            op,
+            wmask,
+            fpm,
+            xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u)
+        )
         let nhrSeed = (nhrCs0 == nhrCs3 ? 0 : ((((nhrCs0 & 1) == 0 && !((nhrCs3 & 1) == 0)) ? 4096 : 0)) | ((((nhrCs0 & 2) == 0 && !((nhrCs3 & 2) == 0)) ? 8192 : 0)))
         let cdIn = st[13]
         let cd0 = (((cdIn & 2097151) == 0 && !(op == 71 || op == 150)) ? cdIn : xavAmirClobDeadStep(ins, prevIns, rsp, framed, rslots, fpm, cdIn, st[11], st[12], rmask, wmask))
@@ -2040,7 +2059,7 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
             )
         }
     }())
-    let nfpm = xavAmirHpStepCall(tgt, fpm, nfpm0)
+    let nfpm = xavAmirNzStepCall((isWrs != nil ? keep : 49160), fpm, xavAmirHpStepCall(tgt, fpm, nfpm0))
     let ncd = xavAmirCallDeadCd(st[13], tgt, gset, gclr)
     let nflCall = ({
         let fc = xavFlagClr(f4, 31232)
@@ -3460,17 +3479,9 @@ func xavAmirMakeEdgesFx(_ succs: XaiIntList, _ st: XaiAmirSt, _ fallBlk: Int64, 
     } else {
         let sb = succs.0
         let doFx1 = (!(fxMask == 0) && sb == fxBlk)
-        let doZ = (!(doFx1 != nil) && !(zMask == 0) && sb == zBlk)
+        let doZ = (!(zMask == 0) && sb == zBlk)
         let doFx = (doFx1 != nil || doZ != nil)
-        let em = ({
-            if doFx1 != nil {
-                return fxMask
-            } else if doZ != nil {
-                return zMask
-            } else {
-                return 0
-            }
-        }())
+        let em = ((doFx1 != nil ? fxMask : 0)) | ((doZ != nil ? zMask : 0))
         let doCp = (catchFallP && sb == fallBlk)
         let doMv = (mvFallP && sb == fallBlk)
         let est = ({
@@ -3899,18 +3910,40 @@ func xavAmirWlLoop(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: Xai
                         return xavAmirMarkHpEdges(ubEdges2, hpBlk, hpReg, hpD, nil)
                     }
                 }())
+                let nzEdges = ({
+                    let (nzBlk, nzM) = xavNzGuardEdge(
+                        imap,
+                        s,
+                        e,
+                        l2b,
+                        nb1,
+                        ({
+                            let pre = (Int64(eqM.count) == 0 ? nil : eqM[b])
+                            if pairp(pre) {
+                                return nth(0, pre)
+                            } else {
+                                return nil
+                            }
+                        }())
+                    )
+                    if nzBlk < 0 {
+                        return ubEdges
+                    } else {
+                        return xavAmirMarkNzEdges(ubEdges, nzBlk, nzM, nil)
+                    }
+                }())
                 let allEdges = ({
                     if xavFpmBareP(outSt[10]) != nil {
                         if cedges == nil {
-                            return ubEdges
+                            return nzEdges
                         } else {
-                            return xavAppendFast(ubEdges, cedges)
+                            return xavAppendFast(nzEdges, cedges)
                         }
                     } else {
                         let ceBlk = xavAmirCemptyBlk(imap, s, e, l2b, nb1, outSt)
                         let cnBlk = xavAmirCnonemptyBlkFrom(imap, e, l2b, nb1, ceBlk)
                         let cbBlk = xavAmirCboundBlk(imap, s, e, l2b, nb1, outSt)
-                        let ce0 = (ceBlk < 0 ? ubEdges : xavAmirMarkFacts(ubEdges, ceBlk, [(32, "cempty"), (34, "cbound")], nil))
+                        let ce0 = (ceBlk < 0 ? nzEdges : xavAmirMarkFacts(nzEdges, ceBlk, [(32, "cempty"), (34, "cbound")], nil))
                         let ce1 = (cnBlk < 0 ? ce0 : xavAmirMarkFacts(ce0, cnBlk, [(32, "cnonempty")], nil))
                         let ce2 = (cbBlk < 0 ? ce1 : xavAmirMarkFacts(ce1, cbBlk, [(34, "cbound")], nil))
                         if cedges == nil {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 184 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -625,10 +625,11 @@ pub fn xav_step_fpm(ins: Vec<Val>, rsp: i64, framed: bool, fpm: XaiFpMap, rmask:
 /// still holding a pointer relative to the old chain top ('ctop, 'cslot or 'cprev, any offset) becomes a TC pointer of
 /// unknown offset, so no stale record pointer proves the chain empty, fills a record or becomes gs:[208] again.
 pub fn xav_fpm_catch_changed(fpm: XaiFpMap) -> XaiFpMap {
-    if al_truthy(&(xav_fpm_bare_p(fpm))) {
-        fpm
+    let f0 = (if fpm.contains_key(42) { map_del(fpm, 42) } else { fpm });
+    if al_truthy(&(xav_fpm_bare_p(f0))) {
+        f0
     } else {
-        xav_fpm_catch_changed_loop(xav_fpm_drop_catch_facts(fpm), 0)
+        xav_fpm_catch_changed_loop(xav_fpm_drop_catch_facts(f0), 0)
     }
 }
 
@@ -667,18 +668,36 @@ pub fn xav_fpm_us_put(fpm: XaiFpMap, u: Val) -> XaiFpMap {
     }
 }
 
-/// True when `fpm` holds at most the unwritten stack byte set (key 40) and nursery headroom state (key 41), which no
-/// provenance, label, catch or no-heap-regs rule reads, so the empty-fpm fast paths of the MIR step stay exact.
+/// True when `fpm` holds at most the unwritten stack byte set (key 40), nursery headroom state (key 41), and must-nonzero
+/// GPR bitmask (key 42), which no provenance, label, catch or no-heap-regs rule reads, keeping empty-fpm fast paths exact.
 pub fn xav_fpm_bare_p(fpm: XaiFpMap) -> bool {
     let n = fpm.len();
     if (n == 0) {
         true
-    } else if (n > 2) {
+    } else if (n > 3) {
         None
-    } else if (n == 1) {
-        (fpm.contains_key(40) || fpm.contains_key(41))
     } else {
-        (fpm.contains_key(40) && fpm.contains_key(41))
+        (n == al_wrap(((if fpm.contains_key(40) { 1 } else { 0 }) + al_wrap(((if fpm.contains_key(41) { 1 } else { 0 }) + (if fpm.contains_key(42) { 1 } else { 0 }))))))
+    }
+}
+
+/// Must-nonzero GPR bitmask (fpm key 42): bit `r` is 1 when GPR `r` is proven nonzero on every path to this point.
+pub fn xav_fpm_nz(fpm: XaiFpMap) -> i64 {
+    if (fpm.len() == 0) {
+        0
+    } else {
+        al_map_get_or(fpm, 42, 0)
+    }
+}
+
+/// `fpm` with its must-nonzero GPR bitmask (key 42) replaced by `nz`; key 42 is omitted when `nz` is 0.
+pub fn xav_fpm_nz_put(fpm: XaiFpMap, nz: i64) -> XaiFpMap {
+    if (!(nz == 0)) {
+        map_put(fpm, 42, nz)
+    } else if fpm.contains_key(42) {
+        map_del(fpm, 42)
+    } else {
+        fpm
     }
 }
 
@@ -1186,7 +1205,16 @@ fn xav_fpm_merge_left(ks: XaiIntList, a: XaiFpMap, b: XaiFpMap) -> XaiFpMap {
             } else {
                 map_put(a, k, m)
             }
-        } } else { (if (b.contains_key(k) && (va == b.get(k))) { a } else { (if (k >= 32) { map_del(a, k) } else { (if al_eq(va, sym("raw")) { a } else { map_put(a, k, sym("raw")) }) }) }) }) }) });
+        } } else { (if (k == 42) { {
+            let m = (va & al_map_get_or(b, 42, 0));
+            if (m == va) {
+                a
+            } else if (m == 0) {
+                map_del(a, 42)
+            } else {
+                map_put(a, 42, m)
+            }
+        } } else { (if (b.contains_key(k) && (va == b.get(k))) { a } else { (if (k >= 32) { map_del(a, k) } else { (if al_eq(va, sym("raw")) { a } else { map_put(a, k, sym("raw")) }) }) }) }) }) }) });
         xav_fpm_merge_left(tail(ks), a1, b)
     }
 }
@@ -2563,12 +2591,13 @@ pub fn xav_eq_meet(a: Vec<Val>, b: Vec<Val>) -> Vec<Val> {
     }
 }
 
-/// Fixnum-test implications: an alist of `(f . w)` sorted by `f`, each meaning register `f` nonzero proves register `w`
-/// a fixnum (the flag a `(1 t w) (31 t 7) (140 "e" f) (141 f)` test leaves for a later `test f, f` branch).
+/// Fixnum-test implications: an alist of `(f . enc)` sorted by `f`, where `enc < 16` means `f != 0` proves `w = enc` a
+/// fixnum (`setcc/movzx` idiom) and `enc >= 16` means `f == 0` proves `w = enc - 16` a fixnum (`(1 f w) (31 f 7)` idiom).
 pub fn xav_impl_kill(impl_: Vec<Val>, wm: i64, acc: Vec<Val>) -> Vec<Val> {
     if impl_.is_none() {
         reverse(acc)
-    } else if ((!((wm & xav_bit(head(head(impl_)))) == 0)) || (!((wm & xav_bit(tail(head(impl_)))) == 0))) {
+    } else if ((!((wm & xav_bit(head(head(impl_)))) == 0)) ||
+        (!((wm & xav_bit((tail(head(impl_)) & 15))) == 0))) {
         xav_impl_kill(tail(impl_), wm, acc)
     } else {
         xav_impl_kill(tail(impl_), wm, cons(head(impl_), acc))
@@ -2636,11 +2665,32 @@ pub fn xav_impl_idiom_w(imap: XaiInstVec, lo: i64, idx: i64, f: i64) -> i64 {
     }
 }
 
+/// Encoded zero-polarity witness `w + 16` when `(31 f 7)` at `idx` immediately follows `(1 f w)` (`w != f`) inside `[lo, ...)`,
+/// meaning `f == (w & 7)` so `f == 0` proves `w` is a fixnum; returns -1 otherwise.
+// local
+fn xav_impl_tag7_w(imap: XaiInstVec, lo: i64, idx: i64, f: i64) -> i64 {
+    if (idx <= lo) {
+        -1
+    } else {
+        let i1 = al_at(imap, al_wrap((idx - 1)));
+        if ((head(i1) == 1) &&
+            (xav_i1(i1) == f) &&
+            al_truthy(&(fixnump(xav_i2(i1)))) &&
+            (xav_i2(i1) >= 0) &&
+            (xav_i2(i1) < 16) &&
+            (!(xav_i2(i1) == f))) {
+            al_wrap((xav_i2(i1) + 16))
+        } else {
+            -1
+        }
+    }
+}
+
 /// True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 // local
 fn xav_slot_eq_pure_op_p(op: i64) -> bool {
     match op {
-        0 | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 29 | 31 | 34 | 35 | 36 | 38 | 40 | 42 | 44 | 52 | 56 | 60 | 63 | 69 | 70 | 75 | 76 | 78 | 79 | 80 | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 99 | 100 | 101 | 102 | 114 | 116 | 117 | 118 | 119 | 120 | 135 | 139 | 140 | 141 | 143 | 145 | 148 | 152 | 153 | 154 | 155 | 156 | 157 | 163 | 168 | 169 | 170 | 179 | 180 | 181 | 184 | 185 | 187 | 192 | 193 | 195 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 245 | 246 | 247 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 | 261 | 262 => {
+        0 | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 29 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 50 | 51 | 52 | 56 | 57 | 58 | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 67 | 68 | 69 | 70 | 71 | 75 | 76 | 77 | 78 | 79 | 80 | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 99 | 100 | 101 | 102 | 114 | 116 | 117 | 118 | 119 | 120 | 135 | 139 | 140 | 141 | 143 | 145 | 148 | 150 | 152 | 153 | 154 | 155 | 156 | 157 | 163 | 168 | 169 | 170 | 179 | 180 | 181 | 183 | 184 | 185 | 186 | 187 | 189 | 191 | 192 | 193 | 195 | 196 | 197 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 210 | 212 | 213 | 214 | 215 | 216 | 225 | 226 | 238 | 239 | 240 | 241 | 242 | 245 | 246 | 247 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 | 261 | 262 => {
             true
         }
         _ => {
@@ -2746,6 +2796,16 @@ fn xav_slot_eq_step(ins: Vec<Val>, vids: XaiIntIntMap, slots: XaiIntIntMap) -> X
                 s1
             }
         }
+    } else if (op == 142) {
+        let b = xav_i1(ins);
+        let disp = xav_i2(ins);
+        if ((b == 5) && numberp(disp) && (disp <= -16) && ((disp & 7) == 0)) {
+            map_del(slots, disp)
+        } else if ((b == 5) && (disp == -8)) {
+            slots
+        } else {
+            HashMap::new()
+        }
     } else if al_truthy(&(xav_slot_eq_pure_op_p(op))) {
         let wm = xav_gpr_write_superset(ins);
         if (wm == 0) {
@@ -2808,7 +2868,10 @@ pub fn xav_eqi_sim_loop(imap: XaiInstVec, lo: i64, idx: i64, limit: i64, vids: X
             let d = xav_i1(ins);
             let s = xav_i2(ins);
             xav_eqi_sim_loop(imap, lo, al_wrap((idx + 1)), limit, (if (d == s) { vids } else { map_put(vids, d, al_map_get_or(vids, s, s)) }), nid, (if impl_.is_none() { impl_ } else { xav_impl_kill(impl_, xav_bitm(d), None) }), slots2)
-        } else if ((vids.len() == 0) && impl_.is_none() && (!(op == 141))) {
+        } else if ((vids.len() == 0) &&
+            impl_.is_none() &&
+            (!(op == 141)) &&
+            (!((op == 31) && (xav_i2(ins) == 7)))) {
             xav_eqi_sim_loop(imap, lo, al_wrap((idx + 1)), limit, vids, nid, None, slots2)
         } else {
             let wm = xav_gpr_write_superset(ins);
@@ -2819,11 +2882,7 @@ pub fn xav_eqi_sim_loop(imap: XaiInstVec, lo: i64, idx: i64, limit: i64, vids: X
             } else {
                 let (v2, nid2) = (if (vids.len() == 0) { (vids, nid) } else { xav_vid_kill_mask(vids, wm, 0, nid) });
                 let k = (if impl_.is_none() { impl_ } else { xav_impl_kill(impl_, wm, None) });
-                let w = if ((op == 141) && numberp(xav_i1(ins))) {
-                    xav_impl_idiom_w(imap, lo, idx, xav_i1(ins))
-                } else {
-                    -1
-                };
+                let w = (if ((op == 141) && numberp(xav_i1(ins))) { xav_impl_idiom_w(imap, lo, idx, xav_i1(ins)) } else { (if ((op == 31) && (xav_i2(ins) == 7) && numberp(xav_i1(ins))) { xav_impl_tag7_w(imap, lo, idx, xav_i1(ins)) } else { -1 }) });
                 xav_eqi_sim_loop(imap, lo, al_wrap((idx + 1)), limit, v2, nid2, (if (w < 0) { k } else { xav_impl_add(k, xav_i1(ins), w, None) }), slots2)
             }
         }
@@ -2868,9 +2927,8 @@ pub fn xav_eqi_transfer(imap: XaiInstVec, s: i64, e: i64, st: Vec<Val>) -> Vec<V
     ]
 }
 
-/// Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` is nonzero ("e": the fall-through, "ne": a
-/// local target), as `(values blk mask)` with the bit of the witness that the implications reaching the test prove a
-/// fixnum there; `(values -1 0)` when the block has no such test or no implication covers `f`.
+/// Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` proves a witness register a fixnum according
+/// to `impl0` (nonzero polarity `enc < 16` or zero polarity `enc >= 16`); returns `(values blk mask)` or `(values -1 0)`.
 pub fn xav_impl_guard_edge(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, fall_blk: i64, impl0: Val) -> Val {
     let i0 = al_wrap((e - 1));
     if ((!pairp(impl0)) || (al_wrap((i0 - 1)) < s)) {
@@ -2884,24 +2942,25 @@ pub fn xav_impl_guard_edge(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, 
             (nth(1, ins1) == nth(2, ins1)))) {
             (-1, 0)
         } else {
-            let f = nth(1, ins1);
             let cc = nth(1, ins0);
-            let tgt = nth(2, ins0);
-            let tk = xav_lbl_key(tgt);
-            let blk = (if (cc == "e") { if (al_truthy(&(xav_trap_label_p(tgt))) || (l2b.contains_key(tk) && (!(l2b.get(tk) == fall_blk)))) {
-                fall_blk
-            } else {
-                -1
-            } } else { (if (cc == "ne") { (if (l2b.contains_key(tk) && (!(l2b.get(tk) == fall_blk))) { l2b.get(tk) } else { -1 }) } else { -1 }) });
-            if (blk < 0) {
+            if (!((cc == "e") || (cc == "ne"))) {
                 (-1, 0)
             } else {
                 let (_vids, impl_, _slots) = xav_eqi_sim_loop(imap, s, s, al_wrap((i0 - 1)), HashMap::new(), 16, impl0, HashMap::new());
-                let w = xav_impl_get(impl_, f);
+                let w = xav_impl_get(impl_, nth(1, ins1));
                 if (w < 0) {
                     (-1, 0)
                 } else {
-                    (blk, xav_bit(w))
+                    let tgt = nth(2, ins0);
+                    let tk = xav_lbl_key(tgt);
+                    let zpol = (w >= 16);
+                    let on_tgt = (if al_truthy(&(zpol)) { (cc == "e") } else { (cc == "ne") });
+                    let blk = (if al_truthy(&(on_tgt)) { (if (l2b.contains_key(tk) && (!(l2b.get(tk) == fall_blk))) { l2b.get(tk) } else { -1 }) } else { (if (al_truthy(&(xav_trap_label_p(tgt))) || (l2b.contains_key(tk) && (!(l2b.get(tk) == fall_blk)))) { fall_blk } else { -1 }) });
+                    if (blk < 0) {
+                        (-1, 0)
+                    } else {
+                        (blk, xav_bit((w & 15)))
+                    }
                 }
             }
         }
@@ -3281,8 +3340,7 @@ fn xav_cc_neg(cc: String) -> String {
 }
 
 /// Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
-// local
-fn xav_zero_guard_skip_xmm(imap: XaiInstVec, s: i64, k: i64) -> i64 {
+pub fn xav_zero_guard_skip_xmm(imap: XaiInstVec, s: i64, k: i64) -> i64 {
     if (k < s) {
         k
     } else {

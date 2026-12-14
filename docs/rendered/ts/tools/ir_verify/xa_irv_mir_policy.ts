@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 136 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3158,6 +3158,197 @@ export function xavAmirMvNeedMask(k: bigint): bigint {
 }
 
 /**
+ * True when `ins` is `bsf`/`bsr d, s` (78 / 139) whose source `s` is proven nonzero in `fpm[42]`, so the instruction
+ * unconditionally writes all 64 bits of `d` and never observes the prior value of `d`.
+ */
+export function xavAmirBsxNzP(ins: readonly unknown[], fpm: XaiFpMap): boolean {
+  const op = head(ins);
+  return (
+    (al_bool((op === 78n)) || al_bool((op === 139n))) &&
+    al_bool((!((xavFpmNz(fpm) & xavBitm(xavI2(ins))) === 0n)))
+  );
+}
+
+/**
+ * Advance must-nonzero GPR bitmask `fpm[42]` across one non-call instruction `ins`, reading old mask from `fpm` and
+ * writing onto `fpm-out` with zero map mutations when the mask is absent and unchanged.
+ */
+export function xavAmirNzStep(ins: readonly unknown[], prevIns: unknown, op: bigint, wmask: bigint, fpm: XaiFpMap, fpmOut: XaiFpMap): XaiFpMap {
+  const nz0 = xavFpmNz(fpm);
+  if ((nz0 === 0n)) {
+    if (al_eq(fpmOut, fpm)) {
+      return fpmOut;
+    } else {
+      return xavFpmNzPut(fpmOut, 0n);
+    }
+  } else if ((op === 1n)) {
+    const d = xavI1(ins);
+    const s = xavI2(ins);
+    const db = xavBitm(d);
+    const clr = (nz0 & ((db ^ 65535n) & 65535n));
+    const nz1 = (((nz0 & xavBitm(s)) === 0n) ? clr : (clr | db));
+    if ((al_eq(fpmOut, fpm) && (nz1 === nz0))) {
+      return fpmOut;
+    } else {
+      return xavFpmNzPut(fpmOut, nz1);
+    }
+  } else if (((op === 76n) && (!(al_truthy(xavAmirBsxCmoveP(ins, prevIns)))))) {
+    const d = xavI2(ins);
+    const s = xavI3(ins);
+    const db = xavBitm(d);
+    const both = (al_bool((!((nz0 & db) === 0n))) && al_bool((!((nz0 & xavBitm(s)) === 0n))));
+    const nz1 = (al_truthy(both) ? nz0 : (nz0 & ((db ^ 65535n) & 65535n)));
+    if ((al_eq(fpmOut, fpm) && (nz1 === nz0))) {
+      return fpmOut;
+    } else {
+      return xavFpmNzPut(fpmOut, nz1);
+    }
+  } else if ((wmask === 0n)) {
+    if (al_eq(fpmOut, fpm)) {
+      return fpmOut;
+    } else {
+      return xavFpmNzPut(fpmOut, nz0);
+    }
+  } else {
+    const nz1 = (nz0 & ((wmask ^ 65535n) & 65535n));
+    if ((al_eq(fpmOut, fpm) && (nz1 === nz0))) {
+      return fpmOut;
+    } else {
+      return xavFpmNzPut(fpmOut, nz1);
+    }
+  }
+}
+
+/** Preserve only `keep-m` bits of must-nonzero GPR bitmask `fpm[42]` across a call. */
+export function xavAmirNzStepCall(keepM: bigint, fpmIn: XaiFpMap, fpmOut: XaiFpMap): XaiFpMap {
+  const nz1 = (xavFpmNz(fpmIn) & keepM);
+  if ((al_eq(fpmOut, fpmIn) && (nz1 === xavFpmNz(fpmIn)))) {
+    return fpmOut;
+  } else {
+    return xavFpmNzPut(fpmOut, nz1);
+  }
+}
+
+/**
+ * Identify a ZF-setting instruction before jcc `i0` in `[s, ...)` that proves register `r` nonzero on its `ZF=0` edge;
+ * returns `(values r pol copies-p)` where `pol` is `"e"` or `"ne"` and `copies-p` is true when prior copies share `r != 0`.
+ */
+// local
+function xavNzGuardShape(imap: XaiInstVec, s: bigint, i0: bigint): [bigint, string, boolean] {
+  const cc0 = nth(1n, al_at(imap, i0));
+  if ((!(al_equal(cc0, "e") || al_equal(cc0, "ne")))) {
+    return [-1n, "", null];
+  } else {
+    const k = xavZeroGuardSkipXmm(imap, s, al_wrap((i0 - 1n)));
+    if ((k < s)) {
+      return [-1n, "", null];
+    } else {
+      const ins1 = al_at(imap, k);
+      const op1 = head(ins1);
+      if (((op1 === 28n) && al_truthy(xavRegOkP(xavI1(ins1))) && al_equal(xavI1(ins1), xavI2(ins1)))) {
+        return [xavI1(ins1), cc0, true];
+      } else if (((op1 === 10n) && al_truthy(xavRegOkP(xavI1(ins1))) && al_equal(xavI2(ins1), 0n))) {
+        return [xavI1(ins1), cc0, true];
+      } else if ((((op1 === 23n) || (op1 === 24n) || (op1 === 25n) || (op1 === 26n) || (op1 === 27n)) &&
+        al_truthy(xavRegOkP(xavI1(ins1))) &&
+        al_truthy(xavRegOkP(xavI2(ins1))))) {
+        return [xavI1(ins1), cc0, null];
+      } else if ((((op1 === 11n) || (op1 === 12n) || (op1 === 31n) || (op1 === 32n) || (op1 === 33n)) &&
+        al_truthy(xavRegOkP(xavI1(ins1))) &&
+        numberp(xavI2(ins1)) &&
+        (!f64p(xavI2(ins1))) &&
+        al_truthy(xavI32OkP(xavI2(ins1))))) {
+        return [xavI1(ins1), cc0, null];
+      } else if ((((op1 === 34n) || (op1 === 35n) || (op1 === 36n)) &&
+        al_truthy(xavRegOkP(xavI1(ins1))) &&
+        al_truthy(fixnump(xavI2(ins1))) &&
+        (!((xavI2(ins1) & 63n) === 0n)))) {
+        return [xavI1(ins1), cc0, null];
+      } else {
+        return [-1n, "", null];
+      }
+    }
+  }
+}
+
+/**
+ * Target block and GPR bitmask `(values blk mask)` proven nonzero on the `ZF=0` edge leaving block `[s, e)`, or
+ * `(values -1 0)` when the block does not end in a recognized nonzero-proving `jcc`.
+ */
+export function xavNzGuardEdge(imap: XaiInstVec, s: bigint, e: bigint, l2b: XaiStrIntMap, fallBlk: bigint, eq0: unknown): [bigint, bigint] {
+  const i0 = al_wrap((e - 1n));
+  if (((al_wrap((i0 - 1n)) < s) ||
+    al_truthy((() => {
+      const op0 = head(al_at(imap, i0));
+      return al_bool((!((op0 === 5n) || (op0 === 6n))));
+    })()))) {
+    return [-1n, 0n];
+  } else {
+    const [r, pol, copiesP] = xavNzGuardShape(imap, s, i0);
+    if ((r < 0n)) {
+      return [-1n, 0n];
+    } else {
+      const tgt = nth(2n, al_at(imap, i0));
+      const tk = xavLblKey(tgt);
+      const blk = (al_equal(pol, "e") ? (
+        (al_truthy(xavTrapLabelP(tgt)) || (l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))))
+          ? fallBlk
+          : -1n
+      ) : (al_equal(pol, "ne") ? ((l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))) ? (l2b.get(tk) ?? null) : -1n) : -1n));
+      if ((blk < 0n)) {
+        return [-1n, 0n];
+      } else {
+        const mask = (
+          al_truthy(copiesP)
+            ? (() => {
+              const k = xavZeroGuardSkipXmm(imap, s, al_wrap((i0 - 1n)));
+              const vids = xavVidSimLoop(imap, s, k, xavEqToVids(eq0, 0n, new Map()), 16n);
+              const vr = al_map_get_or(vids, r, r);
+              return (xavVidMatchMaskLoop(vids, vr, vr, 0n, 0n) | xavBitm(r));
+            })()
+            : xavBitm(r)
+        );
+        return [blk, mask];
+      }
+    }
+  }
+}
+
+/** Set must-nonzero GPR bits `nz-m` inside `fpm[42]` on every edge entering `nz-blk`. */
+export function xavAmirMarkNzEdges(edges: XaiEdgeList, nzBlk: bigint, nzM: bigint, acc: XaiEdgeList): XaiEdgeList {
+  if ((edges === null)) {
+    return reverse(acc);
+  } else {
+    const ed = head(edges);
+    const st = tail(ed);
+    if ((!(head(ed) === nzBlk))) {
+      return xavAmirMarkNzEdges(tail(edges), nzBlk, nzM, cons(ed, acc));
+    } else {
+      const fpm = al_at(st, 10n);
+      const nz1 = (xavFpmNz(fpm) | nzM);
+      const nfpm = xavFpmNzPut(fpm, nz1);
+      const nst = xavAmirStCfiOf(xavAmirMkSt(
+        al_at(st, 0n),
+        al_at(st, 1n),
+        al_at(st, 2n),
+        al_at(st, 3n),
+        al_at(st, 4n),
+        al_at(st, 5n),
+        al_at(st, 6n),
+        al_at(st, 7n),
+        al_at(st, 8n),
+        al_at(st, 9n),
+        nfpm,
+        al_at(st, 11n),
+        al_at(st, 12n),
+        al_at(st, 13n)
+      ), st);
+      return xavAmirMarkNzEdges(tail(edges), nzBlk, nzM, cons(cons(head(ed), nst), acc));
+    }
+  }
+}
+
+/**
  * Call-clobbered dead-register mask (state slot 13) after one non-call instruction: overwriting a register clears its
  * bit, a computation from a dead register propagates it, and a reload from a `'clob` frame spill sets it.
  */
@@ -3191,6 +3382,12 @@ function xavAmirClobDeadMask(ins: readonly unknown[], prevIns: unknown, c0: bigi
     (((op === 24n) || (op === 27n) || (op === 163n)) && al_equal(xavI1(ins), xavI2(ins))))) {
     return (c0 & notw);
   } else if ((op === 1n)) {
+    if (((c0 & xavBitm(xavI2(ins))) === 0n)) {
+      return (c0 & notw);
+    } else {
+      return ((c0 & notw) | xavBitm(xavI1(ins)));
+    }
+  } else if (al_truthy(xavAmirBsxNzP(ins, fpm))) {
     if (((c0 & xavBitm(xavI2(ins))) === 0n)) {
       return (c0 & notw);
     } else {

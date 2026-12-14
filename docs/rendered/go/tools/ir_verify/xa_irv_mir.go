@@ -4567,7 +4567,17 @@ func xavAmirTcbMvWriteP(fpm XaiFpMap, base int64, disp any, w int64) bool {
 // only where the old value can survive; any other instruction is stepped in `fpm` itself.
 func xavAmirPairFpm(ins []any, prevIns any, fpm XaiFpMap) XaiFpMap {
 	op := alHead(ins)
-	if (!pairp(prevIns)) {
+	if alTruthy(xavAmirBsxNzP(ins, fpm)) {
+		d := nth(1, ins)
+		s := nth(2, ins)
+		f0 := xavFpmDelMask(fpm, xavBit(d))
+		f1 := func() any { if ((xavFpMask(fpm) & xavBit(s)) == 0) { return f0 }; return alPut(f0, d, alSym("raw")) }()
+		if alHas(fpm, alWrap((s + 16))) {
+			return alNarrow[XaiFpMap](alPut(f1, alWrap((d + 16)), alSym("raw")))
+		} else {
+			return f1
+		}
+	} else if (!pairp(prevIns)) {
 		return fpm
 	} else if ((op == 141) && alEq(alHead(prevIns), 140) && alEqual(nth(2, prevIns), nth(1, ins))) {
 		return xavFpmDelMask(fpm, xavBit(nth(1, ins)))
@@ -4892,6 +4902,14 @@ func xavAmirLlblStep(ins []any, prevIns any, fpm XaiFpMap, fpm1 XaiFpMap, l2b Xa
 			} else {
 				return (m0 | b)
 			}
+		} else if alTruthy(xavAmirBsxNzP(ins, fpm)) {
+			b := xavBit(nth(1, ins))
+			s := nth(2, ins)
+			if ((m0 & xavBit(s)) == 0) {
+				return (m0 & ((b ^ 65535) & 65535))
+			} else {
+				return (m0 | b)
+			}
 		} else if alTruthy(xavAmirBsxCmoveP(ins, prevIns)) {
 			b := xavBit(nth(2, ins))
 			s := nth(2, prevIns)
@@ -4916,7 +4934,7 @@ func xavAmirLlblStep(ins []any, prevIns any, fpm XaiFpMap, fpm1 XaiFpMap, l2b Xa
 		}
 	}()
 	e0 := alMapGetOr(fpm, 37, 0)
-	e1, pm := xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls)
+	e1, pm := xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls, xavAmirBsxNzP(ins, fpm))
 	m2 := (m1 | pm)
 	e2 := (e1 & ((m2 ^ 65535) & 65535))
 	f1 := func() any { if (m2 == 0) { return func() any { if alHas(fpm1, 36) { return alDel(fpm1, 36) }; return fpm1 }() }; return alPut(fpm1, 36, m2) }()
@@ -5007,7 +5025,7 @@ func xavAmirStaticTagP(prevIns any, r int64, tag any, codeLbls XaiStrSet) bool {
 // register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 // `rep movs`, ...) promotes its written GPRs to key 36.
 // local
-func xavAmirElblStep(ins []any, prevIns any, e0 int64, rmask int64, wmask int64, l2b XaiStrIntMap, codeLbls XaiStrSet) any {
+func xavAmirElblStep(ins []any, prevIns any, e0 int64, rmask int64, wmask int64, l2b XaiStrIntMap, codeLbls XaiStrSet, nzBsxP bool) any {
 	op := alHead(ins)
 	notw := ((wmask ^ 65535) & 65535)
 	if (op == 15) {
@@ -5028,6 +5046,11 @@ func xavAmirElblStep(ins []any, prevIns any, e0 int64, rmask int64, wmask int64,
 		b := xavBit(nth(1, ins))
 		e1 := (e0 & notw)
 		return alValues(func() any { if ((e0 & xavBit(nth(2, ins))) == 0) { return e1 }; return (e1 | b) }(), 0)
+	} else if alTruthy(nzBsxP) {
+		b := xavBit(nth(1, ins))
+		s := nth(2, ins)
+		e1 := (e0 & notw)
+		return alValues(e1, func() any { if ((e0 & xavBit(s)) == 0) { return 0 }; return b }())
 	} else if alTruthy(xavAmirBsxCmoveP(ins, prevIns)) {
 		b := xavBit(nth(2, ins))
 		s := nth(2, prevIns)

@@ -659,6 +659,13 @@ private fun xavAmirNhrReadOkP(ins: List<Any?>, prevIns: Any?, op: Long, r: Long,
         ((xavAmirSetccZextP(ins, prevIns)) != null &&
             xavI1(ins) == r &&
             (xavAmirNhrSavedP(fpm, r)) != null) ||
+        ((op == 78L || op == 139L) &&
+            xavI1(ins) == r &&
+            !(xavI2(ins) == r) &&
+            (xavAmirNhrSavedP(fpm, r)) != null) ||
+        ((xavAmirBsxCmoveP(ins, prevIns)) != null &&
+            xavI2(ins) == r &&
+            (xavAmirNhrSavedP(fpm, r)) != null) ||
         ((xavAmirNhrSavedP(fpm, r)) != null &&
             (xavAmirNhrRegDirtyP(fpm, r)) != null &&
             !((xavAmirNhrRegPartialP(fpm, r)) != null)))
@@ -1106,7 +1113,7 @@ private fun xavAmirCompactPopCsP(op: Long, r: Long, framed: Boolean, rbpSaved: B
 // unframed `push/pop r12/r13`. A save or a reload from the save slot also sets the register's caller-bits flag (16 for
 // `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 // write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
-private fun xavAmirNhrStepCs(nhrCs0: Long, op: Long, ins: List<Any?>, isUncountedCsSave: Boolean, isCpPush: Boolean, isCpPop: Boolean, rmDst: Long, rmOff: Long, soffs: Any?, w12: Boolean, w13: Boolean): Long {
+private fun xavAmirNhrStepCs(nhrCs0: Long, op: Long, ins: List<Any?>, prevIns: Any?, nzBsxP: Boolean, isUncountedCsSave: Boolean, isCpPush: Boolean, isCpPop: Boolean, rmDst: Long, rmOff: Long, soffs: Any?, w12: Boolean, w13: Boolean): Long {
     val sreg = run {
         when {
             isUncountedCsSave -> {
@@ -1145,6 +1152,9 @@ private fun xavAmirNhrStepCs(nhrCs0: Long, op: Long, ins: List<Any?>, isUncounte
             val o = soffs[2]
             (!(o == 0L) && rmOff == o)
         })
+    val partialW = (op == 140L ||
+        ((op == 78L || op == 139L) && !nzBsxP) ||
+        (op == 76L && !((xavAmirBsxCmoveP(ins, prevIns)) != null)))
     val c2 = run {
         when {
             r12Pop != null -> {
@@ -1154,7 +1164,7 @@ private fun xavAmirNhrStepCs(nhrCs0: Long, op: Long, ins: List<Any?>, isUncounte
                 (c1 and (20L xor -1L)) or 16L
             }
             (w12 && !((c1 and 1L) == 0L)) -> {
-                if (op == 140L && ((c1 and 4L) == 0L || !((c1 and 16L) == 0L))) {
+                if (partialW != null && ((c1 and 4L) == 0L || !((c1 and 16L) == 0L))) {
                     c1 or 20L
                 } else {
                     (c1 or 4L) and (16L xor -1L)
@@ -1173,7 +1183,7 @@ private fun xavAmirNhrStepCs(nhrCs0: Long, op: Long, ins: List<Any?>, isUncounte
             return (c2 and (40L xor -1L)) or 32L
         }
         (w13 && !((c2 and 2L) == 0L)) -> {
-            if (op == 140L && ((c2 and 8L) == 0L || !((c2 and 32L) == 0L))) {
+            if (partialW != null && ((c2 and 8L) == 0L || !((c2 and 32L) == 0L))) {
                 return c2 or 40L
             } else {
                 return (c2 or 8L) and (32L xor -1L)
@@ -1357,8 +1367,19 @@ private fun xavAmirStepCs(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevAux:
         val w13 = !((wmask and 8192L) == 0L)
         val nhrCs0 = if (fpmBare != null) 0L else fpm.getOrDefault(39L, 0L)
         val nhrCs3 = xavAmirNhrStepCs(
-            nhrCs0, op, ins, isUncountedCsSave, isCpPush, isCpPop, rmDst, rmOff, soffs1,
-            w12, w13
+            nhrCs0,
+            op,
+            ins,
+            prevIns,
+            xavAmirBsxNzP(ins, fpm),
+            isUncountedCsSave,
+            isCpPush,
+            isCpPop,
+            rmDst,
+            rmOff,
+            soffs1,
+            w12,
+            w13
         )
         val r12BorrowedP = (inMirNhr != null || !((nhrCs3 and 5L) == 0L))
         val notw = (wmask xor 65535L) and 65535L
@@ -1423,7 +1444,14 @@ private fun xavAmirStepCs(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevAux:
             xavAmirFnT2InB(rtTbls, fnName)
         )
         val fpm1u = xavAmirUsStep(ins, op, mkind, base, disp, width, rsp, framed, fpm, fpm1)
-        val fpm1h = xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u)
+        val fpm1h = xavAmirNzStep(
+            ins,
+            prevIns,
+            op,
+            wmask,
+            fpm,
+            xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u)
+        )
         val nhrSeed = if (nhrCs0 == nhrCs3) 0L else (if ((nhrCs0 and 1L) == 0L && !((nhrCs3 and 1L) == 0L)) 4096L else 0L) or (if ((nhrCs0 and 2L) == 0L && !((nhrCs3 and 2L) == 0L)) 8192L else 0L)
         val cdIn = st[13]
         val cd0 = if ((cdIn and 2097151L) == 0L && !(op == 71L || op == 150L)) cdIn else xavAmirClobDeadStep(ins, prevIns, rsp, framed, rslots, fpm, cdIn, st[11], st[12], rmask, wmask)
@@ -2126,7 +2154,7 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
             )
         }
     }
-    val nfpm = xavAmirHpStepCall(tgt, fpm, nfpm0)
+    val nfpm = xavAmirNzStepCall(if (isWrs != null) keep else 49160L, fpm, xavAmirHpStepCall(tgt, fpm, nfpm0))
     val ncd = xavAmirCallDeadCd(st[13], tgt, gset, gclr)
     val nflCall = run {
         val fc = xavFlagClr(f4, 31232L)
@@ -3695,21 +3723,9 @@ fun xavAmirMakeEdgesFx(succs: XaiIntList, st: XaiAmirSt, fallBlk: Long, fxBlk: L
     } else {
         val sb = succs.first
         val doFx1 = (!(fxMask == 0L) && sb == fxBlk)
-        val doZ = (!(doFx1 != null) && !(zMask == 0L) && sb == zBlk)
+        val doZ = (!(zMask == 0L) && sb == zBlk)
         val doFx = (doFx1 != null || doZ != null)
-        val em = run {
-            when {
-                doFx1 != null -> {
-                    fxMask
-                }
-                doZ != null -> {
-                    zMask
-                }
-                else -> {
-                    0L
-                }
-            }
-        }
+        val em = (if (doFx1 != null) fxMask else 0L) or (if (doZ != null) zMask else 0L)
         val doCp = (catchFallP && sb == fallBlk)
         val doMv = (mvFallP && sb == fallBlk)
         val est = run {
@@ -4168,18 +4184,40 @@ fun xavAmirWlLoop(wl: XaiIntList, nb: Long, bmap: XaiBlkVec, imap: XaiInstVec, l
                             xavAmirMarkHpEdges(ubEdges2, hpBlk, hpReg, hpD, null)
                         }
                     }
+                    val nzEdges = run {
+                        val (nzBlk, nzM) = xavNzGuardEdge(
+                            imap,
+                            s,
+                            e,
+                            l2b,
+                            nb1,
+                            run {
+                                val pre = if (eqM.size == 0L) null else eqM[b]
+                                if (pairp(pre)) {
+                                    nth(0L, pre)
+                                } else {
+                                    null
+                                }
+                            }
+                        )
+                        if (nzBlk < 0L) {
+                            ubEdges
+                        } else {
+                            xavAmirMarkNzEdges(ubEdges, nzBlk, nzM, null)
+                        }
+                    }
                     val allEdges = run {
                         if (xavFpmBareP(outSt[10]) != null) {
                             if (cedges == null) {
-                                ubEdges
+                                nzEdges
                             } else {
-                                xavAppendFast(ubEdges, cedges)
+                                xavAppendFast(nzEdges, cedges)
                             }
                         } else {
                             val ceBlk = xavAmirCemptyBlk(imap, s, e, l2b, nb1, outSt)
                             val cnBlk = xavAmirCnonemptyBlkFrom(imap, e, l2b, nb1, ceBlk)
                             val cbBlk = xavAmirCboundBlk(imap, s, e, l2b, nb1, outSt)
-                            val ce0 = if (ceBlk < 0L) ubEdges else xavAmirMarkFacts(ubEdges, ceBlk, listOf(Pair(32L, "cempty"), Pair(34L, "cbound")), null)
+                            val ce0 = if (ceBlk < 0L) nzEdges else xavAmirMarkFacts(nzEdges, ceBlk, listOf(Pair(32L, "cempty"), Pair(34L, "cbound")), null)
                             val ce1 = if (cnBlk < 0L) ce0 else xavAmirMarkFacts(ce0, cnBlk, listOf(Pair(32L, "cnonempty")), null)
                             val ce2 = if (cbBlk < 0L) ce1 else xavAmirMarkFacts(ce1, cbBlk, listOf(Pair(34L, "cbound")), null)
                             if (cedges == null) {

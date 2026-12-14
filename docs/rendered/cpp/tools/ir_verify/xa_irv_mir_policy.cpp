@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 136 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3737,6 +3737,219 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// True when `ins` is `bsf`/`bsr d, s` (78 / 139) whose source `s` is proven nonzero in `fpm[42]`, so the instruction
+/// unconditionally writes all 64 bits of `d` and never observes the prior value of `d`.
+[[nodiscard]] bool xav_amir_bsx_nz_p(std::vector<AlVal> ins, XaiFpMap fpm) {
+  const auto op = al_head(ins);
+  return (((op == int64_t{78}) || (op == int64_t{139})) &&
+    (!((xav_fpm_nz(fpm) & xav_bitm(xav_i2(ins))) == int64_t{0})));
+}
+
+/// Advance must-nonzero GPR bitmask `fpm[42]` across one non-call instruction `ins`, reading old mask from `fpm` and
+/// writing onto `fpm-out` with zero map mutations when the mask is absent and unchanged.
+[[nodiscard]] XaiFpMap xav_amir_nz_step(std::vector<AlVal> ins, auto prev_ins, int64_t op, int64_t wmask, XaiFpMap fpm, XaiFpMap fpm_out) {
+  const auto nz0 = xav_fpm_nz(fpm);
+  if (nz0 == int64_t{0}) {
+    if (al_eq(fpm_out, fpm)) {
+      return fpm_out;
+    } else {
+      return xav_fpm_nz_put(fpm_out, int64_t{0});
+    }
+  } else if (op == int64_t{1}) {
+    const auto d = xav_i1(ins);
+    const auto s = xav_i2(ins);
+    const auto db = xav_bitm(d);
+    const auto clr = (nz0 & ((db ^ int64_t{65535}) & int64_t{65535}));
+    const auto nz1 = al_if(((nz0 & xav_bitm(s)) == int64_t{0}), [&]() { return clr; }, [&]() { return (clr | db); });
+    if (al_eq(fpm_out, fpm) && (nz1 == nz0)) {
+      return fpm_out;
+    } else {
+      return xav_fpm_nz_put(fpm_out, nz1);
+    }
+  } else if ((op == int64_t{76}) && (!(al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins))))) {
+    const auto d = xav_i2(ins);
+    const auto s = xav_i3(ins);
+    const auto db = xav_bitm(d);
+    const auto both = ((!((nz0 & db) == int64_t{0})) && (!((nz0 & xav_bitm(s)) == int64_t{0})));
+    const auto nz1 = al_if(al_truthy(both), [&]() { return nz0; }, [&]() { return (nz0 & ((db ^ int64_t{65535}) & int64_t{65535})); });
+    if (al_eq(fpm_out, fpm) && (nz1 == nz0)) {
+      return fpm_out;
+    } else {
+      return xav_fpm_nz_put(fpm_out, nz1);
+    }
+  } else if (wmask == int64_t{0}) {
+    if (al_eq(fpm_out, fpm)) {
+      return fpm_out;
+    } else {
+      return xav_fpm_nz_put(fpm_out, nz0);
+    }
+  } else {
+    const auto nz1 = (nz0 & ((wmask ^ int64_t{65535}) & int64_t{65535}));
+    if (al_eq(fpm_out, fpm) && (nz1 == nz0)) {
+      return fpm_out;
+    } else {
+      return xav_fpm_nz_put(fpm_out, nz1);
+    }
+  }
+}
+
+/// Preserve only `keep-m` bits of must-nonzero GPR bitmask `fpm[42]` across a call.
+[[nodiscard]] XaiFpMap xav_amir_nz_step_call(int64_t keep_m, XaiFpMap fpm_in, XaiFpMap fpm_out) {
+  const auto nz1 = (xav_fpm_nz(fpm_in) & keep_m);
+  if (al_eq(fpm_out, fpm_in) && (nz1 == xav_fpm_nz(fpm_in))) {
+    return fpm_out;
+  } else {
+    return xav_fpm_nz_put(fpm_out, nz1);
+  }
+}
+
+/// Identify a ZF-setting instruction before jcc `i0` in `[s, ...)` that proves register `r` nonzero on its `ZF=0` edge;
+/// returns `(values r pol copies-p)` where `pol` is `"e"` or `"ne"` and `copies-p` is true when prior copies share `r != 0`.
+// local
+[[nodiscard]] std::tuple<int64_t, std::string, bool> xav_nz_guard_shape(XaiInstVec imap, int64_t s, int64_t i0) {
+  const auto cc0 = al_nth(int64_t{1}, al_at(imap, i0));
+  if (!(al_equal(cc0, "e") || al_equal(cc0, "ne"))) {
+    return std::make_tuple(int64_t{-1}, "", false);
+  } else {
+    const auto k = xav_zero_guard_skip_xmm(imap, s, al_fx_sub(i0, int64_t{1}));
+    if (k < s) {
+      return std::make_tuple(int64_t{-1}, "", false);
+    } else {
+      const auto ins1 = al_at(imap, k);
+      const auto op1 = al_head(ins1);
+      if ((op1 == int64_t{28}) &&
+        al_truthy(xav_reg_ok_p(xav_i1(ins1))) &&
+        al_equal(xav_i1(ins1), xav_i2(ins1))) {
+        return std::make_tuple(xav_i1(ins1), cc0, true);
+      } else if ((op1 == int64_t{10}) &&
+        al_truthy(xav_reg_ok_p(xav_i1(ins1))) &&
+        al_equal(xav_i2(ins1), int64_t{0})) {
+        return std::make_tuple(xav_i1(ins1), cc0, true);
+      } else if (((op1 == int64_t{23}) ||
+          (op1 == int64_t{24}) ||
+          (op1 == int64_t{25}) ||
+          (op1 == int64_t{26}) ||
+          (op1 == int64_t{27})) &&
+        al_truthy(xav_reg_ok_p(xav_i1(ins1))) &&
+        al_truthy(xav_reg_ok_p(xav_i2(ins1)))) {
+        return std::make_tuple(xav_i1(ins1), cc0, false);
+      } else if (((op1 == int64_t{11}) ||
+          (op1 == int64_t{12}) ||
+          (op1 == int64_t{31}) ||
+          (op1 == int64_t{32}) ||
+          (op1 == int64_t{33})) &&
+        al_truthy(xav_reg_ok_p(xav_i1(ins1))) &&
+        al_is_int(xav_i2(ins1)) &&
+        (!al_is_f64(xav_i2(ins1))) &&
+        al_truthy(xav_i32_ok_p(xav_i2(ins1)))) {
+        return std::make_tuple(xav_i1(ins1), cc0, false);
+      } else if (((op1 == int64_t{34}) || (op1 == int64_t{35}) || (op1 == int64_t{36})) &&
+        al_truthy(xav_reg_ok_p(xav_i1(ins1))) &&
+        al_truthy(fixnump(xav_i2(ins1))) &&
+        (!((xav_i2(ins1) & int64_t{63}) == int64_t{0}))) {
+        return std::make_tuple(xav_i1(ins1), cc0, false);
+      } else {
+        return std::make_tuple(int64_t{-1}, "", false);
+      }
+    }
+  }
+}
+
+/// Target block and GPR bitmask `(values blk mask)` proven nonzero on the `ZF=0` edge leaving block `[s, e)`, or
+/// `(values -1 0)` when the block does not end in a recognized nonzero-proving `jcc`.
+[[nodiscard]] std::tuple<int64_t, int64_t> xav_nz_guard_edge(XaiInstVec imap, int64_t s, int64_t e, XaiStrIntMap l2b, int64_t fall_blk, auto eq0) {
+  const auto i0 = al_fx_sub(e, int64_t{1});
+  if ((al_fx_sub(i0, int64_t{1}) < s) ||
+    al_truthy([&]() -> AlVal {
+      const auto op0 = al_head(al_at(imap, i0));
+      return (!((op0 == int64_t{5}) || (op0 == int64_t{6})));
+    }())) {
+    return std::make_tuple(int64_t{-1}, int64_t{0});
+  } else {
+    const auto [r, pol, copies_p] = xav_nz_guard_shape(imap, s, i0);
+    if (r < int64_t{0}) {
+      return std::make_tuple(int64_t{-1}, int64_t{0});
+    } else {
+      const auto tgt = al_nth(int64_t{2}, al_at(imap, i0));
+      const auto tk = xav_lbl_key(tgt);
+      const auto blk = [&]() -> AlVal {
+        if (al_equal(pol, "e")) {
+          if (al_truthy(xav_trap_label_p(tgt)) || (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk)))) {
+            return fall_blk;
+          } else {
+            return int64_t{-1};
+          }
+        } else if (al_equal(pol, "ne")) {
+          if (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk))) {
+            return al_get(l2b, tk);
+          } else {
+            return int64_t{-1};
+          }
+        } else {
+          return int64_t{-1};
+        }
+      }();
+      if (blk < int64_t{0}) {
+        return std::make_tuple(int64_t{-1}, int64_t{0});
+      } else {
+        const auto mask = [&]() -> AlVal {
+          if (al_truthy(copies_p)) {
+            const auto k = xav_zero_guard_skip_xmm(imap, s, al_fx_sub(i0, int64_t{1}));
+            const auto vids = xav_vid_sim_loop(imap, s, k, xav_eq_to_vids(eq0, int64_t{0}, AlMap{}), int64_t{16});
+            const auto vr = al_map_get_or(vids, r, r);
+            return (xav_vid_match_mask_loop(vids, vr, vr, int64_t{0}, int64_t{0}) | xav_bitm(r));
+          } else {
+            return xav_bitm(r);
+          }
+        }();
+        return std::make_tuple(blk, mask);
+      }
+    }
+  }
+}
+
+/// Set must-nonzero GPR bits `nz-m` inside `fpm[42]` on every edge entering `nz-blk`.
+[[nodiscard]] XaiEdgeList xav_amir_mark_nz_edges(XaiEdgeList edges, int64_t nz_blk, int64_t nz_m, XaiEdgeList acc) {
+  if (al_is_null(edges)) {
+    return al_reverse(acc);
+  } else {
+    const auto ed = al_head(edges);
+    const auto st = al_tail(ed);
+    if (!(al_head(ed) == nz_blk)) {
+      return xav_amir_mark_nz_edges(al_tail(edges), nz_blk, nz_m, al_cons(ed, acc));
+    } else {
+      const auto fpm = al_at_c<10>(st);
+      const auto nz1 = (xav_fpm_nz(fpm) | nz_m);
+      const auto nfpm = xav_fpm_nz_put(fpm, nz1);
+      const auto nst = xav_amir_st_cfi_of(
+        xav_amir_mk_st(
+          al_at_c<0>(st),
+          al_at_c<1>(st),
+          al_at_c<2>(st),
+          al_at_c<3>(st),
+          al_at_c<4>(st),
+          al_at_c<5>(st),
+          al_at_c<6>(st),
+          al_at_c<7>(st),
+          al_at_c<8>(st),
+          al_at_c<9>(st),
+          nfpm,
+          al_at_c<11>(st),
+          al_at_c<12>(st),
+          al_at_c<13>(st)
+        ),
+        st
+      );
+      return xav_amir_mark_nz_edges(
+        al_tail(edges),
+        nz_blk,
+        nz_m,
+        al_cons(al_cons(al_head(ed), nst), acc)
+      );
+    }
+  }
+}
+
 /// Call-clobbered dead-register mask (state slot 13) after one non-call instruction: overwriting a register clears its
 /// bit, a computation from a dead register propagates it, and a reload from a `'clob` frame spill sets it.
 // local
@@ -3770,6 +3983,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(xav_i1(ins), xav_i2(ins)))) {
     return (c0 & notw);
   } else if (op == int64_t{1}) {
+    if ((c0 & xav_bitm(xav_i2(ins))) == int64_t{0}) {
+      return (c0 & notw);
+    } else {
+      return ((c0 & notw) | xav_bitm(xav_i1(ins)));
+    }
+  } else if (xav_amir_bsx_nz_p(ins, fpm)) {
     if ((c0 & xav_bitm(xav_i2(ins))) == int64_t{0}) {
       return (c0 & notw);
     } else {

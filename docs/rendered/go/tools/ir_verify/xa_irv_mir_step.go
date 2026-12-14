@@ -829,6 +829,13 @@ func xavAmirNhrReadOkP(ins []any, prevIns any, op int64, r int64, framed bool, r
 		(alTruthy(xavAmirSetccZextP(ins, prevIns)) &&
 			(xavI1(ins) == r) &&
 			alTruthy(xavAmirNhrSavedP(fpm, r))) ||
+		(((op == 78) || (op == 139)) &&
+			(xavI1(ins) == r) &&
+			(!(xavI2(ins) == r)) &&
+			alTruthy(xavAmirNhrSavedP(fpm, r))) ||
+		(alTruthy(xavAmirBsxCmoveP(ins, prevIns)) &&
+			(xavI2(ins) == r) &&
+			alTruthy(xavAmirNhrSavedP(fpm, r))) ||
 		(alTruthy(xavAmirNhrSavedP(fpm, r)) &&
 			alTruthy(xavAmirNhrRegDirtyP(fpm, r)) &&
 			(!(alTruthy(xavAmirNhrRegPartialP(fpm, r))))))
@@ -1299,7 +1306,7 @@ func xavAmirCompactPopCsP(op int64, r int64, framed bool, rbpSaved bool, rsp int
 // `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 // write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
 // local
-func xavAmirNhrStepCs(nhrCs0 int64, op int64, ins []any, isUncountedCsSave bool, isCpPush bool, isCpPop bool, rmDst int64, rmOff int64, soffs any, w12 bool, w13 bool) int64 {
+func xavAmirNhrStepCs(nhrCs0 int64, op int64, ins []any, prevIns any, nzBsxP bool, isUncountedCsSave bool, isCpPush bool, isCpPop bool, rmDst int64, rmOff int64, soffs any, w12 bool, w13 bool) int64 {
 	sreg := func() any {
 		if alTruthy(isUncountedCsSave) {
 			return xavI3(ins)
@@ -1338,13 +1345,16 @@ func xavAmirNhrStepCs(nhrCs0 int64, op int64, ins []any, isUncountedCsSave bool,
 			}()
 		},
 	)
+	partialW := ((op == 140) ||
+		(((op == 78) || (op == 139)) && (!alTruthy(nzBsxP))) ||
+		((op == 76) && (!(alTruthy(xavAmirBsxCmoveP(ins, prevIns))))))
 	c2 := func() any {
 		if alTruthy(r12Pop) {
 			return (c1 & (21 ^ -1))
 		} else if alTruthy(r12Rm) {
 			return ((c1 & (20 ^ -1)) | 16)
 		} else if (alTruthy(w12) && (!((c1 & 1) == 0))) {
-			if ((op == 140) && (((c1 & 4) == 0) || (!((c1 & 16) == 0)))) {
+			if (alTruthy(partialW) && (((c1 & 4) == 0) || (!((c1 & 16) == 0)))) {
 				return (c1 | 20)
 			} else {
 				return ((c1 | 4) & (16 ^ -1))
@@ -1358,7 +1368,7 @@ func xavAmirNhrStepCs(nhrCs0 int64, op int64, ins []any, isUncountedCsSave bool,
 	} else if alTruthy(r13Rm) {
 		return ((c2 & (40 ^ -1)) | 32)
 	} else if (alTruthy(w13) && (!((c2 & 2) == 0))) {
-		if ((op == 140) && (((c2 & 8) == 0) || (!((c2 & 32) == 0)))) {
+		if (alTruthy(partialW) && (((c2 & 8) == 0) || (!((c2 & 32) == 0)))) {
 			return (c2 | 40)
 		} else {
 			return ((c2 | 8) & (32 ^ -1))
@@ -1579,6 +1589,8 @@ func xavAmirStepCs(ins []any, prevIns any, prevVk int64, prevAux int64, prevNfx 
 			nhrCs0,
 			op,
 			ins,
+			prevIns,
+			xavAmirBsxNzP(ins, fpm),
 			isUncountedCsSave,
 			isCpPush,
 			isCpPop,
@@ -1653,7 +1665,14 @@ func xavAmirStepCs(ins []any, prevIns any, prevVk int64, prevAux int64, prevNfx 
 			xavAmirFnT2InB(rtTbls, fnName),
 		)
 		fpm1u := xavAmirUsStep(ins, op, mkind, base, disp, width, rsp, framed, fpm, fpm1)
-		fpm1h := xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u)
+		fpm1h := xavAmirNzStep(
+			ins,
+			prevIns,
+			op,
+			wmask,
+			fpm,
+			xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u),
+		)
 		nhrSeed := func() any { if (nhrCs0 == nhrCs3) { return 0 }; return (func() any { if (((nhrCs0 & 1) == 0) && (!((nhrCs3 & 1) == 0))) { return 4096 }; return 0 }() | func() any { if (((nhrCs0 & 2) == 0) && (!((nhrCs3 & 2) == 0))) { return 8192 }; return 0 }()) }()
 		cdIn := alAt(st, 13)
 		cd0 := func() any {
@@ -2459,7 +2478,11 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 			)
 		}
 	}()
-	nfpm := xavAmirHpStepCall(tgt, fpm, nfpm0)
+	nfpm := xavAmirNzStepCall(
+		func() any { if alTruthy(isWrs) { return keep }; return 49160 }(),
+		fpm,
+		xavAmirHpStepCall(tgt, fpm, nfpm0),
+	)
 	ncd := xavAmirCallDeadCd(alAt(st, 13), tgt, gset, gclr)
 	nflCall := func() any {
 		fc := xavFlagClr(f4, 31232)
@@ -3977,17 +4000,9 @@ func xavAmirMakeEdgesFx(succs XaiIntList, st XaiAmirSt, fallBlk int64, fxBlk int
 	} else {
 		sb := alHead(succs)
 		doFx1 := ((!(fxMask == 0)) && (sb == fxBlk))
-		doZ := ((!alTruthy(doFx1)) && (!(zMask == 0)) && (sb == zBlk))
+		doZ := ((!(zMask == 0)) && (sb == zBlk))
 		doFx := alOr(doFx1, func() any { return doZ })
-		em := func() any {
-			if alTruthy(doFx1) {
-				return fxMask
-			} else if alTruthy(doZ) {
-				return zMask
-			} else {
-				return 0
-			}
-		}()
+		em := (func() any { if alTruthy(doFx1) { return fxMask }; return 0 }() | func() any { if alTruthy(doZ) { return zMask }; return 0 }())
 		doCp := alAnd(catchFallP, func() any { return (sb == fallBlk) })
 		doMv := alAnd(mvFallP, func() any { return (sb == fallBlk) })
 		est := func() any {
@@ -4462,12 +4477,34 @@ func xavAmirWlLoop(wl XaiIntList, nb int64, bmap XaiBlkVec, imap XaiInstVec, lli
 						return xavAmirMarkHpEdges(ubEdges2, hpBlk, hpReg, hpD, nil)
 					}
 				}()
+				nzEdges := func() any {
+					nzBlk, nzM := xavNzGuardEdge(
+					imap,
+					s,
+					e,
+					l2b,
+					nb1,
+					func() any {
+						pre := func() any { if (alLen(eqM) == 0) { return nil }; return alGet(eqM, b) }()
+						if pairp(pre) {
+							return nth(0, pre)
+						} else {
+							return nil
+						}
+					}(),
+				)
+					if (nzBlk < 0) {
+						return ubEdges
+					} else {
+						return xavAmirMarkNzEdges(ubEdges, nzBlk, nzM, nil)
+					}
+				}()
 				allEdges := func() any {
 					if alTruthy(xavFpmBareP(alAt(outSt, 10))) {
 						if (cedges == nil) {
-							return ubEdges
+							return nzEdges
 						} else {
-							return xavAppendFast(ubEdges, cedges)
+							return xavAppendFast(nzEdges, cedges)
 						}
 					} else {
 						ceBlk := xavAmirCemptyBlk(imap, s, e, l2b, nb1, outSt)
@@ -4475,10 +4512,10 @@ func xavAmirWlLoop(wl XaiIntList, nb int64, bmap XaiBlkVec, imap XaiInstVec, lli
 						cbBlk := xavAmirCboundBlk(imap, s, e, l2b, nb1, outSt)
 						ce0 := func() any {
 							if (ceBlk < 0) {
-								return ubEdges
+								return nzEdges
 							} else {
 								return xavAmirMarkFacts(
-									ubEdges,
+									nzEdges,
 									ceBlk,
 									[]any{alCons(32, alSym("cempty")), alCons(34, alSym("cbound"))},
 									nil,

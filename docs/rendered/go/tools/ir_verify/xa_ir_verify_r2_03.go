@@ -805,6 +805,17 @@ func xavAmirAdrCdStep(ins []any, prevIns any, st XaiAmirSt, cd int64, rw int64, 
 			}
 		}()
 		return (func() any { if ((cd & clr) == 0) { return cd }; return (cd & (clr ^ -1)) }() | setA)
+	case 78, 139:
+		if alTruthy(xavAmirBsxNzP(ins, alAt(st, 10))) {
+			d := xavI1(ins)
+			s := xavI2(ins)
+			db := xavBitm(d)
+			clr := (alWrap(alShl(db, 21)) | alWrap(alShl(db, 37)))
+			setA := func() any { if alTruthy(xavAmirAdrRegP(s, alAt(st, 3), alAt(st, 8), alAt(st, 10), cd)) { return alWrap(alShl(db, 21)) }; return 0 }()
+			return (func() any { if ((cd & clr) == 0) { return cd }; return (cd & (clr ^ -1)) }() | setA)
+		} else {
+			return xavAmirAdrCdAlu(ins, prevIns, op, st, cd, rw)
+		}
 	case 76:
 		d := xavI2(ins)
 		s := xavI3(ins)

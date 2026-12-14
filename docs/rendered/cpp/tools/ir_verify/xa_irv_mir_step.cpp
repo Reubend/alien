@@ -1310,6 +1310,13 @@ inline std::string al_read_file(const std::string&) { return {}; }
     (al_truthy(xav_amir_setcc_zext_p(ins, prev_ins)) &&
       (xav_i1(ins) == r) &&
       al_truthy(xav_amir_nhr_saved_p(fpm, r))) ||
+    (((op == int64_t{78}) || (op == int64_t{139})) &&
+      (xav_i1(ins) == r) &&
+      (!(xav_i2(ins) == r)) &&
+      al_truthy(xav_amir_nhr_saved_p(fpm, r))) ||
+    (al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins)) &&
+      (xav_i2(ins) == r) &&
+      al_truthy(xav_amir_nhr_saved_p(fpm, r))) ||
     (al_truthy(xav_amir_nhr_saved_p(fpm, r)) &&
       al_truthy(xav_amir_nhr_reg_dirty_p(fpm, r)) &&
       (!(al_truthy(xav_amir_nhr_reg_partial_p(fpm, r))))));
@@ -1816,7 +1823,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 /// write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
 // local
-[[nodiscard]] int64_t xav_amir_nhr_step_cs(int64_t nhr_cs0, int64_t op, std::vector<AlVal> ins, bool is_uncounted_cs_save, bool is_cp_push, bool is_cp_pop, int64_t rm_dst, int64_t rm_off, auto soffs, bool w12, bool w13) {
+[[nodiscard]] int64_t xav_amir_nhr_step_cs(int64_t nhr_cs0, int64_t op, std::vector<AlVal> ins, auto prev_ins, bool nz_bsx_p, bool is_uncounted_cs_save, bool is_cp_push, bool is_cp_pop, int64_t rm_dst, int64_t rm_off, auto soffs, bool w12, bool w13) {
   const auto sreg = [&]() -> AlVal {
     if (is_uncounted_cs_save) {
       return xav_i3(ins);
@@ -1855,13 +1862,16 @@ inline std::string al_read_file(const std::string&) { return {}; }
       }();
     }
   );
+  const auto partial_w = ((op == int64_t{140}) ||
+    (((op == int64_t{78}) || (op == int64_t{139})) && (!nz_bsx_p)) ||
+    ((op == int64_t{76}) && (!(al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins))))));
   const auto c2 = [&]() -> AlVal {
     if (al_truthy(r12_pop)) {
       return (c1 & (int64_t{21} ^ int64_t{-1}));
     } else if (al_truthy(r12_rm)) {
       return ((c1 & (int64_t{20} ^ int64_t{-1})) | int64_t{16});
     } else if (w12 && (!((c1 & int64_t{1}) == int64_t{0}))) {
-      if ((op == int64_t{140}) &&
+      if (al_truthy(partial_w) &&
         (((c1 & int64_t{4}) == int64_t{0}) || (!((c1 & int64_t{16}) == int64_t{0})))) {
         return (c1 | int64_t{20});
       } else {
@@ -1876,7 +1886,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
   } else if (al_truthy(r13_rm)) {
     return ((c2 & (int64_t{40} ^ int64_t{-1})) | int64_t{32});
   } else if (w13 && (!((c2 & int64_t{2}) == int64_t{0}))) {
-    if ((op == int64_t{140}) &&
+    if (al_truthy(partial_w) &&
       (((c2 & int64_t{8}) == int64_t{0}) || (!((c2 & int64_t{32}) == int64_t{0})))) {
       return (c2 | int64_t{40});
     } else {
@@ -2107,6 +2117,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       nhr_cs0,
       op,
       ins,
+      prev_ins,
+      al_truthy(xav_amir_bsx_nz_p(ins, fpm)),
       al_truthy(is_uncounted_cs_save),
       al_truthy(is_cp_push),
       al_truthy(is_cp_pop),
@@ -2182,7 +2194,14 @@ inline std::string al_read_file(const std::string&) { return {}; }
       xav_amir_fn_t2_in_b(rt_tbls, fn_name)
     );
     const auto fpm1u = xav_amir_us_step(ins, op, mkind, base, disp, width, rsp, al_truthy(framed), fpm, fpm1);
-    const auto fpm1h = xav_amir_hp_step(ins, op, wmask, r12_borrowed_p, fpm, fpm1u);
+    const auto fpm1h = xav_amir_nz_step(
+      ins,
+      prev_ins,
+      op,
+      wmask,
+      fpm,
+      xav_amir_hp_step(ins, op, wmask, r12_borrowed_p, fpm, fpm1u)
+    );
     const auto nhr_seed = al_if((nhr_cs0 == nhr_cs3), [&]() { return int64_t{0}; }, [&]() { return (((((nhr_cs0 & int64_t{1}) == int64_t{0}) && (!((nhr_cs3 & int64_t{1}) == int64_t{0}))) ? int64_t{4096} : int64_t{0}) | ((((nhr_cs0 & int64_t{2}) == int64_t{0}) && (!((nhr_cs3 & int64_t{2}) == int64_t{0}))) ? int64_t{8192} : int64_t{0})); });
     const auto cd_in = al_at_c<13>(st);
     const auto cd0 = [&]() -> AlVal {
@@ -3062,7 +3081,11 @@ inline std::string al_read_file(const std::string&) { return {}; }
       );
     }
   }();
-  const auto nfpm = xav_amir_hp_step_call(tgt, fpm, nfpm0);
+  const auto nfpm = xav_amir_nz_step_call(
+    al_if(al_truthy(is_wrs), [&]() { return keep; }, [&]() { return int64_t{49160}; }),
+    fpm,
+    xav_amir_hp_step_call(tgt, fpm, nfpm0)
+  );
   const auto ncd = xav_amir_call_dead_cd(al_at_c<13>(st), tgt, gset, gclr);
   const auto nfl_call = [&]() -> AlVal {
     const auto fc = xav_flag_clr(f4, int64_t{31232});
@@ -4753,17 +4776,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
   } else {
     const auto sb = al_head(succs);
     const auto do_fx1 = ((!(fx_mask == int64_t{0})) && (sb == fx_blk));
-    const auto do_z = ((!al_truthy(do_fx1)) && (!(z_mask == int64_t{0})) && (sb == z_blk));
+    const auto do_z = ((!(z_mask == int64_t{0})) && (sb == z_blk));
     const auto do_fx = al_or(do_fx1, [&]() -> AlVal { return do_z; });
-    const auto em = [&]() -> AlVal {
-      if (al_truthy(do_fx1)) {
-        return fx_mask;
-      } else if (al_truthy(do_z)) {
-        return z_mask;
-      } else {
-        return int64_t{0};
-      }
-    }();
+    const auto em = ((al_truthy(do_fx1) ? fx_mask : int64_t{0}) | (al_truthy(do_z) ? z_mask : int64_t{0}));
     const auto do_cp = al_and(catch_fall_p, [&]() -> AlVal { return (sb == fall_blk); });
     const auto do_mv = al_and(mv_fall_p, [&]() -> AlVal { return (sb == fall_blk); });
     const auto est = [&]() -> AlVal {
@@ -5270,12 +5285,34 @@ inline std::string al_read_file(const std::string&) { return {}; }
             return xav_amir_mark_hp_edges(ub_edges2, hp_blk, hp_reg, hp_d, nullptr);
           }
         }();
+        const auto nz_edges = [&]() -> AlVal {
+          const auto [nz_blk, nz_m] = xav_nz_guard_edge(
+            imap,
+            s,
+            e,
+            l2b,
+            nb1,
+            [&]() -> AlVal {
+              const auto pre = al_if((al_len(eq_m) == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_get(eq_m, b); });
+              if (al_is_pair(pre)) {
+                return al_nth(int64_t{0}, pre);
+              } else {
+                return nullptr;
+              }
+            }()
+          );
+          if (nz_blk < int64_t{0}) {
+            return ub_edges;
+          } else {
+            return xav_amir_mark_nz_edges(ub_edges, nz_blk, nz_m, nullptr);
+          }
+        }();
         const auto all_edges = [&]() -> AlVal {
           if (al_truthy(xav_fpm_bare_p(al_at_c<10>(out_st)))) {
             if (al_is_null(cedges)) {
-              return ub_edges;
+              return nz_edges;
             } else {
-              return xav_append_fast(ub_edges, cedges);
+              return xav_append_fast(nz_edges, cedges);
             }
           } else {
             const auto ce_blk = xav_amir_cempty_blk(imap, s, e, l2b, nb1, out_st);
@@ -5283,10 +5320,10 @@ inline std::string al_read_file(const std::string&) { return {}; }
             const auto cb_blk = xav_amir_cbound_blk(imap, s, e, l2b, nb1, out_st);
             const auto ce0 = [&]() -> AlVal {
               if (ce_blk < int64_t{0}) {
-                return ub_edges;
+                return nz_edges;
               } else {
                 return xav_amir_mark_facts(
-                  ub_edges,
+                  nz_edges,
                   ce_blk,
                   std::vector<AlVal>{
                     al_cons(int64_t{32}, al_sym("cempty")),

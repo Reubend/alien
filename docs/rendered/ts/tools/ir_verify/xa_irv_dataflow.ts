@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 184 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -756,10 +756,11 @@ export function xavStepFpm(ins: readonly unknown[], rsp: bigint, framed: boolean
  * unknown offset, so no stale record pointer proves the chain empty, fills a record or becomes gs:[208] again.
  */
 export function xavFpmCatchChanged(fpm: XaiFpMap): XaiFpMap {
-  if (al_truthy(xavFpmBareP(fpm))) {
-    return fpm;
+  const f0 = (fpm.has(42n) ? mapDel(fpm, 42n) : fpm);
+  if (al_truthy(xavFpmBareP(f0))) {
+    return f0;
   } else {
-    return xavFpmCatchChangedLoop(xavFpmDropCatchFacts(fpm), 0n);
+    return xavFpmCatchChangedLoop(xavFpmDropCatchFacts(f0), 0n);
   }
 }
 
@@ -801,19 +802,37 @@ export function xavFpmUsPut(fpm: XaiFpMap, u: unknown): XaiFpMap {
 }
 
 /**
- * True when `fpm` holds at most the unwritten stack byte set (key 40) and nursery headroom state (key 41), which no
- * provenance, label, catch or no-heap-regs rule reads, so the empty-fpm fast paths of the MIR step stay exact.
+ * True when `fpm` holds at most the unwritten stack byte set (key 40), nursery headroom state (key 41), and must-nonzero
+ * GPR bitmask (key 42), which no provenance, label, catch or no-heap-regs rule reads, keeping empty-fpm fast paths exact.
  */
 export function xavFpmBareP(fpm: XaiFpMap): boolean {
   const n = al_len(fpm);
   if ((n === 0n)) {
     return true;
-  } else if ((n > 2n)) {
+  } else if ((n > 3n)) {
     return null;
-  } else if ((n === 1n)) {
-    return (al_bool(fpm.has(40n)) || al_bool(fpm.has(41n)));
   } else {
-    return (al_bool(fpm.has(40n)) && al_bool(fpm.has(41n)));
+    return al_bool((n === al_wrap(((fpm.has(40n) ? 1n : 0n) + al_wrap(((fpm.has(41n) ? 1n : 0n) + (fpm.has(42n) ? 1n : 0n)))))));
+  }
+}
+
+/** Must-nonzero GPR bitmask (fpm key 42): bit `r` is 1 when GPR `r` is proven nonzero on every path to this point. */
+export function xavFpmNz(fpm: XaiFpMap): bigint {
+  if ((al_len(fpm) === 0n)) {
+    return 0n;
+  } else {
+    return al_map_get_or(fpm, 42n, 0n);
+  }
+}
+
+/** `fpm` with its must-nonzero GPR bitmask (key 42) replaced by `nz`; key 42 is omitted when `nz` is 0. */
+export function xavFpmNzPut(fpm: XaiFpMap, nz: bigint): XaiFpMap {
+  if ((!(nz === 0n))) {
+    return mapPut(fpm, 42n, nz);
+  } else if (fpm.has(42n)) {
+    return mapDel(fpm, 42n);
+  } else {
+    return fpm;
   }
 }
 
@@ -1334,7 +1353,16 @@ function xavFpmMergeLeft(ks: XaiIntList, a: XaiFpMap, b: XaiFpMap): XaiFpMap {
       } else {
         return mapPut(a, k, m);
       }
-    })() : ((b.has(k) && al_equal(va, (b.get(k) ?? null))) ? a : ((k >= 32n) ? mapDel(a, k) : (al_eq(va, sym("raw")) ? a : mapPut(a, k, sym("raw"))))))));
+    })() : ((k === 42n) ? (() => {
+      const m = (va & al_map_get_or(b, 42n, 0n));
+      if ((m === va)) {
+        return a;
+      } else if ((m === 0n)) {
+        return mapDel(a, 42n);
+      } else {
+        return mapPut(a, 42n, m);
+      }
+    })() : ((b.has(k) && al_equal(va, (b.get(k) ?? null))) ? a : ((k >= 32n) ? mapDel(a, k) : (al_eq(va, sym("raw")) ? a : mapPut(a, k, sym("raw")))))))));
     return xavFpmMergeLeft(tail(ks), a1, b);
   }
 }
@@ -3311,13 +3339,14 @@ export function xavEqMeet(a: readonly unknown[], b: readonly unknown[]): readonl
 }
 
 /**
- * Fixnum-test implications: an alist of `(f . w)` sorted by `f`, each meaning register `f` nonzero proves register `w`
- * a fixnum (the flag a `(1 t w) (31 t 7) (140 "e" f) (141 f)` test leaves for a later `test f, f` branch).
+ * Fixnum-test implications: an alist of `(f . enc)` sorted by `f`, where `enc < 16` means `f != 0` proves `w = enc` a
+ * fixnum (`setcc/movzx` idiom) and `enc >= 16` means `f == 0` proves `w = enc - 16` a fixnum (`(1 f w) (31 f 7)` idiom).
  */
 export function xavImplKill(impl: readonly unknown[], wm: bigint, acc: readonly unknown[]): readonly unknown[] {
   if ((impl === null)) {
     return reverse(acc);
-  } else if (((!((wm & xavBit(head(head(impl)))) === 0n)) || (!((wm & xavBit(tail(head(impl)))) === 0n)))) {
+  } else if (((!((wm & xavBit(head(head(impl)))) === 0n)) ||
+    (!((wm & xavBit((tail(head(impl)) & 15n))) === 0n)))) {
     return xavImplKill(tail(impl), wm, acc);
   } else {
     return xavImplKill(tail(impl), wm, cons(head(impl), acc));
@@ -3387,6 +3416,29 @@ export function xavImplIdiomW(imap: XaiInstVec, lo: bigint, idx: bigint, f: bigi
   }
 }
 
+/**
+ * Encoded zero-polarity witness `w + 16` when `(31 f 7)` at `idx` immediately follows `(1 f w)` (`w != f`) inside `[lo, ...)`,
+ * meaning `f == (w & 7)` so `f == 0` proves `w` is a fixnum; returns -1 otherwise.
+ */
+// local
+function xavImplTag7W(imap: XaiInstVec, lo: bigint, idx: bigint, f: bigint): bigint {
+  if ((idx <= lo)) {
+    return -1n;
+  } else {
+    const i1 = al_at(imap, al_wrap((idx - 1n)));
+    if (((head(i1) === 1n) &&
+      al_equal(xavI1(i1), f) &&
+      al_truthy(fixnump(xavI2(i1))) &&
+      (xavI2(i1) >= 0n) &&
+      (xavI2(i1) < 16n) &&
+      (!(xavI2(i1) === f)))) {
+      return al_wrap((xavI2(i1) + 16n));
+    } else {
+      return -1n;
+    }
+  }
+}
+
 /** True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality). */
 // local
 function xavSlotEqPureOpP(op: bigint): boolean {
@@ -3417,21 +3469,37 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 263n:
     case 29n:
     case 31n:
+    case 32n:
+    case 33n:
     case 34n:
     case 35n:
     case 36n:
+    case 37n:
     case 38n:
     case 40n:
     case 42n:
     case 44n:
+    case 50n:
+    case 51n:
     case 52n:
     case 56n:
+    case 57n:
+    case 58n:
     case 60n:
+    case 61n:
+    case 62n:
     case 63n:
+    case 64n:
+    case 65n:
+    case 66n:
+    case 67n:
+    case 68n:
     case 69n:
     case 70n:
+    case 71n:
     case 75n:
     case 76n:
+    case 77n:
     case 78n:
     case 79n:
     case 80n:
@@ -3468,6 +3536,7 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 143n:
     case 145n:
     case 148n:
+    case 150n:
     case 152n:
     case 153n:
     case 154n:
@@ -3481,12 +3550,18 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 179n:
     case 180n:
     case 181n:
+    case 183n:
     case 184n:
     case 185n:
+    case 186n:
     case 187n:
+    case 189n:
+    case 191n:
     case 192n:
     case 193n:
     case 195n:
+    case 196n:
+    case 197n:
     case 199n:
     case 200n:
     case 201n:
@@ -3495,6 +3570,19 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 204n:
     case 205n:
     case 206n:
+    case 210n:
+    case 212n:
+    case 213n:
+    case 214n:
+    case 215n:
+    case 216n:
+    case 225n:
+    case 226n:
+    case 238n:
+    case 239n:
+    case 240n:
+    case 241n:
+    case 242n:
     case 245n:
     case 246n:
     case 247n:
@@ -3621,6 +3709,16 @@ function xavSlotEqStep(ins: readonly unknown[], vids: XaiIntIntMap, slots: XaiIn
         return s1;
       }
     }
+  } else if ((op === 142n)) {
+    const b = xavI1(ins);
+    const disp = xavI2(ins);
+    if ((al_equal(b, 5n) && numberp(disp) && (disp <= -16n) && ((disp & 7n) === 0n))) {
+      return mapDel(slots, disp);
+    } else if ((al_equal(b, 5n) && al_equal(disp, -8n))) {
+      return slots;
+    } else {
+      return new Map();
+    }
   } else if (al_truthy(xavSlotEqPureOpP(op))) {
     const wm = xavGprWriteSuperset(ins);
     if ((wm === 0n)) {
@@ -3685,7 +3783,10 @@ export function xavEqiSimLoop(imap: XaiInstVec, lo: bigint, idx: bigint, limit: 
       const d = xavI1(ins);
       const s = xavI2(ins);
       return xavEqiSimLoop(imap, lo, al_wrap((idx + 1n)), limit, ((d === s) ? vids : mapPut(vids, d, al_map_get_or(vids, s, s))), nid, ((impl === null) ? impl : xavImplKill(impl, xavBitm(d), null)), slots2);
-    } else if (((al_len(vids) === 0n) && (impl === null) && (!(op === 141n)))) {
+    } else if (((al_len(vids) === 0n) &&
+      (impl === null) &&
+      (!(op === 141n)) &&
+      (!((op === 31n) && al_equal(xavI2(ins), 7n))))) {
       return xavEqiSimLoop(imap, lo, al_wrap((idx + 1n)), limit, vids, nid, null, slots2);
     } else {
       const wm = xavGprWriteSuperset(ins);
@@ -3696,7 +3797,7 @@ export function xavEqiSimLoop(imap: XaiInstVec, lo: bigint, idx: bigint, limit: 
       } else {
         const [v2, nid2] = ((al_len(vids) === 0n) ? [vids, nid] : xavVidKillMask(vids, wm, 0n, nid));
         const k = ((impl === null) ? impl : xavImplKill(impl, wm, null));
-        const w = (((op === 141n) && numberp(xavI1(ins))) ? xavImplIdiomW(imap, lo, idx, xavI1(ins)) : -1n);
+        const w = (((op === 141n) && numberp(xavI1(ins))) ? xavImplIdiomW(imap, lo, idx, xavI1(ins)) : (((op === 31n) && al_equal(xavI2(ins), 7n) && numberp(xavI1(ins))) ? xavImplTag7W(imap, lo, idx, xavI1(ins)) : -1n));
         return xavEqiSimLoop(imap, lo, al_wrap((idx + 1n)), limit, v2, nid2, ((w < 0n) ? k : xavImplAdd(k, xavI1(ins), w, null)), slots2);
       }
     }
@@ -3734,9 +3835,8 @@ export function xavEqiTransfer(imap: XaiInstVec, s: bigint, e: bigint, st: reado
 }
 
 /**
- * Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` is nonzero ("e": the fall-through, "ne": a
- * local target), as `(values blk mask)` with the bit of the witness that the implications reaching the test prove a
- * fixnum there; `(values -1 0)` when the block has no such test or no implication covers `f`.
+ * Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` proves a witness register a fixnum according
+ * to `impl0` (nonzero polarity `enc < 16` or zero polarity `enc >= 16`); returns `(values blk mask)` or `(values -1 0)`.
  */
 export function xavImplGuardEdge(imap: XaiInstVec, s: bigint, e: bigint, l2b: XaiStrIntMap, fallBlk: bigint, impl0: unknown): unknown {
   const i0 = al_wrap((e - 1n));
@@ -3751,24 +3851,25 @@ export function xavImplGuardEdge(imap: XaiInstVec, s: bigint, e: bigint, l2b: Xa
       al_equal(nth(1n, ins1), nth(2n, ins1))))) {
       return [-1n, 0n];
     } else {
-      const f = nth(1n, ins1);
       const cc = nth(1n, ins0);
-      const tgt = nth(2n, ins0);
-      const tk = xavLblKey(tgt);
-      const blk = (al_equal(cc, "e") ? (
-        (al_truthy(xavTrapLabelP(tgt)) || (l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))))
-          ? fallBlk
-          : -1n
-      ) : (al_equal(cc, "ne") ? ((l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))) ? (l2b.get(tk) ?? null) : -1n) : -1n));
-      if ((blk < 0n)) {
+      if ((!(al_equal(cc, "e") || al_equal(cc, "ne")))) {
         return [-1n, 0n];
       } else {
         const [_vids, impl, _slots] = xavEqiSimLoop(imap, s, s, al_wrap((i0 - 1n)), new Map(), 16n, impl0, new Map());
-        const w = xavImplGet(impl, f);
+        const w = xavImplGet(impl, nth(1n, ins1));
         if ((w < 0n)) {
           return [-1n, 0n];
         } else {
-          return [blk, xavBit(w)];
+          const tgt = nth(2n, ins0);
+          const tk = xavLblKey(tgt);
+          const zpol = al_bool((w >= 16n));
+          const onTgt = (al_truthy(zpol) ? al_equal(cc, "e") : al_equal(cc, "ne"));
+          const blk = (al_truthy(onTgt) ? ((l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))) ? (l2b.get(tk) ?? null) : -1n) : ((al_truthy(xavTrapLabelP(tgt)) || (l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk)))) ? fallBlk : -1n));
+          if ((blk < 0n)) {
+            return [-1n, 0n];
+          } else {
+            return [blk, xavBit((w & 15n))];
+          }
         }
       }
     }
@@ -4206,8 +4307,7 @@ function xavCcNeg(cc: string): string {
 }
 
 /** Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`. */
-// local
-function xavZeroGuardSkipXmm(imap: XaiInstVec, s: bigint, k: bigint): bigint {
+export function xavZeroGuardSkipXmm(imap: XaiInstVec, s: bigint, k: bigint): bigint {
   if ((k < s)) {
     return k;
   } else {

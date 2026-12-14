@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 184 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1190,10 +1190,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// still holding a pointer relative to the old chain top ('ctop, 'cslot or 'cprev, any offset) becomes a TC pointer of
 /// unknown offset, so no stale record pointer proves the chain empty, fills a record or becomes gs:[208] again.
 [[nodiscard]] XaiFpMap xav_fpm_catch_changed(XaiFpMap fpm) {
-  if (xav_fpm_bare_p(fpm)) {
-    return fpm;
+  const auto f0 = al_if(al_has(fpm, int64_t{42}), [&]() { return al_del(fpm, int64_t{42}); }, [&]() { return fpm; });
+  if (xav_fpm_bare_p(f0)) {
+    return f0;
   } else {
-    return xav_fpm_catch_changed_loop(xav_fpm_drop_catch_facts(fpm), int64_t{0});
+    return xav_fpm_catch_changed_loop(xav_fpm_drop_catch_facts(f0), int64_t{0});
   }
 }
 
@@ -1231,18 +1232,36 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when `fpm` holds at most the unwritten stack byte set (key 40) and nursery headroom state (key 41), which no
-/// provenance, label, catch or no-heap-regs rule reads, so the empty-fpm fast paths of the MIR step stay exact.
+/// True when `fpm` holds at most the unwritten stack byte set (key 40), nursery headroom state (key 41), and must-nonzero
+/// GPR bitmask (key 42), which no provenance, label, catch or no-heap-regs rule reads, keeping empty-fpm fast paths exact.
 [[nodiscard]] bool xav_fpm_bare_p(XaiFpMap fpm) {
   const auto n = al_len(fpm);
   if (n == int64_t{0}) {
     return true;
-  } else if (n > int64_t{2}) {
+  } else if (n > int64_t{3}) {
     return false;
-  } else if (n == int64_t{1}) {
-    return (al_has(fpm, int64_t{40}) || al_has(fpm, int64_t{41}));
   } else {
-    return (al_has(fpm, int64_t{40}) && al_has(fpm, int64_t{41}));
+    return (n == al_fx_add((al_has(fpm, int64_t{40}) ? int64_t{1} : int64_t{0}), al_fx_add((al_has(fpm, int64_t{41}) ? int64_t{1} : int64_t{0}), (al_has(fpm, int64_t{42}) ? int64_t{1} : int64_t{0}))));
+  }
+}
+
+/// Must-nonzero GPR bitmask (fpm key 42): bit `r` is 1 when GPR `r` is proven nonzero on every path to this point.
+[[nodiscard]] int64_t xav_fpm_nz(XaiFpMap fpm) {
+  if (al_len(fpm) == int64_t{0}) {
+    return int64_t{0};
+  } else {
+    return al_narrow<int64_t>(al_map_get_or(fpm, int64_t{42}, int64_t{0}));
+  }
+}
+
+/// `fpm` with its must-nonzero GPR bitmask (key 42) replaced by `nz`; key 42 is omitted when `nz` is 0.
+[[nodiscard]] XaiFpMap xav_fpm_nz_put(XaiFpMap fpm, int64_t nz) {
+  if (!(nz == int64_t{0})) {
+    return al_put(fpm, int64_t{42}, nz);
+  } else if (al_has(fpm, int64_t{42})) {
+    return al_del(fpm, int64_t{42});
+  } else {
+    return fpm;
   }
 }
 
@@ -1799,6 +1818,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
           return a;
         } else {
           return al_put(a, k, m);
+        }
+      } else if (k == int64_t{42}) {
+        const auto m = (va & al_map_get_or(b, int64_t{42}, int64_t{0}));
+        if (m == va) {
+          return a;
+        } else if (m == int64_t{0}) {
+          return al_del(a, int64_t{42});
+        } else {
+          return al_put(a, int64_t{42}, m);
         }
       } else if (al_has(b, k) && al_equal(va, al_get(b, k))) {
         return a;
@@ -4032,13 +4060,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Fixnum-test implications: an alist of `(f . w)` sorted by `f`, each meaning register `f` nonzero proves register `w`
-/// a fixnum (the flag a `(1 t w) (31 t 7) (140 "e" f) (141 f)` test leaves for a later `test f, f` branch).
+/// Fixnum-test implications: an alist of `(f . enc)` sorted by `f`, where `enc < 16` means `f != 0` proves `w = enc` a
+/// fixnum (`setcc/movzx` idiom) and `enc >= 16` means `f == 0` proves `w = enc - 16` a fixnum (`(1 f w) (31 f 7)` idiom).
 [[nodiscard]] std::vector<AlVal> xav_impl_kill(std::vector<AlVal> impl, int64_t wm, std::vector<AlVal> acc) {
   if (al_list_empty(impl)) {
     return al_reverse(acc);
   } else if ((!((wm & xav_bit(al_head(al_head(impl)))) == int64_t{0})) ||
-    (!((wm & xav_bit(al_tail(al_head(impl)))) == int64_t{0}))) {
+    (!((wm & xav_bit((al_tail(al_head(impl)) & int64_t{15}))) == int64_t{0}))) {
     return xav_impl_kill(al_tail(impl), wm, acc);
   } else {
     return xav_impl_kill(al_tail(impl), wm, al_cons(al_head(impl), acc));
@@ -4106,6 +4134,27 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Encoded zero-polarity witness `w + 16` when `(31 f 7)` at `idx` immediately follows `(1 f w)` (`w != f`) inside `[lo, ...)`,
+/// meaning `f == (w & 7)` so `f == 0` proves `w` is a fixnum; returns -1 otherwise.
+// local
+[[nodiscard]] int64_t xav_impl_tag7_w(XaiInstVec imap, int64_t lo, int64_t idx, int64_t f) {
+  if (idx <= lo) {
+    return int64_t{-1};
+  } else {
+    const auto i1 = al_at(imap, al_fx_sub(idx, int64_t{1}));
+    if ((al_head(i1) == int64_t{1}) &&
+      al_equal(xav_i1(i1), f) &&
+      al_truthy(fixnump(xav_i2(i1))) &&
+      (xav_i2(i1) >= int64_t{0}) &&
+      (xav_i2(i1) < int64_t{16}) &&
+      (!(xav_i2(i1) == f))) {
+      return al_fx_add(xav_i2(i1), int64_t{16});
+    } else {
+      return int64_t{-1};
+    }
+  }
+}
+
 /// True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 // local
 [[nodiscard]] bool xav_slot_eq_pure_op_p(int64_t op) {
@@ -4137,21 +4186,37 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{263}:
     case int64_t{29}:
     case int64_t{31}:
+    case int64_t{32}:
+    case int64_t{33}:
     case int64_t{34}:
     case int64_t{35}:
     case int64_t{36}:
+    case int64_t{37}:
     case int64_t{38}:
     case int64_t{40}:
     case int64_t{42}:
     case int64_t{44}:
+    case int64_t{50}:
+    case int64_t{51}:
     case int64_t{52}:
     case int64_t{56}:
+    case int64_t{57}:
+    case int64_t{58}:
     case int64_t{60}:
+    case int64_t{61}:
+    case int64_t{62}:
     case int64_t{63}:
+    case int64_t{64}:
+    case int64_t{65}:
+    case int64_t{66}:
+    case int64_t{67}:
+    case int64_t{68}:
     case int64_t{69}:
     case int64_t{70}:
+    case int64_t{71}:
     case int64_t{75}:
     case int64_t{76}:
+    case int64_t{77}:
     case int64_t{78}:
     case int64_t{79}:
     case int64_t{80}:
@@ -4188,6 +4253,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{143}:
     case int64_t{145}:
     case int64_t{148}:
+    case int64_t{150}:
     case int64_t{152}:
     case int64_t{153}:
     case int64_t{154}:
@@ -4201,12 +4267,18 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{179}:
     case int64_t{180}:
     case int64_t{181}:
+    case int64_t{183}:
     case int64_t{184}:
     case int64_t{185}:
+    case int64_t{186}:
     case int64_t{187}:
+    case int64_t{189}:
+    case int64_t{191}:
     case int64_t{192}:
     case int64_t{193}:
     case int64_t{195}:
+    case int64_t{196}:
+    case int64_t{197}:
     case int64_t{199}:
     case int64_t{200}:
     case int64_t{201}:
@@ -4215,6 +4287,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{204}:
     case int64_t{205}:
     case int64_t{206}:
+    case int64_t{210}:
+    case int64_t{212}:
+    case int64_t{213}:
+    case int64_t{214}:
+    case int64_t{215}:
+    case int64_t{216}:
+    case int64_t{225}:
+    case int64_t{226}:
+    case int64_t{238}:
+    case int64_t{239}:
+    case int64_t{240}:
+    case int64_t{241}:
+    case int64_t{242}:
     case int64_t{245}:
     case int64_t{246}:
     case int64_t{247}:
@@ -4338,6 +4423,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return s1;
       }
     }
+  } else if (op == int64_t{142}) {
+    const auto b = xav_i1(ins);
+    const auto disp = xav_i2(ins);
+    if (al_equal(b, int64_t{5}) &&
+      al_is_int(disp) &&
+      (disp <= int64_t{-16}) &&
+      ((disp & int64_t{7}) == int64_t{0})) {
+      return al_del(slots, disp);
+    } else if (al_equal(b, int64_t{5}) && al_equal(disp, int64_t{-8})) {
+      return slots;
+    } else {
+      return AlMap{};
+    }
   } else if (xav_slot_eq_pure_op_p(op)) {
     const auto wm = xav_gpr_write_superset(ins);
     if (wm == int64_t{0}) {
@@ -4409,7 +4507,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_if(al_list_empty(impl), [&]() { return impl; }, [&]() { return xav_impl_kill(impl, xav_bitm(d), {}); }),
         slots2
       );
-    } else if ((al_len(vids) == int64_t{0}) && al_list_empty(impl) && (!(op == int64_t{141}))) {
+    } else if ((al_len(vids) == int64_t{0}) &&
+      al_list_empty(impl) &&
+      (!(op == int64_t{141})) &&
+      (!((op == int64_t{31}) && al_equal(xav_i2(ins), int64_t{7})))) {
       return xav_eqi_sim_loop(imap, lo, al_fx_add(idx, int64_t{1}), limit, vids, nid, {}, slots2);
     } else {
       const auto wm = xav_gpr_write_superset(ins);
@@ -4435,7 +4536,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
           }
         }();
         const auto k = al_if(al_list_empty(impl), [&]() { return impl; }, [&]() { return xav_impl_kill(impl, wm, {}); });
-        const auto w = al_if(((op == int64_t{141}) && al_is_int(xav_i1(ins))), [&]() { return xav_impl_idiom_w(imap, lo, idx, xav_i1(ins)); }, [&]() { return int64_t{-1}; });
+        const auto w = [&]() -> AlVal {
+          if ((op == int64_t{141}) && al_is_int(xav_i1(ins))) {
+            return xav_impl_idiom_w(imap, lo, idx, xav_i1(ins));
+          } else if ((op == int64_t{31}) && al_equal(xav_i2(ins), int64_t{7}) && al_is_int(xav_i1(ins))) {
+            return xav_impl_tag7_w(imap, lo, idx, xav_i1(ins));
+          } else {
+            return int64_t{-1};
+          }
+        }();
         return xav_eqi_sim_loop(
           imap,
           lo,
@@ -4503,9 +4612,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   };
 }
 
-/// Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` is nonzero ("e": the fall-through, "ne": a
-/// local target), as `(values blk mask)` with the bit of the witness that the implications reaching the test prove a
-/// fixnum there; `(values -1 0)` when the block has no such test or no implication covers `f`.
+/// Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` proves a witness register a fixnum according
+/// to `impl0` (nonzero polarity `enc < 16` or zero polarity `enc >= 16`); returns `(values blk mask)` or `(values -1 0)`.
 [[nodiscard]] std::tuple<AlVal, AlVal> xav_impl_guard_edge(XaiInstVec imap, int64_t s, int64_t e, XaiStrIntMap l2b, int64_t fall_blk, auto impl0) {
   const auto i0 = al_fx_sub(e, int64_t{1});
   if ((!al_is_pair(impl0)) || (al_fx_sub(i0, int64_t{1}) < s)) {
@@ -4519,28 +4627,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_equal(al_nth(int64_t{1}, ins1), al_nth(int64_t{2}, ins1)))) {
       return std::make_tuple(int64_t{-1}, int64_t{0});
     } else {
-      const auto f = al_nth(int64_t{1}, ins1);
       const auto cc = al_nth(int64_t{1}, ins0);
-      const auto tgt = al_nth(int64_t{2}, ins0);
-      const auto tk = xav_lbl_key(tgt);
-      const auto blk = [&]() -> AlVal {
-        if (al_equal(cc, "e")) {
-          if (al_truthy(xav_trap_label_p(tgt)) || (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk)))) {
-            return fall_blk;
-          } else {
-            return int64_t{-1};
-          }
-        } else if (al_equal(cc, "ne")) {
-          if (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk))) {
-            return al_get(l2b, tk);
-          } else {
-            return int64_t{-1};
-          }
-        } else {
-          return int64_t{-1};
-        }
-      }();
-      if (blk < int64_t{0}) {
+      if (!(al_equal(cc, "e") || al_equal(cc, "ne"))) {
         return std::make_tuple(int64_t{-1}, int64_t{0});
       } else {
         const auto [_vids, impl, _slots] = xav_eqi_sim_loop(
@@ -4553,11 +4641,32 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_narrow<std::vector<AlVal>>(impl0),
           AlMap{}
         );
-        const auto w = xav_impl_get(impl, f);
+        const auto w = xav_impl_get(impl, al_nth(int64_t{1}, ins1));
         if (w < int64_t{0}) {
           return std::make_tuple(int64_t{-1}, int64_t{0});
         } else {
-          return std::make_tuple(blk, xav_bit(w));
+          const auto tgt = al_nth(int64_t{2}, ins0);
+          const auto tk = xav_lbl_key(tgt);
+          const auto zpol = (w >= int64_t{16});
+          const auto on_tgt = (al_truthy(zpol) ? al_equal(cc, "e") : al_equal(cc, "ne"));
+          const auto blk = [&]() -> AlVal {
+            if (al_truthy(on_tgt)) {
+              if (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk))) {
+                return al_get(l2b, tk);
+              } else {
+                return int64_t{-1};
+              }
+            } else if (al_truthy(xav_trap_label_p(tgt)) || (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk)))) {
+              return fall_blk;
+            } else {
+              return int64_t{-1};
+            }
+          }();
+          if (blk < int64_t{0}) {
+            return std::make_tuple(int64_t{-1}, int64_t{0});
+          } else {
+            return std::make_tuple(blk, xav_bit((w & int64_t{15})));
+          }
         }
       }
     }
@@ -5024,7 +5133,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
-// local
 [[nodiscard]] int64_t xav_zero_guard_skip_xmm(XaiInstVec imap, int64_t s, int64_t k) {
   if (k < s) {
     return k;

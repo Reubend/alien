@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 184 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -786,10 +786,11 @@ func xavStepFpm(ins []any, rsp int64, framed bool, fpm XaiFpMap, rmask int64, wm
 // still holding a pointer relative to the old chain top ('ctop, 'cslot or 'cprev, any offset) becomes a TC pointer of
 // unknown offset, so no stale record pointer proves the chain empty, fills a record or becomes gs:[208] again.
 func xavFpmCatchChanged(fpm XaiFpMap) XaiFpMap {
-	if alTruthy(xavFpmBareP(fpm)) {
-		return fpm
+	f0 := func() any { if alHas(fpm, 42) { return alDel(fpm, 42) }; return fpm }()
+	if alTruthy(xavFpmBareP(f0)) {
+		return f0
 	} else {
-		return xavFpmCatchChangedLoop(xavFpmDropCatchFacts(fpm), 0)
+		return xavFpmCatchChangedLoop(xavFpmDropCatchFacts(f0), 0)
 	}
 }
 
@@ -827,18 +828,36 @@ func xavFpmUsPut(fpm XaiFpMap, u any) XaiFpMap {
 	}
 }
 
-// True when `fpm` holds at most the unwritten stack byte set (key 40) and nursery headroom state (key 41), which no
-// provenance, label, catch or no-heap-regs rule reads, so the empty-fpm fast paths of the MIR step stay exact.
+// True when `fpm` holds at most the unwritten stack byte set (key 40), nursery headroom state (key 41), and must-nonzero
+// GPR bitmask (key 42), which no provenance, label, catch or no-heap-regs rule reads, keeping empty-fpm fast paths exact.
 func xavFpmBareP(fpm XaiFpMap) bool {
 	n := alLen(fpm)
 	if (n == 0) {
 		return true
-	} else if (n > 2) {
+	} else if (n > 3) {
 		return nil
-	} else if (n == 1) {
-		return (alHas(fpm, 40) || alHas(fpm, 41))
 	} else {
-		return (alHas(fpm, 40) && alHas(fpm, 41))
+		return (n == alWrap((func() any { if alHas(fpm, 40) { return 1 }; return 0 }() + alWrap((func() any { if alHas(fpm, 41) { return 1 }; return 0 }() + func() any { if alHas(fpm, 42) { return 1 }; return 0 }())))))
+	}
+}
+
+// Must-nonzero GPR bitmask (fpm key 42): bit `r` is 1 when GPR `r` is proven nonzero on every path to this point.
+func xavFpmNz(fpm XaiFpMap) int64 {
+	if (alLen(fpm) == 0) {
+		return 0
+	} else {
+		return alNarrow[int64](alMapGetOr(fpm, 42, 0))
+	}
+}
+
+// `fpm` with its must-nonzero GPR bitmask (key 42) replaced by `nz`; key 42 is omitted when `nz` is 0.
+func xavFpmNzPut(fpm XaiFpMap, nz int64) XaiFpMap {
+	if (!(nz == 0)) {
+		return alNarrow[XaiFpMap](alPut(fpm, 42, nz))
+	} else if alHas(fpm, 42) {
+		return alNarrow[XaiFpMap](alDel(fpm, 42))
+	} else {
+		return fpm
 	}
 }
 
@@ -1359,6 +1378,15 @@ func xavFpmMergeLeft(ks XaiIntList, a XaiFpMap, b XaiFpMap) XaiFpMap {
 					return a
 				} else {
 					return alPut(a, k, m)
+				}
+			} else if (k == 42) {
+				m := (va & alMapGetOr(b, 42, 0))
+				if (m == va) {
+					return a
+				} else if (m == 0) {
+					return alDel(a, 42)
+				} else {
+					return alPut(a, 42, m)
 				}
 			} else if (alHas(b, k) && alEqual(va, alGet(b, k))) {
 				return a
@@ -2786,12 +2814,13 @@ func xavEqMeet(a []any, b []any) []any {
 	}
 }
 
-// Fixnum-test implications: an alist of `(f . w)` sorted by `f`, each meaning register `f` nonzero proves register `w`
-// a fixnum (the flag a `(1 t w) (31 t 7) (140 "e" f) (141 f)` test leaves for a later `test f, f` branch).
+// Fixnum-test implications: an alist of `(f . enc)` sorted by `f`, where `enc < 16` means `f != 0` proves `w = enc` a
+// fixnum (`setcc/movzx` idiom) and `enc >= 16` means `f == 0` proves `w = enc - 16` a fixnum (`(1 f w) (31 f 7)` idiom).
 func xavImplKill(impl []any, wm int64, acc []any) []any {
 	if (impl == nil) {
 		return reverse(acc)
-	} else if ((!((wm & xavBit(alHead(alHead(impl)))) == 0)) || (!((wm & xavBit(alTail(alHead(impl)))) == 0))) {
+	} else if ((!((wm & xavBit(alHead(alHead(impl)))) == 0)) ||
+		(!((wm & xavBit((alTail(alHead(impl)) & 15))) == 0))) {
 		return xavImplKill(alTail(impl), wm, acc)
 	} else {
 		return xavImplKill(alTail(impl), wm, alCons(alHead(impl), acc))
@@ -2859,12 +2888,33 @@ func xavImplIdiomW(imap XaiInstVec, lo int64, idx int64, f int64) int64 {
 	}
 }
 
+// Encoded zero-polarity witness `w + 16` when `(31 f 7)` at `idx` immediately follows `(1 f w)` (`w != f`) inside `[lo, ...)`,
+// meaning `f == (w & 7)` so `f == 0` proves `w` is a fixnum; returns -1 otherwise.
+// local
+func xavImplTag7W(imap XaiInstVec, lo int64, idx int64, f int64) int64 {
+	if (idx <= lo) {
+		return -1
+	} else {
+		i1 := alAt(imap, alWrap((idx - 1)))
+		if ((alHead(i1) == 1) &&
+			alEqual(xavI1(i1), f) &&
+			alTruthy(fixnump(xavI2(i1))) &&
+			(xavI2(i1) >= 0) &&
+			(xavI2(i1) < 16) &&
+			(!(xavI2(i1) == f))) {
+			return alWrap((xavI2(i1) + 16))
+		} else {
+			return -1
+		}
+	}
+}
+
 // True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 // local
 func xavSlotEqPureOpP(op int64) bool {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 263, 29, 31, 34, 35, 36, 38, 40, 42, 44, 52, 56, 60, 63, 69, 70, 75, 76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 99, 100, 101, 102, 114, 116, 117, 118, 119, 120, 135, 139, 140, 141, 143, 145, 148, 152, 153, 154, 155, 156, 157, 163, 168, 169, 170, 179, 180, 181, 184, 185, 187, 192, 193, 195, 199, 200, 201, 202, 203, 204, 205, 206, 245, 246, 247, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262:
+	case 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 263, 29, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 50, 51, 52, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 99, 100, 101, 102, 114, 116, 117, 118, 119, 120, 135, 139, 140, 141, 143, 145, 148, 150, 152, 153, 154, 155, 156, 157, 163, 168, 169, 170, 179, 180, 181, 183, 184, 185, 186, 187, 189, 191, 192, 193, 195, 196, 197, 199, 200, 201, 202, 203, 204, 205, 206, 210, 212, 213, 214, 215, 216, 225, 226, 238, 239, 240, 241, 242, 245, 246, 247, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262:
 		return true
 	default:
 		return nil
@@ -2968,6 +3018,16 @@ func xavSlotEqStep(ins []any, vids XaiIntIntMap, slots XaiIntIntMap) XaiIntIntMa
 				return s1
 			}
 		}
+	} else if (op == 142) {
+		b := xavI1(ins)
+		disp := xavI2(ins)
+		if (alEqual(b, 5) && numberp(disp) && (disp <= -16) && ((disp & 7) == 0)) {
+			return alNarrow[XaiIntIntMap](alDel(slots, disp))
+		} else if (alEqual(b, 5) && alEqual(disp, -8)) {
+			return slots
+		} else {
+			return map[any]any{}
+		}
 	} else if alTruthy(xavSlotEqPureOpP(op)) {
 		wm := xavGprWriteSuperset(ins)
 		if (wm == 0) {
@@ -3039,7 +3099,10 @@ func xavEqiSimLoop(imap XaiInstVec, lo int64, idx int64, limit int64, vids XaiIn
 				func() any { if (impl == nil) { return impl }; return xavImplKill(impl, xavBitm(d), nil) }(),
 				slots2,
 			)
-		} else if ((alLen(vids) == 0) && (impl == nil) && (!(op == 141))) {
+		} else if ((alLen(vids) == 0) &&
+			(impl == nil) &&
+			(!(op == 141)) &&
+			(!((op == 31) && alEqual(xavI2(ins), 7)))) {
 			return xavEqiSimLoop(imap, lo, alWrap((idx + 1)), limit, vids, nid, nil, slots2)
 		} else {
 			wm := xavGprWriteSuperset(ins)
@@ -3050,7 +3113,15 @@ func xavEqiSimLoop(imap XaiInstVec, lo int64, idx int64, limit int64, vids XaiIn
 			} else {
 				v2, nid2 := func() any { if (alLen(vids) == 0) { return alValues(vids, nid) }; return xavVidKillMask(vids, wm, 0, nid) }()
 				k := func() any { if (impl == nil) { return impl }; return xavImplKill(impl, wm, nil) }()
-				w := func() any { if ((op == 141) && numberp(xavI1(ins))) { return xavImplIdiomW(imap, lo, idx, xavI1(ins)) }; return -1 }()
+				w := func() any {
+					if ((op == 141) && numberp(xavI1(ins))) {
+						return xavImplIdiomW(imap, lo, idx, xavI1(ins))
+					} else if ((op == 31) && alEqual(xavI2(ins), 7) && numberp(xavI1(ins))) {
+						return xavImplTag7W(imap, lo, idx, xavI1(ins))
+					} else {
+						return -1
+					}
+				}()
 				return xavEqiSimLoop(
 					imap,
 					lo,
@@ -3109,9 +3180,8 @@ func xavEqiTransfer(imap XaiInstVec, s int64, e int64, st []any) []any {
 	}
 }
 
-// Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` is nonzero ("e": the fall-through, "ne": a
-// local target), as `(values blk mask)` with the bit of the witness that the implications reaching the test prove a
-// fixnum there; `(values -1 0)` when the block has no such test or no implication covers `f`.
+// Edge on which the flag tested by a block-ending `(28 f f) (5|6 cc tgt)` proves a witness register a fixnum according
+// to `impl0` (nonzero polarity `enc < 16` or zero polarity `enc >= 16`); returns `(values blk mask)` or `(values -1 0)`.
 func xavImplGuardEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fallBlk int64, impl0 any) (any, any) {
 	i0 := alWrap((e - 1))
 	if ((!pairp(impl0)) || (alWrap((i0 - 1)) < s)) {
@@ -3125,36 +3195,37 @@ func xavImplGuardEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fallB
 			alEqual(nth(1, ins1), nth(2, ins1)))) {
 			return -1, 0
 		} else {
-			f := nth(1, ins1)
 			cc := nth(1, ins0)
-			tgt := nth(2, ins0)
-			tk := xavLblKey(tgt)
-			blk := func() any {
-				if alEqual(cc, "e") {
-					if (alTruthy(xavTrapLabelP(tgt)) || (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk)))) {
-						return fallBlk
-					} else {
-						return -1
-					}
-				} else if alEqual(cc, "ne") {
-					if (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk))) {
-						return alGet(l2b, tk)
-					} else {
-						return -1
-					}
-				} else {
-					return -1
-				}
-			}()
-			if (blk < 0) {
+			if (!(alEqual(cc, "e") || alEqual(cc, "ne"))) {
 				return -1, 0
 			} else {
 				_, impl, _ := xavEqiSimLoop(imap, s, s, alWrap((i0 - 1)), map[any]any{}, 16, impl0, map[any]any{})
-				w := xavImplGet(impl, f)
+				w := xavImplGet(impl, nth(1, ins1))
 				if (w < 0) {
 					return -1, 0
 				} else {
-					return blk, xavBit(w)
+					tgt := nth(2, ins0)
+					tk := xavLblKey(tgt)
+					zpol := (w >= 16)
+					onTgt := func() any { if alTruthy(zpol) { return alEqual(cc, "e") }; return alEqual(cc, "ne") }()
+					blk := func() any {
+						if alTruthy(onTgt) {
+							if (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk))) {
+								return alGet(l2b, tk)
+							} else {
+								return -1
+							}
+						} else if (alTruthy(xavTrapLabelP(tgt)) || (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk)))) {
+							return fallBlk
+						} else {
+							return -1
+						}
+					}()
+					if (blk < 0) {
+						return -1, 0
+					} else {
+						return blk, xavBit((w & 15))
+					}
 				}
 			}
 		}
@@ -3561,7 +3632,6 @@ func xavCcNeg(cc string) string {
 }
 
 // Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
-// local
 func xavZeroGuardSkipXmm(imap XaiInstVec, s int64, k int64) int64 {
 	if (k < s) {
 		return k

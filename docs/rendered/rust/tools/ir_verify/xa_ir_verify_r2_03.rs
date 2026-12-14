@@ -748,6 +748,22 @@ fn xav_amir_adr_cd_step(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, cd: i64, rw
             };
             ((if ((cd & clr) == 0) { cd } else { (cd & (clr ^ -1)) }) | set_a)
         }
+        78 | 139 => {
+            if al_truthy(&(xav_amir_bsx_nz_p(ins, al_at(st, 10)))) {
+                let d = xav_i1(ins);
+                let s = xav_i2(ins);
+                let db = xav_bitm(d);
+                let clr = (al_wrap((db << 21)) | al_wrap((db << 37)));
+                let set_a = if al_truthy(&(xav_amir_adr_reg_p(s, al_at(st, 3), al_at(st, 8), al_at(st, 10), cd))) {
+                    al_wrap((db << 21))
+                } else {
+                    0
+                };
+                ((if ((cd & clr) == 0) { cd } else { (cd & (clr ^ -1)) }) | set_a)
+            } else {
+                xav_amir_adr_cd_alu(ins, prev_ins, op, st, cd, rw)
+            }
+        }
         76 => {
             let d = xav_i2(ins);
             let s = xav_i3(ins);

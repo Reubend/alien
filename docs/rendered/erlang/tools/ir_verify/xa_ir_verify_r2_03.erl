@@ -741,67 +741,83 @@ end bor SetA_3);
     true -> Cd;
     false -> (Cd band (Clr_5 bxor -1))
 end bor SetA_4);
-        76 -> D_5 = xav_i2(Ins),
-        S_2 = xav_i3(Ins),
-        Db_5 = xav_bitm(D_5),
-        Sb_1 = xav_bitm(S_2),
+        AlCase_7 when AlCase_7 =:= 78; AlCase_7 =:= 139 -> case al_truthy(xav_amir_bsx_nz_p(Ins, al_at(St, 10))) of
+            true ->
+                D_5 = xav_i1(Ins),
+                S_2 = xav_i2(Ins),
+                Db_5 = xav_bitm(D_5),
+                Clr_6 = (al_wrap((Db_5 bsl 21)) bor al_wrap((Db_5 bsl 37))),
+                SetA_5 = case al_truthy(xav_amir_adr_reg_p(S_2, al_at(St, 3), al_at(St, 8), al_at(St, 10), Cd)) of
+                    true -> al_wrap((Db_5 bsl 21));
+                    false -> 0
+                end,
+                (case ((Cd band Clr_6) =:= 0) of
+    true -> Cd;
+    false -> (Cd band (Clr_6 bxor -1))
+end bor SetA_5);
+            false -> xav_amir_adr_cd_alu(Ins, PrevIns, Op, St, Cd, Rw)
+        end;
+        76 -> D_6 = xav_i2(Ins),
+        S_3 = xav_i3(Ins),
+        Db_6 = xav_bitm(D_6),
+        Sb_1 = xav_bitm(S_3),
         BsxP = xav_amir_bsx_cmove_p(Ins, PrevIns),
         A0 = case al_truthy(BsxP) of
             true -> xav_i2(PrevIns);
-            false -> D_5
+            false -> D_6
         end,
         A0b = xav_bitm(A0),
         Amask_1 = al_at(St, 3),
         Aux_1 = al_at(St, 8),
         Fpm_2 = al_at(St, 10),
-        Clr_6 = (al_wrap((Db_5 bsl 21)) bor al_wrap((Db_5 bsl 37))),
-        SetA_5 = case (al_truthy(xav_amir_adr_reg_p(A0, Amask_1, Aux_1, Fpm_2, Cd)) orelse
-            al_truthy(xav_amir_adr_reg_p(S_2, Amask_1, Aux_1, Fpm_2, Cd))) of
-            true -> al_wrap((Db_5 bsl 21));
+        Clr_7 = (al_wrap((Db_6 bsl 21)) bor al_wrap((Db_6 bsl 37))),
+        SetA_6 = case (al_truthy(xav_amir_adr_reg_p(A0, Amask_1, Aux_1, Fpm_2, Cd)) orelse
+            al_truthy(xav_amir_adr_reg_p(S_3, Amask_1, Aux_1, Fpm_2, Cd))) of
+            true -> al_wrap((Db_6 bsl 21));
             false -> 0
         end,
         SetP_2 = case ((xav_cd_ptr60(Cd) band (A0b bor Sb_1)) =:= 0) of
             true -> 0;
-            false -> al_wrap((Db_5 bsl 37))
-        end,
-        (case ((Cd band Clr_6) =:= 0) of
-    true -> Cd;
-    false -> (Cd band (Clr_6 bxor -1))
-end bor (SetA_5 bor SetP_2));
-        AlCase_7 when AlCase_7 =:= 40; AlCase_7 =:= 42; AlCase_7 =:= 44; AlCase_7 =:= 120; AlCase_7 =:= 187; AlCase_7 =:= 246; AlCase_7 =:= 247 -> Rsp = al_at(St, 0),
-        Framed = xav_flag_pm(al_at(St, 2), 1),
-        Fpm_3 = al_at(St, 10),
-        Db_6 = (xav_bitm(xav_i1(Ins)) band 65487),
-        Clr_7 = (al_wrap((Db_6 bsl 21)) bor al_wrap((Db_6 bsl 37))),
-        SetA_6 = case ((not al_null(xav_fp_base_ea(xav_i2(Ins), Rsp, Framed, Fpm_3))) orelse
-            (not al_null(xav_fp_base_ea(xav_i3(Ins), Rsp, Framed, Fpm_3)))) of
-            true -> al_wrap((Db_6 bsl 21));
-            false -> 0
+            false -> al_wrap((Db_6 bsl 37))
         end,
         (case ((Cd band Clr_7) =:= 0) of
     true -> Cd;
     false -> (Cd band (Clr_7 bxor -1))
-end bor SetA_6);
-        AlCase_8 when AlCase_8 =:= 80; AlCase_8 =:= 84; AlCase_8 =:= 93; AlCase_8 =:= 132; AlCase_8 =:= 260 -> Db_7 = (xav_bitm(xav_i1(Ins)) band 65487),
+end bor (SetA_6 bor SetP_2));
+        AlCase_8 when AlCase_8 =:= 40; AlCase_8 =:= 42; AlCase_8 =:= 44; AlCase_8 =:= 120; AlCase_8 =:= 187; AlCase_8 =:= 246; AlCase_8 =:= 247 -> Rsp = al_at(St, 0),
+        Framed = xav_flag_pm(al_at(St, 2), 1),
+        Fpm_3 = al_at(St, 10),
+        Db_7 = (xav_bitm(xav_i1(Ins)) band 65487),
         Clr_8 = (al_wrap((Db_7 bsl 21)) bor al_wrap((Db_7 bsl 37))),
+        SetA_7 = case ((not al_null(xav_fp_base_ea(xav_i2(Ins), Rsp, Framed, Fpm_3))) orelse
+            (not al_null(xav_fp_base_ea(xav_i3(Ins), Rsp, Framed, Fpm_3)))) of
+            true -> al_wrap((Db_7 bsl 21));
+            false -> 0
+        end,
         (case ((Cd band Clr_8) =:= 0) of
     true -> Cd;
     false -> (Cd band (Clr_8 bxor -1))
+end bor SetA_7);
+        AlCase_9 when AlCase_9 =:= 80; AlCase_9 =:= 84; AlCase_9 =:= 93; AlCase_9 =:= 132; AlCase_9 =:= 260 -> Db_8 = (xav_bitm(xav_i1(Ins)) band 65487),
+        Clr_9 = (al_wrap((Db_8 bsl 21)) bor al_wrap((Db_8 bsl 37))),
+        (case ((Cd band Clr_9) =:= 0) of
+    true -> Cd;
+    false -> (Cd band (Clr_9 bxor -1))
 end bor case al_truthy(xav_cd_k57_p(Cd)) of
-    true -> al_wrap((Db_7 bsl 21));
+    true -> al_wrap((Db_8 bsl 21));
     false -> 0
 end);
-        AlCase_9 when AlCase_9 =:= 79; AlCase_9 =:= 92; AlCase_9 =:= 259 -> case ((not al_truthy(xav_cd_k57_p(Cd))) andalso
+        AlCase_10 when AlCase_10 =:= 79; AlCase_10 =:= 92; AlCase_10 =:= 259 -> case ((not al_truthy(xav_cd_k57_p(Cd))) andalso
             (al_truthy(xav_amir_adr_reg_p(xav_i2(Ins), al_at(St, 3), al_at(St, 8), al_at(St, 10), Cd)) orelse
                 al_truthy(xav_amir_nfx_ptr_p(al_at(St, 9), Cd, xav_i2(Ins))))) of
             true -> (Cd bor 9007199254740992);
             false -> Cd
         end;
-        AlCase_10 when AlCase_10 =:= 81; AlCase_10 =:= 95; AlCase_10 =:= 97; AlCase_10 =:= 106; AlCase_10 =:= 111; AlCase_10 =:= 114; AlCase_10 =:= 121; AlCase_10 =:= 126; AlCase_10 =:= 127; AlCase_10 =:= 134; AlCase_10 =:= 171 -> case al_truthy(xav_cd_k57_p(Cd)) of
+        AlCase_11 when AlCase_11 =:= 81; AlCase_11 =:= 95; AlCase_11 =:= 97; AlCase_11 =:= 106; AlCase_11 =:= 111; AlCase_11 =:= 114; AlCase_11 =:= 121; AlCase_11 =:= 126; AlCase_11 =:= 127; AlCase_11 =:= 134; AlCase_11 =:= 171 -> case al_truthy(xav_cd_k57_p(Cd)) of
             true -> Cd;
             false -> xav_amir_adr_cd_xmm_ld(Ins, Op, St, Cd)
         end;
-        AlCase_11 when AlCase_11 =:= 96; AlCase_11 =:= 98; AlCase_11 =:= 107; AlCase_11 =:= 115; AlCase_11 =:= 122; AlCase_11 =:= 128; AlCase_11 =:= 151 -> Fpm_4 = al_at(St, 10),
+        AlCase_12 when AlCase_12 =:= 96; AlCase_12 =:= 98; AlCase_12 =:= 107; AlCase_12 =:= 115; AlCase_12 =:= 122; AlCase_12 =:= 128; AlCase_12 =:= 151 -> Fpm_4 = al_at(St, 10),
         case (al_truthy(xav_cd_k57_p(Cd)) andalso
             (not al_truthy(xav_cd_k59_p(Cd))) andalso
             (not al_truthy(xav_fpm_bare_p(Fpm_4))) andalso

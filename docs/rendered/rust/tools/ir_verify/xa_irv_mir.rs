@@ -4816,7 +4816,17 @@ pub fn xav_amir_tcb_mv_write_p(fpm: XaiFpMap, base: i64, disp: Val, w: i64) -> b
 /// only where the old value can survive; any other instruction is stepped in `fpm` itself.
 pub fn xav_amir_pair_fpm(ins: Vec<Val>, prev_ins: Val, fpm: XaiFpMap) -> XaiFpMap {
     let op = head(ins);
-    if (!pairp(prev_ins)) {
+    if al_truthy(&(xav_amir_bsx_nz_p(ins, fpm))) {
+        let d = nth(1, ins);
+        let s = nth(2, ins);
+        let f0 = xav_fpm_del_mask(fpm, xav_bit(d));
+        let f1 = (if ((xav_fp_mask(fpm) & xav_bit(s)) == 0) { f0 } else { map_put(f0, d, sym("raw")) });
+        if fpm.contains_key(al_wrap((s + 16))) {
+            map_put(f1, al_wrap((d + 16)), sym("raw"))
+        } else {
+            f1
+        }
+    } else if (!pairp(prev_ins)) {
         fpm
     } else if ((op == 141) && al_eq(head(prev_ins), 140) && (nth(2, prev_ins) == nth(1, ins))) {
         xav_fpm_del_mask(fpm, xav_bit(nth(1, ins)))
@@ -5132,6 +5142,14 @@ fn xav_amir_llbl_step(ins: Vec<Val>, prev_ins: Val, fpm: XaiFpMap, fpm1: XaiFpMa
         } else {
             (m0 | b)
         }
+    } } else { (if al_truthy(&(xav_amir_bsx_nz_p(ins, fpm))) { {
+        let b = xav_bit(nth(1, ins));
+        let s = nth(2, ins);
+        if ((m0 & xav_bit(s)) == 0) {
+            (m0 & ((b ^ 65535) & 65535))
+        } else {
+            (m0 | b)
+        }
     } } else { (if al_truthy(&(xav_amir_bsx_cmove_p(ins, prev_ins))) { {
         let b = xav_bit(nth(2, ins));
         let s = nth(2, prev_ins);
@@ -5149,9 +5167,9 @@ fn xav_amir_llbl_step(ins: Vec<Val>, prev_ins: Val, fpm: XaiFpMap, fpm1: XaiFpMa
         } else {
             m0
         }
-    } } else { (if (!((rmask & m0) == 0)) { (m0 | wmask) } else { (m0 & ((wmask ^ 65535) & 65535)) }) }) }) }) }) }) }) }) }) }) }) }) }) });
+    } } else { (if (!((rmask & m0) == 0)) { (m0 | wmask) } else { (m0 & ((wmask ^ 65535) & 65535)) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
     let e0 = al_map_get_or(fpm, 37, 0);
-    let (e1, pm) = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls);
+    let (e1, pm) = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls, xav_amir_bsx_nz_p(ins, fpm));
     let m2 = (m1 | pm);
     let e2 = (e1 & ((m2 ^ 65535) & 65535));
     let f1 = if (m2 == 0) {
@@ -5290,7 +5308,7 @@ fn xav_amir_static_tag_p(prev_ins: Val, r: i64, tag: Val, code_lbls: XaiStrSet) 
 /// register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 /// `rep movs`, ...) promotes its written GPRs to key 36.
 // local
-fn xav_amir_elbl_step(ins: Vec<Val>, prev_ins: Val, e0: i64, rmask: i64, wmask: i64, l2b: XaiStrIntMap, code_lbls: XaiStrSet) -> Val {
+fn xav_amir_elbl_step(ins: Vec<Val>, prev_ins: Val, e0: i64, rmask: i64, wmask: i64, l2b: XaiStrIntMap, code_lbls: XaiStrSet, nz_bsx_p: bool) -> Val {
     let op = head(ins);
     let notw = ((wmask ^ 65535) & 65535);
     if (op == 15) {
@@ -5311,6 +5329,11 @@ fn xav_amir_elbl_step(ins: Vec<Val>, prev_ins: Val, e0: i64, rmask: i64, wmask: 
         let b = xav_bit(nth(1, ins));
         let e1 = (e0 & notw);
         ((if ((e0 & xav_bit(nth(2, ins))) == 0) { e1 } else { (e1 | b) }), 0)
+    } else if al_truthy(&(nz_bsx_p)) {
+        let b = xav_bit(nth(1, ins));
+        let s = nth(2, ins);
+        let e1 = (e0 & notw);
+        (e1, (if ((e0 & xav_bit(s)) == 0) { 0 } else { b }))
     } else if al_truthy(&(xav_amir_bsx_cmove_p(ins, prev_ins))) {
         let b = xav_bit(nth(2, ins));
         let s = nth(2, prev_ins);

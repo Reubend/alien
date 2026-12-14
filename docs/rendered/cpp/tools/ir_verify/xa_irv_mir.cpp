@@ -538,7 +538,7 @@ template <typename V = AlVal>
 [[nodiscard]] bool xav_amir_setcc_zext_p(std::vector<AlVal> ins, auto prev_ins);
 [[nodiscard]] bool xav_amir_bsx_cmove_p(std::vector<AlVal> ins, auto prev_ins);
 [[nodiscard]] bool xav_amir_static_tag_p(auto prev_ins, int64_t r, auto tag, XaiStrSet code_lbls);
-[[nodiscard]] std::tuple<AlVal, AlVal> xav_amir_elbl_step(std::vector<AlVal> ins, auto prev_ins, int64_t e0, int64_t rmask, int64_t wmask, XaiStrIntMap l2b, XaiStrSet code_lbls);
+[[nodiscard]] std::tuple<AlVal, AlVal> xav_amir_elbl_step(std::vector<AlVal> ins, auto prev_ins, int64_t e0, int64_t rmask, int64_t wmask, XaiStrIntMap l2b, XaiStrSet code_lbls, bool nz_bsx_p);
 [[nodiscard]] XaiAmirSt xav_amir_handler_dlv_cfi(XaiAmirSt hst, XaiAmirSt s, bool tail_p, bool uw_p);
 
 /// `(arch version)` of a MIR dump root: the `-v1` roots `xa-air-mir-dump` / `xa-air-a64-mir-dump` and their versioned
@@ -5843,7 +5843,17 @@ template <typename V = AlVal>
 /// only where the old value can survive; any other instruction is stepped in `fpm` itself.
 [[nodiscard]] XaiFpMap xav_amir_pair_fpm(std::vector<AlVal> ins, auto prev_ins, XaiFpMap fpm) {
   const auto op = al_head(ins);
-  if (!al_is_pair(prev_ins)) {
+  if (al_truthy(xav_amir_bsx_nz_p(ins, fpm))) {
+    const auto d = al_nth(int64_t{1}, ins);
+    const auto s = al_nth(int64_t{2}, ins);
+    const auto f0 = xav_fpm_del_mask(fpm, xav_bit(d));
+    const auto f1 = al_if(((xav_fp_mask(fpm) & xav_bit(s)) == int64_t{0}), [&]() { return f0; }, [&]() { return al_put(f0, d, al_sym("raw")); });
+    if (al_has(fpm, al_fx_add(s, int64_t{16}))) {
+      return al_put(f1, al_fx_add(d, int64_t{16}), al_sym("raw"));
+    } else {
+      return f1;
+    }
+  } else if (!al_is_pair(prev_ins)) {
     return fpm;
   } else if ((op == int64_t{141}) &&
     al_eq(al_head(prev_ins), int64_t{140}) &&
@@ -6202,6 +6212,14 @@ template <typename V = AlVal>
       } else {
         return (m0 | b);
       }
+    } else if (al_truthy(xav_amir_bsx_nz_p(ins, fpm))) {
+      const auto b = xav_bit(al_nth(int64_t{1}, ins));
+      const auto s = al_nth(int64_t{2}, ins);
+      if ((m0 & xav_bit(s)) == int64_t{0}) {
+        return (m0 & ((b ^ int64_t{65535}) & int64_t{65535}));
+      } else {
+        return (m0 | b);
+      }
     } else if (xav_amir_bsx_cmove_p(ins, prev_ins)) {
       const auto b = xav_bit(al_nth(int64_t{2}, ins));
       const auto s = al_nth(int64_t{2}, prev_ins);
@@ -6226,7 +6244,16 @@ template <typename V = AlVal>
     }
   }();
   const auto e0 = al_map_get_or(fpm, int64_t{37}, int64_t{0});
-  const auto [e1, pm] = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls);
+  const auto [e1, pm] = xav_amir_elbl_step(
+    ins,
+    prev_ins,
+    e0,
+    rmask,
+    wmask,
+    l2b,
+    code_lbls,
+    al_truthy(xav_amir_bsx_nz_p(ins, fpm))
+  );
   const auto m2 = (m1 | pm);
   const auto e2 = (e1 & ((m2 ^ int64_t{65535}) & int64_t{65535}));
   const auto f1 = [&]() -> AlVal {
@@ -6327,7 +6354,7 @@ template <typename V = AlVal>
 /// register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 /// `rep movs`, ...) promotes its written GPRs to key 36.
 // local
-[[nodiscard]] std::tuple<AlVal, AlVal> xav_amir_elbl_step(std::vector<AlVal> ins, auto prev_ins, int64_t e0, int64_t rmask, int64_t wmask, XaiStrIntMap l2b, XaiStrSet code_lbls) {
+[[nodiscard]] std::tuple<AlVal, AlVal> xav_amir_elbl_step(std::vector<AlVal> ins, auto prev_ins, int64_t e0, int64_t rmask, int64_t wmask, XaiStrIntMap l2b, XaiStrSet code_lbls, bool nz_bsx_p) {
   const auto op = al_head(ins);
   const auto notw = ((wmask ^ int64_t{65535}) & int64_t{65535});
   if (op == int64_t{15}) {
@@ -6348,6 +6375,11 @@ template <typename V = AlVal>
     const auto b = xav_bit(al_nth(int64_t{1}, ins));
     const auto e1 = (e0 & notw);
     return std::make_tuple(al_if(((e0 & xav_bit(al_nth(int64_t{2}, ins))) == int64_t{0}), [&]() { return e1; }, [&]() { return (e1 | b); }), int64_t{0});
+  } else if (nz_bsx_p) {
+    const auto b = xav_bit(al_nth(int64_t{1}, ins));
+    const auto s = al_nth(int64_t{2}, ins);
+    const auto e1 = (e0 & notw);
+    return std::make_tuple(e1, al_if(((e0 & xav_bit(s)) == int64_t{0}), [&]() { return int64_t{0}; }, [&]() { return b; }));
   } else if (xav_amir_bsx_cmove_p(ins, prev_ins)) {
     const auto b = xav_bit(al_nth(int64_t{2}, ins));
     const auto s = al_nth(int64_t{2}, prev_ins);

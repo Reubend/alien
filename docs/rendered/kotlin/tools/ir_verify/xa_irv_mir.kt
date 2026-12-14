@@ -4562,6 +4562,17 @@ fun xavAmirTcbMvWriteP(fpm: XaiFpMap, base: Long, disp: Any?, w: Long): Boolean 
 fun xavAmirPairFpm(ins: List<Any?>, prevIns: Any?, fpm: XaiFpMap): XaiFpMap {
     val op = ins.first
     when {
+        (xavAmirBsxNzP(ins, fpm)) != null -> {
+            val d = nth(1L, ins)
+            val s = nth(2L, ins)
+            val f0 = xavFpmDelMask(fpm, xavBit(d))
+            val f1 = if ((xavFpMask(fpm) and xavBit(s)) == 0L) f0 else (f0 + (d to "raw"))
+            if (fpm.containsKey(s + 16L)) {
+                return (f1 + (d + 16L to "raw"))
+            } else {
+                return f1
+            }
+        }
         !pairp(prevIns) -> {
             return fpm
         }
@@ -4923,6 +4934,15 @@ private fun xavAmirLlblStep(ins: List<Any?>, prevIns: Any?, fpm: XaiFpMap, fpm1:
                     m0 or b
                 }
             }
+            (xavAmirBsxNzP(ins, fpm)) != null -> {
+                val b = xavBit(nth(1L, ins))
+                val s = nth(2L, ins)
+                if ((m0 and xavBit(s)) == 0L) {
+                    m0 and ((b xor 65535L) and 65535L)
+                } else {
+                    m0 or b
+                }
+            }
             xavAmirBsxCmoveP(ins, prevIns) -> {
                 val b = xavBit(nth(2L, ins))
                 val s = nth(2L, prevIns)
@@ -4951,7 +4971,7 @@ private fun xavAmirLlblStep(ins: List<Any?>, prevIns: Any?, fpm: XaiFpMap, fpm1:
         }
     }
     val e0 = fpm.getOrDefault(37L, 0L)
-    val (e1, pm) = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls)
+    val (e1, pm) = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls, xavAmirBsxNzP(ins, fpm))
     val m2 = m1 or pm
     val e2 = e1 and ((m2 xor 65535L) and 65535L)
     val f1 = if (m2 == 0L) if (fpm1.containsKey(36L)) (fpm1 - 36L) else fpm1 else (fpm1 + (36L to m2))
@@ -5039,7 +5059,7 @@ private fun xavAmirStaticTagP(prevIns: Any?, r: Long, tag: Any?, codeLbls: XaiSt
 // word), every write that does not compute from a marked register clears it, and every other computation from a marked
 // register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 // `rep movs`, ...) promotes its written GPRs to key 36.
-private fun xavAmirElblStep(ins: List<Any?>, prevIns: Any?, e0: Long, rmask: Long, wmask: Long, l2b: XaiStrIntMap, codeLbls: XaiStrSet): Any? {
+private fun xavAmirElblStep(ins: List<Any?>, prevIns: Any?, e0: Long, rmask: Long, wmask: Long, l2b: XaiStrIntMap, codeLbls: XaiStrSet, nzBsxP: Boolean): Any? {
     val op = ins.first
     val notw = (wmask xor 65535L) and 65535L
     when {
@@ -5064,6 +5084,12 @@ private fun xavAmirElblStep(ins: List<Any?>, prevIns: Any?, e0: Long, rmask: Lon
             val b = xavBit(nth(1L, ins))
             val e1 = e0 and notw
             return Pair(if ((e0 and xavBit(nth(2L, ins))) == 0L) e1 else e1 or b, 0L)
+        }
+        nzBsxP -> {
+            val b = xavBit(nth(1L, ins))
+            val s = nth(2L, ins)
+            val e1 = e0 and notw
+            return Pair(e1, if ((e0 and xavBit(s)) == 0L) 0L else b)
         }
         xavAmirBsxCmoveP(ins, prevIns) -> {
             val b = xavBit(nth(2L, ins))

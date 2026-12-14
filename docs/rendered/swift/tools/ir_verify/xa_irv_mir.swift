@@ -4029,7 +4029,17 @@ func xavAmirTcbMvWriteP(_ fpm: XaiFpMap, _ base: Int64, _ disp: Any?, _ w: Int64
 /// only where the old value can survive; any other instruction is stepped in `fpm` itself.
 func xavAmirPairFpm(_ ins: [Any], _ prevIns: Any?, _ fpm: XaiFpMap) -> XaiFpMap {
     let op = ins.0
-    if !pairp(prevIns) {
+    if (xavAmirBsxNzP(ins, fpm)) != nil {
+        let d = nth(1, ins)
+        let s = nth(2, ins)
+        let f0 = xavFpmDelMask(fpm, xavBit(d))
+        let f1 = ((xavFpMask(fpm) & xavBit(s)) == 0 ? f0 : f0.merging([d: "raw"]) { _, new in new })
+        if (fpm.index(forKey: s + 16) != nil) {
+            return f1.merging([d + 16: "raw"]) { _, new in new }
+        } else {
+            return f1
+        }
+    } else if !pairp(prevIns) {
         return fpm
     } else if (op == 141 && prevIns.0 == 140 && nth(2, prevIns) == nth(1, ins)) {
         return xavFpmDelMask(fpm, xavBit(nth(1, ins)))
@@ -4331,6 +4341,14 @@ private func xavAmirLlblStep(_ ins: [Any], _ prevIns: Any?, _ fpm: XaiFpMap, _ f
             } else {
                 return m0 | b
             }
+        } else if (xavAmirBsxNzP(ins, fpm)) != nil {
+            let b = xavBit(nth(1, ins))
+            let s = nth(2, ins)
+            if (m0 & xavBit(s)) == 0 {
+                return m0 & ((b ^ 65535) & 65535)
+            } else {
+                return m0 | b
+            }
         } else if xavAmirBsxCmoveP(ins, prevIns) {
             let b = xavBit(nth(2, ins))
             let s = nth(2, prevIns)
@@ -4355,7 +4373,7 @@ private func xavAmirLlblStep(_ ins: [Any], _ prevIns: Any?, _ fpm: XaiFpMap, _ f
         }
     }())
     let e0 = fpm[37, default: 0]
-    let (e1, pm) = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls)
+    let (e1, pm) = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls, xavAmirBsxNzP(ins, fpm))
     let m2 = m1 | pm
     let e2 = e1 & ((m2 ^ 65535) & 65535)
     let f1 = (m2 == 0 ? ((fpm1.index(forKey: 36) != nil) ? fpm1.filter { $0.key != 36 } : fpm1) : fpm1.merging([36: m2]) { _, new in new })
@@ -4440,7 +4458,7 @@ private func xavAmirStaticTagP(_ prevIns: Any?, _ r: Int64, _ tag: Any?, _ codeL
 /// word), every write that does not compute from a marked register clears it, and every other computation from a marked
 /// register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 /// `rep movs`, ...) promotes its written GPRs to key 36.
-private func xavAmirElblStep(_ ins: [Any], _ prevIns: Any?, _ e0: Int64, _ rmask: Int64, _ wmask: Int64, _ l2b: XaiStrIntMap, _ codeLbls: XaiStrSet) -> Any? {
+private func xavAmirElblStep(_ ins: [Any], _ prevIns: Any?, _ e0: Int64, _ rmask: Int64, _ wmask: Int64, _ l2b: XaiStrIntMap, _ codeLbls: XaiStrSet, _ nzBsxP: Bool) -> Any? {
     let op = ins.0
     let notw = (wmask ^ 65535) & 65535
     if op == 15 {
@@ -4460,6 +4478,11 @@ private func xavAmirElblStep(_ ins: [Any], _ prevIns: Any?, _ e0: Int64, _ rmask
         let b = xavBit(nth(1, ins))
         let e1 = e0 & notw
         return (((e0 & xavBit(nth(2, ins))) == 0 ? e1 : e1 | b), 0)
+    } else if nzBsxP {
+        let b = xavBit(nth(1, ins))
+        let s = nth(2, ins)
+        let e1 = e0 & notw
+        return (e1, ((e0 & xavBit(s)) == 0 ? 0 : b))
     } else if xavAmirBsxCmoveP(ins, prevIns) {
         let b = xavBit(nth(2, ins))
         let s = nth(2, prevIns)

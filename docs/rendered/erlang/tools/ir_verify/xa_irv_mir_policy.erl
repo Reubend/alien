@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 130 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 136 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_rt_strict_unpriv_p/1, xav_make_rt_tables_opts/1, xav_make_rt_tables_image/0, xav_rt_image_fpx_p/1, xav_rt_allow_priv_isa_p/1, xav_rt_with_allow_priv_isa/1, xav_amir_build_jspan_map/2, xav_ubnd_del_reg/3, xav_ubnd_del_mask/3, xav_ubnd_tighten/4, xav_ubnd_eq_p/4, xav_ubnd_merge/4, xav_ubnd_step_inst/3, xav_ubnd_branch_edge/5, xav_ubnd_mark_edges/5, xav_amir_jtbl_load_site/5, xav_amir_jtbl_bounds_err/6, xav_amir_rt_callable_p/1, xav_amir_rt_strict_unpriv_p/1, xav_amir_clo_strict_unpriv_p/1, xav_amir_strict_cross_unit_lbl_p/2, xav_amir_rt_variadic_p/1, xav_amir_check_mask_regs/10, xav_amir_vec_scratch_size/1, xav_amir_vec_scratch_err/5, xav_amir_call_prov_err/6, xav_amir_ret_prov_err/3, xav_amir_mv_need_mask/1, xav_amir_clob_spill_p/5, xav_amir_clob_dead_step/11, xav_amir_clob_slot_err/9, xav_amir_clob_dead_err/7, xav_amir_tg_clob_err/5, xav_cfi_has_p/3, xav_cfa_put/5, xav_cfb_put/6, xav_cfm_get/2, xav_cfm_put/3, xav_cfm_merge/2, xav_cfm_eq_p/2, xav_amir_st_cfie/5, xav_amir_st_cfi/4, xav_cfe_en_p/1, xav_amir_st_cfi_of/2, xav_amir_cfi_join/2, xav_amir_cfi_elig_p/2, xav_amir_cfi_mem_key/3, xav_amir_cfi_load_bits/3, xav_amir_cfi_store_map/3, xav_amir_cfi_regs/9, xav_amir_cfi_call/2, xav_amir_cfi_words/8, xav_amir_cfi_env_step/4, xav_amir_cfi_rt_kind/1, xav_amir_cfi_sink_err/3, xav_amir_clo_guard_info/7, xav_amir_mark_clo_edges/3, xav_amir_cfi_env_err/6, xav_amir_arity_need/1, xav_amir_fuel_tick_err/3, xav_amir_entry_edges_err/1]).
+-export([xav_rt_strict_unpriv_p/1, xav_make_rt_tables_opts/1, xav_make_rt_tables_image/0, xav_rt_image_fpx_p/1, xav_rt_allow_priv_isa_p/1, xav_rt_with_allow_priv_isa/1, xav_amir_build_jspan_map/2, xav_ubnd_del_reg/3, xav_ubnd_del_mask/3, xav_ubnd_tighten/4, xav_ubnd_eq_p/4, xav_ubnd_merge/4, xav_ubnd_step_inst/3, xav_ubnd_branch_edge/5, xav_ubnd_mark_edges/5, xav_amir_jtbl_load_site/5, xav_amir_jtbl_bounds_err/6, xav_amir_rt_callable_p/1, xav_amir_rt_strict_unpriv_p/1, xav_amir_clo_strict_unpriv_p/1, xav_amir_strict_cross_unit_lbl_p/2, xav_amir_rt_variadic_p/1, xav_amir_check_mask_regs/10, xav_amir_vec_scratch_size/1, xav_amir_vec_scratch_err/5, xav_amir_call_prov_err/6, xav_amir_ret_prov_err/3, xav_amir_mv_need_mask/1, xav_amir_bsx_nz_p/2, xav_amir_nz_step/6, xav_amir_nz_step_call/3, xav_nz_guard_edge/6, xav_amir_mark_nz_edges/4, xav_amir_clob_spill_p/5, xav_amir_clob_dead_step/11, xav_amir_clob_slot_err/9, xav_amir_clob_dead_err/7, xav_amir_tg_clob_err/5, xav_cfi_has_p/3, xav_cfa_put/5, xav_cfb_put/6, xav_cfm_get/2, xav_cfm_put/3, xav_cfm_merge/2, xav_cfm_eq_p/2, xav_amir_st_cfie/5, xav_amir_st_cfi/4, xav_cfe_en_p/1, xav_amir_st_cfi_of/2, xav_amir_cfi_join/2, xav_amir_cfi_elig_p/2, xav_amir_cfi_mem_key/3, xav_amir_cfi_load_bits/3, xav_amir_cfi_store_map/3, xav_amir_cfi_regs/9, xav_amir_cfi_call/2, xav_amir_cfi_words/8, xav_amir_cfi_env_step/4, xav_amir_cfi_rt_kind/1, xav_amir_cfi_sink_err/3, xav_amir_clo_guard_info/7, xav_amir_mark_clo_edges/3, xav_amir_cfi_env_err/6, xav_amir_arity_need/1, xav_amir_fuel_tick_err/3, xav_amir_entry_edges_err/1]).
 
 %% Return true when `rt-tbls` carries the 7th-element `--strict-unpriv` policy flag (slot 5 is Wave-10 `mir-nhr`).
 % -spec xav_rt_strict_unpriv_p(any()) -> boolean().
@@ -2770,6 +2770,204 @@ xav_amir_mv_need_mask(K) ->
         end
     end.
 
+%% True when `ins` is `bsf`/`bsr d, s` (78 / 139) whose source `s` is proven nonzero in `fpm[42]`, so the instruction
+%% unconditionally writes all 64 bits of `d` and never observes the prior value of `d`.
+% -spec xav_amir_bsx_nz_p(list(), xai_fp_map()) -> boolean().
+xav_amir_bsx_nz_p(Ins, Fpm) ->
+    Op = al_car(Ins),
+    (((Op =:= 78) orelse (Op =:= 139)) andalso
+        (not ((xav_fpm_nz(Fpm) band xav_bitm(xav_i2(Ins))) =:= 0))).
+
+%% Advance must-nonzero GPR bitmask `fpm[42]` across one non-call instruction `ins`, reading old mask from `fpm` and
+%% writing onto `fpm-out` with zero map mutations when the mask is absent and unchanged.
+% -spec xav_amir_nz_step(list(), any(), integer(), integer(), xai_fp_map(), xai_fp_map()) -> xai_fp_map().
+xav_amir_nz_step(Ins, PrevIns, Op, Wmask, Fpm, FpmOut) ->
+    Nz0 = xav_fpm_nz(Fpm),
+    case (Nz0 =:= 0) of
+        true -> case (FpmOut =:= Fpm) of
+            true -> FpmOut;
+            false -> xav_fpm_nz_put(FpmOut, 0)
+        end;
+        false -> case (Op =:= 1) of
+            true -> D = xav_i1(Ins),
+            S = xav_i2(Ins),
+            Db = xav_bitm(D),
+            Clr = (Nz0 band ((Db bxor 65535) band 65535)),
+            Nz1 = case ((Nz0 band xav_bitm(S)) =:= 0) of
+                true -> Clr;
+                false -> (Clr bor Db)
+            end,
+            case ((FpmOut =:= Fpm) andalso (Nz1 =:= Nz0)) of
+                true -> FpmOut;
+                false -> xav_fpm_nz_put(FpmOut, Nz1)
+            end;
+            false -> case ((Op =:= 76) andalso (not al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)))) of
+                true -> D_1 = xav_i2(Ins),
+                S_1 = xav_i3(Ins),
+                Db_1 = xav_bitm(D_1),
+                Both = ((not ((Nz0 band Db_1) =:= 0)) andalso (not ((Nz0 band xav_bitm(S_1)) =:= 0))),
+                Nz1_1 = case al_truthy(Both) of
+                    true -> Nz0;
+                    false -> (Nz0 band ((Db_1 bxor 65535) band 65535))
+                end,
+                case ((FpmOut =:= Fpm) andalso (Nz1_1 =:= Nz0)) of
+                    true -> FpmOut;
+                    false -> xav_fpm_nz_put(FpmOut, Nz1_1)
+                end;
+                false -> case (Wmask =:= 0) of
+                    true -> case (FpmOut =:= Fpm) of
+                        true -> FpmOut;
+                        false -> xav_fpm_nz_put(FpmOut, Nz0)
+                    end;
+                    false -> Nz1_2 = (Nz0 band ((Wmask bxor 65535) band 65535)),
+                    case ((FpmOut =:= Fpm) andalso (Nz1_2 =:= Nz0)) of
+                        true -> FpmOut;
+                        false -> xav_fpm_nz_put(FpmOut, Nz1_2)
+                    end
+                end
+            end
+        end
+    end.
+
+%% Preserve only `keep-m` bits of must-nonzero GPR bitmask `fpm[42]` across a call.
+% -spec xav_amir_nz_step_call(integer(), xai_fp_map(), xai_fp_map()) -> xai_fp_map().
+xav_amir_nz_step_call(KeepM, FpmIn, FpmOut) ->
+    Nz1 = (xav_fpm_nz(FpmIn) band KeepM),
+    case ((FpmOut =:= FpmIn) andalso (Nz1 =:= xav_fpm_nz(FpmIn))) of
+        true -> FpmOut;
+        false -> xav_fpm_nz_put(FpmOut, Nz1)
+    end.
+
+%% Identify a ZF-setting instruction before jcc `i0` in `[s, ...)` that proves register `r` nonzero on its `ZF=0` edge;
+%% returns `(values r pol copies-p)` where `pol` is `"e"` or `"ne"` and `copies-p` is true when prior copies share `r != 0`.
+% local
+% -spec xav_nz_guard_shape(xai_inst_vec(), integer(), integer()) -> {integer(), string(), boolean()}.
+xav_nz_guard_shape(Imap, S, I0) ->
+    Cc0 = al_nth(1, al_at(Imap, I0)),
+    case (not ((Cc0 =:= "e") orelse (Cc0 =:= "ne"))) of
+        true -> {values, -1, "", nil};
+        false ->
+            K = xav_zero_guard_skip_xmm(Imap, S, al_wrap((I0 - 1))),
+            case (K < S) of
+                true -> {values, -1, "", nil};
+                false ->
+                    Ins1 = al_at(Imap, K),
+                    Op1 = al_car(Ins1),
+                    case ((Op1 =:= 28) andalso
+                        al_truthy(xav_reg_ok_p(xav_i1(Ins1))) andalso
+                        (xav_i1(Ins1) =:= xav_i2(Ins1))) of
+                        true -> {values, xav_i1(Ins1), Cc0, true};
+                        false -> case ((Op1 =:= 10) andalso al_truthy(xav_reg_ok_p(xav_i1(Ins1))) andalso (xav_i2(Ins1) =:= 0)) of
+                            true -> {values, xav_i1(Ins1), Cc0, true};
+                            false -> case (((Op1 =:= 23) orelse (Op1 =:= 24) orelse (Op1 =:= 25) orelse (Op1 =:= 26) orelse (Op1 =:= 27)) andalso
+                                al_truthy(xav_reg_ok_p(xav_i1(Ins1))) andalso
+                                al_truthy(xav_reg_ok_p(xav_i2(Ins1)))) of
+                                true -> {values, xav_i1(Ins1), Cc0, nil};
+                                false -> case (((Op1 =:= 11) orelse (Op1 =:= 12) orelse (Op1 =:= 31) orelse (Op1 =:= 32) orelse (Op1 =:= 33)) andalso
+                                    al_truthy(xav_reg_ok_p(xav_i1(Ins1))) andalso
+                                    is_number(xav_i2(Ins1)) andalso
+                                    (not is_float(xav_i2(Ins1))) andalso
+                                    al_truthy(xav_i32_ok_p(xav_i2(Ins1)))) of
+                                    true -> {values, xav_i1(Ins1), Cc0, nil};
+                                    false -> case (((Op1 =:= 34) orelse (Op1 =:= 35) orelse (Op1 =:= 36)) andalso
+                                        al_truthy(xav_reg_ok_p(xav_i1(Ins1))) andalso
+                                        al_truthy(fixnump(xav_i2(Ins1))) andalso
+                                        (not ((xav_i2(Ins1) band 63) =:= 0))) of
+                                        true -> {values, xav_i1(Ins1), Cc0, nil};
+                                        false -> {values, -1, "", nil}
+                                    end
+                                end
+                            end
+                        end
+                    end
+            end
+    end.
+
+%% Target block and GPR bitmask `(values blk mask)` proven nonzero on the `ZF=0` edge leaving block `[s, e)`, or
+%% `(values -1 0)` when the block does not end in a recognized nonzero-proving `jcc`.
+% -spec xav_nz_guard_edge(xai_inst_vec(), integer(), integer(), xai_str_int_map(), integer(), any()) -> {integer(), integer()}.
+xav_nz_guard_edge(Imap, S, E, L2b, FallBlk, Eq0) ->
+    I0 = al_wrap((E - 1)),
+    case ((al_wrap((I0 - 1)) < S) orelse
+        al_truthy(begin
+            Op0 = al_car(al_at(Imap, I0)),
+            (not ((Op0 =:= 5) orelse (Op0 =:= 6)))
+        end)) of
+        true -> {values, -1, 0};
+        false ->
+            {values, R, Pol, CopiesP} = xav_nz_guard_shape(Imap, S, I0),
+            case (R < 0) of
+                true -> {values, -1, 0};
+                false ->
+                    Tgt = al_nth(2, al_at(Imap, I0)),
+                    Tk = xav_lbl_key(Tgt),
+                    Blk = case (Pol =:= "e") of
+                        true -> case (al_truthy(xav_trap_label_p(Tgt)) orelse
+                            (maps:is_key(Tk, L2b) andalso (not (maps:get(Tk, L2b, nil) =:= FallBlk)))) of
+                            true -> FallBlk;
+                            false -> -1
+                        end;
+                        false -> case (Pol =:= "ne") of
+                            true -> case (maps:is_key(Tk, L2b) andalso (not (maps:get(Tk, L2b, nil) =:= FallBlk))) of
+                                true -> maps:get(Tk, L2b, nil);
+                                false -> -1
+                            end;
+                            false -> -1
+                        end
+                    end,
+                    case (Blk < 0) of
+                        true -> {values, -1, 0};
+                        false ->
+                            Mask = case al_truthy(CopiesP) of
+                                true ->
+                                    K = xav_zero_guard_skip_xmm(Imap, S, al_wrap((I0 - 1))),
+                                    Vids = xav_vid_sim_loop(Imap, S, K, xav_eq_to_vids(Eq0, 0, #{}), 16),
+                                    Vr = al_map_get_or(Vids, R, R),
+                                    (xav_vid_match_mask_loop(Vids, Vr, Vr, 0, 0) bor xav_bitm(R));
+                                false -> xav_bitm(R)
+                            end,
+                            {values, Blk, Mask}
+                    end
+            end
+    end.
+
+%% Set must-nonzero GPR bits `nz-m` inside `fpm[42]` on every edge entering `nz-blk`.
+% -spec xav_amir_mark_nz_edges(xai_edge_list(), integer(), integer(), xai_edge_list()) -> xai_edge_list().
+xav_amir_mark_nz_edges(Edges, NzBlk, NzM, Acc) ->
+    case (Edges =:= nil orelse Edges =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Ed = al_car(Edges),
+            St = al_cdr(Ed),
+            case (not (al_car(Ed) =:= NzBlk)) of
+                true -> xav_amir_mark_nz_edges(al_cdr(Edges), NzBlk, NzM, al_cons(Ed, Acc));
+                false ->
+                    Fpm = al_at(St, 10),
+                    Nz1 = (xav_fpm_nz(Fpm) bor NzM),
+                    Nfpm = xav_fpm_nz_put(Fpm, Nz1),
+                    Nst = xav_amir_st_cfi_of(
+                        xav_amir_mk_st(
+                            al_at(St, 0),
+                            al_at(St, 1),
+                            al_at(St, 2),
+                            al_at(St, 3),
+                            al_at(St, 4),
+                            al_at(St, 5),
+                            al_at(St, 6),
+                            al_at(St, 7),
+                            al_at(St, 8),
+                            al_at(St, 9),
+                            Nfpm,
+                            al_at(St, 11),
+                            al_at(St, 12),
+                            al_at(St, 13)
+                        ),
+                        St
+                    ),
+                    xav_amir_mark_nz_edges(al_cdr(Edges), NzBlk, NzM, al_cons(al_cons(al_car(Ed), Nst), Acc))
+            end
+    end.
+
 %% Call-clobbered dead-register mask (state slot 13) after one non-call instruction: overwriting a register clears its
 %% bit, a computation from a dead register propagates it, and a reload from a `'clob` frame spill sets it.
 % local
@@ -2812,19 +3010,25 @@ xav_amir_clob_dead_mask(Ins, PrevIns, C0, Spill, Rsp, Framed, Rslots, Fpm, Rmask
                                 true -> (C0 band Notw);
                                 false -> ((C0 band Notw) bor xav_bitm(xav_i1(Ins)))
                             end;
-                            false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
-                                true -> case ((C0 band (xav_bitm(xav_i2(PrevIns)) bor xav_bitm(xav_i3(Ins)))) =:= 0) of
+                            false -> case al_truthy(xav_amir_bsx_nz_p(Ins, Fpm)) of
+                                true -> case ((C0 band xav_bitm(xav_i2(Ins))) =:= 0) of
                                     true -> (C0 band Notw);
-                                    false -> ((C0 band Notw) bor xav_bitm(xav_i2(Ins)))
+                                    false -> ((C0 band Notw) bor xav_bitm(xav_i1(Ins)))
                                 end;
-                                false -> case (Op =:= 76) of
-                                    true -> case ((C0 band (xav_bitm(xav_i2(Ins)) bor xav_bitm(xav_i3(Ins)))) =:= 0) of
-                                        true -> C0;
-                                        false -> (C0 bor xav_bitm(xav_i2(Ins)))
+                                false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
+                                    true -> case ((C0 band (xav_bitm(xav_i2(PrevIns)) bor xav_bitm(xav_i3(Ins)))) =:= 0) of
+                                        true -> (C0 band Notw);
+                                        false -> ((C0 band Notw) bor xav_bitm(xav_i2(Ins)))
                                     end;
-                                    false -> case (not ((Rmask band C0) =:= 0)) of
-                                        true -> ((C0 band Notw) bor Wmask);
-                                        false -> (C0 band Notw)
+                                    false -> case (Op =:= 76) of
+                                        true -> case ((C0 band (xav_bitm(xav_i2(Ins)) bor xav_bitm(xav_i3(Ins)))) =:= 0) of
+                                            true -> C0;
+                                            false -> (C0 bor xav_bitm(xav_i2(Ins)))
+                                        end;
+                                        false -> case (not ((Rmask band C0) =:= 0)) of
+                                            true -> ((C0 band Notw) bor Wmask);
+                                            false -> (C0 band Notw)
+                                        end
                                     end
                                 end
                             end

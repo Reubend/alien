@@ -1549,6 +1549,20 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
         }();
         return (al_if(((cd & clr) == int64_t{0}), [&]() { return cd; }, [&]() { return (cd & (clr ^ int64_t{-1})); }) | set_a);
       }
+      case int64_t{78}:
+      case int64_t{139}:
+      {
+        if (al_truthy(xav_amir_bsx_nz_p(ins, al_at_c<10>(st)))) {
+          const auto d = xav_i1(ins);
+          const auto s = xav_i2(ins);
+          const auto db = xav_bitm(d);
+          const auto clr = (al_shl(db, int64_t{21}) | al_shl(db, int64_t{37}));
+          const auto set_a = al_if(xav_amir_adr_reg_p(s, al_at_c<3>(st), al_at_c<8>(st), al_at_c<10>(st), cd), [&]() { return al_shl(db, int64_t{21}); }, [&]() { return int64_t{0}; });
+          return (al_if(((cd & clr) == int64_t{0}), [&]() { return cd; }, [&]() { return (cd & (clr ^ int64_t{-1})); }) | set_a);
+        } else {
+          return xav_amir_adr_cd_alu(ins, prev_ins, op, st, cd, rw);
+        }
+      }
       case int64_t{76}:
       {
         const auto d = xav_i2(ins);

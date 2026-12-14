@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 136 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2624,6 +2624,179 @@ def xav_amir_mv_need_mask(k: int) -> int:
     else:
         return 0
 
+# True when `ins` is `bsf`/`bsr d, s` (78 / 139) whose source `s` is proven nonzero in `fpm[42]`, so the instruction
+# unconditionally writes all 64 bits of `d` and never observes the prior value of `d`.
+def xav_amir_bsx_nz_p(ins: list[Any], fpm: XaiFpMap) -> bool:
+    op = head(ins)
+    return (
+        (al_bool(al_num_eq(op, 78)) or al_bool(al_num_eq(op, 139))) and
+        al_bool((not al_num_eq((xav_fpm_nz(fpm) & xav_bitm(xav_i2(ins))), 0)))
+    )
+
+# Advance must-nonzero GPR bitmask `fpm[42]` across one non-call instruction `ins`, reading old mask from `fpm` and
+# writing onto `fpm-out` with zero map mutations when the mask is absent and unchanged.
+def xav_amir_nz_step(ins: list[Any], prev_ins, op: int, wmask: int, fpm: XaiFpMap, fpm_out: XaiFpMap) -> XaiFpMap:
+    nz0 = xav_fpm_nz(fpm)
+    if al_num_eq(nz0, 0):
+        if al_eq(fpm_out, fpm):
+            return fpm_out
+        else:
+            return xav_fpm_nz_put(fpm_out, 0)
+    elif al_num_eq(op, 1):
+        d = xav_i1(ins)
+        s = xav_i2(ins)
+        db = xav_bitm(d)
+        clr = (nz0 & ((db ^ 65535) & 65535))
+        nz1 = (clr if al_num_eq((nz0 & xav_bitm(s)), 0) else (clr | db))
+        if (al_eq(fpm_out, fpm) and al_num_eq(nz1, nz0)):
+            return fpm_out
+        else:
+            return xav_fpm_nz_put(fpm_out, nz1)
+    elif (al_num_eq(op, 76) and (not al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins)))):
+        d = xav_i2(ins)
+        s = xav_i3(ins)
+        db = xav_bitm(d)
+        both = (al_bool((not al_num_eq((nz0 & db), 0))) and al_bool((not al_num_eq((nz0 & xav_bitm(s)), 0))))
+        nz1 = (nz0 if al_truthy(both) else (nz0 & ((db ^ 65535) & 65535)))
+        if (al_eq(fpm_out, fpm) and al_num_eq(nz1, nz0)):
+            return fpm_out
+        else:
+            return xav_fpm_nz_put(fpm_out, nz1)
+    elif al_num_eq(wmask, 0):
+        if al_eq(fpm_out, fpm):
+            return fpm_out
+        else:
+            return xav_fpm_nz_put(fpm_out, nz0)
+    else:
+        nz1 = (nz0 & ((wmask ^ 65535) & 65535))
+        if (al_eq(fpm_out, fpm) and al_num_eq(nz1, nz0)):
+            return fpm_out
+        else:
+            return xav_fpm_nz_put(fpm_out, nz1)
+
+# Preserve only `keep-m` bits of must-nonzero GPR bitmask `fpm[42]` across a call.
+def xav_amir_nz_step_call(keep_m: int, fpm_in: XaiFpMap, fpm_out: XaiFpMap) -> XaiFpMap:
+    nz1 = (xav_fpm_nz(fpm_in) & keep_m)
+    if (al_eq(fpm_out, fpm_in) and al_num_eq(nz1, xav_fpm_nz(fpm_in))):
+        return fpm_out
+    else:
+        return xav_fpm_nz_put(fpm_out, nz1)
+
+# Identify a ZF-setting instruction before jcc `i0` in `[s, ...)` that proves register `r` nonzero on its `ZF=0` edge;
+# returns `(values r pol copies-p)` where `pol` is `"e"` or `"ne"` and `copies-p` is true when prior copies share `r != 0`.
+# local
+def xav_nz_guard_shape(imap: XaiInstVec, s: int, i0: int) -> tuple[int, str, bool]:
+    cc0 = nth(1, al_at(imap, i0))
+    if (not (al_equal(cc0, "e") or al_equal(cc0, "ne"))):
+        return (-1, "", None)
+    else:
+        k = xav_zero_guard_skip_xmm(imap, s, al_wrap((i0 - 1)))
+        if (k < s):
+            return (-1, "", None)
+        else:
+            ins1 = al_at(imap, k)
+            op1 = head(ins1)
+            if (al_num_eq(op1, 28) and
+                al_truthy(xav_reg_ok_p(xav_i1(ins1))) and
+                al_equal(xav_i1(ins1), xav_i2(ins1))):
+                return (xav_i1(ins1), cc0, True)
+            elif (al_num_eq(op1, 10) and al_truthy(xav_reg_ok_p(xav_i1(ins1))) and al_equal(xav_i2(ins1), 0)):
+                return (xav_i1(ins1), cc0, True)
+            elif ((al_num_eq(op1, 23) or
+                    al_num_eq(op1, 24) or
+                    al_num_eq(op1, 25) or
+                    al_num_eq(op1, 26) or
+                    al_num_eq(op1, 27)) and
+                al_truthy(xav_reg_ok_p(xav_i1(ins1))) and
+                al_truthy(xav_reg_ok_p(xav_i2(ins1)))):
+                return (xav_i1(ins1), cc0, None)
+            elif ((al_num_eq(op1, 11) or
+                    al_num_eq(op1, 12) or
+                    al_num_eq(op1, 31) or
+                    al_num_eq(op1, 32) or
+                    al_num_eq(op1, 33)) and
+                al_truthy(xav_reg_ok_p(xav_i1(ins1))) and
+                numberp(xav_i2(ins1)) and
+                (not f64p(xav_i2(ins1))) and
+                al_truthy(xav_i32_ok_p(xav_i2(ins1)))):
+                return (xav_i1(ins1), cc0, None)
+            elif ((al_num_eq(op1, 34) or al_num_eq(op1, 35) or al_num_eq(op1, 36)) and
+                al_truthy(xav_reg_ok_p(xav_i1(ins1))) and
+                al_truthy(fixnump(xav_i2(ins1))) and
+                (not al_num_eq((xav_i2(ins1) & 63), 0))):
+                return (xav_i1(ins1), cc0, None)
+            else:
+                return (-1, "", None)
+
+# Target block and GPR bitmask `(values blk mask)` proven nonzero on the `ZF=0` edge leaving block `[s, e)`, or
+# `(values -1 0)` when the block does not end in a recognized nonzero-proving `jcc`.
+def xav_nz_guard_edge(imap: XaiInstVec, s: int, e: int, l2b: XaiStrIntMap, fall_blk: int, eq0) -> tuple[int, int]:
+    i0 = al_wrap((e - 1))
+    if ((al_wrap((i0 - 1)) < s) or
+        al_truthy((lambda op0: al_bool((not (al_num_eq(op0, 5) or al_num_eq(op0, 6)))))(head(al_at(imap, i0))))):
+        return (-1, 0)
+    else:
+        r, pol, copies_p = xav_nz_guard_shape(imap, s, i0)
+        if (r < 0):
+            return (-1, 0)
+        else:
+            tgt = nth(2, al_at(imap, i0))
+            tk = xav_lbl_key(tgt)
+            blk = ((
+                fall_blk
+                if (al_truthy(xav_trap_label_p(tgt)) or ((tk in l2b) and (not al_num_eq(l2b.get(tk), fall_blk))))
+                else -1
+            ) if al_equal(pol, "e") else ((l2b.get(tk) if ((tk in l2b) and (not al_num_eq(l2b.get(tk), fall_blk))) else -1) if al_equal(pol, "ne") else -1))
+            if (blk < 0):
+                return (-1, 0)
+            else:
+                mask = (
+                    (
+                        lambda k:
+                            (
+                                lambda vids:
+                                    (
+                                        lambda vr:
+                                            (xav_vid_match_mask_loop(vids, vr, vr, 0, 0) | xav_bitm(r))
+                                    )(al_map_get_or(vids, r, r))
+                            )(xav_vid_sim_loop(imap, s, k, xav_eq_to_vids(eq0, 0, {}), 16))
+                    )(xav_zero_guard_skip_xmm(imap, s, al_wrap((i0 - 1))))
+                    if al_truthy(copies_p)
+                    else xav_bitm(r)
+                )
+                return (blk, mask)
+
+# Set must-nonzero GPR bits `nz-m` inside `fpm[42]` on every edge entering `nz-blk`.
+def xav_amir_mark_nz_edges(edges: XaiEdgeList, nz_blk: int, nz_m: int, acc: XaiEdgeList) -> XaiEdgeList:
+    if (edges is None):
+        return reverse(acc)
+    else:
+        ed = head(edges)
+        st = tail(ed)
+        if (not al_num_eq(head(ed), nz_blk)):
+            return xav_amir_mark_nz_edges(tail(edges), nz_blk, nz_m, cons(ed, acc))
+        else:
+            fpm = al_at(st, 10)
+            nz1 = (xav_fpm_nz(fpm) | nz_m)
+            nfpm = xav_fpm_nz_put(fpm, nz1)
+            nst = xav_amir_st_cfi_of(xav_amir_mk_st(
+                al_at(st, 0),
+                al_at(st, 1),
+                al_at(st, 2),
+                al_at(st, 3),
+                al_at(st, 4),
+                al_at(st, 5),
+                al_at(st, 6),
+                al_at(st, 7),
+                al_at(st, 8),
+                al_at(st, 9),
+                nfpm,
+                al_at(st, 11),
+                al_at(st, 12),
+                al_at(st, 13)
+            ), st)
+            return xav_amir_mark_nz_edges(tail(edges), nz_blk, nz_m, cons(cons(head(ed), nst), acc))
+
 # Call-clobbered dead-register mask (state slot 13) after one non-call instruction: overwriting a register clears its
 # bit, a computation from a dead register propagates it, and a reload from a `'clob` frame spill sets it.
 # local
@@ -2656,6 +2829,11 @@ def xav_amir_clob_dead_mask(ins: list[Any], prev_ins, c0: int, spill: bool, rsp:
             al_equal(xav_i1(ins), xav_i2(ins)))):
         return (c0 & notw)
     elif al_num_eq(op, 1):
+        if al_num_eq((c0 & xav_bitm(xav_i2(ins))), 0):
+            return (c0 & notw)
+        else:
+            return ((c0 & notw) | xav_bitm(xav_i1(ins)))
+    elif al_truthy(xav_amir_bsx_nz_p(ins, fpm)):
         if al_num_eq((c0 & xav_bitm(xav_i2(ins))), 0):
             return (c0 & notw)
         else:

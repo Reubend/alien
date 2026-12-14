@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 27 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 29 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -281,6 +281,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::vector<AlVal> xav_pol_neg_t2_wrs_zgrd_cases();
 [[nodiscard]] std::vector<AlVal> xav_pol_neg_bsx_fpx_cases();
 [[nodiscard]] std::vector<AlVal> xav_pol_pos_t2_wrs_zgrd_cases();
+[[nodiscard]] std::vector<AlVal> xav_pol_pos_bsx_nz_prespill_cases();
+[[nodiscard]] std::vector<AlVal> xav_pol_neg_bsx_nz_prespill_cases();
 
 /// Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
 /// r12/r13 borrowed, offset-0 saves, indirect rsp-aliased slot overwrites, and symbol shadowing.
@@ -4763,7 +4765,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
     )
-  ), al_append(xav_pol_neg_bsx_fpx_cases(), xav_pol_neg_t2_wrs_zgrd_cases()));
+  ), al_append(xav_pol_neg_bsx_fpx_cases(), al_append(xav_pol_neg_t2_wrs_zgrd_cases(), xav_pol_neg_bsx_nz_prespill_cases())));
 }
 
 /// Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.
@@ -6212,7 +6214,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       )
     )
-  ), al_append(xav_pol_pos_bsx_fpx_cases(), xav_pol_pos_t2_wrs_zgrd_cases()));
+  ), al_append(xav_pol_pos_bsx_fpx_cases(), al_append(xav_pol_pos_t2_wrs_zgrd_cases(), xav_pol_pos_bsx_nz_prespill_cases())));
 }
 
 /// Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
@@ -6612,6 +6614,612 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{21})
         )
       )
+    ),
+  };
+}
+
+/// Positive regressions for pre-spill closure-guard alias preservation across GS/ALU/running-GC ops, NHR `bsf+cmove`
+/// full-def on `r13`, must-nonzero `bsf`/`bsr` guards (`sar`/`xor` + `je`), and zero-polarity tag-7 fixnum implications.
+// local
+[[nodiscard]] std::vector<AlVal> xav_pol_pos_bsx_nz_prespill_cases() {
+  const auto cal = al_list(
+    "xfn_bnzp_h",
+    int64_t{0},
+    int64_t{0},
+    true,
+    sexp(
+      sexp(int64_t{0}, "xfn_bnzp_h"),
+      sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+      sexp(int64_t{21})
+    )
+  );
+  return std::vector<AlVal>{
+    al_list(
+      "clo-pos-prespill-gs-imul-gcd",
+      nullptr,
+      xav_pol_dump(
+        "xfn_bnp1",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_bnp1"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{16}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{150}, int64_t{200}, int64_t{0}),
+          sexp(int64_t{37}, int64_t{11}, int64_t{6}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-8}, int64_t{1}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-24}, int64_t{7}),
+          sexp(int64_t{14}, int64_t{11}, int64_t{7}, int64_t{-4}),
+          sexp(int64_t{13}, int64_t{11}, int64_t{7}),
+          sexp(int64_t{5}, "ne", int64_t{9701}),
+          sexp(int64_t{1}, int64_t{7}, int64_t{6}),
+          sexp(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{10}, int64_t{4}),
+          sexp(int64_t{59}, int64_t{11}),
+          sexp(int64_t{0}, int64_t{9701}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "nhr-pos-r13-bsf-cmove",
+      true,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnp2",
+            int64_t{0},
+            int64_t{112},
+            nullptr,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnp2"),
+              sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+              sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+              sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1515870755}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{24}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{12}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{13}),
+              sexp(int64_t{4}, int64_t{11}, int64_t{64}),
+              sexp(int64_t{78}, int64_t{13}, int64_t{7}),
+              sexp(int64_t{76}, "e", int64_t{13}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{0}, int64_t{13}),
+              sexp(int64_t{2}, int64_t{12}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{2}, int64_t{13}, int64_t{5}, int64_t{-24}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      )
+    ),
+    al_list(
+      "bsx-pos-nz-sar-je-bsf",
+      nullptr,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnp3",
+            int64_t{0},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnp3"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{0}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{9}, "xfn_bnzp_h"),
+              sexp(int64_t{36}, int64_t{0}, int64_t{3}),
+              sexp(int64_t{5}, "e", int64_t{9703}),
+              sexp(int64_t{78}, int64_t{11}, int64_t{0}),
+              sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+              sexp(int64_t{1}, int64_t{6}, int64_t{11}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+              sexp(int64_t{9}, "rt_b_vec_ref"),
+              sexp(int64_t{0}, int64_t{9703}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          cal
+        )
+      )
+    ),
+    al_list(
+      "bsx-pos-nz-xor-je-crossblk-bsr",
+      nullptr,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnp4",
+            int64_t{1},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnp4"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{9}, "xfn_bnzp_h"),
+              sexp(int64_t{27}, int64_t{0}, int64_t{3}),
+              sexp(int64_t{5}, "e", int64_t{9704}),
+              sexp(int64_t{10}, int64_t{3}, int64_t{0}),
+              sexp(int64_t{5}, "e", int64_t{9704}),
+              sexp(int64_t{139}, int64_t{11}, int64_t{0}),
+              sexp(int64_t{33}, int64_t{11}, int64_t{63}),
+              sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+              sexp(int64_t{1}, int64_t{6}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{7}, int64_t{3}),
+              sexp(int64_t{9}, "rt_b_vec_ref"),
+              sexp(int64_t{0}, int64_t{9704}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          cal
+        )
+      )
+    ),
+    al_list(
+      "impl-pos-tag7-zero-polarity-and-zmask-union",
+      nullptr,
+      xav_pol_dump(
+        "xfn_bnp5",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_bnp5"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{2}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{31}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{5}, "e", int64_t{9705}),
+          sexp(int64_t{10}, int64_t{10}, int64_t{6}),
+          sexp(int64_t{5}, "ne", int64_t{9706}),
+          sexp(int64_t{0}, int64_t{9705}),
+          sexp(int64_t{28}, int64_t{10}, int64_t{10}),
+          sexp(int64_t{5}, "ne", int64_t{9706}),
+          sexp(int64_t{24}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
+          sexp(int64_t{4}, int64_t{8}, int64_t{3}),
+          sexp(int64_t{37}, int64_t{8}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{8}),
+          sexp(int64_t{4}, int64_t{7}, int64_t{16}),
+          sexp(int64_t{9}, "rt_alloc"),
+          sexp(int64_t{0}, int64_t{9706}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+  };
+}
+
+/// Negative regressions for `op 142` pre-spill overwrites, NHR `bsf` leaks, invalid nonzero guards, and tag-7 polarity/clobbers.
+// local
+[[nodiscard]] std::vector<AlVal> xav_pol_neg_bsx_nz_prespill_cases() {
+  const auto cal = al_list(
+    "xfn_bnzn_h",
+    int64_t{0},
+    int64_t{0},
+    true,
+    sexp(
+      sexp(int64_t{0}, "xfn_bnzn_h"),
+      sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+      sexp(int64_t{21})
+    )
+  );
+  return std::vector<AlVal>{
+    al_list(
+      "clo-neg-prespill-imm142-overwrite",
+      nullptr,
+      xav_pol_dump(
+        "xfn_bnn1",
+        int64_t{1},
+        sexp(
+          sexp(int64_t{0}, "xfn_bnn1"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{14}, int64_t{11}, int64_t{7}, int64_t{-4}),
+          sexp(int64_t{13}, int64_t{11}, int64_t{7}),
+          sexp(int64_t{5}, "ne", int64_t{9711}),
+          sexp(int64_t{1}, int64_t{7}, int64_t{6}),
+          sexp(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{10}, int64_t{4}),
+          sexp(int64_t{59}, int64_t{11}),
+          sexp(int64_t{0}, int64_t{9711}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_bnn1@13: unverified call-r target r11"
+    ),
+    al_list(
+      "clo-neg-prespill-imm142-misaligned",
+      nullptr,
+      xav_pol_dump(
+        "xfn_bnn2",
+        int64_t{1},
+        sexp(
+          sexp(int64_t{0}, "xfn_bnn2"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{16}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-28}, int64_t{0}),
+          sexp(int64_t{14}, int64_t{11}, int64_t{7}, int64_t{-4}),
+          sexp(int64_t{13}, int64_t{11}, int64_t{7}),
+          sexp(int64_t{5}, "ne", int64_t{9712}),
+          sexp(int64_t{1}, int64_t{7}, int64_t{6}),
+          sexp(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{10}, int64_t{4}),
+          sexp(int64_t{59}, int64_t{11}),
+          sexp(int64_t{0}, int64_t{9712}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-16}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_bnn2@14: unverified call-r target r11"
+    ),
+    al_list(
+      "nhr-neg-r13-bsf-lone-read",
+      true,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn3",
+            int64_t{0},
+            int64_t{112},
+            nullptr,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn3"),
+              sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+              sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+              sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1515870755}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{24}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{12}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{13}),
+              sexp(int64_t{78}, int64_t{13}, int64_t{7}),
+              sexp(int64_t{1}, int64_t{0}, int64_t{13}),
+              sexp(int64_t{2}, int64_t{12}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{2}, int64_t{13}, int64_t{5}, int64_t{-24}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "xfn_bnn3@11: R4 violation: read of unsaved/uninitialized heap reg r13"
+    ),
+    al_list(
+      "nhr-neg-r13-bsf-cmovne",
+      true,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn4",
+            int64_t{0},
+            int64_t{112},
+            nullptr,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn4"),
+              sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+              sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+              sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1515870755}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{24}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{12}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{13}),
+              sexp(int64_t{4}, int64_t{11}, int64_t{64}),
+              sexp(int64_t{78}, int64_t{13}, int64_t{7}),
+              sexp(int64_t{76}, "ne", int64_t{13}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{0}, int64_t{13}),
+              sexp(int64_t{2}, int64_t{12}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{2}, int64_t{13}, int64_t{5}, int64_t{-24}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "xfn_bnn4@12: R4 violation: read of unsaved/uninitialized heap reg r13"
+    ),
+    al_list(
+      "nhr-neg-r13-bsf-self-src",
+      true,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn5",
+            int64_t{0},
+            int64_t{112},
+            nullptr,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn5"),
+              sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+              sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+              sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1515870755}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{24}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{12}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{13}),
+              sexp(int64_t{4}, int64_t{11}, int64_t{64}),
+              sexp(int64_t{78}, int64_t{13}, int64_t{13}),
+              sexp(int64_t{76}, "e", int64_t{13}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{0}, int64_t{13}),
+              sexp(int64_t{2}, int64_t{12}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{2}, int64_t{13}, int64_t{5}, int64_t{-24}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "xfn_bnn5@11: R4 violation: read of unsaved/uninitialized heap reg r13"
+    ),
+    al_list(
+      "bsx-neg-nz-sar0-je-bsf",
+      nullptr,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn6",
+            int64_t{0},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn6"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{0}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{9}, "xfn_bnzn_h"),
+              sexp(int64_t{36}, int64_t{0}, int64_t{0}),
+              sexp(int64_t{5}, "e", int64_t{9716}),
+              sexp(int64_t{78}, int64_t{11}, int64_t{0}),
+              sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+              sexp(int64_t{1}, int64_t{6}, int64_t{11}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+              sexp(int64_t{9}, "rt_b_vec_ref"),
+              sexp(int64_t{0}, int64_t{9716}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          cal
+        )
+      ),
+      "xfn_bnn6@12: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ),
+    al_list(
+      "bsx-neg-nz-cmp-nonzero-je-bsf",
+      nullptr,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn7",
+            int64_t{0},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn7"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{0}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{9}, "xfn_bnzn_h"),
+              sexp(int64_t{10}, int64_t{0}, int64_t{8}),
+              sexp(int64_t{5}, "e", int64_t{9717}),
+              sexp(int64_t{78}, int64_t{11}, int64_t{0}),
+              sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+              sexp(int64_t{1}, int64_t{6}, int64_t{11}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+              sexp(int64_t{9}, "rt_b_vec_ref"),
+              sexp(int64_t{0}, int64_t{9717}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          cal
+        )
+      ),
+      "xfn_bnn7@12: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ),
+    al_list(
+      "bsx-neg-nz-join-drops-bsf",
+      nullptr,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn8",
+            int64_t{1},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn8"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{9}, "xfn_bnzn_h"),
+              sexp(int64_t{10}, int64_t{3}, int64_t{0}),
+              sexp(int64_t{5}, "e", int64_t{9718}),
+              sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+              sexp(int64_t{5}, "e", int64_t{9719}),
+              sexp(int64_t{0}, int64_t{9718}),
+              sexp(int64_t{78}, int64_t{11}, int64_t{0}),
+              sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+              sexp(int64_t{1}, int64_t{6}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{7}, int64_t{3}),
+              sexp(int64_t{9}, "rt_b_vec_ref"),
+              sexp(int64_t{0}, int64_t{9719}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          cal
+        )
+      ),
+      "xfn_bnn8@15: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ),
+    al_list(
+      "bsx-neg-nz-clobbered-between-bsf",
+      nullptr,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_bnn9",
+            int64_t{1},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_bnn9"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{9}, "xfn_bnzn_h"),
+              sexp(int64_t{27}, int64_t{0}, int64_t{3}),
+              sexp(int64_t{5}, "e", int64_t{9720}),
+              sexp(int64_t{1}, int64_t{0}, int64_t{3}),
+              sexp(int64_t{78}, int64_t{11}, int64_t{0}),
+              sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+              sexp(int64_t{1}, int64_t{6}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{7}, int64_t{3}),
+              sexp(int64_t{9}, "rt_b_vec_ref"),
+              sexp(int64_t{0}, int64_t{9720}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          cal
+        )
+      ),
+      "xfn_bnn9@13: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ),
+    al_list(
+      "impl-neg-tag7-wrong-branch-jne",
+      nullptr,
+      xav_pol_dump(
+        "xfn_bnn10",
+        int64_t{1},
+        sexp(
+          sexp(int64_t{0}, "xfn_bnn10"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{31}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{5}, "e", int64_t{9720}),
+          sexp(int64_t{10}, int64_t{10}, int64_t{6}),
+          sexp(int64_t{5}, "ne", int64_t{9722}),
+          sexp(int64_t{0}, int64_t{9720}),
+          sexp(int64_t{28}, int64_t{10}, int64_t{10}),
+          sexp(int64_t{5}, "ne", int64_t{9721}),
+          sexp(int64_t{0}, int64_t{9722}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21}),
+          sexp(int64_t{0}, int64_t{9721}),
+          sexp(int64_t{4}, int64_t{8}, int64_t{3}),
+          sexp(int64_t{37}, int64_t{8}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{8}),
+          sexp(int64_t{4}, int64_t{7}, int64_t{16}),
+          sexp(int64_t{9}, "rt_alloc"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_bnn10@23: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+    ),
+    al_list(
+      "impl-neg-tag7-witness-clobbered",
+      nullptr,
+      xav_pol_dump(
+        "xfn_bnn11",
+        int64_t{1},
+        sexp(
+          sexp(int64_t{0}, "xfn_bnn11"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{31}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{5}, "e", int64_t{9723}),
+          sexp(int64_t{10}, int64_t{10}, int64_t{6}),
+          sexp(int64_t{5}, "ne", int64_t{9724}),
+          sexp(int64_t{0}, int64_t{9723}),
+          sexp(int64_t{1}, int64_t{7}, int64_t{6}),
+          sexp(int64_t{28}, int64_t{10}, int64_t{10}),
+          sexp(int64_t{5}, "ne", int64_t{9724}),
+          sexp(int64_t{4}, int64_t{8}, int64_t{3}),
+          sexp(int64_t{37}, int64_t{8}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{8}),
+          sexp(int64_t{4}, int64_t{7}, int64_t{16}),
+          sexp(int64_t{9}, "rt_alloc"),
+          sexp(int64_t{0}, int64_t{9724}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
     ),
   };
 }

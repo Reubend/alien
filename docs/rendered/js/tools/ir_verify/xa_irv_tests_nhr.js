@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 27 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 29 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3770,7 +3770,7 @@ function xavPolNegT2RmvCases() {
         "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
       ]
     ],
-    append(xavPolNegBsxFpxCases(), xavPolNegT2WrsZgrdCases())
+    append(xavPolNegBsxFpxCases(), append(xavPolNegT2WrsZgrdCases(), xavPolNegBsxNzPrespillCases()))
   );
 }
 
@@ -5057,7 +5057,7 @@ function xavPolPosS1NhrFphdrCases() {
         )
       ]
     ],
-    append(xavPolPosBsxFpxCases(), xavPolPosT2WrsZgrdCases())
+    append(xavPolPosBsxFpxCases(), append(xavPolPosT2WrsZgrdCases(), xavPolPosBsxNzPrespillCases()))
   );
 }
 
@@ -5417,6 +5417,596 @@ function xavPolPosT2WrsZgrdCases() {
           [21n]
         ]
       )
+    ]
+  ];
+}
+
+/**
+ * Positive regressions for pre-spill closure-guard alias preservation across GS/ALU/running-GC ops, NHR `bsf+cmove`
+ * full-def on `r13`, must-nonzero `bsf`/`bsr` guards (`sar`/`xor` + `je`), and zero-polarity tag-7 fixnum implications.
+ */
+// local
+/** @returns {readonly unknown[]} */
+function xavPolPosBsxNzPrespillCases() {
+  const cal = ["xfn_bnzp_h", 0n, 0n, true, [[0n, "xfn_bnzp_h"], [4n, 0n, 7n], [21n]]];
+  return [
+    [
+      "clo-pos-prespill-gs-imul-gcd",
+      null,
+      xavPolDump(
+        "xfn_bnp1",
+        2n,
+        [
+          [0n, "xfn_bnp1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [12n, 4n, 16n],
+          [3n, 5n, -16n, 7n],
+          [150n, 200n, 0n],
+          [37n, 11n, 6n],
+          [142n, 5n, -8n, 1n],
+          [142n, 5n, -24n, 7n],
+          [14n, 11n, 7n, -4n],
+          [13n, 11n, 7n],
+          [5n, "ne", 9701n],
+          [1n, 7n, 6n],
+          [2n, 10n, 5n, -16n],
+          [2n, 11n, 10n, 4n],
+          [59n, 11n],
+          [0n, 9701n],
+          [142n, 5n, -16n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "nhr-pos-r13-bsf-cmove",
+      true,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnp2",
+            0n,
+            112n,
+            null,
+            [
+              [0n, "xfn_bnp2"],
+              [70n, 11n, 504n],
+              [22n, 4n, 11n],
+              [5n, "be", "rt_sb_stack_err"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1515870755n],
+              [12n, 4n, 24n],
+              [3n, 5n, -16n, 12n],
+              [3n, 5n, -24n, 13n],
+              [4n, 11n, 64n],
+              [78n, 13n, 7n],
+              [76n, "e", 13n, 11n],
+              [1n, 0n, 13n],
+              [2n, 12n, 5n, -16n],
+              [2n, 13n, 5n, -24n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      )
+    ],
+    [
+      "bsx-pos-nz-sar-je-bsf",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnp3",
+            0n,
+            0n,
+            true,
+            [
+              [0n, "xfn_bnp3"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [9n, "xfn_bnzp_h"],
+              [36n, 0n, 3n],
+              [5n, "e", 9703n],
+              [78n, 11n, 0n],
+              [34n, 11n, 3n],
+              [1n, 6n, 11n],
+              [4n, 7n, 7n],
+              [9n, "rt_b_vec_ref"],
+              [0n, 9703n],
+              [4n, 0n, 7n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          cal
+        ]
+      )
+    ],
+    [
+      "bsx-pos-nz-xor-je-crossblk-bsr",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnp4",
+            1n,
+            0n,
+            true,
+            [
+              [0n, "xfn_bnp4"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [9n, "xfn_bnzp_h"],
+              [27n, 0n, 3n],
+              [5n, "e", 9704n],
+              [10n, 3n, 0n],
+              [5n, "e", 9704n],
+              [139n, 11n, 0n],
+              [33n, 11n, 63n],
+              [34n, 11n, 3n],
+              [1n, 6n, 11n],
+              [1n, 7n, 3n],
+              [9n, "rt_b_vec_ref"],
+              [0n, 9704n],
+              [4n, 0n, 7n],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          cal
+        ]
+      )
+    ],
+    [
+      "impl-pos-tag7-zero-polarity-and-zmask-union",
+      null,
+      xavPolDump(
+        "xfn_bnp5",
+        2n,
+        [
+          [0n, "xfn_bnp5"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [20n, 7n],
+          [20n, 7n],
+          [1n, 10n, 7n],
+          [31n, 10n, 7n],
+          [5n, "e", 9705n],
+          [10n, 10n, 6n],
+          [5n, "ne", 9706n],
+          [0n, 9705n],
+          [28n, 10n, 10n],
+          [5n, "ne", 9706n],
+          [24n, 10n, 7n],
+          [3n, 5n, -16n, 10n],
+          [4n, 8n, 3n],
+          [37n, 8n, 7n],
+          [3n, 5n, -24n, 8n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [0n, 9706n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ]
+  ];
+}
+
+/** Negative regressions for `op 142` pre-spill overwrites, NHR `bsf` leaks, invalid nonzero guards, and tag-7 polarity/clobbers. */
+// local
+/** @returns {readonly unknown[]} */
+function xavPolNegBsxNzPrespillCases() {
+  const cal = ["xfn_bnzn_h", 0n, 0n, true, [[0n, "xfn_bnzn_h"], [4n, 0n, 7n], [21n]]];
+  return [
+    [
+      "clo-neg-prespill-imm142-overwrite",
+      null,
+      xavPolDump(
+        "xfn_bnn1",
+        1n,
+        [
+          [0n, "xfn_bnn1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [3n, 5n, -16n, 7n],
+          [142n, 5n, -16n, 7n],
+          [14n, 11n, 7n, -4n],
+          [13n, 11n, 7n],
+          [5n, "ne", 9711n],
+          [1n, 7n, 6n],
+          [2n, 10n, 5n, -16n],
+          [2n, 11n, 10n, 4n],
+          [59n, 11n],
+          [0n, 9711n],
+          [142n, 5n, -16n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_bnn1@13: unverified call-r target r11"
+    ],
+    [
+      "clo-neg-prespill-imm142-misaligned",
+      null,
+      xavPolDump(
+        "xfn_bnn2",
+        1n,
+        [
+          [0n, "xfn_bnn2"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [12n, 4n, 16n],
+          [3n, 5n, -16n, 7n],
+          [142n, 5n, -28n, 0n],
+          [14n, 11n, 7n, -4n],
+          [13n, 11n, 7n],
+          [5n, "ne", 9712n],
+          [1n, 7n, 6n],
+          [2n, 10n, 5n, -16n],
+          [2n, 11n, 10n, 4n],
+          [59n, 11n],
+          [0n, 9712n],
+          [142n, 5n, -16n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_bnn2@14: unverified call-r target r11"
+    ],
+    [
+      "nhr-neg-r13-bsf-lone-read",
+      true,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn3",
+            0n,
+            112n,
+            null,
+            [
+              [0n, "xfn_bnn3"],
+              [70n, 11n, 504n],
+              [22n, 4n, 11n],
+              [5n, "be", "rt_sb_stack_err"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1515870755n],
+              [12n, 4n, 24n],
+              [3n, 5n, -16n, 12n],
+              [3n, 5n, -24n, 13n],
+              [78n, 13n, 7n],
+              [1n, 0n, 13n],
+              [2n, 12n, 5n, -16n],
+              [2n, 13n, 5n, -24n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "xfn_bnn3@11: R4 violation: read of unsaved/uninitialized heap reg r13"
+    ],
+    [
+      "nhr-neg-r13-bsf-cmovne",
+      true,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn4",
+            0n,
+            112n,
+            null,
+            [
+              [0n, "xfn_bnn4"],
+              [70n, 11n, 504n],
+              [22n, 4n, 11n],
+              [5n, "be", "rt_sb_stack_err"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1515870755n],
+              [12n, 4n, 24n],
+              [3n, 5n, -16n, 12n],
+              [3n, 5n, -24n, 13n],
+              [4n, 11n, 64n],
+              [78n, 13n, 7n],
+              [76n, "ne", 13n, 11n],
+              [1n, 0n, 13n],
+              [2n, 12n, 5n, -16n],
+              [2n, 13n, 5n, -24n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "xfn_bnn4@12: R4 violation: read of unsaved/uninitialized heap reg r13"
+    ],
+    [
+      "nhr-neg-r13-bsf-self-src",
+      true,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn5",
+            0n,
+            112n,
+            null,
+            [
+              [0n, "xfn_bnn5"],
+              [70n, 11n, 504n],
+              [22n, 4n, 11n],
+              [5n, "be", "rt_sb_stack_err"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1515870755n],
+              [12n, 4n, 24n],
+              [3n, 5n, -16n, 12n],
+              [3n, 5n, -24n, 13n],
+              [4n, 11n, 64n],
+              [78n, 13n, 13n],
+              [76n, "e", 13n, 11n],
+              [1n, 0n, 13n],
+              [2n, 12n, 5n, -16n],
+              [2n, 13n, 5n, -24n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "xfn_bnn5@11: R4 violation: read of unsaved/uninitialized heap reg r13"
+    ],
+    [
+      "bsx-neg-nz-sar0-je-bsf",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn6",
+            0n,
+            0n,
+            true,
+            [
+              [0n, "xfn_bnn6"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [9n, "xfn_bnzn_h"],
+              [36n, 0n, 0n],
+              [5n, "e", 9716n],
+              [78n, 11n, 0n],
+              [34n, 11n, 3n],
+              [1n, 6n, 11n],
+              [4n, 7n, 7n],
+              [9n, "rt_b_vec_ref"],
+              [0n, 9716n],
+              [4n, 0n, 7n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          cal
+        ]
+      ),
+      "xfn_bnn6@12: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ],
+    [
+      "bsx-neg-nz-cmp-nonzero-je-bsf",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn7",
+            0n,
+            0n,
+            true,
+            [
+              [0n, "xfn_bnn7"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [9n, "xfn_bnzn_h"],
+              [10n, 0n, 8n],
+              [5n, "e", 9717n],
+              [78n, 11n, 0n],
+              [34n, 11n, 3n],
+              [1n, 6n, 11n],
+              [4n, 7n, 7n],
+              [9n, "rt_b_vec_ref"],
+              [0n, 9717n],
+              [4n, 0n, 7n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          cal
+        ]
+      ),
+      "xfn_bnn7@12: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ],
+    [
+      "bsx-neg-nz-join-drops-bsf",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn8",
+            1n,
+            0n,
+            true,
+            [
+              [0n, "xfn_bnn8"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [9n, "xfn_bnzn_h"],
+              [10n, 3n, 0n],
+              [5n, "e", 9718n],
+              [28n, 0n, 0n],
+              [5n, "e", 9719n],
+              [0n, 9718n],
+              [78n, 11n, 0n],
+              [34n, 11n, 3n],
+              [1n, 6n, 11n],
+              [1n, 7n, 3n],
+              [9n, "rt_b_vec_ref"],
+              [0n, 9719n],
+              [4n, 0n, 7n],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          cal
+        ]
+      ),
+      "xfn_bnn8@15: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ],
+    [
+      "bsx-neg-nz-clobbered-between-bsf",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_bnn9",
+            1n,
+            0n,
+            true,
+            [
+              [0n, "xfn_bnn9"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [9n, "xfn_bnzn_h"],
+              [27n, 0n, 3n],
+              [5n, "e", 9720n],
+              [1n, 0n, 3n],
+              [78n, 11n, 0n],
+              [34n, 11n, 3n],
+              [1n, 6n, 11n],
+              [1n, 7n, 3n],
+              [9n, "rt_b_vec_ref"],
+              [0n, 9720n],
+              [4n, 0n, 7n],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          cal
+        ]
+      ),
+      "xfn_bnn9@13: call-clobbered register passed in rsi to rt_b_vec_ref"
+    ],
+    [
+      "impl-neg-tag7-wrong-branch-jne",
+      null,
+      xavPolDump(
+        "xfn_bnn10",
+        1n,
+        [
+          [0n, "xfn_bnn10"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [1n, 10n, 7n],
+          [31n, 10n, 7n],
+          [5n, "e", 9720n],
+          [10n, 10n, 6n],
+          [5n, "ne", 9722n],
+          [0n, 9720n],
+          [28n, 10n, 10n],
+          [5n, "ne", 9721n],
+          [0n, 9722n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n],
+          [0n, 9721n],
+          [4n, 8n, 3n],
+          [37n, 8n, 7n],
+          [3n, 5n, -16n, 8n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_bnn10@23: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+    ],
+    [
+      "impl-neg-tag7-witness-clobbered",
+      null,
+      xavPolDump(
+        "xfn_bnn11",
+        1n,
+        [
+          [0n, "xfn_bnn11"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [20n, 7n],
+          [1n, 10n, 7n],
+          [31n, 10n, 7n],
+          [5n, "e", 9723n],
+          [10n, 10n, 6n],
+          [5n, "ne", 9724n],
+          [0n, 9723n],
+          [1n, 7n, 6n],
+          [28n, 10n, 10n],
+          [5n, "ne", 9724n],
+          [4n, 8n, 3n],
+          [37n, 8n, 7n],
+          [3n, 5n, -16n, 8n],
+          [4n, 7n, 16n],
+          [9n, "rt_alloc"],
+          [0n, 9724n],
+          [4n, 0n, 7n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
     ]
   ];
 }

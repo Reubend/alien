@@ -688,6 +688,17 @@ private func xavAmirAdrCdStep(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ 
             }
         }())
         return (((cd & clr) == 0 ? cd : cd & (clr ^ -1))) | setA
+    case 78, 139:
+        if (xavAmirBsxNzP(ins, st[10])) != nil {
+            let d = xavI1(ins)
+            let s = xavI2(ins)
+            let db = xavBitm(d)
+            let clr = (db << 21) | (db << 37)
+            let setA = (xavAmirAdrRegP(s, st[3], st[8], st[10], cd) ? db << 21 : 0)
+            return (((cd & clr) == 0 ? cd : cd & (clr ^ -1))) | setA
+        } else {
+            return xavAmirAdrCdAlu(ins, prevIns, op, st, cd, rw)
+        }
     case 76:
         let d = xavI2(ins)
         let s = xavI3(ins)

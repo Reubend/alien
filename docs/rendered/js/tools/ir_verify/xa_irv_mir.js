@@ -5689,7 +5689,17 @@ function xavAmirTcbMvWriteP(fpm, base, disp, w) {
 /** @param {readonly unknown[]} ins @param {XaiFpMap} fpm @returns {XaiFpMap} */
 function xavAmirPairFpm(ins, prevIns, fpm) {
   const op = head(ins);
-  if ((!pairp(prevIns))) {
+  if (al_truthy(xavAmirBsxNzP(ins, fpm))) {
+    const d = nth(1n, ins);
+    const s = nth(2n, ins);
+    const f0 = xavFpmDelMask(fpm, xavBit(d));
+    const f1 = (((xavFpMask(fpm) & xavBit(s)) === 0n) ? f0 : mapPut(f0, d, sym("raw")));
+    if (fpm.has(al_wrap((s + 16n)))) {
+      return mapPut(f1, al_wrap((d + 16n)), sym("raw"));
+    } else {
+      return f1;
+    }
+  } else if ((!pairp(prevIns))) {
     return fpm;
   } else if (((op === 141n) && al_eq(head(prevIns), 140n) && al_equal(nth(2n, prevIns), nth(1n, ins)))) {
     return xavFpmDelMask(fpm, xavBit(nth(1n, ins)));
@@ -6056,6 +6066,14 @@ function xavAmirLlblStep(ins, prevIns, fpm, fpm1, l2b, rmask, wmask, codeLbls) {
     } else {
       return (m0 | b);
     }
+  })() : (al_truthy(xavAmirBsxNzP(ins, fpm)) ? (() => {
+    const b = xavBit(nth(1n, ins));
+    const s = nth(2n, ins);
+    if (((m0 & xavBit(s)) === 0n)) {
+      return (m0 & ((b ^ 65535n) & 65535n));
+    } else {
+      return (m0 | b);
+    }
   })() : (al_truthy(xavAmirBsxCmoveP(ins, prevIns)) ? (() => {
     const b = xavBit(nth(2n, ins));
     const s = nth(2n, prevIns);
@@ -6073,9 +6091,9 @@ function xavAmirLlblStep(ins, prevIns, fpm, fpm1, l2b, rmask, wmask, codeLbls) {
     } else {
       return m0;
     }
-  })() : ((!((rmask & m0) === 0n)) ? (m0 | wmask) : (m0 & ((wmask ^ 65535n) & 65535n))))))))))))))));
+  })() : ((!((rmask & m0) === 0n)) ? (m0 | wmask) : (m0 & ((wmask ^ 65535n) & 65535n)))))))))))))))));
   const e0 = al_map_get_or(fpm, 37n, 0n);
-  const [e1, pm] = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls);
+  const [e1, pm] = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls, xavAmirBsxNzP(ins, fpm));
   const m2 = (m1 | pm);
   const e2 = (e1 & ((m2 ^ 65535n) & 65535n));
   const f1 = ((m2 === 0n) ? (fpm1.has(36n) ? mapDel(fpm1, 36n) : fpm1) : mapPut(fpm1, 36n, m2));
@@ -6232,8 +6250,8 @@ function xavAmirStaticTagP(prevIns, r, tag, codeLbls) {
  * `rep movs`, ...) promotes its written GPRs to key 36.
  */
 // local
-/** @param {readonly unknown[]} ins @param {bigint} e0 @param {bigint} rmask @param {bigint} wmask @param {XaiStrIntMap} l2b @param {XaiStrSet} codeLbls */
-function xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls) {
+/** @param {readonly unknown[]} ins @param {bigint} e0 @param {bigint} rmask @param {bigint} wmask @param {XaiStrIntMap} l2b @param {XaiStrSet} codeLbls @param {boolean} nzBsxP */
+function xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls, nzBsxP) {
   const op = head(ins);
   const notw = ((wmask ^ 65535n) & 65535n);
   if ((op === 15n)) {
@@ -6254,6 +6272,11 @@ function xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls) {
     const b = xavBit(nth(1n, ins));
     const e1 = (e0 & notw);
     return [(((e0 & xavBit(nth(2n, ins))) === 0n) ? e1 : (e1 | b)), 0n];
+  } else if (al_truthy(nzBsxP)) {
+    const b = xavBit(nth(1n, ins));
+    const s = nth(2n, ins);
+    const e1 = (e0 & notw);
+    return [e1, (((e0 & xavBit(s)) === 0n) ? 0n : b)];
   } else if (al_truthy(xavAmirBsxCmoveP(ins, prevIns))) {
     const b = xavBit(nth(2n, ins));
     const s = nth(2n, prevIns);

@@ -618,14 +618,32 @@ def xav_amir_nhr_read_ok_p(ins: list[Any], prev_ins, op: int, r: int, framed: bo
                         if al_truthy(xav_amir_setcc_zext_p(ins, prev_ins))
                         else None
                     ),
-                    lambda: (
+                    lambda: al_or(
                         (
-                            al_bool((not al_truthy(xav_amir_nhr_reg_partial_p(fpm, r))))
-                            if al_truthy(xav_amir_nhr_reg_dirty_p(fpm, r))
+                            (
+                                (xav_amir_nhr_saved_p(fpm, r) if (not al_num_eq(xav_i2(ins), r)) else None)
+                                if al_num_eq(xav_i1(ins), r)
+                                else None
+                            )
+                            if (al_num_eq(op, 78) or al_num_eq(op, 139))
                             else None
+                        ),
+                        lambda: al_or(
+                            (
+                                (xav_amir_nhr_saved_p(fpm, r) if al_num_eq(xav_i2(ins), r) else None)
+                                if al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins))
+                                else None
+                            ),
+                            lambda: (
+                                (
+                                    al_bool((not al_truthy(xav_amir_nhr_reg_partial_p(fpm, r))))
+                                    if al_truthy(xav_amir_nhr_reg_dirty_p(fpm, r))
+                                    else None
+                                )
+                                if al_truthy(xav_amir_nhr_saved_p(fpm, r))
+                                else None
+                            )
                         )
-                        if al_truthy(xav_amir_nhr_saved_p(fpm, r))
-                        else None
                     )
                 )
             )
@@ -1028,7 +1046,7 @@ def xav_amir_compact_pop_cs_p(op: int, r: int, framed: bool, rbp_saved: bool, rs
 # `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 # write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
 # local
-def xav_amir_nhr_step_cs(nhr_cs0: int, op: int, ins: list[Any], is_uncounted_cs_save: bool, is_cp_push: bool, is_cp_pop: bool, rm_dst: int, rm_off: int, soffs, w12: bool, w13: bool) -> int:
+def xav_amir_nhr_step_cs(nhr_cs0: int, op: int, ins: list[Any], prev_ins, nz_bsx_p: bool, is_uncounted_cs_save: bool, is_cp_push: bool, is_cp_pop: bool, rm_dst: int, rm_off: int, soffs, w12: bool, w13: bool) -> int:
     sreg = (xav_i3(ins) if al_truthy(is_uncounted_cs_save) else (xav_i1(ins) if al_truthy(is_cp_push) else -1))
     c1 = ((nhr_cs0 | 17) if al_num_eq(sreg, 12) else ((nhr_cs0 | 34) if al_num_eq(sreg, 13) else nhr_cs0))
     r12_pop = (al_bool(al_num_eq(xav_i1(ins), 12)) if al_truthy(is_cp_pop) else None)
@@ -1043,9 +1061,19 @@ def xav_amir_nhr_step_cs(nhr_cs0: int, op: int, ins: list[Any], is_uncounted_cs_
         if al_num_eq(rm_dst, 13)
         else None
     )
+    partial_w = (
+        al_bool(al_num_eq(op, 140)) or
+        (
+            (
+                (al_bool(al_num_eq(op, 78)) or al_bool(al_num_eq(op, 139))) and
+                al_bool((not al_truthy(nz_bsx_p)))
+            ) or
+            (al_bool(al_num_eq(op, 76)) and al_bool((not al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins)))))
+        )
+    )
     c2 = ((c1 & (21 ^ -1)) if al_truthy(r12_pop) else (((c1 & (20 ^ -1)) | 16) if al_truthy(r12_rm) else ((
         (c1 | 20)
-        if (al_num_eq(op, 140) and (al_num_eq((c1 & 4), 0) or (not al_num_eq((c1 & 16), 0))))
+        if (al_truthy(partial_w) and (al_num_eq((c1 & 4), 0) or (not al_num_eq((c1 & 16), 0))))
         else ((c1 | 4) & (16 ^ -1))
     ) if (al_truthy(w12) and (not al_num_eq((c1 & 1), 0))) else c1)))
     if al_truthy(r13_pop):
@@ -1053,7 +1081,7 @@ def xav_amir_nhr_step_cs(nhr_cs0: int, op: int, ins: list[Any], is_uncounted_cs_
     elif al_truthy(r13_rm):
         return ((c2 & (40 ^ -1)) | 32)
     elif (al_truthy(w13) and (not al_num_eq((c2 & 2), 0))):
-        if (al_num_eq(op, 140) and (al_num_eq((c2 & 8), 0) or (not al_num_eq((c2 & 32), 0)))):
+        if (al_truthy(partial_w) and (al_num_eq((c2 & 8), 0) or (not al_num_eq((c2 & 32), 0)))):
             return (c2 | 40)
         else:
             return ((c2 | 8) & (32 ^ -1))
@@ -1196,7 +1224,7 @@ def xav_amir_step_cs(ins: list[Any], prev_ins, prev_vk: int, prev_aux: int, prev
         w12 = al_bool((not al_num_eq((wmask & 4096), 0)))
         w13 = al_bool((not al_num_eq((wmask & 8192), 0)))
         nhr_cs0 = (0 if al_truthy(fpm_bare) else al_map_get_or(fpm, 39, 0))
-        nhr_cs3 = xav_amir_nhr_step_cs(nhr_cs0, op, ins, is_uncounted_cs_save, is_cp_push, is_cp_pop, rm_dst, rm_off, soffs1, w12, w13)
+        nhr_cs3 = xav_amir_nhr_step_cs(nhr_cs0, op, ins, prev_ins, xav_amir_bsx_nz_p(ins, fpm), is_uncounted_cs_save, is_cp_push, is_cp_pop, rm_dst, rm_off, soffs1, w12, w13)
         r12_borrowed_p = (in_mir_nhr if al_truthy(in_mir_nhr) else al_bool((not al_num_eq((nhr_cs3 & 5), 0))))
         notw = ((wmask ^ 65535) & 65535)
         am1 = (
@@ -1229,7 +1257,14 @@ def xav_amir_step_cs(ins: list[Any], prev_ins, prev_vk: int, prev_aux: int, prev
         )
         fpm1 = xav_amir_link_taint_fpm(xav_amir_step_fpm_inline(ins, prev_ins, op, rsp, framed, fpm, fpm_bare, l2b, rmask, wmask, code_lbls, nhr_cs3), ins, op, mkind, base, disp, width, rsp, framed, rbp_saved, fpm, xav_amir_fn_t2_in_b(rt_tbls, fn_name))
         fpm1u = xav_amir_us_step(ins, op, mkind, base, disp, width, rsp, framed, fpm, fpm1)
-        fpm1h = xav_amir_hp_step(ins, op, wmask, r12_borrowed_p, fpm, fpm1u)
+        fpm1h = xav_amir_nz_step(
+            ins,
+            prev_ins,
+            op,
+            wmask,
+            fpm,
+            xav_amir_hp_step(ins, op, wmask, r12_borrowed_p, fpm, fpm1u)
+        )
         nhr_seed = (
             0
             if al_num_eq(nhr_cs0, nhr_cs3)
@@ -1656,7 +1691,11 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
             (wcall if al_truthy(is_wrs) else (0 if al_equal(tgt, "rt_tail_guard_chk") else gclr))
         )
     )
-    nfpm = xav_amir_hp_step_call(tgt, fpm, nfpm0)
+    nfpm = xav_amir_nz_step_call(
+        (keep if al_truthy(is_wrs) else 49160),
+        fpm,
+        xav_amir_hp_step_call(tgt, fpm, nfpm0)
+    )
     ncd = xav_amir_call_dead_cd(al_at(st, 13), tgt, gset, gclr)
     nfl_call = (
         lambda fc:
@@ -2901,12 +2940,9 @@ def xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: int, fx_b
     else:
         sb = head(succs)
         do_fx1 = (al_bool((not al_num_eq(fx_mask, 0))) and al_bool(al_num_eq(sb, fx_blk)))
-        do_z = (
-            al_bool((not al_truthy(do_fx1))) and
-            (al_bool((not al_num_eq(z_mask, 0))) and al_bool(al_num_eq(sb, z_blk)))
-        )
+        do_z = (al_bool((not al_num_eq(z_mask, 0))) and al_bool(al_num_eq(sb, z_blk)))
         do_fx = (do_fx1 if al_truthy(do_fx1) else do_z)
-        em = (fx_mask if al_truthy(do_fx1) else (z_mask if al_truthy(do_z) else 0))
+        em = ((fx_mask if al_truthy(do_fx1) else 0) | (z_mask if al_truthy(do_z) else 0))
         do_cp = (al_bool(al_num_eq(sb, fall_blk)) if al_truthy(catch_fall_p) else None)
         do_mv = (al_bool(al_num_eq(sb, fall_blk)) if al_truthy(mv_fall_p) else None)
         est = (
@@ -3297,8 +3333,22 @@ def xav_amir_wl_loop(wl: XaiIntList, nb: int, bmap: XaiBlkVec, imap: XaiInstVec,
                     lambda hp_blk, hp_reg, hp_d:
                         (ub_edges2 if (hp_blk < 0) else xav_amir_mark_hp_edges(ub_edges2, hp_blk, hp_reg, hp_d, None))
                 )(*(xav_amir_hp_prove_edge(imap, s, e, l2b, nb1, al_at(out_st, 10))))
+                nz_edges = (
+                    lambda nz_blk, nz_m:
+                        (ub_edges if (nz_blk < 0) else xav_amir_mark_nz_edges(ub_edges, nz_blk, nz_m, None))
+                )(*(xav_nz_guard_edge(
+                        imap,
+                        s,
+                        e,
+                        l2b,
+                        nb1,
+                        (
+                            lambda pre:
+                                (nth(0, pre) if pairp(pre) else None)
+                        )((None if al_num_eq(al_len(eq_m), 0) else eq_m.get(b)))
+                    )))
                 all_edges = (
-                    (ub_edges if (cedges is None) else xav_append_fast(ub_edges, cedges))
+                    (nz_edges if (cedges is None) else xav_append_fast(nz_edges, cedges))
                     if al_truthy(xav_fpm_bare_p(al_at(out_st, 10)))
                     else (
                         lambda ce_blk:
@@ -3316,9 +3366,9 @@ def xav_amir_wl_loop(wl: XaiIntList, nb: int, bmap: XaiBlkVec, imap: XaiInstVec,
                                                             )((ce1 if (cb_blk < 0) else xav_amir_mark_facts(ce1, cb_blk, [cons(34, sym("cbound"))], None)))
                                                     )((ce0 if (cn_blk < 0) else xav_amir_mark_facts(ce0, cn_blk, [cons(32, sym("cnonempty"))], None)))
                                             )((
-                                                    ub_edges
+                                                    nz_edges
                                                     if (ce_blk < 0)
-                                                    else xav_amir_mark_facts(ub_edges, ce_blk, [cons(32, sym("cempty")), cons(34, sym("cbound"))], None)
+                                                    else xav_amir_mark_facts(nz_edges, ce_blk, [cons(32, sym("cempty")), cons(34, sym("cbound"))], None)
                                                 ))
                                     )(xav_amir_cbound_blk(imap, s, e, l2b, nb1, out_st))
                             )(xav_amir_cnonempty_blk_from(imap, e, l2b, nb1, ce_blk))

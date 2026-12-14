@@ -741,14 +741,34 @@ xav_amir_nhr_read_ok_p(Ins, PrevIns, Op, R, Framed, RbpSaved, MetaNgc, Flags, Fp
                             end of
                                 AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                 _ ->
-                                    case al_truthy(xav_amir_nhr_saved_p(Fpm, R)) of
+                                    case case ((Op =:= 78) orelse (Op =:= 139)) of
                                         true ->
-                                            case al_truthy(xav_amir_nhr_reg_dirty_p(Fpm, R)) of
+                                            case (xav_i1(Ins) =:= R) of
                                                 true ->
-                                                    (not al_truthy(xav_amir_nhr_reg_partial_p(Fpm, R)));
+                                                    case (not (xav_i2(Ins) =:= R)) of true -> xav_amir_nhr_saved_p(Fpm, R); false -> nil end;
                                                 false -> nil
                                             end;
                                         false -> nil
+                                    end of
+                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                        _ ->
+                                            case case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
+                                                true ->
+                                                    case (xav_i2(Ins) =:= R) of true -> xav_amir_nhr_saved_p(Fpm, R); false -> nil end;
+                                                false -> nil
+                                            end of
+                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                _ ->
+                                                    case al_truthy(xav_amir_nhr_saved_p(Fpm, R)) of
+                                                        true ->
+                                                            case al_truthy(xav_amir_nhr_reg_dirty_p(Fpm, R)) of
+                                                                true ->
+                                                                    (not al_truthy(xav_amir_nhr_reg_partial_p(Fpm, R)));
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end
+                                            end
                                     end
                             end
                     end
@@ -1275,8 +1295,8 @@ xav_amir_compact_pop_cs_p(Op, R, Framed, RbpSaved, Rsp, Soffs) ->
 %% `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 %% write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
 % local
-% -spec xav_amir_nhr_step_cs(integer(), integer(), list(), boolean(), boolean(), boolean(), integer(), integer(), any(), boolean(), boolean()) -> integer().
-xav_amir_nhr_step_cs(NhrCs0, Op, Ins, IsUncountedCsSave, IsCpPush, IsCpPop, RmDst, RmOff, Soffs, W12, W13) ->
+% -spec xav_amir_nhr_step_cs(integer(), integer(), list(), any(), boolean(), boolean(), boolean(), boolean(), integer(), integer(), any(), boolean(), boolean()) -> integer().
+xav_amir_nhr_step_cs(NhrCs0, Op, Ins, PrevIns, NzBsxP, IsUncountedCsSave, IsCpPush, IsCpPop, RmDst, RmOff, Soffs, W12, W13) ->
     Sreg = case al_truthy(IsUncountedCsSave) of
         true -> xav_i3(Ins);
         false -> case al_truthy(IsCpPush) of
@@ -1309,12 +1329,15 @@ xav_amir_nhr_step_cs(NhrCs0, Op, Ins, IsUncountedCsSave, IsCpPush, IsCpPop, RmDs
             end;
         false -> nil
     end,
+    PartialW = ((Op =:= 140) orelse
+        (((Op =:= 78) orelse (Op =:= 139)) andalso (not al_truthy(NzBsxP))) orelse
+        ((Op =:= 76) andalso (not al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns))))),
     C2 = case al_truthy(R12Pop) of
         true -> (C1 band (21 bxor -1));
         false -> case al_truthy(R12Rm) of
             true -> ((C1 band (20 bxor -1)) bor 16);
             false -> case (al_truthy(W12) andalso (not ((C1 band 1) =:= 0))) of
-                true -> case ((Op =:= 140) andalso (((C1 band 4) =:= 0) orelse (not ((C1 band 16) =:= 0)))) of
+                true -> case (al_truthy(PartialW) andalso (((C1 band 4) =:= 0) orelse (not ((C1 band 16) =:= 0)))) of
                     true -> (C1 bor 20);
                     false -> ((C1 bor 4) band (16 bxor -1))
                 end;
@@ -1327,7 +1350,7 @@ xav_amir_nhr_step_cs(NhrCs0, Op, Ins, IsUncountedCsSave, IsCpPush, IsCpPop, RmDs
         false -> case al_truthy(R13Rm) of
             true -> ((C2 band (40 bxor -1)) bor 32);
             false -> case (al_truthy(W13) andalso (not ((C2 band 2) =:= 0))) of
-                true -> case ((Op =:= 140) andalso (((C2 band 8) =:= 0) orelse (not ((C2 band 32) =:= 0)))) of
+                true -> case (al_truthy(PartialW) andalso (((C2 band 8) =:= 0) orelse (not ((C2 band 32) =:= 0)))) of
                     true -> (C2 bor 40);
                     false -> ((C2 bor 8) band (32 bxor -1))
                 end;
@@ -1554,6 +1577,8 @@ end)),
                 NhrCs0,
                 Op,
                 Ins,
+                PrevIns,
+                xav_amir_bsx_nz_p(Ins, Fpm),
                 IsUncountedCsSave,
                 IsCpPush,
                 IsCpPop,
@@ -1640,7 +1665,14 @@ end)),
                 xav_amir_fn_t2_in_b(RtTbls, FnName)
             ),
             Fpm1u = xav_amir_us_step(Ins, Op, Mkind, Base, Disp, Width, Rsp, Framed, Fpm, Fpm1),
-            Fpm1h = xav_amir_hp_step(Ins, Op, Wmask, R12BorrowedP, Fpm, Fpm1u),
+            Fpm1h = xav_amir_nz_step(
+                Ins,
+                PrevIns,
+                Op,
+                Wmask,
+                Fpm,
+                xav_amir_hp_step(Ins, Op, Wmask, R12BorrowedP, Fpm, Fpm1u)
+            ),
             NhrSeed = case (NhrCs0 =:= NhrCs3) of
                 true -> 0;
                 false ->
@@ -2505,7 +2537,14 @@ end, 0, 0};
                 end
             )
     end,
-    Nfpm = xav_amir_hp_step_call(Tgt, Fpm, Nfpm0),
+    Nfpm = xav_amir_nz_step_call(
+        case al_truthy(IsWrs) of
+            true -> Keep;
+            false -> 49160
+        end,
+        Fpm,
+        xav_amir_hp_step_call(Tgt, Fpm, Nfpm0)
+    ),
     Ncd = xav_amir_call_dead_cd(al_at(St, 13), Tgt, Gset, Gclr),
     NflCall = begin
         Fc = xav_flag_clr(F4, 31232),
@@ -4241,15 +4280,15 @@ xav_amir_make_edges_fx(Succs, St, FallBlk, FxBlk, FxMask, FxSlot, ZBlk, ZMask, C
         false ->
             Sb = al_car(Succs),
             DoFx1 = ((not (FxMask =:= 0)) andalso (Sb =:= FxBlk)),
-            DoZ = ((not al_truthy(DoFx1)) andalso (not (ZMask =:= 0)) andalso (Sb =:= ZBlk)),
+            DoZ = ((not (ZMask =:= 0)) andalso (Sb =:= ZBlk)),
             DoFx = case DoFx1 of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> DoZ end,
-            Em = case al_truthy(DoFx1) of
-                true -> FxMask;
-                false -> case al_truthy(DoZ) of
-                    true -> ZMask;
-                    false -> 0
-                end
-            end,
+            Em = (case al_truthy(DoFx1) of
+    true -> FxMask;
+    false -> 0
+end bor case al_truthy(DoZ) of
+    true -> ZMask;
+    false -> 0
+end),
             DoCp = case al_truthy(CatchFallP) of true -> (Sb =:= FallBlk); false -> nil end,
             DoMv = case al_truthy(MvFallP) of true -> (Sb =:= FallBlk); false -> nil end,
             Est = case (al_truthy(DoFx) orelse al_truthy(DoCp) orelse al_truthy(DoMv)) of
@@ -4785,19 +4824,42 @@ xav_amir_wl_loop(Wl, Nb, Bmap, Imap, Llist, L2b, InStates, FnName, MetaNgc, RtTb
                                     false -> xav_amir_mark_hp_edges(UbEdges2, HpBlk, HpReg, HpD, nil)
                                 end
                             end,
+                            NzEdges = begin
+                                {values, NzBlk, NzM} = xav_nz_guard_edge(
+                                    Imap,
+                                    S,
+                                    E,
+                                    L2b,
+                                    Nb1,
+                                    begin
+                                        Pre = case (al_len(EqM) =:= 0) of
+                                            true -> nil;
+                                            false -> maps:get(B, EqM, nil)
+                                        end,
+                                        case (is_list(Pre) andalso Pre =/= []) of
+                                            true -> al_nth(0, Pre);
+                                            false -> nil
+                                        end
+                                    end
+                                ),
+                                case (NzBlk < 0) of
+                                    true -> UbEdges;
+                                    false -> xav_amir_mark_nz_edges(UbEdges, NzBlk, NzM, nil)
+                                end
+                            end,
                             AllEdges = case al_truthy(xav_fpm_bare_p(al_at(OutSt, 10))) of
                                 true ->
                                     case (Cedges =:= nil orelse Cedges =:= []) of
-                                        true -> UbEdges;
-                                        false -> xav_append_fast(UbEdges, Cedges)
+                                        true -> NzEdges;
+                                        false -> xav_append_fast(NzEdges, Cedges)
                                     end;
                                 false ->
                                     CeBlk = xav_amir_cempty_blk(Imap, S, E, L2b, Nb1, OutSt),
                                     CnBlk = xav_amir_cnonempty_blk_from(Imap, E, L2b, Nb1, CeBlk),
                                     CbBlk = xav_amir_cbound_blk(Imap, S, E, L2b, Nb1, OutSt),
                                     Ce0 = case (CeBlk < 0) of
-                                        true -> UbEdges;
-                                        false -> xav_amir_mark_facts(UbEdges, CeBlk, [al_cons(32, cempty), al_cons(34, cbound)], nil)
+                                        true -> NzEdges;
+                                        false -> xav_amir_mark_facts(NzEdges, CeBlk, [al_cons(32, cempty), al_cons(34, cbound)], nil)
                                     end,
                                     Ce1 = case (CnBlk < 0) of
                                         true -> Ce0;

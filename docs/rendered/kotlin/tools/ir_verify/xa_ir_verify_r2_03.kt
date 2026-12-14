@@ -832,6 +832,18 @@ private fun xavAmirAdrCdStep(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, cd: 
             }
             return (if ((cd and clr) == 0L) cd else cd and (clr xor -1L)) or setA
         }
+        78L, 139L -> {
+            if ((xavAmirBsxNzP(ins, st[10])) != null) {
+                val d = xavI1(ins)
+                val s = xavI2(ins)
+                val db = xavBitm(d)
+                val clr = (db shl 21L) or (db shl 37L)
+                val setA = if (xavAmirAdrRegP(s, st[3], st[8], st[10], cd)) db shl 21L else 0L
+                return (if ((cd and clr) == 0L) cd else cd and (clr xor -1L)) or setA
+            } else {
+                return xavAmirAdrCdAlu(ins, prevIns, op, st, cd, rw)
+            }
+        }
         76L -> {
             val d = xavI2(ins)
             val s = xavI3(ins)

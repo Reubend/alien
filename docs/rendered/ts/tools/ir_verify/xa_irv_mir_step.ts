@@ -656,14 +656,28 @@ function xavAmirNhrReadOkP(ins: readonly unknown[], prevIns: unknown, op: bigint
               ? ((xavI1(ins) === r) ? xavAmirNhrSavedP(fpm, r) : null)
               : null
           ),
-          () => (
-            al_truthy(xavAmirNhrSavedP(fpm, r))
-              ? (
-                al_truthy(xavAmirNhrRegDirtyP(fpm, r))
-                  ? al_bool((!(al_truthy(xavAmirNhrRegPartialP(fpm, r)))))
+          () => al_or(
+            (
+              ((op === 78n) || (op === 139n))
+                ? ((xavI1(ins) === r) ? ((!(xavI2(ins) === r)) ? xavAmirNhrSavedP(fpm, r) : null) : null)
+                : null
+            ),
+            () => al_or(
+              (
+                al_truthy(xavAmirBsxCmoveP(ins, prevIns))
+                  ? ((xavI2(ins) === r) ? xavAmirNhrSavedP(fpm, r) : null)
+                  : null
+              ),
+              () => (
+                al_truthy(xavAmirNhrSavedP(fpm, r))
+                  ? (
+                    al_truthy(xavAmirNhrRegDirtyP(fpm, r))
+                      ? al_bool((!(al_truthy(xavAmirNhrRegPartialP(fpm, r)))))
+                      : null
+                  )
                   : null
               )
-              : null
+            )
           )
         )
       )
@@ -1113,7 +1127,7 @@ function xavAmirCompactPopCsP(op: bigint, r: bigint, framed: boolean, rbpSaved: 
  * write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
  */
 // local
-function xavAmirNhrStepCs(nhrCs0: bigint, op: bigint, ins: readonly unknown[], isUncountedCsSave: boolean, isCpPush: boolean, isCpPop: boolean, rmDst: bigint, rmOff: bigint, soffs: unknown, w12: boolean, w13: boolean): bigint {
+function xavAmirNhrStepCs(nhrCs0: bigint, op: bigint, ins: readonly unknown[], prevIns: unknown, nzBsxP: boolean, isUncountedCsSave: boolean, isCpPush: boolean, isCpPop: boolean, rmDst: bigint, rmOff: bigint, soffs: unknown, w12: boolean, w13: boolean): bigint {
   const sreg = (al_truthy(isUncountedCsSave) ? xavI3(ins) : (al_truthy(isCpPush) ? xavI1(ins) : -1n));
   const c1 = ((sreg === 12n) ? (nhrCs0 | 17n) : ((sreg === 13n) ? (nhrCs0 | 34n) : nhrCs0));
   const r12Pop = (al_truthy(isCpPop) ? al_bool((xavI1(ins) === 12n)) : null);
@@ -1134,8 +1148,15 @@ function xavAmirNhrStepCs(nhrCs0: bigint, op: bigint, ins: readonly unknown[], i
       })()
       : null
   );
+  const partialW = (
+    al_bool((op === 140n)) ||
+    (
+      ((al_bool((op === 78n)) || al_bool((op === 139n))) && al_bool((!al_truthy(nzBsxP)))) ||
+      (al_bool((op === 76n)) && al_bool((!(al_truthy(xavAmirBsxCmoveP(ins, prevIns))))))
+    )
+  );
   const c2 = (al_truthy(r12Pop) ? (c1 & (21n ^ -1n)) : (al_truthy(r12Rm) ? ((c1 & (20n ^ -1n)) | 16n) : ((al_truthy(w12) && (!((c1 & 1n) === 0n))) ? (
-    ((op === 140n) && (((c1 & 4n) === 0n) || (!((c1 & 16n) === 0n))))
+    (al_truthy(partialW) && (((c1 & 4n) === 0n) || (!((c1 & 16n) === 0n))))
       ? (c1 | 20n)
       : ((c1 | 4n) & (16n ^ -1n))
   ) : c1)));
@@ -1144,7 +1165,7 @@ function xavAmirNhrStepCs(nhrCs0: bigint, op: bigint, ins: readonly unknown[], i
   } else if (al_truthy(r13Rm)) {
     return ((c2 & (40n ^ -1n)) | 32n);
   } else if ((al_truthy(w13) && (!((c2 & 2n) === 0n)))) {
-    if (((op === 140n) && (((c2 & 8n) === 0n) || (!((c2 & 32n) === 0n))))) {
+    if ((al_truthy(partialW) && (((c2 & 8n) === 0n) || (!((c2 & 32n) === 0n))))) {
       return (c2 | 40n);
     } else {
       return ((c2 | 8n) & (32n ^ -1n));
@@ -1300,7 +1321,7 @@ function xavAmirStepCs(ins: readonly unknown[], prevIns: unknown, prevVk: bigint
     const w12 = al_bool((!((wmask & 4096n) === 0n)));
     const w13 = al_bool((!((wmask & 8192n) === 0n)));
     const nhrCs0 = (al_truthy(fpmBare) ? 0n : al_map_get_or(fpm, 39n, 0n));
-    const nhrCs3 = xavAmirNhrStepCs(nhrCs0, op, ins, isUncountedCsSave, isCpPush, isCpPop, rmDst, rmOff, soffs1, w12, w13);
+    const nhrCs3 = xavAmirNhrStepCs(nhrCs0, op, ins, prevIns, xavAmirBsxNzP(ins, fpm), isUncountedCsSave, isCpPush, isCpPop, rmDst, rmOff, soffs1, w12, w13);
     const r12BorrowedP = (al_truthy(inMirNhr) ? inMirNhr : al_bool((!((nhrCs3 & 5n) === 0n))));
     const notw = ((wmask ^ 65535n) & 65535n);
     const am1 = (() => {
@@ -1344,7 +1365,7 @@ function xavAmirStepCs(ins: readonly unknown[], prevIns: unknown, prevVk: bigint
     );
     const fpm1 = xavAmirLinkTaintFpm(xavAmirStepFpmInline(ins, prevIns, op, rsp, framed, fpm, fpmBare, l2b, rmask, wmask, codeLbls, nhrCs3), ins, op, mkind, base, disp, width, rsp, framed, rbpSaved, fpm, xavAmirFnT2InB(rtTbls, fnName));
     const fpm1u = xavAmirUsStep(ins, op, mkind, base, disp, width, rsp, framed, fpm, fpm1);
-    const fpm1h = xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u);
+    const fpm1h = xavAmirNzStep(ins, prevIns, op, wmask, fpm, xavAmirHpStep(ins, op, wmask, r12BorrowedP, fpm, fpm1u));
     const nhrSeed = (
       (nhrCs0 === nhrCs3)
         ? 0n
@@ -1757,7 +1778,7 @@ function xavAmirCallPostSt(ins: readonly unknown[], prevIns: unknown, st: XaiAmi
         (al_truthy(isWrs) ? wcall : (al_equal(tgt, "rt_tail_guard_chk") ? 0n : gclr))
       )
   );
-  const nfpm = xavAmirHpStepCall(tgt, fpm, nfpm0);
+  const nfpm = xavAmirNzStepCall((al_truthy(isWrs) ? keep : 49160n), fpm, xavAmirHpStepCall(tgt, fpm, nfpm0));
   const ncd = xavAmirCallDeadCd(al_at(st, 13n), tgt, gset, gclr);
   const nflCall = (() => {
     const fc = xavFlagClr(f4, 31232n);
@@ -3151,9 +3172,9 @@ export function xavAmirMakeEdgesFx(succs: XaiIntList, st: XaiAmirSt, fallBlk: bi
   } else {
     const sb = head(succs);
     const doFx1 = (al_bool((!(fxMask === 0n))) && al_bool((sb === fxBlk)));
-    const doZ = (al_bool((!al_truthy(doFx1))) && (al_bool((!(zMask === 0n))) && al_bool((sb === zBlk))));
+    const doZ = (al_bool((!(zMask === 0n))) && al_bool((sb === zBlk)));
     const doFx = (al_truthy(doFx1) ? doFx1 : doZ);
-    const em = (al_truthy(doFx1) ? fxMask : (al_truthy(doZ) ? zMask : 0n));
+    const em = ((al_truthy(doFx1) ? fxMask : 0n) | (al_truthy(doZ) ? zMask : 0n));
     const doCp = (al_truthy(catchFallP) ? al_bool((sb === fallBlk)) : null);
     const doMv = (al_truthy(mvFallP) ? al_bool((sb === fallBlk)) : null);
     const est = (
@@ -3559,17 +3580,39 @@ export function xavAmirWlLoop(wl: XaiIntList, nb: bigint, bmap: XaiBlkVec, imap:
             return xavAmirMarkHpEdges(ubEdges2, hpBlk, hpReg, hpD, null);
           }
         })();
+        const nzEdges = (() => {
+          const [nzBlk, nzM] = xavNzGuardEdge(
+          imap,
+          s,
+          e,
+          l2b,
+          nb1,
+          (() => {
+            const pre = ((al_len(eqM) === 0n) ? null : (eqM.get(b) ?? null));
+            if (pairp(pre)) {
+              return nth(0n, pre);
+            } else {
+              return null;
+            }
+          })()
+        );
+          if ((nzBlk < 0n)) {
+            return ubEdges;
+          } else {
+            return xavAmirMarkNzEdges(ubEdges, nzBlk, nzM, null);
+          }
+        })();
         const allEdges = (
           al_truthy(xavFpmBareP(al_at(outSt, 10n)))
-            ? ((cedges === null) ? ubEdges : xavAppendFast(ubEdges, cedges))
+            ? ((cedges === null) ? nzEdges : xavAppendFast(nzEdges, cedges))
             : (() => {
               const ceBlk = xavAmirCemptyBlk(imap, s, e, l2b, nb1, outSt);
               const cnBlk = xavAmirCnonemptyBlkFrom(imap, e, l2b, nb1, ceBlk);
               const cbBlk = xavAmirCboundBlk(imap, s, e, l2b, nb1, outSt);
               const ce0 = (
                 (ceBlk < 0n)
-                  ? ubEdges
-                  : xavAmirMarkFacts(ubEdges, ceBlk, [cons(32n, sym("cempty")), cons(34n, sym("cbound"))], null)
+                  ? nzEdges
+                  : xavAmirMarkFacts(nzEdges, ceBlk, [cons(32n, sym("cempty")), cons(34n, sym("cbound"))], null)
               );
               const ce1 = ((cnBlk < 0n) ? ce0 : xavAmirMarkFacts(ce0, cnBlk, [cons(32n, sym("cnonempty"))], null));
               const ce2 = ((cbBlk < 0n) ? ce1 : xavAmirMarkFacts(ce1, cbBlk, [cons(34n, sym("cbound"))], null));

@@ -656,6 +656,20 @@ def xav_amir_adr_cd_step(ins: list[Any], prev_ins, st: XaiAmirSt, cd: int, rw: i
             else 0
         )
         return ((cd if al_num_eq((cd & clr), 0) else (cd & (clr ^ -1))) | set_a)
+    elif al_equal(__xar_case_k, 78) or al_equal(__xar_case_k, 139):
+        if al_truthy(xav_amir_bsx_nz_p(ins, al_at(st, 10))):
+            d = xav_i1(ins)
+            s = xav_i2(ins)
+            db = xav_bitm(d)
+            clr = (al_wrap((db << 21)) | al_wrap((db << 37)))
+            set_a = (
+                al_wrap((db << 21))
+                if al_truthy(xav_amir_adr_reg_p(s, al_at(st, 3), al_at(st, 8), al_at(st, 10), cd))
+                else 0
+            )
+            return ((cd if al_num_eq((cd & clr), 0) else (cd & (clr ^ -1))) | set_a)
+        else:
+            return xav_amir_adr_cd_alu(ins, prev_ins, op, st, cd, rw)
     elif al_equal(__xar_case_k, 76):
         d = xav_i2(ins)
         s = xav_i3(ins)

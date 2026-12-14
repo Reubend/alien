@@ -4290,7 +4290,16 @@ def xav_amir_tcb_mv_write_p(fpm: XaiFpMap, base: int, disp, w: int) -> bool:
 # only where the old value can survive; any other instruction is stepped in `fpm` itself.
 def xav_amir_pair_fpm(ins: list[Any], prev_ins, fpm: XaiFpMap) -> XaiFpMap:
     op = head(ins)
-    if (not pairp(prev_ins)):
+    if al_truthy(xav_amir_bsx_nz_p(ins, fpm)):
+        d = nth(1, ins)
+        s = nth(2, ins)
+        f0 = xav_fpm_del_mask(fpm, xav_bit(d))
+        f1 = (f0 if al_num_eq((xav_fp_mask(fpm) & xav_bit(s)), 0) else map_put(f0, d, sym("raw")))
+        if (al_wrap((s + 16)) in fpm):
+            return map_put(f1, al_wrap((d + 16)), sym("raw"))
+        else:
+            return f1
+    elif (not pairp(prev_ins)):
         return fpm
     elif (al_num_eq(op, 141) and al_eq(head(prev_ins), 140) and al_equal(nth(2, prev_ins), nth(1, ins))):
         return xav_fpm_del_mask(fpm, xav_bit(nth(1, ins)))
@@ -4579,6 +4588,9 @@ def xav_amir_llbl_step(ins: list[Any], prev_ins, fpm: XaiFpMap, fpm1: XaiFpMap, 
         lambda b:
             ((m0 & ((b ^ 65535) & 65535)) if al_num_eq((m0 & xav_bit(nth(2, ins))), 0) else (m0 | b))
     )(xav_bit(nth(1, ins))) if al_num_eq(op, 1) else ((
+        lambda b, s:
+            ((m0 & ((b ^ 65535) & 65535)) if al_num_eq((m0 & xav_bit(s)), 0) else (m0 | b))
+    )(xav_bit(nth(1, ins)), nth(2, ins)) if al_truthy(xav_amir_bsx_nz_p(ins, fpm)) else ((
         lambda b, s, treg:
             (
                 (m0 & ((b ^ 65535) & 65535))
@@ -4592,9 +4604,9 @@ def xav_amir_llbl_step(ins: list[Any], prev_ins, fpm: XaiFpMap, fpm1: XaiFpMap, 
                 if ((not al_num_eq((m0 & xav_bit(d)), 0)) or (not al_num_eq((m0 & xav_bit(s)), 0)))
                 else m0
             )
-    )(nth(2, ins), nth(3, ins)) if al_num_eq(op, 76) else ((m0 | wmask) if (not al_num_eq((rmask & m0), 0)) else (m0 & ((wmask ^ 65535) & 65535))))))))))))))))
+    )(nth(2, ins), nth(3, ins)) if al_num_eq(op, 76) else ((m0 | wmask) if (not al_num_eq((rmask & m0), 0)) else (m0 & ((wmask ^ 65535) & 65535)))))))))))))))))
     e0 = al_map_get_or(fpm, 37, 0)
-    e1, pm = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls)
+    e1, pm = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls, xav_amir_bsx_nz_p(ins, fpm))
     m2 = (m1 | pm)
     e2 = (e1 & ((m2 ^ 65535) & 65535))
     f1 = ((map_del(fpm1, 36) if (36 in fpm1) else fpm1) if al_num_eq(m2, 0) else map_put(fpm1, 36, m2))
@@ -4734,7 +4746,7 @@ def xav_amir_static_tag_p(prev_ins, r: int, tag, code_lbls: XaiStrSet) -> bool:
 # register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 # `rep movs`, ...) promotes its written GPRs to key 36.
 # local
-def xav_amir_elbl_step(ins: list[Any], prev_ins, e0: int, rmask: int, wmask: int, l2b: XaiStrIntMap, code_lbls: XaiStrSet):
+def xav_amir_elbl_step(ins: list[Any], prev_ins, e0: int, rmask: int, wmask: int, l2b: XaiStrIntMap, code_lbls: XaiStrSet, nz_bsx_p: bool):
     op = head(ins)
     notw = ((wmask ^ 65535) & 65535)
     if al_num_eq(op, 15):
@@ -4754,6 +4766,11 @@ def xav_amir_elbl_step(ins: list[Any], prev_ins, e0: int, rmask: int, wmask: int
         b = xav_bit(nth(1, ins))
         e1 = (e0 & notw)
         return ((e1 if al_num_eq((e0 & xav_bit(nth(2, ins))), 0) else (e1 | b)), 0)
+    elif al_truthy(nz_bsx_p):
+        b = xav_bit(nth(1, ins))
+        s = nth(2, ins)
+        e1 = (e0 & notw)
+        return (e1, (0 if al_num_eq((e0 & xav_bit(s)), 0) else b))
     elif al_truthy(xav_amir_bsx_cmove_p(ins, prev_ins)):
         b = xav_bit(nth(2, ins))
         s = nth(2, prev_ins)

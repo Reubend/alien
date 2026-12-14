@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 136 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2833,6 +2833,201 @@ func xavAmirMvNeedMask(k int64) int64 {
 	}
 }
 
+// True when `ins` is `bsf`/`bsr d, s` (78 / 139) whose source `s` is proven nonzero in `fpm[42]`, so the instruction
+// unconditionally writes all 64 bits of `d` and never observes the prior value of `d`.
+func xavAmirBsxNzP(ins []any, fpm XaiFpMap) bool {
+	op := alHead(ins)
+	return (((op == 78) || (op == 139)) && (!((xavFpmNz(fpm) & xavBitm(xavI2(ins))) == 0)))
+}
+
+// Advance must-nonzero GPR bitmask `fpm[42]` across one non-call instruction `ins`, reading old mask from `fpm` and
+// writing onto `fpm-out` with zero map mutations when the mask is absent and unchanged.
+func xavAmirNzStep(ins []any, prevIns any, op int64, wmask int64, fpm XaiFpMap, fpmOut XaiFpMap) XaiFpMap {
+	nz0 := xavFpmNz(fpm)
+	if (nz0 == 0) {
+		if alEq(fpmOut, fpm) {
+			return fpmOut
+		} else {
+			return xavFpmNzPut(fpmOut, 0)
+		}
+	} else if (op == 1) {
+		d := xavI1(ins)
+		s := xavI2(ins)
+		db := xavBitm(d)
+		clr := (nz0 & ((db ^ 65535) & 65535))
+		nz1 := func() any { if ((nz0 & xavBitm(s)) == 0) { return clr }; return (clr | db) }()
+		if (alEq(fpmOut, fpm) && (nz1 == nz0)) {
+			return fpmOut
+		} else {
+			return xavFpmNzPut(fpmOut, nz1)
+		}
+	} else if ((op == 76) && (!(alTruthy(xavAmirBsxCmoveP(ins, prevIns))))) {
+		d := xavI2(ins)
+		s := xavI3(ins)
+		db := xavBitm(d)
+		both := ((!((nz0 & db) == 0)) && (!((nz0 & xavBitm(s)) == 0)))
+		nz1 := func() any { if alTruthy(both) { return nz0 }; return (nz0 & ((db ^ 65535) & 65535)) }()
+		if (alEq(fpmOut, fpm) && (nz1 == nz0)) {
+			return fpmOut
+		} else {
+			return xavFpmNzPut(fpmOut, nz1)
+		}
+	} else if (wmask == 0) {
+		if alEq(fpmOut, fpm) {
+			return fpmOut
+		} else {
+			return xavFpmNzPut(fpmOut, nz0)
+		}
+	} else {
+		nz1 := (nz0 & ((wmask ^ 65535) & 65535))
+		if (alEq(fpmOut, fpm) && (nz1 == nz0)) {
+			return fpmOut
+		} else {
+			return xavFpmNzPut(fpmOut, nz1)
+		}
+	}
+}
+
+// Preserve only `keep-m` bits of must-nonzero GPR bitmask `fpm[42]` across a call.
+func xavAmirNzStepCall(keepM int64, fpmIn XaiFpMap, fpmOut XaiFpMap) XaiFpMap {
+	nz1 := (xavFpmNz(fpmIn) & keepM)
+	if (alEq(fpmOut, fpmIn) && (nz1 == xavFpmNz(fpmIn))) {
+		return fpmOut
+	} else {
+		return xavFpmNzPut(fpmOut, nz1)
+	}
+}
+
+// Identify a ZF-setting instruction before jcc `i0` in `[s, ...)` that proves register `r` nonzero on its `ZF=0` edge;
+// returns `(values r pol copies-p)` where `pol` is `"e"` or `"ne"` and `copies-p` is true when prior copies share `r != 0`.
+// local
+func xavNzGuardShape(imap XaiInstVec, s int64, i0 int64) (int64, string, bool) {
+	cc0 := nth(1, alAt(imap, i0))
+	if (!(alEqual(cc0, "e") || alEqual(cc0, "ne"))) {
+		return -1, "", nil
+	} else {
+		k := xavZeroGuardSkipXmm(imap, s, alWrap((i0 - 1)))
+		if (k < s) {
+			return -1, "", nil
+		} else {
+			ins1 := alAt(imap, k)
+			op1 := alHead(ins1)
+			if ((op1 == 28) && alTruthy(xavRegOkP(xavI1(ins1))) && alEqual(xavI1(ins1), xavI2(ins1))) {
+				return xavI1(ins1), cc0, true
+			} else if ((op1 == 10) && alTruthy(xavRegOkP(xavI1(ins1))) && alEqual(xavI2(ins1), 0)) {
+				return xavI1(ins1), cc0, true
+			} else if (((op1 == 23) || (op1 == 24) || (op1 == 25) || (op1 == 26) || (op1 == 27)) &&
+				alTruthy(xavRegOkP(xavI1(ins1))) &&
+				alTruthy(xavRegOkP(xavI2(ins1)))) {
+				return xavI1(ins1), cc0, nil
+			} else if (((op1 == 11) || (op1 == 12) || (op1 == 31) || (op1 == 32) || (op1 == 33)) &&
+				alTruthy(xavRegOkP(xavI1(ins1))) &&
+				numberp(xavI2(ins1)) &&
+				(!f64p(xavI2(ins1))) &&
+				alTruthy(xavI32OkP(xavI2(ins1)))) {
+				return xavI1(ins1), cc0, nil
+			} else if (((op1 == 34) || (op1 == 35) || (op1 == 36)) &&
+				alTruthy(xavRegOkP(xavI1(ins1))) &&
+				alTruthy(fixnump(xavI2(ins1))) &&
+				(!((xavI2(ins1) & 63) == 0))) {
+				return xavI1(ins1), cc0, nil
+			} else {
+				return -1, "", nil
+			}
+		}
+	}
+}
+
+// Target block and GPR bitmask `(values blk mask)` proven nonzero on the `ZF=0` edge leaving block `[s, e)`, or
+// `(values -1 0)` when the block does not end in a recognized nonzero-proving `jcc`.
+func xavNzGuardEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fallBlk int64, eq0 any) (int64, int64) {
+	i0 := alWrap((e - 1))
+	if ((alWrap((i0 - 1)) < s) ||
+		alTruthy(func() any {
+			op0 := alHead(alAt(imap, i0))
+			return (!((op0 == 5) || (op0 == 6)))
+		}())) {
+		return -1, 0
+	} else {
+		r, pol, copiesP := xavNzGuardShape(imap, s, i0)
+		if (r < 0) {
+			return -1, 0
+		} else {
+			tgt := nth(2, alAt(imap, i0))
+			tk := xavLblKey(tgt)
+			blk := func() any {
+				if alEqual(pol, "e") {
+					if (alTruthy(xavTrapLabelP(tgt)) || (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk)))) {
+						return fallBlk
+					} else {
+						return -1
+					}
+				} else if alEqual(pol, "ne") {
+					if (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk))) {
+						return alGet(l2b, tk)
+					} else {
+						return -1
+					}
+				} else {
+					return -1
+				}
+			}()
+			if (blk < 0) {
+				return -1, 0
+			} else {
+				mask := func() any {
+					if alTruthy(copiesP) {
+						k := xavZeroGuardSkipXmm(imap, s, alWrap((i0 - 1)))
+						vids := xavVidSimLoop(imap, s, k, xavEqToVids(eq0, 0, map[any]any{}), 16)
+						vr := alMapGetOr(vids, r, r)
+						return (xavVidMatchMaskLoop(vids, vr, vr, 0, 0) | xavBitm(r))
+					} else {
+						return xavBitm(r)
+					}
+				}()
+				return blk, mask
+			}
+		}
+	}
+}
+
+// Set must-nonzero GPR bits `nz-m` inside `fpm[42]` on every edge entering `nz-blk`.
+func xavAmirMarkNzEdges(edges XaiEdgeList, nzBlk int64, nzM int64, acc XaiEdgeList) XaiEdgeList {
+	if (edges == nil) {
+		return reverse(acc)
+	} else {
+		ed := alHead(edges)
+		st := alTail(ed)
+		if (!(alHead(ed) == nzBlk)) {
+			return xavAmirMarkNzEdges(alTail(edges), nzBlk, nzM, alCons(ed, acc))
+		} else {
+			fpm := alAt(st, 10)
+			nz1 := (xavFpmNz(fpm) | nzM)
+			nfpm := xavFpmNzPut(fpm, nz1)
+			nst := xavAmirStCfiOf(
+				xavAmirMkSt(
+					alAt(st, 0),
+					alAt(st, 1),
+					alAt(st, 2),
+					alAt(st, 3),
+					alAt(st, 4),
+					alAt(st, 5),
+					alAt(st, 6),
+					alAt(st, 7),
+					alAt(st, 8),
+					alAt(st, 9),
+					nfpm,
+					alAt(st, 11),
+					alAt(st, 12),
+					alAt(st, 13),
+				),
+				st,
+			)
+			return xavAmirMarkNzEdges(alTail(edges), nzBlk, nzM, alCons(alCons(alHead(ed), nst), acc))
+		}
+	}
+}
+
 // Call-clobbered dead-register mask (state slot 13) after one non-call instruction: overwriting a register clears its
 // bit, a computation from a dead register propagates it, and a reload from a `'clob` frame spill sets it.
 // local
@@ -2865,6 +3060,12 @@ func xavAmirClobDeadMask(ins []any, prevIns any, c0 int64, spill bool, rsp int64
 		(((op == 24) || (op == 27) || (op == 163)) && alEqual(xavI1(ins), xavI2(ins)))) {
 		return (c0 & notw)
 	} else if (op == 1) {
+		if ((c0 & xavBitm(xavI2(ins))) == 0) {
+			return (c0 & notw)
+		} else {
+			return ((c0 & notw) | xavBitm(xavI1(ins)))
+		}
+	} else if alTruthy(xavAmirBsxNzP(ins, fpm)) {
 		if ((c0 & xavBitm(xavI2(ins))) == 0) {
 			return (c0 & notw)
 		} else {

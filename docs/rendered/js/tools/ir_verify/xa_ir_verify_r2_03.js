@@ -953,6 +953,24 @@ function xavAmirAdrCdStep(ins, prevIns, st, cd, rw, codeLbls) {
       );
       return ((((cd & clr) === 0n) ? cd : (cd & (clr ^ -1n))) | setA);
     }
+    case 78n:
+    case 139n:
+    {
+      if (al_truthy(xavAmirBsxNzP(ins, al_at(st, 10n)))) {
+        const d = xavI1(ins);
+        const s = xavI2(ins);
+        const db = xavBitm(d);
+        const clr = (al_wrap((db << 21n)) | al_wrap((db << 37n)));
+        const setA = (
+          al_truthy(xavAmirAdrRegP(s, al_at(st, 3n), al_at(st, 8n), al_at(st, 10n), cd))
+            ? al_wrap((db << 21n))
+            : 0n
+        );
+        return ((((cd & clr) === 0n) ? cd : (cd & (clr ^ -1n))) | setA);
+      } else {
+        return xavAmirAdrCdAlu(ins, prevIns, op, st, cd, rw);
+      }
+    }
     case 76n:
     {
       const d = xavI2(ins);

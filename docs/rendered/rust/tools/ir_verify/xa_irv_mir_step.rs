@@ -734,15 +734,33 @@ fn xav_amir_nhr_read_ok_p(ins: Vec<Val>, prev_ins: Val, op: i64, r: i64, framed:
                     } else {
                         None
                     },
-                    || if al_truthy(&(xav_amir_nhr_saved_p(fpm, r))) {
-                        if al_truthy(&(xav_amir_nhr_reg_dirty_p(fpm, r))) {
-                            (!(al_truthy(&(xav_amir_nhr_reg_partial_p(fpm, r)))))
+                    || al_or(
+                        if ((op == 78) || (op == 139)) {
+                            if (xav_i1(ins) == r) {
+                                (if (!(xav_i2(ins) == r)) { xav_amir_nhr_saved_p(fpm, r) } else { None })
+                            } else {
+                                None
+                            }
                         } else {
                             None
-                        }
-                    } else {
-                        None
-                    }
+                        },
+                        || al_or(
+                            if al_truthy(&(xav_amir_bsx_cmove_p(ins, prev_ins))) {
+                                (if (xav_i2(ins) == r) { xav_amir_nhr_saved_p(fpm, r) } else { None })
+                            } else {
+                                None
+                            },
+                            || if al_truthy(&(xav_amir_nhr_saved_p(fpm, r))) {
+                                if al_truthy(&(xav_amir_nhr_reg_dirty_p(fpm, r))) {
+                                    (!(al_truthy(&(xav_amir_nhr_reg_partial_p(fpm, r)))))
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        )
+                    )
                 )
             )
         )
@@ -1165,7 +1183,7 @@ fn xav_amir_compact_pop_cs_p(op: i64, r: i64, framed: bool, rbp_saved: bool, rsp
 /// `r12`, 32 for `r13`, xav-amir-nhr-reg-partial-p): the register then holds the caller's heap register until a full
 /// write clears the flag, and joins union the flags, so a path that never overwrote it keeps every read rejected.
 // local
-fn xav_amir_nhr_step_cs(nhr_cs0: i64, op: i64, ins: Vec<Val>, is_uncounted_cs_save: bool, is_cp_push: bool, is_cp_pop: bool, rm_dst: i64, rm_off: i64, soffs: Val, w12: bool, w13: bool) -> i64 {
+fn xav_amir_nhr_step_cs(nhr_cs0: i64, op: i64, ins: Vec<Val>, prev_ins: Val, nz_bsx_p: bool, is_uncounted_cs_save: bool, is_cp_push: bool, is_cp_pop: bool, rm_dst: i64, rm_off: i64, soffs: Val, w12: bool, w13: bool) -> i64 {
     let sreg = (if al_truthy(&(is_uncounted_cs_save)) { xav_i3(ins) } else { (if al_truthy(&(is_cp_push)) { xav_i1(ins) } else { -1 }) });
     let c1 = (if (sreg == 12) { (nhr_cs0 | 17) } else { (if (sreg == 13) { (nhr_cs0 | 34) } else { nhr_cs0 }) });
     let r12_pop = (if al_truthy(&(is_cp_pop)) { (xav_i1(ins) == 12) } else { None });
@@ -1186,7 +1204,14 @@ fn xav_amir_nhr_step_cs(nhr_cs0: i64, op: i64, ins: Vec<Val>, is_uncounted_cs_sa
     } else {
         None
     };
-    let c2 = (if al_truthy(&(r12_pop)) { (c1 & (21 ^ -1)) } else { (if al_truthy(&(r12_rm)) { ((c1 & (20 ^ -1)) | 16) } else { (if (al_truthy(&(w12)) && (!((c1 & 1) == 0))) { if ((op == 140) && (((c1 & 4) == 0) || (!((c1 & 16) == 0)))) {
+    let partial_w = (
+        (op == 140) ||
+        (
+            (((op == 78) || (op == 139)) && (!al_truthy(&(nz_bsx_p)))) ||
+            ((op == 76) && (!(al_truthy(&(xav_amir_bsx_cmove_p(ins, prev_ins))))))
+        )
+    );
+    let c2 = (if al_truthy(&(r12_pop)) { (c1 & (21 ^ -1)) } else { (if al_truthy(&(r12_rm)) { ((c1 & (20 ^ -1)) | 16) } else { (if (al_truthy(&(w12)) && (!((c1 & 1) == 0))) { if (al_truthy(&(partial_w)) && (((c1 & 4) == 0) || (!((c1 & 16) == 0)))) {
         (c1 | 20)
     } else {
         ((c1 | 4) & (16 ^ -1))
@@ -1196,7 +1221,7 @@ fn xav_amir_nhr_step_cs(nhr_cs0: i64, op: i64, ins: Vec<Val>, is_uncounted_cs_sa
     } else if al_truthy(&(r13_rm)) {
         ((c2 & (40 ^ -1)) | 32)
     } else if (al_truthy(&(w13)) && (!((c2 & 2) == 0))) {
-        if ((op == 140) && (((c2 & 8) == 0) || (!((c2 & 32) == 0)))) {
+        if (al_truthy(&(partial_w)) && (((c2 & 8) == 0) || (!((c2 & 32) == 0)))) {
             (c2 | 40)
         } else {
             ((c2 | 8) & (32 ^ -1))
@@ -1358,7 +1383,7 @@ fn xav_amir_step_cs(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_aux: i64, p
         let w12 = (!((wmask & 4096) == 0));
         let w13 = (!((wmask & 8192) == 0));
         let nhr_cs0 = (if al_truthy(&(fpm_bare)) { 0 } else { al_map_get_or(fpm, 39, 0) });
-        let nhr_cs3 = xav_amir_nhr_step_cs(nhr_cs0, op, ins, is_uncounted_cs_save, is_cp_push, is_cp_pop, rm_dst, rm_off, soffs1, w12, w13);
+        let nhr_cs3 = xav_amir_nhr_step_cs(nhr_cs0, op, ins, prev_ins, xav_amir_bsx_nz_p(ins, fpm), is_uncounted_cs_save, is_cp_push, is_cp_pop, rm_dst, rm_off, soffs1, w12, w13);
         let r12_borrowed_p = (if al_truthy(&(in_mir_nhr)) { in_mir_nhr } else { (!((nhr_cs3 & 5) == 0)) });
         let notw = ((wmask ^ 65535) & 65535);
         let am1 = {
@@ -1406,7 +1431,14 @@ fn xav_amir_step_cs(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_aux: i64, p
         };
         let fpm1 = xav_amir_link_taint_fpm(xav_amir_step_fpm_inline(ins, prev_ins, op, rsp, framed, fpm, fpm_bare, l2b, rmask, wmask, code_lbls, nhr_cs3), ins, op, mkind, base, disp, width, rsp, framed, rbp_saved, fpm, xav_amir_fn_t2_in_b(rt_tbls, fn_name));
         let fpm1u = xav_amir_us_step(ins, op, mkind, base, disp, width, rsp, framed, fpm, fpm1);
-        let fpm1h = xav_amir_hp_step(ins, op, wmask, r12_borrowed_p, fpm, fpm1u);
+        let fpm1h = xav_amir_nz_step(
+            ins,
+            prev_ins,
+            op,
+            wmask,
+            fpm,
+            xav_amir_hp_step(ins, op, wmask, r12_borrowed_p, fpm, fpm1u)
+        );
         let nhr_seed = if (nhr_cs0 == nhr_cs3) {
             0
         } else {
@@ -1848,7 +1880,11 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
             (if al_truthy(&(is_wrs)) { wcall } else { (if (tgt == "rt_tail_guard_chk") { 0 } else { gclr }) })
         )
     };
-    let nfpm = xav_amir_hp_step_call(tgt, fpm, nfpm0);
+    let nfpm = xav_amir_nz_step_call(
+        (if al_truthy(&(is_wrs)) { keep } else { 49160 }),
+        fpm,
+        xav_amir_hp_step_call(tgt, fpm, nfpm0)
+    );
     let ncd = xav_amir_call_dead_cd(al_at(st, 13), tgt, gset, gclr);
     let nfl_call = {
         let fc = xav_flag_clr(f4, 31232);
@@ -3187,9 +3223,9 @@ pub fn xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: i64, f
     } else {
         let sb = head(succs);
         let do_fx1 = ((!(fx_mask == 0)) && (sb == fx_blk));
-        let do_z = ((!al_truthy(&(do_fx1))) && ((!(z_mask == 0)) && (sb == z_blk)));
+        let do_z = ((!(z_mask == 0)) && (sb == z_blk));
         let do_fx = (if al_truthy(&(do_fx1)) { do_fx1 } else { do_z });
-        let em = (if al_truthy(&(do_fx1)) { fx_mask } else { (if al_truthy(&(do_z)) { z_mask } else { 0 }) });
+        let em = ((if al_truthy(&(do_fx1)) { fx_mask } else { 0 }) | (if al_truthy(&(do_z)) { z_mask } else { 0 }));
         let do_cp = (if al_truthy(&(catch_fall_p)) { (sb == fall_blk) } else { None });
         let do_mv = (if al_truthy(&(mv_fall_p)) { (sb == fall_blk) } else { None });
         let est = if (al_truthy(&(do_fx)) || al_truthy(&(do_cp)) || al_truthy(&(do_mv))) {
@@ -3596,17 +3632,39 @@ pub fn xav_amir_wl_loop(wl: XaiIntList, nb: i64, bmap: XaiBlkVec, imap: XaiInstV
                         xav_amir_mark_hp_edges(ub_edges2, hp_blk, hp_reg, hp_d, None)
                     }
                 };
+                let nz_edges = {
+                    let (nz_blk, nz_m) = xav_nz_guard_edge(
+                    imap,
+                    s,
+                    e,
+                    l2b,
+                    nb1,
+                    {
+                        let pre = (if (eq_m.len() == 0) { None } else { eq_m.get(b) });
+                        if pairp(pre) {
+                            nth(0, pre)
+                        } else {
+                            None
+                        }
+                    }
+                );
+                    if (nz_blk < 0) {
+                        ub_edges
+                    } else {
+                        xav_amir_mark_nz_edges(ub_edges, nz_blk, nz_m, None)
+                    }
+                };
                 let all_edges = if al_truthy(&(xav_fpm_bare_p(al_at(out_st, 10)))) {
-                    (if cedges.is_none() { ub_edges } else { xav_append_fast(ub_edges, cedges) })
+                    (if cedges.is_none() { nz_edges } else { xav_append_fast(nz_edges, cedges) })
                 } else {
                     {
                         let ce_blk = xav_amir_cempty_blk(imap, s, e, l2b, nb1, out_st);
                         let cn_blk = xav_amir_cnonempty_blk_from(imap, e, l2b, nb1, ce_blk);
                         let cb_blk = xav_amir_cbound_blk(imap, s, e, l2b, nb1, out_st);
                         let ce0 = if (ce_blk < 0) {
-                            ub_edges
+                            nz_edges
                         } else {
-                            xav_amir_mark_facts(ub_edges, ce_blk, vec![cons(32, sym("cempty")), cons(34, sym("cbound"))], None)
+                            xav_amir_mark_facts(nz_edges, ce_blk, vec![cons(32, sym("cempty")), cons(34, sym("cbound"))], None)
                         };
                         let ce1 = if (cn_blk < 0) {
                             ce0

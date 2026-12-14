@@ -4853,23 +4853,36 @@ xav_amir_tcb_mv_write_p(Fpm, Base, Disp, W) ->
 % -spec xav_amir_pair_fpm(list(), any(), xai_fp_map()) -> xai_fp_map().
 xav_amir_pair_fpm(Ins, PrevIns, Fpm) ->
     Op = al_car(Ins),
-    case (not (is_list(PrevIns) andalso PrevIns =/= [])) of
-        true -> Fpm;
-        false -> case ((Op =:= 141) andalso (al_car(PrevIns) =:= 140) andalso (al_nth(2, PrevIns) =:= al_nth(1, Ins))) of
-            true -> xav_fpm_del_mask(Fpm, xav_bit(al_nth(1, Ins)));
-            false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
-                true -> D = al_nth(2, Ins),
-                S = al_nth(2, PrevIns),
-                F0 = xav_fpm_del_mask(Fpm, xav_bit(D)),
-                F1 = case ((xav_fp_mask(Fpm) band xav_bit(S)) =:= 0) of
-                    true -> F0;
-                    false -> al_put(F0, D, raw)
-                end,
-                case maps:is_key(al_wrap((S + 16)), Fpm) of
-                    true -> al_put(F1, al_wrap((D + 16)), raw);
-                    false -> F1
-                end;
-                false -> Fpm
+    case al_truthy(xav_amir_bsx_nz_p(Ins, Fpm)) of
+        true -> D = al_nth(1, Ins),
+        S = al_nth(2, Ins),
+        F0 = xav_fpm_del_mask(Fpm, xav_bit(D)),
+        F1 = case ((xav_fp_mask(Fpm) band xav_bit(S)) =:= 0) of
+            true -> F0;
+            false -> al_put(F0, D, raw)
+        end,
+        case maps:is_key(al_wrap((S + 16)), Fpm) of
+            true -> al_put(F1, al_wrap((D + 16)), raw);
+            false -> F1
+        end;
+        false -> case (not (is_list(PrevIns) andalso PrevIns =/= [])) of
+            true -> Fpm;
+            false -> case ((Op =:= 141) andalso (al_car(PrevIns) =:= 140) andalso (al_nth(2, PrevIns) =:= al_nth(1, Ins))) of
+                true -> xav_fpm_del_mask(Fpm, xav_bit(al_nth(1, Ins)));
+                false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
+                    true -> D_1 = al_nth(2, Ins),
+                    S_1 = al_nth(2, PrevIns),
+                    F0_1 = xav_fpm_del_mask(Fpm, xav_bit(D_1)),
+                    F1_1 = case ((xav_fp_mask(Fpm) band xav_bit(S_1)) =:= 0) of
+                        true -> F0_1;
+                        false -> al_put(F0_1, D_1, raw)
+                    end,
+                    case maps:is_key(al_wrap((S_1 + 16)), Fpm) of
+                        true -> al_put(F1_1, al_wrap((D_1 + 16)), raw);
+                        false -> F1_1
+                    end;
+                    false -> Fpm
+                end
             end
         end
     end.
@@ -5182,24 +5195,32 @@ xav_amir_llbl_step(Ins, PrevIns, Fpm, Fpm1, L2b, Rmask, Wmask, CodeLbls) ->
                                                     true -> (M0 band ((B_5 bxor 65535) band 65535));
                                                     false -> (M0 bor B_5)
                                                 end;
-                                                false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
-                                                    true -> B_6 = xav_bit(al_nth(2, Ins)),
-                                                    S = al_nth(2, PrevIns),
-                                                    Treg = al_nth(3, Ins),
-                                                    case ((M0 band (xav_bit(S) bor xav_bit(Treg))) =:= 0) of
+                                                false -> case al_truthy(xav_amir_bsx_nz_p(Ins, Fpm)) of
+                                                    true -> B_6 = xav_bit(al_nth(1, Ins)),
+                                                    S = al_nth(2, Ins),
+                                                    case ((M0 band xav_bit(S)) =:= 0) of
                                                         true -> (M0 band ((B_6 bxor 65535) band 65535));
                                                         false -> (M0 bor B_6)
                                                     end;
-                                                    false -> case (Op =:= 76) of
-                                                        true -> D = al_nth(2, Ins),
-                                                        S_1 = al_nth(3, Ins),
-                                                        case ((not ((M0 band xav_bit(D)) =:= 0)) orelse (not ((M0 band xav_bit(S_1)) =:= 0))) of
-                                                            true -> (M0 bor xav_bit(D));
-                                                            false -> M0
+                                                    false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
+                                                        true -> B_7 = xav_bit(al_nth(2, Ins)),
+                                                        S_1 = al_nth(2, PrevIns),
+                                                        Treg = al_nth(3, Ins),
+                                                        case ((M0 band (xav_bit(S_1) bor xav_bit(Treg))) =:= 0) of
+                                                            true -> (M0 band ((B_7 bxor 65535) band 65535));
+                                                            false -> (M0 bor B_7)
                                                         end;
-                                                        false -> case (not ((Rmask band M0) =:= 0)) of
-                                                            true -> (M0 bor Wmask);
-                                                            false -> (M0 band ((Wmask bxor 65535) band 65535))
+                                                        false -> case (Op =:= 76) of
+                                                            true -> D = al_nth(2, Ins),
+                                                            S_2 = al_nth(3, Ins),
+                                                            case ((not ((M0 band xav_bit(D)) =:= 0)) orelse (not ((M0 band xav_bit(S_2)) =:= 0))) of
+                                                                true -> (M0 bor xav_bit(D));
+                                                                false -> M0
+                                                            end;
+                                                            false -> case (not ((Rmask band M0) =:= 0)) of
+                                                                true -> (M0 bor Wmask);
+                                                                false -> (M0 band ((Wmask bxor 65535) band 65535))
+                                                            end
                                                         end
                                                     end
                                                 end
@@ -5215,7 +5236,7 @@ xav_amir_llbl_step(Ins, PrevIns, Fpm, Fpm1, L2b, Rmask, Wmask, CodeLbls) ->
         end
     end,
     E0 = al_map_get_or(Fpm, 37, 0),
-    {values, E1, Pm} = xav_amir_elbl_step(Ins, PrevIns, E0, Rmask, Wmask, L2b, CodeLbls),
+    {values, E1, Pm} = xav_amir_elbl_step(Ins, PrevIns, E0, Rmask, Wmask, L2b, CodeLbls, xav_amir_bsx_nz_p(Ins, Fpm)),
     M2 = (M1 bor Pm),
     E2 = (E1 band ((M2 bxor 65535) band 65535)),
     F1 = case (M2 =:= 0) of
@@ -5329,8 +5350,8 @@ xav_amir_static_tag_p(PrevIns, R, Tag, CodeLbls) ->
 %% register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 %% `rep movs`, ...) promotes its written GPRs to key 36.
 % local
-% -spec xav_amir_elbl_step(list(), any(), integer(), integer(), integer(), xai_str_int_map(), xai_str_set()) -> any().
-xav_amir_elbl_step(Ins, PrevIns, E0, Rmask, Wmask, L2b, CodeLbls) ->
+% -spec xav_amir_elbl_step(list(), any(), integer(), integer(), integer(), xai_str_int_map(), xai_str_set(), boolean()) -> any().
+xav_amir_elbl_step(Ins, PrevIns, E0, Rmask, Wmask, L2b, CodeLbls, NzBsxP) ->
     Op = al_car(Ins),
     Notw = ((Wmask bxor 65535) band 65535),
     case (Op =:= 15) of
@@ -5353,41 +5374,50 @@ xav_amir_elbl_step(Ins, PrevIns, E0, Rmask, Wmask, L2b, CodeLbls) ->
     true -> E1;
     false -> (E1 bor B_1)
 end, 0};
-                        false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
-                            true -> B_2 = xav_bit(al_nth(2, Ins)),
-                            S = al_nth(2, PrevIns),
-                            Treg = al_nth(3, Ins),
+                        false -> case al_truthy(NzBsxP) of
+                            true -> B_2 = xav_bit(al_nth(1, Ins)),
+                            S = al_nth(2, Ins),
                             E1_1 = (E0 band Notw),
-                            SE = (not ((E0 band xav_bit(S)) =:= 0)),
-                            TE = (not ((E0 band xav_bit(Treg)) =:= 0)),
-                            {values, case al_truthy(TE) of
-    true -> (E1_1 bor B_2);
-    false -> E1_1
+                            {values, E1_1, case ((E0 band xav_bit(S)) =:= 0) of
+    true -> 0;
+    false -> B_2
+end};
+                            false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
+                                true -> B_3 = xav_bit(al_nth(2, Ins)),
+                                S_1 = al_nth(2, PrevIns),
+                                Treg = al_nth(3, Ins),
+                                E1_2 = (E0 band Notw),
+                                SE = (not ((E0 band xav_bit(S_1)) =:= 0)),
+                                TE = (not ((E0 band xav_bit(Treg)) =:= 0)),
+                                {values, case al_truthy(TE) of
+    true -> (E1_2 bor B_3);
+    false -> E1_2
 end, case al_truthy(SE) of
-    true -> B_2;
+    true -> B_3;
     false -> 0
 end};
-                            false -> case (Op =:= 76) of
-                                true -> B_3 = xav_bit(al_nth(2, Ins)),
-                                {values, case ((E0 band (B_3 bor xav_bit(al_nth(3, Ins)))) =:= 0) of
+                                false -> case (Op =:= 76) of
+                                    true -> B_4 = xav_bit(al_nth(2, Ins)),
+                                    {values, case ((E0 band (B_4 bor xav_bit(al_nth(3, Ins)))) =:= 0) of
     true -> E0;
-    false -> (E0 bor B_3)
+    false -> (E0 bor B_4)
 end, 0};
-                                false -> case ((Op =:= 14) andalso (not ((E0 band xav_bit(al_nth(2, Ins))) =:= 0))) of
-                                    true -> B_4 = xav_bit(al_nth(1, Ins)),
-                                    E1_2 = (E0 band Notw),
-                                    case (al_nth(3, Ins) =:= 0) of
-                                        true -> {values, (E1_2 bor B_4), 0};
-                                        false -> {values, E1_2, B_4}
-                                    end;
-                                    false -> case (((Op =:= 11) orelse (Op =:= 12)) andalso (not ((E0 band xav_bit(al_nth(1, Ins))) =:= 0))) of
-                                        true -> case (al_nth(2, Ins) =:= 0) of
-                                            true -> {values, E0, 0};
-                                            false -> {values, (E0 band Notw), xav_bit(al_nth(1, Ins))}
+                                    false -> case ((Op =:= 14) andalso (not ((E0 band xav_bit(al_nth(2, Ins))) =:= 0))) of
+                                        true -> B_5 = xav_bit(al_nth(1, Ins)),
+                                        E1_3 = (E0 band Notw),
+                                        case (al_nth(3, Ins) =:= 0) of
+                                            true -> {values, (E1_3 bor B_5), 0};
+                                            false -> {values, E1_3, B_5}
                                         end;
-                                        false -> case ((Wmask =:= 0) orelse ((Rmask band E0) =:= 0) orelse al_truthy(xav_amir_addr_read_op_p(Op))) of
-                                            true -> {values, (E0 band Notw), 0};
-                                            false -> {values, (E0 band Notw), Wmask}
+                                        false -> case (((Op =:= 11) orelse (Op =:= 12)) andalso (not ((E0 band xav_bit(al_nth(1, Ins))) =:= 0))) of
+                                            true -> case (al_nth(2, Ins) =:= 0) of
+                                                true -> {values, E0, 0};
+                                                false -> {values, (E0 band Notw), xav_bit(al_nth(1, Ins))}
+                                            end;
+                                            false -> case ((Wmask =:= 0) orelse ((Rmask band E0) =:= 0) orelse al_truthy(xav_amir_addr_read_op_p(Op))) of
+                                                true -> {values, (E0 band Notw), 0};
+                                                false -> {values, (E0 band Notw), Wmask}
+                                            end
                                         end
                                     end
                                 end

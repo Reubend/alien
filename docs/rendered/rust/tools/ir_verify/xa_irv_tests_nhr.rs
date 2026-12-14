@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 27 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 29 fns, 0 structs | 0 effectful]
 
 /// Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
 /// r12/r13 borrowed, offset-0 saves, indirect rsp-aliased slot overwrites, and symbol shadowing.
@@ -3902,7 +3902,10 @@ fn xav_pol_neg_t2_rmv_cases() -> Vec<Val> {
                 "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
             ]
         ],
-        append(xav_pol_neg_bsx_fpx_cases(), xav_pol_neg_t2_wrs_zgrd_cases())
+        append(
+            xav_pol_neg_bsx_fpx_cases(),
+            append(xav_pol_neg_t2_wrs_zgrd_cases(), xav_pol_neg_bsx_nz_prespill_cases())
+        )
     )
 }
 
@@ -5229,7 +5232,10 @@ fn xav_pol_pos_s1_nhr_fphdr_cases() -> Vec<Val> {
                 )
             ]
         ],
-        append(xav_pol_pos_bsx_fpx_cases(), xav_pol_pos_t2_wrs_zgrd_cases())
+        append(
+            xav_pol_pos_bsx_fpx_cases(),
+            append(xav_pol_pos_t2_wrs_zgrd_cases(), xav_pol_pos_bsx_nz_prespill_cases())
+        )
     )
 }
 
@@ -5600,6 +5606,592 @@ fn xav_pol_pos_t2_wrs_zgrd_cases() -> Vec<Val> {
                     vec![21]
                 ]
             )
+        ]
+    ]
+}
+
+/// Positive regressions for pre-spill closure-guard alias preservation across GS/ALU/running-GC ops, NHR `bsf+cmove`
+/// full-def on `r13`, must-nonzero `bsf`/`bsr` guards (`sar`/`xor` + `je`), and zero-polarity tag-7 fixnum implications.
+// local
+fn xav_pol_pos_bsx_nz_prespill_cases() -> Vec<Val> {
+    let cal = vec!["xfn_bnzp_h", 0, 0, true, vec![vec![0, "xfn_bnzp_h"], vec![4, 0, 7], vec![21]]];
+    vec![
+        vec![
+            "clo-pos-prespill-gs-imul-gcd",
+            None,
+            xav_pol_dump(
+                "xfn_bnp1",
+                2,
+                vec![
+                    vec![0, "xfn_bnp1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![20, 7],
+                    vec![12, 4, 16],
+                    vec![3, 5, -16, 7],
+                    vec![150, 200, 0],
+                    vec![37, 11, 6],
+                    vec![142, 5, -8, 1],
+                    vec![142, 5, -24, 7],
+                    vec![14, 11, 7, -4],
+                    vec![13, 11, 7],
+                    vec![5, "ne", 9701],
+                    vec![1, 7, 6],
+                    vec![2, 10, 5, -16],
+                    vec![2, 11, 10, 4],
+                    vec![59, 11],
+                    vec![0, 9701],
+                    vec![142, 5, -16, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "nhr-pos-r13-bsf-cmove",
+            true,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnp2",
+                        0,
+                        112,
+                        None,
+                        vec![
+                            vec![0, "xfn_bnp2"],
+                            vec![70, 11, 504],
+                            vec![22, 4, 11],
+                            vec![5, "be", "rt_sb_stack_err"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1515870755],
+                            vec![12, 4, 24],
+                            vec![3, 5, -16, 12],
+                            vec![3, 5, -24, 13],
+                            vec![4, 11, 64],
+                            vec![78, 13, 7],
+                            vec![76, "e", 13, 11],
+                            vec![1, 0, 13],
+                            vec![2, 12, 5, -16],
+                            vec![2, 13, 5, -24],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            )
+        ],
+        vec![
+            "bsx-pos-nz-sar-je-bsf",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnp3",
+                        0,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_bnp3"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 0],
+                            vec![12, 4, 8],
+                            vec![9, "xfn_bnzp_h"],
+                            vec![36, 0, 3],
+                            vec![5, "e", 9703],
+                            vec![78, 11, 0],
+                            vec![34, 11, 3],
+                            vec![1, 6, 11],
+                            vec![4, 7, 7],
+                            vec![9, "rt_b_vec_ref"],
+                            vec![0, 9703],
+                            vec![4, 0, 7],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    cal
+                ]
+            )
+        ],
+        vec![
+            "bsx-pos-nz-xor-je-crossblk-bsr",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnp4",
+                        1,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_bnp4"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![9, "xfn_bnzp_h"],
+                            vec![27, 0, 3],
+                            vec![5, "e", 9704],
+                            vec![10, 3, 0],
+                            vec![5, "e", 9704],
+                            vec![139, 11, 0],
+                            vec![33, 11, 63],
+                            vec![34, 11, 3],
+                            vec![1, 6, 11],
+                            vec![1, 7, 3],
+                            vec![9, "rt_b_vec_ref"],
+                            vec![0, 9704],
+                            vec![4, 0, 7],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    cal
+                ]
+            )
+        ],
+        vec![
+            "impl-pos-tag7-zero-polarity-and-zmask-union",
+            None,
+            xav_pol_dump(
+                "xfn_bnp5",
+                2,
+                vec![
+                    vec![0, "xfn_bnp5"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 2],
+                    vec![20, 7],
+                    vec![20, 7],
+                    vec![1, 10, 7],
+                    vec![31, 10, 7],
+                    vec![5, "e", 9705],
+                    vec![10, 10, 6],
+                    vec![5, "ne", 9706],
+                    vec![0, 9705],
+                    vec![28, 10, 10],
+                    vec![5, "ne", 9706],
+                    vec![24, 10, 7],
+                    vec![3, 5, -16, 10],
+                    vec![4, 8, 3],
+                    vec![37, 8, 7],
+                    vec![3, 5, -24, 8],
+                    vec![4, 7, 16],
+                    vec![9, "rt_alloc"],
+                    vec![0, 9706],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
+        ]
+    ]
+}
+
+/// Negative regressions for `op 142` pre-spill overwrites, NHR `bsf` leaks, invalid nonzero guards, and tag-7 polarity/clobbers.
+// local
+fn xav_pol_neg_bsx_nz_prespill_cases() -> Vec<Val> {
+    let cal = vec!["xfn_bnzn_h", 0, 0, true, vec![vec![0, "xfn_bnzn_h"], vec![4, 0, 7], vec![21]]];
+    vec![
+        vec![
+            "clo-neg-prespill-imm142-overwrite",
+            None,
+            xav_pol_dump(
+                "xfn_bnn1",
+                1,
+                vec![
+                    vec![0, "xfn_bnn1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![20, 7],
+                    vec![3, 5, -16, 7],
+                    vec![142, 5, -16, 7],
+                    vec![14, 11, 7, -4],
+                    vec![13, 11, 7],
+                    vec![5, "ne", 9711],
+                    vec![1, 7, 6],
+                    vec![2, 10, 5, -16],
+                    vec![2, 11, 10, 4],
+                    vec![59, 11],
+                    vec![0, 9711],
+                    vec![142, 5, -16, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "xfn_bnn1@13: unverified call-r target r11"
+        ],
+        vec![
+            "clo-neg-prespill-imm142-misaligned",
+            None,
+            xav_pol_dump(
+                "xfn_bnn2",
+                1,
+                vec![
+                    vec![0, "xfn_bnn2"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![20, 7],
+                    vec![12, 4, 16],
+                    vec![3, 5, -16, 7],
+                    vec![142, 5, -28, 0],
+                    vec![14, 11, 7, -4],
+                    vec![13, 11, 7],
+                    vec![5, "ne", 9712],
+                    vec![1, 7, 6],
+                    vec![2, 10, 5, -16],
+                    vec![2, 11, 10, 4],
+                    vec![59, 11],
+                    vec![0, 9712],
+                    vec![142, 5, -16, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "xfn_bnn2@14: unverified call-r target r11"
+        ],
+        vec![
+            "nhr-neg-r13-bsf-lone-read",
+            true,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn3",
+                        0,
+                        112,
+                        None,
+                        vec![
+                            vec![0, "xfn_bnn3"],
+                            vec![70, 11, 504],
+                            vec![22, 4, 11],
+                            vec![5, "be", "rt_sb_stack_err"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1515870755],
+                            vec![12, 4, 24],
+                            vec![3, 5, -16, 12],
+                            vec![3, 5, -24, 13],
+                            vec![78, 13, 7],
+                            vec![1, 0, 13],
+                            vec![2, 12, 5, -16],
+                            vec![2, 13, 5, -24],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "xfn_bnn3@11: R4 violation: read of unsaved/uninitialized heap reg r13"
+        ],
+        vec![
+            "nhr-neg-r13-bsf-cmovne",
+            true,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn4",
+                        0,
+                        112,
+                        None,
+                        vec![
+                            vec![0, "xfn_bnn4"],
+                            vec![70, 11, 504],
+                            vec![22, 4, 11],
+                            vec![5, "be", "rt_sb_stack_err"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1515870755],
+                            vec![12, 4, 24],
+                            vec![3, 5, -16, 12],
+                            vec![3, 5, -24, 13],
+                            vec![4, 11, 64],
+                            vec![78, 13, 7],
+                            vec![76, "ne", 13, 11],
+                            vec![1, 0, 13],
+                            vec![2, 12, 5, -16],
+                            vec![2, 13, 5, -24],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "xfn_bnn4@12: R4 violation: read of unsaved/uninitialized heap reg r13"
+        ],
+        vec![
+            "nhr-neg-r13-bsf-self-src",
+            true,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn5",
+                        0,
+                        112,
+                        None,
+                        vec![
+                            vec![0, "xfn_bnn5"],
+                            vec![70, 11, 504],
+                            vec![22, 4, 11],
+                            vec![5, "be", "rt_sb_stack_err"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1515870755],
+                            vec![12, 4, 24],
+                            vec![3, 5, -16, 12],
+                            vec![3, 5, -24, 13],
+                            vec![4, 11, 64],
+                            vec![78, 13, 13],
+                            vec![76, "e", 13, 11],
+                            vec![1, 0, 13],
+                            vec![2, 12, 5, -16],
+                            vec![2, 13, 5, -24],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "xfn_bnn5@11: R4 violation: read of unsaved/uninitialized heap reg r13"
+        ],
+        vec![
+            "bsx-neg-nz-sar0-je-bsf",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn6",
+                        0,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_bnn6"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 0],
+                            vec![12, 4, 8],
+                            vec![9, "xfn_bnzn_h"],
+                            vec![36, 0, 0],
+                            vec![5, "e", 9716],
+                            vec![78, 11, 0],
+                            vec![34, 11, 3],
+                            vec![1, 6, 11],
+                            vec![4, 7, 7],
+                            vec![9, "rt_b_vec_ref"],
+                            vec![0, 9716],
+                            vec![4, 0, 7],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    cal
+                ]
+            ),
+            "xfn_bnn6@12: call-clobbered register passed in rsi to rt_b_vec_ref"
+        ],
+        vec![
+            "bsx-neg-nz-cmp-nonzero-je-bsf",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn7",
+                        0,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_bnn7"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 0],
+                            vec![12, 4, 8],
+                            vec![9, "xfn_bnzn_h"],
+                            vec![10, 0, 8],
+                            vec![5, "e", 9717],
+                            vec![78, 11, 0],
+                            vec![34, 11, 3],
+                            vec![1, 6, 11],
+                            vec![4, 7, 7],
+                            vec![9, "rt_b_vec_ref"],
+                            vec![0, 9717],
+                            vec![4, 0, 7],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    cal
+                ]
+            ),
+            "xfn_bnn7@12: call-clobbered register passed in rsi to rt_b_vec_ref"
+        ],
+        vec![
+            "bsx-neg-nz-join-drops-bsf",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn8",
+                        1,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_bnn8"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![9, "xfn_bnzn_h"],
+                            vec![10, 3, 0],
+                            vec![5, "e", 9718],
+                            vec![28, 0, 0],
+                            vec![5, "e", 9719],
+                            vec![0, 9718],
+                            vec![78, 11, 0],
+                            vec![34, 11, 3],
+                            vec![1, 6, 11],
+                            vec![1, 7, 3],
+                            vec![9, "rt_b_vec_ref"],
+                            vec![0, 9719],
+                            vec![4, 0, 7],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    cal
+                ]
+            ),
+            "xfn_bnn8@15: call-clobbered register passed in rsi to rt_b_vec_ref"
+        ],
+        vec![
+            "bsx-neg-nz-clobbered-between-bsf",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_bnn9",
+                        1,
+                        0,
+                        true,
+                        vec![
+                            vec![0, "xfn_bnn9"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![9, "xfn_bnzn_h"],
+                            vec![27, 0, 3],
+                            vec![5, "e", 9720],
+                            vec![1, 0, 3],
+                            vec![78, 11, 0],
+                            vec![34, 11, 3],
+                            vec![1, 6, 11],
+                            vec![1, 7, 3],
+                            vec![9, "rt_b_vec_ref"],
+                            vec![0, 9720],
+                            vec![4, 0, 7],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    cal
+                ]
+            ),
+            "xfn_bnn9@13: call-clobbered register passed in rsi to rt_b_vec_ref"
+        ],
+        vec![
+            "impl-neg-tag7-wrong-branch-jne",
+            None,
+            xav_pol_dump(
+                "xfn_bnn10",
+                1,
+                vec![
+                    vec![0, "xfn_bnn10"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![20, 7],
+                    vec![1, 10, 7],
+                    vec![31, 10, 7],
+                    vec![5, "e", 9720],
+                    vec![10, 10, 6],
+                    vec![5, "ne", 9722],
+                    vec![0, 9720],
+                    vec![28, 10, 10],
+                    vec![5, "ne", 9721],
+                    vec![0, 9722],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21],
+                    vec![0, 9721],
+                    vec![4, 8, 3],
+                    vec![37, 8, 7],
+                    vec![3, 5, -16, 8],
+                    vec![4, 7, 16],
+                    vec![9, "rt_alloc"],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "xfn_bnn10@23: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+        ],
+        vec![
+            "impl-neg-tag7-witness-clobbered",
+            None,
+            xav_pol_dump(
+                "xfn_bnn11",
+                1,
+                vec![
+                    vec![0, "xfn_bnn11"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![20, 7],
+                    vec![1, 10, 7],
+                    vec![31, 10, 7],
+                    vec![5, "e", 9723],
+                    vec![10, 10, 6],
+                    vec![5, "ne", 9724],
+                    vec![0, 9723],
+                    vec![1, 7, 6],
+                    vec![28, 10, 10],
+                    vec![5, "ne", 9724],
+                    vec![4, 8, 3],
+                    vec![37, 8, 7],
+                    vec![3, 5, -16, 8],
+                    vec![4, 7, 16],
+                    vec![9, "rt_alloc"],
+                    vec![0, 9724],
+                    vec![4, 0, 7],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
         ]
     ]
 }
