@@ -2212,6 +2212,68 @@ pub fn xal_st_dbg_parity() -> Option<String> {
         (!dec.is_none())
     })) {
         "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode"
+    } else if al_truthy(&({
+        let z16 = xal_bytes_of(vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let o0 = xal_build_obj(
+            "o_xclo_",
+            None,
+            None,
+            xal_bytes_of(vec![195]),
+            None,
+            None,
+            "",
+            None,
+            "",
+            None,
+            "",
+            None,
+            None,
+            None
+        );
+        let o16 = xal_build_obj(
+            "o_xclo16_",
+            None,
+            None,
+            xal_bytes_of(vec![195]),
+            None,
+            None,
+            "",
+            None,
+            "",
+            None,
+            z16,
+            None,
+            None,
+            None
+        );
+        let b_empty = xal_encode_xao2(map_put(o0, 15, concat(bytes_u32(0), bytes_u32(6), "xclo:f")));
+        let b_part = xal_encode_xao2(map_put(o16, 15, concat(bytes_u32(8), bytes_u32(6), "xclo:f")));
+        let b_max = xal_encode_xao2(map_put(o16, 15, concat(bytes_u32(4294967295), bytes_u32(6), "xclo:f")));
+        let b_ok = xal_encode_xao2(map_put(o16, 15, concat(bytes_u32(0), bytes_u32(6), "xclo:f")));
+        al_or(
+            {
+                let (d1, _e1) = xal_decode_xao2_safe(b_empty);
+                (!d1.is_none())
+            },
+            || al_or(
+                {
+                    let (d2, _e2) = xal_decode_xao2_safe(b_part);
+                    (!d2.is_none())
+                },
+                || al_or(
+                    {
+                        let (d3, _e3) = xal_decode_xao2_safe(b_max);
+                        (!d3.is_none())
+                    },
+                    || {
+                        let (d4, _e4) = xal_decode_xao2_safe(b_ok);
+                        d4.is_none()
+                    }
+                )
+            )
+        )
+    })) {
+        "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed"
     } else if (al_truthy(&(xa_xao_ae_worker_kind_ok_p(
             "raw-f64-v2",
             "x86_64-pc-windows-msvc",

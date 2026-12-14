@@ -3267,7 +3267,19 @@ template <typename V = AlVal>
         al_truthy(is_a64)
       ) &&
       xal_validate_exports_bin(raw, al_at_c<13>(pv), al_at_c<14>(pv), l_cb) &&
-      xal_validate_defs_bin(raw, al_at_c<14>(pv), al_at_c<15>(pv), int64_t{-1}) &&
+      al_truthy([&]() -> AlVal {
+        if (al_at_c<14>(pv) == al_at_c<15>(pv)) {
+          return true;
+        } else {
+          return ((l_cb >= int64_t{16}) &&
+            xal_validate_defs_bin(
+              raw,
+              al_at_c<14>(pv),
+              al_at_c<15>(pv),
+              al_fx_sub(l_cb, int64_t{16})
+            ));
+        }
+      }()) &&
       xal_validate_u64_tbl_bin(raw, al_at_c<15>(pv), al_at_c<16>(pv)) &&
       xal_validate_u64_tbl_bin(raw, al_at_c<16>(pv), al_at_c<17>(pv)) &&
       xal_validate_u64_tbl_bin(raw, al_at_c<17>(pv), al_at_c<18>(pv)))) {

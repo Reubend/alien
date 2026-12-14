@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 147 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 149 fns, 0 structs | 2 effectful]
 -module(alien_mod).
 -export([xa_obj_coff_payload_len/1, xa_obj_coff_patch_u32/3, xa_obj_coff_patch_u64/3, xa_obj_coff_push_list_patched/4, xa_obj_coff_push_str_patched/5, xa_obj_coff_push_payload_patched/3, xa_obj_coff_push_name8/2, xa_obj_coff_intern_str/3, xa_obj_coff_push_sym/9, xa_obj_coff_push_aux_sec/4, xa_obj_coff_push_reloc/4, xa_obj_coff_push_fhdr/4, xa_obj_coff_push_shdr/7, xa_obj_coff_has_post_fp_rsp_p/2, xa_obj_coff_pick_fpreg_loop/1, xa_obj_coff_pick_fpreg/1, xa_obj_coff_encode_uop/3, xa_obj_coff_encode_uops_loop/3, xa_obj_coff_push_u16_list/2, xa_obj_coff_uop_offs_ok_p/2, xa_obj_coff_check_unwind/3, xa_obj_coff_build_unwind_loop/6, xa_obj_coff_sec_num/1, xa_obj_coff_sec_sym_idx/1, xa_obj_coff_global_set/2, xa_obj_coff_index_locals/2, xa_obj_coff_filter_locals/3, xa_obj_coff_emit_def_syms/6, xa_obj_coff_emit_ext_syms/6, xa_obj_coff_proc_trelocs/6, xa_obj_coff_proc_drelocs/6, xa_obj_coff_push_relocs_loop/2, xa_obj_coff_push_reloc_tbl/3, xa_obj_coff_reloc_tbl_sz/1, xa_obj_coff_emit/1, xa_obj_coff_qs_routines_ir/0, xa_obj_coff_init_program_ir_qs/3, xa_obj_coff_dw_rels_check/2, xa_obj_coff_emit_dbg/3, xa_be_leaf_has_f64_p/1, xa_be_leaf_count_regs/3, xa_be_leaf_op_var_p/1, xa_be_leaf_op_immi_p/2, xa_be_leaf_op_ty_p/2, xa_be_x64_leaf_ra_tgt_sysv/0, xa_be_x64_leaf_ra_tgt_win64/0, xa_be_x64_leaf_sig_ok_td_p/5, xa_be_x64_leaf_fix_regs_td/4, xa_be_x64_leaf_cnt_i64/2, xa_be_x64_leaf_chk_loop_td/6, xa_be_x64_leaf_chk_nn_args/2, xa_be_x64_leaf_nn_test_rax/4, xa_be_x64_leaf_chk_args_td/3, xa_be_x64_leaf_tag_args_td/6, xa_be_x64_leaf_emit_tramp_td/7, xa_be_x64_leaf_emit_tramp_tags/8, xa_be_x64_leaf_clone_try_tags/4, xa_be_x64_leaf_clone_try/4, xa_be_x64_leaf_tramp_try/4, xa_be_x64_leaf_compile_clone_tags/7, xa_be_x64_leaf_fix_regs_tags/4, xa_be_x64_leaf_pure_def_p/2, xa_be_x64_leaf_r11_dead_wl/4, xa_be_x64_leaf_r11_dead_p/4, xa_be_x64_leaf_compile_clone_opts/8, xa_be_x64_leaf_compile_clone/7, xa_be_a64_leaf_ra_tgt/0, xa_be_a64_leaf_compile_clone_opts/6, xa_be_a64_leaf_compile_clone/5, xa_be_a64_leaf_compile_clone_tags/5, xa_be_leaf_ut_peel/7, xa_be_leaf_ut_reach/5, xa_be_leaf_ut_cfg_ok_p/3, xa_be_leaf_untag_air/3, xa_be_leaf_untag_nnz_air/1, xa_be_x64_leaf_untag_clone_try_ex/4, xa_be_a64_leaf_untag_clone_try/3]).
 
@@ -378,7 +378,7 @@ xa_obj_coff_sec_num(Sec) ->
             true -> 3;
             false -> case ((Sec =:= bss) orelse (Sec =:= "bss")) of
                 true -> 4;
-                false -> 1
+                false -> error(("xa-obj-coff-emit: unknown section kind: " ++ al_str(Sec)))
             end
         end
     end.
@@ -394,6 +394,60 @@ xa_obj_coff_sec_sym_idx(Sec) ->
                 false -> error(("xa-obj-coff-emit: unknown section kind: " ++ al_str(Sec)))
             end
         end
+    end.
+
+%% Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds.
+% local
+xa_obj_coff_sec_sz(Sec, TextSz, DataSz, BssSz) ->
+    case ((Sec =:= text) orelse (Sec =:= "text")) of
+        true -> TextSz;
+        false -> case ((Sec =:= data) orelse (Sec =:= "data")) of
+            true -> DataSz;
+            false -> case ((Sec =:= bss) orelse (Sec =:= "bss")) of
+                true -> BssSz;
+                false -> error(("xa-obj-coff-emit: unknown section kind: " ++ al_str(Sec)))
+            end
+        end
+    end.
+
+%% Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names.
+% local
+xa_obj_coff_check_syms(Syms, TextSz, DataSz, BssSz, DupP, Seen) ->
+    case (Syms =:= nil orelse Syms =:= []) of
+        true -> Seen;
+        false ->
+            S = al_car(Syms),
+            Nm = xa_obj_sym_name(S),
+            Lim = xa_obj_coff_sec_sz(xa_obj_sym_sec(S), TextSz, DataSz, BssSz),
+            Off = xa_obj_sym_off(S),
+            Sz = xa_obj_sym_size(S),
+            case al_null(xa_obj_sym_name_valid_p(Nm)) of
+                true -> error("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes");
+                false -> case (al_truthy(DupP) andalso maps:is_key(Nm, Seen)) of
+                    true -> error(("xa-obj-coff-emit: duplicate global symbol: " ++ Nm));
+                    false -> case ((not is_number(Off)) orelse
+                        is_float(Off) orelse
+                        (Off < 0) orelse
+                        (Off > Lim) orelse
+                        (not is_number(Sz)) orelse
+                        is_float(Sz) orelse
+                        (Sz < 0) orelse
+                        ((Off + Sz) > Lim)) of
+                        true -> error(("xa-obj-coff-emit: symbol out of section bounds: " ++ Nm));
+                        false -> xa_obj_coff_check_syms(
+                            al_cdr(Syms),
+                            TextSz,
+                            DataSz,
+                            BssSz,
+                            DupP,
+                            case al_truthy(DupP) of
+                                true -> al_put(Seen, Nm, true);
+                                false -> Seen
+                            end
+                        )
+                    end
+                end
+            end
     end.
 
 %% Build a map of symbol-name -> t from global symbol definition records.
@@ -666,7 +720,8 @@ xa_obj_coff_emit_with_dsecs(Bundle, Dsecs) ->
     NpRels = xa_list_len(Prelocs),
     Ndw = xa_list_len(Dsecs),
     Nsec = al_wrap((6 + Ndw)),
-    Gset = xa_obj_coff_global_set(GlobalsIn, #{}),
+    _Lchk = xa_obj_coff_check_syms(LocalsIn, TextSz, DataSz, BssSz, nil, #{}),
+    Gset = xa_obj_coff_check_syms(GlobalsIn, TextSz, DataSz, BssSz, true, #{}),
     LocalM = xa_obj_coff_index_locals(LocalsIn, #{}),
     Flocals = xa_obj_coff_filter_locals(LocalsIn, Gset, nil),
     NtRels = xa_list_len(TrelocsIn),

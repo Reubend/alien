@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 147 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 149 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -517,7 +517,7 @@ func xaObjCoffSecNum(sec any) any {
 	} else if (alEq(sec, alSym("bss")) || alEqual(sec, "bss")) {
 		return 4
 	} else {
-		return 1
+		panic(alCat("xa-obj-coff-emit: unknown section kind: ", alStr(sec)))
 	}
 }
 
@@ -531,6 +531,57 @@ func xaObjCoffSecSymIdx(sec any) any {
 		return 6
 	} else {
 		panic(alCat("xa-obj-coff-emit: unknown section kind: ", alStr(sec)))
+	}
+}
+
+// Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds.
+// local
+func xaObjCoffSecSz(sec any, textSz any, dataSz any, bssSz any) any {
+	if (alEq(sec, alSym("text")) || alEqual(sec, "text")) {
+		return textSz
+	} else if (alEq(sec, alSym("data")) || alEqual(sec, "data")) {
+		return dataSz
+	} else if (alEq(sec, alSym("bss")) || alEqual(sec, "bss")) {
+		return bssSz
+	} else {
+		panic(alCat("xa-obj-coff-emit: unknown section kind: ", alStr(sec)))
+	}
+}
+
+// Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names.
+// local
+func xaObjCoffCheckSyms(syms any, textSz any, dataSz any, bssSz any, dupP any, seen any) any {
+	if (syms == nil) {
+		return seen
+	} else {
+		s := alHead(syms)
+		nm := xaObjSymName(s)
+		lim := xaObjCoffSecSz(xaObjSymSec(s), textSz, dataSz, bssSz)
+		off := xaObjSymOff(s)
+		sz := xaObjSymSize(s)
+		if (xaObjSymNameValidP(nm) == nil) {
+			panic("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")
+		} else if (alTruthy(dupP) && alHas(seen, nm)) {
+			panic(alCat("xa-obj-coff-emit: duplicate global symbol: ", nm))
+		} else if ((!numberp(off)) ||
+			f64p(off) ||
+			(off < 0) ||
+			(off > lim) ||
+			(!numberp(sz)) ||
+			f64p(sz) ||
+			(sz < 0) ||
+			((off + sz) > lim)) {
+			panic(alCat("xa-obj-coff-emit: symbol out of section bounds: ", nm))
+		} else {
+			return xaObjCoffCheckSyms(
+				alTail(syms),
+				textSz,
+				dataSz,
+				bssSz,
+				dupP,
+				func() any { if alTruthy(dupP) { return alPut(seen, nm, true) }; return seen }(),
+			)
+		}
 	}
 }
 
@@ -796,7 +847,8 @@ func xaObjCoffEmitWithDsecs(bundle any, dsecs any) any {
 	npRels := xaListLen(prelocs)
 	ndw := xaListLen(dsecs)
 	nsec := alWrap((6 + ndw))
-	gset := xaObjCoffGlobalSet(globalsIn, map[any]any{})
+	_lchk := xaObjCoffCheckSyms(localsIn, textSz, dataSz, bssSz, nil, map[any]any{})
+	gset := xaObjCoffCheckSyms(globalsIn, textSz, dataSz, bssSz, true, map[any]any{})
 	localM := xaObjCoffIndexLocals(localsIn, map[any]any{})
 	flocals := xaObjCoffFilterLocals(localsIn, gset, nil)
 	ntRels := xaListLen(trelocsIn)

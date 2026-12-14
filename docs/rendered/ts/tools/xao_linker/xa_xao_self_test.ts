@@ -2291,6 +2291,68 @@ export function xalStDbgParity(): string | null {
     return al_bool((!(dec === null)));
   })())) {
     return "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode";
+  } else if (al_truthy((() => {
+    const z16 = xalBytesOf([0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n]);
+    const o0 = xalBuildObj(
+      "o_xclo_",
+      null,
+      null,
+      xalBytesOf([195n]),
+      null,
+      null,
+      "",
+      null,
+      "",
+      null,
+      "",
+      null,
+      null,
+      null
+    );
+    const o16 = xalBuildObj(
+      "o_xclo16_",
+      null,
+      null,
+      xalBytesOf([195n]),
+      null,
+      null,
+      "",
+      null,
+      "",
+      null,
+      z16,
+      null,
+      null,
+      null
+    );
+    const bEmpty = xalEncodeXao2(mapPut(o0, 15n, (bytesU32(0n) + bytesU32(6n) + "xclo:f")));
+    const bPart = xalEncodeXao2(mapPut(o16, 15n, (bytesU32(8n) + bytesU32(6n) + "xclo:f")));
+    const bMax = xalEncodeXao2(mapPut(o16, 15n, (bytesU32(4294967295n) + bytesU32(6n) + "xclo:f")));
+    const bOk = xalEncodeXao2(mapPut(o16, 15n, (bytesU32(0n) + bytesU32(6n) + "xclo:f")));
+    return al_or(
+      (() => {
+        const [d1, _e1] = xalDecodeXao2Safe(bEmpty);
+        return al_bool((!(d1 === null)));
+      })(),
+      () => al_or(
+        (() => {
+          const [d2, _e2] = xalDecodeXao2Safe(bPart);
+          return al_bool((!(d2 === null)));
+        })(),
+        () => al_or(
+          (() => {
+            const [d3, _e3] = xalDecodeXao2Safe(bMax);
+            return al_bool((!(d3 === null)));
+          })(),
+          () => (() => {
+            const [d4, _e4] = xalDecodeXao2Safe(bOk);
+            return al_bool((d4 === null));
+          })()
+        )
+      )
+    );
+  })())) {
+    return "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed";
   } else if ((al_truthy(xaXaoAeWorkerKindOkP("raw-f64-v2", "x86_64-pc-windows-msvc", [sym("f64"), sym("f64")], [sym("f64")])) ||
     al_truthy(xaXaoAeWorkerKindOkP(
       "raw-mv",

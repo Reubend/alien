@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 147 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 149 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -418,7 +418,7 @@ function xaObjCoffSecNum(sec) {
   } else if ((al_eq(sec, sym("bss")) || al_equal(sec, "bss"))) {
     return 4n;
   } else {
-    return 1n;
+    throw new Error(("xa-obj-coff-emit: unknown section kind: " + al_str(sec)));
   }
 }
 
@@ -432,6 +432,50 @@ function xaObjCoffSecSymIdx(sec) {
     return 6n;
   } else {
     throw new Error(("xa-obj-coff-emit: unknown section kind: " + al_str(sec)));
+  }
+}
+
+/** Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds. */
+// local
+function xaObjCoffSecSz(sec, textSz, dataSz, bssSz) {
+  if ((al_eq(sec, sym("text")) || al_equal(sec, "text"))) {
+    return textSz;
+  } else if ((al_eq(sec, sym("data")) || al_equal(sec, "data"))) {
+    return dataSz;
+  } else if ((al_eq(sec, sym("bss")) || al_equal(sec, "bss"))) {
+    return bssSz;
+  } else {
+    throw new Error(("xa-obj-coff-emit: unknown section kind: " + al_str(sec)));
+  }
+}
+
+/** Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names. */
+// local
+function xaObjCoffCheckSyms(syms, textSz, dataSz, bssSz, dupP, seen) {
+  if ((syms === null)) {
+    return seen;
+  } else {
+    const s = head(syms);
+    const nm = xaObjSymName(s);
+    const lim = xaObjCoffSecSz(xaObjSymSec(s), textSz, dataSz, bssSz);
+    const off = xaObjSymOff(s);
+    const sz = xaObjSymSize(s);
+    if ((xaObjSymNameValidP(nm) === null)) {
+      throw new Error("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes");
+    } else if ((al_truthy(dupP) && seen.has(nm))) {
+      throw new Error(("xa-obj-coff-emit: duplicate global symbol: " + nm));
+    } else if (((!numberp(off)) ||
+      f64p(off) ||
+      (off < 0n) ||
+      (off > lim) ||
+      (!numberp(sz)) ||
+      f64p(sz) ||
+      (sz < 0n) ||
+      ((off + sz) > lim))) {
+      throw new Error(("xa-obj-coff-emit: symbol out of section bounds: " + nm));
+    } else {
+      return xaObjCoffCheckSyms(tail(syms), textSz, dataSz, bssSz, dupP, (al_truthy(dupP) ? mapPut(seen, nm, true) : seen));
+    }
   }
 }
 
@@ -662,7 +706,8 @@ function xaObjCoffEmitWithDsecs(bundle, dsecs) {
   const npRels = xaListLen(prelocs);
   const ndw = xaListLen(dsecs);
   const nsec = al_wrap((6n + ndw));
-  const gset = xaObjCoffGlobalSet(globalsIn, new Map());
+  const _lchk = xaObjCoffCheckSyms(localsIn, textSz, dataSz, bssSz, null, new Map());
+  const gset = xaObjCoffCheckSyms(globalsIn, textSz, dataSz, bssSz, true, new Map());
   const localM = xaObjCoffIndexLocals(localsIn, new Map());
   const flocals = xaObjCoffFilterLocals(localsIn, gset, null);
   const ntRels = xaListLen(trelocsIn);

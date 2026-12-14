@@ -2573,6 +2573,63 @@ fun xalStDbgParity(): String? {
         } -> {
             return "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode"
         }
+        (run {
+            val z16 = xalBytesOf(listOf(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L))
+            val o0 = xalBuildObj(
+                "o_xclo_",
+                null,
+                null,
+                xalBytesOf(listOf(195L)),
+                null,
+                null,
+                "",
+                null,
+                "",
+                null,
+                "",
+                null,
+                null,
+                null
+            )
+            val o16 = xalBuildObj(
+                "o_xclo16_",
+                null,
+                null,
+                xalBytesOf(listOf(195L)),
+                null,
+                null,
+                "",
+                null,
+                "",
+                null,
+                z16,
+                null,
+                null,
+                null
+            )
+            val bEmpty = xalEncodeXao2((o0 + (15L to bytesU32(0L) + bytesU32(6L) + "xclo:f")))
+            val bPart = xalEncodeXao2((o16 + (15L to bytesU32(8L) + bytesU32(6L) + "xclo:f")))
+            val bMax = xalEncodeXao2((o16 + (15L to bytesU32(4294967295L) + bytesU32(6L) + "xclo:f")))
+            val bOk = xalEncodeXao2((o16 + (15L to bytesU32(0L) + bytesU32(6L) + "xclo:f")))
+            (run {
+                    val (d1, _e1) = xalDecodeXao2Safe(bEmpty)
+                    d1 != null
+                } ||
+                run {
+                    val (d2, _e2) = xalDecodeXao2Safe(bPart)
+                    d2 != null
+                } ||
+                run {
+                    val (d3, _e3) = xalDecodeXao2Safe(bMax)
+                    d3 != null
+                } ||
+                run {
+                    val (d4, _e4) = xalDecodeXao2Safe(bOk)
+                    d4 == null
+                })
+        }) != null -> {
+            return "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed"
+        }
         ((xaXaoAeWorkerKindOkP(
                 "raw-f64-v2",
                 "x86_64-pc-windows-msvc",

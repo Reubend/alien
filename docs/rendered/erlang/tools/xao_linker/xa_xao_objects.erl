@@ -2414,7 +2414,15 @@ xal_decode_xao2(Raw) ->
                                         al_truthy(xal_validate_rels_bin(Raw, al_at(Pv, 10), al_at(Pv, 11), SecLens, Nsyms, true, IsA64)) andalso
                                         al_truthy(xal_validate_rels_bin(Raw, al_at(Pv, 11), al_at(Pv, 12), SecLens, Nsyms, nil, IsA64)) andalso
                                         al_truthy(xal_validate_exports_bin(Raw, al_at(Pv, 13), al_at(Pv, 14), LCb)) andalso
-                                        al_truthy(xal_validate_defs_bin(Raw, al_at(Pv, 14), al_at(Pv, 15), -1)) andalso
+                                        al_truthy(case (al_at(Pv, 14) =:= al_at(Pv, 15)) of
+                                            true -> true;
+                                            false ->
+                                                case (LCb >= 16) of
+                                                    true ->
+                                                        xal_validate_defs_bin(Raw, al_at(Pv, 14), al_at(Pv, 15), al_wrap((LCb - 16)));
+                                                    false -> nil
+                                                end
+                                        end) andalso
                                         al_truthy(xal_validate_u64_tbl_bin(Raw, al_at(Pv, 15), al_at(Pv, 16))) andalso
                                         al_truthy(xal_validate_u64_tbl_bin(Raw, al_at(Pv, 16), al_at(Pv, 17))) andalso
                                         al_truthy(xal_validate_u64_tbl_bin(Raw, al_at(Pv, 17), al_at(Pv, 18))))) of

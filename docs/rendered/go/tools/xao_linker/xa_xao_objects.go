@@ -2598,7 +2598,18 @@ func xalDecodeXao2(raw string) any {
 			alTruthy(xalValidateRelsBin(raw, alAt(pv, 10), alAt(pv, 11), secLens, nsyms, true, isA64)) &&
 			alTruthy(xalValidateRelsBin(raw, alAt(pv, 11), alAt(pv, 12), secLens, nsyms, nil, isA64)) &&
 			alTruthy(xalValidateExportsBin(raw, alAt(pv, 13), alAt(pv, 14), lCb)) &&
-			alTruthy(xalValidateDefsBin(raw, alAt(pv, 14), alAt(pv, 15), -1)) &&
+			alTruthy(func() any {
+				if (alAt(pv, 14) == alAt(pv, 15)) {
+					return true
+				} else {
+					return alAnd(
+						(lCb >= 16),
+						func() any {
+							return xalValidateDefsBin(raw, alAt(pv, 14), alAt(pv, 15), alWrap((lCb - 16)))
+						},
+					)
+				}
+			}()) &&
 			alTruthy(xalValidateU64TblBin(raw, alAt(pv, 15), alAt(pv, 16))) &&
 			alTruthy(xalValidateU64TblBin(raw, alAt(pv, 16), alAt(pv, 17))) &&
 			alTruthy(xalValidateU64TblBin(raw, alAt(pv, 17), alAt(pv, 18))))) {

@@ -2263,6 +2263,62 @@ func xalStDbgParity() -> String? {
         return dec != nil
     }()) {
         return "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode"
+    } else if ({
+        let z16 = xalBytesOf([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        let o0 = xalBuildObj(
+            "o_xclo_",
+            nil,
+            nil,
+            xalBytesOf([195]),
+            nil,
+            nil,
+            "",
+            nil,
+            "",
+            nil,
+            "",
+            nil,
+            nil,
+            nil
+        )
+        let o16 = xalBuildObj(
+            "o_xclo16_",
+            nil,
+            nil,
+            xalBytesOf([195]),
+            nil,
+            nil,
+            "",
+            nil,
+            "",
+            nil,
+            z16,
+            nil,
+            nil,
+            nil
+        )
+        let bEmpty = xalEncodeXao2(o0.merging([15: bytesU32(0) + bytesU32(6) + "xclo:f"]) { _, new in new })
+        let bPart = xalEncodeXao2(o16.merging([15: bytesU32(8) + bytesU32(6) + "xclo:f"]) { _, new in new })
+        let bMax = xalEncodeXao2(o16.merging([15: bytesU32(4294967295) + bytesU32(6) + "xclo:f"]) { _, new in new })
+        let bOk = xalEncodeXao2(o16.merging([15: bytesU32(0) + bytesU32(6) + "xclo:f"]) { _, new in new })
+        return (({
+                let (d1, _e1) = xalDecodeXao2Safe(bEmpty)
+                return d1 != nil
+            }()) ||
+            ({
+                let (d2, _e2) = xalDecodeXao2Safe(bPart)
+                return d2 != nil
+            }()) ||
+            ({
+                let (d3, _e3) = xalDecodeXao2Safe(bMax)
+                return d3 != nil
+            }()) ||
+            ({
+                let (d4, _e4) = xalDecodeXao2Safe(bOk)
+                return d4 == nil
+            }()))
+    }()) != nil {
+        return "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed"
     } else if ((xaXaoAeWorkerKindOkP("raw-f64-v2", "x86_64-pc-windows-msvc", ["f64", "f64"], ["f64"])) != nil ||
         (xaXaoAeWorkerKindOkP("raw-mv", "x86_64-linux", ["i64"], ["i64", "i64", "i64", "i64", "i64"])) != nil ||
         (xaXaoAeWorkerKindOkP(

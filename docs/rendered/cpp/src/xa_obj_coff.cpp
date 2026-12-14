@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 147 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 149 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -877,7 +877,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else if (al_eq(sec, al_sym("bss")) || al_equal(sec, "bss")) {
     return int64_t{4};
   } else {
-    return int64_t{1};
+    throw std::runtime_error(al_str(al_cat("xa-obj-coff-emit: unknown section kind: ", al_str(sec))));
   }
 }
 
@@ -891,6 +891,57 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return int64_t{6};
   } else {
     throw std::runtime_error(al_str(al_cat("xa-obj-coff-emit: unknown section kind: ", al_str(sec))));
+  }
+}
+
+/// Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds.
+// local
+[[nodiscard]] AlVal xa_obj_coff_sec_sz(auto sec, auto text_sz, auto data_sz, auto bss_sz) {
+  if (al_eq(sec, al_sym("text")) || al_equal(sec, "text")) {
+    return text_sz;
+  } else if (al_eq(sec, al_sym("data")) || al_equal(sec, "data")) {
+    return data_sz;
+  } else if (al_eq(sec, al_sym("bss")) || al_equal(sec, "bss")) {
+    return bss_sz;
+  } else {
+    throw std::runtime_error(al_str(al_cat("xa-obj-coff-emit: unknown section kind: ", al_str(sec))));
+  }
+}
+
+/// Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names.
+// local
+[[nodiscard]] AlVal xa_obj_coff_check_syms(auto syms, auto text_sz, auto data_sz, auto bss_sz, auto dup_p, auto seen) {
+  if (al_is_null(syms)) {
+    return seen;
+  } else {
+    const auto s = al_head(syms);
+    const auto nm = xa_obj_sym_name(s);
+    const auto lim = xa_obj_coff_sec_sz(xa_obj_sym_sec(s), text_sz, data_sz, bss_sz);
+    const auto off = xa_obj_sym_off(s);
+    const auto sz = xa_obj_sym_size(s);
+    if (al_is_null(xa_obj_sym_name_valid_p(nm))) {
+      throw std::runtime_error(al_str("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes"));
+    } else if (al_truthy(dup_p) && al_has(seen, nm)) {
+      throw std::runtime_error(al_str(al_cat("xa-obj-coff-emit: duplicate global symbol: ", nm)));
+    } else if ((!al_is_int(off)) ||
+      al_is_f64(off) ||
+      (off < int64_t{0}) ||
+      (off > lim) ||
+      (!al_is_int(sz)) ||
+      al_is_f64(sz) ||
+      (sz < int64_t{0}) ||
+      ((off + sz) > lim)) {
+      throw std::runtime_error(al_str(al_cat("xa-obj-coff-emit: symbol out of section bounds: ", nm)));
+    } else {
+      return xa_obj_coff_check_syms(
+        al_tail(syms),
+        text_sz,
+        data_sz,
+        bss_sz,
+        dup_p,
+        al_if(al_truthy(dup_p), [&]() { return al_put(seen, nm, true); }, [&]() { return seen; })
+      );
+    }
   }
 }
 
@@ -1184,7 +1235,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto np_rels = xa_list_len(prelocs);
   const auto ndw = xa_list_len(dsecs);
   const auto nsec = al_fx_add(int64_t{6}, ndw);
-  const auto gset = xa_obj_coff_global_set(globals_in, AlMap{});
+  [[maybe_unused]] const auto _lchk = xa_obj_coff_check_syms(locals_in, text_sz, data_sz, bss_sz, nullptr, AlMap{});
+  const auto gset = xa_obj_coff_check_syms(globals_in, text_sz, data_sz, bss_sz, true, AlMap{});
   const auto local_m = xa_obj_coff_index_locals(locals_in, AlMap{});
   const auto flocals = xa_obj_coff_filter_locals(locals_in, gset, nullptr);
   const auto nt_rels = xa_list_len(trelocs_in);

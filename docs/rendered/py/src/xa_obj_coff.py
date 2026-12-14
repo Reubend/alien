@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 147 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 149 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -361,7 +361,7 @@ def xa_obj_coff_sec_num(sec):
     elif (al_eq(sec, sym("bss")) or al_equal(sec, "bss")):
         return 4
     else:
-        return 1
+        raise RuntimeError(("xa-obj-coff-emit: unknown section kind: " + str(sec)))
 
 # Map logical section symbol (text/data/bss) to its COFF section symbol table index (0, 4, 6).
 def xa_obj_coff_sec_sym_idx(sec):
@@ -373,6 +373,45 @@ def xa_obj_coff_sec_sym_idx(sec):
         return 6
     else:
         raise RuntimeError(("xa-obj-coff-emit: unknown section kind: " + str(sec)))
+
+# Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds.
+# local
+def xa_obj_coff_sec_sz(sec, text_sz, data_sz, bss_sz):
+    if (al_eq(sec, sym("text")) or al_equal(sec, "text")):
+        return text_sz
+    elif (al_eq(sec, sym("data")) or al_equal(sec, "data")):
+        return data_sz
+    elif (al_eq(sec, sym("bss")) or al_equal(sec, "bss")):
+        return bss_sz
+    else:
+        raise RuntimeError(("xa-obj-coff-emit: unknown section kind: " + str(sec)))
+
+# Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names.
+# local
+def xa_obj_coff_check_syms(syms, text_sz, data_sz, bss_sz, dup_p, seen):
+    if (syms is None):
+        return seen
+    else:
+        s = head(syms)
+        nm = xa_obj_sym_name(s)
+        lim = xa_obj_coff_sec_sz(xa_obj_sym_sec(s), text_sz, data_sz, bss_sz)
+        off = xa_obj_sym_off(s)
+        sz = xa_obj_sym_size(s)
+        if (xa_obj_sym_name_valid_p(nm) is None):
+            raise RuntimeError("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")
+        elif (al_truthy(dup_p) and (nm in seen)):
+            raise RuntimeError(("xa-obj-coff-emit: duplicate global symbol: " + nm))
+        elif ((not numberp(off)) or
+            f64p(off) or
+            (off < 0) or
+            (off > lim) or
+            (not numberp(sz)) or
+            f64p(sz) or
+            (sz < 0) or
+            ((off + sz) > lim)):
+            raise RuntimeError(("xa-obj-coff-emit: symbol out of section bounds: " + nm))
+        else:
+            return xa_obj_coff_check_syms(tail(syms), text_sz, data_sz, bss_sz, dup_p, (map_put(seen, nm, True) if al_truthy(dup_p) else seen))
 
 # Build a map of symbol-name -> t from global symbol definition records.
 def xa_obj_coff_global_set(gdefs, m):
@@ -567,7 +606,8 @@ def xa_obj_coff_emit_with_dsecs(bundle, dsecs):
     np_rels = xa_list_len(prelocs)
     ndw = xa_list_len(dsecs)
     nsec = al_wrap((6 + ndw))
-    gset = xa_obj_coff_global_set(globals_in, {})
+    _lchk = xa_obj_coff_check_syms(locals_in, text_sz, data_sz, bss_sz, None, {})
+    gset = xa_obj_coff_check_syms(globals_in, text_sz, data_sz, bss_sz, True, {})
     local_m = xa_obj_coff_index_locals(locals_in, {})
     flocals = xa_obj_coff_filter_locals(locals_in, gset, None)
     nt_rels = xa_list_len(trelocs_in)

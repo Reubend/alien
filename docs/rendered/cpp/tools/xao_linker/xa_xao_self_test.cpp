@@ -3289,6 +3289,93 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
     return (!al_is_null(dec));
   }())) {
     return "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode";
+  } else if (al_truthy([&]() -> AlVal {
+    const auto z16 = xal_bytes_of(
+      sexp(
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0}
+      )
+    );
+    const auto o0 = xal_build_obj(
+      "o_xclo_",
+      nullptr,
+      nullptr,
+      xal_bytes_of(sexp(int64_t{195})),
+      nullptr,
+      nullptr,
+      "",
+      nullptr,
+      "",
+      nullptr,
+      "",
+      nullptr,
+      nullptr,
+      nullptr
+    );
+    const auto o16 = xal_build_obj(
+      "o_xclo16_",
+      nullptr,
+      nullptr,
+      xal_bytes_of(sexp(int64_t{195})),
+      nullptr,
+      nullptr,
+      "",
+      nullptr,
+      "",
+      nullptr,
+      z16,
+      nullptr,
+      nullptr,
+      nullptr
+    );
+    const auto b_empty = xal_encode_xao2(al_put(o0, int64_t{15}, al_cat(al_bytes_u32(int64_t{0}), al_bytes_u32(int64_t{6}), "xclo:f")));
+    const auto b_part = xal_encode_xao2(al_put(o16, int64_t{15}, al_cat(al_bytes_u32(int64_t{8}), al_bytes_u32(int64_t{6}), "xclo:f")));
+    const auto b_max = xal_encode_xao2(al_put(o16, int64_t{15}, al_cat(al_bytes_u32(int64_t{4294967295LL}), al_bytes_u32(int64_t{6}), "xclo:f")));
+    const auto b_ok = xal_encode_xao2(al_put(o16, int64_t{15}, al_cat(al_bytes_u32(int64_t{0}), al_bytes_u32(int64_t{6}), "xclo:f")));
+    return al_or(
+      [&]() -> AlVal {
+        const auto [d1, _e1] = xal_decode_xao2_safe(b_empty);
+        return (!al_is_null(d1));
+      }(),
+      [&]() -> AlVal {
+        return al_or(
+          [&]() -> AlVal {
+            const auto [d2, _e2] = xal_decode_xao2_safe(b_part);
+            return (!al_is_null(d2));
+          }(),
+          [&]() -> AlVal {
+            return al_or(
+              [&]() -> AlVal {
+                const auto [d3, _e3] = xal_decode_xao2_safe(b_max);
+                return (!al_is_null(d3));
+              }(),
+              [&]() -> AlVal {
+                return [&]() -> AlVal {
+                  const auto [d4, _e4] = xal_decode_xao2_safe(b_ok);
+                  return al_is_null(d4);
+                }();
+              }
+            );
+          }
+        );
+      }
+    );
+  }())) {
+    return "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed";
   } else if (al_truthy(xa_xao_ae_worker_kind_ok_p(
       "raw-f64-v2",
       "x86_64-pc-windows-msvc",

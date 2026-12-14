@@ -2281,7 +2281,15 @@ pub fn xal_decode_xao2(raw: String) -> Val {
             al_truthy(&(xal_validate_rels_bin(raw, al_at(pv, 10), al_at(pv, 11), sec_lens, nsyms, true, is_a64))) &&
             al_truthy(&(xal_validate_rels_bin(raw, al_at(pv, 11), al_at(pv, 12), sec_lens, nsyms, None, is_a64))) &&
             al_truthy(&(xal_validate_exports_bin(raw, al_at(pv, 13), al_at(pv, 14), l_cb))) &&
-            al_truthy(&(xal_validate_defs_bin(raw, al_at(pv, 14), al_at(pv, 15), -1))) &&
+            al_truthy(&(if (al_at(pv, 14) == al_at(pv, 15)) {
+                true
+            } else {
+                if (l_cb >= 16) {
+                    xal_validate_defs_bin(raw, al_at(pv, 14), al_at(pv, 15), al_wrap((l_cb - 16)))
+                } else {
+                    None
+                }
+            })) &&
             al_truthy(&(xal_validate_u64_tbl_bin(raw, al_at(pv, 15), al_at(pv, 16)))) &&
             al_truthy(&(xal_validate_u64_tbl_bin(raw, al_at(pv, 16), al_at(pv, 17)))) &&
             al_truthy(&(xal_validate_u64_tbl_bin(raw, al_at(pv, 17), al_at(pv, 18)))))) {

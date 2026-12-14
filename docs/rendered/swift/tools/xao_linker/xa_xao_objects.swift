@@ -2271,7 +2271,7 @@ func xalDecodeXao2(_ raw: String) -> Any? {
             xalValidateRelsBin(raw, pv[10], pv[11], secLens, nsyms, true, isA64) &&
             xalValidateRelsBin(raw, pv[11], pv[12], secLens, nsyms, nil, isA64) &&
             xalValidateExportsBin(raw, pv[13], pv[14], lCb) &&
-            xalValidateDefsBin(raw, pv[14], pv[15], -1) &&
+            (pv[14] == pv[15] ? true : (lCb >= 16 && xalValidateDefsBin(raw, pv[14], pv[15], lCb - 16))) != nil &&
             xalValidateU64TblBin(raw, pv[15], pv[16]) &&
             xalValidateU64TblBin(raw, pv[16], pv[17]) &&
             xalValidateU64TblBin(raw, pv[17], pv[18])) {

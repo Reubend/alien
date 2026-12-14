@@ -2069,6 +2069,68 @@ def xal_st_dbg_parity() -> str | None:
             None
         ))):
         return "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode"
+    elif al_truthy((
+        lambda z16:
+            (
+                lambda o0:
+                    (
+                        lambda o16:
+                            (
+                                lambda b_empty:
+                                    (
+                                        lambda b_part:
+                                            (
+                                                lambda b_max:
+                                                    (
+                                                        lambda b_ok:
+                                                            al_or(
+                                                                (lambda d1, _e1: al_bool((not (d1 is None))))(*(xal_decode_xao2_safe(b_empty))),
+                                                                lambda: al_or(
+                                                                    (lambda d2, _e2: al_bool((not (d2 is None))))(*(xal_decode_xao2_safe(b_part))),
+                                                                    lambda: al_or(
+                                                                        (lambda d3, _e3: al_bool((not (d3 is None))))(*(xal_decode_xao2_safe(b_max))),
+                                                                        lambda: (lambda d4, _e4: al_bool((d4 is None)))(*(xal_decode_xao2_safe(b_ok)))
+                                                                    )
+                                                                )
+                                                            )
+                                                    )(xal_encode_xao2(map_put(o16, 15, (bytes_u32(0) + bytes_u32(6) + "xclo:f"))))
+                                            )(xal_encode_xao2(map_put(o16, 15, (bytes_u32(4294967295) + bytes_u32(6) + "xclo:f"))))
+                                    )(xal_encode_xao2(map_put(o16, 15, (bytes_u32(8) + bytes_u32(6) + "xclo:f"))))
+                            )(xal_encode_xao2(map_put(o0, 15, (bytes_u32(0) + bytes_u32(6) + "xclo:f"))))
+                    )(xal_build_obj(
+                            "o_xclo16_",
+                            None,
+                            None,
+                            xal_bytes_of([195]),
+                            None,
+                            None,
+                            "",
+                            None,
+                            "",
+                            None,
+                            z16,
+                            None,
+                            None,
+                            None
+                        ))
+            )(xal_build_obj(
+                    "o_xclo_",
+                    None,
+                    None,
+                    xal_bytes_of([195]),
+                    None,
+                    None,
+                    "",
+                    None,
+                    "",
+                    None,
+                    "",
+                    None,
+                    None,
+                    None
+                ))
+    )(xal_bytes_of([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))):
+        return "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed"
     elif (al_truthy(xa_xao_ae_worker_kind_ok_p(
             "raw-f64-v2",
             "x86_64-pc-windows-msvc",

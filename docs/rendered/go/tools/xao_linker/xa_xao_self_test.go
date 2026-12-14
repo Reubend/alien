@@ -2650,6 +2650,74 @@ func xalStDbgParity() *string {
 		return (!(dec == nil))
 	}()) {
 		return "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode"
+	} else if alTruthy(func() any {
+		z16 := xalBytesOf([]any{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+		o0 := xalBuildObj(
+			"o_xclo_",
+			nil,
+			nil,
+			xalBytesOf([]any{195}),
+			nil,
+			nil,
+			"",
+			nil,
+			"",
+			nil,
+			"",
+			nil,
+			nil,
+			nil,
+		)
+		o16 := xalBuildObj(
+			"o_xclo16_",
+			nil,
+			nil,
+			xalBytesOf([]any{195}),
+			nil,
+			nil,
+			"",
+			nil,
+			"",
+			nil,
+			z16,
+			nil,
+			nil,
+			nil,
+		)
+		bEmpty := xalEncodeXao2(alPut(o0, 15, alCat(bytesU32(0), bytesU32(6), "xclo:f")))
+		bPart := xalEncodeXao2(alPut(o16, 15, alCat(bytesU32(8), bytesU32(6), "xclo:f")))
+		bMax := xalEncodeXao2(alPut(o16, 15, alCat(bytesU32(4294967295), bytesU32(6), "xclo:f")))
+		bOk := xalEncodeXao2(alPut(o16, 15, alCat(bytesU32(0), bytesU32(6), "xclo:f")))
+		return alOr(
+			func() any {
+				d1, _ := xalDecodeXao2Safe(bEmpty)
+				return (!(d1 == nil))
+			}(),
+			func() any {
+				return alOr(
+					func() any {
+						d2, _ := xalDecodeXao2Safe(bPart)
+						return (!(d2 == nil))
+					}(),
+					func() any {
+						return alOr(
+							func() any {
+								d3, _ := xalDecodeXao2Safe(bMax)
+								return (!(d3 == nil))
+							}(),
+							func() any {
+								return func() any {
+									d4, _ := xalDecodeXao2Safe(bOk)
+									return (d4 == nil)
+								}()
+							},
+						)
+					},
+				)
+			},
+		)
+	}()) {
+		return "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed"
 	} else if (alTruthy(xaXaoAeWorkerKindOkP(
 			"raw-f64-v2",
 			"x86_64-pc-windows-msvc",

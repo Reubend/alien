@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 147 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 149 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -369,7 +369,7 @@ pub fn xa_obj_coff_sec_num(sec: Val) -> Val {
     } else if (al_eq(sec, sym("bss")) || (sec == "bss")) {
         4
     } else {
-        1
+        panic!("{}", concat("xa-obj-coff-emit: unknown section kind: ", sec.to_string()));
     }
 }
 
@@ -383,6 +383,50 @@ pub fn xa_obj_coff_sec_sym_idx(sec: Val) -> Val {
         6
     } else {
         panic!("{}", concat("xa-obj-coff-emit: unknown section kind: ", sec.to_string()));
+    }
+}
+
+/// Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds.
+// local
+fn xa_obj_coff_sec_sz(sec: Val, text_sz: Val, data_sz: Val, bss_sz: Val) -> Val {
+    if (al_eq(sec, sym("text")) || (sec == "text")) {
+        text_sz
+    } else if (al_eq(sec, sym("data")) || (sec == "data")) {
+        data_sz
+    } else if (al_eq(sec, sym("bss")) || (sec == "bss")) {
+        bss_sz
+    } else {
+        panic!("{}", concat("xa-obj-coff-emit: unknown section kind: ", sec.to_string()));
+    }
+}
+
+/// Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names.
+// local
+fn xa_obj_coff_check_syms(syms: Val, text_sz: Val, data_sz: Val, bss_sz: Val, dup_p: Val, seen: Val) -> Val {
+    if syms.is_none() {
+        seen
+    } else {
+        let s = head(syms);
+        let nm = xa_obj_sym_name(s);
+        let lim = xa_obj_coff_sec_sz(xa_obj_sym_sec(s), text_sz, data_sz, bss_sz);
+        let off = xa_obj_sym_off(s);
+        let sz = xa_obj_sym_size(s);
+        if xa_obj_sym_name_valid_p(nm).is_none() {
+            panic!("{}", "xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes");
+        } else if (al_truthy(&(dup_p)) && seen.contains_key(nm)) {
+            panic!("{}", concat("xa-obj-coff-emit: duplicate global symbol: ", nm));
+        } else if ((!numberp(off)) ||
+            f64p(off) ||
+            (off < 0) ||
+            (off > lim) ||
+            (!numberp(sz)) ||
+            f64p(sz) ||
+            (sz < 0) ||
+            ((off + sz) > lim)) {
+            panic!("{}", concat("xa-obj-coff-emit: symbol out of section bounds: ", nm));
+        } else {
+            xa_obj_coff_check_syms(tail(syms), text_sz, data_sz, bss_sz, dup_p, (if al_truthy(&(dup_p)) { map_put(seen, nm, true) } else { seen }))
+        }
     }
 }
 
@@ -611,7 +655,8 @@ fn xa_obj_coff_emit_with_dsecs(bundle: Val, dsecs: Val) -> Val {
     let np_rels = xa_list_len(prelocs);
     let ndw = xa_list_len(dsecs);
     let nsec = al_wrap((6 + ndw));
-    let gset = xa_obj_coff_global_set(globals_in, HashMap::new());
+    let _lchk = xa_obj_coff_check_syms(locals_in, text_sz, data_sz, bss_sz, None, HashMap::new());
+    let gset = xa_obj_coff_check_syms(globals_in, text_sz, data_sz, bss_sz, true, HashMap::new());
     let local_m = xa_obj_coff_index_locals(locals_in, HashMap::new());
     let flocals = xa_obj_coff_filter_locals(locals_in, gset, None);
     let nt_rels = xa_list_len(trelocs_in);

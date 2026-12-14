@@ -9216,7 +9216,7 @@
     ((or (eq sec 'text) (equal sec "text")) 1)
     ((or (eq sec 'data) (equal sec "data")) 3)
     ((or (eq sec 'bss) (equal sec "bss")) 4)
-    (t 1)))
+    (t (error (cat "xa-obj-coff-emit: unknown section kind: " (str sec))))))
 
 ;; Map logical section symbol (text/data/bss) to its COFF section symbol table index (0, 4, 6).
 (def xa-obj-coff-sec-sym-idx (sec)
@@ -9225,6 +9225,33 @@
     ((or (eq sec 'data) (equal sec "data")) 4)
     ((or (eq sec 'bss) (equal sec "bss")) 6)
     (t (error (cat "xa-obj-coff-emit: unknown section kind: " (str sec))))))
+
+;; Return the byte length of logical section `sec` (text/data/bss), failing closed on unknown section kinds.
+(def- xa-obj-coff-sec-sz (sec text-sz data-sz bss-sz)
+  (cond
+    ((or (eq sec 'text) (equal sec "text")) text-sz)
+    ((or (eq sec 'data) (equal sec "data")) data-sz)
+    ((or (eq sec 'bss) (equal sec "bss")) bss-sz)
+    (t (error (cat "xa-obj-coff-emit: unknown section kind: " (str sec))))))
+
+;; Validate defined symbol names, section kinds, offset/size bounds, and (when `dup-p`) duplicate global names.
+(def- xa-obj-coff-check-syms (syms text-sz data-sz bss-sz dup-p seen)
+  (if (null syms)
+    seen
+    (let* ((s (car syms))
+           (nm (xa-obj-sym-name s))
+           (lim (xa-obj-coff-sec-sz (xa-obj-sym-sec s) text-sz data-sz bss-sz))
+           (off (xa-obj-sym-off s))
+           (sz (xa-obj-sym-size s)))
+      (cond
+        ((null (xa-obj-sym-name-valid-p nm))
+         (error "xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes"))
+        ((and dup-p (has seen nm))
+         (error (cat "xa-obj-coff-emit: duplicate global symbol: " nm)))
+        ((or (not (numberp off)) (f64p off) (< off 0) (> off lim)
+             (not (numberp sz)) (f64p sz) (< sz 0) (> (+ off sz) lim))
+         (error (cat "xa-obj-coff-emit: symbol out of section bounds: " nm)))
+        (t (xa-obj-coff-check-syms (cdr syms) text-sz data-sz bss-sz dup-p (if dup-p (put seen nm t) seen)))))))
 
 ;; Build a map of symbol-name -> t from global symbol definition records.
 (def xa-obj-coff-global-set (gdefs m)
@@ -9402,7 +9429,8 @@
          (np-rels (xa-list-len prelocs))
          (ndw (xa-list-len dsecs))
          (nsec (fx+ 6 ndw))
-         (gset (xa-obj-coff-global-set globals-in (map)))
+         (_lchk (xa-obj-coff-check-syms locals-in text-sz data-sz bss-sz nil (map)))
+         (gset (xa-obj-coff-check-syms globals-in text-sz data-sz bss-sz t (map)))
          (local-m (xa-obj-coff-index-locals locals-in (map)))
          (flocals (xa-obj-coff-filter-locals locals-in gset nil))
          (nt-rels (xa-list-len trelocs-in))

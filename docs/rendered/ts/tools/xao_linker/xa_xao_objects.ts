@@ -2358,7 +2358,15 @@ export function xalDecodeXao2(raw: string): unknown {
       al_truthy(xalValidateRelsBin(raw, al_at(pv, 10n), al_at(pv, 11n), secLens, nsyms, true, isA64)) &&
       al_truthy(xalValidateRelsBin(raw, al_at(pv, 11n), al_at(pv, 12n), secLens, nsyms, null, isA64)) &&
       al_truthy(xalValidateExportsBin(raw, al_at(pv, 13n), al_at(pv, 14n), lCb)) &&
-      al_truthy(xalValidateDefsBin(raw, al_at(pv, 14n), al_at(pv, 15n), -1n)) &&
+      al_truthy((
+        (al_at(pv, 14n) === al_at(pv, 15n))
+          ? true
+          : (
+            (lCb >= 16n)
+              ? xalValidateDefsBin(raw, al_at(pv, 14n), al_at(pv, 15n), al_wrap((lCb - 16n)))
+              : null
+          )
+      )) &&
       al_truthy(xalValidateU64TblBin(raw, al_at(pv, 15n), al_at(pv, 16n))) &&
       al_truthy(xalValidateU64TblBin(raw, al_at(pv, 16n), al_at(pv, 17n))) &&
       al_truthy(xalValidateU64TblBin(raw, al_at(pv, 17n), al_at(pv, 18n)))))) {

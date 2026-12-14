@@ -2377,23 +2377,89 @@ end));
                                                                 (not (Dec =:= nil orelse Dec =:= []))
                                                             end) of
                                                                 true -> "dbg-parity self-test: truncated XAO2 text_defs was not rejected at decode";
-                                                                false -> case (al_truthy(xa_xao_ae_worker_kind_ok_p("raw-f64-v2", "x86_64-pc-windows-msvc", [f64, f64], [f64])) orelse
-                                                                    al_truthy(xa_xao_ae_worker_kind_ok_p("raw-mv", "x86_64-linux", [i64], [i64, i64, i64, i64, i64])) orelse
-                                                                    al_truthy(xa_xao_ae_worker_kind_ok_p(
-                                                                        "raw-mv",
-                                                                        "x86_64-pc-windows-msvc",
-                                                                        [f64],
-                                                                        [f64, f64, f64, f64, f64, f64, f64]
-                                                                    )) orelse
-                                                                    (not al_truthy(xa_xao_ae_worker_kind_ok_p(
-                                                                        "raw-mv",
-                                                                        "aarch64-linux",
-                                                                        [i64],
-                                                                        [i64, i64, i64, i64, i64, i64, i64, i64]
-                                                                    ))) orelse
-                                                                    (not al_truthy(xa_xao_ae_worker_kind_ok_p("raw-f64-v2", "x86_64-linux", [f64, f64], [f64])))) of
-                                                                    true -> "dbg-parity self-test: XIF1 target-aware raw-f64-v2/raw-mv worker-kind check failed";
-                                                                    false -> nil
+                                                                false -> case al_truthy(begin
+                                                                    Z16 = xal_bytes_of([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                                                                    O0 = xal_build_obj(
+                                                                        "o_xclo_",
+                                                                        nil,
+                                                                        nil,
+                                                                        xal_bytes_of([195]),
+                                                                        nil,
+                                                                        nil,
+                                                                        "",
+                                                                        nil,
+                                                                        "",
+                                                                        nil,
+                                                                        "",
+                                                                        nil,
+                                                                        nil,
+                                                                        nil
+                                                                    ),
+                                                                    O16 = xal_build_obj(
+                                                                        "o_xclo16_",
+                                                                        nil,
+                                                                        nil,
+                                                                        xal_bytes_of([195]),
+                                                                        nil,
+                                                                        nil,
+                                                                        "",
+                                                                        nil,
+                                                                        "",
+                                                                        nil,
+                                                                        Z16,
+                                                                        nil,
+                                                                        nil,
+                                                                        nil
+                                                                    ),
+                                                                    BEmpty = xal_encode_xao2(al_put(O0, 15, (bytes_u32(0) ++ bytes_u32(6) ++ "xclo:f"))),
+                                                                    BPart = xal_encode_xao2(al_put(O16, 15, (bytes_u32(8) ++ bytes_u32(6) ++ "xclo:f"))),
+                                                                    BMax = xal_encode_xao2(al_put(O16, 15, (bytes_u32(4294967295) ++ bytes_u32(6) ++ "xclo:f"))),
+                                                                    BOk = xal_encode_xao2(al_put(O16, 15, (bytes_u32(0) ++ bytes_u32(6) ++ "xclo:f"))),
+                                                                    case begin
+                                                                        {values, D1, _E1} = xal_decode_xao2_safe(BEmpty),
+                                                                        (not (D1 =:= nil orelse D1 =:= []))
+                                                                    end of
+                                                                        AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                                        _ ->
+                                                                            case begin
+                                                                                {values, D2, _E2} = xal_decode_xao2_safe(BPart),
+                                                                                (not (D2 =:= nil orelse D2 =:= []))
+                                                                            end of
+                                                                                AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                                                _ ->
+                                                                                    case begin
+                                                                                        {values, D3, _E3} = xal_decode_xao2_safe(BMax),
+                                                                                        (not (D3 =:= nil orelse D3 =:= []))
+                                                                                    end of
+                                                                                        AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                                                                                        _ ->
+                                                                                            begin
+                                                                                                {values, D4, _E4} = xal_decode_xao2_safe(BOk),
+                                                                                                (D4 =:= nil orelse D4 =:= [])
+                                                                                            end
+                                                                                    end
+                                                                            end
+                                                                    end
+                                                                end) of
+                                                                    true -> "dbg-parity self-test: XAO2 xclo_defs .cdata offset bounds check failed";
+                                                                    false -> case (al_truthy(xa_xao_ae_worker_kind_ok_p("raw-f64-v2", "x86_64-pc-windows-msvc", [f64, f64], [f64])) orelse
+                                                                        al_truthy(xa_xao_ae_worker_kind_ok_p("raw-mv", "x86_64-linux", [i64], [i64, i64, i64, i64, i64])) orelse
+                                                                        al_truthy(xa_xao_ae_worker_kind_ok_p(
+                                                                            "raw-mv",
+                                                                            "x86_64-pc-windows-msvc",
+                                                                            [f64],
+                                                                            [f64, f64, f64, f64, f64, f64, f64]
+                                                                        )) orelse
+                                                                        (not al_truthy(xa_xao_ae_worker_kind_ok_p(
+                                                                            "raw-mv",
+                                                                            "aarch64-linux",
+                                                                            [i64],
+                                                                            [i64, i64, i64, i64, i64, i64, i64, i64]
+                                                                        ))) orelse
+                                                                        (not al_truthy(xa_xao_ae_worker_kind_ok_p("raw-f64-v2", "x86_64-linux", [f64, f64], [f64])))) of
+                                                                        true -> "dbg-parity self-test: XIF1 target-aware raw-f64-v2/raw-mv worker-kind check failed";
+                                                                        false -> nil
+                                                                    end
                                                                 end
                                                             end
                                                         end
