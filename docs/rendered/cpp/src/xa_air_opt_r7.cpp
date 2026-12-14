@@ -8923,21 +8923,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
         xa_air_opt_r17_stlf_sink_fn(
           xa_air_opt_r18_range_fold_fn(
             xa_air_opt_r17_storex_fwd_fn(
-              xa_air_opt_r20_dup_disp_fn(
-                xa_air_opt_r18_alg_sel_fn(
-                  xa_air_opt_r17_prom_entry_loop_fn(
-                    xa_air_opt_r17_inv_bparam_fn(
-                      xa_air_opt_r18_range_fold_fn(
-                        [&]() -> AlVal {
-                          const auto u0 = xa_air_opt_r17_unroll_const_fn(fn);
-                          const auto u1 = al_if(al_eq(u0, fn), [&]() { return fn; }, [&]() { return xa_air_r2j_loop(u0, int64_t{16}); });
-                          const auto u2 = xa_air_opt_r17_untag_select_fn(u1);
-                          if (al_eq(u2, fn)) {
-                            return fn;
-                          } else {
-                            return xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn(u2)));
-                          }
-                        }()
+              xa_air_opt_r22_fn(
+                xa_air_opt_r20_dup_disp_fn(
+                  xa_air_opt_r18_alg_sel_fn(
+                    xa_air_opt_r17_prom_entry_loop_fn(
+                      xa_air_opt_r17_inv_bparam_fn(
+                        xa_air_opt_r18_range_fold_fn(
+                          [&]() -> AlVal {
+                            const auto u0 = xa_air_opt_r17_unroll_const_fn(fn);
+                            const auto u1 = al_if(al_eq(u0, fn), [&]() { return fn; }, [&]() { return xa_air_r2j_loop(u0, int64_t{16}); });
+                            const auto u2 = xa_air_opt_r17_untag_select_fn(u1);
+                            if (al_eq(u2, fn)) {
+                              return fn;
+                            } else {
+                              return xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn(u2)));
+                            }
+                          }()
+                        )
                       )
                     )
                   )

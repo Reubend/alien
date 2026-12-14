@@ -6312,7 +6312,14 @@ fn xa_air_r4uf_map_fns(fns: Val, uf_m: Val, acc: Val) -> Val {
                 let vb = nth(2, sp);
                 let add_m = nth(3, sp);
                 let fw_m = nth(4, sp);
-                let ps1 = xa_air_r4uf_set_nth(xa_air_fn_params(fn_), pidx, vec![pnm, "i64"], 0, None);
+                let old_p = nth(pidx, xa_air_fn_params(fn_));
+                let old_rg = xa_air_r18rf_range_fact(xa_air_v_param_facts(old_p));
+                let np = if pairp(old_rg) {
+                    vec![pnm, "i64", vec![vec!["range", head(old_rg), tail(old_rg)]]]
+                } else {
+                    vec![pnm, "i64"]
+                };
+                let ps1 = xa_air_r4uf_set_nth(xa_air_fn_params(fn_), pidx, np, 0, None);
                 let blks = xa_air_fn_blocks(fn_);
                 let nb = blks.len();
                 let r = xa_air_r4uf_rw_self_blks(blks, 0, nb, nm, pidx, pnm, vb, add_m, fw_m, ps1, HashMap::new(), None);

@@ -6404,19 +6404,21 @@ export function xaAirOptR17PostModFn(fn: unknown): unknown {
   return xaAirOptR19SimdEarlyExitFn(
     xaAirOptR19SentinelBceFn(
       xaAirOptR17HotLayoutFn(xaAirOptR17StlfSinkFn(
-        xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(
-          xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR17InvBparamFn(
-            xaAirOptR18RangeFoldFn((() => {
-              const u0 = xaAirOptR17UnrollConstFn(fn);
-              const u1 = (al_eq(u0, fn) ? fn : xaAirR2jLoop(u0, 16n));
-              const u2 = xaAirOptR17UntagSelectFn(u1);
-              if (al_eq(u2, fn)) {
-                return fn;
-              } else {
-                return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)));
-              }
-            })())
-          )))
+        xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR22Fn(
+          xaAirOptR20DupDispFn(
+            xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR17InvBparamFn(
+              xaAirOptR18RangeFoldFn((() => {
+                const u0 = xaAirOptR17UnrollConstFn(fn);
+                const u1 = (al_eq(u0, fn) ? fn : xaAirR2jLoop(u0, 16n));
+                const u2 = xaAirOptR17UntagSelectFn(u1);
+                if (al_eq(u2, fn)) {
+                  return fn;
+                } else {
+                  return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)));
+                }
+              })())
+            )))
+          )
         )))
       ))
     )

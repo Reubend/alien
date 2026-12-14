@@ -2756,7 +2756,10 @@
     (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))) (sp (get uf-m nm))
            (f1 (if (null sp) fn
                  (let* ((pidx (nth 0 sp)) (pnm (nth 1 sp)) (vb (nth 2 sp)) (add-m (nth 3 sp)) (fw-m (nth 4 sp))
-                        (ps1 (xa-air-r4uf-set-nth (xa-air-fn-params fn) pidx (list pnm "i64") 0 nil))
+                        (old-p (nth pidx (xa-air-fn-params fn)))
+                        (old-rg (xa-air-r18rf-range-fact (xa-air-v-param-facts old-p)))
+                        (np (if (pairp old-rg) (list pnm "i64" (list (list "range" (car old-rg) (cdr old-rg)))) (list pnm "i64")))
+                        (ps1 (xa-air-r4uf-set-nth (xa-air-fn-params fn) pidx np 0 nil))
                         (blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
                         (r (xa-air-r4uf-rw-self-blks blks 0 nb nm pidx pnm vb add-m fw-m ps1 (map) nil))
                         (b1 (car r)) (sub-m (cdr r))

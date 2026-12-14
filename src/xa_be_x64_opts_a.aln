@@ -1564,6 +1564,8 @@
 ;; Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
 ;; with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
 (def xa-be-x64-compact-raw-frame (ir air-fn fr noguard-p has-fp-get-p)
+  (xa-be-x64-compact-raw-frame-ex ir air-fn fr noguard-p has-fp-get-p nil))
+(def xa-be-x64-compact-raw-frame-ex (ir air-fn fr noguard-p has-fp-get-p sysv-self-ok-p)
   (let* ((ir0 (xa-be-x64-dedup-lea-r11 (xa-be-x64-strip-sv-nomv ir air-fn)))
          (no-tc-p (xa-air-v-has-attr-p (xa-air-fn-attrs air-fn) "no-tc"))
          (raw-ok (and noguard-p no-tc-p))
@@ -1579,7 +1581,8 @@
                    (xa-be-x64-fr-counted-p fr) (xa-be-x64-fr-frameless-p fr) (and is-rt-fn (not raw-ok)))
              ir1
              (let ((sc (xa-be-x64-crf-scan ir1 (xa-be-x64-crf-lbls ir1 (map)) nil nil nil nil 0)))
-               (if (or (null sc) (and (not raw-ok) (or (nth 1 sc) (nth 2 sc) (nth 3 sc))))
+               (if (or (null sc) (and (not raw-ok) (or (nth 1 sc) (nth 2 sc) (nth 3 sc))
+                                      (not (and sysv-self-ok-p (not is-rt-fn) (xa-be-x64-crf-self-nogc-ok-p ir1 (nth 0 sc) (nth 4 sc) (nth 3 sc))))))
                  (if raw-ok (xa-be-x64-framed-raw-opt (xa-be-x64-trim-framed-cs ir1) (not is-rt-fn)) ir1)
                  (let* ((saves (nth 0 sc)) (has-ret-call (nth 1 sc)) (has-trap-call (nth 2 sc))
                         (has-trap-jmp (nth 3 sc)) (used-cs (nth 4 sc))

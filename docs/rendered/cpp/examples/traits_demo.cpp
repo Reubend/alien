@@ -374,6 +374,11 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
 }
 inline void al_assert(bool ok, const char* kind) { if (!ok) throw std::runtime_error(kind); }
 
+struct Score;
+struct MemStore;
+template <typename S = AlVal>
+struct Layered;
+
 /// Named record ordered by points first and tag second, showing traits over a user struct type.
 struct Score {
   std::string tag;
@@ -480,7 +485,7 @@ struct MemStore {
 }
 
 /// Overlay store: a pure top map consulted before a base store of any type and any effects.
-template <typename S = AlVal>
+template <typename S>
 struct Layered {
   std::unordered_map<std::string, std::string> top;
   S base;

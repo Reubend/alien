@@ -7761,23 +7761,25 @@ xa_air_opt_r17_post_mod_fn(Fn) ->
                 xa_air_opt_r17_stlf_sink_fn(
                     xa_air_opt_r18_range_fold_fn(
                         xa_air_opt_r17_storex_fwd_fn(
-                            xa_air_opt_r20_dup_disp_fn(
-                                xa_air_opt_r18_alg_sel_fn(
-                                    xa_air_opt_r17_prom_entry_loop_fn(
-                                        xa_air_opt_r17_inv_bparam_fn(
-                                            xa_air_opt_r18_range_fold_fn(
-                                                begin
-                                                    U0 = xa_air_opt_r17_unroll_const_fn(Fn),
-                                                    U1 = case (U0 =:= Fn) of
-                                                        true -> Fn;
-                                                        false -> xa_air_r2j_loop(U0, 16)
-                                                    end,
-                                                    U2 = xa_air_opt_r17_untag_select_fn(U1),
-                                                    case (U2 =:= Fn) of
-                                                        true -> Fn;
-                                                        false -> xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn(U2)))
+                            xa_air_opt_r22_fn(
+                                xa_air_opt_r20_dup_disp_fn(
+                                    xa_air_opt_r18_alg_sel_fn(
+                                        xa_air_opt_r17_prom_entry_loop_fn(
+                                            xa_air_opt_r17_inv_bparam_fn(
+                                                xa_air_opt_r18_range_fold_fn(
+                                                    begin
+                                                        U0 = xa_air_opt_r17_unroll_const_fn(Fn),
+                                                        U1 = case (U0 =:= Fn) of
+                                                            true -> Fn;
+                                                            false -> xa_air_r2j_loop(U0, 16)
+                                                        end,
+                                                        U2 = xa_air_opt_r17_untag_select_fn(U1),
+                                                        case (U2 =:= Fn) of
+                                                            true -> Fn;
+                                                            false -> xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn(U2)))
+                                                        end
                                                     end
-                                                end
+                                                )
                                             )
                                         )
                                     )

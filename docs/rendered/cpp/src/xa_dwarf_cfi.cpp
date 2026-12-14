@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 143 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -435,6 +435,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_dwc_cs_has_slot_p(auto acc, auto slot);
 [[nodiscard]] AlVal xa_dwc_cs_target_in_p(auto tgts, auto p);
 [[nodiscard]] AlVal xa_dwc_cs_result(auto acc);
+[[nodiscard]] AlVal xa_dwc_cs_result_rsp(auto acc);
+[[nodiscard]] AlVal xa_dwc_cs_offs(auto acc, auto out);
 [[nodiscard]] AlVal xa_dwc_cs_saves(auto acc, auto out);
 [[nodiscard]] AlVal xa_dwc_cs_mark(auto evs, auto p, auto acc);
 [[nodiscard]] AlVal xa_dwc_rule(auto st0);
@@ -1295,63 +1297,88 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_dwc_dec_pfx(s, i, i, end, int64_t{0}, int64_t{0});
 }
 
-/// Clamp a state field to its 19-bit range, mapping anything out of range to -1 (unknown).
+/// Clamp a stack/frame offset field to its 18-bit range (up to 256 KiB), mapping out-of-range to -1 (unknown).
 [[nodiscard]] AlVal xa_dwc_st_fld(auto x) {
-  if ((x < int64_t{-1}) || (x > int64_t{524286})) {
+  if ((x < int64_t{-1}) || (x > int64_t{262142})) {
     return int64_t{-1};
   } else {
     return x;
   }
 }
 
-/// Pack a strong frame state.
+/// Clamp a caller-rbp save-slot field to its 16-bit range (up to 64 KiB), mapping out-of-range to -1 (unknown).
+[[nodiscard]] AlVal xa_dwc_st_sv_fld(auto x) {
+  if ((x < int64_t{-1}) || (x > int64_t{65534})) {
+    return int64_t{-1};
+  } else {
+    return x;
+  }
+}
+
+/// Pack a strong frame state (`sp`: bits 0..17, `fp`: 18..35, `sv`: 36..51, `csm`: 52..57, `weak`: 58).
 [[nodiscard]] AlVal xa_dwc_st(auto sp, auto fp, auto sv) {
-  return al_fx_add(al_fx_add(al_fx_add(xa_dwc_st_fld(sp), int64_t{1}), al_shl(al_fx_add(xa_dwc_st_fld(fp), int64_t{1}), int64_t{19})), al_shl(al_fx_add(xa_dwc_st_fld(sv), int64_t{1}), int64_t{38}));
+  return al_fx_add(al_fx_add(al_fx_add(xa_dwc_st_fld(sp), int64_t{1}), al_shl(al_fx_add(xa_dwc_st_fld(fp), int64_t{1}), int64_t{18})), al_shl(al_fx_add(xa_dwc_st_sv_fld(sv), int64_t{1}), int64_t{36}));
 }
 
 /// CFA - rsp of a state, or -1.
 [[nodiscard]] AlVal xa_dwc_st_sp(auto st) {
-  return al_fx_sub((st & int64_t{524287}), int64_t{1});
+  return al_fx_sub((st & int64_t{262143}), int64_t{1});
 }
 
 /// CFA - rbp of a state, or -1 when rbp is not the frame pointer.
 [[nodiscard]] AlVal xa_dwc_st_fp(auto st) {
-  return al_fx_sub((al_shr(st, int64_t{19}) & int64_t{524287}), int64_t{1});
+  return al_fx_sub((al_shr(st, int64_t{18}) & int64_t{262143}), int64_t{1});
 }
 
 /// Caller-rbp save slot of a state (0 = in rbp, -1 = lost).
 [[nodiscard]] AlVal xa_dwc_st_sv(auto st) {
-  return al_fx_sub((al_shr(st, int64_t{38}) & int64_t{524287}), int64_t{1});
+  return al_fx_sub((al_shr(st, int64_t{36}) & int64_t{65535}), int64_t{1});
 }
 
 /// True when a state reached its block only through a call's fall-through.
 [[nodiscard]] AlVal xa_dwc_st_weak_p(auto st) {
-  return (!((st & int64_t{144115188075855872LL}) == int64_t{0}));
-}
-
-/// State without its weak bit (the saved bit stays).
-[[nodiscard]] AlVal xa_dwc_st_strip(auto st) {
-  return (st & int64_t{432345564227567615LL});
-}
-
-/// True when the callee-saved registers of the function are in their save slots.
-[[nodiscard]] AlVal xa_dwc_st_cs_p(auto st) {
   return (!((st & int64_t{288230376151711744LL}) == int64_t{0}));
 }
 
-/// State `st` with the saved bit set (`on`) or clear.
+/// State without its weak bit (the saved callee-saved bitmask stays).
+[[nodiscard]] AlVal xa_dwc_st_strip(auto st) {
+  return (st & int64_t{288230376151711743LL});
+}
+
+/// 6-bit saved callee-saved register bitmask of state `st` (bits 0..4: rbx, r12..r15; bit 5: aggregate/AArch64).
+[[nodiscard]] AlVal xa_dwc_st_csm(auto st) {
+  return (al_shr(st, int64_t{52}) & int64_t{63});
+}
+
+/// True when any callee-saved register of the function is in its save slot.
+[[nodiscard]] AlVal xa_dwc_st_cs_p(auto st) {
+  return (!(xa_dwc_st_csm(st) == int64_t{0}));
+}
+
+/// State `st` with callee-saved bitmask `m` (0..63).
+[[nodiscard]] AlVal xa_dwc_st_with_csm(auto st, auto m) {
+  return ((st & int64_t{292733975779082239LL}) | al_shl((m & int64_t{63}), int64_t{52}));
+}
+
+/// State `st` with all callee-saved registers marked saved (`on`) or cleared.
 [[nodiscard]] AlVal xa_dwc_st_with_cs(auto st, auto on) {
-  const auto b = (st & int64_t{288230376151711743LL});
-  if (al_truthy(on)) {
-    return (b | int64_t{288230376151711744LL});
-  } else {
-    return b;
-  }
+  return xa_dwc_st_with_csm(st, (al_truthy(on) ? int64_t{63} : int64_t{0}));
 }
 
 /// Weak copy of a state.
 [[nodiscard]] AlVal xa_dwc_st_weak(auto st) {
-  return (st | int64_t{144115188075855872LL});
+  return (st | int64_t{288230376151711744LL});
+}
+
+/// Bit (1, 2, 4, 8, 16) for x86-64 callee-saved register `r` (rbx=3, r12..r15), or 0.
+[[nodiscard]] AlVal xa_dwc_cs_bit(auto r) {
+  if (r == int64_t{3}) {
+    return int64_t{1};
+  } else if ((r >= int64_t{12}) && (r <= int64_t{15})) {
+    return al_shl(int64_t{1}, al_fx_sub(r, int64_t{11}));
+  } else {
+    return int64_t{0};
+  }
 }
 
 /// Function-entry state: CFA = rsp + 8 (return address on top), caller's rbp still in rbp.
@@ -1441,23 +1468,33 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
-/// instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
+/// Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved callee-saved bitmask
+/// (`k=21/25` sets all, `k=26` sets the pushed register's bit, rsp-frame `pop cs-reg` clears only that register's bit,
+/// and frame teardowns clear all).
 [[nodiscard]] AlVal xa_dwc_step_strong(auto st, auto pk, auto a64) {
   const auto k = xa_dwc_pk_kind(pk);
+  const auto a = xa_dwc_pk_arg(pk);
   const auto r = xa_dwc_step_frame(st, pk, a64);
-  if ((k == int64_t{21}) || (k == int64_t{25})) {
-    return xa_dwc_st_with_cs(r, true);
+  const auto cm = xa_dwc_st_csm(st);
+  if (k == int64_t{26}) {
+    return xa_dwc_st_with_csm(r, (cm | xa_dwc_cs_bit(a)));
+  } else if ((k == int64_t{21}) || (k == int64_t{25})) {
+    return xa_dwc_st_with_csm(r, int64_t{63});
   } else if ((k == int64_t{6}) ||
     (k == int64_t{7}) ||
     (k == int64_t{14}) ||
     (k == int64_t{15}) ||
     (k == int64_t{20}) ||
     ((k == int64_t{22}) && (xa_dwc_st_sv(r) == int64_t{0})) ||
-    ((k == int64_t{2}) && (xa_dwc_pk_arg(pk) == int64_t{5}))) {
-    return xa_dwc_st_with_cs(r, nullptr);
+    ((k == int64_t{2}) && (a == int64_t{5}))) {
+    return xa_dwc_st_with_csm(r, int64_t{0});
+  } else if ((!al_truthy(a64)) &&
+    (xa_dwc_st_fp(st) < int64_t{0}) &&
+    (k == int64_t{2}) &&
+    (!(xa_dwc_cs_bit(a) == int64_t{0}))) {
+    return xa_dwc_st_with_csm(r, (cm & al_fx_sub(int64_t{63}, xa_dwc_cs_bit(a))));
   } else {
-    return xa_dwc_st_with_cs(r, xa_dwc_st_cs_p(st));
+    return xa_dwc_st_with_csm(r, cm);
   }
 }
 
@@ -1483,6 +1520,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         } else {
           return xa_dwc_st_push(sp, fp, sv, a);
         }
+      }
+      case int64_t{26}:
+      {
+        return xa_dwc_st_push(sp, fp, sv, a);
       }
       case int64_t{2}:
       {
@@ -1584,13 +1625,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto sp = xa_dwc_st_sp(a);
   const auto fp = xa_dwc_st_fp(a);
   const auto sv = xa_dwc_st_sv(a);
-  return xa_dwc_st_with_cs(
+  return xa_dwc_st_with_csm(
     xa_dwc_st(
       al_if((sp == xa_dwc_st_sp(b)), [&]() { return sp; }, [&]() { return int64_t{-1}; }),
       al_if((fp == xa_dwc_st_fp(b)), [&]() { return fp; }, [&]() { return int64_t{-1}; }),
       al_if((sv == xa_dwc_st_sv(b)), [&]() { return sv; }, [&]() { return int64_t{-1}; })
     ),
-    al_and(xa_dwc_st_cs_p(a), [&]() -> AlVal { return xa_dwc_st_cs_p(b); })
+    (xa_dwc_st_csm(a) & xa_dwc_st_csm(b))
   );
 }
 
@@ -1859,7 +1900,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto a = xa_dwc_pk_arg(pk);
     const auto tg = xa_dwc_ev_target(al_head(es), fnlen, nullptr);
     const auto f = al_fx_sub(fuel, int64_t{1});
-    if ((k == int64_t{1}) || (k == int64_t{21})) {
+    if ((k == int64_t{1}) || (k == int64_t{21}) || (k == int64_t{26})) {
       return xa_dwc_sp_walk(
         al_cons(al_cons(al_tail(es), al_fx_add(d, int64_t{8})), rest),
         all,
@@ -1970,6 +2011,30 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
+/// Prune any x86-64 rsp-frame callee-saved bit whose save slot lies below the current stack pointer (`slot > sp`).
+[[nodiscard]] AlVal xa_dwc_prune_csm_loop(auto cs, auto sp, auto cm) {
+  if (al_is_null(cs) || (cm == int64_t{0})) {
+    return cm;
+  } else {
+    const auto e = al_head(cs);
+    const auto b = xa_dwc_cs_bit(al_head(e));
+    return xa_dwc_prune_csm_loop(
+      al_tail(cs),
+      sp,
+      al_if(((!(b == int64_t{0})) && (al_tail(e) > sp)), [&]() { return (cm & al_fx_sub(int64_t{63}, b)); }, [&]() { return cm; })
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_dwc_prune_csm(auto st, auto cs) {
+  const auto cm = xa_dwc_st_csm(st);
+  if ((cm == int64_t{0}) || al_is_null(cs)) {
+    return st;
+  } else {
+    return xa_dwc_st_with_csm(st, xa_dwc_prune_csm_loop(cs, xa_dwc_st_sp(st), cm));
+  }
+}
+
 /// One forward sweep over the ascending block starts `pts`, consuming the (forward) events in step. Each block's
 /// state joins its fall-through and the edges recorded so far; a block with neither (entered only through an
 /// indirect jump, such as a catch handler, or dead) gets the fallback frame-pointer state of `xa-dwc-body-next`,
@@ -2020,7 +2085,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     } else {
       const auto pk = al_tail(al_head(evs));
       const auto kind = xa_dwc_pk_kind(pk);
-      const auto out = xa_dwc_step_ev(in, pk, kind, al_tail(evs), all, fnlen, a64);
+      const auto out0 = xa_dwc_step_ev(in, pk, kind, al_tail(evs), all, fnlen, a64);
+      const auto out = al_if(((!al_truthy(a64)) && (xa_dwc_st_fp(out0) < int64_t{0})), [&]() { return xa_dwc_prune_csm(out0, cs); }, [&]() { return out0; });
       const auto rec = xa_dwc_record_edge(pending, al_head(evs), fnlen, p, out, a64);
       const auto cur2 = [&]() -> AlVal {
         if (al_truthy(xa_dwc_path_end_p(kind))) {
@@ -2162,18 +2228,47 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return ((r == int64_t{3}) || ((r >= int64_t{12}) && (r <= int64_t{15})));
 }
 
+/// True when `evs` contains any rbp-frame instruction (`push rbp`, `mov rbp, rsp`, `lea rbp, [rsp+d]`).
+[[nodiscard]] AlVal xa_dwc_evs_has_rbp_p(auto evs) {
+  if (al_is_null(evs)) {
+    return nullptr;
+  } else {
+    const auto pk = al_tail(al_head(evs));
+    const auto k = xa_dwc_pk_kind(pk);
+    if (((k == int64_t{1}) && (xa_dwc_pk_arg(pk) == int64_t{5})) ||
+      (k == int64_t{5}) ||
+      (k == int64_t{17})) {
+      return true;
+    } else {
+      return xa_dwc_evs_has_rbp_p(al_tail(evs));
+    }
+  }
+}
+
+/// Tag returned by `xa-dwc-cs-scan-acc` for completed `phase`: `'rsp` for frameless rsp push/pop (`phase == 6`),
+/// `t` for raw-frame `mov [rbp-d], reg` saves (`phase` 4..5), `nil` for rbp push saves (`phase` 3).
+[[nodiscard]] AlVal xa_dwc_cs_phase_tag(auto phase) {
+  if (phase == int64_t{6}) {
+    return al_sym("rsp");
+  } else if (phase >= int64_t{4}) {
+    return true;
+  } else {
+    return nullptr;
+  }
+}
+
 /// Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
 /// `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
 /// raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
-/// never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
-/// `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
-/// (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+/// never `[rbp-8]`), 6 among a frameless rsp-based compacted prologue's distinct `push cs-reg` saves; `sp` = CFA - rsp
+/// after the previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed
+/// `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(tag . acc)` or nil.
 [[nodiscard]] AlVal xa_dwc_cs_scan_acc(auto evs, auto phase, auto sp, auto end, auto acc, auto tgts) {
   if (al_is_null(evs)) {
     if (al_is_null(acc)) {
       return nullptr;
     } else {
-      return al_cons((phase >= int64_t{4}), acc);
+      return al_cons(xa_dwc_cs_phase_tag(phase), acc);
     }
   } else {
     const auto ev = al_head(evs);
@@ -2185,16 +2280,29 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       return xa_dwc_cs_scan_acc(al_tail(evs), int64_t{0}, int64_t{8}, int64_t{-1}, nullptr, tgts);
     } else if ((phase == int64_t{0}) && (k == int64_t{1}) && (a == int64_t{5})) {
       return xa_dwc_cs_scan_acc(al_tail(evs), int64_t{1}, int64_t{16}, nend, nullptr, tgts);
+    } else if ((phase == int64_t{0}) &&
+      (k == int64_t{1}) &&
+      al_truthy(xa_dwc_cs_reg_p(a)) &&
+      ((al_head(ev) == int64_t{0}) || (!(al_truthy(xa_dwc_cs_target_in_p(tgts, al_head(ev)))))) &&
+      (!al_truthy(xa_dwc_evs_has_rbp_p(al_tail(evs))))) {
+      return xa_dwc_cs_scan_acc(
+        al_tail(evs),
+        int64_t{6},
+        int64_t{16},
+        nend,
+        al_list(std::vector<AlVal>{a, int64_t{16}, al_head(ev)}),
+        tgts
+      );
     } else if (phase == int64_t{0}) {
       return nullptr;
     } else if (!al_truthy(adj)) {
       if (al_is_null(acc)) {
         return nullptr;
       } else {
-        return al_cons((phase >= int64_t{4}), acc);
+        return al_cons(xa_dwc_cs_phase_tag(phase), acc);
       }
     } else if (al_truthy(xa_dwc_cs_target_in_p(tgts, al_head(ev)))) {
-      if (phase >= int64_t{4}) {
+      if ((phase >= int64_t{4}) && (phase <= int64_t{5})) {
         if (al_is_null(acc)) {
           return nullptr;
         } else {
@@ -2206,7 +2314,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         if (al_is_null(acc)) {
           return nullptr;
         } else {
-          return al_cons(nullptr, acc);
+          return al_cons(xa_dwc_cs_phase_tag(phase), acc);
         }
       }
     } else if ((phase == int64_t{1}) && (k == int64_t{5})) {
@@ -2242,6 +2350,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         tgts
       );
     } else if ((phase >= int64_t{4}) &&
+      (phase <= int64_t{5}) &&
       (k == int64_t{23}) &&
       al_truthy([&]() -> AlVal {
         const auto slot = al_fx_add(int64_t{16}, al_shr(a, int64_t{5}));
@@ -2263,21 +2372,35 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         }, acc),
         tgts
       );
+    } else if ((phase == int64_t{6}) &&
+      (k == int64_t{1}) &&
+      al_truthy(xa_dwc_cs_reg_p(a)) &&
+      (!(al_truthy(xa_dwc_cs_has_reg_p(acc, a))))) {
+      return xa_dwc_cs_scan_acc(
+        al_tail(evs),
+        int64_t{6},
+        al_fx_add(sp, int64_t{8}),
+        nend,
+        al_cons(std::vector<AlVal>{a, al_fx_add(sp, int64_t{8}), al_head(ev)}, acc),
+        tgts
+      );
     } else {
       if (al_is_null(acc)) {
         return nullptr;
       } else {
-        return al_cons((phase >= int64_t{4}), acc);
+        return al_cons(xa_dwc_cs_phase_tag(phase), acc);
       }
     }
   }
 }
 
-/// Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+/// Scan the leading events of a function for its callee-saved prologue; returns `(saves . mark-spec)` or nil.
 [[nodiscard]] AlVal xa_dwc_cs_scan(auto evs, auto phase, auto sp, auto end, auto acc, auto tgts) {
   const auto r = xa_dwc_cs_scan_acc(evs, phase, sp, end, acc, tgts);
   if (al_is_null(r)) {
     return nullptr;
+  } else if (al_eq(al_head(r), al_sym("rsp"))) {
+    return xa_dwc_cs_result_rsp(al_tail(r));
   } else {
     return xa_dwc_cs_result(al_tail(r));
   }
@@ -2289,6 +2412,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto r = xa_dwc_cs_scan_acc(evs, int64_t{0}, int64_t{0}, int64_t{-1}, nullptr, tgts);
   if (al_is_null(r)) {
     return nullptr;
+  } else if (al_eq(al_head(r), al_sym("rsp"))) {
+    return xa_dwc_cs_result_rsp(al_tail(r));
   } else if (!al_truthy(al_head(r))) {
     return xa_dwc_cs_result(al_tail(r));
   } else {
@@ -2667,16 +2792,36 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       return al_or(
         ((phase == int64_t{2}) && (k == int64_t{1}) && (a == int64_t{16})),
         [&]() -> AlVal {
-          return al_and(
-            (phase >= int64_t{2}),
+          return al_or(
+            al_and(
+              (phase >= int64_t{2}),
+              [&]() -> AlVal {
+                return al_and(
+                  (phase <= int64_t{3}),
+                  [&]() -> AlVal {
+                    return al_or(
+                      al_and((k == int64_t{1}), [&]() -> AlVal { return xa_dwc_cs_reg_p(a); }),
+                      [&]() -> AlVal {
+                        return ((k == int64_t{3}) && al_is_null(acc));
+                      }
+                    );
+                  }
+                );
+              }
+            ),
             [&]() -> AlVal {
               return al_and(
-                (phase <= int64_t{3}),
+                (phase == int64_t{6}),
                 [&]() -> AlVal {
-                  return al_or(
-                    al_and((k == int64_t{1}), [&]() -> AlVal { return xa_dwc_cs_reg_p(a); }),
+                  return al_and(
+                    (k == int64_t{1}),
                     [&]() -> AlVal {
-                      return ((k == int64_t{3}) && al_is_null(acc));
+                      return al_and(
+                        xa_dwc_cs_reg_p(a),
+                        [&]() -> AlVal {
+                          return (!(al_truthy(xa_dwc_cs_has_reg_p(acc, a))));
+                        }
+                      );
                     }
                   );
                 }
@@ -2731,6 +2876,24 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
+/// `(saves . push-offsets)` for frameless rsp-based push/pop frames (each push marked kind 26 for per-register rules).
+[[nodiscard]] AlVal xa_dwc_cs_result_rsp(auto acc) {
+  if (al_is_null(acc)) {
+    return nullptr;
+  } else {
+    return al_cons(xa_dwc_cs_saves(acc, nullptr), xa_dwc_cs_offs(acc, nullptr));
+  }
+}
+
+/// Ascending offset list of the reversed `#(reg slot offset)` pushes.
+[[nodiscard]] AlVal xa_dwc_cs_offs(auto acc, auto out) {
+  if (al_is_null(acc)) {
+    return out;
+  } else {
+    return xa_dwc_cs_offs(al_tail(acc), al_cons(al_at_c<2>(al_head(acc)), out));
+  }
+}
+
 /// `(dwarf-reg . slot)` of the pushes (DWARF numbers equal hardware numbers for rbx and r12-r15).
 [[nodiscard]] AlVal xa_dwc_cs_saves(auto acc, auto out) {
   if (al_is_null(acc)) {
@@ -2743,9 +2906,27 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set.
+/// Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
+[[nodiscard]] AlVal xa_dwc_cs_mark_rsp(auto evs, auto ps, auto acc) {
+  if (al_is_null(evs) || al_is_null(ps)) {
+    return xa_dwc_rev_onto(acc, evs);
+  } else if (al_head(al_head(evs)) == al_head(ps)) {
+    const auto pk = al_tail(al_head(evs));
+    return xa_dwc_cs_mark_rsp(
+      al_tail(evs),
+      al_tail(ps),
+      al_cons(al_cons(al_head(ps), xa_dwc_pk(xa_dwc_pk_len(pk), int64_t{26}, xa_dwc_pk_arg(pk))), acc)
+    );
+  } else {
+    return xa_dwc_cs_mark_rsp(al_tail(evs), ps, al_cons(al_head(evs), acc));
+  }
+}
+
+/// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25), or each offset in list `p` re-kinded 26.
 [[nodiscard]] AlVal xa_dwc_cs_mark(auto evs, auto p, auto acc) {
-  if (al_is_null(evs)) {
+  if (al_is_pair(p)) {
+    return xa_dwc_cs_mark_rsp(evs, p, acc);
+  } else if (al_is_null(evs)) {
     return al_reverse(acc);
   } else if (al_head(al_head(evs)) == p) {
     const auto pk = al_tail(al_head(evs));
@@ -2783,28 +2964,33 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | saved << 44`,
-/// where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and saved tells
-/// whether the callee-saved registers are in their slots.
+/// Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
+/// where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and `csm` is
+/// the 6-bit saved callee-saved register mask.
 [[nodiscard]] AlVal xa_dwc_rule(auto st0) {
   const auto st = xa_dwc_st_strip(st0);
   const auto sp = xa_dwc_st_sp(st);
   const auto fp = xa_dwc_st_fp(st);
   const auto sv = xa_dwc_st_sv(st);
   const auto svr = al_if(((sv > int64_t{0}) && (!((sv & int64_t{7}) == int64_t{0}))), [&]() { return int64_t{-1}; }, [&]() { return sv; });
-  const auto cs = (al_truthy(xa_dwc_st_cs_p(st)) ? int64_t{17592186044416LL} : int64_t{0});
+  const auto csm = al_shl(xa_dwc_st_csm(st), int64_t{44});
   if (fp >= int64_t{0}) {
-    return al_fx_add(al_fx_add(al_fx_add(int64_t{6}, al_shl(fp, int64_t{3})), al_shl(al_fx_add(svr, int64_t{1}), int64_t{24})), cs);
+    return al_fx_add(al_fx_add(al_fx_add(int64_t{6}, al_shl(fp, int64_t{3})), al_shl(al_fx_add(svr, int64_t{1}), int64_t{24})), csm);
   } else if (sp >= int64_t{0}) {
-    return al_fx_add(al_fx_add(al_fx_add(int64_t{7}, al_shl(sp, int64_t{3})), al_shl(al_fx_add(svr, int64_t{1}), int64_t{24})), cs);
+    return al_fx_add(al_fx_add(al_fx_add(int64_t{7}, al_shl(sp, int64_t{3})), al_shl(al_fx_add(svr, int64_t{1}), int64_t{24})), csm);
   } else {
     return int64_t{0};
   }
 }
 
-/// True when rule `r` has the callee-saved registers in their slots.
+/// 6-bit callee-saved register bitmask of rule `r`.
+[[nodiscard]] AlVal xa_dwc_rule_csm(auto r) {
+  return (al_shr(r, int64_t{44}) & int64_t{63});
+}
+
+/// True when rule `r` has any callee-saved register in its save slot.
 [[nodiscard]] AlVal xa_dwc_rule_cs_p(auto r) {
-  return (!((r & int64_t{17592186044416LL}) == int64_t{0}));
+  return (!(xa_dwc_rule_csm(r) == int64_t{0}));
 }
 
 /// Frame-pointer rule field of rule `r` (save slot + 1).
@@ -2831,6 +3017,49 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         }
       }()
     );
+  }
+}
+
+/// Emit per-register `DW_CFA_offset` / `DW_CFA_restore` transitions between masks `pm` and `cm`.
+[[nodiscard]] AlVal xa_dwc_emit_cs_diff_x64(auto cs, auto pm, auto cm, auto acc) {
+  if (al_is_null(cs)) {
+    return acc;
+  } else {
+    const auto e = al_head(cs);
+    const auto r = al_head(e);
+    const auto b = xa_dwc_cs_bit(r);
+    const auto on0 = (!((pm & b) == int64_t{0}));
+    const auto on1 = (!((cm & b) == int64_t{0}));
+    return xa_dwc_emit_cs_diff_x64(
+      al_tail(cs),
+      pm,
+      cm,
+      [&]() -> AlVal {
+        if (al_eq(on0, on1)) {
+          return acc;
+        } else if (al_truthy(on1)) {
+          return xa_dwc_uleb(al_fx_div(al_tail(e), int64_t{8}), al_cons((int64_t{128} | r), acc));
+        } else {
+          return al_cons((int64_t{192} | r), acc);
+        }
+      }()
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_dwc_emit_cs_diff(auto cs, auto pm, auto cm, auto a64, auto acc) {
+  if (al_is_null(cs) || (pm == cm)) {
+    return acc;
+  } else if (al_truthy(a64)) {
+    const auto on0 = (!(pm == int64_t{0}));
+    const auto on1 = (!(cm == int64_t{0}));
+    if (al_eq(on0, on1)) {
+      return acc;
+    } else {
+      return xa_dwc_emit_cs(cs, on1, acc);
+    }
+  } else {
+    return xa_dwc_emit_cs_diff_x64(cs, pm, cm, acc);
   }
 }
 
@@ -2884,9 +3113,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     if (prev == int64_t{0}) {
       return acc;
     } else if (al_truthy(xa_dwc_rule_cs_p(prev))) {
-      return xa_dwc_emit_cs(
+      return xa_dwc_emit_cs_diff(
         cs,
-        nullptr,
+        xa_dwc_rule_csm(prev),
+        int64_t{0},
+        a64,
         al_cons((al_truthy(a64) ? int64_t{30} : int64_t{16}), al_cons(int64_t{7}, acc))
       );
     } else {
@@ -2926,12 +3157,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         return xa_dwc_emit_rbp(svr, a2);
       }
     }();
-    const auto csp = al_and((!(prev == int64_t{0})), [&]() -> AlVal { return xa_dwc_rule_cs_p(prev); });
-    if (al_eq(csp, xa_dwc_rule_cs_p(cur))) {
-      return a3;
-    } else {
-      return xa_dwc_emit_cs(cs, xa_dwc_rule_cs_p(cur), a3);
-    }
+    const auto pm = al_if((prev == int64_t{0}), [&]() { return int64_t{0}; }, [&]() { return xa_dwc_rule_csm(prev); });
+    return xa_dwc_emit_cs_diff(cs, pm, xa_dwc_rule_csm(cur), a64, a3);
   }
 }
 

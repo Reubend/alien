@@ -6266,21 +6266,23 @@ func xaAirOptR17PostModFn(_ fn: Any?) -> Any? {
                 xaAirOptR17StlfSinkFn(
                     xaAirOptR18RangeFoldFn(
                         xaAirOptR17StorexFwdFn(
-                            xaAirOptR20DupDispFn(
-                                xaAirOptR18AlgSelFn(
-                                    xaAirOptR17PromEntryLoopFn(
-                                        xaAirOptR17InvBparamFn(
-                                            xaAirOptR18RangeFoldFn(
-                                                ({
-                                                    let u0 = xaAirOptR17UnrollConstFn(fn)
-                                                    let u1 = (u0 == fn ? fn : xaAirR2jLoop(u0, 16))
-                                                    let u2 = xaAirOptR17UntagSelectFn(u1)
-                                                    if u2 == fn {
-                                                        return fn
-                                                    } else {
-                                                        return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)))
-                                                    }
-                                                }())
+                            xaAirOptR22Fn(
+                                xaAirOptR20DupDispFn(
+                                    xaAirOptR18AlgSelFn(
+                                        xaAirOptR17PromEntryLoopFn(
+                                            xaAirOptR17InvBparamFn(
+                                                xaAirOptR18RangeFoldFn(
+                                                    ({
+                                                        let u0 = xaAirOptR17UnrollConstFn(fn)
+                                                        let u1 = (u0 == fn ? fn : xaAirR2jLoop(u0, 16))
+                                                        let u2 = xaAirOptR17UntagSelectFn(u1)
+                                                        if u2 == fn {
+                                                            return fn
+                                                        } else {
+                                                            return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)))
+                                                        }
+                                                    }())
+                                                )
                                             )
                                         )
                                     )

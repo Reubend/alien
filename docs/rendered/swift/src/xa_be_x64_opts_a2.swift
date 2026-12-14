@@ -1940,7 +1940,7 @@ func xaBeX64CollectRefLbls(_ xs: Any?, _ m: Any?) -> Any? {
         let ins = xs.0
         let op = ins.0
         switch op {
-        case 5, 6, 15, 16:
+        case 5, 6, 15, 16, 180:
             let lbl = nth(2, ins)
             return xaBeX64CollectRefLbls(
                 xs.1,

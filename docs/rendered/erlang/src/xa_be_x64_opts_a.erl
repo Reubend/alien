@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 170 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 171 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_prod_use_mask/1, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_liveness_opt_r2/5, xa_be_x64_liveness_opt_ex/4, xa_be_x64_liveness_opt/1, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_compact_raw_frame/5, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
+-export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_prod_use_mask/1, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_liveness_opt_r2/5, xa_be_x64_liveness_opt_ex/4, xa_be_x64_liveness_opt/1, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_compact_raw_frame/5, xa_be_x64_compact_raw_frame_ex/6, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
 
 %% src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
 %% Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
@@ -3020,6 +3020,9 @@ xa_be_x64_single_ret_fn_p(AirFn) ->
 %% Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
 %% with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
 xa_be_x64_compact_raw_frame(Ir, AirFn, Fr, NoguardP, HasFpGetP) ->
+    xa_be_x64_compact_raw_frame_ex(Ir, AirFn, Fr, NoguardP, HasFpGetP, nil).
+
+xa_be_x64_compact_raw_frame_ex(Ir, AirFn, Fr, NoguardP, HasFpGetP, SysvSelfOkP) ->
     Ir0 = xa_be_x64_dedup_lea_r11(xa_be_x64_strip_sv_nomv(Ir, AirFn)),
     NoTcP = xa_air_v_has_attr_p(xa_air_fn_attrs(AirFn), "no-tc"),
     RawOk = case al_truthy(NoguardP) of true -> NoTcP; false -> nil end,
@@ -3056,7 +3059,10 @@ xa_be_x64_compact_raw_frame(Ir, AirFn, Fr, NoguardP, HasFpGetP) ->
             Sc = xa_be_x64_crf_scan(Ir1, xa_be_x64_crf_lbls(Ir1, #{}), nil, nil, nil, nil, 0),
             case ((Sc =:= nil orelse Sc =:= []) orelse
                 ((not al_truthy(RawOk)) andalso
-                    (al_truthy(al_nth(1, Sc)) orelse al_truthy(al_nth(2, Sc)) orelse al_truthy(al_nth(3, Sc))))) of
+                    (al_truthy(al_nth(1, Sc)) orelse al_truthy(al_nth(2, Sc)) orelse al_truthy(al_nth(3, Sc))) andalso
+                    (not (al_truthy(SysvSelfOkP) andalso
+                        (not al_truthy(IsRtFn)) andalso
+                        al_truthy(xa_be_x64_crf_self_nogc_ok_p(Ir1, al_nth(0, Sc), al_nth(4, Sc), al_nth(3, Sc))))))) of
                 true ->
                     case al_truthy(RawOk) of
                         true -> xa_be_x64_framed_raw_opt(xa_be_x64_trim_framed_cs(Ir1), (not al_truthy(IsRtFn)));

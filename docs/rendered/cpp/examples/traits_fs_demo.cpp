@@ -305,6 +305,9 @@ template <typename M, typename K> inline auto al_get(const M& m, const K& k) {
 inline std::string al_read_file(const std::string&) { return {}; }
 inline AlVal al_sys_stat(const std::string&) { return nullptr; }
 
+struct MemStore;
+struct FileStore;
+
 /// Key-value source whose lookups perform effect !e, bound by each impl.
 [[nodiscard]] std::optional<std::string> store_get(MemStore x, std::string k);
 [[nodiscard]] std::optional<std::string> store_get(FileStore x, std::string k);

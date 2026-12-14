@@ -1725,7 +1725,7 @@ def xa_be_x64_collect_ref_lbls(xs, m):
         ins = head(xs)
         op = head(ins)
         __xar_case_k = op
-        if al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16):
+        if al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 180):
             lbl = nth(2, ins)
             return xa_be_x64_collect_ref_lbls(tail(xs), (map_put(m, lbl, True) if al_truthy(xa_be_x64_peep_local_lbl_p(lbl)) else m))
         elif al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 17) or al_equal(__xar_case_k, 47):

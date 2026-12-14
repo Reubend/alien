@@ -6713,7 +6713,10 @@ private fun xaAirR4ufMapFns(fns: Any?, ufM: Any?, acc: Any?): Any? {
                 val vb = nth(2L, sp)
                 val addM = nth(3L, sp)
                 val fwM = nth(4L, sp)
-                val ps1 = xaAirR4ufSetNth(xaAirFnParams(fn), pidx, listOf(pnm, "i64"), 0L, null)
+                val oldP = nth(pidx, xaAirFnParams(fn))
+                val oldRg = xaAirR18rfRangeFact(xaAirVParamFacts(oldP))
+                val np = if (pairp(oldRg)) listOf(pnm, "i64", listOf(listOf("range", oldRg.first, oldRg.second))) else listOf(pnm, "i64")
+                val ps1 = xaAirR4ufSetNth(xaAirFnParams(fn), pidx, np, 0L, null)
                 val blks = xaAirFnBlocks(fn)
                 val nb = blks.size
                 val r = xaAirR4ufRwSelfBlks(blks, 0L, nb, nm, pidx, pnm, vb, addM, fwM, ps1, emptyMap(), null)

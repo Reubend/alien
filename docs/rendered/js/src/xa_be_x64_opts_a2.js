@@ -2621,6 +2621,7 @@ function xaBeX64CollectRefLbls(xs, m) {
       case 6n:
       case 15n:
       case 16n:
+      case 180n:
       {
         const lbl = nth(2n, ins);
         return xaBeX64CollectRefLbls(tail(xs), (al_truthy(xaBeX64PeepLocalLblP(lbl)) ? mapPut(m, lbl, true) : m));

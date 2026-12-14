@@ -1735,6 +1735,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     "xa_air_opt_r5",
     "xa_air_opt_r6",
     "xa_air_opt_r7",
+    "xa_air_opt_r8",
     "xa_comp_o2_noalloc",
     "xa_comp_caps",
     "xa_comp_caps_check",

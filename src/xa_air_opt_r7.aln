@@ -2974,13 +2974,14 @@
         (xa-air-opt-r17-stlf-sink-fn
           (xa-air-opt-r18-range-fold-fn
             (xa-air-opt-r17-storex-fwd-fn
-              (xa-air-opt-r20-dup-disp-fn
-                (xa-air-opt-r18-alg-sel-fn
-                  (xa-air-opt-r17-prom-entry-loop-fn
-                    (xa-air-opt-r17-inv-bparam-fn
-                      (xa-air-opt-r18-range-fold-fn
-                        (let* ((u0 (xa-air-opt-r17-unroll-const-fn fn))
-                               (u1 (if (eq u0 fn) fn (xa-air-r2j-loop u0 16)))
-                               (u2 (xa-air-opt-r17-untag-select-fn u1)))
-                          (if (eq u2 fn) fn
-                            (xa-air-opt-l-cfg-dce (xa-air-opt-r5-stride-bce-fn (xa-air-opt-r6-vec-len-opt-fn u2)))))))))))))))))
+              (xa-air-opt-r22-fn
+                (xa-air-opt-r20-dup-disp-fn
+                  (xa-air-opt-r18-alg-sel-fn
+                    (xa-air-opt-r17-prom-entry-loop-fn
+                      (xa-air-opt-r17-inv-bparam-fn
+                        (xa-air-opt-r18-range-fold-fn
+                          (let* ((u0 (xa-air-opt-r17-unroll-const-fn fn))
+                                 (u1 (if (eq u0 fn) fn (xa-air-r2j-loop u0 16)))
+                                 (u2 (xa-air-opt-r17-untag-select-fn u1)))
+                            (if (eq u2 fn) fn
+                              (xa-air-opt-l-cfg-dce (xa-air-opt-r5-stride-bce-fn (xa-air-opt-r6-vec-len-opt-fn u2))))))))))))))))))

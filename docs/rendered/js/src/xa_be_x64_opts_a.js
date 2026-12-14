@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 171 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3952,6 +3952,10 @@ function xaBeX64SingleRetFnP(airFn) {
  * with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
  */
 function xaBeX64CompactRawFrame(ir, airFn, fr, noguardP, hasFpGetP) {
+  return xaBeX64CompactRawFrameEx(ir, airFn, fr, noguardP, hasFpGetP, null);
+}
+
+function xaBeX64CompactRawFrameEx(ir, airFn, fr, noguardP, hasFpGetP, sysvSelfOkP) {
   const ir0 = xaBeX64DedupLeaR11(xaBeX64StripSvNomv(ir, airFn));
   const noTcP = xaAirVHasAttrP(xaAirFnAttrs(airFn), "no-tc");
   const rawOk = (al_truthy(noguardP) ? noTcP : null);
@@ -3983,7 +3987,10 @@ function xaBeX64CompactRawFrame(ir, airFn, fr, noguardP, hasFpGetP) {
         const sc = xaBeX64CrfScan(ir1, xaBeX64CrfLbls(ir1, new Map()), null, null, null, null, 0n);
         if (((sc === null) ||
           ((!al_truthy(rawOk)) &&
-            (al_truthy(nth(1n, sc)) || al_truthy(nth(2n, sc)) || al_truthy(nth(3n, sc)))))) {
+            (al_truthy(nth(1n, sc)) || al_truthy(nth(2n, sc)) || al_truthy(nth(3n, sc))) &&
+            (!(al_truthy(sysvSelfOkP) &&
+              (!al_truthy(isRtFn)) &&
+              al_truthy(xaBeX64CrfSelfNogcOkP(ir1, nth(0n, sc), nth(4n, sc), nth(3n, sc)))))))) {
           if (al_truthy(rawOk)) {
             return xaBeX64FramedRawOpt(xaBeX64TrimFramedCs(ir1), al_bool((!al_truthy(isRtFn))));
           } else {

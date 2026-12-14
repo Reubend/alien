@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 143 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -733,63 +733,88 @@ pub fn xa_dwc_decode(s: Val, i: Val, end: Val) -> Val {
     xa_dwc_dec_pfx(s, i, i, end, 0, 0)
 }
 
-/// Clamp a state field to its 19-bit range, mapping anything out of range to -1 (unknown).
+/// Clamp a stack/frame offset field to its 18-bit range (up to 256 KiB), mapping out-of-range to -1 (unknown).
 pub fn xa_dwc_st_fld(x: Val) -> Val {
-    if ((x < -1) || (x > 524286)) {
+    if ((x < -1) || (x > 262142)) {
         -1
     } else {
         x
     }
 }
 
-/// Pack a strong frame state.
+/// Clamp a caller-rbp save-slot field to its 16-bit range (up to 64 KiB), mapping out-of-range to -1 (unknown).
+pub fn xa_dwc_st_sv_fld(x: Val) -> Val {
+    if ((x < -1) || (x > 65534)) {
+        -1
+    } else {
+        x
+    }
+}
+
+/// Pack a strong frame state (`sp`: bits 0..17, `fp`: 18..35, `sv`: 36..51, `csm`: 52..57, `weak`: 58).
 pub fn xa_dwc_st(sp: Val, fp: Val, sv: Val) -> Val {
-    al_wrap((al_wrap((al_wrap((xa_dwc_st_fld(sp) + 1)) + al_wrap((al_wrap((xa_dwc_st_fld(fp) + 1)) << 19)))) + al_wrap((al_wrap((xa_dwc_st_fld(sv) + 1)) << 38))))
+    al_wrap((al_wrap((al_wrap((xa_dwc_st_fld(sp) + 1)) + al_wrap((al_wrap((xa_dwc_st_fld(fp) + 1)) << 18)))) + al_wrap((al_wrap((xa_dwc_st_sv_fld(sv) + 1)) << 36))))
 }
 
 /// CFA - rsp of a state, or -1.
 pub fn xa_dwc_st_sp(st: Val) -> Val {
-    al_wrap(((st & 524287) - 1))
+    al_wrap(((st & 262143) - 1))
 }
 
 /// CFA - rbp of a state, or -1 when rbp is not the frame pointer.
 pub fn xa_dwc_st_fp(st: Val) -> Val {
-    al_wrap((((st >> 19) & 524287) - 1))
+    al_wrap((((st >> 18) & 262143) - 1))
 }
 
 /// Caller-rbp save slot of a state (0 = in rbp, -1 = lost).
 pub fn xa_dwc_st_sv(st: Val) -> Val {
-    al_wrap((((st >> 38) & 524287) - 1))
+    al_wrap((((st >> 36) & 65535) - 1))
 }
 
 /// True when a state reached its block only through a call's fall-through.
 pub fn xa_dwc_st_weak_p(st: Val) -> Val {
-    (!((st & 144115188075855872) == 0))
-}
-
-/// State without its weak bit (the saved bit stays).
-pub fn xa_dwc_st_strip(st: Val) -> Val {
-    (st & 432345564227567615)
-}
-
-/// True when the callee-saved registers of the function are in their save slots.
-pub fn xa_dwc_st_cs_p(st: Val) -> Val {
     (!((st & 288230376151711744) == 0))
 }
 
-/// State `st` with the saved bit set (`on`) or clear.
+/// State without its weak bit (the saved callee-saved bitmask stays).
+pub fn xa_dwc_st_strip(st: Val) -> Val {
+    (st & 288230376151711743)
+}
+
+/// 6-bit saved callee-saved register bitmask of state `st` (bits 0..4: rbx, r12..r15; bit 5: aggregate/AArch64).
+pub fn xa_dwc_st_csm(st: Val) -> Val {
+    ((st >> 52) & 63)
+}
+
+/// True when any callee-saved register of the function is in its save slot.
+pub fn xa_dwc_st_cs_p(st: Val) -> Val {
+    (!(xa_dwc_st_csm(st) == 0))
+}
+
+/// State `st` with callee-saved bitmask `m` (0..63).
+pub fn xa_dwc_st_with_csm(st: Val, m: Val) -> Val {
+    ((st & 292733975779082239) | al_wrap(((m & 63) << 52)))
+}
+
+/// State `st` with all callee-saved registers marked saved (`on`) or cleared.
 pub fn xa_dwc_st_with_cs(st: Val, on: Val) -> Val {
-    let b = (st & 288230376151711743);
-    if al_truthy(&(on)) {
-        (b | 288230376151711744)
-    } else {
-        b
-    }
+    xa_dwc_st_with_csm(st, (if al_truthy(&(on)) { 63 } else { 0 }))
 }
 
 /// Weak copy of a state.
 pub fn xa_dwc_st_weak(st: Val) -> Val {
-    (st | 144115188075855872)
+    (st | 288230376151711744)
+}
+
+/// Bit (1, 2, 4, 8, 16) for x86-64 callee-saved register `r` (rbx=3, r12..r15), or 0.
+pub fn xa_dwc_cs_bit(r: Val) -> Val {
+    if (r == 3) {
+        1
+    } else if ((r >= 12) && (r <= 15)) {
+        al_wrap((1 << (al_wrap((r - 11)) & 63)))
+    } else {
+        0
+    }
 }
 
 /// Function-entry state: CFA = rsp + 8 (return address on top), caller's rbp still in rbp.
@@ -863,23 +888,30 @@ pub fn xa_dwc_st_pair_pop_nested(sp: Val, fp: Val, sv: Val, n: Val) -> Val {
     }
 }
 
-/// Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
-/// instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
+/// Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved callee-saved bitmask
+/// (`k=21/25` sets all, `k=26` sets the pushed register's bit, rsp-frame `pop cs-reg` clears only that register's bit,
+/// and frame teardowns clear all).
 pub fn xa_dwc_step_strong(st: Val, pk: Val, a64: Val) -> Val {
     let k = xa_dwc_pk_kind(pk);
+    let a = xa_dwc_pk_arg(pk);
     let r = xa_dwc_step_frame(st, pk, a64);
-    if ((k == 21) || (k == 25)) {
-        xa_dwc_st_with_cs(r, true)
+    let cm = xa_dwc_st_csm(st);
+    if (k == 26) {
+        xa_dwc_st_with_csm(r, (cm | xa_dwc_cs_bit(a)))
+    } else if ((k == 21) || (k == 25)) {
+        xa_dwc_st_with_csm(r, 63)
     } else if ((k == 6) ||
         (k == 7) ||
         (k == 14) ||
         (k == 15) ||
         (k == 20) ||
         ((k == 22) && (xa_dwc_st_sv(r) == 0)) ||
-        ((k == 2) && (xa_dwc_pk_arg(pk) == 5))) {
-        xa_dwc_st_with_cs(r, None)
+        ((k == 2) && (a == 5))) {
+        xa_dwc_st_with_csm(r, 0)
+    } else if ((!al_truthy(&(a64))) && (xa_dwc_st_fp(st) < 0) && (k == 2) && (!(xa_dwc_cs_bit(a) == 0))) {
+        xa_dwc_st_with_csm(r, (cm & al_wrap((63 - xa_dwc_cs_bit(a)))))
     } else {
-        xa_dwc_st_with_cs(r, xa_dwc_st_cs_p(st))
+        xa_dwc_st_with_csm(r, cm)
     }
 }
 
@@ -901,6 +933,9 @@ pub fn xa_dwc_step_frame(st: Val, pk: Val, a64: Val) -> Val {
             } else {
                 xa_dwc_st_push(sp, fp, sv, a)
             }
+        }
+        26 => {
+            xa_dwc_st_push(sp, fp, sv, a)
         }
         2 => {
             xa_dwc_st_pop(sp, fp, sv, a)
@@ -968,7 +1003,7 @@ pub fn xa_dwc_meet(a: Val, b: Val) -> Val {
     let sp = xa_dwc_st_sp(a);
     let fp = xa_dwc_st_fp(a);
     let sv = xa_dwc_st_sv(a);
-    xa_dwc_st_with_cs(xa_dwc_st((if (sp == xa_dwc_st_sp(b)) { sp } else { -1 }), (if (fp == xa_dwc_st_fp(b)) { fp } else { -1 }), (if (sv == xa_dwc_st_sv(b)) { sv } else { -1 })), (if al_truthy(&(xa_dwc_st_cs_p(a))) { xa_dwc_st_cs_p(b) } else { None }))
+    xa_dwc_st_with_csm(xa_dwc_st((if (sp == xa_dwc_st_sp(b)) { sp } else { -1 }), (if (fp == xa_dwc_st_fp(b)) { fp } else { -1 }), (if (sv == xa_dwc_st_sv(b)) { sv } else { -1 })), (xa_dwc_st_csm(a) & xa_dwc_st_csm(b)))
 }
 
 /// Join an incoming state into a block's state (-1 = none yet): a weak state never overrides a strong one, a strong
@@ -1211,7 +1246,7 @@ pub fn xa_dwc_sp_walk(work: Val, all: Val, fnlen: Val, fuel: Val, res: Val) -> V
         let a = xa_dwc_pk_arg(pk);
         let tg = xa_dwc_ev_target(head(es), fnlen, None);
         let f = al_wrap((fuel - 1));
-        if ((k == 1) || (k == 21)) {
+        if ((k == 1) || (k == 21) || (k == 26)) {
             xa_dwc_sp_walk(cons(cons(tail(es), al_wrap((d + 8))), rest), all, fnlen, f, res)
         } else if (k == 2) {
             xa_dwc_sp_walk(cons(cons(tail(es), al_wrap((d - 8))), rest), all, fnlen, f, res)
@@ -1298,6 +1333,26 @@ pub fn xa_dwc_body_next(in_: Val, body: Val) -> Val {
     }
 }
 
+/// Prune any x86-64 rsp-frame callee-saved bit whose save slot lies below the current stack pointer (`slot > sp`).
+pub fn xa_dwc_prune_csm_loop(cs: Val, sp: Val, cm: Val) -> Val {
+    if (cs.is_none() || (cm == 0)) {
+        cm
+    } else {
+        let e = head(cs);
+        let b = xa_dwc_cs_bit(head(e));
+        xa_dwc_prune_csm_loop(tail(cs), sp, (if ((!(b == 0)) && (tail(e) > sp)) { (cm & al_wrap((63 - b))) } else { cm }))
+    }
+}
+
+pub fn xa_dwc_prune_csm(st: Val, cs: Val) -> Val {
+    let cm = xa_dwc_st_csm(st);
+    if ((cm == 0) || cs.is_none()) {
+        st
+    } else {
+        xa_dwc_st_with_csm(st, xa_dwc_prune_csm_loop(cs, xa_dwc_st_sp(st), cm))
+    }
+}
+
 /// One forward sweep over the ascending block starts `pts`, consuming the (forward) events in step. Each block's
 /// state joins its fall-through and the edges recorded so far; a block with neither (entered only through an
 /// indirect jump, such as a catch handler, or dead) gets the fallback frame-pointer state of `xa-dwc-body-next`,
@@ -1323,7 +1378,12 @@ pub fn xa_dwc_sweep(pts: Val, evs: Val, all: Val, pending: Val, fnlen: Val, cur:
         } else {
             let pk = tail(head(evs));
             let kind = xa_dwc_pk_kind(pk);
-            let out = xa_dwc_step_ev(in_, pk, kind, tail(evs), all, fnlen, a64);
+            let out0 = xa_dwc_step_ev(in_, pk, kind, tail(evs), all, fnlen, a64);
+            let out = if ((!al_truthy(&(a64))) && (xa_dwc_st_fp(out0) < 0)) {
+                xa_dwc_prune_csm(out0, cs)
+            } else {
+                out0
+            };
             let rec = xa_dwc_record_edge(pending, head(evs), fnlen, p, out, a64);
             let cur2 = (if al_truthy(&(xa_dwc_path_end_p(kind))) { -1 } else { (if (kind == 18) { xa_dwc_st_weak(out) } else { out }) });
             xa_dwc_sweep(tail(pts), tail(evs), all, head(rec), fnlen, cur2, rule, (if al_truthy(&(moved)) { p } else { loc }), body2, (if al_truthy(&(changed)) { changed } else { tail(rec) }), ops2, a64, cs)
@@ -1379,18 +1439,45 @@ pub fn xa_dwc_cs_reg_p(r: Val) -> Val {
     ((r == 3) || ((r >= 12) && (r <= 15)))
 }
 
+/// True when `evs` contains any rbp-frame instruction (`push rbp`, `mov rbp, rsp`, `lea rbp, [rsp+d]`).
+pub fn xa_dwc_evs_has_rbp_p(evs: Val) -> Val {
+    if evs.is_none() {
+        None
+    } else {
+        let pk = tail(head(evs));
+        let k = xa_dwc_pk_kind(pk);
+        if (((k == 1) && (xa_dwc_pk_arg(pk) == 5)) || (k == 5) || (k == 17)) {
+            true
+        } else {
+            xa_dwc_evs_has_rbp_p(tail(evs))
+        }
+    }
+}
+
+/// Tag returned by `xa-dwc-cs-scan-acc` for completed `phase`: `'rsp` for frameless rsp push/pop (`phase == 6`),
+/// `t` for raw-frame `mov [rbp-d], reg` saves (`phase` 4..5), `nil` for rbp push saves (`phase` 3).
+pub fn xa_dwc_cs_phase_tag(phase: Val) -> Val {
+    if (phase == 6) {
+        sym("rsp")
+    } else if (phase >= 4) {
+        true
+    } else {
+        None
+    }
+}
+
 /// Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
 /// `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
 /// raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
-/// never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
-/// `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
-/// (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+/// never `[rbp-8]`), 6 among a frameless rsp-based compacted prologue's distinct `push cs-reg` saves; `sp` = CFA - rsp
+/// after the previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed
+/// `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(tag . acc)` or nil.
 pub fn xa_dwc_cs_scan_acc(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgts: Val) -> Val {
     if evs.is_none() {
         if acc.is_none() {
             None
         } else {
-            cons((phase >= 4), acc)
+            cons(xa_dwc_cs_phase_tag(phase), acc)
         }
     } else {
         let ev = head(evs);
@@ -1402,16 +1489,22 @@ pub fn xa_dwc_cs_scan_acc(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgt
             xa_dwc_cs_scan_acc(tail(evs), 0, 8, -1, None, tgts)
         } else if ((phase == 0) && (k == 1) && (a == 5)) {
             xa_dwc_cs_scan_acc(tail(evs), 1, 16, nend, None, tgts)
+        } else if ((phase == 0) &&
+            (k == 1) &&
+            al_truthy(&(xa_dwc_cs_reg_p(a))) &&
+            ((head(ev) == 0) || (!(al_truthy(&(xa_dwc_cs_target_in_p(tgts, head(ev))))))) &&
+            (!al_truthy(&(xa_dwc_evs_has_rbp_p(tail(evs)))))) {
+            xa_dwc_cs_scan_acc(tail(evs), 6, 16, nend, vec![vec![a, 16, head(ev)]], tgts)
         } else if (phase == 0) {
             None
         } else if (!al_truthy(&(adj))) {
             if acc.is_none() {
                 None
             } else {
-                cons((phase >= 4), acc)
+                cons(xa_dwc_cs_phase_tag(phase), acc)
             }
         } else if al_truthy(&(xa_dwc_cs_target_in_p(tgts, head(ev)))) {
-            if (phase >= 4) {
+            if ((phase >= 4) && (phase <= 5)) {
                 if acc.is_none() {
                     None
                 } else {
@@ -1423,7 +1516,7 @@ pub fn xa_dwc_cs_scan_acc(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgt
                 if acc.is_none() {
                     None
                 } else {
-                    cons(None, acc)
+                    cons(xa_dwc_cs_phase_tag(phase), acc)
                 }
             }
         } else if ((phase == 1) && (k == 5)) {
@@ -1435,6 +1528,7 @@ pub fn xa_dwc_cs_scan_acc(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgt
         } else if ((phase >= 2) && (phase <= 3) && (k == 3) && acc.is_none()) {
             xa_dwc_cs_scan_acc(tail(evs), (if (phase == 3) { 5 } else { 4 }), al_wrap((sp + a)), nend, None, tgts)
         } else if ((phase >= 4) &&
+            (phase <= 5) &&
             (k == 23) &&
             al_truthy(&({
                 let slot = al_wrap((16 + (a >> 5)));
@@ -1451,21 +1545,28 @@ pub fn xa_dwc_cs_scan_acc(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgt
                 )
             }))) {
             xa_dwc_cs_scan_acc(tail(evs), phase, sp, nend, cons(vec![(a & 31), al_wrap((16 + (a >> 5))), head(ev)], acc), tgts)
+        } else if ((phase == 6) &&
+            (k == 1) &&
+            al_truthy(&(xa_dwc_cs_reg_p(a))) &&
+            (!(al_truthy(&(xa_dwc_cs_has_reg_p(acc, a)))))) {
+            xa_dwc_cs_scan_acc(tail(evs), 6, al_wrap((sp + 8)), nend, cons(vec![a, al_wrap((sp + 8)), head(ev)], acc), tgts)
         } else {
             if acc.is_none() {
                 None
             } else {
-                cons((phase >= 4), acc)
+                cons(xa_dwc_cs_phase_tag(phase), acc)
             }
         }
     }
 }
 
-/// Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+/// Scan the leading events of a function for its callee-saved prologue; returns `(saves . mark-spec)` or nil.
 pub fn xa_dwc_cs_scan(evs: Val, phase: Val, sp: Val, end: Val, acc: Val, tgts: Val) -> Val {
     let r = xa_dwc_cs_scan_acc(evs, phase, sp, end, acc, tgts);
     if r.is_none() {
         None
+    } else if al_eq(head(r), sym("rsp")) {
+        xa_dwc_cs_result_rsp(tail(r))
     } else {
         xa_dwc_cs_result(tail(r))
     }
@@ -1477,6 +1578,8 @@ pub fn xa_dwc_cs_scan_checked(s: Val, off: Val, fnlen: Val, evs: Val, tgts: Val)
     let r = xa_dwc_cs_scan_acc(evs, 0, 0, -1, None, tgts);
     if r.is_none() {
         None
+    } else if al_eq(head(r), sym("rsp")) {
+        xa_dwc_cs_result_rsp(tail(r))
     } else if (!al_truthy(&(head(r)))) {
         xa_dwc_cs_result(tail(r))
     } else {
@@ -1766,15 +1869,30 @@ pub fn xa_dwc_cs_consumes_p(phase: Val, k: Val, a: Val, sp: Val, acc: Val) -> Va
         if ((phase == 2) && (k == 1) && (a == 16)) {
             true
         } else {
-            if (phase >= 2) {
-                if (phase <= 3) {
-                    al_or((if (k == 1) { xa_dwc_cs_reg_p(a) } else { None }), || ((k == 3) && acc.is_none()))
+            al_or(
+                if (phase >= 2) {
+                    if (phase <= 3) {
+                        al_or((if (k == 1) { xa_dwc_cs_reg_p(a) } else { None }), || ((k == 3) && acc.is_none()))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                },
+                || if (phase == 6) {
+                    if (k == 1) {
+                        if al_truthy(&(xa_dwc_cs_reg_p(a))) {
+                            (!(al_truthy(&(xa_dwc_cs_has_reg_p(acc, a)))))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }
-            } else {
-                None
-            }
+            )
         }
     }
 }
@@ -1821,6 +1939,24 @@ pub fn xa_dwc_cs_result(acc: Val) -> Val {
     }
 }
 
+/// `(saves . push-offsets)` for frameless rsp-based push/pop frames (each push marked kind 26 for per-register rules).
+pub fn xa_dwc_cs_result_rsp(acc: Val) -> Val {
+    if acc.is_none() {
+        None
+    } else {
+        cons(xa_dwc_cs_saves(acc, None), xa_dwc_cs_offs(acc, None))
+    }
+}
+
+/// Ascending offset list of the reversed `#(reg slot offset)` pushes.
+pub fn xa_dwc_cs_offs(acc: Val, out: Val) -> Val {
+    if acc.is_none() {
+        out
+    } else {
+        xa_dwc_cs_offs(tail(acc), cons(al_at(head(acc), 2), out))
+    }
+}
+
 /// `(dwarf-reg . slot)` of the pushes (DWARF numbers equal hardware numbers for rbx and r12-r15).
 pub fn xa_dwc_cs_saves(acc: Val, out: Val) -> Val {
     if acc.is_none() {
@@ -1830,9 +1966,23 @@ pub fn xa_dwc_cs_saves(acc: Val, out: Val) -> Val {
     }
 }
 
-/// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set.
+/// Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
+pub fn xa_dwc_cs_mark_rsp(evs: Val, ps: Val, acc: Val) -> Val {
+    if (evs.is_none() || ps.is_none()) {
+        xa_dwc_rev_onto(acc, evs)
+    } else if (head(head(evs)) == head(ps)) {
+        let pk = tail(head(evs));
+        xa_dwc_cs_mark_rsp(tail(evs), tail(ps), cons(cons(head(ps), xa_dwc_pk(xa_dwc_pk_len(pk), 26, xa_dwc_pk_arg(pk))), acc))
+    } else {
+        xa_dwc_cs_mark_rsp(tail(evs), ps, cons(head(evs), acc))
+    }
+}
+
+/// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25), or each offset in list `p` re-kinded 26.
 pub fn xa_dwc_cs_mark(evs: Val, p: Val, acc: Val) -> Val {
-    if evs.is_none() {
+    if pairp(p) {
+        xa_dwc_cs_mark_rsp(evs, p, acc)
+    } else if evs.is_none() {
         reverse(acc)
     } else if (head(head(evs)) == p) {
         let pk = tail(head(evs));
@@ -1863,28 +2013,33 @@ pub fn xa_dwc_uint(v: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-/// Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | saved << 44`,
-/// where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and saved tells
-/// whether the callee-saved registers are in their slots.
+/// Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
+/// where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and `csm` is
+/// the 6-bit saved callee-saved register mask.
 pub fn xa_dwc_rule(st0: Val) -> Val {
     let st = xa_dwc_st_strip(st0);
     let sp = xa_dwc_st_sp(st);
     let fp = xa_dwc_st_fp(st);
     let sv = xa_dwc_st_sv(st);
     let svr = (if ((sv > 0) && (!((sv & 7) == 0))) { -1 } else { sv });
-    let cs = (if al_truthy(&(xa_dwc_st_cs_p(st))) { 17592186044416 } else { 0 });
+    let csm = al_wrap((xa_dwc_st_csm(st) << 44));
     if (fp >= 0) {
-        al_wrap((al_wrap((al_wrap((6 + al_wrap((fp << 3)))) + al_wrap((al_wrap((svr + 1)) << 24)))) + cs))
+        al_wrap((al_wrap((al_wrap((6 + al_wrap((fp << 3)))) + al_wrap((al_wrap((svr + 1)) << 24)))) + csm))
     } else if (sp >= 0) {
-        al_wrap((al_wrap((al_wrap((7 + al_wrap((sp << 3)))) + al_wrap((al_wrap((svr + 1)) << 24)))) + cs))
+        al_wrap((al_wrap((al_wrap((7 + al_wrap((sp << 3)))) + al_wrap((al_wrap((svr + 1)) << 24)))) + csm))
     } else {
         0
     }
 }
 
-/// True when rule `r` has the callee-saved registers in their slots.
+/// 6-bit callee-saved register bitmask of rule `r`.
+pub fn xa_dwc_rule_csm(r: Val) -> Val {
+    ((r >> 44) & 63)
+}
+
+/// True when rule `r` has any callee-saved register in its save slot.
 pub fn xa_dwc_rule_cs_p(r: Val) -> Val {
-    (!((r & 17592186044416) == 0))
+    (!(xa_dwc_rule_csm(r) == 0))
 }
 
 /// Frame-pointer rule field of rule `r` (save slot + 1).
@@ -1902,6 +2057,36 @@ pub fn xa_dwc_emit_cs(cs: Val, on: Val, acc: Val) -> Val {
         } else {
             cons((192 | head(head(cs))), acc)
         })
+    }
+}
+
+/// Emit per-register `DW_CFA_offset` / `DW_CFA_restore` transitions between masks `pm` and `cm`.
+pub fn xa_dwc_emit_cs_diff_x64(cs: Val, pm: Val, cm: Val, acc: Val) -> Val {
+    if cs.is_none() {
+        acc
+    } else {
+        let e = head(cs);
+        let r = head(e);
+        let b = xa_dwc_cs_bit(r);
+        let on0 = (!((pm & b) == 0));
+        let on1 = (!((cm & b) == 0));
+        xa_dwc_emit_cs_diff_x64(tail(cs), pm, cm, (if al_eq(on0, on1) { acc } else { (if al_truthy(&(on1)) { xa_dwc_uleb(al_wrap(al_div(tail(e), 8)), cons((128 | r), acc)) } else { cons((192 | r), acc) }) }))
+    }
+}
+
+pub fn xa_dwc_emit_cs_diff(cs: Val, pm: Val, cm: Val, a64: Val, acc: Val) -> Val {
+    if (cs.is_none() || (pm == cm)) {
+        acc
+    } else if al_truthy(&(a64)) {
+        let on0 = (!(pm == 0));
+        let on1 = (!(cm == 0));
+        if al_eq(on0, on1) {
+            acc
+        } else {
+            xa_dwc_emit_cs(cs, on1, acc)
+        }
+    } else {
+        xa_dwc_emit_cs_diff_x64(cs, pm, cm, acc)
     }
 }
 
@@ -1951,7 +2136,7 @@ pub fn xa_dwc_emit_rule(prev: Val, cur: Val, acc: Val, a64: Val, cs: Val) -> Val
         if (prev == 0) {
             acc
         } else if al_truthy(&(xa_dwc_rule_cs_p(prev))) {
-            xa_dwc_emit_cs(cs, None, cons((if al_truthy(&(a64)) { 30 } else { 16 }), cons(7, acc)))
+            xa_dwc_emit_cs_diff(cs, xa_dwc_rule_csm(prev), 0, a64, cons((if al_truthy(&(a64)) { 30 } else { 16 }), cons(7, acc)))
         } else {
             cons((if al_truthy(&(a64)) { 30 } else { 16 }), cons(7, acc))
         }
@@ -1966,12 +2151,8 @@ pub fn xa_dwc_emit_rule(prev: Val, cur: Val, acc: Val, a64: Val, cs: Val) -> Val
         };
         let svr = al_wrap((xa_dwc_rule_sv(cur) - 1));
         let a3 = (if ((!(prev == 0)) && (xa_dwc_rule_sv(prev) == xa_dwc_rule_sv(cur))) { a2 } else { (if al_truthy(&(a64)) { xa_dwc_emit_a64_pair(svr, a2) } else { xa_dwc_emit_rbp(svr, a2) }) });
-        let csp = (if (!(prev == 0)) { xa_dwc_rule_cs_p(prev) } else { None });
-        if al_eq(csp, xa_dwc_rule_cs_p(cur)) {
-            a3
-        } else {
-            xa_dwc_emit_cs(cs, xa_dwc_rule_cs_p(cur), a3)
-        }
+        let pm = (if (prev == 0) { 0 } else { xa_dwc_rule_csm(prev) });
+        xa_dwc_emit_cs_diff(cs, pm, xa_dwc_rule_csm(cur), a64, a3)
     }
 }
 

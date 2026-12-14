@@ -6193,7 +6193,10 @@ function xaAirR4ufMapFns(fns, ufM, acc) {
           const vb = nth(2n, sp);
           const addM = nth(3n, sp);
           const fwM = nth(4n, sp);
-          const ps1 = xaAirR4ufSetNth(xaAirFnParams(fn), pidx, [pnm, "i64"], 0n, null);
+          const oldP = nth(pidx, xaAirFnParams(fn));
+          const oldRg = xaAirR18rfRangeFact(xaAirVParamFacts(oldP));
+          const np = (pairp(oldRg) ? [pnm, "i64", [["range", head(oldRg), tail(oldRg)]]] : [pnm, "i64"]);
+          const ps1 = xaAirR4ufSetNth(xaAirFnParams(fn), pidx, np, 0n, null);
           const blks = xaAirFnBlocks(fn);
           const nb = al_len(blks);
           const r = xaAirR4ufRwSelfBlks(blks, 0n, nb, nm, pidx, pnm, vb, addM, fwM, ps1, new Map(), null);

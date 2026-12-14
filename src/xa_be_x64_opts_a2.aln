@@ -1110,7 +1110,7 @@
     (let* ((ins (car xs))
            (op (car ins)))
       (case op
-        ((5 6 15 16)
+        ((5 6 15 16 180)
          (let ((lbl (nth 2 ins)))
            (xa-be-x64-collect-ref-lbls (cdr xs) (if (xa-be-x64-peep-local-lbl-p lbl) (put m lbl t) m))))
         ((7 8 17 47)

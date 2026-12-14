@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2471,6 +2471,9 @@ def xa_be_x64_single_ret_fn_p(air_fn):
 # Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
 # with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
 def xa_be_x64_compact_raw_frame(ir, air_fn, fr, noguard_p, has_fp_get_p):
+    return xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, None)
+
+def xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, sysv_self_ok_p):
     ir0 = xa_be_x64_dedup_lea_r11(xa_be_x64_strip_sv_nomv(ir, air_fn))
     no_tc_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "no-tc")
     raw_ok = (no_tc_p if al_truthy(noguard_p) else None)
@@ -2508,7 +2511,10 @@ def xa_be_x64_compact_raw_frame(ir, air_fn, fr, noguard_p, has_fp_get_p):
                     )
                     if ((sc is None) or
                         ((not al_truthy(raw_ok)) and
-                            (al_truthy(nth(1, sc)) or al_truthy(nth(2, sc)) or al_truthy(nth(3, sc)))))
+                            (al_truthy(nth(1, sc)) or al_truthy(nth(2, sc)) or al_truthy(nth(3, sc))) and
+                            (not (al_truthy(sysv_self_ok_p) and
+                                (not al_truthy(is_rt_fn)) and
+                                al_truthy(xa_be_x64_crf_self_nogc_ok_p(ir1, nth(0, sc), nth(4, sc), nth(3, sc)))))))
                     else (
                         lambda saves:
                             (

@@ -2289,7 +2289,7 @@ func xaBeX64CollectRefLbls(xs any, m any) any {
 		op := alHead(ins)
 		__xar_case_k := op
 		switch __xar_case_k {
-		case 5, 6, 15, 16:
+		case 5, 6, 15, 16, 180:
 			lbl := nth(2, ins)
 			return xaBeX64CollectRefLbls(
 				alTail(xs),

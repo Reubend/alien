@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 143 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -802,63 +802,88 @@ export function xaDwcDecode(s: unknown, i: unknown, end: unknown): unknown {
   return xaDwcDecPfx(s, i, i, end, 0n, 0n);
 }
 
-/** Clamp a state field to its 19-bit range, mapping anything out of range to -1 (unknown). */
+/** Clamp a stack/frame offset field to its 18-bit range (up to 256 KiB), mapping out-of-range to -1 (unknown). */
 export function xaDwcStFld(x: unknown): unknown {
-  if (((x < -1n) || (x > 524286n))) {
+  if (((x < -1n) || (x > 262142n))) {
     return -1n;
   } else {
     return x;
   }
 }
 
-/** Pack a strong frame state. */
+/** Clamp a caller-rbp save-slot field to its 16-bit range (up to 64 KiB), mapping out-of-range to -1 (unknown). */
+export function xaDwcStSvFld(x: unknown): unknown {
+  if (((x < -1n) || (x > 65534n))) {
+    return -1n;
+  } else {
+    return x;
+  }
+}
+
+/** Pack a strong frame state (`sp`: bits 0..17, `fp`: 18..35, `sv`: 36..51, `csm`: 52..57, `weak`: 58). */
 export function xaDwcSt(sp: unknown, fp: unknown, sv: unknown): unknown {
-  return al_wrap((al_wrap((al_wrap((xaDwcStFld(sp) + 1n)) + al_wrap((al_wrap((xaDwcStFld(fp) + 1n)) << 19n)))) + al_wrap((al_wrap((xaDwcStFld(sv) + 1n)) << 38n))));
+  return al_wrap((al_wrap((al_wrap((xaDwcStFld(sp) + 1n)) + al_wrap((al_wrap((xaDwcStFld(fp) + 1n)) << 18n)))) + al_wrap((al_wrap((xaDwcStSvFld(sv) + 1n)) << 36n))));
 }
 
 /** CFA - rsp of a state, or -1. */
 export function xaDwcStSp(st: unknown): unknown {
-  return al_wrap(((st & 524287n) - 1n));
+  return al_wrap(((st & 262143n) - 1n));
 }
 
 /** CFA - rbp of a state, or -1 when rbp is not the frame pointer. */
 export function xaDwcStFp(st: unknown): unknown {
-  return al_wrap((((st >> 19n) & 524287n) - 1n));
+  return al_wrap((((st >> 18n) & 262143n) - 1n));
 }
 
 /** Caller-rbp save slot of a state (0 = in rbp, -1 = lost). */
 export function xaDwcStSv(st: unknown): unknown {
-  return al_wrap((((st >> 38n) & 524287n) - 1n));
+  return al_wrap((((st >> 36n) & 65535n) - 1n));
 }
 
 /** True when a state reached its block only through a call's fall-through. */
 export function xaDwcStWeakP(st: unknown): unknown {
-  return al_bool((!((st & 144115188075855872n) === 0n)));
-}
-
-/** State without its weak bit (the saved bit stays). */
-export function xaDwcStStrip(st: unknown): unknown {
-  return (st & 432345564227567615n);
-}
-
-/** True when the callee-saved registers of the function are in their save slots. */
-export function xaDwcStCsP(st: unknown): unknown {
   return al_bool((!((st & 288230376151711744n) === 0n)));
 }
 
-/** State `st` with the saved bit set (`on`) or clear. */
+/** State without its weak bit (the saved callee-saved bitmask stays). */
+export function xaDwcStStrip(st: unknown): unknown {
+  return (st & 288230376151711743n);
+}
+
+/** 6-bit saved callee-saved register bitmask of state `st` (bits 0..4: rbx, r12..r15; bit 5: aggregate/AArch64). */
+export function xaDwcStCsm(st: unknown): unknown {
+  return ((st >> 52n) & 63n);
+}
+
+/** True when any callee-saved register of the function is in its save slot. */
+export function xaDwcStCsP(st: unknown): unknown {
+  return al_bool((!(xaDwcStCsm(st) === 0n)));
+}
+
+/** State `st` with callee-saved bitmask `m` (0..63). */
+export function xaDwcStWithCsm(st: unknown, m: unknown): unknown {
+  return ((st & 292733975779082239n) | al_wrap(((m & 63n) << 52n)));
+}
+
+/** State `st` with all callee-saved registers marked saved (`on`) or cleared. */
 export function xaDwcStWithCs(st: unknown, on: unknown): unknown {
-  const b = (st & 288230376151711743n);
-  if (al_truthy(on)) {
-    return (b | 288230376151711744n);
-  } else {
-    return b;
-  }
+  return xaDwcStWithCsm(st, (al_truthy(on) ? 63n : 0n));
 }
 
 /** Weak copy of a state. */
 export function xaDwcStWeak(st: unknown): unknown {
-  return (st | 144115188075855872n);
+  return (st | 288230376151711744n);
+}
+
+/** Bit (1, 2, 4, 8, 16) for x86-64 callee-saved register `r` (rbx=3, r12..r15), or 0. */
+export function xaDwcCsBit(r: unknown): unknown {
+  if ((r === 3n)) {
+    return 1n;
+  } else if (((r >= 12n) && (r <= 15n))) {
+    return al_wrap((1n << (al_wrap((r - 11n)) & 63n)));
+  } else {
+    return 0n;
+  }
 }
 
 /** Function-entry state: CFA = rsp + 8 (return address on top), caller's rbp still in rbp. */
@@ -945,24 +970,31 @@ export function xaDwcStPairPopNested(sp: unknown, fp: unknown, sv: unknown, n: u
 }
 
 /**
- * Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
- * instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
+ * Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved callee-saved bitmask
+ * (`k=21/25` sets all, `k=26` sets the pushed register's bit, rsp-frame `pop cs-reg` clears only that register's bit,
+ * and frame teardowns clear all).
  */
 export function xaDwcStepStrong(st: unknown, pk: unknown, a64: unknown): unknown {
   const k = xaDwcPkKind(pk);
+  const a = xaDwcPkArg(pk);
   const r = xaDwcStepFrame(st, pk, a64);
-  if (((k === 21n) || (k === 25n))) {
-    return xaDwcStWithCs(r, true);
+  const cm = xaDwcStCsm(st);
+  if ((k === 26n)) {
+    return xaDwcStWithCsm(r, (cm | xaDwcCsBit(a)));
+  } else if (((k === 21n) || (k === 25n))) {
+    return xaDwcStWithCsm(r, 63n);
   } else if (((k === 6n) ||
     (k === 7n) ||
     (k === 14n) ||
     (k === 15n) ||
     (k === 20n) ||
     ((k === 22n) && (xaDwcStSv(r) === 0n)) ||
-    ((k === 2n) && (xaDwcPkArg(pk) === 5n)))) {
-    return xaDwcStWithCs(r, null);
+    ((k === 2n) && (a === 5n)))) {
+    return xaDwcStWithCsm(r, 0n);
+  } else if (((!al_truthy(a64)) && (xaDwcStFp(st) < 0n) && (k === 2n) && (!(xaDwcCsBit(a) === 0n)))) {
+    return xaDwcStWithCsm(r, (cm & al_wrap((63n - xaDwcCsBit(a)))));
   } else {
-    return xaDwcStWithCs(r, xaDwcStCsP(st));
+    return xaDwcStWithCsm(r, cm);
   }
 }
 
@@ -988,6 +1020,10 @@ export function xaDwcStepFrame(st: unknown, pk: unknown, a64: unknown): unknown 
       } else {
         return xaDwcStPush(sp, fp, sv, a);
       }
+    }
+    case 26n:
+    {
+      return xaDwcStPush(sp, fp, sv, a);
     }
     case 2n:
     {
@@ -1076,7 +1112,7 @@ export function xaDwcMeet(a: unknown, b: unknown): unknown {
   const sp = xaDwcStSp(a);
   const fp = xaDwcStFp(a);
   const sv = xaDwcStSv(a);
-  return xaDwcStWithCs(xaDwcSt(((sp === xaDwcStSp(b)) ? sp : -1n), ((fp === xaDwcStFp(b)) ? fp : -1n), ((sv === xaDwcStSv(b)) ? sv : -1n)), (al_truthy(xaDwcStCsP(a)) ? xaDwcStCsP(b) : null));
+  return xaDwcStWithCsm(xaDwcSt(((sp === xaDwcStSp(b)) ? sp : -1n), ((fp === xaDwcStFp(b)) ? fp : -1n), ((sv === xaDwcStSv(b)) ? sv : -1n)), (xaDwcStCsm(a) & xaDwcStCsm(b)));
 }
 
 /**
@@ -1331,7 +1367,7 @@ export function xaDwcSpWalk(work: unknown, all: unknown, fnlen: unknown, fuel: u
     const a = xaDwcPkArg(pk);
     const tg = xaDwcEvTarget(head(es), fnlen, null);
     const f = al_wrap((fuel - 1n));
-    if (((k === 1n) || (k === 21n))) {
+    if (((k === 1n) || (k === 21n) || (k === 26n))) {
       return xaDwcSpWalk(cons(cons(tail(es), al_wrap((d + 8n))), rest), all, fnlen, f, res);
     } else if ((k === 2n)) {
       return xaDwcSpWalk(cons(cons(tail(es), al_wrap((d - 8n))), rest), all, fnlen, f, res);
@@ -1419,6 +1455,26 @@ export function xaDwcBodyNext(in_: unknown, body: unknown): unknown {
   }
 }
 
+/** Prune any x86-64 rsp-frame callee-saved bit whose save slot lies below the current stack pointer (`slot > sp`). */
+export function xaDwcPruneCsmLoop(cs: unknown, sp: unknown, cm: unknown): unknown {
+  if (((cs === null) || (cm === 0n))) {
+    return cm;
+  } else {
+    const e = head(cs);
+    const b = xaDwcCsBit(head(e));
+    return xaDwcPruneCsmLoop(tail(cs), sp, (((!(b === 0n)) && (tail(e) > sp)) ? (cm & al_wrap((63n - b))) : cm));
+  }
+}
+
+export function xaDwcPruneCsm(st: unknown, cs: unknown): unknown {
+  const cm = xaDwcStCsm(st);
+  if (((cm === 0n) || (cs === null))) {
+    return st;
+  } else {
+    return xaDwcStWithCsm(st, xaDwcPruneCsmLoop(cs, xaDwcStSp(st), cm));
+  }
+}
+
 /**
  * One forward sweep over the ascending block starts `pts`, consuming the (forward) events in step. Each block's
  * state joins its fall-through and the edges recorded so far; a block with neither (entered only through an
@@ -1446,7 +1502,8 @@ export function xaDwcSweep(pts: unknown, evs: unknown, all: unknown, pending: un
     } else {
       const pk = tail(head(evs));
       const kind = xaDwcPkKind(pk);
-      const out = xaDwcStepEv(in_, pk, kind, tail(evs), all, fnlen, a64);
+      const out0 = xaDwcStepEv(in_, pk, kind, tail(evs), all, fnlen, a64);
+      const out = (((!al_truthy(a64)) && (xaDwcStFp(out0) < 0n)) ? xaDwcPruneCsm(out0, cs) : out0);
       const rec = xaDwcRecordEdge(pending, head(evs), fnlen, p, out, a64);
       const cur2 = (al_truthy(xaDwcPathEndP(kind)) ? -1n : ((kind === 18n) ? xaDwcStWeak(out) : out));
       return xaDwcSweep(tail(pts), tail(evs), all, head(rec), fnlen, cur2, rule, (al_truthy(moved) ? p : loc), body2, (al_truthy(changed) ? changed : tail(rec)), ops2, a64, cs);
@@ -1506,20 +1563,49 @@ export function xaDwcCsRegP(r: unknown): unknown {
   return (al_bool((r === 3n)) || (al_bool((r >= 12n)) && al_bool((r <= 15n))));
 }
 
+/** True when `evs` contains any rbp-frame instruction (`push rbp`, `mov rbp, rsp`, `lea rbp, [rsp+d]`). */
+export function xaDwcEvsHasRbpP(evs: unknown): unknown {
+  if ((evs === null)) {
+    return null;
+  } else {
+    const pk = tail(head(evs));
+    const k = xaDwcPkKind(pk);
+    if ((((k === 1n) && (xaDwcPkArg(pk) === 5n)) || (k === 5n) || (k === 17n))) {
+      return true;
+    } else {
+      return xaDwcEvsHasRbpP(tail(evs));
+    }
+  }
+}
+
+/**
+ * Tag returned by `xa-dwc-cs-scan-acc` for completed `phase`: `'rsp` for frameless rsp push/pop (`phase == 6`),
+ * `t` for raw-frame `mov [rbp-d], reg` saves (`phase` 4..5), `nil` for rbp push saves (`phase` 3).
+ */
+export function xaDwcCsPhaseTag(phase: unknown): unknown {
+  if ((phase === 6n)) {
+    return sym("rsp");
+  } else if ((phase >= 4n)) {
+    return true;
+  } else {
+    return null;
+  }
+}
+
 /**
  * Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
  * `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
  * raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
- * never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
- * `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
- * (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+ * never `[rbp-8]`), 6 among a frameless rsp-based compacted prologue's distinct `push cs-reg` saves; `sp` = CFA - rsp
+ * after the previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed
+ * `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(tag . acc)` or nil.
  */
 export function xaDwcCsScanAcc(evs: unknown, phase: unknown, sp: unknown, end: unknown, acc: unknown, tgts: unknown): unknown {
   if ((evs === null)) {
     if ((acc === null)) {
       return null;
     } else {
-      return cons(al_bool((phase >= 4n)), acc);
+      return cons(xaDwcCsPhaseTag(phase), acc);
     }
   } else {
     const ev = head(evs);
@@ -1531,16 +1617,22 @@ export function xaDwcCsScanAcc(evs: unknown, phase: unknown, sp: unknown, end: u
       return xaDwcCsScanAcc(tail(evs), 0n, 8n, -1n, null, tgts);
     } else if (((phase === 0n) && (k === 1n) && (a === 5n))) {
       return xaDwcCsScanAcc(tail(evs), 1n, 16n, nend, null, tgts);
+    } else if (((phase === 0n) &&
+      (k === 1n) &&
+      al_truthy(xaDwcCsRegP(a)) &&
+      ((head(ev) === 0n) || (!(al_truthy(xaDwcCsTargetInP(tgts, head(ev)))))) &&
+      (!al_truthy(xaDwcEvsHasRbpP(tail(evs)))))) {
+      return xaDwcCsScanAcc(tail(evs), 6n, 16n, nend, [[a, 16n, head(ev)]], tgts);
     } else if ((phase === 0n)) {
       return null;
     } else if ((!al_truthy(adj))) {
       if ((acc === null)) {
         return null;
       } else {
-        return cons(al_bool((phase >= 4n)), acc);
+        return cons(xaDwcCsPhaseTag(phase), acc);
       }
     } else if (al_truthy(xaDwcCsTargetInP(tgts, head(ev)))) {
-      if ((phase >= 4n)) {
+      if (((phase >= 4n) && (phase <= 5n))) {
         if ((acc === null)) {
           return null;
         } else {
@@ -1552,7 +1644,7 @@ export function xaDwcCsScanAcc(evs: unknown, phase: unknown, sp: unknown, end: u
         if ((acc === null)) {
           return null;
         } else {
-          return cons(null, acc);
+          return cons(xaDwcCsPhaseTag(phase), acc);
         }
       }
     } else if (((phase === 1n) && (k === 5n))) {
@@ -1564,6 +1656,7 @@ export function xaDwcCsScanAcc(evs: unknown, phase: unknown, sp: unknown, end: u
     } else if (((phase >= 2n) && (phase <= 3n) && (k === 3n) && (acc === null))) {
       return xaDwcCsScanAcc(tail(evs), ((phase === 3n) ? 5n : 4n), al_wrap((sp + a)), nend, null, tgts);
     } else if (((phase >= 4n) &&
+      (phase <= 5n) &&
       (k === 23n) &&
       al_truthy((() => {
         const slot = al_wrap((16n + (a >> 5n)));
@@ -1580,21 +1673,28 @@ export function xaDwcCsScanAcc(evs: unknown, phase: unknown, sp: unknown, end: u
         );
       })()))) {
       return xaDwcCsScanAcc(tail(evs), phase, sp, nend, cons([(a & 31n), al_wrap((16n + (a >> 5n))), head(ev)], acc), tgts);
+    } else if (((phase === 6n) &&
+      (k === 1n) &&
+      al_truthy(xaDwcCsRegP(a)) &&
+      (!(al_truthy(xaDwcCsHasRegP(acc, a)))))) {
+      return xaDwcCsScanAcc(tail(evs), 6n, al_wrap((sp + 8n)), nend, cons([a, al_wrap((sp + 8n)), head(ev)], acc), tgts);
     } else {
       if ((acc === null)) {
         return null;
       } else {
-        return cons(al_bool((phase >= 4n)), acc);
+        return cons(xaDwcCsPhaseTag(phase), acc);
       }
     }
   }
 }
 
-/** Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil. */
+/** Scan the leading events of a function for its callee-saved prologue; returns `(saves . mark-spec)` or nil. */
 export function xaDwcCsScan(evs: unknown, phase: unknown, sp: unknown, end: unknown, acc: unknown, tgts: unknown): unknown {
   const r = xaDwcCsScanAcc(evs, phase, sp, end, acc, tgts);
   if ((r === null)) {
     return null;
+  } else if (al_eq(head(r), sym("rsp"))) {
+    return xaDwcCsResultRsp(tail(r));
   } else {
     return xaDwcCsResult(tail(r));
   }
@@ -1608,6 +1708,8 @@ export function xaDwcCsScanChecked(s: unknown, off: unknown, fnlen: unknown, evs
   const r = xaDwcCsScanAcc(evs, 0n, 0n, -1n, null, tgts);
   if ((r === null)) {
     return null;
+  } else if (al_eq(head(r), sym("rsp"))) {
+    return xaDwcCsResultRsp(tail(r));
   } else if ((!al_truthy(head(r)))) {
     return xaDwcCsResult(tail(r));
   } else {
@@ -1902,17 +2004,28 @@ export function xaDwcCsConsumesP(phase: unknown, k: unknown, a: unknown, sp: unk
       : (
         ((phase === 2n) && (k === 1n) && (a === 16n))
           ? true
-          : (
-            (phase >= 2n)
-              ? (
-                (phase <= 3n)
-                  ? al_or(
-                    ((k === 1n) ? xaDwcCsRegP(a) : null),
-                    () => (al_bool((k === 3n)) && al_bool((acc === null)))
-                  )
-                  : null
-              )
-              : null
+          : al_or(
+            (
+              (phase >= 2n)
+                ? (
+                  (phase <= 3n)
+                    ? al_or(
+                      ((k === 1n) ? xaDwcCsRegP(a) : null),
+                      () => (al_bool((k === 3n)) && al_bool((acc === null)))
+                    )
+                    : null
+                )
+                : null
+            ),
+            () => (
+              (phase === 6n)
+                ? (
+                  (k === 1n)
+                    ? (al_truthy(xaDwcCsRegP(a)) ? al_bool((!(al_truthy(xaDwcCsHasRegP(acc, a))))) : null)
+                    : null
+                )
+                : null
+            )
           )
       )
   );
@@ -1960,6 +2073,24 @@ export function xaDwcCsResult(acc: unknown): unknown {
   }
 }
 
+/** `(saves . push-offsets)` for frameless rsp-based push/pop frames (each push marked kind 26 for per-register rules). */
+export function xaDwcCsResultRsp(acc: unknown): unknown {
+  if ((acc === null)) {
+    return null;
+  } else {
+    return cons(xaDwcCsSaves(acc, null), xaDwcCsOffs(acc, null));
+  }
+}
+
+/** Ascending offset list of the reversed `#(reg slot offset)` pushes. */
+export function xaDwcCsOffs(acc: unknown, out: unknown): unknown {
+  if ((acc === null)) {
+    return out;
+  } else {
+    return xaDwcCsOffs(tail(acc), cons(al_at(head(acc), 2n), out));
+  }
+}
+
 /** `(dwarf-reg . slot)` of the pushes (DWARF numbers equal hardware numbers for rbx and r12-r15). */
 export function xaDwcCsSaves(acc: unknown, out: unknown): unknown {
   if ((acc === null)) {
@@ -1969,9 +2100,23 @@ export function xaDwcCsSaves(acc: unknown, out: unknown): unknown {
   }
 }
 
-/** Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set. */
+/** Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push). */
+export function xaDwcCsMarkRsp(evs: unknown, ps: unknown, acc: unknown): unknown {
+  if (((evs === null) || (ps === null))) {
+    return xaDwcRevOnto(acc, evs);
+  } else if ((head(head(evs)) === head(ps))) {
+    const pk = tail(head(evs));
+    return xaDwcCsMarkRsp(tail(evs), tail(ps), cons(cons(head(ps), xaDwcPk(xaDwcPkLen(pk), 26n, xaDwcPkArg(pk))), acc));
+  } else {
+    return xaDwcCsMarkRsp(tail(evs), ps, cons(head(evs), acc));
+  }
+}
+
+/** Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25), or each offset in list `p` re-kinded 26. */
 export function xaDwcCsMark(evs: unknown, p: unknown, acc: unknown): unknown {
-  if ((evs === null)) {
+  if (pairp(p)) {
+    return xaDwcCsMarkRsp(evs, p, acc);
+  } else if ((evs === null)) {
     return reverse(acc);
   } else if ((head(head(evs)) === p)) {
     const pk = tail(head(evs));
@@ -2003,9 +2148,9 @@ export function xaDwcUint(v: unknown, n: unknown, acc: unknown): unknown {
 }
 
 /**
- * Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | saved << 44`,
- * where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and saved tells
- * whether the callee-saved registers are in their slots.
+ * Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
+ * where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and `csm` is
+ * the 6-bit saved callee-saved register mask.
  */
 export function xaDwcRule(st0: unknown): unknown {
   const st = xaDwcStStrip(st0);
@@ -2013,19 +2158,24 @@ export function xaDwcRule(st0: unknown): unknown {
   const fp = xaDwcStFp(st);
   const sv = xaDwcStSv(st);
   const svr = (((sv > 0n) && (!((sv & 7n) === 0n))) ? -1n : sv);
-  const cs = (al_truthy(xaDwcStCsP(st)) ? 17592186044416n : 0n);
+  const csm = al_wrap((xaDwcStCsm(st) << 44n));
   if ((fp >= 0n)) {
-    return al_wrap((al_wrap((al_wrap((6n + al_wrap((fp << 3n)))) + al_wrap((al_wrap((svr + 1n)) << 24n)))) + cs));
+    return al_wrap((al_wrap((al_wrap((6n + al_wrap((fp << 3n)))) + al_wrap((al_wrap((svr + 1n)) << 24n)))) + csm));
   } else if ((sp >= 0n)) {
-    return al_wrap((al_wrap((al_wrap((7n + al_wrap((sp << 3n)))) + al_wrap((al_wrap((svr + 1n)) << 24n)))) + cs));
+    return al_wrap((al_wrap((al_wrap((7n + al_wrap((sp << 3n)))) + al_wrap((al_wrap((svr + 1n)) << 24n)))) + csm));
   } else {
     return 0n;
   }
 }
 
-/** True when rule `r` has the callee-saved registers in their slots. */
+/** 6-bit callee-saved register bitmask of rule `r`. */
+export function xaDwcRuleCsm(r: unknown): unknown {
+  return ((r >> 44n) & 63n);
+}
+
+/** True when rule `r` has any callee-saved register in its save slot. */
 export function xaDwcRuleCsP(r: unknown): unknown {
-  return al_bool((!((r & 17592186044416n) === 0n)));
+  return al_bool((!(xaDwcRuleCsm(r) === 0n)));
 }
 
 /** Frame-pointer rule field of rule `r` (save slot + 1). */
@@ -2043,6 +2193,36 @@ export function xaDwcEmitCs(cs: unknown, on: unknown, acc: unknown): unknown {
         ? xaDwcUleb(al_wrap(al_div(tail(head(cs)), 8n)), cons((128n | head(head(cs))), acc))
         : cons((192n | head(head(cs))), acc)
     ));
+  }
+}
+
+/** Emit per-register `DW_CFA_offset` / `DW_CFA_restore` transitions between masks `pm` and `cm`. */
+export function xaDwcEmitCsDiffX64(cs: unknown, pm: unknown, cm: unknown, acc: unknown): unknown {
+  if ((cs === null)) {
+    return acc;
+  } else {
+    const e = head(cs);
+    const r = head(e);
+    const b = xaDwcCsBit(r);
+    const on0 = al_bool((!((pm & b) === 0n)));
+    const on1 = al_bool((!((cm & b) === 0n)));
+    return xaDwcEmitCsDiffX64(tail(cs), pm, cm, (al_eq(on0, on1) ? acc : (al_truthy(on1) ? xaDwcUleb(al_wrap(al_div(tail(e), 8n)), cons((128n | r), acc)) : cons((192n | r), acc))));
+  }
+}
+
+export function xaDwcEmitCsDiff(cs: unknown, pm: unknown, cm: unknown, a64: unknown, acc: unknown): unknown {
+  if (((cs === null) || (pm === cm))) {
+    return acc;
+  } else if (al_truthy(a64)) {
+    const on0 = al_bool((!(pm === 0n)));
+    const on1 = al_bool((!(cm === 0n)));
+    if (al_eq(on0, on1)) {
+      return acc;
+    } else {
+      return xaDwcEmitCs(cs, on1, acc);
+    }
+  } else {
+    return xaDwcEmitCsDiffX64(cs, pm, cm, acc);
   }
 }
 
@@ -2094,7 +2274,7 @@ export function xaDwcEmitRule(prev: unknown, cur: unknown, acc: unknown, a64: un
     if ((prev === 0n)) {
       return acc;
     } else if (al_truthy(xaDwcRuleCsP(prev))) {
-      return xaDwcEmitCs(cs, null, cons((al_truthy(a64) ? 30n : 16n), cons(7n, acc)));
+      return xaDwcEmitCsDiff(cs, xaDwcRuleCsm(prev), 0n, a64, cons((al_truthy(a64) ? 30n : 16n), cons(7n, acc)));
     } else {
       return cons((al_truthy(a64) ? 30n : 16n), cons(7n, acc));
     }
@@ -2105,12 +2285,8 @@ export function xaDwcEmitRule(prev: unknown, cur: unknown, acc: unknown, a64: un
     const a2 = (al_truthy(cfaSame) ? a1 : xaDwcUleb(((cur >> 3n) & 2097151n), xaDwcUleb(reg, cons(12n, a1))));
     const svr = al_wrap((xaDwcRuleSv(cur) - 1n));
     const a3 = (((!(prev === 0n)) && (xaDwcRuleSv(prev) === xaDwcRuleSv(cur))) ? a2 : (al_truthy(a64) ? xaDwcEmitA64Pair(svr, a2) : xaDwcEmitRbp(svr, a2)));
-    const csp = ((!(prev === 0n)) ? xaDwcRuleCsP(prev) : null);
-    if (al_eq(csp, xaDwcRuleCsP(cur))) {
-      return a3;
-    } else {
-      return xaDwcEmitCs(cs, xaDwcRuleCsP(cur), a3);
-    }
+    const pm = ((prev === 0n) ? 0n : xaDwcRuleCsm(prev));
+    return xaDwcEmitCsDiff(cs, pm, xaDwcRuleCsm(cur), a64, a3);
   }
 }
 

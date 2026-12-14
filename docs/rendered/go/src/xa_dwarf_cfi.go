@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 143 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -908,63 +908,88 @@ func xaDwcDecode(s any, i any, end any) any {
 	return xaDwcDecPfx(s, i, i, end, 0, 0)
 }
 
-// Clamp a state field to its 19-bit range, mapping anything out of range to -1 (unknown).
+// Clamp a stack/frame offset field to its 18-bit range (up to 256 KiB), mapping out-of-range to -1 (unknown).
 func xaDwcStFld(x any) any {
-	if ((x < -1) || (x > 524286)) {
+	if ((x < -1) || (x > 262142)) {
 		return -1
 	} else {
 		return x
 	}
 }
 
-// Pack a strong frame state.
+// Clamp a caller-rbp save-slot field to its 16-bit range (up to 64 KiB), mapping out-of-range to -1 (unknown).
+func xaDwcStSvFld(x any) any {
+	if ((x < -1) || (x > 65534)) {
+		return -1
+	} else {
+		return x
+	}
+}
+
+// Pack a strong frame state (`sp`: bits 0..17, `fp`: 18..35, `sv`: 36..51, `csm`: 52..57, `weak`: 58).
 func xaDwcSt(sp any, fp any, sv any) any {
-	return alWrap((alWrap((alWrap((xaDwcStFld(sp) + 1)) + alWrap(alShl(alWrap((xaDwcStFld(fp) + 1)), 19)))) + alWrap(alShl(alWrap((xaDwcStFld(sv) + 1)), 38))))
+	return alWrap((alWrap((alWrap((xaDwcStFld(sp) + 1)) + alWrap(alShl(alWrap((xaDwcStFld(fp) + 1)), 18)))) + alWrap(alShl(alWrap((xaDwcStSvFld(sv) + 1)), 36))))
 }
 
 // CFA - rsp of a state, or -1.
 func xaDwcStSp(st any) any {
-	return alWrap(((st & 524287) - 1))
+	return alWrap(((st & 262143) - 1))
 }
 
 // CFA - rbp of a state, or -1 when rbp is not the frame pointer.
 func xaDwcStFp(st any) any {
-	return alWrap(((alShr(st, 19) & 524287) - 1))
+	return alWrap(((alShr(st, 18) & 262143) - 1))
 }
 
 // Caller-rbp save slot of a state (0 = in rbp, -1 = lost).
 func xaDwcStSv(st any) any {
-	return alWrap(((alShr(st, 38) & 524287) - 1))
+	return alWrap(((alShr(st, 36) & 65535) - 1))
 }
 
 // True when a state reached its block only through a call's fall-through.
 func xaDwcStWeakP(st any) any {
-	return (!((st & 144115188075855872) == 0))
-}
-
-// State without its weak bit (the saved bit stays).
-func xaDwcStStrip(st any) any {
-	return (st & 432345564227567615)
-}
-
-// True when the callee-saved registers of the function are in their save slots.
-func xaDwcStCsP(st any) any {
 	return (!((st & 288230376151711744) == 0))
 }
 
-// State `st` with the saved bit set (`on`) or clear.
+// State without its weak bit (the saved callee-saved bitmask stays).
+func xaDwcStStrip(st any) any {
+	return (st & 288230376151711743)
+}
+
+// 6-bit saved callee-saved register bitmask of state `st` (bits 0..4: rbx, r12..r15; bit 5: aggregate/AArch64).
+func xaDwcStCsm(st any) any {
+	return (alShr(st, 52) & 63)
+}
+
+// True when any callee-saved register of the function is in its save slot.
+func xaDwcStCsP(st any) any {
+	return (!(xaDwcStCsm(st) == 0))
+}
+
+// State `st` with callee-saved bitmask `m` (0..63).
+func xaDwcStWithCsm(st any, m any) any {
+	return ((st & 292733975779082239) | alWrap(alShl((m & 63), 52)))
+}
+
+// State `st` with all callee-saved registers marked saved (`on`) or cleared.
 func xaDwcStWithCs(st any, on any) any {
-	b := (st & 288230376151711743)
-	if alTruthy(on) {
-		return (b | 288230376151711744)
-	} else {
-		return b
-	}
+	return xaDwcStWithCsm(st, func() any { if alTruthy(on) { return 63 }; return 0 }())
 }
 
 // Weak copy of a state.
 func xaDwcStWeak(st any) any {
-	return (st | 144115188075855872)
+	return (st | 288230376151711744)
+}
+
+// Bit (1, 2, 4, 8, 16) for x86-64 callee-saved register `r` (rbx=3, r12..r15), or 0.
+func xaDwcCsBit(r any) any {
+	if (r == 3) {
+		return 1
+	} else if ((r >= 12) && (r <= 15)) {
+		return alWrap(alShl(1, alWrap((r - 11))))
+	} else {
+		return 0
+	}
 }
 
 // Function-entry state: CFA = rsp + 8 (return address on top), caller's rbp still in rbp.
@@ -1042,23 +1067,30 @@ func xaDwcStPairPopNested(sp any, fp any, sv any, n any) any {
 	}
 }
 
-// Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved bit, which the
-// instruction completing the callee-saved set (kind 21, or 25 for a raw-frame store) sets and a teardown clears.
+// Transfer one decoded instruction `pk` over a strong state: the frame fields, then the saved callee-saved bitmask
+// (`k=21/25` sets all, `k=26` sets the pushed register's bit, rsp-frame `pop cs-reg` clears only that register's bit,
+// and frame teardowns clear all).
 func xaDwcStepStrong(st any, pk any, a64 any) any {
 	k := xaDwcPkKind(pk)
+	a := xaDwcPkArg(pk)
 	r := xaDwcStepFrame(st, pk, a64)
-	if ((k == 21) || (k == 25)) {
-		return xaDwcStWithCs(r, true)
+	cm := xaDwcStCsm(st)
+	if (k == 26) {
+		return xaDwcStWithCsm(r, (cm | xaDwcCsBit(a)))
+	} else if ((k == 21) || (k == 25)) {
+		return xaDwcStWithCsm(r, 63)
 	} else if ((k == 6) ||
 		(k == 7) ||
 		(k == 14) ||
 		(k == 15) ||
 		(k == 20) ||
 		((k == 22) && (xaDwcStSv(r) == 0)) ||
-		((k == 2) && (xaDwcPkArg(pk) == 5))) {
-		return xaDwcStWithCs(r, nil)
+		((k == 2) && (a == 5))) {
+		return xaDwcStWithCsm(r, 0)
+	} else if ((!alTruthy(a64)) && (xaDwcStFp(st) < 0) && (k == 2) && (!(xaDwcCsBit(a) == 0))) {
+		return xaDwcStWithCsm(r, (cm & alWrap((63 - xaDwcCsBit(a)))))
 	} else {
-		return xaDwcStWithCs(r, xaDwcStCsP(st))
+		return xaDwcStWithCsm(r, cm)
 	}
 }
 
@@ -1080,6 +1112,8 @@ func xaDwcStepFrame(st any, pk any, a64 any) any {
 		} else {
 			return xaDwcStPush(sp, fp, sv, a)
 		}
+	case 26:
+		return xaDwcStPush(sp, fp, sv, a)
 	case 2:
 		return xaDwcStPop(sp, fp, sv, a)
 	case 3:
@@ -1134,13 +1168,13 @@ func xaDwcMeet(a any, b any) any {
 	sp := xaDwcStSp(a)
 	fp := xaDwcStFp(a)
 	sv := xaDwcStSv(a)
-	return xaDwcStWithCs(
+	return xaDwcStWithCsm(
 		xaDwcSt(
 			func() any { if (sp == xaDwcStSp(b)) { return sp }; return -1 }(),
 			func() any { if (fp == xaDwcStFp(b)) { return fp }; return -1 }(),
 			func() any { if (sv == xaDwcStSv(b)) { return sv }; return -1 }(),
 		),
-		alAnd(xaDwcStCsP(a), func() any { return xaDwcStCsP(b) }),
+		(xaDwcStCsm(a) & xaDwcStCsm(b)),
 	)
 }
 
@@ -1399,7 +1433,7 @@ func xaDwcSpWalk(work any, all any, fnlen any, fuel any, res any) any {
 		a := xaDwcPkArg(pk)
 		tg := xaDwcEvTarget(alHead(es), fnlen, nil)
 		f := alWrap((fuel - 1))
-		if ((k == 1) || (k == 21)) {
+		if ((k == 1) || (k == 21) || (k == 26)) {
 			return xaDwcSpWalk(alCons(alCons(alTail(es), alWrap((d + 8))), rest), all, fnlen, f, res)
 		} else if (k == 2) {
 			return xaDwcSpWalk(alCons(alCons(alTail(es), alWrap((d - 8))), rest), all, fnlen, f, res)
@@ -1498,6 +1532,30 @@ func xaDwcBodyNext(in any, body any) any {
 	}
 }
 
+// Prune any x86-64 rsp-frame callee-saved bit whose save slot lies below the current stack pointer (`slot > sp`).
+func xaDwcPruneCsmLoop(cs any, sp any, cm any) any {
+	if ((cs == nil) || (cm == 0)) {
+		return cm
+	} else {
+		e := alHead(cs)
+		b := xaDwcCsBit(alHead(e))
+		return xaDwcPruneCsmLoop(
+			alTail(cs),
+			sp,
+			func() any { if ((!(b == 0)) && (alTail(e) > sp)) { return (cm & alWrap((63 - b))) }; return cm }(),
+		)
+	}
+}
+
+func xaDwcPruneCsm(st any, cs any) any {
+	cm := xaDwcStCsm(st)
+	if ((cm == 0) || (cs == nil)) {
+		return st
+	} else {
+		return xaDwcStWithCsm(st, xaDwcPruneCsmLoop(cs, xaDwcStSp(st), cm))
+	}
+}
+
 // One forward sweep over the ascending block starts `pts`, consuming the (forward) events in step. Each block's
 // state joins its fall-through and the edges recorded so far; a block with neither (entered only through an
 // indirect jump, such as a catch handler, or dead) gets the fallback frame-pointer state of `xa-dwc-body-next`,
@@ -1548,7 +1606,8 @@ func xaDwcSweep(pts any, evs any, all any, pending any, fnlen any, cur any, prev
 		} else {
 			pk := alTail(alHead(evs))
 			kind := xaDwcPkKind(pk)
-			out := xaDwcStepEv(in, pk, kind, alTail(evs), all, fnlen, a64)
+			out0 := xaDwcStepEv(in, pk, kind, alTail(evs), all, fnlen, a64)
+			out := func() any { if ((!alTruthy(a64)) && (xaDwcStFp(out0) < 0)) { return xaDwcPruneCsm(out0, cs) }; return out0 }()
 			rec := xaDwcRecordEdge(pending, alHead(evs), fnlen, p, out, a64)
 			cur2 := func() any {
 				if alTruthy(xaDwcPathEndP(kind)) {
@@ -1663,18 +1722,45 @@ func xaDwcCsRegP(r any) any {
 	return ((r == 3) || ((r >= 12) && (r <= 15)))
 }
 
+// True when `evs` contains any rbp-frame instruction (`push rbp`, `mov rbp, rsp`, `lea rbp, [rsp+d]`).
+func xaDwcEvsHasRbpP(evs any) any {
+	if (evs == nil) {
+		return nil
+	} else {
+		pk := alTail(alHead(evs))
+		k := xaDwcPkKind(pk)
+		if (((k == 1) && (xaDwcPkArg(pk) == 5)) || (k == 5) || (k == 17)) {
+			return true
+		} else {
+			return xaDwcEvsHasRbpP(alTail(evs))
+		}
+	}
+}
+
+// Tag returned by `xa-dwc-cs-scan-acc` for completed `phase`: `'rsp` for frameless rsp push/pop (`phase == 6`),
+// `t` for raw-frame `mov [rbp-d], reg` saves (`phase` 4..5), `nil` for rbp push saves (`phase` 3).
+func xaDwcCsPhaseTag(phase any) any {
+	if (phase == 6) {
+		return alSym("rsp")
+	} else if (phase >= 4) {
+		return true
+	} else {
+		return nil
+	}
+}
+
 // Scan the leading events of a function for the frame prologue: `phase` 0 before `push rbp`, 1 after it, 2 after
 // `mov rbp, rsp` (no header push yet), 3 after the optional slot-count/header push or among register pushes, 4 among
 // raw-frame `mov [rbp-d], reg` saves without a header push (`slot >= 24`), 5 after a header push (`slot >= 32`,
-// never `[rbp-8]`); `sp` = CFA - rsp after the previous event, `end` = offset just past it (-1 before the prologue),
-// `acc` the reversed `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(raw-p . acc)`
-// (or nil when none), where `raw-p` is true for raw-frame `mov [rbp-d], reg` saves.
+// never `[rbp-8]`), 6 among a frameless rsp-based compacted prologue's distinct `push cs-reg` saves; `sp` = CFA - rsp
+// after the previous event, `end` = offset just past it (-1 before the prologue), `acc` the reversed
+// `#(dwarf-reg slot offset)` saves, `tgts` the internal branch targets. Returns `(tag . acc)` or nil.
 func xaDwcCsScanAcc(evs any, phase any, sp any, end any, acc any, tgts any) any {
 	if (evs == nil) {
 		if (acc == nil) {
 			return nil
 		} else {
-			return alCons((phase >= 4), acc)
+			return alCons(xaDwcCsPhaseTag(phase), acc)
 		}
 	} else {
 		ev := alHead(evs)
@@ -1686,16 +1772,22 @@ func xaDwcCsScanAcc(evs any, phase any, sp any, end any, acc any, tgts any) any 
 			return xaDwcCsScanAcc(alTail(evs), 0, 8, -1, nil, tgts)
 		} else if ((phase == 0) && (k == 1) && (a == 5)) {
 			return xaDwcCsScanAcc(alTail(evs), 1, 16, nend, nil, tgts)
+		} else if ((phase == 0) &&
+			(k == 1) &&
+			alTruthy(xaDwcCsRegP(a)) &&
+			((alHead(ev) == 0) || (!(alTruthy(xaDwcCsTargetInP(tgts, alHead(ev)))))) &&
+			(!alTruthy(xaDwcEvsHasRbpP(alTail(evs))))) {
+			return xaDwcCsScanAcc(alTail(evs), 6, 16, nend, []any{[]any{a, 16, alHead(ev)}}, tgts)
 		} else if (phase == 0) {
 			return nil
 		} else if (!alTruthy(adj)) {
 			if (acc == nil) {
 				return nil
 			} else {
-				return alCons((phase >= 4), acc)
+				return alCons(xaDwcCsPhaseTag(phase), acc)
 			}
 		} else if alTruthy(xaDwcCsTargetInP(tgts, alHead(ev))) {
-			if (phase >= 4) {
+			if ((phase >= 4) && (phase <= 5)) {
 				if (acc == nil) {
 					return nil
 				} else {
@@ -1707,7 +1799,7 @@ func xaDwcCsScanAcc(evs any, phase any, sp any, end any, acc any, tgts any) any 
 				if (acc == nil) {
 					return nil
 				} else {
-					return alCons(nil, acc)
+					return alCons(xaDwcCsPhaseTag(phase), acc)
 				}
 			}
 		} else if ((phase == 1) && (k == 5)) {
@@ -1733,6 +1825,7 @@ func xaDwcCsScanAcc(evs any, phase any, sp any, end any, acc any, tgts any) any 
 				tgts,
 			)
 		} else if ((phase >= 4) &&
+			(phase <= 5) &&
 			(k == 23) &&
 			alTruthy(func() any {
 				slot := alWrap((16 + alShr(a, 5)))
@@ -1750,21 +1843,32 @@ func xaDwcCsScanAcc(evs any, phase any, sp any, end any, acc any, tgts any) any 
 				alCons([]any{(a & 31), alWrap((16 + alShr(a, 5))), alHead(ev)}, acc),
 				tgts,
 			)
+		} else if ((phase == 6) && (k == 1) && alTruthy(xaDwcCsRegP(a)) && (!(alTruthy(xaDwcCsHasRegP(acc, a))))) {
+			return xaDwcCsScanAcc(
+				alTail(evs),
+				6,
+				alWrap((sp + 8)),
+				nend,
+				alCons([]any{a, alWrap((sp + 8)), alHead(ev)}, acc),
+				tgts,
+			)
 		} else {
 			if (acc == nil) {
 				return nil
 			} else {
-				return alCons((phase >= 4), acc)
+				return alCons(xaDwcCsPhaseTag(phase), acc)
 			}
 		}
 	}
 }
 
-// Scan the leading events of a function for its callee-saved prologue; returns `(saves . completing-offset)` or nil.
+// Scan the leading events of a function for its callee-saved prologue; returns `(saves . mark-spec)` or nil.
 func xaDwcCsScan(evs any, phase any, sp any, end any, acc any, tgts any) any {
 	r := xaDwcCsScanAcc(evs, phase, sp, end, acc, tgts)
 	if (r == nil) {
 		return nil
+	} else if alEq(alHead(r), alSym("rsp")) {
+		return xaDwcCsResultRsp(alTail(r))
 	} else {
 		return xaDwcCsResult(alTail(r))
 	}
@@ -1776,6 +1880,8 @@ func xaDwcCsScanChecked(s any, off any, fnlen any, evs any, tgts any) any {
 	r := xaDwcCsScanAcc(evs, 0, 0, -1, nil, tgts)
 	if (r == nil) {
 		return nil
+	} else if alEq(alHead(r), alSym("rsp")) {
+		return xaDwcCsResultRsp(alTail(r))
 	} else if (!alTruthy(alHead(r))) {
 		return xaDwcCsResult(alTail(r))
 	} else {
@@ -2118,16 +2224,31 @@ func xaDwcCsConsumesP(phase any, k any, a any, sp any, acc any) any {
 			return alOr(
 				((phase == 2) && (k == 1) && (a == 16)),
 				func() any {
-					return alAnd(
-						(phase >= 2),
+					return alOr(
+						alAnd(
+							(phase >= 2),
+							func() any {
+								return alAnd(
+									(phase <= 3),
+									func() any {
+										return alOr(
+											alAnd((k == 1), func() any { return xaDwcCsRegP(a) }),
+											func() any {
+												return ((k == 3) && (acc == nil))
+											},
+										)
+									},
+								)
+							},
+						),
 						func() any {
 							return alAnd(
-								(phase <= 3),
+								(phase == 6),
 								func() any {
-									return alOr(
-										alAnd((k == 1), func() any { return xaDwcCsRegP(a) }),
+									return alAnd(
+										(k == 1),
 										func() any {
-											return ((k == 3) && (acc == nil))
+											return alAnd(xaDwcCsRegP(a), func() any { return (!(alTruthy(xaDwcCsHasRegP(acc, a)))) })
 										},
 									)
 								},
@@ -2182,6 +2303,24 @@ func xaDwcCsResult(acc any) any {
 	}
 }
 
+// `(saves . push-offsets)` for frameless rsp-based push/pop frames (each push marked kind 26 for per-register rules).
+func xaDwcCsResultRsp(acc any) any {
+	if (acc == nil) {
+		return nil
+	} else {
+		return alCons(xaDwcCsSaves(acc, nil), xaDwcCsOffs(acc, nil))
+	}
+}
+
+// Ascending offset list of the reversed `#(reg slot offset)` pushes.
+func xaDwcCsOffs(acc any, out any) any {
+	if (acc == nil) {
+		return out
+	} else {
+		return xaDwcCsOffs(alTail(acc), alCons(alAt(alHead(acc), 2), out))
+	}
+}
+
 // `(dwarf-reg . slot)` of the pushes (DWARF numbers equal hardware numbers for rbx and r12-r15).
 func xaDwcCsSaves(acc any, out any) any {
 	if (acc == nil) {
@@ -2191,9 +2330,27 @@ func xaDwcCsSaves(acc any, out any) any {
 	}
 }
 
-// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25): it completes the callee-saved set.
+// Re-kind every push at an offset in ascending list `ps` as kind 26 (per-register rsp-frame callee-saved push).
+func xaDwcCsMarkRsp(evs any, ps any, acc any) any {
+	if ((evs == nil) || (ps == nil)) {
+		return xaDwcRevOnto(acc, evs)
+	} else if (alHead(alHead(evs)) == alHead(ps)) {
+		pk := alTail(alHead(evs))
+		return xaDwcCsMarkRsp(
+			alTail(evs),
+			alTail(ps),
+			alCons(alCons(alHead(ps), xaDwcPk(xaDwcPkLen(pk), 26, xaDwcPkArg(pk))), acc),
+		)
+	} else {
+		return xaDwcCsMarkRsp(alTail(evs), ps, alCons(alHead(evs), acc))
+	}
+}
+
+// Events with the push (or raw-frame store) at offset `p` re-kinded 21 (or 25), or each offset in list `p` re-kinded 26.
 func xaDwcCsMark(evs any, p any, acc any) any {
-	if (evs == nil) {
+	if pairp(p) {
+		return xaDwcCsMarkRsp(evs, p, acc)
+	} else if (evs == nil) {
 		return reverse(acc)
 	} else if (alHead(alHead(evs)) == p) {
 		pk := alTail(alHead(evs))
@@ -2224,28 +2381,33 @@ func xaDwcUint(v any, n any, acc any) any {
 	}
 }
 
-// Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | saved << 44`,
-// where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and saved tells
-// whether the callee-saved registers are in their slots.
+// Visible CFA rule of a state: 0 when the CFA is unknown, else `reg | off << 3 | (sv-rule + 1) << 24 | csm << 44`,
+// where reg is 6 (rbp) or 7 (rsp), the rbp rule is its save slot, 0 (same value) or -1 (undefined), and `csm` is
+// the 6-bit saved callee-saved register mask.
 func xaDwcRule(st0 any) any {
 	st := xaDwcStStrip(st0)
 	sp := xaDwcStSp(st)
 	fp := xaDwcStFp(st)
 	sv := xaDwcStSv(st)
 	svr := func() any { if ((sv > 0) && (!((sv & 7) == 0))) { return -1 }; return sv }()
-	cs := func() any { if alTruthy(xaDwcStCsP(st)) { return 17592186044416 }; return 0 }()
+	csm := alWrap(alShl(xaDwcStCsm(st), 44))
 	if (fp >= 0) {
-		return alWrap((alWrap((alWrap((6 + alWrap(alShl(fp, 3)))) + alWrap(alShl(alWrap((svr + 1)), 24)))) + cs))
+		return alWrap((alWrap((alWrap((6 + alWrap(alShl(fp, 3)))) + alWrap(alShl(alWrap((svr + 1)), 24)))) + csm))
 	} else if (sp >= 0) {
-		return alWrap((alWrap((alWrap((7 + alWrap(alShl(sp, 3)))) + alWrap(alShl(alWrap((svr + 1)), 24)))) + cs))
+		return alWrap((alWrap((alWrap((7 + alWrap(alShl(sp, 3)))) + alWrap(alShl(alWrap((svr + 1)), 24)))) + csm))
 	} else {
 		return 0
 	}
 }
 
-// True when rule `r` has the callee-saved registers in their slots.
+// 6-bit callee-saved register bitmask of rule `r`.
+func xaDwcRuleCsm(r any) any {
+	return (alShr(r, 44) & 63)
+}
+
+// True when rule `r` has any callee-saved register in its save slot.
 func xaDwcRuleCsP(r any) any {
-	return (!((r & 17592186044416) == 0))
+	return (!(xaDwcRuleCsm(r) == 0))
 }
 
 // Frame-pointer rule field of rule `r` (save slot + 1).
@@ -2263,6 +2425,49 @@ func xaDwcEmitCs(cs any, on any, acc any) any {
 			on,
 			func() any { if alTruthy(on) { return xaDwcUleb(alWrap(alDiv(alTail(alHead(cs)), 8)), alCons((128 | alHead(alHead(cs))), acc)) }; return alCons((192 | alHead(alHead(cs))), acc) }(),
 		)
+	}
+}
+
+// Emit per-register `DW_CFA_offset` / `DW_CFA_restore` transitions between masks `pm` and `cm`.
+func xaDwcEmitCsDiffX64(cs any, pm any, cm any, acc any) any {
+	if (cs == nil) {
+		return acc
+	} else {
+		e := alHead(cs)
+		r := alHead(e)
+		b := xaDwcCsBit(r)
+		on0 := (!((pm & b) == 0))
+		on1 := (!((cm & b) == 0))
+		return xaDwcEmitCsDiffX64(
+			alTail(cs),
+			pm,
+			cm,
+			func() any {
+				if alEq(on0, on1) {
+					return acc
+				} else if alTruthy(on1) {
+					return xaDwcUleb(alWrap(alDiv(alTail(e), 8)), alCons((128 | r), acc))
+				} else {
+					return alCons((192 | r), acc)
+				}
+			}(),
+		)
+	}
+}
+
+func xaDwcEmitCsDiff(cs any, pm any, cm any, a64 any, acc any) any {
+	if ((cs == nil) || (pm == cm)) {
+		return acc
+	} else if alTruthy(a64) {
+		on0 := (!(pm == 0))
+		on1 := (!(cm == 0))
+		if alEq(on0, on1) {
+			return acc
+		} else {
+			return xaDwcEmitCs(cs, on1, acc)
+		}
+	} else {
+		return xaDwcEmitCsDiffX64(cs, pm, cm, acc)
 	}
 }
 
@@ -2316,9 +2521,11 @@ func xaDwcEmitRule(prev any, cur any, acc any, a64 any, cs any) any {
 		if (prev == 0) {
 			return acc
 		} else if alTruthy(xaDwcRuleCsP(prev)) {
-			return xaDwcEmitCs(
+			return xaDwcEmitCsDiff(
 				cs,
-				nil,
+				xaDwcRuleCsm(prev),
+				0,
+				a64,
 				alCons(func() any { if alTruthy(a64) { return 30 }; return 16 }(), alCons(7, acc)),
 			)
 		} else {
@@ -2339,12 +2546,8 @@ func xaDwcEmitRule(prev any, cur any, acc any, a64 any, cs any) any {
 				return xaDwcEmitRbp(svr, a2)
 			}
 		}()
-		csp := alAnd((!(prev == 0)), func() any { return xaDwcRuleCsP(prev) })
-		if alEq(csp, xaDwcRuleCsP(cur)) {
-			return a3
-		} else {
-			return xaDwcEmitCs(cs, xaDwcRuleCsP(cur), a3)
-		}
+		pm := func() any { if (prev == 0) { return 0 }; return xaDwcRuleCsm(prev) }()
+		return xaDwcEmitCsDiff(cs, pm, xaDwcRuleCsm(cur), a64, a3)
 	}
 }
 

@@ -2245,7 +2245,7 @@ xa_be_x64_collect_ref_lbls(Xs, M) ->
             Ins = al_car(Xs),
             Op = al_car(Ins),
             case Op of
-                AlCase_1 when AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 15; AlCase_1 =:= 16 -> Lbl = al_nth(2, Ins),
+                AlCase_1 when AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 180 -> Lbl = al_nth(2, Ins),
                 xa_be_x64_collect_ref_lbls(
                     al_cdr(Xs),
                     case al_truthy(xa_be_x64_peep_local_lbl_p(Lbl)) of

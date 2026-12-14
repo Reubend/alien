@@ -2025,7 +2025,7 @@ pub fn xa_be_x64_collect_ref_lbls(xs: Val, m: Val) -> Val {
         let ins = head(xs);
         let op = head(ins);
         match op {
-            5 | 6 | 15 | 16 => {
+            5 | 6 | 15 | 16 | 180 => {
                 let lbl = nth(2, ins);
                 xa_be_x64_collect_ref_lbls(tail(xs), (if al_truthy(&(xa_be_x64_peep_local_lbl_p(lbl))) { map_put(m, lbl, true) } else { m }))
             }

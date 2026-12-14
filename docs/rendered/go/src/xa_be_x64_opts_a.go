@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3285,6 +3285,10 @@ func xaBeX64SingleRetFnP(airFn any) any {
 // Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
 // with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
 func xaBeX64CompactRawFrame(ir any, airFn any, fr any, noguardP any, hasFpGetP any) any {
+	return xaBeX64CompactRawFrameEx(ir, airFn, fr, noguardP, hasFpGetP, nil)
+}
+
+func xaBeX64CompactRawFrameEx(ir any, airFn any, fr any, noguardP any, hasFpGetP any, sysvSelfOkP any) any {
 	ir0 := xaBeX64DedupLeaR11(xaBeX64StripSvNomv(ir, airFn))
 	noTcP := xaAirVHasAttrP(xaAirFnAttrs(airFn), "no-tc")
 	rawOk := alAnd(noguardP, func() any { return noTcP })
@@ -3324,7 +3328,11 @@ func xaBeX64CompactRawFrame(ir any, airFn any, fr any, noguardP any, hasFpGetP a
 		} else {
 			sc := xaBeX64CrfScan(ir1, xaBeX64CrfLbls(ir1, map[any]any{}), nil, nil, nil, nil, 0)
 			if ((sc == nil) ||
-				((!alTruthy(rawOk)) && (alTruthy(nth(1, sc)) || alTruthy(nth(2, sc)) || alTruthy(nth(3, sc))))) {
+				((!alTruthy(rawOk)) &&
+					(alTruthy(nth(1, sc)) || alTruthy(nth(2, sc)) || alTruthy(nth(3, sc))) &&
+					(!(alTruthy(sysvSelfOkP) &&
+						(!alTruthy(isRtFn)) &&
+						alTruthy(xaBeX64CrfSelfNogcOkP(ir1, nth(0, sc), nth(4, sc), nth(3, sc))))))) {
 				if alTruthy(rawOk) {
 					return xaBeX64FramedRawOpt(xaBeX64TrimFramedCs(ir1), (!alTruthy(isRtFn)))
 				} else {

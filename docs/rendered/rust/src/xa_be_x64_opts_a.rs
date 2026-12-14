@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -2904,6 +2904,10 @@ fn xa_be_x64_single_ret_fn_p(air_fn: Val) -> Val {
 /// Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
 /// with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
 pub fn xa_be_x64_compact_raw_frame(ir: Val, air_fn: Val, fr: Val, noguard_p: Val, has_fp_get_p: Val) -> Val {
+    xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, None)
+}
+
+pub fn xa_be_x64_compact_raw_frame_ex(ir: Val, air_fn: Val, fr: Val, noguard_p: Val, has_fp_get_p: Val, sysv_self_ok_p: Val) -> Val {
     let ir0 = xa_be_x64_dedup_lea_r11(xa_be_x64_strip_sv_nomv(ir, air_fn));
     let no_tc_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "no-tc");
     let raw_ok = (if al_truthy(&(noguard_p)) { no_tc_p } else { None });
@@ -2939,7 +2943,10 @@ pub fn xa_be_x64_compact_raw_frame(ir: Val, air_fn: Val, fr: Val, noguard_p: Val
             let sc = xa_be_x64_crf_scan(ir1, xa_be_x64_crf_lbls(ir1, HashMap::new()), None, None, None, None, 0);
             if (sc.is_none() ||
                 ((!al_truthy(&(raw_ok))) &&
-                    (al_truthy(&(nth(1, sc))) || al_truthy(&(nth(2, sc))) || al_truthy(&(nth(3, sc)))))) {
+                    (al_truthy(&(nth(1, sc))) || al_truthy(&(nth(2, sc))) || al_truthy(&(nth(3, sc)))) &&
+                    (!(al_truthy(&(sysv_self_ok_p)) &&
+                        (!al_truthy(&(is_rt_fn))) &&
+                        al_truthy(&(xa_be_x64_crf_self_nogc_ok_p(ir1, nth(0, sc), nth(4, sc), nth(3, sc)))))))) {
                 if al_truthy(&(raw_ok)) {
                     xa_be_x64_framed_raw_opt(xa_be_x64_trim_framed_cs(ir1), (!al_truthy(&(is_rt_fn))))
                 } else {

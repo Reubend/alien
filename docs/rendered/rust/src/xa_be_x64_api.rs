@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2405,11 +2405,26 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
         )
     };
     let fx_res = xa_be_x64_fix_ext_jcc(head(sw_res), fr, tail(sw_res), (!(al_eq(ir_rcs, ir_peep))));
-    let ir_dead = xa_be_x64_drop_dead_blks(head(fx_res), None);
+    let ir_dead0 = xa_be_x64_drop_dead_blks(head(fx_res), None);
+    let ir_dead = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
+        ir_dead0
+    } else {
+        xa_be_x64_guard_sink(ir_dead0, tail(fx_res))
+    };
     let ir_clean0 = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
         ir_dead
     } else {
-        xa_be_x64_compact_raw_frame(ir_dead, air_l_fn, fr, noguard_p, has_fp_get)
+        xa_be_x64_compact_raw_frame_ex(
+            ir_dead,
+            air_l_fn,
+            fr,
+            noguard_p,
+            has_fp_get,
+            (
+                (!al_truthy(&(xa_tgt_win64_abi_p(target)))) &&
+                (!al_truthy(&(xa_cmod_sandbox_p(tail(fx_res)))))
+            )
+        )
     };
     let ir_clean = if (al_truthy(&(isr_p)) ||
             al_truthy(&(xa_cmod_sandbox_p(tail(fx_res)))) ||
@@ -3329,6 +3344,318 @@ fn xa_be_x64_pp_hbm_has_bt_p(xs: Val) -> bool {
     }
 }
 
+/// Strict `mir-nhr`-aligned non-returning fatal trap allowlist (exact subset of `xav-amir-nhr-fatal-trap-p` and
+/// `xa-be-x64-noreturn-rt-p`; excludes `rt_b_error`, `rt_err_user`, `rt_fatal_str`, and returning `rt_err_i64_msg`).
+// local
+fn xa_be_x64_crf_nhr_fatal_trap_p(tgt: String) -> bool {
+    (
+        (tgt == "rt_prim_oob") ||
+        (
+            (tgt == "rt_prim_oob_val") ||
+            (
+                (tgt == "rt_div_zero") ||
+                (
+                    (tgt == "rt_gc_oom") ||
+                    (
+                        (tgt == "rt_sb_stack_err") ||
+                        (
+                            (tgt == "rt_sandbox_fuel_err") ||
+                            (
+                                (tgt == "rt_err_pair") ||
+                                (
+                                    (tgt == "rt_err_pair_val") ||
+                                    (
+                                        (tgt == "rt_err_not_num") ||
+                                        (
+                                            (tgt == "rt_err_not_num_val") ||
+                                            (
+                                                (tgt == "rt_err_not_str") ||
+                                                (
+                                                    (tgt == "rt_err_not_str_val") ||
+                                                    (
+                                                        (tgt == "rt_err_not_vec") ||
+                                                        (
+                                                            (tgt == "rt_err_arity") ||
+                                                            (
+                                                                (tgt == "rt_err_notfn") ||
+                                                                (
+                                                                    (tgt == "rt_err_type") ||
+                                                                    (
+                                                                        (tgt == "rt_err_type_val") ||
+                                                                        (
+                                                                            (tgt == "rt_err_i64raw_ovf") ||
+                                                                            (
+                                                                                (tgt == "rt_err_not_map") ||
+                                                                                (
+                                                                                    (tgt == "rt_err_not_slice") ||
+                                                                                    (
+                                                                                        (tgt == "rt_err_i32_rng") ||
+                                                                                        (
+                                                                                            (tgt == "rt_err_u8_rng") ||
+                                                                                            (
+                                                                                                (tgt == "rt_err_depth") ||
+                                                                                                (
+                                                                                                    (tgt == "rt_err_str_big") ||
+                                                                                                    (
+                                                                                                        (tgt == "rt_err_str_big_val") ||
+                                                                                                        (
+                                                                                                            (tgt == "rt_err_i64_val") ||
+                                                                                                            (
+                                                                                                                (tgt == "rt_err_expects") ||
+                                                                                                                (
+                                                                                                                    (tgt == "rt_err_arity_clo") ||
+                                                                                                                    (
+                                                                                                                        (tgt == "rt_err_len_type") ||
+                                                                                                                        (
+                                                                                                                            (tgt == "rt_err_vsz") ||
+                                                                                                                            (
+                                                                                                                                (tgt == "rt_err_not_f64") ||
+                                                                                                                                (
+                                                                                                                                    (tgt == "rt_err_not_i64v") ||
+                                                                                                                                    (
+                                                                                                                                        (tgt == "rt_err_not_f64v") ||
+                                                                                                                                        (
+                                                                                                                                            (tgt == "rt_err_not_f32v") ||
+                                                                                                                                            (
+                                                                                                                                                (tgt == "rt_err_not_i32v") ||
+                                                                                                                                                (
+                                                                                                                                                    (tgt == "rt_err_not_u8v") ||
+                                                                                                                                                    (
+                                                                                                                                                        (tgt == "rt_err_f32add_len") ||
+                                                                                                                                                        (
+                                                                                                                                                            (tgt == "rt_err_i32add_len") ||
+                                                                                                                                                            (
+                                                                                                                                                                (tgt == "rt_err_nul") ||
+                                                                                                                                                                (
+                                                                                                                                                                    (tgt == "rt_err_io") ||
+                                                                                                                                                                    ((tgt == "rt_err_f64_int") || ((tgt == "rt_err_arena_depth") || (tgt == "rt_err_catch_depth")))
+                                                                                                                                                                )
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                    )
+                                                                                                                                                )
+                                                                                                                                            )
+                                                                                                                                        )
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                            )
+                                                                                                                        )
+                                                                                                                    )
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// True when `ir` satisfies `mir-nhr` self-recursive non-allocating rules: zero TC alloc/catch writes, zero `r12`/`r13`,
+/// and every `(9 tgt)` call strictly targets `fn-lbl` or an audited `mir-nhr` fatal trap.
+// local
+fn xa_be_x64_crf_self_nogc_scan(xs: Val, fn_lbl: String) -> bool {
+    if xs.is_none() {
+        true
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if ((op == 53) ||
+            (op == 54) ||
+            (op == 55) ||
+            (op == 243) ||
+            (op == 244) ||
+            (op == 59) ||
+            (op == 60) ||
+            (op == 177) ||
+            (op == 178)) {
+            None
+        } else if (((op == 71) || (op == 150)) &&
+            numberp(nth(1, ins)) &&
+            ((nth(1, ins) == 208) || (nth(1, ins) == 70016) || (nth(1, ins) == 70024))) {
+            None
+        } else if (op == 9) {
+            let tgt = nth(1, ins);
+            if (stringp(tgt) && ((tgt == fn_lbl) || al_truthy(&(xa_be_x64_crf_nhr_fatal_trap_p(tgt))))) {
+                xa_be_x64_crf_self_nogc_scan(tail(xs), fn_lbl)
+            } else {
+                None
+            }
+        } else {
+            xa_be_x64_crf_self_nogc_scan(tail(xs), fn_lbl)
+        }
+    }
+}
+
+/// Reachability walk checking that `want-epi` (`t` = post-prologue body, `nil` = pre-prologue shrink-wrap prefix)
+/// reaches ONLY matching exits (matched epilogues iff `want-epi`, bare `(21)` iff `not want-epi`), never calls `(9 ...)`
+/// before `(18 5)` (preserving 16-byte stack alignment), and never re-enters `(18 5)`.
+// local
+fn xa_be_x64_crf_exits_wl(xs: Val, wl: Val, seen: Val, tails: Val, saves: Val, want_epi: bool, fuel: i64) -> bool {
+    if (fuel <= 0) {
+        None
+    } else if xs.is_none() {
+        if wl.is_none() {
+            true
+        } else {
+            xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+        }
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if (ins == vec![18, 5]) {
+            if al_truthy(&(want_epi)) {
+                None
+            } else if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else if ((!al_truthy(&(want_epi))) && (op == 9)) {
+            None
+        } else if al_truthy(&({
+            let em = xa_be_x64_crf_match_epi(xs, saves);
+            (!em.is_none())
+        })) {
+            if (!al_truthy(&(want_epi))) {
+                None
+            } else if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else if (op == 21) {
+            if al_truthy(&(want_epi)) {
+                None
+            } else if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else if (((op == 7) || (op == 8)) && tails.contains_key(nth(1, ins))) {
+            let lbl = nth(1, ins);
+            if seen.contains_key(lbl) {
+                if wl.is_none() {
+                    true
+                } else {
+                    xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+                }
+            } else {
+                xa_be_x64_crf_exits_wl(tails.get(lbl), wl, map_put(seen, lbl, true), tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else if ((op == 7) || (op == 8) || (op == 75)) {
+            if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else if (((op == 5) || (op == 6)) && tails.contains_key(nth(2, ins))) {
+            let lbl = nth(2, ins);
+            if seen.contains_key(lbl) {
+                xa_be_x64_crf_exits_wl(tail(xs), wl, seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+            } else {
+                xa_be_x64_crf_exits_wl(tail(xs), cons(tails.get(lbl), wl), map_put(seen, lbl, true), tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else if (op == 0) {
+            let lbl = nth(1, ins);
+            if seen.contains_key(lbl) {
+                if wl.is_none() {
+                    true
+                } else {
+                    xa_be_x64_crf_exits_wl(head(wl), tail(wl), seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+                }
+            } else {
+                xa_be_x64_crf_exits_wl(tail(xs), wl, map_put(seen, lbl, true), tails, saves, want_epi, al_wrap((fuel - 1)))
+            }
+        } else {
+            xa_be_x64_crf_exits_wl(tail(xs), wl, seen, tails, saves, want_epi, al_wrap((fuel - 1)))
+        }
+    }
+}
+
+/// Find the instruction tail immediately after the matched prologue `(18 5) ...`, or nil.
+// local
+fn xa_be_x64_crf_after_pro(xs: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if (head(xs) == vec![18, 5]) {
+        let pm = xa_be_x64_crf_match_pro(xs);
+        if pm.is_none() {
+            None
+        } else {
+            tail(pm)
+        }
+    } else {
+        xa_be_x64_crf_after_pro(tail(xs))
+    }
+}
+
+/// True when `ir` is eligible for SysV self-recursive zero-alloc push/pop compaction (disjoint pre/post exits, no r12/r13).
+pub fn xa_be_x64_crf_self_nogc_ok_p(ir: Val, saves: Val, used_cs: i64, has_trap_jmp: Val) -> bool {
+    if (!al_truthy(&(has_trap_jmp))) {
+        if ((used_cs & 12288) == 0) {
+            if (!al_truthy(&(xa_be_x64_crf_has_heap_p(saves)))) {
+                if pairp(ir) {
+                    if (head(head(ir)) == 0) {
+                        if stringp(nth(1, head(ir))) {
+                            if al_truthy(&(xa_be_x64_crf_self_nogc_scan(ir, nth(1, head(ir))))) {
+                                {
+                                    let after = xa_be_x64_crf_after_pro(ir);
+                                    let tails = xa_be_x64_pp_lbl_tails(ir, HashMap::new());
+                                    if (!after.is_none()) {
+                                        if al_truthy(&(xa_be_x64_crf_exits_wl(ir, None, HashMap::new(), tails, saves, None, 2048))) {
+                                            xa_be_x64_crf_exits_wl(after, None, HashMap::new(), tails, saves, true, 2048)
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Run final x86-64 MIR polish passes (`hoist-bt-mask` -> `demote-movsxd-rx32` -> `thread-cmp-jmp` -> `align-back-loops`).
 pub fn xa_be_x64_pp_hoist_bt_mask(ir: Val, no_mv_ret_p: Val) -> Val {
     xa_be_x64_pp_align_back_loops(xa_be_x64_pp_thread_cmp_jmp(xa_be_x64_pp_demote_movsxd_rx32(if (!al_truthy(&(xa_be_x64_pp_hbm_has_bt_p(ir)))) {
         ir
@@ -3412,6 +3739,118 @@ fn xa_be_x64_pp_dm120_lbl_map(xs: Val, m: Val) -> Val {
         } else {
             m
         })
+    }
+}
+
+/// True when `d` is dead at `xs`: either proven dead by `xa-be-x64-pp-r2-dead-sr-p`, or `d == 0` (`%rax`)
+/// immediately before a direct Alien `xfn_` call (never varargs; never reads `%rax` on entry; overwrites `%rax`).
+// local
+fn xa_be_x64_pp_dm120_dead_p(d: i64, xs: Val, lt_m: Val, no_mv_ret_p: Val) -> bool {
+    al_or(
+        xa_be_x64_pp_r2_dead_sr_p(d, xs, lt_m, no_mv_ret_p, 96),
+        || if (d == 0) {
+            if pairp(xs) {
+                {
+                    let i0 = head(xs);
+                    let o0 = head(i0);
+                    let c_ins = (if (o0 == 9) { i0 } else { (if ((o0 == 1) && (!(nth(2, i0) == 0)) && pairp(tail(xs)) && (head(head(tail(xs))) == 9)) { head(tail(xs)) } else { None }) });
+                    if (!c_ins.is_none()) {
+                        if stringp(nth(1, c_ins)) {
+                            (if ((nth(1, c_ins)).len() >= 4) { string_eq_at(nth(1, c_ins), 0, "xfn_") } else { None })
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    )
+}
+
+/// True when `d` is only read in low-32-bit positions (`43`/`136` value operand) across a straight-line window `k`
+/// of non-clobbering 32-bit loads/stores and is dead afterwards (demotes interleaved 2-load/2-store swaps!).
+// local
+fn xa_be_x64_pp_dm120_low32_win_p(d: i64, xs: Val, k: i64, lt_m: Val, no_mv_ret_p: Val, seen: Val) -> bool {
+    if (al_truthy(&(seen)) && al_truthy(&(xa_be_x64_pp_dm120_dead_p(d, xs, lt_m, no_mv_ret_p)))) {
+        true
+    } else if (xs.is_none() || (k <= 0)) {
+        None
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if ((op == 43) && (!(nth(1, ins) == d)) && (!(nth(2, ins) == d))) {
+            xa_be_x64_pp_dm120_low32_win_p(d, tail(xs), al_wrap((k - 1)), lt_m, no_mv_ret_p, (if al_truthy(&(seen)) { seen } else { (nth(3, ins) == d) }))
+        } else if ((op == 136) && (!(nth(1, ins) == d))) {
+            xa_be_x64_pp_dm120_low32_win_p(d, tail(xs), al_wrap((k - 1)), lt_m, no_mv_ret_p, (if al_truthy(&(seen)) { seen } else { (nth(3, ins) == d) }))
+        } else if (((op == 120) || (op == 42)) &&
+            (!(nth(1, ins) == d)) &&
+            (!(nth(2, ins) == d)) &&
+            (!(nth(3, ins) == d))) {
+            xa_be_x64_pp_dm120_low32_win_p(d, tail(xs), al_wrap((k - 1)), lt_m, no_mv_ret_p, seen)
+        } else if ((op == 135) && (!(nth(1, ins) == d)) && (!(nth(2, ins) == d))) {
+            xa_be_x64_pp_dm120_low32_win_p(d, tail(xs), al_wrap((k - 1)), lt_m, no_mv_ret_p, seen)
+        } else {
+            None
+        }
+    }
+}
+
+/// True when `d` is consumed solely by a zero-testing `or` chain (`(25 a b)` -> `[(25 ...)]` -> `[(28 a a)]` -> `(5|6 "e"|"ne" L)`)
+/// across up to `k` non-clobbering 32-bit loads, with every `or`-accumulated reg & RFLAGS dead on both exits.
+/// Bit-exact: `(sext32(x) | y) == 0 <=> (zext32(x) | y) == 0` when `y`'s high 32 bits match `0` iff `y == 0` (true for all zext32/sext32)!
+// local
+fn xa_be_x64_pp_dm120_or0_p(d: i64, xs: Val, k: i64, lt_m: Val, no_mv_ret_p: Val, or_done: bool) -> bool {
+    if (xs.is_none() || (k <= 0)) {
+        None
+    } else {
+        let ins = head(xs);
+        let r1 = tail(xs);
+        let op = head(ins);
+        if (al_truthy(&(or_done)) &&
+            ((op == 5) || (op == 6)) &&
+            ((nth(1, ins) == "e") || (nth(1, ins) == "ne"))) {
+            let tl = lt_m.get(nth(2, ins));
+            if (!tl.is_none()) {
+                if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, cons(ins, r1), lt_m, no_mv_ret_p, 96))) {
+                    if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r1, lt_m, 16))) {
+                        xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if (al_truthy(&(or_done)) && (op == 28) && (nth(1, ins) == d) && (nth(2, ins) == d)) {
+            xa_be_x64_pp_dm120_or0_p(d, r1, al_wrap((k - 1)), lt_m, no_mv_ret_p, true)
+        } else if ((op == 25) &&
+            ((nth(1, ins) == d) || (nth(2, ins) == d)) &&
+            (!(nth(1, ins) == 4)) &&
+            (!(nth(1, ins) == 5))) {
+            let dst = nth(1, ins);
+            if al_truthy(&((if (dst == d) { true } else { xa_be_x64_pp_r2_dead_sr_p(d, r1, lt_m, no_mv_ret_p, 96) }))) {
+                xa_be_x64_pp_dm120_or0_p(dst, r1, al_wrap((k - 1)), lt_m, no_mv_ret_p, true)
+            } else {
+                None
+            }
+        } else if (((op == 120) || (op == 42)) &&
+            (!(nth(1, ins) == d)) &&
+            (!(nth(2, ins) == d)) &&
+            (!(nth(3, ins) == d))) {
+            xa_be_x64_pp_dm120_or0_p(d, r1, al_wrap((k - 1)), lt_m, no_mv_ret_p, or_done)
+        } else if (((op == 135) || (op == 261)) && (!(nth(1, ins) == d)) && (!(nth(2, ins) == d))) {
+            xa_be_x64_pp_dm120_or0_p(d, r1, al_wrap((k - 1)), lt_m, no_mv_ret_p, or_done)
+        } else {
+            None
+        }
     }
 }
 
@@ -3519,9 +3958,16 @@ fn xa_be_x64_pp_dm120_ok_p(d: i64, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> bool
                     (nth(2, i1) <= 2147483647)))) {
             let tl = lt_m.get(nth(2, i2));
             if (!tl.is_none()) {
-                if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, cons(i2, r2), lt_m, no_mv_ret_p, 96))) {
-                    if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))) {
-                        xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16)
+                if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))) {
+                    if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16))) {
+                        al_or(
+                            xa_be_x64_pp_r2_dead_sr_p(d, cons(i2, r2), lt_m, no_mv_ret_p, 96),
+                            || if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, tl, lt_m, no_mv_ret_p, 96))) {
+                                xa_be_x64_pp_dm120_low32_win_p(d, r2, 2, lt_m, no_mv_ret_p, None)
+                            } else {
+                                None
+                            }
+                        )
                     } else {
                         None
                     }
@@ -3531,6 +3977,10 @@ fn xa_be_x64_pp_dm120_ok_p(d: i64, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> bool
             } else {
                 None
             }
+        } else if al_truthy(&(xa_be_x64_pp_dm120_low32_win_p(d, r1, 4, lt_m, no_mv_ret_p, None))) {
+            true
+        } else if al_truthy(&(xa_be_x64_pp_dm120_or0_p(d, r1, 5, lt_m, no_mv_ret_p, None))) {
+            true
         } else {
             None
         }
@@ -3538,15 +3988,14 @@ fn xa_be_x64_pp_dm120_ok_p(d: i64, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> bool
 }
 
 /// Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
-/// whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
+/// whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C/D), eliminating Zen 4's ~12-cycle
 /// 32->64 sign-extending STLF replay stall with ZERO extra instructions!
 /// R21-2: Parallelize 32-bit in-place `+1` overflow checks & break serial copy chains:
-///   (1) `(135 d b o) (145 32 d d) (11 d 1) (10 d 2147483647) (5 "g" L) (136 b o d)` with `d` & flags dead at `L` and
-///       after `(136 b o d)` -> `(135 d b o) (10 d 2147483647) (5 "e" L) (11 d 1) (136 b o d)`: drops `movslq` AND
-///       runs `add $1 -> store` in parallel with `cmp+je` (100% bit-exact: `i32(M)+1 > INT32_MAX <=> u32(M) == 0x7fffffff`!).
+///   (1) `(135 d b o) (145 32 d d) (11 d 1) (10 d 2147483647) (5 "g" L) [(0 Lmid-unref)] (136 b o d)` with `d` & flags
+///       dead at `L` and after `(136 b o d)` -> `(135 d b o) (10 d 2147483647) (5 "e" L) (11 d 1) (136 b o d)`.
 ///   (2) `(1 b a) (1 c b)` -> `(1 b a) (1 c a)`, and `(1 b a) (10 b K)` -> `(1 b a) (10 a K)` (breaks serial chains!).
 // local
-fn xa_be_x64_pp_i32_inc_try(xs: Val, lt_m: Val, no_mv_ret_p: Val) -> Val {
+fn xa_be_x64_pp_i32_inc_try(xs: Val, lt_m: Val, ref_m: Val, no_mv_ret_p: Val) -> Val {
     if (xs.is_none() ||
         tail(xs).is_none() ||
         tail(tail(xs)).is_none() ||
@@ -3560,8 +4009,26 @@ fn xa_be_x64_pp_i32_inc_try(xs: Val, lt_m: Val, no_mv_ret_p: Val) -> Val {
         let i2 = nth(2, xs);
         let i3 = nth(3, xs);
         let i4 = nth(4, xs);
-        let i5 = nth(5, xs);
-        let rest = tail(tail(tail(tail(tail(tail(xs))))));
+        let t5 = tail(tail(tail(tail(tail(xs)))));
+        let skip_l = if pairp(t5) {
+            if pairp(tail(t5)) {
+                if (head(head(t5)) == 0) {
+                    if al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(t5))))) {
+                        (!(ref_m.contains_key(nth(1, head(t5)))))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let i5 = (if al_truthy(&(skip_l)) { head(tail(t5)) } else { head(t5) });
+        let rest = (if al_truthy(&(skip_l)) { tail(tail(t5)) } else { tail(t5) });
         if ((head(i0) == 135) &&
             al_truthy(&({
                 let d = nth(1, i0);
@@ -3674,16 +4141,117 @@ fn xa_be_x64_pp_cp_rw_win(b: i64, a: i64, xs: Val, k: i64, acc: Val, chg: Val) -
     }
 }
 
+/// True when `lbl` appears in the leading run of `(0 Lx)` labels of `xs` (never crosses `(51)`/`(191)` align NOPs).
 // local
-fn xa_be_x64_pp_dm120_rw(xs: Val, lt_m: Val, no_mv_ret_p: Val, acc: Val) -> Val {
+fn xa_be_x64_pp_inv_lead_lbl_p(xs: Val, lbl: Val) -> bool {
+    if xs.is_none() {
+        None
+    } else {
+        let op = head(head(xs));
+        if (op == 0) {
+            if (nth(1, head(xs)) == lbl) {
+                true
+            } else {
+                xa_be_x64_pp_inv_lead_lbl_p(tail(xs), lbl)
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Invert conditional-over-unconditional jump `(5|6 cc L1) (7|8 L2) (0 Lx)* (0 L1)` -> `(5 inv(cc) L2) ...`
+/// for local targets `L2` (preserves `fix-ext-jcc` invariant; always emits rel32 `op 5`; zero change to RFLAGS).
+// local
+fn xa_be_x64_pp_inv_br_rw(xs: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let i0 = head(xs);
+        let r1 = tail(xs);
+        let o0 = head(i0);
+        if (((o0 == 5) || (o0 == 6)) &&
+            al_truthy(&(xa_be_x64_invertible_cc_p(nth(1, i0)))) &&
+            pairp(r1) &&
+            ((head(head(r1)) == 7) || (head(head(r1)) == 8)) &&
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, head(r1))))) &&
+            (!(nth(2, i0) == nth(1, head(r1)))) &&
+            al_truthy(&(xa_be_x64_pp_inv_lead_lbl_p(tail(r1), nth(2, i0))))) {
+            xa_be_x64_pp_inv_br_rw(tail(r1), cons(vec![5, xa_be_x64_invert_cc(nth(1, i0)), nth(1, head(r1))], acc))
+        } else {
+            xa_be_x64_pp_inv_br_rw(r1, cons(i0, acc))
+        }
+    }
+}
+
+// local
+fn xa_be_x64_pp_dm120_rw(xs: Val, lt_m: Val, ref_m: Val, no_mv_ret_p: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else {
         let ins = head(xs);
         let r1 = tail(xs);
-        let inc_hit = xa_be_x64_pp_i32_inc_try(xs, lt_m, no_mv_ret_p);
+        let inc_hit = xa_be_x64_pp_i32_inc_try(xs, lt_m, ref_m, no_mv_ret_p);
         if (!inc_hit.is_none()) {
-            xa_be_x64_pp_dm120_rw(tail(inc_hit), lt_m, no_mv_ret_p, xa_rev_prepend(head(inc_hit), acc))
+            xa_be_x64_pp_dm120_rw(tail(inc_hit), lt_m, ref_m, no_mv_ret_p, xa_rev_prepend(head(inc_hit), acc))
+        } else if ((head(ins) == 145) &&
+            (nth(1, ins) == 32) &&
+            (nth(2, ins) == nth(3, ins)) &&
+            pairp(r1) &&
+            pairp(tail(r1)) &&
+            ((head(head(r1)) == 43) || (head(head(r1)) == 136)) &&
+            (head(tail(r1)) == ins)) {
+            xa_be_x64_pp_dm120_rw(tail(tail(r1)), lt_m, ref_m, no_mv_ret_p, cons(head(r1), cons(ins, acc)))
+        } else if ((head(ins) == 135) &&
+            pairp(r1) &&
+            pairp(tail(r1)) &&
+            pairp(tail(tail(r1))) &&
+            al_truthy(&({
+                let d = nth(1, ins);
+                let i1 = head(r1);
+                let i2 = head(tail(r1));
+                let i3 = nth(2, r1);
+                let r3 = tail(tail(tail(r1)));
+                let tl = (if (head(i3) == 5) { lt_m.get(nth(2, i3)) } else { None });
+                if (!(d == 4)) {
+                    if (!(d == 5)) {
+                        if (i1 == vec![145, 32, d, d]) {
+                            if (i2 == vec![28, d, d]) {
+                                if (head(i3) == 5) {
+                                    if ((nth(1, i3) == "e") || (nth(1, i3) == "ne")) {
+                                        if (!tl.is_none()) {
+                                            if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, cons(i3, r3), lt_m, no_mv_ret_p, 96))) {
+                                                if al_truthy(&(xa_be_x64_pp_r2_flags_dead_lt_p(r3, lt_m, 16))) {
+                                                    xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16)
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }))) {
+            xa_be_x64_pp_dm120_rw(tail(r1), lt_m, ref_m, no_mv_ret_p, cons(ins, acc))
         } else if ((head(ins) == 1) &&
             pairp(r1) &&
             (!(nth(1, ins) == nth(2, ins))) &&
@@ -3700,23 +4268,20 @@ fn xa_be_x64_pp_dm120_rw(xs: Val, lt_m: Val, no_mv_ret_p: Val, acc: Val) -> Val 
             } else {
                 None
             };
-            xa_be_x64_pp_dm120_rw(nr1, lt_m, no_mv_ret_p, (if al_truthy(&(dead_b)) { acc } else { cons(ins, acc) }))
+            xa_be_x64_pp_dm120_rw(nr1, lt_m, ref_m, no_mv_ret_p, (if al_truthy(&(dead_b)) { acc } else { cons(ins, acc) }))
         } else if ((head(ins) == 120) &&
             al_truthy(&(xa_be_x64_pp_dm120_ok_p(nth(1, ins), r1, lt_m, no_mv_ret_p)))) {
-            xa_be_x64_pp_dm120_rw(r1, lt_m, no_mv_ret_p, cons(vec![42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)], acc))
+            xa_be_x64_pp_dm120_rw(r1, lt_m, ref_m, no_mv_ret_p, cons(vec![42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)], acc))
         } else {
-            xa_be_x64_pp_dm120_rw(r1, lt_m, no_mv_ret_p, cons(ins, acc))
+            xa_be_x64_pp_dm120_rw(r1, lt_m, ref_m, no_mv_ret_p, cons(ins, acc))
         }
     }
 }
 
 pub fn xa_be_x64_pp_demote_movsxd_rx32(ir: Val, no_mv_ret_p: Val) -> Val {
-    let lt_m = xa_be_x64_pp_dm120_lbl_map(ir, HashMap::new());
-    if (lt_m.len() == 0) {
-        ir
-    } else {
-        xa_be_x64_pp_dm120_rw(ir, lt_m, no_mv_ret_p, None)
-    }
+    let ir0 = xa_be_x64_pp_inv_br_rw(ir, None);
+    let lt_m = xa_be_x64_pp_dm120_lbl_map(ir0, HashMap::new());
+    xa_be_x64_pp_dm120_rw(ir0, lt_m, xa_be_x64_collect_ref_lbls(ir0, HashMap::new()), no_mv_ret_p, None)
 }
 
 /// General-purpose 1-test dispatch block jump-threading (`xa-be-x64-pp-thread-cmp-jmp`):

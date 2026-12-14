@@ -5651,41 +5651,50 @@ def xa_air_r4uf_map_fns(fns, uf_m, acc):
                                             (
                                                 lambda fw_m:
                                                     (
-                                                        lambda ps1:
+                                                        lambda old_p:
                                                             (
-                                                                lambda blks:
+                                                                lambda old_rg:
                                                                     (
-                                                                        lambda nb:
+                                                                        lambda np:
                                                                             (
-                                                                                lambda r:
+                                                                                lambda ps1:
                                                                                     (
-                                                                                        lambda b1:
+                                                                                        lambda blks:
                                                                                             (
-                                                                                                lambda sub_m:
+                                                                                                lambda nb:
                                                                                                     (
-                                                                                                        lambda b2:
+                                                                                                        lambda r:
                                                                                                             (
-                                                                                                                lambda nf:
-                                                                                                                    xa_air_opt_r6_post_r4uf_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2)))
-                                                                                                            )(xa_air_mk_fn(
-                                                                                                                    xa_air_fn_name(fn),
-                                                                                                                    ps1,
-                                                                                                                    xa_air_fn_rets(fn),
-                                                                                                                    xa_air_fn_effects(fn),
-                                                                                                                    xa_air_fn_caps(fn),
-                                                                                                                    b2,
-                                                                                                                    {},
-                                                                                                                    None,
-                                                                                                                    {},
-                                                                                                                    xa_air_fn_attrs(fn)
-                                                                                                                ))
-                                                                                                    )((b1 if al_num_eq(al_len(sub_m), 0) else xa_air_r4ss_sub_blks(b1, 0, nb, sub_m, None)))
-                                                                                            )(tail(r))
-                                                                                    )(head(r))
-                                                                            )(xa_air_r4uf_rw_self_blks(blks, 0, nb, nm, pidx, pnm, vb, add_m, fw_m, ps1, {}, None))
-                                                                    )(al_len(blks))
-                                                            )(xa_air_fn_blocks(fn))
-                                                    )(xa_air_r4uf_set_nth(xa_air_fn_params(fn), pidx, [pnm, "i64"], 0, None))
+                                                                                                                lambda b1:
+                                                                                                                    (
+                                                                                                                        lambda sub_m:
+                                                                                                                            (
+                                                                                                                                lambda b2:
+                                                                                                                                    (
+                                                                                                                                        lambda nf:
+                                                                                                                                            xa_air_opt_r6_post_r4uf_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2)))
+                                                                                                                                    )(xa_air_mk_fn(
+                                                                                                                                            xa_air_fn_name(fn),
+                                                                                                                                            ps1,
+                                                                                                                                            xa_air_fn_rets(fn),
+                                                                                                                                            xa_air_fn_effects(fn),
+                                                                                                                                            xa_air_fn_caps(fn),
+                                                                                                                                            b2,
+                                                                                                                                            {},
+                                                                                                                                            None,
+                                                                                                                                            {},
+                                                                                                                                            xa_air_fn_attrs(fn)
+                                                                                                                                        ))
+                                                                                                                            )((b1 if al_num_eq(al_len(sub_m), 0) else xa_air_r4ss_sub_blks(b1, 0, nb, sub_m, None)))
+                                                                                                                    )(tail(r))
+                                                                                                            )(head(r))
+                                                                                                    )(xa_air_r4uf_rw_self_blks(blks, 0, nb, nm, pidx, pnm, vb, add_m, fw_m, ps1, {}, None))
+                                                                                            )(al_len(blks))
+                                                                                    )(xa_air_fn_blocks(fn))
+                                                                            )(xa_air_r4uf_set_nth(xa_air_fn_params(fn), pidx, np, 0, None))
+                                                                    )(([pnm, "i64", [["range", head(old_rg), tail(old_rg)]]] if pairp(old_rg) else [pnm, "i64"]))
+                                                            )(xa_air_r18rf_range_fact(xa_air_v_param_facts(old_p)))
+                                                    )(nth(pidx, xa_air_fn_params(fn)))
                                             )(nth(4, sp))
                                     )(nth(3, sp))
                             )(nth(2, sp))

@@ -3734,6 +3734,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         case int64_t{6}:
         case int64_t{15}:
         case int64_t{16}:
+        case int64_t{180}:
         {
           const auto lbl = al_nth(int64_t{2}, ins);
           return xa_be_x64_collect_ref_lbls(

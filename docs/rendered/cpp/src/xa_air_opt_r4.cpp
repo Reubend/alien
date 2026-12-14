@@ -8749,13 +8749,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto vb = al_nth(int64_t{2}, sp);
         const auto add_m = al_nth(int64_t{3}, sp);
         const auto fw_m = al_nth(int64_t{4}, sp);
-        const auto ps1 = xa_air_r4uf_set_nth(
-          xa_air_fn_params(fn),
-          pidx,
-          al_list(pnm, "i64"),
-          int64_t{0},
-          nullptr
-        );
+        const auto old_p = al_nth(pidx, xa_air_fn_params(fn));
+        const auto old_rg = xa_air_r18rf_range_fact(xa_air_v_param_facts(old_p));
+        const auto np = al_if(al_is_pair(old_rg), [&]() { return al_list(pnm, "i64", al_list(al_list("range", al_head(old_rg), al_tail(old_rg)))); }, [&]() { return al_list(pnm, "i64"); });
+        const auto ps1 = xa_air_r4uf_set_nth(xa_air_fn_params(fn), pidx, np, int64_t{0}, nullptr);
         const auto blks = xa_air_fn_blocks(fn);
         const auto nb = al_len(blks);
         const auto r = xa_air_r4uf_rw_self_blks(

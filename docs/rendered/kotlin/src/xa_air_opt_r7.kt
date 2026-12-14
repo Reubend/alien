@@ -6894,21 +6894,23 @@ fun xaAirOptR17PostModFn(fn: Any?): Any? {
                 xaAirOptR17StlfSinkFn(
                     xaAirOptR18RangeFoldFn(
                         xaAirOptR17StorexFwdFn(
-                            xaAirOptR20DupDispFn(
-                                xaAirOptR18AlgSelFn(
-                                    xaAirOptR17PromEntryLoopFn(
-                                        xaAirOptR17InvBparamFn(
-                                            xaAirOptR18RangeFoldFn(
-                                                run {
-                                                    val u0 = xaAirOptR17UnrollConstFn(fn)
-                                                    val u1 = if (u0 == fn) fn else xaAirR2jLoop(u0, 16L)
-                                                    val u2 = xaAirOptR17UntagSelectFn(u1)
-                                                    if (u2 == fn) {
-                                                        fn
-                                                    } else {
-                                                        xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)))
+                            xaAirOptR22Fn(
+                                xaAirOptR20DupDispFn(
+                                    xaAirOptR18AlgSelFn(
+                                        xaAirOptR17PromEntryLoopFn(
+                                            xaAirOptR17InvBparamFn(
+                                                xaAirOptR18RangeFoldFn(
+                                                    run {
+                                                        val u0 = xaAirOptR17UnrollConstFn(fn)
+                                                        val u1 = if (u0 == fn) fn else xaAirR2jLoop(u0, 16L)
+                                                        val u2 = xaAirOptR17UntagSelectFn(u1)
+                                                        if (u2 == fn) {
+                                                            fn
+                                                        } else {
+                                                            xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)))
+                                                        }
                                                     }
-                                                }
+                                                )
                                             )
                                         )
                                     )

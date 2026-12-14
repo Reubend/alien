@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -476,6 +476,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_x64_lv_rw_setcc(auto ins, auto rem, auto o0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
 [[nodiscard]] AlVal xa_be_x64_lv_rw_mov(auto ins, auto rem, auto o0, auto o0_op, auto l0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
 [[nodiscard]] AlVal xa_be_x64_lv_rw_mov_subst(auto o0, auto o0_op, auto r, auto s, auto r_dead_p);
+[[nodiscard]] AlVal xa_be_x64_compact_raw_frame_ex(auto ir, auto air_fn, auto fr, auto noguard_p, auto has_fp_get_p, auto sysv_self_ok_p);
 [[nodiscard]] AlVal xa_be_x64_xs_bwd(auto rev, auto live, auto out, auto outl);
 [[nodiscard]] AlVal xa_be_x64_lv_fold_const_swap(auto ins, auto op, auto rem, auto o0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
 [[nodiscard]] AlVal xa_be_x64_lv_rw_lea(auto ins, auto rem, auto o0, auto o0_op, auto l0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
@@ -5353,6 +5354,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
 /// with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
 [[nodiscard]] AlVal xa_be_x64_compact_raw_frame(auto ir, auto air_fn, auto fr, auto noguard_p, auto has_fp_get_p) {
+  return xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, nullptr);
+}
+
+[[nodiscard]] AlVal xa_be_x64_compact_raw_frame_ex(auto ir, auto air_fn, auto fr, auto noguard_p, auto has_fp_get_p, auto sysv_self_ok_p) {
   const auto ir0 = xa_be_x64_dedup_lea_r11(xa_be_x64_strip_sv_nomv(ir, air_fn));
   const auto no_tc_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "no-tc");
   const auto raw_ok = al_and(noguard_p, [&]() -> AlVal { return no_tc_p; });
@@ -5401,7 +5406,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ((!al_truthy(raw_ok)) &&
           (al_truthy(al_nth(int64_t{1}, sc)) ||
             al_truthy(al_nth(int64_t{2}, sc)) ||
-            al_truthy(al_nth(int64_t{3}, sc))))) {
+            al_truthy(al_nth(int64_t{3}, sc))) &&
+          (!(al_truthy(sysv_self_ok_p) &&
+            (!al_truthy(is_rt_fn)) &&
+            al_truthy(xa_be_x64_crf_self_nogc_ok_p(
+              ir1,
+              al_nth(int64_t{0}, sc),
+              al_nth(int64_t{4}, sc),
+              al_nth(int64_t{3}, sc)
+            )))))) {
         if (al_truthy(raw_ok)) {
           return xa_be_x64_framed_raw_opt(xa_be_x64_trim_framed_cs(ir1), (!al_truthy(is_rt_fn)));
         } else {

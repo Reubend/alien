@@ -2192,7 +2192,7 @@ fun xaBeX64CollectRefLbls(xs: Any?, m: Any?): Any? {
         val ins = xs.first
         val op = ins.first
         when (op) {
-            5L, 6L, 15L, 16L -> {
+            5L, 6L, 15L, 16L, 180L -> {
                 val lbl = nth(2L, ins)
                 return xaBeX64CollectRefLbls(
                     xs.second,

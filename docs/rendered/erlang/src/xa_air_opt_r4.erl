@@ -7018,7 +7018,13 @@ xa_air_r4uf_map_fns(Fns, UfM, Acc) ->
                     Vb = al_nth(2, Sp),
                     AddM = al_nth(3, Sp),
                     FwM = al_nth(4, Sp),
-                    Ps1 = xa_air_r4uf_set_nth(xa_air_fn_params(Fn), Pidx, [Pnm, "i64"], 0, nil),
+                    OldP = al_nth(Pidx, xa_air_fn_params(Fn)),
+                    OldRg = xa_air_r18rf_range_fact(xa_air_v_param_facts(OldP)),
+                    Np = case (is_list(OldRg) andalso OldRg =/= []) of
+                        true -> [Pnm, "i64", [["range", al_car(OldRg), al_cdr(OldRg)]]];
+                        false -> [Pnm, "i64"]
+                    end,
+                    Ps1 = xa_air_r4uf_set_nth(xa_air_fn_params(Fn), Pidx, Np, 0, nil),
                     Blks = xa_air_fn_blocks(Fn),
                     Nb = al_len(Blks),
                     R = xa_air_r4uf_rw_self_blks(Blks, 0, Nb, Nm, Pidx, Pnm, Vb, AddM, FwM, Ps1, #{}, nil),
