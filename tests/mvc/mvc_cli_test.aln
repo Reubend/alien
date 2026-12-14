@@ -492,14 +492,17 @@
   (let* ((fifo (sh/path-join dir "pipe.aln"))
          (loop-a (sh/path-join dir "eloop_a.aln"))
          (loop-b (sh/path-join dir "eloop_b.aln"))
-         (nr (sh/path-join dir "unreadable.aln")))
+         (nr (sh/path-join dir "unreadable.aln"))
+         (dotf (sh/path-join dir "dotted.aln")))
     (write-file nr "(def f () 1)\n")
+    (write-file dotf "(def . 1)\n")
     (sh/exec-cmd (list "/bin/sh" "-c" "mkfifo \"$1\" && ln -s \"$3\" \"$2\" && ln -s \"$2\" \"$3\" && chmod 000 \"$4\""
                        "_" fifo loop-a loop-b nr) "")
     (let ((r-fifo (mvc-cli-test-cli (list "routes" "--file" fifo)))
           (r-loop (mvc-cli-test-cli (list "routes" "--file" loop-a)))
           (r-nr (mvc-cli-test-cli (list "routes" "--file" nr)))
-          (r-dir (mvc-cli-test-cli (list "new" "badapp" "--dir" loop-a))))
+          (r-dir (mvc-cli-test-cli (list "new" "badapp" "--dir" loop-a)))
+          (r-dot (mvc-cli-test-cli (list "routes" "--file" dotf))))
       (sh/exec-cmd (list "/bin/chmod" "644" nr) "")
       (and (mvc-cli-test-result r-fifo (and (fx= (at r-fifo 0) 1) (not (s/contains (at r-fifo 2) "Backtrace")))
              "routes rejects FIFO without hanging")
@@ -508,7 +511,11 @@
            (mvc-cli-test-result r-nr (and (fx= (at r-nr 0) 1) (not (s/contains (at r-nr 2) "Backtrace")))
              "routes rejects unreadable chmod-000 file cleanly")
            (mvc-cli-test-result r-dir (and (fx= (at r-dir 0) 1) (not (s/contains (at r-dir 2) "Backtrace")))
-             "new --dir rejects ELOOP parent cleanly")))))
+             "new --dir rejects ELOOP parent cleanly")
+           (mvc-cli-test-result r-dot
+             (and (fx= (at r-dot 0) 1) (not (s/contains (at r-dot 2) "Expected pair"))
+                  (s/contains (at r-dot 2) "no defroutes declarations found"))
+             "routes handles dotted (def . 1) form without Expected pair trap")))))
 
 ;; Run the CLI against isolated, generated and hand-written fixture apps.
 (def- mvc-cli-test-suite ((dir str)) -> i64 (!io !fs !fs-ro !exec)

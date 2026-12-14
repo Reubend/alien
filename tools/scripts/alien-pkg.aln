@@ -1312,7 +1312,7 @@
 
 ;; True when out and the history output ho (when given) are distinct from each other and from every input: the
 ;; given paths, every file a spec names (key files and companion policy files included); paths compare after symlink resolution.
-(def- out-distinct-p ((out str) (ho (? str)) (paths (list str)) (sp Spec)) -> bool (!fs-ro !exec)
+(def- out-distinct-p ((out str) (ho (? str)) (paths (list str)) (sp Spec)) -> bool (!fs-ro !try)
   (let* ((o (canon out)) (h (if (null ho) "" (canon ho)))
          (ins (map-canon (append paths (spec-file-paths sp (list "kernel" "init" "aosi1" "anchors" "trust_package"
                                                                  "aosp1_file" "aosn1_file" "aosh1_file" "aosd1_file" "bundle") nil)
@@ -1320,20 +1320,18 @@
                          nil)))
     (and (not (equal o "")) (not (member o ins)) (or (null ho) (and (not (equal h "")) (not (equal h o)) (not (member h ins)))))))
 
-;; The symlink-resolved absolute form of a path (readlink -f on the path as given, so a symlink followed by `..`
-;; resolves as the kernel would open it; the final component may be missing), or "" on failure.
-(def- canon ((p str)) -> str (!fs-ro !exec)
-  (let ((r (sh/realpath p)))
-    (if (stringp r) r "")))
+;; Zero-fork symlink-resolved absolute form of a path (`readlink -f` semantics; final component may be missing), or "".
+(def- canon ((p str)) -> str (!fs-ro !try)
+  (m5cli/canon-path p))
 
 ;; True when out (a path to publish) differs after symlink resolution from every input path.
-(def- out-free-p ((out str) (ins (list str))) -> bool (!fs-ro !exec)
+(def- out-free-p ((out str) (ins (list str))) -> bool (!fs-ro !try)
   (let ((o (canon out)))
     (and (not (equal o "")) (not (member o (map-canon ins nil))))))
 
-;; Canonical forms of paths.
-(def- map-canon ((ps (list str)) (acc (list str))) -> (list str) (!fs-ro !exec)
-  (if (null ps) acc (map-canon (cdr ps) (cons (canon (car ps)) acc))))
+;; Canonical forms of unique paths in ps with zero subprocess forks.
+(def- map-canon ((ps (list str)) (acc (list str))) -> (list str) (!fs-ro !try)
+  (m5cli/map-canon ps (map) acc))
 
 ;; The key files (non-demo KEY tokens) of `key` lines, resolved from the spec directory exactly as they are loaded.
 (def- key-file-paths ((sp Spec) (ls (list (list str))) (acc (list str))) -> (list str)

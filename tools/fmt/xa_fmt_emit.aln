@@ -1314,13 +1314,39 @@
           (xaf-ind-apply-loop src nxt n m instr2
             (cons (cat (xaf-spaces (if (fx< w 0) 0 w)) (sub src p nxt)) acc)))))))
 
+;; Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`.
+(def- xaf-ast-eq-push-vec (a b (i i64) (n i64) stk)
+  (if (fx>= i n)
+    stk
+    (xaf-ast-eq-push-vec a b (fx+ i 1) n (cons (cons (at a i) (at b i)) stk))))
+
+;; Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps.
+(def- xaf-ast-eq-loop (stk) -> bool
+  (if (null stk)
+    t
+    (let* ((pr (car stk))
+           (a (car pr))
+           (b (cdr pr))
+           (rem (cdr stk)))
+      (cond
+        ((eq a b) (xaf-ast-eq-loop rem))
+        ((and (pairp a) (pairp b))
+         (xaf-ast-eq-loop (cons (cons (car a) (car b)) (cons (cons (cdr a) (cdr b)) rem))))
+        ((and (vecp a) (vecp b))
+         (let ((na (len a)))
+           (if (not (fx= na (len b)))
+             nil
+             (xaf-ast-eq-loop (xaf-ast-eq-push-vec a b 0 na rem)))))
+        ((or (pairp a) (pairp b) (vecp a) (vecp b)) nil)
+        (t (if (equal a b) (xaf-ast-eq-loop rem) nil))))))
+
 ;; One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
 ;; builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
 (def xaf-ind-same-forms-p ((a str) (b str)) -> bool
   (with-arena
     (let ((ra (try-parse-lisp a))
           (rb (try-parse-lisp b)))
-      (and (eq (at ra 0) 'ok) (eq (at rb 0) 'ok) (equal (at ra 1) (at rb 1))))))
+      (and (eq (at ra 0) 'ok) (eq (at rb 0) 'ok) (xaf-ast-eq-loop (list (cons (at ra 1) (at rb 1))))))))
 
 ;; Canonicalize structural indentation: nil when `src` already conforms (no byte would change), the symbol err when it
 ;; does not parse, the symbol drift when re-indenting would change what the reader sees (fail closed), else the
