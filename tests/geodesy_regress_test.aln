@@ -176,10 +176,67 @@
            (neg-zero? (e/geo-sincosd-m -0.0 0))
            (f64= s1 0.0) (not (neg-zero? s1)) (f64= c1 -1.0)))))
 
+;; Round-trip check for WGS-84 ECEF forward/inverse at a single (lat, lon, h) against explicit tolerances.
+(def- ecef-rt-ok? ((w e/Ellipsoid) (lat f64) (lon f64) (h f64) (lat-tol f64) (h-tol f64)) -> bool
+  (match (e/geo-geodetic-to-ecef w lat lon h)
+    ((r/Err _) nil)
+    ((r/Ok c)
+     (match (e/geo-ecef-to-geodetic w (e/geocartesian-x c) (e/geocartesian-y c) (e/geocartesian-z c))
+       ((r/Err _) nil)
+       ((r/Ok p) (and (close? (e/geoposition-lat p) lat lat-tol)
+                      (close? (e/geo-wrap (f64- (e/geoposition-lon p) lon)) 0.0 1.0e-12)
+                      (close? (e/geoposition-h p) h h-tol)))))))
+
+;; Regression for Fukushima Halley / Vermeille boundary (r = 0.5*a, s2 = 1e-60, r = 1e16), signed zero at z = -0.0,
+;; sincosd256 exact cardinals, and |e2| = 0.01 binomial-series boundary in geo-geodetic-to-ecef.
+(def ecef-fast-paths () -> bool
+  (let* ((w (e/geo-wgs84))
+         (halley-vermeille-ok
+           (and (ecef-rt-ok? w 45.0 37.5 -3188000.0 5.0e-12 5.0e-8)
+                (ecef-rt-ok? w 45.0 37.5 -3192000.0 5.0e-12 5.0e-8)
+                (ecef-rt-ok? w -89.9999 -135.25 -3100000.0 5.0e-12 5.0e-8)
+                (ecef-rt-ok? w 89.9999 179.99 35786000.0 5.0e-12 5.0e-8)
+                (ecef-rt-ok? w -33.8688 151.2093 0.0 5.0e-12 5.0e-8)
+                (ecef-rt-ok? w 0.0 -180.0 1000.0 5.0e-12 5.0e-8)))
+         ;; Exact signed zero on equator (z = -0.0 vs +0.0) and ultra-near-pole / ultra-distant boundaries.
+         (neg0-ok (match (e/geo-ecef-to-geodetic w 6378137.0 0.0 -0.0)
+                    ((r/Ok p) (and (neg-zero? (e/geoposition-lat p)) (close? (e/geoposition-h p) 0.0 1.0e-8)))
+                    ((r/Err _) nil)))
+         (pos0-ok (match (e/geo-ecef-to-geodetic w 6378137.0 0.0 0.0)
+                    ((r/Ok p) (and (f64= (e/geoposition-lat p) 0.0) (not (neg-zero? (e/geoposition-lat p)))))
+                    ((r/Err _) nil)))
+         (near-pole-ok
+           (and (match (e/geo-ecef-to-geodetic w 1.0e-35 0.0 6356752.314245179)
+                  ((r/Ok p) (and (close? (e/geoposition-lat p) 90.0 1.0e-12) (close? (e/geoposition-h p) 0.0 1.0e-7)))
+                  ((r/Err _) nil))
+                (match (e/geo-ecef-to-geodetic w 1.0e-25 1.0e-25 6356752.314245179)
+                  ((r/Ok p) (and (close? (e/geoposition-lat p) 90.0 1.0e-12) (close? (e/geoposition-h p) 0.0 1.0e-7)))
+                  ((r/Err _) nil))))
+         (distant-ok
+           (and (match (e/geo-ecef-to-geodetic w 3.0e15 4.0e15 0.0)
+                  ((r/Ok p) (and (close? (e/geoposition-lat p) 0.0 1.0e-12)
+                                 (close? (e/geoposition-h p) (f64- 5.0e15 6378137.0) 1.0)))
+                  ((r/Err _) nil))
+                (match (e/geo-ecef-to-geodetic w 1.2e16 1.6e16 0.0)
+                  ((r/Ok p) (and (close? (e/geoposition-lat p) 0.0 1.0e-12)
+                                 (close? (e/geoposition-h p) (f64- 2.0e16 6378137.0) 4.0)))
+                  ((r/Err _) nil))))
+         ;; Binomial |e2| < 0.01 vs sqrt/div |e2| >= 0.01 continuity across f = 0.00501 vs 0.00502.
+         (e2-boundary-ok
+           (match (e/geo-ellipsoid 6378137.0 0.00501)
+             ((r/Err _) nil)
+             ((r/Ok ea)
+              (match (e/geo-ellipsoid 6378137.0 0.00502)
+                ((r/Err _) nil)
+                ((r/Ok eb)
+                 (and (ecef-rt-ok? ea 52.5 13.4 500.0 5.0e-12 5.0e-8)
+                      (ecef-rt-ok? eb 52.5 13.4 500.0 5.0e-12 5.0e-8))))))))
+    (and halley-vermeille-ok neg0-ok pos0-ok near-pole-ok distant-ok e2-boundary-ok)))
+
 ;; Require every regression and expose each check separately for baseline replay.
 (def main () -> str
   (if (and (oblate-astroid) (legacy-bracket) (prolate-astroid) (prolate-poles) (prolate-near-symmetric) (webmerc-corners)
            (polar-tm-strip) (template-selector) (template-nan) (template-single-eval) (atan2-signed-zero)
-           (atan2-inf-quadrants) (ellipsoid-axis-bounds) (sincosd-signed-zero))
+           (atan2-inf-quadrants) (ellipsoid-axis-bounds) (sincosd-signed-zero) (ecef-fast-paths))
     "GEODESY_REVIEW_OK ALL_TESTS_PASSED"
     (error "geodesy review regression failed")))
