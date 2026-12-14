@@ -2679,11 +2679,13 @@
       (progn (print-err (cat "[FAIL] Swing 152B nnz/peephole regressions: x64=" (str (at rx 0)) " imul=" (str has-imul) " w32=" (str (at rn 0)) " " (at rn 2))) 1))))
 
 ;; Verify CPUID-gated SSE4.1 f64-floor/ceil/trunc matches ALIEN_NO_SSE41=1 SSE2 fallback bit-for-bit across
-;; -O1, -O2 (--verify-ir), and GC64K (including sNaN bit-51 quieting) and is declined by x86-64 --freestanding.
+;; -O1, -O2 (--verify-ir), and GC64K, is declined by x86-64 --freestanding, accepted by AArch64 --freestanding,
+;; and rejects reserved (attr sse41 t) / (sse41) markers in parsed AIR input.
 (def- run-sse41-f64-round-gate-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
   (let* ((f-o1 (cat work "/f64r_o1")) (f-o2 (cat work "/f64r_o2")) (f-gc (cat work "/f64r_gc"))
          (f-bp (cat work "/f64r_bp.aln")) (f-bpb (cat work "/f64r_bp"))
-         (f-fs (cat work "/f64r_fs.aln")) (f-fso (cat work "/f64r_fs.o"))
+         (f-fs (cat work "/f64r_fs.aln")) (f-fso (cat work "/f64r_fs.o")) (f-fsa (cat work "/f64r_fs_a64.o"))
+         (f-pa1 (cat work "/f64r_attr_s41.air")) (f-pa2 (cat work "/f64r_cl_s41.air"))
          (bp-src (cat
                    "(def- row ((x f64)) -> str\n"
                    "  (cat (str (f64->bits (f64-floor x))) \",\" (str (f64->bits (f64-ceil x))) \",\" (str (f64->bits (f64-trunc x)))))\n"
@@ -2695,13 +2697,23 @@
                    "    4503599627370496.0 -4503599627370496.0 (f64/ 1.0 0.0) (f64/ -1.0 0.0)\n"
                    "    (bits->f64 9221120237041090561) (bits->f64 18444492273895866369)\n"
                    "    (bits->f64 9218868437227405313) (bits->f64 18442240474082181121)) nil) \"|\"))\n"))
-         (fs-src "(export-c \"fs_fl\" fs-fl ((x f64)) -> f64)\n(def fs-fl ((x f64)) -> f64 (f64-floor x))\n")
+         (fs-src (cat "(export-c \"fs_fl\" fs-fl ((x f64)) -> f64)\n"
+                      "(export-c \"fs_cl\" fs-cl ((x f64)) -> f64)\n"
+                      "(export-c \"fs_tr\" fs-tr ((x f64)) -> f64)\n"
+                      "(def fs-fl ((x f64)) -> f64 (f64-floor x))\n"
+                      "(def fs-cl ((x f64)) -> f64 (f64-ceil x))\n"
+                      "(def fs-tr ((x f64)) -> f64 (f64-trunc x))\n"))
          (_ (write-file f-bp bp-src)) (_ (write-file f-fs fs-src))
+         (_ (write-file f-pa1 "(air-module m (func f ((x f64)) -> (f64) (block b0 ((x f64)) (= (r f64) (l.ffloor x) (attr sse41 t)) (ret r))))\n"))
+         (_ (write-file f-pa2 "(air-module m (func f ((x f64)) -> (f64) (block b0 ((x f64)) (= (r f64) (l.ffloor x) (sse41)) (ret r))))\n"))
          (c1 (sh/exec-cmd (list "build/alien" "-O1" "--verify-ir" "--file" "tests/regress/f64_round_hw.aln" "--out-elf" f-o1) ""))
          (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" "tests/regress/f64_round_hw.aln" "--out-elf" f-o2) ""))
          (c3 (sh/exec-cmd (list "build/alien" "-O2" "--gc-size" "65536" "--file" "tests/regress/f64_round_hw.aln" "--out-elf" f-gc) ""))
          (cb (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--strict-types" "--caps" "none" "--file" f-bp "--out-elf" f-bpb) ""))
          (cf (sh/exec-cmd (list "build/alien" "-O2" "--target" "x86-64-linux" "--lib" "--freestanding" "--out-obj" f-fso "--file" f-fs) ""))
+         (ca (sh/exec-cmd (list "build/alien" "-O2" "--target" "aarch64-linux" "--lib" "--freestanding" "--out-obj" f-fsa "--file" f-fs) ""))
+         (pa1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-parse-str" "--file-arg" f-pa1) ""))
+         (pa2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-parse-str" "--file-arg" f-pa2) ""))
          (no-s41 (list (cons "ALIEN_NO_SSE41" "1")))
          (h1 (if (fx= (at c1 0) 0) (sh/exec-in-dir "." nil (list f-o1 "--call" "main") "") c1))
          (s1 (if (fx= (at c1 0) 0) (sh/exec-in-dir "." no-s41 (list f-o1 "--call" "main") "") c1))
@@ -2712,15 +2724,18 @@
          (hb (if (fx= (at cb 0) 0) (sh/exec-in-dir "." nil (list f-bpb "--call" "main" "--raw") "") cb))
          (sb (if (fx= (at cb 0) 0) (sh/exec-in-dir "." no-s41 (list f-bpb "--call" "main" "--raw") "") cb))
          (want "\"F64_ROUND_HW_OK\"")
-         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at c3 0) 0) (fx= (at cb 0) 0) (not (fx= (at cf 0) 0))
+         (pa-ok (and (fx= (at pa1 0) 0) (s/contains (at pa1 1) "reserved attr key sse41")
+                     (fx= (at pa2 0) 0) (s/contains (at pa2 1) "reserved (sse41 ...) clause")))
+         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at c3 0) 0) (fx= (at cb 0) 0)
+                  (not (fx= (at cf 0) 0)) (fx= (at ca 0) 0) pa-ok
                   (fx= (at h1 0) 0) (equal (s/trim (at h1 1)) want) (fx= (at s1 0) 0) (equal (s/trim (at s1 1)) want)
                   (fx= (at h2 0) 0) (equal (s/trim (at h2 1)) want) (fx= (at s2 0) 0) (equal (s/trim (at s2 1)) want)
                   (fx= (at h3 0) 0) (equal (s/trim (at h3 1)) want) (fx= (at s3 0) 0) (equal (s/trim (at s3 1)) want)
                   (fx= (at hb 0) 0) (fx= (at sb 0) 0) (equal (at hb 1) (at sb 1)))))
     (if ok
-      (progn (print "[PASS] SSE4.1 f64-floor/ceil/trunc CPUID gate: O1/O2/GC64K + 20-vec raw-bit HW==ALIEN_NO_SSE41=1 + freestanding decline") 0)
-      (progn (print-err (cat "[FAIL] SSE4.1 f64-floor/ceil/trunc CPUID gate: c=" (str (list (at c1 0) (at c2 0) (at c3 0) (at cb 0) (at cf 0)))
-                             " h1=" (s/trim (at h1 1)) " s1=" (s/trim (at s1 1)) " eq=" (str (equal (at hb 1) (at sb 1))))) 1))))
+      (progn (print "[PASS] SSE4.1 f64-floor/ceil/trunc CPUID gate: O1/O2/GC64K + 20-vec HW==SW + x64-fs-decline + a64-fs-pass + sse41-attr-reject") 0)
+      (progn (print-err (cat "[FAIL] SSE4.1 f64-floor/ceil/trunc CPUID gate: c=" (str (list (at c1 0) (at c2 0) (at c3 0) (at cb 0) (at cf 0) (at ca 0)))
+                             " pa=" (str pa-ok) " h1=" (s/trim (at h1 1)) " s1=" (s/trim (at s1 1)) " eq=" (str (equal (at hb 1) (at sb 1))))) 1))))
 
 (def- run-awfy-r17-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
   ;; Exercises all AWFY R17 general-purpose passes end-to-end across x86-64, Wasm32, and AArch64 plus direct AIR-L & MIR tests:

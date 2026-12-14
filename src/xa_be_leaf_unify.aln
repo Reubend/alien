@@ -406,7 +406,7 @@
 (def xa-be-leaf-ub-op-ok-p (op)
   (or (xa-be-x64-leaf-air-op-ok-p op)
       (xa-be-x64-leaf-in-p op
-        '("l.fadd" "l.fsub" "l.fmul" "l.fdiv" "l.fsqrt" "l.fmin" "l.fmax" "l.fcmp" "l.cvt.f64.i64" "l.bitcast"
+        '("l.fadd" "l.fsub" "l.fmul" "l.fdiv" "l.fsqrt" "l.ffloor" "l.fceil" "l.ftrunc" "l.fmin" "l.fmax" "l.fcmp" "l.cvt.f64.i64" "l.bitcast"
           "l.i64.to.ptr" "l.load" "l.loadx" "l.store" "l.storex" "l.memcpy" "l.cvt.f64.f32" "l.cvt.f32.f64"
           "l.umulh" "l.mulh" "l.add.c" "l.sub.c" "l.add.ovf" "l.sub.ovf" "l.mul.ovf" "l.sdiv" "l.srem" "l.udiv" "l.urem"))))
 

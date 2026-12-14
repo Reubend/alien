@@ -313,7 +313,7 @@
 ;; Wave-13 internal trailing clauses: only the compiler creates them in memory, so parsed input must not carry them.
 (def xa-air-reserved-clause-p (hd) -> bool
   (or (equal hd "wproof") (equal hd "wproof-body") (equal hd "wproof-calls") (equal hd "abi") (equal hd "fma3")
-      (equal hd "f16c") (equal hd "fpre") (equal hd "nz") (equal hd "u32")))
+      (equal hd "f16c") (equal hd "sse41") (equal hd "fpre") (equal hd "nz") (equal hd "u32")))
 
 ;; Wave-13 internal function attributes (`wproof-body`, `wproof-calls`, `fpre`, `h-final`, `mod-local`, `raw-mv`,
 ;; `raw-f64-v2`, `closed-world`), rejected in parsed input as atoms and as list heads since `xa-air-v-has-tag-p` matches both shapes.

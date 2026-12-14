@@ -354,6 +354,8 @@
        '((7.0 3.25)))
      (verify-fixture-both comp irv wd "h16"
        "(def n (x) (f32->f16-bits x))\n(def w (h) (f16-bits->f32 h))\n(print (list (n 2) (w 15360)))\n" '((16384 1.0)))
+     (verify-fixture-both comp irv wd "s41"
+       "(def r ((x f64)) -> f64 (f64+ (f64-floor x) (f64+ (f64-ceil x) (f64-trunc x))))\n(print (r -1.25))\n" '(-4.0))
      (verify-fixture-both comp irv wd "vmap" (fixture-vmap) '(6.5))))
 
 ;; Reject colliding data-object names (code item collisions `xfn_1`/`xa_init_program` and duplicate data-obj names).
