@@ -1604,6 +1604,7 @@ def xa_air_opt_l_sr_binop_bits(insts: list[Any], i: int, n: int, valtbl, blocks,
         return xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, map_put(def_m, d0, [sym("add-imm"), head(mr), tail(mr)]), subst, [map_put(fit61_m, d0, True), alloc_m, fstore1], tmp_id, xa_air_opt_l_sr_acc(insts, i, nins, acc, chg, True), True)
     elif (al_equal(opstr, "l.sar") and
         (not (cb is None)) and
+        al_truthy(xa_air_l_fixnum_fits(tail(cb))) and
         (tail(cb) >= 1) and
         (tail(cb) <= 63) and
         (attrs is None) and

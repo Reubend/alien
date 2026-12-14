@@ -3423,7 +3423,7 @@ private func xaAirSbbMatchFast(_ fblk: Any?, _ cap: Any?, _ blkidx: Any?, _ valt
             xaAirVOpTag(nth(0, ada)) == "var" &&
             xaAirVOpArg1(nth(0, ada)) == ln &&
             xaAirVOpTag(nth(1, ada)) == "imm-i" &&
-            numberp(xaAirVOpArg1(nth(1, ada))) &&
+            (xaAirS3FixnumP(xaAirVOpArg1(nth(1, ada)))) != nil &&
             String(xaAirInstOp(st)) == "l.store" &&
             xaListLen(sta) == 4 &&
             xaAirVOpTag(nth(0, sta)) == "imm-type" &&

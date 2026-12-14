@@ -3852,7 +3852,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       if (al_is_null(d) ||
         (!al_is_int(k)) ||
         al_is_f64(k) ||
-        (!al_is_int(sc)) ||
+        (!al_truthy(xa_air_s3_fixnum_p(sc))) ||
         (sc < int64_t{1}) ||
         (sc > int64_t{8}) ||
         (k < int64_t{-268435456}) ||

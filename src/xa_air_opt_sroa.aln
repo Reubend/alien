@@ -350,7 +350,7 @@
     ((and (equal op "h.cdr") (equal (xa-air-sroa-r-kind r) "pair")) (nth 1 (xa-air-sroa-r-elems r)))
     ((and (equal op "h.vec.ref") (equal (xa-air-sroa-r-kind r) "vec") (fx= (xa-list-len args) 2))
      (let* ((kc (xa-air-sroa-cv-of (nth 1 args) cv)) (k (if (and (pairp kc) (eq (car kc) 'i)) (cdr kc) nil))
-            (s (if (or (null k) (fx< k 0)) nil (get (xa-air-sroa-r-slots r) (fx+ 11 (fx* k 8))))))
+            (s (if (or (null k) (fx< k 0) (fx>= k 1073741824)) nil (get (xa-air-sroa-r-slots r) (fx+ 11 (fx* k 8))))))
        (if (and (pairp s) (equal (car s) "val")) (cdr s) nil))) (t nil)))
 
 ;; True when an `l.load` of root `r` reads its header word.

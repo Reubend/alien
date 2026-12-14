@@ -2600,7 +2600,7 @@ func xaWordLFoldStorexAdd(_ args: Any?, _ facts: Any?, _ isrc: Any?, _ attrs: An
             if (d == nil ||
                 !numberp(k) ||
                 f64p(k) ||
-                !numberp(sc) ||
+                !(xaAirS3FixnumP(sc) != nil) ||
                 sc < 1 ||
                 sc > 8 ||
                 k < -268435456 ||

@@ -3390,7 +3390,7 @@ func xaAirH2lVsVloadSlot(ins any, subst any) any {
 		alEq(xaAirVOpTag(nth(1, args)), alSym("var")) &&
 		alEq(xaAirVOpTag(nth(2, args)), alSym("imm-i"))) {
 		off := xaAirVOpArg1(nth(2, args))
-		if (numberp(off) && (!f64p(off)) && (off >= 11) && ((alWrap((off - 11)) & 7) == 0)) {
+		if (alTruthy(xaAirS3FixnumP(off)) && (off >= 11) && ((alWrap((off - 11)) & 7) == 0)) {
 			return alCons(xaAirH2lVsRoot(nth(1, args), subst), alShr(alWrap((off - 11)), 3))
 		} else {
 			return nil

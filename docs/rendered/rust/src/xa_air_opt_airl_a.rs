@@ -1791,6 +1791,7 @@ fn xa_air_opt_l_sr_binop_bits(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, bloc
         xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, map_put(def_m, d0, vec![sym("add-imm"), head(mr), tail(mr)]), subst, vec![map_put(fit61_m, d0, true), alloc_m, fstore1], tmp_id, xa_air_opt_l_sr_acc(insts, i, nins, acc, chg, true), true)
     } else if ((opstr == "l.sar") &&
         (!cb.is_none()) &&
+        al_truthy(&(xa_air_l_fixnum_fits(tail(cb)))) &&
         (tail(cb) >= 1) &&
         (tail(cb) <= 63) &&
         attrs.is_none() &&

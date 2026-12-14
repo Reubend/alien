@@ -3330,14 +3330,13 @@ private func xaAirR2tFoldableMemxP(_ ins: Any?, _ vn: Any?, _ k: Any?) -> Bool {
                     return -1
                 }
             }())
-            return (numberp(sc) &&
-                !f64p(sc) &&
+            return (xaAirS3FixnumP(sc) != nil &&
                 (sc == 1 || sc == 2 || sc == 4 || sc == 8) &&
                 numberp(d) &&
                 !f64p(d) &&
                 (d + (k * sc)) >= 0 &&
                 (d + (k * sc)) <= 4095)
-        }()))
+        }()) != nil)
 }
 
 /// Scans `insts[i..n)` stopping at the first call/GC barrier; returns `(cons count hit-barrier-p)` (`-1` on non-foldable use).
@@ -3479,8 +3478,8 @@ private func xaAirR2tTrySar3Add(_ d0: Any?, _ dsts: Any?, _ isrc: Any?, _ args: 
                     xaAirVOpTag(nth(1, dzas)) == "imm-i" &&
                     ({
                         let s = xaAirVOpArg1(nth(1, dzas))
-                        return (numberp(s) && !f64p(s) && s >= 1 && s <= 60)
-                    }())) {
+                        return (xaAirS3FixnumP(s) != nil && s >= 1 && s <= 60)
+                    }()) != nil) {
                     let s = xaAirVOpArg1(nth(1, dzas))
                     let fr1 = xaAirOptFreshVar("_r2ts_", tmp, valtbl)
                     let fr2 = xaAirOptFreshVar("_r2tm_", fr1.1, valtbl)
@@ -3540,8 +3539,7 @@ private func xaAirR2tFoldMemx(_ ins: Any?, _ op: Any?, _ args: Any?, _ addkM: An
         }())
         if (hit == nil ||
             d == nil ||
-            !numberp(sc) ||
-            f64p(sc) ||
+            !(xaAirS3FixnumP(sc) != nil) ||
             !(sc == 1 || sc == 2 || sc == 4 || sc == 8)) {
             return nil
         } else {
@@ -6579,10 +6577,10 @@ private func xaAirR2u64F61PreIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ valtbl: A
                 ({
                     if (op == "l.sar" && na == 2 && xaAirVOpTag(nth(1, `as`)) == "imm-i") {
                         let k = xaAirVOpArg1(nth(1, `as`))
-                        return (numberp(k) && !f64p(k) && k >= 3 && k <= 63)
+                        return (xaAirS3FixnumP(k) != nil && k >= 3 && k <= 63)
                     } else if (op == "l.shr" && na == 2 && xaAirVOpTag(nth(1, `as`)) == "imm-i") {
                         let k = xaAirVOpArg1(nth(1, `as`))
-                        return (numberp(k) && !f64p(k) && k >= 4 && k <= 63)
+                        return (xaAirS3FixnumP(k) != nil && k >= 4 && k <= 63)
                     } else if (op == "l.and" && na == 2) {
                         let k = ({
                             if xaAirVOpTag(nth(1, `as`)) == "imm-i" {
@@ -7334,7 +7332,7 @@ private func xaAirR2u64F61HotIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ rawM: Any
             (rawM.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil)) {
             let r = rawM[xaAirVOpArg1(nth(0, `as`))]
             let k = xaAirVOpArg1(nth(1, `as`))
-            if (numberp(k) && !f64p(k) && k == 3) {
+            if (xaAirS3FixnumP(k) != nil && k == 3) {
                 return xaAirR2u64F61HotIs(
                     iv,
                     i + 1,
@@ -7350,7 +7348,7 @@ private func xaAirR2u64F61HotIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ rawM: Any
                     pfx,
                     true
                 )
-            } else if (numberp(k) && !f64p(k) && k > 3 && k <= 63 && xaAirVOpTag(r) == "var") {
+            } else if (xaAirS3FixnumP(k) != nil && k > 3 && k <= 63 && xaAirVOpTag(r) == "var") {
                 let ni = xaAirMkInst(ds, "l.sar", [r, ["imm-i", k - 3]], nil, xaAirInstSrc(ins), nil)
                 return xaAirR2u64F61HotIs(
                     iv,
@@ -7988,7 +7986,8 @@ func xaAirR2u64StoreMatchP(_ iv: [Any], _ i: Int64, _ n: Int64, _ stv: Any?, _ v
             xaAirVOpArg1(nth(1, `as`)) == vec &&
             xaAirVOpTag(nth(2, `as`)) == "imm-i") {
             let d = xaAirVOpArg1(nth(2, `as`))
-            return (d >= 11 &&
+            return (xaAirS3FixnumP(d) != nil &&
+                d >= 11 &&
                 ((d - 11) % 8) == 0 &&
                 (hcM.index(forKey: idx) != nil) &&
                 hcM[idx] == ((d - 11) / 8))
@@ -8005,7 +8004,9 @@ func xaAirR2u64StoreMatchP(_ iv: [Any], _ i: Int64, _ n: Int64, _ stv: Any?, _ v
             let sc = xaAirVOpArg1(nth(3, `as`))
             let d = xaAirVOpArg1(nth(4, `as`))
             let w2 = xaAirR2u64FixwSrc(defM, idx)
-            if (sc == 1 && d == 11) {
+            if (!(xaAirS3FixnumP(sc) != nil) || !(xaAirS3FixnumP(d) != nil)) {
+                return nil
+            } else if (sc == 1 && d == 11) {
                 return (vbM[ixv] == idx || w2 == ixv)
             } else if (sc == 1 && ((d - 11) % 8) == 0 && w2 != nil) {
                 let off = d - 11

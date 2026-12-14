@@ -3518,10 +3518,8 @@ function xaAirR2tFoldableMemxP(ins, vn, k) {
                                             const hasD = (al_truthy(isLd) ? al_bool((al === 5n)) : al_bool((al === 6n)));
                                             const d = ((!al_truthy(hasD)) ? 0n : (al_eq(xaAirVOpTag(nth(4n, args)), sym("imm-i")) ? xaAirVOpArg1(nth(4n, args)) : -1n));
                                             return (
-                                              numberp(sc) &&
-                                              (
-                                                al_bool((!f64p(sc))) &&
-                                                (
+                                              al_truthy(xaAirS3FixnumP(sc))
+                                                ? (
                                                   (
                                                     al_bool((sc === 1n)) ||
                                                     (al_bool((sc === 2n)) || (al_bool((sc === 4n)) || al_bool((sc === 8n))))
@@ -3531,7 +3529,7 @@ function xaAirR2tFoldableMemxP(ins, vn, k) {
                                                     (al_bool((!f64p(d))) && (al_bool(((d + (k * sc)) >= 0n)) && al_bool(((d + (k * sc)) <= 4095n))))
                                                   )
                                                 )
-                                              )
+                                                : null
                                             );
                                           })()
                                           : null
@@ -3728,7 +3726,7 @@ function xaAirR2tTrySar3Add(d0, dsts, isrc, args, blocks, nb, curB, curI, blkidx
           al_eq(xaAirVOpTag(nth(1n, dzas)), sym("imm-i")) &&
           al_truthy((() => {
             const s = xaAirVOpArg1(nth(1n, dzas));
-            return (numberp(s) && (al_bool((!f64p(s))) && (al_bool((s >= 1n)) && al_bool((s <= 60n)))));
+            return (al_truthy(xaAirS3FixnumP(s)) ? (al_bool((s >= 1n)) && al_bool((s <= 60n))) : null);
           })()))) {
           const s = xaAirVOpArg1(nth(1n, dzas));
           const fr1 = xaAirOptFreshVar("_r2ts_", tmp, valtbl);
@@ -3791,8 +3789,7 @@ function xaAirR2tFoldMemx(ins, op, args, addkM) {
     const d = ((!al_truthy(hasD)) ? 0n : (al_eq(xaAirVOpTag(nth(4n, args)), sym("imm-i")) ? xaAirVOpArg1(nth(4n, args)) : null));
     if (((hit === null) ||
       (d === null) ||
-      (!numberp(sc)) ||
-      f64p(sc) ||
+      (!al_truthy(xaAirS3FixnumP(sc))) ||
       (!((sc === 1n) || (sc === 2n) || (sc === 4n) || (sc === 8n))))) {
       return null;
     } else {
@@ -6567,10 +6564,10 @@ function xaAirR2u64F61PreIs(iv, i, n, valtbl, hotP, fit61M, vbM, s3M, vbU, defM,
               al_equal(al_str(xaAirVParamType(head(ds))), "i64")
                 ? ((al_equal(op, "l.sar") && (na === 2n) && al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i"))) ? (() => {
                   const k = xaAirVOpArg1(nth(1n, as));
-                  return (numberp(k) && (al_bool((!f64p(k))) && (al_bool((k >= 3n)) && al_bool((k <= 63n)))));
+                  return (al_truthy(xaAirS3FixnumP(k)) ? (al_bool((k >= 3n)) && al_bool((k <= 63n))) : null);
                 })() : ((al_equal(op, "l.shr") && (na === 2n) && al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i"))) ? (() => {
                   const k = xaAirVOpArg1(nth(1n, as));
-                  return (numberp(k) && (al_bool((!f64p(k))) && (al_bool((k >= 4n)) && al_bool((k <= 63n)))));
+                  return (al_truthy(xaAirS3FixnumP(k)) ? (al_bool((k >= 4n)) && al_bool((k <= 63n))) : null);
                 })() : ((al_equal(op, "l.and") && (na === 2n)) ? (() => {
                   const k = (al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) ? xaAirVOpArg1(nth(1n, as)) : (al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-i")) ? xaAirVOpArg1(nth(0n, as)) : null));
                   return (
@@ -7167,9 +7164,9 @@ function xaAirR2u64F61HotIs(iv, i, n, rawM, fixM, fit61M, selM, subst, factM, va
       rawM.has(xaAirVOpArg1(nth(0n, as))))) {
       const r = (rawM.get(xaAirVOpArg1(nth(0n, as))) ?? null);
       const k = xaAirVOpArg1(nth(1n, as));
-      if ((numberp(k) && (!f64p(k)) && (k === 3n))) {
+      if ((al_truthy(xaAirS3FixnumP(k)) && (k === 3n))) {
         return xaAirR2u64F61HotIs(iv, al_wrap((i + 1n)), n, rawM, fx1, fit61M, sm0, mapPut(subst, d0, r), factM, valtbl, tid, pfx, true);
-      } else if ((numberp(k) && (!f64p(k)) && (k > 3n) && (k <= 63n) && al_eq(xaAirVOpTag(r), sym("var")))) {
+      } else if ((al_truthy(xaAirS3FixnumP(k)) && (k > 3n) && (k <= 63n) && al_eq(xaAirVOpTag(r), sym("var")))) {
         const ni = xaAirMkInst(ds, "l.sar", [r, [sym("imm-i"), al_wrap((k - 3n))]], null, xaAirInstSrc(ins), null);
         return xaAirR2u64F61HotIs(iv, al_wrap((i + 1n)), n, rawM, fx1, fit61M, sm0, subst, factM, valtbl, tid, cons(ni, pfx), true);
       } else {
@@ -7537,11 +7534,15 @@ function xaAirR2u64StoreMatchP(iv, i, n, stv, vec_2, idx, defM, vbM, hcM) {
       al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")))) {
       const d = xaAirVOpArg1(nth(2n, as));
       return (
-        al_bool((d >= 11n)) &&
-        (
-          al_bool((al_mod(al_wrap((d - 11n)), 8n) === 0n)) &&
-          (al_bool(hcM.has(idx)) && al_bool(((hcM.get(idx) ?? null) === al_div(al_wrap((d - 11n)), 8n))))
-        )
+        al_truthy(xaAirS3FixnumP(d))
+          ? (
+            al_bool((d >= 11n)) &&
+            (
+              al_bool((al_mod(al_wrap((d - 11n)), 8n) === 0n)) &&
+              (al_bool(hcM.has(idx)) && al_bool(((hcM.get(idx) ?? null) === al_div(al_wrap((d - 11n)), 8n))))
+            )
+          )
+          : null
       );
     } else if ((al_equal(op, "l.storex") &&
       (na === 6n) &&
@@ -7556,7 +7557,9 @@ function xaAirR2u64StoreMatchP(iv, i, n, stv, vec_2, idx, defM, vbM, hcM) {
       const sc = xaAirVOpArg1(nth(3n, as));
       const d = xaAirVOpArg1(nth(4n, as));
       const w2 = xaAirR2u64FixwSrc(defM, idx);
-      if (((sc === 1n) && (d === 11n))) {
+      if (((!al_truthy(xaAirS3FixnumP(sc))) || (!al_truthy(xaAirS3FixnumP(d))))) {
+        return null;
+      } else if (((sc === 1n) && (d === 11n))) {
         return (al_equal((vbM.get(ixv) ?? null), idx) || al_equal(w2, ixv));
       } else if (((sc === 1n) && (al_mod(al_wrap((d - 11n)), 8n) === 0n) && (!(w2 === null)))) {
         const off = al_wrap((d - 11n));

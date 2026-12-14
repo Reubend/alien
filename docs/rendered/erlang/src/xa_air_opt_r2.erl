@@ -4197,13 +4197,15 @@ xa_air_r2t_foldable_memx_p(Ins, Vn, K) ->
                                                                                                 false -> -1
                                                                                             end
                                                                                         end,
-                                                                                        (is_number(Sc) andalso
-                                                                                            (not is_float(Sc)) andalso
-                                                                                            ((Sc =:= 1) orelse (Sc =:= 2) orelse (Sc =:= 4) orelse (Sc =:= 8)) andalso
-                                                                                            is_number(D) andalso
-                                                                                            (not is_float(D)) andalso
-                                                                                            ((D + (K * Sc)) >= 0) andalso
-                                                                                            ((D + (K * Sc)) =< 4095))
+                                                                                        case al_truthy(xa_air_s3_fixnum_p(Sc)) of
+                                                                                            true ->
+                                                                                                (((Sc =:= 1) orelse (Sc =:= 2) orelse (Sc =:= 4) orelse (Sc =:= 8)) andalso
+                                                                                                    is_number(D) andalso
+                                                                                                    (not is_float(D)) andalso
+                                                                                                    ((D + (K * Sc)) >= 0) andalso
+                                                                                                    ((D + (K * Sc)) =< 4095));
+                                                                                            false -> nil
+                                                                                        end
                                                                                     end;
                                                                                 false -> nil
                                                                             end;
@@ -4422,7 +4424,7 @@ xa_air_r2t_try_sar3_add(D0, Dsts, Isrc, Args, Blocks, Nb, CurB, CurI, Blkidx, Pr
                                     (xa_air_v_op_tag(al_nth(1, Dzas)) =:= 'imm-i') andalso
                                     al_truthy(begin
                                         S = xa_air_v_op_arg1(al_nth(1, Dzas)),
-                                        (is_number(S) andalso (not is_float(S)) andalso (S >= 1) andalso (S =< 60))
+                                        case al_truthy(xa_air_s3_fixnum_p(S)) of true -> ((S >= 1) andalso (S =< 60)); false -> nil end
                                     end)) of
                                     true ->
                                         S_1 = xa_air_v_op_arg1(al_nth(1, Dzas)),
@@ -4504,8 +4506,7 @@ xa_air_r2t_fold_memx(Ins, Op, Args, AddkM) ->
             end,
             case ((Hit =:= nil orelse Hit =:= []) orelse
                 (D =:= nil orelse D =:= []) orelse
-                (not is_number(Sc)) orelse
-                is_float(Sc) orelse
+                (not al_truthy(xa_air_s3_fixnum_p(Sc))) orelse
                 (not ((Sc =:= 1) orelse (Sc =:= 2) orelse (Sc =:= 4) orelse (Sc =:= 8)))) of
                 true -> nil;
                 false ->
@@ -8309,10 +8310,14 @@ xa_air_r2u64_f61_pre_is(Iv, I, N, Valtbl, HotP, Fit61M, VbM, S3M, VbU, DefM, KtM
                                 true ->
                                     case ((Op =:= "l.sar") andalso (Na =:= 2) andalso (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i')) of
                                         true -> K = xa_air_v_op_arg1(al_nth(1, As)),
-                                        (is_number(K) andalso (not is_float(K)) andalso (K >= 3) andalso (K =< 63));
+                                        case al_truthy(xa_air_s3_fixnum_p(K)) of true -> ((K >= 3) andalso (K =< 63)); false -> nil end;
                                         false -> case ((Op =:= "l.shr") andalso (Na =:= 2) andalso (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i')) of
                                             true -> K_1 = xa_air_v_op_arg1(al_nth(1, As)),
-                                            (is_number(K_1) andalso (not is_float(K_1)) andalso (K_1 >= 4) andalso (K_1 =< 63));
+                                            case al_truthy(xa_air_s3_fixnum_p(K_1)) of
+                                                true ->
+                                                    ((K_1 >= 4) andalso (K_1 =< 63));
+                                                false -> nil
+                                            end;
                                             false -> case ((Op =:= "l.and") andalso (Na =:= 2)) of
                                                 true -> K_2 = case (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i') of
                                                     true -> xa_air_v_op_arg1(al_nth(1, As));
@@ -9264,7 +9269,7 @@ xa_air_r2u64_f61_hot_is(Iv, I, N, RawM, FixM, Fit61M, SelM, Subst, FactM, Valtbl
                             maps:is_key(xa_air_v_op_arg1(al_nth(0, As)), RawM)) of
                             true -> R = maps:get(xa_air_v_op_arg1(al_nth(0, As)), RawM, nil),
                             K = xa_air_v_op_arg1(al_nth(1, As)),
-                            case (is_number(K) andalso (not is_float(K)) andalso (K =:= 3)) of
+                            case (al_truthy(xa_air_s3_fixnum_p(K)) andalso (K =:= 3)) of
                                 true -> xa_air_r2u64_f61_hot_is(
                                     Iv,
                                     al_wrap((I + 1)),
@@ -9280,8 +9285,7 @@ xa_air_r2u64_f61_hot_is(Iv, I, N, RawM, FixM, Fit61M, SelM, Subst, FactM, Valtbl
                                     Pfx,
                                     true
                                 );
-                                false -> case (is_number(K) andalso
-                                    (not is_float(K)) andalso
+                                false -> case (al_truthy(xa_air_s3_fixnum_p(K)) andalso
                                     (K > 3) andalso
                                     (K =< 63) andalso
                                     (xa_air_v_op_tag(R) =:= var)) of
@@ -10031,10 +10035,14 @@ xa_air_r2u64_store_match_p(Iv, I, N, Stv, Vec, Idx, DefM, VbM, HcM) ->
                 (xa_air_v_op_arg1(al_nth(1, As)) =:= Vec) andalso
                 (xa_air_v_op_tag(al_nth(2, As)) =:= 'imm-i')) of
                 true -> D = xa_air_v_op_arg1(al_nth(2, As)),
-                ((D >= 11) andalso
-                    (al_mod(al_wrap((D - 11)), 8) == 0) andalso
-                    maps:is_key(Idx, HcM) andalso
-                    (maps:get(Idx, HcM, nil) == al_div(al_wrap((D - 11)), 8)));
+                case al_truthy(xa_air_s3_fixnum_p(D)) of
+                    true ->
+                        ((D >= 11) andalso
+                            (al_mod(al_wrap((D - 11)), 8) == 0) andalso
+                            maps:is_key(Idx, HcM) andalso
+                            (maps:get(Idx, HcM, nil) == al_div(al_wrap((D - 11)), 8)));
+                    false -> nil
+                end;
                 false -> case ((Op =:= "l.storex") andalso
                     (Na =:= 6) andalso
                     (xa_air_v_op_tag(al_nth(5, As)) =:= var) andalso
@@ -10048,42 +10056,45 @@ xa_air_r2u64_store_match_p(Iv, I, N, Stv, Vec, Idx, DefM, VbM, HcM) ->
                     Sc = xa_air_v_op_arg1(al_nth(3, As)),
                     D_1 = xa_air_v_op_arg1(al_nth(4, As)),
                     W2 = xa_air_r2u64_fixw_src(DefM, Idx),
-                    case ((Sc =:= 1) andalso (D_1 =:= 11)) of
-                        true -> ((maps:get(Ixv, VbM, nil) =:= Idx) orelse (W2 =:= Ixv));
-                        false -> case ((Sc =:= 1) andalso
-                            (al_mod(al_wrap((D_1 - 11)), 8) == 0) andalso
-                            (not (W2 =:= nil orelse W2 =:= []))) of
-                            true -> Off = al_wrap((D_1 - 11)),
-                            E = maps:get(W2, DefM, nil),
-                            B2 = case xa_air_r2u64_def_bin(DefM, W2, "l.add", ['imm-i', Off]) of
-                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                                _ ->
-                                    case ((is_list(E) andalso E =/= []) andalso
-                                        (not al_null(al_cdr(E))) andalso
-                                        (xa_air_opt_licm_opstr(xa_air_inst_op(al_cdr(E))) =:= "l.sub") andalso
-                                        (xa_list_len(xa_air_inst_args(al_cdr(E))) =:= 2) andalso
-                                        (xa_air_v_op_tag(al_nth(0, xa_air_inst_args(al_cdr(E)))) =:= var) andalso
-                                        (al_nth(1, xa_air_inst_args(al_cdr(E))) =:= ['imm-i', al_wrap((0 - Off))])) of
-                                        true -> xa_air_v_op_arg1(al_nth(0, xa_air_inst_args(al_cdr(E))));
-                                        false -> nil
-                                    end
-                            end,
-                            ((not (B2 =:= nil orelse B2 =:= [])) andalso
-                                ((B2 =:= Ixv) orelse
-                                    (maps:is_key(B2, VbM) andalso
-                                        maps:is_key(Ixv, VbM) andalso
-                                        (maps:get(B2, VbM, nil) =:= maps:get(Ixv, VbM, nil)))));
-                            false -> case ((Sc =:= 8) andalso (D_1 =:= 11)) of
-                                true -> case ((not (W2 =:= nil orelse W2 =:= [])) andalso
-                                    (xa_air_r2u64_def_bin(DefM, W2, "l.shl", ['imm-i', 3]) =:= Ixv)) of
-                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                    case ((not al_truthy(xa_air_s3_fixnum_p(Sc))) orelse (not al_truthy(xa_air_s3_fixnum_p(D_1)))) of
+                        true -> nil;
+                        false -> case ((Sc =:= 1) andalso (D_1 =:= 11)) of
+                            true -> ((maps:get(Ixv, VbM, nil) =:= Idx) orelse (W2 =:= Ixv));
+                            false -> case ((Sc =:= 1) andalso
+                                (al_mod(al_wrap((D_1 - 11)), 8) == 0) andalso
+                                (not (W2 =:= nil orelse W2 =:= []))) of
+                                true -> Off = al_wrap((D_1 - 11)),
+                                E = maps:get(W2, DefM, nil),
+                                B2 = case xa_air_r2u64_def_bin(DefM, W2, "l.add", ['imm-i', Off]) of
+                                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                     _ ->
-                                        begin
-                                            S1 = xa_air_r2u64_def_bin(DefM, Ixv, "l.sar", ['imm-i', 3]),
-                                            ((not (S1 =:= nil orelse S1 =:= [])) andalso (maps:get(S1, VbM, nil) =:= Idx))
+                                        case ((is_list(E) andalso E =/= []) andalso
+                                            (not al_null(al_cdr(E))) andalso
+                                            (xa_air_opt_licm_opstr(xa_air_inst_op(al_cdr(E))) =:= "l.sub") andalso
+                                            (xa_list_len(xa_air_inst_args(al_cdr(E))) =:= 2) andalso
+                                            (xa_air_v_op_tag(al_nth(0, xa_air_inst_args(al_cdr(E)))) =:= var) andalso
+                                            (al_nth(1, xa_air_inst_args(al_cdr(E))) =:= ['imm-i', al_wrap((0 - Off))])) of
+                                            true -> xa_air_v_op_arg1(al_nth(0, xa_air_inst_args(al_cdr(E))));
+                                            false -> nil
                                         end
-                                end;
-                                false -> nil
+                                end,
+                                ((not (B2 =:= nil orelse B2 =:= [])) andalso
+                                    ((B2 =:= Ixv) orelse
+                                        (maps:is_key(B2, VbM) andalso
+                                            maps:is_key(Ixv, VbM) andalso
+                                            (maps:get(B2, VbM, nil) =:= maps:get(Ixv, VbM, nil)))));
+                                false -> case ((Sc =:= 8) andalso (D_1 =:= 11)) of
+                                    true -> case ((not (W2 =:= nil orelse W2 =:= [])) andalso
+                                        (xa_air_r2u64_def_bin(DefM, W2, "l.shl", ['imm-i', 3]) =:= Ixv)) of
+                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                        _ ->
+                                            begin
+                                                S1 = xa_air_r2u64_def_bin(DefM, Ixv, "l.sar", ['imm-i', 3]),
+                                                ((not (S1 =:= nil orelse S1 =:= [])) andalso (maps:get(S1, VbM, nil) =:= Idx))
+                                            end
+                                    end;
+                                    false -> nil
+                                end
                             end
                         end
                     end;

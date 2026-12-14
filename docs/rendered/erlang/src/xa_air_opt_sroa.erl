@@ -858,7 +858,7 @@ xa_air_sroa_field_op(R, Op, Args, Ci, Cv) ->
                         true -> al_cdr(Kc);
                         false -> nil
                     end,
-                    S_1 = case ((K =:= nil orelse K =:= []) orelse (K < 0)) of
+                    S_1 = case ((K =:= nil orelse K =:= []) orelse (K < 0) orelse (K >= 1073741824)) of
                         true -> nil;
                         false -> maps:get(al_wrap((11 + al_wrap((K * 8)))), xa_air_sroa_r_slots(R), nil)
                     end,

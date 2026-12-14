@@ -3350,7 +3350,7 @@ fn xa_air_sbb_match_fast(fblk: Val, cap: Val, blkidx: Val, valtbl: Val, extra_fo
             al_eq(xa_air_v_op_tag(nth(0, ada)), sym("var")) &&
             (xa_air_v_op_arg1(nth(0, ada)) == ln) &&
             al_eq(xa_air_v_op_tag(nth(1, ada)), sym("imm-i")) &&
-            numberp(xa_air_v_op_arg1(nth(1, ada))) &&
+            al_truthy(&(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, ada))))) &&
             (xa_air_inst_op(st).to_string() == "l.store") &&
             (xa_list_len(sta) == 4) &&
             al_eq(xa_air_v_op_tag(nth(0, sta)), sym("imm-type")) &&

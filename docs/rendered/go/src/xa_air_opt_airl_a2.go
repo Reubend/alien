@@ -3226,7 +3226,7 @@ func xaWordLFoldStorexAdd(args any, facts any, isrc any, attrs any, defM any) an
 			if ((d == nil) ||
 				(!numberp(k)) ||
 				f64p(k) ||
-				(!numberp(sc)) ||
+				(!alTruthy(xaAirS3FixnumP(sc))) ||
 				(sc < 1) ||
 				(sc > 8) ||
 				(k < -268435456) ||

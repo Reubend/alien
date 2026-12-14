@@ -1671,6 +1671,7 @@ function xaAirOptLSrBinopBits(insts: readonly unknown[], i: bigint, n: bigint, v
     return xaAirOptLSrInsts(insts, al_wrap((i + 1n)), n, valtbl, blocks, tag0M, ci64M, cb1M, notB1M, mapPut(defM, d0, [sym("add-imm"), head(mr), tail(mr)]), subst, [mapPut(fit61M, d0, true), allocM, fstore1], tmpId, xaAirOptLSrAcc(insts, i, nins, acc, chg, true), true);
   } else if ((al_equal(opstr, "l.sar") &&
     (!(cb === null)) &&
+    al_truthy(xaAirLFixnumFits(tail(cb))) &&
     (tail(cb) >= 1n) &&
     (tail(cb) <= 63n) &&
     (attrs === null) &&

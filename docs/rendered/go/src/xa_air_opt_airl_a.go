@@ -2939,6 +2939,7 @@ func xaAirOptLSrBinopBits(insts []any, i int64, n int64, valtbl any, blocks any,
 		)
 	} else if (alEqual(opstr, "l.sar") &&
 		(!(cb == nil)) &&
+		alTruthy(xaAirLFixnumFits(alTail(cb))) &&
 		(alTail(cb) >= 1) &&
 		(alTail(cb) <= 63) &&
 		(attrs == nil) &&

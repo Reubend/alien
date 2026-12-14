@@ -819,7 +819,7 @@ function xaAirSroaFieldOp(r, op, args, ci, cv) {
     const kc = xaAirSroaCvOf(nth(1n, args), cv);
     const k = ((pairp(kc) && al_eq(head(kc), sym("i"))) ? tail(kc) : null);
     const s = (
-      ((k === null) || (k < 0n))
+      ((k === null) || (k < 0n) || (k >= 1073741824n))
         ? null
         : (xaAirSroaRSlots(r).get(al_wrap((11n + al_wrap((k * 8n))))) ?? null)
     );

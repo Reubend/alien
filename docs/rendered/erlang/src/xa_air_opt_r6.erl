@@ -1203,10 +1203,15 @@ xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am, Frefs) ->
                                                                                                                                 Sc = xa_air_v_op_arg1(al_nth(3, Las)),
                                                                                                                                 D0 = xa_air_v_op_arg1(al_nth(4, Las)),
                                                                                                                                 K = maps:get(xa_air_v_op_arg1(IdxOp), Am, nil),
-                                                                                                                                D2 = al_wrap((D0 + al_wrap((K * Sc)))),
-                                                                                                                                (((Sc =:= 1) orelse (Sc =:= 2) orelse (Sc =:= 4) orelse (Sc =:= 8)) andalso
-                                                                                                                                    (D2 >= -2147483648) andalso
-                                                                                                                                    (D2 =< 2147483647))
+                                                                                                                                case al_truthy(xa_air_s3_fixnum_p(Sc)) of
+                                                                                                                                    true ->
+                                                                                                                                        (is_number(D0) andalso
+                                                                                                                                            (not is_float(D0)) andalso
+                                                                                                                                            ((Sc =:= 1) orelse (Sc =:= 2) orelse (Sc =:= 4) orelse (Sc =:= 8)) andalso
+                                                                                                                                            ((D0 + (K * Sc)) >= -2147483648) andalso
+                                                                                                                                            ((D0 + (K * Sc)) =< 2147483647));
+                                                                                                                                    false -> nil
+                                                                                                                                end
                                                                                                                             end;
                                                                                                                         false -> nil
                                                                                                                     end;

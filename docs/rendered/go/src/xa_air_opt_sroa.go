@@ -989,7 +989,7 @@ func xaAirSroaFieldOp(r any, op any, args any, ci any, cv any) any {
 	} else if (alEqual(op, "h.vec.ref") && alEqual(xaAirSroaRKind(r), "vec") && (xaListLen(args) == 2)) {
 		kc := xaAirSroaCvOf(nth(1, args), cv)
 		k := func() any { if (pairp(kc) && alEq(alHead(kc), alSym("i"))) { return alTail(kc) }; return nil }()
-		s := func() any { if ((k == nil) || (k < 0)) { return nil }; return alGet(xaAirSroaRSlots(r), alWrap((11 + alWrap((k * 8))))) }()
+		s := func() any { if ((k == nil) || (k < 0) || (k >= 1073741824)) { return nil }; return alGet(xaAirSroaRSlots(r), alWrap((11 + alWrap((k * 8))))) }()
 		if (pairp(s) && alEqual(alHead(s), "val")) {
 			return alTail(s)
 		} else {

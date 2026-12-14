@@ -2828,6 +2828,7 @@ xa_air_opt_l_sr_binop_bits(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB
                     );
                     false -> case ((Opstr =:= "l.sar") andalso
                         (not (Cb =:= nil orelse Cb =:= [])) andalso
+                        al_truthy(xa_air_l_fixnum_fits(al_cdr(Cb))) andalso
                         (al_cdr(Cb) >= 1) andalso
                         (al_cdr(Cb) =< 63) andalso
                         (Attrs =:= nil orelse Attrs =:= []) andalso

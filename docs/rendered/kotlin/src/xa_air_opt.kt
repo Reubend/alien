@@ -3738,7 +3738,7 @@ private fun xaAirSbbMatchFast(fblk: Any?, cap: Any?, blkidx: Any?, valtbl: Any?,
             xaAirVOpTag(nth(0L, ada)) == "var" &&
             xaAirVOpArg1(nth(0L, ada)) == ln &&
             xaAirVOpTag(nth(1L, ada)) == "imm-i" &&
-            numberp(xaAirVOpArg1(nth(1L, ada))) &&
+            (xaAirS3FixnumP(xaAirVOpArg1(nth(1L, ada)))) != null &&
             xaAirInstOp(st).toString() == "l.store" &&
             xaListLen(sta) == 4L &&
             xaAirVOpTag(nth(0L, sta)) == "imm-type" &&

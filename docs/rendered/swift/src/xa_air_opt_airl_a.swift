@@ -2394,6 +2394,7 @@ private func xaAirOptLSrBinopBits(_ insts: [Any], _ i: Int64, _ n: Int64, _ valt
         )
     } else if (opstr == "l.sar" &&
         cb != nil &&
+        xaAirLFixnumFits(cb.1) != nil &&
         cb.1 >= 1 &&
         cb.1 <= 63 &&
         attrs == nil &&

@@ -1240,11 +1240,20 @@ fn xa_air_r9lf_find(blks: Vec<Val>, b: i64, nb: i64, bi: Val, pc: Val, it: Val, 
                                                                         let sc = xa_air_v_op_arg1(nth(3, las));
                                                                         let d0 = xa_air_v_op_arg1(nth(4, las));
                                                                         let k = am.get(xa_air_v_op_arg1(idx_op));
-                                                                        let d2 = al_wrap((d0 + al_wrap((k * sc))));
-                                                                        (
-                                                                            ((sc == 1) || ((sc == 2) || ((sc == 4) || (sc == 8)))) &&
-                                                                            ((d2 >= -2147483648) && (d2 <= 2147483647))
-                                                                        )
+                                                                        if al_truthy(&(xa_air_s3_fixnum_p(sc))) {
+                                                                            (
+                                                                                numberp(d0) &&
+                                                                                (
+                                                                                    (!f64p(d0)) &&
+                                                                                    (
+                                                                                        ((sc == 1) || ((sc == 2) || ((sc == 4) || (sc == 8)))) &&
+                                                                                        (((d0 + (k * sc)) >= -2147483648) && ((d0 + (k * sc)) <= 2147483647))
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        } else {
+                                                                            None
+                                                                        }
                                                                     }
                                                                 } else {
                                                                     None

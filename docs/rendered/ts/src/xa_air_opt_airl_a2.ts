@@ -2785,7 +2785,7 @@ export function xaWordLFoldStorexAdd(args: unknown, facts: unknown, isrc: unknow
       if (((d === null) ||
         (!numberp(k)) ||
         f64p(k) ||
-        (!numberp(sc)) ||
+        (!al_truthy(xaAirS3FixnumP(sc))) ||
         (sc < 1n) ||
         (sc > 8n) ||
         (k < -268435456n) ||

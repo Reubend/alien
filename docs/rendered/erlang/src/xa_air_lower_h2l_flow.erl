@@ -3410,8 +3410,7 @@ xa_air_h2l_vs_vload_slot(Ins, Subst) ->
         (xa_air_v_op_tag(al_nth(2, Args)) =:= 'imm-i')) of
         true ->
             Off = xa_air_v_op_arg1(al_nth(2, Args)),
-            case (is_number(Off) andalso
-                (not is_float(Off)) andalso
+            case (al_truthy(xa_air_s3_fixnum_p(Off)) andalso
                 (Off >= 11) andalso
                 ((al_wrap((Off - 11)) band 7) =:= 0)) of
                 true -> al_cons(xa_air_h2l_vs_root(al_nth(1, Args), Subst), (al_wrap((Off - 11)) bsr 3));

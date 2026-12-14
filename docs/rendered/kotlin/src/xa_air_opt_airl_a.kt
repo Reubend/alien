@@ -2388,6 +2388,7 @@ private fun xaAirOptLSrBinopBits(insts: List<Any?>, i: Long, n: Long, valtbl: An
         }
         (opstr == "l.sar" &&
             cb != null &&
+            xaAirLFixnumFits(cb.second) != null &&
             cb.second >= 1L &&
             cb.second <= 63L &&
             attrs == null &&

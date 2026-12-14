@@ -3232,23 +3232,21 @@ def xa_air_r2t_foldable_memx_p(ins, vn, k) -> bool:
                                                             (
                                                                 lambda d:
                                                                     (
-                                                                        numberp(sc) and
                                                                         (
-                                                                            al_bool((not f64p(sc))) and
                                                                             (
+                                                                                al_bool(al_num_eq(sc, 1)) or
+                                                                                (al_bool(al_num_eq(sc, 2)) or (al_bool(al_num_eq(sc, 4)) or al_bool(al_num_eq(sc, 8))))
+                                                                            ) and
+                                                                            (
+                                                                                numberp(d) and
                                                                                 (
-                                                                                    al_bool(al_num_eq(sc, 1)) or
-                                                                                    (al_bool(al_num_eq(sc, 2)) or (al_bool(al_num_eq(sc, 4)) or al_bool(al_num_eq(sc, 8))))
-                                                                                ) and
-                                                                                (
-                                                                                    numberp(d) and
-                                                                                    (
-                                                                                        al_bool((not f64p(d))) and
-                                                                                        (al_bool(((d + (k * sc)) >= 0)) and al_bool(((d + (k * sc)) <= 4095)))
-                                                                                    )
+                                                                                    al_bool((not f64p(d))) and
+                                                                                    (al_bool(((d + (k * sc)) >= 0)) and al_bool(((d + (k * sc)) <= 4095)))
                                                                                 )
                                                                             )
                                                                         )
+                                                                        if al_truthy(xa_air_s3_fixnum_p(sc))
+                                                                        else None
                                                                     )
                                                             )((0 if (not al_truthy(has_d)) else (xa_air_v_op_arg1(nth(4, args)) if al_eq(xa_air_v_op_tag(nth(4, args)), sym("imm-i")) else -1)))
                                                     )((al_bool(al_num_eq(al, 5)) if al_truthy(is_ld) else al_bool(al_num_eq(al, 6))))
@@ -3442,7 +3440,7 @@ def xa_air_r2t_try_sar3_add(d0, dsts, isrc, args, blocks: list[Any], nb: int, cu
                     al_eq(xa_air_v_op_tag(nth(1, dzas)), sym("imm-i")) and
                     al_truthy((
                         lambda s:
-                            (numberp(s) and (al_bool((not f64p(s))) and (al_bool((s >= 1)) and al_bool((s <= 60)))))
+                            ((al_bool((s >= 1)) and al_bool((s <= 60))) if al_truthy(xa_air_s3_fixnum_p(s)) else None)
                     )(xa_air_v_op_arg1(nth(1, dzas))))):
                     s = xa_air_v_op_arg1(nth(1, dzas))
                     fr1 = xa_air_opt_fresh_var("_r2ts_", tmp, valtbl)
@@ -3507,8 +3505,7 @@ def xa_air_r2t_fold_memx(ins, op, args, addk_m):
         d = (0 if (not al_truthy(has_d)) else (xa_air_v_op_arg1(nth(4, args)) if al_eq(xa_air_v_op_tag(nth(4, args)), sym("imm-i")) else None))
         if ((hit is None) or
             (d is None) or
-            (not numberp(sc)) or
-            f64p(sc) or
+            (not al_truthy(xa_air_s3_fixnum_p(sc))) or
             (not (al_num_eq(sc, 1) or al_num_eq(sc, 2) or al_num_eq(sc, 4) or al_num_eq(sc, 8)))):
             return None
         else:
@@ -6064,12 +6061,12 @@ def xa_air_r2u64_f61_pre_is(iv: list[Any], i: int, n: int, valtbl, hot_p, fit61_
                 (
                     ((
                         lambda k:
-                            (numberp(k) and (al_bool((not f64p(k))) and (al_bool((k >= 3)) and al_bool((k <= 63)))))
+                            ((al_bool((k >= 3)) and al_bool((k <= 63))) if al_truthy(xa_air_s3_fixnum_p(k)) else None)
                     )(xa_air_v_op_arg1(nth(1, as_))) if (al_equal(op, "l.sar") and
                         al_num_eq(na, 2) and
                         al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i"))) else ((
                         lambda k:
-                            (numberp(k) and (al_bool((not f64p(k))) and (al_bool((k >= 4)) and al_bool((k <= 63)))))
+                            ((al_bool((k >= 4)) and al_bool((k <= 63))) if al_truthy(xa_air_s3_fixnum_p(k)) else None)
                     )(xa_air_v_op_arg1(nth(1, as_))) if (al_equal(op, "l.shr") and
                         al_num_eq(na, 2) and
                         al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i"))) else ((
@@ -6621,10 +6618,9 @@ def xa_air_r2u64_f61_hot_is(iv: list[Any], i: int, n: int, raw_m, fix_m, fit61_m
             (xa_air_v_op_arg1(nth(0, as_)) in raw_m)):
             r = raw_m.get(xa_air_v_op_arg1(nth(0, as_)))
             k = xa_air_v_op_arg1(nth(1, as_))
-            if (numberp(k) and (not f64p(k)) and al_num_eq(k, 3)):
+            if (al_truthy(xa_air_s3_fixnum_p(k)) and al_num_eq(k, 3)):
                 return xa_air_r2u64_f61_hot_is(iv, al_wrap((i + 1)), n, raw_m, fx1, fit61_m, sm0, map_put(subst, d0, r), fact_m, valtbl, tid, pfx, True)
-            elif (numberp(k) and
-                (not f64p(k)) and
+            elif (al_truthy(xa_air_s3_fixnum_p(k)) and
                 (k > 3) and
                 (k <= 63) and
                 al_eq(xa_air_v_op_tag(r), sym("var"))):
@@ -6979,11 +6975,15 @@ def xa_air_r2u64_store_match_p(iv: list[Any], i: int, n: int, stv, vec_2, idx, d
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i"))):
             d = xa_air_v_op_arg1(nth(2, as_))
             return (
-                al_bool((d >= 11)) and
                 (
-                    al_bool(al_num_eq((al_wrap((d - 11)) % 8), 0)) and
-                    (al_bool((idx in hc_m)) and al_bool(al_num_eq(hc_m.get(idx), al_div(al_wrap((d - 11)), 8))))
+                    al_bool((d >= 11)) and
+                    (
+                        al_bool(al_num_eq((al_wrap((d - 11)) % 8), 0)) and
+                        (al_bool((idx in hc_m)) and al_bool(al_num_eq(hc_m.get(idx), al_div(al_wrap((d - 11)), 8))))
+                    )
                 )
+                if al_truthy(xa_air_s3_fixnum_p(d))
+                else None
             )
         elif (al_equal(op, "l.storex") and
             al_num_eq(na, 6) and
@@ -6998,7 +6998,9 @@ def xa_air_r2u64_store_match_p(iv: list[Any], i: int, n: int, stv, vec_2, idx, d
             sc = xa_air_v_op_arg1(nth(3, as_))
             d = xa_air_v_op_arg1(nth(4, as_))
             w2 = xa_air_r2u64_fixw_src(def_m, idx)
-            if (al_num_eq(sc, 1) and al_num_eq(d, 11)):
+            if ((not al_truthy(xa_air_s3_fixnum_p(sc))) or (not al_truthy(xa_air_s3_fixnum_p(d)))):
+                return None
+            elif (al_num_eq(sc, 1) and al_num_eq(d, 11)):
                 return (al_equal(vb_m.get(ixv), idx) or al_equal(w2, ixv))
             elif (al_num_eq(sc, 1) and al_num_eq((al_wrap((d - 11)) % 8), 0) and (not (w2 is None))):
                 off = al_wrap((d - 11))

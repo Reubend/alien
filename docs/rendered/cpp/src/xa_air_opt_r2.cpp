@@ -5292,13 +5292,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return int64_t{-1};
         }
       }();
-      return (al_is_int(sc) &&
-        (!al_is_f64(sc)) &&
-        ((sc == int64_t{1}) || (sc == int64_t{2}) || (sc == int64_t{4}) || (sc == int64_t{8})) &&
-        al_is_int(d) &&
-        (!al_is_f64(d)) &&
-        ((d + (k * sc)) >= int64_t{0}) &&
-        ((d + (k * sc)) <= int64_t{4095}));
+      return al_and(
+        xa_air_s3_fixnum_p(sc),
+        [&]() -> AlVal {
+          return (((sc == int64_t{1}) || (sc == int64_t{2}) || (sc == int64_t{4}) || (sc == int64_t{8})) &&
+            al_is_int(d) &&
+            (!al_is_f64(d)) &&
+            ((d + (k * sc)) >= int64_t{0}) &&
+            ((d + (k * sc)) <= int64_t{4095}));
+        }
+      );
     }()));
 }
 
@@ -5526,7 +5529,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, dzas)), al_sym("imm-i")) &&
           al_truthy([&]() -> AlVal {
             const auto s = xa_air_v_op_arg1(al_nth(int64_t{1}, dzas));
-            return (al_is_int(s) && (!al_is_f64(s)) && (s >= int64_t{1}) && (s <= int64_t{60}));
+            return al_and(
+              xa_air_s3_fixnum_p(s),
+              [&]() -> AlVal {
+                return ((s >= int64_t{1}) && (s <= int64_t{60}));
+              }
+            );
           }())) {
           const auto s = xa_air_v_op_arg1(al_nth(int64_t{1}, dzas));
           const auto fr1 = xa_air_opt_fresh_var("_r2ts_", tmp, valtbl);
@@ -5627,8 +5635,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }();
     if (al_is_null(hit) ||
       al_is_null(d) ||
-      (!al_is_int(sc)) ||
-      al_is_f64(sc) ||
+      (!al_truthy(xa_air_s3_fixnum_p(sc))) ||
       (!((sc == int64_t{1}) || (sc == int64_t{2}) || (sc == int64_t{4}) || (sc == int64_t{8})))) {
       return nullptr;
     } else {
@@ -9803,12 +9810,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                     (na == int64_t{2}) &&
                     al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("imm-i"))) {
                     const auto k = xa_air_v_op_arg1(al_nth(int64_t{1}, as));
-                    return (al_is_int(k) && (!al_is_f64(k)) && (k >= int64_t{3}) && (k <= int64_t{63}));
+                    return al_and(
+                      xa_air_s3_fixnum_p(k),
+                      [&]() -> AlVal {
+                        return ((k >= int64_t{3}) && (k <= int64_t{63}));
+                      }
+                    );
                   } else if (al_equal(op, "l.shr") &&
                     (na == int64_t{2}) &&
                     al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("imm-i"))) {
                     const auto k = xa_air_v_op_arg1(al_nth(int64_t{1}, as));
-                    return (al_is_int(k) && (!al_is_f64(k)) && (k >= int64_t{4}) && (k <= int64_t{63}));
+                    return al_and(
+                      xa_air_s3_fixnum_p(k),
+                      [&]() -> AlVal {
+                        return ((k >= int64_t{4}) && (k <= int64_t{63}));
+                      }
+                    );
                   } else if (al_equal(op, "l.and") && (na == int64_t{2})) {
                     const auto k = [&]() -> AlVal {
                       if (al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("imm-i"))) {
@@ -10817,7 +10834,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_has(raw_m, xa_air_v_op_arg1(al_nth(int64_t{0}, as)))) {
       const auto r = al_get(raw_m, xa_air_v_op_arg1(al_nth(int64_t{0}, as)));
       const auto k = xa_air_v_op_arg1(al_nth(int64_t{1}, as));
-      if (al_is_int(k) && (!al_is_f64(k)) && (k == int64_t{3})) {
+      if (al_truthy(xa_air_s3_fixnum_p(k)) && (k == int64_t{3})) {
         return xa_air_r2u64_f61_hot_is(
           iv,
           al_fx_add(i, int64_t{1}),
@@ -10833,8 +10850,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           pfx,
           true
         );
-      } else if (al_is_int(k) &&
-        (!al_is_f64(k)) &&
+      } else if (al_truthy(xa_air_s3_fixnum_p(k)) &&
         (k > int64_t{3}) &&
         (k <= int64_t{63}) &&
         al_eq(xa_air_v_op_tag(r), al_sym("var"))) {
@@ -11625,10 +11641,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(xa_air_v_op_arg1(al_nth(int64_t{1}, as)), vec) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{2}, as)), al_sym("imm-i"))) {
       const auto d = xa_air_v_op_arg1(al_nth(int64_t{2}, as));
-      return ((d >= int64_t{11}) &&
-        (al_mod(al_fx_sub(d, int64_t{11}), int64_t{8}) == int64_t{0}) &&
-        al_has(hc_m, idx) &&
-        (al_get(hc_m, idx) == al_div(al_fx_sub(d, int64_t{11}), int64_t{8})));
+      return al_and(
+        xa_air_s3_fixnum_p(d),
+        [&]() -> AlVal {
+          return ((d >= int64_t{11}) &&
+            (al_mod(al_fx_sub(d, int64_t{11}), int64_t{8}) == int64_t{0}) &&
+            al_has(hc_m, idx) &&
+            (al_get(hc_m, idx) == al_div(al_fx_sub(d, int64_t{11}), int64_t{8})));
+        }
+      );
     } else if (al_equal(op, "l.storex") &&
       (na == int64_t{6}) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{5}, as)), al_sym("var")) &&
@@ -11642,7 +11663,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto sc = xa_air_v_op_arg1(al_nth(int64_t{3}, as));
       const auto d = xa_air_v_op_arg1(al_nth(int64_t{4}, as));
       const auto w2 = xa_air_r2u64_fixw_src(def_m, idx);
-      if ((sc == int64_t{1}) && (d == int64_t{11})) {
+      if ((!al_truthy(xa_air_s3_fixnum_p(sc))) || (!al_truthy(xa_air_s3_fixnum_p(d)))) {
+        return nullptr;
+      } else if ((sc == int64_t{1}) && (d == int64_t{11})) {
         return (al_equal(al_get(vb_m, ixv), idx) || al_equal(w2, ixv));
       } else if ((sc == int64_t{1}) &&
         (al_mod(al_fx_sub(d, int64_t{11}), int64_t{8}) == int64_t{0}) &&

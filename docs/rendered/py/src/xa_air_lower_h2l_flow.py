@@ -2301,7 +2301,7 @@ def xa_air_h2l_vs_vload_slot(ins, subst):
         al_eq(xa_air_v_op_tag(nth(1, args)), sym("var")) and
         al_eq(xa_air_v_op_tag(nth(2, args)), sym("imm-i"))):
         off = xa_air_v_op_arg1(nth(2, args))
-        if (numberp(off) and (not f64p(off)) and (off >= 11) and al_num_eq((al_wrap((off - 11)) & 7), 0)):
+        if (al_truthy(xa_air_s3_fixnum_p(off)) and (off >= 11) and al_num_eq((al_wrap((off - 11)) & 7), 0)):
             return cons(xa_air_h2l_vs_root(nth(1, args), subst), (al_wrap((off - 11)) >> 3))
         else:
             return None

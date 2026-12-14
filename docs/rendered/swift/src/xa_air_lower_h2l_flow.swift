@@ -2815,7 +2815,7 @@ func xaAirH2lVsVloadSlot(_ ins: Any?, _ subst: Any?) -> Any? {
         xaAirVOpTag(nth(1, args)) == "var" &&
         xaAirVOpTag(nth(2, args)) == "imm-i") {
         let off = xaAirVOpArg1(nth(2, args))
-        if (numberp(off) && !f64p(off) && off >= 11 && ((off - 11) & 7) == 0) {
+        if (xaAirS3FixnumP(off) != nil && off >= 11 && ((off - 11) & 7) == 0) {
             return (xaAirH2lVsRoot(nth(1, args), subst), (off - 11) >> 3)
         } else {
             return nil

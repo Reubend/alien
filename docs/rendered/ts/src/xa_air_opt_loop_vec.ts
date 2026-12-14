@@ -5298,13 +5298,8 @@ export function xaAirOptLoopLinSarU(x: unknown, iv: unknown, fx: unknown): unkno
     const k1 = xaAirOptLoopImm(a1);
     const pn = al_vec_ref(iv, 1n);
     const k = ((numberp(k1) && al_truthy(xaAirOptLoopXP(a0, pn, true, fx))) ? (al_truthy(subP) ? (0n - k1) : k1) : (((!al_truthy(subP)) && numberp(k0) && al_truthy(xaAirOptLoopXP(a1, pn, true, fx))) ? k0 : null));
-    if ((numberp(k) && ((k & 7n) === 0n))) {
-      const q = (k >> 3n);
-      if (((q >= -1048576n) && (q <= 1048576n))) {
-        return [1n, null, null, q];
-      } else {
-        return null;
-      }
+    if ((numberp(k) && (k >= -8388608n) && (k <= 8388608n) && ((k & 7n) === 0n))) {
+      return [1n, null, null, (k >> 3n)];
     } else {
       return null;
     }

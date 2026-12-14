@@ -4671,7 +4671,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
       al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, ada)), al_sym("var")) &&
       al_equal(xa_air_v_op_arg1(al_nth(int64_t{0}, ada)), ln) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, ada)), al_sym("imm-i")) &&
-      al_is_int(xa_air_v_op_arg1(al_nth(int64_t{1}, ada))) &&
+      al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(al_nth(int64_t{1}, ada)))) &&
       al_equal(al_str(xa_air_inst_op(st)), "l.store") &&
       (xa_list_len(sta) == int64_t{4}) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, sta)), al_sym("imm-type")) &&

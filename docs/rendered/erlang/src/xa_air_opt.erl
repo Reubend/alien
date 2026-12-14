@@ -3929,7 +3929,7 @@ xa_air_sbb_match_fast(Fblk, Cap, Blkidx, Valtbl, ExtraForb) ->
                 (xa_air_v_op_tag(al_nth(0, Ada)) =:= var) andalso
                 (xa_air_v_op_arg1(al_nth(0, Ada)) =:= Ln) andalso
                 (xa_air_v_op_tag(al_nth(1, Ada)) =:= 'imm-i') andalso
-                is_number(xa_air_v_op_arg1(al_nth(1, Ada))) andalso
+                al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(al_nth(1, Ada)))) andalso
                 (al_str(xa_air_inst_op(St)) =:= "l.store") andalso
                 (xa_list_len(Sta) =:= 4) andalso
                 (xa_air_v_op_tag(al_nth(0, Sta)) =:= 'imm-type') andalso

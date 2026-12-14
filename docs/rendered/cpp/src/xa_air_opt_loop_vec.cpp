@@ -8075,13 +8075,11 @@ inline std::string al_string_downcase(std::string s) {
         return nullptr;
       }
     }();
-    if (al_is_int(k) && ((k & int64_t{7}) == int64_t{0})) {
-      const auto q = al_shr(k, int64_t{3});
-      if ((q >= int64_t{-1048576}) && (q <= int64_t{1048576})) {
-        return al_list(int64_t{1}, nullptr, nullptr, q);
-      } else {
-        return nullptr;
-      }
+    if (al_is_int(k) &&
+      (k >= int64_t{-8388608}) &&
+      (k <= int64_t{8388608}) &&
+      ((k & int64_t{7}) == int64_t{0})) {
+      return al_list(int64_t{1}, nullptr, nullptr, al_shr(k, int64_t{3}));
     } else {
       return nullptr;
     }

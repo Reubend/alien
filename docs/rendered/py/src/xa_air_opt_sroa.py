@@ -682,7 +682,7 @@ def xa_air_sroa_field_op(r, op, args, ci, cv):
         k = (tail(kc) if (pairp(kc) and al_eq(head(kc), sym("i"))) else None)
         s = (
             None
-            if ((k is None) or (k < 0))
+            if ((k is None) or (k < 0) or (k >= 1073741824))
             else xa_air_sroa_r_slots(r).get(al_wrap((11 + al_wrap((k * 8)))))
         )
         if (pairp(s) and al_equal(head(s), "val")):

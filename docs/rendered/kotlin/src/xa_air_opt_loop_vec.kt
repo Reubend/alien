@@ -5934,13 +5934,8 @@ fun xaAirOptLoopLinSarU(x: Any?, iv: Any?, fx: Any?): Any? {
                 }
             }
         }
-        if (numberp(k) && (k and 7L) == 0L) {
-            val q = k shr 3L
-            if (q >= -1048576L && q <= 1048576L) {
-                return listOf(1L, null, null, q)
-            } else {
-                return null
-            }
+        if (numberp(k) && k >= -8388608L && k <= 8388608L && (k and 7L) == 0L) {
+            return listOf(1L, null, null, k shr 3L)
         } else {
             return null
         }

@@ -2519,7 +2519,7 @@ def xa_word_l_fold_storex_add(args, facts, isrc, attrs, def_m):
             if ((d is None) or
                 (not numberp(k)) or
                 f64p(k) or
-                (not numberp(sc)) or
+                (not al_truthy(xa_air_s3_fixnum_p(sc))) or
                 (sc < 1) or
                 (sc > 8) or
                 (k < -268435456) or

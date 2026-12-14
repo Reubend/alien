@@ -3654,16 +3654,14 @@ fn xa_air_r2t_foldable_memx_p(ins: Val, vn: Val, k: Val) -> bool {
                                                 let sc = xa_air_v_op_arg1(nth(3, args));
                                                 let has_d = (if al_truthy(&(is_ld)) { (al == 5) } else { (al == 6) });
                                                 let d = (if (!al_truthy(&(has_d))) { 0 } else { (if al_eq(xa_air_v_op_tag(nth(4, args)), sym("imm-i")) { xa_air_v_op_arg1(nth(4, args)) } else { -1 }) });
-                                                (
-                                                    numberp(sc) &&
+                                                if al_truthy(&(xa_air_s3_fixnum_p(sc))) {
                                                     (
-                                                        (!f64p(sc)) &&
-                                                        (
-                                                            ((sc == 1) || ((sc == 2) || ((sc == 4) || (sc == 8)))) &&
-                                                            (numberp(d) && ((!f64p(d)) && (((d + (k * sc)) >= 0) && ((d + (k * sc)) <= 4095))))
-                                                        )
+                                                        ((sc == 1) || ((sc == 2) || ((sc == 4) || (sc == 8)))) &&
+                                                        (numberp(d) && ((!f64p(d)) && (((d + (k * sc)) >= 0) && ((d + (k * sc)) <= 4095))))
                                                     )
-                                                )
+                                                } else {
+                                                    None
+                                                }
                                             }
                                         } else {
                                             None
@@ -3859,7 +3857,7 @@ fn xa_air_r2t_try_sar3_add(d0: Val, dsts: Val, isrc: Val, args: Val, blocks: Vec
                     al_eq(xa_air_v_op_tag(nth(1, dzas)), sym("imm-i")) &&
                     al_truthy(&({
                         let s = xa_air_v_op_arg1(nth(1, dzas));
-                        (numberp(s) && ((!f64p(s)) && ((s >= 1) && (s <= 60))))
+                        (if al_truthy(&(xa_air_s3_fixnum_p(s))) { ((s >= 1) && (s <= 60)) } else { None })
                     }))) {
                     let s = xa_air_v_op_arg1(nth(1, dzas));
                     let fr1 = xa_air_opt_fresh_var("_r2ts_", tmp, valtbl);
@@ -3944,8 +3942,7 @@ fn xa_air_r2t_fold_memx(ins: Val, op: Val, args: Val, addk_m: Val) -> Val {
         let d = (if (!al_truthy(&(has_d))) { 0 } else { (if al_eq(xa_air_v_op_tag(nth(4, args)), sym("imm-i")) { xa_air_v_op_arg1(nth(4, args)) } else { None }) });
         if (hit.is_none() ||
             d.is_none() ||
-            (!numberp(sc)) ||
-            f64p(sc) ||
+            (!al_truthy(&(xa_air_s3_fixnum_p(sc)))) ||
             (!((sc == 1) || (sc == 2) || (sc == 4) || (sc == 8)))) {
             None
         } else {
@@ -6810,10 +6807,10 @@ fn xa_air_r2u64_f61_pre_is(iv: Vec<Val>, i: i64, n: i64, valtbl: Val, hot_p: Val
                 if (xa_air_v_param_type(head(ds)).to_string() == "i64") {
                     (if ((op == "l.sar") && (na == 2) && al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i"))) { {
                         let k = xa_air_v_op_arg1(nth(1, as_));
-                        (numberp(k) && ((!f64p(k)) && ((k >= 3) && (k <= 63))))
+                        (if al_truthy(&(xa_air_s3_fixnum_p(k))) { ((k >= 3) && (k <= 63)) } else { None })
                     } } else { (if ((op == "l.shr") && (na == 2) && al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i"))) { {
                         let k = xa_air_v_op_arg1(nth(1, as_));
-                        (numberp(k) && ((!f64p(k)) && ((k >= 4) && (k <= 63))))
+                        (if al_truthy(&(xa_air_s3_fixnum_p(k))) { ((k >= 4) && (k <= 63)) } else { None })
                     } } else { (if ((op == "l.and") && (na == 2)) { {
                         let k = (if al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) { xa_air_v_op_arg1(nth(1, as_)) } else { (if al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-i")) { xa_air_v_op_arg1(nth(0, as_)) } else { None }) });
                         (numberp(k) && ((!f64p(k)) && ((k >= 0) && (k <= 1152921504606846975))))
@@ -7455,9 +7452,12 @@ fn xa_air_r2u64_f61_hot_is(iv: Vec<Val>, i: i64, n: i64, raw_m: Val, fix_m: Val,
             raw_m.contains_key(xa_air_v_op_arg1(nth(0, as_)))) {
             let r = raw_m.get(xa_air_v_op_arg1(nth(0, as_)));
             let k = xa_air_v_op_arg1(nth(1, as_));
-            if (numberp(k) && (!f64p(k)) && (k == 3)) {
+            if (al_truthy(&(xa_air_s3_fixnum_p(k))) && (k == 3)) {
                 xa_air_r2u64_f61_hot_is(iv, al_wrap((i + 1)), n, raw_m, fx1, fit61_m, sm0, map_put(subst, d0, r), fact_m, valtbl, tid, pfx, true)
-            } else if (numberp(k) && (!f64p(k)) && (k > 3) && (k <= 63) && al_eq(xa_air_v_op_tag(r), sym("var"))) {
+            } else if (al_truthy(&(xa_air_s3_fixnum_p(k))) &&
+                (k > 3) &&
+                (k <= 63) &&
+                al_eq(xa_air_v_op_tag(r), sym("var"))) {
                 let ni = xa_air_mk_inst(
                     ds,
                     "l.sar",
@@ -7873,13 +7873,17 @@ pub fn xa_air_r2u64_store_match_p(iv: Vec<Val>, i: i64, n: i64, stv: Val, vec_2:
             (xa_air_v_op_arg1(nth(1, as_)) == vec_2) &&
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i"))) {
             let d = xa_air_v_op_arg1(nth(2, as_));
-            (
-                (d >= 11) &&
+            if al_truthy(&(xa_air_s3_fixnum_p(d))) {
                 (
-                    (al_mod(al_wrap((d - 11)), 8) == 0) &&
-                    (hc_m.contains_key(idx) && (hc_m.get(idx) == al_div(al_wrap((d - 11)), 8)))
+                    (d >= 11) &&
+                    (
+                        (al_mod(al_wrap((d - 11)), 8) == 0) &&
+                        (hc_m.contains_key(idx) && (hc_m.get(idx) == al_div(al_wrap((d - 11)), 8)))
+                    )
                 )
-            )
+            } else {
+                None
+            }
         } else if ((op == "l.storex") &&
             (na == 6) &&
             al_eq(xa_air_v_op_tag(nth(5, as_)), sym("var")) &&
@@ -7893,7 +7897,9 @@ pub fn xa_air_r2u64_store_match_p(iv: Vec<Val>, i: i64, n: i64, stv: Val, vec_2:
             let sc = xa_air_v_op_arg1(nth(3, as_));
             let d = xa_air_v_op_arg1(nth(4, as_));
             let w2 = xa_air_r2u64_fixw_src(def_m, idx);
-            if ((sc == 1) && (d == 11)) {
+            if ((!al_truthy(&(xa_air_s3_fixnum_p(sc)))) || (!al_truthy(&(xa_air_s3_fixnum_p(d))))) {
+                None
+            } else if ((sc == 1) && (d == 11)) {
                 ((vb_m.get(ixv) == idx) || (w2 == ixv))
             } else if ((sc == 1) && (al_mod(al_wrap((d - 11)), 8) == 0) && (!w2.is_none())) {
                 let off = al_wrap((d - 11));

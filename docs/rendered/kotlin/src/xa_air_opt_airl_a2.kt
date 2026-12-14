@@ -2897,7 +2897,7 @@ fun xaWordLFoldStorexAdd(args: Any?, facts: Any?, isrc: Any?, attrs: Any?, defM:
             if (d == null ||
                 !numberp(k) ||
                 f64p(k) ||
-                !numberp(sc) ||
+                !(xaAirS3FixnumP(sc) != null) ||
                 sc < 1L ||
                 sc > 8L ||
                 k < -268435456L ||

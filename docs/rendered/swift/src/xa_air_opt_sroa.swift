@@ -794,7 +794,7 @@ func xaAirSroaFieldOp(_ r: Any?, _ op: Any?, _ args: Any?, _ ci: Any?, _ cv: Any
     } else if (op == "h.vec.ref" && xaAirSroaRKind(r) == "vec" && xaListLen(args) == 2) {
         let kc = xaAirSroaCvOf(nth(1, args), cv)
         let k = ((pairp(kc) && kc.0 == "i") ? kc.1 : nil)
-        let s = ((k == nil || k < 0) ? nil : xaAirSroaRSlots(r)[11 + (k * 8)])
+        let s = ((k == nil || k < 0 || k >= 1073741824) ? nil : xaAirSroaRSlots(r)[11 + (k * 8)])
         if (pairp(s) && s.0 == "val") {
             return s.1
         } else {

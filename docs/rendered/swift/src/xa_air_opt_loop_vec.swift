@@ -4771,13 +4771,8 @@ func xaAirOptLoopLinSarU(_ x: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
                 return nil
             }
         }())
-        if (numberp(k) && (k & 7) == 0) {
-            let q = k >> 3
-            if (q >= -1048576 && q <= 1048576) {
-                return [1, nil, nil, q]
-            } else {
-                return nil
-            }
+        if (numberp(k) && k >= -8388608 && k <= 8388608 && (k & 7) == 0) {
+            return [1, nil, nil, k >> 3]
         } else {
             return nil
         }

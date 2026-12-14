@@ -1138,7 +1138,7 @@
          (xa-air-opt-l-sr-acc insts i nins acc chg t) t)))
 
     ;; Distribute l.sar across outer-block i64 l.select so CSE + LICM hoist untagging out of loops.
-    ((and (equal opstr "l.sar") (not (null cb)) (fx>= (cdr cb) 1) (fx<= (cdr cb) 63) (null attrs)
+    ((and (equal opstr "l.sar") (not (null cb)) (xa-air-l-fixnum-fits (cdr cb)) (fx>= (cdr cb) 1) (fx<= (cdr cb) 63) (null attrs)
           (eq (xa-air-v-op-tag a0) 'var)
           (let ((da0 (get def-m (xa-air-v-op-arg1 a0))))
             (and (pairp da0) (eq (car da0) 'select-i64)

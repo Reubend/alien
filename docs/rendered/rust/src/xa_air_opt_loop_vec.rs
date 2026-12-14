@@ -5451,13 +5451,8 @@ pub fn xa_air_opt_loop_lin_sar_u(x: Val, iv: Val, fx: Val) -> Val {
         let k1 = xa_air_opt_loop_imm(a1);
         let pn = iv[1];
         let k = (if (numberp(k1) && al_truthy(&(xa_air_opt_loop_x_p(a0, pn, true, fx)))) { (if al_truthy(&(sub_p)) { (0 - k1) } else { k1 }) } else { (if ((!al_truthy(&(sub_p))) && numberp(k0) && al_truthy(&(xa_air_opt_loop_x_p(a1, pn, true, fx)))) { k0 } else { None }) });
-        if (numberp(k) && ((k & 7) == 0)) {
-            let q = (k >> 3);
-            if ((q >= -1048576) && (q <= 1048576)) {
-                vec![1, None, None, q]
-            } else {
-                None
-            }
+        if (numberp(k) && (k >= -8388608) && (k <= 8388608) && ((k & 7) == 0)) {
+            vec![1, None, None, (k >> 3)]
         } else {
             None
         }

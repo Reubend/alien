@@ -1223,13 +1223,22 @@ function xaAirR9lfFind(blks, b, nb, bi, pc, it, ucM, am, frefs) {
                                                         const sc = xaAirVOpArg1(nth(3n, las));
                                                         const d0 = xaAirVOpArg1(nth(4n, las));
                                                         const k = (am.get(xaAirVOpArg1(idxOp)) ?? null);
-                                                        const d2 = al_wrap((d0 + al_wrap((k * sc))));
                                                         return (
-                                                          (
-                                                            al_bool((sc === 1n)) ||
-                                                            (al_bool((sc === 2n)) || (al_bool((sc === 4n)) || al_bool((sc === 8n))))
-                                                          ) &&
-                                                          (al_bool((d2 >= -2147483648n)) && al_bool((d2 <= 2147483647n)))
+                                                          al_truthy(xaAirS3FixnumP(sc))
+                                                            ? (
+                                                              numberp(d0) &&
+                                                              (
+                                                                al_bool((!f64p(d0))) &&
+                                                                (
+                                                                  (
+                                                                    al_bool((sc === 1n)) ||
+                                                                    (al_bool((sc === 2n)) || (al_bool((sc === 4n)) || al_bool((sc === 8n))))
+                                                                  ) &&
+                                                                  (al_bool(((d0 + (k * sc)) >= -2147483648n)) && al_bool(((d0 + (k * sc)) <= 2147483647n)))
+                                                                )
+                                                              )
+                                                            )
+                                                            : null
                                                         );
                                                       })()
                                                       : null

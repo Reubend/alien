@@ -266,12 +266,6 @@ template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) - AlVal(b); }
 }
-template <typename A, typename B> inline auto al_fx_mul(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) * static_cast<uint64_t>(static_cast<int64_t>(b)));
-  } else { return AlVal(a) * AlVal(b); }
-}
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -364,6 +358,20 @@ template <typename T> inline bool al_is_str(const T& x) {
   if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, const char*> || std::is_same_v<D, std::string_view>) { (void)x; return true; }
   else if constexpr (requires { x.is_str(); }) return x.is_str();
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_str(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_int(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) { (void)x; return true; }
+  else if constexpr (requires { x.is_int(); }) return x.is_int();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_f64(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_floating_point_v<D>) { (void)x; return true; }
+  else if constexpr (requires { x.is_f64(); }) return x.is_f64();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -1977,10 +1985,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                                                         const auto sc = xa_air_v_op_arg1(al_nth(int64_t{3}, las));
                                                         const auto d0 = xa_air_v_op_arg1(al_nth(int64_t{4}, las));
                                                         const auto k = al_get(am, xa_air_v_op_arg1(idx_op));
-                                                        const auto d2 = al_fx_add(d0, al_fx_mul(k, sc));
-                                                        return (((sc == int64_t{1}) || (sc == int64_t{2}) || (sc == int64_t{4}) || (sc == int64_t{8})) &&
-                                                          (d2 >= int64_t{-2147483648}) &&
-                                                          (d2 <= int64_t{2147483647}));
+                                                        return al_and(
+                                                          xa_air_s3_fixnum_p(sc),
+                                                          [&]() -> AlVal {
+                                                            return (al_is_int(d0) &&
+                                                              (!al_is_f64(d0)) &&
+                                                              ((sc == int64_t{1}) || (sc == int64_t{2}) || (sc == int64_t{4}) || (sc == int64_t{8})) &&
+                                                              ((d0 + (k * sc)) >= int64_t{-2147483648}) &&
+                                                              ((d0 + (k * sc)) <= int64_t{2147483647}));
+                                                          }
+                                                        );
                                                       }();
                                                     }
                                                   );

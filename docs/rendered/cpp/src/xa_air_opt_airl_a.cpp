@@ -3531,6 +3531,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     );
   } else if (al_equal(opstr, "l.sar") &&
     (!al_is_null(cb)) &&
+    al_truthy(xa_air_l_fixnum_fits(al_tail(cb))) &&
     (al_tail(cb) >= int64_t{1}) &&
     (al_tail(cb) <= int64_t{63}) &&
     al_is_null(attrs) &&

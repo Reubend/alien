@@ -1151,13 +1151,17 @@ private fun xaAirR9lfFind(blks: List<Any?>, b: Long, nb: Long, bi: Any?, pc: Any
                                 !(xaAirVOpTag(nth(1L, las)) == "var" && xaAirVOpArg1(nth(1L, las)) == pnm) &&
                                 xaAirVOpTag(nth(3L, las)) == "imm-i" &&
                                 xaAirVOpTag(nth(4L, las)) == "imm-i" &&
-                                run {
+                                (run {
                                     val sc = xaAirVOpArg1(nth(3L, las))
                                     val d0 = xaAirVOpArg1(nth(4L, las))
                                     val k = am[xaAirVOpArg1(idxOp)]
-                                    val d2 = d0 + (k * sc)
-                                    ((sc == 1L || sc == 2L || sc == 4L || sc == 8L) && d2 >= -2147483648L && d2 <= 2147483647L)
-                                })
+                                    (xaAirS3FixnumP(sc) != null &&
+                                        numberp(d0) &&
+                                        !f64p(d0) &&
+                                        (sc == 1L || sc == 2L || sc == 4L || sc == 8L) &&
+                                        (d0 + (k * sc)) >= -2147483648L &&
+                                        (d0 + (k * sc)) <= 2147483647L)
+                                }) != null)
                         }) != null) {
                         val ld = fiv[0]
                         val ldst = xaAirSroaDst1(ld)

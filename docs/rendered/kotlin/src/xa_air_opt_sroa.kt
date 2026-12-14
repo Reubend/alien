@@ -865,7 +865,7 @@ fun xaAirSroaFieldOp(r: Any?, op: Any?, args: Any?, ci: Any?, cv: Any?): Any? {
         (op == "h.vec.ref" && xaAirSroaRKind(r) == "vec" && xaListLen(args) == 2L) -> {
             val kc = xaAirSroaCvOf(nth(1L, args), cv)
             val k = if (pairp(kc) && kc.first == "i") kc.second else null
-            val s = if (k == null || k < 0L) null else xaAirSroaRSlots(r)[11L + (k * 8L)]
+            val s = if (k == null || k < 0L || k >= 1073741824L) null else xaAirSroaRSlots(r)[11L + (k * 8L)]
             if (pairp(s) && s.first == "val") {
                 return s.second
             } else {

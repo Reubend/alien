@@ -3314,7 +3314,7 @@ fun xaAirH2lVsVloadSlot(ins: Any?, subst: Any?): Any? {
         xaAirVOpTag(nth(1L, args)) == "var" &&
         xaAirVOpTag(nth(2L, args)) == "imm-i") {
         val off = xaAirVOpArg1(nth(2L, args))
-        if (numberp(off) && !f64p(off) && off >= 11L && ((off - 11L) and 7L) == 0L) {
+        if (xaAirS3FixnumP(off) != null && off >= 11L && ((off - 11L) and 7L) == 0L) {
             return Pair(xaAirH2lVsRoot(nth(1L, args), subst), (off - 11L) shr 3L)
         } else {
             return null

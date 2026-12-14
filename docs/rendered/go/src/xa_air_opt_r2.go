@@ -4352,13 +4352,16 @@ func xaAirR2tFoldableMemxP(ins any, vn any, k any) bool {
 					return -1
 				}
 			}()
-			return (numberp(sc) &&
-				(!f64p(sc)) &&
-				((sc == 1) || (sc == 2) || (sc == 4) || (sc == 8)) &&
-				numberp(d) &&
-				(!f64p(d)) &&
-				((d + (k * sc)) >= 0) &&
-				((d + (k * sc)) <= 4095))
+			return alAnd(
+				xaAirS3FixnumP(sc),
+				func() any {
+					return (((sc == 1) || (sc == 2) || (sc == 4) || (sc == 8)) &&
+						numberp(d) &&
+						(!f64p(d)) &&
+						((d + (k * sc)) >= 0) &&
+						((d + (k * sc)) <= 4095))
+				},
+			)
 		}()))
 }
 
@@ -4542,7 +4545,7 @@ func xaAirR2tTrySar3Add(d0 any, dsts any, isrc any, args any, blocks []any, nb i
 					alEq(xaAirVOpTag(nth(1, dzas)), alSym("imm-i")) &&
 					alTruthy(func() any {
 						s := xaAirVOpArg1(nth(1, dzas))
-						return (numberp(s) && (!f64p(s)) && (s >= 1) && (s <= 60))
+						return alAnd(xaAirS3FixnumP(s), func() any { return ((s >= 1) && (s <= 60)) })
 					}())) {
 					s := xaAirVOpArg1(nth(1, dzas))
 					fr1 := xaAirOptFreshVar("_r2ts_", tmp, valtbl)
@@ -4640,8 +4643,7 @@ func xaAirR2tFoldMemx(ins any, op any, args any, addkM any) any {
 		}()
 		if ((hit == nil) ||
 			(d == nil) ||
-			(!numberp(sc)) ||
-			f64p(sc) ||
+			(!alTruthy(xaAirS3FixnumP(sc))) ||
 			(!((sc == 1) || (sc == 2) || (sc == 4) || (sc == 8)))) {
 			return nil
 		} else {
@@ -8259,10 +8261,10 @@ func xaAirR2u64F61PreIs(iv []any, i int64, n int64, valtbl any, hotP any, fit61M
 								return func() any {
 									if (alEqual(op, "l.sar") && (na == 2) && alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i"))) {
 										k := xaAirVOpArg1(nth(1, as))
-										return (numberp(k) && (!f64p(k)) && (k >= 3) && (k <= 63))
+										return alAnd(xaAirS3FixnumP(k), func() any { return ((k >= 3) && (k <= 63)) })
 									} else if (alEqual(op, "l.shr") && (na == 2) && alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i"))) {
 										k := xaAirVOpArg1(nth(1, as))
-										return (numberp(k) && (!f64p(k)) && (k >= 4) && (k <= 63))
+										return alAnd(xaAirS3FixnumP(k), func() any { return ((k >= 4) && (k <= 63)) })
 									} else if (alEqual(op, "l.and") && (na == 2)) {
 										k := func() any {
 											if alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) {
@@ -9152,7 +9154,7 @@ func xaAirR2u64F61HotIs(iv []any, i int64, n int64, rawM any, fixM any, fit61M a
 			alHas(rawM, xaAirVOpArg1(nth(0, as)))) {
 			r := alGet(rawM, xaAirVOpArg1(nth(0, as)))
 			k := xaAirVOpArg1(nth(1, as))
-			if (numberp(k) && (!f64p(k)) && (k == 3)) {
+			if (alTruthy(xaAirS3FixnumP(k)) && (k == 3)) {
 				return xaAirR2u64F61HotIs(
 					iv,
 					alWrap((i + 1)),
@@ -9168,7 +9170,7 @@ func xaAirR2u64F61HotIs(iv []any, i int64, n int64, rawM any, fixM any, fit61M a
 					pfx,
 					true,
 				)
-			} else if (numberp(k) && (!f64p(k)) && (k > 3) && (k <= 63) && alEq(xaAirVOpTag(r), alSym("var"))) {
+			} else if (alTruthy(xaAirS3FixnumP(k)) && (k > 3) && (k <= 63) && alEq(xaAirVOpTag(r), alSym("var"))) {
 				ni := xaAirMkInst(
 					ds,
 					"l.sar",
@@ -9852,10 +9854,15 @@ func xaAirR2u64StoreMatchP(iv []any, i int64, n int64, stv any, vec any, idx any
 			alEqual(xaAirVOpArg1(nth(1, as)), vec) &&
 			alEq(xaAirVOpTag(nth(2, as)), alSym("imm-i"))) {
 			d := xaAirVOpArg1(nth(2, as))
-			return ((d >= 11) &&
-				(alMod(alWrap((d - 11)), 8) == 0) &&
-				alHas(hcM, idx) &&
-				(alGet(hcM, idx) == alDiv(alWrap((d - 11)), 8)))
+			return alAnd(
+				xaAirS3FixnumP(d),
+				func() any {
+					return ((d >= 11) &&
+						(alMod(alWrap((d - 11)), 8) == 0) &&
+						alHas(hcM, idx) &&
+						(alGet(hcM, idx) == alDiv(alWrap((d - 11)), 8)))
+				},
+			)
 		} else if (alEqual(op, "l.storex") &&
 			(na == 6) &&
 			alEq(xaAirVOpTag(nth(5, as)), alSym("var")) &&
@@ -9869,7 +9876,9 @@ func xaAirR2u64StoreMatchP(iv []any, i int64, n int64, stv any, vec any, idx any
 			sc := xaAirVOpArg1(nth(3, as))
 			d := xaAirVOpArg1(nth(4, as))
 			w2 := xaAirR2u64FixwSrc(defM, idx)
-			if ((sc == 1) && (d == 11)) {
+			if ((!alTruthy(xaAirS3FixnumP(sc))) || (!alTruthy(xaAirS3FixnumP(d)))) {
+				return nil
+			} else if ((sc == 1) && (d == 11)) {
 				return (alEqual(alGet(vbM, ixv), idx) || alEqual(w2, ixv))
 			} else if ((sc == 1) && (alMod(alWrap((d - 11)), 8) == 0) && (!(w2 == nil))) {
 				off := alWrap((d - 11))

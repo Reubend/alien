@@ -3457,7 +3457,7 @@ function xaAirSbbMatchFast(fblk, cap, blkidx, valtbl, extraForb) {
       al_eq(xaAirVOpTag(nth(0n, ada)), sym("var")) &&
       al_equal(xaAirVOpArg1(nth(0n, ada)), ln) &&
       al_eq(xaAirVOpTag(nth(1n, ada)), sym("imm-i")) &&
-      numberp(xaAirVOpArg1(nth(1n, ada))) &&
+      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, ada)))) &&
       al_equal(al_str(xaAirInstOp(st)), "l.store") &&
       (xaListLen(sta) === 4n) &&
       al_eq(xaAirVOpTag(nth(0n, sta)), sym("imm-type")) &&

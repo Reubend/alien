@@ -2911,7 +2911,7 @@ def xa_air_sbb_match_fast(fblk, cap, blkidx, valtbl, extra_forb):
             al_eq(xa_air_v_op_tag(nth(0, ada)), sym("var")) and
             al_equal(xa_air_v_op_arg1(nth(0, ada)), ln) and
             al_eq(xa_air_v_op_tag(nth(1, ada)), sym("imm-i")) and
-            numberp(xa_air_v_op_arg1(nth(1, ada))) and
+            al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, ada)))) and
             al_equal(str(xa_air_inst_op(st)), "l.store") and
             al_num_eq(xa_list_len(sta), 4) and
             al_eq(xa_air_v_op_tag(nth(0, sta)), sym("imm-type")) and

@@ -1537,7 +1537,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (xa_list_len(args) == int64_t{2})) {
     const auto kc = xa_air_sroa_cv_of(al_nth(int64_t{1}, args), cv);
     const auto k = al_if((al_is_pair(kc) && al_eq(al_head(kc), al_sym("i"))), [&]() { return al_tail(kc); }, [&]() { return nullptr; });
-    const auto s = al_if((al_is_null(k) || (k < int64_t{0})), [&]() { return nullptr; }, [&]() { return al_get(xa_air_sroa_r_slots(r), al_fx_add(int64_t{11}, al_fx_mul(k, int64_t{8}))); });
+    const auto s = al_if((al_is_null(k) || (k < int64_t{0}) || (k >= int64_t{1073741824})), [&]() { return nullptr; }, [&]() { return al_get(xa_air_sroa_r_slots(r), al_fx_add(int64_t{11}, al_fx_mul(k, int64_t{8}))); });
     if (al_is_pair(s) && al_equal(al_head(s), "val")) {
       return al_tail(s);
     } else {

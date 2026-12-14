@@ -3746,7 +3746,7 @@ private fun xaAirR2tFoldableMemxP(ins: Any?, vn: Any?, k: Any?): Boolean {
         !((xaAirUivOpsMentionP(listOf(nth(1L, args)), vn, "__none__")) != null) &&
         (isLd != null ||
             !((xaAirUivOpsMentionP(listOf(if (al == 6L) nth(5L, args) else nth(4L, args)), vn, "__none__")) != null)) &&
-        run {
+        (run {
             val sc = xaAirVOpArg1(nth(3L, args))
             val hasD = if (isLd != null) al == 5L else al == 6L
             val d = run {
@@ -3762,14 +3762,13 @@ private fun xaAirR2tFoldableMemxP(ins: Any?, vn: Any?, k: Any?): Boolean {
                     }
                 }
             }
-            (numberp(sc) &&
-                !f64p(sc) &&
+            (xaAirS3FixnumP(sc) != null &&
                 (sc == 1L || sc == 2L || sc == 4L || sc == 8L) &&
                 numberp(d) &&
                 !f64p(d) &&
                 (d + (k * sc)) >= 0L &&
                 (d + (k * sc)) <= 4095L)
-        })
+        }) != null)
 }
 
 // Scans `insts[i..n)` stopping at the first call/GC barrier; returns `(cons count hit-barrier-p)` (`-1` on non-foldable use).
@@ -3934,10 +3933,10 @@ private fun xaAirR2tTrySar3Add(d0: Any?, dsts: Any?, isrc: Any?, args: Any?, blo
                         xaListLen(dzas) == 2L &&
                         xaAirVOpTag(nth(0L, dzas)) == "var" &&
                         xaAirVOpTag(nth(1L, dzas)) == "imm-i" &&
-                        run {
+                        (run {
                             val s = xaAirVOpArg1(nth(1L, dzas))
-                            (numberp(s) && !f64p(s) && s >= 1L && s <= 60L)
-                        }) {
+                            (xaAirS3FixnumP(s) != null && s >= 1L && s <= 60L)
+                        }) != null) {
                         val s = xaAirVOpArg1(nth(1L, dzas))
                         val fr1 = xaAirOptFreshVar("_r2ts_", tmp, valtbl)
                         val fr2 = xaAirOptFreshVar("_r2tm_", fr1.second, valtbl)
@@ -4039,8 +4038,7 @@ private fun xaAirR2tFoldMemx(ins: Any?, op: Any?, args: Any?, addkM: Any?): Any?
         }
         if (hit == null ||
             d == null ||
-            !numberp(sc) ||
-            f64p(sc) ||
+            !(xaAirS3FixnumP(sc) != null) ||
             !(sc == 1L || sc == 2L || sc == 4L || sc == 8L)) {
             return null
         } else {
@@ -7377,11 +7375,11 @@ private fun xaAirR2u64F61PreIs(iv: List<Any?>, i: Long, n: Long, valtbl: Any?, h
                     when {
                         (op == "l.sar" && na == 2L && xaAirVOpTag(nth(1L, `as`)) == "imm-i") -> {
                             val k = xaAirVOpArg1(nth(1L, `as`))
-                            (numberp(k) && !f64p(k) && k >= 3L && k <= 63L)
+                            (xaAirS3FixnumP(k) != null && k >= 3L && k <= 63L)
                         }
                         (op == "l.shr" && na == 2L && xaAirVOpTag(nth(1L, `as`)) == "imm-i") -> {
                             val k = xaAirVOpArg1(nth(1L, `as`))
-                            (numberp(k) && !f64p(k) && k >= 4L && k <= 63L)
+                            (xaAirS3FixnumP(k) != null && k >= 4L && k <= 63L)
                         }
                         (op == "l.and" && na == 2L) -> {
                             val k = run {
@@ -8242,7 +8240,7 @@ private fun xaAirR2u64F61HotIs(iv: List<Any?>, i: Long, n: Long, rawM: Any?, fix
                 val r = rawM[xaAirVOpArg1(nth(0L, `as`))]
                 val k = xaAirVOpArg1(nth(1L, `as`))
                 when {
-                    (numberp(k) && !f64p(k) && k == 3L) -> {
+                    (xaAirS3FixnumP(k) != null && k == 3L) -> {
                         return xaAirR2u64F61HotIs(
                             iv,
                             i + 1L,
@@ -8259,7 +8257,7 @@ private fun xaAirR2u64F61HotIs(iv: List<Any?>, i: Long, n: Long, rawM: Any?, fix
                             true
                         )
                     }
-                    (numberp(k) && !f64p(k) && k > 3L && k <= 63L && xaAirVOpTag(r) == "var") -> {
+                    (xaAirS3FixnumP(k) != null && k > 3L && k <= 63L && xaAirVOpTag(r) == "var") -> {
                         val ni = xaAirMkInst(ds, "l.sar", listOf(r, listOf("imm-i", k - 3L)), null, xaAirInstSrc(ins), null)
                         return xaAirR2u64F61HotIs(
                             iv,
@@ -8919,7 +8917,11 @@ fun xaAirR2u64StoreMatchP(iv: List<Any?>, i: Long, n: Long, stv: Any?, vec: Any?
                 xaAirVOpArg1(nth(1L, `as`)) == vec &&
                 xaAirVOpTag(nth(2L, `as`)) == "imm-i") -> {
                 val d = xaAirVOpArg1(nth(2L, `as`))
-                return (d >= 11L && ((d - 11L) % 8L) == 0L && hcM.containsKey(idx) && hcM[idx] == ((d - 11L) / 8L))
+                return (xaAirS3FixnumP(d) != null &&
+                    d >= 11L &&
+                    ((d - 11L) % 8L) == 0L &&
+                    hcM.containsKey(idx) &&
+                    hcM[idx] == ((d - 11L) / 8L))
             }
             (op == "l.storex" &&
                 na == 6L &&
@@ -8935,6 +8937,9 @@ fun xaAirR2u64StoreMatchP(iv: List<Any?>, i: Long, n: Long, stv: Any?, vec: Any?
                 val d = xaAirVOpArg1(nth(4L, `as`))
                 val w2 = xaAirR2u64FixwSrc(defM, idx)
                 when {
+                    (!(xaAirS3FixnumP(sc) != null) || !(xaAirS3FixnumP(d) != null)) -> {
+                        return null
+                    }
                     (sc == 1L && d == 11L) -> {
                         return (vbM[ixv] == idx || w2 == ixv)
                     }

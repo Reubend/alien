@@ -1438,10 +1438,16 @@ func xaAirR9lfFind(blks []any, b int64, nb int64, bi any, pc any, it any, ucM an
 																												sc := xaAirVOpArg1(nth(3, las))
 																												d0 := xaAirVOpArg1(nth(4, las))
 																												k := alGet(am, xaAirVOpArg1(idxOp))
-																												d2 := alWrap((d0 + alWrap((k * sc))))
-																												return (((sc == 1) || (sc == 2) || (sc == 4) || (sc == 8)) &&
-																													(d2 >= -2147483648) &&
-																													(d2 <= 2147483647))
+																												return alAnd(
+																													xaAirS3FixnumP(sc),
+																													func() any {
+																														return (numberp(d0) &&
+																															(!f64p(d0)) &&
+																															((sc == 1) || (sc == 2) || (sc == 4) || (sc == 8)) &&
+																															((d0 + (k * sc)) >= -2147483648) &&
+																															((d0 + (k * sc)) <= 2147483647))
+																													},
+																												)
 																											}()
 																										},
 																									)

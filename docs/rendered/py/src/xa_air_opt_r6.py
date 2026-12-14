@@ -1081,24 +1081,25 @@ def xa_air_r9lf_find(blks: list[Any], b: int, nb: int, bi, pc, it, uc_m, am, fre
                                                                                         (
                                                                                             (
                                                                                                 (
-                                                                                                    lambda sc:
+                                                                                                    lambda sc, d0, k:
                                                                                                         (
-                                                                                                            lambda d0:
+                                                                                                            (
+                                                                                                                numberp(d0) and
                                                                                                                 (
-                                                                                                                    lambda k:
+                                                                                                                    al_bool((not f64p(d0))) and
+                                                                                                                    (
                                                                                                                         (
-                                                                                                                            lambda d2:
-                                                                                                                                (
-                                                                                                                                    (
-                                                                                                                                        al_bool(al_num_eq(sc, 1)) or
-                                                                                                                                        (al_bool(al_num_eq(sc, 2)) or (al_bool(al_num_eq(sc, 4)) or al_bool(al_num_eq(sc, 8))))
-                                                                                                                                    ) and
-                                                                                                                                    (al_bool((d2 >= -2147483648)) and al_bool((d2 <= 2147483647)))
-                                                                                                                                )
-                                                                                                                        )(al_wrap((d0 + al_wrap((k * sc)))))
-                                                                                                                )(am.get(xa_air_v_op_arg1(idx_op)))
-                                                                                                        )(xa_air_v_op_arg1(nth(4, las)))
-                                                                                                )(xa_air_v_op_arg1(nth(3, las)))
+                                                                                                                            al_bool(al_num_eq(sc, 1)) or
+                                                                                                                            (al_bool(al_num_eq(sc, 2)) or (al_bool(al_num_eq(sc, 4)) or al_bool(al_num_eq(sc, 8))))
+                                                                                                                        ) and
+                                                                                                                        (al_bool(((d0 + (k * sc)) >= -2147483648)) and al_bool(((d0 + (k * sc)) <= 2147483647)))
+                                                                                                                    )
+                                                                                                                )
+                                                                                                            )
+                                                                                                            if al_truthy(xa_air_s3_fixnum_p(sc))
+                                                                                                            else None
+                                                                                                        )
+                                                                                                )(xa_air_v_op_arg1(nth(3, las)), xa_air_v_op_arg1(nth(4, las)), am.get(xa_air_v_op_arg1(idx_op)))
                                                                                                 if al_eq(xa_air_v_op_tag(nth(4, las)), sym("imm-i"))
                                                                                                 else None
                                                                                             )

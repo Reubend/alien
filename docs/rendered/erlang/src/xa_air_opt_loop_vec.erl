@@ -6145,13 +6145,8 @@ xa_air_opt_loop_lin_sar_u(X, Iv, Fx) ->
                     false -> nil
                 end
             end,
-            case (is_number(K) andalso ((K band 7) =:= 0)) of
-                true ->
-                    Q = (K bsr 3),
-                    case ((Q >= -1048576) andalso (Q =< 1048576)) of
-                        true -> [1, nil, nil, Q];
-                        false -> nil
-                    end;
+            case (is_number(K) andalso (K >= -8388608) andalso (K =< 8388608) andalso ((K band 7) =:= 0)) of
+                true -> [1, nil, nil, (K bsr 3)];
                 false -> nil
             end
     end.

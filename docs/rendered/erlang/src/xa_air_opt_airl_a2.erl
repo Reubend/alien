@@ -3246,7 +3246,7 @@ xa_word_l_fold_storex_add(Args, Facts, Isrc, Attrs, DefM) ->
                     case ((D =:= nil orelse D =:= []) orelse
                         (not is_number(K)) orelse
                         is_float(K) orelse
-                        (not is_number(Sc)) orelse
+                        (not al_truthy(xa_air_s3_fixnum_p(Sc))) orelse
                         (Sc < 1) orelse
                         (Sc > 8) orelse
                         (K < -268435456) orelse

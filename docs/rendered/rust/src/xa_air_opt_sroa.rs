@@ -753,7 +753,7 @@ pub fn xa_air_sroa_field_op(r: Val, op: Val, args: Val, ci: Val, cv: Val) -> Val
     } else if ((op == "h.vec.ref") && (xa_air_sroa_r_kind(r) == "vec") && (xa_list_len(args) == 2)) {
         let kc = xa_air_sroa_cv_of(nth(1, args), cv);
         let k = (if (pairp(kc) && al_eq(head(kc), sym("i"))) { tail(kc) } else { None });
-        let s = if (k.is_none() || (k < 0)) {
+        let s = if (k.is_none() || (k < 0) || (k >= 1073741824)) {
             None
         } else {
             xa_air_sroa_r_slots(r).get(al_wrap((11 + al_wrap((k * 8)))))

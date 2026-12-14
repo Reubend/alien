@@ -2045,7 +2045,7 @@
                       (xa-air-r2u-no-esc-bargs (list (nth 5 sxa)) forb)
                       (equal (str (xa-air-inst-op ad)) "l.add") (pairp add) (fx= (xa-list-len ada) 2)
                       (eq (xa-air-v-op-tag (nth 0 ada)) 'var) (equal (xa-air-v-op-arg1 (nth 0 ada)) ln)
-                      (eq (xa-air-v-op-tag (nth 1 ada)) 'imm-i) (numberp (xa-air-v-op-arg1 (nth 1 ada)))
+                      (eq (xa-air-v-op-tag (nth 1 ada)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 ada)))
                       (equal (str (xa-air-inst-op st)) "l.store") (fx= (xa-list-len sta) 4)
                       (eq (xa-air-v-op-tag (nth 0 sta)) 'imm-type) (equal (str (xa-air-v-op-arg1 (nth 0 sta))) "i64")
                       (eq (xa-air-v-op-tag (nth 1 sta)) 'var) (equal (xa-air-v-op-arg1 (nth 1 sta)) sb)

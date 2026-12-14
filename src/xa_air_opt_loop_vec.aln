@@ -2641,9 +2641,8 @@
              (k (cond ((and (numberp k1) (xa-air-opt-loop-x-p a0 pn t fx)) (if sub-p (- 0 k1) k1))
                   ((and (not sub-p) (numberp k0) (xa-air-opt-loop-x-p a1 pn t fx)) k0)
                   (t nil))))
-        (if (and (numberp k) (fx= (fxand k 7) 0))
-          (let ((q (fxshr k 3)))
-            (if (and (fx>= q -1048576) (fx<= q 1048576)) (list 1 nil nil q) nil))
+        (if (and (numberp k) (>= k -8388608) (<= k 8388608) (fx= (fxand k 7) 0))
+          (list 1 nil nil (fxshr k 3))
           nil)))))
 
 ;; Collect all single-result `i64` SSA instruction defs across every block in the function (excluding block params).

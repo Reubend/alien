@@ -3891,7 +3891,7 @@ func xaAirSbbMatchFast(fblk any, cap_2 any, blkidx any, valtbl any, extraForb an
 			alEq(xaAirVOpTag(nth(0, ada)), alSym("var")) &&
 			alEqual(xaAirVOpArg1(nth(0, ada)), ln) &&
 			alEq(xaAirVOpTag(nth(1, ada)), alSym("imm-i")) &&
-			numberp(xaAirVOpArg1(nth(1, ada))) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, ada)))) &&
 			alEqual(alStr(xaAirInstOp(st)), "l.store") &&
 			(xaListLen(sta) == 4) &&
 			alEq(xaAirVOpTag(nth(0, sta)), alSym("imm-type")) &&

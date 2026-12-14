@@ -4266,8 +4266,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, args)), al_sym("var")) &&
     al_eq(xa_air_v_op_tag(al_nth(int64_t{2}, args)), al_sym("imm-i"))) {
     const auto off = xa_air_v_op_arg1(al_nth(int64_t{2}, args));
-    if (al_is_int(off) &&
-      (!al_is_f64(off)) &&
+    if (al_truthy(xa_air_s3_fixnum_p(off)) &&
       (off >= int64_t{11}) &&
       ((al_fx_sub(off, int64_t{11}) & int64_t{7}) == int64_t{0})) {
       return al_cons(xa_air_h2l_vs_root(al_nth(int64_t{1}, args), subst), al_shr(al_fx_sub(off, int64_t{11}), int64_t{3}));

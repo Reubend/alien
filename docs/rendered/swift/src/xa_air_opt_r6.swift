@@ -1017,9 +1017,13 @@ private func xaAirR9lfFind(_ blks: [Any], _ b: Int64, _ nb: Int64, _ bi: Any?, _
                                     let sc = xaAirVOpArg1(nth(3, las))
                                     let d0 = xaAirVOpArg1(nth(4, las))
                                     let k = am[xaAirVOpArg1(idxOp)]
-                                    let d2 = d0 + (k * sc)
-                                    return ((sc == 1 || sc == 2 || sc == 4 || sc == 8) && d2 >= -2147483648 && d2 <= 2147483647)
-                                }()))
+                                    return (xaAirS3FixnumP(sc) != nil &&
+                                        numberp(d0) &&
+                                        !f64p(d0) &&
+                                        (sc == 1 || sc == 2 || sc == 4 || sc == 8) &&
+                                        (d0 + (k * sc)) >= -2147483648 &&
+                                        (d0 + (k * sc)) <= 2147483647)
+                                }()) != nil)
                         }()) != nil) {
                         let ld = fiv[0]
                         let ldst = xaAirSroaDst1(ld)

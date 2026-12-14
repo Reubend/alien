@@ -2785,7 +2785,7 @@ pub fn xa_word_l_fold_storex_add(args: Val, facts: Val, isrc: Val, attrs: Val, d
             if (d.is_none() ||
                 (!numberp(k)) ||
                 f64p(k) ||
-                (!numberp(sc)) ||
+                (!al_truthy(&(xa_air_s3_fixnum_p(sc)))) ||
                 (sc < 1) ||
                 (sc > 8) ||
                 (k < -268435456) ||

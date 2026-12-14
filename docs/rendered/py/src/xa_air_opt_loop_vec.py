@@ -4846,12 +4846,8 @@ def xa_air_opt_loop_lin_sar_u(x, iv, fx):
         k1 = xa_air_opt_loop_imm(a1)
         pn = iv[1]
         k = (((0 - k1) if al_truthy(sub_p) else k1) if (numberp(k1) and al_truthy(xa_air_opt_loop_x_p(a0, pn, True, fx))) else (k0 if ((not al_truthy(sub_p)) and numberp(k0) and al_truthy(xa_air_opt_loop_x_p(a1, pn, True, fx))) else None))
-        if (numberp(k) and al_num_eq((k & 7), 0)):
-            q = (k >> 3)
-            if ((q >= -1048576) and (q <= 1048576)):
-                return [1, None, None, q]
-            else:
-                return None
+        if (numberp(k) and (k >= -8388608) and (k <= 8388608) and al_num_eq((k & 7), 0)):
+            return [1, None, None, (k >> 3)]
         else:
             return None
 

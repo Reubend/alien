@@ -2687,7 +2687,7 @@ function xaAirH2lVsVloadSlot(ins, subst) {
     al_eq(xaAirVOpTag(nth(1n, args)), sym("var")) &&
     al_eq(xaAirVOpTag(nth(2n, args)), sym("imm-i")))) {
     const off = xaAirVOpArg1(nth(2n, args));
-    if ((numberp(off) && (!f64p(off)) && (off >= 11n) && ((al_wrap((off - 11n)) & 7n) === 0n))) {
+    if ((al_truthy(xaAirS3FixnumP(off)) && (off >= 11n) && ((al_wrap((off - 11n)) & 7n) === 0n))) {
       return cons(xaAirH2lVsRoot(nth(1n, args), subst), (al_wrap((off - 11n)) >> 3n));
     } else {
       return null;
