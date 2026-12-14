@@ -450,19 +450,13 @@
              (s1 (fx/ (fx* (fx+ idx 1) total) n-strips)))
         (make-strip-ranges (fx+ idx 1) n-strips total (cons (cons s0 (fx- s1 s0)) acc)))))
 
-  ;; Executes one parallel pmap-vec 2D axis pass: each worker runs flat Stockham + transpose on its column strip.
+  ;; Executes one parallel pmap-vec 2D axis pass: each worker runs direct-read flat Stockham + BCE 4x4 transpose on its strip.
   (def- fft2-flat-par-pass ((in-re f64-vec) (in-im f64-vec) (twr f64-vec) (twi f64-vec)
                             (nr i64) (nc i64) (n-strips i64)) -> (pair f64-vec f64-vec)
     (let* ((ranges (make-strip-ranges 0 n-strips nc nil))
            (strips (pmap-vec
                      (lambda ((rg (pair i64 i64))) -> (pair f64-vec f64-vec)
-                       (let* ((c0 (car rg)) (w (cdr rg))
-                              (sr (fc/extract-flat-tile in-re nr nc c0 w))
-                              (si (fc/extract-flat-tile in-im nr nc c0 w))
-                              (f (fc/stockham-flat-fwd sr si twr twi nr w 1))
-                              (tot (fx* w nr)))
-                         (cons (fc/transpose-tile-into (car f) (f64-vec-make tot 0.0) 0 0 nr w 0)
-                               (fc/transpose-tile-into (cdr f) (f64-vec-make tot 0.0) 0 0 nr w 0))))
+                       (fc/fft2-flat-strip in-re in-im twr twi nr nc (car rg) (cdr rg)))
                      ranges))
            (tot (fx* nr nc)))
       (merge-row-blocks strips ranges 0 n-strips nr (f64-vec-make tot 0.0) (f64-vec-make tot 0.0))))
@@ -476,10 +470,9 @@
         (let* ((p1 (fft2-flat-par-pass re im (car twr) (cdr twr) rows cols n-strips))
                (p2 (fft2-flat-par-pass (car p1) (cdr p1) (car twc) (cdr twc) cols rows n-strips)))
           (fp/make-complexmatrix rows cols (car p2) (cdr p2)))
-        (let* ((tile1 (if (fx> cols 128) 128 cols))
-               (tile2 (if (fx> rows 128) 128 rows))
-               (p1 (fc/fft2-flat-pass re im (car twr) (cdr twr) rows cols tile1))
-               (p2 (fc/fft2-flat-pass (car p1) (cdr p1) (car twc) (cdr twc) cols rows tile2)))
+        (let* ((tile1 (if (fx> cols 64) 64 cols))
+               (tile2 (if (fx> rows 64) 64 rows))
+               (p2 (fc/fft2-flat-two-pass re im (car twr) (cdr twr) (car twc) (cdr twc) rows cols tile1 tile2)))
           (fp/make-complexmatrix rows cols (car p2) (cdr p2))))))
 
   ;; Copies contiguous parallel row-strip FFT blocks into flat (rows x cols) output buffers.

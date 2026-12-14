@@ -11,10 +11,12 @@
           vec-max-abs vec-dot-n vec-axpy-n vec-norm2-n
           pow2-f64 pow2-unit-factors pow2-scale-factors scale-f64-vec-2step scale-f64-2step
           checked-mul-max alloc-zeros-f64 alloc-filled-f64 copy-f64-into
-          mat-new mat-validate mat-zeros mat-eye mat-from-lists mat-get
+          mat-new mat-validate mat-sym-p mat-zeros mat-eye mat-from-lists mat-get
+          unpack-l-flat unpack-u-flat u-zero-diag-p det-from-lu lu-small-factor
           mat-add mat-sub mat-scale mat-vec-mul
           mat-transpose transpose-flat mat-norm-fro mat-norm-inf mat-trace mat-dot
           mat-to-rows mat-to-cols rows-to-mat cols-to-mat
+          GemmPairCtx make-gemmpairctx gemm-2x3-k gemm-1x3-k
           mat-mul mat-mul-par)
 
   (import result :as res)
@@ -179,6 +181,196 @@
         ((not (fx= (f64-vec-len data) tot)) (res/Err "linalg: matrix data length does not match rows * cols"))
         ((not (f64-vec-all-finite-p data)) (res/Err "linalg: matrix contains non-finite values"))
         (t (res/Ok tot)))))
+
+  ;; Checks purely relative symmetry |aij - aji| <= 1e-12 * max(|aij|, |aji|) and rejects non-finite (Inf/NaN) pairs.
+  (def- sym-pair-ok ((aij f64) (aji f64)) -> bool
+    (let ((d0 (f64- aij aji)))
+      (if (f64= d0 0.0)
+        t
+        (let* ((diff (if (f64< d0 0.0) (f64- 0.0 d0) d0))
+               (m1 (if (f64< aij 0.0) (f64- 0.0 aij) aij))
+               (m2 (if (f64< aji 0.0) (f64- 0.0 aji) aji))
+               (sc (if (f64> m1 m2) m1 m2)))
+          (and (f64= (f64- diff diff) 0.0) (not (f64> diff (f64* 1.0e-12 sc))))))))
+
+  ;; Checks symmetry within one 16 x 16 upper-triangle tile [i0..i1) x [j0..j1) with 2x unrolling.
+  (def- sym-check-tile ((d f64-vec) (i i64) (i1 i64) (j i64) (j0 i64) (j1 i64) (n i64)) -> bool
+    (cond
+      ((fx>= i i1) t)
+      ((fx<= (fx+ j 2) j1)
+       (let* ((in0 (fx* i n)) (j2 (fx+ j 1))
+              (a0 (f64-vec-ref d (fx+ in0 j))) (b0 (f64-vec-ref d (fx+ (fx* j n) i)))
+              (a1 (f64-vec-ref d (fx+ in0 j2))) (b1 (f64-vec-ref d (fx+ (fx* j2 n) i))))
+         (if (and (sym-pair-ok a0 b0) (sym-pair-ok a1 b1))
+           (sym-check-tile d i i1 (fx+ j 2) j0 j1 n)
+           nil)))
+      ((fx< j j1)
+       (if (sym-pair-ok (f64-vec-ref d (fx+ (fx* i n) j)) (f64-vec-ref d (fx+ (fx* j n) i)))
+         (sym-check-tile d i i1 (fx+ j 1) j0 j1 n)
+         nil))
+      (t (sym-check-tile d (fx+ i 1) i1 (if (fx> (fx+ i 2) j0) (fx+ i 2) j0) j0 j1 n))))
+
+  ;; Checks symmetry across upper-triangle 16 x 16 blocks to avoid stride-2048 L1d conflict misses.
+  (def- sym-check-loop ((d f64-vec) (i0 i64) (j0 i64) (n i64)) -> bool
+    (cond
+      ((fx>= i0 n) t)
+      ((fx>= j0 n) (sym-check-loop d (fx+ i0 16) (fx+ i0 16) n))
+      (t
+       (let* ((i1 (if (fx< (fx+ i0 16) n) (fx+ i0 16) n))
+              (j1 (if (fx< (fx+ j0 16) n) (fx+ j0 16) n))
+              (js (if (fx= i0 j0) (fx+ i0 1) j0)))
+         (if (sym-check-tile d i0 i1 js j0 j1 n)
+           (sym-check-loop d i0 (fx+ j0 16) n)
+           nil)))))
+
+  ;; Returns t iff flat n x n row-major data d is in-bounds and symmetric within 1e-12 relative tolerance.
+  (def mat-sym-p ((d f64-vec) (n i64)) -> bool
+    (let ((tot (checked-mul-max n n (f64-vec-len d))))
+      (if (or (fx< n 0) (fx< tot 0)) nil (sym-check-loop d 0 0 n))))
+
+  ;; Extracts strict lower triangle + unit diagonal into flat L (row r, cols 0..r).
+  (def- unpack-l-row ((lu f64-vec) (dst !f64-vec) (roff i64) (j i64) (r i64)) -> !f64-vec
+    (if (fx< j r)
+      (unpack-l-row lu (f64-vec-set dst (fx+ roff j) (f64-vec-ref lu (fx+ roff j))) roff (fx+ j 1) r)
+      (f64-vec-set dst (fx+ roff r) 1.0)))
+
+  ;; Extracts all n rows of unit-lower-triangular L from combined flat LU into dst.
+  (def unpack-l-flat ((lu f64-vec) (dst !f64-vec) (r i64) (n i64)) -> f64-vec
+    (if (fx>= r n) dst (unpack-l-flat lu (unpack-l-row lu dst (fx* r n) 0 r) (fx+ r 1) n)))
+
+  ;; Extracts upper triangle (cols r..n-1) of all n rows from combined flat LU into dst.
+  (def unpack-u-flat ((lu f64-vec) (dst !f64-vec) (r i64) (n i64)) -> f64-vec
+    (if (fx>= r n)
+      dst
+      (let ((off (fx+ (fx* r n) r)))
+        (unpack-u-flat lu (copy-f64-into lu off dst off 0 (fx- n r)) (fx+ r 1) n))))
+
+  ;; Updates per-column upper-triangle maxima peaks[c] = max(peaks[c], |lu[r*n + c]|) across row r.
+  (def- u-peaks-row ((lu f64-vec) (peaks !f64-vec) (roff i64) (c i64) (n i64)) -> !f64-vec
+    (if (fx>= c n)
+      peaks
+      (let* ((v (f64-vec-ref lu (fx+ roff c))) (av (if (f64< v 0.0) (f64- 0.0 v) v)))
+        (u-peaks-row lu (if (f64> av (f64-vec-ref peaks c)) (f64-vec-set peaks c av) peaks) roff (fx+ c 1) n))))
+
+  ;; Computes per-column upper-triangle maxima max_{0<=r<=c} |U[r, c]| in one row-major pass.
+  (def- u-peaks-all ((lu f64-vec) (peaks !f64-vec) (r i64) (n i64)) -> f64-vec
+    (if (fx>= r n) peaks (u-peaks-all lu (u-peaks-row lu peaks (fx* r n) r n) (fx+ r 1) n)))
+
+  ;; Verifies every diagonal entry satisfies |U[j, j]| > 1e-15 * peaks[j].
+  (def- u-diag-ok-loop ((lu f64-vec) (peaks f64-vec) (j i64) (n i64)) -> bool
+    (if (fx>= j n)
+      nil
+      (let* ((v (f64-vec-ref lu (fx+ (fx* j n) j))) (ujj (if (f64< v 0.0) (f64- 0.0 v) v)))
+        (if (or (f64= ujj 0.0) (not (f64> ujj (f64* 1.0e-15 (f64-vec-ref peaks j)))))
+          t
+          (u-diag-ok-loop lu peaks (fx+ j 1) n)))))
+
+  ;; Fast diagonal screen: returns 0 (guaranteed non-singular), 1 (exact zero diag), or 2 (needs exact per-column check).
+  (def- u-diag-fast-screen ((lu f64-vec) (thresh f64) (j i64) (n i64)) -> i64
+    (if (fx>= j n)
+      0
+      (let* ((v (f64-vec-ref lu (fx+ (fx* j n) j))) (ujj (if (f64< v 0.0) (f64- 0.0 v) v)))
+        (cond ((f64= ujj 0.0) 1) ((not (f64> ujj thresh)) 2) (t (u-diag-fast-screen lu thresh (fx+ j 1) n))))))
+
+  ;; Checks per-column LU singularity reusing cached ||lu||_F^2 ss (O(n) fast screen, exact per-column fallback).
+  (def u-zero-diag-p ((lu f64-vec) (ss f64) (n i64)) -> bool
+    (if (and (f64-finite-p ss) (f64> ss 0.0))
+      (let ((st (u-diag-fast-screen lu (f64* 2.0e-15 (f64sqrt ss)) 0 n)))
+        (cond ((fx= st 0) nil) ((fx= st 1) t) (t (u-diag-ok-loop lu (u-peaks-all lu (f64-vec-make n 0.0) 0 n) 0 n))))
+      (u-diag-ok-loop lu (u-peaks-all lu (f64-vec-make n 0.0) 0 n) 0 n)))
+
+  ;; Normalizes non-zero mantissa into [0.5, 2.0) by exact power-of-two shifts, updating binary exponent exp2.
+  (def- det-norm ((m f64) (e i64)) -> (pair f64 i64)
+    (let ((am (if (f64< m 0.0) (f64- 0.0 m) m)))
+      (cond
+        ((not (f64< am 1.3407807929942597e+154)) (det-norm (f64* m 7.458340731200207e-155) (fx+ e 512)))
+        ((not (f64< am 4.294967296e+9)) (det-norm (f64* m 2.3283064365386963e-10) (fx+ e 32)))
+        ((not (f64< am 2.0)) (det-norm (f64* m 0.5) (fx+ e 1)))
+        ((f64< am 7.458340731200207e-155) (det-norm (f64* m 1.3407807929942597e+154) (fx- e 512)))
+        ((f64< am 2.3283064365386963e-10) (det-norm (f64* m 4.294967296e+9) (fx- e 32)))
+        ((f64< am 0.5) (det-norm (f64* m 2.0) (fx- e 1)))
+        (t (cons m e)))))
+
+  ;; Multiplies diagonal entries U[j, j] in normalized (mantissa . exp2) form to avoid intermediate overflow/underflow.
+  (def- det-prod-loop ((lu f64-vec) (j i64) (n i64) (m f64) (e i64)) -> (pair f64 i64)
+    (if (fx>= j n)
+      (cons m e)
+      (let ((uj (f64-vec-ref lu (fx+ (fx* j n) j))))
+        (if (f64= uj 0.0)
+          (cons 0.0 0)
+          (let* ((un (det-norm uj 0)) (mn (det-norm (f64* m (car un)) (fx+ e (cdr un)))))
+            (det-prod-loop lu (fx+ j 1) n (car mn) (cdr mn)))))))
+
+  ;; Reconstructs signed determinant from combined flat LU diagonal without intermediate overflow.
+  (def det-from-lu ((lu f64-vec) (n i64) (sgn i64)) -> (res/Result f64 str)
+    (let* ((pe (det-prod-loop lu 0 n (if (fx= sgn 1) 1.0 -1.0) 0))
+           (m (car pe)) (e (cdr pe)))
+      (cond
+        ((f64= m 0.0) (res/Ok 0.0))
+        ((fx< e -1075) (res/Ok 0.0))
+        ((fx> e 1024) (res/Err "linalg: determinant overflow"))
+        (t
+         (let* ((e1 (fx/ e 2)) (e2 (fx- e e1))
+                (d (f64* (f64* m (pow2-f64 e1)) (pow2-f64 e2))))
+           (if (f64-finite-p d) (res/Ok d) (res/Err "linalg: determinant overflow")))))))
+
+  ;; Unblocked pivot search on small flat n x n lu[i*n + k] for i in [k, n).
+  (def- lu-sm-piv ((lu &f64-vec) (k i64) (n i64) (i i64) (best-i i64) (best-v f64)) -> i64
+    (if (fx>= i n) best-i
+      (let* ((x (f64-vec-ref lu (fx+ (fx* i n) k))) (v (if (f64< x 0.0) (f64- 0.0 x) x)))
+        (if (f64> v best-v) (lu-sm-piv lu k n (fx+ i 1) i v) (lu-sm-piv lu k n (fx+ i 1) best-i best-v)))))
+
+  ;; Swaps two full rows o1 and o2 of small flat n x n lu across columns [j, n).
+  (def- lu-sm-swap ((v !f64-vec) (o1 i64) (o2 i64) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) v
+      (let* ((p1 (fx+ o1 j)) (p2 (fx+ o2 j)) (v1 (f64-vec-ref v p1)) (v2 (f64-vec-ref v p2)))
+        (lu-sm-swap (f64-vec-set (f64-vec-set v p1 v2) p2 v1) o1 o2 (fx+ j 1) n))))
+
+  ;; Unblocked column scaling lu[i*n + k] /= pv for i in [k+1, n) with subnormal division fallback.
+  (def- lu-sm-scale ((lu !f64-vec) (k i64) (n i64) (i i64) (pv f64) (use-mul bool) (inv f64)) -> !f64-vec
+    (if (fx>= i n) lu
+      (let* ((idx (fx+ (fx* i n) k)) (v (f64-vec-ref lu idx)))
+        (lu-sm-scale (f64-vec-set lu idx (if use-mul (f64* v inv) (f64/ v pv))) k n (fx+ i 1) pv use-mul inv))))
+
+  ;; Unblocked trailing row update lu[ro + j] += nlik * lu[ko + j] for j in [k+1, n).
+  (def- lu-sm-upd-row ((lu !f64-vec) (ro i64) (ko i64) (nlik f64) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) lu
+      (lu-sm-upd-row (f64-vec-set lu (fx+ ro j) (f64-fma nlik (f64-vec-ref lu (fx+ ko j)) (f64-vec-ref lu (fx+ ro j))))
+        ro ko nlik (fx+ j 1) n)))
+
+  ;; Unblocked trailing update over rows i in [k+1, n) for small dense LU (n <= 16).
+  (def- lu-sm-upd ((lu !f64-vec) (k i64) (ko i64) (n i64) (i i64)) -> !f64-vec
+    (if (fx>= i n) lu
+      (let* ((ro (fx* i n)) (lik (f64-vec-ref lu (fx+ ro k))))
+        (lu-sm-upd (if (f64= lik 0.0) lu (lu-sm-upd-row lu ro ko (f64- 0.0 lik) (fx+ k 1) n)) k ko n (fx+ i 1)))))
+
+  ;; Unblocked zero-scratch right-looking LU with exact partial pivoting for small matrices (n <= 16).
+  (def lu-small-factor ((lu !f64-vec) (piv !i64-vec) (sgn i64) (k i64) (n i64)) -> (res/Result (tuple f64-vec i64-vec i64) str)
+    (if (fx>= k n)
+      (res/Ok (vec lu piv sgn))
+      (let* ((ko (fx* k n))
+             (x0 (f64-vec-ref lu (fx+ ko k)))
+             (a0 (if (f64< x0 0.0) (f64- 0.0 x0) x0))
+             (pr (lu-sm-piv lu k n (fx+ k 1) k a0))
+             (swapped (not (fx= pr k)))
+             (nsgn (if swapped (fx- 0 sgn) sgn))
+             ((piv1 !i64-vec) (if (not swapped) piv
+                                (let ((pk (i64-vec-ref piv k)) (pp (i64-vec-ref piv pr)))
+                                  (i64-vec-set (i64-vec-set piv k pp) pr pk))))
+             ((lu1 !f64-vec) (if (not swapped) lu (lu-sm-swap lu ko (fx* pr n) 0 n)))
+             (pv (f64-vec-ref lu1 (fx+ ko k))))
+        (cond
+          ((not (f64-finite-p pv))
+           (res/Err "linalg: numeric overflow during LU factorization"))
+          ((or (f64= pv 0.0) (fx>= (fx+ k 1) n))
+           (lu-small-factor lu1 piv1 nsgn (fx+ k 1) n))
+          (t
+           (let* ((apv (if (f64< pv 0.0) (f64- 0.0 pv) pv))
+                  (use-mul (f64> apv 1.0e-300))
+                  (inv (if use-mul (f64/ 1.0 pv) 0.0))
+                  ((lu2 !f64-vec) (lu-sm-scale lu1 k n (fx+ k 1) pv use-mul inv))
+                  ((lu3 !f64-vec) (lu-sm-upd lu2 k ko n (fx+ k 1))))
+             (lu-small-factor lu3 piv1 nsgn (fx+ k 1) n)))))))
 
   ;; Constructs a rows x cols zero matrix with overflow and per-axis dimension protection.
   (def mat-zeros ((rows i64) (cols i64)) -> (res/Result Matrix str)
@@ -565,13 +757,15 @@
   ;; ---------------------------------------------------------------------------
 
   ;; Compact per-row-pair context keeping inner 2x3 SLP micro-kernel register pressure within 11 GPRs.
+  ;; Optional a10 (0.0 for GEMM) applies an in-place c1 += a10 * c0 finish for 2-row unit-lower TRSM.
   (struct GemmPairCtx
     (a f64-vec)
     (brows (vec f64-vec))
     (ao0 i64)
     (ao1 i64)
     (kk i64)
-    (n i64))
+    (n i64)
+    (a10 f64))
 
   ;; Copies w contiguous f64 lanes from borrowed src[0..w) into flat dst[off..off+w) via 256-bit AVX2 stores.
   (def- gemm-copy-row-out ((src &f64-vec) (dst !f64-vec) (off i64) (j i64) (w i64)) -> !f64-vec
@@ -579,47 +773,37 @@
       dst
       (gemm-copy-row-out src (f64-vec-set dst (fx+ off j) (f64-vec-ref src j)) off (fx+ j 1) w)))
 
-  ;; 2x3 AVX2+FMA3 SLP inner loop updating two output rows c0, c1 across 3 k-steps (strictly self-tail-recursive, O(1) Wasm32 stack).
+  ;; Single-latch 2x3 AVX2+FMA3 SLP inner loop updating two output rows c0, c1 across 3 k-steps.
   (def- gemm-2x3-j ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)
                     (b0 f64-vec) (b1 f64-vec) (b2 f64-vec)
                     (a00 f64) (a01 f64) (a02 f64)
                     (a10 f64) (a11 f64) (a12 f64) (j i64) (n i64)) -> (pair f64-vec f64-vec)
     (if (fx>= j n)
-      (let* ((nk (fx+ k 3)) (kk (gemmpairctx-kk rc)) (a (gemmpairctx-a rc)) (br (gemmpairctx-brows rc))
-             (ao0 (fx+ (gemmpairctx-ao0 rc) nk)) (ao1 (fx+ (gemmpairctx-ao1 rc) nk)))
-        (cond
-          ((fx<= (fx+ nk 3) kk)
-           (gemm-2x3-j rc nk c0 c1 (vec-ref br nk) (vec-ref br (fx+ nk 1)) (vec-ref br (fx+ nk 2))
-             (f64-vec-ref a ao0) (f64-vec-ref a (fx+ ao0 1)) (f64-vec-ref a (fx+ ao0 2))
-             (f64-vec-ref a ao1) (f64-vec-ref a (fx+ ao1 1)) (f64-vec-ref a (fx+ ao1 2)) 0 n))
-          ((fx< nk kk)
-           (gemm-2x1-j rc nk c0 c1 (vec-ref br nk) (f64-vec-ref a ao0) (f64-vec-ref a ao1) 0 n))
-          (t (cons c0 c1))))
+      (gemm-2x3-k-step rc (fx+ k 3) c0 c1)
       (let* ((v0 (f64-vec-ref b0 j))
+             (r00 (f64-fma a00 v0 (f64-vec-ref c0 j)))
+             (r10 (f64-fma a10 v0 (f64-vec-ref c1 j)))
              (v1 (f64-vec-ref b1 j))
+             (r01 (f64-fma a01 v1 r00))
+             (r11 (f64-fma a11 v1 r10))
              (v2 (f64-vec-ref b2 j))
-             (r0 (f64-fma a02 v2 (f64-fma a01 v1 (f64-fma a00 v0 (f64-vec-ref c0 j)))))
-             (r1 (f64-fma a12 v2 (f64-fma a11 v1 (f64-fma a10 v0 (f64-vec-ref c1 j))))))
-        (gemm-2x3-j rc k (f64-vec-set c0 j r0) (f64-vec-set c1 j r1)
+             (r02 (f64-fma a02 v2 r01))
+             (r12 (f64-fma a12 v2 r11)))
+        (gemm-2x3-j rc k (f64-vec-set c0 j r02) (f64-vec-set c1 j r12)
           b0 b1 b2 a00 a01 a02 a10 a11 a12 (fx+ j 1) n))))
 
-  ;; 2x1 AVX2+FMA3 SLP tail loop for k remainder (strictly self-tail-recursive, O(1) Wasm32 stack).
+  ;; Single-latch 2x1 AVX2+FMA3 SLP tail loop for k remainder.
   (def- gemm-2x1-j ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec) (b0 f64-vec)
                     (a00 f64) (a10 f64) (j i64) (n i64)) -> (pair f64-vec f64-vec)
     (if (fx>= j n)
-      (let ((nk (fx+ k 1)) (kk (gemmpairctx-kk rc)))
-        (if (fx< nk kk)
-          (let ((a (gemmpairctx-a rc)) (br (gemmpairctx-brows rc))
-                (ao0 (fx+ (gemmpairctx-ao0 rc) nk)) (ao1 (fx+ (gemmpairctx-ao1 rc) nk)))
-            (gemm-2x1-j rc nk c0 c1 (vec-ref br nk) (f64-vec-ref a ao0) (f64-vec-ref a ao1) 0 n))
-          (cons c0 c1)))
+      (gemm-2x3-k-step rc (fx+ k 1) c0 c1)
       (let* ((v0 (f64-vec-ref b0 j))
              (r0 (f64-fma a00 v0 (f64-vec-ref c0 j)))
              (r1 (f64-fma a10 v0 (f64-vec-ref c1 j))))
         (gemm-2x1-j rc k (f64-vec-set c0 j r0) (f64-vec-set c1 j r1) b0 a00 a10 (fx+ j 1) n))))
 
-  ;; Entry dispatcher for row pair (c0, c1) stepping by 3 via 2x3 FMA then 1 via 2x1 FMA (O(1) Wasm32 stack).
-  (def- gemm-2x3-k ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)) -> (pair f64-vec f64-vec)
+  ;; Bounded-depth K-driver (called with kk - k <= 72 -> <= 24 mutual tail steps) stepping by 3 via 2x3 AVX2 FMA then 1 via 2x1.
+  (def- gemm-2x3-k-step ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)) -> (pair f64-vec f64-vec)
     (let ((kk (gemmpairctx-kk rc))
           (a (gemmpairctx-a rc))
           (br (gemmpairctx-brows rc))
@@ -633,7 +817,26 @@
            0 (gemmpairctx-n rc)))
         ((fx< k kk)
          (gemm-2x1-j rc k c0 c1 (vec-ref br k) (f64-vec-ref a ao0) (f64-vec-ref a ao1) 0 (gemmpairctx-n rc)))
-        (t (cons c0 c1)))))
+        (t
+         (let ((a10 (gemmpairctx-a10 rc)))
+           (if (f64= a10 0.0)
+             (cons c0 c1)
+             (let ((c0f c0))
+               (cons c0f (gemm-1x1-j c1 c0f a10 0 (gemmpairctx-n rc))))))))))
+
+  ;; Self-tail-recursive K-driver chunking arbitrary kk in <= 72-step spans (<= 24 mutual calls -> O(1) --wasm-compact stack)
+  ;; while threading c0/c1 directly through one continuous bit-exact FMA chain.
+  (def gemm-2x3-k ((rc GemmPairCtx) (k i64) (c0 !f64-vec) (c1 !f64-vec)) -> (pair f64-vec f64-vec)
+    (let ((kk (gemmpairctx-kk rc)))
+      (if (fx<= (fx- kk k) 72)
+        (gemm-2x3-k-step rc k c0 c1)
+        (let* ((k1 (fx+ k 72))
+               (sub-rc (make-gemmpairctx (gemmpairctx-a rc) (gemmpairctx-brows rc)
+                         (gemmpairctx-ao0 rc) (gemmpairctx-ao1 rc) k1 (gemmpairctx-n rc) 0.0))
+               (p (gemm-2x3-k-step sub-rc k c0 c1))
+               ((nc0 !f64-vec) (f64-vec-scale (car p) 1.0))
+               ((nc1 !f64-vec) (f64-vec-scale (cdr p) 1.0)))
+          (gemm-2x3-k rc k1 nc0 nc1)))))
 
   ;; 1x3 AVX2+FMA3 SLP loop for an unpaired final odd row (matches 2x3 k-grouping bit-for-bit).
   (def- gemm-1x3-j ((c0 !f64-vec) (b0 f64-vec) (b1 f64-vec) (b2 f64-vec)
@@ -652,7 +855,7 @@
       (gemm-1x1-j (f64-vec-set c0 j (f64-fma a0 (f64-vec-ref b0 j) (f64-vec-ref c0 j))) b0 a0 (fx+ j 1) n)))
 
   ;; K-driver for an unpaired odd row computing C[i, :] via identical 3-step + 1-step FMA grouping.
-  (def- gemm-1x3-k ((a f64-vec) (br (vec f64-vec)) (c0 !f64-vec) (ao i64) (k i64) (kk i64) (n i64)) -> f64-vec
+  (def gemm-1x3-k ((a f64-vec) (br (vec f64-vec)) (c0 !f64-vec) (ao i64) (k i64) (kk i64) (n i64)) -> f64-vec
     (cond
       ((fx<= (fx+ k 3) kk)
        (let ((ak (fx+ ao k)))
@@ -699,63 +902,6 @@
            ((c1f !f64-vec) (gemm-copy-row-out c0 c off0 0 jw)))
       (gemm-copy-row-out c1 c1f (fx+ off0 n) 0 jw)))
 
-  ;; L2-blocked 2x1 AVX2+FMA3 tail loop for remainder k steps (strictly self-tail-recursive, O(1) Wasm32 stack).
-  (def- gemm-blk-2x1-j ((bc GemmBlkCtx) (c !f64-vec) (i i64) (k i64) (c0 !f64-vec) (c1 !f64-vec)
-                        (b0 f64-vec) (a00 f64) (a10 f64) (j i64) (jw i64)) -> !f64-vec
-    (if (fx>= j jw)
-      (let ((nk (fx+ k 1)) (kw (gemmblkctx-kw bc)))
-        (if (fx< nk kw)
-          (let* ((a (gemmblkctx-a bc)) (bp (gemmblkctx-bpanel bc)) (kk (gemmblkctx-kk bc)) (k0 (gemmblkctx-k0 bc))
-                 (ao0 (fx+ (fx+ (fx* i kk) k0) nk)) (ao1 (fx+ (fx+ (fx* (fx+ i 1) kk) k0) nk)))
-            (gemm-blk-2x1-j bc c i nk c0 c1 (vec-ref bp nk) (f64-vec-ref a ao0) (f64-vec-ref a ao1) 0 jw))
-          (gemm-blk-flush2 bc c i c0 c1)))
-      (let* ((v0 (f64-vec-ref b0 j))
-             (r0 (f64-fma a00 v0 (f64-vec-ref c0 j)))
-             (r1 (f64-fma a10 v0 (f64-vec-ref c1 j))))
-        (gemm-blk-2x1-j bc c i k (f64-vec-set c0 j r0) (f64-vec-set c1 j r1) b0 a00 a10 (fx+ j 1) jw))))
-
-  ;; L2-blocked 2x3 AVX2+FMA3 inner loop over j in [0..jw) (strictly self-tail-recursive, O(1) Wasm32 stack).
-  (def- gemm-blk-2x3-j ((bc GemmBlkCtx) (c !f64-vec) (i i64) (k i64) (c0 !f64-vec) (c1 !f64-vec)
-                        (b0 f64-vec) (b1 f64-vec) (b2 f64-vec)
-                        (a00 f64) (a01 f64) (a02 f64)
-                        (a10 f64) (a11 f64) (a12 f64) (j i64) (jw i64)) -> !f64-vec
-    (if (fx>= j jw)
-      (let* ((nk (fx+ k 3)) (kw (gemmblkctx-kw bc)) (a (gemmblkctx-a bc)) (bp (gemmblkctx-bpanel bc))
-             (kk (gemmblkctx-kk bc)) (k0 (gemmblkctx-k0 bc)))
-        (cond
-          ((fx<= (fx+ nk 3) kw)
-           (let ((ao0 (fx+ (fx+ (fx* i kk) k0) nk)) (ao1 (fx+ (fx+ (fx* (fx+ i 1) kk) k0) nk)))
-             (gemm-blk-2x3-j bc c i nk c0 c1 (vec-ref bp nk) (vec-ref bp (fx+ nk 1)) (vec-ref bp (fx+ nk 2))
-               (f64-vec-ref a ao0) (f64-vec-ref a (fx+ ao0 1)) (f64-vec-ref a (fx+ ao0 2))
-               (f64-vec-ref a ao1) (f64-vec-ref a (fx+ ao1 1)) (f64-vec-ref a (fx+ ao1 2)) 0 jw)))
-          ((fx< nk kw)
-           (let ((ao0 (fx+ (fx+ (fx* i kk) k0) nk)) (ao1 (fx+ (fx+ (fx* (fx+ i 1) kk) k0) nk)))
-             (gemm-blk-2x1-j bc c i nk c0 c1 (vec-ref bp nk) (f64-vec-ref a ao0) (f64-vec-ref a ao1) 0 jw)))
-          (t (gemm-blk-flush2 bc c i c0 c1))))
-      (let* ((v0 (f64-vec-ref b0 j))
-             (v1 (f64-vec-ref b1 j))
-             (v2 (f64-vec-ref b2 j))
-             (r0 (f64-fma a02 v2 (f64-fma a01 v1 (f64-fma a00 v0 (f64-vec-ref c0 j)))))
-             (r1 (f64-fma a12 v2 (f64-fma a11 v1 (f64-fma a10 v0 (f64-vec-ref c1 j))))))
-        (gemm-blk-2x3-j bc c i k (f64-vec-set c0 j r0) (f64-vec-set c1 j r1)
-          b0 b1 b2 a00 a01 a02 a10 a11 a12 (fx+ j 1) jw))))
-
-  ;; L2-blocked k-driver entry stepping by 3 across kw <= 192 panel rows and flushing c0/c1 to flat c (O(1) Wasm32 stack).
-  (def- gemm-blk-2x3-k ((bc GemmBlkCtx) (c !f64-vec) (i i64) (k i64)
-                        (c0 !f64-vec) (c1 !f64-vec)) -> !f64-vec
-    (let ((kw (gemmblkctx-kw bc)) (a (gemmblkctx-a bc)) (bp (gemmblkctx-bpanel bc))
-          (kk (gemmblkctx-kk bc)) (k0 (gemmblkctx-k0 bc)) (jw (gemmblkctx-jw bc)))
-      (cond
-        ((fx<= (fx+ k 3) kw)
-         (let ((ao0 (fx+ (fx+ (fx* i kk) k0) k)) (ao1 (fx+ (fx+ (fx* (fx+ i 1) kk) k0) k)))
-           (gemm-blk-2x3-j bc c i k c0 c1 (vec-ref bp k) (vec-ref bp (fx+ k 1)) (vec-ref bp (fx+ k 2))
-             (f64-vec-ref a ao0) (f64-vec-ref a (fx+ ao0 1)) (f64-vec-ref a (fx+ ao0 2))
-             (f64-vec-ref a ao1) (f64-vec-ref a (fx+ ao1 1)) (f64-vec-ref a (fx+ ao1 2)) 0 jw)))
-        ((fx< k kw)
-         (let ((ao0 (fx+ (fx+ (fx* i kk) k0) k)) (ao1 (fx+ (fx+ (fx* (fx+ i 1) kk) k0) k)))
-           (gemm-blk-2x1-j bc c i k c0 c1 (vec-ref bp k) (f64-vec-ref a ao0) (f64-vec-ref a ao1) 0 jw)))
-        (t (gemm-blk-flush2 bc c i c0 c1)))))
-
   ;; Self-tail-recursive row-strip loop accumulating one L2-resident B panel into all rows [r0..r1) of flat strip c.
   (def- gemm-blk-i ((bc GemmBlkCtx) (c !f64-vec) (i i64)) -> !f64-vec
     (let ((r1 (gemmblkctx-r1 bc))
@@ -763,35 +909,39 @@
           (j0 (gemmblkctx-j0 bc))
           (jw (gemmblkctx-jw bc))
           (k0 (gemmblkctx-k0 bc))
-          (r0 (gemmblkctx-r0 bc)))
+          (r0 (gemmblkctx-r0 bc))
+          (kk (gemmblkctx-kk bc)))
       (cond
         ((fx<= (fx+ i 2) r1)
          (let* ((off0 (fx+ (fx* (fx- i r0) n) j0))
                 ((c0 !f64-vec) (if (fx= k0 0) (f64-vec-make jw 0.0) (gemm-copy-row-in c off0 (f64-vec-make jw 0.0) 0 jw)))
                 ((c1 !f64-vec) (if (fx= k0 0) (f64-vec-make jw 0.0) (gemm-copy-row-in c (fx+ off0 n) (f64-vec-make jw 0.0) 0 jw)))
-                ((c2f !f64-vec) (gemm-blk-2x3-k bc c i 0 c0 c1)))
+                (rc (make-gemmpairctx (gemmblkctx-a bc) (gemmblkctx-bpanel bc)
+                      (fx+ (fx* i kk) k0) (fx+ (fx* (fx+ i 1) kk) k0) (gemmblkctx-kw bc) jw 0.0))
+                (p (gemm-2x3-k rc 0 c0 c1))
+                ((c2f !f64-vec) (gemm-blk-flush2 bc c i (car p) (cdr p))))
            (gemm-blk-i bc c2f (fx+ i 2))))
         ((fx< i r1)
          (let* ((off0 (fx+ (fx* (fx- i r0) n) j0))
                 ((c0 !f64-vec) (if (fx= k0 0) (f64-vec-make jw 0.0) (gemm-copy-row-in c off0 (f64-vec-make jw 0.0) 0 jw)))
                 (row (gemm-1x3-k (gemmblkctx-a bc) (gemmblkctx-bpanel bc) c0
-                       (fx+ (fx* i (gemmblkctx-kk bc)) k0) 0 (gemmblkctx-kw bc) jw)))
+                       (fx+ (fx* i kk) k0) 0 (gemmblkctx-kw bc) jw)))
            (gemm-copy-row-out row c off0 0 jw)))
         (t c))))
 
-  ;; K-block loop stepping kb=192 (multiple of 3 so FMA grouping matches unblocked GEMM bit-for-bit).
+  ;; K-block loop stepping kb=72 (multiple of 3 -> max 24 mutual tail steps = O(1) stack even under --wasm-compact).
   (def- gemm-blk-k ((ad f64-vec) (bd f64-vec) (c !f64-vec) (r0 i64) (r1 i64)
                     (kk i64) (n i64) (j0 i64) (jw i64) (k0 i64)) -> !f64-vec
     (if (fx>= k0 kk)
       c
       (let* ((rem (fx- kk k0))
-             (kw (if (fx< rem 192) rem 192))
+             (kw (if (fx< rem 72) rem 72))
              (bp (gemm-pack-bpanel bd n j0 jw k0 0 kw (vec-make kw (f64-vec-make 0 0.0))))
              (bc (make-gemmblkctx ad bp kk n r0 r1 j0 jw k0 kw))
              ((c1 !f64-vec) (gemm-blk-i bc c r0)))
         (gemm-blk-k ad bd c1 r0 r1 kk n j0 jw (fx+ k0 kw)))))
 
-  ;; J-block loop stepping jb=256 so each packed B panel (192x256 = 393 KiB) stays L2-resident across all M rows.
+  ;; J-block loop stepping jb=256 so each packed B panel stays L2-resident across all M rows.
   (def- gemm-blk-j ((ad f64-vec) (bd f64-vec) (c !f64-vec) (r0 i64) (r1 i64)
                     (kk i64) (n i64) (j0 i64)) -> f64-vec
     (if (fx>= j0 n)
@@ -807,7 +957,7 @@
                         (i i64) (r0 i64) (r1 i64) (kk i64) (n i64)) -> f64-vec
     (cond
       ((fx<= (fx+ i 2) r1)
-       (let* ((rc (make-gemmpairctx ad brows (fx* i kk) (fx* (fx+ i 1) kk) kk n))
+       (let* ((rc (make-gemmpairctx ad brows (fx* i kk) (fx* (fx+ i 1) kk) kk n 0.0))
               (p (gemm-2x3-k rc 0 (f64-vec-make n 0.0) (f64-vec-make n 0.0)))
               ((c1 !f64-vec) (gemm-copy-row-out (car p) c (fx* (fx- i r0) n) 0 n))
               ((c2 !f64-vec) (gemm-copy-row-out (cdr p) c1 (fx* (fx- (fx+ i 1) r0) n) 0 n)))

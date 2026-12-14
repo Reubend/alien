@@ -722,6 +722,109 @@
       (assert-true (and (fx= (lc/matrix-rows cm) 0) (fx= (lc/matrix-cols cm) 0)) "cols-to-mat 61-bit wrap fails closed")
       t)))
 
+;; Fills a deterministic non-symmetric n x n matrix forcing partial pivots across panel boundaries.
+(def- fill-lu-boundary-mat ((idx i64) (tot i64) (n i64) (v !f64-vec)) -> f64-vec
+  (if (fx>= idx tot)
+    v
+    (let* ((r (fx/ idx n)) (c (fx- idx (fx* r n)))
+           (s (f64* 0.13 (f64 (fx- (fxmod (fx+ (fx* r 17) (fx* c 31)) 23) 11))))
+           (val (cond ((fx= r (fx- (fx- n 1) c)) (f64+ 5.0 s))
+                      ((fx= r c) (f64+ 0.25 s))
+                      (t s))))
+      (fill-lu-boundary-mat (fx+ idx 1) tot n (f64-vec-set v idx val)))))
+
+;; Builds a deterministic non-symmetric n x n matrix with strong off-diagonal entries forcing partial pivots across panels.
+(def- make-lu-boundary-mat ((n i64)) -> la/Matrix
+  (ok-m (la/mat-new n n (fill-lu-boundary-mat 0 (fx* n n) n (f64-vec-make (fx* n n) 0.0))) "make-lu-boundary-mat"))
+
+;; Fills a 64 x 64 matrix with unit diagonal except U[63,63]=1e-16 and U[0,63]=1.0 to test exact singularity fallback.
+(def- fill-ns64 ((i i64) (d !f64-vec)) -> !f64-vec
+  (if (fx>= i 64)
+    d
+    (fill-ns64 (fx+ i 1) (f64-vec-set d (fx+ (fx* i 64) i) (if (fx= i 63) 1.0e-16 1.0)))))
+
+;; Checks blocked BLAS-3 LU solve residual <= 1e-13 across panel/mini-panel/padding boundary sizes.
+(def- check-lu-boundary-size ((n i64)) -> bool
+  (let* ((a (make-lu-boundary-mat n))
+         (x-true (f64-vec-make n 1.5))
+         (b (ok-v (la/mat-vec-mul a x-true) "lu bnd b"))
+         (x (ok-v (la/lu-solve a b) "lu bnd solve"))
+         (ax (ok-v (la/mat-vec-mul a x) "lu bnd ax"))
+         (diff (f64-vec-axpy -1.0 b ax))
+         (res (f64/ (f64sqrt (f64-vec-dot diff diff)) (f64sqrt (f64-vec-dot b b))))
+         (bm (ok-m (la/mat-new n 2 (f64-vec-make (fx* n 2) 1.0)) "lu bnd bm"))
+         (xm (ok-m (la/lu-solve-mat a bm) "lu bnd solve-mat"))
+         (axm (ok-m (la/mat-mul a xm) "lu bnd axm")))
+    (progn
+      (assert-true (f64< res 1.0e-13) "blocked LU boundary vector residual < 1e-13")
+      (assert-true (f64< (rel-fro-err axm bm bm) 1.0e-13) "blocked LU boundary mat residual < 1e-13")
+      t)))
+
+;; Verifies blocked BLAS-3 LU across nb=60 / mini=4 / L1d-pad boundaries, multi-panel pivoting, and near-singular fallback.
+(def- test-blocked-lu-boundaries () -> bool
+  (let* ((ns64 (ok-m (la/mat-new 64 64 (f64-vec-set (fill-ns64 0 (f64-vec-make 4096 0.0)) 63 1.0)) "ns64"))
+         (b64 (f64-vec-make 64 1.0))
+         (ns-res (la/lu-solve ns64 b64))
+         (huge64 (ok-m (la/mat-scale (ok-m (la/mat-eye 64) "eye64") 1.0e200) "huge64"))
+         (xh (ok-v (la/lu-solve huge64 (f64-vec-make 64 1.0e200)) "huge64 solve")))
+    (progn
+      (check-lu-boundary-size 1)
+      (check-lu-boundary-size 4)
+      (check-lu-boundary-size 8)
+      (check-lu-boundary-size 16)
+      (check-lu-boundary-size 17)
+      (check-lu-boundary-size 59)
+      (check-lu-boundary-size 60)
+      (check-lu-boundary-size 61)
+      (check-lu-boundary-size 64)
+      (check-lu-boundary-size 120)
+      (check-lu-boundary-size 121)
+      (check-lu-boundary-size 124)
+      (check-lu-boundary-size 400)
+      (assert-true (match ns-res ((r/Err _e) t) ((r/Ok _v) nil)) "blocked LU near-singular fallback rejects 1e-16 diag")
+      (assert-true (f64< (rm/f64-abs (f64- (f64-vec-ref xh 0) 1.0)) 1.0e-13) "blocked LU ||lu||_F^2 overflow fallback finite")
+      t)))
+
+;; Copies first cols columns of each row of an m x src-cols matrix into an m x cols flat buffer.
+(def- copy-first-cols ((src f64-vec) (m i64) (src-cols i64) (cols i64) (r i64) (c i64) (dst !f64-vec)) -> f64-vec
+  (cond
+    ((fx>= r m) dst)
+    ((fx>= c cols) (copy-first-cols src m src-cols cols (fx+ r 1) 0 dst))
+    (t (copy-first-cols src m src-cols cols r (fx+ c 1)
+         (f64-vec-set dst (fx+ (fx* r cols) c) (f64-vec-ref src (fx+ (fx* r src-cols) c)))))))
+
+;; Verifies two rows of two matrices are bit-identical across columns [j..w).
+(def- check-row-bit-eq ((a f64-vec) (oa i64) (b f64-vec) (ob i64) (j i64) (w i64) (msg str)) -> bool
+  (if (fx>= j w)
+    t
+    (progn
+      (assert-true (f64= (f64-vec-ref a (fx+ oa j)) (f64-vec-ref b (fx+ ob j))) msg)
+      (check-row-bit-eq a oa b ob (fx+ j 1) w msg))))
+
+;; Verifies GEMM bit-exact row parity (even vs odd m) and strip vs blocked parity for k in 73..256, plus mat-sym-p bounds check.
+(def- test-gemm-chunk-chain-parity () -> bool
+  (let* ((a4 (ok-m (la/mat-new 4 145 (fill-lu-boundary-mat 0 (fx* 4 145) 145 (f64-vec-make (fx* 4 145) 0.0))) "a4"))
+         (a3 (ok-m (la/mat-new 3 145 (copy-first-cols (lc/matrix-data a4) 3 145 145 0 0 (f64-vec-make (fx* 3 145) 0.0))) "a3"))
+         (b-wide (ok-m (la/mat-new 145 257 (fill-lu-boundary-mat 0 (fx* 145 257) 257 (f64-vec-make (fx* 145 257) 0.0))) "bw"))
+         (b-nar (ok-m (la/mat-new 145 200 (copy-first-cols (lc/matrix-data b-wide) 145 257 200 0 0 (f64-vec-make (fx* 145 200) 0.0))) "bn"))
+         (c4 (ok-m (la/mat-mul a4 b-nar) "c4"))
+         (c3 (ok-m (la/mat-mul a3 b-nar) "c3"))
+         (cw (ok-m (la/mat-mul a4 b-wide) "cw")))
+    (progn
+      (check-row-bit-eq (lc/matrix-data c4) (fx* 2 200) (lc/matrix-data c3) (fx* 2 200) 0 200
+        "gemm k=145 even vs odd row 2 bit-exact")
+      (check-row-bit-eq (lc/matrix-data c4) 0 (lc/matrix-data cw) 0 0 200
+        "gemm k=145 strip vs blocked row 0 bit-exact")
+      (assert-true (not (lc/mat-sym-p (f64-vec-make 4 1.0) 3)) "mat-sym-p out-of-bounds returns nil")
+      (assert-true (not (lc/mat-sym-p (f64-vec-make 4 1.0) -1)) "mat-sym-p negative n returns nil")
+      (let ((inf (f64/ 1.0 0.0)) (nan (f64/ 0.0 0.0)))
+        (progn
+          (assert-true (not (lc/mat-sym-p (f64-vec-from-list (list 1.0 inf 0.0 1.0)) 2)) "mat-sym-p rejects (Inf, 0)")
+          (assert-true (not (lc/mat-sym-p (f64-vec-from-list (list 1.0 nan 0.0 1.0)) 2)) "mat-sym-p rejects (NaN, 0)")
+          (assert-true (not (lc/mat-sym-p (f64-vec-from-list (list 1.0 inf inf 1.0)) 2)) "mat-sym-p rejects (Inf, Inf)")
+          (assert-true (not (lc/mat-sym-p (f64-vec-from-list (list 1.0 nan nan 1.0)) 2)) "mat-sym-p rejects (NaN, NaN)")))
+      t)))
+
 ;; Runs all linalg tests and returns ALL_TESTS_PASSED on success.
 (def main () -> str
   (progn
@@ -729,7 +832,9 @@
     (test-vecn-kernels)
     (test-gemm)
     (test-gemm-column-bands)
+    (test-gemm-chunk-chain-parity)
     (test-lu)
+    (test-blocked-lu-boundaries)
     (test-chol)
     (test-qr)
     (test-sym-eig)
