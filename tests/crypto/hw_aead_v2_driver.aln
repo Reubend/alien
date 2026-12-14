@@ -538,9 +538,9 @@
     (if (fx< hit 0) n (byte-count b pat (fx+ hit 1) (fx+ n 1)))))
 
 ;; Windows x64 and Apple ABI audit: Windows x64 objects link the portable leaf stubs (Win64 keeps xmm6..xmm15
-;; callee-saved and the hand-written leaves carry no SEH unwind records), and Apple arm64 objects never walk the
-;; Linux-only auxv for AT_HWCAP, so neither may contain the VEX/BMI2 x86-64 leaves or the AESE/SHA512H/NEON SRI
-;; AArch64 leaves; aarch64-linux-android is the positive control that does contain them.
+;; callee-saved and the hand-written leaves carry no SEH unwind records); Apple arm64 objects link the mandatory
+;; ARMv8.0-Crypto AEAD baseline (AESE/PMULL/NEON, zero Linux auxv/getauxval) while keeping optional ARMv8.2 SHA512H
+;; portable for full minos compatibility; aarch64-linux-android is the positive control containing both AESE and SHA512H.
 (def- abi-audit ((alien str) (wd str) (sc Score)) -> Score (!io !fs !exec !try)
   (let* ((src (cat wd "/abi_probe.aln"))
          (_w (bytes-write-file (abi-probe-src) src 420))
@@ -553,12 +553,15 @@
          (and64 (sh/read-file-or (obj "and") ""))
          (vz (byte-count win (cat (bytes-byte 197) (bytes-byte 252) (bytes-byte 119)) 0 0))
          (rx (byte-count win (cat (bytes-byte 251) (bytes-byte 240)) 0 0))
-         (mac-hits (fx+ (a64-count mac 4292934656 3462430720 0 0) (a64-count mac 4294966272 1311262720 0 0)))
-         (and-hits (fx+ (a64-count and64 4292934656 3462430720 0 0) (a64-count and64 4294966272 1311262720 0 0))))
-    (chk (cat "Windows x64 / Apple arm64 link portable leaf stubs (win vzeroall=" (str vz) " rorx-prefix=" (str rx)
-              ", mac AESE+SHA512H=" (str mac-hits) ", android control=" (str and-hits) ")")
+         (mac-sha512 (a64-count mac 4292934656 3462430720 0 0))
+         (mac-aese (a64-count mac 4294966272 1311262720 0 0))
+         (and-sha512 (a64-count and64 4292934656 3462430720 0 0))
+         (and-aese (a64-count and64 4294966272 1311262720 0 0)))
+    (chk (cat "Windows x64 portable / Apple arm64 ARMv8.0-Crypto AEAD baseline (win vzeroall=" (str vz)
+              " rorx-prefix=" (str rx) ", mac AESE=" (str mac-aese) " SHA512H=" (str mac-sha512)
+              ", android AESE=" (str and-aese) " SHA512H=" (str and-sha512) ")")
       (and (fx= (at bw 0) 0) (fx= (at bm 0) 0) (fx= (at ba 0) 0) (fx> (len win) 0) (fx> (len mac) 0)
-           (fx= vz 0) (fx= mac-hits 0) (fx> and-hits 0))
+           (fx= vz 0) (fx> mac-aese 0) (fx= mac-sha512 0) (fx> and-aese 0) (fx> and-sha512 0))
       (cat (both bw) (both bm) (both ba))
       sc)))
 

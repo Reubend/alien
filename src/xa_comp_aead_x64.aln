@@ -2385,6 +2385,7 @@
       (not (null (xa-sb-has-p "rt_b_bytes_sha384" rt-names)))
       (not (null (xa-sb-has-p "rt_b_i32_vec_argon2_fill_block" rt-names)))
       (not (null (xa-sb-has-p "rt_fbip_i32_vec_argon2_fill_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_w1d_aead_hw_flags" rt-names)))
       (not (null (xa-sb-has-p "rt_w1d_pqc_hw_flags" rt-names)))
       (xa-rt-aead-simd-needed-p rt-names)))
 

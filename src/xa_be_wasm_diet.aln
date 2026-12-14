@@ -798,7 +798,7 @@
                    (set! e ta) (set! f tb) (set! g tc) (set! h td))))
     (list
       (list 'routine "rt_w1d_sha256_blocks_scalar" '((st ptr) (blk i64) (nblks i64)) '-> '()
-        '(attrs noguard)
+        '(attrs noguard no-tc)
         '(if (<= nblks 0) (ret))
         (list 'let '((wbuf ptr (alloca 256))
                      (kbase ptr (i64->ptr (val->i64 (data "rt_d_sha_k64"))))

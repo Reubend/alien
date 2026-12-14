@@ -1,0 +1,762 @@
+#!/usr/bin/env alien-run
+;;; tests/crypto/zc_runtime_test.aln -- Wave 1 verification for AArch64 --lib HW detection, no-TC crypto runtime,
+;;; and portable rt_zc_* borrowed-buffer crypto kernels (AES-128/256-GCM, ChaCha20-Poly1305, SHA-256, HMAC-SHA256).
+;;; Run: build/alien-run --lib-dir lib tests/crypto/zc_runtime_test.aln
+
+(import sh :as sh)
+(import str :as s)
+
+;; Record one pass/fail check in `(pass . fail)` state.
+(def- chk ((st (pair i64 i64)) (ok bool) (label str) (detail str)) -> (pair i64 i64) !io
+  (if ok
+    (progn (print (cat "[PASS] " label)) (cons (fx+ (car st) 1) (cdr st)))
+    (progn (print-err (cat "[FAIL] " label ": " detail)) (cons (car st) (fx+ (cdr st) 1)))))
+
+;; Run argv and return stdout; raise on non-zero exit status.
+(def- must-run ((argv (list str)) (label str)) -> str (!io !exec)
+  (let ((r (sh/exec-cmd argv "")))
+    (if (fx= (at r 0) 0)
+      (at r 1)
+      (error (cat label " failed (rc=" (str (at r 0)) "): " (at r 1) (at r 2))))))
+
+;; Find an objdump supporting both x86-64 and aarch64.
+(def- find-objdump () -> (? str) (!fs-ro !exec)
+  (let ((r (sh/exec-cmd
+             (list "/bin/sh" "-c"
+               "for b in /usr/local/bin/objdump llvm-objdump aarch64-linux-gnu-objdump /usr/bin/objdump; do if command -v \"$b\" >/dev/null 2>&1; then if \"$b\" --info 2>&1 | grep -qi aarch64; then command -v \"$b\"; exit 0; fi; fi; done")
+             "")))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) nil)))
+
+;; Find an objcopy supporting aarch64 ELF64 objects.
+(def- find-a64-objcopy () -> (? str) (!fs-ro !exec)
+  (let ((r (sh/exec-cmd
+             (list "/bin/sh" "-c"
+               "for b in /usr/local/bin/objcopy llvm-objcopy aarch64-linux-gnu-objcopy /usr/bin/objcopy; do if command -v \"$b\" >/dev/null 2>&1; then if \"$b\" --info 2>&1 | grep -qi aarch64; then command -v \"$b\"; exit 0; fi; fi; done")
+             "")))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) nil)))
+
+;; True when disassembly `d` references AArch64 register `reg` as an operand (never matching hex immediates like 0x28).
+(def- a64-has-reg ((d str) (reg str)) -> bool
+  (or (has-sub d (cat "\t" reg ","))
+      (has-sub d (cat "\t" reg "\n"))
+      (has-sub d (cat " " reg ","))
+      (has-sub d (cat " " reg "\n"))
+      (has-sub d (cat " " reg "]"))
+      (has-sub d (cat "[" reg ","))
+      (has-sub d (cat "[" reg "]"))))
+
+;; Find ld.lld in $LLD, PATH, or $HOME/.local/opt/*/bin/ld.lld.
+(def- find-lld () -> (? str) (!fs-ro !exec)
+  (let ((env (sh/getenv "LLD"))
+        (p (sh/which "ld.lld")))
+    (cond
+      ((and (stringp env) (sh/file-p env)) env)
+      ((stringp p) p)
+      (t
+        (let ((r (sh/exec-cmd (list "/bin/sh" "-c" "for f in \"$HOME\"/.local/opt/*/bin/ld.lld; do [ -x \"$f\" ] && { printf '%s' \"$f\"; exit 0; }; done") "")))
+          (if (and (fx= (at r 0) 0) (fx> (len (at r 1)) 0)) (at r 1) nil))))))
+
+;; True when `needle` occurs inside `hay`.
+(def- has-sub ((hay str) (needle str)) -> bool
+  (fx>= (string-find hay needle 0) 0))
+
+;; True when `trace` contains QEMU block label `IN: <sym>\n`.
+(def- trace-has ((trace str) (sym str)) -> bool
+  (has-sub trace (cat "IN: " sym "\n")))
+
+;; Return the disassembly slice of function `fname` from `dis`.
+(def- fn-dis ((dis str) (fname str)) -> str
+  (let ((i (string-find dis (cat "<" fname ">:") 0)))
+    (if (fx< i 0)
+      ""
+      (let* ((rest (sub dis i (len dis)))
+             (j (string-find rest "\n\n" 0)))
+        (if (fx< j 0) rest (sub rest 0 j))))))
+
+;; Stock `--lib` fixture exercising AEAD, SHA-256, HMAC-SHA256, and SHA-1 without referencing `rt_zc_*`.
+(def- stock-lib-src () -> str
+  (cat
+    "(def run-crypto-fp ((n i64)) -> i64\n"
+    "  (let* ((k16 \"0123456789abcdef\")\n"
+    "         (k32 \"0123456789abcdef0123456789abcdef\")\n"
+    "         (iv \"0123456789ab\")\n"
+    "         (aad \"header-aad-123456\")\n"
+    "         (pt (cat \"payload-0123456789abcdef-payload-0123456789abcdef-payload-0123456789abcdef\"\n"
+    "                  \"-payload-0123456789abcdef-payload-0123456789abcdef-payload-0123456789abcdef\"))\n"
+    "         (c1 (bytes-aes128-gcm-seal k16 iv aad pt))\n"
+    "         (o1 (bytes-aes128-gcm-open k16 iv aad c1))\n"
+    "         (c2 (bytes-aes256-gcm-seal k32 iv aad pt))\n"
+    "         (o2 (bytes-aes256-gcm-open k32 iv aad c2))\n"
+    "         (c3 (bytes-chacha20-poly1305-seal k32 iv aad pt))\n"
+    "         (o3 (bytes-chacha20-poly1305-open k32 iv aad c3))\n"
+    "         (h2 (sha256 (cat c1 c2 c3)))\n"
+    "         (hm (hmac-sha256 k32 (cat h2 pt)))\n"
+    "         (h1 (bytes-sha1 (cat hm pt)))\n"
+    "         (ok (and (equal o1 pt) (equal o2 pt) (equal o3 pt)))\n"
+    "         (d (sha256 (cat h2 hm h1 (str n)))))\n"
+    "    (if (not ok) -1\n"
+    "      (fxor (fxshl (char-code-at d 0) 24)\n"
+    "        (fxor (fxshl (char-code-at d 7) 16)\n"
+    "          (fxor (fxshl (char-code-at d 19) 8) (char-code-at d 31)))))))\n"
+    "(export-c \"run_crypto_fp\" run-crypto-fp ((n i64)) -> i64)\n"))
+
+;; Audit dead-stripping (hello world and stock crypto --lib) plus 7-target verified `rt_zc_*` objects.
+(def- check-static-and-deadstrip ((wd str) (od (? str)) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let* ((hsrc (sh/path-join wd "hello.aln"))
+         (lsrc (sh/path-join wd "minlib.aln"))
+         (csrc (sh/path-join wd "clib.aln"))
+         (_w1 (write-file hsrc "(def main () -> i64 42)\n"))
+         (_w2 (write-file lsrc "(def add1 ((x i64)) -> i64 (fx+ x 1))\n(export-c \"add1\" add1 ((x i64)) -> i64)\n"))
+         (_w3 (write-file csrc (stock-lib-src)))
+         (hx (sh/path-join wd "hello_x64"))
+         (ha (sh/path-join wd "hello_a64"))
+         (ml (sh/path-join wd "minlib_a64.o"))
+         (cl (sh/path-join wd "clib_a64.o"))
+         (_b1 (must-run (list "./build/alien" "-O2" "-g" "--file" hsrc "--out-elf" hx) "hello x64"))
+         (_b2 (must-run (list "./build/alien" "-O2" "-g" "--target" "aarch64-linux" "--file" hsrc "--out-elf" ha) "hello a64"))
+         (_b3 (must-run (list "./build/alien" "-O2" "--lib" "--target" "aarch64-linux" "--file" lsrc "--out-obj" ml) "minlib a64"))
+         (_b4 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--target" "aarch64-linux" "--file" csrc "--out-obj" cl) "clib a64"))
+         (nm (sh/which "nm"))
+         (st1 (if (null nm)
+                (progn (print "[SKIP] dead-strip symbol checks: nm not found") st)
+                (let* ((nhx (must-run (list nm hx) "nm hx"))
+                       (nha (must-run (list nm ha) "nm ha"))
+                       (nml (must-run (list nm "-u" ml) "nm -u ml"))
+                       (ncl (must-run (list nm cl) "nm cl"))
+                       (s1 (chk st (and (not (has-sub nhx "rt_zc_")) (not (has-sub nhx "rt_aead_"))
+                                        (not (has-sub nha "rt_zc_")) (not (has-sub nha "rt_aead_")))
+                             "dead-stripping: hello world (x64 & a64) has zero rt_zc_*/rt_aead_* symbols" "unexpected crypto syms"))
+                       (s2 (chk s1 (not (has-sub ncl "rt_zc_"))
+                             "dead-stripping: stock crypto --lib omits unused rt_zc_* kernels" "rt_zc_ leaked"))
+                       (s3 (chk s2 (not (has-sub nml "getauxval"))
+                             "dead-stripping: minimal non-crypto aarch64 --lib imports zero getauxval" nml)))
+                  s3))))
+    (check-zc-objs wd od nm st1)))
+
+;; Emit and statically audit 9 verified `rt_zc_*` no-TC objects across x86-64, Android, freestanding, AArch64, and Apple.
+(def- check-zc-objs ((wd str) (od (? str)) (nm (? str)) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let* ((ox1 (sh/path-join wd "zc_x64_o1.o"))
+         (ox2 (sh/path-join wd "zc_x64_o2.o"))
+         (oxa (sh/path-join wd "zc_x64_and_o2.o"))
+         (oxn (sh/path-join wd "zc_x64_none_o2.o"))
+         (oa1 (sh/path-join wd "zc_a64_o1.o"))
+         (oa2 (sh/path-join wd "zc_a64_o2.o"))
+         (oand (sh/path-join wd "zc_and_o2.o"))
+         (omac (sh/path-join wd "zc_mac_o2.o"))
+         (oios (sh/path-join wd "zc_ios_o2.o"))
+         (c "./build/alien-compiler")
+         (e "xa-air-rt-w1d-zc-emit-test-obj-cli")
+         (_1 (must-run (list c "--call" e "--" "x86-64-linux" "-O1" ox1) "emit x64 -O1"))
+         (_2 (must-run (list c "--call" e "--" "x86-64-linux" "-O2" ox2) "emit x64 -O2"))
+         (_3 (must-run (list c "--call" e "--" "x86-64-linux-android" "-O2" oxa) "emit x64-android -O2"))
+         (_4 (must-run (list c "--call" e "--" "x86-64-none" "-O2" oxn) "emit x64-none -O2"))
+         (_5 (must-run (list c "--call" e "--" "aarch64-linux" "-O1" oa1) "emit a64 -O1"))
+         (_6 (must-run (list c "--call" e "--" "aarch64-linux" "-O2" oa2) "emit a64 -O2"))
+         (_7 (must-run (list c "--call" e "--" "aarch64-linux-android" "-O2" oand) "emit android -O2"))
+         (_8 (must-run (list c "--call" e "--" "aarch64-apple-darwin" "-O2" omac) "emit darwin -O2"))
+         (_9 (must-run (list c "--call" e "--" "aarch64-apple-ios" "-O2" oios) "emit ios -O2"))
+         (st1 (chk st t "AIR-verified + post-RA-checked rt_zc_* .o emission (9 target/opt builds)" ""))
+         (st2 (if (null nm)
+                (progn (print "[SKIP] rt_zc_* .o undefined-symbol import audit: nm not found") st1)
+                (let* ((ux (s/trim (must-run (list nm "-u" ox2) "nm ox2")))
+                       (uxa (s/trim (must-run (list nm "-u" oxa) "nm oxa")))
+                       (uxn (s/trim (must-run (list nm "-u" oxn) "nm oxn")))
+                       (ua (s/trim (must-run (list nm "-u" oa2) "nm oa2")))
+                       (um-r (if (null od) (sh/exec-cmd (list nm "-u" omac) "") (sh/exec-cmd (list od "-t" omac) "")))
+                       (um (if (fx= (at um-r 0) 0) (at um-r 1) "")))
+                  (chk (chk (chk st1 (and (has-sub ux "getenv") (not (has-sub ux "rt_alloc")) (not (has-sub ux "pthread"))
+                                          (has-sub uxa "getenv") (not (has-sub uxa "getauxval")))
+                              "x86-64 Linux & Android rt_zc_* .o have zero GC/alloc/pthread/getauxval imports" (cat ux " | " uxa))
+                         (equal uxn "")
+                         "x86-64-none freestanding rt_zc_* .o has zero libc imports" uxn)
+                    (and (has-sub ua "getauxval") (has-sub ua "getenv") (not (has-sub ua "rt_alloc"))
+                         (or (equal um "") (and (not (has-sub um "getauxval")) (has-sub um "_getenv"))))
+                    "AArch64/Apple rt_zc_* .o imports exact probe symbols only (zero GC/alloc/pthread)" (cat ua " | " um))))))
+    (if (null od)
+      (progn (print "[SKIP] rt_zc_* disassembly no-TC/branchless/wipe audit: aarch64 objdump not found") st2)
+      (check-zc-disasm od ox1 ox2 oxn oa1 oa2 oand omac oios st2))))
+
+;; Disassembly audit: zero TC touches, branchless tag_eq, DSE-immune wipe, freestanding CPUID, and Apple HW insns.
+(def- check-zc-disasm ((od str) (ox1 str) (ox2 str) (oxn str) (oa1 str) (oa2 str) (oand str) (omac str) (oios str) (st (pair i64 i64))) -> (pair i64 i64) (!io !exec)
+  (let* ((dx1 (must-run (list od "-d" "--no-show-raw-insn" ox1) "dis x64 o1"))
+         (dx2 (must-run (list od "-d" "--no-show-raw-insn" ox2) "dis x64 o2"))
+         (dxn (must-run (list od "-d" "--no-show-raw-insn" oxn) "dis x64-none o2"))
+         (da1 (must-run (list od "-d" "--no-show-raw-insn" oa1) "dis a64 o1"))
+         (da2 (must-run (list od "-d" "--no-show-raw-insn" oa2) "dis a64 o2"))
+         (dand (must-run (list od "-d" "--no-show-raw-insn" oand) "dis and o2"))
+         (dmac (must-run (list od "-d" "--no-show-raw-insn" omac) "dis mac o2"))
+         (dios (must-run (list od "-d" "--no-show-raw-insn" oios) "dis ios o2"))
+         (tx2 (fn-dis dx2 "rt_w1d_aead_tag_eq"))
+         (ta2 (fn-dis da2 "rt_w1d_aead_tag_eq"))
+         (zx2 (fn-dis dx2 "rt_zc_zero_bytes"))
+         (za2 (fn-dis da2 "rt_zc_zero_bytes"))
+         (fn-none (fn-dis dxn "rt_w1d_aead_hw_flags"))
+         (x64-clean (and (not (has-sub dx1 "%gs:")) (not (has-sub dx1 "rdgsbase")) (not (has-sub dx1 "wrgsbase"))
+                         (not (has-sub dx2 "%gs:")) (not (has-sub dx2 "rdgsbase")) (not (has-sub dx2 "wrgsbase"))
+                         (not (has-sub dxn "%gs:"))))
+         (a64-clean-one (lambda ((d str)) -> bool
+                          (and (not (a64-has-reg d "x28")) (not (a64-has-reg d "w28"))
+                               (not (a64-has-reg d "x18")) (not (a64-has-reg d "w18"))
+                               (not (has-sub d "\tsvc")))))
+         (s1 (chk st x64-clean "x86-64 rt_zc_* (-O1, -O2, freestanding) emits zero %gs:/rdgsbase/wrgsbase" "found TC ref"))
+         (s1b (chk s1 (and (has-sub fn-none "<rt_aead_hw_probe>") (has-sub dxn "cpuid"))
+                "x86-64-none freestanding rt_w1d_aead_hw_flags keeps zero-libc CPUID HW probe" fn-none))
+         (s2 (chk s1b (and (funcall a64-clean-one da1) (funcall a64-clean-one da2) (funcall a64-clean-one dand)
+                           (funcall a64-clean-one dmac) (funcall a64-clean-one dios))
+               "AArch64/Android/Apple rt_zc_* & HW leaves emit zero x28/x18/svc" "found x28/x18/svc"))
+         (s3 (chk s2 (and (has-sub tx2 "sete") (not (has-sub tx2 "\tj"))
+                          (has-sub ta2 "cset") (not (has-sub ta2 "\tb.")))
+               "rt_w1d_aead_tag_eq is branchless on both x86-64 (sete) and AArch64 (cset)" (cat tx2 "\n" ta2)))
+         (s4 (chk s3 (and (has-sub zx2 "lock xchg") (has-sub za2 "stlrb") (has-sub za2 "stlr\t") (has-sub za2 "dmb\tish"))
+               "rt_zc_zero_bytes retains release stores + fence at -O2 (x64 & ARMv8 aligned stlr)" (cat zx2 "\n" za2))))
+    (chk s4 (and (has-sub dmac "aese") (has-sub dmac "pmull") (has-sub dmac "sha256h")
+                 (has-sub dios "aese") (has-sub dios "pmull") (has-sub dios "sha256h"))
+      "Apple Darwin & iOS Mach-O emit real ARMv8.0-Crypto aese/pmull/sha256h leaves" "missing HW crypto insns")))
+
+;; Part 1 of the x86-64 OpenSSL 3.5.9 differential & adversarial C harness (declarations + r15 poison wrappers).
+(def- x64-host-c-p1 () -> str
+  (cat
+    "#define _POSIX_C_SOURCE 200809L\n"
+    "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n"
+    "#include <openssl/evp.h>\n#include <openssl/hmac.h>\n#include <openssl/sha.h>\n\n"
+    "extern int64_t rt_zc_aes128_gcm_seal_ctx(const int64_t *args);\n"
+    "extern int64_t rt_zc_aes128_gcm_open_ctx(const int64_t *args);\n"
+    "extern int64_t rt_zc_aes256_gcm_seal_ctx(const int64_t *args);\n"
+    "extern int64_t rt_zc_aes256_gcm_open_ctx(const int64_t *args);\n"
+    "extern int64_t rt_zc_chacha20_poly1305_seal_ctx(const int64_t *args);\n"
+    "extern int64_t rt_zc_chacha20_poly1305_open_ctx(const int64_t *args);\n"
+    "extern int64_t rt_zc_sha256_raw(int64_t mp, int64_t mlen, int64_t op, int64_t ocap);\n"
+    "extern int64_t rt_zc_hmac_sha256_raw(int64_t kp, int64_t klen, int64_t mp, int64_t mlen, int64_t op, int64_t ocap);\n"
+    "extern int64_t rt_w1d_aead_hw_flags(void);\n"
+    "extern int64_t rt_w1d_sha256_hw_flag(void);\n"
+    "extern void rt_x64_detect_sha_ni(void);\n"
+    "extern int64_t rt_has_sha_ni;\n\n"
+    "#define CHECK(c) do { if (!(c)) { fprintf(stderr, \"FAIL %s:%d: %s\\n\", __FILE__, __LINE__, #c); exit(1); } } while (0)\n\n"
+    "static int64_t call1_poison_r15(int64_t (*fn)(const int64_t *), const int64_t *a) {\n"
+    "  int64_t ret; uint64_t ok;\n"
+    "  __asm__ volatile(\n"
+    "    \"push %%r15\\n\\tsub $8, %%rsp\\n\\tmovabs $0xdeadbeef00000001, %%r15\\n\\tcall *%2\\n\\t\"\n"
+    "    \"movabs $0xdeadbeef00000001, %%rcx\\n\\txor %%r15, %%rcx\\n\\tadd $8, %%rsp\\n\\tpop %%r15\\n\\t\"\n"
+    "    : \"=&a\"(ret), \"=&c\"(ok) : \"r\"(fn), \"D\"(a)\n"
+    "    : \"rsi\", \"rdx\", \"r8\", \"r9\", \"r10\", \"r11\", \"memory\", \"cc\");\n"
+    "  CHECK(ok == 0);\n  return ret;\n}\n\n"
+    "static void fill_pat(uint8_t *p, size_t n, uint8_t s) {\n"
+    "  for (size_t i = 0; i < n; i++) p[i] = (uint8_t)((i * 131u + s + (i >> 8)) & 0xffu);\n"
+    "}\n\n"
+    "static void ossl_aead_seal(const EVP_CIPHER *c, const uint8_t *k, const uint8_t *iv,\n"
+    "                           const uint8_t *aad, size_t alen, const uint8_t *pt, size_t plen,\n"
+    "                           uint8_t *ct, uint8_t *tag) {\n"
+    "  EVP_CIPHER_CTX *x = EVP_CIPHER_CTX_new(); int outl = 0, fl = 0;\n"
+    "  CHECK(x && EVP_EncryptInit_ex(x, c, NULL, k, iv) == 1);\n"
+    "  if (alen > 0) CHECK(EVP_EncryptUpdate(x, NULL, &outl, aad, (int)alen) == 1);\n"
+    "  if (plen > 0) CHECK(EVP_EncryptUpdate(x, ct, &outl, pt, (int)plen) == 1);\n"
+    "  CHECK(EVP_EncryptFinal_ex(x, ct + outl, &fl) == 1);\n"
+    "  CHECK(EVP_CIPHER_CTX_ctrl(x, EVP_CTRL_AEAD_GET_TAG, 16, tag) == 1);\n"
+    "  EVP_CIPHER_CTX_free(x);\n}\n"))
+
+;; Part 2 of the x86-64 C harness: OpenSSL parity across all 8 kernels, in-place, contiguous ct||tag, and tamper/wipe.
+(def- x64-host-c-p2 () -> str
+  (cat
+    "static void test_aead_alg(const EVP_CIPHER *ciph, int klen,\n"
+    "                          int64_t (*seal_fn)(const int64_t *),\n"
+    "                          int64_t (*open_fn)(const int64_t *)) {\n"
+    "  static const size_t lens[] = {0,1,7,15,16,17,31,32,33,55,56,57,63,64,65,127,128,\n"
+    "                                255,256,257,448,449,511,512,513,960,961,1023,1024,1025,4096,8192,16384};\n"
+    "  static const size_t alens[] = {0,1,15,16,17,64,100};\n"
+    "  static uint8_t key[32], iv[12], aad[128], pt[16384], ct[16416], oct[16416], dec[16416], tag[16], otag[16];\n"
+    "  for (size_t li = 0; li < sizeof(lens)/sizeof(lens[0]); li++) {\n"
+    "    size_t n = lens[li], alen = alens[li % (sizeof(alens)/sizeof(alens[0]))];\n"
+    "    fill_pat(key, (size_t)klen, (uint8_t)(li + 3)); fill_pat(iv, 12, (uint8_t)(li + 17));\n"
+    "    fill_pat(aad, alen, (uint8_t)(li + 29)); fill_pat(pt, n, (uint8_t)(li + 53));\n"
+    "    ossl_aead_seal(ciph, key, iv, aad, alen, pt, n, oct, otag);\n"
+    "    int64_t sa[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12,\n"
+    "                      (int64_t)(uintptr_t)(alen ? aad : NULL), (int64_t)alen,\n"
+    "                      (int64_t)(uintptr_t)(n ? pt : NULL), (int64_t)n,\n"
+    "                      (int64_t)(uintptr_t)(n ? ct : NULL), (int64_t)n,\n"
+    "                      (int64_t)(uintptr_t)tag, 16};\n"
+    "    CHECK(call1_poison_r15(seal_fn, sa) == (int64_t)n);\n"
+    "    CHECK(memcmp(tag, otag, 16) == 0 && (n == 0 || memcmp(ct, oct, n) == 0));\n"
+    "    int64_t oa[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12,\n"
+    "                      (int64_t)(uintptr_t)(alen ? aad : NULL), (int64_t)alen,\n"
+    "                      (int64_t)(uintptr_t)(n ? ct : NULL), (int64_t)n,\n"
+    "                      (int64_t)(uintptr_t)tag, 16,\n"
+    "                      (int64_t)(uintptr_t)(n ? dec : NULL), (int64_t)n};\n"
+    "    CHECK(call1_poison_r15(open_fn, oa) == (int64_t)n);\n"
+    "    CHECK(n == 0 || memcmp(dec, pt, n) == 0);\n"
+    "    /* Exact in-place contiguous ct||tag (dst == src == ct, dst_cap = n+16, tag_out = ct+n). */\n"
+    "    if (n > 0) memcpy(ct, pt, n);\n"
+    "    int64_t isa[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12,\n"
+    "                       (int64_t)(uintptr_t)aad, (int64_t)alen, (int64_t)(uintptr_t)ct, (int64_t)n,\n"
+    "                       (int64_t)(uintptr_t)ct, (int64_t)(n + 16), (int64_t)(uintptr_t)(ct + n), 16};\n"
+    "    CHECK(call1_poison_r15(seal_fn, isa) == (int64_t)n);\n"
+    "    CHECK(memcmp(ct + n, otag, 16) == 0 && (n == 0 || memcmp(ct, oct, n) == 0));\n"
+    "    int64_t ioa[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12,\n"
+    "                       (int64_t)(uintptr_t)aad, (int64_t)alen, (int64_t)(uintptr_t)ct, (int64_t)n,\n"
+    "                       (int64_t)(uintptr_t)(ct + n), 16, (int64_t)(uintptr_t)ct, (int64_t)(n + 16)};\n"
+    "    CHECK(call1_poison_r15(open_fn, ioa) == (int64_t)n);\n"
+    "    CHECK(n == 0 || memcmp(ct, pt, n) == 0);\n"
+    "    /* Tamper + mandatory output zeroing on both aligned and odd-aligned dst (guard bytes untouched). */\n"
+    "    for (size_t off = 0; off <= 3; off += 3) {\n"
+    "      uint8_t badtag[16]; memcpy(badtag, otag, 16); badtag[li & 15] ^= 0x80;\n"
+    "      memset(dec, 0x5a, n + 16); if (n > 0) memset(dec + 1 + off, 0xcc, n);\n"
+    "      int64_t ta[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12,\n"
+    "                        (int64_t)(uintptr_t)aad, (int64_t)alen, (int64_t)(uintptr_t)oct, (int64_t)n,\n"
+    "                        (int64_t)(uintptr_t)badtag, 16, (int64_t)(uintptr_t)(dec + 1 + off), (int64_t)n};\n"
+    "      CHECK(call1_poison_r15(open_fn, ta) == -2);\n"
+    "      CHECK(dec[off] == 0x5a && dec[1 + off + n] == 0x5a);\n"
+    "      for (size_t j = 0; j < n; j++) CHECK(dec[1 + off + j] == 0);\n"
+    "    }\n"
+    "    if (n > 0) {\n"
+    "      /* In-place tamper must also return -2 and wipe dst[0..n). */\n"
+    "      memcpy(dec, oct, n); dec[n / 2] ^= 1;\n"
+    "      int64_t ti[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12,\n"
+    "                        (int64_t)(uintptr_t)aad, (int64_t)alen, (int64_t)(uintptr_t)dec, (int64_t)n,\n"
+    "                        (int64_t)(uintptr_t)otag, 16, (int64_t)(uintptr_t)dec, (int64_t)n};\n"
+    "      CHECK(call1_poison_r15(open_fn, ti) == -2);\n"
+    "      for (size_t j = 0; j < n; j++) CHECK(dec[j] == 0);\n"
+    "    }\n  }\n}\n"))
+
+;; Part 3 of the x86-64 C harness: negative validation, overlap rejection, SHA-256/HMAC parity, and main.
+(def- x64-host-c-p3 () -> str
+  (cat
+    "static void test_aead_negative(int klen, int64_t (*seal_fn)(const int64_t *), int64_t (*open_fn)(const int64_t *)) {\n"
+    "  uint8_t buf[128], key[32], iv[12], aad[32], dst[64], tag[16];\n"
+    "  fill_pat(buf, sizeof(buf), 1); fill_pat(key, 32, 2); fill_pat(iv, 12, 3); fill_pat(aad, 32, 4);\n"
+    "  CHECK(call1_poison_r15(seal_fn, NULL) == -1 && call1_poison_r15(open_fn, NULL) == -1);\n"
+    "  /* Partial overlap src/dst, dst/tag, tag/src, dst/key, dst/nonce, dst/aad must all fail -1 with zero writes. */\n"
+    "  memset(dst, 0xa5, sizeof(dst)); memset(tag, 0xa5, sizeof(tag));\n"
+    "  int64_t s_po1[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, (int64_t)(uintptr_t)aad, 16,\n"
+    "                       (int64_t)(uintptr_t)buf, 32, (int64_t)(uintptr_t)(buf + 1), 32, (int64_t)(uintptr_t)tag, 16};\n"
+    "  CHECK(call1_poison_r15(seal_fn, s_po1) == -1 && tag[0] == 0xa5);\n"
+    "  int64_t s_po2[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, (int64_t)(uintptr_t)aad, 16,\n"
+    "                       (int64_t)(uintptr_t)(buf + 1), 32, (int64_t)(uintptr_t)buf, 32, (int64_t)(uintptr_t)tag, 16};\n"
+    "  CHECK(call1_poison_r15(seal_fn, s_po2) == -1);\n"
+    "  int64_t s_dt[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, (int64_t)(uintptr_t)aad, 16,\n"
+    "                      (int64_t)(uintptr_t)buf, 16, (int64_t)(uintptr_t)dst, 32, (int64_t)(uintptr_t)(dst + 15), 16};\n"
+    "  CHECK(call1_poison_r15(seal_fn, s_dt) == -1 && dst[0] == 0xa5);\n"
+    "  int64_t o_dt[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, (int64_t)(uintptr_t)aad, 16,\n"
+    "                      (int64_t)(uintptr_t)buf, 16, (int64_t)(uintptr_t)(dst + 15), 16, (int64_t)(uintptr_t)dst, 32};\n"
+    "  CHECK(call1_poison_r15(open_fn, o_dt) == -1 && dst[0] == 0xa5);\n"
+    "  int64_t s_ts[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, (int64_t)(uintptr_t)aad, 16,\n"
+    "                      (int64_t)(uintptr_t)buf, 32, (int64_t)(uintptr_t)dst, 32, (int64_t)(uintptr_t)(buf + 8), 16};\n"
+    "  CHECK(call1_poison_r15(seal_fn, s_ts) == -1 && dst[0] == 0xa5);\n"
+    "  int64_t s_dk[12] = {(int64_t)(uintptr_t)dst, klen, (int64_t)(uintptr_t)iv, 12, (int64_t)(uintptr_t)aad, 16,\n"
+    "                      (int64_t)(uintptr_t)buf, 16, (int64_t)(uintptr_t)(dst + 4), 16, (int64_t)(uintptr_t)tag, 16};\n"
+    "  CHECK(call1_poison_r15(seal_fn, s_dk) == -1);\n"
+    "  /* Bad lengths, NULL, negative, >1GiB, wraparound, insufficient dst_cap, bad tag_len. */\n"
+    "  int64_t bad[][12] = {\n"
+    "    {0, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, 0, 0, 0, 0, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen - 1, (int64_t)(uintptr_t)iv, 12, 0, 0, 0, 0, 0, 0, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 11, 0, 0, 0, 0, 0, 0, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, 0, 0, 0, 0, (int64_t)(uintptr_t)tag, 15},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, 0, 0, 0, 0, 0, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 1, 0, 0, 0, 0, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, -1, 0, 0, 0, 0, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, (int64_t)(uintptr_t)buf, 16, (int64_t)(uintptr_t)dst, 15, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, (int64_t)(uintptr_t)buf, (1LL << 30) + 1, (int64_t)(uintptr_t)dst, (1LL << 30) + 1, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, (int64_t)0xfffffffffffffff8ULL, 16, (int64_t)(uintptr_t)dst, 16, (int64_t)(uintptr_t)tag, 16},\n"
+    "    {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0, 0, 0, 0, 16, (int64_t)(uintptr_t)tag, 16},\n"
+    "  };\n"
+    "  for (size_t i = 0; i < sizeof(bad)/sizeof(bad[0]); i++) CHECK(call1_poison_r15(seal_fn, bad[i]) == -1);\n"
+    "  /* Open bad tag_len, INT64_MIN, and wraparound. */\n"
+    "  int64_t smin[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, INT64_MIN,\n"
+    "                      0, 0, 0, 0, (int64_t)(uintptr_t)tag, 16};\n"
+    "  CHECK(call1_poison_r15(seal_fn, smin) == -1 && tag[0] == 0xa5);\n"
+    "  int64_t obad[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0,\n"
+    "                      (int64_t)(uintptr_t)buf, 16, (int64_t)(uintptr_t)tag, 12, (int64_t)(uintptr_t)dst, 16};\n"
+    "  CHECK(call1_poison_r15(open_fn, obad) == -1 && dst[0] == 0xa5);\n"
+    "  int64_t omin[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0,\n"
+    "                      (int64_t)(uintptr_t)buf, INT64_MIN, (int64_t)(uintptr_t)tag, 16, (int64_t)(uintptr_t)dst, 16};\n"
+    "  CHECK(call1_poison_r15(open_fn, omin) == -1 && dst[0] == 0xa5);\n"
+    "  int64_t owrap[12] = {(int64_t)(uintptr_t)key, klen, (int64_t)(uintptr_t)iv, 12, 0, 0,\n"
+    "                       (int64_t)(uintptr_t)buf, 16, (int64_t)0xfffffffffffffff8ULL, 16, (int64_t)(uintptr_t)dst, 16};\n"
+    "  CHECK(call1_poison_r15(open_fn, owrap) == -1 && dst[0] == 0xa5);\n}\n\n"
+    "static void test_sha_hmac(void) {\n"
+    "  static const size_t lens[] = {0,1,7,16,31,32,33,55,56,57,63,64,65,127,128,256,1024,8192,16384};\n"
+    "  static const size_t klens[] = {0,1,16,32,63,64,65,128};\n"
+    "  static uint8_t msg[16384], key[128], out[64], ref[32], inpl[16416];\n"
+    "  for (size_t i = 0; i < sizeof(lens)/sizeof(lens[0]); i++) {\n"
+    "    size_t n = lens[i]; fill_pat(msg, n, (uint8_t)(i + 7));\n"
+    "    SHA256(msg, n, ref);\n"
+    "    CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)(n ? msg : NULL), (int64_t)n, (int64_t)(uintptr_t)out, 32) == 32);\n"
+    "    CHECK(memcmp(out, ref, 32) == 0);\n"
+    "    if (n > 0) memcpy(inpl, msg, n);\n"
+    "    CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)inpl, (int64_t)n, (int64_t)(uintptr_t)inpl, 32) == 32);\n"
+    "    CHECK(memcmp(inpl, ref, 32) == 0);\n"
+    "  }\n"
+    "  for (size_t ki = 0; ki < sizeof(klens)/sizeof(klens[0]); ki++) {\n"
+    "    size_t kl = klens[ki]; fill_pat(key, kl, (uint8_t)(ki + 41));\n"
+    "    for (size_t mi = 0; mi < sizeof(lens)/sizeof(lens[0]); mi++) {\n"
+    "      size_t ml = lens[mi]; fill_pat(msg, ml, (uint8_t)(mi + 73));\n"
+    "      unsigned int rlen = 0;\n"
+    "      CHECK(HMAC(EVP_sha256(), key, (int)kl, msg, ml, ref, &rlen) != NULL && rlen == 32);\n"
+    "      CHECK(rt_zc_hmac_sha256_raw((int64_t)(uintptr_t)(kl ? key : NULL), (int64_t)kl,\n"
+    "                                  (int64_t)(uintptr_t)(ml ? msg : NULL), (int64_t)ml,\n"
+    "                                  (int64_t)(uintptr_t)out, 32) == 32);\n"
+    "      CHECK(memcmp(out, ref, 32) == 0);\n"
+    "      if (ml <= 1024) {\n"
+    "        if (ml > 0) memcpy(inpl, msg, ml);\n"
+    "        CHECK(rt_zc_hmac_sha256_raw((int64_t)(uintptr_t)(kl ? key : NULL), (int64_t)kl,\n"
+    "                                    (int64_t)(uintptr_t)inpl, (int64_t)ml, (int64_t)(uintptr_t)inpl, 32) == 32);\n"
+    "        CHECK(memcmp(inpl, ref, 32) == 0);\n"
+    "      }\n    }\n  }\n"
+    "  /* Negative SHA/HMAC checks: NULL, negative, INT64_MIN, >1GiB, wrap, short cap, partial overlap, out vs key overlap. */\n"
+    "  memset(out, 0xa5, sizeof(out));\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)msg, 16, 0, 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)msg, 16, (int64_t)(uintptr_t)out, 31) == -1 && out[0] == 0xa5);\n"
+    "  CHECK(rt_zc_sha256_raw(0, 1, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)msg, -1, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)msg, INT64_MIN, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)msg, (1LL << 30) + 1, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)0xfffffffffffffff8ULL, 16, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)out, 40, (int64_t)(uintptr_t)(out + 1), 32) == -1);\n"
+    "  CHECK(rt_zc_sha256_raw((int64_t)(uintptr_t)(out + 1), 40, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_hmac_sha256_raw(0, 1, 0, 0, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_hmac_sha256_raw((int64_t)(uintptr_t)key, INT64_MIN, 0, 0, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_hmac_sha256_raw((int64_t)(uintptr_t)out, 32, (int64_t)(uintptr_t)msg, 16, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_hmac_sha256_raw((int64_t)(uintptr_t)(out + 8), 32, (int64_t)(uintptr_t)msg, 16, (int64_t)(uintptr_t)out, 32) == -1);\n"
+    "  CHECK(rt_zc_hmac_sha256_raw((int64_t)(uintptr_t)key, 32, (int64_t)(uintptr_t)out, 40, (int64_t)(uintptr_t)(out + 4), 32) == -1);\n}\n\n"
+    "int main(int argc, char **argv) {\n"
+    "  int want_sw = (argc > 1 && strcmp(argv[1], \"sw\") == 0);\n"
+    "  if (want_sw) { rt_has_sha_ni = 0; } else { rt_x64_detect_sha_ni(); }\n"
+    "  int64_t af = rt_w1d_aead_hw_flags();\n"
+    "  int64_t sf = rt_w1d_sha256_hw_flag();\n"
+    "  if (want_sw) { CHECK(af == 1 && sf == 0); }\n"
+    "  if (argc > 1 && strcmp(argv[1], \"m2\") == 0) { CHECK((af & 216) == 0); }\n"
+    "  if (argc > 1 && strcmp(argv[1], \"m3\") == 0) { CHECK((af & 192) == 0); }\n"
+    "  if (argc > 1 && strcmp(argv[1], \"m4\") == 0) { CHECK((af & 128) == 0); }\n"
+    "  test_aead_alg(EVP_aes_128_gcm(), 16, rt_zc_aes128_gcm_seal_ctx, rt_zc_aes128_gcm_open_ctx);\n"
+    "  test_aead_alg(EVP_aes_256_gcm(), 32, rt_zc_aes256_gcm_seal_ctx, rt_zc_aes256_gcm_open_ctx);\n"
+    "  test_aead_alg(EVP_chacha20_poly1305(), 32, rt_zc_chacha20_poly1305_seal_ctx, rt_zc_chacha20_poly1305_open_ctx);\n"
+    "  test_aead_negative(16, rt_zc_aes128_gcm_seal_ctx, rt_zc_aes128_gcm_open_ctx);\n"
+    "  test_aead_negative(32, rt_zc_aes256_gcm_seal_ctx, rt_zc_aes256_gcm_open_ctx);\n"
+    "  test_aead_negative(32, rt_zc_chacha20_poly1305_seal_ctx, rt_zc_chacha20_poly1305_open_ctx);\n"
+    "  test_sha_hmac();\n"
+    "  printf(\"X64_ZC_OK af=%lld sf=%lld\\n\", (long long)af, (long long)sf);\n"
+    "  return 0;\n}\n"))
+
+;; Preflight OpenSSL headers + libcrypto before running the x86-64 differential harness.
+(def- has-openssl-dev ((wd str) (gcc str)) -> bool (!fs !exec)
+  (let* ((pf (sh/path-join wd "ossl_probe.c"))
+         (pe (sh/path-join wd "ossl_probe"))
+         (_w (write-file pf "#include <openssl/evp.h>\nint main(void){return EVP_aes_128_gcm()==0;}\n"))
+         (r (sh/exec-cmd (list gcc "-std=c11" pf "-lcrypto" "-o" pe) "")))
+    (fx= (at r 0) 0)))
+
+;; Run the live x86-64 C + OpenSSL 3.5.9 harness at both -O1 and -O2 in HW, masked (=2/3/4), and portable modes.
+(def- check-x64-live ((wd str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let ((gcc (sh/which "gcc")))
+    (cond
+      ((null gcc) (progn (print "[SKIP] x86-64 live OpenSSL rt_zc_* harness: gcc not found") st))
+      ((not (has-openssl-dev wd gcc))
+       (progn (print "[SKIP] x86-64 live OpenSSL rt_zc_* harness: OpenSSL libcrypto headers/library not found") st))
+      (t
+        (let* ((cfile (sh/path-join wd "x64_zc.c"))
+               (_w (write-file cfile (cat (x64-host-c-p1) (x64-host-c-p2) (x64-host-c-p3))))
+               (e1 (sh/path-join wd "x64_zc_o1"))
+               (e2 (sh/path-join wd "x64_zc_o2"))
+               (b1 (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" cfile
+                                      (sh/path-join wd "zc_x64_o1.o") "-lcrypto" "-o" e1) ""))
+               (b2 (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" cfile
+                                      (sh/path-join wd "zc_x64_o2.o") "-lcrypto" "-o" e2) "")))
+          (if (or (not (fx= (at b1 0) 0)) (not (fx= (at b2 0) 0)))
+            (chk st nil "x86-64 gcc + libcrypto build" (cat (at b1 2) (at b2 2)))
+            (let* ((r1h (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" nil)) (list e1 "hw") ""))
+                   (r1s (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" "1")) (list e1 "sw") ""))
+                   (r2h (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" nil)) (list e2 "hw") ""))
+                   (r2s (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" "1")) (list e2 "sw") ""))
+                   (r2m2 (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" "2")) (list e2 "m2") ""))
+                   (r2m3 (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" "3")) (list e2 "m3") ""))
+                   (r2m4 (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" "4")) (list e2 "m4") ""))
+                   (s1 (chk st (and (fx= (at r1h 0) 0) (has-sub (at r1h 1) "X64_ZC_OK"))
+                         (cat "x86-64 -O1 HW rt_zc_* vs OpenSSL 3.5.9 (" (s/trim (at r1h 1)) ")") (cat (at r1h 1) (at r1h 2))))
+                   (s2 (chk s1 (and (fx= (at r1s 0) 0) (has-sub (at r1s 1) "X64_ZC_OK af=1 sf=0"))
+                         "x86-64 -O1 portable rt_zc_* vs OpenSSL 3.5.9 (ALIEN_NO_HW_AEAD=1)" (cat (at r1s 1) (at r1s 2))))
+                   (s3 (chk s2 (and (fx= (at r2h 0) 0) (has-sub (at r2h 1) "X64_ZC_OK"))
+                         (cat "x86-64 -O2 HW rt_zc_* vs OpenSSL 3.5.9 (" (s/trim (at r2h 1)) ")") (cat (at r2h 1) (at r2h 2))))
+                   (s4 (chk s3 (and (fx= (at r2s 0) 0) (has-sub (at r2s 1) "X64_ZC_OK af=1 sf=0"))
+                         "x86-64 -O2 portable rt_zc_* vs OpenSSL 3.5.9 (ALIEN_NO_HW_AEAD=1)" (cat (at r2s 1) (at r2s 2)))))
+              (chk s4 (and (fx= (at r2m2 0) 0) (has-sub (at r2m2 1) "X64_ZC_OK")
+                           (fx= (at r2m3 0) 0) (has-sub (at r2m3 1) "X64_ZC_OK")
+                           (fx= (at r2m4 0) 0) (has-sub (at r2m4 1) "X64_ZC_OK"))
+                (cat "x86-64 -O2 ALIEN_NO_HW_AEAD=2/3/4 env masks (" (s/trim (at r2m2 1)) " | "
+                  (s/trim (at r2m3 1)) " | " (s/trim (at r2m4 1)) ")")
+                (cat (at r2m2 2) (at r2m3 2) (at r2m4 2))))))))))
+
+;; Shared freestanding AArch64 startup reading real Linux/QEMU auxv/envp with maskable getauxval(AT_HWCAP) and getenv.
+(def- a64-freestanding-base-c () -> str
+  (cat
+    "typedef long i64; typedef unsigned long u64; typedef unsigned char u8;\n"
+    "u64 entry_sp; static char **g_envp; static u64 *g_auxv; static u64 g_hwcap_mask = ~0UL;\n"
+    "__asm__(\".text\\n.global _start\\n_start:\\n mov x0,sp\\n adrp x1,entry_sp\\n str x0,[x1,:lo12:entry_sp]\\n bl c_start\\n mov x8,#94\\n svc #0\\n\");\n"
+    "static int streq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }\n"
+    "u64 getauxval(u64 type) {\n"
+    "  if (!g_auxv) return 0;\n"
+    "  for (u64 *p = g_auxv; p[0] != 0; p += 2) {\n"
+    "    if (p[0] == type) return (type == 16) ? (p[1] & g_hwcap_mask) : p[1];\n"
+    "  }\n  return 0;\n}\n"
+    "char *getenv(const char *name) {\n"
+    "  if (!g_envp || !name) return (char*)0;\n"
+    "  for (char **e = g_envp; *e; e++) {\n"
+    "    const char *s = *e, *k = name;\n"
+    "    while (*k && *s == *k) { s++; k++; }\n"
+    "    if (*k == 0 && *s == '=') return (char*)(s + 1);\n"
+    "  }\n  return (char*)0;\n}\n"
+    "static void wr_str(const char *s) {\n"
+    "  u64 n = 0; while (s[n]) n++;\n"
+    "  register u64 x0 __asm__(\"x0\")=1, x1 __asm__(\"x1\")=(u64)s, x2 __asm__(\"x2\")=n, x8 __asm__(\"x8\")=64;\n"
+    "  __asm__ volatile(\"svc #0\":\"+r\"(x0):\"r\"(x1),\"r\"(x2),\"r\"(x8):\"memory\");\n}\n"
+    "static void wr_i64(i64 v) {\n"
+    "  char b[32]; int i = 31; b[i] = 0; u64 u = (v < 0) ? (u64)(-v) : (u64)v;\n"
+    "  do { b[--i] = (char)('0' + (u % 10)); u /= 10; } while (u);\n"
+    "  if (v < 0) b[--i] = '-'; wr_str(b + i);\n}\n"
+    "static int app_main(int argc, char **argv);\n"
+    "int c_start(u64 *sp) {\n"
+    "  int argc = (int)sp[0]; char **argv = (char **)(sp + 1);\n"
+    "  g_envp = argv + argc + 1; char **e = g_envp; while (*e) e++; g_auxv = (u64 *)(e + 1);\n"
+    "  return app_main(argc, argv);\n}\n"))
+
+;; Freestanding AArch64 C host for the stock `--lib` crypto library (proves real HW vs masked AT_HWCAP & env overrides).
+(def- a64-stock-lib-host-c () -> str
+  (cat
+    (a64-freestanding-base-c)
+    "static void *tls;\n"
+    "u64 pthread_self(void) { return 1; }\n"
+    "int pthread_getattr_np(u64 t,void *a) { (void)t;(void)a; return 0; }\n"
+    "int pthread_attr_getstack(void *a,void **b,u64 *n) { (void)a; *n=4ul<<20; *b=(void*)((entry_sp&~4095ul)-*n); return 0; }\n"
+    "int pthread_attr_destroy(void *a) { (void)a; return 0; }\n"
+    "int pthread_key_create(unsigned *k,void(*d)(void*)) { (void)d; *k=0; return 0; }\n"
+    "int pthread_key_delete(unsigned k) { (void)k; tls=0; return 0; }\n"
+    "void *pthread_getspecific(unsigned k) { (void)k; return tls; }\n"
+    "int pthread_setspecific(unsigned k,const void *p) { (void)k; tls=(void*)p; return 0; }\n"
+    "int alien_lib_init(void), alien_lib_shutdown(void);\n"
+    "i64 run_crypto_fp(i64 n);\n"
+    "extern i64 rt_has_sha_ni;\n"
+    "extern i64 rt_w1d_aead_hw_flags(void);\n"
+    "static int app_main(int argc, char **argv) {\n"
+    "  if (argc > 1) {\n"
+    "    if (streq(argv[1], \"mask-all\")) g_hwcap_mask = 0;\n"
+    "    else if (streq(argv[1], \"mask-aes\")) g_hwcap_mask = ~(u64)((1UL << 3) | (1UL << 4));\n"
+    "    else if (streq(argv[1], \"mask-sha1\")) g_hwcap_mask = ~(u64)(1UL << 5);\n"
+    "  }\n"
+    "  if (alien_lib_init() != 0) return 10;\n"
+    "  i64 fp = run_crypto_fp(7);\n"
+    "  if (fp < 0) return 11;\n"
+    "  wr_str(\"A64_LIB_FP=\"); wr_i64(fp);\n"
+    "  wr_str(\" AF=\"); wr_i64(rt_w1d_aead_hw_flags());\n"
+    "  wr_str(\" SF=\"); wr_i64(rt_has_sha_ni); wr_str(\"\\n\");\n"
+    "  alien_lib_shutdown();\n  return 0;\n}\n"))
+
+;; Freestanding AArch64 C host for the standalone `rt_zc_*` no-TC object (poisons x28 before every call!).
+(def- a64-zc-host-c () -> str
+  (cat
+    (a64-freestanding-base-c)
+    "extern i64 rt_zc_aes128_gcm_seal_ctx(const i64 *args);\n"
+    "extern i64 rt_zc_aes128_gcm_open_ctx(const i64 *args);\n"
+    "extern i64 rt_zc_aes256_gcm_seal_ctx(const i64 *args);\n"
+    "extern i64 rt_zc_aes256_gcm_open_ctx(const i64 *args);\n"
+    "extern i64 rt_zc_chacha20_poly1305_seal_ctx(const i64 *args);\n"
+    "extern i64 rt_zc_chacha20_poly1305_open_ctx(const i64 *args);\n"
+    "extern i64 rt_zc_sha256_raw(i64 mp, i64 mlen, i64 op, i64 ocap);\n"
+    "extern i64 rt_zc_hmac_sha256_raw(i64 kp, i64 klen, i64 mp, i64 mlen, i64 op, i64 ocap);\n"
+    "extern i64 rt_w1d_aead_hw_flags(void);\n"
+    "extern i64 rt_w1d_sha256_hw_flag(void);\n"
+    "#define CHK(c, code) do { if (!(c)) { wr_str(\"FAIL_\"); wr_i64(code); wr_str(\"\\n\"); return (code); } } while (0)\n"
+    "static i64 poison_x28_ctx(i64 (*fn)(const i64 *), const i64 *a) {\n"
+    "  register u64 p __asm__(\"x28\") = 0xdeadbeef00000001UL;\n"
+    "  __asm__ volatile(\"\" : \"+r\"(p));\n"
+    "  i64 r = fn(a);\n"
+    "  u64 q = p;\n"
+    "  return (q == 0xdeadbeef00000001UL) ? r : -999;\n}\n"
+    "static int memeq(const u8 *a, const u8 *b, u64 n) { for (u64 i=0;i<n;i++) if (a[i]!=b[i]) return 0; return 1; }\n"
+    "static void mfill(u8 *p, u64 n, u8 v) { for (u64 i=0;i<n;i++) p[i] = v; }\n"
+    "static void mcopy(u8 *d, const u8 *s, u64 n) { for (u64 i=0;i<n;i++) d[i] = s[i]; }\n"
+    "static int check_alg(int klen, i64 (*sf)(const i64*), i64 (*of)(const i64*), u8 *acc) {\n"
+    "  static u8 key[32], iv[12], aad[33], pt[300], ct[320], dec[340], tag[16];\n"
+    "  static const u64 lens[] = {0, 1, 15, 16, 17, 65, 257};\n"
+    "  for (u64 i = 0; i < 32; i++) key[i] = (u8)(i * 7 + 3);\n"
+    "  for (u64 i = 0; i < 12; i++) iv[i] = (u8)(i * 11 + 5);\n"
+    "  for (u64 i = 0; i < 33; i++) aad[i] = (u8)(i * 13 + 9);\n"
+    "  for (u64 li = 0; li < 7; li++) {\n"
+    "    u64 n = lens[li]; i64 alen = n ? 33 : 0; i64 ap = n ? (i64)aad : 0;\n"
+    "    for (u64 i = 0; i < n; i++) pt[i] = (u8)(i * 19 + li);\n"
+    "    i64 sa[12] = {(i64)key, klen, (i64)iv, 12, ap, alen, n ? (i64)pt : 0, (i64)n, n ? (i64)ct : 0, (i64)n, (i64)tag, 16};\n"
+    "    CHK(poison_x28_ctx(sf, sa) == (i64)n, 20);\n"
+    "    for (u64 i = 0; i < 16; i++) acc[i] ^= tag[i];\n"
+    "    for (u64 i = 0; i < n; i++) acc[i & 15] ^= ct[i];\n"
+    "    i64 oa[12] = {(i64)key, klen, (i64)iv, 12, ap, alen, n ? (i64)ct : 0, (i64)n, (i64)tag, 16, n ? (i64)dec : 0, (i64)n};\n"
+    "    CHK(poison_x28_ctx(of, oa) == (i64)n && memeq(dec, pt, n), 21);\n"
+    "    /* In-place contiguous ct||tag */\n"
+    "    mcopy(dec, pt, n);\n"
+    "    i64 isa[12] = {(i64)key, klen, (i64)iv, 12, ap, alen, (i64)dec, (i64)n, (i64)dec, (i64)(n+16), (i64)(dec+n), 16};\n"
+    "    CHK(poison_x28_ctx(sf, isa) == (i64)n && memeq(dec, ct, n) && memeq(dec + n, tag, 16), 22);\n"
+    "    i64 ioa[12] = {(i64)key, klen, (i64)iv, 12, ap, alen, (i64)dec, (i64)n, (i64)(dec+n), 16, (i64)dec, (i64)(n+16)};\n"
+    "    CHK(poison_x28_ctx(of, ioa) == (i64)n && memeq(dec, pt, n), 23);\n"
+    "    /* Tamper + odd-aligned (dec+1) STLR-safe zeroing */\n"
+    "    u8 bt[16]; mcopy(bt, tag, 16); bt[0] ^= 1; mfill(dec, n + 16, 0x5a); if (n) mfill(dec + 1, n, 0xcc);\n"
+    "    i64 ta[12] = {(i64)key, klen, (i64)iv, 12, ap, alen, (i64)ct, (i64)n, (i64)bt, 16, (i64)(dec + 1), (i64)n};\n"
+    "    CHK(poison_x28_ctx(of, ta) == -2 && dec[0] == 0x5a && dec[1 + n] == 0x5a, 24);\n"
+    "    for (u64 i = 0; i < n; i++) CHK(dec[1 + i] == 0, 25);\n"
+    "  }\n"
+    "  /* Partial overlap + bad tag_len + wraparound */\n"
+    "  i64 po[12] = {(i64)key, klen, (i64)iv, 12, 0, 0, (i64)dec, 32, (i64)(dec + 1), 32, (i64)tag, 16};\n"
+    "  CHK(poison_x28_ctx(sf, po) == -1, 26);\n"
+    "  i64 bt[12] = {(i64)key, klen, (i64)iv, 12, 0, 0, (i64)pt, 16, (i64)tag, 15, (i64)dec, 16};\n"
+    "  CHK(poison_x28_ctx(of, bt) == -1, 27);\n"
+    "  i64 wr[12] = {(i64)key, klen, (i64)iv, 12, 0, 0, (i64)0xfffffffffffffff8UL, 16, (i64)dec, 16, (i64)tag, 16};\n"
+    "  CHK(poison_x28_ctx(sf, wr) == -1, 28);\n  return 0;\n}\n"
+    "static int app_main(int argc, char **argv) {\n"
+    "  if (argc > 1 && streq(argv[1], \"mask-all\")) g_hwcap_mask = 0;\n"
+    "  u8 acc[16]; mfill(acc, 16, 0); u8 d1[32], d2[32], msg[200];\n"
+    "  for (u64 i = 0; i < 200; i++) msg[i] = (u8)(i * 23 + 1);\n"
+    "  int r;\n"
+    "  if ((r = check_alg(16, rt_zc_aes128_gcm_seal_ctx, rt_zc_aes128_gcm_open_ctx, acc)) != 0) return r;\n"
+    "  if ((r = check_alg(32, rt_zc_aes256_gcm_seal_ctx, rt_zc_aes256_gcm_open_ctx, acc)) != 0) return r;\n"
+    "  if ((r = check_alg(32, rt_zc_chacha20_poly1305_seal_ctx, rt_zc_chacha20_poly1305_open_ctx, acc)) != 0) return r;\n"
+    "  register u64 p28 __asm__(\"x28\") = 0xdeadbeef00000001UL; __asm__ volatile(\"\" : \"+r\"(p28));\n"
+    "  CHK(rt_zc_sha256_raw((i64)msg, 200, (i64)d1, 32) == 32 && p28 == 0xdeadbeef00000001UL, 30);\n"
+    "  CHK(rt_zc_hmac_sha256_raw((i64)d1, 32, (i64)msg, 200, (i64)d2, 32) == 32 && p28 == 0xdeadbeef00000001UL, 31);\n"
+    "  CHK(rt_zc_sha256_raw((i64)msg, 200, (i64)msg, 32) == 32 && memeq(msg, d1, 32), 32);\n"
+    "  CHK(rt_zc_hmac_sha256_raw((i64)d1, 32, (i64)d1, 16, (i64)d1, 32) == -1, 33);\n"
+    "  i64 fp = 0; for (u64 i = 0; i < 16; i++) fp = (fp * 131 + (acc[i] ^ d1[i] ^ d2[i])) & 0x3fffffffL;\n"
+    "  wr_str(\"A64_ZC_FP=\"); wr_i64(fp); wr_str(\" AF=\"); wr_i64(rt_w1d_aead_hw_flags());\n"
+    "  wr_str(\" SF=\"); wr_i64(rt_w1d_sha256_hw_flag()); wr_str(\"\\n\");\n"
+    "  return 0;\n}\n"))
+
+;; Extract `KEY=<val>` token from stdout line, or "".
+(def- tok-after ((line str) (key str)) -> str
+  (let ((i (string-find line key 0)))
+    (if (fx< i 0)
+      ""
+      (let* ((rest (sub line (fx+ i (len key)) (len line)))
+             (sp (string-find rest " " 0)))
+        (s/trim (if (fx< sp 0) rest (sub rest 0 sp)))))))
+
+;; Run one QEMU AArch64 guest with `-d in_asm -D <log>` and return `(stdout . trace)`.
+(def- run-a64-traced ((qemu str) (bin str) (arg str) (env (list str)) (log str)) -> (pair str str) (!io !fs-ro !exec !try)
+  (let* ((cmd (append (list "timeout" "60" qemu "-cpu" "max" "-U" "ALIEN_NO_HW_AEAD,ALIEN_NO_SHA_NI,ALIEN_A64_SHA2")
+                env (list "-d" "in_asm" "-D" log bin arg)))
+         (out (must-run cmd (cat "qemu " arg))))
+    (cons out (sh/read-file-or log ""))))
+
+;; Run live QEMU AArch64 `--lib` hardware-detection (HW + masked + env-off) and `rt_zc_*` x28-poisoned tests.
+(def- check-a64-qemu-live ((wd str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec !try)
+  (let ((clang (sh/which "clang"))
+        (lld (find-lld))
+        (qemu (sh/find-qemu-aarch64))
+        (objcopy (find-a64-objcopy)))
+    (cond
+      ((null clang) (progn (print "[SKIP] AArch64 QEMU --lib & rt_zc_* live tests: clang not found") st))
+      ((null lld) (progn (print "[SKIP] AArch64 QEMU --lib & rt_zc_* live tests: ld.lld not found") st))
+      ((null qemu) (progn (print "[SKIP] AArch64 QEMU --lib & rt_zc_* live tests: qemu-aarch64 not found") st))
+      ((null objcopy) (progn (print "[SKIP] AArch64 QEMU --lib & rt_zc_* live tests: objcopy not found") st))
+      (t
+        (let* ((cl-g (sh/path-join wd "clib_a64_g.o"))
+               (_gl (must-run (list objcopy "--globalize-symbol=rt_has_sha_ni" "--globalize-symbol=rt_w1d_aead_hw_flags"
+                                    (sh/path-join wd "clib_a64.o") cl-g) "objcopy clib"))
+               (lc (sh/path-join wd "a64_lib_host.c"))
+               (lo (sh/path-join wd "a64_lib_host.o"))
+               (le (sh/path-join wd "a64_lib_host"))
+               (_w1 (write-file lc (a64-stock-lib-host-c)))
+               (_c1 (must-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector"
+                                    "-nostdlib" "-O2" "-Wall" "-Wextra" "-Werror" "-c" lc "-o" lo) "clang a64 lib"))
+               (_l1 (must-run (list lld "-static" "-o" le lo cl-g) "lld a64 lib"))
+               (rhw (run-a64-traced qemu le "hw" nil (sh/path-join wd "t_hw.log")))
+               (rm0 (run-a64-traced qemu le "mask-all" nil (sh/path-join wd "t_m0.log")))
+               (rma (run-a64-traced qemu le "mask-aes" nil (sh/path-join wd "t_ma.log")))
+               (rms (run-a64-traced qemu le "mask-sha1" nil (sh/path-join wd "t_ms.log")))
+               (reo (run-a64-traced qemu le "hw" (list "-E" "ALIEN_NO_HW_AEAD=1" "-E" "ALIEN_NO_SHA_NI=1")
+                      (sh/path-join wd "t_eo.log")))
+               (fp (tok-after (car rhw) "A64_LIB_FP="))
+               (s1 (chk st (and (fx> (len fp) 0)
+                                (equal (tok-after (car rhw) "AF=") "67")
+                                (equal (tok-after (car rhw) "SF=") "1")
+                                (trace-has (cdr rhw) "rt_aead_aes128_gcm_hw")
+                                (trace-has (cdr rhw) "rt_aead_aes256_gcm_hw")
+                                (trace-has (cdr rhw) "rt_aead_chacha20_avx2")
+                                (trace-has (cdr rhw) "rt_sha256_blocks_shani")
+                                (trace-has (cdr rhw) "rt_sha1_blocks_shani"))
+                     (cat "QEMU AArch64 --lib HW dispatch: all 5 AES/PMULL/NEON/SHA2/SHA1 leaves ran (FP=" fp ")")
+                     (car rhw)))
+               (s2 (chk s1 (and (equal (tok-after (car rm0) "A64_LIB_FP=") fp)
+                                (equal (tok-after (car rm0) "AF=") "1")
+                                (equal (tok-after (car rm0) "SF=") "0")
+                                (not (trace-has (cdr rm0) "rt_aead_aes128_gcm_hw"))
+                                (not (trace-has (cdr rm0) "rt_aead_chacha20_avx2"))
+                                (not (trace-has (cdr rm0) "rt_sha256_blocks_shani"))
+                                (trace-has (cdr rm0) "rt_w1d_aes_gcm_sw")
+                                (trace-has (cdr rm0) "rt_w1d_sha256_blocks_scalar"))
+                     "QEMU AArch64 --lib AT_HWCAP=0 mask: portable fallback ran with bit-exact parity" (car rm0)))
+               (s3 (chk s2 (and (equal (tok-after (car rma) "A64_LIB_FP=") fp)
+                                (equal (tok-after (car rma) "AF=") "65")
+                                (not (trace-has (cdr rma) "rt_aead_aes128_gcm_hw"))
+                                (trace-has (cdr rma) "rt_aead_chacha20_avx2")
+                                (trace-has (cdr rma) "rt_sha256_blocks_shani"))
+                     "QEMU AArch64 --lib partial mask (no AES/PMULL): NEON ChaCha20 + SHA2 ran, AES portable" (car rma)))
+               (s4 (chk s3 (and (equal (tok-after (car rms) "A64_LIB_FP=") fp)
+                                (equal (tok-after (car rms) "SF=") "2")
+                                (trace-has (cdr rms) "rt_sha256_blocks_shani")
+                                (not (trace-has (cdr rms) "rt_sha1_blocks_shani")))
+                     "QEMU AArch64 --lib partial mask (no SHA1): rt_has_sha_ni=2, HW SHA2 ran, SHA1 scalar" (car rms)))
+               (s5 (chk s4 (and (equal (tok-after (car reo) "A64_LIB_FP=") fp)
+                                (equal (tok-after (car reo) "AF=") "1")
+                                (equal (tok-after (car reo) "SF=") "0")
+                                (not (trace-has (cdr reo) "rt_aead_aes128_gcm_hw"))
+                                (not (trace-has (cdr reo) "rt_sha256_blocks_shani")))
+                     "QEMU AArch64 --lib ALIEN_NO_HW_AEAD=1 + ALIEN_NO_SHA_NI=1 overrides honored via getenv" (car reo))))
+          (check-a64-zc-live wd clang lld qemu s5))))))
+
+;; Build and run the freestanding AArch64 `rt_zc_*` x28-poisoned kernel test under QEMU (-O1 & -O2, HW + masked).
+(def- check-a64-zc-live ((wd str) (clang str) (lld str) (qemu str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec !try)
+  (let* ((zc (sh/path-join wd "a64_zc_host.c"))
+         (zo (sh/path-join wd "a64_zc_host.o"))
+         (ze1 (sh/path-join wd "a64_zc_host_o1"))
+         (ze2 (sh/path-join wd "a64_zc_host_o2"))
+         (_w (write-file zc (a64-zc-host-c)))
+         (_c (must-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector"
+                             "-ffixed-x28" "-nostdlib" "-O2" "-Wall" "-Wextra" "-Werror" "-c" zc "-o" zo) "clang a64 zc"))
+         (_l1 (must-run (list lld "-static" "-o" ze1 zo (sh/path-join wd "zc_a64_o1.o")) "lld a64 zc o1"))
+         (_l2 (must-run (list lld "-static" "-o" ze2 zo (sh/path-join wd "zc_a64_o2.o")) "lld a64 zc o2"))
+         (r1h (run-a64-traced qemu ze1 "hw" nil (sh/path-join wd "tz1_hw.log")))
+         (rhw (run-a64-traced qemu ze2 "hw" nil (sh/path-join wd "tz2_hw.log")))
+         (rm0 (run-a64-traced qemu ze2 "mask-all" nil (sh/path-join wd "tz2_m0.log")))
+         (fp (tok-after (car rhw) "A64_ZC_FP="))
+         (s0 (chk st (and (equal (tok-after (car r1h) "A64_ZC_FP=") fp)
+                          (equal (tok-after (car r1h) "AF=") "67")
+                          (equal (tok-after (car r1h) "SF=") "1")
+                          (trace-has (cdr r1h) "rt_aead_aes128_gcm_hw")
+                          (trace-has (cdr r1h) "rt_sha256_blocks_shani"))
+               (cat "QEMU AArch64 -O1 rt_zc_* HW with poisoned x28 (FP=" fp ")") (car r1h)))
+         (s1 (chk s0 (and (fx> (len fp) 0)
+                          (equal (tok-after (car rhw) "AF=") "67")
+                          (equal (tok-after (car rhw) "SF=") "1")
+                          (trace-has (cdr rhw) "rt_aead_aes128_gcm_hw")
+                          (trace-has (cdr rhw) "rt_aead_aes256_gcm_hw")
+                          (trace-has (cdr rhw) "rt_aead_chacha20_avx2")
+                          (trace-has (cdr rhw) "rt_sha256_blocks_shani"))
+               (cat "QEMU AArch64 -O2 rt_zc_* HW with poisoned x28 (in-place/overlap/tamper/odd-align wipe, FP=" fp ")")
+               (car rhw))))
+    (chk s1 (and (equal (tok-after (car rm0) "A64_ZC_FP=") fp)
+                 (equal (tok-after (car rm0) "AF=") "1")
+                 (equal (tok-after (car rm0) "SF=") "0")
+                 (not (trace-has (cdr rm0) "rt_aead_aes128_gcm_hw"))
+                 (not (trace-has (cdr rm0) "rt_sha256_blocks_shani"))
+                 (trace-has (cdr rm0) "rt_w1d_aes_gcm_sw")
+                 (trace-has (cdr rm0) "rt_w1d_sha256_blocks_scalar"))
+      "QEMU AArch64 -O2 rt_zc_* masked portable fallback with poisoned x28 (bit-exact parity)" (car rm0))))
+
+;; Main test entrypoint: run static/deadstrip/no-TC, live x86-64 OpenSSL, and live QEMU AArch64 suites.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let ((wd (sh/mktemp-dir "zc_runtime_test"))
+        (od (find-objdump)))
+    (if (null wd)
+      (error "zc_runtime_test: mktemp-dir failed")
+      (let* ((st1 (check-static-and-deadstrip wd od (cons 0 0)))
+             (st2 (check-x64-live wd st1))
+             (st3 (check-a64-qemu-live wd st2))
+             (_rm (sh/rm-rf wd)))
+        (if (fx= (cdr st3) 0)
+          (progn
+            (print (cat "ZC_RUNTIME_TEST_PASSED (" (str (car st3)) " checks)"))
+            0)
+          (error (cat "zc_runtime_test failed: PASS=" (str (car st3)) " FAIL=" (str (cdr st3)))))))))

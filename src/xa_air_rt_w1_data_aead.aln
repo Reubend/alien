@@ -14,6 +14,9 @@
 (def xa-air-rt-w1d-aead-data ()
   (xa-append-fast '(
     (data "rt_d_aead_hw_flags" "raw" (0 0 0 0 0 0 0 0))
+    (data "rt_d_aead_no_hw" "string" "ALIEN_NO_HW_AEAD")
+    (data "rt_d_a64_sha2" "string" "ALIEN_A64_SHA2")
+    (data "rt_d_sha_hw_probed" "raw" (0 0 0 0 0 0 0 0))
     (data "rt_d_aead_bad_key" "string" "AEAD: invalid key length\n")
     (data "rt_d_aead_bad_nonce" "string" "AEAD: invalid nonce length\n")
     (data "rt_d_aead_bad_blk" "string" "AES-128-ECB: block must be 16 bytes\n")
@@ -136,7 +139,7 @@
 ;; Generated routine `rt_w1d_aes_sub_bytes(x)`: constant-time bitsliced Boyar-Peralta S-box over 8 byte lanes.
 (def- xa-air-rt-w1d-aes-sub-bytes-routine ()
   (list 'routine "rt_w1d_aes_sub_bytes" '((x i64)) '-> '(i64)
-    '(attrs noguard)
+    '(attrs noguard no-tc)
     (list 'let* '((m i64 72340172838076673)
                   (p0 i64 (and x m)) (p1 i64 (and (shr x 1) m))
                   (p2 i64 (and (shr x 2) m)) (p3 i64 (and (shr x 3) m))
@@ -149,7 +152,7 @@
 ;; Generated routine `rt_w1d_aes_enc_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES encryption in place.
 (def- xa-air-rt-w1d-aes-enc-planes-routine ()
   (list 'routine "rt_w1d_aes_enc_planes" '((rkp ptr) (nr i64) (pl ptr)) '-> '()
-    '(attrs noguard)
+    '(attrs noguard no-tc)
     (list 'let '((p0 i64 (xor (load i64 pl 0) (load i64 rkp 0)))
                  (p1 i64 (xor (load i64 pl 8) (load i64 rkp 8)))
                  (p2 i64 (xor (load i64 pl 16) (load i64 rkp 16)))
@@ -198,7 +201,7 @@
         ;; Zero caller-saved integer scratch registers (`rax/rcx/rdx/rsi/rdi/r8/r9/r10` on x86-64, `x0..x13` on AArch64)
         ;; from an already-zeroed buffer `z` so portable AES exits leave no keystream or round-state residue in GPRs.
         (routine "rt_w1d_aes_zero_regs" ((z ptr)) -> (i64)
-          (attrs noguard noinline)
+          (attrs noguard no-tc noinline)
           (let* ((v0 i64 (load-acq i64 z 0))   (v1 i64 (load-acq i64 z 8))
                  (v2 i64 (load-acq i64 z 16))  (v3 i64 (load-acq i64 z 24))
                  (v4 i64 (load-acq i64 z 32))  (v5 i64 (load-acq i64 z 40))
@@ -212,7 +215,7 @@
         ;; Scrub 3 KiB of dead stack frames below the caller (covering `expand_sw`/`sub_bytes`/`enc_sw`/`dec_sw`/`planes`/
         ;; `gcm`/`siv` spill slots) and zero caller-saved scratch registers. Invoked one frame above each portable worker.
         (routine "rt_w1d_aes_scrub_stack" () -> ()
-          (attrs noguard noinline)
+          (attrs noguard no-tc noinline)
           (let ((buf ptr (alloca 3072)))
             (call-void "rt_w1d_aead_zero_buf" buf 3072)
             (let ((z i64 (call "rt_w1d_aes_zero_regs" buf)))
@@ -220,7 +223,7 @@
 
         ;; Expand 16-byte AES-128 key at `kp` into 176-byte round-key table at `rk`.
         (routine "rt_w1d_aes128_expand_sw" ((kp i64) (rk ptr)) -> ()
-          (attrs noguard)
+          (attrs noguard no-tc)
           (let ((rc ptr (i64->ptr (val->i64 (data "rt_d_aes_rcon")))))
             (memcpy rk (i64->ptr kp) 16)
             (let ((r i64 0))
@@ -241,7 +244,7 @@
 
         ;; Expand 32-byte AES-256 key at `kp` into the 240-byte round-key table at `rk` (FIPS 197 section 5.2, Nk = 8).
         (routine "rt_w1d_aes256_expand_sw" ((kp i64) (rk ptr)) -> ()
-          (attrs noguard)
+          (attrs noguard no-tc)
           (let ((rc ptr (i64->ptr (val->i64 (data "rt_d_aes_rcon")))))
             (memcpy rk (i64->ptr kp) 32)
             (let ((i i64 8))
@@ -257,7 +260,7 @@
 
         ;; Pack one 16-byte block at `bp` into 16-bit lane at bit shift `sh` (0/16/32/48) of bit-planes `pl[0..7]`.
         (routine "rt_w1d_aes_pack1" ((bp i64) (pl ptr) (sh i64)) -> ()
-          (attrs noguard)
+          (attrs noguard no-tc)
           (let* ((p ptr (i64->ptr bp))
                  (w0 i64 (zext i64 (load i32 p 0))) (w1 i64 (zext i64 (load i32 p 4)))
                  (w2 i64 (zext i64 (load i32 p 8))) (w3 i64 (zext i64 (load i32 p 12)))
@@ -274,7 +277,7 @@
 
         ;; Unpack 16-bit lane at bit shift `sh` (0/16/32/48) of bit-planes `pl[0..7]` into 16 bytes at `op`.
         (routine "rt_w1d_aes_unpack1" ((pl ptr) (sh i64) (op i64)) -> ()
-          (attrs noguard)
+          (attrs noguard no-tc)
           (let ((dst ptr (i64->ptr op))
                 (w0 i64 0) (w1 i64 0) (w2 i64 0) (w3 i64 0)
                 (m i64 16843009)
@@ -293,7 +296,7 @@
 
         ;; Pack `nr + 1` 16-byte round keys at `rk` into `(nr + 1) * 8` 4-lane replicated bit-planes at `rkp`.
         (routine "rt_w1d_aes_pack_rk" ((rk ptr) (nr i64) (rkp ptr)) -> ()
-          (attrs noguard)
+          (attrs noguard no-tc)
           (let ((r i64 0) (m i64 16843009))
             (while (<= r nr)
               (let* ((rp i64 (shl r 4))
@@ -312,7 +315,7 @@
 
         ;; Encrypt one 16-byte block from `inp` to `outp` with `nr` rounds (10 or 14) of expanded round keys `rk`.
         (routine "rt_w1d_aes_enc_sw" ((rk ptr) (nr i64) (inp i64) (outp i64)) -> ()
-          (attrs noguard)
+          (attrs noguard no-tc)
           (let ((rkp ptr (alloca 960))
                 (pl ptr (alloca 64)))
             (call-void "rt_w1d_aes_pack_rk" rk nr rkp)
@@ -324,7 +327,7 @@
 
         ;; Portable ECB encrypt worker (`noinline` so caller's post-return `rt_w1d_aes_scrub_stack` covers all callee frames).
         (routine "rt_w1d_aes_ecb_enc_sw_run" ((kp i64) (nr i64) (bp i64) (op i64)) -> ()
-          (attrs noguard noinline)
+          (attrs noguard no-tc noinline)
           (let ((rk ptr (alloca 240)))
             (if (== nr 14) (call-void "rt_w1d_aes256_expand_sw" kp rk) (call-void "rt_w1d_aes128_expand_sw" kp rk))
             (call-void "rt_w1d_aes_enc_sw" rk nr bp op)
@@ -337,7 +340,7 @@
     ;; Portable constant-time GF(2^128) multiply in NIST SP 800-38D big-endian order:
     ;; `x` (16 B: [hi64, lo64]) *= `h` (16 B: [hi64, lo64]).
     (routine "rt_w1d_ghash_mul_sw" ((x ptr) (h ptr)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((xh i64 (load i64 x 0))
              (xl i64 (load i64 x 8))
              (vh i64 (load i64 h 0))
@@ -362,7 +365,7 @@
 
     ;; Update GHASH state `x` ([hi64, lo64] host-order big-endian ints) with `len` bytes from `bp`.
     (routine "rt_w1d_ghash_update_sw" ((x ptr) (h ptr) (bp i64) (blen i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let ((pos i64 0)
             (tmp ptr (alloca 16)))
         (while (<= (+ pos 16) blen)
@@ -384,7 +387,7 @@
 
     ;; Finalize GHASH and mask it with E(K, J0) to produce the 16-byte GCM tag.
     (routine "rt_w1d_gcm_tag_sw" ((x ptr) (h ptr) (ej0 ptr) (alen i64) (ilen i64) (tp ptr)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (store i64 x 0 (xor (load i64 x 0) (shl alen 3)))
       (store i64 x 8 (xor (load i64 x 8) (shl ilen 3)))
       (call-void "rt_w1d_ghash_mul_sw" x h)
@@ -393,7 +396,7 @@
 
     ;; Wipe an 8-byte-aligned stack secret buffer via release stores + fence (prevents dead-store elimination).
     (routine "rt_w1d_aead_zero_buf" ((p ptr) (n i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let ((base i64 (ptr->i64 p))
             (i i64 0))
         (while (< i n)
@@ -408,7 +411,7 @@
     ;; Match the HW leaves for `nr` = 10 (AES-128) or 14 (AES-256): seal writes a tag; open verifies the supplied
     ;; tag before CTR and returns 0 on failure. Wipes stack key buffers before every return (`noinline` for caller scrub).
     (routine "rt_w1d_aes_gcm_sw_inner" ((ctx ptr) (nr i64)) -> (i64)
-      (attrs noguard noinline)
+      (attrs noguard no-tc noinline)
       (let* ((kp i64 (load i64 ctx 0))
              (np i64 (load i64 ctx 8))
              (ap i64 (load i64 ctx 16))
@@ -496,7 +499,7 @@
 
     ;; Outer portable AES-GCM entry: runs `rt_w1d_aes_gcm_sw_inner` and scrubs dead callee frames + scratch regs.
     (routine "rt_w1d_aes_gcm_sw" ((ctx ptr) (nr i64)) -> (i64)
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let ((ok i64 (call "rt_w1d_aes_gcm_sw_inner" ctx nr)))
         (call-void "rt_w1d_aes_scrub_stack")
         (ret ok)))
@@ -511,7 +514,7 @@
   '(
     ;; RFC 8439 ChaCha20 single 64-byte block into `out64` for `(kp, np, ctr_u32)`.
     (routine "rt_w1d_chacha20_block_sw" ((kp i64) (np i64) (ctr i64) (out64 ptr)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((k ptr (i64->ptr kp))
              (n ptr (i64->ptr np))
              (s0 i64 1634760805)
@@ -584,7 +587,7 @@
 
     ;; XOR `ilen` bytes from `inp` to `outp` with ChaCha20 keystream starting at `ctr`.
     (routine "rt_w1d_chacha20_xor_sw" ((kp i64) (np i64) (ctr i64) (inp i64) (ilen i64) (outp i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let ((ks ptr (alloca 64))
             (pos i64 0))
         (while (< pos ilen)
@@ -614,7 +617,7 @@
     ;; Accumulate one 16-byte block at `bp` (with high bit `hibit` = 1<<24 or 0) into Poly1305 state `st`.
     ;; st layout (16 x i64 = 128 B): [0..4]=h0..h4, [5..9]=r0..r4, [10..13]=s1..s4 (5*r1..r4), [14..15]=pad0..pad1.
     (routine "rt_w1d_poly1305_blk" ((st ptr) (bp i64) (hibit i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((p ptr (i64->ptr bp))
              (t0 i64 (zext i64 (load i32 p 0)))
              (t1 i64 (zext i64 (load i32 p 4)))
@@ -646,7 +649,7 @@
 
     ;; Feed `blen` bytes from `bp` padded to 16-byte boundary with zero bytes into Poly1305 state `st`.
     (routine "rt_w1d_poly1305_padded" ((st ptr) (bp i64) (blen i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let ((pos i64 0)
             (tmp ptr (alloca 16)))
         (while (<= (+ pos 16) blen)
@@ -661,7 +664,7 @@
 
     ;; Compute RFC 8439 Poly1305 AEAD tag into `tagp` (16 B) from 32-byte `otk`, AAD, and ciphertext.
     (routine "rt_w1d_poly1305_aead" ((otk ptr) (ap i64) (alen i64) (cp i64) (clen i64) (tagp i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((st ptr (alloca 128))
              (lb ptr (alloca 16))
              (t0 i64 (and (zext i64 (load i32 otk 0)) 268435455))
@@ -719,33 +722,23 @@
 ;;; 4. Builtin entrypoints (GC-safe allocation, lazy HW dispatch, CT verify)
 ;;; ----------------------------------------------------------------------------
 
-;; Lazy HW capability fetch, CT tag compare, GCM dispatch, and AES-128 ECB builtin entrypoint.
+;; CT tag compare, GCM dispatch, and AES-128 ECB builtin entrypoint (`rt_w1d_aead_hw_flags` lives in `xa_air_rt_w1_data_zc_crypto.aln`).
 (def- xa-air-rt-w1d-aead-aes-dispatch ()
   '(
-    ;; Return cached AEAD HW capability flags (calling `rt_aead_hw_probe` once on first use).
-    (routine "rt_w1d_aead_hw_flags" () -> (i64)
-      (attrs noguard)
-      (let* ((p ptr (i64->ptr (val->i64 (data "rt_d_aead_hw_flags"))))
-             (f i64 (load i64 p 0)))
-        (if (!= f 0) (ret f))
-        (let ((v i64 (call "rt_aead_hw_probe" 0)))
-          (store i64 p 0 v)
-          (ret v))))
-
-    ;; Constant-time 16-byte tag equality check: returns 1 if equal, 0 otherwise.
+    ;; Constant-time 16-byte tag equality check: returns 1 if equal, 0 otherwise (branchless select).
     (routine "rt_w1d_aead_tag_eq" ((a i64) (b i64)) -> (i64)
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((pa ptr (i64->ptr a))
              (pb ptr (i64->ptr b))
              (d i64 (or (xor (load i64 pa 0) (load i64 pb 0))
                         (xor (load i64 pa 8) (load i64 pb 8)))))
-        (ret (if (== d 0) 1 0))))
+        (ret (select (== d 0) 1 0))))
 
     ;; Use the same authenticated-open contract for hardware and portable GCM (`nr` = 10 or 14 rounds); the HW leaf
     ;; reads the capability flags from ctx word 9 (bit 3 selects its VAES + VPCLMULQDQ 8-block loop) and `nonce_len`
     ;; from ctx word 10.
     (routine "rt_w1d_aes_gcm_dispatch" ((ctx ptr) (nr i64)) -> (i64)
-      (attrs noguard)
+      (attrs noguard no-tc)
       (store i64 ctx 72 (call "rt_w1d_aead_hw_flags"))
       (if (!= (and (load i64 ctx 72) 2) 0)
         (if (== nr 14)
@@ -898,7 +891,7 @@
     ;; and scrub block 0 (the Poly1305 OTK) themselves. Bit 4 (AVX-512) takes the ZMM leaf above 512 B (its single
     ;; 16-block batch loses to the 8-block AVX2 leaf below that); else bit 2 on x86-64 or bit 6 on AArch64.
     (routine "rt_w1d_cc_aead_hw" ((ctx ptr) (inp i64) (ilen i64) (outp i64) (isdec i64)) -> (i64)
-      (attrs noguard)
+      (attrs noguard no-tc)
       (store i64 ctx 32 inp)
       (store i64 ctx 40 ilen)
       (store i64 ctx 48 outp)
@@ -915,7 +908,7 @@
 
     ;; Fill the first 4 words of an AEAD ctx with the key, nonce and AAD pointers and the AAD length.
     (routine "rt_w1d_cc_ctx_init" ((ctx ptr) (kp i64) (np i64) (ap i64) (alen i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (store i64 ctx 0 kp)
       (store i64 ctx 8 np)
       (store i64 ctx 16 ap)
@@ -2847,13 +2840,13 @@
 (def xa-air-rt-w1d-aead-nonx64-stubs ()
   (xa-append-fast (xa-append-fast (xa-air-rt-w1d-simd-x64-stubs) (xa-air-rt-w1d-aes-blk-stubs nil))
     '(
-    (routine "rt_sha512_hw_probe" ((dummy i64)) -> (i64) (attrs noguard) (ret 1))
-    (routine "rt_sha512_blocks_hw" ((st i64) (blk i64) (n i64) (kp i64)) -> (i64) (attrs noguard) (ret 0))
-    (routine "rt_aead_hw_probe" ((dummy i64)) -> (i64) (attrs noguard) (ret 1))
-    (routine "rt_aead_aes128_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard) (ret 0))
-    (routine "rt_aead_aes128_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard) (ret 0))
-    (routine "rt_aead_aes256_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard) (ret 0))
-    (routine "rt_aead_chacha20_avx2" ((ctx i64)) -> (i64) (attrs noguard) (ret 0))
+    (routine "rt_sha512_hw_probe" ((dummy i64)) -> (i64) (attrs noguard no-tc) (ret 1))
+    (routine "rt_sha512_blocks_hw" ((st i64) (blk i64) (n i64) (kp i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+    (routine "rt_aead_hw_probe" ((dummy i64)) -> (i64) (attrs noguard no-tc) (ret 1))
+    (routine "rt_aead_aes128_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+    (routine "rt_aead_aes128_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+    (routine "rt_aead_aes256_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+    (routine "rt_aead_chacha20_avx2" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0))
     (routine "rt_pqc_hw_probe" ((dummy i64)) -> (i64) (attrs noguard) (ret 1))
     (routine "rt_keccak4x_hw" ((stp i64) (rcp i64)) -> (i64) (attrs noguard) (ret 0))
     (routine "rt_keccak1x_hw" ((stp i64) (rcp i64)) -> (i64) (attrs noguard) (ret 0))
@@ -2881,21 +2874,21 @@
 (def xa-air-rt-w1d-aead-a64-stubs ()
   (xa-append-fast (xa-append-fast (xa-air-rt-w1d-simd-x64-stubs) (xa-air-rt-w1d-aes-blk-stubs t))
     '(
-    (routine "rt_sha512_hw_probe" ((dummy i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 1))
+    (routine "rt_sha512_hw_probe" ((dummy i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 1))
     (routine "rt_sha512_blocks_hw" ((st i64) (blk i64) (n i64) (kp i64)) -> (i64)
-      (attrs noguard noinline a64-aead-hw)
+      (attrs noguard no-tc noinline a64-aead-hw)
       (ret 0))
-    (routine "rt_aead_hw_probe" ((dummy i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 1))
-    (routine "rt_aead_aes128_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-    (routine "rt_aead_aes128_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-    (routine "rt_aead_aes256_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-    (routine "rt_aead_chacha20_avx2" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-    (routine "rt_pqc_hw_probe" ((dummy i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 1))
-    (routine "rt_keccak4x_hw" ((stp i64) (rcp i64)) -> (i64) (attrs noguard) (ret 0))
-    (routine "rt_keccak1x_hw" ((stp i64) (rcp i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-    (routine "rt_ntt_avx2" ((vp i64) (mode i64) (zt i64) (aux i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
+    (routine "rt_aead_hw_probe" ((dummy i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 1))
+    (routine "rt_aead_aes128_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+    (routine "rt_aead_aes128_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+    (routine "rt_aead_aes256_gcm_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+    (routine "rt_aead_chacha20_avx2" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+    (routine "rt_pqc_hw_probe" ((dummy i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 1))
+    (routine "rt_keccak4x_hw" ((stp i64) (rcp i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+    (routine "rt_keccak1x_hw" ((stp i64) (rcp i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+    (routine "rt_ntt_avx2" ((vp i64) (mode i64) (zt i64) (aux i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
     (routine "rt_pqmul_avx2" ((dp i64) (ap i64) (bp i64) (ctl i64) (asb i64) (zt i64)) -> (i64)
-      (attrs noguard noinline a64-aead-hw) (ret 0))
+      (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
     (routine "rt_ecc_hw_probe" ((dummy i64)) -> (i64) (attrs noguard) (ret 1))
     (routine "rt_fe25519_mul_hw" ((dp i64) (ap i64) (bp i64)) -> (i64) (attrs noguard) (ret 0))
     (routine "rt_fe25519_sq_hw" ((dp i64) (ap i64) (n i64)) -> (i64) (attrs noguard) (ret 0))

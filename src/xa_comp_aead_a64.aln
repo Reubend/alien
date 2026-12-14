@@ -482,7 +482,6 @@
       (cons (list 'movz 14 0 0))
       (cons (list 'movz 17 0 0))
       (cons (list 'add-i 31 31 352))
-      (cons (list 'str-x 31 28 224))
       (cons (list 'ret)))))
 
 ;; Emit a complete AES-GCM leaf at label `lbl` for `nr` rounds with local label prefix `p`.
@@ -560,7 +559,7 @@
         (xa-a64ae-wipe-tail 240)
         (xa-a64ae-zero-gprs '(1 2 3 4 5 6 7 8 9))
         (cons (list 'add-i 31 31 240))
-        (cons (list 'movz 0 0 0)) (cons (list 'str-x 31 28 224)) (cons (list 'ret))))))
+        (cons (list 'movz 0 0 0)) (cons (list 'ret))))))
 
 ;; Emit `rt_aead_aes128_cbcmac_hw(x0 = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
 (def- xa-a64ae-cbcmac-ir (lbl)
@@ -584,7 +583,7 @@
         (xa-a64ae-wipe-tail 176)
         (xa-a64ae-zero-gprs '(1 2 3 4 9))
         (cons (list 'add-i 31 31 176))
-        (cons (list 'movz 0 0 0)) (cons (list 'str-x 31 28 224)) (cons (list 'ret))))))
+        (cons (list 'movz 0 0 0)) (cons (list 'ret))))))
 
 ;; Emit `rt_aead_aes128_ctr_hw(x0 = ctx {key, iv, in, in_len, out}) -> 0` (4-block CTR32BE, full wipe).
 (def- xa-a64ae-ctr-ir (lbl)
@@ -630,7 +629,7 @@
         (xa-a64ae-wipe-tail 192)
         (xa-a64ae-zero-gprs '(1 2 3 4 9 13 14))
         (cons (list 'add-i 31 31 192))
-        (cons (list 'movz 0 0 0)) (cons (list 'str-x 31 28 224)) (cons (list 'ret))))))
+        (cons (list 'movz 0 0 0)) (cons (list 'ret))))))
 
 ;; Emit `rt_aead_aes128_ecb_hw(x0 = ctx {key, in, out}) -> 0`, wiping the scalar and vector schedule and its frame.
 (def- xa-a64ae-ecb-ir (lbl)
@@ -647,7 +646,6 @@
         (xa-a64ae-zero-gprs '(1 2 3 4 9))
         (cons (list 'add-i 31 31 176))
         (cons (list 'movz 0 0 0))
-        (cons (list 'str-x 31 28 224))
         (cons (list 'ret))))))
 
 ;; Little-endian 32-bit word of the bytes of `s` at `off..off+3`, zero past the end.
@@ -981,7 +979,6 @@
           (->> a5
             (cons (list 'cmp-i 0 0))
             (cons (list 'add-i 31 31 64))
-            (cons (list 'str-x 31 28 224))
             (cons (list 'ret)))
           ".La_cc")
         ".La_cd"))))
@@ -1058,7 +1055,6 @@
     (reverse
       (->> (xa-a64ae-zero-vregs a3 '(0 1 2 3 4 5 6 7 16 20 21 22 23 24 25 26 27 28 29 30 31))
         (cons (list 'movz 0 1 0))
-        (cons (list 'str-x 31 28 224))
         (cons (list 'ret))))))
 
 ;; Add flags for each required AT_HWCAP bit, stopping at the first missing bit.
@@ -1067,18 +1063,24 @@
     (xa-a64ae-cap-flags (cdr caps) ret-lbl
       (cons (list 'movz 0 (nth 1 (car caps)) 0) (cons (list 'tbz 11 (caar caps) ret-lbl) acc)))))
 
-;; Emit a Linux feature probe with an exact environment override. An embedding without saved envp stays portable.
+;; Emit a Linux feature probe with an exact environment override.
+;; Standalone executables (`rt_cli_envp` != 0) walk envp and auxv; `--lib` builds (`rt_cli_envp` == 0) decode a
+;; caller-supplied `(AT_HWCAP << 1) | 1` word in x0 (x0 == 0 returns 1 portable).
 (def- xa-a64ae-cap-probe (lbl env caps)
   (let* ((a0 (xa-a64ae-stack-str (cons (list 'sub-i 31 31 32) (list (list 'lbl lbl))) env 0))
          (p (cat ".La_" lbl))
          (env-lbl (cat p "_env")) (cmp-lbl (cat p "_cmp"))
-         (aux-lbl (cat p "_aux")) (ret-lbl (cat p "_ret")))
+         (aux-lbl (cat p "_aux")) (cap-lbl (cat p "_cap")) (ret-lbl (cat p "_ret")))
     (reverse
       (->> a0
         (cons (list 'adr-lbl 9 "rt_cli_envp"))
         (cons (list 'ldr-x 9 9 0))
+        (cons (list 'mov-rr 11 0))
         (cons (list 'movz 0 1 0))
-        (cons (list 'cbz 9 ret-lbl))
+        (cons (list 'cbnz 9 env-lbl))
+        (cons (list 'cbz 11 ret-lbl))
+        (cons (list 'ubfm 11 11 1 63))
+        (cons (list 'b cap-lbl))
         (cons (list 'lbl env-lbl))
         (cons (list 'ldr-x 10 9 0))
         (cons (list 'add-i 9 9 8))
@@ -1102,10 +1104,10 @@
         (cons (list 'cbz 10 ret-lbl))
         (cons (list 'cmp-i 10 16))
         (cons (list 'bcond "ne" aux-lbl))
+        (cons (list 'lbl cap-lbl))
         (xa-a64ae-cap-flags caps ret-lbl)
         (cons (list 'lbl ret-lbl))
         (cons (list 'add-i 31 31 32))
-        (cons (list 'str-x 31 28 224))
         (cons (list 'ret))))))
 
 ;;; ----------------------------------------------------------------------------
@@ -1183,7 +1185,6 @@
         (cons (list 'str-q 0 31 32)) (cons (list 'str-q 0 31 48))
         (cons (list 'add-i 31 31 64))
         (cons (list 'movz 0 1 0))
-        (cons (list 'str-x 31 28 224))
         (cons (list 'ret))))))
 
 ;;; ----------------------------------------------------------------------------
@@ -1391,7 +1392,7 @@
       (xa-a64pq-ntt-mode ".La_pqn_ki" t t)
       (cons '(lbl ".La_pqn_done"))
       (xa-a64pq-clear '(0 1 2 16 17 18 19 25))
-      (cons '(movz 0 1 0)) (cons '(str-x 31 28 224)) (cons '(ret)))))
+      (cons '(movz 0 1 0)) (cons '(ret)))))
 
 ;; Emit ML-DSA pointwise multiplication, optionally accumulating with reduce32.
 ;; Offsets are traversed in increasing order as in the portable runtime.
@@ -1451,7 +1452,7 @@
       (xa-a64pq-mul-kem)
       (cons '(lbl ".La_pqm_done"))
       (xa-a64pq-clear '(0 1 2 4 5 16 17 18 19 25))
-      (cons '(movz 0 1 0)) (cons '(str-x 31 28 224)) (cons '(ret)))))
+      (cons '(movz 0 1 0)) (cons '(ret)))))
 
 ;;; ----------------------------------------------------------------------------
 ;;; 9. Backend entry

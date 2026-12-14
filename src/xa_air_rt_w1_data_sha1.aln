@@ -118,7 +118,7 @@
     ;; Hardware SHA-1 multi-block compressor stub; replaced by x86-64 SHA-NI and AArch64 ARMv8 SHA-1 leaves.
     ;; Callers gate entry on `rt_has_sha_ni == 1`, so targets without HW SHA-1 never execute this body.
     (routine "rt_sha1_blocks_shani" ((st ptr) (blk i64) (nblks i64)) -> ()
-      (attrs noguard noinline hw-sha1)
+      (attrs noguard no-tc noinline hw-sha1)
       (ret))
 
     ;; Zero a 64-byte scratch block (8-byte aligned) using 8 unrolled 64-bit stores.
@@ -131,7 +131,7 @@
     (routine "rt_w1d_sha1_raw" ((mp i64) (mlen i64) (op i64)) -> ()
       (attrs noguard)
       (let* ((iv ptr (i64->ptr (val->i64 (data "rt_d_sha1_iv"))))
-             (shani i64 (load i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0))
+             (shani i64 (call "rt_w1d_sha256_hw_flag"))
              (scr ptr (alloca 224))
              (st ptr scr)
              (wp ptr (ptr+ scr 24))
@@ -191,7 +191,7 @@
       (attrs noguard)
       (let* ((iv ptr (i64->ptr (val->i64 (data "rt_d_sha1_iv"))))
              (hcp ptr (i64->ptr (val->i64 (data "rt_d_hmac_consts"))))
-             (shani i64 (load i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0))
+             (shani i64 (call "rt_w1d_sha256_hw_flag"))
              (ip_c i64 (load i64 hcp 0))
              (op_c i64 (load i64 hcp 16))
              (scr ptr (alloca 408))
@@ -637,13 +637,13 @@
 (def xa-air-rt-w1d-aes-blk-stubs (a64-p)
   (if a64-p
     '(
-      (routine "rt_aead_aes_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-      (routine "rt_aead_aes128_cbcmac_hw" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0))
-      (routine "rt_aead_aes128_ctr_hw" ((ctx i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 0)))
+      (routine "rt_aead_aes_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+      (routine "rt_aead_aes128_cbcmac_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0))
+      (routine "rt_aead_aes128_ctr_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc noinline a64-aead-hw) (ret 0)))
     '(
-      (routine "rt_aead_aes_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard) (ret 0))
-      (routine "rt_aead_aes128_cbcmac_hw" ((ctx i64)) -> (i64) (attrs noguard) (ret 0))
-      (routine "rt_aead_aes128_ctr_hw" ((ctx i64)) -> (i64) (attrs noguard) (ret 0)))))
+      (routine "rt_aead_aes_ecb_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+      (routine "rt_aead_aes128_cbcmac_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0))
+      (routine "rt_aead_aes128_ctr_hw" ((ctx i64)) -> (i64) (attrs noguard no-tc) (ret 0)))))
 
 ;; Complete SHA-1, HMAC-SHA1, and AES block-mode routine list merged into `xa-air-rt-w1d-routines`.
 (def xa-air-rt-w1d-sha1-routines ()

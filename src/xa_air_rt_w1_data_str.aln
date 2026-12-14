@@ -829,18 +829,18 @@
 (def- xa-air-rt-w1d-crypto-part-01 ()
   '(
     (routine "rt_w1d_sha256_block" ((st ptr) (blk i64)) -> ()
-      (attrs noguard)
-      (if (!= (load i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0) 0)
+      (attrs noguard no-tc)
+      (if (!= (call "rt_w1d_sha256_hw_flag") 0)
         (tailcall "rt_sha256_blocks_shani" st blk 1)
         (tailcall "rt_w1d_sha256_blocks_scalar" st blk 1)))
 
     (routine "rt_w1d_sha_init" ((st ptr)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (memcpy st (i64->ptr (val->i64 (data "rt_d_sha_h0"))) 32)
       (store i64 st 32 0))
 
     (routine "rt_w1d_sha_update" ((st ptr) (buf i64) (n i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((tot0 i64 (load i64 st 32))
              (fill i64 (and tot0 63))
              (pos i64 0)
@@ -856,7 +856,7 @@
           (let ((rem_b i64 (shr (- n pos) 6)))
             (if (> rem_b 0)
               (let ((end_p i64 (+ pos (shl rem_b 6))))
-                (if (!= (load i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0) 0)
+                (if (!= (call "rt_w1d_sha256_hw_flag") 0)
                   (call-void "rt_sha256_blocks_shani" st (+ buf pos) rem_b)
                   (call-void "rt_w1d_sha256_blocks_scalar" st (+ buf pos) rem_b))
                 (set! pos end_p)))))
@@ -865,7 +865,7 @@
             (memcpy (i64->ptr (+ sbuf fill)) (i64->ptr (+ buf pos)) rem)))))
 
     (routine "rt_w1d_sha_final" ((st ptr) (out32 i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((tot i64 (load i64 st 32))
              (fill i64 (and tot 63))
              (sbuf i64 (+ (ptr->i64 st) 40))
@@ -897,12 +897,12 @@
 (def- xa-air-rt-w1d-crypto-part-02 ()
   '(
     (routine "rt_sha256_raw" ((msg_ptr i64) (mlen i64) (out32_ptr i64)) -> ()
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((scratch ptr (alloca 96))
              (st ptr scratch)
              (blk ptr (ptr+ scratch 32))
              (h0p ptr (i64->ptr (val->i64 (data "rt_d_sha_h0"))))
-             (shani i64 (load i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0))
+             (shani i64 (call "rt_w1d_sha256_hw_flag"))
              (pos i64 0))
         (vstore (vec i8 16) st 0  (vload (vec i8 16) h0p 0))
         (vstore (vec i8 16) st 16 (vload (vec i8 16) h0p 16))
@@ -997,7 +997,7 @@
 (def- xa-air-rt-w1d-hmac-sha256-raw-piece-1 ()
   '(
     let* ((scratch ptr (alloca 288))
-          (shani i64 (load i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0)))
+          (shani i64 (call "rt_w1d_sha256_hw_flag")))
      (if (== klen 32)
        (let* ((kptr ptr (i64->ptr kp))
               (k0 i64 (load i64 kptr 0))
@@ -1181,7 +1181,7 @@
   (xa-air-rt-w1d-concat
     (list
       '(routine "rt_hmac_sha256_raw" ((kp i64) (klen i64) (mp i64) (mlen i64) (outp i64)) -> ()
-         (attrs noguard))
+         (attrs noguard no-tc))
       (list (xa-air-rt-w1d-concat
               (list
                 (xa-air-rt-w1d-hmac-sha256-raw-piece-1)

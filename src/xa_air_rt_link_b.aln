@@ -730,6 +730,7 @@
        (or (and (fx>= (len s) 7) (equal (sub s 0 7) "rt_lib_"))
            (and (fx>= (len s) 7) (equal (sub s 0 7) "rt_pal_"))
            (and (fx>= (len s) 7) (equal (sub s 0 7) "rt_ffi_"))
+           (and (fx>= (len s) 6) (equal (sub s 0 6) "rt_zc_"))
            (and (fx>= (len s) 12) (equal (sub s 0 12) "rt_fbip_ffi_"))
            (and (fx>= (len s) 11) (equal (sub s 0 11) "rt_clo_ffi_"))
            (xa-air-rt-raw-fd-ptr-sym-p s)

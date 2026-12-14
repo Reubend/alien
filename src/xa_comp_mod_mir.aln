@@ -877,6 +877,9 @@
   (let* ((s0 (if (has visited "rt_d_simd_html") (xa-comp-rt-live-from-forms (xa-air-rt-w1d-html-data) nil visited nil acc em) (cons acc em)))
          (s1 (xa-comp-rt-live-from-forms
                '((data "rt_d_aead_hw_flags" "raw" (0 0 0 0 0 0 0 0))
+                 (data "rt_d_aead_no_hw" "string" "ALIEN_NO_HW_AEAD")
+                 (data "rt_d_a64_sha2" "string" "ALIEN_A64_SHA2")
+                 (data "rt_d_sha_hw_probed" "raw" (0 0 0 0 0 0 0 0))
                  (data "rt_d_aead_bad_key" "string" "AEAD: invalid key length\n")
                  (data "rt_d_aead_bad_nonce" "string" "AEAD: invalid nonce length\n")
                  (data "rt_d_aead_bad_blk" "string" "AES-128-ECB: block must be 16 bytes\n")

@@ -366,6 +366,8 @@
       ((equal name "quic_1rtt_zc_test.aln")
        (step g (cat f " (zero-alloc QUIC 1-RTT vectors, GC stats, AArch64 & OpenSSL parity)")
              (list runner "--lib-dir" "lib" f) "PASS quic_1rtt_zc_test"))
+      ((equal name "zc_runtime_test.aln")
+       (step g (cat f " (AArch64 --lib HW probe, no-TC, rt_zc_* vs OpenSSL & QEMU)") (list runner "--lib-dir" "lib" f) "ZC_RUNTIME_TEST_PASSED"))
       ((s/starts-with (sh/read-file-or f "") "#!")
        (step g (cat f " (alien-run)") (list runner "--lib-dir" "lib" f) ""))
       (t

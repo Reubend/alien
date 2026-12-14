@@ -164,14 +164,20 @@
     (and (not (null (xa-air-rt-in-list-p "x86-64" ch)))
          (null (xa-air-rt-in-list-p "windows" ch)))))
 
-;; True when `target` is a non-Apple, non-Windows AArch64 target whose backend substitutes the hand-written
-;; AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
+;; True when `target` is a non-Apple, non-Windows, non-freestanding AArch64 target whose backend substitutes the
+;; hand-written AESE/PMULL AEAD leaves (`xa_comp_aead_a64.aln`) for the `a64-aead-hw` stubs.
 (def xa-air-rt-target-a64-hw-aead-p (target)
   (let ((ch (xa-air-rt-target-chain target)))
     (and (not (null (xa-air-rt-in-list-p "aarch64" ch)))
       (null (xa-air-rt-in-list-p "windows" ch))
+      (null (xa-air-rt-in-list-p "freestanding" ch))
       (not (xa-air-rt-target-apple-p target)))))
 
+;; True when `target` is an Apple arm64 target (macOS, iOS, or iOS Simulator) with mandatory ARMv8.0-Crypto AEAD.
+(def xa-air-rt-target-apple-a64-p (target)
+  (let ((ch (xa-air-rt-target-chain target)))
+    (and (not (null (xa-air-rt-in-list-p "aarch64" ch)))
+         (xa-air-rt-target-apple-p target))))
 ;; Assembles merged runtime forms for a specific target, layering Win32 PAL overrides and non-x64 HW stubs.
 (def xa-air-rt-full-merged-forms-for (target)
   (cond
@@ -208,6 +214,8 @@
                   ((xa-air-rt-target-x64-sysv-p target) f0)
                   ((xa-air-rt-target-a64-hw-aead-p target)
                    (xa-append-fast (xa-append-fast f0 (xa-air-rt-w1d-aead-a64-stubs)) (xa-air-rt-w1d-modexp-nonx64-stubs)))
+                  ((xa-air-rt-target-apple-a64-p target)
+                   (xa-append-fast (xa-append-fast f0 (xa-air-rt-w1d-aead-apple-stubs)) (xa-air-rt-w1d-modexp-nonx64-stubs)))
                   (t (xa-append-fast (xa-append-fast f0 (xa-air-rt-w1d-aead-nonx64-stubs)) (xa-air-rt-w1d-modexp-nonx64-stubs))))))
        (if (xa-air-rt-target-x64-sysv-p target) f1 (xa-append-fast f1 (xa-air-rt-pal-ffi-bmi2-nonx64-stubs)))))))
 
