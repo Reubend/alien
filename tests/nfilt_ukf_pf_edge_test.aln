@@ -665,6 +665,143 @@
          (check agree "prepared and general 5D/2D EKF disagree, or a prepared Ok frame is unreadable")
          (check acc "5D/2D EKF posterior covariance inaccurate under a diffuse prior")
          (check (f64< ll-ani-diff 1.0e-12) "5D/2D prepared EKF log-likelihood drifted on anisotropic subnormal a00*dd1"))))
+;; Builds an n x n diagonal matrix with scalar s on the diagonal.
+(def- diag-n! ((n i64) (s f64) (i i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i n) out (diag-n! n s (fx+ i 1) (f64-vec-set out (fx* i (fx+ n 1)) s))))
+;; Wrapper allocating an n x n diagonal matrix with scalar s.
+(def- diag-n ((n i64) (s f64)) -> f64-vec (diag-n! n s 0 (f64-vec-make (fx* n n) 0.0)))
+;; Computes max absolute entrywise difference between equal-length vectors a and b.
+(def- max-diff ((a f64-vec) (b f64-vec) (i i64) (mx f64)) -> f64
+  (if (fx>= i (f64-vec-len a)) mx
+    (let* ((d (f64- (f64-vec-ref a i) (f64-vec-ref b i))) (ad (if (f64< d 0.0) (f64- 0.0 d) d)))
+      (max-diff a b (fx+ i 1) (if (f64> ad mx) ad mx)))))
+;; Validates Swing 197 kernels: Loewner EKF fast/Joseph boundary, 5D 3-mode IMM pipeline + mid-trace pause/resume,
+;; true matched Householder QR + rank-1 downdate SR-UKF across w0 < 0 / == 0 / > 0 & extreme scales, and lower5?/lower6? boundaries.
+(def- swing197-imm-ukf-regress-test () -> bool
+  (let* ((l (g/nfilt-default-limits)) (z5 (f64-vec-make 5 0.0)) (z6 (f64-vec-make 6 0.0))
+         (acv (f64-vec-from-list (list 1.0 0.0 0.5 0.0 0.0 0.0 1.0 0.0 0.5 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0)))
+         (fcv (lambda ((x f64-vec)) -> f64-vec (mv55 acv x 0 (f64-vec-make 5 0.0))))
+         (dfcv (lambda ((_ f64-vec)) -> f64-vec acv))
+         (h2 (lambda ((x f64-vec)) -> f64-vec (f64-vec-from-list (list (f64-vec-ref x 0) (f64-vec-ref x 1)))))
+         (dh2 (lambda ((_ f64-vec)) -> f64-vec (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0))))
+         (q5 (eye5 0.02)) (r2 (f64-vec-from-list (list 0.25 0.0 0.0 0.25))) (y2 (f64-vec-from-list (list 0.41 -0.27)))
+         (stp (ok (g/nfilt-ekf-prepare q5 r2 fcv h2 dfcv dh2 g/nfilt-subtract g/nfilt-subtract l)))
+         (cmp-ekf (lambda ((sc f64)) -> bool
+                    (let* ((st (ok (g/nfilt-state z5 (eye5 sc) l)))
+                           (fa (ok (funcall stp st y2))) (fb (ok (g/nfilt-ekf-step st y2 q5 r2 fcv h2 dfcv dh2 g/nfilt-subtract g/nfilt-subtract l)))
+                           (da (ok (g/nfilt-frame-data fa l))) (db (ok (g/nfilt-frame-data fb l)))
+                           (pa (ok (g/nfilt-covariance (at da 1) l))) (pb (ok (g/nfilt-covariance (at db 1) l)))
+                           (d-ll (let ((d (f64- (at da 3) (at db 3)))) (if (f64< d 0.0) (f64- 0.0 d) d))))
+                      (and (f64< d-ll 1.0e-12) (f64< (max-diff pa pb 0 0.0) (f64* 1.0e-12 (f64+ 1.0 sc)))))))
+         ;; 1) Loewner boundary: fast path (sc=1.0 -> p00 < 32*r), boundary crossing (sc=10.0 -> p00 > 32*r), and diffuse (sc=1e6).
+         (ok-loewner (and (funcall cmp-ekf 1.0) (funcall cmp-ekf 10.0) (funcall cmp-ekf 1.0e6)))
+         ;; 2) 5D 3-mode IMM pipeline: Weyl path, ill-conditioned mode, and mid-trace L-backed frame pause/resume parity vs nfilt-imm-step.
+         (p-tr (f64-vec-from-list (list 0.90 0.05 0.05 0.08 0.84 0.08 0.05 0.05 0.90)))
+         (w0 (f64-vec-from-list (list 0.5 0.3 0.2)))
+         (st-a (ok (g/nfilt-state z5 (eye5 1.0) l)))
+         (st-b (ok (g/nfilt-state z5 (f64-vec-set (eye5 1.0) 24 1.0e-9) l)))
+         (m-step (g/nfilt-ekf-prepare-imm q5 r2 fcv h2 dfcv dh2 g/nfilt-subtract g/nfilt-subtract l))
+         (ys (f64-vec-from-list (list 0.1 -0.1 0.3 -0.2 0.6 -0.1 0.9 0.0 1.2 0.1)))
+         (mix-cb (lambda ((mode int) (st g/NfiltState) (y f64-vec)) -> (r/Result g/NfiltFrame str)
+                   (if (and (= mode 1) (f64> (f64-vec-ref y 0) 0.55) (f64< (f64-vec-ref y 0) 0.65))
+                     (g/nfilt-ekf-step st y q5 r2 fcv h2 dfcv dh2 g/nfilt-subtract g/nfilt-subtract l)
+                     (funcall m-step mode st y))))
+         (s-w0 (ok (m/nfilt-imm-init (vec st-a st-a st-a) w0 l)))
+         (s-p0 (ok (m/nfilt-imm-init (vec st-a st-b st-a) w0 l)))
+         (imm-w (ok (m/nfilt-imm-run s-w0 p-tr m-step ys 2 l)))
+         (imm-p (ok (m/nfilt-imm-run s-p0 p-tr mix-cb ys 2 l)))
+         (f0 (ok (m/nfilt-imm-step s-p0 p-tr mix-cb (f64-vec-from-list (list 0.1 -0.1)) l)))
+         (f1 (ok (m/nfilt-imm-step (at f0 0) p-tr mix-cb (f64-vec-from-list (list 0.3 -0.2)) l)))
+         (f2 (ok (m/nfilt-imm-step (at f1 0) p-tr mix-cb (f64-vec-from-list (list 0.6 -0.1)) l)))
+         (f3 (ok (m/nfilt-imm-step (at f2 0) p-tr mix-cb (f64-vec-from-list (list 0.9 0.0)) l)))
+         (f4 (ok (m/nfilt-imm-step (at f3 0) p-tr mix-cb (f64-vec-from-list (list 1.2 0.1)) l)))
+         (ll-ref (f64+ (f64+ (f64+ (at f0 3) (at f1 3)) (f64+ (at f2 3) (at f3 3))) (at f4 3)))
+         (d-imm (let ((d (f64- (at imm-p 2) ll-ref))) (if (f64< d 0.0) (f64- 0.0 d) d)))
+         (p-run (ok (g/nfilt-covariance (at (car (reverse (at imm-p 1))) 1) l)))
+         (p-stp (ok (g/nfilt-covariance (at f4 1) l)))
+         (forged-pr (vec (quote __struct_nfilt_ukf/nfiltframe) (vec (quote __struct_nfilt_ukf/nfiltstate) z5 nil (f64-vec-make 25 -1.0))
+                      st-a (eye5 1.0) nil -1.0 0.5))
+         (bad-imm (m/nfilt-imm-run s-w0 p-tr
+                    (lambda ((_m int) (_s g/NfiltState) (_y f64-vec)) -> (r/Result g/NfiltFrame str) (r/Ok forged-pr)) ys 2 l))
+         (ok-imm (and (fx= (len (at imm-w 1)) 5) (fx= (len (at imm-p 1)) 5) (f64< d-imm 1.0e-12)
+                      (f64< (max-diff p-run p-stp 0 0.0) 1.0e-12) (r/err-p bad-imm)))
+         ;; 3) True matched Householder QR + rank-1 downdate 6D/3D SR-UKF across w0 < 0, w0 == 0, w0 > 0, and 1e-110 scale.
+         (f6 (lambda ((x f64-vec)) -> f64-vec
+               (f64-vec-from-list (list (f64+ (f64-vec-ref x 0) (f64* 0.1 (f64-vec-ref x 3))) (f64+ (f64-vec-ref x 1) (f64* 0.1 (f64-vec-ref x 4)))
+                                        (f64+ (f64-vec-ref x 2) (f64* 0.1 (f64-vec-ref x 5))) (f64-vec-ref x 3) (f64-vec-ref x 4) (f64-vec-ref x 5)))))
+         (h3 (lambda ((x f64-vec)) -> f64-vec (f64-vec-from-list (list (f64-vec-ref x 0) (f64-vec-ref x 1) (f64-vec-ref x 2)))))
+         (mk-sr (lambda ((al f64) (be f64) (ka f64) (sc f64)) -> bool
+                  (let* ((sg (ok (g/nfilt-sigma al be ka)))
+                         (s0 (ok (g/nfilt-state z6 (diag-n 6 sc) l)))
+                         (tr (g/nfilt-srukf-run s0 (f64-vec-from-list (list 0.1 -0.1 0.05 0.2 -0.15 0.08 0.3 -0.2 0.12)) 3
+                               (diag-n 6 (f64* 0.05 sc)) (diag-n 3 (f64* 0.2 sc)) f6 h3 g/nfilt-subtract g/nfilt-subtract sg l)))
+                    (if (r/err-p tr) nil
+                      (let ((sm (g/nfilt-urts-smooth (car (r/ok-val tr)) g/nfilt-subtract l)))
+                        (and (r/ok-p sm) (fx= (len (r/ok-val sm)) 3) (r/ok-p (g/nfilt-state-data (at (r/ok-val sm) 0) l))))))))
+         (ok-qr (and (funcall mk-sr 0.1 2.0 0.0 1.0) (funcall mk-sr 1.0 0.0 0.0 1.0)
+                     (funcall mk-sr 1.0 2.0 1.0 1.0) (funcall mk-sr 0.1 2.0 0.0 1.0e-110)))
+         ;; 4) lower5?/lower6? extreme-scale acceptance (1e-200, 1e200) & rejection (0.0, -0.0, -1e-300, +Inf, NaN, upper 1e-300).
+         (l6-lo (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (diag-n 6 1.0e-200) nil))
+         (l6-hi (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (diag-n 6 1.0e200) nil))
+         (l5-lo (vec (quote __struct_nfilt_ukf/nfiltstate) z5 (diag-n 5 1.0e-200) nil))
+         (l6-zero (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (f64-vec-set (diag-n 6 1.0) 14 0.0) nil))
+         (l6-nzero (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (f64-vec-set (diag-n 6 1.0) 14 -0.0) nil))
+         (l6-neg (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (f64-vec-set (diag-n 6 1.0) 21 -1.0e-300) nil))
+         (l6-inf (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (f64-vec-set (diag-n 6 1.0) 0 (f64/ 1.0 0.0)) nil))
+         (l6-nan (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (f64-vec-set (diag-n 6 1.0) 35 (f64/ 0.0 0.0)) nil))
+         (l6-up (vec (quote __struct_nfilt_ukf/nfiltstate) z6 (f64-vec-set (diag-n 6 1.0) 5 1.0e-300) nil))
+         (ok-low (and (r/ok-p (g/nfilt-state-data l6-lo l)) (r/ok-p (g/nfilt-state-data l6-hi l)) (r/ok-p (g/nfilt-state-data l5-lo l))
+                      (r/err-p (g/nfilt-state-data l6-zero l)) (r/err-p (g/nfilt-state-data l6-nzero l))
+                      (r/err-p (g/nfilt-state-data l6-neg l)) (r/err-p (g/nfilt-state-data l6-inf l))
+                      (r/err-p (g/nfilt-state-data l6-nan l)) (r/err-p (g/nfilt-state-data l6-up l)))))
+    (and (check ok-loewner "Loewner variance-ratio fast path vs Joseph boundary mismatch")
+         (check ok-imm "5D 3-mode IMM pipeline / pause-resume / forged-prior validation mismatch")
+         (check ok-qr "matched Householder QR + rank-1 downdate SR-UKF failed across w0 / scale matrix")
+         (check ok-low "lower5?/lower6? extreme-scale or invalid-pivot boundary check failed"))))
+;; Guards module privacy of the nfilt_ukf QR stage kernels: a leaked macro-generated name breaks this file's build.
+(def- qr6-u1! ((x i64)) -> i64 (fx+ x 1))
+;; Seals the swing197 review: Loewner fast-path frames stay readable or Err, the combined 5D builder keeps the exact
+;; chol-5 verdict on an exactly indefinite covariance, and zero Markov entries keep nfilt-imm-run / nfilt-imm-step parity.
+(def- swing197-review-regress-test () -> bool
+  (let* ((l (g/nfilt-default-limits)) (z5 (f64-vec-make 5 0.0)) (rho (f64- 1.0 9.094947017729282e-13))
+         (p (f64-vec-set (f64-vec-set (eye5 1.0) 13 rho) 17 rho))
+         (a (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (eye5 1.0) 12 1.0e5) 13 -1.0e5) 17 5.0e5) 18 -5.0e5))
+         (fa (lambda ((x f64-vec)) -> f64-vec (mv55 a x 0 (f64-vec-make 5 0.0))))
+         (dfa (lambda ((_ f64-vec)) -> f64-vec a))
+         (h2 (lambda ((x f64-vec)) -> f64-vec (f64-vec-from-list (list (f64-vec-ref x 0) (f64-vec-ref x 1)))))
+         (dh2 (lambda ((_ f64-vec)) -> f64-vec (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0))))
+         (rr (f64-vec-from-list (list 0.06250003255878667 0.0 0.0 0.06250003255878667)))
+         (stp (ok (g/nfilt-ekf-prepare (eye5 5.209405867382883e-7) rr fa h2 dfa dh2 g/nfilt-subtract g/nfilt-subtract l)))
+         (fr (funcall stp (ok (g/nfilt-state z5 p l)) (f64-vec-from-list (list 0.5 -0.25))))
+         (ok-loewner (or (r/err-p fr) (r/ok-p (g/nfilt-frame-data (r/ok-val fr) l))))
+         (pi (f64-vec-from-list (list 1.0000000000000002 -0.27753713779697575 -0.5102954100734791 0.11421226862952412 0.5475073329081834
+                                      -0.27753713779697575 0.08837374351539835 0.15459270435675976 -0.12341133317836939 -0.13110355144191704
+                                      -0.5102954100734791 0.15459270435675976 0.27523416985954313 -0.16026691064322446 -0.2556389929008121
+                                      0.11421226862952412 -0.12341133317836939 -0.16026691064322446 1.2909920760448814 -0.12042821251280464
+                                      0.5475073329081834 -0.13110355144191704 -0.2556389929008121 -0.12042821251280464 1.5713884259908426)))
+         (ok-comb (and (null (g/nfilt-state5-comb-from-p25 z5 pi)) (r/err-p (g/nfilt-state z5 pi l)) (fx= (qr6-u1! 1) 2)))
+         (acv (f64-vec-from-list (list 1.0 0.0 0.5 0.0 0.0 0.0 1.0 0.0 0.5 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0)))
+         (fcv (lambda ((x f64-vec)) -> f64-vec (mv55 acv x 0 (f64-vec-make 5 0.0))))
+         (m-step (g/nfilt-ekf-prepare-imm (eye5 0.02) (f64-vec-from-list (list 0.25 0.0 0.0 0.25)) fcv h2
+                   (lambda ((_ f64-vec)) -> f64-vec acv) dh2 g/nfilt-subtract g/nfilt-subtract l))
+         (pz (f64-vec-from-list (list 0.9 0.1 0.0 0.05 0.9 0.05 0.0 0.1 0.9)))
+         (st0 (ok (m/nfilt-imm-init (vec (ok (g/nfilt-state z5 (eye5 1.0) l)) (ok (g/nfilt-state z5 (eye5 2.0) l)) (ok (g/nfilt-state z5 (eye5 0.5) l)))
+                    (f64-vec-from-list (list 0.5 0.3 0.2)) l)))
+         (ys (f64-vec-from-list (list 0.1 -0.1 0.3 -0.2 40.0 -0.1 0.9 0.0 1.2 0.1)))
+         (run (ok (m/nfilt-imm-run st0 pz m-step ys 2 l)))
+         (f0 (ok (m/nfilt-imm-step st0 pz m-step (f64-vec-from-list (list 0.1 -0.1)) l)))
+         (f1 (ok (m/nfilt-imm-step (at f0 0) pz m-step (f64-vec-from-list (list 0.3 -0.2)) l)))
+         (f2 (ok (m/nfilt-imm-step (at f1 0) pz m-step (f64-vec-from-list (list 40.0 -0.1)) l)))
+         (f3 (ok (m/nfilt-imm-step (at f2 0) pz m-step (f64-vec-from-list (list 0.9 0.0)) l)))
+         (f4 (ok (m/nfilt-imm-step (at f3 0) pz m-step (f64-vec-from-list (list 1.2 0.1)) l)))
+         (ll-ref (f64+ (f64+ (f64+ (at f0 3) (at f1 3)) (f64+ (at f2 3) (at f3 3))) (at f4 3)))
+         (d-ll (let ((d (f64- (at run 2) ll-ref))) (if (f64< d 0.0) (f64- 0.0 d) d)))
+         (p-run (ok (g/nfilt-covariance (at (car (reverse (at run 1))) 1) l))) (p-stp (ok (g/nfilt-covariance (at f4 1) l)))
+         (ok-zero (and (fx= (len (at run 1)) 5) (f64< d-ll (f64* 1.0e-9 (f64+ 1.0 (if (f64< ll-ref 0.0) (f64- 0.0 ll-ref) ll-ref))))
+                       (f64< (max-diff p-run p-stp 0 0.0) 1.0e-9))))
+    (and (check ok-loewner "Loewner fast path returned an unreadable (non-SPD) frame")
+         (check ok-comb "nfilt-state5-comb-from-p25 accepted an exactly indefinite covariance or a QR stage name leaked")
+         (check ok-zero "zero-probability Markov transitions broke nfilt-imm-run / nfilt-imm-step parity"))))
 ;; Emits a marker only after all error and positive-control cases succeed.
 (def main () -> str
   (let* ((a (fixture)) (n (fuzz 0 a)) (s (stress a)) (c (sparse-control a)) (o (offset-control a)) (im (imm-recovery a)))
@@ -673,5 +810,5 @@
              (pf-batch-fallback-and-bm-edge-test) (seal-lazy-ekf-and-srukf-ws-test) (spd5-consistency-test)
              (dual-cov-consistent?) (mix3-and-sym5-edge-test) (swing153-deep-opt-edge-test)
              (swing153-review-regress-test) (swing182-ukf-imm-fastpath-test)
-             (swing182-review-regress-test))
+             (swing182-review-regress-test) (swing197-imm-ukf-regress-test) (swing197-review-regress-test))
       (cat "NFILT_EDGE_OK trials=" (str n) " raises=0 invalid_ok=0 PF_N=50000 ALL_TESTS_PASSED") "failed")))
