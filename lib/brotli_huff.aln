@@ -79,31 +79,37 @@
         (res/Err (HuffAux))
         (res/Ok (with-aux st (fx+ cur delta))))))
 
-  ;; Refill bit buffer up to 56 bits while unread bytes remain.
+  ;; Refill bit buffer up to 56 bits while unread bytes remain, clamping forged slen and guarding pos/bc bounds.
   (def br-refill ((st BrBits)) -> BrBits
-    (let ((pos (brbits-pos st)) (slen (brbits-slen st)) (bc (brbits-bc st)))
-      (if (or (fx>= pos slen) (fx> bc 48))
+    (let* ((src (brbits-src st))
+           (real-n (len src))
+           (slen0 (brbits-slen st))
+           (slen (if (fx> slen0 real-n) real-n slen0))
+           (pos (brbits-pos st))
+           (bc (brbits-bc st)))
+      (if (or (fx< pos 0) (fx>= pos slen) (fx< bc 0) (fx> bc 48))
         st
-        (let ((src (brbits-src st)) (bb (brbits-bb st)))
+        (let ((bb (brbits-bb st)))
           (if (and (fx<= bc 24) (fx<= (fx+ pos 4) slen))
             (br-refill (with-pos st (fx+ pos 4) (fxor bb (fxshl (bytes-u32-at src pos) bc))
                                  (fx+ bc 32) (brbits-work st)))
             (br-refill (with-pos st (fx+ pos 1) (fxor bb (fxshl (byte src pos) bc))
                                  (fx+ bc 8) (brbits-work st))))))))
 
-  ;; Read n bits (0 <= n <= 32) little-endian, charging 1 work unit and rejecting premature EOF.
+  ;; Read n bits (0 <= n <= 32) little-endian, charging 1 work unit and rejecting premature EOF or bad n.
   (def br-read-bits ((st BrBits) (n i64)) -> (res/Result (pair i64 BrBits) HuffErr)
-    (if (fx= n 0)
-      (res/Ok (cons 0 st))
-      (let* ((s1 (if (fx< (brbits-bc st) n) (br-refill st) st))
-             (bc (brbits-bc s1)))
-        (cond
-          ((fx< bc n) (res/Err (HuffCorrupt "eof")))
-          ((fx< (brbits-work s1) 1) (res/Err (HuffWork)))
-          (t (let* ((mask (fx- (fxshl 1 n) 1))
-                    (val (fxand (brbits-bb s1) mask)))
-               (res/Ok (cons val (with-pos s1 (brbits-pos s1) (fxshr (brbits-bb s1) n)
-                                           (fx- bc n) (fx- (brbits-work s1) 1))))))))))
+    (cond
+      ((fx= n 0) (res/Ok (cons 0 st)))
+      ((or (fx< n 0) (fx> n 32)) (res/Err (HuffCorrupt "bad-bits")))
+      (t (let* ((s1 (if (fx< (brbits-bc st) n) (br-refill st) st))
+                (bc (brbits-bc s1)))
+           (cond
+             ((fx< bc n) (res/Err (HuffCorrupt "eof")))
+             ((fx< (brbits-work s1) 1) (res/Err (HuffWork)))
+             (t (let* ((mask (fx- (fxshl 1 n) 1))
+                       (val (fxand (brbits-bb s1) mask)))
+                  (res/Ok (cons val (with-pos s1 (brbits-pos s1) (fxshr (brbits-bb s1) n)
+                                              (fx- bc n) (fx- (brbits-work s1) 1)))))))))))
 
   ;; Discard 0..7 padding bits to the next byte boundary, rejecting any nonzero padding bit.
   (def br-align-zero ((st BrBits)) -> (res/Result BrBits HuffErr)

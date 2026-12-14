@@ -728,7 +728,13 @@
                 ((res/Ok f) (is-err? (ttf/ttf-glyph-path f 1 0.0 0.0 16.0))))
               (match (ttf/ttf-parse-opts (build-dag-ttf 1 32) forged)
                 ((res/Err _) nil)
-                ((res/Ok f) (match (ttf/ttf-glyph-path f 1 0.0 0.0 16.0) ((res/Ok _) t) ((res/Err _) nil)))))))))))
+                ((res/Ok f) (match (ttf/ttf-glyph-path f 1 0.0 0.0 16.0) ((res/Ok _) t) ((res/Err _) nil))))))))
+      (no-raise! "forged make-svglimits clamps to svg-limits hard ceilings"
+        (lambda () -> bool
+          (let ((forged (svg/make-svglimits 10000 100000 1000000 67108864 67108864 67108864 100000000 100000000 1000000)))
+            (and (is-err? (svg/svg-render-opts "<svg width='32768' height='2'></svg>" 0 0 forged nil))
+                 (is-err? (svg/svg-render-opts "<svg width='67108864' height='1'></svg>" 0 0 forged nil))
+                 (is-err? (svg/svg-render-opts "<svg width='4' height='4'></svg>" 32768 1 forged nil)))))))))
 
 ;; Regression: a 16-byte simple glyph claiming 65,535 points over 2 flag bytes must reject before allocating
 ;; the 64 KiB/256 KiB flags u8-vec (each 2 flag bytes can repeat at most 256 points per OpenType glyf spec).

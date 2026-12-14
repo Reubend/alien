@@ -129,11 +129,14 @@
       (fxor ow (fxor (fxshl width 5) (fxor (fxshl base 9) (fxor (fxshl ob 18) (fxshl nw-mask 50)))))))
 
   ;; Converts a plain entry (sym|width<<8|base<<12) into a packed 60-bit/58-bit sequence entry for kind 0, 1, or 2.
+  ;; Bounds-checks sym and masks width/base so forged Fse tables fail closed instead of trapping OOB.
   (def decorate-entry ((entry i64) (sym i64) (kind i64)) -> i64
-    (cond ((fx= kind 0) (pack-len-entry (fse-width entry) (fse-base entry) (literal-code sym)))
-          ((fx= kind 1) (pack-off-entry sym (fse-width entry) (fse-base entry)))
-          ((fx= kind 2) (pack-len-entry (fse-width entry) (fse-base entry) (match-code sym)))
-          (t entry)))
+    (let ((w (fxand (fse-width entry) 15))
+          (b (fxand (fse-base entry) 511)))
+      (cond ((fx= kind 0) (if (or (fx< sym 0) (fx>= sym 36)) 0 (pack-len-entry w b (literal-code sym))))
+            ((fx= kind 1) (if (or (fx< sym 0) (fx>= sym 32)) 0 (pack-off-entry sym w b)))
+            ((fx= kind 2) (if (or (fx< sym 0) (fx>= sym 53)) 0 (pack-len-entry w b (match-code sym))))
+            (t entry))))
 
   ;; Converts symbol slots into state transitions in increasing state order.
   (def- transitions ((tab !i64-vec) (pos i64) (size i64) (lg i64) (next !i32-vec) (kind i64)) -> i64-vec

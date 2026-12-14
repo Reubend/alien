@@ -30,9 +30,17 @@
 
   ;; Reset CELT encoder state while preserving channel count and cached tables.
   (def celt-enc-reset ((st CeltEncState)) -> CeltEncState
-    (let ((cc (celtencstate-channels st)))
+    (let ((cc (if (fx= (celtencstate-channels st) 2) 2 1)))
       (make-celtencstate cc (f64-vec-make 2 0.0) (f64-vec-make (fx* cc 120) 0.0)
                          (f64-vec-make 42 0.0) 0 (celtencstate-tbl st))))
+
+  ;; True when a CeltEncState (including forged make-celtencstate) holds valid channel count and buffer lengths.
+  (def- valid-celt-enc-state? ((st CeltEncState)) -> bool
+    (let ((cc (celtencstate-channels st)))
+      (and (or (fx= cc 1) (fx= cc 2))
+           (fx>= (f64-vec-len (celtencstate-preemph-mem st)) 2)
+           (fx>= (f64-vec-len (celtencstate-in-mem st)) (fx* cc 120))
+           (fx>= (f64-vec-len (celtencstate-old-band-e st)) 42))))
 
   ;; Small integer/float utility helpers.
   (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
@@ -945,7 +953,8 @@
   (def celt-encode-with-ec ((st CeltEncState) (pcm f64-vec) (lm i64) (nb-bytes i64)
                             (start i64) (end i64) (enc rc/EcEnc)) -> (values CeltEncState rc/EcEnc)
     (let ((ch (celtencstate-channels st)))
-      (if (or (fx< lm 0) (fx> lm 3) (fx< start 0) (fx> end 21) (fx>= start end)
+      (if (or (not (valid-celt-enc-state? st))
+              (fx< lm 0) (fx> lm 3) (fx< start 0) (fx> end 21) (fx>= start end)
               (fx< nb-bytes 2) (fx> nb-bytes 1275)
               (fx< (f64-vec-len pcm) (fx* (fxshl 120 lm) ch)))
         (values st enc)
@@ -999,7 +1008,8 @@
   ;; Fails closed with empty bytes on invalid `lm`, `nb-bytes`, `end`, or short `pcm`.
   (def celt-encode-frame ((st CeltEncState) (pcm f64-vec) (lm i64) (nb-bytes i64) (end i64))
     -> (values str CeltEncState)
-    (if (or (fx< lm 0) (fx> lm 3) (fx< end 1) (fx> end 21) (fx< nb-bytes 2) (fx> nb-bytes 1275)
+    (if (or (not (valid-celt-enc-state? st))
+            (fx< lm 0) (fx> lm 3) (fx< end 1) (fx> end 21) (fx< nb-bytes 2) (fx> nb-bytes 1275)
             (fx< (f64-vec-len pcm) (fx* (fxshl 120 lm) (celtencstate-channels st))))
       (values "" st)
       (let ((enc0 (rc/ec-enc-init nb-bytes)))

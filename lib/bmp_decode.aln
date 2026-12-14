@@ -211,6 +211,15 @@
          (or (fx= (field-max (masks-a m)) 0)
              (and (fx= (field-shift (masks-a m)) 24) (fx= (field-max (masks-a m)) 255)))))
 
+  ;; Zero-allocation check that every uncompressed indexed pixel lies below nc before allocating the 4*w*h RGBA buffer.
+  (def- raw-indices-ok? ((s str) (w i64) (h i64) (bits i64) (first i64) (stride i64) (nc i64)
+                         (x i64) (y i64) (p i64)) -> bool
+    (cond
+      ((fx= y h) t)
+      ((fx= x w) (raw-indices-ok? s w h bits first stride nc 0 (fx+ y 1) (fx+ p stride)))
+      ((fx>= (read-index s p x bits) nc) nil)
+      (t (raw-indices-ok? s w h bits first stride nc (fx+ x 1) y p))))
+
   ;; Builds only the palettes/masks needed for this valid bitmap before allocating the checked RGBA raster.
   (def- decode-raster ((sp Spec) (indices u8-vec)) -> (res/Result img/Image str)
     (match (masks sp)
@@ -230,6 +239,9 @@
                    (raw (raster-bgra32 s w h (spec-first sp) (spec-stride sp) (spec-top-down sp) keep
                                        0 0 (row-offset sp indices 0) (strbuf-new bytes))))
               (img/image-make w h 4 8 (u8-vec-copy-str (u8-vec-make bytes 0) 0 raw))))
+           ((and (fx<= bits 8) (fx= (u8-vec-len indices) 0) (fx< n (fxshl 1 bits))
+                 (not (raw-indices-ok? s w h bits (spec-first sp) (spec-stride sp) n 0 0 (spec-first sp))))
+            (res/Err "bmp: palette index out of range"))
            (t (let ((tab (palette s (fx+ 14 dib) (if (fx= dib 12) 3 4) 0 n (i64-vec-make n 0))))
                 (raster sp tab m indices alpha (u8-vec-make bytes 0) 0 0 (row-offset sp indices 0) 0))))))))
 
