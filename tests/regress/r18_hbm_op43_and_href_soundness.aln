@@ -1,0 +1,61 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; Regression for R18-4B `xa-be-x64-pp-hoist-bt-mask` 4-element `op 43` (disp=0) crash
+;; and R18-3A `xa-air-opt-r18-range-fold-fn` `h.refine` dangling-var AIR verifier failures.
+
+;; Invoke `./build/alien-compiler --call <fn> --args <args>` and return `(rc stdout)`.
+(def- run-cc ((fn str) (args str)) -> (pair i64 str) !exec
+  (let ((r (sys-exec (list "./build/alien-compiler" "--call" fn "--args" args) "")))
+    (cons (car r) (cadr r))))
+
+;; Check whether `needle` occurs in `hay`.
+(def- has-sub ((hay str) (needle str)) -> bool
+  (fx>= (string-find hay needle 0) 0))
+
+;; Check that `xa-air-verify-str` accepts an AIR module string returned by a compiler pass.
+(def- verify-air-ok ((air-quoted str)) -> bool !exec
+  (let ((v (run-cc "xa-air-verify-str" (cat "(" air-quoted ")"))))
+    (and (fx= (car v) 0) (has-sub (cdr v) "(t nil)"))))
+
+;; Test 1: 4- and 5-element `op 43` rematerialized by `xa-be-x64-pp-hoist-bt-mask` must preserve arity (never emit `nil`)
+;; and assemble/encode identically across 4-element `(43 b i r)` and 5-element `(43 b i r disp)` forms.
+(def- test-hbm-op43 () -> bool !exec
+  (let* ((pfx "(((0 \"f\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (4 3 42) ")
+         (sfx " (4 0 72340172838076673) (263 0 6) (5 \"b\" \".L1\") (4 0 72340172838076673) (263 0 7) (5 \"b\" \".L1\") (4 0 72340172838076673) (263 0 8) (5 \"b\" \".L1\") (4 0 72340172838076673) (263 0 9) (5 \"b\" \".L1\") (4 0 72340172838076673) (263 0 10) (5 \"b\" \".L1\") (0 \".L1\") (4 0 0) (2 3 5 -16) (1 4 5) (19 5) (21)) t)")
+         (r4 (run-cc "xa-be-x64-pp-hoist-bt-mask" (cat pfx "(43 7 6 3)" sfx)))
+         (r5 (run-cc "xa-be-x64-pp-hoist-bt-mask" (cat pfx "(43 7 6 3 16)" sfx)))
+         (g4 (run-cc "xa-gas-inst" "((43 7 6 11))"))
+         (g50 (run-cc "xa-gas-inst" "((43 7 6 11 0))"))
+         (g5d (run-cc "xa-gas-inst" "((43 7 6 11 16))"))
+         (e4 (run-cc "xa-enc-inst-raw" "((43 7 6 11) nil 0 nil)"))
+         (e50 (run-cc "xa-enc-inst-raw" "((43 7 6 11 0) nil 0 nil)")))
+    (and (fx= (car r4) 0)
+      (has-sub (cdr r4) "(4 11 42) (43 7 6 11)")
+      (not (has-sub (cdr r4) "nil"))
+      (fx= (car r5) 0)
+      (has-sub (cdr r5) "(4 11 42) (43 7 6 11 16)")
+      (not (has-sub (cdr r5) "nil"))
+      (fx= (car g4) 0)
+      (has-sub (cdr g4) "mov dword ptr [rdi + rsi*4], r11d")
+      (fx= (car g50) 0)
+      (has-sub (cdr g50) "mov dword ptr [rdi + rsi*4], r11d")
+      (fx= (car g5d) 0)
+      (has-sub (cdr g5d) "mov dword ptr [rdi + rsi*4 + 16], r11d")
+      (fx= (car e4) 0)
+      (fx= (car e50) 0)
+      (equal (cdr e4) (cdr e50)))))
+
+;; Test 2: `xa-air-opt-r18-range-fold-fn` must not delete a folded `l.sar` var used by `h.refine` directly.
+(def- test-rf-href-direct () -> bool !exec
+  (let* ((ir "\"(air-module m (func f ((x i64 ((range 0 100)))) -> (i64) (attrs loop-opt) (block e ((x i64 ((range 0 100)))) (= (z i64) (l.sar x (i 63))) (jump b1)) (block b1 () (= (r i64) (h.refine z (fact (range 0 1)))) (ret r))))\"")
+         (r (run-cc "xa-air-opt-r17-post-mod-text" (cat "(" ir ")"))))
+    (and (verify-air-ok ir) (fx= (car r) 0) (verify-air-ok (cdr r)))))
+
+;; Test 3: `xa-air-opt-r18-range-fold-fn` must not delete a `l.sar(l.shl)` var whose target resolves transitively to an imm.
+(def- test-rf-href-trans () -> bool !exec
+  (let* ((ir "\"(air-module m (func f ((x i64 ((range 0 100)))) -> (i64) (attrs loop-opt) (block e ((x i64 ((range 0 100)))) (= (w i64) (l.sar x (i 63))) (= (s1 i64) (l.shl w (i 1))) (= (d i64) (l.sar s1 (i 1))) (jump b1)) (block b1 () (= (r i64) (h.refine d (fact (range 0 1)))) (ret r))))\"")
+         (r (run-cc "xa-air-opt-r17-post-mod-text" (cat "(" ir ")"))))
+    (and (verify-air-ok ir) (fx= (car r) 0) (verify-air-ok (cdr r)))))
+
+;; Entry point returning the 3 boolean regression results.
+(def main () -> (list bool) !exec
+  (list (test-hbm-op43) (test-rf-href-direct) (test-rf-href-trans)))
