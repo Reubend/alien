@@ -137,12 +137,28 @@
             (f64+ (f64* (f64- 1.0 s) (f64+ (f64* (f64- 1.0 u) (f64-vec-ref z k)) (f64* u (f64-vec-ref z (fx+ k 1)))))
                   (f64* s (f64+ (f64* (f64- 1.0 u) (f64-vec-ref z (fx+ k ny))) (f64* u (f64-vec-ref z (fx+ (fx+ k ny) 1)))))))))))
 
-  ;; Interpolates at (xq, yq): NaN for NaN input or, without extrapolation, outside the grid.
+  ;; Verifies Grid2D axes, values, and (when cubic) Hermite slope buffers to fail closed on forged records.
+  (def- grid2d-valid? ((g Grid2D)) -> bool
+    (let* ((x (grid2d-x g)) (y (grid2d-y g)) (z (grid2d-z g))
+           (nx (f64-vec-len x)) (ny (f64-vec-len y)))
+      (and (fx>= nx 2) (fx>= ny 2) (fx<= nx 4194304) (fx<= ny 4194304) (fx<= nx (fx/ 8388608 ny))
+           (let ((tot (fx* nx ny)))
+             (and (fx= (f64-vec-len z) tot)
+                  (vec-finite? x) (vec-finite? y) (vec-finite? z)
+                  (increasing x 1 nx) (increasing y 1 ny)
+                  (or (not (grid2d-cubic-p g))
+                      (let ((zx (grid2d-zx g)) (zy (grid2d-zy g)) (zxy (grid2d-zxy g)))
+                        (and (fx= (f64-vec-len zx) tot) (fx= (f64-vec-len zy) tot) (fx= (f64-vec-len zxy) tot)
+                             (vec-finite? zx) (vec-finite? zy) (vec-finite? zxy)))))))))
+
+  ;; Interpolates at (xq, yq): NaN for NaN input, forged grid, or (without extrapolation) outside the grid.
   (def interp2d-eval ((g Grid2D) (xq f64) (yq f64)) -> f64
-    (let* ((x (grid2d-x g)) (y (grid2d-y g)) (ex (grid2d-extrapolate g))
-           (i (is/spline-find x xq 0 ex))
-           (j (is/spline-find y yq 0 ex)))
-      (if (or (fx< i 0) (fx< j 0)) (f64/ 0.0 0.0) (eval-cell g x y i j xq yq))))
+    (if (not (grid2d-valid? g))
+      (f64/ 0.0 0.0)
+      (let* ((x (grid2d-x g)) (y (grid2d-y g)) (ex (grid2d-extrapolate g))
+             (i (is/spline-find x xq 0 ex))
+             (j (is/spline-find y yq 0 ex)))
+        (if (or (fx< i 0) (fx< j 0)) (f64/ 0.0 0.0) (eval-cell g x y i j xq yq)))))
 
   ;; Hinted batch evaluation loop (O(1) cell lookup on sorted or smooth query trajectories).
   (def- eval-loop ((g Grid2D) (x f64-vec) (y f64-vec) (ex bool) (xs f64-vec) (ys f64-vec)
@@ -154,9 +170,10 @@
           (eval-loop g x y ex xs ys (f64-vec-set out k (f64/ 0.0 0.0)) (fx+ k 1) n hi hj)
           (eval-loop g x y ex xs ys (f64-vec-set out k (eval-cell g x y i j xq yq)) (fx+ k 1) n i j)))))
 
-  ;; Interpolates at the points (xs[k], ys[k]) (Err when the coordinate vectors differ in length).
+  ;; Interpolates at the points (xs[k], ys[k]) (Err when the grid is invalid or query lengths differ).
   (def interp2d-eval-vec ((g Grid2D) (xs f64-vec) (ys f64-vec)) -> (res/Result f64-vec str)
-    (if (not (fx= (f64-vec-len xs) (f64-vec-len ys)))
-      (res/Err "interp2d: query coordinate lengths differ")
-      (res/Ok (eval-loop g (grid2d-x g) (grid2d-y g) (grid2d-extrapolate g) xs ys
-                         (f64-vec-make (f64-vec-len xs) 0.0) 0 (f64-vec-len xs) 0 0)))))
+    (cond
+      ((not (grid2d-valid? g)) (res/Err "interp2d: invalid or forged Grid2D"))
+      ((not (fx= (f64-vec-len xs) (f64-vec-len ys))) (res/Err "interp2d: query coordinate lengths differ"))
+      (t (res/Ok (eval-loop g (grid2d-x g) (grid2d-y g) (grid2d-extrapolate g) xs ys
+                            (f64-vec-make (f64-vec-len xs) 0.0) 0 (f64-vec-len xs) 0 0))))))

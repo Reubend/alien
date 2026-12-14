@@ -411,6 +411,25 @@
                       (equal (mc/mcmcchain-draws s0) (mc/mcmcchain-draws p0))
                       (equal (mc/mcmcchain-draws s1) (mc/mcmcchain-draws p1)))))))))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged BnGraph structs fail closed across d-separated?, query, joint, and map without OOB raises.
+(def- forged-bn-graph-ok? () -> bool
+  (let* ((n0 (b/bn-node 2 nil (f64-vec-from-list (list 0.4 0.6))))
+         (n1 (b/bn-node 2 (list 0) (f64-vec-from-list (list 0.2 0.8 0.7 0.3))))
+         (ev (i32-vec-make 2 -1)))
+    (match (b/bn-build (vec n0 n1) (p/prob-limits))
+      ((r/Err _) nil)
+      ((r/Ok g)
+       (and (r/err-p (b/bn-d-separated? (forge-put g 3 (vec (list 999) nil)) 0 1 ev))
+            (r/err-p (b/bn-query (forge-put g 9 (vec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))) (list 1) ev))
+            (r/err-p (b/bn-query (forge-put g 10 (i32-vec-make 2 999)) (list 1) ev))
+            (r/err-p (b/bn-joint (forge-put g 4 (vec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))) (list 1) ev))
+            (r/err-p (b/bn-map (forge-put g 4 (vec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))) (list 1) ev))
+            (r/ok-p (b/bn-query g (list 1) ev)))))))
+
 ;; Runs every invalid trial under a pure compilation; any raise fails the enclosing process.
 (def main () -> str
   (let ((review (main-review)))
@@ -430,6 +449,7 @@
       ((not (hmc-fused-boundaries-ok?)) "hmc fused leapfrog boundary regression")
       ((not (hmc-ptw-rem-and-256d-ok?)) "hmc PTW remainder and 256-D GC64K regression")
       ((not (hmc-8x-rem-and-par-ok?)) "hmc 8x remainder and serial==par regression")
+      ((not (forged-bn-graph-ok?)) "forged BnGraph regression")
       ((or (fx< (len review) 14) (not (equal (sub review 0 14) "PROB_REVIEW_OK"))) review)
       (t (let ((done (fuzz 0 60000 (rng/rng-from-seed 9037021))))
            (if (fx= done 60000) "PROB_EDGE_OK 60000 invalid trials; 0 raises"

@@ -286,6 +286,22 @@
          (check "ols huge coef" (f64* (f64-vec-ref (s/linearmodel-coefficients m-huge) 0) 1.0e308) 1.0 1e-12)
          (check "nm huge coords" (o/solution-value nm-sol) 0.0 1e-12))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies merge-moments rejects forged Moments with nonpositive count, negative m2/m4, or nonfinite fields.
+(def- forged-moments-regress? () -> bool
+  (match (s/summarize (f64-vec-from-list (list 1.0 2.0 3.0)))
+    ((res/Err _) nil)
+    ((res/Ok m)
+     (and (res/err-p (s/merge-moments (forge-put m 1 -1) m))
+          (res/err-p (s/merge-moments (forge-put m 1 0) m))
+          (res/err-p (s/merge-moments m (forge-put m 3 -1.0)))
+          (res/err-p (s/merge-moments m (forge-put m 5 -1.0)))
+          (res/err-p (s/merge-moments (forge-put m 2 (f64/ 0.0 0.0)) m))
+          (res/ok-p (s/merge-moments m m))))))
+
 ;; Runs the strict zero-capabilities statistics and optimizer checks.
 (def main () -> str
   (let ((x (f64-vec-from-list (list 1.0 4.0 2.0 1.0 8.0 3.0 0.0 7.0)))
@@ -298,4 +314,5 @@
       ((not (pearson-constant-regress?)) (error "pearson constant regressions"))
       ((not (dist-accuracy-regress?)) (error "distribution accuracy regressions"))
       ((not (extreme-scale-regress?)) (error "extreme scale regressions"))
+      ((not (forged-moments-regress?)) (error "forged moments regressions"))
       (t "ALL_TESTS_PASSED"))))

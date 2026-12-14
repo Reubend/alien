@@ -93,31 +93,25 @@
       (let ((out (row-dots rows v 0 (f64-vec-make (len rows) 0.0))))
         (if (m/f64-vec-all-finite-p out) (r/Ok out) (r/Err "linalg: overflow in mat-vec-mul")))))
 
-  ;; Test the full-simplex optimum, or add the donor of most negative reduced gradient. xr and xtr hold the rows of
-  ;; the normalized design and of its transpose.
-  (def- improve ((x m/Matrix) (xr (vec f64-vec)) (xtr (vec f64-vec)) (y f64-vec) (w f64-vec) (active (list i64))
-                 (tol f64) (i i64) (steps i64)) -> (r/Result EconSynthetic str)
-    (mac/let-result (r/Ok r/Err)
-      ((pred (rows-mul xr w)))
-      (let* ((u (f64-vec-axpy -1.0 y pred)) (rss (f64-vec-dot u u)))
-        (mac/let-result (r/Ok r/Err) ((g (rows-mul xtr u)))
-          (let* ((j (largest w 1 0)) (lam (f64-vec-ref g j))
-                 (cert (certificate g w lam 0 -1 0.0 (m/f64-abs (f64- 1.0 (f64-vec-sum w))))))
-            (cond
-              ((not (m/f64-finite-p rss)) (r/Err "econ SCM: nonfinite residual norm"))
-              ((not (f64> (cdr cert) tol)) (r/Ok (make-econsynthetic w rss (cdr cert) i)))
-              ((fx< (car cert) 0) (r/Err "econ SCM: no entering donor within tolerance"))
-              (t (active-loop x xr xtr y w (cons (car cert) (omit active (car cert))) tol i steps))))))))
-
-  ;; Alternate face minimizations and feasible boundary moves under a deterministic step limit.
+  ;; Alternate face minimizations, feasible boundary moves, and KKT improvement in a single self-tail loop (O(1) stack).
   (def- active-loop ((x m/Matrix) (xr (vec f64-vec)) (xtr (vec f64-vec)) (y f64-vec) (w f64-vec) (active (list i64))
                      (tol f64) (i i64) (steps i64)) -> (r/Result EconSynthetic str)
     (if (fx= i steps) (r/Err "econ SCM: active set did not converge")
       (mac/let-result (r/Ok r/Err) ((v (face-solve x y active)))
         (let* ((hit (boundary w v 0 -1 1.0)) (drop (car hit)))
-          (if (fx< drop 0) (improve x xr xtr y v active tol (fx+ i 1) steps)
+          (if (fx>= drop 0)
             (active-loop x xr xtr y (segment w v (cdr hit) drop 0 (f64-vec-make (len w) 0.0))
-              (omit active drop) tol (fx+ i 1) steps))))))
+              (omit active drop) tol (fx+ i 1) steps)
+            (mac/let-result (r/Ok r/Err) ((pred (rows-mul xr v)))
+              (let* ((u (f64-vec-axpy -1.0 y pred)) (rss (f64-vec-dot u u)) (ni (fx+ i 1)))
+                (mac/let-result (r/Ok r/Err) ((g (rows-mul xtr u)))
+                  (let* ((j (largest v 1 0)) (lam (f64-vec-ref g j))
+                         (cert (certificate g v lam 0 -1 0.0 (m/f64-abs (f64- 1.0 (f64-vec-sum v))))))
+                    (cond
+                      ((not (m/f64-finite-p rss)) (r/Err "econ SCM: nonfinite residual norm"))
+                      ((not (f64> (cdr cert) tol)) (r/Ok (make-econsynthetic v rss (cdr cert) ni)))
+                      ((fx< (car cert) 0) (r/Err "econ SCM: no entering donor within tolerance"))
+                      (t (active-loop x xr xtr y v (cons (car cert) (omit active (car cert))) tol ni steps))))))))))))
 
   ;; Normalize before solving so the donor weights and KKT tolerance are independent of input units. The transpose
   ;; validates the normalized design (finite, within limits), so its rows and the transpose's serve every product.

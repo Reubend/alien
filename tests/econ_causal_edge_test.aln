@@ -132,14 +132,37 @@
     (and (fx= (len cols) 8000) (f64= (f64-vec-ref (at cols 0) 0) 1.0)
          (f64= (f64-vec-ref (at cols 7999) 0) 1.0))))
 
+;; Fills deterministic group IDs mod m for O(1)-stack absorbed-rank stress testing.
+(def- fill-ids ((v !i64-vec) (i i64) (n i64) (m i64)) -> i64-vec
+  (if (fx>= i n) v (fill-ids (i64-vec-set v i (fxmod i m)) (fx+ i 1) n m)))
+
+;; Fills deterministic non-absorbed regressor values for two-way fixed effects.
+(def- fill-fe-x ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (fill-fe-x (f64-vec-set v i (f64+ 1.0 (f64* 0.01 (f64 (fxmod i 17))))) (fx+ i 1) n)))
+
+;; Fills deterministic outcome values for two-way fixed effects.
+(def- fill-fe-y ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (fill-fe-y (f64-vec-set v i (f64+ (f64 (fxmod i 7)) (f64* 0.03 (f64 (fxmod i 13))))) (fx+ i 1) n)))
+
+;; Verify econ-fe-twoway absorbed-rank stays O(1) stack on 6000 observations under Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- econ-fe-twoway-o1-stack? () -> bool
+  (let* ((n 6000)
+         (x (fill-fe-x (f64-vec-make n 0.0) 0 n))
+         (y (fill-fe-y (f64-vec-make n 0.0) 0 n))
+         (u (fill-ids (i64-vec-make n 0) 0 n 100))
+         (tids (fill-ids (i64-vec-make n 0) 0 n 60)))
+    (r/ok-p (p/econ-fe-twoway x y 1 u tids 'hc1 50 (e/econ-default-limits)))))
+
 ;; Keep an inexpensive AArch64 smoke invocation for the portability gate.
 (def smoke () -> str
   (let ((d (fixture)))
-    (if (and (allocation-limit d) (econ-cols-o1-stack?) (trials 0 2000 17 d (e/econ-default-limits)))
+    (if (and (allocation-limit d) (econ-cols-o1-stack?) (econ-fe-twoway-o1-stack?)
+             (trials 0 2000 17 d (e/econ-default-limits)))
       "ECON_EDGE_OK trials=2000 raises=0" (error "econometrics smoke failed"))))
 
 ;; Either backend must complete all trials with no caught raises and no NaNs in successes.
 (def main () -> str
   (let ((d (fixture)))
-    (if (and (allocation-limit d) (econ-cols-o1-stack?) (trials 0 56000 17 d (e/econ-default-limits)))
+    (if (and (allocation-limit d) (econ-cols-o1-stack?) (econ-fe-twoway-o1-stack?)
+             (trials 0 56000 17 d (e/econ-default-limits)))
       "ECON_EDGE_OK trials=56000 raises=0" (error "econometrics hostile-input tests failed"))))

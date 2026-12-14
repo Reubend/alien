@@ -74,13 +74,18 @@
         (t (let ((norm (normalize-sections coefs (f64-vec-make len 0.0) 0 n)))
              (if (dc/dsp-all-finite-p norm) (res/Ok (make-sos n norm)) (res/Err "dsp: sos normalization overflow")))))))
 
-  ;; "" when s is a well-formed cascade (guards hand-built Sos records), else a message.
+  ;; t iff every section of c has normalized leading denominator a0 = 1.0.
+  (def- a0-unit-p ((c f64-vec) (s i64) (n i64)) -> bool
+    (cond ((fx>= s n) t) ((not (f64= (f64-vec-ref c (fx+ (fx* s 6) 3)) 1.0)) nil) (t (a0-unit-p c (fx+ s 1) n))))
+
+  ;; "" when s is a well-formed cascade (guards hand-built or forged Sos records), else a message.
   (def- sos-check ((s Sos)) -> str
     (let ((n (sos-sections s)) (c (sos-coefs s)))
       (cond
         ((or (fx< n 1) (fx> n (max-sections))) "dsp: invalid sos section count")
         ((not (fx= (f64-vec-len c) (fx* n 6))) "dsp: sos coefficient length mismatch")
         ((not (dc/dsp-all-finite-p c)) "dsp: sos coefficients must be finite")
+        ((not (a0-unit-p c 0 n)) "dsp: sos section a0 must equal 1")
         (t ""))))
 
   ;; t iff every section has both poles strictly inside the unit circle (|a2| < 1 and |a1| < 1 + a2).

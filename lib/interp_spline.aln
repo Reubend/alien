@@ -1657,17 +1657,27 @@
              (r1 (f64- ri (f64* (f64-vec-ref mult i) rp))))
         (axis-rhs-solve! dx mult dg y (f64-vec-set rhs i r1) (fx+ i 1) nm1 sup0 rn r1 si))))
 
+  ;; Verifies SplineAxis buffer geometry, frame exponent, and BC tag before any indexed solve.
+  (def- spline-axis-ok? ((ax SplineAxis) (n i64) (k i64) (ex i64)) -> bool
+    (and (fixnump k) (fixnump ex) (fx>= k 0) (fx<= k 2) (fx>= ex -1152) (fx<= ex 1152) (fx>= n 2)
+         (fx= (f64-vec-len (splineaxis-dx ax)) (fx- n 1))
+         (or (fx<= n 2) (and (fx= n 3) (fx= k 0)) (not (fx= ex 0))
+             (and (fx= (f64-vec-len (splineaxis-mult ax)) n)
+                  (fx= (f64-vec-len (splineaxis-dg ax)) n)))))
+
   ;; Solves one line `y` in place into `rhs` using pre-factored axis `ax` (zero per-line matrix factorization or
-  ;; allocation for ordinary-scale lines; exact power-of-two fallback for extreme lines). Returns empty on overflow.
+  ;; allocation for ordinary-scale lines; exact power-of-two fallback for extreme lines). Returns empty on error.
   (def interp-axis-solve! ((ax SplineAxis) (y &f64-vec) (rhs !f64-vec)) -> !f64-vec
-    (let* ((xn (splineaxis-x ax)) (dx (splineaxis-dx ax)) (n (f64-vec-len xn)) (k (splineaxis-kind ax))
-           (bad (or (fx< k 0) (not (fx= (f64-vec-len y) n)) (not (fx= (f64-vec-len rhs) n))))
+    (let* ((xn (splineaxis-x ax)) (dx (splineaxis-dx ax)) (n (f64-vec-len xn))
+           (k (splineaxis-kind ax)) (ex (splineaxis-ex ax))
+           (bad (or (not (spline-axis-ok? ax n k ex))
+                    (not (fx= (f64-vec-len y) n)) (not (fx= (f64-vec-len rhs) n))))
            (ey (if bad 1 (value-frame y))))
       (cond
         ((fx= ey 1) (f64-vec-make 0 0.0))
-        ((or (fx<= n 2) (and (fx= n 3) (fx= k 0)) (not (fx= ey 0)) (not (fx= (splineaxis-ex ax) 0)))
+        ((or (fx<= n 2) (and (fx= n 3) (fx= k 0)) (not (fx= ey 0)) (not (fx= ex 0)))
          (let* ((yn (scale-into y (fx- 0 ey) (f64-vec-make n 0.0) 0))
-                (d (scaled (node-slopes-core xn yn k 0.0 k 0.0) (fx- (splineaxis-ex ax) ey))))
+                (d (scaled (node-slopes-core xn yn k 0.0 k 0.0) (fx- ex ey))))
            (if (vec-finite? d) (scale-into d 0 rhs 0) (f64-vec-make 0 0.0))))
         (t (let* ((m (fx- n 1))
                   (s0 (f64/ (f64- (f64-vec-ref y 1) (f64-vec-ref y 0)) (f64-vec-ref dx 0)))

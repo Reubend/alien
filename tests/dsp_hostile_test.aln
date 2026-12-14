@@ -498,6 +498,24 @@
          (match k2 ((res/Ok p) (fx= (car p) 5)) ((res/Err _) nil))
          (res/err-p k3))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged Sos records with a0 != 1.0 are rejected across filter, zi, and stability checks.
+(def- reg-forged-sos-a0 () -> bool
+  (match (df/dsp-sos-new (f64-vec-from-list (list 1.0 0.0 0.0 1.0 0.0 0.0)))
+    ((res/Err _) nil)
+    ((res/Ok s)
+     (let ((bad-zero (forge-put s 2 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0))))
+           (bad-two (forge-put s 2 (f64-vec-from-list (list 1.0 0.0 0.0 2.0 0.0 0.0))))
+           (sig (f64-vec-from-list (list 1.0 2.0 3.0 4.0))))
+       (and (res/err-p (df/dsp-sos-filter bad-zero sig))
+            (res/err-p (df/dsp-sos-filter bad-two sig))
+            (fx= (f64-vec-len (df/dsp-sos-zi bad-zero)) 0)
+            (not (df/dsp-sos-stable-p bad-zero))
+            (res/ok-p (df/dsp-sos-filter s sig)))))))
+
 ;; Replays every review reproducer; returns the number of failures.
 (def regress () -> i64 (!io !try)
   (fx+ (fx+ (fx+ (reg-run "C1 dct2/mfcc basis cap" (lambda () -> bool (reg-c1)))
@@ -518,8 +536,10 @@
                                               (lambda () -> bool (reg-wasm-o1-stack)))
                                      (fx+ (reg-run "mel subnormal fdelta and 61-bit copy-range/gcd"
                                                    (lambda () -> bool (reg-r659-mel-and-61b)))
-                                          (reg-run "subnormal fs kaiserord avoids 0.5*fs underflow div-by-zero"
-                                                   (lambda () -> bool (reg-subnormal-kaiserord))))))))))))
+                                          (fx+ (reg-run "subnormal fs kaiserord avoids 0.5*fs underflow div-by-zero"
+                                                        (lambda () -> bool (reg-subnormal-kaiserord)))
+                                               (reg-run "forged Sos a0 != 1.0 rejected"
+                                                        (lambda () -> bool (reg-forged-sos-a0)))))))))))))
 
 ;; Entry point: regressions, crafted sweep plus 52,000 mutated calls; prints the tallies and DSP_HOSTILE_OK.
 (def main () -> str (!io !try)
