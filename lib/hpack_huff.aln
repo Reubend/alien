@@ -13,7 +13,7 @@
   (export huff-codes huff-enc-table-new huff-enc32-table-new huff-encoded-len huff-encode-into
           huff-encode-into-tbl huff-encode-into-tbl32 huff-encode-full huff-encode huff-push-str
           huff-lut-new huff-lut32-new huff-decode huff-decode-limit huff-decode-limit32 huff-decode-fast32
-          huff-decode-fast32-s huff-err-text)
+          huff-decode-fast32-s huff-decode-fast32-s-trusted huff-err-text)
 
   ;; RFC 7541 Appendix B canonical code bit lengths for symbols 0..255 + EOS (256), biased by +48 ('5'..'N').
   (def- huff-lens-str () -> str
@@ -691,11 +691,19 @@
                 ((fx< i n) (dec32-lim lut s (fxor (fxshl (fx+ i 1) 8) (fx+ nb 8)) (fxor (fxshl a0 8) (byte s i)) n-lim sb))
                 (t (dec-tail32 lut a0 nb lim sb)))))))
 
-  ;; Single-return fast Huffman decode for caller-prechecked non-empty slices (0 <= i < n <= len(s), n < 2^28, 2*(n-i) <= lim):
+  ;; Single-return fast Huffman decode for caller-prechecked non-empty slices (0 <= i < n <= len(s), n < 2^28, len(lut) >= 4449):
   ;; returns the decoded string directly, or "" on any RFC 7541 Huffman error (zero multi-value wrapper overhead!).
-  (def huff-decode-fast32-s ((lut i32-vec) (s str) (i i64) (n i64)) -> str
+  (def huff-decode-fast32-s-trusted ((lut i32-vec) (s str) (i i64) (n i64)) -> str
     (let ((m (fx- n i)))
       (strbuf-to-str (dec32-fast-core (strbuf-new (fx+ (fx+ m (fxshr m 1)) 4)) lut s (fxor i (fxshl n 28)) 0 0))))
+
+  ;; Single-return public fast Huffman decode for non-empty slices (0 <= i < n <= len(s), n <= 268435440, len(lut) >= 4449):
+  ;; returns the decoded string directly, or "" on invalid bounds/LUT or any RFC 7541 Huffman error (zero multi-value wrapper overhead!).
+  (def huff-decode-fast32-s ((lut i32-vec) (s str) (i i64) (n i64)) -> str
+    (let ((m (fx- n i)))
+      (if (or (fx< i 0) (fx<= m 0) (fx> n (len s)) (fx> n 268435440) (fx< (i32-vec-len lut) 4449))
+        ""
+        (strbuf-to-str (dec32-fast-core (strbuf-new (fx+ (fx+ m (fxshr m 1)) 4)) lut s (fxor i (fxshl n 28)) 0 0)))))
 
   ;; Fast Huffman decode with no tight output cap (calls dec32-fast-core directly, zero wrapper overhead!).
   (def huff-decode-fast32 ((lut i32-vec) (s str) (i i64) (n i64)) -> (values str i64)
