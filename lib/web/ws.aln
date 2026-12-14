@@ -266,6 +266,8 @@
          (res/Err "ws: mask-key must be exactly 4 bytes"))
         ((and (fx>= op 8) (fx> plen 125))
          (res/Err "ws: control frame payload exceeds 125 bytes"))
+        ((fx> plen 67108850)
+         (res/Err "ws: framed message exceeds 64 MiB"))
         (t
          (let* ((b0 (fxor (if fin 128 0) op))
                 (len-hdr (cond
@@ -384,15 +386,16 @@
   (def ws-fragment-new () -> WsFragment
     (make-wsfragment 0 0 0 nil))
 
-  ;; Check a continuation against byte and fragment-count bounds and validate text after the final fragment.
+  ;; Check a continuation against byte and fragment-count bounds (clamped to 64 MiB) and validate text on FIN.
   (def- ws-fragment-continue ((state WsFragment) (f WsFrameData) (max-message i64)) -> (res/Result WsFragment i64)
     (let* ((op (wsfragment-opcode state))
            (size (wsfragment-size state))
            (cnt (wsfragment-count state))
-           (pl (wsframedata-payload f)))
+           (pl (wsframedata-payload f))
+           (lim (cond ((fx< max-message 0) 0) ((fx> max-message 67108864) 67108864) (t max-message))))
       (cond
         ((fx= op 0) (res/Err 1002))
-        ((or (fx> size max-message) (fx> (len pl) (fx- max-message size)) (fx>= cnt (WS-MAX-FRAGMENTS)))
+        ((or (fx< size 0) (fx> size lim) (fx> (len pl) (fx- lim size)) (fx>= cnt (WS-MAX-FRAGMENTS)))
          (res/Err 1009))
         (t
          (let ((parts (if (and (fx= op (WS-OP-TEXT)) (fx> (len pl) 0))
@@ -407,12 +410,13 @@
   ;; Validate message sequencing on decoded frames; control frames do not interrupt a message.
   (def ws-fragment-step ((state WsFragment) (f WsFrameData) (max-message i64)) -> (res/Result WsFragment i64)
     (let* ((op (wsframedata-opcode f))
-           (pl (wsframedata-payload f)))
+           (pl (wsframedata-payload f))
+           (lim (cond ((fx< max-message 0) 0) ((fx> max-message 67108864) 67108864) (t max-message))))
       (cond
         ((fx>= op 8) (res/Ok state))
-        ((fx= op (WS-OP-CONT)) (ws-fragment-continue state f max-message))
+        ((fx= op (WS-OP-CONT)) (ws-fragment-continue state f lim))
         ((not (fx= (wsfragment-opcode state) 0)) (res/Err 1002))
-        ((fx> (len pl) max-message) (res/Err 1009))
+        ((fx> (len pl) lim) (res/Err 1009))
         ((wsframedata-fin f) (res/Ok state))
         (t (res/Ok (make-wsfragment op (len pl) 1
                      (if (and (fx= op (WS-OP-TEXT)) (fx> (len pl) 0)) (list pl) nil))))))))

@@ -440,9 +440,10 @@
                    (t (cbor-emit-done src slen tv (fx+ i 2) tlen (fx+ l0 c) bend dcap k1 sp curd stk (wire-head mt hi lo sb)))))))
             (else (strbuf-clear! sb)))))))
 
-  ;; Entry wrapper allocating the fixed control stack for cbor-tape-emit.
+  ;; Entry wrapper allocating the fixed control stack for cbor-tape-emit, validating tape and depth bounds first.
   (def cbor-tape-emit-top ((src str) (tv i64-vec) (tlen i64) (l0 i64) (bend i64) (dcap i64) (ck i64) (sb !strbuf)) -> !strbuf
-    (if (or (fx< dcap 0) (fx> dcap 512)) (strbuf-clear! sb)
+    (if (or (fx< dcap 0) (fx> dcap 512) (fx< tlen 0) (fx> tlen (i64-vec-len tv)) (fx< l0 0) (fx< bend l0) (fx> bend 67108864))
+      (strbuf-clear! sb)
       (cbor-tape-emit src (len src) tv 0 tlen l0 bend dcap ck 8 0 (i64-vec-make (fx+ (fx* (fx+ dcap 2) 4) 12) 0) sb)))
 
   ;; Decodes CBOR mt7 simple, half-float (0xf9), and preferred binary32 (0xfa) items into stk[0..2] = (next_p, dsz, w0).
@@ -586,7 +587,9 @@
 
   ;; Entry point decoding a >= 256-byte container/tagged CBOR payload into a compact unboxed preorder tape; returns -38 to bail.
   (def cbor-tape-decode-raw ((s str) (n i64) (det bool) (indef bool) (mdc i64) (mic i64)) -> (values (? CborTapeRes) i64)
-    (let* ((est (fxshr n 5)) (cap (cond ((fx< est 64) 64) ((fx> est 262144) 262144) (t est)))
-           ((tv !i64-vec) (i64-vec-make cap 0))
-           ((stk !i64-vec) (i64-vec-make (fx+ (fx* (fx+ mdc 2) 4) 12) 0)))
-      (cbor-tape-loop s n det indef mdc mic 0 0 cap 0 0 8 0 0 tv stk))))
+    (if (or (fx< n 0) (fx> n (len s)) (fx< mdc 0) (fx> mdc 512) (fx< mic 0) (fx> mic 67108864))
+      (values nil -38)
+      (let* ((est (fxshr n 5)) (cap (cond ((fx< est 64) 64) ((fx> est 262144) 262144) (t est)))
+             ((tv !i64-vec) (i64-vec-make cap 0))
+             ((stk !i64-vec) (i64-vec-make (fx+ (fx* (fx+ mdc 2) 4) 12) 0)))
+        (cbor-tape-loop s n det indef mdc mic 0 0 cap 0 0 8 0 0 tv stk)))))

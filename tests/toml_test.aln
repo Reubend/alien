@@ -783,18 +783,26 @@
                (_ nil)))
             ((res/Err _) nil))))))
 
+;; Builds a depth-d shared binary TArray DAG (2^d virtual leaves from d allocations) for O(1) identity equality checks.
+(def- mk-toml-dag ((d i64) (v toml/TomlVal)) -> toml/TomlVal
+  (if (fx<= d 0) v (mk-toml-dag (fx- d 1) (toml/TArray (list v v)))))
+
 ;; Runs the complete pure TOML v1.0.0 suite and returns ALL_TESTS_PASSED or raises with failure details.
 (def main () -> str
-  (let ((tl (->> (make-tally 0 nil)
-              (t-strings-and-encoding)
-              (t-numbers-and-bools)
-              (t-datetimes)
-              (t-tables-and-rules)
-              (t-limits-and-api)
-              (t-round74-regressions)
-              (t-string-chunk-blocks)
-              (t-wasm-stack)
-              (t-fast-path-regressions))))
+  (let* ((dag40 (mk-toml-dag 40 (toml/toml-int 1)))
+         (tl (->> (make-tally 0 nil)
+               (t-strings-and-encoding)
+               (t-numbers-and-bools)
+               (t-datetimes)
+               (t-tables-and-rules)
+               (t-limits-and-api)
+               (t-round74-regressions)
+               (t-string-chunk-blocks)
+               (t-wasm-stack)
+               (t-fast-path-regressions)
+               (ck "toml-equal? depth-40 shared TArray DAG runs in O(1)"
+                   (and (toml/toml-equal? dag40 dag40)
+                        (not (toml/toml-equal? dag40 (mk-toml-dag 40 (toml/toml-int 2)))))))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "toml_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

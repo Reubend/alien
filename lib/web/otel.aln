@@ -284,22 +284,26 @@
         ((fx>= delta 0) (if (fx> base (fx- mx delta)) mx (fx+ base delta)))
         (t (let ((sum (fx+ base delta))) (if (fx< sum 0) 0 sum))))))
 
+  ;; Safely read bucket slot i from bs, returning 0 when a forged registry carries fewer than 14 slots.
+  (def- bucket-at ((bs (vec i64)) (i i64)) -> i64
+    (if (fx< i (len bs)) (at bs i) 0))
+
   ;; Return a copy of the 14-slot bucket vector with slot target incremented by 1 (saturating at max-sum-us).
   (def- inc-bucket-vec ((bs (vec i64)) (target i64)) -> (vec i64)
-    (vec (if (fx= target 0) (sat-inc-i64 (at bs 0)) (at bs 0))
-         (if (fx= target 1) (sat-inc-i64 (at bs 1)) (at bs 1))
-         (if (fx= target 2) (sat-inc-i64 (at bs 2)) (at bs 2))
-         (if (fx= target 3) (sat-inc-i64 (at bs 3)) (at bs 3))
-         (if (fx= target 4) (sat-inc-i64 (at bs 4)) (at bs 4))
-         (if (fx= target 5) (sat-inc-i64 (at bs 5)) (at bs 5))
-         (if (fx= target 6) (sat-inc-i64 (at bs 6)) (at bs 6))
-         (if (fx= target 7) (sat-inc-i64 (at bs 7)) (at bs 7))
-         (if (fx= target 8) (sat-inc-i64 (at bs 8)) (at bs 8))
-         (if (fx= target 9) (sat-inc-i64 (at bs 9)) (at bs 9))
-         (if (fx= target 10) (sat-inc-i64 (at bs 10)) (at bs 10))
-         (if (fx= target 11) (sat-inc-i64 (at bs 11)) (at bs 11))
-         (if (fx= target 12) (sat-inc-i64 (at bs 12)) (at bs 12))
-         (if (fx= target 13) (sat-inc-i64 (at bs 13)) (at bs 13))))
+    (vec (if (fx= target 0) (sat-inc-i64 (bucket-at bs 0)) (bucket-at bs 0))
+         (if (fx= target 1) (sat-inc-i64 (bucket-at bs 1)) (bucket-at bs 1))
+         (if (fx= target 2) (sat-inc-i64 (bucket-at bs 2)) (bucket-at bs 2))
+         (if (fx= target 3) (sat-inc-i64 (bucket-at bs 3)) (bucket-at bs 3))
+         (if (fx= target 4) (sat-inc-i64 (bucket-at bs 4)) (bucket-at bs 4))
+         (if (fx= target 5) (sat-inc-i64 (bucket-at bs 5)) (bucket-at bs 5))
+         (if (fx= target 6) (sat-inc-i64 (bucket-at bs 6)) (bucket-at bs 6))
+         (if (fx= target 7) (sat-inc-i64 (bucket-at bs 7)) (bucket-at bs 7))
+         (if (fx= target 8) (sat-inc-i64 (bucket-at bs 8)) (bucket-at bs 8))
+         (if (fx= target 9) (sat-inc-i64 (bucket-at bs 9)) (bucket-at bs 9))
+         (if (fx= target 10) (sat-inc-i64 (bucket-at bs 10)) (bucket-at bs 10))
+         (if (fx= target 11) (sat-inc-i64 (bucket-at bs 11)) (bucket-at bs 11))
+         (if (fx= target 12) (sat-inc-i64 (bucket-at bs 12)) (bucket-at bs 12))
+         (if (fx= target 13) (sat-inc-i64 (bucket-at bs 13)) (bucket-at bs 13))))
 
   ;; Escape a Prometheus 0.0.4 label value: backslash -> \\, double-quote -> \", newline -> \n, strip CR/controls.
   (def- prom-escape-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -356,7 +360,7 @@
       (make-otelregistry
         (put counts lbl next-c)
         (inc-bucket-vec (otelregistry-hist-buckets reg) bidx)
-        (if (fx> sum0 (fx- (max-sum-us) dur)) (max-sum-us) (fx+ sum0 dur))
+        (sat-add-i64 sum0 dur)
         (sat-inc-i64 (otelregistry-hist-count reg))
         (otelregistry-active-conns reg))))
 
@@ -439,7 +443,7 @@
   (def- render-hist-buckets ((bs (vec i64)) (i i64) (cum i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i 14)
       sb
-      (let* ((b (at bs i))
+      (let* ((b (bucket-at bs i))
              (cum1 (sat-add-i64 cum (if (fx< b 0) 0 b)))
              (line (cat "http_request_duration_seconds_bucket{le=\""
                         (latency-bucket-le i) "\"} " (str cum1) "\n"))

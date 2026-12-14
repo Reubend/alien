@@ -1911,7 +1911,7 @@
       ((TFloat xa) (match vb ((TFloat xb) (values (lx/f64-toml-eq? xa xb) work)) (_ (values nil work))))
       ((TBool ba) (match vb ((TBool bb) (values (if ba bb (not bb)) work)) (_ (values nil work))))
       ((TDateTime da) (match vb ((TDateTime db) (values (dt-equal? da db) work)) (_ (values nil work))))
-      ((TArray _) (match vb ((TArray _) (values t (cons (cons va vb) work))) (_ (values nil work))))
+      ((TArray _) (match vb ((TArray _) (values t (if (eq va vb) work (cons (cons va vb) work)))) (_ (values nil work))))
       ((TTable _) (match vb ((TTable _) (values t (cons (cons va vb) work))) (_ (values nil work))))))
 
   ;; Compares array elements inline for scalars and pushes only nested containers onto work.

@@ -301,7 +301,17 @@
       (chk "sat-hist-bucket-no-wrap" (fx= (at (otel/otelregistry-hist-buckets full-after) 0) mx))
       (chk "sat-prom-cum-bucket-nonneg"
         (and (fx>= (string-find txt (cat "http_request_duration_seconds_bucket{le=\"0.001\"} " (str mx) "\n") 0) 0)
-             (fx< (string-find txt "bucket{le=\"0.001\"} -" 0) 0))))))
+             (fx< (string-find txt "bucket{le=\"0.001\"} -" 0) 0)))
+      (chk "forged-short-buckets-and-neg-sum-safe"
+        (let* ((forged (otel/make-otelregistry (map) #() -50 0 0))
+               (rec (otel/otel-record-req forged "/" "GET" "2xx" 100))
+               (p1 (otel/otel-render-prometheus forged))
+               (p2 (otel/otel-render-prometheus rec)))
+          (and (fx= (len (otel/otelregistry-hist-buckets rec)) 14)
+               (fx= (otel/otelregistry-hist-sum-us rec) 100)
+               (fx= (otel/otelregistry-hist-count rec) 1)
+               (fx> (len p1) 0)
+               (fx>= (string-find p2 "http_request_duration_seconds_count 1\n" 0) 0)))))))
 
 ;; Run all web.otel tests.
 (def main () -> i64

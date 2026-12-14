@@ -33,44 +33,59 @@
       (let ((idx (bytes-find-byte-in s pos n b)))
         (if (fx< idx 0) n idx))))
 
+  ;; Hard 64 MiB ceiling on any single encoded SSE frame so callers never trip the runtime string limit.
+  (def- SSE-MAX-BYTES () -> i64 67108864)
+
   ;; Push "data: <line>\n" for every CR/LF/CRLF-delimited line in data into sb in O(N),
-  ;; caching next-lf and next-cr across iterations so absent CR/LF bytes are scanned at most once.
-  (def- push-data-lines ((data str) (pos i64) (n i64) (next-lf i64) (next-cr i64) (sb !strbuf)) -> str
+  ;; failing closed with Err if line expansion would exceed 64 MiB.
+  (def- push-data-lines ((data str) (pos i64) (n i64) (next-lf i64) (next-cr i64) (sb !strbuf)) -> (res/Result str str)
     (let* ((lf (if (fx< next-lf pos) (next-byte-pos data pos n 10) next-lf))
            (cr (if (fx< next-cr pos) (next-byte-pos data pos n 13) next-cr))
            (eol (if (fx< lf cr) lf cr))
-           ((sb0 !strbuf) (strbuf-push-str! sb "data: "))
-           ((sb1 !strbuf) (if (fx< pos eol) (strbuf-push-slice! sb0 data pos eol) sb0))
-           ((sb2 !strbuf) (strbuf-push-byte! sb1 10)))
-      (if (fx>= eol n)
-        (strbuf-to-str (strbuf-push-byte! sb2 10))
-        (let* ((is-crlf (and (fx= (byte data eol) 13)
-                             (fx< (fx+ eol 1) n)
-                             (fx= (byte data (fx+ eol 1)) 10)))
-               (next (fx+ eol (if is-crlf 2 1))))
-          (push-data-lines data next n lf cr sb2)))))
+           (seg-len (fx- eol pos))
+           (need (fx+ (strbuf-len sb) (fx+ seg-len (if (fx>= eol n) 8 7)))))
+      (if (fx> need (SSE-MAX-BYTES))
+        (res/Err "sse: encoded event exceeds 64 MiB")
+        (let* (((sb0 !strbuf) (strbuf-push-str! sb "data: "))
+               ((sb1 !strbuf) (if (fx< pos eol) (strbuf-push-slice! sb0 data pos eol) sb0))
+               ((sb2 !strbuf) (strbuf-push-byte! sb1 10)))
+          (if (fx>= eol n)
+            (res/Ok (strbuf-to-str (strbuf-push-byte! sb2 10)))
+            (let* ((is-crlf (and (fx= (byte data eol) 13)
+                                 (fx< (fx+ eol 1) n)
+                                 (fx= (byte data (fx+ eol 1)) 10)))
+                   (next (fx+ eol (if is-crlf 2 1))))
+              (push-data-lines data next n lf cr sb2)))))))
 
-  ;; Encode one SSE event with optional event/id fields and CRLF-safe multi-line data framing.
+  ;; Encode one SSE event with optional event/id fields and CRLF-safe multi-line data framing (<= 64 MiB).
   (def sse-event-bytes ((event str) (data str) (id str)) -> (res/Result str str)
-    (cond
-      ((not (sse-field-safe-p event)) (res/Err "sse: event must be UTF-8 without CR, LF or NUL"))
-      ((not (sse-field-safe-p id)) (res/Err "sse: id must be UTF-8 without CR, LF or NUL"))
-      ((not (scan/valid-utf8-p data)) (res/Err "sse: data must be UTF-8"))
-      (t
-       (let* (((sb0 !strbuf) (strbuf-new (fx+ (len data) (fx+ (len event) (fx+ (len id) 32)))))
-              ((sb1 !strbuf) (if (fx> (len event) 0)
-                               (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb0 "event: ") event) "\n")
-                               sb0))
-              ((sb2 !strbuf) (if (fx> (len id) 0)
-                               (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb1 "id: ") id) "\n")
-                               sb1)))
-         (res/Ok (push-data-lines data 0 (len data) -1 -1 sb2))))))
+    (let* ((elen (len event))
+           (dlen (len data))
+           (ilen (len id))
+           (hdr-len (fx+ (if (fx> elen 0) (fx+ elen 8) 0) (if (fx> ilen 0) (fx+ ilen 5) 0))))
+      (cond
+        ((not (sse-field-safe-p event)) (res/Err "sse: event must be UTF-8 without CR, LF or NUL"))
+        ((not (sse-field-safe-p id)) (res/Err "sse: id must be UTF-8 without CR, LF or NUL"))
+        ((not (scan/valid-utf8-p data)) (res/Err "sse: data must be UTF-8"))
+        ((fx> (fx+ hdr-len (fx+ dlen 8)) (SSE-MAX-BYTES)) (res/Err "sse: encoded event exceeds 64 MiB"))
+        (t
+         (let* ((est (fx+ hdr-len (fx+ dlen 32)))
+                (cap (if (fx> est (SSE-MAX-BYTES)) (SSE-MAX-BYTES) est))
+                ((sb0 !strbuf) (strbuf-new cap))
+                ((sb1 !strbuf) (if (fx> elen 0)
+                                 (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb0 "event: ") event) "\n")
+                                 sb0))
+                ((sb2 !strbuf) (if (fx> ilen 0)
+                                 (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb1 "id: ") id) "\n")
+                                 sb1)))
+           (push-data-lines data 0 dlen -1 -1 sb2))))))
 
-  ;; Encode a UTF-8 heartbeat/comment frame without embedded CR, LF or NUL.
+  ;; Encode a UTF-8 heartbeat/comment frame without embedded CR, LF or NUL (<= 64 MiB).
   (def sse-comment-bytes ((comment str)) -> (res/Result str str)
-    (if (not (sse-field-safe-p comment))
-      (res/Err "sse: comment must be UTF-8 without CR, LF or NUL")
-      (res/Ok (cat ": " comment "\n\n"))))
+    (cond
+      ((not (sse-field-safe-p comment)) (res/Err "sse: comment must be UTF-8 without CR, LF or NUL"))
+      ((fx> (len comment) (fx- (SSE-MAX-BYTES) 4)) (res/Err "sse: comment exceeds 64 MiB"))
+      (t (res/Ok (cat ": " comment "\n\n")))))
 
   ;; Encode an SSE client reconnection interval directive (retry: <ms>).
   (def sse-retry-bytes ((ms i64)) -> (res/Result str str)

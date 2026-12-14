@@ -1449,7 +1449,13 @@
                (fx= (ct/cbor-tape-skip tv fxmax 4 1) -1)
                (fx= (ct/cbor-tape-skip tv 0 -1 1) -1)
                (fx= (ct/cbor-tape-skip tv 0 1 1) -1)
-               (fx= (ct/cbor-tape-skip tv 0 2 1) 2))))))
+               (fx= (ct/cbor-tape-skip tv 0 2 1) 2)))
+      (ck "cbor-tape-decode-raw and cbor-tape-emit-top reject forged mdc, n, and tlen"
+          (and (bind ((r (? ct/CborTapeRes)) (rc i64)) (ct/cbor-tape-decode-raw "x" 1 nil t -100 100) (and (null r) (fx= rc -38)))
+               (bind ((r (? ct/CborTapeRes)) (rc i64)) (ct/cbor-tape-decode-raw "x" 1 nil t 1000000 100) (and (null r) (fx= rc -38)))
+               (bind ((r (? ct/CborTapeRes)) (rc i64)) (ct/cbor-tape-decode-raw (bytes-byte 129) 100 nil t 10 100) (and (null r) (fx= rc -38)))
+               (fx= (strbuf-len (ct/cbor-tape-emit-top "" (i64-vec-make 1 20) 10 0 10 8 10 (strbuf-new 8))) 0)
+               (fx= (strbuf-len (ct/cbor-tape-emit-top "" (i64-vec-make 1 20) -1 0 10 8 10 (strbuf-new 8))) 0))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point

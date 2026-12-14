@@ -971,9 +971,10 @@
   (def- equal-loop ((a (list XmlNode)) (b (list XmlNode))
                     (st (list (pair (list XmlNode) (list XmlNode))))) -> bool
     (cond
-      ((and (null a) (null b))
+      ((or (eq a b) (and (null a) (null b)))
        (if (null st) t (equal-loop (car (car st)) (cdr (car st)) (cdr st))))
       ((or (null a) (null b)) nil)
+      ((eq (car a) (car b)) (equal-loop (cdr a) (cdr b) st))
       (t
        (let ((na (car a)) (nb (car b)) (ta (cdr a)) (tb (cdr b)))
          (match na

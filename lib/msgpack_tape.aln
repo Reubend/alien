@@ -374,9 +374,11 @@
             (else (let* (((sb1 !strbuf) (mp-emit-cold-one src slen tv i tlen k w l0 bend sb)) (l1 (strbuf-len sb1)))
                     (if (fx= l1 0) sb1 (mp-emit-done src slen tv (fx+ i (if (fx= k 12) 2 3)) tlen l1 bend flags dcap k1 sp curd stk sb1)))))))))
 
-  ;; Entry wrapper allocating the fixed control stack for mp-tape-emit.
+  ;; Entry wrapper allocating the fixed control stack for mp-tape-emit, validating tape and depth bounds first.
   (def mp-tape-emit-top ((src str) (tv i64-vec) (tlen i64) (l0 i64) (bend i64) (flags i64) (dcap i64) (kc i64) (sb !strbuf)) -> !strbuf
-    (mp-tape-emit src (string-length src) tv 0 tlen l0 bend flags dcap kc 6 0 (i64-vec-make (fx+ (fx* (fx+ dcap 2) 3) 8) 0) sb))
+    (if (or (fx< dcap 0) (fx> dcap 128) (fx< tlen 0) (fx> tlen (i64-vec-len tv)) (fx< l0 0) (fx< bend l0) (fx> bend 67108864))
+      (strbuf-clear! sb)
+      (mp-tape-emit src (string-length src) tv 0 tlen l0 bend flags dcap kc 6 0 (i64-vec-make (fx+ (fx* (fx+ dcap 2) 3) 8) 0) sb)))
 
   ;; Decodes an ext/timestamp payload into stk[0..5] scratch slots for the tape decoder.
   (def- tape-ext-cold ((s str) (limit i64) (bcap i64) (p i64) (n i64) (stk !i64-vec)) -> !i64-vec
@@ -463,8 +465,9 @@
                       (sp i64) (curd i64) (maxd i64) (fl i64) (tv !i64-vec) (stk !i64-vec)) -> (res/Result MpTapeRes str)
     (cond
       ((fx> (fx+ ti 4) cap)
-       (let* ((ncap (fxshl cap 1)) ((tv2 !i64-vec) (copy-i64 tv (i64-vec-make ncap 0) 0 ti)))
-         (mp-tape-loop s limit cfg p ti ncap left sz sp curd maxd fl tv2 stk)))
+       (if (fx> cap 16777216) (res/Err "")
+         (let* ((ncap (fxshl cap 1)) ((tv2 !i64-vec) (copy-i64 tv (i64-vec-make ncap 0) 0 ti)))
+           (mp-tape-loop s limit cfg p ti ncap left sz sp curd maxd fl tv2 stk))))
       ((fx>= p limit) (res/Err (decode-error -1)))
       ((fx<= left 0) (res/Err (decode-error -2)))
       ((and (fx> sp 6) (fx= (fxand (i64-vec-ref stk (fx- sp 3)) 3) 2))
@@ -572,10 +575,15 @@
                         (3 (tape-done-item s limit cfg np (fx+ ti 3) cap k1 (fx+ sz dsz) sp curd maxd fl (put (put (put tv ti w0) (fx+ ti 1) w1) (fx+ ti 2) w2) stk1))
                         (else (tape-open-cont s limit cfg np w0 (fx= w1 1) dsz ti cap k1 sz sp curd maxd fl tv stk1))))))))))))
 
-  ;; Decodes a container payload >= 256 bytes into a compact unboxed preorder tape; returns Err "" on unsorted map bail.
+  ;; Decodes a container payload >= 256 bytes into a compact unboxed preorder tape; returns Err "" on bail or forged bounds.
   (def mp-tape-decode-raw ((s str) (n i64) (cfg MpTapeCfg)) -> (res/Result MpTapeRes str)
-    (let* ((est (fxshr n 5)) (cap (cond ((fx< est 64) 64) ((fx> est 262144) 262144) (t est)))
-           (fl0 (fxor (if (mptapecfg-utf8 cfg) 1 0) (fxor (if (mptapecfg-unique cfg) 2 0) 4)))
-           ((tv !i64-vec) (i64-vec-make cap 0))
-           ((stk !i64-vec) (i64-vec-make (fx+ (fx* (fx+ (mptapecfg-dcap cfg) 2) 3) 8) 0)))
-      (mp-tape-loop s n cfg 0 0 cap (mptapecfg-icap cfg) 0 6 0 0 fl0 tv stk))))
+    (let ((dcap (mptapecfg-dcap cfg)) (icap (mptapecfg-icap cfg)) (bcap (mptapecfg-bcap cfg)))
+      (cond
+        ((or (fx< n 0) (fx> n (string-length s))) (res/Err (decode-error -1)))
+        ((or (fx< dcap 0) (fx> dcap 128) (fx< icap 0) (fx> icap 200000) (fx< bcap 0) (fx> bcap 67108864)) (res/Err ""))
+        (t
+         (let* ((est (fxshr n 5)) (cap (cond ((fx< est 64) 64) ((fx> est 262144) 262144) (t est)))
+                (fl0 (fxor (if (mptapecfg-utf8 cfg) 1 0) (fxor (if (mptapecfg-unique cfg) 2 0) 4)))
+                ((tv !i64-vec) (i64-vec-make cap 0))
+                ((stk !i64-vec) (i64-vec-make (fx+ (fx* (fx+ dcap 2) 3) 8) 0)))
+           (mp-tape-loop s n cfg 0 0 cap icap 0 6 0 0 fl0 tv stk)))))))

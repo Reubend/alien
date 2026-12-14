@@ -1735,26 +1735,27 @@
           ((not (equal (car (car xs)) (car (car ys)))) nil)
           (t (push-map-work (cdr xs) (cdr ys) (cons (cons (cdr (car xs)) (cdr (car ys))) work)))))
 
-  ;; Processes explicit worklist pairs in O(1) call stack for deep YVal equality.
+  ;; Processes explicit worklist pairs in O(1) call stack for deep YVal equality (identity fast-path avoids O(2^D) DAG blowup).
   (def- yaml-eq-work ((work (list (pair YVal YVal)))) -> bool
     (if (null work) t
       (let* ((ab (car work)) (a (car ab)) (b (cdr ab)) (rest (cdr work)))
-        (match a
-          ((YNull) (match b ((YNull) (yaml-eq-work rest)) (_ nil)))
-          ((YBool ba) (match b ((YBool bb) (if (eq ba bb) (yaml-eq-work rest) nil)) (_ nil)))
-          ((YInt na) (match b ((YInt nb) (if (fx= na nb) (yaml-eq-work rest) nil)) (_ nil)))
-          ((YFloat xa) (match b ((YFloat xb) (if (codec/yaml-f64-eq? xa xb) (yaml-eq-work rest) nil)) (_ nil)))
-          ((YStr sa) (match b ((YStr sb) (if (equal sa sb) (yaml-eq-work rest) nil)) (_ nil)))
-          ((YSeq xa)
-           (match b
-             ((YSeq xb) (cond ((and (null xa) (null xb)) (yaml-eq-work rest)) ((or (null xa) (null xb)) nil)
-                              (t (let ((w1 (push-seq-work xa xb rest))) (if (null w1) nil (yaml-eq-work w1))))))
-             (_ nil)))
-          ((YMap ma)
-           (match b
-             ((YMap mb) (cond ((and (null ma) (null mb)) (yaml-eq-work rest)) ((or (null ma) (null mb)) nil)
-                              (t (let ((w1 (push-map-work ma mb rest))) (if (null w1) nil (yaml-eq-work w1))))))
-             (_ nil)))))))
+        (if (eq a b) (yaml-eq-work rest)
+          (match a
+            ((YNull) (match b ((YNull) (yaml-eq-work rest)) (_ nil)))
+            ((YBool ba) (match b ((YBool bb) (if (eq ba bb) (yaml-eq-work rest) nil)) (_ nil)))
+            ((YInt na) (match b ((YInt nb) (if (fx= na nb) (yaml-eq-work rest) nil)) (_ nil)))
+            ((YFloat xa) (match b ((YFloat xb) (if (codec/yaml-f64-eq? xa xb) (yaml-eq-work rest) nil)) (_ nil)))
+            ((YStr sa) (match b ((YStr sb) (if (equal sa sb) (yaml-eq-work rest) nil)) (_ nil)))
+            ((YSeq xa)
+             (match b
+               ((YSeq xb) (cond ((and (null xa) (null xb)) (yaml-eq-work rest)) ((or (null xa) (null xb)) nil)
+                                (t (let ((w1 (push-seq-work xa xb rest))) (if (null w1) nil (yaml-eq-work w1))))))
+               (_ nil)))
+            ((YMap ma)
+             (match b
+               ((YMap mb) (cond ((and (null ma) (null mb)) (yaml-eq-work rest)) ((or (null ma) (null mb)) nil)
+                                (t (let ((w1 (push-map-work ma mb rest))) (if (null w1) nil (yaml-eq-work w1))))))
+               (_ nil))))))))
 
   ;; Returns t when a and b are structurally equal (exact key order, NaN == NaN, -0.0 != +0.0) in O(1) call stack.
   (def yaml-equal? ((a YVal) (b YVal)) -> bool (yaml-eq-work (list (cons a b))))

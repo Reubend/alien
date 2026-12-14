@@ -317,7 +317,7 @@
              (cond
                ((fx< q 0) (values nil q))
                ((fx= wt 4) (values nil -10)) ((fx> wt 5) (values nil -9)) ((fx< bud 1) (values nil -7)) ((fx= wt 3) (values nil -99))
-               ((or (fx>= num (i64-vec-len fm)) (fx>= num 1048576)) (values nil -99))
+               ((or (fx< num 0) (fx>= num (i64-vec-len fm)) (fx>= num 1048576)) (values nil -99))
                (t (let* ((meta (i64-vec-ref fm num)) (kind (fxand meta 31)) (lab (fxand (fxshr meta 5) 3))
                          (ewt (fxand (fxshr meta 7) 7)) (pk (fxand (fxshr meta 10) 1)) (oof (fxand (fxshr meta 11) 1)))
                     (cond
@@ -330,17 +330,19 @@
                              ((fx< b 0) (values nil b)) ((fx= a b) (values nil -99))
                              ((fx> (fx- b a) 65536) (values nil -99))
                              ((fx> (fx/ (fx- b a) 10) (fx- bud 1)) (values nil -7))
-                             (t (let* ((need (fx+ (fx+ ti 6) (fx- b a))) (ncap (if (fx> need cap) (fxshl need 1) cap))
-                                       ((tv0 !i64-vec) (if (fx> need cap) (pb-copy-i64 tv (i64-vec-make ncap 0) 0 ti) tv))
-                                       ((tvp !i64-vec) (pack-u32-tape s a b (fx+ ti 2) 0 0 (fx- bud 1) tv0))
-                                       (rc (i64-vec-ref tvp 0)))
-                                  (if (fx< rc 0) (values nil rc)
-                                    (let* ((ti2 (i64-vec-ref tvp 1)) (cnt (i64-vec-ref tvp 2)) (pb (i64-vec-ref tvp 3))
-                                           (bud2 (i64-vec-ref tvp 4)) (tvar (fxor (fxshl num 3) 2))
-                                           (tsz (if (fx< tvar 128) 1 (vsize32 tvar)))
-                                           ((tv1 !i64-vec) (put (put tvp ti (fxor 9 (fxor (fxshl pb 4) (fxshl tvar 31)))) (fx+ ti 1) cnt)))
-                                      (pb-tape-loop plan fms s b ep mid fm hti num (fx+ bsz (fx+ (fx+ tsz (vsize32 pb)) pb))
-                                                    ti2 ncap bud2 sp curd maxd maxd-cap tv1 stk)))))))))
+                             (t (let ((need (fx+ (fx+ ti 6) (fx- b a))))
+                                  (if (fx> need 16777216) (values nil -99)
+                                    (let* ((ncap (if (fx> need cap) (fxshl need 1) cap))
+                                           ((tv0 !i64-vec) (if (fx> need cap) (pb-copy-i64 tv (i64-vec-make ncap 0) 0 ti) tv))
+                                           ((tvp !i64-vec) (pack-u32-tape s a b (fx+ ti 2) 0 0 (fx- bud 1) tv0))
+                                           (rc (i64-vec-ref tvp 0)))
+                                      (if (fx< rc 0) (values nil rc)
+                                        (let* ((ti2 (i64-vec-ref tvp 1)) (cnt (i64-vec-ref tvp 2)) (pb (i64-vec-ref tvp 3))
+                                               (bud2 (i64-vec-ref tvp 4)) (tvar (fxor (fxshl num 3) 2))
+                                               (tsz (if (fx< tvar 128) 1 (vsize32 tvar)))
+                                               ((tv1 !i64-vec) (put (put tvp ti (fxor 9 (fxor (fxshl pb 4) (fxshl tvar 31)))) (fx+ ti 1) cnt)))
+                                          (pb-tape-loop plan fms s b ep mid fm hti num (fx+ bsz (fx+ (fx+ tsz (vsize32 pb)) pb))
+                                                        ti2 ncap bud2 sp curd maxd maxd-cap tv1 stk)))))))))))
                       ((or (not (fx= wt ewt)) (and (fx= lab 2) (fx= pk 1))) (values nil -99))
                       (t (let* ((tvar (fxor (fxshl num 3) wt)) (tsz (if (fx< tvar 128) 1 (vsize32 tvar))) (b1 (fx- bud 1)))
                            (case wt
@@ -369,7 +371,7 @@
                                   ((fx= kind 11)
                                    (let ((smid (fxand (fxshr meta 12) 65535)) (d1 (fx+ curd 1)))
                                      (cond
-                                       ((fx= smid 65535) (values nil -99))
+                                       ((or (fx= smid 65535) (fx>= smid (len fms))) (values nil -99))
                                        ((fx> d1 maxd-cap) (values nil -6))
                                        ((fx= a b)
                                         (let ((md2 (if (fx> 1 maxd) 1 maxd)))
@@ -390,9 +392,11 @@
 
   ;; Entry point for schema-guided Protobuf preorder tape decode; returns (values (? PbTape) size-or-code).
   (def pb-tape-decode ((plan PbFastPlan) (tn str) (s str) (maxd-cap i64) (budget i64)) -> (values (? PbTape) i64)
-    (let ((mid (map-get (pbfastplan-by-name plan) tn)))
-      (if (null mid) (values nil -99)
-        (let* ((fms (pbfastplan-fmeta plan)) (n (len s)) (est (fx+ (fxshr n 5) (fxshr n 7)))
+    (let ((mid (map-get (pbfastplan-by-name plan) tn))
+          (fms (pbfastplan-fmeta plan)))
+      (if (or (null mid) (fx< mid 0) (fx>= mid (len fms)) (fx< maxd-cap 0) (fx> maxd-cap 100) (fx< budget 0))
+        (values nil -99)
+        (let* ((n (len s)) (est (fx+ (fxshr n 5) (fxshr n 7)))
                (cap (cond ((fx< est 64) 64) ((fx> est 120000) 120000) (t est)))
                ((tv !i64-vec) (i64-vec-make cap 0))
                ((stk !i64-vec) (i64-vec-make (fx+ (fx* (fx+ maxd-cap 2) 6) 16) 0)))
@@ -419,57 +423,81 @@
          ((fx< __t 128) (put-v32 (strbuf-push-byte! ,sb __t) __v))
          (t (put-v32 (put-v32 ,sb __t) __v)))))
 
-  ;; Flat self-tail-recursive Protobuf preorder tape emitter writing directly into a pre-sized !strbuf.
-  (def pb-tape-emit ((src str) (tv i64-vec) (i i64) (tlen i64) (sb !strbuf)) -> !strbuf
+  ;; Flat self-tail-recursive Protobuf preorder tape emitter over validated tv[i..tlen) and src[0..slen).
+  (def- pb-tape-emit-loop ((src str) (slen i64) (tv i64-vec) (i i64) (tlen i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i tlen) sb
       (let* ((w (i64-vec-ref tv i)) (k (fxand w 15)))
         (case k
           (7 (let* ((tag (fxand (fxshr w 4) 127)) (n (fxand (fxshr w 11) 16777215)) (off (fxshr w 35)))
-               (pb-tape-emit src tv (fx+ i 1) tlen
-                             (strbuf-push-slice! (put-tv12 sb tag n) src off (fx+ off n)))))
+               (if (or (fx< off 0) (fx> off slen) (fx> n (fx- slen off))) (strbuf-clear! sb)
+                 (pb-tape-emit-loop src slen tv (fx+ i 1) tlen
+                                    (strbuf-push-slice! (put-tv12 sb tag n) src off (fx+ off n))))))
           (0 (let ((tag (fxshr w 31)) (bsz (fxand (fxshr w 4) 134217727)))
-               (if (fx= tag 0) (pb-tape-emit src tv (fx+ i 2) tlen sb)
-                 (pb-tape-emit src tv (fx+ i 2) tlen (put-tv12 sb tag bsz)))))
+               (if (fx= tag 0) (pb-tape-emit-loop src slen tv (fx+ i 2) tlen sb)
+                 (pb-tape-emit-loop src slen tv (fx+ i 2) tlen (put-tv12 sb tag bsz)))))
           (1 (let ((tag (fxshr w 36)) (v (fxand (fxshr w 4) 4294967295)))
-               (pb-tape-emit src tv (fx+ i 1) tlen (put-tv12 sb tag v))))
-          (9 (let* ((tag (fxshr w 31)) (bsz (fxand (fxshr w 4) 134217727)) (cnt (i64-vec-ref tv (fx+ i 1)))
-                    (nxt (fx+ (fx+ i 2) cnt)) ((s1 !strbuf) (put-tv12 sb tag bsz)))
-               (pb-tape-emit src tv nxt tlen (emit-pack-u32 tv (fx+ i 2) nxt s1))))
-          (6 (let ((tag (fxshr w 36)) (hi (fxand (fxshr w 4) 4294967295)) (lo (i64-vec-ref tv (fx+ i 1))))
-               (pb-tape-emit src tv (fx+ i 2) tlen
-                             (strbuf-push-u32! (strbuf-push-u32! (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) lo) hi))))
+               (pb-tape-emit-loop src slen tv (fx+ i 1) tlen (put-tv12 sb tag v))))
+          (9 (if (fx>= (fx+ i 1) tlen) (strbuf-clear! sb)
+               (let* ((tag (fxshr w 31)) (bsz (fxand (fxshr w 4) 134217727)) (cnt (i64-vec-ref tv (fx+ i 1))))
+                 (if (or (fx< cnt 0) (fx> cnt (fx- tlen (fx+ i 2)))) (strbuf-clear! sb)
+                   (let* ((nxt (fx+ (fx+ i 2) cnt)) ((s1 !strbuf) (put-tv12 sb tag bsz)))
+                     (pb-tape-emit-loop src slen tv nxt tlen (emit-pack-u32 tv (fx+ i 2) nxt s1)))))))
+          (6 (if (fx>= (fx+ i 1) tlen) (strbuf-clear! sb)
+               (let ((tag (fxshr w 36)) (hi (fxand (fxshr w 4) 4294967295)) (lo (i64-vec-ref tv (fx+ i 1))))
+                 (pb-tape-emit-loop src slen tv (fx+ i 2) tlen
+                                    (strbuf-push-u32! (strbuf-push-u32! (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) lo) hi)))))
           (5 (let ((tag (fxshr w 36)) (v (fxand (fxshr w 4) 4294967295)))
-               (pb-tape-emit src tv (fx+ i 1) tlen
-                             (strbuf-push-u32! (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) v))))
-          (2 (let* ((tag (fxshr w 4)) (sv (i64-vec-ref tv (fx+ i 1)))
-                    (zz (if (fx< sv 0) (fx- (fxshl (fx- 0 sv) 1) 1) (fxshl sv 1))))
-               (pb-tape-emit src tv (fx+ i 2) tlen (put-v56 (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) zz))))
-          (3 (let ((tag (fxshr w 4)) (u (i64-vec-ref tv (fx+ i 1))))
-               (pb-tape-emit src tv (fx+ i 2) tlen (put-v56 (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) u))))
-          (8 (let ((tag (fxshr w 31)) (n (fxand (fxshr w 4) 134217727)) (off (i64-vec-ref tv (fx+ i 1))))
-               (pb-tape-emit src tv (fx+ i 2) tlen (strbuf-push-slice! (put-v32 (put-v32 sb tag) n) src off (fx+ off n)))))
-          (else (let* ((tag (fxand (fxshr w 4) 4294967295)) (iz (fxshr w 36)) (hi (i64-vec-ref tv (fx+ i 1))) (lo (i64-vec-ref tv (fx+ i 2)))
-                       ((s1 !strbuf) (put-v32 sb tag)))
-                  (if (fx= iz 0)
-                    (pb-tape-emit src tv (fx+ i 3) tlen (put-v64 s1 hi lo))
-                    (let* ((m (if (fx>= hi 2147483648) 4294967295 0))
-                           (zh (fxxor (fxand (fxor (fxshl hi 1) (fxshr lo 31)) 4294967295) m))
-                           (zl (fxxor (fxand (fxshl lo 1) 4294967295) m)))
-                      (pb-tape-emit src tv (fx+ i 3) tlen (put-v64 s1 zh zl))))))))))
+               (pb-tape-emit-loop src slen tv (fx+ i 1) tlen
+                                  (strbuf-push-u32! (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) v))))
+          (2 (if (fx>= (fx+ i 1) tlen) (strbuf-clear! sb)
+               (let* ((tag (fxshr w 4)) (sv (i64-vec-ref tv (fx+ i 1)))
+                      (zz (if (fx< sv 0) (fx- (fxshl (fx- 0 sv) 1) 1) (fxshl sv 1))))
+                 (pb-tape-emit-loop src slen tv (fx+ i 2) tlen (put-v56 (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) zz)))))
+          (3 (if (fx>= (fx+ i 1) tlen) (strbuf-clear! sb)
+               (let ((tag (fxshr w 4)) (u (i64-vec-ref tv (fx+ i 1))))
+                 (pb-tape-emit-loop src slen tv (fx+ i 2) tlen (put-v56 (if (fx< tag 128) (strbuf-push-byte! sb tag) (put-v32 sb tag)) u)))))
+          (8 (if (fx>= (fx+ i 1) tlen) (strbuf-clear! sb)
+               (let ((tag (fxshr w 31)) (n (fxand (fxshr w 4) 134217727)) (off (i64-vec-ref tv (fx+ i 1))))
+                 (if (or (fx< off 0) (fx> off slen) (fx> n (fx- slen off))) (strbuf-clear! sb)
+                   (pb-tape-emit-loop src slen tv (fx+ i 2) tlen (strbuf-push-slice! (put-v32 (put-v32 sb tag) n) src off (fx+ off n)))))))
+          (else (if (fx>= (fx+ i 2) tlen) (strbuf-clear! sb)
+                  (let* ((tag (fxand (fxshr w 4) 4294967295)) (iz (fxshr w 36)) (hi (i64-vec-ref tv (fx+ i 1))) (lo (i64-vec-ref tv (fx+ i 2)))
+                         ((s1 !strbuf) (put-v32 sb tag)))
+                    (if (fx= iz 0)
+                      (pb-tape-emit-loop src slen tv (fx+ i 3) tlen (put-v64 s1 hi lo))
+                      (let* ((m (if (fx>= hi 2147483648) 4294967295 0))
+                             (zh (fxxor (fxand (fxor (fxshl hi 1) (fxshr lo 31)) 4294967295) m))
+                             (zl (fxxor (fxand (fxshl lo 1) 4294967295) m)))
+                        (pb-tape-emit-loop src slen tv (fx+ i 3) tlen (put-v64 s1 zh zl)))))))))))
 
-  ;; Locates top-level field target-num in tv[i..tlen) skipping submessages and packed fields in O(1); returns index or -1.
-  (def pb-tape-find-field ((tv i64-vec) (i i64) (tlen i64) (target-num i64)) -> i64
+  ;; Validating entry point for Protobuf preorder tape emission into a pre-sized !strbuf (clears sb on forged bounds).
+  (def pb-tape-emit ((src str) (tv i64-vec) (i i64) (tlen i64) (sb !strbuf)) -> !strbuf
+    (if (or (fx< i 0) (fx< tlen 0) (fx> tlen (i64-vec-len tv)))
+      (strbuf-clear! sb)
+      (pb-tape-emit-loop src (len src) tv i tlen sb)))
+
+  ;; Inner O(1)-skip top-level field search over validated tv[i..tlen), rejecting backward/forged jumps.
+  (def- pb-tape-find-loop ((tv i64-vec) (i i64) (tlen i64) (target-num i64)) -> i64
     (if (fx>= i tlen) -1
       (let* ((w (i64-vec-ref tv i)) (k (fxand w 15)))
         (case k
-          (0 (let ((fnum (fxshr w 34)) (nxt (fxand (i64-vec-ref tv (fx+ i 1)) 67108863)))
-               (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv nxt tlen target-num)))))
-          ((1 5) (let ((fnum (fxshr w 39))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ i 1) tlen target-num)))))
-          (7 (let ((fnum (fxand (fxshr w 7) 15))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ i 1) tlen target-num)))))
-          ((2 3) (let ((fnum (fxshr w 7))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ i 2) tlen target-num)))))
-          (6 (let ((fnum (fxshr w 39))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ i 2) tlen target-num)))))
-          (8 (let ((fnum (fxshr w 34))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ i 2) tlen target-num)))))
-          (9 (let ((fnum (fxshr w 34)) (cnt (i64-vec-ref tv (fx+ i 1))))
-               (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ (fx+ i 2) cnt) tlen target-num)))))
+          (0 (if (fx>= (fx+ i 1) tlen) -1
+               (let ((fnum (fxshr w 34)) (nxt (fxand (i64-vec-ref tv (fx+ i 1)) 67108863)))
+                 (cond ((fx= fnum target-num) i) ((or (fx> fnum target-num) (fx<= nxt i)) -1) (t (pb-tape-find-loop tv nxt tlen target-num))))))
+          ((1 5) (let ((fnum (fxshr w 39))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-loop tv (fx+ i 1) tlen target-num)))))
+          (7 (let ((fnum (fxand (fxshr w 7) 15))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-loop tv (fx+ i 1) tlen target-num)))))
+          ((2 3) (let ((fnum (fxshr w 7))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-loop tv (fx+ i 2) tlen target-num)))))
+          (6 (let ((fnum (fxshr w 39))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-loop tv (fx+ i 2) tlen target-num)))))
+          (8 (let ((fnum (fxshr w 34))) (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-loop tv (fx+ i 2) tlen target-num)))))
+          (9 (if (fx>= (fx+ i 1) tlen) -1
+               (let ((fnum (fxshr w 34)) (cnt (i64-vec-ref tv (fx+ i 1))))
+                 (cond ((fx= fnum target-num) i)
+                       ((or (fx> fnum target-num) (fx< cnt 0) (fx> cnt (fx- tlen (fx+ i 2)))) -1)
+                       (t (pb-tape-find-loop tv (fx+ (fx+ i 2) cnt) tlen target-num))))))
           (else (let ((fnum (fxand (fxshr w 7) 536870911)))
-                  (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-field tv (fx+ i 3) tlen target-num))))))))))
+                  (cond ((fx= fnum target-num) i) ((fx> fnum target-num) -1) (t (pb-tape-find-loop tv (fx+ i 3) tlen target-num)))))))))
+
+  ;; Locates top-level field target-num in tv[i..tlen) skipping submessages and packed fields in O(1); returns index or -1.
+  (def pb-tape-find-field ((tv i64-vec) (i i64) (tlen i64) (target-num i64)) -> i64
+    (if (or (fx< i 0) (fx< tlen 0) (fx> tlen (i64-vec-len tv))) -1
+      (pb-tape-find-loop tv i tlen target-num))))

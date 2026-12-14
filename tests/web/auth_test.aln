@@ -447,6 +447,16 @@
                (match (mw/jwt-profile-verify prof ok-utf8 1500)
                  ((res/Ok sub-v) (equal sub-v (cat "u" (bytes-byte 195) (bytes-byte 169))))
                  (_ nil)))))
+      (chk "rl-forged-cfg-fails-closed-no-div0"
+        (let* ((rl-z (auth/make-ratelimiter (auth/make-ratelimitcfg 10 0 100) (map) 0 nil nil))
+               (rl-big (auth/make-ratelimiter (auth/make-ratelimitcfg 100000000000000000 1 100) (map) 0 nil nil))
+               (rl-neg (auth/make-ratelimiter (auth/make-ratelimitcfg 10 10 0) (map) 0 nil nil))
+               (rz (auth/rate-limiter-check rl-z "k" 1000 11))
+               (rb (auth/rate-limiter-check rl-big "k" 1000 1))
+               (rn (auth/rate-limiter-check rl-neg "k" 1000 1)))
+          (and (not (auth/ratelimitres-allowed rz)) (fx= (auth/ratelimitres-retry-after-ms rz) 1000)
+               (not (auth/ratelimitres-allowed rb))
+               (not (auth/ratelimitres-allowed rn)))))
       ;; Direct make-csrfcfg with mixed-case header name must match lowercase incoming request headers.
       (chk "csrf-middleware-mixed-case-cfg-header"
         (let* ((ctok (match (auth/csrf-token-make secret "sess-mc" "nonce-0123456789abcdef") ((res/Ok tk) tk) (_ "")))

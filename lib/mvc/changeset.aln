@@ -191,14 +191,15 @@
   ;; 3. Canonical JSON error rendering
   ;; ---------------------------------------------------------------------------
 
-  ;; Group messages by field (each list in insertion order).
+  ;; Group messages by field in O(N) (stored reversed per field and reversed once on emission to preserve insertion order).
   (def- group-errors ((es (list core/FieldErr)) (acc (map str (list str)))) -> (map str (list str))
     (if (null es)
       acc
       (let* ((e (car es))
-             (prev (get acc (core/fielderr-field e))))
+             (f (core/fielderr-field e))
+             (prev (get acc f)))
         (group-errors (cdr es)
-          (put acc (core/fielderr-field e) (append (if (null prev) nil prev) (list (core/fielderr-msg e))))))))
+          (put acc f (cons (core/fielderr-msg e) (if (null prev) nil prev)))))))
 
   ;; Append quoted messages joined by commas.
   (def- push-msgs! ((sb !strbuf) (ms (list str)) (first bool)) -> !strbuf
@@ -217,7 +218,7 @@
              ((sb1 !strbuf) (if first sb (strbuf-push-byte! sb 44)))
              ((sb2 !strbuf) (strbuf-push-str! sb1 (json/quote-str k)))
              ((sb3 !strbuf) (strbuf-push-str! sb2 ":["))
-             ((sb4 !strbuf) (push-msgs! sb3 (if (null ms) nil ms) t)))
+             ((sb4 !strbuf) (push-msgs! sb3 (if (null ms) nil (reverse ms)) t)))
         (push-fields! (strbuf-push-byte! sb4 93) (cdr ks) g nil))))
 
   ;; Canonical error document: bytewise field order and insertion order within each field.
@@ -242,27 +243,23 @@
                   (t b))))
         (norm-secret-key s (fx+ i 1) n (strbuf-push-byte! sb c)))))
 
-  ;; True iff field matches any secret name after case and hyphen/underscore normalization.
-  (def- secret-field-p ((field str) (secrets (list str))) -> bool
-    (let ((fk (norm-secret-key field 0 (len field) (strbuf-new (len field)))))
-      (secret-field-loop fk secrets)))
-
-  ;; Scan secret-names comparing normalized keys.
-  (def- secret-field-loop ((fk str) (secrets (list str))) -> bool
-    (cond
-      ((null secrets) nil)
-      ((let ((s (car secrets)))
-         (equal fk (norm-secret-key s 0 (len s) (strbuf-new (len s))))) t)
-      (t (secret-field-loop fk (cdr secrets)))))
+  ;; Build a normalized secret-name set once in O(S) so redaction checks run in O(1) per error.
+  (def- norm-secret-set ((secrets (list str)) (acc (map str bool))) -> (map str bool)
+    (if (null secrets)
+      acc
+      (let ((s (car secrets)))
+        (norm-secret-set (cdr secrets) (put acc (norm-secret-key s 0 (len s) (strbuf-new (len s))) t)))))
 
   ;; Replace both names and messages for secret fields; custom messages may contain the rejected value.
-  (def- redact-errors ((es (list core/FieldErr)) (secrets (list str)) (acc (list core/FieldErr))) -> (list core/FieldErr)
+  (def- redact-errors ((es (list core/FieldErr)) (sset (map str bool)) (acc (list core/FieldErr))) -> (list core/FieldErr)
     (if (null es) (reverse acc)
-      (let ((e (car es)))
-        (redact-errors (cdr es) secrets
-          (cons (if (secret-field-p (core/fielderr-field e) secrets)
+      (let* ((e (car es))
+             (f (core/fielderr-field e))
+             (fk (norm-secret-key f 0 (len f) (strbuf-new (len f)))))
+        (redact-errors (cdr es) sset
+          (cons (if (has sset fk)
                   (core/make-fielderr "_redacted" "invalid" "is invalid") e) acc)))))
 
   ;; Render validation failures without revealing secret field names or their rejected values.
   (def (cs-errors->json-redacted a) ((cs (core/Changeset a)) (secret-names (list str))) -> str
-    (errors-json (redact-errors (core/changeset-errors cs) secret-names nil))))
+    (errors-json (redact-errors (core/changeset-errors cs) (norm-secret-set secret-names (map)) nil))))

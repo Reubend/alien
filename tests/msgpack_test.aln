@@ -494,6 +494,19 @@
             (equal (vec-ref jv 5000) 4999)
             (equal (vec-ref jv n) (fx- n 1)))))))
 
+;; Regression: forged MpTapeCfg bounds, OOB n, and forged emit tlen/dcap fail closed without crashing.
+(def- forged-tape-bounds-regression? () -> bool
+  (let ((sb-dcap (mt/mp-tape-emit-top "" (i64-vec-make 1 0) 1 0 10 0 -100 1 (strbuf-new 8)))
+        (sb-big (mt/mp-tape-emit-top "" (i64-vec-make 1 0) 1 0 10 0 1000000 1 (strbuf-new 8)))
+        (sb-tlen (mt/mp-tape-emit-top "" (i64-vec-make 1 26) 10 0 10 0 8 10 (strbuf-new 8))))
+    (and (res/err-p (mt/mp-tape-decode-raw "x" 1 (mt/make-mptapecfg 100 -100 100 t t)))
+         (res/err-p (mt/mp-tape-decode-raw "x" 1 (mt/make-mptapecfg 100 1000000 100 t t)))
+         (res/err-p (mt/mp-tape-decode-raw (bytes-byte 145) 100 (mt/make-mptapecfg 100 10 100 t t)))
+         (res/err-p (mt/mp-tape-decode-raw "x" -1 (mt/make-mptapecfg 100 10 100 t t)))
+         (fx= (strbuf-len sb-dcap) 0)
+         (fx= (strbuf-len sb-big) 0)
+         (fx= (strbuf-len sb-tlen) 0))))
+
 ;; Returns the success marker only after every pure conformance section passes.
 (def main () -> str
   (cond
@@ -514,4 +527,5 @@
     ((not (tape-regressions?)) "FAIL >=256B tape regressions")
     ((not (ext-tape-wrap-regression?)) "FAIL ext tape 61-bit wraparound regression")
     ((not (deep-wide-to-json-regression?)) "FAIL deep-wide mp-to-json O(N) regression")
+    ((not (forged-tape-bounds-regression?)) "FAIL forged tape bounds regression")
     (t "ALL_TESTS_PASSED")))

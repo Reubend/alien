@@ -341,7 +341,14 @@
              ((sb2 !strbuf) (strbuf-push-str! (push-u16-be! sb1 (len v)) v)))
         (push-env-hdrs! sb2 (cdr hs)))))
 
-  ;; Encode a single-part RespBytes or RespHtml response into AWC1 binary envelope bytes, or nil if invalid or over caps.
+  ;; Sum exact wire byte size of AWC1 length-prefixed header pairs.
+  (def- env-hdrs-wire-bytes ((hs (list (pair str str))) (acc i64)) -> i64
+    (if (null hs)
+      acc
+      (let ((h (car hs)))
+        (env-hdrs-wire-bytes (cdr hs) (fx+ acc (fx+ 4 (fx+ (len (car h)) (len (cdr h)))))))))
+
+  ;; Encode a single-part RespBytes or RespHtml response into AWC1 binary envelope bytes, or nil if invalid or over 64 MiB.
   (def resp-envelope-encode ((resp wt/WebResp)) -> (? str)
     (let* ((status (wt/webresp-status resp))
            (b (wt/webresp-body resp))
@@ -355,12 +362,15 @@
           (if (null hdrs)
             nil
             (let* ((body (car pair-bf))
-                   (flags (if (cdr pair-bf) 1 0))
-                   ((sb0 !strbuf) (strbuf-new (fx+ 128 (len body))))
-                   ((sb1 !strbuf) (strbuf-push-byte! (push-u16-be! (strbuf-push-str! sb0 "AWC1") status) flags))
-                   ((sb2 !strbuf) (push-env-hdrs! (push-u16-be! sb1 (len hdrs)) hdrs))
-                   ((sb3 !strbuf) (strbuf-push-str! (push-u32-be! sb2 (len body)) body)))
-              (strbuf-to-str sb3)))))))
+                   (total (fx+ 13 (fx+ (env-hdrs-wire-bytes hdrs 0) (len body)))))
+              (if (fx> total 67108864)
+                nil
+                (let* ((flags (if (cdr pair-bf) 1 0))
+                       ((sb0 !strbuf) (strbuf-new total))
+                       ((sb1 !strbuf) (strbuf-push-byte! (push-u16-be! (strbuf-push-str! sb0 "AWC1") status) flags))
+                       ((sb2 !strbuf) (push-env-hdrs! (push-u16-be! sb1 (len hdrs)) hdrs))
+                       ((sb3 !strbuf) (strbuf-push-str! (push-u32-be! sb2 (len body)) body)))
+                  (strbuf-to-str sb3)))))))))
 
   ;; Decode rem length-prefixed headers from s starting at p, verifying <= 8192 bytes, RFC 9110 syntax, and no forbidden headers.
   (def- decode-env-hdrs ((s str) (p i64) (n i64) (rem i64) (nb i64) (acc (list (pair str str)))) -> (? (pair (list (pair str str)) i64))
