@@ -247,7 +247,16 @@ pub fn xa_air_rt_w1f_fd_size_routine() -> Val {
                 vec![
                     sym("let"),
                     vec![vec![sym("fsize"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 8]]],
-                    vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), sym("fsize"), 3]]]
+                    vec![
+                        sym("if"),
+                        vec![
+                            sym("and"),
+                            vec![sym(">="), sym("fsize"), -1152921504606846976],
+                            vec![sym("<="), sym("fsize"), 1152921504606846975]
+                        ],
+                        vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), sym("fsize"), 3]]],
+                        vec![sym("tailcall"), "rt_i64_to_val", sym("fsize")]
+                    ]
                 ]
             ]
         ]
@@ -399,6 +408,11 @@ pub fn xa_air_rt_w1f_fd_pwrite_routine() -> Val {
                 sym("if"),
                 vec![sym("u>"), sym("fd"), 2147483647],
                 vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), -9, 3]]]
+            ],
+            vec![
+                sym("if"),
+                vec![sym("<"), sym("off"), 0],
+                vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), -22, 3]]]
             ],
             vec![
                 sym("while"),
@@ -721,6 +735,11 @@ pub fn xa_air_rt_w1f_fd_pwrite_u8_routine() -> Val {
                         sym("if"),
                         vec![sym("u>"), sym("fd"), 2147483647],
                         vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), -9, 3]]]
+                    ],
+                    vec![
+                        sym("if"),
+                        vec![sym("<"), sym("foff"), 0],
+                        vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), -22, 3]]]
                     ],
                     vec![
                         sym("let*"),

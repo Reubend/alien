@@ -5392,6 +5392,7 @@ fn xa_air_rt_pal_vdso_clock() -> Val {
                                     vec![sym("sys"), sym("clock_gettime"), 1, vec![sym("ptr->i64"), sym("ts")]]
                                 ]
                             ],
+                            vec![sym("if"), vec![sym("<"), sym("rc"), 0], vec![sym("ret"), vec![sym("fix-word"), 0]]],
                             vec![
                                 sym("set!"),
                                 sym("tot"),

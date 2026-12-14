@@ -6505,6 +6505,11 @@ func xaAirRtPalVdsoClock() any {
 								},
 							},
 							[]any{
+								alSym("if"),
+								[]any{alSym("<"), alSym("rc"), 0},
+								[]any{alSym("ret"), []any{alSym("fix-word"), 0}},
+							},
+							[]any{
 								alSym("set!"),
 								alSym("tot"),
 								[]any{

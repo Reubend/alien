@@ -157,7 +157,12 @@ func xaAirRtW1fFdSizeRoutine() -> Any? {
                 [
                     "let",
                     [["fsize", "i64", ["load", "i64", "st", 8]]],
-                    ["ret", ["fix-word", ["shl", "fsize", 3]]]
+                    [
+                        "if",
+                        ["and", [">=", "fsize", -1152921504606846976], ["<=", "fsize", 1152921504606846975]],
+                        ["ret", ["fix-word", ["shl", "fsize", 3]]],
+                        ["tailcall", "rt_i64_to_val", "fsize"]
+                    ]
                 ]
             ]
         ]
@@ -283,6 +288,7 @@ func xaAirRtW1fFdPwriteRoutine() -> Any? {
                 ["done", "i64", 0]
             ],
             ["if", ["u>", "fd", 2147483647], ["ret", ["fix-word", ["shl", -9, 3]]]],
+            ["if", ["<", "off", 0], ["ret", ["fix-word", ["shl", -22, 3]]]],
             [
                 "while",
                 ["<", "done", "slen"],
@@ -504,6 +510,7 @@ func xaAirRtW1fFdPwriteU8Routine() -> Any? {
                         ["progn", ["call-void", "rt_prim_oob"], ["ret", [nil]]]
                     ],
                     ["if", ["u>", "fd", 2147483647], ["ret", ["fix-word", ["shl", -9, 3]]]],
+                    ["if", ["<", "foff", 0], ["ret", ["fix-word", ["shl", -22, 3]]]],
                     [
                         "let*",
                         [["base", "i64", ["+", ["-", "bw", 5], 16, "boff"]], ["done", "i64", 0]],

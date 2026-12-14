@@ -238,9 +238,36 @@ function xaAirRtW1sRtBSysExecFdForm(): unknown {
           [sym("pbuf"), sym("i64"), [sym("ptr->i64"), [sym("alloca"), 512n]]]
         ],
         [sym("call-void"), "rt_w1s_sig_dfl_child"],
-        [sym("if"), [sym("!="), sym("in_rd"), 0n], [sym("sys-void"), sym("dup3"), sym("in_rd"), 0n, 0n]],
-        [sym("if"), [sym("!="), sym("out_wr"), 1n], [sym("sys-void"), sym("dup3"), sym("out_wr"), 1n, 0n]],
-        [sym("if"), [sym("!="), sym("err_wr"), 2n], [sym("sys-void"), sym("dup3"), sym("err_wr"), 2n, 0n]],
+        [
+          sym("if"),
+          [sym("=="), sym("in_rd"), 0n],
+          [sym("sys-void"), sym("fcntl"), 0n, 2n, 0n],
+          [
+            sym("while"),
+            [sym("=="), [sym("sys"), sym("dup3"), sym("in_rd"), 0n, 0n], -4n],
+            [sym("set!"), sym("in_rd"), sym("in_rd")]
+          ]
+        ],
+        [
+          sym("if"),
+          [sym("=="), sym("out_wr"), 1n],
+          [sym("sys-void"), sym("fcntl"), 1n, 2n, 0n],
+          [
+            sym("while"),
+            [sym("=="), [sym("sys"), sym("dup3"), sym("out_wr"), 1n, 0n], -4n],
+            [sym("set!"), sym("out_wr"), sym("out_wr")]
+          ]
+        ],
+        [
+          sym("if"),
+          [sym("=="), sym("err_wr"), 2n],
+          [sym("sys-void"), sym("fcntl"), 2n, 2n, 0n],
+          [
+            sym("while"),
+            [sym("=="), [sym("sys"), sym("dup3"), sym("err_wr"), 2n, 0n], -4n],
+            [sym("set!"), sym("err_wr"), sym("err_wr")]
+          ]
+        ],
         [sym("call-void"), "rt_w1s_close_gt2", sym("in_rd")],
         [sym("call-void"), "rt_w1s_close_gt2", sym("in_wr")],
         [sym("call-void"), "rt_w1s_close_gt2", sym("out_rd")],
@@ -4311,6 +4338,48 @@ function xaAirRtW1sUnixRoutinesPart01(): unknown {
     ],
     [
       sym("routine"),
+      "rt_w1s_sb_fits",
+      [[sym("need"), sym("i64")]],
+      sym("->"),
+      [sym("i64")],
+      [sym("attrs"), sym("noguard")],
+      [sym("if"), [sym("!="), [sym("tc-load"), sym("sandbox")], 2n], [sym("ret"), 1n]],
+      [
+        sym("let*"),
+        [
+          [sym("tc"), sym("i64"), [sym("tc-load"), sym("base")]],
+          [
+            sym("used_sb"),
+            sym("i64"),
+            [
+              sym("-"),
+              [sym("hp-get")],
+              [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 408n]], 0n]
+            ]
+          ],
+          [
+            sym("mlft"),
+            sym("i64"),
+            [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 336n]], 0n]
+          ]
+        ],
+        [
+          sym("ret"),
+          [
+            sym("if"),
+            [
+              sym("or"),
+              [sym("u>"), sym("used_sb"), sym("mlft")],
+              [sym("u>"), sym("need"), [sym("-"), sym("mlft"), sym("used_sb")]]
+            ],
+            0n,
+            1n
+          ]
+        ]
+      ]
+    ],
+    [
+      sym("routine"),
       "rt_w1s_ux_lock",
       null,
       sym("->"),
@@ -4970,30 +5039,44 @@ function xaAirRtW1sUnixRoutinesPart03(): unknown {
                           sym("if"),
                           [sym("and"), [sym("=="), sym("buf"), 0n], [sym(">"), [sym("+"), sym("n"), sym("consume")], 4096n]],
                           [
-                            sym("let"),
-                            [[sym("mb"), sym("i64"), [sym("call"), "rt_w1s_mmap_anon", sym("cap"), 0n]]],
+                            sym("progn"),
                             [
                               sym("if"),
-                              [sym("<="), sym("mb"), 0n],
-                              [sym("progn"), [sym("set!"), sym("failed"), 1n], [sym("break")]]
+                              [sym("=="), [sym("call"), "rt_w1s_sb_fits", sym("cap")], 0n],
+                              [
+                                sym("progn"),
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 65520n]], 0n, 0n],
+                                [sym("sys-void"), sym("close"), sym("fd")],
+                                [sym("call-void"), "rt_sandbox_mem_err"],
+                                [sym("ret"), [null]]
+                              ]
                             ],
-                            [sym("set!"), sym("buf"), sym("mb")],
-                            [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 88n]], 0n, sym("buf")],
-                            [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 312n]], 0n, sym("cap")],
                             [
                               sym("let"),
-                              [[sym("ci"), sym("i64"), 0n]],
+                              [[sym("mb"), sym("i64"), [sym("call"), "rt_w1s_mmap_anon", sym("cap"), 0n]]],
                               [
-                                sym("while"),
-                                [sym("<"), sym("ci"), sym("n")],
+                                sym("if"),
+                                [sym("<="), sym("mb"), 0n],
+                                [sym("progn"), [sym("set!"), sym("failed"), 1n], [sym("break")]]
+                              ],
+                              [sym("set!"), sym("buf"), sym("mb")],
+                              [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 88n]], 0n, sym("buf")],
+                              [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 312n]], 0n, sym("cap")],
+                              [
+                                sym("let"),
+                                [[sym("ci"), sym("i64"), 0n]],
                                 [
-                                  sym("store"),
-                                  sym("i8"),
-                                  [sym("i64->ptr"), sym("buf")],
-                                  sym("ci"),
-                                  [sym("load"), sym("i8"), [sym("i64->ptr"), sym("sbuf")], sym("ci")]
-                                ],
-                                [sym("set!"), sym("ci"), [sym("+"), sym("ci"), 1n]]
+                                  sym("while"),
+                                  [sym("<"), sym("ci"), sym("n")],
+                                  [
+                                    sym("store"),
+                                    sym("i8"),
+                                    [sym("i64->ptr"), sym("buf")],
+                                    sym("ci"),
+                                    [sym("load"), sym("i8"), [sym("i64->ptr"), sym("sbuf")], sym("ci")]
+                                  ],
+                                  [sym("set!"), sym("ci"), [sym("+"), sym("ci"), 1n]]
+                                ]
                               ]
                             ]
                           ]
@@ -5127,6 +5210,31 @@ function xaAirRtW1sUnixRoutinesPart03(): unknown {
                       ]
                     ],
                     [sym("set!"), sym("n"), [sym("-"), sym("n"), 1n]]
+                  ],
+                  [
+                    sym("if"),
+                    [
+                      sym("and"),
+                      [sym("!="), sym("buf"), 0n],
+                      [sym(">"), sym("n"), 0n],
+                      [
+                        sym("=="),
+                        [
+                          sym("call"),
+                          "rt_w1s_sb_fits",
+                          [sym("+"), sym("cap"), [sym("and"), [sym("+"), sym("n"), 24n], -8n]]
+                        ],
+                        0n
+                      ]
+                    ],
+                    [
+                      sym("progn"),
+                      [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 88n]], 0n, 0n],
+                      [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 312n]], 0n, 0n],
+                      [sym("sys-void"), sym("munmap"), sym("buf"), sym("cap")],
+                      [sym("call-void"), "rt_sandbox_mem_err"],
+                      [sym("ret"), [null]]
+                    ]
                   ],
                   [
                     sym("let"),
@@ -5835,7 +5943,12 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
         sym("let"),
         [[sym("now"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
         [sym("if"), [sym("<"), sym("now"), 0n], [sym("ret"), -1n]],
-        [sym("ret"), [sym("+"), sym("now"), [sym("*"), sym("tmo"), 1000000n]]]
+        [
+          sym("let-mv"),
+          [[sym("dl"), sym("i64")], [sym("ovf"), sym("b1")]],
+          [sym("add-ovf"), sym("now"), [sym("*"), sym("tmo"), 1000000n]],
+          [sym("ret"), [sym("if"), sym("ovf"), 9223372036854775807n, sym("dl")]]
+        ]
       ]
     ],
     [
@@ -5994,11 +6107,21 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
           [sym("want"), sym("i64"), [sym("load"), sym("i64"), sym("sp"), 56n]],
           [sym("bp"), sym("ptr"), [sym("i64->ptr"), sym("base")]],
           [sym("ts"), sym("ptr"), [sym("alloca"), 16n]],
+          [
+            sym("fast_lim"),
+            sym("i64"),
+            [
+              sym("if"),
+              [sym("and"), [sym(">="), sym("deadline_ns"), 0n], [sym(">"), sym("spin_iters"), 1024n]],
+              1024n,
+              sym("spin_iters")
+            ]
+          ],
           [sym("spin"), sym("i64"), 0n]
         ],
         [
           sym("while"),
-          [sym("<"), sym("spin"), sym("spin_iters")],
+          [sym("<"), sym("spin"), sym("fast_lim")],
           [
             sym("let"),
             [
@@ -6014,11 +6137,7 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
                 ]
               ]
             ],
-            [
-              sym("if"),
-              [sym("!="), sym("s0"), 0n],
-              [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s0"), sym("deadline_ns")]]
-            ]
+            [sym("if"), [sym("!="), sym("s0"), 0n], [sym("ret"), sym("s0")]]
           ],
           [sym("spin-hint")],
           [sym("set!"), sym("spin"), [sym("+"), sym("spin"), 1n]]
@@ -6040,10 +6159,9 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
           ],
           [
             sym("if"),
-            [sym("!="), sym("s1"), 0n],
-            [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s1"), sym("deadline_ns")]]
-          ],
-          [sym("if"), [sym("<"), sym("deadline_ns"), 0n], [sym("ret"), 0n]]
+            [sym("or"), [sym("!="), sym("s1"), 0n], [sym("<"), sym("deadline_ns"), 0n]],
+            [sym("ret"), sym("s1")]
+          ]
         ],
         [
           sym("if"),
@@ -6057,33 +6175,77 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
               [
                 sym("if"),
                 [sym(">="), sym("t0"), sym("deadline_ns")],
-                [sym("ret"), 0n],
                 [
-                  sym("let*"),
+                  sym("ret"),
                   [
-                    [sym("spin_dl"), sym("i64"), [sym("+"), sym("t0"), 4000000n]],
-                    [
-                      sym("cap_dl"),
-                      sym("i64"),
-                      [sym("if"), [sym("<"), sym("spin_dl"), sym("deadline_ns")], sym("spin_dl"), sym("deadline_ns")]
-                    ],
-                    [sym("keep"), sym("i64"), 1n]
-                  ],
+                    sym("call"),
+                    "rt_w1s_shm_classify",
+                    sym("bp"),
+                    sym("want"),
+                    [sym("zext"), sym("i64"), [sym("load-acq"), sym("i32"), sym("bp"), 44n]]
+                  ]
+                ],
+                [
+                  sym("let-mv"),
+                  [[sym("spin_dl"), sym("i64")], [sym("ovf"), sym("b1")]],
+                  [sym("add-ovf"), sym("t0"), 4000000n],
                   [
-                    sym("while"),
-                    [sym("=="), sym("keep"), 1n],
+                    sym("let"),
                     [
-                      sym("let"),
-                      [[sym("k"), sym("i64"), 0n]],
                       [
-                        sym("while"),
-                        [sym("<"), sym("k"), 4096n],
+                        sym("cap_dl"),
+                        sym("i64"),
                         [
-                          sym("let"),
+                          sym("if"),
+                          [sym("or"), sym("ovf"), [sym(">="), sym("spin_dl"), sym("deadline_ns")]],
+                          sym("deadline_ns"),
+                          sym("spin_dl")
+                        ]
+                      ],
+                      [sym("keep"), sym("i64"), 1n]
+                    ],
+                    [
+                      sym("while"),
+                      [sym("=="), sym("keep"), 1n],
+                      [
+                        sym("let"),
+                        [[sym("k"), sym("i64"), 0n]],
+                        [
+                          sym("while"),
+                          [sym("<"), sym("k"), 1024n],
                           [
+                            sym("let"),
                             [
-                              sym("sk"),
-                              sym("i64"),
+                              [
+                                sym("sk"),
+                                sym("i64"),
+                                [
+                                  sym("call"),
+                                  "rt_w1s_shm_classify",
+                                  sym("bp"),
+                                  sym("want"),
+                                  [sym("zext"), sym("i64"), [sym("load-acq"), sym("i32"), sym("bp"), 44n]]
+                                ]
+                              ]
+                            ],
+                            [sym("if"), [sym("!="), sym("sk"), 0n], [sym("ret"), sym("sk")]]
+                          ],
+                          [sym("spin-hint")],
+                          [sym("set!"), sym("k"), [sym("+"), sym("k"), 1n]]
+                        ]
+                      ],
+                      [
+                        sym("let"),
+                        [[sym("tn"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
+                        [
+                          sym("if"),
+                          [sym("<"), sym("tn"), 0n],
+                          [sym("set!"), sym("keep"), 0n],
+                          [
+                            sym("if"),
+                            [sym(">="), sym("tn"), sym("deadline_ns")],
+                            [
+                              sym("ret"),
                               [
                                 sym("call"),
                                 "rt_w1s_shm_classify",
@@ -6091,30 +6253,9 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
                                 sym("want"),
                                 [sym("zext"), sym("i64"), [sym("load-acq"), sym("i32"), sym("bp"), 44n]]
                               ]
-                            ]
-                          ],
-                          [
-                            sym("if"),
-                            [sym("!="), sym("sk"), 0n],
-                            [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("sk"), sym("deadline_ns")]]
+                            ],
+                            [sym("if"), [sym(">="), sym("tn"), sym("cap_dl")], [sym("set!"), sym("keep"), 0n]]
                           ]
-                        ],
-                        [sym("spin-hint")],
-                        [sym("set!"), sym("k"), [sym("+"), sym("k"), 1n]]
-                      ]
-                    ],
-                    [
-                      sym("let"),
-                      [[sym("tn"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
-                      [
-                        sym("if"),
-                        [sym("<"), sym("tn"), 0n],
-                        [sym("set!"), sym("keep"), 0n],
-                        [
-                          sym("if"),
-                          [sym(">="), sym("tn"), sym("deadline_ns")],
-                          [sym("ret"), 0n],
-                          [sym("if"), [sym(">="), sym("tn"), sym("cap_dl")], [sym("set!"), sym("keep"), 0n]]
                         ]
                       ]
                     ]
@@ -6141,7 +6282,7 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
               [
                 sym("progn"),
                 [sym("store-rel"), sym("i32"), sym("bp"), 52n, [sym("trunc"), sym("i32"), 0n]],
-                [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s2"), sym("deadline_ns")]]
+                [sym("ret"), sym("s2")]
               ]
             ],
             [
@@ -6153,7 +6294,16 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
                 [
                   sym("progn"),
                   [sym("store-rel"), sym("i32"), sym("bp"), 52n, [sym("trunc"), sym("i32"), 0n]],
-                  [sym("ret"), 0n]
+                  [
+                    sym("ret"),
+                    [
+                      sym("call"),
+                      "rt_w1s_shm_classify",
+                      sym("bp"),
+                      sym("want"),
+                      [sym("zext"), sym("i64"), [sym("load-acq"), sym("i32"), sym("bp"), 44n]]
+                    ]
+                  ]
                 ]
               ],
               [
@@ -6188,11 +6338,7 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
                       ]
                     ]
                   ],
-                  [
-                    sym("if"),
-                    [sym("!="), sym("s3"), 0n],
-                    [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s3"), sym("deadline_ns")]]
-                  ]
+                  [sym("if"), [sym("!="), sym("s3"), 0n], [sym("ret"), sym("s3")]]
                 ],
                 [sym("if"), [sym("!="), [sym("call"), "rt_w1s_shm_peer_dead", sym("fd1")], 0n], [sym("ret"), 3n]]
               ]
@@ -6205,32 +6351,10 @@ function xaAirRtW1sUnixRoutinesPart07(): unknown {
   ];
 }
 
-/** Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines. */
+/** Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines. */
 // local
 function xaAirRtW1sUnixRoutinesPart08(): unknown {
   return [
-    [
-      sym("routine"),
-      "rt_w1s_shm_accept",
-      [[sym("st"), sym("i64")], [sym("deadline_ns"), sym("i64")]],
-      sym("->"),
-      [sym("i64")],
-      [sym("attrs"), sym("noguard")],
-      [
-        sym("if"),
-        [sym("and"), [sym("!="), sym("st"), 0n], [sym(">"), sym("deadline_ns"), 0n]],
-        [
-          sym("let"),
-          [[sym("now"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
-          [
-            sym("if"),
-            [sym("and"), [sym(">="), sym("now"), 0n], [sym(">="), sym("now"), sym("deadline_ns")]],
-            [sym("ret"), 0n]
-          ]
-        ]
-      ],
-      [sym("ret"), sym("st")]
-    ],
     [
       sym("routine"),
       "rt_w1s_shm_call_finish",
@@ -6332,14 +6456,25 @@ function xaAirRtW1sUnixRoutinesPart08(): unknown {
         ],
         [sym("if"), [sym("<"), sym("idx"), 0n], [sym("ret"), [null]]],
         [
-          sym("let*"),
+          sym("let"),
+          [[sym("st"), sym("i64"), [sym("call"), "rt_w1s_shm_call_wait", sym("idx"), 256n, -1n]]],
           [
+            sym("if"),
+            [sym("=="), sym("st"), 0n],
             [
-              sym("dl"),
-              sym("i64"),
-              [sym("call"), "rt_w1s_shm_deadline", [sym("sar"), [sym("val->i64"), sym("timeout_ms")], 3n]]
-            ],
-            [sym("st"), sym("i64"), [sym("call"), "rt_w1s_shm_call_wait", sym("idx"), 4000n, sym("dl")]]
+              sym("let"),
+              [[sym("tmo"), sym("i64"), [sym("sar"), [sym("val->i64"), sym("timeout_ms")], 3n]]],
+              [
+                sym("if"),
+                [sym("<="), sym("tmo"), 0n],
+                [sym("set!"), sym("st"), [sym("call"), "rt_w1s_shm_call_wait", sym("idx"), 3744n, -1n]],
+                [
+                  sym("let"),
+                  [[sym("dl"), sym("i64"), [sym("call"), "rt_w1s_shm_deadline", sym("tmo")]]],
+                  [sym("set!"), sym("st"), [sym("call"), "rt_w1s_shm_call_wait", sym("idx"), 4000n, sym("dl")]]
+                ]
+              ]
+            ]
           ],
           [
             sym("tailcall"),

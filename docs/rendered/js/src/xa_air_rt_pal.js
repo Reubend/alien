@@ -4942,6 +4942,7 @@ function xaAirRtPalVdsoClock() {
                 [sym("ts"), sym("ptr"), [sym("alloca"), 16n]],
                 [sym("rc"), sym("i64"), [sym("sys"), sym("clock_gettime"), 1n, [sym("ptr->i64"), sym("ts")]]]
               ],
+              [sym("if"), [sym("<"), sym("rc"), 0n], [sym("ret"), [sym("fix-word"), 0n]]],
               [
                 sym("set!"),
                 sym("tot"),

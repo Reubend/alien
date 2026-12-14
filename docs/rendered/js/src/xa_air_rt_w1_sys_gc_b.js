@@ -7291,21 +7291,27 @@ function xaAirRtW1sGcArenaRoutinesBPart16() {
             sym("let*"),
             [
               [sym("ts"), sym("ptr"), [sym("alloca"), 16n]],
-              [sym("rc"), sym("i64"), [sym("sys"), sym("clock_gettime"), 1n, [sym("ptr->i64"), sym("ts")]]],
-              [sym("sec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 0n]],
-              [sym("nsec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 8n]],
-              [sym("tot"), sym("i64"), [sym("+"), [sym("*"), sym("sec"), 1000000000n], sym("nsec")]]
+              [sym("rc"), sym("i64"), [sym("sys"), sym("clock_gettime"), 1n, [sym("ptr->i64"), sym("ts")]]]
             ],
+            [sym("if"), [sym("<"), sym("rc"), 0n], [sym("ret"), [sym("fix-word"), 0n]]],
             [
-              sym("if"),
+              sym("let*"),
               [
-                sym("and"),
-                [sym(">="), sym("tot"), 0n],
-                [sym("=="), [sym("sar"), [sym("shl"), sym("tot"), 3n], 3n], sym("tot")]
+                [sym("sec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 0n]],
+                [sym("nsec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 8n]],
+                [sym("tot"), sym("i64"), [sym("+"), [sym("*"), sym("sec"), 1000000000n], sym("nsec")]]
               ],
-              [sym("ret"), [sym("fix-word"), [sym("shl"), sym("tot"), 3n]]]
-            ],
-            [sym("ret"), [sym("call-rt"), "rt_u64_to_val", sym("tot")]]
+              [
+                sym("if"),
+                [
+                  sym("and"),
+                  [sym(">="), sym("tot"), 0n],
+                  [sym("=="), [sym("sar"), [sym("shl"), sym("tot"), 3n], 3n], sym("tot")]
+                ],
+                [sym("ret"), [sym("fix-word"), [sym("shl"), sym("tot"), 3n]]]
+              ],
+              [sym("ret"), [sym("call-rt"), "rt_u64_to_val", sym("tot")]]
+            ]
           ]
         ]
       ]

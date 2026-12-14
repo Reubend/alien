@@ -167,9 +167,24 @@ xa_air_rt_w1s_rt_b_sys_exec_fd_form() ->
                     [pbuf, i64, ['ptr->i64', [alloca, 512]]]
                 ],
                 ['call-void', "rt_w1s_sig_dfl_child"],
-                ['if', ['!=', in_rd, 0], ['sys-void', dup3, in_rd, 0, 0]],
-                ['if', ['!=', out_wr, 1], ['sys-void', dup3, out_wr, 1, 0]],
-                ['if', ['!=', err_wr, 2], ['sys-void', dup3, err_wr, 2, 0]],
+                [
+                    'if',
+                    ['==', in_rd, 0],
+                    ['sys-void', fcntl, 0, 2, 0],
+                    [while, ['==', [sys, dup3, in_rd, 0, 0], -4], ['set!', in_rd, in_rd]]
+                ],
+                [
+                    'if',
+                    ['==', out_wr, 1],
+                    ['sys-void', fcntl, 1, 2, 0],
+                    [while, ['==', [sys, dup3, out_wr, 1, 0], -4], ['set!', out_wr, out_wr]]
+                ],
+                [
+                    'if',
+                    ['==', err_wr, 2],
+                    ['sys-void', fcntl, 2, 2, 0],
+                    [while, ['==', [sys, dup3, err_wr, 2, 0], -4], ['set!', err_wr, err_wr]]
+                ],
                 ['call-void', "rt_w1s_close_gt2", in_rd],
                 ['call-void', "rt_w1s_close_gt2", in_wr],
                 ['call-void', "rt_w1s_close_gt2", out_rd],
@@ -2813,6 +2828,24 @@ xa_air_rt_w1s_unix_routines_part_01() ->
         [routine, "rt_w1s_ux_sb_chk", nil, '->', nil, [attrs, noguard], [tailcall, "rt_w1s_chk_cap", 8]],
         [
             routine,
+            "rt_w1s_sb_fits",
+            [[need, i64]],
+            '->',
+            [i64],
+            [attrs, noguard],
+            ['if', ['!=', ['tc-load', sandbox], 2], [ret, 1]],
+            [
+                'let*',
+                [
+                    [tc, i64, ['tc-load', base]],
+                    [used_sb, i64, ['-', ['hp-get'], [load, i64, ['i64->ptr', ['+', tc, 408]], 0]]],
+                    [mlft, i64, [load, i64, ['i64->ptr', ['+', tc, 336]], 0]]
+                ],
+                [ret, ['if', ['or', ['u>', used_sb, mlft], ['u>', need, ['-', mlft, used_sb]]], 0, 1]]
+            ]
+        ],
+        [
+            routine,
             "rt_w1s_ux_lock",
             nil,
             '->',
@@ -3249,20 +3282,34 @@ xa_air_rt_w1s_unix_routines_part_03() ->
                                                     'if',
                                                     ['and', ['==', buf, 0], ['>', ['+', n, consume], 4096]],
                                                     [
-                                                        'let',
-                                                        [[mb, i64, [call, "rt_w1s_mmap_anon", cap, 0]]],
-                                                        ['if', ['<=', mb, 0], [progn, ['set!', failed, 1], [break]]],
-                                                        ['set!', buf, mb],
-                                                        [store, i64, ['i64->ptr', ['+', tc, 88]], 0, buf],
-                                                        [store, i64, ['i64->ptr', ['+', tc, 312]], 0, cap],
+                                                        progn,
+                                                        [
+                                                            'if',
+                                                            ['==', [call, "rt_w1s_sb_fits", cap], 0],
+                                                            [
+                                                                progn,
+                                                                [store, i64, ['i64->ptr', ['+', tc, 65520]], 0, 0],
+                                                                ['sys-void', close, fd],
+                                                                ['call-void', "rt_sandbox_mem_err"],
+                                                                [ret, [nil]]
+                                                            ]
+                                                        ],
                                                         [
                                                             'let',
-                                                            [[ci, i64, 0]],
+                                                            [[mb, i64, [call, "rt_w1s_mmap_anon", cap, 0]]],
+                                                            ['if', ['<=', mb, 0], [progn, ['set!', failed, 1], [break]]],
+                                                            ['set!', buf, mb],
+                                                            [store, i64, ['i64->ptr', ['+', tc, 88]], 0, buf],
+                                                            [store, i64, ['i64->ptr', ['+', tc, 312]], 0, cap],
                                                             [
-                                                                while,
-                                                                ['<', ci, n],
-                                                                [store, i8, ['i64->ptr', buf], ci, [load, i8, ['i64->ptr', sbuf], ci]],
-                                                                ['set!', ci, ['+', ci, 1]]
+                                                                'let',
+                                                                [[ci, i64, 0]],
+                                                                [
+                                                                    while,
+                                                                    ['<', ci, n],
+                                                                    [store, i8, ['i64->ptr', buf], ci, [load, i8, ['i64->ptr', sbuf], ci]],
+                                                                    ['set!', ci, ['+', ci, 1]]
+                                                                ]
                                                             ]
                                                         ]
                                                     ]
@@ -3345,6 +3392,23 @@ xa_air_rt_w1s_unix_routines_part_03() ->
                                         'if',
                                         ['and', ['>', n, 0], ['==', [zext, i64, [load, i8, ['i64->ptr', src], ['-', n, 1]]], 13]],
                                         ['set!', n, ['-', n, 1]]
+                                    ],
+                                    [
+                                        'if',
+                                        [
+                                            'and',
+                                            ['!=', buf, 0],
+                                            ['>', n, 0],
+                                            ['==', [call, "rt_w1s_sb_fits", ['+', cap, ['and', ['+', n, 24], -8]]], 0]
+                                        ],
+                                        [
+                                            progn,
+                                            [store, i64, ['i64->ptr', ['+', tc, 88]], 0, 0],
+                                            [store, i64, ['i64->ptr', ['+', tc, 312]], 0, 0],
+                                            ['sys-void', munmap, buf, cap],
+                                            ['call-void', "rt_sandbox_mem_err"],
+                                            [ret, [nil]]
+                                        ]
                                     ],
                                     [
                                         'let',
@@ -3845,7 +3909,12 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                 'let',
                 [[now, i64, [call, "rt_w1s_now_ns"]]],
                 ['if', ['<', now, 0], [ret, -1]],
-                [ret, ['+', now, ['*', tmo, 1000000]]]
+                [
+                    'let-mv',
+                    [[dl, i64], [ovf, b1]],
+                    ['add-ovf', now, ['*', tmo, 1000000]],
+                    [ret, ['if', ovf, 9223372036854775807, dl]]
+                ]
             ]
         ],
         [
@@ -3948,15 +4017,16 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                     [want, i64, [load, i64, sp, 56]],
                     [bp, ptr, ['i64->ptr', base]],
                     [ts, ptr, [alloca, 16]],
+                    [fast_lim, i64, ['if', ['and', ['>=', deadline_ns, 0], ['>', spin_iters, 1024]], 1024, spin_iters]],
                     [spin, i64, 0]
                 ],
                 [
                     while,
-                    ['<', spin, spin_iters],
+                    ['<', spin, fast_lim],
                     [
                         'let',
                         [[s0, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                        ['if', ['!=', s0, 0], [ret, [call, "rt_w1s_shm_accept", s0, deadline_ns]]]
+                        ['if', ['!=', s0, 0], [ret, s0]]
                     ],
                     ['spin-hint'],
                     ['set!', spin, ['+', spin, 1]]
@@ -3964,8 +4034,7 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                 [
                     'let',
                     [[s1, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                    ['if', ['!=', s1, 0], [ret, [call, "rt_w1s_shm_accept", s1, deadline_ns]]],
-                    ['if', ['<', deadline_ns, 0], [ret, 0]]
+                    ['if', ['or', ['!=', s1, 0], ['<', deadline_ns, 0]], [ret, s1]]
                 ],
                 [
                     'if',
@@ -3979,40 +4048,49 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                             [
                                 'if',
                                 ['>=', t0, deadline_ns],
-                                [ret, 0],
+                                [ret, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]],
                                 [
-                                    'let*',
+                                    'let-mv',
+                                    [[spin_dl, i64], [ovf, b1]],
+                                    ['add-ovf', t0, 4000000],
                                     [
-                                        [spin_dl, i64, ['+', t0, 4000000]],
-                                        [cap_dl, i64, ['if', ['<', spin_dl, deadline_ns], spin_dl, deadline_ns]],
-                                        [keep, i64, 1]
-                                    ],
-                                    [
-                                        while,
-                                        ['==', keep, 1],
+                                        'let',
                                         [
-                                            'let',
-                                            [[k, i64, 0]],
-                                            [
-                                                while,
-                                                ['<', k, 4096],
-                                                [
-                                                    'let',
-                                                    [[sk, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                                                    ['if', ['!=', sk, 0], [ret, [call, "rt_w1s_shm_accept", sk, deadline_ns]]]
-                                                ],
-                                                ['spin-hint'],
-                                                ['set!', k, ['+', k, 1]]
-                                            ]
+                                            [cap_dl, i64, ['if', ['or', ovf, ['>=', spin_dl, deadline_ns]], deadline_ns, spin_dl]],
+                                            [keep, i64, 1]
                                         ],
                                         [
-                                            'let',
-                                            [[tn, i64, [call, "rt_w1s_now_ns"]]],
+                                            while,
+                                            ['==', keep, 1],
                                             [
-                                                'if',
-                                                ['<', tn, 0],
-                                                ['set!', keep, 0],
-                                                ['if', ['>=', tn, deadline_ns], [ret, 0], ['if', ['>=', tn, cap_dl], ['set!', keep, 0]]]
+                                                'let',
+                                                [[k, i64, 0]],
+                                                [
+                                                    while,
+                                                    ['<', k, 1024],
+                                                    [
+                                                        'let',
+                                                        [[sk, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
+                                                        ['if', ['!=', sk, 0], [ret, sk]]
+                                                    ],
+                                                    ['spin-hint'],
+                                                    ['set!', k, ['+', k, 1]]
+                                                ]
+                                            ],
+                                            [
+                                                'let',
+                                                [[tn, i64, [call, "rt_w1s_now_ns"]]],
+                                                [
+                                                    'if',
+                                                    ['<', tn, 0],
+                                                    ['set!', keep, 0],
+                                                    [
+                                                        'if',
+                                                        ['>=', tn, deadline_ns],
+                                                        [ret, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]],
+                                                        ['if', ['>=', tn, cap_dl], ['set!', keep, 0]]
+                                                    ]
+                                                ]
                                             ]
                                         ]
                                     ]
@@ -4032,22 +4110,18 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                             [rs, i64, [zext, i64, ['load-acq', i32, bp, 44]]],
                             [s2, i64, [call, "rt_w1s_shm_classify", bp, want, rs]]
                         ],
-                        [
-                            'if',
-                            ['!=', s2, 0],
-                            [
-                                progn,
-                                ['store-rel', i32, bp, 52, [trunc, i32, 0]],
-                                [ret, [call, "rt_w1s_shm_accept", s2, deadline_ns]]
-                            ]
-                        ],
+                        ['if', ['!=', s2, 0], [progn, ['store-rel', i32, bp, 52, [trunc, i32, 0]], [ret, s2]]],
                         [
                             'let',
                             [[now, i64, [call, "rt_w1s_now_ns"]]],
                             [
                                 'if',
                                 ['or', ['<', now, 0], ['>=', now, deadline_ns]],
-                                [progn, ['store-rel', i32, bp, 52, [trunc, i32, 0]], [ret, 0]]
+                                [
+                                    progn,
+                                    ['store-rel', i32, bp, 52, [trunc, i32, 0]],
+                                    [ret, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]
+                                ]
                             ],
                             [
                                 'let',
@@ -4060,7 +4134,7 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                                 [
                                     'let',
                                     [[s3, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                                    ['if', ['!=', s3, 0], [ret, [call, "rt_w1s_shm_accept", s3, deadline_ns]]]
+                                    ['if', ['!=', s3, 0], [ret, s3]]
                                 ],
                                 ['if', ['!=', [call, "rt_w1s_shm_peer_dead", fd1], 0], [ret, 3]]
                             ]
@@ -4072,28 +4146,10 @@ xa_air_rt_w1s_unix_routines_part_07() ->
         ]
     ].
 
-%% Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines.
+%% Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines.
 % local
 xa_air_rt_w1s_unix_routines_part_08() ->
     [
-        [
-            routine,
-            "rt_w1s_shm_accept",
-            [[st, i64], [deadline_ns, i64]],
-            '->',
-            [i64],
-            [attrs, noguard],
-            [
-                'if',
-                ['and', ['!=', st, 0], ['>', deadline_ns, 0]],
-                [
-                    'let',
-                    [[now, i64, [call, "rt_w1s_now_ns"]]],
-                    ['if', ['and', ['>=', now, 0], ['>=', now, deadline_ns]], [ret, 0]]
-                ]
-            ],
-            [ret, st]
-        ],
         [
             routine,
             "rt_w1s_shm_call_finish",
@@ -4173,10 +4229,25 @@ xa_air_rt_w1s_unix_routines_part_08() ->
                 [[idx, i64, [call, "rt_w1s_shm_call_begin", h, req, timeout_ms]]],
                 ['if', ['<', idx, 0], [ret, [nil]]],
                 [
-                    'let*',
+                    'let',
+                    [[st, i64, [call, "rt_w1s_shm_call_wait", idx, 256, -1]]],
                     [
-                        [dl, i64, [call, "rt_w1s_shm_deadline", [sar, ['val->i64', timeout_ms], 3]]],
-                        [st, i64, [call, "rt_w1s_shm_call_wait", idx, 4000, dl]]
+                        'if',
+                        ['==', st, 0],
+                        [
+                            'let',
+                            [[tmo, i64, [sar, ['val->i64', timeout_ms], 3]]],
+                            [
+                                'if',
+                                ['<=', tmo, 0],
+                                ['set!', st, [call, "rt_w1s_shm_call_wait", idx, 3744, -1]],
+                                [
+                                    'let',
+                                    [[dl, i64, [call, "rt_w1s_shm_deadline", tmo]]],
+                                    ['set!', st, [call, "rt_w1s_shm_call_wait", idx, 4000, dl]]
+                                ]
+                            ]
+                        ]
                     ],
                     [tailcall, "rt_w1s_shm_call_finish", [sar, ['val->i64', h], 3], idx, st]
                 ]

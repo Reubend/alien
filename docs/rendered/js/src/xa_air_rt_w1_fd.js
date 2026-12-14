@@ -241,7 +241,16 @@ function xaAirRtW1fFdSizeRoutine() {
         [
           sym("let"),
           [[sym("fsize"), sym("i64"), [sym("load"), sym("i64"), sym("st"), 8n]]],
-          [sym("ret"), [sym("fix-word"), [sym("shl"), sym("fsize"), 3n]]]
+          [
+            sym("if"),
+            [
+              sym("and"),
+              [sym(">="), sym("fsize"), -1152921504606846976n],
+              [sym("<="), sym("fsize"), 1152921504606846975n]
+            ],
+            [sym("ret"), [sym("fix-word"), [sym("shl"), sym("fsize"), 3n]]],
+            [sym("tailcall"), "rt_i64_to_val", sym("fsize")]
+          ]
         ]
       ]
     ]
@@ -390,6 +399,7 @@ function xaAirRtW1fFdPwriteRoutine() {
         [sym("u>"), sym("fd"), 2147483647n],
         [sym("ret"), [sym("fix-word"), [sym("shl"), -9n, 3n]]]
       ],
+      [sym("if"), [sym("<"), sym("off"), 0n], [sym("ret"), [sym("fix-word"), [sym("shl"), -22n, 3n]]]],
       [
         sym("while"),
         [sym("<"), sym("done"), sym("slen")],
@@ -693,6 +703,7 @@ function xaAirRtW1fFdPwriteU8Routine() {
             [sym("u>"), sym("fd"), 2147483647n],
             [sym("ret"), [sym("fix-word"), [sym("shl"), -9n, 3n]]]
           ],
+          [sym("if"), [sym("<"), sym("foff"), 0n], [sym("ret"), [sym("fix-word"), [sym("shl"), -22n, 3n]]]],
           [
             sym("let*"),
             [

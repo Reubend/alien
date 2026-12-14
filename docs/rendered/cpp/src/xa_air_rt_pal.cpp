@@ -8342,6 +8342,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 )
               ),
               sexp(
+                al_sym("if"),
+                sexp(al_sym("<"), al_sym("rc"), int64_t{0}),
+                sexp(al_sym("ret"), sexp(al_sym("fix-word"), int64_t{0}))
+              ),
+              sexp(
                 al_sym("set!"),
                 al_sym("tot"),
                 sexp(

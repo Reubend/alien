@@ -2358,7 +2358,7 @@ xa_air_rt_w1s_cli_routines_part_04() ->
                             ['!=', sfile_cstr, 0],
                             [
                                 progn,
-                                ['set!', fd, [sys, openat, -100, sfile_cstr, 0, 0]],
+                                ['set!', fd, [sys, openat, -100, sfile_cstr, 524288, 0]],
                                 ['if', ['<', fd, 0], [progn, ['call-void', "rt_w1s_io_err"], [ret]]]
                             ]
                         ],
@@ -3639,7 +3639,7 @@ xa_air_rt_w1s_cli_routines_part_10() ->
                 ],
                 [
                     'let',
-                    [[fd, i64, ['if', ['!=', path, 0], [sys, openat, -100, path, 577, ['if', is_elf, 493, 420]], 1]]],
+                    [[fd, i64, ['if', ['!=', path, 0], [sys, openat, -100, path, 524865, ['if', is_elf, 493, 420]], 1]]],
                     ['if', ['<', fd, 0], ['call-void', "rt_fatal_str", [data, "rt_d_w1s_io"]]],
                     [
                         'if',

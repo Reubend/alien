@@ -5667,7 +5667,7 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
                     al_sym("openat"),
                     int64_t{-100},
                     al_sym("sfile_cstr"),
-                    int64_t{0},
+                    int64_t{524288},
                     int64_t{0}
                   )
                 ),
@@ -8742,7 +8742,7 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
                   al_sym("openat"),
                   int64_t{-100},
                   al_sym("path"),
-                  int64_t{577},
+                  int64_t{524865},
                   sexp(al_sym("if"), al_sym("is_elf"), int64_t{493}, int64_t{420})
                 ),
                 int64_t{1}

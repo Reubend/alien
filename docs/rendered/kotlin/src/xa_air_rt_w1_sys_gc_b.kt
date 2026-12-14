@@ -7338,21 +7338,27 @@ private fun xaAirRtW1sGcArenaRoutinesBPart16(): Any? {
                         "let*",
                         listOf(
                             listOf("ts", "ptr", listOf("alloca", 16L)),
-                            listOf("rc", "i64", listOf("sys", "clock_gettime", 1L, listOf("ptr->i64", "ts"))),
-                            listOf("sec", "i64", listOf("load", "i64", "ts", 0L)),
-                            listOf("nsec", "i64", listOf("load", "i64", "ts", 8L)),
-                            listOf("tot", "i64", listOf("+", listOf("*", "sec", 1000000000L), "nsec"))
+                            listOf("rc", "i64", listOf("sys", "clock_gettime", 1L, listOf("ptr->i64", "ts")))
                         ),
+                        listOf("if", listOf("<", "rc", 0L), listOf("ret", listOf("fix-word", 0L))),
                         listOf(
-                            "if",
+                            "let*",
                             listOf(
-                                "and",
-                                listOf(">=", "tot", 0L),
-                                listOf("==", listOf("sar", listOf("shl", "tot", 3L), 3L), "tot")
+                                listOf("sec", "i64", listOf("load", "i64", "ts", 0L)),
+                                listOf("nsec", "i64", listOf("load", "i64", "ts", 8L)),
+                                listOf("tot", "i64", listOf("+", listOf("*", "sec", 1000000000L), "nsec"))
                             ),
-                            listOf("ret", listOf("fix-word", listOf("shl", "tot", 3L)))
-                        ),
-                        listOf("ret", listOf("call-rt", "rt_u64_to_val", "tot"))
+                            listOf(
+                                "if",
+                                listOf(
+                                    "and",
+                                    listOf(">=", "tot", 0L),
+                                    listOf("==", listOf("sar", listOf("shl", "tot", 3L), 3L), "tot")
+                                ),
+                                listOf("ret", listOf("fix-word", listOf("shl", "tot", 3L)))
+                            ),
+                            listOf("ret", listOf("call-rt", "rt_u64_to_val", "tot"))
+                        )
                     )
                 )
             )

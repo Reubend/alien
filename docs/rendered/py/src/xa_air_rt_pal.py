@@ -4864,6 +4864,7 @@ def xa_air_rt_pal_vdso_clock():
                                 [sym("ts"), sym("ptr"), [sym("alloca"), 16]],
                                 [sym("rc"), sym("i64"), [sym("sys"), sym("clock_gettime"), 1, [sym("ptr->i64"), sym("ts")]]]
                             ],
+                            [sym("if"), [sym("<"), sym("rc"), 0], [sym("ret"), [sym("fix-word"), 0]]],
                             [
                                 sym("set!"),
                                 sym("tot"),

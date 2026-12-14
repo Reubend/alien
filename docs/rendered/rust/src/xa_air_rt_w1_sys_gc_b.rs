@@ -8049,21 +8049,27 @@ fn xa_air_rt_w1s_gc_arena_routines_b_part_16() -> Val {
                                 sym("rc"),
                                 sym("i64"),
                                 vec![sym("sys"), sym("clock_gettime"), 1, vec![sym("ptr->i64"), sym("ts")]]
-                            ],
-                            vec![sym("sec"), sym("i64"), vec![sym("load"), sym("i64"), sym("ts"), 0]],
-                            vec![sym("nsec"), sym("i64"), vec![sym("load"), sym("i64"), sym("ts"), 8]],
-                            vec![sym("tot"), sym("i64"), vec![sym("+"), vec![sym("*"), sym("sec"), 1000000000], sym("nsec")]]
+                            ]
                         ],
+                        vec![sym("if"), vec![sym("<"), sym("rc"), 0], vec![sym("ret"), vec![sym("fix-word"), 0]]],
                         vec![
-                            sym("if"),
+                            sym("let*"),
                             vec![
-                                sym("and"),
-                                vec![sym(">="), sym("tot"), 0],
-                                vec![sym("=="), vec![sym("sar"), vec![sym("shl"), sym("tot"), 3], 3], sym("tot")]
+                                vec![sym("sec"), sym("i64"), vec![sym("load"), sym("i64"), sym("ts"), 0]],
+                                vec![sym("nsec"), sym("i64"), vec![sym("load"), sym("i64"), sym("ts"), 8]],
+                                vec![sym("tot"), sym("i64"), vec![sym("+"), vec![sym("*"), sym("sec"), 1000000000], sym("nsec")]]
                             ],
-                            vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), sym("tot"), 3]]]
-                        ],
-                        vec![sym("ret"), vec![sym("call-rt"), "rt_u64_to_val", sym("tot")]]
+                            vec![
+                                sym("if"),
+                                vec![
+                                    sym("and"),
+                                    vec![sym(">="), sym("tot"), 0],
+                                    vec![sym("=="), vec![sym("sar"), vec![sym("shl"), sym("tot"), 3], 3], sym("tot")]
+                                ],
+                                vec![sym("ret"), vec![sym("fix-word"), vec![sym("shl"), sym("tot"), 3]]]
+                            ],
+                            vec![sym("ret"), vec![sym("call-rt"), "rt_u64_to_val", sym("tot")]]
+                        ]
                     ]
                 ]
             ]

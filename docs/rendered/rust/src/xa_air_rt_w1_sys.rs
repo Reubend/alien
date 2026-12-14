@@ -3904,7 +3904,7 @@ fn xa_air_rt_w1s_cli_routines_part_04() -> Val {
                             vec![sym("!="), sym("sfile_cstr"), 0],
                             vec![
                                 sym("progn"),
-                                vec![sym("set!"), sym("fd"), vec![sym("sys"), sym("openat"), -100, sym("sfile_cstr"), 0, 0]],
+                                vec![sym("set!"), sym("fd"), vec![sym("sys"), sym("openat"), -100, sym("sfile_cstr"), 524288, 0]],
                                 vec![
                                     sym("if"),
                                     vec![sym("<"), sym("fd"), 0],
@@ -6062,7 +6062,7 @@ fn xa_air_rt_w1s_cli_routines_part_10() -> Val {
                             vec![
                                 sym("if"),
                                 vec![sym("!="), sym("path"), 0],
-                                vec![sym("sys"), sym("openat"), -100, sym("path"), 577, vec![sym("if"), sym("is_elf"), 493, 420]],
+                                vec![sym("sys"), sym("openat"), -100, sym("path"), 524865, vec![sym("if"), sym("is_elf"), 493, 420]],
                                 1
                             ]
                         ]

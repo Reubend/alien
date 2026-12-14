@@ -4582,19 +4582,22 @@ xa_air_rt_w1s_gc_arena_routines_b_part_16() ->
                     portable,
                     [
                         'let*',
+                        [[ts, ptr, [alloca, 16]], [rc, i64, [sys, clock_gettime, 1, ['ptr->i64', ts]]]],
+                        ['if', ['<', rc, 0], [ret, ['fix-word', 0]]],
                         [
-                            [ts, ptr, [alloca, 16]],
-                            [rc, i64, [sys, clock_gettime, 1, ['ptr->i64', ts]]],
-                            [sec, i64, [load, i64, ts, 0]],
-                            [nsec, i64, [load, i64, ts, 8]],
-                            [tot, i64, ['+', ['*', sec, 1000000000], nsec]]
-                        ],
-                        [
-                            'if',
-                            ['and', ['>=', tot, 0], ['==', [sar, [shl, tot, 3], 3], tot]],
-                            [ret, ['fix-word', [shl, tot, 3]]]
-                        ],
-                        [ret, ['call-rt', "rt_u64_to_val", tot]]
+                            'let*',
+                            [
+                                [sec, i64, [load, i64, ts, 0]],
+                                [nsec, i64, [load, i64, ts, 8]],
+                                [tot, i64, ['+', ['*', sec, 1000000000], nsec]]
+                            ],
+                            [
+                                'if',
+                                ['and', ['>=', tot, 0], ['==', [sar, [shl, tot, 3], 3], tot]],
+                                [ret, ['fix-word', [shl, tot, 3]]]
+                            ],
+                            [ret, ['call-rt', "rt_u64_to_val", tot]]
+                        ]
                     ]
                 ]
             ]

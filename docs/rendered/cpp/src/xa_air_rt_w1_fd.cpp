@@ -662,8 +662,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
             )
           ),
           sexp(
-            al_sym("ret"),
-            sexp(al_sym("fix-word"), sexp(al_sym("shl"), al_sym("fsize"), int64_t{3}))
+            al_sym("if"),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym(">="), al_sym("fsize"), int64_t{-1152921504606846976LL}),
+              sexp(al_sym("<="), al_sym("fsize"), int64_t{1152921504606846975LL})
+            ),
+            sexp(
+              al_sym("ret"),
+              sexp(al_sym("fix-word"), sexp(al_sym("shl"), al_sym("fsize"), int64_t{3}))
+            ),
+            sexp(al_sym("tailcall"), "rt_i64_to_val", al_sym("fsize"))
           )
         )
       )
@@ -942,6 +951,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
         sexp(
           al_sym("ret"),
           sexp(al_sym("fix-word"), sexp(al_sym("shl"), int64_t{-9}, int64_t{3}))
+        )
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym("<"), al_sym("off"), int64_t{0}),
+        sexp(
+          al_sym("ret"),
+          sexp(al_sym("fix-word"), sexp(al_sym("shl"), int64_t{-22}, int64_t{3}))
         )
       ),
       sexp(
@@ -1478,6 +1495,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(
               al_sym("ret"),
               sexp(al_sym("fix-word"), sexp(al_sym("shl"), int64_t{-9}, int64_t{3}))
+            )
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("<"), al_sym("foff"), int64_t{0}),
+            sexp(
+              al_sym("ret"),
+              sexp(al_sym("fix-word"), sexp(al_sym("shl"), int64_t{-22}, int64_t{3}))
             )
           ),
           sexp(

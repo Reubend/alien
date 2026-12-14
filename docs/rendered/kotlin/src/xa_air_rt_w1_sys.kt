@@ -3221,7 +3221,7 @@ private fun xaAirRtW1sCliRoutinesPart04(): Any? {
                             listOf("!=", "sfile_cstr", 0L),
                             listOf(
                                 "progn",
-                                listOf("set!", "fd", listOf("sys", "openat", -100L, "sfile_cstr", 0L, 0L)),
+                                listOf("set!", "fd", listOf("sys", "openat", -100L, "sfile_cstr", 524288L, 0L)),
                                 listOf(
                                     "if",
                                     listOf("<", "fd", 0L),
@@ -5071,7 +5071,7 @@ private fun xaAirRtW1sCliRoutinesPart10(): Any? {
                             listOf(
                                 "if",
                                 listOf("!=", "path", 0L),
-                                listOf("sys", "openat", -100L, "path", 577L, listOf("if", "is_elf", 493L, 420L)),
+                                listOf("sys", "openat", -100L, "path", 524865L, listOf("if", "is_elf", 493L, 420L)),
                                 1L
                             )
                         )

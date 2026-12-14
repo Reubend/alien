@@ -12436,40 +12436,50 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
                   int64_t{1},
                   sexp(al_sym("ptr->i64"), al_sym("ts"))
                 )
-              ),
-              sexp(
-                al_sym("sec"),
-                al_sym("i64"),
-                sexp(al_sym("load"), al_sym("i64"), al_sym("ts"), int64_t{0})
-              ),
-              sexp(
-                al_sym("nsec"),
-                al_sym("i64"),
-                sexp(al_sym("load"), al_sym("i64"), al_sym("ts"), int64_t{8})
-              ),
-              sexp(
-                al_sym("tot"),
-                al_sym("i64"),
-                sexp(al_sym("+"), sexp(al_sym("*"), al_sym("sec"), int64_t{1000000000}), al_sym("nsec"))
               )
             ),
             sexp(
               al_sym("if"),
+              sexp(al_sym("<"), al_sym("rc"), int64_t{0}),
+              sexp(al_sym("ret"), sexp(al_sym("fix-word"), int64_t{0}))
+            ),
+            sexp(
+              al_sym("let*"),
               sexp(
-                al_sym("and"),
-                sexp(al_sym(">="), al_sym("tot"), int64_t{0}),
                 sexp(
-                  al_sym("=="),
-                  sexp(al_sym("sar"), sexp(al_sym("shl"), al_sym("tot"), int64_t{3}), int64_t{3}),
-                  al_sym("tot")
+                  al_sym("sec"),
+                  al_sym("i64"),
+                  sexp(al_sym("load"), al_sym("i64"), al_sym("ts"), int64_t{0})
+                ),
+                sexp(
+                  al_sym("nsec"),
+                  al_sym("i64"),
+                  sexp(al_sym("load"), al_sym("i64"), al_sym("ts"), int64_t{8})
+                ),
+                sexp(
+                  al_sym("tot"),
+                  al_sym("i64"),
+                  sexp(al_sym("+"), sexp(al_sym("*"), al_sym("sec"), int64_t{1000000000}), al_sym("nsec"))
                 )
               ),
               sexp(
-                al_sym("ret"),
-                sexp(al_sym("fix-word"), sexp(al_sym("shl"), al_sym("tot"), int64_t{3}))
-              )
-            ),
-            sexp(al_sym("ret"), sexp(al_sym("call-rt"), "rt_u64_to_val", al_sym("tot")))
+                al_sym("if"),
+                sexp(
+                  al_sym("and"),
+                  sexp(al_sym(">="), al_sym("tot"), int64_t{0}),
+                  sexp(
+                    al_sym("=="),
+                    sexp(al_sym("sar"), sexp(al_sym("shl"), al_sym("tot"), int64_t{3}), int64_t{3}),
+                    al_sym("tot")
+                  )
+                ),
+                sexp(
+                  al_sym("ret"),
+                  sexp(al_sym("fix-word"), sexp(al_sym("shl"), al_sym("tot"), int64_t{3}))
+                )
+              ),
+              sexp(al_sym("ret"), sexp(al_sym("call-rt"), "rt_u64_to_val", al_sym("tot")))
+            )
           )
         )
       )

@@ -3359,7 +3359,7 @@ def xa_air_rt_w1s_cli_routines_part_04():
                             [sym("!="), sym("sfile_cstr"), 0],
                             [
                                 sym("progn"),
-                                [sym("set!"), sym("fd"), [sym("sys"), sym("openat"), -100, sym("sfile_cstr"), 0, 0]],
+                                [sym("set!"), sym("fd"), [sym("sys"), sym("openat"), -100, sym("sfile_cstr"), 524288, 0]],
                                 [
                                     sym("if"),
                                     [sym("<"), sym("fd"), 0],
@@ -5270,7 +5270,7 @@ def xa_air_rt_w1s_cli_routines_part_10():
                             [
                                 sym("if"),
                                 [sym("!="), sym("path"), 0],
-                                [sym("sys"), sym("openat"), -100, sym("path"), 577, [sym("if"), sym("is_elf"), 493, 420]],
+                                [sym("sys"), sym("openat"), -100, sym("path"), 524865, [sym("if"), sym("is_elf"), 493, 420]],
                                 1
                             ]
                         ]

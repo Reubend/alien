@@ -3430,7 +3430,7 @@ function xaAirRtW1sCliRoutinesPart04() {
               [sym("!="), sym("sfile_cstr"), 0n],
               [
                 sym("progn"),
-                [sym("set!"), sym("fd"), [sym("sys"), sym("openat"), -100n, sym("sfile_cstr"), 0n, 0n]],
+                [sym("set!"), sym("fd"), [sym("sys"), sym("openat"), -100n, sym("sfile_cstr"), 524288n, 0n]],
                 [
                   sym("if"),
                   [sym("<"), sym("fd"), 0n],
@@ -5392,7 +5392,7 @@ function xaAirRtW1sCliRoutinesPart10() {
               [
                 sym("if"),
                 [sym("!="), sym("path"), 0n],
-                [sym("sys"), sym("openat"), -100n, sym("path"), 577n, [sym("if"), sym("is_elf"), 493n, 420n]],
+                [sym("sys"), sym("openat"), -100n, sym("path"), 524865n, [sym("if"), sym("is_elf"), 493n, 420n]],
                 1n
               ]
             ]

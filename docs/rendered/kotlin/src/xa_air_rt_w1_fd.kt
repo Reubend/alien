@@ -211,7 +211,16 @@ fun xaAirRtW1fFdSizeRoutine(): Any? {
                 listOf(
                     "let",
                     listOf(listOf("fsize", "i64", listOf("load", "i64", "st", 8L))),
-                    listOf("ret", listOf("fix-word", listOf("shl", "fsize", 3L)))
+                    listOf(
+                        "if",
+                        listOf(
+                            "and",
+                            listOf(">=", "fsize", -1152921504606846976L),
+                            listOf("<=", "fsize", 1152921504606846975L)
+                        ),
+                        listOf("ret", listOf("fix-word", listOf("shl", "fsize", 3L))),
+                        listOf("tailcall", "rt_i64_to_val", "fsize")
+                    )
                 )
             )
         )
@@ -360,6 +369,7 @@ fun xaAirRtW1fFdPwriteRoutine(): Any? {
                 listOf("u>", "fd", 2147483647L),
                 listOf("ret", listOf("fix-word", listOf("shl", -9L, 3L)))
             ),
+            listOf("if", listOf("<", "off", 0L), listOf("ret", listOf("fix-word", listOf("shl", -22L, 3L)))),
             listOf(
                 "while",
                 listOf("<", "done", "slen"),
@@ -650,6 +660,11 @@ fun xaAirRtW1fFdPwriteU8Routine(): Any? {
                         "if",
                         listOf("u>", "fd", 2147483647L),
                         listOf("ret", listOf("fix-word", listOf("shl", -9L, 3L)))
+                    ),
+                    listOf(
+                        "if",
+                        listOf("<", "foff", 0L),
+                        listOf("ret", listOf("fix-word", listOf("shl", -22L, 3L)))
                     ),
                     listOf(
                         "let*",

@@ -4610,6 +4610,7 @@ private fun xaAirRtPalVdsoClock(): Any? {
                                 listOf("ts", "ptr", listOf("alloca", 16L)),
                                 listOf("rc", "i64", listOf("sys", "clock_gettime", 1L, listOf("ptr->i64", "ts")))
                             ),
+                            listOf("if", listOf("<", "rc", 0L), listOf("ret", listOf("fix-word", 0L))),
                             listOf(
                                 "set!",
                                 "tot",

@@ -147,7 +147,16 @@ xa_air_rt_w1f_fd_size_routine() ->
                 'let*',
                 [[st, ptr, [alloca, 48]], [rc, i64, [call, "rt_w1s_stat_fd", fd, st]]],
                 ['if', ['<', rc, 0], [ret, ['fix-word', [shl, rc, 3]]]],
-                ['let', [[fsize, i64, [load, i64, st, 8]]], [ret, ['fix-word', [shl, fsize, 3]]]]
+                [
+                    'let',
+                    [[fsize, i64, [load, i64, st, 8]]],
+                    [
+                        'if',
+                        ['and', ['>=', fsize, -1152921504606846976], ['<=', fsize, 1152921504606846975]],
+                        [ret, ['fix-word', [shl, fsize, 3]]],
+                        [tailcall, "rt_i64_to_val", fsize]
+                    ]
+                ]
             ]
         ]
     ].
@@ -260,6 +269,7 @@ xa_air_rt_w1f_fd_pwrite_routine() ->
                 [done, i64, 0]
             ],
             ['if', ['u>', fd, 2147483647], [ret, ['fix-word', [shl, -9, 3]]]],
+            ['if', ['<', off, 0], [ret, ['fix-word', [shl, -22, 3]]]],
             [
                 while,
                 ['<', done, slen],
@@ -454,6 +464,7 @@ xa_air_rt_w1f_fd_pwrite_u8_routine() ->
                         [progn, ['call-void', "rt_prim_oob"], [ret, [nil]]]
                     ],
                     ['if', ['u>', fd, 2147483647], [ret, ['fix-word', [shl, -9, 3]]]],
+                    ['if', ['<', foff, 0], [ret, ['fix-word', [shl, -22, 3]]]],
                     [
                         'let*',
                         [[base, i64, ['+', ['-', bw, 5], 16, boff]], [done, i64, 0]],

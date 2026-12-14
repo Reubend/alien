@@ -7127,21 +7127,27 @@ def xa_air_rt_w1s_gc_arena_routines_b_part_16():
                         sym("let*"),
                         [
                             [sym("ts"), sym("ptr"), [sym("alloca"), 16]],
-                            [sym("rc"), sym("i64"), [sym("sys"), sym("clock_gettime"), 1, [sym("ptr->i64"), sym("ts")]]],
-                            [sym("sec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 0]],
-                            [sym("nsec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 8]],
-                            [sym("tot"), sym("i64"), [sym("+"), [sym("*"), sym("sec"), 1000000000], sym("nsec")]]
+                            [sym("rc"), sym("i64"), [sym("sys"), sym("clock_gettime"), 1, [sym("ptr->i64"), sym("ts")]]]
                         ],
+                        [sym("if"), [sym("<"), sym("rc"), 0], [sym("ret"), [sym("fix-word"), 0]]],
                         [
-                            sym("if"),
+                            sym("let*"),
                             [
-                                sym("and"),
-                                [sym(">="), sym("tot"), 0],
-                                [sym("=="), [sym("sar"), [sym("shl"), sym("tot"), 3], 3], sym("tot")]
+                                [sym("sec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 0]],
+                                [sym("nsec"), sym("i64"), [sym("load"), sym("i64"), sym("ts"), 8]],
+                                [sym("tot"), sym("i64"), [sym("+"), [sym("*"), sym("sec"), 1000000000], sym("nsec")]]
                             ],
-                            [sym("ret"), [sym("fix-word"), [sym("shl"), sym("tot"), 3]]]
-                        ],
-                        [sym("ret"), [sym("call-rt"), "rt_u64_to_val", sym("tot")]]
+                            [
+                                sym("if"),
+                                [
+                                    sym("and"),
+                                    [sym(">="), sym("tot"), 0],
+                                    [sym("=="), [sym("sar"), [sym("shl"), sym("tot"), 3], 3], sym("tot")]
+                                ],
+                                [sym("ret"), [sym("fix-word"), [sym("shl"), sym("tot"), 3]]]
+                            ],
+                            [sym("ret"), [sym("call-rt"), "rt_u64_to_val", sym("tot")]]
+                        ]
                     ]
                 ]
             ]

@@ -4504,7 +4504,7 @@ func xaAirRtW1sCliRoutinesPart04() any {
 								[]any{
 									alSym("set!"),
 									alSym("fd"),
-									[]any{alSym("sys"), alSym("openat"), -100, alSym("sfile_cstr"), 0, 0},
+									[]any{alSym("sys"), alSym("openat"), -100, alSym("sfile_cstr"), 524288, 0},
 								},
 								[]any{
 									alSym("if"),
@@ -7063,7 +7063,7 @@ func xaAirRtW1sCliRoutinesPart10() any {
 									alSym("openat"),
 									-100,
 									alSym("path"),
-									577,
+									524865,
 									[]any{alSym("if"), alSym("is_elf"), 493, 420},
 								},
 								1,

@@ -3273,6 +3273,7 @@ xa_air_rt_pal_vdso_clock() ->
                         [
                             'let*',
                             [[ts, ptr, [alloca, 16]], [rc, i64, [sys, clock_gettime, 1, ['ptr->i64', ts]]]],
+                            ['if', ['<', rc, 0], [ret, ['fix-word', 0]]],
                             ['set!', tot, ['+', ['*', [load, i64, ts, 0], 1000000000], [load, i64, ts, 8]]]
                         ]
                     ]

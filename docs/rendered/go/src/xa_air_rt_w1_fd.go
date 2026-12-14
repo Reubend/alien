@@ -347,7 +347,16 @@ func xaAirRtW1fFdSizeRoutine() any {
 				[]any{
 					alSym("let"),
 					[]any{[]any{alSym("fsize"), alSym("i64"), []any{alSym("load"), alSym("i64"), alSym("st"), 8}}},
-					[]any{alSym("ret"), []any{alSym("fix-word"), []any{alSym("shl"), alSym("fsize"), 3}}},
+					[]any{
+						alSym("if"),
+						[]any{
+							alSym("and"),
+							[]any{alSym(">="), alSym("fsize"), -1152921504606846976},
+							[]any{alSym("<="), alSym("fsize"), 1152921504606846975},
+						},
+						[]any{alSym("ret"), []any{alSym("fix-word"), []any{alSym("shl"), alSym("fsize"), 3}}},
+						[]any{alSym("tailcall"), "rt_i64_to_val", alSym("fsize")},
+					},
 				},
 			},
 		},
@@ -577,6 +586,11 @@ func xaAirRtW1fFdPwriteRoutine() any {
 				alSym("if"),
 				[]any{alSym("u>"), alSym("fd"), 2147483647},
 				[]any{alSym("ret"), []any{alSym("fix-word"), []any{alSym("shl"), -9, 3}}},
+			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("<"), alSym("off"), 0},
+				[]any{alSym("ret"), []any{alSym("fix-word"), []any{alSym("shl"), -22, 3}}},
 			},
 			[]any{
 				alSym("while"),
@@ -993,6 +1007,11 @@ func xaAirRtW1fFdPwriteU8Routine() any {
 						alSym("if"),
 						[]any{alSym("u>"), alSym("fd"), 2147483647},
 						[]any{alSym("ret"), []any{alSym("fix-word"), []any{alSym("shl"), -9, 3}}},
+					},
+					[]any{
+						alSym("if"),
+						[]any{alSym("<"), alSym("foff"), 0},
+						[]any{alSym("ret"), []any{alSym("fix-word"), []any{alSym("shl"), -22, 3}}},
 					},
 					[]any{
 						alSym("let*"),
