@@ -4513,6 +4513,11 @@ func xctDoCall(c XaiCfgMap, op string, args []any, dst string) any {
 		return alValues(c, nil)
 	} else if (name == nil) {
 		return alValues(xctViol(c, alCat(where, ": indirect call (unaudited control transfer)")), xctTop())
+	} else if alEqual(name, "rt_x64_wr_slow") {
+		return alValues(xctViol(
+			c,
+			alCat(where, ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)"),
+		), xctTop())
 	} else if ((alEqual(op, "call") || alEqual(op, "tailcall")) && alHas(alGet(c, "fns"), name)) {
 		return xctCallFn(c, name, avs)
 	} else {

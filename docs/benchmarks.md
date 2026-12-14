@@ -1138,7 +1138,7 @@ Measured on a single quiet pinned AMD EPYC Genoa x86-64 core (`taskset -c 163`, 
   - SLH-DSA-SHAKE-128f (FIPS 205, 4-lane AVX2 Keccak): **677 ops/s** keygen (**1.38x** OpenSSL), **25.6 ops/s** sign (**1.22x** OpenSSL), **433 ops/s** verify (**1.26x** OpenSSL)
 - **Security disclaimer (new & still hardening):**
   - Alien's built-in cryptography stack is new and still hardening. It has **not yet undergone an independent external cryptographic audit** and is **not FIPS 140-3 validated** ([`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md), [`docs/CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md)).
-  - Internally verified with **31** Lean 4.36.0 crypto proof files (+ `AlienPrelude.lean` = `32` files, **1,440** public theorems, `0 sorry`, `0 axiom`, `#print axioms` audited), `174` `--ct-leaf` machine-code leaf checks, `2,476` + `20` two-level CT-taint checks, `SecretSlot` non-moving `MADV_DONTDUMP`/`MADV_WIPEONFORK` key storage, and OpenSSL 3.5.9 differential parity (`make verify-crypto`).
+  - Internally verified with **31** Lean 4.36.0 crypto proof files (+ `AlienPrelude.lean` = `32` files, **1,440** public theorems, `0 sorry`, `0 axiom`, `#print axioms` audited), `174` `--ct-leaf` machine-code leaf checks, `2,478` + `20` two-level CT-taint checks, `SecretSlot` non-moving `MADV_DONTDUMP`/`MADV_WIPEONFORK` key storage, and OpenSSL 3.5.9 differential parity (`make verify-crypto`).
 
 #### Mobile Media Codecs (`png`, `webp_lossless` vs libpng 1.6.59, Wuffs & libwebp 1.6.0)
 

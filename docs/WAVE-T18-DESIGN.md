@@ -1932,7 +1932,7 @@ are named by function. No function listed as near the cap (Section 1.8) grows by
 - **`alien-eval`:**
   - **New shard(s):** `tools/eval/xa_eval_t18.aln`, `tools/eval/xa_eval_t18_tests.aln`
   - **Build list insertion:** `EVAL_MODULES`: after `xa_eval_t15.aln`; tests after `xa_eval_t15_tests.aln`
-  - **Edited files (LOC, delegation arms only):** `xa_eval_match.aln` (2,476: `xae-smv-pt-chk`, `xae-smv-pat-syms`), `xa_eval_control.aln` (1,522: `xae-match-pat`), `xa_eval_hot.aln` (1,165), `xa_eval_traits.aln` (2,681)
+  - **Edited files (LOC, delegation arms only):** `xa_eval_match.aln` (2,465: `xae-smv-pt-chk`, `xae-smv-pat-syms`), `xa_eval_control.aln` (1,522: `xae-match-pat`), `xa_eval_hot.aln` (1,165), `xa_eval_traits.aln` (2,681)
 - **`alien-verify`:**
   - **New shard(s):** `tools/verify/xa_verify_t18.aln`, `tools/verify/xa_verify_t18_selftest.aln`
   - **Build list insertion:** `VERIFY_MODULES`: after `t15.aln`; selftest after `t15_selftest.aln`

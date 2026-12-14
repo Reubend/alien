@@ -5074,15 +5074,18 @@ xct_do_call(C, Op, Args, Dst) ->
         true -> {values, C, nil};
         false -> case (Name =:= nil orelse Name =:= []) of
             true -> {values, xct_viol(C, (Where ++ ": indirect call (unaudited control transfer)")), xct_top()};
-            false -> case (((Op =:= "call") orelse (Op =:= "tailcall")) andalso
-                maps:is_key(Name, maps:get("fns", C, nil))) of
-                true -> xct_call_fn(C, Name, Avs);
-                false -> {values, C2, R, Handled} = xct_rt_apply(C, Name, Avs, (maps:get("fn", C, nil) ++ "@" ++ Dst), Where),
-                case al_truthy(Handled) of
-                    true -> {values, C2, R};
-                    false -> case al_truthy(xav_list_any_p(fun(V) -> xct_reach_secret_p(C2, V) end, Avs)) of
-                        true -> {values, xct_viol(C2, (Where ++ ": call to non-CT-summarized function " ++ Name ++ " with secret input")), R};
-                        false -> {values, xav_list_fold(fun(Acc, Id) -> xct_fld_kill(Acc, Id) end, C2, maps:keys(maps:get("fld", C2, nil))), R}
+            false -> case (Name =:= "rt_x64_wr_slow") of
+                true -> {values, xct_viol(C, (Where ++ ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xct_top()};
+                false -> case (((Op =:= "call") orelse (Op =:= "tailcall")) andalso
+                    maps:is_key(Name, maps:get("fns", C, nil))) of
+                    true -> xct_call_fn(C, Name, Avs);
+                    false -> {values, C2, R, Handled} = xct_rt_apply(C, Name, Avs, (maps:get("fn", C, nil) ++ "@" ++ Dst), Where),
+                    case al_truthy(Handled) of
+                        true -> {values, C2, R};
+                        false -> case al_truthy(xav_list_any_p(fun(V) -> xct_reach_secret_p(C2, V) end, Avs)) of
+                            true -> {values, xct_viol(C2, (Where ++ ": call to non-CT-summarized function " ++ Name ++ " with secret input")), R};
+                            false -> {values, xav_list_fold(fun(Acc, Id) -> xct_fld_kill(Acc, Id) end, C2, maps:keys(maps:get("fld", C2, nil))), R}
+                        end
                     end
                 end
             end

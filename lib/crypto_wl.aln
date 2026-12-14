@@ -13,6 +13,7 @@
   (import crypto :as cr)
   (export aes128-cmac aes128-cmac-tag
           ble-f4 ble-f5 ble-f6 ble-g2-u32 ble-g2 ble-ah ble-resolve-rpa
+          CCM-STAR-MAX-CT-LEN ccm-star-len-fits
           aes128-ccm-star-seal aes128-ccm-star-open
           aes128-ct-decrypt-block aes256-ct-decrypt-block
           aes128-kw-wrap aes128-kw-unwrap
@@ -339,12 +340,26 @@
     (or (fx= tag-len 0)
         (and (fx>= tag-len 4) (fx<= tag-len 16) (fx= (fxand tag-len 1) 0))))
 
+  ;; Maximum AES-128-CCM* ciphertext length (plaintext + tag) supported without trapping in strbuf (256 MiB).
+  (def CCM-STAR-MAX-CT-LEN () -> i64 268435456)
+
   ;; Return true when msg-len fits in the L-byte big-endian CCM* length field (< 2^(8*L)) and 32-bit CTR blocks.
   (def- ccm-len-fits ((msg-len i64) (l-val i64)) -> bool
     (cond
       ((fx< msg-len 0) nil)
       ((fx> l-val 4) (fx< msg-len 68719476704))
       (t (fx< msg-len (fxshl 1 (fx* l-val 8))))))
+
+  ;; Return true when a CCM* payload of pt-len bytes with valid tag-len and length-field width l-val (2..8)
+  ;; fits both RFC 3610 (< 2^(8*L)) and the max-ct ciphertext byte limit (pt-len + tag-len <= max-ct).
+  (def ccm-star-len-fits ((pt-len i64) (tag-len i64) (l-val i64) (max-ct i64)) -> bool
+    (and (fx>= pt-len 0)
+         (ccm-valid-tag-len tag-len)
+         (fx>= l-val 2)
+         (fx<= l-val 8)
+         (fx>= max-ct tag-len)
+         (fx<= pt-len (fx- max-ct tag-len))
+         (ccm-len-fits pt-len l-val)))
 
   ;; Build a 16-byte CCM* counter block A_i = (L-1) || nonce || be_L(ctr) in one strbuf allocation.
   (def- ccm-counter-block ((nonce str) (l-val i64) (ctr i64)) -> str
@@ -429,6 +444,7 @@
           (if (fx= plen 0) m1 (ccm-cbc-mac-feed key16 m1 pt 0 plen))))))
 
   ;; Encrypt and authenticate plaintext with RFC 3610 / IEEE 802.15.4 AES-128-CCM*.
+  ;; Supports ciphertexts (len(pt) + tag-len) up to CCM-STAR-MAX-CT-LEN (256 MiB) and returns Err above it.
   ;; Note: tag-len = 0 selects IEEE 802.15.4 encryption-only mode (no integrity over AAD or plaintext).
   ;; ct-check: 0s,3s
   (def aes128-ccm-star-seal ((key16 str) (nonce str) (aad str) (pt str) (tag-len i64)) -> (res/Result str str)
@@ -440,6 +456,8 @@
         ((or (fx< nlen 7) (fx> nlen 13)) (res/Err "crypto_wl: ccm* nonce must be 7..13 bytes"))
         ((not (ccm-valid-tag-len tag-len)) (res/Err "crypto_wl: ccm* tag-len must be 0 or even in 4..16"))
         ((not (ccm-len-fits plen l-val)) (res/Err "crypto_wl: ccm* plaintext exceeds 2^(8*L)-1"))
+        ((not (ccm-star-len-fits plen tag-len l-val (CCM-STAR-MAX-CT-LEN)))
+         (res/Err "crypto_wl: ccm* ciphertext exceeds 256 MiB limit"))
         ((fx= tag-len 0)
          (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt)))
         (t
@@ -456,6 +474,7 @@
                    (strbuf-to-str (strbuf-push-str! (strbuf-push-str! (strbuf-new out-len) ct-body) u-tag)))))))))))
 
   ;; Decrypt and verify ciphertext with RFC 3610 / IEEE 802.15.4 AES-128-CCM* (zero plaintext on tag error).
+  ;; Supports ciphertexts up to CCM-STAR-MAX-CT-LEN (256 MiB) and returns Err above it.
   ;; Validates tag-len before subtracting from len(ct); tag-len = 0 is encryption-only with no integrity check.
   (def aes128-ccm-star-open ((key16 str) (nonce str) (aad str) (ct str) (tag-len i64)) -> (res/Result str str)
     (let* ((nlen (len nonce))
@@ -469,6 +488,8 @@
          (let ((pt-len (fx- (len ct) tag-len)))
            (cond
              ((not (ccm-len-fits pt-len l-val)) (res/Err "crypto_wl: ccm* ciphertext exceeds 2^(8*L)-1"))
+             ((not (ccm-star-len-fits pt-len tag-len l-val (CCM-STAR-MAX-CT-LEN)))
+              (res/Err "crypto_wl: ccm* ciphertext exceeds 256 MiB limit"))
              ((fx= tag-len 0)
               (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) ct)))
              (t

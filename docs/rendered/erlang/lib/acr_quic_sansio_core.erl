@@ -1507,27 +1507,56 @@ tp_int(Id, V) ->
 build_client_tp(Scid) ->
     (tp_int(1, 30000) ++ tp_int(3, 1452) ++ tp_int(4, 1048576) ++ tp_int(5, 262144) ++ tp_int(6, 262144) ++ tp_int(7, 262144) ++ tp_int(8, 100) ++ tp_int(9, 100) ++ tp_int(14, 4) ++ tp_bytes(15, Scid)).
 
-%% Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-%% compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+%% Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+%% Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+%% while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+%% duplicate detection and skipped after checking their value length against remaining bytes (end - p).
 % local
-% -spec decode_tp(string(), integer(), integer(), #{integer() => string()}) -> #{integer() => string()} | nil.
-decode_tp(S, Off, End, Acc) ->
+% -spec decode_tp(string(), integer(), integer(), #{integer() => string()}, #{string() => boolean()}) -> #{integer() => string()} | nil.
+decode_tp(S, Off, End, Acc, SeenHi) ->
     case (Off >= End) of
         true -> Acc;
         false ->
-            IdR = dec_vlq(S, Off, End),
-            case (IdR =:= nil orelse IdR =:= []) of
-                true -> nil;
-                false ->
-                    LenR = dec_vlq(S, al_cdr(IdR), End),
-                    case (LenR =:= nil orelse LenR =:= []) of
+            B0 = al_at(S, Off),
+            K = (B0 bsr 6),
+            case ((K =:= 3) andalso
+                (al_wrap((Off + 8)) =< End) andalso
+                ((al_wrap(((B0 band 63) bsl 24)) bor (al_wrap((al_at(S, al_wrap((Off + 1))) bsl 16)) bor bytes_u16be_at(S, al_wrap((Off + 2))))) > 268435455)) of
+                true ->
+                    RawId = al_sub(S, Off, al_wrap((Off + 8))),
+                    LenR = dec_vlq(S, al_wrap((Off + 8)), End),
+                    case ((LenR =:= nil orelse LenR =:= []) orelse maps:is_key(RawId, SeenHi)) of
                         true -> nil;
                         false ->
                             P = al_cdr(LenR),
                             N = al_car(LenR),
-                            case ((N < 0) orelse (N > al_wrap((End - P))) orelse maps:is_key(al_car(IdR), Acc)) of
+                            case ((N < 0) orelse (N > al_wrap((End - P)))) of
                                 true -> nil;
-                                false -> decode_tp(S, al_wrap((P + N)), End, al_put(Acc, al_car(IdR), al_sub(S, P, al_wrap((P + N)))))
+                                false -> decode_tp(S, al_wrap((P + N)), End, Acc, al_put(SeenHi, RawId, true))
+                            end
+                    end;
+                false ->
+                    IdR = dec_vlq(S, Off, End),
+                    case (IdR =:= nil orelse IdR =:= []) of
+                        true -> nil;
+                        false ->
+                            LenR_1 = dec_vlq(S, al_cdr(IdR), End),
+                            case (LenR_1 =:= nil orelse LenR_1 =:= []) of
+                                true -> nil;
+                                false ->
+                                    P_1 = al_cdr(LenR_1),
+                                    N_1 = al_car(LenR_1),
+                                    case ((N_1 < 0) orelse (N_1 > al_wrap((End - P_1))) orelse maps:is_key(al_car(IdR), Acc)) of
+                                        true -> nil;
+                                        false ->
+                                            decode_tp(
+                                                S,
+                                                al_wrap((P_1 + N_1)),
+                                                End,
+                                                al_put(Acc, al_car(IdR), al_sub(S, P_1, al_wrap((P_1 + N_1)))),
+                                                SeenHi
+                                            )
+                                    end
                             end
                     end
             end
@@ -1536,7 +1565,7 @@ decode_tp(S, Off, End, Acc) ->
 %% Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
 % -spec qso_decode_transport_params(string()) -> #{integer() => string()} | nil.
 qso_decode_transport_params(S) ->
-    decode_tp(S, 0, al_len(S), #{}).
+    decode_tp(S, 0, al_len(S), #{}, #{}).
 
 %% Decode integer transport parameter or default/error (-1).
 % local
@@ -1581,43 +1610,41 @@ build_quic_ch(Sni, Scid, Seed32, KexPolicy) ->
     end,
     case ((not (KexPolicy =:= 1)) andalso (not (al_len(Xpk) =:= 32))) of
         true -> result:err("ERR_PROTO");
-        false ->
-            case ((KexPolicy =:= 1) andalso (not (al_len(HybPk) =:= 1216))) of
-                true -> result:err("ERR_PROTO");
-                false ->
-                    SniExt = case (al_len(Sni) =:= 0) of
-                        true -> "";
-                        false -> tls_ext(0, vec16((bytes_byte(0) ++ vec16(Sni))))
-                    end,
-                    AlpnExt = tls_ext(16, vec16((bytes_byte(2) ++ "h3"))),
-                    SvExt = tls_ext(43, (bytes_byte(2) ++ u16be(772))),
-                    SaExt = tls_ext(
-                        13,
-                        vec16((u16be(2055) ++ u16be(1027) ++ u16be(1283) ++ u16be(2052) ++ u16be(2308) ++ u16be(2309) ++ u16be(2310)))
-                    ),
-                    UseHyb = (al_len(HybPk) =:= 1216),
-                    OnlyHyb = case al_truthy(UseHyb) of true -> (KexPolicy =:= 1); false -> nil end,
-                    Groups = case al_truthy(OnlyHyb) of
-                        true -> u16be(4588);
-                        false -> case al_truthy(UseHyb) of
-                            true -> (u16be(4588) ++ u16be(29));
-                            false -> u16be(29)
-                        end
-                    end,
-                    Shares = case al_truthy(OnlyHyb) of
-                        true -> (u16be(4588) ++ vec16(HybPk));
-                        false -> case al_truthy(UseHyb) of
-                            true -> (u16be(4588) ++ vec16(HybPk) ++ u16be(29) ++ vec16(Xpk));
-                            false -> (u16be(29) ++ vec16(Xpk))
-                        end
-                    end,
-                    SgExt = tls_ext(10, vec16(Groups)),
-                    KsExt = tls_ext(51, vec16(Shares)),
-                    TpExt = tls_ext(57, build_client_tp(Scid)),
-                    Exts = (SniExt ++ AlpnExt ++ SvExt ++ SaExt ++ SgExt ++ KsExt ++ TpExt),
-                    Body = (u16be(771) ++ Rnd ++ bytes_byte(0) ++ vec16(u16be(4865)) ++ (bytes_byte(1) ++ bytes_byte(0)) ++ vec16(Exts)),
-                    result:ok(hs_wrap(1, Body))
-            end
+        false -> case ((KexPolicy =:= 1) andalso (not (al_len(HybPk) =:= 1216))) of
+            true -> result:err("ERR_PROTO");
+            false -> SniExt = case (al_len(Sni) =:= 0) of
+                true -> "";
+                false -> tls_ext(0, vec16((bytes_byte(0) ++ vec16(Sni))))
+            end,
+            AlpnExt = tls_ext(16, vec16((bytes_byte(2) ++ "h3"))),
+            SvExt = tls_ext(43, (bytes_byte(2) ++ u16be(772))),
+            SaExt = tls_ext(
+                13,
+                vec16((u16be(2055) ++ u16be(1027) ++ u16be(1283) ++ u16be(2052) ++ u16be(2308) ++ u16be(2309) ++ u16be(2310)))
+            ),
+            UseHyb = (al_len(HybPk) =:= 1216),
+            OnlyHyb = case al_truthy(UseHyb) of true -> (KexPolicy =:= 1); false -> nil end,
+            Groups = case al_truthy(OnlyHyb) of
+                true -> u16be(4588);
+                false -> case al_truthy(UseHyb) of
+                    true -> (u16be(4588) ++ u16be(29));
+                    false -> u16be(29)
+                end
+            end,
+            Shares = case al_truthy(OnlyHyb) of
+                true -> (u16be(4588) ++ vec16(HybPk));
+                false -> case al_truthy(UseHyb) of
+                    true -> (u16be(4588) ++ vec16(HybPk) ++ u16be(29) ++ vec16(Xpk));
+                    false -> (u16be(29) ++ vec16(Xpk))
+                end
+            end,
+            SgExt = tls_ext(10, vec16(Groups)),
+            KsExt = tls_ext(51, vec16(Shares)),
+            TpExt = tls_ext(57, build_client_tp(Scid)),
+            Exts = (SniExt ++ AlpnExt ++ SvExt ++ SaExt ++ SgExt ++ KsExt ++ TpExt),
+            Body = (u16be(771) ++ Rnd ++ bytes_byte(0) ++ vec16(u16be(4865)) ++ (bytes_byte(1) ++ bytes_byte(0)) ++ vec16(Exts)),
+            result:ok(hs_wrap(1, Body))
+        end
     end.
 
 %% Parse ServerHello extensions rejecting duplicates and malformed lengths on known extensions (43, 51).
@@ -1861,7 +1888,7 @@ finish_hs_flight(Cr, Hs, Msgs, Pol) ->
                     end,
                     Tpm = case (EeR =:= nil orelse EeR =:= []) of
                         true -> nil;
-                        false -> decode_tp(al_cdr(EeR), 0, al_len(al_cdr(EeR)), #{})
+                        false -> qso_decode_transport_params(al_cdr(EeR))
                     end,
                     case ((EeR =:= nil orelse EeR =:= []) orelse
                         (Tpm =:= nil orelse Tpm =:= []) orelse

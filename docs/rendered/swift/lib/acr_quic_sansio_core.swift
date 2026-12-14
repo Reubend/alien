@@ -1072,26 +1072,48 @@ enum AcrQuicSansioCore {
         return tpInt(1, 30000) + tpInt(3, 1452) + tpInt(4, 1048576) + tpInt(5, 262144) + tpInt(6, 262144) + tpInt(7, 262144) + tpInt(8, 100) + tpInt(9, 100) + tpInt(14, 4) + tpBytes(15, scid)
     }
 
-    /// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-    /// compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
-    private static func decodeTp(_ s: String, _ off: Int64, _ end: Int64, _ acc: [Int64: String]) -> [Int64: String]? {
+    /// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+    /// Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+    /// while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+    /// duplicate detection and skipped after checking their value length against remaining bytes (end - p).
+    private static func decodeTp(_ s: String, _ off: Int64, _ end: Int64, _ acc: [Int64: String], _ seenHi: [String: Bool]) -> [Int64: String]? {
         if off >= end {
             return acc
         } else {
-            let idR = decVlq(s, off, end)
-            if idR == nil {
-                return nil
-            } else {
-                let lenR = decVlq(s, idR.1, end)
-                if lenR == nil {
+            let b0 = byte(s, off)
+            let k = b0 >> 6
+            if (k == 3 &&
+                (off + 8) <= end &&
+                (((b0 & 63) << 24) | ((byte(s, off + 1) << 16) | bytesU16beAt(s, off + 2))) > 268435455) {
+                let rawId = sub(s, off, off + 8)
+                let lenR = decVlq(s, off + 8, end)
+                if (lenR == nil || (seenHi.index(forKey: rawId) != nil)) {
                     return nil
                 } else {
                     let p = lenR.1
                     let n = lenR.0
-                    if (n < 0 || n > (end - p) || (acc.index(forKey: idR.0) != nil)) {
+                    if (n < 0 || n > (end - p)) {
                         return nil
                     } else {
-                        return decodeTp(s, p + n, end, acc.merging([idR.0: sub(s, p, p + n)]) { _, new in new })
+                        return decodeTp(s, p + n, end, acc, seenHi.merging([rawId: true]) { _, new in new })
+                    }
+                }
+            } else {
+                let idR = decVlq(s, off, end)
+                if idR == nil {
+                    return nil
+                } else {
+                    let lenR = decVlq(s, idR.1, end)
+                    if lenR == nil {
+                        return nil
+                    } else {
+                        let p = lenR.1
+                        let n = lenR.0
+                        if (n < 0 || n > (end - p) || (acc.index(forKey: idR.0) != nil)) {
+                            return nil
+                        } else {
+                            return decodeTp(s, p + n, end, acc.merging([idR.0: sub(s, p, p + n)]) { _, new in new }, seenHi)
+                        }
                     }
                 }
             }
@@ -1100,7 +1122,7 @@ enum AcrQuicSansioCore {
 
     /// Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
     static func qsoDecodeTransportParams(_ s: String) -> [Int64: String]? {
-        return decodeTp(s, 0, Int64(s.count), [:])
+        return decodeTp(s, 0, Int64(s.count), [:], [:])
     }
 
     /// Decode integer transport parameter or default/error (-1).
@@ -1399,7 +1421,7 @@ enum AcrQuicSansioCore {
             } else {
                 let eeB = mEe.1.0
                 let eeR = ((Int64(eeB.count) >= 2 && (2 + rd16(eeB, 0)) == Int64(eeB.count)) ? parseEeLoop(eeB, 2, Int64(eeB.count), [:], "", "") : nil)
-                let tpm = (eeR == nil ? nil : decodeTp(eeR.1, 0, Int64(eeR.1.count), [:]))
+                let tpm = (eeR == nil ? nil : qsoDecodeTransportParams(eeR.1))
                 if (eeR == nil || tpm == nil || Int64(eeR.1.count) == 0) {
                     return R.err("ERR_PROTO")
                 } else {

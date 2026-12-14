@@ -1424,27 +1424,49 @@ pub mod acr_quic_sansio_core {
         concat(tp_int(1, 30000), tp_int(3, 1452), tp_int(4, 1048576), tp_int(5, 262144), tp_int(6, 262144), tp_int(7, 262144), tp_int(8, 100), tp_int(9, 100), tp_int(14, 4), tp_bytes(15, scid))
     }
 
-    /// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-    /// compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+    /// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+    /// Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+    /// while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+    /// duplicate detection and skipped after checking their value length against remaining bytes (end - p).
     // local
-    fn decode_tp(s: String, off: i64, end: i64, acc: HashMap<i64, String>) -> Option<HashMap<i64, String>> {
+    fn decode_tp(s: String, off: i64, end: i64, acc: HashMap<i64, String>, seen_hi: HashMap<String, bool>) -> Option<HashMap<i64, String>> {
         if (off >= end) {
             acc
         } else {
-            let id_r = dec_vlq(s, off, end);
-            if id_r.is_none() {
-                None
-            } else {
-                let len_r = dec_vlq(s, tail(id_r), end);
-                if len_r.is_none() {
+            let b0 = al_at(s, off);
+            let k = (b0 >> 6);
+            if ((k == 3) &&
+                (al_wrap((off + 8)) <= end) &&
+                ((al_wrap(((b0 & 63) << 24)) | (al_wrap((al_at(s, al_wrap((off + 1))) << 16)) | bytes_u16be_at(s, al_wrap((off + 2))))) > 268435455)) {
+                let raw_id = (&s[off..al_wrap((off + 8))] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+                let len_r = dec_vlq(s, al_wrap((off + 8)), end);
+                if (len_r.is_none() || seen_hi.contains_key(raw_id)) {
                     None
                 } else {
                     let p = tail(len_r);
                     let n = head(len_r);
-                    if ((n < 0) || (n > al_wrap((end - p))) || acc.contains_key(head(id_r))) {
+                    if ((n < 0) || (n > al_wrap((end - p)))) {
                         None
                     } else {
-                        decode_tp(s, al_wrap((p + n)), end, map_put(acc, head(id_r), (&s[p..al_wrap((p + n))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)))
+                        decode_tp(s, al_wrap((p + n)), end, acc, map_put(seen_hi, raw_id, true))
+                    }
+                }
+            } else {
+                let id_r = dec_vlq(s, off, end);
+                if id_r.is_none() {
+                    None
+                } else {
+                    let len_r = dec_vlq(s, tail(id_r), end);
+                    if len_r.is_none() {
+                        None
+                    } else {
+                        let p = tail(len_r);
+                        let n = head(len_r);
+                        if ((n < 0) || (n > al_wrap((end - p))) || acc.contains_key(head(id_r))) {
+                            None
+                        } else {
+                            decode_tp(s, al_wrap((p + n)), end, map_put(acc, head(id_r), (&s[p..al_wrap((p + n))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)), seen_hi)
+                        }
                     }
                 }
             }
@@ -1453,7 +1475,7 @@ pub mod acr_quic_sansio_core {
 
     /// Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
     pub fn qso_decode_transport_params(s: String) -> Option<HashMap<i64, String>> {
-        decode_tp(s, 0, s.len(), HashMap::new())
+        decode_tp(s, 0, s.len(), HashMap::new(), HashMap::new())
     }
 
     /// Decode integer transport parameter or default/error (-1).
@@ -1752,7 +1774,7 @@ pub mod acr_quic_sansio_core {
                 } else {
                     None
                 };
-                let tpm = (if ee_r.is_none() { None } else { decode_tp(tail(ee_r), 0, tail(ee_r).len(), HashMap::new()) });
+                let tpm = (if ee_r.is_none() { None } else { qso_decode_transport_params(tail(ee_r)) });
                 if (ee_r.is_none() || tpm.is_none() || (tail(ee_r).len() == 0)) {
                     r::err("ERR_PROTO")
                 } else {

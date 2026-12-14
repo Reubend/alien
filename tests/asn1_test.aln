@@ -435,24 +435,39 @@
                ((r/Some nd) (equal (a/der-encode-opts nd fields) (r/Some f-want))) ((r/None) nil))
              (r/none-p (encode-set-fields-nested 125 hi-leaf lo-leaf 0 0 fields)))))))
 
-;; Verify deep AlgorithmIdentifier equality in x509-parse and forged non-Der/improper-tail rejection.
+;; Verify deep AlgorithmIdentifier equality (including sibling-resume stack) in x509-parse and forged rejection.
 (def- deep-x509-and-forged-cases ((errors (list str))) -> (list str)
   (let* ((param-a (wrap-der-seq-bytes 120 (hex-bytes "0500")))
          (param-b (wrap-der-seq-bytes 120 (hex-bytes "010100")))
+         (deep-first (wrap-der-seq-bytes 118 (hex-bytes "0500")))
+         (param-sib-a (wrap-der-tlv 48 (cat deep-first (hex-bytes "020101"))))
+         (param-sib-b (wrap-der-tlv 48 (cat deep-first (hex-bytes "020102"))))
+         (param-sib-c (wrap-der-tlv 48 (cat deep-first (hex-bytes "020101") (hex-bytes "0500"))))
          (alg-a (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-a)))
          (alg-b (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-b)))
+         (alg-sib-a (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-sib-a)))
+         (alg-sib-b (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-sib-b)))
+         (alg-sib-c (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-sib-c)))
          (name (hex-bytes "300c310a300806035504030c0161"))
          (validity (hex-bytes "301e170d3236313230353139333930365a170d3236313230373139333930365a"))
          (spki (cat (hex-bytes "302a300506032b6570032100") (fill (bytes-byte 0) 32)))
          (tbs (wrap-der-tlv 48 (cat (hex-bytes "020101") alg-a name validity name spki)))
+         (tbs-sib (wrap-der-tlv 48 (cat (hex-bytes "020101") alg-sib-a name validity name spki)))
          (sig (cat (hex-bytes "034100") (fill (bytes-byte 0) 64)))
          (cert-ok (wrap-der-tlv 48 (cat tbs alg-a sig)))
          (cert-bad (wrap-der-tlv 48 (cat tbs alg-b sig)))
+         (cert-sib-ok (wrap-der-tlv 48 (cat tbs-sib alg-sib-a sig)))
+         (cert-sib-bad (wrap-der-tlv 48 (cat tbs-sib alg-sib-b sig)))
+         (cert-sib-len (wrap-der-tlv 48 (cat tbs-sib alg-sib-c sig)))
          (bad-elem (parse-lisp "#(__struct_asn1/der 0 16 (42))"))
          (bad-nested-tail (parse-lisp "#(__struct_asn1/der 0 16 (#(__struct_asn1/der 0 16 (#(__struct_asn1/der 0 5 \"\"))) . 4))")))
     (->> errors
       (check "deep AlgorithmIdentifier equality in x509-parse (O(1) stack)"
         (and (r/some-p (a/x509-parse cert-ok)) (r/none-p (a/x509-parse cert-bad))))
+      (check "deep AlgorithmIdentifier equal first child with unequal following sibling"
+        (and (r/some-p (a/x509-parse cert-sib-ok))
+             (r/none-p (a/x509-parse cert-sib-bad))
+             (r/none-p (a/x509-parse cert-sib-len))))
       (check "forged non-Der child and nested improper tail rejected without trap"
         (and (r/none-p (a/der-encode bad-elem)) (r/none-p (a/der-encode bad-nested-tail)))))))
 

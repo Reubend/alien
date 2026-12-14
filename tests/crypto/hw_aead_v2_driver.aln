@@ -131,13 +131,55 @@
      (keep-digests (cdr xs) (cons (car xs) acc)))
     (t (keep-digests (cdr xs) acc))))
 
-;; Set of lines for membership checks.
-(def- line-set ((xs StrList) (m (map str bool))) -> (map str bool)
-  (if (null xs) m (line-set (cdr xs) (put m (car xs) t))))
+;; Leading decimal length prefix of a digest line ("<n> <hex256> <hex128>"), or -1 if malformed.
+(def- digest-len ((ln str)) -> i64
+  (let ((sp (string-find ln " " 0)))
+    (if (fx<= sp 0) -1 (or (int (sub ln 0 sp)) -1))))
 
-;; Number of lines of `xs` present in `m`.
-(def- count-in ((xs StrList) (m (map str bool)) (n i64)) -> i64
-  (if (null xs) n (count-in (cdr xs) m (if (has m (car xs)) (fx+ n 1) n))))
+;; Index digest lines by their leading length; returns nil on any malformed or duplicate length.
+(def- index-digests ((xs StrList) (m (map i64 str))) -> (? (map i64 str))
+  (if (null xs)
+    m
+    (let* ((ln (car xs))
+           (n (digest-len ln)))
+      (if (or (fx< n 0) (has m n))
+        nil
+        (index-digests (cdr xs) (put m n ln))))))
+
+;; Verify that `got-m` maps every selected length in `lens` to the exact expected digest line in `want-m`.
+(def- all-lengths-match-p ((lens (list i64)) (got-m (map i64 str)) (want-m (map i64 str))) -> bool
+  (if (null lens)
+    t
+    (let ((n (car lens)))
+      (and (has got-m n)
+           (has want-m n)
+           (equal (get got-m n) (get want-m n))
+           (all-lengths-match-p (cdr lens) got-m want-m)))))
+
+;; True when `got` contains exactly one expected digest line for every selected length in `lens` (no duplicates,
+;; no missing lengths, and no out-of-selection lengths).
+(def- digests-exact-p ((got StrList) (lens (list i64)) (want-m (map i64 str))) -> bool
+  (if (not (fx= (len got) (len lens)))
+    nil
+    (let ((got-m (index-digests got (make-map))))
+      (if (null got-m) nil (all-lengths-match-p lens got-m want-m)))))
+
+;; Build a list repeating `ln` `n` times (negative control for duplicate-digest rejection).
+(def- rep-line ((ln str) (n i64) (acc StrList)) -> StrList
+  (if (fx<= n 0) acc (rep-line ln (fx- n 1) (cons ln acc))))
+
+;; Take the first `n` elements of `xs` (negative control for out-of-selection quick-sweep rejection).
+(def- take-lines ((xs StrList) (n i64) (acc StrList)) -> StrList
+  (if (or (fx<= n 0) (null xs)) (reverse acc) (take-lines (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+;; Self-check that `digests-exact-p` accepts exact coverage and rejects repeated lines and wrong quick lengths.
+(def- digest-matcher-ok-p ((lines StrList) (full-lens (list i64)) (wm (map i64 str))) -> bool
+  (let ((qlens (sweep-loop t 16384 nil)))
+    (and (not (null lines))
+         (digests-exact-p lines full-lens wm)
+         (not (digests-exact-p (rep-line (car lines) (len full-lens) nil) full-lens wm))
+         (not (digests-exact-p (rep-line (car lines) (len qlens) nil) qlens wm))
+         (not (digests-exact-p (take-lines lines (len qlens) nil) qlens wm)))))
 
 ;; stdout + stderr of an exec result for failure details.
 (def- both ((r any)) -> str
@@ -152,13 +194,14 @@
 (def- run-narrow ((argv StrList) (mode str)) -> any !exec
   (sh/exec-env (list (cons "ALIEN_NO_HW_AEAD" mode)) argv ""))
 
-;; Narrow-HW digest sweep: every line of the ALIEN_NO_HW_AEAD=`mode` run must be in the reference set `want-m`.
-(def- narrow-digest-run ((name str) (mode str) (bin str) (want-m (map str bool)) (ref-lbl str) (sc Score)) -> Score (!io !exec)
+;; Narrow-HW digest sweep: require exactly one expected digest line per selected full-sweep length in `want-m`.
+(def- narrow-digest-run ((name str) (mode str) (bin str) (want-m (map i64 str)) (ref-lbl str) (sc Score)) -> Score (!io !exec)
   (let* ((r (run-narrow (list bin "--call" "digests") mode))
          (got (keep-digests (s/split-lines (at r 1)) nil))
-         (expect (len (sweep-loop nil 16384 nil))))
+         (lens (sweep-loop nil 16384 nil))
+         (expect (len lens)))
     (chk (cat name ": " (str expect) " swept lengths in 0..16384 " ref-lbl)
-      (and (fx= (at r 0) 0) (not (s/contains (at r 1) "FAIL")) (fx= (len got) expect) (fx= (count-in got want-m 0) expect))
+      (and (fx= (at r 0) 0) (not (s/contains (at r 1) "FAIL")) (digests-exact-p got lens want-m))
       (both r)
       sc)))
 
@@ -176,19 +219,19 @@
            (and (fx= (at r 0) 0) (s/contains (at r 1) "HW_AEAD_V2 PASS")) (both r) sc)
          (at r 1))))
 
-;; Run the digest entry point and require every line to be in the reference set `want-m` (no FAIL line, none missing).
-(def- digest-run ((name str) (pre StrList) (bin str) (rt StrList) (sw bool) (quick bool) (want-m (map str bool))
+;; Run the digest entry point and require exactly one expected digest line per selected length (full or quick).
+(def- digest-run ((name str) (pre StrList) (bin str) (rt StrList) (sw bool) (quick bool) (want-m (map i64 str))
                     (ref-lbl str) (sc Score)) -> Score (!io !exec)
   (let* ((args (if quick (list "--call" "digests-quick") (list "--call" "digests")))
          (r (run (append pre (cons bin (append rt args))) sw))
          (got (keep-digests (s/split-lines (at r 1)) nil))
-         (expect (len (sweep-loop quick 16384 nil))))
+         (lens (sweep-loop quick 16384 nil))
+         (expect (len lens)))
     (chk
       (cat name ": " (str expect) " swept lengths in 0..16384 " ref-lbl)
       (and (fx= (at r 0) 0)
         (not (s/contains (at r 1) "FAIL"))
-        (fx= (len got) expect)
-        (fx= (count-in got want-m 0) expect))
+        (digests-exact-p got lens want-m))
       (both r)
       sc)))
 
@@ -382,7 +425,7 @@
 
 ;; x86-64: build -O2 -g and -O1; KATs under automatic dispatch, ALIEN_NO_HW_AEAD=1, -O1 and GC64K; HW-path speed check;
 ;; exact 5/12B AAD operand-width audit; then digest sweeps (auto, forced portable, -O1 under GC64K) against the reference.
-(def- x64-section ((alien str) (wd str) (want-m (map str bool)) (want-am str) (ref-lbl str) (sc Score)) -> Score (!io !fs !exec !try)
+(def- x64-section ((alien str) (wd str) (want-m (map i64 str)) (want-am str) (ref-lbl str) (sc Score)) -> Score (!io !fs !exec !try)
   (let* ((o2 (cat wd "/x64-o2"))
          (o1 (cat wd "/x64-o1"))
          (b2 (build alien (list "-O2" "-g") o2))
@@ -434,7 +477,7 @@
 
 ;; AArch64 under `qemu-aarch64 -cpu max`: KATs with both dispatch settings, full HW and quick portable digest
 ;; sweeps, AES modes parity under both dispatch settings, and dispatch attestation.
-(def- a64-section ((alien str) (wd str) (qemu any) (want-m (map str bool)) (want-am str) (ref-lbl str) (sc Score)) -> Score
+(def- a64-section ((alien str) (wd str) (qemu any) (want-m (map i64 str)) (want-am str) (ref-lbl str) (sc Score)) -> Score
   (!io !fs !exec !try)
   (if (null qemu)
     (skip "AArch64 AESE/PMULL and portable AEAD runs" "qemu-aarch64" sc)
@@ -512,7 +555,9 @@
          (lines (keep-digests all nil))
          (ams (keep-prefix all "AESMODES " nil))
          (am (if (null ams) "" (car ams)))
-         (want (len (sweep-loop nil 16384 nil)))
+         (full-lens (sweep-loop nil 16384 nil))
+         (want (len full-lens))
+         (wm (index-digests lines (make-map)))
          (ver (keep-prefix all "VERSION " nil)))
     (cond
       ((null py) (fallback-reference alien wd (skip "OpenSSL 3.x differential parity" "python3" sc)))
@@ -522,7 +567,9 @@
        (vec lines
             (chk (cat "OpenSSL oracle " (if (null ver) "" (sub (car ver) 8 (len (car ver)))) ": " (str want)
                       " reference digests + AESMODES")
-              (and (fx= (len lines) want) (fx> (len am) 0)) (both orc) sc)
+              (and (fx= (len lines) want) (fx> (len am) 0) (not (null wm))
+                   (digest-matcher-ok-p lines full-lens wm))
+              (both orc) sc)
             am
             t)))))
 
@@ -558,7 +605,7 @@
       (progn (print (cat "FAIL hw_aead_v2_test: missing scratch dir or " alien)) 1)
       (let* ((_h (print "== OpenSSL oracle"))
              (ref (reference (find-python) alien wd (vec 0 0 0)))
-             (want-m (line-set (at ref 0) (make-map)))
+             (want-m (or (index-digests (at ref 0) (make-map)) (make-map)))
              (want-am (at ref 2))
              (ref-lbl (if (at ref 3) "match the OpenSSL oracle" "implementation parity (OpenSSL comparison skipped)"))
              (_x (print "== x86-64"))
