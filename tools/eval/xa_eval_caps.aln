@@ -80,24 +80,35 @@
     (car after1)
     nil))
 
-;; Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed definition without one,
-;; -1 (keep the caller's context) for a wholly untyped definition without one (gradual code, which alien-eval runs
-;; without capability checks) or a clause naming an unknown capability. An effect-polymorphic header yields
-;; #(concrete-mask effect-param-indices): a call narrows to the clause's concrete capabilities plus the effects of
-;; the arguments bound to its effect variables (`xae-caps-resolve`), or keeps the caller's context when the clause
-;; or an argument's effects are unknown.
+;; Subset of header effect variables `effset` that actually appear in capability clause list `xs`.
+(def xae-caps-spec-effset (xs effset acc)
+  (cond
+    ((not (pairp xs)) acc)
+    ((and (symbolp (car xs)) (not (null (car xs))))
+     (let ((s (string-downcase (str (car xs)))))
+       (xae-caps-spec-effset (cdr xs) effset (if (has effset s) (put acc s t) acc))))
+    (t (xae-caps-spec-effset (cdr xs) effset acc))))
+
+;; Capability narrowing a `def` carries: its declared clause's mask, 0 (pure) for a typed or effect-polymorphic
+;; definition without one, -1 (keep the caller's context) for a wholly untyped definition without one (gradual code,
+;; which alien-eval runs without capability checks) or a clause naming an unknown capability. An effect-polymorphic
+;; header yields `#(concrete-mask effect-param-indices)` restricted to the effect variables actually named in `spec`.
 (def xae-caps-of-def (after1 effset eps (typed bool) params wcons)
   (let ((spec (xae-caps-clause after1)))
-    (if (null eps)
-      (xae-caps-spec-mask spec (map) typed)
-      (let ((conc (xae-caps-concrete spec effset))
-            (idxs (xae-caps-eff-idxs params effset 0 nil)))
-        (cond
-          ((or (null spec) (fx< conc 0)) -1)
-          ((xae-caps-unbound-var-p (if (pairp spec) spec (list spec)) params effset)
-           (vec conc idxs (xae-t18b-caps-wspec wcons params effset nil)))
-          ((null idxs) conc)
-          (t (vec conc idxs)))))))
+    (cond
+      ((null eps) (xae-caps-spec-mask spec (map) typed))
+      ((null spec) 0)
+      (t
+       (let* ((conc (xae-caps-concrete spec effset))
+              (slist (if (pairp spec) spec (list spec)))
+              (seff (xae-caps-spec-effset slist effset (map)))
+              (idxs (xae-caps-eff-idxs params seff 0 nil)))
+         (cond
+           ((fx< conc 0) -1)
+           ((xae-caps-unbound-var-p slist params seff)
+            (vec conc idxs (xae-t18b-caps-wspec wcons params seff nil)))
+           ((null idxs) conc)
+           (t (vec conc idxs))))))))
 
 ;; True when a clause names an effect variable no parameter annotation mentions: one a Wave-T18 `:where` constraint
 ;; determines from the instance's effects (`(def (f a !e :where (Store a !e)) ...)`). The call then narrows to the

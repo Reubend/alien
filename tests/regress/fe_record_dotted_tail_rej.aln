@@ -1,0 +1,10 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Rejects improper dotted record types cleanly without crashing across AOT and eval.
+
+;; Declares a parameter with an improper dotted record type.
+(def f ((r (record (:a i64) . bad))) -> i64
+  1)
+
+;; Entry returning a constant after the invalid record signature.
+(def main () -> i64
+  1)

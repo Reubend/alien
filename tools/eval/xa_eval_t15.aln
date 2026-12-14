@@ -157,26 +157,29 @@
 
 ;; Walks record arguments after `record`/`!record`, collecting sorted fields, openness, and optional row variable.
 (def- xae-t15-parse-rec-args (args seen sorted)
-  (if (null args)
-    (values t sorted nil)
-    (let ((a (car args))
-          (rest (cdr args)))
-      (cond
-        ((and (symbolp a) (not (null a)) (equal (string-downcase (str a)) "&open"))
-         (cond
-           ((null rest) (values nil sorted nil))
-           ((and (null (cdr rest)) (symbolp (car rest)) (not (null (car rest))))
-            (values nil sorted (string-downcase (str (car rest)))))
-           (t (xae-raise "Type error: &open must end a record type"))))
-        ((pairp a)
-         (let* ((fld (xae-t15-parse-rec-field a))
-                (ks (at fld 0)))
-           (if (has seen ks)
-             (xae-raise (cat "Type error: duplicate record key " ks))
-             (xae-t15-parse-rec-args rest (put seen ks t) (xae-t15-insert-field fld sorted)))))
-        (t
-         (xae-raise (cat "Type error: malformed record field " (xae-format-sexp a)
-                         ", expected (:key T) or (:key :opt T)")))))))
+  (cond
+    ((null args) (values t sorted nil))
+    ((not (pairp args))
+     (xae-raise (cat "Type error: malformed record type tail " (xae-format-sexp args))))
+    (t
+     (let ((a (car args))
+           (rest (cdr args)))
+       (cond
+         ((and (symbolp a) (not (null a)) (equal (string-downcase (str a)) "&open"))
+          (cond
+            ((null rest) (values nil sorted nil))
+            ((and (pairp rest) (null (cdr rest)) (symbolp (car rest)) (not (null (car rest))))
+             (values nil sorted (string-downcase (str (car rest)))))
+            (t (xae-raise "Type error: &open must end a record type"))))
+         ((pairp a)
+          (let* ((fld (xae-t15-parse-rec-field a))
+                 (ks (at fld 0)))
+            (if (has seen ks)
+              (xae-raise (cat "Type error: duplicate record key " ks))
+              (xae-t15-parse-rec-args rest (put seen ks t) (xae-t15-insert-field fld sorted)))))
+         (t
+          (xae-raise (cat "Type error: malformed record field " (xae-format-sexp a)
+                          ", expected (:key T) or (:key :opt T)"))))))))
 
 ;; Parses a `(record ...)` or `(!record ...)` form into `#(closed fields rowvar is-bang)`.
 (def xae-t15-parse-record (texpr)

@@ -1443,6 +1443,7 @@
     ((null ps) nil)
     ((null (pairp ps)) nil)
     ((pairp (car ps)) t)
+    ((and (symbolp (car ps)) (not (null (car ps))) (equal (string-downcase (str (car ps))) ":where")) t)
     (t (xa-tr-cparam-list-p (cdr ps)))))
 
 ;; Tests whether a `def` header declares at least one trait-constrained type parameter.

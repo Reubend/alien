@@ -316,7 +316,13 @@
        (type R12 (record (:a R11))) (type R13 (record (:a R12))) (type R14 (record (:a R13)))
        (type R15 (record (:a R14))) (type R16 (record (:a R15)))
        (def f ((x R16)) -> i64 0)"
-      "nests deeper than 16 levels" (xae-make-env))))
+      "nests deeper than 16 levels" (xae-make-env))
+    (xae-assert-err-msg "t15-rec-dotted-tail"
+      "(def f ((r (record (:a i64) . bad))) -> i64 1) 1"
+      "malformed record type tail bad" (xae-make-env))
+    (xae-assert-err-msg "t15-rec-open-dotted-tail"
+      "(def f ((r (record &open . bad))) -> i64 1) 1"
+      "&open must end a record type" (xae-make-env))))
 
 ;; Suite 19 part 7: record-alias refinements under --check-contracts (required + optional absent/present).
 (def xae-test-t15-records-refine () (!io !fs !net !exec !actors !jit !try)
