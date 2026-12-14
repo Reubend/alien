@@ -47,11 +47,13 @@
   ;; X = U-35 on table leaves, ((U-12)*64/255)-23 on index pages; M = ((U-12)*32/255)-23 and
   ;; K = M+((P-M) mod (U-4)) decide the local share of an overflowing payload.
   (def local-size ((plen i64) (u i64) (table bool)) -> i64
-    (let ((x (if table (fx- u 35) (fx- (fx/ (fx* (fx- u 12) 64) 255) 23))))
-      (if (fx<= plen x) plen
-        (let* ((m (fx- (fx/ (fx* (fx- u 12) 32) 255) 23))
-               (k (fx+ m (fxmod (fx- plen m) (fx- u 4)))))
-          (if (fx<= k x) k m)))))
+    (if (or (fx< plen 0) (fx< u 480))
+      0
+      (let ((x (if table (fx- u 35) (fx- (fx/ (fx* (fx- u 12) 64) 255) 23))))
+        (if (fx<= plen x) plen
+          (let* ((m (fx- (fx/ (fx* (fx- u 12) 32) 255) 23))
+                 (k (fx+ m (fxmod (fx- plen m) (fx- u 4)))))
+            (if (fx<= k x) k m))))))
 
   ;; Overflow pages needed after the local share.
   (def- overflow-count ((plen i64) (lsz i64) (u i64)) -> i64
@@ -261,7 +263,9 @@
   (def (fold-items a b !e) ((pg h/Pager) (root i64) (index bool) (sh r/Shape) (cap i64)
                             (build (fn (r/Dec r/Shape str i64 i64 (? int)) (? b) !pure)) (init a) (f (fn (a b) a !e)))
       -> (res/Result a str) !e
-    (walk (ctx-of pg sh index cap) "" 0 0 0 -1 0 0 (list (visit-entry root 1)) (new-bitmap pg) init build f 0 0 0))
+    (if (not (h/pager-valid? pg))
+      (res/Err "sqlite: invalid pager")
+      (walk (ctx-of pg sh index cap) "" 0 0 0 -1 0 0 (list (visit-entry root 1)) (new-bitmap pg) init build f 0 0 0)))
 
   ;; Decoded row of a cell payload (nil when the record is corrupt).
   (def- build-row ((dc r/Dec) (sh r/Shape) (s str) (p i64) (plen i64) (rid (? int))) -> (? r/SqliteRow)
@@ -302,7 +306,9 @@
 
   ;; Number of entries in the B-tree at root (table rows, or index entries including interior cells).
   (def count-btree ((pg h/Pager) (root i64) (index bool)) -> (res/Result i64 str)
-    (count-walk pg index (list (visit-entry root 1)) (new-bitmap pg) 0 0))
+    (if (not (h/pager-valid? pg))
+      (res/Err "sqlite: invalid pager")
+      (count-walk pg index (list (visit-entry root 1)) (new-bitmap pg) 0 0)))
 
   ;; Key of table interior cell i (past its 4-byte child pointer), or nil when corrupt.
   (def- interior-key ((pg h/Pager) (s str) (base i64) (hdr i64) (first i64) (i i64)) -> (? int)
@@ -354,4 +360,6 @@
 
   ;; O(log N) lookup of rowid in the table B-tree at root: Ok row, Ok nil when absent, or Err.
   (def table-lookup ((pg h/Pager) (root i64) (sh r/Shape) (rowid int)) -> (res/Result (? r/SqliteRow) str)
-    (descend (r/dec-of pg) sh root 1 rowid)))
+    (if (not (h/pager-valid? pg))
+      (res/Err "sqlite: invalid pager")
+      (descend (r/dec-of pg) sh root 1 rowid))))

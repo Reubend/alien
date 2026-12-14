@@ -23,6 +23,7 @@
   ;; Hard sandbox caps for untrusted in-tab Wasm applets.
   (def- MAX-MEM-PAGES () -> i64 16)
   (def- MAX-MEM-BYTES () -> i64 1048576)
+  (def- MAX-TABLE-ELEMS () -> i64 4096)
   (def- MAX-IN-BYTES () -> i64 65536)
   (def- MAX-OUT-CAP () -> i64 262144)
 
@@ -52,17 +53,19 @@
   (def wasm-plugin-allowed? ((cap-mask i64)) -> bool
     (not (fx= (fxand cap-mask (nc/CAP-WASM)) 0)))
 
-  ;; Build strict WasmConfig bounded by BrowserLimits (max 16 pages = 1 MiB, depth 32, fuel <= max-vm-fuel).
+  ;; Build strict WasmConfig bounded by BrowserLimits (max 16 pages = 1 MiB, 4096 table elems, depth 32, fuel <= max-vm-fuel).
   (def- plugin-wasm-config ((lims lim/BrowserLimits)) -> w/WasmConfig
     (let* ((l (lim/browser-clamp-limits lims))
            (fuel (let ((f (lim/browserlimits-max-vm-fuel l))) (if (fx> f 500000) 500000 f))))
-      (w/wasmconfig-with-fuel
-        (w/wasmconfig-with-max-slots
-          (w/wasmconfig-with-max-depth
-            (w/wasmconfig-with-max-pages (w/wasm-mvp-config) (MAX-MEM-PAGES))
-            32)
-          4096)
-        fuel)))
+      (w/wasmconfig-with-max-table
+        (w/wasmconfig-with-fuel
+          (w/wasmconfig-with-max-slots
+            (w/wasmconfig-with-max-depth
+              (w/wasmconfig-with-max-pages (w/wasm-mvp-config) (MAX-MEM-PAGES))
+              32)
+            4096)
+          fuel)
+        (MAX-TABLE-ELEMS))))
 
   ;; Convert `(list i64)` args into `(list WasmVal)` of `WI32`.
   (def- i64s-to-wi32 ((xs (list i64)) (acc (list w/WasmVal))) -> (list w/WasmVal)

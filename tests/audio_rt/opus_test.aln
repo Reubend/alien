@@ -299,6 +299,10 @@
 (def- rep-i64 ((n i64) (v i64) (acc (list i64))) -> (list i64)
   (if (fx<= n 0) acc (rep-i64 (fx- n 1) v (cons v acc))))
 
+;; Build `n` copies of string `s` as a list.
+(def- rep-str ((n i64) (s str) (acc (list str))) -> (list str)
+  (if (fx<= n 0) acc (rep-str (fx- n 1) s (cons s acc))))
+
 ;; Unwrap `res/Ok str` helper for test fixture building.
 (def- must-str ((r (res/Result str str))) -> str
   (match r ((res/Ok s) s) ((res/Err e) (error e))))
@@ -343,6 +347,19 @@
          (pt3 (build-raw-ogg-page tb 1 -1 42 3 l255 tg-big-seg))
          (pt4 (build-raw-ogg-page tb 1 -1 42 4 l255 tg-big-seg))
          (pt5 (build-raw-ogg-page tb 1 0 42 5 (list 1025) (mk-bytes 10 65)))
+         ;; Hostile 884-byte Ogg Opus DTX bomb (255 x 5760-sample packets, eos-granule=0 -> 0 kept frames, zero big alloc)
+         ;; plus forged short CRC-32 table fail-closed checks.
+         (dtx-pkt (cat (bytes-byte 95) (bytes-byte 2)))
+         (p2-dtx (must-str (ogg/ogg-build-page tb 4 0 42 2 (rep-str 255 dtx-pkt nil))))
+         (dtx-zero-ok
+           (match (opus/opus-decode-ogg (cat p0 (cat p1 p2-dtx)))
+             ((res/Ok out) (and (fx= (opus/opusoggaudio-frames out) 0) (fx= (f64-vec-len (opus/opusoggaudio-samples out)) 0)))
+             (_ nil)))
+         (short-tb (i64-vec-make 0 0))
+         (forged-crc-ok
+           (and (fx= (ogg/ogg-crc32 short-tb "abcd" 0 4) 0)
+                (fx= (ogg/ogg-crc32-page short-tb p0 0 (len p0)) 0)
+                (is-err-p (ogg/ogg-build-page short-tb 0 0 1 0 (list "a")))))
          ;; Full encode -> decode Ogg Opus round-trip (2500 frames with pre-skip & EOS end-trimming!).
          (ogg-rt-ok
            (match (opus/opus-encoder-new 1 (toc/ModeCelt) (toc/BwFb) 64000)
@@ -359,6 +376,8 @@
                            (fx= (opus/opusoggaudio-channels out) 1)
                            (finite-energy-p (opus/opusoggaudio-samples out) 0 2500 0.0 10.0)))))))))))
     (and ogg-rt-ok
+         dtx-zero-ok
+         forged-crc-ok
          ;; Valid minor-version OpusHead (32 bytes, ver=0x05) accepted.
          (match (ogg/ogg-parse-opus-head hd-minor) ((res/Ok h) (fx= (ogg/opushead-version h) 5)) (_ nil))
          ;; Major v1 & family!=0 & >128 B OpusHead rejected.

@@ -626,6 +626,28 @@
          (null (waf/flowres-errs rc))
          (any-has (waf/flowres-errs rd) "unproven dynamic store"))))
 
+;; Build a 533-byte Wasm module with 64 functions x 50,000 locals to verify module-wide local ceiling.
+(def- push-n-u8! ((sb !strbuf) (b i64) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (push-n-u8! (strbuf-push-byte! sb b) b (fx- n 1))))
+
+;; Append `n` copies of `s` onto `sb`.
+(def- push-n-s! ((sb !strbuf) (s str) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (push-n-s! (strbuf-push-str! sb s) s (fx- n 1))))
+
+;; Verify cumulative 50,000-local module ceiling rejects 64 x 50,000-local expansion bombs before OOM.
+(def- test-wasm-dec-locals-bomb () -> bool
+  (let* ((body (cat (bytes-byte 6) (bytes-byte 1) (bytes-byte 208) (bytes-byte 134) (bytes-byte 3) (bytes-byte 127) (bytes-byte 11)))
+         (nf 64)
+         (csec-len (fx+ 1 (fx* nf 7)))
+         ((s0 !strbuf) (strbuf-push-str! (strbuf-new 600) (cat (bytes-byte 0) "asm" (bytes-byte 1) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0))))
+         ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! s0 1) 4) 1) 96) 0) 0))
+         ((s2 !strbuf) (push-n-u8! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! s1 3) (fx+ nf 1)) nf) 0 nf))
+         ((s3 !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! s2 10) (fxor (fxand csec-len 127) 128)) (fxshr csec-len 7)) nf))
+         (bomb (strbuf-to-str (push-n-s! s3 body nf))))
+    (match (wd/decode-module bomb)
+      ((res/Err e) (has e "50000"))
+      ((res/Ok _) nil))))
+
 ;; Run all positive audits, negative controls, and WasmBundle checks.
 (def main () -> i64
   (let* ((gm (must-lower (kw1/w1-gain-mix-graph nil)))
@@ -662,5 +684,6 @@
         (any-has (wa/audit-wasm dv nil (sub dv-u 0 (fx- (len dv-u) 3))) "decode failed")
         (test-neg-memidx-reserved)
         (test-wasm-bundle bq bq-f)
-        (test-hostile-o1-stack-and-linear-flow gm (wl/wasm-layout-of gm)))
+        (test-hostile-o1-stack-and-linear-flow gm (wl/wasm-layout-of gm))
+        (test-wasm-dec-locals-bomb))
       1)))

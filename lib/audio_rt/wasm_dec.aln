@@ -263,21 +263,21 @@
   (def- rep-vt ((cnt i64) (vt i64) (acc (list i64))) -> (list i64)
     (if (fx<= cnt 0) acc (rep-vt (fx- cnt 1) vt (cons vt acc))))
 
-  ;; Decode `k` local declaration groups `(count, valtype)` enforcing the 50000 local ceiling BEFORE expansion.
-  (def- dec-local-groups ((s str) (p i64) (end i64) (k i64) (tot i64) (acc (list i64)))
-      -> (res/Result (pair (list i64) i64) str)
+  ;; Decode `k` local declaration groups `(count, valtype)` enforcing the 50000 per-function and module ceiling BEFORE expansion.
+  (def- dec-local-groups ((s str) (p i64) (end i64) (k i64) (tot i64) (cap i64) (acc (list i64)))
+      -> (res/Result (tuple (list i64) i64 i64) str)
     (if (fx<= k 0)
-      (res/Ok (cons (reverse acc) p))
+      (res/Ok (vec (reverse acc) p tot))
       (bind ((cnt i64) (p1 i64)) (wb/rd-u32 s p end)
         (cond
           ((fx< p1 0) (res/Err (wb/rd-err p1 "local count" p)))
-          ((or (fx> cnt 50000) (fx> (fx+ tot cnt) 50000))
+          ((or (fx> cnt cap) (fx> (fx+ tot cnt) cap))
            (res/Err "wasm_dec: local count exceeds 50000 engine ceiling"))
           (t
            (bind ((vt i64) (p2 i64)) (wb/rd-valtype s p1 end)
              (if (fx< p2 0)
                (res/Err (wb/rd-err p2 "local type" p1))
-               (dec-local-groups s p2 end (fx- k 1) (fx+ tot cnt) (rep-vt cnt vt acc)))))))))
+               (dec-local-groups s p2 end (fx- k 1) (fx+ tot cnt) cap (rep-vt cnt vt acc)))))))))
 
   ;; Decode Type section (1) entries (capped at 64 types).
   (def- dec-type-sec ((s str) (p i64) (end i64)) -> (res/Result (list we/WasmType) str)
@@ -356,13 +356,14 @@
                  (res/Err (wb/rd-err p2 "export idx" p1))
                  (dec-exports-loop s p2 end (fx- n 1) (cons (we/make-wasmexport nm kd idx) acc))))))))))
 
-  ;; Decode Code section (10): vector of function bodies (capped at 64 bodies and 7 MB per body BEFORE decoding).
+  ;; Decode Code section (10): vector of function bodies (capped at 64 bodies, 7 MB per body, and 50000 total locals).
   (def- dec-code-sec ((s str) (p i64) (end i64)) -> (res/Result (list DecFunc) str)
     (bind ((n i64) (p1 i64)) (wb/sec-count s p end 64)
-      (if (fx< p1 0) (res/Err (wb/rd-err p1 "code count" p)) (dec-codes-loop s p1 end n nil))))
+      (if (fx< p1 0) (res/Err (wb/rd-err p1 "code count" p)) (dec-codes-loop s p1 end n 50000 nil))))
 
-  ;; Read `n` length-prefixed function bodies enforcing the 7000000-byte engine ceiling before instruction decode.
-  (def- dec-codes-loop ((s str) (p i64) (end i64) (n i64) (acc (list DecFunc))) -> (res/Result (list DecFunc) str)
+  ;; Read `n` length-prefixed function bodies enforcing the 7000000-byte and cumulative 50000-local ceilings before decode.
+  (def- dec-codes-loop ((s str) (p i64) (end i64) (n i64) (rem-locals i64) (acc (list DecFunc)))
+      -> (res/Result (list DecFunc) str)
     (if (fx<= n 0)
       (if (fx= p end) (res/Ok (reverse acc)) (res/Err "wasm_dec: trailing bytes in Code section"))
       (bind ((sz i64) (p1 i64)) (wb/rd-u32 s p end)
@@ -375,14 +376,14 @@
              (bind ((ng i64) (p2 i64)) (wb/rd-u32 s p1 bend)
                (if (fx< p2 0)
                  (res/Err (wb/rd-err p2 "local groups" p1))
-                 (match (dec-local-groups s p2 bend ng 0 nil)
+                 (match (dec-local-groups s p2 bend ng 0 rem-locals nil)
                    ((res/Err m) (res/Err m))
-                   ((res/Ok lpr)
-                    (match (dec-insns s (cdr lpr) bend 0 nil)
+                   ((res/Ok lres)
+                    (match (dec-insns s (at lres 1) bend 0 nil)
                       ((res/Err m) (res/Err m))
                       ((res/Ok ins)
-                       (dec-codes-loop s bend end (fx- n 1)
-                                       (cons (make-decfunc (car lpr) ins sz) acc))))))))))))))
+                       (dec-codes-loop s bend end (fx- n 1) (fx- rem-locals (at lres 2))
+                                       (cons (make-decfunc (at lres 0) ins sz) acc))))))))))))))
 
   ;; Decode Data section (11): only active memory-0 segments with `i32.const offset; end`.
   (def- dec-data-sec ((s str) (p i64) (end i64)) -> (res/Result (list we/WasmData) str)

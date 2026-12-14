@@ -1137,7 +1137,7 @@
     (let* ((syms (elfaddrindex-syms idx))
            (max-ends (elfaddrindex-max-ends idx))
            (n (len syms)))
-      (if (fx= n 0)
+      (if (or (fx= n 0) (not (fx= (len max-ends) n)))
         (r/None)
         (let ((pos (bsearch-sym syms addr 0 n -1)))
           (if (fx< pos 0)

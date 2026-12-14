@@ -17,7 +17,7 @@
           empty-header parse-header header-magic? raw-page-size
           Pager make-pager pager-p pager-data pager-wal pager-frames pager-page-size pager-usable
           pager-npages pager-readable pager-lock-page pager-enc pager-pow2 pager-limits pager-xmap pager-xoffs
-          page-base page-src page-slot slot-limit page-hdr lock-page-of
+          pager-valid? page-base page-src page-slot slot-limit page-hdr lock-page-of
           be16 be24 be32 be32s varint varint-size int64-of int64-hi-lo pow2-table f64-from-bits
           int-to-f64 clamp max-string)
   (import result :as res)
@@ -145,11 +145,12 @@
   ;; Exact f64 of binary64 bits given as unsigned 32-bit halves (sign, -0.0, subnormals, infinities;
   ;; every NaN payload becomes the native quiet NaN).
   (def f64-from-bits ((tab f64-vec) (hi i64) (lo i64)) -> f64
-    (let* ((e (fxand (fxshr hi 20) 2047))
+    (let* ((tb (if (fx>= (len tab) 2099) tab (pow2-table)))
+           (e (fxand (fxshr hi 20) 2047))
            (m (fxor (fxshl (fxand hi 1048575) 32) lo))
-           (mag (cond ((fx= e 0) (f64* (f64 m) (at tab 0)))
+           (mag (cond ((fx= e 0) (f64* (f64 m) (at tb 0)))
                       ((fx= e 2047) (if (fx= m 0) (f64/ 1.0 0.0) (f64- (f64/ 1.0 0.0) (f64/ 1.0 0.0))))
-                      (t (f64* (f64 (fxor m 4503599627370496)) (at tab e))))))
+                      (t (f64* (f64 (fxor m 4503599627370496)) (at tb e))))))
       (if (fx>= hi 2147483648) (f64* mag -1.0) mag)))
 
   ;; Bit length of a nonnegative fixnum below 2^33.
@@ -160,12 +161,13 @@
   (def- u64-to-f64 ((tab f64-vec) (hi i64) (lo i64)) -> f64
     (if (fx< hi 2097152)
       (f64 (fxor (fxshl hi 32) lo))
-      (let* ((s (fx- (fx+ 32 (bit-length hi 0)) 53))
+      (let* ((tb (if (fx>= (len tab) 2099) tab (pow2-table)))
+             (s (fx- (fx+ 32 (bit-length hi 0)) 53))
              (top (fxor (fxshl hi (fx- 32 s)) (fxshr lo s)))
              (rem (fxand lo (fx- (fxshl 1 s) 1)))
              (half (fxshl 1 (fx- s 1)))
              (up (or (fx> rem half) (and (fx= rem half) (fx= (fxand top 1) 1)))))
-        (f64* (f64 (if up (fx+ top 1) top)) (at tab (fx+ 1075 s))))))
+        (f64* (f64 (if up (fx+ top 1) top)) (at tb (fx+ 1075 s))))))
 
   ;; Correctly rounded f64 of an exact signed 64-bit integer, as C's (double) cast of an int64 gives.
   (def int-to-f64 ((tab f64-vec) (x int)) -> f64
@@ -257,36 +259,57 @@
   ;; Pager sparse WAL slot offsets.
   (defmacro pg-xoffs (x) (list 'at x 13))
 
-  ;; Page holding byte 0x40000000 (SQLite's PENDING_BYTE), which is never part of a B-tree.
+  ;; Page holding byte 0x40000000 (SQLite's PENDING_BYTE), which is never part of a B-tree (0 when page-size <= 0).
   (def lock-page-of ((page-size i64)) -> i64
-    (fx+ (fx/ 1073741824 page-size) 1))
+    (if (fx<= page-size 0) 0 (fx+ (fx/ 1073741824 page-size) 1)))
+
+  ;; True when pg has valid page geometry, non-negative bounds and a full pow2 table (seals forged Pager traps).
+  (def pager-valid? ((pg Pager)) -> bool
+    (let ((ps (pager-page-size pg))
+          (u (pager-usable pg))
+          (np (pager-npages pg))
+          (rd (pager-readable pg)))
+      (and (fx>= ps 512) (fx<= ps 65536) (fx= (fxand ps (fx- ps 1)) 0)
+           (fx>= u 480) (fx<= u ps)
+           (fx>= np 0) (fx>= rd 0) (fx<= rd 2147483647)
+           (fx>= (len (pager-pow2 pg)) 2099))))
 
   ;; Byte offset of page pgno within page-src, or -1 when pgno is 0, past the end, the lock-byte page
   ;; or missing from both the WAL and the main file.
   (def page-base ((pg Pager) (pgno i64)) -> i64
-    (cond ((or (fx< pgno 1) (fx> pgno (pg-npages pg)) (fx= pgno (pg-lock pg))) -1)
-          ((fx<= pgno (pg-readable pg))
-           (let* ((fr (pg-frames pg)) (w (if (fx> (len fr) pgno) (at fr pgno) -1)))
-             (if (fx>= w 0) w
-               (let* ((ps (pg-psize pg)) (o (fx* (fx- pgno 1) ps)))
-                 (if (fx> (fx+ o ps) (len (pg-data pg))) -1 o)))))
-          (t (let ((k (get-or (pg-xmap pg) pgno -1))) (if (fx< k 0) -1 (at (pg-xoffs pg) k))))))
+    (let ((ps (pg-psize pg)))
+      (cond ((or (fx< ps 512) (fx< pgno 1) (fx> pgno (pg-npages pg)) (fx= pgno (pg-lock pg))) -1)
+            ((fx<= pgno (pg-readable pg))
+             (let* ((fr (pg-frames pg)) (w (if (fx> (len fr) pgno) (at fr pgno) -1)))
+               (if (fx>= w 0)
+                 (if (fx<= ps (fx- (len (pg-wal pg)) w)) w -1)
+                 (let ((o (fx* (fx- pgno 1) ps)))
+                   (if (or (fx< o 0) (fx> o (len (pg-data pg))) (fx> ps (fx- (len (pg-data pg)) o))) -1 o)))))
+            (t (let ((k (get-or (pg-xmap pg) pgno -1)))
+                 (if (or (fx< k 0) (fx>= k (len (pg-xoffs pg))))
+                   -1
+                   (let ((w (at (pg-xoffs pg) k)))
+                     (if (or (fx< w 0) (fx> w (len (pg-wal pg))) (fx> ps (fx- (len (pg-wal pg)) w))) -1 w))))))))
 
   ;; The string that holds page pgno (the WAL when a committed frame overlays it).
   (def page-src ((pg Pager) (pgno i64)) -> str
     (if (fx> pgno (pg-readable pg)) (pg-wal pg)
       (let ((fr (pg-frames pg)))
-        (if (and (fx> (len fr) pgno) (fx>= (at fr pgno) 0)) (pg-wal pg) (pg-data pg)))))
+        (if (and (fx>= pgno 0) (fx> (len fr) pgno) (fx>= (at fr pgno) 0)) (pg-wal pg) (pg-data pg)))))
 
   ;; Index of page pgno (one page-base accepts) in a per-scan visited bitmap: the page number inside the
   ;; dense range, else a slot after it.
   (def page-slot ((pg Pager) (pgno i64)) -> i64
-    (if (fx<= pgno (pg-readable pg)) pgno (fx+ (fx+ (pg-readable pg) 1) (get-or (pg-xmap pg) pgno 0))))
+    (if (fx<= pgno (pg-readable pg)) pgno
+      (let ((k (get-or (pg-xmap pg) pgno 0)))
+        (if (or (fx< k 0) (fx>= k (len (pg-xmap pg)))) 0 (fx+ (fx+ (pg-readable pg) 1) k)))))
 
-  ;; Largest index page-slot returns (bounded by the input size).
+  ;; Largest index page-slot returns (bounded by the input size, always >= 0).
   (def slot-limit ((pg Pager)) -> i64
-    (let ((d (if (fx< (pg-readable pg) (pg-npages pg)) (pg-readable pg) (pg-npages pg))))
-      (if (fx= (len (pg-xmap pg)) 0) d (fx+ (pg-readable pg) (len (pg-xmap pg))))))
+    (let* ((rd (if (fx< (pg-readable pg) 0) 0 (pg-readable pg)))
+           (np (if (fx< (pg-npages pg) 0) 0 (pg-npages pg)))
+           (d (if (fx< rd np) rd np)))
+      (if (fx= (len (pg-xmap pg)) 0) d (fx+ rd (len (pg-xmap pg))))))
 
   ;; Offset of the B-tree page header within a page: 100 on page 1, else 0.
   (def page-hdr ((pgno i64)) -> i64

@@ -1172,7 +1172,13 @@
           (raw (sec 5 (append (list 1 0) (uleb 8192)))) (map)))
       (ck "negative extreme max-table rejects tables without wraparound" "wasm: table size exceeds max-table"
         (inst-err (w/wasmconfig-with-max-table cfg -1152921504606846976)
-          (raw (sec 4 (list 2 112 0 0 112 0 1))) (map))))))
+          (raw (sec 4 (list 2 112 0 0 112 0 1))) (map)))
+      (ck "OOB active elem traps before allocating large table" "wasm: trap: out of bounds table access"
+        (inst-err cfg
+          (wmod (list (ft nil nil)) nil (list 0)
+            (list (append (list 112 0) (uleb 1000000))) nil nil nil nil -1
+            (list (append (list 0 65) (sleb 1000001) (list 11 1 0))) -1 (list (fbody nil nil)) nil)
+          (map))))))
 
 ;; Module with an 8-slot tag (4 x i64) caught by catch_all in a function with nlocals i32 locals, returning 42.
 (def- eh-payload-catch-all-mod ((nlocals i64)) -> str

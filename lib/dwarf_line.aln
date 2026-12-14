@@ -974,7 +974,7 @@
   ;; Only O(log N) nodes are visited: the boundary path to idx plus one successful descent.
   (def- seg-rightmost ((tree (vec int)) (k i64) (lo i64) (hi i64) (idx i64) (addr int)) -> i64
     (cond
-      ((or (fx> lo idx) (<= (at tree k) addr)) -1)
+      ((or (fx< k 1) (fx>= k (len tree)) (fx>= lo hi) (fx> lo idx) (<= (at tree k) addr)) -1)
       ((fx= (fx- hi lo) 1) lo)
       (t (let* ((mid (fx+ lo (fxshr (fx- hi lo) 1)))
                 (r (seg-rightmost tree (fx+ (fx* 2 k) 1) mid hi idx addr)))
@@ -985,14 +985,17 @@
   (def dwarf-line-lookup ((tbl DwarfLineTable) (addr int)) -> (r/Option DwarfLineRange)
     (let* ((ranges (dwarflinetable-ranges tbl))
            (tree (dwarflinetable-max-ends tbl))
-           (n (len ranges)))
-      (if (fx= n 0)
+           (n (len ranges))
+           (tlen (len tree))
+           (cap (fxshr tlen 1)))
+      (if (or (fx= n 0) (fx< tlen 2) (not (fx= (fxand tlen 1) 0))
+              (not (fx= (fxand cap (fx- cap 1)) 0)) (fx< cap n))
         (r/None)
         (let ((idx (bsearch-range ranges addr 0 n -1)))
           (if (fx< idx 0)
             (r/None)
-            (let ((j (seg-rightmost tree 1 0 (fxshr (len tree) 1) idx addr)))
-              (if (fx< j 0) (r/None) (r/Some (at ranges j)))))))))
+            (let ((j (seg-rightmost tree 1 0 cap idx addr)))
+              (if (or (fx< j 0) (fx>= j n)) (r/None) (r/Some (at ranges j)))))))))
 
   ;; Resolve address addr to (file . line) in O(log N), or None if unmapped.
   (def dwarf-addr2line ((tbl DwarfLineTable) (addr int)) -> (r/Option (pair str i64))

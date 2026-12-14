@@ -555,12 +555,47 @@
       (check (fx< bomb-us 50000) "R65 MED1 50x16MiB bomb rejected lazily < 50ms"))
     (cat "r65_bomb_us=" (str bomb-us))))
 
+;; Build a copy-amplification delta copying 65536 bytes from offset 0 `reps` times (1 byte per 64 KiB).
+(def- make-copy64k-delta ((src-sz i64) (reps i64)) -> str
+  (let* ((dst-sz (fx* reps 65536))
+         ((s0 !strbuf) (push-leb128 (push-leb128 (strbuf-new (fx+ reps 16)) src-sz) dst-sz)))
+    (repeat-str-sb (bytes-byte 128) reps s0)))
+
+;; Verify copy-amplification delta-chain OOM bomb is bounded by max-decompressed-bytes and forged GitIdx fails closed.
+(def- run-delta-amp-and-forged-idx-gates () -> str !io
+  (let* ((no-ref (lambda ((s0 i64) (o str) (d i64) (ao (map i64 bool)) (ai (map str bool)) (c pk/GitPackCache))
+                   -> (res/Result (tuple obj/GitObject i64 pk/GitPackCache) str)
+                   (res/Err "git: no ref")))
+         (base64k (repeat-str-sb (bytes-byte 0) 65536 (strbuf-new 65536)))
+         (e0 (cat (encode-pack-hdr 3 65536) (zlib/zlib-compress base64k)))
+         (d0 (make-copy64k-delta 65536 256))
+         (d1 (make-copy64k-delta 16777216 256))
+         (pr (build-ofs-chain2 0 10 12 (fx+ 12 (len e0))
+                               (encode-pack-hdr 6 (len d0)) (zlib/zlib-compress d0)
+                               (encode-pack-hdr 6 (len d1)) (zlib/zlib-compress d1)
+                               (strbuf-push-str! (strbuf-new 4096) e0)))
+         (pk-raw (finish-pack 11 (car pr)))
+         (tip (cdr pr))
+         (lim32 (obj/limits-with-verify-checksums
+                  (obj/limits-with-max-decompressed-bytes (g/default-limits) 33554432) nil))
+         (r-amp (pk/pack-read-at-with pk-raw 0 tip nil lim32 (pk/pack-cache-new 16 1048576) 0 no-ref))
+         (bad-idx (pk/make-gitidx "" 1 0 0 0 0 0 "" ""))
+         (oid20 (g/git-hash-object (obj/GitBlob) "x")))
+    (and
+      (check (res/err-p r-amp) "copy-amplification 10x16MiB delta chain rejected under 32MiB budget")
+      (check (res/err-p (pk/idx-find-index bad-idx oid20)) "forged GitIdx idx-find-index fails closed")
+      (check (res/err-p (pk/idx-offset-at bad-idx 0)) "forged GitIdx idx-offset-at fails closed")
+      (check (res/err-p (pk/idx-oid-at bad-idx 0)) "forged GitIdx idx-oid-at fails closed")
+      (check (res/err-p (pk/idx-crc-at bad-idx 0)) "forged GitIdx idx-crc-at fails closed"))
+    "delta_amp_forged_idx=ok"))
+
 ;; Entry point verifying hostile bomb rejections and native scale budgets.
 (def main () -> str !io
   (let* ((bomb-msg (run-bombs))
          (hm-msg (run-h1-m1-bombs))
          (r61-msg (run-r61-scale-gates))
          (r65-msg (run-r65-med1-gates))
+         (amp-msg (run-delta-amp-and-forged-idx-gates))
          (idx-pr (build-idx-4096))
          (idx (match (g/idx-parse (car idx-pr)) ((res/Ok v) v) ((res/Err m) (error m))))
          (samples (cdr idx-pr))
@@ -591,5 +626,5 @@
       (check (fx< idx-ms 1000) "100k idx lookups < 1000ms")
       (check (fx< dirc-ms 1000) "10k dirc parse < 1000ms")
       (check (fx< delta-ms 1000) "2k 16KiB deltas < 1000ms"))
-    (cat "GIT_SCALE_OK " bomb-msg " " hm-msg " " r61-msg " " r65-msg " idx100k_ms=" (str idx-ms) " dirc10k_ms=" (str dirc-ms)
+    (cat "GIT_SCALE_OK " bomb-msg " " hm-msg " " r61-msg " " r65-msg " " amp-msg " idx100k_ms=" (str idx-ms) " dirc10k_ms=" (str dirc-ms)
          " delta2k_ms=" (str delta-ms))))

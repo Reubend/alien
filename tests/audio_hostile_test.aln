@@ -183,8 +183,21 @@
                  (stream 16 65535 44100 2 16 0 (bomb-frames 0 2000 (bits (append (fixed0 0 0 (list (cons 15 4) (cons 0 5)))
                                                                                   (fixed0 0 0 (list (cons 15 4) (cons 0 5)))))
                                                             nil)))
+      (make-case "tiny-8ch-268m-prealloc-bomb" nil
+                 (stream 16 65535 48000 8 16 0 (bomb-frames-8ch 0 64 (bytes-of (list 255 255)) nil)))
+      (make-case "padded-8ch-268m-prealloc-bomb" nil
+                 (stream 16 65535 48000 8 16 0 (bomb-frames-8ch 0 64 (fill-bytes 24 255) nil)))
       (make-case "empty-input" nil "")
       (make-case "magic-only" nil "fLaC"))))
+
+;; n 8-channel frames of 65535 samples (16-bit size, 48 kHz) with raw subframe bytes sub.
+(def- bomb-frames-8ch ((i i64) (n i64) (sub str) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((num (if (fx< i 128) (bytes-of (list i)) (bytes-of (list (fxor 192 (fxshr i 6)) (fxor 128 (fxand i 63)))))))
+      (bomb-frames-8ch (fx+ i 1) n sub (cons (frame (let ((h (cat (bytes-of (list 255 248 122 120)) num (bytes-of (list 255 254)))))
+                                                      (cat h (bytes-byte (fc/crc8 h 0 (len h)))))
+                                                    sub)
+                                             acc)))))
 
 ;; n stereo frames of 65535 samples (code 7, 16-bit size) with subframe bytes sub, frame numbers 0.. (2-byte coded
 ;; numbers past 127).
@@ -429,6 +442,8 @@
          (st0 (make-stats 0 0 0 0 "" nil))
          (st1 (run-cases (flac-cases) (pcm/default-limits) st0))
          (st2 (run-cases (wav-cases) (pcm/default-limits) st1))
+         (forged-run-ok (match (ff/decode-run "" (list (ff/make-framerec -10 8 100 65535 0 16 0)) 1 0 (i64-vec-make 1 0))
+                          ((ff/DErr _) t) (_ nil)))
          (cs (corpus))
          (st3 (run-prefixes (seed-bytes (at cs 0)) 0 1 lim "flac" st2))
          (st4 (run-prefixes (seed-bytes (at cs 7)) 0 1 lim "wav" st3))
@@ -442,6 +457,7 @@
     (print (cat "mutants=" (str count) " ok=" (str (stats-ok st5)) " err=" (str (stats-err st5)) " raised=" (str (stats-raised st5))
                 " worst_us=" (str (fx/ (stats-worst st5) 1000)) " total_ms=" (str ms) " vmhwm_kb=" (str rss)))
     (cond
+      ((not forged-run-ok) "FAIL: forged flac_frame decode-run did not fail closed")
       ((pairp (stats-fails st4)) (cat "FAIL crafted: " (string-join (reverse (stats-fails st4)) "; ")))
       ((pairp (stats-fails st5)) (cat "FAIL fuzz: " (string-join (reverse (stats-fails st5)) "; ")))
       ((fx> rss 1048576) "FAIL: peak RSS above 1 GiB")
