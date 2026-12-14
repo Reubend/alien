@@ -550,12 +550,71 @@
         (print "[PASS] native x86-64 C/C++ dual-prefix host ext-bytes lifecycle + env overrides + sticky prescan suite")
         t))))
 
+;; Return true when filesystem path `p` exists (regular file, symlink, or any inode).
+(def- r2-path-exists-p ((p str)) -> bool (!fs-ro !try)
+  (let ((r (xa-try (lambda () (sys-lstat p)))))
+    (and (eq (at r 0) 'ok) (pairp (at r 1)))))
+
+;; Verify freestanding --lib --emit-header omits non-existent ext-bytes decls, keyword modulemap headers fall back,
+;; and failed header/modulemap emission leaves no stray partial output files.
+(def- r2-run-header-modulemap-regressions ((work str)) -> bool (!fs !exec !io !try)
+  (let* ((fsrc (cat work "/fs_hdr.aln"))
+         (fo (cat work "/fs_hdr.o"))
+         (fh (cat work "/fs_hdr.h"))
+         (mm-hdr (cat work "/module.h"))
+         (mm-file (cat work "/module.modulemap"))
+         (mm-o (cat work "/mm_kw.o"))
+         (bad-hdr (cat work "/bad\"hdr.h"))
+         (bad-mm (cat work "/bad_mm.modulemap"))
+         (bad-o (cat work "/bad_mm.o"))
+         (acr-bad-hdr (cat work "/acr_bad\"hdr.h"))
+         (acr-bad-mm (cat work "/acr_bad_mm.modulemap"))
+         (acr-bad-o (cat work "/acr_bad_mm.o")))
+    (write-file fsrc "(def fs-add ((a i64) (b i64)) -> i64 (fx+ a b))\n(export-c \"fs_add\" fs-add ((a i64) (b i64)) -> i64)\n")
+    (r2-exec-ok "fs-lib-header"
+      (list "./build/alien" "--file" fsrc "--lib" "--freestanding" "--out-obj" fo "--emit-header" fh "-O2"))
+    (let ((ht (read-file fh)))
+      (if (or (fx>= (string-find ht "alien_ext_bytes_" 0) 0) (fx>= (string-find ht "ExtBytesRegistry" 0) 0))
+        (error "freestanding --lib --emit-header emitted non-existent ext-bytes declarations"))
+      (if (or (fx< (string-find ht "alien_lib_init(void);" 0) 0) (fx< (string-find ht "fs_add(" 0) 0))
+        (error "freestanding --lib --emit-header missing core lifecycle or export declaration")))
+    (r2-exec-ok "modulemap-kw-header"
+      (list "./build/alien" "--file" fsrc "--lib" "--out-obj" mm-o "--emit-header" mm-hdr "--emit-modulemap" mm-file))
+    (let ((mt (read-file mm-file)))
+      (if (fx< (string-find mt "module AlienModule {" 0) 0)
+        (error (cat "modulemap keyword header did not fall back to AlienModule: " mt))))
+    (r2-exec-fail-has "atomic-modulemap-fail-std"
+      (list "./build/alien-compiler" "--call" "xa-compile-air-obj-cli" "--"
+            "--target" "x86-64-linux" "--lib" "--out-obj" bad-o "--emit-header" bad-hdr "--emit-modulemap" bad-mm "--file" fsrc)
+      "modulemap header path")
+    (if (or (r2-path-exists-p bad-hdr) (r2-path-exists-p bad-o))
+      (error "failed standard --emit-modulemap left stray partial output file"))
+    (r2-exec-fail-has "atomic-modulemap-fail-acr"
+      (list "./build/alien-compiler" "--call" "xa-acr-compile-x64-obj-cli" "--"
+            "--target" "x86-64-linux" "--lib" "--out-obj" acr-bad-o "--emit-header" acr-bad-hdr "--emit-modulemap" acr-bad-mm "--file" fsrc)
+      "modulemap header path")
+    (if (or (r2-path-exists-p acr-bad-hdr) (r2-path-exists-p acr-bad-o))
+      (error "failed ACR --emit-modulemap left stray partial output file"))
+    (let ((sym-h (cat work "/acr_sym.h"))
+          (sym-t (cat work "/acr_sym_target.h"))
+          (sym-o (cat work "/acr_sym.o")))
+      (r2-exec-ok "mk-acr-sym" (list "ln" "-sf" sym-t sym-h))
+      (r2-exec-fail-has "acr-direct-symlink-refusal"
+        (list "./build/alien-compiler" "--call" "xa-acr-compile-x64-obj-cli" "--"
+              "--target" "x86-64-linux" "--lib" "--out-obj" sym-o "--emit-header" sym-h "--file" fsrc)
+        "refusing symlink")
+      (if (r2-path-exists-p sym-t)
+        (error "direct ACR --emit-header followed symlink target")))
+    (print "[PASS] freestanding header, modulemap keyword fallback, and atomic header/modulemap failure regressions")
+    t))
+
 ;; Entry point for the R2 ext-bytes multi-target verification suite.
 (def xa-cli-main () -> i64 (!fs !exec !io !try)
   (let* ((work (r2-trim (r2-exec-ok "mktemp-work" (list "mktemp" "-d" "/tmp/r2_ext_bytes.XXXXXX"))))
          (res (xa-try (lambda ()
                         (r2-run-pure-multi-target work)
                         (r2-run-host-cabi-suite work)
+                        (r2-run-header-modulemap-regressions work)
                         0))))
     (sys-exec (list "rm" "-rf" work) "")
     (if (eq (at res 0) 'ok)

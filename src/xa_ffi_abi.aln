@@ -1695,13 +1695,12 @@
           "#endif /* ALIEN_EXT_BYTES_REGISTRY_V1_DEFINED */\n\n")
     ""))
 
-;; Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
-(def xa-ffi-emit-header-for-tgt (exports externs lib-pfx tgt-desc)
+;; Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`.
+(def xa-ffi-emit-header-for-tgt-opts (exports externs lib-pfx tgt-desc has-eb)
   (let ((pfx (if (null lib-pfx) "" lib-pfx)))
     (if (null (xa-ffi-lib-prefix-valid-p pfx))
       (error (cat "FFI error: invalid --lib-prefix identifier: " (str pfx)))
-      (let* ((has-eb (xa-ffi-tgt-has-eb-host-p tgt-desc))
-             (guard (if (fx> (len pfx) 0)
+      (let* ((guard (if (fx> (len pfx) 0)
                       (cat "ALIEN_FFI_HDR_" (cat (xa-ffi-hex-encode-loop pfx 0 (len pfx) nil) "_H"))
                       "ALIEN_FFI_EXPORTS_H"))
              (export-names (xa-ffi-header-export-names exports (map)))
@@ -1764,6 +1763,10 @@
                        (cat (xa-ffi-emit-exports-loop-cb-pfx exports cb-map pfx "") "\n"))))
              (ftr (cat "#ifdef __cplusplus\n}\n#endif\n\n#endif /* " (cat guard " */\n"))))
         (xa-ffi-join-strs (list hdr incs eb-reg cb-sec life body ftr) "")))))
+
+;; Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
+(def xa-ffi-emit-header-for-tgt (exports externs lib-pfx tgt-desc)
+  (xa-ffi-emit-header-for-tgt-opts exports externs lib-pfx tgt-desc (xa-ffi-tgt-has-eb-host-p tgt-desc)))
 
 ;; Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports.
 (def xa-ffi-emit-header-ext (exports externs lib-pfx)
@@ -1910,12 +1913,17 @@
       (and (fx>= c 32) (not (fx= c 127)) (not (fx= c 34)) (not (fx= c 92))
            (xa-ffi-modulemap-path-safe-p path (fx+ i 1) n)))))
 
+;; Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
+(def xa-ffi-modulemap-name-valid-p (mod-name)
+  (and (xa-ffi-c-ident-p mod-name)
+       (not (xa-ffi-str-in-p mod-name
+              (list "module" "explicit" "framework" "extern" "export" "export_as" "use" "requires"
+                    "header" "umbrella" "textual" "private" "exclude" "link" "config_macros" "conflict")))))
+
 ;; Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
 (def xa-ffi-emit-modulemap (mod-name hdr-file)
   (cond
-    ((or (not (xa-ffi-c-ident-p mod-name))
-         (xa-ffi-str-in-p mod-name (list "module" "explicit" "framework" "extern" "export" "export_as" "use" "requires"
-                                        "header" "umbrella" "textual" "private" "exclude" "link" "config_macros" "conflict")))
+    ((not (xa-ffi-modulemap-name-valid-p mod-name))
      (error (cat "FFI error: invalid modulemap module name: " (str mod-name))))
     ((or (null (stringp hdr-file)) (fx= (len hdr-file) 0))
      (error "FFI error: modulemap header path must be a non-empty string"))
