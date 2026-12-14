@@ -417,6 +417,39 @@
       "solve-step-v8-checked oob jm")
     t))
 
+;; Regression for Swing-205 audit H1/H2/M2:
+;; (1) multi-iteration rod position loop-back beyond 1e9 must fail closed with Err (not return Ok),
+;; (2) collapsed joint (-2.0 janc bailout) with another bob at (8e8, 8e8) must preserve -2.0 and run fallback,
+;; (3) solve-step-v8-cert guard failure must clear st[flag] to 0.0 so callers never accept a no-op step.
+(def- swing205-domain-and-flag-ok () -> bool
+  (let* ((z (xy 0.0 0.0)) (dt (f64/ 1.0 60.0))
+         (lim64 (p/make-physicslimits 64 64 256 4096 8 64))
+         (fl (p/make-body (g/Box 20.0 0.5) (xy 0.0 -0.5) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (ball (p/make-body (g/Circle 0.5) (xy 0.0 0.49) 0.0 z 0.0 1.0 0.5 0.0 0.0))
+         (anc (p/make-body (g/Circle 0.1) (xy 50.0 999999995.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (bob (p/make-body (g/Circle 0.1) (xy 50.0 999999999.9999998) 0.0 z 0.0 1.0 0.1 0.0 0.0))
+         (w-esc (world! (p/world-new (vec fl ball anc bob) (vec (p/distance-joint 2 3 z z 5.000030517578125)) z lim64)))
+         (r-esc (p/world-step w-esc dt))
+         (esc-err (match r-esc ((r/Err _) t) ((r/Ok _) nil)))
+         ;; H2: joint 0 collapses (rest=1e-150 -> d2 < 1e-280 -> -2.0), joint 1 bob at (8e8, 8e8) triggers x^2+y^2 > 1e18.
+         (a0 (p/make-body (g/Circle 0.1) (xy 53.0 5.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (b0 (p/make-body (g/Circle 0.1) (xy 53.0 5.0) 0.0 z 0.0 1.0 0.1 0.0 0.0))
+         (a1 (p/make-body (g/Circle 0.1) (xy 8.0e8 8.0e8) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (b1 (p/make-body (g/Circle 0.1) (xy 8.0e8 800000001.0) 0.0 (xy 1.0 0.0) 0.0 1.0 0.1 0.0 0.0))
+         (w-h2 (world! (p/world-new (vec fl ball a0 b0 a1 b1)
+                         (vec (p/distance-joint 2 3 z z 1.0e-150) (p/distance-joint 4 5 z z 1.0)) z (p/default-limits))))
+         (w-h2b (step-n w-h2 dt 0 20))
+         (v1a (p/body-velocity (pvec-ref (p/world-bodies (world! (p/world-step w-h2b dt))) 5)))
+         (v1b (p/body-velocity (pvec-ref (p/world-bodies (world! (p/world-step (world! (p/world-step w-h2b dt)) dt))) 5)))
+         ;; M2/LOW: solve-step-v8-cert guard failure (viters=99 > 64) clears st[flag] to 0.0.
+         (pf (ps/certify-v8 (i32-vec-from-list '(0 1 1)) 1 2 16 (f64-vec-make 0 0.0) (i32-vec-make 0 0) 0 (i32-vec-from-list '(8))))
+         ((st-g !f64-vec) (f64-vec-set (f64-vec-make 25 0.0) 24 1.0))
+         (st-g2 (if (null pf) st-g (ps/solve-step-v8-cert st-g pf 0.01 99 1))))
+    (require esc-err "H1: rod position loop-back escape > 1e9 returned Ok")
+    (require (not (f64= (g/Vec2-y v1a) (g/Vec2-y v1b))) "H2: -2.0 janc bailout overwritten by 2.0, freezing joint 1")
+    (require (and (not (null pf)) (f64= (f64-vec-ref st-g2 24) 0.0)) "LOW: solve-step-v8-cert guard failure left flag=1.0")
+    t))
+
 (def main () -> str
   (h1-face)
   (h1-wall)
@@ -440,6 +473,7 @@
   (v8-disj-and-qtrig-ok)
   (qtrig-touch-ok)
   (v8-checked-bounds-ok)
+  (swing205-domain-and-flag-ok)
   (let* ((n-hi (g/norm (g/make-vec2 1.0e200 1.0e200)))
          (n-lo (g/norm (g/make-vec2 1.0e-200 1.0e-200)))
          (n-sub (g/norm (g/make-vec2 1.0e-310 1.0e-310)))

@@ -118,8 +118,24 @@
                        (t (positive id payload in)))))
       (if pass (sweep (fx+ j 1) next in) (error "no boundary verdict")))))
 
+;; Verifies dual-basis CrystCell cubic +0.0 off-diagonals and M1 forged-cell rejection under --strict-types.
+(def- dual-basis-and-forge-ok () -> bool
+  (let* ((cub (ok (l/cryst-bravais 'cubic 4.0 4.0 4.0 1.5707963267948966 1.5707963267948966 1.5707963267948966)))
+         (rb (ok (l/cryst-reciprocal cub)))
+         (b1 (f64-vec-ref rb 1)) (b2 (f64-vec-ref rb 2)) (b5 (f64-vec-ref rb 5))
+         (ok-pos0 (and (u64= (f64->bits b1) 0) (u64= (f64->bits b2) 0) (u64= (f64->bits b5) 0)))
+         (mi (ok (l/cryst-min-image cub 0.25 -0.25 0.5)))
+         (mi-cold (ok (l/cryst-min-image cub 100.25 -100.25 50.5)))
+         (forged (car (parse-lisp "#(__struct_cryst_lattice/crystcell #(__struct_cryst_lattice/directcell -3.0 0.0 1.0 0.0 0.0 1.0) #())")))
+         (bad-mi (reject (l/cryst-min-image forged 0.1 0.2 0.3) 90))
+         (bad-d (reject (l/cryst-d-spacing forged 1 0 0) 91))
+         (bad-rec (reject (l/cryst-reciprocal forged) 92)))
+    (if (and ok-pos0 (f64> mi 0.0) (f64= mi mi-cold) bad-mi bad-d bad-rec) t
+      (error "dual-basis/forged-cell regression failed"))))
+
 ;; Creates the reference cell and range policies once before fuzzing.
 (def main () -> str
+  (dual-basis-and-forge-ok)
   (let* ((c (ok (l/cryst-cell 4.1 5.3 6.7 1.02 1.28 1.39))) (lim (l/cryst-default-limits))
          (s (ok (x/cryst-site 'Si 0.0 0.0 0.0 0.0 1.0))) (p (ok (x/cryst-xrd-peaks c (list s) 1.54 0.0 65.0 lim))))
     (sweep 0 123456789 (make-inputs c s p lim (ok (l/cryst-limits 2 2 1))))))
