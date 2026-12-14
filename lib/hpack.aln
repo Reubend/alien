@@ -795,7 +795,7 @@
                           (cond
                             ((fx= vn 0) "")
                             ((and (fx<= (fxshl vn 1) lim) (fx<= lim 268435440))
-                             (let ((dv (hf/huff-decode-fast32-s (hpackdecoder-lut d) s q1 (fx+ q1 vn))))
+                             (let ((dv (hf/huff-decode-fast32-s-trusted (hpackdecoder-lut d) s q1 (fx+ q1 vn))))
                                (if (fx= (len dv) 0) nil dv)))
                             (t nil)))
                          ((fx<= vn lim) (sub s q1 (fx+ q1 vn)))
@@ -996,7 +996,7 @@
                     (lim (if (fx< left smax) left smax))
                     (val (if (and (fx>= lb 128) (fx> vn 0) (fx< vn 127) (fx<= vn (fx- end q1))
                                   (fx<= (fxshl vn 1) lim) (fx<= lim 268435440))
-                           (hf/huff-decode-fast32-s (hpackdecoder-lut d) s q1 (fx+ q1 vn))
+                           (hf/huff-decode-fast32-s-trusted (hpackdecoder-lut d) s q1 (fx+ q1 vn))
                            ""))
                     (vlen (len val)))
                (if (fx> vlen 0)
