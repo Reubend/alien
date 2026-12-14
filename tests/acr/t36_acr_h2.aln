@@ -1761,6 +1761,16 @@
     (check (cat "h2-reader-cursor: O(N) burst completed < 500ms (got " (str ms) "ms)") (fx< ms 500))
     t))
 
+;; Regression: acr-h2-frame-ping must zero-pad payloads shorter than 8 bytes with NUL (0x00) bytes, not literal ASCII.
+(def- test-h2-ping-short-pad-nul () -> bool !io
+  (let ((pf (h2/acr-h2-frame-ping "AB" nil)))
+    (check "h2-ping-pad: 17-byte frame" (fx= (len pf) 17))
+    (check "h2-ping-pad: preserves prefix AB" (and (fx= (byte pf 9) 65) (fx= (byte pf 10) 66)))
+    (check "h2-ping-pad: trailing 6 bytes are NUL"
+      (and (fx= (byte pf 11) 0) (fx= (byte pf 12) 0) (fx= (byte pf 13) 0)
+           (fx= (byte pf 14) 0) (fx= (byte pf 15) 0) (fx= (byte pf 16) 0)))
+    t))
+
 ;; Entry point: run HPACK, framing, and multiplexed HTTP/2 client/server tests.
 (def xa-cli-main () -> i64 (!io !actors !dyn !try)
   (test-hpack)
@@ -1770,5 +1780,6 @@
   (test-h2-dead-client-fast-fail)
   (test-h2-self-dep-and-settings-regress)
   (test-h2-reader-cursor-linear)
+  (test-h2-ping-short-pad-nul)
   (print "PASS t36_acr_h2: hpack=rfc7541 framing=rfc9113 mux16=ooo flow>128KiB ping=ok rst=ok goaway=ok review=H1-H8,M9-M16")
   0)

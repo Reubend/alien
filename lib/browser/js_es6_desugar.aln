@@ -434,9 +434,74 @@
           ((fx= c 125) (if (fx= dep 1) i (find-block-close s (fx+ i 1) n (fx- dep 1))))
           (t (find-block-close s (fx+ i 1) n dep))))))
 
+  ;; Precomputed O(N) bracket-close and closure-count index built lazily on first `for` in a pass.
+  ;; `btab` maps `{` -> matching `}` and `(` -> matching `)` (-1 when unclosed); `cpre[k]` counts closures in `[0..k)`.
+  (struct ForIndex (btab i64-vec) (cpre i64-vec))
+
+  ;; Prefix-sum a 0/1 closure-mark byte vector into an (n+1)-element `i64-vec` in O(N).
+  (def- marks-to-prefix ((marks u8-vec) (i i64) (n i64) (acc i64) (out !i64-vec)) -> i64-vec
+    (if (fx>= i n)
+      out
+      (let ((a1 (fx+ acc (u8-vec-ref marks i))))
+        (marks-to-prefix marks (fx+ i 1) n a1 (i64-vec-set out (fx+ i 1) a1)))))
+
+  ;; Single lexer-aware O(N) pass matching `(`/`)` and `{`/`}` and marking closure tokens (`=>`, un-dotted `function`,
+  ;; or templates whose `${...}` interpolations contain a closure).
+  (def- build-for-index-go ((s str) (i i64) (n i64) (pstk (list i64)) (bstk (list i64))
+                            (btab !i64-vec) (marks !u8-vec)) -> ForIndex
+    (if (fx>= i n)
+      (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)))
+      (let ((c (byte s i)))
+        (cond
+          ((and (fx= c 47) (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 47))
+           (build-for-index-go s (skip-line-comment s (fx+ i 2) n) n pstk bstk btab marks))
+          ((and (fx= c 47) (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 42))
+           (let ((ni (skip-block-comment s (fx+ i 2) n)))
+             (if (fx< ni 0)
+               (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)))
+               (build-for-index-go s ni n pstk bstk btab marks))))
+          ((and (fx= c 47) (regex-can-start? s i))
+           (let ((ni (skip-regex-go s (fx+ i 1) n nil)))
+             (if (fx< ni 0)
+               (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)))
+               (build-for-index-go s ni n pstk bstk btab marks))))
+          ((or (fx= c 34) (fx= c 39))
+           (build-for-index-go s (skip-quoted s (fx+ i 1) n c) n pstk bstk btab marks))
+          ((fx= c 96)
+           (let* ((tc (tpl-scan-closure s (fx+ i 1) n 0))
+                  (ni (if (fx>= tc 0) tc (skip-backtick s (fx+ i 1) n 0)))
+                  ((m1 !u8-vec) (if (fx< tc 0) (u8-vec-set marks i 1) marks)))
+             (build-for-index-go s ni n pstk bstk btab m1)))
+          ((fx= c 40)
+           (build-for-index-go s (fx+ i 1) n (cons i pstk) bstk btab marks))
+          ((fx= c 41)
+           (if (null pstk)
+             (build-for-index-go s (fx+ i 1) n nil bstk btab marks)
+             (build-for-index-go s (fx+ i 1) n (cdr pstk) bstk (i64-vec-set btab (car pstk) i) marks)))
+          ((fx= c 123)
+           (build-for-index-go s (fx+ i 1) n pstk (cons i bstk) btab marks))
+          ((fx= c 125)
+           (if (null bstk)
+             (build-for-index-go s (fx+ i 1) n pstk nil btab marks)
+             (build-for-index-go s (fx+ i 1) n pstk (cdr bstk) (i64-vec-set btab (car bstk) i) marks)))
+          ((at-arrow? s i n)
+           (build-for-index-go s (fx+ i 2) n pstk bstk btab (u8-vec-set marks i 1)))
+          ((ident-start? c)
+           (let* ((ie (ident-end s i n))
+                  (prev-dot (let ((p (prev-non-ws s (fx- i 1)))) (and (fx>= p 0) (fx= (byte s p) 46))))
+                  (is-fn (and (not prev-dot) (fx= (fx- ie i) 8) (string-eq-at s i "function")))
+                  ((m1 !u8-vec) (if is-fn (u8-vec-set marks i 1) marks)))
+             (build-for-index-go s ie n pstk bstk btab m1)))
+          (t (build-for-index-go s (fx+ i 1) n pstk bstk btab marks))))))
+
+  ;; Build a ForIndex for `s[0..n)` in a single O(N) pass.
+  (def- build-for-index ((s str) (n i64)) -> ForIndex
+    (build-for-index-go s 0 n nil nil (i64-vec-make n -1) (u8-vec-make n 0)))
+
   ;; Check `for (const|let|var <id> of <expr>) { body }` at index `i`, wrapping the entire desugared loop in
   ;; a single `{var __v18aN=(...);for(...){...}}` block statement with collision-free temporaries.
-  (def- try-for-of ((v18s (map str bool)) (s str) (i i64) (n i64) (idx i64) (dep i64) (cap i64)) -> (pair i64 str)
+  ;; Uses O(1) bracket/closure lookups from `fi` before recursing into `desugar-pass` to prevent O(2^D)/O(N^2) DoS.
+  (def- try-for-of ((v18s (map str bool)) (fi ForIndex) (s str) (i i64) (n i64) (idx i64) (dep i64) (cap i64)) -> (pair i64 str)
     (if (not (and (fx< (fx+ i 4) n) (string-eq-at s i "for") (not (ident-ch? (byte s (fx+ i 3))))))
       (cons -1 "")
       (let ((p0 (skip-ws s (fx+ i 3) n)))
@@ -455,30 +520,36 @@
                               (not (ident-ch? (byte s (fx+ o0 2))))))
                   (cons -1 "")
                   (let* ((e0 (skip-ws s (fx+ o0 2) n))
-                         (cp (find-arrow-expr-end s e0 n 0 0 0 t))
-                         (lb (if (and (fx< cp n) (fx= (byte s cp) 41)) (skip-ws s (fx+ cp 1) n) -1))
-                         (rb (if (and (fx>= lb 0) (fx< lb n) (fx= (byte s lb) 123)) (find-block-close s (fx+ lb 1) n 1) -1)))
-                    (if (fx< rb 0)
-                      (cons -1 "")
-                      (match (desugar-pass v18s (sub s e0 cp) (fx+ dep 3) cap)
-                        ((res/Err e) (cons -2 e))
-                        ((res/Ok arr-expr)
-                         (match (desugar-pass v18s (sub s (fx+ lb 1) rb) (fx+ dep 3) cap)
-                           ((res/Err e) (cons -2 e))
-                           ((res/Ok body-js)
-                            ;; Refuse lexical `const`/`let` for-of desugar when body creates closures (lexer-aware, ignores strings/comments).
-                            (if (and (or (equal kw "const") (equal kw "let"))
-                                     (body-has-closure? body-js 0 (len body-js)))
-                              (cons -1 "")
-                              (let ((tmps (fresh-for-temps v18s dep idx 0)))
-                                (if (null tmps)
-                                  (cons -1 "")
-                                  (let ((av (car tmps))
-                                        (iv (cdr tmps)))
-                                    (cons (fx+ rb 1)
-                                          (cat "{var " av "=(" arr-expr ");for(var " iv "=0;" iv "<" av ".length;" iv "=" iv "+1){var " vn "=" av "[" iv "];" body-js "}}"))))))))))))))))))))
+                         (btab (forindex-btab fi))
+                         (rp (i64-vec-ref btab p0))
+                         (lb (if (fx>= rp e0) (skip-ws s (fx+ rp 1) n) -1))
+                         (rb (if (and (fx>= lb 0) (fx< lb n) (fx= (byte s lb) 123)) (i64-vec-ref btab lb) -1))
+                         (cpre (forindex-cpre fi))
+                         (has-clos (and (fx>= rb 0) (fx> (i64-vec-ref cpre rb) (i64-vec-ref cpre (fx+ lb 1))))))
+                    (cond
+                      ((fx< rb 0) (cons -1 ""))
+                      ;; Refuse lexical `const`/`let` for-of BEFORE recursing into `desugar-pass` (blocks O(2^D) blowup).
+                      ((and (or (equal kw "const") (equal kw "let")) has-clos) (cons -1 ""))
+                      ((not (fx= (find-arrow-expr-end s e0 (fx+ rp 1) 0 0 0 t) rp)) (cons -1 ""))
+                      (t
+                       (match (desugar-pass v18s (sub s e0 rp) (fx+ dep 3) cap)
+                         ((res/Err e) (cons -2 e))
+                         ((res/Ok arr-expr)
+                          (match (desugar-pass v18s (sub s (fx+ lb 1) rb) (fx+ dep 3) cap)
+                            ((res/Err e) (cons -2 e))
+                            ((res/Ok body-js)
+                             (if (and (or (equal kw "const") (equal kw "let"))
+                                      (body-has-closure? body-js 0 (len body-js)))
+                               (cons -1 "")
+                               (let ((tmps (fresh-for-temps v18s dep idx 0)))
+                                 (if (null tmps)
+                                   (cons -1 "")
+                                   (let ((av (car tmps))
+                                         (iv (cdr tmps)))
+                                     (cons (fx+ rb 1)
+                                           (cat "{var " av "=(" arr-expr ");for(var " iv "=0;" iv "<" av ".length;" iv "=" iv "+1){var " vn "=" av "[" iv "];" body-js "}}")))))))))))))))))))))
 
-  (def- scan-go ((v18s (map str bool)) (s str) (i i64) (n i64) (dep i64) (cap i64) (for-id i64) (sb !strbuf)) -> (res/Result str str)
+  (def- scan-go ((v18s (map str bool)) (fi (? ForIndex)) (s str) (i i64) (n i64) (dep i64) (cap i64) (for-id i64) (sb !strbuf)) -> (res/Result str str)
     (cond
       ((fx> (strbuf-len sb) cap) (res/Err "ES6 desugar output exceeds 128 KiB cap"))
       ((fx>= i n) (res/Ok (strbuf-to-str sb)))
@@ -488,23 +559,23 @@
            ;; Skip single-line `//...` comments so apostrophes/backticks never corrupt lexing.
            ((and (fx= b 47) (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 47))
             (let ((ni (skip-line-comment s (fx+ i 2) n)))
-              (scan-go v18s s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni)))))
+              (scan-go v18s fi s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni)))))
            ;; Skip block `/*...*/` comments cleanly (unterminated fails closed).
            ((and (fx= b 47) (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 42))
             (let ((ni (skip-block-comment s (fx+ i 2) n)))
               (if (fx< ni 0)
                 (res/Err "unterminated block comment")
-                (scan-go v18s s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni))))))
+                (scan-go v18s fi s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni))))))
            ;; Preserve regex literals verbatim so `/` / `=>` / `` ` `` inside regexes never confuse desugaring (unterminated fails closed).
            ((and (fx= b 47) (regex-can-start? s i))
             (let ((ni (skip-regex-go s (fx+ i 1) n nil)))
               (if (fx< ni 0)
                 (res/Err "unterminated regex literal")
-                (scan-go v18s s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni))))))
+                (scan-go v18s fi s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni))))))
            ;; Preserve single- and double-quoted strings verbatim.
            ((or (fx= b 34) (fx= b 39))
             (let ((ni (skip-quoted s (fx+ i 1) n b)))
-              (scan-go v18s s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni)))))
+              (scan-go v18s fi s ni n dep cap for-id (strbuf-push-str! sb (sub s i ni)))))
            ;; Template literal: `` `...` `` (always parenthesize interpolated `+` expressions for unary/mul precedence).
            ((fx= b 96)
             (let ((r (desugar-tpl-go v18s s (fx+ i 1) n (fx+ i 1) t dep cap (strbuf-new 64))))
@@ -513,7 +584,7 @@
                 (let* ((nxt-i (at r 0))
                        (out (at r 1))
                        (wrap? (at r 2)))
-                  (scan-go v18s s nxt-i n dep cap for-id
+                  (scan-go v18s fi s nxt-i n dep cap for-id
                     (strbuf-push-str! sb (if wrap? (cat "(" out ")") out)))))))
            ;; Parenthesized arrow `(a, b) => ...`
            ((fx= b 40)
@@ -522,30 +593,33 @@
               (if (and (fx>= ar 0) (at-arrow? s ar n))
                 (let ((r (emit-arrow v18s s (sub s (fx+ i 1) rp) (fx+ ar 2) n dep cap)))
                   (if (fx< (car r) 0) (res/Err "invalid arrow function body")
-                    (scan-go v18s s (car r) n dep cap for-id (strbuf-push-str! sb (cdr r)))))
-                (scan-go v18s s (fx+ i 1) n dep cap for-id (strbuf-push-byte! sb b)))))
+                    (scan-go v18s fi s (car r) n dep cap for-id (strbuf-push-str! sb (cdr r)))))
+                (scan-go v18s fi s (fx+ i 1) n dep cap for-id (strbuf-push-byte! sb b)))))
            ;; Identifier: check `for (... of ...)` or single-param arrow `x => ...` (must start with valid JS ident-start).
            ((ident-start? b)
-            (let ((fo (if (fx= b 102) (try-for-of v18s s i n for-id dep cap) (cons -1 ""))))
-              (cond
-                ((fx= (car fo) -2) (res/Err (cdr fo)))
-                ((fx>= (car fo) 0)
-                 (scan-go v18s s (car fo) n dep cap (fx+ for-id 1) (strbuf-push-str! sb (cdr fo))))
-                (t (let* ((ie (ident-end s i n))
-                          (ar (skip-ws s ie n))
-                          (id (sub s i ie)))
-                     (if (and (at-arrow? s ar n) (not (equal id "return")) (not (equal id "case")))
-                       (let ((r (emit-arrow v18s s id (fx+ ar 2) n dep cap)))
-                         (if (fx< (car r) 0) (res/Err "invalid single-arg arrow body")
-                           (scan-go v18s s (car r) n dep cap for-id (strbuf-push-str! sb (cdr r)))))
-                       (scan-go v18s s ie n dep cap for-id (strbuf-push-str! sb id))))))))
-           (t (scan-go v18s s (fx+ i 1) n dep cap for-id (strbuf-push-byte! sb b))))))))
+            (if (and (fx= b 102) (fx< (fx+ i 4) n) (string-eq-at s i "for") (not (ident-ch? (byte s (fx+ i 3)))))
+              (let* ((fi1 (if (null fi) (build-for-index s n) fi))
+                     (fo (try-for-of v18s fi1 s i n for-id dep cap)))
+                (cond
+                  ((fx= (car fo) -2) (res/Err (cdr fo)))
+                  ((fx>= (car fo) 0)
+                   (scan-go v18s fi1 s (car fo) n dep cap (fx+ for-id 1) (strbuf-push-str! sb (cdr fo))))
+                  (t (scan-go v18s fi1 s (fx+ i 3) n dep cap for-id (strbuf-push-str! sb "for")))))
+              (let* ((ie (ident-end s i n))
+                     (ar (skip-ws s ie n))
+                     (id (sub s i ie)))
+                (if (and (at-arrow? s ar n) (not (equal id "return")) (not (equal id "case")))
+                  (let ((r (emit-arrow v18s s id (fx+ ar 2) n dep cap)))
+                    (if (fx< (car r) 0) (res/Err "invalid single-arg arrow body")
+                      (scan-go v18s fi s (car r) n dep cap for-id (strbuf-push-str! sb (cdr r)))))
+                  (scan-go v18s fi s ie n dep cap for-id (strbuf-push-str! sb id))))))
+           (t (scan-go v18s fi s (fx+ i 1) n dep cap for-id (strbuf-push-byte! sb b))))))))
 
   (def- desugar-pass ((v18s (map str bool)) (s str) (dep i64) (cap i64)) -> (res/Result str str)
     (cond
       ((fx> dep (V18-ES6-MAX-DEPTH)) (res/Err "ES6 desugar depth exceeded"))
       ((fx> (len s) (V18-ES6-MAX-IN)) (res/Err "ES6 input exceeds 64 KiB cap"))
-      (t (scan-go v18s s 0 (len s) dep cap 0 (strbuf-new (fx+ (len s) 32))))))
+      (t (scan-go v18s nil s 0 (len s) dep cap 0 (strbuf-new (fx+ (len s) 32))))))
 
   ;; Desugar bounded ES6 source into ES5-compatible Alien JS-VM source (fail-closed on cap/depth overflow).
   (def v18-es6-desugar ((src str)) -> (res/Result str str)

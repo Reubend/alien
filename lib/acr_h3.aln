@@ -798,8 +798,54 @@
   (def- critical-closed ((c q/QuicConn)) -> sym (!io !actors)
     (if (conn-open c) (progn (q/quic-close c 260 "critical stream closed") 'error) 'closed))
 
+  ;; Bytes required before the leading control frame in buf can decode: exact header + payload length
+  ;; once both QUIC varints arrive, -2 if declared length exceeds ctl-buf-max, or -1 on invalid varint.
+  (def- ctl-frame-need ((buf str)) -> i64
+    (let ((n (len buf)))
+      (if (fx= n 0)
+        2
+        (let ((t1 (q/quic-vlq-decode buf 0)))
+          (if (null t1)
+            (let ((ts (fxshl 1 (fxshr (byte buf 0) 6))))
+              (if (fx> ts n) (fx+ ts 1) -1))
+            (let ((p1 (cdr t1)))
+              (if (fx>= p1 n)
+                (fx+ p1 1)
+                (let ((l1 (q/quic-vlq-decode buf p1)))
+                  (if (null l1)
+                    (let ((ls (fxshl 1 (fxshr (byte buf p1) 6))))
+                      (if (fx> (fx+ p1 ls) n) (fx+ p1 ls) -1))
+                    (let ((plen (car l1)))
+                      (if (fx> plen (ctl-buf-max)) -2 (fx+ (cdr l1) plen))))))))))))
+
+  ;; Accumulate trickled control-stream chunks in O(1) per arrival without copying until have >= need,
+  ;; then join once and hand the complete frame buffer back to control-loop (prevents O(N^2) buffer copy DoS).
+  (def- control-fill ((c q/QuicConn) (sid i64) (chunks (list str)) (have i64) (need i64)
+                      (got-settings bool) (owner (pid H3Ctl)) (client bool) (last i64)) -> sym (!io !actors)
+    (if (fx>= have need)
+      (let* ((joined
+               (cond
+                 ((null chunks) "")
+                 ((null (cdr chunks)) (car chunks))
+                 (t (bytes-concat (reverse chunks)))))
+             (need2 (ctl-frame-need joined)))
+        (cond
+          ((fx= need2 -2) (progn (q/quic-close c 263 "control stream error") 'error))
+          ((or (fx< need2 0) (fx>= have need2))
+           (control-loop c sid joined 0 got-settings owner client last))
+          (t (control-fill c sid (list joined) have need2 got-settings owner client last))))
+      (let ((r (q/quic-stream-recv c sid 30000)))
+        (cond
+          ((or (null r) (cdr r)) (critical-closed c))
+          ((fx= (len (car r)) 0)
+           (control-fill c sid chunks have need got-settings owner client last))
+          (t
+           (let ((ch (car r)))
+             (control-fill c sid (cons ch chunks) (fx+ have (len ch)) need got-settings owner client last)))))))
+
   ;; Read and act on a peer control stream: SETTINGS first, GOAWAY reported to owner; walks buf by offset
-  ;; and slices at most once per receive. Violations close with the H3 error; stream EOF closes with 260.
+  ;; and accumulates trickled frames in a chunk list (O(N) copies). Violations close with the H3 error;
+  ;; stream EOF closes with 260.
   (def- control-loop ((c q/QuicConn) (sid i64) (buf str) (off i64) (got-settings bool) (owner (pid H3Ctl))
                       (client bool) (last i64)) -> sym (!io !actors)
     (let* ((s (control-next buf off got-settings client last))
@@ -813,13 +859,13 @@
            (control-loop c sid buf (h3ctlstep-next s) (or got-settings (h3ctlstep-settings s)) owner client
              (if (fx>= (h3ctlstep-goaway s) 0) (h3ctlstep-goaway s) last))))
         (t
-         (let ((rem (cond ((fx= off 0) buf) ((fx>= off (len buf)) "") (t (sub buf off (len buf)))))
-               (r (q/quic-stream-recv c sid 30000)))
-           (cond
-             ((null r) (critical-closed c))
-             ((cdr r) (critical-closed c))
-             (t (control-loop c sid (if (fx= (len rem) 0) (car r) (cat rem (car r))) 0 got-settings owner client
-                  last))))))))
+         (let* ((rem (cond ((fx= off 0) buf) ((fx>= off (len buf)) "") (t (sub buf off (len buf)))))
+                (rlen (len rem))
+                (nd0 (ctl-frame-need rem)))
+           (if (fx= nd0 -2)
+             (progn (q/quic-close c 263 "control stream error") 'error)
+             (let ((need (if (fx> nd0 rlen) nd0 (fx+ rlen 1))))
+               (control-fill c sid (if (fx= rlen 0) nil (list rem)) rlen need got-settings owner client last))))))))
 
   ;; Discard the rest of an unknown unidirectional stream.
   (def- drain-loop ((c q/QuicConn) (sid i64)) -> sym (!io !actors)

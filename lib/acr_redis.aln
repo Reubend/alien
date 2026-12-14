@@ -675,48 +675,130 @@
       (car chunks)
       (bytes-concat (reverse chunks))))
 
-  ;; Lower bound (need . exact-p) on the total bytes buf must reach before its leading frame can decode:
-  ;; exact for a top-level bulk, blob error, or verbatim frame whose header is complete, else one more byte.
-  (def- resp-need ((buf str)) -> (pair i64 bool)
-    (let ((n (len buf)))
-      (if (fx= n 0)
-        (cons 1 nil)
-        (let ((prefix (byte buf 0)))
-          (if (or (fx= prefix 36) (fx= prefix 33) (fx= prefix 61))
-            (let ((cr (find-crlf buf n 1 65536)))
-              (if (fx< cr 0)
-                (cons (fx+ n 1) nil)
-                (match (parse-resp-len-range buf 1 cr (fx= prefix 36))
-                  ((Err _) (cons (fx+ n 1) nil))
-                  ((Ok blen)
-                   (if (or (fx< blen 0) (fx> blen 16777216))
-                     (cons (fx+ n 1) nil)
-                     (let ((full (fx+ (fx+ cr 4) blen)))
-                       (if (fx> full n) (cons full t) (cons (fx+ n 1) nil))))))))
-            (cons (fx+ n 1) nil))))))
+  ;; Incremental O(N) RESP2/RESP3 frame-completion scanner for trickled reads (avoids O(N^2) buffer copy & re-parse).
+  ;; status: 0 = need more bytes, 1 = frame complete or malformed (join chunks once and run resp-decode-at).
+  (struct RespScan
+    (status i64)
+    (rem i64)
+    (skip i64)
+    (line-chunks (list str))
+    (line-len i64)
+    (prev-cr bool))
 
-  ;; Self-tail-recursive RESP read/decode loop: reads without overshooting exact frame ends or the 16 MiB
-  ;; cap, and attempts decode on exact-length hits, drained reads, buffer cap, or 2x growth (O(1) stack).
-  (def- resp-fill ((fd i64) (chunks (list str)) (total i64) (last i64) (need i64) (exact bool) (deadline i64)
-                   (blocking bool) (try-now bool))
+  ;; Construct a terminal RespScan signaling resp-fill to join once and run resp-decode-at.
+  (def- resp-scan-done () -> RespScan
+    (make-respscan 1 0 0 nil 0 nil))
+
+  ;; Advance RespScan over one complete CRLF-terminated header line s[lo..hi).
+  (def- resp-scan-line-range ((s str) (lo i64) (hi i64) (rem i64)) -> RespScan
+    (if (fx>= lo hi)
+      (resp-scan-done)
+      (let ((prefix (byte s lo))
+            (lstart (fx+ lo 1)))
+        (cond
+          ((or (fx= prefix 36) (fx= prefix 33) (fx= prefix 61))
+           (match (parse-resp-len-range s lstart hi (fx= prefix 36))
+             ((Err _) (resp-scan-done))
+             ((Ok blen)
+              (cond
+                ((and (fx= prefix 36) (fx= blen -1))
+                 (let ((rem1 (fx- rem 1)))
+                   (if (fx<= rem1 0) (resp-scan-done) (make-respscan 0 rem1 0 nil 0 nil))))
+                ((or (fx< blen 0) (fx> blen 16777216)) (resp-scan-done))
+                (t (make-respscan 0 rem (fx+ blen 2) nil 0 nil))))))
+          ((or (fx= prefix 42) (fx= prefix 126) (fx= prefix 62))
+           (match (parse-resp-len-range s lstart hi (fx= prefix 42))
+             ((Err _) (resp-scan-done))
+             ((Ok cnt)
+              (cond
+                ((and (fx= prefix 42) (fx= cnt -1))
+                 (let ((rem1 (fx- rem 1)))
+                   (if (fx<= rem1 0) (resp-scan-done) (make-respscan 0 rem1 0 nil 0 nil))))
+                ((or (fx< cnt 0) (fx> cnt 65536)) (resp-scan-done))
+                (t
+                 (let ((rem1 (fx+ (fx- rem 1) cnt)))
+                   (if (or (fx<= rem1 0) (fx> rem1 16842768))
+                     (resp-scan-done)
+                     (make-respscan 0 rem1 0 nil 0 nil))))))))
+          ((or (fx= prefix 37) (fx= prefix 124))
+           (match (parse-resp-len-range s lstart hi nil)
+             ((Err _) (resp-scan-done))
+             ((Ok cnt)
+              (if (or (fx< cnt 0) (fx> cnt 65536))
+                (resp-scan-done)
+                (let ((rem1 (fx+ (if (fx= prefix 37) (fx- rem 1) rem) (fxshl cnt 1))))
+                  (if (or (fx<= rem1 0) (fx> rem1 16842768))
+                    (resp-scan-done)
+                    (make-respscan 0 rem1 0 nil 0 nil)))))))
+          ((or (fx= prefix 43) (fx= prefix 45) (fx= prefix 58) (fx= prefix 95)
+               (fx= prefix 35) (fx= prefix 44) (fx= prefix 40))
+           (let ((rem1 (fx- rem 1)))
+             (if (fx<= rem1 0) (resp-scan-done) (make-respscan 0 rem1 0 nil 0 nil))))
+          (t (resp-scan-done))))))
+
+  ;; Incrementally scan newly arrived chunk[pos..n) in O(|chunk|), skipping bulk payloads in O(1).
+  (def- resp-scan-chunk ((sc RespScan) (chunk str) (pos i64) (n i64)) -> RespScan
+    (cond
+      ((or (not (fx= (respscan-status sc) 0)) (fx>= pos n)) sc)
+      ((fx> (respscan-skip sc) 0)
+       (let ((avail (fx- n pos))
+             (sk (respscan-skip sc)))
+         (if (fx< avail sk)
+           (respscan-with-skip sc (fx- sk avail))
+           (let ((rem1 (fx- (respscan-rem sc) 1)))
+             (if (fx<= rem1 0)
+               (resp-scan-done)
+               (resp-scan-chunk (make-respscan 0 rem1 0 nil 0 nil) chunk (fx+ pos sk) n))))))
+      ((and (respscan-prev-cr sc) (fx= (byte chunk pos) 10))
+       (let* ((raw (join-chunks (respscan-line-chunks sc)))
+              (rlen (len raw))
+              (sc1 (resp-scan-line-range raw 0 (if (fx> rlen 0) (fx- rlen 1) 0) (respscan-rem sc))))
+         (resp-scan-chunk sc1 chunk (fx+ pos 1) n)))
+      (t
+       (let ((lf (bytes-find-byte chunk pos 10))
+             (lcs (respscan-line-chunks sc))
+             (llen (respscan-line-len sc)))
+         (cond
+           ((fx< lf 0)
+            (let ((nl (fx+ llen (fx- n pos))))
+              (if (fx> nl 65538)
+                (resp-scan-done)
+                (let ((seg (if (fx= pos 0) chunk (sub chunk pos n))))
+                  (make-respscan 0 (respscan-rem sc) 0 (cons seg lcs) nl (fx= (byte chunk (fx- n 1)) 13))))))
+           ((and (fx> lf pos) (fx= (byte chunk (fx- lf 1)) 13))
+            (let ((sc1 (if (null lcs)
+                         (resp-scan-line-range chunk pos (fx- lf 1) (respscan-rem sc))
+                         (let ((line (join-chunks (cons (sub chunk pos (fx- lf 1)) lcs))))
+                           (resp-scan-line-range line 0 (len line) (respscan-rem sc))))))
+              (resp-scan-chunk sc1 chunk (fx+ lf 1) n)))
+           (t
+            (let ((nl (fx+ llen (fx- (fx+ lf 1) pos))))
+              (if (fx> nl 65538)
+                (resp-scan-done)
+                (resp-scan-chunk
+                  (make-respscan 0 (respscan-rem sc) 0 (cons (sub chunk pos (fx+ lf 1)) lcs) nl nil)
+                  chunk (fx+ lf 1) n)))))))))
+
+  ;; Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
+  ;; or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+  (def- resp-fill ((fd i64) (chunks (list str)) (total i64) (sc RespScan) (deadline i64)
+                   (blocking bool))
       -> (Result (pair RespVal (pair str i64)) str) !io
-    (if try-now
-      (if (or (and (fx>= total need) (or exact blocking (fx>= total (fx* 2 last))))
-              (fx>= total 16842768))
-        (let ((joined (join-chunks chunks)))
-          (match (resp-decode-at joined 0)
-            ((Ok p) (Ok (cons (car p) (cons joined (cdr p)))))
-            ((Err e)
-             (if (err-incomplete-p e)
-               (if (fx>= total 16842768)
-                 (Err "limit: RESP frame buffer exceeded 16 MiB")
-                 (let ((np (resp-need joined)))
-                   (resp-fill fd (list joined) total total (car np) (cdr np) deadline t nil)))
-               (Err e)))))
-        (resp-fill fd chunks total last need exact deadline blocking nil))
+    (if (or (not (fx= (respscan-status sc) 0)) (fx>= total 16842768))
+      (let ((joined (join-chunks chunks)))
+        (match (resp-decode-at joined 0)
+          ((Ok p) (Ok (cons (car p) (cons joined (cdr p)))))
+          ((Err e)
+           (if (err-incomplete-p e)
+             (if (fx>= total 16842768)
+               (Err "limit: RESP frame buffer exceeded 16 MiB")
+               (let ((sc2 (resp-scan-chunk (make-respscan 0 1 0 nil 0 nil) joined 0 total)))
+                 (resp-fill fd (list joined) total sc2 deadline t)))
+             (Err e)))))
       (let* ((tmo (if blocking (remaining-ms deadline) 0))
              (rem-cap (fx- 16842768 total))
-             (rem-exact (if (and exact (fx> need total)) (fx- need total) rem-cap))
+             (sk (respscan-skip sc))
+             (rem-exact (if (and (fx> sk 0) (fx= (respscan-rem sc) 1)) sk rem-cap))
              (want0 (if (fx< rem-exact rem-cap) rem-exact rem-cap))
              (want
                (cond
@@ -730,7 +812,7 @@
               ((null chunk)
                (if blocking
                  (Err "io: TCP read timeout or error")
-                 (resp-fill fd chunks total last need exact deadline t t)))
+                 (resp-fill fd chunks total sc deadline t)))
               ((fx= (len chunk) 0)
                (let ((joined (join-chunks chunks)))
                  (match (resp-decode-at joined 0)
@@ -738,8 +820,9 @@
                    ((Err e)
                     (if (err-incomplete-p e) (Err "io: unexpected EOF from Redis server") (Err e))))))
               (t
-               (let ((nt (fx+ total (len chunk))))
-                 (resp-fill fd (cons chunk chunks) nt last need exact deadline nil t)))))))))
+               (let* ((cn (len chunk))
+                      (sc1 (resp-scan-chunk sc chunk 0 cn)))
+                 (resp-fill fd (cons chunk chunks) (fx+ total cn) sc1 deadline nil)))))))))
 
   ;; Read one complete RESP frame at cursor cur (buffer . offset). Frames already buffered decode in
   ;; place without copying; otherwise the unread tail is compacted once and more bytes are read.
@@ -751,8 +834,9 @@
         ((Err e)
          (if (err-incomplete-p e)
            (let* ((rest (if (fx= pos 0) buf (sub buf pos (len buf))))
-                  (np (resp-need rest)))
-             (resp-fill fd (list rest) (len rest) (len rest) (car np) (cdr np) deadline t nil))
+                  (rlen (len rest))
+                  (sc0 (resp-scan-chunk (make-respscan 0 1 0 nil 0 nil) rest 0 rlen)))
+             (resp-fill fd (if (fx= rlen 0) nil (list rest)) rlen sc0 deadline t))
            (Err e))))))
 
   ;; Read the reply to one command, skipping (at most RESP-MAX-PUSH-SKIP) out-of-band RESP3 Push frames

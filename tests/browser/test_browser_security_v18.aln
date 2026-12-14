@@ -808,15 +808,58 @@
                         (equal (ws18/sseeventv18-data (car (cdr sse-st))) "\nsecond")) "r1-sse-bom-sticky-id-empty-data" p)))
     p))
 
+;; Repeat string `s` `n` times into a single string for bounded linear-time DoS regression checks.
+(def- rep-str-go ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-str-go s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Wrap `inner` in `depth` nested `for(const x of a){...}` frames to guard against exponential re-desugar.
+(def- wrap-for-const ((depth i64) (inner str)) -> str
+  (if (fx<= depth 0) inner (cat "for(const x of a){" (wrap-for-const (fx- depth 1) inner) "}")))
+
+;; Regression checks for linear-time ES6 for-of desugar, linear-time BiDi FSI resolution, and shift-rows bounds.
+(def- test-g7-dos-and-bounds-regressions ((p0 i64)) -> i64 (!io !try)
+  (let* ((pad (cat "/*" (rep-str-go "A" 16000 (strbuf-new 16000)) "*/function(){}"))
+         (exp-src (wrap-for-const 10 pad))
+         (t0 (sys-time-ns))
+         (exp-r (es6/v18-es6-desugar exp-src))
+         (exp-ms (fx/ (fx- (sys-time-ns) t0) 1000000))
+         (p (check (and (res/ok-p exp-r) (equal (res/ok-val exp-r) exp-src) (fx< exp-ms 200)) "es6-nested-const-forof-closure-linear" p0))
+         (unc-src (rep-str-go "for(var x of a){" 2000 (strbuf-new 32000)))
+         (t1 (sys-time-ns))
+         (unc-r (es6/v18-es6-desugar unc-src))
+         (unc-ms (fx/ (fx- (sys-time-ns) t1) 1000000))
+         (p (check (and (res/ok-p unc-r) (equal (res/ok-val unc-r) unc-src) (fx< unc-ms 200)) "es6-unclosed-forof-linear" p))
+         (fsi (u3 226 129 168))
+         (pdi (u3 226 129 169))
+         (lri (u3 226 129 166))
+         (heb (u2 215 144))
+         ;; Nested FSI isolation parity: outer FSI skips inner LRI..PDI containing Hebrew, so outer resolves LTR (level 2) on 'a'.
+         (mix-lvs (bd18/v18-bidi-resolve-levels (cat fsi lri heb pdi "a" pdi) nil))
+         (p (check (and (fx= (len mix-lvs) 6) (fx= (at mix-lvs 4) 2)) "bidi-fsi-nested-isolate-ltr-parity" p))
+         ;; Outer FSI skips inner LRI..PDI containing Latin 'a', then sees Hebrew -> resolves RTL (level 1).
+         (mix-rtl (bd18/v18-bidi-resolve-levels (cat fsi lri "a" pdi heb pdi) nil))
+         (p (check (and (fx= (len mix-rtl) 6) (fx= (at mix-rtl 4) 1)) "bidi-fsi-nested-isolate-rtl-parity" p))
+         (fsi-4k (rep-str-go fsi 4000 (strbuf-new 12000)))
+         (t2 (sys-time-ns))
+         (fsi-lvs (bd18/v18-bidi-resolve-levels fsi-4k nil))
+         (fsi-ms (fx/ (fx- (sys-time-ns) t2) 1000000))
+         (p (check (and (fx= (len fsi-lvs) 4000) (fx< fsi-ms 200)) "bidi-fsi-4k-linear" p))
+         (sh-oob (xa-try (lambda () (p18/v18-shift-rows-down! (u8-vec-make 16 7) 8 10 20 5))))
+         (p (check (and (eq (at sh-oob 0) 'ok) (fx= (u8-vec-ref (at sh-oob 1) 0) 7)) "paint-shift-rows-oob-fail-closed" p))
+         (sh-neg (xa-try (lambda () (p18/v18-shift-rows-down! (u8-vec-make 16 9) -4 0 1 1))))
+         (p (check (and (eq (at sh-neg 0) 'ok) (fx= (u8-vec-ref (at sh-neg 1) 0) 9)) "paint-shift-rows-neg-stride-fail-closed" p)))
+    p))
+
 (def main () -> i64 (!io !fs-ro !try)
   (let* ((p1 (test-g1-contracts 0))
          (p2 (test-g2-diet-and-paint p1))
          (p3 (test-g3-css-and-bidi p2))
          (p4 (test-g4-js-and-ws p3))
          (p5 (test-g5-webauthn-and-desktop p4))
-         (p6 (test-g6-adversarial-regressions p5)))
-    (if (fx< p6 0)
+         (p6 (test-g6-adversarial-regressions p5))
+         (p7 (test-g7-dos-and-bounds-regressions p6)))
+    (if (fx< p7 0)
       (error "FAIL: test_browser_security_v18 failed")
       (progn
-        (print (cat "[PASS] test_browser_security_v18: " (str p6) "/" (str p6) " V18 security assertions PASSED\n"))
+        (print (cat "[PASS] test_browser_security_v18: " (str p7) "/" (str p7) " V18 security assertions PASSED\n"))
         0))))

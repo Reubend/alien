@@ -1620,11 +1620,62 @@
     (check "redis O(1) decode rejects 65 nested attributes" (is-err (redis/resp-decode attr65)))
     t))
 
+;; Write raw string s to TCP fd in explicit chunks (with 1ms pauses so reads arrive separated).
+(def- write-trickled-list ((fd i64) (chunks (list str))) -> bool (!io !actors)
+  (if (null chunks)
+    t
+    (progn
+      (net/acr-tcp-write-opt fd (car chunks) 2000)
+      (recv-timeout 1)
+      (write-trickled-list fd (cdr chunks)))))
+
+;; One-shot mock Redis server serving a single pre-chunked response list over TCP.
+(def- serve-trickled-resp ((lfd i64) (chunks (list str))) -> sym (!io !actors)
+  (let ((cfd (net/acr-tcp-accept-opt lfd 5000)))
+    (if (null cfd)
+      'no-accept
+      (progn
+        (net/acr-tcp-read-opt cfd 4096 2000)
+        (write-trickled-list cfd chunks)
+        (net/acr-tcp-close cfd)
+        'done))))
+
+;; Run one trickled RESP round-trip against serve-trickled-resp and return the decoded Result.
+(def- run-trickled-resp ((chunks (list str))) -> (Result redis/RespVal str) (!io !actors)
+  (if-some (lp (net/acr-tcp-listen-opt 0))
+    (let* ((lfd (car lp))
+           (port (cdr lp))
+           (_s (spawn serve-trickled-resp (list lfd chunks)))
+           (r (match (redis/redis-connect "127.0.0.1" port 5000)
+                ((Err e) (Err e))
+                ((Ok conn)
+                 (let ((res (redis/redis-cmd conn (list "PING"))))
+                   (redis/redis-close conn)
+                   res)))))
+      (net/acr-tcp-close lfd)
+      r)
+    (Err "listen failed")))
+
+;; Verify O(N) incremental RespScan across split CRLF boundaries, nested arrays/attributes, bulk-in-array, and fail-fast errors.
+(def- test-redis-trickled-nonbulk () -> bool (!io !actors)
+  (let* ((r-split (run-trickled-resp (list "*2\r" "\n:42\r" "\n$5\r" "\nhe" "llo\r" "\n")))
+         (r-attr (run-trickled-resp (list "|1\r" "\n+k\r\n" "+v\r\n" "*1\r\n$3\r\nabc\r\n")))
+         (r-bad (run-trickled-resp (list "*999999\r\n")))
+         (r-unk (run-trickled-resp (list "Xbad\r\n"))))
+    (check "redis trickled array with split CRLF decodes exact"
+      (equal r-split (Ok (redis/RespArray (list (redis/RespInt 42) (redis/RespBulk "hello"))))))
+    (check "redis trickled RESP3 attribute + array decodes exact"
+      (equal r-attr (Ok (redis/RespArray (list (redis/RespBulk "abc"))))))
+    (check "redis trickled oversized array header fails fast" (is-err r-bad))
+    (check "redis trickled unknown prefix fails fast" (is-err r-unk))
+    t))
+
 ;; Entry point: run Protobuf/gRPC, Redis RESP3, and PostgreSQL v3.0 test suites.
 (def xa-cli-main () -> i64 (!io !actors)
   (test-proto-and-grpc)
   (test-redis)
   (test-redis-o1-stack-nesting)
+  (test-redis-trickled-nonbulk)
   (test-postgres)
   (print "PASS t41_acr_wire_drivers: proto_grpc=ok redis_resp3_pool=ok pg_v3_md5=ok fuzz=ok")
   0)

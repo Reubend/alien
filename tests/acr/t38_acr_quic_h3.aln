@@ -1621,6 +1621,55 @@
            (equal (h3/h3-header-get (h3/h3response-headers resp) "bad name") "")))
     13))
 
+;; Send wire on QUIC stream sid in step-byte chunks to exercise trickled control-stream buffering.
+(def- send-stream-trickled ((qc q/QuicConn) (sid i64) (wire str) (pos i64) (step i64)) -> bool (!io !actors)
+  (let ((n (len wire)))
+    (if (fx>= pos n)
+      t
+      (let ((end (if (fx< (fx+ pos step) n) (fx+ pos step) n)))
+        (q/quic-stream-send qc sid (sub wire pos end) nil)
+        (send-stream-trickled qc sid wire end step)))))
+
+;; Regression: HTTP/3 control-loop accumulates trickled control frames via chunk list in O(N)
+;; and rejects oversized (> 64 KiB) control frames immediately with H3_EXCESSIVE_LOAD (263).
+(def- check-h3-control-trickle-linear () -> bool (!io !actors !fs-ro)
+  (let* ((id (q/quic-new-identity))
+         (scfg (q/quic-server-config id "h3"))
+         (ccfg (q/quic-client-config (q/quicidentity-pub id) "h3"))
+         (srv (h3/acr-h3-start "127.0.0.1" 0 scfg
+                (lambda ((_req h3/H3Request)) -> h3/H3Response (h3/make-h3response 200 nil "ok")))))
+    (if (null srv)
+      (error "t38_acr_quic_h3 FAIL: trickle srv start")
+      (let* ((port (h3/acr-h3-port srv))
+             (qc (q/quic-connect "127.0.0.1" port ccfg 10000)))
+        (if (null qc)
+          (progn (h3/acr-h3-stop srv) (error "t38_acr_quic_h3 FAIL: trickle connect"))
+          (let* ((csid (q/quic-open-stream qc nil))
+                 (unk (h3/h3-encode-frame (h3/H3Unknown 33 (n1-rep-byte 66 60000 nil))))
+                 (_s1 (q/quic-stream-send qc csid (cat (bytes-byte 0) (bytes-byte 4) (bytes-byte 0)) nil))
+                 (_s2 (send-stream-trickled qc csid unk 0 64))
+                 (rsid (q/quic-open-stream qc t))
+                 (hblk (h3/qpack-encode-field-section
+                         (list (cons ":method" "GET") (cons ":scheme" "https")
+                               (cons ":authority" "localhost") (cons ":path" "/trickle"))))
+                 (_sr (q/quic-stream-send qc rsid (h3/h3-encode-frame (h3/H3Headers hblk)) t))
+                 (got (q/quic-stream-recv qc rsid 10000))
+                 (_c1 (q/quic-close qc 0 "done"))
+                 ;; Second conn: oversized declared control frame length (70000 > 65536) rejected early with 263.
+                 (qc2 (q/quic-connect "127.0.0.1" port ccfg 10000)))
+            (check "h3 control trickle 60KiB frame serves request" (and (not (null got)) (fx> (len (car got)) 0)))
+            (if (not (null qc2))
+              (let* ((cs2 (q/quic-open-stream qc2 nil))
+                     (hdr-big (cat (bytes-byte 0) (bytes-byte 4) (bytes-byte 0) (bytes-byte 33)
+                                   (let ((v (q/quic-vlq-encode 70000))) (if (null v) "" v)) "ABCD")))
+                (q/quic-stream-send qc2 cs2 hdr-big nil)
+                (check "h3 oversized control frame header closes with H3_EXCESSIVE_LOAD (263)"
+                  (await-peer-code qc2 263 40))
+                (q/quic-close qc2 0 "done"))
+              (check "h3 oversized control connect" nil))
+            (h3/acr-h3-stop srv)
+            t))))))
+
 ;; Entry point running all phases and printing the PASS summary.
 (def xa-cli-main () -> i64 (!io !actors !fs-ro !dyn)
   (let* ((t0 (sys-time-ns))
@@ -1630,7 +1679,8 @@
          (r15 (run-r15-live))
          (h3live (run-h3-live))
          (_h1 (check "live QUIC hardening" (check-quic-live-hardening)))
-         (_h2 (check "live H3 role rules" (check-h3-role-rules))))
+         (_h2 (check "live H3 role rules" (check-h3-role-rules)))
+         (_h3 (check "live H3 control trickle" (check-h3-control-trickle-linear))))
     (print (cat "PASS t38_acr_quic_h3: units=" (str (fx+ units h3units)) " quic=" (format-sexp live)
                 " r15=" (format-sexp r15) " h3=" (format-sexp h3live) " ms=" (str (fx/ (fx- (sys-time-ns) t0) 1000000))))
     0))
