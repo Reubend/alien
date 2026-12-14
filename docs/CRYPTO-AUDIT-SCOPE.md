@@ -245,7 +245,7 @@ Line counts are physical lines (`wc -l`), refreshed for v2.0. "CT-taint" means t
   - **Known boundaries:** Handshake ephemeral scalars/transcripts and non-slot `str` callers still pass through the GC heap until vaulted (`SecretBuf`/`SecretSlot`)
 - **CT-taint verifier (assurance tool):**
   - **Standard:** n/a
-  - **Code (lines):** [`tools/ir_verify/xa_irv_ct_air.aln`](../tools/ir_verify/xa_irv_ct_air.aln) (2,499), [`xa_irv_ct.aln`](../tools/ir_verify/xa_irv_ct.aln) (2,392), [`xa_irv_ct_a64.aln`](../tools/ir_verify/xa_irv_ct_a64.aln) (1,159), leaf auditor [`xa_irv_ct_leaf.aln`](../tools/ir_verify/xa_irv_ct_leaf.aln) and [`xa_irv_ct_leaf_a64.aln`](../tools/ir_verify/xa_irv_ct_leaf_a64.aln)
+  - **Code (lines):** [`tools/ir_verify/xa_irv_ct_air.aln`](../tools/ir_verify/xa_irv_ct_air.aln) (2,674), [`xa_irv_ct.aln`](../tools/ir_verify/xa_irv_ct.aln) (2,759), [`xa_irv_ct_a64.aln`](../tools/ir_verify/xa_irv_ct_a64.aln) (1,173), leaf auditor [`xa_irv_ct_leaf.aln`](../tools/ir_verify/xa_irv_ct_leaf.aln) and [`xa_irv_ct_leaf_a64.aln`](../tools/ir_verify/xa_irv_ct_leaf_a64.aln)
   - **Capability:** Tool
   - **Constant-time status / CT-taint:** A false PASS here undermines every CT-taint and `--ct-leaf` row above
   - **Lean 4:** None
