@@ -6,13 +6,16 @@
 (module lsp_util
   (import result :as r)
   (import json_scan :as scan)
+  (import path :as path)
   (export digit-p min-i max-i clamp starts-with ends-with has-sub cat-rev collapse-top trim strip-cr clip collapse-ws
           utf8-enc split-lf str-member hex4 scan-digits uint-val jq-loop body-cap header-cap tchars-p ctl-in-p
           parse-clen charset-ok-p glued-clen find-clen clen-at-p ctype-at-p hskip-clen hskip-line-hcl cr-trim-end
           split-on ls-lf ls-any line-of line-content-end units walk-units pct-loop dot-seg-p pct-enc-loop
           mod-name-loop dot-split delim-end unescape comment-end docblock first-line json-line between dir-of
           safe-caps safe-abs-dir-p splice-bounded completion-kind prefix-start Cand make-cand cand-label cand-kind cand-detail cand-doc cand-group
-          cand-add cands-locals enc-name json-max-depth rev-onto span-pos-step span-poss qual-name-p fn-kind-p)
+          cand-add cands-locals enc-name json-max-depth rev-onto span-pos-step span-poss qual-name-p fn-kind-p
+          EditRope er-from-str er-to-str er-pos-to-offset er-splice
+          offset-to-pos-u pos-to-offset-u check-argv-u module-rel-path-u uri-to-path-u)
 
   ;; True for an ASCII decimal digit byte.
   (def digit-p ((b i64)) -> bool
@@ -693,4 +696,337 @@
 
   ;; Prepends xs, reversed, onto acc.
   (def (rev-onto a) ((xs (list a)) (acc (list a))) -> (list a)
-    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc)))))
+    (if (null xs) acc (rev-onto (cdr xs) (cons (car xs) acc))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Balanced chunk rope for O(N + K log N) multi-edit didChange application
+  ;; ---------------------------------------------------------------------------
+
+  ;; Immutable AVL rope over <= 4 KiB UTF-8-aligned chunks caching byte length, LSP line breaks (\r, \r\n, \n),
+  ;; UTF-16/UTF-32 code-unit counts, and boundary LF/CR flags so CRLF joins stay exact across chunk splits.
+  (data EditRope
+    (EREmpty)
+    (ERLeaf (s str) (n i64) (brks i64) (u16 i64) (u32 i64) (slf bool) (ecr bool))
+    (ERNode (l EditRope) (r EditRope) (n i64) (brks i64) (u16 i64) (u32 i64) (slf bool) (ecr bool) (h i64)))
+
+  ;; Byte length of an EditRope.
+  (def- er-len ((t EditRope)) -> i64
+    (match t ((EREmpty) 0) ((ERLeaf _ n _ _ _ _ _) n) ((ERNode _ _ n _ _ _ _ _ _) n)))
+
+  ;; Line-break count of an EditRope.
+  (def- er-brks ((t EditRope)) -> i64
+    (match t ((EREmpty) 0) ((ERLeaf _ _ b _ _ _ _) b) ((ERNode _ _ _ b _ _ _ _ _) b)))
+
+  ;; UTF-16 code-unit count of an EditRope.
+  (def- er-u16 ((t EditRope)) -> i64
+    (match t ((EREmpty) 0) ((ERLeaf _ _ _ u _ _ _) u) ((ERNode _ _ _ _ u _ _ _ _) u)))
+
+  ;; UTF-32 code-unit count of an EditRope.
+  (def- er-u32 ((t EditRope)) -> i64
+    (match t ((EREmpty) 0) ((ERLeaf _ _ _ _ u _ _) u) ((ERNode _ _ _ _ _ u _ _ _) u)))
+
+  ;; True when an EditRope begins with LF (byte 10).
+  (def- er-slf ((t EditRope)) -> bool
+    (match t ((EREmpty) nil) ((ERLeaf _ _ _ _ _ slf _) slf) ((ERNode _ _ _ _ _ _ slf _ _) slf)))
+
+  ;; True when an EditRope ends with CR (byte 13).
+  (def- er-ecr ((t EditRope)) -> bool
+    (match t ((EREmpty) nil) ((ERLeaf _ _ _ _ _ _ ecr) ecr) ((ERNode _ _ _ _ _ _ _ ecr _) ecr)))
+
+  ;; AVL height of an EditRope.
+  (def- er-h ((t EditRope)) -> i64
+    (match t ((EREmpty) 0) ((ERLeaf _ _ _ _ _ _ _) 1) ((ERNode _ _ _ _ _ _ _ _ h) h)))
+
+  ;; Counts LF bytes in s from i (fast path when s holds no CR).
+  (def- er-count-lf ((s str) (i i64) (acc i64)) -> i64
+    (let ((j (bytes-find-byte s i 10)))
+      (if (fx< j 0) acc (er-count-lf s (fx+ j 1) (fx+ acc 1)))))
+
+  ;; Counts LSP line breaks (\n, \r\n, \r) in s[i..n).
+  (def- er-count-any ((s str) (i i64) (n i64) (acc i64)) -> i64
+    (cond
+      ((fx>= i n) acc)
+      ((fx= (byte s i) 10) (er-count-any s (fx+ i 1) n (fx+ acc 1)))
+      ((fx= (byte s i) 13)
+       (let ((k (if (and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 10)) (fx+ i 2) (fx+ i 1))))
+         (er-count-any s k n (fx+ acc 1))))
+      (t (er-count-any s (fx+ i 1) n acc))))
+
+  ;; Builds a single leaf for s (EREmpty when empty).
+  (def- er-leaf ((s str)) -> EditRope
+    (let ((n (len s)))
+      (if (fx= n 0)
+        (EREmpty)
+        (let* ((brks (if (fx< (bytes-find-byte s 0 13) 0) (er-count-lf s 0 0) (er-count-any s 0 n 0)))
+               (asc (fx>= (bytes-find-non-ascii s 0) n))
+               (u16 (if asc n (units s 0 n 16 0)))
+               (u32 (if asc n (units s 0 n 32 0))))
+          (ERLeaf s n brks u16 u32 (fx= (byte s 0) 10) (fx= (byte s (fx- n 1)) 13))))))
+
+  ;; Combines two ropes into one node, adjusting line breaks for a CRLF straddling the join.
+  (def- er-mk ((l EditRope) (r EditRope)) -> EditRope
+    (match l
+      ((EREmpty) r)
+      (_ (match r
+           ((EREmpty) l)
+           (_ (let* ((jc (if (and (er-ecr l) (er-slf r)) 1 0))
+                     (brks (fx- (fx+ (er-brks l) (er-brks r)) jc)))
+                (ERNode l r (fx+ (er-len l) (er-len r)) brks (fx+ (er-u16 l) (er-u16 r))
+                  (fx+ (er-u32 l) (er-u32 r)) (er-slf l) (er-ecr r) (fx+ 1 (max-i (er-h l) (er-h r))))))))))
+
+  ;; Rebalances two ropes whose heights differ by at most 2.
+  (def- er-bal ((l EditRope) (r EditRope)) -> EditRope
+    (let ((hl (er-h l)) (hr (er-h r)))
+      (cond
+        ((fx> hl (fx+ hr 1))
+         (match l
+           ((ERNode ll lr _ _ _ _ _ _ _)
+            (if (fx>= (er-h ll) (er-h lr))
+              (er-mk ll (er-mk lr r))
+              (match lr
+                ((ERNode lrl lrr _ _ _ _ _ _ _) (er-mk (er-mk ll lrl) (er-mk lrr r)))
+                (_ (er-mk l r)))))
+           (_ (er-mk l r))))
+        ((fx> hr (fx+ hl 1))
+         (match r
+           ((ERNode rl rr _ _ _ _ _ _ _)
+            (if (fx>= (er-h rr) (er-h rl))
+              (er-mk (er-mk l rl) rr)
+              (match rl
+                ((ERNode rll rlr _ _ _ _ _ _ _) (er-mk (er-mk l rll) (er-mk rlr rr)))
+                (_ (er-mk l r)))))
+           (_ (er-mk l r))))
+        (t (er-mk l r)))))
+
+  ;; Joins two EditRopes of arbitrary height in O(|h(l)-h(r)|), coalescing small adjacent leaves.
+  (def- er-join ((l EditRope) (r EditRope)) -> EditRope
+    (match l
+      ((EREmpty) r)
+      ((ERLeaf sl nl _ _ _ _ _)
+       (match r
+         ((EREmpty) l)
+         ((ERLeaf sr nr _ _ _ _ _) (if (fx<= (fx+ nl nr) 2048) (er-leaf (cat sl sr)) (er-mk l r)))
+         ((ERNode rl rr _ _ _ _ _ _ _) (if (fx> (er-h r) 2) (er-bal (er-join l rl) rr) (er-bal l r)))))
+      ((ERNode ll lr _ _ _ _ _ _ _)
+       (match r
+         ((EREmpty) l)
+         (_ (cond
+              ((fx> (er-h l) (fx+ (er-h r) 1)) (er-bal ll (er-join lr r)))
+              ((fx> (er-h r) (fx+ (er-h l) 1))
+               (match r ((ERNode rl rr _ _ _ _ _ _ _) (er-bal (er-join l rl) rr)) (_ (er-bal l r))))
+              (t (er-mk l r))))))))
+
+  ;; Slices s into <= 4 KiB UTF-8-aligned leaves, collected in reverse.
+  (def- er-chunk-loop ((s str) (i i64) (n i64) (acc (list EditRope))) -> (list EditRope)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((e0 (min-i n (fx+ i 4096)))
+             (e1 (if (fx< e0 n) (utf8-floor s i e0) e0))
+             (e2 (if (fx<= e1 i) e0 e1))
+             (e (if (and (fx< e2 n) (fx> (fx- e2 i) 1) (fx= (byte s (fx- e2 1)) 13) (fx= (byte s e2) 10))
+                  (fx- e2 1)
+                  e2)))
+        (er-chunk-loop s e n (cons (er-leaf (sub s i e)) acc)))))
+
+  ;; Builds a balanced EditRope from leaves[lo..hi).
+  (def- er-build-vec ((v (vec EditRope)) (lo i64) (hi i64)) -> EditRope
+    (let ((cnt (fx- hi lo)))
+      (cond
+        ((fx<= cnt 0) (EREmpty))
+        ((fx= cnt 1) (at v lo))
+        (t (let ((mid (fx+ lo (fxshr cnt 1))))
+             (er-mk (er-build-vec v lo mid) (er-build-vec v mid hi)))))))
+
+  ;; Converts s into a balanced EditRope in O(len s).
+  (def er-from-str ((s str)) -> EditRope
+    (let ((n (len s)))
+      (cond
+        ((fx= n 0) (EREmpty))
+        ((fx<= n 4096) (er-leaf s))
+        (t (let ((v (apply vec (er-chunk-loop s 0 n nil))))
+             (er-build-vec v 0 (len v)))))))
+
+  ;; Collects leaves of t right-to-left onto acc so acc is in forward order.
+  (def- er-collect ((t EditRope) (acc (list str))) -> (list str)
+    (match t
+      ((EREmpty) acc)
+      ((ERLeaf s _ _ _ _ _ _) (cons s acc))
+      ((ERNode l r _ _ _ _ _ _ _) (er-collect l (er-collect r acc)))))
+
+  ;; Materializes an EditRope back to a single string in O(len).
+  (def er-to-str ((t EditRope)) -> str
+    (let ((xs (er-collect t nil)))
+      (cond ((null xs) "") ((null (cdr xs)) (car xs)) (t (string-join xs "")))))
+
+  ;; Splits t at byte offset off in O(log N).
+  (def- er-split ((t EditRope) (off i64)) -> (pair EditRope EditRope)
+    (cond
+      ((fx<= off 0) (cons (EREmpty) t))
+      ((fx>= off (er-len t)) (cons t (EREmpty)))
+      (t (match t
+           ((EREmpty) (cons (EREmpty) (EREmpty)))
+           ((ERLeaf s n _ _ _ _ _) (cons (er-leaf (sub s 0 off)) (er-leaf (sub s off n))))
+           ((ERNode l r _ _ _ _ _ _ _)
+            (let ((ln (er-len l)))
+              (cond
+                ((fx= off ln) (cons l r))
+                ((fx< off ln) (let ((p (er-split l off))) (cons (car p) (er-join (cdr p) r))))
+                (t (let ((p (er-split r (fx- off ln)))) (cons (er-join l (car p)) (cdr p)))))))))))
+
+  ;; Byte at offset off in t in O(log N).
+  (def- er-byte-at ((t EditRope) (off i64)) -> i64
+    (match t
+      ((EREmpty) 0)
+      ((ERLeaf s _ _ _ _ _ _) (byte s off))
+      ((ERNode l r _ _ _ _ _ _ _)
+       (let ((ln (er-len l)))
+         (if (fx< off ln) (er-byte-at l off) (er-byte-at r (fx- off ln)))))))
+
+  ;; Byte offset right after the k-th line break (k >= 1) inside leaf string s[i..n).
+  (def- er-leaf-line-start ((s str) (i i64) (n i64) (k i64)) -> i64
+    (cond
+      ((or (fx<= k 0) (fx>= i n)) i)
+      ((fx= (byte s i) 10) (er-leaf-line-start s (fx+ i 1) n (fx- k 1)))
+      ((fx= (byte s i) 13)
+       (let ((nx (if (and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 10)) (fx+ i 2) (fx+ i 1))))
+         (er-leaf-line-start s nx n (fx- k 1))))
+      (t (er-leaf-line-start s (fx+ i 1) n k))))
+
+  ;; Fast LF-only leaf line start when leaf holds no CR.
+  (def- er-leaf-lf-start ((s str) (i i64) (k i64)) -> i64
+    (if (fx<= k 0)
+      i
+      (let ((j (bytes-find-byte s i 10)))
+        (if (fx< j 0) (len s) (er-leaf-lf-start s (fx+ j 1) (fx- k 1))))))
+
+  ;; Byte offset where line ln starts in t (O(log N)).
+  (def- er-line-start ((t EditRope) (ln i64)) -> i64
+    (cond
+      ((fx<= ln 0) 0)
+      ((fx> ln (er-brks t)) (er-len t))
+      (t (match t
+           ((EREmpty) 0)
+           ((ERLeaf s n _ _ _ _ _)
+            (if (fx< (bytes-find-byte s 0 13) 0) (er-leaf-lf-start s 0 ln) (er-leaf-line-start s 0 n ln)))
+           ((ERNode l r _ _ _ _ _ _ _)
+            (let ((lb (er-brks l))
+                  (jc (if (and (er-ecr l) (er-slf r)) 1 0)))
+              (cond
+                ((or (fx< ln lb) (and (fx= ln lb) (fx= jc 0))) (er-line-start l ln))
+                ((and (fx= ln lb) (fx= jc 1)) (fx+ (er-len l) 1))
+                (t (fx+ (er-len l) (er-line-start r (fx+ (fx- ln lb) jc)))))))))))
+
+  ;; Largest offset in [lo, i] of t not inside a UTF-8 sequence.
+  (def- er-utf8-floor ((t EditRope) (lo i64) (i i64)) -> i64
+    (if (and (fx> i lo) (fx< i (er-len t)) (fx= (fxand (er-byte-at t i) 192) 128))
+      (er-utf8-floor t lo (fx- i 1))
+      i))
+
+  ;; Walks want UTF-16/UTF-32 code units within byte range [lo, hi) of t (rooted at byte base), returning (offset . rem).
+  (def- er-walk-units ((t EditRope) (base i64) (lo i64) (hi i64) (enc i64) (want i64)) -> (pair i64 i64)
+    (cond
+      ((fx<= want 0) (cons lo 0))
+      ((fx>= lo hi) (cons hi want))
+      (t (match t
+           ((EREmpty) (cons lo want))
+           ((ERLeaf s n _ u16 u32 _ _)
+            (if (and (fx= lo base) (fx= hi (fx+ base n)))
+              (let ((cu (if (fx= enc 16) u16 u32)))
+                (if (fx<= cu want)
+                  (cons hi (fx- want cu))
+                  (cons (fx+ base (walk-units s 0 n enc want)) 0)))
+              (let* ((li (fx- lo base)) (le (fx- hi base)) (cu (units s li le enc 0)))
+                (if (fx<= cu want)
+                  (cons hi (fx- want cu))
+                  (cons (fx+ base (walk-units s li le enc want)) 0)))))
+           ((ERNode l r n _ u16 u32 _ _ _)
+            (let ((cu (if (fx= enc 16) u16 u32)))
+              (if (and (fx= lo base) (fx= hi (fx+ base n)) (fx<= cu want))
+                (cons hi (fx- want cu))
+                (let ((mid (fx+ base (er-len l))))
+                  (cond
+                    ((fx<= hi mid) (er-walk-units l base lo hi enc want))
+                    ((fx>= lo mid) (er-walk-units r mid lo hi enc want))
+                    (t (let ((r1 (er-walk-units l base lo mid enc want)))
+                         (if (fx<= (cdr r1) 0) r1 (er-walk-units r mid mid hi enc (cdr r1))))))))))))))
+
+  ;; Byte offset of LSP position (ln, ch) in EditRope t under encoding enc, matching pos-to-offset in O(log N).
+  (def er-pos-to-offset ((t EditRope) (ln i64) (ch i64) (enc i64)) -> i64
+    (let ((brks (er-brks t)))
+      (cond
+        ((fx< ln 0) 0)
+        ((fx> ln brks) (er-len t))
+        (t (let* ((ls (er-line-start t ln))
+                  (le (if (fx= ln brks)
+                        (er-len t)
+                        (let ((nx (er-line-start t (fx+ ln 1))))
+                          (if (and (fx>= (fx- nx 2) ls) (fx= (er-byte-at t (fx- nx 1)) 10) (fx= (er-byte-at t (fx- nx 2)) 13))
+                            (fx- nx 2)
+                            (fx- nx 1)))))
+                  (want (max-i ch 0)))
+             (cond
+               ((fx<= want 0) ls)
+               ((fx= enc 8) (if (fx>= want (fx- le ls)) le (er-utf8-floor t ls (fx+ ls want))))
+               (t (car (er-walk-units t 0 ls le enc want)))))))))
+
+  ;; Splices nt into byte span [lo, hi) of t unless bounds are invalid or result exceeds body-cap (32 MiB).
+  (def er-splice ((t EditRope) (lo i64) (hi i64) (nt str)) -> EditRope
+    (let ((n (er-len t)))
+      (if (or (fx< lo 0) (fx< hi lo) (fx> hi n))
+        t
+        (let ((base (fx- n (fx- hi lo))))
+          (if (fx> (len nt) (fx- (body-cap) base))
+            t
+            (let* ((p1 (er-split t lo))
+                   (p2 (er-split (cdr p1) (fx- hi lo))))
+              (er-join (er-join (car p1) (er-from-str nt)) (cdr p2))))))))
+
+  ;; LSP (line . character) of byte offset off0 under encoding enc.
+  (def offset-to-pos-u ((s str) (ls (vec i64)) (off0 i64) (enc i64)) -> (pair i64 i64)
+    (let* ((off (clamp off0 0 (len s)))
+           (ln (line-of ls off)))
+      (cons ln (units s (at ls ln) off enc 0))))
+
+  ;; Byte offset of LSP position (ln, ch); out-of-range lines clamp to document bounds.
+  (def pos-to-offset-u ((s str) (ls (vec i64)) (ln i64) (ch i64) (enc i64)) -> i64
+    (cond
+      ((fx< ln 0) 0)
+      ((fx>= ln (len ls)) (len s))
+      (t (walk-units s (at ls ln) (line-content-end s ls ln) enc (max-i ch 0)))))
+
+  ;; Relative file of a module name ("json" -> "json.aln"), or nil for a name the compiler would refuse.
+  (def module-rel-path-u ((name str)) -> (? str)
+    (let ((n (len name)))
+      (if (and (fx> n 0) (fx<= n 64) (mod-name-loop name 0 n 0 1))
+        (cat (string-join (dot-split name 0 n 0 nil) "/") ".aln")
+        nil)))
+
+  ;; Command line of a compiler check: one --json line on stdout, typecheck and capability check, no binary.
+  (def check-argv-u ((alien str) (lib str) (file str) (strict bool) (caps str)) -> (list str)
+    (append (list alien "--json")
+            (if (fx> (len lib) 0) (list "--lib-dir" lib) nil)
+            (if strict (list "--strict-types") nil)
+            (if (fx> (len caps) 0) (list "--caps" caps) nil)
+            (list "--file" file "--emit-air" "--out" "/dev/null")))
+
+  ;; Decodes a file:// URI (empty or localhost authority) to an absolute path, refusing remote hosts, queries,
+  ;; fragments, NUL, encoded slashes and "." or ".." segments.
+  (def uri-to-path-u ((uri str)) -> (r/Result str str)
+    (let ((n (len uri)))
+      (if (not (and (fx>= n 7) (equal (string-downcase (sub uri 0 7)) "file://")))
+        (r/Err "not a file:// URI")
+        (let* ((slash (string-find uri "/" 7))
+               (auth (if (fx< slash 0) (sub uri 7 n) (sub uri 7 slash))))
+          (cond
+            ((fx< slash 0) (r/Err "file URI has no path"))
+            ((not (or (fx= (len auth) 0) (equal (string-downcase auth) "localhost")))
+             (r/Err "file URI with a remote host is not supported"))
+            ((or (fx>= (string-find uri "?" slash) 0) (fx>= (string-find uri "#" slash) 0))
+             (r/Err "file URI with a query or fragment is not supported"))
+            (t
+             (match (pct-loop (sub uri slash n) 0 (fx- n slash) 0 (strbuf-new (fx- n slash)))
+               ((r/Err e) (r/Err e))
+               ((r/Ok p)
+                (if (dot-seg-p (path/split-segments p))
+                  (r/Err "'.' or '..' segment in file URI path")
+                  (r/Ok (path/normalize-lexical p))))))))))))

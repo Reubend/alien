@@ -329,11 +329,12 @@
   (let ((nl (bytes-find-byte-in src i end 10)))
     (if (fx< nl 0) ls (xaf-last-nl-in src (fx+ nl 1) end (fx+ nl 1)))))
 
-;; Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
-(def xaf-skip-lit-loop ((src str) (i i64) (n i64) (term i64) (ls i64))
+;; Scan an escaped string or |symbol| using SIMD delimiter/escape search, caching the closing delimiter `q0` across
+;; non-delimiter escapes so escape-heavy literals stay O(n) instead of O(n^2).
+(def- xaf-skip-lit-loop-q ((src str) (i i64) (n i64) (term i64) (ls i64) (q0 i64))
   (if (fx>= i n)
     (values nil (if (fx= term 34) "Unterminated string literal" "Unterminated |symbol|") ls)
-    (let ((q (bytes-find-byte-in src i n term)))
+    (let ((q (if (fx< q0 i) (bytes-find-byte-in src i n term) q0)))
       (if (fx< q 0)
         (values nil (if (fx= term 34) "Unterminated string literal" "Unterminated |symbol|") ls)
         (let ((bs (bytes-find-byte-in src i q 92)))
@@ -342,8 +343,12 @@
             (let ((after (fx+ bs 2)))
               (if (fx>= after n)
                 (values nil (if (fx= term 34) "Unterminated string literal" "Unterminated |symbol|") ls)
-                (xaf-skip-lit-loop src after n term
-                  (if (fx< ls 0) ls (xaf-last-nl-in src i after ls)))))))))))
+                (xaf-skip-lit-loop-q src after n term
+                  (if (fx< ls 0) ls (xaf-last-nl-in src i after ls)) q)))))))))
+
+;; Scan an escaped string or |symbol| using SIMD delimiter/escape search, carrying the last line start (skip when `ls < 0`).
+(def xaf-skip-lit-loop ((src str) (i i64) (n i64) (term i64) (ls i64))
+  (xaf-skip-lit-loop-q src i n term ls -1))
 
 ;; Return `s` lowercased via the runtime SWAR zero-alloc fast path (returns `s` directly when already lowercase).
 (defmacro xaf-fast-downcase (s)

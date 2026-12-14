@@ -55,11 +55,9 @@
   ;; skipped.
   (data HdrStep (HsMore (st HdrSt)) (HsDone (clen i64)) (HsBad (msg str) (resume i64)) (HsSkip (msg str) (clen i64)))
 
-  ;; Incremental framer: input not yet consumed starts at byte pos of buf. mode 0 frames normally; mode 1 discards the
-  ;; body of a rejected block of unknown length up to the next Content-Length header; modes 2 (at a line start) and 3
-  ;; (inside a line) discard the rest of an oversized header block line by line, aux holding its declared
-  ;; Content-Length (-1 none, -3 ambiguous); mode 4 discards aux more body bytes of a rejected block.
-  (struct Framer (buf str) (pos i64) (mode i64) (aux i64))
+  ;; Incremental framer: modes 0..4 buffer in buf[pos..]; mode 5 accumulates a known-length body of aux bytes in
+  ;; reversed chunks (pos = bytes accumulated) in O(1) per feed, joining once when complete.
+  (struct Framer (buf str) (pos i64) (mode i64) (aux i64) (chunks (list str)))
 
   ;; One framer step: more input needed, a complete message body, or a malformed header block that was skipped.
   (data FrameStep (FNeed (fr Framer)) (FMsg (body str) (fr Framer)) (FBad (msg str) (fr Framer)))
@@ -456,18 +454,20 @@
 
   ;; Fresh framer.
   (def framer-new () -> Framer
-    (make-framer "" 0 0 0))
+    (make-framer "" 0 0 0 nil))
 
-  ;; Appends a chunk of input, compacting consumed bytes.
+  ;; Appends a chunk of input (O(1) cons in mode 5 body accumulation; compacts consumed bytes otherwise).
   (def framer-feed ((fr Framer) (chunk str)) -> Framer
-    (let* ((buf (framer-buf fr))
-           (p (framer-pos fr))
-           (rest (if (fx= p 0) buf (sub buf p (len buf)))))
-      (make-framer (if (fx= (len rest) 0) chunk (cat rest chunk)) 0 (framer-mode fr) (framer-aux fr))))
+    (if (fx= (framer-mode fr) 5)
+      (if (fx= (len chunk) 0) fr (make-framer "" (fx+ (framer-pos fr) (len chunk)) 5 (framer-aux fr) (cons chunk (framer-chunks fr))))
+      (let* ((buf (framer-buf fr))
+             (p (framer-pos fr))
+             (rest (if (fx= p 0) buf (sub buf p (len buf)))))
+        (make-framer (if (fx= (len rest) 0) chunk (cat rest chunk)) 0 (framer-mode fr) (framer-aux fr) nil))))
 
   ;; Bytes buffered but not yet consumed.
   (def framer-pending ((fr Framer)) -> i64
-    (fx- (len (framer-buf fr)) (framer-pos fr)))
+    (if (fx= (framer-mode fr) 5) (framer-pos fr) (fx- (len (framer-buf fr)) (framer-pos fr))))
 
   ;; Next complete message, a request for more input, or a rejected block (reported once; its body, or the rest of
   ;; an oversized header block, is then discarded in bounded steps).
@@ -479,11 +479,15 @@
            (aux (framer-aux fr)))
       (cond
         ((fx= mode 0) (frame-hdr-loop buf p n p (hdr-new)))
+        ((fx= mode 5)
+         (if (fx< p aux)
+           (FNeed fr)
+           (let ((full (cat-rev (framer-chunks fr)))) (FMsg (sub full 0 aux) (make-framer full aux 0 0 nil)))))
         ((fx= mode 1)
          (let ((k (find-clen buf p)))
-           (if (fx< k 0) (FNeed (make-framer buf (max-i p (fx- n 14)) 1 0)) (frame-hdr-loop buf k n k (hdr-new)))))
+           (if (fx< k 0) (FNeed (make-framer buf (max-i p (fx- n 14)) 1 0 nil)) (frame-hdr-loop buf k n k (hdr-new)))))
         ((fx= mode 4)
-         (if (fx>= (fx- n p) aux) (framer-next (make-framer buf (fx+ p aux) 0 0)) (FNeed (make-framer buf n 4 (fx- aux (fx- n p))))))
+         (if (fx>= (fx- n p) aux) (framer-next (make-framer buf (fx+ p aux) 0 0 nil)) (FNeed (make-framer buf n 4 (fx- aux (fx- n p)) nil))))
         (t (hskip-loop buf p n mode aux)))))
 
   ;; Walks header lines from i for the block that starts at start. Blank lines before a block are dropped; a block
@@ -494,24 +498,24 @@
       (cond
         ((fx< j 0)
          (if (fx> (fx- n start) (max-header-bytes))
-           (FBad "LSP header block exceeds 8192 bytes" (make-framer buf i 2 (hskip-start-clen st)))
-           (FNeed (make-framer buf start 0 0))))
+           (FBad "LSP header block exceeds 8192 bytes" (make-framer buf i 2 (hskip-start-clen st) nil))
+           (FNeed (make-framer buf start 0 0 nil))))
         ((and (not (hdrst-seen st)) (fx= j i) (fx= start i)) (frame-hdr-loop buf (fx+ j 1) n (fx+ j 1) (hdr-new)))
         ((and (not (hdrst-seen st)) (fx= j (fx+ i 1)) (fx= start i) (fx= (byte buf i) 13))
          (frame-hdr-loop buf (fx+ j 1) n (fx+ j 1) (hdr-new)))
         ((fx> (fx- (fx+ j 1) start) (max-header-bytes))
-         (FBad "LSP header block exceeds 8192 bytes" (make-framer buf i 2 (hskip-start-clen st))))
+         (FBad "LSP header block exceeds 8192 bytes" (make-framer buf i 2 (hskip-start-clen st) nil)))
         (t
          (match (hdr-feed st (sub buf i j))
            ((HsMore st2) (frame-hdr-loop buf start n (fx+ j 1) st2))
            ((HsDone clen)
             (let ((b0 (fx+ j 1)))
               (if (fx> (fx+ b0 clen) n)
-                (FNeed (make-framer buf start 0 0))
-                (FMsg (sub buf b0 (fx+ b0 clen)) (make-framer buf (fx+ b0 clen) 0 0)))))
+                (FNeed (make-framer "" (fx- n b0) 5 clen (if (fx< b0 n) (list (sub buf b0 n)) nil)))
+                (FMsg (sub buf b0 (fx+ b0 clen)) (make-framer buf (fx+ b0 clen) 0 0 nil)))))
            ((HsSkip msg clen)
             (let ((b0 (fx+ j 1)))
-              (if (fx> (fx+ b0 clen) n) (FBad msg (make-framer buf n 4 (fx- (fx+ b0 clen) n))) (FBad msg (make-framer buf (fx+ b0 clen) 0 0)))))
+              (if (fx> (fx+ b0 clen) n) (FBad msg (make-framer buf n 4 (fx- (fx+ b0 clen) n) nil)) (FBad msg (make-framer buf (fx+ b0 clen) 0 0 nil)))))
            ((HsBad msg resume) (frame-bad buf (fx+ start resume) msg)))))))
 
   ;; Reports a rejected block and resumes at the next Content-Length header at or after from, or enters body-skip
@@ -519,7 +523,7 @@
   (def- frame-bad ((buf str) (from i64) (msg str)) -> FrameStep
     (let ((k (find-clen buf from))
           (n (len buf)))
-      (FBad msg (if (fx< k 0) (make-framer buf (max-i (min-i from n) (fx- n 14)) 1 0) (make-framer buf k 0 0)))))
+      (FBad msg (if (fx< k 0) (make-framer buf (max-i (min-i from n) (fx- n 14)) 1 0 nil) (make-framer buf k 0 0 nil)))))
 
   ;; Declared-length state an oversized block carries into header-skip mode: its Content-Length so far, or -2 when an
   ;; earlier line already rejected the block before any length was seen (a later line-start Content-Length then only
@@ -532,7 +536,7 @@
   ;; split across reads is no bare CR; a control byte in the dropped bytes rejects a block still clean (-1).
   (def- hskip-drop-chunk ((buf str) (i i64) (n i64) (hcl i64)) -> FrameStep
     (let ((e (cr-trim-end buf i n)))
-      (FNeed (make-framer buf e 3 (if (and (fx= hcl -1) (ctl-in-p buf i e)) -2 hcl)))))
+      (FNeed (make-framer buf e 3 (if (and (fx= hcl -1) (ctl-in-p buf i e)) -2 hcl) nil))))
 
   ;; Discards the rest of an oversized header block from i, line by line (mode 2 at a line start, 3 inside a line).
   ;; Text inside a line is never a resynchronization point. A line that starts with a valid Content-Length (and holds
@@ -551,17 +555,17 @@
            (hskip-loop buf (fx+ j 1) n 2 (if (and (fx= hcl -1) (ctl-in-p buf i (cr-trim-end buf i j))) -2 hcl))))
         ((fx< j 0)
          (cond
-           ((fx< (fx- n i) 15) (FNeed (make-framer buf i 2 hcl)))
-           ((and (clen-at-p buf i) (fx<= (fx- n i) (max-header-bytes))) (FNeed (make-framer buf i 2 hcl)))
-           ((clen-at-p buf i) (FNeed (make-framer buf n 3 -3)))
+           ((fx< (fx- n i) 15) (FNeed (make-framer buf i 2 hcl nil)))
+           ((and (clen-at-p buf i) (fx<= (fx- n i) (max-header-bytes))) (FNeed (make-framer buf i 2 hcl nil)))
+           ((clen-at-p buf i) (FNeed (make-framer buf n 3 -3 nil)))
            ((and (fx= hcl -1) (ctype-at-p buf i))
-            (if (fx<= (fx- n i) (max-header-bytes)) (FNeed (make-framer buf i 2 hcl)) (FNeed (make-framer buf n 3 -2))))
+            (if (fx<= (fx- n i) (max-header-bytes)) (FNeed (make-framer buf i 2 hcl nil)) (FNeed (make-framer buf n 3 -2 nil))))
            (t (hskip-drop-chunk buf i n hcl))))
         (t
          (let ((line (strip-cr (sub buf i j))))
            (cond
              ((fx= (len line) 0)
-              (if (fx>= hcl 0) (framer-next (make-framer buf (fx+ j 1) 4 hcl)) (framer-next (make-framer buf (fx+ j 1) 1 0))))
+              (if (fx>= hcl 0) (framer-next (make-framer buf (fx+ j 1) 4 hcl nil)) (framer-next (make-framer buf (fx+ j 1) 1 0 nil))))
              ((and (clen-at-p buf i) (fx= hcl -1) (fx<= (fx- (fx+ j 1) i) (max-header-bytes))
                    (not (ctl-in-p line 0 (len line)))
                    (fx>= (parse-clen (trim (sub line 15 (len line)))) 0))
@@ -577,6 +581,7 @@
           (mode (framer-mode fr)))
       (cond
         ((fx= mode 0) (wanted-loop buf (len buf) p (hdr-new)))
+        ((fx= mode 5) (max-i 0 (fx- (framer-aux fr) p)))
         ((fx= mode 4) (max-i 0 (fx- (framer-aux fr) (fx- (len buf) p))))
         (t 0))))
 
@@ -607,16 +612,11 @@
 
   ;; LSP (line . character) of byte offset off under encoding enc.
   (def offset-to-pos ((s str) (ls (vec i64)) (off0 i64) (enc i64)) -> (pair i64 i64)
-    (let* ((off (clamp off0 0 (len s)))
-           (ln (line-of ls off)))
-      (cons ln (units s (at ls ln) off enc 0))))
+    (offset-to-pos-u s ls off0 enc))
 
   ;; Byte offset of LSP position (ln, ch); a line past the end maps to the end, a character past the line end to it.
   (def pos-to-offset ((s str) (ls (vec i64)) (ln i64) (ch i64) (enc i64)) -> i64
-    (cond
-      ((fx< ln 0) 0)
-      ((fx>= ln (len ls)) (len s))
-      (t (walk-units s (at ls ln) (line-content-end s ls ln) enc (max-i ch 0)))))
+    (pos-to-offset-u s ls ln ch enc))
 
   ;; ---------------------------------------------------------------------------
   ;; file:// URI codec
@@ -629,24 +629,7 @@
   ;; Decodes a file:// URI (empty or localhost authority) to an absolute path, refusing remote hosts, queries,
   ;; fragments, NUL, encoded slashes and "." or ".." segments.
   (def uri-to-path ((uri str)) -> (r/Result str str)
-    (let ((n (len uri)))
-      (if (not (and (fx>= n 7) (equal (string-downcase (sub uri 0 7)) "file://")))
-        (r/Err "not a file:// URI")
-        (let* ((slash (string-find uri "/" 7))
-               (auth (if (fx< slash 0) (sub uri 7 n) (sub uri 7 slash))))
-          (cond
-            ((fx< slash 0) (r/Err "file URI has no path"))
-            ((not (or (fx= (len auth) 0) (equal (string-downcase auth) "localhost")))
-             (r/Err "file URI with a remote host is not supported"))
-            ((or (fx>= (string-find uri "?" slash) 0) (fx>= (string-find uri "#" slash) 0))
-             (r/Err "file URI with a query or fragment is not supported"))
-            (t
-             (match (pct-decode (sub uri slash n))
-               ((r/Err e) (r/Err e))
-               ((r/Ok p)
-                (if (dot-seg-p (path/split-segments p))
-                  (r/Err "'.' or '..' segment in file URI path")
-                  (r/Ok (path/normalize-lexical p)))))))))))
+    (uri-to-path-u uri))
 
   ;; file:// URI of an absolute path (a relative path is treated as rooted).
   (def path-to-uri ((p str)) -> str
@@ -655,10 +638,7 @@
 
   ;; Relative file of a module name ("json" -> "json.aln"), or nil for a name the compiler would refuse.
   (def module-rel-path ((name str)) -> (? str)
-    (let ((n (len name)))
-      (if (and (fx> n 0) (fx<= n 64) (mod-name-loop name 0 n 0 1))
-        (cat (string-join (dot-split name 0 n 0 nil) "/") ".aln")
-        nil)))
+    (module-rel-path-u name))
 
   ;; ---------------------------------------------------------------------------
   ;; Position-tracking Alien reader (mirrors try-parse-lisp; recovers past errors for indexing)
@@ -1306,11 +1286,7 @@
 
   ;; Command line of a compiler check: one --json line on stdout, typecheck and capability check, no binary.
   (def check-argv ((alien str) (lib str) (file str) (strict bool) (caps str)) -> (list str)
-    (append (list alien "--json")
-            (if (fx> (len lib) 0) (list "--lib-dir" lib) nil)
-            (if strict (list "--strict-types") nil)
-            (if (fx> (len caps) 0) (list "--caps" caps) nil)
-            (list "--file" file "--emit-air" "--out" "/dev/null")))
+    (check-argv-u alien lib file strict caps))
 
   ;; Command line of alien-fmt printing the formatted file to stdout.
   (def fmt-argv ((fmt str) (file str)) -> (list str)
@@ -1450,28 +1426,42 @@
          (_ nil)))
       (_ nil)))
 
-  ;; Applies contentChanges in order: a change with a well-formed range edits that span, one without (or range: null)
-  ;; replaces the full document text, and one whose range is not an object with valid start and end positions
-  ;; (`"range": {}`, a missing end, a scalar) is ignored rather than spliced at offset 0.
-  (def- apply-changes ((enc i64) (text str) (xs (list Json))) -> str
+  ;; Finds the last full-document replacement in xs, returning (base-text . remaining-changes) so earlier edits are skipped.
+  (def- changes-tail ((base str) (rem (list Json)) (xs (list Json))) -> (pair str (list Json))
     (if (null xs)
-      text
+      (cons base rem)
+      (let ((c (car xs)))
+        (match (jget c "text")
+          ((r/Some (JStr nt))
+           (match (jget c "range")
+             ((r/None) (changes-tail nt (cdr xs) (cdr xs)))
+             ((r/Some (JNull)) (changes-tail nt (cdr xs) (cdr xs)))
+             (_ (changes-tail base rem (cdr xs)))))
+          (_ (changes-tail base rem (cdr xs)))))))
+
+  ;; Applies incremental range changes onto an EditRope in O(K log N), ignoring malformed ranges.
+  (def- apply-rope ((enc i64) (rp EditRope) (xs (list Json))) -> EditRope
+    (if (null xs)
+      rp
       (let ((c (car xs)))
         (match (jget c "text")
           ((r/Some (JStr nt))
            (match (jget c "range")
              ((r/Some (JObj kvs))
-              (let ((rg (JObj kvs)))
-                (if (and (position-ok-p (jmember rg "start")) (position-ok-p (jmember rg "end")))
-                  (let* ((ls (line-starts text))
-                         (a (pos-of text ls (jmember rg "start") enc))
-                         (b (pos-of text ls (jmember rg "end") enc)))
-                    (apply-changes enc (splice-bounded text (min-i a b) (max-i a b) nt) (cdr xs)))
-                  (apply-changes enc text (cdr xs)))))
-             ((r/None) (apply-changes enc nt (cdr xs)))
-             ((r/Some (JNull)) (apply-changes enc nt (cdr xs)))
-             (_ (apply-changes enc text (cdr xs)))))
-          (_ (apply-changes enc text (cdr xs)))))))
+              (let* ((rg (JObj kvs)) (st (jmember rg "start")) (en (jmember rg "end")))
+                (if (and (position-ok-p st) (position-ok-p en))
+                  (let ((a (er-pos-to-offset rp (jget-int st "line" 0) (jget-int st "character" 0) enc))
+                        (b (er-pos-to-offset rp (jget-int en "line" 0) (jget-int en "character" 0) enc)))
+                    (apply-rope enc (er-splice rp (min-i a b) (max-i a b) nt) (cdr xs)))
+                  (apply-rope enc rp (cdr xs)))))
+             (_ (apply-rope enc rp (cdr xs)))))
+          (_ (apply-rope enc rp (cdr xs)))))))
+
+  ;; Applies contentChanges in order in O(N + K log N): skips work superseded by a full replacement, then applies
+  ;; remaining range edits over a balanced EditRope.
+  (def- apply-changes ((enc i64) (text str) (xs (list Json))) -> str
+    (let ((p (changes-tail text xs xs)))
+      (if (null (cdr p)) (car p) (er-to-str (apply-rope enc (er-from-str (car p)) (cdr p))))))
 
   ;; textDocument/didChange (full or incremental changes).
   (def- on-did-change ((srv Server) (p Json)) -> Step

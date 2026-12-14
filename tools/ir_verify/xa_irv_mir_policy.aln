@@ -213,6 +213,7 @@
               ((and (equal cc "b") (fx>= k 1)) (values tblk r k))
               ((equal cc "be") (values tblk r (fx+ k 1)))
               ((equal cc "e") (values tblk r (fx+ k 1)))
+              ((equal cc "ne") (values fall-blk r (fx+ k 1)))
               (t (values -1 -1 0)))))))))
 
 ;; Apply an unsigned upper-bound refinement `(r < u)` to outgoing edges targeting `tgt-blk`.
@@ -271,6 +272,37 @@
 
 ;;; ---- V1.2: Two-Tier User-Callable rt_* Allowlist & Argument Provenance ----
 
+;; Exact SysV GPR arity (`1..4`, or `-1` if non-user-callable) for public `rt_ext_bytes_*` builtins emitted by user MIR.
+;; Excludes internal helpers (`rt_ext_bytes_resolve`, `rt_ext_bytes_prescan_no_host*`) and data labels.
+(def- xav-amir-rt-arity-ext-bytes ((nm str)) -> i64
+  (cond
+    ((not (and (fx>= (len nm) 14) (string-eq-at nm 0 "rt_ext_bytes_"))) -1)
+    ((or (equal nm "rt_ext_bytes_p") (equal nm "rt_ext_bytes_from_str") (equal nm "rt_ext_bytes_len")) 1)
+    ((or (equal nm "rt_ext_bytes_u8_at") (equal nm "rt_ext_bytes_u16_at") (equal nm "rt_ext_bytes_u32_at")
+         (equal nm "rt_ext_bytes_i64_at") (equal nm "rt_ext_bytes_u64_at") (equal nm "rt_ext_bytes_eq")) 2)
+    ((or (equal nm "rt_ext_bytes_slice") (equal nm "rt_ext_bytes_to_str") (equal nm "rt_ext_bytes_eq_str_at")) 3)
+    ((or (equal nm "rt_ext_bytes_crc32c") (equal nm "rt_ext_bytes_cmp_str_range")
+         (equal nm "rt_ext_bytes_f32_dot_at") (equal nm "rt_ext_bytes_f32_l2_at")
+         (equal nm "rt_ext_bytes_f32_dot_at_u") (equal nm "rt_ext_bytes_f32_l2_at_u")) 4)
+    (t -1)))
+
+;; Exact SysV GPR arity (`1..6`, or `-1` if non-user-callable) for public `rt_mut_bytes_*` builtins emitted by user MIR.
+;; Excludes internal helpers (`rt_mut_bytes_resolve`, `rt_mut_bytes_src_resolve`, `rt_mut_bytes_vp8_fancy_strip`,
+;; `rt_mut_bytes_color_strip420`, `rt_mut_bytes_wrap`) and data labels (`rt_mut_bytes_gen`).
+(def- xav-amir-rt-arity-mut-bytes ((nm str)) -> i64
+  (cond
+    ((not (and (fx>= (len nm) 14) (string-eq-at nm 0 "rt_mut_bytes_"))) -1)
+    ((or (equal nm "rt_mut_bytes_p") (equal nm "rt_mut_bytes_len")) 1)
+    ((or (equal nm "rt_mut_bytes_u8_at") (equal nm "rt_mut_bytes_u16_at") (equal nm "rt_mut_bytes_u32_at")
+         (equal nm "rt_mut_bytes_i64_at")) 2)
+    ((or (equal nm "rt_mut_bytes_set_u8") (equal nm "rt_mut_bytes_set_u16") (equal nm "rt_mut_bytes_set_u32")
+         (equal nm "rt_mut_bytes_set_i64")) 3)
+    ((equal nm "rt_mut_bytes_fill") 4)
+    ((equal nm "rt_mut_bytes_copy_from") 5)
+    ((or (equal nm "rt_mut_bytes_swizzle4") (equal nm "rt_mut_bytes_color_conv")
+         (equal nm "rt_mut_bytes_png_unfilter") (equal nm "rt_mut_bytes_yuv420_to_rgba")) 6)
+    (t -1)))
+
 ;; Non-prefix runtime lowering/ABI helpers explicitly emitted by AIR/x86-64 lowering for unprivileged user MIR.
 ;; Dispatches on byte 3 after confirming the "rt_" prefix for O(1) lookup with zero list allocation. Excludes the
 ;; raw-pointer runtime-internal helpers (rt_call_clo_vec, rt_big_cmp_abs, rt_cstr_to_num, rt_crc32c_hw, rt_el_core,
@@ -286,7 +318,7 @@
       (98 (equal lbl "rt_bad_ret"))
       (99 (or (equal lbl "rt_call_clo") (equal lbl "rt_cmp") (equal lbl "rt_cmp_i")))
       (100 (or (equal lbl "rt_div_zero") (equal lbl "rt_div2")))
-      (101 (equal lbl "rt_equal_bool"))
+      (101 (or (equal lbl "rt_equal_bool") (fx>= (xav-amir-rt-arity-ext-bytes lbl) 0)))
       (102 (or (equal lbl "rt_fx_ovf") (equal lbl "rt_f64_both")
                (equal lbl "rt_f64_box") (equal lbl "rt_f64_box_slow")
                (equal lbl "rt_f64_to_str_raw") (equal lbl "rt_f64_unbox") (equal lbl "rt_f64_from_i64_u")
@@ -298,7 +330,7 @@
       (103 (equal lbl "rt_gc_oom"))
       (105 (equal lbl "rt_i64_to_val"))
       (109 (or (equal lbl "rt_mul2") (equal lbl "rt_mul2_fold") (equal lbl "rt_mod2")
-               (equal lbl "rt_map_get_str_range")))
+               (equal lbl "rt_map_get_str_range") (fx>= (xav-amir-rt-arity-mut-bytes lbl) 0)))
       (110 (equal lbl "rt_neg"))
       (114 (equal lbl "rt_rem_slot"))
       (115 (or (equal lbl "rt_sandbox_fuel_err") (equal lbl "rt_sandbox_tick")
@@ -333,8 +365,12 @@
       (98 (or (equal lbl "rt_ffi_bool_to_val") (equal lbl "rt_ffi_box_f64")))
       (99 (or (equal lbl "rt_ffi_cleanup_pop_one") (equal lbl "rt_ffi_cleanup_unwind") (equal lbl
               "rt_ffi_clear_last_err") (equal lbl "rt_ffi_copy_at") (equal lbl "rt_ffi_cstr_to_val")))
+      (101 (equal lbl "rt_ffi_ext_bytes_wrap"))
       (102 (or (equal lbl "rt_ffi_f64_dot_norm_ptr") (equal lbl "rt_ffi_f64_dot_ptr") (equal lbl "rt_ffi_f64_dot_ptr_u") (equal lbl
                "rt_ffi_find_json_special") (equal lbl "rt_ffi_free_buf")))
+      (104 (or (equal lbl "rt_ffi_handle_new") (equal lbl "rt_ffi_handle_get") (equal lbl "rt_ffi_handle_set")
+               (equal lbl "rt_ffi_handle_take") (equal lbl "rt_ffi_handle_put") (equal lbl "rt_ffi_handle_poison")
+               (equal lbl "rt_ffi_handle_free") (equal lbl "rt_ffi_handle_valid_p")))
       (105 (equal lbl "rt_ffi_i64_to_val"))
       (109 (or (equal lbl "rt_ffi_memcpy") (equal lbl "rt_ffi_memeq") (equal lbl "rt_ffi_memset")))
       (110 (equal lbl "rt_ffi_null_ptr"))
@@ -663,7 +699,12 @@
           ((or (equal nm "rt_b_crc32c_str") (equal nm "rt_b_crc32c_u8_vec")
                (equal nm "rt_b_crc32_ieee_str") (equal nm "rt_b_crc32_ieee_u8_vec")) 4)
           (t -1)))
-    (101 (if (or (equal nm "rt_b_eq") (equal nm "rt_b_equal") (equal nm "rt_b_elt")) 2 -1))
+    (101 (cond
+           ((or (equal nm "rt_b_eq") (equal nm "rt_b_equal") (equal nm "rt_b_elt")) 2)
+           ((equal nm "rt_b_ext_bytes_f32_beam_search") 4)
+           ((equal nm "rt_b_ext_bytes_f32_certify_slab") 5)
+           ((equal nm "rt_b_ext_bytes_f32_dot_batch") 6)
+           (t -1)))
     (102 (cond
            ((or (equal nm "rt_b_functionp") (equal nm "rt_b_futurep") (equal nm "rt_b_fixnump") (equal nm "rt_b_f64p")
                 (equal nm "rt_b_f64_vecp") (equal nm "rt_b_f32_vecp") (equal nm "rt_b_f64") (equal nm "rt_b_f64_i64")
@@ -845,10 +886,16 @@
             ((or (equal nm "rt_ffi_cleanup_unwind") (equal nm "rt_ffi_cstr_to_val")) 1)
             ((equal nm "rt_ffi_copy_at") 5)
             (t -1)))
+      (101 (if (equal nm "rt_ffi_ext_bytes_wrap") 1 -1))
       (102 (cond
              ((equal nm "rt_ffi_free_buf") 2)
              ((or (equal nm "rt_ffi_f64_dot_norm_ptr") (equal nm "rt_ffi_f64_dot_ptr") (equal nm "rt_ffi_f64_dot_ptr_u")
                   (equal nm "rt_ffi_find_json_special")) 3)
+             (t -1)))
+      (104 (cond
+             ((or (equal nm "rt_ffi_handle_new") (equal nm "rt_ffi_handle_get") (equal nm "rt_ffi_handle_take")
+                  (equal nm "rt_ffi_handle_poison") (equal nm "rt_ffi_handle_free") (equal nm "rt_ffi_handle_valid_p")) 1)
+             ((or (equal nm "rt_ffi_handle_set") (equal nm "rt_ffi_handle_put")) 2)
              (t -1)))
       (105 (if (equal nm "rt_ffi_i64_to_val") 1 -1))
       (108 (if (or (equal nm "rt_ffi_leb128_dec_bmi2") (equal nm "rt_ffi_leb128_enc_bmi2")) 5 -1))
@@ -970,6 +1017,12 @@
        (if (fx>= ar 0) ar 6)))
     ((and (fx>= (len tgt) 9) (string-eq-at tgt 0 "rt_acr_"))
      (let ((ar (xav-amir-rt-arity-acr tgt)))
+       (if (fx>= ar 0) ar 6)))
+    ((and (fx>= (len tgt) 14) (string-eq-at tgt 0 "rt_ext_bytes_"))
+     (let ((ar (xav-amir-rt-arity-ext-bytes tgt)))
+       (if (fx>= ar 0) ar 6)))
+    ((and (fx>= (len tgt) 14) (string-eq-at tgt 0 "rt_mut_bytes_"))
+     (let ((ar (xav-amir-rt-arity-mut-bytes tgt)))
        (if (fx>= ar 0) ar 6)))
     ((and (fx>= (len tgt) 9) (string-eq-at tgt 0 "rt_fbip_"))
      (if (and (fx>= (len tgt) 13) (string-eq-at tgt 8 "ffi_"))
