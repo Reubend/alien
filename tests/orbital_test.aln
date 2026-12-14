@@ -275,7 +275,7 @@
         (bind ((closure f64) (transfers str)) (lambert-cases 0 0 0.0 "")
           (let* ((lam (worst closure (special-lambert))) (book (textbook-error)) (zone (zonal-error))
                  (digest (c/sha256-hex (cat conics elements transfers worlds)))
-                 (pass (and (equal digest "736b8dc7352d26075453afce3ef4ffc4240cb3257f8a8cf90d665fbbd837e192")
+                 (pass (and (equal digest "afd55d72bad1d57d52f1133ddb25d8728b84c6a796c99612fc33020d5d7c7967")
                             (below? inv 1.0e-13) (below? back 1.0e-12) (below? period 1.0e-12) (below? book 1.0e-13)
                             (below? geo 1.0e-13) (below? lam 1.0e-11) (unique-branches?) (minimum-transfer?) (four-updates?)
                             (below? se 1.0e-12) (below? sh 1.0e-12) (below? de 1.0e-12) (below? dh 1.0e-12)
