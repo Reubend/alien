@@ -672,32 +672,44 @@ pub mod acr_ws_wire {
     /// 7/16/64-bit forms, minimal encoding, 64-bit MSB clear, max-frame-bytes), else -1; ext is the extended-length
     /// byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
     pub fn ws_fast_plen(buf: String, len7: i64, ext: i64, max_frame_bytes: i64) -> i64 {
-        if (ext == 0) {
-            if (len7 > max_frame_bytes) {
+        if (max_frame_bytes < 0) {
+            -1
+        } else if (ext == 0) {
+            if ((len7 < 0) || (len7 > max_frame_bytes)) {
                 -1
             } else {
                 len7
             }
         } else if (ext == 2) {
-            let plen = u16_be_at(buf, 2);
-            if ((plen < 126) || (plen > max_frame_bytes)) {
+            if (buf.len() < 4) {
                 -1
             } else {
-                plen
+                let plen = u16_be_at(buf, 2);
+                if ((plen < 126) || (plen > max_frame_bytes)) {
+                    -1
+                } else {
+                    plen
+                }
+            }
+        } else if (ext == 8) {
+            if (buf.len() < 10) {
+                -1
+            } else {
+                let hi = u32_be_at(buf, 2);
+                let lo = u32_be_at(buf, 6);
+                let max_hi = (max_frame_bytes >> 32);
+                let max_lo = (max_frame_bytes & 4294967295);
+                if ((!((hi & 2147483648) == 0)) ||
+                    ((hi == 0) && (lo < 65536)) ||
+                    (hi > max_hi) ||
+                    ((hi == max_hi) && (lo > max_lo))) {
+                    -1
+                } else {
+                    (al_wrap((hi << 32)) | lo)
+                }
             }
         } else {
-            let hi = u32_be_at(buf, 2);
-            let lo = u32_be_at(buf, 6);
-            let max_hi = (max_frame_bytes >> 32);
-            let max_lo = (max_frame_bytes & 4294967295);
-            if ((!((hi & 2147483648) == 0)) ||
-                ((hi == 0) && (lo < 65536)) ||
-                (hi > max_hi) ||
-                ((hi == max_hi) && (lo > max_lo))) {
-                -1
-            } else {
-                (al_wrap((hi << 32)) | lo)
-            }
+            -1
         }
     }
 

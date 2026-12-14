@@ -113,13 +113,14 @@ function acr_h3_qpack__qintTail(v, acc) {
 /** Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix. */
 /** @param {bigint} flags @param {bigint} n @param {bigint} v @returns {string} */
 function acr_h3_qpack__qpackEncodeInt(flags, n, v) {
-  const nn = ((n < 1n) ? 1n : ((n > 8n) ? 8n : n));
-  const vv = ((v < 0n) ? 0n : v);
-  const maxp = al_wrap((al_wrap((1n << (nn & 63n))) - 1n));
-  if ((vv < maxp)) {
-    return bytesByte(((flags | vv) & 255n));
+  const nb = ((n < 1n) ? 1n : ((n > 8n) ? 8n : n));
+  const val = ((v < 0n) ? 0n : v);
+  const maxp = al_wrap((al_wrap((1n << (nb & 63n))) - 1n));
+  const fmask = (flags & (255n ^ maxp));
+  if ((val < maxp)) {
+    return bytesByte((fmask | val));
   } else {
-    return (bytesByte(((flags | maxp) & 255n)) + acr_h3_qpack__qintTail(al_wrap((vv - maxp)), null));
+    return (bytesByte((fmask | maxp)) + acr_h3_qpack__qintTail(al_wrap((val - maxp)), null));
   }
 }
 
@@ -1197,7 +1198,7 @@ function acr_h3_qpack__tableConsistentP(t) {
 /** @param {ReadonlyMap<bigint, AcrH3Qpack__QpackEntry>} entries @param {bigint} size @param {bigint} dropped @param {bigint} ic @param {bigint} target @returns {[ReadonlyMap<bigint, AcrH3Qpack__QpackEntry>, [bigint, bigint]]} */
 function acr_h3_qpack__evictLoop(entries, size, dropped, ic, target) {
   if (((size <= target) || (dropped >= ic))) {
-    return cons(entries, cons(size, dropped));
+    return cons(entries, cons(((size < 0n) ? 0n : size), dropped));
   } else if ((!entries.has(dropped))) {
     return cons(entries, cons(0n, ic));
   } else {
@@ -1282,9 +1283,7 @@ function acr_h3_qpack__qpackTableGetAbs(t, abs_2) {
 // local
 /** @param {ReadonlyMap<bigint, AcrH3Qpack__QpackEntry>} entries @param {bigint} abs_2 @param {bigint} dropped @param {string} name @param {string} value @param {boolean} wantValue @returns {bigint} */
 function acr_h3_qpack__dynFindLoop(entries, abs_2, dropped, name, value, wantValue) {
-  if ((abs_2 < dropped)) {
-    return -1n;
-  } else if ((!entries.has(abs_2))) {
+  if (((abs_2 < dropped) || (!entries.has(abs_2)))) {
     return -1n;
   } else {
     const e = (entries.get(abs_2) ?? null);

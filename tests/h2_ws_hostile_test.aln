@@ -99,6 +99,34 @@
       ((res/Ok r) (hp/hpack-decoder-with-limits (car r) (hp/hpack-limits 1048576 65536 256 65536)))
       ((res/Err _) d0))))
 
+;; Values that differ only in their last two octets (suffix) or their first two octets (prefix), 22 octets each.
+(def- flood-val ((suffix bool) (i i64)) -> str
+  (let ((a (bytes-byte (fx+ 33 (fxmod (fx/ i 94) 94)))) (b (bytes-byte (fx+ 33 (fxmod i 94)))))
+    (if suffix (cat "abcdefghijklmnopqrst" a b) (cat a b "cdefghijklmnopqrstuv"))))
+
+;; Encodes n such values (32 per block) into enc and returns the final encoder.
+(def- flood-pass ((e hp/HpackEncoder) (suffix bool) (i i64) (n i64)) -> hp/HpackEncoder
+  (if (fx>= i n) e
+    (bind ((e2 hp/HpackEncoder) (_blk str))
+          (hp/hpack-encode e (flood-fields suffix i (if (fx< (fx+ i 32) n) (fx+ i 32) n) nil))
+      (flood-pass e2 suffix (fx+ i 32) n))))
+
+;; Fields x-id: flood-val for i in [i, j).
+(def- flood-fields ((suffix bool) (i i64) (j i64) (acc (list hp/HpackField))) -> (list hp/HpackField)
+  (if (fx>= i j) acc (flood-fields suffix (fx+ i 1) j (cons (hp/hpack-field "x-id" (flood-val suffix i)) acc))))
+
+;; Wall time of three passes of n values through a fresh 64 KiB-table encoder.
+(def- flood-ns ((suffix bool) (n i64)) -> i64 (!io)
+  (let* ((e0 (hp/hpack-encoder-set-max-table-size (hp/hpack-encoder-new-opts 4096 65536 0) 65536))
+         (t0 (sys-time-ns))
+         (e3 (flood-pass (flood-pass (flood-pass e0 suffix 0 n) suffix 0 n) suffix 0 n)))
+    (if (fx< (hp/hpack-encoder-table-count e3) 0) -1 (fx- (sys-time-ns) t0))))
+
+;; Best-of-3 suffix-vs-prefix hash-chain check: suffix-only variation must not cost 4x the prefix control (+5 ms slack).
+(def- flood-ok? ((k i64)) -> bool (!io)
+  (let ((fl (flood-ns t 3000)) (ct (flood-ns nil 3000)))
+    (or (fx<= fl (fx+ (fx* 4 ct) 5000000)) (and (fx> k 1) (flood-ok? (fx- k 1))))))
+
 ;; HPACK bombs and malformed-integer attacks.
 (def- t-hpack-attacks ((fails (list str))) -> (list str) (!io !try)
   (let* ((pd (primed-decoder))
@@ -118,7 +146,16 @@
       (note (must "Huffman padding of 8+ bits" (lambda () -> bool (fx= (hp-kind d (cat (hp/hpack-int-encode 64 6 0) (hp/hpack-int-encode 128 7 2) (bytes-byte 31) (bytes-byte 255) (hp/hpack-int-encode 0 7 0))) 1)) 50000000))
       (note (must "integer with 64 continuation octets" (lambda () -> bool (fx= (hp-kind d (cat (bytes-byte 255) (rep (bytes-byte 128) 64) (bytes-byte 1))) 1)) 50000000))
       (note (must "string length 2^31-1 in a short block" (lambda () -> bool (fx= (hp-kind d (cat (hp/hpack-int-encode 64 6 0) (hp/hpack-int-encode 0 7 2147483647) "abc")) 1)) 50000000))
-      (note (must "size update to 2^31-1" (lambda () -> bool (fx= (hp-kind d (hp/hpack-int-encode 32 5 2147483647)) 1)) 50000000)))))
+      (note (must "size update to 2^31-1" (lambda () -> bool (fx= (hp-kind d (hp/hpack-int-encode 32 5 2147483647)) 1)) 50000000))
+      (note (must "with-limits max-string 16 rejects 40-octet values on the raw, Huffman and never-indexed fast paths"
+                  (lambda () -> bool
+                    (let* ((d16 (hp/hpack-decoder-with-limits (hp/hpack-decoder-new) (hp/hpack-limits 4096 65536 256 16)))
+                           (v40 (rep "a" 40)) (h40 (hp/hpack-huffman-encode v40)))
+                      (and (fx= (hp-kind d16 (cat (hp/hpack-int-encode 64 6 1) (hp/hpack-int-encode 0 7 40) v40)) 2)
+                           (fx= (hp-kind d16 (cat (hp/hpack-int-encode 64 6 1) (hp/hpack-int-encode 128 7 (len h40)) h40)) 2)
+                           (fx= (hp-kind d16 (cat (hp/hpack-int-encode 16 4 15) (hp/hpack-int-encode 128 7 (len h40)) h40)) 2))))
+                  50000000))
+      (note (if (flood-ok? 3) "" "encoder hash chains: values differing only in their last 2 octets cost > 4x the prefix control")))))
 
 ;; A ready HTTP/2 server.
 (def- srv0 () -> h2/H2Conn
@@ -626,7 +663,7 @@
       (fuzz seeds (fx+ i 1) n (rng y) dec srv cli
             (make-stats (fx+ (stats-total st) 1) (if raised (fx+ (stats-raised st) 1) (stats-raised st))
                         (if (fx> dt (stats-max-ns st)) dt (stats-max-ns st))
-                        (fx+ (stats-sum st) (if raised 0 (fxand (at r 1) 65535))))))))
+                        (fx+ (stats-sum st) (let ((rv (at r 1))) (if raised 0 (if (fixnump rv) (fxand rv 65535) 0)))))))))
 
 ;; Peak resident set (VmHWM, KiB) from /proc/self/status, or -1.
 (def- vm-hwm () -> i64 !fs-ro

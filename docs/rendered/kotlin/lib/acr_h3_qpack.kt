@@ -43,7 +43,7 @@ object AcrH3Qpack {
 
     // Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
     fun qpackEncodeInt(flags: Long, n: Long, v: Long): String {
-        val nn = run {
+        val nb = run {
             when {
                 n < 1L -> {
                     1L
@@ -56,12 +56,13 @@ object AcrH3Qpack {
                 }
             }
         }
-        val vv = if (v < 0L) 0L else v
-        val maxp = (1L shl nn) - 1L
-        if (vv < maxp) {
-            return bytesByte((flags or vv) and 255L)
+        val `val` = if (v < 0L) 0L else v
+        val maxp = (1L shl nb) - 1L
+        val fmask = flags and (255L xor maxp)
+        if (`val` < maxp) {
+            return bytesByte(fmask or `val`)
         } else {
-            return bytesByte((flags or maxp) and 255L) + qintTail(vv - maxp, null)
+            return bytesByte(fmask or maxp) + qintTail(`val` - maxp, null)
         }
     }
 
@@ -902,7 +903,7 @@ object AcrH3Qpack {
     private fun evictLoop(entries: Map<Long, QpackEntry>, size: Long, dropped: Long, ic: Long, target: Long): Pair<Map<Long, QpackEntry>, Pair<Long, Long>> {
         when {
             (size <= target || dropped >= ic) -> {
-                return Pair(entries, Pair(size, dropped))
+                return Pair(entries, Pair(if (size < 0L) 0L else size, dropped))
             }
             !entries.containsKey(dropped) -> {
                 return Pair(entries, Pair(0L, ic))
@@ -956,20 +957,14 @@ object AcrH3Qpack {
 
     // Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
     private fun dynFindLoop(entries: Map<Long, QpackEntry>, abs: Long, dropped: Long, name: String, value: String, wantValue: Boolean): Long {
-        when {
-            abs < dropped -> {
-                return -1L
-            }
-            !entries.containsKey(abs) -> {
-                return -1L
-            }
-            else -> {
-                val e = entries[abs]
-                if (e.name == name && (!wantValue || e.value == value)) {
-                    return abs
-                } else {
-                    return dynFindLoop(entries, abs - 1L, dropped, name, value, wantValue)
-                }
+        if (abs < dropped || !entries.containsKey(abs)) {
+            return -1L
+        } else {
+            val e = entries[abs]
+            if (e.name == name && (!wantValue || e.value == value)) {
+                return abs
+            } else {
+                return dynFindLoop(entries, abs - 1L, dropped, name, value, wantValue)
             }
         }
     }

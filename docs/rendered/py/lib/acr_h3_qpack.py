@@ -71,13 +71,14 @@ def acr_h3_qpack__qint_tail(v: int, acc: list[str]) -> str:
 
 # Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 def acr_h3_qpack__qpack_encode_int(flags: int, n: int, v: int) -> str:
-    nn = (1 if (n < 1) else (8 if (n > 8) else n))
-    vv = (0 if (v < 0) else v)
-    maxp = al_wrap((al_wrap((1 << (nn & 63))) - 1))
-    if (vv < maxp):
-        return bytes_byte(((flags | vv) & 255))
+    nb = (1 if (n < 1) else (8 if (n > 8) else n))
+    val = (0 if (v < 0) else v)
+    maxp = al_wrap((al_wrap((1 << (nb & 63))) - 1))
+    fmask = (flags & (255 ^ maxp))
+    if (val < maxp):
+        return bytes_byte((fmask | val))
     else:
-        return (bytes_byte(((flags | maxp) & 255)) + acr_h3_qpack__qint_tail(al_wrap((vv - maxp)), None))
+        return (bytes_byte((fmask | maxp)) + acr_h3_qpack__qint_tail(al_wrap((val - maxp)), None))
 
 # Fold continuation bytes, rejecting shifts beyond 49 bits and values above qint-max.
 # local
@@ -680,7 +681,7 @@ def acr_h3_qpack__table_consistent_p(t: AcrH3Qpack__QpackTable) -> bool:
 # local
 def acr_h3_qpack__evict_loop(entries: dict[int, AcrH3Qpack__QpackEntry], size: int, dropped: int, ic: int, target: int) -> tuple[dict[int, AcrH3Qpack__QpackEntry], tuple[int, int]]:
     if ((size <= target) or (dropped >= ic)):
-        return cons(entries, cons(size, dropped))
+        return cons(entries, cons((0 if (size < 0) else size), dropped))
     elif (not (dropped in entries)):
         return cons(entries, cons(0, ic))
     else:
@@ -752,9 +753,7 @@ def acr_h3_qpack__qpack_table_get_abs(t: AcrH3Qpack__QpackTable, abs_2: int) -> 
 # Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
 # local
 def acr_h3_qpack__dyn_find_loop(entries: dict[int, AcrH3Qpack__QpackEntry], abs_2: int, dropped: int, name: str, value: str, want_value: bool) -> int:
-    if (abs_2 < dropped):
-        return -1
-    elif (not (abs_2 in entries)):
+    if ((abs_2 < dropped) or (not (abs_2 in entries))):
         return -1
     else:
         e = entries.get(abs_2)

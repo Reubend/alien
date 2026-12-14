@@ -600,32 +600,44 @@ enum AcrWsWire {
     /// 7/16/64-bit forms, minimal encoding, 64-bit MSB clear, max-frame-bytes), else -1; ext is the extended-length
     /// byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
     static func wsFastPlen(_ buf: String, _ len7: Int64, _ ext: Int64, _ maxFrameBytes: Int64) -> Int64 {
-        if ext == 0 {
-            if len7 > maxFrameBytes {
+        if maxFrameBytes < 0 {
+            return -1
+        } else if ext == 0 {
+            if (len7 < 0 || len7 > maxFrameBytes) {
                 return -1
             } else {
                 return len7
             }
         } else if ext == 2 {
-            let plen = u16BeAt(buf, 2)
-            if (plen < 126 || plen > maxFrameBytes) {
+            if Int64(buf.count) < 4 {
                 return -1
             } else {
-                return plen
+                let plen = u16BeAt(buf, 2)
+                if (plen < 126 || plen > maxFrameBytes) {
+                    return -1
+                } else {
+                    return plen
+                }
+            }
+        } else if ext == 8 {
+            if Int64(buf.count) < 10 {
+                return -1
+            } else {
+                let hi = u32BeAt(buf, 2)
+                let lo = u32BeAt(buf, 6)
+                let maxHi = maxFrameBytes >> 32
+                let maxLo = maxFrameBytes & 4294967295
+                if (!((hi & 2147483648) == 0) ||
+                    (hi == 0 && lo < 65536) ||
+                    hi > maxHi ||
+                    (hi == maxHi && lo > maxLo)) {
+                    return -1
+                } else {
+                    return (hi << 32) | lo
+                }
             }
         } else {
-            let hi = u32BeAt(buf, 2)
-            let lo = u32BeAt(buf, 6)
-            let maxHi = maxFrameBytes >> 32
-            let maxLo = maxFrameBytes & 4294967295
-            if (!((hi & 2147483648) == 0) ||
-                (hi == 0 && lo < 65536) ||
-                hi > maxHi ||
-                (hi == maxHi && lo > maxLo)) {
-                return -1
-            } else {
-                return (hi << 32) | lo
-            }
+            return -1
         }
     }
 

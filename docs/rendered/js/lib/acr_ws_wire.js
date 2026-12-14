@@ -795,32 +795,44 @@ function acr_ws_wire__wsValidCloseCodeP(code) {
  */
 /** @param {string} buf @param {bigint} len7 @param {bigint} ext @param {bigint} maxFrameBytes @returns {bigint} */
 function acr_ws_wire__wsFastPlen(buf, len7, ext, maxFrameBytes) {
-  if ((ext === 0n)) {
-    if ((len7 > maxFrameBytes)) {
+  if ((maxFrameBytes < 0n)) {
+    return -1n;
+  } else if ((ext === 0n)) {
+    if (((len7 < 0n) || (len7 > maxFrameBytes))) {
       return -1n;
     } else {
       return len7;
     }
   } else if ((ext === 2n)) {
-    const plen = acr_ws_wire__u16BeAt(buf, 2n);
-    if (((plen < 126n) || (plen > maxFrameBytes))) {
+    if ((al_len(buf) < 4n)) {
       return -1n;
     } else {
-      return plen;
+      const plen = acr_ws_wire__u16BeAt(buf, 2n);
+      if (((plen < 126n) || (plen > maxFrameBytes))) {
+        return -1n;
+      } else {
+        return plen;
+      }
+    }
+  } else if ((ext === 8n)) {
+    if ((al_len(buf) < 10n)) {
+      return -1n;
+    } else {
+      const hi = acr_ws_wire__u32BeAt(buf, 2n);
+      const lo = acr_ws_wire__u32BeAt(buf, 6n);
+      const maxHi = (maxFrameBytes >> 32n);
+      const maxLo = (maxFrameBytes & 4294967295n);
+      if (((!((hi & 2147483648n) === 0n)) ||
+        ((hi === 0n) && (lo < 65536n)) ||
+        (hi > maxHi) ||
+        ((hi === maxHi) && (lo > maxLo)))) {
+        return -1n;
+      } else {
+        return (al_wrap((hi << 32n)) | lo);
+      }
     }
   } else {
-    const hi = acr_ws_wire__u32BeAt(buf, 2n);
-    const lo = acr_ws_wire__u32BeAt(buf, 6n);
-    const maxHi = (maxFrameBytes >> 32n);
-    const maxLo = (maxFrameBytes & 4294967295n);
-    if (((!((hi & 2147483648n) === 0n)) ||
-      ((hi === 0n) && (lo < 65536n)) ||
-      (hi > maxHi) ||
-      ((hi === maxHi) && (lo > maxLo)))) {
-      return -1n;
-    } else {
-      return (al_wrap((hi << 32n)) | lo);
-    }
+    return -1n;
   }
 }
 

@@ -609,27 +609,37 @@ def acr_ws_wire__ws_valid_close_code_p(code: int) -> bool:
 # 7/16/64-bit forms, minimal encoding, 64-bit MSB clear, max-frame-bytes), else -1; ext is the extended-length
 # byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
 def acr_ws_wire__ws_fast_plen(buf: str, len7: int, ext: int, max_frame_bytes: int) -> int:
-    if al_num_eq(ext, 0):
-        if (len7 > max_frame_bytes):
+    if (max_frame_bytes < 0):
+        return -1
+    elif al_num_eq(ext, 0):
+        if ((len7 < 0) or (len7 > max_frame_bytes)):
             return -1
         else:
             return len7
     elif al_num_eq(ext, 2):
-        plen = acr_ws_wire__u16_be_at(buf, 2)
-        if ((plen < 126) or (plen > max_frame_bytes)):
+        if (al_len(buf) < 4):
             return -1
         else:
-            return plen
+            plen = acr_ws_wire__u16_be_at(buf, 2)
+            if ((plen < 126) or (plen > max_frame_bytes)):
+                return -1
+            else:
+                return plen
+    elif al_num_eq(ext, 8):
+        if (al_len(buf) < 10):
+            return -1
+        else:
+            hi = acr_ws_wire__u32_be_at(buf, 2)
+            lo = acr_ws_wire__u32_be_at(buf, 6)
+            max_hi = (max_frame_bytes >> 32)
+            max_lo = (max_frame_bytes & 4294967295)
+            if ((not al_num_eq((hi & 2147483648), 0)) or
+                (al_num_eq(hi, 0) and (lo < 65536)) or
+                (hi > max_hi) or
+                (al_num_eq(hi, max_hi) and (lo > max_lo))):
+                return -1
+            else:
+                return (al_wrap((hi << 32)) | lo)
     else:
-        hi = acr_ws_wire__u32_be_at(buf, 2)
-        lo = acr_ws_wire__u32_be_at(buf, 6)
-        max_hi = (max_frame_bytes >> 32)
-        max_lo = (max_frame_bytes & 4294967295)
-        if ((not al_num_eq((hi & 2147483648), 0)) or
-            (al_num_eq(hi, 0) and (lo < 65536)) or
-            (hi > max_hi) or
-            (al_num_eq(hi, max_hi) and (lo > max_lo))):
-            return -1
-        else:
-            return (al_wrap((hi << 32)) | lo)
+        return -1
 

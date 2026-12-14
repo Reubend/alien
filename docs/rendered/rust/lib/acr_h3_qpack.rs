@@ -65,13 +65,14 @@ pub mod acr_h3_qpack {
 
     /// Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
     pub fn qpack_encode_int(flags: i64, n: i64, v: i64) -> String {
-        let nn = (if (n < 1) { 1 } else { (if (n > 8) { 8 } else { n }) });
-        let vv = (if (v < 0) { 0 } else { v });
-        let maxp = al_wrap((al_wrap((1 << (nn & 63))) - 1));
-        if (vv < maxp) {
-            bytes_byte(((flags | vv) & 255))
+        let nb = (if (n < 1) { 1 } else { (if (n > 8) { 8 } else { n }) });
+        let val = (if (v < 0) { 0 } else { v });
+        let maxp = al_wrap((al_wrap((1 << (nb & 63))) - 1));
+        let fmask = (flags & (255 ^ maxp));
+        if (val < maxp) {
+            bytes_byte((fmask | val))
         } else {
-            concat(bytes_byte(((flags | maxp) & 255)), qint_tail(al_wrap((vv - maxp)), None))
+            concat(bytes_byte((fmask | maxp)), qint_tail(al_wrap((val - maxp)), None))
         }
     }
 
@@ -939,7 +940,7 @@ pub mod acr_h3_qpack {
     // local
     fn evict_loop(entries: HashMap<i64, QpackEntry>, size: i64, dropped: i64, ic: i64, target: i64) -> (HashMap<i64, QpackEntry>, (i64, i64)) {
         if ((size <= target) || (dropped >= ic)) {
-            cons(entries, cons(size, dropped))
+            cons(entries, cons((if (size < 0) { 0 } else { size }), dropped))
         } else if (!entries.contains_key(dropped)) {
             cons(entries, cons(0, ic))
         } else {
@@ -1017,9 +1018,7 @@ pub mod acr_h3_qpack {
     /// Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
     // local
     fn dyn_find_loop(entries: HashMap<i64, QpackEntry>, abs_2: i64, dropped: i64, name: String, value: String, want_value: bool) -> i64 {
-        if (abs_2 < dropped) {
-            -1
-        } else if (!entries.contains_key(abs_2)) {
+        if ((abs_2 < dropped) || (!entries.contains_key(abs_2))) {
             -1
         } else {
             let e = entries.get(abs_2);

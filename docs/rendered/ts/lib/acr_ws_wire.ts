@@ -733,32 +733,44 @@ export namespace acr_ws_wire {
    * byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
    */
   export function wsFastPlen(buf: string, len7: bigint, ext: bigint, maxFrameBytes: bigint): bigint {
-    if ((ext === 0n)) {
-      if ((len7 > maxFrameBytes)) {
+    if ((maxFrameBytes < 0n)) {
+      return -1n;
+    } else if ((ext === 0n)) {
+      if (((len7 < 0n) || (len7 > maxFrameBytes))) {
         return -1n;
       } else {
         return len7;
       }
     } else if ((ext === 2n)) {
-      const plen = u16BeAt(buf, 2n);
-      if (((plen < 126n) || (plen > maxFrameBytes))) {
+      if ((al_len(buf) < 4n)) {
         return -1n;
       } else {
-        return plen;
+        const plen = u16BeAt(buf, 2n);
+        if (((plen < 126n) || (plen > maxFrameBytes))) {
+          return -1n;
+        } else {
+          return plen;
+        }
+      }
+    } else if ((ext === 8n)) {
+      if ((al_len(buf) < 10n)) {
+        return -1n;
+      } else {
+        const hi = u32BeAt(buf, 2n);
+        const lo = u32BeAt(buf, 6n);
+        const maxHi = (maxFrameBytes >> 32n);
+        const maxLo = (maxFrameBytes & 4294967295n);
+        if (((!((hi & 2147483648n) === 0n)) ||
+          ((hi === 0n) && (lo < 65536n)) ||
+          (hi > maxHi) ||
+          ((hi === maxHi) && (lo > maxLo)))) {
+          return -1n;
+        } else {
+          return (al_wrap((hi << 32n)) | lo);
+        }
       }
     } else {
-      const hi = u32BeAt(buf, 2n);
-      const lo = u32BeAt(buf, 6n);
-      const maxHi = (maxFrameBytes >> 32n);
-      const maxLo = (maxFrameBytes & 4294967295n);
-      if (((!((hi & 2147483648n) === 0n)) ||
-        ((hi === 0n) && (lo < 65536n)) ||
-        (hi > maxHi) ||
-        ((hi === maxHi) && (lo > maxLo)))) {
-        return -1n;
-      } else {
-        return (al_wrap((hi << 32n)) | lo);
-      }
+      return -1n;
     }
   }
 

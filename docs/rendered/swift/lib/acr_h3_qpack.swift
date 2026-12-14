@@ -43,7 +43,7 @@ enum AcrH3Qpack {
 
     /// Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
     static func qpackEncodeInt(_ flags: Int64, _ n: Int64, _ v: Int64) -> String {
-        let nn = ({
+        let nb = ({
             if n < 1 {
                 return 1
             } else if n > 8 {
@@ -52,12 +52,13 @@ enum AcrH3Qpack {
                 return n
             }
         }())
-        let vv = (v < 0 ? 0 : v)
-        let maxp = (1 << nn) - 1
-        if vv < maxp {
-            return bytesByte((flags | vv) & 255)
+        let val = (v < 0 ? 0 : v)
+        let maxp = (1 << nb) - 1
+        let fmask = flags & (255 ^ maxp)
+        if val < maxp {
+            return bytesByte(fmask | val)
         } else {
-            return bytesByte((flags | maxp) & 255) + qintTail(vv - maxp, nil)
+            return bytesByte(fmask | maxp) + qintTail(val - maxp, nil)
         }
     }
 
@@ -695,7 +696,7 @@ enum AcrH3Qpack {
     /// Evict oldest entries (lowest absolute indices) until current size <= target-size.
     private static func evictLoop(_ entries: [Int64: QpackEntry], _ size: Int64, _ dropped: Int64, _ ic: Int64, _ target: Int64) -> ([Int64: QpackEntry], (Int64, Int64)) {
         if (size <= target || dropped >= ic) {
-            return (entries, (size, dropped))
+            return (entries, ((size < 0 ? 0 : size), dropped))
         } else if !(entries.index(forKey: dropped) != nil) {
             return (entries, (0, ic))
         } else {
@@ -746,9 +747,7 @@ enum AcrH3Qpack {
 
     /// Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
     private static func dynFindLoop(_ entries: [Int64: QpackEntry], _ abs: Int64, _ dropped: Int64, _ name: String, _ value: String, _ wantValue: Bool) -> Int64 {
-        if abs < dropped {
-            return -1
-        } else if !(entries.index(forKey: abs) != nil) {
+        if (abs < dropped || !(entries.index(forKey: abs) != nil)) {
             return -1
         } else {
             let e = entries[abs]

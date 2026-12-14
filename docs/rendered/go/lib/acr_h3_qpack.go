@@ -222,7 +222,7 @@ func qintTail(v int64, acc []string) string {
 
 // Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 func qpackEncodeInt(flags int64, n int64, v int64) string {
-	nn := func() any {
+	nb := func() any {
 		if (n < 1) {
 			return 1
 		} else if (n > 8) {
@@ -231,12 +231,13 @@ func qpackEncodeInt(flags int64, n int64, v int64) string {
 			return n
 		}
 	}()
-	vv := func() any { if (v < 0) { return 0 }; return v }()
-	maxp := alWrap((alWrap(alShl(1, nn)) - 1))
-	if (vv < maxp) {
-		return bytesByte(((flags | vv) & 255))
+	val := func() any { if (v < 0) { return 0 }; return v }()
+	maxp := alWrap((alWrap(alShl(1, nb)) - 1))
+	fmask := (flags & (255 ^ maxp))
+	if (val < maxp) {
+		return bytesByte((fmask | val))
 	} else {
-		return alCat(bytesByte(((flags | maxp) & 255)), qintTail(alWrap((vv - maxp)), nil))
+		return alCat(bytesByte((fmask | maxp)), qintTail(alWrap((val - maxp)), nil))
 	}
 }
 
@@ -948,7 +949,7 @@ func tableConsistentP(t QpackTable) bool {
 // local
 func evictLoop(entries map[int64]QpackEntry, size int64, dropped int64, ic int64, target int64) struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } } {
 	if ((size <= target) || (dropped >= ic)) {
-		return struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } }{Head: entries, Tail: alCons(size, dropped)}
+		return struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } }{Head: entries, Tail: alCons(func() any { if (size < 0) { return 0 }; return size }(), dropped)}
 	} else if (!(alHas(entries, dropped))) {
 		return struct{ Head map[int64]QpackEntry; Tail struct{ Head int64; Tail int64 } }{Head: entries, Tail: alCons(0, ic)}
 	} else {
@@ -1044,9 +1045,7 @@ func qpackTableGetAbs(t QpackTable, abs int64) *QpackEntry {
 // Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
 // local
 func dynFindLoop(entries map[int64]QpackEntry, abs int64, dropped int64, name string, value string, wantValue bool) int64 {
-	if (abs < dropped) {
-		return -1
-	} else if (!(alHas(entries, abs))) {
+	if ((abs < dropped) || (!(alHas(entries, abs)))) {
 		return -1
 	} else {
 		e := entries[abs]

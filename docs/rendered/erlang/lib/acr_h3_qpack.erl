@@ -66,21 +66,22 @@ qint_tail(V, Acc) ->
 %% Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 % -spec qpack_encode_int(integer(), integer(), integer()) -> string().
 qpack_encode_int(Flags, N, V) ->
-    Nn = case (N < 1) of
+    Nb = case (N < 1) of
         true -> 1;
         false -> case (N > 8) of
             true -> 8;
             false -> N
         end
     end,
-    Vv = case (V < 0) of
+    Val = case (V < 0) of
         true -> 0;
         false -> V
     end,
-    Maxp = al_wrap((al_wrap((1 bsl (Nn band 63))) - 1)),
-    case (Vv < Maxp) of
-        true -> bytes_byte(((Flags bor Vv) band 255));
-        false -> (bytes_byte(((Flags bor Maxp) band 255)) ++ qint_tail(al_wrap((Vv - Maxp)), nil))
+    Maxp = al_wrap((al_wrap((1 bsl (Nb band 63))) - 1)),
+    Fmask = (Flags band (255 bxor Maxp)),
+    case (Val < Maxp) of
+        true -> bytes_byte((Fmask bor Val));
+        false -> (bytes_byte((Fmask bor Maxp)) ++ qint_tail(al_wrap((Val - Maxp)), nil))
     end.
 
 %% Fold continuation bytes, rejecting shifts beyond 49 bits and values above qint-max.
@@ -577,7 +578,10 @@ table_consistent_p(T) ->
 % -spec evict_loop(#{integer() => qpackentry()}, integer(), integer(), integer(), integer()) -> {#{integer() => qpackentry()}, {integer(), integer()}}.
 evict_loop(Entries, Size, Dropped, Ic, Target) ->
     case ((Size =< Target) orelse (Dropped >= Ic)) of
-        true -> [Entries | al_cons(Size, Dropped)];
+        true -> [Entries | al_cons(case (Size < 0) of
+    true -> 0;
+    false -> Size
+end, Dropped)];
         false -> case (not maps:is_key(Dropped, Entries)) of
             true -> [Entries | al_cons(0, Ic)];
             false -> E = maps:get(Dropped, Entries, nil),
@@ -679,17 +683,15 @@ qpack_table_get_abs(T, Abs) ->
 % local
 % -spec dyn_find_loop(#{integer() => qpackentry()}, integer(), integer(), string(), string(), boolean()) -> integer().
 dyn_find_loop(Entries, Abs, Dropped, Name, Value, WantValue) ->
-    case (Abs < Dropped) of
+    case ((Abs < Dropped) orelse (not maps:is_key(Abs, Entries))) of
         true -> -1;
-        false -> case (not maps:is_key(Abs, Entries)) of
-            true -> -1;
-            false -> E = maps:get(Abs, Entries, nil),
+        false ->
+            E = maps:get(Abs, Entries, nil),
             case ((qpackentry_name(E) =:= Name) andalso
                 ((not al_truthy(WantValue)) orelse (qpackentry_value(E) =:= Value))) of
                 true -> Abs;
                 false -> dyn_find_loop(Entries, al_wrap((Abs - 1)), Dropped, Name, Value, WantValue)
             end
-        end
     end.
 
 %% Find the newest live dynamic table entry matching name (and value when want-value), or -1.

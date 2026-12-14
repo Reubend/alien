@@ -105,13 +105,14 @@ export namespace acr_h3_qpack {
 
   /** Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix. */
   export function qpackEncodeInt(flags: bigint, n: bigint, v: bigint): string {
-    const nn = ((n < 1n) ? 1n : ((n > 8n) ? 8n : n));
-    const vv = ((v < 0n) ? 0n : v);
-    const maxp = al_wrap((al_wrap((1n << (nn & 63n))) - 1n));
-    if ((vv < maxp)) {
-      return bytesByte(((flags | vv) & 255n));
+    const nb = ((n < 1n) ? 1n : ((n > 8n) ? 8n : n));
+    const val = ((v < 0n) ? 0n : v);
+    const maxp = al_wrap((al_wrap((1n << (nb & 63n))) - 1n));
+    const fmask = (flags & (255n ^ maxp));
+    if ((val < maxp)) {
+      return bytesByte((fmask | val));
     } else {
-      return (bytesByte(((flags | maxp) & 255n)) + qintTail(al_wrap((vv - maxp)), null));
+      return (bytesByte((fmask | maxp)) + qintTail(al_wrap((val - maxp)), null));
     }
   }
 
@@ -1123,7 +1124,7 @@ export namespace acr_h3_qpack {
   // local
   function evictLoop(entries: ReadonlyMap<bigint, QpackEntry>, size: bigint, dropped: bigint, ic: bigint, target: bigint): [ReadonlyMap<bigint, QpackEntry>, [bigint, bigint]] {
     if (((size <= target) || (dropped >= ic))) {
-      return cons(entries, cons(size, dropped));
+      return cons(entries, cons(((size < 0n) ? 0n : size), dropped));
     } else if ((!entries.has(dropped))) {
       return cons(entries, cons(0n, ic));
     } else {
@@ -1201,9 +1202,7 @@ export namespace acr_h3_qpack {
   /** Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss. */
   // local
   function dynFindLoop(entries: ReadonlyMap<bigint, QpackEntry>, abs_2: bigint, dropped: bigint, name: string, value: string, wantValue: boolean): bigint {
-    if ((abs_2 < dropped)) {
-      return -1n;
-    } else if ((!entries.has(abs_2))) {
+    if (((abs_2 < dropped) || (!entries.has(abs_2)))) {
       return -1n;
     } else {
       const e = (entries.get(abs_2) ?? null);

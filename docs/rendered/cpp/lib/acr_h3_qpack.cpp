@@ -609,7 +609,7 @@ struct QpackDecRes {
 
 /// Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
 [[nodiscard]] std::string qpack_encode_int(int64_t flags, int64_t n, int64_t v) {
-  const auto nn = [&]() -> AlVal {
+  const auto nb = [&]() -> AlVal {
     if (n < int64_t{1}) {
       return int64_t{1};
     } else if (n > int64_t{8}) {
@@ -618,12 +618,13 @@ struct QpackDecRes {
       return n;
     }
   }();
-  const auto vv = ((v < int64_t{0}) ? int64_t{0} : v);
-  const auto maxp = al_fx_sub(al_shl(int64_t{1}, nn), int64_t{1});
-  if (vv < maxp) {
-    return al_bytes_byte(((flags | vv) & int64_t{255}));
+  const auto val = ((v < int64_t{0}) ? int64_t{0} : v);
+  const auto maxp = al_fx_sub(al_shl(int64_t{1}, nb), int64_t{1});
+  const auto fmask = (flags & (int64_t{255} ^ maxp));
+  if (val < maxp) {
+    return al_bytes_byte((fmask | val));
   } else {
-    return al_cat(al_bytes_byte(((flags | maxp) & int64_t{255})), qint_tail(al_fx_sub(vv, maxp), {}));
+    return al_cat(al_bytes_byte((fmask | maxp)), qint_tail(al_fx_sub(val, maxp), {}));
   }
 }
 
@@ -1615,7 +1616,7 @@ struct QpackDecRes {
 // local
 [[nodiscard]] std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>> evict_loop(std::unordered_map<int64_t, QpackEntry> entries, int64_t size, int64_t dropped, int64_t ic, int64_t target) {
   if ((size <= target) || (dropped >= ic)) {
-    return std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>>{entries, al_cons(size, dropped)};
+    return std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>>{entries, al_cons(((size < int64_t{0}) ? int64_t{0} : size), dropped)};
   } else if (!(al_has(entries, dropped))) {
     return std::pair<std::unordered_map<int64_t, QpackEntry>, std::pair<int64_t, int64_t>>{entries, al_cons(int64_t{0}, ic)};
   } else {
@@ -1699,9 +1700,7 @@ struct QpackDecRes {
 /// Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
 // local
 [[nodiscard]] int64_t dyn_find_loop(std::unordered_map<int64_t, QpackEntry> entries, int64_t abs, int64_t dropped, std::string name, std::string value, bool want_value) {
-  if (abs < dropped) {
-    return int64_t{-1};
-  } else if (!(al_has(entries, abs))) {
+  if ((abs < dropped) || (!(al_has(entries, abs)))) {
     return int64_t{-1};
   } else {
     const auto e = al_get(entries, abs);

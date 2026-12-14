@@ -699,27 +699,41 @@ ws_valid_close_code_p(Code) ->
 %% byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
 % -spec ws_fast_plen(string(), integer(), integer(), integer()) -> integer().
 ws_fast_plen(Buf, Len7, Ext, MaxFrameBytes) ->
-    case (Ext =:= 0) of
-        true -> case (Len7 > MaxFrameBytes) of
-            true -> -1;
-            false -> Len7
-        end;
-        false -> case (Ext =:= 2) of
-            true -> Plen = u16_be_at(Buf, 2),
-            case ((Plen < 126) orelse (Plen > MaxFrameBytes)) of
+    case (MaxFrameBytes < 0) of
+        true -> -1;
+        false -> case (Ext =:= 0) of
+            true -> case ((Len7 < 0) orelse (Len7 > MaxFrameBytes)) of
                 true -> -1;
-                false -> Plen
+                false -> Len7
             end;
-            false -> Hi = u32_be_at(Buf, 2),
-            Lo = u32_be_at(Buf, 6),
-            MaxHi = (MaxFrameBytes bsr 32),
-            MaxLo = (MaxFrameBytes band 4294967295),
-            case ((not ((Hi band 2147483648) =:= 0)) orelse
-                ((Hi =:= 0) andalso (Lo < 65536)) orelse
-                (Hi > MaxHi) orelse
-                ((Hi =:= MaxHi) andalso (Lo > MaxLo))) of
-                true -> -1;
-                false -> (al_wrap((Hi bsl 32)) bor Lo)
+            false -> case (Ext =:= 2) of
+                true -> case (al_len(Buf) < 4) of
+                    true -> -1;
+                    false ->
+                        Plen = u16_be_at(Buf, 2),
+                        case ((Plen < 126) orelse (Plen > MaxFrameBytes)) of
+                            true -> -1;
+                            false -> Plen
+                        end
+                end;
+                false -> case (Ext =:= 8) of
+                    true -> case (al_len(Buf) < 10) of
+                        true -> -1;
+                        false ->
+                            Hi = u32_be_at(Buf, 2),
+                            Lo = u32_be_at(Buf, 6),
+                            MaxHi = (MaxFrameBytes bsr 32),
+                            MaxLo = (MaxFrameBytes band 4294967295),
+                            case ((not ((Hi band 2147483648) =:= 0)) orelse
+                                ((Hi =:= 0) andalso (Lo < 65536)) orelse
+                                (Hi > MaxHi) orelse
+                                ((Hi =:= MaxHi) andalso (Lo > MaxLo))) of
+                                true -> -1;
+                                false -> (al_wrap((Hi bsl 32)) bor Lo)
+                            end
+                    end;
+                    false -> -1
+                end
             end
         end
     end.

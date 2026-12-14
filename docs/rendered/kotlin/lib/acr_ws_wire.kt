@@ -675,34 +675,48 @@ object AcrWsWire {
     // byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
     fun wsFastPlen(buf: String, len7: Long, ext: Long, maxFrameBytes: Long): Long {
         when {
+            maxFrameBytes < 0L -> {
+                return -1L
+            }
             ext == 0L -> {
-                if (len7 > maxFrameBytes) {
+                if (len7 < 0L || len7 > maxFrameBytes) {
                     return -1L
                 } else {
                     return len7
                 }
             }
             ext == 2L -> {
-                val plen = u16BeAt(buf, 2L)
-                if (plen < 126L || plen > maxFrameBytes) {
+                if (buf.length < 4L) {
                     return -1L
                 } else {
-                    return plen
+                    val plen = u16BeAt(buf, 2L)
+                    if (plen < 126L || plen > maxFrameBytes) {
+                        return -1L
+                    } else {
+                        return plen
+                    }
+                }
+            }
+            ext == 8L -> {
+                if (buf.length < 10L) {
+                    return -1L
+                } else {
+                    val hi = u32BeAt(buf, 2L)
+                    val lo = u32BeAt(buf, 6L)
+                    val maxHi = maxFrameBytes shr 32L
+                    val maxLo = maxFrameBytes and 4294967295L
+                    if (!((hi and 2147483648L) == 0L) ||
+                        (hi == 0L && lo < 65536L) ||
+                        hi > maxHi ||
+                        (hi == maxHi && lo > maxLo)) {
+                        return -1L
+                    } else {
+                        return (hi shl 32L) or lo
+                    }
                 }
             }
             else -> {
-                val hi = u32BeAt(buf, 2L)
-                val lo = u32BeAt(buf, 6L)
-                val maxHi = maxFrameBytes shr 32L
-                val maxLo = maxFrameBytes and 4294967295L
-                if (!((hi and 2147483648L) == 0L) ||
-                    (hi == 0L && lo < 65536L) ||
-                    hi > maxHi ||
-                    (hi == maxHi && lo > maxLo)) {
-                    return -1L
-                } else {
-                    return (hi shl 32L) or lo
-                }
+                return -1L
             }
         }
     }

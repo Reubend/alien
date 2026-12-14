@@ -1096,32 +1096,44 @@ namespace acr_ws_wire {
 /// 7/16/64-bit forms, minimal encoding, 64-bit MSB clear, max-frame-bytes), else -1; ext is the extended-length
 /// byte count (0, 2 or 8) and buf holds at least 2 + ext bytes.
 [[nodiscard]] int64_t ws_fast_plen(std::string buf, int64_t len7, int64_t ext, int64_t max_frame_bytes) {
-  if (ext == int64_t{0}) {
-    if (len7 > max_frame_bytes) {
+  if (max_frame_bytes < int64_t{0}) {
+    return int64_t{-1};
+  } else if (ext == int64_t{0}) {
+    if ((len7 < int64_t{0}) || (len7 > max_frame_bytes)) {
       return int64_t{-1};
     } else {
       return len7;
     }
   } else if (ext == int64_t{2}) {
-    const auto plen = u16_be_at(buf, int64_t{2});
-    if ((plen < int64_t{126}) || (plen > max_frame_bytes)) {
+    if (al_len(buf) < int64_t{4}) {
       return int64_t{-1};
     } else {
-      return plen;
+      const auto plen = u16_be_at(buf, int64_t{2});
+      if ((plen < int64_t{126}) || (plen > max_frame_bytes)) {
+        return int64_t{-1};
+      } else {
+        return plen;
+      }
+    }
+  } else if (ext == int64_t{8}) {
+    if (al_len(buf) < int64_t{10}) {
+      return int64_t{-1};
+    } else {
+      const auto hi = u32_be_at(buf, int64_t{2});
+      const auto lo = u32_be_at(buf, int64_t{6});
+      const auto max_hi = al_shr(max_frame_bytes, int64_t{32});
+      const auto max_lo = (max_frame_bytes & int64_t{4294967295LL});
+      if ((!((hi & int64_t{2147483648LL}) == int64_t{0})) ||
+        ((hi == int64_t{0}) && (lo < int64_t{65536})) ||
+        (hi > max_hi) ||
+        ((hi == max_hi) && (lo > max_lo))) {
+        return int64_t{-1};
+      } else {
+        return (al_shl(hi, int64_t{32}) | lo);
+      }
     }
   } else {
-    const auto hi = u32_be_at(buf, int64_t{2});
-    const auto lo = u32_be_at(buf, int64_t{6});
-    const auto max_hi = al_shr(max_frame_bytes, int64_t{32});
-    const auto max_lo = (max_frame_bytes & int64_t{4294967295LL});
-    if ((!((hi & int64_t{2147483648LL}) == int64_t{0})) ||
-      ((hi == int64_t{0}) && (lo < int64_t{65536})) ||
-      (hi > max_hi) ||
-      ((hi == max_hi) && (lo > max_lo))) {
-      return int64_t{-1};
-    } else {
-      return (al_shl(hi, int64_t{32}) | lo);
-    }
+    return int64_t{-1};
   }
 }
 
