@@ -294,18 +294,6 @@
            (spec-scan s (fx+ i 1) n ids cls (fx+ tags 1)))
           (t (spec-scan s (fx+ i 1) n ids cls tags))))))
 
-  ;; Compute CSS Selectors Level 4 specificity key (`spec-key` of the (a, b, c) triple) via css_selector,
-  ;; falling back to spec-scan on non-standard tokens.
-  (def- spec-triple-max ((ts (list (list i64))) (best i64)) -> i64
-    (if (null ts)
-      best
-      (let* ((tr (car ts))
-             (a (if (fx>= (len tr) 1) (at tr 0) 0))
-             (b (if (fx>= (len tr) 2) (at tr 1) 0))
-             (c (if (fx>= (len tr) 3) (at tr 2) 0))
-             (sc (spec-key a b c)))
-        (spec-triple-max (cdr ts) (if (fx> sc best) sc best)))))
-
   ;; True when selector s[i, n) uses only simple tag/.class/#id/whitespace/> tokens (exact for spec-scan).
   (def- simple-spec-sel? ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)

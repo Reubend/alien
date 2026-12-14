@@ -86,10 +86,6 @@
   (def- le16 ((s str) (i i64)) -> i64
     (fxor (byte s i) (fxshl (byte s (fx+ i 1)) 8)))
 
-  ;; Read little-endian u24 from string s at offset i.
-  (def- le24 ((s str) (i i64)) -> i64
-    (fxor (le16 s i) (fxshl (byte s (fx+ i 2)) 16)))
-
   ;; Read little-endian u32 from string s at offset i.
   (def- le32 ((s str) (i i64)) -> i64
     (fxor (le16 s i) (fxshl (le16 s (fx+ i 2)) 16)))

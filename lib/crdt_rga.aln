@@ -208,12 +208,6 @@
   ;; Packed ordering key.
   (def- pkey ((l i64) (r i64)) -> i64 (fxor (fxshl l 24) r))
 
-  ;; Lamport stamp of a packed key.
-  (def- key-l ((k i64)) -> i64 (fxshr k 24))
-
-  ;; Replica of a packed key.
-  (def- key-r ((k i64)) -> i64 (fxand k (cr/crdt-max-replica)))
-
   ;; Inline compact 24-bit id encoder (r < 16, s < 2^20).
   (def- id-c24 ((r i64) (s i64)) -> i64 (fxor (fxshl r 20) s))
 

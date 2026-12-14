@@ -440,9 +440,6 @@
   ;; Value in thousandths of a unitless CSS number (`1.5` -> 1500), or -1 (shared with browser.css_parse).
   (def- milli ((v str)) -> i64 (css/css-milli v))
 
-  ;; CSS opacity (number or percentage) scaled to 0..255 and clamped, or -1 (shared with browser.css_parse).
-  (def- opacity-q8 ((v0 str)) -> i64 (css/css-opacity-q8 v0))
-
   ;; Convert one box-side token for margin (k="m") or padding (k="p").
   (def- side-val ((k str) (tok str) (fs i64) (vw i64)) -> i64
     (let ((x (css/css-len-px tok fs vw)))
@@ -483,9 +480,6 @@
       (if inline?
         (sp (sp st (cat k "l") v0) (cat k "r") v1)
         (sp (sp st (cat k "t") v0) (cat k "b") v1))))
-
-  ;; Side index of a `-top/-right/-bottom/-left` property suffix after prefix pre, or -1 (shared with browser.css_parse).
-  (def- side-of ((p str) (pre str)) -> i64 (css/css-side-idx p pre))
 
   ;; Border shorthand tokens: (width . color) with width 0 for none/hidden and color -1 when absent (single token pass).
   (def- border-parts ((v str) (fs i64)) -> (pair i64 i64)

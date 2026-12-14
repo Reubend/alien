@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 150 fns, 4 structs | 39 effectful]
+% [Alien pure view (erlang) | 149 fns, 4 structs | 39 effectful]
 -module(acr_http_parse).
 -export([int_to_hex/1, starts_with_p/2, format_status_line/1, wire_atom_p/1, http_intern_method/1, http_no_ctl_p/3, http_trim_left/3, http_trim_right/3, http_common_prefix_len/4, parse_status_line/1, read_header_block/5, read_until_eof_loop/5, tls_read_header_block/5, tls_read_exact_body/4, tls_read_chunked_loop/6, tls_read_until_eof_loop/5, dl_left_ms/1, read_header_range_dl/5, read_exact_loop_dl/4, read_line_crlf_dl/4, read_chunked_trailers_dl/3, read_chunked_loop_dl/6, read_until_eof_dl/5, sanitize_hdr_str/1, format_headers_tracked/9, http_ascii_lower/1, http_trim_ows/1, http_parse_nonneg_int/1, http_eq_ci_slice_p/4, http_token_range_p/3, http_header_has_token_ci_p/2, http_should_keep_alive_p/2, http_head_framing_ok_p/1, http_parse_headers/3, http_read_exact_body/4, http_read_chunked/4, try_delta_step/5, repeat_http_request/3, make_prev_req/2, no_prev_req/0, read_http_request_from/8, read_http_request/4, tls_read_http_request/3, status_no_body_p/1, status_interim_p/1, valid_http_status/1, headers_closes_conn_p/1, hdrs_closes_conn_p/1, canonical_content_type_line/1, format_simple_response/6, format_http_response_parts/5, strip_framing_loop/2, copy_str_headers/3, stream_head_wire/5]).
 -export_type([httpheaders/0, httpcfg/0, rdres/0, reqline/0, statusline/0, hdrstate/0, deltamemo/0, httprespheaders/0]).
@@ -288,12 +288,6 @@ parse_hex_int_ext_range(S, Lo, Hi) ->
         true -> {values, -1, 0};
         false -> parse_hex_loop(S, Lo, Hi, 0, 0)
     end.
-
-%% Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
-% local
-% -spec parse_hex_int_ext(string()) -> {integer(), integer()}.
-parse_hex_int_ext(S) ->
-    parse_hex_int_ext_range(S, 0, al_len(S)).
 
 %% Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
 % local
@@ -3251,11 +3245,11 @@ format_http_response_parts(Status0, Hdrs, Body0, KeepAlive, HeadP) ->
             format_simple_response(
                 StatusLine,
                 begin
-                    _XarT18Tmp536 = canonical_content_type_line(Ct),
-                    case (_XarT18Tmp536 =:= nil orelse _XarT18Tmp536 =:= false) of
+                    _XarT18Tmp535 = canonical_content_type_line(Ct),
+                    case (_XarT18Tmp535 =:= nil orelse _XarT18Tmp535 =:= false) of
                         true -> ("content-type: " ++ sanitize_hdr_str(al_str(Ct)) ++ "\r\n");
                         false ->
-                            Line = _XarT18Tmp536,
+                            Line = _XarT18Tmp535,
                             Line
                     end
                 end,

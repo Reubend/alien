@@ -116,10 +116,6 @@
           (fxor (fxshl (fxand g 255) 16)
                 (fxor (fxshl (fxand b 255) 8) 255))))
 
-  ;; Force an incoming packed RGBA color to opaque (alpha = 255).
-  (def- opaque-rgba ((rgba i64)) -> i64
-    (fxor (fxand rgba 4294967040) 255))
-
   ;; Read packed RGBA at pixel (x, y) of fb (0 when out of bounds or forged dimensions exceed certified limits).
   (def os-paint-pixel-rgba ((fb UiFramebuffer) (x i64) (y i64)) -> i64
     (let ((w (uiframebuffer-w fb)) (h (uiframebuffer-h fb)))

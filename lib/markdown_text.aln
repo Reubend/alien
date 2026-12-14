@@ -83,10 +83,6 @@
           (fx+ i (fxshr (i64-ctz m) 3))))
       (scan-html-clean1 s i n lut)))
 
-  ;; Scans forward in s from i until hitting an HTML-escapable byte (& < > " ') or end.
-  (def- scan-html-clean ((s str) (i i64) (n i64)) -> i64
-    (scan-html-clean4 s i n (html-esc-lut)))
-
   ;; HTML entity replacing an escapable byte found by scan-html-clean (& < > " or ').
   (def- html-entity ((c i64)) -> str
     (cond

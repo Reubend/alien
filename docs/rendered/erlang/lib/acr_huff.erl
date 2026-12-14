@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 17 fns, 2 structs | 0 effectful]
+% [Alien pure view (erlang) | 16 fns, 2 structs | 0 effectful]
 -module(acr_huff).
 -export([acr_huff_build_table/0, acr_huff_encode_with/2, acr_huff_encode/1, acr_huff_decode_range_with/5, acr_huff_decode_limit/2, acr_huff_decode/1]).
 
@@ -436,16 +436,6 @@ acr_huff_build_table() ->
         1
     ),
     make_hufftable(Codes, Lens, hufftrieacc_left(Tacc), hufftrieacc_right(Tacc), hufftrieacc_syms(Tacc)).
-
-%% Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf.
-% local
-% !unique: Sb: !strbuf
-% -spec huff_flush_tail(integer(), integer(), strbuf()) -> string().
-huff_flush_tail(Word, N, Sb) ->
-    case (N =< 0) of
-        true -> strbuf_to_str(Sb);
-        false -> huff_flush_tail((Word bsr 8), al_wrap((N - 1)), strbuf_push_byte_bang(Sb, (Word band 255)))
-    end.
 
 %% Encode raw bytes into RFC 7541 Appendix B Huffman bits using a single !strbuf (self-tail-recursive for O(1)
 %% Wasm32 stack; drains bytes before each codeword so nbits stays strictly in 0..7 and nb1 <= 37 << 60).

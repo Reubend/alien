@@ -77,13 +77,6 @@
   (defmacro fix->i64 (x)
     `(let ((_k 1)) (vec-ref (vec 0 ,x) _k)))
 
-  ;; Small scalar bounds are common during graph construction. Retain the
-  ;; exact numeric conversion path for boxed floats and wider integer inputs.
-  (def- (small-range? a) ((value a) (lo i64) (hi i64)) -> bool
-    (if (fixnump value)
-      (let (((v i64) (fix->i64 value))) (and (fx<= lo v) (fx<= v hi)))
-      (in-range value lo hi)))
-
   ;; The exclusive upper bound makes every validated vertex safe for packed indexing.
   (def- (valid-vertex a) ((v a) (n i64)) -> bool
     (if (fixnump v) (let (((x i64) (fix->i64 v))) (and (fx>= x 0) (fx< x n))) (in-range v 0 (fx- n 1))))
@@ -497,76 +490,6 @@
            ((m !i64-vec) (if (fx< pos 0) m (i64-vec-set m (fx+ pos v) -1))))
       (if (fx= last 0) m
         (let ((replacement (i64-vec-ref m (fx+ hp last)))) (heap-down m hp pos 0 last replacement)))))
-
-  ;; 5-GP-param zero-spill Dijkstra four-way sift-up with cached dv and fused (heap, pos) writes (hp=2n, pos=3n).
-  (def- dijk-up ((m !i64-vec) (n i64) (i i64) (v i64) (dv i64)) -> !i64-vec
-    (let* ((hp (fxshl n 1)) (pos (fx+ hp n)))
-      (if (fx= i 0) (i64-vec-set (i64-vec-set m hp v) (fx+ pos v) 0)
-        (let* ((p (fxshr (fx- i 1) 2)) (u (i64-vec-ref m (fx+ hp p))) (du (i64-vec-ref m u)))
-          (if (or (fx< dv du) (and (fx= dv du) (fx< v u)))
-            (dijk-up (i64-vec-set (i64-vec-set m (fx+ hp i) u) (fx+ pos u) i) n p v dv)
-            (i64-vec-set (i64-vec-set m (fx+ hp i) v) (fx+ pos v) i))))))
-
-  ;; 6-GP-param zero-spill Dijkstra four-way sift-down with single-read full-row fast path (hp=2n, pos=3n).
-  (def- dijk-down ((m !i64-vec) (n i64) (i i64) (size i64) (v i64) (dv i64)) -> !i64-vec
-    (let* ((hp (fxshl n 1)) (pos (fx+ hp n)) (l (fx+ (fxshl i 2) 1)))
-      (cond
-        ((fx>= l size) (i64-vec-set (i64-vec-set m (fx+ hp i) v) (fx+ pos v) i))
-        ((fx< (fx+ l 3) size)
-         (let* ((hl (fx+ hp l))
-                (u0 (i64-vec-ref m hl)) (d0 (i64-vec-ref m u0))
-                (u1 (i64-vec-ref m (fx+ hl 1))) (d1 (i64-vec-ref m u1))
-                (u2 (i64-vec-ref m (fx+ hl 2))) (d2 (i64-vec-ref m u2))
-                (u3 (i64-vec-ref m (fx+ hl 3))) (d3 (i64-vec-ref m u3))
-                (b01 (or (fx< d1 d0) (and (fx= d1 d0) (fx< u1 u0))))
-                (ja (if b01 (fx+ l 1) l)) (ua (if b01 u1 u0)) (da (if b01 d1 d0))
-                (b23 (or (fx< d3 d2) (and (fx= d3 d2) (fx< u3 u2))))
-                (jb (if b23 (fx+ l 3) (fx+ l 2))) (ub (if b23 u3 u2)) (db (if b23 d3 d2))
-                (bab (or (fx< db da) (and (fx= db da) (fx< ub ua))))
-                (j (if bab jb ja)) (u (if bab ub ua)) (du (if bab db da)))
-           (if (or (fx< du dv) (and (fx= du dv) (fx< u v)))
-             (dijk-down (i64-vec-set (i64-vec-set m (fx+ hp i) u) (fx+ pos u) i) n j size v dv)
-             (i64-vec-set (i64-vec-set m (fx+ hp i) v) (fx+ pos v) i))))
-        (t (let* ((hl (fx+ hp l))
-                  (u0 (i64-vec-ref m hl)) (d0 (i64-vec-ref m u0))
-                  (u1 (if (fx< (fx+ l 1) size) (i64-vec-ref m (fx+ hl 1)) u0))
-                  (d1 (if (fx< (fx+ l 1) size) (i64-vec-ref m u1) d0))
-                  (b1 (or (fx< d1 d0) (and (fx= d1 d0) (fx< u1 u0))))
-                  (j1 (if b1 (fx+ l 1) l)) (ua (if b1 u1 u0)) (da (if b1 d1 d0))
-                  (u2 (if (fx< (fx+ l 2) size) (i64-vec-ref m (fx+ hl 2)) ua))
-                  (d2 (if (fx< (fx+ l 2) size) (i64-vec-ref m u2) da))
-                  (b2 (or (fx< d2 da) (and (fx= d2 da) (fx< u2 ua))))
-                  (j (if b2 (fx+ l 2) j1)) (u (if b2 u2 ua)) (du (if b2 d2 da)))
-             (if (or (fx< du dv) (and (fx= du dv) (fx< u v)))
-               (dijk-down (i64-vec-set (i64-vec-set m (fx+ hp i) u) (fx+ pos u) i) n j size v dv)
-               (i64-vec-set (i64-vec-set m (fx+ hp i) v) (fx+ pos v) i)))))))
-
-  ;; 6-GP-param zero-spill Dijkstra edge relaxation (BCE on to/ws, PWF on m; m[4n]=size, m[4n+1]=u).
-  (def- dijkstra-edges ((m !i64-vec) (to &i64-vec) (ws &i64-vec) (du i64) (i i64) (end i64)) -> !i64-vec
-    (if (fx>= i end) m
-      (let* ((v (i64-vec-ref to i)) (d (fx+ du (i64-vec-ref ws i))))
-        (if (fx>= d (i64-vec-ref m v)) (dijkstra-edges m to ws du (fx+ i 1) end)
-          (let* ((n (fxshr (fx- (len m) 2) 2)) (n4 (fxshl n 2)) (u (i64-vec-ref m (fx+ n4 1)))
-                 (old (i64-vec-ref m (fx+ (fx* 3 n) v)))
-                 ((m !i64-vec) (i64-vec-set (i64-vec-set m v d) (fx+ n v) u)))
-            (if (fx< old 0)
-              (let* ((size (i64-vec-ref m n4))
-                     ((m !i64-vec) (i64-vec-set (dijk-up m n size v d) n4 (fx+ size 1))))
-                (dijkstra-edges m to ws du (fx+ i 1) end))
-              (dijkstra-edges (dijk-up m n old v d) to ws du (fx+ i 1) end)))))))
-
-  ;; A popped shortest-path label is final because all stored weights are nonnegative.
-  (def- dijkstra-loop ((m !i64-vec) (n i64) (off &i64-vec) (to &i64-vec) (ws &i64-vec) (size i64)) -> !i64-vec
-    (if (fx= size 0) m
-      (let* ((hp (fxshl n 1)) (pos (fx+ hp n)) (n4 (fxshl n 2))
-             (u (i64-vec-ref m hp)) (du (i64-vec-ref m u)) (last (fx- size 1))
-             ((m !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set m (fx+ pos u) -1) n4 last) (fx+ n4 1) u))
-             ((m !i64-vec) (if (fx= last 0) m
-                             (let* ((rep (i64-vec-ref m (fx+ hp last))) (drep (i64-vec-ref m rep)))
-                               (dijk-down m n 0 last rep drep))))
-             ((m !i64-vec) (dijkstra-edges m to ws du (i64-vec-ref off u) (i64-vec-ref off (fx+ u 1))))
-             (next-size (i64-vec-ref m n4)))
-        (dijkstra-loop m n off to ws next-size))))
 
   ;; ---- Indexed 60-bucket Radix Heap Dijkstra (O(1) insert/decrease-key/pop, exact min-vertex tie-breaking) ----
 

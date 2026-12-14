@@ -1467,21 +1467,6 @@
               (grp-hash-fill-gids pl items lo hi gcol cols idx row-i n row-i
                                   (i32-vec-make (fx- n row-i) 0) cap cnt ks sks us iv fv cv)))))))
 
-  ;; Fused 1-pass DirectArray (COUNT(*), SUM(non-null f64)) over ChunkI32/ChunkI64 keys (0 gids alloc, 0 cv pass!).
-  (def- fast-direct-c-s-i32 ((kd i32-vec) (fd f64-vec) (min0 i64) (i i64) (n i64)
-                             (cnts !i64-vec) (sums !f64-vec)) -> (pair i64-vec f64-vec)
-    (if (fx>= i n) (cons cnts sums)
-      (let ((sl (fx- (i32-vec-ref kd i) min0)))
-        (fast-direct-c-s-i32 kd fd min0 (fx+ i 1) n
-                             (i64-vec-set cnts sl (fx+ (i64-vec-ref cnts sl) 1))
-                             (f64-vec-set sums sl (f64+ (f64-vec-ref sums sl) (f64-vec-ref fd i)))))))
-  (def- fast-direct-c-s-i64 ((kd i64-vec) (fd f64-vec) (min0 i64) (i i64) (n i64)
-                             (cnts !i64-vec) (sums !f64-vec)) -> (pair i64-vec f64-vec)
-    (if (fx>= i n) (cons cnts sums)
-      (let ((sl (fx- (i64-vec-ref kd i) min0)))
-        (fast-direct-c-s-i64 kd fd min0 (fx+ i 1) n
-                             (i64-vec-set cnts sl (fx+ (i64-vec-ref cnts sl) 1))
-                             (f64-vec-set sums sl (f64+ (f64-vec-ref sums sl) (f64-vec-ref fd i)))))))
   (def- direct-cs-slice-i32 ((gcol-idx i64) (fcol-idx i64) (min0 i64)
                              (items (pvec (pair c/DwChunk (? c/DwSelVec)))) (lo i64) (hi i64)
                              (i i64) (n i64) (kd i32-vec) (fd f64-vec)

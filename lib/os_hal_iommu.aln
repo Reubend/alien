@@ -558,13 +558,6 @@
       ((null rs) nil)
       ((and (fx= (iommurmrr-seg (car rs)) seg) (member rid (iommurmrr-rids (car rs)))) t)
       (t (rmrr-covers-seg-rid-p (cdr rs) seg rid))))
-  ;; True iff any RMRR in rs matching (seg, rid) is a USB RMRR.
-  (def- rmrr-usb-seg-rid-p ((rs (list IommuRmrr)) (seg i64) (rid i64)) -> bool
-    (cond
-      ((null rs) nil)
-      ((and (fx= (iommurmrr-seg (car rs)) seg) (member rid (iommurmrr-rids (car rs))))
-       (iommurmrr-is-usb (car rs)))
-      (t (rmrr-usb-seg-rid-p (cdr rs) seg rid))))
   ;; True iff (seg, rid) has a pending unacknowledged RMRR removal.
   (def- pending-rmrr-p ((ps (list PendingRmrrRem)) (seg i64) (rid i64)) -> bool
     (cond

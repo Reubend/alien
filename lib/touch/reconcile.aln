@@ -1445,14 +1445,6 @@
              (acc2 (rev-append-ops (nodepatch-bind-ops np) acc1)))
         (push-step5-rev (cdr nps) acc2))))
 
-  ;; Prepend Step 6 OP_SET_FRAME ops in ascending node-id order directly onto reverse acc.
-  (def- push-step6-rev ((nps (list NodePatch)) (acc (list cod/BpOp))) -> (list cod/BpOp)
-    (if (null nps)
-      acc
-      (match (nodepatch-frame-op (car nps))
-        ((res/None) (push-step6-rev (cdr nps) acc))
-        ((res/Some op) (push-step6-rev (cdr nps) (cons op acc))))))
-
   ;; Prepend Step 7 scroll ops in ascending node-id order directly onto reverse acc.
   (def- push-step7-rev ((nps (list NodePatch)) (acc (list cod/BpOp))) -> (list cod/BpOp)
     (if (null nps)

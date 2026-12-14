@@ -1643,9 +1643,6 @@
     (or (null ss) (let* ((s (car ss)) (b (ramspan-base s)) (l (ramspan-len s)))
                     (and (fx>= b 0) (fx<= b mx) (fx>= l 0) (fx<= l (fx- mx b)) (spans-ok-loop (cdr ss) mx)))))
 
-  ;; True iff every RamSpan has valid non-negative 52-bit base/len without overflow.
-  (def- spans-ok-p ((ss (list RamSpan))) -> bool
-    (spans-ok-loop ss (ba/BA-MAX-ID)))
   ;; Encode one RecoveryVerdict in Appendix A order.
   (def- ho-enc-rv ((rv RecoveryVerdict)) -> str
     (cat (bpk-u64 (recoveryverdict-tag rv)) (ho-str (recoveryverdict-aosu1 rv))
@@ -1662,9 +1659,6 @@
   ;; True iff all integer fields in xs satisfy 0 <= x <= mx.
   (def- all-u52-loop ((xs (list i64)) (mx i64)) -> bool
     (or (null xs) (and (fx>= (car xs) 0) (fx<= (car xs) mx) (all-u52-loop (cdr xs) mx))))
-  ;; True iff all integer fields in xs satisfy u52-ok-p.
-  (def- all-u52-p ((xs (list i64))) -> bool
-    (all-u52-loop xs (ba/BA-MAX-ID)))
   ;; True iff x lies in [lo..hi].
   (def- rng-p ((x i64) (lo i64) (hi i64)) -> bool (and (fx>= x lo) (fx<= x hi)))
   ;; Validate BootHandoff closed tags, choice/mode/phase2 cross-checks, and exact Appendix B.13 secret-handle layout.

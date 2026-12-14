@@ -83,42 +83,6 @@
              (nc (u64-xor (u64-shr crc 8) (i64-vec-ref tab j))))
         (crc64-tail s (fx+ p 1) n tab nc))))
 
-  ;; Multiplies a 64x64 GF(2) matrix (64 signed i64 rows) by a 64-bit vector in unboxed u64 arithmetic.
-  (def- gf2-mat-vec ((mat &i64-vec) (vec int) (i i64) (acc int)) -> int
-    (if (u64= vec 0) acc
-      (let* ((mask (u64- 0 (u64-and vec 1)))
-             (row (i64-vec-ref mat (fxand i 63))))
-        (gf2-mat-vec mat (u64-shr vec 1) (fx+ i 1) (u64-xor acc (u64-and row mask))))))
-
-  ;; Squares a 64x64 GF(2) matrix src into dst (64 rows).
-  (def- gf2-mat-sq ((src &i64-vec) (dst !i64-vec) (i i64)) -> !i64-vec
-    (if (fx= i 64) dst
-      (gf2-mat-sq src (i64-vec-set dst i (u64->i64 (gf2-mat-vec src (i64-vec-ref src i) 0 (u64 0)))) (fx+ i 1))))
-
-  ;; Builds the 8-byte (64-bit) reflected ECMA-182 CRC64 shift matrix directly from slicing-by-8 tab[0..2047].
-  (def- gf2-init8 ((tab i64-vec) (mat !i64-vec) (k i64)) -> !i64-vec
-    (if (fx= k 64) mat
-      (let* ((j (fxshr k 3)) (r (fxand k 7))
-             (idx (fx+ (fxshl (fx- 7 j) 8) (fxshl 1 r))))
-        (gf2-init8 tab (i64-vec-set mat k (i64-vec-ref tab idx)) (fx+ k 1)))))
-
-  ;; Advances crc by words*8 zero bytes via binary exponentiation starting from the 8-byte shift matrix.
-  (def- gf2-shift-words ((even !i64-vec) (odd !i64-vec) (words i64) (crc int)) -> int
-    (if (fx<= words 0) crc
-      (let* ((c1 (if (fx= (fxand words 1) 0) crc (gf2-mat-vec even crc 0 (u64 0))))
-             (w1 (fxshr words 1)))
-        (if (fx= w1 0) c1
-          (let* (((odd !i64-vec) (gf2-mat-sq even odd 0))
-                 (c2 (if (fx= (fxand w1 1) 0) c1 (gf2-mat-vec odd c1 0 (u64 0))))
-                 (w2 (fxshr w1 1)))
-            (if (fx= w2 0) c2
-              (gf2-shift-words (gf2-mat-sq odd even 0) odd w2 c2)))))))
-
-  ;; Shifts a running CRC64 state forward by a multiple-of-8 byte count len using slicing-by-8 tab[0..2047].
-  (def- gf2-shift-bytes8 ((tab i64-vec) (crc int) (len i64)) -> int
-    (if (fx<= len 0) crc
-      (gf2-shift-words (gf2-init8 tab (i64-vec-make 64 0) 0) (i64-vec-make 64 0) (fxshr len 3) crc)))
-
   ;; Inline one 8-byte slicing-by-8 CRC64 step over s[p..p+7] using the 16 KiB i64-vec table (register-lean).
   (defmacro crc64-step8 (s p tab crc)
     `(let* ((c8-x (u64-xor ,crc (bytes-u64-at ,s ,p)))
@@ -133,12 +97,6 @@
             (c8-b1 (u64-xor c8-b0 (i64-vec-ref ,tab (fx+ 256 (fxand (fxshr c8-hi 16) 255)))))
             (c8-b2 (u64-xor c8-b1 (i64-vec-ref ,tab (fxand (fxshr c8-hi 24) 255)))))
        (u64-xor c8-a2 c8-b2)))
-
-  ;; Unboxed u64 slicing-by-8 CRC64 loop processing 8 bytes per iteration (1 u64 load + 8 i64-vec loads + 7 XORs).
-  (def- crc64-loop8 ((s str) (p i64) (n i64) (tab i64-vec) (crc int)) -> str
-    (if (fx> (fx+ p 8) n)
-      (crc64-tail s p n tab crc)
-      (crc64-loop8 s (fx+ p 8) n tab (crc64-step8 s p tab crc))))
 
   ;; Finishes the remaining 7 slicing-by-8 lookups for x using a 2-accumulator XOR tree (0 spills, cuts serial depth 7 -> 4!).
   (defmacro crc64-rest7 (x lo tab a0)

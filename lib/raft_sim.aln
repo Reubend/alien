@@ -160,8 +160,6 @@
 
   ;; Public and internal SimCluster field accessors and single-pass updaters.
   (def simcluster-now ((s SimCluster)) -> i64 (sc-now s))
-  ;; Return the monotonic event sequence counter.
-  (def- simcluster-next-seq ((s SimCluster)) -> i64 (sc-next-seq s))
   ;; Return the sorted list of simulated node IDs.
   (def simcluster-node-ids ((s SimCluster)) -> (list i64) (sc-node-ids s))
   ;; Return the map of node IDs to simulated server slots.
@@ -172,12 +170,8 @@
   (def simcluster-raft-cfg ((s SimCluster)) -> rf/RaftConfig (sc-raft-cfg s))
   ;; Return the directed blocked-link partition map.
   (def- simcluster-blocked ((s SimCluster)) -> (map i64 bool) (sc-blocked s))
-  ;; Return the discrete-event priority queue.
-  (def- simcluster-queue ((s SimCluster)) -> SimHeap (sc-queue s))
   ;; Return the continuous five-invariant safety oracle.
   (def simcluster-oracle ((s SimCluster)) -> SafetyOracle (sc-oracle s))
-  ;; Return the simulator's deterministic PRNG state.
-  (def- simcluster-rng ((s SimCluster)) -> i64 (sc-rng s))
   ;; Return total Raft steps executed.
   (def simcluster-steps ((s SimCluster)) -> i64 (simstats-steps (sc-stats s)))
   ;; Return total outbound RPCs emitted.

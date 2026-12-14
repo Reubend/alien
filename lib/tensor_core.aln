@@ -164,10 +164,6 @@
     (if (fx>= i n) out
       (pack-rows src (fx+ i 1) n m (put out i (copy-f64 src (fx* i m) 0 0 m (f64-vec-make m 0.0))))))
 
-  ;; Unpacks n row vectors of length m back into one flat f64-vec.
-  (def- unpack-rows ((rows (vec f64-vec)) (i i64) (n i64) (m i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= i n) out (unpack-rows rows (fx+ i 1) n m (copy-f64 (at rows i) 0 (fx* i m) 0 m out))))
-
   ;; Computes one row of mode-0 product via AVX2 f64-vec-axpy over width contiguous rows of length block.
   (def- mp0-row ((ad f64-vec) (xrows (vec f64-vec)) (ao i64) (w i64) (width i64) (acc !f64-vec)) -> f64-vec
     (if (fx>= w width) acc

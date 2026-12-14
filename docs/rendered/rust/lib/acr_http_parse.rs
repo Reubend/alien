@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 150 fns, 4 structs | 39 effectful]
+// [Alien pure view (rust) | 149 fns, 4 structs | 39 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -307,12 +307,6 @@ pub mod acr_http_parse {
         } else {
             parse_hex_loop(s, lo, hi, 0, 0)
         }
-    }
-
-    /// Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
-    // local
-    fn parse_hex_int_ext(s: String) -> (i64, i64) {
-        parse_hex_int_ext_range(s, 0, s.len())
     }
 
     /// Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
@@ -2972,11 +2966,11 @@ pub mod acr_http_parse {
         } else if ((hlen == 1) && hdrs.contains_key("content-type")) {
             let ct = hdrs.get("content-type");
             format_simple_response(status_line, {
-                let __xar_t18_tmp536 = canonical_content_type_line(ct);
-                if (__xar_t18_tmp536).is_none() {
+                let __xar_t18_tmp535 = canonical_content_type_line(ct);
+                if (__xar_t18_tmp535).is_none() {
                     concat("content-type: ", sanitize_hdr_str(ct.to_string()), "\r\n")
                 } else {
-                    let line = __xar_t18_tmp536;
+                    let line = __xar_t18_tmp535;
                     line
                 }
             }, conn_hdr, body, body0.len(), no_body)

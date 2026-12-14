@@ -476,24 +476,6 @@
             (exp-prep-lanes! lanes off anchor sub (fx+ j 1) m
               (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set inb j 0.0) (fx+ j 256) 0.0) (fx+ j 512) v)
                 (fx+ j 768) (if (f64= v 0.0) 0.0 1.0))))))))
-  ;; SIMD exp stage 1 for pre-normalized log-weight vector lws[off..off+m-1] into inb[0..1023].
-  (def- exp-prep-vec! ((lws &f64-vec) (off i64) (j i64) (m i64) (inb !f64-vec)) -> !f64-vec
-    (if (fx>= j m) inb
-      (let ((x (f64-vec-ref lws (fx+ off j))))
-        (if (f64< (f64* x x) 7744.0)
-          (let* ((etab (exp-tab))
-                 (ks (f64+ (f64* x 184.6649652337873) 6755399441055744.0)) (kd (f64- ks 6755399441055744.0))
-                 (k (shifted-int ks))
-                 (r (f64- (f64- x (f64* kd 0.005415212348111709)) (f64* kd 1.2864023111638346e-14)))
-                 (jj (fxshl (fxand k 127) 4)) (top (fxshr k 7))
-                 (tl (bytes-f64-at etab jj)) (sc (bytes-f64-at etab (fx+ jj 8)))
-                 (f (bits->f64 (fxshl (fx+ top 128) 52))))
-            (exp-prep-vec! lws off (fx+ j 1) m
-              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set inb j r) (fx+ j 256) tl) (fx+ j 512) sc) (fx+ j 768) f)))
-          (let ((v (if (f64< x -745.1332191019412) 0.0 (math/exp x))))
-            (exp-prep-vec! lws off (fx+ j 1) m
-              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set inb j 0.0) (fx+ j 256) 0.0) (fx+ j 512) v)
-                (fx+ j 768) (if (f64= v 0.0) 0.0 1.0))))))))
   ;; SIMD exp stage 2: out[out-off+j] = (sc + sc*tmp(r, tl)) * f from inb[0..1023] (#641 SIMD, out != inb).
   (def- simd-exp-poly! ((inb &f64-vec) (out !f64-vec) (out-off i64) (j i64) (m i64)) -> !f64-vec
     (if (fx>= j m) out
@@ -574,12 +556,6 @@
     (if (fx< i 0) peak
       (let ((p (score lanes i anchor)))
         (proposal-peak lanes (fx- i 1) anchor (if (f64> p peak) p peak)))))
-  ;; Accumulates both relative weight moments with compensation for large banks (newest particle first).
-  (def- proposal-sums ((lanes f64-vec) (i i64) (anchor f64) (peak f64) (s f64) (ss f64) (c f64) (cc f64)) -> (pair f64 f64)
-    (if (fx< i 0) (cons s ss)
-      (let* ((w (math/exp (f64- (score lanes i anchor) peak))) (a (f64- w c)) (aa (f64- (f64* w w) cc))
-             (u (f64+ s a)) (uu (f64+ ss aa)))
-        (proposal-sums lanes (fx- i 1) anchor peak u uu (f64- (f64- u s) a) (f64- (f64- uu ss) aa)))))
   ;; Materializes only usable ancestors and computes their total in the same order as the CDF (ws holds exp(lw)).
   (def- resample-bank ((xs (list Particle)) (ws f64-vec) (i i64) (out (list Weighted)) (sum f64) (correction f64)) -> (pair (list Weighted) f64)
     (if (null xs) (cons (reverse out) sum)
@@ -751,12 +727,6 @@
   (def- pack-bank ((xs (&vec f64-vec)) (lws &f64-vec) (i i64) (out (list Particle))) -> (list Particle)
     (if (fx< i 0) out
       (pack-bank xs lws (fx- i 1) (cons (cons (at xs i) (f64-vec-ref lws i)) out))))
-  ;; Slices a d-element standard normal vector from outb[off..off+d-1], specialized for d == 4.
-  (def- slice-norm ((outb &f64-vec) (off i64) (d i64)) -> f64-vec
-    (if (fx= d 4)
-      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 4 0.0) 0 (f64-vec-ref outb off))
-                     1 (f64-vec-ref outb (fx+ off 1))) 2 (f64-vec-ref outb (fx+ off 2))) 3 (f64-vec-ref outb (fx+ off 3)))
-      (sub! outb off 0 (f64-vec-make d 0.0))))
   ;; Normalizes already-exponentiated relative weights ws[0..n-1] in place by exact division w / z (shared by step & run).
   (def- div-ws! ((ws !f64-vec) (z f64) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) ws

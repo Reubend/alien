@@ -454,13 +454,6 @@
   (def- vec-finite? ((v f64-vec) (i i64) (n i64)) -> bool
     (or (fx>= i n) (and (finite? (f64-vec-ref v i)) (vec-finite? v (fx+ i 1) n))))
 
-  ;; Uses a local Taylor polynomial for F' = 1 - 2xF, or the asymptotic expansion.
-  (def- dawson-pos ((x f64)) -> f64
-    (if (or (f64> x 7.0) (f64= x 7.0))
-      (let ((u (f64/ 0.5 x))) (f64* u (dawson-tail (f64/ u x) 1.0 1.0 1.0)))
-      (let* ((jf (floor-nonneg x)) (k (f64->int jf)) (d (f64- x (f64+ jf 0.5))))
-        (if (fx= k 0) (f64* x (dawson-zero (f64* x x))) (dawson-piece k d)))))
-
   ;; Evaluates unboxed Dawson's integral with zero f64->int runtime calls (bit-extracts small integer piece index).
   (def specfn-dawson-f64 ((x f64)) -> f64
     (if (finite? x)

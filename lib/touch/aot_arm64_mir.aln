@@ -1155,20 +1155,6 @@
       st
       (emit-mov-regs-to-params (em/emit-w st (enc/ins-mov (+ 23 i) (+ src i))) src (+ i 1) n)))
 
-  ;; Copy staged temp slots [src .. src+n-1] into parameter homes (x23..x28 + stack).
-  (def- emit-copy-to-param-homes ((st em/FnEmit) (src i64) (i i64) (n i64)) -> em/FnEmit
-    (cond
-      ((>= i n) st)
-      ((and (<= (+ i 2) n) (<= (+ i 2) 6) (<= (+ src i) 63))
-       (emit-copy-to-param-homes
-         (em/emit-w st (enc/ins-ldp (+ 23 i) (+ 24 i) 21 (+ src i)))
-         src (+ i 2) n))
-      ((< i 6)
-       (emit-copy-to-param-homes (em/emit-load-slot st (+ 23 i) (+ src i)) src (+ i 1) n))
-      (t
-       (let ((t0 (em/emit-load-slot st 9 (+ src i))))
-         (emit-copy-to-param-homes (em/emit-store-slot t0 9 (- i 6)) src (+ i 1) n)))))
-
   ;; Milestone 6 zero-spill self-TCO helpers: skip unchanged param args so
   ;; loop-invariant parameters incur 0 spills, 0 loads, and 0 register moves.
   (def- param-home-loc ((idx i64)) -> em/VarLoc
@@ -1449,7 +1435,6 @@
        (let ((t0 (em/emit-w st (enc/ins-ldr-x 9 1 i))))
          (emit-copy-argv (em/emit-store-slot t0 9 (- i 6)) (+ i 1) n)))))
 
-
   ;; Internal functions return sticky trap status in w1 (wrapper checks *err & ctx->trap).
   (def- emit-success-status ((st em/FnEmit)) -> em/FnEmit
     (em/emit-w st (enc/ins-ldr-w 1 19 27)))
@@ -1563,7 +1548,6 @@
   ;; ---------------------------------------------------------------------------
   ;; Public AmAotVTable Entrypoint Wrappers & Module Assembly
   ;; ---------------------------------------------------------------------------
-
 
   (struct AllFnsOut
     (chunks (list (list i64)))

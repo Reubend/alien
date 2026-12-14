@@ -532,31 +532,6 @@
           (fxor (fxshl (i32-vec-ref lut (fx+ 4192 (fx+ (i32-vec-ref lut (fx+ 4160 l)) k))) 5) l)
           (long-scan32 lut w (fx+ l 1))))))
 
-  ;; Ends a left-aligned string (valid nb bits in acc[59 .. 60-nb]): nb <= 7 all-ones padding bits and output <= lim.
-  (def- dec-end-left ((acc i64) (nb i64) (lim i64) (sb !strbuf)) -> (values str i64)
-    (cond
-      ((fx= nb 0) (let ((out (strbuf-to-str sb))) (if (fx> (len out) lim) (values "" 4) (values out 0))))
-      ((fx> nb 7) (values "" 2))
-      (t (let ((mask (fx- (fxshl 1 nb) 1)))
-           (if (not (fx= (fxand (fxshr acc (fx- 60 nb)) mask) mask))
-             (values "" 3)
-             (let ((out (strbuf-to-str sb)))
-               (if (fx> (len out) lim) (values "" 4) (values out 0))))))))
-
-  ;; Finishes the final nb < 12 bits on i32-vec lut with left-aligned acc (bits [59 .. 60-nb], zeros below).
-  (def- dec-tail32-left ((lut i32-vec) (acc i64) (nb i64) (lim i64) (sb !strbuf)) -> (values str i64)
-    (let ((_g (i32-vec-ref lut 4448)))
-      (if (fx= nb 0)
-        (dec-end-left 0 0 lim sb)
-        (let* ((e (i32-vec-ref lut (fxand (fxshr acc 48) 4095)))
-               (l2 (fxand e 15))
-               (l1 (fxand (fxshr e 4) 15)))
-          (cond
-            ((or (fx= l1 0) (fx> l1 nb)) (dec-end-left acc nb lim sb))
-            ((and (fx> l2 0) (fx<= l2 nb))
-             (dec-tail32-left lut (fxshl acc l2) (fx- nb l2) lim (strbuf-push-u16! sb (fxshr e 8))))
-            (t (dec-tail32-left lut (fxshl acc l1) (fx- nb l1) lim (strbuf-push-byte! sb (fxand (fxshr e 8) 255)))))))))
-
   ;; Finishes the final nb < 12 bits on i32-vec lut (right-aligned acc for dec32-lim; lut layout: l2 in 0..3, l1 in 4..7).
   (def- dec-tail32 ((lut i32-vec) (acc i64) (nb i64) (lim i64) (sb !strbuf)) -> (values str i64)
     (let ((_g (i32-vec-ref lut 4448)))

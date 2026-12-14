@@ -267,8 +267,8 @@ object AcrRaftStore {
         return encI64(e.term) + encI64(e.index) + encU16(ts.length) + ts + encStr(e.key) + encStr(e.v1) + encStr(e.v2)
     }
 
-    // Map serialized tag string back to a canonical Raft command symbol.
-    private fun tagFromStr(s: String): String {
+    // Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
+    private fun tagFromStr(s: String): String? {
         when {
             s == "put" -> {
                 return "put"
@@ -289,12 +289,12 @@ object AcrRaftStore {
                 return "cfg-rem"
             }
             else -> {
-                return sym(s)
+                return null
             }
         }
     }
 
-    // Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+    // Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
     private fun decWalEntry(s: String, off: Long, end: Long): Pair<WalEntry, Long>? {
         if ((off + 18L) > end) {
             return null
@@ -306,19 +306,24 @@ object AcrRaftStore {
             if (tm < 0L || idx < 1L || tEnd > end) {
                 return null
             } else {
-                val kr = decStr(s, tEnd, end)
-                if (kr == null) {
+                val tag = tagFromStr(sub(s, off + 18L, tEnd))
+                if (tag == null) {
                     return null
                 } else {
-                    val v1r = decStr(s, kr.second, end)
-                    if (v1r == null) {
+                    val kr = decStr(s, tEnd, end)
+                    if (kr == null) {
                         return null
                     } else {
-                        val v2r = decStr(s, v1r.second, end)
-                        if (v2r == null) {
+                        val v1r = decStr(s, kr.second, end)
+                        if (v1r == null) {
                             return null
                         } else {
-                            return Pair(WalEntry(tm, idx, tagFromStr(sub(s, off + 18L, tEnd)), kr.first, v1r.first, v2r.first), v2r.second)
+                            val v2r = decStr(s, v1r.second, end)
+                            if (v2r == null) {
+                                return null
+                            } else {
+                                return Pair(WalEntry(tm, idx, tag, kr.first, v1r.first, v2r.first), v2r.second)
+                            }
                         }
                     }
                 }

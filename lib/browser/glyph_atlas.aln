@@ -480,17 +480,11 @@
   (def- atlas-key ((gid i64) (px i64)) -> i64
     (fxor (fxshl gid 16) (fxand px 65535)))
 
-  ;; Alpha byte (0..255) of a packed little-endian RGBA pixel word.
-  (def- px-alpha ((v i64)) -> i64 (fxand (fxshr v 24) 255))
-
   ;; Tight coverage bounds of a white-on-transparent packed RGBA glyph cell as `x0 | y0<<8 | x1<<16 | y1<<24`
   ;; Pure analytic nonzero-winding scanline alpha rasterizer over rp/Edges (eliminates 97 KB raster_scan from cold Wasm).
   (def- ga-floor ((v f64)) -> i64
     (let ((iv (fx+ (f64->int v) 0)))
       (if (and (f64< v 0.0) (not (f64= v (f64 iv)))) (fx- iv 1) iv)))
-
-  (def- f64-vec-zero! ((v !f64-vec) (i i64) (n i64)) -> !f64-vec
-    (if (fx>= i n) v (f64-vec-zero! (f64-vec-set v i 0.0) (fx+ i 1) n)))
 
   ;; Add trapezoidal signed area & winding delta into single packed `!f64-vec` `ca` (cov=[0..gw), area=[gw..2*gw)).
   (def- ga-edge-cols! ((ca !f64-vec) (gw i64) (ax f64) (bx f64) (dx f64) (dh f64) (dir f64)
@@ -736,29 +730,6 @@
                  (cons 65533 (fx+ i 1))))
              (cons 65533 (fx+ i 1)))))
         (t (cons 65533 (fx+ i 1))))))
-
-  ;; Encode one valid Unicode scalar value (0..U+10FFFF) to UTF-8 for single-glyph TrueType rasterization.
-  (def- cp-to-utf8-str ((cp i64)) -> str
-    (cond
-      ((or (fx< cp 0) (fx> cp 1114111) (and (fx>= cp 55296) (fx<= cp 57343)))
-       (cp-to-utf8-str 65533))
-      ((fx< cp 128)
-       (strbuf-to-str (strbuf-push-byte! (strbuf-new 1) cp)))
-      ((fx< cp 2048)
-       (let* (((s1 !strbuf) (strbuf-push-byte! (strbuf-new 2) (fxor 192 (fxshr cp 6))))
-              ((s2 !strbuf) (strbuf-push-byte! s1 (fxor 128 (fxand cp 63)))))
-         (strbuf-to-str s2)))
-      ((fx< cp 65536)
-       (let* (((s1 !strbuf) (strbuf-push-byte! (strbuf-new 3) (fxor 224 (fxshr cp 12))))
-              ((s2 !strbuf) (strbuf-push-byte! s1 (fxor 128 (fxand (fxshr cp 6) 63))))
-              ((s3 !strbuf) (strbuf-push-byte! s2 (fxor 128 (fxand cp 63)))))
-         (strbuf-to-str s3)))
-      (t
-       (let* (((s1 !strbuf) (strbuf-push-byte! (strbuf-new 4) (fxor 240 (fxshr cp 18))))
-              ((s2 !strbuf) (strbuf-push-byte! s1 (fxor 128 (fxand (fxshr cp 12) 63))))
-              ((s3 !strbuf) (strbuf-push-byte! s2 (fxor 128 (fxand (fxshr cp 6) 63))))
-              ((s4 !strbuf) (strbuf-push-byte! s3 (fxor 128 (fxand cp 63)))))
-         (strbuf-to-str s4)))))
 
   ;; Rasterize and cache one Unicode codepoint into the bounded TrueType GlyphAtlas. Outline decoding, edge lists and
   ;; the coverage cell live in a per-glyph scoped arena, so only the compact cropped AtlasGlyph survives.

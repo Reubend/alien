@@ -302,10 +302,6 @@
                                     m)))
         (_ (diff-loop d xs (fx+ i 1) (fx+ code 1) m)))))
 
-  ;; True for the CMap names pypdf decodes as two-byte UTF-16 codes.
-  (def- two-byte-cmap? ((nm str)) -> bool
-    (or (equal nm "Identity-H") (equal nm "Identity-V") (fx>= (string-find nm "-UCS2-" 0) 0) (fx>= (string-find nm "UTF16" 0) 0)))
-
   ;; Simple-font encoding: the base table name and differences. A missing /Encoding uses the font's built-in table
   ;; for Symbol and ZapfDingbats, else StandardEncoding.
   (def- simple-encoding ((d rd/Doc) (f po/Obj)) -> (values str (map i64 str))
@@ -646,8 +642,6 @@
   (def- ts-wsp ((st TS)) -> f64 (tstyle-wsp (ts-sty st)))
   ;; See ts-font.
   (def- ts-pfs ((st TS)) -> f64 (tstyle-pfs (ts-sty st)))
-  ;; Pending-move accessors.
-  (def- ts-pend ((st TS)) -> bool (tpend-pend (ts-pm st)))
   ;; Aux field readers and writers on the interpreter state.
   (def- ts-qlost ((st TS)) -> i64 (aux-qlost (ts-aux st)))
   ;; See ts-qlost.
@@ -664,10 +658,6 @@
   (def- ts-with-dec ((st TS) (v i64)) -> TS (ts-with-aux st (aux-with-dec (ts-aux st) v)))
   ;; See ts-qlost.
   (def- ts-with-heads ((st TS) (v (map i64 po/Obj))) -> TS (ts-with-aux st (aux-with-heads (ts-aux st) v)))
-  ;; See ts-qlost.
-  (def- ts-with-fcache ((st TS) (v (map i64 Font))) -> TS (ts-with-aux st (aux-with-fcache (ts-aux st) v)))
-  ;; See ts-qlost.
-  (def- ts-with-forms ((st TS) (v i64)) -> TS (ts-with-aux st (aux-with-forms (ts-aux st) v)))
   ;; Style writers.
   (def- ts-with-pfs ((st TS) (v f64)) -> TS (if (f64= (ts-pfs st) v) st (ts-with-sty st (tstyle-with-pfs (ts-sty st) v))))
   ;; See ts-with-pfs.

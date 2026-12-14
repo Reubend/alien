@@ -451,23 +451,6 @@
                nil)))
           (t nil)))))
 
-  ;; R4 SIMD fancy h2v2 upsample for one chroma row (9:3:3:1 triangle filter + ch=2 interleave into scr[dst-off..]).
-  (def- upsample-chroma-420-r4! ((scr !u8-vec) (dst-off i64) (c-u8 &u8-vec) (r0 i64) (r1 i64)
-                                 (cw i64) (o-ev i64-vec) (o-od i64-vec)
-                                 (sp-ev i64-vec) (sp-od i64-vec)) -> !u8-vec
-    (let* ((c00 (u8-vec-ref c-u8 r0))
-           (c10 (u8-vec-ref c-u8 r1))
-           (ev0 (fxshr (fx+ (fx+ (fx* c00 3) c10) 2) 2))
-           (cm1 (fx- cw 1))
-           (c0e (u8-vec-ref c-u8 (fx+ r0 cm1)))
-           (c1e (u8-vec-ref c-u8 (fx+ r1 cm1)))
-           (ode (fxshr (fx+ (fx+ (fx* c0e 12) (fxshl c1e 2)) 7) 4))
-           ((s1 !u8-vec) (u8-vec-set scr 0 ev0))
-           ((s2 !u8-vec) (u8-vec-macc-u8 s1 1 c-u8 c-u8 c-u8 c-u8 o-ev sp-ev))
-           ((s3 !u8-vec) (u8-vec-macc-u8 s2 cw c-u8 c-u8 c-u8 c-u8 o-od sp-od))
-           ((s4 !u8-vec) (u8-vec-set s3 (fx+ cw cm1) ode)))
-      (u8-vec-interleave s4 dst-off s4 0 cw 2 cw)))
-
   ;; Fused R5 AVX2 4:2:0 YCbCr->RGB row loop (reuses cb0/cr0 across paired luma rows; 1 fused pass replaces 10 R4 passes).
   (def- render-ycc-420-r4-loop ((py i32-vec) (pcb i32-vec) (pcr i32-vec) (ybases i64-vec)
                                 (sy4 i64) (scb4 i64) (scr4 i64) (yw4 i64) (cw4 i64) (yb i64) (cbb i64)
@@ -1078,22 +1061,6 @@
   (def- build-prog-qzz-u8 ((qt i64-vec)) -> u8-vec
     (let (((t0 !u8-vec) (pack-q-i16! qt 0 0 (u8-vec-make 192 0))))
       (ops/freeze-u8-local (pack-zz-bytes! 0 128 t0))))
-
-  ;; Renders rows [y .. y1) of a 4:2:0 progressive strip from 8-bit y_u8, cb_u8, cr_u8 planes via AVX2 flt=10.
-  (def- render-prog-420-rows! ((dst !u8-vec) (y i64) (y0 i64) (y1 i64) (w i64) (h i64)
-                               (y-pl &u8-vec) (yw i64) (yb0 i64)
-                               (cb-pl &u8-vec) (cr-pl &u8-vec) (cw i64) (ch i64) (cb0 i64)
-                               (cpack !u8-vec)) -> !u8-vec
-    (if (fx>= y y1)
-      dst
-      (let* ((yoff (fx* (fx- y yb0) yw))
-             (cy (fxshr y 1))
-             (ny (if (fx= (fxand y 1) 0) (imax 0 (fx- cy 1)) (imin (fx- ch 1) (fx+ cy 1))))
-             (co0 (fx* (fx- cy cb0) cw))
-             (co1 (fx* (fx- ny cb0) cw))
-             ((cp1 !u8-vec) (pack-420-cpack! cpack cw cb-pl co0 cb-pl co1 cr-pl co0 cr-pl co1))
-             ((d1 !u8-vec) (u8-vec-png-unfilter-row 10 3 dst (fx* (fx- y y0) (fx* w 3)) y-pl yoff cp1 0 w)))
-        (render-prog-420-rows! d1 (fx+ y 1) y0 y1 w h y-pl yw yb0 cb-pl cr-pl cw ch cb0 cp1))))
 
   ;; L2-hot 1-MCU-row (96 KiB) direct progressive 4:2:0 renderer: flt=19 mode=2 IDCT into cur-s + flt=10 bpp=11 direct strip!
   (def- prog-render-420-direct! ((dst !u8-vec) (w i64) (h i64) (c0 u8-vec) (c1 u8-vec) (c2 u8-vec)

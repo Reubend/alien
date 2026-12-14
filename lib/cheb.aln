@@ -358,12 +358,6 @@
                       (t (eval-many c x (f64-vec-make nx 0.0) 0 nx n1 a b h ah)))))
           (if (lanes-finite? out nx) (res/Ok out) (res/Err "cheb: evaluation overflow"))))))
 
-  ;; Evaluates one canonical point x in [-1, 1] using reversed Clenshaw in the interior and Reinsch near +/-1.
-  (def- eval-one-rd ((pr f64-vec) (prn f64-vec) (end i64) (n1 i64) (x f64)) -> f64
-    (cond ((f64> x 0.75) (let ((sh (f64- x 1.0))) (reinsch-rev pr 0 end n1 sh (f64+ sh sh) 0.0 0.0)))
-      ((f64< x -0.75) (let ((sh (f64- -1.0 x))) (reinsch-rev prn 0 end n1 sh (f64+ sh sh) 0.0 0.0)))
-      (t (clenshaw-rev pr 0 end n1 x (f64+ x x) 0.0 0.0))))
-
   ;; Returns end index j >= i of contiguous interior points xs[i..j) satisfying -0.75 <= x <= 0.75.
   (def- run-end-mid ((xs f64-vec) (i i64) (cnt i64)) -> i64
     (if (fx>= i cnt) i

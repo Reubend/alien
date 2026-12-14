@@ -183,13 +183,6 @@
   (def os-net-dns-sec-parse-http-age ((headers (list (pair str str)))) -> (res/Result i64 str)
     (scan-age-headers headers nil 0))
 
-  ;; Find first header value matching want-lower case-insensitively, or "" if absent.
-  (def- find-hdr-lower ((hdrs (list (pair str str))) (want-lower str)) -> str
-    (cond
-      ((null hdrs) "")
-      ((equal (ascii-lower (car (car hdrs))) want-lower) (cdr (car hdrs)))
-      (t (find-hdr-lower (cdr hdrs) want-lower))))
-
   ;; True iff s contains only printable non-whitespace ASCII bytes (0x21..0x7E) without CR/LF/NUL/space.
   (def- wire-token-safe-p ((s str) (i i64) (n i64)) -> bool
     (cond

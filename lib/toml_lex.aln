@@ -830,12 +830,6 @@
       (scan-bare-key-lut s (fx+ i 1) n lut)
       i))
 
-  ;; Scalar tail for bare-key bytes (< 7 bytes remaining).
-  (def- scan-bare-key-tail ((s str) (i i64) (n i64) (lut str)) -> i64
-    (if (and (fx< i n) (not (fx= (byte lut (byte s i)) 0)))
-      (scan-bare-key-tail s (fx+ i 1) n lut)
-      i))
-
   ;; Parses one simple key segment (bare, basic-quoted, or literal-quoted), rejecting multiline strings.
   ;; Returns (values ok key-or-err next-pos).
   (def parse-simple-key ((s str) (i i64) (n i64) (no-del? bool)) -> (values bool str i64)

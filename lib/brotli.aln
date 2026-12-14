@@ -112,17 +112,10 @@
            ((c3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set c2 10 1) 11 bi) 13 1) 14 bd)))
       (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set c3 15 r0) 16 r1) 17 r2) 18 r3)))
 
-  ;; Reconstruct immutable BrBits from linear cursor cur and live (pos, bb, bc) when leaving a meta-block.
-  (def- cur->brbits ((cfg MetaCfg) (cur i64-vec) (pos i64) (bb i64) (bc i64)) -> bh/BrBits
-    (bh/make-brbits (metacfg-src cfg) (metacfg-slen cfg) pos bb bc (i64-vec-ref cur 3) 0 (metacfg-max-aux cfg)))
-
   ;; Minimum of two fixnums.
   (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
   ;; Maximum of two fixnums.
   (def- imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
-
-  ;; Byte count reserved at the tail of out !u8-vec for 26 biased 60-bit trailer slots (cur[0..23], phase, aux).
-  (def- br-trailer-bytes () -> i64 208)
 
   ;; Usable output byte capacity of out !u8-vec (excluding its 208-byte trailer).
   (def- br-out-cap ((out &u8-vec)) -> i64 (fx- (u8-vec-len out) 208))

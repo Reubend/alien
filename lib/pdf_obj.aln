@@ -300,9 +300,6 @@
         ((and (fx= (fx- j i) 4) (string-eq-at s i "null")) (values (PNull) j))
         (t (values (POp (sub s i j)) j)))))
 
-  ;; Parses a bare token allowing indirect references ("N G R").
-  (def- parse-atom ((s str) (i i64) (n i64)) -> (values Obj i64) (parse-atom-mode s i n t))
-
   ;; True for objects that may not appear as array elements or dictionary values.
   (def- bad-member? ((o Obj)) -> bool (match o ((POp _) t) ((PErr _) t) (_ nil)))
 

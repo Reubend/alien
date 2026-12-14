@@ -86,24 +86,6 @@
     (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
         (and (fx>= b 48) (fx<= b 57)) (fx= b 45) (fx= b 95) (fx>= b 128)))
 
-  ;; Scan end of a CSS identifier starting at i in s[0, n).
-  (def- id-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (id-byte? (byte s i))) (id-end s (fx+ i 1) n) i))
-
-  ;; True when cls (whitespace-separated class string) contains exact token needle.
-  (def- has-class-go ((cls str) (i i64) (n i64) (needle str) (nl i64)) -> bool
-    (let ((a (trim-l cls i n)))
-      (if (fx>= a n)
-        nil
-        (let ((e (word-end cls a n)))
-          (if (and (fx= (fx- e a) nl) (equal (sub cls a e) needle))
-            t
-            (has-class-go cls e n needle nl))))))
-
-  ;; End of a non-whitespace token in s[i, n).
-  (def- word-end ((s str) (i i64) (n i64)) -> i64
-    (if (or (fx>= i n) (ws? (byte s i))) i (word-end s (fx+ i 1) n)))
-
   ;; True when lowercase haystack contains lowercase needle.
   (def- has-sub-ci? ((s str) (needle str)) -> bool
     (fx>= (string-find (bytes-ascii-downcase s) needle 0) 0))
@@ -121,10 +103,6 @@
               (cons nil 0)
               (parse-uint-cap s (fx+ i 1) n (fx+ (fx* acc 10) d) (fx+ cnt 1) max-v)))
           (cons nil 0)))))
-
-  ;; Match `:nth-child(expr)` via canonical browser.web_v16_sel/v16-nth-matches? (Diet Wave 7).
-  (def- match-nth-child? ((raw str) (child-idx i64) (child-cnt i64)) -> bool
-    (and (fx>= child-idx 1) (fx<= child-idx child-cnt) (w16/v16-nth-matches? raw child-idx)))
 
   ;; --- Compound Selector Matcher (delegated to canonical browser.web_v16_sel/v16-match-compound-elem?, Diet Wave 7) ---
   (def v13-sel-match-compound? ((sel str) (tag str) (id-val str) (cls str) (attrs (map str str))

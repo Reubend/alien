@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 17 fns, 2 structs | 0 effectful]
+// [Alien pure view (cpp) | 16 fns, 2 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -718,21 +718,6 @@ struct HuffTrieAcc {
     int64_t{1}
   );
   return make_hufftable(codes, lens, tacc.left, tacc.right, tacc.syms);
-}
-
-/// Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf.
-// local
-// !unique: sb: !strbuf
-[[nodiscard]] std::string huff_flush_tail(int64_t word, int64_t n, Strbuf sb) {
-  if (n <= int64_t{0}) {
-    return strbuf_to_str(sb);
-  } else {
-    return huff_flush_tail(
-      al_shr(word, int64_t{8}),
-      al_fx_sub(n, int64_t{1}),
-      strbuf_push_byte_bang(sb, (word & int64_t{255}))
-    );
-  }
 }
 
 /// Encode raw bytes into RFC 7541 Appendix B Huffman bits using a single !strbuf (self-tail-recursive for O(1)

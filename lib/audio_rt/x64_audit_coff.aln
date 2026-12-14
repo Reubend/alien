@@ -950,10 +950,6 @@
                         (if has-in "" (cat "x64_audit_coff: missing host in NULL guard before I/O in " nm)))
                (if has-out "" (cat "x64_audit_coff: missing host out NULL guard before I/O in " nm)))))
 
-  ;; True when any instruction in `insns` satisfies `pred`.
-  (def- has-insn-p ((insns (list dec/DecInsn)) (pred (fn (dec/DecInsn) bool))) -> bool
-    (cond ((null insns) nil) ((funcall pred (car insns)) t) (t (has-insn-p (cdr insns) pred))))
-
   ;; ---- Strict Base-Register Role Provenance & Publication Audit (Win64 ABI) ----
 
   ;; Abstract GPR base-register role tags for forward memory-write auditing.

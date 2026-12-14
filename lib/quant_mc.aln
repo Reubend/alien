@@ -333,13 +333,6 @@
                (u (f64/ e (f64* 0.3989422804014327 ex))))
           (f64- x (f64/ u (f64+ 1.0 (f64* (f64* x u) 0.5))))))))
 
-  ;; Unboxed local inverse standard normal CDF on (0, 1) (bit-identical to sobol/norm-inv-cdf, zero boxing).
-  (def- mc-norm-inv-cdf ((p f64)) -> f64
-    (if (not (f64> p 0.5))
-      (if (f64< p 0.02425) (mc-quantile-tail p) (mc-quantile-center p))
-      (let ((q (f64- 1.0 p)))
-        (f64- 0.0 (if (f64< q 0.02425) (mc-quantile-tail q) (mc-quantile-center q))))))
-
   ;; Counts trailing one bits of n >= 0 in registers without cross-module call.
   (def- mc-gray-bit ((n i64) (acc i64)) -> i64
     (if (fx= (fxand n 1) 1) (mc-gray-bit (fxshr n 1) (fx+ acc 1)) acc))

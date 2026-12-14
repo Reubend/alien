@@ -104,11 +104,6 @@
       (let ((c (f64/ (f64* (f64 m) (f64 (log2i m 0))) (f64 (fx+ (fx- m k) 1)))))
         (if (or (fx= best 0) (f64< c bc)) (ola-best k (fx* m 2) mx m c) (ola-best k (fx* m 2) mx best bc)))))
 
-  ;; Complex spectrum product (ar + i ai)(br + i bi) via AVX2 lane products.
-  (def- spec-mul ((ar f64-vec) (ai f64-vec) (br f64-vec) (bi f64-vec)) -> (res/Result fft/ComplexVec str)
-    (fft/complex-vec-new (f64-vec-axpy -1.0 (f64-vec-mul ai bi) (f64-vec-mul ar br))
-                         (f64-vec-add (f64-vec-mul ar bi) (f64-vec-mul ai br))))
-
   ;; 16-step refreshed complex recurrence filling (wre, wim) with cos/sin(k * step) for k in [0, n).
   (def- tw-rec-loop ((wre !f64-vec) (wim !f64-vec) (k i64) (n i64) (step f64)
                      (dc f64) (ds f64) (c f64) (s f64) (cnt i64)) -> (pair f64-vec f64-vec)

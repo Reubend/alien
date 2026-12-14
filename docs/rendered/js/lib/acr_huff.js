@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 17 fns, 2 structs | 0 effectful]
+// [Alien pure view (js) | 16 fns, 2 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -441,17 +441,6 @@ function acr_huff__acrHuffBuildTable() {
     acr_huff__hufftrieaccRight(tacc),
     acr_huff__hufftrieaccSyms(tacc)
   );
-}
-
-/** Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf. */
-// local
-/** @param {bigint} word @param {bigint} n @param {Strbuf} sb @unique sb: !strbuf @returns {string} */
-function acr_huff__huffFlushTail(word, n, sb) {
-  if ((n <= 0n)) {
-    return strbufToStr(sb);
-  } else {
-    return acr_huff__huffFlushTail((word >> 8n), al_wrap((n - 1n)), strbufPushByteBang(sb, (word & 255n)));
-  }
 }
 
 /**

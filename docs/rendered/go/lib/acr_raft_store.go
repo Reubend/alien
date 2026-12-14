@@ -566,9 +566,9 @@ func encWalEntry(e WalEntry) string {
 	return alCat(encI64(walentryTerm(e)), encI64(walentryIndex(e)), encU16(alLen(ts)), ts, encStr(walentryKey(e)), encStr(walentryV1(e)), encStr(walentryV2(e)))
 }
 
-// Map serialized tag string back to a canonical Raft command symbol.
+// Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
 // local
-func tagFromStr(s string) AlSym {
+func tagFromStr(s string) *AlSym {
 	if alEqual(s, "put") {
 		return alSym("put")
 	} else if alEqual(s, "del") {
@@ -582,11 +582,11 @@ func tagFromStr(s string) AlSym {
 	} else if alEqual(s, "cfg-rem") {
 		return alSym("cfg-rem")
 	} else {
-		return alSym(s)
+		return nil
 	}
 }
 
-// Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+// Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
 // local
 func decWalEntry(s string, off int64, end int64) *struct{ Head WalEntry; Tail int64 } {
 	if (alWrap((off + 18)) > end) {
@@ -599,26 +599,24 @@ func decWalEntry(s string, off int64, end int64) *struct{ Head WalEntry; Tail in
 		if ((tm < 0) || (idx < 1) || (tEnd > end)) {
 			return nil
 		} else {
-			kr := decStr(s, tEnd, end)
-			if (kr == nil) {
+			tag := tagFromStr(alSub(s, alWrap((off + 18)), tEnd))
+			if (tag == nil) {
 				return nil
 			} else {
-				v1r := decStr(s, alTail(kr), end)
-				if (v1r == nil) {
+				kr := decStr(s, tEnd, end)
+				if (kr == nil) {
 					return nil
 				} else {
-					v2r := decStr(s, alTail(v1r), end)
-					if (v2r == nil) {
+					v1r := decStr(s, alTail(kr), end)
+					if (v1r == nil) {
 						return nil
 					} else {
-						return alCons(makeWalentry(
-							tm,
-							idx,
-							tagFromStr(alSub(s, alWrap((off + 18)), tEnd)),
-							alHead(kr),
-							alHead(v1r),
-							alHead(v2r),
-						), alTail(v2r))
+						v2r := decStr(s, alTail(v1r), end)
+						if (v2r == nil) {
+							return nil
+						} else {
+							return alCons(makeWalentry(tm, idx, tag, alHead(kr), alHead(v1r), alHead(v2r)), alTail(v2r))
+						}
 					}
 				}
 			}

@@ -103,20 +103,6 @@
           ((fx= b 41) (if (fx= d 0) i (match-paren s (fx+ i 1) n (fx- d 1))))
           (t (match-paren s (fx+ i 1) n d))))))
 
-  (def- find-comma-top ((s str) (i i64) (end i64) (d i64)) -> i64
-    (if (fx>= i end)
-      -1
-      (let ((b (byte s i)))
-        (cond
-          ((fx= b 40) (find-comma-top s (fx+ i 1) end (fx+ d 1)))
-          ((fx= b 41) (find-comma-top s (fx+ i 1) end (if (fx> d 0) (fx- d 1) 0)))
-          ((and (fx= b 44) (fx= d 0)) i)
-          (t (find-comma-top s (fx+ i 1) end d))))))
-
-  (def- starts-ci? ((s str) (i i64) (n i64) (lit str)) -> bool
-    (let ((m (len lit)))
-      (and (fx<= (fx+ i m) n) (equal (bytes-ascii-downcase (sub s i (fx+ i m))) lit))))
-
   ;; Consolidated onto canonical browser.css_core/css-resolve-var (strict `--ident` check, fail-closed `""` on invalid var()).
   (def v14-resolve-var-bounded ((val str) (vars (map str str))) -> str
     (cond

@@ -1043,10 +1043,6 @@
   (def- take-hits ((xs (list (pair i64 f64))) (k i64) (acc (list (pair i64 f64)))) -> (list (pair i64 f64))
     (if (or (null xs) (fx<= k 0)) (reverse acc) (take-hits (cdr xs) (fx- k 1) (cons (car xs) acc))))
 
-  ;; True iff `(d1, p1)` is strictly better (smaller dist, or equal dist & smaller pk) than `(d2, p2)`.
-  (def- pair-better-p ((d1 f64) (p1 i64) (d2 f64) (p2 i64)) -> bool
-    (or (f64< d1 d2) (and (f64= d1 d2) (fx< p1 p2))))
-
   ;; True iff bit `u` is set in packed visited bitmap `vis`.
   (def- vis-test ((vis u8-vec) (u i64)) -> bool
     (not (fx= (fxand (u8-vec-ref vis (fxshr u 3)) (fxshl 1 (fxand u 7))) 0)))
@@ -1060,13 +1056,6 @@
   ;; Copy `n` lanes from `src` into larger affine `!f64-vec` `dst` (tail-rec).
   (def- grow-f64-loop ((src f64-vec) (i i64) (n i64) (dst !f64-vec)) -> !f64-vec
     (if (fx>= i n) dst (grow-f64-loop src (fx+ i 1) n (f64-vec-set dst i (f64-vec-ref src i)))))
-
-  ;; True iff `(d1, u1)` is strictly better than `(d2, u2)` under canonical `(dist ASC, pk ASC)` ordering.
-  (def- res-better-p ((view VectorSegView) (d1 f64) (u1 i64) (d2 f64) (u2 i64)) -> bool
-    (cond
-      ((f64< d1 d2) t)
-      ((f64> d1 d2) nil)
-      (t (fx< (read-node-pk-unchecked view u1) (read-node-pk-unchecked view u2)))))
 
   ;; Sift up slot `i` in single-vector candidate min-heap `cand` (`dist ASC, pk ASC`, inlined `f64<` fast path).
   (def- minheap-sift-up ((view VectorSegView) (cand !f64-vec) (i i64)) -> !f64-vec

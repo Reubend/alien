@@ -267,17 +267,6 @@
       ((ODelimFast _ _ _ _ sl) (opt-has-ref? sl))
       (_ nil)))
 
-  ;; True iff OptExpr contains any capture or wrap node.
-  (def- opt-has-cap? ((e OptExpr)) -> bool
-    (match e
-      ((OCap _ _) t) ((OWrap _ _) t) ((ODelimFast _ _ _ _ _) t)
-      ((OSeq xs) (any-opt? xs opt-has-cap?))
-      ((OChoice xs) (any-opt? xs opt-has-cap?))
-      ((OStar x) (opt-has-cap? x)) ((OPlus x) (opt-has-cap? x)) ((OOpt x) (opt-has-cap? x))
-      ((OAnd x) (opt-has-cap? x)) ((ONot x) (opt-has-cap? x))
-      ((ODirectLr b s rc _) (or (fx> (len rc) 0) (opt-has-cap? b) (opt-has-cap? s)))
-      (_ nil)))
-
   ;; Sums OptExpr node counts over xs.
   (def- opt-list-size ((xs (list OptExpr)) (acc i64)) -> i64
     (if (null xs) acc (opt-list-size (cdr xs) (fx+ acc (opt-size (car xs))))))

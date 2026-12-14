@@ -137,10 +137,6 @@
   (def- span-text ((p Ps) (i i64) (j i64)) -> str
     (if (fx<= j i) "" (sub (ps-src p) (tok-pos (tk p i)) (tok-end (tk p (fx- j 1))))))
 
-  ;; Decimal integer value of digits s[i..n) added to acc (n - i <= 15, so always a positive fixnum).
-  (def- parse-dec-i64 ((s str) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n) acc (parse-dec-i64 s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
-
   ;; Literal value of a numeric token (uses pre-parsed Tok.num for <= 15-digit integers; larger integers fall back to
   ;; BigInt/real conversion), negated when neg.
   (def- num-lit ((t0 Tok) (neg bool)) -> LitVal

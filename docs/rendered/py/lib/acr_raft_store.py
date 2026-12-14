@@ -323,9 +323,9 @@ def acr_raft_store__enc_wal_entry(e: AcrRaftStore__WalEntry) -> str:
     ts = str(acr_raft_store__walentry_tag(e))
     return (acr_raft_store__enc_i64(acr_raft_store__walentry_term(e)) + acr_raft_store__enc_i64(acr_raft_store__walentry_index(e)) + acr_raft_store__enc_u16(al_len(ts)) + ts + acr_raft_store__enc_str(acr_raft_store__walentry_key(e)) + acr_raft_store__enc_str(acr_raft_store__walentry_v1(e)) + acr_raft_store__enc_str(acr_raft_store__walentry_v2(e)))
 
-# Map serialized tag string back to a canonical Raft command symbol.
+# Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
 # local
-def acr_raft_store__tag_from_str(s: str) -> str:
+def acr_raft_store__tag_from_str(s: str) -> str | None:
     if al_equal(s, "put"):
         return sym("put")
     elif al_equal(s, "del"):
@@ -339,9 +339,9 @@ def acr_raft_store__tag_from_str(s: str) -> str:
     elif al_equal(s, "cfg-rem"):
         return sym("cfg-rem")
     else:
-        return string_to_symbol(s)
+        return None
 
-# Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+# Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
 # local
 def acr_raft_store__dec_wal_entry(s: str, off: int, end: int) -> tuple[AcrRaftStore__WalEntry, int] | None:
     if (al_wrap((off + 18)) > end):
@@ -354,29 +354,23 @@ def acr_raft_store__dec_wal_entry(s: str, off: int, end: int) -> tuple[AcrRaftSt
         if ((tm < 0) or (idx < 1) or (t_end > end)):
             return None
         else:
-            kr = acr_raft_store__dec_str(s, t_end, end)
-            if (kr is None):
+            tag = acr_raft_store__tag_from_str(al_sub(s, al_wrap((off + 18)), t_end))
+            if (tag is None):
                 return None
             else:
-                v1r = acr_raft_store__dec_str(s, tail(kr), end)
-                if (v1r is None):
+                kr = acr_raft_store__dec_str(s, t_end, end)
+                if (kr is None):
                     return None
                 else:
-                    v2r = acr_raft_store__dec_str(s, tail(v1r), end)
-                    if (v2r is None):
+                    v1r = acr_raft_store__dec_str(s, tail(kr), end)
+                    if (v1r is None):
                         return None
                     else:
-                        return cons(
-                            acr_raft_store__make_walentry(
-                                tm,
-                                idx,
-                                acr_raft_store__tag_from_str(al_sub(s, al_wrap((off + 18)), t_end)),
-                                head(kr),
-                                head(v1r),
-                                head(v2r)
-                            ),
-                            tail(v2r)
-                        )
+                        v2r = acr_raft_store__dec_str(s, tail(v1r), end)
+                        if (v2r is None):
+                            return None
+                        else:
+                            return cons(acr_raft_store__make_walentry(tm, idx, tag, head(kr), head(v1r), head(v2r)), tail(v2r))
 
 # Encode a list of WalEntry records.
 # local

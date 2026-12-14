@@ -43,10 +43,6 @@
   ;; Mask a wrapping fixnum operation to the low limb of a 64-bit word.
   (def- u32 ((x i64)) -> i64 (u32! x))
 
-  ;; Position of the highest set bit in nonzero x (0 < x < 2^60), in 0..59, via hardware i64-clz.
-  (def- msb60 ((x i64)) -> i64
-    (fx- 63 (i64-clz x)))
-
   ;; Decode bounded signed or unsigned 64-bit integers; a negative low limb signals failure.
   (def- (word a) ((x a) (signed-p bool)) -> (values i64 i64)
     (cond
@@ -757,9 +753,6 @@
             (cc--x (u32! (fx* (fxxor cc--h (fxshr cc--h 16)) 2246822507)))
             (cc--y (u32! (fx* (fxxor cc--x (fxshr cc--x 13)) 3266489909))))
        (fxshr (fx* ,w (fxxor cc--y (fxshr cc--y 16))) 32)))
-
-  ;; A row uses the high bits of a nonlinear 32-bit mix, then multiply-high range reduction.
-  (def- cms-column ((h i64) (w i64)) -> i64 (cms-col! h w))
 
   ;; The entire table was validated and copied before these in-place increments.
   (def- cms-bump ((v !i64-vec) (row i64) (end i64) (w i64) (h i64) (step i64) (amount i64)) -> !i64-vec

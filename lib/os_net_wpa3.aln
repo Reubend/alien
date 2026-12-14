@@ -152,10 +152,6 @@
       ((not (fx= (byte s i) 0)) nil)
       (t (all-zero-loop s (fx+ i 1) n))))
 
-  ;; Return true iff every byte in s equals 0.
-  (def- all-zero-str-p ((s str)) -> bool
-    (all-zero-loop s 0 (len s)))
-
   ;; Return true iff rsc is 6 bytes and every byte 0..5 equals 0 explicitly (PTK zero-floor check).
   (def- rsc6-all-zero-p ((rsc str)) -> bool
     (and (fx= (len rsc) 6)
@@ -179,13 +175,6 @@
   ;; Read an unsigned 16-bit big-endian integer from s at offset off.
   (def- read-u16-be ((s str) (off i64)) -> i64
     (fxor (fxshl (byte s off) 8) (byte s (fx+ off 1))))
-
-  ;; Read an unsigned 32-bit big-endian integer from s at offset off.
-  (def- read-u32-be ((s str) (off i64)) -> i64
-    (fxor (fxshl (byte s off) 24)
-          (fxor (fxshl (byte s (fx+ off 1)) 16)
-                (fxor (fxshl (byte s (fx+ off 2)) 8)
-                      (byte s (fx+ off 3))))))
 
   ;; Append an unsigned 16-bit big-endian integer to sb.
   (def- push-u16-be ((sb !strbuf) (v i64)) -> !strbuf
@@ -638,17 +627,6 @@
                 ((sb !strbuf) (push-u16-be sb kd-len))
                 ((sb !strbuf) (strbuf-push-str! sb kd)))
            (res/Ok (strbuf-to-str sb)))))))
-
-  ;; Return true iff every byte in s[i..end) equals 0 without allocating a slice.
-  (def- range-all-zero-p ((s str) (i i64) (end i64)) -> bool
-    (cond
-      ((fx>= i end) t)
-      ((fx<= (fx+ i 4) end)
-       (if (fx= (read-u32-be s i) 0)
-         (range-all-zero-p s (fx+ i 4) end)
-         nil))
-      ((not (fx= (byte s i) 0)) nil)
-      (t (range-all-zero-p s (fx+ i 1) end))))
 
   ;; Parse raw IEEE 802.1X EAPOL-Key wire bytes with strict length, zero-IV/ID, and bitfield checks.
   (def wpa3-parse-eapol-key ((pdu str)) -> (res/Result EapolKeyPdu str)

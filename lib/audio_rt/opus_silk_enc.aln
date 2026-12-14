@@ -95,10 +95,6 @@
            (bh (fxshr b 16)) (bl (fxand b 65535)))
       (wrap-s32 (fx+ (fx+ (fxshl (fx* ah bh) 16) (fx+ (fx* ah bl) (fx* al bh))) (fxshr (fx* al bl) 16)))))
 
-  ;; Local inlineable `silk_SMLAWB` for hot NSQ LPC/LTP inner loops (`b` already s32, `c` already s16).
-  (def- smlawb-fast ((a i64) (b i64) (c i64)) -> i64
-    (wrap-s32 (fx+ a (fxshr (fx* b c) 16))))
-
   ;; Saturating signed 32-bit add.
   (def- add-sat32 ((a i64) (b i64)) -> i64
     (let ((s (fx+ a b)))
@@ -131,10 +127,6 @@
   (def- copy-i64-slice ((dst !i64-vec) (d-off i64) (src i64-vec) (s-off i64) (i i64) (n i64)) -> !i64-vec
     (if (fx>= i n) dst (copy-i64-slice (i64-vec-set dst (fx+ d-off i) (i64-vec-ref src (fx+ s-off i)))
                                        d-off src s-off (fx+ i 1) n)))
-
-  ;; Clone `i64-vec` into fresh unique `!i64-vec`.
-  (def- clone-i64 ((src i64-vec) (dst !i64-vec) (n i64)) -> !i64-vec
-    (copy-i64-slice dst 0 src 0 0 n))
 
   ;; ===========================================================================
   ;; 48 kHz -> 8/12/16 kHz Anti-Aliased Downsampler

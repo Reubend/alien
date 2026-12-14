@@ -825,39 +825,6 @@
       (if (f64= h 0.0) (specfn-ellipkinc phi p) (finite-result (legendre-inc phi p h 2)))
       (r/Err "ellippi: invalid characteristic, amplitude or parameter")))
 
-  ;; Descends the Landen transformations while unwinding the AGM recursion (retained for scalar arm codegen).
-  ;; Carry sine/cosine alongside the phase, keeping the smaller component accurate near a quarter period.
-  (def- jacobi-phase ((u f64) (a f64) (b f64) (pow2 f64) (left i64)) -> (values f64 f64 f64)
-    (let* ((aa (f64* 0.5 (f64+ a b))) (c (f64* 0.5 (f64- a b))))
-      (if (or (fx= left 0) (f64< (fabs c) (f64* 1e-16 aa)))
-        (let ((phi (f64* (f64* pow2 u) aa))) (values (m/sin phi) (m/cos phi) phi))
-        (bind ((s f64) (co f64) (phi f64)) (jacobi-phase u aa (f64sqrt (f64* a b)) (f64* 2.0 pow2) (fx- left 1))
-          (let* ((k (f64/ c aa)) (h (f64* (f64/ a aa) (f64/ b aa)))
-                 (ks (f64* k s)) (kc (f64* k co)) (cv (f64sqrt (f64+ h (f64* kc kc))))
-                 (ph (f64* 0.5 (f64+ phi (g/geo-atan2 ks cv))))
-                 (cos2 (f64- (f64* co cv) (f64* ks s)))
-                 (sin2 (f64* s (if (f64< kc 0.0) (f64/ h (f64- cv kc)) (f64+ cv kc)))))
-            (if (f64< cos2 0.0)
-              (let ((sv (f64* (if (f64< (m/sin ph) 0.0) -1.0 1.0) (f64sqrt (f64* 0.5 (f64- 1.0 cos2))))))
-                (values sv (f64/ sin2 (f64* 2.0 sv)) ph))
-              (let ((cv1 (f64* (if (f64< (m/cos ph) 0.0) -1.0 1.0) (f64sqrt (f64* 0.5 (f64+ 1.0 cos2))))))
-                (values (f64/ sin2 (f64* 2.0 cv1)) cv1 ph))))))))
-
-  ;; Returns raw Jacobi components for a finite argument in the real parameter domain (used by scalar arm codegen).
-  (def- jacobi-kernel ((u f64) (p f64)) -> (values f64 f64 f64 f64)
-    (cond
-      ((f64= p 0.0) (values (m/sin u) (m/cos u) 1.0 u))
-      ((f64= p 1.0)
-       (let* ((e (m/exp (f64* -1.0 (fabs u)))) (d (f64/ (f64* 2.0 e) (f64+ 1.0 (f64* e e)))) (s (m/tanh u)))
-         (values s d d (g/geo-atan2 s d))))
-      (t (let* ((d0 (f64sqrt (f64- 1.0 p))) (neg (f64< p 0.0)) (b (if neg (f64/ 1.0 d0) d0))
-                (arg (if neg (f64* u d0) u)))
-           (bind ((s f64) (c f64) (phi f64)) (jacobi-phase arg 1.0 b 1.0 32)
-             (let* ((sb (f64* b s)) (d (f64sqrt (f64+ (f64* c c) (f64* sb sb)))))
-               (if neg (values (f64/ sb d) (f64/ c d) (f64/ 1.0 d)
-                         (f64+ phi (g/geo-atan2 (f64* (f64- b 1.0) (f64* s c)) (f64+ (f64* c c) (f64* b (f64* s s))))))
-                 (values s c d phi))))))))
-
   ;; Exact sign (+1.0 or -1.0) of sin(ph) when |sin(ph)| > 0.707 (at least pi/4 from every zero); pure XMM for |ph| < 1e8.
   (def- phase-sin-sign ((ph f64)) -> f64
     (cond

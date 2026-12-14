@@ -103,9 +103,6 @@
   ;; Maximum safe exact integer bound (2^52 = 4 PiB) shared across i64 fixnum and f64 exact integers.
   (def- max-safe-i64 () -> i64 4503599627370496)
 
-  ;; Floating-point representation of max-safe-i64.
-  (def- max-safe-f64 () -> f64 4503599627370496.0)
-
   ;; Maximum world-size supported by the planner to keep W x W split matrices bounded.
   (def- max-world-size () -> i64 16384)
 

@@ -160,10 +160,6 @@
     (if (null names) nil
       (cons (cat ".param .u64 p_" (car names) ", .param .u64 p_" (car names) "_len") (slice-params (cdr names)))))
 
-  ;; Scalar u32 parameter declarations.
-  (def- u32-params ((names (list str))) -> (list str)
-    (if (null names) nil (cons (cat ".param .u32 p_" (car names)) (u32-params (cdr names)))))
-
   ;; Loads slice pointer p_<name> into global address register rd.
   (def- ld-ptr ((name str) (rd str)) -> (list str)
     (list (ins (cat "ld.param.u64 " rd ", [p_" name "]")) (ins (cat "cvta.to.global.u64 " rd ", " rd))))
@@ -654,26 +650,6 @@
                      (pack2 dt (funcall u 1) (rg acc (fx+ (fx* 4 j0) 2)) (rg acc (fx+ (fx* 4 j0) 3)))
                      (if (fx< j1 nt) (pack2 dt (funcall u 2) (rg acc (fx* 4 j1)) (rg acc (fx+ (fx* 4 j1) 1))) (ins (cat "mov.b32 " (funcall u 2) ", 0")))
                      (if (fx< j1 nt) (pack2 dt (funcall u 3) (rg acc (fx+ (fx* 4 j1) 2)) (rg acc (fx+ (fx* 4 j1) 3))) (ins (cat "mov.b32 " (funcall u 3) ", 0"))))))))
-
-  ;; Stores a [16 rows x w] f32 accumulator block (rows r7 / r8 under p10 / p11) as 16-bit pairs (or f32 pairs) to
-  ;; base + ((r6 + row) * ldr + col0 + 8 n + 2 t) * esz.
-  (def- store-acc16 ((dt sym) (acc str) (w i64) (base str) (ldr str) (col0 str) (cimm i64) (pa str) (pb str)) -> (list str)
-    (let ((esz (if (eq dt 'f32) 4 2)))
-      (append
-        (list (ins "shl.b32 %r21, %r4, 1") (ins (cat "add.u32 %r21, %r21, " col0))
-              (ins "add.u32 %r20, %r6, %r7") (ins (cat "mad.lo.u32 %r22, %r20, " ldr ", %r21"))
-              (ins "add.u32 %r20, %r6, %r8") (ins (cat "mad.lo.u32 %r23, %r20, " ldr ", %r21")))
-        (addr "%rd61" base "%r22" esz) (addr "%rd62" base "%r23" esz)
-        (for-n (fx/ w 8)
-               (lambda ((n i64)) -> (list str)
-                 (let ((off (str (fx* esz (fx+ cimm (fx* 8 n))))))
-                   (if (eq dt 'f32)
-                     (list (ins (cat "@" pa " st.global.v2.f32 [%rd61+" off "], {" (rg acc (fx* 4 n)) ", " (rg acc (fx+ (fx* 4 n) 1)) "}"))
-                           (ins (cat "@" pb " st.global.v2.f32 [%rd62+" off "], {" (rg acc (fx+ (fx* 4 n) 2)) ", " (rg acc (fx+ (fx* 4 n) 3)) "}")))
-                     (list (pack2 dt "%r30" (rg acc (fx* 4 n)) (rg acc (fx+ (fx* 4 n) 1)))
-                           (pack2 dt "%r31" (rg acc (fx+ (fx* 4 n) 2)) (rg acc (fx+ (fx* 4 n) 3)))
-                           (ins (cat "@" pa " st.global.b32 [%rd61+" off "], %r30"))
-                           (ins (cat "@" pb " st.global.b32 [%rd62+" off "], %r31"))))))))))
 
   ;; Column sums over valid rows of the warp's P fragments, reduced across the CTA into shared red (f32 [w][sp]) and
   ;; then into pbar (f32 [sp], scaled by mul), both at byte offsets of fa_smem.

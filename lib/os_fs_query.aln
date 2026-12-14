@@ -159,19 +159,6 @@
         ((fx< (len s) pl) nil)
         (t (string-eq-at s 0 p)))))
 
-  ;; True when authoritative ObjectMeta matches all QuerySpec predicates.
-  (def- meta-matches-spec-p ((om ObjectMeta) (spec QuerySpec)) -> bool
-    (let ((tag (queryspec-tag spec))
-          (lp (queryspec-label-prefix spec))
-          (tm (queryspec-type-mask spec))
-          (lo (queryspec-min-cls spec))
-          (hi (queryspec-max-cls spec)))
-      (and (or (fx= (len tag) 0) (not (null (member tag (objectmeta-tags om)))))
-           (has-prefix-p (objectmeta-label om) lp)
-           (or (fx<= tm 0) (not (fx= (fxand tm (objectmeta-type-bit om)) 0)))
-           (or (fx< lo 0) (fx>= (objectmeta-conf-cls om) lo))
-           (or (fx< hi 0) (fx<= (objectmeta-conf-cls om) hi)))))
-
   ;; Apply PolicyFloor to live ObjectMeta om without redundant entries lookup or struct allocation when unchanged.
   (def- overlay-live-meta ((om ObjectMeta) (flrs (map i64 PolicyFloor))) -> ObjectMeta
     (let ((pf (get-or flrs (objectmeta-obj-id om) nil)))

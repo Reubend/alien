@@ -1051,11 +1051,6 @@
     (emit p (string-join (list "LT_GEMM" ep a b "none" (str m) (str n) (str k)
                                (if ta "1" "0") (if tb "1" "0")) " ")))
 
-  ;; Emits cuBLASLt LT_GEMM_ACC none a b none c m n k ta tb (beta = 1.0 residual accumulate).
-  (def- lt-gemm-acc ((p PlePe) (a str) (b str) (c str) (m i64) (n i64) (k i64) (ta bool) (tb bool)) -> PlePe
-    (emit p (string-join (list "LT_GEMM_ACC" "none" a b "none" c (str m) (str n) (str k)
-                               (if ta "1" "0") (if tb "1" "0")) " ")))
-
   ;; Emits KERNEL_LAUNCH for a named kernel in kids, failing closed if missing.
   (def- klaunch ((p PlePe) (kids (map str i64)) (name str) (grid (list i64)) (bx i64) (args (list str))) -> PlePe
     (let ((kid (map-get-or kids name -1)))

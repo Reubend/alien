@@ -670,22 +670,6 @@
   ;; Zero-copy direct byte-offset block tape scanner for md-to-html-opts
   ;; ---------------------------------------------------------------------------
 
-  ;; Copies tlen words from src into dst[0..tlen) when growing the block tape.
-  (def- tape-copy ((src i64-vec) (dst !i64-vec) (i i64) (tlen i64)) -> !i64-vec
-    (if (fx>= i tlen) dst (tape-copy src (put dst i (at src i)) (fx+ i 1) tlen)))
-
-  ;; Appends one 2-word block record (w0, w1) at index tlen onto growable affine tape v (slots 0..3 reserved for scratch).
-  (def- tape-push2 ((v !i64-vec) (tlen i64) (w0 i64) (w1 i64)) -> !i64-vec
-    (let* ((cap (len v))
-           ((v1 !i64-vec) (if (fx<= (fx+ tlen 2) cap) v (tape-copy v (i64-vec-make (fx* cap 2) 0) 0 tlen))))
-      (put (put v1 tlen w0) (fx+ tlen 1) w1)))
-
-  ;; Appends one 4-word block record (tag 3 fenced code) at index tlen onto growable affine tape v.
-  (def- tape-push4 ((v !i64-vec) (tlen i64) (tag i64) (a i64) (b i64) (c i64)) -> !i64-vec
-    (let* ((cap (len v))
-           ((v1 !i64-vec) (if (fx<= (fx+ tlen 4) cap) v (tape-copy v (i64-vec-make (fx* cap 2) 0) 0 tlen))))
-      (put (put (put (put v1 tlen tag) (fx+ tlen 1) a) (fx+ tlen 2) b) (fx+ tlen 3) c)))
-
   ;; Skips ASCII space bytes (32) inside s[i..end).
   (def- skip-sp-only ((s str) (i i64) (end i64)) -> i64
     (if (and (fx< i end) (fx= (byte s i) 32)) (skip-sp-only s (fx+ i 1) end) i))
@@ -701,14 +685,6 @@
       ((fx= (byte s pos) 10) t)
       ((not (hws-p (byte s pos))) nil)
       (t (all-hws-p s (fx+ pos 1) (line-eol s pos n)))))
-
-  ;; Advances past consecutive blank lines starting at pos, returning first non-blank line start or n.
-  (def- skip-blank-pos ((s str) (pos i64) (n i64)) -> i64
-    (if (fx>= pos n) n
-      (let ((eol (line-eol s pos n)))
-        (if (all-hws-p s pos eol)
-          (skip-blank-pos s (if (fx< eol n) (fx+ eol 1) n) n)
-          pos))))
 
   ;; SIMD search for a closing fence (0..3 spaces + >= flen of fch + only hws to EOL) starting at cur >= code-lo.
   ;; Returns (values code-hi after-close-pos), with code-hi = -1 when unclosed.
@@ -775,10 +751,6 @@
              (lo (if (and (fx< p thi) (fx= (byte s p) 124)) (fx+ p 1) p))
              (hi (if (and (fx> thi lo) (fx= (byte s (fx- thi 1)) 124)) (fx- thi 1) thi)))
         (if (fx>= lo hi) 0 (count-pipe-loop s lo hi 0)))))
-
-  ;; Local inline horizontal whitespace skip backward inside s[lo..hi).
-  (def- t-skip-bwd ((s str) (lo i64) (hi i64)) -> i64
-    (if (and (fx> hi lo) (let ((b (byte s (fx- hi 1)))) (or (fx= b 32) (fx= b 9)))) (t-skip-bwd s lo (fx- hi 1)) hi))
 
   ;; True when byte ch at start of a tight list item's text cannot open a nested block or ref-def.
   (def- fast-item-text-ok? ((s str) (ilo i64) (ihi i64)) -> bool

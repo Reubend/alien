@@ -114,10 +114,6 @@
   (def- (map-go! !e) ((xs (list any)) (f (fn (any) any !e)) (acc (list any))) -> (list any) !e
     (if (null xs) (reverse acc) (map-go! (cdr xs) f (cons (funcall f (car xs)) acc))))
 
-  ;; Concatenates a list of lists.
-  (def- concat-go ((xss (list any)) (acc (list any))) -> (list any)
-    (if (null xss) acc (concat-go (cdr xss) (append acc (car xss)))))
-
   ;; Derived per-rank dimensions for model md at tensor-parallel degree tp.
   (def- dims ((md pt/PtModel) (tp i64)) -> any
     (let* ((d (pt/ptmodel-dim md)) (h (pt/ptmodel-heads md)) (kv (pt/ptmodel-kv-heads md))

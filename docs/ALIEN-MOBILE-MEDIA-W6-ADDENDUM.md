@@ -252,7 +252,7 @@ Every new scratch buffer, lookup table, descriptor vector, and setup loop is acc
   - `B_filt_luts(n_lut) = n_lut * cap_align(256) = 320 * n_lut` bytes (`n_lut` = number of `FilterBrightness` + `FilterContrast` stages).
   - `W_filt_luts(n_lut) = 256 * n_lut` work units (debited during `filter-preflight` and included in `W_filter` / `W_pipe`; e.g., 100 brightness stages on a `1x1` frame charge `32,000` bytes and `25,600` work units).
   - `B_filt_row(w, ch) = 2 * cap_align(ch * w) + cap_align(w) + 320` when any stage uses planar scratch (exact byte-for-byte sum of `in_planes`, `out_planes`, `y_row`, immutable `offs` `cap_align(32) = 128 B`, and `!spec` `cap_align(96) = 192 B`), else `0`. At 1080p `ch = 4`: `2 * 7,744 + 1,984 + 320 = 17,792` bytes.
-  - Charged in [`filter-frame`](../lib/media_filter.aln#L525) (`B_filter_serial` and `W_filter`) and `media_pipeline` (`B_shared += B_filt_luts`, `B_band_work += B_filt_row(grade_w, pipe_ch)`, `W_pipe += W_filt_luts`).
+  - Charged in [`filter-frame`](../lib/media_filter.aln#L514) (`B_filter_serial` and `W_filter`) and `media_pipeline` (`B_shared += B_filt_luts`, `B_band_work += B_filt_row(grade_w, pipe_ch)`, `W_pipe += W_filt_luts`).
 - **3D LUT axis table (`lib/media_lut.aln`, `lib/media_pipeline.aln`):**
   - `B_lut_axis = cap_align(1024) = 1,088` bytes, `W_lut_axis = 256` work units.
   - Charged in `lut-apply-frame` (`wb += B_lut_axis`, `wk += W_lut_axis`) and `media_pipeline` (`B_shared += B_lut_axis`, `W_pipe += W_lut_axis` when `has_lut?`).

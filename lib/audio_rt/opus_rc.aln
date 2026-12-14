@@ -460,16 +460,6 @@
                    (values fb1 fr1 offs1 err1))
                  (enc-norm-scalars e stor eo fb2 fr2 (fx+ nbits 8) offs2 nrng nval 0 (fxand c 255) err2)))))))))
 
-  ;; Renormalize `EcEnc` until `rng > EC_CODE_BOT` (`ec_enc_normalize`, guards `rng <= 0`).
-  (def- enc-normalize ((e EcEnc)) -> EcEnc
-    (let ((r (ecenc-rng e)))
-      (cond
-        ((fx<= r 0) (enc-set-err e))
-        ((fx> r (EC-CODE-BOT)) e)
-        (t (enc-norm-scalars e (ecenc-storage e) (ecenc-end-offs e) (ecenc-first-byte e) (ecenc-front-rev e)
-                             (ecenc-nbits-total e) (ecenc-offs e) r (ecenc-val e) (ecenc-ext e)
-                             (ecenc-rem e) (ecenc-error e))))))
-
   ;; Update `(val, rng)` on `e` and renormalize in a single `EcEnc` allocation.
   (def- enc-set-vr ((e EcEnc) (nval i64) (nrng i64)) -> EcEnc
     (let ((r (fxand nrng (U32-MASK)))

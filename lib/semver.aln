@@ -826,10 +826,6 @@
     (if (null bs) acc
       (let ((c (set-and a (car bs)))) (and-row a (cdr bs) (if (set-sat? c) (cons c acc) acc)))))
 
-  ;; Distributes a conjunction over both disjunctions.
-  (def- and-all ((as (list ReqSet)) (bs (list ReqSet)) (acc (list ReqSet))) -> (list ReqSet)
-    (if (null as) (reverse acc) (and-all (cdr as) bs (and-row (car as) bs acc))))
-
   ;; Satisfiable pairwise intersections; whenever more than 1024 accumulate they are normalized, and more than 256
   ;; normalized alternatives (which could never print within the comparator cap) fail.
   (def- and-capped ((as (list ReqSet)) (bs (list ReqSet)) (acc (list ReqSet)) (n i64)) -> (r/Result (list ReqSet) str)

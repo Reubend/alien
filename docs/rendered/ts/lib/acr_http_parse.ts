@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 150 fns, 4 structs | 39 effectful]
+// [Alien pure view (ts) | 149 fns, 4 structs | 39 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 type AlRecord<T> = ReadonlyMap<symbol, T[keyof T]>;
@@ -359,12 +359,6 @@ export namespace acr_http_parse {
     } else {
       return parseHexLoop(s, lo, hi, 0n, 0n);
     }
-  }
-
-  /** Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes). */
-  // local
-  function parseHexIntExt(s: string): [bigint, bigint] {
-    return parseHexIntExtRange(s, 0n, al_len(s));
   }
 
   /** Encodes a single 0..15 nibble into its lowercase ASCII hex byte string. */
@@ -3089,11 +3083,11 @@ export namespace acr_http_parse {
     } else if (((hlen === 1n) && hdrs.has("content-type"))) {
       const ct = (hdrs.get("content-type") ?? null);
       return formatSimpleResponse(statusLine, (() => {
-        const __xar_t18_tmp536 = canonicalContentTypeLine(ct);
-        if ((__xar_t18_tmp536 === null)) {
+        const __xar_t18_tmp535 = canonicalContentTypeLine(ct);
+        if ((__xar_t18_tmp535 === null)) {
           return ("content-type: " + sanitizeHdrStr(al_str(ct)) + "\r\n");
         } else {
-          const line = __xar_t18_tmp536;
+          const line = __xar_t18_tmp535;
           return line;
         }
       })(), connHdr, body, al_len(body0), noBody);

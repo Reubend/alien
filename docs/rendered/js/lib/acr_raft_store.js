@@ -361,9 +361,9 @@ function acr_raft_store__encWalEntry(e) {
   return (acr_raft_store__encI64(acr_raft_store__walentryTerm(e)) + acr_raft_store__encI64(acr_raft_store__walentryIndex(e)) + acr_raft_store__encU16(al_len(ts)) + ts + acr_raft_store__encStr(acr_raft_store__walentryKey(e)) + acr_raft_store__encStr(acr_raft_store__walentryV1(e)) + acr_raft_store__encStr(acr_raft_store__walentryV2(e)));
 }
 
-/** Map serialized tag string back to a canonical Raft command symbol. */
+/** Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags. */
 // local
-/** @param {string} s @returns {string} */
+/** @param {string} s @returns {(string | null)} */
 function acr_raft_store__tagFromStr(s) {
   if (al_equal(s, "put")) {
     return sym("put");
@@ -378,11 +378,11 @@ function acr_raft_store__tagFromStr(s) {
   } else if (al_equal(s, "cfg-rem")) {
     return sym("cfg-rem");
   } else {
-    return stringToSymbol(s);
+    return null;
   }
 }
 
-/** Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1. */
+/** Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag. */
 // local
 /** @param {string} s @param {bigint} off @param {bigint} end @returns {([AcrRaftStore__WalEntry, bigint] | null)} */
 function acr_raft_store__decWalEntry(s, off, end) {
@@ -396,29 +396,24 @@ function acr_raft_store__decWalEntry(s, off, end) {
     if (((tm < 0n) || (idx < 1n) || (tEnd > end))) {
       return null;
     } else {
-      const kr = acr_raft_store__decStr(s, tEnd, end);
-      if ((kr === null)) {
+      const tag = acr_raft_store__tagFromStr(al_sub(s, al_wrap((off + 18n)), tEnd));
+      if ((tag === null)) {
         return null;
       } else {
-        const v1r = acr_raft_store__decStr(s, tail(kr), end);
-        if ((v1r === null)) {
+        const kr = acr_raft_store__decStr(s, tEnd, end);
+        if ((kr === null)) {
           return null;
         } else {
-          const v2r = acr_raft_store__decStr(s, tail(v1r), end);
-          if ((v2r === null)) {
+          const v1r = acr_raft_store__decStr(s, tail(kr), end);
+          if ((v1r === null)) {
             return null;
           } else {
-            return cons(
-              acr_raft_store__makeWalentry(
-                tm,
-                idx,
-                acr_raft_store__tagFromStr(al_sub(s, al_wrap((off + 18n)), tEnd)),
-                head(kr),
-                head(v1r),
-                head(v2r)
-              ),
-              tail(v2r)
-            );
+            const v2r = acr_raft_store__decStr(s, tail(v1r), end);
+            if ((v2r === null)) {
+              return null;
+            } else {
+              return cons(acr_raft_store__makeWalentry(tm, idx, tag, head(kr), head(v1r), head(v2r)), tail(v2r));
+            }
           }
         }
       }

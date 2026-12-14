@@ -410,17 +410,6 @@
       (t (let ((i1 (fx+ i 1)))
            (count-adj-dups p ind i1 n (fx+ (i32-vec-ref p i1) 1) (i32-vec-ref p (fx+ i1 1)) dups)))))
 
-  ;; Builds canonical CSR from row-major sorted lanes (duplicates adjacent): zero-copy when duplicate-free, exact-size single alloc otherwise.
-  (def- canonical-from-sorted ((nrows i64) (ncols i64) (p i32-vec) (ind i32-vec) (dat f64-vec)) -> CsrMatrix
-    (let* ((nnz (f64-vec-len dat))
-           (dups (if (fx<= nrows 0) 0 (count-adj-dups p ind 0 nrows (fx+ (i32-vec-ref p 0) 1) (i32-vec-ref p 1) 0))))
-      (if (fx= dups 0)
-        (make-csrmatrix nrows ncols p ind dat)
-        (let* ((w (fx- nnz dups))
-               (sd (sum-dups p ind dat (i32-vec-make (fx+ nrows 1) 0) (i32-vec-make w 0) (f64-vec-make w 0.0)
-                             0 nrows 0 0 0)))
-          (make-csrmatrix nrows ncols (at sd 0) (at sd 1) (at sd 2))))))
-
   ;; Validates COO input lengths, dimensions, caps and values before any large allocation.
   (def- coo-precheck ((nrows i64) (ncols i64) (rows i64-vec) (cols i64-vec) (vals f64-vec)) -> (res/Result i64 str)
     (let ((nnz (f64-vec-len vals)))
@@ -1287,13 +1276,6 @@
       (let* ((b (fxshl idx 1)) (r0 (i32-vec-ref st b)) (r1 (i32-vec-ref st (fx+ b 1))))
         (merge-plan-strips-u parts st (fx+ idx 1) (f64-prefix-at (vec-ref parts idx) y r0 0 (fx- r1 r0))))))
 
-  ;; Copies strip results back into reusable unique y in place.
-  (def- merge-strips-u ((parts (vec f64-vec)) (ranges (vec (pair i64 i64))) (idx i64) (nb i64) (y !f64-vec)) -> !f64-vec
-    (if (fx>= idx nb)
-      y
-      (let* ((rg (vec-ref ranges idx)) (src (vec-ref parts idx)))
-        (merge-strips-u parts ranges (fx+ idx 1) nb (f64-prefix-at src y (car rg) 0 (fx- (cdr rg) (car rg)))))))
-
   ;; Computes generic CSR y = A x; always re-checks structure and column bounds (no closure-seal trust).
   (def csr-spmv ((a CsrMatrix) (x f64-vec)) -> (res/Result f64-vec str)
     (match (spmv-precheck a x)
@@ -1327,14 +1309,6 @@
              (r1 (if (fx= idx (fx- nb 1)) n (indptr-lower-bound p prev n target)))
              (r1c (if (fx< r1 prev) prev r1)))
         (strip-ranges p n nnz (fx+ idx 1) nb r1c (cons (cons prev r1c) acc)))))
-
-  ;; Copies strip results back into one row-ordered output vector.
-  (def- merge-strips ((parts (vec f64-vec)) (ranges (vec (pair i64 i64))) (idx i64) (nb i64) (y !f64-vec)) -> f64-vec
-    (if (fx>= idx nb)
-      y
-      (let* ((rg (vec-ref ranges idx))
-             (src (vec-ref parts idx)))
-        (merge-strips parts ranges (fx+ idx 1) nb (f64-prefix-at src y (car rg) 0 (fx- (cdr rg) (car rg)))))))
 
   ;; Copies src[0..cnt) into dst[off..off+cnt) in an affine loop that auto-vectorizes to AVX2.
   (def- f64-prefix-at ((src &f64-vec) (dst !f64-vec) (off i64) (k i64) (cnt i64)) -> !f64-vec

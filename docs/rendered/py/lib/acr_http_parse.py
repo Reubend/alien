@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 150 fns, 4 structs | 39 effectful]
+# [Alien pure view (python) | 149 fns, 4 structs | 39 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -332,11 +332,6 @@ def acr_http_parse__parse_hex_int_ext_range(s: str, lo: int, hi: int) -> tuple[i
         return (-1, 0)
     else:
         return acr_http_parse__parse_hex_loop(s, lo, hi, 0, 0)
-
-# Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
-# local
-def acr_http_parse__parse_hex_int_ext(s: str) -> tuple[int, int]:
-    return acr_http_parse__parse_hex_int_ext_range(s, 0, al_len(s))
 
 # Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
 # local
@@ -2583,11 +2578,11 @@ def acr_http_parse__format_http_response_parts(status0: int, hdrs: AcrHttpParse_
     elif (al_num_eq(hlen, 1) and ("content-type" in hdrs)):
         ct = hdrs.get("content-type")
         return acr_http_parse__format_simple_response(status_line, (
-            lambda __xar_t18_tmp536:
+            lambda __xar_t18_tmp535:
                 (
                     ("content-type: " + acr_http_parse__sanitize_hdr_str(str(ct)) + "\r\n")
-                    if (__xar_t18_tmp536 is None)
-                    else (lambda line: line)(__xar_t18_tmp536)
+                    if (__xar_t18_tmp535 is None)
+                    else (lambda line: line)(__xar_t18_tmp535)
                 )
         )(acr_http_parse__canonical_content_type_line(ct)), conn_hdr, body, al_len(body0), no_body)
     else:

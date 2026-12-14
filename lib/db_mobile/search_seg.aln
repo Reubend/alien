@@ -169,12 +169,6 @@
       acc
       (sum-decoded-norms norms (fx+ i 1) nf (fx+ acc (sn/norm-decode (vec-ref norms i))))))
 
-  ;; Sum decoded norm lengths directly from raw byte slice raw[off..off+nf) (zero alloc, tail-rec).
-  (def- sum-raw-norms ((raw str) (off i64) (i i64) (nf i64) (acc i64)) -> i64
-    (if (fx>= i nf)
-      acc
-      (sum-raw-norms raw off (fx+ i 1) nf (fx+ acc (sn/norm-decode (char-code-at raw (fx+ off i)))))))
-
   ;; ---------------------------------------------------------------------------
   ;; ADMF v1 Encoding (Zero-Copy Streaming CRC32C)
   ;; ---------------------------------------------------------------------------

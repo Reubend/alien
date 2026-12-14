@@ -551,51 +551,6 @@
   (def legacy-decode-entities ((s str)) -> str
     (if (fx< (find-char s 0 (len s) 38) 0) s (decode-ents-go s 0 (len s) (strbuf-new (len s)))))
 
-  ;; True when index k in s is at EOF or a tag-name delimiter (`>`, `/` or HTML whitespace).
-  (def- tag-delim? ((s str) (k i64) (n i64)) -> bool
-    (or (fx>= k n) (hws? (byte s k)) (fx= (byte s k) 62) (fx= (byte s k) 47)))
-
-  ;; Crude bounded markup stripper for the forgiving fallback: bulk-copies plain text between `<...>` tags and
-  ;; fast-skips comments plus script/style/svg/math/noscript/template/iframe bodies (requiring tag-name boundaries).
-  (def- strip-tags-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
-    (if (fx>= i n)
-      (strbuf-to-str sb)
-      (let ((lt (find-char s i n 60)))
-        (if (fx< lt 0)
-          (strbuf-to-str (strbuf-push-slice! sb s i n))
-          (let* (((sb1 !strbuf) (if (fx> lt i) (strbuf-push-slice! sb s i lt) sb)))
-            (if (and (fx<= (fx+ lt 4) n) (equal (sub s lt (fx+ lt 4)) "<!--"))
-              (let ((ce (string-find s "-->" (fx+ lt 4))))
-                (strip-tags-go s (if (fx< ce 0) n (fx+ ce 3)) n sb1))
-              (let* ((gt (find-char s lt n 62))
-                     (e (if (fx< gt 0) n (fx+ gt 1)))
-                     (tg (bytes-ascii-downcase (sub s lt (imin (fx+ lt 10) n))))
-                     (skip-to (cond
-                                ((and (fx>= (len tg) 7) (equal (sub tg 0 7) "<script") (tag-delim? s (fx+ lt 7) n))
-                                 (find-sub-ci s "</script" e n))
-                                ((and (fx>= (len tg) 6) (equal (sub tg 0 6) "<style") (tag-delim? s (fx+ lt 6) n))
-                                 (find-sub-ci s "</style" e n))
-                                ((and (fx>= (len tg) 4) (equal (sub tg 0 4) "<svg") (tag-delim? s (fx+ lt 4) n))
-                                 (find-sub-ci s "</svg" e n))
-                                ((and (fx>= (len tg) 5) (equal (sub tg 0 5) "<math") (tag-delim? s (fx+ lt 5) n))
-                                 (find-sub-ci s "</math" e n))
-                                ((and (fx>= (len tg) 9) (equal (sub tg 0 9) "<noscript") (tag-delim? s (fx+ lt 9) n))
-                                 (find-sub-ci s "</noscript" e n))
-                                ((and (fx>= (len tg) 9) (equal (sub tg 0 9) "<template") (tag-delim? s (fx+ lt 9) n))
-                                 (find-sub-ci s "</template" e n))
-                                ((and (fx>= (len tg) 7) (equal (sub tg 0 7) "<iframe") (tag-delim? s (fx+ lt 7) n))
-                                 (find-sub-ci s "</iframe" e n))
-                                (t e))))
-                (strip-tags-go s (if (fx< skip-to 0) n skip-to) n (strbuf-push-byte! sb1 32)))))))))
-
-  ;; First index >= i of the lowercase ASCII needle nd (starting with '<') in s (ASCII case-insensitive), or -1.
-  (def- find-sub-ci ((s str) (nd str) (i i64) (n i64)) -> i64
-    (let ((p (bytes-find-byte s i 60)))
-      (cond
-        ((or (fx< p 0) (fx> (fx+ p (len nd)) n)) -1)
-        ((equal (bytes-ascii-downcase (sub s p (fx+ p (len nd)))) nd) p)
-        (t (find-sub-ci s nd (fx+ p 1) n)))))
-
   ;; Fallback LegacyDoc holding one body text node (entities decoded) for input the html5 parser rejects.
   (def- fallback-text-doc ((raw str)) -> LegacyDoc
     (let* ((txt (if (fx> (len raw) 65536) (sub raw 0 65536) raw))

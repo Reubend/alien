@@ -341,13 +341,6 @@
   (def- qnan () -> f64
     (g/bits->f64 9221120237041090560))
 
-  ;; Index of the minimum (want-max nil) or maximum of vs[m] and the values of vs[i..j) (the earliest on ties;
-  ;; NaN never wins a comparison). Tracking the index keeps the loop free of f64 joins.
-  (def- extreme-index ((vs f64-vec) (i i64) (j i64) (m i64) (want-max bool)) -> i64
-    (if (fx>= i j) m
-      (let ((x (f64-vec-ref vs i)) (y (f64-vec-ref vs m)))
-        (extreme-index vs (fx+ i 1) j (if (if want-max (f64> x y) (f64< x y)) i m) want-max))))
-
   ;; Index of the first non-NaN value of vs[i..j), or j.
   (def- first-number ((vs f64-vec) (i i64) (j i64)) -> i64
     (cond ((fx>= i j) j) ((f64= (f64-vec-ref vs i) (f64-vec-ref vs i)) i) (t (first-number vs (fx+ i 1) j))))

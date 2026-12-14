@@ -1273,24 +1273,6 @@
               (bit (fxshl 1 (fxand ord 7))))
           (not (fx= (fxand b bit) 0))))))
 
-  ;; Stream-count exact deleted ordinals in raw[pos..end) against bitmap dr (zero alloc; 100% tail-recursive).
-  (def- count-del-in-raw-postings ((raw ext-bytes) (pos i64) (end i64) (i i64) (df i64) (nf i64)
-                                   (dr SearchDelRec) (has-prev bool) (prev i64) (acc i64)) -> i64
-    (if (fx>= i df)
-      acc
-      (bind (d p1 ok1) (read-uvarint raw pos end)
-        (if (not ok1)
-          -1
-          (let ((ord (if has-prev (fx+ (fx+ prev 1) d) d)))
-            (bind (fm p2 ok2) (read-uvarint raw p1 end)
-              (if (not ok2)
-                -1
-                (bind (ok3 p3) (skip-posting-tfs raw p2 end fm 0 nf)
-                  (if (not ok3)
-                    -1
-                    (count-del-in-raw-postings raw p3 end (fx+ i 1) df nf dr t ord
-                                               (if (search-del-is-deleted-p dr ord) (fx+ acc 1) acc)))))))))))
-
   ;; Stream-count exact deleted ordinals in raw[pos..end) against map del-m (zero alloc; 100% tail-recursive).
   (def- count-del-map-in-postings ((raw ext-bytes) (pos i64) (end i64) (i i64) (df i64) (nf i64)
                                    (del-m (map i64 bool)) (has-prev bool) (prev i64) (acc i64)) -> i64

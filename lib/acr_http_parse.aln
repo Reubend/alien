@@ -266,10 +266,6 @@
       (values -1 0)
       (parse-hex-loop s lo hi 0 0)))
 
-  ;; Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
-  (def- parse-hex-int-ext ((s str)) -> (values i64 i64)
-    (parse-hex-int-ext-range s 0 (len s)))
-
   ;; Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
   (def- nibble-to-hex ((d i64)) -> str
     (bytes-byte (if (fx< d 10) (fx+ 48 d) (fx+ 87 d))))

@@ -773,12 +773,6 @@
       (let ((v (i64-vec-ref src i)))
         (pack-u8-idx src (fx+ i 1) n (u8-vec-set out i (if (fx< v 0) 255 v))))))
 
-  ;; Shifts pop[0..ns) and rng[0..8) from iw[2m..2m+ns+8) down to iw[0..ns+8) so pop-off = 0 in gb-run-blk.
-  (def- compact-iw! ((iw !i64-vec) (src i64) (dst i64) (n i64)) -> !i64-vec
-    (if (fx>= dst n) iw
-      (let ((v (i64-vec-ref iw (fx+ src dst))))
-        (compact-iw! (i64-vec-set iw dst v) src (fx+ dst 1) n))))
-
   ;; Narrows a fixnum-safe u64 result (< 2^60) to i64.
   (defmacro ssa-u64->fx (v)
     `(let ((x# ,v)) (if (fixnump x#) x# 0)))

@@ -116,12 +116,6 @@
            (tacc (huff-trie-build codes lens (i64-vec-make 520 -1) (i64-vec-make 520 -1) (i64-vec-make 520 -1) 0 1)))
       (make-hufftable codes lens (hufftrieacc-left tacc) (hufftrieacc-right tacc) (hufftrieacc-syms tacc))))
 
-  ;; Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf.
-  (def- huff-flush-tail ((word i64) (n i64) (sb !strbuf)) -> str
-    (if (fx<= n 0)
-      (strbuf-to-str sb)
-      (huff-flush-tail (fxshr word 8) (fx- n 1) (strbuf-push-byte! sb (fxand word 255)))))
-
   ;; Encode raw bytes into RFC 7541 Appendix B Huffman bits using a single !strbuf (self-tail-recursive for O(1)
   ;; Wasm32 stack; drains bytes before each codeword so nbits stays strictly in 0..7 and nb1 <= 37 << 60).
   (def- huff-encode-loop ((s str) (i i64) (n i64) (codes i64-vec) (lens (vec i64))

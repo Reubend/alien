@@ -411,10 +411,6 @@
   (def- emit-zero-v4 ((rn str) (n i64)) -> ir/Stmt
     (ir/SFor "zv" (fxshr n 2) (list (ir/SStore (ir/TF32x4) rn (ir/IMulc 4 (ir/IVar "zv")) (kf32x4 0.0)))))
 
-  ;; Zero-fill a scalar `KScratch` region so `check.aln` marks it written in full.
-  (def- emit-zero-f32 ((rn str) (n i64)) -> ir/Stmt
-    (ir/SFor "zs" n (list (ir/SStore (ir/TF32) rn (ir/IVar "zs") (kf32 0.0)))))
-
   ;; Populate aligned shifted view `dst-rn[i] = rv_rbuf[i + sh]` for `i in 0 .. rlen-sh-1`.
   (def- emit-shift-rbuf ((dst-rn str) (rlen i64) (sh i64)) -> (list ir/Stmt)
     (let ((f32 (ir/TF32)))

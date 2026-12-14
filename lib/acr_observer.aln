@@ -799,12 +799,6 @@
     (let ((_s (self)))
       (if (pidp _s) (fx>= ref 0) nil)))
 
-  ;; Return t iff target belongs to a remote cluster node rather than my-node.
-  (def- is-remote-pid-p ((target ObsPidKey) (my-node i64)) -> bool
-    (let* ((parts (parse-pid-parts target))
-           (dst-node (car parts)))
-      (and (fx> dst-node 0) (not (fx= dst-node my-node)))))
-
   ;; Return t iff target is still referenced by processes, supervisors, or active WS subscribers.
   (def- target-still-tracked-p ((st ObsState) (target ObsPidKey)) -> bool
     (or (has (obsstate-pid-to-id st) target)

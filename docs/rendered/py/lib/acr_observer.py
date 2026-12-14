@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 111 fns, 16 structs | 62 effectful]
+# [Alien pure view (python) | 110 fns, 16 structs | 62 effectful]
 # effects: spawn=3
 from __future__ import annotations
 from dataclasses import dataclass
@@ -1126,13 +1126,6 @@ def acr_observer____acr_rt_demonitor(ref: int) -> bool:
     else:
         return None
 
-# Return t iff target belongs to a remote cluster node rather than my-node.
-# local
-def acr_observer__is_remote_pid_p(target: AcrObserver__ObsPidKey, my_node: int) -> bool:
-    parts = acr_observer__parse_pid_parts(target)
-    dst_node = head(parts)
-    return (al_bool((dst_node > 0)) and al_bool((not al_num_eq(dst_node, my_node))))
-
 # Return t iff target is still referenced by processes, supervisors, or active WS subscribers.
 # local
 def acr_observer__target_still_tracked_p(st: AcrObserver__ObsState, target: AcrObserver__ObsPidKey) -> bool:
@@ -2109,11 +2102,11 @@ def acr_observer__await_obs_reply_opt(ref: int, timeout_ms: int) -> AcrObserver_
 # local
 # !caps: !actors
 def acr_observer__await_obs_reply(ref: int) -> AcrObserver__ObsReply:
-    __xar_t18_tmp757 = acr_observer__await_obs_reply_opt(ref, 5000)
-    if (__xar_t18_tmp757 is None):
+    __xar_t18_tmp756 = acr_observer__await_obs_reply_opt(ref, 5000)
+    if (__xar_t18_tmp756 is None):
         raise RuntimeError("acr_observer: engine rpc timeout")
     else:
-        rep = __xar_t18_tmp757
+        rep = __xar_t18_tmp756
         return rep
 
 # Fetch a JSON string reply from engine with correlated ref, returning nil if engine is unavailable.
@@ -2123,11 +2116,11 @@ def acr_observer__rpc_json_opt(engine: Pid[AcrObserver__ObsCmd], ref: int, cmd: 
     if (not al_truthy(acr_observer__try_send_engine(engine, cmd))):
         return None
     else:
-        __xar_t18_tmp757 = acr_observer__await_obs_reply_opt(ref, timeout_ms)
-        if (__xar_t18_tmp757 is None):
+        __xar_t18_tmp756 = acr_observer__await_obs_reply_opt(ref, timeout_ms)
+        if (__xar_t18_tmp756 is None):
             return None
         else:
-            rep = __xar_t18_tmp757
+            rep = __xar_t18_tmp756
             match rep:
                 case AcrObserver__ObsJsonReply(_, j):
                     return j
@@ -2263,21 +2256,21 @@ def acr_observer__http_html_resp(status: int, body: str) -> http.Httpresp:
 # Extract lowercase HTTP header hname from request record req, returning "" if absent.
 # local
 def acr_observer__req_header(req: http.Httpreq, hname: str) -> str:
-    __xar_t18_tmp757 = req
-    __xar_t18_tmp758 = (isinstance(__xar_t18_tmp757, dict))
-    __xar_t18_tmp759 = ((__xar_t18_tmp757).get(sym(":headers")) if al_truthy(__xar_t18_tmp758) else None)
-    __xar_t18_tmp760 = (
-        ((sym(":headers") in __xar_t18_tmp757) if (__xar_t18_tmp759 is None) else True)
-        if al_truthy(__xar_t18_tmp758)
+    __xar_t18_tmp756 = req
+    __xar_t18_tmp757 = (isinstance(__xar_t18_tmp756, dict))
+    __xar_t18_tmp758 = ((__xar_t18_tmp756).get(sym(":headers")) if al_truthy(__xar_t18_tmp757) else None)
+    __xar_t18_tmp759 = (
+        ((sym(":headers") in __xar_t18_tmp756) if (__xar_t18_tmp758 is None) else True)
+        if al_truthy(__xar_t18_tmp757)
         else None
     )
-    if (al_truthy(__xar_t18_tmp758) and al_truthy(__xar_t18_tmp760)):
-        hdrs = __xar_t18_tmp759
-        __xar_t18_tmp757_2 = hdrs.get(hname)
-        if (__xar_t18_tmp757_2 is None):
+    if (al_truthy(__xar_t18_tmp757) and al_truthy(__xar_t18_tmp759)):
+        hdrs = __xar_t18_tmp758
+        __xar_t18_tmp756_2 = hdrs.get(hname)
+        if (__xar_t18_tmp756_2 is None):
             return ""
         else:
-            val = __xar_t18_tmp757_2
+            val = __xar_t18_tmp756_2
             if stringp(val):
                 return val
             else:
@@ -2288,16 +2281,16 @@ def acr_observer__req_header(req: http.Httpreq, hname: str) -> str:
 # Report whether request record req carries header hname at all, so an empty value is told apart from absence.
 # local
 def acr_observer__req_has_header(req: http.Httpreq, hname: str) -> bool:
-    __xar_t18_tmp757 = req
-    __xar_t18_tmp758 = (isinstance(__xar_t18_tmp757, dict))
-    __xar_t18_tmp759 = ((__xar_t18_tmp757).get(sym(":headers")) if al_truthy(__xar_t18_tmp758) else None)
-    __xar_t18_tmp760 = (
-        ((sym(":headers") in __xar_t18_tmp757) if (__xar_t18_tmp759 is None) else True)
-        if al_truthy(__xar_t18_tmp758)
+    __xar_t18_tmp756 = req
+    __xar_t18_tmp757 = (isinstance(__xar_t18_tmp756, dict))
+    __xar_t18_tmp758 = ((__xar_t18_tmp756).get(sym(":headers")) if al_truthy(__xar_t18_tmp757) else None)
+    __xar_t18_tmp759 = (
+        ((sym(":headers") in __xar_t18_tmp756) if (__xar_t18_tmp758 is None) else True)
+        if al_truthy(__xar_t18_tmp757)
         else None
     )
-    if (al_truthy(__xar_t18_tmp758) and al_truthy(__xar_t18_tmp760)):
-        hdrs = __xar_t18_tmp759
+    if (al_truthy(__xar_t18_tmp757) and al_truthy(__xar_t18_tmp759)):
+        hdrs = __xar_t18_tmp758
         return al_bool((hname in hdrs))
     else:
         return raise_err("Match failure")
@@ -2306,11 +2299,11 @@ def acr_observer__req_has_header(req: http.Httpreq, hname: str) -> bool:
 # local
 # !caps: (!actors !try)
 def acr_observer__http_json_rpc_resp(engine: Pid[AcrObserver__ObsCmd], ref: int, cmd: AcrObserver__ObsCmd) -> http.Httpresp:
-    __xar_t18_tmp757 = acr_observer__rpc_json_opt(engine, ref, cmd, 1500)
-    if (__xar_t18_tmp757 is None):
+    __xar_t18_tmp756 = acr_observer__rpc_json_opt(engine, ref, cmd, 1500)
+    if (__xar_t18_tmp756 is None):
         return acr_observer__http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}")
     else:
-        body = __xar_t18_tmp757
+        body = __xar_t18_tmp756
         return acr_observer__http_json_resp(200, body)
 
 # Handle POST /api/kill?pid=<id> enforcing allow-kill, Origin check, constant-time token, and safe PID parsing.
@@ -2338,11 +2331,11 @@ def acr_observer__handle_http_kill(engine: Pid[AcrObserver__ObsCmd], opts: AcrOb
                 if (not al_truthy(acr_observer__try_send_engine(engine, AcrObserver__ObsKillById(self(), ref, id, origin)))):
                     return acr_observer__http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}")
                 else:
-                    __xar_t18_tmp757 = acr_observer__await_obs_reply_opt(ref, 1500)
-                    if (__xar_t18_tmp757 is None):
+                    __xar_t18_tmp756 = acr_observer__await_obs_reply_opt(ref, 1500)
+                    if (__xar_t18_tmp756 is None):
                         return acr_observer__http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}")
                     else:
-                        rep = __xar_t18_tmp757
+                        rep = __xar_t18_tmp756
                         match rep:
                             case AcrObserver__ObsKillReply(_, st, body):
                                 return acr_observer__http_json_resp(st, body)
@@ -2359,152 +2352,152 @@ def acr_observer__obs_http_dispatch(engine: Pid[AcrObserver__ObsCmd], opts: AcrO
     if (not al_truthy(host_header_ok_p(acr_observer__req_has_header(req, "host"), acr_observer__req_header(req, "host")))):
         return acr_observer__http_json_resp(403, "{\"ok\":false,\"error\":\"forbidden_host\"}")
     else:
-        __xar_t18_tmp757 = req
-        __xar_t18_tmp758 = (isinstance(__xar_t18_tmp757, dict))
-        __xar_t18_tmp759 = ((__xar_t18_tmp757).get(sym(":method")) if al_truthy(__xar_t18_tmp758) else None)
+        __xar_t18_tmp756 = req
+        __xar_t18_tmp757 = (isinstance(__xar_t18_tmp756, dict))
+        __xar_t18_tmp758 = ((__xar_t18_tmp756).get(sym(":method")) if al_truthy(__xar_t18_tmp757) else None)
+        __xar_t18_tmp759 = (
+            ((sym(":method") in __xar_t18_tmp756) if (__xar_t18_tmp758 is None) else True)
+            if al_truthy(__xar_t18_tmp757)
+            else None
+        )
         __xar_t18_tmp760 = (
-            ((sym(":method") in __xar_t18_tmp757) if (__xar_t18_tmp759 is None) else True)
-            if al_truthy(__xar_t18_tmp758)
+            (al_equal(__xar_t18_tmp758, "GET") is True)
+            if al_truthy((__xar_t18_tmp759 if al_truthy(__xar_t18_tmp757) else None))
             else None
         )
-        __xar_t18_tmp761 = (
-            (al_equal(__xar_t18_tmp759, "GET") is True)
-            if al_truthy((__xar_t18_tmp760 if al_truthy(__xar_t18_tmp758) else None))
+        __xar_t18_tmp761 = ((__xar_t18_tmp756).get(sym(":path")) if al_truthy(__xar_t18_tmp760) else None)
+        __xar_t18_tmp762 = (
+            ((sym(":path") in __xar_t18_tmp756) if (__xar_t18_tmp761 is None) else True)
+            if al_truthy(__xar_t18_tmp760)
             else None
         )
-        __xar_t18_tmp762 = ((__xar_t18_tmp757).get(sym(":path")) if al_truthy(__xar_t18_tmp761) else None)
-        __xar_t18_tmp763 = (
-            ((sym(":path") in __xar_t18_tmp757) if (__xar_t18_tmp762 is None) else True)
-            if al_truthy(__xar_t18_tmp761)
-            else None
-        )
-        if ((al_truthy(__xar_t18_tmp761) and al_truthy(__xar_t18_tmp763)) and
-            (al_equal(__xar_t18_tmp762, "/") is True)):
+        if ((al_truthy(__xar_t18_tmp760) and al_truthy(__xar_t18_tmp762)) and
+            (al_equal(__xar_t18_tmp761, "/") is True)):
             return acr_observer__http_html_resp(200, html_body)
         else:
-            __xar_t18_tmp758_2 = (isinstance(__xar_t18_tmp757, dict))
-            __xar_t18_tmp759_2 = ((__xar_t18_tmp757).get(sym(":method")) if al_truthy(__xar_t18_tmp758_2) else None)
+            __xar_t18_tmp757_2 = (isinstance(__xar_t18_tmp756, dict))
+            __xar_t18_tmp758_2 = ((__xar_t18_tmp756).get(sym(":method")) if al_truthy(__xar_t18_tmp757_2) else None)
+            __xar_t18_tmp759_2 = (
+                ((sym(":method") in __xar_t18_tmp756) if (__xar_t18_tmp758_2 is None) else True)
+                if al_truthy(__xar_t18_tmp757_2)
+                else None
+            )
             __xar_t18_tmp760_2 = (
-                ((sym(":method") in __xar_t18_tmp757) if (__xar_t18_tmp759_2 is None) else True)
-                if al_truthy(__xar_t18_tmp758_2)
+                (al_equal(__xar_t18_tmp758_2, "GET") is True)
+                if al_truthy((__xar_t18_tmp759_2 if al_truthy(__xar_t18_tmp757_2) else None))
                 else None
             )
-            __xar_t18_tmp761_2 = (
-                (al_equal(__xar_t18_tmp759_2, "GET") is True)
-                if al_truthy((__xar_t18_tmp760_2 if al_truthy(__xar_t18_tmp758_2) else None))
+            __xar_t18_tmp761_2 = ((__xar_t18_tmp756).get(sym(":path")) if al_truthy(__xar_t18_tmp760_2) else None)
+            __xar_t18_tmp762_2 = (
+                ((sym(":path") in __xar_t18_tmp756) if (__xar_t18_tmp761_2 is None) else True)
+                if al_truthy(__xar_t18_tmp760_2)
                 else None
             )
-            __xar_t18_tmp762_2 = ((__xar_t18_tmp757).get(sym(":path")) if al_truthy(__xar_t18_tmp761_2) else None)
-            __xar_t18_tmp763_2 = (
-                ((sym(":path") in __xar_t18_tmp757) if (__xar_t18_tmp762_2 is None) else True)
-                if al_truthy(__xar_t18_tmp761_2)
-                else None
-            )
-            if ((al_truthy(__xar_t18_tmp761_2) and al_truthy(__xar_t18_tmp763_2)) and
-                (al_equal(__xar_t18_tmp762_2, "/api/summary") is True)):
+            if ((al_truthy(__xar_t18_tmp760_2) and al_truthy(__xar_t18_tmp762_2)) and
+                (al_equal(__xar_t18_tmp761_2, "/api/summary") is True)):
                 ref = acr_observer__next_rpc_ref()
                 return acr_observer__http_json_rpc_resp(engine, ref, AcrObserver__ObsGetSummaryJson(self(), ref))
             else:
-                __xar_t18_tmp758_3 = (isinstance(__xar_t18_tmp757, dict))
-                __xar_t18_tmp759_3 = ((__xar_t18_tmp757).get(sym(":method")) if al_truthy(__xar_t18_tmp758_3) else None)
+                __xar_t18_tmp757_3 = (isinstance(__xar_t18_tmp756, dict))
+                __xar_t18_tmp758_3 = ((__xar_t18_tmp756).get(sym(":method")) if al_truthy(__xar_t18_tmp757_3) else None)
+                __xar_t18_tmp759_3 = (
+                    ((sym(":method") in __xar_t18_tmp756) if (__xar_t18_tmp758_3 is None) else True)
+                    if al_truthy(__xar_t18_tmp757_3)
+                    else None
+                )
                 __xar_t18_tmp760_3 = (
-                    ((sym(":method") in __xar_t18_tmp757) if (__xar_t18_tmp759_3 is None) else True)
-                    if al_truthy(__xar_t18_tmp758_3)
+                    (al_equal(__xar_t18_tmp758_3, "GET") is True)
+                    if al_truthy((__xar_t18_tmp759_3 if al_truthy(__xar_t18_tmp757_3) else None))
                     else None
                 )
-                __xar_t18_tmp761_3 = (
-                    (al_equal(__xar_t18_tmp759_3, "GET") is True)
-                    if al_truthy((__xar_t18_tmp760_3 if al_truthy(__xar_t18_tmp758_3) else None))
+                __xar_t18_tmp761_3 = ((__xar_t18_tmp756).get(sym(":path")) if al_truthy(__xar_t18_tmp760_3) else None)
+                __xar_t18_tmp762_3 = (
+                    ((sym(":path") in __xar_t18_tmp756) if (__xar_t18_tmp761_3 is None) else True)
+                    if al_truthy(__xar_t18_tmp760_3)
                     else None
                 )
-                __xar_t18_tmp762_3 = ((__xar_t18_tmp757).get(sym(":path")) if al_truthy(__xar_t18_tmp761_3) else None)
-                __xar_t18_tmp763_3 = (
-                    ((sym(":path") in __xar_t18_tmp757) if (__xar_t18_tmp762_3 is None) else True)
-                    if al_truthy(__xar_t18_tmp761_3)
-                    else None
-                )
-                if ((al_truthy(__xar_t18_tmp761_3) and al_truthy(__xar_t18_tmp763_3)) and
-                    (al_equal(__xar_t18_tmp762_3, "/api/processes") is True)):
+                if ((al_truthy(__xar_t18_tmp760_3) and al_truthy(__xar_t18_tmp762_3)) and
+                    (al_equal(__xar_t18_tmp761_3, "/api/processes") is True)):
                     ref = acr_observer__next_rpc_ref()
                     return acr_observer__http_json_rpc_resp(engine, ref, AcrObserver__ObsGetProcessesJson(self(), ref))
                 else:
-                    __xar_t18_tmp758_4 = (isinstance(__xar_t18_tmp757, dict))
-                    __xar_t18_tmp759_4 = ((__xar_t18_tmp757).get(sym(":method")) if al_truthy(__xar_t18_tmp758_4) else None)
+                    __xar_t18_tmp757_4 = (isinstance(__xar_t18_tmp756, dict))
+                    __xar_t18_tmp758_4 = ((__xar_t18_tmp756).get(sym(":method")) if al_truthy(__xar_t18_tmp757_4) else None)
+                    __xar_t18_tmp759_4 = (
+                        ((sym(":method") in __xar_t18_tmp756) if (__xar_t18_tmp758_4 is None) else True)
+                        if al_truthy(__xar_t18_tmp757_4)
+                        else None
+                    )
                     __xar_t18_tmp760_4 = (
-                        ((sym(":method") in __xar_t18_tmp757) if (__xar_t18_tmp759_4 is None) else True)
-                        if al_truthy(__xar_t18_tmp758_4)
+                        (al_equal(__xar_t18_tmp758_4, "GET") is True)
+                        if al_truthy((__xar_t18_tmp759_4 if al_truthy(__xar_t18_tmp757_4) else None))
                         else None
                     )
-                    __xar_t18_tmp761_4 = (
-                        (al_equal(__xar_t18_tmp759_4, "GET") is True)
-                        if al_truthy((__xar_t18_tmp760_4 if al_truthy(__xar_t18_tmp758_4) else None))
+                    __xar_t18_tmp761_4 = ((__xar_t18_tmp756).get(sym(":path")) if al_truthy(__xar_t18_tmp760_4) else None)
+                    __xar_t18_tmp762_4 = (
+                        ((sym(":path") in __xar_t18_tmp756) if (__xar_t18_tmp761_4 is None) else True)
+                        if al_truthy(__xar_t18_tmp760_4)
                         else None
                     )
-                    __xar_t18_tmp762_4 = ((__xar_t18_tmp757).get(sym(":path")) if al_truthy(__xar_t18_tmp761_4) else None)
-                    __xar_t18_tmp763_4 = (
-                        ((sym(":path") in __xar_t18_tmp757) if (__xar_t18_tmp762_4 is None) else True)
-                        if al_truthy(__xar_t18_tmp761_4)
-                        else None
-                    )
-                    if ((al_truthy(__xar_t18_tmp761_4) and al_truthy(__xar_t18_tmp763_4)) and
-                        (al_equal(__xar_t18_tmp762_4, "/api/tree") is True)):
+                    if ((al_truthy(__xar_t18_tmp760_4) and al_truthy(__xar_t18_tmp762_4)) and
+                        (al_equal(__xar_t18_tmp761_4, "/api/tree") is True)):
                         ref = acr_observer__next_rpc_ref()
                         return acr_observer__http_json_rpc_resp(engine, ref, AcrObserver__ObsGetTreeJson(self(), ref))
                     else:
-                        __xar_t18_tmp758_5 = (isinstance(__xar_t18_tmp757, dict))
-                        __xar_t18_tmp759_5 = ((__xar_t18_tmp757).get(sym(":method")) if al_truthy(__xar_t18_tmp758_5) else None)
+                        __xar_t18_tmp757_5 = (isinstance(__xar_t18_tmp756, dict))
+                        __xar_t18_tmp758_5 = ((__xar_t18_tmp756).get(sym(":method")) if al_truthy(__xar_t18_tmp757_5) else None)
+                        __xar_t18_tmp759_5 = (
+                            ((sym(":method") in __xar_t18_tmp756) if (__xar_t18_tmp758_5 is None) else True)
+                            if al_truthy(__xar_t18_tmp757_5)
+                            else None
+                        )
                         __xar_t18_tmp760_5 = (
-                            ((sym(":method") in __xar_t18_tmp757) if (__xar_t18_tmp759_5 is None) else True)
-                            if al_truthy(__xar_t18_tmp758_5)
+                            (al_equal(__xar_t18_tmp758_5, "GET") is True)
+                            if al_truthy((__xar_t18_tmp759_5 if al_truthy(__xar_t18_tmp757_5) else None))
                             else None
                         )
-                        __xar_t18_tmp761_5 = (
-                            (al_equal(__xar_t18_tmp759_5, "GET") is True)
-                            if al_truthy((__xar_t18_tmp760_5 if al_truthy(__xar_t18_tmp758_5) else None))
+                        __xar_t18_tmp761_5 = ((__xar_t18_tmp756).get(sym(":path")) if al_truthy(__xar_t18_tmp760_5) else None)
+                        __xar_t18_tmp762_5 = (
+                            ((sym(":path") in __xar_t18_tmp756) if (__xar_t18_tmp761_5 is None) else True)
+                            if al_truthy(__xar_t18_tmp760_5)
                             else None
                         )
-                        __xar_t18_tmp762_5 = ((__xar_t18_tmp757).get(sym(":path")) if al_truthy(__xar_t18_tmp761_5) else None)
-                        __xar_t18_tmp763_5 = (
-                            ((sym(":path") in __xar_t18_tmp757) if (__xar_t18_tmp762_5 is None) else True)
-                            if al_truthy(__xar_t18_tmp761_5)
-                            else None
-                        )
-                        if ((al_truthy(__xar_t18_tmp761_5) and al_truthy(__xar_t18_tmp763_5)) and
-                            (al_equal(__xar_t18_tmp762_5, "/api/events") is True)):
+                        if ((al_truthy(__xar_t18_tmp760_5) and al_truthy(__xar_t18_tmp762_5)) and
+                            (al_equal(__xar_t18_tmp761_5, "/api/events") is True)):
                             ref = acr_observer__next_rpc_ref()
                             return acr_observer__http_json_rpc_resp(engine, ref, AcrObserver__ObsGetEventsJson(self(), ref))
                         else:
-                            __xar_t18_tmp758_6 = (isinstance(__xar_t18_tmp757, dict))
-                            __xar_t18_tmp759_6 = ((__xar_t18_tmp757).get(sym(":method")) if al_truthy(__xar_t18_tmp758_6) else None)
+                            __xar_t18_tmp757_6 = (isinstance(__xar_t18_tmp756, dict))
+                            __xar_t18_tmp758_6 = ((__xar_t18_tmp756).get(sym(":method")) if al_truthy(__xar_t18_tmp757_6) else None)
+                            __xar_t18_tmp759_6 = (
+                                ((sym(":method") in __xar_t18_tmp756) if (__xar_t18_tmp758_6 is None) else True)
+                                if al_truthy(__xar_t18_tmp757_6)
+                                else None
+                            )
                             __xar_t18_tmp760_6 = (
-                                ((sym(":method") in __xar_t18_tmp757) if (__xar_t18_tmp759_6 is None) else True)
-                                if al_truthy(__xar_t18_tmp758_6)
+                                (al_equal(__xar_t18_tmp758_6, "POST") is True)
+                                if al_truthy((__xar_t18_tmp759_6 if al_truthy(__xar_t18_tmp757_6) else None))
                                 else None
                             )
-                            __xar_t18_tmp761_6 = (
-                                (al_equal(__xar_t18_tmp759_6, "POST") is True)
-                                if al_truthy((__xar_t18_tmp760_6 if al_truthy(__xar_t18_tmp758_6) else None))
+                            __xar_t18_tmp761_6 = ((__xar_t18_tmp756).get(sym(":path")) if al_truthy(__xar_t18_tmp760_6) else None)
+                            __xar_t18_tmp762_6 = (
+                                ((sym(":path") in __xar_t18_tmp756) if (__xar_t18_tmp761_6 is None) else True)
+                                if al_truthy(__xar_t18_tmp760_6)
                                 else None
                             )
-                            __xar_t18_tmp762_6 = ((__xar_t18_tmp757).get(sym(":path")) if al_truthy(__xar_t18_tmp761_6) else None)
-                            __xar_t18_tmp763_6 = (
-                                ((sym(":path") in __xar_t18_tmp757) if (__xar_t18_tmp762_6 is None) else True)
-                                if al_truthy(__xar_t18_tmp761_6)
+                            __xar_t18_tmp763 = (
+                                (al_equal(__xar_t18_tmp761_6, "/api/kill") is True)
+                                if al_truthy((__xar_t18_tmp762_6 if al_truthy(__xar_t18_tmp760_6) else None))
                                 else None
                             )
-                            __xar_t18_tmp764 = (
-                                (al_equal(__xar_t18_tmp762_6, "/api/kill") is True)
-                                if al_truthy((__xar_t18_tmp763_6 if al_truthy(__xar_t18_tmp761_6) else None))
+                            __xar_t18_tmp764 = ((__xar_t18_tmp756).get(sym(":query")) if al_truthy(__xar_t18_tmp763) else None)
+                            __xar_t18_tmp765 = (
+                                ((sym(":query") in __xar_t18_tmp756) if (__xar_t18_tmp764 is None) else True)
+                                if al_truthy(__xar_t18_tmp763)
                                 else None
                             )
-                            __xar_t18_tmp765 = ((__xar_t18_tmp757).get(sym(":query")) if al_truthy(__xar_t18_tmp764) else None)
-                            __xar_t18_tmp766 = (
-                                ((sym(":query") in __xar_t18_tmp757) if (__xar_t18_tmp765 is None) else True)
-                                if al_truthy(__xar_t18_tmp764)
-                                else None
-                            )
-                            if (al_truthy(__xar_t18_tmp764) and al_truthy(__xar_t18_tmp766)):
-                                query = __xar_t18_tmp765
+                            if (al_truthy(__xar_t18_tmp763) and al_truthy(__xar_t18_tmp765)):
+                                query = __xar_t18_tmp764
                                 return acr_observer__handle_http_kill(engine, opts, kill_token, query, acr_observer__req_header(req, "origin"), acr_observer__req_header(req, "x-observer-token"))
                             else:
                                 return acr_observer__http_json_resp(404, "{\"error\":\"not_found\"}")
@@ -2534,11 +2527,11 @@ def acr_observer__ws_handle_incoming(conn: ws.Wsconn, engine: Pid[AcrObserver__O
     elif al_eq(k, sym("text")):
         if (al_equal(ws.wsmessage_data(msg), "snapshot") or al_equal(ws.wsmessage_data(msg), "refresh")):
             ref = acr_observer__next_rpc_ref()
-            __xar_t18_tmp757 = acr_observer__rpc_json_opt(engine, ref, AcrObserver__ObsGetSnapshotJson(self(), ref), 1500)
-            if (__xar_t18_tmp757 is None):
+            __xar_t18_tmp756 = acr_observer__rpc_json_opt(engine, ref, AcrObserver__ObsGetSnapshotJson(self(), ref), 1500)
+            if (__xar_t18_tmp756 is None):
                 return None
             else:
-                snap = __xar_t18_tmp757
+                snap = __xar_t18_tmp756
                 return ws.acr_ws_send_text(conn, snap)
         else:
             return True
@@ -2567,25 +2560,25 @@ def acr_observer__ws_recv_loop(conn: ws.Wsconn, engine: Pid[AcrObserver__ObsCmd]
     if al_truthy(pusher_dead):
         return sym("pusher-dead")
     else:
-        __xar_t18_tmp757 = ws.acr_ws_recv_timeout(conn, 2000)
-        if (__xar_t18_tmp757 is None):
+        __xar_t18_tmp756 = ws.acr_ws_recv_timeout(conn, 2000)
+        if (__xar_t18_tmp756 is None):
             t0 = sys_time_ns()
             probe = ws.acr_ws_recv_timeout(conn, 60)
             dt_ms = al_div((sys_time_ns() - t0), 1000000)
-            __xar_t18_tmp757_2 = probe
-            if (__xar_t18_tmp757_2 is None):
+            __xar_t18_tmp756_2 = probe
+            if (__xar_t18_tmp756_2 is None):
                 if (dt_ms < 25):
                     return sym("eof")
                 else:
                     return acr_observer__ws_recv_loop(conn, engine, pusher)
             else:
-                pmsg = __xar_t18_tmp757_2
+                pmsg = __xar_t18_tmp756_2
                 if al_truthy(acr_observer__ws_handle_incoming(conn, engine, pmsg)):
                     return acr_observer__ws_recv_loop(conn, engine, pusher)
                 else:
                     return sym("done")
         else:
-            msg = __xar_t18_tmp757
+            msg = __xar_t18_tmp756
             if al_truthy(acr_observer__ws_handle_incoming(conn, engine, msg)):
                 return acr_observer__ws_recv_loop(conn, engine, pusher)
             else:
@@ -2599,11 +2592,11 @@ def acr_observer__query_engine_http_port(engine: Pid[AcrObserver__ObsCmd]) -> in
     if (not al_truthy(acr_observer__try_send_engine(engine, AcrObserver__ObsGetHttpPort(self(), ref)))):
         return -1
     else:
-        __xar_t18_tmp757 = acr_observer__await_obs_reply_opt(ref, 1500)
-        if (__xar_t18_tmp757 is None):
+        __xar_t18_tmp756 = acr_observer__await_obs_reply_opt(ref, 1500)
+        if (__xar_t18_tmp756 is None):
             return -1
         else:
-            rep = __xar_t18_tmp757
+            rep = __xar_t18_tmp756
             match rep:
                 case AcrObserver__ObsIdReply(_, p):
                     return p
@@ -2635,11 +2628,11 @@ def acr_observer__obs_ws_dispatch(engine: Pid[AcrObserver__ObsCmd], conn: ws.Wsc
         if (al_truthy(acr_observer__try_send_engine(engine, AcrObserver__ObsWsAttach(self(), aref, pusher))) and
             (not (acr_observer__await_obs_reply_opt(aref, 1500) is None))):
             sref = acr_observer__next_rpc_ref()
-            __xar_t18_tmp757 = acr_observer__rpc_json_opt(engine, sref, AcrObserver__ObsGetSnapshotJson(self(), sref), 1500)
-            if (__xar_t18_tmp757 is None):
+            __xar_t18_tmp756 = acr_observer__rpc_json_opt(engine, sref, AcrObserver__ObsGetSnapshotJson(self(), sref), 1500)
+            if (__xar_t18_tmp756 is None):
                 None
             else:
-                snap = __xar_t18_tmp757
+                snap = __xar_t18_tmp756
                 if al_truthy(ws.acr_ws_send_text(conn, snap)):
                     acr_observer__ws_recv_loop(conn, engine, pusher)
         acr_observer__try_send_engine(engine, AcrObserver__ObsWsDetach(pusher))
@@ -2674,11 +2667,11 @@ def acr_observer__observer_pid(o: AcrObserver__Observer) -> Pid[AcrObserver__Obs
     router = acr_observer__observer_router(o)
     ref = acr_observer__next_rpc_ref()
     send(router, AcrObserver__ObsGetEngine(self(), ref))
-    __xar_t18_tmp757 = acr_observer__await_obs_reply_opt(ref, 2000)
-    if (__xar_t18_tmp757 is None):
+    __xar_t18_tmp756 = acr_observer__await_obs_reply_opt(ref, 2000)
+    if (__xar_t18_tmp756 is None):
         return router
     else:
-        rep = __xar_t18_tmp757
+        rep = __xar_t18_tmp756
         match rep:
             case AcrObserver__ObsEngineReply(_, e):
                 return e
@@ -2693,11 +2686,11 @@ def acr_observer__stop_router(router: Pid[AcrObserver__ObsCmd]) -> bool:
     if (not al_truthy(acr_observer__try_send_engine(router, AcrObserver__ObsRouterStop(self(), ref)))):
         return None
     else:
-        __xar_t18_tmp757 = acr_observer__await_obs_reply_opt(ref, 6000)
-        if (__xar_t18_tmp757 is None):
+        __xar_t18_tmp756 = acr_observer__await_obs_reply_opt(ref, 6000)
+        if (__xar_t18_tmp756 is None):
             return None
         else:
-            rep = __xar_t18_tmp757
+            rep = __xar_t18_tmp756
             match rep:
                 case AcrObserver__ObsAck(_, ok):
                     return ok
@@ -2734,8 +2727,8 @@ def acr_observer__observer_start_opts_with_token(port: int, opts: AcrObserver__O
                 else None
             )
             wport = (
-                lambda __xar_t18_tmp757:
-                    (0 if (__xar_t18_tmp757 is None) else (lambda w: ws.acr_ws_port(w))(__xar_t18_tmp757))
+                lambda __xar_t18_tmp756:
+                    (0 if (__xar_t18_tmp756 is None) else (lambda w: ws.acr_ws_port(w))(__xar_t18_tmp756))
             )(ws_srv)
             html_body = acr_observer__render_dashboard_html(opts, wport, active_token)
             http_srv = http.acr_http_start(
@@ -2743,21 +2736,21 @@ def acr_observer__observer_start_opts_with_token(port: int, opts: AcrObserver__O
                 (lambda req: acr_observer__obs_http_dispatch(router, opts, active_token, html_body, req)),
                 (lambda hopts: hopts)({sym(":read-timeout-ms"): acr_observer__obsopts_read_timeout_ms(opts)})
             )
-            __xar_t18_tmp757 = http_srv
-            if (__xar_t18_tmp757 is None):
+            __xar_t18_tmp756 = http_srv
+            if (__xar_t18_tmp756 is None):
                 sref = acr_observer__next_rpc_ref()
-                __xar_t18_tmp757_2 = ws_srv
-                if (__xar_t18_tmp757_2 is None):
+                __xar_t18_tmp756_2 = ws_srv
+                if (__xar_t18_tmp756_2 is None):
                     None
                 else:
-                    w = __xar_t18_tmp757_2
+                    w = __xar_t18_tmp756_2
                     ws.acr_ws_stop(w)
                 acr_observer__try_send_engine(router, AcrObserver__ObsShutdown(me, sref))
                 acr_observer__await_obs_reply_opt(sref, 1500)
                 acr_observer__stop_router(router)
                 return None
             else:
-                srv = __xar_t18_tmp757
+                srv = __xar_t18_tmp756
                 bound_port = http.acr_http_port(srv)
                 pref = acr_observer__next_rpc_ref()
                 send(router, AcrObserver__ObsSetHttpPort(me, pref, bound_port))
@@ -2790,11 +2783,11 @@ def acr_observer__observer_stop(o: AcrObserver__Observer) -> bool:
     router = acr_observer__observer_router(o)
     sref = acr_observer__next_rpc_ref()
     http.acr_http_stop(acr_observer__observer_http_srv(o))
-    __xar_t18_tmp757 = ws_srv
-    if (__xar_t18_tmp757 is None):
+    __xar_t18_tmp756 = ws_srv
+    if (__xar_t18_tmp756 is None):
         None
     else:
-        w = __xar_t18_tmp757
+        w = __xar_t18_tmp756
         ws.acr_ws_stop(w)
     acr_observer__try_send_engine(router, AcrObserver__ObsShutdown(me, sref))
     acr_observer__await_obs_reply_opt(sref, 1500)

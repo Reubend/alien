@@ -1378,12 +1378,6 @@
                        (t (list "valid input")))))
           (syn/make-pegerror off (car lc) (cdr lc) exps)))))
 
-  ;; Shared empty PegNode vector reused by all leaf nodes.
-  (def- empty-nodes () -> (vec syn/PegNode) (vec))
-
-  ;; Sentinel PegNode used only to initialize flat kpool slots before writes.
-  (def- dummy-node () -> syn/PegNode (syn/make-pegnode "" 0 0 "" (empty-nodes)))
-
   ;; Pop-and-fill helper for nkids > 4: fills freshly allocated nursery vec backwards from kstack, returning (vec . rest-kstack).
   (def- pop-kids-vec ((dst (!vec syn/PegNode)) (i i64) (ks (list syn/PegNode))) -> (pair (vec syn/PegNode) (list syn/PegNode))
     (if (or (fx< i 0) (null ks))

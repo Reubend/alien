@@ -203,13 +203,6 @@
                        (fxor (fxshl (fxand imm16 65535) 5)
                              (fxand rd 31))))))
 
-  ;; MOV Xd, Xm (register move) implemented as ORR Xd, XZR, Xm.
-  ;; Base 0xAA0003E0 = 2852127712.
-  (def- a64-mov-reg ((rd i64) (rm i64)) -> str
-    (enc32 (fxor 2852127712
-                 (fxor (fxshl (fxand rm 31) 16)
-                       (fxand rd 31)))))
-
   ;; RET Xn (default x30). Base 0xD65F0000 = 3596550144.
   (def- a64-ret ((rn i64)) -> str
     (enc32 (fxor 3596550144 (fxshl (fxand rn 31) 5))))
@@ -220,15 +213,6 @@
   (def- a64-str-x-uoff ((rt i64) (rn i64) (off i64)) -> str
     (let ((scaled (fxshr off 3)))
       (enc32 (fxor 4177526784
-                   (fxor (fxshl (fxand scaled 4095) 10)
-                         (fxor (fxshl (fxand rn 31) 5)
-                               (fxand rt 31)))))))
-
-  ;; LDR Xt, [Xn, #imm] (unsigned offset, scaled by 8).
-  ;; Base 0xF9400000 = 4181721088.
-  (def- a64-ldr-x-uoff ((rt i64) (rn i64) (off i64)) -> str
-    (let ((scaled (fxshr off 3)))
-      (enc32 (fxor 4181721088
                    (fxor (fxshl (fxand scaled 4095) 10)
                          (fxor (fxshl (fxand rn 31) 5)
                                (fxand rt 31)))))))
@@ -244,9 +228,6 @@
                  (fxor (fxshl (fxand imm12 4095) 10)
                        (fxor (fxshl (fxand rn 31) 5)
                              (fxand rd 31))))))
-
-  ;; NOP. 0xD503201F = 3573751839.
-  (def- a64-nop () -> str (enc32 3573751839))
 
   ;; ---------------------------------------------------------------------------
   ;; Entry stub synthesis: trivial empty-body MIR module
@@ -313,9 +294,6 @@
   ;;   function pointers against the local text labels plus one absolute
   ;;   pointer to the schema_desc in .rodata).
   ;; ---------------------------------------------------------------------------
-
-  ;; Compile-time text segment size for the trivial-module milestone.
-  (def- trivial-text-size () -> i64 64)
 
   ;; Offset of fn_init inside .text.
   (def- off-init () -> i64 0)
@@ -394,23 +372,6 @@
   ;; incrementally without changing the §B.5 golden-byte footprint of the
   ;; empty-body module.
   ;; ---------------------------------------------------------------------------
-
-  ;; True iff expression e is MENil (the only expression supported in the
-  ;; empty-body milestone).
-  (def- expr-is-nil? ((e fe/MirExpr)) -> bool
-    (match e
-      ((fe/MENil) t)
-      (_ nil)))
-
-  ;; Validate that every MirFn body is MENil. Returns res/Ok() on success or
-  ;; res/Err(msg) with the first offending function name on failure.
-  (def- validate-trivial-fns ((fns (list fe/MirFn))) -> (res/Result bool str)
-    (cond
-      ((null fns) (res/Ok t))
-      ((not (expr-is-nil? (fe/mirfn-body (car fns))))
-       (res/Err (cat "aot_arm64 milestone 1: function " (fe/mirfn-name (car fns))
-                     " body is not MENil (only trivial empty-body MIR is supported)")))
-      (t (validate-trivial-fns (cdr fns)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Mach-O writer (arm64-apple-ios17.0)
@@ -861,7 +822,6 @@
   (def- shf-write () -> i64 1)
   (def- stb-local () -> i64 0)
   (def- stb-global () -> i64 1)
-  (def- stt-notype () -> i64 0)
   (def- stt-object () -> i64 1)
   (def- stt-func () -> i64 2)
   (def- stt-section () -> i64 3)
@@ -932,12 +892,8 @@
   (def- shidx-text () -> i64 1)
   (def- shidx-rodata () -> i64 2)
   (def- shidx-datarelro () -> i64 3)
-  (def- shidx-notestack () -> i64 4)
-  (def- shidx-relatext () -> i64 5)
-  (def- shidx-reladata () -> i64 6)
   (def- shidx-symtab () -> i64 7)
   (def- shidx-strtab () -> i64 8)
-  (def- shidx-shstrtab () -> i64 9)
 
   ;; Named ELF symbol entry.
   (struct ElfSym
@@ -1041,9 +997,6 @@
       (elf-rela (+ (off-getter) 4) (elf-symidx-vtable-local)
                 (r-aarch64-add-abs-lo12-nc) 0)))
 
-  ;; Number of entries in .rela.text (2).
-  (def- elf-rela-text-count () -> i64 2)
-
   ;; .rela.data.rel.ro records: four R_AARCH64_ABS64 at the vtable pointer
   ;; fields (schema_desc at +16; fn_init +32; fn_update +40; fn_view +48).
   ;; Sorted by increasing r_offset per §B.5 ELF.
@@ -1053,9 +1006,6 @@
       (elf-rela 32 (elf-symidx-init) (r-aarch64-abs64) 0)
       (elf-rela 40 (elf-symidx-update) (r-aarch64-abs64) 0)
       (elf-rela 48 (elf-symidx-view) (r-aarch64-abs64) 0)))
-
-  ;; Number of entries in .rela.data.rel.ro (4).
-  (def- elf-rela-data-count () -> i64 4)
 
   ;; .shstrtab contents in canonical order. First byte is NUL.
   ;; Each entry is NUL-terminated; .rela.text and .rela.data.rel.ro share

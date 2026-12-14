@@ -79,17 +79,6 @@
           (error (cat ctx ": weights must be finite and non-negative"))
           (check-weight-sum ctx weights (fx+ i 1) n (f64+ acc w))))))
 
-  ;; Validates finite non-negative weights with finite (possibly zero) total sum.
-  (def- check-weights-nonneg ((ctx str) (weights f64-vec) (i i64) (n i64) (acc f64)) -> f64
-    (if (fx>= i n)
-      (if (not (f64= (f64- acc acc) 0.0))
-        (error (cat ctx ": total weight overflowed to non-finite"))
-        acc)
-      (let ((w (f64-vec-ref weights i)))
-        (if (or (not (f64= (f64- w w) 0.0)) (f64< w 0.0))
-          (error (cat ctx ": weights must be finite and non-negative"))
-          (check-weights-nonneg ctx weights (fx+ i 1) n (f64+ acc w))))))
-
   ;; Validates every element of v[i..n) is finite.
   (def- check-finite-vec ((ctx str) (name str) (v f64-vec) (i i64) (n i64)) -> i64
     (cond

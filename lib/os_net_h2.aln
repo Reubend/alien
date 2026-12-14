@@ -231,13 +231,6 @@
            ((sb !strbuf) (strbuf-push-byte! sb (fxand v 255))))
       sb))
 
-  ;; Append a 24-bit big-endian integer to sb.
-  (def- push-u24-be ((sb !strbuf) (v i64)) -> !strbuf
-    (let* (((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 16) 255)))
-           ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 8) 255)))
-           ((sb !strbuf) (strbuf-push-byte! sb (fxand v 255))))
-      sb))
-
   ;; Byte-swap the low 32 bits of an unsigned 32-bit integer for big-endian strbuf-push-u32!.
   (def- bswap32 ((w i64)) -> i64
     (fxor (fxor (fxshl (fxand w 255) 24)

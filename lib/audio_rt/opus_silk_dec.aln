@@ -126,10 +126,6 @@
       (copy-i64-slice (i64-vec-set dst (fx+ d-off i) (i64-vec-ref src (fx+ s-off i)))
                       d-off src s-off (fx+ i 1) n)))
 
-  ;; Copy an immutable `i64-vec` into a fresh unique `!i64-vec`.
-  (def- clone-i64 ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
-    (copy-i64-slice dst 0 src 0 0 n))
-
   ;; ===========================================================================
   ;; Stereo Predictor Decoding & MS-to-LR Conversion
   ;; ===========================================================================
@@ -470,32 +466,12 @@
       acc
       (lpc-ana-dot in a idx (fx+ j 1) d (wrap-s32 (fx+ acc (fx* (i64-vec-ref in (fx- (fx- idx 1) j)) (i64-vec-ref a j)))))))
 
-  ;; Run `silk_LPC_analysis_filter` from `in[in-off..in-off+len)` into `out[out-off..out-off+len)`.
-  (def- lpc-analysis-loop ((in i64-vec) (in-off i64) (a i64-vec) (ix i64) (len i64) (d i64)
-                           (out !i64-vec) (out-off i64)) -> i64-vec
-    (if (fx>= ix len)
-      out
-      (let* ((v (if (fx< ix d)
-                  0
-                  (let* ((dot (lpc-ana-dot in a (fx+ in-off ix) 0 d 0))
-                         (diff (wrap-s32 (fx- (fxshl (i64-vec-ref in (fx+ in-off ix)) 12) dot))))
-                    (st/silk-sat16 (st/silk-rshift-round diff 12))))))
-        (lpc-analysis-loop in in-off a (fx+ ix 1) len d (i64-vec-set out (fx+ out-off ix) v) out-off))))
-
   ;; Scale `vec[off .. off + n)` by `gain-adj-q16` via `silk_SMULWW`.
   (def- scale-smulww ((v !i64-vec) (off i64) (i i64) (n i64) (g i64)) -> !i64-vec
     (if (fx>= i n)
       v
       (let* ((p (fx+ off i)) (x (i64-vec-ref v p)))
         (scale-smulww (i64-vec-set v p (st/silk-smulww g x)) off (fx+ i 1) n g))))
-
-  ;; Fill `sLTP_Q15[s-idx - 1 - i] = silk_SMULWB(inv-g, sLTP[ltp-m - 1 - i])` for `i = 0..cnt-1`.
-  (def- fill-sltp-q15 ((sltp-q15 !i64-vec) (sltp i64-vec) (s-idx i64) (ltp-m i64) (i i64) (cnt i64) (inv-g i64))
-    -> !i64-vec
-    (if (fx>= i cnt)
-      sltp-q15
-      (let ((v (st/silk-smulwb inv-g (i64-vec-ref sltp (fx- (fx- ltp-m i) 1)))))
-        (fill-sltp-q15 (i64-vec-set sltp-q15 (fx- (fx- s-idx i) 1) v) sltp s-idx ltp-m (fx+ i 1) cnt inv-g))))
 
   ;; Copy `buf[s-off..s-off+n)` into `buf[d-off..d-off+n)` in-place on unique `!i64-vec` (non-overlapping).
   (def- copy-self-i64 ((buf !i64-vec) (d-off i64) (s-off i64) (i i64) (n i64)) -> !i64-vec

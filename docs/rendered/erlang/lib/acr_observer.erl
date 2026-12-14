@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 111 fns, 16 structs | 62 effectful]
+% [Alien pure view (erlang) | 110 fns, 16 structs | 62 effectful]
 % effects: spawn=3
 -module(acr_observer).
 -export([obs_json_escape/1, obs_html_escape/1, observer_default_opts/0, observer_port/1, observer_ws_port/1, observer_kill_token/1, observer_pid/1, observer_start_opts_with_token/3, observer_start_opts/2, observer_start/1, observer_stop/1, observer_register/5, observer_unregister/2, observer_record_metric/4, observer_record_event/6, observer_processes/1, observer_process_info/2, observer_summary/1, observer_internals/1, observer_register_supervisor/8, observer_unregister_supervisor/2, observer_record_restart/3, observer_tree/1, observer_events/1]).
@@ -1060,14 +1060,6 @@ a___acr_rt_demonitor(Ref) ->
         false -> nil
     end.
 
-%% Return t iff target belongs to a remote cluster node rather than my-node.
-% local
-% -spec is_remote_pid_p(obspidkey(), integer()) -> boolean().
-is_remote_pid_p(Target, MyNode) ->
-    Parts = parse_pid_parts(Target),
-    DstNode = al_car(Parts),
-    ((DstNode > 0) andalso (not (DstNode =:= MyNode))).
-
 %% Return t iff target is still referenced by processes, supervisors, or active WS subscribers.
 % local
 % -spec target_still_tracked_p(obsstate(), obspidkey()) -> boolean().
@@ -2099,11 +2091,11 @@ await_obs_reply_opt(Ref, TimeoutMs) ->
 % !caps: !actors
 % -spec await_obs_reply(integer()) -> obsreply().
 await_obs_reply(Ref) ->
-    _XarT18Tmp757 = await_obs_reply_opt(Ref, 5000),
-    case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+    _XarT18Tmp756 = await_obs_reply_opt(Ref, 5000),
+    case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
         true -> error("acr_observer: engine rpc timeout");
         false ->
-            Rep = _XarT18Tmp757,
+            Rep = _XarT18Tmp756,
             Rep
     end.
 
@@ -2115,11 +2107,11 @@ rpc_json_opt(Engine, Ref, Cmd, TimeoutMs) ->
     case (not al_truthy(try_send_engine(Engine, Cmd))) of
         true -> nil;
         false ->
-            _XarT18Tmp757 = await_obs_reply_opt(Ref, TimeoutMs),
-            case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+            _XarT18Tmp756 = await_obs_reply_opt(Ref, TimeoutMs),
+            case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                 true -> nil;
                 false ->
-                    Rep = _XarT18Tmp757,
+                    Rep = _XarT18Tmp756,
                     case Rep of
                         {obsjsonreply, _, J} -> J;
                         _ -> nil
@@ -2270,28 +2262,28 @@ http_html_resp(Status, Body) ->
 % local
 % -spec req_header(acr_http:httpreq(), string()) -> string().
 req_header(Req, Hname) ->
-    _XarT18Tmp757 = Req,
-    _XarT18Tmp758 = is_map(_XarT18Tmp757),
-    _XarT18Tmp759 = case al_truthy(_XarT18Tmp758) of
-        true -> maps:get(':headers', _XarT18Tmp757, nil);
+    _XarT18Tmp756 = Req,
+    _XarT18Tmp757 = is_map(_XarT18Tmp756),
+    _XarT18Tmp758 = case al_truthy(_XarT18Tmp757) of
+        true -> maps:get(':headers', _XarT18Tmp756, nil);
         false -> nil
     end,
-    _XarT18Tmp760 = case al_truthy(_XarT18Tmp758) of
+    _XarT18Tmp759 = case al_truthy(_XarT18Tmp757) of
         true ->
-            case (_XarT18Tmp759 =:= nil orelse _XarT18Tmp759 =:= false) of
-                true -> is_map_key(':headers', _XarT18Tmp757);
+            case (_XarT18Tmp758 =:= nil orelse _XarT18Tmp758 =:= false) of
+                true -> is_map_key(':headers', _XarT18Tmp756);
                 false -> true
             end;
         false -> nil
     end,
-    case (al_truthy(_XarT18Tmp758) andalso al_truthy(_XarT18Tmp760)) of
+    case (al_truthy(_XarT18Tmp757) andalso al_truthy(_XarT18Tmp759)) of
         true ->
-            Hdrs = _XarT18Tmp759,
-            _XarT18Tmp757_1 = maps:get(Hname, Hdrs, nil),
-            case (_XarT18Tmp757_1 =:= nil orelse _XarT18Tmp757_1 =:= false) of
+            Hdrs = _XarT18Tmp758,
+            _XarT18Tmp756_1 = maps:get(Hname, Hdrs, nil),
+            case (_XarT18Tmp756_1 =:= nil orelse _XarT18Tmp756_1 =:= false) of
                 true -> "";
                 false ->
-                    Val = _XarT18Tmp757_1,
+                    Val = _XarT18Tmp756_1,
                     case is_list(Val) of
                         true -> Val;
                         false -> ""
@@ -2304,23 +2296,23 @@ req_header(Req, Hname) ->
 % local
 % -spec req_has_header(acr_http:httpreq(), string()) -> boolean().
 req_has_header(Req, Hname) ->
-    _XarT18Tmp757 = Req,
-    _XarT18Tmp758 = is_map(_XarT18Tmp757),
-    _XarT18Tmp759 = case al_truthy(_XarT18Tmp758) of
-        true -> maps:get(':headers', _XarT18Tmp757, nil);
+    _XarT18Tmp756 = Req,
+    _XarT18Tmp757 = is_map(_XarT18Tmp756),
+    _XarT18Tmp758 = case al_truthy(_XarT18Tmp757) of
+        true -> maps:get(':headers', _XarT18Tmp756, nil);
         false -> nil
     end,
-    _XarT18Tmp760 = case al_truthy(_XarT18Tmp758) of
+    _XarT18Tmp759 = case al_truthy(_XarT18Tmp757) of
         true ->
-            case (_XarT18Tmp759 =:= nil orelse _XarT18Tmp759 =:= false) of
-                true -> is_map_key(':headers', _XarT18Tmp757);
+            case (_XarT18Tmp758 =:= nil orelse _XarT18Tmp758 =:= false) of
+                true -> is_map_key(':headers', _XarT18Tmp756);
                 false -> true
             end;
         false -> nil
     end,
-    case (al_truthy(_XarT18Tmp758) andalso al_truthy(_XarT18Tmp760)) of
+    case (al_truthy(_XarT18Tmp757) andalso al_truthy(_XarT18Tmp759)) of
         true ->
-            Hdrs = _XarT18Tmp759,
+            Hdrs = _XarT18Tmp758,
             maps:is_key(Hname, Hdrs);
         false -> erlang:error(match_failure)
     end.
@@ -2330,11 +2322,11 @@ req_has_header(Req, Hname) ->
 % !caps: (!actors !try)
 % -spec http_json_rpc_resp(pid(), integer(), obscmd()) -> acr_http:httpresp().
 http_json_rpc_resp(Engine, Ref, Cmd) ->
-    _XarT18Tmp757 = rpc_json_opt(Engine, Ref, Cmd, 1500),
-    case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+    _XarT18Tmp756 = rpc_json_opt(Engine, Ref, Cmd, 1500),
+    case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
         true -> http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}");
         false ->
-            Body = _XarT18Tmp757,
+            Body = _XarT18Tmp756,
             http_json_resp(200, Body)
     end.
 
@@ -2360,11 +2352,11 @@ handle_http_kill(Engine, Opts, KillToken, Query, Origin, ReqTok) ->
                             case (not al_truthy(try_send_engine(Engine, {obskillbyid, self(), Ref, Id, Origin}))) of
                                 true -> http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}");
                                 false ->
-                                    _XarT18Tmp757 = await_obs_reply_opt(Ref, 1500),
-                                    case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+                                    _XarT18Tmp756 = await_obs_reply_opt(Ref, 1500),
+                                    case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                                         true -> http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}");
                                         false ->
-                                            Rep = _XarT18Tmp757,
+                                            Rep = _XarT18Tmp756,
                                             case Rep of
                                                 {obskillreply, _, St, Body} -> http_json_resp(St, Body);
                                                 _ -> http_json_resp(500, "{\"ok\":false,\"error\":\"internal_error\"}")
@@ -2387,234 +2379,234 @@ obs_http_dispatch(Engine, Opts, KillToken, HtmlBody, Req) ->
     case (not al_truthy(host_header_ok_p(req_has_header(Req, "host"), req_header(Req, "host")))) of
         true -> http_json_resp(403, "{\"ok\":false,\"error\":\"forbidden_host\"}");
         false ->
-            _XarT18Tmp757 = Req,
-            _XarT18Tmp758 = is_map(_XarT18Tmp757),
-            _XarT18Tmp759 = case al_truthy(_XarT18Tmp758) of
-                true -> maps:get(':method', _XarT18Tmp757, nil);
+            _XarT18Tmp756 = Req,
+            _XarT18Tmp757 = is_map(_XarT18Tmp756),
+            _XarT18Tmp758 = case al_truthy(_XarT18Tmp757) of
+                true -> maps:get(':method', _XarT18Tmp756, nil);
                 false -> nil
             end,
-            _XarT18Tmp760 = case al_truthy(_XarT18Tmp758) of
+            _XarT18Tmp759 = case al_truthy(_XarT18Tmp757) of
                 true ->
-                    case (_XarT18Tmp759 =:= nil orelse _XarT18Tmp759 =:= false) of
-                        true -> is_map_key(':method', _XarT18Tmp757);
+                    case (_XarT18Tmp758 =:= nil orelse _XarT18Tmp758 =:= false) of
+                        true -> is_map_key(':method', _XarT18Tmp756);
                         false -> true
                     end;
                 false -> nil
             end,
-            _XarT18Tmp761 = case (al_truthy(_XarT18Tmp758) andalso al_truthy(_XarT18Tmp760)) of
+            _XarT18Tmp760 = case (al_truthy(_XarT18Tmp757) andalso al_truthy(_XarT18Tmp759)) of
                 true ->
-                    (_XarT18Tmp759 =:= "GET");
+                    (_XarT18Tmp758 =:= "GET");
                 false -> nil
             end,
-            _XarT18Tmp762 = case al_truthy(_XarT18Tmp761) of
-                true -> maps:get(':path', _XarT18Tmp757, nil);
+            _XarT18Tmp761 = case al_truthy(_XarT18Tmp760) of
+                true -> maps:get(':path', _XarT18Tmp756, nil);
                 false -> nil
             end,
-            _XarT18Tmp763 = case al_truthy(_XarT18Tmp761) of
+            _XarT18Tmp762 = case al_truthy(_XarT18Tmp760) of
                 true ->
-                    case (_XarT18Tmp762 =:= nil orelse _XarT18Tmp762 =:= false) of
-                        true -> is_map_key(':path', _XarT18Tmp757);
+                    case (_XarT18Tmp761 =:= nil orelse _XarT18Tmp761 =:= false) of
+                        true -> is_map_key(':path', _XarT18Tmp756);
                         false -> true
                     end;
                 false -> nil
             end,
-            case ((al_truthy(_XarT18Tmp761) andalso al_truthy(_XarT18Tmp763)) andalso (_XarT18Tmp762 =:= "/")) of
+            case ((al_truthy(_XarT18Tmp760) andalso al_truthy(_XarT18Tmp762)) andalso (_XarT18Tmp761 =:= "/")) of
                 true -> http_html_resp(200, HtmlBody);
                 false ->
-                    _XarT18Tmp758_1 = is_map(_XarT18Tmp757),
-                    _XarT18Tmp759_1 = case al_truthy(_XarT18Tmp758_1) of
-                        true -> maps:get(':method', _XarT18Tmp757, nil);
+                    _XarT18Tmp757_1 = is_map(_XarT18Tmp756),
+                    _XarT18Tmp758_1 = case al_truthy(_XarT18Tmp757_1) of
+                        true -> maps:get(':method', _XarT18Tmp756, nil);
                         false -> nil
                     end,
-                    _XarT18Tmp760_1 = case al_truthy(_XarT18Tmp758_1) of
+                    _XarT18Tmp759_1 = case al_truthy(_XarT18Tmp757_1) of
                         true ->
-                            case (_XarT18Tmp759_1 =:= nil orelse _XarT18Tmp759_1 =:= false) of
-                                true -> is_map_key(':method', _XarT18Tmp757);
+                            case (_XarT18Tmp758_1 =:= nil orelse _XarT18Tmp758_1 =:= false) of
+                                true -> is_map_key(':method', _XarT18Tmp756);
                                 false -> true
                             end;
                         false -> nil
                     end,
-                    _XarT18Tmp761_1 = case (al_truthy(_XarT18Tmp758_1) andalso al_truthy(_XarT18Tmp760_1)) of
+                    _XarT18Tmp760_1 = case (al_truthy(_XarT18Tmp757_1) andalso al_truthy(_XarT18Tmp759_1)) of
                         true ->
-                            (_XarT18Tmp759_1 =:= "GET");
+                            (_XarT18Tmp758_1 =:= "GET");
                         false -> nil
                     end,
-                    _XarT18Tmp762_1 = case al_truthy(_XarT18Tmp761_1) of
-                        true -> maps:get(':path', _XarT18Tmp757, nil);
+                    _XarT18Tmp761_1 = case al_truthy(_XarT18Tmp760_1) of
+                        true -> maps:get(':path', _XarT18Tmp756, nil);
                         false -> nil
                     end,
-                    _XarT18Tmp763_1 = case al_truthy(_XarT18Tmp761_1) of
+                    _XarT18Tmp762_1 = case al_truthy(_XarT18Tmp760_1) of
                         true ->
-                            case (_XarT18Tmp762_1 =:= nil orelse _XarT18Tmp762_1 =:= false) of
-                                true -> is_map_key(':path', _XarT18Tmp757);
+                            case (_XarT18Tmp761_1 =:= nil orelse _XarT18Tmp761_1 =:= false) of
+                                true -> is_map_key(':path', _XarT18Tmp756);
                                 false -> true
                             end;
                         false -> nil
                     end,
-                    case ((al_truthy(_XarT18Tmp761_1) andalso al_truthy(_XarT18Tmp763_1)) andalso
-                        (_XarT18Tmp762_1 =:= "/api/summary")) of
+                    case ((al_truthy(_XarT18Tmp760_1) andalso al_truthy(_XarT18Tmp762_1)) andalso
+                        (_XarT18Tmp761_1 =:= "/api/summary")) of
                         true ->
                             Ref = next_rpc_ref(),
                             http_json_rpc_resp(Engine, Ref, {obsgetsummaryjson, self(), Ref});
                         false ->
-                            _XarT18Tmp758_2 = is_map(_XarT18Tmp757),
-                            _XarT18Tmp759_2 = case al_truthy(_XarT18Tmp758_2) of
-                                true -> maps:get(':method', _XarT18Tmp757, nil);
+                            _XarT18Tmp757_2 = is_map(_XarT18Tmp756),
+                            _XarT18Tmp758_2 = case al_truthy(_XarT18Tmp757_2) of
+                                true -> maps:get(':method', _XarT18Tmp756, nil);
                                 false -> nil
                             end,
-                            _XarT18Tmp760_2 = case al_truthy(_XarT18Tmp758_2) of
+                            _XarT18Tmp759_2 = case al_truthy(_XarT18Tmp757_2) of
                                 true ->
-                                    case (_XarT18Tmp759_2 =:= nil orelse _XarT18Tmp759_2 =:= false) of
-                                        true -> is_map_key(':method', _XarT18Tmp757);
+                                    case (_XarT18Tmp758_2 =:= nil orelse _XarT18Tmp758_2 =:= false) of
+                                        true -> is_map_key(':method', _XarT18Tmp756);
                                         false -> true
                                     end;
                                 false -> nil
                             end,
-                            _XarT18Tmp761_2 = case (al_truthy(_XarT18Tmp758_2) andalso al_truthy(_XarT18Tmp760_2)) of
+                            _XarT18Tmp760_2 = case (al_truthy(_XarT18Tmp757_2) andalso al_truthy(_XarT18Tmp759_2)) of
                                 true ->
-                                    (_XarT18Tmp759_2 =:= "GET");
+                                    (_XarT18Tmp758_2 =:= "GET");
                                 false -> nil
                             end,
-                            _XarT18Tmp762_2 = case al_truthy(_XarT18Tmp761_2) of
-                                true -> maps:get(':path', _XarT18Tmp757, nil);
+                            _XarT18Tmp761_2 = case al_truthy(_XarT18Tmp760_2) of
+                                true -> maps:get(':path', _XarT18Tmp756, nil);
                                 false -> nil
                             end,
-                            _XarT18Tmp763_2 = case al_truthy(_XarT18Tmp761_2) of
+                            _XarT18Tmp762_2 = case al_truthy(_XarT18Tmp760_2) of
                                 true ->
-                                    case (_XarT18Tmp762_2 =:= nil orelse _XarT18Tmp762_2 =:= false) of
-                                        true -> is_map_key(':path', _XarT18Tmp757);
+                                    case (_XarT18Tmp761_2 =:= nil orelse _XarT18Tmp761_2 =:= false) of
+                                        true -> is_map_key(':path', _XarT18Tmp756);
                                         false -> true
                                     end;
                                 false -> nil
                             end,
-                            case ((al_truthy(_XarT18Tmp761_2) andalso al_truthy(_XarT18Tmp763_2)) andalso
-                                (_XarT18Tmp762_2 =:= "/api/processes")) of
+                            case ((al_truthy(_XarT18Tmp760_2) andalso al_truthy(_XarT18Tmp762_2)) andalso
+                                (_XarT18Tmp761_2 =:= "/api/processes")) of
                                 true ->
                                     Ref_1 = next_rpc_ref(),
                                     http_json_rpc_resp(Engine, Ref_1, {obsgetprocessesjson, self(), Ref_1});
                                 false ->
-                                    _XarT18Tmp758_3 = is_map(_XarT18Tmp757),
-                                    _XarT18Tmp759_3 = case al_truthy(_XarT18Tmp758_3) of
-                                        true -> maps:get(':method', _XarT18Tmp757, nil);
+                                    _XarT18Tmp757_3 = is_map(_XarT18Tmp756),
+                                    _XarT18Tmp758_3 = case al_truthy(_XarT18Tmp757_3) of
+                                        true -> maps:get(':method', _XarT18Tmp756, nil);
                                         false -> nil
                                     end,
-                                    _XarT18Tmp760_3 = case al_truthy(_XarT18Tmp758_3) of
+                                    _XarT18Tmp759_3 = case al_truthy(_XarT18Tmp757_3) of
                                         true ->
-                                            case (_XarT18Tmp759_3 =:= nil orelse _XarT18Tmp759_3 =:= false) of
-                                                true -> is_map_key(':method', _XarT18Tmp757);
+                                            case (_XarT18Tmp758_3 =:= nil orelse _XarT18Tmp758_3 =:= false) of
+                                                true -> is_map_key(':method', _XarT18Tmp756);
                                                 false -> true
                                             end;
                                         false -> nil
                                     end,
-                                    _XarT18Tmp761_3 = case (al_truthy(_XarT18Tmp758_3) andalso al_truthy(_XarT18Tmp760_3)) of
+                                    _XarT18Tmp760_3 = case (al_truthy(_XarT18Tmp757_3) andalso al_truthy(_XarT18Tmp759_3)) of
                                         true ->
-                                            (_XarT18Tmp759_3 =:= "GET");
+                                            (_XarT18Tmp758_3 =:= "GET");
                                         false -> nil
                                     end,
-                                    _XarT18Tmp762_3 = case al_truthy(_XarT18Tmp761_3) of
-                                        true -> maps:get(':path', _XarT18Tmp757, nil);
+                                    _XarT18Tmp761_3 = case al_truthy(_XarT18Tmp760_3) of
+                                        true -> maps:get(':path', _XarT18Tmp756, nil);
                                         false -> nil
                                     end,
-                                    _XarT18Tmp763_3 = case al_truthy(_XarT18Tmp761_3) of
+                                    _XarT18Tmp762_3 = case al_truthy(_XarT18Tmp760_3) of
                                         true ->
-                                            case (_XarT18Tmp762_3 =:= nil orelse _XarT18Tmp762_3 =:= false) of
-                                                true -> is_map_key(':path', _XarT18Tmp757);
+                                            case (_XarT18Tmp761_3 =:= nil orelse _XarT18Tmp761_3 =:= false) of
+                                                true -> is_map_key(':path', _XarT18Tmp756);
                                                 false -> true
                                             end;
                                         false -> nil
                                     end,
-                                    case ((al_truthy(_XarT18Tmp761_3) andalso al_truthy(_XarT18Tmp763_3)) andalso
-                                        (_XarT18Tmp762_3 =:= "/api/tree")) of
+                                    case ((al_truthy(_XarT18Tmp760_3) andalso al_truthy(_XarT18Tmp762_3)) andalso
+                                        (_XarT18Tmp761_3 =:= "/api/tree")) of
                                         true ->
                                             Ref_2 = next_rpc_ref(),
                                             http_json_rpc_resp(Engine, Ref_2, {obsgettreejson, self(), Ref_2});
                                         false ->
-                                            _XarT18Tmp758_4 = is_map(_XarT18Tmp757),
-                                            _XarT18Tmp759_4 = case al_truthy(_XarT18Tmp758_4) of
-                                                true -> maps:get(':method', _XarT18Tmp757, nil);
+                                            _XarT18Tmp757_4 = is_map(_XarT18Tmp756),
+                                            _XarT18Tmp758_4 = case al_truthy(_XarT18Tmp757_4) of
+                                                true -> maps:get(':method', _XarT18Tmp756, nil);
                                                 false -> nil
                                             end,
-                                            _XarT18Tmp760_4 = case al_truthy(_XarT18Tmp758_4) of
+                                            _XarT18Tmp759_4 = case al_truthy(_XarT18Tmp757_4) of
                                                 true ->
-                                                    case (_XarT18Tmp759_4 =:= nil orelse _XarT18Tmp759_4 =:= false) of
-                                                        true -> is_map_key(':method', _XarT18Tmp757);
+                                                    case (_XarT18Tmp758_4 =:= nil orelse _XarT18Tmp758_4 =:= false) of
+                                                        true -> is_map_key(':method', _XarT18Tmp756);
                                                         false -> true
                                                     end;
                                                 false -> nil
                                             end,
-                                            _XarT18Tmp761_4 = case (al_truthy(_XarT18Tmp758_4) andalso al_truthy(_XarT18Tmp760_4)) of
+                                            _XarT18Tmp760_4 = case (al_truthy(_XarT18Tmp757_4) andalso al_truthy(_XarT18Tmp759_4)) of
                                                 true ->
-                                                    (_XarT18Tmp759_4 =:= "GET");
+                                                    (_XarT18Tmp758_4 =:= "GET");
                                                 false -> nil
                                             end,
-                                            _XarT18Tmp762_4 = case al_truthy(_XarT18Tmp761_4) of
-                                                true -> maps:get(':path', _XarT18Tmp757, nil);
+                                            _XarT18Tmp761_4 = case al_truthy(_XarT18Tmp760_4) of
+                                                true -> maps:get(':path', _XarT18Tmp756, nil);
                                                 false -> nil
                                             end,
-                                            _XarT18Tmp763_4 = case al_truthy(_XarT18Tmp761_4) of
+                                            _XarT18Tmp762_4 = case al_truthy(_XarT18Tmp760_4) of
                                                 true ->
-                                                    case (_XarT18Tmp762_4 =:= nil orelse _XarT18Tmp762_4 =:= false) of
-                                                        true -> is_map_key(':path', _XarT18Tmp757);
+                                                    case (_XarT18Tmp761_4 =:= nil orelse _XarT18Tmp761_4 =:= false) of
+                                                        true -> is_map_key(':path', _XarT18Tmp756);
                                                         false -> true
                                                     end;
                                                 false -> nil
                                             end,
-                                            case ((al_truthy(_XarT18Tmp761_4) andalso al_truthy(_XarT18Tmp763_4)) andalso
-                                                (_XarT18Tmp762_4 =:= "/api/events")) of
+                                            case ((al_truthy(_XarT18Tmp760_4) andalso al_truthy(_XarT18Tmp762_4)) andalso
+                                                (_XarT18Tmp761_4 =:= "/api/events")) of
                                                 true ->
                                                     Ref_3 = next_rpc_ref(),
                                                     http_json_rpc_resp(Engine, Ref_3, {obsgeteventsjson, self(), Ref_3});
                                                 false ->
-                                                    _XarT18Tmp758_5 = is_map(_XarT18Tmp757),
-                                                    _XarT18Tmp759_5 = case al_truthy(_XarT18Tmp758_5) of
-                                                        true -> maps:get(':method', _XarT18Tmp757, nil);
+                                                    _XarT18Tmp757_5 = is_map(_XarT18Tmp756),
+                                                    _XarT18Tmp758_5 = case al_truthy(_XarT18Tmp757_5) of
+                                                        true -> maps:get(':method', _XarT18Tmp756, nil);
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp760_5 = case al_truthy(_XarT18Tmp758_5) of
+                                                    _XarT18Tmp759_5 = case al_truthy(_XarT18Tmp757_5) of
                                                         true ->
-                                                            case (_XarT18Tmp759_5 =:= nil orelse _XarT18Tmp759_5 =:= false) of
-                                                                true -> is_map_key(':method', _XarT18Tmp757);
+                                                            case (_XarT18Tmp758_5 =:= nil orelse _XarT18Tmp758_5 =:= false) of
+                                                                true -> is_map_key(':method', _XarT18Tmp756);
                                                                 false -> true
                                                             end;
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp761_5 = case (al_truthy(_XarT18Tmp758_5) andalso al_truthy(_XarT18Tmp760_5)) of
+                                                    _XarT18Tmp760_5 = case (al_truthy(_XarT18Tmp757_5) andalso al_truthy(_XarT18Tmp759_5)) of
                                                         true ->
-                                                            (_XarT18Tmp759_5 =:= "POST");
+                                                            (_XarT18Tmp758_5 =:= "POST");
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp762_5 = case al_truthy(_XarT18Tmp761_5) of
-                                                        true -> maps:get(':path', _XarT18Tmp757, nil);
+                                                    _XarT18Tmp761_5 = case al_truthy(_XarT18Tmp760_5) of
+                                                        true -> maps:get(':path', _XarT18Tmp756, nil);
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp763_5 = case al_truthy(_XarT18Tmp761_5) of
+                                                    _XarT18Tmp762_5 = case al_truthy(_XarT18Tmp760_5) of
                                                         true ->
-                                                            case (_XarT18Tmp762_5 =:= nil orelse _XarT18Tmp762_5 =:= false) of
-                                                                true -> is_map_key(':path', _XarT18Tmp757);
+                                                            case (_XarT18Tmp761_5 =:= nil orelse _XarT18Tmp761_5 =:= false) of
+                                                                true -> is_map_key(':path', _XarT18Tmp756);
                                                                 false -> true
                                                             end;
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp764 = case (al_truthy(_XarT18Tmp761_5) andalso al_truthy(_XarT18Tmp763_5)) of
+                                                    _XarT18Tmp763 = case (al_truthy(_XarT18Tmp760_5) andalso al_truthy(_XarT18Tmp762_5)) of
                                                         true ->
-                                                            (_XarT18Tmp762_5 =:= "/api/kill");
+                                                            (_XarT18Tmp761_5 =:= "/api/kill");
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp765 = case al_truthy(_XarT18Tmp764) of
-                                                        true -> maps:get(':query', _XarT18Tmp757, nil);
+                                                    _XarT18Tmp764 = case al_truthy(_XarT18Tmp763) of
+                                                        true -> maps:get(':query', _XarT18Tmp756, nil);
                                                         false -> nil
                                                     end,
-                                                    _XarT18Tmp766 = case al_truthy(_XarT18Tmp764) of
+                                                    _XarT18Tmp765 = case al_truthy(_XarT18Tmp763) of
                                                         true ->
-                                                            case (_XarT18Tmp765 =:= nil orelse _XarT18Tmp765 =:= false) of
-                                                                true -> is_map_key(':query', _XarT18Tmp757);
+                                                            case (_XarT18Tmp764 =:= nil orelse _XarT18Tmp764 =:= false) of
+                                                                true -> is_map_key(':query', _XarT18Tmp756);
                                                                 false -> true
                                                             end;
                                                         false -> nil
                                                     end,
-                                                    case (al_truthy(_XarT18Tmp764) andalso al_truthy(_XarT18Tmp766)) of
+                                                    case (al_truthy(_XarT18Tmp763) andalso al_truthy(_XarT18Tmp765)) of
                                                         true ->
-                                                            Query = _XarT18Tmp765,
+                                                            Query = _XarT18Tmp764,
                                                             handle_http_kill(
                                                                 Engine,
                                                                 Opts,
@@ -2659,11 +2651,11 @@ ws_handle_incoming(Conn, Engine, Msg) ->
             true -> case ((acr_ws:wsmessage_data(Msg) =:= "snapshot") orelse (acr_ws:wsmessage_data(Msg) =:= "refresh")) of
                 true ->
                     Ref = next_rpc_ref(),
-                    _XarT18Tmp757 = rpc_json_opt(Engine, Ref, {obsgetsnapshotjson, self(), Ref}, 1500),
-                    case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+                    _XarT18Tmp756 = rpc_json_opt(Engine, Ref, {obsgetsnapshotjson, self(), Ref}, 1500),
+                    case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                         true -> nil;
                         false ->
-                            Snap = _XarT18Tmp757,
+                            Snap = _XarT18Tmp756,
                             acr_ws:acr_ws_send_text(Conn, Snap)
                     end;
                 false -> true
@@ -2685,28 +2677,28 @@ ws_recv_loop(Conn, Engine, Pusher) ->
     case al_truthy(PusherDead) of
         true -> 'pusher-dead';
         false ->
-            _XarT18Tmp757 = acr_ws:acr_ws_recv_timeout(Conn, 2000),
-            case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+            _XarT18Tmp756 = acr_ws:acr_ws_recv_timeout(Conn, 2000),
+            case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                 true ->
                     T0 = sys_time_ns(),
                     Probe = acr_ws:acr_ws_recv_timeout(Conn, 60),
                     DtMs = al_div((sys_time_ns() - T0), 1000000),
-                    _XarT18Tmp757_1 = Probe,
-                    case (_XarT18Tmp757_1 =:= nil orelse _XarT18Tmp757_1 =:= false) of
+                    _XarT18Tmp756_1 = Probe,
+                    case (_XarT18Tmp756_1 =:= nil orelse _XarT18Tmp756_1 =:= false) of
                         true ->
                             case (DtMs < 25) of
                                 true -> eof;
                                 false -> ws_recv_loop(Conn, Engine, Pusher)
                             end;
                         false ->
-                            Pmsg = _XarT18Tmp757_1,
+                            Pmsg = _XarT18Tmp756_1,
                             case al_truthy(ws_handle_incoming(Conn, Engine, Pmsg)) of
                                 true -> ws_recv_loop(Conn, Engine, Pusher);
                                 false -> done
                             end
                     end;
                 false ->
-                    Msg = _XarT18Tmp757,
+                    Msg = _XarT18Tmp756,
                     case al_truthy(ws_handle_incoming(Conn, Engine, Msg)) of
                         true -> ws_recv_loop(Conn, Engine, Pusher);
                         false -> done
@@ -2723,11 +2715,11 @@ query_engine_http_port(Engine) ->
     case (not al_truthy(try_send_engine(Engine, {obsgethttpport, self(), Ref}))) of
         true -> -1;
         false ->
-            _XarT18Tmp757 = await_obs_reply_opt(Ref, 1500),
-            case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+            _XarT18Tmp756 = await_obs_reply_opt(Ref, 1500),
+            case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                 true -> -1;
                 false ->
-                    Rep = _XarT18Tmp757,
+                    Rep = _XarT18Tmp756,
                     case Rep of
                         {obsidreply, _, P} -> P;
                         _ -> -1
@@ -2761,11 +2753,11 @@ obs_ws_dispatch(Engine, Conn) ->
                 (not al_null(await_obs_reply_opt(Aref, 1500)))) of
                 true ->
                     Sref = next_rpc_ref(),
-                    _XarT18Tmp757 = rpc_json_opt(Engine, Sref, {obsgetsnapshotjson, self(), Sref}, 1500),
-                    case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+                    _XarT18Tmp756 = rpc_json_opt(Engine, Sref, {obsgetsnapshotjson, self(), Sref}, 1500),
+                    case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                         true -> nil;
                         false ->
-                            Snap = _XarT18Tmp757,
+                            Snap = _XarT18Tmp756,
                             case al_truthy(acr_ws:acr_ws_send_text(Conn, Snap)) of
                                 true -> ws_recv_loop(Conn, Engine, Pusher);
                                 false -> nil
@@ -2814,11 +2806,11 @@ observer_pid(O) ->
     Router = observer_router(O),
     Ref = next_rpc_ref(),
     (Router ! {obsgetengine, self(), Ref}),
-    _XarT18Tmp757 = await_obs_reply_opt(Ref, 2000),
-    case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+    _XarT18Tmp756 = await_obs_reply_opt(Ref, 2000),
+    case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
         true -> Router;
         false ->
-            Rep = _XarT18Tmp757,
+            Rep = _XarT18Tmp756,
             case Rep of
                 {obsenginereply, _, E} -> E;
                 _ -> Router
@@ -2834,11 +2826,11 @@ stop_router(Router) ->
     case (not al_truthy(try_send_engine(Router, {obsrouterstop, self(), Ref}))) of
         true -> nil;
         false ->
-            _XarT18Tmp757 = await_obs_reply_opt(Ref, 6000),
-            case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+            _XarT18Tmp756 = await_obs_reply_opt(Ref, 6000),
+            case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                 true -> nil;
                 false ->
-                    Rep = _XarT18Tmp757,
+                    Rep = _XarT18Tmp756,
                     case Rep of
                         {obsack, _, Ok} -> Ok;
                         _ -> nil
@@ -2880,11 +2872,11 @@ observer_start_opts_with_token(Port, Opts, KillToken) ->
                         false -> nil
                     end,
                     Wport = begin
-                        _XarT18Tmp757 = WsSrv,
-                        case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+                        _XarT18Tmp756 = WsSrv,
+                        case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
                             true -> 0;
                             false ->
-                                W = _XarT18Tmp757,
+                                W = _XarT18Tmp756,
                                 acr_ws:acr_ws_port(W)
                         end
                     end,
@@ -2897,16 +2889,16 @@ observer_start_opts_with_token(Port, Opts, KillToken) ->
                             Hopts
                         end
                     ),
-                    _XarT18Tmp757_1 = HttpSrv,
-                    case (_XarT18Tmp757_1 =:= nil orelse _XarT18Tmp757_1 =:= false) of
+                    _XarT18Tmp756_1 = HttpSrv,
+                    case (_XarT18Tmp756_1 =:= nil orelse _XarT18Tmp756_1 =:= false) of
                         true ->
                             Sref = next_rpc_ref(),
                             begin
-                                _XarT18Tmp757_2 = WsSrv,
-                                case (_XarT18Tmp757_2 =:= nil orelse _XarT18Tmp757_2 =:= false) of
+                                _XarT18Tmp756_2 = WsSrv,
+                                case (_XarT18Tmp756_2 =:= nil orelse _XarT18Tmp756_2 =:= false) of
                                     true -> nil;
                                     false ->
-                                        W_1 = _XarT18Tmp757_2,
+                                        W_1 = _XarT18Tmp756_2,
                                         acr_ws:acr_ws_stop(W_1)
                                 end
                             end,
@@ -2915,7 +2907,7 @@ observer_start_opts_with_token(Port, Opts, KillToken) ->
                             stop_router(Router),
                             nil;
                         false ->
-                            Srv = _XarT18Tmp757_1,
+                            Srv = _XarT18Tmp756_1,
                             BoundPort = acr_http:acr_http_port(Srv),
                             Pref = next_rpc_ref(),
                             (Router ! {obssethttpport, Me, Pref, BoundPort}),
@@ -2956,11 +2948,11 @@ observer_stop(O) ->
     Sref = next_rpc_ref(),
     acr_http:acr_http_stop(observer_http_srv(O)),
     begin
-        _XarT18Tmp757 = WsSrv,
-        case (_XarT18Tmp757 =:= nil orelse _XarT18Tmp757 =:= false) of
+        _XarT18Tmp756 = WsSrv,
+        case (_XarT18Tmp756 =:= nil orelse _XarT18Tmp756 =:= false) of
             true -> nil;
             false ->
-                W = _XarT18Tmp757,
+                W = _XarT18Tmp756,
                 acr_ws:acr_ws_stop(W)
         end
     end,

@@ -743,11 +743,6 @@
 
   ;; --- 6. Zero-Alloc Affine Packet-Buffer AOSWL1 v2 Wire Structural Validator ---
 
-  ;; Read big-endian u16 from a borrowed u8-vec.
-  (def- uv-u16-be ((w &u8-vec) (off i64)) -> i64
-    (let ((v (u8-vec-u16-at w off)))
-      (fxor (fxshl (fxand v 255) 8) (fxshr v 8))))
-
   ;; True iff radio_id rid already appeared in earlier radio slots 0..i-1 at w[13 + j*33].
   (def- vbuf-rid-dup-p ((w &u8-vec) (j i64) (i i64) (rid i64)) -> bool
     (cond

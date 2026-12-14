@@ -959,17 +959,6 @@
            (s6 (sb-w s5 (enc/ins-movz 1 1 0))))
       (sb-finish (STUB-TRAP) (sb-w s6 (enc/ins-ret 30)))))
 
-  ;; Tail-call the C helper after moving the ambient ctx/err and any live args.
-  (def- build-adapter ((id i64) (sym str) (args (list i64)) (err i64)) -> StubChunk
-    (let* ((s1 (sb-words (sb-new) args))
-           (s2 (sb-w s1 (enc/ins-mov 0 19)))
-           (s3 (sb-w s2 (enc/ins-mov err 20))))
-      (sb-finish id (sb-ext s3 sym t))))
-
-  ;; Emit argument moves in ABI order before setting ctx and err.
-  (def- sb-words ((s StubB) (words (list i64))) -> StubB
-    (if (null words) s (sb-words (sb-w s (car words)) (cdr words))))
-
   ;; -16: __a64_mk_struct(x1=type_tag, x2=fields_ptr, x3=count) -> x0=AM_TAG_STRUCT (or AM_NIL on err).
   ;; Leaf nursery bump-alloc + 64B LDP/STP copy loop; tail-calls am_rt_mk_struct on OOM/fuel/large.
   (def- build-mk-struct () -> StubChunk

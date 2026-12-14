@@ -211,10 +211,6 @@
       ((res/Ok v) v)
       ((res/Err _) (fx+ (p/AM-I-MOB-MAX) 1))))
 
-  ;; Check whether x fits in signed 32-bit integer range.
-  (def- i32-in-range? ((x i64)) -> bool
-    (and (>= x -2147483648) (<= x 2147483647)))
-
   ;; Check whether x fits in unsigned 32-bit integer range.
   (def- u32-in-range? ((x i64)) -> bool
     (and (>= x 0) (<= x 4294967295)))
@@ -312,15 +308,6 @@
              ((sb4 !strbuf) (sb-u16 sb3 (len title)))
              ((sb5 !strbuf) (strbuf-push-str! sb4 title)))
         (sb-pres-entries sb5 (cdr es)))))
-
-  ;; Append a validated BpSetFrame payload (tag + 5 u32 words) directly into a unique strbuf.
-  (def- sb-bp-set-frame ((sb !strbuf) (nid i64) (x i64) (y i64) (w i64) (h i64)) -> !strbuf
-    (let* (((sb1 !strbuf) (strbuf-push-byte! sb (p/AM-BP-SET-FRAME)))
-           ((sb2 !strbuf) (strbuf-push-u32! sb1 nid))
-           ((sb3 !strbuf) (strbuf-push-u32! sb2 x))
-           ((sb4 !strbuf) (strbuf-push-u32! sb3 y))
-           ((sb5 !strbuf) (strbuf-push-u32! sb4 w)))
-      (strbuf-push-u32! sb5 h)))
 
   ;; Append a validated BpListWindow payload into a unique strbuf.
   (def- sb-bp-list-window ((sb !strbuf) (nid i64) (lid i64) (tot i64) (fi i64) (ei i64) (ih i64)

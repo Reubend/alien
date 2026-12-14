@@ -1266,12 +1266,6 @@
       (let ((z (f64* (f64-vec-ref s j) (m/exp (f64- 0.0 (f64-vec-ref x j))))))
         (final-susceptible s x (fx+ j 1) n (f64-vec-set out j z)))))
 
-  ;; Relative attack residuals preserve tiny seeds; unlike a global norm, each lane must converge.
-  (def- attack-close? ((x f64-vec) (y f64-vec) (j i64) (n i64)) -> bool
-    (or (fx= j n)
-      (let ((a (epi-one-minus-exp (f64-vec-ref x j))) (b (epi-one-minus-exp (f64-vec-ref y j))))
-        (and (not (f64> (oc/absf (f64- a b)) (f64* 4e-16 b))) (attack-close? x y (fx+ j 1) n)))))
-
   ;; Marks initially seeded groups as active sources for seeded-outbreak reachability.
   (def- seed-active ((i0 f64-vec) (j i64) (n i64) (out !i64-vec)) -> i64-vec
     (if (fx= j n) out (seed-active i0 (fx+ j 1) n (i64-vec-set out j (if (f64> (f64-vec-ref i0 j) 0.0) 1 0)))))

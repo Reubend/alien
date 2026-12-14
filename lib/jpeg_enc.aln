@@ -535,33 +535,37 @@
   ;; Fills 16-row Y420 MCU strip: Y at 0 (16*pw), Cb_ds at 16*pw (8*cw), Cr_ds at 20*pw (8*cw), tmp at 24*pw (4*pw).
   ;; Fast path: single-call R5 flt=11 bpp=11 when contiguous RGB8 with w == pw and y0+16 <= h (ZERO temp alloc!).
   (def- prep-y420-strip! ((cfg EncCfg) (y0 i64) (cr i64) (strip !u8-vec)) -> !u8-vec
-    (let ((im (enccfg-im cfg)) (w (enccfg-w cfg)) (pw (enccfg-pad-w cfg)) (h (enccfg-h cfg)))
-      (if (and (fx= cr 0) (fx= (img/image-chunk-rows im) 0) (fx= w pw) (fx>= w 8) (fx= (fxand w 7) 0)
-               (fx<= (fx+ y0 16) h))
-        (prep-y420-strip-r5! strip pw (img/image-bytes im) y0 (enccfg-row-b cfg) w)
-        (if (fx>= cr 8)
-          strip
-          (let* ((cw (fxshr pw 1))
-                 (r0 (fxshl cr 1))
-                 (r1 (fx+ r0 1))
-                 (cb-ds (fx+ (fx* 16 pw) (fx* cr cw)))
-                 (cr-ds (fx+ (fx* 20 pw) (fx* cr cw))))
-            (if (fx>= (fx+ y0 r0) h)
-              (let* ((prev-y (fx* (fx- r0 1) pw))
-                     ((s1 !u8-vec) (if (or (fx< r0 8) (fx< (fx+ y0 8) h))
-                                     (let (((s0 !u8-vec) (u8-vec-copy strip (fx* r0 pw) strip prev-y pw)))
-                                       (u8-vec-copy s0 (fx* r1 pw) s0 prev-y pw))
-                                     strip))
-                     (prev-cb (fx- cb-ds cw))
-                     (prev-cr (fx- cr-ds cw))
-                     ((s2 !u8-vec) (u8-vec-copy s1 cb-ds s1 prev-cb cw)))
-                (prep-y420-strip! cfg y0 (fx+ cr 1) (u8-vec-copy s2 cr-ds s2 prev-cr cw)))
-              (let* ((sl0 (row-slice im (fx+ y0 r0) h (enccfg-row-b cfg)))
-                     (sl1 (row-slice im (fx+ y0 r1) h (enccfg-row-b cfg))))
-                (prep-y420-strip! cfg y0 (fx+ cr 1)
-                                  (fdct/rgb-pair-to-y420! (car sl0) (cdr sl0) (car sl1) (cdr sl1)
-                                                          w pw strip (fx* r0 pw) (fx* r1 pw)
-                                                          cb-ds cr-ds)))))))))
+    (let ((im (enccfg-im cfg))
+          (w (enccfg-w cfg))
+          (pw (enccfg-pad-w cfg))
+          (h (enccfg-h cfg)))
+      (cond
+        ((and (fx= cr 0) (fx= (img/image-chunk-rows im) 0) (fx= w pw) (fx>= w 8) (fx= (fxand w 7) 0)
+              (fx<= (fx+ y0 16) h))
+         (prep-y420-strip-r5! strip pw (img/image-bytes im) y0 (enccfg-row-b cfg) w))
+        ((fx>= cr 8) strip)
+        (t
+         (let* ((cw (fxshr pw 1))
+                (r0 (fxshl cr 1))
+                (r1 (fx+ r0 1))
+                (cb-ds (fx+ (fx* 16 pw) (fx* cr cw)))
+                (cr-ds (fx+ (fx* 20 pw) (fx* cr cw))))
+           (if (fx>= (fx+ y0 r0) h)
+             (let* ((prev-y (fx* (fx- r0 1) pw))
+                    ((s1 !u8-vec) (if (or (fx< r0 8) (fx< (fx+ y0 8) h))
+                                    (let (((s0 !u8-vec) (u8-vec-copy strip (fx* r0 pw) strip prev-y pw)))
+                                      (u8-vec-copy s0 (fx* r1 pw) s0 prev-y pw))
+                                    strip))
+                    (prev-cb (fx- cb-ds cw))
+                    (prev-cr (fx- cr-ds cw))
+                    ((s2 !u8-vec) (u8-vec-copy s1 cb-ds s1 prev-cb cw)))
+               (prep-y420-strip! cfg y0 (fx+ cr 1) (u8-vec-copy s2 cr-ds s2 prev-cr cw)))
+             (let* ((sl0 (row-slice im (fx+ y0 r0) h (enccfg-row-b cfg)))
+                    (sl1 (row-slice im (fx+ y0 r1) h (enccfg-row-b cfg))))
+               (prep-y420-strip! cfg y0 (fx+ cr 1)
+                                 (fdct/rgb-pair-to-y420! (car sl0) (cdr sl0) (car sl1) (cdr sl1)
+                                                         w pw strip (fx* r0 pw) (fx* r1 pw)
+                                                         cb-ds cr-ds)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Pass 1: Frequency histogram counting (single flat !i64-vec hst, len 1168)
@@ -1294,10 +1298,6 @@
                 (emit-tok-range-r5! toks (fx+ i 1) end htab hu8 (emit-tok-safe! o2 htab (i32-vec-ref toks i))))))
            (emit-tok-range-r5! toks (fx+ i 1) end htab hu8 (emit-tok-safe! o1 htab (i32-vec-ref toks i))))))))
 
-  ;; Emits token slice toks[i..end) in 256-token fast SWAR chunks (falling back to safe path near max-out).
-  (def- emit-tok-range! ((toks i32-vec) (i i64) (end i64) (htab i32-vec) (out !u8-vec)) -> !u8-vec
-    (emit-tok-range-r5! toks i end htab (pack-htab-u8 htab) out))
-
   ;; Emits one band's tokens using prepacked 4 KiB hu8 table.
   (def- emit-band-toks-r5! ((toks i32-vec) (patches i64-vec) (b i64) (ncomp i64)
                             (htab i32-vec) (hu8 u8-vec) (out !u8-vec)) -> !u8-vec
@@ -1421,8 +1421,11 @@
                               (fx>= (fx- (u8-vec-u32-at o1 4) (u8-vec-u32-at o1 0)) 3072))))
             (cond
               (gray-zc
-               (let* ((nfull (let ((r (fxshr (fx- (enccfg-h cfg) y0) 3)) (rem (fx- mrows my)))
-                               (let ((n1 (if (fx< r rem) r rem))) (if (fx> n1 4096) 4096 n1))))
+               (let* ((nfull
+                        (let* ((r (fxshr (fx- (enccfg-h cfg) y0) 3))
+                               (rem (fx- mrows my))
+                               (n1 (if (fx< r rem) r rem)))
+                          (if (fx> n1 4096) 4096 n1)))
                       ((o2 !u8-vec) (if has-rs
                                       (call-r5-enc-rows-str 0 o1 pw rs (fx* y0 pw) etab nfull mc)
                                       (call-r5-enc-rows 0 o1 pw (img/image-bytes im) (fx* y0 pw) etab nfull mc)))
@@ -1441,8 +1444,11 @@
                            ((o3 !u8-vec) (encode-row-fallback! cfg s1 my1 done htab hu8 o2)))
                       (encode-fast-rows-r5! cfg (fx+ my1 1) mrows mode etab htab hu8 s1 o3))))))
               (rgb-zc
-               (let* ((nfull (let ((r (fxshr (fx- (enccfg-h cfg) y0) 4)) (rem (fx- mrows my)))
-                               (let ((n1 (if (fx< r rem) r rem))) (if (fx> n1 4096) 4096 n1))))
+               (let* ((nfull
+                        (let* ((r (fxshr (fx- (enccfg-h cfg) y0) 4))
+                               (rem (fx- mrows my))
+                               (n1 (if (fx< r rem) r rem)))
+                          (if (fx> n1 4096) 4096 n1)))
                       ((o2 !u8-vec) (if has-rs
                                       (call-r5-enc-rows-str 11 o1 row-b rs (fx* y0 row-b) etab nfull mc)
                                       (call-r5-enc-rows 11 o1 row-b (img/image-bytes im) (fx* y0 row-b) etab nfull mc)))
@@ -1512,25 +1518,6 @@
            ((fx= err 1) (res/Err "jpeg: encoded output exceeds max-output-bytes"))
            ((fx= err 2) (res/Err "jpeg: internal coefficient range invariant violated"))
            (t (res/Ok (bytes-from-tvec o8 64 nbytes))))))))
-
-  ;; Emits one band's tokens, splicing in the 1 or 3 patched first-DC tokens when need-patch == 1.
-  (def- emit-band-toks! ((toks i32-vec) (patches i64-vec) (b i64) (ncomp i64)
-                         (htab i32-vec) (out !u8-vec)) -> !u8-vec
-    (let ((ntoks (i32-vec-ref toks 0)))
-      (if (fx= (i32-vec-ref toks 14) 0)
-        (emit-tok-range! toks 16 ntoks htab out)
-        (let* ((pb (fx* b 3))
-               (i0 (i32-vec-ref toks 6))
-               ((o1 !u8-vec) (emit-tok-safe! (emit-tok-range! toks 16 i0 htab out) htab (i64-vec-ref patches pb))))
-          (if (fx= ncomp 1)
-            (emit-tok-range! toks (fx+ i0 1) ntoks htab o1)
-            (let* ((i1 (i32-vec-ref toks 7))
-                   ((o2 !u8-vec) (emit-tok-safe! (emit-tok-range! toks (fx+ i0 1) i1 htab o1)
-                                                 htab (i64-vec-ref patches (fx+ pb 1))))
-                   (i2 (i32-vec-ref toks 8))
-                   ((o3 !u8-vec) (emit-tok-safe! (emit-tok-range! toks (fx+ i1 1) i2 htab o2)
-                                                 htab (i64-vec-ref patches (fx+ pb 2)))))
-              (emit-tok-range! toks (fx+ i2 1) ntoks htab o3)))))))
 
   ;; Adds band histogram src[0..1024) into merged dst[0..1024).
   (def- add-hist! ((dst !i64-vec) (src i64-vec) (i i64)) -> !i64-vec
@@ -1609,14 +1596,6 @@
                (match (build-opt-huff mhist 768 t)
                  ((res/Err e) (res/Err e))
                  ((res/Ok ac1) (res/Ok (make-huffset dc0 ac0 dc1 ac1))))))))))))
-
-  ;; Emits all nb bands sequentially into out using unified packed htab.
-  (def- emit-all-bands! ((bands (vec BandRes)) (patches i64-vec) (b i64) (nb i64) (ncomp i64)
-                         (htab i32-vec) (out !u8-vec)) -> !u8-vec
-    (if (or (fx>= b nb) (not (fx= (u8-vec-u32-at out 24) 0)))
-      out
-      (emit-all-bands! bands patches (fx+ b 1) nb ncomp htab
-                       (emit-band-toks! (bandres-toks (vec-ref bands b)) patches b ncomp htab out))))
 
   ;; Builds band MCU-row range pairs (my0 . my1) partitioning [0 .. mrows) into nb bands.
   (def- make-band-ranges ((b i64) (nb i64) (mrows i64) (acc (list (pair i64 i64)))) -> (vec (pair i64 i64))

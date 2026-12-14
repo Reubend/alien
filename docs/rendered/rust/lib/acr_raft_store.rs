@@ -294,9 +294,9 @@ pub mod acr_raft_store {
         concat(enc_i64(walentry_term(e)), enc_i64(walentry_index(e)), enc_u16(ts.len()), ts, enc_str(walentry_key(e)), enc_str(walentry_v1(e)), enc_str(walentry_v2(e)))
     }
 
-    /// Map serialized tag string back to a canonical Raft command symbol.
+    /// Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
     // local
-    fn tag_from_str(s: String) -> Symbol {
+    fn tag_from_str(s: String) -> Option<Symbol> {
         if (s == "put") {
             sym("put")
         } else if (s == "del") {
@@ -310,11 +310,11 @@ pub mod acr_raft_store {
         } else if (s == "cfg-rem") {
             sym("cfg-rem")
         } else {
-            string_to_symbol(s)
+            None
         }
     }
 
-    /// Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+    /// Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
     // local
     fn dec_wal_entry(s: String, off: i64, end: i64) -> Option<(WalEntry, i64)> {
         if (al_wrap((off + 18)) > end) {
@@ -327,29 +327,24 @@ pub mod acr_raft_store {
             if ((tm < 0) || (idx < 1) || (t_end > end)) {
                 None
             } else {
-                let kr = dec_str(s, t_end, end);
-                if kr.is_none() {
+                let tag = tag_from_str((&s[al_wrap((off + 18))..t_end] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                if tag.is_none() {
                     None
                 } else {
-                    let v1r = dec_str(s, tail(kr), end);
-                    if v1r.is_none() {
+                    let kr = dec_str(s, t_end, end);
+                    if kr.is_none() {
                         None
                     } else {
-                        let v2r = dec_str(s, tail(v1r), end);
-                        if v2r.is_none() {
+                        let v1r = dec_str(s, tail(kr), end);
+                        if v1r.is_none() {
                             None
                         } else {
-                            cons(
-                                make_walentry(
-                                    tm,
-                                    idx,
-                                    tag_from_str((&s[al_wrap((off + 18))..t_end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)),
-                                    head(kr),
-                                    head(v1r),
-                                    head(v2r)
-                                ),
-                                tail(v2r)
-                            )
+                            let v2r = dec_str(s, tail(v1r), end);
+                            if v2r.is_none() {
+                                None
+                            } else {
+                                cons(make_walentry(tm, idx, tag, head(kr), head(v1r), head(v2r)), tail(v2r))
+                            }
                         }
                     }
                 }

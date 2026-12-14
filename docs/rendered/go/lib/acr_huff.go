@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 17 fns, 2 structs | 0 effectful]
+// [Alien pure view (go) | 16 fns, 2 structs | 0 effectful]
 package acr_huff
 
 // Alien semantics helpers used below
@@ -495,17 +495,6 @@ func acrHuffBuildTable() HuffTable {
 	codes := huffAssignCodes(lens, nextC, 0, i64VecMake(257, 0))
 	tacc := huffTrieBuild(codes, lens, i64VecMake(520, -1), i64VecMake(520, -1), i64VecMake(520, -1), 0, 1)
 	return makeHufftable(codes, lens, hufftrieaccLeft(tacc), hufftrieaccRight(tacc), hufftrieaccSyms(tacc))
-}
-
-// Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf.
-// local
-// !unique: sb: !strbuf
-func huffFlushTail(word int64, n int64, sb Strbuf) string {
-	if (n <= 0) {
-		return strbufToStr(sb)
-	} else {
-		return huffFlushTail(alShr(word, 8), alWrap((n - 1)), strbufPushByteBang(sb, (word & 255)))
-	}
 }
 
 // Encode raw bytes into RFC 7541 Appendix B Huffman bits using a single !strbuf (self-tail-recursive for O(1)

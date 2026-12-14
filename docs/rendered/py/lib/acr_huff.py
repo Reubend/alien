@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 17 fns, 2 structs | 0 effectful]
+# [Alien pure view (python) | 16 fns, 2 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -381,15 +381,6 @@ def acr_huff__acr_huff_build_table() -> AcrHuff__HuffTable:
         acr_huff__hufftrieacc_right(tacc),
         acr_huff__hufftrieacc_syms(tacc)
     )
-
-# Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf.
-# local
-# !unique: sb: !strbuf
-def acr_huff__huff_flush_tail(word: int, n: int, sb: Strbuf) -> str:
-    if (n <= 0):
-        return strbuf_to_str(sb)
-    else:
-        return acr_huff__huff_flush_tail((word >> 8), al_wrap((n - 1)), strbuf_push_byte_bang(sb, (word & 255)))
 
 # Encode raw bytes into RFC 7541 Appendix B Huffman bits using a single !strbuf (self-tail-recursive for O(1)
 # Wasm32 stack; drains bytes before each codeword so nbits stays strictly in 0..7 and nb1 <= 37 << 60).

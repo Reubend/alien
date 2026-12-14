@@ -58,26 +58,6 @@
             (ir/XFBin (ir/FMul) f32 (ir/XVar vz) (ir/XFBin (ir/FAdd) f32 (kf32 27.0) (ir/XVar vz2)))
             (fmac fused (kf32 9.0) (ir/XVar vz2) (kf32 27.0)))))))
 
-  ;; Emit pre-clamped `tanh_rat` AND its exact derivative `9*(9 - z^2)^2 / (27 + 9*z^2)^2 >= 0`
-  ;; into `t-var` and `dt-var` for ZDF Newton-Raphson iterations.
-  (def- emit-tanh-rat-deriv ((fused bool) (u-e ir/Expr) (pfx str) (t-var str) (dt-var str)) -> (list ir/Stmt)
-    (let ((f32 (ir/TF32))
-          (vz (cat pfx "_z")) (vz2 (cat pfx "_z2"))
-          (vd (cat pfx "_den")) (vn (cat pfx "_num")))
-      (list
-        (ir/SLet vz f32 (clamp-f (safe-f u-e) -3.0 3.0 0.0))
-        (ir/SLet vz2 f32 (ir/XFBin (ir/FMul) f32 (ir/XVar vz) (ir/XVar vz)))
-        (ir/SLet vd f32 (fmac fused (kf32 9.0) (ir/XVar vz2) (kf32 27.0)))
-        (ir/SLet t-var f32
-          (ir/XFBin (ir/FDiv) f32
-            (ir/XFBin (ir/FMul) f32 (ir/XVar vz) (ir/XFBin (ir/FAdd) f32 (kf32 27.0) (ir/XVar vz2)))
-            (ir/XVar vd)))
-        (ir/SLet vn f32 (ir/XFBin (ir/FSub) f32 (kf32 9.0) (ir/XVar vz2)))
-        (ir/SLet dt-var f32
-          (ir/XFBin (ir/FDiv) f32
-            (ir/XFBin (ir/FMul) f32 (kf32 9.0) (ir/XFBin (ir/FMul) f32 (ir/XVar vn) (ir/XVar vn)))
-            (ir/XFBin (ir/FMul) f32 (ir/XVar vd) (ir/XVar vd)))))))
-
   ;; Exact `TF32x4` splat constant expression from an f64 literal.
   (def- kf32x4 ((x f64)) -> ir/Expr (ir/XSplat (ir/TF32x4) (kf32 x)))
 

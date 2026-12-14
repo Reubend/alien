@@ -71,10 +71,6 @@
     (bytes-concat (list (bytes-from-tvec v 0 dim) (bytes-from-tvec (f32-vec-make 1 (f64* (metric-ns mc) (f32-vec-dot v v))) 0 1)
                         (pad-bytes (fx- rw (fx+ dim 1))))))
 
-  ;; Byte strings of the augmented rows i..n-1 of vs, in order (pad zero rows appended by the caller).
-  (def- rows-bytes ((mc i64) (vs (vec f32-vec)) (dim i64) (rw i64) (i i64) (acc (list str))) -> (list str)
-    (if (fx< i 0) acc (rows-bytes mc vs dim rw (fx- i 1) (cons (row-bytes mc (vec-ref vs i) dim rw) acc))))
-
   ;; Zero bytes for n slab lanes.
   (def- pad-bytes ((n i64)) -> str (bytes-from-tvec (f32-vec-make (imax n 0) 0.0) 0 (imax n 0)))
 
@@ -112,10 +108,6 @@
   (def- slab-grow ((fl f32-vec) (rw i64) (n i64) (cap i64)) -> f32-vec
     (bytes-to-f32-vec (bytes-concat (list (bytes-from-tvec fl 0 (fx* n rw)) (pad-bytes (fx* (fx- cap n) rw))))
       0 (fx* cap rw)))
-
-  ;; The dim vector lanes of augmented row r as a fresh f32-vec.
-  (def- slab-row ((fl f32-vec) (dim i64) (rw i64) (r i64)) -> f32-vec
-    (bytes-to-f32-vec (bytes-from-tvec fl (fx* r rw) dim) 0 dim))
 
   ;; Fill scaled query lanes `src[src-off .. src-off+dim)` directly into affine `!f32-vec` `dst` (zero strings).
   (def- qform-fill-at ((src f32-vec) (src-off i64) (i i64) (dim i64) (neg-ds f64) (dst !f32-vec)) -> !f32-vec

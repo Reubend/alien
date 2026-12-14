@@ -143,9 +143,6 @@
   ;; Offset of the trash record returned when an allocation fails (the parse then stops with an error).
   (def- trash () -> i64 48)
 
-  ;; Number of words in a node record.
-  (def- node-words () -> i64 14)
-
   ;; Capacity of the active formatting elements list; the oldest element entry is dropped past it.
   (def- afl-cap () -> i64 256)
 

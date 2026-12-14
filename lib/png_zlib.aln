@@ -763,18 +763,6 @@
            ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1)))
       (if (fx<= min-l 5) (r5-pack-2lit-i32! 2047 (fx- 11 min-l) t2) t2)))
 
-  ;; Convenience wrapper building a fresh 16384-byte R5 flt=13 table from precounted (cl, cd).
-  (def- r5-build-tab-c ((lens i64-vec) (nlen i64) (ndist i64) (cl i64-vec) (cd i64-vec)) -> u8-vec
-    (let* (((t3 !i32-vec) (r5-fill-tab-i32! lens nlen ndist cl cd (hb-left cl 1 1) (hb-left cd 1 1) (i32-vec-make 4096 0)))
-           (emp (u8-vec-make 0 0)))
-      (freeze-u8 (u8-vec-png-unfilter-row 12 0 (u8-vec-make 16384 0) 0 t3 0 emp 0 4096))))
-
-  ;; Convenience wrapper building 16384-byte R5 flt=13 table from code lengths alone.
-  (def- r5-build-tab ((lens i64-vec) (nlen i64) (ndist i64)) -> u8-vec
-    (r5-build-tab-c lens nlen ndist
-                    (hb-count lens 0 0 nlen (i64-vec-make 16 0))
-                    (hb-count lens nlen 0 ndist (i64-vec-make 16 0))))
-
   ;; Fills 128-entry 7-bit code-length Huffman table directly in O(19) time without hb-sort.
   (def- r5-fill-cl! ((cl i64-vec) (i i64) (next !i64-vec) (tab !i32-vec)) -> !i32-vec
     (if (fx>= i 19)
@@ -793,11 +781,6 @@
       (if (not (fx= left 0))
         (i32-vec-make 0 0)
         (r5-fill-cl! cl 0 (r5-next-codes c (i64-vec-make 16 0) 1 0) (i32-vec-make 128 0)))))
-
-  ;; Reads a signed 32-bit little-endian integer from u8-vec v at word index idx (byte offset idx*4).
-  (def- get-s32-le ((v &u8-vec) (idx i64)) -> i64
-    (let ((u (u8-vec-u32-at v (fxshl idx 2))))
-      (if (fx>= u 2147483648) (fx- u 4294967296) u)))
 
   ;; Validates precounted canonical code-length histogram c, returning Kraft remainder (>= 0) or -1 if invalid.
   (def- r5-counts-left ((c i64-vec)) -> i64

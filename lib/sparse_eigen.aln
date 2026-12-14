@@ -604,10 +604,6 @@
                (tv !f64-vec) (p i64) (m i64) (rot bool) (sw i64)) -> (pair f64-vec f64-vec)
     (jac-go w v pw qw tw pv qv tv 0.0 p -1 m rot sw))
 
-  ;; Packs columns j..m-1 of the projected matrix, each scaled by s, into column-major storage w.
-  (def- flat-scale-cols ((cols (vec f64-vec)) (s f64) (w !f64-vec) (j i64) (m i64)) -> !f64-vec
-    (if (fx>= j m) w (flat-scale-cols cols s (col-scale-at (vec-ref cols j) s w (fx* j m) 0 m) (fx+ j 1) m)))
-
   ;; Sets the diagonal lanes j..m-1 of column-major m x m storage v to 1.0 (an identity from zeros).
   (def- flat-eye ((v !f64-vec) (j i64) (m i64)) -> !f64-vec
     (if (fx>= j m) v (flat-eye (f64-vec-set v (fx+ (fx* j m) j) 1.0) (fx+ j 1) m)))
@@ -1499,14 +1495,6 @@
   ;; Divides every row of arows by factor s (subnormal-safe fallback for small-sym-eig).
   (def- mat-rows-div ((arows (vec f64-vec)) (s f64) (i i64) (m i64)) -> (vec f64-vec)
     (if (fx>= i m) arows (mat-rows-div (vec-set arows i (vec-div-row (vec-ref arows i) s (f64-vec-make m 0.0) 0 m)) s (fx+ i 1) m)))
-
-  ;; dst[off + i] = src[i] / s: subnormal-safe counterpart of col-scale-at.
-  (def- col-div-at ((src &f64-vec) (s f64) (dst !f64-vec) (off i64) (i i64) (m i64)) -> !f64-vec
-    (if (fx>= i m) dst (col-div-at src s (f64-vec-set dst (fx+ off i) (f64/ (f64-vec-ref src i) s)) off (fx+ i 1) m)))
-
-  ;; Packs columns j..m-1 divided by s into column-major storage w (subnormal-safe fallback for small-svd).
-  (def- flat-div-cols ((cols (vec f64-vec)) (s f64) (w !f64-vec) (j i64) (m i64)) -> !f64-vec
-    (if (fx>= j m) w (flat-div-cols cols s (col-div-at (vec-ref cols j) s w (fx* j m) 0 m) (fx+ j 1) m)))
 
   ;; Returns an exact power-of-two prescaling factor (1.0 for normal matrices) so subnormal or near-overflow
   ;; matrices run Lanczos/GKL with full 53-bit normal precision without modifying hot loops.

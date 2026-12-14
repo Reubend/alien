@@ -478,10 +478,6 @@
                (match sv ((c/ChunkStrView o b _ _) (c/ChunkBytes o b bm)) (_ sv))))
             (_ (c/dw-col-make-str-view (copy-flat-strs chs ci -1 nc 0 0 c0 (pvec-empty)) bm)))))))
 
-  (def- flatten-all-cols ((sc s/DwSchema) (chs (pvec c/DwChunk)) (tot i64) (ci i64) (nc i64)
-                          (acc (pvec c/DwColChunk))) -> (pvec c/DwColChunk)
-    (if (fx>= ci nc) acc (flatten-all-cols sc chs tot (fx+ ci 1) nc (pvec-push acc (flatten-col sc chs ci tot)))))
-
   ;; Linear-probe an empty or matching build-HT slot in borrowed (hks, hhead) (self-tail, O(1) Wasm32 stack).
   (def- ht-find-slot ((hks &i64-vec) (hhead &i32-vec) (k i64) (sl i64) (mask i64)) -> i64
     (let ((hd (i32-vec-ref hhead sl)))
@@ -1234,24 +1230,6 @@
   ;; Check whether all stripes of tbl have 0 NULLs on column ci (zone maps AND chunk validity bitmaps).
   (def- col-nonnull-stripes-p ((sts (pvec c/DwStripe)) (ci i64) (si i64) (ns i64)) -> bool
     (sf/dw-fast-col-nonnull-p sts ci si ns))
-
-  ;; Match paired (col >= lo AND col <= hi) on the same f64 column -> (col, lo, hi) or nil.
-  (def- match-f64-range-pred ((pr (? p/DwPred))) -> (? (tuple i64 f64 f64))
-    (if (null pr) nil
-      (match pr
-        ((p/PredAnd (p/PredCmp p/CmpGe (p/ExprCol c1) (p/ExprLit (s/DwValF64 lo)))
-                    (p/PredCmp p/CmpLe (p/ExprCol c2) (p/ExprLit (s/DwValF64 hi))))
-         (if (and (fx= c1 c2) (f64= lo lo) (f64= hi hi)) (vec c1 lo hi) nil))
-        (_ nil))))
-
-  ;; True iff every chunk in work[lo..hi) carries the exact same simplified f64 range predicate on col bc.
-  (def- all-work-same-f64-range-p ((work (pvec (pair c/DwChunk (? p/DwPred)))) (lo i64) (hi i64)
-                                   (bc i64) (rlo f64) (rhi f64)) -> bool
-    (if (fx>= lo hi) t
-      (let ((mp (match-f64-range-pred (cdr (pvec-ref work lo)))))
-        (if (and (not (null mp)) (fx= (vec-ref mp 0) bc) (f64= (vec-ref mp 1) rlo) (f64= (vec-ref mp 2) rhi))
-          (all-work-same-f64-range-p work (fx+ lo 1) hi bc rlo rhi)
-          nil))))
 
   (def- match-dict-str-pred-col ((sc s/DwSchema) (sts (pvec c/DwStripe)) (pr (? p/DwPred))) -> i64
     (if (null pr) -1

@@ -41,14 +41,6 @@
   (def- find-sym ((syms (list od/DecSym)) (nm str)) -> (? od/DecSym)
     (cond ((null syms) nil) ((equal (od/decsym-name (car syms)) nm) (car syms)) (t (find-sym (cdr syms) nm))))
 
-  ;; Build `disp-off -> DecInsn` map for RIP-relative instructions.
-  (def- build-rip-map ((insns (list dec/DecInsn)) (acc (map i64 dec/DecInsn))) -> (map i64 dec/DecInsn)
-    (if (null insns) acc
-      (let ((ins (car insns)))
-        (if (and (dec/decinsn-has-mem ins) (fx= (dec/decinsn-mem-base ins) -2) (fx>= (dec/decinsn-disp-off ins) 0))
-          (build-rip-map (cdr insns) (map-put acc (dec/decinsn-disp-off ins) ins))
-          (build-rip-map (cdr insns) acc)))))
-
   ;; Build `disp-off -> DecInsn` map for ALL instructions carrying a `disp-off >= 0` (RIP mem, `call`, `jmp`).
   (def- build-disp-map ((insns (list dec/DecInsn)) (acc (map i64 dec/DecInsn))) -> (map i64 dec/DecInsn)
     (if (null insns) acc

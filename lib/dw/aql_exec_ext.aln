@@ -691,32 +691,6 @@
              (off (fx+ (fx* sl na) ai)))
         (grp-cond-bump-cv gcol idx (fx+ i 1) n min0 null-sl na ai (i64-vec-set cv off (fx+ (i64-vec-ref cv off) 1))))))
 
-  (def- grp-cond-run-iv ((sc s/DwSchema) (cas (pvec DwCondAggSpec)) (gci i64) (min0 i64) (null-sl i64) (na i64)
-                         (items (pvec (pair c/DwChunk (? c/DwSelVec)))) (lo i64) (hi i64) (ai i64) (iv !i64-vec))
-                        -> (res/Result i64-vec s/DwErr)
-    (cond
-      ((fx>= ai na) (res/Ok iv))
-      ((fx>= lo hi) (grp-cond-run-iv sc cas gci min0 null-sl na items 0 hi (fx+ ai 1) iv))
-      (t
-       (let* ((ca (pvec-ref cas ai)) (k (dwcondaggspec-kind ca))
-              (it (pvec-ref items lo)) (ch (car it)) (sel (cdr it))
-              (n (if (null sel) (c/dwchunk-rows ch) (c/dwselvec-len sel)))
-              (idx (if (null sel) nil (c/dwselvec-idx sel)))
-              (gcol (pvec-ref (c/dwchunk-cols ch) gci)))
-         (cond
-           ((fx= k 0)
-            (grp-cond-run-iv sc cas gci min0 null-sl na items (fx+ lo 1) hi ai
-                             (grp-cond-add-const gcol idx 0 n min0 null-sl na ai 1 iv)))
-           ((fx= k 3)
-            (let ((cp (dwcondaggspec-pred ca)))
-              (if (null cp) (grp-cond-run-iv sc cas gci min0 null-sl na items (fx+ lo 1) hi ai iv)
-                (match (if (null sel) (es/dw-filter-chunk-all sc ch cp) (es/dw-filter-chunk-sel sc ch cp sel))
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok s2)
-                   (grp-cond-run-iv sc cas gci min0 null-sl na items (fx+ lo 1) hi ai
-                                    (grp-cond-add-const gcol (c/dwselvec-idx s2) 0 (c/dwselvec-len s2) min0 null-sl na ai (dwcondaggspec-const-i ca) iv)))))))
-           (t (grp-cond-run-iv sc cas gci min0 null-sl na items hi hi ai iv)))))))
-
   (def- grp-cond-run-fv ((sc s/DwSchema) (cas (pvec DwCondAggSpec)) (gci i64) (min0 i64) (null-sl i64) (na i64)
                          (items (pvec (pair c/DwChunk (? c/DwSelVec)))) (lo0 i64) (lo i64) (hi i64) (ai i64) (fv !f64-vec))
                         -> (res/Result f64-vec s/DwErr)

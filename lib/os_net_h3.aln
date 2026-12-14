@@ -309,16 +309,6 @@
           (cons nv (fx+ off 1))
           (decode-pref-int-cont s (fx+ off 1) n nv (fx+ shift 7))))))
 
-  ;; Decode prefix integer at off with prefix mask (2^bits - 1).
-  (def- decode-pref-int ((s str) (off i64) (mask i64)) -> (? (pair i64 i64))
-    (let ((n (len s)))
-      (if (fx>= off n)
-        nil
-        (let ((v (fxand (byte s off) mask)))
-          (if (fx< v mask)
-            (cons v (fx+ off 1))
-            (decode-pref-int-cont s (fx+ off 1) n mask 0))))))
-
   ;; Append RFC 7541 / RFC 9204 prefix integer continuation bytes to sb.
   (def- push-pref-int-cont ((sb !strbuf) (rem i64)) -> !strbuf
     (if (fx< rem 128)
@@ -1100,13 +1090,6 @@
   ;; True iff header name begins with ':' (a pseudo-header).
   (def- pseudo-hdr-p ((name str)) -> bool
     (and (fx> (len name) 0) (fx= (byte name 0) 58)))
-
-  ;; True iff any header in hs is a pseudo-header (forbidden in trailers, RFC 9114 4.3).
-  (def- has-pseudo-hdr-p ((hs (list (pair str str)))) -> bool
-    (cond
-      ((null hs) nil)
-      ((pseudo-hdr-p (car (car hs))) t)
-      (t (has-pseudo-hdr-p (cdr hs)))))
 
   ;; Parse one ASCII decimal Content-Length token in s[i..e); returns >= 0 or -1 on error/overflow.
   (def- h3-parse-cl-dec ((s str) (i i64) (e i64) (acc i64)) -> i64

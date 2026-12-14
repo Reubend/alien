@@ -953,22 +953,6 @@
       (bind ((ok bool) (s str)) (collect-exact-lit nd (strbuf-new 64))
         (if (and ok (fx> (len s) 0)) s ""))))
 
-  ;; Worklist loop testing whether any node in stk contains a capture group in O(1) call stack.
-  (def- has-group-work ((cur (list Node)) (stk (list (list Node)))) -> bool
-    (cond
-      ((null cur) (if (null stk) nil (has-group-work (car stk) (cdr stk))))
-      (t (let ((rest (cdr cur)))
-           (match (car cur)
-             ((NGroup _g _x) t)
-             ((NCat xs) (has-group-work xs (if (null rest) stk (cons rest stk))))
-             ((NAlt xs) (has-group-work xs (if (null rest) stk (cons rest stk))))
-             ((NRep x _lo _hi _g) (has-group-work (cons x rest) stk))
-             (_ (has-group-work rest stk)))))))
-
-  ;; True when nd contains any capture group anywhere in its subtree.
-  (def- has-group-p ((nd Node)) -> bool
-    (has-group-work (list nd) nil))
-
   ;; Tail-recursive O(N)-time, O(1)-stack flattener for top-level NCat (and NGroup when unwrap-grp? holds).
   (def- flat-work ((cur (list Node)) (stk (list (list Node))) (unwrap-grp? bool) (acc (list Node))) -> (list Node)
     (cond

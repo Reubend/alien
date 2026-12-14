@@ -771,17 +771,6 @@
              (base (fx+ (slab-off p (sc/program-io-out p)) (fx* (fx* c maxf) 4))))
         (emit-x64-zero-outs (enc/x-vmov-sibr b 4 (enc/RBX) (enc/R15) 4 base 0) p (fx+ c 1) co))))
 
-  ;; Accumulate `_adsp_io_out[c][r15] += [rsp + out-base + c * 4]` for `c = 0..co-1`.
-  (def- emit-x64-accum-outs ((b enc/X64Buf) (p sc/Program) (out-base i64) (c i64) (co i64)) -> enc/X64Buf
-    (if (fx>= c co) b
-      (let* ((maxf (ir/kernel-max-frames (sc/program-kernel p)))
-             (base (fx+ (slab-off p (sc/program-io-out p)) (fx* (fx* c maxf) 4)))
-             (b1 (enc/x-vmov-rm b 4 1 (enc/RSP) (fx+ out-base (fx* c 4))))
-             (b2 (enc/x-vmov-rsib b1 4 0 (enc/RBX) (enc/R15) 4 base))
-             (b3 (enc/x-vfp-rr b2 2 88 0 0 1))
-             (b4 (enc/x-vmov-sibr b3 4 (enc/RBX) (enc/R15) 4 base 0)))
-        (emit-x64-accum-outs b4 p out-base (fx+ c 1) co))))
-
   ;; Load `_adsp_io_out[ch][r15]` into allocated `acc` slots for finalize loop.
   (def- emit-x64-load-accs ((b enc/X64Buf) (p sc/Program) (accs (list (pair str i64))) (ctx ex/StepCtx)
                             (lp ex/LocPool) (env (map str ex/LocSlot)))

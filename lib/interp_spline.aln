@@ -305,26 +305,6 @@
   ;; Hermite coefficients, interval search, evaluation, derivatives, integrals
   ;; ---------------------------------------------------------------------------
 
-  ;; Writes scipy CubicHermiteSpline PPoly coefficients directly from (x, y, d) without dx/sl temp buffers,
-  ;; using exact IEEE division to preserve bit-exact power-of-two scale invariance.
-  (def- hermite-coefs-direct ((x &f64-vec) (y &f64-vec) (d &f64-vec) (c !f64-vec)
-                              (i i64) (m i64) (xi f64) (yi f64) (di f64)) -> f64-vec
-    (if (fx>= i m)
-      c
-      (let* ((i1 (fx+ i 1))
-             (xn (f64-vec-ref x i1)) (yn (f64-vec-ref y i1)) (dn (f64-vec-ref d i1))
-             (h (f64- xn xi))
-             (s (f64/ (f64- yn yi) h))
-             (tt (f64/ (f64- (f64+ di dn) (f64* 2.0 s)) h))
-             (k (fxshl i 2)))
-        (hermite-coefs-direct x y d
-          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set c
-            k (f64/ tt h))
-            (fx+ k 1) (f64- (f64/ (f64- s di) h) tt))
-            (fx+ k 2) di)
-            (fx+ k 3) yi)
-          i1 m xn yn dn))))
-
   ;; Writes scipy CubicHermiteSpline PPoly coefficients for intervals [i, m) using exact IEEE division.
   (def- hermite-coefs ((y f64-vec) (d f64-vec) (dx f64-vec) (sl f64-vec) (c !f64-vec) (i i64) (m i64)) -> f64-vec
     (if (fx>= i m)

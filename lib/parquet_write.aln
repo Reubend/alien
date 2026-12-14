@@ -191,18 +191,6 @@
   (def- def-levels ((v (vec bool)) (i i64) (stop i64) (out !i64-vec)) -> !i64-vec
     (if (fx= i stop) out (def-levels v (fx+ i 1) stop (i64-vec-set out (fx- i (fx- stop (len out))) (if (at v i) 1 0)))))
 
-  ;; Compares two present values of a column in the order Parquet statistics use (signed integers, IEEE floats
-  ;; without NaN, unsigned bytes).
-  (def- less? ((d ColData) (a i64) (c i64)) -> bool
-    (match d
-      ((Bools x) (and (not (at x a)) (at x c)))
-      ((Int32s x) (< (i64-vec-ref x a) (i64-vec-ref x c)))
-      ((Int64s x) (< (i64-vec-ref x a) (i64-vec-ref x c)))
-      ((Floats x) (f64< (f64-vec-ref x a) (f64-vec-ref x c)))
-      ((Doubles x) (f64< (f64-vec-ref x a) (f64-vec-ref x c)))
-      ((Strings x _u) (bytes-less? (at x a) (at x c) 0))
-      ((Fixed _w x) (bytes-less? (at x a) (at x c) 0))))
-
   ;; Unsigned lexicographic byte comparison with 1-byte fast short-circuit.
   (def- bytes-less? ((a str) (c str) (i i64)) -> bool
     (cond ((fx= i (len a)) (fx< i (len c))) ((fx= i (len c)) nil)

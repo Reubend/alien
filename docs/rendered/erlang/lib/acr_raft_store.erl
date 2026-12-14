@@ -272,9 +272,9 @@ enc_wal_entry(E) ->
     Ts = al_str(walentry_tag(E)),
     (enc_i64(walentry_term(E)) ++ enc_i64(walentry_index(E)) ++ enc_u16(al_len(Ts)) ++ Ts ++ enc_str(walentry_key(E)) ++ enc_str(walentry_v1(E)) ++ enc_str(walentry_v2(E))).
 
-%% Map serialized tag string back to a canonical Raft command symbol.
+%% Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
 % local
-% -spec tag_from_str(string()) -> atom().
+% -spec tag_from_str(string()) -> atom() | nil.
 tag_from_str(S) ->
     case (S =:= "put") of
         true -> put;
@@ -288,7 +288,7 @@ tag_from_str(S) ->
                         true -> 'cfg-add';
                         false -> case (S =:= "cfg-rem") of
                             true -> 'cfg-rem';
-                            false -> al_sym(S)
+                            false -> nil
                         end
                     end
                 end
@@ -296,7 +296,7 @@ tag_from_str(S) ->
         end
     end.
 
-%% Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+%% Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
 % local
 % -spec dec_wal_entry(string(), integer(), integer()) -> {walentry(), integer()} | nil.
 dec_wal_entry(S, Off, End) ->
@@ -310,26 +310,23 @@ dec_wal_entry(S, Off, End) ->
             case ((Tm < 0) orelse (Idx < 1) orelse (TEnd > End)) of
                 true -> nil;
                 false ->
-                    Kr = dec_str(S, TEnd, End),
-                    case (Kr =:= nil orelse Kr =:= []) of
+                    Tag = tag_from_str(al_sub(S, al_wrap((Off + 18)), TEnd)),
+                    case (Tag =:= nil orelse Tag =:= []) of
                         true -> nil;
                         false ->
-                            V1r = dec_str(S, al_cdr(Kr), End),
-                            case (V1r =:= nil orelse V1r =:= []) of
+                            Kr = dec_str(S, TEnd, End),
+                            case (Kr =:= nil orelse Kr =:= []) of
                                 true -> nil;
                                 false ->
-                                    V2r = dec_str(S, al_cdr(V1r), End),
-                                    case (V2r =:= nil orelse V2r =:= []) of
+                                    V1r = dec_str(S, al_cdr(Kr), End),
+                                    case (V1r =:= nil orelse V1r =:= []) of
                                         true -> nil;
                                         false ->
-                                            al_cons(make_walentry(
-    Tm,
-    Idx,
-    tag_from_str(al_sub(S, al_wrap((Off + 18)), TEnd)),
-    al_car(Kr),
-    al_car(V1r),
-    al_car(V2r)
-), al_cdr(V2r))
+                                            V2r = dec_str(S, al_cdr(V1r), End),
+                                            case (V2r =:= nil orelse V2r =:= []) of
+                                                true -> nil;
+                                                false -> al_cons(make_walentry(Tm, Idx, Tag, al_car(Kr), al_car(V1r), al_car(V2r)), al_cdr(V2r))
+                                            end
                                     end
                             end
                     end
@@ -1807,9 +1804,6 @@ al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
 al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_sym(S) when is_list(S) -> list_to_atom(S);
-al_sym(A) when is_atom(A) -> A.
 
 al_apply(F, Args) when is_function(F) -> erlang:apply(F, Args).
 

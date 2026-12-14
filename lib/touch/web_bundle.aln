@@ -105,14 +105,6 @@
           (strbuf-to-str s3))
         (replace-all-loop s next h2 n old nold new s2))))
 
-  ;; Replace all non-overlapping occurrences of old in s with new.
-  (def- str-replace-all ((s str) (old str) (new str)) -> str
-    (let ((nold (len old)))
-      (if (fx= nold 0)
-        s
-        (let ((hit (string-find s old 0)))
-          (if (fx< hit 0) s (replace-all-loop s 0 hit (len s) old nold new (strbuf-new (len s))))))))
-
   ;; Toggle template-literal parity across unescaped backtick characters on one line,
   ;; stopping at // comments when outside a template literal or quoted string.
   (def- scan-backticks ((ln str) (i i64) (in-tmpl bool) (q i64)) -> bool

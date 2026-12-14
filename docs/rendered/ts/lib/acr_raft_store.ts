@@ -322,9 +322,9 @@ export namespace acr_raft_store {
     return (encI64(walentryTerm(e)) + encI64(walentryIndex(e)) + encU16(al_len(ts)) + ts + encStr(walentryKey(e)) + encStr(walentryV1(e)) + encStr(walentryV2(e)));
   }
 
-  /** Map serialized tag string back to a canonical Raft command symbol. */
+  /** Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags. */
   // local
-  function tagFromStr(s: string): string {
+  function tagFromStr(s: string): string | null {
     if (al_equal(s, "put")) {
       return sym("put");
     } else if (al_equal(s, "del")) {
@@ -338,11 +338,11 @@ export namespace acr_raft_store {
     } else if (al_equal(s, "cfg-rem")) {
       return sym("cfg-rem");
     } else {
-      return stringToSymbol(s);
+      return null;
     }
   }
 
-  /** Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1. */
+  /** Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag. */
   // local
   function decWalEntry(s: string, off: bigint, end: bigint): [WalEntry, bigint] | null {
     if ((al_wrap((off + 18n)) > end)) {
@@ -355,29 +355,24 @@ export namespace acr_raft_store {
       if (((tm < 0n) || (idx < 1n) || (tEnd > end))) {
         return null;
       } else {
-        const kr = decStr(s, tEnd, end);
-        if ((kr === null)) {
+        const tag = tagFromStr(al_sub(s, al_wrap((off + 18n)), tEnd));
+        if ((tag === null)) {
           return null;
         } else {
-          const v1r = decStr(s, tail(kr), end);
-          if ((v1r === null)) {
+          const kr = decStr(s, tEnd, end);
+          if ((kr === null)) {
             return null;
           } else {
-            const v2r = decStr(s, tail(v1r), end);
-            if ((v2r === null)) {
+            const v1r = decStr(s, tail(kr), end);
+            if ((v1r === null)) {
               return null;
             } else {
-              return cons(
-                makeWalentry(
-                  tm,
-                  idx,
-                  tagFromStr(al_sub(s, al_wrap((off + 18n)), tEnd)),
-                  head(kr),
-                  head(v1r),
-                  head(v2r)
-                ),
-                tail(v2r)
-              );
+              const v2r = decStr(s, tail(v1r), end);
+              if ((v2r === null)) {
+                return null;
+              } else {
+                return cons(makeWalentry(tm, idx, tag, head(kr), head(v1r), head(v2r)), tail(v2r));
+              }
             }
           }
         }

@@ -29,10 +29,6 @@
   (def- ows? ((b i64)) -> bool
     (or (fx= b 32) (fx= b 9)))
 
-  ;; Returns t when b is visible US-ASCII VCHAR (0x21..0x7E).
-  (def- vchar? ((b i64)) -> bool
-    (and (fx>= b 33) (fx<= b 126)))
-
   ;; Returns t when b is allowed inside an HTTP field-value or reason-phrase (HTAB, SP, VCHAR, or obs-text 0x80..0xFF).
   (def- field-byte? ((b i64)) -> bool
     (or (fx= b 9)

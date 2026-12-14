@@ -127,12 +127,6 @@
              (b (if (and (fx>= b0 65) (fx<= b0 90)) (fx+ b0 32) b0)))
         (if (fx= b (byte pat i)) (has-sub-ci-at? s o pat (fx+ i 1) pn) nil))))
 
-  (def- find-sub-ci ((s str) (pat str) (i i64) (n i64) (pn i64)) -> i64
-    (cond
-      ((fx> (fx+ i pn) n) -1)
-      ((has-sub-ci-at? s i pat 0 pn) i)
-      (t (find-sub-ci s pat (fx+ i 1) n pn))))
-
   ;; Parse non-negative decimal digits starting at `i` (clamped at 31536000 = 1 year).
   (def- parse-uint ((s str) (i i64) (n i64) (acc i64)) -> i64
     (if (and (fx< i n) (fx>= (byte s i) 48) (fx<= (byte s i) 57))

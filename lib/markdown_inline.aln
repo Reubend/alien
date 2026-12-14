@@ -1075,10 +1075,6 @@
   (def- flat-clean-u8 () -> u8-vec
     (make-clean-u8-loop (u8-vec-make 256 0) 0))
 
-  ;; Scalar tail over s[i..n) using 256-byte u8-vec LUT.
-  (def- scan-clean-u8-1 ((s str) (i i64) (n i64) (lut u8-vec)) -> i64
-    (if (or (fx>= i n) (not (fx= (at lut (byte s i)) 0))) i (scan-clean-u8-1 s (fx+ i 1) n lut)))
-
   ;; 4-byte unrolled LUT scanner over s[i..n) using 256-byte u8-vec LUT with inline hit/tail resolution (zero helper call).
   (def- scan-clean-u8 ((s str) (i i64) (n i64) (lut u8-vec)) -> i64
     (cond

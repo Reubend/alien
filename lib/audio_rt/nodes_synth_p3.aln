@@ -151,43 +151,6 @@
                   (ir/XSelect v4 (ir/XFCmp (ir/FLe) v4 (ir/XVar v-e4) z) z four)
                   (ir/XVar v-s0)))))))))
 
-  ;; Shared branchless scalar ADSR step producing `<pfx>_en` (envelope in `[0, 1]`) and `<pfx>_sn` (stage `0..4`).
-  (def- adsr-step ((env-e ir/Expr) (stg-e ir/Expr) (gate-e ir/Expr)
-                   (atk-e ir/Expr) (dec-e ir/Expr) (sus-e ir/Expr) (rel-e ir/Expr) (pfx str)) -> (list ir/Stmt)
-    (let* ((f32 (ir/TF32)) (mt (ir/TMask))
-           (z (kf32 0.0)) (one (kf32 1.0)) (two (kf32 2.0)) (three (kf32 3.0)) (four (kf32 4.0))
-           (v-go (cat pfx "_go")) (v-s0 (cat pfx "_s0")) (v-e1 (cat pfx "_e1"))
-           (v-e2 (cat pfx "_e2")) (v-e4 (cat pfx "_e4")) (v-en (cat pfx "_en")) (v-sn (cat pfx "_sn")))
-      (list
-        (ir/SLet v-go mt (ir/XFCmp (ir/FLt) f32 (kf32 0.01) gate-e))
-        (ir/SLet v-s0 f32
-          (ir/XSelect f32 (ir/XVar v-go)
-            (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 stg-e z) one
-              (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 stg-e four) one stg-e))
-            (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 stg-e z) z four)))
-        (ir/SLet v-e1 f32 (ir/XFBin (ir/FAdd) f32 env-e atk-e))
-        (ir/SLet v-e2 f32 (ir/XFBin (ir/FSub) f32 env-e dec-e))
-        (ir/SLet v-e4 f32 (ir/XFBin (ir/FSub) f32 env-e rel-e))
-        (ir/SLet v-en f32
-          (safe-f
-            (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) one)
-              (ir/XFBin (ir/FPmin) f32 (ir/XVar v-e1) one)
-              (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) two)
-                (ir/XFBin (ir/FPmax) f32 (ir/XVar v-e2) sus-e)
-                (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) three)
-                  sus-e
-                  (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) four)
-                    (ir/XFBin (ir/FPmax) f32 (ir/XVar v-e4) z) z))))))
-        (ir/SLet v-sn f32
-          (safe-f
-            (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) one)
-              (ir/XSelect f32 (ir/XFCmp (ir/FLe) f32 one (ir/XVar v-e1)) two one)
-              (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) two)
-                (ir/XSelect f32 (ir/XFCmp (ir/FLe) f32 (ir/XVar v-e2) sus-e) three two)
-                (ir/XSelect f32 (ir/XFCmp (ir/FEq) f32 (ir/XVar v-s0) four)
-                  (ir/XSelect f32 (ir/XFCmp (ir/FLe) f32 (ir/XVar v-e4) z) z four)
-                  (ir/XVar v-s0)))))))))
-
   ;; ---- 1. 8-Voice 4-Op FM Synth (`fm4-synth-program`, `adsp_fm4_synth`) ----
 
   ;; Build 6 ParamSpecs for FM operator `op` (`0..3`) starting at `base = 19 + op * 6`.

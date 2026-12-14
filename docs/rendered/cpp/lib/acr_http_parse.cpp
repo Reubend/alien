@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 150 fns, 4 structs | 39 effectful]
+// [Alien pure view (cpp) | 149 fns, 4 structs | 39 effectful]
 
 #include <any>
 #include <cstddef>
@@ -927,12 +927,6 @@ struct DlRes;
   } else {
     return parse_hex_loop(s, lo, hi, int64_t{0}, int64_t{0});
   }
-}
-
-/// Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
-// local
-[[nodiscard]] std::tuple<int64_t, int64_t> parse_hex_int_ext(std::string s) {
-  return parse_hex_int_ext_range(s, int64_t{0}, al_len(s));
 }
 
 /// Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
@@ -3943,11 +3937,11 @@ template <typename U = AlVal>
     return format_simple_response(
       status_line,
       [&]() -> AlVal {
-        [[maybe_unused]] const auto _x_xar_t18_tmp536 = canonical_content_type_line(ct);
-        if (al_is_null(_x_xar_t18_tmp536)) {
+        [[maybe_unused]] const auto _x_xar_t18_tmp535 = canonical_content_type_line(ct);
+        if (al_is_null(_x_xar_t18_tmp535)) {
           return al_cat("content-type: ", sanitize_hdr_str(al_str(ct)), "\r\n");
         } else {
-          const auto line = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp536);
+          const auto line = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp535);
           return line;
         }
       }(),

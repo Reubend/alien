@@ -923,9 +923,9 @@ struct StoreHandles;
   return al_cat(enc_i64(e.term), enc_i64(e.index), enc_u16(al_len(ts)), ts, enc_str(e.key), enc_str(e.v1), enc_str(e.v2));
 }
 
-/// Map serialized tag string back to a canonical Raft command symbol.
+/// Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
 // local
-[[nodiscard]] AlSym tag_from_str(std::string s) {
+[[nodiscard]] std::optional<AlSym> tag_from_str(std::string s) {
   if (al_equal(s, "put")) {
     return al_sym("put");
   } else if (al_equal(s, "del")) {
@@ -939,11 +939,11 @@ struct StoreHandles;
   } else if (al_equal(s, "cfg-rem")) {
     return al_sym("cfg-rem");
   } else {
-    return al_sym(s);
+    return std::nullopt;
   }
 }
 
-/// Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+/// Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
 // local
 [[nodiscard]] std::optional<std::pair<WalEntry, int64_t>> dec_wal_entry(std::string s, int64_t off, int64_t end) {
   if (al_fx_add(off, int64_t{18}) > end) {
@@ -956,26 +956,24 @@ struct StoreHandles;
     if ((tm < int64_t{0}) || (idx < int64_t{1}) || (t_end > end)) {
       return std::nullopt;
     } else {
-      const auto kr = dec_str(s, t_end, end);
-      if (al_is_null(kr)) {
+      const auto tag = tag_from_str(al_sub(s, al_fx_add(off, int64_t{18}), t_end));
+      if (al_is_null(tag)) {
         return std::nullopt;
       } else {
-        const auto v1r = dec_str(s, al_tail(kr), end);
-        if (al_is_null(v1r)) {
+        const auto kr = dec_str(s, t_end, end);
+        if (al_is_null(kr)) {
           return std::nullopt;
         } else {
-          const auto v2r = dec_str(s, al_tail(v1r), end);
-          if (al_is_null(v2r)) {
+          const auto v1r = dec_str(s, al_tail(kr), end);
+          if (al_is_null(v1r)) {
             return std::nullopt;
           } else {
-            return al_cons(make_walentry(
-              tm,
-              idx,
-              tag_from_str(al_sub(s, al_fx_add(off, int64_t{18}), t_end)),
-              al_head(kr),
-              al_head(v1r),
-              al_head(v2r)
-            ), al_tail(v2r));
+            const auto v2r = dec_str(s, al_tail(v1r), end);
+            if (al_is_null(v2r)) {
+              return std::nullopt;
+            } else {
+              return al_cons(make_walentry(tm, idx, tag, al_head(kr), al_head(v1r), al_head(v2r)), al_tail(v2r));
+            }
           }
         }
       }

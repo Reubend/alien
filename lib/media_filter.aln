@@ -222,17 +222,6 @@
   ;; In-place stage kernels over packed rgb8 (ch=3) or straight rgba8 (ch=4)
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns true iff any stage in xs requires planar R4 scratch for channel count ch.
-  (def- stages-need-planar? ((xs (list FilterStage)) (ch i64)) -> bool
-    (if (null xs)
-      nil
-      (match (car xs)
-        ((FilterSaturation _) t)
-        ((FilterColorMatrix _) t)
-        ((FilterBrightness _) (if (fx= ch 4) t (stages-need-planar? (cdr xs) ch)))
-        ((FilterContrast _) (if (fx= ch 4) t (stages-need-planar? (cdr xs) ch)))
-        (_ (stages-need-planar? (cdr xs) ch)))))
-
   ;; Scales one RGBA pixel in-place by vignette gain gv (0..255) using 2-mul SWAR (alpha preserved).
   (defmacro vig-scale-rgba (px gv)
     `(let ((p# ,px) (g# ,gv))

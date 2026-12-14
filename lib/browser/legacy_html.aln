@@ -219,25 +219,6 @@
         (t (let ((sid (styletab-cnt tab)))
              (cons sid (make-styletab (cons c (styletab-styles tab)) (+ sid 1) (put (styletab-seen tab) k sid) (styletab-rcache tab) (styletab-scache tab))))))))
 
-  ;; True when selector string `s` contains only single-compound tag/class/id bytes (no combinators,
-  ;; pseudo-classes, attribute selectors, commas, universal `*`, or backslash escapes).
-  (def- simple-sel-bytes? ((s str) (i i64) (n i64)) -> bool
-    (if (fx>= i n)
-      t
-      (let ((b (byte s i)))
-        (if (or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 65) (fx<= b 90))
-                (and (fx>= b 48) (fx<= b 57)) (fx= b 45) (fx= b 95) (fx= b 46) (fx= b 35))
-          (simple-sel-bytes? s (fx+ i 1) n)
-          nil))))
-
-  ;; True when every compiled rule in `crs` is a pure single-compound tag/class/id selector (so match depends
-  ;; strictly on `(tag, id, class)`, making a `(tag, class)` cache sound for id-less, non-inline elements).
-  (def- sheet-simple-only? ((crs (list css/CompiledRule))) -> bool
-    (if (null crs)
-      t
-      (let ((sel (css/cssrule-selector (css/compiledrule-rule (car crs)))))
-        (and (fx> (len sel) 0) (simple-sel-bytes? sel 0 (len sel)) (sheet-simple-only? (cdr crs))))))
-
   ;; Index compiled CSS4 rules by rightmost selector bucket (`#id`, `.class`, `t:tag`, `*`) for O(1) candidate lookup.
   ;; Selectors containing backslash escapes fall back to the universal `*` bucket to preserve matching soundness.
   (def- index-compiled-go ((crs (list css/CompiledRule)) (acc (map str (list css/CompiledRule))))

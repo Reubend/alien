@@ -905,11 +905,6 @@
     (if (fx>= i m) cnt
       (observed-slice-count y off (fx+ i 1) m (if (nan? (f64-vec-ref y (fx+ off i))) cnt (fx+ cnt 1)))))
 
-  ;; Counts the observed channels so a fully observed row needs no mask buffer.
-  (def- observed-count ((y f64-vec) (i i64) (n i64)) -> i64
-    (if (fx= i (f64-vec-len y)) n
-      (observed-count y (fx+ i 1) (if (nan? (f64-vec-ref y i)) n (fx+ n 1)))))
-
   ;; Collects the positions of present measurements for the partial-observation update.
   (def- indices ((y f64-vec) (i i64) (j i64) (out !i64-vec)) -> i64-vec
     (cond

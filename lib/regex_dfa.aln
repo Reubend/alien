@@ -225,10 +225,6 @@
   ;; Header word: words of the state under construction (its header word included).
   (def- h-nnew () -> i64 31)
 
-  ;; Header word: flags of the transition being computed (1 accepted, 2 cut, 4 thread before restart, 8 pending
-  ;; assertion, 16 restart reached).
-  (def- h-fl () -> i64 32)
-
   ;; Header word: search result (forward match end or reverse match start, -1 for none).
   (def- h-last () -> i64 33)
 
@@ -237,12 +233,6 @@
 
   ;; Header word: 1 when idle start states are flagged for the prefilter.
   (def- h-pf () -> i64 35)
-
-  ;; Header word: 1 when a forward search stops at its first accepting offset (yes/no searches).
-  (def- h-early () -> i64 36)
-
-  ;; Header word: offset where the last forward search stopped (no thread of the search lives past it).
-  (def- h-stop () -> i64 39)
 
   ;; Header word: hash computed by key-hash.
   (def- h-t1 () -> i64 37)

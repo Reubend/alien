@@ -429,16 +429,6 @@
            (bind (ok rest w2) (hfs-adopt-rm (cdr fs) tkey tplc w1)
              (if ok (values t (cons e rest) w2) (values nil fs w2))))))))
 
-  ;; True when `fs` has an open HTML `<table>` at depth `tplc` before any foreign element.
-  (def- hfs-has-html-table? ((fs (list i64)) (tplc i64)) -> bool
-    (if (null fs)
-      nil
-      (let ((e (car fs)))
-        (cond
-          ((or (not (fx= (hfs-tpl e) tplc)) (not (fx= (hfs-ns e) 0))) nil)
-          ((fx= (hfs-tkey e) (tg/tag table)) t)
-          (t (hfs-has-html-table? (cdr fs) tplc))))))
-
   ;; True when end tag `id` uses table scope in html5's table insertion modes (table scope ignores integration points).
   (def- html-tbl-scope-id? ((id i64)) -> bool
     (or (fx= id (tg/tag table)) (and (fx> id 0) (not (fx= (fxand (tg/html-tag-props id) (tg/pbit thorough)) 0)))))
@@ -514,50 +504,6 @@
                          (fm (not (fx= (fxand pr (tg/pbit format)) 0))))
                     (hfs-pop-html-end rest orig w1 st1 id tkey lo t0 tlen tplc ws ts fm t))))
                (t (hfs-pop-foreign-end rest orig w1 st1 id tkey lo t0 tlen tplc blk1)))))))))
-
-  ;; True when HTML start tag `id` implicitly closes an open `<p>` element in button scope.
-  (def- html-p-closer? ((id i64)) -> bool
-    (or (fx= id (tg/tag address)) (fx= id (tg/tag article)) (fx= id (tg/tag aside)) (fx= id (tg/tag blockquote))
-        (fx= id (tg/tag details)) (fx= id (tg/tag dialog)) (fx= id (tg/tag div)) (fx= id (tg/tag dl))
-        (fx= id (tg/tag fieldset)) (fx= id (tg/tag figcaption)) (fx= id (tg/tag figure)) (fx= id (tg/tag footer))
-        (fx= id (tg/tag form)) (fx= id (tg/tag h1)) (fx= id (tg/tag h2)) (fx= id (tg/tag h3))
-        (fx= id (tg/tag h4)) (fx= id (tg/tag h5)) (fx= id (tg/tag h6)) (fx= id (tg/tag header))
-        (fx= id (tg/tag hgroup)) (fx= id (tg/tag hr)) (fx= id (tg/tag main)) (fx= id (tg/tag menu))
-        (fx= id (tg/tag nav)) (fx= id (tg/tag ol)) (fx= id (tg/tag p)) (fx= id (tg/tag pre))
-        (fx= id (tg/tag search)) (fx= id (tg/tag section)) (fx= id (tg/tag table)) (fx= id (tg/tag ul))))
-
-  ;; Pop an open HTML `<p>` inside the current integration point (stopping at button/scope or foreign boundaries).
-  (def- hfs-close-p ((fs (list i64)) (orig (list i64)) (st i64) (tplc i64) (steps i64)) -> (values (list i64) i64)
-    (if (null fs)
-      (let ((st1 (hst-add-work st steps))) (values orig (if (hst-over-work? st1) -1 st1)))
-      (let ((e (car fs)) (w1 (fx+ steps 1)))
-        (cond
-          ((hst-over-work? (hst-add-work st w1)) (values orig -1))
-          ((or (not (fx= (hfs-tpl e) tplc)) (not (fx= (hfs-ns e) 0))) (values orig (hst-add-work st w1)))
-          ((fx= (hfs-tkey e) (tg/tag p)) (values (cdr fs) (hst-pop st w1 w1)))
-          ((let ((ek (hfs-tkey e)))
-             (and (fx< ek 256)
-                  (or (fx= ek (tg/tag button)) (not (fx= (fxand (tg/html-tag-props ek) (tg/pbit scope)) 0)))))
-           (values orig (hst-add-work st w1)))
-          (t (hfs-close-p (cdr fs) orig st tplc w1))))))
-
-  ;; Pop an open HTML `<li>` (or `<dd>`/`<dt>`) before a non-address/div/p special or foreign boundary.
-  (def- hfs-close-li-dd ((fs (list i64)) (orig (list i64)) (st i64) (tplc i64) (is-li bool) (steps i64)) -> (values (list i64) i64)
-    (if (null fs)
-      (let ((st1 (hst-add-work st steps))) (values orig (if (hst-over-work? st1) -1 st1)))
-      (let ((e (car fs)) (w1 (fx+ steps 1)))
-        (cond
-          ((hst-over-work? (hst-add-work st w1)) (values orig -1))
-          ((or (not (fx= (hfs-tpl e) tplc)) (not (fx= (hfs-ns e) 0))) (values orig (hst-add-work st w1)))
-          ((let ((ek (hfs-tkey e)))
-             (if is-li (fx= ek (tg/tag li)) (or (fx= ek (tg/tag dd)) (fx= ek (tg/tag dt)))))
-           (values (cdr fs) (hst-pop st w1 w1)))
-          ((let ((ek (hfs-tkey e)))
-             (and (fx< ek 256)
-                  (not (fx= (fxand (tg/html-tag-props ek) (tg/pbit special)) 0))
-                  (not (or (fx= ek (tg/tag address)) (fx= ek (tg/tag div)) (fx= ek (tg/tag p))))))
-           (values orig (hst-add-work st w1)))
-          (t (hfs-close-li-dd (cdr fs) orig st tplc is-li w1))))))
 
   ;; Push a non-void HTML element onto `fs` inside an integration point (closing `<p>`/headings/li/dd, enforcing depth cap).
   (def- hfs-push-html ((fs (list i64)) (st i64) (id i64) (lo str) (t0 i64) (te i64)) -> (values (list i64) i64)

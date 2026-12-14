@@ -2975,15 +2975,15 @@ Pure RFC 7932 Brotli decoder (`--caps none --strict-types`, `wasm32`-clean; depe
   - **Signature:** `(brotli-dict-load)`
   - **Cap:** `pure`
   - **Description:** Decode the embedded 122,784-byte static dictionary and verify both dictionary and 121-transform canonical SHA-256 digests, returning `(res/Result BrotliDict str)`.
-- **[`brotli-decompress-limits`](../lib/brotli.aln#L1275):**
+- **[`brotli-decompress-limits`](../lib/brotli.aln#L1268):**
   - **Signature:** `(brotli-decompress-limits d s max-out max-window)`
   - **Cap:** `pure`
   - **Description:** Decompress RFC 7932 stream `s` using dictionary `d` with explicit output and window limits (`max-empty = 8`).
-- **[`brotli-decompress-budget`](../lib/brotli.aln#L1270):**
+- **[`brotli-decompress-budget`](../lib/brotli.aln#L1263):**
   - **Signature:** `(brotli-decompress-budget d s max-out max-window max-empty)`
   - **Cap:** `pure`
   - **Description:** Decompress RFC 7932 stream `s` with explicit output, window, and empty/metadata meta-block budgets.
-- **[`brotli-decompress-aux-cap`](../lib/brotli.aln#L1245):**
+- **[`brotli-decompress-aux-cap`](../lib/brotli.aln#L1238):**
   - **Signature:** `(brotli-decompress-aux-cap d s max-out max-window max-empty max-aux)`
   - **Cap:** `pure`
   - **Description:** Decompress with an explicit lowered peak auxiliary-table + scratch cap (`0 <= max-aux <= BROTLI-MAX-AUX-ENTRIES`).

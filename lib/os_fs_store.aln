@@ -685,9 +685,6 @@
                                                       seq (logrecord-space-id r) (logrecord-payload r)))))
         (encode-recs-list (cdr recs) (fx+ seq 1) (cons fr acc)))))
 
-  (def- estimate-recs-bytes ((recs (list LogRecord)) (acc i64)) -> i64
-    (if (null recs) acc (estimate-recs-bytes (cdr recs) (fx+ acc (fx+ 32 (len (logrecord-payload (car recs))))))))
-
   (def- recs-within-max-p ((recs (list LogRecord)) (mpl i64)) -> bool
     (cond ((null recs) t) ((fx> (len (logrecord-payload (car recs))) mpl) nil)
           (t (recs-within-max-p (cdr recs) mpl))))

@@ -342,13 +342,6 @@
     (let ((aa (agg-walk-list es (make-aggacc (expr-set acc (map)) nil))))
       (if (null (aggacc-rev aa)) acc (append acc (reverse (aggacc-rev aa))))))
 
-  ;; Position of e in xs from i (structural equality), or -1.
-  (def- expr-pos ((xs (list Expr)) (e Expr) (i i64)) -> i64
-    (cond
-      ((null xs) -1)
-      ((equal (car xs) e) i)
-      (t (expr-pos (cdr xs) e (fx+ i 1)))))
-
   ;; Adds each relative depth in ls shifted outward by shift to acc.
   (def- add-shifted-levels ((ls (list i64)) (shift i64) (acc (list i64))) -> (list i64)
     (if (null ls) acc (add-shifted-levels (cdr ls) shift (cons (fx+ (car ls) shift) acc))))

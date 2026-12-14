@@ -802,30 +802,6 @@
       ((or (fx= (u8-vec-ref used slot) 0) (fx= (i64-vec-ref keys slot) k)) slot)
       (t (ht-find-slot keys used k (fxand (fx+ slot 1) mask) mask (fx+ probes 1) max-p))))
 
-  ;; Insert all rows [i..n) of one PartChunk into flat hash table (strictly self-tail, O(1) Wasm32 stack).
-  (def- ht-insert-chunk ((tbl i64-vec) (seed i64) (ks i64-vec) (vs f64-vec) (i i64) (n i64)
-                         (mask i64) (max-load i64)
-                         (keys !i64-vec) (cnts !i64-vec) (sums !f64-vec) (used !u8-vec) (n-used i64))
-                         -> (tuple i64-vec i64-vec f64-vec u8-vec i64 bool)
-    (if (fx>= i n)
-      (vec keys cnts sums used n-used t)
-      (let* ((k (i64-vec-ref ks i)) (v (f64-vec-ref vs i))
-             (h (s/dw-query-hash-i64 tbl seed k))
-             (slot (ht-find-slot keys used k (fxand h mask) mask 0 16)))
-        (cond
-          ((fx< slot 0) (vec keys cnts sums used n-used nil))
-          ((fx= (u8-vec-ref used slot) 0)
-           (if (fx>= n-used max-load)
-             (vec keys cnts sums used n-used nil)
-             (ht-insert-chunk tbl seed ks vs (fx+ i 1) n mask max-load
-                              (i64-vec-set keys slot k) (i64-vec-set cnts slot 1)
-                              (f64-vec-set sums slot v) (u8-vec-set used slot 1) (fx+ n-used 1))))
-          (t
-           (ht-insert-chunk tbl seed ks vs (fx+ i 1) n mask max-load keys
-                            (i64-vec-set cnts slot (fx+ (i64-vec-ref cnts slot) 1))
-                            (f64-vec-set sums slot (f64+ (f64-vec-ref sums slot) v))
-                            used n-used))))))
-
   ;; Insert all PartChunks [ci..nc) into one flat hash table (strictly self-tail, O(1) Wasm32 stack).
   (def- ht-insert-all-lp ((tbl i64-vec) (seed i64) (shift i64) (pcs (pvec PartChunk)) (ci i64) (nc i64)
                           (ks i64-vec) (vs f64-vec) (i i64) (n i64) (mask i64) (max-load i64)

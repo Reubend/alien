@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 150 fns, 4 structs | 39 effectful]
+// [Alien pure view (go) | 149 fns, 4 structs | 39 effectful]
 package acr_http_parse
 
 // Alien semantics helpers used below
@@ -516,12 +516,6 @@ func parseHexIntExtRange(s string, lo int64, hi int64) (int64, int64) {
 	} else {
 		return parseHexLoop(s, lo, hi, 0, 0)
 	}
-}
-
-// Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes).
-// local
-func parseHexIntExt(s string) (int64, int64) {
-	return parseHexIntExtRange(s, 0, alLen(s))
 }
 
 // Encodes a single 0..15 nibble into its lowercase ASCII hex byte string.
@@ -3351,11 +3345,11 @@ func formatHttpResponseParts(status0 int64, hdrs HttpRespHeaders, body0 string, 
 		return formatSimpleResponse(
 			statusLine,
 			func() any {
-				__xar_t18_tmp536 := canonicalContentTypeLine(ct)
-				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp536) {
+				__xar_t18_tmp535 := canonicalContentTypeLine(ct)
+				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp535) {
 					return alCat("content-type: ", sanitizeHdrStr(alStr(ct)), "\r\n")
 				} else {
-					line := __xar_t18_tmp536
+					line := __xar_t18_tmp535
 					return line
 				}
 			}(),

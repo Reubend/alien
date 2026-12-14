@@ -696,15 +696,6 @@
           (smax (hpacklimits-max-string-bytes lim)))
       (if (fx< left smax) left smax)))
 
-  ;; Finishes a block: a required size update that never arrived is an error.
-  (def- dec-finish ((d HpackDecoder) (tb HTable) (need bool) (acc (list HpackField)))
-    -> (res/Result (pair HpackDecoder (list HpackField)) HpackError)
-    (if need
-      (bad "missing dynamic table size update after a table size reduction")
-      (res/Ok (cons (make-hpackdecoder tb (hpackdecoder-max-capacity d) nil (hpackdecoder-statics d)
-                                       (hpackdecoder-ssizes d) (hpackdecoder-lut d) (hpackdecoder-limits d))
-                    (reverse acc)))))
-
   ;; Section 6.3 dynamic table size update step: returns (values next-tb next-pos err-or-nil).
   (def- dec-size-update-step ((d HpackDecoder) (tb HTable) (s str) (p i64) (end i64) (first bool) (nupd i64))
     -> (values HTable i64 (? HpackError))
@@ -1472,10 +1463,6 @@
   ;; Fast 1-multiply 31-bit non-negative hash using u32 word sampling (used at init for static-probe).
   (def- str-hash ((x str)) -> i64
     (str-hash-inline x))
-
-  ;; 29-bit non-negative pair hash from name and value hashes (packs cleanly with 29-bit nh into one 58-bit i64!).
-  (def- pair-hash ((nh i64) (vh i64)) -> i64
-    (fxand (fxxor nh (fx* vh 40503)) 536870911))
 
   ;; Stores x at the first empty slot from k in the 128-lane i32-vec static probe table.
   (def- probe-set ((sp !i32-vec) (k i64) (x i64)) -> !i32-vec

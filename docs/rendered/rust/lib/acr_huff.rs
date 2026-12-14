@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 17 fns, 2 structs | 0 effectful]
+// [Alien pure view (rust) | 16 fns, 2 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -401,17 +401,6 @@ pub mod acr_huff {
         let codes = huff_assign_codes(lens, next_c, 0, vec![0; (257) as usize]);
         let tacc = huff_trie_build(codes, lens, vec![-1; (520) as usize], vec![-1; (520) as usize], vec![-1; (520) as usize], 0, 1);
         make_hufftable(codes, lens, hufftrieacc_left(tacc), hufftrieacc_right(tacc), hufftrieacc_syms(tacc))
-    }
-
-    /// Flush up to 3 trailing bytes from a little-endian word accumulator into a strbuf.
-    // local
-    // !unique: sb: !strbuf
-    fn huff_flush_tail(word: i64, n: i64, sb: Strbuf) -> String {
-        if (n <= 0) {
-            strbuf_to_str(sb)
-        } else {
-            huff_flush_tail((word >> 8), al_wrap((n - 1)), strbuf_push_byte_bang(sb, (word & 255)))
-        }
     }
 
     /// Encode raw bytes into RFC 7541 Appendix B Huffman bits using a single !strbuf (self-tail-recursive for O(1)

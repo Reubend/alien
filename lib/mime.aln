@@ -127,9 +127,6 @@
     (and (fx< b 128)
          (not (fx= (fxand (byte "000000000000000000000000000000000=8==9=;::9O:??JOOOOOOOOOO:882828oooooooooooooooooooooooooo888=7=OOOOOOOOOOOOOOOOOOOOOOOOOO8=8=0" b) bit) 0))))
 
-  ;; RFC 9110 token character.
-  (def- tchar? ((b i64)) -> bool (class? b 1))
-
   ;; Optional whitespace is SP or HTAB only.
   (def- ws? ((b i64)) -> bool (or (fx= b 32) (fx= b 9)))
 

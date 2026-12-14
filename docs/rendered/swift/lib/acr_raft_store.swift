@@ -250,8 +250,8 @@ enum AcrRaftStore {
         return encI64(e.term) + encI64(e.index) + encU16(Int64(ts.count)) + ts + encStr(e.key) + encStr(e.v1) + encStr(e.v2)
     }
 
-    /// Map serialized tag string back to a canonical Raft command symbol.
-    private static func tagFromStr(_ s: String) -> String {
+    /// Map serialized tag string back to a canonical Raft command symbol, or nil on unknown tags.
+    private static func tagFromStr(_ s: String) -> String? {
         if s == "put" {
             return "put"
         } else if s == "del" {
@@ -265,11 +265,11 @@ enum AcrRaftStore {
         } else if s == "cfg-rem" {
             return "cfg-rem"
         } else {
-            return sym(s)
+            return nil
         }
     }
 
-    /// Decode one WalEntry at off within [off, end), enforcing non-negative term and index >= 1.
+    /// Decode one WalEntry at off within [off, end), enforcing non-negative term, index >= 1, and known command tag.
     private static func decWalEntry(_ s: String, _ off: Int64, _ end: Int64) -> (WalEntry, Int64)? {
         if (off + 18) > end {
             return nil
@@ -281,19 +281,24 @@ enum AcrRaftStore {
             if (tm < 0 || idx < 1 || tEnd > end) {
                 return nil
             } else {
-                let kr = decStr(s, tEnd, end)
-                if kr == nil {
+                let tag = tagFromStr(sub(s, off + 18, tEnd))
+                if tag == nil {
                     return nil
                 } else {
-                    let v1r = decStr(s, kr.1, end)
-                    if v1r == nil {
+                    let kr = decStr(s, tEnd, end)
+                    if kr == nil {
                         return nil
                     } else {
-                        let v2r = decStr(s, v1r.1, end)
-                        if v2r == nil {
+                        let v1r = decStr(s, kr.1, end)
+                        if v1r == nil {
                             return nil
                         } else {
-                            return (WalEntry(term: tm, index: idx, tag: tagFromStr(sub(s, off + 18, tEnd)), key: kr.0, v1: v1r.0, v2: v2r.0), v2r.1)
+                            let v2r = decStr(s, v1r.1, end)
+                            if v2r == nil {
+                                return nil
+                            } else {
+                                return (WalEntry(term: tm, index: idx, tag: tag, key: kr.0, v1: v1r.0, v2: v2r.0), v2r.1)
+                            }
                         }
                     }
                 }

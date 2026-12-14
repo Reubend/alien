@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 150 fns, 4 structs | 39 effectful]
+// [Alien pure view (js) | 149 fns, 4 structs | 39 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m, k, v) { const out = new Map(m); out.set(k, v); return out; }
@@ -385,13 +385,6 @@ function acr_http_parse__parseHexIntExtRange(s, lo, hi) {
   } else {
     return acr_http_parse__parseHexLoop(s, lo, hi, 0n, 0n);
   }
-}
-
-/** Parses an HTTP/1.1 chunk-size line strictly (1*HEXDIG with an optional ';ext'), returning (values size ext-bytes). */
-// local
-/** @param {string} s @returns {[bigint, bigint]} */
-function acr_http_parse__parseHexIntExt(s) {
-  return acr_http_parse__parseHexIntExtRange(s, 0n, al_len(s));
 }
 
 /** Encodes a single 0..15 nibble into its lowercase ASCII hex byte string. */
@@ -3280,11 +3273,11 @@ function acr_http_parse__formatHttpResponseParts(status0, hdrs, body0, keepAlive
   } else if (((hlen === 1n) && hdrs.has("content-type"))) {
     const ct = (hdrs.get("content-type") ?? null);
     return acr_http_parse__formatSimpleResponse(statusLine, (() => {
-      const __xar_t18_tmp536 = acr_http_parse__canonicalContentTypeLine(ct);
-      if ((__xar_t18_tmp536 === null)) {
+      const __xar_t18_tmp535 = acr_http_parse__canonicalContentTypeLine(ct);
+      if ((__xar_t18_tmp535 === null)) {
         return ("content-type: " + acr_http_parse__sanitizeHdrStr(al_str(ct)) + "\r\n");
       } else {
-        const line = __xar_t18_tmp536;
+        const line = __xar_t18_tmp535;
         return line;
       }
     })(), connHdr, body, al_len(body0), noBody);

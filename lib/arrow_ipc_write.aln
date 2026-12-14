@@ -480,9 +480,6 @@
     (if (and (fx= (m/buf-off b) 0) (fx= (m/buf-len b) (len (m/buf-src b)))) (m/buf-src b)
       (sub (m/buf-src b) (m/buf-off b) (fx+ (m/buf-off b) (m/buf-len b)))))
 
-  ;; Total bytes of views.
-  (def- bufs-bytes ((bs (vec m/Buf)) (i i64) (acc i64)) -> i64 (if (fx= i (len bs)) acc (bufs-bytes bs (fx+ i 1) (fx+ acc (m/buf-len (at bs i))))))
-
   ;; LZ4 frame of one buffer as a zero-copy m/Buf (empty-buf when empty or incompressible, avoiding raw-of sub & dummy frame copy).
   (def- frame-of ((b m/Buf)) -> (r/Result m/Buf str)
     (let ((n (m/buf-len b)))

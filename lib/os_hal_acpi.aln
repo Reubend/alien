@@ -193,10 +193,6 @@
       nil
       (fx= (checksum-loop buf off (fx+ off n) 0) 0)))
 
-  ;; True when [a1, b1) and [a2, b2) are disjoint.
-  (def- ranges-disjoint-p ((a1 i64) (b1 i64) (a2 i64) (b2 i64)) -> bool
-    (or (fx<= b1 a2) (fx<= b2 a1)))
-
   ;; True when 2-key entry a <= b lexicographically on (a[0], a[1]).
   (def- ent-le-p ((a (vec i64)) (b (vec i64))) -> bool
     (let ((a0 (at a 0)) (b0 (at b 0))) (or (fx< a0 b0) (and (fx= a0 b0) (fx<= (at a 1) (at b 1))))))

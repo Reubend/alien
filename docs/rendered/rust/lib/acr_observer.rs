@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 111 fns, 16 structs | 62 effectful]
+// [Alien pure view (rust) | 110 fns, 16 structs | 62 effectful]
 // effects: spawn=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1071,14 +1071,6 @@ pub mod acr_observer {
         } else {
             None
         }
-    }
-
-    /// Return t iff target belongs to a remote cluster node rather than my-node.
-    // local
-    fn is_remote_pid_p(target: ObsPidKey, my_node: i64) -> bool {
-        let parts = parse_pid_parts(target);
-        let dst_node = head(parts);
-        ((dst_node > 0) && (!(dst_node == my_node)))
     }
 
     /// Return t iff target is still referenced by processes, supervisors, or active WS subscribers.
@@ -2295,11 +2287,11 @@ pub mod acr_observer {
     // local
     // !caps: !actors
     fn await_obs_reply(ref_: i64) -> ObsReply {
-        let __xar_t18_tmp757 = await_obs_reply_opt(ref_, 5000);
-        if (__xar_t18_tmp757).is_none() {
+        let __xar_t18_tmp756 = await_obs_reply_opt(ref_, 5000);
+        if (__xar_t18_tmp756).is_none() {
             panic!("{}", "acr_observer: engine rpc timeout");
         } else {
-            let rep = __xar_t18_tmp757;
+            let rep = __xar_t18_tmp756;
             rep
         }
     }
@@ -2311,11 +2303,11 @@ pub mod acr_observer {
         if (!(al_truthy(&(try_send_engine(engine, cmd))))) {
             None
         } else {
-            let __xar_t18_tmp757 = await_obs_reply_opt(ref_, timeout_ms);
-            if (__xar_t18_tmp757).is_none() {
+            let __xar_t18_tmp756 = await_obs_reply_opt(ref_, timeout_ms);
+            if (__xar_t18_tmp756).is_none() {
                 None
             } else {
-                let rep = __xar_t18_tmp757;
+                let rep = __xar_t18_tmp756;
                 match rep {
                     acr_observer::ObsReply::ObsJsonReply(_, j) => {
                         j
@@ -2466,14 +2458,14 @@ pub mod acr_observer {
     /// Extract lowercase HTTP header hname from request record req, returning "" if absent.
     // local
     fn req_header(req: http::Httpreq, hname: String) -> String {
-        let __xar_t18_tmp757 = req;
-        if (mapp(__xar_t18_tmp757) && ((__xar_t18_tmp757).contains_key(&(sym(":headers"))))) {
-            let hdrs = ((__xar_t18_tmp757).get(&(sym(":headers"))).cloned()).expect("record key present");
-            let __xar_t18_tmp757_2 = hdrs.get(hname);
-            if (__xar_t18_tmp757_2).is_none() {
+        let __xar_t18_tmp756 = req;
+        if (mapp(__xar_t18_tmp756) && ((__xar_t18_tmp756).contains_key(&(sym(":headers"))))) {
+            let hdrs = ((__xar_t18_tmp756).get(&(sym(":headers"))).cloned()).expect("record key present");
+            let __xar_t18_tmp756_2 = hdrs.get(hname);
+            if (__xar_t18_tmp756_2).is_none() {
                 ""
             } else {
-                let val = __xar_t18_tmp757_2;
+                let val = __xar_t18_tmp756_2;
                 if stringp(val) {
                     val
                 } else {
@@ -2488,9 +2480,9 @@ pub mod acr_observer {
     /// Report whether request record req carries header hname at all, so an empty value is told apart from absence.
     // local
     fn req_has_header(req: http::Httpreq, hname: String) -> bool {
-        let __xar_t18_tmp757 = req;
-        if (mapp(__xar_t18_tmp757) && ((__xar_t18_tmp757).contains_key(&(sym(":headers"))))) {
-            let hdrs = ((__xar_t18_tmp757).get(&(sym(":headers"))).cloned()).expect("record key present");
+        let __xar_t18_tmp756 = req;
+        if (mapp(__xar_t18_tmp756) && ((__xar_t18_tmp756).contains_key(&(sym(":headers"))))) {
+            let hdrs = ((__xar_t18_tmp756).get(&(sym(":headers"))).cloned()).expect("record key present");
             hdrs.contains_key(hname)
         } else {
             panic!("{}", "Match failure");
@@ -2501,11 +2493,11 @@ pub mod acr_observer {
     // local
     // !caps: (!actors !try)
     fn http_json_rpc_resp(engine: Pid<ObsCmd>, ref_: i64, cmd: ObsCmd) -> http::Httpresp {
-        let __xar_t18_tmp757 = rpc_json_opt(engine, ref_, cmd, 1500);
-        if (__xar_t18_tmp757).is_none() {
+        let __xar_t18_tmp756 = rpc_json_opt(engine, ref_, cmd, 1500);
+        if (__xar_t18_tmp756).is_none() {
             http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}")
         } else {
-            let body = __xar_t18_tmp757;
+            let body = __xar_t18_tmp756;
             http_json_resp(200, body)
         }
     }
@@ -2535,11 +2527,11 @@ pub mod acr_observer {
                     if (!(al_truthy(&(try_send_engine(engine, acr_observer::ObsCmd::ObsKillById(self_(), ref_, id, origin)))))) {
                         http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}")
                     } else {
-                        let __xar_t18_tmp757 = await_obs_reply_opt(ref_, 1500);
-                        if (__xar_t18_tmp757).is_none() {
+                        let __xar_t18_tmp756 = await_obs_reply_opt(ref_, 1500);
+                        if (__xar_t18_tmp756).is_none() {
                             http_json_resp(503, "{\"ok\":false,\"error\":\"engine_unavailable\"}")
                         } else {
-                            let rep = __xar_t18_tmp757;
+                            let rep = __xar_t18_tmp756;
                             match rep {
                                 acr_observer::ObsReply::ObsKillReply(_, st, body) => {
                                     http_json_resp(st, body)
@@ -2565,48 +2557,48 @@ pub mod acr_observer {
         if (!(al_truthy(&(host_header_ok_p(req_has_header(req, "host"), req_header(req, "host")))))) {
             http_json_resp(403, "{\"ok\":false,\"error\":\"forbidden_host\"}")
         } else {
-            let __xar_t18_tmp757 = req;
-            if (mapp(__xar_t18_tmp757) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":method")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":path")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":path"))).cloned()).expect("record key present") == "/"))) {
+            let __xar_t18_tmp756 = req;
+            if (mapp(__xar_t18_tmp756) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":method")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":path")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":path"))).cloned()).expect("record key present") == "/"))) {
                 http_html_resp(200, html_body)
-            } else if (mapp(__xar_t18_tmp757) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":method")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":path")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/summary"))) {
+            } else if (mapp(__xar_t18_tmp756) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":method")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":path")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/summary"))) {
                 let ref_ = next_rpc_ref();
                 http_json_rpc_resp(engine, ref_, acr_observer::ObsCmd::ObsGetSummaryJson(self_(), ref_))
-            } else if (mapp(__xar_t18_tmp757) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":method")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":path")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/processes"))) {
+            } else if (mapp(__xar_t18_tmp756) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":method")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":path")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/processes"))) {
                 let ref_ = next_rpc_ref();
                 http_json_rpc_resp(engine, ref_, acr_observer::ObsCmd::ObsGetProcessesJson(self_(), ref_))
-            } else if (mapp(__xar_t18_tmp757) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":method")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":path")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/tree"))) {
+            } else if (mapp(__xar_t18_tmp756) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":method")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":path")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/tree"))) {
                 let ref_ = next_rpc_ref();
                 http_json_rpc_resp(engine, ref_, acr_observer::ObsCmd::ObsGetTreeJson(self_(), ref_))
-            } else if (mapp(__xar_t18_tmp757) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":method")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":path")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/events"))) {
+            } else if (mapp(__xar_t18_tmp756) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":method")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":method"))).cloned()).expect("record key present") == "GET")) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":path")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/events"))) {
                 let ref_ = next_rpc_ref();
                 http_json_rpc_resp(engine, ref_, acr_observer::ObsCmd::ObsGetEventsJson(self_(), ref_))
-            } else if (mapp(__xar_t18_tmp757) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":method")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":method"))).cloned()).expect("record key present") == "POST")) &&
-                (((__xar_t18_tmp757).contains_key(&(sym(":path")))) &&
-                    (((__xar_t18_tmp757).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/kill")) &&
-                ((__xar_t18_tmp757).contains_key(&(sym(":query"))))) {
-                let query = ((__xar_t18_tmp757).get(&(sym(":query"))).cloned()).expect("record key present");
+            } else if (mapp(__xar_t18_tmp756) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":method")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":method"))).cloned()).expect("record key present") == "POST")) &&
+                (((__xar_t18_tmp756).contains_key(&(sym(":path")))) &&
+                    (((__xar_t18_tmp756).get(&(sym(":path"))).cloned()).expect("record key present") == "/api/kill")) &&
+                ((__xar_t18_tmp756).contains_key(&(sym(":query"))))) {
+                let query = ((__xar_t18_tmp756).get(&(sym(":query"))).cloned()).expect("record key present");
                 handle_http_kill(engine, opts, kill_token, query, req_header(req, "origin"), req_header(req, "x-observer-token"))
             } else {
                 http_json_resp(404, "{\"error\":\"not_found\"}")
@@ -2644,11 +2636,11 @@ pub mod acr_observer {
         } else if al_eq(k, sym("text")) {
             if ((ws::wsmessage_data(msg) == "snapshot") || (ws::wsmessage_data(msg) == "refresh")) {
                 let ref_ = next_rpc_ref();
-                let __xar_t18_tmp757 = rpc_json_opt(engine, ref_, acr_observer::ObsCmd::ObsGetSnapshotJson(self_(), ref_), 1500);
-                if (__xar_t18_tmp757).is_none() {
+                let __xar_t18_tmp756 = rpc_json_opt(engine, ref_, acr_observer::ObsCmd::ObsGetSnapshotJson(self_(), ref_), 1500);
+                if (__xar_t18_tmp756).is_none() {
                     None
                 } else {
-                    let snap = __xar_t18_tmp757;
+                    let snap = __xar_t18_tmp756;
                     ws::acr_ws_send_text(conn, snap)
                 }
             } else {
@@ -2683,20 +2675,20 @@ pub mod acr_observer {
         if al_truthy(&(pusher_dead)) {
             sym("pusher-dead")
         } else {
-            let __xar_t18_tmp757 = ws::acr_ws_recv_timeout(conn, 2000);
-            if (__xar_t18_tmp757).is_none() {
+            let __xar_t18_tmp756 = ws::acr_ws_recv_timeout(conn, 2000);
+            if (__xar_t18_tmp756).is_none() {
                 let t0 = sys_time_ns();
                 let probe = ws::acr_ws_recv_timeout(conn, 60);
                 let dt_ms = al_div((sys_time_ns() - t0), 1000000);
-                let __xar_t18_tmp757_2 = probe;
-                if (__xar_t18_tmp757_2).is_none() {
+                let __xar_t18_tmp756_2 = probe;
+                if (__xar_t18_tmp756_2).is_none() {
                     if (dt_ms < 25) {
                         sym("eof")
                     } else {
                         ws_recv_loop(conn, engine, pusher)
                     }
                 } else {
-                    let pmsg = __xar_t18_tmp757_2;
+                    let pmsg = __xar_t18_tmp756_2;
                     if al_truthy(&(ws_handle_incoming(conn, engine, pmsg))) {
                         ws_recv_loop(conn, engine, pusher)
                     } else {
@@ -2704,7 +2696,7 @@ pub mod acr_observer {
                     }
                 }
             } else {
-                let msg = __xar_t18_tmp757;
+                let msg = __xar_t18_tmp756;
                 if al_truthy(&(ws_handle_incoming(conn, engine, msg))) {
                     ws_recv_loop(conn, engine, pusher)
                 } else {
@@ -2722,11 +2714,11 @@ pub mod acr_observer {
         if (!(al_truthy(&(try_send_engine(engine, acr_observer::ObsCmd::ObsGetHttpPort(self_(), ref_)))))) {
             -1
         } else {
-            let __xar_t18_tmp757 = await_obs_reply_opt(ref_, 1500);
-            if (__xar_t18_tmp757).is_none() {
+            let __xar_t18_tmp756 = await_obs_reply_opt(ref_, 1500);
+            if (__xar_t18_tmp756).is_none() {
                 -1
             } else {
-                let rep = __xar_t18_tmp757;
+                let rep = __xar_t18_tmp756;
                 match rep {
                     acr_observer::ObsReply::ObsIdReply(_, p) => {
                         p
@@ -2769,11 +2761,11 @@ pub mod acr_observer {
             if (al_truthy(&(try_send_engine(engine, acr_observer::ObsCmd::ObsWsAttach(self_(), aref, pusher)))) &&
                 (!((await_obs_reply_opt(aref, 1500)).is_none()))) {
                 let sref = next_rpc_ref();
-                let __xar_t18_tmp757 = rpc_json_opt(engine, sref, acr_observer::ObsCmd::ObsGetSnapshotJson(self_(), sref), 1500);
-                if (__xar_t18_tmp757).is_none() {
+                let __xar_t18_tmp756 = rpc_json_opt(engine, sref, acr_observer::ObsCmd::ObsGetSnapshotJson(self_(), sref), 1500);
+                if (__xar_t18_tmp756).is_none() {
                     None;
                 } else {
-                    let snap = __xar_t18_tmp757;
+                    let snap = __xar_t18_tmp756;
                     if al_truthy(&(ws::acr_ws_send_text(conn, snap))) {
                         ws_recv_loop(conn, engine, pusher);
                     }
@@ -2821,11 +2813,11 @@ pub mod acr_observer {
         let router = observer_router(o);
         let ref_ = next_rpc_ref();
         send(router, acr_observer::ObsCmd::ObsGetEngine(self_(), ref_));
-        let __xar_t18_tmp757 = await_obs_reply_opt(ref_, 2000);
-        if (__xar_t18_tmp757).is_none() {
+        let __xar_t18_tmp756 = await_obs_reply_opt(ref_, 2000);
+        if (__xar_t18_tmp756).is_none() {
             router
         } else {
-            let rep = __xar_t18_tmp757;
+            let rep = __xar_t18_tmp756;
             match rep {
                 acr_observer::ObsReply::ObsEngineReply(_, e) => {
                     e
@@ -2845,11 +2837,11 @@ pub mod acr_observer {
         if (!(al_truthy(&(try_send_engine(router, acr_observer::ObsCmd::ObsRouterStop(self_(), ref_)))))) {
             None
         } else {
-            let __xar_t18_tmp757 = await_obs_reply_opt(ref_, 6000);
-            if (__xar_t18_tmp757).is_none() {
+            let __xar_t18_tmp756 = await_obs_reply_opt(ref_, 6000);
+            if (__xar_t18_tmp756).is_none() {
                 None
             } else {
-                let rep = __xar_t18_tmp757;
+                let rep = __xar_t18_tmp756;
                 match rep {
                     acr_observer::ObsReply::ObsAck(_, ok) => {
                         ok
@@ -2899,11 +2891,11 @@ pub mod acr_observer {
                     None
                 };
                 let wport = {
-                    let __xar_t18_tmp757 = ws_srv;
-                    if (__xar_t18_tmp757).is_none() {
+                    let __xar_t18_tmp756 = ws_srv;
+                    if (__xar_t18_tmp756).is_none() {
                         0
                     } else {
-                        let w = __xar_t18_tmp757;
+                        let w = __xar_t18_tmp756;
                         ws::acr_ws_port(w)
                     }
                 };
@@ -2918,15 +2910,15 @@ pub mod acr_observer {
                         hopts
                     }
                 );
-                let __xar_t18_tmp757 = http_srv;
-                if (__xar_t18_tmp757).is_none() {
+                let __xar_t18_tmp756 = http_srv;
+                if (__xar_t18_tmp756).is_none() {
                     let sref = next_rpc_ref();
                     {
-                        let __xar_t18_tmp757_2 = ws_srv;
-                        if (__xar_t18_tmp757_2).is_none() {
+                        let __xar_t18_tmp756_2 = ws_srv;
+                        if (__xar_t18_tmp756_2).is_none() {
                             None;
                         } else {
-                            let w = __xar_t18_tmp757_2;
+                            let w = __xar_t18_tmp756_2;
                             ws::acr_ws_stop(w);
                         }
                     }
@@ -2935,7 +2927,7 @@ pub mod acr_observer {
                     stop_router(router);
                     None
                 } else {
-                    let srv = __xar_t18_tmp757;
+                    let srv = __xar_t18_tmp756;
                     let bound_port = http::acr_http_port(srv);
                     let pref = next_rpc_ref();
                     send(router, acr_observer::ObsCmd::ObsSetHttpPort(me, pref, bound_port));
@@ -2972,11 +2964,11 @@ pub mod acr_observer {
         let sref = next_rpc_ref();
         http::acr_http_stop(observer_http_srv(o));
         {
-            let __xar_t18_tmp757 = ws_srv;
-            if (__xar_t18_tmp757).is_none() {
+            let __xar_t18_tmp756 = ws_srv;
+            if (__xar_t18_tmp756).is_none() {
                 None;
             } else {
-                let w = __xar_t18_tmp757;
+                let w = __xar_t18_tmp756;
                 ws::acr_ws_stop(w);
             }
         }

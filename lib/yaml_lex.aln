@@ -393,10 +393,6 @@
   ;; Anchor and tag property scanners
   ;; ---------------------------------------------------------------------------
 
-  ;; Returns t when byte b is allowed inside a YAML 1.2 anchor or alias name (ns-anchor-char).
-  (def- anchor-char? ((b i64)) -> bool
-    (and (not (ws-byte? b)) (not (flow-ind-byte? b))))
-
   ;; Advances past ns-anchor-char bytes starting at i via inline ASCII check (zero per-byte anchor-char? calls).
   (def- scan-anchor-end ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n) i

@@ -1430,36 +1430,6 @@
           (fill-rad-opq1! (fill-rad-opq-slow! px pi cpl dx dy2 r2 r half c255)
                           (fx+ pi 1) pend cpl (f64+ dx one) dy2 r2 r one half c255)))))
 
-  ;; 4-GPR + 7-XMM zero-spill 2x-unrolled radial gradient loop over opaque destinations (#505 writable-BCE, bit-exact).
-  (def- fill-rad-opq2! ((px !i32-vec) (pi i64) (pend2 i64) (cpl i64-vec)
-                        (dx f64) (dy2 f64) (r2 f64) (r f64) (one f64) (half f64) (c255 f64)) -> !i32-vec
-    (if (fx>= pi pend2)
-      px
-      (let ((dp0 (i32-vec-ref px pi))
-            (dp1 (i32-vec-ref px (fx+ pi 1))))
-        (if (and (fx= (fxshr dp0 24) -1) (fx= (fxshr dp1 24) -1))
-          (let* ((dx1 (f64+ dx one))
-                 (i0 (rad-idx-fast-c dx dy2 r2 r c255 half))
-                 (i1 (rad-idx-fast-c dx1 dy2 r2 r c255 half))
-                 ((px !i32-vec) (i32-vec-set px pi (blend-cp dp0 (i64-vec-ref cpl i0))))
-                 ((px !i32-vec) (i32-vec-set px (fx+ pi 1) (blend-cp dp1 (i64-vec-ref cpl i1)))))
-            (fill-rad-opq2! px (fx+ pi 2) pend2 cpl (f64+ dx1 one) dy2 r2 r one half c255))
-          (fill-rad-opq1! px pi pend2 cpl dx dy2 r2 r one half c255)))))
-
-  ;; 2x-unrolled all-opaque radial gradient span (cpl[512] == 1): zero dst reads, zero blend arithmetic.
-  (def- fill-rad-solid2! ((px !i32-vec) (pi i64) (pend2 i64) (cpl i64-vec)
-                          (dx f64) (dy2 f64) (r2 f64) (r f64) (one f64) (half f64) (c255 f64)) -> !i32-vec
-    (if (fx>= pi pend2)
-      px
-      (let* ((dx1 (f64+ dx one))
-             (i0 (rad-idx-fast-c dx dy2 r2 r c255 half))
-             (i1 (rad-idx-fast-c dx1 dy2 r2 r c255 half))
-             (w0 (fxor -16777216 (fxand (i64-vec-ref cpl (fx+ 256 i0)) 16777215)))
-             (w1 (fxor -16777216 (fxand (i64-vec-ref cpl (fx+ 256 i1)) 16777215)))
-             ((px !i32-vec) (i32-vec-set px pi w0))
-             ((px !i32-vec) (i32-vec-set px (fx+ pi 1) w1)))
-        (fill-rad-solid2! px (fx+ pi 2) pend2 cpl (f64+ dx1 one) dy2 r2 r one half c255))))
-
   ;; Exact zero-div radial index: computes u = sqrt(d2) * (255/r) + 0.5 and only falls back to exact (sqrt/r)*255+0.5
   ;; when u lies within 1e-11 of an integer boundary (< 2e-11 probability), guaranteeing bit-identical rounding to C.
   (defmacro rad-idx-in-exact (dxe dy2 r inv-r255 half c255)
