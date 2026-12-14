@@ -5725,6 +5725,8 @@ func xaBeX64LvRwExtra(ins any, op any, rem any, o0 any, o0Op any, l0 any, out an
 				return []any{rem, nth(0, p), nth(1, p), nth(2, p)}
 			}
 		}
+	case 1:
+		return xaBeX64LvFoldBtMask(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
 	case 4:
 		zt := func() any { if alEqual(nth(2, ins), 0) { return xaBeX64LvFoldZeroTest(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask) }; return nil }()
 		if (!(zt == nil)) {

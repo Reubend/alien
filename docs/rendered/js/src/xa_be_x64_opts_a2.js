@@ -6603,6 +6603,10 @@ function xaBeX64LvRwExtra(ins, op, rem, o0, o0Op, l0, out, outLives, lblToBid, l
         }
       }
     }
+    case 1n:
+    {
+      return xaBeX64LvFoldBtMask(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask);
+    }
     case 4n:
     {
       const zt = (

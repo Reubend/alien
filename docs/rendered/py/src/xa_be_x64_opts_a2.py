@@ -4567,6 +4567,8 @@ def xa_be_x64_lv_rw_extra(ins, op, rem, o0, o0_op, l0, out, out_lives, lbl_to_bi
                 return None
             else:
                 return [rem, nth(0, p), nth(1, p), nth(2, p)]
+    elif al_equal(__xar_case_k, 1):
+        return xa_be_x64_lv_fold_bt_mask(ins, rem, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
     elif al_equal(__xar_case_k, 4):
         zt = (
             xa_be_x64_lv_fold_zero_test(ins, rem, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask)

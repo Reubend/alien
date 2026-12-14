@@ -3103,6 +3103,305 @@
                              " rlr=" (str (at rlr 0)) "/" (at rlr 2) " rctp=" (str (at rctp 0)) "/" (at rctp 1)
                              " rctn=" (str (at rctn 0)) "/" (at rctn 1))) 1))))
 
+;; Exercises all AWFY R18 general-purpose passes end-to-end across x86-64, Wasm32, and AArch64 plus direct AIR-L & MIR tests:
+;;   1) R18-1: RPO predecessor-intersection header-safety (`xa-air-r18lp-hdr-safe-p`) + LP-aware interprocedural `(len-is N)`
+;;      propagation (1 positive + 6 negative: non-uniform, partial join, in-place resize, call/call.u, 1-backedge, entry-p1 alias),
+;;   2) R18-2: exact-liveness Rule 28 (`bt-rr`, op 263) + dead-copy `mov; cmp` fold (exact golden pos + neg),
+;;   3) R18-3A: RPO forward interval abstract interpreter (`xa-air-opt-r18-range-fold-fn`: exact golden sdiv-magic + 4 negative incl. shl;sar wrap),
+;;   4) R18-3B: bit-exact `select(y>=0, -abs(v), abs(v)) -> select((y^v)>=0, -v, v)` across 14 unmasked edges incl. FIXNUM_MIN (-2^60) wraparound,
+;;   5) R18-4: exact-liveness repeated 64-bit `bt-rr` mask hoisting (`xa-be-x64-pp-hoist-bt-mask`: exact CS + remat + 5 exact neg),
+;;      exact fallthrough `(51)` drop policy, and exact join-nn (pos + neg).
+(def- run-awfy-r18-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/r18_e2e.aln")) (f-o1 (cat work "/r18_e2e_o1")) (f-o2 (cat work "/r18_e2e_o2"))
+         (f-w32 (cat work "/r18_e2e.wasm")) (f-wjs (cat work "/r18_w.mjs")) (f-a64 (cat work "/r18_e2e_a64"))
+         (src (cat
+           "(def- fill-mod ((b !i32-vec) (i i64) (s i64)) -> !i32-vec\n"
+           "  (if (fx>= i 40) b\n"
+           "    (let* ((s1 (fxand (fx+ (fx* s 1309) 13849) 65535))\n"
+           "           (x (fxmod s1 500))\n"
+           "           (s2 (fxand (fx+ (fx* s1 1309) 13849) 65535))\n"
+           "           (v (fx- (fxmod s2 300) 150))\n"
+           "           ((b1 !i32-vec) (i32-vec-set b i x))\n"
+           "           ((b2 !i32-vec) (i32-vec-set b1 (fx+ i 1) v)))\n"
+           "      (fill-mod b2 (fx+ i 2) s2))))\n"
+           "(def- flip-abs ((y i64) (v i64)) -> i64\n"
+           "  (let ((av (if (fx< v 0) (fx- 0 v) v)))\n"
+           "    (if (fx>= y 0) (fx- 0 av) av)))\n"
+           "(def- flip-abs-rev ((y i64) (v i64)) -> i64\n"
+           "  (let ((av (if (fx< v 0) (fx- 0 v) v)))\n"
+           "    (if (fx< y 0) (fx- 0 av) av)))\n"
+           "(def- test-edges ((i i64) (acc str)) -> str\n"
+           "  (if (fx>= i 14) acc\n"
+           "    (let* ((y (cond ((fx= i 0) 0) ((fx= i 1) -1) ((fx= i 2) 501) ((fx= i 3) -501)\n"
+           "                    ((fx= i 4) 0) ((fx= i 5) -1) ((fx= i 6) 2147483647) ((fx= i 7) -2147483648)\n"
+           "                    ((fx= i 8) 501) ((fx= i 9) -1) ((fx= i 10) 1152921504606846975) ((fx= i 11) -1152921504606846976)\n"
+           "                    ((fx= i 12) 0) (t -1)))\n"
+           "           (v (cond ((fx= i 0) 0) ((fx= i 1) 0) ((fx= i 2) -2147483648) ((fx= i 3) -2147483648)\n"
+           "                    ((fx= i 4) -17) ((fx= i 5) -17) ((fx= i 6) 2147483647) ((fx= i 7) 2147483647)\n"
+           "                    ((fx= i 8) 42) ((fx= i 9) 42) ((fx= i 10) 1152921504606846975) ((fx= i 11) -1152921504606846975)\n"
+           "                    (t -1152921504606846976)))\n"
+           "           (r1 (flip-abs y v)) (r2 (flip-abs-rev y v))\n"
+           "           (seg (cat (str r1) \":\" (str r2))))\n"
+           "      (test-edges (fx+ i 1) (if (fx= i 0) seg (cat acc \";\" seg))))))\n"
+           "(def- sum-v ((b i32-vec) (i i64) (acc i64)) -> i64\n"
+           "  (if (fx>= i 40) acc (sum-v b (fx+ i 1) (fx+ acc (i32-vec-ref b i)))))\n"
+           "(def xa-cli-main () -> i64 (!io)\n"
+           "  (let* (((b0 !i32-vec) (i32-vec-make 40 0))\n"
+           "         ((b1 !i32-vec) (fill-mod b0 0 74755))\n"
+           "         (sm (sum-v b1 0 0))\n"
+           "         (ed (test-edges 0 \"\")))\n"
+           "    (print (cat (str sm) \"|\" ed)) 0))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (want (s/trim (at x1 1)))
+         (cw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-aln "--out-obj" f-w32) ""))
+         (node-p (sh/which "node")) (w32-ran (not (null node-p)))
+         (_ (if (not w32-ran) (print "[SKIP] AWFY R18 Wasm32 execution: node not found") nil))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (xw32 (if (and w32-ran (fx= (at cw32 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "" "")))
+         (w32-ok (and (fx= (at cw32 0) 0) (or (not w32-ran) (and (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) want)))))
+         (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
+         (qa64 (sh/which "qemu-aarch64")) (a64-ran (not (null qa64)))
+         (_ (if (not a64-ran) (print "[SKIP] AWFY R18 AArch64 execution: qemu-aarch64 not found") nil))
+         (xa64 (if (and a64-ran (fx= (at ca64 0) 0)) (sh/exec-cmd (list qa64 f-a64) "") (list 0 "" "")))
+         (a64-ok (and (fx= (at ca64 0) 0) (or (not a64-ran) (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) want)))))
+         ;; 1) R18-1 direct AIR-L tests (1 positive + 5 targeted negative tests):
+         (ir-lp-pos (cat "(air-module m "
+                         "(func main ((a val ((len-is 128) (kind i32-vec))) (idx i64) (c b1)) -> (val) (attrs entry loop-opt) "
+                         "(block e ((a val ((len-is 128) (kind i32-vec))) (idx i64) (c b1)) (tailcall (sym loop_fn) a idx c))) "
+                         "(func step_fn ((s val ((kind i32-vec))) (idx i64) (c b1)) -> (val) (attrs loop-opt) "
+                         "(block e ((s val ((kind i32-vec))) (idx i64) (c b1)) (= (ln i64) (l.load (type i64) s (i 3))) "
+                         "(= (u b1) (l.ult idx ln)) (br c p1 p2)) "
+                         "(block p1 () (br u j trp)) (block p2 () (br u j trp)) "
+                         "(block j () (l.storex (type i32) s idx (i 4) (i 11) (i 0)) (ret s)) "
+                         "(block trp () (trap))) "
+                         "(func loop_fn ((s val ((kind i32-vec))) (idx i64) (c b1)) -> (val) (attrs loop-opt) "
+                         "(block e ((s val ((kind i32-vec))) (idx i64) (c b1)) (attrs loop-header) "
+                         "(= (ln i64) (l.load (type i64) s (i 3))) (= (done b1) (l.ge idx ln)) (br done ex bd)) "
+                         "(block bd () (= (s2 val) (call (sym step_fn) s idx c)) (= (i1 i64) (l.add idx (i 1))) (jump e s2 i1 c)) "
+                         "(block ex () (ret s))))"))
+         (ir-lp-neg (cat "(air-module m "
+                         "(func main ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) -> (val) (attrs entry loop-opt) "
+                         "(block e ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) (br c t1 t2)) "
+                         "(block t1 () (tailcall (sym cal) a)) (block t2 () (tailcall (sym cal) b))) "
+                         "(func cal ((s val ((kind i32-vec)))) -> (val) (attrs loop-opt) "
+                         "(block e ((s val ((kind i32-vec)))) (ret s))))"))
+         ;; Unconfounded partial-join negative: identical to `ir-lp-pos` EXCEPT ONLY `p2` skips `br u`!
+         (ir-lp-pjoin (cat "(air-module m "
+                           "(func main ((a val ((len-is 128) (kind i32-vec))) (idx i64) (c b1)) -> (val) (attrs entry loop-opt) "
+                           "(block e ((a val ((len-is 128) (kind i32-vec))) (idx i64) (c b1)) (tailcall (sym loop_fn) a idx c))) "
+                           "(func step_fn ((s val ((kind i32-vec))) (idx i64) (c b1)) -> (val) (attrs loop-opt) "
+                           "(block e ((s val ((kind i32-vec))) (idx i64) (c b1)) (= (ln i64) (l.load (type i64) s (i 3))) "
+                           "(= (u b1) (l.ult idx ln)) (br c p1 p2)) "
+                           "(block p1 () (br u j trp)) (block p2 () (jump j)) "
+                           "(block j () (l.storex (type i32) s idx (i 4) (i 11) (i 0)) (ret s)) "
+                           "(block trp () (trap))) "
+                           "(func loop_fn ((s val ((kind i32-vec))) (idx i64) (c b1)) -> (val) (attrs loop-opt) "
+                           "(block e ((s val ((kind i32-vec))) (idx i64) (c b1)) (attrs loop-header) "
+                           "(= (ln i64) (l.load (type i64) s (i 3))) (= (done b1) (l.ge idx ln)) (br done ex bd)) "
+                           "(block bd () (= (s2 val) (call (sym step_fn) s idx c)) (= (i1 i64) (l.add idx (i 1))) (jump e s2 i1 c)) "
+                           "(block ex () (ret s))))"))
+         ;; Negative R18-1: caller mutating vector length in place via `rt_vec_pop` MUST NOT propagate stale `(len-is 128)`!
+         (ir-lp-resz (cat "(air-module m "
+                          "(func main ((a val ((len-is 128) (kind i32-vec)))) -> (val) (attrs entry loop-opt) "
+                          "(block e ((a val ((len-is 128) (kind i32-vec)))) (= (_ val) (call.rt (sym rt_vec_pop) a)) (tailcall (sym cal) a))) "
+                          "(func cal ((s val ((kind i32-vec)))) -> (val) (attrs loop-opt) "
+                          "(block e ((s val ((kind i32-vec)))) (ret s))))"))
+         ;; Negative R18-1: mixed `call` (len 128) + `call.u` (len 64) MUST NOT propagate `(len-is 128)`!
+         (ir-lp-callu (cat "(air-module m "
+                           "(func main ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) -> (val) (attrs entry loop-opt) "
+                           "(block e ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) (br c t1 t2)) "
+                           "(block t1 () (= (r1 val) (call (sym cal) a)) (ret r1)) "
+                           "(block t2 () (= (r2 val) (call.u (sym cal) b)) (ret r2))) "
+                           "(func cal ((s val ((kind i32-vec)))) -> (val) (attrs loop-opt) "
+                           "(block e ((s val ((kind i32-vec)))) (ret s))))"))
+         ;; Negative R18-1: single backedge to `b0` passing a different-length vector `b` MUST NOT propagate `(len-is 128)`!
+         (ir-lp-be1 (cat "(air-module m "
+                         "(func main ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) -> (val) (attrs entry loop-opt) "
+                         "(block e ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) (tailcall (sym lp) a b c))) "
+                         "(func lp ((s val ((kind i32-vec))) (o val ((kind i32-vec))) (c b1)) -> (val) (attrs loop-opt) "
+                         "(block e ((s val ((kind i32-vec))) (o val ((kind i32-vec))) (c b1)) (attrs loop-header) (br c ex bd)) "
+                         "(block bd () (jump e o o c)) (block ex () (ret s))))"))
+         ;; Negative R18-1: secondary entry param `p1` aliased to `p0` on backedge `(jump e p0 p0 c)` MUST NOT enter `eqm` or fold `p1` length!
+         (ir-lp-b0p1 (cat "(air-module m "
+                          "(func main ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) -> (val) (attrs entry loop-opt) "
+                          "(block e ((a val ((len-is 128) (kind i32-vec))) (b val ((len-is 64) (kind i32-vec))) (c b1)) (tailcall (sym lp) a b c))) "
+                          "(func lp ((p0 val ((len-is 128) (kind i32-vec))) (p1 val ((kind i32-vec))) (c b1)) -> (val) (attrs loop-opt) "
+                          "(block e ((p0 val ((len-is 128) (kind i32-vec))) (p1 val ((kind i32-vec))) (c b1)) (attrs loop-header) "
+                          "(= (l1 i64) (l.load (type i64) p1 (i 3))) (= (z b1) (l.eq l1 (i 0))) (br c ex bd)) "
+                          "(block bd () (jump e p0 p0 c)) (block ex () (tailcall (sym cal) p1))) "
+                          "(func cal ((s val ((kind i32-vec)))) -> (val) (attrs loop-opt) "
+                          "(block e ((s val ((kind i32-vec)))) (ret s))))"))
+         ;; 2) R18-3A direct AIR-L tests (sdiv-magic [0,499] + 4 negative tests incl. shl;sar overflow!):
+         (ir-rf-pos (cat "(air-module m (func f ((s i64)) -> (i32) (attrs loop-opt) "
+                         "(block e ((s i64)) (= (m i64) (l.and s (i 65535))) "
+                         "(= (h i64) (l.mulh m (i 2361183241434822607))) (= (q i64) (l.sar h (i 6))) "
+                         "(= (qd i64) (l.mul q (i 500))) (= (rm i64) (l.sub m qd)) "
+                         "(= (sg i64) (l.sar rm (i 63))) (= (fx i64) (l.and sg (i 500))) (= (r i64) (l.add rm fx)) "
+                         "(= (tg i64) (l.shl r (i 3))) (= (ut i64) (l.sar tg (i 3))) "
+                         "(= (tr i32) (l.trunc (type i32) ut)) (= (sx i64) (l.sext (type i64) tr)) "
+                         "(= (ok b1) (l.eq sx ut)) (br ok g b)) (block g () (ret tr)) (block b () (trap))))"))
+         (ir-rf-neg-s (cat "(air-module m (func f ((s i64 ((range -100 100)))) -> (i64) (attrs loop-opt) "
+                           "(block e ((s i64 ((range -100 100)))) (= (sg i64) (l.sar s (i 63))) (ret sg))))"))
+         (ir-rf-neg-m (cat "(air-module m (func f ((s i64)) -> (i64) (attrs loop-opt) "
+                           "(block e ((s i64)) (= (m i64) (l.and s (i 65535))) "
+                           "(= (h i64) (l.mulh m (i 1234567))) (= (q i64) (l.sar h (i 6))) "
+                           "(= (qd i64) (l.mul q (i 500))) (= (rm i64) (l.sub m qd)) "
+                           "(= (sg i64) (l.sar rm (i 63))) (ret sg))))"))
+         (ir-rf-neg-w (cat "(air-module m (func f ((s i64 ((range 0 3000000000)))) -> (b1) (attrs loop-opt) "
+                           "(block e ((s i64 ((range 0 3000000000)))) (= (tr i32) (l.trunc (type i32) s)) "
+                           "(= (sx i64) (l.sext (type i64) tr)) (= (ok b1) (l.eq sx s)) (ret ok))))"))
+         ;; Negative R18-3A: `x` in `[0, 1152921504606846975]` (`2^60 - 1`) overflows `(l.shl x 3)` -> MUST NOT fold `l.sar`!
+         (ir-rf-neg-shl (cat "(air-module m (func f ((x i64 ((range 0 1152921504606846975)))) -> (i64) (attrs loop-opt) "
+                             "(block e ((x i64 ((range 0 1152921504606846975)))) "
+                             "(= (s1 i64) (l.shl x (i 3))) (= (u i64) (l.sar s1 (i 3))) (ret u))))"))
+         ;; 3) R18-3B direct AIR-L tests (positive ge + negative gt 5):
+         (ir-as-pos (cat "(air-module m (func f ((y i64) (v i64)) -> (i64) (attrs loop-opt) "
+                         "(block e ((y i64) (v i64)) (= (c b1) (l.ge y (i 0))) (= (nv i64) (l.sub (i 0) v)) "
+                         "(= (vn b1) (l.lt v (i 0))) (= (av i64) (l.select vn nv v)) (= (na i64) (l.sub (i 0) av)) "
+                         "(= (res i64) (l.select c na av)) (ret res))))"))
+         (ir-as-neg (cat "(air-module m (func f ((y i64) (v i64)) -> (i64) (attrs loop-opt) "
+                         "(block e ((y i64) (v i64)) (= (c b1) (l.gt y (i 5))) (= (nv i64) (l.sub (i 0) v)) "
+                         "(= (vn b1) (l.lt v (i 0))) (= (av i64) (l.select vn nv v)) (= (na i64) (l.sub (i 0) av)) "
+                         "(= (res i64) (l.select c na av)) (ret res))))"))
+         ;; 4) R18-4 join-block `nn-m` intersection (positive both-preds vs negative one-pred):
+         (ir-jn-pos (cat "(air-module m (func f ((b val) (idx i64) (c b1)) -> (i32) (attrs loop-opt) "
+                         "(block e ((b val) (idx i64) (c b1)) (= (u b1) (l.ult idx (i 100))) (br c p1 p2)) "
+                         "(block p1 () (br u j trp)) (block p2 () (br u j trp)) (block trp () (trap)) "
+                         "(block j () (= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 23))) "
+                         "(l.store (type i32) b (i 19) v1) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 23))) (ret v2))))"))
+         (ir-jn-neg (cat "(air-module m (func f ((b val) (idx i64) (c b1)) -> (i32) (attrs loop-opt) "
+                         "(block e ((b val) (idx i64) (c b1)) (= (u b1) (l.ult idx (i 100))) (br c p1 p2)) "
+                         "(block p1 () (br u j trp)) (block p2 () (jump j)) (block trp () (trap)) "
+                         "(block j () (= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 23))) "
+                         "(l.store (type i32) b (i 19) v1) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 23))) (ret v2))))"))
+         (ulp1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-pos "\")")) ""))
+         (ulp2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-neg "\")")) ""))
+         (ulp3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-pjoin "\")")) ""))
+         (ulp4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-resz "\")")) ""))
+         (ulp5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-callu "\")")) ""))
+         (ulp6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-be1 "\")")) ""))
+         (ulp7 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r18-prop-len-text" "--args" (cat "(\"" ir-lp-b0p1 "\")")) ""))
+         (urf1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-rf-pos "\")")) ""))
+         (urf2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-rf-neg-s "\")")) ""))
+         (urf3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-rf-neg-m "\")")) ""))
+         (urf4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-rf-neg-w "\")")) ""))
+         (urf5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-rf-neg-shl "\")")) ""))
+         (uas1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-as-pos "\")")) ""))
+         (uas2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-as-neg "\")")) ""))
+         (ujn1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-jn-pos "\")")) ""))
+         (ujn2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-jn-neg "\")")) ""))
+         ;; 5) R18-2 & R18-4 direct MIR tests (exact structural assertions + exact-equality negative checks!):
+         (hbm3-in "((0 \"xfn_h3\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (4 3 -1) (4 11 7) (136 0 19 3) (23 0 11) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (1 4 5) (19 5) (21))")
+         (hbm4-in "((0 \"xfn_h4\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (4 3 -1) (11 3 1) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (1 4 5) (19 5) (21))")
+         (hbm5-in "((0 \"xfn_h5\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 14) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (23 0 2) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (23 0 2) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (23 0 2) (2 14 5 -16) (1 4 5) (19 5) (21))")
+         ;; Negative R18-4B: `cval == 0` MUST NOT rematerialize (encodes as RFLAGS-clobbering `xor`!)
+         (hbm6-in "((0 \"xfn_h6\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (4 3 0) (136 0 19 3) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (1 4 5) (19 5) (21))")
+         ;; Negative R18-4B: multi-`cm` instruction `(22 3 14)` MUST mark BOTH `r3` and `r14` in `bcm`!
+         (hbm7-in "((0 \"xfn_h7\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (4 14 1) (22 3 14) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21))")
+         (uhbm1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args"
+                                   "(((0 \"xfn_h1\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21)) t)") ""))
+         (uhbm2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args"
+                                   "(((0 \"xfn_h2\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (145 32 0 3) (4 14 9) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (43 0 6 3 63) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21)) t)") ""))
+         (uhbm3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm3-in " t)")) ""))
+         (uhbm4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm4-in " t)")) ""))
+         (uhbm5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm5-in " t)")) ""))
+         (uhbm6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm6-in " t)")) ""))
+         (uhbm7 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm7-in " t)")) ""))
+         (uf51a (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                   "(((10 0 1) (5 \"b\" \".Lt\") (51) (0 \".L2\") (4 0 7) (21) (0 \".Lt\") (4 0 9) (21)) t)") ""))
+         (uf51b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                   "(((7 \".Lt\") (51) (0 \".L2\") (4 0 7) (21) (0 \".Lt\") (4 0 9) (21)) t)") ""))
+         (ulvbt1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-liveness-opt" "--args"
+                                    "(((0 \"xfn_lb1\") (1 7 2) (31 7 7) (33 7 1) (10 7 3) (5 \"b\" \".Lt\") (4 0 7) (21) (0 \".Lt\") (10 2 3) (5 \"e\" \".Lt2\") (4 7 0) (4 0 15) (21) (0 \".Lt2\") (4 7 1) (4 0 23) (21)))") ""))
+         (ulvbt2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-liveness-opt" "--args"
+                                    "(((0 \"xfn_lb2\") (1 7 2) (31 7 7) (33 7 1) (10 7 3) (5 \"b\" \".Lt\") (4 0 7) (21) (0 \".Lt\") (10 2 3) (5 \"e\" \".Lt2\") (23 0 7) (21) (0 \".Lt2\") (4 7 1) (4 0 23) (21)))") ""))
+         (uhbm1-want "((0 \"xfn_h1\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (4 14 795741901218843403) (0 \".L1\") (263 14 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (0 \".L2\") (263 14 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (263 14 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21))")
+         (uhbm2-want "((0 \"xfn_h2\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 795741901218843403) (4 0 -1) (4 14 9) (0 \".L1\") (263 3 1) (5 \"b\" \".L2\") (4 2 0) (4 11 -1) (136 0 19 11) (4 11 -1) (43 0 6 11 63) (0 \".L2\") (263 3 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (263 3 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (263 3 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (263 3 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21))")
+         (uf51a-want "((10 0 1) (5 \"b\" \".Lt\") (0 \".L2\") (4 0 7) (21) (0 \".Lt\") (4 0 9) (21))")
+         (uf51b-want "((7 \".Lt\") (51) (0 \".L2\") (4 0 7) (21) (0 \".Lt\") (4 0 9) (21))")
+         (ulvbt1-want "((0 \"xfn_lb1\") (4 7 795741901218843403) (263 7 2) (5 \"b\" \".Lt\") (4 0 7) (21) (0 \".Lt\") (10 2 3) (5 \"e\" \".Lt2\") (4 0 15) (21) (0 \".Lt2\") (4 0 23) (21))")
+         (ulvbt2-want "((0 \"xfn_lb2\") (1 7 2) (31 7 7) (33 7 1) (10 7 3) (5 \"b\" \".Lt\") (4 0 7) (21) (0 \".Lt\") (10 2 3) (5 \"e\" \".Lt2\") (23 0 7) (21) (0 \".Lt2\") (4 0 23) (21))")
+         ;; Exact independent golden oracle for all 14 unmasked `(r1:r2)` edge pairs (including 61-bit FIXNUM_MIN -2^60 `0 - v` wraparound!).
+         (golden-r18 "6200|0:0;0:0;-2147483648:2147483648;2147483648:-2147483648;-17:17;17:-17;-2147483647:2147483647;2147483647:-2147483647;-42:42;42:-42;-1152921504606846975:1152921504606846975;1152921504606846975:-1152921504606846975;-1152921504606846976:-1152921504606846976;-1152921504606846976:-1152921504606846976")
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1)) (equal want golden-r18) w32-ok a64-ok
+                  ;; R18-1 positive + 6 anchored negative tests (positive signature anchors + absence checks!)
+                  (fx= (at ulp1 0) 0) (s/contains (at ulp1 1) "(func loop_fn ((s val ((len-is 128)")
+                  (s/contains (at ulp1 1) "(func step_fn ((s val ((len-is 128)")
+                  (fx= (at ulp2 0) 0) (s/contains (at ulp2 1) "(func cal ((s val ((kind i32-vec))))")
+                  (not (s/contains (at ulp2 1) "(func cal ((s val ((len-is"))
+                  (fx= (at ulp3 0) 0) (s/contains (at ulp3 1) "(func loop_fn ((s val ((kind i32-vec))) (idx i64) (c b1))")
+                  (s/contains (at ulp3 1) "(func step_fn ((s val ((kind i32-vec))) (idx i64) (c b1))")
+                  (s/contains (at ulp3 1) "(= (ln i64) (l.load (type i64) s (i 3)))")
+                  (s/contains (at ulp3 1) "(l.storex (type i32) s idx (i 4) (i 11) (i 0))")
+                  (not (s/contains (at ulp3 1) "(func loop_fn ((s val ((len-is"))
+                  (not (s/contains (at ulp3 1) "(func step_fn ((s val ((len-is"))
+                  (fx= (at ulp4 0) 0) (s/contains (at ulp4 1) "(func cal ((s val ((kind i32-vec))))")
+                  (not (s/contains (at ulp4 1) "(func cal ((s val ((len-is"))
+                  (fx= (at ulp5 0) 0) (s/contains (at ulp5 1) "(func cal ((s val ((kind i32-vec))))")
+                  (not (s/contains (at ulp5 1) "(func cal ((s val ((len-is"))
+                  (fx= (at ulp6 0) 0) (s/contains (at ulp6 1) "(func lp ((s val ((kind i32-vec))) (o val ((kind i32-vec))) (c b1))")
+                  (not (s/contains (at ulp6 1) "(func lp ((s val ((len-is")) (not (s/contains (at ulp6 1) "(o val ((len-is"))
+                  (fx= (at ulp7 0) 0) (s/contains (at ulp7 1) "(func cal ((s val ((kind i32-vec))))")
+                  (not (s/contains (at ulp7 1) "(func cal ((s val ((len-is"))
+                  (not (s/contains (at ulp7 1) "(p1 val ((len-is"))
+                  (s/contains (at ulp7 1) "(func lp ((p0 val ((len-is 128) (kind i32-vec))) (p1 val ((kind i32-vec))) (c b1))")
+                  (s/contains (at ulp7 1) "(= (l1 i64) (l.load (type i64) p1 (i 3)))")
+                  ;; R18-3A positive (positive survival chain + folded absences) + 4 anchored negatives!
+                  (fx= (at urf1 0) 0)
+                  (s/contains (at urf1 1) "(= (m i64) (l.and s (i 65535)))")
+                  (s/contains (at urf1 1) "(= (rm i64) (l.sub m qd))")
+                  (s/contains (at urf1 1) "(= (tr i32) (l.trunc (type i32) rm))")
+                  (s/contains (at urf1 1) "(ret tr)")
+                  (not (s/contains (at urf1 1) "(l.sar rm (i 63))"))
+                  (not (s/contains (at urf1 1) "(l.sar tg (i 3))")) (not (s/contains (at urf1 1) "(l.eq sx ut)"))
+                  (not (s/contains (at urf1 1) "(trap)"))
+                  (fx= (at urf2 0) 0) (s/contains (at urf2 1) "(= (sg i64) (l.sar s (i 63)))") (s/contains (at urf2 1) "(ret sg)")
+                  (fx= (at urf3 0) 0) (s/contains (at urf3 1) "(= (sg i64) (l.sar rm (i 63)))") (s/contains (at urf3 1) "(ret sg)")
+                  (fx= (at urf4 0) 0) (s/contains (at urf4 1) "(= (ok b1) (l.eq sx s))") (s/contains (at urf4 1) "(ret ok)")
+                  (fx= (at urf5 0) 0) (s/contains (at urf5 1) "(= (u i64) (l.sar s1 (i 3)))") (s/contains (at urf5 1) "(ret u)")
+                  ;; R18-3B exact positive rewrite chain + anchored negative!
+                  (fx= (at uas1 0) 0) (s/contains (at uas1 1) "(= (_r18sx_0 i64) (l.xor y v))")
+                  (s/contains (at uas1 1) "(= (_r18sc_1 b1) (l.ge _r18sx_0 (i 0)))")
+                  (s/contains (at uas1 1) "(= (res i64) (l.select _r18sc_1 nv v))") (s/contains (at uas1 1) "(ret res)")
+                  (fx= (at uas2 0) 0) (not (s/contains (at uas2 1) "(l.xor y v)"))
+                  (s/contains (at uas2 1) "(= (av i64) (l.select vn nv v))")
+                  (s/contains (at uas2 1) "(= (na i64) (l.sub (i 0) av))")
+                  (s/contains (at uas2 1) "(= (res i64) (l.select c na av))") (s/contains (at uas2 1) "(ret res)")
+                  ;; R18-4 join-nn positive (preserves observable store + v1 load + ret v1, drops redundant v2!) + negative!
+                  (fx= (at ujn1 0) 0) (s/contains (at ujn1 1) "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 23)))")
+                  (s/contains (at ujn1 1) "(l.store (type i32) b (i 19) v1)")
+                  (not (s/contains (at ujn1 1) "(= (v2 i32) (l.loadx")) (s/contains (at ujn1 1) "(ret v1)")
+                  (fx= (at ujn2 0) 0) (s/contains (at ujn2 1) "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 23)))")
+                  (s/contains (at ujn2 1) "(l.store (type i32) b (i 19) v1)")
+                  (s/contains (at ujn2 1) "(= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 23)))") (s/contains (at ujn2 1) "(ret v2)")
+                  ;; Exact full-function structural equality on positive AND negative `hoist-bt-mask`, `fall51`, & `lv-bt` cases!
+                  (fx= (at uhbm1 0) 0) (equal (s/trim (at uhbm1 1)) uhbm1-want)
+                  (fx= (at uhbm2 0) 0) (equal (s/trim (at uhbm2 1)) uhbm2-want)
+                  (fx= (at uhbm3 0) 0) (equal (s/trim (at uhbm3 1)) hbm3-in)
+                  (fx= (at uhbm4 0) 0) (equal (s/trim (at uhbm4 1)) hbm4-in)
+                  (fx= (at uhbm5 0) 0) (equal (s/trim (at uhbm5 1)) hbm5-in)
+                  (fx= (at uhbm6 0) 0) (equal (s/trim (at uhbm6 1)) hbm6-in)
+                  (fx= (at uhbm7 0) 0) (equal (s/trim (at uhbm7 1)) hbm7-in)
+                  (fx= (at uf51a 0) 0) (equal (s/trim (at uf51a 1)) uf51a-want)
+                  (fx= (at uf51b 0) 0) (equal (s/trim (at uf51b 1)) uf51b-want)
+                  (fx= (at ulvbt1 0) 0) (equal (s/trim (at ulvbt1 1)) ulvbt1-want)
+                  (fx= (at ulvbt2 0) 0) (equal (s/trim (at ulvbt2 1)) ulvbt2-want)))
+         (tgt-tag (cat "+x64" (if w32-ran "+w32-exec" "+w32-build-only") (if a64-ran "+a64-exec" "+a64-build-only"))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R18 soundness: lp-len-prop(pos+6x-neg)+range-fold(sdiv-magic+4x-neg)+alg-sel(14x-exact+neg)+join-nn(pos+neg)+hoist-bt-mask(exact-cs+remat+5x-neg)+fall51+lv-bt" tgt-tag)) 0)
+      (progn (print-err (cat "[FAIL] AWFY R18 soundness: r2=" (str (at r2 0)) " want=" want " x2=" (at x2 1)
+                             " w32=" (str w32-ok) " a64=" (str a64-ok)
+                             " ulp1=" (at ulp1 1) " ulp7=" (at ulp7 1) " uas1=" (at uas1 1)
+                             " urf5=" (at urf5 1) " ujn2=" (at ujn2 1) " uhbm6=" (at uhbm6 1) " uhbm7=" (at uhbm7 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -3146,7 +3445,8 @@
          (rs41 (run-sse41-f64-round-gate-tests work))
          (raw25 (run-awfy-r17-soundness-tests work))
          (raw26 (run-awfy-r16-redteam-tests work))
+         (raw27 (run-awfy-r18-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 raw26)))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 raw27))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

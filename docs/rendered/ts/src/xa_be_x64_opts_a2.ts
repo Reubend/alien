@@ -6587,6 +6587,10 @@ export function xaBeX64LvRwExtra(ins: unknown, op: unknown, rem: unknown, o0: un
         }
       }
     }
+    case 1n:
+    {
+      return xaBeX64LvFoldBtMask(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask);
+    }
     case 4n:
     {
       const zt = (

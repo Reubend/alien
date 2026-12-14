@@ -8550,6 +8550,19 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           }
         }
       }
+      case int64_t{1}:
+      {
+        return xa_be_x64_lv_fold_bt_mask(
+          ins,
+          rem,
+          out,
+          out_lives,
+          lbl_to_bid,
+          live_in_m,
+          call_arity_m,
+          ret_mask
+        );
+      }
       case int64_t{4}:
       {
         const auto zt = [&]() -> AlVal {

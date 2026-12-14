@@ -1975,15 +1975,15 @@ pub fn xa_air_opt_r5_post_mod_data(fns: Val, mod_data: Val) -> Val {
     let fns0 = xa_air_opt_r16_inl_leaf_pwf_fns(fns, ptw_m0);
     let ptw_m = (if al_eq(fns0, fns) { ptw_m0 } else { xa_air_r3_ptw_twins_map(fns0) });
     let bad0 = tail(xa_air_r3lp_scan_c_fns(fns0, HashMap::new(), dref));
-    let lp_m = xa_air_r3lp_collect(fns0, ptw_m, bad0, HashMap::new(), 6);
+    let lp_m = xa_air_r18lp_collect(fns0, ptw_m, bad0, HashMap::new(), 8);
     let dead_m = xa_air_r7m_dead_ptw_map_data(fns0, ptw_m, mod_data);
     let f1 = if (lp_m.len() == 0) {
         fns0
     } else {
         xa_air_r6m_rounds_data(fns0, ptw_m, lp_m, dead_m, dref, 4)
     };
-    let f2 = xa_air_opt_r9_prop_arg_len_fns_data(f1, ptw_m, dead_m, mod_data);
-    xa_air_opt_r10_post_mod_fns(f2, None)
+    let f2 = xa_air_opt_r18_prop_arg_len_fns_data(f1, ptw_m, lp_m, dead_m, mod_data);
+    xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, None), mod_data)
 }
 
 /// Legacy 1-arg wrapper forwarding `nil` `mod-data`.

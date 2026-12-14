@@ -1931,11 +1931,11 @@ function xaAirOptR5PostModData(fns, modData) {
   const fns0 = xaAirOptR16InlLeafPwfFns(fns, ptwM0);
   const ptwM = (al_eq(fns0, fns) ? ptwM0 : xaAirR3PtwTwinsMap(fns0));
   const bad0 = tail(xaAirR3lpScanCFns(fns0, new Map(), dref));
-  const lpM = xaAirR3lpCollect(fns0, ptwM, bad0, new Map(), 6n);
+  const lpM = xaAirR18lpCollect(fns0, ptwM, bad0, new Map(), 8n);
   const deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData);
   const f1 = ((al_len(lpM) === 0n) ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4n));
-  const f2 = xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData);
-  return xaAirOptR10PostModFns(f2, null);
+  const f2 = xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData);
+  return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, null), modData);
 }
 
 /** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */

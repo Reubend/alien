@@ -5268,6 +5268,9 @@ pub fn xa_be_x64_lv_rw_extra(ins: Val, op: Val, rem: Val, o0: Val, o0_op: Val, l
                 }
             }
         }
+        1 => {
+            xa_be_x64_lv_fold_bt_mask(ins, rem, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
+        }
         4 => {
             let zt = if (nth(2, ins) == 0) {
                 xa_be_x64_lv_fold_zero_test(ins, rem, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask)

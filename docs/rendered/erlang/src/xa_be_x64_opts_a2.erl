@@ -5777,6 +5777,7 @@ xa_be_x64_lv_rw_extra(Ins, Op, Rem, O0, O0Op, L0, Out, OutLives, LblToBid, LiveI
                     false -> [Rem, al_nth(0, P), al_nth(1, P), al_nth(2, P)]
                 end
         end;
+        1 -> xa_be_x64_lv_fold_bt_mask(Ins, Rem, Out, OutLives, LblToBid, LiveInM, CallArityM, RetMask);
         4 -> Zt = case (al_nth(2, Ins) =:= 0) of
             true -> xa_be_x64_lv_fold_zero_test(Ins, Rem, Out, OutLives, LblToBid, LiveInM, CallArityM, RetMask);
             false -> nil

@@ -1641,3 +1641,205 @@
 ;; Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled.
 (def xa-be-x64-emit-fn-body (air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m emit-ord target clo-self-vids cmod1)
   (xa-be-x64-emit-fn-body-ex air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m nil emit-ord target clo-self-vids cmod1))
+
+;; ============================================================================
+;; R18-4B: Repeated 64-Bit `bt-rr` Mask Hoisting (`xa-be-x64-pp-hoist-bt-mask`)
+;;   In any canonical zero-GC-slot framed function (`op 20` is `0` or compact raw sentinel `0x5a5a5a50..0x5a5a5a5f`;
+;;   Alien GC scans ONLY counted GC stack slots, NEVER registers or uncounted callee-saved slots, per R1/R2) where
+;;   a callee-saved GPR `kreg` in `{r14, r15, rbx}` is ALREADY saved in the prologue `(3 5 -off kreg)` and either:
+;;     (A) NEVER referenced in the body except canonical terminal epilogue restores `(2 kreg 5 -off) ... (1 4 5) (19 5) (21)`, OR
+;;     (B) initialized ONCE right after the saves to a non-zero signed 32-bit constant `(4 kreg c)` (`c != 0`, so remat
+;;         `(4 reg c)` ALWAYS encodes as flag-preserving `mov`, NEVER flag-clobbering `xor r32, r32`!) and ONLY read by
+;;         rematerializable copies/stores (`1`, `145 32` [NOTE: `xa_ir_asm.aln:2815` defines `op 145` as `movsx`/`movsxd`
+;;         sign-extending 32->64, bit-exact with `(4 dst c)` for all signed `i32`!], `136`, `43` with exact-liveness dead `r11`).
+;; ============================================================================
+
+(def- xa-be-x64-pp-hbm-pro (xs (st i64) ref-m pfx sm cm)
+  (if (null xs) nil
+    (let* ((ins (car xs)) (op (car ins)))
+      (cond
+        ((fx= st 0)
+         (cond ((fx= op 18) (if (and (fx= (nth 1 ins) 5) (pairp (cdr xs)) (equal (cadr xs) '(1 5 4)))
+                              (xa-be-x64-pp-hbm-pro (cddr xs) 1 ref-m (cons '(1 5 4) (cons ins pfx)) sm cm) nil))
+               ((or (fx= op 0) (fx= op 51) (fx= op 191) (fx= op 70) (fx= op 22)
+                    (and (or (fx= op 5) (fx= op 6)) (not (xa-be-x64-peep-local-lbl-p (nth 2 ins)))))
+                (xa-be-x64-pp-hbm-pro (cdr xs) 0 ref-m (cons ins pfx) sm cm))
+               (t nil)))
+        ((fx= st 1)
+         (cond ((or (and (fx= op 20)
+                         (let ((v (nth 1 ins))) (or (equal v 0) (and (numberp v) (fx>= v 1515870800) (fx<= v 1515870815)))))
+                    (and (fx= op 12) (fx= (nth 1 ins) 4)))
+                (xa-be-x64-pp-hbm-pro (cdr xs) 1 ref-m (cons ins pfx) sm cm))
+               ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) 0)
+                     (or (fx= (nth 3 ins) 3) (fx= (nth 3 ins) 12) (fx= (nth 3 ins) 13) (fx= (nth 3 ins) 14) (fx= (nth 3 ins) 15)))
+                (xa-be-x64-pp-hbm-pro (cdr xs) 2 ref-m (cons ins pfx) (put sm (nth 3 ins) (nth 2 ins)) cm))
+               (t nil)))
+        ((fx= st 2)
+         (cond ((and (fx= op 3) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) 0)
+                     (or (fx= (nth 3 ins) 3) (fx= (nth 3 ins) 12) (fx= (nth 3 ins) 13) (fx= (nth 3 ins) 14) (fx= (nth 3 ins) 15)))
+                (xa-be-x64-pp-hbm-pro (cdr xs) 2 ref-m (cons ins pfx) (put sm (nth 3 ins) (nth 2 ins)) cm))
+               ((or (fx= op 51) (fx= op 191) (and (fx= op 0) (not (has ref-m (nth 1 ins)))))
+                (xa-be-x64-pp-hbm-pro (cdr xs) 2 ref-m (cons ins pfx) sm cm))
+               ((and (fx= op 4) (has sm (nth 1 ins)) (not (has cm (nth 1 ins)))
+                     (numberp (nth 2 ins)) (not (equal (nth 2 ins) 0)) (xa-be-x64-i32-fits (nth 2 ins)))
+                ;; Keep `(4 r c)` in `pfx` so unused `cm` regs are never dropped; forbid `c == 0` (encodes as `xor`, clobbers RFLAGS)!
+                (xa-be-x64-pp-hbm-pro (cdr xs) 3 ref-m (cons ins pfx) sm (put cm (nth 1 ins) (nth 2 ins))))
+               (t (list pfx sm xs cm))))
+        (t (list pfx sm xs cm))))))
+
+;; Verify `xs` starting at a callee-saved restore `(2 r 5 sm[r])` is a genuine canonical terminal epilogue ending in `(21)`.
+(def- xa-be-x64-pp-hbm-epi-p (xs sm (k i64)) -> bool
+  (cond
+    ((or (null xs) (fx> k 8)) nil)
+    ((and (equal (car xs) '(1 4 5)) (pairp (cdr xs)) (equal (cadr xs) '(19 5))
+          (pairp (cddr xs)) (equal (nth 2 xs) '(21))) t)
+    ((let ((ins (car xs)))
+       (and (fx= (car ins) 2) (fx= (nth 2 ins) 5) (has sm (nth 1 ins)) (fx= (nth 3 ins) (get sm (nth 1 ins)))))
+     (xa-be-x64-pp-hbm-epi-p (cdr xs) sm (fx+ k 1)))
+    (t nil)))
+
+;; Exact intra-block backward liveness at the start of `xs` using precomputed exact CFG `live-in-m` (stops at first
+;; label `(0 L)` or block terminator `5/6/7/8/21`, reading exact `live-in-m` at branch targets!). Returns live-in mask or -1.
+(def- xa-be-x64-pp-hbm-blk-rev (xs acc (k i64))
+  (cond
+    ((or (null xs) (fx<= k 0)) nil)
+    (t (let* ((ins (car xs)) (op (car ins)))
+         (cond
+           ((fx= op 0) (cons (nth 1 ins) acc))
+           ((or (fx= op 7) (fx= op 8) (fx= op 21)) (cons nil (cons ins acc)))
+           (t (xa-be-x64-pp-hbm-blk-rev (cdr xs) (cons ins acc) (fx- k 1))))))))
+
+(def- xa-be-x64-pp-hbm-step-rev (rev (live i64) lbl-to-bid live-in-m (ret-mask i64)) -> i64
+  (if (or (null rev) (fx< live 0)) live
+    (xa-be-x64-pp-hbm-step-rev (cdr rev)
+      (xa-be-x64-lv-step (car rev) live lbl-to-bid live-in-m nil ret-mask)
+      lbl-to-bid live-in-m ret-mask)))
+
+;; Exact live-in bitmask at the head of `xs` (returns -1 on bailout).
+(def- xa-be-x64-pp-hbm-live-at (xs lbl-to-bid live-in-m (ret-mask i64)) -> i64
+  (let ((br (xa-be-x64-pp-hbm-blk-rev xs nil 256)))
+    (if (null br) -1
+      (let* ((nlbl (car br)) (rev (cdr br))
+             (seed (if (null nlbl) 0 (xa-be-x64-lv-tgt-in nlbl lbl-to-bid live-in-m))))
+        (if (fx< seed 0) -1 (xa-be-x64-pp-hbm-step-rev rev seed lbl-to-bid live-in-m ret-mask))))))
+
+(def- xa-be-x64-pp-hbm-reg-dead-p ((r i64) xs lbl-to-bid live-in-m (ret-mask i64)) -> bool
+  (let ((lv (xa-be-x64-pp-hbm-live-at xs lbl-to-bid live-in-m ret-mask)))
+    (and (fx>= lv 0) (fx= (fxand lv (fxshl 1 r)) 0))))
+
+(def- xa-be-x64-pp-hbm-cread-p (ins r1 (r i64) lbl-to-bid live-in-m (ret-mask i64)) -> i64
+  (let ((op (car ins)))
+    (cond
+      ((and (fx= op 1) (fx= (nth 2 ins) r) (not (fx= (nth 1 ins) r))) 0)
+      ((and (fx= op 145) (fx= (nth 1 ins) 32) (fx= (nth 3 ins) r) (not (fx= (nth 2 ins) r))) 0)
+      ((and (fx= op 136) (fx= (nth 3 ins) r) (not (fx= (nth 1 ins) r)) (not (fx= (nth 1 ins) 11))
+            (xa-be-x64-pp-hbm-reg-dead-p 11 r1 lbl-to-bid live-in-m ret-mask)) 1)
+      ((and (fx= op 43) (fx= (nth 3 ins) r) (not (fx= (nth 1 ins) r)) (not (fx= (nth 2 ins) r))
+            (not (fx= (nth 1 ins) 11)) (not (fx= (nth 2 ins) 11))
+            (xa-be-x64-pp-hbm-reg-dead-p 11 r1 lbl-to-bid live-in-m ret-mask)) 1)
+      (t -1))))
+
+;; Check EVERY `cm` register touched by `gm` (never stopping at the first!) so multi-`cm` instructions update `bcm` & `rc` completely.
+(def- xa-be-x64-pp-hbm-chk-cm (rs ins r1 (gm i64) cm lbl-to-bid live-in-m (ret-mask i64) (bcm i64) (rc i64))
+  (if (null rs) (cons bcm rc)
+    (let ((r (car rs)))
+      (if (or (not (has cm r)) (fx= (fxand gm (fxshl 1 r)) 0))
+        (xa-be-x64-pp-hbm-chk-cm (cdr rs) ins r1 gm cm lbl-to-bid live-in-m ret-mask bcm rc)
+        (let ((ccost (xa-be-x64-pp-hbm-cread-p ins r1 r lbl-to-bid live-in-m ret-mask)))
+          (xa-be-x64-pp-hbm-chk-cm (cdr rs) ins r1 gm cm lbl-to-bid live-in-m ret-mask
+            (if (fx< ccost 0) (fxor bcm (fxshl 1 r)) bcm)
+            (if (fx> ccost 0) (fx+ rc ccost) rc)))))))
+
+(def- xa-be-x64-pp-hbm-scan (xs sm cm lbl-to-bid live-in-m (ret-mask i64) (um i64) (bcm i64) (rc i64) km)
+  (if (null xs) (list um km bcm rc)
+    (let* ((ins (car xs)) (op (car ins)) (r1 (cdr xs)))
+      (cond
+        ((or (fx= op 60) (fx= op 53) (fx= op 180)) nil)
+        ((or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21) (fx= op 51) (fx= op 75) (fx= op 191)
+             (and (fx= op 19) (fx= (nth 1 ins) 5)))
+         (xa-be-x64-pp-hbm-scan r1 sm cm lbl-to-bid live-in-m ret-mask um bcm rc km))
+        ((and (fx= op 2) (fx= (nth 2 ins) 5) (has sm (nth 1 ins)) (fx= (nth 3 ins) (get sm (nth 1 ins)))
+              (xa-be-x64-pp-hbm-epi-p xs sm 0))
+         (xa-be-x64-pp-hbm-scan r1 sm cm lbl-to-bid live-in-m ret-mask um bcm rc km))
+        (t (let ((gm (xa-be-x64-ccw-ins-gpr-mask ins)))
+             (if (fx< gm 0) nil
+               (let* ((um1 (fxor um gm))
+                      (cr (xa-be-x64-pp-hbm-chk-cm '(3 14 15) ins r1 gm cm lbl-to-bid live-in-m ret-mask bcm rc))
+                      (km1 (if (and (fx= op 4) (numberp (nth 2 ins)) (not (xa-be-x64-i32-fits (nth 2 ins)))
+                                    (pairp r1) (fx= (car (car r1)) 263) (fx= (nth 1 (car r1)) (nth 1 ins))
+                                    (not (fx= (nth 2 (car r1)) (nth 1 ins)))
+                                    (xa-be-x64-pp-hbm-reg-dead-p (nth 1 ins) (cdr r1) lbl-to-bid live-in-m ret-mask))
+                             (let ((k (nth 2 ins))) (put km k (fx+ (if (has km k) (get km k) 0) 1))) km)))
+                 (xa-be-x64-pp-hbm-scan r1 sm cm lbl-to-bid live-in-m ret-mask um1 (car cr) (cdr cr) km1)))))))))
+
+(def- xa-be-x64-pp-hbm-best-k (ks km best-k (best-c i64))
+  (if (null ks) (if (fx>= best-c 3) (cons best-k best-c) nil)
+    (let* ((k (car ks)) (c (get km k)))
+      (if (fx> c best-c) (xa-be-x64-pp-hbm-best-k (cdr ks) km k c)
+        (xa-be-x64-pp-hbm-best-k (cdr ks) km best-k best-c)))))
+
+(def- xa-be-x64-pp-hbm-pick-reg (cands sm (um i64)) -> i64
+  (cond ((null cands) -1)
+        ((and (has sm (car cands)) (fx= (fxand um (fxshl 1 (car cands))) 0)) (car cands))
+        (t (xa-be-x64-pp-hbm-pick-reg (cdr cands) sm um))))
+
+(def- xa-be-x64-pp-hbm-pick-cm (cands cm (bcm i64)) -> i64
+  (cond ((null cands) -1)
+        ((and (has cm (car cands)) (fx= (fxand bcm (fxshl 1 (car cands))) 0)) (car cands))
+        (t (xa-be-x64-pp-hbm-pick-cm (cdr cands) cm bcm))))
+
+(def- xa-be-x64-pp-hbm-rw (xs (kreg i64) kv cval lbl-to-bid live-in-m (ret-mask i64) acc)
+  (if (null xs) (reverse acc)
+    (let* ((ins (car xs)) (op (car ins)) (r1 (cdr xs)))
+      (cond
+        ((and (not (null cval)) (fx= op 1) (fx= (nth 2 ins) kreg) (not (fx= (nth 1 ins) kreg)))
+         (xa-be-x64-pp-hbm-rw r1 kreg kv cval lbl-to-bid live-in-m ret-mask (cons (list 4 (nth 1 ins) cval) acc)))
+        ((and (not (null cval)) (fx= op 145) (fx= (nth 1 ins) 32) (fx= (nth 3 ins) kreg) (not (fx= (nth 2 ins) kreg)))
+         (xa-be-x64-pp-hbm-rw r1 kreg kv cval lbl-to-bid live-in-m ret-mask (cons (list 4 (nth 2 ins) cval) acc)))
+        ((and (not (null cval)) (fx= op 136) (fx= (nth 3 ins) kreg))
+         (xa-be-x64-pp-hbm-rw r1 kreg kv cval lbl-to-bid live-in-m ret-mask
+           (cons (list 136 (nth 1 ins) (nth 2 ins) 11) (cons (list 4 11 cval) acc))))
+        ((and (not (null cval)) (fx= op 43) (fx= (nth 3 ins) kreg))
+         (xa-be-x64-pp-hbm-rw r1 kreg kv cval lbl-to-bid live-in-m ret-mask
+           (cons (list 43 (nth 1 ins) (nth 2 ins) 11 (nth 4 ins)) (cons (list 4 11 cval) acc))))
+        ((and (fx= op 4) (equal (nth 2 ins) kv)
+              (pairp r1) (fx= (car (car r1)) 263) (fx= (nth 1 (car r1)) (nth 1 ins))
+              (not (fx= (nth 2 (car r1)) (nth 1 ins)))
+              (xa-be-x64-pp-hbm-reg-dead-p (nth 1 ins) (cdr r1) lbl-to-bid live-in-m ret-mask))
+         (xa-be-x64-pp-hbm-rw (cdr r1) kreg kv cval lbl-to-bid live-in-m ret-mask (cons (list 263 kreg (nth 2 (car r1))) acc)))
+        (t (xa-be-x64-pp-hbm-rw r1 kreg kv cval lbl-to-bid live-in-m ret-mask (cons ins acc)))))))
+
+(def- xa-be-x64-pp-hbm-replace-init (pfx (kreg i64) kv cval)
+  (if (and (not (null cval)) (pairp pfx) (equal (car pfx) (list 4 kreg cval)))
+    (cons (list 4 kreg kv) (cdr pfx))
+    (cons (list 4 kreg kv) pfx)))
+
+(def- xa-be-x64-pp-hbm-has-bt-p (xs) -> bool
+  (cond ((null xs) nil)
+        ((fx= (car (car xs)) 263) t)
+        (t (xa-be-x64-pp-hbm-has-bt-p (cdr xs)))))
+
+(def xa-be-x64-pp-hoist-bt-mask (ir no-mv-ret-p)
+  ;; O(N) fast skip when the function has zero `op 263` (`bt-rr`) instructions!
+  (if (not (xa-be-x64-pp-hbm-has-bt-p ir)) ir
+    (let* ((ref-m (xa-be-x64-collect-ref-lbls ir (map)))
+           (pro (xa-be-x64-pp-hbm-pro ir 0 ref-m nil (map) (map))))
+      (if (null pro) ir
+        (let* ((pfx (nth 0 pro)) (sm (nth 1 pro)) (rest (nth 2 pro)) (cm (nth 3 pro))
+               (sp (xa-be-x64-lv-split ir ref-m nil 0 nil nil nil (not no-mv-ret-p) nil (map)))
+               (blks-raw (nth 0 sp)) (lbl-to-bid (nth 1 sp)) (ret-mask (if (nth 2 sp) 61759 61497))
+               (blks (if (null blks-raw) nil (xa-be-x64-lv-prep-blks blks-raw lbl-to-bid nil ret-mask nil)))
+               (live-in-m (if (null blks) nil (xa-be-x64-lv-solve blks (vec-len blks)))))
+          (if (null live-in-m) ir
+            (let ((sc (xa-be-x64-pp-hbm-scan rest sm cm lbl-to-bid live-in-m ret-mask 0 0 0 (map))))
+              (if (or (null sc) (fx= (map-len (nth 1 sc)) 0)) ir
+                (let* ((bk (xa-be-x64-pp-hbm-best-k (map-keys (nth 1 sc)) (nth 1 sc) nil 0))
+                       (kv (if (null bk) nil (car bk))) (bc (if (null bk) 0 (cdr bk)))
+                       (fr (if (null kv) -1 (xa-be-x64-pp-hbm-pick-reg '(14 15 3) sm (nth 0 sc))))
+                       (cr (if (and (fx< fr 0) (not (null kv)) (fx>= bc 5) (fx> (fx* 2 bc) (nth 3 sc)))
+                             (xa-be-x64-pp-hbm-pick-cm '(3 14 15) cm (nth 2 sc)) -1))
+                       (kreg (if (fx>= fr 0) fr cr))
+                       (cval (if (and (fx< fr 0) (fx>= cr 0)) (get cm cr) nil)))
+                  (if (fx< kreg 0) ir
+                    (xa-rev-prepend (xa-be-x64-pp-hbm-replace-init pfx kreg kv cval)
+                      (xa-be-x64-pp-hbm-rw rest kreg kv cval lbl-to-bid live-in-m ret-mask nil))))))))))))

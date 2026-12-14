@@ -2734,6 +2734,7 @@
          (list rem (nth 0 e) (nth 1 e) (nth 2 e))
          (let ((p (xa-be-x64-lv-prom-local-slot ins out out-lives local-slot-m lbl-to-bid live-in-m call-arity-m ret-mask)))
            (if (null p) nil (list rem (nth 0 p) (nth 1 p) (nth 2 p)))))))
+    (1 (xa-be-x64-lv-fold-bt-mask ins rem out out-lives lbl-to-bid live-in-m call-arity-m ret-mask))
     (4
      (let ((zt (if (equal (nth 2 ins) 0) (xa-be-x64-lv-fold-zero-test ins rem out out-lives lbl-to-bid live-in-m call-arity-m ret-mask) nil)))
        (if (not (null zt)) zt

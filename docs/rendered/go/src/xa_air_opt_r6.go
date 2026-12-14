@@ -2172,11 +2172,11 @@ func xaAirOptR5PostModData(fns any, modData any) any {
 	fns0 := xaAirOptR16InlLeafPwfFns(fns, ptwM0)
 	ptwM := func() any { if alEq(fns0, fns) { return ptwM0 }; return xaAirR3PtwTwinsMap(fns0) }()
 	bad0 := alTail(xaAirR3lpScanCFns(fns0, map[any]any{}, dref))
-	lpM := xaAirR3lpCollect(fns0, ptwM, bad0, map[any]any{}, 6)
+	lpM := xaAirR18lpCollect(fns0, ptwM, bad0, map[any]any{}, 8)
 	deadM := xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
 	f1 := func() any { if (alLen(lpM) == 0) { return fns0 }; return xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4) }()
-	f2 := xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData)
-	return xaAirOptR10PostModFns(f2, nil)
+	f2 := xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData)
+	return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, nil), modData)
 }
 
 // Legacy 1-arg wrapper forwarding `nil` `mod-data`.

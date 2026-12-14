@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 153 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3330,37 +3330,56 @@ fn xa_be_x64_pp_try_bt_mask(ins: Val, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> V
     }
 }
 
-/// Rule (29) helper: fold `(1 r s); (43|136 store reading s, not touching r); (10|22|28 cmp using r)` when `r` is dead
-/// after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %rsi,%r8; mov %esi,0x33; cmp $-1,%r8`!).
+/// Rule (29) helper: fold `(1 r s); [optional store reading s, not touching r]; (10|22|28 cmp using r)` when `r` is dead
+/// after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %r13,%r14; cmp %r9,%r14` and `mov; store; cmp`!).
 // local
 fn xa_be_x64_pp_try_mov_st_cmp(ins: Val, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> Val {
     let r = nth(1, ins);
     let s = nth(2, ins);
-    if ((r == s) || (r == 4) || (r == 5) || (s == 4) || (s == 5) || (!pairp(r1)) || (!pairp(tail(r1)))) {
+    if ((r == s) || (r == 4) || (r == 5) || (s == 4) || (s == 5) || (!pairp(r1))) {
         None
     } else {
-        let st = head(r1);
-        let sop = head(st);
-        let ci = head(tail(r1));
-        let cop = head(ci);
-        let rest = tail(tail(r1));
-        if ((((sop == 43) && (!(nth(1, st) == r)) && (!(nth(2, st) == r)) && (!(nth(3, st) == r))) ||
-                ((sop == 136) && (!(nth(1, st) == r)) && (!(nth(3, st) == r)))) &&
-            (((cop == 10) && (nth(1, ci) == r)) ||
-                (((cop == 22) || (cop == 28)) && ((nth(1, ci) == r) || (nth(2, ci) == r)))) &&
-            al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(r, rest, lt_m, no_mv_ret_p, 64)))) {
-            let nci = if (cop == 10) {
-                vec![10, s, nth(2, ci)]
+        let i1 = head(r1);
+        let op1 = head(i1);
+        if ((((op1 == 10) && (nth(1, i1) == r)) ||
+                (((op1 == 22) || (op1 == 28)) && ((nth(1, i1) == r) || (nth(2, i1) == r)))) &&
+            al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(r, tail(r1), lt_m, no_mv_ret_p, 64)))) {
+            let nci = if (op1 == 10) {
+                vec![10, s, nth(2, i1)]
             } else {
                 vec![
-                    cop,
-                    (if (nth(1, ci) == r) { s } else { nth(1, ci) }),
-                    (if (nth(2, ci) == r) { s } else { nth(2, ci) })
+                    op1,
+                    (if (nth(1, i1) == r) { s } else { nth(1, i1) }),
+                    (if (nth(2, i1) == r) { s } else { nth(2, i1) })
                 ]
             };
-            cons(vec![nci, st], rest)
-        } else {
+            cons(vec![nci], tail(r1))
+        } else if (!pairp(tail(r1))) {
             None
+        } else {
+            let st = i1;
+            let sop = op1;
+            let ci = head(tail(r1));
+            let cop = head(ci);
+            let rest = tail(tail(r1));
+            if ((((sop == 43) && (!(nth(1, st) == r)) && (!(nth(2, st) == r)) && (!(nth(3, st) == r))) ||
+                    ((sop == 136) && (!(nth(1, st) == r)) && (!(nth(3, st) == r)))) &&
+                (((cop == 10) && (nth(1, ci) == r)) ||
+                    (((cop == 22) || (cop == 28)) && ((nth(1, ci) == r) || (nth(2, ci) == r)))) &&
+                al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(r, rest, lt_m, no_mv_ret_p, 64)))) {
+                let nci = if (cop == 10) {
+                    vec![10, s, nth(2, ci)]
+                } else {
+                    vec![
+                        cop,
+                        (if (nth(1, ci) == r) { s } else { nth(1, ci) }),
+                        (if (nth(2, ci) == r) { s } else { nth(2, ci) })
+                    ]
+                };
+                cons(vec![nci, st], rest)
+            } else {
+                None
+            }
         }
     }
 }
@@ -3374,7 +3393,12 @@ fn xa_be_x64_pp_try_mov_st_cmp(ins: Val, r1: Val, lt_m: Val, no_mv_ret_p: Val) -
 fn xa_be_x64_pp_try_r25_26(ins: Val, op: i64, r1: Val, lt_m: Val, lpos_m: Val, cur_i: i64, no_mv_ret_p: Val) -> Val {
     if ((op == 1) && pairp(r1) && (head(head(r1)) == 31)) {
         xa_be_x64_pp_try_bt_mask(ins, r1, lt_m, no_mv_ret_p)
-    } else if ((op == 1) && pairp(r1) && ((head(head(r1)) == 43) || (head(head(r1)) == 136))) {
+    } else if ((op == 1) &&
+        pairp(r1) &&
+        al_truthy(&({
+            let o1 = head(head(r1));
+            ((o1 == 10) || ((o1 == 22) || ((o1 == 28) || ((o1 == 43) || (o1 == 136)))))
+        }))) {
         xa_be_x64_pp_try_mov_st_cmp(ins, r1, lt_m, no_mv_ret_p)
     } else if ((op == 4) &&
         ((nth(2, ins) == 0) || (nth(2, ins) == 1)) &&
@@ -3450,6 +3474,12 @@ fn xa_be_x64_pp_try_r25_26(ins: Val, op: i64, r1: Val, lt_m: Val, lpos_m: Val, c
         let cc = nth(1, nth(2, r1));
         let ncc = (if (k1 == 0) { cc } else { xa_be_x64_invert_cc(cc) });
         cons(vec![vec![141, d], vec![140, ncc, d], ci], tail(tail(tail(r1))))
+    } else if (((op == 5) || (op == 6)) &&
+        pairp(r1) &&
+        (head(r1) == vec![51]) &&
+        pairp(tail(r1)) &&
+        (head(head(tail(r1))) == 0)) {
+        cons(vec![ins], tail(r1))
     } else if ((op == 22) &&
         (nth(1, ins) == nth(2, ins)) &&
         pairp(r1) &&
@@ -4982,6 +5012,106 @@ pub fn xa_be_x64_lv_fold_cmov_bool(ins: Val, rem: Val, out: Val, out_lives: Val,
     }
 }
 
+/// R18-2: Exact-liveness `(1 t s)` folds (called from `xa-be-x64-lv-rw-extra`):
+///   (A) Dead-copy cmp fold: `(1 t s); (10|22|28 cmp using t)` with `t` dead in `out-lives[0]` -> substitute `s`!
+///   (B) Rule 28 (`bt-rr`, op 263) bitset membership collapse: `(1 t s); (31 t M); [(33 t K);] (10 t lim); (5 cc tgt)`.
+pub fn xa_be_x64_lv_fold_bt_mask(ins: Val, rem: Val, out: Val, out_lives: Val, lbl_to_bid: Val, live_in_m: Val, call_arity_m: Val, ret_mask: Val) -> Val {
+    let treg = nth(1, ins);
+    let sreg = nth(2, ins);
+    if ((treg == sreg) || (treg == 4) || (treg == 5) || (sreg == 4) || (sreg == 5) || out.is_none()) {
+        None
+    } else {
+        let i0 = nth(0, out);
+        let o0 = head(i0);
+        let l0 = nth(0, out_lives);
+        if ((((o0 == 10) && (nth(1, i0) == treg)) ||
+                (((o0 == 22) || (o0 == 28)) && ((nth(1, i0) == treg) || (nth(2, i0) == treg)))) &&
+            ((l0 & al_wrap((1 << (treg & 63)))) == 0)) {
+            let nci = if (o0 == 10) {
+                vec![10, sreg, nth(2, i0)]
+            } else {
+                vec![
+                    o0,
+                    (if (nth(1, i0) == treg) { sreg } else { nth(1, i0) }),
+                    (if (nth(2, i0) == treg) { sreg } else { nth(2, i0) })
+                ]
+            };
+            let nl = xa_be_x64_lv_step(nci, l0, lbl_to_bid, live_in_m, call_arity_m, ret_mask);
+            vec![rem, nl, cons(nci, tail(out)), out_lives]
+        } else if (tail(out).is_none() || tail(tail(out)).is_none()) {
+            None
+        } else {
+            let i1 = i0;
+            let has_xor = (
+                (head(nth(1, out)) == 33) &&
+                (
+                    (nth(1, nth(1, out)) == treg) &&
+                    (numberp(nth(2, nth(1, out))) && pairp(tail(tail(tail(out)))))
+                )
+            );
+            let kval = (if al_truthy(&(has_xor)) { nth(2, nth(1, out)) } else { 0 });
+            let i_cmp = (if al_truthy(&(has_xor)) { nth(2, out) } else { nth(1, out) });
+            let i_jcc = (if al_truthy(&(has_xor)) { nth(3, out) } else { nth(2, out) });
+            let l_jcc = (if al_truthy(&(has_xor)) { nth(3, out_lives) } else { nth(2, out_lives) });
+            let mval = if ((head(i1) == 31) && (nth(1, i1) == treg) && numberp(nth(2, i1))) {
+                nth(2, i1)
+            } else {
+                -1
+            };
+            let cval = if ((head(i_cmp) == 10) && (nth(1, i_cmp) == treg) && numberp(nth(2, i_cmp))) {
+                nth(2, i_cmp)
+            } else {
+                -1
+            };
+            let cc = (if (head(i_jcc) == 5) { nth(1, i_jcc) } else { "" });
+            let l_tgt = if (head(i_jcc) == 5) {
+                xa_be_x64_lv_tgt_in(nth(2, i_jcc), lbl_to_bid, live_in_m)
+            } else {
+                -1
+            };
+            let l_both = (if (l_tgt >= 0) { (l_jcc | l_tgt) } else { -1 });
+            if (!(((mval == 7) || (mval == 15)) &&
+                (kval >= 0) &&
+                (kval <= mval) &&
+                (cval >= 1) &&
+                (cval <= mval) &&
+                ((cc == "b") || (cc == "ae")) &&
+                (l_both >= 0) &&
+                ((l_both & 65536) == 0) &&
+                ((l_both & al_wrap((1 << (treg & 63)))) == 0))) {
+                None
+            } else {
+                let ml = xa_be_x64_pp_bt_lowmask(0, mval, kval, cval, 0);
+                let full = (if (mval == 7) { 255 } else { 65535 });
+                let lim = (if (mval == 7) { 16 } else { 4096 });
+                let mul = (if (mval == 7) { 72340172838076673 } else { 281479271743489 });
+                let inv = (ml ^ full);
+                let use_inv = ((ml >= lim) && (inv < lim));
+                let fits = (if (ml < lim) { true } else { use_inv });
+                if (!al_truthy(&(fits))) {
+                    None
+                } else {
+                    let mask = al_wrap(((if al_truthy(&(use_inv)) { inv } else { ml }) * mul));
+                    let ncc = (if al_truthy(&(use_inv)) { xa_be_x64_invert_cc(cc) } else { cc });
+                    let tail_o = (if al_truthy(&(has_xor)) { tail(tail(tail(tail(out)))) } else { tail(tail(tail(out))) });
+                    let tail_l = if al_truthy(&(has_xor)) {
+                        tail(tail(tail(tail(out_lives))))
+                    } else {
+                        tail(tail(tail(out_lives)))
+                    };
+                    let jnew = vec![5, ncc, nth(2, i_jcc)];
+                    let lj = xa_be_x64_lv_step(jnew, l_jcc, lbl_to_bid, live_in_m, call_arity_m, ret_mask);
+                    let ibt = vec![263, treg, sreg];
+                    let lbt = xa_be_x64_lv_step(ibt, lj, lbl_to_bid, live_in_m, call_arity_m, ret_mask);
+                    let imv = vec![4, treg, mask];
+                    let lmv = xa_be_x64_lv_step(imv, lbt, lbl_to_bid, live_in_m, call_arity_m, ret_mask);
+                    vec![rem, lmv, cons(imv, cons(ibt, cons(jnew, tail_o))), cons(lbt, cons(lj, cons(l_jcc, tail_l)))]
+                }
+            }
+        }
+    }
+}
+
 pub fn xa_be_x64_pp_r2_pass_ex4(ir: Val, no_mv_ret_p: Val, unref_ok_p: Val, hb_lbl_ok_p: Val) -> Val {
     if ir.is_none() {
         ir
@@ -5018,7 +5148,8 @@ pub fn xa_be_x64_pp_r2_pass_ex4(ir: Val, no_mv_ret_p: Val, unref_ok_p: Val, hb_l
             }
         };
         let ir_hb = xa_be_x64_pp_r2_hdr_bounce_loop(ir_mid, no_mv_ret_p, hb_lbl_ok_p, HashMap::new(), 4);
-        xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p)
+        let ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p);
+        xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p)
     }
 }
 

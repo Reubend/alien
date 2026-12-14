@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 127 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 143 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2506,4 +2506,370 @@ def xa_be_x64_gcd_set_count(xs, k, c, acc):
 # Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled.
 def xa_be_x64_emit_fn_body(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map, data_map, fn_lbl, entry_aliases, noguard_p, blk_lbl_map, bmap, use_cnt_m, emit_ord, target, clo_self_vids, cmod1):
     return xa_be_x64_emit_fn_body_ex(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map, data_map, fn_lbl, entry_aliases, noguard_p, blk_lbl_map, bmap, use_cnt_m, None, emit_ord, target, clo_self_vids, cmod1)
+
+# local
+def xa_be_x64_pp_hbm_pro(xs, st: int, ref_m, pfx, sm, cm):
+    if (xs is None):
+        return None
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if al_num_eq(st, 0):
+            if al_num_eq(op, 18):
+                if (al_num_eq(nth(1, ins), 5) and pairp(tail(xs)) and al_equal(head(tail(xs)), [1, 5, 4])):
+                    return xa_be_x64_pp_hbm_pro(tail(tail(xs)), 1, ref_m, cons([1, 5, 4], cons(ins, pfx)), sm, cm)
+                else:
+                    return None
+            elif (al_num_eq(op, 0) or
+                al_num_eq(op, 51) or
+                al_num_eq(op, 191) or
+                al_num_eq(op, 70) or
+                al_num_eq(op, 22) or
+                ((al_num_eq(op, 5) or al_num_eq(op, 6)) and
+                    (not al_truthy(xa_be_x64_peep_local_lbl_p(nth(2, ins)))))):
+                return xa_be_x64_pp_hbm_pro(tail(xs), 0, ref_m, cons(ins, pfx), sm, cm)
+            else:
+                return None
+        elif al_num_eq(st, 1):
+            if ((al_num_eq(op, 20) and
+                    al_truthy((
+                        lambda v:
+                            (al_equal(v, 0) or (numberp(v) and (al_bool((v >= 1515870800)) and al_bool((v <= 1515870815)))))
+                    )(nth(1, ins)))) or
+                (al_num_eq(op, 12) and al_num_eq(nth(1, ins), 4))):
+                return xa_be_x64_pp_hbm_pro(tail(xs), 1, ref_m, cons(ins, pfx), sm, cm)
+            elif (al_num_eq(op, 3) and
+                al_num_eq(nth(1, ins), 5) and
+                (nth(2, ins) < 0) and
+                (al_num_eq(nth(3, ins), 3) or
+                    al_num_eq(nth(3, ins), 12) or
+                    al_num_eq(nth(3, ins), 13) or
+                    al_num_eq(nth(3, ins), 14) or
+                    al_num_eq(nth(3, ins), 15))):
+                return xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), map_put(sm, nth(3, ins), nth(2, ins)), cm)
+            else:
+                return None
+        elif al_num_eq(st, 2):
+            if (al_num_eq(op, 3) and
+                al_num_eq(nth(1, ins), 5) and
+                (nth(2, ins) < 0) and
+                (al_num_eq(nth(3, ins), 3) or
+                    al_num_eq(nth(3, ins), 12) or
+                    al_num_eq(nth(3, ins), 13) or
+                    al_num_eq(nth(3, ins), 14) or
+                    al_num_eq(nth(3, ins), 15))):
+                return xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), map_put(sm, nth(3, ins), nth(2, ins)), cm)
+            elif (al_num_eq(op, 51) or al_num_eq(op, 191) or (al_num_eq(op, 0) and (not (nth(1, ins) in ref_m)))):
+                return xa_be_x64_pp_hbm_pro(tail(xs), 2, ref_m, cons(ins, pfx), sm, cm)
+            elif (al_num_eq(op, 4) and
+                (nth(1, ins) in sm) and
+                (not (nth(1, ins) in cm)) and
+                numberp(nth(2, ins)) and
+                (not al_equal(nth(2, ins), 0)) and
+                al_truthy(xa_be_x64_i32_fits(nth(2, ins)))):
+                return xa_be_x64_pp_hbm_pro(tail(xs), 3, ref_m, cons(ins, pfx), sm, map_put(cm, nth(1, ins), nth(2, ins)))
+            else:
+                return [pfx, sm, xs, cm]
+        else:
+            return [pfx, sm, xs, cm]
+
+# Verify `xs` starting at a callee-saved restore `(2 r 5 sm[r])` is a genuine canonical terminal epilogue ending in `(21)`.
+# local
+def xa_be_x64_pp_hbm_epi_p(xs, sm, k: int) -> bool:
+    if ((xs is None) or (k > 8)):
+        return None
+    elif (al_equal(head(xs), [1, 4, 5]) and
+        pairp(tail(xs)) and
+        al_equal(head(tail(xs)), [19, 5]) and
+        pairp(tail(tail(xs))) and
+        al_equal(nth(2, xs), [21])):
+        return True
+    elif al_truthy((
+        lambda ins:
+            (
+                al_bool(al_num_eq(head(ins), 2)) and
+                (
+                    al_bool(al_num_eq(nth(2, ins), 5)) and
+                    (al_bool((nth(1, ins) in sm)) and al_bool(al_num_eq(nth(3, ins), sm.get(nth(1, ins)))))
+                )
+            )
+    )(head(xs))):
+        return xa_be_x64_pp_hbm_epi_p(tail(xs), sm, al_wrap((k + 1)))
+    else:
+        return None
+
+# Exact intra-block backward liveness at the start of `xs` using precomputed exact CFG `live-in-m` (stops at first
+# label `(0 L)` or block terminator `5/6/7/8/21`, reading exact `live-in-m` at branch targets!). Returns live-in mask or -1.
+# local
+def xa_be_x64_pp_hbm_blk_rev(xs, acc, k: int):
+    if ((xs is None) or (k <= 0)):
+        return None
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if al_num_eq(op, 0):
+            return cons(nth(1, ins), acc)
+        elif (al_num_eq(op, 7) or al_num_eq(op, 8) or al_num_eq(op, 21)):
+            return cons(None, cons(ins, acc))
+        else:
+            return xa_be_x64_pp_hbm_blk_rev(tail(xs), cons(ins, acc), al_wrap((k - 1)))
+
+# local
+def xa_be_x64_pp_hbm_step_rev(rev, live: int, lbl_to_bid, live_in_m, ret_mask: int) -> int:
+    if ((rev is None) or (live < 0)):
+        return live
+    else:
+        return xa_be_x64_pp_hbm_step_rev(tail(rev), xa_be_x64_lv_step(head(rev), live, lbl_to_bid, live_in_m, None, ret_mask), lbl_to_bid, live_in_m, ret_mask)
+
+# Exact live-in bitmask at the head of `xs` (returns -1 on bailout).
+# local
+def xa_be_x64_pp_hbm_live_at(xs, lbl_to_bid, live_in_m, ret_mask: int) -> int:
+    br = xa_be_x64_pp_hbm_blk_rev(xs, None, 256)
+    if (br is None):
+        return -1
+    else:
+        nlbl = head(br)
+        rev = tail(br)
+        seed = (0 if (nlbl is None) else xa_be_x64_lv_tgt_in(nlbl, lbl_to_bid, live_in_m))
+        if (seed < 0):
+            return -1
+        else:
+            return xa_be_x64_pp_hbm_step_rev(rev, seed, lbl_to_bid, live_in_m, ret_mask)
+
+# local
+def xa_be_x64_pp_hbm_reg_dead_p(r: int, xs, lbl_to_bid, live_in_m, ret_mask: int) -> bool:
+    lv = xa_be_x64_pp_hbm_live_at(xs, lbl_to_bid, live_in_m, ret_mask)
+    return (al_bool((lv >= 0)) and al_bool(al_num_eq((lv & al_wrap((1 << (r & 63)))), 0)))
+
+# local
+def xa_be_x64_pp_hbm_cread_p(ins, r1, r: int, lbl_to_bid, live_in_m, ret_mask: int) -> int:
+    op = head(ins)
+    if (al_num_eq(op, 1) and al_num_eq(nth(2, ins), r) and (not al_num_eq(nth(1, ins), r))):
+        return 0
+    elif (al_num_eq(op, 145) and
+        al_num_eq(nth(1, ins), 32) and
+        al_num_eq(nth(3, ins), r) and
+        (not al_num_eq(nth(2, ins), r))):
+        return 0
+    elif (al_num_eq(op, 136) and
+        al_num_eq(nth(3, ins), r) and
+        (not al_num_eq(nth(1, ins), r)) and
+        (not al_num_eq(nth(1, ins), 11)) and
+        al_truthy(xa_be_x64_pp_hbm_reg_dead_p(11, r1, lbl_to_bid, live_in_m, ret_mask))):
+        return 1
+    elif (al_num_eq(op, 43) and
+        al_num_eq(nth(3, ins), r) and
+        (not al_num_eq(nth(1, ins), r)) and
+        (not al_num_eq(nth(2, ins), r)) and
+        (not al_num_eq(nth(1, ins), 11)) and
+        (not al_num_eq(nth(2, ins), 11)) and
+        al_truthy(xa_be_x64_pp_hbm_reg_dead_p(11, r1, lbl_to_bid, live_in_m, ret_mask))):
+        return 1
+    else:
+        return -1
+
+# Check EVERY `cm` register touched by `gm` (never stopping at the first!) so multi-`cm` instructions update `bcm` & `rc` completely.
+# local
+def xa_be_x64_pp_hbm_chk_cm(rs, ins, r1, gm: int, cm, lbl_to_bid, live_in_m, ret_mask: int, bcm: int, rc: int):
+    if (rs is None):
+        return cons(bcm, rc)
+    else:
+        r = head(rs)
+        if ((not (r in cm)) or al_num_eq((gm & al_wrap((1 << (r & 63)))), 0)):
+            return xa_be_x64_pp_hbm_chk_cm(tail(rs), ins, r1, gm, cm, lbl_to_bid, live_in_m, ret_mask, bcm, rc)
+        else:
+            ccost = xa_be_x64_pp_hbm_cread_p(ins, r1, r, lbl_to_bid, live_in_m, ret_mask)
+            return xa_be_x64_pp_hbm_chk_cm(tail(rs), ins, r1, gm, cm, lbl_to_bid, live_in_m, ret_mask, ((bcm | al_wrap((1 << (r & 63)))) if (ccost < 0) else bcm), (al_wrap((rc + ccost)) if (ccost > 0) else rc))
+
+# local
+def xa_be_x64_pp_hbm_scan(xs, sm, cm, lbl_to_bid, live_in_m, ret_mask: int, um: int, bcm: int, rc: int, km):
+    if (xs is None):
+        return [um, km, bcm, rc]
+    else:
+        ins = head(xs)
+        op = head(ins)
+        r1 = tail(xs)
+        if (al_num_eq(op, 60) or al_num_eq(op, 53) or al_num_eq(op, 180)):
+            return None
+        elif (al_num_eq(op, 0) or
+            al_num_eq(op, 5) or
+            al_num_eq(op, 6) or
+            al_num_eq(op, 7) or
+            al_num_eq(op, 8) or
+            al_num_eq(op, 9) or
+            al_num_eq(op, 21) or
+            al_num_eq(op, 51) or
+            al_num_eq(op, 75) or
+            al_num_eq(op, 191) or
+            (al_num_eq(op, 19) and al_num_eq(nth(1, ins), 5))):
+            return xa_be_x64_pp_hbm_scan(r1, sm, cm, lbl_to_bid, live_in_m, ret_mask, um, bcm, rc, km)
+        elif (al_num_eq(op, 2) and
+            al_num_eq(nth(2, ins), 5) and
+            (nth(1, ins) in sm) and
+            al_num_eq(nth(3, ins), sm.get(nth(1, ins))) and
+            al_truthy(xa_be_x64_pp_hbm_epi_p(xs, sm, 0))):
+            return xa_be_x64_pp_hbm_scan(r1, sm, cm, lbl_to_bid, live_in_m, ret_mask, um, bcm, rc, km)
+        else:
+            gm = xa_be_x64_ccw_ins_gpr_mask(ins)
+            if (gm < 0):
+                return None
+            else:
+                um1 = (um | gm)
+                cr = xa_be_x64_pp_hbm_chk_cm([3, 14, 15], ins, r1, gm, cm, lbl_to_bid, live_in_m, ret_mask, bcm, rc)
+                km1 = (
+                    (lambda k: map_put(km, k, al_wrap(((km.get(k) if (k in km) else 0) + 1))))(nth(2, ins))
+                    if (al_num_eq(op, 4) and
+                        numberp(nth(2, ins)) and
+                        (not al_truthy(xa_be_x64_i32_fits(nth(2, ins)))) and
+                        pairp(r1) and
+                        al_num_eq(head(head(r1)), 263) and
+                        al_num_eq(nth(1, head(r1)), nth(1, ins)) and
+                        (not al_num_eq(nth(2, head(r1)), nth(1, ins))) and
+                        al_truthy(xa_be_x64_pp_hbm_reg_dead_p(nth(1, ins), tail(r1), lbl_to_bid, live_in_m, ret_mask)))
+                    else km
+                )
+                return xa_be_x64_pp_hbm_scan(r1, sm, cm, lbl_to_bid, live_in_m, ret_mask, um1, head(cr), tail(cr), km1)
+
+# local
+def xa_be_x64_pp_hbm_best_k(ks, km, best_k, best_c: int):
+    if (ks is None):
+        if (best_c >= 3):
+            return cons(best_k, best_c)
+        else:
+            return None
+    else:
+        k = head(ks)
+        c = km.get(k)
+        if (c > best_c):
+            return xa_be_x64_pp_hbm_best_k(tail(ks), km, k, c)
+        else:
+            return xa_be_x64_pp_hbm_best_k(tail(ks), km, best_k, best_c)
+
+# local
+def xa_be_x64_pp_hbm_pick_reg(cands, sm, um: int) -> int:
+    if (cands is None):
+        return -1
+    elif ((head(cands) in sm) and al_num_eq((um & al_wrap((1 << (head(cands) & 63)))), 0)):
+        return head(cands)
+    else:
+        return xa_be_x64_pp_hbm_pick_reg(tail(cands), sm, um)
+
+# local
+def xa_be_x64_pp_hbm_pick_cm(cands, cm, bcm: int) -> int:
+    if (cands is None):
+        return -1
+    elif ((head(cands) in cm) and al_num_eq((bcm & al_wrap((1 << (head(cands) & 63)))), 0)):
+        return head(cands)
+    else:
+        return xa_be_x64_pp_hbm_pick_cm(tail(cands), cm, bcm)
+
+# local
+def xa_be_x64_pp_hbm_rw(xs, kreg: int, kv, cval, lbl_to_bid, live_in_m, ret_mask: int, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        ins = head(xs)
+        op = head(ins)
+        r1 = tail(xs)
+        if ((not (cval is None)) and
+            al_num_eq(op, 1) and
+            al_num_eq(nth(2, ins), kreg) and
+            (not al_num_eq(nth(1, ins), kreg))):
+            return xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons([4, nth(1, ins), cval], acc))
+        elif ((not (cval is None)) and
+            al_num_eq(op, 145) and
+            al_num_eq(nth(1, ins), 32) and
+            al_num_eq(nth(3, ins), kreg) and
+            (not al_num_eq(nth(2, ins), kreg))):
+            return xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons([4, nth(2, ins), cval], acc))
+        elif ((not (cval is None)) and al_num_eq(op, 136) and al_num_eq(nth(3, ins), kreg)):
+            return xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons([136, nth(1, ins), nth(2, ins), 11], cons([4, 11, cval], acc)))
+        elif ((not (cval is None)) and al_num_eq(op, 43) and al_num_eq(nth(3, ins), kreg)):
+            return xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons([43, nth(1, ins), nth(2, ins), 11, nth(4, ins)], cons([4, 11, cval], acc)))
+        elif (al_num_eq(op, 4) and
+            al_equal(nth(2, ins), kv) and
+            pairp(r1) and
+            al_num_eq(head(head(r1)), 263) and
+            al_num_eq(nth(1, head(r1)), nth(1, ins)) and
+            (not al_num_eq(nth(2, head(r1)), nth(1, ins))) and
+            al_truthy(xa_be_x64_pp_hbm_reg_dead_p(nth(1, ins), tail(r1), lbl_to_bid, live_in_m, ret_mask))):
+            return xa_be_x64_pp_hbm_rw(tail(r1), kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons([263, kreg, nth(2, head(r1))], acc))
+        else:
+            return xa_be_x64_pp_hbm_rw(r1, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, cons(ins, acc))
+
+# local
+def xa_be_x64_pp_hbm_replace_init(pfx, kreg: int, kv, cval):
+    if ((not (cval is None)) and pairp(pfx) and al_equal(head(pfx), [4, kreg, cval])):
+        return cons([4, kreg, kv], tail(pfx))
+    else:
+        return cons([4, kreg, kv], pfx)
+
+# local
+def xa_be_x64_pp_hbm_has_bt_p(xs) -> bool:
+    if (xs is None):
+        return None
+    elif al_num_eq(head(head(xs)), 263):
+        return True
+    else:
+        return xa_be_x64_pp_hbm_has_bt_p(tail(xs))
+
+def xa_be_x64_pp_hoist_bt_mask(ir, no_mv_ret_p):
+    if (not al_truthy(xa_be_x64_pp_hbm_has_bt_p(ir))):
+        return ir
+    else:
+        ref_m = xa_be_x64_collect_ref_lbls(ir, {})
+        pro = xa_be_x64_pp_hbm_pro(ir, 0, ref_m, None, {}, {})
+        if (pro is None):
+            return ir
+        else:
+            pfx = nth(0, pro)
+            sm = nth(1, pro)
+            rest = nth(2, pro)
+            cm = nth(3, pro)
+            sp = xa_be_x64_lv_split(
+                ir,
+                ref_m,
+                None,
+                0,
+                None,
+                None,
+                None,
+                al_bool((not al_truthy(no_mv_ret_p))),
+                None,
+                {}
+            )
+            blks_raw = nth(0, sp)
+            lbl_to_bid = nth(1, sp)
+            ret_mask = (61759 if al_truthy(nth(2, sp)) else 61497)
+            blks = (
+                None
+                if (blks_raw is None)
+                else xa_be_x64_lv_prep_blks(blks_raw, lbl_to_bid, None, ret_mask, None)
+            )
+            live_in_m = (None if (blks is None) else xa_be_x64_lv_solve(blks, al_len(blks)))
+            if (live_in_m is None):
+                return ir
+            else:
+                sc = xa_be_x64_pp_hbm_scan(rest, sm, cm, lbl_to_bid, live_in_m, ret_mask, 0, 0, 0, {})
+                if ((sc is None) or al_num_eq(al_len(nth(1, sc)), 0)):
+                    return ir
+                else:
+                    bk = xa_be_x64_pp_hbm_best_k(map_keys(nth(1, sc)), nth(1, sc), None, 0)
+                    kv = (None if (bk is None) else head(bk))
+                    bc = (0 if (bk is None) else tail(bk))
+                    fr = (-1 if (kv is None) else xa_be_x64_pp_hbm_pick_reg([14, 15, 3], sm, nth(0, sc)))
+                    cr = (
+                        xa_be_x64_pp_hbm_pick_cm([3, 14, 15], cm, nth(2, sc))
+                        if ((fr < 0) and (not (kv is None)) and (bc >= 5) and (al_wrap((2 * bc)) > nth(3, sc)))
+                        else -1
+                    )
+                    kreg = (fr if (fr >= 0) else cr)
+                    cval = (cm.get(cr) if ((fr < 0) and (cr >= 0)) else None)
+                    if (kreg < 0):
+                        return ir
+                    else:
+                        return xa_rev_prepend(
+                            xa_be_x64_pp_hbm_replace_init(pfx, kreg, kv, cval),
+                            xa_be_x64_pp_hbm_rw(rest, kreg, kv, cval, lbl_to_bid, live_in_m, ret_mask, None)
+                        )
 

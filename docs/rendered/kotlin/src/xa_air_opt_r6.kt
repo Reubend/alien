@@ -1780,11 +1780,11 @@ fun xaAirOptR5PostModData(fns: Any?, modData: Any?): Any? {
     val fns0 = xaAirOptR16InlLeafPwfFns(fns, ptwM0)
     val ptwM = if (fns0 == fns) ptwM0 else xaAirR3PtwTwinsMap(fns0)
     val bad0 = (xaAirR3lpScanCFns(fns0, emptyMap(), dref)).second
-    val lpM = xaAirR3lpCollect(fns0, ptwM, bad0, emptyMap(), 6L)
+    val lpM = xaAirR18lpCollect(fns0, ptwM, bad0, emptyMap(), 8L)
     val deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
     val f1 = if (lpM.size == 0L) fns0 else xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4L)
-    val f2 = xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData)
-    return xaAirOptR10PostModFns(f2, null)
+    val f2 = xaAirOptR18PropArgLenFnsData(f1, ptwM, lpM, deadM, modData)
+    return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, null), modData)
 }
 
 // Legacy 1-arg wrapper forwarding `nil` `mod-data`.

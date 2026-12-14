@@ -5717,6 +5717,9 @@ fun xaBeX64LvRwExtra(ins: Any?, op: Any?, rem: Any?, o0: Any?, o0Op: Any?, l0: A
                 }
             }
         }
+        1L -> {
+            return xaBeX64LvFoldBtMask(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
+        }
         4L -> {
             val zt = if (nth(2L, ins) == 0L) xaBeX64LvFoldZeroTest(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask) else null
             if (zt != null) {

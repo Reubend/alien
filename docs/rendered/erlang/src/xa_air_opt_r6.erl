@@ -1969,14 +1969,14 @@ xa_air_opt_r5_post_mod_data(Fns, ModData) ->
         false -> xa_air_r3_ptw_twins_map(Fns0)
     end,
     Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns0, #{}, Dref)),
-    LpM = xa_air_r3lp_collect(Fns0, PtwM, Bad0, #{}, 6),
+    LpM = xa_air_r18lp_collect(Fns0, PtwM, Bad0, #{}, 8),
     DeadM = xa_air_r7m_dead_ptw_map_data(Fns0, PtwM, ModData),
     F1 = case (al_len(LpM) =:= 0) of
         true -> Fns0;
         false -> xa_air_r6m_rounds_data(Fns0, PtwM, LpM, DeadM, Dref, 4)
     end,
-    F2 = xa_air_opt_r9_prop_arg_len_fns_data(F1, PtwM, DeadM, ModData),
-    xa_air_opt_r10_post_mod_fns(F2, nil).
+    F2 = xa_air_opt_r18_prop_arg_len_fns_data(F1, PtwM, LpM, DeadM, ModData),
+    xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(F2, nil), ModData).
 
 %% Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 xa_air_opt_r5_post_mod(Fns) ->

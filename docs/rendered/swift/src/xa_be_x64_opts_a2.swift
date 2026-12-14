@@ -5006,6 +5006,8 @@ func xaBeX64LvRwExtra(_ ins: Any?, _ op: Any?, _ rem: Any?, _ o0: Any?, _ o0Op: 
                 return [rem, nth(0, p), nth(1, p), nth(2, p)]
             }
         }
+    case 1:
+        return xaBeX64LvFoldBtMask(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
     case 4:
         let zt = (nth(2, ins) == 0 ? xaBeX64LvFoldZeroTest(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask) : nil)
         if zt != nil {

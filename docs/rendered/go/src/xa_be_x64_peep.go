@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 153 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5037,45 +5037,60 @@ func xaBeX64PpTryBtMask(ins any, r1 any, ltM any, noMvRetP any) any {
 	}
 }
 
-// Rule (29) helper: fold `(1 r s); (43|136 store reading s, not touching r); (10|22|28 cmp using r)` when `r` is dead
-// after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %rsi,%r8; mov %esi,0x33; cmp $-1,%r8`!).
+// Rule (29) helper: fold `(1 r s); [optional store reading s, not touching r]; (10|22|28 cmp using r)` when `r` is dead
+// after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %r13,%r14; cmp %r9,%r14` and `mov; store; cmp`!).
 // local
 func xaBeX64PpTryMovStCmp(ins any, r1 any, ltM any, noMvRetP any) any {
 	r := nth(1, ins)
 	s := nth(2, ins)
-	if ((r == s) ||
-		(r == 4) ||
-		(r == 5) ||
-		(s == 4) ||
-		(s == 5) ||
-		(!pairp(r1)) ||
-		(!pairp(alTail(r1)))) {
+	if ((r == s) || (r == 4) || (r == 5) || (s == 4) || (s == 5) || (!pairp(r1))) {
 		return nil
 	} else {
-		st := alHead(r1)
-		sop := alHead(st)
-		ci := alHead(alTail(r1))
-		cop := alHead(ci)
-		rest := alTail(alTail(r1))
-		if ((((sop == 43) && (!(nth(1, st) == r)) && (!(nth(2, st) == r)) && (!(nth(3, st) == r))) ||
-				((sop == 136) && (!(nth(1, st) == r)) && (!(nth(3, st) == r)))) &&
-			(((cop == 10) && (nth(1, ci) == r)) ||
-				(((cop == 22) || (cop == 28)) && ((nth(1, ci) == r) || (nth(2, ci) == r)))) &&
-			alTruthy(xaBeX64PpR2DeadSrP(r, rest, ltM, noMvRetP, 64))) {
+		i1 := alHead(r1)
+		op1 := alHead(i1)
+		if ((((op1 == 10) && (nth(1, i1) == r)) ||
+				(((op1 == 22) || (op1 == 28)) && ((nth(1, i1) == r) || (nth(2, i1) == r)))) &&
+			alTruthy(xaBeX64PpR2DeadSrP(r, alTail(r1), ltM, noMvRetP, 64))) {
 			nci := func() any {
-				if (cop == 10) {
-					return []any{10, s, nth(2, ci)}
+				if (op1 == 10) {
+					return []any{10, s, nth(2, i1)}
 				} else {
 					return []any{
-						cop,
-						func() any { if (nth(1, ci) == r) { return s }; return nth(1, ci) }(),
-						func() any { if (nth(2, ci) == r) { return s }; return nth(2, ci) }(),
+						op1,
+						func() any { if (nth(1, i1) == r) { return s }; return nth(1, i1) }(),
+						func() any { if (nth(2, i1) == r) { return s }; return nth(2, i1) }(),
 					}
 				}
 			}()
-			return alCons([]any{nci, st}, rest)
-		} else {
+			return alCons([]any{nci}, alTail(r1))
+		} else if (!pairp(alTail(r1))) {
 			return nil
+		} else {
+			st := i1
+			sop := op1
+			ci := alHead(alTail(r1))
+			cop := alHead(ci)
+			rest := alTail(alTail(r1))
+			if ((((sop == 43) && (!(nth(1, st) == r)) && (!(nth(2, st) == r)) && (!(nth(3, st) == r))) ||
+					((sop == 136) && (!(nth(1, st) == r)) && (!(nth(3, st) == r)))) &&
+				(((cop == 10) && (nth(1, ci) == r)) ||
+					(((cop == 22) || (cop == 28)) && ((nth(1, ci) == r) || (nth(2, ci) == r)))) &&
+				alTruthy(xaBeX64PpR2DeadSrP(r, rest, ltM, noMvRetP, 64))) {
+				nci := func() any {
+					if (cop == 10) {
+						return []any{10, s, nth(2, ci)}
+					} else {
+						return []any{
+							cop,
+							func() any { if (nth(1, ci) == r) { return s }; return nth(1, ci) }(),
+							func() any { if (nth(2, ci) == r) { return s }; return nth(2, ci) }(),
+						}
+					}
+				}()
+				return alCons([]any{nci, st}, rest)
+			} else {
+				return nil
+			}
 		}
 	}
 }
@@ -5089,7 +5104,12 @@ func xaBeX64PpTryMovStCmp(ins any, r1 any, ltM any, noMvRetP any) any {
 func xaBeX64PpTryR2526(ins any, op int64, r1 any, ltM any, lposM any, curI int64, noMvRetP any) any {
 	if ((op == 1) && pairp(r1) && (alHead(alHead(r1)) == 31)) {
 		return xaBeX64PpTryBtMask(ins, r1, ltM, noMvRetP)
-	} else if ((op == 1) && pairp(r1) && ((alHead(alHead(r1)) == 43) || (alHead(alHead(r1)) == 136))) {
+	} else if ((op == 1) &&
+		pairp(r1) &&
+		alTruthy(func() any {
+			o1 := alHead(alHead(r1))
+			return ((o1 == 10) || (o1 == 22) || (o1 == 28) || (o1 == 43) || (o1 == 136))
+		}())) {
 		return xaBeX64PpTryMovStCmp(ins, r1, ltM, noMvRetP)
 	} else if ((op == 4) &&
 		(alEqual(nth(2, ins), 0) || alEqual(nth(2, ins), 1)) &&
@@ -5178,6 +5198,12 @@ func xaBeX64PpTryR2526(ins any, op int64, r1 any, ltM any, lposM any, curI int64
 		cc := nth(1, nth(2, r1))
 		ncc := func() any { if (k1 == 0) { return cc }; return xaBeX64InvertCc(cc) }()
 		return alCons([]any{[]any{141, d}, []any{140, ncc, d}, ci}, alTail(alTail(alTail(r1))))
+	} else if (((op == 5) || (op == 6)) &&
+		pairp(r1) &&
+		alEqual(alHead(r1), []any{51}) &&
+		pairp(alTail(r1)) &&
+		(alHead(alHead(alTail(r1))) == 0)) {
+		return alCons([]any{ins}, alTail(r1))
 	} else if ((op == 22) &&
 		(nth(1, ins) == nth(2, ins)) &&
 		pairp(r1) &&
@@ -6697,6 +6723,94 @@ func xaBeX64LvFoldCmovBool(ins any, rem any, out any, outLives any, lblToBid any
 	}
 }
 
+// R18-2: Exact-liveness `(1 t s)` folds (called from `xa-be-x64-lv-rw-extra`):
+//   (A) Dead-copy cmp fold: `(1 t s); (10|22|28 cmp using t)` with `t` dead in `out-lives[0]` -> substitute `s`!
+//   (B) Rule 28 (`bt-rr`, op 263) bitset membership collapse: `(1 t s); (31 t M); [(33 t K);] (10 t lim); (5 cc tgt)`.
+func xaBeX64LvFoldBtMask(ins any, rem any, out any, outLives any, lblToBid any, liveInM any, callArityM any, retMask any) any {
+	treg := nth(1, ins)
+	sreg := nth(2, ins)
+	if ((treg == sreg) || (treg == 4) || (treg == 5) || (sreg == 4) || (sreg == 5) || (out == nil)) {
+		return nil
+	} else {
+		i0 := nth(0, out)
+		o0 := alHead(i0)
+		l0 := nth(0, outLives)
+		if ((((o0 == 10) && (nth(1, i0) == treg)) ||
+				(((o0 == 22) || (o0 == 28)) && ((nth(1, i0) == treg) || (nth(2, i0) == treg)))) &&
+			((l0 & alWrap(alShl(1, treg))) == 0)) {
+			nci := func() any {
+				if (o0 == 10) {
+					return []any{10, sreg, nth(2, i0)}
+				} else {
+					return []any{
+						o0,
+						func() any { if (nth(1, i0) == treg) { return sreg }; return nth(1, i0) }(),
+						func() any { if (nth(2, i0) == treg) { return sreg }; return nth(2, i0) }(),
+					}
+				}
+			}()
+			nl := xaBeX64LvStep(nci, l0, lblToBid, liveInM, callArityM, retMask)
+			return []any{rem, nl, alCons(nci, alTail(out)), outLives}
+		} else if ((alTail(out) == nil) || (alTail(alTail(out)) == nil)) {
+			return nil
+		} else {
+			i1 := i0
+			hasXor := ((alHead(nth(1, out)) == 33) &&
+				(nth(1, nth(1, out)) == treg) &&
+				numberp(nth(2, nth(1, out))) &&
+				pairp(alTail(alTail(alTail(out)))))
+			kval := func() any { if alTruthy(hasXor) { return nth(2, nth(1, out)) }; return 0 }()
+			iCmp := func() any { if alTruthy(hasXor) { return nth(2, out) }; return nth(1, out) }()
+			iJcc := func() any { if alTruthy(hasXor) { return nth(3, out) }; return nth(2, out) }()
+			lJcc := func() any { if alTruthy(hasXor) { return nth(3, outLives) }; return nth(2, outLives) }()
+			mval := func() any { if ((alHead(i1) == 31) && (nth(1, i1) == treg) && numberp(nth(2, i1))) { return nth(2, i1) }; return -1 }()
+			cval := func() any { if ((alHead(iCmp) == 10) && (nth(1, iCmp) == treg) && numberp(nth(2, iCmp))) { return nth(2, iCmp) }; return -1 }()
+			cc := func() any { if (alHead(iJcc) == 5) { return nth(1, iJcc) }; return "" }()
+			lTgt := func() any { if (alHead(iJcc) == 5) { return xaBeX64LvTgtIn(nth(2, iJcc), lblToBid, liveInM) }; return -1 }()
+			lBoth := func() any { if (lTgt >= 0) { return (lJcc | lTgt) }; return -1 }()
+			if (!(((mval == 7) || (mval == 15)) &&
+				(kval >= 0) &&
+				(kval <= mval) &&
+				(cval >= 1) &&
+				(cval <= mval) &&
+				(alEqual(cc, "b") || alEqual(cc, "ae")) &&
+				(lBoth >= 0) &&
+				((lBoth & 65536) == 0) &&
+				((lBoth & alWrap(alShl(1, treg))) == 0))) {
+				return nil
+			} else {
+				ml := xaBeX64PpBtLowmask(0, mval, kval, cval, 0)
+				full := func() any { if (mval == 7) { return 255 }; return 65535 }()
+				lim := func() any { if (mval == 7) { return 16 }; return 4096 }()
+				mul := func() any { if (mval == 7) { return 72340172838076673 }; return 281479271743489 }()
+				inv := (ml ^ full)
+				useInv := ((ml >= lim) && (inv < lim))
+				fits := alOr((ml < lim), func() any { return useInv })
+				if (!alTruthy(fits)) {
+					return nil
+				} else {
+					mask := alWrap((func() any { if alTruthy(useInv) { return inv }; return ml }() * mul))
+					ncc := func() any { if alTruthy(useInv) { return xaBeX64InvertCc(cc) }; return cc }()
+					tailO := func() any { if alTruthy(hasXor) { return alTail(alTail(alTail(alTail(out)))) }; return alTail(alTail(alTail(out))) }()
+					tailL := func() any { if alTruthy(hasXor) { return alTail(alTail(alTail(alTail(outLives)))) }; return alTail(alTail(alTail(outLives))) }()
+					jnew := []any{5, ncc, nth(2, iJcc)}
+					lj := xaBeX64LvStep(jnew, lJcc, lblToBid, liveInM, callArityM, retMask)
+					ibt := []any{263, treg, sreg}
+					lbt := xaBeX64LvStep(ibt, lj, lblToBid, liveInM, callArityM, retMask)
+					imv := []any{4, treg, mask}
+					lmv := xaBeX64LvStep(imv, lbt, lblToBid, liveInM, callArityM, retMask)
+					return []any{
+						rem,
+						lmv,
+						alCons(imv, alCons(ibt, alCons(jnew, tailO))),
+						alCons(lbt, alCons(lj, alCons(lJcc, tailL))),
+					}
+				}
+			}
+		}
+	}
+}
+
 func xaBeX64PpR2PassEx4(ir any, noMvRetP any, unrefOkP any, hbLblOkP any) any {
 	if (ir == nil) {
 		return ir
@@ -6735,7 +6849,8 @@ func xaBeX64PpR2PassEx4(ir any, noMvRetP any, unrefOkP any, hbLblOkP any) any {
 			}
 		}()
 		irHb := xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, map[any]any{}, 4)
-		return xaBeX64PpHoistCmovConsts(irHb, noMvRetP)
+		irHc := xaBeX64PpHoistCmovConsts(irHb, noMvRetP)
+		return xaBeX64PpHoistBtMask(irHc, noMvRetP)
 	}
 }
 

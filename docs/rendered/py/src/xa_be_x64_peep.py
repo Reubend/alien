@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 153 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3055,8 +3055,8 @@ def xa_be_x64_pp_try_bt_mask(ins, r1, lt_m, no_mv_ret_p):
                     else:
                         return None
 
-# Rule (29) helper: fold `(1 r s); (43|136 store reading s, not touching r); (10|22|28 cmp using r)` when `r` is dead
-# after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %rsi,%r8; mov %esi,0x33; cmp $-1,%r8`!).
+# Rule (29) helper: fold `(1 r s); [optional store reading s, not touching r]; (10|22|28 cmp using r)` when `r` is dead
+# after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %r13,%r14; cmp %r9,%r14` and `mov; store; cmp`!).
 # local
 def xa_be_x64_pp_try_mov_st_cmp(ins, r1, lt_m, no_mv_ret_p):
     r = nth(1, ins)
@@ -3066,36 +3066,54 @@ def xa_be_x64_pp_try_mov_st_cmp(ins, r1, lt_m, no_mv_ret_p):
         al_num_eq(r, 5) or
         al_num_eq(s, 4) or
         al_num_eq(s, 5) or
-        (not pairp(r1)) or
-        (not pairp(tail(r1)))):
+        (not pairp(r1))):
         return None
     else:
-        st = head(r1)
-        sop = head(st)
-        ci = head(tail(r1))
-        cop = head(ci)
-        rest = tail(tail(r1))
-        if (((al_num_eq(sop, 43) and
-                    (not al_num_eq(nth(1, st), r)) and
-                    (not al_num_eq(nth(2, st), r)) and
-                    (not al_num_eq(nth(3, st), r))) or
-                (al_num_eq(sop, 136) and (not al_num_eq(nth(1, st), r)) and (not al_num_eq(nth(3, st), r)))) and
-            ((al_num_eq(cop, 10) and al_num_eq(nth(1, ci), r)) or
-                ((al_num_eq(cop, 22) or al_num_eq(cop, 28)) and
-                    (al_num_eq(nth(1, ci), r) or al_num_eq(nth(2, ci), r)))) and
-            al_truthy(xa_be_x64_pp_r2_dead_sr_p(r, rest, lt_m, no_mv_ret_p, 64))):
+        i1 = head(r1)
+        op1 = head(i1)
+        if (((al_num_eq(op1, 10) and al_num_eq(nth(1, i1), r)) or
+                ((al_num_eq(op1, 22) or al_num_eq(op1, 28)) and
+                    (al_num_eq(nth(1, i1), r) or al_num_eq(nth(2, i1), r)))) and
+            al_truthy(xa_be_x64_pp_r2_dead_sr_p(r, tail(r1), lt_m, no_mv_ret_p, 64))):
             nci = (
-                [10, s, nth(2, ci)]
-                if al_num_eq(cop, 10)
+                [10, s, nth(2, i1)]
+                if al_num_eq(op1, 10)
                 else [
-                    cop,
-                    (s if al_num_eq(nth(1, ci), r) else nth(1, ci)),
-                    (s if al_num_eq(nth(2, ci), r) else nth(2, ci))
+                    op1,
+                    (s if al_num_eq(nth(1, i1), r) else nth(1, i1)),
+                    (s if al_num_eq(nth(2, i1), r) else nth(2, i1))
                 ]
             )
-            return cons([nci, st], rest)
-        else:
+            return cons([nci], tail(r1))
+        elif (not pairp(tail(r1))):
             return None
+        else:
+            st = i1
+            sop = op1
+            ci = head(tail(r1))
+            cop = head(ci)
+            rest = tail(tail(r1))
+            if (((al_num_eq(sop, 43) and
+                        (not al_num_eq(nth(1, st), r)) and
+                        (not al_num_eq(nth(2, st), r)) and
+                        (not al_num_eq(nth(3, st), r))) or
+                    (al_num_eq(sop, 136) and (not al_num_eq(nth(1, st), r)) and (not al_num_eq(nth(3, st), r)))) and
+                ((al_num_eq(cop, 10) and al_num_eq(nth(1, ci), r)) or
+                    ((al_num_eq(cop, 22) or al_num_eq(cop, 28)) and
+                        (al_num_eq(nth(1, ci), r) or al_num_eq(nth(2, ci), r)))) and
+                al_truthy(xa_be_x64_pp_r2_dead_sr_p(r, rest, lt_m, no_mv_ret_p, 64))):
+                nci = (
+                    [10, s, nth(2, ci)]
+                    if al_num_eq(cop, 10)
+                    else [
+                        cop,
+                        (s if al_num_eq(nth(1, ci), r) else nth(1, ci)),
+                        (s if al_num_eq(nth(2, ci), r) else nth(2, ci))
+                    ]
+                )
+                return cons([nci, st], rest)
+            else:
+                return None
 
 # Rules (25), (26), (27), (28), & (29) helper:
 #   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
@@ -3108,7 +3126,16 @@ def xa_be_x64_pp_try_r25_26(ins, op: int, r1, lt_m, lpos_m, cur_i: int, no_mv_re
         return xa_be_x64_pp_try_bt_mask(ins, r1, lt_m, no_mv_ret_p)
     elif (al_num_eq(op, 1) and
         pairp(r1) and
-        (al_num_eq(head(head(r1)), 43) or al_num_eq(head(head(r1)), 136))):
+        al_truthy((
+            lambda o1:
+                (
+                    al_bool(al_num_eq(o1, 10)) or
+                    (
+                        al_bool(al_num_eq(o1, 22)) or
+                        (al_bool(al_num_eq(o1, 28)) or (al_bool(al_num_eq(o1, 43)) or al_bool(al_num_eq(o1, 136))))
+                    )
+                )
+        )(head(head(r1))))):
         return xa_be_x64_pp_try_mov_st_cmp(ins, r1, lt_m, no_mv_ret_p)
     elif (al_num_eq(op, 4) and
         (al_equal(nth(2, ins), 0) or al_equal(nth(2, ins), 1)) and
@@ -3194,6 +3221,12 @@ def xa_be_x64_pp_try_r25_26(ins, op: int, r1, lt_m, lpos_m, cur_i: int, no_mv_re
         cc = nth(1, nth(2, r1))
         ncc = (cc if al_num_eq(k1, 0) else xa_be_x64_invert_cc(cc))
         return cons([[141, d], [140, ncc, d], ci], tail(tail(tail(r1))))
+    elif ((al_num_eq(op, 5) or al_num_eq(op, 6)) and
+        pairp(r1) and
+        al_equal(head(r1), [51]) and
+        pairp(tail(r1)) and
+        al_num_eq(head(head(tail(r1))), 0)):
+        return cons([ins], tail(r1))
     elif (al_num_eq(op, 22) and
         al_num_eq(nth(1, ins), nth(2, ins)) and
         pairp(r1) and
@@ -4696,6 +4729,99 @@ def xa_be_x64_lv_fold_cmov_bool(ins, rem, out, out_lives, lbl_to_bid, live_in_m,
         else:
             return None
 
+# R18-2: Exact-liveness `(1 t s)` folds (called from `xa-be-x64-lv-rw-extra`):
+#   (A) Dead-copy cmp fold: `(1 t s); (10|22|28 cmp using t)` with `t` dead in `out-lives[0]` -> substitute `s`!
+#   (B) Rule 28 (`bt-rr`, op 263) bitset membership collapse: `(1 t s); (31 t M); [(33 t K);] (10 t lim); (5 cc tgt)`.
+def xa_be_x64_lv_fold_bt_mask(ins, rem, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask):
+    treg = nth(1, ins)
+    sreg = nth(2, ins)
+    if (al_num_eq(treg, sreg) or
+        al_num_eq(treg, 4) or
+        al_num_eq(treg, 5) or
+        al_num_eq(sreg, 4) or
+        al_num_eq(sreg, 5) or
+        (out is None)):
+        return None
+    else:
+        i0 = nth(0, out)
+        o0 = head(i0)
+        l0 = nth(0, out_lives)
+        if (((al_num_eq(o0, 10) and al_num_eq(nth(1, i0), treg)) or
+                ((al_num_eq(o0, 22) or al_num_eq(o0, 28)) and
+                    (al_num_eq(nth(1, i0), treg) or al_num_eq(nth(2, i0), treg)))) and
+            al_num_eq((l0 & al_wrap((1 << (treg & 63)))), 0)):
+            nci = (
+                [10, sreg, nth(2, i0)]
+                if al_num_eq(o0, 10)
+                else [
+                    o0,
+                    (sreg if al_num_eq(nth(1, i0), treg) else nth(1, i0)),
+                    (sreg if al_num_eq(nth(2, i0), treg) else nth(2, i0))
+                ]
+            )
+            nl = xa_be_x64_lv_step(nci, l0, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
+            return [rem, nl, cons(nci, tail(out)), out_lives]
+        elif ((tail(out) is None) or (tail(tail(out)) is None)):
+            return None
+        else:
+            i1 = i0
+            has_xor = (
+                al_bool(al_num_eq(head(nth(1, out)), 33)) and
+                (
+                    al_bool(al_num_eq(nth(1, nth(1, out)), treg)) and
+                    (numberp(nth(2, nth(1, out))) and pairp(tail(tail(tail(out)))))
+                )
+            )
+            kval = (nth(2, nth(1, out)) if al_truthy(has_xor) else 0)
+            i_cmp = (nth(2, out) if al_truthy(has_xor) else nth(1, out))
+            i_jcc = (nth(3, out) if al_truthy(has_xor) else nth(2, out))
+            l_jcc = (nth(3, out_lives) if al_truthy(has_xor) else nth(2, out_lives))
+            mval = (
+                nth(2, i1)
+                if (al_num_eq(head(i1), 31) and al_num_eq(nth(1, i1), treg) and numberp(nth(2, i1)))
+                else -1
+            )
+            cval = (
+                nth(2, i_cmp)
+                if (al_num_eq(head(i_cmp), 10) and al_num_eq(nth(1, i_cmp), treg) and numberp(nth(2, i_cmp)))
+                else -1
+            )
+            cc = (nth(1, i_jcc) if al_num_eq(head(i_jcc), 5) else "")
+            l_tgt = (xa_be_x64_lv_tgt_in(nth(2, i_jcc), lbl_to_bid, live_in_m) if al_num_eq(head(i_jcc), 5) else -1)
+            l_both = ((l_jcc | l_tgt) if (l_tgt >= 0) else -1)
+            if (not ((al_num_eq(mval, 7) or al_num_eq(mval, 15)) and
+                (kval >= 0) and
+                (kval <= mval) and
+                (cval >= 1) and
+                (cval <= mval) and
+                (al_equal(cc, "b") or al_equal(cc, "ae")) and
+                (l_both >= 0) and
+                al_num_eq((l_both & 65536), 0) and
+                al_num_eq((l_both & al_wrap((1 << (treg & 63)))), 0))):
+                return None
+            else:
+                ml = xa_be_x64_pp_bt_lowmask(0, mval, kval, cval, 0)
+                full = (255 if al_num_eq(mval, 7) else 65535)
+                lim = (16 if al_num_eq(mval, 7) else 4096)
+                mul = (72340172838076673 if al_num_eq(mval, 7) else 281479271743489)
+                inv = (ml ^ full)
+                use_inv = (al_bool((ml >= lim)) and al_bool((inv < lim)))
+                fits = (True if (ml < lim) else use_inv)
+                if (not al_truthy(fits)):
+                    return None
+                else:
+                    mask = al_wrap(((inv if al_truthy(use_inv) else ml) * mul))
+                    ncc = (xa_be_x64_invert_cc(cc) if al_truthy(use_inv) else cc)
+                    tail_o = (tail(tail(tail(tail(out)))) if al_truthy(has_xor) else tail(tail(tail(out))))
+                    tail_l = (tail(tail(tail(tail(out_lives)))) if al_truthy(has_xor) else tail(tail(tail(out_lives))))
+                    jnew = [5, ncc, nth(2, i_jcc)]
+                    lj = xa_be_x64_lv_step(jnew, l_jcc, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
+                    ibt = [263, treg, sreg]
+                    lbt = xa_be_x64_lv_step(ibt, lj, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
+                    imv = [4, treg, mask]
+                    lmv = xa_be_x64_lv_step(imv, lbt, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
+                    return [rem, lmv, cons(imv, cons(ibt, cons(jnew, tail_o))), cons(lbt, cons(lj, cons(l_jcc, tail_l)))]
+
 def xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, hb_lbl_ok_p):
     if (ir is None):
         return ir
@@ -4738,7 +4864,8 @@ def xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, hb_lbl_ok_p):
             )(head(r1))
         )
         ir_hb = xa_be_x64_pp_r2_hdr_bounce_loop(ir_mid, no_mv_ret_p, hb_lbl_ok_p, {}, 4)
-        return xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p)
+        ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p)
+        return xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p)
 
 def xa_be_x64_pp_r2_pass_ex3(ir, no_mv_ret_p, unref_ok_p):
     return xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, unref_ok_p)

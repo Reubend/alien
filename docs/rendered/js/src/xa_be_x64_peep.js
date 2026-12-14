@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 153 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3831,40 +3831,49 @@ function xaBeX64PpTryBtMask(ins, r1, ltM, noMvRetP) {
 }
 
 /**
- * Rule (29) helper: fold `(1 r s); (43|136 store reading s, not touching r); (10|22|28 cmp using r)` when `r` is dead
- * after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %rsi,%r8; mov %esi,0x33; cmp $-1,%r8`!).
+ * Rule (29) helper: fold `(1 r s); [optional store reading s, not touching r]; (10|22|28 cmp using r)` when `r` is dead
+ * after `cmp` -> drop `(1 r s)` and substitute `s` into `cmp` (kills `mov %r13,%r14; cmp %r9,%r14` and `mov; store; cmp`!).
  */
 // local
 function xaBeX64PpTryMovStCmp(ins, r1, ltM, noMvRetP) {
   const r = nth(1n, ins);
   const s = nth(2n, ins);
-  if (((r === s) ||
-    (r === 4n) ||
-    (r === 5n) ||
-    (s === 4n) ||
-    (s === 5n) ||
-    (!pairp(r1)) ||
-    (!pairp(tail(r1))))) {
+  if (((r === s) || (r === 4n) || (r === 5n) || (s === 4n) || (s === 5n) || (!pairp(r1)))) {
     return null;
   } else {
-    const st = head(r1);
-    const sop = head(st);
-    const ci = head(tail(r1));
-    const cop = head(ci);
-    const rest = tail(tail(r1));
-    if (((((sop === 43n) && (!(nth(1n, st) === r)) && (!(nth(2n, st) === r)) && (!(nth(3n, st) === r))) ||
-        ((sop === 136n) && (!(nth(1n, st) === r)) && (!(nth(3n, st) === r)))) &&
-      (((cop === 10n) && (nth(1n, ci) === r)) ||
-        (((cop === 22n) || (cop === 28n)) && ((nth(1n, ci) === r) || (nth(2n, ci) === r)))) &&
-      al_truthy(xaBeX64PpR2DeadSrP(r, rest, ltM, noMvRetP, 64n)))) {
+    const i1 = head(r1);
+    const op1 = head(i1);
+    if (((((op1 === 10n) && (nth(1n, i1) === r)) ||
+        (((op1 === 22n) || (op1 === 28n)) && ((nth(1n, i1) === r) || (nth(2n, i1) === r)))) &&
+      al_truthy(xaBeX64PpR2DeadSrP(r, tail(r1), ltM, noMvRetP, 64n)))) {
       const nci = (
-        (cop === 10n)
-          ? [10n, s, nth(2n, ci)]
-          : [cop, ((nth(1n, ci) === r) ? s : nth(1n, ci)), ((nth(2n, ci) === r) ? s : nth(2n, ci))]
+        (op1 === 10n)
+          ? [10n, s, nth(2n, i1)]
+          : [op1, ((nth(1n, i1) === r) ? s : nth(1n, i1)), ((nth(2n, i1) === r) ? s : nth(2n, i1))]
       );
-      return cons([nci, st], rest);
-    } else {
+      return cons([nci], tail(r1));
+    } else if ((!pairp(tail(r1)))) {
       return null;
+    } else {
+      const st = i1;
+      const sop = op1;
+      const ci = head(tail(r1));
+      const cop = head(ci);
+      const rest = tail(tail(r1));
+      if (((((sop === 43n) && (!(nth(1n, st) === r)) && (!(nth(2n, st) === r)) && (!(nth(3n, st) === r))) ||
+          ((sop === 136n) && (!(nth(1n, st) === r)) && (!(nth(3n, st) === r)))) &&
+        (((cop === 10n) && (nth(1n, ci) === r)) ||
+          (((cop === 22n) || (cop === 28n)) && ((nth(1n, ci) === r) || (nth(2n, ci) === r)))) &&
+        al_truthy(xaBeX64PpR2DeadSrP(r, rest, ltM, noMvRetP, 64n)))) {
+        const nci = (
+          (cop === 10n)
+            ? [10n, s, nth(2n, ci)]
+            : [cop, ((nth(1n, ci) === r) ? s : nth(1n, ci)), ((nth(2n, ci) === r) ? s : nth(2n, ci))]
+        );
+        return cons([nci, st], rest);
+      } else {
+        return null;
+      }
     }
   }
 }
@@ -3881,7 +3890,18 @@ function xaBeX64PpTryMovStCmp(ins, r1, ltM, noMvRetP) {
 function xaBeX64PpTryR2526(ins, op, r1, ltM, lposM, curI, noMvRetP) {
   if (((op === 1n) && pairp(r1) && (head(head(r1)) === 31n))) {
     return xaBeX64PpTryBtMask(ins, r1, ltM, noMvRetP);
-  } else if (((op === 1n) && pairp(r1) && ((head(head(r1)) === 43n) || (head(head(r1)) === 136n)))) {
+  } else if (((op === 1n) &&
+    pairp(r1) &&
+    al_truthy((() => {
+      const o1 = head(head(r1));
+      return (
+        al_bool((o1 === 10n)) ||
+        (
+          al_bool((o1 === 22n)) ||
+          (al_bool((o1 === 28n)) || (al_bool((o1 === 43n)) || al_bool((o1 === 136n))))
+        )
+      );
+    })()))) {
     return xaBeX64PpTryMovStCmp(ins, r1, ltM, noMvRetP);
   } else if (((op === 4n) &&
     (al_equal(nth(2n, ins), 0n) || al_equal(nth(2n, ins), 1n)) &&
@@ -3957,6 +3977,12 @@ function xaBeX64PpTryR2526(ins, op, r1, ltM, lposM, curI, noMvRetP) {
     const cc = nth(1n, nth(2n, r1));
     const ncc = ((k1 === 0n) ? cc : xaBeX64InvertCc(cc));
     return cons([[141n, d], [140n, ncc, d], ci], tail(tail(tail(r1))));
+  } else if ((((op === 5n) || (op === 6n)) &&
+    pairp(r1) &&
+    al_equal(head(r1), [51n]) &&
+    pairp(tail(r1)) &&
+    (head(head(tail(r1))) === 0n))) {
+    return cons([ins], tail(r1));
   } else if (((op === 22n) &&
     (nth(1n, ins) === nth(2n, ins)) &&
     pairp(r1) &&
@@ -5563,6 +5589,97 @@ function xaBeX64LvFoldCmovBool(ins, rem, out, outLives, lblToBid, liveInM, callA
   }
 }
 
+/**
+ * R18-2: Exact-liveness `(1 t s)` folds (called from `xa-be-x64-lv-rw-extra`):
+ *   (A) Dead-copy cmp fold: `(1 t s); (10|22|28 cmp using t)` with `t` dead in `out-lives[0]` -> substitute `s`!
+ *   (B) Rule 28 (`bt-rr`, op 263) bitset membership collapse: `(1 t s); (31 t M); [(33 t K);] (10 t lim); (5 cc tgt)`.
+ */
+function xaBeX64LvFoldBtMask(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask) {
+  const treg = nth(1n, ins);
+  const sreg = nth(2n, ins);
+  if (((treg === sreg) ||
+    (treg === 4n) ||
+    (treg === 5n) ||
+    (sreg === 4n) ||
+    (sreg === 5n) ||
+    (out === null))) {
+    return null;
+  } else {
+    const i0 = nth(0n, out);
+    const o0 = head(i0);
+    const l0 = nth(0n, outLives);
+    if (((((o0 === 10n) && (nth(1n, i0) === treg)) ||
+        (((o0 === 22n) || (o0 === 28n)) && ((nth(1n, i0) === treg) || (nth(2n, i0) === treg)))) &&
+      ((l0 & al_wrap((1n << (treg & 63n)))) === 0n))) {
+      const nci = (
+        (o0 === 10n)
+          ? [10n, sreg, nth(2n, i0)]
+          : [o0, ((nth(1n, i0) === treg) ? sreg : nth(1n, i0)), ((nth(2n, i0) === treg) ? sreg : nth(2n, i0))]
+      );
+      const nl = xaBeX64LvStep(nci, l0, lblToBid, liveInM, callArityM, retMask);
+      return [rem, nl, cons(nci, tail(out)), outLives];
+    } else if (((tail(out) === null) || (tail(tail(out)) === null))) {
+      return null;
+    } else {
+      const i1 = i0;
+      const hasXor = (
+        al_bool((head(nth(1n, out)) === 33n)) &&
+        (
+          al_bool((nth(1n, nth(1n, out)) === treg)) &&
+          (numberp(nth(2n, nth(1n, out))) && pairp(tail(tail(tail(out)))))
+        )
+      );
+      const kval = (al_truthy(hasXor) ? nth(2n, nth(1n, out)) : 0n);
+      const iCmp = (al_truthy(hasXor) ? nth(2n, out) : nth(1n, out));
+      const iJcc = (al_truthy(hasXor) ? nth(3n, out) : nth(2n, out));
+      const lJcc = (al_truthy(hasXor) ? nth(3n, outLives) : nth(2n, outLives));
+      const mval = (((head(i1) === 31n) && (nth(1n, i1) === treg) && numberp(nth(2n, i1))) ? nth(2n, i1) : -1n);
+      const cval = (
+        ((head(iCmp) === 10n) && (nth(1n, iCmp) === treg) && numberp(nth(2n, iCmp)))
+          ? nth(2n, iCmp)
+          : -1n
+      );
+      const cc = ((head(iJcc) === 5n) ? nth(1n, iJcc) : "");
+      const lTgt = ((head(iJcc) === 5n) ? xaBeX64LvTgtIn(nth(2n, iJcc), lblToBid, liveInM) : -1n);
+      const lBoth = ((lTgt >= 0n) ? (lJcc | lTgt) : -1n);
+      if ((!(((mval === 7n) || (mval === 15n)) &&
+        (kval >= 0n) &&
+        (kval <= mval) &&
+        (cval >= 1n) &&
+        (cval <= mval) &&
+        (al_equal(cc, "b") || al_equal(cc, "ae")) &&
+        (lBoth >= 0n) &&
+        ((lBoth & 65536n) === 0n) &&
+        ((lBoth & al_wrap((1n << (treg & 63n)))) === 0n)))) {
+        return null;
+      } else {
+        const ml = xaBeX64PpBtLowmask(0n, mval, kval, cval, 0n);
+        const full = ((mval === 7n) ? 255n : 65535n);
+        const lim = ((mval === 7n) ? 16n : 4096n);
+        const mul = ((mval === 7n) ? 72340172838076673n : 281479271743489n);
+        const inv = (ml ^ full);
+        const useInv = (al_bool((ml >= lim)) && al_bool((inv < lim)));
+        const fits = ((ml < lim) ? true : useInv);
+        if ((!al_truthy(fits))) {
+          return null;
+        } else {
+          const mask = al_wrap(((al_truthy(useInv) ? inv : ml) * mul));
+          const ncc = (al_truthy(useInv) ? xaBeX64InvertCc(cc) : cc);
+          const tailO = (al_truthy(hasXor) ? tail(tail(tail(tail(out)))) : tail(tail(tail(out))));
+          const tailL = (al_truthy(hasXor) ? tail(tail(tail(tail(outLives)))) : tail(tail(tail(outLives))));
+          const jnew = [5n, ncc, nth(2n, iJcc)];
+          const lj = xaBeX64LvStep(jnew, lJcc, lblToBid, liveInM, callArityM, retMask);
+          const ibt = [263n, treg, sreg];
+          const lbt = xaBeX64LvStep(ibt, lj, lblToBid, liveInM, callArityM, retMask);
+          const imv = [4n, treg, mask];
+          const lmv = xaBeX64LvStep(imv, lbt, lblToBid, liveInM, callArityM, retMask);
+          return [rem, lmv, cons(imv, cons(ibt, cons(jnew, tailO))), cons(lbt, cons(lj, cons(lJcc, tailL)))];
+        }
+      }
+    }
+  }
+}
+
 function xaBeX64PpR2PassEx4(ir, noMvRetP, unrefOkP, hbLblOkP) {
   if ((ir === null)) {
     return ir;
@@ -5599,7 +5716,8 @@ function xaBeX64PpR2PassEx4(ir, noMvRetP, unrefOkP, hbLblOkP) {
         })()
     );
     const irHb = xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, new Map(), 4n);
-    return xaBeX64PpHoistCmovConsts(irHb, noMvRetP);
+    const irHc = xaBeX64PpHoistCmovConsts(irHb, noMvRetP);
+    return xaBeX64PpHoistBtMask(irHc, noMvRetP);
   }
 }
 

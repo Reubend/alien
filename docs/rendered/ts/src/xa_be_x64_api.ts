@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 127 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 143 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -3154,5 +3154,416 @@ export function xaBeX64GcdSetCount(xs: unknown, k: unknown, c: unknown, acc: unk
 /** Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled. */
 export function xaBeX64EmitFnBody(airLFn: unknown, raRes: unknown, locMap: unknown, vmap: unknown, fr: unknown, fnLblMap: unknown, dataMap: unknown, fnLbl: unknown, entryAliases: unknown, noguardP: unknown, blkLblMap: unknown, bmap: unknown, useCntM: unknown, emitOrd: unknown, target: unknown, cloSelfVids: unknown, cmod1: unknown): unknown {
   return xaBeX64EmitFnBodyEx(airLFn, raRes, locMap, vmap, fr, fnLblMap, dataMap, fnLbl, entryAliases, noguardP, blkLblMap, bmap, useCntM, null, emitOrd, target, cloSelfVids, cmod1);
+}
+
+// local
+function xaBeX64PpHbmPro(xs: unknown, st: bigint, refM: unknown, pfx: unknown, sm: unknown, cm: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    if ((st === 0n)) {
+      if ((op === 18n)) {
+        if (((nth(1n, ins) === 5n) && pairp(tail(xs)) && al_equal(head(tail(xs)), [1n, 5n, 4n]))) {
+          return xaBeX64PpHbmPro(tail(tail(xs)), 1n, refM, cons([1n, 5n, 4n], cons(ins, pfx)), sm, cm);
+        } else {
+          return null;
+        }
+      } else if (((op === 0n) ||
+        (op === 51n) ||
+        (op === 191n) ||
+        (op === 70n) ||
+        (op === 22n) ||
+        (((op === 5n) || (op === 6n)) && (!(al_truthy(xaBeX64PeepLocalLblP(nth(2n, ins)))))))) {
+        return xaBeX64PpHbmPro(tail(xs), 0n, refM, cons(ins, pfx), sm, cm);
+      } else {
+        return null;
+      }
+    } else if ((st === 1n)) {
+      if ((((op === 20n) &&
+          al_truthy((() => {
+            const v = nth(1n, ins);
+            return (
+              al_equal(v, 0n) ||
+              (numberp(v) && (al_bool((v >= 1515870800n)) && al_bool((v <= 1515870815n))))
+            );
+          })())) ||
+        ((op === 12n) && (nth(1n, ins) === 4n)))) {
+        return xaBeX64PpHbmPro(tail(xs), 1n, refM, cons(ins, pfx), sm, cm);
+      } else if (((op === 3n) &&
+        (nth(1n, ins) === 5n) &&
+        (nth(2n, ins) < 0n) &&
+        ((nth(3n, ins) === 3n) ||
+          (nth(3n, ins) === 12n) ||
+          (nth(3n, ins) === 13n) ||
+          (nth(3n, ins) === 14n) ||
+          (nth(3n, ins) === 15n)))) {
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm);
+      } else {
+        return null;
+      }
+    } else if ((st === 2n)) {
+      if (((op === 3n) &&
+        (nth(1n, ins) === 5n) &&
+        (nth(2n, ins) < 0n) &&
+        ((nth(3n, ins) === 3n) ||
+          (nth(3n, ins) === 12n) ||
+          (nth(3n, ins) === 13n) ||
+          (nth(3n, ins) === 14n) ||
+          (nth(3n, ins) === 15n)))) {
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm);
+      } else if (((op === 51n) || (op === 191n) || ((op === 0n) && (!(refM.has(nth(1n, ins))))))) {
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), sm, cm);
+      } else if (((op === 4n) &&
+        sm.has(nth(1n, ins)) &&
+        (!(cm.has(nth(1n, ins)))) &&
+        numberp(nth(2n, ins)) &&
+        (!(al_equal(nth(2n, ins), 0n))) &&
+        al_truthy(xaBeX64I32Fits(nth(2n, ins))))) {
+        return xaBeX64PpHbmPro(tail(xs), 3n, refM, cons(ins, pfx), sm, mapPut(cm, nth(1n, ins), nth(2n, ins)));
+      } else {
+        return [pfx, sm, xs, cm];
+      }
+    } else {
+      return [pfx, sm, xs, cm];
+    }
+  }
+}
+
+/** Verify `xs` starting at a callee-saved restore `(2 r 5 sm[r])` is a genuine canonical terminal epilogue ending in `(21)`. */
+// local
+function xaBeX64PpHbmEpiP(xs: unknown, sm: unknown, k: bigint): boolean {
+  if (((xs === null) || (k > 8n))) {
+    return null;
+  } else if ((al_equal(head(xs), [1n, 4n, 5n]) &&
+    pairp(tail(xs)) &&
+    al_equal(head(tail(xs)), [19n, 5n]) &&
+    pairp(tail(tail(xs))) &&
+    al_equal(nth(2n, xs), [21n]))) {
+    return true;
+  } else if (al_truthy((() => {
+    const ins = head(xs);
+    return (
+      al_bool((head(ins) === 2n)) &&
+      (
+        al_bool((nth(2n, ins) === 5n)) &&
+        (al_bool(sm.has(nth(1n, ins))) && al_bool((nth(3n, ins) === (sm.get(nth(1n, ins)) ?? null))))
+      )
+    );
+  })())) {
+    return xaBeX64PpHbmEpiP(tail(xs), sm, al_wrap((k + 1n)));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Exact intra-block backward liveness at the start of `xs` using precomputed exact CFG `live-in-m` (stops at first
+ * label `(0 L)` or block terminator `5/6/7/8/21`, reading exact `live-in-m` at branch targets!). Returns live-in mask or -1.
+ */
+// local
+function xaBeX64PpHbmBlkRev(xs: unknown, acc: unknown, k: bigint): unknown {
+  if (((xs === null) || (k <= 0n))) {
+    return null;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    if ((op === 0n)) {
+      return cons(nth(1n, ins), acc);
+    } else if (((op === 7n) || (op === 8n) || (op === 21n))) {
+      return cons(null, cons(ins, acc));
+    } else {
+      return xaBeX64PpHbmBlkRev(tail(xs), cons(ins, acc), al_wrap((k - 1n)));
+    }
+  }
+}
+
+// local
+function xaBeX64PpHbmStepRev(rev: unknown, live: bigint, lblToBid: unknown, liveInM: unknown, retMask: bigint): bigint {
+  if (((rev === null) || (live < 0n))) {
+    return live;
+  } else {
+    return xaBeX64PpHbmStepRev(tail(rev), xaBeX64LvStep(head(rev), live, lblToBid, liveInM, null, retMask), lblToBid, liveInM, retMask);
+  }
+}
+
+/** Exact live-in bitmask at the head of `xs` (returns -1 on bailout). */
+// local
+function xaBeX64PpHbmLiveAt(xs: unknown, lblToBid: unknown, liveInM: unknown, retMask: bigint): bigint {
+  const br = xaBeX64PpHbmBlkRev(xs, null, 256n);
+  if ((br === null)) {
+    return -1n;
+  } else {
+    const nlbl = head(br);
+    const rev = tail(br);
+    const seed = ((nlbl === null) ? 0n : xaBeX64LvTgtIn(nlbl, lblToBid, liveInM));
+    if ((seed < 0n)) {
+      return -1n;
+    } else {
+      return xaBeX64PpHbmStepRev(rev, seed, lblToBid, liveInM, retMask);
+    }
+  }
+}
+
+// local
+function xaBeX64PpHbmRegDeadP(r: bigint, xs: unknown, lblToBid: unknown, liveInM: unknown, retMask: bigint): boolean {
+  const lv = xaBeX64PpHbmLiveAt(xs, lblToBid, liveInM, retMask);
+  return (al_bool((lv >= 0n)) && al_bool(((lv & al_wrap((1n << (r & 63n)))) === 0n)));
+}
+
+// local
+function xaBeX64PpHbmCreadP(ins: unknown, r1: unknown, r: bigint, lblToBid: unknown, liveInM: unknown, retMask: bigint): bigint {
+  const op = head(ins);
+  if (((op === 1n) && (nth(2n, ins) === r) && (!(nth(1n, ins) === r)))) {
+    return 0n;
+  } else if (((op === 145n) && (nth(1n, ins) === 32n) && (nth(3n, ins) === r) && (!(nth(2n, ins) === r)))) {
+    return 0n;
+  } else if (((op === 136n) &&
+    (nth(3n, ins) === r) &&
+    (!(nth(1n, ins) === r)) &&
+    (!(nth(1n, ins) === 11n)) &&
+    al_truthy(xaBeX64PpHbmRegDeadP(11n, r1, lblToBid, liveInM, retMask)))) {
+    return 1n;
+  } else if (((op === 43n) &&
+    (nth(3n, ins) === r) &&
+    (!(nth(1n, ins) === r)) &&
+    (!(nth(2n, ins) === r)) &&
+    (!(nth(1n, ins) === 11n)) &&
+    (!(nth(2n, ins) === 11n)) &&
+    al_truthy(xaBeX64PpHbmRegDeadP(11n, r1, lblToBid, liveInM, retMask)))) {
+    return 1n;
+  } else {
+    return -1n;
+  }
+}
+
+/** Check EVERY `cm` register touched by `gm` (never stopping at the first!) so multi-`cm` instructions update `bcm` & `rc` completely. */
+// local
+function xaBeX64PpHbmChkCm(rs: unknown, ins: unknown, r1: unknown, gm: bigint, cm: unknown, lblToBid: unknown, liveInM: unknown, retMask: bigint, bcm: bigint, rc: bigint): unknown {
+  if ((rs === null)) {
+    return cons(bcm, rc);
+  } else {
+    const r = head(rs);
+    if (((!cm.has(r)) || ((gm & al_wrap((1n << (r & 63n)))) === 0n))) {
+      return xaBeX64PpHbmChkCm(tail(rs), ins, r1, gm, cm, lblToBid, liveInM, retMask, bcm, rc);
+    } else {
+      const ccost = xaBeX64PpHbmCreadP(ins, r1, r, lblToBid, liveInM, retMask);
+      return xaBeX64PpHbmChkCm(tail(rs), ins, r1, gm, cm, lblToBid, liveInM, retMask, ((ccost < 0n) ? (bcm | al_wrap((1n << (r & 63n)))) : bcm), ((ccost > 0n) ? al_wrap((rc + ccost)) : rc));
+    }
+  }
+}
+
+// local
+function xaBeX64PpHbmScan(xs: unknown, sm: unknown, cm: unknown, lblToBid: unknown, liveInM: unknown, retMask: bigint, um: bigint, bcm: bigint, rc: bigint, km: unknown): unknown {
+  if ((xs === null)) {
+    return [um, km, bcm, rc];
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const r1 = tail(xs);
+    if (((op === 60n) || (op === 53n) || (op === 180n))) {
+      return null;
+    } else if (((op === 0n) ||
+      (op === 5n) ||
+      (op === 6n) ||
+      (op === 7n) ||
+      (op === 8n) ||
+      (op === 9n) ||
+      (op === 21n) ||
+      (op === 51n) ||
+      (op === 75n) ||
+      (op === 191n) ||
+      ((op === 19n) && (nth(1n, ins) === 5n)))) {
+      return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, um, bcm, rc, km);
+    } else if (((op === 2n) &&
+      (nth(2n, ins) === 5n) &&
+      sm.has(nth(1n, ins)) &&
+      (nth(3n, ins) === (sm.get(nth(1n, ins)) ?? null)) &&
+      al_truthy(xaBeX64PpHbmEpiP(xs, sm, 0n)))) {
+      return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, um, bcm, rc, km);
+    } else {
+      const gm = xaBeX64CcwInsGprMask(ins);
+      if ((gm < 0n)) {
+        return null;
+      } else {
+        const um1 = (um | gm);
+        const cr = xaBeX64PpHbmChkCm([3n, 14n, 15n], ins, r1, gm, cm, lblToBid, liveInM, retMask, bcm, rc);
+        const km1 = (
+          ((op === 4n) &&
+            numberp(nth(2n, ins)) &&
+            (!(al_truthy(xaBeX64I32Fits(nth(2n, ins))))) &&
+            pairp(r1) &&
+            (head(head(r1)) === 263n) &&
+            (nth(1n, head(r1)) === nth(1n, ins)) &&
+            (!(nth(2n, head(r1)) === nth(1n, ins))) &&
+            al_truthy(xaBeX64PpHbmRegDeadP(nth(1n, ins), tail(r1), lblToBid, liveInM, retMask)))
+            ? (() => {
+              const k = nth(2n, ins);
+              return mapPut(km, k, al_wrap(((km.has(k) ? (km.get(k) ?? null) : 0n) + 1n)));
+            })()
+            : km
+        );
+        return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, um1, head(cr), tail(cr), km1);
+      }
+    }
+  }
+}
+
+// local
+function xaBeX64PpHbmBestK(ks: unknown, km: unknown, bestK: unknown, bestC: bigint): unknown {
+  if ((ks === null)) {
+    if ((bestC >= 3n)) {
+      return cons(bestK, bestC);
+    } else {
+      return null;
+    }
+  } else {
+    const k = head(ks);
+    const c = (km.get(k) ?? null);
+    if ((c > bestC)) {
+      return xaBeX64PpHbmBestK(tail(ks), km, k, c);
+    } else {
+      return xaBeX64PpHbmBestK(tail(ks), km, bestK, bestC);
+    }
+  }
+}
+
+// local
+function xaBeX64PpHbmPickReg(cands: unknown, sm: unknown, um: bigint): bigint {
+  if ((cands === null)) {
+    return -1n;
+  } else if ((sm.has(head(cands)) && ((um & al_wrap((1n << (head(cands) & 63n)))) === 0n))) {
+    return head(cands);
+  } else {
+    return xaBeX64PpHbmPickReg(tail(cands), sm, um);
+  }
+}
+
+// local
+function xaBeX64PpHbmPickCm(cands: unknown, cm: unknown, bcm: bigint): bigint {
+  if ((cands === null)) {
+    return -1n;
+  } else if ((cm.has(head(cands)) && ((bcm & al_wrap((1n << (head(cands) & 63n)))) === 0n))) {
+    return head(cands);
+  } else {
+    return xaBeX64PpHbmPickCm(tail(cands), cm, bcm);
+  }
+}
+
+// local
+function xaBeX64PpHbmRw(xs: unknown, kreg: bigint, kv: unknown, cval: unknown, lblToBid: unknown, liveInM: unknown, retMask: bigint, acc: unknown): unknown {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const r1 = tail(xs);
+    if (((!(cval === null)) && (op === 1n) && (nth(2n, ins) === kreg) && (!(nth(1n, ins) === kreg)))) {
+      return xaBeX64PpHbmRw(r1, kreg, kv, cval, lblToBid, liveInM, retMask, cons([4n, nth(1n, ins), cval], acc));
+    } else if (((!(cval === null)) &&
+      (op === 145n) &&
+      (nth(1n, ins) === 32n) &&
+      (nth(3n, ins) === kreg) &&
+      (!(nth(2n, ins) === kreg)))) {
+      return xaBeX64PpHbmRw(r1, kreg, kv, cval, lblToBid, liveInM, retMask, cons([4n, nth(2n, ins), cval], acc));
+    } else if (((!(cval === null)) && (op === 136n) && (nth(3n, ins) === kreg))) {
+      return xaBeX64PpHbmRw(r1, kreg, kv, cval, lblToBid, liveInM, retMask, cons([136n, nth(1n, ins), nth(2n, ins), 11n], cons([4n, 11n, cval], acc)));
+    } else if (((!(cval === null)) && (op === 43n) && (nth(3n, ins) === kreg))) {
+      return xaBeX64PpHbmRw(r1, kreg, kv, cval, lblToBid, liveInM, retMask, cons([43n, nth(1n, ins), nth(2n, ins), 11n, nth(4n, ins)], cons([4n, 11n, cval], acc)));
+    } else if (((op === 4n) &&
+      al_equal(nth(2n, ins), kv) &&
+      pairp(r1) &&
+      (head(head(r1)) === 263n) &&
+      (nth(1n, head(r1)) === nth(1n, ins)) &&
+      (!(nth(2n, head(r1)) === nth(1n, ins))) &&
+      al_truthy(xaBeX64PpHbmRegDeadP(nth(1n, ins), tail(r1), lblToBid, liveInM, retMask)))) {
+      return xaBeX64PpHbmRw(tail(r1), kreg, kv, cval, lblToBid, liveInM, retMask, cons([263n, kreg, nth(2n, head(r1))], acc));
+    } else {
+      return xaBeX64PpHbmRw(r1, kreg, kv, cval, lblToBid, liveInM, retMask, cons(ins, acc));
+    }
+  }
+}
+
+// local
+function xaBeX64PpHbmReplaceInit(pfx: unknown, kreg: bigint, kv: unknown, cval: unknown): unknown {
+  if (((!(cval === null)) && pairp(pfx) && al_equal(head(pfx), [4n, kreg, cval]))) {
+    return cons([4n, kreg, kv], tail(pfx));
+  } else {
+    return cons([4n, kreg, kv], pfx);
+  }
+}
+
+// local
+function xaBeX64PpHbmHasBtP(xs: unknown): boolean {
+  if ((xs === null)) {
+    return null;
+  } else if ((head(head(xs)) === 263n)) {
+    return true;
+  } else {
+    return xaBeX64PpHbmHasBtP(tail(xs));
+  }
+}
+
+export function xaBeX64PpHoistBtMask(ir: unknown, noMvRetP: unknown): unknown {
+  if ((!al_truthy(xaBeX64PpHbmHasBtP(ir)))) {
+    return ir;
+  } else {
+    const refM = xaBeX64CollectRefLbls(ir, new Map());
+    const pro = xaBeX64PpHbmPro(ir, 0n, refM, null, new Map(), new Map());
+    if ((pro === null)) {
+      return ir;
+    } else {
+      const pfx = nth(0n, pro);
+      const sm = nth(1n, pro);
+      const rest = nth(2n, pro);
+      const cm = nth(3n, pro);
+      const sp = xaBeX64LvSplit(
+        ir,
+        refM,
+        null,
+        0n,
+        null,
+        null,
+        null,
+        al_bool((!al_truthy(noMvRetP))),
+        null,
+        new Map()
+      );
+      const blksRaw = nth(0n, sp);
+      const lblToBid = nth(1n, sp);
+      const retMask = (al_truthy(nth(2n, sp)) ? 61759n : 61497n);
+      const blks = ((blksRaw === null) ? null : xaBeX64LvPrepBlks(blksRaw, lblToBid, null, retMask, null));
+      const liveInM = ((blks === null) ? null : xaBeX64LvSolve(blks, al_len(blks)));
+      if ((liveInM === null)) {
+        return ir;
+      } else {
+        const sc = xaBeX64PpHbmScan(rest, sm, cm, lblToBid, liveInM, retMask, 0n, 0n, 0n, new Map());
+        if (((sc === null) || (al_len(nth(1n, sc)) === 0n))) {
+          return ir;
+        } else {
+          const bk = xaBeX64PpHbmBestK(mapKeys(nth(1n, sc)), nth(1n, sc), null, 0n);
+          const kv = ((bk === null) ? null : head(bk));
+          const bc = ((bk === null) ? 0n : tail(bk));
+          const fr = ((kv === null) ? -1n : xaBeX64PpHbmPickReg([14n, 15n, 3n], sm, nth(0n, sc)));
+          const cr = (
+            ((fr < 0n) && (!(kv === null)) && (bc >= 5n) && (al_wrap((2n * bc)) > nth(3n, sc)))
+              ? xaBeX64PpHbmPickCm([3n, 14n, 15n], cm, nth(2n, sc))
+              : -1n
+          );
+          const kreg = ((fr >= 0n) ? fr : cr);
+          const cval = (((fr < 0n) && (cr >= 0n)) ? (cm.get(cr) ?? null) : null);
+          if ((kreg < 0n)) {
+            return ir;
+          } else {
+            return xaRevPrepend(
+              xaBeX64PpHbmReplaceInit(pfx, kreg, kv, cval),
+              xaBeX64PpHbmRw(rest, kreg, kv, cval, lblToBid, liveInM, retMask, null)
+            );
+          }
+        }
+      }
+    }
+  }
 }
 
