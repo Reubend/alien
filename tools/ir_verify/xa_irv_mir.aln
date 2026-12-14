@@ -2464,6 +2464,12 @@
 (def xav-amir-pair-fpm ((ins list) prev-ins (fpm xai-fp-map)) -> xai-fp-map
   (let ((op (car ins)))
     (cond
+      ((xav-amir-bsx-nz-p ins fpm)
+       (let* ((d (nth 1 ins))
+              (s (nth 2 ins))
+              (f0 (xav-fpm-del-mask fpm (xav-bit d)))
+              (f1 (if (fx= (fxand (xav-fp-mask fpm) (xav-bit s)) 0) f0 (put f0 d 'raw))))
+         (if (has fpm (fx+ s 16)) (put f1 (fx+ d 16) 'raw) f1)))
       ((not (pairp prev-ins)) fpm)
       ((and (fx= op 141) (eq (car prev-ins) 140) (equal (nth 2 prev-ins) (nth 1 ins)))
        (xav-fpm-del-mask fpm (xav-bit (nth 1 ins))))
@@ -2674,6 +2680,12 @@
                   (if (fx= (fxand m0 (xav-bit (nth 2 ins))) 0)
                     (fxand m0 (fxand (fxxor b 65535) 65535))
                     (fxor m0 b))))
+               ((xav-amir-bsx-nz-p ins fpm)
+                (let ((b (xav-bit (nth 1 ins)))
+                      (s (nth 2 ins)))
+                  (if (fx= (fxand m0 (xav-bit s)) 0)
+                    (fxand m0 (fxand (fxxor b 65535) 65535))
+                    (fxor m0 b))))
                ((xav-amir-bsx-cmove-p ins prev-ins)
                 (let ((b (xav-bit (nth 2 ins)))
                       (s (nth 2 prev-ins))
@@ -2689,7 +2701,7 @@
                ((not (fx= (fxand rmask m0) 0)) (fxor m0 wmask))
                (t (fxand m0 (fxand (fxxor wmask 65535) 65535)))))
          (e0 (get-or fpm 37 0)))
-    (bind (e1 pm) (xav-amir-elbl-step ins prev-ins e0 rmask wmask l2b code-lbls)
+    (bind (e1 pm) (xav-amir-elbl-step ins prev-ins e0 rmask wmask l2b code-lbls (xav-amir-bsx-nz-p ins fpm))
       (let* ((m2 (fxor m1 pm))
              (e2 (fxand e1 (fxand (fxxor m2 65535) 65535)))
              (f1 (if (fx= m2 0) (if (has fpm1 36) (del fpm1 36) fpm1) (put fpm1 36 m2))))
@@ -2737,7 +2749,7 @@
 ;; word), every write that does not compute from a marked register clears it, and every other computation from a marked
 ;; register (add/sub of any immediate, `lea` with a displacement, reg-reg ALU, partial moves, shifts, lea-sib,
 ;; `rep movs`, ...) promotes its written GPRs to key 36.
-(def- xav-amir-elbl-step ((ins list) prev-ins (e0 i64) (rmask i64) (wmask i64) (l2b xai-str-int-map) (code-lbls xai-str-set))
+(def- xav-amir-elbl-step ((ins list) prev-ins (e0 i64) (rmask i64) (wmask i64) (l2b xai-str-int-map) (code-lbls xai-str-set) (nz-bsx-p bool))
   (let ((op (car ins))
         (notw (fxand (fxxor wmask 65535) 65535)))
     (cond
@@ -2753,6 +2765,11 @@
        (let ((b (xav-bit (nth 1 ins)))
              (e1 (fxand e0 notw)))
          (values (if (fx= (fxand e0 (xav-bit (nth 2 ins))) 0) e1 (fxor e1 b)) 0)))
+      (nz-bsx-p
+       (let* ((b (xav-bit (nth 1 ins)))
+              (s (nth 2 ins))
+              (e1 (fxand e0 notw)))
+         (values e1 (if (fx= (fxand e0 (xav-bit s)) 0) 0 b))))
       ((xav-amir-bsx-cmove-p ins prev-ins)
        (let* ((b (xav-bit (nth 2 ins)))
               (s (nth 2 prev-ins))

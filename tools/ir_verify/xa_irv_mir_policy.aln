@@ -1304,6 +1304,122 @@
 (def xav-amir-mv-need-mask ((k i64)) -> i64
   (cond ((fx>= k 4) 262) ((fx= k 3) 6) ((fx= k 2) 4) (t 0)))
 
+;; True when `ins` is `bsf`/`bsr d, s` (78 / 139) whose source `s` is proven nonzero in `fpm[42]`, so the instruction
+;; unconditionally writes all 64 bits of `d` and never observes the prior value of `d`.
+(def xav-amir-bsx-nz-p ((ins list) (fpm xai-fp-map)) -> bool
+  (let ((op (car ins)))
+    (and (or (fx= op 78) (fx= op 139))
+         (not (fx= (fxand (xav-fpm-nz fpm) (xav-bitm (xav-i2 ins))) 0)))))
+
+;; Advance must-nonzero GPR bitmask `fpm[42]` across one non-call instruction `ins`, reading old mask from `fpm` and
+;; writing onto `fpm-out` with zero map mutations when the mask is absent and unchanged.
+(def xav-amir-nz-step ((ins list) prev-ins (op i64) (wmask i64) (fpm xai-fp-map) (fpm-out xai-fp-map)) -> xai-fp-map
+  (let ((nz0 (xav-fpm-nz fpm)))
+    (cond
+      ((fx= nz0 0)
+       (if (eq fpm-out fpm) fpm-out (xav-fpm-nz-put fpm-out 0)))
+      ((fx= op 1)
+       (let* ((d (xav-i1 ins))
+              (s (xav-i2 ins))
+              (db (xav-bitm d))
+              (clr (fxand nz0 (fxand (fxxor db 65535) 65535)))
+              (nz1 (if (fx= (fxand nz0 (xav-bitm s)) 0) clr (fxor clr db))))
+         (if (and (eq fpm-out fpm) (fx= nz1 nz0)) fpm-out (xav-fpm-nz-put fpm-out nz1))))
+      ((and (fx= op 76) (not (xav-amir-bsx-cmove-p ins prev-ins)))
+       (let* ((d (xav-i2 ins))
+              (s (xav-i3 ins))
+              (db (xav-bitm d))
+              (both (and (not (fx= (fxand nz0 db) 0)) (not (fx= (fxand nz0 (xav-bitm s)) 0))))
+              (nz1 (if both nz0 (fxand nz0 (fxand (fxxor db 65535) 65535)))))
+         (if (and (eq fpm-out fpm) (fx= nz1 nz0)) fpm-out (xav-fpm-nz-put fpm-out nz1))))
+      ((fx= wmask 0)
+       (if (eq fpm-out fpm) fpm-out (xav-fpm-nz-put fpm-out nz0)))
+      (t
+       (let ((nz1 (fxand nz0 (fxand (fxxor wmask 65535) 65535))))
+         (if (and (eq fpm-out fpm) (fx= nz1 nz0)) fpm-out (xav-fpm-nz-put fpm-out nz1)))))))
+
+;; Preserve only `keep-m` bits of must-nonzero GPR bitmask `fpm[42]` across a call.
+(def xav-amir-nz-step-call ((keep-m i64) (fpm-in xai-fp-map) (fpm-out xai-fp-map)) -> xai-fp-map
+  (let ((nz1 (fxand (xav-fpm-nz fpm-in) keep-m)))
+    (if (and (eq fpm-out fpm-in) (fx= nz1 (xav-fpm-nz fpm-in)))
+      fpm-out
+      (xav-fpm-nz-put fpm-out nz1))))
+
+;; Identify a ZF-setting instruction before jcc `i0` in `[s, ...)` that proves register `r` nonzero on its `ZF=0` edge;
+;; returns `(values r pol copies-p)` where `pol` is `"e"` or `"ne"` and `copies-p` is true when prior copies share `r != 0`.
+(def- xav-nz-guard-shape ((imap xai-inst-vec) (s i64) (i0 i64)) -> (values i64 str bool)
+  (let ((cc0 (nth 1 (at imap i0))))
+    (if (not (or (equal cc0 "e") (equal cc0 "ne")))
+      (values -1 "" nil)
+      (let ((k (xav-zero-guard-skip-xmm imap s (fx- i0 1))))
+        (if (fx< k s)
+          (values -1 "" nil)
+          (let* ((ins1 (at imap k)) (op1 (car ins1)))
+            (cond
+              ((and (fx= op1 28) (xav-reg-ok-p (xav-i1 ins1)) (equal (xav-i1 ins1) (xav-i2 ins1)))
+               (values (xav-i1 ins1) cc0 t))
+              ((and (fx= op1 10) (xav-reg-ok-p (xav-i1 ins1)) (equal (xav-i2 ins1) 0))
+               (values (xav-i1 ins1) cc0 t))
+              ((and (or (fx= op1 23) (fx= op1 24) (fx= op1 25) (fx= op1 26) (fx= op1 27))
+                    (xav-reg-ok-p (xav-i1 ins1)) (xav-reg-ok-p (xav-i2 ins1)))
+               (values (xav-i1 ins1) cc0 nil))
+              ((and (or (fx= op1 11) (fx= op1 12) (fx= op1 31) (fx= op1 32) (fx= op1 33))
+                    (xav-reg-ok-p (xav-i1 ins1)) (numberp (xav-i2 ins1)) (not (f64p (xav-i2 ins1)))
+                    (xav-i32-ok-p (xav-i2 ins1)))
+               (values (xav-i1 ins1) cc0 nil))
+              ((and (or (fx= op1 34) (fx= op1 35) (fx= op1 36))
+                    (xav-reg-ok-p (xav-i1 ins1)) (fixnump (xav-i2 ins1))
+                    (not (fx= (fxand (xav-i2 ins1) 63) 0)))
+               (values (xav-i1 ins1) cc0 nil))
+              (t (values -1 "" nil)))))))))
+
+;; Target block and GPR bitmask `(values blk mask)` proven nonzero on the `ZF=0` edge leaving block `[s, e)`, or
+;; `(values -1 0)` when the block does not end in a recognized nonzero-proving `jcc`.
+(def xav-nz-guard-edge ((imap xai-inst-vec) (s i64) (e i64) (l2b xai-str-int-map) (fall-blk i64) eq0)
+  -> (values i64 i64)
+  (let ((i0 (fx- e 1)))
+    (if (or (fx< (fx- i0 1) s)
+            (let ((op0 (car (at imap i0)))) (not (or (fx= op0 5) (fx= op0 6)))))
+      (values -1 0)
+      (bind (r pol copies-p) (xav-nz-guard-shape imap s i0)
+        (if (fx< r 0)
+          (values -1 0)
+          (let* ((tgt (nth 2 (at imap i0)))
+                 (tk (xav-lbl-key tgt))
+                 (blk (cond
+                        ((equal pol "e")
+                         (if (or (xav-trap-label-p tgt) (and (has l2b tk) (not (fx= (get l2b tk) fall-blk))))
+                           fall-blk -1))
+                        ((equal pol "ne")
+                         (if (and (has l2b tk) (not (fx= (get l2b tk) fall-blk))) (get l2b tk) -1))
+                        (t -1))))
+            (if (fx< blk 0)
+              (values -1 0)
+              (let ((mask (if copies-p
+                            (let* ((k (xav-zero-guard-skip-xmm imap s (fx- i0 1)))
+                                   (vids (xav-vid-sim-loop imap s k (xav-eq-to-vids eq0 0 (map)) 16))
+                                   (vr (get-or vids r r)))
+                              (fxor (xav-vid-match-mask-loop vids vr vr 0 0) (xav-bitm r)))
+                            (xav-bitm r))))
+                (values blk mask)))))))))
+
+;; Set must-nonzero GPR bits `nz-m` inside `fpm[42]` on every edge entering `nz-blk`.
+(def xav-amir-mark-nz-edges ((edges xai-edge-list) (nz-blk i64) (nz-m i64) (acc xai-edge-list)) -> xai-edge-list
+  (if (null edges)
+    (reverse acc)
+    (let* ((ed (car edges))
+           (st (cdr ed)))
+      (if (not (fx= (car ed) nz-blk))
+        (xav-amir-mark-nz-edges (cdr edges) nz-blk nz-m (cons ed acc))
+        (let* ((fpm (at st 10))
+               (nz1 (fxor (xav-fpm-nz fpm) nz-m))
+               (nfpm (xav-fpm-nz-put fpm nz1))
+               (nst (xav-amir-st-cfi-of
+                      (xav-amir-mk-st (at st 0) (at st 1) (at st 2) (at st 3) (at st 4) (at st 5) (at st 6)
+                        (at st 7) (at st 8) (at st 9) nfpm (at st 11) (at st 12) (at st 13))
+                      st)))
+          (xav-amir-mark-nz-edges (cdr edges) nz-blk nz-m (cons (cons (car ed) nst) acc)))))))
+
 ;; Call-clobbered dead-register mask (state slot 13) after one non-call instruction: overwriting a register clears its
 ;; bit, a computation from a dead register propagates it, and a reload from a `'clob` frame spill sets it.
 (def- xav-amir-clob-dead-mask ((ins list) prev-ins (c0 i64) (spill bool) (rsp i64) (framed bool) (rslots xai-rslots-map)
@@ -1323,6 +1439,10 @@
            (and (or (fx= op 24) (fx= op 27) (fx= op 163)) (equal (xav-i1 ins) (xav-i2 ins))))
        (fxand c0 notw))
       ((fx= op 1)
+       (if (fx= (fxand c0 (xav-bitm (xav-i2 ins))) 0)
+         (fxand c0 notw)
+         (fxor (fxand c0 notw) (xav-bitm (xav-i1 ins)))))
+      ((xav-amir-bsx-nz-p ins fpm)
        (if (fx= (fxand c0 (xav-bitm (xav-i2 ins))) 0)
          (fxand c0 notw)
          (fxor (fxand c0 notw) (xav-bitm (xav-i1 ins)))))

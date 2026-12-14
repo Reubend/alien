@@ -375,6 +375,13 @@
                                   (xav-amir-adr-reg-p d (at st 3) (at st 8) (at st 10) cd)))
                        (fxshl db 21) 0)))
          (fxor (if (fx= (fxand cd clr) 0) cd (fxand cd (fxxor clr -1))) set-a)))
+      ((78 139)
+       (if (xav-amir-bsx-nz-p ins (at st 10))
+         (let* ((d (xav-i1 ins)) (s (xav-i2 ins)) (db (xav-bitm d))
+                (clr (fxor (fxshl db 21) (fxshl db 37)))
+                (set-a (if (xav-amir-adr-reg-p s (at st 3) (at st 8) (at st 10) cd) (fxshl db 21) 0)))
+           (fxor (if (fx= (fxand cd clr) 0) cd (fxand cd (fxxor clr -1))) set-a))
+         (xav-amir-adr-cd-alu ins prev-ins op st cd rw)))
       (76
        (let* ((d (xav-i2 ins)) (s (xav-i3 ins)) (db (xav-bitm d)) (sb (xav-bitm s))
               (bsx-p (xav-amir-bsx-cmove-p ins prev-ins))

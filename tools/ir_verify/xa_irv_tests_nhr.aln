@@ -1043,7 +1043,8 @@
            (ev 1 (tier2-v1 (sig (params val) (rets val val) (raw-mv))
                    (layout (0 val gpr 0)) 0 0 (entry-copy 0 0) (calls))))))
       "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"))
-    (append (xav-pol-neg-bsx-fpx-cases) (xav-pol-neg-t2-wrs-zgrd-cases))))
+    (append (xav-pol-neg-bsx-fpx-cases)
+      (append (xav-pol-neg-t2-wrs-zgrd-cases) (xav-pol-neg-bsx-nz-prespill-cases)))))
 
 ;; Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.
 (def- xav-pol-neg-t2-wrs-zgrd-cases () -> list
@@ -1330,7 +1331,8 @@
               (list "xfn_r387p2_leaf" 0 80 t
                 '((0 "xfn_r387p2_leaf") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err")
                   (18 12) (4 12 16) (1 0 12) (19 12) (21)))))))
-    (append (xav-pol-pos-bsx-fpx-cases) (xav-pol-pos-t2-wrs-zgrd-cases))))
+    (append (xav-pol-pos-bsx-fpx-cases)
+      (append (xav-pol-pos-t2-wrs-zgrd-cases) (xav-pol-pos-bsx-nz-prespill-cases)))))
 
 ;; Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
 ;; `aux.fx` preservation, and `xav-zero-guard-shape` (`and-rr` + pure XMM `pxor` + full x86-64 `setcc` cc-negation).
@@ -1401,3 +1403,160 @@
         '((0 "xfn_zgp2") (18 5) (1 5 4) (20 1) (20 7) (1 1 7) (28 1 1) (140 "g" 1) (141 1) (5 "le" 9602)
           (4 0 7) (1 4 5) (19 5) (21)
           (0 9602) (3 5 -16 1) (4 7 16) (9 "rt_alloc") (4 0 7) (1 4 5) (19 5) (21))))))
+
+;; Positive regressions for pre-spill closure-guard alias preservation across GS/ALU/running-GC ops, NHR `bsf+cmove`
+;; full-def on `r13`, must-nonzero `bsf`/`bsr` guards (`sar`/`xor` + `je`), and zero-polarity tag-7 fixnum implications.
+(def- xav-pol-pos-bsx-nz-prespill-cases () -> list
+  (let ((cal (list "xfn_bnzp_h" 0 0 t '((0 "xfn_bnzp_h") (4 0 7) (21)))))
+    (list
+      ;; Pre-spill `[rbp-16] = rdi` survives `(150 200 0)`, `(37 11 6)`, `(142 5 -8 1)` and `(142 5 -24 7)` into tag-4 guard.
+      (list "clo-pos-prespill-gs-imul-gcd" nil
+        (xav-pol-dump "xfn_bnp1" 2
+          '((0 "xfn_bnp1") (18 5) (1 5 4) (20 1) (20 7) (12 4 16)
+            (3 5 -16 7) (150 200 0) (37 11 6) (142 5 -8 1) (142 5 -24 7)
+            (14 11 7 -4) (13 11 7) (5 "ne" 9701) (1 7 6)
+            (2 10 5 -16) (2 11 10 4) (59 11)
+            (0 9701) (142 5 -16 7) (1 4 5) (19 5) (21))))
+      ;; NHR framed function: `bsf r13, rdi; cmove r13, r11` fully defines saved `r13` before reading it.
+      (list "nhr-pos-r13-bsf-cmove" t
+        (xav-pol-fns-dump
+          (list (list "xfn_bnp2" 0 112 nil
+                  '((0 "xfn_bnp2") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err")
+                    (18 5) (1 5 4) (20 1515870755) (12 4 24)
+                    (3 5 -16 12) (3 5 -24 13)
+                    (4 11 64) (78 13 7) (76 "e" 13 11) (1 0 13)
+                    (2 12 5 -16) (2 13 5 -24) (1 4 5) (19 5) (21))))))
+      ;; `sar rax, 3; je L; bsf r11, rax`: nonzero shift count sets ZF=(rax==0), proving `rax != 0` on fallthrough.
+      (list "bsx-pos-nz-sar-je-bsf" nil
+        (xav-pol-fns-dump
+          (list (list "xfn_bnp3" 0 0 t
+                  '((0 "xfn_bnp3") (18 5) (1 5 4) (20 0) (12 4 8) (9 "xfn_bnzp_h")
+                    (36 0 3) (5 "e" 9703) (78 11 0) (34 11 3) (1 6 11) (4 7 7) (9 "rt_b_vec_ref")
+                    (0 9703) (4 0 7) (1 4 5) (19 5) (21)))
+                cal)))
+      ;; Cross-block `xor rax, rbx; je L; ...; bsr r11, rax`: `rax != 0` survives through intermediate branch.
+      (list "bsx-pos-nz-xor-je-crossblk-bsr" nil
+        (xav-pol-fns-dump
+          (list (list "xfn_bnp4" 1 0 t
+                  '((0 "xfn_bnp4") (18 5) (1 5 4) (20 1) (18 3) (9 "xfn_bnzp_h")
+                    (27 0 3) (5 "e" 9704) (10 3 0) (5 "e" 9704) (139 11 0) (33 11 63)
+                    (34 11 3) (1 6 11) (1 7 3) (9 "rt_b_vec_ref")
+                    (0 9704) (4 0 7) (2 3 5 -16) (1 4 5) (19 5) (21)))
+                cal)))
+      ;; Zero-polarity `(1 r10 rdi) (31 r10 7)` + simultaneous `z-mask` union at `(28 r10 r10) (5 "ne" L)`:
+      ;; proves both `r10 == 0` and `rdi` are fixnums so `sub r10, rdi` and `imul raw, rdi` stay tagged across `rt_alloc`.
+      (list "impl-pos-tag7-zero-polarity-and-zmask-union" nil
+        (xav-pol-dump "xfn_bnp5" 2
+          '((0 "xfn_bnp5") (18 5) (1 5 4) (20 2) (20 7) (20 7)
+            (1 10 7) (31 10 7) (5 "e" 9705) (10 10 6) (5 "ne" 9706)
+            (0 9705) (28 10 10) (5 "ne" 9706) (24 10 7) (3 5 -16 10)
+            (4 8 3) (37 8 7) (3 5 -24 8) (4 7 16) (9 "rt_alloc")
+            (0 9706) (4 0 7) (1 4 5) (19 5) (21)))))))
+
+;; Negative regressions for `op 142` pre-spill overwrites, NHR `bsf` leaks, invalid nonzero guards, and tag-7 polarity/clobbers.
+(def- xav-pol-neg-bsx-nz-prespill-cases () -> list
+  (let ((cal (list "xfn_bnzn_h" 0 0 t '((0 "xfn_bnzn_h") (4 0 7) (21)))))
+    (list
+      ;; Overwriting the pre-spilled slot `[rbp-16]` with `(142 5 -16 7)` drops the alias.
+      (list "clo-neg-prespill-imm142-overwrite" nil
+        (xav-pol-dump "xfn_bnn1" 1
+          '((0 "xfn_bnn1") (18 5) (1 5 4) (20 1) (20 7)
+            (3 5 -16 7) (142 5 -16 7)
+            (14 11 7 -4) (13 11 7) (5 "ne" 9711) (1 7 6)
+            (2 10 5 -16) (2 11 10 4) (59 11)
+            (0 9711) (142 5 -16 7) (1 4 5) (19 5) (21)))
+        "xfn_bnn1@13: unverified call-r target r11")
+      ;; Misaligned `(142 5 -28 0)` in raw area fails closed and drops all pre-spill aliases.
+      (list "clo-neg-prespill-imm142-misaligned" nil
+        (xav-pol-dump "xfn_bnn2" 1
+          '((0 "xfn_bnn2") (18 5) (1 5 4) (20 1) (20 7) (12 4 16)
+            (3 5 -16 7) (142 5 -28 0)
+            (14 11 7 -4) (13 11 7) (5 "ne" 9712) (1 7 6)
+            (2 10 5 -16) (2 11 10 4) (59 11)
+            (0 9712) (142 5 -16 7) (1 4 5) (19 5) (21)))
+        "xfn_bnn2@14: unverified call-r target r11")
+      ;; Lone `bsf r13, rdi` without `cmove` leaves caller's `r13` observable on zero source.
+      (list "nhr-neg-r13-bsf-lone-read" t
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn3" 0 112 nil
+                  '((0 "xfn_bnn3") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err")
+                    (18 5) (1 5 4) (20 1515870755) (12 4 24)
+                    (3 5 -16 12) (3 5 -24 13)
+                    (78 13 7) (1 0 13)
+                    (2 12 5 -16) (2 13 5 -24) (1 4 5) (19 5) (21)))))
+        "xfn_bnn3@11: R4 violation: read of unsaved/uninitialized heap reg r13")
+      ;; `bsf r13, rdi; cmovne r13, r11` keeps caller's `r13` when `rdi == 0`.
+      (list "nhr-neg-r13-bsf-cmovne" t
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn4" 0 112 nil
+                  '((0 "xfn_bnn4") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err")
+                    (18 5) (1 5 4) (20 1515870755) (12 4 24)
+                    (3 5 -16 12) (3 5 -24 13)
+                    (4 11 64) (78 13 7) (76 "ne" 13 11) (1 0 13)
+                    (2 12 5 -16) (2 13 5 -24) (1 4 5) (19 5) (21)))))
+        "xfn_bnn4@12: R4 violation: read of unsaved/uninitialized heap reg r13")
+      ;; `bsf r13, r13` reads uninitialized `r13` as source.
+      (list "nhr-neg-r13-bsf-self-src" t
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn5" 0 112 nil
+                  '((0 "xfn_bnn5") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err")
+                    (18 5) (1 5 4) (20 1515870755) (12 4 24)
+                    (3 5 -16 12) (3 5 -24 13)
+                    (4 11 64) (78 13 13) (76 "e" 13 11) (1 0 13)
+                    (2 12 5 -16) (2 13 5 -24) (1 4 5) (19 5) (21)))))
+        "xfn_bnn5@11: R4 violation: read of unsaved/uninitialized heap reg r13")
+      ;; `sar rax, 0; je L; bsf r11, rax`: shift count 0 does NOT modify ZF, so `rax` is NOT proven nonzero.
+      (list "bsx-neg-nz-sar0-je-bsf" nil
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn6" 0 0 t
+                  '((0 "xfn_bnn6") (18 5) (1 5 4) (20 0) (12 4 8) (9 "xfn_bnzn_h")
+                    (36 0 0) (5 "e" 9716) (78 11 0) (34 11 3) (1 6 11) (4 7 7) (9 "rt_b_vec_ref")
+                    (0 9716) (4 0 7) (1 4 5) (19 5) (21)))
+                cal))
+        "xfn_bnn6@12: call-clobbered register passed in rsi to rt_b_vec_ref")
+      ;; `cmp rax, 8; je L; bsf r11, rax`: `rax != 8` does NOT prove `rax != 0`.
+      (list "bsx-neg-nz-cmp-nonzero-je-bsf" nil
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn7" 0 0 t
+                  '((0 "xfn_bnn7") (18 5) (1 5 4) (20 0) (12 4 8) (9 "xfn_bnzn_h")
+                    (10 0 8) (5 "e" 9717) (78 11 0) (34 11 3) (1 6 11) (4 7 7) (9 "rt_b_vec_ref")
+                    (0 9717) (4 0 7) (1 4 5) (19 5) (21)))
+                cal))
+        "xfn_bnn7@12: call-clobbered register passed in rsi to rt_b_vec_ref")
+      ;; CFG join with one unguarded path drops `rax` from `fpm[42]` before `bsf r11, rax`.
+      (list "bsx-neg-nz-join-drops-bsf" nil
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn8" 1 0 t
+                  '((0 "xfn_bnn8") (18 5) (1 5 4) (20 1) (18 3) (9 "xfn_bnzn_h")
+                    (10 3 0) (5 "e" 9718) (28 0 0) (5 "e" 9719)
+                    (0 9718) (78 11 0) (34 11 3) (1 6 11) (1 7 3) (9 "rt_b_vec_ref")
+                    (0 9719) (4 0 7) (2 3 5 -16) (1 4 5) (19 5) (21)))
+                cal))
+        "xfn_bnn8@15: call-clobbered register passed in rsi to rt_b_vec_ref")
+      ;; Overwriting `rax` after `xor rax, rbx; je L` kills `rax` from `fpm[42]`.
+      (list "bsx-neg-nz-clobbered-between-bsf" nil
+        (xav-pol-fns-dump
+          (list (list "xfn_bnn9" 1 0 t
+                  '((0 "xfn_bnn9") (18 5) (1 5 4) (20 1) (18 3) (9 "xfn_bnzn_h")
+                    (27 0 3) (5 "e" 9720) (1 0 3) (78 11 0) (34 11 3) (1 6 11) (1 7 3) (9 "rt_b_vec_ref")
+                    (0 9720) (4 0 7) (2 3 5 -16) (1 4 5) (19 5) (21)))
+                cal))
+        "xfn_bnn9@13: call-clobbered register passed in rsi to rt_b_vec_ref")
+      ;; Tag-7 implication on wrong (`ne` taken) branch must NOT refine `rdi` as fixnum.
+      (list "impl-neg-tag7-wrong-branch-jne" nil
+        (xav-pol-dump "xfn_bnn10" 1
+          '((0 "xfn_bnn10") (18 5) (1 5 4) (20 1) (20 7)
+            (1 10 7) (31 10 7) (5 "e" 9720) (10 10 6) (5 "ne" 9722)
+            (0 9720) (28 10 10) (5 "ne" 9721)
+            (0 9722) (4 0 7) (1 4 5) (19 5) (21)
+            (0 9721) (4 8 3) (37 8 7) (3 5 -16 8) (4 7 16) (9 "rt_alloc") (4 0 7) (1 4 5) (19 5) (21)))
+        "xfn_bnn10@23: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc")
+      ;; Clobbering `rdi` after `(1 r10 rdi) (31 r10 7)` kills the cross-block tag-7 implication.
+      (list "impl-neg-tag7-witness-clobbered" nil
+        (xav-pol-dump "xfn_bnn11" 1
+          '((0 "xfn_bnn11") (18 5) (1 5 4) (20 1) (20 7)
+            (1 10 7) (31 10 7) (5 "e" 9723) (10 10 6) (5 "ne" 9724)
+            (0 9723) (1 7 6) (28 10 10) (5 "ne" 9724)
+            (4 8 3) (37 8 7) (3 5 -16 8) (4 7 16) (9 "rt_alloc")
+            (0 9724) (4 0 7) (1 4 5) (19 5) (21)))
+        "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"))))
