@@ -1804,7 +1804,17 @@
                     (if (!= (and fl 1) 0)
                       (ret (true) 1)
                       (ret (i64->val imm) 1)))))
+              ;; Guard m in the 1-slot unwind record (TC+69656..69688) so a caught OOM or sandbox abort
+              ;; inside rt_wire_decode frees m (and releases any SHARED_BIN / future / remote-pend holds).
+              (let ((tcr i64 (tc-load base)))
+                (store i64 (i64->ptr ts_i) 0 (or m 1))
+                (store i64 (i64->ptr (+ tcr 69656)) 0 0)
+                (store i64 (i64->ptr (+ tcr 69664)) 0 0)
+                (store i64 (i64->ptr (+ tcr 69672)) 0 ts_i)
+                (store i64 (i64->ptr (+ tcr 69680)) 0 1)
+                (store i64 (i64->ptr (+ tcr 69688)) 0 0))
               (let-mv ((mv val) (ok i64)) (call "rt_wire_decode" m)
+                (call "rt_w2p_pool_rec_clear")
                 (call-void "rt_w2p_msg_free" m)
                 (let ((tc1 i64 (tc-load base)))
                   (if (!= (load i64 (i64->ptr (+ tc1 69720)) 0) 0)

@@ -2470,8 +2470,9 @@
                       (let ((ring i64 (load i64 (i64->ptr (sym-addr "rt_pool_fut_ring")) 0)))
                         (if (== ring 0)
                           (progn
-                            (set! ring (call "rt_perm_alloc" 2048))
-                            (store-rel i64 (i64->ptr (sym-addr "rt_pool_fut_ring")) 0 ring)))
+                            (set! ring (call "rt_perm_alloc_try" 2048))
+                            (if (!= ring 0)
+                              (store-rel i64 (i64->ptr (sym-addr "rt_pool_fut_ring")) 0 ring))))
                         (if (!= ring 0)
                           (let* ((hd i64 (load i64 (i64->ptr (sym-addr "rt_pool_fut_head")) 0))
                                  (tl i64 (load i64 (i64->ptr (sym-addr "rt_pool_fut_tail")) 0)))

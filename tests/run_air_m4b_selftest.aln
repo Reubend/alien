@@ -960,9 +960,14 @@
          (m1k (rep-bytes pair00 1024 nil))
          (op7-pl (bytes-concat (list (bytes-byte 7) (bytes-u32 65537)
                                      (rep-bytes m1k 64 nil) pair00)))
+         (op13-pl (bytes-concat (list (bytes-byte 13) (bytes-u32 1)
+                                      (bytes-byte 1) (bytes-u64 42) (bytes-u64 4614253070214989087))))
+         (op14-pl (bytes-concat (list (bytes-byte 14) (bytes-u32 1) (bytes-byte 0) (bytes-u64 99))))
          (done-pl (bytes-concat (list (bytes-byte 4) (bytes-u32 4) \"done\"))))
     (bytes-write-file (mk-frame pid op5-pl) \"bomb5.bin\" 420)
     (bytes-write-file (mk-frame pid op7-pl) \"bomb7.bin\" 420)
+    (bytes-write-file (mk-frame pid op13-pl) \"bomb13.bin\" 420)
+    (bytes-write-file (mk-frame pid op14-pl) \"bomb14.bin\" 420)
     (bytes-write-file (mk-frame pid done-pl) \"done.bin\" 420)))
 "))
              (c-srv (compile-alien ctx nil srv-src "tcp_wire_srv")))
@@ -1015,6 +1020,8 @@ send_wire_file() {
 }
 send_wire_file \"bomb5.bin\" 1
 send_wire_file \"bomb7.bin\" 1
+send_wire_file \"bomb13.bin\" 1
+send_wire_file \"bomb14.bin\" 1
 send_wire_file \"done.bin\" 0
 ")
                              (rb (sh/exec-cmd (list bash-bin "-s" "--" w (str wport) tbin) wire-sh))
@@ -3425,24 +3432,40 @@ send_wire_file \"done.bin\" 0
              (om (s/rstrip-nl (at rm 1))))
         (if (or (not (fx= (at rm 0) 0)) (not (equal om "(24503500 2 800020000 40504501 40504501 32004204)")))
           (cons nil (cat "FAIL: arena growth " label " main (default heap) got: " om " " (at rm 2)))
-          (let* ((rl (sh/exec-cmd (append (list "/bin/sh" "-c" "ulimit -v 8000000 && exec \"$@\"" "sh")
-                                          (append cmd-prefix
-                                                  (list "--gc-size" "65536" "--gc-stats" "--call" "grow-keep")))
-                                  ""))
-                 (ol (s/rstrip-nl (at rl 1)))
-                 (gl (gc-collections-of (at rl 2))))
+          (let* ((rl-ok (sh/exec-cmd (append (list "/bin/sh" "-c" "ulimit -v 8000000 && exec \"$@\"" "sh")
+                                             (append cmd-prefix
+                                                     (list "--gc-size" "65536" "--gc-stats" "--call" "grow-keep")))
+                                     ""))
+                 (oo (s/rstrip-nl (at rl-ok 1)))
+                 (go (gc-collections-of (at rl-ok 2))))
             (cond
-              ((or (not (fx= (at rl 0) 0)) (not (equal ol "24503500")) (fx< gl 0))
-               (cons nil (cat "FAIL: arena growth " label " grow-keep under RLIMIT_AS got '" ol "' (rc="
-                              (str (at rl 0)) "): " (at rl 2))))
-              ((fx= gl 0)
-               (cons nil (cat "FAIL: arena growth " label " grew under a finite RLIMIT_AS (0 GCs)")))
-              (t (cons t nil)))))))))
+              ((or (not (fx= (at rl-ok 0) 0)) (not (equal oo "24503500")) (fx< go 0))
+               (cons nil (cat "FAIL: arena growth " label " grow-keep under generous RLIMIT_AS got '" oo "' (rc="
+                              (str (at rl-ok 0)) "): " (at rl-ok 2))))
+              ((not (fx= go 0))
+               (cons nil (cat "FAIL: arena growth " label " skipped reservation under generous RLIMIT_AS ("
+                              (str go) " GCs)")))
+              (t
+               ;; rt_w1s_map_nursery requires RLIMIT_AS >= 16 * (4 * sz) = 64 * sz; 10 MiB nursery needs 640 MiB,
+               ;; so a 500 MiB RLIMIT_AS must map no reservation and collect on a ~12 MiB arena scope.
+               (let* ((rl (sh/exec-cmd (append (list "/bin/sh" "-c" "ulimit -v 500000 && exec \"$@\"" "sh")
+                                               (append cmd-prefix
+                                                       (list "--gc-size" "10485760" "--gc-stats" "--call" "grow-tight")))
+                                       ""))
+                      (ol (s/rstrip-nl (at rl 1)))
+                      (gl (gc-collections-of (at rl 2))))
+                 (cond
+                   ((or (not (fx= (at rl 0) 0)) (not (equal ol "125000250000")) (fx< gl 0))
+                    (cons nil (cat "FAIL: arena growth " label " grow-tight under tight RLIMIT_AS got '" ol "' (rc="
+                                   (str (at rl 0)) "): " (at rl 2))))
+                   ((fx= gl 0)
+                    (cons nil (cat "FAIL: arena growth " label " grew under tight RLIMIT_AS < 16*rsz (0 GCs)")))
+                   (t (cons t nil))))))))))))
 
 ;; Section 16: portable with-arena region growth (x86-64 air-m4b and AArch64). A scope that outgrows the GC64K
 ;; nursery grows into its 4x MAP_NORESERVE reservation instead of collecting (0 GCs); the outermost exit and every
 ;; GC shrink it back; escapes, return-val unwinds, exhaustion and a pmap from a grown scope stay correct; a finite
-;; RLIMIT_AS maps no reservation.
+;; RLIMIT_AS >= 16*rsz keeps the reservation while a tight RLIMIT_AS < 16*rsz maps none and collects.
 (def- sec-16-arena-growth (ctx pass) (!io !fs !exec)
   (let* ((src (write-src ctx "arena_grow.aln"
 "(def- mklist ((n i64) (acc list)) -> list
@@ -3451,6 +3474,8 @@ send_wire_file \"done.bin\" 0
   (if (null xs) acc (sum-list (cdr xs) (fx+ acc (car xs)))))
 (def grow-keep ()
   (with-arena (sum-list (mklist 7000 nil) 0)))
+(def grow-tight ()
+  (with-arena (sum-list (mklist 500000 nil) 0)))
 (def grow-nested ()
   (let ((x (with-arena (with-arena (car (mklist 8000 nil))))))
     (fx+ x (car (mklist 6250 nil)))))
@@ -3824,7 +3849,71 @@ send_wire_file \"done.bin\" 0
          (st (if (car st) (sec-11k-r4-mapkeys-det ctx (cdr st)) st)))
     st))
 
-;; Runs Sections 11l through 18, short-circuiting on the first failure.
+;; Section 19: caught-OOM recv wire-decode message cleanup (stock + ACR) and ACR linear-send adoption under ALIEN_MAX_HEAP.
+(def- sec-19-recv-oom-and-mv-cap (ctx pass) (!fs !exec)
+  (let* ((oom-src (write-src ctx "recv_decode_oom.aln"
+"(def- scan-int ((ln str) (idx i64) (n i64) (a i64)) -> i64
+  (if (fx>= idx n) a
+    (let ((c (byte ln idx)))
+      (if (and (fx>= c 48) (fx<= c 57))
+        (scan-int ln (fx+ idx 1) n (fx+ (fx* a 10) (fx- c 48)))
+        (if (fx> a 0) a (scan-int ln (fx+ idx 1) n a))))))
+(def- vm-size-kb () -> i64 !fs-ro
+  (let* ((st (read-file \"/proc/self/status\"))
+         (i (string-find st \"VmSize:\" 0)))
+    (if (fx< i 0) -1
+      (let* ((nl (string-find st \"\\n\" i))
+             (ln (substring st (+ i 7) nl)))
+        (scan-int ln 0 (len ln) 0)))))
+(def- run-oom ((me any) (msg any) (k i64) (errs i64)) -> i64 (!actors !try)
+  (if (fx<= k 0) errs
+    (progn
+      (send me msg)
+      (let ((r (xa-try (lambda () (recv)))))
+        (run-oom me msg (fx- k 1) (if (eq (at r 0) 'err) (fx+ errs 1) errs))))))
+(def main () (!io !fs-ro !actors !try)
+  (let* ((me (self))
+         (u (u8-vec-make 600000 65))
+         (msg (list u u u))
+         (_w (run-oom me msg 20 0))
+         (v1 (vm-size-kb))
+         (errs (run-oom me msg 60 0))
+         (v2 (vm-size-kb))
+         (dk (fx- v2 v1)))
+    (print (list errs (fx< dk 32768)))))
+(main)
+"))
+         (mv-src (write-src ctx "acr_mv_mcap.aln"
+"(import acr_linear :as lin)
+(def main () (!io !actors !try)
+  (let* ((me (self))
+         ((v !i64-vec) (i64-vec-make 16384 42)))
+    (send me v)
+    (let ((r (xa-try (lambda () (lin/recv-i64-vec 5000)))))
+      (print (list (at r 0) (if (eq (at r 0) 'ok) (len (at r 1)) (at r 1)))))))
+(main)
+"))
+         (c-stk (compile-alien ctx nil oom-src "recv_decode_oom.x64"))
+         (c-acr (if (car c-stk) (compile-alien ctx (list "--acr") oom-src "recv_decode_oom.acr") c-stk))
+         (c-mv (if (car c-acr) (compile-alien ctx (list "--acr" "--lib-dir" "lib") mv-src "acr_mv_mcap.acr") c-acr)))
+    (if (not (car c-mv))
+      c-mv
+      (let* ((r1 (sh/exec-env (list (cons "ALIEN_MAX_HEAP" "1048576")) (list (cdr c-stk) "--gc-size" "65536") ""))
+             (o1 (s/rstrip-nl (at r1 1)))
+             (r2 (sh/exec-env (list (cons "ALIEN_MAX_HEAP" "1048576")) (list (cdr c-acr) "--gc-size" "65536") ""))
+             (o2 (s/rstrip-nl (at r2 1)))
+             (r3 (sh/exec-env (list (cons "ALIEN_MAX_HEAP" "8388608")) (list (cdr c-mv)) ""))
+             (o3 (s/rstrip-nl (at r3 1))))
+        (cond
+          ((or (not (fx= (at r1 0) 0)) (not (equal o1 "(60 t)")))
+           (cons nil (cat "FAIL: stock recv wire-decode OOM leaked message buffer: " o1 " " (at r1 2))))
+          ((or (not (fx= (at r2 0) 0)) (not (equal o2 "(60 t)")))
+           (cons nil (cat "FAIL: ACR recv wire-decode OOM leaked message buffer: " o2 " " (at r2 2))))
+          ((or (not (fx= (at r3 0) 0)) (not (equal o3 "(ok 16384)")))
+           (cons nil (cat "FAIL: ACR linear-send adoption under ALIEN_MAX_HEAP=8MiB failed: " o3 " " (at r3 2))))
+          (t (cons t (fx+ pass 3))))))))
+
+;; Runs Sections 11l through 19, short-circuiting on the first failure.
 (def- run-part-4 (ctx pass) (!io !fs-ro !fs !exec)
   (let* ((st (sec-11l-r4-packed-chunk ctx pass))
          (st (if (car st) (sec-11m-r4-perf-reg ctx (cdr st)) st))
@@ -3843,7 +3932,8 @@ send_wire_file \"done.bin\" 0
          (st (if (car st) (sec-16-arena-growth ctx (cdr st)) st))
          (st (if (car st) (sec-17-m3-statx-fallback ctx (cdr st)) st))
          (st (if (car st) (sec-17-w3-air-tco-o2 ctx (cdr st)) st))
-         (st (if (car st) (sec-18-export-def-guards ctx (cdr st)) st)))
+         (st (if (car st) (sec-18-export-def-guards ctx (cdr st)) st))
+         (st (if (car st) (sec-19-recv-oom-and-mv-cap ctx (cdr st)) st)))
     st))
 
 ;; Resolves optional positional work-dir or creates an owned temp dir, returning #(ok w own-w err).
