@@ -1,0 +1,216 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; Wave C6 whole-program reachability DCE / dead-export stripping coverage:
+;; 1. Unreachable imported `mod/fn` exports (and their transitive private helpers + literal strings) are stripped
+;;    from emitted binaries by default, while `--no-shake` retains them.
+;; 2. Live imported `mod/fn` exports reached via direct calls, 3-module transitive chains, higher-order values,
+;;    closure captures, `case`/`cond`/`let`, static trait `impl`, and `dyn` trait `pack-dyn` all survive intact.
+;; 3. Standalone `(module ...)` units with no entry-unit defs/top-level forms/ABI exports retain module exports.
+;; 4. Static `--strict-types` checking still rejects type errors inside dead imported exports.
+;; 5. An unused `!io` export does not reject a `--caps none` caller of a pure export, while calling it does.
+;; 6. Importing an extra unused 60-function utility module adds zero binary size bloat.
+;; 7. Imported `(export-c ...)` and `(ffi-callback ...)` targets survive `--lib --out-obj` builds.
+
+;; Return the CLI binary path from either repo root or a nested test working directory.
+(def- alien-bin () -> str !fs-ro
+  (if (sys-stat "build/alien") "build/alien" "../build/alien"))
+
+;; Compile `src` with `flags` to `out-bin` and run `--call fn-name`, returning `(rc stdout stderr)`.
+(def- build-and-call ((alien str) (flags (list str)) (src str) (out-bin str) (fn-name str))
+                     -> (list any) (!exec !fs-ro)
+  (let ((cr (sys-exec (append (list alien) (append flags (list "--file" src "--bin" out-bin))) "")))
+    (if (not (fx= (car cr) 0))
+      (error (cat "compile failed: " (nth 2 cr)))
+      (sys-exec (list out-bin "--call" fn-name) ""))))
+
+;; True when binary file `path` contains literal ASCII substring `needle`.
+(def- bin-has-p ((path str) (needle str)) -> bool !fs-ro
+  (fx>= (string-find (read-file path) needle 0) 0))
+
+;; Build `n` unused exported helper definitions inside a synthetic utility module.
+(def- gen-unused-defs ((i i64) (n i64) (acc str)) -> str
+  (if (fx>= i n)
+    acc
+    (gen-unused-defs (fx+ i 1) n
+      (cat acc "  (def u" (str i) " ((x i64)) -> i64 (let ((s \"C6_BLOAT_SENTINEL_" (str i) "\")) (fx+ x (len s))))\n"))))
+
+;; Build the export list string `u0 u1 ... u{n-1}` for the synthetic utility module.
+(def- gen-unused-exps ((i i64) (n i64) (acc str)) -> str
+  (if (fx>= i n)
+    acc
+    (gen-unused-exps (fx+ i 1) n (cat acc " u" (str i)))))
+
+;; Run all 7 Wave C6 dead-export stripping & soundness checks inside a private scratch directory.
+(def main () -> (list any) (!exec !fs-ro !fs-rw !try)
+  (let* ((alien (alien-bin))
+         (mk (sys-exec (list "mktemp" "-d" "/tmp/c6-dce.XXXXXXXX") "")))
+    (if (not (fx= (car mk) 0))
+      (error "mktemp failed")
+      (let* ((tmp (nth 1 mk))
+             (dir (sub tmp 0 (fx- (len tmp) 1)))
+             (res
+               (xa-try
+                 (lambda ()
+                   ;; 1 & 2: Strip dead imported exports/strings while preserving all live call patterns + traits/dyn.
+                   (let* ((s1 (cat dir "/t_strip.aln"))
+                          (b1 (cat dir "/t_strip"))
+                          (b1-ns (cat dir "/t_strip_noshake"))
+                          (_w1 (write-file s1
+                                 (cat
+                                   "(module leaf_c (export c-inc c-dead)\n"
+                                   "  (def- c-dead-priv () -> str \"C6_DEAD_PRIV_SENTINEL_8822\")\n"
+                                   "  (def c-dead () -> str (cat \"C6_DEAD_EXPORT_SENTINEL_9911:\" (c-dead-priv)))\n"
+                                   "  (def c-inc ((x i64)) -> i64 (fx+ x 1)))\n"
+                                   "(module mid_b (import leaf_c :as lc) (export b-hop b-dbl b-unused)\n"
+                                   "  (def b-hop ((x i64)) -> i64 (lc/c-inc (fx+ x 10)))\n"
+                                   "  (def b-dbl ((x i64)) -> i64 (fx* x 2))\n"
+                                   "  (def b-unused () -> str (lc/c-dead)))\n"
+                                   "(module tr_m (export Val val-p make-val val-n Score score-of)\n"
+                                   "  (struct Val (n i64))\n"
+                                   "  (trait (Score a) (score-of ((self a)) -> i64))\n"
+                                   "  (impl (Score Val) (def score-of ((self Val)) -> i64 (fx* (val-n self) 3))))\n"
+                                   "(import mid_b :as mb)\n"
+                                   "(import tr_m :as tm)\n"
+                                   "(def- apply-fn (f x) (funcall f x))\n"
+                                   "(def main ()\n"
+                                   "  (let* ((a (mb/b-hop 5))\n"
+                                   "         (b (apply-fn mb/b-dbl 7))\n"
+                                   "         (clo (lambda (z) (mb/b-hop z)))\n"
+                                   "         (c (funcall clo 1))\n"
+                                   "         (v (tm/make-val 4))\n"
+                                   "         (d (tm/score-of v))\n"
+                                   "         (dv (pack-dyn tm/Score v))\n"
+                                   "         (e (tm/score-of dv)))\n"
+                                   "    (list a b c d e)))\n")))
+                          (r1 (build-and-call alien (list "-O2") s1 b1 "main"))
+                          (r1-ns (build-and-call alien (list "-O2" "--no-shake") s1 b1-ns "main"))
+                          (dead-stripped (and (not (bin-has-p b1 "C6_DEAD_EXPORT_SENTINEL_9911"))
+                                              (not (bin-has-p b1 "C6_DEAD_PRIV_SENTINEL_8822"))))
+                          (noshake-kept (and (bin-has-p b1-ns "C6_DEAD_EXPORT_SENTINEL_9911")
+                                             (bin-has-p b1-ns "C6_DEAD_PRIV_SENTINEL_8822")))
+                          ;; 3: Standalone (module ...) unit retains exports for --call solo/ans.
+                          (s3 (cat dir "/t_solo.aln"))
+                          (b3 (cat dir "/t_solo"))
+                          (_w3 (write-file s3 "(module solo (export ans) (def ans () -> i64 42))\n"))
+                          (r3 (build-and-call alien (list "-O1") s3 b3 "solo/ans"))
+                          ;; 4: Dead type error in unused imported export still fails --strict-types.
+                          (s4 (cat dir "/t_strict_dead.aln"))
+                          (b4 (cat dir "/t_strict_dead"))
+                          (_w4 (write-file s4
+                                 (cat "(module bad_m (export ok-fn bad-fn)\n"
+                                      "  (def ok-fn ((x i64)) -> i64 (fx+ x 1))\n"
+                                      "  (def bad-fn ((x i64)) -> str x))\n"
+                                      "(import bad_m :as bm)\n"
+                                      "(def main () -> i64 (bm/ok-fn 9))\n")))
+                          (r4 (sys-exec (list alien "-O1" "--strict-types" "--file" s4 "--bin" b4) ""))
+                          ;; 5: Unused !io export passes --caps none; calling it fails --caps none.
+                          (s5a (cat dir "/t_caps_ok.aln"))
+                          (b5a (cat dir "/t_caps_ok"))
+                          (s5b (cat dir "/t_caps_rej.aln"))
+                          (b5b (cat dir "/t_caps_rej"))
+                          (cap-mod
+                            (cat "(module cap_m (export pure-f io-f)\n"
+                                 "  (def pure-f ((x i64)) -> i64 (fx+ x 2))\n"
+                                 "  (def io-f ((x i64)) -> i64 !io (progn (print x) x)))\n"
+                                 "(import cap_m :as cm)\n"))
+                          (_w5a (write-file s5a (cat cap-mod "(def main () -> i64 (cm/pure-f 40))\n")))
+                          (_w5b (write-file s5b (cat cap-mod "(def main () -> i64 !io (cm/io-f 40))\n")))
+                          (r5a (build-and-call alien (list "-O1" "--caps" "none") s5a b5a "main"))
+                          (r5b (sys-exec (list alien "-O1" "--caps" "none" "--file" s5b "--bin" b5b) ""))
+                          ;; 6: Importing an extra unused 60-function utility module adds zero binary bloat.
+                          (s6a (cat dir "/t_bloat_base.aln"))
+                          (b6a (cat dir "/t_bloat_base"))
+                          (s6b (cat dir "/t_bloat_with.aln"))
+                          (b6b (cat dir "/t_bloat_with"))
+                          (u-mod (cat "(module big_util (export keep0" (gen-unused-exps 0 60 "") ")\n"
+                                      "  (def keep0 ((x i64)) -> i64 (fx+ x 3))\n"
+                                      (gen-unused-defs 0 60 "") ")\n"))
+                          (_w6a (write-file s6a
+                                  (cat "(module big_util (export keep0) (def keep0 ((x i64)) -> i64 (fx+ x 3)))\n"
+                                       "(import big_util :as bu)\n"
+                                       "(def main () -> i64 (bu/keep0 39))\n")))
+                          (_w6b (write-file s6b
+                                  (cat u-mod
+                                       "(import big_util :as bu)\n"
+                                       "(def main () -> i64 (bu/keep0 39))\n")))
+                          (r6a (build-and-call alien (list "-O2" "--strict-types") s6a b6a "main"))
+                          (r6b (build-and-call alien (list "-O2" "--strict-types") s6b b6b "main"))
+                          (sz6a (len (read-file b6a)))
+                          (sz6b (len (read-file b6b)))
+                          ;; 7: Imported export-c + ffi-callback targets survive --lib --out-obj.
+                          (s7 (cat dir "/t_lib_abi.aln"))
+                          (o7 (cat dir "/t_lib_abi.o"))
+                          (_w7 (write-file s7
+                                 (cat "(module abi_m (export entry-fn cb-fn dead-abi)\n"
+                                      "  (def cb-fn ((x i64)) -> i64 (fx+ x 1))\n"
+                                      "  (def dead-abi () -> str \"C6_DEAD_ABI_SENTINEL_7733\")\n"
+                                      "  (def entry-fn ((x i64)) -> i64 !ffi\n"
+                                      "    (let ((p (ffi-callback cb-fn ((v i64)) -> i64))) (if (fx= p 0) 0 (fx+ x 5)))))\n"
+                                      "(import abi_m :as am)\n"
+                                      "(export-c \"c6_abi_entry\" am/entry-fn ((x i64)) -> i64)\n")))
+                          (r7 (sys-exec (list alien "-O2" "--lib" "--file" s7 "--out-obj" o7) ""))
+                          (abi-ok (and (fx= (car r7) 0)
+                                       (bin-has-p o7 "c6_abi_entry")
+                                       (bin-has-p o7 "abi_m/cb-fn")
+                                       (not (bin-has-p o7 "C6_DEAD_ABI_SENTINEL_7733"))))
+                          ;; 8: Module-free slash-containing top-level def `|a/b|` stays rooted under default shaking.
+                          (s8 (cat dir "/t_slash_nomod.aln"))
+                          (b8 (cat dir "/t_slash_nomod"))
+                          (_w8 (write-file s8 "(def |a/b| () -> i64 99)\n(def main () -> i64 1)\n"))
+                          (r8 (build-and-call alien (list "-O2") s8 b8 "a/b"))
+                          ;; 9: Standalone (module ...) with an internal top-level expression keeps all module exports.
+                          (s9 (cat dir "/t_solo_top.aln"))
+                          (b9 (cat dir "/t_solo_top"))
+                          (_w9 (write-file s9 "(module solot (export ans) (def ans () -> i64 42) (fx+ 1 2))\n"))
+                          (r9 (build-and-call alien (list "-O1") s9 b9 "solot/ans"))
+                          ;; 10: Module with local defmacro still preserves provenance, runs live export, and strips dead export.
+                          (s10 (cat dir "/t_mac_mod.aln"))
+                          (b10 (cat dir "/t_mac_mod"))
+                          (_w10 (write-file s10
+                                  (cat "(module mac_m\n"
+                                       "  (defmacro id (x) x)\n"
+                                       "  (export live-m dead-m)\n"
+                                       "  (def live-m ((x i64)) -> i64 (id (fx+ x 1)))\n"
+                                       "  (def dead-m () -> str \"C6_DEAD_MAC_SENTINEL_6611\"))\n"
+                                       "(import mac_m :as mm)\n"
+                                       "(def main () -> i64 (mm/live-m 41))\n")))
+                          (r10 (build-and-call alien (list "-O2") s10 b10 "main"))
+                          (mac-mod-ok (and (fx= (car r10) 0)
+                                           (equal (nth 1 r10) "42\n")
+                                           (not (bin-has-p b10 "C6_DEAD_MAC_SENTINEL_6611"))))
+                          ;; 11: Unreachable imported export fails --call under default shaking, succeeds under --no-shake.
+                          (r11-shk (sys-exec (list b1 "--call" "leaf_c/c-dead") ""))
+                          (r11-ns (sys-exec (list b1-ns "--call" "leaf_c/c-dead") ""))
+                          (call-dead-ok (and (not (fx= (car r11-shk) 0))
+                                             (fx>= (string-find (nth 2 r11-shk) "Unknown exported function" 0) 0)
+                                             (fx= (car r11-ns) 0)
+                                             (fx>= (string-find (nth 1 r11-ns) "C6_DEAD_EXPORT_SENTINEL_9911" 0) 0)))
+                          ;; 12: Standalone (module ...) + unused top-level defmacro matches with macro cache ON and --no-macro-cache.
+                          (s12 (cat dir "/t_solo_defmac.aln"))
+                          (b12-c (cat dir "/t_solo_defmac_c"))
+                          (b12-nc (cat dir "/t_solo_defmac_nc"))
+                          (_w12 (write-file s12
+                                  (cat "(module so (export z q)\n"
+                                       "  (def z () -> i64 42)\n"
+                                       "  (def q () -> i64 43))\n"
+                                       "(defmacro unused (x) x)\n")))
+                          (r12-c (build-and-call alien (list "-O2") s12 b12-c "so/q"))
+                          (r12-nc (build-and-call alien (list "-O2" "--no-macro-cache") s12 b12-nc "so/q"))
+                          (cache-parity-ok (and (fx= (car r12-c) 0) (equal (nth 1 r12-c) "43\n")
+                                                (fx= (car r12-nc) 0) (equal (nth 1 r12-nc) "43\n"))))
+                     (list (car r1) (nth 1 r1)
+                           (car r1-ns) (nth 1 r1-ns)
+                           dead-stripped noshake-kept
+                           (car r3) (nth 1 r3)
+                           (not (fx= (car r4) 0))
+                           (car r5a) (nth 1 r5a) (not (fx= (car r5b) 0))
+                           (car r6a) (car r6b) (fx= sz6a sz6b)
+                           abi-ok
+                           (car r8) (nth 1 r8)
+                           (car r9) (nth 1 r9)
+                           mac-mod-ok
+                           call-dead-ok
+                           cache-parity-ok)))))
+             (rm (sys-exec (list "rm" "-rf" "--" dir) "")))
+        (if (and (fx= (car rm) 0) (eq (at res 0) 'ok))
+          (at res 1)
+          (error (cat "c6_whole_program_dce_test failed: " (format-sexp res))))))))

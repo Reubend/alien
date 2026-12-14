@@ -4,17 +4,11 @@
 ;; directly), so its other callers still get the argument itself; and a function returning float literals hands back
 ;; the one shared constant at -O1 and -O2 alike.
 (module r16id
-  (export outer-fresh live-fresh f-nontail f-nontail2 f-lit)
-  ;; Absolute value: its parameter itself when not negative.
-  (def- absk ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
+  (export live-fresh f-nontail2 f-lit)
   ;; Absolute value, a second kernel.
   (def- absk2 ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
-  ;; |x + 1|, only ever entered from outside.
-  (def outer-fresh ((x f64)) -> f64 (absk (f64+ x 1.0)))
   ;; |x + 2|, called directly.
   (def live-fresh ((x f64)) -> f64 (absk2 (f64+ x 2.0)))
-  ;; |x| through a let binding: x itself when not negative.
-  (def f-nontail ((x f64)) -> f64 (let ((r (absk x))) r))
   ;; |x| through a let binding, from the second kernel.
   (def f-nontail2 ((x f64)) -> f64 (let ((r (absk2 x))) r))
   ;; 1.5 or 2.5 depending on x and y (a literal constant either way).
@@ -23,6 +17,12 @@
       (if (f64> x -9999.0) 1.5 2.5)
       3.5)))
 (import r16id :as m)
+;; Absolute value: its parameter itself when not negative.
+(def- absk ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
+;; |x + 1|, only ever entered from outside (top-level public entry root).
+(def outer-fresh ((x f64)) -> f64 (absk (f64+ x 1.0)))
+;; |x| through a let binding: x itself when not negative.
+(def f-nontail ((x f64)) -> f64 (let ((r (absk x))) r))
 ;; Identity, to hide argument kinds.
 (def- id (x) x)
 ;; Squares x (a fresh float).
@@ -32,5 +32,5 @@
   (let* ((x (sq 1.5))
          (u1 (id 1.0))
          (u2 (id 2.0)))
-    (list (eq (m/f-nontail x) x) (eq (m/f-nontail2 x) x) (eq (m/f-lit u1 2.0) (m/f-lit u2 3.0))
-          (m/live-fresh x) (m/f-nontail x) (m/f-nontail2 x) (m/f-lit u1 2.0))))
+    (list (eq (f-nontail x) x) (eq (m/f-nontail2 x) x) (eq (m/f-lit u1 2.0) (m/f-lit u2 3.0))
+          (m/live-fresh x) (f-nontail x) (m/f-nontail2 x) (m/f-lit u1 2.0))))

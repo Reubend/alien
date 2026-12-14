@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 192 fns, 0 structs | 34 effectful]
+# [Alien pure view (python) | 199 fns, 0 structs | 34 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2210,18 +2210,92 @@ def xa_air_std_roots(no_std_hooks_p, mask, tfn):
     else:
         return r4
 
+# Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
+# `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
+# never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
+# outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
+# `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+def xa_air_shake_uforms_info(forms, has_mod, has_top):
+    if (forms is None):
+        return cons(has_mod, has_top)
+    else:
+        f = head(forms)
+        h = (string_downcase(str(head(f))) if (pairp(f) and symbolp(head(f))) else "")
+        if al_equal(h, "module"):
+            return xa_air_shake_uforms_info(tail(forms), True, has_top)
+        elif al_truthy(xa_str_in(h, "import", "defmacro", "__xa_mod_priv_meta", "__xa_std_begin", "__xa_std_end")):
+            return xa_air_shake_uforms_info(tail(forms), has_mod, has_top)
+        else:
+            return xa_air_shake_uforms_info(tail(forms), has_mod, True)
+
+# True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+# local
+def xa_air_shake_nonmod_p(nm):
+    return al_bool((xa_mod_last_slash(nm, 0, -1) < 0))
+
+# Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
+# overridden by user code.
+# local
+def xa_air_shake_entry_roots(names, locals, st, acc):
+    if (names is None):
+        return reverse(acc)
+    else:
+        nm = head(names)
+        local_p = xa_sb_get_val(nm, locals)
+        keep = (
+            (
+                (
+                    True
+                    if (not al_truthy(xa_air_embedded_std_fn_p(nm, locals)))
+                    else (xa_sb_get_val((" ?user_std:" + nm), st) if al_truthy(xa_pub_std_name_p(nm)) else None)
+                )
+                if al_truthy(xa_air_shake_nonmod_p(nm))
+                else None
+            )
+            if (local_p is None)
+            else None
+        )
+        return xa_air_shake_entry_roots(tail(names), locals, st, (cons(nm, acc) if al_truthy(keep) else acc))
+
+# Collect public non-module-qualified roots when `keep-all-std-p` is active (user overrode a stdlib name).
+# local
+def xa_air_shake_entry_all_std(names, locals, acc):
+    if (names is None):
+        return reverse(acc)
+    else:
+        nm = head(names)
+        hit = xa_sb_get(nm, locals)
+        local_p = (tail(hit) if (not (hit is None)) else None)
+        return xa_air_shake_entry_all_std(tail(names), locals, (cons(nm, acc) if ((local_p is None) and al_truthy(xa_air_shake_nonmod_p(nm))) else acc))
+
+# Gather mandatory external/ABI/linker roots (`export-c`, `ffi-callback`, Wave-T14 `xa-tgx-keep`) alongside
+# `std-roots`; returns `(has-export-c . merged-std-roots)` so stock ELFs never drop ABI/callback roots while
+# internal `(ffi-callback ...)` expressions inside standalone `(module ...)` files never trigger entry mode.
+# local
+def xa_air_shake_extra_roots(mod, std_roots):
+    ffi = xa_cmod_ffi(mod)
+    exps = (tail(ffi) if pairp(ffi) else None)
+    exp_roots = (None if (exps is None) else xa_obj_export_fn_names(exps, None))
+    cbs = xa_ffi_collect_callbacks(mod)
+    cb_roots = (None if (cbs is None) else xa_obj_cb_fn_names(cbs, None))
+    tgx = xa_tgx_keep(mod)
+    has_expc = al_bool((not (exp_roots is None)))
+    r1 = (std_roots if (tgx is None) else xa_append_fast(tgx, std_roots))
+    r2 = (r1 if (exp_roots is None) else xa_append_fast(exp_roots, r1))
+    r3 = (r2 if (cb_roots is None) else xa_append_fast(cb_roots, r2))
+    return cons(has_expc, r3)
+
 # Use a saturated reachable set to retain the original function order without walking every public body.
-# Delegates reachability scanning to the symbol-cached `!map` BFS helper `xa-air-shake-seed2-u`.
-def xa_air_shake_all_std(mod):
+# Drops unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran (`has-mod`) and
+# entry-unit or explicit `export-c` roots exist (`has-entry`), keeping module-free `|a/b|` defs and standalone
+# `(module ...)` units intact.
+def xa_air_shake_all_std_u(mod, mod_info):
     funs = xa_cmod_xcmfuns(mod)
     if (funs is None):
         return mod
     else:
         names = xa_cmod_xcmfunord(mod)
-        pubs = xa_append_fast(
-            xa_shake_collect_pub(names, xa_cmod_xcmlocals(mod), None),
-            xa_trm_impl_roots(names, None)
-        )
+        locals = xa_cmod_xcmlocals(mod)
         stds = [
             "xa-std-parse-lisp",
             "xa-std-format-sexp",
@@ -2230,14 +2304,29 @@ def xa_air_shake_all_std(mod):
             "xa-std-f64-parse"
         ]
         tfn = xa_cmod_trace_fn(mod)
-        roots = (cons("xa-std-json-str", stds) if ((not (tfn is None)) and (al_len(tfn) > 0)) else stds)
-        vis = xa_air_shake_seed2_u(roots, pubs, xa_cmod_xcmtops(mod), funs, {}, None, al_len(funs))
+        roots0 = (cons("xa-std-json-str", stds) if ((not (tfn is None)) and (al_len(tfn) > 0)) else stds)
+        ex = xa_air_shake_extra_roots(mod, roots0)
+        has_mod = (head(mod_info) if pairp(mod_info) else None)
+        has_top = (tail(mod_info) if pairp(mod_info) else None)
+        epubs = (xa_air_shake_entry_all_std(names, locals, None) if al_truthy(has_mod) else None)
+        strip_mod = (
+            (True if (not (epubs is None)) else (has_top if al_truthy(has_top) else head(ex)))
+            if al_truthy(has_mod)
+            else None
+        )
+        base_pubs = (epubs if al_truthy(strip_mod) else xa_shake_collect_pub(names, locals, None))
+        pubs = xa_append_fast(base_pubs, xa_trm_impl_roots(names, None))
+        vis = xa_air_shake_seed2_u(tail(ex), pubs, xa_cmod_xcmtops(mod), funs, {}, None, al_len(funs))
         if (vis is None):
             return mod
         else:
             kept = xa_shake_filter_ord(names, vis, None)
             v = tail(tail(tail(mod)))
             return xa_cmod_with_v(mod, map_put(v, 1, kept))
+
+# Backwards-compatible wrapper for `xa-air-shake-all-std-u` when no pre-expansion module provenance is supplied.
+def xa_air_shake_all_std(mod):
+    return xa_air_shake_all_std_u(mod, None)
 
 # Root user exports and implicit trait dispatch, but not compiler-injected stdlib helpers merely because
 # their definitions are public. A user override of a public stdlib name remains a normal export.
@@ -2261,28 +2350,51 @@ def xa_air_shake_pub_roots(names, locals, st, acc):
         )
         return xa_air_shake_pub_roots(tail(names), locals, st, (cons(nm, acc) if al_truthy(keep) else acc))
 
-# Tree-shake a scanned module for AIR compilation, retaining user roots (or explicit exports) plus required
-# stdlib hook roots, and every lowered Wave-T9C impl method the unit defines.
-def xa_air_shake_mod(mod, force_2, std_roots, keep_all_std_p):
+# Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
+# (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
+# exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
+# unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+# explicit `export-c` roots exist.
+def xa_air_shake_mod_u(mod, force_2, std_roots, keep_all_std_p, mod_info):
     mod1 = xa_trm_keep_impls(mod)
     if al_truthy(keep_all_std_p):
         if (al_truthy(force_2) and
             (xa_cmod_xcmexports(mod1) is None) and
             (not (xa_cmod_xcmfuns(mod1) is None))):
-            return xa_air_shake_all_std(mod1)
+            return xa_air_shake_all_std_u(mod1, mod_info)
         else:
             return xa_shake_mod_opts(mod1, force_2, True)
     else:
         exps = xa_cmod_xcmexports(mod1)
+        ex = xa_air_shake_extra_roots(mod1, std_roots)
+        all_std = tail(ex)
         if ((exps is None) and (force_2 is None)):
-            return xa_air_shake_finish_u(mod1, xa_air_collect_user_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), None), std_roots)
+            return xa_air_shake_finish_u(mod1, xa_air_collect_user_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), None), all_std)
         elif (exps is None):
+            names = xa_cmod_xcmfunord(mod1)
+            locals = xa_cmod_xcmlocals(mod1)
             tt = xa_cmod_typtbl(mod1)
             st = (None if (tt is None) else head(tail(tt)))
-            pubs = xa_air_shake_pub_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), st, None)
-            return xa_air_shake_finish_u(mod1, pubs, std_roots)
+            has_mod = (head(mod_info) if pairp(mod_info) else None)
+            has_top = (tail(mod_info) if pairp(mod_info) else None)
+            epubs = (xa_air_shake_entry_roots(names, locals, st, None) if al_truthy(has_mod) else None)
+            strip_mod = (
+                (True if (not (epubs is None)) else (has_top if al_truthy(has_top) else head(ex)))
+                if al_truthy(has_mod)
+                else None
+            )
+            pubs = (
+                xa_append_fast(epubs, xa_trm_impl_roots(names, None))
+                if al_truthy(strip_mod)
+                else xa_air_shake_pub_roots(names, locals, st, None)
+            )
+            return xa_air_shake_finish_u(mod1, pubs, all_std)
         else:
-            return xa_air_shake_finish_u(mod1, exps, std_roots)
+            return xa_air_shake_finish_u(mod1, exps, all_std)
+
+# Backwards-compatible wrapper for `xa-air-shake-mod-u` when no pre-expansion module provenance is supplied.
+def xa_air_shake_mod(mod, force_2, std_roots, keep_all_std_p):
+    return xa_air_shake_mod_u(mod, force_2, std_roots, keep_all_std_p, None)
 
 # Collect, in source order, user functions missing from the retained subsequence. A user override of a
 # prelude name is still user code and must go through the same dead-definition checking.
@@ -2317,8 +2429,8 @@ def xa_air_check_dropped_user_fns(mod1u, mod1s):
         else:
             funs = xa_cmod_xcmfuns(mod1u)
             _pre = xa_o2_pre_check_defuns_with(dead, funs, xa_cmod_xcmglobs(mod1u), None, {})
-            seed = xa_shake_seed_names(dead, funs, None, None)
-            reach = xa_shake_filter_ord(names, xa_shake_bfs_loop(tail(seed), funs, head(seed)), None)
+            vis = xa_air_shake_seed2_u(dead, None, None, funs, {}, None, al_len(funs))
+            reach = (names if (vis is None) else xa_shake_filter_ord(names, vis, None))
             v = tail(tail(tail(mod1u)))
             rmod = xa_cmod_with_v(mod1u, map_put(map_put(v, 1, reach), 4, None))
             r = xa_try((lambda : xa_infer_types_mod_chk_subset(rmod, dead)))
@@ -2386,6 +2498,7 @@ def xa_air_prep_cmod_head(forms, caps_str, shk, prof, pure, o2, contracts, trace
     strict_tc = al_eq(tc_mode, sym("strict"))
     no_tc = (al_bool((not al_truthy(strict_tc))) and al_bool((not (tc_mode is None))))
     cflags = xa_cflags_with_mt(xa_cflags_with_tc(cflags0, no_tc, strict_tc), mt_opts)
+    mod_info = xa_air_shake_uforms_info(forms, None, None)
     upm = (
         cons(xa_nt_desugar_forms(forms), (None if al_eq(pre_p, True) else pre_p))
         if al_truthy(pre_p)
@@ -2417,7 +2530,7 @@ def xa_air_prep_cmod_head(forms, caps_str, shk, prof, pure, o2, contracts, trace
     mod1r = xa_scan_top_loop_pre(pforms, mod0)
     mod1 = xa_rstl_lower_cmod(mod1r)
     mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_bool((shk is None))))
-    mod1s = xa_air_shake_mod(mod1u, shk, xa_air_mt_std_roots(mt_opts, mod1, std_roots), has_user_std)
+    mod1s = xa_air_shake_mod_u(mod1u, shk, xa_air_mt_std_roots(mt_opts, mod1, std_roots), has_user_std, mod_info)
     _dead = xa_air_check_dropped_user_fns(mod1u, mod1s)
     mod1c = xa_check_caps_mod(
         (
@@ -3221,12 +3334,12 @@ def xa_air_shake_push_cond(cls, stk):
     else:
         return stk
 
-# Push `let`/`let*` binding RHSs onto `stk` matching `xa-push-mc-rhss`.
+# Push `let`/`let*` binding RHSs onto `stk` (supporting both 2-element `(var rhs)` and 3-element `(var ty rhs)` forms).
 # local
 def xa_air_shake_push_let_rhss(bnds, stk):
     if pairp(bnds):
         b = head(bnds)
-        return xa_air_shake_push_let_rhss(tail(bnds), (cons(nth(1, b), stk) if (pairp(b) and pairp(tail(b))) else stk))
+        return xa_air_shake_push_let_rhss(tail(bnds), (xa_air_l_rcc_push_all(tail(b), stk) if (pairp(b) and pairp(tail(b))) else stk))
     else:
         return stk
 

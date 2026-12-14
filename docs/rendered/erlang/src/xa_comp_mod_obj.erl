@@ -94,6 +94,7 @@ xa_air_prep_cmod_mt_stash(Forms, CapsStr, Shk, O2, Contracts, TcMode, MtOpts, Al
     NoTc = ((not al_truthy(StrictTc)) andalso (not (TcMode =:= nil orelse TcMode =:= []))),
     Cflags1 = xa_cflags_with_tc(Cflags0, NoTc, StrictTc),
     Cflags = xa_cflags_with_mt(Cflags1, MtOpts),
+    ModInfo = xa_air_shake_uforms_info(Forms, nil, nil),
     Upm = xa_expand_user_macros_pm(Forms, AllowStash, nil),
     Uforms = al_car(Upm),
     HasUserStd = (not al_null(xa_prep_user_std_defs(Uforms, nil))),
@@ -139,7 +140,7 @@ xa_air_prep_cmod_mt_stash(Forms, CapsStr, Shk, O2, Contracts, TcMode, MtOpts, Al
     end,
     StdRoots = xa_append_fast(EntRoots, xa_append_fast(CbRoots, xa_append_fast(ExpRoots, StdRoots0))),
     Mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(Mod1, (Shk =:= nil orelse Shk =:= []))),
-    Mod1s = xa_air_shake_mod(Mod1u, Shk, StdRoots, HasUserStd),
+    Mod1s = xa_air_shake_mod_u(Mod1u, Shk, StdRoots, HasUserStd, ModInfo),
     _Dead = xa_air_check_dropped_user_fns(Mod1u, Mod1s),
     Mod1c = xa_check_caps_mod(
         case ((Shk =:= nil orelse Shk =:= []) orelse al_null(xa_cmod_caps(Mod1s))) of

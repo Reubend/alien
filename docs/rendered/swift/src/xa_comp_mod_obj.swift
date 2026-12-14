@@ -79,6 +79,7 @@ func xaAirPrepCmodMtStash(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any
     let noTc = (!(strictTc != nil) && tcMode != nil)
     let cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc)
     let cflags = xaCflagsWithMt(cflags1, mtOpts)
+    let modInfo = xaAirShakeUformsInfo(forms, nil, nil)
     let upm = xaExpandUserMacrosPm(forms, allowStash, nil)
     let uforms = upm.0
     let hasUserStd = (xaPrepUserStdDefs(uforms, nil)) != nil
@@ -100,7 +101,7 @@ func xaAirPrepCmodMtStash(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any
     let entRoots = ((pairp(mtOpts) && (nth(2, mtOpts)) == nil) ? ["xa-cli-main", "main"] : nil)
     let stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)))
     let mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, shk == nil))
-    let mod1s = xaAirShakeMod(mod1u, shk, stdRoots, hasUserStd)
+    let mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo)
     let _dead = xaAirCheckDroppedUserFns(mod1u, mod1s)
     let mod1c = xaCheckCapsMod(((shk == nil || xaCmodCaps(mod1s) == nil) ? mod1s : xaCheckFnCapsMod(mod1s, true)))
     let mres0 = (o2 != nil ? xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), nil) : nil)

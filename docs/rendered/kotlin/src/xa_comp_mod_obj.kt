@@ -84,6 +84,7 @@ fun xaAirPrepCmodMtStash(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?, contra
     val noTc = (!(strictTc != null) && tcMode != null)
     val cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc)
     val cflags = xaCflagsWithMt(cflags1, mtOpts)
+    val modInfo = xaAirShakeUformsInfo(forms, null, null)
     val upm = xaExpandUserMacrosPm(forms, allowStash, null)
     val uforms = upm.first
     val hasUserStd = (xaPrepUserStdDefs(uforms, null)) != null
@@ -105,7 +106,7 @@ fun xaAirPrepCmodMtStash(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?, contra
     val entRoots = if (pairp(mtOpts) && (nth(2L, mtOpts)) == null) listOf("xa-cli-main", "main") else null
     val stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)))
     val mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, shk == null))
-    val mod1s = xaAirShakeMod(mod1u, shk, stdRoots, hasUserStd)
+    val mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo)
     val _dead = xaAirCheckDroppedUserFns(mod1u, mod1s)
     val mod1c = xaCheckCapsMod(if (shk == null || xaCmodCaps(mod1s) == null) mod1s else xaCheckFnCapsMod(mod1s, true))
     val mres0 = if (o2 != null) xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), null) else null

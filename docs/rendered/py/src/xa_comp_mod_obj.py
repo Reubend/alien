@@ -108,6 +108,7 @@ def xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2, contracts, tc_mode, mt_o
     no_tc = (al_bool((not al_truthy(strict_tc))) and al_bool((not (tc_mode is None))))
     cflags1 = xa_cflags_with_tc(cflags0, no_tc, strict_tc)
     cflags = xa_cflags_with_mt(cflags1, mt_opts)
+    mod_info = xa_air_shake_uforms_info(forms, None, None)
     upm = xa_expand_user_macros_pm(forms, allow_stash, None)
     uforms = head(upm)
     has_user_std = al_bool((not (xa_prep_user_std_defs(uforms, None) is None)))
@@ -133,7 +134,7 @@ def xa_air_prep_cmod_mt_stash(forms, caps_str, shk, o2, contracts, tc_mode, mt_o
     ent_roots = (["xa-cli-main", "main"] if (pairp(mt_opts) and (nth(2, mt_opts) is None)) else None)
     std_roots = xa_append_fast(ent_roots, xa_append_fast(cb_roots, xa_append_fast(exp_roots, std_roots0)))
     mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_bool((shk is None))))
-    mod1s = xa_air_shake_mod(mod1u, shk, std_roots, has_user_std)
+    mod1s = xa_air_shake_mod_u(mod1u, shk, std_roots, has_user_std, mod_info)
     _dead = xa_air_check_dropped_user_fns(mod1u, mod1s)
     mod1c = xa_check_caps_mod(
         (

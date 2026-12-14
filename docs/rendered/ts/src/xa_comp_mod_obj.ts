@@ -134,6 +134,7 @@ export function xaAirPrepCmodMtStash(forms: unknown, capsStr: unknown, shk: unkn
   const noTc = (al_bool((!al_truthy(strictTc))) && al_bool((!(tcMode === null))));
   const cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc);
   const cflags = xaCflagsWithMt(cflags1, mtOpts);
+  const modInfo = xaAirShakeUformsInfo(forms, null, null);
   const upm = xaExpandUserMacrosPm(forms, allowStash, null);
   const uforms = head(upm);
   const hasUserStd = al_bool((!(xaPrepUserStdDefs(uforms, null) === null)));
@@ -159,7 +160,7 @@ export function xaAirPrepCmodMtStash(forms: unknown, capsStr: unknown, shk: unkn
   const entRoots = ((pairp(mtOpts) && (nth(2n, mtOpts) === null)) ? ["xa-cli-main", "main"] : null);
   const stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)));
   const mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, al_bool((shk === null))));
-  const mod1s = xaAirShakeMod(mod1u, shk, stdRoots, hasUserStd);
+  const mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo);
   const _dead = xaAirCheckDroppedUserFns(mod1u, mod1s);
   const mod1c = xaCheckCapsMod((((shk === null) || (xaCmodCaps(mod1s) === null)) ? mod1s : xaCheckFnCapsMod(mod1s, true)));
   const mres0 = (al_truthy(o2) ? xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), null) : null);

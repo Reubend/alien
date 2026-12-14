@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 192 fns, 0 structs | 34 effectful]
+// [Alien pure view (cpp) | 199 fns, 0 structs | 34 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3852,18 +3852,125 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
+/// `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
+/// never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
+/// outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
+/// `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+[[nodiscard]] AlVal xa_air_shake_uforms_info(auto forms, auto has_mod, auto has_top) {
+  if (al_is_null(forms)) {
+    return al_cons(has_mod, has_top);
+  } else {
+    const auto f = al_head(forms);
+    const auto h = al_if((al_is_pair(f) && al_is_sym(al_head(f))), [&]() { return al_string_downcase(al_str(al_head(f))); }, [&]() { return ""; });
+    if (al_equal(h, "module")) {
+      return xa_air_shake_uforms_info(al_tail(forms), true, has_top);
+    } else if (al_truthy(xa_str_in(
+      h,
+      "import",
+      "defmacro",
+      "__xa_mod_priv_meta",
+      "__xa_std_begin",
+      "__xa_std_end"
+    ))) {
+      return xa_air_shake_uforms_info(al_tail(forms), has_mod, has_top);
+    } else {
+      return xa_air_shake_uforms_info(al_tail(forms), has_mod, true);
+    }
+  }
+}
+
+/// True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+// local
+[[nodiscard]] AlVal xa_air_shake_nonmod_p(auto nm) {
+  return (xa_mod_last_slash(nm, int64_t{0}, int64_t{-1}) < int64_t{0});
+}
+
+/// Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
+/// overridden by user code.
+// local
+[[nodiscard]] AlVal xa_air_shake_entry_roots(auto names, auto locals, auto st, auto acc) {
+  if (al_is_null(names)) {
+    return al_reverse(acc);
+  } else {
+    const auto nm = al_head(names);
+    const auto local_p = xa_sb_get_val(nm, locals);
+    const auto keep = al_and(
+      al_is_null(local_p),
+      [&]() -> AlVal {
+        return al_and(
+          xa_air_shake_nonmod_p(nm),
+          [&]() -> AlVal {
+            return al_or(
+              (!(al_truthy(xa_air_embedded_std_fn_p(nm, locals)))),
+              [&]() -> AlVal {
+                return al_and(
+                  xa_pub_std_name_p(nm),
+                  [&]() -> AlVal {
+                    return xa_sb_get_val(al_cat(" ?user_std:", nm), st);
+                  }
+                );
+              }
+            );
+          }
+        );
+      }
+    );
+    return xa_air_shake_entry_roots(
+      al_tail(names),
+      locals,
+      st,
+      al_if(al_truthy(keep), [&]() { return al_cons(nm, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Collect public non-module-qualified roots when `keep-all-std-p` is active (user overrode a stdlib name).
+// local
+[[nodiscard]] AlVal xa_air_shake_entry_all_std(auto names, auto locals, auto acc) {
+  if (al_is_null(names)) {
+    return al_reverse(acc);
+  } else {
+    const auto nm = al_head(names);
+    const auto hit = xa_sb_get(nm, locals);
+    const auto local_p = al_and((!al_is_null(hit)), [&]() -> AlVal { return al_tail(hit); });
+    return xa_air_shake_entry_all_std(
+      al_tail(names),
+      locals,
+      al_if((al_is_null(local_p) && al_truthy(xa_air_shake_nonmod_p(nm))), [&]() { return al_cons(nm, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Gather mandatory external/ABI/linker roots (`export-c`, `ffi-callback`, Wave-T14 `xa-tgx-keep`) alongside
+/// `std-roots`; returns `(has-export-c . merged-std-roots)` so stock ELFs never drop ABI/callback roots while
+/// internal `(ffi-callback ...)` expressions inside standalone `(module ...)` files never trigger entry mode.
+// local
+[[nodiscard]] AlVal xa_air_shake_extra_roots(auto mod, auto std_roots) {
+  const auto ffi = xa_cmod_ffi(mod);
+  const auto exps = al_if(al_is_pair(ffi), [&]() { return al_tail(ffi); }, [&]() { return nullptr; });
+  const auto exp_roots = al_if(al_is_null(exps), [&]() { return nullptr; }, [&]() { return xa_obj_export_fn_names(exps, nullptr); });
+  const auto cbs = xa_ffi_collect_callbacks(mod);
+  const auto cb_roots = al_if(al_is_null(cbs), [&]() { return nullptr; }, [&]() { return xa_obj_cb_fn_names(cbs, nullptr); });
+  const auto tgx = xa_tgx_keep(mod);
+  const auto has_expc = (!al_is_null(exp_roots));
+  const auto r1 = al_if(al_is_null(tgx), [&]() { return std_roots; }, [&]() { return xa_append_fast(tgx, std_roots); });
+  const auto r2 = al_if(al_is_null(exp_roots), [&]() { return r1; }, [&]() { return xa_append_fast(exp_roots, r1); });
+  const auto r3 = al_if(al_is_null(cb_roots), [&]() { return r2; }, [&]() { return xa_append_fast(cb_roots, r2); });
+  return al_cons(has_expc, r3);
+}
+
 /// Use a saturated reachable set to retain the original function order without walking every public body.
-/// Delegates reachability scanning to the symbol-cached `!map` BFS helper `xa-air-shake-seed2-u`.
-[[nodiscard]] AlVal xa_air_shake_all_std(auto mod) {
+/// Drops unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran (`has-mod`) and
+/// entry-unit or explicit `export-c` roots exist (`has-entry`), keeping module-free `|a/b|` defs and standalone
+/// `(module ...)` units intact.
+[[nodiscard]] AlVal xa_air_shake_all_std_u(auto mod, auto mod_info) {
   const auto funs = xa_cmod_xcmfuns(mod);
   if (al_is_null(funs)) {
     return mod;
   } else {
     const auto names = xa_cmod_xcmfunord(mod);
-    const auto pubs = xa_append_fast(
-      xa_shake_collect_pub(names, xa_cmod_xcmlocals(mod), nullptr),
-      xa_trm_impl_roots(names, nullptr)
-    );
+    const auto locals = xa_cmod_xcmlocals(mod);
     const auto stds = al_list(
       "xa-std-parse-lisp",
       "xa-std-format-sexp",
@@ -3872,8 +3979,33 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       "xa-std-f64-parse"
     );
     const auto tfn = xa_cmod_trace_fn(mod);
-    const auto roots = al_if(((!al_is_null(tfn)) && (al_len(tfn) > int64_t{0})), [&]() { return al_cons("xa-std-json-str", stds); }, [&]() { return stds; });
-    const auto vis = xa_air_shake_seed2_u(roots, pubs, xa_cmod_xcmtops(mod), funs, {}, nullptr, al_len(funs));
+    const auto roots0 = al_if(((!al_is_null(tfn)) && (al_len(tfn) > int64_t{0})), [&]() { return al_cons("xa-std-json-str", stds); }, [&]() { return stds; });
+    const auto ex = xa_air_shake_extra_roots(mod, roots0);
+    const auto has_mod = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_head(mod_info); });
+    const auto has_top = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_tail(mod_info); });
+    const auto epubs = al_if(al_truthy(has_mod), [&]() { return xa_air_shake_entry_all_std(names, locals, nullptr); }, [&]() { return nullptr; });
+    const auto strip_mod = al_and(
+      has_mod,
+      [&]() -> AlVal {
+        return al_or(
+          (!al_is_null(epubs)),
+          [&]() -> AlVal {
+            return al_or(has_top, [&]() -> AlVal { return al_head(ex); });
+          }
+        );
+      }
+    );
+    const auto base_pubs = al_if(al_truthy(strip_mod), [&]() { return epubs; }, [&]() { return xa_shake_collect_pub(names, locals, nullptr); });
+    const auto pubs = xa_append_fast(base_pubs, xa_trm_impl_roots(names, nullptr));
+    const auto vis = xa_air_shake_seed2_u(
+      al_tail(ex),
+      pubs,
+      xa_cmod_xcmtops(mod),
+      funs,
+      {},
+      nullptr,
+      al_len(funs)
+    );
     if (al_is_null(vis)) {
       return mod;
     } else {
@@ -3882,6 +4014,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_cmod_with_v(mod, al_put(v, int64_t{1}, kept));
     }
   }
+}
+
+/// Backwards-compatible wrapper for `xa-air-shake-all-std-u` when no pre-expansion module provenance is supplied.
+[[nodiscard]] AlVal xa_air_shake_all_std(auto mod) {
+  return xa_air_shake_all_std_u(mod, nullptr);
 }
 
 /// Root user exports and implicit trait dispatch, but not compiler-injected stdlib helpers merely because
@@ -3922,35 +4059,61 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Tree-shake a scanned module for AIR compilation, retaining user roots (or explicit exports) plus required
-/// stdlib hook roots, and every lowered Wave-T9C impl method the unit defines.
-[[nodiscard]] AlVal xa_air_shake_mod(auto mod, auto force, auto std_roots, auto keep_all_std_p) {
+/// Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
+/// (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
+/// exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
+/// unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+/// explicit `export-c` roots exist.
+[[nodiscard]] AlVal xa_air_shake_mod_u(auto mod, auto force, auto std_roots, auto keep_all_std_p, auto mod_info) {
   const auto mod1 = xa_trm_keep_impls(mod);
   if (al_truthy(keep_all_std_p)) {
     if (al_truthy(force) &&
       al_is_null(xa_cmod_xcmexports(mod1)) &&
       (!al_is_null(xa_cmod_xcmfuns(mod1)))) {
-      return xa_air_shake_all_std(mod1);
+      return xa_air_shake_all_std_u(mod1, mod_info);
     } else {
       return xa_shake_mod_opts(mod1, force, true);
     }
   } else {
     const auto exps = xa_cmod_xcmexports(mod1);
+    const auto ex = xa_air_shake_extra_roots(mod1, std_roots);
+    const auto all_std = al_tail(ex);
     if (al_is_null(exps) && al_is_null(force)) {
       return xa_air_shake_finish_u(
         mod1,
         xa_air_collect_user_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), nullptr),
-        std_roots
+        all_std
       );
     } else if (al_is_null(exps)) {
+      const auto names = xa_cmod_xcmfunord(mod1);
+      const auto locals = xa_cmod_xcmlocals(mod1);
       const auto tt = xa_cmod_typtbl(mod1);
       const auto st = al_if(al_is_null(tt), [&]() { return nullptr; }, [&]() { return al_head(al_tail(tt)); });
-      const auto pubs = xa_air_shake_pub_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), st, nullptr);
-      return xa_air_shake_finish_u(mod1, pubs, std_roots);
+      const auto has_mod = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_head(mod_info); });
+      const auto has_top = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_tail(mod_info); });
+      const auto epubs = al_if(al_truthy(has_mod), [&]() { return xa_air_shake_entry_roots(names, locals, st, nullptr); }, [&]() { return nullptr; });
+      const auto strip_mod = al_and(
+        has_mod,
+        [&]() -> AlVal {
+          return al_or(
+            (!al_is_null(epubs)),
+            [&]() -> AlVal {
+              return al_or(has_top, [&]() -> AlVal { return al_head(ex); });
+            }
+          );
+        }
+      );
+      const auto pubs = al_if(al_truthy(strip_mod), [&]() { return xa_append_fast(epubs, xa_trm_impl_roots(names, nullptr)); }, [&]() { return xa_air_shake_pub_roots(names, locals, st, nullptr); });
+      return xa_air_shake_finish_u(mod1, pubs, all_std);
     } else {
-      return xa_air_shake_finish_u(mod1, exps, std_roots);
+      return xa_air_shake_finish_u(mod1, exps, all_std);
     }
   }
+}
+
+/// Backwards-compatible wrapper for `xa-air-shake-mod-u` when no pre-expansion module provenance is supplied.
+[[nodiscard]] AlVal xa_air_shake_mod(auto mod, auto force, auto std_roots, auto keep_all_std_p) {
+  return xa_air_shake_mod_u(mod, force, std_roots, keep_all_std_p, nullptr);
 }
 
 /// Collect, in source order, user functions missing from the retained subsequence. A user override of a
@@ -3988,12 +4151,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       const auto funs = xa_cmod_xcmfuns(mod1u);
       [[maybe_unused]] const auto _pre = xa_o2_pre_check_defuns_with(dead, funs, xa_cmod_xcmglobs(mod1u), nullptr, AlMap{});
-      const auto seed = xa_shake_seed_names(dead, funs, nullptr, nullptr);
-      const auto reach = xa_shake_filter_ord(
-        names,
-        xa_shake_bfs_loop(al_tail(seed), funs, al_head(seed)),
-        nullptr
-      );
+      const auto vis = xa_air_shake_seed2_u(dead, nullptr, nullptr, funs, {}, nullptr, al_len(funs));
+      const auto reach = al_if(al_is_null(vis), [&]() { return names; }, [&]() { return xa_shake_filter_ord(names, vis, nullptr); });
       const auto v = al_tail(al_tail(al_tail(mod1u)));
       const auto rmod = xa_cmod_with_v(mod1u, al_put(al_put(v, int64_t{1}, reach), int64_t{4}, nullptr));
       const auto r = al_try([=]() -> AlVal {
@@ -4111,6 +4270,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto strict_tc = al_eq(tc_mode, al_sym("strict"));
   const auto no_tc = ((!al_truthy(strict_tc)) && (!al_is_null(tc_mode)));
   const auto cflags = xa_cflags_with_mt(xa_cflags_with_tc(cflags0, no_tc, strict_tc), mt_opts);
+  const auto mod_info = xa_air_shake_uforms_info(forms, nullptr, nullptr);
   const auto upm = al_if(al_truthy(pre_p), [&]() { return al_cons(xa_nt_desugar_forms(forms), al_if(al_eq(pre_p, true), [&]() { return nullptr; }, [&]() { return pre_p; })); }, [&]() { return xa_expand_user_macros_pm(forms, allow_stash, nullptr); });
   const auto uforms = al_head(upm);
   const auto has_user_std = (!(al_is_null(xa_prep_user_std_defs(uforms, nullptr))));
@@ -4156,11 +4316,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto mod1r = xa_scan_top_loop_pre(pforms, mod0);
   const auto mod1 = xa_rstl_lower_cmod(mod1r);
   const auto mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_is_null(shk)));
-  const auto mod1s = xa_air_shake_mod(
+  const auto mod1s = xa_air_shake_mod_u(
     mod1u,
     shk,
     xa_air_mt_std_roots(mt_opts, mod1, std_roots),
-    has_user_std
+    has_user_std,
+    mod_info
   );
   [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns(mod1u, mod1s);
   const auto mod1c = xa_check_caps_mod(al_if((al_is_null(shk) || al_is_null(xa_cmod_caps(mod1s))), [&]() { return mod1s; }, [&]() { return xa_check_fn_caps_mod(mod1s, true); }));
@@ -5304,14 +5465,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Push `let`/`let*` binding RHSs onto `stk` matching `xa-push-mc-rhss`.
+/// Push `let`/`let*` binding RHSs onto `stk` (supporting both 2-element `(var rhs)` and 3-element `(var ty rhs)` forms).
 // local
 [[nodiscard]] AlVal xa_air_shake_push_let_rhss(auto bnds, auto stk) {
   if (al_is_pair(bnds)) {
     const auto b = al_head(bnds);
     return xa_air_shake_push_let_rhss(
       al_tail(bnds),
-      al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return al_cons(al_nth(int64_t{1}, b), stk); }, [&]() { return stk; })
+      al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return xa_air_l_rcc_push_all(al_tail(b), stk); }, [&]() { return stk; })
     );
   } else {
     return stk;

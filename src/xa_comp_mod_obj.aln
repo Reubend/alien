@@ -63,6 +63,7 @@
          (no-tc (and (not strict-tc) (not (null tc-mode))))
          (cflags1 (xa-cflags-with-tc cflags0 no-tc strict-tc))
          (cflags (xa-cflags-with-mt cflags1 mt-opts))
+         (mod-info (xa-air-shake-uforms-info forms nil nil))
          (upm (xa-expand-user-macros-pm forms allow-stash nil))
          (uforms (car upm))
          (has-user-std (not (null (xa-prep-user-std-defs uforms nil))))
@@ -84,7 +85,7 @@
          (ent-roots (if (and (pairp mt-opts) (null (nth 2 mt-opts))) (list "xa-cli-main" "main") nil))
          (std-roots (xa-append-fast ent-roots (xa-append-fast cb-roots (xa-append-fast exp-roots std-roots0))))
          (mod1u (xa-check-unique-mod (xa-check-fn-caps-mod mod1 (null shk))))
-         (mod1s (xa-air-shake-mod mod1u shk std-roots has-user-std))
+         (mod1s (xa-air-shake-mod-u mod1u shk std-roots has-user-std mod-info))
          (_dead (xa-air-check-dropped-user-fns mod1u mod1s))
          (mod1c (xa-check-caps-mod
                   (if (or (null shk) (null (xa-cmod-caps mod1s)))

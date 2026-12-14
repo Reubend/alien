@@ -598,6 +598,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto no_tc = ((!al_truthy(strict_tc)) && (!al_is_null(tc_mode)));
   const auto cflags1 = xa_cflags_with_tc(cflags0, no_tc, strict_tc);
   const auto cflags = xa_cflags_with_mt(cflags1, mt_opts);
+  const auto mod_info = xa_air_shake_uforms_info(forms, nullptr, nullptr);
   const auto upm = xa_expand_user_macros_pm(forms, allow_stash, nullptr);
   const auto uforms = al_head(upm);
   const auto has_user_std = (!(al_is_null(xa_prep_user_std_defs(uforms, nullptr))));
@@ -642,7 +643,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_append_fast(cb_roots, xa_append_fast(exp_roots, std_roots0))
   );
   const auto mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_is_null(shk)));
-  const auto mod1s = xa_air_shake_mod(mod1u, shk, std_roots, has_user_std);
+  const auto mod1s = xa_air_shake_mod_u(mod1u, shk, std_roots, has_user_std, mod_info);
   [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns(mod1u, mod1s);
   const auto mod1c = xa_check_caps_mod(al_if((al_is_null(shk) || al_is_null(xa_cmod_caps(mod1s))), [&]() { return mod1s; }, [&]() { return xa_check_fn_caps_mod(mod1s, true); }));
   const auto mres0 = al_if(al_truthy(o2), [&]() { return xa_o2_mres_build(xa_cmod_xcmfunord(mod1c), xa_cmod_xcmfuns(mod1c), nullptr); }, [&]() { return nullptr; });

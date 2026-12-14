@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 192 fns, 0 structs | 34 effectful]
+// [Alien pure view (ts) | 199 fns, 0 structs | 34 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -2550,16 +2550,108 @@ export function xaAirStdRoots(noStdHooksP: unknown, mask: unknown, tfn: unknown)
 }
 
 /**
- * Use a saturated reachable set to retain the original function order without walking every public body.
- * Delegates reachability scanning to the symbol-cached `!map` BFS helper `xa-air-shake-seed2-u`.
+ * Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
+ * `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
+ * never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
+ * outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
+ * `--no-macro-cache` paths classify standalone `(module ...)` units identically).
  */
-export function xaAirShakeAllStd(mod: unknown): unknown {
+export function xaAirShakeUformsInfo(forms: unknown, hasMod: unknown, hasTop: unknown): unknown {
+  if ((forms === null)) {
+    return cons(hasMod, hasTop);
+  } else {
+    const f = head(forms);
+    const h = ((pairp(f) && symbolp(head(f))) ? stringDowncase(al_str(head(f))) : "");
+    if (al_equal(h, "module")) {
+      return xaAirShakeUformsInfo(tail(forms), true, hasTop);
+    } else if (al_truthy(xaStrIn(h, "import", "defmacro", "__xa_mod_priv_meta", "__xa_std_begin", "__xa_std_end"))) {
+      return xaAirShakeUformsInfo(tail(forms), hasMod, hasTop);
+    } else {
+      return xaAirShakeUformsInfo(tail(forms), hasMod, true);
+    }
+  }
+}
+
+/** True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`. */
+// local
+function xaAirShakeNonmodP(nm: unknown): unknown {
+  return al_bool((xaModLastSlash(nm, 0n, -1n) < 0n));
+}
+
+/**
+ * Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
+ * overridden by user code.
+ */
+// local
+function xaAirShakeEntryRoots(names: unknown, locals: unknown, st: unknown, acc: unknown): unknown {
+  if ((names === null)) {
+    return reverse(acc);
+  } else {
+    const nm = head(names);
+    const localP = xaSbGetVal(nm, locals);
+    const keep = (
+      (localP === null)
+        ? (
+          al_truthy(xaAirShakeNonmodP(nm))
+            ? (
+              (!(al_truthy(xaAirEmbeddedStdFnP(nm, locals))))
+                ? true
+                : (al_truthy(xaPubStdNameP(nm)) ? xaSbGetVal((" ?user_std:" + nm), st) : null)
+            )
+            : null
+        )
+        : null
+    );
+    return xaAirShakeEntryRoots(tail(names), locals, st, (al_truthy(keep) ? cons(nm, acc) : acc));
+  }
+}
+
+/** Collect public non-module-qualified roots when `keep-all-std-p` is active (user overrode a stdlib name). */
+// local
+function xaAirShakeEntryAllStd(names: unknown, locals: unknown, acc: unknown): unknown {
+  if ((names === null)) {
+    return reverse(acc);
+  } else {
+    const nm = head(names);
+    const hit = xaSbGet(nm, locals);
+    const localP = ((!(hit === null)) ? tail(hit) : null);
+    return xaAirShakeEntryAllStd(tail(names), locals, (((localP === null) && al_truthy(xaAirShakeNonmodP(nm))) ? cons(nm, acc) : acc));
+  }
+}
+
+/**
+ * Gather mandatory external/ABI/linker roots (`export-c`, `ffi-callback`, Wave-T14 `xa-tgx-keep`) alongside
+ * `std-roots`; returns `(has-export-c . merged-std-roots)` so stock ELFs never drop ABI/callback roots while
+ * internal `(ffi-callback ...)` expressions inside standalone `(module ...)` files never trigger entry mode.
+ */
+// local
+function xaAirShakeExtraRoots(mod: unknown, stdRoots: unknown): unknown {
+  const ffi = xaCmodFfi(mod);
+  const exps = (pairp(ffi) ? tail(ffi) : null);
+  const expRoots = ((exps === null) ? null : xaObjExportFnNames(exps, null));
+  const cbs = xaFfiCollectCallbacks(mod);
+  const cbRoots = ((cbs === null) ? null : xaObjCbFnNames(cbs, null));
+  const tgx = xaTgxKeep(mod);
+  const hasExpc = al_bool((!(expRoots === null)));
+  const r1 = ((tgx === null) ? stdRoots : xaAppendFast(tgx, stdRoots));
+  const r2 = ((expRoots === null) ? r1 : xaAppendFast(expRoots, r1));
+  const r3 = ((cbRoots === null) ? r2 : xaAppendFast(cbRoots, r2));
+  return cons(hasExpc, r3);
+}
+
+/**
+ * Use a saturated reachable set to retain the original function order without walking every public body.
+ * Drops unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran (`has-mod`) and
+ * entry-unit or explicit `export-c` roots exist (`has-entry`), keeping module-free `|a/b|` defs and standalone
+ * `(module ...)` units intact.
+ */
+export function xaAirShakeAllStdU(mod: unknown, modInfo: unknown): unknown {
   const funs = xaCmodXcmfuns(mod);
   if ((funs === null)) {
     return mod;
   } else {
     const names = xaCmodXcmfunord(mod);
-    const pubs = xaAppendFast(xaShakeCollectPub(names, xaCmodXcmlocals(mod), null), xaTrmImplRoots(names, null));
+    const locals = xaCmodXcmlocals(mod);
     const stds = [
       "xa-std-parse-lisp",
       "xa-std-format-sexp",
@@ -2568,8 +2660,19 @@ export function xaAirShakeAllStd(mod: unknown): unknown {
       "xa-std-f64-parse"
     ];
     const tfn = xaCmodTraceFn(mod);
-    const roots = (((!(tfn === null)) && (al_len(tfn) > 0n)) ? cons("xa-std-json-str", stds) : stds);
-    const vis = xaAirShakeSeed2U(roots, pubs, xaCmodXcmtops(mod), funs, new Map(), null, al_len(funs));
+    const roots0 = (((!(tfn === null)) && (al_len(tfn) > 0n)) ? cons("xa-std-json-str", stds) : stds);
+    const ex = xaAirShakeExtraRoots(mod, roots0);
+    const hasMod = (pairp(modInfo) ? head(modInfo) : null);
+    const hasTop = (pairp(modInfo) ? tail(modInfo) : null);
+    const epubs = (al_truthy(hasMod) ? xaAirShakeEntryAllStd(names, locals, null) : null);
+    const stripMod = (
+      al_truthy(hasMod)
+        ? ((!(epubs === null)) ? true : (al_truthy(hasTop) ? hasTop : head(ex)))
+        : null
+    );
+    const basePubs = (al_truthy(stripMod) ? epubs : xaShakeCollectPub(names, locals, null));
+    const pubs = xaAppendFast(basePubs, xaTrmImplRoots(names, null));
+    const vis = xaAirShakeSeed2U(tail(ex), pubs, xaCmodXcmtops(mod), funs, new Map(), null, al_len(funs));
     if ((vis === null)) {
       return mod;
     } else {
@@ -2578,6 +2681,11 @@ export function xaAirShakeAllStd(mod: unknown): unknown {
       return xaCmodWithV(mod, mapPut(v, 1n, kept));
     }
   }
+}
+
+/** Backwards-compatible wrapper for `xa-air-shake-all-std-u` when no pre-expansion module provenance is supplied. */
+export function xaAirShakeAllStd(mod: unknown): unknown {
+  return xaAirShakeAllStdU(mod, null);
 }
 
 /**
@@ -2607,30 +2715,54 @@ export function xaAirShakePubRoots(names: unknown, locals: unknown, st: unknown,
 }
 
 /**
- * Tree-shake a scanned module for AIR compilation, retaining user roots (or explicit exports) plus required
- * stdlib hook roots, and every lowered Wave-T9C impl method the unit defines.
+ * Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
+ * (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
+ * exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
+ * unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+ * explicit `export-c` roots exist.
  */
-export function xaAirShakeMod(mod: unknown, force_2: unknown, stdRoots: unknown, keepAllStdP: unknown): unknown {
+export function xaAirShakeModU(mod: unknown, force_2: unknown, stdRoots: unknown, keepAllStdP: unknown, modInfo: unknown): unknown {
   const mod1 = xaTrmKeepImpls(mod);
   if (al_truthy(keepAllStdP)) {
     if ((al_truthy(force_2) && (xaCmodXcmexports(mod1) === null) && (!(xaCmodXcmfuns(mod1) === null)))) {
-      return xaAirShakeAllStd(mod1);
+      return xaAirShakeAllStdU(mod1, modInfo);
     } else {
       return xaShakeModOpts(mod1, force_2, true);
     }
   } else {
     const exps = xaCmodXcmexports(mod1);
+    const ex = xaAirShakeExtraRoots(mod1, stdRoots);
+    const allStd = tail(ex);
     if (((exps === null) && (force_2 === null))) {
-      return xaAirShakeFinishU(mod1, xaAirCollectUserRoots(xaCmodXcmfunord(mod1), xaCmodXcmlocals(mod1), null), stdRoots);
+      return xaAirShakeFinishU(mod1, xaAirCollectUserRoots(xaCmodXcmfunord(mod1), xaCmodXcmlocals(mod1), null), allStd);
     } else if ((exps === null)) {
+      const names = xaCmodXcmfunord(mod1);
+      const locals = xaCmodXcmlocals(mod1);
       const tt = xaCmodTyptbl(mod1);
       const st = ((tt === null) ? null : head(tail(tt)));
-      const pubs = xaAirShakePubRoots(xaCmodXcmfunord(mod1), xaCmodXcmlocals(mod1), st, null);
-      return xaAirShakeFinishU(mod1, pubs, stdRoots);
+      const hasMod = (pairp(modInfo) ? head(modInfo) : null);
+      const hasTop = (pairp(modInfo) ? tail(modInfo) : null);
+      const epubs = (al_truthy(hasMod) ? xaAirShakeEntryRoots(names, locals, st, null) : null);
+      const stripMod = (
+        al_truthy(hasMod)
+          ? ((!(epubs === null)) ? true : (al_truthy(hasTop) ? hasTop : head(ex)))
+          : null
+      );
+      const pubs = (
+        al_truthy(stripMod)
+          ? xaAppendFast(epubs, xaTrmImplRoots(names, null))
+          : xaAirShakePubRoots(names, locals, st, null)
+      );
+      return xaAirShakeFinishU(mod1, pubs, allStd);
     } else {
-      return xaAirShakeFinishU(mod1, exps, stdRoots);
+      return xaAirShakeFinishU(mod1, exps, allStd);
     }
   }
+}
+
+/** Backwards-compatible wrapper for `xa-air-shake-mod-u` when no pre-expansion module provenance is supplied. */
+export function xaAirShakeMod(mod: unknown, force_2: unknown, stdRoots: unknown, keepAllStdP: unknown): unknown {
+  return xaAirShakeModU(mod, force_2, stdRoots, keepAllStdP, null);
 }
 
 /**
@@ -2672,8 +2804,8 @@ export function xaAirCheckDroppedUserFns(mod1u: unknown, mod1s: unknown): unknow
     } else {
       const funs = xaCmodXcmfuns(mod1u);
       const _pre = xaO2PreCheckDefunsWith(dead, funs, xaCmodXcmglobs(mod1u), null, new Map());
-      const seed = xaShakeSeedNames(dead, funs, null, null);
-      const reach = xaShakeFilterOrd(names, xaShakeBfsLoop(tail(seed), funs, head(seed)), null);
+      const vis = xaAirShakeSeed2U(dead, null, null, funs, new Map(), null, al_len(funs));
+      const reach = ((vis === null) ? names : xaShakeFilterOrd(names, vis, null));
       const v = tail(tail(tail(mod1u)));
       const rmod = xaCmodWithV(mod1u, mapPut(mapPut(v, 1n, reach), 4n, null));
       const r = xaTry(
@@ -2763,6 +2895,7 @@ export function xaAirPrepCmodHead(forms: unknown, capsStr: unknown, shk: unknown
   const strictTc = al_eq(tcMode, sym("strict"));
   const noTc = (al_bool((!al_truthy(strictTc))) && al_bool((!(tcMode === null))));
   const cflags = xaCflagsWithMt(xaCflagsWithTc(cflags0, noTc, strictTc), mtOpts);
+  const modInfo = xaAirShakeUformsInfo(forms, null, null);
   const upm = (
     al_truthy(preP)
       ? cons(xaNtDesugarForms(forms), (al_eq(preP, true) ? null : preP))
@@ -2794,7 +2927,7 @@ export function xaAirPrepCmodHead(forms: unknown, capsStr: unknown, shk: unknown
   const mod1r = xaScanTopLoopPre(pforms, mod0);
   const mod1 = xaRstlLowerCmod(mod1r);
   const mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, al_bool((shk === null))));
-  const mod1s = xaAirShakeMod(mod1u, shk, xaAirMtStdRoots(mtOpts, mod1, stdRoots), hasUserStd);
+  const mod1s = xaAirShakeModU(mod1u, shk, xaAirMtStdRoots(mtOpts, mod1, stdRoots), hasUserStd, modInfo);
   const _dead = xaAirCheckDroppedUserFns(mod1u, mod1s);
   const mod1c = xaCheckCapsMod((((shk === null) || (xaCmodCaps(mod1s) === null)) ? mod1s : xaCheckFnCapsMod(mod1s, true)));
   const mres0 = (al_truthy(o2) ? xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), null) : null);
@@ -3718,12 +3851,12 @@ function xaAirShakePushCond(cls: unknown, stk: unknown): unknown {
   }
 }
 
-/** Push `let`/`let*` binding RHSs onto `stk` matching `xa-push-mc-rhss`. */
+/** Push `let`/`let*` binding RHSs onto `stk` (supporting both 2-element `(var rhs)` and 3-element `(var ty rhs)` forms). */
 // local
 function xaAirShakePushLetRhss(bnds: unknown, stk: unknown): unknown {
   if (pairp(bnds)) {
     const b = head(bnds);
-    return xaAirShakePushLetRhss(tail(bnds), ((pairp(b) && pairp(tail(b))) ? cons(nth(1n, b), stk) : stk));
+    return xaAirShakePushLetRhss(tail(bnds), ((pairp(b) && pairp(tail(b))) ? xaAirLRccPushAll(tail(b), stk) : stk));
   } else {
     return stk;
   }

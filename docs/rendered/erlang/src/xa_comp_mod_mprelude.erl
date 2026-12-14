@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 192 fns, 0 structs | 34 effectful]
+% [Alien pure view (erlang) | 199 fns, 0 structs | 34 effectful]
 -module(alien_mod).
--export([xa_xao_add_mod_exps/3, xa_xao_scan_mod_exps/3, xa_xao_unit_mod_exports/2, xa_xao_collect_priv_rmap/3, xa_xao_arw_list/4, xa_xao_arw_qq_vec/5, xa_xao_arw_qq/5, xa_xao_arw_let_step/9, xa_xao_arw_case/4, xa_xao_arw_match_cl/7, xa_xao_arw_ev/4, xa_xao_arw_co/2, xa_xao_append_dotted/2, xa_xao_arw_exprs/4, xa_xao_arw_params_loop/4, xa_xao_arw_ret/3, xa_xao_arw_def_form/2, xa_xao_arw_mac_form/2, xa_xao_mac_exported_p/2, xa_xao_collect_pub_rmap/3, xa_xao_merge_avl_keys/3, xa_xao_merge_avl/2, xa_xao_split_unit_macs/5, xa_xao_pick_mset_macs/3, xa_xao_run_base_waves/6, xa_xao_expand_priv_mod_macs_with/3, xa_xao_expand_priv_mod_macs/2, xa_xao_index_unit_helpers/7, xa_xao_collect_unit_macs/6, xa_xao_prescan_types/2, xa_xao_mod_metas_to_entries/2, xa_xao_merge_unit_mods/3, xa_xao_prescan_mods/3, xa_xao_other_mod_metas/3, xa_xao_other_mods_for_unit/3, xa_xao_unit_defines_mod_p/2, xa_xao_collect_unit_priv_macs/5, xa_xao_filter_other_uid/3, xa_xao_strip_alias_defs/2, xa_xao_dedup_tagged_helpers/3, xa_xao_pass1a_units/6, xa_xao_index_pass1a/5, xa_xao_mark_uids/3, xa_xao_pass1b_needed_uids/5, xa_xao_arw_mac_list/4, xa_xao_has_pending_sib_p/3, xa_xao_pass1b_pending_init/3, xa_xao_pass1b_wave/10, xa_xao_pass1b_finish/3, xa_xao_pass1b_fixpt/7, xa_xao_pass1_units/6, xa_xao_collect_priv_ext_helpers/7, xa_xao_priv_mac_ext_refs/2, xa_xao_unit_has_unqual_import_stk/1, xa_xao_imp_has_as_p/1, xa_xao_pass2_units/8, xa_xao_index_mac_map/2, xa_xao_sym_in_list_p/2, xa_xao_filter_tagged_data_syms/3, xa_xao_seed_mac_syms/4, xa_xao_tagged_extra_syms/2, xa_xao_reach_all_ext/10, xa_xao_reach_all/8, xa_xao_macgen_set/2, xa_xao_pick_top_calls/3, xa_xao_pick_gen_macs/6, xa_xao_harvest_macgen_units/7, xa_xao_param_names_only/2, xa_xao_param_args_only/2, xa_xao_alias_call/3, xa_xao_collect_mg_pub_syms/5, xa_xao_collect_mg_pub/6, xa_xao_collect_mg_priv_syms/8, xa_xao_collect_mg_priv/8, xa_xao_collect_mg_aliases/4, xa_xao_wrap_pre_items/2, xa_xao_mac_names_set/2, xa_xao_mangled_orig_name/1, xa_xao_collect_pub_aliases/4, xa_xao_pre_type_entries/3, xa_xao_macro_prelude/1, xa_xao_macro_prelude_with_types/3, xa_xao_check_unit_srcs/2, xa_xao_parse_unit_worker/1, xa_xao_vec_to_list_rev/4, xa_xao_parse_unit_srcs/2, xa_xao_parse_unit_srcs_seq/2, xa_xao_macro_prelude_srcs/1, xa_xao_alias_names_set/2, xa_xao_after_sep/1, xa_xao_unit_fn_names/2, xa_xao_is_mangled_helper_p/1, xa_xao_extract_other_prelude/4, xa_xao_read_pre_types/2, xa_xao_read_pre_mods/2, xa_xao_expand_unit_core/3, xa_xao_put_type_ext_syms/4, xa_xao_alias_hit_p/1, xa_xao_collect_mac_type_ext_refs/4, xa_xao_add_data_type_tags/2, xa_xao_expand_unit/3, xa_air_drv_join_errs/2, xa_air_pick_top_fn/2, xa_air_pick_top_fn_pfx/4, xa_air_build_fn_lbl_map_loop/3, xa_air_build_fn_lbl_map/2, xa_air_add_scan_def_lbls/2, xa_air_add_def_lbls_loop/3, xa_air_build_data_map_loop/2, xa_air_extra_pub_std_p/1, xa_air_embedded_std_fn_p/2, xa_air_collect_user_roots/3, xa_air_hook_mask_sym/2, xa_air_hook_mask_walk/5, xa_air_needed_hook_mask/3, xa_air_has_apply_loop/1, xa_air_rest_apply_plp_p/1, xa_air_std_roots/3, xa_air_shake_all_std/1, xa_air_shake_pub_roots/4, xa_air_shake_mod/4, xa_air_dropped_user_fns/5, xa_air_check_dropped_user_fns/2, xa_air_cli_tc_mode/0, xa_air_prep_cmod_opts/9, xa_air_prep_cmod_tc/11, xa_air_prep_cmod_core/13, xa_air_prep_cmod_canon_tail/3, xa_air_prep_cmod_head/13, xa_air_mt_std_roots/3, xa_air_prep_cmod_tail/5, xa_air_prep_cmod/8, xa_air_opt_hl_fns_loop/4, xa_air_opt_hl_par_chunk/1, xa_air_ptw_forbid_attr_p/1, xa_air_ptw_mod_pass_safe/2, xa_air_opt_hl_fns_opts/5, xa_air_opt_hl_fns/3, xa_air_opt_compile_hmod_opts/3, xa_air_opt_compile_hmod/2, xa_air_opt_verify_hmod_opts/3, xa_air_opt_verify_hmod/2, xa_str_last_byte/3, xa_str_digits_from_p/3, xa_air_strip_sroa_env/1, xa_air_lam_owner/1, xa_air_lbl_user_fid/2, xa_air_fn_bt_owner/2, xa_air_reg_lifted_lams_pfx_loop/4, xa_air_reg_lifted_lams_loop/3, xa_air_emit_lam_clos_loop/5, xa_air_lam_pair_p/1, xa_air_emit_lam_clos/4, xa_air_attach_prof_fid_one/3, xa_air_attach_prof_fids_loop/4, xa_air_preintern_data_loop/2, xa_emit_air_text/4, xa_emit_air_l_text/4, xa_dump_air_mir_extract_jtbls/5, xa_dump_air_mir_jtbl_strs/2, xa_dump_air_mir_jtbls_sexp_loop/2, xa_dump_air_mir_jtbls_sexp/1, xa_dump_air_mir_fns_loop/7, xa_dump_air_mir_sexp_chunks/3, xa_dump_air_mir_to/2, xa_dump_air_mir_o2_to/2, xa_dump_air_m4b_mir_to/2, xa_dump_air_m4b_mir_o2_to/2, xa_dump_air_a64_inst/1, xa_dump_air_a64_insts_loop/2, xa_dump_air_a64_insts/1, xa_dump_air_a64_fns_loop/8, xa_dump_air_a64_fns_ev_loop/9, xa_dump_air_a64_mir_sexp_core/2, xa_dump_air_a64_write/2, xa_dump_air_a64_append/2, xa_dump_air_a64_mir_to/2, xa_dump_air_a64_mir_o2_to/2, xa_dump_air_a64_s_lbls/2, xa_dump_air_a64_s_mir_to/2]).
+-export([xa_xao_add_mod_exps/3, xa_xao_scan_mod_exps/3, xa_xao_unit_mod_exports/2, xa_xao_collect_priv_rmap/3, xa_xao_arw_list/4, xa_xao_arw_qq_vec/5, xa_xao_arw_qq/5, xa_xao_arw_let_step/9, xa_xao_arw_case/4, xa_xao_arw_match_cl/7, xa_xao_arw_ev/4, xa_xao_arw_co/2, xa_xao_append_dotted/2, xa_xao_arw_exprs/4, xa_xao_arw_params_loop/4, xa_xao_arw_ret/3, xa_xao_arw_def_form/2, xa_xao_arw_mac_form/2, xa_xao_mac_exported_p/2, xa_xao_collect_pub_rmap/3, xa_xao_merge_avl_keys/3, xa_xao_merge_avl/2, xa_xao_split_unit_macs/5, xa_xao_pick_mset_macs/3, xa_xao_run_base_waves/6, xa_xao_expand_priv_mod_macs_with/3, xa_xao_expand_priv_mod_macs/2, xa_xao_index_unit_helpers/7, xa_xao_collect_unit_macs/6, xa_xao_prescan_types/2, xa_xao_mod_metas_to_entries/2, xa_xao_merge_unit_mods/3, xa_xao_prescan_mods/3, xa_xao_other_mod_metas/3, xa_xao_other_mods_for_unit/3, xa_xao_unit_defines_mod_p/2, xa_xao_collect_unit_priv_macs/5, xa_xao_filter_other_uid/3, xa_xao_strip_alias_defs/2, xa_xao_dedup_tagged_helpers/3, xa_xao_pass1a_units/6, xa_xao_index_pass1a/5, xa_xao_mark_uids/3, xa_xao_pass1b_needed_uids/5, xa_xao_arw_mac_list/4, xa_xao_has_pending_sib_p/3, xa_xao_pass1b_pending_init/3, xa_xao_pass1b_wave/10, xa_xao_pass1b_finish/3, xa_xao_pass1b_fixpt/7, xa_xao_pass1_units/6, xa_xao_collect_priv_ext_helpers/7, xa_xao_priv_mac_ext_refs/2, xa_xao_unit_has_unqual_import_stk/1, xa_xao_imp_has_as_p/1, xa_xao_pass2_units/8, xa_xao_index_mac_map/2, xa_xao_sym_in_list_p/2, xa_xao_filter_tagged_data_syms/3, xa_xao_seed_mac_syms/4, xa_xao_tagged_extra_syms/2, xa_xao_reach_all_ext/10, xa_xao_reach_all/8, xa_xao_macgen_set/2, xa_xao_pick_top_calls/3, xa_xao_pick_gen_macs/6, xa_xao_harvest_macgen_units/7, xa_xao_param_names_only/2, xa_xao_param_args_only/2, xa_xao_alias_call/3, xa_xao_collect_mg_pub_syms/5, xa_xao_collect_mg_pub/6, xa_xao_collect_mg_priv_syms/8, xa_xao_collect_mg_priv/8, xa_xao_collect_mg_aliases/4, xa_xao_wrap_pre_items/2, xa_xao_mac_names_set/2, xa_xao_mangled_orig_name/1, xa_xao_collect_pub_aliases/4, xa_xao_pre_type_entries/3, xa_xao_macro_prelude/1, xa_xao_macro_prelude_with_types/3, xa_xao_check_unit_srcs/2, xa_xao_parse_unit_worker/1, xa_xao_vec_to_list_rev/4, xa_xao_parse_unit_srcs/2, xa_xao_parse_unit_srcs_seq/2, xa_xao_macro_prelude_srcs/1, xa_xao_alias_names_set/2, xa_xao_after_sep/1, xa_xao_unit_fn_names/2, xa_xao_is_mangled_helper_p/1, xa_xao_extract_other_prelude/4, xa_xao_read_pre_types/2, xa_xao_read_pre_mods/2, xa_xao_expand_unit_core/3, xa_xao_put_type_ext_syms/4, xa_xao_alias_hit_p/1, xa_xao_collect_mac_type_ext_refs/4, xa_xao_add_data_type_tags/2, xa_xao_expand_unit/3, xa_air_drv_join_errs/2, xa_air_pick_top_fn/2, xa_air_pick_top_fn_pfx/4, xa_air_build_fn_lbl_map_loop/3, xa_air_build_fn_lbl_map/2, xa_air_add_scan_def_lbls/2, xa_air_add_def_lbls_loop/3, xa_air_build_data_map_loop/2, xa_air_extra_pub_std_p/1, xa_air_embedded_std_fn_p/2, xa_air_collect_user_roots/3, xa_air_hook_mask_sym/2, xa_air_hook_mask_walk/5, xa_air_needed_hook_mask/3, xa_air_has_apply_loop/1, xa_air_rest_apply_plp_p/1, xa_air_std_roots/3, xa_air_shake_uforms_info/3, xa_air_shake_all_std_u/2, xa_air_shake_all_std/1, xa_air_shake_pub_roots/4, xa_air_shake_mod_u/5, xa_air_shake_mod/4, xa_air_dropped_user_fns/5, xa_air_check_dropped_user_fns/2, xa_air_cli_tc_mode/0, xa_air_prep_cmod_opts/9, xa_air_prep_cmod_tc/11, xa_air_prep_cmod_core/13, xa_air_prep_cmod_canon_tail/3, xa_air_prep_cmod_head/13, xa_air_mt_std_roots/3, xa_air_prep_cmod_tail/5, xa_air_prep_cmod/8, xa_air_opt_hl_fns_loop/4, xa_air_opt_hl_par_chunk/1, xa_air_ptw_forbid_attr_p/1, xa_air_ptw_mod_pass_safe/2, xa_air_opt_hl_fns_opts/5, xa_air_opt_hl_fns/3, xa_air_opt_compile_hmod_opts/3, xa_air_opt_compile_hmod/2, xa_air_opt_verify_hmod_opts/3, xa_air_opt_verify_hmod/2, xa_str_last_byte/3, xa_str_digits_from_p/3, xa_air_strip_sroa_env/1, xa_air_lam_owner/1, xa_air_lbl_user_fid/2, xa_air_fn_bt_owner/2, xa_air_reg_lifted_lams_pfx_loop/4, xa_air_reg_lifted_lams_loop/3, xa_air_emit_lam_clos_loop/5, xa_air_lam_pair_p/1, xa_air_emit_lam_clos/4, xa_air_attach_prof_fid_one/3, xa_air_attach_prof_fids_loop/4, xa_air_preintern_data_loop/2, xa_emit_air_text/4, xa_emit_air_l_text/4, xa_dump_air_mir_extract_jtbls/5, xa_dump_air_mir_jtbl_strs/2, xa_dump_air_mir_jtbls_sexp_loop/2, xa_dump_air_mir_jtbls_sexp/1, xa_dump_air_mir_fns_loop/7, xa_dump_air_mir_sexp_chunks/3, xa_dump_air_mir_to/2, xa_dump_air_mir_o2_to/2, xa_dump_air_m4b_mir_to/2, xa_dump_air_m4b_mir_o2_to/2, xa_dump_air_a64_inst/1, xa_dump_air_a64_insts_loop/2, xa_dump_air_a64_insts/1, xa_dump_air_a64_fns_loop/8, xa_dump_air_a64_fns_ev_loop/9, xa_dump_air_a64_mir_sexp_core/2, xa_dump_air_a64_write/2, xa_dump_air_a64_append/2, xa_dump_air_a64_mir_to/2, xa_dump_air_a64_mir_o2_to/2, xa_dump_air_a64_s_lbls/2, xa_dump_air_a64_s_mir_to/2]).
 
 %% Record `<mod>/<sym>` entries from a module `(export ...)` clause into the unit's exported-symbol AVL set.
 xa_xao_add_mod_exps(Mname, Syms, Acc) ->
@@ -2994,18 +2994,136 @@ xa_air_std_roots(NoStdHooksP, Mask, Tfn) ->
         false -> R4
     end.
 
+%% Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
+%% `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
+%% never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
+%% outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
+%% `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+xa_air_shake_uforms_info(Forms, HasMod, HasTop) ->
+    case (Forms =:= nil orelse Forms =:= []) of
+        true -> al_cons(HasMod, HasTop);
+        false ->
+            F = al_car(Forms),
+            H = case ((is_list(F) andalso F =/= []) andalso is_atom(al_car(F))) of
+                true -> string:lowercase(al_str(al_car(F)));
+                false -> ""
+            end,
+            case (H =:= "module") of
+                true -> xa_air_shake_uforms_info(al_cdr(Forms), true, HasTop);
+                false -> case al_truthy(xa_str_in(H, "import", "defmacro", "__xa_mod_priv_meta", "__xa_std_begin", "__xa_std_end")) of
+                    true -> xa_air_shake_uforms_info(al_cdr(Forms), HasMod, HasTop);
+                    false -> xa_air_shake_uforms_info(al_cdr(Forms), HasMod, true)
+                end
+            end
+    end.
+
+%% True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+% local
+xa_air_shake_nonmod_p(Nm) ->
+    (xa_mod_last_slash(Nm, 0, -1) < 0).
+
+%% Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
+%% overridden by user code.
+% local
+xa_air_shake_entry_roots(Names, Locals, St, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Nm = al_car(Names),
+            LocalP = xa_sb_get_val(Nm, Locals),
+            Keep = case (LocalP =:= nil orelse LocalP =:= []) of
+                true ->
+                    case al_truthy(xa_air_shake_nonmod_p(Nm)) of
+                        true ->
+                            case (not al_truthy(xa_air_embedded_std_fn_p(Nm, Locals))) of
+                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                _ ->
+                                    case al_truthy(xa_pub_std_name_p(Nm)) of
+                                        true ->
+                                            xa_sb_get_val((" ?user_std:" ++ Nm), St);
+                                        false -> nil
+                                    end
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            xa_air_shake_entry_roots(
+                al_cdr(Names),
+                Locals,
+                St,
+                case al_truthy(Keep) of
+                    true -> al_cons(Nm, Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Collect public non-module-qualified roots when `keep-all-std-p` is active (user overrode a stdlib name).
+% local
+xa_air_shake_entry_all_std(Names, Locals, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Nm = al_car(Names),
+            Hit = xa_sb_get(Nm, Locals),
+            LocalP = case (not (Hit =:= nil orelse Hit =:= [])) of true -> al_cdr(Hit); false -> nil end,
+            xa_air_shake_entry_all_std(
+                al_cdr(Names),
+                Locals,
+                case ((LocalP =:= nil orelse LocalP =:= []) andalso al_truthy(xa_air_shake_nonmod_p(Nm))) of
+                    true -> al_cons(Nm, Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Gather mandatory external/ABI/linker roots (`export-c`, `ffi-callback`, Wave-T14 `xa-tgx-keep`) alongside
+%% `std-roots`; returns `(has-export-c . merged-std-roots)` so stock ELFs never drop ABI/callback roots while
+%% internal `(ffi-callback ...)` expressions inside standalone `(module ...)` files never trigger entry mode.
+% local
+xa_air_shake_extra_roots(Mod, StdRoots) ->
+    Ffi = xa_cmod_ffi(Mod),
+    Exps = case (is_list(Ffi) andalso Ffi =/= []) of
+        true -> al_cdr(Ffi);
+        false -> nil
+    end,
+    ExpRoots = case (Exps =:= nil orelse Exps =:= []) of
+        true -> nil;
+        false -> xa_obj_export_fn_names(Exps, nil)
+    end,
+    Cbs = xa_ffi_collect_callbacks(Mod),
+    CbRoots = case (Cbs =:= nil orelse Cbs =:= []) of
+        true -> nil;
+        false -> xa_obj_cb_fn_names(Cbs, nil)
+    end,
+    Tgx = xa_tgx_keep(Mod),
+    HasExpc = (not (ExpRoots =:= nil orelse ExpRoots =:= [])),
+    R1 = case (Tgx =:= nil orelse Tgx =:= []) of
+        true -> StdRoots;
+        false -> xa_append_fast(Tgx, StdRoots)
+    end,
+    R2 = case (ExpRoots =:= nil orelse ExpRoots =:= []) of
+        true -> R1;
+        false -> xa_append_fast(ExpRoots, R1)
+    end,
+    R3 = case (CbRoots =:= nil orelse CbRoots =:= []) of
+        true -> R2;
+        false -> xa_append_fast(CbRoots, R2)
+    end,
+    al_cons(HasExpc, R3).
+
 %% Use a saturated reachable set to retain the original function order without walking every public body.
-%% Delegates reachability scanning to the symbol-cached `!map` BFS helper `xa-air-shake-seed2-u`.
-xa_air_shake_all_std(Mod) ->
+%% Drops unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran (`has-mod`) and
+%% entry-unit or explicit `export-c` roots exist (`has-entry`), keeping module-free `|a/b|` defs and standalone
+%% `(module ...)` units intact.
+xa_air_shake_all_std_u(Mod, ModInfo) ->
     Funs = xa_cmod_xcmfuns(Mod),
     case (Funs =:= nil orelse Funs =:= []) of
         true -> Mod;
         false ->
             Names = xa_cmod_xcmfunord(Mod),
-            Pubs = xa_append_fast(
-                xa_shake_collect_pub(Names, xa_cmod_xcmlocals(Mod), nil),
-                xa_trm_impl_roots(Names, nil)
-            ),
+            Locals = xa_cmod_xcmlocals(Mod),
             Stds = [
                 "xa-std-parse-lisp",
                 "xa-std-format-sexp",
@@ -3014,11 +3132,32 @@ xa_air_shake_all_std(Mod) ->
                 "xa-std-f64-parse"
             ],
             Tfn = xa_cmod_trace_fn(Mod),
-            Roots = case ((not (Tfn =:= nil orelse Tfn =:= [])) andalso (al_len(Tfn) > 0)) of
+            Roots0 = case ((not (Tfn =:= nil orelse Tfn =:= [])) andalso (al_len(Tfn) > 0)) of
                 true -> al_cons("xa-std-json-str", Stds);
                 false -> Stds
             end,
-            Vis = xa_air_shake_seed2_u(Roots, Pubs, xa_cmod_xcmtops(Mod), Funs, #{}, nil, al_len(Funs)),
+            Ex = xa_air_shake_extra_roots(Mod, Roots0),
+            HasMod = case (is_list(ModInfo) andalso ModInfo =/= []) of true -> al_car(ModInfo); false -> nil end,
+            HasTop = case (is_list(ModInfo) andalso ModInfo =/= []) of true -> al_cdr(ModInfo); false -> nil end,
+            Epubs = case al_truthy(HasMod) of
+                true -> xa_air_shake_entry_all_std(Names, Locals, nil);
+                false -> nil
+            end,
+            StripMod = case al_truthy(HasMod) of
+                true ->
+                    case (not (Epubs =:= nil orelse Epubs =:= [])) of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            case HasTop of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> al_car(Ex) end
+                    end;
+                false -> nil
+            end,
+            BasePubs = case al_truthy(StripMod) of
+                true -> Epubs;
+                false -> xa_shake_collect_pub(Names, Locals, nil)
+            end,
+            Pubs = xa_append_fast(BasePubs, xa_trm_impl_roots(Names, nil)),
+            Vis = xa_air_shake_seed2_u(al_cdr(Ex), Pubs, xa_cmod_xcmtops(Mod), Funs, #{}, nil, al_len(Funs)),
             case (Vis =:= nil orelse Vis =:= []) of
                 true -> Mod;
                 false ->
@@ -3027,6 +3166,10 @@ xa_air_shake_all_std(Mod) ->
                     xa_cmod_with_v(Mod, al_put(V, 1, Kept))
             end
     end.
+
+%% Backwards-compatible wrapper for `xa-air-shake-all-std-u` when no pre-expansion module provenance is supplied.
+xa_air_shake_all_std(Mod) ->
+    xa_air_shake_all_std_u(Mod, nil).
 
 %% Root user exports and implicit trait dispatch, but not compiler-injected stdlib helpers merely because
 %% their definitions are public. A user override of a public stdlib name remains a normal export.
@@ -3064,38 +3207,67 @@ xa_air_shake_pub_roots(Names, Locals, St, Acc) ->
             )
     end.
 
-%% Tree-shake a scanned module for AIR compilation, retaining user roots (or explicit exports) plus required
-%% stdlib hook roots, and every lowered Wave-T9C impl method the unit defines.
-xa_air_shake_mod(Mod, Force, StdRoots, KeepAllStdP) ->
+%% Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
+%% (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
+%% exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
+%% unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+%% explicit `export-c` roots exist.
+xa_air_shake_mod_u(Mod, Force, StdRoots, KeepAllStdP, ModInfo) ->
     Mod1 = xa_trm_keep_impls(Mod),
     case al_truthy(KeepAllStdP) of
         true ->
             case (al_truthy(Force) andalso
                 al_null(xa_cmod_xcmexports(Mod1)) andalso
                 (not al_null(xa_cmod_xcmfuns(Mod1)))) of
-                true -> xa_air_shake_all_std(Mod1);
+                true -> xa_air_shake_all_std_u(Mod1, ModInfo);
                 false -> xa_shake_mod_opts(Mod1, Force, true)
             end;
         false ->
             Exps = xa_cmod_xcmexports(Mod1),
+            Ex = xa_air_shake_extra_roots(Mod1, StdRoots),
+            AllStd = al_cdr(Ex),
             case ((Exps =:= nil orelse Exps =:= []) andalso (Force =:= nil orelse Force =:= [])) of
                 true -> xa_air_shake_finish_u(
                     Mod1,
                     xa_air_collect_user_roots(xa_cmod_xcmfunord(Mod1), xa_cmod_xcmlocals(Mod1), nil),
-                    StdRoots
+                    AllStd
                 );
                 false -> case (Exps =:= nil orelse Exps =:= []) of
-                    true -> Tt = xa_cmod_typtbl(Mod1),
+                    true -> Names = xa_cmod_xcmfunord(Mod1),
+                    Locals = xa_cmod_xcmlocals(Mod1),
+                    Tt = xa_cmod_typtbl(Mod1),
                     St = case (Tt =:= nil orelse Tt =:= []) of
                         true -> nil;
                         false -> al_car(al_cdr(Tt))
                     end,
-                    Pubs = xa_air_shake_pub_roots(xa_cmod_xcmfunord(Mod1), xa_cmod_xcmlocals(Mod1), St, nil),
-                    xa_air_shake_finish_u(Mod1, Pubs, StdRoots);
-                    false -> xa_air_shake_finish_u(Mod1, Exps, StdRoots)
+                    HasMod = case (is_list(ModInfo) andalso ModInfo =/= []) of true -> al_car(ModInfo); false -> nil end,
+                    HasTop = case (is_list(ModInfo) andalso ModInfo =/= []) of true -> al_cdr(ModInfo); false -> nil end,
+                    Epubs = case al_truthy(HasMod) of
+                        true -> xa_air_shake_entry_roots(Names, Locals, St, nil);
+                        false -> nil
+                    end,
+                    StripMod = case al_truthy(HasMod) of
+                        true ->
+                            case (not (Epubs =:= nil orelse Epubs =:= [])) of
+                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                _ ->
+                                    case HasTop of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> al_car(Ex) end
+                            end;
+                        false -> nil
+                    end,
+                    Pubs = case al_truthy(StripMod) of
+                        true -> xa_append_fast(Epubs, xa_trm_impl_roots(Names, nil));
+                        false -> xa_air_shake_pub_roots(Names, Locals, St, nil)
+                    end,
+                    xa_air_shake_finish_u(Mod1, Pubs, AllStd);
+                    false -> xa_air_shake_finish_u(Mod1, Exps, AllStd)
                 end
             end
     end.
+
+%% Backwards-compatible wrapper for `xa-air-shake-mod-u` when no pre-expansion module provenance is supplied.
+xa_air_shake_mod(Mod, Force, StdRoots, KeepAllStdP) ->
+    xa_air_shake_mod_u(Mod, Force, StdRoots, KeepAllStdP, nil).
 
 %% Collect, in source order, user functions missing from the retained subsequence. A user override of a
 %% prelude name is still user code and must go through the same dead-definition checking.
@@ -3135,8 +3307,11 @@ xa_air_check_dropped_user_fns(Mod1u, Mod1s) ->
                 false ->
                     Funs = xa_cmod_xcmfuns(Mod1u),
                     _Pre = xa_o2_pre_check_defuns_with(Dead, Funs, xa_cmod_xcmglobs(Mod1u), nil, #{}),
-                    Seed = xa_shake_seed_names(Dead, Funs, nil, nil),
-                    Reach = xa_shake_filter_ord(Names, xa_shake_bfs_loop(al_cdr(Seed), Funs, al_car(Seed)), nil),
+                    Vis = xa_air_shake_seed2_u(Dead, nil, nil, Funs, #{}, nil, al_len(Funs)),
+                    Reach = case (Vis =:= nil orelse Vis =:= []) of
+                        true -> Names;
+                        false -> xa_shake_filter_ord(Names, Vis, nil)
+                    end,
                     V = al_cdr(al_cdr(al_cdr(Mod1u))),
                     Rmod = xa_cmod_with_v(Mod1u, al_put(al_put(V, 1, Reach), 4, nil)),
                     R = al_try(fun() -> xa_infer_types_mod_chk_subset(Rmod, Dead) end),
@@ -3258,6 +3433,7 @@ xa_air_prep_cmod_head(Forms, CapsStr, Shk, Prof, Pure, O2, Contracts, TraceFn, N
     StrictTc = (TcMode =:= strict),
     NoTc = ((not al_truthy(StrictTc)) andalso (not (TcMode =:= nil orelse TcMode =:= []))),
     Cflags = xa_cflags_with_mt(xa_cflags_with_tc(Cflags0, NoTc, StrictTc), MtOpts),
+    ModInfo = xa_air_shake_uforms_info(Forms, nil, nil),
     Upm = case al_truthy(PreP) of
         true ->
             al_cons(xa_nt_desugar_forms(Forms), case (PreP =:= true) of
@@ -3316,7 +3492,7 @@ end);
     Mod1r = xa_scan_top_loop_pre(Pforms, Mod0),
     Mod1 = xa_rstl_lower_cmod(Mod1r),
     Mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(Mod1, (Shk =:= nil orelse Shk =:= []))),
-    Mod1s = xa_air_shake_mod(Mod1u, Shk, xa_air_mt_std_roots(MtOpts, Mod1, StdRoots), HasUserStd),
+    Mod1s = xa_air_shake_mod_u(Mod1u, Shk, xa_air_mt_std_roots(MtOpts, Mod1, StdRoots), HasUserStd, ModInfo),
     _Dead = xa_air_check_dropped_user_fns(Mod1u, Mod1s),
     Mod1c = xa_check_caps_mod(
         case ((Shk =:= nil orelse Shk =:= []) orelse al_null(xa_cmod_caps(Mod1s))) of
@@ -4353,7 +4529,7 @@ xa_air_shake_push_cond(Cls, Stk) ->
         false -> Stk
     end.
 
-%% Push `let`/`let*` binding RHSs onto `stk` matching `xa-push-mc-rhss`.
+%% Push `let`/`let*` binding RHSs onto `stk` (supporting both 2-element `(var rhs)` and 3-element `(var ty rhs)` forms).
 % local
 xa_air_shake_push_let_rhss(Bnds, Stk) ->
     case (is_list(Bnds) andalso Bnds =/= []) of
@@ -4362,7 +4538,7 @@ xa_air_shake_push_let_rhss(Bnds, Stk) ->
             xa_air_shake_push_let_rhss(
                 al_cdr(Bnds),
                 case ((is_list(B) andalso B =/= []) andalso al_pairp(al_cdr(B))) of
-                    true -> al_cons(al_nth(1, B), Stk);
+                    true -> xa_air_l_rcc_push_all(al_cdr(B), Stk);
                     false -> Stk
                 end
             );

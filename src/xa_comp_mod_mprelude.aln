@@ -1764,24 +1764,96 @@
                             (cons "try-parse-lisp" r4))))))))))))
       r4)))
 
+;; Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
+;; `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
+;; never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
+;; outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
+;; `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+(def xa-air-shake-uforms-info (forms has-mod has-top)
+  (if (null forms)
+    (cons has-mod has-top)
+    (let* ((f (car forms))
+           (h (if (and (pairp f) (symbolp (car f))) (string-downcase (str (car f))) "")))
+      (cond
+        ((equal h "module") (xa-air-shake-uforms-info (cdr forms) t has-top))
+        ((xa-str-in h "import" "defmacro" "__xa_mod_priv_meta" "__xa_std_begin" "__xa_std_end")
+         (xa-air-shake-uforms-info (cdr forms) has-mod has-top))
+        (t (xa-air-shake-uforms-info (cdr forms) has-mod t))))))
+
+;; True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+(def- xa-air-shake-nonmod-p (nm)
+  (fx< (xa-mod-last-slash nm 0 -1) 0))
+
+;; Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
+;; overridden by user code.
+(def- xa-air-shake-entry-roots (names locals st acc)
+  (if (null names)
+    (reverse acc)
+    (let* ((nm (car names))
+           (local-p (xa-sb-get-val nm locals))
+           (keep (and (null local-p)
+                      (xa-air-shake-nonmod-p nm)
+                      (or (not (xa-air-embedded-std-fn-p nm locals))
+                          (and (xa-pub-std-name-p nm)
+                               (xa-sb-get-val (cat " ?user_std:" nm) st))))))
+      (xa-air-shake-entry-roots (cdr names) locals st (if keep (cons nm acc) acc)))))
+
+;; Collect public non-module-qualified roots when `keep-all-std-p` is active (user overrode a stdlib name).
+(def- xa-air-shake-entry-all-std (names locals acc)
+  (if (null names)
+    (reverse acc)
+    (let* ((nm (car names))
+           (hit (xa-sb-get nm locals))
+           (local-p (and (not (null hit)) (cdr hit))))
+      (xa-air-shake-entry-all-std (cdr names) locals
+        (if (and (null local-p) (xa-air-shake-nonmod-p nm)) (cons nm acc) acc)))))
+
+;; Gather mandatory external/ABI/linker roots (`export-c`, `ffi-callback`, Wave-T14 `xa-tgx-keep`) alongside
+;; `std-roots`; returns `(has-export-c . merged-std-roots)` so stock ELFs never drop ABI/callback roots while
+;; internal `(ffi-callback ...)` expressions inside standalone `(module ...)` files never trigger entry mode.
+(def- xa-air-shake-extra-roots (mod std-roots)
+  (let* ((ffi (xa-cmod-ffi mod))
+         (exps (if (pairp ffi) (cdr ffi) nil))
+         (exp-roots (if (null exps) nil (xa-obj-export-fn-names exps nil)))
+         (cbs (xa-ffi-collect-callbacks mod))
+         (cb-roots (if (null cbs) nil (xa-obj-cb-fn-names cbs nil)))
+         (tgx (xa-tgx-keep mod))
+         (has-expc (not (null exp-roots)))
+         (r1 (if (null tgx) std-roots (xa-append-fast tgx std-roots)))
+         (r2 (if (null exp-roots) r1 (xa-append-fast exp-roots r1)))
+         (r3 (if (null cb-roots) r2 (xa-append-fast cb-roots r2))))
+    (cons has-expc r3)))
+
 ;; Use a saturated reachable set to retain the original function order without walking every public body.
-;; Delegates reachability scanning to the symbol-cached `!map` BFS helper `xa-air-shake-seed2-u`.
-(def xa-air-shake-all-std (mod)
+;; Drops unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran (`has-mod`) and
+;; entry-unit or explicit `export-c` roots exist (`has-entry`), keeping module-free `|a/b|` defs and standalone
+;; `(module ...)` units intact.
+(def xa-air-shake-all-std-u (mod mod-info)
   (let ((funs (xa-cmod-xcmfuns mod)))
     (if (null funs)
       mod
       (let* ((names (xa-cmod-xcmfunord mod))
-             (pubs (xa-append-fast (xa-shake-collect-pub names (xa-cmod-xcmlocals mod) nil)
-                     (xa-trm-impl-roots names nil)))
+             (locals (xa-cmod-xcmlocals mod))
              (stds (list "xa-std-parse-lisp" "xa-std-format-sexp" "xa-std-format-program" "xa-std-sort-keys" "xa-std-f64-parse"))
              (tfn (xa-cmod-trace-fn mod))
-             (roots (if (and (not (null tfn)) (fx> (len tfn) 0)) (cons "xa-std-json-str" stds) stds))
-             (vis (xa-air-shake-seed2-u roots pubs (xa-cmod-xcmtops mod) funs (map) nil (map-len funs))))
+             (roots0 (if (and (not (null tfn)) (fx> (len tfn) 0)) (cons "xa-std-json-str" stds) stds))
+             (ex (xa-air-shake-extra-roots mod roots0))
+             (has-mod (and (pairp mod-info) (car mod-info)))
+             (has-top (and (pairp mod-info) (cdr mod-info)))
+             (epubs (if has-mod (xa-air-shake-entry-all-std names locals nil) nil))
+             (strip-mod (and has-mod (or (not (null epubs)) has-top (car ex))))
+             (base-pubs (if strip-mod epubs (xa-shake-collect-pub names locals nil)))
+             (pubs (xa-append-fast base-pubs (xa-trm-impl-roots names nil)))
+             (vis (xa-air-shake-seed2-u (cdr ex) pubs (xa-cmod-xcmtops mod) funs (map) nil (map-len funs))))
         (if (null vis)
           mod
           (let ((kept (xa-shake-filter-ord names vis nil))
                 (v (cdr (cdr (cdr mod)))))
             (xa-cmod-with-v mod (put v 1 kept))))))))
+
+;; Backwards-compatible wrapper for `xa-air-shake-all-std-u` when no pre-expansion module provenance is supplied.
+(def xa-air-shake-all-std (mod)
+  (xa-air-shake-all-std-u mod nil))
 
 ;; Root user exports and implicit trait dispatch, but not compiler-injected stdlib helpers merely because
 ;; their definitions are public. A user override of a public stdlib name remains a normal export.
@@ -1797,24 +1869,41 @@
                                    (xa-sb-get-val (cat " ?user_std:" nm) st)))))))
       (xa-air-shake-pub-roots (cdr names) locals st (if keep (cons nm acc) acc)))))
 
-;; Tree-shake a scanned module for AIR compilation, retaining user roots (or explicit exports) plus required
-;; stdlib hook roots, and every lowered Wave-T9C impl method the unit defines.
-(def xa-air-shake-mod (mod force std-roots keep-all-std-p)
+;; Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
+;; (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
+;; exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
+;; unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+;; explicit `export-c` roots exist.
+(def xa-air-shake-mod-u (mod force std-roots keep-all-std-p mod-info)
   (let ((mod1 (xa-trm-keep-impls mod)))
     (if keep-all-std-p
       (if (and force (null (xa-cmod-xcmexports mod1)) (not (null (xa-cmod-xcmfuns mod1))))
-        (xa-air-shake-all-std mod1)
+        (xa-air-shake-all-std-u mod1 mod-info)
         (xa-shake-mod-opts mod1 force t))
-      (let ((exps (xa-cmod-xcmexports mod1)))
+      (let* ((exps (xa-cmod-xcmexports mod1))
+             (ex (xa-air-shake-extra-roots mod1 std-roots))
+             (all-std (cdr ex)))
         (cond
           ((and (null exps) (null force))
-           (xa-air-shake-finish-u mod1 (xa-air-collect-user-roots (xa-cmod-xcmfunord mod1) (xa-cmod-xcmlocals mod1) nil) std-roots))
+           (xa-air-shake-finish-u mod1 (xa-air-collect-user-roots (xa-cmod-xcmfunord mod1) (xa-cmod-xcmlocals mod1) nil) all-std))
           ((null exps)
-           (let* ((tt (xa-cmod-typtbl mod1))
+           (let* ((names (xa-cmod-xcmfunord mod1))
+                  (locals (xa-cmod-xcmlocals mod1))
+                  (tt (xa-cmod-typtbl mod1))
                   (st (if (null tt) nil (cadr tt)))
-                  (pubs (xa-air-shake-pub-roots (xa-cmod-xcmfunord mod1) (xa-cmod-xcmlocals mod1) st nil)))
-             (xa-air-shake-finish-u mod1 pubs std-roots)))
-          (t (xa-air-shake-finish-u mod1 exps std-roots)))))))
+                  (has-mod (and (pairp mod-info) (car mod-info)))
+                  (has-top (and (pairp mod-info) (cdr mod-info)))
+                  (epubs (if has-mod (xa-air-shake-entry-roots names locals st nil) nil))
+                  (strip-mod (and has-mod (or (not (null epubs)) has-top (car ex))))
+                  (pubs (if strip-mod
+                          (xa-append-fast epubs (xa-trm-impl-roots names nil))
+                          (xa-air-shake-pub-roots names locals st nil))))
+             (xa-air-shake-finish-u mod1 pubs all-std)))
+          (t (xa-air-shake-finish-u mod1 exps all-std)))))))
+
+;; Backwards-compatible wrapper for `xa-air-shake-mod-u` when no pre-expansion module provenance is supplied.
+(def xa-air-shake-mod (mod force std-roots keep-all-std-p)
+  (xa-air-shake-mod-u mod force std-roots keep-all-std-p nil))
 
 ;; Collect, in source order, user functions missing from the retained subsequence. A user override of a
 ;; prelude name is still user code and must go through the same dead-definition checking.
@@ -1845,8 +1934,8 @@
           t
           (let* ((funs (xa-cmod-xcmfuns mod1u))
                  (_pre (xa-o2-pre-check-defuns-with dead funs (xa-cmod-xcmglobs mod1u) nil (map)))
-                 (seed (xa-shake-seed-names dead funs nil nil))
-                 (reach (xa-shake-filter-ord names (xa-shake-bfs-loop (cdr seed) funs (car seed)) nil))
+                 (vis (xa-air-shake-seed2-u dead nil nil funs (map) nil (map-len funs)))
+                 (reach (if (null vis) names (xa-shake-filter-ord names vis nil)))
                  (v (cdr (cdr (cdr mod1u))))
                  (rmod (xa-cmod-with-v mod1u (put (put v 1 reach) 4 nil)))
                  (r (xa-try (lambda () (xa-infer-types-mod-chk-subset rmod dead)))))
@@ -1905,6 +1994,7 @@
          (strict-tc (eq tc-mode 'strict))
          (no-tc (and (not strict-tc) (not (null tc-mode))))
          (cflags (xa-cflags-with-mt (xa-cflags-with-tc cflags0 no-tc strict-tc) mt-opts))
+         (mod-info (xa-air-shake-uforms-info forms nil nil))
          (upm (if pre-p (cons (xa-nt-desugar-forms forms) (if (eq pre-p t) nil pre-p)) (xa-expand-user-macros-pm forms allow-stash nil)))
          (uforms (car upm))
          (has-user-std (not (null (xa-prep-user-std-defs uforms nil))))
@@ -1926,7 +2016,7 @@
          (mod1r (xa-scan-top-loop-pre pforms mod0))
          (mod1 (xa-rstl-lower-cmod mod1r))
          (mod1u (xa-check-unique-mod (xa-check-fn-caps-mod mod1 (null shk))))
-         (mod1s (xa-air-shake-mod mod1u shk (xa-air-mt-std-roots mt-opts mod1 std-roots) has-user-std))
+         (mod1s (xa-air-shake-mod-u mod1u shk (xa-air-mt-std-roots mt-opts mod1 std-roots) has-user-std mod-info))
          (_dead (xa-air-check-dropped-user-fns mod1u mod1s))
          (mod1c (xa-check-caps-mod
                   (if (or (null shk) (null (xa-cmod-caps mod1s)))
@@ -2572,11 +2662,11 @@
       (xa-air-shake-push-cond (cdr cls) (if (pairp cl) (xa-air-l-rcc-push-all cl stk) stk)))
     stk))
 
-;; Push `let`/`let*` binding RHSs onto `stk` matching `xa-push-mc-rhss`.
+;; Push `let`/`let*` binding RHSs onto `stk` (supporting both 2-element `(var rhs)` and 3-element `(var ty rhs)` forms).
 (def- xa-air-shake-push-let-rhss (bnds stk)
   (if (pairp bnds)
     (let ((b (car bnds)))
-      (xa-air-shake-push-let-rhss (cdr bnds) (if (and (pairp b) (pairp (cdr b))) (cons (nth 1 b) stk) stk)))
+      (xa-air-shake-push-let-rhss (cdr bnds) (if (and (pairp b) (pairp (cdr b))) (xa-air-l-rcc-push-all (cdr b) stk) stk)))
     stk))
 
 ;; Fast `!map`-backed reachability scanner caching every checked symbol pointer in `seen` so each distinct symbol
