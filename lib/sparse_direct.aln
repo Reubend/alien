@@ -9,9 +9,9 @@
 ;;;
 ;;; 100% pure (`--caps none --strict-types`). Imports `sparse` read-only and `sparse_amd`.
 ;;; Provides:
-;;;   - Symbolic + numeric up-looking sparse Cholesky P A P^T = L L^T (`sparse-chol-factor`, `sparse-chol-solve`,
-;;;     `sparse-chol-solve-multi`) exploiting elimination-tree reachability (`ereach` in O(|L_{k,*}|) time),
-;;;     rejecting oversized fill nnz(L) > max-factor-nnz and work > max-work BEFORE allocating L.
+;;;   - Symbolic + numeric left-looking supernodal 256-bit AVX2 sparse Cholesky P A P^T = L L^T (`sparse-chol-factor`,
+;;;     `sparse-chol-solve`, `sparse-chol-solve-multi`), rejecting oversized fill nnz(L) > max-factor-nnz and
+;;;     work > max-work BEFORE allocating L.
 ;;;   - Sparse symmetric L D L^T factorization (`sparse-ldlt-factor`, `sparse-ldlt-solve`) for SPD and
 ;;;     symmetric indefinite matrices with nonzero pivots.
 ;;;   - Sparse left-looking LU with Gilbert-Peierls iterative DFS symbolic reach and threshold partial pivoting
@@ -133,10 +133,6 @@
       ((f64= x 0.0) 0.0)
       (t x)))
 
-  ;; Builds identity permutation 0..n-1.
-  (def- make-iota ((dst !i32-vec) (i i64) (n i64)) -> i32-vec
-    (if (fx>= i n) dst (make-iota (i32-vec-set dst i i) (fx+ i 1) n)))
-
   ;; Computes requested fill-reducing ordering ('amd, 'rcm, or 'none); uses fast symmetric AMD when sym-p is t.
   (def- compute-ordering-opt ((a sp/CsrMatrix) (ordering sym) (lim amd/SparseDirectLimits) (sym-p bool))
       -> (res/Result i32-vec str)
@@ -144,31 +140,12 @@
       (cond
         ((eq ordering 'amd) (if sym-p (amd/sparse-amd-sym a lim) (amd/sparse-amd-limits a lim)))
         ((eq ordering 'rcm) (amd/sparse-rcm-limits a lim))
-        ((eq ordering 'none) (res/Ok (make-iota (i32-vec-make n 0) 0 n)))
+        ((eq ordering 'none) (res/Ok (amd/sparse-make-iota n)))
         (t (res/Err "sparse_direct: unknown ordering (use 'amd, 'rcm, or 'none)")))))
 
   ;; Computes requested fill-reducing ordering ('amd, 'rcm, or 'none) on a general square matrix.
   (def- compute-ordering ((a sp/CsrMatrix) (ordering sym) (lim amd/SparseDirectLimits)) -> (res/Result i32-vec str)
     (compute-ordering-opt a ordering lim nil))
-
-  ;; Builds prefix-sum pointer array lp[0..n] and checks estimated Cholesky flop count against max-work.
-  (def- build-col-ptrs ((cc i32-vec) (lp !i32-vec) (j i64) (n i64) (acc i64) (work i64) (max-work i64))
-      -> (res/Result i32-vec str)
-    (if (fx>= j n)
-      (res/Ok (i32-vec-set lp n acc))
-      (let* ((cj (i32-vec-ref cc j))
-             (w-add (fx/ (fx* cj (fx- cj 1)) 2))
-             (nwork (fx+ work w-add)))
-        (if (fx> nwork max-work)
-          (res/Err "sparse_direct: Cholesky estimated work exceeds limit")
-          (build-col-ptrs cc (i32-vec-set lp j acc) (fx+ j 1) n (fx+ acc cj) nwork max-work)))))
-
-  ;; Initializes packed Cholesky scratch iscr[0..1+3n): [0]=top, [1..1+n)=c cursors, [1+n..1+2n)=s, [1+2n..1+3n)=mark=-1.
-  (def- init-chol-iscr ((lp i32-vec) (iscr !i32-vec) (j i64) (n i64)) -> !i32-vec
-    (if (fx>= j n)
-      iscr
-      (init-chol-iscr lp (i32-vec-set (i32-vec-set iscr (fx+ 1 j) (i32-vec-ref lp j)) (fx+ (fx+ 1 (fx* 2 n)) j) -1)
-                      (fx+ j 1) n)))
 
   ;; Copies the first cnt lanes of an i32-vec into a fresh unique buffer dst.
   (def- copy-i32-grow ((src i32-vec) (dst !i32-vec) (i i64) (cnt i64)) -> !i32-vec
@@ -178,511 +155,693 @@
   (def- copy-f64-grow ((src f64-vec) (dst !f64-vec) (i i64) (cnt i64)) -> !f64-vec
     (if (fx>= i cnt) dst (copy-f64-grow src (f64-vec-set dst i (f64-vec-ref src i)) (fx+ i 1) cnt)))
 
-  ;; Checks CSC indptr is non-decreasing over [i..n].
-  (def- csc-mono-ok ((p i32-vec) (i i64) (n i64)) -> bool
-    (cond
-      ((fx> i n) t)
-      ((fx< (i32-vec-ref p i) (i32-vec-ref p (fx- i 1))) nil)
-      (t (csc-mono-ok p (fx+ i 1) n))))
-
-  ;; Checks all CSC row indices lie in [0, nrows).
-  (def- csc-rows-ok ((ind i32-vec) (k i64) (nnz i64) (nrows i64)) -> bool
-    (cond
-      ((fx>= k nnz) t)
-      ((let ((r (i32-vec-ref ind k))) (or (fx< r 0) (fx>= r nrows))) nil)
-      (t (csc-rows-ok ind (fx+ k 1) nnz nrows))))
-
-  ;; Validates a square n x n CSC factor with finite data.
-  (def- validate-csc-factor ((c sp/CscMatrix) (n i64)) -> (res/Result i64 str)
-    (let* ((p (sp/cscmatrix-indptr c))
-           (ind (sp/cscmatrix-indices c))
-           (dat (sp/cscmatrix-data c))
-           (nnz (f64-vec-len dat)))
-      (cond
-        ((or (not (fx= (sp/cscmatrix-nrows c) n)) (not (fx= (sp/cscmatrix-ncols c) n)))
-         (res/Err "sparse_direct: factor dimensions inconsistent"))
-        ((not (fx= (i32-vec-len p) (fx+ n 1))) (res/Err "sparse_direct: factor indptr length invalid"))
-        ((not (fx= (i32-vec-len ind) nnz)) (res/Err "sparse_direct: factor indices/data lengths differ"))
-        ((or (not (fx= (i32-vec-ref p 0) 0)) (not (fx= (i32-vec-ref p n) nnz)))
-         (res/Err "sparse_direct: factor indptr endpoints invalid"))
-        ((not (csc-mono-ok p 1 n)) (res/Err "sparse_direct: factor indptr not monotone"))
-        ((not (csc-rows-ok ind 0 nnz n)) (res/Err "sparse_direct: factor row index out of range"))
-        ((not (amd/sparse-vec-finite-p dat)) (res/Err "sparse_direct: factor contains non-finite values"))
-        (t (res/Ok nnz)))))
-
-  ;; Checks strictly lower-triangular rows > j across column j lanes [p..end).
-  (def- col-below-diag-p ((li i32-vec) (p i64) (end i64) (j i64)) -> bool
-    (cond
-      ((fx>= p end) t)
-      ((not (fx> (i32-vec-ref li p) j)) nil)
-      (t (col-below-diag-p li (fx+ p 1) end j))))
-
-  ;; Checks strictly upper-triangular rows < j across column j lanes [p..end).
-  (def- col-above-diag-p ((ui i32-vec) (p i64) (end i64) (j i64)) -> bool
-    (cond
-      ((fx>= p end) t)
-      ((not (fx< (i32-vec-ref ui p) j)) nil)
-      (t (col-above-diag-p ui (fx+ p 1) end j))))
-
-  ;; Returns t iff any stored lane in v equals 0.0.
-  (def- f64-has-zero-p ((v f64-vec) (k i64) (n i64)) -> bool
-    (cond
-      ((fx>= k n) nil)
-      ((f64= (f64-vec-ref v k) 0.0) t)
-      (t (f64-has-zero-p v (fx+ k 1) n))))
-
-  ;; Counts nonzero entries per row into new indptr np[0..n].
-  (def- drop-zero-counts ((ap i32-vec) (ad f64-vec) (np !i32-vec) (i i64) (n i64) (k i64) (end i64) (acc i64)) -> i32-vec
-    (cond
-      ((fx< k end)
-       (drop-zero-counts ap ad np i n (fx+ k 1) end (if (f64= (f64-vec-ref ad k) 0.0) acc (fx+ acc 1))))
-      (t
-       (let ((i1 (fx+ i 1))
-             ((np1 !i32-vec) (i32-vec-set np (fx+ i 1) acc)))
-         (if (fx>= i1 n)
-           np1
-           (drop-zero-counts ap ad np1 i1 n (i32-vec-ref ap i1) (i32-vec-ref ap (fx+ i1 1)) acc))))))
-
-  ;; Copies nonzero (col, val) entries into pre-sized (ni, nd) preserving sorted canonical row order.
-  (def- drop-zero-emit ((ai i32-vec) (ad f64-vec) (ni !i32-vec) (nd !f64-vec) (k i64) (nnz i64) (w i64))
-      -> (pair i32-vec f64-vec)
-    (if (fx>= k nnz)
-      (cons ni nd)
-      (let ((v (f64-vec-ref ad k)))
-        (if (f64= v 0.0)
-          (drop-zero-emit ai ad ni nd (fx+ k 1) nnz w)
-          (drop-zero-emit ai ad (i32-vec-set ni w (i32-vec-ref ai k)) (f64-vec-set nd w v) (fx+ k 1) nnz (fx+ w 1))))))
-
-  ;; Strips explicit stored 0.0 entries from a canonical CSR (returns a unchanged when zero-free).
-  (def- csr-drop-zeros ((a sp/CsrMatrix)) -> sp/CsrMatrix
-    (let* ((ad (sp/csrmatrix-data a))
-           (nnz (f64-vec-len ad))
-           (n (sp/csrmatrix-nrows a)))
-      (if (or (fx= n 0) (not (f64-has-zero-p ad 0 nnz)))
-        a
-        (let* ((ap (sp/csrmatrix-indptr a))
-               (np (drop-zero-counts ap ad (i32-vec-make (fx+ n 1) 0) 0 n (i32-vec-ref ap 0) (i32-vec-ref ap 1) 0))
-               (m (i32-vec-ref np n))
-               (pr (drop-zero-emit (sp/csrmatrix-indices a) ad (i32-vec-make m 0) (f64-vec-make m 0.0) 0 nnz 0)))
-          (sp/make-csrmatrix n (sp/csrmatrix-ncols a) np (car pr) (cdr pr))))))
-
-  ;; Checks every column j of lower CSC factor L has diagonal row j first, strict lower entries, and finite nonzero diag.
-  (def- lower-diag-ok ((lp i32-vec) (li i32-vec) (lx f64-vec) (j i64) (n i64) (pos-p bool)) -> bool
-    (if (fx>= j n)
-      t
-      (let ((p0 (i32-vec-ref lp j)) (p1 (i32-vec-ref lp (fx+ j 1))))
-        (if (or (fx>= p0 p1) (not (fx= (i32-vec-ref li p0) j)) (not (col-below-diag-p li (fx+ p0 1) p1 j)))
-          nil
-          (let ((dv (f64-vec-ref lx p0)))
-            (if (or (f64= dv 0.0) (and pos-p (f64< dv 0.0)) (not (finite-m (f64/ 1.0 dv))))
-              nil
-              (lower-diag-ok lp li lx (fx+ j 1) n pos-p)))))))
-
-  ;; Checks every column j of upper CSC factor U has diagonal row j last, strict upper entries, and finite nonzero diag.
-  (def- upper-diag-ok ((up i32-vec) (ui i32-vec) (ux f64-vec) (j i64) (n i64)) -> bool
-    (if (fx>= j n)
-      t
-      (let ((p0 (i32-vec-ref up j)) (p1 (i32-vec-ref up (fx+ j 1))))
-        (if (or (fx>= p0 p1) (not (fx= (i32-vec-ref ui (fx- p1 1)) j)) (not (col-above-diag-p ui p0 (fx- p1 1) j)))
-          nil
-          (let ((dv (f64-vec-ref ux (fx- p1 1))))
-            (if (or (f64= dv 0.0) (not (finite-m dv)))
-              nil
-              (upper-diag-ok up ui ux (fx+ j 1) n)))))))
-
   ;; ---------------------------------------------------------------------------
-  ;; Up-Looking Sparse Cholesky P A P^T = L L^T (Tim Davis CSparse cs_chol)
+  ;; Left-Looking Supernodal 256-Bit AVX2 Sparse Cholesky P A P^T = L L^T
+  ;;
+  ;; Packed interleaved integer scratch `iscr` (4*n + max_cc + 4 lanes, ZERO 16KB L1 conflict):
+  ;;   iscr[4*i + 0]: head[i] (waiting ancestor list for row i >= k0) / sw[i] (supernode width for i < k0)
+  ;;   iscr[4*i + 1]: nxt[i] (next waiting ancestor for i < k0) / rmap[i] (local row index for i >= k0, -1=absent)
+  ;;   iscr[4*i + 2]: pos[i] (current row offset in col lp[i] for finished supernode i < k0)
+  ;;   iscr[4*i + 3]: anc[i] (popped ancestor supernode list for current supernode S)
+  ;;   iscr[4*n .. 4*n+max_cc): tmp_rows scratch; iscr[len-2]: nanc; iscr[len-1]: wpos.
+  ;; Zero sn-cache-qbs: rmap[k0..k0+w-1] >= 0 lets sn-collect-fwd start at q0+1 without sn-skip-lt!
+  ;; Phase 2 relinks each w >= 2 ancestor inline (zero separate sn-relink-ancs pass for w >= 2!).
   ;; ---------------------------------------------------------------------------
 
-  ;; Walks from u up parent[] while unmarked (mark != k), recording path at s[0..plen) in iscr (fast-paths 1-node leaves).
-  (def- ereach-walk ((par i32-vec) (iscr !i32-vec) (u i64) (k i64) (n i64) (plen i64)) -> !i32-vec
-    (let ((soff (fx+ 1 n)) (moff (fx+ 1 (fx* 2 n))))
-      (if (or (fx< u 0) (fx= (i32-vec-ref iscr (fx+ moff u)) k))
-        (let ((top (i32-vec-ref iscr 0)))
-          (if (fx= plen 0) iscr (ereach-copy iscr soff plen top)))
-        (let ((pu (i32-vec-ref par u)))
-          (if (and (fx= plen 0) (or (fx< pu 0) (fx= (i32-vec-ref iscr (fx+ moff pu)) k)))
-            (let ((t1 (fx- (i32-vec-ref iscr 0) 1)))
-              (i32-vec-set (i32-vec-set (i32-vec-set iscr (fx+ moff u) k) (fx+ soff t1) u) 0 t1))
-            (let (((i1 !i32-vec) (i32-vec-set (i32-vec-set iscr (fx+ moff u) k) (fx+ soff plen) u)))
-              (ereach-walk par i1 pu k n (fx+ plen 1))))))))
-
-  ;; Copies temporary path s[0..plen) in reverse onto the topological reach stack s[--top], updating iscr[0].
-  (def- ereach-copy ((iscr !i32-vec) (soff i64) (plen i64) (top i64)) -> !i32-vec
-    (if (fx<= plen 0)
-      (i32-vec-set iscr 0 top)
-      (let* ((p1 (fx- plen 1))
-             (t1 (fx- top 1))
-             (v (i32-vec-ref iscr (fx+ soff p1))))
-        (ereach-copy (i32-vec-set iscr (fx+ soff t1) v) soff p1 t1))))
-
-  ;; ---------------------------------------------------------------------------
-  ;; 4-Row Panel Up-Looking Sparse Cholesky P A P^T = L L^T (Zero-Overhead Scalar + PWF 4-Row Panels!)
-  ;; ---------------------------------------------------------------------------
-
-  ;; Immutable up-looking Cholesky context keeping all inner loops <= 6 GPRs (zero TLS spills).
+  ;; Immutable supernodal Cholesky context keeping all hot helpers <= 7 GPRs.
   (struct CholCtx
-    (cp i32-vec)
-    (ci i32-vec)
-    (cd f64-vec)
-    (par i32-vec)
-    (cc i32-vec)
-    (lp i32-vec)
-    (snlen i32-vec)
-    (n i64))
+    (cp i32-vec) (ci i32-vec) (cd f64-vec) (cc i32-vec) (lp i32-vec) (snlen i32-vec)
+    (n i64) (max-cc i64) (uoff i64))
 
-  ;; Initializes iscr[1..1+n) = lp[0..n) for up-looking column write cursors cur[0..n).
-  (def- chol-init-cur ((lp i32-vec) (iscr !i32-vec) (i i64) (n i64)) -> !i32-vec
-    (if (fx>= i n) iscr (chol-init-cur lp (i32-vec-set iscr (fx+ 1 i) (i32-vec-ref lp i)) (fx+ i 1) n)))
+  ;; Zeroes dst[off+r .. off+cnt) via 256-bit AVX2 when cnt >= 8, else zero-preheader scalar loop.
+  (def- sn-zero-avx ((dst !f64-vec) (off i64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst (sn-zero-avx (f64-vec-set dst (fx+ off r) 0.0) off (fx+ r 1) cnt)))
 
-  ;; Scalar 6-GPR 2x-unrolled up-looking scatter x[li[p]] -= lx[p] * lki for tiny non-panel rows (zero TLS spills!).
-  (def- chol-axpy1 ((li &i32-vec) (lx &f64-vec) (x !f64-vec) (p i64) (end i64) (lki f64)) -> !f64-vec
+  (def- sn-zero-s ((dst !f64-vec) (p i64) (end i64)) -> !f64-vec
+    (if (fx>= p end) dst (sn-zero-s (f64-vec-set dst p 0.0) (fx+ p 1) end)))
+
+  (def- sn-zero ((dst !f64-vec) (off i64) (cnt i64)) -> !f64-vec
+    (if (fx>= cnt 8) (sn-zero-avx dst off 0 cnt) (sn-zero-s dst off (fx+ off cnt))))
+
+  ;; Vector-first 256-bit AVX2 scale-copy lx[dst + r] = panel[src + r] * inv (0 ucomisd!).
+  (def- sn-scale-copy ((panel &f64-vec) (src i64) (lx !f64-vec) (dst i64) (inv f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) lx
+      (sn-scale-copy panel src (f64-vec-set lx (fx+ dst r) (f64* (f64-vec-ref panel (fx+ src r)) inv)) dst inv (fx+ r 1) cnt)))
+
+  ;; Scalar diagonal-only sum-of-squares update dst[d0] -= sum lx[p_a]^2 for cnt == 1.
+  (def- sn-sub-sq ((lx &f64-vec) (p0 i64) (s1 i64) (rem i64) (acc f64)) -> f64
+    (if (fx<= rem 0) acc
+      (let ((v (f64-vec-ref lx p0))) (sn-sub-sq lx (fx+ p0 s1) (fx- s1 1) (fx- rem 1) (f64- acc (f64* v v))))))
+
+  ;; Tiny scalar update for cnt == 2..3 (avoids AVX2 preheader on triangle tips).
+  (def- sn-axpy-tiny ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64) (rem i64) (cnt i64)) -> !f64-vec
+    (if (fx<= rem 0) dst
+      (let* ((v0 (f64-vec-ref lx p0))
+             (a0 (f64- (f64-vec-ref dst d0) (f64* v0 v0)))
+             (a1 (f64- (f64-vec-ref dst (fx+ d0 1)) (f64* (f64-vec-ref lx (fx+ p0 1)) v0)))
+             ((d1 !f64-vec) (f64-vec-set (f64-vec-set dst d0 a0) (fx+ d0 1) a1))
+             ((d2 !f64-vec) (if (fx= cnt 3)
+                              (let ((a2 (f64- (f64-vec-ref d1 (fx+ d0 2)) (f64* (f64-vec-ref lx (fx+ p0 2)) v0))))
+                                (f64-vec-set d1 (fx+ d0 2) a2))
+                              d1)))
+        (sn-axpy-tiny d2 lx d0 (fx+ p0 s1) (fx- s1 1) (fx- rem 1) cnt))))
+
+  ;; Zero-preheader scalar 1-col update for cnt < 8 (eliminates sn-axpy1 cmp $0x40 branch misprediction!).
+  (def- sn-axpy1-s ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (v0 f64) (cnt i64)) -> !f64-vec
+    (if (fx<= cnt 0) dst
+      (let ((a0 (f64- (f64-vec-ref dst d0) (f64* (f64-vec-ref lx p0) v0))))
+        (sn-axpy1-s (f64-vec-set dst d0 a0) lx (fx+ d0 1) (fx+ p0 1) v0 (fx- cnt 1)))))
+
+  ;; Vector-first 1/2/3/4/8-col 256-bit AVX2 panel update kernels (0 ucomisd!).
+  (def- sn-axpy1 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (v0 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((k (fx+ d0 r)) (a0 (f64- (f64-vec-ref dst k) (f64* (f64-vec-ref lx (fx+ p0 r)) v0))))
+        (sn-axpy1 (f64-vec-set dst k a0) lx d0 p0 v0 (fx+ r 1) cnt))))
+
+  (def- sn-axpy2 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64) (v0 f64) (v1 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((k (fx+ d0 r)) (p1 (fx+ p0 s1))
+             (a0 (f64- (f64-vec-ref dst k) (f64* (f64-vec-ref lx (fx+ p0 r)) v0)))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1))))
+        (sn-axpy2 (f64-vec-set dst k a1) lx d0 p0 s1 v0 v1 (fx+ r 1) cnt))))
+
+  (def- sn-axpy3 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64)
+                  (v0 f64) (v1 f64) (v2 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((k (fx+ d0 r)) (p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1)))
+             (a0 (f64- (f64-vec-ref dst k) (f64* (f64-vec-ref lx (fx+ p0 r)) v0)))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx (fx+ p2 r)) v2))))
+        (sn-axpy3 (f64-vec-set dst k a2) lx d0 p0 s1 v0 v1 v2 (fx+ r 1) cnt))))
+
+  (def- sn-axpy4 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64)
+                  (v0 f64) (v1 f64) (v2 f64) (v3 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((k (fx+ d0 r)) (p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+             (a0 (f64- (f64-vec-ref dst k) (f64* (f64-vec-ref lx (fx+ p0 r)) v0)))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx (fx+ p2 r)) v2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref lx (fx+ p3 r)) v3))))
+        (sn-axpy4 (f64-vec-set dst k a3) lx d0 p0 s1 v0 v1 v2 v3 (fx+ r 1) cnt))))
+
+  (def- sn-axpy8 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64)
+                  (v0 f64) (v1 f64) (v2 f64) (v3 f64) (v4 f64) (v5 f64) (v6 f64) (v7 f64)
+                  (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((k (fx+ d0 r)) (p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+             (p4 (fx+ p3 (fx- s1 3))) (p5 (fx+ p4 (fx- s1 4))) (p6 (fx+ p5 (fx- s1 5))) (p7 (fx+ p6 (fx- s1 6)))
+             (a0 (f64- (f64-vec-ref dst k) (f64* (f64-vec-ref lx (fx+ p0 r)) v0)))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx (fx+ p2 r)) v2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref lx (fx+ p3 r)) v3)))
+             (a4 (f64- a3 (f64* (f64-vec-ref lx (fx+ p4 r)) v4)))
+             (a5 (f64- a4 (f64* (f64-vec-ref lx (fx+ p5 r)) v5)))
+             (a6 (f64- a5 (f64* (f64-vec-ref lx (fx+ p6 r)) v6)))
+             (a7 (f64- a6 (f64* (f64-vec-ref lx (fx+ p7 r)) v7))))
+        (sn-axpy8 (f64-vec-set dst k a7) lx d0 p0 s1 v0 v1 v2 v3 v4 v5 v6 v7 (fx+ r 1) cnt))))
+
+  ;; Vector-first 256-bit AVX2 fresh negative-product kernels dst[d0+r] = -sum lx[p_a+r]*v_a (ZERO sn-zero on uoff!).
+  (def- sn-mulneg1 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (v0 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (sn-mulneg1 (f64-vec-set dst (fx+ d0 r) (f64* (f64-vec-ref lx (fx+ p0 r)) v0)) lx d0 p0 v0 (fx+ r 1) cnt)))
+
+  (def- sn-mulneg2 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64) (v0 f64) (v1 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((p1 (fx+ p0 s1)) (a0 (f64* (f64-vec-ref lx (fx+ p0 r)) v0))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1))))
+        (sn-mulneg2 (f64-vec-set dst (fx+ d0 r) a1) lx d0 p0 s1 v0 v1 (fx+ r 1) cnt))))
+
+  (def- sn-mulneg3 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64)
+                    (v0 f64) (v1 f64) (v2 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1)))
+             (a0 (f64* (f64-vec-ref lx (fx+ p0 r)) v0))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx (fx+ p2 r)) v2))))
+        (sn-mulneg3 (f64-vec-set dst (fx+ d0 r) a2) lx d0 p0 s1 v0 v1 v2 (fx+ r 1) cnt))))
+
+  (def- sn-mulneg4 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64)
+                    (v0 f64) (v1 f64) (v2 f64) (v3 f64) (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+             (a0 (f64* (f64-vec-ref lx (fx+ p0 r)) v0))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx (fx+ p2 r)) v2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref lx (fx+ p3 r)) v3))))
+        (sn-mulneg4 (f64-vec-set dst (fx+ d0 r) a3) lx d0 p0 s1 v0 v1 v2 v3 (fx+ r 1) cnt))))
+
+  (def- sn-mulneg8 ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64)
+                    (v0 f64) (v1 f64) (v2 f64) (v3 f64) (v4 f64) (v5 f64) (v6 f64) (v7 f64)
+                    (r i64) (cnt i64)) -> !f64-vec
+    (if (fx>= r cnt) dst
+      (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+             (p4 (fx+ p3 (fx- s1 3))) (p5 (fx+ p4 (fx- s1 4))) (p6 (fx+ p5 (fx- s1 5))) (p7 (fx+ p6 (fx- s1 6)))
+             (a0 (f64* (f64-vec-ref lx (fx+ p0 r)) v0))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx (fx+ p1 r)) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx (fx+ p2 r)) v2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref lx (fx+ p3 r)) v3)))
+             (a4 (f64- a3 (f64* (f64-vec-ref lx (fx+ p4 r)) v4)))
+             (a5 (f64- a4 (f64* (f64-vec-ref lx (fx+ p5 r)) v5)))
+             (a6 (f64- a5 (f64* (f64-vec-ref lx (fx+ p6 r)) v6)))
+             (a7 (f64- a6 (f64* (f64-vec-ref lx (fx+ p7 r)) v7))))
+        (sn-mulneg8 (f64-vec-set dst (fx+ d0 r) a7) lx d0 p0 s1 v0 v1 v2 v3 v4 v5 v6 v7 (fx+ r 1) cnt))))
+
+  ;; Applies rem consecutive supernode columns starting at p0 (stride s1) to dst[d0..d0+cnt) (8/4/3/2/1-way AVX2!).
+  (def- sn-apply-cols ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64) (rem i64) (cnt i64)) -> !f64-vec
+    (cond
+      ((fx= cnt 1) (let ((nv (sn-sub-sq lx p0 s1 rem (f64-vec-ref dst d0)))) (f64-vec-set dst d0 nv)))
+      ((fx< cnt 4) (sn-axpy-tiny dst lx d0 p0 s1 rem cnt))
+      ((fx>= rem 8)
+       (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+              (p4 (fx+ p3 (fx- s1 3))) (p5 (fx+ p4 (fx- s1 4))) (p6 (fx+ p5 (fx- s1 5))) (p7 (fx+ p6 (fx- s1 6)))
+              ((d1 !f64-vec) (sn-axpy8 dst lx d0 p0 s1
+                               (f64-vec-ref lx p0) (f64-vec-ref lx p1) (f64-vec-ref lx p2) (f64-vec-ref lx p3)
+                               (f64-vec-ref lx p4) (f64-vec-ref lx p5) (f64-vec-ref lx p6) (f64-vec-ref lx p7) 0 cnt)))
+         (if (fx= rem 8) d1 (sn-apply-cols d1 lx d0 (fx+ p7 (fx- s1 7)) (fx- s1 8) (fx- rem 8) cnt))))
+      ((fx>= rem 4)
+       (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+              ((d1 !f64-vec) (sn-axpy4 dst lx d0 p0 s1
+                               (f64-vec-ref lx p0) (f64-vec-ref lx p1) (f64-vec-ref lx p2) (f64-vec-ref lx p3) 0 cnt)))
+         (if (fx= rem 4) d1 (sn-apply-cols d1 lx d0 (fx+ p3 (fx- s1 3)) (fx- s1 4) (fx- rem 4) cnt))))
+      ((fx= rem 3)
+       (let ((p1 (fx+ p0 s1)) (p2 (fx+ (fx+ p0 s1) (fx- s1 1))))
+         (sn-axpy3 dst lx d0 p0 s1 (f64-vec-ref lx p0) (f64-vec-ref lx p1) (f64-vec-ref lx p2) 0 cnt)))
+      ((fx= rem 2) (sn-axpy2 dst lx d0 p0 s1 (f64-vec-ref lx p0) (f64-vec-ref lx (fx+ p0 s1)) 0 cnt))
+      ((fx= rem 1)
+       (let ((v0 (f64-vec-ref lx p0)))
+         (cond ((f64= v0 0.0) dst) ((fx< cnt 8) (sn-axpy1-s dst lx d0 p0 v0 cnt)) (t (sn-axpy1 dst lx d0 p0 v0 0 cnt)))))
+      (t dst)))
+
+  ;; Fresh negative-update builder dst[d0..d0+cnt) = -sum_{a=0}^{rem-1} lx[p_a+r]*v_a (ZERO sn-zero on uoff!).
+  (def- sn-apply-fresh ((dst !f64-vec) (lx &f64-vec) (d0 i64) (p0 i64) (s1 i64) (rem i64) (cnt i64)) -> !f64-vec
+    (cond
+      ((fx< cnt 4) (sn-apply-cols (sn-zero-s dst d0 (fx+ d0 cnt)) lx d0 p0 s1 rem cnt))
+      ((fx>= rem 8)
+       (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+              (p4 (fx+ p3 (fx- s1 3))) (p5 (fx+ p4 (fx- s1 4))) (p6 (fx+ p5 (fx- s1 5))) (p7 (fx+ p6 (fx- s1 6)))
+              ((d1 !f64-vec) (sn-mulneg8 dst lx d0 p0 s1
+                               (f64- 0.0 (f64-vec-ref lx p0)) (f64-vec-ref lx p1) (f64-vec-ref lx p2) (f64-vec-ref lx p3)
+                               (f64-vec-ref lx p4) (f64-vec-ref lx p5) (f64-vec-ref lx p6) (f64-vec-ref lx p7) 0 cnt)))
+         (if (fx= rem 8) d1 (sn-apply-cols d1 lx d0 (fx+ p7 (fx- s1 7)) (fx- s1 8) (fx- rem 8) cnt))))
+      ((fx>= rem 4)
+       (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+              ((d1 !f64-vec) (sn-mulneg4 dst lx d0 p0 s1
+                               (f64- 0.0 (f64-vec-ref lx p0)) (f64-vec-ref lx p1) (f64-vec-ref lx p2) (f64-vec-ref lx p3) 0 cnt)))
+         (if (fx= rem 4) d1 (sn-apply-cols d1 lx d0 (fx+ p3 (fx- s1 3)) (fx- s1 4) (fx- rem 4) cnt))))
+      ((fx= rem 3)
+       (let ((p1 (fx+ p0 s1)) (p2 (fx+ (fx+ p0 s1) (fx- s1 1))))
+         (sn-mulneg3 dst lx d0 p0 s1 (f64- 0.0 (f64-vec-ref lx p0)) (f64-vec-ref lx p1) (f64-vec-ref lx p2) 0 cnt)))
+      ((fx= rem 2) (sn-mulneg2 dst lx d0 p0 s1 (f64- 0.0 (f64-vec-ref lx p0)) (f64-vec-ref lx (fx+ p0 s1)) 0 cnt))
+      (t (sn-mulneg1 dst lx d0 p0 (f64- 0.0 (f64-vec-ref lx p0)) 0 cnt))))
+
+  ;; Direct dense x[0..n) scatter kernels for w == 1 columns (1/2/4-col fused, ZERO rmap indirection!).
+  (def- sn-x-scat1 ((x !f64-vec) (li &i32-vec) (lx &f64-vec) (p i64) (end i64) (v0 f64)) -> !f64-vec
     (cond
       ((fx<= (fx+ p 2) end)
-       (let* ((r0 (i32-vec-ref li p))
-              ((x1 !f64-vec) (f64-vec-set x r0 (f64- (f64-vec-ref x r0) (f64* (f64-vec-ref lx p) lki))))
-              (p1 (fx+ p 1)) (r1 (i32-vec-ref li p1)))
-         (chol-axpy1 li lx (f64-vec-set x1 r1 (f64- (f64-vec-ref x1 r1) (f64* (f64-vec-ref lx p1) lki))) (fx+ p 2) end lki)))
+       (let* ((r0 (i32-vec-ref li p)) (nv0 (f64- (f64-vec-ref x r0) (f64* (f64-vec-ref lx p) v0)))
+              ((x1 !f64-vec) (f64-vec-set x r0 nv0))
+              (q (fx+ p 1)) (r1 (i32-vec-ref li q)) (nv1 (f64- (f64-vec-ref x1 r1) (f64* (f64-vec-ref lx q) v0))))
+         (sn-x-scat1 (f64-vec-set x1 r1 nv1) li lx (fx+ p 2) end v0)))
       ((fx< p end)
-       (let ((r (i32-vec-ref li p)))
-         (f64-vec-set x r (f64- (f64-vec-ref x r) (f64* (f64-vec-ref lx p) lki)))))
+       (let* ((r0 (i32-vec-ref li p)) (nv0 (f64- (f64-vec-ref x r0) (f64* (f64-vec-ref lx p) v0))))
+         (f64-vec-set x r0 nv0)))
       (t x)))
 
-  ;; 5-GPR + 4-XMM 4-row panel scatter x[4*r..4*r+3] -= lx[p] * (l0..l3) (r+3 first for dominating BCE, 1 writability chain!).
-  (def- chol-axpy4 ((li &i32-vec) (lx &f64-vec) (x !f64-vec) (p i64) (end i64)
-                    (l0 f64) (l1 f64) (l2 f64) (l3 f64)) -> !f64-vec
+  (def- sn-x-scat2 ((x !f64-vec) (li &i32-vec) (lx &f64-vec) (p i64) (end i64) (s1 i64) (v0 f64) (v1 f64)) -> !f64-vec
     (if (fx>= p end) x
-      (let* ((r (fxshl (i32-vec-ref li p) 2)) (v (f64-vec-ref lx p))
-             (x3 (f64- (f64-vec-ref x (fx+ r 3)) (f64* v l3)))
-             (x2 (f64- (f64-vec-ref x (fx+ r 2)) (f64* v l2)))
-             (x1 (f64- (f64-vec-ref x (fx+ r 1)) (f64* v l1)))
-             (x0 (f64- (f64-vec-ref x r)         (f64* v l0))))
-        (chol-axpy4 li lx
-          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set x r x0) (fx+ r 1) x1) (fx+ r 2) x2) (fx+ r 3) x3)
-          (fx+ p 1) end l0 l1 l2 l3))))
+      (let* ((r0 (i32-vec-ref li p))
+             (nv (f64- (f64- (f64-vec-ref x r0) (f64* (f64-vec-ref lx p) v0)) (f64* (f64-vec-ref lx (fx+ p s1)) v1))))
+        (sn-x-scat2 (f64-vec-set x r0 nv) li lx (fx+ p 1) end s1 v0 v1))))
 
-  ;; Single-IV 6-GPR + 8-XMM fused 2-column supernode ancestor scatter for 4-row panels (half x load/stores & li loads!).
-  (def- chol-axpy4x2 ((li &i32-vec) (lx &f64-vec) (x !f64-vec) (p0 i64) (off1 i64) (end0 i64)
-                      (l0 f64) (l1 f64) (l2 f64) (l3 f64) (m0 f64) (m1 f64) (m2 f64) (m3 f64)) -> !f64-vec
-    (if (fx>= p0 end0) x
-      (let* ((r (fxshl (i32-vec-ref li p0) 2))
-             (v0 (f64-vec-ref lx p0)) (v1 (f64-vec-ref lx (fx+ p0 off1)))
-             (x3 (f64- (f64- (f64-vec-ref x (fx+ r 3)) (f64* v0 l3)) (f64* v1 m3)))
-             (x2 (f64- (f64- (f64-vec-ref x (fx+ r 2)) (f64* v0 l2)) (f64* v1 m2)))
-             (x1 (f64- (f64- (f64-vec-ref x (fx+ r 1)) (f64* v0 l1)) (f64* v1 m1)))
-             (x0 (f64- (f64- (f64-vec-ref x r)         (f64* v0 l0)) (f64* v1 m0))))
-        (chol-axpy4x2 li lx
-          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set x r x0) (fx+ r 1) x1) (fx+ r 2) x2) (fx+ r 3) x3)
-          (fx+ p0 1) off1 end0 l0 l1 l2 l3 m0 m1 m2 m3))))
-
-  ;; Walks from u up par[] (< k) marking bit in iscr[moff+u] = base | mask, pushing newly-visited u onto s[--top].
-  (def- ereach-walk4 ((par i32-vec) (iscr !i32-vec) (u i64) (k i64) (bit i64) (n i64) (plen i64)) -> !i32-vec
-    (let ((soff (fx+ 1 n)) (moff (fx+ 1 (fx* 2 n))) (base (fxshl k 4)))
-      (if (or (fx< u 0) (fx>= u k))
-        (let ((top (i32-vec-ref iscr 0)))
-          (if (fx= plen 0) iscr (ereach-copy iscr soff plen top)))
-        (let ((mu (i32-vec-ref iscr (fx+ moff u))))
-          (cond
-            ((fx< mu base)
-             (let ((pu (i32-vec-ref par u)))
-               (if (and (fx= plen 0) (or (fx< pu 0) (fx>= pu k) (fx>= (i32-vec-ref iscr (fx+ moff pu)) base)))
-                 (let* ((t1 (fx- (i32-vec-ref iscr 0) 1))
-                        ((i1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set iscr (fx+ moff u) (fxor base bit))
-                                                      (fx+ soff t1) u) 0 t1)))
-                   (if (or (fx< pu 0) (fx>= pu k)) i1 (ereach-walk4 par i1 pu k bit n 0)))
-                 (let (((i1 !i32-vec) (i32-vec-set (i32-vec-set iscr (fx+ moff u) (fxor base bit)) (fx+ soff plen) u)))
-                   (ereach-walk4 par i1 pu k bit n (fx+ plen 1))))))
-            ((fx= (fxand (fx- mu base) bit) 0)
-             (let* ((top (i32-vec-ref iscr 0))
-                    ((i1 !i32-vec) (if (fx= plen 0) iscr (ereach-copy iscr soff plen top))))
-               (ereach-walk4 par (i32-vec-set i1 (fx+ moff u) (fxor mu bit)) (i32-vec-ref par u) k bit n 0)))
-            (t (let ((top (i32-vec-ref iscr 0)))
-                 (if (fx= plen 0) iscr (ereach-copy iscr soff plen top)))))))))
-
-  ;; Scatters canonical row k of A into scalar x[j] (j < k) and writes d0 into x[4*n] (mutates only x!).
-  (def- chol-scat1-x ((ci i32-vec) (cd f64-vec) (x !f64-vec) (p i64) (end i64) (k i64) (n4 i64)) -> !f64-vec
+  (def- sn-x-scat4 ((x !f64-vec) (li &i32-vec) (lx &f64-vec) (p i64) (end i64) (s1 i64)
+                    (v0 f64) (v1 f64) (v2 f64) (v3 f64)) -> !f64-vec
     (if (fx>= p end) x
-      (let ((j (i32-vec-ref ci p)))
-        (cond
-          ((fx> j k) x)
-          ((fx= j k) (f64-vec-set x n4 (f64-vec-ref cd p)))
-          (t (chol-scat1-x ci cd (f64-vec-set x j (f64-vec-ref cd p)) (fx+ p 1) end k n4))))))
+      (let* ((r0 (i32-vec-ref li p)) (p1 (fx+ p s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+             (a0 (f64- (f64-vec-ref x r0) (f64* (f64-vec-ref lx p) v0)))
+             (a1 (f64- a0 (f64* (f64-vec-ref lx p1) v1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref lx p2) v2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref lx p3) v3))))
+        (sn-x-scat4 (f64-vec-set x r0 a3) li lx (fx+ p 1) end s1 v0 v1 v2 v3))))
 
-  ;; Walks ereach(k) for all j < k in canonical row k of A (mutates only iscr!).
-  (def- chol-scat1-reach ((ci i32-vec) (par i32-vec) (iscr !i32-vec) (p i64) (end i64) (k i64) (n i64)) -> !i32-vec
-    (if (fx>= p end) iscr
-      (let ((j (i32-vec-ref ci p)))
-        (if (fx>= j k) iscr
-          (chol-scat1-reach ci par (ereach-walk par iscr j (fxshl k 4) n 0) (fx+ p 1) end k n)))))
-
-  ;; Scatters canonical rows k..k+3 of A into x[4*j + b] (j < k) and D4/orig_d in x[4*n..4*n+13] (mutates only x!).
-  (def- chol-scat4-x-row ((ci i32-vec) (cd f64-vec) (x !f64-vec) (p i64) (end i64) (k i64) (b i64) (n4 i64)) -> !f64-vec
-    (if (fx>= p end) x
-      (let ((j (i32-vec-ref ci p)) (kb (fx+ k b)))
-        (cond
-          ((fx> j kb) x)
-          ((fx< j k)
-           (chol-scat4-x-row ci cd (f64-vec-set x (fx+ (fxshl j 2) b) (f64-vec-ref cd p)) (fx+ p 1) end k b n4))
-          (t
-           (let* ((v (f64-vec-ref cd p))
-                  (slot (fx+ n4 (fx+ (fxshr (fx* b (fx+ b 1)) 1) (fx- j k))))
-                  ((x1 !f64-vec) (f64-vec-set x slot v))
-                  ((x2 !f64-vec) (if (fx= j kb) (f64-vec-set x1 (fx+ n4 (fx+ 10 b)) v) x1)))
-             (chol-scat4-x-row ci cd x2 (fx+ p 1) end k b n4)))))))
-
-  (def- chol-zero-d4 ((x !f64-vec) (i i64) (end i64)) -> !f64-vec
-    (if (fx>= i end) x (chol-zero-d4 (f64-vec-set x i 0.0) (fx+ i 1) end)))
-
-  (def- chol-scat4-x ((ctx CholCtx) (x !f64-vec) (k i64) (b i64)) -> !f64-vec
-    (if (fx>= b 4) x
-      (let* ((cp (cholctx-cp ctx)) (kb (fx+ k b)) (n4 (fxshl (cholctx-n ctx) 2)))
-        (chol-scat4-x ctx
-          (chol-scat4-x-row (cholctx-ci ctx) (cholctx-cd ctx) x (i32-vec-ref cp kb) (i32-vec-ref cp (fx+ kb 1)) k b n4)
-          k (fx+ b 1)))))
-
-  ;; Walks union ereach(k..k+3) marking 4-bit structural mask at iscr[moff+u] = 16*k | mask (mutates only iscr!).
-  (def- chol-scat4-reach-row ((ci i32-vec) (par i32-vec) (iscr !i32-vec) (p i64) (end i64)
-                              (k i64) (bit i64) (n i64)) -> !i32-vec
-    (if (fx>= p end) iscr
-      (let ((j (i32-vec-ref ci p)))
-        (if (fx>= j k) iscr
-          (chol-scat4-reach-row ci par (ereach-walk4 par iscr j k bit n 0) (fx+ p 1) end k bit n)))))
-
-  (def- chol-scat4-reach ((ctx CholCtx) (iscr !i32-vec) (k i64) (b i64)) -> !i32-vec
-    (if (fx>= b 4) iscr
-      (let* ((cp (cholctx-cp ctx)) (kb (fx+ k b)))
-        (chol-scat4-reach ctx
-          (chol-scat4-reach-row (cholctx-ci ctx) (cholctx-par ctx) iscr
-            (i32-vec-ref cp kb) (i32-vec-ref cp (fx+ kb 1)) k (fxshl 1 b) (cholctx-n ctx))
-          k (fx+ b 1)))))
-
-  ;; Writes partial bitmask entries (mask != 15) into li[pos..].
-  (def- chol-put-mask-li ((li !i32-vec) (pos i64) (k i64) (mask i64) (b i64)) -> !i32-vec
+  (def- sn-x-apply-anc ((x !f64-vec) (li &i32-vec) (lx &f64-vec) (p0 i64) (end i64) (s1 i64) (rem i64)) -> !f64-vec
     (cond
-      ((fx>= b 4) li)
-      ((fx= (fxand mask (fxshl 1 b)) 0)
-       (chol-put-mask-li li pos k mask (fx+ b 1)))
-      (t
-       (chol-put-mask-li (i32-vec-set li pos (fx+ k b)) (fx+ pos 1) k mask (fx+ b 1)))))
+      ((fx>= rem 4)
+       (let* ((p1 (fx+ p0 s1)) (p2 (fx+ p1 (fx- s1 1))) (p3 (fx+ p2 (fx- s1 2)))
+              ((x1 !f64-vec) (sn-x-scat4 x li lx p0 end s1 (f64-vec-ref lx p0) (f64-vec-ref lx p1) (f64-vec-ref lx p2) (f64-vec-ref lx p3))))
+         (if (fx= rem 4) x1
+           (let ((adv (fx+ (fx+ s1 (fx- s1 1)) (fx+ (fx- s1 2) (fx- s1 3)))))
+             (sn-x-apply-anc x1 li lx (fx+ p0 adv) (fx+ end adv) (fx- s1 4) (fx- rem 4))))))
+      ((fx>= rem 2)
+       (let* ((p1 (fx+ p0 s1))
+              ((x1 !f64-vec) (sn-x-scat2 x li lx p0 end s1 (f64-vec-ref lx p0) (f64-vec-ref lx p1))))
+         (if (fx= rem 2) x1
+           (let ((adv (fx+ s1 (fx- s1 1))))
+             (sn-x-apply-anc x1 li lx (fx+ p0 adv) (fx+ end adv) (fx- s1 2) (fx- rem 2))))))
+      ((fx= rem 1) (let ((v0 (f64-vec-ref lx p0))) (if (f64= v0 0.0) x (sn-x-scat1 x li lx p0 end v0))))
+      (t x)))
 
-  ;; Writes partial bitmask values (mask != 15) into lx[pos..].
-  (def- chol-put-mask-lx ((lx !f64-vec) (pos i64) (mask i64) (l0 f64) (l1 f64) (l2 f64) (l3 f64)) -> !f64-vec
-    (let* (((x0 !f64-vec) (if (fx= (fxand mask 1) 0) lx (f64-vec-set lx pos l0)))
-           (p1 (if (fx= (fxand mask 1) 0) pos (fx+ pos 1)))
-           ((x1 !f64-vec) (if (fx= (fxand mask 2) 0) x0 (f64-vec-set x0 p1 l1)))
-           (p2 (if (fx= (fxand mask 2) 0) p1 (fx+ p1 1)))
-           ((x2 !f64-vec) (if (fx= (fxand mask 4) 0) x1 (f64-vec-set x1 p2 l2)))
-           (p3 (if (fx= (fxand mask 4) 0) p2 (fx+ p2 1))))
-      (if (fx= (fxand mask 8) 0) x2 (f64-vec-set x2 p3 l3))))
+  (def- sn-x-ancs ((lp i32-vec) (li &i32-vec) (lx &f64-vec) (iscr &i32-vec) (x !f64-vec) (t-idx i64) (nanc i64)) -> !f64-vec
+    (if (fx>= t-idx nanc) x
+      (let* ((j (i32-vec-ref iscr (fx+ (fxshl t-idx 2) 3)))
+             (pj0 (i32-vec-ref lp j)) (end-j (i32-vec-ref lp (fx+ j 1)))
+             (q (fx+ pj0 (i32-vec-ref iscr (fx+ (fxshl j 2) 2)))) (wj (i32-vec-ref iscr (fxshl j 2))))
+        (sn-x-ancs lp li lx iscr (sn-x-apply-anc x li lx q end-j (fx- (fx- end-j pj0) 1) wj) (fx+ t-idx 1) nanc))))
 
-  ;; Counts set bits in 4-bit mask in [0..15].
-  (def- popcnt4 ((m i64)) -> i64
-    (fx+ (fx+ (fxand m 1) (fxand (fxshr m 1) 1)) (fx+ (fxand (fxshr m 2) 1) (fxand (fxshr m 3) 1))))
+  (def- sn-x-scat-a ((ci i32-vec) (cd f64-vec) (x !f64-vec) (p i64) (start i64) (k0 i64)) -> !f64-vec
+    (if (fx< p start) x
+      (let ((r (i32-vec-ref ci p)))
+        (if (fx< r k0) x (sn-x-scat-a ci cd (f64-vec-set x r (f64-vec-ref cd p)) (fx- p 1) start k0)))))
 
-  ;; Inline PWF macro writing 4 consecutive panel row indices k..k+3 into li[pos..pos+3].
-  (defmacro chol-put4-li (liv posv kv)
-    `(let ((p# ,posv) (k# ,kv))
-       (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set ,liv p# k#) (fx+ p# 1) (fx+ k# 1))
-                                 (fx+ p# 2) (fx+ k# 2)) (fx+ p# 3) (fx+ k# 3))))
+  (def- sn-x-scale ((x &f64-vec) (li &i32-vec) (lx !f64-vec) (p i64) (end i64) (inv f64)) -> !f64-vec
+    (if (fx>= p end) lx
+      (sn-x-scale x li (f64-vec-set lx p (f64* (f64-vec-ref x (i32-vec-ref li p)) inv)) (fx+ p 1) end inv)))
 
-  ;; Inline PWF macro writing 4 consecutive panel values l0..l3 into lx[pos..pos+3].
-  (defmacro chol-put4-lx (lxv posv l0v l1v l2v l3v)
-    `(let ((p# ,posv))
-       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set ,lxv p# ,l0v) (fx+ p# 1) ,l1v)
-                                 (fx+ p# 2) ,l2v) (fx+ p# 3) ,l3v)))
+  (def- sn-x-zero ((x !f64-vec) (li &i32-vec) (p i64) (end i64)) -> !f64-vec
+    (if (fx>= p end) x (sn-x-zero (f64-vec-set x (i32-vec-ref li p) 0.0) li (fx+ p 1) end)))
 
-  ;; Inline PWF macro updating 10 lower-triangle D4 slots x[n4..n4+9] (reads n4+9 first for dominating BCE, 1 chain!).
-  (defmacro chol-upd-d4-m (xv n4v l0v l1v l2v l3v)
-    `(let* (((x# !f64-vec) ,xv) (n4# ,n4v) (l0# ,l0v) (l1# ,l1v) (l2# ,l2v) (l3# ,l3v)
-            (d9# (f64- (f64-vec-ref x# (fx+ n4# 9))   (f64* l3# l3#)))
-            (d8# (f64- (f64-vec-ref x# (fx+ n4# 8))   (f64* l3# l2#)))
-            (d7# (f64- (f64-vec-ref x# (fx+ n4# 7))   (f64* l3# l1#)))
-            (d6# (f64- (f64-vec-ref x# (fx+ n4# 6))   (f64* l3# l0#)))
-            (d5# (f64- (f64-vec-ref x# (fx+ n4# 5))   (f64* l2# l2#)))
-            (d4# (f64- (f64-vec-ref x# (fx+ n4# 4))   (f64* l2# l1#)))
-            (d3# (f64- (f64-vec-ref x# (fx+ n4# 3))   (f64* l2# l0#)))
-            (d2# (f64- (f64-vec-ref x# (fx+ n4# 2))   (f64* l1# l1#)))
-            (d1# (f64- (f64-vec-ref x# (fx+ n4# 1))   (f64* l1# l0#)))
-            (d0# (f64- (f64-vec-ref x# n4#)           (f64* l0# l0#))))
-       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-         (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set x# n4# d0#)
-           (fx+ n4# 1) d1#) (fx+ n4# 2) d2#) (fx+ n4# 3) d3#) (fx+ n4# 4) d4#)
-         (fx+ n4# 5) d5#) (fx+ n4# 6) d6#) (fx+ n4# 7) d7#) (fx+ n4# 8) d8#) (fx+ n4# 9) d9#)))
+  ;; Non-contiguous panel scatters for w >= 2 supernodes (1-col & 2-col batched).
+  (def- sn-scatter1-2 ((panel !f64-vec) (li &i32-vec) (lx &f64-vec) (iscr &i32-vec)
+                       (d0 i64) (d1 i64) (p i64) (end i64) (v0 f64) (v1 f64)) -> !f64-vec
+    (if (fx>= p end) panel
+      (let* ((lr (i32-vec-ref iscr (fx+ (fxshl (i32-vec-ref li p) 2) 1))) (lv (f64-vec-ref lx p))
+             (k0 (fx+ d0 lr)) (k1 (fx+ d1 lr))
+             (a0 (f64- (f64-vec-ref panel k0) (f64* lv v0))) ((p1 !f64-vec) (f64-vec-set panel k0 a0))
+             (a1 (f64- (f64-vec-ref p1 k1) (f64* lv v1))))
+        (sn-scatter1-2 (f64-vec-set p1 k1 a1) li lx iscr d0 d1 (fx+ p 1) end v0 v1))))
 
-  ;; Inline PWF macro updating 10 D4 slots for a fused 2-column ancestor pair (l0..l3, m0..m3) in ONE load/store pass!
-  (defmacro chol-upd-d4x2-m (xv n4v l0v l1v l2v l3v m0v m1v m2v m3v)
-    `(let* (((x# !f64-vec) ,xv) (n4# ,n4v) (l0# ,l0v) (l1# ,l1v) (l2# ,l2v) (l3# ,l3v)
-            (m0# ,m0v) (m1# ,m1v) (m2# ,m2v) (m3# ,m3v)
-            (d9# (f64- (f64- (f64-vec-ref x# (fx+ n4# 9)) (f64* l3# l3#)) (f64* m3# m3#)))
-            (d8# (f64- (f64- (f64-vec-ref x# (fx+ n4# 8)) (f64* l3# l2#)) (f64* m3# m2#)))
-            (d7# (f64- (f64- (f64-vec-ref x# (fx+ n4# 7)) (f64* l3# l1#)) (f64* m3# m1#)))
-            (d6# (f64- (f64- (f64-vec-ref x# (fx+ n4# 6)) (f64* l3# l0#)) (f64* m3# m0#)))
-            (d5# (f64- (f64- (f64-vec-ref x# (fx+ n4# 5)) (f64* l2# l2#)) (f64* m2# m2#)))
-            (d4# (f64- (f64- (f64-vec-ref x# (fx+ n4# 4)) (f64* l2# l1#)) (f64* m2# m1#)))
-            (d3# (f64- (f64- (f64-vec-ref x# (fx+ n4# 3)) (f64* l2# l0#)) (f64* m2# m0#)))
-            (d2# (f64- (f64- (f64-vec-ref x# (fx+ n4# 2)) (f64* l1# l1#)) (f64* m1# m1#)))
-            (d1# (f64- (f64- (f64-vec-ref x# (fx+ n4# 1)) (f64* l1# l0#)) (f64* m1# m0#)))
-            (d0# (f64- (f64- (f64-vec-ref x# n4#)         (f64* l0# l0#)) (f64* m0# m0#))))
-       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-         (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set x# n4# d0#)
-           (fx+ n4# 1) d1#) (fx+ n4# 2) d2#) (fx+ n4# 3) d3#) (fx+ n4# 4) d4#)
-         (fx+ n4# 5) d5#) (fx+ n4# 6) d6#) (fx+ n4# 7) d7#) (fx+ n4# 8) d8#) (fx+ n4# 9) d9#)))
+  (def- sn-scatter1 ((panel !f64-vec) (li &i32-vec) (lx &f64-vec) (iscr &i32-vec) (d0 i64) (p i64) (end i64) (v0 f64)) -> !f64-vec
+    (if (fx>= p end) panel
+      (let* ((dst (fx+ d0 (i32-vec-ref iscr (fx+ (fxshl (i32-vec-ref li p) 2) 1))))
+             (nv (f64- (f64-vec-ref panel dst) (f64* (f64-vec-ref lx p) v0))))
+        (sn-scatter1 (f64-vec-set panel dst nv) li lx iscr d0 (fx+ p 1) end v0))))
 
-  ;; Unified O(1)-stack up-looking Cholesky state machine (cached invd + O(1) snlen + fused 2-col ancestor panels!).
-  (def- chol-loop ((phase i64) (ctx CholCtx) (lp i32-vec) (par i32-vec) (n i64)
-                   (iscr !i32-vec) (li !i32-vec) (lx !f64-vec) (x !f64-vec)
-                   (k i64) (idx i64) (d f64) (d0 f64)) -> (res/Result (pair i32-vec f64-vec) str)
-    (let* ((n4 (fxshl n 2)) (idoff (fx+ n4 16)) (soff (fx+ 1 n)) (moff (fx+ 1 (fx* 2 n))))
+  (def- sn-scatter-upd2 ((panel !f64-vec) (li &i32-vec) (iscr &i32-vec)
+                         (d0 i64) (d1 i64) (u0 i64) (u1 i64) (q i64) (end i64)) -> !f64-vec
+    (if (fx>= q end) panel
+      (let* ((lr (i32-vec-ref iscr (fx+ (fxshl (i32-vec-ref li q) 2) 1))) (k0 (fx+ d0 lr)) (k1 (fx+ d1 lr))
+             (a0 (f64+ (f64-vec-ref panel k0) (f64-vec-ref panel u0))) ((p1 !f64-vec) (f64-vec-set panel k0 a0))
+             (a1 (f64+ (f64-vec-ref p1 k1) (f64-vec-ref p1 u1))))
+        (sn-scatter-upd2 (f64-vec-set p1 k1 a1) li iscr d0 d1 (fx+ u0 1) (fx+ u1 1) (fx+ q 1) end))))
+
+  (def- sn-scatter-upd ((panel !f64-vec) (li &i32-vec) (iscr &i32-vec) (d0 i64) (u0 i64) (q i64) (end i64)) -> !f64-vec
+    (if (fx>= q end) panel
+      (let* ((dst (fx+ d0 (i32-vec-ref iscr (fx+ (fxshl (i32-vec-ref li q) 2) 1))))
+             (nv (f64+ (f64-vec-ref panel dst) (f64-vec-ref panel u0))))
+        (sn-scatter-upd (f64-vec-set panel dst nv) li iscr d0 (fx+ u0 1) (fx+ q 1) end))))
+
+  ;; Computes capped supernode width w <= 32 with m * w <= 32768 (GC64K/Wasm32 safe, L1/L2 hot).
+  (def- sn-width ((snlen i32-vec) (cc i32-vec) (k i64)) -> i64
+    (let* ((w0 (i32-vec-ref snlen k)) (m (i32-vec-ref cc k))
+           (cap (if (fx> m 1024) (let ((q (fx/ 32768 m))) (if (fx< q 1) 1 q)) 32)))
+      (if (fx> w0 cap) cap w0)))
+
+  (def- sn-max-panel ((snlen i32-vec) (cc i32-vec) (k i64) (n i64) (mx i64)) -> i64
+    (if (fx>= k n) mx
+      (let* ((w (sn-width snlen cc k)) (sz (if (fx> w 1) (fx* (i32-vec-ref cc k) w) 1)))
+        (sn-max-panel snlen cc (fx+ k w) n (if (fx> sz mx) sz mx)))))
+
+  ;; Pops waiting ancestor chains into iscr[4*nanc + 3], storing nanc at iscr[len-2].
+  (def- sn-pop-chain ((iscr !i32-vec) (j i64) (nanc i64)) -> !i32-vec
+    (if (fx< j 0) (i32-vec-set iscr (fx- (i32-vec-len iscr) 2) nanc)
+      (let ((nx (i32-vec-ref iscr (fx+ (fxshl j 2) 1))))
+        (sn-pop-chain (i32-vec-set iscr (fx+ (fxshl nanc 2) 3) j) nx (fx+ nanc 1)))))
+
+  (def- sn-pop-ancs ((iscr !i32-vec) (k0 i64) (c i64) (w i64) (nanc i64)) -> !i32-vec
+    (if (fx>= c w) (i32-vec-set iscr (fx- (i32-vec-len iscr) 2) nanc)
+      (let* ((slot (fxshl (fx+ k0 c) 2)) (h (i32-vec-ref iscr slot)))
+        (if (fx< h 0) (sn-pop-ancs iscr k0 (fx+ c 1) w nanc)
+          (let* (((i1 !i32-vec) (sn-pop-chain (i32-vec-set iscr slot -1) h nanc))
+                 (na1 (i32-vec-ref i1 (fx- (i32-vec-len i1) 2))))
+            (sn-pop-ancs i1 k0 (fx+ c 1) w na1))))))
+
+  (def- sn-skip-lt ((li &i32-vec) (q i64) (end i64) (lim i64)) -> i64
+    (if (and (fx< q end) (fx< (i32-vec-ref li q) lim)) (sn-skip-lt li (fx+ q 1) end lim) q))
+
+  ;; Collects unmarked rows from sorted slice src[p..end) into iscr[wpos..t-end) (rmap[k0..k0+w-1] >= 0 auto-skips < k-end!).
+  (def- sn-collect-fwd ((src &i32-vec) (iscr !i32-vec) (p i64) (end i64) (wpos i64) (t-end i64)) -> !i32-vec
+    (if (fx>= p end)
+      (i32-vec-set iscr (fx- (i32-vec-len iscr) 1) wpos)
+      (let* ((r (i32-vec-ref src p))
+             (rm (fx+ (fxshl r 2) 1)))
+        (cond
+          ((fx>= (i32-vec-ref iscr rm) 0)
+           (sn-collect-fwd src iscr (fx+ p 1) end wpos t-end))
+          ((fx>= wpos t-end) (i32-vec-set iscr (fx- (i32-vec-len iscr) 1) -1))
+          (t
+           (sn-collect-fwd src (i32-vec-set (i32-vec-set iscr rm 1) wpos r) (fx+ p 1) end (fx+ wpos 1) t-end))))))
+
+  ;; Forward scan of sorted A row [p..end) collecting unmarked rows >= k-end in ascending order (3x faster sn-ins-sort!).
+  (def- sn-collect-a-row ((src &i32-vec) (iscr !i32-vec) (p i64) (end i64) (k-end i64) (wpos i64) (t-end i64)) -> !i32-vec
+    (if (fx>= p end)
+      (i32-vec-set iscr (fx- (i32-vec-len iscr) 1) wpos)
+      (let ((r (i32-vec-ref src p)))
+        (if (fx< r k-end)
+          (sn-collect-a-row src iscr (fx+ p 1) end k-end wpos t-end)
+          (let ((rm (fx+ (fxshl r 2) 1)))
+            (cond
+              ((fx>= (i32-vec-ref iscr rm) 0)
+               (sn-collect-a-row src iscr (fx+ p 1) end k-end wpos t-end))
+              ((fx>= wpos t-end)
+               (i32-vec-set iscr (fx- (i32-vec-len iscr) 1) -1))
+              (t
+               (sn-collect-a-row src (i32-vec-set (i32-vec-set iscr rm 1) wpos r) (fx+ p 1) end k-end (fx+ wpos 1) t-end))))))))
+
+  ;; Collects unmarked rows >= k-end from ancestors anc[t..nanc) starting at q0+1 (ZERO sn-skip-lt, ZERO sn-cache-qbs!).
+  (def- sn-collect-ancs ((lp i32-vec) (li &i32-vec) (iscr !i32-vec) (t-idx i64) (nanc i64) (t-end i64)) -> !i32-vec
+    (let ((wpos (i32-vec-ref iscr (fx- (i32-vec-len iscr) 1))))
+      (if (or (fx>= t-idx nanc) (fx< wpos 0) (fx= wpos t-end)) iscr
+        (let* ((j (i32-vec-ref iscr (fx+ (fxshl t-idx 2) 3)))
+               (pj0 (i32-vec-ref lp j)) (end-j (i32-vec-ref lp (fx+ j 1)))
+               (q1 (fx+ (fx+ pj0 (i32-vec-ref iscr (fx+ (fxshl j 2) 2))) 1)))
+          (sn-collect-ancs lp li (sn-collect-fwd li iscr q1 end-j wpos t-end) (fx+ t-idx 1) nanc t-end)))))
+
+  (def- sn-collect-a ((cp i32-vec) (ci i32-vec) (iscr !i32-vec) (k0 i64) (c i64) (w i64) (t-end i64)) -> !i32-vec
+    (let ((wpos (i32-vec-ref iscr (fx- (i32-vec-len iscr) 1))))
+      (if (or (fx>= c w) (fx< wpos 0) (fx= wpos t-end)) iscr
+        (let* ((kc (fx+ k0 c)) (p0 (i32-vec-ref cp kc)) (p1 (i32-vec-ref cp (fx+ kc 1))))
+          (sn-collect-a cp ci (sn-collect-a-row ci iscr p0 p1 (fx+ k0 w) wpos t-end) k0 (fx+ c 1) w t-end)))))
+
+  ;; Fast O(cnt) sorted check + 4-GPR insertion sort (<= 64) + Shellsort (> 64).
+  (def- sn-sorted-p ((iscr &i32-vec) (p i64) (end i64)) -> bool
+    (cond ((fx>= p end) t) ((fx<= (i32-vec-ref iscr p) (i32-vec-ref iscr (fx- p 1))) nil) (t (sn-sorted-p iscr (fx+ p 1) end))))
+
+  (def- sn-ins-shift ((iscr !i32-vec) (base i64) (j i64) (key i64)) -> !i32-vec
+    (if (and (fx>= j base) (fx> (i32-vec-ref iscr j) key))
+      (let ((vj (i32-vec-ref iscr j))) (sn-ins-shift (i32-vec-set iscr (fx+ j 1) vj) base (fx- j 1) key))
+      (i32-vec-set iscr (fx+ j 1) key)))
+
+  (def- sn-ins-sort ((iscr !i32-vec) (base i64) (p i64) (end i64)) -> !i32-vec
+    (if (fx>= p end) iscr (let ((key (i32-vec-ref iscr p))) (sn-ins-sort (sn-ins-shift iscr base (fx- p 1) key) base (fx+ p 1) end))))
+
+  (def- sn-gap-shift ((iscr !i32-vec) (base i64) (j i64) (h i64) (key i64)) -> !i32-vec
+    (if (and (fx>= j base) (fx> (i32-vec-ref iscr j) key))
+      (let ((vj (i32-vec-ref iscr j))) (sn-gap-shift (i32-vec-set iscr (fx+ j h) vj) base (fx- j h) h key))
+      (i32-vec-set iscr (fx+ j h) key)))
+
+  (def- sn-shell-pass ((iscr !i32-vec) (base i64) (p i64) (end i64) (h i64)) -> !i32-vec
+    (if (fx>= p end) iscr (let ((key (i32-vec-ref iscr p))) (sn-shell-pass (sn-gap-shift iscr base (fx- p h) h key) base (fx+ p 1) end h))))
+
+  (def- sn-shell-go ((iscr !i32-vec) (base i64) (end i64) (h i64)) -> !i32-vec
+    (if (fx<= h 0) iscr (sn-shell-go (sn-shell-pass iscr base (fx+ base h) end h) base end (if (fx= h 2) 1 (fx/ (fx* h 5) 11)))))
+
+  (def- sn-sort-rows ((iscr !i32-vec) (base i64) (cnt i64)) -> !i32-vec
+    (let ((end (fx+ base cnt)))
+      (cond ((or (fx<= cnt 1) (sn-sorted-p iscr (fx+ base 1) end)) iscr)
+            ((fx<= cnt 64) (sn-ins-sort iscr base (fx+ base 1) end))
+            (t (sn-shell-go iscr base end (fxshr cnt 1))))))
+
+  ;; Sets/clears rmap[row] = iscr[4*row + 1] and copies i32 row-index slices into li.
+  (def- sn-set-rmap-diag ((iscr !i32-vec) (k0 i64) (c i64) (w i64)) -> !i32-vec
+    (if (fx>= c w) iscr (sn-set-rmap-diag (i32-vec-set iscr (fx+ (fxshl (fx+ k0 c) 2) 1) c) k0 (fx+ c 1) w)))
+
+  (def- sn-set-rmap-off ((src &i32-vec) (sbase i64) (iscr !i32-vec) (w i64) (r i64) (need i64)) -> !i32-vec
+    (if (fx>= r need) iscr
+      (sn-set-rmap-off src sbase (i32-vec-set iscr (fx+ (fxshl (i32-vec-ref src (fx+ sbase r)) 2) 1) (fx+ w r)) w (fx+ r 1) need)))
+
+  (def- sn-set-rmap-self ((iscr !i32-vec) (tbase i64) (w i64) (r i64) (need i64)) -> !i32-vec
+    (if (fx>= r need) iscr
+      (let ((row (i32-vec-ref iscr (fx+ tbase r))))
+        (sn-set-rmap-self (i32-vec-set iscr (fx+ (fxshl row 2) 1) (fx+ w r)) tbase w (fx+ r 1) need))))
+
+  (def- sn-clear-rmap ((li &i32-vec) (p0 i64) (iscr !i32-vec) (idx i64) (m i64)) -> !i32-vec
+    (if (fx>= idx m) iscr
+      (sn-clear-rmap li p0 (i32-vec-set iscr (fx+ (fxshl (i32-vec-ref li (fx+ p0 idx)) 2) 1) -1) (fx+ idx 1) m)))
+
+  (def- sn-put-li-diag ((li !i32-vec) (p0 i64) (k0 i64) (c i64) (w i64)) -> !i32-vec
+    (if (fx>= c w) li (sn-put-li-diag (i32-vec-set li (fx+ p0 c) (fx+ k0 c)) p0 k0 (fx+ c 1) w)))
+
+  (def- sn-copy-i32-to ((src &i32-vec) (sbase i64) (li !i32-vec) (dst i64) (r i64) (cnt i64)) -> !i32-vec
+    (if (fx>= r cnt) li (sn-copy-i32-to src sbase (i32-vec-set li (fx+ dst r) (i32-vec-ref src (fx+ sbase r))) dst (fx+ r 1) cnt)))
+
+  (def- sn-copy-li-self ((li !i32-vec) (src i64) (dst i64) (r i64) (cnt i64)) -> !i32-vec
+    (if (fx>= r cnt) li (let ((v (i32-vec-ref li (fx+ src r)))) (sn-copy-li-self (i32-vec-set li (fx+ dst r) v) src dst (fx+ r 1) cnt))))
+
+  (def- sn-fill-li-cols ((lp i32-vec) (li !i32-vec) (k0 i64) (p0 i64) (c i64) (w i64) (m i64)) -> !i32-vec
+    (if (fx>= c w) li (sn-fill-li-cols lp (sn-copy-li-self li (fx+ p0 c) (i32-vec-ref lp (fx+ k0 c)) 0 (fx- m c)) k0 p0 (fx+ c 1) w m)))
+
+  ;; Backwards lower-triangle scatter of A into panel[0..w*m) saving orig_d[c] at panel[uoff + 2*max_cc + c].
+  (def- sn-scat-a-row ((ci i32-vec) (cd f64-vec) (iscr &i32-vec) (panel !f64-vec) (p i64) (start i64) (kc i64) (base i64)) -> !f64-vec
+    (if (fx< p start) panel
+      (let ((r (i32-vec-ref ci p)))
+        (if (fx< r kc) panel
+          (let ((lr (i32-vec-ref iscr (fx+ (fxshl r 2) 1))))
+            (sn-scat-a-row ci cd iscr (f64-vec-set panel (fx+ base lr) (f64-vec-ref cd p)) (fx- p 1) start kc base))))))
+
+  ;; Scatters A into work[pbase..pbase+w*m) saving orig_d[c] at work[uoff + 2*max_cc + c] (work[0..n) = w==1 dense x!).
+  (def- sn-scat-a-panel ((ctx CholCtx) (iscr &i32-vec) (work !f64-vec) (k0 i64) (c i64) (w i64) (m i64)) -> !f64-vec
+    (if (fx>= c w) work
+      (let* ((cp (cholctx-cp ctx)) (kc (fx+ k0 c)) (base (fx+ (cholctx-n ctx) (fx* c m)))
+             (p0 (i32-vec-ref cp kc)) (p1 (i32-vec-ref cp (fx+ kc 1)))
+             ((pa !f64-vec) (sn-scat-a-row (cholctx-ci ctx) (cholctx-cd ctx) iscr work (fx- p1 1) p0 kc base))
+             (dv (f64-vec-ref pa (fx+ base c)))
+             (od-slot (fx+ (fx+ (cholctx-uoff ctx) (fxshl (cholctx-max-cc ctx) 1)) c)))
+        (sn-scat-a-panel ctx iscr (f64-vec-set pa od-slot dv) k0 (fx+ c 1) w m))))
+
+  ;; Slim 7-GPR contiguous ancestor supernode loop (ZERO li/iscr/fx*!).
+  (def- sn-anc-contig ((lx &f64-vec) (work !f64-vec) (d i64) (q i64) (qb i64) (s1 i64) (wj i64) (m1 i64) (cnt i64)) -> !f64-vec
+    (if (fx>= q qb) work
+      (sn-anc-contig lx (sn-apply-cols work lx d q s1 wj cnt) (fx+ d m1) (fx+ q 1) qb s1 wj m1 (fx- cnt 1))))
+
+  ;; Applies one non-contiguous ancestor J across target rows q..qb-1 into work[pbase..] (2-col batched, fresh uoff!).
+  (def- sn-anc-rows ((ctx CholCtx) (li &i32-vec) (lx &f64-vec) (iscr &i32-vec) (work !f64-vec)
+                     (q i64) (qb i64) (end-j i64) (s1 i64) (wj i64) (k0 i64) (m i64)) -> !f64-vec
+    (if (fx>= q qb) work
+      (let* ((pbase (cholctx-n ctx)) (uoff (cholctx-uoff ctx)) (mc (cholctx-max-cc ctx))
+             (cnt (fx- end-j q)) (c (fx- (i32-vec-ref li q) k0)) (d0 (fx+ pbase (fx* c m)))
+             (contig (fx= (fx- (i32-vec-ref iscr (fx+ (fxshl (i32-vec-ref li (fx- end-j 1)) 2) 1)) c) (fx- cnt 1))))
+        (cond
+          (contig (sn-anc-contig lx work (fx+ d0 c) q qb s1 wj (fx+ m 1) cnt))
+          ((and (fx= wj 1) (fx<= (fx+ q 2) qb))
+           (let* ((v0 (f64-vec-ref lx q)) (v1 (f64-vec-ref lx (fx+ q 1)))
+                  (d1 (fx+ pbase (fx* (fx- (i32-vec-ref li (fx+ q 1)) k0) m)))
+                  (a0 (f64- (f64-vec-ref work (fx+ d0 c)) (f64* v0 v0)))
+                  ((p1 !f64-vec) (f64-vec-set work (fx+ d0 c) a0))
+                  ((p2 !f64-vec) (sn-scatter1-2 p1 li lx iscr d0 d1 (fx+ q 1) end-j v0 v1)))
+             (sn-anc-rows ctx li lx iscr p2 (fx+ q 2) qb end-j s1 wj k0 m)))
+          ((fx= wj 1)
+           (let ((v0 (f64-vec-ref lx q)))
+             (sn-anc-rows ctx li lx iscr (if (f64= v0 0.0) work (sn-scatter1 work li lx iscr d0 q end-j v0))
+               (fx+ q 1) qb end-j s1 wj k0 m)))
+          ((fx<= (fx+ q 2) qb)
+           (let* ((u1 (fx+ uoff mc)) (d1 (fx+ pbase (fx* (fx- (i32-vec-ref li (fx+ q 1)) k0) m)))
+                  ((p1 !f64-vec) (sn-apply-fresh work lx uoff q s1 wj cnt))
+                  ((p2 !f64-vec) (sn-apply-fresh p1 lx u1 (fx+ q 1) s1 wj (fx- cnt 1)))
+                  (a0 (f64+ (f64-vec-ref p2 (fx+ d0 c)) (f64-vec-ref p2 uoff)))
+                  ((p3 !f64-vec) (f64-vec-set p2 (fx+ d0 c) a0))
+                  ((p4 !f64-vec) (sn-scatter-upd2 p3 li iscr d0 d1 (fx+ uoff 1) u1 (fx+ q 1) end-j)))
+             (sn-anc-rows ctx li lx iscr p4 (fx+ q 2) qb end-j s1 wj k0 m)))
+          (t
+           (let* (((p1 !f64-vec) (sn-apply-fresh work lx uoff q s1 wj cnt))
+                  ((p2 !f64-vec) (sn-scatter-upd p1 li iscr d0 uoff q end-j)))
+             (sn-anc-rows ctx li lx iscr p2 (fx+ q 1) qb end-j s1 wj k0 m)))))))
+
+  ;; Relinks one finished ancestor j onto head[li[qb]] (used inline in phase 2 & 1-child w == 1!).
+  (def- sn-relink-one ((li &i32-vec) (iscr !i32-vec) (j i64) (pj0 i64) (qb i64) (end-j i64)) -> !i32-vec
+    (let (((i1 !i32-vec) (i32-vec-set iscr (fx+ (fxshl j 2) 2) (fx- qb pj0))))
+      (if (fx>= qb end-j) i1
+        (let* ((r-nxt (i32-vec-ref li qb)) (hslot (fxshl r-nxt 2)) (old-h (i32-vec-ref i1 hslot)))
+          (i32-vec-set (i32-vec-set i1 (fx+ (fxshl j 2) 1) old-h) hslot j)))))
+
+  ;; Relinks multi-child w == 1 ancestors anc[t..nanc) (qb = q0+1 in O(1), ZERO sn-skip-lt!).
+  (def- sn-relink-w1 ((lp i32-vec) (li &i32-vec) (iscr !i32-vec) (t-idx i64) (nanc i64)) -> !i32-vec
+    (if (fx>= t-idx nanc) iscr
+      (let* ((j (i32-vec-ref iscr (fx+ (fxshl t-idx 2) 3)))
+             (pj0 (i32-vec-ref lp j)) (end-j (i32-vec-ref lp (fx+ j 1)))
+             (qb (fx+ (fx+ pj0 (i32-vec-ref iscr (fx+ (fxshl j 2) 2))) 1)))
+        (sn-relink-w1 lp li (sn-relink-one li iscr j pj0 qb end-j) (fx+ t-idx 1) nanc))))
+
+  ;; Leaf fast-path copy of A's lower off-diagonal entries into li and scaled lx.
+  (def- sn-leaf-copy-i ((ci i32-vec) (li !i32-vec) (p i64) (end i64) (wpos i64)) -> !i32-vec
+    (if (fx>= p end) li (sn-leaf-copy-i ci (i32-vec-set li wpos (i32-vec-ref ci p)) (fx+ p 1) end (fx+ wpos 1))))
+
+  (def- sn-leaf-copy-x ((cd f64-vec) (lx !f64-vec) (p i64) (end i64) (wpos i64) (inv f64)) -> !f64-vec
+    (if (fx>= p end) lx
+      (sn-leaf-copy-x cd (f64-vec-set lx wpos (f64* (f64-vec-ref cd p) inv)) (fx+ p 1) end (fx+ wpos 1) inv)))
+
+  ;; O(1) check whether anc[0] (or anc[1] for w == 1) already holds all `need` off-diagonal rows (ZERO sn-skip-lt for w == 1!).
+  (def- sn-full-anc0 ((lp i32-vec) (li &i32-vec) (iscr &i32-vec) (nanc i64) (k-end i64) (need i64) (w1? bool)) -> i64
+    (if (or (fx<= nanc 0) (fx<= need 0)) -1
+      (let* ((j0 (i32-vec-ref iscr 3)) (pj0 (i32-vec-ref lp j0)) (e0 (i32-vec-ref lp (fx+ j0 1)))
+             (q0 (fx+ pj0 (i32-vec-ref iscr (fx+ (fxshl j0 2) 2))))
+             (qb0 (if (or w1? (fx>= (fx+ q0 1) e0) (fx>= (i32-vec-ref li (fx+ q0 1)) k-end))
+                    (fx+ q0 1) (sn-skip-lt li (fx+ q0 2) e0 k-end))))
+        (cond
+          ((fx= (fx- e0 qb0) need) qb0)
+          ((or (not w1?) (fx<= nanc 1)) -1)
+          (t (let* ((j1 (i32-vec-ref iscr 7)) (e1 (i32-vec-ref lp (fx+ j1 1)))
+                    (qb1 (fx+ (fx+ (i32-vec-ref lp j1) (i32-vec-ref iscr (fx+ (fxshl j1 2) 2))) 1)))
+               (if (fx= (fx- e1 qb1) need) qb1 -1)))))))
+
+  ;; Builds sorted off-diagonal row list in iscr[tbase..tbase+need) (ZERO sn-skip-lt because rmap[k0..k0+w-1] >= 0!).
+  (def- sn-build-pat ((ctx CholCtx) (li &i32-vec) (iscr !i32-vec) (k0 i64) (w i64)
+                      (need i64) (nanc i64) (full-q i64) (need-rmap? bool)) -> !i32-vec
+    (let (((i1 !i32-vec) (if need-rmap? (sn-set-rmap-diag iscr k0 0 w) iscr)))
       (cond
-        ((fx= phase 0)
-         (if (fx>= k n)
-           (res/Ok (cons li lx))
-           (let ((cp (cholctx-cp ctx)))
-             (if (fx>= (i32-vec-ref (cholctx-snlen ctx) k) 4)
-               (let* (((x0 !f64-vec) (chol-scat4-x ctx (chol-zero-d4 x n4 (fx+ n4 14)) k 0))
-                      ((i0 !i32-vec) (chol-scat4-reach ctx (i32-vec-set iscr 0 n) k 0))
-                      (top (i32-vec-ref i0 0)))
-                 (chol-loop 2 ctx lp par n i0 li lx x0 k top 0.0 0.0))
-               (let* ((p0 (i32-vec-ref cp k)) (p1 (i32-vec-ref cp (fx+ k 1)))
-                      ((x0 !f64-vec) (chol-scat1-x (cholctx-ci ctx) (cholctx-cd ctx) (f64-vec-set x n4 0.0) p0 p1 k n4))
-                      (dk0 (f64-vec-ref x0 n4))
-                      ((i0 !i32-vec) (chol-scat1-reach (cholctx-ci ctx) par
-                                       (i32-vec-set (i32-vec-set iscr 0 n) (fx+ moff k) (fxshl k 4)) p0 p1 k n))
-                      (top (i32-vec-ref i0 0)))
-                 (chol-loop 1 ctx lp par n i0 li lx x0 k top dk0 dk0))))))
-        ((fx= phase 1)
-         (if (fx>= idx n)
-           (if (or (not (finite-m d)) (not (f64> d0 0.0)) (not (f64> d (f64* 1.0e-15 d0))))
-             (res/Err "sparse_direct: matrix is not symmetric positive definite")
-             (let* ((lkk (f64sqrt d)) (inv-k (f64/ 1.0 lkk)) (pos (i32-vec-ref iscr (fx+ 1 k))))
-               (if (or (not (finite-m lkk)) (not (f64> lkk 0.0)) (not (finite-m inv-k)) (fx>= pos (i32-vec-ref lp (fx+ k 1))))
-                 (res/Err "sparse_direct: Cholesky diagonal underflow or overflow")
-                 (chol-loop 0 ctx lp par n (i32-vec-set iscr (fx+ 1 k) (fx+ pos 1))
-                   (i32-vec-set li pos k) (f64-vec-set lx pos lkk) (f64-vec-set x (fx+ idoff k) inv-k)
-                   (fx+ k 1) 0 0.0 0.0))))
-           (let* ((i (i32-vec-ref iscr (fx+ soff idx)))
-                  (lpi (i32-vec-ref lp i)) (cur-i (i32-vec-ref iscr (fx+ 1 i)))
-                  (lki (f64* (f64-vec-ref x i) (f64-vec-ref x (fx+ idoff i))))
-                  ((x0 !f64-vec) (f64-vec-set x i 0.0))
-                  ((x1 !f64-vec) (if (fx< (fx+ lpi 1) cur-i) (chol-axpy1 li lx x0 (fx+ lpi 1) cur-i lki) x0)))
-             (if (or (not (finite-m lki)) (fx>= cur-i (i32-vec-ref lp (fx+ i 1))))
-               (res/Err "sparse_direct: Cholesky numeric overflow or symbolic mismatch")
-               (chol-loop 1 ctx lp par n (i32-vec-set iscr (fx+ 1 i) (fx+ cur-i 1))
-                 (i32-vec-set li cur-i k) (f64-vec-set lx cur-i lki) x1 k (fx+ idx 1) (f64- d (f64* lki lki)) d0)))))
-        ((fx>= idx n)
-         (let* ((d00 (f64-vec-ref x n4))          (d10 (f64-vec-ref x (fx+ n4 1))) (d11 (f64-vec-ref x (fx+ n4 2)))
-                (d20 (f64-vec-ref x (fx+ n4 3)))  (d21 (f64-vec-ref x (fx+ n4 4))) (d22 (f64-vec-ref x (fx+ n4 5)))
-                (d30 (f64-vec-ref x (fx+ n4 6)))  (d31 (f64-vec-ref x (fx+ n4 7))) (d32 (f64-vec-ref x (fx+ n4 8)))
-                (d33 (f64-vec-ref x (fx+ n4 9)))  (o0 (f64-vec-ref x (fx+ n4 10))) (o1 (f64-vec-ref x (fx+ n4 11)))
-                (o2 (f64-vec-ref x (fx+ n4 12)))  (o3 (f64-vec-ref x (fx+ n4 13))))
-           (if (or (not (finite-m d00)) (not (f64> o0 0.0)) (not (f64> d00 (f64* 1.0e-15 o0))))
-             (res/Err "sparse_direct: matrix is not symmetric positive definite")
-             (let* ((l00 (f64sqrt d00)) (i0 (f64/ 1.0 l00)) (l10 (f64* d10 i0)) (l20 (f64* d20 i0)) (l30 (f64* d30 i0))
-                    (t11 (f64- d11 (f64* l10 l10))))
-               (if (or (not (finite-m i0)) (not (finite-m t11)) (not (f64> o1 0.0)) (not (f64> t11 (f64* 1.0e-15 o1))))
-                 (res/Err "sparse_direct: matrix is not symmetric positive definite")
-                 (let* ((l11 (f64sqrt t11)) (i1 (f64/ 1.0 l11)) (l21 (f64* (f64- d21 (f64* l20 l10)) i1))
-                        (l31 (f64* (f64- d31 (f64* l30 l10)) i1)) (t22 (f64- (f64- d22 (f64* l20 l20)) (f64* l21 l21))))
-                   (if (or (not (finite-m i1)) (not (finite-m t22)) (not (f64> o2 0.0)) (not (f64> t22 (f64* 1.0e-15 o2))))
-                     (res/Err "sparse_direct: matrix is not symmetric positive definite")
-                     (let* ((l22 (f64sqrt t22)) (i2 (f64/ 1.0 l22)) (l32 (f64* (f64- (f64- d32 (f64* l30 l20)) (f64* l31 l21)) i2))
-                            (t33 (f64- (f64- (f64- d33 (f64* l30 l30)) (f64* l31 l31)) (f64* l32 l32))))
-                       (if (or (not (finite-m i2)) (not (finite-m t33)) (not (f64> o3 0.0)) (not (f64> t33 (f64* 1.0e-15 o3))))
-                         (res/Err "sparse_direct: matrix is not symmetric positive definite")
-                         (let* ((l33 (f64sqrt t33)) (i3 (f64/ 1.0 l33)) (k1 (fx+ k 1)) (k2 (fx+ k 2)) (k3 (fx+ k 3))
-                                (p0 (i32-vec-ref iscr (fx+ 1 k)))  (p1 (i32-vec-ref iscr (fx+ 1 k1)))
-                                (p2 (i32-vec-ref iscr (fx+ 1 k2))) (p3 (i32-vec-ref iscr (fx+ 1 k3))))
-                           (if (or (not (finite-m i3))
-                                   (fx> (fx+ p0 4) (i32-vec-ref lp k1)) (fx> (fx+ p1 3) (i32-vec-ref lp k2))
-                                   (fx> (fx+ p2 2) (i32-vec-ref lp k3)) (fx> (fx+ p3 1) (i32-vec-ref lp (fx+ k 4))))
-                             (res/Err "sparse_direct: Cholesky diagonal underflow or overflow")
-                             (let* (((ic1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set iscr
-                                                      (fx+ 1 k) (fx+ p0 4)) (fx+ 1 k1) (fx+ p1 3))
-                                                      (fx+ 1 k2) (fx+ p2 2)) (fx+ 1 k3) (fx+ p3 1)))
-                                    ((li1 !i32-vec) (chol-put4-li li p0 k))
-                                    ((li2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set li1 p1 k1) (fx+ p1 1) k2) (fx+ p1 2) k3))
-                                    ((li3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set li2 p2 k2) (fx+ p2 1) k3) p3 k3))
-                                    ((lx1 !f64-vec) (chol-put4-lx lx p0 l00 l10 l20 l30))
-                                    ((lx2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set lx1 p1 l11) (fx+ p1 1) l21) (fx+ p1 2) l31))
-                                    ((lx3 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set lx2 p2 l22) (fx+ p2 1) l32) p3 l33))
-                                    ((x1 !f64-vec) (chol-put4-lx x (fx+ idoff k) i0 i1 i2 i3)))
-                               (chol-loop 0 ctx lp par n ic1 li3 lx3 x1 (fx+ k 4) 0 0.0 0.0)))))))))))))
+        ((fx<= need 0) i1)
+        ((fx>= full-q 0) (if need-rmap? (sn-set-rmap-off li full-q i1 w 0 need) i1))
         (t
-         (let* ((i (i32-vec-ref iscr (fx+ soff idx))) (sn (i32-vec-ref (cholctx-snlen ctx) i))
-                (lpi (i32-vec-ref lp i)) (cur-i (i32-vec-ref iscr (fx+ 1 i)))
-                (inv-di (f64-vec-ref x (fx+ idoff i))) (i4 (fxshl i 2))
-                (l3 (f64* (f64-vec-ref x (fx+ i4 3)) inv-di)) (l2 (f64* (f64-vec-ref x (fx+ i4 2)) inv-di))
-                (l1 (f64* (f64-vec-ref x (fx+ i4 1)) inv-di)) (l0 (f64* (f64-vec-ref x i4) inv-di))
-                (k16 (fxshl k 4)) (mask (fx- (i32-vec-ref iscr (fx+ moff i)) k16))
-                (pair-ok (and (fx>= sn 2) (fx= mask 15) (fx< (fx+ idx 1) n)
-                              (let ((j (fx+ i 1)))
-                                (and (fx= (i32-vec-ref iscr (fx+ soff (fx+ idx 1))) j)
-                                     (fx= (fx- (i32-vec-ref iscr (fx+ moff j)) k16) 15)
-                                     (fx< (fx+ lpi 1) cur-i) (fx= (i32-vec-ref li (fx+ lpi 1)) j)
-                                     (fx= (fx- cur-i (fx+ lpi 2)) (fx- (i32-vec-ref iscr (fx+ 1 j)) (fx+ (i32-vec-ref lp j) 1))))))))
-           (if pair-ok
-             (let* ((j (fx+ i 1)) (lpj (i32-vec-ref lp j)) (cur-j (i32-vec-ref iscr (fx+ 1 j)))
-                    (lji (f64-vec-ref lx (fx+ lpi 1))) (inv-dj (f64-vec-ref x (fx+ idoff j))) (j4 (fx+ i4 4))
-                    (m3 (f64* (f64- (f64-vec-ref x (fx+ j4 3)) (f64* lji l3)) inv-dj))
-                    (m2 (f64* (f64- (f64-vec-ref x (fx+ j4 2)) (f64* lji l2)) inv-dj))
-                    (m1 (f64* (f64- (f64-vec-ref x (fx+ j4 1)) (f64* lji l1)) inv-dj))
-                    (m0 (f64* (f64- (f64-vec-ref x j4)         (f64* lji l0)) inv-dj)))
-               (if (or (not (and (finite-m l0) (finite-m l1) (finite-m l2) (finite-m l3)
-                                 (finite-m m0) (finite-m m1) (finite-m m2) (finite-m m3)))
-                       (fx> (fx+ cur-i 4) lpj) (fx> (fx+ cur-j 4) (i32-vec-ref lp (fx+ j 1))))
-                 (res/Err "sparse_direct: Cholesky numeric overflow or symbolic mismatch")
-                 (let* (((x0 !f64-vec) (chol-put4-lx (chol-put4-lx x i4 0.0 0.0 0.0 0.0) j4 0.0 0.0 0.0 0.0))
-                        ((x1 !f64-vec) (chol-upd-d4x2-m x0 n4 l0 l1 l2 l3 m0 m1 m2 m3))
-                        ((x2 !f64-vec) (if (fx< (fx+ lpi 2) cur-i)
-                                         (chol-axpy4x2 li lx x1 (fx+ lpi 2) (fx- (fx+ lpj 1) (fx+ lpi 2)) cur-i l0 l1 l2 l3 m0 m1 m2 m3) x1)))
-                   (chol-loop 2 ctx lp par n
-                     (i32-vec-set (i32-vec-set iscr (fx+ 1 i) (fx+ cur-i 4)) (fx+ 1 j) (fx+ cur-j 4))
-                     (chol-put4-li (chol-put4-li li cur-i k) cur-j k)
-                     (chol-put4-lx (chol-put4-lx lx cur-i l0 l1 l2 l3) cur-j m0 m1 m2 m3)
-                     x2 k (fx+ idx 2) 0.0 0.0))))
-             (let* (((x0 !f64-vec) (chol-put4-lx x i4 0.0 0.0 0.0 0.0))
-                    ((x1 !f64-vec) (chol-upd-d4-m x0 n4 l0 l1 l2 l3))
-                    ((x2 !f64-vec) (if (fx< (fx+ lpi 1) cur-i) (chol-axpy4 li lx x1 (fx+ lpi 1) cur-i l0 l1 l2 l3) x1)))
-               (cond
-                 ((not (and (finite-m l0) (finite-m l1) (finite-m l2) (finite-m l3)))
-                  (res/Err "sparse_direct: Cholesky numeric overflow"))
-                 ((fx= mask 15)
-                  (if (fx> (fx+ cur-i 4) (i32-vec-ref lp (fx+ i 1)))
-                    (res/Err "sparse_direct: Cholesky symbolic mismatch")
-                    (chol-loop 2 ctx lp par n (i32-vec-set iscr (fx+ 1 i) (fx+ cur-i 4))
-                      (chol-put4-li li cur-i k) (chol-put4-lx lx cur-i l0 l1 l2 l3) x2 k (fx+ idx 1) 0.0 0.0)))
-                 (t (let ((cnt (popcnt4 mask)))
-                      (if (fx> (fx+ cur-i cnt) (i32-vec-ref lp (fx+ i 1)))
-                        (res/Err "sparse_direct: Cholesky symbolic mismatch")
-                        (chol-loop 2 ctx lp par n (i32-vec-set iscr (fx+ 1 i) (fx+ cur-i cnt))
-                          (chol-put-mask-li li cur-i k mask 0) (chol-put-mask-lx lx cur-i mask l0 l1 l2 l3)
-                          x2 k (fx+ idx 1) 0.0 0.0))))))))))))
+         (let* ((tbase (fxshl (cholctx-n ctx) 2)) (t-end (fx+ tbase need)) (wslot (fx- (i32-vec-len i1) 1))
+                ((ia !i32-vec) (sn-collect-ancs (cholctx-lp ctx) li (i32-vec-set i1 wslot tbase) 0 nanc t-end))
+                ((ib !i32-vec) (sn-collect-a (cholctx-cp ctx) (cholctx-ci ctx) ia k0 0 w t-end)))
+           (if (not (fx= (i32-vec-ref ib wslot) t-end))
+             (i32-vec-set ib wslot -1)
+             (let (((ic !i32-vec) (sn-sort-rows ib tbase need)))
+               (if need-rmap? (sn-set-rmap-self ic tbase w 0 need) ic))))))))
 
-  ;; Runs single-pass symbolic analysis and 4-Row Panel Up-Looking numeric Cholesky on permuted cmat.
+  ;; Clears rmap (when touched) and links finished supernode S = [k0, k0+w) onto head[li[p0+w]].
+  (def- sn-link-self ((lp i32-vec) (li &i32-vec) (iscr !i32-vec) (k0 i64) (w i64) (m i64) (clr-rmap? bool)) -> !i32-vec
+    (let* ((p0 (i32-vec-ref lp k0)) (need (fx- m w))
+           ((i1 !i32-vec) (if (and clr-rmap? (fx> need 0)) (sn-clear-rmap li p0 iscr w m) iscr)))
+      (if (fx<= need 0) i1
+        (let* ((r-nxt (i32-vec-ref li (fx+ p0 w))) (hs (fxshl r-nxt 2)) (oh (i32-vec-ref i1 hs)) (ks (fxshl k0 2)))
+          (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set i1 ks w) (fx+ ks 2) w) (fx+ ks 1) oh) hs k0)))))
+
+  ;; Compact 11-param (1 fewer TLS spill!) O(1)-stack Left-Looking Supernodal 256-bit AVX2 Cholesky driver:
+  ;;   work[0..n) = dense x for w==1, work[n..panel-sz) = panel + 4*uoff + orig_d for w>=2!
+  ;;   Checks phase == 2 FIRST (hottest ancestor loop), inline 1-child w==1 fast path!
+  (def- sn-chol-go ((phase i64) (ctx CholCtx) (iscr !i32-vec) (li !i32-vec) (lx !f64-vec)
+                    (work !f64-vec) (k0 i64) (w i64) (m i64) (c i64) (nanc i64))
+      -> (res/Result (pair i32-vec f64-vec) str)
+    (let ((n (cholctx-n ctx)) (lp (cholctx-lp ctx)))
+      (cond
+        ((fx= phase 2)
+         (if (fx>= c nanc)
+           (sn-chol-go 1 ctx iscr li lx work k0 w m 0 nanc)
+           (let* ((j (i32-vec-ref iscr (fx+ (fxshl c 2) 3)))
+                  (pj0 (i32-vec-ref lp j)) (end-j (i32-vec-ref lp (fx+ j 1)))
+                  (s1 (fx- (fx- end-j pj0) 1)) (wj (i32-vec-ref iscr (fxshl j 2)))
+                  (q (fx+ pj0 (i32-vec-ref iscr (fx+ (fxshl j 2) 2)))) (k-end (fx+ k0 w))
+                  (qb (if (or (fx>= (fx+ q 1) end-j) (fx>= (i32-vec-ref li (fx+ q 1)) k-end))
+                        (fx+ q 1) (sn-skip-lt li (fx+ q 2) end-j k-end)))
+                  (c0 (fx- (i32-vec-ref li q) k0)) (cnt (fx- end-j q))
+                  (c-all (fx= (fx- (i32-vec-ref iscr (fx+ (fxshl (i32-vec-ref li (fx- end-j 1)) 2) 1)) c0) (fx- cnt 1)))
+                  ((w1 !f64-vec)
+                   (if c-all
+                     (sn-anc-contig lx work (fx+ n (fx+ (fx* c0 m) c0)) q qb s1 wj (fx+ m 1) cnt)
+                     (sn-anc-rows ctx li lx iscr work q qb end-j s1 wj k0 m)))
+                  ((i1 !i32-vec) (sn-relink-one li iscr j pj0 qb end-j)))
+             (sn-chol-go 2 ctx i1 li lx w1 k0 w m (fx+ c 1) nanc))))
+        ((fx= phase 1)
+         (if (fx>= c w)
+           (let (((i3 !i32-vec) (sn-link-self lp li iscr k0 w m t)))
+             (sn-chol-go 0 ctx i3 li lx work (fx+ k0 w) 0 0 0 0))
+           (let* ((p0 (i32-vec-ref lp k0)) (col-off (fx+ n (fx* c m))) (rem (fx- m c))
+                  ((w1 !f64-vec) (if (fx= c 0) work (sn-apply-cols work lx (fx+ col-off c) (fx+ p0 c) (fx- m 1) c rem)))
+                  (d (f64-vec-ref w1 (fx+ col-off c)))
+                  (d0 (f64-vec-ref w1 (fx+ (fx+ (cholctx-uoff ctx) (fxshl (cholctx-max-cc ctx) 1)) c))))
+             (if (or (not (finite-m d)) (not (f64> d0 0.0)) (not (f64> d (f64* 1.0e-15 d0))))
+               (res/Err "sparse_direct: matrix is not symmetric positive definite")
+               (let* ((lkk (f64sqrt d)) (inv (f64/ 1.0 lkk)) (dst (i32-vec-ref lp (fx+ k0 c))))
+                 (if (or (not (finite-m lkk)) (not (f64> lkk 0.0)) (not (finite-m inv)))
+                   (res/Err "sparse_direct: Cholesky diagonal underflow or overflow")
+                   (let* (((lx1 !f64-vec) (f64-vec-set lx dst lkk))
+                          ((lx2 !f64-vec) (if (fx> rem 1) (sn-scale-copy w1 (fx+ col-off (fx+ c 1)) lx1 (fx+ dst 1) inv 0 (fx- rem 1)) lx1)))
+                     (sn-chol-go 1 ctx iscr li lx2 w1 k0 w m (fx+ c 1) nanc))))))))
+        ((fx>= k0 n)
+         (if (sc/vec-finite-p lx) (res/Ok (cons li lx)) (res/Err "sparse_direct: Cholesky numeric overflow")))
+        (t
+         (let* ((cc (cholctx-cc ctx)) (nw (sn-width (cholctx-snlen ctx) cc k0)) (nm (i32-vec-ref cc k0))
+                (p0 (i32-vec-ref lp k0)) (k-end (fx+ k0 nw)) (tbase (fxshl n 2)))
+           (cond
+             ((and (fx= nw 1) (fx< (i32-vec-ref iscr (fxshl k0 2)) 0))
+              (let* ((cp (cholctx-cp ctx)) (ci (cholctx-ci ctx)) (cd (cholctx-cd ctx))
+                     (ap0 (i32-vec-ref cp k0)) (ap1 (i32-vec-ref cp (fx+ k0 1))))
+                (if (or (fx>= ap0 ap1) (not (fx= (i32-vec-ref ci ap0) k0)))
+                  (res/Err "sparse_direct: matrix is not symmetric positive definite")
+                  (let ((d (f64-vec-ref cd ap0)))
+                    (if (or (not (finite-m d)) (not (f64> d 0.0)))
+                      (res/Err "sparse_direct: matrix is not symmetric positive definite")
+                      (let* ((lkk (f64sqrt d)) (inv (f64/ 1.0 lkk)) (rem (fx- ap1 (fx+ ap0 1))))
+                        (cond
+                          ((or (not (finite-m lkk)) (not (f64> lkk 0.0)) (not (finite-m inv)))
+                           (res/Err "sparse_direct: Cholesky diagonal underflow or overflow"))
+                          ((not (fx= (fx+ rem 1) nm)) (res/Err "sparse_direct: Cholesky symbolic mismatch"))
+                          (t
+                           (let* (((li1 !i32-vec) (sn-leaf-copy-i ci (i32-vec-set li p0 k0) (fx+ ap0 1) ap1 (fx+ p0 1)))
+                                  ((lx1 !f64-vec) (sn-leaf-copy-x cd (f64-vec-set lx p0 lkk) (fx+ ap0 1) ap1 (fx+ p0 1) inv))
+                                  ((i1 !i32-vec) (sn-link-self lp li1 iscr k0 1 nm nil)))
+                             (sn-chol-go 0 ctx i1 li1 lx1 work k-end 0 0 0 0))))))))))
+             ((fx= nw 1)
+              (let* ((h0 (i32-vec-ref iscr (fxshl k0 2))) (nx0 (i32-vec-ref iscr (fx+ (fxshl h0 2) 1)))
+                     (one? (fx< nx0 0))
+                     ((i0 !i32-vec) (if one?
+                                      (i32-vec-set (i32-vec-set iscr (fxshl k0 2) -1) 3 h0)
+                                      (sn-pop-chain (i32-vec-set iscr (fxshl k0 2) -1) h0 0)))
+                     (na (if one? 1 (i32-vec-ref i0 (fx- (i32-vec-len i0) 2)))) (need (fx- nm 1))
+                     (full-q (sn-full-anc0 lp li i0 na k-end need t))
+                     ((i2 !i32-vec) (sn-build-pat ctx li i0 k0 1 need na full-q nil)))
+                (if (and (fx> need 0) (fx< full-q 0) (fx< (i32-vec-ref i2 (fx- (i32-vec-len i2) 1)) 0))
+                  (res/Err "sparse_direct: Cholesky symbolic mismatch")
+                  (let* (((li0 !i32-vec) (i32-vec-set li p0 k0))
+                         ((li1 !i32-vec)
+                          (cond ((fx<= need 0) li0)
+                                ((fx>= full-q 0) (sn-copy-li-self li0 full-q (fx+ p0 1) 0 need))
+                                (t (sn-copy-i32-to i2 tbase li0 (fx+ p0 1) 0 need))))
+                         (cp (cholctx-cp ctx)) (ap0 (i32-vec-ref cp k0)) (ap1 (i32-vec-ref cp (fx+ k0 1)))
+                         ((w1 !f64-vec) (sn-x-scat-a (cholctx-ci ctx) (cholctx-cd ctx) work (fx- ap1 1) ap0 k0))
+                         (d0 (f64-vec-ref w1 k0))
+                         ((w2 !f64-vec)
+                          (if one?
+                            (let* ((pj0 (i32-vec-ref lp h0)) (ej (i32-vec-ref lp (fx+ h0 1)))
+                                   (q (fx+ pj0 (i32-vec-ref i2 (fx+ (fxshl h0 2) 2)))) (wj (i32-vec-ref i2 (fxshl h0 2))))
+                              (sn-x-apply-anc w1 li1 lx q ej (fx- (fx- ej pj0) 1) wj))
+                            (sn-x-ancs lp li1 lx i2 w1 0 na)))
+                         (d (f64-vec-ref w2 k0)))
+                    (if (or (not (finite-m d)) (not (f64> d0 0.0)) (not (f64> d (f64* 1.0e-15 d0))))
+                      (res/Err "sparse_direct: matrix is not symmetric positive definite")
+                      (let* ((lkk (f64sqrt d)) (inv (f64/ 1.0 lkk)))
+                        (if (or (not (finite-m lkk)) (not (f64> lkk 0.0)) (not (finite-m inv)))
+                          (res/Err "sparse_direct: Cholesky diagonal underflow or overflow")
+                          (let* (((lx1 !f64-vec) (sn-x-scale w2 li1 (f64-vec-set lx p0 lkk) (fx+ p0 1) (fx+ p0 nm) inv))
+                                 ((w3 !f64-vec) (sn-x-zero (f64-vec-set w2 k0 0.0) li1 (fx+ p0 1) (fx+ p0 nm)))
+                                 ((i2b !i32-vec)
+                                  (if one?
+                                    (let* ((pj0 (i32-vec-ref lp h0)) (ej (i32-vec-ref lp (fx+ h0 1)))
+                                           (qb (fx+ (fx+ pj0 (i32-vec-ref i2 (fx+ (fxshl h0 2) 2))) 1)))
+                                      (sn-relink-one li1 i2 h0 pj0 qb ej))
+                                    (sn-relink-w1 lp li1 i2 0 na)))
+                                 ((i3 !i32-vec) (sn-link-self lp li1 i2b k0 1 nm (fx< full-q 0))))
+                            (sn-chol-go 0 ctx i3 li1 lx1 w3 k-end 0 0 0 0)))))))))
+             (t
+              (let* (((i0 !i32-vec) (sn-pop-ancs iscr k0 0 nw 0))
+                     (na (i32-vec-ref i0 (fx- (i32-vec-len i0) 2))) (need (fx- nm nw))
+                     (full-q (sn-full-anc0 lp li i0 na k-end need nil))
+                     ((i2 !i32-vec) (sn-build-pat ctx li i0 k0 nw need na full-q t)))
+                (if (and (fx> need 0) (fx< full-q 0) (fx< (i32-vec-ref i2 (fx- (i32-vec-len i2) 1)) 0))
+                  (res/Err "sparse_direct: Cholesky symbolic mismatch")
+                  (let* (((li0 !i32-vec) (sn-put-li-diag li p0 k0 0 nw))
+                         ((li1 !i32-vec)
+                          (cond ((fx<= need 0) li0)
+                                ((fx>= full-q 0) (sn-copy-li-self li0 full-q (fx+ p0 nw) 0 need))
+                                (t (sn-copy-i32-to i2 tbase li0 (fx+ p0 nw) 0 need))))
+                         ((li2 !i32-vec) (sn-fill-li-cols lp li1 k0 p0 1 nw nm))
+                         ((pa !f64-vec) (sn-scat-a-panel ctx i2 (sn-zero work n (fx* nw nm)) k0 0 nw nm)))
+                    (sn-chol-go 2 ctx i2 li2 lx pa k0 nw nm 0 na)))))))))))
+
+  ;; Runs single-pass symbolic analysis and Left-Looking Supernodal 256-bit AVX2 numeric Cholesky on permuted cmat.
   (def- sparse-chol-numeric ((cmat sp/CsrMatrix) (perm i32-vec) (invp i32-vec)
                              (ordering sym) (lim amd/SparseDirectLimits)) -> (res/Result SparseCholFactor str)
-    (let ((n (sp/csrmatrix-nrows cmat))
-          (mw (amd/sparse-to-i64 (amd/sparsedirectlimits-max-work lim))))
-      (if (fx> (fx+ (fx* 5 n) 16) (hard-max-nnz))
-        (res/Err "sparse_direct: Cholesky scratch exceeds vector lane cap")
-        (match (amd/sparse-chol-symbolic-valid cmat lim)
-          ((res/Err e) (res/Err e))
-          ((res/Ok sym-pr)
-           (let ((par (car sym-pr)) (cc (cdr sym-pr)))
-             (match (build-col-ptrs cc (i32-vec-make (fx+ n 1) 0) 0 n 0 0 mw)
-               ((res/Err e) (res/Err e))
-               ((res/Ok lp)
-                (let* ((nnz-l (i32-vec-ref lp n))
-                       (snlen (amd/sparse-chol-build-snlen par cc n))
-                       (ctx (make-cholctx (sp/csrmatrix-indptr cmat) (sp/csrmatrix-indices cmat) (sp/csrmatrix-data cmat)
-                              par cc lp snlen n))
-                       ((iscr !i32-vec) (chol-init-cur lp (i32-vec-make (fx+ 1 (fx* 3 n)) -1) 0 n)))
-                  (match (chol-loop 0 ctx lp par n iscr (i32-vec-make nnz-l 0) (f64-vec-make nnz-l 0.0)
-                           (f64-vec-make (fx+ (fx* 5 n) 16) 0.0) 0 0 0.0 0.0)
-                    ((res/Err e) (res/Err e))
-                    ((res/Ok lpair)
-                     (let ((lcsc (sc/make-cscmatrix n n lp (car lpair) (cdr lpair))))
-                       (res/Ok (make-sealed-chol n perm invp lcsc nnz-l ordering))))))))))))))
+    (let ((n (sp/csrmatrix-nrows cmat)) (mw (amd/sparse-to-i64 (amd/sparsedirectlimits-max-work lim))))
+      (match (amd/sparse-chol-symbolic-valid cmat lim)
+        ((res/Err e) (res/Err e))
+        ((res/Ok sym-pr)
+         (let ((par (car sym-pr)) (cc (cdr sym-pr)))
+           (match (amd/sparse-build-col-ptrs cc n mw)
+             ((res/Err e) (res/Err e))
+             ((res/Ok lp)
+              (let* ((nnz-l (i32-vec-ref lp n)) (snlen (amd/sparse-chol-build-snlen par cc n))
+                     (max-cc (i32-vec-ref snlen n)) (iscr-sz (fx+ (fxshl n 2) (fx+ max-cc 4)))
+                     (uoff (fx+ n (sn-max-panel snlen cc 0 n 1))) (work-sz (fx+ uoff (fx+ (fxshl max-cc 1) 32))))
+                (if (or (fx> iscr-sz (hard-max-nnz)) (fx> work-sz (hard-max-nnz)))
+                  (res/Err "sparse_direct: Cholesky scratch exceeds vector lane cap")
+                  (let ((ctx (make-cholctx (sp/csrmatrix-indptr cmat) (sp/csrmatrix-indices cmat)
+                               (sp/csrmatrix-data cmat) cc lp snlen n max-cc uoff)))
+                    (match (sn-chol-go 0 ctx (i32-vec-make iscr-sz -1) (i32-vec-make nnz-l 0)
+                             (f64-vec-make nnz-l 0.0) (f64-vec-make work-sz 0.0) 0 0 0 0 0)
+                      ((res/Err e) (res/Err e))
+                      ((res/Ok lpair)
+                       (let ((lcsc (sc/make-cscmatrix n n lp (car lpair) (cdr lpair))))
+                         (res/Ok (make-sealed-chol n perm invp lcsc nnz-l ordering)))))))))))))))
 
   ;; Writes inv[perm[i]] = i for an already-validated permutation perm.
   (def- perm-inv-fast ((perm i32-vec) (inv !i32-vec) (i i64) (n i64)) -> i32-vec
@@ -700,16 +859,16 @@
            (if (or (eq ordering 'amd) (eq ordering 'rcm) (eq ordering 'none))
              (res/Ok (make-sparsecholfactor 0 emp-p emp-p emp-c 0 ordering))
              (res/Err "sparse_direct: unknown ordering (use 'amd, 'rcm, or 'none)")))
-         (match (amd/sparse-is-symmetric-valid-p a)
+         (match (amd/sparse-is-sym-nz-valid-p a)
            ((res/Err e) (res/Err e))
-           ((res/Ok is-sym)
-            (if (not is-sym)
+           ((res/Ok sym-rc)
+            (if (fx= sym-rc 0)
               (res/Err "sparse_direct: Cholesky requires a symmetric matrix")
-              (let ((az (csr-drop-zeros a)))
+              (let ((az (if (fx= sym-rc 2) a (amd/sparse-csr-drop-zeros a))))
                 (match (cond
                          ((eq ordering 'amd) (amd/sparse-amd-sym-valid az))
                          ((eq ordering 'rcm) (amd/sparse-rcm-limits az lim))
-                         ((eq ordering 'none) (res/Ok (make-iota (i32-vec-make n 0) 0 n)))
+                         ((eq ordering 'none) (res/Ok (amd/sparse-make-iota n)))
                          (t (res/Err "sparse_direct: unknown ordering (use 'amd, 'rcm, or 'none)")))
                   ((res/Err e) (res/Err e))
                   ((res/Ok perm)
@@ -721,118 +880,41 @@
   (def sparse-chol-factor ((a sp/CsrMatrix)) -> (res/Result SparseCholFactor str)
     (sparse-chol-factor-opts a 'amd (amd/sparse-direct-default-limits)))
 
-  ;; Two-way sequential column-oriented forward substitution scatter y[li[p]] -= lx[p] * yj.
-  (def- csc-lsolve-inner ((li i32-vec) (lx f64-vec) (y !f64-vec) (p i64) (end i64) (yj f64)) -> !f64-vec
-    (cond
-      ((fx<= (fx+ p 2) end)
-       (let* ((r0 (i32-vec-ref li p))
-              (y0 (f64-vec-ref y r0))
-              ((ya !f64-vec) (f64-vec-set y r0 (f64- y0 (f64* (f64-vec-ref lx p) yj))))
-              (p1 (fx+ p 1))
-              (r1 (i32-vec-ref li p1))
-              (y1 (f64-vec-ref ya r1))
-              ((yb !f64-vec) (f64-vec-set ya r1 (f64- y1 (f64* (f64-vec-ref lx p1) yj)))))
-         (csc-lsolve-inner li lx yb (fx+ p 2) end yj)))
-      ((fx< p end)
-       (let* ((r (i32-vec-ref li p))
-              (yv (f64-vec-ref y r)))
-         (csc-lsolve-inner li lx (f64-vec-set y r (f64- yv (f64* (f64-vec-ref lx p) yj))) (fx+ p 1) end yj)))
-      (t y)))
-
-  ;; Forward solve L y = y across columns j = 0..n-1 (diagonal is stored at lp[j]).
-  (def- csc-lsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (j i64) (n i64) (unit-p bool)) -> !f64-vec
-    (if (fx>= j n)
-      y
-      (let* ((p0 (i32-vec-ref lp j))
-             (p1 (i32-vec-ref lp (fx+ j 1)))
-             (yj0 (f64-vec-ref y j))
-             (yj (if unit-p yj0 (f64/ yj0 (f64-vec-ref lx p0))))
-             ((y1 !f64-vec) (if unit-p y (f64-vec-set y j yj))))
-        (if (f64= yj 0.0)
-          (csc-lsolve lp li lx y1 (fx+ j 1) n unit-p)
-          (csc-lsolve lp li lx (csc-lsolve-inner li lx y1 (fx+ p0 1) p1 yj) (fx+ j 1) n unit-p)))))
-
-  ;; Four-way unrolled dot product over borrowed y for L^T y = y (pure self-tail, O(1) Wasm32 stack).
-  (def- csc-ltsolve-dot ((li i32-vec) (lx f64-vec) (y &f64-vec) (p i64) (end i64) (acc f64)) -> f64
-    (cond
-      ((fx<= (fx+ p 4) end)
-       (let* ((s0 (f64- acc (f64* (f64-vec-ref lx p) (f64-vec-ref y (i32-vec-ref li p)))))
-              (s1 (f64- s0 (f64* (f64-vec-ref lx (fx+ p 1)) (f64-vec-ref y (i32-vec-ref li (fx+ p 1))))))
-              (s2 (f64- s1 (f64* (f64-vec-ref lx (fx+ p 2)) (f64-vec-ref y (i32-vec-ref li (fx+ p 2))))))
-              (s3 (f64- s2 (f64* (f64-vec-ref lx (fx+ p 3)) (f64-vec-ref y (i32-vec-ref li (fx+ p 3)))))))
-         (csc-ltsolve-dot li lx y (fx+ p 4) end s3)))
-      ((fx< p end)
-       (csc-ltsolve-dot li lx y (fx+ p 1) end (f64- acc (f64* (f64-vec-ref lx p) (f64-vec-ref y (i32-vec-ref li p))))))
-      (t acc)))
-
-  ;; Backward solve L^T y = y across columns j = n-1 down to 0 (pure self-tail, O(1) Wasm32 stack).
-  (def- csc-ltsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (j i64) (unit-p bool)) -> !f64-vec
-    (if (fx< j 0)
-      y
-      (let* ((p0 (i32-vec-ref lp j))
-             (p1 (i32-vec-ref lp (fx+ j 1)))
-             (acc (csc-ltsolve-dot li lx y (fx+ p0 1) p1 (f64-vec-ref y j)))
-             (yj (if unit-p acc (f64/ acc (f64-vec-ref lx p0)))))
-        (csc-ltsolve lp li lx (f64-vec-set y j yj) (fx- j 1) unit-p))))
-
-  ;; Permutes b into fresh unique vector y[i] = b[perm[i]].
-  (def- perm-b-uniq ((perm i32-vec) (b f64-vec) (y !f64-vec) (i i64) (n i64)) -> !f64-vec
-    (if (fx>= i n) y (perm-b-uniq perm b (f64-vec-set y i (f64-vec-ref b (i32-vec-ref perm i))) (fx+ i 1) n)))
-
-  ;; Unpermutes y into fresh x[perm[i]] = y[i].
-  (def- unperm-x ((perm i32-vec) (y f64-vec) (x !f64-vec) (i i64) (n i64)) -> f64-vec
-    (if (fx>= i n) x (unperm-x perm y (f64-vec-set x (i32-vec-ref perm i) (f64-vec-ref y i)) (fx+ i 1) n)))
-
-  ;; Checks strictly-lower row indices in li[p..end) satisfy j < r < n; returns 0=invalid, 1=ascending, 2=unsorted/dup.
-  (def- col-below-diag-bounded-p ((li i32-vec) (p i64) (end i64) (j i64) (n i64) (prev i64) (st i64)) -> i64
-    (if (fx>= p end)
-      st
-      (let ((r (i32-vec-ref li p)))
-        (if (and (fx> r j) (fx< r n))
-          (col-below-diag-bounded-p li (fx+ p 1) end j n r (if (and (fx= st 1) (fx> r prev)) 1 2))
-          0))))
-
-  ;; Single-pass validation of lower-triangular Cholesky CSC factor: returns 0=invalid, 1=canonical ascending, 2=unsorted/dup.
-  (def- chol-csc-cols-ok ((lp i32-vec) (li i32-vec) (lx f64-vec) (j i64) (n i64) (nnz i64) (st i64)) -> i64
-    (if (fx>= j n)
-      st
-      (let ((p0 (i32-vec-ref lp j))
-            (p1 (i32-vec-ref lp (fx+ j 1))))
-        (cond
-          ((or (fx< p0 0) (fx<= p1 p0) (fx> p1 nnz)) 0)
-          ((not (fx= (i32-vec-ref li p0) j)) 0)
-          ((let ((dv (f64-vec-ref lx p0)))
-             (or (not (f64> dv 0.0)) (not (finite-m dv)) (not (finite-m (f64/ 1.0 dv)))))
-           0)
-          (t
-           (let ((cst (col-below-diag-bounded-p li (fx+ p0 1) p1 j n j st)))
-             (if (fx= cst 0) 0 (chol-csc-cols-ok lp li lx (fx+ j 1) n nnz cst))))))))
-
-  ;; Validates a SparseCholFactor in one pass over L's indices + one AVX2 finiteness pass over L's data.
-  ;; Encodes (2*n + canonical-ascending-bit) in the returned i64 for zero-alloc supernode eligibility dispatch.
-  (def- validate-chol-factor ((fac SparseCholFactor)) -> (res/Result i64 str)
+  ;; Validates a SparseCholFactor in one pass over L's indices + one AVX2 finiteness pass over L's data,
+  ;; also returning invp (computed in the same pass as perm validation) and (2*n + canonical-ascending-bit).
+  (def- validate-chol-factor-inv ((fac SparseCholFactor)) -> (res/Result (pair i64 i32-vec) str)
     (match (amd/sparse-check-i64-range (sparsecholfactor-n fac) 0 33554431 "sparse_direct: invalid factor dimension")
       ((res/Err e) (res/Err e))
       ((res/Ok n)
-       (let* ((lcsc (sparsecholfactor-l fac))
+       (let* ((perm (sparsecholfactor-perm fac))
+              (lcsc (sparsecholfactor-l fac))
               (lp (sp/cscmatrix-indptr lcsc))
               (li (sp/cscmatrix-indices lcsc))
               (lx (sp/cscmatrix-data lcsc))
               (nnz (i32-vec-len li)))
-         (cond
-           ((not (amd/sparse-perm-valid-p (sparsecholfactor-perm fac) n))
-            (res/Err "sparse_direct: invalid factor permutation"))
-           ((or (not (fx= (sp/cscmatrix-nrows lcsc) n)) (not (fx= (sp/cscmatrix-ncols lcsc) n))
-                (not (fx= (i32-vec-len lp) (fx+ n 1))) (not (fx= (f64-vec-len lx) nnz))
-                (not (fx= (i32-vec-ref lp 0) 0)) (not (fx= (i32-vec-ref lp n) nnz)))
-            (res/Err "sparse_direct: invalid factor CSC structure"))
-           ((not (amd/sparse-vec-finite-p lx))
-            (res/Err "sparse_direct: factor contains non-finite values"))
-           (t
-            (let ((cst (chol-csc-cols-ok lp li lx 0 n nnz 1)))
-              (if (fx= cst 0)
-                (res/Err "sparse_direct: invalid Cholesky diagonal")
-                (res/Ok (fxor (fxshl n 1) (if (fx= cst 1) 1 0)))))))))))
+         (if (not (fx= (i32-vec-len perm) n))
+           (res/Err "sparse_direct: invalid factor permutation")
+           (let ((invp (if (fx= n 0) (i32-vec-make 0 0) (amd/sparse-perm-valid-inv-loop perm (i32-vec-make n -1) 0 n))))
+             (cond
+               ((and (fx> n 0) (not (fx= (i32-vec-len invp) n)))
+                (res/Err "sparse_direct: invalid factor permutation"))
+               ((or (not (fx= (sp/cscmatrix-nrows lcsc) n)) (not (fx= (sp/cscmatrix-ncols lcsc) n))
+                    (not (fx= (i32-vec-len lp) (fx+ n 1))) (not (fx= (f64-vec-len lx) nnz))
+                    (not (fx= (i32-vec-ref lp 0) 0)) (not (fx= (i32-vec-ref lp n) nnz)))
+                (res/Err "sparse_direct: invalid factor CSC structure"))
+               ((not (amd/sparse-vec-finite-p lx))
+                (res/Err "sparse_direct: factor contains non-finite values"))
+               (t
+                (let ((cst (amd/sparse-chol-csc-cols-ok lp li lx 0 n nnz 1)))
+                  (if (fx= cst 0)
+                    (res/Err "sparse_direct: invalid Cholesky diagonal")
+                    (res/Ok (cons (fxor (fxshl n 1) (if (fx= cst 1) 1 0)) invp))))))))))))
+
+  ;; Validates a SparseCholFactor, returning encoded (2*n + canonical-ascending-bit).
+  (def- validate-chol-factor ((fac SparseCholFactor)) -> (res/Result i64 str)
+    (match (validate-chol-factor-inv fac)
+      ((res/Err e) (res/Err e))
+      ((res/Ok pr) (res/Ok (car pr)))))
 
   ;; Solves A x = b using an already-validated SparseCholFactor.
   (def- chol-solve-one ((perm i32-vec) (lp i32-vec) (li i32-vec) (lx f64-vec) (b f64-vec) (n i64))
@@ -842,10 +924,10 @@
       ((not (amd/sparse-vec-finite-p b)) (res/Err "sparse_direct: RHS contains non-finite values"))
       ((fx= n 0) (res/Ok (f64-vec-make 0 0.0)))
       (t
-       (let* (((y0 !f64-vec) (perm-b-uniq perm b (f64-vec-make n 0.0) 0 n))
-              ((y1 !f64-vec) (csc-lsolve lp li lx y0 0 n nil))
-              ((y2 !f64-vec) (csc-ltsolve lp li lx y1 (fx- n 1) nil))
-              (x (unperm-x perm y2 (f64-vec-make n 0.0) 0 n)))
+       (let* (((y0 !f64-vec) (amd/sparse-perm-b-uniq perm b (f64-vec-make n 0.0) 0 n))
+              ((y1 !f64-vec) (amd/sparse-csc-lsolve lp li lx y0 0 n nil))
+              ((y2 !f64-vec) (amd/sparse-csc-ltsolve lp li lx y1 (fx- n 1) nil))
+              (x (amd/sparse-unperm-x perm y2 (f64-vec-make n 0.0) 0 n)))
          (if (amd/sparse-vec-finite-p x)
            (res/Ok x)
            (res/Err "sparse_direct: numeric overflow in Cholesky solve"))))))
@@ -924,9 +1006,14 @@
     (if (fx>= r m) rows
       (block-copy-at y s (f64-vec-set rows (fx+ dst r) (f64-vec-ref y (fx+ s r))) dst (fx+ r 1) m)))
 
-  ;; True iff every lane of rows[off..off+m) is nonzero (when true, branchless AVX2 axpy matches csc-lsolve bit-for-bit).
+  ;; 4x-unrolled check that every lane of rows[off..off+m) is nonzero (when true, branchless AVX2 axpy is bit-exact).
   (def- block-slice-all-nz? ((rows &f64-vec) (off i64) (r i64) (m i64)) -> bool
     (cond
+      ((fx<= (fx+ r 4) m)
+       (let ((k (fx+ off r)))
+         (if (or (f64= (f64-vec-ref rows k) 0.0) (f64= (f64-vec-ref rows (fx+ k 1)) 0.0)
+                 (f64= (f64-vec-ref rows (fx+ k 2)) 0.0) (f64= (f64-vec-ref rows (fx+ k 3)) 0.0))
+           nil (block-slice-all-nz? rows off (fx+ r 4) m))))
       ((fx>= r m) t)
       ((f64= (f64-vec-ref rows (fx+ off r)) 0.0) nil)
       (t (block-slice-all-nz? rows off (fx+ r 1) m))))
@@ -940,21 +1027,32 @@
           (let ((k (fx+ d r)))
             (block-axpy-skip-at (f64-vec-set y k (f64- (f64-vec-ref y k) (f64* l v))) rows off d l (fx+ r 1) m))))))
 
-  ;; Zero-TLS-spill 5-GPR 256-bit AVX2 forward scatter y[d+r] -= l * rows[off+r] (rows != y).
+  ;; Zero-offset 4-GPR vector-first 256-bit AVX2 forward scatter y[d+r] -= rows[r] * l (0 ucomisd!).
+  (def- block-axpy-0 ((y !f64-vec) (rows &f64-vec) (d i64) (l f64) (r i64) (m i64)) -> !f64-vec
+    (if (fx>= r m) y
+      (let ((k (fx+ d r)))
+        (block-axpy-0 (f64-vec-set y k (f64- (f64-vec-ref y k) (f64* (f64-vec-ref rows r) l)))
+          rows d l (fx+ r 1) m))))
+
+  ;; Zero-TLS-spill 5-GPR vector-first 256-bit AVX2 forward scatter y[d+r] -= rows[off+r] * l (0 ucomisd!).
   (def- block-axpy-at ((y !f64-vec) (rows &f64-vec) (off i64) (d i64) (l f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) y
       (let ((k (fx+ d r)))
-        (block-axpy-at (f64-vec-set y k (f64- (f64-vec-ref y k) (f64* l (f64-vec-ref rows (fx+ off r)))))
+        (block-axpy-at (f64-vec-set y k (f64- (f64-vec-ref y k) (f64* (f64-vec-ref rows (fx+ off r)) l)))
           rows off d l (fx+ r 1) m))))
 
   ;; Applies strictly-lower entries p..end-1 of column j reading row from rows[off..off+m).
   (def- block-lcol-at ((li i32-vec) (lx f64-vec) (y !f64-vec) (rows &f64-vec) (off i64) (p i64) (end i64) (m i64) (all-nz bool)) -> !f64-vec
     (if (fx>= p end) y
       (let ((d (fx* (i32-vec-ref li p) m)) (l (f64-vec-ref lx p)))
-        (block-lcol-at li lx (if all-nz (block-axpy-at y rows off d l 0 m) (block-axpy-skip-at y rows off d l 0 m))
+        (block-lcol-at li lx
+          (cond
+            ((not all-nz) (block-axpy-skip-at y rows off d l 0 m))
+            ((fx= off 0) (block-axpy-0 y rows d l 0 m))
+            (t (block-axpy-at y rows off d l 0 m)))
           rows off (fx+ p 1) end m all-nz))))
 
-  ;; Zero-TLS-spill 5-GPR + 8-XMM 8-column supernodal 256-bit AVX2 forward scatter using packed rows[0..8*m) (bit-exact!).
+  ;; Zero-TLS-spill 5-GPR + 8-XMM vector-first 8-column supernodal 256-bit AVX2 forward scatter (0 ucomisd, 0 XMM spills!).
   (def- block-axpy8-vec ((y !f64-vec) (rows &f64-vec) (d i64)
                          (l0 f64) (l1 f64) (l2 f64) (l3 f64) (l4 f64) (l5 f64) (l6 f64) (l7 f64)
                          (r i64) (m i64)) -> !f64-vec
@@ -962,14 +1060,14 @@
       (let* ((k (fx+ d r))
              (m2 (fx+ m m)) (m3 (fx+ m2 m)) (m4 (fx+ m3 m))
              (m5 (fx+ m4 m)) (m6 (fx+ m5 m)) (m7 (fx+ m6 m))
-             (v0 (f64- (f64-vec-ref y k) (f64* l0 (f64-vec-ref rows r))))
-             (v1 (f64- v0 (f64* l1 (f64-vec-ref rows (fx+ m r)))))
-             (v2 (f64- v1 (f64* l2 (f64-vec-ref rows (fx+ m2 r)))))
-             (v3 (f64- v2 (f64* l3 (f64-vec-ref rows (fx+ m3 r)))))
-             (v4 (f64- v3 (f64* l4 (f64-vec-ref rows (fx+ m4 r)))))
-             (v5 (f64- v4 (f64* l5 (f64-vec-ref rows (fx+ m5 r)))))
-             (v6 (f64- v5 (f64* l6 (f64-vec-ref rows (fx+ m6 r)))))
-             (v7 (f64- v6 (f64* l7 (f64-vec-ref rows (fx+ m7 r))))))
+             (v0 (f64- (f64-vec-ref y k) (f64* (f64-vec-ref rows r) l0)))
+             (v1 (f64- v0 (f64* (f64-vec-ref rows (fx+ m r)) l1)))
+             (v2 (f64- v1 (f64* (f64-vec-ref rows (fx+ m2 r)) l2)))
+             (v3 (f64- v2 (f64* (f64-vec-ref rows (fx+ m3 r)) l3)))
+             (v4 (f64- v3 (f64* (f64-vec-ref rows (fx+ m4 r)) l4)))
+             (v5 (f64- v4 (f64* (f64-vec-ref rows (fx+ m5 r)) l5)))
+             (v6 (f64- v5 (f64* (f64-vec-ref rows (fx+ m6 r)) l6)))
+             (v7 (f64- v6 (f64* (f64-vec-ref rows (fx+ m7 r)) l7))))
         (block-axpy8-vec (f64-vec-set y k v7) rows d l0 l1 l2 l3 l4 l5 l6 l7 (fx+ r 1) m))))
 
   ;; Applies shared lower entries q..cnt-1 of 8 supernode columns (p0..p7) using packed rows[0..8*m) (bit-exact!).
@@ -996,15 +1094,15 @@
                  ((y8 !f64-vec) (block-axpy-at y7 rows (fx* 7 m) (fx* i7 m) l7 0 m)))
             (block-lcol8-vec li lx y8 rows p0 p1 p2 p3 p4 p5 p6 p7 (fx+ q 1) cnt m))))))
 
-  ;; Zero-TLS-spill 5-GPR 4-column supernodal 256-bit AVX2 forward scatter using packed rows[0..4*m) (bit-exact!).
+  ;; Zero-TLS-spill 5-GPR vector-first 4-column supernodal 256-bit AVX2 forward scatter (0 ucomisd!).
   (def- block-axpy4-vec ((y !f64-vec) (rows &f64-vec) (d i64) (l0 f64) (l1 f64) (l2 f64) (l3 f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) y
       (let* ((k (fx+ d r))
              (m2 (fx+ m m)) (m3 (fx+ m2 m))
-             (v0 (f64- (f64-vec-ref y k) (f64* l0 (f64-vec-ref rows r))))
-             (v1 (f64- v0 (f64* l1 (f64-vec-ref rows (fx+ m r)))))
-             (v2 (f64- v1 (f64* l2 (f64-vec-ref rows (fx+ m2 r)))))
-             (v3 (f64- v2 (f64* l3 (f64-vec-ref rows (fx+ m3 r))))))
+             (v0 (f64- (f64-vec-ref y k) (f64* (f64-vec-ref rows r) l0)))
+             (v1 (f64- v0 (f64* (f64-vec-ref rows (fx+ m r)) l1)))
+             (v2 (f64- v1 (f64* (f64-vec-ref rows (fx+ m2 r)) l2)))
+             (v3 (f64- v2 (f64* (f64-vec-ref rows (fx+ m3 r)) l3))))
         (block-axpy4-vec (f64-vec-set y k v3) rows d l0 l1 l2 l3 (fx+ r 1) m))))
 
   ;; Applies shared lower entries q..cnt-1 of 4 supernode columns (p0..p3) using packed rows[0..4*m).
@@ -1017,26 +1115,26 @@
         (if (and (fx= i0 i1) (fx= i0 i2) (fx= i0 i3))
           (block-lcol4-vec li lx (block-axpy4-vec y rows (fx* i0 m) l0 l1 l2 l3 0 m)
                            rows p0 p1 p2 p3 (fx+ q 1) cnt m)
-          (let* (((y1 !f64-vec) (block-axpy-at y rows 0 (fx* i0 m) l0 0 m))
+          (let* (((y1 !f64-vec) (block-axpy-0 y rows (fx* i0 m) l0 0 m))
                  ((y2 !f64-vec) (block-axpy-at y1 rows m (fx* i1 m) l1 0 m))
                  ((y3 !f64-vec) (block-axpy-at y2 rows (fx+ m m) (fx* i2 m) l2 0 m))
                  ((y4 !f64-vec) (block-axpy-at y3 rows (fx* 3 m) (fx* i3 m) l3 0 m)))
             (block-lcol4-vec li lx y4 rows p0 p1 p2 p3 (fx+ q 1) cnt m))))))
 
-  ;; Zero-TLS-spill 5-GPR 2-column supernodal 256-bit AVX2 forward scatter using packed rows[0..2*m) (bit-exact!).
+  ;; Zero-TLS-spill 5-GPR vector-first 2-column supernodal 256-bit AVX2 forward scatter (0 ucomisd!).
   (def- block-axpy2-vec ((y !f64-vec) (rows &f64-vec) (d i64) (l0 f64) (l1 f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) y
       (let* ((k (fx+ d r))
-             (v0 (f64- (f64-vec-ref y k) (f64* l0 (f64-vec-ref rows r)))))
-        (block-axpy2-vec (f64-vec-set y k (f64- v0 (f64* l1 (f64-vec-ref rows (fx+ m r))))) rows d l0 l1 (fx+ r 1) m))))
+             (v0 (f64- (f64-vec-ref y k) (f64* (f64-vec-ref rows r) l0))))
+        (block-axpy2-vec (f64-vec-set y k (f64- v0 (f64* (f64-vec-ref rows (fx+ m r)) l1))) rows d l0 l1 (fx+ r 1) m))))
 
-  ;; Zero-TLS-spill 5-GPR 3-column supernodal 256-bit AVX2 forward scatter using packed rows[0..3*m) (bit-exact!).
+  ;; Zero-TLS-spill 5-GPR vector-first 3-column supernodal 256-bit AVX2 forward scatter (0 ucomisd!).
   (def- block-axpy3-vec ((y !f64-vec) (rows &f64-vec) (d i64) (l0 f64) (l1 f64) (l2 f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) y
       (let* ((k (fx+ d r))
-             (v0 (f64- (f64-vec-ref y k) (f64* l0 (f64-vec-ref rows r))))
-             (v1 (f64- v0 (f64* l1 (f64-vec-ref rows (fx+ m r))))))
-        (block-axpy3-vec (f64-vec-set y k (f64- v1 (f64* l2 (f64-vec-ref rows (fx+ (fx+ m m) r))))) rows d l0 l1 l2 (fx+ r 1) m))))
+             (v0 (f64- (f64-vec-ref y k) (f64* (f64-vec-ref rows r) l0)))
+             (v1 (f64- v0 (f64* (f64-vec-ref rows (fx+ m r)) l1))))
+        (block-axpy3-vec (f64-vec-set y k (f64- v1 (f64* (f64-vec-ref rows (fx+ (fx+ m m) r)) l2))) rows d l0 l1 l2 (fx+ r 1) m))))
 
   ;; Applies shared lower entries q..cnt-1 of 2 supernode columns (p0, p1) using packed rows[0..2*m).
   (def- block-lcol2-vec ((li i32-vec) (lx f64-vec) (y !f64-vec) (rows &f64-vec)
@@ -1060,148 +1158,135 @@
            (fx= (i32-vec-ref li (fx+ p0 3)) (fx+ j 3)) (fx= (i32-vec-ref li (fx+ p1 1)) (fx+ j 2))
            (fx= (i32-vec-ref li (fx+ p1 2)) (fx+ j 3)) (fx= (i32-vec-ref li (fx+ p2 1)) (fx+ j 3)))))
 
+  ;; True iff columns j..j+7 form a dense 8-column fundamental supernode triangle in L (requires block-sn4-p j already true).
+  (def- block-sn8-p ((lp i32-vec) (li i32-vec) (j i64) (p0 i64) (p1 i64)) -> bool
+    (let* ((j4 (fx+ j 4)) (p2 (i32-vec-ref lp (fx+ j 2))) (p3 (i32-vec-ref lp (fx+ j 3)))
+           (p4 (i32-vec-ref lp j4)) (p5 (i32-vec-ref lp (fx+ j 5))))
+      (and (fx= (fx- p3 p2) (fx+ (fx- p4 p3) 1)) (fx= (fx- p4 p3) (fx+ (fx- p5 p4) 1))
+           (block-sn4-p lp li j4 p4 p5)
+           (fx= (i32-vec-ref li (fx+ p0 4)) j4) (fx= (i32-vec-ref li (fx+ p0 5)) (fx+ j 5))
+           (fx= (i32-vec-ref li (fx+ p0 6)) (fx+ j 6)) (fx= (i32-vec-ref li (fx+ p0 7)) (fx+ j 7))
+           (fx= (i32-vec-ref li (fx+ p1 3)) j4) (fx= (i32-vec-ref li (fx+ p1 4)) (fx+ j 5))
+           (fx= (i32-vec-ref li (fx+ p1 5)) (fx+ j 6)) (fx= (i32-vec-ref li (fx+ p1 6)) (fx+ j 7))
+           (fx= (i32-vec-ref li (fx+ p2 2)) j4) (fx= (i32-vec-ref li (fx+ p2 3)) (fx+ j 5))
+           (fx= (i32-vec-ref li (fx+ p2 4)) (fx+ j 6)) (fx= (i32-vec-ref li (fx+ p2 5)) (fx+ j 7))
+           (fx= (i32-vec-ref li (fx+ p3 1)) j4) (fx= (i32-vec-ref li (fx+ p3 2)) (fx+ j 5))
+           (fx= (i32-vec-ref li (fx+ p3 3)) (fx+ j 6)) (fx= (i32-vec-ref li (fx+ p3 4)) (fx+ j 7)))))
+
+  ;; Macro solving a 4x4 dense diagonal triangle in-place inside y[s0..s0+4*m) and packing rows[roff..roff+4*m).
+  ;; Expanded in-line so both y and rows stay unique !f64-vec with zero aliasing (100% 256-bit AVX2) and zero call overhead.
+  (defmacro block-tri4-m (lx y rows roff s0 p0 p1 p2 p3 m body)
+    `(let* ((s0# ,s0) (m# ,m) (ro# ,roff) (s1# (fx+ s0# m#)) (s2# (fx+ s1# m#)) (s3# (fx+ s2# m#))
+            (m2# (fx+ m# m#)) (m3# (fx+ m2# m#)) (p0# ,p0) (p1# ,p1) (p2# ,p2) (p3# ,p3) (lx# ,lx)
+            ((y0# !f64-vec) (block-div-row ,y s0# (f64-vec-ref lx# p0#) 0 m#))
+            ((r0# !f64-vec) (block-copy-at y0# s0# ,rows ro# 0 m#))
+            (nz0# (block-slice-all-nz? r0# ro# 0 m#))
+            ((y1a# !f64-vec) (if nz0# (block-axpy-at y0# r0# ro# s1# (f64-vec-ref lx# (fx+ p0# 1)) 0 m#)
+                               (block-axpy-skip-at y0# r0# ro# s1# (f64-vec-ref lx# (fx+ p0# 1)) 0 m#)))
+            ((y1# !f64-vec) (block-div-row y1a# s1# (f64-vec-ref lx# p1#) 0 m#))
+            ((r1# !f64-vec) (block-copy-at y1# s1# r0# (fx+ ro# m#) 0 m#))
+            (nz1# (block-slice-all-nz? r1# (fx+ ro# m#) 0 m#))
+            ((y2a# !f64-vec)
+             (if (and nz0# nz1# (fx= ro# 0))
+               (block-axpy2-vec y1# r1# s2# (f64-vec-ref lx# (fx+ p0# 2)) (f64-vec-ref lx# (fx+ p1# 1)) 0 m#)
+               (let (((ya# !f64-vec) (if nz0# (block-axpy-at y1# r1# ro# s2# (f64-vec-ref lx# (fx+ p0# 2)) 0 m#)
+                                       (block-axpy-skip-at y1# r1# ro# s2# (f64-vec-ref lx# (fx+ p0# 2)) 0 m#))))
+                 (if nz1# (block-axpy-at ya# r1# (fx+ ro# m#) s2# (f64-vec-ref lx# (fx+ p1# 1)) 0 m#)
+                   (block-axpy-skip-at ya# r1# (fx+ ro# m#) s2# (f64-vec-ref lx# (fx+ p1# 1)) 0 m#)))))
+            ((y2# !f64-vec) (block-div-row y2a# s2# (f64-vec-ref lx# p2#) 0 m#))
+            ((r2# !f64-vec) (block-copy-at y2# s2# r1# (fx+ ro# m2#) 0 m#))
+            (nz2# (block-slice-all-nz? r2# (fx+ ro# m2#) 0 m#))
+            ((y3a# !f64-vec)
+             (if (and nz0# nz1# nz2# (fx= ro# 0))
+               (block-axpy3-vec y2# r2# s3# (f64-vec-ref lx# (fx+ p0# 3)) (f64-vec-ref lx# (fx+ p1# 2)) (f64-vec-ref lx# (fx+ p2# 1)) 0 m#)
+               (let* (((ya# !f64-vec) (if nz0# (block-axpy-at y2# r2# ro# s3# (f64-vec-ref lx# (fx+ p0# 3)) 0 m#)
+                                        (block-axpy-skip-at y2# r2# ro# s3# (f64-vec-ref lx# (fx+ p0# 3)) 0 m#)))
+                      ((yb# !f64-vec) (if nz1# (block-axpy-at ya# r2# (fx+ ro# m#) s3# (f64-vec-ref lx# (fx+ p1# 2)) 0 m#)
+                                        (block-axpy-skip-at ya# r2# (fx+ ro# m#) s3# (f64-vec-ref lx# (fx+ p1# 2)) 0 m#))))
+                 (if nz2# (block-axpy-at yb# r2# (fx+ ro# m2#) s3# (f64-vec-ref lx# (fx+ p2# 1)) 0 m#)
+                   (block-axpy-skip-at yb# r2# (fx+ ro# m2#) s3# (f64-vec-ref lx# (fx+ p2# 1)) 0 m#)))))
+            ((y3 !f64-vec) (block-div-row y3a# s3# (f64-vec-ref lx# p3#) 0 m#))
+            ((r3 !f64-vec) (block-copy-at y3 s3# r2# (fx+ ro# m3#) 0 m#)))
+       ,body))
+
+  ;; Applies 4 solved rows from rows[0..4*m) across columns (p0..p3) for cnt shared lower entries (checks all-nz once!).
+  (def- block-lsolve-tail4 ((li i32-vec) (lx f64-vec) (y !f64-vec) (rows &f64-vec)
+                            (p0 i64) (p1 i64) (p2 i64) (p3 i64) (cnt i64) (m i64)) -> !f64-vec
+    (cond
+      ((fx<= cnt 0) y)
+      ((block-slice-all-nz? rows 0 0 (fxshl m 2))
+       (block-lcol4-vec li lx y rows p0 p1 p2 p3 0 cnt m))
+      (t
+       (let ((m2 (fx+ m m)) (m3 (fx* 3 m)))
+         (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx y
+           rows 0 p0 (fx+ p0 cnt) m (block-slice-all-nz? rows 0 0 m))
+           rows m p1 (fx+ p1 cnt) m (block-slice-all-nz? rows m 0 m))
+           rows m2 p2 (fx+ p2 cnt) m (block-slice-all-nz? rows m2 0 m))
+           rows m3 p3 (fx+ p3 cnt) m (block-slice-all-nz? rows m3 0 m))))))
+
+  ;; Applies 8 solved rows from rows[0..8*m) across columns (p0..p7) for cnt shared lower entries (checks all-nz once!).
+  (def- block-lsolve-tail8 ((li i32-vec) (lx f64-vec) (y !f64-vec) (rows &f64-vec)
+                            (p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64) (p5 i64) (p6 i64) (p7 i64)
+                            (cnt i64) (m i64)) -> !f64-vec
+    (cond
+      ((fx<= cnt 0) y)
+      ((block-slice-all-nz? rows 0 0 (fxshl m 3))
+       (block-lcol8-vec li lx y rows p0 p1 p2 p3 p4 p5 p6 p7 0 cnt m))
+      (t
+       (let ((m2 (fx+ m m)) (m3 (fx* 3 m)) (m4 (fxshl m 2)))
+         (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx
+           (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx y
+             rows 0 p0 (fx+ p0 cnt) m (block-slice-all-nz? rows 0 0 m))
+             rows m p1 (fx+ p1 cnt) m (block-slice-all-nz? rows m 0 m))
+             rows m2 p2 (fx+ p2 cnt) m (block-slice-all-nz? rows m2 0 m))
+             rows m3 p3 (fx+ p3 cnt) m (block-slice-all-nz? rows m3 0 m))
+             rows m4 p4 (fx+ p4 cnt) m (block-slice-all-nz? rows m4 0 m))
+             rows (fx+ m4 m) p5 (fx+ p5 cnt) m (block-slice-all-nz? rows (fx+ m4 m) 0 m))
+             rows (fx+ m4 m2) p6 (fx+ p6 cnt) m (block-slice-all-nz? rows (fx+ m4 m2) 0 m))
+             rows (fx+ m4 m3) p7 (fx+ p7 cnt) m (block-slice-all-nz? rows (fx+ m4 m3) 0 m))))))
+
   ;; Forward solve L Y = Y over columns j..n-1 with 8/4/2-col packed-row supernodal AVX2 updates and singleton fast path.
   (def- block-lsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (rows !f64-vec) (j i64) (n i64) (m i64) (canon bool)) -> !f64-vec
     (if (fx>= j n)
       y
-      (let* ((p0 (i32-vec-ref lp j))
-             (p1 (i32-vec-ref lp (fx+ j 1)))
+      (let* ((p0 (i32-vec-ref lp j)) (p1 (i32-vec-ref lp (fx+ j 1)))
              (sn4 (and canon (fx<= (fx+ j 4) n) (block-sn4-p lp li j p0 p1)))
-             (sn8 (and sn4 (fx<= (fx+ j 8) n)
-                       (let* ((j4 (fx+ j 4)) (p4 (i32-vec-ref lp j4)) (p5 (i32-vec-ref lp (fx+ j 5))))
-                         (and (fx= (fx- (i32-vec-ref lp (fx+ j 3)) (i32-vec-ref lp (fx+ j 2))) (fx+ (fx- p4 (i32-vec-ref lp (fx+ j 3))) 1))
-                              (fx= (fx- p4 (i32-vec-ref lp (fx+ j 3))) (fx+ (fx- p5 p4) 1))
-                              (block-sn4-p lp li j4 p4 p5)
-                              (fx= (i32-vec-ref li (fx+ p0 4)) j4) (fx= (i32-vec-ref li (fx+ p0 5)) (fx+ j 5))
-                              (fx= (i32-vec-ref li (fx+ p0 6)) (fx+ j 6)) (fx= (i32-vec-ref li (fx+ p0 7)) (fx+ j 7))
-                              (fx= (i32-vec-ref li (fx+ p1 3)) j4) (fx= (i32-vec-ref li (fx+ p1 4)) (fx+ j 5))
-                              (fx= (i32-vec-ref li (fx+ p1 5)) (fx+ j 6)) (fx= (i32-vec-ref li (fx+ p1 6)) (fx+ j 7))
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 2)) 2)) j4)
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 2)) 3)) (fx+ j 5))
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 2)) 4)) (fx+ j 6))
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 2)) 5)) (fx+ j 7))
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 3)) 1)) j4)
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 3)) 2)) (fx+ j 5))
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 3)) 3)) (fx+ j 6))
-                              (fx= (i32-vec-ref li (fx+ (i32-vec-ref lp (fx+ j 3)) 4)) (fx+ j 7)))))))
+             (sn8 (and sn4 (fx<= (fx+ j 8) n) (block-sn8-p lp li j p0 p1))))
         (cond
           (sn8
            (let* ((p2 (i32-vec-ref lp (fx+ j 2))) (p3 (i32-vec-ref lp (fx+ j 3)))
                   (p4 (i32-vec-ref lp (fx+ j 4))) (p5 (i32-vec-ref lp (fx+ j 5)))
                   (p6 (i32-vec-ref lp (fx+ j 6))) (p7 (i32-vec-ref lp (fx+ j 7))) (p8 (i32-vec-ref lp (fx+ j 8)))
-                  (m2 (fx+ m m)) (m3 (fx+ m2 m)) (m4 (fxshl m 2))
-                  (s0 (fx* j m)) (s1 (fx+ s0 m)) (s2 (fx+ s1 m)) (s3 (fx+ s2 m))
-                  ((y0 !f64-vec) (block-div-row y s0 (f64-vec-ref lx p0) 0 m))
-                  ((r0 !f64-vec) (block-copy-at y0 s0 rows 0 0 m))
-                  (nz0 (block-slice-all-nz? r0 0 0 m))
-                  ((y1a !f64-vec) (if nz0 (block-axpy-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m) (block-axpy-skip-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)))
-                  ((y1 !f64-vec) (block-div-row y1a s1 (f64-vec-ref lx p1) 0 m))
-                  ((r1 !f64-vec) (block-copy-at y1 s1 r0 m 0 m))
-                  (nz1 (block-slice-all-nz? r1 m 0 m))
-                  ((y2a !f64-vec) (if (and nz0 nz1) (block-axpy2-vec y1 r1 s2 (f64-vec-ref lx (fx+ p0 2)) (f64-vec-ref lx (fx+ p1 1)) 0 m)
-                                    (block-axpy-skip-at (block-axpy-skip-at y1 r1 0 s2 (f64-vec-ref lx (fx+ p0 2)) 0 m) r1 m s2 (f64-vec-ref lx (fx+ p1 1)) 0 m)))
-                  ((y2 !f64-vec) (block-div-row y2a s2 (f64-vec-ref lx p2) 0 m))
-                  ((r2 !f64-vec) (block-copy-at y2 s2 r1 m2 0 m))
-                  (nz2 (block-slice-all-nz? r2 m2 0 m))
-                  ((y3a !f64-vec) (if (and nz0 nz1 nz2) (block-axpy3-vec y2 r2 s3 (f64-vec-ref lx (fx+ p0 3)) (f64-vec-ref lx (fx+ p1 2)) (f64-vec-ref lx (fx+ p2 1)) 0 m)
-                                    (block-axpy-skip-at (block-axpy-skip-at (block-axpy-skip-at y2 r2 0 s3 (f64-vec-ref lx (fx+ p0 3)) 0 m) r2 m s3 (f64-vec-ref lx (fx+ p1 2)) 0 m) r2 m2 s3 (f64-vec-ref lx (fx+ p2 1)) 0 m)))
-                  ((y3 !f64-vec) (block-div-row y3a s3 (f64-vec-ref lx p3) 0 m))
-                  ((r3 !f64-vec) (block-copy-at y3 s3 r2 m3 0 m))
-                  (nz3 (block-slice-all-nz? r3 m3 0 m))
-                  (nza (and nz0 nz1 nz2 nz3))
-                  ((y4a !f64-vec) (if nza (block-lcol4-vec li lx y3 r3 (fx+ p0 4) (fx+ p1 3) (fx+ p2 2) (fx+ p3 1) 0 4 m)
-                                    (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx y3 r3 0 (fx+ p0 4) (fx+ p0 8) m nz0) r3 m (fx+ p1 3) (fx+ p1 7) m nz1) r3 m2 (fx+ p2 2) (fx+ p2 6) m nz2) r3 m3 (fx+ p3 1) (fx+ p3 5) m nz3)))
-                  (s4 (fx+ s3 m)) (s5 (fx+ s4 m)) (s6 (fx+ s5 m)) (s7 (fx+ s6 m))
-                  ((y4 !f64-vec) (block-div-row y4a s4 (f64-vec-ref lx p4) 0 m))
-                  ((r4 !f64-vec) (block-copy-at y4 s4 r3 m4 0 m))
-                  (nz4 (block-slice-all-nz? r4 m4 0 m))
-                  ((y5a !f64-vec) (if nz4 (block-axpy-at y4 r4 m4 s5 (f64-vec-ref lx (fx+ p4 1)) 0 m) (block-axpy-skip-at y4 r4 m4 s5 (f64-vec-ref lx (fx+ p4 1)) 0 m)))
-                  ((y5 !f64-vec) (block-div-row y5a s5 (f64-vec-ref lx p5) 0 m))
-                  ((r5 !f64-vec) (block-copy-at y5 s5 r4 (fx+ m4 m) 0 m))
-                  (nz5 (block-slice-all-nz? r5 (fx+ m4 m) 0 m))
-                  ((y6a !f64-vec) (block-axpy-skip-at (block-axpy-skip-at y5 r5 m4 s6 (f64-vec-ref lx (fx+ p4 2)) 0 m) r5 (fx+ m4 m) s6 (f64-vec-ref lx (fx+ p5 1)) 0 m))
-                  ((y6 !f64-vec) (block-div-row y6a s6 (f64-vec-ref lx p6) 0 m))
-                  ((r6 !f64-vec) (block-copy-at y6 s6 r5 (fx+ m4 m2) 0 m))
-                  (nz6 (block-slice-all-nz? r6 (fx+ m4 m2) 0 m))
-                  ((y7a !f64-vec) (block-axpy-skip-at (block-axpy-skip-at (block-axpy-skip-at y6 r6 m4 s7 (f64-vec-ref lx (fx+ p4 3)) 0 m) r6 (fx+ m4 m) s7 (f64-vec-ref lx (fx+ p5 2)) 0 m) r6 (fx+ m4 m2) s7 (f64-vec-ref lx (fx+ p6 1)) 0 m))
-                  ((y7 !f64-vec) (block-div-row y7a s7 (f64-vec-ref lx p7) 0 m))
-                  ((r7 !f64-vec) (block-copy-at y7 s7 r6 (fx+ m4 m3) 0 m))
-                  (nz7 (block-slice-all-nz? r7 (fx+ m4 m3) 0 m))
-                  (cnt (fx- p8 (fx+ p7 1)))
-                  ((y8 !f64-vec)
-                   (cond
-                     ((fx<= cnt 0) y7)
-                     ((and nza nz4 nz5 nz6 nz7)
-                      (block-lcol8-vec li lx y7 r7 (fx+ p0 8) (fx+ p1 7) (fx+ p2 6) (fx+ p3 5) (fx+ p4 4) (fx+ p5 3) (fx+ p6 2) (fx+ p7 1) 0 cnt m))
-                     (t
-                      (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx
-                        (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx (block-lcol-at li lx y7
-                          r7 0 (fx+ p0 8) p1 m nz0) r7 m (fx+ p1 7) p2 m nz1) r7 m2 (fx+ p2 6) p3 m nz2)
-                          r7 m3 (fx+ p3 5) p4 m nz3) r7 m4 (fx+ p4 4) p5 m nz4) r7 (fx+ m4 m) (fx+ p5 3) p6 m nz5)
-                        r7 (fx+ m4 m2) (fx+ p6 2) p7 m nz6) r7 (fx+ m4 m3) (fx+ p7 1) p8 m nz7)))))
-             (block-lsolve lp li lx y8 r7 (fx+ j 8) n m canon)))
+                  (s0 (fx* j m)) (m4 (fxshl m 2)))
+             (block-tri4-m lx y rows 0 s0 p0 p1 p2 p3 m
+               (let (((y4a !f64-vec) (block-lsolve-tail4 li lx y3 r3 (fx+ p0 4) (fx+ p1 3) (fx+ p2 2) (fx+ p3 1) 4 m)))
+                 (block-tri4-m lx y4a r3 m4 (fx+ s0 m4) p4 p5 p6 p7 m
+                   (let (((y8 !f64-vec) (block-lsolve-tail8 li lx y3 r3 (fx+ p0 8) (fx+ p1 7) (fx+ p2 6) (fx+ p3 5)
+                                          (fx+ p4 4) (fx+ p5 3) (fx+ p6 2) (fx+ p7 1) (fx- p8 (fx+ p7 1)) m)))
+                     (block-lsolve lp li lx y8 r3 (fx+ j 8) n m canon)))))))
           (sn4
            (let* ((p2 (i32-vec-ref lp (fx+ j 2))) (p3 (i32-vec-ref lp (fx+ j 3))) (p4 (i32-vec-ref lp (fx+ j 4)))
-                  (s0 (fx* j m)) (s1 (fx+ s0 m)) (s2 (fx+ s1 m)) (s3 (fx+ s2 m))
-                  (m2 (fx+ m m)) (m3 (fx+ m2 m))
-                  ((y0 !f64-vec) (block-div-row y s0 (f64-vec-ref lx p0) 0 m))
-                  ((r0 !f64-vec) (block-copy-at y0 s0 rows 0 0 m))
-                  (nz0 (block-slice-all-nz? r0 0 0 m))
-                  ((y1a !f64-vec) (if nz0 (block-axpy-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m) (block-axpy-skip-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)))
-                  ((y1 !f64-vec) (block-div-row y1a s1 (f64-vec-ref lx p1) 0 m))
-                  ((r1 !f64-vec) (block-copy-at y1 s1 r0 m 0 m))
-                  (nz1 (block-slice-all-nz? r1 m 0 m))
-                  ((y2a !f64-vec)
-                   (if (and nz0 nz1)
-                     (block-axpy2-vec y1 r1 s2 (f64-vec-ref lx (fx+ p0 2)) (f64-vec-ref lx (fx+ p1 1)) 0 m)
-                     (let (((ya !f64-vec) (if nz0 (block-axpy-at y1 r1 0 s2 (f64-vec-ref lx (fx+ p0 2)) 0 m) (block-axpy-skip-at y1 r1 0 s2 (f64-vec-ref lx (fx+ p0 2)) 0 m))))
-                       (if nz1 (block-axpy-at ya r1 m s2 (f64-vec-ref lx (fx+ p1 1)) 0 m) (block-axpy-skip-at ya r1 m s2 (f64-vec-ref lx (fx+ p1 1)) 0 m)))))
-                  ((y2 !f64-vec) (block-div-row y2a s2 (f64-vec-ref lx p2) 0 m))
-                  ((r2 !f64-vec) (block-copy-at y2 s2 r1 m2 0 m))
-                  (nz2 (block-slice-all-nz? r2 m2 0 m))
-                  ((y3a !f64-vec)
-                   (if (and nz0 nz1 nz2)
-                     (block-axpy3-vec y2 r2 s3 (f64-vec-ref lx (fx+ p0 3)) (f64-vec-ref lx (fx+ p1 2)) (f64-vec-ref lx (fx+ p2 1)) 0 m)
-                     (let* (((ya !f64-vec) (if nz0 (block-axpy-at y2 r2 0 s3 (f64-vec-ref lx (fx+ p0 3)) 0 m) (block-axpy-skip-at y2 r2 0 s3 (f64-vec-ref lx (fx+ p0 3)) 0 m)))
-                            ((yb !f64-vec) (if nz1 (block-axpy-at ya r2 m s3 (f64-vec-ref lx (fx+ p1 2)) 0 m) (block-axpy-skip-at ya r2 m s3 (f64-vec-ref lx (fx+ p1 2)) 0 m))))
-                       (if nz2 (block-axpy-at yb r2 m2 s3 (f64-vec-ref lx (fx+ p2 1)) 0 m) (block-axpy-skip-at yb r2 m2 s3 (f64-vec-ref lx (fx+ p2 1)) 0 m)))))
-                  ((y3 !f64-vec) (block-div-row y3a s3 (f64-vec-ref lx p3) 0 m))
-                  ((r3 !f64-vec) (block-copy-at y3 s3 r2 m3 0 m))
-                  (nz3 (block-slice-all-nz? r3 m3 0 m))
-                  (cnt (fx- p4 (fx+ p3 1)))
-                  ((y4 !f64-vec)
-                   (cond
-                     ((fx<= cnt 0) y3)
-                     ((and nz0 nz1 nz2 nz3)
-                      (block-lcol4-vec li lx y3 r3 (fx+ p0 4) (fx+ p1 3) (fx+ p2 2) (fx+ p3 1) 0 cnt m))
-                     (t
-                      (block-lcol-at li lx
-                        (block-lcol-at li lx
-                          (block-lcol-at li lx
-                            (block-lcol-at li lx y3 r3 0 (fx+ p0 4) p1 m nz0)
-                            r3 m (fx+ p1 3) p2 m nz1)
-                          r3 m2 (fx+ p2 2) p3 m nz2)
-                        r3 m3 (fx+ p3 1) p4 m nz3)))))
-             (block-lsolve lp li lx y4 r3 (fx+ j 4) n m canon)))
+                  (s0 (fx* j m)))
+             (block-tri4-m lx y rows 0 s0 p0 p1 p2 p3 m
+               (let (((y4 !f64-vec) (block-lsolve-tail4 li lx y3 r3 (fx+ p0 4) (fx+ p1 3) (fx+ p2 2) (fx+ p3 1) (fx- p4 (fx+ p3 1)) m)))
+                 (block-lsolve lp li lx y4 r3 (fx+ j 4) n m canon)))))
           ((and canon (fx<= (fx+ j 2) n)
                 (let ((p2 (i32-vec-ref lp (fx+ j 2))))
-                  (and (fx= (fx- p1 p0) (fx+ (fx- p2 p1) 1))
-                       (fx>= (fx- p2 p1) 1)
-                       (fx= (i32-vec-ref li (fx+ p0 1)) (fx+ j 1)))))
+                  (and (fx= (fx- p1 p0) (fx+ (fx- p2 p1) 1)) (fx>= (fx- p2 p1) 1) (fx= (i32-vec-ref li (fx+ p0 1)) (fx+ j 1)))))
            (let* ((p2 (i32-vec-ref lp (fx+ j 2))) (s0 (fx* j m)) (s1 (fx+ s0 m))
                   ((y0 !f64-vec) (block-div-row y s0 (f64-vec-ref lx p0) 0 m))
                   ((r0 !f64-vec) (block-copy-at y0 s0 rows 0 0 m))
                   (nz0 (block-slice-all-nz? r0 0 0 m))
-                  ((y1a !f64-vec) (if nz0 (block-axpy-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m) (block-axpy-skip-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)))
+                  ((y1a !f64-vec) (if nz0 (block-axpy-0 y0 r0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)
+                                    (block-axpy-skip-at y0 r0 0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)))
                   ((y1 !f64-vec) (block-div-row y1a s1 (f64-vec-ref lx p1) 0 m))
                   ((r1 !f64-vec) (block-copy-at y1 s1 r0 m 0 m))
                   (nz1 (block-slice-all-nz? r1 m 0 m))
                   (cnt (fx- p2 (fx+ p1 1)))
                   ((y2 !f64-vec)
-                   (cond
-                     ((fx<= cnt 0) y1)
-                     ((and nz0 nz1) (block-lcol2-vec li lx y1 r1 (fx+ p0 2) (fx+ p1 1) 0 cnt m))
-                     (t (block-lcol-at li lx (block-lcol-at li lx y1 r1 0 (fx+ p0 2) p1 m nz0) r1 m (fx+ p1 1) p2 m nz1)))))
+                   (cond ((fx<= cnt 0) y1)
+                         ((and nz0 nz1) (block-lcol2-vec li lx y1 r1 (fx+ p0 2) (fx+ p1 1) 0 cnt m))
+                         (t (block-lcol-at li lx (block-lcol-at li lx y1 r1 0 (fx+ p0 2) p1 m nz0) r1 m (fx+ p1 1) p2 m nz1)))))
              (block-lsolve lp li lx y2 r1 (fx+ j 2) n m canon)))
           ((fx= (fx+ p0 1) p1)
            (block-lsolve lp li lx (block-div-row y (fx* j m) (f64-vec-ref lx p0) 0 m) rows (fx+ j 1) n m canon))
@@ -1212,47 +1297,53 @@
                   (all-nz (block-slice-all-nz? r0 0 0 m)))
              (block-lsolve lp li lx (block-lcol-at li lx y1 r0 0 (fx+ p0 1) p1 m all-nz) r0 (fx+ j 1) n m canon)))))))
 
-  ;; 256-bit AVX2 backward accumulation into disjoint acc: acc[r] -= l * y[d + r].
+  ;; Vector-first 256-bit AVX2 backward accumulation into disjoint acc: acc[r] -= y[d + r] * l (0 ucomisd!).
   (def- block-dot-acc ((acc !f64-vec) (y &f64-vec) (d i64) (l f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) acc
-      (block-dot-acc (f64-vec-set acc r (f64- (f64-vec-ref acc r) (f64* l (f64-vec-ref y (fx+ d r))))) y d l (fx+ r 1) m)))
+      (block-dot-acc (f64-vec-set acc r (f64- (f64-vec-ref acc r) (f64* (f64-vec-ref y (fx+ d r)) l))) y d l (fx+ r 1) m)))
 
-  ;; Zero-TLS-spill 5-GPR 8-way 256-bit AVX2 backward accumulation for 8 consecutive rows d1..d1+7*m (all 8 XMMs!).
+  ;; Zero-TLS-spill 5-GPR vector-first 8-way 256-bit AVX2 backward accumulation for 8 consecutive rows (0 ucomisd, 0 XMM spills!).
   (def- block-dot8-contig ((acc !f64-vec) (y &f64-vec) (d1 i64)
                            (l1 f64) (l2 f64) (l3 f64) (l4 f64) (l5 f64) (l6 f64) (l7 f64) (l8 f64)
                            (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) acc
       (let* ((d2 (fx+ d1 m)) (d3 (fx+ d2 m)) (d4 (fx+ d3 m))
              (d5 (fx+ d4 m)) (d6 (fx+ d5 m)) (d7 (fx+ d6 m)) (d8 (fx+ d7 m))
-             (a1 (f64- (f64-vec-ref acc r) (f64* l1 (f64-vec-ref y (fx+ d1 r)))))
-             (a2 (f64- a1 (f64* l2 (f64-vec-ref y (fx+ d2 r)))))
-             (a3 (f64- a2 (f64* l3 (f64-vec-ref y (fx+ d3 r)))))
-             (a4 (f64- a3 (f64* l4 (f64-vec-ref y (fx+ d4 r)))))
-             (a5 (f64- a4 (f64* l5 (f64-vec-ref y (fx+ d5 r)))))
-             (a6 (f64- a5 (f64* l6 (f64-vec-ref y (fx+ d6 r)))))
-             (a7 (f64- a6 (f64* l7 (f64-vec-ref y (fx+ d7 r))))))
-        (block-dot8-contig (f64-vec-set acc r (f64- a7 (f64* l8 (f64-vec-ref y (fx+ d8 r)))))
+             (a1 (f64- (f64-vec-ref acc r) (f64* (f64-vec-ref y (fx+ d1 r)) l1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref y (fx+ d2 r)) l2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref y (fx+ d3 r)) l3)))
+             (a4 (f64- a3 (f64* (f64-vec-ref y (fx+ d4 r)) l4)))
+             (a5 (f64- a4 (f64* (f64-vec-ref y (fx+ d5 r)) l5)))
+             (a6 (f64- a5 (f64* (f64-vec-ref y (fx+ d6 r)) l6)))
+             (a7 (f64- a6 (f64* (f64-vec-ref y (fx+ d7 r)) l7))))
+        (block-dot8-contig (f64-vec-set acc r (f64- a7 (f64* (f64-vec-ref y (fx+ d8 r)) l8)))
           y d1 l1 l2 l3 l4 l5 l6 l7 l8 (fx+ r 1) m))))
 
-  ;; Zero-TLS-spill 5-GPR 4-way 256-bit AVX2 backward accumulation for 4 consecutive rows d1, d1+m, d1+2m, d1+3m!
+  ;; Zero-TLS-spill 5-GPR vector-first 4-way 256-bit AVX2 backward accumulation for 4 consecutive rows (0 ucomisd!).
   (def- block-dot4-contig ((acc !f64-vec) (y &f64-vec) (d1 i64)
                            (l1 f64) (l2 f64) (l3 f64) (l4 f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) acc
       (let* ((d2 (fx+ d1 m)) (d3 (fx+ d2 m)) (d4 (fx+ d3 m))
-             (a1 (f64- (f64-vec-ref acc r) (f64* l1 (f64-vec-ref y (fx+ d1 r)))))
-             (a2 (f64- a1 (f64* l2 (f64-vec-ref y (fx+ d2 r)))))
-             (a3 (f64- a2 (f64* l3 (f64-vec-ref y (fx+ d3 r))))))
-        (block-dot4-contig (f64-vec-set acc r (f64- a3 (f64* l4 (f64-vec-ref y (fx+ d4 r)))))
+             (a1 (f64- (f64-vec-ref acc r) (f64* (f64-vec-ref y (fx+ d1 r)) l1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref y (fx+ d2 r)) l2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref y (fx+ d3 r)) l3))))
+        (block-dot4-contig (f64-vec-set acc r (f64- a3 (f64* (f64-vec-ref y (fx+ d4 r)) l4)))
           y d1 l1 l2 l3 l4 (fx+ r 1) m))))
 
-  ;; 4-way fused 256-bit AVX2+FMA3 backward accumulation into disjoint acc != y for general row indices.
+  ;; Vector-first 6-GPR 2-way 256-bit AVX2 backward accumulation into disjoint acc != y (0 ucomisd, 0 TLS spills!).
+  (def- block-dot2-acc ((acc !f64-vec) (y &f64-vec) (d1 i64) (d2 i64) (l1 f64) (l2 f64) (r i64) (m i64)) -> !f64-vec
+    (if (fx>= r m) acc
+      (let ((a1 (f64- (f64-vec-ref acc r) (f64* (f64-vec-ref y (fx+ d1 r)) l1))))
+        (block-dot2-acc (f64-vec-set acc r (f64- a1 (f64* (f64-vec-ref y (fx+ d2 r)) l2))) y d1 d2 l1 l2 (fx+ r 1) m))))
+
+  ;; Vector-first 4-way fused 256-bit AVX2 backward accumulation into disjoint acc != y for general row indices (0 ucomisd!).
   (def- block-dot4-acc ((acc !f64-vec) (y &f64-vec) (d1 i64) (d2 i64) (d3 i64) (d4 i64)
                         (l1 f64) (l2 f64) (l3 f64) (l4 f64) (r i64) (m i64)) -> !f64-vec
     (if (fx>= r m) acc
-      (let* ((a1 (f64- (f64-vec-ref acc r) (f64* l1 (f64-vec-ref y (fx+ d1 r)))))
-             (a2 (f64- a1 (f64* l2 (f64-vec-ref y (fx+ d2 r)))))
-             (a3 (f64- a2 (f64* l3 (f64-vec-ref y (fx+ d3 r))))))
-        (block-dot4-acc (f64-vec-set acc r (f64- a3 (f64* l4 (f64-vec-ref y (fx+ d4 r)))))
+      (let* ((a1 (f64- (f64-vec-ref acc r) (f64* (f64-vec-ref y (fx+ d1 r)) l1)))
+             (a2 (f64- a1 (f64* (f64-vec-ref y (fx+ d2 r)) l2)))
+             (a3 (f64- a2 (f64* (f64-vec-ref y (fx+ d3 r)) l3))))
+        (block-dot4-acc (f64-vec-set acc r (f64- a3 (f64* (f64-vec-ref y (fx+ d4 r)) l4)))
           y d1 d2 d3 d4 l1 l2 l3 l4 (fx+ r 1) m))))
 
   ;; True when li[p+i] = r0 + i for every i in [i, k): caller-built factors may hold unsorted or repeated rows,
@@ -1263,45 +1354,49 @@
       ((fx= (i32-vec-ref li (fx+ p i)) (fx+ r0 i)) (contig-run? li p (fx+ i 1) k r0))
       (t nil)))
 
-  ;; Accumulates strictly-lower entries p..end-1 of column j into disjoint acc using 8-way/4-way 5-GPR AVX2.
-  ;; Sealed canonical factors have strictly ascending rows so endpoint equality is exact; unsealed factors verify contig-run?.
+  ;; Accumulates strictly-lower entries p..end-1 of column j into disjoint acc using 8/4/2/1-way AVX2.
   (def- block-ltcol-acc ((li i32-vec) (lx f64-vec) (acc !f64-vec) (y &f64-vec)
-                         (p i64) (end i64) (m i64) (sealed-p bool)) -> !f64-vec
+                         (p i64) (end i64) (m i64) (canon-p bool)) -> !f64-vec
     (cond
       ((and (fx<= (fx+ p 8) end)
             (let ((i0 (i32-vec-ref li p)))
-              (if sealed-p (fx= (i32-vec-ref li (fx+ p 7)) (fx+ i0 7)) (contig-run? li p 1 8 i0))))
+              (if canon-p (fx= (i32-vec-ref li (fx+ p 7)) (fx+ i0 7)) (contig-run? li p 1 8 i0))))
        (block-ltcol-acc li lx
          (block-dot8-contig acc y (fx* (i32-vec-ref li p) m)
            (f64-vec-ref lx p) (f64-vec-ref lx (fx+ p 1)) (f64-vec-ref lx (fx+ p 2)) (f64-vec-ref lx (fx+ p 3))
            (f64-vec-ref lx (fx+ p 4)) (f64-vec-ref lx (fx+ p 5)) (f64-vec-ref lx (fx+ p 6)) (f64-vec-ref lx (fx+ p 7)) 0 m)
-         y (fx+ p 8) end m sealed-p))
+         y (fx+ p 8) end m canon-p))
       ((fx<= (fx+ p 4) end)
        (let ((i0 (i32-vec-ref li p))
              (l1 (f64-vec-ref lx p)) (l2 (f64-vec-ref lx (fx+ p 1)))
              (l3 (f64-vec-ref lx (fx+ p 2))) (l4 (f64-vec-ref lx (fx+ p 3))))
-         (if (if sealed-p (fx= (i32-vec-ref li (fx+ p 3)) (fx+ i0 3)) (contig-run? li p 1 4 i0))
-           (block-ltcol-acc li lx (block-dot4-contig acc y (fx* i0 m) l1 l2 l3 l4 0 m) y (fx+ p 4) end m sealed-p)
+         (if (if canon-p (fx= (i32-vec-ref li (fx+ p 3)) (fx+ i0 3)) (contig-run? li p 1 4 i0))
+           (block-ltcol-acc li lx (block-dot4-contig acc y (fx* i0 m) l1 l2 l3 l4 0 m) y (fx+ p 4) end m canon-p)
            (block-ltcol-acc li lx
              (block-dot4-acc acc y (fx* i0 m) (fx* (i32-vec-ref li (fx+ p 1)) m)
                (fx* (i32-vec-ref li (fx+ p 2)) m) (fx* (i32-vec-ref li (fx+ p 3)) m) l1 l2 l3 l4 0 m)
-             y (fx+ p 4) end m sealed-p))))
+             y (fx+ p 4) end m canon-p))))
+      ((fx<= (fx+ p 2) end)
+       (block-ltcol-acc li lx
+         (block-dot2-acc acc y (fx* (i32-vec-ref li p) m) (fx* (i32-vec-ref li (fx+ p 1)) m)
+           (f64-vec-ref lx p) (f64-vec-ref lx (fx+ p 1)) 0 m)
+         y (fx+ p 2) end m canon-p))
       ((fx< p end)
-       (block-ltcol-acc li lx (block-dot-acc acc y (fx* (i32-vec-ref li p) m) (f64-vec-ref lx p) 0 m) y (fx+ p 1) end m sealed-p))
+       (block-dot-acc acc y (fx* (i32-vec-ref li p) m) (f64-vec-ref lx p) 0 m))
       (t acc)))
 
   ;; Backward solve L^T Y = Y over columns j down to 0 with singleton fast path and contiguous 8/4-way AVX2 accumulator.
   (def- block-ltsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (acc !f64-vec)
-                       (j i64) (m i64) (sealed-p bool)) -> !f64-vec
+                       (j i64) (m i64) (canon-p bool)) -> !f64-vec
     (if (fx< j 0)
       y
       (let* ((p0 (i32-vec-ref lp j)) (p1 (i32-vec-ref lp (fx+ j 1))) (s (fx* j m)) (dv (f64-vec-ref lx p0)))
         (if (fx= (fx+ p0 1) p1)
-          (block-ltsolve lp li lx (block-div-row y s dv 0 m) acc (fx- j 1) m sealed-p)
+          (block-ltsolve lp li lx (block-div-row y s dv 0 m) acc (fx- j 1) m canon-p)
           (let* (((acc1 !f64-vec) (block-copy-to y s acc 0 m))
-                 ((acc2 !f64-vec) (block-ltcol-acc li lx acc1 y (fx+ p0 1) p1 m sealed-p))
+                 ((acc2 !f64-vec) (block-ltcol-acc li lx acc1 y (fx+ p0 1) p1 m canon-p))
                  ((y1 !f64-vec) (block-store-div acc2 y s dv 0 m)))
-            (block-ltsolve lp li lx y1 acc2 (fx- j 1) m sealed-p))))))
+            (block-ltsolve lp li lx y1 acc2 (fx- j 1) m canon-p))))))
 
   ;; Scatters 4 RHS columns simultaneously: loads invp[k] ONCE and reads 4 contiguous lanes y[o..o+3] (4x fewer misses!).
   (def- block-scatter4 ((invp i32-vec) (y f64-vec) (x0 !f64-vec) (x1 !f64-vec) (x2 !f64-vec) (x3 !f64-vec)
@@ -1341,22 +1436,23 @@
                           (bs (vec f64-vec)) (m i64) (n i64) (canon bool)) -> (res/Result (vec f64-vec) str)
     (let* (((y0 !f64-vec) (block-gather-all perm bs (f64-vec-make (fx* n m) 0.0) 0 n m))
            ((y1 !f64-vec) (block-lsolve lp li lx y0 (f64-vec-make (fx* 8 m) 0.0) 0 n m canon))
-           (yf (block-ltsolve lp li lx y1 (f64-vec-make m 0.0) (fx- n 1) m nil))
+           (yf (block-ltsolve lp li lx y1 (f64-vec-make m 0.0) (fx- n 1) m canon))
            (dy (f64-vec-dot yf yf)))
       (block-unperm invp yf 0 n m (finite-m dy) nil)))
 
   ;; Solves A X = B for a vector of right-hand sides reusing one SparseCholFactor. Every factor undergoes full
-  ;; validation, derives invp from perm, and checks contig-run? (a relayed closure seal proves nothing).
+  ;; O(nnz) validation (deriving invp and canon directly from perm/L; closure seals are never trusted).
   (def sparse-chol-solve-multi ((fac SparseCholFactor) (bs (vec f64-vec))) -> (res/Result (vec f64-vec) str)
-    (match (validate-chol-factor fac)
+    (match (validate-chol-factor-inv fac)
       ((res/Err e) (res/Err e))
-      ((res/Ok code)
-       (let* ((n (fxshr code 1)) (canon (fx= (fxand code 1) 1))
+      ((res/Ok pr)
+       (let* ((code (car pr)) (invp (cdr pr))
+              (n (fxshr code 1)) (canon (fx= (fxand code 1) 1))
               (lcsc (sparsecholfactor-l fac)) (m (len bs))
-              (perm (sparsecholfactor-perm fac)) (invp (perm-inv-fast perm (i32-vec-make n 0) 0 n))
+              (perm (sparsecholfactor-perm fac))
               (lp (sp/cscmatrix-indptr lcsc))
               (li (sp/cscmatrix-indices lcsc)) (lx (sp/cscmatrix-data lcsc)))
-         (if (and (fx> m 1) (fx> n 0) (fx<= (fx* n m) (hard-max-nnz)) (fx<= (fx* 8 m) (hard-max-nnz)) (multi-rhs-ok bs 0 m n))
+         (if (and (fx> m 1) (fx> n 0) (fx<= (fx* n m) (hard-max-nnz)) (fx<= (fxshl m 3) (hard-max-nnz)) (multi-rhs-ok bs 0 m n))
            (chol-multi-block perm invp lp li lx bs m n canon)
            (chol-multi-loop perm lp li lx bs 0 m n nil))))))
 
@@ -1391,7 +1487,7 @@
              (t
               (let* ((v (f64-vec-ref cd p)) (av (absf v))
                      ((x1 !f64-vec) (f64-vec-set x j v))
-                     ((i1 !i32-vec) (ereach-walk par iscr j k n 0)))
+                     ((i1 !i32-vec) (amd/sparse-ereach-walk par iscr j k n 0)))
                 (ldlt-loop 0 cp ci cd par lp i1 li lx dvec x1 k n (fx+ p 1) end dk (if (f64> av rmax) av rmax))))))))
       ((fx>= p n)
        (let ((adk (absf dk)))
@@ -1440,12 +1536,12 @@
           ((res/Err e) (res/Err e))
           ((res/Ok sym-pr)
            (let ((par (car sym-pr)) (cc (cdr sym-pr)))
-             (match (build-col-ptrs cc (i32-vec-make (fx+ n 1) 0) 0 n 0 0 mw)
+             (match (amd/sparse-build-col-ptrs cc n mw)
                ((res/Err e) (res/Err e))
                ((res/Ok lp)
                 (let* ((nnz-l (i32-vec-ref lp n))
                        (cp (sp/csrmatrix-indptr cmat))
-                       ((iscr0 !i32-vec) (init-chol-iscr lp (i32-vec-make (fx+ 1 (fx* 3 n)) 0) 0 n))
+                       ((iscr0 !i32-vec) (amd/sparse-init-chol-iscr lp (i32-vec-make (fx+ 1 (fx* 3 n)) 0) 0 n))
                        ((iscr1 !i32-vec) (i32-vec-set (i32-vec-set iscr0 0 n) (fx+ 1 (fx* 2 n)) 0)))
                   (match (ldlt-scatter-row (sp/csrmatrix-indices cmat) (sp/csrmatrix-data cmat) par lp
                                            iscr1 (i32-vec-make nnz-l 0) (f64-vec-make nnz-l 0.0)
@@ -1474,7 +1570,7 @@
            ((res/Ok is-sym)
             (if (not is-sym)
               (res/Err "sparse_direct: LDL^T requires a symmetric matrix")
-              (let ((az (csr-drop-zeros a)))
+              (let ((az (amd/sparse-csr-drop-zeros a)))
                 (match (compute-ordering-opt az ordering lim t)
                   ((res/Err e) (res/Err e))
                   ((res/Ok perm)
@@ -1520,20 +1616,20 @@
            ((not (fx= (f64-vec-len b) n)) (res/Err "sparse_direct: RHS length does not match factor dimension"))
            ((not (amd/sparse-vec-finite-p b)) (res/Err "sparse_direct: RHS contains non-finite values"))
            (t
-            (match (validate-csc-factor lcsc n)
+            (match (amd/sparse-validate-csc-factor lcsc n)
               ((res/Err e) (res/Err e))
               ((res/Ok _nnz)
                (let ((lp (sp/cscmatrix-indptr lcsc)) (li (sp/cscmatrix-indices lcsc)) (lx (sp/cscmatrix-data lcsc)))
                  (cond
-                   ((not (lower-diag-ok lp li lx 0 n nil)) (res/Err "sparse_direct: invalid LDL^T L factor"))
+                   ((not (amd/sparse-lower-diag-ok lp li lx 0 n nil)) (res/Err "sparse_direct: invalid LDL^T L factor"))
                    ((fx= n 0) (res/Ok (f64-vec-make 0 0.0)))
                    (t
                     (let* ((perm (sparseldltfactor-perm fac))
-                           ((y0 !f64-vec) (perm-b-uniq perm b (f64-vec-make n 0.0) 0 n))
-                           ((y1 !f64-vec) (csc-lsolve lp li lx y0 0 n t))
+                           ((y0 !f64-vec) (amd/sparse-perm-b-uniq perm b (f64-vec-make n 0.0) 0 n))
+                           ((y1 !f64-vec) (amd/sparse-csc-lsolve lp li lx y0 0 n t))
                            ((y2 !f64-vec) (diag-div-inplace dvec y1 0 n))
-                           ((y3 !f64-vec) (csc-ltsolve lp li lx y2 (fx- n 1) t))
-                           (x (unperm-x perm y3 (f64-vec-make n 0.0) 0 n)))
+                           ((y3 !f64-vec) (amd/sparse-csc-ltsolve lp li lx y2 (fx- n 1) t))
+                           (x (amd/sparse-unperm-x perm y3 (f64-vec-make n 0.0) 0 n)))
                       (if (amd/sparse-vec-finite-p x)
                         (res/Ok x)
                         (res/Err "sparse_direct: numeric overflow in LDL^T solve"))))))))))))))
@@ -1821,18 +1917,6 @@
   (def sparse-lu-factor ((a sp/CsrMatrix)) -> (res/Result SparseLuFactor str)
     (sparse-lu-factor-opts a 'amd 1.0 (amd/sparse-direct-default-limits)))
 
-  ;; Column-oriented backward substitution U z = y in place (diagonal stored last per column at up[j+1] - 1).
-  (def- csc-usolve ((up i32-vec) (ui i32-vec) (ux f64-vec) (y !f64-vec) (j i64)) -> !f64-vec
-    (if (fx< j 0)
-      y
-      (let* ((p0 (i32-vec-ref up j))
-             (p-diag (fx- (i32-vec-ref up (fx+ j 1)) 1))
-             (zj (f64/ (f64-vec-ref y j) (f64-vec-ref ux p-diag)))
-             ((y1 !f64-vec) (f64-vec-set y j zj)))
-        (if (f64= zj 0.0)
-          (csc-usolve up ui ux y1 (fx- j 1))
-          (csc-usolve up ui ux (csc-lsolve-inner ui ux y1 p0 p-diag zj) (fx- j 1))))))
-
   ;; Validates a SparseLuFactor before solving.
   (def- validate-lu-factor ((fac SparseLuFactor)) -> (res/Result i64 str)
     (match (amd/sparse-check-i64-range (sparselufactor-n fac) 0 33554431 "sparse_direct: invalid factor dimension")
@@ -1845,14 +1929,14 @@
            ((not (amd/sparse-perm-valid-p (sparselufactor-col-perm fac) n))
             (res/Err "sparse_direct: invalid LU column permutation"))
            (t
-            (match (validate-csc-factor lcsc n)
+            (match (amd/sparse-validate-csc-factor lcsc n)
               ((res/Err e) (res/Err e))
               ((res/Ok _nl)
-               (match (validate-csc-factor ucsc n)
+               (match (amd/sparse-validate-csc-factor ucsc n)
                  ((res/Err e) (res/Err e))
                  ((res/Ok _nu)
-                  (if (and (lower-diag-ok (sp/cscmatrix-indptr lcsc) (sp/cscmatrix-indices lcsc) (sp/cscmatrix-data lcsc) 0 n nil)
-                           (upper-diag-ok (sp/cscmatrix-indptr ucsc) (sp/cscmatrix-indices ucsc) (sp/cscmatrix-data ucsc) 0 n))
+                  (if (and (amd/sparse-lower-diag-ok (sp/cscmatrix-indptr lcsc) (sp/cscmatrix-indices lcsc) (sp/cscmatrix-data lcsc) 0 n nil)
+                           (amd/sparse-upper-diag-ok (sp/cscmatrix-indptr ucsc) (sp/cscmatrix-indices ucsc) (sp/cscmatrix-data ucsc) 0 n))
                     (res/Ok n)
                     (res/Err "sparse_direct: invalid LU factor diagonal"))))))))))))
 
@@ -1864,10 +1948,10 @@
       ((not (amd/sparse-vec-finite-p b)) (res/Err "sparse_direct: RHS contains non-finite values"))
       ((fx= n 0) (res/Ok (f64-vec-make 0 0.0)))
       (t
-       (let* (((y0 !f64-vec) (perm-b-uniq rperm b (f64-vec-make n 0.0) 0 n))
-              ((y1 !f64-vec) (csc-lsolve lp li lx y0 0 n t))
-              ((y2 !f64-vec) (csc-usolve up ui ux y1 (fx- n 1)))
-              (x (unperm-x cperm y2 (f64-vec-make n 0.0) 0 n)))
+       (let* (((y0 !f64-vec) (amd/sparse-perm-b-uniq rperm b (f64-vec-make n 0.0) 0 n))
+              ((y1 !f64-vec) (amd/sparse-csc-lsolve lp li lx y0 0 n t))
+              ((y2 !f64-vec) (amd/sparse-csc-usolve up ui ux y1 (fx- n 1)))
+              (x (amd/sparse-unperm-x cperm y2 (f64-vec-make n 0.0) 0 n)))
          (if (amd/sparse-vec-finite-p x)
            (res/Ok x)
            (res/Err "sparse_direct: numeric overflow in LU solve"))))))

@@ -703,7 +703,81 @@
          (check (fx= (car tri-bad) 0) "ctrl-bode-tri-sweep declines invalid empty BodeTri safely")
          (check (fx= (f64-vec-len hess-bad) 10) "ctrl-bode-hess-lu-piv rejects undersized ws/oflg safely"))))
 
-;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821/Swing164 control regressions across native modes and AArch64.
+;; Verifies Swing-183 adversarial review fixes: rescaled n=8 LU fin-step? (C1), tiny Q=1e-200 Frobenius underflow (H1),
+;; exact G_{k+1} update on dense n=8,m=1 (H3/M1), Q/R NaN precedence (M1/L4), and ill-conditioned diag R (L3).
+(def- test-swing183-review () -> bool
+  (let* ((l (ss/ctrl-default-limits))
+         ;; C1 / Opus-H1: rescaled 8-state system (state 1 scaled by 1e5) forcing LU fallback on fin-step?.
+         (a-c1 (f64-vec-from-list
+                 (list 0.9 5000.0 0.0 0.0 0.0 0.0 0.0 0.0
+                       5.0e-7 0.9 5.0e-7 0.0 0.0 0.0 0.0 0.0
+                       0.0 5000.0 0.9 0.05 0.0 0.0 0.0 0.0
+                       0.0 0.0 0.05 0.9 0.05 0.0 0.0 0.0
+                       0.0 0.0 0.0 0.05 0.9 0.05 0.0 0.0
+                       0.0 0.0 0.0 0.0 0.05 0.9 0.05 0.0
+                       0.0 0.0 0.0 0.0 0.0 0.05 0.9 0.05
+                       0.0 0.0 0.0 0.0 0.0 0.0 0.05 0.9)))
+         (b-c1 (f64-vec-from-list
+                 (list 1.0 0.0 0.0  0.0 1.0e-5 0.0  0.0 0.0 1.0  1.0 0.0 0.0
+                       0.0 1.0 0.0  0.0 0.0 1.0  1.0 0.0 0.0  0.0 1.0 0.0)))
+         (q-c1 (f64-vec-set (cn/mat-eye 8) 9 1.0e10))
+         (r-i3 (cn/mat-eye 3))
+         (res-c1 (must (lqr/ctrl-dare a-c1 b-c1 q-c1 r-i3 8 3 l)))
+         ;; Neon-H1: unstable states with tiny Q = 1e-200 * I_8 (d2 & h2 underflow to 0.0 if unguarded).
+         (a-h1 (f64-vec-set (f64-vec-set (f64-vec-set (cn/mat-scale (cn/mat-eye 8) 0.5) 0 1.5) 9 1.5) 18 1.5))
+         (b-h1 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 24 0.0) 0 1.0) 4 1.0) 8 1.0))
+         (q-h1 (cn/mat-scale (cn/mat-eye 8) 1.0e-200))
+         (res-h1 (must (lqr/ctrl-dare a-h1 b-h1 q-h1 r-i3 8 3 l)))
+         (p-h1 (lqr/dareresult-p res-h1))
+         ;; Neon-H3 / Opus-M1: dense n=8, m=1 system that lost accuracy under stale W^-1 reuse.
+         (a-h3 (f64-vec-from-list
+                 (list 0.66 -0.23 0.23 0.09 -0.19 0.16 0.23 -0.17
+                       -0.14 0.69 0.05 0.23 -0.19 -0.07 0.04 0.16
+                       0.2 -0.11 0.67 -0.22 0.2 -0.12 -0.19 0.11
+                       -0.23 0.23 -0.02 1.08 -0.21 -0.1 -0.14 -0.14
+                       0.15 0.16 0.23 0.17 0.96 0.08 -0.04 -0.05
+                       0.09 0.05 0.1 -0.22 0.17 0.87 0.21 -0.22
+                       0.01 -0.08 0.09 0.11 0.05 -0.01 0.8 0.05
+                       0.09 0.12 -0.06 0.05 -0.12 -0.15 0.04 0.82)))
+         (b-h3 (f64-vec-from-list (list -0.5 0.9 -0.9 -0.2 -0.7 0.3 0.0 0.7)))
+         (res-h3 (must (lqr/ctrl-dare a-h3 b-h3 (cn/mat-eye 8) (f64-vec-from-list (list 1.0)) 8 1 l)))
+         ;; Neon-M1 / Opus-L4: non-PSD Q + NaN R must report NaN/Inf error, not Q-not-PSD.
+         (q-neg (cn/mat-scale (cn/mat-eye 8) -1.0))
+         (r-nan (f64-vec-set (cn/mat-eye 3) 0 (f64/ 0.0 0.0)))
+         (err-m1 (lqr/ctrl-dare (cn/mat-scale (cn/mat-eye 8) 0.5) b-h1 q-neg r-nan 8 3 l))
+         ;; Opus-L3: ill-conditioned diag R = diag(1, 1e-20, 1) must be rejected like cn/chol-factor.
+         (r-ill (f64-vec-set (cn/mat-eye 3) 4 1.0e-20))
+         (err-l3 (lqr/ctrl-dare (cn/mat-scale (cn/mat-eye 8) 0.5) b-h1 (cn/mat-eye 8) r-ill 8 3 l)))
+    (and (check (f64< (lqr/dareresult-rho-bound res-c1) 1.0) "swing183-c1 rescaled n=8 LU fin-step? no OOB")
+         (check (and (f64< (cn/ctrl-abs (f64- (f64-vec-ref p-h1 0) 1.25)) 1.0e-12)
+                     (f64< (lqr/dareresult-rho-bound res-h1) 0.75))
+           "swing183-h1 Q=1e-200 unstable n=8 converges to stabilizing P=1.25")
+         (check (f64< (lqr/dareresult-residual res-h3) 1.0e-13) "swing183-h3 dense n=8,m=1 residual < 1e-13")
+         (check (match err-m1 ((r/Err msg) (equal msg "control: Riccati input contains NaN or Inf")) ((r/Ok _v) nil))
+           "swing183-m1 non-PSD Q + NaN R preserves NaN/Inf error precedence")
+         (check (err? err-l3) "swing183-l3 diag(1, 1e-20, 1) R rejected consistently with chol-factor"))))
+
+;; Verifies the n=8 Frobenius shortcut cannot stop on squared-increment underflow: a lightly unstable mode weighted
+;; by Q = 1e-250 beside unit-weighted modes must still reach the stabilizing P (d2 underflows to 0.0 at iteration 9).
+(def- test-swing183-mixed-underflow () -> bool
+  (let* ((a (f64-vec-from-list
+              (list 0.84 0.63 0.0 0.0 0.0 0.0 0.0 0.0
+                    -0.63 0.84 0.0 0.0 0.0 0.0 0.0 0.0
+                    0.0 0.0 0.3 0.4 0.0 0.0 0.0 0.0
+                    0.0 0.0 -0.4 0.3 0.0 0.0 0.0 0.0
+                    0.0 0.0 0.0 0.0 0.36 0.48 0.0 0.0
+                    0.0 0.0 0.0 0.0 -0.48 0.36 0.0 0.0
+                    0.0 0.0 0.0 0.0 0.0 0.0 0.24 0.32
+                    0.0 0.0 0.0 0.0 0.0 0.0 -0.32 0.24)))
+         (b (f64-vec-from-list
+              (list 0.3 0.35 0.4 0.25 0.3 0.35 0.7 0.25 0.3 0.15 0.7 0.25
+                    0.6 0.15 0.7 0.05 0.6 0.15 0.5 0.05 0.6 0.45 0.5 0.05)))
+         (q (f64-vec-set (f64-vec-set (cn/mat-eye 8) 0 1.0e-250) 9 1.0e-250))
+         (res (lqr/ctrl-dare a b q (cn/mat-eye 3) 8 3 (ss/ctrl-default-limits))))
+    (check (match res ((r/Ok d) (f64< (lqr/dareresult-rho-bound d) 1.0)) ((r/Err _e) nil))
+      "swing183 mixed-scale Q = 1e-250 unstable mode converges to a stabilizing P")))
+
+;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821/Swing164/Swing183 control regressions across native modes and AArch64.
 (def main () -> str
   (test-psd-and-riccati-indef)
   (test-r84-l1-psd-monotonicity)
@@ -722,4 +796,6 @@
   (test-r821-sda-and-psd-seals)
   (test-swing164-fastpaths)
   (test-swing164-review)
+  (test-swing183-review)
+  (test-swing183-mixed-underflow)
   "CONTROL_R79_REGRESS_OK")
