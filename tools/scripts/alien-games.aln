@@ -7,14 +7,94 @@
 (import sh :as sh)
 (import str :as s)
 
-(def- build-wasm ((alien-bin str) (opt-flag str) (entry str) (out-path str)) -> i64 (!io !exec !try)
-  (let ((r (sh/exec-cmd (list alien-bin "--target" "wasm32-web" opt-flag "--lib"
-                              "--strict-types" "--wasm-compact" "--wasm-strip" "--wasm-no-eh"
-                              "--wasm-min-pages" "16" "--wasm-max-pages" "512"
-                              "--lib-dir" "lib" "--file" entry "--out-obj" out-path) "")))
-    (if (fx= (at r 0) 0)
-      (progn (print (s/trim (at r 1))) 0)
-      (progn (print (cat "[FAIL] " (at r 1) (at r 2))) 1))))
+;; Guarded sh/exec-p returning nil on ELOOP/EACCES instead of trapping.
+(def- try-exec-p ((p str)) -> bool (!fs-ro !try)
+  (let ((r (xa-try (lambda () -> bool (and (sh/file-p p) (sh/exec-p p))))))
+    (and (eq (at r 0) 'ok) (eq (at r 1) t))))
+
+;; True when p is a symlink or cannot be lstat-checked (fails closed).
+(def- unsafe-link-p ((p str)) -> bool (!fs-ro !try)
+  (let ((lr (xa-try (lambda () (sys-lstat p)))))
+    (cond
+      ((not (and (vecp lr) (eq (at lr 0) 'ok))) t)
+      ((let ((st (at lr 1))) (and (not (null st)) (fx= (fxand (nth 2 st) 61440) 40960))) t)
+      (t nil))))
+
+;; Safely create build/games after refusing symlinked build or build/games directories.
+(def- ensure-games-dir () -> bool (!fs !fs-ro !try)
+  (and (not (unsafe-link-p "build"))
+       (not (unsafe-link-p "build/games"))
+       (sh/mkdir-p "build/games")
+       (not (unsafe-link-p "build/games"))))
+
+;; Format usage text for alien-games.aln.
+(def- games-usage () -> str
+  "Usage: alien-games.aln [build [saucer_breaker|livec|site] [--opt O1|O2] | check-reload]")
+
+;; Compile a Wasm32 AlienGames target with the selected optimization flag.
+(def- build-wasm ((alien-bin str) (opt-flag str) (entry str) (out-path str)) -> i64 (!io !fs-ro !exec !try)
+  (if (not (try-exec-p alien-bin))
+    (progn (print-err (cat "[FAIL] alien CLI not found or not executable: " alien-bin)) 1)
+    (let ((tr (xa-try
+                (lambda ()
+                  (sh/exec-cmd (list alien-bin "--target" "wasm32-web" opt-flag "--lib"
+                                     "--strict-types" "--wasm-compact" "--wasm-strip" "--wasm-no-eh"
+                                     "--wasm-min-pages" "16" "--wasm-max-pages" "512"
+                                     "--lib-dir" "lib" "--file" entry "--out-obj" out-path) "")))))
+      (if (not (and (vecp tr) (eq (at tr 0) 'ok)))
+        (progn (print-err (cat "[FAIL] exec failed: " (str (at tr 1)))) 1)
+        (let ((r (at tr 1)))
+          (if (fx= (at r 0) 0)
+            (progn (print (s/trim (at r 1))) 0)
+            (progn (print-err (cat "[FAIL] " (at r 1) (at r 2))) 1)))))))
+
+;; Parse build subcommand arguments `[target] [--opt O1|O2]` into #(status detail target opt-override).
+(def- parse-build-args ((xs (list str)) (target (? str)) (opt-ov (? str))) -> (tuple sym str str (? str))
+  (if (null xs)
+    (vec 'ok "" (if (null target) "site" target) opt-ov)
+    (let ((a (car xs)) (rest (cdr xs)))
+      (cond
+        ((equal a "--opt")
+         (cond
+           ((null rest) (vec 'err "missing value for --opt (expected O1 or O2)" "" nil))
+           ((not (or (equal (car rest) "O1") (equal (car rest) "O2")))
+            (vec 'err (cat "invalid --opt value (expected O1 or O2): " (car rest)) "" nil))
+           (t (parse-build-args (cdr rest) target (cat "-" (car rest))))))
+        ((and (fx> (len a) 0) (fx= (byte a 0) 45))
+         (vec 'err (cat "unknown option: " a) "" nil))
+        ((not (null target))
+         (vec 'err (cat "unexpected extra argument: " a) "" nil))
+        (t (parse-build-args rest a opt-ov))))))
+
+;; Dispatch the validated build subcommand target with optional optimization override.
+(def- run-build-target ((target str) (opt-ov (? str)) (alien-bin str) (alien-run str)) -> i64 (!io !fs !fs-ro !exec !try)
+  (cond
+    ((equal target "saucer_breaker")
+     (if (not (ensure-games-dir))
+       (progn (print-err "[FAIL] unsafe or symlinked build/games directory") 1)
+       (build-wasm alien-bin (if (null opt-ov) "-O1" opt-ov)
+                   "examples/games/saucer_breaker/saucer_breaker_wasm.aln" "build/games/saucer_breaker.wasm")))
+    ((equal target "livec")
+     (if (not (ensure-games-dir))
+       (progn (print-err "[FAIL] unsafe or symlinked build/games directory") 1)
+       (build-wasm alien-bin (if (null opt-ov) "-O2" opt-ov)
+                   "examples/games/livec/agmp_livec_wasm.aln" "build/games/alien_games_livec.wasm")))
+    ((equal target "site")
+     (cond
+       ((not (ensure-games-dir))
+        (progn (print-err "[FAIL] unsafe or symlinked build/games directory") 1))
+       ((not (try-exec-p alien-run))
+        (progn (print-err (cat "[FAIL] alien-run not found or not executable: " alien-run)) 1))
+       (t
+        (let ((r (sh/exec-cmd (list alien-run "tools/scripts/build-games-site.aln") "")))
+          (print (s/trim (at r 1)))
+          (if (not (fx= (at r 0) 0)) (print-err (at r 2)) 0)
+          (at r 0)))))
+    (t
+     (progn
+       (print-err (cat "alien-games: unknown build target: " target))
+       (print-err (games-usage))
+       2))))
 
 ;; Main CLI entrypoint for AlienGames build and reload checks.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
@@ -22,45 +102,26 @@
          (args (if (not (null cargs)) cargs (cdr (sys-argv))))
          (cmd (if (null args) "build" (car args)))
          (rest (if (null args) nil (cdr args)))
-         (target (if (null rest) "site" (car rest)))
          (alien-bin (sh/abs-path "build/alien"))
          (alien-run (sh/abs-path "build/alien-run")))
     (cond
       ((or (equal cmd "--help") (equal cmd "-h"))
-       (progn
-         (print "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
-         0))
-      ((and (equal cmd "build") (or (null rest) (null (cdr rest))))
-       (cond
-         ((equal target "saucer_breaker")
-          (progn
-            (sh/mkdir-p "build/games")
-            (build-wasm alien-bin "-O1" "examples/games/saucer_breaker/saucer_breaker_wasm.aln" "build/games/saucer_breaker.wasm")))
-         ((equal target "livec")
-          (progn
-            (sh/mkdir-p "build/games")
-            (build-wasm alien-bin "-O2" "examples/games/livec/agmp_livec_wasm.aln" "build/games/alien_games_livec.wasm")))
-         ((equal target "site")
-          (progn
-            (sh/mkdir-p "build/games")
-            (let ((r (sh/exec-cmd (list alien-run "tools/scripts/build-games-site.aln") "")))
-              (print (s/trim (at r 1)))
-              (at r 0))))
-         (t
-          (progn
-            (print-err (cat "alien-games: unknown build target: " target))
-            (print-err "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
-            2))))
+       (progn (print (games-usage)) 0))
+      ((equal cmd "build")
+       (let ((parsed (parse-build-args rest nil nil)))
+         (if (eq (at parsed 0) 'err)
+           (progn (print-err (cat "alien-games: " (at parsed 1))) (print-err (games-usage)) 2)
+           (run-build-target (at parsed 2) (at parsed 3) alien-bin alien-run))))
       ((and (equal cmd "check-reload") (null rest))
        (let ((node-bin (sh/which "node")))
          (if (or (null node-bin) (fx= (len node-bin) 0))
-           (progn (print "[FAIL] node not found in PATH") 1)
+           (progn (print-err "[FAIL] node not found in PATH") 1)
            (let ((r (sh/exec-cmd (list node-bin "tests/web/games_w2_hotreload_test.mjs") "")))
              (print (s/trim (at r 1)))
-             (if (not (fx= (at r 0) 0)) (print (at r 2)) 0)
+             (if (not (fx= (at r 0) 0)) (print-err (at r 2)) 0)
              (at r 0)))))
       (t
        (progn
          (print-err (cat "alien-games: unknown command or arguments: " cmd))
-         (print-err "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
+         (print-err (games-usage))
          2)))))

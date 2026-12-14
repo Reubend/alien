@@ -2074,6 +2074,51 @@
                   "audit-all-ptx-sass/verify-ptx-repro reject stray positionals (2) and alien-pkg handles --help (0)" f6)))
     f7))
 
+;; Verify symlinked-ancestor --out refusal, strict --root / ELOOP safety, and strict CLI parsing across scripts.
+(def- run-scripts-sec-hardening-group ((alien-run str) (tdir str) (env-base (list any)) (fail i64)) -> i64 (!io !fs !exec)
+  (let* ((d (sh/path-join tdir "sec_scripts"))
+         (real-d (sh/path-join d "real_d"))
+         (sym-d (sh/path-join d "sym_d"))
+         (eloop (sh/path-join d "eloop"))
+         (_mk (and (sh/mkdir-p real-d)
+                   (sh/exec-cmd (list "/bin/ln" "-s" "--" real-d sym-d) "")
+                   (sh/exec-cmd (list "/bin/ln" "-s" "--" eloop eloop) "")))
+         (r-fp8 (run-tools-script alien-run env-base "tools/scripts/gen-cublaslt-fp8.aln"
+                                  (list "--write" (sh/path-join sym-d "out.h"))))
+         (f1 (chk (and (fx= (at r-fp8 0) 1) (not (sh/exists-p (sh/path-join real-d "out.h"))))
+                  "gen-cublaslt-fp8 --write refuses symlinked ancestor directory" fail))
+         (r-w7-bad (run-tools-script alien-run env-base "tools/scripts/gen-w7-vectors.aln"
+                                     (list "--check" "--root" (sh/path-join d "no_such_repo"))))
+         (r-w7-el (run-tools-script alien-run env-base "tools/scripts/gen-w7-vectors.aln"
+                                    (list "--check" "--root" eloop)))
+         (r-w8-bad (run-tools-script alien-run env-base "tools/scripts/gen-w8-vectors.aln"
+                                     (list "--check" "--root" (sh/path-join d "no_such_repo"))))
+         (r-w8-el (run-tools-script alien-run env-base "tools/scripts/gen-w8-vectors.aln"
+                                    (list "--check" "--root" eloop)))
+         (f2 (chk (and (fx= (at r-w7-bad 0) 1) (fx= (at r-w8-bad 0) 1)
+                       (fx= (at r-w7-el 0) 1) (not (s/contains (at r-w7-el 2) "LispError"))
+                       (fx= (at r-w8-el 0) 1) (not (s/contains (at r-w8-el 2) "LispError")))
+                  "gen-w7/w8-vectors reject invalid --root without fallback and handle ELOOP cleanly" f1))
+         (r-mh (run-tools-script alien-run env-base "tools/scripts/alien-games-mutator-srv.aln" (list "--help")))
+         (r-mo (run-tools-script alien-run env-base "tools/scripts/alien-games-mutator-srv.aln"
+                                 (list "plasma_rift" "123" "1" "--dev-fixture")))
+         (r-mb (run-tools-script alien-run env-base "tools/scripts/alien-games-mutator-srv.aln"
+                                 (list "plasma_rift" "123" "1" "--bogus" "--dev-fixture")))
+         (r-ms (run-tools-script alien-run env-base "tools/scripts/alien-games-mutator-srv.aln"
+                                 (list "plasma_rift" "notanint" "1" "--dev-fixture")))
+         (f3 (chk (and (fx= (at r-mh 0) 0) (fx= (at r-mo 0) 0) (s/contains (at r-mo 1) "\"AGMP1\"")
+                       (fx= (at r-mb 0) 2) (fx= (at r-ms 0) 2))
+                  "alien-games-mutator-srv supports --help and args without -- while failing closed (2) on bad flags/ints" f2))
+         (r-gh (run-tools-script alien-run env-base "tools/scripts/alien-games.aln" (list "--help")))
+         (r-go (run-tools-script alien-run env-base "tools/scripts/alien-games.aln"
+                                 (list "build" "saucer_breaker" "--opt" "O3")))
+         (r-fx (run-tools-script alien-run env-base "tools/scripts/alien-fx-import.aln"
+                                 (list "--out" (sh/path-join sym-d "plan.json") real-d)))
+         (f4 (chk (and (fx= (at r-gh 0) 0) (fx= (at r-go 0) 2)
+                       (fx= (at r-fx 0) 1) (s/contains (combined-out r-fx) "symlink"))
+                  "alien-games validates --opt (2) and alien-fx-import refuses symlinked --out ancestor (1)" f3)))
+    f4))
+
 ;; Entry point creating an isolated scratch directory and executing the CLI/tool regression groups.
 (def xa-cli-main () (!io !fs !exec !try)
   (let* ((b-env (env-nonempty "BUILD" "build"))
@@ -2147,6 +2192,7 @@
              (f42 (run-tools-fmt-render-parity-group alien alien-fmt alien-render tdir env-base f41))
              (f43 (run-tools-output-alias-and-errors-group alien alien-opt alien-run tdir env-base f42))
              (f44 (run-scripts-cli-hardening-group alien-run env-base f43))
+             (f45 (run-scripts-sec-hardening-group alien-run tdir env-base f44))
              (_uw (sh/exec-cmd (list "chmod" "-R" "u+w" "--" tdir) ""))
              (_rm (sh/rm-rf tdir)))
-        (if (fx= f44 0) 0 1)))))
+        (if (fx= f45 0) 0 1)))))

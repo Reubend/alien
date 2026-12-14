@@ -75,16 +75,56 @@
                          " (expected " (str (len expected)) " bytes, got " (str (len actual)) " bytes)"))
          1)))))
 
-;; Executes --write mode, writing expected bytes atomically to path and printing a summary.
+;; Strip trailing slashes from p while preserving "/".
+(def- gfp8-strip-slashes ((p str) (n i64)) -> str
+  (if (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))
+    (gfp8-strip-slashes p (fx- n 1))
+    (sub p 0 n)))
+
+;; Walk every prefix of p via sys-lstat under xa-try; return true (fail closed) on any symlink or stat error.
+(def- gfp8-symlink-prefix-p ((p str) (i i64) (n i64)) -> bool (!fs-ro !try)
+  (cond
+    ((fx> i n) nil)
+    ((and (fx< i n) (not (fx= (byte p i) 47))) (gfp8-symlink-prefix-p p (fx+ i 1) n))
+    (t
+     (let ((pfx (sub p 0 i)))
+       (if (or (fx= (len pfx) 0) (equal pfx ".") (equal pfx ".."))
+         (gfp8-symlink-prefix-p p (fx+ i 1) n)
+         (let ((lr (xa-try (lambda () (sys-lstat pfx)))))
+           (cond
+             ((not (and (vecp lr) (eq (at lr 0) 'ok))) t)
+             ((let ((st (at lr 1))) (and (not (null st)) (fx= (fxand (nth 2 st) 61440) 40960))) t)
+             (t (gfp8-symlink-prefix-p p (fx+ i 1) n)))))))))
+
+;; True when path is non-empty, NUL-free, has no trailing slash or ".." traversal, and has no symlinked prefix.
+(def- gfp8-safe-out-path-p ((p str)) -> bool (!fs-ro !try)
+  (let ((n (len p)))
+    (and (fx> n 0)
+         (fx< (bytes-find-byte p 0 0) 0)
+         (not (fx= (byte p (fx- n 1)) 47))
+         (let ((q (gfp8-strip-slashes p n)))
+           (and (not (equal q "/"))
+                (not (equal q "."))
+                (not (equal q ".."))
+                (fx< (string-find (cat "/" q "/") "/../" 0) 0)
+                (not (gfp8-symlink-prefix-p q (if (fx= (byte q 0) 47) 1 0) (len q))))))))
+
+;; Executes --write mode, refusing symlinked leaves/ancestors before writing expected bytes atomically to path.
 (def- gfp8-run-write ((path str) (expected str)) -> i64 (!io !fs-ro !fs !try)
-  (if (or (equal path "") (not (sh/write-atomic path expected 420)))
-    (progn
-      (print-err (cat "ERROR: failed to write generated header: " path))
-      1)
-    (progn
-      (print (cat "Generated " path " (" (str (len expected)) " bytes, "
-                  (str (gfp8-count-lines-loop expected 0 (len expected) 0)) " lines)"))
-      0)))
+  (cond
+    ((not (gfp8-safe-out-path-p path))
+     (progn
+       (print-err (cat "ERROR: refusing unsafe or symlinked output path: " path))
+       1))
+    ((not (sh/write-atomic path expected 420))
+     (progn
+       (print-err (cat "ERROR: failed to write generated header: " path))
+       1))
+    (t
+     (progn
+       (print (cat "Generated " path " (" (str (len expected)) " bytes, "
+                   (str (gfp8-count-lines-loop expected 0 (len expected) 0)) " lines)"))
+       0))))
 
 ;; Standalone CLI entrypoint for gen-cublaslt-fp8.aln.
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec !try)

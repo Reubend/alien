@@ -169,7 +169,17 @@
                      nil)))
                 (t nil))))))))
 
-  ;; Filters include lines from a list of source lines, keeping local sibling headers when keep-local is true.
+  ;; Returns t iff local #include target path is a safe relative path (non-empty, NUL-free, not absolute, no '..' segment).
+  (def- safe-local-inc-p ((inc str)) -> bool
+    (and (fx> (len inc) 0)
+         (fx< (bytes-find-byte inc 0 0) 0)
+         (not (fx= (byte inc 0) 47))
+         (not (equal inc ".."))
+         (not (s/starts-with inc "../"))
+         (not (s/ends-with inc "/.."))
+         (not (s/contains inc "/../"))))
+
+  ;; Filters include lines from a list of source lines, keeping safe local sibling headers when keep-local is true.
   (def- strip-includes-loop ((lines (list str)) (parent-dir str) (keep-local bool) (acc (list str))) -> (list str) !fs-ro
     (if (null lines)
       (reverse acc)
@@ -180,6 +190,7 @@
            (strip-includes-loop (cdr lines) parent-dir keep-local (cons line acc)))
           ((and keep-local
                 (eq (car inc) 'local)
+                (safe-local-inc-p (cdr inc))
                 (sh/file-p (sh/path-join parent-dir (cdr inc))))
            (strip-includes-loop (cdr lines) parent-dir keep-local (cons line acc)))
           (t
@@ -365,34 +376,38 @@
           i
           (scan-bare-ptx-tok ptx (fx+ i 1) n)))))
 
-  ;; Tokenizes PTX text[i..n) into instructions/directives, dropping // and /* */ comments.
-  (def- normalize-ptx-loop ((ptx str) (i i64) (n i64) (acc (list str))) -> (list str)
+  ;; Tokenizes PTX text[i..n) in linear O(N) time, memoizing exhausted quote / block-comment terminator scans.
+  (def- normalize-ptx-loop ((ptx str) (i i64) (n i64) (no-quote bool) (no-blk bool) (acc (list str))) -> (list str)
     (let ((p (skip-ws ptx i n)))
       (if (fx>= p n)
         (reverse acc)
         (let ((b (byte ptx p)))
           (cond
             ((fx= b 34)
-             (let ((q (scan-quoted-end ptx (fx+ p 1) n)))
-               (if (fx< q 0)
-                 (normalize-ptx-loop ptx (fx+ p 1) n acc)
-                 (normalize-ptx-loop ptx (fx+ q 1) n (cons (sub ptx p (fx+ q 1)) acc)))))
+             (if no-quote
+               (normalize-ptx-loop ptx (fx+ p 1) n t no-blk acc)
+               (let ((q (scan-quoted-end ptx (fx+ p 1) n)))
+                 (if (fx< q 0)
+                   (normalize-ptx-loop ptx (fx+ p 1) n t no-blk acc)
+                   (normalize-ptx-loop ptx (fx+ q 1) n nil no-blk (cons (sub ptx p (fx+ q 1)) acc))))))
             ((fx= b 47)
              (cond
                ((and (fx< (fx+ p 1) n) (fx= (byte ptx (fx+ p 1)) 47))
                 (let ((nl (string-find ptx "\n" (fx+ p 2))))
-                  (if (fx< nl 0) (reverse acc) (normalize-ptx-loop ptx (fx+ nl 1) n acc))))
+                  (if (fx< nl 0) (reverse acc) (normalize-ptx-loop ptx (fx+ nl 1) n no-quote no-blk acc))))
                ((and (fx< (fx+ p 1) n) (fx= (byte ptx (fx+ p 1)) 42))
-                (let ((cl (string-find ptx "*/" (fx+ p 2))))
-                  (if (fx< cl 0)
-                    (normalize-ptx-loop ptx (fx+ p 1) n (cons "/" acc))
-                    (normalize-ptx-loop ptx (fx+ cl 2) n acc))))
+                (if no-blk
+                  (normalize-ptx-loop ptx (fx+ p 1) n no-quote t (cons "/" acc))
+                  (let ((cl (string-find ptx "*/" (fx+ p 2))))
+                    (if (fx< cl 0)
+                      (normalize-ptx-loop ptx (fx+ p 1) n no-quote t (cons "/" acc))
+                      (normalize-ptx-loop ptx (fx+ cl 2) n no-quote nil acc)))))
                (t
-                (normalize-ptx-loop ptx (fx+ p 1) n (cons "/" acc)))))
+                (normalize-ptx-loop ptx (fx+ p 1) n no-quote no-blk (cons "/" acc)))))
             (t
              (let ((e (scan-bare-ptx-tok ptx (fx+ p 1) n)))
-               (normalize-ptx-loop ptx e n (cons (sub ptx p e) acc)))))))))
+               (normalize-ptx-loop ptx e n no-quote no-blk (cons (sub ptx p e) acc)))))))))
 
   ;; Tokenizes PTX into instructions and directives, dropping comments and horizontal whitespace.
   (def normalize-ptx ((ptx str)) -> (list str)
-    (normalize-ptx-loop ptx 0 (len ptx) nil)))
+    (normalize-ptx-loop ptx 0 (len ptx) nil nil nil)))

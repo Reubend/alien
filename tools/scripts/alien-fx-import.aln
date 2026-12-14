@@ -133,21 +133,61 @@
       (let ((v (validate-daemon dir opts (cdr c))))
         (if (eq (car v) 'err) v c)))))
 
-;; Publishes only after validation, invalidating stale defaults on failed verified runs.
+;; Strip trailing slashes from p while preserving "/".
+(def- fx-strip-slashes ((p str) (n i64)) -> str
+  (if (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))
+    (fx-strip-slashes p (fx- n 1))
+    (sub p 0 n)))
+
+;; Walk every prefix of p via sys-lstat under xa-try; return true (fail closed) on any symlink or stat error.
+(def- fx-symlink-prefix-p ((p str) (i i64) (n i64)) -> bool (!fs-ro !try)
+  (cond
+    ((fx> i n) nil)
+    ((and (fx< i n) (not (fx= (byte p i) 47))) (fx-symlink-prefix-p p (fx+ i 1) n))
+    (t
+     (let ((pfx (sub p 0 i)))
+       (if (or (fx= (len pfx) 0) (equal pfx ".") (equal pfx ".."))
+         (fx-symlink-prefix-p p (fx+ i 1) n)
+         (let ((lr (xa-try (lambda () (sys-lstat pfx)))))
+           (cond
+             ((not (and (vecp lr) (eq (at lr 0) 'ok))) t)
+             ((let ((st (at lr 1))) (and (not (null st)) (fx= (fxand (nth 2 st) 61440) 40960))) t)
+             (t (fx-symlink-prefix-p p (fx+ i 1) n)))))))))
+
+;; True when output path is non-empty, NUL-free, has no trailing slash or ".." traversal, and has no symlinked prefix.
+(def- fx-safe-out-path-p ((p str)) -> bool (!fs-ro !try)
+  (let ((n (len p)))
+    (and (fx> n 0)
+         (fx< (bytes-find-byte p 0 0) 0)
+         (not (fx= (byte p (fx- n 1)) 47))
+         (let ((q (fx-strip-slashes p n)))
+           (and (not (equal q "/"))
+                (not (equal q "."))
+                (not (equal q ".."))
+                (fx< (string-find (cat "/" q "/") "/../" 0) 0)
+                (not (fx-symlink-prefix-p q (if (fx= (byte q 0) 47) 1 0) (len q))))))))
+
+;; Publishes only after validation, refusing symlinked output paths/ancestors and invalidating stale defaults on failure.
 (def- compile-directory ((dir str) (opts (map str any))) -> (pair sym any) (!io !fs !fs-ro !net !exec !try)
-  (let* ((a (xa-try (lambda () -> (pair sym any) (checked-plan dir opts))))
-         (v (if (eq (at a 0) 'err) (fail (str (at a 1))) (at a 1))))
-    (if (eq (car v) 'err)
-      (progn
-        (if (get opts "verify")
-          (let ((r (xa-try (lambda () -> bool (invalidate-recipe dir)))))
-            (if (not (and (eq (at r 0) 'ok) (at r 1)))
-              (print-err (cat "Cannot remove stale plan artifact: " (default-recipe dir))))))
-        v)
-      (let* ((plan (cdr v)) (out (get opts "out")) (dst (if out out (default-recipe dir))))
-        (if (sh/write-atomic dst (fx/fx-artifact plan) 420)
-          (cons 'ok (cat "Wrote " dst " (" (str (len (fx/fx-lines plan))) " ops, active_handles=0)"))
-          (fail (cat "Cannot write plan artifact: " dst)))))))
+  (let ((out-opt (get opts "out")))
+    (if (and (stringp out-opt) (not (fx-safe-out-path-p out-opt)))
+      (fail (cat "Refusing unsafe or symlinked output path: " out-opt))
+      (let* ((a (xa-try (lambda () -> (pair sym any) (checked-plan dir opts))))
+             (v (if (eq (at a 0) 'err) (fail (str (at a 1))) (at a 1))))
+        (if (eq (car v) 'err)
+          (progn
+            (if (get opts "verify")
+              (let ((r (xa-try (lambda () -> bool (invalidate-recipe dir)))))
+                (if (not (and (eq (at r 0) 'ok) (at r 1)))
+                  (print-err (cat "Cannot remove stale plan artifact: " (default-recipe dir))))))
+            v)
+          (let* ((plan (cdr v)) (dst (if (stringp out-opt) out-opt (default-recipe dir))))
+            (cond
+              ((not (fx-safe-out-path-p dst))
+               (fail (cat "Refusing unsafe or symlinked output path: " dst)))
+              ((sh/write-atomic dst (fx/fx-artifact plan) 420)
+               (cons 'ok (cat "Wrote " dst " (" (str (len (fx/fx-lines plan))) " ops, active_handles=0)")))
+              (t (fail (cat "Cannot write plan artifact: " dst))))))))))
 
 ;; Reports supported modes and the scope of the baseline without implying device parity.
 (def- usage () -> i64 !io
