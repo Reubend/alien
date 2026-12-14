@@ -2029,32 +2029,51 @@
                  (values fx-blk (xav-fx-guard-mask imap s (fx- k 1) (nth 1 (at imap (fx- k 1))) kill-m eq0)))
                 (t (values -1 0))))))))))
 
+;; Exact x86-64 condition-code inversion for zero-extended `setcc` + `jcc` zero-guard refinement, or `""` if unknown.
+(def- xav-cc-neg ((cc str)) -> str
+  (case cc
+    ("e" "ne") ("ne" "e") ("g" "le") ("le" "g") ("ge" "l") ("l" "ge")
+    ("a" "be") ("be" "a") ("ae" "b") ("b" "ae") ("s" "ns") ("ns" "s")
+    ("o" "no") ("no" "o") (else "")))
+
+;; Step `k` backward past pure flag-preserving, zero-GPR-writing XMM/SIMD move/zeroing ops inside `[s, k]`.
+(def- xav-zero-guard-skip-xmm ((imap xai-inst-vec) (s i64) (k i64)) -> i64
+  (if (fx< k s)
+    k
+    (case (car (at imap k))
+      ((94 95 96 97 98 152 168 180) (xav-zero-guard-skip-xmm imap s (fx- k 1)))
+      (else k))))
+
 ;; Zero-equality guard shape ending at the jcc `i0` of a block starting at `s`: `(values r pol copies-p)` with the
 ;; guarded register `r` (-1 for no shape), the jcc polarity `pol` of its ZF=1-like edge ("e": the jcc target, "ne": the
 ;; fallthrough) and whether registers proven equal to `r` share the proof. `(28 r r)` and `(10 r imm)` prove r == 0 or
-;; r == imm on ZF=1; `(31 r imm)` (`and r, imm`, always REX.W) leaves the written r == 0 on ZF=1, but that says nothing
-;; about the value r held before, so its copies do not share the proof (`copies-p` nil); `(140 cc r) (141 r)` (setcc
-;; and its zero extension, no flag write between them and the jcc) leave r = 0 exactly where cc is false: the
-;; fallthrough of a jcc on cc itself, or the target of one on its e/ne negation.
+;; r == imm on ZF=1; 64-bit `(31 r imm)` (`and r, imm`) and `(25|26|27 r s)` (`or/and/xor r, s`) leave the written
+;; r == 0 on ZF=1 without constraining prior copies (`copies-p` nil); `(140 cc r) (141 r)` (setcc + movzx, with optional
+;; pure flag-preserving XMM ops before the jcc) leave r == 0 where cc is false (fallthrough of cc, target of neg(cc)).
 (def- xav-zero-guard-shape ((imap xai-inst-vec) (s i64) (i0 i64)) -> (values i64 str bool)
-  (let* ((cc0 (nth 1 (at imap i0))) (ins1 (at imap (fx- i0 1))) (op1 (car ins1)))
-    (cond
-      ((and (fx= op1 28) (numberp (nth 1 ins1)) (equal (nth 1 ins1) (nth 2 ins1))) (values (nth 1 ins1) cc0 t))
-      ((and (fx= op1 10) (numberp (nth 1 ins1)) (numberp (nth 2 ins1)) (not (f64p (nth 2 ins1)))
-            (xav-i32-ok-p (nth 2 ins1)) (fx= (fxand (nth 2 ins1) 7) 0))
-       (values (nth 1 ins1) cc0 t))
-      ((and (fx= op1 31) (numberp (nth 1 ins1)) (numberp (nth 2 ins1)) (not (f64p (nth 2 ins1)))
-            (xav-i32-ok-p (nth 2 ins1)))
-       (values (nth 1 ins1) cc0 nil))
-      ((and (fx= op1 141) (numberp (nth 1 ins1)) (fx>= (fx- i0 2) s))
-       (let ((ins2 (at imap (fx- i0 2))) (r (nth 1 ins1)))
-         (cond
-           ((not (and (fx= (car ins2) 140) (stringp (nth 1 ins2)) (equal (nth 2 ins2) r))) (values -1 "" nil))
-           ((equal cc0 (nth 1 ins2)) (values r "ne" nil))
-           ((or (and (equal cc0 "e") (equal (nth 1 ins2) "ne")) (and (equal cc0 "ne") (equal (nth 1 ins2) "e")))
-            (values r "e" nil))
-           (t (values -1 "" nil)))))
-      (t (values -1 "" nil)))))
+  (let ((k (xav-zero-guard-skip-xmm imap s (fx- i0 1))))
+    (if (fx< k s)
+      (values -1 "" nil)
+      (let* ((cc0 (nth 1 (at imap i0))) (ins1 (at imap k)) (op1 (car ins1)))
+        (cond
+          ((and (fx= op1 28) (numberp (nth 1 ins1)) (equal (nth 1 ins1) (nth 2 ins1))) (values (nth 1 ins1) cc0 t))
+          ((and (fx= op1 10) (numberp (nth 1 ins1)) (numberp (nth 2 ins1)) (not (f64p (nth 2 ins1)))
+                (xav-i32-ok-p (nth 2 ins1)) (fx= (fxand (nth 2 ins1) 7) 0))
+           (values (nth 1 ins1) cc0 t))
+          ((and (fx= op1 31) (numberp (nth 1 ins1)) (numberp (nth 2 ins1)) (not (f64p (nth 2 ins1)))
+                (xav-i32-ok-p (nth 2 ins1)))
+           (values (nth 1 ins1) cc0 nil))
+          ((and (or (fx= op1 25) (fx= op1 26) (fx= op1 27))
+                (xav-reg-ok-p (nth 1 ins1)) (xav-reg-ok-p (nth 2 ins1)))
+           (values (nth 1 ins1) cc0 nil))
+          ((and (fx= op1 141) (numberp (nth 1 ins1)) (fx>= (fx- k 1) s))
+           (let ((ins2 (at imap (fx- k 1))) (r (nth 1 ins1)))
+             (cond
+               ((not (and (fx= (car ins2) 140) (stringp (nth 1 ins2)) (equal (nth 2 ins2) r))) (values -1 "" nil))
+               ((equal cc0 (nth 1 ins2)) (values r "ne" nil))
+               ((equal cc0 (xav-cc-neg (nth 1 ins2))) (values r "e" nil))
+               (t (values -1 "" nil)))))
+          (t (values -1 "" nil)))))))
 
 ;; Identify a 64-bit fixnum-constant equality branch ending block `[s, e)` (xav-zero-guard-shape: `(28 r r)` proving
 ;; `r == 0`, `(10 r imm)` with `(imm & 7) == 0` proving `r == sign_ext(imm32)`, `(31 r imm)` leaving the written
