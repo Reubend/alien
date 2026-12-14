@@ -3,6 +3,7 @@
 (import cheb :as ch)
 (import cheb_ops :as o)
 (import poly_roots :as p)
+(import ml.math_pure :as mp)
 
 ;; Treat unexpected success as an assertion failure rather than counting it as a rejection.
 (def- (reject a) ((r (res/Result a str)) (i i64)) -> bool
@@ -119,8 +120,23 @@
          (rlo (match (p/poly-roots-real (mk-pow 8 -1.0e-200 1.0e-200) 1.0e-12 lim) ((res/Ok rs) (roots-pow-ok? rs 8 1.0 1.0e-10 0)) ((res/Err _) nil)))
          ;; Tiny |p| near roots +-1e-250i: the 1-divsd Newton quotient must not underflow to zero
          (rtiny (match (p/poly-roots-real (mk-pow 2 1.0e-300 1.0e200) 1.0e-12 lim)
-                  ((res/Ok rs) (roots-pow-ok? (scale-roots rs 1.0e250) 2 -1.0 1.0e-10 0)) ((res/Err _) nil))))
-    (and r16 r32 r12s rm4 rhi rlo rtiny)))
+                  ((res/Ok rs) (roots-pow-ok? (scale-roots rs 1.0e250) 2 -1.0 1.0e-10 0)) ((res/Err _) nil)))
+         ;; Subnormal derivative/majorant (bd < 1e-290, cs < 2^-1022): 1-way Horner + direct cdiv-scaled must converge
+         (rsub (let* ((cs (f64-vec-from-list (list 1.0e-322 1.0e-312 0.0 0.0 1.0e-287)))
+                      (im (f64-vec-make 5 0.0)))
+                 (match (p/poly-roots-real cs 1.0e-12 lim)
+                   ((res/Err _) nil)
+                   ((res/Ok rs)
+                    (and (fx= (len rs) 4)
+                         (let ((z0 (car rs)))
+                           (match (p/poly-root-residual cs im (car z0) (cdr z0))
+                             ((res/Ok rv) (f64< rv 1.0e-12))
+                             ((res/Err _) nil))))))))
+         ;; Tiny tol with bd in (1e-100, 1e+100): res-ok? must not underflow tb^2 and pr^2 to 0 <= 0
+         (rtol (let* ((c0 (mp/exp2 -548.0)) (c1 (mp/exp2 -325.0))
+                      (cu (f64-vec-from-list (list c0 c1 0.0 (f64- 0.0 c1)))))
+                 (match (p/poly-roots-real cu 1.0e-100 lim) ((res/Err _) t) ((res/Ok _) nil)))))
+    (and r16 r32 r12s rm4 rhi rlo rtiny rsub rtol)))
 
 ;; Returning a marker lets the test runner check this pure suite without I/O capability.
 (def main () -> str
