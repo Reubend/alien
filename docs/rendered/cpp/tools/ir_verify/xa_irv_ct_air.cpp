@@ -5420,13 +5420,13 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     return std::make_tuple(c, nullptr);
   } else if (al_is_null(name)) {
     return std::make_tuple(xct_viol(c, al_cat(where, ": indirect call (unaudited control transfer)")), xct_top());
+  } else if ((al_equal(op, "call") || al_equal(op, "tailcall")) && al_has(al_get(c, "fns"), name)) {
+    return xct_call_fn(c, name, avs);
   } else if (al_equal(name, "rt_x64_wr_slow")) {
     return std::make_tuple(xct_viol(
       c,
       al_cat(where, ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")
     ), xct_top());
-  } else if ((al_equal(op, "call") || al_equal(op, "tailcall")) && al_has(al_get(c, "fns"), name)) {
-    return xct_call_fn(c, name, avs);
   } else {
     const auto [c2, r, handled] = xct_rt_apply(c, name, avs, al_cat(al_get(c, "fn"), "@", dst), where);
     if (al_truthy(handled)) {

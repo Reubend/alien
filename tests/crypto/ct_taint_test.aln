@@ -3090,7 +3090,13 @@
             "secret buffer metadata or length passed to rt_fbip_strbuf_push_str")
       (list "r1c-air-sec-push-str-ok"
             "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (l.store (type i64) p (i 16) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_str) sb s)) (ret r))))"
-            ""))))
+            "")
+      (list "r1c-air-wrslow-local-ok"
+            "(air-module m (func rt_x64_wr_slow ((x i64)) -> (i64) (block entry ((x i64)) (ret x))) (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call (sym rt_x64_wr_slow) k)) (ret r))))"
+            "")
+      (list "r1c-air-wrslow-local-leak"
+            "(air-module m (func rt_x64_wr_slow ((x i64)) -> (i64) (block entry ((x i64)) (= (c b1) (l.eq x (i 0))) (br c (t1) (f1))) (block t1 () (ret (i 1))) (block f1 () (ret (i 2)))) (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call (sym rt_x64_wr_slow) k)) (ret r))))"
+            "secret branch condition"))))
 
 ;; R1 certification: AIR fail-closed negatives (ill-typed dump, privileged l.ptr.add + l.tag, out-of-range l.tag
 ;; immediates, and direct AIR call.rt to the MIR-only private leaf rt_x64_wr_slow with secret or public args).
@@ -3113,6 +3119,9 @@
           "direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")
     (list "r1c-air-wrslow-pub-arg"
           "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call.rt (sym rt_x64_wr_slow) (i 0))) (ret r))))"
+          "direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")
+    (list "r1c-air-wrslow-local-callrt-fc"
+          "(air-module m (func rt_x64_wr_slow ((x i64)) -> (i64) (block entry ((x i64)) (ret x))) (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call.rt (sym rt_x64_wr_slow) k)) (ret r))))"
           "direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")))
 
 ;; Verify compiler xa-cc-code accepts canonical "g" (15) and rejects aliases ("z", "nb") and empty strings fail-closed.

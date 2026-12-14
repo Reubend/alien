@@ -1562,7 +1562,8 @@ decode_tp(S, Off, End, Acc, SeenHi) ->
             end
     end.
 
-%% Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
+%% Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes) for IDs < 2^60, or nil on truncation or duplicates.
+%% Unknown IDs >= 2^60 (up to 2^62 - 1) are duplicate-checked and length-checked, then skipped rather than inserted into the map.
 % -spec qso_decode_transport_params(string()) -> #{integer() => string()} | nil.
 qso_decode_transport_params(S) ->
     decode_tp(S, 0, al_len(S), #{}, #{}).

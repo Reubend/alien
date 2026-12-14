@@ -1615,7 +1615,8 @@ func decodeTp(s string, off int64, end int64, acc map[int64]string, seenHi map[s
 	}
 }
 
-// Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
+// Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes) for IDs < 2^60, or nil on truncation or duplicates.
+// Unknown IDs >= 2^60 (up to 2^62 - 1) are duplicate-checked and length-checked, then skipped rather than inserted into the map.
 func qsoDecodeTransportParams(s string) *map[int64]string {
 	return decodeTp(s, 0, alLen(s), map[any]any{}, map[any]any{})
 }

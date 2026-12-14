@@ -2352,9 +2352,9 @@
     (cond
       ((not (xct-all-p avs)) (values c nil))
       ((null name) (values (xct-viol c (cat where ": indirect call (unaudited control transfer)")) (xct-top)))
+      ((and (or (equal op "call") (equal op "tailcall")) (has (get c "fns") name)) (xct-call-fn c name avs))
       ((equal name "rt_x64_wr_slow")
        (values (xct-viol c (cat where ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")) (xct-top)))
-      ((and (or (equal op "call") (equal op "tailcall")) (has (get c "fns") name)) (xct-call-fn c name avs))
       (t
        (bind (c2 r handled) (xct-rt-apply c name avs (cat (get c "fn") "@" dst) where)
          (cond

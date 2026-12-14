@@ -23,6 +23,12 @@
 (def- mk-rep ((b i64) (n i64)) -> str
   (rep-loop (strbuf-new n) b n))
 
+;; Return true when Result r is Err with exact message want.
+(def- err-is ((r (res/Result str str)) (want str)) -> bool
+  (match r
+    ((res/Err e) (equal e want))
+    ((res/Ok _) nil)))
+
 ;; Assert predicate cond holds for label, updating running ok flag.
 (def- chk ((cond bool) (label str) (ok bool)) -> bool !io
   (if cond
@@ -213,10 +219,10 @@
                        (equal (cr/hex-encode (sha256 c-65535))
                               "05b42a024ac595ae85625138d842a2b8b6976ac8ff5309e65e298955108490c6")
                        (equal (res/ok-val (wl/aes128-ccm-star-open k n1 a1 c-65535 8)) pt-65535)
-                       (res/err-p (wl/aes128-ccm-star-seal k n1 a1 pt-65536 8))
-                       (res/err-p (wl/aes128-ccm-star-seal k n1 a1 pt-65536 0))
-                       (res/err-p (wl/aes128-ccm-star-open k n1 a1 (cat pt-65536 (mk-rep 0 8)) 8))
-                       (res/err-p (wl/aes128-ccm-star-open k n1 a1 pt-65536 0)))
+                       (err-is (wl/aes128-ccm-star-seal k n1 a1 pt-65536 8) "crypto_wl: ccm* plaintext exceeds 2^(8*L)-1")
+                       (err-is (wl/aes128-ccm-star-seal k n1 a1 pt-65536 0) "crypto_wl: ccm* plaintext exceeds 2^(8*L)-1")
+                       (err-is (wl/aes128-ccm-star-open k n1 a1 (cat pt-65536 (mk-rep 0 8)) 8) "crypto_wl: ccm* ciphertext exceeds 2^(8*L)-1")
+                       (err-is (wl/aes128-ccm-star-open k n1 a1 pt-65536 0) "crypto_wl: ccm* ciphertext exceeds 2^(8*L)-1"))
                   "CCM* L=2 (13B nonce) accepts 65535B (OpenSSL KAT) and rejects 65536B seal/open" ok))
          (ok (chk (and (fx= max-ct 268435456)
                        (wl/ccm-star-len-fits 268435440 16 4 max-ct)
@@ -228,6 +234,8 @@
                        (not (wl/ccm-star-len-fits 268435449 8 4 max-ct))
                        (wl/ccm-star-len-fits 268435440 16 8 max-ct)
                        (not (wl/ccm-star-len-fits 268435441 16 8 max-ct))
+                       (wl/ccm-star-len-fits 68719476703 16 5 68719476720)
+                       (not (wl/ccm-star-len-fits 68719476704 16 5 68719476720))
                        (wl/ccm-star-len-fits 65535 8 2 max-ct)
                        (not (wl/ccm-star-len-fits 65536 8 2 max-ct))
                        (wl/ccm-star-len-fits 16777215 16 3 max-ct)
@@ -263,11 +271,12 @@
                (rt2 (sys-exec (list "/usr/bin/truncate" "-s" "268435473" path) ""))
                (s273 (if (fx= (car rt2) 0) (mmap-file path) ""))
                (r-open16-273 (wl/aes128-ccm-star-open k n11 "A" s273 16))
+               (over-msg "crypto_wl: ccm* ciphertext exceeds 256 MiB limit")
                (_rm (sys-exec (list "/usr/bin/rm" "-f" path) "")))
           (chk (and (fx= (car rt1) 0) (fx= (len s257) 268435457)
-                    (res/err-p r-open16-257) (res/err-p r-open0-257) (res/err-p r-seal0-257)
+                    (err-is r-open16-257 over-msg) (err-is r-open0-257 over-msg) (err-is r-seal0-257 over-msg)
                     (fx= (car rt2) 0) (fx= (len s273) 268435473)
-                    (res/err-p r-open16-273))
+                    (err-is r-open16-273 over-msg))
                "CCM* >256 MiB (268435457B & 268435473B) seal/open returns Err without trapping" ok))))))
 
 ;; Group 3c: Large CCM* / CTR32BE checks on native x86-64 HW across the 64 MiB boundary and 256 MiB +/- 1 B.
@@ -316,7 +325,8 @@
                             (fx= (len o256) 268435440) (fx= (byte o256 0) 0) (fx= (byte o256 268435439) 0))
                        "CCM* 256 MiB ciphertext (1B AAD, 16B tag) seal/open via bounded chunked CBC-MAC matches OpenSSL KAT" ok2))
              (p256m-over (mk-zero-fast 268435441))
-             (ok4 (chk (res/err-p (wl/aes128-ccm-star-seal k n11 "A" p256m-over 16))
+             (ok4 (chk (err-is (wl/aes128-ccm-star-seal k n11 "A" p256m-over 16)
+                               "crypto_wl: ccm* ciphertext exceeds 256 MiB limit")
                        "CCM* 268435441B plaintext (16B tag -> 256 MiB + 1 B) seal returns Err without trapping" ok3)))
         (test-ccm-star-over-open-x64 k n11 ok4)))))
 

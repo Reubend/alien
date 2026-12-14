@@ -4483,11 +4483,11 @@ fun xctDoCall(c: XaiCfgMap, op: String, args: List<Any?>, dst: String): Any? {
         name == null -> {
             return Pair(xctViol(c, where + ": indirect call (unaudited control transfer)"), xctTop())
         }
-        name == "rt_x64_wr_slow" -> {
-            return Pair(xctViol(c, where + ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)"), xctTop())
-        }
         ((op == "call" || op == "tailcall") && c["fns"].containsKey(name)) -> {
             return xctCallFn(c, name, avs)
+        }
+        name == "rt_x64_wr_slow" -> {
+            return Pair(xctViol(c, where + ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)"), xctTop())
         }
         else -> {
             val (c2, r, handled) = xctRtApply(c, name, avs, c["fn"] + "@" + dst, where)
