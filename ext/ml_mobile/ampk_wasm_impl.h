@@ -419,28 +419,28 @@ void ampk_dot_q8_0_l2_rg_a8_32_wasm(const uint8_t *wq, const uint8_t *ws,
                     AMPK_WASM_NOUNROLL
                     for (unsigned h = 0; h < 2u; h++) {
                         unsigned r0 = h * 4u;
-                        v128_t s_r[4][4]; /* [tk][ri] */
+                        v128_t p_r[4][2]; /* [tk][ri_half] */
                         AMPK_WASM_NOUNROLL
-                        for (unsigned ri = 0; ri < 4u; ri += 2u) {
-                            unsigned o = (r0 + ri) * 8u;
+                        for (unsigned ri = 0; ri < 2u; ri++) {
+                            unsigned o = (r0 + ri * 2u) * 8u;
                             v128_t c0 = wasm_v128_load(wb + o), c1 = wasm_v128_load(wb + 64u + o);
                             v128_t c2 = wasm_v128_load(wb + 128u + o), c3 = wasm_v128_load(wb + 192u + o);
                             v128_t w0l = wasm_i16x8_extend_low_i8x16(c0), w0h = wasm_i16x8_extend_low_i8x16(c1);
                             v128_t w1l = wasm_i16x8_extend_low_i8x16(c2), w1h = wasm_i16x8_extend_low_i8x16(c3);
-                            s_r[0][ri] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[0], a0h[0], w0l, w0h), ampk_wasm_dot16_i16(a1l[0], a1h[0], w1l, w1h));
-                            s_r[1][ri] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[1], a0h[1], w0l, w0h), ampk_wasm_dot16_i16(a1l[1], a1h[1], w1l, w1h));
-                            s_r[2][ri] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[2], a0h[2], w0l, w0h), ampk_wasm_dot16_i16(a1l[2], a1h[2], w1l, w1h));
-                            s_r[3][ri] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[3], a0h[3], w0l, w0h), ampk_wasm_dot16_i16(a1l[3], a1h[3], w1l, w1h));
+                            v128_t l0 = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[0], a0h[0], w0l, w0h), ampk_wasm_dot16_i16(a1l[0], a1h[0], w1l, w1h));
+                            v128_t l1 = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[1], a0h[1], w0l, w0h), ampk_wasm_dot16_i16(a1l[1], a1h[1], w1l, w1h));
+                            v128_t l2 = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[2], a0h[2], w0l, w0h), ampk_wasm_dot16_i16(a1l[2], a1h[2], w1l, w1h));
+                            v128_t l3 = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[3], a0h[3], w0l, w0h), ampk_wasm_dot16_i16(a1l[3], a1h[3], w1l, w1h));
                             w0l = wasm_i16x8_extend_high_i8x16(c0); w0h = wasm_i16x8_extend_high_i8x16(c1);
                             w1l = wasm_i16x8_extend_high_i8x16(c2); w1h = wasm_i16x8_extend_high_i8x16(c3);
-                            s_r[0][ri + 1u] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[0], a0h[0], w0l, w0h), ampk_wasm_dot16_i16(a1l[0], a1h[0], w1l, w1h));
-                            s_r[1][ri + 1u] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[1], a0h[1], w0l, w0h), ampk_wasm_dot16_i16(a1l[1], a1h[1], w1l, w1h));
-                            s_r[2][ri + 1u] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[2], a0h[2], w0l, w0h), ampk_wasm_dot16_i16(a1l[2], a1h[2], w1l, w1h));
-                            s_r[3][ri + 1u] = wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[3], a0h[3], w0l, w0h), ampk_wasm_dot16_i16(a1l[3], a1h[3], w1l, w1h));
+                            p_r[0][ri] = ampk_wasm_hsum2_i32(l0, wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[0], a0h[0], w0l, w0h), ampk_wasm_dot16_i16(a1l[0], a1h[0], w1l, w1h)));
+                            p_r[1][ri] = ampk_wasm_hsum2_i32(l1, wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[1], a0h[1], w0l, w0h), ampk_wasm_dot16_i16(a1l[1], a1h[1], w1l, w1h)));
+                            p_r[2][ri] = ampk_wasm_hsum2_i32(l2, wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[2], a0h[2], w0l, w0h), ampk_wasm_dot16_i16(a1l[2], a1h[2], w1l, w1h)));
+                            p_r[3][ri] = ampk_wasm_hsum2_i32(l3, wasm_i32x4_add(ampk_wasm_dot16_i16(a0l[3], a0h[3], w0l, w0h), ampk_wasm_dot16_i16(a1l[3], a1h[3], w1l, w1h)));
                         }
                         v128_t dw = (h == 0u) ? dw0 : dw1;
                         for (size_t tk = 0; tk < mt; tk++) {
-                            v128_t sums = ampk_wasm_hsum4_i32(s_r[tk][0], s_r[tk][1], s_r[tk][2], s_r[tk][3]);
+                            v128_t sums = ampk_wasm_hsum2_finish(p_r[tk][0], p_r[tk][1]);
                             acc[rg][par][tk][h] = wasm_f32x4_add(
                                 acc[rg][par][tk][h],
                                 wasm_f32x4_mul(wasm_f32x4_convert_i32x4(sums), wasm_f32x4_mul(dw, vda[tk])));

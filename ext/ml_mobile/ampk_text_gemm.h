@@ -80,48 +80,20 @@ static void dot_mt_wasm(const void *w, int is_f16, const float *const *x_ptrs, s
 }
 #endif
 
-/* Shared outlined multi-token 0-ULP F16xF32 dot product (4-token SIMD reuse across AArch64, Wasm32, x64). */
+/* Shared outlined multi-token 0-ULP F16xF32 dot product: Wasm32/x64 4-token SIMD; AArch64 cold
+ * fallback for n_rows==2 and 1..3-row/key tails (hot AArch64 paths use 4x4/4x1 NEON kernels). */
+#if defined(AMPK_X64_SIMD)
 __attribute__((noinline))
+#else
+AMPK_COLD_OP
+#endif
 void ampk_dot_f16_f32_mt(const uint8_t *w_f16, const float *const *x_ptrs, size_t m, size_t n, float *out) {
 #if defined(__wasm_simd128__)
     dot_mt_wasm(w_f16, 1, x_ptrs, m, n, out);
 #else
     if (n == 0u) { for (size_t i = 0; i < m; i++) out[i] = 0.0f; return; }
     size_t t0 = 0;
-#if defined(__aarch64__)
-    if (__builtin_expect((n & 7u) == 0u, 1)) {
-        for (; t0 + 2u <= m; t0 += 4u) {
-            size_t mt = (m - t0 < 4u) ? (m - t0) : 4u;
-            const float *x0 = x_ptrs[t0], *x1 = x_ptrs[t0 + 1u];
-            const float *x2 = (mt > 2u) ? x_ptrs[t0 + 2u] : x0;
-            const float *x3 = (mt > 3u) ? x_ptrs[t0 + 3u] : x0;
-            float32x4_t z = vdupq_n_f32(0.0f);
-            float32x4_t a0 = z, b0 = z, a1 = z, b1 = z, a2 = z, b2 = z, a3 = z, b3 = z;
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-            for (size_t e = 0u; e < n; e += 8u) {
-                uint16_t tmp[8];
-                AMPK_MEMCPY(tmp, w_f16 + 2u * e, 16);
-                uint16x8_t h8 = vld1q_u16(tmp);
-                float32x4_t w0 = vcvt_f32_f16(vreinterpret_f16_u16(vget_low_u16(h8)));
-                float32x4_t w1 = vcvt_high_f32_f16(vreinterpretq_f16_u16(h8));
-                a0 = vaddq_f32(a0, vmulq_f32(w0, vld1q_f32(x0 + e)));
-                b0 = vaddq_f32(b0, vmulq_f32(w1, vld1q_f32(x0 + e + 4u)));
-                a1 = vaddq_f32(a1, vmulq_f32(w0, vld1q_f32(x1 + e)));
-                b1 = vaddq_f32(b1, vmulq_f32(w1, vld1q_f32(x1 + e + 4u)));
-                a2 = vaddq_f32(a2, vmulq_f32(w0, vld1q_f32(x2 + e)));
-                b2 = vaddq_f32(b2, vmulq_f32(w1, vld1q_f32(x2 + e + 4u)));
-                a3 = vaddq_f32(a3, vmulq_f32(w0, vld1q_f32(x3 + e)));
-                b3 = vaddq_f32(b3, vmulq_f32(w1, vld1q_f32(x3 + e + 4u)));
-            }
-            out[t0] = neon_reduce8(a0, b0);
-            out[t0 + 1u] = neon_reduce8(a1, b1);
-            if (mt > 2u) out[t0 + 2u] = neon_reduce8(a2, b2);
-            if (mt > 3u) out[t0 + 3u] = neon_reduce8(a3, b3);
-        }
-    }
-#elif defined(AMPK_X64_SIMD)
+#if defined(AMPK_X64_SIMD)
     for (; t0 + 2u <= m; t0 += 4u) {
         size_t mt = (m - t0 < 4u) ? (m - t0) : 4u;
         const float *x0 = x_ptrs[t0], *x1 = x_ptrs[t0 + 1u];
@@ -484,6 +456,232 @@ void ampk_dot_f32_4x4(const float *const w_ptrs[4], const float *const x_ptrs[4]
     }
 #else
     for (int r = 0; r < 4; r++) ampk_dot_f32_mt(w_ptrs[r], x_ptrs, 4u, n, out + r * 4);
+#endif
+}
+
+#if !defined(__wasm__)
+/* Out-of-line stack-depth probe: called from leaf P*V frames so &mark lies strictly below caller SP. */
+AMPK_COLD_OP
+static void attn_probe_leaf_sp(const ampk_model *probe_m, uint32_t probe_tid) {
+    volatile uint8_t mark = 0u;
+    probe_m->record_sp(probe_m->pool, probe_tid, (uintptr_t)&mark);
+}
+#endif
+
+#if defined(__aarch64__)
+/* Outer-d register-resident 0-ULP F16 P*V tile for qc == 1 (16-dim NEON accumulators, zero FMA). */
+static inline __attribute__((always_inline))
+void attn_pv_f16_qc1_neon(const uint8_t *v_t0, size_t row_step, const float *scores,
+                          uint32_t tlen, uint32_t hd, float *O_arr,
+                          float a, float b, int is_first) {
+    size_t pf_off = 2u * row_step;
+    for (uint32_t d = 0u; d < hd; d += 16u) {
+        const uint8_t *vd = v_t0 + 2u * d;
+        float32x4_t z = vdupq_n_f32(0.0f);
+        float32x4_t o0 = z, o1 = z, o2 = z, o3 = z;
+        size_t off = 0u;
+        uint32_t j = 0u;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        do {
+            if (j + 2u < tlen) __builtin_prefetch(vd + off + pf_off, 0, 0);
+            const uint8_t *vp = vd + off;
+            float16x8_t h0 = vreinterpretq_f16_u8(vld1q_u8(vp));
+            float16x8_t h1 = vreinterpretq_f16_u8(vld1q_u8(vp + 16u));
+            float e = scores[j];
+            o0 = vaddq_f32(o0, vmulq_n_f32(vcvt_f32_f16(vget_low_f16(h0)), e));
+            o1 = vaddq_f32(o1, vmulq_n_f32(vcvt_high_f32_f16(h0), e));
+            o2 = vaddq_f32(o2, vmulq_n_f32(vcvt_f32_f16(vget_low_f16(h1)), e));
+            o3 = vaddq_f32(o3, vmulq_n_f32(vcvt_high_f32_f16(h1), e));
+            off += row_step;
+        } while (++j < tlen);
+        float *O = O_arr + d;
+        if (!is_first) {
+            o0 = vaddq_f32(vmulq_n_f32(vld1q_f32(O),       a), vmulq_n_f32(o0, b));
+            o1 = vaddq_f32(vmulq_n_f32(vld1q_f32(O + 4u),  a), vmulq_n_f32(o1, b));
+            o2 = vaddq_f32(vmulq_n_f32(vld1q_f32(O + 8u),  a), vmulq_n_f32(o2, b));
+            o3 = vaddq_f32(vmulq_n_f32(vld1q_f32(O + 12u), a), vmulq_n_f32(o3, b));
+        }
+        vst1q_f32(O, o0); vst1q_f32(O + 4u, o1); vst1q_f32(O + 8u, o2); vst1q_f32(O + 12u, o3);
+    }
+}
+
+/* Outer-d register-resident 0-ULP F16 P*V tile for qc in [2, 4] GQA heads (zero FMA). */
+static inline __attribute__((always_inline))
+void attn_pv_f16_gqa_neon(const uint8_t *v_t0, size_t row_step, const float *scores,
+                          uint32_t tlen, uint32_t qc, uint32_t hd, float *O_arr,
+                          const float *a_sc, const float *b_sc, int is_first) {
+    size_t pf_off = 2u * row_step;
+    const float *s0 = scores, *s1 = scores + 64u;
+    const float *s2 = (qc > 2u) ? (scores + 128u) : s0;
+    const float *s3 = (qc > 3u) ? (scores + 192u) : s0;
+    for (uint32_t d = 0u; d < hd; d += 8u) {
+        const uint8_t *vd = v_t0 + 2u * d;
+        float32x4_t z = vdupq_n_f32(0.0f);
+        float32x4_t o0a = z, o0b = z, o1a = z, o1b = z, o2a = z, o2b = z, o3a = z, o3b = z;
+        size_t off = 0u;
+        uint32_t j = 0u;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        do {
+            if (j + 2u < tlen) __builtin_prefetch(vd + off + pf_off, 0, 0);
+            float16x8_t h = vreinterpretq_f16_u8(vld1q_u8(vd + off));
+            float32x4_t v0 = vcvt_f32_f16(vget_low_f16(h)), v1 = vcvt_high_f32_f16(h);
+            float e0 = s0[j], e1 = s1[j], e2 = s2[j], e3 = s3[j];
+            o0a = vaddq_f32(o0a, vmulq_n_f32(v0, e0)); o0b = vaddq_f32(o0b, vmulq_n_f32(v1, e0));
+            o1a = vaddq_f32(o1a, vmulq_n_f32(v0, e1)); o1b = vaddq_f32(o1b, vmulq_n_f32(v1, e1));
+            o2a = vaddq_f32(o2a, vmulq_n_f32(v0, e2)); o2b = vaddq_f32(o2b, vmulq_n_f32(v1, e2));
+            o3a = vaddq_f32(o3a, vmulq_n_f32(v0, e3)); o3b = vaddq_f32(o3b, vmulq_n_f32(v1, e3));
+            off += row_step;
+        } while (++j < tlen);
+        float ot[4][8];
+        vst1q_f32(ot[0], o0a); vst1q_f32(ot[0] + 4u, o0b);
+        vst1q_f32(ot[1], o1a); vst1q_f32(ot[1] + 4u, o1b);
+        vst1q_f32(ot[2], o2a); vst1q_f32(ot[2] + 4u, o2b);
+        vst1q_f32(ot[3], o3a); vst1q_f32(ot[3] + 4u, o3b);
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        for (uint32_t ci = 0u; ci < qc; ci++) {
+            float *O = O_arr + (size_t)ci * hd + d;
+            float32x4_t c0 = vld1q_f32(ot[ci]), c1 = vld1q_f32(ot[ci] + 4u);
+            if (!is_first) {
+                float a = a_sc[ci], b = b_sc[ci];
+                c0 = vaddq_f32(vmulq_n_f32(vld1q_f32(O),      a), vmulq_n_f32(c0, b));
+                c1 = vaddq_f32(vmulq_n_f32(vld1q_f32(O + 4u), a), vmulq_n_f32(c1, b));
+            }
+            vst1q_f32(O, c0);
+            vst1q_f32(O + 4u, c1);
+        }
+    }
+}
+#endif
+
+/* Outer-d register-resident 0-ULP F16 P*V tile with fused online-softmax rescale directly into O_arr
+ * (eliminates ot[256] zero/copy/reload and per-row P*V call overhead; exact Section 5.6 order, zero FMA).
+ * Caller guarantees hd is a validated AMPK_M_HEAD_DIM (multiple of 16 in [32, 256]). */
+__attribute__((noinline))
+static void attn_pv_f16_tile(const uint8_t *v_t0, uint64_t row_bytes, const float *scores,
+                             uint32_t tlen, uint32_t qc, uint32_t hd, float *O_arr,
+                             const float *a_sc, const float *b_sc, int is_first,
+                             const ampk_model *probe_m, uint32_t probe_tid) {
+    if (tlen == 0u || hd == 0u || qc == 0u) return;
+#if !defined(__wasm__)
+    if (probe_m) attn_probe_leaf_sp(probe_m, probe_tid);
+#else
+    (void)probe_m; (void)probe_tid;
+#endif
+    size_t row_step = (size_t)row_bytes;
+#if defined(__aarch64__)
+    if (qc == 1u) {
+        attn_pv_f16_qc1_neon(v_t0, row_step, scores, tlen, hd, O_arr,
+                             is_first ? 0.0f : a_sc[0], is_first ? 0.0f : b_sc[0], is_first);
+    } else {
+        attn_pv_f16_gqa_neon(v_t0, row_step, scores, tlen, qc, hd, O_arr, a_sc, b_sc, is_first);
+    }
+#elif defined(__wasm_simd128__)
+    for (uint32_t d = 0u; d < hd; d += 8u) {
+        const uint8_t *vd = v_t0 + 2u * d;
+        v128_t z = wasm_f32x4_splat(0.0f);
+        v128_t o0a = z, o0b = z, o1a = z, o1b = z, o2a = z, o2b = z, o3a = z, o3b = z;
+        size_t off = 0u;
+        uint32_t j = 0u;
+        do {
+            v128_t v0, v1;
+            ampk_wasm_f16x8_to_f32x4x2_compact(vd + off, &v0, &v1);
+            v128_t e = wasm_f32x4_splat(scores[j]);
+            o0a = wasm_f32x4_add(o0a, wasm_f32x4_mul(e, v0));
+            o0b = wasm_f32x4_add(o0b, wasm_f32x4_mul(e, v1));
+            if (qc > 1u) {
+                e = wasm_f32x4_splat(scores[64u + j]);
+                o1a = wasm_f32x4_add(o1a, wasm_f32x4_mul(e, v0));
+                o1b = wasm_f32x4_add(o1b, wasm_f32x4_mul(e, v1));
+                if (qc > 2u) {
+                    e = wasm_f32x4_splat(scores[128u + j]);
+                    o2a = wasm_f32x4_add(o2a, wasm_f32x4_mul(e, v0));
+                    o2b = wasm_f32x4_add(o2b, wasm_f32x4_mul(e, v1));
+                    if (qc > 3u) {
+                        e = wasm_f32x4_splat(scores[192u + j]);
+                        o3a = wasm_f32x4_add(o3a, wasm_f32x4_mul(e, v0));
+                        o3b = wasm_f32x4_add(o3b, wasm_f32x4_mul(e, v1));
+                    }
+                }
+            }
+            off += row_step;
+        } while (++j < tlen);
+        float ot[4][8];
+        wasm_v128_store(ot[0], o0a); wasm_v128_store(ot[0] + 4u, o0b);
+        wasm_v128_store(ot[1], o1a); wasm_v128_store(ot[1] + 4u, o1b);
+        wasm_v128_store(ot[2], o2a); wasm_v128_store(ot[2] + 4u, o2b);
+        wasm_v128_store(ot[3], o3a); wasm_v128_store(ot[3] + 4u, o3b);
+        for (uint32_t ci = 0u; ci < qc; ci++) {
+            float *O = O_arr + (size_t)ci * hd + d;
+            v128_t c0 = wasm_v128_load(ot[ci]), c1 = wasm_v128_load(ot[ci] + 4u);
+            if (!is_first) {
+                v128_t va = wasm_f32x4_splat(a_sc[ci]), vb = wasm_f32x4_splat(b_sc[ci]);
+                c0 = wasm_f32x4_add(wasm_f32x4_mul(wasm_v128_load(O),      va), wasm_f32x4_mul(c0, vb));
+                c1 = wasm_f32x4_add(wasm_f32x4_mul(wasm_v128_load(O + 4u), va), wasm_f32x4_mul(c1, vb));
+            }
+            wasm_v128_store(O, c0);
+            wasm_v128_store(O + 4u, c1);
+        }
+    }
+#elif defined(AMPK_X64_SIMD)
+    for (uint32_t d = 0u; d < hd; d += 8u) {
+        const uint8_t *vd = v_t0 + 2u * d;
+        ampk_vf32x4 z = ampk_x64_splat(0.0f);
+        ampk_vf32x4 o0a = z, o0b = z, o1a = z, o1b = z, o2a = z, o2b = z, o3a = z, o3b = z;
+        size_t off = 0u;
+        for (uint32_t j = 0u; j < tlen; j++, off += row_step) {
+            ampk_vf32x4 v0 = ampk_x64_f16x4_to_f32x4(vd + off);
+            ampk_vf32x4 v1 = ampk_x64_f16x4_to_f32x4(vd + off + 8u);
+            ampk_vf32x4 e = ampk_x64_splat(scores[j]);
+            o0a = o0a + e * v0; o0b = o0b + e * v1;
+            if (qc > 1u) {
+                e = ampk_x64_splat(scores[64u + j]);
+                o1a = o1a + e * v0; o1b = o1b + e * v1;
+                if (qc > 2u) {
+                    e = ampk_x64_splat(scores[128u + j]);
+                    o2a = o2a + e * v0; o2b = o2b + e * v1;
+                    if (qc > 3u) {
+                        e = ampk_x64_splat(scores[192u + j]);
+                        o3a = o3a + e * v0; o3b = o3b + e * v1;
+                    }
+                }
+            }
+        }
+        float ot[4][8];
+        ampk_x64_st4(ot[0], o0a); ampk_x64_st4(ot[0] + 4u, o0b);
+        ampk_x64_st4(ot[1], o1a); ampk_x64_st4(ot[1] + 4u, o1b);
+        ampk_x64_st4(ot[2], o2a); ampk_x64_st4(ot[2] + 4u, o2b);
+        ampk_x64_st4(ot[3], o3a); ampk_x64_st4(ot[3] + 4u, o3b);
+        for (uint32_t ci = 0u; ci < qc; ci++) {
+            float *O = O_arr + (size_t)ci * hd + d;
+            ampk_vf32x4 c0 = ampk_x64_ld4(ot[ci]), c1 = ampk_x64_ld4(ot[ci] + 4u);
+            if (!is_first) {
+                ampk_vf32x4 va = ampk_x64_splat(a_sc[ci]), vb = ampk_x64_splat(b_sc[ci]);
+                c0 = ampk_x64_ld4(O)      * va + c0 * vb;
+                c1 = ampk_x64_ld4(O + 4u) * va + c1 * vb;
+            }
+            ampk_x64_st4(O, c0);
+            ampk_x64_st4(O + 4u, c1);
+        }
+    }
+#else
+    for (uint32_t d = 0u; d < hd; d++) {
+        float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        size_t off = 0u;
+        for (uint32_t j = 0u; j < tlen; j++, off += row_step) {
+            float vd = text_f16_to_f32(ampk_load_u16(v_t0 + off + 2u * d));
+            for (uint32_t ci = 0u; ci < qc; ci++) acc[ci] = acc[ci] + scores[(size_t)ci * 64u + j] * vd;
+        }
+        for (uint32_t ci = 0u; ci < qc; ci++) {
+            float *dst = O_arr + (size_t)ci * hd + d;
+            *dst = is_first ? acc[ci] : (*dst * a_sc[ci] + acc[ci] * b_sc[ci]);
+        }
+    }
 #endif
 }
 

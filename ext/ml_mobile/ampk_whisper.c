@@ -295,9 +295,192 @@ int ampk_whisper_grammar_accept(const ampk_whisper_meta *wm, const int32_t *hist
     return 1;
 }
 
-static inline void mask_set(uint8_t *mask, uint32_t id) { mask[id >> 3] |= (uint8_t)(1u << (id & 7u)); }
 static inline void mask_clr(uint8_t *mask, uint32_t id) { mask[id >> 3] &= (uint8_t)~(1u << (id & 7u)); }
 static inline int mask_get(const uint8_t *mask, uint32_t id) { return (int)((mask[id >> 3] >> (id & 7u)) & 1u); }
+
+/* Set (val != 0) or clear (val == 0) bit range [lo, hi) in mask via byte-level memset. */
+static void mask_fill_range(uint8_t *mask, uint32_t lo, uint32_t hi, int val) {
+    if (lo >= hi) return;
+    uint32_t b0 = lo >> 3, b1 = hi >> 3;
+    uint8_t fill = val ? 0xFFu : 0x00u;
+    uint8_t m0 = (uint8_t)(0xFFu << (lo & 7u));
+    uint8_t m1 = (uint8_t)((1u << (hi & 7u)) - 1u);
+    if (b0 == b1) { m0 &= m1; m1 = 0u; }
+    mask[b0] = (uint8_t)((mask[b0] & (uint8_t)~m0) | (fill & m0));
+    if (b0 + 1u < b1) AMPK_MEMSET(mask + b0 + 1u, (int)fill, (size_t)(b1 - b0 - 1u));
+    if (m1 != 0u) mask[b1] = (uint8_t)((mask[b1] & (uint8_t)~m1) | (fill & m1));
+}
+
+/* Vectorized 0-ULP check that every logit in [0, vocab) is finite. */
+static int logits_all_finite(const float *logits, uint32_t vocab) {
+    uint32_t id = 0u;
+#if defined(__aarch64__)
+    uint32x4_t exp_m = vdupq_n_u32(0x7F800000u), bad = vdupq_n_u32(0u);
+    for (; id + 4u <= vocab; id += 4u) {
+        uint32x4_t u = vreinterpretq_u32_f32(vld1q_f32(logits + id));
+        bad = vorrq_u32(bad, vceqq_u32(vandq_u32(u, exp_m), exp_m));
+    }
+    if (__builtin_expect(vmaxvq_u32(bad) != 0u, 0)) return 0;
+#elif defined(__wasm_simd128__)
+    v128_t exp_m = wasm_i32x4_splat(0x7F800000), bad = wasm_i32x4_splat(0);
+    for (; id + 4u <= vocab; id += 4u) {
+        v128_t u = wasm_v128_load(logits + id);
+        bad = wasm_v128_or(bad, wasm_i32x4_eq(wasm_v128_and(u, exp_m), exp_m));
+    }
+    if (__builtin_expect(wasm_v128_any_true(bad), 0)) return 0;
+#elif defined(AMPK_X64_SIMD)
+    ampk_vu32x4 exp_m = ampk_x64_splat_u32(0x7F800000u), bad = ampk_x64_splat_u32(0u);
+    for (; id + 4u <= vocab; id += 4u) {
+        ampk_vu32x4 u = ampk_x64_f2u(ampk_x64_ld4(logits + id));
+        bad |= (ampk_vu32x4)((u & exp_m) == exp_m);
+    }
+    if (__builtin_expect(ampk_x64_any_u4(bad) != 0u, 0)) return 0;
+#endif
+    for (; id < vocab; id++) {
+        if (!ampk_is_finite(logits[id])) return 0;
+    }
+    return 1;
+}
+
+#if defined(__aarch64__)
+static inline float32x4_t wr_fmax4_neon(float32x4_t a, float32x4_t b, uint32x4_t sgn) {
+    uint32x4_t zmask = vceqq_u32(vorrq_u32(vreinterpretq_u32_f32(a), vreinterpretq_u32_f32(b)), sgn);
+    return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmaxq_f32(a, b)), zmask));
+}
+#elif defined(__wasm_simd128__)
+static inline v128_t wr_fmax4_wasm(v128_t a, v128_t b, v128_t sgn) {
+    v128_t zmask = wasm_i32x4_eq(wasm_v128_or(a, b), sgn);
+    return wasm_v128_andnot(wasm_f32x4_max(a, b), zmask);
+}
+#elif defined(AMPK_X64_SIMD)
+static inline ampk_vf32x4 wr_fmax4_x64(ampk_vf32x4 a, ampk_vf32x4 b, ampk_vu32x4 sgn) {
+    ampk_vu32x4 zmask = (ampk_vu32x4)((ampk_x64_f2u(a) | ampk_x64_f2u(b)) == sgn);
+    ampk_vf32x4 m = ampk_x64_bsl((ampk_vu32x4)(a > b), a, b);
+    return ampk_x64_u2f(ampk_x64_f2u(m) & ~zmask);
+}
+#endif
+
+static float wr_fmax_acc(float mv, int *has, float v) {
+    if (!*has) {
+        *has = 1;
+        return v;
+    }
+    return ampk_fmax(mv, v);
+}
+
+/* Bit-exact max of finite logits[id] over eligible ids in [lo, hi). Returns 1 iff any eligible. */
+static int max_elig_range(const float *logits, const uint8_t *mask, uint32_t lo, uint32_t hi, float *out_max) {
+    uint32_t id = lo;
+    float mv = 0.0f;
+    int has = 0;
+#if defined(__aarch64__)
+    float32x4_t vm0 = vdupq_n_f32(-FLT_MAX), vm1 = vm0;
+    uint32x4_t sgn = vdupq_n_u32(0x80000000u);
+    int has_v = 0;
+#elif defined(__wasm_simd128__)
+    v128_t vm = wasm_f32x4_splat(-FLT_MAX);
+    v128_t sgn = wasm_i32x4_splat((int32_t)0x80000000u);
+    int has_v = 0;
+#elif defined(AMPK_X64_SIMD)
+    ampk_vf32x4 vm0 = ampk_x64_splat(-FLT_MAX), vm1 = vm0;
+    ampk_vu32x4 sgn = ampk_x64_splat_u32(0x80000000u);
+    int has_v = 0;
+#endif
+    while (id < hi) {
+        if ((id & 7u) == 0u && id + 8u <= hi) {
+            uint8_t mb = mask[id >> 3];
+            if (mb == 0x00u) { id += 8u; continue; }
+#if defined(__aarch64__) || defined(__wasm_simd128__) || defined(AMPK_X64_SIMD)
+            if (mb == 0xFFu) {
+#if defined(__aarch64__)
+                vm0 = wr_fmax4_neon(vm0, vld1q_f32(logits + id), sgn);
+                vm1 = wr_fmax4_neon(vm1, vld1q_f32(logits + id + 4u), sgn);
+#elif defined(__wasm_simd128__)
+                for (uint32_t o = 0u; o < 8u; o += 4u) {
+                    vm = wr_fmax4_wasm(vm, wasm_v128_load(logits + id + o), sgn);
+                }
+#else
+                vm0 = wr_fmax4_x64(vm0, ampk_x64_ld4(logits + id), sgn);
+                vm1 = wr_fmax4_x64(vm1, ampk_x64_ld4(logits + id + 4u), sgn);
+#endif
+                has_v = 1;
+                id += 8u;
+                continue;
+            }
+#endif
+        }
+        if (mask_get(mask, id)) mv = wr_fmax_acc(mv, &has, logits[id]);
+        id++;
+    }
+#if defined(__aarch64__) || defined(__wasm_simd128__) || defined(AMPK_X64_SIMD)
+    if (has_v) {
+        float lanes[4];
+#if defined(__aarch64__)
+        vst1q_f32(lanes, wr_fmax4_neon(vm0, vm1, sgn));
+#elif defined(__wasm_simd128__)
+        wasm_v128_store(lanes, vm);
+#else
+        ampk_x64_st4(lanes, wr_fmax4_x64(vm0, vm1, sgn));
+#endif
+        for (uint32_t j = 0u; j < 4u; j++) mv = wr_fmax_acc(mv, &has, lanes[j]);
+    }
+#endif
+    *out_max = mv;
+    return has;
+}
+
+/* Exact 8-partial sum of expdiff(logits[id], max_ts) over contiguous eligible [ts_lo, ts_hi). */
+static float sum_ts_expdiff(const float *logits, uint32_t ts_lo, uint32_t ts_hi, float max_ts) {
+    float tmp[64];
+#if defined(__aarch64__)
+    float p[8];
+    float32x4_t p0 = vdupq_n_f32(0.0f), p1 = p0;
+#elif defined(__wasm_simd128__)
+    float p[8];
+    v128_t p0 = wasm_f32x4_splat(0.0f), p1 = p0;
+#elif defined(AMPK_X64_SIMD)
+    float p[8];
+    ampk_vf32x4 p0 = ampk_x64_splat(0.0f), p1 = p0;
+#else
+    float p[8] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+#endif
+    uint32_t pos = ts_lo;
+    while (pos < ts_hi) {
+        uint32_t cnt = ts_hi - pos;
+        if (cnt > 64u) cnt = 64u;
+        AMPK_MEMCPY(tmp, logits + pos, (size_t)cnt * sizeof(float));
+        ampk_expdiff_row_f32(tmp, max_ts, cnt);
+        pos += cnt;
+#if defined(__aarch64__) || defined(__wasm_simd128__) || defined(AMPK_X64_SIMD)
+        while ((cnt & 7u) != 0u) tmp[cnt++] = 0.0f;
+        for (uint32_t k = 0u; k < cnt; k += 8u) {
+#if defined(__aarch64__)
+            p0 = vaddq_f32(p0, vld1q_f32(tmp + k));
+            p1 = vaddq_f32(p1, vld1q_f32(tmp + k + 4u));
+#elif defined(__wasm_simd128__)
+            p0 = wasm_f32x4_add(p0, wasm_v128_load(tmp + k));
+            p1 = wasm_f32x4_add(p1, wasm_v128_load(tmp + k + 4u));
+#else
+            p0 = p0 + ampk_x64_ld4(tmp + k);
+            p1 = p1 + ampk_x64_ld4(tmp + k + 4u);
+#endif
+        }
+#else
+        for (uint32_t k = 0u; k < cnt; k++) p[k & 7u] += tmp[k];
+#endif
+    }
+#if defined(__aarch64__)
+    vst1q_f32(p, p0);
+    vst1q_f32(p + 4, p1);
+#elif defined(__wasm_simd128__)
+    wasm_v128_store(p, p0);
+    wasm_v128_store(p + 4, p1);
+#elif defined(AMPK_X64_SIMD)
+    ampk_x64_st4(p, p0);
+    ampk_x64_st4(p + 4, p1);
+#endif
+    return ((p[0] + p[1]) + (p[2] + p[3])) + ((p[4] + p[5]) + (p[6] + p[7]));
+}
 
 /* Apply whisper.cpp's greedy timestamp rules (whisper_process_logits) when timestamps are enabled
  * (has_nots == 0): timestamp pairing, the max_initial_ts cap at the first sampled position (ticks 0 turns it
@@ -307,50 +490,38 @@ static void apply_timestamp_rules(const ampk_whisper_meta *wm, const float *logi
                                   const int32_t *sampled, uint32_t s_len, uint8_t *mask) {
     int last_was_ts = (s_len >= 1u && (uint32_t)sampled[s_len - 1u] >= wm->first_ts);
     int penult_was_ts = (s_len < 2u || (uint32_t)sampled[s_len - 2u] >= wm->first_ts);
+    uint32_t ts_lo = wm->first_ts, ts_hi = vocab, text_lo = 0u;
     if (last_was_ts) {
         if (penult_was_ts) {
-            for (uint32_t id = wm->first_ts; id < vocab; id++) mask_clr(mask, id);
+            mask_fill_range(mask, wm->first_ts, vocab, 0);
+            ts_lo = ts_hi;
         } else {
-            for (uint32_t id = 0u; id < wm->eot; id++) mask_clr(mask, id);
+            mask_fill_range(mask, 0u, wm->eot, 0);
+            text_lo = wm->eot;
         }
     }
     if (s_len == 0u && wm->max_init_ts_ticks > 0u) {
-        for (uint32_t id = wm->first_ts + wm->max_init_ts_ticks + 1u; id < vocab; id++) mask_clr(mask, id);
+        uint32_t cap = wm->first_ts + wm->max_init_ts_ticks + 1u;
+        mask_fill_range(mask, cap, vocab, 0);
+        if (cap < ts_hi) ts_hi = cap;
     }
     for (uint32_t i = s_len; i > 0u; i--) {
         uint32_t t = (uint32_t)sampled[i - 1u];
         if (t > wm->first_ts) {
-            for (uint32_t id = wm->first_ts; id < t && id < vocab; id++) mask_clr(mask, id);
+            uint32_t hi_clr = t < vocab ? t : vocab;
+            mask_fill_range(mask, wm->first_ts, hi_clr, 0);
+            if (hi_clr > ts_lo) ts_lo = hi_clr;
             break;
         }
     }
+    if (ts_lo >= ts_hi) return;
     float max_text = 0.0f, max_ts = 0.0f;
-    int has_text = 0, has_ts = 0;
-    for (uint32_t id = 0u; id < wm->first_ts; id++) {
-        if (mask_get(mask, id)) {
-            max_text = has_text ? ampk_fmax(max_text, logits[id]) : logits[id];
-            has_text = 1;
-        }
-    }
-    for (uint32_t id = wm->first_ts; id < vocab; id++) {
-        if (mask_get(mask, id)) {
-            max_ts = has_ts ? ampk_fmax(max_ts, logits[id]) : logits[id];
-            has_ts = 1;
-        }
-    }
-    if (has_text && has_ts) {
-        float p[8] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-        uint32_t lane = 0u;
-        for (uint32_t id = wm->first_ts; id < vocab; id++) {
-            if (!mask_get(mask, id)) continue;
-            p[lane & 7u] += ampk_expdiff_f32(logits[id], max_ts);
-            lane++;
-        }
-        float sum_ts = ((p[0] + p[1]) + (p[2] + p[3])) + ((p[4] + p[5]) + (p[6] + p[7]));
-        float ts_lse = max_ts + ampk_log_f32(sum_ts);
-        if (ts_lse > max_text) {
-            for (uint32_t id = 0u; id < wm->first_ts; id++) mask_clr(mask, id);
-        }
+    if (!max_elig_range(logits, mask, text_lo, wm->eot + 1u, &max_text)) return;
+    if (!max_elig_range(logits, mask, ts_lo, ts_hi, &max_ts)) return;
+    float sum_ts = sum_ts_expdiff(logits, ts_lo, ts_hi, max_ts);
+    float ts_lse = max_ts + ampk_log_f32(sum_ts);
+    if (ts_lse > max_text) {
+        mask_fill_range(mask, 0u, wm->first_ts, 0);
     }
 }
 
@@ -366,9 +537,7 @@ int ampk_exec_logit_rules(ampk_model *m, uint32_t total_len) {
     if (!logits || !hist || !mask) return AMPK_ERR_BACKEND;
     uint32_t mask_bytes = (vocab + 7u) / 8u;
 
-    for (uint32_t id = 0u; id < vocab; id++) {
-        if (!ampk_is_finite(logits[id])) return AMPK_ERR_NONFINITE;
-    }
+    if (!logits_all_finite(logits, vocab)) return AMPK_ERR_NONFINITE;
 
     uint32_t hdr_len = 0u;
     int has_nots = 0;
@@ -378,20 +547,17 @@ int ampk_exec_logit_rules(ampk_model *m, uint32_t total_len) {
         return AMPK_OK;
     }
 
+    /* Eligible set starts as [0, eot] (suppressing control tokens in (eot, first_ts)) plus [first_ts, vocab). */
     AMPK_MEMSET(mask, 0, mask_bytes);
-    for (uint32_t id = 0u; id < vocab; id++) mask_set(mask, id);
-    /* Suppress every control token except eot. */
-    for (uint32_t id = m->wm.eot + 1u; id < m->wm.first_ts; id++) mask_clr(mask, id);
+    mask_fill_range(mask, 0u, m->wm.eot + 1u, 1);
 
     uint32_t s_len = total_len - hdr_len;
     if (m->wm.suppress_blank && s_len == 0u) {
         mask_clr(mask, m->wm.blank);
         mask_clr(mask, m->wm.eot);
     }
-    if (has_nots) {
-        for (uint32_t id = m->wm.first_ts; id < vocab; id++) mask_clr(mask, id);
-        return AMPK_OK;
-    }
+    if (has_nots) return AMPK_OK;
+    mask_fill_range(mask, m->wm.first_ts, vocab, 1);
     apply_timestamp_rules(&m->wm, logits, vocab, hist + hdr_len, s_len, mask);
     return AMPK_OK;
 }
