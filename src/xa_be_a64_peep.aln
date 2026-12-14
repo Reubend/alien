@@ -1852,8 +1852,10 @@
 (def xa-be-a64-ev-mono (os pos cur hc closed acc)
   (cond
     ((null os) (reverse acc))
-    ;; a duplicate range keeps its owner and leaves the tiling state alone
-    ((xa-be-a64-ev-dup-p (car os)) (xa-be-a64-ev-mono (cdr os) pos cur hc closed (cons (car os) acc)))
+    ;; a duplicate range keeps its owner and closes the open run so later code never splits a hot/cold range across it
+    ((xa-be-a64-ev-dup-p (car os))
+     (xa-be-a64-ev-mono (cdr os) pos (if (vecp cur) (vec -1 -1 nil 0) cur) hc
+       (if (and (vecp cur) (at cur 2)) (put closed (xa-be-a64-ev-key cur pos) t) closed) (cons (car os) acc)))
     (t
     (let* ((o (car os))
            (ok (cond
@@ -1861,7 +1863,7 @@
                  ((at o 2) (or (fx< (at o 0) 0) (equal o cur) (not (has closed (xa-be-a64-ev-key o pos)))))
                  ((and (vecp cur) (at cur 2)) nil)
                  ((not (vecp hc)) (not (has closed (at o 0))))
-                 ((fx= (at o 0) (at hc 0)) (fx>= (at o 1) (at hc 1)))
+                 ((fx= (at o 0) (at hc 0)) (if (equal cur hc) (fx>= (at o 1) (at hc 1)) (fx> (at o 1) (at hc 1))))
                  (t (not (has closed (at o 0))))))
            (o1 (if ok o cur))
            (c1 (if (and ok (vecp cur) (at cur 2) (not (equal o cur))) (put closed (xa-be-a64-ev-key cur pos) t) closed))

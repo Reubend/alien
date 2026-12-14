@@ -959,48 +959,41 @@
     (list "f64" 2 8 16)))
 
 ;; Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-;; displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+;; displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 (def xa-be-x64-emit-v-load (d0-xloc d0-ty rem loc-map vmap fr data-map st)
   (let* ((vi (xa-be-x64-vec-info d0-ty))
          (tb (nth 3 vi))
          (dx (xa-be-x64-op-xmm-id d0-xloc))
          (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
-         (areg (xa-be-x64-pick-gpr-temp nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
-         (tmp1 (xa-be-x64-fr-tmp1 fr))
          (d (xa-be-x64-v-ext-disp (cdr (cdr rem))))
-         (s0 (if (fx< dx 0) (xa-be-x64-emit (list 98 5 tmp0 tx) st) st))
+         (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save-op fr 98 tmp0 tx st) st))
          (s1 (->> s0
-               (xa-be-x64-emit (list 3 5 tmp1 areg))
-               (xa-be-x64-emit-addr-add areg (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
+               (xa-be-x64-emit-addr-add 11 (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
                (xa-be-x64-emit (cond
-                                 ((fx<= tb 4) (list 114 tx areg d))
-                                 ((fx<= tb 8) (list 95 tx areg d))
-                                 (t (list 97 tx areg d))))
-               (xa-be-x64-emit (list 2 areg 5 tmp1))
+                                 ((fx<= tb 4) (list 114 tx 11 d))
+                                 ((fx<= tb 8) (list 95 tx 11 d))
+                                 (t (list 97 tx 11 d))))
                (xa-be-x64-store-xmm d0-xloc tx fr))))
-    (if (fx< dx 0) (xa-be-x64-emit (list 97 tx 5 tmp0) s1) s1)))
+    (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-rest-op fr 97 tx tmp0 s1) s1)))
 
 ;; Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+;; Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 (def xa-be-x64-emit-v-store (vty rem loc-map vmap fr data-map st)
   (let* ((vi (xa-be-x64-vec-info vty))
          (tb (nth 3 vi))
          (tx (xa-be-x64-pick-xmm-temp fr nil))
-         (areg (xa-be-x64-pick-gpr-temp nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
-         (tmp1 (xa-be-x64-fr-tmp1 fr))
          (d (xa-be-x64-v-ext-disp (cdr (cdr (cdr rem))))))
     (->> st
-      (xa-be-x64-emit (list 98 5 tmp0 tx))
-      (xa-be-x64-emit (list 3 5 tmp1 areg))
-      (xa-be-x64-emit-addr-add areg (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
+      (xa-be-x64-emit-xmm-tmp-save-op fr 98 tmp0 tx)
       (xa-be-x64-load-op-xmm (nth 2 rem) tx loc-map vmap fr data-map)
+      (xa-be-x64-emit-addr-add 11 (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
       (xa-be-x64-emit (cond
-                        ((fx<= tb 4) (list 115 areg d tx))
-                        ((fx<= tb 8) (list 96 areg d tx))
-                        (t (list 98 areg d tx))))
-      (xa-be-x64-emit (list 2 areg 5 tmp1))
-      (xa-be-x64-emit (list 97 tx 5 tmp0)))))
+                        ((fx<= tb 4) (list 115 11 d tx))
+                        ((fx<= tb 8) (list 96 11 d tx))
+                        (t (list 98 11 d tx))))
+      (xa-be-x64-emit-xmm-tmp-rest-op fr 97 tx tmp0))))
 
 ;; Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).
 ;; Returns a signed two's-complement i64 suitable for opcode 4 (mov-ri / movabs), or nil for non-integer lanes.

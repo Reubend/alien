@@ -1726,7 +1726,9 @@
          ;; 3/4-insn csel-op folding: neg-r+cmp+csel -> csneg, movz+movn+cmp+csel -> csneg, movz+movn+csel -> csinv.
          (f-neg (xa-be-a64-peep-fold-csel-fuse3 '(neg-r 6 1) '((cmp-i 5 0) (csel 5 1 6 "eq") (ret)) '(64 0 0)))
          (f-imm4 (xa-be-a64-peep-fold-csel-fuse3 '(movz 4 56 0) '((movn 5 55 0) (cmp-r 0 1) (csel 4 4 5 "eq") (ret)) '(48 48 16 0)))
-         (f-inv3 (xa-be-a64-peep-fold-csel-fuse3 '(movz 4 42 0) '((movn 5 42 0) (csel 4 4 5 "gt") (ret)) '(48 16 0))))
+         (f-inv3 (xa-be-a64-peep-fold-csel-fuse3 '(movz 4 42 0) '((movn 5 42 0) (csel 4 4 5 "gt") (ret)) '(48 16 0)))
+         ;; Interleaved (dup 1) range in a shrink-wrapped prefix must close the open hot run (never re-emit 4,1).
+         (m-dup (xa-be-a64-ev-mono (list o41 (vec 8 0 nil 1) o41 (vec 4 0 nil) o42) pos-cs 'pro nil (map) nil)))
     (and (equal (at fin 10) o80)
          (equal (at fin 13) o80)
          (equal (at fin 14) (vec 4 1 t))
@@ -1736,7 +1738,12 @@
          (pairp f-neg) (equal (nth 1 f-neg) '(cmp-i 5 0)) (equal (nth 2 f-neg) '(csneg 5 1 1 "eq"))
          (pairp f-imm4) (equal (nth 1 f-imm4) '(movz 4 56 0)) (equal (nth 2 f-imm4) '(cmp-r 0 1))
          (equal (car (nth 3 f-imm4)) '(csneg 4 4 4 "eq"))
-         (pairp f-inv3) (equal (nth 1 f-inv3) '(movz 4 42 0)) (equal (nth 2 f-inv3) '(csinv 4 4 4 "gt")))))
+         (pairp f-inv3) (equal (nth 1 f-inv3) '(movz 4 42 0)) (equal (nth 2 f-inv3) '(csinv 4 4 4 "gt"))
+         (equal (nth 0 m-dup) o41)
+         (equal (nth 1 m-dup) (vec 8 0 nil 1))
+         (equal (nth 2 m-dup) (vec -1 -1 nil 0))
+         (equal (nth 3 m-dup) (vec -1 -1 nil 0))
+         (equal (nth 4 m-dup) o42))))
 
 ;; Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)
 ;; initially holds the location itself as a unique token.

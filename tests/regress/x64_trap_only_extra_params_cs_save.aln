@@ -1,0 +1,10 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Regression: uncounted trap-only functions with >6 params must keep callee-saved prologue saves across dead-slot-stores.
+
+(def trap-many (a b c d e f g h i j k)
+  (fx+ (fx/ 1 0)
+       (fx+ a (fx+ b (fx+ c (fx+ d (fx+ e (fx+ f (fx+ g (fx+ h (fx+ i (fx+ j k))))))))))))
+
+(def main () !try
+  (let ((r (xa-try (lambda () (trap-many 1 2 3 4 5 6 7 8 9 10 11)))))
+    (if (eq (vec-ref r 0) 'err) 'caught 'other)))

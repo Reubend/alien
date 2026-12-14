@@ -634,7 +634,7 @@
 (def xa-be-x64-dead-slot-stores (ir fr safe-slot-min has-fp-get-p)
   (let ((gc-floor (if (xa-be-x64-fr-counted-p fr)
                     (fx- -8 (fx* 8 (xa-be-x64-fr-n-tot fr)))
-                    -8)))
+                    (fx- -8 (fx* 8 (xa-list-len (xa-be-x64-fr-saved-raw-offs fr)))))))
     (if (or has-fp-get-p (xa-be-x64-fr-frameless-p fr)
             (fx>= safe-slot-min gc-floor)
             (fx>= (fx- 0 (xa-be-x64-fr-tot-bytes fr)) gc-floor))
