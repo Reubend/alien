@@ -1675,17 +1675,37 @@
         ((eq tg 'sw-arm) (xa-air-r20dd-ops-no-def-p (cons (nth 2 a) (cdr ops)) dm))
         (t (xa-air-r20dd-ops-no-def-p (cdr ops) dm))))))
 
+;; True when no `("len-of" v)` fact in `fs` references a variable in `dm`.
+(def- xa-air-r20dd-facts-no-def-p (fs dm) -> bool
+  (cond
+    ((null fs) t)
+    ((and (pairp (car fs)) (equal (car (car fs)) "len-of") (pairp (cdr (car fs)))
+          (has dm (nth 1 (car fs))))
+     nil)
+    (t (xa-air-r20dd-facts-no-def-p (cdr fs) dm))))
+
+;; True when no block parameter in `ps` carries a `("len-of" v)` fact referencing `dm`.
+(def- xa-air-r20dd-params-no-def-p (ps dm) -> bool
+  (cond
+    ((null ps) t)
+    ((xa-air-r20dd-facts-no-def-p (xa-air-v-param-facts (car ps)) dm)
+     (xa-air-r20dd-params-no-def-p (cdr ps) dm))
+    (t nil)))
+
 (def- xa-air-r20dd-iv-no-def-p ((iv vec) (i i64) (n i64) dm) -> bool
   (if (fx>= i n) t
-    (if (xa-air-r20dd-ops-no-def-p (xa-air-inst-args (vec-ref iv i)) dm)
-      (xa-air-r20dd-iv-no-def-p iv (fx+ i 1) n dm) nil)))
+    (let ((ins (vec-ref iv i)))
+      (if (and (xa-air-r20dd-ops-no-def-p (xa-air-inst-args ins) dm)
+               (xa-air-r20dd-facts-no-def-p (xa-air-inst-facts ins) dm))
+        (xa-air-r20dd-iv-no-def-p iv (fx+ i 1) n dm) nil))))
 
 (def- xa-air-r20dd-defs-local-p ((blks vec) (b i64) (nb i64) (d1 i64) (d2 i64) dm) -> bool
   (if (fx>= b nb) t
     (if (or (fx= b d1) (fx= b d2))
       (xa-air-r20dd-defs-local-p blks (fx+ b 1) nb d1 d2 dm)
       (let* ((blk (vec-ref blks b)) (iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)))
-        (if (and (xa-air-r20dd-iv-no-def-p iv 0 (vec-len iv) dm)
+        (if (and (xa-air-r20dd-params-no-def-p (xa-air-blk-params blk) dm)
+                 (xa-air-r20dd-iv-no-def-p iv 0 (vec-len iv) dm)
                  (or (null tm) (xa-air-r20dd-ops-no-def-p (xa-air-term-args tm) dm)))
           (xa-air-r20dd-defs-local-p blks (fx+ b 1) nb d1 d2 dm) nil)))))
 
@@ -1705,10 +1725,24 @@
         ((eq tg 'sw-arm) (xa-air-r20dd-ops-ext-def (cons (nth 2 a) (cdr ops)) dm found))
         (t (xa-air-r20dd-ops-ext-def (cdr ops) dm found))))))
 
+;; Track any `("len-of" v)` fact referent in `dm` into the unique-external-def lattice (`'none`, var-str, `'many`).
+(def- xa-air-r20dd-facts-ext-def (fs dm found)
+  (if (null fs) found
+    (let ((f (car fs)))
+      (if (and (pairp f) (equal (car f) "len-of") (pairp (cdr f)) (has dm (nth 1 f)))
+        (let ((v (nth 1 f)))
+          (cond
+            ((eq found 'none) (xa-air-r20dd-facts-ext-def (cdr fs) dm v))
+            ((and (stringp found) (equal found v)) (xa-air-r20dd-facts-ext-def (cdr fs) dm found))
+            (t 'many)))
+        (xa-air-r20dd-facts-ext-def (cdr fs) dm found)))))
+
 (def- xa-air-r20dd-iv-ext-def ((iv vec) (i i64) (n i64) dm found)
   (if (fx>= i n) found
-    (let ((f1 (xa-air-r20dd-ops-ext-def (xa-air-inst-args (vec-ref iv i)) dm found)))
-      (if (eq f1 'many) 'many (xa-air-r20dd-iv-ext-def iv (fx+ i 1) n dm f1)))))
+    (let* ((ins (vec-ref iv i))
+           (f1 (xa-air-r20dd-ops-ext-def (xa-air-inst-args ins) dm found))
+           (f2 (if (eq f1 'many) 'many (xa-air-r20dd-facts-ext-def (xa-air-inst-facts ins) dm f1))))
+      (if (eq f2 'many) 'many (xa-air-r20dd-iv-ext-def iv (fx+ i 1) n dm f2)))))
 
 (def- xa-air-r20dd-blk-ext-def (blk dm found)
   (let* ((iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk))
@@ -1782,12 +1816,15 @@
   (if (fx>= i n) (cons (reverse acc) sm)
     (let* ((ins (vec-ref iv i)) (ds (xa-air-inst-dsts ins))
            (nargs (xa-air-opt-subst-ops (xa-air-inst-args ins) sm nil))
+           (fs (xa-air-inst-facts ins))
+           (nfacts (if (and (pairp fs) (xa-air-opt-subst-facts-need-p fs sm))
+                     (xa-air-opt-subst-facts fs sm nil) fs))
            (dr (if (pairp ds)
                  (let* ((onm (xa-air-v-dst-name (car ds))) (nnm (cat pfx onm)))
                    (cons (list (list nnm (xa-air-v-dst-type (car ds)))) (put sm onm (list 'var nnm))))
                  (cons ds sm)))
-           (nins (xa-air-mk-inst (car dr) (xa-air-inst-op ins) nargs (xa-air-inst-attrs ins)
-                   (xa-air-inst-src ins) (xa-air-inst-facts ins))))
+           (nins (xa-air-mk-inst (car dr) (xa-air-inst-op ins) nargs nfacts
+                   (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
       (xa-air-r20dd-clone-iv iv (fx+ i 1) n (cdr dr) pfx (cons nins acc)))))
 
 (def- xa-air-r20dd-rw-br-ref (ref (d2nm str) (vout str) sm)
@@ -1879,11 +1916,28 @@
          (h1 (if (pairp old) (if (fx< (cdr old) hi) (cdr old) hi) hi)))
     (if (fx<= l1 h1) (cons l1 h1) old)))
 
+;; True when any operand in `ops` is a `blk-ref` targeting `bnm` (e.g. `h.catch.enter (blk h)`).
+(def- xa-air-r20rf-ops-has-blk-p (ops (bnm str)) -> bool
+  (cond
+    ((null ops) nil)
+    ((and (eq (xa-air-v-op-tag (car ops)) 'blk-ref) (equal (str (xa-air-v-op-arg1 (car ops))) bnm)) t)
+    (t (xa-air-r20rf-ops-has-blk-p (cdr ops) bnm))))
+
+;; True when any instruction in `iv` carries an instruction-level branch/unwind edge to `bnm`.
+(def- xa-air-r20rf-inst-has-blk-p ((iv vec) (i i64) (n i64) (bnm str)) -> bool
+  (cond
+    ((fx>= i n) nil)
+    ((xa-air-r20rf-ops-has-blk-p (xa-air-inst-args (vec-ref iv i)) bnm) t)
+    (t (xa-air-r20rf-inst-has-blk-p iv (fx+ i 1) n bnm))))
+
 (def xa-air-r20-rf-edge-rm ((b i64) (blks vec) bi preds-m def-m vt out-rm-m idom)
   (let* ((idb (get idom b))
          (rm0 (if (and (fx> b 0) (not (null idb)) (has out-rm-m idb)) (get out-rm-m idb) (map)))
-         (ps (get preds-m b)))
-    (if (not (and (fx> b 0) (pairp ps) (null (cdr ps)))) rm0
+         (ps (get preds-m b))
+         (bblk (if (fx> b 0) (vec-ref blks b) nil)))
+    (if (not (and (fx> b 0) (pairp ps) (null (cdr ps))
+                  (not (xa-air-v-has-attr-p (xa-air-blk-attrs bblk) "handler"))))
+      rm0
       (let* ((p (car ps)) (pblk (vec-ref blks p)) (tm (xa-air-blk-term pblk))
              (tas (if (null tm) nil (xa-air-term-args tm))))
         (if (not (and (not (null tm)) (equal (str (xa-air-term-op tm)) "br") (fx= (xa-list-len tas) 3)
@@ -1891,8 +1945,12 @@
                       (eq (xa-air-v-op-tag (nth 1 tas)) 'blk-ref) (eq (xa-air-v-op-tag (nth 2 tas)) 'blk-ref)))
           rm0
           (let* ((tb (get bi (str (xa-air-v-op-arg1 (nth 1 tas)))))
-                 (fb (get bi (str (xa-air-v-op-arg1 (nth 2 tas))))))
-            (if (or (null tb) (null fb) (fx= tb fb)) rm0
+                 (fb (get bi (str (xa-air-v-op-arg1 (nth 2 tas)))))
+                 (piv (xa-air-blk-insts pblk)))
+            (if (or (null tb) (null fb) (fx= tb fb)
+                    (and (not (fx= b tb)) (not (fx= b fb)))
+                    (xa-air-r20rf-inst-has-blk-p piv 0 (vec-len piv) (str (xa-air-blk-name bblk))))
+              rm0
               (let* ((is-t (fx= b tb))
                      (ci (get def-m (xa-air-v-op-arg1 (nth 0 tas))))
                      (cop (if (null ci) "" (str (xa-air-inst-op ci))))
