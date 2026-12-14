@@ -257,8 +257,24 @@
          (ok-neg-seq (match (z/decompress-frame-budget (cat (bytes-u32 4247762216) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0))
                               1024 1024 -5 10)
                        ((res/Ok out) (equal out ""))
-                       (_ nil))))
-    (and ok-many ok-huff rej-1tib ok-neg-seq)))
+                       (_ nil)))
+         ;; Forged-length 4-stream & 1-stream Huffman literal bombs: claim 65,791 literals over 1-bit streams;
+         ;; huff-stream and four-streams must reject before allocating widen11/pair-table/output buffers.
+         (huff-bomb-4 (cat (bytes-u32 4247762216) (bytes-byte 96) (bytes-byte 255) (bytes-byte 255)
+                           (bytes-byte 149) (bytes-byte 0) (bytes-byte 0)
+                           (bytes-u32 51384318) (bytes-byte 0)
+                           (bytes-byte 129) (bytes-byte 16)
+                           (bytes-byte 1) (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 1) (bytes-byte 0)
+                           (bytes-byte 2) (bytes-byte 2) (bytes-byte 2) (bytes-byte 2)
+                           (bytes-byte 0)))
+         (huff-bomb-1 (cat (bytes-u32 4247762216) (bytes-byte 96) (bytes-byte 255) (bytes-byte 255)
+                           (bytes-byte 77) (bytes-byte 0) (bytes-byte 0)
+                           (bytes-u32 13631998)
+                           (bytes-byte 129) (bytes-byte 16)
+                           (bytes-byte 2) (bytes-byte 0)))
+         (rej-huff-4 (match (z/decompress huff-bomb-4) ((res/Err e) (equal e "zstd: invalid Huffman literals")) (_ nil)))
+         (rej-huff-1 (match (z/decompress huff-bomb-1) ((res/Err _) t) (_ nil))))
+    (and ok-many ok-huff rej-1tib ok-neg-seq rej-huff-4 rej-huff-1)))
 
 ;; Tests unsigned XXH64 values as well as parsing and history semantics.
 (def main () -> str

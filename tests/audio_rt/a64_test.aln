@@ -367,8 +367,23 @@
          (m4-ok (and (not (equal k-ab k-ba))
                      (null (map-get pr-m k-i))
                      (equal (map-get pr-m k-i0) 11)
-                     (match (ea/emit-a64-elf p-m4) ((res/Ok eb) (null (au/audit-a64-elf p-m4 eb))) (_ nil)))))
-    (and m1-ok m2-ok l1-ok l2-ok m3-ok m4-ok)))
+                     (match (ea/emit-a64-elf p-m4) ((res/Ok eb) (null (au/audit-a64-elf p-m4 eb))) (_ nil))))
+         ;; Deep nested SIf emission regression: 20 nested SIfs must lower in O(1) stack on Wasm32 --wasm-no-tail-call.
+         (deep-sif-ok (let* ((body (append (cons (ir/SLet "acc" (ir/TF32) (ir/XIn 0))
+                                                 (wrap-sif-n 20 (list (ir/SSet "acc" (ir/XVar "acc")))))
+                                           (list (ir/SOut 0 (ir/XVar "acc")))))
+                             (k-ds (ir/make-kernel "adsp_deep_sif" 16 1 1 (list 48000) 4 8 4 t 16384 nil
+                                                   (list (ir/make-step "n0" (ir/SKFrame) 1 1 body))))
+                             (p-ds (sc/program-build k-ds 0 nil nil nil nil (list (list (sc/WireIn 0)))
+                                                     (list (sc/WireOut 0 0)) nil nil nil)))
+                        (match (ea/emit-a64-elf p-ds) ((res/Ok eb) (null (au/audit-a64-elf p-ds eb))) (_ nil)))))
+    (and m1-ok m2-ok l1-ok l2-ok m3-ok m4-ok deep-sif-ok)))
+
+;; Wrap statement list `ss` in `n` nested `SIf` frames (tests O(1)-stack `emit-stmts-loop` continuation stack).
+(def- wrap-sif-n ((n i64) (ss (list ir/Stmt))) -> (list ir/Stmt)
+  (if (fx<= n 0) ss
+    (wrap-sif-n (fx- n 1)
+                (list (ir/SIf (ir/XICmp (ir/IEqI) (ir/TI32) (ir/XInt (ir/TI32) 1) (ir/XInt (ir/TI32) 1)) ss nil)))))
 
 ;; Return 0 when all groups pass, else 1-based failing group index.
 (def- first-fail ((xs (list bool)) (i i64)) -> i64

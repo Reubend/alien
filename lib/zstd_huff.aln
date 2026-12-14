@@ -267,16 +267,14 @@
         (quad-d11-one s end floor56 c1 tab depth mask orig (fx- left 4) (strbuf-push-u32! out u0)))
       (res-refill s end (fx- floor56 56) cur depth mask orig left out)))
 
-  ;; Checks all four reverse-stream end markers before launching quad4-d11 into one flat !u8-vec.
-  (def- quad4-start ((s str) (a i64) (c i64) (d i64) (e i64) (end i64) (tab11 i32-vec)
+  ;; Launches quad4-d11 into one flat !u8-vec using pre-validated reverse-stream cursors.
+  (def- quad4-start ((s str) (a i64) (c i64) (d i64) (e i64) (end i64)
+                     (ap i64) (cp i64) (dp i64) (ep i64) (tab11 i32-vec)
                      (depth i64) (mask i64) (orig i32-vec) (left i64) (last i64)) -> (values bool str)
-    (let ((ap (f/reverse-end s a c)) (cp (f/reverse-end s c d))
-          (dp (f/reverse-end s d e)) (ep (f/reverse-end s e end)))
-      (if (or (fx< ap 0) (fx< cp 0) (fx< dp 0) (fx< ep 0)) (values nil "")
-        (let* ((rem0 (b/min-size left last)) (total (fx+ (fx* left 3) last))
-               (qe (make-quadend a c d e end left last rem0 depth mask orig)))
-          (quad4-d11 s tab11 (fx+ (fxshl a 3) 56) (fx+ (fxshl c 3) 56) (fx+ (fxshl d 3) 56) (fx+ (fxshl e 3) 56)
-                     ap cp dp ep 0 rem0 left (u8-vec-make total 0) qe)))))
+    (let* ((rem0 (b/min-size left last)) (total (fx+ (fx* left 3) last))
+           (qe (make-quadend a c d e end left last rem0 depth mask orig)))
+      (quad4-d11 s tab11 (fx+ (fxshl a 3) 56) (fx+ (fxshl c 3) 56) (fx+ (fxshl d 3) 56) (fx+ (fxshl e 3) 56)
+                 ap cp dp ep 0 rem0 left (u8-vec-make total 0) qe)))
 
   ;; Pairing only helps when short codes cover at least half of this prefix table.
   (def- pair-coverage ((tab i32-vec) (depth i64) (mask i64) (i i64) (need i64)) -> bool
@@ -323,42 +321,32 @@
       (if (fx< base floor) (res-refill s end floor cur depth mask tab left out)
         (pair-loop s end floor base (bytes-u56-at s p) (fx- cur base) depth mask tab steps left out))))
 
-  ;; Starts the paired reader after checking this stream's end marker, writing directly into affine out.
-  (def- pair-into ((s str) (p i64) (end i64) (depth i64) (mask i64) (tab i32-vec) (steps i32-vec)
-                   (n i64) (out !strbuf)) -> !strbuf
-    (let ((cur (f/reverse-end s p end)))
-      (if (fx< cur 0) (strbuf-new 0)
-        (pair-refill s end (fxshl p 3) cur depth mask tab steps n out))))
-
-  ;; Decodes four short streams directly into one !strbuf using the native depth-bit table (avoids widen11 overhead).
+  ;; Decodes four short streams directly into one !strbuf using pre-validated reverse-stream cursors.
   (def- small-four ((s str) (a i64) (c i64) (d i64) (e i64) (end i64)
+                    (ap i64) (cp i64) (dp i64) (ep i64)
                     (depth i64) (mask i64) (tab i32-vec) (k i64) (last i64) (n i64)) -> (values bool str)
-    (let ((ap (f/reverse-end s a c))
-          (cp (f/reverse-end s c d))
-          (dp (f/reverse-end s d e))
-          (ep (f/reverse-end s e end)))
-      (if (or (fx< ap 0) (fx< cp 0) (fx< dp 0) (fx< ep 0))
+    (let (((b1 !strbuf) (res-refill s c (fxshl a 3) ap depth mask tab k (strbuf-new n))))
+      (if (not (fx= (strbuf-len b1) k))
         (values nil "")
-        (let (((b1 !strbuf) (res-refill s c (fxshl a 3) ap depth mask tab k (strbuf-new n))))
-          (if (not (fx= (strbuf-len b1) k))
+        (let (((b2 !strbuf) (res-refill s d (fxshl c 3) cp depth mask tab k b1)))
+          (if (not (fx= (strbuf-len b2) (fx* k 2)))
             (values nil "")
-            (let (((b2 !strbuf) (res-refill s d (fxshl c 3) cp depth mask tab k b1)))
-              (if (not (fx= (strbuf-len b2) (fx* k 2)))
-                (values nil "")
-                (let (((b3 !strbuf) (res-refill s e (fxshl d 3) dp depth mask tab k b2)))
-                  (cond
-                    ((not (fx= (strbuf-len b3) (fx* k 3))) (values nil ""))
-                    ((fx= last 0)
-                     (if (fx= ep (fxshl e 3)) (values t (strbuf-to-str b3)) (values nil "")))
-                    (t
-                     (let ((out (strbuf-to-str (res-refill s end (fxshl e 3) ep depth mask tab last b3))))
-                       (if (fx= (len out) n) (values t out) (values nil "")))))))))))))
+            (let (((b3 !strbuf) (res-refill s e (fxshl d 3) dp depth mask tab k b2)))
+              (cond
+                ((not (fx= (strbuf-len b3) (fx* k 3))) (values nil ""))
+                ((fx= last 0)
+                 (if (fx= ep (fxshl e 3)) (values t (strbuf-to-str b3)) (values nil "")))
+                (t
+                 (let ((out (strbuf-to-str (res-refill s end (fxshl e 3) ep depth mask tab last b3))))
+                   (if (fx= (len out) n) (values t out) (values nil "")))))))))))
 
   ;; Decodes a single-stream Huffman literal section into one pre-sized !strbuf, caching tab11 once above 1 KiB.
+  ;; Rejects streams with fewer than n payload bits before allocating widen11 or output buffers (each code >= 1 bit).
   (def- huff-stream ((s str) (p i64) (end i64) (tree Huff) (n i64)) -> (values bool str Huff)
     (let ((cur (f/reverse-end s p end)))
       (cond ((fx< cur 0) (values nil "" tree))
             ((fx= n 0) (values (fx= cur (fxshl p 3)) "" tree))
+            ((fx< (fx- cur (fxshl p 3)) n) (values nil "" tree))
             (t (let* ((depth (huff-depth tree)) (mask (fx- (fxshl 1 depth) 1))
                       (tab (huff-tab tree)) (cached (huff-tab11 tree))
                       (has11 (fx= (i32-vec-len cached) 2048)))
@@ -372,36 +360,43 @@
 
   ;; Decodes four independent streams using paired lookup, compact native-depth streaming (< 2 KiB),
   ;; or 4-lane interleaved d11 loops (caching tab11 on tree for reused-table blocks).
+  ;; Validates all four reverse-stream end markers and 1-bit/symbol lower bounds before allocating tables or output.
   (def- four-streams ((s str) (p i64) (end i64) (tree Huff) (n i64)) -> (values bool str Huff)
     (if (or (fx< n 6) (fx> (fx+ p 6) end)) (values nil "" tree)
       (let* ((a (fx+ p 6)) (c (fx+ a (bytes-u16-at s p))) (d (fx+ c (bytes-u16-at s (fx+ p 2))))
              (e (fx+ d (bytes-u16-at s (fx+ p 4)))) (k (fxshr (fx+ n 3) 2)) (last (fx- n (fx* k 3))))
         (if (or (fx< last 0) (fx>= e end)) (values nil "" tree)
-          (let* ((depth (huff-depth tree)) (size (fxshl 1 depth)) (mask (fx- size 1))
-                 (tab (huff-tab tree)) (cached (huff-tab11 tree))
-                 (has11 (fx= (i32-vec-len cached) 2048))
-                 (use-pair (and (fx>= n (fx* size 16))
-                                (fx<= (fx* 2 (fxand (i32-vec-ref tab mask) 15)) depth)
-                                (pair-coverage tab depth mask 0 (fxshr size 1)))))
-            (cond
-              (use-pair
-               (let* ((steps (pair-table tab depth 0 mask (i32-vec-make size 0)))
-                      ((b1 !strbuf) (pair-into s a c depth mask tab steps k (strbuf-new n))))
-                 (if (not (fx= (strbuf-len b1) k)) (values nil "" tree)
-                   (let (((b2 !strbuf) (pair-into s c d depth mask tab steps k b1)))
-                     (if (not (fx= (strbuf-len b2) (fx* k 2))) (values nil "" tree)
-                       (let (((b3 !strbuf) (pair-into s d e depth mask tab steps k b2)))
-                         (if (not (fx= (strbuf-len b3) (fx* k 3))) (values nil "" tree)
-                           (let ((out (strbuf-to-str (pair-into s e end depth mask tab steps last b3))))
-                             (if (fx= (len out) n) (values t out tree) (values nil "" tree))))))))))
-              ((and (not has11) (fx< n 2048))
-               (bind ((ok bool) (decoded str)) (small-four s a c d e end depth mask tab k last n)
-                 (values ok decoded tree)))
-              (t
-               (let* ((tab11 (if has11 cached (widen11 tab (fx- 11 depth) 0 (i32-vec-make 2048 0))))
-                      (tree2 (if has11 tree (make-huff depth tab tab11))))
-                 (bind ((ok bool) (decoded str)) (quad4-start s a c d e end tab11 depth mask tab k last)
-                   (values ok decoded tree2))))))))))
+          (let ((ap (f/reverse-end s a c)) (cp (f/reverse-end s c d))
+                (dp (f/reverse-end s d e)) (ep (f/reverse-end s e end)))
+            (if (or (fx< ap 0) (fx< cp 0) (fx< dp 0) (fx< ep 0)
+                    (fx< (fx- ap (fxshl a 3)) k) (fx< (fx- cp (fxshl c 3)) k)
+                    (fx< (fx- dp (fxshl d 3)) k) (fx< (fx- ep (fxshl e 3)) last))
+              (values nil "" tree)
+              (let* ((depth (huff-depth tree)) (size (fxshl 1 depth)) (mask (fx- size 1))
+                     (tab (huff-tab tree)) (cached (huff-tab11 tree))
+                     (has11 (fx= (i32-vec-len cached) 2048))
+                     (use-pair (and (fx>= n (fx* size 16))
+                                    (fx<= (fx* 2 (fxand (i32-vec-ref tab mask) 15)) depth)
+                                    (pair-coverage tab depth mask 0 (fxshr size 1)))))
+                (cond
+                  (use-pair
+                   (let* ((steps (pair-table tab depth 0 mask (i32-vec-make size 0)))
+                          ((b1 !strbuf) (pair-refill s c (fxshl a 3) ap depth mask tab steps k (strbuf-new n))))
+                     (if (not (fx= (strbuf-len b1) k)) (values nil "" tree)
+                       (let (((b2 !strbuf) (pair-refill s d (fxshl c 3) cp depth mask tab steps k b1)))
+                         (if (not (fx= (strbuf-len b2) (fx* k 2))) (values nil "" tree)
+                           (let (((b3 !strbuf) (pair-refill s e (fxshl d 3) dp depth mask tab steps k b2)))
+                             (if (not (fx= (strbuf-len b3) (fx* k 3))) (values nil "" tree)
+                               (let ((out (strbuf-to-str (pair-refill s end (fxshl e 3) ep depth mask tab steps last b3))))
+                                 (if (fx= (len out) n) (values t out tree) (values nil "" tree))))))))))
+                  ((and (not has11) (fx< n 2048))
+                   (bind ((ok bool) (decoded str)) (small-four s a c d e end ap cp dp ep depth mask tab k last n)
+                     (values ok decoded tree)))
+                  (t
+                   (let* ((tab11 (if has11 cached (widen11 tab (fx- 11 depth) 0 (i32-vec-make 2048 0))))
+                          (tree2 (if has11 tree (make-huff depth tab tab11))))
+                     (bind ((ok bool) (decoded str)) (quad4-start s a c d e end ap cp dp ep tab11 depth mask tab k last)
+                       (values ok decoded tree2))))))))))))
 
   ;; Return literals or a nonempty error; a negative position specifically signals a size limit.
   (def literals-budget ((s str) (p i64) (end i64) (prev Huff) (max i64) (msg str)) -> (values str i64 Huff str i64 i64)

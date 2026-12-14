@@ -494,8 +494,8 @@
 
   ;; Violations of parameter declarations: dense ids 0..n-1, valid KParam region and element type, finite
   ;; endpoints with lo <= def <= hi, rounded endpoints satisfying any stability limit, no duplicate slots.
-  (def- param-violations ((k ir/Kernel) (ps (list ParamSpec)) (idx i64) (used (list str))) -> (list str)
-    (if (null ps) nil
+  (def- param-violations ((k ir/Kernel) (ps (list ParamSpec)) (idx i64) (used (list str)) (acc (list str))) -> (list str)
+    (if (null ps) (reverse acc)
       (let* ((pr (car ps))
              (r (ir/kernel-find-region k (paramspec-region pr)))
              (slot (cat (paramspec-region pr) ":" (str (paramspec-index pr))))
@@ -522,12 +522,11 @@
                    (cat "param '" (paramspec-name pr) "': default outside [lo, hi]"))
                   ((not stab-ok) (cat "param '" (paramspec-name pr) "': rounded endpoint or default violates stability limit"))
                   (t ""))))
-        (append (if (equal v "") nil (list v))
-                (param-violations k (cdr ps) (fx+ idx 1) (cons slot used))))))
+        (param-violations k (cdr ps) (fx+ idx 1) (cons slot used) (if (equal v "") acc (cons v acc))))))
 
   ;; Violations of table declarations.
-  (def- table-violations ((k ir/Kernel) (ts (list TableSpec)) (idx i64) (used (list str))) -> (list str)
-    (if (null ts) nil
+  (def- table-violations ((k ir/Kernel) (ts (list TableSpec)) (idx i64) (used (list str)) (acc (list str))) -> (list str)
+    (if (null ts) (reverse acc)
       (let* ((tb (car ts))
              (r (ir/kernel-find-region k (tablespec-region tb)))
              (v (cond
@@ -543,8 +542,8 @@
                   ((not (or (null (tablespec-defaults tb)) (fx= (len (tablespec-defaults tb)) (tablespec-length tb))))
                    (cat "table '" (tablespec-name tb) "': defaults length must be 0 or length"))
                   (t ""))))
-        (append (if (equal v "") nil (list v))
-                (table-violations k (cdr ts) (fx+ idx 1) (cons (tablespec-region tb) used))))))
+        (table-violations k (cdr ts) (fx+ idx 1) (cons (tablespec-region tb) used)
+                          (if (equal v "") acc (cons v acc))))))
 
   ;; True when xs is a permutation of 0 .. n - 1.
   (def- perm-p ((xs (list i64)) (n i64)) -> bool (and (fx= (len xs) n) (perm-walk xs n nil)))
@@ -638,9 +637,9 @@
 
   ;; Violations of coefficient-bank declarations, including compile-time bank validation and crossfade checks.
   (def- bank-violations ((k ir/Kernel) (rs (list ResetInit)) (bs (list BankSpec)) (idx i64)
-                         (used (list str)) (used-states (list str)) (used-steps (list i64)))
+                         (used (list str)) (used-states (list str)) (used-steps (list i64)) (acc (list str)))
       -> (list str)
-    (if (null bs) nil
+    (if (null bs) (reverse acc)
       (let* ((b (car bs))
              (sz (bankspec-size b))
              (us (bankspec-unit-size b))
@@ -675,9 +674,9 @@
                    (cat "bank '" (bankspec-name b) "': state_regions must name KState regions"))
                   ((not (equal xfe "")) (cat "bank '" (bankspec-name b) "': " xfe))
                   (t ""))))
-        (append (if (equal v "") nil (list v))
-                (bank-violations k rs (cdr bs) (fx+ idx 1) (append bregs used) (append sregs used-states)
-                                 (if (fx>= si 0) (cons si used-steps) used-steps))))))
+        (bank-violations k rs (cdr bs) (fx+ idx 1) (append bregs used) (append sregs used-states)
+                         (if (fx>= si 0) (cons si used-steps) used-steps)
+                         (if (equal v "") acc (cons v acc))))))
 
   ;; True when every name in `ns` is a KState region of `k` sharing one single non-`"_sched"` node owner.
   (def- state-regs-ok ((k ir/Kernel) (ns (list str))) -> bool (state-regs-same-owner k ns ""))
@@ -693,8 +692,8 @@
         nil)))
 
   ;; Violations of delay declarations (and verify every delay line referenced by steps is declared).
-  (def- delay-violations ((k ir/Kernel) (ds (list DelaySpec)) (seen (list str))) -> (list str)
-    (if (null ds) nil
+  (def- delay-violations ((k ir/Kernel) (ds (list DelaySpec)) (seen (list str)) (acc (list str))) -> (list str)
+    (if (null ds) (reverse acc)
       (let* ((d (car ds))
              (rn (delayspec-region d))
              (r (ir/kernel-find-region k rn))
@@ -708,7 +707,7 @@
                   ((not (and (fx> (ir/region-count r) 0) (fx= (fxand (ir/region-count r) (fx- (ir/region-count r) 1)) 0)))
                    (cat "delay '" rn "': capacity must be a positive power of two"))
                   (t ""))))
-        (append (if (equal v "") nil (list v)) (delay-violations k (cdr ds) (cons rn seen))))))
+        (delay-violations k (cdr ds) (cons rn seen) (if (equal v "") acc (cons v acc))))))
 
   ;; Collect delay line names referenced in statements.
   (def- stmts-delay-names ((ss (list ir/Stmt)) (acc (list str))) -> (list str)
@@ -749,16 +748,16 @@
     (if (null sts) acc (all-step-delays (cdr sts) (stmts-delay-names (ir/step-body (car sts)) acc))))
 
   ;; Delay names in `refs` missing from `decls`.
-  (def- undeclared-delays ((refs (list str)) (decls (list str))) -> (list str)
-    (cond ((null refs) nil)
+  (def- undeclared-delays ((refs (list str)) (decls (list str)) (acc (list str))) -> (list str)
+    (cond ((null refs) (reverse acc))
           ((null (member (car refs) decls))
-           (cons (cat "delay line '" (car refs) "' is used in a step but not declared in delays")
-                 (undeclared-delays (cdr refs) decls)))
-          (t (undeclared-delays (cdr refs) decls))))
+           (undeclared-delays (cdr refs) decls
+             (cons (cat "delay line '" (car refs) "' is used in a step but not declared in delays") acc)))
+          (t (undeclared-delays (cdr refs) decls acc))))
 
   ;; Extract declared delay region names.
-  (def- delay-names ((ds (list DelaySpec))) -> (list str)
-    (if (null ds) nil (cons (delayspec-region (car ds)) (delay-names (cdr ds)))))
+  (def- delay-names ((ds (list DelaySpec)) (acc (list str))) -> (list str)
+    (if (null ds) (reverse acc) (delay-names (cdr ds) (cons (delayspec-region (car ds)) acc))))
 
   ;; True when wire `w` is valid at step index `limit` (only referencing kernel inputs or frame steps `< limit`).
   (def- wire-ok-p ((k ir/Kernel) (limit i64) (w Wire)) -> bool
@@ -777,29 +776,28 @@
           (ows (program-out-wires p)))
       (append
         (if (fx= (len sws) (len (ir/kernel-steps k)))
-          (step-wire-check k (ir/kernel-steps k) sws 0)
+          (step-wire-check k (ir/kernel-steps k) sws 0 nil)
           (list "step_wires length must equal the number of steps"))
         (if (fx= (len ows) (ir/kernel-chans-out k))
-          (wires-check k (len (ir/kernel-steps k)) ows "out_wires")
+          (wires-check k (len (ir/kernel-steps k)) ows "out_wires" nil)
           (list "out_wires length must equal channels_out")))))
 
   ;; Check each step's input wire list.
-  (def- step-wire-check ((k ir/Kernel) (sts (list ir/Step)) (sws (list (list Wire))) (si i64)) -> (list str)
-    (if (null sts) nil
+  (def- step-wire-check ((k ir/Kernel) (sts (list ir/Step)) (sws (list (list Wire))) (si i64) (acc (list str))) -> (list str)
+    (if (null sts) acc
       (let* ((st (car sts)) (ws (car sws))
              (want (match (ir/step-kind st) ((ir/SKFrame) (ir/step-ins st)) ((ir/SKBlock _) (ir/step-ins st)) (_ 0)))
-             (limit (match (ir/step-kind st) ((ir/SKFrame) si) (_ (len (ir/kernel-steps k))))))
-        (append
-          (if (fx= (len ws) want)
-            (wires-check k limit ws (cat "step " (str si) " wires"))
-            (list (cat "step " (str si) ": wire count must equal " (str want))))
-          (step-wire-check k (cdr sts) (cdr sws) (fx+ si 1))))))
+             (limit (match (ir/step-kind st) ((ir/SKFrame) si) (_ (len (ir/kernel-steps k)))))
+             (errs (if (fx= (len ws) want)
+                     (wires-check k limit ws (cat "step " (str si) " wires") nil)
+                     (list (cat "step " (str si) ": wire count must equal " (str want))))))
+        (step-wire-check k (cdr sts) (cdr sws) (fx+ si 1) (append acc errs)))))
 
   ;; Check every wire in `ws`.
-  (def- wires-check ((k ir/Kernel) (limit i64) (ws (list Wire)) (lbl str)) -> (list str)
-    (if (null ws) nil
-      (append (if (wire-ok-p k limit (car ws)) nil (list (cat lbl ": invalid or non-topological wire")))
-              (wires-check k limit (cdr ws) lbl))))
+  (def- wires-check ((k ir/Kernel) (limit i64) (ws (list Wire)) (lbl str) (acc (list str))) -> (list str)
+    (if (null ws) (reverse acc)
+      (wires-check k limit (cdr ws) lbl
+        (if (wire-ok-p k limit (car ws)) acc (cons (cat lbl ": invalid or non-topological wire") acc)))))
 
   ;; True when value `v` matches element type `e` (for EF32, exact binary32 value, finite when `must-finite`).
   (def- val-elem-ok ((e ir/Elem) (v ev/Val) (must-finite bool)) -> bool
@@ -819,11 +817,11 @@
 
   ;; Violations of `resets` (KState reset images, finite floats) and `consts` (KConst tables).
   (def- init-violations ((k ir/Kernel) (rs (list ResetInit)) (cs (list ConstInit))) -> (list str)
-    (append (reset-check k rs nil) (const-check k cs nil)))
+    (append (reset-check k rs nil nil) (const-check k cs nil nil)))
 
   ;; Check reset images.
-  (def- reset-check ((k ir/Kernel) (rs (list ResetInit)) (seen (list str))) -> (list str)
-    (if (null rs) nil
+  (def- reset-check ((k ir/Kernel) (rs (list ResetInit)) (seen (list str)) (acc (list str))) -> (list str)
+    (if (null rs) (reverse acc)
       (let* ((ri (car rs)) (rn (resetinit-region ri)) (r (ir/kernel-find-region k rn))
              (v (cond ((not (null (member rn seen))) (cat "reset '" rn "': duplicate"))
                       ((null r) (cat "reset '" rn "': unknown region"))
@@ -834,12 +832,12 @@
                       ((not (all-vals-ok (ir/region-elem r) (resetinit-values ri) t))
                        (cat "reset '" rn "': invalid or non-finite reset value"))
                       (t ""))))
-        (append (if (equal v "") nil (list v)) (reset-check k (cdr rs) (cons rn seen))))))
+        (reset-check k (cdr rs) (cons rn seen) (if (equal v "") acc (cons v acc))))))
 
   ;; Check constant table initializers (every KConst region must have one).
-  (def- const-check ((k ir/Kernel) (cs (list ConstInit)) (seen (list str))) -> (list str)
+  (def- const-check ((k ir/Kernel) (cs (list ConstInit)) (seen (list str)) (acc (list str))) -> (list str)
     (if (null cs)
-      (missing-consts (ir/kernel-const-regions k) seen)
+      (append (reverse acc) (missing-consts (ir/kernel-const-regions k) seen nil))
       (let* ((ci (car cs)) (rn (constinit-region ci)) (r (ir/kernel-find-region k rn))
              (v (cond ((not (null (member rn seen))) (cat "const '" rn "': duplicate"))
                       ((null r) (cat "const '" rn "': unknown region"))
@@ -849,15 +847,15 @@
                       ((not (all-vals-ok (ir/region-elem r) (constinit-values ci) nil))
                        (cat "const '" rn "': value does not fit region element type"))
                       (t ""))))
-        (append (if (equal v "") nil (list v)) (const-check k (cdr cs) (cons rn seen))))))
+        (const-check k (cdr cs) (cons rn seen) (if (equal v "") acc (cons v acc))))))
 
   ;; KConst regions that lack a ConstInit entry.
-  (def- missing-consts ((rs (list ir/Region)) (seen (list str))) -> (list str)
-    (cond ((null rs) nil)
+  (def- missing-consts ((rs (list ir/Region)) (seen (list str)) (acc (list str))) -> (list str)
+    (cond ((null rs) (reverse acc))
           ((null (member (ir/region-name (car rs)) seen))
-           (cons (cat "const region '" (ir/region-name (car rs)) "' has no ConstInit data")
-                 (missing-consts (cdr rs) seen)))
-          (t (missing-consts (cdr rs) seen))))
+           (missing-consts (cdr rs) seen
+             (cons (cat "const region '" (ir/region-name (car rs)) "' has no ConstInit data") acc)))
+          (t (missing-consts (cdr rs) seen acc))))
 
   ;; Violations of the standard template regions required by the scheduler and ABI (including non-aliasing).
   (def- tmpl-region-violations ((p Program)) -> (list str)
@@ -887,8 +885,8 @@
                   (req-reg k (program-stats p) (ir/KStats) (ir/EI64) (STAT-COUNT) "")
                   (append
                     (req-reg k (program-sched p) (ir/KState) (ir/EI32) scnt "_sched")
-                    (append (block-buf-violations k (ir/kernel-steps k) (program-block-bufs p) 0 (list (program-sched p)))
-                            (extra-block-buf-entries (ir/kernel-steps k) (program-block-bufs p) nil)))))))))))
+                    (append (block-buf-violations k (ir/kernel-steps k) (program-block-bufs p) 0 (list (program-sched p)) nil)
+                            (extra-block-buf-entries (ir/kernel-steps k) (program-block-bufs p) nil nil)))))))))))
 
   ;; Check one required template region.
   (def- req-reg ((k ir/Kernel) (rn str) (kd ir/RKind) (el ir/Elem) (cnt i64) (own str)) -> (list str)
@@ -901,26 +899,26 @@
 
   ;; Check that every `SKBlock` step has distinct matching `_sched` block-buffer regions.
   (def- block-buf-violations ((k ir/Kernel) (sts (list ir/Step)) (bb (list (pair i64 (list str)))) (si i64)
-                              (used (list str))) -> (list str)
-    (if (null sts) nil
+                              (used (list str)) (acc (list str))) -> (list str)
+    (if (null sts) acc
       (match (ir/step-kind (car sts))
         ((ir/SKBlock b)
          (let ((ns (assoc-strs bb si)))
            (if (fx= (len ns) (ir/step-ins (car sts)))
              (let ((pr (check-blk-reg-list k ns b used nil)))
-               (append (car pr) (block-buf-violations k (cdr sts) bb (fx+ si 1) (cdr pr))))
-             (cons (cat "block step " (str si) ": block buffer list length mismatch")
-                   (block-buf-violations k (cdr sts) bb (fx+ si 1) used)))))
-        (_ (block-buf-violations k (cdr sts) bb (fx+ si 1) used)))))
+               (block-buf-violations k (cdr sts) bb (fx+ si 1) (cdr pr) (append acc (car pr))))
+             (block-buf-violations k (cdr sts) bb (fx+ si 1) used
+               (append acc (list (cat "block step " (str si) ": block buffer list length mismatch")))))))
+        (_ (block-buf-violations k (cdr sts) bb (fx+ si 1) used acc)))))
 
   ;; Reject duplicate or non-block entries in `block-bufs`.
-  (def- extra-block-buf-entries ((sts (list ir/Step)) (bb (list (pair i64 (list str)))) (seen (list i64))) -> (list str)
-    (if (null bb) nil
+  (def- extra-block-buf-entries ((sts (list ir/Step)) (bb (list (pair i64 (list str)))) (seen (list i64)) (acc (list str))) -> (list str)
+    (if (null bb) (reverse acc)
       (let* ((si (car (car bb)))
              (ok (and (fx>= si 0) (fx< si (len sts)) (null (member si seen))
                       (match (ir/step-kind (nth si sts)) ((ir/SKBlock _) t) (_ nil)))))
-        (append (if ok nil (list (cat "block_bufs entry for step " (str si) " is duplicate or not an SKBlock")))
-                (extra-block-buf-entries sts (cdr bb) (cons si seen))))))
+        (extra-block-buf-entries sts (cdr bb) (cons si seen)
+          (if ok acc (cons (cat "block_bufs entry for step " (str si) " is duplicate or not an SKBlock") acc))))))
 
   ;; Find the string list for key `k` in an association list.
   (def- assoc-strs ((xs (list (pair i64 (list str)))) (k i64)) -> (list str)
@@ -936,12 +934,12 @@
         (check-blk-reg-list k (cdr ns) b (cons rn used) (append acc (append e1 e2))))))
 
   ;; Check delay-line read-before-write vs write-before-read order per step (section 5.4).
-  (def- delay-order-violations ((sts (list ir/Step)) (si i64)) -> (list str)
-    (if (null sts) nil
+  (def- delay-order-violations ((sts (list ir/Step)) (si i64) (acc (list str))) -> (list str)
+    (if (null sts) (reverse acc)
       (let ((bad (ord-err (order-stmts (make-wsets nil nil) (ir/step-body (car sts))))))
-        (append (if (equal bad "") nil
-                  (list (cat "step " (str si) ": delay line '" bad "' has mixed read/write order across paths")))
-                (delay-order-violations (cdr sts) (fx+ si 1))))))
+        (delay-order-violations (cdr sts) (fx+ si 1)
+          (if (equal bad "") acc
+            (cons (cat "step " (str si) ": delay line '" bad "' has mixed read/write order across paths") acc))))))
 
   ;; Write sets (must/may) for delay-order verification.
   (struct Wsets (must (list str)) (may (list str)))
@@ -954,8 +952,13 @@
     (cond ((null xs) ys) ((null (member (car xs) ys)) (s-union (cdr xs) (cons (car xs) ys))) (t (s-union (cdr xs) ys))))
 
   ;; Intersection of string lists.
-  (def- s-inter ((xs (list str)) (ys (list str))) -> (list str)
-    (cond ((null xs) nil) ((null (member (car xs) ys)) (s-inter (cdr xs) ys)) (t (cons (car xs) (s-inter (cdr xs) ys)))))
+  (def- s-inter-acc ((xs (list str)) (ys (list str)) (acc (list str))) -> (list str)
+    (cond ((null xs) (reverse acc))
+          ((null (member (car xs) ys)) (s-inter-acc (cdr xs) ys acc))
+          (t (s-inter-acc (cdr xs) ys (cons (car xs) acc)))))
+
+  ;; Intersection of string lists.
+  (def- s-inter ((xs (list str)) (ys (list str))) -> (list str) (s-inter-acc xs ys nil))
 
   ;; First delay line read in `e` that is in `may` but not `must`, or "".
   (def- mixed-in ((w Wsets) (ls (list str))) -> str
@@ -1046,18 +1049,18 @@
 
   ;; Check cross-step delay ordering: a delay line written in an earlier frame step cannot be read in a later
   ;; frame step (section 5.4: split read/write steps must place read before write).
-  (def- cross-step-delay-order ((sts (list ir/Step)) (si i64) (written (list str))) -> (list str)
-    (if (null sts) nil
+  (def- cross-step-delay-order ((sts (list ir/Step)) (si i64) (written (list str)) (acc (list str))) -> (list str)
+    (if (null sts) (reverse acc)
       (let ((st (car sts)))
         (match (ir/step-kind st)
           ((ir/SKFrame)
            (let* ((rds (stmts-delay-reads (ir/step-body st) nil))
                   (wrs (stmts-delay-writes (ir/step-body st) nil))
                   (bad (find-written-read rds written)))
-             (append (if (equal bad "") nil
-                       (list (cat "step " (str si) ": reads delay line '" bad "' after an earlier step wrote it")))
-                     (cross-step-delay-order (cdr sts) (fx+ si 1) (s-union wrs written)))))
-          (_ (cross-step-delay-order (cdr sts) (fx+ si 1) written))))))
+             (cross-step-delay-order (cdr sts) (fx+ si 1) (s-union wrs written)
+               (if (equal bad "") acc
+                 (cons (cat "step " (str si) ": reads delay line '" bad "' after an earlier step wrote it") acc)))))
+          (_ (cross-step-delay-order (cdr sts) (fx+ si 1) written acc))))))
 
   ;; First name in `rds` that appears in `written`, or "".
   (def- find-written-read ((rds (list str)) (written (list str))) -> str
@@ -1075,14 +1078,14 @@
             (append (chk/kernel-check-violations k)
               (append (wk/ceiling-violations-with-xf k (sched-template-costs p) (xf-fade-lens (program-banks p) nil))
                 (append (tmpl-region-violations p)
-                  (append (param-violations k (program-params p) 0 nil)
-                    (append (table-violations k (program-tables p) 0 nil)
-                      (append (bank-violations k (program-resets p) (program-banks p) 0 nil nil nil)
-                        (append (delay-violations k (program-delays p) nil)
+                  (append (param-violations k (program-params p) 0 nil nil)
+                    (append (table-violations k (program-tables p) 0 nil nil)
+                      (append (bank-violations k (program-resets p) (program-banks p) 0 nil nil nil nil)
+                        (append (delay-violations k (program-delays p) nil nil)
                           (append (undeclared-delays (all-step-delays (ir/kernel-steps k) nil)
-                                                     (delay-names (program-delays p)))
-                            (append (delay-order-violations (ir/kernel-steps k) 0)
-                              (append (cross-step-delay-order (ir/kernel-steps k) 0 nil)
+                                                     (delay-names (program-delays p) nil) nil)
+                            (append (delay-order-violations (ir/kernel-steps k) 0 nil)
+                              (append (cross-step-delay-order (ir/kernel-steps k) 0 nil nil)
                                 (append wv
                                   (append (if (null wv) (grd/guard-violations k (all-wire-refs (program-step-wires p) nil)) nil)
                                     (append (init-violations k (program-resets p) (program-consts p))

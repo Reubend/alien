@@ -50,10 +50,42 @@
            (let* ((four (rle-four ctx)) (a (if four (fxshr v 4) v)) (b (if four (fxand v 15) v)))
              (commands ctx q (fx+ x n) y next (encoded out (fx+ (fx* y (rle-w ctx)) x) n a b))))))))
 
-  ;; Decodes bottom-up indices after checking the explicit stream budget and previously validated geometry.
+  ;; Zero-allocation pre-scan verifying every RLE command, raster bound, delta, absolute run, command budget,
+  ;; and mandatory EOB marker before allocating the w*h index buffer (blocks small-input allocation bombs).
+  (def- validate-rle ((ctx Rle) (p i64) (x i64) (y i64) (left i64)) -> (res/Result bool str)
+    (if (or (fx<= left 0) (fx> (fx+ p 2) (rle-end ctx)))
+      (res/Err "bmp: truncated or oversized RLE stream")
+      (let* ((s (rle-s ctx)) (n (byte s p)) (v (byte s (fx+ p 1))) (q (fx+ p 2)) (next (fx- left 1)))
+        (cond
+          ((fx= n 0)
+           (cond
+             ((fx= v 1) (res/Ok t))
+             ((fx>= y (rle-h ctx)) (res/Err "bmp: RLE beyond final row"))
+             ((fx= v 0) (validate-rle ctx q 0 (fx+ y 1) next))
+             ((fx= v 2)
+              (if (fx> (fx+ q 2) (rle-end ctx))
+                (res/Err "bmp: truncated RLE delta")
+                (let* ((nx (fx+ x (byte s q))) (ny (fx+ y (byte s (fx+ q 1)))))
+                  (if (or (fx> nx (rle-w ctx)) (fx>= ny (rle-h ctx)))
+                    (res/Err "bmp: invalid RLE delta")
+                    (validate-rle ctx (fx+ q 2) nx ny next)))))
+             (t
+              (let* ((four (rle-four ctx)) (nb (if four (fxshr (fx+ v 1) 1) v))
+                     (q2 (fx+ q (fx+ nb (fxand nb 1)))))
+                (if (or (fx> q2 (rle-end ctx)) (fx> v (fx- (rle-w ctx) x)))
+                  (res/Err "bmp: invalid RLE absolute run")
+                  (validate-rle ctx q2 (fx+ x v) y next))))))
+          ((or (fx>= y (rle-h ctx)) (fx> n (fx- (rle-w ctx) x)))
+           (res/Err "bmp: RLE run crosses row boundary"))
+          (t (validate-rle ctx q (fx+ x n) y next))))))
+
+  ;; Decodes bottom-up indices after validating the stream structure and EOF before raster allocation.
   (def decode-rle ((s str) (p i64) (end i64) (w i64) (h i64) (four bool) (limit i64)) -> (res/Result u8-vec str)
     (cond
       ((or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< (fx- end p) 2) (fx< limit 1))
        (res/Err "bmp: missing RLE stream"))
       ((or (fx<= w 0) (fx<= h 0) (fx> w (fx/ 8388608 h))) (res/Err "bmp: invalid RLE dimensions"))
-      (t (commands (make-rle s end w h four) p 0 0 limit (u8-vec-make (fx* w h) 0))))))
+      (t (let ((ctx (make-rle s end w h four)))
+           (match (validate-rle ctx p 0 0 limit)
+             ((res/Err e) (res/Err e))
+             ((res/Ok _) (commands ctx p 0 0 limit (u8-vec-make (fx* w h) 0)))))))))
