@@ -2,7 +2,7 @@
 ;;;
 ;;; Pure (`--strict-types --caps none`). One check per review finding (C1-C3, H1-H7, M1-M6); each reproduces the
 ;;; reported input and asserts the corrected outcome, and each one fails (or raises) on the reviewed revision.
-;;; `main` returns "SCICOMP_REGRESS_OK checks=46 ALL_TESTS_PASSED" or the names of the failing checks; every check
+;;; `main` returns "SCICOMP_REGRESS_OK checks=48 ALL_TESTS_PASSED" or the names of the failing checks; every check
 ;;; is also callable on its own with `--call`.
 
 (import result :as res)
@@ -967,6 +967,31 @@
          (fx= (ode/oderesult-nreject rb) (ode/oderesult-nreject ra))
          (fx= (ode/oderesult-nfev rb) (ode/oderesult-nfev ra)))))
 
+;; Specialized 3D ODE definitions covering stage-increment association near DBL_MAX and large offsets.
+(ode/define-rk45-3d reg-const014-3d (tt a b c)
+  ((f64+ 0.14e308 (f64* 0.0 a)) 0.0 0.0))
+
+(ode/define-rk45-3d reg-const010-3d (tt a b c)
+  ((f64+ 0.1e308 (f64* 0.0 a)) 0.0 0.0))
+
+(ode/define-rk45-3d reg-offset1e16-3d (tt a b c)
+  (1.0 (f64- a 1.0e16) 0.0))
+
+;; Verifies define-rk45-3d combines stage increments before adding y0 and falls back to exact unhoisted stages
+;; on extreme |h * k| steps: prevents false +Inf/-Inf overflow near DBL_MAX and spurious rejection at y0 = 1e16.
+(def reg-ode-stage-assoc () -> bool
+  (let* ((o1 (ode/ode-opts-full 1.0e-6 1.0e300 1 (f64/ 1.0 0.0) 1.0 0.0))
+         (o15 (ode/ode-opts-full 1.0e-6 1.0e300 1 (f64/ 1.0 0.0) 15.0 0.0))
+         (od (ode/ode-opts-full 1.0e-12 1.0e-12 100 (f64/ 1.0 0.0) 1.0 0.0))
+         (r-pos (reg-const014-3d 0.0 1.0 (f64-vec-from-list '(1.62e308 0.0 0.0)) (f64-vec-from-list '(1.0)) o1))
+         (r-neg (reg-const014-3d 0.0 1.0 (f64-vec-from-list '(-1.45e308 0.0 0.0)) (f64-vec-from-list '(1.0)) o1))
+         (r-h15 (reg-const010-3d 0.0 15.0 (f64-vec-from-list '(0.0 0.0 0.0)) (f64-vec-from-list '(15.0)) o15))
+         (r-drf (reg-offset1e16-3d 0.0 1.0 (f64-vec-from-list '(1.0e16 0.0 0.0)) (f64-vec-from-list '(1.0)) od)))
+    (and (match r-pos ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (fx= (ode/oderesult-naccept r) 1) (near (f64-vec-ref (ode/oderesult-y r) 0) 1.76e308 1.0e295))) ((res/Err _) nil))
+         (match r-neg ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (fx= (ode/oderesult-naccept r) 1) (near (f64-vec-ref (ode/oderesult-y r) 0) -1.31e308 1.0e295))) ((res/Err _) nil))
+         (match r-h15 ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (fx= (ode/oderesult-naccept r) 1) (near (f64-vec-ref (ode/oderesult-y r) 0) 1.5e308 1.0e295))) ((res/Err _) nil))
+         (match r-drf ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (fx= (ode/oderesult-naccept r) 1) (fx= (ode/oderesult-nreject r) 0) (fx= (ode/oderesult-nfev r) 7))) ((res/Err _) nil)))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -1019,5 +1044,6 @@
                     (tally "rev-spmv" (reg-rev-spmv))
                     (tally "rev-spline" (reg-rev-spline))
                     (tally "rev-quad" (reg-rev-quad))
-                    (tally "rev-ode" (reg-rev-ode)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=47 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "rev-ode" (reg-rev-ode))
+                    (tally "ode-stage-assoc" (reg-ode-stage-assoc)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=48 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
