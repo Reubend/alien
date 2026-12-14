@@ -224,3 +224,18 @@
 (def w4d-u64-mod-max ((x int)) -> int
   (mod (u64-xor x 11400714819323198485) 1152921504606846975))
 (export-c "w4d_u64_mod_max" w4d-u64-mod-max ((x u64)) -> i64 :on-error -77)
+
+;; 12. Path-sensitive `l.select` infeasible-arm `'bot` propagation across `l.fix.word`, `l.shl`, and `l.add`
+;; (Tier 1 across all 8 targets).
+(def w4d-sel-bot ((p int) (a i64) (b i64)) -> i64 (!ffi)
+  (if (or (<= p 0) (fx< a 0) (fx> a 100) (fx< b 0) (fx> b 100))
+    -1
+    (let ((z (fx- a 20)))
+      (if (fx>= z 0)
+        (let* ((u (ffi-read-u8 p 0))
+               (r0 (if (fx< a 10) z b))
+               (r1 (if (fx< a 10) (fxshl z 1) b))
+               (r2 (if (fx< a 10) (fx+ z b) b)))
+          (fx+ u (fx+ r0 (fx+ r1 r2))))
+        0))))
+(export-c "w4d_sel_bot" w4d-sel-bot ((p c-ptr) (a i32) (b i32)) -> i64 :on-error -77)

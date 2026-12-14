@@ -50,6 +50,7 @@
       "--globalize-symbol=xa_lf_slow_w4d_bigint_tag_bail"
       "--globalize-symbol=xa_lf_slow_w4d_args_12_sum"
       "--globalize-symbol=xa_lf_slow_w4d_unrolled_diff"
+      "--globalize-symbol=xa_lf_slow_w4d_sel_bot"
       "--globalize-symbol=xa_lf_slow_st2"))
 
   ;; Live x86-64 ELF parity arm (SysV gs:, Linux --lib-tc=r15, or Android tc-r15).

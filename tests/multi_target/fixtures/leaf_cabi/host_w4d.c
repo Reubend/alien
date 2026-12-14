@@ -49,6 +49,7 @@ D2(i64, w4d_bigint_tag_bail, i64, i64)
 D12(i64, w4d_args_12_sum)
 D4(i64, w4d_unrolled_diff, i64, void *, void *, void *)
 D3(i64, st2, void *, void *, i64)
+D3(i64, w4d_sel_bot, void *, i32, i32)
 i64 w4d_neg_u64_escape(i64);
 
 #define CHECK(e) do { if (!(e)) return __LINE__; } while (0)
@@ -220,6 +221,12 @@ int main(int argc, char **argv) {
     u8 sbuf[8] = {42, 1, 2, 3, 4, 5, 6, 7};
     PAR_FAST(st2, sbuf, sbuf, 3);
     PAR_FAST(st2, (void *)0, sbuf, 3);
+    PAR_FAST(w4d_sel_bot, sbuf, 25, 7);
+    PAR_FAST(w4d_sel_bot, sbuf, 5, 7);
+    PAR_FAST(w4d_sel_bot, (void *)0, 25, 7);
+    CHECK(w4d_sel_bot(sbuf, 25, 7) == 42 + 21);
+    CHECK(w4d_sel_bot(sbuf, 5, 7) == 0);
+    CHECK(w4d_sel_bot((void *)0, 25, 7) == -1);
   }
 
   say("W4D_OK\n", 7);

@@ -1897,6 +1897,50 @@
       (list "w4d-r3-l1-gm-neg-noadd-declines"
         (xa-be-leaf-st-unify (xa-be-leaf-stc-w4d-gm-neg "(= (sh i64) (l.sar hh (i 19)))") cps2k "i64") nil))))
 
+;; Wave 4D path-sensitive `l.select` `'bot` propagation and R5/R5u64 signed `rp` provenance preservation regressions.
+(def xa-be-leaf-stc-w4d-sel-rp-cases ()
+  (let* ((sel-pfx (cat "(air-module m (func f ((a val) (b val)) -> (val)"
+                       " (block e ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))"
+                       "  (= (c0 b1) (l.ge wa (i 0))) (br c0 e1 bad))"
+                       " (block e1 () (= (c1 b1) (l.le wa (i 800))) (br c1 e2 bad))"
+                       " (block e2 () (= (c2 b1) (l.ge wb (i 0))) (br c2 e3 bad))"
+                       " (block e3 () (= (c3 b1) (l.le wb (i 800))) (br c3 e4 bad))"
+                       " (block e4 () (= (z i64) (l.sub wa (i 160))) (= (cz b1) (l.ge z (i 0))) (br cz ok bad))"
+                       " (block bad () (= (zz val) (h.const (i 0))) (ret zz))"))
+         (sel-fw (cat sel-pfx " (block ok () (= (zf val) (l.fix.word z) (attr tag0 t)) (= (cs b1) (l.lt wa (i 80)))"
+                      "  (= (sr val) (l.select cs zf b)) (ret sr))))"))
+         (sel-shl (cat sel-pfx " (block ok () (= (y i64) (l.shl z (i 1))) (= (cs b1) (l.lt wa (i 80)))"
+                       "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))"))
+         (sel-add (cat sel-pfx " (block ok () (= (y i64) (l.add z wb)) (= (cs b1) (l.lt wa (i 80)))"
+                       "  (= (sr i64) (l.select cs y wb)) (= (sv val) (l.fix.word sr)) (ret sv))))"))
+         (afw (xa-be-leaf-st-an sel-fw '(("a" . "tagged-61-signed") ("b" . "tagged-61-signed"))))
+         (ashl (xa-be-leaf-st-an sel-shl '(("a" . "tagged-61-signed") ("b" . "tagged-61-signed"))))
+         (aadd (xa-be-leaf-st-an sel-add '(("a" . "tagged-61-signed") ("b" . "tagged-61-signed"))))
+         (rp-ret (cat "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))"
+                      " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w))"
+                      "  (ret bv))))"))
+         (rp-mod (cat "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div))"
+                      " (block e ((x val)) (= (w i64) (l.val.bits x)) (= (d val) (h.const (i 7))) (= (wd i64) (l.val.bits d))"
+                      "  (= (bv val) (call.rt (sym rt_w1d_u64_to_val) w)) (= (w0 i64) (l.val.bits bv))"
+                      "  (= (ov i64) (l.or w0 wd)) (= (t0 i64) (l.and ov (i 7))) (= (c0 b1) (l.eq t0 (i 0))) (br c0 mfast mcold))"
+                      " (block mfast () (= (s0 i64) (l.sar w0 (i 3))) (= (s1 i64) (l.sar wd (i 3)))"
+                      "  (= (rm i64) (l.srem s0 s1)) (= (rs i64) (l.shl rm (i 3))) (= (rv val) (l.fix.word rs)) (jump mjn rv))"
+                      " (block mcold () (attrs cold) (= (cm val) (call.rt (sym rt_mod2) bv d)) (jump mjn cm))"
+                      " (block mjn ((mr val)) (ret mr))))"))
+         (ref-r5 (let ((r0 (xa-be-leaf-rw-of-fn-ex (xa-be-leaf-st-fn rp-ret "") '(("x" . "i64")) "u64" (map))))
+                   (put r0 "rp" (put (get r0 "rp") "w" 'signed))))
+         (ref-m (let ((r0 (xa-be-leaf-rw-of-fn-ex (xa-be-leaf-st-fn rp-mod "") '(("x" . "i64")) "u64" (map))))
+                  (put r0 "rp" (put (get r0 "rp") "w" 'signed))))
+         (res-m (xa-be-leaf-rw-r5u64 ref-m)))
+    (list
+      (list "w4d-sel-bot-fixword-exact-live-arm" (xa-be-leaf-st-av afw "ok" "sr") (list 0 800 t))
+      (list "w4d-sel-bot-shl-exact-live-arm" (xa-be-leaf-st-av ashl "ok" "sr") (list 0 800 t))
+      (list "w4d-sel-bot-add-exact-live-arm" (xa-be-leaf-st-av aadd "ok" "sr") (list 0 800 t))
+      (list "w4d-r5-signed-rp-conflict-declines" (xa-be-leaf-rw-r5 ref-r5 "e") 'fail)
+      (list "w4d-r5u64-signed-rp-ret-conflict-declines" (xa-be-leaf-rw-r5u64 ref-r5) 'fail)
+      (list "w4d-r5u64-signed-rp-nonret-preserves-signed"
+        (and (not (eq res-m 'fail)) (eq (get (get res-m "rp") "w") 'signed)) t))))
+
 ;; Part C self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-partc-selftest ()
   (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-partc-selftest"
@@ -1920,5 +1964,6 @@
                                                       (xa-append-fast (xa-be-leaf-stc-w4d-air-cases)
                                                         (xa-append-fast (xa-be-leaf-stc-w4d-iv-cases)
                                                           (xa-append-fast (xa-be-leaf-stc-w4d-r2-iv-cases)
-                                                            (xa-be-leaf-stc-w4d-r2-rw-cases)))))))))))))))))))))
+                                                            (xa-append-fast (xa-be-leaf-stc-w4d-r2-rw-cases)
+                                                              (xa-be-leaf-stc-w4d-sel-rp-cases))))))))))))))))))))))
                     0))))

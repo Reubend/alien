@@ -285,6 +285,8 @@ int main(int argc, char **argv) {
   fn2_t big_bail = (fn2_t)coff_find(&img, "w4d_bigint_tag_bail"); CHECK(big_bail);
   fn12_t sum12 = (fn12_t)coff_find(&img, "w4d_args_12_sum"); CHECK(sum12);
   fn4_t udiff = (fn4_t)coff_find(&img, "w4d_unrolled_diff"); CHECK(udiff);
+  typedef int64_t (__attribute__((ms_abi)) *fn3pii_t)(void *, int32_t, int32_t);
+  fn3pii_t sel_bot = (fn3pii_t)coff_find(&img, "w4d_sel_bot"); CHECK(sel_bot);
   fn1_t neg_esc = (fn1_t)coff_find(&img, "w4d_neg_u64_escape"); CHECK(neg_esc);
 
   /* All 9 Win64 Tier-1 leaves: zero TlsGetValue calls and LastError preserved! */
@@ -327,6 +329,7 @@ int main(int argc, char **argv) {
   int32_t da[20], db[20], dp[40];
   for (int i = 0; i < 20; i++) { da[i] = i; db[i] = (i % 5 == 0) ? i + 99 : i; }
   CHECK(udiff(20, da, db, dp) == 4 && dp[0] == 0 && dp[1] == 99 && dp[6] == 15 && dp[7] == 114);
+  CHECK(sel_bot(sbuf, 25, 7) == sbuf[0] + 21 && sel_bot(sbuf, 5, 7) == 0 && sel_bot(NULL, 25, 7) == -1);
   CHECK(__atomic_load_n(&g_tlsget_calls, __ATOMIC_RELAXED) == c0);
   CHECK(t_last_err == 0x55aa1234u);
 
