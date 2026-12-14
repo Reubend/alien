@@ -23,7 +23,7 @@
     "size.hello_o1_x64.bytes": 199224,
     "size.mini_o1_x64.bytes": 325072,
     "size.queens_o1_wasm32.bytes": 62835,
-    "size.src.loc": 505809
+    "size.src.loc": 505339
   },
   "profiles": [
     {

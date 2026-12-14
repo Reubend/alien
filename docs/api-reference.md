@@ -557,7 +557,7 @@ Use `len`, `at`, and `put` from [Section 1](#1-1-token-type-directed-polymorphic
   - **Signature:** `(vec x ...)`
   - **Cap:** `pure`
   - **Description:** Construct a flat vector or fixed-arity `(tuple T1 T2 ...)` from 0+ elements (inlined up to 12 elements in `-O2`; unbounded via `apply`). **Uniqueness**: `(vec ...)` and `(apply vec xs)` (when `vec` is the builtin, not a local or user definition) always allocate a fresh vector, `n = 0` included, so `(let (((v (!vec T)) (apply vec xs))) ...)` binds an affine `!vec` that updates in place.
-- **[`vec-make`](../src/xa_air_rt_w1_data_str.aln#L1437):**
+- **[`vec-make`](../src/xa_air_rt_w1_data_str.aln#L1278):**
   - **Signature:** `(vec-make n init)`
   - **Cap:** `pure`
   - **Description:** `i64 a -> (vec a)`, or `(vec a N)` for a literal count `N`. Allocates a fresh `n`-slot flat vector with every slot holding `init` (shared, not copied). `0 <= n <= 33554432`; raises `Expected integer` for a non-integer count and `Vector size out of range` past the cap. **Uniqueness**: the result is a fresh `!vec`; a `!T` `init` (a unique variable or a fresh unique value) is rejected at compile time, since every slot would alias one unique handle.
@@ -706,42 +706,42 @@ Together with the 6 `pvec-*` operations above, these **6** embedded public stdli
 
 Zero-copy views into immutable strings (escape-eliminated in `-O2` when non-escaping).
 
-- **[`slice`](../src/xa_air_rt_w1_data_str.aln#L61):**
+- **[`slice`](../src/xa_air_rt_w1_data_str.aln#L62):**
   - **Signature:** `(slice s start end)`
   - **Cap:** `pure`
   - **Description:** Zero-copy byte view `[start, end)` into string `s`.
-- **[`slicep`](../src/xa_air_rt_w1_data_str.aln#L98):**
+- **[`slicep`](../src/xa_air_rt_w1_data_str.aln#L85):**
   - **Signature:** `(slicep x)`
   - **Cap:** `pure`
   - **Description:** `t` iff `x` is a slice.
-- **[`slice-len`](../src/xa_air_rt_w1_data_str.aln#L105):**
+- **[`slice-len`](../src/xa_air_rt_w1_data_str.aln#L92):**
   - **Signature:** `(slice-len sl)`
   - **Cap:** `pure`
   - **Description:** Byte length of slice `sl`.
-- **[`slice-ref`](../src/xa_air_rt_w1_data_str.aln#L114):**
+- **[`slice-ref`](../src/xa_air_rt_w1_data_str.aln#L100):**
   - **Signature:** `(slice-ref sl i)`
   - **Cap:** `pure`
   - **Description:** Unsigned byte value (`0..255`) at offset `i` in `sl`.
-- **[`slice-to-string`](../src/xa_air_rt_w1_data_str.aln#L206):**
+- **[`slice-to-string`](../src/xa_air_rt_w1_data_str.aln#L159):**
   - **Signature:** `(slice-to-string sl)`
   - **Cap:** `pure`
   - **Description:** Materialize slice `sl` into a new string.
-- **[`slice-to-symbol`](../src/xa_air_rt_w1_data_str.aln#L233):**
+- **[`slice-to-symbol`](../src/xa_air_rt_w1_data_str.aln#L181):**
   - **Signature:** `(slice-to-symbol sl)`
   - **Cap:** `pure`
   - **Description:** Intern slice `sl` directly as a symbol without intermediate string allocation.
-- **[`slice-eq`](../src/xa_air_rt_w1_data_str.aln#L142):**
+- **[`slice-eq`](../src/xa_air_rt_w1_data_str.aln#L121):**
   - **Signature:** `(slice-eq a b)`
   - **Cap:** `pure`
   - **Description:** Bytewise equality between slice/string `a` and `b` (strictly checks input types and raises `Expected string` on invalid arguments).
 
 ### Zero-Allocation String Helpers
 
-- **[`string-eq-at`](../src/xa_air_rt_w1_data_str.aln#L388):**
+- **[`string-eq-at`](../src/xa_air_rt_w1_data_str.aln#L336):**
   - **Signature:** `(string-eq-at s offset lit)`
   - **Cap:** `pure`
   - **Description:** `t` iff string `s` matches `lit` starting at byte `offset`; negative or out-of-range offsets (including BigInts) return `nil`.
-- **[`string-find`](../src/xa_air_rt_w1_data_str.aln#L898):**
+- **[`string-find`](../src/xa_air_rt_w1_data_str.aln#L739):**
   - **Signature:** `(string-find s needle start)`
   - **Cap:** `pure`
   - **Description:** Byte index of first occurrence of `needle` in `s` at or after `start`, or `-1` if not found.
@@ -1062,51 +1062,51 @@ unused entries `(1e300, -1)`) and the candidate pairs (a min-heap). Every argume
 payload) is checked before use and a bad one traps; the vector a builtin returns is updated in place only when it is a
 uniquely owned `!f64-vec` / `!i32-vec` in mutable memory, otherwise a copy is returned and the argument is unchanged.
 
-- **[`f32-vec-dot-batch`](../src/xa_air_rt_w1_data_bytes.aln#L2691):**
+- **[`f32-vec-dot-batch`](../src/xa_air_rt_w1_data_bytes.aln#L2382):**
   - **Signature:** `(f32-vec-dot-batch q fl dim stride ids off cnt out)`
   - **Cap:** `pure`
   - **Description:** `out[i]` = dot of `q[0..dim)` with row `ids[off+i]` of `fl`, for `i < cnt` (other lanes kept); returns `out`.
-- **[`f32-vec-dot-rows`](../src/xa_air_rt_w1_data_bytes.aln#L2720):**
+- **[`f32-vec-dot-rows`](../src/xa_air_rt_w1_data_bytes.aln#L2387):**
   - **Signature:** `(f32-vec-dot-rows q fl dim stride start cnt out)`
   - **Cap:** `pure`
   - **Description:** As `f32-vec-dot-batch` over the consecutive rows `start..start+cnt-1`.
-- **[`f32-vec-dot-at`](../src/xa_air_rt_w1_data_bytes.aln#L2746):**
+- **[`f32-vec-dot-at`](../src/xa_air_rt_w1_data_bytes.aln#L2396):**
   - **Signature:** `(f32-vec-dot-at a ao b bo dim)`
   - **Cap:** `pure`
   - **Description:** Canonical-order dot of `a[ao..ao+dim)` and `b[bo..bo+dim)` as an `f64`.
-- **[`f64-beam-reset`](../src/xa_air_rt_w1_data_poly.aln#L2828):**
+- **[`f64-beam-reset`](../src/xa_air_rt_w1_data_poly.aln#L2549):**
   - **Signature:** `(f64-beam-reset s b k ccap)`
   - **Cap:** `pure`
   - **Description:** Empty beam block at lane `b`: `k` result slots, `ccap` candidate slots.
-- **[`f64-beam-merge`](../src/xa_air_rt_w1_data_poly.aln#L2843):**
+- **[`f64-beam-merge`](../src/xa_air_rt_w1_data_poly.aln#L2554):**
   - **Signature:** `(f64-beam-merge s ko ids io cnt b skip)`
   - **Cap:** `pure`
   - **Description:** Merge keys `s[ko..ko+cnt)` (payloads `ids[io+i]`, or `io+i` for an empty `ids`): a key below the worst result (or any key while results are missing) joins the candidates and, unless `skip[payload]` is set, the results. `ccap = 0` gives a bounded k-smallest selection.
-- **[`f64-beam-pop`](../src/xa_air_rt_w1_data_poly.aln#L2860):**
+- **[`f64-beam-pop`](../src/xa_air_rt_w1_data_poly.aln#L2561):**
   - **Signature:** `(f64-beam-pop s b)`
   - **Cap:** `pure`
   - **Description:** Remove the best candidate.
-- **[`f64-beam-sort`](../src/xa_air_rt_w1_data_poly.aln#L2874):**
+- **[`f64-beam-sort`](../src/xa_air_rt_w1_data_poly.aln#L2566):**
   - **Signature:** `(f64-beam-sort s b m)`
   - **Cap:** `pure`
   - **Description:** Put the `m` best results first in ascending order: key, then payload (`-0.0` before `0.0`, NaN last), then raw bits, so every `m` agrees (all when `m >= k`); ends the search.
-- **[`f32-beam-step`](../src/xa_air_rt_w1_data_poly.aln#L2979):**
+- **[`f32-beam-step`](../src/xa_air_rt_w1_data_poly.aln#L2662):**
   - **Signature:** `(f32-beam-step s b q fl stride ids off cnt skip sl)`
   - **Cap:** `pure`
   - **Description:** One best-first expansion: stamp the listed rows not yet visited (generation in `s[sl-1]`, `i32` stamps from lane `sl`), score them with one gather-dot over `stride` lanes, merge them, then pop the best candidate into `s[b-1]` (`-1` when the search is over).
-- **[`f32-vec-rng-select`](../src/xa_air_rt_w1_data_str.aln#L2237):**
+- **[`f32-vec-rng-select`](../src/xa_air_rt_w1_data_str.aln#L2062):**
   - **Signature:** `(f32-vec-rng-select g ob mt s b qadd fl dim stride mc)`
   - **Cap:** `pure`
   - **Description:** Diversity (relative-neighborhood) pruning: walk the sorted results of beam `b` (key + `qadd` = distance to the query) and keep up to `mt` rows of the augmented slab `fl` (vector lanes then a weighted norm lane) unless a kept row is closer to the candidate than the query (`mc` 0 = L2, 1 = cosine, 2 = inner product); writes the count to `g[ob]` and the ids after it.
-- **[`f32-beam-search`](../src/xa_air_rt_w1_data_str.aln#L1728):**
+- **[`f32-beam-search`](../src/xa_air_rt_w1_data_str.aln#L1580):**
   - **Signature:** `(f32-beam-search s b q fl stride g gb gs skip sl)`
   - **Cap:** `pure`
   - **Description:** A whole best-first graph walk in one call: from the candidate in `s[b-1]`, repeat `f32-beam-step` over slot `u`'s adjacency block `[cnt, ids...]` at `g[gb + u*gs]` (every slot, count and id checked per hop) until the search is over. Without a skip mask and with no pending candidate the frontier is kept as one sorted pool in the result entries, and the walk ends with a descending (max-heap) result block, no candidates and `-1` in `s[b-1]`.
-- **[`u8-vec-hamming-rows`](../src/xa_air_rt_w1_data_str.aln#L1864):**
+- **[`u8-vec-hamming-rows`](../src/xa_air_rt_w1_data_str.aln#L1723):**
   - **Signature:** `(u8-vec-hamming-rows q codes nb start cnt out)`
   - **Cap:** `pure`
   - **Description:** `out[i]` = Hamming distance (XOR + popcount) of `q[0..nb)` and code row `start+i` (bytes `[r*nb, r*nb+nb)`) as an `f64`, for `i < cnt`; returns `out`.
-- **[`u8-vec-adc-rows`](../src/xa_air_rt_w1_data_str.aln#L1880):**
+- **[`u8-vec-adc-rows`](../src/xa_air_rt_w1_data_str.aln#L1726):**
   - **Signature:** `(u8-vec-adc-rows codes m lut start cnt out)`
   - **Cap:** `pure`
   - **Description:** Product-quantization ADC: `out[i]` = sum over `j < m` of `lut[256*j + row[j]]` for code row `start+i` (`m` bytes), in four interleaved partial sums; an `out` that is `lut` itself is copied first.
@@ -1268,11 +1268,11 @@ uniquely owned `!f64-vec` / `!i32-vec` in mutable memory, otherwise a copy is re
   - **Signature:** `(u8-vec-copy-str v offset s)`
   - **Cap:** `pure`
   - **Description:** Replace `len(s)` bytes at a nonnegative offset. Shared vectors are unchanged; an affine destination can be reused. The entire range must fit before any byte is written.
-- **[`u8-vec-copy-str-2d`](../src/xa_air_rt_w1_data_str.aln#L2052):**
+- **[`u8-vec-copy-str-2d`](../src/xa_air_rt_w1_data_str.aln#L1867):**
   - **Signature:** `(u8-vec-copy-str-2d v offset stride rows s)`
   - **Cap:** `pure`
   - **Description:** Write `s` into `rows` rows of `v`, row `r` at `offset + r * stride`, in ascending order (an overlapping later row wins). Same checks, errors and sharing as `u8-vec-copy-str`: the whole rectangle must fit before any byte is written, and `rows = 0` or an empty `s` only checks `offset <= len(v)`.
-- **[`u8-vec-blit-2d`](../src/xa_air_rt_w1_data_str.aln#L2112):**
+- **[`u8-vec-blit-2d`](../src/xa_air_rt_w1_data_str.aln#L1877):**
   - **Signature:** `(u8-vec-blit-2d dst dst-off dst-stride src src-off src-stride row-bytes rows)`
   - **Cap:** `pure`
   - **Description:** Copy a `rows` by `row-bytes` rectangle of `src` (row `r` at `src-off + r * src-stride`) into `dst` (row `r` at `dst-off + r * dst-stride`) and return the updated `dst`. Both rectangles must fit before any byte is written. `src` is read as it was before the call even when it is `dst` itself, so an affine `!u8-vec` scrolls in place when named as both.
@@ -1363,19 +1363,19 @@ Fixed-width integer loads (`bytes-u16-at`, `bytes-u32-at`, `bytes-u56-at`, `byte
 - **Inline codegen:** On statically typed `str`, `-O1`/`-O2` lower to two bounds compares and one unaligned load (x86-64 `movzx`/`mov` + `bswap`, AArch64 `ldrh`/`ldr` + `rev`).
 - **64-bit tagging:** `bytes-i64-at` and `bytes-u64-at` tag values inside fixnum range (`[-2^60, 2^60 - 1]` signed, `< 2^60` unsigned) inline and allocate an exact BigInt only on the cold out-of-range path.
 
-- **[`bytes-skip-ws`](../src/xa_air_rt_w1_data_bytes.aln#L522):**
+- **[`bytes-skip-ws`](../src/xa_air_rt_w1_data_bytes.aln#L470):**
   - **Signature:** `(bytes-skip-ws s idx)`
   - **Cap:** `pure`
   - **Description:** Advance `idx` past ASCII whitespace (inline fast path in `-O2`).
-- **[`bytes-scan-atom`](../src/xa_air_rt_w1_data_bytes.aln#L647):**
+- **[`bytes-scan-atom`](../src/xa_air_rt_w1_data_bytes.aln#L582):**
   - **Signature:** `(bytes-scan-atom s idx)`
   - **Cap:** `pure`
   - **Description:** Scan from `idx` to the next S-expression delimiter byte using SSE2/L1-LUT.
-- **[`bytes-find-byte`](../src/xa_air_rt_w1_data_bytes.aln#L465):**
+- **[`bytes-find-byte`](../src/xa_air_rt_w1_data_bytes.aln#L415):**
   - **Signature:** `(bytes-find-byte s idx byte)`
   - **Cap:** `pure`
   - **Description:** Find next occurrence of `byte` (`0..255`) in `s` starting at `idx`, or `-1`.
-- **[`bytes-find-html-special`](../src/xa_air_rt_w1_data_str.aln#L2776):**
+- **[`bytes-find-html-special`](../src/xa_air_rt_w1_data_str.aln#L2618):**
   - **Signature:** `(bytes-find-html-special s idx)`
   - **Cap:** `pure`
   - **Description:** Index of the first HTML special byte (`"`, `&`, `'`, `<`, `>`) at or after `idx`, or `-1`; no other byte matches. Same checks as `bytes-find-byte` (a negative `idx` scans from 0). Zero-allocation SSE2/AVX2/NEON scan with a SWAR path for short ranges and `wasm32`.
@@ -1383,55 +1383,55 @@ Fixed-width integer loads (`bytes-u16-at`, `bytes-u32-at`, `bytes-u56-at`, `byte
   - **Signature:** `(bytes-find-non-ascii s idx)`
   - **Cap:** `pure`
   - **Description:** Return the first byte index at or after `idx` with the high bit set, or `len(s)` if absent. Requires `0 <= idx <= len(s)`.
-- **[`bytes-byte`](../src/xa_air_rt_w1_data_bytes.aln#L29):**
+- **[`bytes-byte`](../src/xa_air_rt_w1_data_bytes.aln#L112):**
   - **Signature:** `(bytes-byte n)`
   - **Cap:** `pure`
   - **Description:** Encode the low 8 bits of an exact integer as a 1-byte string.
-- **[`bytes-u32`](../src/xa_air_rt_w1_data_bytes.aln#L47):**
+- **[`bytes-u32`](../src/xa_air_rt_w1_data_bytes.aln#L126):**
   - **Signature:** `(bytes-u32 n)`
   - **Cap:** `pure`
   - **Description:** Encode the low 32 bits of an exact integer as a 4-byte little-endian string.
-- **[`bytes-u64`](../src/xa_air_rt_w1_data_bytes.aln#L73):**
+- **[`bytes-u64`](../src/xa_air_rt_w1_data_bytes.aln#L144):**
   - **Signature:** `(bytes-u64 n)`
   - **Cap:** `pure`
   - **Description:** Encode the low 64 bits of an exact integer as an 8-byte little-endian string.
-- **[`bytes-u16-at`](../src/xa_air_rt_w1_data_bytes.aln#L241):**
+- **[`bytes-u16-at`](../src/xa_air_rt_w1_data_bytes.aln#L282):**
   - **Signature:** `(bytes-u16-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode unsigned 16-bit little-endian integer at byte offset `idx` (`0 <= idx <= len - 2`).
-- **[`bytes-u32-at`](../src/xa_air_rt_w1_data_bytes.aln#L129):**
+- **[`bytes-u32-at`](../src/xa_air_rt_w1_data_bytes.aln#L197):**
   - **Signature:** `(bytes-u32-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode unsigned 32-bit little-endian integer at byte offset `idx`.
-- **[`bytes-u56-at`](../src/xa_air_rt_w1_data_bytes.aln#L254):**
+- **[`bytes-u56-at`](../src/xa_air_rt_w1_data_bytes.aln#L283):**
   - **Signature:** `(bytes-u56-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode the 7 bytes at `idx` as an unsigned little-endian integer (`0 <= idx <= len - 7`): the widest load that is always a fixnum (below `2^56`), for bit readers and 7-byte SWAR. It never reads past the last string byte.
-- **[`bytes-u16be-at`](../src/xa_air_rt_w1_data_bytes.aln#L266):**
+- **[`bytes-u16be-at`](../src/xa_air_rt_w1_data_bytes.aln#L284):**
   - **Signature:** `(bytes-u16be-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode unsigned 16-bit big-endian integer at byte offset `idx`.
-- **[`bytes-u32be-at`](../src/xa_air_rt_w1_data_bytes.aln#L278):**
+- **[`bytes-u32be-at`](../src/xa_air_rt_w1_data_bytes.aln#L286):**
   - **Signature:** `(bytes-u32be-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode unsigned 32-bit big-endian integer at byte offset `idx`.
-- **[`bytes-u64-at`](../src/xa_air_rt_w1_data_bytes.aln#L145):**
+- **[`bytes-u64-at`](../src/xa_air_rt_w1_data_bytes.aln#L198):**
   - **Signature:** `(bytes-u64-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode unsigned 64-bit little-endian integer at byte offset `idx` (`0 <= idx <= len - 8`): a fixnum below `2^60`, else the exact BigInt.
-- **[`bytes-i64-at`](../src/xa_air_rt_w1_data_bytes.aln#L158):**
+- **[`bytes-i64-at`](../src/xa_air_rt_w1_data_bytes.aln#L201):**
   - **Signature:** `(bytes-i64-at s idx)`
   - **Cap:** `pure`
   - **Description:** Decode signed 64-bit little-endian integer at byte offset `idx` (`0 <= idx <= len - 8`): a fixnum in `[-2^60, 2^60 - 1]`, else the exact BigInt.
-- **[`bytes-concat`](../src/xa_air_rt_w1_data_bytes.aln#L89):**
+- **[`bytes-concat`](../src/xa_air_rt_w1_data_bytes.aln#L155):**
   - **Signature:** `(bytes-concat xs)`
   - **Cap:** `pure`
   - **Description:** Concatenate a proper list of byte strings in one allocation (strictly raises `Expected pair` / `Expected string` on invalid input).
-- **[`bytes-patch-u32`](../src/xa_air_rt_w1_data_bytes.aln#L209):**
+- **[`bytes-patch-u32`](../src/xa_air_rt_w1_data_bytes.aln#L248):**
   - **Signature:** `(bytes-patch-u32 s idx val)`
   - **Cap:** `pure`
   - **Description:** Return a new byte string with the four bytes at `idx` replaced by the low 32 bits of `val`, in little-endian order.
-- **[`bytes-write-file`](../src/xa_air_rt_w1_data_bytes.aln#L1571):**
+- **[`bytes-write-file`](../src/xa_air_rt_w1_data_bytes.aln#L1340):**
   - **Signature:** `(bytes-write-file data path mode)`
   - **Cap:** `!fs`
   - **Description:** Write raw binary string `data` to `path` with POSIX permission bits `mode` (e.g., `493` for octal `0755`).
@@ -1513,15 +1513,15 @@ Unaligned IEEE-754 loads returning an `f64` with exact stored bits (signed zeros
 - Require a string (`Expected string`) and an in-bounds fixnum offset (`Index out of bounds`), never reading past the end.
 - On statically typed `str`, `-O1`/`-O2` lower inline to two bounds compares and an unboxed load (x86-64 `movsd`/`movss`+`cvtss2sd`/`mov`+`bswap`+`movq`; AArch64 `ldr d`/`ldr s`+`fcvt`/`ldr x`+`rev`+`fmov`).
 
-- **[`bytes-f64-at`](../src/xa_air_rt_w1_data_bytes.aln#L2264):**
+- **[`bytes-f64-at`](../src/xa_air_rt_w1_data_bytes.aln#L1999):**
   - **Signature:** `(bytes-f64-at s idx)`
   - **Cap:** `pure`
   - **Description:** Read the little-endian double at `idx` (`0 <= idx <= len - 8`).
-- **[`bytes-f32-at`](../src/xa_air_rt_w1_data_bytes.aln#L2276):**
+- **[`bytes-f32-at`](../src/xa_air_rt_w1_data_bytes.aln#L2000):**
   - **Signature:** `(bytes-f32-at s idx)`
   - **Cap:** `pure`
   - **Description:** Read the little-endian single at `idx` (`0 <= idx <= len - 4`), widened to `f64`.
-- **[`bytes-f64be-at`](../src/xa_air_rt_w1_data_bytes.aln#L2288):**
+- **[`bytes-f64be-at`](../src/xa_air_rt_w1_data_bytes.aln#L2001):**
   - **Signature:** `(bytes-f64be-at s idx)`
   - **Cap:** `pure`
   - **Description:** Read the big-endian double at `idx` (network order, as SQLite and many wire formats store it).
@@ -1530,11 +1530,11 @@ Unaligned IEEE-754 loads returning an `f64` with exact stored bits (signed zeros
 
 Word-at-a-time (8 bytes per step) ASCII case conversion. Only the 26 ASCII letters change; every other byte, including NUL and the bytes of non-ASCII UTF-8 sequences, is copied unchanged. When no byte changes (an empty string included) the argument itself is returned without allocating. A non-string raises `Expected string`.
 
-- **[`bytes-ascii-upcase`](../src/xa_air_rt_w1_data_bytes.aln#L2349):**
+- **[`bytes-ascii-upcase`](../src/xa_air_rt_w1_data_bytes.aln#L2060):**
   - **Signature:** `(bytes-ascii-upcase s)`
   - **Cap:** `pure`
   - **Description:** `s` with `a`..`z` mapped to `A`..`Z`.
-- **[`bytes-ascii-downcase`](../src/xa_air_rt_w1_data_bytes.aln#L2355):**
+- **[`bytes-ascii-downcase`](../src/xa_air_rt_w1_data_bytes.aln#L2061):**
   - **Signature:** `(bytes-ascii-downcase s)`
   - **Cap:** `pure`
   - **Description:** `s` with `A`..`Z` mapped to `a`..`z` (the same result as `string-downcase`).
@@ -1545,15 +1545,15 @@ Upstream xxHash (v0.8) XXH32 and XXH64 over `s[start..end)` bit-for-bit without 
 - Hashes 4 untagged 32-bit/64-bit lanes per stripe (16 or 32 bytes) with zero tagging or allocation inside the loop (portable across x86-64 and AArch64).
 - Validates `str` (`Expected string`), integer `start`/`end`/`seed` (`Expected integer`; BigInt seeds wrap mod `2^32`/`2^64`), and `0 <= start <= end <= (len s)` (`Index out of bounds`); sandboxes charge fuel for the range length.
 
-- **[`bytes-xxh32`](../src/xa_air_rt_w1_data_bytes.aln#L2862):**
+- **[`bytes-xxh32`](../src/xa_air_rt_w1_data_bytes.aln#L2509):**
   - **Signature:** `(bytes-xxh32 s start end seed)`
   - **Cap:** `pure`
   - **Description:** XXH32 with `seed` modulo `2^32`: a fixnum in `[0, 2^32)`.
-- **[`bytes-xxh64`](../src/xa_air_rt_w1_data_bytes.aln#L2867):**
+- **[`bytes-xxh64`](../src/xa_air_rt_w1_data_bytes.aln#L2510):**
   - **Signature:** `(bytes-xxh64 s start end seed)`
   - **Cap:** `pure`
   - **Description:** XXH64 with `seed` modulo `2^64`: the exact unsigned value in `[0, 2^64)`, a BigInt from `2^60` up.
-- **[`bytes-xxh64-low`](../src/xa_air_rt_w1_data_bytes.aln#L2872):**
+- **[`bytes-xxh64-low`](../src/xa_air_rt_w1_data_bytes.aln#L2511):**
   - **Signature:** `(bytes-xxh64-low s start end seed)`
   - **Cap:** `pure`
   - **Description:** The low 32 bits of the XXH64 (the Zstandard content checksum): always a fixnum, never an allocation.
@@ -1646,11 +1646,11 @@ The pure `strbuf-push-backref!` byte-builder operation takes `(builder distance 
 
 These cryptographic primitives are implemented in Alien-S runtime IR, verified in `make test` against FIPS 180-4 and RFC 4231 test vectors, fuel-metered inside `xa-jit-sandbox`, and power Alien's authenticated TCP actor transport.
 
-- **[`sha256`](../src/xa_air_rt_w1_data_str.aln#L1126):**
+- **[`sha256`](../src/xa_air_rt_w1_data_str.aln#L967):**
   - **Signature:** `(sha256 s)`
   - **Cap:** `pure`
   - **Description:** Return the 32-byte raw SHA-256 digest of byte string `s` as an immutable string (FIPS 180-4). Available in `xa-jit-sandbox`.
-- **[`hmac-sha256`](../src/xa_air_rt_w1_data_str.aln#L1353):**
+- **[`hmac-sha256`](../src/xa_air_rt_w1_data_str.aln#L1194):**
   - **Signature:** `(hmac-sha256 key msg)`
   - **Cap:** `pure`
   - **Description:** Return the 32-byte raw HMAC-SHA256 digest as an immutable string; accepts keys of any length per RFC 2104 / RFC 4231. Available in `xa-jit-sandbox`.
