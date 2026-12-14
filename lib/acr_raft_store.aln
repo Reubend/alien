@@ -18,7 +18,7 @@
     RaftStoreReply StoreAck StoreRecRes
     RaftStoreMsg StoreInitNode StoreSaveMeta StoreAppend StoreTruncate StoreSaveSnap
     StoreCloseNode StoreShutdown
-    voters-init voters-has voters-add voters-rem parse-node-id
+    voters-init voters-has voters-add voters-rem parse-node-id map-copy-range map-drop-range
     raft-store-node-dir raft-store-recover-dir raft-store-actor-start)
   (import result)
 
@@ -1019,6 +1019,30 @@
                   'stopped))
          nil)
        'stopped)))
+
+  ;; Copy entries with key in [from, to] into acc; falls back to map-fold when the span exceeds map size.
+  (def (map-copy-range v) ((src (map i64 v)) (from i64) (to i64) (acc (map i64 v))) -> (map i64 v)
+    (cond
+      ((fx> from to) acc)
+      ((or (fx< from 0) (fx< to 0) (fx> (fx- to from) (len src)))
+       (map-fold (lambda ((a (map i64 v)) (k i64) (val v)) -> (map i64 v)
+                   (if (and (fx>= k from) (fx<= k to)) (put a k val) a))
+                 acc src))
+      (t
+       (let ((acc1 (if (has src from) (put acc from (get src from)) acc)))
+         (if (fx= from to) acc1 (map-copy-range src (fx+ from 1) to acc1))))))
+
+  ;; Remove every entry with key in [from, to]; falls back to map-fold when the span exceeds map size.
+  (def (map-drop-range v) ((m (map i64 v)) (from i64) (to i64)) -> (map i64 v)
+    (cond
+      ((fx> from to) m)
+      ((or (fx< from 0) (fx< to 0) (fx> (fx- to from) (len m)))
+       (map-fold (lambda ((a (map i64 v)) (k i64) (val v)) -> (map i64 v)
+                   (if (and (fx>= k from) (fx<= k to)) a (put a k val)))
+                 (make-map) m))
+      (t
+       (let ((m1 (if (has m from) (del m from) m)))
+         (if (fx= from to) m1 (map-drop-range m1 (fx+ from 1) to))))))
 
   ;; Spawn the per-cluster durable storage actor rooted at data-dir.
   (def raft-store-actor-start ((data-dir str)) -> (pid RaftStoreMsg) (!fs !actors !try)
