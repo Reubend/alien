@@ -6,28 +6,28 @@
   <text x="16" y="68" font-size="13.5" fill="#8b949e">Matched safe &amp; native baselines, 100% checksum verified</text>
   <text x="16" y="104" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien (-O2, safe)</text>
   <rect x="16" y="111" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="111" width="56" height="16" rx="4" fill="#3fb950"/>
+  <rect x="16" y="111" width="54" height="16" rx="4" fill="#3fb950"/>
   <text x="214" y="124" font-size="14.5" font-weight="700" fill="#f0f6fc">1.00x (baseline)</text>
   <text x="16" y="156" font-size="14.5" font-weight="500" fill="#8b949e">C++ (clang++ -O3)</text>
   <rect x="16" y="163" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="163" width="82" height="16" rx="4" fill="#58a6ff"/>
-  <text x="214" y="176" font-size="14.5" font-weight="500" fill="#8b949e">1.46x slower</text>
+  <rect x="16" y="163" width="79" height="16" rx="4" fill="#58a6ff"/>
+  <text x="214" y="176" font-size="14.5" font-weight="500" fill="#8b949e">1.48x slower</text>
   <text x="16" y="208" font-size="14.5" font-weight="500" fill="#8b949e">Rust (rustc -O)</text>
   <rect x="16" y="215" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="215" width="98" height="16" rx="4" fill="#d29922"/>
-  <text x="214" y="228" font-size="14.5" font-weight="500" fill="#8b949e">1.74x slower</text>
+  <rect x="16" y="215" width="93" height="16" rx="4" fill="#d29922"/>
+  <text x="214" y="228" font-size="14.5" font-weight="500" fill="#8b949e">1.73x slower</text>
   <text x="16" y="260" font-size="14.5" font-weight="500" fill="#8b949e">Go (go build)</text>
   <rect x="16" y="267" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="267" width="121" height="16" rx="4" fill="#bc8cff"/>
-  <text x="214" y="280" font-size="14.5" font-weight="500" fill="#8b949e">2.16x slower</text>
+  <rect x="16" y="267" width="119" height="16" rx="4" fill="#bc8cff"/>
+  <text x="214" y="280" font-size="14.5" font-weight="500" fill="#8b949e">2.22x slower</text>
   <text x="16" y="312" font-size="14.5" font-weight="500" fill="#8b949e">Node.js (V8 JIT)</text>
   <rect x="16" y="319" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="319" width="175" height="16" rx="4" fill="#f78166"/>
-  <text x="214" y="332" font-size="14.5" font-weight="500" fill="#8b949e">3.11x slower</text>
+  <rect x="16" y="319" width="165" height="16" rx="4" fill="#f78166"/>
+  <text x="214" y="332" font-size="14.5" font-weight="500" fill="#8b949e">3.07x slower</text>
   <text x="16" y="364" font-size="14.5" font-weight="500" fill="#8b949e">Bun (JSC JIT)</text>
   <rect x="16" y="371" width="190" height="16" rx="4" fill="#21262d"/>
   <rect x="16" y="371" width="190" height="16" rx="4" fill="#f78166"/>
-  <text x="214" y="384" font-size="14.5" font-weight="500" fill="#8b949e">3.39x slower</text>
-  <text x="16" y="438" font-size="13.5" fill="#8b949e">Beats Go, V8 &amp; Bun; 1.74x Rust / 1.46x C++ (full safety)</text>
+  <text x="214" y="384" font-size="14.5" font-weight="500" fill="#8b949e">3.54x slower</text>
+  <text x="16" y="438" font-size="13.5" fill="#8b949e">Beats Go, V8 &amp; Bun; 1.73x Rust / 1.48x C++ (full safety)</text>
   <text x="16" y="456" font-size="13.5" fill="#8b949e">Source: bench/awfy/results.json (9 measured rounds)</text>
 </svg>
